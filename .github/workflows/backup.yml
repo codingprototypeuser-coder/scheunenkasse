@@ -1,0 +1,47 @@
+name: Datenbanksicherung
+
+# Der Supabase-Free-Tier bietet KEINE herunterladbaren Backups und 0 Tage
+# Aufbewahrung. Ohne diesen Job existiert genau eine Kopie der Daten, und die
+# liegt bei Supabase. Das Kassenbuch eines ganzen Jahres haengt daran.
+#
+# Das Ergebnis wird als Workflow-Artefakt abgelegt und NICHT ins Repository
+# committet: Der Dump enthaelt Namen und E-Mail-Adressen (N-08), und ein
+# Git-Verlauf vergisst nichts.
+#
+# Ein Backup, das nie zurueckgespielt wurde, ist eine Vermutung. Einmal jaehrlich
+# tatsaechlich einspielen — Ablauf steht in docs/runbook.md.
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Node einrichten
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Dump erzeugen
+        run: |
+          npx --yes supabase db dump --db-url "$SUPABASE_DB_URL" -f dump-daten.sql --data-only
+          npx --yes supabase db dump --db-url "$SUPABASE_DB_URL" -f dump-schema.sql
+
+      - name: Sicherung ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: scheunenkasse-dump
+          path: dump-*.sql
+          retention-days: 90

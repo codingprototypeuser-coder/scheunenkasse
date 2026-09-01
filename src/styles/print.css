@@ -1,0 +1,86 @@
+/* ---------------------------------------------------------------------------
+   Druckansichten — F-67.
+
+   Die drei Druckseiten (Monatsabschluss, Inventurbericht, Zaehlliste) liegen
+   als eigene Routen AUSSERHALB der Anwendungshuelle und rendern gar keine
+   Navigation. Das ist robuster als print:hidden an vielen Stellen, weil man
+   nichts vergessen kann. Was hier steht, sind die strukturellen Regeln, die
+   fuer jede Druckseite gleich gelten.
+--------------------------------------------------------------------------- */
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 18mm 15mm 20mm 15mm;
+  }
+
+  /* Farbtokens fuer den Druck auf Schwarz-Weiss zuruecksetzen. Ohne das druckt
+     ein dunkles Thema entweder schwarze Flaechen — oder, weil die meisten
+     Browser Hintergruende weglassen, hellgrauen Text auf weissem Papier, den
+     man nicht lesen kann. */
+  :root {
+    --color-flaeche:      #fff;
+    --color-flaeche-2:    #fff;
+    --color-text:         #000;
+    --color-text-schwach: #333;
+    --color-rand:         #999;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  /* Alles ausblenden, was nicht zur Druckseite gehoert: Toasts, Dialoge und
+     andere Portale haengen als Geschwister von #root am body. */
+  body > *:not(#root) {
+    display: none !important;
+  }
+
+  .nur-bildschirm {
+    display: none !important;
+  }
+
+  .druckseite {
+    max-width: none;
+    width: auto;
+  }
+
+  /* Tabellenkopf auf jeder Folgeseite wiederholen. Ohne das steht auf Seite 2
+     einer Inventurliste eine Zahlenkolonne ohne Ueberschrift — unbrauchbar
+     fuer den, der sie abzeichnen soll. */
+  thead {
+    display: table-header-group;
+  }
+
+  tfoot {
+    display: table-footer-group;
+  }
+
+  tr,
+  li,
+  .block-zusammen {
+    break-inside: avoid;
+  }
+
+  /* Keine Ueberschrift allein am Seitenende. */
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  /* Wo eine Flaeche Information TRAEGT (Differenzmarkierung im Inventur-
+     bericht), muss der Browser sie drucken. Sparsam einsetzen, das kostet
+     Toner. */
+  .farbe-drucken {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Browser haengen an Links standardmaessig die URL an. In einem Bericht, der
+     abgeheftet wird, ist das nur Rauschen. */
+  a[href]::after {
+    content: "";
+  }
+}

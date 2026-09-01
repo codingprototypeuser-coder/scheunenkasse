@@ -1,0 +1,107 @@
+/**
+ * Geldbetraege — die einzige Stelle, an der aus Cent eine Anzeige wird und
+ * umgekehrt.
+ *
+ * N-06 verlangt, dass alle Betraege als Ganzzahl in Cent gehalten werden.
+ * Durchgesetzt wird das nicht durch Disziplin, sondern durch eine Regel, die im
+ * Review geprueft wird: Ausserhalb dieser Datei kommt kein `toFixed`, kein
+ * `/ 100` und kein Eurozeichen vor. In der Oberflaeche steht ausschliesslich
+ * <Betrag cent={...} />. Dadurch kann ein Rundungsfehler nur an einer einzigen
+ * Stelle entstehen.
+ */
+
+const EURO = new Intl.NumberFormat('de-DE', {
+  style: 'currency',
+  currency: 'EUR',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/**
+ * Groesster speicherbarer Betrag. Entspricht dem Maximum von Postgres
+ * `integer`, dem Typ aller Cent-Spalten im Datenmodell (N-06).
+ */
+export const MAX_CENT = 2_147_483_647
+
+/**
+ * Cent als Anzeige, z. B. 750 -> "7,50 €".
+ *
+ * Achtung fuer Tests und Playwright-Assertions: Intl setzt vor das
+ * Waehrungssymbol ein SCHMALES GESCHUETZTES LEERZEICHEN (U+202F), kein normales
+ * Leerzeichen. Ein Vergleich mit "7,50 €" schlaegt deshalb fehl, obwohl die
+ * Ausgabe richtig aussieht. Immer mit \s vergleichen.
+ */
+export function formatCent(cent: number | null | undefined): string {
+  if (cent === null || cent === undefined || !Number.isFinite(cent)) return '—'
+  return EURO.format(cent / 100)
+}
+
+/**
+ * Eingabe eines Menschen in Cent. Akzeptiert deutsche wie englische
+ * Schreibweise, mit und ohne Tausendertrennung.
+ *
+ * Die Regel: Das LETZTE Trennzeichen ist das Dezimalzeichen, wenn ein oder zwei
+ * Ziffern folgen — sonst ist es eine Tausendertrennung.
+ *
+ *   "3,50"      ->    350        "3.50"   ->    350
+ *   "1.234,56"  -> 123456        "1.234"  -> 123400
+ *   "7"         ->    700        "7,5"    ->    750
+ *   ""          ->   null        "abc"    ->   null
+ *
+ * Der Grenzfall "3,456" ist echt mehrdeutig: drei Nachkommastellen gibt es bei
+ * Euro nicht, also wird die Ziffernfolge als Tausendergruppe gelesen und
+ * ergibt 3.456,00 €. Das ist die konsequente Anwendung derselben Regel — und
+ * es bleibt gefahrlos, weil jedes Eingabefeld den geparsten Wert sofort
+ * formatiert zurueckgibt. Wer sich vertippt hat, sieht "3.456,00 €" stehen und
+ * korrigiert. Stillschweigend raten waere die schlechtere Antwort.
+ *
+ * Betraege ueber MAX_CENT ergeben ebenfalls null — sie waeren nicht speicherbar.
+ */
+export function parseEuroZuCent(eingabe: string): number | null {
+  // Geschuetzte und schmale Leerzeichen kommen aus kopierten Betraegen mit.
+  const roh = eingabe.replace(/[\s  €]/g, '')
+  if (roh === '' || !/^-?[\d.,]+$/.test(roh)) return null
+
+  const trenner = Math.max(roh.lastIndexOf(','), roh.lastIndexOf('.'))
+  const nachkommastellen = trenner >= 0 ? roh.length - trenner - 1 : 0
+  const istDezimaltrenner = trenner >= 0 && nachkommastellen >= 1 && nachkommastellen <= 2
+
+  const ganzerTeilRoh = (istDezimaltrenner ? roh.slice(0, trenner) : roh).replace(/[.,]/g, '')
+  const bruchteil = istDezimaltrenner ? roh.slice(trenner + 1) : ''
+
+  const vorzeichen = ganzerTeilRoh.startsWith('-') ? -1 : 1
+  const ganzerTeil = Number(ganzerTeilRoh.replace('-', '') || '0')
+  const cent = vorzeichen * (ganzerTeil * 100 + Number((bruchteil + '00').slice(0, 2)))
+
+  // Die Grenze steht hier und nicht erst in der Datenbank. Alle Cent-Spalten
+  // sind in Postgres `integer`, also hoechstens 2.147.483.647 — rund 21,4
+  // Millionen Euro. Ohne diese Pruefung liefe ein groesserer Betrag durch das
+  // Parsen, durch die Oberflaeche und durch den RPC-Aufruf und scheiterte erst
+  // beim Schreiben, mit einer Meldung, die niemand mit der Eingabe in
+  // Verbindung bringt. Ein Wert, der nicht speicherbar ist, ist keine gueltige
+  // Eingabe.
+  return Number.isSafeInteger(cent) && Math.abs(cent) <= MAX_CENT ? cent : null
+}
+
+/** Rueckgeld-Hilfe (F-12). Negativ, solange der gegebene Betrag nicht reicht. */
+export function rueckgeldCent(gegebenCent: number, summeCent: number): number {
+  return gegebenCent - summeCent
+}
+
+/**
+ * Vorschlaege fuer den gegebenen Betrag (F-12): der passende Betrag, dann die
+ * naechsten runden Groessen, die jemand tatsaechlich hinlegt.
+ *
+ * Hoechstens fuenf, weil mehr Schaltflaechen am Tresen laenger dauern als
+ * Kopfrechnen.
+ */
+export function gegebenVorschlaege(summeCent: number): number[] {
+  if (!Number.isFinite(summeCent) || summeCent <= 0) return []
+
+  const naechsteRunde = [50, 100, 500].map((stufe) => Math.ceil(summeCent / stufe) * stufe)
+  const scheine = [500, 1000, 2000, 5000, 10000].filter((wert) => wert > summeCent)
+
+  return [...new Set([summeCent, ...naechsteRunde, ...scheine])]
+    .sort((a, b) => a - b)
+    .slice(0, 5)
+}

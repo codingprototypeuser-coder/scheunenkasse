@@ -1,0 +1,21 @@
+# Abhaengigkeiten und Build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Umgebungsvariablen — .env.example wird bewusst eingecheckt
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Testartefakte
+coverage/
+playwright-report/
+test-results/
+
+# Werkzeuge
+.netlify/
+supabase/.temp/
+supabase/.branches/
+.DS_Store

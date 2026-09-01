@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- viewport-fit=cover: Auf Geraeten mit Aussparung reicht die klebende
+         Kopfleiste sonst nicht bis unter die Statusleiste.
+         user-scalable bleibt erlaubt — eine Kasse, in der man nicht zoomen
+         kann, sperrt Menschen mit schlechten Augen aus. Gegen versehentliches
+         Doppeltipp-Zoomen hilft touch-action: manipulation an den Kacheln,
+         nicht das Verbot fuer die ganze Seite. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Scheunenkasse</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

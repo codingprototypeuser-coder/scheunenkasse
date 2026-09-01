@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "esnext",
+    "types": ["vite/client"],
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting.
+       ABWEICHUNG von der Hausvorlage (Investment/dashboard): dort ist `strict`
+       nicht gesetzt. Hier ist es nicht verhandelbar, und zwar wegen
+       strictNullChecks: artikel.einkaufspreis_cent, nutzer_profil.auth_user_id
+       und kassenabschluss.gegenzeichner_id duerfen laut Datenmodell null sein.
+       Ohne strictNullChecks haelt TypeScript sie fuer number bzw. string, und
+       `null * menge` ergibt still 0 — ein falscher Rohertrag, den niemand sieht.
+       Bitte nicht als Versehen "aufraeumen". */
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", "e2e"]
+}

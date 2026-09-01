@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Doppellaeufe fuer denselben Branch abbrechen, wenn ein neuer Push kommt.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruefen:
+    name: Tests, Typen und Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Node einrichten
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Abhaengigkeiten installieren
+        run: npm ci
+
+      # --coverage ist NICHT dekorativ: ohne das Flag sammelt Vitest keine
+      # Abdeckung, und der thresholds-Block in vitest.config.ts ist wirkungslos.
+      # Eine Abdeckungsregression auf money.ts oder offlineQueue.ts erreicht
+      # sonst still den Merge — und das sind genau die Dateien, an denen Geld
+      # haengt.
+      - name: Tests
+        run: npx vitest run --coverage
+
+      # Typecheck und Lint als eigene Schritte im selben Job, um das eine
+      # npm ci wiederzuverwenden.
+      - name: Typen pruefen
+        run: npx tsc -b --noEmit
+
+      - name: Lint
+        run: npx oxlint
+
+      # Der Build gehoert in die CI, nicht nur zu Netlify: Ein Build, der erst
+      # beim Deploy scheitert, blockiert main, statt den Pull Request rot zu
+      # faerben.
+      - name: Build
+        run: npx vite build

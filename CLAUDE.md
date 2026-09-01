@@ -1,0 +1,67 @@
+# Scheunenkasse — Arbeitsanweisungen
+
+Verbindliche Anforderungsquelle: `spezifikation_scheunenkasse.md`. Wenn eine
+Entscheidung von ihr abweicht, wird **die Spezifikation nachgezogen**, nicht
+stillschweigend anders gebaut.
+
+## Sprache
+
+Deutsch in Oberflaeche, Dokumentation und Kommentaren. Englisch in Bezeichnern,
+Dateinamen, Commit-Nachrichten und Pull-Request-Titeln. In SQL sind die
+Bezeichner deutsch ohne Umlaute (`nutzer_profil`, `geaendert_am`), die
+Kommentare deutsch.
+
+## Sicherheit — die Regel, aus der alles folgt
+
+Es gibt **keinen vertrauenswuerdigen Code ausserhalb der Datenbank**. Das Bundle
+ist oeffentlich, der Anon-Key auch. Rechte werden durchgesetzt durch
+Tabellenprivilegien, RLS-Policies und `security definer`-Funktionen mit eigenem
+Guard — nie durch die Oberflaeche.
+
+- Jede neue Datenbankfunktion: **Wo steht der Guard?** Das ist die erste Frage
+  im Review, nicht die letzte.
+- `security definer` immer mit `set search_path = ''` und vollqualifizierten
+  Objektnamen.
+- Jede Funktion einzeln: `revoke all ... from public, anon` und dann gezieltes
+  `grant execute`. Postgres vergibt `execute` per Vorgabe an `PUBLIC`.
+- Buchungstabellen bekommen **nie** Schreibprivilegien fuer `authenticated`.
+- Jede View mit `with (security_invoker = true)` — ohne das laeuft sie mit den
+  Rechten ihres Eigentuemers und umgeht RLS still.
+- Auf `nutzer_profil` **niemals** `force row level security`. Es wuerde den
+  Rollen-Helper in eine Endlosrekursion schicken und jede Abfrage der Anwendung
+  mit 42P17 lahmlegen.
+- Niemals Secrets in Shell-Kommandos oder Werkzeugausgaben interpolieren. Die
+  Existenz einer Variable pruefen, nie ihren Wert ausgeben.
+
+## Geld und Zeit
+
+- Alle Betraege in **Cent als Ganzzahl**. Kein `toFixed`, kein `/ 100`, kein `€`
+  ausserhalb von `src/lib/money.ts`. In der Oberflaeche nur `<Betrag cent={} />`.
+- Auswertungszeitraeume rechnet **Postgres** mit `at time zone 'Europe/Berlin'`.
+  Der Client uebergibt `'2026-09'`, keine UTC-Zeitstempel. Jede Berechnung im
+  Browser waere eine zweite Umsetzung derselben Regel, die garantiert driftet.
+- `new Date().toISOString().slice(0, 10)` ist verboten — es liefert zwischen
+  0:00 und 2:00 Uhr Sommerzeit den Vortag. Stattdessen `heuteBerlin()`.
+
+## Schichtung
+
+`pages/` → `kasse/` + `components/` + `data/` → `lib/`. Nie nach oben.
+`supabase.` darf ausschliesslich in `src/lib/supabase.ts`, `src/data/*` und
+`src/auth/*` vorkommen; Komponenten kennen die Datenbank nicht.
+
+## Fehler
+
+Nie stilles Scheitern. Kein `catch {}` ohne Reaktion — wo ein Fehler wirklich
+folgenlos ist, steht ein `console.warn` mit Begruendung im Kommentar. Jede Liste
+hat einen Leerzustand mit Satz; eine leere Flaeche ist ein Fehler. Jede
+`raise exception` in Postgres formuliert einen deutschen, am Tresen
+verstaendlichen Satz, den der Client unveraendert anzeigen kann.
+
+## Ablauf
+
+Feature-Branch je Etappe, Conventional Commits, Fast-Forward-Merge auf `main`.
+**Der Merge ist das Deployment** — danach die Live-Site laden statt einen
+Deploy-Befehl zu fahren. Datenbankmigrationen gehen dem Deploy voraus, nie
+umgekehrt.
+
+Keine veraendernden End-to-End-Tests gegen Produktion.

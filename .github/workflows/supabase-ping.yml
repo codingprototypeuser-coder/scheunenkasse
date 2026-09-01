@@ -1,0 +1,52 @@
+name: Supabase wach halten
+
+# N-12: Supabase pausiert kostenlose Projekte nach 7 Tagen ohne
+# Datenbankaktivitaet. Zwischen zwei Veranstaltungen ruht die Kasse leicht
+# laenger als das. Dieser Job ist deshalb keine Bequemlichkeit, sondern
+# Betriebsvoraussetzung.
+#
+# Nur das PRODUKTIVprojekt wird wachgehalten. Das Entwicklungsprojekt darf
+# pausieren und wird bei Bedarf im Dashboard in etwa einer halben Minute
+# reaktiviert.
+#
+# WICHTIG, warum das Repository privat sein muss: In oeffentlichen Repositories
+# deaktiviert GitHub geplante Workflows nach 60 Tagen ohne Repository-
+# Aktivitaet. Genau das ist das Nutzungsprofil dieser Anwendung — dann stirbt
+# dieser Job lautlos, und sieben Tage spaeter ist die Datenbank pausiert.
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-ping
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      # Ein curl auf die nackte Projekt-URL erreicht nur das Gateway und
+      # antwortet auch dann, wenn die Datenbank schlaeft — das waere KEINE
+      # Datenbankaktivitaet und der Ping damit wirkungslos, ohne es zu zeigen.
+      # Der Aufruf muss bis nach Postgres durchgehen, deshalb die RPC.
+      #
+      # --fail --show-error ist wesentlich: Der Job MUSS laut scheitern, damit
+      # GitHub eine Fehlermail schickt. Ein stillschweigend gruener Ping, der in
+      # Wahrheit nichts erreicht, ist schlimmer als gar keiner.
+      - name: Datenbank beruehren
+        run: |
+          curl --fail --show-error --silent --max-time 30 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}'

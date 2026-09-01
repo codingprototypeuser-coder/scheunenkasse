@@ -1,0 +1,75 @@
+# ---------------------------------------------------------------------------
+# Scheunenkasse — Netlify-Konfiguration
+#
+# ACHTUNG, vor dem ersten Deploy mit echten Daten zu erledigen:
+# <PROJEKT-REF> unten durch die Supabase-Projekt-Referenz ersetzen (die
+# Zeichenkette aus der Projekt-URL, z. B. abcdefghijklmnop). Solange der
+# Platzhalter steht, blockt die CSP jeden Zugriff auf Supabase.
+#
+# Und falls das Supabase-Projekt jemals neu angelegt oder wiederhergestellt
+# wird: Die Projekt-Referenz aendert sich dabei, und diese Datei muss mit —
+# sonst blockt die CSP alle Datenzugriffe, ohne dass die App einen Fehler zeigt,
+# der auf die Ursache deutet.
+# ---------------------------------------------------------------------------
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# ---------------------------------------------------------------------------
+# Caching
+# ---------------------------------------------------------------------------
+
+# Vite haengt jedem Asset einen Inhalts-Hash an — ein neuer Build erzeugt neue
+# Dateinamen. Die alten duerfen deshalb beliebig lange im Cache liegen.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Der Einstiegspunkt darf NIE aus dem Cache kommen. Sonst zeigt ein Tablet am
+# Tresen nach dem Deploy noch das alte index.html und laedt Asset-Hashes, die es
+# nicht mehr gibt — weisse Seite mitten im Betrieb, und der Neustart des
+# Browsers hilft nicht, weil der Cache ihn ueberlebt.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# ---------------------------------------------------------------------------
+# Sicherheitskopfzeilen
+#
+# Bewusste Abweichung von der Hausvorlage (Dandrela-Schichtplaner): dort steht
+# 'unsafe-inline' und 'unsafe-eval' in script-src, weil React-Native-Web inline
+# Skripte injiziert und die Hermes-Bridge eval-artige Mechanismen nutzt. Ein
+# normales Vite-Produktionsbundle braucht beides nicht — hier bleibt script-src
+# auf 'self'. style-src behaelt 'unsafe-inline', weil React Inline-Stile setzt;
+# zu verschaerfen, sobald per Browser-Konsole verifiziert.
+# ---------------------------------------------------------------------------
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # `preload` weggelassen: Die Site liegt als Subdomain unter netlify.app, und
+    # die Preload-Einreichung verlangt Kontrolle ueber die Apex-Domain.
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    # wss: ist fuer Supabase Realtime (N-03) ZWINGEND. Fehlt es, funktioniert
+    # alles ausser den Live-Bestandsaktualisierungen — und zwar lautlos, ohne
+    # Fehlermeldung. Das ist eine der teuersten Fehlersuchen ueberhaupt.
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://<PROJEKT-REF>.supabase.co wss://<PROJEKT-REF>.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+# ---------------------------------------------------------------------------
+# SPA-Fallback — MUSS zuletzt stehen. Ohne ihn liefert ein Deep-Link wie
+# /berichte oder /druck/zaehlliste ein 404 statt der Anwendung.
+# ---------------------------------------------------------------------------
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "./styles/print.css";
+
+/* ---------------------------------------------------------------------------
+   Design-Tokens — die austauschbare Schicht.
+
+   Die konkrete Farbpalette steht noch nicht fest. Damit sie spaeter gewechselt
+   werden kann, ohne die Anwendung anzufassen, gilt eine harte Regel: Kein
+   Utility im Code nennt jemals eine konkrete Farbe. Kein bg-slate-900, kein
+   text-amber-500, kein #f76220 irgendwo in einer Komponente — ausschliesslich
+   die semantischen Tokens von hier. Dadurch ist der Palettenwechsel eine
+   Aenderung an dieser einen Datei und kein Umbau.
+
+   Die Werte unten sind ein bewusst zurueckhaltender Platzhalter.
+
+   oklch statt hex: gleiche Zahl im Helligkeitskanal heisst gleiche
+   wahrgenommene Helligkeit. Beim Palettenwechsel bleiben Kontrastverhaeltnisse
+   dadurch erhalten, statt bei jeder neuen Farbe neu geprueft werden zu muessen.
+--------------------------------------------------------------------------- */
+
+@theme {
+  --color-flaeche:        oklch(0.99 0.002 250);
+  --color-flaeche-2:      oklch(0.96 0.004 250);
+  --color-rand:           oklch(0.88 0.008 250);
+  --color-text:           oklch(0.25 0.020 250);
+  --color-text-schwach:   oklch(0.55 0.020 250);
+
+  --color-primaer:        oklch(0.55 0.140 250);
+  --color-primaer-text:   oklch(0.99 0 0);
+
+  --color-erfolg:         oklch(0.60 0.130 150);
+  --color-warnung:        oklch(0.75 0.150 75);
+  --color-gefahr:         oklch(0.58 0.190 25);
+
+  /* F-15: Sonderpreisliste aktiv. Die Farbe allein darf den Hinweis NIE
+     tragen — bei Farbsehschwaeche und in greller Sonne am Tresen ist sie
+     unsichtbar. Immer Flaeche plus Text plus Symbol. */
+  --color-sonderliste:    oklch(0.72 0.170 60);
+
+  /* F-32: Artikel unter Mindestbestand */
+  --color-mindestbestand: oklch(0.68 0.160 40);
+
+  /* N-01: Mindestgroesse fuer Beruehrungsziele. Als Token statt als Zahl im
+     Code, damit min-h-touch / min-w-touch / p-touch ueberall dasselbe meinen
+     und eine spaetere Anhebung an einer Stelle passiert. */
+  --spacing-touch: 2.75rem;
+
+  --radius-kachel: 0.75rem;
+  --text-bon: 1.125rem;
+}
+
+/* Dunkles Thema: Nur die Tokens werden umdefiniert, nie einzelne Komponenten.
+   Kommt, sobald die Palette feststeht — der Platz ist hier vorgesehen:
+   @media (prefers-color-scheme: dark) { :root { ... } } */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-flaeche);
+  color: var(--color-text);
+  /* Ueberrollen am Seitenende unterdruecken: Auf iOS sieht das an der Kasse
+     wie ein Bedienfehler aus, wenn die Kachelliste federt. */
+  overscroll-behavior-y: none;
+}

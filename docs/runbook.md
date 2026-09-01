@@ -1,0 +1,191 @@
+# Runbook Scheunenkasse
+
+Betriebswissen, das nicht im Code steht. Wird mit jeder Etappe fortgeschrieben.
+
+## 1. Einrichtung (einmalig)
+
+### 1.1 Supabase
+
+Zwei Projekte in einer **EU-Region** (N-08): `scheunenkasse-dev` und
+`scheunenkasse-prod`. Das belegt die gesamte Free-Tier-Quote von zwei aktiven
+Projekten (N-11) — vorher pruefen, ob das Konto bereits Projekte traegt.
+
+Datenbankpasswoerter in den Passwortmanager, nirgends sonst hin. Insbesondere
+nie in eine Shell-Zeile: Sie landet in der History.
+
+Im Dashboard beider Projekte unter *Authentication > Sign In / Providers*:
+**„Allow new users to sign up" ausschalten.** F-02 verlangt Anlage durch den
+Admin, keine Selbstregistrierung. Ohne diesen Schalter kann sich jeder mit einer
+E-Mail-Adresse ein Konto anlegen.
+
+Verknuepfen und Migrationen anwenden:
+
+```sh
+npx supabase login
+npx supabase link --project-ref <dev-ref>
+npx supabase db push
+```
+
+`supabase db diff` **nicht** verwenden — es braucht eine Shadow-Datenbank und
+damit Docker. Migrationen werden von Hand geschrieben.
+
+**Reihenfolge beim Ausrollen, ausnahmslos:** erst gegen `dev` pushen und dort
+pruefen, dann Pull Request, dann Merge, **dann** gegen `prod` pushen. Die
+Migration geht dem Deploy voraus, nie umgekehrt — ein Frontend, das eine noch
+nicht angewandte Spalte selektiert, bekommt einen 400er.
+
+**Eine angewandte Migration nie nachtraeglich aendern.** Immer eine neue Datei.
+
+### 1.2 Netlify
+
+Site aus dem GitHub-Repository anlegen, Build-Befehl und Publish-Verzeichnis
+kommen aus `netlify.toml`.
+
+Umgebungsvariablen **kontextspezifisch** setzen, nicht global:
+
+| Kontext | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` |
+| --- | --- |
+| `production` | Prod-Projekt |
+| `deploy-preview` | Dev-Projekt |
+| `branch-deploy` | Dev-Projekt |
+
+Global gesetzte Produktionswerte lassen **jede Deploy-Preview eines Pull
+Requests echte Bons in die Produktivdatenbank buchen.** Das ist die
+Standardfalle.
+
+Vite backt `VITE_*` zur Bauzeit ein: Eine Aenderung wirkt erst nach einem neuen
+Deploy, nicht nach einem Neustart.
+
+Nach dem ersten Deploy in `netlify.toml` den Platzhalter `<PROJEKT-REF>` in der
+Content-Security-Policy durch die echte Supabase-Referenz ersetzen — **beide
+Vorkommen**, `https:` und `wss:`. Fehlt `wss:`, funktioniert alles ausser den
+Live-Bestandsaktualisierungen, und zwar ohne Fehlermeldung.
+
+### 1.3 GitHub
+
+**Das Repository muss privat sein.** In oeffentlichen Repositories deaktiviert
+GitHub geplante Workflows nach 60 Tagen ohne Repository-Aktivitaet. Genau das
+ist das Nutzungsprofil dieser Anwendung — zwischen zwei Saisons passiert
+monatelang nichts. Dann sterben Ping und Smoke gleichzeitig und lautlos, und
+sieben Tage spaeter ist das Supabase-Projekt pausiert.
+
+Repository-**Variablen** (*Settings > Secrets and variables > Actions >
+Variables*):
+
+| Name | Wert |
+| --- | --- |
+| `SCHEUNENKASSE_URL` | Live-URL der Netlify-Site |
+| `SUPABASE_URL` | URL des **Prod**-Projekts |
+
+Repository-**Secrets**:
+
+| Name | Wert |
+| --- | --- |
+| `SUPABASE_ANON_KEY` | Anon-Key des Prod-Projekts |
+| `SUPABASE_DB_URL` | Verbindungszeichenkette des Prod-Projekts (fuer die Sicherung) |
+
+Der Anon-Key ist zwar oeffentlich — er steht ohnehin im ausgelieferten Bundle —,
+aber als Secret gefuehrt bleibt er aus Kommando-Echos heraus und laesst sich
+ueberhaupt erst rotieren.
+
+### 1.4 Erster Admin
+
+Henne und Ei: Ein frisches System hat keinen Admin, aber nur ein Admin darf
+Rollen vergeben (F-03). Nutzer im Dashboard anlegen (ein Trigger legt dazu
+automatisch ein Profil mit Rolle `benutzer` an), dann **einmalig** im
+SQL-Editor:
+
+```sql
+update public.nutzer_profil
+   set rolle = 'admin', geaendert_am = now()
+ where auth_user_id = (select id from auth.users where email = 'DEINE@ADRESSE.de');
+```
+
+Bewusst keine Migration: Eine Migration liefe in jeder Umgebung und in jedem
+kuenftigen Klon und erzeugte dort still einen Admin, den niemand erwartet.
+
+**Mindestens zwei Nutzer mit Rolle `admin`, in verschiedenen Haenden.**
+
+## 2. Zugaenge und Inhaberschaft
+
+Die eigentliche Wurzel ist nicht die App-Rolle, sondern wem die Supabase-,
+GitHub- und Netlify-Konten gehoeren. Haengen sie am privaten Konto einer Person,
+ist der Verein bei deren Ausscheiden ausgesperrt — ohne Dashboard gibt es in v1
+keine Nutzeranlage und keine Reaktivierung nach einer Pause.
+
+- Kontoinhaber ist eine **Vereins-E-Mail-Adresse**, kein privates Postfach.
+- Zwei-Faktor-Authentisierung ueberall, **Wiederherstellungscodes offline
+  hinterlegt** — nicht im selben Passwortmanager, der hinter der 2FA liegt.
+- Wer kommt sonst noch rein? Diese Frage muss schriftlich beantwortet sein.
+
+## 3. Vor jeder Veranstaltung
+
+**T-7**
+
+- Probelauf gegen Produktion mit den echten Artikeln, denselben Geraeten und
+  demselben WLAN. Mindestens 30 Bons in 20 Minuten von zwei Personen.
+  Abschliessen als eigener Kassenabschluss mit Kommentar „Probelauf" — **nicht**
+  per Massenstorno, N-09 verbietet das Wegraeumen.
+- Sicherungsjob einmal manuell ausloesen, Artefakt herunterladen und
+  **tatsaechlich oeffnen**.
+
+**T-1**
+
+- Bestand erfassen (Wareneingang oder Inventur).
+- Preisliste pruefen und **von einer zweiten Person bestaetigen lassen**.
+- Wechselgeld zaehlen und als Anfangsbestand hinterlegen.
+- Zaehlliste drucken.
+
+**T-0, mindestens zwei Stunden vorher**
+
+- Auf **jedem** Geraet anmelden, einen 1-Cent-Bon buchen und sofort stornieren.
+  Das ist zugleich der Beweis, dass das Supabase-Projekt wach ist.
+- Verbindungsanzeige gruen.
+- Letzten Lauf von `supabase-ping` und `smoke` in GitHub Actions pruefen.
+- Akkus und Ladegeraete. Hotspot-Zugangsdaten notiert.
+- **Gedruckte Preisliste und Strichliste auf Papier bereitlegen.** Das ist der
+  Notfallplan, wenn nichts mehr geht.
+
+**Nach der Veranstaltung**
+
+- Kassenabschluss, Uebergabe, Ausdruck unterschreiben.
+- Datenbank-Dump ziehen und ausserhalb von Supabase und GitHub ablegen.
+
+## 4. Stoerungen
+
+**Die Kasse laedt nicht, Fehlermeldung deutet auf keine Verbindung.**
+Wahrscheinlich ist das Supabase-Projekt pausiert (N-12). Im Dashboard
+reaktivieren, dauert etwa eine halbe Minute. Dafuer muss ein Admin **mit seinem
+2FA-Geraet vor Ort** sein — das ist der Grund, warum das in der Checkliste steht
+und nicht erst im Notfall bedacht wird.
+
+**„3 Bons warten auf Uebertragung" verschwindet nicht.**
+Nicht die Anwendung neu installieren und nicht die Browserdaten loeschen — der
+Puffer liegt im `localStorage` dieses Geraets und waere weg. Warten, bis die
+Verbindung zurueck ist. Wenn ein Bon dauerhaft scheitert, zeigt die Anwendung
+ihn als Totbrief mit Fehlertext an.
+
+**Realtime aktualisiert nicht, alles andere geht.**
+Erst `netlify.toml` pruefen: Steht `wss://<projekt-ref>.supabase.co` in
+`connect-src`? Dann die SELECT-Policy auf `artikel_bestand` — ohne sie verwirft
+Supabase jedes Ereignis still, ganz ohne Fehlermeldung.
+
+**Kassendifferenz ist unerklaerlich.**
+Zuerst die Zeile „nachtraeglich eingetroffene Bons" im Abschluss ansehen: Ein
+Geraet, das erst nach dem Zaehlen wieder online ging, erklaert die Differenz
+meist vollstaendig. Dann Bareinlagen, Barentnahmen und Trinkgeld pruefen.
+Ein **Muster** ueber mehrere Abschlusse hinweg — konstant minus 20 Euro — ist
+ein Prozessfehler, kein Diebstahl. Diese Unterscheidung entscheidet ueber den
+Vereinsfrieden und gehoert ausgesprochen, bevor jemand einen Verdacht aeussert.
+
+## 5. Offene Betriebsentscheidungen
+
+- **Genau eine Geldkassette**, unabhaengig von der Zahl der Geraete. Mehrere
+  Geraete an einer Kassette sind unproblematisch; mehrere Kassetten machen die
+  Differenz niemandem zurechenbar. Vor der ersten Veranstaltung mit dem
+  Kassenwart abstimmen.
+- **Steuerliche Einordnung.** Abschnitt 8 der Spezifikation grenzt die
+  Kassensicherungsverordnung ab, das reicht aber nicht als Freibrief: Die
+  Pflicht haengt am eingesetzten System, nicht an der Rechtsform. Vor der ersten
+  echten Veranstaltung eine **schriftliche** Einschaetzung vom Steuerberater des
+  Vereins einholen. Siehe Risikoabschnitt im Umsetzungsplan.

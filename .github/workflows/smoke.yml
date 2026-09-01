@@ -1,0 +1,64 @@
+name: Smoke nach Deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Taeglich. Faengt auch das, was ohne Deploy kaputtgeht: ein pausiertes
+    # Supabase-Projekt, eine abgelaufene Netlify-Konfiguration, ein Ausfall.
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Abweichende Ziel-URL (leer = Standard aus den Repository-Variablen)'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Ueber env: gesetzt und von der Shell expandiert, NICHT per ${{ }} in ein
+      # run-Skript interpoliert. Das ist die Hausregel gegen Secrets in
+      # Kommando-Echos und gilt auch fuer harmlose Werte, damit sie nicht zur
+      # Ausnahme wird, die man beim naechsten Mal vergisst.
+      SCHEUNENKASSE_URL: ${{ github.event.inputs.url || vars.SCHEUNENKASSE_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Node einrichten
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Abhaengigkeiten installieren
+        run: npm ci
+
+      - name: Browser installieren
+        run: npx playwright install --with-deps chromium
+
+      # Netlify baut nach dem Push noch. Ohne diese Wartezeit prueft der Smoke
+      # die VORIGE Fassung und ist gruen, obwohl der neue Build kaputt ist.
+      - name: Auf den Deploy warten
+        if: github.event_name == 'push'
+        run: sleep 90
+
+      - name: Rauchtest
+        run: npx playwright test
+
+      - name: Bericht bei Fehlschlag sichern
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
