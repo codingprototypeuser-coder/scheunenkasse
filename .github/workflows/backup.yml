@@ -40,7 +40,7 @@ jobs:
           npx --yes supabase db dump --db-url "$SUPABASE_DB_URL" -f dump-schema.sql
 
       - name: Sicherung ablegen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scheunenkasse-dump
           path: dump-*.sql

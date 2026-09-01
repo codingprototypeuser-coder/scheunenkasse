@@ -55,10 +55,15 @@ jobs:
       - name: Rauchtest
         run: npx playwright test
 
+      # Auch die Spuren aus test-results/ mitnehmen: Der HTML-Bericht verweist
+      # auf sie, und genau sie zeigen bei einem sporadischen Fehlschlag, was der
+      # Browser tatsaechlich gesehen hat.
       - name: Bericht bei Fehlschlag sichern
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          path: playwright-report/
+          path: |
+            playwright-report/
+            test-results/
           retention-days: 14
