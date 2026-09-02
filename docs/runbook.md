@@ -48,10 +48,14 @@ nicht angewandte Spalte selektiert, bekommt einen 400er.
 
 ### 1.2 Netlify
 
-Site aus dem GitHub-Repository anlegen, Build-Befehl und Publish-Verzeichnis
-kommen aus `netlify.toml`.
+Site aus dem GitHub-Repository anlegen, Zweig `main`. Build-Befehl,
+Publish-Verzeichnis und Node-Version kommen aus `netlify.toml` — die Felder im
+Anlage-Assistenten bleiben leer.
 
-Umgebungsvariablen **kontextspezifisch** setzen, nicht global:
+**Im Assistenten keine Umgebungsvariablen eintragen.** Er bietet es an und setzt
+sie dann fuer *alle* Kontexte auf einmal — und damit die Produktionswerte auch
+fuer Deploy-Previews. Die Variablen werden erst nach dem Anlegen gesetzt,
+kontextspezifisch:
 
 | Kontext | `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` |
 | --- | --- |
@@ -66,10 +70,14 @@ Standardfalle.
 Vite backt `VITE_*` zur Bauzeit ein: Eine Aenderung wirkt erst nach einem neuen
 Deploy, nicht nach einem Neustart.
 
-Nach dem ersten Deploy in `netlify.toml` den Platzhalter `<PROJEKT-REF>` in der
-Content-Security-Policy durch die echte Supabase-Referenz ersetzen — **beide
-Vorkommen**, `https:` und `wss:`. Fehlt `wss:`, funktioniert alles ausser den
+Die Content-Security-Policy in `netlify.toml` traegt bereits beide
+Supabase-Hosts, jeweils mit `https:` **und** `wss:`. Wird je ein Projekt neu
+angelegt, muss sie mit — fehlt `wss:`, funktioniert alles ausser den
 Live-Bestandsaktualisierungen, und zwar ohne Fehlermeldung.
+
+Der erste Deploy zeigt die Platzhalterseite aus Etappe 1. Das ist richtig so:
+Der Durchstich beweist die Kette aus Push, Build, Auslieferung und Rauchtest,
+bevor fachlicher Code sie belastet.
 
 ### 1.3 GitHub
 
