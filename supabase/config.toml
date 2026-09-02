@@ -151,6 +151,24 @@ max_indexes = 5
 # Vector Buckets is available to Supabase Pro plan.
 # [storage.vector.buckets.documents-openai]
 
+# ---------------------------------------------------------------------------
+# ACHTUNG: Diese Datei bildet die beiden Projekte NUR TEILWEISE ab.
+#
+# Ausdruecklich angeglichen sind drei Werte: enable_signup (hier und unter
+# [auth.email]), minimum_password_length und [auth.email].enable_confirmations.
+# Alles andere steht auf den Vorgaben der CLI — insbesondere site_url und
+# additional_redirect_urls weiter unten, die auf 127.0.0.1 zeigen.
+#
+# Deshalb gilt hier dieselbe Regel wie fuer apply_migration:
+# `supabase config push` NICHT fahren. Es wuerde die Vorgabewerte in das
+# Projekt schreiben und damit den Zielverweis jeder Bestaetigungs- und
+# Passwort-Zuruecksetzungsmail auf localhost setzen, dazu die Netlify-Herkunft
+# aus der Weiterleitungsliste werfen — F-01 waere still kaputt.
+#
+# Die Projekteinstellungen werden im Dashboard gepflegt. Die drei Werte hier
+# stehen als Dokumentation und als Schutz davor, dass ein spaeterer Push sie
+# unbemerkt zuruecksetzt.
+# ---------------------------------------------------------------------------
 [auth]
 enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
