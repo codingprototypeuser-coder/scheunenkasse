@@ -9,14 +9,19 @@ dist/
 .env.*.local
 !.env.example
 
-# Zugangsdaten. Nicht nur eine Vorsichtsmassnahme: Ein einmal gepushter Commit
-# bleibt in der Historie, auch wenn die Datei im naechsten Commit verschwindet.
-# Ein privates Repository ist keine Verschluesselung — es hat Mitleser, Klone
-# und Sicherungen. Zugaenge gehoeren in einen Passwortspeicher, das Runbook
-# beschreibt nur, WO sie liegen.
-Zugangsinfos.md
-zugangsdaten*
-*.secrets
+# Nur lokal. ae_localdocs/ ist die persoenliche Ablage (Zugaenge, Notizen),
+# .claude/ die Werkzeugkonfiguration dieses Rechners.
+#
+# Warum das als Ordnerregel dasteht und nicht als Dateiregel: Eine Regel je
+# Datei schuetzt nur die Datei, an die jemand gedacht hat. Und der Fehler ist
+# nicht ruecknehmbar — ein einmal gepushter Commit bleibt in der Historie, auch
+# wenn die Datei im naechsten Commit verschwindet. Ein privates Repository ist
+# keine Verschluesselung, es hat Mitleser, Klone und Sicherungen.
+#
+# Zugaenge gehoeren in einen Passwortspeicher. docs/runbook.md beschreibt nur,
+# WO sie liegen, nie WAS sie sind.
+ae_localdocs/
+.claude/
 
 # Testartefakte
 coverage/
