@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { ladeNutzerProfil } from './nutzerProfil'
 import { AppError } from '../lib/errors'
 
@@ -41,7 +42,10 @@ function fakeClient(antwort: Antwort) {
       }
     },
   }
-  return { client, protokoll }
+  // Die einzige Zusicherung im gesamten Testlauf. Der Ersatz erfuellt genau
+  // die vier Methoden, die ladeNutzerProfil benutzt; den vollstaendigen
+  // SupabaseClient nachzubauen waere Beiwerk ohne Aussage.
+  return { client: client as unknown as SupabaseClient, protokoll }
 }
 
 describe('vorhandenes Profil', () => {

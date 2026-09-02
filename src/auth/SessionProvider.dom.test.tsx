@@ -1,0 +1,263 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
+
+// Der einzige Ort, an dem der echte Client ersetzt wird. src/lib/supabase.ts
+// wirft beim Auswerten des Moduls ohne gesetzte Umgebung — ohne diesen Mock
+// waere der Test lokal gruen und in der CI rot.
+//
+// vi.hoisted ist noetig, nicht Geschmack: vi.mock wird an den Dateianfang
+// gehoben, also VOR jede gewoehnliche Konstante. Eine Fabrik, die eine solche
+// Konstante nennt, scheitert mit "Cannot access before initialization".
+const H = vi.hoisted(() => {
+  type Hoerer = (ereignis: string, sitzung: unknown) => void
+
+  const zustand = {
+    hoerer: [] as Hoerer[],
+    abbestellt: 0,
+    profilAbfragen: [] as string[],
+    profilAntwort: { data: null as unknown, error: null as unknown, status: 200 },
+    anmeldeAntwort: { error: null as unknown },
+  }
+
+  const fakeSupabase = {
+    auth: {
+      onAuthStateChange(rueckruf: Hoerer) {
+        zustand.hoerer.push(rueckruf)
+        return {
+          data: {
+            subscription: {
+              unsubscribe() {
+                zustand.abbestellt += 1
+              },
+            },
+          },
+        }
+      },
+      signInWithPassword: (_daten: unknown) => Promise.resolve(zustand.anmeldeAntwort),
+      signOut: () => {
+        // Der echte Client meldet das Abmelden ueber denselben Kanal wie jedes
+        // andere Ereignis. Genau das bildet der Ersatz nach.
+        queueMicrotask(() => {
+          for (const h of zustand.hoerer) h('SIGNED_OUT', null)
+        })
+        return Promise.resolve({ error: null })
+      },
+    },
+    from(_tabelle: string) {
+      return {
+        select() {
+          return {
+            eq(_spalte: string, wert: string) {
+              zustand.profilAbfragen.push(wert)
+              return { maybeSingle: () => Promise.resolve(zustand.profilAntwort) }
+            },
+          }
+        },
+      }
+    },
+  }
+
+  return { zustand, fakeSupabase }
+})
+
+vi.mock('../lib/supabase', () => ({ supabase: H.fakeSupabase }))
+
+import { SessionProvider } from './SessionProvider'
+import { useSession } from './useSession'
+
+const ANNA = { user: { id: 'anna-id', email: 'anna.tresen@example.org' } }
+const BERND = { user: { id: 'bernd-id', email: 'bernd.gesperrt@example.org' } }
+
+const PROFIL_ANNA = { id: 'p-anna', anzeigename: 'Anna', rolle: 'benutzer', aktiv: true }
+
+/** Meldet, was das Gate entschieden hat — mehr braucht der Test nicht. */
+function Sonde() {
+  const sitzung = useSession()
+  return (
+    <>
+      <span data-testid="phase">{sitzung.phase}</span>
+      <span data-testid="name">{sitzung.profil?.anzeigename ?? '—'}</span>
+      <span data-testid="email">{sitzung.email ?? '—'}</span>
+      <button onClick={() => void sitzung.abmelden()}>Abmelden</button>
+    </>
+  )
+}
+
+function aufbauen() {
+  return render(
+    <SessionProvider>
+      <Sonde />
+    </SessionProvider>,
+  )
+}
+
+/** Ein Auth-Ereignis so zustellen, wie supabase-js es zustellt. */
+async function ereignis(name: string, sitzung: unknown) {
+  await act(async () => {
+    for (const h of H.zustand.hoerer) h(name, sitzung)
+  })
+}
+
+const phase = () => screen.getByTestId('phase').textContent
+
+beforeEach(() => {
+  H.zustand.hoerer = []
+  H.zustand.abbestellt = 0
+  H.zustand.profilAbfragen = []
+  H.zustand.profilAntwort = { data: PROFIL_ANNA, error: null, status: 200 }
+  H.zustand.anmeldeAntwort = { error: null }
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('Stufe 1 — die Sitzung', () => {
+  it('zeigt laedt, bevor supabase-js die gespeicherte Sitzung gemeldet hat', () => {
+    aufbauen()
+
+    // Ohne diese Phase blitzt bei jedem Seitenaufruf die Anmeldemaske auf,
+    // obwohl der Nutzer angemeldet ist (F-04).
+    expect(phase()).toBe('laedt')
+  })
+
+  it('geht bei INITIAL_SESSION ohne Sitzung auf abgemeldet', async () => {
+    aufbauen()
+
+    await ereignis('INITIAL_SESSION', null)
+
+    expect(phase()).toBe('abgemeldet')
+  })
+
+  it('bestellt den Kanal beim Abbau wieder ab', () => {
+    aufbauen().unmount()
+
+    expect(H.zustand.abbestellt).toBe(1)
+  })
+})
+
+describe('Stufe 2 — das Profil', () => {
+  it('geht ueber profil_laedt nach bereit und kennt den Anzeigenamen', async () => {
+    aufbauen()
+
+    await ereignis('INITIAL_SESSION', ANNA)
+
+    await waitFor(() => expect(phase()).toBe('bereit'))
+    expect(screen.getByTestId('name').textContent).toBe('Anna')
+    expect(screen.getByTestId('email').textContent).toBe('anna.tresen@example.org')
+  })
+
+  it('meldet kein_profil, wenn keine Zeile kommt', async () => {
+    H.zustand.profilAntwort = { data: null, error: null, status: 200 }
+    aufbauen()
+
+    await ereignis('INITIAL_SESSION', ANNA)
+
+    await waitFor(() => expect(phase()).toBe('kein_profil'))
+  })
+
+  it('meldet deaktiviert bei aktiv = false', async () => {
+    H.zustand.profilAntwort = { data: { ...PROFIL_ANNA, aktiv: false }, error: null, status: 200 }
+    aufbauen()
+
+    await ereignis('INITIAL_SESSION', BERND)
+
+    await waitFor(() => expect(phase()).toBe('deaktiviert'))
+  })
+
+  it('meldet profil_fehler bei einer gescheiterten Abfrage', async () => {
+    H.zustand.profilAntwort = { data: null, error: { message: 'Failed to fetch' }, status: 0 }
+    aufbauen()
+
+    await ereignis('INITIAL_SESSION', ANNA)
+
+    await waitFor(() => expect(phase()).toBe('profil_fehler'))
+  })
+})
+
+describe('die beiden Fallstricke aus dem Plan', () => {
+  it('laedt das Profil bei einem Token-Refresh NICHT erneut', async () => {
+    aufbauen()
+    await ereignis('INITIAL_SESSION', ANNA)
+    await waitFor(() => expect(phase()).toBe('bereit'))
+
+    // Neues Sitzungsobjekt, gleiche Nutzerkennung — genau das liefert
+    // supabase-js stuendlich. Haengt der Effekt am Sitzungsobjekt statt an der
+    // Kennung, laedt die Anwendung jede Stunde grundlos neu.
+    await ereignis('TOKEN_REFRESHED', { user: { ...ANNA.user } })
+
+    await waitFor(() => expect(phase()).toBe('bereit'))
+    expect(H.zustand.profilAbfragen).toEqual(['anna-id'])
+  })
+
+  it('laedt das Profil bei einem Nutzerwechsel sehr wohl erneut', async () => {
+    aufbauen()
+    await ereignis('INITIAL_SESSION', ANNA)
+    await waitFor(() => expect(phase()).toBe('bereit'))
+
+    await ereignis('SIGNED_IN', BERND)
+
+    await waitFor(() => expect(H.zustand.profilAbfragen).toEqual(['anna-id', 'bernd-id']))
+  })
+})
+
+describe('Abmelden (F-04)', () => {
+  it('faellt auf abgemeldet zurueck und gibt den Namen des Vorgaengers frei', async () => {
+    aufbauen()
+    await ereignis('INITIAL_SESSION', ANNA)
+    await waitFor(() => expect(phase()).toBe('bereit'))
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Abmelden' }).click()
+    })
+
+    await waitFor(() => expect(phase()).toBe('abgemeldet'))
+    expect(screen.getByTestId('name').textContent).toBe('—')
+  })
+})
+
+describe('Anmelden', () => {
+  it('reicht einen abgelehnten Versuch als deutschen Satz weiter', async () => {
+    H.zustand.anmeldeAntwort = {
+      error: { message: 'Invalid login credentials', status: 400, code: 'invalid_credentials' },
+    }
+
+    let ergebnis: unknown
+    function Anmelder() {
+      const { anmelden } = useSession()
+      return (
+        <button
+          onClick={() => {
+            void anmelden('anna.tresen@example.org', 'falsch').catch((f: unknown) => {
+              ergebnis = f
+            })
+          }}
+        >
+          Los
+        </button>
+      )
+    }
+
+    render(
+      <SessionProvider>
+        <Anmelder />
+      </SessionProvider>,
+    )
+    await act(async () => {
+      screen.getByRole('button', { name: 'Los' }).click()
+    })
+
+    await waitFor(() => expect(ergebnis).toBeDefined())
+    expect((ergebnis as Error).message).toMatch(/E-Mail-Adresse oder Passwort/)
+  })
+})
+
+describe('useSession ausserhalb des Providers', () => {
+  it('wirft einen erklaerenden Fehler statt undefined zu liefern', () => {
+    // Ohne diese Pruefung ist der Folgefehler ein "cannot read property of
+    // undefined" irgendwo tief in einer Komponente.
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    expect(() => render(<Sonde />)).toThrow(/SessionProvider/)
+  })
+})

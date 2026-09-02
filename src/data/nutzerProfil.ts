@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { zuAppError } from '../lib/errors'
 
 /**
@@ -39,24 +40,6 @@ interface NutzerProfilZeile {
 }
 
 /**
- * Nur die Methoden, die dieses Modul tatsaechlich benutzt. Ein vollstaendiger
- * SupabaseClient als Parametertyp wuerde jeden Test zwingen, einen
- * vollstaendigen Client nachzubauen — der echte Client erfuellt diese Form.
- */
-export interface ProfilLeser {
-  from(tabelle: string): {
-    select(spalten: string): {
-      eq(
-        spalte: string,
-        wert: string,
-      ): {
-        maybeSingle(): PromiseLike<{ data: unknown; error: unknown; status: number }>
-      }
-    }
-  }
-}
-
-/**
  * Das Profil zu einem Anmeldekonto lesen.
  *
  * Drei Ausgaenge, und die Unterscheidung ist der ganze Zweck:
@@ -73,8 +56,16 @@ export interface ProfilLeser {
  * `auth_user_id` steht nicht in der Auswahl: Der Aufrufer kennt sie bereits,
  * er hat sie uebergeben.
  */
+/**
+ * Der Parametertyp ist der echte SupabaseClient und bewusst KEINE selbst
+ * geschriebene Minimalschnittstelle: Ein strukturell passender eigener Typ
+ * zwingt TypeScript, PostgrestFilterBuilder gegen ihn abzugleichen, und das
+ * endet bei TS2589 ("Type instantiation is excessively deep"). Der Test setzt
+ * seinen Ersatz stattdessen einmal per Zusicherung ein — dort ist eine
+ * Zusicherung ehrlich, im Anwendungscode waere sie es nicht.
+ */
 export async function ladeNutzerProfil(
-  client: ProfilLeser,
+  client: SupabaseClient,
   authUserId: string,
 ): Promise<NutzerProfil | null> {
   const { data, error, status } = await client

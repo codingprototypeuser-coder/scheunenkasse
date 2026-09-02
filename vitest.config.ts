@@ -21,6 +21,10 @@ export default defineConfig({
           name: 'komponenten',
           environment: 'jsdom',
           include: ['src/**/*.dom.test.{ts,tsx}'],
+          // Raeumt den gerenderten Baum nach jedem Test ab. Siehe die
+          // Begruendung in der Datei — ohne sie sammeln sich die Baeume aller
+          // Tests im document an.
+          setupFiles: ['./src/test/setupDom.ts'],
         },
       },
     ],
