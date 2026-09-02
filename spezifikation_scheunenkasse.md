@@ -54,7 +54,7 @@ Zu den beiden lange offenen Fragen (vormals Offene Punkte 1 und 2): **Benutzer d
 ### 4.1 Anmeldung und Nutzerverwaltung
 
 - F-01: Anmeldung mit E-Mail und Passwort über Supabase Auth. Magic Link als Option.
-- F-02: Neue Nutzer legt der Admin in Version 1 **direkt im Supabase-Dashboard** an. Selbstregistrierung ist abgeschaltet. Ein Einladungsablauf aus der Anwendung heraus ist ausdrücklich zurückgestellt: Er bräuchte einen Dienstschlüssel mit Administratorrechten, der in einer rein statischen Anwendung nur im Browser liegen könnte, und dort wäre er für jeden lesbar. Zu jedem im Dashboard angelegten Auth-Nutzer entsteht automatisch ein Nutzerprofil mit der Rolle benutzer; das Hochstufen zum Verwalter oder Admin geschieht in der Anwendung.
+- F-02: Neue Nutzer legt der Admin in Version 1 **direkt im Supabase-Dashboard** an. Selbstregistrierung ist abgeschaltet. Ein Einladungsablauf aus der Anwendung heraus ist ausdrücklich zurückgestellt: Er bräuchte einen Dienstschlüssel mit Administratorrechten, der in einer rein statischen Anwendung nur im Browser liegen könnte, und dort wäre er für jeden lesbar. Zu jedem im Dashboard angelegten Auth-Nutzer entsteht automatisch ein Nutzerprofil mit der Rolle benutzer; das Hochstufen zum Verwalter oder Admin geschieht in der Anwendung. Der **erste** Admin ist die Ausnahme: Ihn kann niemand in der Anwendung ernennen, weil es noch keinen gibt. Er wird einmalig im Supabase-Dashboard gesetzt (Runbook, Abschnitt 1.4) und ausdrücklich nicht per Migration — eine Migration liefe in jeder Umgebung und in jedem künftigen Klon und erzeugte dort still einen Admin, den niemand erwartet.
 - F-03: Jedem Nutzer ist genau eine Rolle zugeordnet (benutzer, verwalter, admin). Der Admin kann Rollen ändern und Nutzer deaktivieren. Ein deaktivierter Nutzer wird beim **nächsten** Schreibversuch abgewiesen, nicht erst nach Ablauf seines Anmeldetokens.
 - F-04: Die Sitzung bleibt auf dem Gerät erhalten, damit an der Kasse nicht ständig neu angemeldet werden muss. Abmelden ist jederzeit möglich.
 
@@ -181,7 +181,7 @@ Tabellen in snake_case, deutsche Bezeichner ohne Umlaute. Alle Tabellen mit id (
 | inventur | nutzer_id, gezaehlt_am, bemerkung | Kopf einer Inventur |
 | inventur_position | inventur_id, artikel_id, soll_menge, ist_menge, einkaufspreis_cent | Eigene Positionstabelle, weil ein Artikel ohne Differenz keine Bestandsbewegung erzeugt und im Bericht sonst fehlte (F-33, F-65) |
 
-Buchungstabellen (bon, bon_position, bestand_bewegung, wareneingang, inventur, kassenabschluss, monatsabschluss, bargeld_bewegung und ihre Positionstabellen) erhalten keine Schreibrechte für angemeldete Nutzer und werden ausschließlich über die Datenbankfunktionen aus Abschnitt 6 geschrieben (N-13). Sie sind nach dem Schreiben unveränderlich; die einzige Ausnahme ist die nachträgliche Gegenzeichnung eines Kassenabschlusses (F-52).
+Buchungstabellen (bon, bon_position, bestand_bewegung, artikel_bestand, wareneingang, inventur, kasseneroeffnung, kassenabschluss, monatsabschluss, bargeld_bewegung und ihre Positionstabellen) erhalten keine Schreibrechte für angemeldete Nutzer und werden ausschließlich über die Datenbankfunktionen aus Abschnitt 6 geschrieben (N-13); artikel_bestand schreibt ausschließlich der Trigger aus F-31. Sie sind nach dem Schreiben unveränderlich; die einzige Ausnahme ist die nachträgliche Gegenzeichnung eines Kassenabschlusses (F-52).
 
 ## 8. Abgrenzung (nicht Ziel der ersten Version)
 

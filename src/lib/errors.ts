@@ -48,7 +48,7 @@ const NETZ_WORTLAUT = /Failed to fetch|Load failed|NetworkError|AbortError|Fetch
 
 const TEXT = {
   netz: 'Keine Verbindung zum Server. Bitte die Netzverbindung pruefen.',
-  auth: 'Die Anmeldung ist abgelaufen. Sie wird gleich erneuert — sonst bitte neu anmelden.',
+  auth: 'Die Anmeldung ist abgelaufen. Bitte kurz warten oder neu anmelden.',
   dauerhaft: 'Der Vorgang wurde vom Server abgelehnt.',
 } as const satisfies Record<Fehlerklasse, string>
 
