@@ -28,6 +28,23 @@ Im Dashboard beider Projekte unter *Authentication > Sign In / Providers*:
 Admin, keine Selbstregistrierung. Ohne diesen Schalter kann sich jeder mit einer
 E-Mail-Adresse ein Konto anlegen.
 
+**Der Security-Advisor meldet dauerhaft `auth_leaked_password_protection` —
+und das bleibt so.** Der Abgleich gegen HaveIBeenPwned laesst sich im Free Tier
+nicht einschalten. Der Schalter unter *Authentication > Sign In / Providers >
+Email* ist zwar bedienbar, aber das Speichern lehnt der Server ab: „Configuring
+leaked password protection via HaveIBeenPwned.org is available on Pro Plans and
+up" — ausprobiert am 02.09.2026 gegen dev. Beide Projekte haengen an derselben
+Organisation `Scheunenteam` mit Plan `free`, fuer prod gilt dasselbe.
+
+Der Hinweis ist damit kein ungeloester Fehler, sondern eine Folge der
+Planentscheidung aus N-11. Wer den Advisor liest, muss das wissen — sonst geht
+die Suche jedes Mal von vorn los. Die Meldung erscheint uebrigens erst, wenn
+das Projekt mindestens einen Nutzer hat.
+
+Was im Free Tier dieselbe Stossrichtung hat: `Minimum password length` im
+selben Dialog von 6 heraufsetzen, und im Ablauf verlangen, dass ein
+Kassenkonto kein anderswo benutztes Passwort bekommt.
+
 Verknuepfen und Migrationen anwenden:
 
 ```sh
