@@ -19,10 +19,14 @@
 --    verboten. Es wuerde RLS auch gegen den Eigentuemer erzwingen und die
 --    Rekursion (SQLSTATE 42P17) augenblicklich zurueckholen.
 --
--- 3. STABLE, nicht VOLATILE. Der Planer wertet die Funktion damit einmal je
---    Anweisung aus statt einmal je Zeile. In einer Policy ueber eine
---    Bontabelle mit zehntausend Zeilen ist das der Unterschied zwischen einer
---    Abfrage und zehntausend.
+-- 3. STABLE, nicht VOLATILE. Das ERLAUBT dem Planer, die Funktion einmal je
+--    Anweisung auszuwerten — erzwungen ist damit nichts. In einem gewoehnlichen
+--    Filterknoten ruft Postgres eine parameterlose stable-Funktion weiterhin je
+--    Zeile auf. Erzwungen wird die einmalige Auswertung erst durch die
+--    Schreibweise (select private.aktuelle_rolle()) im Policy-Ausdruck, genau
+--    wie bei (select auth.uid()). Wer die Klammern weglaesst, holt sich bei
+--    zehntausend Bons zehntausend Rollennachschlaege. VOLATILE waere trotzdem
+--    falsch: Es verboete dem Planer die vorgezogene Auswertung ueberhaupt.
 --
 -- 4. SET search_path = '' mit vollqualifizierten Namen. Ohne das koennte ein
 --    Aufrufer eine eigene pg_temp.nutzer_profil anlegen, die ihn als Admin

@@ -74,7 +74,7 @@ aus <https://supabase.com/dashboard/account/tokens> in `ae_localdocs/` legen
 lesen. Dann laeuft `db push` wie oben beschrieben und der ganze Abschnitt hier
 entfaellt. Das Datenbankpasswort wird dafuer NICHT gebraucht.
 
-#### Zwei Nachtraege vom 02.09.2026
+#### Drei Nachtraege vom 02.09.2026
 
 **Ausfuehrung und Historienzeile gehoeren in eine Transaktion.** Das
 dreischrittige Rezept oben laesst einen Zwischenzustand zu: Schema geaendert,
@@ -116,6 +116,16 @@ select md5(rtrim(statements[1], E'\n'))
 
 Beide Seiten sind um abschliessende Zeilenumbrueche bereinigt, sonst weichen
 die Summen bei identischem Inhalt ab.
+
+**`execute_sql` fuehrt eine ganze Anweisungsfolge in EINER Transaktion aus.**
+Nachgemessen am 02.09.2026: Ein `drop type`, das an vierter Stelle scheiterte,
+machte auch die drei vorangegangenen `drop`-Anweisungen rueckgaengig. Daraus
+folgt zweierlei. Der `do`-Block oben ist nicht nur bequem, sondern tatsaechlich
+atomar. Und `raise exception` ist ein sauberer Weg, eine Probe wieder
+wegzuraeumen — aber sie nimmt alles mit, was im selben Aufruf davor stand. Wer
+erst eine Fixture setzt und danach per Exception ein Testergebnis ausgibt, hat
+die Fixture hinterher nicht mehr. Fixture und Probe gehoeren in getrennte
+Aufrufe.
 
 **Supabase verschenkt Schreibrechte auf jede neue Tabelle in `public`.**
 `alter default privileges` vergibt dort `arwdDxtm` an `anon` **und** an

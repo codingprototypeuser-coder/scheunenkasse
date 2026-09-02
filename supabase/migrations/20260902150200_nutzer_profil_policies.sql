@@ -36,8 +36,9 @@ grant select (id, auth_user_id, anzeigename, rolle, aktiv, erstellt_am, geaender
 -- (select auth.uid()) statt auth.uid(): Der Planer wertet die Unterabfrage
 -- einmal je Anweisung aus statt einmal je Zeile.
 --
--- Verwalter- und Adminsicht auf fremde Profile kommt in E13 als zweite Policy
--- ueber private.aktuelle_rolle(). In E2 braucht sie niemand.
+-- Verwalter- und Adminsicht auf fremde Profile kommt in E13 als zweite Policy,
+-- und zwar als (select private.aktuelle_rolle()) — mit Klammern, aus demselben
+-- Grund wie oben. In E2 braucht sie niemand.
 -- ---------------------------------------------------------------------------
 
 create policy nutzer_profil_eigenes_lesen
