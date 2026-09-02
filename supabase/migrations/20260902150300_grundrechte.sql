@@ -59,9 +59,19 @@ alter default privileges for role postgres in schema public
 -- pg_default_acl lautet zu diesem Zeitpunkt {postgres=X,service_role=X} und
 -- enthaelt PUBLIC ueberhaupt nicht; auch ein zusaetzliches
 -- "revoke all on functions from public" aendert daran nichts, weder in
--- derselben Transaktion noch danach. Warum Postgres den eingebauten
--- Vorgabewert hier trotzdem anwendet, ist nicht ergruendet worden. Dass er
--- angewendet wird, ist gemessen.
+-- derselben Transaktion noch danach.
+--
+-- Der Grund: Was in pg_default_acl steht, wird auf den eingebauten Vorgabewert
+-- (acldefault) OBENDRAUF gelegt und ersetzt ihn nicht. Ein dort vermerktes
+-- revoke kann deshalb nur ein zuvor vermerktes grant zuruecknehmen — an den
+-- eingebauten Rechten kommt es nicht vorbei. Bei Tabellen ist der eingebaute
+-- Vorgabewert leer, es gibt also nur Supabases vermerktes grant, und genau
+-- deshalb wirken die beiden Anweisungen oben. Bei Funktionen gehoert
+-- EXECUTE fuer PUBLIC zum eingebauten Vorgabewert und bleibt.
+--
+-- Das steht hier, damit niemand es fuer einen Fehler dieser Migration haelt,
+-- „repariert", den geaenderten pg_default_acl-Eintrag als Erfolg liest und
+-- daraus schliesst, das revoke je Funktion sei nun ueberfluessig.
 --
 -- Fuer die Praxis heisst das: Bei Funktionen bleibt die Hauskonvention
 -- zwingend. Erst "revoke all on function ... from public, anon", dann
