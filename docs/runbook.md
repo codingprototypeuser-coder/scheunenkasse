@@ -39,6 +39,41 @@ npx supabase db push
 `supabase db diff` **nicht** verwenden — es braucht eine Shadow-Datenbank und
 damit Docker. Migrationen werden von Hand geschrieben.
 
+#### Migrationen ueber die MCP-Werkzeuge
+
+Solange kein `SUPABASE_ACCESS_TOKEN` hinterlegt ist, laeuft `db push` nicht und
+die Migration geht ueber die Supabase-MCP-Werkzeuge. Dann gilt eine Regel, und
+zwar ausnahmslos:
+
+**`apply_migration` nicht verwenden.** Es vergibt einen EIGENEN Zeitstempel als
+Version. Die Fernhistorie fuehrt dann `20260902113217`, waehrend die Datei
+`20260901080000_ping.sql` heisst — und ein spaeteres `db push` haelt die Datei
+fuer nicht angewandt und spielt sie erneut ein. Am 02.09.2026 ist genau das
+passiert, und zwar so, dass `dev` und `prod` sich nicht einmal untereinander
+einig waren (`…113217` gegen `…113543`). Beide wurden von Hand auf den
+Dateinamen zurueckgesetzt.
+
+Stattdessen in drei Schritten, mit `execute_sql`:
+
+1. Migrationsdatei unter `supabase/migrations/<zeitstempel>_<name>.sql` anlegen.
+   Der Zeitstempel wird hier gewaehlt, nicht vom Werkzeug.
+2. Ihren Inhalt mit `execute_sql` ausfuehren.
+3. Die Historienzeile mit **derselben** Version nachtragen:
+
+```sql
+insert into supabase_migrations.schema_migrations (version, name, statements)
+values ('<zeitstempel>', '<name>', array[ $mig$...$mig$ ]);
+```
+
+Damit bleibt der Dateiname die einzige Wahrheit, und `db push` ist ein
+Leerlauf, sobald der Zugriffstoken da ist.
+
+**Der bequemere Weg**, sobald jemand ihn einrichtet: Ein Personal Access Token
+aus <https://supabase.com/dashboard/account/tokens> in `ae_localdocs/` legen
+(der Ordner ist ignoriert) und als `SUPABASE_ACCESS_TOKEN` in die Umgebung
+lesen. Dann laeuft `db push` wie oben beschrieben und der ganze Abschnitt hier
+entfaellt. Das Datenbankpasswort wird dafuer NICHT gebraucht.
+
 **Reihenfolge beim Ausrollen, ausnahmslos:** erst gegen `dev` pushen und dort
 pruefen, dann Pull Request, dann Merge, **dann** gegen `prod` pushen. Die
 Migration geht dem Deploy voraus, nie umgekehrt — ein Frontend, das eine noch
