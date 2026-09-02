@@ -6,6 +6,23 @@ import { defineConfig } from '@playwright/test'
 // Laufzeitfehler, eine fehlende VITE_SUPABASE_URL oder ein kaputter Import
 // liefern alle 200 und eine weisse Seite. Nur ein echter Browser sieht, dass
 // React gemountet hat.
+
+// Fruehbremse: Ohne Ziel-URL kann kein Rauchtest gelingen. Ohne diese Pruefung
+// laeuft Playwright trotzdem los, versucht den nackten Pfad '/bestand' als URL
+// zu oeffnen und meldet nach drei Versuchen je Test "Cannot navigate to invalid
+// URL" — eine Meldung, die niemand mit einer fehlenden Repository-Variable in
+// Verbindung bringt. Der Fehlschlag soll sagen, was zu tun ist.
+const zielUrl = process.env.SCHEUNENKASSE_URL
+if (!zielUrl) {
+  throw new Error(
+    'SCHEUNENKASSE_URL ist nicht gesetzt. Der Rauchtest laeuft gegen die ' +
+      'veroeffentlichte Seite und braucht deren Adresse. Im CI als ' +
+      'Repository-Variable hinterlegen (Settings > Secrets and variables > ' +
+      'Actions > Variables), lokal als Umgebungsvariable voranstellen: ' +
+      'SCHEUNENKASSE_URL=https://beispiel.netlify.app npm run e2e',
+  )
+}
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
@@ -16,7 +33,7 @@ export default defineConfig({
   // passiert. 'never' oeffnet nichts, das waere im CI sinnlos.
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: process.env.SCHEUNENKASSE_URL,
+    baseURL: zielUrl,
     headless: true,
     trace: 'on-first-retry',
   },
