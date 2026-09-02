@@ -1,0 +1,81 @@
+import { AppError, klassifiziere } from '../lib/errors'
+
+/**
+ * Fehler der Anmeldung in deutsche Saetze uebersetzen.
+ *
+ * Warum nicht einfach zuAppError aus lib/errors: Das dortige Verfahren gibt
+ * allem, was keinen SK-Code traegt, den Ersatztext "Der Vorgang wurde vom
+ * Server abgelehnt." Fuer ein vertipptes Passwort ist das zwar wahr, aber
+ * unbrauchbar — der Nutzer weiss nicht, ob er es noch einmal versuchen oder
+ * den Admin rufen soll. GoTrue-Fehler brauchen deshalb eine eigene Zuordnung.
+ *
+ * Verzweigt wird ueber `code`, nie ueber `message`: Supabase formuliert seine
+ * englischen Meldungen gelegentlich um, die Codes bleiben. Die Liste stammt
+ * aus @supabase/auth-js/lib/error-codes.d.ts.
+ *
+ * Bewusst NICHT unterschieden wird zwischen "Adresse unbekannt" und "Passwort
+ * falsch" — GoTrue tut es auch nicht, und es waere eine Auskunft darueber, wer
+ * ein Konto hat.
+ */
+
+interface RoherAuthFehler {
+  message?: unknown
+  code?: unknown
+  status?: unknown
+}
+
+const NETZ_WORTLAUT = /Failed to fetch|Load failed|NetworkError|AbortError|FetchError/i
+
+const ALLGEMEIN = 'Die Anmeldung ist fehlgeschlagen. Bitte es noch einmal versuchen.'
+
+const SAETZE: Record<string, string> = {
+  invalid_credentials: 'E-Mail-Adresse oder Passwort stimmt nicht.',
+  email_not_confirmed:
+    'Diese E-Mail-Adresse ist noch nicht bestätigt. Bitte den Bestätigungslink aus der ' +
+    'Willkommens-E-Mail öffnen oder einen Admin bitten, das Konto zu bestätigen.',
+  user_banned: 'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.',
+  over_request_rate_limit:
+    'Zu viele Anmeldeversuche in kurzer Zeit. Bitte eine Minute warten und es dann erneut versuchen.',
+  validation_failed: 'Bitte E-Mail-Adresse und Passwort eingeben.',
+  email_address_invalid: 'Diese E-Mail-Adresse ist nicht gültig.',
+  request_timeout: 'Der Server hat nicht rechtzeitig geantwortet. Bitte es noch einmal versuchen.',
+  signup_disabled:
+    'Selbstregistrierung ist abgeschaltet. Neue Konten legt ein Admin an (F-02). ' +
+    'Bitte an einen Admin wenden.',
+}
+
+function alsObjekt(fehler: unknown): RoherAuthFehler {
+  return fehler !== null && typeof fehler === 'object' ? (fehler as RoherAuthFehler) : {}
+}
+
+function text(wert: unknown): string {
+  return typeof wert === 'string' ? wert : ''
+}
+
+export function anmeldeFehler(fehler: unknown): AppError {
+  const roh = alsObjekt(fehler)
+  const code = text(roh.code) || null
+  const rohtext = text(roh.message)
+  const status = typeof roh.status === 'number' ? roh.status : null
+
+  // Ohne Status und ohne Code ist die Anfrage gar nicht erst zustande
+  // gekommen. Dann bleibt nur der Wortlaut des Browsers.
+  const istNetz = status === null && code === null && NETZ_WORTLAUT.test(rohtext)
+
+  const klasse = istNetz ? 'netz' : klassifiziere(fehler, status)
+
+  const anzeige = istNetz
+    ? 'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.'
+    : // Ein Code, den diese Datei nicht kennt, faellt auf den allgemeinen Satz
+      // zurueck — niemals auf GoTrues englischen Text.
+      (code !== null ? SAETZE[code] : undefined) ?? ALLGEMEIN
+
+  return new AppError(anzeige, {
+    klasse,
+    code,
+    status,
+    // Der technische Text geht nicht verloren, er wandert nur aus der Anzeige
+    // in die Konsole.
+    ursache: rohtext || null,
+  })
+}

@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { anmeldeFehler } from './anmeldeFehler'
+import { AppError } from '../lib/errors'
+
+/** Baut nach, was @supabase/auth-js bei einer abgelehnten Anmeldung liefert. */
+function authFehler(code: string, status: number, message = 'English text from GoTrue') {
+  return { name: 'AuthApiError', message, status, code }
+}
+
+describe('die haeufigen Faelle am Tresen', () => {
+  it('erklaert falsche Zugangsdaten, ohne zu verraten welches Feld falsch ist', () => {
+    const fehler = anmeldeFehler(authFehler('invalid_credentials', 400, 'Invalid login credentials'))
+
+    expect(fehler.message).toMatch(/E-Mail-Adresse oder Passwort/)
+    // "Diese E-Mail-Adresse gibt es nicht" waere hilfsbereiter und zugleich
+    // eine Auskunft darueber, wer ein Konto hat.
+    expect(fehler.message).not.toMatch(/E-Mail-Adresse ist unbekannt/)
+  })
+
+  it('nennt eine nicht bestaetigte Adresse als solche', () => {
+    // Sonst probiert jemand zehn Minuten lang Passwoerter durch, obwohl das
+    // Passwort stimmt.
+    expect(anmeldeFehler(authFehler('email_not_confirmed', 400)).message).toMatch(/bestätigt/)
+  })
+
+  it('erklaert ein gesperrtes Konto', () => {
+    expect(anmeldeFehler(authFehler('user_banned', 403)).message).toMatch(/gesperrt/)
+  })
+
+  it('bittet bei zu vielen Versuchen um Geduld statt um ein neues Passwort', () => {
+    const fehler = anmeldeFehler(authFehler('over_request_rate_limit', 429))
+
+    expect(fehler.message).toMatch(/zu viele|Zu viele/)
+    // Wiederholbar, kein endgueltiges Nein.
+    expect(fehler.klasse).toBe('netz')
+  })
+
+  it('weist leere Felder ab', () => {
+    expect(anmeldeFehler(authFehler('validation_failed', 400)).message).toMatch(
+      /E-Mail-Adresse und Passwort/,
+    )
+  })
+})
+
+describe('Stoerungen', () => {
+  it('erkennt den abgerissenen fetch am Wortlaut', () => {
+    // Kommt die Anfrage gar nicht erst zustande, hat der Fehler weder status
+    // noch code — dann bleibt nur der Wortlaut des Browsers.
+    const fehler = anmeldeFehler({ name: 'AuthRetryableFetchError', message: 'Failed to fetch' })
+
+    expect(fehler.klasse).toBe('netz')
+    expect(fehler.message).toMatch(/Netzverbindung/)
+  })
+})
+
+describe('alles Uebrige', () => {
+  it('zeigt niemals englischen Text an', () => {
+    // Der wichtigste Test dieser Datei: Ein Code, den wir nicht kennen, darf
+    // nicht dazu fuehren, dass GoTrues englische Meldung am Tresen erscheint.
+    const fehler = anmeldeFehler(authFehler('mfa_verification_rejected', 403, 'MFA rejected'))
+
+    expect(fehler.message).not.toMatch(/MFA rejected/)
+    expect(fehler.message).toMatch(/Anmeldung/)
+  })
+
+  it('behaelt Code und technischen Text fuer die Fehlersuche', () => {
+    const fehler = anmeldeFehler(authFehler('mfa_verification_rejected', 403, 'MFA rejected'))
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect(fehler.code).toBe('mfa_verification_rejected')
+    expect(fehler.status).toBe(403)
+    expect(fehler.ursache).toMatch(/MFA rejected/)
+  })
+
+  it('kommt auch mit etwas zurecht, das gar kein Fehlerobjekt ist', () => {
+    expect(anmeldeFehler(null).message).toMatch(/Anmeldung/)
+    expect(anmeldeFehler('kaputt').message).toMatch(/Anmeldung/)
+  })
+})

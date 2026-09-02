@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest'
+import { ladeNutzerProfil } from './nutzerProfil'
+import { AppError } from '../lib/errors'
+
+const AUTH_ID = '11111111-1111-4111-8111-111111111111'
+
+const ZEILE = {
+  id: '22222222-2222-4222-8222-222222222222',
+  auth_user_id: AUTH_ID,
+  anzeigename: 'Anna',
+  rolle: 'verwalter',
+  aktiv: true,
+}
+
+interface Antwort {
+  data: unknown
+  error: unknown
+  status: number
+}
+
+/**
+ * Kleinster Ersatz fuer den Supabase-Client. Er zeichnet auf, wonach gefragt
+ * wurde — sonst prueft der Test nur, dass irgendetwas zurueckkommt, und eine
+ * Abfrage gegen die falsche Spalte faellt nicht auf.
+ */
+function fakeClient(antwort: Antwort) {
+  const protokoll: { tabelle?: string; spalte?: string; wert?: unknown } = {}
+  const client = {
+    from(tabelle: string) {
+      protokoll.tabelle = tabelle
+      return {
+        select() {
+          return {
+            eq(spalte: string, wert: unknown) {
+              protokoll.spalte = spalte
+              protokoll.wert = wert
+              return { maybeSingle: () => Promise.resolve(antwort) }
+            },
+          }
+        },
+      }
+    },
+  }
+  return { client, protokoll }
+}
+
+describe('vorhandenes Profil', () => {
+  it('liefert das Profil in Domaenenform', async () => {
+    const { client } = fakeClient({ data: ZEILE, error: null, status: 200 })
+
+    await expect(ladeNutzerProfil(client, AUTH_ID)).resolves.toEqual({
+      id: '22222222-2222-4222-8222-222222222222',
+      anzeigename: 'Anna',
+      rolle: 'verwalter',
+      aktiv: true,
+    })
+  })
+
+  it('fragt nutzer_profil ueber auth_user_id ab', async () => {
+    const { client, protokoll } = fakeClient({ data: ZEILE, error: null, status: 200 })
+
+    await ladeNutzerProfil(client, AUTH_ID)
+
+    // Ueber id statt auth_user_id zu filtern liefe ins Leere: Das sind zwei
+    // verschiedene Schluessel, und die Lesepolicy vergleicht auth_user_id.
+    expect(protokoll).toEqual({ tabelle: 'nutzer_profil', spalte: 'auth_user_id', wert: AUTH_ID })
+  })
+
+  it('gibt ein deaktiviertes Profil zurueck statt es zu verschlucken', async () => {
+    // Der Unterschied zwischen "gesperrt" und "gar kein Profil" ist genau der,
+    // den die Anmeldung dem Nutzer erklaeren muss.
+    const { client } = fakeClient({
+      data: { ...ZEILE, aktiv: false },
+      error: null,
+      status: 200,
+    })
+
+    await expect(ladeNutzerProfil(client, AUTH_ID)).resolves.toMatchObject({ aktiv: false })
+  })
+})
+
+describe('kein Profil', () => {
+  it('liefert null, wenn keine Zeile kommt', async () => {
+    // Der Fall bei Anlage ueber das Dashboard, wenn der Trigger nicht lief —
+    // und der Fall, den die Lesepolicy erzeugt. Beides ist kein Fehler.
+    const { client } = fakeClient({ data: null, error: null, status: 200 })
+
+    await expect(ladeNutzerProfil(client, AUTH_ID)).resolves.toBeNull()
+  })
+})
+
+describe('Fehler', () => {
+  it('wirft bei abgerissener Verbindung einen Netzfehler', async () => {
+    // postgrest-js wirft bei fehlgeschlagenem fetch nicht, sondern antwortet
+    // regulaer mit status 0. Der Status ist das verlaessliche Signal.
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'TypeError: Failed to fetch', code: '' },
+      status: 0,
+    })
+
+    await expect(ladeNutzerProfil(client, AUTH_ID)).rejects.toMatchObject({ klasse: 'netz' })
+  })
+
+  it('wirft bei abgelaufenem Token einen Auth-Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    await expect(ladeNutzerProfil(client, AUTH_ID)).rejects.toMatchObject({ klasse: 'auth' })
+  })
+
+  it('wirft bei einer Ablehnung einen dauerhaften Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for table nutzer_profil', code: '42501' },
+      status: 403,
+    })
+
+    await expect(ladeNutzerProfil(client, AUTH_ID)).rejects.toMatchObject({ klasse: 'dauerhaft' })
+  })
+
+  it('wirft einen AppError mit deutschem Satz', async () => {
+    // Angezeigt wird message unveraendert. Englischer Postgres-Klartext waere
+    // am Tresen unbrauchbar.
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for table nutzer_profil', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladeNutzerProfil(client, AUTH_ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).not.toMatch(/permission denied/)
+    expect((fehler as AppError).message).toMatch(/abgelehnt/)
+    // Der technische Text geht nicht verloren, er wandert nur aus der Anzeige
+    // in die Ursache.
+    expect((fehler as AppError).ursache).toMatch(/permission denied/)
+  })
+})
