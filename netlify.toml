@@ -1,15 +1,18 @@
 # ---------------------------------------------------------------------------
 # Scheunenkasse — Netlify-Konfiguration
 #
-# ACHTUNG, vor dem ersten Deploy mit echten Daten zu erledigen:
-# <PROJEKT-REF> unten durch die Supabase-Projekt-Referenz ersetzen (die
-# Zeichenkette aus der Projekt-URL, z. B. abcdefghijklmnop). Solange der
-# Platzhalter steht, blockt die CSP jeden Zugriff auf Supabase.
+# ACHTUNG, sobald ein ZWEITES Supabase-Projekt existiert:
+# Die CSP unten nennt genau einen Supabase-Host. Netlify kennt keine
+# kontextabhaengigen Kopfzeilen — es gibt eine einzige CSP fuer Produktion,
+# Deploy-Previews und Branch-Deploys. Sobald Previews auf ein anderes Projekt
+# zeigen als die Produktion, muss dessen Host in connect-src DANEBEN stehen,
+# nicht anstelle. Sonst laufen die Previews gegen eine blockierte Verbindung.
 #
-# Und falls das Supabase-Projekt jemals neu angelegt oder wiederhergestellt
-# wird: Die Projekt-Referenz aendert sich dabei, und diese Datei muss mit —
-# sonst blockt die CSP alle Datenzugriffe, ohne dass die App einen Fehler zeigt,
-# der auf die Ursache deutet.
+# Und falls ein Supabase-Projekt neu angelegt oder wiederhergestellt wird:
+# Die Projekt-Referenz aendert sich dabei, und diese Datei muss mit — sonst
+# blockt die CSP alle Datenzugriffe, ohne dass die App einen Fehler zeigt, der
+# auf die Ursache deutet. Ein CSP-Verstoss erzeugt keine Fehlermeldung in der
+# Anwendung, nur leere Listen und stehende Ladeanzeigen.
 # ---------------------------------------------------------------------------
 
 [build]
@@ -63,7 +66,7 @@
     # wss: ist fuer Supabase Realtime (N-03) ZWINGEND. Fehlt es, funktioniert
     # alles ausser den Live-Bestandsaktualisierungen — und zwar lautlos, ohne
     # Fehlermeldung. Das ist eine der teuersten Fehlersuchen ueberhaupt.
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://<PROJEKT-REF>.supabase.co wss://<PROJEKT-REF>.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://wcdqrquzymoschmiqdpa.supabase.co wss://wcdqrquzymoschmiqdpa.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 # ---------------------------------------------------------------------------
 # SPA-Fallback — MUSS zuletzt stehen. Ohne ihn liefert ein Deep-Link wie
