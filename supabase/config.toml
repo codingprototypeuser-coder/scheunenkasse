@@ -172,13 +172,19 @@ enable_refresh_token_rotation = true
 # Requires enable_refresh_token_rotation = true.
 refresh_token_reuse_interval = 10
 # Allow/disallow new user signups to your project.
-enable_signup = true
+# AUS: F-02 verlangt Anlage durch den Admin im Dashboard. Steht so auch in
+# beiden Projekten. Wer das hier auf true zuruecksetzt und `config push`
+# faehrt, oeffnet die Selbstregistrierung fuer die Kasse.
+enable_signup = false
 # Allow/disallow anonymous sign-ins to your project.
 enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 6
+# 12 statt der vorgegebenen 6, am 02.09.2026 in beiden Projekten gesetzt. Die
+# Laenge faengt auf, was der HIBP-Abgleich offenlaesst — der braucht einen
+# Pro-Plan und bleibt im Free Tier aus (Runbook 1.1).
+minimum_password_length = 12
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
 password_requirements = ""
@@ -217,12 +223,16 @@ web3 = 30
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.
-enable_signup = true
+# AUS, aus demselben Grund wie oben (F-02).
+enable_signup = false
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+# AN, wie in beiden Projekten. Deshalb braucht das Anlegen im Dashboard das
+# Haekchen „Auto Confirm User" — sonst wartet der neue Nutzer auf eine Mail,
+# die im Free Tier ueber einen begrenzten Sammelversand geht (Runbook 1.4).
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
