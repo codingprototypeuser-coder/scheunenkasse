@@ -105,3 +105,26 @@ export function gegebenVorschlaege(summeCent: number): number[] {
     .sort((a, b) => a - b)
     .slice(0, 5)
 }
+
+/**
+ * Cent als reine Dezimalzahl fuer den CSV-Export (F-63), z. B. 750 -> "7,50".
+ *
+ * Bewusst nicht ueber Intl: Der Formatierer setzt Tausenderpunkte und im
+ * Waehrungsformat ein schmales geschuetztes Leerzeichen. Beides macht die Zelle
+ * fuer jeden Parser ausserhalb von deutschem Excel zu Text. Hier wird deshalb
+ * mit Ganzzahlen gerechnet und das Komma selbst gesetzt.
+ *
+ * Der fehlende Wert ergibt die LEERE Zeichenkette, nicht den Gedankenstrich aus
+ * formatCent: In einer Zahlenspalte ist die leere Zelle die richtige Aussage,
+ * ein '—' waere Text und liesse jede Summenformel scheitern.
+ */
+export function centAlsDezimal(cent: number | null | undefined): string {
+  if (cent === null || cent === undefined || !Number.isFinite(cent)) return ''
+
+  const vorzeichen = cent < 0 ? '-' : ''
+  const betrag = Math.abs(Math.trunc(cent))
+  const euro = Math.floor(betrag / 100)
+  const rest = String(betrag % 100).padStart(2, '0')
+
+  return `${vorzeichen}${euro},${rest}`
+}

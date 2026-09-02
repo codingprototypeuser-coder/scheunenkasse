@@ -25,6 +25,11 @@ export default defineConfig({
       },
     ],
     coverage: {
+      // Fallstrick der Textausgabe: Eine Datei mit 100 % in ALLEN vier Massen
+      // taucht in der Tabelle gar nicht auf. Das sieht aus, als waere sie nicht
+      // erfasst — sie ist nur vollstaendig. Im Zweifel in
+      // coverage/coverage-final.json nachsehen, dort steht sie.
+      //
       // Nur was tatsaechlich Logik traegt. Ansichten werden ueber Playwright
       // abgedeckt, nicht ueber Zeilenabdeckung.
       include: ['src/lib/**', 'src/kasse/bonReducer.ts', 'src/data/**'],

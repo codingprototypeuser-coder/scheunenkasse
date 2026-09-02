@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import {
+  formatiereDatum,
+  formatiereUhrzeit,
+  formatiereZeitpunkt,
+  heuteBerlin,
+  monatBerlin,
+  monatName,
+} from './datetime'
+
+describe('heuteBerlin', () => {
+  it('nennt den Berliner Tag, nicht den UTC-Tag', () => {
+    // Sommerzeit: Berlin liegt zwei Stunden vor UTC. Um 22:30 UTC am 30.09.
+    // ist es in Berlin bereits der 01.10.
+    expect(heuteBerlin(new Date('2026-09-30T22:30:00Z'))).toBe('2026-10-01')
+  })
+
+  it('rechnet auch in der Winterzeit richtig', () => {
+    // Normalzeit: nur eine Stunde Versatz. 23:30 UTC ist bereits der Folgetag.
+    expect(heuteBerlin(new Date('2026-01-31T23:30:00Z'))).toBe('2026-02-01')
+    // 22:30 UTC dagegen noch nicht — hier trennt sich Winter- von Sommerzeit.
+    expect(heuteBerlin(new Date('2026-01-31T22:30:00Z'))).toBe('2026-01-31')
+  })
+
+  it('liefert den Tag, den toISOString falsch angibt', () => {
+    // Der Fall, der die Regel begruendet: Ein Uhr nachts Berliner Sommerzeit.
+    const kurzNachMitternacht = new Date('2026-09-01T23:00:00Z')
+    expect(kurzNachMitternacht.toISOString().slice(0, 10)).toBe('2026-09-01')
+    expect(heuteBerlin(kurzNachMitternacht)).toBe('2026-09-02')
+  })
+})
+
+describe('monatBerlin', () => {
+  it('ordnet einen Bon der Monatsgrenze dem Berliner Monat zu', () => {
+    // Dieser Bon gehoert in den Oktoberbericht, obwohl er in UTC im September liegt.
+    expect(monatBerlin(new Date('2026-09-30T22:30:00Z'))).toBe('2026-10')
+  })
+
+  it('faellt am Jahreswechsel nicht ins Vorjahr', () => {
+    expect(monatBerlin(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01')
+  })
+})
+
+describe('formatiereDatum', () => {
+  it('schreibt das Datum deutsch', () => {
+    expect(formatiereDatum('2026-09-30T22:30:00Z')).toBe('01.10.2026')
+  })
+
+  it('nimmt auch ein Date entgegen', () => {
+    expect(formatiereDatum(new Date('2026-09-30T22:30:00Z'))).toBe('01.10.2026')
+  })
+})
+
+describe('formatiereUhrzeit', () => {
+  it('zeigt die Berliner Uhrzeit', () => {
+    expect(formatiereUhrzeit('2026-09-30T22:30:00Z')).toBe('00:30')
+  })
+
+  it('zeigt an der Zeitumstellung die Stunde, die die Uhr wirklich anzeigte', () => {
+    // In der Nacht zum 29.03.2026 springt Berlin um 01:00 UTC von 02:00 auf 03:00.
+    expect(formatiereUhrzeit('2026-03-29T00:59:00Z')).toBe('01:59')
+    expect(formatiereUhrzeit('2026-03-29T01:00:00Z')).toBe('03:00')
+  })
+})
+
+describe('formatiereZeitpunkt', () => {
+  it('setzt Datum und Uhrzeit zusammen', () => {
+    expect(formatiereZeitpunkt('2026-09-30T22:30:00Z')).toBe('01.10.2026, 00:30')
+  })
+})
+
+describe('monatName', () => {
+  it('macht aus der Monatskennung eine Berichtsueberschrift', () => {
+    expect(monatName('2026-09')).toBe('September 2026')
+    expect(monatName('2026-01')).toBe('Januar 2026')
+  })
+})
+
+describe('unbrauchbare Eingaben', () => {
+  it('zeigt einen Gedankenstrich statt eines erfundenen Datums', () => {
+    // Gleiche Regel wie in money.ts: lieber sichtbar leer als plausibel falsch.
+    expect(formatiereDatum(null)).toBe('—')
+    expect(formatiereDatum(undefined)).toBe('—')
+    expect(formatiereDatum('kein Datum')).toBe('—')
+    expect(formatiereUhrzeit(null)).toBe('—')
+    expect(formatiereZeitpunkt(null)).toBe('—')
+    expect(monatName('2026-13')).toBe('—')
+    expect(monatName('Unsinn')).toBe('—')
+  })
+})

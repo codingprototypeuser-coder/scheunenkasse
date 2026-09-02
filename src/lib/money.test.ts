@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatCent, gegebenVorschlaege, MAX_CENT, parseEuroZuCent, rueckgeldCent } from './money'
+import {
+  centAlsDezimal,
+  formatCent,
+  gegebenVorschlaege,
+  MAX_CENT,
+  parseEuroZuCent,
+  rueckgeldCent,
+} from './money'
 
 describe('formatCent', () => {
   it('stellt Cent als deutschen Eurobetrag dar', () => {
@@ -111,5 +118,34 @@ describe('gegebenVorschlaege', () => {
   it('liefert nichts bei leerem Bon', () => {
     expect(gegebenVorschlaege(0)).toEqual([])
     expect(gegebenVorschlaege(-100)).toEqual([])
+  })
+})
+
+describe('centAlsDezimal', () => {
+  it('schreibt den Betrag ohne Waehrungszeichen fuer den Export', () => {
+    // Fuer CSV (F-63): deutsches Dezimalkomma, aber kein Eurozeichen und kein
+    // schmales Leerzeichen — beides macht die Zelle fuer jeden Parser zu Text.
+    expect(centAlsDezimal(750)).toBe('7,50')
+    expect(centAlsDezimal(0)).toBe('0,00')
+    expect(centAlsDezimal(5)).toBe('0,05')
+  })
+
+  it('gruppiert Tausender nicht', () => {
+    // '1.234,56' laese deutsches Excel zwar richtig, jeder andere Parser aber
+    // als Text. Eine Exportdatei soll ueberall eine Zahl bleiben.
+    expect(centAlsDezimal(123456)).toBe('1234,56')
+  })
+
+  it('schreibt negative Betraege mit Vorzeichen', () => {
+    expect(centAlsDezimal(-500)).toBe('-5,00')
+  })
+
+  it('liefert bei fehlendem Wert eine leere Zelle, keinen Gedankenstrich', () => {
+    // Anders als formatCent: In einer Tabelle ist die leere Zelle die richtige
+    // Aussage. Ein '—' waere Text in einer Zahlenspalte und liesse jede
+    // Summenformel scheitern.
+    expect(centAlsDezimal(null)).toBe('')
+    expect(centAlsDezimal(undefined)).toBe('')
+    expect(centAlsDezimal(Number.NaN)).toBe('')
   })
 })
