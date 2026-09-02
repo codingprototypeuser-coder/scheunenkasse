@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { Warten } from '../components/Warten'
 import { useSession } from './useSession'
 
 /**
@@ -34,7 +35,7 @@ export function RequireAuth() {
 
     case 'laedt':
     case 'profil_laedt':
-      return <Warten />
+      return <Warten text="Die Anmeldung wird geprüft …" />
 
     case 'kein_profil':
       return (
@@ -108,16 +109,4 @@ function Abmeldeknopf({ abmelden }: { abmelden: () => Promise<void> }) {
 /** Rahmen fuer die Ansichten, die ohne Shell auskommen muessen. */
 function Zustandsseite({ children }: { children: React.ReactNode }) {
   return <div className="mx-auto w-full max-w-md p-6">{children}</div>
-}
-
-function Warten() {
-  return (
-    <div className="mx-auto w-full max-w-md p-6">
-      {/* aria-busy statt eines animierten Kringels ohne Text: Ein
-          Screenreader liest den Satz, ein Sehender auch. */}
-      <p aria-busy="true" className="text-text-schwach">
-        Die Anmeldung wird geprüft …
-      </p>
-    </div>
-  )
 }

@@ -18,6 +18,10 @@ const H = vi.hoisted(() => {
     profilAntwort: { data: null as unknown, error: null as unknown, status: 200 },
     anmeldeAntwort: { error: null as unknown },
     anmeldeDaten: null as { email?: string; password?: string } | null,
+    // Bremst die Profilabfrage an, damit der Zwischenzustand beobachtbar ist.
+    // Ohne sie loest sich das Versprechen noch innerhalb desselben
+    // act-Durchlaufs auf, und 'profil_laedt' waere nie zu sehen.
+    profilBremsen: false,
   }
 
   const fakeSupabase = {
@@ -53,7 +57,10 @@ const H = vi.hoisted(() => {
           return {
             eq(_spalte: string, wert: string) {
               zustand.profilAbfragen.push(wert)
-              return { maybeSingle: () => Promise.resolve(zustand.profilAntwort) }
+              if (!zustand.profilBremsen) {
+                return { maybeSingle: () => Promise.resolve(zustand.profilAntwort) }
+              }
+              return { maybeSingle: () => new Promise<typeof zustand.profilAntwort>(() => {}) }
             },
           }
         },
@@ -111,6 +118,7 @@ beforeEach(() => {
   H.zustand.profilAntwort = { data: PROFIL_ANNA, error: null, status: 200 }
   H.zustand.anmeldeAntwort = { error: null }
   H.zustand.anmeldeDaten = null
+  H.zustand.profilBremsen = false
 })
 
 afterEach(() => {
@@ -207,6 +215,27 @@ describe('die beiden Fallstricke aus dem Plan', () => {
 })
 
 describe('Abmelden (F-04)', () => {
+  it('vergisst das Profil, statt es bei der naechsten Anmeldung wiederzuverwenden', async () => {
+    // Der gefaehrliche Fall: Derselbe Nutzer meldet sich erneut an. Bleibt das
+    // Ergebnis der vorigen Sitzung liegen, passt sein Schluessel wieder, und
+    // die Anwendung zeigt sofort 'bereit' — mit dem ALTEN Profil, bevor die
+    // neue Abfrage zurueck ist. Wurde der Nutzer zwischenzeitlich gesperrt,
+    // steht ihm fuer einen Wimpernschlag die Kasse offen (F-03).
+    aufbauen()
+    await ereignis('INITIAL_SESSION', ANNA)
+    await waitFor(() => expect(phase()).toBe('bereit'))
+
+    await ereignis('SIGNED_OUT', null)
+    expect(phase()).toBe('abgemeldet')
+
+    // Die zweite Abfrage haengt, damit der Zwischenzustand sichtbar bleibt.
+    H.zustand.profilBremsen = true
+    await ereignis('SIGNED_IN', ANNA)
+
+    expect(phase()).toBe('profil_laedt')
+  })
+
+
   it('faellt auf abgemeldet zurueck und gibt den Namen des Vorgaengers frei', async () => {
     aufbauen()
     await ereignis('INITIAL_SESSION', ANNA)

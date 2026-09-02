@@ -51,11 +51,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // ---------------------------------------------------------------------
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_ereignis, sitzung) => {
-      setAngemeldet(
-        sitzung === null
-          ? null
-          : { nutzerId: sitzung.user.id, email: sitzung.user.email ?? null },
-      )
+      if (sitzung === null) {
+        setAngemeldet(null)
+        // Das Ergebnis der vorigen Sitzung muss WEG, nicht nur unbeachtet
+        // bleiben. Meldet sich derselbe Nutzer erneut an, passt sein
+        // Schluessel sonst wieder, und die Anwendung zeigt sofort 'bereit' —
+        // mit dem alten Profil, bevor die neue Abfrage zurueck ist. Wurde er
+        // zwischenzeitlich gesperrt, steht ihm fuer einen Wimpernschlag die
+        // Kasse offen (F-03).
+        //
+        // Ein setState ist hier erlaubt: Der Rueckruf awaitet weiterhin nichts
+        // und setzt keinen Supabase-Aufruf ab.
+        setProfilErgebnis(null)
+        return
+      }
+
+      setAngemeldet({ nutzerId: sitzung.user.id, email: sitzung.user.email ?? null })
     })
 
     return () => data.subscription.unsubscribe()
