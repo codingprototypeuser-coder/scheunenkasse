@@ -6,8 +6,18 @@ Betriebswissen, das nicht im Code steht. Wird mit jeder Etappe fortgeschrieben.
 
 ### 1.1 Supabase
 
-Zwei Projekte in **Frankfurt** (`eu-central-1`, N-08): `scheunenkasse-dev` und
-`scheunenkasse-prod`. Das belegt die gesamte Free-Tier-Quote von zwei aktiven
+Zwei Projekte in **Frankfurt** (`eu-central-1`, N-08), angelegt am 02.09.2026:
+
+| Projekt | Referenz | Rolle |
+| --- | --- | --- |
+| `scheunenkasse-dev` | `swgzdjwxedstqaednphx` | Lokale Entwicklung, Deploy-Previews, pgTAP. Bekommt **keinen** Ping und darf pausieren. |
+| `scheunenkasse-prod` | `cvyvclvxoiozyskdlgxg` | Betrieb. Bekommt den taeglichen Ping (N-12). |
+
+Die Referenz steht in der Projekt-URL und ist nicht geheim — sie erscheint in
+der CSP-Kopfzeile jeder ausgelieferten Seite. Sie hier festzuhalten hat einen
+anderen Zweck: Ein `db push` gegen das falsche Projekt ist der teuerste
+Handgriff dieses Runbooks, und zwei zwanzigstellige Zeichenketten aus dem
+Gedaechtnis zu unterscheiden funktioniert nicht. Das belegt die gesamte Free-Tier-Quote von zwei aktiven
 Projekten (N-11) — vorher pruefen, ob das Konto bereits Projekte traegt.
 
 Datenbankpasswoerter in den Passwortmanager, nirgends sonst hin. Insbesondere

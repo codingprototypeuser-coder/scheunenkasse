@@ -1,12 +1,18 @@
 # ---------------------------------------------------------------------------
 # Scheunenkasse — Netlify-Konfiguration
 #
-# ACHTUNG, sobald ein ZWEITES Supabase-Projekt existiert:
-# Die CSP unten nennt genau einen Supabase-Host. Netlify kennt keine
-# kontextabhaengigen Kopfzeilen — es gibt eine einzige CSP fuer Produktion,
-# Deploy-Previews und Branch-Deploys. Sobald Previews auf ein anderes Projekt
-# zeigen als die Produktion, muss dessen Host in connect-src DANEBEN stehen,
-# nicht anstelle. Sonst laufen die Previews gegen eine blockierte Verbindung.
+# Die CSP unten nennt ZWEI Supabase-Hosts, und das ist Absicht:
+#   cvyvclvxoiozyskdlgxg  scheunenkasse-prod
+#   swgzdjwxedstqaednphx  scheunenkasse-dev
+#
+# Netlify kennt keine kontextabhaengigen Kopfzeilen — es gibt eine einzige CSP
+# fuer Produktion, Deploy-Previews und Branch-Deploys. Die Previews zeigen aber
+# per Umgebungsvariable auf das Dev-Projekt. Stuende hier nur der Prod-Host,
+# liefen alle Previews gegen eine blockierte Verbindung, ohne Fehlermeldung.
+#
+# Dass die Produktion den Dev-Host theoretisch ansprechen DUERFTE, ist der Preis
+# dafuer. Sie tut es nie: Welches Projekt sie anspricht, entscheidet allein
+# VITE_SUPABASE_URL zur Bauzeit, nicht die CSP. Die CSP erlaubt, sie waehlt nicht.
 #
 # Und falls ein Supabase-Projekt neu angelegt oder wiederhergestellt wird:
 # Die Projekt-Referenz aendert sich dabei, und diese Datei muss mit — sonst
@@ -66,7 +72,7 @@
     # wss: ist fuer Supabase Realtime (N-03) ZWINGEND. Fehlt es, funktioniert
     # alles ausser den Live-Bestandsaktualisierungen — und zwar lautlos, ohne
     # Fehlermeldung. Das ist eine der teuersten Fehlersuchen ueberhaupt.
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://swgzdjwxedstqaednphx.supabase.co wss://swgzdjwxedstqaednphx.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cvyvclvxoiozyskdlgxg.supabase.co wss://cvyvclvxoiozyskdlgxg.supabase.co https://swgzdjwxedstqaednphx.supabase.co wss://swgzdjwxedstqaednphx.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 # ---------------------------------------------------------------------------
 # SPA-Fallback — MUSS zuletzt stehen. Ohne ihn liefert ein Deep-Link wie
