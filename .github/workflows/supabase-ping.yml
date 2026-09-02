@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 5
     env:
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
     steps:
       # Ein curl auf die nackte Projekt-URL erreicht nur das Gateway und
       # antwortet auch dann, wenn die Datenbank schlaeft — das waere KEINE
@@ -46,7 +46,7 @@ jobs:
         run: |
           curl --fail --show-error --silent --max-time 30 \
             -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
             -H "Content-Type: application/json" \
             -d '{}'

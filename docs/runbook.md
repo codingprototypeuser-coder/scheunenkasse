@@ -6,7 +6,7 @@ Betriebswissen, das nicht im Code steht. Wird mit jeder Etappe fortgeschrieben.
 
 ### 1.1 Supabase
 
-Zwei Projekte in einer **EU-Region** (N-08): `scheunenkasse-dev` und
+Zwei Projekte in **Frankfurt** (`eu-central-1`, N-08): `scheunenkasse-dev` und
 `scheunenkasse-prod`. Das belegt die gesamte Free-Tier-Quote von zwei aktiven
 Projekten (N-11) — vorher pruefen, ob das Konto bereits Projekte traegt.
 
@@ -43,7 +43,7 @@ kommen aus `netlify.toml`.
 
 Umgebungsvariablen **kontextspezifisch** setzen, nicht global:
 
-| Kontext | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` |
+| Kontext | `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` |
 | --- | --- |
 | `production` | Prod-Projekt |
 | `deploy-preview` | Dev-Projekt |
@@ -81,10 +81,10 @@ Repository-**Secrets**:
 
 | Name | Wert |
 | --- | --- |
-| `SUPABASE_ANON_KEY` | Anon-Key des Prod-Projekts |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable-Key des Prod-Projekts (`sb_publishable_...`) |
 | `SUPABASE_DB_URL` | Verbindungszeichenkette des Prod-Projekts (fuer die Sicherung) |
 
-Der Anon-Key ist zwar oeffentlich — er steht ohnehin im ausgelieferten Bundle —,
+Der Publishable-Key ist zwar oeffentlich — er steht ohnehin im ausgelieferten Bundle —,
 aber als Secret gefuehrt bleibt er aus Kommando-Echos heraus und laesst sich
 ueberhaupt erst rotieren.
 
