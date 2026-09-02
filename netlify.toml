@@ -62,8 +62,12 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    # `preload` weggelassen: Die Site liegt als Subdomain unter netlify.app, und
-    # die Preload-Einreichung verlangt Kontrolle ueber die Apex-Domain.
+    # Nachgemessen am 02.09.2026: Diese Zeile wirkt auf *.netlify.app NICHT.
+    # Netlify setzt dort seine eigene Kopfzeile (max-age=31536000, mit preload,
+    # weil netlify.app als Ganzes auf der Preload-Liste steht) und sie gewinnt.
+    # Die Zeile bleibt trotzdem stehen: Sobald eine eigene Domain dazukommt,
+    # greift sie, und dann ist der laengere Zeitraum ohne preload richtig — die
+    # Preload-Einreichung verlangt Kontrolle ueber die Apex-Domain.
     Strict-Transport-Security = "max-age=63072000; includeSubDomains"
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
