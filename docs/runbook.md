@@ -227,6 +227,32 @@ kuenftigen Klon und erzeugte dort still einen Admin, den niemand erwartet.
 
 **Mindestens zwei Nutzer mit Rolle `admin`, in verschiedenen Haenden.**
 
+### 1.5 Testnutzer in dev
+
+Zwei feste Konten in `scheunenkasse-dev`, angelegt am 02.09.2026 ueber das
+Dashboard mit „Auto Confirm User". Die Passwoerter stehen in
+`ae_localdocs/testnutzer-dev.md` und nirgends im Repository.
+
+| E-Mail | Rolle | aktiv | Zweck |
+| --- | --- | --- | --- |
+| `anna.tresen@example.org` | benutzer | ja | Normalfall |
+| `bernd.gesperrt@example.org` | benutzer | **nein** | Fixture fuer die Auth-Phase `deaktiviert` |
+
+`example.org` ist nach RFC 2606 fuer Beispiele reserviert; an diese Adressen
+geht nie Post hinaus.
+
+Beide Profile sind vom Trigger auf `auth.users` automatisch entstanden, mit
+Rolle `benutzer` und dem lokalen Teil der Adresse als Anzeigename. Das ist
+zugleich der Nachweis, dass `supabase_auth_admin` die `security definer`-
+Triggerfunktion im Schema `private` ausloesen darf, obwohl sie ihr weder
+`usage` noch `execute` gewaehrt: Postgres prueft das Ausfuehrungsrecht einer
+Triggerfunktion beim `create trigger`, nicht bei jedem Feuern. Scheitert das
+Anlegen eines Nutzers je mit „Database error saving new user", ist das die
+erste Stelle, an der zu suchen ist — der genaue Fehlertext steht im Auth-Log.
+
+**Kein Admin in dev.** Das Hochstufen bleibt der Handgriff aus Abschnitt 1.4,
+damit der Weg dorthin geuebt bleibt.
+
 ## 2. Zugaenge und Inhaberschaft
 
 Die eigentliche Wurzel ist nicht die App-Rolle, sondern wem die Supabase-,
