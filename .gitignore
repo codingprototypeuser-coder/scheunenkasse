@@ -9,6 +9,15 @@ dist/
 .env.*.local
 !.env.example
 
+# Zugangsdaten. Nicht nur eine Vorsichtsmassnahme: Ein einmal gepushter Commit
+# bleibt in der Historie, auch wenn die Datei im naechsten Commit verschwindet.
+# Ein privates Repository ist keine Verschluesselung — es hat Mitleser, Klone
+# und Sicherungen. Zugaenge gehoeren in einen Passwortspeicher, das Runbook
+# beschreibt nur, WO sie liegen.
+Zugangsinfos.md
+zugangsdaten*
+*.secrets
+
 # Testartefakte
 coverage/
 playwright-report/
