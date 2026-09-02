@@ -74,6 +74,64 @@ aus <https://supabase.com/dashboard/account/tokens> in `ae_localdocs/` legen
 lesen. Dann laeuft `db push` wie oben beschrieben und der ganze Abschnitt hier
 entfaellt. Das Datenbankpasswort wird dafuer NICHT gebraucht.
 
+#### Zwei Nachtraege vom 02.09.2026
+
+**Ausfuehrung und Historienzeile gehoeren in eine Transaktion.** Das
+dreischrittige Rezept oben laesst einen Zwischenzustand zu: Schema geaendert,
+Historienzeile noch nicht geschrieben. Wer dann neu ansetzt, spielt die
+Migration ein zweites Mal ein. Ein `do`-Block schliesst das aus und uebertraegt
+den Dateiinhalt nur einmal:
+
+```sql
+do $do$
+declare
+  s text := $mig$<hier der vollstaendige Dateiinhalt>$mig$;
+begin
+  execute s;
+
+  insert into supabase_migrations.schema_migrations (version, name, statements)
+  values ('20260902150000', 'nutzer_profil', array[s]);
+end
+$do$;
+```
+
+Die drei Dollar-Marken muessen verschieden sein — `$$` steht bereits in jedem
+Funktionsrumpf.
+
+**Danach beweisen, dass Datei und Datenbank dasselbe sind.** Der Inhalt geht
+von Hand durch das Werkzeug; ein Abschreibfehler bliebe sonst unbemerkt, bis
+`db push` ihn Monate spaeter gegen prod spielt.
+
+```sh
+printf '%s' "$(cat supabase/migrations/<datei>.sql)" | md5 -q
+```
+
+gegen
+
+```sql
+select md5(rtrim(statements[1], E'\n'))
+  from supabase_migrations.schema_migrations
+ where version = '<zeitstempel>';
+```
+
+Beide Seiten sind um abschliessende Zeilenumbrueche bereinigt, sonst weichen
+die Summen bei identischem Inhalt ab.
+
+**Supabase verschenkt Schreibrechte auf jede neue Tabelle in `public`.**
+`alter default privileges` vergibt dort `arwdDxtm` an `anon` **und** an
+`authenticated` — nachgemessen in `pg_default_acl`. Jede Migration, die eine
+Tabelle in `public` anlegt, braucht deshalb
+
+```sql
+revoke all on table public.<tabelle> from anon, authenticated;
+```
+
+**vor** dem gezielten Spalten-`grant`. Fehlt die Zeile, ist die Leitplanke
+„Privilegien vor Policies" wirkungslos und RLS wieder die einzige Schranke.
+Der Nachweis steht in `information_schema.role_table_grants`: Dort darf fuer
+`anon` und `authenticated` **keine** Zeile erscheinen. Die erlaubten Rechte
+zeigt ausschliesslich `information_schema.column_privileges`.
+
 **Reihenfolge beim Ausrollen, ausnahmslos:** erst gegen `dev` pushen und dort
 pruefen, dann Pull Request, dann Merge, **dann** gegen `prod` pushen. Die
 Migration geht dem Deploy voraus, nie umgekehrt — ein Frontend, das eine noch
