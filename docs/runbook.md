@@ -244,9 +244,12 @@ geht nie Post hinaus.
 Beide Profile sind vom Trigger auf `auth.users` automatisch entstanden, mit
 Rolle `benutzer` und dem lokalen Teil der Adresse als Anzeigename. Das ist
 zugleich der Nachweis, dass `supabase_auth_admin` die `security definer`-
-Triggerfunktion im Schema `private` ausloesen darf, obwohl sie ihr weder
-`usage` noch `execute` gewaehrt: Postgres prueft das Ausfuehrungsrecht einer
-Triggerfunktion beim `create trigger`, nicht bei jedem Feuern. Scheitert das
+Triggerfunktion im Schema `private` ausloesen darf, obwohl ihr auf `private`
+weder `usage` noch `execute` gewaehrt ist — nachgemessen mit
+`has_function_privilege`, beide Nutzer trotzdem fehlerfrei angelegt. Die
+naheliegende Erklaerung ist, dass Postgres das Ausfuehrungsrecht einer
+Triggerfunktion beim `create trigger` prueft und nicht bei jedem Feuern; das
+ist hier aber nicht belegt worden, sondern nur das Ergebnis. Scheitert das
 Anlegen eines Nutzers je mit „Database error saving new user", ist das die
 erste Stelle, an der zu suchen ist — der genaue Fehlertext steht im Auth-Log.
 
