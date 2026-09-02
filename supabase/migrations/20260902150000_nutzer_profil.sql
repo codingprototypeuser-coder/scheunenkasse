@@ -69,13 +69,17 @@ comment on column public.nutzer_profil.aktiv is
 -- Erste Schicht der Sicherheit ist der Entzug der Privilegien, nicht die
 -- Policy — und der Entzug gehoert in dieselbe Migration wie das create table.
 --
--- Eine frisch angelegte Tabelle ist naemlich nicht etwa unerreichbar: Supabase
--- vergibt ueber ALTER DEFAULT PRIVILEGES an jede neue Tabelle in public
--- automatisch arwdDxtm fuer anon UND authenticated — nachgemessen am
--- 02.09.2026 in pg_default_acl. Zwischen create table und dem ersten REVOKE
--- ist sie fuer jeden Angemeldeten voll beschreibbar. Stuende das REVOKE erst
--- in der dritten Migration, waere dieses Fenster beim Anwenden von Hand
--- minutenlang offen.
+-- Supabase vergibt ueber ALTER DEFAULT PRIVILEGES an jede neue Tabelle in
+-- public automatisch arwdDxtm fuer anon UND authenticated — nachgemessen am
+-- 02.09.2026 in pg_default_acl.
+--
+-- Das eingeschaltete RLS weiter unten faengt davon select, insert, update und
+-- delete ab, solange keine Policy existiert. Was es NICHT abfaengt, ist
+-- TRUNCATE: Das grosse D in arwdDxtm unterliegt keiner Policy. Ein
+-- Angemeldeter haette die Tabelle also leeren koennen, solange der Entzug
+-- erst in der dritten Migration stand — beim Anwenden von Hand ein Fenster
+-- von Minuten. Dasselbe gilt fuer TRIGGER und REFERENCES, die ebenfalls an
+-- RLS vorbeigehen.
 revoke all on table public.nutzer_profil from anon, authenticated;
 
 -- RLS ist die zweite Schicht darunter. Die Policies folgen in der dritten

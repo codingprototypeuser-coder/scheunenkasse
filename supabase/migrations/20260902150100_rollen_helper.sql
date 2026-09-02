@@ -25,8 +25,15 @@
 --    Zeile auf. Erzwungen wird die einmalige Auswertung erst durch die
 --    Schreibweise (select private.aktuelle_rolle()) im Policy-Ausdruck, genau
 --    wie bei (select auth.uid()). Wer die Klammern weglaesst, holt sich bei
---    zehntausend Bons zehntausend Rollennachschlaege. VOLATILE waere trotzdem
---    falsch: Es verboete dem Planer die vorgezogene Auswertung ueberhaupt.
+--    zehntausend Bons zehntausend Rollennachschlaege.
+--
+--    Die Klammern allein taeten es sogar mit VOLATILE — ein unkorrelierter
+--    Sublink wird als InitPlan einmal je Anweisung ausgewertet, unabhaengig
+--    von der Volatilitaet. STABLE steht hier also nicht als Ersatz fuer die
+--    Klammern, sondern weil es die Wahrheit ueber die Funktion sagt: Sie
+--    liest die Datenbank, aendert sie nicht und liefert innerhalb einer
+--    Anweisung denselben Wert. VOLATILE waere eine Falschaussage und naehme
+--    dem Planer ueberall sonst jede Freiheit.
 --
 -- 4. SET search_path = '' mit vollqualifizierten Namen. Ohne das koennte ein
 --    Aufrufer eine eigene pg_temp.nutzer_profil anlegen, die ihn als Admin
