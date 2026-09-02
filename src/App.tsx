@@ -13,7 +13,7 @@ export default function App() {
     <main className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-4 p-8">
       <h1 className="text-2xl font-semibold tracking-tight">Scheunenkasse</h1>
       <p className="text-text-schwach">
-        Das Grundgeruest steht. Anmeldung und Kassenansicht folgen in den naechsten Etappen.
+        Das Grundgerüst steht. Anmeldung und Kassenansicht folgen in den nächsten Etappen.
       </p>
       <p
         data-testid="aufbaustufe"

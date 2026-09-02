@@ -11,6 +11,12 @@ Dateinamen, Commit-Nachrichten und Pull-Request-Titeln. In SQL sind die
 Bezeichner deutsch ohne Umlaute (`nutzer_profil`, `geaendert_am`), die
 Kommentare deutsch.
 
+**Umlaute nur dort, wo jemand liest.** Alles, was am Bildschirm erscheint —
+Beschriftungen, Meldungen, Fehlertexte, Markdown im Repository — wird richtiges
+Deutsch: „Bitte die Netzverbindung prüfen", nicht „pruefen". Umlautfrei bleiben
+Bezeichner, Dateinamen, SQL und Codekommentare; dort sind sie eine
+Kodierungsfrage und keine Sprachfrage.
+
 ## Sicherheit — die Regel, aus der alles folgt
 
 Es gibt **keinen vertrauenswuerdigen Code ausserhalb der Datenbank**. Das Bundle

@@ -105,7 +105,7 @@ Zu den beiden lange offenen Fragen (vormals Offene Punkte 1 und 2): **Benutzer d
 - F-52: Die Übergabe an den Tresor wird mit Betrag, Zeitstempel und zählendem Nutzer gespeichert. Die Gegenzeichnung durch einen zweiten Nutzer ist **optional** und auch nachträglich möglich; sie ist der einzige erlaubte nachträgliche Eingriff an einem abgeschlossenen Abschluss. Der Anteil gegengezeichneter Abschlüsse wird ausgewertet (F-68), sodass sichtbar wird, wie oft das Vier-Augen-Prinzip tatsächlich gelebt wird, ohne dass ein fehlender zweiter Mensch den Abschluss blockiert.
 - F-53: Abgeschlossene Kassenabschlüsse sind unveränderlich. Nur der Admin kann einen Abschluss korrigieren, und zwar **nicht durch Ändern**, sondern durch einen zusätzlichen Korrektureintrag mit Pflichtbegründung. Die Auswertung zeigt den korrigierten Stand, der ursprüngliche Abschluss bleibt daneben lesbar.
 - F-54: Verlauf aller Abschlüsse mit Soll, Ist, Differenz und Übergabebetrag ist für Verwalter und Admin einsehbar.
-- F-55: **Kasseneröffnung.** Vor dem ersten Verkauf wird die Kasse mit Zeitpunkt und gezähltem Wechselgeldbestand eröffnet. Ohne diesen Vorgang hat der erste Kassenabschluss keinen Vorgänger, aus dem sich Zeitraumbeginn und Anfangswechselgeld ergeben — sein Sollbestand wäre erfunden.
+- F-55: **Kasseneröffnung.** Vor dem ersten Verkauf wird die Kasse mit Zeitpunkt und gezähltem Wechselgeldbestand eröffnet. Ohne diesen Vorgang hat der erste Kassenabschluss keinen Vorgänger, aus dem sich Zeitraumbeginn und Anfangswechselgeld ergeben — sein Sollbestand wäre erfunden. **Angenommen ist ein einmaliger Vorgang**; siehe Abschnitt 9.
 - F-56: **Ein nicht übertragener Bon blockiert den Abschluss auf diesem Gerät.** Solange der Offlinepuffer (N-05) Einträge enthält, kann auf diesem Gerät kein Kassenabschluss gemacht werden; der Abschluss würde sonst Umsatz zählen, der noch gar nicht gebucht ist.
 
 ### 4.7 Auswertungen und Berichte
@@ -199,5 +199,6 @@ Buchungstabellen (bon, bon_position, bestand_bewegung, artikel_bestand, warenein
 2. Schriftliche steuerliche Einschätzung zur Kassensicherungsverordnung einholen (Abschnitt 8) — vor der ersten echten Veranstaltung.
 3. Die Festlegung auf eine Geldkassette (Abschnitt 8) ist mit dem Kassenwart abzustimmen.
 4. Höhe des Wechselgeldbestands, der nach der Übergabe im Kasten bleibt (F-51) — betriebliche Festlegung, keine technische.
+5. Ist die Kasseneröffnung (F-55) ein einmaliger Vorgang oder wiederholt sie sich? Version 0.5 nimmt einmalig an: Danach ergibt sich der Beginn jeder Periode aus dem vorherigen Abschluss, und das Wechselgeld bleibt zwischen den Veranstaltungen in der Kassette. Wird sie dagegen zwischendurch geleert, braucht es eine zweite Eröffnung — und F-50 muss dann den späteren der beiden Startpunkte nehmen, Abschluss oder Eröffnung. Vor Etappe 8 zu klären.
 
 Entschieden und in diese Fassung eingearbeitet: Kassenabschluss durch Benutzer (Abschnitt 3), Preislistenwechsel nur für Verwalter und Admin (Abschnitt 3), Gegenzeichnung optional (F-52), keine Deckel (Abschnitt 8), Hosting auf Netlify (Abschnitt 6), täglicher Ping per GitHub Actions (N-12).

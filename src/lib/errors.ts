@@ -47,7 +47,7 @@ const EIGENE_FEHLERKLASSE = /^SK\d{3}$/
 const NETZ_WORTLAUT = /Failed to fetch|Load failed|NetworkError|AbortError|FetchError/i
 
 const TEXT = {
-  netz: 'Keine Verbindung zum Server. Bitte die Netzverbindung pruefen.',
+  netz: 'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.',
   auth: 'Die Anmeldung ist abgelaufen. Bitte kurz warten oder neu anmelden.',
   dauerhaft: 'Der Vorgang wurde vom Server abgelehnt.',
 } as const satisfies Record<Fehlerklasse, string>
