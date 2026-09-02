@@ -111,7 +111,17 @@ ueberhaupt erst rotieren.
 Henne und Ei: Ein frisches System hat keinen Admin, aber nur ein Admin darf
 Rollen vergeben (F-03). Nutzer im Dashboard anlegen (ein Trigger legt dazu
 automatisch ein Profil mit Rolle `benutzer` an), dann **einmalig** im
-SQL-Editor:
+SQL-Editor die Rolle setzen.
+
+**Beim Anlegen „Auto Confirm User" ankreuzen.** Beide Projekte laufen mit
+`mailer_autoconfirm: false` — nachgemessen am 02.09.2026 ueber
+`/auth/v1/settings`. Ohne das Haekchen wartet der neue Nutzer auf eine
+Bestaetigungsmail, die im Free Tier ueber einen stark begrenzten Sammelversand
+geht und im Zweifel gar nicht ankommt. Die Anmeldung schlaegt dann mit
+„Email not confirmed" fehl — und weil der Nutzer sichtbar existiert, sucht man
+den Fehler zuerst ueberall sonst.
+
+Der SQL-Handgriff:
 
 ```sql
 update public.nutzer_profil
