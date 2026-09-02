@@ -17,6 +17,7 @@ const H = vi.hoisted(() => {
     profilAbfragen: [] as string[],
     profilAntwort: { data: null as unknown, error: null as unknown, status: 200 },
     anmeldeAntwort: { error: null as unknown },
+    anmeldeDaten: null as { email?: string; password?: string } | null,
   }
 
   const fakeSupabase = {
@@ -33,7 +34,10 @@ const H = vi.hoisted(() => {
           },
         }
       },
-      signInWithPassword: (_daten: unknown) => Promise.resolve(zustand.anmeldeAntwort),
+      signInWithPassword: (daten: { email?: string; password?: string }) => {
+        zustand.anmeldeDaten = daten
+        return Promise.resolve(zustand.anmeldeAntwort)
+      },
       signOut: () => {
         // Der echte Client meldet das Abmelden ueber denselben Kanal wie jedes
         // andere Ereignis. Genau das bildet der Ersatz nach.
@@ -106,6 +110,7 @@ beforeEach(() => {
   H.zustand.profilAbfragen = []
   H.zustand.profilAntwort = { data: PROFIL_ANNA, error: null, status: 200 }
   H.zustand.anmeldeAntwort = { error: null }
+  H.zustand.anmeldeDaten = null
 })
 
 afterEach(() => {
@@ -217,6 +222,34 @@ describe('Abmelden (F-04)', () => {
 })
 
 describe('Anmelden', () => {
+  it('schneidet Leerraum aus der E-Mail-Adresse, nicht aus dem Passwort', async () => {
+    // Tastaturen auf Mobilgeraeten setzen hinter die Adresse gern ein
+    // Leerzeichen. GoTrue vergleicht buchstaeblich und antwortet dann mit
+    // invalid_credentials — ein Fehler, den am Tresen niemand findet.
+    // Das Passwort bleibt unangetastet: Ein Leerzeichen darin ist ein Zeichen
+    // wie jedes andere und darf nicht stillschweigend verschwinden.
+    function Anmelder() {
+      const { anmelden } = useSession()
+      return <button onClick={() => void anmelden('  anna.tresen@example.org  ', ' geheim ')}>Los</button>
+    }
+
+    render(
+      <SessionProvider>
+        <Anmelder />
+      </SessionProvider>,
+    )
+    await act(async () => {
+      screen.getByRole('button', { name: 'Los' }).click()
+    })
+
+    await waitFor(() =>
+      expect(H.zustand.anmeldeDaten).toEqual({
+        email: 'anna.tresen@example.org',
+        password: ' geheim ',
+      }),
+    )
+  })
+
   it('reicht einen abgelehnten Versuch als deutschen Satz weiter', async () => {
     H.zustand.anmeldeAntwort = {
       error: { message: 'Invalid login credentials', status: 400, code: 'invalid_credentials' },

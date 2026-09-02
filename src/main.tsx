@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { speicherDauerhaftAnfragen } from './lib/speicher'
 
 const wurzelElement = document.getElementById('root')
 
@@ -14,9 +15,9 @@ const wurzel = createRoot(wurzelElement)
 // Datei und kein Stilmittel.
 //
 // src/lib/supabase.ts wirft beim Auswerten des Moduls, wenn VITE_SUPABASE_URL
-// oder VITE_SUPABASE_ANON_KEY fehlen (Fail-fast statt eines Clients mit leeren
-// Zugangsdaten, der erst bei der ersten Anfrage kryptisch scheitert). App zieht
-// dieses Modul ueber SessionProvider herein.
+// oder VITE_SUPABASE_PUBLISHABLE_KEY fehlen (Fail-fast statt eines Clients mit
+// leeren Zugangsdaten, der erst bei der ersten Anfrage kryptisch scheitert).
+// App zieht dieses Modul ueber SessionProvider herein.
 //
 // Bei einem statischen `import App from './App'` faende dieser Wurf statt,
 // BEVOR der Rumpf dieser Datei ueberhaupt laeuft: Der Modulgraph scheitert,
@@ -25,6 +26,24 @@ const wurzel = createRoot(wurzelElement)
 // Umgebungsvariable saehe dann aus wie ein Netzproblem.
 //
 // Bitte nicht in einen statischen Import "aufraeumen".
+
+// Einmal um dauerhaften Speicher bitten. Ohne diese Bitte darf der Browser
+// unter Speicherdruck aufraeumen — und nimmt dabei die gespeicherte Sitzung
+// (F-04) und ab Etappe 7 den Bonpuffer mit unuebertragenen Bons (N-05) mit.
+// Absichtlich ohne await: Die Antwort kommt je nach Browser erst nach einer
+// Nutzerinteraktion, und der Start der Kasse darf nicht darauf warten.
+void speicherDauerhaftAnfragen(navigator).then((zusage) => {
+  // Kein stiller Fang: Ein nicht dauerhafter Speicher ist ab Etappe 7 ein
+  // echtes Betriebsrisiko und gehoert deshalb in die Konsole. Eine Zeile beim
+  // Start, nicht mehr.
+  if (zusage !== 'gewaehrt') {
+    console.warn(
+      `Dauerhafter Speicher: ${zusage}. Der Browser darf gespeicherte Sitzung und ` +
+        'Bonpuffer unter Speicherdruck verwerfen.',
+    )
+  }
+})
+
 try {
   const { default: App } = await import('./App')
   wurzel.render(
