@@ -41,9 +41,21 @@ Planentscheidung aus N-11. Wer den Advisor liest, muss das wissen — sonst geht
 die Suche jedes Mal von vorn los. Die Meldung erscheint uebrigens erst, wenn
 das Projekt mindestens einen Nutzer hat.
 
-Was im Free Tier dieselbe Stossrichtung hat: `Minimum password length` im
-selben Dialog von 6 heraufsetzen, und im Ablauf verlangen, dass ein
-Kassenkonto kein anderswo benutztes Passwort bekommt.
+Was im Free Tier dieselbe Stossrichtung hat und am 02.09.2026 **gesetzt
+wurde**: `Minimum password length` steht in beiden Projekten auf **12** statt
+auf den vorgegebenen 6. Die Laenge muss auffangen, was der fehlende
+HIBP-Abgleich offenlaesst, und sie kostet im Betrieb fast nichts — die Sitzung
+bleibt auf dem Geraet erhalten (F-04), das Passwort wird am Tresen also
+praktisch nie getippt. **Wer einen Nutzer im Dashboard anlegt, braucht dafuer
+ein Passwort mit mindestens 12 Zeichen.**
+
+Dazu gehoert die Regel, die keine Einstellung erzwingen kann: Ein Kassenkonto
+bekommt kein Passwort, das anderswo schon benutzt wird.
+
+Beim Setzen im Dashboard eine Tuecke, die zweimal Zeit gekostet hat: Den Wert
+per Werkzeug in das Feld zu schreiben genuegt nicht — das Formular merkt die
+Aenderung nicht und der Schalter *Save* bleibt ausgegraut. Erkennbar ist das
+genau daran. Es braucht echte Tastatureingaben, dann wird *Save* gruen.
 
 Verknuepfen und Migrationen anwenden:
 
