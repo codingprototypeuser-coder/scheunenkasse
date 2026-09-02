@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { ladeNutzerProfil } from '../data/nutzerProfil'
-import { zuAppError } from '../lib/errors'
+import { AppError, zuAppError } from '../lib/errors'
 import { leiteAuthPhaseAb } from './authZustand'
 import type { ProfilStand, Sitzungsstand } from './authZustand'
 import { anmeldeFehler } from './anmeldeFehler'
@@ -14,6 +14,16 @@ import type { Sitzung } from './sitzungKontext'
  * Die Entscheidung, WAS daraus folgt, faellt in leiteAuthPhaseAb — dort als
  * reine Funktion pruefbar.
  */
+
+/**
+ * Zeitgrenze der Profilabfrage.
+ *
+ * Lang genug fuer ein muehsames Gastnetz, kurz genug, dass am Tresen niemand
+ * vor einem eingefrorenen Bildschirm steht. Laeuft sie ab, wird aus der Phase
+ * 'profil_laedt' ein 'profil_fehler' — und der bietet "Erneut versuchen" und
+ * "Abmelden" an.
+ */
+const PROFIL_ZEITGRENZE_MS = 15_000
 
 /** Was der Provider von der Sitzung tatsaechlich braucht. */
 interface Angemeldet {
@@ -96,19 +106,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (nutzerId === null || schluessel === null) return
 
-    ladeNutzerProfil(supabase, nutzerId)
+    // Die Aufraeumfunktion ist NICHT redundant zum Schluesselvergleich oben,
+    // auch wenn es so aussieht. Der Vergleich verwirft eine ueberholte Antwort
+    // erst beim Rendern — geschrieben hat sie den Zustand da bereits, und weil
+    // sich die Abhaengigkeiten des Effekts nicht geaendert haben, laeuft er
+    // nicht erneut. Die Phase faellt dann von 'bereit' auf 'profil_laedt'
+    // zurueck und bleibt dort; RequireAuth zeigt in dieser Phase nur die
+    // Wartezeile ohne jede Schaltflaeche, die Kasse ist bis zum Neuladen tot.
+    //
+    // Arbeitsteilung: Dieses Flag verwirft UNTERWEGS befindliche Antworten,
+    // das setProfilErgebnis(null) beim Abmelden verwirft BEREITS GESPEICHERTE,
+    // und der Schluesselvergleich haelt die Ableitung waehrend des Renderns
+    // ehrlich. Drei verschiedene Aufgaben.
+    let gueltig = true
+
+    ladeNutzerProfil(supabase, nutzerId, AbortSignal.timeout(PROFIL_ZEITGRENZE_MS))
       .then((profil) => {
-        // Der Schluessel wandert mit. Eine ueberholte Antwort setzt zwar noch
-        // Zustand, wird aber beim Rendern verworfen — sie kann das Profil des
-        // inzwischen angemeldeten naechsten Nutzers nicht ueberschreiben.
-        setProfilErgebnis({ schluessel, stand: { art: 'geladen', profil } })
+        if (gueltig) setProfilErgebnis({ schluessel, stand: { art: 'geladen', profil } })
       })
       .catch((fehler: unknown) => {
-        // ladeNutzerProfil wirft bereits AppError; zuAppError faengt nur den
-        // Fall ab, dass hier ein Programmfehler ankommt — auch der darf nicht
-        // als weisse Seite enden.
-        setProfilErgebnis({ schluessel, stand: { art: 'fehler', fehler: zuAppError(fehler) } })
+        // ladeNutzerProfil liefert bereits einen AppError mit deutschem Satz
+        // und richtiger Klasse. Ihn ein zweites Mal durch zuAppError zu
+        // schicken wuerde beides zerstoeren: ohne Status faellt jede Ursache
+        // auf 'dauerhaft' und den Ersatztext "Der Vorgang wurde vom Server
+        // abgelehnt." — aus "Bitte die Netzverbindung pruefen" wird also eine
+        // Meldung, die in die Irre fuehrt. zuAppError bleibt nur fuer den
+        // Fall, dass hier ein Programmfehler ankommt.
+        if (gueltig) {
+          const uebersetzt = fehler instanceof AppError ? fehler : zuAppError(fehler)
+          setProfilErgebnis({ schluessel, stand: { art: 'fehler', fehler: uebersetzt } })
+        }
       })
+
+    return () => {
+      gueltig = false
+    }
   }, [nutzerId, schluessel])
 
   const sitzungsstand: Sitzungsstand =
@@ -131,7 +163,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const abmelden = useCallback(async () => {
-    await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut()
+
+    // Kein stiller Fang, aber auch keine Fehleranzeige — und der Unterschied
+    // haengt an einer nachgelesenen Eigenschaft von auth-js 2.112.4:
+    // _signOut ruft removeCurrentSession() BEVOR es den Fehler zurueckgibt,
+    // und _removeSession endet mit _notifyAllSubscribers('SIGNED_OUT', null).
+    // Der Nutzer ist am Geraet also abgemeldet, die Oberflaeche wechselt, der
+    // Knopf hat gewirkt.
+    //
+    // Still gescheitert ist allein die serverseitige Sperrung der Sitzung:
+    // Der Refresh-Token kann auf einem anderen Geraet weiterleben, bis er
+    // ablaeuft. Das ist zu folgenreich fuer gar nichts und zu folgenarm fuer
+    // einen Dialog, den am Tresen jemand wegklicken muss, waehrend er ohnehin
+    // schon abgemeldet ist.
+    if (error !== null) {
+      console.warn(
+        'Abmelden am Server fehlgeschlagen; lokal ist die Sitzung beendet. ' +
+          'Die Sitzung kann auf anderen Geraeten bis zum Ablauf des Tokens ' +
+          'gueltig bleiben.',
+        error,
+      )
+    }
   }, [])
 
   const profilNeuLaden = useCallback(() => {

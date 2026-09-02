@@ -90,6 +90,18 @@ describe('die drei unbequemen Phasen', () => {
     expect(sitzung.abmelden).toHaveBeenCalled()
   })
 
+  it('laesst bei fehlendem Profil einen zweiten Anlauf zu', () => {
+    // Der Regelfall dieser Etappe: Anna ruft an, der Admin traegt das Profil
+    // in dreissig Sekunden nach und sagt "probier's noch mal". Ohne Knopf
+    // bleibt ihr nur Abmelden und neu anmelden — oder die Seite neu laden,
+    // worauf am Tresen niemand kommt.
+    const sitzung = baue('kein_profil')
+
+    screen.getByRole('button', { name: 'Erneut versuchen' }).click()
+
+    expect(sitzung.profilNeuLaden).toHaveBeenCalled()
+  })
+
   it('nennt die Sperre beim Namen und zeigt das betroffene Konto', () => {
     const sitzung = baue('deaktiviert')
 

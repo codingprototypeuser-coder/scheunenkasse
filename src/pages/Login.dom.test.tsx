@@ -120,12 +120,21 @@ describe('Fehler', () => {
     expect(screen.getByRole('button', { name: 'Anmelden' }).hasAttribute('disabled')).toBe(false)
   })
 
-  it('raeumt den alten Fehler weg, bevor es erneut versucht', async () => {
+  it('raeumt den alten Fehler weg, BEVOR der zweite Versuch laeuft', async () => {
+    // Der zweite Versuch haengt absichtlich. Loeste er sich sofort auf, wuerde
+    // die Zusicherung erst nach der Antwort erreicht — und der Test koennte
+    // nicht unterscheiden, ob der Fehler vor dem Absenden verschwindet oder
+    // erst danach. Genau das ist aber die Aussage: Ein stehengebliebener
+    // Fehler neben einer laufenden Anmeldung ist die widerspruechlichste
+    // Ansicht, die eine Maske haben kann.
+    let zweiterVersuch: (() => void) | undefined
     let ablehnen = true
     const anmelden = vi.fn(() =>
       ablehnen
-        ? Promise.reject(new AppError('E-Mail-Adresse oder Passwort stimmt nicht.', { klasse: 'dauerhaft' }))
-        : Promise.resolve(),
+        ? Promise.reject(
+            new AppError('E-Mail-Adresse oder Passwort stimmt nicht.', { klasse: 'dauerhaft' }),
+          )
+        : new Promise<void>((r) => (zweiterVersuch = r)),
     )
     baue(anmelden)
 
@@ -135,9 +144,41 @@ describe('Fehler', () => {
     ablehnen = false
     screen.getByRole('button', { name: 'Anmelden' }).click()
 
-    // Ein stehengebliebener Fehler neben einer laufenden Anmeldung ist die
-    // widerspruechlichste Ansicht, die eine Maske haben kann.
+    // Im haengenden Zustand: Fehler weg, Schaltflaeche gesperrt.
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(screen.getByRole('button', { name: /Anmelden|Anmeldung/ }).hasAttribute('disabled')).toBe(
+      true,
+    )
+
+    zweiterVersuch?.()
+  })
+
+  it('protokolliert die technische Ursache, ohne Zugangsdaten preiszugeben', async () => {
+    // AppError.ursache traegt den englischen Rohtext, damit er nicht verloren
+    // geht. Ohne diese Zeile ginge er es doch — im ganzen Quellbaum las ihn
+    // niemand. Was NICHT hineingehoert, ist die eingegebene Adresse oder gar
+    // das Passwort.
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const anmelden = vi.fn(() =>
+      Promise.reject(
+        new AppError('E-Mail-Adresse oder Passwort stimmt nicht.', {
+          klasse: 'dauerhaft',
+          code: 'invalid_credentials',
+          status: 400,
+          ursache: 'Invalid login credentials',
+        }),
+      ),
+    )
+    baue(anmelden)
+
+    ausfuellenUndSenden('anna.tresen@example.org', 'geheim-und-privat')
+
+    await waitFor(() => expect(warnung).toHaveBeenCalled())
+    const protokoll = warnung.mock.calls.flat().map(String).join(' ')
+    expect(protokoll).toMatch(/invalid_credentials/)
+    expect(protokoll).toMatch(/Invalid login credentials/)
+    expect(protokoll).not.toMatch(/geheim-und-privat/)
+    expect(protokoll).not.toMatch(/anna.tresen@example.org/)
   })
 
   it('zeigt niemals einen englischen Rohtext', async () => {
@@ -152,12 +193,28 @@ describe('Fehler', () => {
 })
 
 describe('bereits angemeldet', () => {
-  it('leitet weiter statt die Maske zu zeigen', () => {
-    // Sonst landet ein Angemeldeter, der /anmelden aufruft, vor einem
-    // Formular, das er nicht braucht — und meldet sich im Zweifel neu an.
-    baue(() => Promise.resolve(), 'bereit')
+  // Login zeigt die Maske ausschliesslich in 'abgemeldet'. Jede andere Phase
+  // bedeutet: Es gibt eine Sitzung — und was daraus folgt, entscheidet
+  // RequireAuth an einer Stelle. Wuerde die Maske bei kein_profil oder
+  // deaktiviert stehen bleiben, erreichte der Nutzer die erklaerende Ansicht
+  // nie und probierte stattdessen Passwoerter durch.
+  it.each(['bereit', 'profil_laedt', 'kein_profil', 'deaktiviert', 'profil_fehler'] as const)(
+    'leitet in der Phase %s weiter statt die Maske zu zeigen',
+    (phase) => {
+      baue(() => Promise.resolve(), phase)
 
-    expect(screen.getByText('Startseite')).toBeDefined()
+      expect(screen.getByText('Startseite')).toBeDefined()
+      expect(screen.queryByLabelText('Passwort')).toBeNull()
+    },
+  )
+
+  it('zeigt in laedt weder Maske noch Weiterleitung', () => {
+    // 'laedt' heisst: Es ist noch nicht bekannt, ob eine Sitzung existiert.
+    // Wuerde hier weitergeleitet, landete ein Abgemeldeter kurz auf einer
+    // geschuetzten Route und wuerde von dort zurueckgeworfen — ein Flackern.
+    baue(() => Promise.resolve(), 'laedt')
+
     expect(screen.queryByLabelText('Passwort')).toBeNull()
+    expect(screen.queryByText('Startseite')).toBeNull()
   })
 })

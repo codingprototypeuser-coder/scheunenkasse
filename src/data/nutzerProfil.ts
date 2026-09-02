@@ -10,6 +10,9 @@ import { zuAppError } from '../lib/errors'
  *    `auth_user_id` sehen; sie geht sie nichts an.
  * 2. PostgREST-Fehler in einen AppError mit deutschem Satz uebersetzen.
  *
+ * Die Zeitgrenze kommt von aussen, damit der Aufrufer sie kennt und der Test
+ * sie klein machen kann.
+ *
  * Der Client wird UEBERGEBEN und nicht importiert. Grund: src/lib/supabase.ts
  * wirft beim Auswerten des Moduls, wenn VITE_SUPABASE_URL oder
  * VITE_SUPABASE_PUBLISHABLE_KEY fehlen. Ein Import hier zoege diesen Wurf in
@@ -67,11 +70,19 @@ interface NutzerProfilZeile {
 export async function ladeNutzerProfil(
   client: SupabaseClient,
   authUserId: string,
+  signal: AbortSignal,
 ): Promise<NutzerProfil | null> {
   const { data, error, status } = await client
     .from('nutzer_profil')
     .select('id, anzeigename, rolle, aktiv')
     .eq('auth_user_id', authUserId)
+    // Das Signal ist PFLICHT und kein Zusatz: Ein Browser bricht einen
+    // haengenden fetch nicht von selbst ab. Ohne Zeitgrenze bliebe die
+    // Anwendung bei einem Uplink, der Pakete verschluckt, dauerhaft in der
+    // Phase 'profil_laedt' stehen — und dort gibt es weder Abmelden noch
+    // einen zweiten Anlauf. Mit Abbruch wird daraus ein 'profil_fehler', der
+    // beides anbietet.
+    .abortSignal(signal)
     .maybeSingle()
 
   if (error !== null && error !== undefined) throw zuAppError(error, status)

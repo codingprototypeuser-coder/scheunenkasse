@@ -58,7 +58,23 @@ export function Login() {
       // Komponente wird gleich durch die Weiterleitung oben ersetzt. Die
       // Schaltflaeche bis dahin gesperrt zu lassen ist richtig.
     } catch (unbekannt) {
-      setFehler(unbekannt instanceof AppError ? unbekannt : anmeldeFehler(unbekannt))
+      const uebersetzt = unbekannt instanceof AppError ? unbekannt : anmeldeFehler(unbekannt)
+
+      // Der englische Rohtext in `ursache` waere sonst nirgends zu lesen: Auf
+      // dem Bildschirm steht ausschliesslich der deutsche Satz, und ohne diese
+      // Zeile bliebe bei einer Fehlersuche nur er.
+      //
+      // Ausdruecklich NICHT protokolliert werden die eingegebene Adresse und
+      // erst recht nicht das Passwort — die Konsole eines Tresengeraets ist
+      // kein Ort fuer Zugangsdaten.
+      console.warn(
+        'Anmeldung gescheitert:',
+        uebersetzt.code ?? 'ohne Code',
+        uebersetzt.status ?? 'ohne Status',
+        uebersetzt.ursache ?? '',
+      )
+
+      setFehler(uebersetzt)
       setSendet(false)
     }
   }

@@ -58,9 +58,17 @@ export function anmeldeFehler(fehler: unknown): AppError {
   const rohtext = text(roh.message)
   const status = typeof roh.status === 'number' ? roh.status : null
 
-  // Ohne Status und ohne Code ist die Anfrage gar nicht erst zustande
-  // gekommen. Dann bleibt nur der Wortlaut des Browsers.
-  const istNetz = status === null && code === null && NETZ_WORTLAUT.test(rohtext)
+  // Kommt die Anfrage gar nicht zustande, wirft auth-js
+  // `new AuthRetryableFetchError(text, 0)` — nachgelesen in
+  // @supabase/auth-js/lib/fetch.js. Der Status ist dann 0, NIEMALS null; eine
+  // Bedingung auf `status === null` waere ein toter Zweig, und der Nutzer
+  // bekaeme bei fehlendem WLAN den allgemeinen Satz statt der Bitte, die
+  // Netzverbindung zu pruefen.
+  //
+  // Der Wortlaut muss trotzdem passen: Ein GoTrue-503 traegt ebenfalls die
+  // Klasse 'netz' (wiederholbar), aber "die Netzverbindung pruefen" waere dort
+  // der falsche Rat — das WLAN ist in Ordnung, der Server nicht.
+  const istNetz = (status === null || status === 0) && code === null && NETZ_WORTLAUT.test(rohtext)
 
   const klasse = istNetz ? 'netz' : klassifiziere(fehler, status)
 
@@ -74,8 +82,8 @@ export function anmeldeFehler(fehler: unknown): AppError {
     klasse,
     code,
     status,
-    // Der technische Text geht nicht verloren, er wandert nur aus der Anzeige
-    // in die Konsole.
+    // Der technische Text geht nicht verloren, er wandert aus der Anzeige in
+    // die Konsole — gelesen wird er im catch von Login.absenden.
     ursache: rohtext || null,
   })
 }

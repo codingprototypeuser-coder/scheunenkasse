@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { speicherDauerhaftAnfragen } from './lib/speicher'
+import { startfehlerText } from './lib/startfehler'
+import { Fehlergrenze } from './components/Fehlergrenze'
 
 const wurzelElement = document.getElementById('root')
 
@@ -48,21 +50,46 @@ try {
   const { default: App } = await import('./App')
   wurzel.render(
     <StrictMode>
-      <App />
+      {/* Der try/catch hier faengt NUR Wuerfe beim Auswerten des Modulgraphen.
+          Ein Wurf waehrend des Renderns laeuft daran vorbei — React haengt den
+          Baum aus und #root bleibt leer, also genau die weisse Seite, gegen die
+          diese Datei gebaut ist. Dagegen steht die Fehlergrenze. */}
+      <Fehlergrenze>
+        <App />
+      </Fehlergrenze>
     </StrictMode>,
   )
 } catch (fehler) {
-  const meldung = fehler instanceof Error ? fehler.message : String(fehler)
+  const start = startfehlerText(fehler)
+
+  // Der technische Text gehoert in die Konsole, nicht auf den Bildschirm: Dort
+  // waere er englisch und am Tresen unbrauchbar.
+  console.error('Start gescheitert:', start.ursache)
+
   // Bewusst ohne Tailwind-Utilities: Wenn der Modulgraph scheitert, ist das
   // Stylesheet zwar geladen, aber diese Seite muss auch dann lesbar sein, wenn
   // etwas am Aufbau grundsaetzlich nicht stimmt.
   wurzel.render(
     <div style={{ maxWidth: '32rem', margin: '3rem auto', padding: '0 1.5rem', lineHeight: 1.5 }}>
-      <h1 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Scheunenkasse ist nicht einsatzbereit</h1>
-      <p style={{ marginTop: '0.75rem' }}>{meldung}</p>
-      <p style={{ marginTop: '0.75rem', opacity: 0.7 }}>
-        Bitte einen Admin informieren. Die Kasse kann in diesem Zustand nicht verwendet werden.
-      </p>
+      <h1 style={{ fontSize: '1.25rem', fontWeight: 600 }}>{start.titel}</h1>
+      <p style={{ marginTop: '0.75rem' }}>{start.text}</p>
+      {start.neuladenHilft && (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          style={{
+            marginTop: '1.25rem',
+            minHeight: '2.75rem',
+            padding: '0 1rem',
+            borderRadius: '0.75rem',
+            border: '1px solid currentColor',
+            background: 'transparent',
+            font: 'inherit',
+          }}
+        >
+          Neu laden
+        </button>
+      )}
     </div>,
   )
 }

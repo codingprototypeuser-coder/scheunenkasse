@@ -9,11 +9,19 @@ import { Hinweis } from '../components/Hinweis'
  * als Naechstes kommt. Wird in Etappe 5 durch die Kassenansicht abgeloest.
  */
 
-const ROLLENNAME = {
+/**
+ * Bewusst Record<string, string> und nicht Record<Rolle, string>: Mit dem
+ * engen Typ haelt TypeScript den Zugriff fuer immer erfolgreich und der
+ * Rueckfall unten fuer toten Code. Zur Laufzeit ist er es nicht —
+ * Datenbankmigrationen gehen dem Deploy voraus (CLAUDE.md), eine vierte Rolle
+ * ist also planmaessig frueher in der Datenbank als in diesem Bundle. Ohne
+ * Rueckfall stuende dann "Rolle:" ohne Angabe dahinter.
+ */
+const ROLLENNAME: Record<string, string> = {
   benutzer: 'Benutzer',
   verwalter: 'Verwalter',
   admin: 'Admin',
-} as const
+}
 
 export function Start() {
   const { profil } = useSession()
@@ -22,10 +30,13 @@ export function Start() {
     <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">
-          Angemeldet als {profil?.anzeigename}
+          {/* Ohne Rueckfall bricht der Satz nach "als" ab. */}
+          Angemeldet als {profil?.anzeigename ?? 'unbekannt'}
         </h2>
         <p className="mt-1 text-text-schwach">
-          Rolle: {profil === null ? '—' : ROLLENNAME[profil.rolle]}
+          {/* Eine unbekannte Rolle im Klartext ist besser als ein leeres Feld:
+              Der Wert stammt aus einem Datenbank-Enum und ist lesbar. */}
+          Rolle: {profil === null ? '—' : (ROLLENNAME[profil.rolle] ?? profil.rolle)}
         </p>
       </div>
 

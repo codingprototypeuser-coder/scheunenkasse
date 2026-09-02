@@ -43,13 +43,28 @@ describe('die haeufigen Faelle am Tresen', () => {
 })
 
 describe('Stoerungen', () => {
-  it('erkennt den abgerissenen fetch am Wortlaut', () => {
-    // Kommt die Anfrage gar nicht erst zustande, hat der Fehler weder status
-    // noch code — dann bleibt nur der Wortlaut des Browsers.
-    const fehler = anmeldeFehler({ name: 'AuthRetryableFetchError', message: 'Failed to fetch' })
+  it('erkennt den abgerissenen fetch an der Form, die auth-js wirklich liefert', () => {
+    // Nachgelesen in @supabase/auth-js/lib/fetch.js: Kommt die Anfrage gar
+    // nicht zustande, wirft auth-js `new AuthRetryableFetchError(text, 0)` —
+    // der Status ist also 0, NIEMALS null. Ein Test gegen eine erfundene Form
+    // ohne Status haette hier gruen gestanden, waehrend am Tresen der falsche
+    // Satz erscheint.
+    const fehler = anmeldeFehler({
+      name: 'AuthRetryableFetchError',
+      message: 'Failed to fetch',
+      status: 0,
+    })
 
     expect(fehler.klasse).toBe('netz')
     expect(fehler.message).toMatch(/Netzverbindung/)
+  })
+
+  it('nennt bei einer Serverstoerung nicht die Netzverbindung', () => {
+    // 5xx ist wiederholbar, aber das WLAN zu pruefen waere der falsche Rat.
+    const fehler = anmeldeFehler({ name: 'AuthApiError', message: 'unexpected_failure', status: 503 })
+
+    expect(fehler.klasse).toBe('netz')
+    expect(fehler.message).not.toMatch(/Netzverbindung/)
   })
 })
 

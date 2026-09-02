@@ -44,7 +44,19 @@ export function RequireAuth() {
             art="warnung"
             dringend
             titel="Zu diesem Konto gibt es noch kein Profil"
-            aktionen={<Abmeldeknopf abmelden={abmelden} />}
+            aktionen={
+              <>
+                {/* Der Regelfall dieser Etappe: Anna ruft an, der Admin traegt
+                    das Profil in dreissig Sekunden nach und sagt "probier's
+                    noch mal". Ohne diesen Knopf bliebe ihr nur Abmelden und
+                    neu anmelden — oder ein Neuladen, worauf am Tresen niemand
+                    kommt. */}
+                <Knopf betonung="haupt" onClick={profilNeuLaden}>
+                  Erneut versuchen
+                </Knopf>
+                <Abmeldeknopf abmelden={abmelden} />
+              </>
+            }
           >
             <p>
               Die Anmeldung hat geklappt, aber in der Kasse ist noch kein Profil hinterlegt. Bitte

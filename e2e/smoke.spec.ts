@@ -30,11 +30,20 @@ test('Anwendung rendert ohne Laufzeitfehler und zeigt die Anmeldung', async ({ p
   await expect(page.getByRole('heading', { name: 'Scheunenkasse', exact: true })).toBeVisible()
   await expect(page).toHaveTitle(/Scheunenkasse/)
 
-  // Die Anmeldemaske beweist mehr als die Ueberschrift: Sie erscheint erst,
-  // wenn der Supabase-Client gebaut wurde UND onAuthStateChange die Phase
-  // 'laedt' verlassen hat. Bliebe die Anwendung in 'laedt' haengen — etwa bei
-  // einem durch die CSP blockierten Verbindungsaufbau —, faellt das hier auf
-  // und nicht erst am Tresen.
+  // Die Anmeldemaske beweist, dass der Supabase-Client gebaut wurde und
+  // onAuthStateChange die Phase 'laedt' verlassen hat — also dass die
+  // Umgebungsvariablen dieses Kontexts gesetzt und brauchbar sind.
+  //
+  // Was sie ausdruecklich NICHT beweist: dass die CSP den Verbindungsaufbau zu
+  // Supabase erlaubt. Ohne gespeicherte Sitzung braucht der Weg von 'laedt'
+  // nach 'abgemeldet' keinerlei Netzverkehr — supabase-js liest den
+  // localStorage, findet nichts und meldet INITIAL_SESSION mit null. Ein
+  // frischer CI-Browser hat nie eine Sitzung. Eine falsche connect-src in
+  // netlify.toml (etwa nach einer Wiederherstellung mit neuer Projekt-Referenz)
+  // faellt hier deshalb NICHT auf; die erste Anfrage, die sie beruehren wuerde,
+  // ist die Anmeldung oder die Profilabfrage, und beides tut dieser Test
+  // bewusst nie. Wer das abdecken will, braucht einen angemeldeten Test gegen
+  // die Vorschau — nicht gegen Produktion.
   await expect(page.getByLabel('E-Mail-Adresse')).toBeVisible()
 
   expect(seitenfehler, `Laufzeitfehler im Browser: ${seitenfehler.join(' | ')}`).toEqual([])

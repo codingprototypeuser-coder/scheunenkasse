@@ -13,6 +13,23 @@
  * deshalb ueberall pruefen.
  */
 
+/**
+ * Eigene Fehlerklasse, damit die Startfehlerseite die EIGENE Meldung von
+ * fremdem englischem Klartext unterscheiden kann. Nur diese hier ist ein
+ * deutscher, am Tresen handlungsleitender Satz und darf unveraendert auf den
+ * Bildschirm.
+ *
+ * Der Name wird ausdruecklich gesetzt: Geprueft wird spaeter ueber `name` und
+ * nicht ueber `instanceof`, damit die Unterscheidung auch dann traegt, wenn
+ * Vite dieses Modul in einen anderen Chunk legt als den Pruefenden.
+ */
+export class UmgebungsFehler extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UmgebungsFehler'
+  }
+}
+
 /** Genau die Form, die Vite unter import.meta.env liefert. */
 export type Umgebung = Record<string, unknown>
 
@@ -45,7 +62,7 @@ export function leseUmgebung(umgebung: Umgebung): Zugangsdaten {
   )
 
   if (fehlend.length > 0) {
-    throw new Error(
+    throw new UmgebungsFehler(
       `${fehlend.join(' und ')} ist nicht gesetzt. Ohne diese Angaben kann die ` +
         'Kasse keine Verbindung zur Datenbank aufbauen. Lokal in .env.local ' +
         'eintragen (Vorlage: .env.example), im Betrieb als Umgebungsvariable ' +
@@ -58,10 +75,10 @@ export function leseUmgebung(umgebung: Umgebung): Zugangsdaten {
   // Ohne Schema scheitert sonst erst der erste fetch, und dessen Meldung deutet
   // auf nichts.
   if (!url.startsWith('https://')) {
-    throw new Error(
+    throw new UmgebungsFehler(
       `${URL_NAME} muss mit https:// beginnen, steht aber auf "${url}". ` +
         'Im Supabase-Dashboard unter Project Settings > API die Project URL ' +
-        'vollstaendig kopieren.',
+        'vollständig kopieren.',
     )
   }
 

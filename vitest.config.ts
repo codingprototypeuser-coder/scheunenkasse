@@ -12,8 +12,15 @@ export default defineConfig({
         test: {
           name: 'logik',
           environment: 'node',
-          include: ['src/**/*.test.ts'],
-          exclude: ['src/**/*.dom.test.ts'],
+          // .tsx MUSS mit hinein, obwohl hier reine Logik liegt: Sammelte
+          // 'logik' nur .test.ts und 'komponenten' nur .dom.test.{ts,tsx},
+          // passte eine Datei X.test.tsx in KEINES der beiden Projekte und
+          // liefe ohne jede Meldung nie. Nachgemessen am 02.09.2026 mit einer
+          // absichtlich scheiternden Probe: Der Lauf blieb gruen. Ein Test,
+          // der nicht laeuft, ist schlimmer als keiner — er zaehlt als
+          // Absicherung, die es nicht gibt.
+          include: ['src/**/*.test.{ts,tsx}'],
+          exclude: ['src/**/*.dom.test.{ts,tsx}'],
         },
       },
       {

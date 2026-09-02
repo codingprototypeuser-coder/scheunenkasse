@@ -34,10 +34,17 @@ export const supabase = createClient(url, publishableKey, {
     // umschreiben. Beim Nachruesten von Magic Link wieder einschalten.
     detectSessionInUrl: false,
 
-    // Ein eigener Schluessel statt des vom Projekt-Ref abgeleiteten
-    // Vorgabewerts: dev und prod duerfen sich im selben Browser nicht die
-    // Sitzung gegenseitig ueberschreiben, wenn jemand eine Deploy-Vorschau
-    // und die Produktion nebeneinander offen hat.
-    storageKey: 'scheunenkasse.auth',
+    // Bewusst OHNE eigenen storageKey. Die Vorgabe von supabase-js lautet
+    // `sb-<projekt-ref>-auth-token` (nachgelesen im Bundle), leitet sich also
+    // aus der Projekt-Referenz ab — und genau das ist hier ein Vorteil:
+    // Wechselt das Supabase-Projekt, wechselt der Schluessel mit, und eine
+    // gespeicherte Sitzung des alten Projekts wird nicht mehr gefunden.
+    // netlify.toml nennt diesen Vorgang ausdruecklich als moeglich.
+    //
+    // Ein fester Schluessel gaebe das auf. Er wurde ursprünglich damit
+    // begruendet, dass dev und prod sich im selben Browser nicht die Sitzung
+    // ueberschreiben duerfen — das kann gar nicht passieren: localStorage ist
+    // nach Ursprung getrennt, und Produktion, Deploy-Vorschau und localhost
+    // sind drei verschiedene Ursprünge mit drei getrennten Speichern.
   },
 })

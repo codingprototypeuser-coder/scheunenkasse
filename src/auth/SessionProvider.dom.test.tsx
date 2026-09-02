@@ -18,10 +18,16 @@ const H = vi.hoisted(() => {
     profilAntwort: { data: null as unknown, error: null as unknown, status: 200 },
     anmeldeAntwort: { error: null as unknown },
     anmeldeDaten: null as { email?: string; password?: string } | null,
+    abmeldeAntwort: { error: null as unknown },
     // Bremst die Profilabfrage an, damit der Zwischenzustand beobachtbar ist.
     // Ohne sie loest sich das Versprechen noch innerhalb desselben
     // act-Durchlaufs auf, und 'profil_laedt' waere nie zu sehen.
     profilBremsen: false,
+    // Ein Aufloeser JE Abfrage. Der globale Schalter oben kann immer nur alle
+    // Abfragen gemeinsam anhalten — fuer einen Wettlauf braucht der Test aber
+    // genau die zweite Antwort vor der ersten.
+    einzeln: false,
+    aufloeser: [] as ((a: unknown) => void)[],
   }
 
   const fakeSupabase = {
@@ -43,12 +49,15 @@ const H = vi.hoisted(() => {
         return Promise.resolve(zustand.anmeldeAntwort)
       },
       signOut: () => {
-        // Der echte Client meldet das Abmelden ueber denselben Kanal wie jedes
-        // andere Ereignis. Genau das bildet der Ersatz nach.
+        // Bildet auth-js 2.112.4 nach: _signOut ruft removeCurrentSession()
+        // und feuert SIGNED_OUT AUCH dann, wenn der Serveraufruf scheitert —
+        // nachgelesen in GoTrueClient.js (_signOut) und _removeSession.
+        // Lokal ist der Nutzer also abgemeldet, nur die serverseitige
+        // Sperrung der Sitzung ist offen.
         queueMicrotask(() => {
           for (const h of zustand.hoerer) h('SIGNED_OUT', null)
         })
-        return Promise.resolve({ error: null })
+        return Promise.resolve(zustand.abmeldeAntwort)
       },
     },
     from(_tabelle: string) {
@@ -57,10 +66,19 @@ const H = vi.hoisted(() => {
           return {
             eq(_spalte: string, wert: string) {
               zustand.profilAbfragen.push(wert)
-              if (!zustand.profilBremsen) {
-                return { maybeSingle: () => Promise.resolve(zustand.profilAntwort) }
+              return {
+                abortSignal(_signal: AbortSignal) {
+                  return {
+                    maybeSingle: () =>
+                      new Promise<typeof zustand.profilAntwort>((aufloesen) => {
+                        zustand.aufloeser.push(aufloesen as (a: unknown) => void)
+                        if (!zustand.profilBremsen && !zustand.einzeln) {
+                          aufloesen(zustand.profilAntwort)
+                        }
+                      }),
+                  }
+                },
               }
-              return { maybeSingle: () => new Promise<typeof zustand.profilAntwort>(() => {}) }
             },
           }
         },
@@ -80,6 +98,9 @@ const ANNA = { user: { id: 'anna-id', email: 'anna.tresen@example.org' } }
 const BERND = { user: { id: 'bernd-id', email: 'bernd.gesperrt@example.org' } }
 
 const PROFIL_ANNA = { id: 'p-anna', anzeigename: 'Anna', rolle: 'benutzer', aktiv: true }
+const PROFIL_BERND = { id: 'p-bernd', anzeigename: 'Bernd', rolle: 'benutzer', aktiv: true }
+
+const ANTWORT = (profil: unknown) => ({ data: profil, error: null, status: 200 })
 
 /** Meldet, was das Gate entschieden hat — mehr braucht der Test nicht. */
 function Sonde() {
@@ -89,6 +110,8 @@ function Sonde() {
       <span data-testid="phase">{sitzung.phase}</span>
       <span data-testid="name">{sitzung.profil?.anzeigename ?? '—'}</span>
       <span data-testid="email">{sitzung.email ?? '—'}</span>
+      <span data-testid="fehler">{sitzung.profilFehler?.message ?? '—'}</span>
+      <span data-testid="klasse">{sitzung.profilFehler?.klasse ?? '—'}</span>
       <button onClick={() => void sitzung.abmelden()}>Abmelden</button>
     </>
   )
@@ -119,6 +142,9 @@ beforeEach(() => {
   H.zustand.anmeldeAntwort = { error: null }
   H.zustand.anmeldeDaten = null
   H.zustand.profilBremsen = false
+  H.zustand.einzeln = false
+  H.zustand.aufloeser = []
+  H.zustand.abmeldeAntwort = { error: null }
 })
 
 afterEach(() => {
@@ -186,6 +212,55 @@ describe('Stufe 2 — das Profil', () => {
 
     await waitFor(() => expect(phase()).toBe('profil_fehler'))
   })
+
+  it('reicht den deutschen Satz und die Klasse des Fehlers unveraendert durch', async () => {
+    // Die Phase allein sagt nichts darueber, WAS auf dem Bildschirm landet.
+    // Wird der fertige AppError aus ladeNutzerProfil ein zweites Mal
+    // uebersetzt, faellt er ohne Status auf 'dauerhaft' und den Ersatztext
+    // "Der Vorgang wurde vom Server abgelehnt." — aus einem Netzproblem wird
+    // eine Meldung, die den Nutzer den Admin rufen laesst statt das WLAN zu
+    // pruefen.
+    H.zustand.profilAntwort = { data: null, error: { message: 'Failed to fetch' }, status: 0 }
+    aufbauen()
+
+    await ereignis('INITIAL_SESSION', ANNA)
+
+    await waitFor(() => expect(phase()).toBe('profil_fehler'))
+    expect(screen.getByTestId('fehler').textContent).toMatch(/Netzverbindung/)
+    expect(screen.getByTestId('klasse').textContent).toBe('netz')
+  })
+})
+
+describe('Wettlauf zweier Profilabfragen', () => {
+  it('laesst eine ueberholte Antwort die gueltige nicht verdraengen', async () => {
+    // Zwei Tabs am selben Tablet: In Tab 1 haengt Annas Profilabfrage im
+    // schwachen WLAN, waehrend ueber den BroadcastChannel von supabase-js
+    // bereits Bernds Anmeldung eintrifft. Bernds Antwort ist zuerst da.
+    //
+    // Verdraengt Annas verspaetete Antwort danach das gueltige Ergebnis,
+    // passt der Schluessel beim Rendern nicht mehr, die Phase faellt auf
+    // 'profil_laedt' zurueck — und bleibt dort, weil sich die Abhaengigkeiten
+    // des Effekts nicht geaendert haben. In dieser Phase zeigt RequireAuth nur
+    // die Wartezeile ohne jede Schaltflaeche: Die Kasse ist bis zum Neuladen
+    // tot.
+    H.zustand.einzeln = true
+    aufbauen()
+
+    await ereignis('INITIAL_SESSION', ANNA)
+    await ereignis('SIGNED_OUT', null)
+    await ereignis('SIGNED_IN', BERND)
+
+    expect(H.zustand.profilAbfragen).toEqual(['anna-id', 'bernd-id'])
+
+    await act(async () => H.zustand.aufloeser[1]?.(ANTWORT(PROFIL_BERND)))
+    await waitFor(() => expect(phase()).toBe('bereit'))
+
+    // Annas ueberholte Antwort trifft ein.
+    await act(async () => H.zustand.aufloeser[0]?.(ANTWORT(PROFIL_ANNA)))
+
+    expect(phase()).toBe('bereit')
+    expect(screen.getByTestId('name').textContent).toBe('Bernd')
+  })
 })
 
 describe('die beiden Fallstricke aus dem Plan', () => {
@@ -247,6 +322,34 @@ describe('Abmelden (F-04)', () => {
 
     await waitFor(() => expect(phase()).toBe('abgemeldet'))
     expect(screen.getByTestId('name').textContent).toBe('—')
+  })
+})
+
+describe('Abmelden bei gestoerter Verbindung', () => {
+  it('protokolliert das gescheiterte serverseitige Abmelden, statt es zu verschlucken', async () => {
+    // auth-js loescht die Sitzung lokal und feuert SIGNED_OUT auch im
+    // Fehlerfall — der Nutzer ist am Geraet abgemeldet. Was still scheitert,
+    // ist die Sperrung der Sitzung am Server: Der Refresh-Token kann auf einem
+    // anderen Geraet weiterleben. Das ist folgenarm genug fuer die Konsole und
+    // zu folgenreich fuer gar nichts.
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    H.zustand.abmeldeAntwort = {
+      error: { message: 'Failed to fetch', status: 0, name: 'AuthRetryableFetchError' },
+    }
+
+    aufbauen()
+    await ereignis('INITIAL_SESSION', ANNA)
+    await waitFor(() => expect(phase()).toBe('bereit'))
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Abmelden' }).click()
+    })
+
+    // Lokal abgemeldet — das leistet auth-js selbst.
+    await waitFor(() => expect(phase()).toBe('abgemeldet'))
+    // Und der Fehler ist nicht verschwunden.
+    await waitFor(() => expect(warnung).toHaveBeenCalled())
+    expect(String(warnung.mock.calls[0]?.[0])).toMatch(/Abmelden/)
   })
 })
 
