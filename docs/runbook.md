@@ -146,6 +146,13 @@ select md5(rtrim(statements[1], E'\n'))
 Beide Seiten sind um abschliessende Zeilenumbrueche bereinigt, sonst weichen
 die Summen bei identischem Inhalt ab.
 
+Die Gegenprobe funktioniert nur fuer Migrationen, die nach diesem Verfahren
+eingespielt wurden. `20260901080000_ping` stammt noch aus `apply_migration` und
+liegt dort als **vier** einzelne Anweisungen ohne Kommentare (428 Zeichen
+gegen rund 2000 in der Datei). Das ist kein Schaden — `db push` vergleicht
+allein die Version —, aber ihre Pruefsumme wird nie zur Datei passen. Nicht
+danach suchen.
+
 **`execute_sql` fuehrt eine ganze Anweisungsfolge in EINER Transaktion aus.**
 Nachgemessen am 02.09.2026: Ein `drop type`, das an vierter Stelle scheiterte,
 machte auch die drei vorangegangenen `drop`-Anweisungen rueckgaengig. Daraus
@@ -280,6 +287,21 @@ Dashboard mit „Auto Confirm User". Die Passwoerter stehen in
 `example.org` ist nach RFC 2606 fuer Beispiele reserviert; an diese Adressen
 geht nie Post hinaus.
 
+**Bernd wird von Hand deaktiviert, und das ist die einzige Stelle, an der das
+steht.** Der Trigger legt jedes Profil mit `aktiv = true` an, `authenticated`
+hat kein `update`-Recht, und die Rollen-RPC kommt erst in E13 — die Fixture
+entsteht also durch nichts von allein. Wer dev neu aufbaut und die beiden
+Konten nach der Tabelle oben wiederherstellt, bekommt einen aktiven Bernd und
+prueft die Auth-Phase `deaktiviert` fortan gegen nichts, ohne dass etwas
+rotleuchtet. Deshalb im SQL-Editor:
+
+```sql
+update public.nutzer_profil
+   set aktiv = false
+ where auth_user_id = (select id from auth.users
+                        where email = 'bernd.gesperrt@example.org');
+```
+
 Beide Profile sind vom Trigger auf `auth.users` automatisch entstanden, mit
 Rolle `benutzer` und dem lokalen Teil der Adresse als Anzeigename. Das ist
 zugleich der Nachweis, dass `supabase_auth_admin` die `security definer`-
@@ -367,7 +389,55 @@ Ein **Muster** ueber mehrere Abschlusse hinweg — konstant minus 20 Euro — is
 ein Prozessfehler, kein Diebstahl. Diese Unterscheidung entscheidet ueber den
 Vereinsfrieden und gehoert ausgesprochen, bevor jemand einen Verdacht aeussert.
 
-## 5. Offene Betriebsentscheidungen
+## 5. Wiederherstellung
+
+Der Sicherungsjob verweist fuer diesen Ablauf auf das Runbook. Bis zum
+02.09.2026 stand er hier nicht — ein Backup ohne beschriebenen Rueckweg ist
+eine Vermutung.
+
+Das Artefakt `scheunenkasse-dump` enthaelt zwei Dateien:
+
+| Datei | Inhalt |
+| --- | --- |
+| `dump-schema.sql` | Schema **ohne** die Supabase-eigenen Schemata, `auth` eingeschlossen |
+| `dump-daten.sql` | Daten aller Schemata, auch `auth.users` |
+
+**Die Falle steht in der ersten Zeile der Tabelle.** `supabase db dump` nimmt
+`auth` vom Schema-Dump aus. Damit fehlt darin der **Trigger
+`nutzer_profil_anlegen` auf `auth.users`** — pg_dump gibt Trigger einer
+Tabelle nicht aus, die es gar nicht mitnimmt. Die Triggerfunktion
+`private.nutzer_profil_aus_auth_user()` ist enthalten, nur ruft sie niemand
+mehr.
+
+Das Tueckische daran ist, wie gut es aussieht: Alle wiederhergestellten Nutzer
+haben ihr Profil, jede Anmeldung funktioniert, der Probelauf ist gruen. Erst
+der **naechste** im Dashboard angelegte Nutzer bekommt kein Profil, laeuft in
+`SK001` und findet eine Anwendung vor, die ihn nicht kennt — waehrend im
+Dashboard alles richtig aussieht. Genau dieses Fehlerbild soll der Trigger
+verhindern.
+
+Ablauf:
+
+1. Neues Supabase-Projekt in Frankfurt anlegen, Selbstregistrierung
+   ausschalten, Mindestpasswortlaenge auf 12 (Abschnitt 1.1).
+2. `dump-schema.sql`, dann `dump-daten.sql` einspielen.
+3. **Die Migrationen mit Objekten in `auth` erneut anwenden.** Derzeit ist das
+   `20260902150200_nutzer_profil_policies.sql`. Sein `create trigger` ist nicht
+   idempotent und bricht ab, wenn der Trigger wider Erwarten doch da ist — das
+   ist die gewollte Antwort, nicht der Fehlerfall.
+4. Nachweis, und zwar nicht durch Hinsehen: einen Testnutzer im Dashboard
+   anlegen und pruefen, dass ein Profil entsteht.
+
+```sql
+-- Muss eine Zeile liefern. Liefert sie keine, fehlt der Trigger.
+select tgname from pg_trigger
+ where tgrelid = 'auth.users'::regclass and not tgisinternal;
+```
+
+**Einmal jaehrlich tatsaechlich durchspielen**, gegen ein Wegwerfprojekt. Ein
+Rueckweg, den niemand gegangen ist, ist keiner.
+
+## 6. Offene Betriebsentscheidungen
 
 - **Genau eine Geldkassette**, unabhaengig von der Zahl der Geraete. Mehrere
   Geraete an einer Kassette sind unproblematisch; mehrere Kassetten machen die
