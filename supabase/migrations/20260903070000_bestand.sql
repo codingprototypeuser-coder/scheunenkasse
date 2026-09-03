@@ -132,7 +132,16 @@ comment on table public.bestand_bewegung is
 -- ---------------------------------------------------------------------------
 
 create table public.artikel_bestand (
-  artikel_id   uuid        primary key references public.artikel (id) on delete restrict,
+  -- on delete CASCADE, als einzige Stelle im ganzen Schema. Der Zaehler ist
+  -- abgeleitete Angabe und kein Beleg: Er darf mit seinem Artikel
+  -- verschwinden. Mit restrict waere ein Artikel NIE loeschbar, denn der
+  -- Trigger weiter unten legt zu JEDEM Artikel sofort eine Zeile an — auch zu
+  -- dem, der nie verkauft wurde. F-34 will Artikel loeschbar halten, solange
+  -- keine Bewegungen existieren; geschuetzt wird das von den restrict-Verweisen
+  -- auf bestand_bewegung, bon_position und preisliste_position, nicht von hier.
+  -- Ohne cascade bekaeme die Pflegemaske aus Etappe 4 beim Loeschen eines
+  -- vertippten Artikels ein rohes englisches 23503 ueber artikel_bestand.
+  artikel_id   uuid        primary key references public.artikel (id) on delete cascade,
   menge        integer     not null default 0,
   geaendert_am timestamptz not null default now()
 );

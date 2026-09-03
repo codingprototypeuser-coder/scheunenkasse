@@ -54,6 +54,7 @@
 --   SK014  der Auftrag ist unbrauchbar (Form, Menge, Kennung)
 --   SK015  der Betrag ist unplausibel hoch
 --   SK016  ein genannter Artikel ist unbekannt
+--   SK017  der Bon ist gleichzeitig entstanden, war danach aber nicht lesbar
 --   SK030  die Geraetezeit ist unplausibel
 -- dazu SK021 aus der Preisaufloesung und SK010/SK011 aus den aufgeschobenen
 -- Vollstaendigkeitstriggern.
@@ -349,6 +350,24 @@ begin
 
   if v_zeilen = 0 then
     select * into v_bon from public.bon b where b.id = p_bon_id;
+
+    -- Ohne dieses `found` waere hier ein stiller Datenverlust moeglich, und
+    -- zwar der teuerste im ganzen Entwurf: Die Antwort traege lauter NULL und
+    -- bereits_gebucht = true, das Geraet loeschte laut Vertrag daraufhin seinen
+    -- lokalen Bon — und der Verkauf waere weg, ohne Fehler an irgendeiner
+    -- Stelle. Erreichbar ist das, sobald diese Funktion nicht unter READ
+    -- COMMITTED laeuft: Der Zwilling schreibt fest, nachdem der Schnappschuss
+    -- dieser Transaktion genommen wurde, das do nothing greift, und der
+    -- Nachschlag sieht die Zeile trotzdem nicht.
+    --
+    -- Ein Fehler ist hier die richtige Antwort und keine Kapitulation: Der
+    -- Client wiederholt gefahrlos, und beim naechsten Versuch findet ihn schon
+    -- der schnelle Weg.
+    if not found then
+      raise exception 'Der Bon konnte nicht eindeutig zugeordnet werden. Bitte den Vorgang wiederholen.'
+        using errcode = 'SK017';
+    end if;
+
     return jsonb_build_object(
       'bon_id',          v_bon.id,
       'nummer',          v_bon.nummer,

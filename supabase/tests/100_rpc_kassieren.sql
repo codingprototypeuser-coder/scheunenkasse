@@ -372,12 +372,20 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'falsche_liste'), 'SK013',
   'eine erwartete Preisliste, die inzwischen nicht mehr gilt, lehnt die Buchung ab (F-15)');
 
-insert into tap (zeile) select lives_ok(
-  $$select public.kassieren(
-      '88888888-8888-4888-8888-000000000013',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
-      now() - interval '2 hours',
-      '44444444-4444-4444-8444-000000000001', 350)$$,
+-- Unter Annas Rolle und nicht als Eigentuemer. Als lives_ok lief diese eine
+-- Zusicherung als Login-Rolle — sie waere gruen geblieben, auch wenn das
+-- grant execute an authenticated fehlte, und praefte damit genau die Schicht
+-- nicht, um derentwillen diese Datei existiert.
+set local role authenticated;
+insert into ergebnis values ('liste_ok', public.kassieren(
+  '88888888-8888-4888-8888-000000000013',
+  '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
+  now() - interval '2 hours',
+  '44444444-4444-4444-8444-000000000001', 350));
+reset role;
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'summe_cent')::integer from ergebnis where schluessel = 'liste_ok'), 350,
   'mit richtiger Behauptung geht derselbe Bon durch — das Veto ist kein Hindernis');
 
 -- ---------------------------------------------------------------------------

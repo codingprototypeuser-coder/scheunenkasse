@@ -237,6 +237,7 @@ Jede Ausnahme der Datenbank trägt einen deutschen, am Tresen verständlichen Sa
 | SK014 | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Bonkennung |
 | SK015 | Der Betrag ist unplausibel hoch |
 | SK016 | Ein genannter Artikel ist unbekannt |
+| SK017 | Der Bon ist gleichzeitig entstanden, war danach aber nicht lesbar |
 | SK020 | Es ist keine Standardpreisliste hinterlegt (F-40) |
 | SK021 | Für diesen Artikel gibt es zu diesem Zeitpunkt keinen Preis |
 | SK030 | Die Gerätezeit ist unplausibel |

@@ -186,6 +186,8 @@ begin
        'Dauer ueber 24 Stunden wird abgewiesen — sonst reichte der Blick auf den Vortag nicht'),
       ('{"wochentage":[5],"start":"18:00","dauer_minuten":"420"}',
        'eine Dauer als Zeichenkette wird abgewiesen'),
+      ('{"wochentage":[5],"start":"18:00","dauer_minuten":99999999999}',
+       'eine masslos grosse Dauer wird als Bedingung abgewiesen, nicht als Ganzzahlueberlauf'),
       ('{"wochentage":[5],"start":"18:00"}',
        'eine Regel ohne Dauer wird abgewiesen'),
       ('{"wochentage":[5],"start":"18:00","dauer_minuten":420,"bis":"01:00"}',

@@ -266,6 +266,42 @@ insert into tap (zeile) select throws_ok(
   'eine Bewegung ueber 0 wird abgewiesen — sie beschriebe nichts');
 
 -- ---------------------------------------------------------------------------
+-- Ein Artikel bleibt loeschbar, solange er keine Spur hinterlassen hat (F-34).
+--
+-- Der Bestandszaehler darf das NICHT verhindern: Zu jedem Artikel entsteht
+-- sofort eine Zeile, auch zum vertippten, der nie verkauft wurde. Mit
+-- on delete restrict am Zaehler waere kein einziger Artikel je loeschbar, und
+-- die Pflegemaske aus Etappe 4 bekaeme ein rohes 23503 ueber eine Tabelle, von
+-- der der Verwalter noch nie gehoert hat.
+-- ---------------------------------------------------------------------------
+
+insert into public.artikel (id, bezeichnung, kategorie_id)
+values ('22222222-2222-4222-8222-00000000000e', 'zzz-test-Vertippt',
+        (select id from kennung where name = 'kategorie'));
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel_bestand
+    where artikel_id = '22222222-2222-4222-8222-00000000000e'), 1::bigint,
+  'auch der vertippte Artikel bekommt sofort eine Bestandszeile');
+
+insert into tap (zeile) select lives_ok(
+  $$delete from public.artikel where id = '22222222-2222-4222-8222-00000000000e'$$,
+  'ein Artikel ohne Bewegung laesst sich loeschen — der Zaehler haelt ihn nicht fest (F-34)');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel_bestand
+    where artikel_id = '22222222-2222-4222-8222-00000000000e'), 0::bigint,
+  'und sein Zaehler verschwindet mit ihm — er ist abgeleitet, kein Beleg');
+
+-- Sobald es eine Bewegung gibt, greift der Schutz — und zwar von der richtigen
+-- Tabelle aus.
+insert into tap (zeile) select throws_ok(
+  format($$delete from public.artikel where id = %L$$,
+         (select id from kennung where name = 'artikel')),
+  '23503', null,
+  'ein Artikel MIT Bewegung laesst sich nicht loeschen (F-34)');
+
+-- ---------------------------------------------------------------------------
 -- Wer was sieht
 -- ---------------------------------------------------------------------------
 

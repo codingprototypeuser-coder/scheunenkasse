@@ -111,7 +111,13 @@ begin
   end if;
 
   if jsonb_typeof(regel -> 'dauer_minuten') is distinct from 'number'
-     or (regel ->> 'dauer_minuten') !~ '^[0-9]+$'
+     -- {1,4} und nicht + : Mit '+' bestuende 99999999999 das Muster, und die
+     -- Umwandlung darunter braeche mit 22003 ab statt mit einer
+     -- Bedingungsverletzung — genau die Meldungsklasse, wegen der diese
+     -- Funktion ueberhaupt plpgsql mit fruehen Ausstiegen ist. Vier Stellen
+     -- reichen weit ueber die Obergrenze 1440 hinaus, die Zeile darunter
+     -- macht die eigentliche Aussage.
+     or (regel ->> 'dauer_minuten') !~ '^[0-9]{1,4}$'
      or (regel ->> 'dauer_minuten')::integer not between 1 and 1440 then
     return false;
   end if;

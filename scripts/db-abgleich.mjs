@@ -77,20 +77,81 @@ for (const zeile of abbild) {
   }
 }
 
-function belegt(name) {
-  if (quelle.includes(name)) return true
-  // Zusammengesetzt aus dynamischem DDL: beide Bestandteile muessen vorkommen.
+/**
+ * Kommt der Name in seiner ERZEUGENDEN ROLLE in den Migrationen vor?
+ *
+ * Zwei Stufen, und beide sind an einem Gegenbeispiel erarbeitet:
+ *
+ *   Eine blosse Teilzeichenkettensuche laesst einen von Hand angelegten Index
+ *   `lieferant_id_idx` durch, weil er in `wareneingang_lieferant_id_idx`
+ *   steckt. Deshalb Bezeichnergrenzen.
+ *
+ *   Bezeichnergrenzen allein lassen eine Hintertuer-Policy namens `bon` durch,
+ *   denn `bon` ist ein voellig legitimer Bezeichner — die Tabelle. Deshalb wird
+ *   zusaetzlich die ANWEISUNG gesucht, die das Objekt anlegt: `create policy
+ *   bon on`, nicht irgendein `bon`. Ein stilles Gruen ist in diesem Projekt
+ *   der schlimmste Ausgang, und ein Werkzeug gegen heimliche Aenderungen, das
+ *   sich mit dem Vorkommen eines Wortes in einem Kommentar zufriedengibt, ist
+ *   schlimmer als keines.
+ *
+ * Ausdrueckliche Vorschau statt \b: Fuer \b ist der Unterstrich ein
+ * Wortzeichen, und bei einem Namen, der mit einem beginnt, laege die Grenze
+ * falsch.
+ */
+const SCHEMA = '(?:public|private)'
+const VOR = '(?<![A-Za-z0-9_])'
+const NACH = '(?![A-Za-z0-9_])'
+
+/**
+ * Je Objektart die Anweisungsformen, die es anlegen koennen. Mehrere, wo der
+ * Katalogeintrag und die schreibende Anweisung verschiedene Gestalt haben —
+ * beide Faelle sind beim Ausprobieren an dieser Datenbank aufgefallen:
+ *
+ *   Ein `create constraint trigger X` erzeugt neben dem Trigger auch eine
+ *   Zeile in pg_constraint mit demselben Namen. Sie sucht nach `constraint X`,
+ *   in der Datei steht aber `constraint TRIGGER X`.
+ *
+ *   Eine `exclude`-Bedingung bekommt von Postgres einen gleichnamigen Index,
+ *   der nie mit `create index` geschrieben wurde.
+ */
+const ERZEUGT = {
+  relation:    (n) => [`create\\s+(?:or\\s+replace\\s+)?(?:materialized\\s+)?(?:table|view)\\s+(?:if\\s+not\\s+exists\\s+)?${SCHEMA}\\.${n}${NACH}`],
+  index:       (n) => [`create\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?${n}${NACH}`,
+                       `constraint\\s+${n}${NACH}`],
+  trigger:     (n) => [`create\\s+(?:constraint\\s+)?trigger\\s+${n}${NACH}`],
+  policy:      (n) => [`create\\s+policy\\s+${n}${NACH}`],
+  funktion:    (n) => [`create\\s+(?:or\\s+replace\\s+)?function\\s+${SCHEMA}\\.${n}\\s*\\(`],
+  bedingung:   (n) => [`constraint\\s+${n}${NACH}`,
+                       `create\\s+constraint\\s+trigger\\s+${n}${NACH}`],
+  aufzaehlung: (n) => [`create\\s+type\\s+${SCHEMA}\\.${n}${NACH}`],
+}
+
+function escape(name) {
+  return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function erzeugtIn(art, name) {
+  const bauer = ERZEUGT[art]
+  if (!bauer) return false
+  return bauer(escape(name)).some((muster) => new RegExp(muster, 'i').test(quelle))
+}
+
+function belegt(art, name) {
+  if (erzeugtIn(art, name)) return true
+  // Zusammengesetzt aus dynamischem DDL: Der Stamm muss als Tabelle angelegt
+  // und der Zusatz woertlich vergeben worden sein.
   for (const zusatz of ZUSAMMENGESETZT) {
     if (name.endsWith(zusatz)) {
       const stamm = name.slice(0, -zusatz.length)
-      if (quelle.includes(stamm) && quelle.includes(zusatz)) return true
+      const stammDa = new RegExp(`${VOR}${escape(stamm)}${NACH}`).test(quelle)
+      if (stammDa && quelle.includes(zusatz)) return true
     }
   }
   return false
 }
 
 const offen = gefunden.filter(
-  (o) => !AUTOMATISCH.test(o.name) && !FREMD.has(o.name) && !belegt(o.name),
+  (o) => !AUTOMATISCH.test(o.name) && !FREMD.has(o.name) && !belegt(o.art, o.name),
 )
 
 const automatisch = gefunden.filter((o) => AUTOMATISCH.test(o.name)).length
