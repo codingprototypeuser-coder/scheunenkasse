@@ -23,7 +23,8 @@ Ihr Abnahmekriterium steht deshalb im Plan schärfer als bei anderen Etappen:
 | --- | --- |
 | Erstbefüllung (offener Punkt 1 der Spezifikation) | **Von Hand über die Pflegemaske.** Kein CSV-Import in v1 — bei zwanzig bis dreißig Getränken ist ein Import mehr Arbeit als das Eintippen, und die Maske braucht es für die laufende Pflege ohnehin. |
 | Preisänderung | **Feld im Formular, Historie darunter.** Beim Speichern wird ein neuer Preisstand angehängt, wenn er sich geändert hat; die bisherigen Stände stehen mit Datum darunter. |
-| Startbestand und Korrektur | **Eine Zählmaske für beides**, gebucht über eine idempotente RPC. |
+| Startbestand und Korrektur | **Eine Zählmaske für beides**, mit dem laufenden Bestand vorbefüllt, gebucht über eine idempotente RPC. |
+| Artikel löschen | **Möglich, solange keine Buchungen existieren** (F-34) — über eine RPC mit verständlicher Ablehnung, nicht über ein rohes `23503`. |
 | Schreibweg | **Gemischt nach einer Regel:** RLS-Policy, solange ein Speichern genau eine Zeile in genau einer Tabelle ist; `security definer`-RPC, sobald es mehr ist. |
 
 **Warum der Schreibweg gemischt ist und nicht durchgehend RLS:** `artikel.einkaufspreis_cent`
@@ -44,10 +45,10 @@ nachträgliches grant auf diese Spalte."
 die Etappe 3 ausdrücklich benannt hat: Stammdaten tragen keine Beträge, die sich
 summieren, und ein Fehler ist korrigierbar.
 
-`artikel` bekommt **keine** Schreibpolicy — weder zum Anlegen und Ändern (das macht die
-RPC unten, weil es zwei Tabellen berührt) noch zum Löschen (das bietet die Oberfläche
-nicht an, siehe unten). `preisliste_position` ebenfalls nicht; sie ist Teil derselben RPC
-und bleibt anhängend.
+`artikel` bekommt **keine** Schreibpolicy: Anlegen und Ändern berühren zwei Tabellen,
+Löschen muss vorher Buchungen prüfen und eine verständliche Ablehnung formulieren — beides
+geht über eine RPC. `preisliste_position` bekommt ebenfalls keine; sie wird angehängt und
+fällt beim Löschen per Kaskade mit.
 
 ### `public.artikel_speichern(...)`
 
@@ -196,8 +197,9 @@ Bildschirm „Dieses Konto ist gesperrt" führen könnte.
 | `SK002` | Rolle reicht nicht — bereits in der Spezifikation |
 | `SK070` | Die Zählung ist unbrauchbar: Form, Menge oder Artikelkennung |
 | `SK071` | Ein gezählter Artikel ist unbekannt |
+| `SK072` | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 
-Die Spezifikation wird um `SK070` und `SK071` ergänzt, sobald sie stehen.
+Die Spezifikation wird um `SK070` bis `SK072` ergänzt, sobald sie stehen.
 
 ## Datenschicht im Client
 
@@ -208,7 +210,7 @@ werden zu `AppError` mit deutschem Satz.
 | Modul | Inhalt |
 | --- | --- |
 | `kategorie.ts` | laden, speichern, löschen |
-| `artikel.ts` | laden (mit Einbettung), speichern (RPC), `ladeEinkaufspreise` — **kein** Löschen, siehe unten |
+| `artikel.ts` | laden (mit Einbettung), speichern (RPC), löschen (RPC), `ladeEinkaufspreise` |
 | `lieferant.ts` | laden, speichern, löschen |
 | `bestand.ts` | laden, `korrigiere` (RPC) |
 
@@ -249,24 +251,53 @@ auf ja, und bis Etappe 5 ist es das Einzige, was eine Tresenkraft tun kann. Die
 Navigation zeigt nur, was die Rolle erreichen kann. `/` bleibt die Startseite und wird
 erst in Etappe 5 von der Kasse abgelöst.
 
-### Artikel werden deaktiviert oder umbenannt, nicht gelöscht
+### Artikel lassen sich löschen — und der Unveränderlichkeitstrigger entscheidet mit
 
-F-34 lautet „Artikel können deaktiviert, aber nicht gelöscht werden, solange Bewegungen
-existieren". Der Nebensatz lässt das Löschen eines unberührten Artikels zu, und die
-Datenbank hält diese Tür auch offen — die Oberfläche bietet es trotzdem **nicht** an, und
-der Grund ist nicht Bequemlichkeit:
+F-34 lautet „Artikel können deaktiviert, aber nicht gelöscht werden, **solange Bewegungen
+existieren**". Der Nebensatz ist die eigentliche Regel: Was nie gebucht wurde, darf
+verschwinden. Ein vertippter Artikel, den noch niemand verkauft hat, soll nicht als
+deaktivierte Leiche in der Liste stehen bleiben.
 
-`preisliste_position` verweist mit `on delete restrict` auf `artikel` und trägt zugleich
-den Unveränderlichkeitstrigger aus Etappe 3. Ein `cascade` dort liefe in `SK090` und ist
-darum ausgeschlossen. Also ist ein Artikel, für den je ein Preis hinterlegt wurde, nicht
-mehr löschbar — und das Formular speichert Bezeichnung und Preis gemeinsam. Praktisch
-wäre also **kein** über die Oberfläche angelegter Artikel je löschbar; ein Löschknopf
-führte fast immer zu einer Ablehnung, die niemand versteht.
+Der Weg dorthin ist nicht offensichtlich, weil `preisliste_position` seit Etappe 3 den
+Unveränderlichkeitstrigger trägt und mit `on delete restrict` am Artikel hängt. Ein
+Artikel, für den je ein Preis gesetzt wurde — und das Formular setzt ihn gemeinsam mit
+der Bezeichnung —, wäre damit gesperrt.
 
-Der Fall, den ein Löschknopf lösen soll — der vertippte Artikel —, hat ohnehin die
-bessere Antwort: **umbenennen.** Das Formular kann es, es verliert keine Historie, und es
-ist der einzige Weg, der auch dann noch funktioniert, wenn schon jemand daraus verkauft
-hat.
+**Die Lösung ist keine Hintertür, sondern eine Bedingung, die der Trigger selbst prüfen
+kann.** Er bekommt für `preisliste_position` eine eng gefasste Ausnahme beim `delete`:
+
+```
+Ein Preisstand darf gelöscht werden, wenn es zu seinem Artikel
+weder eine bon_position noch eine bestand_bewegung gibt.
+```
+
+Das ist entscheidbar, es hängt an den Daten und nicht daran, wer ruft, und es hält damit
+auch gegenüber dem SQL-Editor des Dashboards. Die Zusage des Triggers bleibt genau so
+stark, wie sie gemeint war: **Was Teil einer Buchung ist, verschwindet nicht.** Ein Preis
+für einen Artikel, aus dem nie verkauft wurde, ist kein Teil einer Buchung — kein Bon
+verweist auf ihn, und die Bons frieren ihren Einzelpreis ohnehin selbst ein.
+
+`update` und `truncate` auf `preisliste_position` bleiben unverändert gesperrt. F-44
+verlangt, dass ein Preis nie **überschrieben** wird; das ist eine andere Aussage als „nie
+gelöscht".
+
+Damit wird `preisliste_position.artikel_id` auf `on delete cascade` umgestellt. Der
+Fremdschlüssel löst dann den Trigger aus, und der entscheidet — die Kaskade kommt also
+nicht an ihm vorbei, sondern durch ihn hindurch.
+
+**`public.artikel_loeschen(p_artikel_id uuid)`** — `security definer`, zweistufiger
+Guard. Sie prüft zuerst selbst, ob Buchungen existieren, und wirft `SK072` mit dem Satz,
+der weiterhilft: „Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht
+gelöscht, aber deaktiviert werden." Erst danach löscht sie den Artikel; Preisstände und
+Bestandszeile fallen per Kaskade mit.
+
+Dass die Fremdschlüssel von `bon_position` und `bestand_bewegung` dasselbe ohnehin
+erzwingen, macht diese Prüfung nicht überflüssig — sie ersetzt ein rohes `23503` durch
+einen deutschen Satz und ist damit die einzige Stelle, an der die Ablehnung erklärt wird.
+Die Datenbank bleibt die Autorität; die RPC übersetzt ihr Urteil.
+
+Deaktivieren steht daneben und bleibt der Normalfall für alles, was schon einmal über den
+Tresen ging.
 
 ### Kategorien und Lieferanten lassen sich löschen — versucht, nicht vorhergesagt
 
@@ -280,14 +311,23 @@ weiterhilft: „Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst
 Daraus folgt für die Policies: `kategorie` und `lieferant` bekommen `delete`, `artikel`
 bekommt es **nicht** — was die Oberfläche nicht anbietet, braucht auch kein Privileg.
 
-### Die Zählmaske startet leer
+### Die Zählmaske ist mit dem laufenden Bestand vorbefüllt
 
-Kein Vorbefüllen mit dem laufenden Bestand, aus zwei Gründen. Eine vorgegebene Zahl
-verleitet zum Bestätigen statt zum Zählen — man sieht 40 und hakt ab. Und ein leeres Feld
-trägt eine Aussage, die eine 0 nicht hat: **nicht gezählt**, im Unterschied zu „gezählt,
-nichts da". Genau diese Unterscheidung ist laut F-65 der Zweck einer Inventur, und die
-Maske aus Etappe 12 erbt sie hier. Nur ausgefüllte Zeilen erzeugen eine Korrektur; ein
-Kommentar für den ganzen Vorgang ist Pflicht.
+Jede Zeile trägt beim Öffnen den Wert, den das System führt. Wer zählt, ändert nur, was
+nicht stimmt, und speichert — bei dreißig Artikeln und zwei Abweichungen sind das zwei
+Eingaben statt dreißig. Zeilen, die unverändert bleiben, ergeben eine Differenz von 0 und
+erzeugen keine Buchung; gebucht wird ausschließlich, was jemand angefasst hat.
+
+**Die Kehrseite steht hier, damit sie nicht vergessen wird:** Eine vorgegebene Zahl
+verleitet zum Bestätigen statt zum Zählen. Man sieht 40 und hakt ab. Für eine
+Bestandskorrektur ist das vertretbar — sie behauptet nur, was der Verwalter geändert hat.
+
+**Für die Inventur aus Etappe 12 ist es das nicht.** F-65 lebt vom Unterschied zwischen
+„gezählt, stimmt" und „nicht gezählt", und der ist mit Vorbefüllung nicht mehr
+herstellbar: Jede Zeile sieht aus wie gezählt. Die Inventurmaske darf diese Maske deshalb
+**nicht** einfach erben — sie startet leer, oder sie führt je Zeile ein ausdrückliches
+Kennzeichen „gezählt". Das ist an dieser Stelle festgehalten, weil die Ähnlichkeit der
+beiden Masken sonst genau zu diesem Fehler einlädt.
 
 ### Artikelformular
 
@@ -308,9 +348,9 @@ Kategorie, die ein zweites Gerät inzwischen gelöscht hat.
 
 **Der Satz wird an der Aufrufstelle gewählt, nicht aus einer Zuordnung Code → Text.**
 Dieselbe `23503` bedeutet an drei Stellen drei Verschiedenes; eine globale Abbildung
-lieferte zwangsläufig an zwei davon einen falschen deutschen Satz. Ein Artikel kann nicht
-gelöscht werden — die Oberfläche bietet es nicht an und das Privileg fehlt —, ein
-`23503` „beim Löschen eines Artikels" kann es also gar nicht geben. Alles Übrige fällt auf einen allgemeinen Satz zurück — nie auf Schweigen und
+lieferte zwangsläufig an zwei davon einen falschen deutschen Satz. Beim **Artikel** entsteht kein `23503`: Dort
+prüft `artikel_loeschen` selbst und wirft `SK072` mit einem Satz, den die Oberfläche
+unverändert anzeigt. Alles Übrige fällt auf einen allgemeinen Satz zurück — nie auf Schweigen und
 nie auf englischen Rohtext.
 
 Jede Liste bekommt einen Leerzustand mit einem Satz, der weiterhilft, und dem Knopf
@@ -332,6 +372,13 @@ daneben.
 - Ein **gesperrter** Verwalter ruft `artikel_speichern` und `bestand_korrigieren` →
   `SK001`, nicht `SK002`; danach existiert weder Artikel noch Korrektur.
 - `einkaufspreise()` liefert dem Benutzer nichts und dem Verwalter Zeilen.
+- Ein Artikel **ohne** Buchungen lässt sich löschen; seine Preisstände und seine
+  Bestandszeile verschwinden mit ihm.
+- Ein Artikel **mit** einer Bonposition lässt sich nicht löschen → `SK072`, und danach
+  existieren Artikel, Preisstände und Bestandszeile unverändert.
+- Ein `delete` auf `preisliste_position` eines **gebuchten** Artikels wird weiterhin mit
+  `SK090` abgewiesen — auch als Eigentümer. Die Ausnahme im Trigger ist eng, nicht offen.
+- `update` auf `preisliste_position` bleibt in **jedem** Fall `SK090`.
 
 **Vitest** trägt die Datenschicht: Übersetzung DB→Domäne, Fehlerabbildung, die
 Markierungen aus F-32 und F-35, und die Umrechnung im Geldfeld — Eingabe „3,50" ergibt
