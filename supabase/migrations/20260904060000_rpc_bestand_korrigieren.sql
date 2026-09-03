@@ -18,8 +18,11 @@
 -- BEVOR eine einzige Bewegung entsteht.
 --
 -- SPERRREIHENFOLGE: Positionen nach artikel_id sortiert, wie in kassieren.
--- Der Trigger auf bestand_bewegung nimmt je Bewegung eine Zeilensperre auf
--- artikel_bestand; zwei Geraete in verschiedener Reihenfolge verklemmen sich.
+-- Je Position wird eine Zeilensperre auf artikel_bestand genommen — hier
+-- bereits beim LESEN (for update, Begruendung unten in der Schleife) und
+-- danach noch einmal vom Trigger auf bestand_bewegung. Zwei Geraete in
+-- verschiedener Reihenfolge verklemmen sich; die Sortierung ist die ganze
+-- Vorbeugung.
 --
 -- Fehlercodes: SK001, SK002, SK070 (Zaehlung unbrauchbar), SK071 (Artikel
 -- unbekannt).
@@ -135,9 +138,29 @@ begin
       from jsonb_array_elements(p_zaehlungen) e
      order by 1
   loop
+    -- FOR UPDATE, und das ist kein vorsorgliches Beiwerk: Hier steht ein
+    -- READ-MODIFY-WRITE. Gebucht wird gezaehlt - v_bestand, also ein Delta aus
+    -- einem GELESENEN Wert. Ohne Schloss lesen zwei Verwalter, die denselben
+    -- Artikel gleichzeitig unter VERSCHIEDENEN Vorgangskennungen zaehlen, beide
+    -- den Bestand 30, rechnen beide +10 und buchen beide — beide haben 40
+    -- gezaehlt, das System fuehrt danach 50. Genau der Zustand, den die
+    -- Zaehlmaske beseitigen soll, entstuende durch sie. Mit dem Schloss wartet
+    -- der zweite, liest 40, rechnet 0 und bucht nichts.
+    --
+    -- WARUM kassieren DAS NICHT BRAUCHT: Es bucht - v_pos.menge, ein Delta, das
+    -- den laufenden Bestand gar nicht liest. Zwei gleichzeitige Verkaeufe
+    -- serialisieren sich sauber am Zeilenschloss des Triggers. Wer diese Zeilen
+    -- nebeneinanderlegt und das for update fuer ueberfluessige Vorsicht haelt,
+    -- hat den Unterschied zwischen "Delta buchen" und "Differenz ausrechnen"
+    -- uebersehen.
+    --
+    -- Die Sperrreihenfolge bleibt dieselbe: Die Schleife laeuft weiterhin nach
+    -- artikel_id sortiert, das Schloss wandert nur vor die Stelle, an der der
+    -- Wert gelesen wird. Es entsteht also keine neue Verklemmungsgefahr.
     select ab.menge into v_bestand
       from public.artikel_bestand ab
-     where ab.artikel_id = v_pos.artikel_id;
+     where ab.artikel_id = v_pos.artikel_id
+       for update;
 
     -- Jeder Artikel bekommt seine Bestandszeile beim Anlegen; der Zweig ist
     -- die Vorsorge fuer den Fall, dass jemand sie von Hand entfernt hat.
