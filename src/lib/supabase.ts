@@ -1,4 +1,5 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from './database.types'
 import { leseUmgebung } from './umgebung'
 
 /**
@@ -20,7 +21,27 @@ import { leseUmgebung } from './umgebung'
  */
 const { url, publishableKey } = leseUmgebung(import.meta.env)
 
-export const supabase = createClient(url, publishableKey, {
+/**
+ * Der getypte Client. `Database` wird aus dem tatsaechlichen Schema erzeugt
+ * (`npm run types`) und ist damit der Backend-Vertrag in der Sprache des
+ * Clients: Tabellen-, Spalten- und Aufzaehlungsnamen sind ab hier
+ * ueberprueft, und ein Tippfehler in einem `from('artkiel')` faellt beim
+ * Uebersetzen auf statt zur Laufzeit am Tresen.
+ *
+ * EINE GRENZE, die der Typ nicht abbildet und die man kennen muss: Er kennt
+ * keine RECHTE. `artikel.einkaufspreis_cent` steht darin, obwohl die Rolle
+ * benutzer die Spalte nicht lesen darf — spaltenweise Grants und RLS sind zur
+ * Uebersetzungszeit unsichtbar. Der Typ sagt, was es GIBT, nicht, was man
+ * DARF. Wer sich beim Bauen einer Abfrage auf ihn verlaesst, bekommt zur
+ * Laufzeit trotzdem eine leere Menge oder ein 42501 — und das ist die Absicht.
+ *
+ * Die Datei wird erzeugt und nicht von Hand gepflegt. Nach jeder Migration
+ * `npm run types` fahren; sie gehoert ins Repository, weil CI keine
+ * Datenbankverbindung hat.
+ */
+export type Kassenclient = SupabaseClient<Database>
+
+export const supabase: Kassenclient = createClient<Database>(url, publishableKey, {
   auth: {
     // F-04: Die Sitzung ueberlebt das Schliessen des Browsers. Am Tresen soll
     // sich niemand nach jedem Bildschirmschlaf neu anmelden.

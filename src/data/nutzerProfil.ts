@@ -1,4 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Kassenclient } from '../lib/supabase'
+import type { Database } from '../lib/database.types'
 import { zuAppError } from '../lib/errors'
 
 /**
@@ -23,8 +24,14 @@ import { zuAppError } from '../lib/errors'
  * steht weiterhin ausschliesslich hier.
  */
 
-/** Muss zum Enum public.rolle in der Datenbank passen (aufsteigend nach Befugnis). */
-export type Rolle = 'benutzer' | 'verwalter' | 'admin'
+/**
+ * Aus dem Schema ABGELEITET, nicht abgeschrieben. Bis Etappe 3 stand hier eine
+ * Aufzaehlung von Hand mit dem Hinweis, sie muesse zum Enum public.rolle
+ * passen — ein Hinweis ist keine Zusicherung. Jetzt zieht `npm run types` sie
+ * nach, und ein vierter Rollenwert in der Datenbank faellt beim Uebersetzen
+ * auf statt beim ersten Nutzer, der ihn traegt.
+ */
+export type Rolle = Database['public']['Enums']['rolle']
 
 /** Das Profil, wie die Anwendung es sieht. */
 export interface NutzerProfil {
@@ -60,15 +67,25 @@ interface NutzerProfilZeile {
  * er hat sie uebergeben.
  */
 /**
- * Der Parametertyp ist der echte SupabaseClient und bewusst KEINE selbst
- * geschriebene Minimalschnittstelle: Ein strukturell passender eigener Typ
- * zwingt TypeScript, PostgrestFilterBuilder gegen ihn abzugleichen, und das
- * endet bei TS2589 ("Type instantiation is excessively deep"). Der Test setzt
- * seinen Ersatz stattdessen einmal per Zusicherung ein — dort ist eine
- * Zusicherung ehrlich, im Anwendungscode waere sie es nicht.
+ * Der Parametertyp ist der echte Client und bewusst KEINE selbst geschriebene
+ * Minimalschnittstelle: Ein strukturell passender eigener Typ zwingt
+ * TypeScript, PostgrestFilterBuilder gegen ihn abzugleichen, und das endet bei
+ * TS2589 ("Type instantiation is excessively deep"). Der Test setzt seinen
+ * Ersatz stattdessen einmal per Zusicherung ein — dort ist eine Zusicherung
+ * ehrlich, im Anwendungscode waere sie es nicht.
+ *
+ * Kassenclient statt SupabaseClient: derselbe Typ, aber mit dem Schema
+ * parametrisiert, sodass Tabellen- und Spaltennamen hier ueberprueft sind.
+ *
+ * Dass er aus ../lib/supabase kommt, widerspricht dem Absatz oben NICHT — es
+ * ist ein `import type`. TypeScript entfernt ihn beim Uebersetzen restlos, das
+ * Modul wird also nie ausgewertet und sein Wurf bei fehlender Umgebung bleibt
+ * aus. Ein gewoehnliches `import` derselben Datei waere genau der Fehler, den
+ * der Absatz oben beschreibt; die 166 Vitest-Tests laufen ohne VITE_-Variablen
+ * und sind der Nachweis, dass es beim `import type` bleibt.
  */
 export async function ladeNutzerProfil(
-  client: SupabaseClient,
+  client: Kassenclient,
   authUserId: string,
   signal: AbortSignal,
 ): Promise<NutzerProfil | null> {
