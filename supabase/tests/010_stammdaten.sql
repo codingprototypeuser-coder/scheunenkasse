@@ -2,10 +2,15 @@
 -- Stammdaten: Tabellen, Privilegien, RLS und Bedingungen.
 --
 -- Die wichtigsten Zusicherungen hier sind die NEGATIVEN: dass authenticated
--- auf keiner Stammdatentabelle schreiben darf, dass die Rolle benutzer weder
+-- auf artikel nicht schreiben darf, dass die Rolle benutzer weder
 -- Einstandspreise noch Lieferanten sieht, und dass ein gesperrter Nutzer gar
 -- nichts sieht. Eine Suite, die nur prueft, was funktioniert, uebersieht genau
 -- die Loecher, wegen derer es sie gibt.
+--
+-- Seit Etappe 4 sind kategorie und lieferant fuer authenticated schreibbar,
+-- gefiltert per Policy — geprueft in 110_stammdaten_schreiben.sql. artikel
+-- bleibt hier verboten und wird es auch bleiben: Anlegen und Aendern gehen
+-- dort ueber public.artikel_speichern, nie ueber ein direktes grant.
 --
 -- Die Testdaten tragen das Praefix "zzz-test-" und werden ueber ihre feste
 -- Kennung wiedergefunden, nie ueber ein count(*) auf der ganzen Tabelle. Ab
@@ -70,27 +75,39 @@ insert into tap (zeile) select ok(
   has_column_privilege('authenticated', 'public.artikel', 'bezeichnung', 'SELECT'),
   'die Bezeichnung dagegen schon — ohne sie gibt es keine Kachel');
 
--- Schreibrechte: fuer alle drei Tabellen und alle vier Wege durchgeprueft.
--- Nur INSERT zu pruefen liesse ein spaeter versehentlich vergebenes UPDATE
--- gruen durchgehen, und dann koennte jeder Angemeldete Kategorienamen
--- umschreiben.
+-- Schreibrechte: fuer artikel und alle vier Wege durchgeprueft. Nur INSERT zu
+-- pruefen liesse ein spaeter versehentlich vergebenes UPDATE gruen durchgehen,
+-- und dann koennte jede Tresenkraft den Einstandspreis umschreiben. Die
+-- positive Form fuer kategorie und lieferant steht in
+-- 110_stammdaten_schreiben.sql.
 do $rechte$
 declare
   t text;
   r text;
 begin
   foreach t in array array['artikel', 'kategorie', 'lieferant'] loop
-    foreach r in array array['INSERT', 'UPDATE'] loop
+    -- Seit Etappe 4 hat authenticated Schreibrechte auf kategorie und
+    -- lieferant; gefiltert wird per Policy, geprueft in
+    -- 110_stammdaten_schreiben.sql.
+    -- Fuer artikel gilt das Verbot weiter und wird nie fallen: Anlegen und
+    -- Aendern gehen dort ueber public.artikel_speichern, und ein grant hier
+    -- gaebe jeder Tresenkraft den Einstandspreis.
+    if t = 'artikel' then
+      foreach r in array array['INSERT', 'UPDATE'] loop
+        insert into tap (zeile) select ok(
+          not has_any_column_privilege('authenticated', 'public.' || t, r),
+          format('authenticated darf %s NICHT %s', t, lower(r)));
+      end loop;
       insert into tap (zeile) select ok(
-        not has_any_column_privilege('authenticated', 'public.' || t, r),
-        format('authenticated darf %s NICHT %s', t, lower(r)));
-    end loop;
-    foreach r in array array['DELETE', 'TRUNCATE'] loop
-      insert into tap (zeile) select ok(
-        not has_table_privilege('authenticated', 'public.' || t, r),
-        format('authenticated darf %s NICHT %s%s', t, lower(r),
-               case when r = 'TRUNCATE' then ' — truncate geht an RLS vorbei' else '' end));
-    end loop;
+        not has_table_privilege('authenticated', 'public.' || t, 'DELETE'),
+        format('authenticated darf %s NICHT delete', t));
+    end if;
+
+    -- truncate und anon gelten unveraendert fuer alle drei: truncate ginge an
+    -- RLS vorbei, und anon hat auf Stammdaten ueberhaupt nichts zu suchen.
+    insert into tap (zeile) select ok(
+      not has_table_privilege('authenticated', 'public.' || t, 'TRUNCATE'),
+      format('authenticated darf %s NICHT truncate — truncate geht an RLS vorbei', t));
     insert into tap (zeile) select ok(
       not has_any_column_privilege('anon', 'public.' || t, 'SELECT'),
       format('anon sieht %s gar nicht', t));
