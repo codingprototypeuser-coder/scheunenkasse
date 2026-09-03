@@ -63,7 +63,12 @@ create table public.lieferant (
   geaendert_am  timestamptz not null default now(),
 
   constraint lieferant_name_gefuellt
-    check (btrim(name) <> '' and length(name) <= 120)
+    check (btrim(name) <> '' and length(name) <= 120),
+  -- Auch der Freitext bekommt eine Grenze. Ohne sie waere die einzige Schranke
+  -- die Seitengroesse, und der Fehler kaeme als 54000 aus dem Btree statt als
+  -- verstaendliche Bedingungsverletzung.
+  constraint lieferant_kontakt_laenge
+    check (kontakt is null or length(kontakt) <= 500)
 );
 
 create unique index lieferant_name_eindeutig
@@ -104,6 +109,13 @@ create table public.artikel (
 
   constraint artikel_bezeichnung_gefuellt
     check (btrim(bezeichnung) <> '' and length(bezeichnung) <= 80),
+  -- groesse geht in den eindeutigen Index unten ein. Ohne Grenze meldet ein
+  -- sehr langer Wert nicht diese Bedingung, sondern
+  -- "54000: index row size exceeds btree version 4 maximum" — eine Meldung,
+  -- die am Tresen niemand deuten kann und die die Pflegemaske aus Etappe 4
+  -- unveraendert durchreichte.
+  constraint artikel_groesse_laenge
+    check (groesse is null or length(groesse) <= 40),
   constraint artikel_gebinde_groesse_positiv
     check (gebinde_groesse > 0),
   -- Geld in Cent als Ganzzahl (N-06). Negativ waere sinnlos, NULL dagegen
@@ -183,8 +195,28 @@ grant select (id, bezeichnung, sortierung, aktiv, erstellt_am, geaendert_am)
 grant select (id, name, kontakt, aktiv, erstellt_am, geaendert_am)
   on table public.lieferant to authenticated;
 
+-- einkaufspreis_cent fehlt hier ABSICHTLICH.
+--
+-- Spezifikation Abschnitt 3 stellt "Auswertungen einsehen" fuer die Rolle
+-- benutzer auf nein, und der Einstandspreis ist genau der Rohstoff des
+-- Rohertrags (F-62) und der bewerteten Inventurdifferenz (F-65). Waere die
+-- Spalte hier vergeben, koennte eine Tresenkraft mit ihrem eigenen Token
+-- /rest/v1/artikel?select=einkaufspreis_cent aufrufen und saemtliche
+-- Einstandspreise lesen — die Oberflaeche hielte sie nicht auf, das Bundle ist
+-- oeffentlich.
+--
+-- Eine Policy kann das NICHT heilen: RLS filtert Zeilen, keine Spalten, und
+-- alle drei App-Rollen sind fuer Postgres dieselbe Rolle authenticated
+-- (Leitplanke 4). Die spaltenweise Vergabe ist das einzige Werkzeug, das hier
+-- greift.
+--
+-- FUER SPAETERE ETAPPEN: Verwalter und Admin brauchen den Wert sehr wohl —
+-- E4 zum Pflegen, E9 fuer den Wareneingang, E11 fuer den Rohertrag. Er kommt
+-- dort ueber eine security-definer-Funktion mit eigenem Rollen-Guard, nicht
+-- ueber ein nachtraegliches grant auf diese Spalte. Wer hier ergaenzt, oeffnet
+-- sie fuer alle drei Rollen gleichzeitig.
 grant select (id, bezeichnung, groesse, kategorie_id, gebinde_groesse,
-              einkaufspreis_cent, mindestbestand, zielbestand, aktiv,
+              mindestbestand, zielbestand, aktiv,
               erstellt_am, geaendert_am)
   on table public.artikel to authenticated;
 
@@ -217,13 +249,27 @@ create policy kategorie_lesen on public.kategorie
   for select to authenticated
   using ((select private.aktuelle_rolle()) is not null);
 
+-- Lieferanten sind Einkaufsdaten. Abschnitt 3 der Spezifikation stellt
+-- "Wareneingang buchen" fuer die Rolle benutzer auf nein; Name und
+-- Kontaktdaten der Bezugsquellen gehen sie nichts an.
+--
+-- Hier reicht eine Policy, anders als beim Einstandspreis: Die GANZE Tabelle
+-- ist verwalterpflichtig, das laesst sich zeilenweise ausdruecken. Der
+-- Vergleich nutzt die Ordnung des Enums public.rolle, das aufsteigend nach
+-- Befugnis angelegt ist. NULL >= 'verwalter' ergibt NULL und damit falsch —
+-- ein Nutzer ohne Profil oder mit gesperrtem Konto faellt durch, ohne
+-- Sonderfall.
 create policy lieferant_lesen on public.lieferant
   for select to authenticated
-  using ((select private.aktuelle_rolle()) is not null);
+  using ((select private.aktuelle_rolle()) >= 'verwalter');
 
 create policy artikel_lesen on public.artikel
   for select to authenticated
   using ((select private.aktuelle_rolle()) is not null);
+
+comment on policy lieferant_lesen on public.lieferant is
+  'Nur Verwalter und Admin. Lieferantendaten gehoeren zum Einkauf, den die '
+  'Rolle benutzer laut Spezifikation Abschnitt 3 nicht fuehrt.';
 
 comment on policy artikel_lesen on public.artikel is
   'Jeder Angemeldete mit aktivem Profil darf Artikel lesen. Deaktivierte '

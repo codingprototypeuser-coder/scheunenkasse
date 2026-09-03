@@ -2,9 +2,15 @@
 -- Stammdaten: Tabellen, Privilegien, RLS und Bedingungen.
 --
 -- Die wichtigsten Zusicherungen hier sind die NEGATIVEN: dass authenticated
--- auf keiner Stammdatentabelle schreiben darf und dass ein gesperrter Nutzer
--- gar nichts sieht. Eine Suite, die nur prueft, was funktioniert, uebersieht
--- genau die Loecher, wegen derer es sie gibt.
+-- auf keiner Stammdatentabelle schreiben darf, dass die Rolle benutzer weder
+-- Einstandspreise noch Lieferanten sieht, und dass ein gesperrter Nutzer gar
+-- nichts sieht. Eine Suite, die nur prueft, was funktioniert, uebersieht genau
+-- die Loecher, wegen derer es sie gibt.
+--
+-- Die Testdaten tragen das Praefix "zzz-test-" und werden ueber ihre feste
+-- Kennung wiedergefunden, nie ueber ein count(*) auf der ganzen Tabelle. Ab
+-- Etappe 4 legt die Pflegemaske in dev echte Artikel an; ein Test, der alle
+-- zaehlt, wuerde dann rot, ohne dass etwas kaputt ist.
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
@@ -13,6 +19,13 @@ begin;
 
 create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
+
+-- Feste Kennungen, damit jede Zusicherung genau ihre eigene Zeile trifft.
+create temporary table kennung (name text primary key, id uuid);
+insert into kennung values
+  ('kategorie', '11111111-1111-4111-8111-000000000001'),
+  ('artikel',   '22222222-2222-4222-8222-000000000001'),
+  ('lieferant', '33333333-3333-4333-8333-000000000001');
 
 -- ---------------------------------------------------------------------------
 -- Die Tabellen und ihre Form
@@ -44,51 +57,61 @@ insert into tap (zeile) select ok(
   has_any_column_privilege('authenticated', 'public.artikel', 'SELECT'),
   'authenticated darf artikel lesen');
 
+-- Die schaerfste Zusicherung dieser Datei. Eine Policy koennte das nicht
+-- leisten: RLS filtert Zeilen, keine Spalten, und alle drei App-Rollen sind
+-- fuer Postgres dieselbe Rolle authenticated. Waere die Spalte vergeben,
+-- laese jede Tresenkraft saemtliche Einstandspreise (Spezifikation Abschnitt 3
+-- stellt "Auswertungen einsehen" fuer benutzer auf nein).
 insert into tap (zeile) select ok(
-  not has_any_column_privilege('authenticated', 'public.artikel', 'INSERT'),
-  'authenticated darf artikel NICHT anlegen (Schreibrechte kommen in E4 per Policy)');
+  not has_column_privilege('authenticated', 'public.artikel', 'einkaufspreis_cent', 'SELECT'),
+  'authenticated darf einkaufspreis_cent NICHT lesen — Rohertrag ist Verwaltersache (F-62)');
 
 insert into tap (zeile) select ok(
-  not has_any_column_privilege('authenticated', 'public.artikel', 'UPDATE'),
-  'authenticated darf artikel NICHT aendern');
+  has_column_privilege('authenticated', 'public.artikel', 'bezeichnung', 'SELECT'),
+  'die Bezeichnung dagegen schon — ohne sie gibt es keine Kachel');
 
-insert into tap (zeile) select ok(
-  not has_table_privilege('authenticated', 'public.artikel', 'DELETE'),
-  'authenticated darf artikel NICHT loeschen');
-
--- TRUNCATE unterliegt KEINER Policy. Waere das Recht da, koennte ein
--- Angemeldeter die Stammdaten leeren, ohne dass RLS es bemerkt.
-insert into tap (zeile) select ok(
-  not has_table_privilege('authenticated', 'public.artikel', 'TRUNCATE'),
-  'authenticated darf artikel NICHT leeren — truncate geht an RLS vorbei');
-
-insert into tap (zeile) select ok(
-  not has_any_column_privilege('anon', 'public.artikel', 'SELECT'),
-  'anon sieht die Artikel gar nicht');
-
-insert into tap (zeile) select ok(
-  not has_any_column_privilege('authenticated', 'public.kategorie', 'INSERT'),
-  'authenticated darf kategorie NICHT anlegen');
-
-insert into tap (zeile) select ok(
-  not has_any_column_privilege('authenticated', 'public.lieferant', 'INSERT'),
-  'authenticated darf lieferant NICHT anlegen');
+-- Schreibrechte: fuer alle drei Tabellen und alle vier Wege durchgeprueft.
+-- Nur INSERT zu pruefen liesse ein spaeter versehentlich vergebenes UPDATE
+-- gruen durchgehen, und dann koennte jeder Angemeldete Kategorienamen
+-- umschreiben.
+do $rechte$
+declare
+  t text;
+  r text;
+begin
+  foreach t in array array['artikel', 'kategorie', 'lieferant'] loop
+    foreach r in array array['INSERT', 'UPDATE'] loop
+      insert into tap (zeile) select ok(
+        not has_any_column_privilege('authenticated', 'public.' || t, r),
+        format('authenticated darf %s NICHT %s', t, lower(r)));
+    end loop;
+    foreach r in array array['DELETE', 'TRUNCATE'] loop
+      insert into tap (zeile) select ok(
+        not has_table_privilege('authenticated', 'public.' || t, r),
+        format('authenticated darf %s NICHT %s%s', t, lower(r),
+               case when r = 'TRUNCATE' then ' — truncate geht an RLS vorbei' else '' end));
+    end loop;
+    insert into tap (zeile) select ok(
+      not has_any_column_privilege('anon', 'public.' || t, 'SELECT'),
+      format('anon sieht %s gar nicht', t));
+  end loop;
+end
+$rechte$;
 
 -- ---------------------------------------------------------------------------
 -- RLS als zweite Schicht
 -- ---------------------------------------------------------------------------
 
-insert into tap (zeile) select ok(
-  (select relrowsecurity from pg_class where oid = 'public.artikel'::regclass),
-  'RLS ist auf artikel eingeschaltet');
-
-insert into tap (zeile) select ok(
-  (select relrowsecurity from pg_class where oid = 'public.kategorie'::regclass),
-  'RLS ist auf kategorie eingeschaltet');
-
-insert into tap (zeile) select ok(
-  (select relrowsecurity from pg_class where oid = 'public.lieferant'::regclass),
-  'RLS ist auf lieferant eingeschaltet');
+do $rls$
+declare t text;
+begin
+  foreach t in array array['artikel', 'kategorie', 'lieferant'] loop
+    insert into tap (zeile) select ok(
+      (select relrowsecurity from pg_class where oid = ('public.' || t)::regclass),
+      format('RLS ist auf %s eingeschaltet', t));
+  end loop;
+end
+$rls$;
 
 -- ---------------------------------------------------------------------------
 -- Bedingungen: was die Datenbank ablehnen muss
@@ -96,82 +119,126 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile)
 select lives_ok(
-  $$insert into public.kategorie (id, bezeichnung, sortierung)
-    values ('11111111-1111-4111-8111-000000000001', 'Bier', 10)$$,
+  format($$insert into public.kategorie (id, bezeichnung, sortierung)
+           values (%L, 'zzz-test-Bier', 10)$$, (select id from kennung where name = 'kategorie')),
   'eine Kategorie laesst sich anlegen');
 
 insert into tap (zeile)
 select lives_ok(
-  $$insert into public.artikel (id, bezeichnung, groesse, kategorie_id, gebinde_groesse, einkaufspreis_cent)
-    values ('22222222-2222-4222-8222-000000000001', 'Pils', '0,5 l',
-            '11111111-1111-4111-8111-000000000001', 20, 80)$$,
+  format($$insert into public.artikel (id, bezeichnung, groesse, kategorie_id,
+                                       gebinde_groesse, einkaufspreis_cent)
+           values (%L, 'zzz-test-Pils', '0,5 l', %L, 20, 80)$$,
+         (select id from kennung where name = 'artikel'),
+         (select id from kennung where name = 'kategorie')),
   'ein Artikel laesst sich anlegen');
 
 insert into tap (zeile)
 select throws_ok(
-  $$insert into public.artikel (bezeichnung, groesse, kategorie_id)
-    values ('  pils  ', ' 0,5 L ', '11111111-1111-4111-8111-000000000001')$$,
-  '23505',
-  null,
+  format($$insert into public.artikel (bezeichnung, groesse, kategorie_id)
+           values ('  zzz-TEST-pils  ', ' 0,5 L ', %L)$$,
+         (select id from kennung where name = 'kategorie')),
+  '23505', null,
   'derselbe Artikel ein zweites Mal wird abgewiesen — auch mit anderer Schreibweise');
 
 insert into tap (zeile)
 select throws_ok(
-  $$insert into public.artikel (bezeichnung, kategorie_id)
-    values ('   ', '11111111-1111-4111-8111-000000000001')$$,
-  '23514',
-  null,
+  format($$insert into public.artikel (bezeichnung, kategorie_id) values ('   ', %L)$$,
+         (select id from kennung where name = 'kategorie')),
+  '23514', null,
   'ein leerer Artikelname wird abgewiesen — er waere eine unsichtbare Kachel');
 
 insert into tap (zeile)
 select throws_ok(
-  $$insert into public.artikel (bezeichnung, kategorie_id, gebinde_groesse)
-    values ('Cola', '11111111-1111-4111-8111-000000000001', 0)$$,
-  '23514',
-  null,
+  format($$insert into public.artikel (bezeichnung, kategorie_id, gebinde_groesse)
+           values ('zzz-test-Cola', %L, 0)$$, (select id from kennung where name = 'kategorie')),
+  '23514', null,
   'Gebindegroesse 0 wird abgewiesen — der Bestellvorschlag teilte durch null');
 
 insert into tap (zeile)
 select throws_ok(
-  $$insert into public.artikel (bezeichnung, kategorie_id, einkaufspreis_cent)
-    values ('Wasser', '11111111-1111-4111-8111-000000000001', -1)$$,
-  '23514',
-  null,
+  format($$insert into public.artikel (bezeichnung, kategorie_id, einkaufspreis_cent)
+           values ('zzz-test-Wasser', %L, -1)$$, (select id from kennung where name = 'kategorie')),
+  '23514', null,
   'ein negativer Einkaufspreis wird abgewiesen');
+
+-- Ohne Laengengrenze meldete das nicht diese Bedingung, sondern 54000 aus dem
+-- Btree-Index — eine Meldung, die die Pflegemaske unveraendert durchreichte.
+insert into tap (zeile)
+select throws_ok(
+  format($$insert into public.artikel (bezeichnung, groesse, kategorie_id)
+           values ('zzz-test-Lang', repeat('x', 500), %L)$$,
+         (select id from kennung where name = 'kategorie')),
+  '23514', null,
+  'eine ueberlange Groesse wird als Bedingung abgewiesen, nicht als Btree-Fehler');
 
 insert into tap (zeile)
 select throws_ok(
-  $$delete from public.kategorie where id = '11111111-1111-4111-8111-000000000001'$$,
-  '23503',
-  null,
+  format($$delete from public.kategorie where id = %L$$,
+         (select id from kennung where name = 'kategorie')),
+  '23503', null,
   'eine Kategorie mit Artikeln laesst sich nicht loeschen');
 
 -- ---------------------------------------------------------------------------
 -- Was ein angemeldeter Nutzer wirklich sieht.
 --
 -- Das ist die Zusicherung, die die Policy prueft statt nur ihre Existenz.
+-- Gezaehlt wird ueber die eigene Kennung, nicht ueber die ganze Tabelle.
 -- ---------------------------------------------------------------------------
 
+insert into public.lieferant (id, name)
+values ((select id from kennung where name = 'lieferant'), 'zzz-test-Getraenke Mueller');
+
+create temporary table sicht (wer text, was text, n bigint);
+-- Die temporaere Tabelle gehoert der Login-Rolle. Ohne dieses grant kann
+-- authenticated seine Sicht nicht hineinschreiben — der Test scheiterte dann
+-- an 42501 auf pg_temp, nicht an der geprueften Sache.
+grant insert, select on sicht to authenticated;
+
+-- Anna: aktives Profil, Rolle benutzer
 select set_config('request.jwt.claims',
   json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
                     'role', 'authenticated')::text, true);
 set local role authenticated;
-create temporary table sicht_anna as select count(*) as n from public.artikel;
+insert into sicht select 'anna', 'artikel',
+  count(*) from public.artikel   where id = '22222222-2222-4222-8222-000000000001';
+insert into sicht select 'anna', 'lieferant',
+  count(*) from public.lieferant where id = '33333333-3333-4333-8333-000000000001';
 reset role;
 
 insert into tap (zeile) select is(
-  (select n from sicht_anna), 1::bigint,
+  (select n from sicht where wer = 'anna' and was = 'artikel'), 1::bigint,
   'Anna sieht den angelegten Artikel');
 
+insert into tap (zeile) select is(
+  (select n from sicht where wer = 'anna' and was = 'lieferant'), 0::bigint,
+  'Anna als benutzer sieht KEINEN Lieferanten — Einkauf ist Verwaltersache (Abschnitt 3)');
+
+-- Dieselbe Anna, kurzzeitig zur Verwalterin gemacht. Die Aenderung faellt mit
+-- dem rollback am Ende weg und beweist, dass die Policy an der Rolle haengt
+-- und nicht am Nutzer.
+update public.nutzer_profil set rolle = 'verwalter'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+set local role authenticated;
+insert into sicht select 'anna_verwalter', 'lieferant',
+  count(*) from public.lieferant where id = '33333333-3333-4333-8333-000000000001';
+reset role;
+
+insert into tap (zeile) select is(
+  (select n from sicht where wer = 'anna_verwalter' and was = 'lieferant'), 1::bigint,
+  'dieselbe Anna als Verwalterin sieht ihn — die Policy haengt an der Rolle');
+
+-- Bernd: Profil vorhanden, aber deaktiviert
 select set_config('request.jwt.claims',
   json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
                     'role', 'authenticated')::text, true);
 set local role authenticated;
-create temporary table sicht_bernd as select count(*) as n from public.artikel;
+insert into sicht select 'bernd', 'artikel',
+  count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000001';
 reset role;
 
 insert into tap (zeile) select is(
-  (select n from sicht_bernd), 0::bigint,
+  (select n from sicht where wer = 'bernd' and was = 'artikel'), 0::bigint,
   'der gesperrte Bernd sieht keinen Artikel — beim naechsten Zugriff, nicht erst nach Tokenablauf (F-03)');
 
 -- anon kommt gar nicht erst bis zur Policy: Ohne Leseprivileg endet der

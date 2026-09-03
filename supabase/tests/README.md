@@ -50,9 +50,12 @@ rollback;
 Ergänzung schief, und ein falscher Plan meldet einen Fehlschlag, den es nicht
 gibt.
 
-Das `rollback` ist nicht Höflichkeit. Buchungstabellen tragen ab
-`20260903010700_unveraenderlichkeit.sql` einen Trigger, der jedes `update` und
-`delete` abweist — aufräumen ließe sich hinterher also gar nicht.
+Das `rollback` ist nicht Höflichkeit. Buchungstabellen bekommen später in
+Etappe 3 einen Trigger, der jedes `update` und `delete` abweist (Migration
+`…_unveraenderlichkeit.sql`, zum Zeitpunkt dieser Zeilen noch nicht im
+Repository) — aufräumen ließe sich hinterher also gar nicht. Schon jetzt gilt:
+Die Tests laufen gegen **dev**, und was sie anlegen, darf dort nicht
+liegenbleiben.
 
 ## Eine Rolle simulieren
 

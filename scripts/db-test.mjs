@@ -63,6 +63,12 @@ function fahre(datei) {
   // role..." — haengt man beides aneinander, steht hinter dem JSON noch Text
   // und JSON.parse scheitert. Das hat einen vollstaendig gruenen Lauf als
   // Fehlschlag gemeldet.
+  // Der Kindprozess selbst kann scheitern, ohne dass etwas Verwertbares nach
+  // stdout kommt — dann darf der Lauf nicht als gruen durchgehen.
+  if (ergebnis.error) {
+    return { tap: null, fehler: `Aufruf gescheitert: ${ergebnis.error.message}` }
+  }
+
   const aus = ergebnis.stdout ?? ''
   const rand = ergebnis.stderr ?? ''
   const start = aus.indexOf('{')
@@ -121,9 +127,23 @@ for (const name of dateien) {
     continue
   }
 
+  const zusicherungen = (tap.match(/^(not )?ok /gm) ?? []).length
+
+  // Eine Datei ohne eine einzige Zusicherung ist ein Fehlschlag, kein Erfolg.
+  // Sonst faerbt genau der gefaehrlichste Fall die Suite gruen: Die CLI
+  // aendert ihre Ausgabeform (npx zieht die jeweils neueste), die TAP-Zeilen
+  // kommen nicht mehr an, und der Lauf meldet "alle gruen" — waehrend in
+  // Wahrheit nichts geprueft wurde. CLAUDE.md: nie stilles Scheitern.
+  if (zusicherungen === 0) {
+    console.log(tap || '(keine Ausgabe)')
+    console.log('FEHLER: keine einzige Zusicherung gelesen — lief die Datei ueberhaupt?')
+    gescheitert += 1
+    continue
+  }
+
   console.log(tap)
   const nichtOk = (tap.match(/^not ok /gm) ?? []).length
-  geprueft += (tap.match(/^(not )?ok /gm) ?? []).length
+  geprueft += zusicherungen
   if (nichtOk > 0) gescheitert += nichtOk
 }
 
