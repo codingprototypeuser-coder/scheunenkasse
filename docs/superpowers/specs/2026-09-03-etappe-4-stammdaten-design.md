@@ -51,7 +51,7 @@ und bleibt anhängend.
 
 ### `public.artikel_speichern(...)`
 
-`security definer`, `set search_path = ''`, Guard `>= 'verwalter'` (sonst `SK002`),
+`security definer`, `set search_path = ''`, **zweistufiger Guard** (siehe unten),
 `revoke all … from public, anon` und `grant execute` an `authenticated`.
 
 ```
@@ -85,14 +85,14 @@ Kasse `SK021`. Wer einen Artikel aus dem Verkauf nehmen will, deaktiviert ihn.
 
 ### `public.einkaufspreise()`
 
-`security definer`, `stable`, Guard `>= 'verwalter'`. Liefert
+`security definer`, `stable`, zweistufiger Guard wie unten. Liefert
 `table(artikel_id uuid, einkaufspreis_cent integer)` — bewusst schmal. Die Artikelliste
 selbst kommt weiter über PostgREST, damit Filtern und Sortieren nicht zu Handarbeit
 werden; nur die gesperrte Spalte nimmt den privilegierten Weg.
 
 ### `public.bestand_korrigieren(...)`
 
-`security definer`, Guard `>= 'verwalter'`.
+`security definer`, zweistufiger Guard wie unten.
 
 ```
 bestand_korrigieren(
@@ -111,26 +111,89 @@ Buchung. Positionen werden nach `artikel_id` sortiert eingefügt — dieselbe
 Sperrreihenfolge wie in `kassieren`, sonst verklemmen sich zwei gleichzeitige Vorgänge
 am Bestandszähler.
 
-### Schemaerweiterung: `bestand_bewegung.vorgang_id`
+### Schemaerweiterung: ein Kopfsatz `bestandskorrektur`
 
-Eine nullbare Spalte plus partieller eindeutiger Index `(vorgang_id, artikel_id) where
-vorgang_id is not null`.
+**Erster Entwurf war hier falsch, und der Fehler ist lehrreich genug, um ihn
+stehenzulassen.** Er sah nur eine nullbare `vorgang_id` auf `bestand_bewegung` plus
+partiellen eindeutigen Index vor — die *Rückfallebene* aus `kassieren`, ohne deren
+*Anker*. Das trägt nicht:
 
-**Warum sie nötig ist, obwohl die Zählung ein Absolutwert ist:** Ohne sie wäre die
-Zählmaske nur *fast* idempotent. Sie wäre es, weil ein zweiter Aufruf eine Differenz von
-0 errechnete und nichts buchte. Verkauft aber jemand zwischen Zeitüberschreitung und
-Wiederholung eine Flasche, ist die Differenz nicht mehr 0 — und der Wiederholungsversuch
-korrigiert ein zweites Mal. Die Spalte schließt das mit demselben Muster, das die Tabelle
-für Bon, Wareneingang und Inventur bereits trägt.
+`bestand_bewegung_richtung` verlangt für `korrektur` ein `menge <> 0`, und eine Differenz
+von 0 erzeugt darum keine Buchung. Ein Artikel, dessen Zählung beim ersten Lauf stimmte,
+hinterlässt also **keine Indexzeile**. Verkauft jemand danach eine Flasche und wird der
+Vorgang wiederholt, errechnet der zweite Lauf eine Differenz von +1, findet keinen
+Konflikt und bucht — **der Verkauf ist stillschweigend weggerechnet.** Der Zähler steht
+auf 40, die Wirklichkeit auf 39. Genau der Fall, den die Spalte verhindern sollte, ist
+der, den sie nicht sieht.
 
-Die Spalte ist nullbar; alle bestehenden Zeilen und alle Buchungen aus `kassieren`
-tragen `NULL` und sind vom Index nicht betroffen.
+Richtig ist das vollständige Muster aus `kassieren`: **Der Kopfsatz trägt die
+Idempotenz, der Index ist nur die Rückfallebene.**
+
+```
+public.bestandskorrektur (
+  id           uuid  primary key,   -- vom Client, KEIN Vorgabewert
+  nutzer_id    uuid  not null references public.nutzer_profil (id),
+  kommentar    text  not null,
+  erstellt_am  timestamptz not null default now()
+)
+```
+
+`bestand_korrigieren` legt als **Erstes** diesen Kopfsatz an, mit
+`on conflict (id) do nothing` und `get diagnostics … = row_count`. Sind null Zeilen
+entstanden, war der Vorgang schon da: Rückgabe `bereits_gebucht: true`, **ohne eine
+einzige Bewegung zu buchen** — unabhängig davon, ob der erste Lauf für diesen Artikel
+oder überhaupt etwas gebucht hat. Wortgleich zum Weg in `kassieren`.
+
+`bestand_bewegung` bekommt dazu `bestandskorrektur_id uuid references
+public.bestandskorrektur (id) on delete restrict` und den partiellen eindeutigen Index
+`(bestandskorrektur_id, artikel_id) where bestandskorrektur_id is not null` —
+ausdrücklich als Rückfallebene, nicht als Idempotenzmechanismus.
+
+**Zwei Folgen, die dieser Entwurf mittragen muss:**
+
+`bestand_bewegung_beleg_passt_zum_typ` erlaubt heute für `korrektur` **keinen** Beleg.
+Die Bedingung wird erweitert: Eine Zählkorrektur trägt künftig ihren Zählvorgang als
+Beleg, `schwund` weiterhin keinen. Der Kommentar wandert damit an den Kopfsatz; die
+Pflicht aus `bestand_bewegung_handbuchung_begruendet` bleibt für `schwund` bestehen.
+
+Und die Spezifikation wird nachgezogen — §7 sagt heute „Korrektur und Schwund tragen
+keinen [Beleg]". Das gilt ab Etappe 4 nur noch für `schwund`. Nach CLAUDE.md wird die
+Spezifikation nachgeführt und nicht stillschweigend anders gebaut.
+
+### Der Rollen-Guard hat zwei Stufen, und das ist keine Kosmetik
+
+Etappe 4 schreibt die **erste rollengebundene RPC** des Projekts. Bisher steht jeder
+`>= 'verwalter'`-Vergleich in einem Policy-`using` oder einem View-`where`. Dort ist NULL
+fail-closed: keine Rolle, keine Zeile. **Im plpgsql-Rumpf dreht sich das um.**
+
+`private.aktuelle_rolle()` liefert NULL sowohl für „kein Profil" als auch für
+„deaktiviert" (F-03). Und `NULL >= 'verwalter'` ergibt NULL, was ein `if` als falsch
+behandelt — geschrieben als `if not (v_rolle >= 'verwalter') then raise …` bliebe die
+Ausnahme also **aus**, und ein gesperrter Nutzer käme durch. Fail-open an der einzigen
+Stelle, an der F-03 in diesem Fenster überhaupt durchgesetzt wird: Der `SessionProvider`
+lädt das Profil nur bei einem Token-Ereignis, wer mitten in der Sitzung gesperrt wird,
+bleibt bis zu eine Stunde in der Phase „bereit".
+
+Jeder Guard dieser Etappe liest die Rolle deshalb **einmal in eine Variable** und prüft
+in zwei ausdrücklichen Schritten:
+
+1. Rolle ist **NULL** → `SK001` „Ihr Benutzerkonto ist nicht freigeschaltet. Bitte an die
+   Kassenleitung wenden."
+2. Rolle ist **`< 'verwalter'`** → `SK002` „Für diesen Vorgang fehlt Ihnen die
+   Berechtigung."
+
+Die Reihenfolge trägt die Bedeutung: §7.2 der Spezifikation weist `SK001` ausdrücklich
+dem gesperrten Konto zu und `SK002` nur der unzureichenden Rolle. Ohne den ersten Schritt
+läse ein gesperrter Verwalter „die Rolle reicht nicht" — ein falscher Satz am Tresen —
+und die Oberfläche bekäme keinen Code, mit dem sie ihn auf den bereits vorhandenen
+Bildschirm „Dieses Konto ist gesperrt" führen könnte.
 
 ### Fehlercodes
 
 | Code | Bedeutung |
 | --- | --- |
-| `SK002` | Rolle reicht nicht (bereits in der Spezifikation) |
+| `SK001` | Kein Profil, oder das Konto ist gesperrt (F-03) — bereits in der Spezifikation |
+| `SK002` | Rolle reicht nicht — bereits in der Spezifikation |
 | `SK070` | Die Zählung ist unbrauchbar: Form, Menge oder Artikelkennung |
 | `SK071` | Ein gezählter Artikel ist unbekannt |
 
@@ -145,7 +208,7 @@ werden zu `AppError` mit deutschem Satz.
 | Modul | Inhalt |
 | --- | --- |
 | `kategorie.ts` | laden, speichern, löschen |
-| `artikel.ts` | laden (mit Einbettung), speichern (RPC), löschen, `ladeEinkaufspreise` |
+| `artikel.ts` | laden (mit Einbettung), speichern (RPC), `ladeEinkaufspreise` — **kein** Löschen, siehe unten |
 | `lieferant.ts` | laden, speichern, löschen |
 | `bestand.ts` | laden, `korrigiere` (RPC) |
 
@@ -236,10 +299,18 @@ Fließkommazahlen.
 ## Fehler und Leerzustände
 
 `errors.ts` reicht `SK`-Meldungen bereits unverändert durch — die Datenbank formuliert
-dort selbst am Tresen verständlich. `data/` übersetzt zusätzlich die drei
+dort selbst am Tresen verständlich. `data/` übersetzt zusätzlich die
 PostgREST-Fehler, die ein Verwalter tatsächlich auslösen kann: `23505` beim doppelten
-Artikelnamen, `23503` beim Löschen eines bewegten Artikels, `23514` bei einer verletzten
-Bedingung. Alles Übrige fällt auf einen allgemeinen Satz zurück — nie auf Schweigen und
+Artikelnamen, `23514` bei einer verletzten Bedingung und `23503` in seinen **drei**
+tatsächlichen Fällen — beim Löschen einer Kategorie, an der noch Artikel hängen, beim
+Löschen eines Lieferanten mit Wareneingang, und bei `artikel_speichern` mit einer
+Kategorie, die ein zweites Gerät inzwischen gelöscht hat.
+
+**Der Satz wird an der Aufrufstelle gewählt, nicht aus einer Zuordnung Code → Text.**
+Dieselbe `23503` bedeutet an drei Stellen drei Verschiedenes; eine globale Abbildung
+lieferte zwangsläufig an zwei davon einen falschen deutschen Satz. Ein Artikel kann nicht
+gelöscht werden — die Oberfläche bietet es nicht an und das Privileg fehlt —, ein
+`23503` „beim Löschen eines Artikels" kann es also gar nicht geben. Alles Übrige fällt auf einen allgemeinen Satz zurück — nie auf Schweigen und
 nie auf englischen Rohtext.
 
 Jede Liste bekommt einen Leerzustand mit einem Satz, der weiterhilft, und dem Knopf
@@ -253,8 +324,13 @@ daneben.
 - Ein Benutzer ruft `artikel_speichern` → `SK002`; danach existiert kein Artikel.
 - `artikel_speichern` zweimal mit unverändertem Preis → **ein** Preisstand.
 - `artikel_speichern` mit geändertem Preis → zwei Stände, der alte unverändert.
-- `bestand_korrigieren` zweimal mit derselben Vorgangskennung → **eine** Korrektur, auch
-  wenn zwischen den Aufrufen verkauft wurde.
+- `bestand_korrigieren` zweimal mit derselben Vorgangskennung → **eine** Korrektur, und
+  zwar in den beiden Fällen, die ein blosser Index nicht fängt: (a) zwischen den Aufrufen
+  wird ein Artikel verkauft, dessen erste Differenz **0** war; (b) die **ganze** erste
+  Zählung stimmte, der erste Aufruf hat also überhaupt nichts gebucht. Ein Test, der nur
+  einen korrigierten Artikel wiederholt, wird auch mit einer kaputten Umsetzung grün.
+- Ein **gesperrter** Verwalter ruft `artikel_speichern` und `bestand_korrigieren` →
+  `SK001`, nicht `SK002`; danach existiert weder Artikel noch Korrektur.
 - `einkaufspreise()` liefert dem Benutzer nichts und dem Verwalter Zeilen.
 
 **Vitest** trägt die Datenschicht: Übersetzung DB→Domäne, Fehlerabbildung, die
