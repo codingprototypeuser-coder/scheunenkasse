@@ -90,6 +90,65 @@ temporären Tabellen nicht lesen.
 Passwörter in `ae_localdocs/testnutzer-dev.md`. Bernds Deaktivierung ist von
 Hand gesetzt — siehe Runbook 1.5.
 
+## Aufgeschobene Bedingungen prüfen
+
+Bon, Wareneingang, Kassenabschluss und Inventur tragen je einen
+`constraint trigger ... deferrable initially deferred`. Er muss aufgeschoben
+sein, weil der Kopf vor seinen Positionen entsteht — eine sofortige Prüfung
+schlüge bei *jeder gültigen* Buchung fehl.
+
+Für den Test heißt das: `throws_ok` sieht die Verletzung nie, denn sie fällt
+erst beim Commit, und den gibt es hier nicht. Der Erfolgsfall wird deshalb mit
+`lives_ok('set constraints all immediate')` geprüft, danach wieder
+`set constraints all deferred`. Der Fehlerfall läuft in einem `DO`-Block, dessen
+`exception`-Zweig eine eigene Untertransaktion aufmacht — sie nimmt das
+`set constraints` mit zurück:
+
+```sql
+do $leer$
+declare code text;
+begin
+  begin
+    insert into public.bon (...);        -- ohne Positionen
+    set constraints all immediate;       -- loest die Pruefung jetzt aus
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  insert into befund values ('bon_ohne_positionen', code);
+end
+$leer$;
+```
+
+Die eigenen Fehlercodes (`SK…`) werden über `sqlstate` verglichen, nie über den
+Meldungstext: Eine Verzweigung über Texte bricht bei der ersten Umformulierung.
+
+## Funktionseigenschaften prüfen
+
+`security definer`, `stable` und `search_path` sind bei den Helfern in `private`
+sicherheitsrelevant und werden einzeln zugesichert. Der gespeicherte Wert trägt
+dabei die Anführungszeichen mit:
+
+```sql
+select p.proconfig @> array['search_path=""'] from pg_proc p ...
+```
+
+`provolatile` ist `'s'` für `stable`, `'i'` für `immutable`, `'v'` für
+`volatile`.
+
+## Rollensimulation und Rechte an temporären Tabellen
+
+Die temporäre Tabelle gehört der Login-Rolle. Ohne
+`grant insert, select on sicht to authenticated` scheitert der Test an `42501`
+auf `pg_temp` — also an etwas anderem als der geprüften Sache.
+
+## Zeitangaben in Testdaten
+
+`kassiert_am` und Verwandte müssen in der **Vergangenheit** liegen. Ein
+Testdatum in der Zukunft lässt Zusicherungen wie
+`empfangen_am >= kassiert_am` scheitern, und zwar erst Wochen später, wenn das
+Datum eingeholt wurde.
+
 ## Privilegien prüfen
 
 Die Grants dieses Projekts sind **spaltenweise**. `has_table_privilege` meldet
