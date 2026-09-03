@@ -56,88 +56,101 @@ const AUTOMATISCH = /(_pkey|_fkey|_key|_not_null|_excl)$/
 /** Objekte, die nicht uns gehoeren. */
 const FREMD = new Set(['schema_migrations'])
 
+/**
+ * Aus einer Abbildzeile werden SCHEMA und NAME gelesen — beides, nicht nur der
+ * Name. Das ist im Review nachgewiesen worden und war eine echte Luecke: Ohne
+ * das Schema gilt ein von Hand angelegtes `public.preis_fuer` als belegt, weil
+ * es `private.preis_fuer` in den Migrationen gibt. Dieselbe Funktion im
+ * oeffentlichen Schema ist aber genau das Gegenteil von harmlos — `private`
+ * liefert PostgREST gar nicht aus, `public` schon. Der Schemawechsel ist die
+ * Gestalt, die eine Hintertuer realistisch annimmt.
+ */
 const muster = [
-  ['bedingung',   /^bedingung \S+?\.\S+?\.(\S+) /],
-  ['index',       /^index .*?INDEX (\S+) ON/],
-  ['trigger',     /^trigger \S+ CREATE (?:CONSTRAINT )?TRIGGER (\S+) /],
-  ['policy',      /^policy \w+\.\w+\.(\w+) /],
-  ['funktion',    /^funktion \w+\.(\w+)\(/],
-  ['relation',    /^relation \w+\.(\w+) /],
-  ['aufzaehlung', /^aufzaehlung \w+\.(\w+) /],
+  ['bedingung',   /^bedingung (\w+)\.(?:\w+)\.(\S+) /,                    1, 2],
+  ['index',       /^index CREATE (?:UNIQUE )?INDEX (\S+) ON (\w+)\./,       2, 1],
+  ['trigger',     /^trigger (\w+)\.(?:\w+) CREATE (?:CONSTRAINT )?TRIGGER (\S+) /, 1, 2],
+  ['policy',      /^policy (\w+)\.(?:\w+)\.(\w+) /,                       1, 2],
+  ['funktion',    /^funktion (\w+)\.(\w+)\(/,                             1, 2],
+  ['relation',    /^relation (\w+)\.(\w+) /,                               1, 2],
+  ['aufzaehlung', /^aufzaehlung (\w+)\.(\w+) /,                            1, 2],
 ]
 
 const gefunden = []
 for (const zeile of abbild) {
-  for (const [art, regex] of muster) {
+  for (const [art, regex, schemaGruppe, nameGruppe] of muster) {
     const treffer = regex.exec(zeile)
     if (treffer) {
-      gefunden.push({ art, name: treffer[1], zeile })
+      // Beide Gruppen MUESSEN treffen. Ohne diese Wache blieb ein
+      // Nummerierungsfehler in den Mustern oben unbemerkt, bis irgendwo
+      // undefined ankam — und im ungünstigen Fall waere er gar nicht
+      // aufgefallen, sondern haette Objekte still uebersprungen.
+      const schema = treffer[schemaGruppe]
+      const name = treffer[nameGruppe]
+      if (schema === undefined || name === undefined) {
+        console.error(`Muster fuer "${art}" liest Schema oder Name nicht: ${zeile.slice(0, 120)}`)
+        process.exit(2)
+      }
+      gefunden.push({ art, schema, name, zeile })
       break
     }
   }
 }
 
-/**
- * Kommt der Name in seiner ERZEUGENDEN ROLLE in den Migrationen vor?
- *
- * Zwei Stufen, und beide sind an einem Gegenbeispiel erarbeitet:
- *
- *   Eine blosse Teilzeichenkettensuche laesst einen von Hand angelegten Index
- *   `lieferant_id_idx` durch, weil er in `wareneingang_lieferant_id_idx`
- *   steckt. Deshalb Bezeichnergrenzen.
- *
- *   Bezeichnergrenzen allein lassen eine Hintertuer-Policy namens `bon` durch,
- *   denn `bon` ist ein voellig legitimer Bezeichner — die Tabelle. Deshalb wird
- *   zusaetzlich die ANWEISUNG gesucht, die das Objekt anlegt: `create policy
- *   bon on`, nicht irgendein `bon`. Ein stilles Gruen ist in diesem Projekt
- *   der schlimmste Ausgang, und ein Werkzeug gegen heimliche Aenderungen, das
- *   sich mit dem Vorkommen eines Wortes in einem Kommentar zufriedengibt, ist
- *   schlimmer als keines.
- *
- * Ausdrueckliche Vorschau statt \b: Fuer \b ist der Unterstrich ein
- * Wortzeichen, und bei einem Namen, der mit einem beginnt, laege die Grenze
- * falsch.
- */
-const SCHEMA = '(?:public|private)'
 const VOR = '(?<![A-Za-z0-9_])'
 const NACH = '(?![A-Za-z0-9_])'
 
+function escape(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 /**
- * Je Objektart die Anweisungsformen, die es anlegen koennen. Mehrere, wo der
- * Katalogeintrag und die schreibende Anweisung verschiedene Gestalt haben —
- * beide Faelle sind beim Ausprobieren an dieser Datenbank aufgefallen:
+ * Je Objektart die Anweisungsformen, die es anlegen koennen.
  *
- *   Ein `create constraint trigger X` erzeugt neben dem Trigger auch eine
- *   Zeile in pg_constraint mit demselben Namen. Sie sucht nach `constraint X`,
- *   in der Datei steht aber `constraint TRIGGER X`.
+ * Drei Arten fuehren ihr Schema in der schreibenden Anweisung und werden
+ * DAMIT geprueft: relation, funktion, aufzaehlung. Bei ihnen ist der
+ * Schemawechsel die gefaehrliche Bewegung, und sie wird jetzt erkannt.
  *
- *   Eine `exclude`-Bedingung bekommt von Postgres einen gleichnamigen Index,
- *   der nie mit `create index` geschrieben wurde.
+ * Die anderen vier — bedingung, index, trigger, policy — haengen an einer
+ * TABELLE und koennen ohne sie nicht existieren. Ein Objekt im falschen Schema
+ * braucht dort erst seine Tabelle, und die faellt bereits unter `relation`.
+ * Ihr Schema wird deshalb nicht noch einmal geprueft; die Begruendung steht
+ * hier, damit niemand es fuer ein Versehen haelt.
+ *
+ * Mehrere Formen, wo Katalogeintrag und schreibende Anweisung verschiedene
+ * Gestalt haben: Ein `create constraint trigger X` erzeugt eine gleichnamige
+ * Zeile in pg_constraint, und eine `exclude`-Bedingung einen gleichnamigen
+ * Index, den nie jemand mit `create index` geschrieben hat.
  */
 const ERZEUGT = {
-  relation:    (n) => [`create\\s+(?:or\\s+replace\\s+)?(?:materialized\\s+)?(?:table|view)\\s+(?:if\\s+not\\s+exists\\s+)?${SCHEMA}\\.${n}${NACH}`],
-  index:       (n) => [`create\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?${n}${NACH}`,
-                       `constraint\\s+${n}${NACH}`],
-  trigger:     (n) => [`create\\s+(?:constraint\\s+)?trigger\\s+${n}${NACH}`],
-  policy:      (n) => [`create\\s+policy\\s+${n}${NACH}`],
-  funktion:    (n) => [`create\\s+(?:or\\s+replace\\s+)?function\\s+${SCHEMA}\\.${n}\\s*\\(`],
-  bedingung:   (n) => [`constraint\\s+${n}${NACH}`,
-                       `create\\s+constraint\\s+trigger\\s+${n}${NACH}`],
-  aufzaehlung: (n) => [`create\\s+type\\s+${SCHEMA}\\.${n}${NACH}`],
+  relation: (schema, n) => [
+    `create\\s+(?:or\\s+replace\\s+)?(?:materialized\\s+)?(?:table|view)\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${n}${NACH}`,
+  ],
+  funktion: (schema, n) => [
+    `create\\s+(?:or\\s+replace\\s+)?function\\s+${schema}\\.${n}\\s*\\(`,
+  ],
+  aufzaehlung: (schema, n) => [
+    `create\\s+type\\s+${schema}\\.${n}${NACH}`,
+  ],
+  index: (_schema, n) => [
+    `create\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?${n}${NACH}`,
+    `constraint\\s+${n}${NACH}`,
+  ],
+  trigger: (_schema, n) => [`create\\s+(?:constraint\\s+)?trigger\\s+${n}${NACH}`],
+  policy: (_schema, n) => [`create\\s+policy\\s+${n}${NACH}`],
+  bedingung: (_schema, n) => [
+    `constraint\\s+${n}${NACH}`,
+    `create\\s+constraint\\s+trigger\\s+${n}${NACH}`,
+  ],
 }
 
-function escape(name) {
-  return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function erzeugtIn(art, name) {
+function erzeugtIn(art, schema, name) {
   const bauer = ERZEUGT[art]
   if (!bauer) return false
-  return bauer(escape(name)).some((muster) => new RegExp(muster, 'i').test(quelle))
+  return bauer(escape(schema), escape(name)).some((m) => new RegExp(m, 'i').test(quelle))
 }
 
-function belegt(art, name) {
-  if (erzeugtIn(art, name)) return true
+function belegt(art, schema, name) {
+  if (erzeugtIn(art, schema, name)) return true
   // Zusammengesetzt aus dynamischem DDL: Der Stamm muss als Tabelle angelegt
   // und der Zusatz woertlich vergeben worden sein.
   for (const zusatz of ZUSAMMENGESETZT) {
@@ -150,8 +163,21 @@ function belegt(art, name) {
   return false
 }
 
+// Ein Abbild, aus dem GAR NICHTS erkannt wird, ist ein Fehlschlag und kein
+// sauberes Schema. Sonst faerbt der gefaehrlichste Fall gruen: supabase/abbild.sql
+// bekommt ein anderes Praefix oder die CLI aendert ihre Ausgabe, saemtliche
+// Muster oben greifen ins Leere, und der Abgleich meldet "keine Abweichung",
+// ohne ein einziges Objekt angesehen zu haben. Dieselbe Wache haben
+// db-abbild.mjs und db-test.mjs; hier fehlte sie.
+if (gefunden.length === 0) {
+  console.error('Aus dem Abbild wurde kein einziges Objekt erkannt.')
+  console.error('Entweder ist die Datei leer, oder das Format von supabase/abbild.sql')
+  console.error('hat sich geändert und die Muster in dieser Datei greifen nicht mehr.')
+  process.exit(1)
+}
+
 const offen = gefunden.filter(
-  (o) => !AUTOMATISCH.test(o.name) && !FREMD.has(o.name) && !belegt(o.art, o.name),
+  (o) => !AUTOMATISCH.test(o.name) && !FREMD.has(o.name) && !belegt(o.art, o.schema, o.name),
 )
 
 const automatisch = gefunden.filter((o) => AUTOMATISCH.test(o.name)).length
@@ -166,7 +192,7 @@ if (offen.length === 0) {
 
 console.log(`\n${offen.length} Objekt(e), die keine Migration nennt:\n`)
 for (const o of offen) {
-  console.log(`  [${o.art}] ${o.name}`)
+  console.log(`  [${o.art}] ${o.schema}.${o.name}`)
   console.log(`      ${o.zeile.slice(0, 160)}`)
 }
 process.exit(1)

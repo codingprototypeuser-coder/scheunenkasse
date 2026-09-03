@@ -376,17 +376,37 @@ insert into tap (zeile) select is(
 -- Zusicherung als Login-Rolle — sie waere gruen geblieben, auch wenn das
 -- grant execute an authenticated fehlte, und praefte damit genau die Schicht
 -- nicht, um derentwillen diese Datei existiert.
-set local role authenticated;
-insert into ergebnis values ('liste_ok', public.kassieren(
-  '88888888-8888-4888-8888-000000000013',
-  '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
-  now() - interval '2 hours',
-  '44444444-4444-4444-8444-000000000001', 350));
-reset role;
+-- Im DO-Block mit Ausnahmezweig und nicht als nackte Anweisung: Wuerfe
+-- kassieren hier kuenftig, braeche die Transaktion der GANZEN Datei ab, es
+-- kaeme keine einzige TAP-Zeile zurueck, und alle Abnahmekriterien der Etappe
+-- verschwaenden auf einmal — dieselbe Gefahr, die der Kopf dieser Datei
+-- beschreibt. So ist der Fehlschlag eine rote Zusicherung und kein Blackout.
+do $liste_ok$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('liste_ok', public.kassieren(
+      '88888888-8888-4888-8888-000000000013',
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
+      now() - interval '2 hours',
+      '44444444-4444-4444-8444-000000000001', 350));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('liste_ok', code);
+end
+$liste_ok$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'liste_ok'), 'ok',
+  'mit richtiger Behauptung geht derselbe Bon durch — das Veto ist kein Hindernis');
 
 insert into tap (zeile) select is(
   (select (wert ->> 'summe_cent')::integer from ergebnis where schluessel = 'liste_ok'), 350,
-  'mit richtiger Behauptung geht derselbe Bon durch — das Veto ist kein Hindernis');
+  'und er traegt die serverseitig ermittelte Summe');
 
 -- ---------------------------------------------------------------------------
 -- Unbrauchbare Auftraege und unplausible Zeiten

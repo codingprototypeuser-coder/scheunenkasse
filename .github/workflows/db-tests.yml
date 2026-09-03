@@ -107,24 +107,36 @@ jobs:
           code=$?
           set -e
           if [ "$code" = "3" ]; then
-            echo "::error::Das Dev-Projekt antwortet nicht — vermutlich pausiert. Im Dashboard aufwecken und erneut auslösen."
+            echo "::error::Die Datenbank ist nicht erreichbar. Häufigste Ursachen: Das Dev-Projekt ist pausiert, oder der Personal Access Token ist abgelaufen oder widerrufen. Die Meldung der CLI steht im Protokoll darüber."
           fi
           exit "$code"
 
       # Vor einem Deploy das eigentlich Interessante: Womit vergleicht man
       # hinterher prod? Das Abbild wird als Artefakt abgelegt, damit es nach dem
       # Push zur Hand ist.
-      - name: Strukturabbild und Abgleich
+      # Ziehen und Abgleichen sind GETRENNTE Schritte, und das ist der Punkt:
+      # Findet der Abgleich Drift, endet er mit 1 und faerbt seinen Schritt rot.
+      # Stuenden beide zusammen, wuerde das Artefakt dann nicht mehr abgelegt —
+      # also genau in dem Fall nicht, in dem man es zum Nachsehen braucht.
+      - name: Strukturabbild ziehen
         if: ${{ inputs.abbild }}
         run: |
           npm run db:abbild --silent > abbild-dev.txt
           wc -l abbild-dev.txt
-          npm run db:abgleich --silent -- abbild-dev.txt
 
-      - name: Abbild ablegen
+      - name: Auf Drift pruefen
         if: ${{ inputs.abbild }}
-        uses: actions/upload-artifact@v4
+        run: npm run db:abgleich --silent -- abbild-dev.txt
+
+      # !cancelled() statt always(): Bei einem Abbruch von Hand soll nichts mehr
+      # laufen. if-no-files-found: ignore, weil der pgTAP-Schritt vorher
+      # gescheitert sein kann und es dann gar keine Datei gibt — das ist kein
+      # zweiter Fehler, sondern eine Folge des ersten.
+      - name: Abbild ablegen
+        if: ${{ !cancelled() && inputs.abbild }}
+        uses: actions/upload-artifact@v7
         with:
           name: abbild-dev
           path: abbild-dev.txt
+          if-no-files-found: ignore
           retention-days: 30

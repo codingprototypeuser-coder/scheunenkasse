@@ -118,8 +118,13 @@ const ERREICHBAR = 'supabase/erreichbar.sql'
 if (existsSync(ERREICHBAR)) {
   const { tap, fehler } = fahre(ERREICHBAR)
   if (fehler !== null || tap !== 'erreichbar') {
-    console.error('Die Datenbank antwortet nicht. Ist das Dev-Projekt pausiert?')
-    console.error('Im Dashboard aufwecken und erneut versuchen.')
+    // NICHT "pausiert" behaupten: Ein widerrufener oder abgelaufener Token
+    // sieht von hier aus genauso aus, und wer dann ein Projekt weckt, das nie
+    // geschlafen hat, sucht an der falschen Stelle. Die Meldung der CLI
+    // darunter sagt, welcher der beiden Faelle es ist.
+    console.error('Die Datenbank ist nicht erreichbar.')
+    console.error('Häufigste Ursachen: Das Dev-Projekt ist pausiert, oder der')
+    console.error('Personal Access Token ist abgelaufen oder widerrufen.')
     console.error(`\nMeldung: ${fehler ?? `unerwartete Antwort: ${tap}`}`)
     process.exit(3)
   }
