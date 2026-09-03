@@ -49,6 +49,7 @@ insert into kennung values
   ('bernd',         '22222222-2222-4222-8222-000000000054'),
   ('ohne_kategorie','22222222-2222-4222-8222-000000000055'),
   ('ohne_liste',    '22222222-2222-4222-8222-000000000056'),
+  ('vom_admin',     '22222222-2222-4222-8222-000000000057'),
   ('standardliste', '44444444-4444-4444-8444-000000000001');
 
 insert into public.kategorie (id, bezeichnung)
@@ -90,6 +91,12 @@ grant insert, select on befund to authenticated;
 
 create temporary table einstand (artikel_id uuid primary key, einkaufspreis_cent integer);
 grant insert, select on einstand to authenticated;
+
+-- Zweite Tabelle fuer denselben Zweck unter der Rolle admin. Nicht dieselbe:
+-- Der Admin-Lauf legt vorher einen Artikel an, die Zeilenzahl unterscheidet
+-- sich also, und ein gemeinsamer Primaerschluessel liefe auf 23505.
+create temporary table einstand_admin (artikel_id uuid primary key, einkaufspreis_cent integer);
+grant insert, select on einstand_admin to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Form und Rechte
@@ -329,7 +336,9 @@ begin
       p_bezeichnung        => 'zzz-test-Pils',
       p_kategorie_id       => '11111111-1111-4111-8111-000000000051',
       p_groesse            => '0,5 l',
+      p_gebinde_groesse    => 24,
       p_einkaufspreis_cent => 80,
+      p_zielbestand        => 48,
       p_preis_cent         => 350));
     code := 'ok';
   exception when others then
@@ -378,9 +387,56 @@ insert into tap (zeile) select is(
   80,
   'einkaufspreis_cent ist gesetzt — obwohl authenticated auf der Spalte kein Privileg hat');
 
--- Zweiter Aufruf, unveraenderter Preis. DAS IST DIE ZUSICHERUNG, DIE DEN
--- ENTWURF TRAEGT: Wer nur den Mindestbestand aendert und speichert, erzeugt
--- keinen zweiten Preisstand.
+-- DIE UEBRIGEN GESCHRIEBENEN SPALTEN, ZURUECKGELESEN. Ohne diese vier
+-- Zusicherungen prueft die Datei den Kontrollfluss vollstaendig und die
+-- geschriebenen Werte gar nicht: Ein vertauschtes Spaltenpaar in der
+-- values-Liste oder eine im do update vergessene Spalte fiele nirgends auf.
+insert into tap (zeile) select is(
+  (select a.groesse from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  '0,5 l',
+  'groesse steht so da, wie sie kam — Freitext, keine Normierung auf Milliliter');
+
+insert into tap (zeile) select is(
+  (select a.gebinde_groesse from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  24,
+  'gebinde_groesse ebenso — sie traegt spaeter den Bestellvorschlag (F-24)');
+
+insert into tap (zeile) select is(
+  (select a.zielbestand from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  48,
+  'und zielbestand');
+
+insert into tap (zeile) select is(
+  (select a.aktiv from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  true,
+  'aktiv steht auf true — der Aufruf hat sie nicht genannt, die Vorgabe des Parameters traegt durch');
+
+-- Zweiter Aufruf, unveraenderter Preis.
+--
+-- WELCHE DIESER DREI ZUSICHERUNGEN TRAEGT WAS — das gehoert hierher, weil der
+-- naheliegende Schluss falsch ist. Der Mutant, um den es geht, ist die
+-- entfernte Bedingung `if not v_gefunden or v_letzter is distinct from
+-- p_preis_cent`, also: IMMER anhaengen.
+--
+--   Die Zaehlung "weiterhin genau EIN Preisstand" faengt ihn NICHT. Beide
+--   Aufrufe liegen in derselben Transaktion, gueltig_ab kommt aus now() und
+--   ist damit konstant, der eindeutige Index preisliste_position_eindeutig
+--   weist die zweite Einfuegung mit 23505 ab, und der exception-Zweig des
+--   DO-Blocks rollt sie zurueck. Danach steht ein Stand da — nicht, weil die
+--   Funktion keinen angehaengt haette, sondern weil Postgres es verweigert hat.
+--
+--   Was ihn faengt, sind die beiden ANDEREN: 'derselbe Aufruf geht durch'
+--   (der Mutant liefert 23505 statt ok) und 'preis_angehaengt = false' (der
+--   Mutant meldet true). Wer die zweite spaeter als Doppelung der Zaehlung
+--   streicht, nimmt der Suite ihre einzige direkte Probe auf diesen Zweig.
+--
+-- Derselbe Umstand ist der Grund, warum der geaenderte Preis weiter unten
+-- einen zurueckdatierten Ausgangsstand braucht: In einer Transaktion sind zwei
+-- Staende zu derselben Zeit gar nicht herstellbar.
 do $unveraendert$
 declare code text;
 begin
@@ -391,7 +447,9 @@ begin
       p_bezeichnung        => 'zzz-test-Pils',
       p_kategorie_id       => '11111111-1111-4111-8111-000000000051',
       p_groesse            => '0,5 l',
+      p_gebinde_groesse    => 24,
       p_einkaufspreis_cent => 80,
+      p_zielbestand        => 48,
       p_preis_cent         => 350));
     code := 'ok';
   exception when others then
@@ -418,8 +476,18 @@ insert into tap (zeile) select is(
   'es steht weiterhin genau EIN Preisstand da — sonst waere jedes Speichern ein Preiswechsel');
 
 -- p_preis_cent => null heisst "Preis nicht anfassen", nicht "Preis entfernen".
--- Der geaenderte Mindestbestand belegt zugleich den do-update-Zweig: Der
--- Aufruf hat den Artikel wirklich angefasst und nur den Preis in Ruhe gelassen.
+-- Der Aufruf aendert zugleich FUENF Spalten und belegt damit den
+-- do-update-Zweig: Er hat den Artikel wirklich angefasst und nur den Preis in
+-- Ruhe gelassen. Ein do update, das eine Spalte auslaesst, faellt hier auf —
+-- vorher fiel es nirgends auf.
+--
+-- p_groesse ist dabei WEISSRAUM und kein Wert: Die Funktion normiert mit
+-- nullif(btrim(coalesce(p_groesse, '')), ''), aus "   " wird also NULL und
+-- nicht der Leerstring. Das ist der Ausdruck, bei dem ein vertauschtes
+-- nullif/coalesce sonst unbemerkt bliebe — und der Unterschied ist nicht
+-- kosmetisch: Der eindeutige Index artikel_bezeichnung_groesse_eindeutig
+-- faengt NULL ueber coalesce(..., '') ab, ein echter Leerstring saehe fuer die
+-- Pflegemaske dagegen wie eine gefuellte Groesse aus.
 do $ohne_preis$
 declare code text;
 begin
@@ -429,9 +497,12 @@ begin
       p_artikel_id         => '22222222-2222-4222-8222-000000000051',
       p_bezeichnung        => 'zzz-test-Pils',
       p_kategorie_id       => '11111111-1111-4111-8111-000000000051',
-      p_groesse            => '0,5 l',
+      p_groesse            => '   ',
+      p_gebinde_groesse    => 20,
       p_einkaufspreis_cent => 80,
       p_mindestbestand     => 12,
+      p_zielbestand        => 60,
+      p_aktiv              => false,
       p_preis_cent         => null));
     code := 'ok';
   exception when others then
@@ -464,6 +535,29 @@ insert into tap (zeile) select is(
     where a.id = '22222222-2222-4222-8222-000000000051'),
   12,
   'der Artikel selbst wurde trotzdem geaendert — der do-update-Zweig greift');
+
+insert into tap (zeile) select is(
+  (select a.gebinde_groesse from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  20,
+  'und zwar in jeder genannten Spalte: gebinde_groesse steht jetzt auf 20');
+
+insert into tap (zeile) select is(
+  (select a.zielbestand from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  60,
+  'zielbestand auf 60');
+
+insert into tap (zeile) select is(
+  (select a.aktiv from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  false,
+  'und aktiv auf false — ein Artikel wird deaktiviert, nicht geloescht (F-34)');
+
+insert into tap (zeile) select ok(
+  (select a.groesse is null from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000051'),
+  'aus reinem Weissraum wird NULL und nicht der Leerstring — nullif(btrim(coalesce(...)), '''')');
 
 -- ---------------------------------------------------------------------------
 -- Ein GEAENDERTER Preis haengt an, statt zu ueberschreiben (F-44)
@@ -669,6 +763,68 @@ insert into tap (zeile) select is(
     where e.artikel_id = '22222222-2222-4222-8222-000000000051'),
   80,
   'und darunter den Einstandspreis, den authenticated auf der Spalte selbst nicht lesen darf');
+
+-- ---------------------------------------------------------------------------
+-- Die Rolle ADMIN — warum ueberall >= und < steht und nicht Gleichheit
+--
+-- public.rolle ist aufsteigend nach Befugnis angelegt: benutzer < verwalter <
+-- admin. Genau darauf beruht `v_rolle < 'verwalter'` in beiden Guards, und
+-- genau das war ohne diesen Abschnitt UNBELEGT: Ein Guard mit
+-- `v_rolle <> 'verwalter'` oder `v_rolle = 'benutzer'` bliebe in jeder
+-- anderen Zusicherung dieser Datei gruen — und in Produktion bekaeme jede
+-- Adminnutzerin SK002 beim Pflegen eines Artikels und beim Lesen der
+-- Einstandspreise, obwohl Abschnitt 3 der Spezifikation ihr beides erlaubt.
+--
+-- Der Kommentar auf einkaufspreise sagt "fuer Verwalter UND Admin". Das ist
+-- eine Behauptung, und hier wird sie bezahlt.
+--
+-- Dieser Abschnitt steht ABSICHTLICH am Dateiende: Er hebt Annas Rolle, und
+-- keine Zusicherung danach baut noch auf ihr. Wer hier etwas einfuegt, muss
+-- die Rolle vorher zuruecksetzen.
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'admin'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+do $admin$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('admin', public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000057',
+      p_bezeichnung  => 'zzz-test-Vom Admin',
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_preis_cent   => 420));
+    insert into einstand_admin select * from public.einkaufspreise();
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('admin', code);
+end
+$admin$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'admin'), 'ok',
+  'eine Adminnutzerin darf artikel_speichern und einkaufspreise — der Guard vergleicht Rang, nicht Gleichheit');
+
+insert into tap (zeile) select is(
+  (select a.bezeichnung from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000057'),
+  'zzz-test-Vom Admin',
+  'ihr Artikel steht da');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'preis_angehaengt')::boolean from ergebnis where schluessel = 'admin'),
+  true,
+  'und sein Preisstand haengt an');
+
+insert into tap (zeile) select is(
+  (select count(*) from einstand_admin),
+  (select count(*) from public.artikel),
+  'einkaufspreise liefert ihr ebenfalls eine Zeile je Artikel — nicht SK002');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
