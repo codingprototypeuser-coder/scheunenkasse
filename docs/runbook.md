@@ -170,6 +170,46 @@ zurueckgestellt.
 
 `pgtap` wird in prod **nicht** installiert.
 
+#### Strukturabgleich — die Abnahme des Deployments
+
+„Lief durch" ist beim Push nach prod nicht genug. Nachzuweisen ist, dass die
+Migrationsdateien **allein** dasselbe Schema erzeugen wie das, gegen das die
+Tests grün sind — in dev sind während einer Etappe Objekte gedroppt, Dateien
+geändert und gelegentlich eine Bedingung gleichwertig per `alter table`
+nachgereicht worden.
+
+```sh
+# vor dem Push, gegen dev:
+npm run db:abbild > abbild-dev.txt
+npm run db:abgleich abbild-dev.txt      # findet Objekte ohne Migration
+
+# ... auf prod verknüpfen, db push ...
+
+npm run db:abbild > abbild-prod.txt
+diff abbild-dev.txt abbild-prod.txt
+```
+
+`db:abbild` liest nur den Systemkatalog und gibt eine sortierte, zeilenweise
+vergleichbare Beschreibung aus: Relationen, Spalten, Bedingungen, Indizes,
+Trigger, Policies, Funktionen (Rümpfe als `md5`), Aufzählungen, spaltenweise
+Rechte, Vorgaberechte, Realtime und die Aussaat. Die Abfrage steht in
+`supabase/abbild.sql` und nennt dort auch die **erwarteten** Unterschiede:
+
+- `erweiterung pgtap` — nur in dev, mit Absicht
+- Testkonten und ihre Profile — nur in dev
+
+Alles andere im `diff` ist erklärungsbedürftig, bevor jemand kassiert.
+
+`db:abgleich` beantwortet die andere Frage: Steht in der Datenbank etwas, das
+keine Migration angelegt hat — also hat jemand am Dashboard nachgeholfen? Er
+vergleicht **Namen**, nicht Definitionen; für die Definitionen ist der `diff`
+zuständig. Trigger aus dynamischem DDL (Migration `…_unveraenderlichkeit`) kennt
+er zerlegt. Wer künftig weiteres DDL in einer Schleife erzeugt, muss die Liste
+im Kopf von `scripts/db-abgleich.mjs` ergänzen.
+
+Die Abbild-Dateien gehören **nicht** ins Repository: Sie veralten mit jeder
+Migration und wären dann eine Behauptung statt einer Messung.
+
 #### Der alte Weg ueber die MCP-Werkzeuge
 
 Nur noch als Ruecklage, falls der Token einmal fehlt. Dann gilt eine Regel, und
