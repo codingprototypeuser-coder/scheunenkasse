@@ -76,6 +76,25 @@ begin
 end
 $spalten$;
 
+-- Die vier Belegspalten an bestand_bewegung muessen alle gleich sichtbar sein
+-- — bestand_bewegung_lesen verlangt fuer alle dieselbe Rolle (>= verwalter),
+-- es gibt also kein Argument fuer ein Auseinanderlaufen. `alter table ...
+-- add column` vergibt aber KEIN Select-Recht, waehrend Migration 20260903070000
+-- die drei aelteren Belege einzeln aufgezaehlt hatte: bestandskorrektur_id
+-- fiele aus dem Grant heraus statt hineinzuwachsen. Symmetrisch ueber alle
+-- vier statt als Einzelfall, damit ein kuenftiger fuenfter Beleg denselben
+-- Fehler nicht unbemerkt wiederholen kann.
+do $belege$
+declare s text;
+begin
+  foreach s in array array['bon_id', 'wareneingang_id', 'inventur_id', 'bestandskorrektur_id'] loop
+    insert into tap (zeile) select ok(
+      has_column_privilege('authenticated', 'public.bestand_bewegung', s, 'SELECT'),
+      format('authenticated sieht den Beleg %s — alle vier, nicht drei von vier', s));
+  end loop;
+end
+$belege$;
+
 -- --------------------------------------------------------------------------
 -- Die Belegbedingung
 -- --------------------------------------------------------------------------

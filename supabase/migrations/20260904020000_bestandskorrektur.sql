@@ -108,6 +108,14 @@ revoke all on table public.bestandskorrektur from anon, authenticated;
 grant select (id, nutzer_id, kommentar, erstellt_am)
   on table public.bestandskorrektur to authenticated;
 
+-- Das spaltenweise Select-Recht auf bestand_bewegung wird fortgeschrieben.
+-- `alter table ... add column` vergibt KEINS: Migration 20260903070000 hat die
+-- Spalten einzeln aufgezaehlt, und eine neue faellt damit aus dem Grant heraus
+-- statt hineinzuwachsen. Ohne diese Zeile waere der vierte Beleg der einzige,
+-- den der Client nicht sehen kann — und der Fehler faende sich erst in einer
+-- spaeteren Etappe wieder, weit weg von seiner Ursache.
+grant select (bestandskorrektur_id) on table public.bestand_bewegung to authenticated;
+
 alter table public.bestandskorrektur enable row level security;
 
 -- Verwaltersache, wie die Bewegungen selbst: Ein Zaehlvorgang verraet, was
