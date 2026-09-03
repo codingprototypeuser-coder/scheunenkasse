@@ -1,7 +1,8 @@
 # Spezifikation: Scheunenkasse
 
-Version 0.5 (verbindliche Anforderungsquelle)
-Stand: 02.09.2026
+Version 0.6 (verbindliche Anforderungsquelle)
+Stand: 03.09.2026
+Änderung 0.6: Datenmodell auf den Stand von Etappe 3 nachgezogen — die dort getroffenen Entscheidungen stehen jetzt hier und nicht nur im Code (Abschnitt 7.1 bis 7.3). Neu: Fehlercodes als Vertrag zwischen Datenbank und Oberfläche (7.2), die Begründung zu den Bonnummernlücken in F-13 richtiggestellt, die Zusicherungen zu Zeiträumen, Vier-Augen-Prinzip, Stückelung und Handbuchungen aufgenommen.
 Änderung 0.5: Offene Punkte 1, 2, 3, 4, 6 und 7 entschieden. Bargeldvorgänge, Kasseneröffnung, Bonnummer, nachträgliche Bons und der Verkauf bei Nullbestand aufgenommen. Wechselgeld in Anfangs- und Restbestand getrennt (F-50/F-51), Storno in zwei Fälle geteilt (F-14), Einstandspreis am Bon eingefroren (F-21/F-62), Wiederholungsregel auf ein Minimalformat festgelegt (F-41). Architektur von Next.js auf Vite umgestellt (Abschnitt 6), Datenmodell in Abschnitt 7 auf den Umsetzungsstand gebracht.
 Änderung 0.4: Monatsabschluss und Inventurberichte mit Export (CSV, PDF) und direkter Druckfunktion (F-64 bis F-67, Datenmodell erweitert)
 Änderung 0.3: Name der App festgelegt: Scheunenkasse
@@ -63,7 +64,7 @@ Zu den beiden lange offenen Fragen (vormals Offene Punkte 1 und 2): **Benutzer d
 - F-10: Die Kassenansicht zeigt alle aktiven Artikel gruppiert nach Kategorie als Kacheln (Touchbedienung) und alternativ als durchsuchbare Liste.
 - F-11: Antippen eines Artikels fügt ihn dem aktuellen Bon hinzu. Mengen können erhöht, verringert und Positionen entfernt werden. Ein bereits enthaltener Artikel erhöht die Menge, **ohne** seinen Preis zu aktualisieren — auch dann nicht, wenn zwischenzeitlich die Preisliste gewechselt hat (F-44).
 - F-12: Der Bon zeigt laufend die Summe. Rückgeld-Hilfe für gegebene Beträge.
-- F-13: Kassieren schließt den Bon ab, speichert ihn mit Bonnummer, Zeitstempel, Nutzer, verwendeter Preisliste, den Einzelpreisen und dem zum Zeitpunkt gültigen Einstandspreis je Position und bucht den Bestand ab. Bon, Positionen und Bestandsbewegungen entstehen gemeinsam oder gar nicht (N-04). Die Bonnummer läuft je Jahr fortlaufend; **Lücken sind erlaubt und zu erwarten**, weil eine abgebrochene Buchung ihre Nummer nicht zurückgibt. Lückenlosigkeit ist nicht gefordert und wäre im Mehrgerätebetrieb deutlich teurer.
+- F-13: Kassieren schließt den Bon ab, speichert ihn mit Bonnummer, Zeitstempel, Nutzer, verwendeter Preisliste, den Einzelpreisen und dem zum Zeitpunkt gültigen Einstandspreis je Position und bucht den Bestand ab. Bon, Positionen und Bestandsbewegungen entstehen gemeinsam oder gar nicht (N-04). Die Bonnummer läuft je Jahr fortlaufend; **Lücken sind erlaubt**. Lückenlosigkeit ist nicht gefordert und wäre im Mehrgerätebetrieb deutlich teurer zu garantieren. *Richtigstellung 0.6:* Bis 0.5 stand hier als Begründung, eine abgebrochene Buchung gebe ihre Nummer nicht zurück. Das gilt für eine Postgres-Sequenz, nicht für den in Etappe 3 gebauten Zähler — der ist eine gewöhnliche Tabellenzeile und damit transaktional, ein Rollback nimmt die Nummer mit zurück. Lücken entstehen daher selten, im Wesentlichen dann, wenn zwei gleichzeitige Erstversuche desselben Bons um dieselbe Kennung laufen und einer von ihnen seine bereits gezogene Nummer nicht mehr braucht. Die Erlaubnis bleibt bestehen; nichts darf sich auf ihre Abwesenheit verlassen.
 - F-14: Verwalter und Admin können einen Bon stornieren. Der Storno erzeugt einen Gegenbon und bucht den Bestand zurück. Stornos sind im Verlauf sichtbar, nichts wird gelöscht. Beim Storno ist anzugeben, **ob Bargeld zurückgeflossen ist**: Bei einer Rückgabe verlässt das Geld den Kasten, Soll und Ist sinken gemeinsam und die Differenz im Abschluss bleibt null. Bei einer Fehlbuchung lag nie Geld dafür im Kasten, es sinkt nur der Soll — ohne dieses Kennzeichen entstünde ein Scheinüberschuss, den am Ende des Abends niemand erklären kann.
 - F-15: Die Kasse zeigt deutlich an, welche Preisliste gerade aktiv ist. Bei aktiver Sonderliste erscheint ein farblicher Hinweis. Wechselt die Liste, während ein Bon offen ist, weist ein Hinweis darauf hin, dass der offene Bon seine Preise behält.
 - F-16: Zahlart ist zunächst nur Bargeld. Das Datenmodell sieht ein Zahlartfeld vor, damit später z. B. Deckel/Anschreiben oder Kartenzahlung ergänzt werden kann.
@@ -155,7 +156,9 @@ Referenzstack, ausgerichtet auf dauerhaft kostenlosen Betrieb ohne eigenen Appli
 
 ## 7. Datenmodell (Entwurf)
 
-Tabellen in snake_case, deutsche Bezeichner ohne Umlaute. Alle Tabellen mit id (uuid), erstellt_am, geaendert_am. Bei Bons und anderen client-erzeugten Vorgängen ist die id die vom Client vergebene Kennung aus N-04.
+Tabellen in snake_case, deutsche Bezeichner ohne Umlaute. Bei Bons und anderen client-erzeugten Vorgängen ist die id die vom Client vergebene Kennung aus N-04 und trägt die Idempotenz; sie hat deshalb **keinen Vorgabewert** — ein `gen_random_uuid()` als Vorgabe würde einem Wiederholungsversuch eine neue Kennung geben und damit einen zweiten Bon erzeugen.
+
+**Zeitstempel, abweichend von 0.5:** Nicht jede Tabelle trägt `erstellt_am` und `geaendert_am`. Anhängende Tabellen bekommen **kein `geaendert_am`** — eine Spalte „zuletzt geändert" an einer Zeile, die sich nie ändern darf, behauptet eine Möglichkeit, die es nicht gibt, und die erste Person, die sie liest, hält ein `update` für vorgesehen. Wo ein fachlich benannter Entstehungszeitpunkt existiert, ersetzt er `erstellt_am`, statt daneben denselben Wert ein zweites Mal zu führen: `bon.empfangen_am` (Serverzeit des Eingangs) und `kassenabschluss.abgeschlossen_am`.
 
 | Tabelle | Wichtige Felder | Zweck |
 | --- | --- | --- |
@@ -167,21 +170,105 @@ Tabellen in snake_case, deutsche Bezeichner ohne Umlaute. Alle Tabellen mit id (
 | preisliste | bezeichnung, ist_standard, gueltig_von, gueltig_bis, wiederholungsregel, aktiv | Standard- und Sonderlisten. wiederholungsregel im Minimalformat aus F-41 |
 | preisliste_position | preisliste_id, artikel_id, preis_cent, gueltig_ab | Preis je Artikel und Liste, **zeitlich geführt**: Eine Änderung hängt einen neuen Satz an, statt zu überschreiben (F-44). Ergibt nebenbei die vollständige Preishistorie ohne eigene Protokolltabelle |
 | preisliste_uebersteuerung | preisliste_id, nutzer_id, gilt_ab, gilt_bis | Manuelle, global wirkende Übersteuerung mit ausdrücklichem Ende (F-43) |
-| bon | nummer, nutzer_id, preisliste_id, summe_cent, zahlart, storniert_bon_id, bargeld_zurueck, nachtraeglich, kassiert_am, empfangen_am | Verkaufsvorgang. Der Storno-Verweis steht auf dem **Gegenbon**, nicht auf dem Original — sonst wäre eine Änderung an einer eingefrorenen Zeile nötig. kassiert_am ist die Gerätezeit, empfangen_am die Serverzeit; ihre Differenz trägt F-19 und F-69 |
+| bon | nummer, **jahr**, nutzer_id, preisliste_id, summe_cent, zahlart, storniert_bon_id, bargeld_zurueck, nachtraeglich, kassiert_am, empfangen_am | Verkaufsvorgang. Der Storno-Verweis steht auf dem **Gegenbon**, nicht auf dem Original — sonst wäre eine Änderung an einer eingefrorenen Zeile nötig. kassiert_am ist die Gerätezeit, empfangen_am die Serverzeit; ihre Differenz trägt F-19 und F-69 |
 | bon_position | bon_id, artikel_id, menge, einzelpreis_cent, einstandspreis_cent | Positionen mit historischem Verkaufs- **und** Einstandspreis (F-62) |
 | wareneingang | lieferant_id, nutzer_id, lieferdatum, summe_cent | Einkaufsbeleg |
 | wareneingang_position | wareneingang_id, artikel_id, anzahl_gebinde, gebinde_groesse, preis_je_gebinde_cent | Einkaufspositionen. Die Gebindegröße ist ein Schnappschuss, damit eine spätere Änderung am Artikel den Beleg nicht unnachvollziehbar macht (F-21) |
 | bestand_bewegung | artikel_id, menge, typ (verkauf, storno, wareneingang, korrektur, inventur, schwund), bon_id, wareneingang_id, inventur_id, nutzer_id, kommentar | Einzige Quelle des Bestands (F-31). Der Beleg steht als eigene Fremdschlüsselspalte je Art, nicht als typloser Verweis — nur so ist er prüfbar und verknüpfbar |
 | bargeld_bewegung | typ (einlage, entnahme, trinkgeld), betrag_cent, nutzer_id, kommentar, gebucht_am | Bargeldvorgänge ohne Warenbezug (F-17) |
 | kasseneroeffnung | nutzer_id, eroeffnet_am, wechselgeld_cent | Startpunkt der ersten Kassenperiode (F-55) |
-| kassenabschluss | nutzer_id, gegenzeichner_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent, wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am | Abschluss und Tresorübergabe. Zwei Wechselgeldfelder, weil Soll und Übergabe verschiedene Zahlen brauchen (F-50, F-51) |
+| kassenabschluss | nutzer_id, gegenzeichner_id, **gegengezeichnet_am**, zeitraum_von, zeitraum_bis, soll_cent, ist_cent, wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am | Abschluss und Tresorübergabe. Zwei Wechselgeldfelder, weil Soll und Übergabe verschiedene Zahlen brauchen (F-50, F-51) |
 | kassenabschluss_zaehlung | kassenabschluss_id, stueckelung_cent, anzahl | Zählprotokoll |
 | kassenabschluss_korrektur | kassenabschluss_id, nutzer_id, feld, wert_cent, begruendung | Admin-Korrektur als eigener Eintrag statt Änderung am Abschluss (F-53) |
-| monatsabschluss | monat, version, nutzer_id, bericht_daten (jsonb), begruendung, erstellt_am | Unveränderlicher Schnappschuss des Monatsberichts. Eine Neuerzeugung entsteht als neue Version daneben (F-64) |
+| monatsabschluss | monat (**text im Format `2026-09`**), version, nutzer_id, bericht_daten (jsonb), begruendung, erstellt_am | Unveränderlicher Schnappschuss des Monatsberichts. Eine Neuerzeugung entsteht als neue Version daneben (F-64) |
 | inventur | nutzer_id, gezaehlt_am, bemerkung | Kopf einer Inventur |
 | inventur_position | inventur_id, artikel_id, soll_menge, ist_menge, einkaufspreis_cent | Eigene Positionstabelle, weil ein Artikel ohne Differenz keine Bestandsbewegung erzeugt und im Bericht sonst fehlte (F-33, F-65) |
 
-Buchungstabellen (bon, bon_position, bestand_bewegung, artikel_bestand, wareneingang, inventur, kasseneroeffnung, kassenabschluss, monatsabschluss, bargeld_bewegung und ihre Positionstabellen) erhalten keine Schreibrechte für angemeldete Nutzer und werden ausschließlich über die Datenbankfunktionen aus Abschnitt 6 geschrieben (N-13); artikel_bestand schreibt ausschließlich der Trigger aus F-31. Sie sind nach dem Schreiben unveränderlich; die einzige Ausnahme ist die nachträgliche Gegenzeichnung eines Kassenabschlusses (F-52).
+Buchungstabellen erhalten keine Schreibrechte für angemeldete Nutzer und werden ausschließlich über die Datenbankfunktionen aus Abschnitt 6 geschrieben (N-13); artikel_bestand schreibt ausschließlich der Trigger aus F-31. Sie sind nach dem Schreiben unveränderlich; die einzige Ausnahme ist die nachträgliche Gegenzeichnung eines Kassenabschlusses (F-52).
+
+**Unveränderlich sind genau diese vierzehn Tabellen:** bargeld_bewegung, bestand_bewegung, bon, bon_position, inventur, inventur_position, kasseneroeffnung, kassenabschluss, kassenabschluss_korrektur, kassenabschluss_zaehlung, monatsabschluss, **preisliste_position**, wareneingang, wareneingang_position. Ein Trigger weist `update`, `delete` und `truncate` mit SK090 ab, und zwar **auch gegenüber dem Eigentümer** — also gegenüber den eigenen `security definer`-Funktionen, gegenüber künftigen Migrationen und gegenüber dem SQL-Editor des Dashboards. Die fehlenden Privilegien sperren nur den Client aus; gegen diese drei Fälle richtet eine Policy nichts aus, und der dritte ist der wahrscheinlichste.
+
+preisliste_position gehört dazu, obwohl sie fachlich Stammdaten sind: F-44 verlangt, dass eine Preisänderung angehängt und nicht überschrieben wird. **artikel_bestand gehört ausdrücklich nicht dazu** — ein Zähler, der sich nicht ändern darf, wäre keiner; seine Richtigkeit sichert stattdessen F-36.
+
+### 7.1 Zusicherungen, die die Datenbank durchsetzt
+
+Diese Regeln stehen nicht in der Oberfläche, sondern als Bedingung, Index oder Trigger in der Datenbank. Sie sind ab Etappe 3 gültig und mit pgTAP abgedeckt. Die Oberfläche darf sie voraussetzen; sie darf sich aber nicht darauf verlassen, dass sie die einzige Stelle ist, an der sie geprüft werden.
+
+**Preise**
+
+- Es gibt **genau eine** Standardpreisliste. Sie wird von der Migration angelegt, sie trägt kein Zeitfenster und keine Wiederholungsregel, und **sie lässt sich nicht deaktivieren** — ohne sie hätte die Kasse für jeden Artikel, den keine Sonderliste führt, überhaupt keinen Preis (F-40).
+- Die Wiederholungsregel (F-41) wird beim Schreiben auf ihre Form geprüft: genau die drei Schlüssel `wochentage`, `start`, `dauer_minuten`, Wochentage nach ISO (1 = Montag) ohne Dopplung, Startzeit als `HH:MM`, Dauer zwischen 1 und **1440** Minuten. Die Obergrenze ist die Voraussetzung des Auswerters: Er prüft ein Fenster gegen heute *und* gestern, und das reicht nur, solange kein Fenster länger als 24 Stunden ist.
+- Zwei Preise für denselben Artikel in derselben Liste zum selben `gueltig_ab` sind unmöglich; sie wären nicht auflösbar. Ein Preis von **0 ist ein gültiger Preis** (das Freigetränk für Helfer) und wird nie als „kein Preis" behandelt.
+- Überlappende manuelle Übersteuerungen (F-43) sind **erlaubt** und werden deterministisch aufgelöst: `gilt_ab` absteigend, dann `erstellt_am` absteigend, dann `id` absteigend. Die neuere Anordnung sticht die ältere. Eine Ausschlussbedingung wäre die naheliegende Alternative, würde aber verlangen, eine laufende Anordnung per `update` vorzeitig zu beenden — und Ändern ist genau das, was dieses Modell vermeidet.
+
+**Bons und Bestand**
+
+- Bon, Positionen und Bestandsbewegungen entstehen **gemeinsam oder gar nicht** (N-04). Das prüfen aufgeschobene Bedingungstrigger beim Commit, nicht die Zusage der Funktion: Jeder Bon hat mindestens eine Position, und `summe_cent` ist die Summe seiner Positionen. Dasselbe gilt für den Wareneingang und für das Zählprotokoll eines Kassenabschlusses.
+- Ein Artikel steht höchstens einmal je Bon, je Wareneingang und je Inventur. Wird derselbe Artikel zweimal angetippt, erhöht sich die Menge (F-11).
+- Eine Bestandsbewegung trägt **genau einen** Beleg, und er passt zum Typ: Verkauf und Storno einen Bon, Wareneingang einen Wareneingang, Inventur eine Inventur; Korrektur und Schwund tragen keinen und verlangen dafür einen **Kommentar**. Die Richtung folgt dem Typ — ein Verkauf senkt den Bestand, ein Storno und ein Wareneingang erhöhen ihn, Schwund senkt ihn.
+- Derselbe Beleg kann einen Artikel nur einmal bebuchen; die zweite Buchung scheitert an der Datenbank und nicht erst an der Idempotenz der Funktion.
+
+**Kasse**
+
+- Abschlusszeiträume **überlappen nicht** (halboffen, `[von, bis)`). Das ist die Datenbankfassung der Zusage aus Abschnitt 4.7: Kein Bon zählt in zwei Abschlüssen. Der Fehler wäre sonst unsichtbar — beide Abschlüsse sind einzeln plausibel, nur ihre Summe stimmt nicht mit dem Kassenbuch überein.
+- `uebergabe_cent = ist_cent − wechselgeld_rest_cent` ist eine Bedingung und keine Rechnung im Client (F-51).
+- **Niemand gegenzeichnet den eigenen Abschluss** (F-52). Ohne diese Bedingung wäre das Vier-Augen-Prinzip eine Frage der Bedienoberfläche, und eine ausgegraute Auswahl belegt nichts. Gegenzeichner und Zeitpunkt gehören zusammen; nachträglich gesetzt werden können sie nur einmal und nur beide gemeinsam.
+- Das Zählprotokoll kennt nur die **tatsächlichen Euro-Stückelungen**. Eine bloße Bedingung „größer als null" ließe 250 durch — jemand hätte „2,50" als Stückelung verstanden, und die Zählung ergäbe eine plausible, falsche Summe.
+- Eine **Entnahme** aus der Kasse verlangt einen Kommentar (F-17). Sie ist der einzige Vorgang, bei dem Geld den Kasten verlässt, ohne dass eine Ware dagegensteht. Die Richtung eines Bargeldvorgangs steckt im Typ, nicht im Vorzeichen des Betrags.
+- Eine **Admin-Korrektur** verlangt eine Begründung von mindestens zehn Zeichen und benennt das betroffene Feld aus einer festen Auswahl, nicht als Freitext (F-53).
+
+**Berichte**
+
+- Eine Inventur ohne eine einzige gezählte Position ist keine Inventur. Die gezählte Menge kann nicht negativ sein; der **Sollbestand sehr wohl** — Verkauf bei Nullbestand ist erlaubt (F-18), und genau diese Inventur räumt das auf.
+- Der Monatsbericht wird als `monat` + `version` geführt. Fassung 2 verlangt eine Begründung und entsteht **neben** Fassung 1, die bitgleich lesbar bleibt (F-64).
+
+### 7.2 Fehlercodes
+
+Jede Ausnahme der Datenbank trägt einen deutschen, am Tresen verständlichen Satz **und** einen SQLSTATE aus einer eigenen Klasse. Die Oberfläche zeigt `message` unverändert an und verzweigt über `code`. **Eine Verzweigung über Meldungstexte ist nicht zulässig** — sie bricht bei der ersten Umformulierung.
+
+| Code | Bedeutung |
+| --- | --- |
+| SK001 | Kein Profil, oder das Konto ist gesperrt (F-03) |
+| SK002 | Die Rolle reicht für diesen Vorgang nicht |
+| SK010 | Ein Bon wurde ohne Positionen gespeichert (N-04) |
+| SK011 | Die gespeicherte Bonsumme passt nicht zu den Positionen |
+| SK012 | Die vom Client behauptete Summe stimmt nicht — Veto (F-45) |
+| SK013 | Die vom Client behauptete Preisliste gilt nicht mehr — Veto (F-15) |
+| SK014 | Der Auftrag ist unbrauchbar: Form, Menge oder Artikelkennung |
+| SK015 | Der Betrag ist unplausibel hoch |
+| SK016 | Ein genannter Artikel ist unbekannt |
+| SK020 | Es ist keine Standardpreisliste hinterlegt (F-40) |
+| SK021 | Für diesen Artikel gibt es zu diesem Zeitpunkt keinen Preis |
+| SK030 | Die Gerätezeit ist unplausibel |
+| SK040 | Ein Wareneingang wurde ohne Positionen gespeichert |
+| SK041 | Die gespeicherte Belegsumme passt nicht zu den Positionen |
+| SK050 | Der Ist-Bestand passt nicht zum Zählprotokoll (F-51) |
+| SK060 | Eine Inventur wurde ohne gezählte Position gespeichert |
+| SK090 | Diese Buchung ist unveränderlich (F-53, F-64) |
+
+Freie Nummern innerhalb einer Zehnergruppe sind für dieselbe Sachgruppe reserviert: SK00x Guards, SK01x Bon, SK02x Preise, SK03x Zeit, SK04x Einkauf, SK05x Kassenabschluss, SK06x Inventur, SK09x Unveränderlichkeit.
+
+### 7.3 Der Buchungsvertrag `kassieren`
+
+Die einzige schreibende Schnittstelle, die die Kasse erreicht.
+
+```
+kassieren(p_bon_id uuid,
+          p_positionen jsonb,                    -- [{"artikel_id": uuid, "menge": 1..999}]
+          p_kassiert_am timestamptz,
+          p_preisliste_id uuid default null,     -- Behauptung, kein Eingabewert
+          p_erwartete_summe_cent integer default null)
+  returns jsonb  -- bon_id, nummer, jahr, summe_cent, preisliste_id,
+                 -- nachtraeglich, bereits_gebucht
+```
+
+- **Der Client nennt Mengen, niemals Preise** (F-45). Die beiden letzten Angaben sind Behauptungen mit Vetorecht: Stimmen sie nicht, wird die Buchung mit SK013 bzw. SK012 abgelehnt. Wer sie weglässt, bucht zum serverseitig ermittelten Preis.
+- **Idempotent über `p_bon_id`.** Derselbe Aufruf zweimal ergibt genau einen Bon; der zweite wirft nicht, sondern antwortet mit `bereits_gebucht: true`. Damit hat der Client nur zwei Zustände: Antwort erhalten → lokalen Bon löschen; keine Antwort → erneut versuchen, beliebig oft gefahrlos.
+- Der Wiederholungsfall wird **nicht erneut geprüft**. Die erste erfolgreiche Buchung ist maßgeblich, auch wenn ein späterer Aufruf andere Positionen mitschickt.
+- Der Bon trägt das Profil des **Aufrufers**; der Client kann es nicht nennen.
+- `p_kassiert_am` darf höchstens fünf Minuten in der Zukunft und höchstens sieben Tage in der Vergangenheit liegen (SK030). Das ist eine Plausibilitätsschranke gegen falsch gestellte Uhren, **keine Sperre gegen absichtliches Rückdatieren** in ein Sonderpreisfenster — die wäre serverseitig nicht herstellbar. Sichtbar macht das F-69.
+- Ein Verkauf, dessen Zeitpunkt in einen bereits abgeschlossenen Zeitraum fällt, wird angenommen und als `nachtraeglich` gekennzeichnet (F-19). Der Abschluss bleibt unberührt.
+- Ein inzwischen **deaktivierter** Artikel wird angenommen: Der Verkauf hat stattgefunden, ihn abzulehnen wäre eine Falschaussage über die Vergangenheit.
 
 ## 8. Abgrenzung (nicht Ziel der ersten Version)
 
@@ -199,6 +286,6 @@ Buchungstabellen (bon, bon_position, bestand_bewegung, artikel_bestand, warenein
 2. Schriftliche steuerliche Einschätzung zur Kassensicherungsverordnung einholen (Abschnitt 8) — vor der ersten echten Veranstaltung.
 3. Die Festlegung auf eine Geldkassette (Abschnitt 8) ist mit dem Kassenwart abzustimmen.
 4. Höhe des Wechselgeldbestands, der nach der Übergabe im Kasten bleibt (F-51) — betriebliche Festlegung, keine technische.
-5. Ist die Kasseneröffnung (F-55) ein einmaliger Vorgang oder wiederholt sie sich? Version 0.5 nimmt einmalig an: Danach ergibt sich der Beginn jeder Periode aus dem vorherigen Abschluss, und das Wechselgeld bleibt zwischen den Veranstaltungen in der Kassette. Wird sie dagegen zwischendurch geleert, braucht es eine zweite Eröffnung — und F-50 muss dann den späteren der beiden Startpunkte nehmen, Abschluss oder Eröffnung. Vor Etappe 8 zu klären.
+5. Ist die Kasseneröffnung (F-55) ein einmaliger Vorgang oder wiederholt sie sich? Version 0.5 nimmt einmalig an: Danach ergibt sich der Beginn jeder Periode aus dem vorherigen Abschluss, und das Wechselgeld bleibt zwischen den Veranstaltungen in der Kassette. Wird sie dagegen zwischendurch geleert, braucht es eine zweite Eröffnung — und F-50 muss dann den späteren der beiden Startpunkte nehmen, Abschluss oder Eröffnung. Vor Etappe 8 zu klären. *Ergänzung 0.6:* Das Schema aus Etappe 3 lässt **mehrere** Eröffnungen zu und entscheidet die Frage damit ausdrücklich nicht — eine Einzelzeilenbedingung hätte sie stillschweigend entschieden und müsste bei der anderen Antwort wieder abgeräumt werden. Die Annahme „einmalig" setzt bis dahin die Funktion aus Etappe 8 durch, und die Formel für den Periodenbeginn („der spätere von letztem Abschluss und letzter Eröffnung") bleibt mit beiden Antworten richtig.
 
 Entschieden und in diese Fassung eingearbeitet: Kassenabschluss durch Benutzer (Abschnitt 3), Preislistenwechsel nur für Verwalter und Admin (Abschnitt 3), Gegenzeichnung optional (F-52), keine Deckel (Abschnitt 8), Hosting auf Netlify (Abschnitt 6), täglicher Ping per GitHub Actions (N-12).
