@@ -54,6 +54,28 @@ insert into tap (zeile) select ok(
   not has_column_privilege('authenticated', 'public.kategorie', 'geaendert_am', 'UPDATE'),
   'geaendert_am ist nicht beschreibbar — das macht der Trigger');
 
+-- has_any_column_privilege oben bestaetigt nur, dass IRGENDEINE Spalte das
+-- Recht traegt. Das spaltengenaue Netz fehlt sonst: ein spaeteres
+-- `grant insert (id)` oder `grant update (geaendert_am) on lieferant` liefe
+-- unbemerkt durch — genau das Loch, vor dem Schritt 1 des Plans warnt. Als
+-- Schleife ueber beide Tabellen, damit eine dritte Stammdatentabelle spaeter
+-- nur einen Namen kostet.
+do $spalten$
+declare t text; s text;
+begin
+  foreach t in array array['kategorie', 'lieferant'] loop
+    foreach s in array array['id', 'erstellt_am', 'geaendert_am'] loop
+      insert into tap (zeile) select ok(
+        not has_column_privilege('authenticated', 'public.' || t, s, 'INSERT'),
+        format('%s.%s traegt kein insert', t, s));
+      insert into tap (zeile) select ok(
+        not has_column_privilege('authenticated', 'public.' || t, s, 'UPDATE'),
+        format('%s.%s traegt kein update', t, s));
+    end loop;
+  end loop;
+end
+$spalten$;
+
 -- --------------------------------------------------------------------------
 -- Was ein BENUTZER darf: nichts
 -- --------------------------------------------------------------------------
@@ -102,6 +124,43 @@ insert into tap (zeile) select is(
   1::bigint,
   'und sein delete ebenso — die Kategorie steht noch da');
 
+-- Dieselbe Probe fuer lieferant. "Nur der zweite Teil belegt Abschnitt 3" gilt
+-- fuer beide Tabellen — halb belegt ist nicht belegt.
+do $benutzer_insert_lieferant$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into public.lieferant (name) values ('zzz-test-Heimlich');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('benutzer_insert_lieferant', code);
+end
+$benutzer_insert_lieferant$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'benutzer_insert_lieferant'), '42501',
+  'ABNAHME E4: ein Benutzer schreibt auch keinen Lieferanten direkt — abgewiesen');
+
+set local role authenticated;
+update public.lieferant set name = 'zzz-test-Uebernommen'
+ where id = '33333333-3333-4333-8333-000000000041';
+delete from public.lieferant where id = '33333333-3333-4333-8333-000000000041';
+reset role;
+
+insert into tap (zeile) select is(
+  (select name from public.lieferant where id = '33333333-3333-4333-8333-000000000041'),
+  'zzz-test-Getraenke Mueller',
+  'das update eines Benutzers trifft bei lieferant ebenfalls null Zeilen — es wirft nicht');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.lieferant where id = '33333333-3333-4333-8333-000000000041'),
+  1::bigint,
+  'und sein delete ebenso — der Lieferant steht noch da');
+
 -- --------------------------------------------------------------------------
 -- Was ein VERWALTER darf: alles drei
 -- --------------------------------------------------------------------------
@@ -146,14 +205,81 @@ insert into tap (zeile) select is(
   (select count(*) from public.lieferant where name = 'zzz-test-Zweiter Haendler'), 1::bigint,
   'Lieferanten ebenso');
 
+-- Auch lieferant_loeschen wird ausgeuebt — ohne diesen Aufruf bliebe die
+-- Policy so ungetestet, wie es kategorie_loeschen ohne den Aufruf oben waere.
+set local role authenticated;
+delete from public.lieferant where name = 'zzz-test-Zweiter Haendler';
+reset role;
+
+insert into tap (zeile) select is(
+  (select count(*) from public.lieferant where name = 'zzz-test-Zweiter Haendler'), 0::bigint,
+  'und sie darf ihn auch wieder loeschen — lieferant_loeschen greift ebenso');
+
 -- Der Fremdschluessel bleibt die Autoritaet: eine Kategorie mit Artikeln geht nicht.
 insert into public.artikel (bezeichnung, kategorie_id)
 values ('zzz-test-Pils', (select id from kennung where name = 'kategorie'));
 
-insert into tap (zeile) select throws_ok(
-  $$delete from public.kategorie where id = '11111111-1111-4111-8111-000000000041'$$,
-  '23503', null,
+-- Unter der Rolle, nicht als Eigentuemer: Auf den Eigentuemer wendet Postgres
+-- gar kein RLS an (kategorie traegt enable, nicht force row level security).
+-- throws_ok selbst koennte das zwar unter der Rolle ausfuehren, aber sein
+-- Ergebnis muesste dann per `insert into tap` unter authenticated geschrieben
+-- werden — und tap gehoert der Login-Rolle, ohne Grant fuer authenticated
+-- (anders als befund). Deshalb derselbe Umweg ueber befund wie beim
+-- Benutzer-Insert oben. Das sichert mehr zu als ein Aufruf als Eigentuemer:
+-- dass die Loeschpolicy die Verwalterin ueberhaupt bis zur Zeile durchlaesst
+-- und erst der Fremdschluessel sie stoppt — ohne Policy traefe das delete null
+-- Zeilen und wuerfe gar nicht.
+do $verwalter_loeschen_mit_artikeln$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    delete from public.kategorie where id = '11111111-1111-4111-8111-000000000041';
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('verwalter_loeschen_mit_artikeln', code);
+end
+$verwalter_loeschen_mit_artikeln$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'verwalter_loeschen_mit_artikeln'), '23503',
   'eine Kategorie mit Artikeln laesst sich auch als Verwalterin nicht loeschen');
+
+-- --------------------------------------------------------------------------
+-- F-03: die Sperre sticht auch eine ausreichende Rolle
+-- --------------------------------------------------------------------------
+
+-- Rolle verwalter WAERE ausreichend — der Punkt ist, dass die Deaktivierung
+-- sie trotzdem sticht. Ein gesperrter Nutzer mit unzureichender Rolle bewiese
+-- das nicht: der schriebe ohnehin schon wegen der Rolle nicht.
+update public.nutzer_profil set rolle = 'verwalter', aktiv = false
+ where auth_user_id = (select id from auth.users where email = 'bernd.gesperrt@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $gesperrter_verwalter$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into public.kategorie (bezeichnung) values ('zzz-test-Gesperrt');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('gesperrter_verwalter_insert', code);
+end
+$gesperrter_verwalter$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gesperrter_verwalter_insert'), '42501',
+  'ein gesperrter Verwalter schreibt trotzdem nichts — die Sperre sticht die Rolle (F-03)');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
