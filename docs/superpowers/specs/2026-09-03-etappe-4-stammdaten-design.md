@@ -268,8 +268,14 @@ kann.** Er bekommt für `preisliste_position` eine eng gefasste Ausnahme beim `d
 
 ```
 Ein Preisstand darf gelöscht werden, wenn es zu seinem Artikel
-weder eine bon_position noch eine bestand_bewegung gibt.
+keine Zeile in bon_position, bestand_bewegung, wareneingang_position
+oder inventur_position gibt.
 ```
+
+Alle vier, nicht nur die naheliegenden zwei: `inventur_position` hält einen Artikel auch
+dann fest, wenn die Zählung stimmte und deshalb **keine** Bewegung entstand — genau der
+Fall, für den es diese Tabelle gibt (F-65). `artikel_loeschen` prüft dieselben vier, sonst
+sagte sie „löschbar" und der Fremdschlüssel widerspräche danach mit einem rohen `23503`.
 
 Das ist entscheidbar, es hängt an den Daten und nicht daran, wer ruft, und es hält damit
 auch gegenüber dem SQL-Editor des Dashboards. Die Zusage des Triggers bleibt genau so
@@ -286,7 +292,7 @@ Fremdschlüssel löst dann den Trigger aus, und der entscheidet — die Kaskade 
 nicht an ihm vorbei, sondern durch ihn hindurch.
 
 **`public.artikel_loeschen(p_artikel_id uuid)`** — `security definer`, zweistufiger
-Guard. Sie prüft zuerst selbst, ob Buchungen existieren, und wirft `SK072` mit dem Satz,
+Guard. Sie prüft zuerst selbst dieselben vier Tabellen und wirft `SK072` mit dem Satz,
 der weiterhilft: „Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht
 gelöscht, aber deaktiviert werden." Erst danach löscht sie den Artikel; Preisstände und
 Bestandszeile fallen per Kaskade mit.
