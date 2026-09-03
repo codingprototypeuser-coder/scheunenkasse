@@ -68,10 +68,57 @@ npx supabase db push
 `supabase db diff` **nicht** verwenden — es braucht eine Shadow-Datenbank und
 damit Docker. Migrationen werden von Hand geschrieben.
 
-#### Migrationen ueber die MCP-Werkzeuge
+#### Migrationen mit `db push` — der Weg seit dem 03.09.2026
 
-Solange kein `SUPABASE_ACCESS_TOKEN` hinterlegt ist, laeuft `db push` nicht und
-die Migration geht ueber die Supabase-MCP-Werkzeuge. Dann gilt eine Regel, und
+**Der Token ist da.** In `ae_localdocs/superbase-token` liegt ein Personal
+Access Token (`sbp_…`), und damit laeuft der bequeme Weg:
+
+```sh
+export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+npx supabase link --project-ref <ref>      # einmalig je Projekt
+npx supabase db push --linked --dry-run    # erst sehen, was liefe
+npx supabase db push --linked
+```
+
+Ein **Datenbankpasswort wird nicht gebraucht**: Die CLI legt sich ueber die
+Management-API eine temporaere Login-Rolle an — man sieht es an der Zeile
+`Initialising login role...`. Sie laeuft als `postgres`.
+
+Damit ist auch die Versionsfrage erledigt, wegen der `apply_migration` verboten
+ist: `db push` traegt den Zeitstempel aus dem DATEINAMEN ein. `migration list
+--linked` zeigt lokale und ferne Version nebeneinander und muss deckungsgleich
+sein.
+
+Was **nicht** funktioniert und warum es hier steht, damit es niemand ein
+zweites Mal versucht (nachgemessen am 03.09.2026):
+
+- `psql` gegen `db.<ref>.supabase.co` — der Host ist im kostenlosen Tarif
+  IPv6-only.
+- `psql` gegen den Pooler auf Port **5432** — `tenant/user not found`. Session
+  Mode ist fuer dieses Projekt nicht bereitgestellt.
+- `psql` gegen den Pooler auf Port **6543** (Transaction Mode, der laut
+  Management-API einzige) — `password authentication failed`. Das in
+  `ae_localdocs/Zugangsinfos.md` hinterlegte Datenbankpasswort passt nicht
+  mehr. Wer psql braucht, setzt es im Dashboard neu; fuer Migrationen und
+  Tests braucht es niemand.
+
+#### Datenbanktests
+
+`supabase test db` scheidet aus (Docker). Stattdessen `npm run test:db` — der
+Laeufer in `scripts/db-test.mjs` fuehrt jede Datei aus `supabase/tests/` ueber
+`supabase db query --linked` aus und wertet die TAP-Ausgabe aus. Die Form der
+Testdateien und die Rollensimulation stehen in `supabase/tests/README.md`.
+
+`pgtap` ist in **dev** installiert, als einmaliger Handgriff und ausdruecklich
+nicht als Migration (in prod hat es nichts zu suchen):
+
+```sql
+create extension if not exists pgtap with schema extensions;
+```
+
+#### Der alte Weg ueber die MCP-Werkzeuge
+
+Nur noch als Ruecklage, falls der Token einmal fehlt. Dann gilt eine Regel, und
 zwar ausnahmslos:
 
 **`apply_migration` nicht verwenden.** Es vergibt einen EIGENEN Zeitstempel als
