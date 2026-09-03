@@ -114,10 +114,23 @@ insert into tap (zeile) select throws_ok(
 -- TRUNCATE geht an Zeilentriggern UND an RLS vorbei. Es braucht deshalb einen
 -- eigenen Trigger auf Anweisungsebene; ohne ihn waere die ganze Tabelle mit
 -- einer Zeile leerzuraeumen.
+-- Fuer den truncate-Test eine Tabelle OHNE offene aufgeschobene Ereignisse:
+-- Postgres lehnt truncate sonst schon mit 55006 ab, bevor der Trigger dran ist,
+-- und der Test bewiese nichts ueber ihn.
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id)
+values (gen_random_uuid(), 'trinkgeld', 500, (select id from profil where name = 'anna'));
+
 insert into tap (zeile) select throws_ok(
-  'truncate public.bon_position',
+  'truncate public.bargeld_bewegung',
   'SK090', null,
   'truncate wird abgewiesen — es ginge an Zeilentriggern und an RLS vorbei');
+
+-- Erst die Bewegung anlegen. Ein update ohne getroffene Zeile loest keinen
+-- Zeilentrigger aus und waere ein Test, der aus dem falschen Grund gruen wird.
+insert into public.bestand_bewegung (artikel_id, menge, typ, bon_id, nutzer_id)
+values ((select id from kennung where name = 'artikel'), -1, 'verkauf',
+        (select id from kennung where name = 'bon'),
+        (select id from profil where name = 'anna'));
 
 insert into tap (zeile) select throws_ok(
   format($$update public.bestand_bewegung set menge = 0 where artikel_id = %L$$,
