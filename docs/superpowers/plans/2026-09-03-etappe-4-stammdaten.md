@@ -115,6 +115,8 @@ bestimmt und wäre als Planinhalt bereits die Umsetzung.
 **Files:**
 - Create: `supabase/migrations/20260904010000_stammdaten_schreiben.sql`
 - Create: `supabase/tests/110_stammdaten_schreiben.sql`
+- Modify: `supabase/tests/010_stammdaten.sql` — die negativen Schreibzusicherungen gelten
+  ab jetzt nur noch für `artikel`
 
 **Interfaces:**
 - Consumes: `private.aktuelle_rolle()` aus `20260902150100_rollen_helper.sql`
@@ -125,7 +127,57 @@ bestimmt und wäre als Planinhalt bereits die Umsetzung.
 Stammdaten dürfen es, weil sie keine Beträge tragen, die sich summieren, und weil ein
 Fehler korrigierbar ist. `20260903010000_stammdaten.sql` hat genau das angekündigt.
 
-- [ ] **Schritt 1: Testdatei schreiben**
+- [ ] **Schritt 1: Die bestehenden Zusicherungen in `010` auf `artikel` verengen**
+
+**Dieser Schritt kommt zuerst, weil er sonst vergessen wird.**
+`supabase/tests/010_stammdaten.sql` sichert in seiner `do $rechte$`-Schleife für **alle
+drei** Stammdatentabellen zu, dass `authenticated` weder `insert`, `update` noch `delete`
+hat. Diese Aufgabe vergibt genau diese Rechte für `kategorie` und `lieferant` — **sechs
+Zusicherungen kippen**, und zwar zu Recht: Das ist der Zweck jener Schleife. In ihrer
+positiven Form stehen sie danach in `110_stammdaten_schreiben.sql`.
+
+**Die `artikel`-Zweige bleiben unangetastet, und das ist keine Kleinigkeit.** Sie sind das
+Einzige, was zwischen `einkaufspreis_cent` und einem Schreibprivileg steht. Wer die
+Schleife pauschal entschärft, statt sie zu verengen — der naheliegende Reflex bei sechs
+roten Zeilen —, öffnet genau das Loch, wegen dessen die Datei existiert.
+
+Ersetze den Rumpf der Schleife durch:
+
+```sql
+foreach t in array array['artikel', 'kategorie', 'lieferant'] loop
+  -- Seit Etappe 4 hat authenticated Schreibrechte auf kategorie und lieferant;
+  -- gefiltert wird per Policy, geprueft in 110_stammdaten_schreiben.sql.
+  -- Fuer artikel gilt das Verbot weiter und wird nie fallen: Anlegen und
+  -- Aendern gehen dort ueber public.artikel_speichern, und ein grant hier
+  -- gaebe jeder Tresenkraft den Einstandspreis.
+  if t = 'artikel' then
+    foreach r in array array['INSERT', 'UPDATE'] loop
+      insert into tap (zeile) select ok(
+        not has_any_column_privilege('authenticated', 'public.' || t, r),
+        format('authenticated darf %s NICHT %s', t, lower(r)));
+    end loop;
+    insert into tap (zeile) select ok(
+      not has_table_privilege('authenticated', 'public.' || t, 'DELETE'),
+      format('authenticated darf %s NICHT delete', t));
+  end if;
+
+  -- truncate und anon gelten unveraendert fuer alle drei: truncate ginge an
+  -- RLS vorbei, und anon hat auf Stammdaten ueberhaupt nichts zu suchen.
+  insert into tap (zeile) select ok(
+    not has_table_privilege('authenticated', 'public.' || t, 'TRUNCATE'),
+    format('authenticated darf %s NICHT truncate — truncate geht an RLS vorbei', t));
+  insert into tap (zeile) select ok(
+    not has_any_column_privilege('anon', 'public.' || t, 'SELECT'),
+    format('anon sieht %s gar nicht', t));
+end loop;
+```
+
+Zwei Kommentare derselben Datei werden dadurch falsch und sind mitzuziehen: der Kopf
+(„dass authenticated auf **keiner** Stammdatentabelle schreiben darf" → „auf `artikel`
+nicht") und der Blockkommentar über der Schleife („für alle drei Tabellen und alle vier
+Wege durchgeprüft"). Beide mit einem Verweis auf `110_stammdaten_schreiben.sql`.
+
+- [ ] **Schritt 2: Testdatei schreiben**
 
 Erstelle `supabase/tests/110_stammdaten_schreiben.sql` nach dem Muster aus
 `supabase/tests/README.md`. Die tragende Zusicherung ist das Abnahmekriterium der Etappe.
@@ -249,11 +301,18 @@ insert into tap (zeile) select is(
 update public.nutzer_profil set rolle = 'verwalter'
  where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
 
+-- Alle drei Wege unter der Rolle, nicht als Eigentuemer: Sonst pruefte die
+-- Datei die POLICY gar nicht, sondern nur die Privilegien. Besonders `delete`
+-- — ohne diesen Aufruf bliebe die Loeschpolicy voellig ungetestet.
 set local role authenticated;
-insert into public.kategorie (bezeichnung, sortierung) values ('zzz-test-Alkoholfrei', 20);
+insert into public.kategorie (id, bezeichnung, sortierung)
+values ('11111111-1111-4111-8111-000000000042', 'zzz-test-Alkoholfrei', 20);
 update public.kategorie set sortierung = 15
  where id = '11111111-1111-4111-8111-000000000041';
+delete from public.kategorie where id = '11111111-1111-4111-8111-000000000042';
 insert into public.lieferant (name) values ('zzz-test-Zweiter Haendler');
+update public.lieferant set kontakt = 'zzz-test-0123 456'
+ where id = '33333333-3333-4333-8333-000000000041';
 reset role;
 
 insert into tap (zeile) select is(
@@ -261,8 +320,14 @@ insert into tap (zeile) select is(
   'die Verwalterin darf aendern');
 
 insert into tap (zeile) select is(
-  (select count(*) from public.kategorie where bezeichnung = 'zzz-test-Alkoholfrei'), 1::bigint,
-  'und anlegen');
+  (select count(*) from public.kategorie where id = '11111111-1111-4111-8111-000000000042'),
+  0::bigint,
+  'sie darf anlegen UND wieder loeschen — beides unter ihrer Rolle, nicht als Eigentuemer');
+
+insert into tap (zeile) select is(
+  (select kontakt from public.lieferant where id = '33333333-3333-4333-8333-000000000041'),
+  'zzz-test-0123 456',
+  'und einen Lieferanten aendern');
 
 insert into tap (zeile) select is(
   (select count(*) from public.lieferant where name = 'zzz-test-Zweiter Haendler'), 1::bigint,
@@ -283,7 +348,7 @@ select string_agg(zeile, E'\n' order by nr) as tap from tap;
 rollback;
 ```
 
-- [ ] **Schritt 2: Test laufen lassen und den RED sehen**
+- [ ] **Schritt 3: Test laufen lassen und den RED sehen**
 
 ```sh
 npm run test:db 2>&1 | sed -n '/110_stammdaten/,$p' | head -12
@@ -293,7 +358,7 @@ Erwartet: `not ok` bei den Privilegienzusicherungen und `42501` beim Verwalter-I
 (er hat das Privileg noch nicht). Ein `FEHLER:` ohne Zusicherungen wäre ein Tippfehler in
 der Datei, kein RED.
 
-- [ ] **Schritt 3: Migration schreiben**
+- [ ] **Schritt 4: Migration schreiben**
 
 Erstelle `supabase/migrations/20260904010000_stammdaten_schreiben.sql`:
 
@@ -375,7 +440,7 @@ comment on policy kategorie_anlegen on public.kategorie is
   'deshalb die Zeile und nicht den Fehlercode.';
 ```
 
-- [ ] **Schritt 4: Einspielen und GREEN sehen**
+- [ ] **Schritt 5: Einspielen und GREEN sehen**
 
 ```sh
 export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
@@ -383,12 +448,16 @@ npm run db:push
 npm run test:db 2>&1 | grep -E "^not ok|^FEHLER|^════"
 ```
 
-Erwartet: `alle grün`, Gesamtzahl der Zusicherungen um rund 20 gestiegen.
+Erwartet: `alle grün`. Die Gesamtzahl steigt um die neuen Zusicherungen aus `110` und
+**sinkt zugleich um sechs** aus `010` — wer nur auf die Summe schaut, wundert sich sonst.
+Bleibt `010` rot, wurde Schritt 1 vergessen.
 
-- [ ] **Schritt 5: Committen**
+- [ ] **Schritt 6: Committen**
 
 ```sh
-git add supabase/migrations/20260904010000_stammdaten_schreiben.sql supabase/tests/110_stammdaten_schreiben.sql
+git add supabase/migrations/20260904010000_stammdaten_schreiben.sql \
+        supabase/tests/110_stammdaten_schreiben.sql \
+        supabase/tests/010_stammdaten.sql
 git commit -m "feat(db): write policies for categories and suppliers"
 ```
 
@@ -1090,8 +1159,34 @@ Rollensimulation über `set_config` + `set local role authenticated`):
    Preisstand in der Standardliste, Artikel vorhanden.
 6. **Zweiter Aufruf mit unverändertem Preis** → `preis_angehaengt = false`, weiterhin
    **ein** Preisstand. *Das ist die Zusicherung, die den Entwurf trägt.*
-7. **Dritter Aufruf mit geändertem Preis** → zwei Preisstände, der alte unverändert
-   lesbar, der neue mit späterem `gueltig_ab`.
+7. **Ein geänderter Preis hängt an, statt zu überschreiben** — und dieser Fall braucht
+   einen eigenen Aufbau, sonst ist er nicht prüfbar:
+
+   `preisliste_position.gueltig_ab` steht auf `default now()`, und `now()` ist die
+   **Transaktionszeit**. Eine pgTAP-Datei ist EINE Transaktion. Zwei Aufrufe von
+   `artikel_speichern` mit verschiedenen Preisen bekämen darin dasselbe `gueltig_ab` und
+   kollidierten am eindeutigen Index `(preisliste_id, artikel_id, gueltig_ab)` mit `23505`.
+
+   **Das ist kein Fehler der Funktion, und sie darf deshalb nicht „repariert" werden.**
+   In Produktion ist jeder Aufruf eine eigene Transaktion, die Zeitpunkte unterscheiden
+   sich also. Und innerhalb eines Augenblicks sind zwei verschiedene Preise für denselben
+   Artikel tatsächlich nicht auflösbar — der Index tut genau seine Arbeit. Ein Wechsel auf
+   `clock_timestamp()` nähme dem `gueltig_ab` seine Bedeutung als Transaktionszeitpunkt,
+   um einen Testaufbau zu retten.
+
+   Der Test setzt den **alten** Stand deshalb direkt und zurückdatiert, wie es
+   `020_preislisten.sql` und `090_preisaufloesung.sql` bereits vormachen:
+
+   ```sql
+   -- Zweiter Testartikel, sein erster Preisstand ausdruecklich in der Vergangenheit
+   insert into public.preisliste_position (preisliste_id, artikel_id, preis_cent, gueltig_ab)
+   values ('44444444-4444-4444-8444-000000000001', <artikel_2>, 300,
+           now() - interval '1 day');
+   ```
+
+   Danach `artikel_speichern` mit `p_preis_cent => 380` aufrufen und zusichern: **zwei**
+   Stände für diesen Artikel, der ältere weiterhin bei 300 und mit dem früheren
+   `gueltig_ab`, der neuere bei 380 — und `preis_angehaengt = true`.
 8. `p_preis_cent => null` bei bestehendem Preis → **kein** neuer Stand, alter unverändert.
 9. `einkaufspreis_cent` lässt sich über die RPC setzen, obwohl `authenticated` auf der
    Spalte kein Privileg hat — die Zusicherung, wegen der es die RPC gibt.
@@ -1225,6 +1320,14 @@ begin
     -- NUR bei Aenderung anhaengen. Das ist die Zeile, die den zweiten Aufruf
     -- desselben Formulars idempotent macht: Wer nur den Mindestbestand
     -- aendert und speichert, erzeugt keinen zweiten Preisstand.
+    --
+    -- gueltig_ab kommt aus der Vorgabe now() und damit aus der
+    -- TRANSAKTIONSZEIT. Das ist Absicht und kein Versehen: Ein Aufruf ist eine
+    -- Transaktion, und zwei verschiedene Preise im selben Augenblick waeren
+    -- nicht aufloesbar — der eindeutige Index weist sie zu Recht ab. Wer hier
+    -- auf clock_timestamp() wechselt, um einen Testaufbau zu retten, nimmt dem
+    -- Feld seine Bedeutung. Der Test datiert stattdessen seinen Ausgangsstand
+    -- zurueck; siehe Schritt 2, Zusicherung 7.
     if not v_gefunden or v_letzter is distinct from p_preis_cent then
       insert into public.preisliste_position (preisliste_id, artikel_id, preis_cent)
       values (v_standard, p_artikel_id, p_preis_cent);
