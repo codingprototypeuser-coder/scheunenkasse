@@ -1135,7 +1135,7 @@ $bewegung_loeschen$;
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'bewegung_loeschen'), 'SK072',
-  'ein Artikel mit einer Bestandsbewegung (Schwund) laesst sich ebenfalls nicht loeschen — dritter von vier Zweigen');
+  'ein Artikel mit einer Bestandsbewegung (Schwund) laesst sich ebenfalls nicht loeschen — zweiter von vier Zweigen');
 
 -- Faengt hier NICHT den entfernten bestand_bewegung-Zweig — der restrict-FK
 -- liesse den Artikel ebenso stehen (M6, ausfuehrlich beim Bon-Zweig oben).
@@ -1163,7 +1163,7 @@ $eingang_loeschen$;
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'eingang_loeschen'), 'SK072',
-  'ein Artikel mit Wareneingangsposition laesst sich ebenfalls nicht loeschen — vierter von vier Zweigen');
+  'ein Artikel mit Wareneingangsposition laesst sich ebenfalls nicht loeschen — dritter von vier Zweigen');
 
 -- Dieselbe Einschraenkung wie beim bestand_bewegung-Zweig: die Zaehlung ist
 -- FK-gedeckt (M6), nicht durch diesen Zweig allein. Die SK072-Zusicherung
@@ -1202,7 +1202,7 @@ insert into tap (zeile) select is(
 -- drei, die Zaehlung allein unterschiede eine entfernte Bedingung nicht von
 -- einer intakten. Was den Zweig traegt, ist die SK072-Zusicherung darueber
 -- UND die vorangehende Zusicherung, dass bestand_bewegung fuer diesen Artikel
--- leer ist — sonst bliebe offen, ob nicht doch die dritte Bedingung (nicht die
+-- leer ist — sonst bliebe offen, ob nicht doch die zweite Bedingung (nicht die
 -- vierte) den Ausschlag gab.
 insert into tap (zeile) select is(
   (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000064'),
