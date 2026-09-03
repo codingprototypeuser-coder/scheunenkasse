@@ -162,6 +162,14 @@ create table public.preisliste (
   constraint preisliste_zeitfenster_vorwaerts
     check (gueltig_von is null or gueltig_bis is null or gueltig_bis > gueltig_von),
 
+  -- Die Standardliste laesst sich nicht deaktivieren. Ohne diese Bedingung
+  -- besteht `update preisliste set aktiv = false where ist_standard` alle
+  -- uebrigen Pruefungen — und danach haette die Kasse fuer jeden Artikel, den
+  -- keine Sonderliste fuehrt, ueberhaupt keinen Preis mehr. F-40 sagt, die
+  -- Standardliste gelte immer; das ist die Zeile, die es durchsetzt.
+  constraint preisliste_standard_bleibt_aktiv
+    check (not ist_standard or aktiv),
+
   constraint preisliste_wiederholungsregel_form
     check (private.wiederholungsregel_gueltig(wiederholungsregel))
 );
@@ -248,9 +256,13 @@ comment on table public.preisliste_position is
 -- stehen, und die Sonderpreise gaelten am naechsten Dienstag weiter. Wer
 -- laenger uebersteuern will, traegt ein spaeteres Ende ein.
 --
--- Ueberlappungen sind ERLAUBT und werden deterministisch aufgeloest: Es gilt
--- die Uebersteuerung mit dem spaetesten gilt_ab, das den Zeitpunkt noch
--- enthaelt. Eine Ausschlussbedingung waere die naheliegende Alternative, haette
+-- Ueberlappungen sind ERLAUBT und werden deterministisch aufgeloest. Die
+-- Ordnung ist VOLLSTAENDIG anzugeben, sonst ist "deterministisch" nur eine
+-- Behauptung: gilt_ab desc, dann erstellt_am desc, dann id desc. Das erste
+-- Glied traegt die fachliche Bedeutung (die juengere Anordnung sticht die
+-- aeltere), die beiden anderen machen die Reihenfolge auch dann eindeutig,
+-- wenn zwei Anordnungen dieselbe Sekunde tragen. Etappe 10 hat genau diese
+-- drei Glieder zu verwenden. Eine Ausschlussbedingung waere die naheliegende Alternative, haette
 -- aber die falsche Folge: Wer eine laufende Uebersteuerung ersetzen will,
 -- muesste die alte per update vorzeitig beenden — und Aendern ist genau das,
 -- was dieses Projekt vermeidet (Leitplanke 3, Anhaengen statt Aendern). Die
@@ -286,7 +298,8 @@ create index preisliste_uebersteuerung_nutzer_id_idx
 
 comment on table public.preisliste_uebersteuerung is
   'Manuelle, global wirkende Uebersteuerung mit ausdruecklichem Ende (F-43). '
-  'Bei Ueberlappung gilt die Anordnung mit dem spaetesten gilt_ab.';
+  'Bei Ueberlappung gilt die Anordnung mit dem spaetesten gilt_ab, bei '
+  'Gleichstand das spaetere erstellt_am und zuletzt die groessere id.';
 
 -- ---------------------------------------------------------------------------
 -- geaendert_am fortschreiben. preisliste_position bekommt keinen Trigger —

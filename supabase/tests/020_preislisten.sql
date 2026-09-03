@@ -144,6 +144,11 @@ insert into tap (zeile) select throws_ok(
   '23514', null,
   'die Standardliste darf kein Zeitfenster tragen — sie gilt immer');
 
+insert into tap (zeile) select throws_ok(
+  $$update public.preisliste set aktiv = false where ist_standard$$,
+  '23514', null,
+  'die Standardliste laesst sich nicht deaktivieren — danach haette die Kasse fuer die meisten Artikel keinen Preis (F-40)');
+
 -- ---------------------------------------------------------------------------
 -- Die Wiederholungsregel und ihre Form (F-41).
 --

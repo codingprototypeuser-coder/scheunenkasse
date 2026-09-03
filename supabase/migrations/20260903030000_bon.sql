@@ -32,6 +32,16 @@
 --   Unveraenderlichkeitstrigger braeuchte eine Hintertuer. So genuegt ein
 --   partieller eindeutiger Index, um das Doppelstorno zu verhindern.
 --
+--   Was dieser Index NICHT leistet, damit es niemand annimmt: Er sichert
+--   ausschliesslich zu, dass es zu einem Original hoechstens EINEN Gegenbon
+--   gibt. Er sagt nichts darueber, ob die Positionen des Gegenbons die des
+--   Originals spiegeln, ob die Summen sich aufheben oder ob das Original selbst
+--   schon ein Gegenbon war. Diese Beziehungen betreffen zwei Zeilen und lassen
+--   sich als Tabellenbedingung nicht ausdruecken; sie sind Sache der
+--   Storno-RPC aus Etappe 6, die das Original ohnehin lesen muss, um die
+--   gespiegelten Positionen zu bilden. Wer sie dort vergisst, bekommt eine
+--   legale Zeile mit falschem Inhalt.
+--
 --   VOLLSTAENDIGKEIT IST EINE DATENBANKREGEL, keine Zusage der RPC. Zwei
 --   aufgeschobene Bedingungstrigger pruefen beim Commit, dass jeder Bon
 --   Positionen hat und dass seine Summe zu ihnen passt. Sie richten sich
@@ -143,9 +153,19 @@ comment on type public.zahlart is
 -- gesperrt, vor allen Artikeln. Nur eine ueberall gleiche Reihenfolge
 -- verhindert die Verklemmung zweier Geraete.
 --
--- Luecken in der Nummernfolge sind erlaubt und zu erwarten (F-13): Eine
--- zurueckgerollte Buchung gibt ihre Nummer nicht zurueck. Lueckenlosigkeit ist
--- nicht gefordert und waere in der Nebenlaeufigkeit deutlich teurer.
+-- Zu den Luecken, und hier praeziser als F-13: Die Spezifikation erlaubt sie
+-- ausdruecklich und begruendet das damit, dass eine abgebrochene Buchung ihre
+-- Nummer nicht zurueckgebe. Fuer eine SEQUENZ stimmt das — fuer diesen Zaehler
+-- nicht. Er ist eine gewoehnliche Tabellenzeile und damit transaktional: Rollt
+-- die Buchung zurueck, rollt die Nummer mit zurueck, und die naechste
+-- Transaktion bekommt dieselbe. Diese Bauform erzeugt im Regelbetrieb also gar
+-- keine Luecken.
+--
+-- Das ist eine Zugabe und kein Versprechen. Verlassen darf sich nichts darauf:
+-- Lueckenlosigkeit ist nicht gefordert (F-13), sie waere im Mehrgeraetebetrieb
+-- deutlich teurer zu garantieren, und wer sie braucht, muss sie ausdruecklich
+-- fordern. Der Satz steht hier, weil ein Kommentar nicht das Gegenteil dessen
+-- behaupten darf, was sein Code tut.
 --
 -- Liegt in private: Es ist ein Interna der Nummernvergabe, kein Datum der
 -- Anwendung, und hat als REST-Endpunkt nichts verloren.
