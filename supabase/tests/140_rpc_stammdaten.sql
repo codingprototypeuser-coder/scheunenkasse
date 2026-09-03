@@ -32,6 +32,11 @@
 -- ein Fehlschlag an etwas anderem als der geprueften Sache.
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
+--
+-- Aufgabe 5 haengt public.artikel_loeschen an dieselbe Datei an (eigener
+-- Abschnitt am Ende, nach dem Admin-Fall von artikel_speichern/einkaufspreise)
+-- und nicht an eine eigene Datei — dieselbe rollengebundene RPC-Form, derselbe
+-- zweistufige Guard, dieselben zwei Testkonten.
 -- ---------------------------------------------------------------------------
 
 begin;
@@ -778,9 +783,13 @@ insert into tap (zeile) select is(
 -- Der Kommentar auf einkaufspreise sagt "fuer Verwalter UND Admin". Das ist
 -- eine Behauptung, und hier wird sie bezahlt.
 --
--- Dieser Abschnitt steht ABSICHTLICH am Dateiende: Er hebt Annas Rolle, und
--- keine Zusicherung danach baut noch auf ihr. Wer hier etwas einfuegt, muss
--- die Rolle vorher zuruecksetzen.
+-- Dieser Abschnitt stand bis Aufgabe 5 ABSICHTLICH am Dateiende: Er hebt
+-- Annas Rolle, und keine Zusicherung danach baute noch auf ihr. Der Block zu
+-- artikel_loeschen weiter unten haengt sich an dieselbe Regel: Er setzt Annas
+-- Rolle selbst zurueck (erst auf benutzer, dann verwalter, zuletzt wieder auf
+-- admin fuer seinen eigenen M7-Fall), statt sich auf den hier hinterlassenen
+-- Stand zu verlassen. Wer HIER etwas einfuegt, muss die Rolle ebenso
+-- zuruecksetzen.
 -- ---------------------------------------------------------------------------
 
 update public.nutzer_profil set rolle = 'admin'
@@ -825,6 +834,461 @@ insert into tap (zeile) select is(
   (select count(*) from einstand_admin),
   (select count(*) from public.artikel),
   'einkaufspreise liefert ihr ebenfalls eine Zeile je Artikel — nicht SK002');
+
+-- ---------------------------------------------------------------------------
+-- public.artikel_loeschen (F-34, Aufgabe 5)
+--
+-- Steht ABSICHTLICH nach dem Admin-Abschnitt oben, der Annas Rolle bereits auf
+-- admin gehoben hat — dieser Block setzt sie deshalb selbst zurueck, statt
+-- sich auf eine Rolle zu verlassen, die weiter oben zufaellig noch gilt.
+--
+-- VIER TABELLEN, VIER ARTIKEL, JE EINER MIT NUR EINER SPUR. Der Kopfkommentar
+-- der Migration behauptet "VIER Tabellen, nicht die naheliegenden zwei" — ein
+-- Artikel je Zweig der or-Kette ist die einzige Art, diese Behauptung
+-- einzuloesen (M1, M4): Wer eine der vier exists-Bedingungen streicht, faellt
+-- nur an GENAU DEM Artikel auf, der ausschliesslich diese eine Spur traegt.
+-- 130_artikel_loeschbar.sql macht denselben Aufbau fuer den Trigger vor.
+--
+-- Bernd braucht keine erneute Vorbereitung: Er steht seit dem F-03-Abschnitt
+-- weiter oben bereits als verwalter UND gesperrt da.
+-- ---------------------------------------------------------------------------
+
+insert into kennung values
+  ('loeschen_frei',      '22222222-2222-4222-8222-000000000060'),
+  ('loeschen_bon',       '22222222-2222-4222-8222-000000000061'),
+  ('loeschen_bewegung',  '22222222-2222-4222-8222-000000000062'),
+  ('loeschen_eingang',   '22222222-2222-4222-8222-000000000063'),
+  ('loeschen_inventur',  '22222222-2222-4222-8222-000000000064'),
+  ('loeschen_admin',     '22222222-2222-4222-8222-000000000065'),
+  ('loeschen_unbekannt', '22222222-2222-4222-8222-0000000000fe'),
+  ('lieferant_loeschen', '33333333-3333-4333-8333-000000000070'),
+  ('bon_loeschen',       '88888888-8888-4888-8888-000000000070'),
+  ('eingang_loeschen',   '99999999-9999-4999-8999-000000000070'),
+  ('inventur_loeschen',  'eeeeeeee-eeee-4eee-8eee-000000000070');
+
+create temporary table profil (name text primary key, id uuid);
+insert into profil
+select 'anna', np.id from public.nutzer_profil np
+  join auth.users u on u.id = np.auth_user_id
+ where u.email = 'anna.tresen@example.org';
+
+insert into public.artikel (id, bezeichnung, kategorie_id)
+values ((select id from kennung where name = 'loeschen_frei'), 'zzz-test-Loeschen Frei',
+        (select id from kennung where name = 'kategorie')),
+       ((select id from kennung where name = 'loeschen_bon'), 'zzz-test-Loeschen Bon',
+        (select id from kennung where name = 'kategorie')),
+       ((select id from kennung where name = 'loeschen_bewegung'), 'zzz-test-Loeschen Bewegung',
+        (select id from kennung where name = 'kategorie')),
+       ((select id from kennung where name = 'loeschen_eingang'), 'zzz-test-Loeschen Eingang',
+        (select id from kennung where name = 'kategorie')),
+       ((select id from kennung where name = 'loeschen_inventur'), 'zzz-test-Loeschen Inventur',
+        (select id from kennung where name = 'kategorie')),
+       ((select id from kennung where name = 'loeschen_admin'), 'zzz-test-Loeschen Admin',
+        (select id from kennung where name = 'kategorie'));
+
+-- Preise nur dort, wo eine Zusicherung sie braucht: beim spaeter erfolgreich
+-- geloeschten Artikel (Kaskade auf null) und beim Bonpositions-Zweig (Preis
+-- bleibt stehen). Die beiden Zusatzzweige aus dem Nachtrag bekommen KEINEN
+-- Preis — billig bleibt billig, ihre Zusicherung braucht ihn nicht.
+insert into public.preisliste_position (preisliste_id, artikel_id, preis_cent)
+values ((select id from kennung where name = 'standardliste'),
+        (select id from kennung where name = 'loeschen_frei'), 300),
+       ((select id from kennung where name = 'standardliste'),
+        (select id from kennung where name = 'loeschen_bon'), 300);
+
+-- bon_position: der naheliegende Zweig.
+insert into public.bon (id, nummer, nutzer_id, preisliste_id, summe_cent, kassiert_am)
+values ((select id from kennung where name = 'bon_loeschen'), 9601,
+        (select id from profil where name = 'anna'),
+        (select id from kennung where name = 'standardliste'), 300,
+        now() - interval '2 hours');
+insert into public.bon_position (bon_id, artikel_id, menge, einzelpreis_cent)
+values ((select id from kennung where name = 'bon_loeschen'),
+        (select id from kennung where name = 'loeschen_bon'), 1, 300);
+
+-- bestand_bewegung: der Nachtrag nennt schwund den billigsten Fall — keine
+-- Vorbereitung, kein Beleg, nur die Begruendungspflicht der Handbuchung.
+insert into public.bestand_bewegung (artikel_id, menge, typ, kommentar, nutzer_id)
+values ((select id from kennung where name = 'loeschen_bewegung'), -1, 'schwund',
+        'zzz-test-Bruch beim Testaufbau',
+        (select id from profil where name = 'anna'));
+
+-- wareneingang_position: Aufbau abgeschrieben aus 040_einkauf.sql, wie der
+-- Nachtrag es verlangt.
+insert into public.lieferant (id, name)
+values ((select id from kennung where name = 'lieferant_loeschen'), 'zzz-test-Loeschen Brauerei');
+insert into public.wareneingang (id, lieferant_id, nutzer_id, lieferdatum, summe_cent)
+values ((select id from kennung where name = 'eingang_loeschen'),
+        (select id from kennung where name = 'lieferant_loeschen'),
+        (select id from profil where name = 'anna'),
+        (now() - interval '2 hours')::date, 2000);
+insert into public.wareneingang_position
+  (wareneingang_id, artikel_id, anzahl_gebinde, gebinde_groesse, preis_je_gebinde_cent)
+values ((select id from kennung where name = 'eingang_loeschen'),
+        (select id from kennung where name = 'loeschen_eingang'), 1, 20, 2000);
+
+-- inventur_position mit soll_menge = ist_menge: die Zaehlung stimmte, also
+-- entstand KEINE Bestandsbewegung. Nur inventur_position haelt diesen Artikel
+-- fest (F-65) — dieselbe Konstruktion wie in 130_artikel_loeschbar.sql.
+insert into public.inventur (id, nutzer_id, gezaehlt_am)
+values ((select id from kennung where name = 'inventur_loeschen'),
+        (select id from profil where name = 'anna'), now() - interval '2 hours');
+insert into public.inventur_position (inventur_id, artikel_id, soll_menge, ist_menge)
+values ((select id from kennung where name = 'inventur_loeschen'),
+        (select id from kennung where name = 'loeschen_inventur'), 0, 0);
+
+-- ---------------------------------------------------------------------------
+-- Form und Rechte
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select has_function('public', 'artikel_loeschen',
+  array['uuid'], 'public.artikel_loeschen existiert mit der geplanten Signatur');
+
+insert into tap (zeile) select ok(
+  (select p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'artikel_loeschen'),
+  'artikel_loeschen ist security definer — der Guard traegt die Berechtigungspruefung selbst');
+
+insert into tap (zeile) select ok(
+  (select p.proconfig @> array['search_path=""'] from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'artikel_loeschen'),
+  'und setzt search_path = '''' — bei security definer ist das nicht optional');
+
+insert into tap (zeile) select ok(
+  has_function_privilege('authenticated', 'public.artikel_loeschen(uuid)', 'EXECUTE'),
+  'authenticated darf artikel_loeschen aufrufen');
+
+insert into tap (zeile) select ok(
+  not has_function_privilege('anon', 'public.artikel_loeschen(uuid)', 'EXECUTE'),
+  'anon nicht — Postgres vergibt execute per Vorgabe an PUBLIC, das revoke ist Pflicht');
+
+-- ---------------------------------------------------------------------------
+-- Was ein BENUTZER und der gesperrte VERWALTER duerfen: nichts (F-03)
+--
+-- Beide greifen denselben Artikel an, der spaeter — als Verwalterin — wirklich
+-- geloescht wird. So belegt dieselbe Kennung alle drei Stufen: abgewiesen,
+-- abgewiesen, geloescht.
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'benutzer'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $benutzer_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-000000000060');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('benutzer_loeschen', code);
+end
+$benutzer_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'benutzer_loeschen'), 'SK002',
+  'ein Benutzer ruft artikel_loeschen und wird mit SK002 abgewiesen');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000060'),
+  1::bigint,
+  'und der Artikel bleibt stehen — nachgezaehlt, nicht erschlossen');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $bernd_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-000000000060');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bernd_loeschen', code);
+end
+$bernd_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bernd_loeschen'), 'SK001',
+  'der gesperrte Verwalter bekommt SK001 und NICHT SK002 — derselbe zweistufige Guard (F-03)');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000060'),
+  1::bigint,
+  'und der Artikel bleibt auch fuer ihn stehen');
+
+-- ---------------------------------------------------------------------------
+-- Was eine VERWALTERIN darf und was ihr auch dann verwehrt bleibt
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'verwalter'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+-- SK071 (Ruling R3): eine unbekannte Kennung ist NICHT SK072 — der Satz darf
+-- keine Buchung unterstellen, die es nie gab. Dass der Meldungstext das auch
+-- wirklich einhaelt, ist per LESEN der Migration geprueft und nicht durch eine
+-- eigene Zusicherung: Eigene Fehlercodes werden ueber sqlstate verglichen, nie
+-- ueber den Meldungstext (README.md), sonst bricht die Probe bei der ersten
+-- Umformulierung.
+--
+-- p_artikel_id is null wird hier mitgeprueft, aber nicht eigens zugesichert:
+-- Die Bedingung "or not exists(...)" traefe fuer NULL ohnehin zu (a.id = NULL
+-- ist nie wahr), der erste Ast ist also semantisch ueberfluessig — ein Test,
+-- zwei Wege, derselbe Ausgang.
+do $unbekannt_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-0000000000fe');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('unbekannt_loeschen', code);
+end
+$unbekannt_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'unbekannt_loeschen'), 'SK071',
+  'eine unbekannte Kennung wird mit SK071 abgewiesen (Ruling R3) — nicht SK072, das eine Buchung unterstellte');
+
+-- Zweig 1 von 4: bon_position.
+do $bon_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-000000000061');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bon_loeschen', code);
+end
+$bon_loeschen$;
+
+-- WER FAENGT HIER WELCHEN MUTANTEN (M6). Die SK072-Zusicherung direkt darunter
+-- ist die einzige der drei, die eine entfernte bon_position-Bedingung faengt:
+-- Ohne sie liefe delete from public.artikel bis zum Fremdschluessel von
+-- bon_position durch und schluege dort mit 23503 fehl (oder, ueber die
+-- Preis-Kaskade, mit SK090 — welcher zuerst spricht, ist OID-Reihenfolge,
+-- siehe 130_artikel_loeschbar.sql) statt mit SK072 — der sqlstate-Vergleich
+-- unten haelt genau diesen Unterschied fest. Die drei Zaehlungen danach
+-- pruefen NICHT dieselbe Bedingung ein zweites Mal: Sie stehen so oder so bei
+-- 1, ob die RPC selbst ablehnt oder ob restrict/SK090 die Loeschung erst nach
+-- einem Fehlversuch zurueckrollt. Sie belegen die schwaechere, aber ebenfalls
+-- noetige Aussage aus 130: keine Kaskade lief zur Haelfte.
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bon_loeschen'), 'SK072',
+  'ein Artikel mit Bonposition laesst sich nicht loeschen');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000061'),
+  1::bigint, 'der Artikel steht danach noch da');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.preisliste_position
+    where artikel_id = '22222222-2222-4222-8222-000000000061'),
+  1::bigint, 'sein Preisstand ebenso — keine Kaskade lief zur Haelfte');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel_bestand
+    where artikel_id = '22222222-2222-4222-8222-000000000061'),
+  1::bigint, 'und seine Bestandszeile');
+
+-- Zweig 2 von 4: bestand_bewegung (Nachtrag — der billigste der beiden
+-- fehlenden Zweige).
+do $bewegung_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-000000000062');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bewegung_loeschen', code);
+end
+$bewegung_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bewegung_loeschen'), 'SK072',
+  'ein Artikel mit einer Bestandsbewegung (Schwund) laesst sich ebenfalls nicht loeschen — dritter von vier Zweigen');
+
+-- Faengt hier NICHT den entfernten bestand_bewegung-Zweig — der restrict-FK
+-- liesse den Artikel ebenso stehen (M6, ausfuehrlich beim Bon-Zweig oben).
+-- Traegt die Aussage, dass gar nichts halb gelaufen ist; den Zweig selbst
+-- traegt die SK072-Zusicherung darueber.
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000062'),
+  1::bigint, 'der Artikel steht danach noch da');
+
+-- Zweig 3 von 4: wareneingang_position (Nachtrag).
+do $eingang_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-000000000063');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('eingang_loeschen', code);
+end
+$eingang_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'eingang_loeschen'), 'SK072',
+  'ein Artikel mit Wareneingangsposition laesst sich ebenfalls nicht loeschen — vierter von vier Zweigen');
+
+-- Dieselbe Einschraenkung wie beim bestand_bewegung-Zweig: die Zaehlung ist
+-- FK-gedeckt (M6), nicht durch diesen Zweig allein. Die SK072-Zusicherung
+-- oben ist die, die eine entfernte wareneingang_position-Bedingung faengt.
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000063'),
+  1::bigint, 'der Artikel steht danach noch da');
+
+-- Zweig 4 von 4: inventur_position OHNE Bewegung (F-65) — der Zweig, den der
+-- Kopfkommentar besonders hervorhebt.
+insert into tap (zeile) select is(
+  (select count(*) from public.bestand_bewegung
+    where artikel_id = '22222222-2222-4222-8222-000000000064'), 0::bigint,
+  'die stimmige Zaehlung erzeugte KEINE Bestandsbewegung — die Sperre kann nur von inventur_position kommen');
+
+do $inventur_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-000000000064');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('inventur_loeschen', code);
+end
+$inventur_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'inventur_loeschen'), 'SK072',
+  'ein Artikel mit inventur_position aber ohne Bewegung ebenfalls SK072 (F-65)');
+
+-- Auch hier gilt M6: inventur_position steht auf restrict wie die anderen
+-- drei, die Zaehlung allein unterschiede eine entfernte Bedingung nicht von
+-- einer intakten. Was den Zweig traegt, ist die SK072-Zusicherung darueber
+-- UND die vorangehende Zusicherung, dass bestand_bewegung fuer diesen Artikel
+-- leer ist — sonst bliebe offen, ob nicht doch die dritte Bedingung (nicht die
+-- vierte) den Ausschlag gab.
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000064'),
+  1::bigint, 'der Artikel steht danach noch da');
+
+-- --------------------------------------------------------------------------
+-- Der Erfolgsfall, samt Kaskaden (Zusicherung 1 des Auftrags)
+-- --------------------------------------------------------------------------
+
+do $frei_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('frei_loeschen',
+      public.artikel_loeschen('22222222-2222-4222-8222-000000000060'));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('frei_loeschen', code);
+end
+$frei_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'frei_loeschen'), 'ok',
+  'ein Artikel ohne jede Buchung laesst sich loeschen (F-34) — derselbe, der Benutzer und Bernd verwehrt blieb');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'geloescht')::boolean from ergebnis where schluessel = 'frei_loeschen'),
+  true, 'die Antwort meldet geloescht = true');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'artikel_id')::uuid from ergebnis where schluessel = 'frei_loeschen'),
+  '22222222-2222-4222-8222-000000000060'::uuid,
+  'und nennt die geloeschte Kennung');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000060'),
+  0::bigint, 'der Artikel ist weg — nachgezaehlt');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.preisliste_position
+    where artikel_id = '22222222-2222-4222-8222-000000000060'),
+  0::bigint, 'sein Preisstand faellt per Kaskade mit');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel_bestand
+    where artikel_id = '22222222-2222-4222-8222-000000000060'),
+  0::bigint, 'und seine Bestandszeile ebenso');
+
+-- ---------------------------------------------------------------------------
+-- Die Rolle ADMIN (M7) — derselbe Rang-statt-Gleichheit-Guard wie oben
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'admin'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $admin_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('admin_loeschen',
+      public.artikel_loeschen('22222222-2222-4222-8222-000000000065'));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('admin_loeschen', code);
+end
+$admin_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'admin_loeschen'), 'ok',
+  'eine Adminnutzerin darf ebenso loeschen — der Guard vergleicht Rang, nicht Gleichheit (M7)');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000065'),
+  0::bigint, 'ihr Artikel ist weg');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
