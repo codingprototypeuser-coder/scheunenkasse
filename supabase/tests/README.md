@@ -144,10 +144,36 @@ auf `pg_temp` — also an etwas anderem als der geprüften Sache.
 
 ## Zeitangaben in Testdaten
 
-`kassiert_am` und Verwandte müssen in der **Vergangenheit** liegen. Ein
-Testdatum in der Zukunft lässt Zusicherungen wie
+Zwei Regeln, und die zweite ist im Review dieser Etappe teuer erkauft worden.
+
+**Erstens:** `kassiert_am` und Verwandte müssen in der **Vergangenheit** liegen.
+Ein Testdatum in der Zukunft lässt Zusicherungen wie
 `empfangen_am >= kassiert_am` scheitern, und zwar erst Wochen später, wenn das
 Datum eingeholt wurde.
+
+**Zweitens, und wichtiger: Sobald die geprüfte Funktion selbst ein Fenster
+gegen `now()` zieht, werden Testzeitpunkte relativ zu `now()` gebildet — nie
+absolut.** `public.kassieren` weist mit `SK030` ab, was mehr als sieben Tage
+zurückliegt. Ein fest eingetragenes `'2026-09-02 20:00+02'` läuft also sieben
+Tage nach dem Schreiben der Datei in genau diesen Guard.
+
+Der Schaden ist dabei größer, als er zunächst aussieht: Stehen die Aufrufe roh
+und nicht in einem `DO`-Block mit `exception`-Zweig, bricht die Ausnahme die
+Transaktion der **ganzen Datei** ab. Es kommt dann keine einzige TAP-Zeile mehr
+zurück, und alle Zusicherungen der Datei verschwinden auf einmal — ohne dass
+sich an Schema oder Funktion etwas geändert hätte. Die naheliegende und falsche
+Reaktion darauf ist, die Grenze im Produktivcode aufzuweichen.
+
+```sql
+-- richtig
+now() - interval '2 hours'
+-- und was davon abhängt, ebenfalls relativ:
+extract(year from ((now() - interval '2 hours') at time zone 'Europe/Berlin'))::integer
+```
+
+Die Zusicherungen dürfen sich nur auf die **relative Lage** der Zeitpunkte
+zueinander stützen. Wo ein Zeitraum einen Bon enthalten soll, wird er um
+denselben Anker gelegt.
 
 ## Privilegien prüfen
 

@@ -116,6 +116,60 @@ nicht als Migration (in prod hat es nichts zu suchen):
 create extension if not exists pgtap with schema extensions;
 ```
 
+#### Eine Migration in dev korrigieren, solange die Etappe nicht auf `main` ist
+
+Solange ein Etappenzweig noch nicht auf `main` liegt, gilt dev als **Kladde**:
+Eine fehlerhafte Migration wird geaendert und neu eingespielt, statt eine
+Korrekturmigration danebenzulegen. Sonst tragen die ersten Migrationen einer
+Etappe dauerhaft die Irrwege ihrer Entstehung.
+
+Der Ablauf, in dieser Reihenfolge:
+
+1. Die Migrationsdatei aendern.
+2. Die von ihr angelegten Objekte droppen — Tabellen mit `cascade`, dann Typen,
+   dann Funktionen.
+3. `delete from supabase_migrations.schema_migrations where version = '…';`
+4. `npm run db:push`
+5. `npm run test:db`
+
+Schritt 2 und 3 gehoeren in **eine** Transaktion und in eine eigene Datei im
+Notizordner, nicht in `supabase/migrations/`. Nur Schritt 1 wird eingecheckt.
+
+**Ab dem Merge auf `main` gilt das nicht mehr.** Dann ist die Regel wieder:
+nie aendern, neue Datei. Wer eine bereits in prod ausgerollte Migration
+umschreibt, hat zwei Umgebungen, die sich unterschiedlich verhalten und deren
+Unterschied nirgends steht.
+
+Wenn eine Aenderung an einer fruehen Migration alle spaeteren mitreissen wuerde
+— etwa eine neue Bedingung an einer Tabelle, auf die zehn Fremdschluessel
+zeigen —, ist der gleichwertige Weg zulaessig: Die Bedingung steht **inline in
+der Migrationsdatei** (so bekommt sie jede neue Umgebung), und dev bekommt
+dasselbe einmalig per `alter table` nachgereicht. Das Ergebnis ist identisch;
+ein pgTAP-Test haelt beide Wege zusammen.
+
+#### Eine Etappe nach prod bringen
+
+**Der Merge auf `main` deployt die Oberflaeche, nicht die Datenbank.** Netlify
+baut aus dem Repository; `supabase db push` laeuft in keinem Automatismus. Die
+Migrationen muessen deshalb **vor** dem Merge nach prod, nicht danach — sonst
+laedt eine Oberflaeche, die Tabellen erwartet, die es dort nicht gibt.
+
+```sh
+export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+npx supabase link --project-ref <prod-ref>
+npx supabase db push --linked --dry-run   # erst ansehen
+npx supabase db push --linked
+npx supabase link --project-ref <dev-ref> # zurueck auf dev, sonst laufen die
+                                          # naechsten Tests gegen prod
+```
+
+Der letzte Schritt ist kein Beiwerk: `npm run test:db` legt Daten an und rollt
+sie zurueck — gegen prod waere das ein veraendernder Test gegen Produktion, den
+CLAUDE.md ausschliesst. Nach jedem Ausflug nach prod wird die Verknuepfung
+zurueckgestellt.
+
+`pgtap` wird in prod **nicht** installiert.
+
 #### Der alte Weg ueber die MCP-Werkzeuge
 
 Nur noch als Ruecklage, falls der Token einmal fehlt. Dann gilt eine Regel, und

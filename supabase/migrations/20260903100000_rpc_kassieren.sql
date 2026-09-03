@@ -104,6 +104,26 @@ begin
   end if;
 
   -- -------------------------------------------------------------------------
+  -- 1b. Die Bonkennung. Sie traegt die gesamte Idempotenz (N-04) und ist damit
+  --     der wichtigste Eingabewert ueberhaupt — ausgerechnet er lief bis hier
+  --     ungeprueft durch.
+  --
+  --     Ohne diese Pruefung erreicht ein NULL den Insert weiter unten und
+  --     kommt als 23502 mit englischem Text beim Client an. Das
+  --     `on conflict (id) do nothing` faengt es nicht: Postgres prueft die
+  --     NOT-NULL-Bedingung, bevor der Konfliktpfad ueberhaupt zum Zug kommt.
+  --
+  --     Abschnitt 7.2 der Spezifikation sagt zu, dass JEDE Ausnahme dieser
+  --     Datenbank einen deutschen Satz und einen eigenen SQLSTATE traegt. Zwei
+  --     Zeilen halten diese Zusage; dieselbe Ueberlegung steht weiter unten
+  --     schon bei der Betragsschranke und beim Verkaufszeitpunkt.
+  -- -------------------------------------------------------------------------
+  if p_bon_id is null then
+    raise exception 'Der Bon hat keine Kennung. Bitte den Vorgang wiederholen.'
+      using errcode = 'SK014';
+  end if;
+
+  -- -------------------------------------------------------------------------
   -- 2. Der schnelle Idempotenzweg.
   --
   --    Bewusst OHNE Pruefung, ob der Bon demselben Profil gehoert. Das waere

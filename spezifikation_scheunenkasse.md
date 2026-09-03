@@ -234,7 +234,7 @@ Jede Ausnahme der Datenbank trägt einen deutschen, am Tresen verständlichen Sa
 | SK011 | Die gespeicherte Bonsumme passt nicht zu den Positionen |
 | SK012 | Die vom Client behauptete Summe stimmt nicht — Veto (F-45) |
 | SK013 | Die vom Client behauptete Preisliste gilt nicht mehr — Veto (F-15) |
-| SK014 | Der Auftrag ist unbrauchbar: Form, Menge oder Artikelkennung |
+| SK014 | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Bonkennung |
 | SK015 | Der Betrag ist unplausibel hoch |
 | SK016 | Ein genannter Artikel ist unbekannt |
 | SK020 | Es ist keine Standardpreisliste hinterlegt (F-40) |

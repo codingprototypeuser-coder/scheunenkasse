@@ -15,6 +15,15 @@
 -- postgres aufruft, prueft die Guards ueberhaupt nicht: Sie haengen an
 -- auth.uid().
 --
+-- ALLE VERKAUFSZEITPUNKTE SIND RELATIV ZU now(). Das ist keine Stilfrage:
+-- kassieren weist mit SK030 ab, was mehr als sieben Tage zurueckliegt. Feste
+-- Zeitpunkte wuerden also sieben Tage nach dem Schreiben dieser Datei
+-- schlagartig SK030 werfen — und weil die Aufrufe ausserhalb der DO-Bloecke
+-- roh dastehen, braeche die Transaktion der ganzen Datei ab: keine einzige
+-- TAP-Zeile, alle Abnahmekriterien der Etappe auf einmal weg, ohne dass sich
+-- am Code etwas geaendert haette. Worauf die Zusicherungen beruhen, ist
+-- ausschliesslich die relative Lage der Zeitpunkte zueinander.
+--
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
 
@@ -117,7 +126,7 @@ insert into ergebnis values ('eins', public.kassieren(
   '88888888-8888-4888-8888-000000000010',
   '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":2},
     {"artikel_id":"22222222-2222-4222-8222-000000000002","menge":1}]'::jsonb,
-  '2026-09-02 20:00:00+02'));
+  now() - interval '2 hours'));
 reset role;
 
 insert into tap (zeile) select is(
@@ -128,8 +137,13 @@ insert into tap (zeile) select is(
   (select (wert ->> 'bereits_gebucht')::boolean from ergebnis where schluessel = 'eins'), false,
   'der erste Aufruf meldet bereits_gebucht = false');
 
+-- Gegen denselben Anker gerechnet, nicht gegen eine feste Jahreszahl: 2026
+-- fest verdrahtet faellt am 01.01.2027 um. Dass Berlin und nicht UTC gerechnet
+-- wird, unterscheidet ohnehin erst 030_bon.sql — dort liegt der Fall am
+-- 31.12. um 23:30 UTC.
 insert into tap (zeile) select is(
-  (select (wert ->> 'jahr')::integer from ergebnis where schluessel = 'eins'), 2026,
+  (select (wert ->> 'jahr')::integer from ergebnis where schluessel = 'eins'),
+  extract(year from ((now() - interval '2 hours') at time zone 'Europe/Berlin'))::integer,
   'das Bonjahr kommt aus kassiert_am in Europe/Berlin');
 
 insert into tap (zeile) select ok(
@@ -186,7 +200,7 @@ insert into ergebnis values ('zwei', public.kassieren(
   '88888888-8888-4888-8888-000000000010',
   '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":2},
     {"artikel_id":"22222222-2222-4222-8222-000000000002","menge":1}]'::jsonb,
-  '2026-09-02 20:00:00+02'));
+  now() - interval '2 hours'));
 reset role;
 
 insert into tap (zeile) select is(
@@ -278,7 +292,7 @@ begin
       '88888888-8888-4888-8888-000000000015',
       '[{"artikel_id":"22222222-2222-4222-8222-000000000002","menge":1},
         {"artikel_id":"22222222-2222-4222-8222-000000000003","menge":1}]'::jsonb,
-      '2026-09-02 20:30:00+02');
+      now() - interval '2 hours');
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -318,7 +332,7 @@ begin
     perform public.kassieren(
       '88888888-8888-4888-8888-000000000012',
       '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
-      '2026-09-02 21:00:00+02', null, 999);
+      now() - interval '2 hours', null, 999);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -344,7 +358,7 @@ begin
     perform public.kassieren(
       '88888888-8888-4888-8888-000000000013',
       '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
-      '2026-09-02 21:00:00+02', '44444444-4444-4444-8444-000000000002', null);
+      now() - interval '2 hours', '44444444-4444-4444-8444-000000000002', null);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -362,7 +376,7 @@ insert into tap (zeile) select lives_ok(
   $$select public.kassieren(
       '88888888-8888-4888-8888-000000000013',
       '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
-      '2026-09-02 21:00:00+02'::timestamptz,
+      now() - interval '2 hours',
       '44444444-4444-4444-8444-000000000001', 350)$$,
   'mit richtiger Behauptung geht derselbe Bon durch — das Veto ist kein Hindernis');
 
@@ -443,7 +457,7 @@ insert into ergebnis values ('doppelt', public.kassieren(
   '88888888-8888-4888-8888-000000000011',
   '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":2},
     {"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
-  '2026-09-02 22:00:00+02'));
+  now() - interval '2 hours'));
 reset role;
 
 insert into tap (zeile) select is(
@@ -469,13 +483,13 @@ insert into public.kassenabschluss
    wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent)
 values ((select id from kennung where name = 'abschluss'),
         (select id from profil where name = 'anna'),
-        '2026-09-01 18:00+02', '2026-09-02 02:00+02', 0, 0, 0, 0, 0);
+        now() - interval '2 days', now() - interval '1 day', 0, 0, 0, 0, 0);
 
 set local role authenticated;
 insert into ergebnis values ('nachtr', public.kassieren(
   '88888888-8888-4888-8888-000000000016',
   '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
-  '2026-09-01 23:00:00+02'));
+  now() - interval '36 hours'));
 reset role;
 
 insert into tap (zeile) select is(
@@ -515,6 +529,36 @@ begin
   insert into befund values ('bernd', code);
 end
 $bernd$;
+
+do $ohne_kennung$
+declare code text;
+begin
+  -- Annas Ansprueche ausdruecklich neu setzen: Der DO-Block davor hat sie auf
+  -- Bernd gestellt, und set_config(..., true) gilt fuer die ganze Transaktion.
+  -- Ohne diese Zeile praefte der Fall SK001 statt SK014 — gruen aus dem
+  -- falschen Grund.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select id::text from auth.users
+                               where email = 'anna.tresen@example.org'),
+                      'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform public.kassieren(
+      null,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":1}]'::jsonb,
+      now() - interval '1 minute');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('ohne_kennung', code);
+end
+$ohne_kennung$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'ohne_kennung'), 'SK014',
+  'ein Aufruf ohne Bonkennung meldet SK014 und nicht ein rohes 23502 — die Kennung traegt die ganze Idempotenz');
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'bernd'), 'SK001',
