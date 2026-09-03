@@ -1,0 +1,130 @@
+name: Datenbanktests
+
+# NUR VON HAND, ausdruecklich kein Cron und kein Trigger an Pull Requests.
+#
+# Das Dev-Projekt bekommt keinen Wachhalte-Ping und darf pausieren (N-12). Ein
+# geplanter Lauf gegen eine schlafende Datenbank scheitert mit einem
+# Verbindungsfehler, der wie ein Testfehlschlag aussieht — und ein Workflow, der
+# regelmaessig aus Infrastrukturgruenden rot ist, wird nach der dritten Woche
+# nicht mehr gelesen. Dann ist er schlimmer als keiner.
+#
+# WANN AUSLOESEN: vor jedem Push von Migrationen nach prod und vor jedem Merge,
+# der SQL beruehrt. Das steht so im Runbook, Abschnitt "Eine Etappe nach prod
+# bringen".
+#
+# WAS ER BRAUCHT (einmalig einzurichten, siehe Runbook):
+#   Secret   SUPABASE_ACCESS_TOKEN      Personal Access Token (sbp_…)
+#   Variable SUPABASE_DEV_PROJECT_REF   Projektkennung von scheunenkasse-dev
+#
+# Die Projektkennung ist kein Geheimnis — sie steht in jeder API-URL — und
+# gehoert deshalb in eine Variable und nicht in ein Secret. Der Token dagegen
+# oeffnet das ganze Konto.
+on:
+  workflow_dispatch:
+    inputs:
+      abbild:
+        description: 'Strukturabbild als Artefakt ablegen (vor einem Deploy sinnvoll)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Die Testdateien verwenden feste Kennungen. Zwei gleichzeitige Laeufe wuerden
+# einander an den eindeutigen Indizes stoeren — nicht gefaehrlich, weil jede
+# Datei zurueckrollt, aber verwirrend. Deshalb strikt nacheinander, und
+# ausdruecklich OHNE cancel-in-progress: Ein halb abgebrochener Lauf gegen eine
+# Datenbank ist kein Zustand, den man sich wuenscht.
+concurrency:
+  group: datenbanktests
+  cancel-in-progress: false
+
+jobs:
+  pgtap:
+    name: pgTAP gegen dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Ueber env: gesetzt und von der Shell gelesen, NICHT per ${{ }} in die
+      # Kommandozeile interpoliert — dieselbe Regel wie in smoke.yml.
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      DEV_PROJECT_REF: ${{ vars.SUPABASE_DEV_PROJECT_REF }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Node einrichten
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Abhaengigkeiten installieren
+        run: npm ci
+
+      # Frueh und mit klarer Meldung scheitern, statt spaeter mit einem
+      # Verbindungsfehler, den niemand deutet.
+      - name: Zugangsdaten pruefen
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::Secret SUPABASE_ACCESS_TOKEN fehlt. Siehe docs/runbook.md."
+            exit 1
+          fi
+          if [ -z "$DEV_PROJECT_REF" ]; then
+            echo "::error::Variable SUPABASE_DEV_PROJECT_REF fehlt. Siehe docs/runbook.md."
+            exit 1
+          fi
+
+      # `supabase link` ist der vorgesehene Weg. Er legt supabase/.temp/project-ref
+      # an, und genau diese Datei liest `--linked`. Der Ordner ist von Git
+      # ignoriert, im Checkout gibt es ihn also nicht.
+      #
+      # </dev/null erzwingt den nicht-interaktiven Lauf: link fragt sonst nach
+      # dem Datenbankpasswort, das hier weder vorliegt noch gebraucht wird —
+      # `db query` spricht die Management-API und legt sich ihre Login-Rolle
+      # selbst an.
+      #
+      # Der Nachbau der Datei ist ein bewusster Rueckfall, kein Trick: Sollte
+      # link in einer kuenftigen CLI-Fassung ohne Passwort abbrechen, soll der
+      # Lauf trotzdem tragen. Dass er dann greift, sieht man im Protokoll.
+      - name: Dev-Projekt verknuepfen
+        run: |
+          npx --yes supabase@latest link --project-ref "$DEV_PROJECT_REF" </dev/null || true
+          if [ ! -s supabase/.temp/project-ref ]; then
+            echo "link hat keine Projektkennung hinterlegt — Rueckfall auf die Datei."
+            mkdir -p supabase/.temp
+            printf '%s' "$DEV_PROJECT_REF" > supabase/.temp/project-ref
+          fi
+
+      # Der Laeufer prueft selbst vorab, ob die Datenbank antwortet, und
+      # unterscheidet das mit Rueckgabewert 3 von einem Testfehlschlag. Genau
+      # diese Unterscheidung fehlte, als der Plan Cron ausgeschlossen hat.
+      - name: pgTAP
+        id: pgtap
+        run: |
+          set +e
+          npm run test:db
+          code=$?
+          set -e
+          if [ "$code" = "3" ]; then
+            echo "::error::Das Dev-Projekt antwortet nicht — vermutlich pausiert. Im Dashboard aufwecken und erneut auslösen."
+          fi
+          exit "$code"
+
+      # Vor einem Deploy das eigentlich Interessante: Womit vergleicht man
+      # hinterher prod? Das Abbild wird als Artefakt abgelegt, damit es nach dem
+      # Push zur Hand ist.
+      - name: Strukturabbild und Abgleich
+        if: ${{ inputs.abbild }}
+        run: |
+          npm run db:abbild --silent > abbild-dev.txt
+          wc -l abbild-dev.txt
+          npm run db:abgleich --silent -- abbild-dev.txt
+
+      - name: Abbild ablegen
+        if: ${{ inputs.abbild }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: abbild-dev
+          path: abbild-dev.txt
+          retention-days: 30

@@ -1,0 +1,12 @@
+-- Vorabpruefung fuer scripts/db-test.mjs und die Werkstattlaeufe.
+--
+-- Sie beantwortet genau eine Frage: Antwortet die Datenbank ueberhaupt? Das
+-- Dev-Projekt bekommt keinen Wachhalte-Ping und darf pausieren (Umsetzungsplan,
+-- N-12). Laeuft die pgTAP-Suite gegen ein pausiertes Projekt, scheitern alle
+-- zehn Dateien mit einem Verbindungsfehler — und das sieht aus wie zehn
+-- kaputte Tests. Genau diese Verwechslung ist der Grund, warum der Plan die
+-- Suite als workflow_dispatch und nicht als Cron vorsieht.
+--
+-- Die Spaltenbezeichnung `tap` ist Absicht: Der Laeufer liest jede Antwort
+-- ueber dieselbe Spalte.
+select 'erreichbar' as tap;

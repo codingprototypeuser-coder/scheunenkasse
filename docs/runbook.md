@@ -200,6 +200,25 @@ Rechte, Vorgaberechte, Realtime und die Aussaat. Die Abfrage steht in
 
 Alles andere im `diff` ist erklärungsbedürftig, bevor jemand kassiert.
 
+#### Der Workflow „Datenbanktests"
+
+`.github/workflows/db-tests.yml` fährt dieselbe Suite in einem frischen
+Checkout und legt auf Wunsch das Strukturabbild als Artefakt ab. Auslösung
+**nur von Hand** (*Actions > Datenbanktests > Run workflow*) — ausdrücklich kein
+Cron und kein Trigger an Pull Requests: Das Dev-Projekt darf pausieren, und ein
+Workflow, der regelmäßig aus Infrastrukturgründen rot ist, wird nach der dritten
+Woche nicht mehr gelesen. Dann ist er schlimmer als keiner.
+
+Auszulösen ist er **vor jedem Push von Migrationen nach prod** und vor jedem
+Merge, der SQL berührt. Was er gegenüber dem lokalen Lauf beiträgt: einen
+sauberen Checkout — er merkt, wenn eine Datei nur lokal existiert — und einen
+Nachweis, den man verlinken kann.
+
+Meldet er „Das Dev-Projekt antwortet nicht", ist es pausiert; im Dashboard
+aufwecken und erneut auslösen. `npm run test:db` unterscheidet das selbst und
+gibt dafür den Rückgabewert **3** zurück (0 grün, 1 Tests gescheitert, 2 Aufruf
+unvollständig). Die Vorabprüfung dafür ist `supabase/erreichbar.sql`.
+
 `db:abgleich` beantwortet die andere Frage: Steht in der Datenbank etwas, das
 keine Migration angelegt hat — also hat jemand am Dashboard nachgeholfen? Er
 vergleicht **Namen**, nicht Definitionen; für die Definitionen ist der `diff`
@@ -374,6 +393,7 @@ Variables*):
 | --- | --- |
 | `SCHEUNENKASSE_URL` | Live-URL der Netlify-Site |
 | `SUPABASE_URL` | URL des **Prod**-Projekts |
+| `SUPABASE_DEV_PROJECT_REF` | Projektkennung von `scheunenkasse-dev` (20 Zeichen, steht in der API-URL) |
 
 Repository-**Secrets**:
 
@@ -381,6 +401,12 @@ Repository-**Secrets**:
 | --- | --- |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable-Key des Prod-Projekts (`sb_publishable_...`) |
 | `SUPABASE_DB_URL` | Verbindungszeichenkette des Prod-Projekts (fuer die Sicherung) |
+| `SUPABASE_ACCESS_TOKEN` | Personal Access Token (`sbp_...`) fuer den Workflow „Datenbanktests" |
+
+Die Projektkennung ist kein Geheimnis — sie steht in jeder API-URL — und gehoert
+deshalb in eine Variable. Der Personal Access Token dagegen oeffnet das ganze
+Supabase-Konto und ist das wertvollste Geheimnis dieses Repositorys; er
+gehoert in kein Log und in keine Kommandozeile.
 
 Der Publishable-Key ist zwar oeffentlich — er steht ohnehin im ausgelieferten Bundle —,
 aber als Secret gefuehrt bleibt er aus Kommando-Echos heraus und laesst sich

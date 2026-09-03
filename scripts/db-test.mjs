@@ -101,6 +101,34 @@ function fahre(datei) {
   }
 }
 
+/**
+ * Vorabpruefung, bevor eine einzige Testdatei laeuft.
+ *
+ * Das Dev-Projekt darf pausieren — es bekommt keinen Wachhalte-Ping. Ohne
+ * diese Pruefung scheitern dann ALLE Dateien mit einem Verbindungsfehler, und
+ * die Ausgabe liest sich wie zehn kaputte Tests. Man sucht dann stundenlang an
+ * der falschen Stelle, waehrend die Datenbank schlicht schlaeft.
+ *
+ * Eigener Rueckgabewert 3, damit ein Automat den Unterschied ebenfalls sieht:
+ * 0 gruen, 1 Tests gescheitert, 2 Aufruf unvollstaendig, 3 Datenbank nicht
+ * erreichbar.
+ */
+const ERREICHBAR = 'supabase/erreichbar.sql'
+
+if (existsSync(ERREICHBAR)) {
+  const { tap, fehler } = fahre(ERREICHBAR)
+  if (fehler !== null || tap !== 'erreichbar') {
+    console.error('Die Datenbank antwortet nicht. Ist das Dev-Projekt pausiert?')
+    console.error('Im Dashboard aufwecken und erneut versuchen.')
+    console.error(`\nMeldung: ${fehler ?? `unerwartete Antwort: ${tap}`}`)
+    process.exit(3)
+  }
+} else {
+  console.error(`${ERREICHBAR} fehlt — ohne Vorabpruefung waere ein pausiertes`)
+  console.error('Projekt von zehn kaputten Tests nicht zu unterscheiden.')
+  process.exit(2)
+}
+
 const dateien = existsSync(TESTS)
   ? readdirSync(TESTS)
       .filter((n) => n.endsWith('.sql'))
