@@ -25,6 +25,7 @@ insert into kennung values
   ('bewegt',        '22222222-2222-4222-8222-000000000045'),
   ('geliefert',     '22222222-2222-4222-8222-000000000046'),
   ('gezaehlt',      '22222222-2222-4222-8222-000000000047'),
+  ('nie_gebucht',   '22222222-2222-4222-8222-000000000048'),
   ('lieferant',     '33333333-3333-4333-8333-000000000043'),
   ('standardliste', '44444444-4444-4444-8444-000000000001'),
   ('bon',           '88888888-8888-4888-8888-000000000043'),
@@ -34,10 +35,12 @@ insert into kennung values
 insert into public.kategorie (id, bezeichnung)
 values ((select id from kennung where name = 'kategorie'), 'zzz-test-Bier');
 
--- Fuenf Artikel: einer nie gebucht, und je einer fuer JEDE der vier Tabellen,
--- die die Ausnahme abfragt. Ohne die letzten drei liesse sich in
+-- Sechs Artikel: einer, der geloescht wird; je einer fuer JEDE der vier
+-- Tabellen, die die Ausnahme abfragt; und ein sechster, der nie gebucht und
+-- auch nie geloescht wird. Ohne die vier mittleren liesse sich in
 -- private.verweigere_aenderung() jede der drei uebrigen not-exists-Bedingungen
--- streichen, ohne dass die Suite rot wuerde (M1).
+-- streichen, ohne dass die Suite rot wuerde (M1); wozu der sechste da ist,
+-- steht bei der update-Zusicherung ganz unten.
 insert into public.artikel (id, bezeichnung, kategorie_id)
 values ((select id from kennung where name = 'unberuehrt'), 'zzz-test-Vertippt',
         (select id from kennung where name = 'kategorie')),
@@ -48,13 +51,16 @@ values ((select id from kennung where name = 'unberuehrt'), 'zzz-test-Vertippt',
        ((select id from kennung where name = 'geliefert'), 'zzz-test-Geliefert',
         (select id from kennung where name = 'kategorie')),
        ((select id from kennung where name = 'gezaehlt'), 'zzz-test-Gezaehlt',
+        (select id from kennung where name = 'kategorie')),
+       ((select id from kennung where name = 'nie_gebucht'), 'zzz-test-Nie gebucht',
         (select id from kennung where name = 'kategorie'));
 
 -- Alle bekommen einen Preis. Genau der machte den Artikel bisher unloeschbar.
 insert into public.preisliste_position (preisliste_id, artikel_id, preis_cent)
 select (select id from kennung where name = 'standardliste'), k.id, 350
   from kennung k
- where k.name in ('unberuehrt', 'verkauft', 'bewegt', 'geliefert', 'gezaehlt');
+ where k.name in ('unberuehrt', 'verkauft', 'bewegt', 'geliefert', 'gezaehlt',
+                  'nie_gebucht');
 
 create temporary table profil (name text primary key, id uuid);
 insert into profil
@@ -210,12 +216,42 @@ insert into tap (zeile) select throws_ok(
   'SK090', null,
   'und ein nur gezaehlter Artikel erst recht — inventur_position ist die vierte Tabelle (F-65)');
 
--- Die unbedingte Sperre bleibt unbedingt.
+-- --------------------------------------------------------------------------
+-- Die unbedingte Sperre bleibt unbedingt: update und truncate
+--
+-- ZWEI Artikel fuer das update, und der zweite ist der eigentliche Test.
+--
+-- Am GEBUCHTEN Artikel ist die Zusicherung schon durch die vier
+-- not-exists-Bedingungen gruen — sie unterscheidet dort gar nicht, worum es
+-- geht. Ein kuenftiger Patch, der die neue Ausnahme versehentlich auf update
+-- ausweitete
+--
+--     if tg_op in ('DELETE', 'UPDATE') and tg_table_name = 'preisliste_position'
+--       ... return coalesce(new, old);
+--
+-- wuerfe am gebuchten Artikel weiterhin SK090, weil die vier Bedingungen dort
+-- falsch sind, und bliebe unbemerkt.
+--
+-- Erst am NIE GEBUCHTEN Artikel, wo alle vier Bedingungen WAHR sind und die
+-- Ausnahme also greifen wuerde, haelt die Grenze "nur DELETE, nie UPDATE"
+-- ueberhaupt etwas fest. Genau an ihr haengt F-44: nie ueberschrieben ist eine
+-- ANDERE Aussage als nie geloescht.
+--
+-- Warum ein SECHSTER Artikel und nicht der unberuehrte: Der ist weiter oben
+-- geloescht worden, an ihm laesst sich danach nichts mehr pruefen.
+-- --------------------------------------------------------------------------
+
 insert into tap (zeile) select throws_ok(
   format($$update public.preisliste_position set preis_cent = 999 where artikel_id = %L$$,
          (select id from kennung where name = 'verkauft')),
   'SK090', null,
   'ueberschrieben wird ein Preis NIE — F-44 verlangt das, unabhaengig von Buchungen');
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.preisliste_position set preis_cent = 999 where artikel_id = %L$$,
+         (select id from kennung where name = 'nie_gebucht')),
+  'SK090', null,
+  'auch beim NIE gebuchten Artikel nicht — die Ausnahme gilt dem delete, nicht dem update (F-44)');
 
 insert into tap (zeile) select throws_ok(
   'truncate public.preisliste_position',
