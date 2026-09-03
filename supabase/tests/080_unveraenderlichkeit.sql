@@ -51,8 +51,8 @@ select 'anna', np.id from public.nutzer_profil np
 
 create temporary table erwartet (name text primary key);
 insert into erwartet values
-  ('bargeld_bewegung'), ('bestand_bewegung'), ('bon'), ('bon_position'),
-  ('inventur'), ('inventur_position'), ('kasseneroeffnung'),
+  ('bargeld_bewegung'), ('bestand_bewegung'), ('bestandskorrektur'), ('bon'),
+  ('bon_position'), ('inventur'), ('inventur_position'), ('kasseneroeffnung'),
   ('kassenabschluss'), ('kassenabschluss_korrektur'), ('kassenabschluss_zaehlung'),
   ('monatsabschluss'), ('preisliste_position'),
   ('wareneingang'), ('wareneingang_position');
@@ -66,7 +66,7 @@ insert into tap (zeile) select is(
     where pn.nspname = 'private' and p.proname = 'verweigere_aenderung'
       and not t.tgisinternal),
   (select array_agg(name order by name) from erwartet),
-  'genau die vierzehn Buchungstabellen tragen den Unveraenderlichkeitstrigger');
+  'genau die fuenfzehn Buchungstabellen tragen den Unveraenderlichkeitstrigger');
 
 -- artikel_bestand ist ausdruecklich NICHT dabei: Ein Zaehler, der sich nicht
 -- aendern darf, waere keiner.
