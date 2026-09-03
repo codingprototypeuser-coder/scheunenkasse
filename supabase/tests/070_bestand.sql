@@ -32,7 +32,8 @@ insert into kennung values
   ('standardliste', '44444444-4444-4444-8444-000000000001'),
   ('bon',           '88888888-8888-4888-8888-000000000001'),
   ('lieferant',     '33333333-3333-4333-8333-000000000001'),
-  ('eingang',       '99999999-9999-4999-8999-000000000001');
+  ('eingang',       '99999999-9999-4999-8999-000000000001'),
+  ('korrektur',     'cccccccc-cccc-4ccc-8ccc-000000000001');
 
 insert into public.kategorie (id, bezeichnung)
 values ((select id from kennung where name = 'kategorie'), 'zzz-test-Bier');
@@ -257,13 +258,31 @@ insert into tap (zeile) select lives_ok(
          (select id from profil where name = 'anna')),
   'mit Kommentar geht er durch');
 
+-- Kopfsatz NUR fuer den folgenden Test, keine Zierde: Seit Etappe 4 verlangt
+-- bestand_bewegung_beleg_passt_zum_typ fuer 'korrektur' ein gesetztes
+-- bestandskorrektur_id. Ohne diesen Kopf wuerde die Nullbewegung unten AN
+-- ZWEI Bedingungen zugleich scheitern (Beleg UND Richtung), der Test bliebe
+-- zwar gruen, aber nicht mehr aus dem hier behaupteten Grund — und eine
+-- kuenftige Lockerung von "menge <> 0" faerbte nichts mehr rot. Mit dem Kopf
+-- ist die Belegbedingung erfuellt, und NUR NOCH bestand_bewegung_richtung
+-- kann die Zeile abweisen. Das ist die tragende Tatsache des ganzen
+-- Bestandskorrektur-Entwurfs (siehe 20260904020000_bestandskorrektur.sql):
+-- eine Differenz von 0 erzeugt keine Zeile, deshalb kann kein Index die
+-- Idempotenz tragen, deshalb gibt es die Kopftabelle ueberhaupt.
+insert into public.bestandskorrektur (id, nutzer_id, kommentar)
+values ((select id from kennung where name = 'korrektur'),
+        (select id from profil where name = 'anna'),
+        'zzz-test-Nur fuer den Nullbewegungstest unten');
+
 insert into tap (zeile) select throws_ok(
-  format($$insert into public.bestand_bewegung (artikel_id, menge, typ, nutzer_id, kommentar)
-           values (%L, 0, 'korrektur', %L, 'Eine Buchung ueber nichts.')$$,
+  format($$insert into public.bestand_bewegung
+             (artikel_id, menge, typ, bestandskorrektur_id, nutzer_id, kommentar)
+           values (%L, 0, 'korrektur', %L, %L, 'Eine Buchung ueber nichts.')$$,
          (select id from kennung where name = 'artikel'),
+         (select id from kennung where name = 'korrektur'),
          (select id from profil where name = 'anna')),
   '23514', null,
-  'eine Bewegung ueber 0 wird abgewiesen — sie beschriebe nichts');
+  'eine Bewegung ueber 0 wird abgewiesen — sie beschriebe nichts (Beleg ist gueltig, nur die Richtung sticht)');
 
 -- ---------------------------------------------------------------------------
 -- Ein Artikel bleibt loeschbar, solange er keine Spur hinterlassen hat (F-34).

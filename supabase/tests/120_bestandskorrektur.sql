@@ -41,6 +41,10 @@ insert into tap (zeile) select has_column('public', 'bestand_bewegung', 'bestand
 insert into tap (zeile) select col_hasnt_default('public', 'bestandskorrektur', 'id',
   'bestandskorrektur.id hat KEINE Vorgabe — die Kennung kommt vom Geraet (N-04)');
 
+-- Auf den Umfang des Hausblocks aus 070_bestand.sql gezogen: DELETE, TRUNCATE
+-- und die anon-Zeile fehlten. Ohne sie waere
+-- `revoke all on table public.bestandskorrektur from anon, authenticated`
+-- (Migration) eine Behauptung ohne Zusicherung.
 do $rechte$
 declare r text;
 begin
@@ -52,6 +56,14 @@ begin
       not has_any_column_privilege('authenticated', 'public.bestandskorrektur', r),
       format('authenticated darf ihn NICHT %s — das macht die RPC', lower(r)));
   end loop;
+  foreach r in array array['DELETE', 'TRUNCATE'] loop
+    insert into tap (zeile) select ok(
+      not has_table_privilege('authenticated', 'public.bestandskorrektur', r),
+      format('authenticated darf ihn NICHT %s', lower(r)));
+  end loop;
+  insert into tap (zeile) select ok(
+    not has_any_column_privilege('anon', 'public.bestandskorrektur', 'SELECT'),
+    'anon sieht den Zaehlvorgang gar nicht');
   insert into tap (zeile) select ok(
     (select relrowsecurity from pg_class where oid = 'public.bestandskorrektur'::regclass),
     'RLS ist eingeschaltet');
@@ -201,6 +213,25 @@ reset role;
 insert into tap (zeile) select is(
   (select n from sicht where wer = 'anna'), 0::bigint,
   'ein Benutzer sieht den Zaehlvorgang nicht — Bestandskorrekturen sind Verwaltersache');
+
+-- Die zulassende Haelfte: Ohne sie waere die verneinende Zusicherung oben
+-- nicht wasserdicht — sie koennte aus dem falschen Grund gruen sein, naemlich
+-- weil private.aktuelle_rolle() NULL liefert (z. B. weil das JWT-Claim
+-- danebentrifft), statt weil die Policy die Rolle 'benutzer' tatsaechlich
+-- ausschliesst. Erst der Erfolgsfall zeigt, dass die Policy ueberhaupt
+-- greift. Dieselbe Anna wird dafuer in der laufenden Transaktion befoerdert
+-- (Muster aus 110_stammdaten_schreiben.sql:168-169).
+update public.nutzer_profil set rolle = 'verwalter'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+set local role authenticated;
+insert into sicht select 'anna_verwalterin', count(*) from public.bestandskorrektur
+ where id = '55555555-5555-4555-8555-000000000042';
+reset role;
+
+insert into tap (zeile) select is(
+  (select n from sicht where wer = 'anna_verwalterin'), 1::bigint,
+  'eine Verwalterin sieht denselben Zaehlvorgang — die Policy laesst sie durch');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
