@@ -24,6 +24,14 @@
 -- verschiedener Reihenfolge verklemmen sich; die Sortierung ist die ganze
 -- Vorbeugung.
 --
+-- Die Lesesperre greift, SOLANGE DIE BESTANDSZEILE EXISTIERT — auf nichts
+-- laesst sich keine Zeile sperren. Der Vorsorgezweig unten (`if not found`)
+-- hat deshalb keine, und zwei gleichzeitige Zaehlungen buechten dort beide die
+-- volle Menge. Das ist hingenommen und nicht uebersehen: Jeder Artikel bekommt
+-- seine Bestandszeile per Trigger, der Zweig ist ohne Handeingriff in der
+-- Datenbank unerreichbar. Ihn abzusichern hiesse, gegen einen Zustand zu
+-- bauen, den das Schema nicht zulaesst.
+--
 -- Fehlercodes: SK001, SK002, SK070 (Zaehlung unbrauchbar), SK071 (Artikel
 -- unbekannt).
 -- ---------------------------------------------------------------------------
@@ -103,7 +111,27 @@ begin
   -- Bon, wo zweimal Antippen die Menge erhoeht (F-11). Eine Zaehlliste mit
   -- einem Artikel in zwei Zeilen ist kein Bedienvorgang, sondern ein kaputter
   -- Client.
-  if (select count(distinct e ->> 'artikel_id') from jsonb_array_elements(p_zaehlungen) e)
+  --
+  -- GEZAEHLT WIRD AUF DEM GECASTETEN WERT UND NICHT AUF DEM ROHTEXT, und das
+  -- ist der Punkt dieser Anweisung. Die Musterpruefung darueber ist
+  -- FALLUNABHAENGIG (!~*), es passieren also …-0000007a und …-0000007A beide.
+  -- Als Text sind das zwei Werte: count(distinct) zaehlte 2 bei Laenge 2, SK070
+  -- feuerte nicht — und in der Schleife normalisierte ::uuid beide auf denselben
+  -- Artikel. Der Aufruf endete dann je nach Mengen im STILLEN ERFOLG (gleiche
+  -- Menge: die zweite Zeile liest per for update schon den neuen Bestand und
+  -- rechnet 0) oder in einem rohen englischen 23505 aus
+  -- bestand_bewegung_je_korrektur_und_artikel — beides statt des deutschen
+  -- Satzes, den diese Zeile zusagt.
+  --
+  -- public.kassieren macht dasselbe an derselben Stelle bereits richtig:
+  -- 20260903100000_rpc_kassieren.sql gruppiert mit `group by 1` ueber den
+  -- GECASTETEN Wert und ist dadurch konstruktionsbedingt immun. Zwei Funktionen
+  -- desselben Projekts duerfen dasselbe Teilproblem nicht verschieden loesen.
+  --
+  -- Der Cast ist hier sicher: Die Formpruefung steht in einer EIGENEN Anweisung
+  -- darueber und hat bereits zugesichert, dass jede Kennung dem UUID-Muster
+  -- entspricht.
+  if (select count(distinct (e ->> 'artikel_id')::uuid) from jsonb_array_elements(p_zaehlungen) e)
      <> jsonb_array_length(p_zaehlungen) then
     raise exception 'Ein Artikel steht zweimal in der Zählung.'
       using errcode = 'SK070';

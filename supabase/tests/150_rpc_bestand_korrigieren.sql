@@ -49,7 +49,7 @@
 --     01 Fall (a)   02 Fall (b)   03 Abweichung   04 Mehrere   05 Leerer Kasten
 --     06 Ohne Bestandszeile       07 Benutzer     08 Bernd     09 Unbekannt
 --     0a Admin      10/11/12 Kommentar kurz/lang/null
---     21..2b die Formfehler (siehe Tabelle formfall)
+--     21..2d die Formfehler (siehe Tabelle formfall)
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
@@ -785,6 +785,29 @@ insert into tap (zeile) select is(
 -- beide Differenzen 0, es entsteht keine einzige Bewegung, und der Index kommt
 -- nie zum Zug — der Aufruf meldete still Erfolg. Nur der Vergleich auf SK070
 -- faengt das.
+--
+-- WARUM ES `doppelt_schreibweise` ZUSAETZLICH BRAUCHT (Ruling R12): Der Fall
+-- darueber schickt zweimal DIESELBE kleingeschriebene Kennung — den faengt
+-- schon ein Vergleich auf dem Rohtext. Die Musterpruefung ist aber
+-- FALLUNABHAENGIG (!~*), also passieren …-0000007a und …-0000007A beide, und
+-- als Text sind das zwei verschiedene Werte. Ein count(distinct) auf dem
+-- Rohtext zaehlte 2 bei Laenge 2 und liesse die kaputte Liste durch; erst der
+-- Vergleich auf dem GECASTETEN Wert faengt sie. Gemessen: roh 2, gecastet 1.
+-- Ohne diese Zeile waere der Unterschied zwischen beiden Fassungen in der
+-- ganzen Suite unsichtbar.
+--
+-- WARUM `element_kein_objekt_gemischt` NEBEN `element_kein_objekt` STEHT: Das
+-- eine ist ein Feld, das NUR aus einem Nichtobjekt besteht, das andere eine
+-- gueltige Zeile MIT einem Nichtobjekt daneben — die Form, in der ein kaputter
+-- Client sie wirklich schickt. Beide belegen den Teilausdruck
+-- `jsonb_typeof(e) <> 'object'` allerdings NICHT: `->>` liefert auf jedem
+-- Nichtobjekt NULL statt eines Fehlers (gegen dev gemessen: Zahl, Feld,
+-- Zeichenkette, JSON-null — alle vier), damit greift immer schon
+-- `e ->> 'artikel_id' is null`. Der Teilausdruck ist semantisch UEBERFLUESSIG,
+-- so wie `p_artikel_id is null` in artikel_loeschen (dort ebenso vermerkt,
+-- 140_rpc_stammdaten.sql). Ein Test, zwei Wege, derselbe Ausgang — und die
+-- ausdrueckliche Typpruefung bleibt trotzdem stehen, weil sie die Absicht
+-- festhaelt und nicht von der Nachsicht eines Operators abhaengt.
 -- ---------------------------------------------------------------------------
 
 create temporary table formfall (nr integer primary key, schluessel text,
@@ -825,7 +848,14 @@ insert into formfall values
   (12, 'zu_viele', '66666666-6666-4666-8666-00000000002b',
    (select jsonb_agg(jsonb_build_object('artikel_id', gen_random_uuid(), 'menge', 1))
       from generate_series(1, 501)),
-   'eine Zaehlung ueber 501 Artikel meldet SK070 und nicht SK071 — die Laengenschranke spricht vor der Artikelpruefung');
+   'eine Zaehlung ueber 501 Artikel meldet SK070 und nicht SK071 — die Laengenschranke spricht vor der Artikelpruefung'),
+  (13, 'doppelt_schreibweise', '66666666-6666-4666-8666-00000000002c',
+   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4},
+     {"artikel_id":"22222222-2222-4222-8222-00000000007A","menge":4}]'::jsonb,
+   'derselbe Artikel in ZWEI SCHREIBWEISEN meldet ebenso SK070 — gezaehlt wird auf dem gecasteten Wert, nicht auf dem Rohtext'),
+  (14, 'element_kein_objekt_gemischt', '66666666-6666-4666-8666-00000000002d',
+   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4}, 42]'::jsonb,
+   'eine gueltige Zeile mit einem Nichtobjekt daneben meldet SK070 — eine halb brauchbare Liste ist unbrauchbar');
 
 do $formfehler$
 declare
