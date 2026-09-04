@@ -6,7 +6,7 @@ import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
-import { AppError, zuAppError } from '../../lib/errors'
+import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -36,15 +36,6 @@ interface Entwurf {
 
 /** Vorbelegung beim Anlegen, wie im Auftrag: aktiv. */
 const NEUER_ENTWURF: Entwurf = { name: '', kontakt: '', aktiv: true }
-
-/**
- * Der Satz, der angezeigt wird. Zur Begruendung, warum ein `AppError` NICHT
- * noch einmal durch `zuAppError` laufen darf, siehe die gleichnamige Funktion
- * in src/pages/verwaltung/Kategorien.tsx.
- */
-function anzeigeSatz(fehler: unknown): string {
-  return fehler instanceof AppError ? fehler.message : zuAppError(fehler).message
-}
 
 export function Lieferanten({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeLieferanten(client), [client])
@@ -106,7 +97,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
     } catch (fehler) {
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden.
-      setSpeicherFehler(anzeigeSatz(fehler))
+      setSpeicherFehler(zuAppError(fehler).message)
     } finally {
       setSpeichert(false)
     }
@@ -125,7 +116,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       // Die Rueckfrage schliesst auch im Fehlerfall: Der Satz gehoert neben
       // die Liste, die weiterhin dasteht, nicht hinter einen Dialog.
       setLoeschKandidat(null)
-      setLoeschFehler(anzeigeSatz(fehler))
+      setLoeschFehler(zuAppError(fehler).message)
     } finally {
       setLoescht(false)
     }
@@ -141,7 +132,24 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       </div>
 
       {loeschFehler !== null && (
-        <Hinweis art="fehler" titel="Der Lieferant wurde nicht gelöscht">
+        <Hinweis
+          art="fehler"
+          titel="Der Lieferant wurde nicht gelöscht"
+          // Einer der drei moeglichen Saetze lautet "Diesen Lieferanten gibt
+          // es nicht mehr. Bitte die Liste neu laden." — er
+          // verlangt eine Handlung, die es ohne diesen Knopf am
+          // Bildschirm gar nicht gaebe.
+          aktionen={
+            <Knopf
+              onClick={() => {
+                setLoeschFehler(null)
+                zustand.neuLaden()
+              }}
+            >
+              Liste neu laden
+            </Knopf>
+          }
+        >
           <p>{loeschFehler}</p>
         </Hinweis>
       )}
@@ -224,7 +232,13 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       <Dialog
         offen={entwurf !== null}
         titel={entwurf?.id === undefined ? 'Lieferant anlegen' : 'Lieferant bearbeiten'}
-        onSchliessen={() => setEntwurf(null)}
+        // Waehrend gespeichert wird, bleibt der Dialog stehen — auch bei
+        // Escape, das ueber das Ereignis 'cancel' hier ankommt. Sonst faende
+        // der Fehlersatz aus dem catch kein Element mehr, das ihn zeigt, und
+        // der Vorgang scheiterte still (CLAUDE.md: "Nie stilles Scheitern").
+        onSchliessen={() => {
+          if (!speichert) setEntwurf(null)
+        }}
       >
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
@@ -266,7 +280,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
-              <Knopf type="button" onClick={() => setEntwurf(null)}>
+              <Knopf type="button" disabled={speichert} onClick={() => setEntwurf(null)}>
                 Abbrechen
               </Knopf>
             </div>
@@ -277,7 +291,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       <Dialog
         offen={loeschKandidat !== null}
         titel={
-          loeschKandidat === null ? '' : `Lieferant „${loeschKandidat.name}" wirklich löschen?`
+          loeschKandidat === null ? '' : `Lieferant „${loeschKandidat.name}“ wirklich löschen?`
         }
         onSchliessen={() => setLoeschKandidat(null)}
       >

@@ -73,23 +73,23 @@ describe('Kategorien — Liste', () => {
 
 describe('Kategorien — Ladefehler', () => {
   it('zeigt den Satz des AppError und KEINE leere Tabelle', async () => {
-    // Der Fehler traegt einen SK-Code, weil nur solche Saetze zuAppError
-    // unveraendert durchlaufen — useAsync klassifiziert jeden Fehler ein
-    // zweites Mal. Fuer einen AppError ohne SK-Code ersetzt es den Satz durch
-    // den Ersatztext seiner Klasse; das ist ein gemessener Mangel in
-    // src/lib/errors.ts, nicht in dieser Seite (siehe Bericht zu Aufgabe 14).
-    // Mit SK-Code prueft dieser Fall genau das, was zugesichert ist: Die Seite
-    // zeigt fehler.message und keinen eigenen Wortlaut.
+    // Der Fehler ist einer, wie ihn ladeKategorien tatsaechlich wirft: ein
+    // AppError mit deutschem Satz, Klasse 'netz' und OHNE SK-Code. Seit
+    // Ruling R25 reicht zuAppError so einen Fehler unveraendert durch, und
+    // der Satz kommt genau so an der Seite an — vorher wurde er unterwegs
+    // durch "Der Vorgang wurde vom Server abgelehnt." ersetzt.
     vi.mocked(ladeKategorien).mockRejectedValue(
-      new AppError('Die Kategorien konnten nicht gelesen werden.', {
-        klasse: 'dauerhaft',
-        code: 'SK900',
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
       }),
     )
     baue()
 
     const meldung = await screen.findByRole('alert')
-    expect(meldung.textContent).toMatch(/Die Kategorien konnten nicht gelesen werden\./)
+    expect(meldung.textContent).toMatch(
+      /Keine Verbindung zum Server\. Bitte die Netzverbindung prüfen\./,
+    )
     // Die drei Zusicherungen, die eine Stoerung von "noch nichts angelegt"
     // unterscheiden. Ohne sie saehen beide Zustaende gleich aus.
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
@@ -103,7 +103,7 @@ describe('Kategorien — Loeschen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
 
-    expect(await screen.findByText('Kategorie „Bier" wirklich löschen?')).toBeDefined()
+    expect(await screen.findByText('Kategorie „Bier“ wirklich löschen?')).toBeDefined()
     expect(loescheKategorie).not.toHaveBeenCalled()
   })
 
@@ -111,11 +111,11 @@ describe('Kategorien — Loeschen', () => {
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier" wirklich löschen?')
+    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
 
     await waitFor(() =>
-      expect(screen.queryByText('Kategorie „Bier" wirklich löschen?')).toBeNull(),
+      expect(screen.queryByText('Kategorie „Bier“ wirklich löschen?')).toBeNull(),
     )
     expect(loescheKategorie).not.toHaveBeenCalled()
     expect(screen.getByText('Bier')).toBeDefined()
@@ -127,7 +127,7 @@ describe('Kategorien — Loeschen', () => {
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier" wirklich löschen?')
+    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     await waitFor(() => expect(loescheKategorie).toHaveBeenCalledWith(CLIENT, 'k-bier'))
@@ -144,7 +144,7 @@ describe('Kategorien — Loeschen', () => {
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier" wirklich löschen?')
+    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     const meldung = await screen.findByRole('alert')
@@ -222,5 +222,185 @@ describe('Kategorien — Anlegen und Aendern', () => {
     // Das Formular bleibt offen und behaelt die Eingabe — sonst muesste alles
     // noch einmal getippt werden.
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bier')
+  })
+})
+
+describe('Kategorien — Ladezustand und Wiederholen', () => {
+  it('sagt waehrend des Ladens, worauf gewartet wird', async () => {
+    // Eine leere Flaeche waehrend des Ladens ist laut CLAUDE.md ein Fehler:
+    // Niemand kann sie von "nichts gefunden" oder "kaputt" unterscheiden.
+    vi.mocked(ladeKategorien).mockReturnValue(new Promise(() => {}))
+    baue()
+
+    expect(await screen.findByText('Die Kategorien werden geladen …')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
+    vi.mocked(ladeKategorien).mockRejectedValue(
+      new AppError('Die Kategorien konnten nicht gelesen werden.', { klasse: 'netz' }),
+    )
+    baue()
+    await screen.findByRole('alert')
+
+    vi.mocked(ladeKategorien).mockResolvedValue([BIER])
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    expect(await screen.findByRole('table')).toBeDefined()
+    expect(ladeKategorien).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('Kategorien — der Dialog waehrend des Speicherns', () => {
+  it('laesst sich nicht schliessen, solange gespeichert wird — sonst faellt der Fehlersatz unter den Tisch', async () => {
+    // Der Ablauf, der ohne Sperre still scheitert: Der Dialog wird geschlossen,
+    // waehrend das Speichern laeuft; danach setzt der Rueckruf den Fehlersatz,
+    // aber es gibt kein Element mehr, das ihn zeigt. CLAUDE.md: "Nie stilles
+    // Scheitern."
+    let ablehnen: ((grund: unknown) => void) | undefined
+    vi.mocked(speichereKategorie).mockReturnValue(
+      new Promise((_, zurueckweisen) => {
+        ablehnen = zurueckweisen
+      }),
+    )
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    const abbrechen = screen.getByRole('button', { name: 'Abbrechen' })
+    await waitFor(() => expect(abbrechen.hasAttribute('disabled')).toBe(true))
+    fireEvent.click(abbrechen)
+
+    // Und ueber Escape ebenso wenig: Ein Browser loest auf einem modalen
+    // <dialog> das Ereignis 'cancel' aus, an dem Dialog.tsx haengt.
+    document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(screen.getByRole('dialog')).toBeDefined()
+
+    ablehnen?.(new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Diesen Namen gibt es schon\./)
+    // Und danach wieder bedienbar.
+    expect(screen.getByRole('button', { name: 'Abbrechen' }).hasAttribute('disabled')).toBe(false)
+  })
+})
+
+describe('Kategorien — Anlegen aus der gefuellten Liste, Schalter und Sortierung', () => {
+  it('legt auch ueber den Knopf "Neu" ohne Kennung an', async () => {
+    // Der Leerzustandsknopf und der Knopf in der Kopfzeile sind zwei
+    // verschiedene Elemente; nur einer von beiden war bisher gemessen.
+    await baueMitListe([BIER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+    fireEvent.change(await screen.findByLabelText('Bezeichnung'), {
+      target: { value: 'Limonade' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereKategorie).toHaveBeenCalled())
+    const werte = vi.mocked(speichereKategorie).mock.calls[0]?.[1]
+    expect(werte).not.toHaveProperty('id')
+    expect(werte).toEqual({ bezeichnung: 'Limonade', sortierung: 0, aktiv: true })
+  })
+
+  it('reicht ein ausgeschaltetes Aktiv als false durch', async () => {
+    // Eine Kategorie stillzulegen, ohne sie zu loeschen, ist der einzige Weg
+    // an Artikeln vorbei, die noch auf sie verweisen.
+    await baueMitListe([BIER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bier bearbeiten' }))
+    fireEvent.click(await screen.findByLabelText('Aktiv'))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereKategorie).toHaveBeenCalledWith(CLIENT, {
+        id: 'k-bier',
+        bezeichnung: 'Bier',
+        sortierung: 10,
+        aktiv: false,
+      }),
+    )
+  })
+
+  it('schickt die Sortierung als Zahl, nicht als Zeichenkette', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereKategorie).toHaveBeenCalledWith(CLIENT, {
+        bezeichnung: 'Limonade',
+        sortierung: 12,
+        aktiv: true,
+      }),
+    )
+  })
+
+  it('macht aus einem leeren Sortierfeld die Vorbelegung 0 statt NaN', async () => {
+    // Number.parseInt('') ist NaN, und NaN wuerde als JSON zu null werden —
+    // die Spalte ist not null, das ergaebe ein 23502 mit Ersatztext statt
+    // einer brauchbaren Zahl.
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereKategorie).toHaveBeenCalledWith(CLIENT, {
+        bezeichnung: 'Limonade',
+        sortierung: 0,
+        aktiv: true,
+      }),
+    )
+  })
+})
+
+describe('Kategorien — was nach dem Erfolg passiert', () => {
+  it('schliesst den Dialog nach erfolgreichem Anlegen', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('schliesst den Dialog nach erfolgreichem Bearbeiten', async () => {
+    await baueMitListe([BIER])
+    fireEvent.click(screen.getByRole('button', { name: 'Bier bearbeiten' }))
+    fireEvent.change(await screen.findByLabelText('Bezeichnung'), { target: { value: 'Bierchen' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('bietet nach einem gescheiterten Loeschen an, die Liste neu zu laden', async () => {
+    // Der Satz des Datenmoduls verlangt eine Handlung ("Bitte die Liste neu
+    // laden."). Ohne einen Knopf dafuer bliebe am Tresen nur, die ganze Seite
+    // neu zu laden — worauf niemand kommt.
+    vi.mocked(loescheKategorie).mockRejectedValue(
+      new AppError('Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.', {
+        klasse: 'dauerhaft',
+      }),
+    )
+    await baueMitListe([BIER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
+    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByRole('alert')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+
+    await waitFor(() => expect(ladeKategorien).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 })

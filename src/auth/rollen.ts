@@ -11,9 +11,13 @@ import type { Rolle } from '../data/nutzerProfil'
  * Kopfbereich (Ruling R19).
  *
  * Dieselbe Ordnung steckt ausserdem in der Datenbank:
- * `supabase/migrations/20260902150000_nutzer_profil.sql` legt das Enum
- * bewusst in dieser Reihenfolge an, und vier dortige Guards vergleichen mit
- * `v_rolle < 'verwalter'`. Das ist keine dritte, unabhaengige Fassung,
+ * `supabase/migrations/20260902150000_nutzer_profil.sql:31` legt das Enum
+ * bewusst in dieser Reihenfolge an, und vier Guards in DREI ANDEREN
+ * Migrationen vergleichen mit `v_rolle < 'verwalter'` —
+ * `20260904040000_rpc_stammdaten.sql:60` und `:177`,
+ * `20260904050000_rpc_artikel_loeschen.sql:36`,
+ * `20260904060000_rpc_bestand_korrigieren.sql:65` (am 04.09.2026 einzeln
+ * nachgesehen). Das ist keine dritte, unabhaengige Fassung,
  * sondern die eigentliche Sicherheitsgrenze (siehe CLAUDE.md — "kein
  * vertrauenswuerdiger Code ausserhalb der Datenbank"); RANG hier ist die
  * Bequemlichkeits-Kopie fuer die Oberflaeche, und beide muessten bei einer

@@ -6,7 +6,7 @@ import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeKategorien, loescheKategorie, speichereKategorie } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
-import { AppError, zuAppError } from '../../lib/errors'
+import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -42,21 +42,6 @@ interface Entwurf {
 
 /** Vorbelegung beim Anlegen, wie im Auftrag: aktiv, Sortierung 0. */
 const NEUER_ENTWURF: Entwurf = { bezeichnung: '', sortierung: '0', aktiv: true }
-
-/**
- * Der Satz, der angezeigt wird.
- *
- * Ein `AppError` traegt seinen deutschen Satz bereits — er wurde in Aufgabe 11
- * an der Aufrufstelle im Datenmodul gewaehlt. Er darf NICHT noch einmal durch
- * `zuAppError` laufen: Das klassifiziert erneut und ersetzt den Wortlaut durch
- * den Ersatztext der Klasse, aus "Zu dieser Kategorie gehören noch Artikel"
- * wuerde also "Der Vorgang wurde vom Server abgelehnt". Nachgemessen mit einer
- * Probe am 04.09.2026. Nur was KEIN AppError ist, geht durch `zuAppError` —
- * damit kein englischer Rohtext am Tresen landet.
- */
-function anzeigeSatz(fehler: unknown): string {
-  return fehler instanceof AppError ? fehler.message : zuAppError(fehler).message
-}
 
 export function Kategorien({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeKategorien(client), [client])
@@ -119,7 +104,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
     } catch (fehler) {
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden.
-      setSpeicherFehler(anzeigeSatz(fehler))
+      setSpeicherFehler(zuAppError(fehler).message)
     } finally {
       setSpeichert(false)
     }
@@ -138,7 +123,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
       // Die Rueckfrage schliesst auch im Fehlerfall: Der Satz gehoert neben
       // die Liste, die weiterhin dasteht, nicht hinter einen Dialog.
       setLoeschKandidat(null)
-      setLoeschFehler(anzeigeSatz(fehler))
+      setLoeschFehler(zuAppError(fehler).message)
     } finally {
       setLoescht(false)
     }
@@ -154,7 +139,24 @@ export function Kategorien({ client }: { client: Kassenclient }) {
       </div>
 
       {loeschFehler !== null && (
-        <Hinweis art="fehler" titel="Die Kategorie wurde nicht gelöscht">
+        <Hinweis
+          art="fehler"
+          titel="Die Kategorie wurde nicht gelöscht"
+          // Einer der drei moeglichen Saetze lautet "Diese Kategorie gibt es
+          // nicht mehr. Bitte die Liste neu laden." — er
+          // verlangt eine Handlung, die es ohne diesen Knopf am
+          // Bildschirm gar nicht gaebe.
+          aktionen={
+            <Knopf
+              onClick={() => {
+                setLoeschFehler(null)
+                zustand.neuLaden()
+              }}
+            >
+              Liste neu laden
+            </Knopf>
+          }
+        >
           <p>{loeschFehler}</p>
         </Hinweis>
       )}
@@ -237,7 +239,13 @@ export function Kategorien({ client }: { client: Kassenclient }) {
       <Dialog
         offen={entwurf !== null}
         titel={entwurf?.id === undefined ? 'Kategorie anlegen' : 'Kategorie bearbeiten'}
-        onSchliessen={() => setEntwurf(null)}
+        // Waehrend gespeichert wird, bleibt der Dialog stehen — auch bei
+        // Escape, das ueber das Ereignis 'cancel' hier ankommt. Sonst faende
+        // der Fehlersatz aus dem catch kein Element mehr, das ihn zeigt, und
+        // der Vorgang scheiterte still (CLAUDE.md: "Nie stilles Scheitern").
+        onSchliessen={() => {
+          if (!speichert) setEntwurf(null)
+        }}
       >
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
@@ -285,7 +293,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
-              <Knopf type="button" onClick={() => setEntwurf(null)}>
+              <Knopf type="button" disabled={speichert} onClick={() => setEntwurf(null)}>
                 Abbrechen
               </Knopf>
             </div>
@@ -298,7 +306,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         titel={
           loeschKandidat === null
             ? ''
-            : `Kategorie „${loeschKandidat.bezeichnung}" wirklich löschen?`
+            : `Kategorie „${loeschKandidat.bezeichnung}“ wirklich löschen?`
         }
         onSchliessen={() => setLoeschKandidat(null)}
       >

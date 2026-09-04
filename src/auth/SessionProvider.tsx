@@ -126,12 +126,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       })
       .catch((fehler: unknown) => {
         // ladeNutzerProfil liefert bereits einen AppError mit deutschem Satz
-        // und richtiger Klasse. Ihn ein zweites Mal durch zuAppError zu
-        // schicken wuerde beides zerstoeren: ohne Status faellt jede Ursache
-        // auf 'dauerhaft' und den Ersatztext "Der Vorgang wurde vom Server
-        // abgelehnt." — aus "Bitte die Netzverbindung pruefen" wird also eine
-        // Meldung, die in die Irre fuehrt. zuAppError bleibt nur fuer den
-        // Fall, dass hier ein Programmfehler ankommt.
+        // und richtiger Klasse; zuAppError bleibt fuer den Fall, dass hier ein
+        // Programmfehler ankommt.
+        //
+        // Diese Fallunterscheidung ist seit Ruling R25 DOPPELT: zuAppError
+        // reicht einen fertigen AppError inzwischen selbst unveraendert durch
+        // (src/lib/errors.ts). Sie bleibt trotzdem stehen — sie schadet
+        // nicht, und sie sagt an der Aufrufstelle, dass hier zwei
+        // verschiedene Dinge ankommen koennen. Der urspruengliche Grund war
+        // genau der Mangel, den R25 behoben hat: Ohne Status rechnete
+        // zuAppError die Klasse neu und ersetzte den Satz durch den
+        // Ersatztext, aus "Bitte die Netzverbindung pruefen" wurde "Der
+        // Vorgang wurde vom Server abgelehnt."
         if (gueltig) {
           const uebersetzt = fehler instanceof AppError ? fehler : zuAppError(fehler)
           setProfilErgebnis({ schluessel, stand: { art: 'fehler', fehler: uebersetzt } })
