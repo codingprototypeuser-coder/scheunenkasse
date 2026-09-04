@@ -22,83 +22,36 @@
  * deshalb in einer temporaeren Tabelle und gibt sie am Ende in einem Rutsch
  * aus. Die Vorlage steht in supabase/tests/README.md.
  *
+ * Aufruf und Auswertung der CLI stehen in db-query.mjs — dort auch, warum das
+ * Ausgabeformat ausdruecklich verlangt wird und welche zwei Formen es hat.
+ *
  * Aufruf: npm run test:db
  */
 
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { frageAb, token } from './db-query.mjs'
 
 const TESTS = 'supabase/tests'
 
-/**
- * Der Token kommt aus der Umgebung (so im CI) oder ersatzweise aus
- * ae_localdocs/ (so lokal; der Ordner ist von Git ignoriert). Er wird nur in
- * die Umgebung des Kindprozesses gelegt — nie in die Kommandozeile, wo ihn
- * jedes `ps` mitlesen koennte, und nie in die Ausgabe.
- */
-function token() {
-  if (process.env.SUPABASE_ACCESS_TOKEN) return process.env.SUPABASE_ACCESS_TOKEN
-  const datei = 'ae_localdocs/superbase-token'
-  if (existsSync(datei)) return readFileSync(datei, 'utf8').trim()
-  console.error(
-    'SUPABASE_ACCESS_TOKEN ist nicht gesetzt und ae_localdocs/superbase-token ' +
-      'fehlt. Ohne Token kann der Läufer die Datenbank nicht erreichen.',
-  )
+// Ohne Token geht nichts — frueh und mit Rueckgabewert 2 (Aufruf
+// unvollstaendig), bevor eine einzige Datei laeuft.
+try {
+  token()
+} catch (f) {
+  console.error(f.message)
   process.exit(2)
 }
 
+/**
+ * Fuehrt eine Testdatei aus. Die letzte Anweisung jeder Datei liefert genau
+ * eine Spalte 'tap'; alles andere ueberlaesst diese Funktion db-query.mjs.
+ */
 function fahre(datei) {
-  const ergebnis = spawnSync(
-    'npx',
-    ['--yes', 'supabase@latest', 'db', 'query', '--linked', '--file', datei],
-    {
-      env: { ...process.env, SUPABASE_ACCESS_TOKEN: token() },
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  )
-
-  // Nur stdout parsen. Auf stderr schreibt die CLI ihr "Initialising login
-  // role..." — haengt man beides aneinander, steht hinter dem JSON noch Text
-  // und JSON.parse scheitert. Das hat einen vollstaendig gruenen Lauf als
-  // Fehlschlag gemeldet.
-  // Der Kindprozess selbst kann scheitern, ohne dass etwas Verwertbares nach
-  // stdout kommt — dann darf der Lauf nicht als gruen durchgehen.
-  if (ergebnis.error) {
-    return { tap: null, fehler: `Aufruf gescheitert: ${ergebnis.error.message}` }
-  }
-
-  const aus = ergebnis.stdout ?? ''
-  const rand = ergebnis.stderr ?? ''
-  const start = aus.indexOf('{')
-  if (start < 0) {
-    return { tap: null, fehler: (aus + rand).trim() || 'keine Ausgabe' }
-  }
-
-  try {
-    const geparst = JSON.parse(aus.slice(start))
-    if (geparst._tag === 'Error') {
-      // Die Meldung der Datenbank steckt als JSON-Text in der Meldung der CLI.
-      // Ungeschaelt liest sie sich als Backslash-Wueste.
-      const roh = geparst.error?.message ?? JSON.stringify(geparst.error)
-      const inner = /\{[\s\S]*\}/.exec(roh)
-      let text = roh
-      if (inner) {
-        try {
-          text = JSON.parse(inner[0]).message ?? roh
-        } catch {
-          text = roh
-        }
-      }
-      return { tap: null, fehler: text.trim() }
-    }
-    // Die letzte Anweisung jeder Testdatei liefert genau eine Spalte 'tap'.
-    const zeilen = (geparst.rows ?? []).map((r) => r.tap).filter(Boolean)
-    return { tap: zeilen.join('\n'), fehler: null }
-  } catch (f) {
-    return { tap: null, fehler: `Ausgabe nicht lesbar (${String(f)}): ${aus.slice(-400).trim()}` }
-  }
+  const { rows, fehler } = frageAb(datei)
+  if (fehler !== null) return { tap: null, fehler }
+  const zeilen = rows.map((r) => r.tap).filter(Boolean)
+  return { tap: zeilen.join('\n'), fehler: null }
 }
 
 /**

@@ -19,22 +19,21 @@
  *
  * Der Token kommt aus der Umgebung oder ersatzweise aus ae_localdocs/ und wird
  * nur in die Umgebung des Kindprozesses gelegt — nie in die Kommandozeile, wo
- * ihn jedes `ps` mitlaese, und nie in die Ausgabe.
+ * ihn jedes `ps` mitlaese, und nie in die Ausgabe. Aufruf und Auswertung der
+ * CLI stehen in db-query.mjs — dort auch, warum das Ausgabeformat
+ * ausdruecklich verlangt wird.
  */
 
-import { readFileSync, existsSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { frageAb, token } from './db-query.mjs'
 
 const ABFRAGE = 'supabase/abbild.sql'
 
-function token() {
-  if (process.env.SUPABASE_ACCESS_TOKEN) return process.env.SUPABASE_ACCESS_TOKEN
-  const datei = 'ae_localdocs/superbase-token'
-  if (existsSync(datei)) return readFileSync(datei, 'utf8').trim()
-  console.error(
-    'SUPABASE_ACCESS_TOKEN ist nicht gesetzt und ae_localdocs/superbase-token ' +
-      'fehlt. Ohne Token kann der Läufer die Datenbank nicht erreichen.',
-  )
+// Ohne Token geht nichts — frueh und mit Rueckgabewert 2, wie in db-test.mjs.
+try {
+  token()
+} catch (f) {
+  console.error(f.message)
   process.exit(2)
 }
 
@@ -43,55 +42,13 @@ if (!existsSync(ABFRAGE)) {
   process.exit(2)
 }
 
-const ergebnis = spawnSync(
-  'npx',
-  ['--yes', 'supabase@latest', 'db', 'query', '--linked', '--file', ABFRAGE],
-  {
-    env: { ...process.env, SUPABASE_ACCESS_TOKEN: token() },
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  },
-)
-
-if (ergebnis.error) {
-  console.error(`Aufruf gescheitert: ${ergebnis.error.message}`)
+const { rows, fehler } = frageAb(ABFRAGE)
+if (fehler !== null) {
+  console.error(fehler)
   process.exit(1)
 }
 
-// Nur stdout parsen: Auf stderr schreibt die CLI ihr "Initialising login
-// role..." — haengt man beides aneinander, steht hinter dem JSON noch Text und
-// JSON.parse scheitert.
-const aus = ergebnis.stdout ?? ''
-const start = aus.indexOf('{')
-if (start < 0) {
-  console.error((aus + (ergebnis.stderr ?? '')).trim() || 'keine Ausgabe')
-  process.exit(1)
-}
-
-let geparst
-try {
-  geparst = JSON.parse(aus.slice(start))
-} catch (f) {
-  console.error(`Ausgabe nicht lesbar (${String(f)}): ${aus.slice(-400).trim()}`)
-  process.exit(1)
-}
-
-if (geparst._tag === 'Error') {
-  const roh = geparst.error?.message ?? JSON.stringify(geparst.error)
-  const inner = /\{[\s\S]*\}/.exec(roh)
-  let text = roh
-  if (inner) {
-    try {
-      text = JSON.parse(inner[0]).message ?? roh
-    } catch {
-      text = roh
-    }
-  }
-  console.error(text.trim())
-  process.exit(1)
-}
-
-const abbild = (geparst.rows ?? [])[0]?.abbild
+const abbild = rows[0]?.abbild
 
 // Ein leeres Abbild ist ein Fehlschlag, kein leeres Schema. Sonst faerbt genau
 // der gefaehrlichste Fall die Pruefung gruen: Die CLI aendert ihre Ausgabeform,

@@ -109,6 +109,13 @@ Laeufer in `scripts/db-test.mjs` fuehrt jede Datei aus `supabase/tests/` ueber
 `supabase db query --linked` aus und wertet die TAP-Ausgabe aus. Die Form der
 Testdateien und die Rollensimulation stehen in `supabase/tests/README.md`.
 
+Der Läufer verlangt von der CLI ausdrücklich JSON (`--output-format json`).
+Ohne diese Angabe gibt sie eine Texttabelle aus, sobald sie an der Umgebung
+keinen KI-Agenten erkennt — auf einem normalen Terminal also immer, und im
+Workflow. So endete der erste Lauf des Workflows am 04.09.2026 mit „Die
+Datenbank ist nicht erreichbar", während sie längst geantwortet hatte. Die
+beiden Antwortformen, die trotzdem bleiben, beschreibt `scripts/db-query.mjs`.
+
 `pgtap` ist in **dev** installiert, als einmaliger Handgriff und ausdruecklich
 nicht als Migration (in prod hat es nichts zu suchen):
 
