@@ -72,6 +72,17 @@ an, damit `npm test` des anderen Umsetzers nie eine halb geschriebene Datei sieh
 liest nur `src/**`). Zwei pgTAP-Läufe dürfen nie gleichzeitig laufen (feste Kennungen),
 deshalb 1 vor 2.
 
+**Ruling R65 (Werkzeugtests):** Aufgabe 3 testet mit `node:test` unter `scripts/` und einem
+eigenen Skript `test:tools`, nicht mit Vitest — damit sie parallel zu Aufgabe 1 laufen kann,
+ohne `vitest.config.ts` oder `src/` anzufassen. Kostet, wenn falsch: ein zweiter Testläufer
+im Repository.
+
+**Ruling R67 (Verfahren):** Zwei Umsetzer dürfen parallel im selben Baum arbeiten, wenn ihre
+Dateien disjunkt sind (1 und 3); jeder committet nur mit `git commit --only <eigene Dateien>`.
+Reviews: Aufgaben 1 und 2 über `review-db.workflow.js` (art `db`), 4 und 5 (art `ui`),
+Aufgabe 3 durch einen Einzelprüfer; nach jeder Fixrunde eine enge Nachprüfung. Kostet, wenn
+falsch: ein verlorener Commit, den `git reflog` kennt.
+
 ---
 
 ## Aufgabe 1: Sperren und Reihenfolge in `artikel_loeschen` und `bestand_korrigieren` (N2, N5)
@@ -93,7 +104,7 @@ Zählung unter neuer Kennung erneut ein und bucht die Differenzen ein zweites Ma
 die Gefahr, gegen die der Anker existiert. Zwischen Prüfung und Einfügen kann eine
 Löschung außerdem als rohes `23503` durchschlagen.
 
-**Die tragende Überlegung, die in die Migrationskommentare gehört:** Ein `insert` mit
+**Ruling R59 — die tragende Überlegung, die in die Migrationskommentare gehört:** Ein `insert` mit
 Fremdschlüssel nimmt `for key share` auf der referenzierten Artikelzeile. Der einzige
 Zeilensperrmodus, der mit `key share` in Konflikt steht, ist `for update`. Deshalb:
 
@@ -113,6 +124,14 @@ Zeilensperrmodus, der mit `key share` in Konflikt steht, ist `for update`. Desha
    Wiederholung antwortet dann `bereits_gebucht`, bevor irgendein Artikel geprüft wird,
    wie `kassieren` es macht. Eine Prüfung, die danach scheitert, rollt den Anker mit
    zurück — eine Exception verlässt die Funktion ohne Teilzustand.
+
+Kostet, wenn R59 falsch ist: zwei Migrationen, die eine dritte korrigiert.
+
+**Ruling R60 (Kehrseite von R59):** Der umgekehrte Wettlauf — ein Artikel wird gelöscht,
+während ein Verkauf mit ihm noch läuft — endet in `kassieren` als rohes `23503`. Er ist
+nicht Teil der Nachlese: Der Kassenclient in Etappe 5 muss „Artikel verschwunden" ebenso
+behandeln wie „Artikel ohne Preis" (N3/R54). Kostet, wenn falsch: ein rohes 23503 an der
+Kasse, bis Etappe 5 es fängt.
 
 ### Schritte
 
