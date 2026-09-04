@@ -1,0 +1,226 @@
+import type { Kassenclient } from '../lib/supabase'
+import { zuAppError } from '../lib/errors'
+
+/**
+ * Der Bestand, wie die Bestandsansicht (F-30) und die Zaehlmaske (F-31) ihn
+ * brauchen — die einzige Stelle der Anwendung, die public.artikel_bestand und
+ * die RPC public.bestand_korrigieren kennt.
+ *
+ * Der Client wird UEBERGEBEN und nicht importiert, aus demselben Grund wie in
+ * src/data/nutzerProfil.ts, src/data/kategorie.ts, src/data/lieferant.ts und
+ * src/data/artikel.ts ausgeschrieben: src/lib/supabase.ts wirft beim Auswerten
+ * des Moduls ohne Umgebungsvariablen, und ein gewoehnliches `import` zoege
+ * diesen Wurf in jeden Test dieser Datei. `import type` wird beim Uebersetzen
+ * restlos entfernt, wertet das Modul also nie aus.
+ *
+ * GELESEN WIRD VON artikel AUS, nicht von artikel_bestand aus. Der Bestand
+ * kommt als Einbettung dazu. Das kostet nichts und bringt zweierlei: Der
+ * Kategoriename und `aktiv` liegen damit schon auf derselben Zeile — `aktiv`
+ * braucht die Zaehlmaske (Aufgabe 17: "alle AKTIVEN Artikel"), und ein zweiter
+ * Ladeweg samt Join in der Seitenschicht waere genau die Sorte Aussage, die
+ * laut Entwurf in die Datenschicht gehoert.
+ *
+ * DIESELBE FALLE WIE IN artikel.ts: `artikel.einkaufspreis_cent` traegt kein
+ * Leserecht, fuer niemanden (20260903010000_stammdaten.sql:218-221 vergibt das
+ * Leserecht spaltenweise und laesst die Spalte aus). Ein `select('*')`
+ * scheiterte deshalb mit 42501, auch fuer eine Verwalterin. BESTAND_SPALTEN
+ * zaehlt die benoetigten Spalten einzeln auf; der Bestand selbst braucht die
+ * Spalte ohnehin nicht.
+ *
+ * DIE MARKIERUNGEN GEHOEREN HIERHER, nicht in die Komponente. "Unter
+ * Mindestbestand" (F-32) und "negativ" (F-35) sind Aussagen ueber den Artikel
+ * und keine Darstellungsentscheidung. Als Feld der Domaenenform sind sie ohne
+ * gerenderte Komponente pruefbar. WELCHE der beiden Markierungen die Seite
+ * zeigt, wenn beide zutreffen, entscheidet Aufgabe 16 — nicht diese Datei.
+ */
+
+/** Eine Zeile der Bestandsansicht, wie die Anwendung sie sieht. */
+export interface BestandZeile {
+  artikelId: string
+  bezeichnung: string
+  groesse: string | null
+  kategorieName: string
+  menge: number
+  mindestbestand: number
+  /** F-32: menge < mindestbestand. */
+  unterMindestbestand: boolean
+  /** F-35: menge < 0. Ein negativer Bestand ist immer auch unter Mindestbestand. */
+  negativ: boolean
+  /** Ruling R2: nur fuer die Zaehlmaske (Aufgabe 17). Aufgabe 16 laesst das Feld liegen. */
+  aktiv: boolean
+}
+
+/**
+ * Die Zeile, wie ladeBestand sie mit beiden Einbettungen liefert.
+ *
+ * `artikel_bestand` ist ein EINZELNES Objekt und kein Array: Die Beziehung ist
+ * eins-zu-eins (artikel_bestand.artikel_id ist zugleich Primaerschluessel und
+ * Fremdschluessel; `isOneToOne: true` in src/lib/database.types.ts). PostgREST
+ * liefert dafuer das Objekt selbst, nicht eine einelementige Liste — ein
+ * `[0]?.menge` liefe hier ins Leere. `kategorie` ist aus demselben Grund ein
+ * Objekt wie in src/data/artikel.ts.
+ */
+interface BestandRohzeile {
+  id: string
+  bezeichnung: string
+  groesse: string | null
+  mindestbestand: number
+  aktiv: boolean
+  kategorie: { bezeichnung: string } | null
+  artikel_bestand: { menge: number } | null
+}
+
+/**
+ * Spaltenliste einzeln, ohne Leerzeichen nach dem Komma (Form wie in
+ * artikel.ts, weil auch hier eingebettet wird) und ohne einkaufspreis_cent.
+ * `kategorie_id` fehlt bewusst: BestandZeile fuehrt keine Kategoriekennung,
+ * nur den Namen.
+ */
+const BESTAND_SPALTEN =
+  'id,bezeichnung,groesse,mindestbestand,aktiv,kategorie(bezeichnung),artikel_bestand(menge)'
+
+function zuBestandZeile(zeile: BestandRohzeile): BestandZeile {
+  // FEHLENDE EINBETTUNG HEISST 0, NICHT "UNBEKANNT". Der Bestand ist die Summe
+  // der Bewegungen, und keine Bewegung ist null Stueck — anders als beim
+  // Einstandspreis (artikel.ts), wo null "noch nie erfasst" bedeutet und
+  // deshalb nicht auf 0 gezogen werden darf.
+  //
+  // DASS EIN null HIER KEIN RECHTEPROBLEM VERDECKEN KANN, ist nachgeprueft und
+  // nicht angenommen: Ein Left-Join auf eine Tabelle, die die Rolle nicht
+  // lesen duerfte, lieferte still null, und eine 0 saehe dann aus wie ein
+  // leerer Kasten statt wie eine fehlende Berechtigung.
+  //   - 20260903070000_bestand.sql:261 nimmt authenticated erst alles,
+  //     :268-269 gibt `select (artikel_id, menge, geaendert_am)` zurueck —
+  //     `menge` ist also spaltenweise erlaubt.
+  //   - Policy artikel_bestand_lesen (ebd. :287-289) verlangt
+  //     `(select private.aktuelle_rolle()) is not null`, also jede Rolle mit
+  //     aktivem Profil, auch 'benutzer'.
+  //   - Policy artikel_lesen (20260903010000_stammdaten.sql:266-268) verlangt
+  //     GENAU DASSELBE Praedikat. Wer die artikel-Zeile ueberhaupt sieht, darf
+  //     damit auch ihre Bestandszeile lesen.
+  // Ein null aus der Einbettung kann deshalb nur eines heissen: die Zeile
+  // fehlt. Sie entsteht per Trigger beim Anlegen des Artikels; der Fall bleibt
+  // Vorsorge fuer einen Handeingriff in der Datenbank.
+  const menge = zeile.artikel_bestand?.menge ?? 0
+
+  return {
+    artikelId: zeile.id,
+    bezeichnung: zeile.bezeichnung,
+    groesse: zeile.groesse,
+    // Fehlende Einbettung -> leerer Name statt Absturz, wie in artikel.ts.
+    // Auch hier ist das reine Vorsorge und kein erwarteter Zustand: Policy
+    // kategorie_lesen (20260903010000_stammdaten.sql:248-250) traegt dasselbe
+    // Praedikat wie artikel_lesen.
+    kategorieName: zeile.kategorie?.bezeichnung ?? '',
+    menge,
+    mindestbestand: zeile.mindestbestand,
+    // Die Grenzen, und nur sie, sind der Inhalt der Tests: menge =
+    // mindestbestand ist NICHT unter Mindestbestand (deshalb `<` und nicht
+    // `<=`), menge = mindestbestand - 1 ist es. menge = 0 bei mindestbestand
+    // = 0 ist weder das eine noch das andere; menge = -1 ist beides, solange
+    // der Mindestbestand nicht negativ ist. Das ist kein Fehler, sondern folgt
+    // aus der Ordnung.
+    unterMindestbestand: menge < zeile.mindestbestand,
+    negativ: menge < 0,
+    aktiv: zeile.aktiv,
+  }
+}
+
+/**
+ * Der Bestand aller Artikel, alphabetisch nach Bezeichnung — dieselbe
+ * Reihenfolge wie ladeArtikel, damit die Verwaltung nicht zwei Ordnungen
+ * nebeneinander zeigt.
+ *
+ * KEIN FILTER AUF `aktiv` (Ruling R2). Aufgabe 16 zeigt den Bestand, Aufgabe
+ * 17 zaehlt nur aktive Artikel — beide filtern selbst. Ein Filter hier naehme
+ * der Bestandsansicht die deaktivierten Artikel, die durchaus noch Ware im
+ * Lager haben koennen.
+ */
+export async function ladeBestand(client: Kassenclient): Promise<BestandZeile[]> {
+  const { data, error, status } = await client
+    .from('artikel')
+    .select(BESTAND_SPALTEN)
+    .order('bezeichnung')
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return (data ?? []).map((zeile) => zuBestandZeile(zeile as unknown as BestandRohzeile))
+}
+
+/**
+ * Die Antwort von public.bestand_korrigieren, HIER von Hand gefuehrt.
+ *
+ * Der erzeugte Typ sagt an dieser Stelle nur `Returns: Json`
+ * (src/lib/database.types.ts): Der Typgenerator bildet die Form eines
+ * jsonb-Rueckgabewerts nicht ab, so wenig wie er Nullbarkeit an Funktionen
+ * abbildet (siehe EinkaufspreisZeile in src/data/artikel.ts). Die Form steht
+ * in 20260904060000_rpc_bestand_korrigieren.sql:156-161 (der
+ * Wiederholungsversuch) und :208-211 (der regulaere Ausgang) — beide Zweige
+ * bauen dieselben drei Schluessel.
+ *
+ * `vorgang_id` wird gelesen, aber nicht weitergereicht: Der Aufrufer hat die
+ * Kennung selbst erzeugt und kennt sie bereits.
+ */
+interface BestandKorrigierenAntwort {
+  vorgang_id: string
+  gebucht: number
+  bereits_gebucht: boolean
+}
+
+/**
+ * Eine gezaehlte Menge korrigieren (F-31), ueber die RPC bestand_korrigieren.
+ * Deckt Startbestand und spaetere Korrektur gleichermassen ab — fachlich ist
+ * der Startbestand eine Korrektur von 0 auf N.
+ *
+ * DIE SCHLUESSEL INNERHALB VON p_zaehlungen SIND snake_case. Die RPC liest
+ * `e ->> 'artikel_id'` und `e ->> 'menge'`; ein durchgereichtes `artikelId`
+ * faende sie nicht und antwortete mit SK070 ("Eine Zeile der Zählung ist
+ * unvollständig oder hat eine unzulässige Menge.") — richtig formuliert, aber
+ * fuer eine Verwalterin, die alles ausgefuellt hat, unerklaerlich. Die
+ * Uebersetzung camelCase -> snake_case findet deshalb hier statt und ist
+ * einzeln zugesichert.
+ *
+ * KEINE VORPRUEFUNG DER ZAEHLUNG IM CLIENT. Leere Liste, zu viele Zeilen,
+ * negative oder unsinnige Menge, doppelter Artikel, unbekannter Artikel — all
+ * das prueft die RPC selbst und antwortet mit einem deutschen, am Tresen
+ * verstaendlichen Satz (SK070/SK071), den zuAppError unveraendert durchreicht.
+ * Eine zweite Pruefung hier waere eine zweite Umsetzung derselben Regel, die
+ * beim ersten Nachziehen der Datenbank auseinanderliefe; ein vorgezogenes
+ * "wenn leer, dann nichts tun" waere zudem stilles Scheitern.
+ *
+ * DER KOMMENTAR GEHT NIE ALS null LOS. Die Bedingung
+ * bestandskorrektur_kommentar_gefuellt am Kopfsatz weist einen zu kurzen
+ * Kommentar mit 23514 ab — eine geprueft Ablehnung. `p_kommentar => null`
+ * ergibt dagegen 23502, eine rohe englische Not-Null-Verletzung ohne deutschen
+ * Satz; Aufgabe 6 hat diesen Unterschied per Zusicherung festgenagelt.
+ *
+ * Deshalb der schlichteste Weg: Der Parameter ist `string` und wird
+ * UNVERAENDERT durchgereicht. Er wird hier weder auf Laenge geprueft (das ist
+ * die Regel der Datenbank, siehe oben) noch bei leerem Text zu null
+ * normalisiert — genau diese Bequemlichkeit ("leer heisst doch nichts, dann
+ * schicken wir null") verwandelte die geprueft Ablehnung in die rohe. Der
+ * Typ `string` ist der Waechter zur Uebersetzungszeit (`strict` in
+ * tsconfig.app.json, typecheck im CI), die check-Bedingung der Waechter zur
+ * Laufzeit. Ein zusaetzlicher Laufzeitzweig gegen null waere ohne Typbruch
+ * nicht erreichbar und damit ungemessen.
+ */
+export async function korrigiereBestand(
+  client: Kassenclient,
+  vorgangId: string,
+  zaehlungen: { artikelId: string; menge: number }[],
+  kommentar: string,
+): Promise<{ gebucht: number; bereitsGebucht: boolean }> {
+  const { data, error, status } = await client.rpc('bestand_korrigieren', {
+    p_vorgang_id: vorgangId,
+    p_zaehlungen: zaehlungen.map((zaehlung) => ({
+      artikel_id: zaehlung.artikelId,
+      menge: zaehlung.menge,
+    })),
+    p_kommentar: kommentar,
+  })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const antwort = data as unknown as BestandKorrigierenAntwort
+  return { gebucht: antwort.gebucht, bereitsGebucht: antwort.bereits_gebucht }
+}
