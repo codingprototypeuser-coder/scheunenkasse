@@ -1139,9 +1139,17 @@ if v_rolle < 'verwalter' then
 end if;
 ```
 
-Die Reihenfolge trägt Bedeutung: Abschnitt 7.2 der Spezifikation weist `SK001` dem
-gesperrten Konto zu und `SK002` nur der unzureichenden Rolle. Ohne den ersten Schritt läse
-ein gesperrter Verwalter „die Rolle reicht nicht" — ein falscher Satz am Tresen.
+Tragend sind **zwei ausdrückliche Schritte** und insbesondere der eigene NULL-Zweig. Ihre
+Reihenfolge ist gleichgültig — `NULL < 'verwalter'` ergibt wie `NULL >= 'verwalter'` wieder
+NULL, sodass beide Anordnungen den gesperrten Nutzer im NULL-Zweig fangen. Fällt der
+NULL-Zweig dagegen weg, feuert die verbleibende Bedingung für NULL gar nicht und der
+gesperrte Nutzer kommt **durch**: fail-open an der einzigen Stelle, an der F-03 in diesem
+Zeitfenster überhaupt durchgesetzt wird. „NULL zuerst" ist die Schreibkonvention dieses
+Projekts, nicht der Mechanismus.
+
+Der NULL-Zweig trägt zusätzlich die richtige Meldung: Abschnitt 7.2 der Spezifikation weist
+`SK001` dem gesperrten Konto zu und `SK002` nur der unzureichenden Rolle. Ohne ihn bekäme
+der gesperrte Verwalter gar keine Ausnahme, nicht bloß die falsche.
 
 - [ ] **Schritt 2: Testdatei schreiben**
 

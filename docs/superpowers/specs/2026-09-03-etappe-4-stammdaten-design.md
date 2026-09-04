@@ -183,11 +183,19 @@ in zwei ausdrücklichen Schritten:
 2. Rolle ist **`< 'verwalter'`** → `SK002` „Für diesen Vorgang fehlt Ihnen die
    Berechtigung."
 
-Die Reihenfolge trägt die Bedeutung: §7.2 der Spezifikation weist `SK001` ausdrücklich
-dem gesperrten Konto zu und `SK002` nur der unzureichenden Rolle. Ohne den ersten Schritt
-läse ein gesperrter Verwalter „die Rolle reicht nicht" — ein falscher Satz am Tresen —
-und die Oberfläche bekäme keinen Code, mit dem sie ihn auf den bereits vorhandenen
-Bildschirm „Dieses Konto ist gesperrt" führen könnte.
+Tragend sind diese **zwei ausdrücklichen Schritte** und insbesondere der eigene
+NULL-Zweig. Ihre Reihenfolge ist gleichgültig — `NULL < 'verwalter'` ergibt wie
+`NULL >= 'verwalter'` wieder NULL, sodass beide Anordnungen den gesperrten Nutzer im
+NULL-Zweig fangen. Fällt der NULL-Zweig dagegen weg und bleibt nur
+`if v_rolle < 'verwalter' then raise SK002`, feuert diese Bedingung für NULL gar nicht
+und der gesperrte Nutzer kommt **durch**: fail-open an genau der Stelle, die dieser
+Abschnitt absichern soll.
+
+Der NULL-Zweig trägt zusätzlich die richtige Meldung: §7.2 der Spezifikation weist
+`SK001` ausdrücklich dem gesperrten Konto zu und `SK002` nur der unzureichenden Rolle.
+Ohne ihn bekäme ein gesperrter Verwalter überhaupt keine Ausnahme — und die Oberfläche
+keinen Code, mit dem sie ihn auf den bereits vorhandenen Bildschirm „Dieses Konto ist
+gesperrt" führen könnte.
 
 ### Fehlercodes
 
@@ -196,7 +204,7 @@ Bildschirm „Dieses Konto ist gesperrt" führen könnte.
 | `SK001` | Kein Profil, oder das Konto ist gesperrt (F-03) — bereits in der Spezifikation |
 | `SK002` | Rolle reicht nicht — bereits in der Spezifikation |
 | `SK070` | Die Zählung ist unbrauchbar: Form, Menge oder Artikelkennung |
-| `SK071` | Ein gezählter Artikel ist unbekannt |
+| `SK071` | Ein genannter Artikel ist unbekannt — auch der, den `artikel_loeschen` nicht findet |
 | `SK072` | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 
 Die Spezifikation wird um `SK070` bis `SK072` ergänzt, sobald sie stehen.
