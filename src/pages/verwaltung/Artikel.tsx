@@ -221,6 +221,14 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
   const kategorien = zustand.phase === 'bereit' ? zustand.daten.kategorien : []
   const ohneKategorie = zustand.phase === 'bereit' && kategorien.length === 0
+  /**
+   * Anlegen geht erst, wenn die Kategorien da sind. Waehrend des Ladens und
+   * nach einem Ladefehler ist `kategorien` leer, und ein Formular ohne
+   * Auswahl waere entweder leer oder gar nicht zu oeffnen — ein Knopf, der
+   * sich druecken laesst und nichts tut, ist schlimmer als einer, der
+   * sichtbar gesperrt ist.
+   */
+  const kannAnlegen = zustand.phase === 'bereit' && !ohneKategorie
 
   function fehlerZuruecksetzen() {
     setSpeicherFehler(null)
@@ -241,6 +249,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
    */
   function oeffneAnlegen() {
     const ersteKategorie = kategorien[0]
+    // Unerreichbar, solange beide Knoepfe an kannAnlegen haengen — die
+    // Wache steht trotzdem, weil sie die Vorbelegung von kategorieId liefert
+    // und der Typpruefer sonst `string | undefined` saehe. Ein stiller
+    // Rueckweg ist sie damit NICHT: Der Knopf, der hierher fuehrt, ist in
+    // genau diesem Fall gesperrt.
     if (ersteKategorie === undefined) return
 
     fehlerZuruecksetzen()
@@ -315,36 +328,22 @@ export function Artikel({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Setzt das Formular zurueck, ohne zu fragen. NUR fuer den eigenen
-   * Abschluss eines Vorgangs (gespeichert, geloescht, "Liste neu laden") —
-   * der Weg fuer den Benutzer ist schliesseFormular() darunter.
+   * Schliesst das Formular und raeumt ALLES weg, was nur zu ihm gehoert.
+   *
+   * Auch die beiden Schreibfehler, und das ist keine Bequemlichkeit: Ihre
+   * Kaesten stehen unten ein ZWEITES Mal auf der Seite, fuer den Fall aus
+   * Ruling R30, in dem ein Browser das Veto uebergeht und der Satz erst
+   * eintrifft, wenn der Dialog schon weg ist. Bliebe der Satz beim
+   * gewoehnlichen Abbrechen stehen, tauchte er in genau diesem Kasten wieder
+   * auf — eine Meldung ueber einen Vorgang, den die Verwalterin selbst
+   * abgebrochen hat.
    */
   function formularZuruecksetzen() {
     setEntwurf(null)
     setPreisFehler(null)
     setEinstandFehler(null)
-  }
-
-  /**
-   * Der Weg, auf dem der BENUTZER schliesst: Abbrechen, Escape, ein Klick
-   * neben den Dialog.
-   *
-   * WAEHREND EIN SPEICHERN ODER LOESCHEN LAEUFT, PASSIERT HIER NICHTS. Sonst
-   * verschwaende der Dialog, waehrend die Anfrage noch unterwegs ist, und der
-   * Satz, den ihr Scheitern gleich erzeugt, ginge in ein Formular, das
-   * niemand mehr sieht — setSpeicherFehler liefe ins Leere. Das ist stilles
-   * Scheitern durch die Hintertuer: Die Verwalterin glaubt, gespeichert zu
-   * haben, und nichts widerspricht ihr.
-   */
-  function schliesseFormular() {
-    if (beschaeftigt) return
-    formularZuruecksetzen()
-  }
-
-  /** Dieselbe Wache fuer die Rueckfrage, aus demselben Grund. */
-  function schliesseRueckfrage() {
-    if (loescht) return
-    setLoeschKandidat(null)
+    setSpeicherFehler(null)
+    setLoeschFehler(null)
   }
 
   /**
@@ -354,29 +353,65 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * (23503) und "Diesen Artikel gibt es nicht mehr. Bitte die Liste neu
    * laden." (SK071).
    *
-   * Der Knopf steht an JEDEM Fehlerkasten dieser Maske, nicht nur an diesen
-   * beiden. Ueber den Wortlaut zu verzweigen bricht bei der ersten
-   * Umformulierung (Kopfkommentar von src/lib/errors.ts); ueber den Code zu
-   * verzweigen schriebe die Zuordnung Code -> Satz ein zweites Mal in die
-   * Oberflaeche, obwohl data/ sie schon getroffen hat. Und neu zu laden ist
-   * nach einem gescheiterten Schreibvorgang nie falsch.
+   * NICHT am Speicherfehler (Ruling R29). Dieser Knopf raeumt das Formular
+   * ab, und damit ginge auch die beim Oeffnen erzeugte Kennung verloren —
+   * ein zweiter Versuch legte danach einen ZWEITEN Artikel an, statt
+   * denselben zu treffen. Nach einem gescheiterten Speichern bleibt der
+   * Entwurf deshalb stehen und die Verwalterin bessert die Eingabe nach.
    *
-   * Er SCHLIESST dabei das Formular: Sagt der Server, dass Artikel oder
-   * Kategorie nicht mehr da sind, steht der Entwurf auf einem Stand, den es
-   * nicht mehr gibt — ein Formular, das darauf weiterlaeuft, erzeugt beim
-   * naechsten Versuch denselben Fehler.
+   * An den drei uebrigen Kaesten (Laden, Oeffnen, Loeschen) steht er, ohne
+   * ueber den Wortlaut zu verzweigen: Das braeche bei der ersten
+   * Umformulierung (Kopfkommentar von src/lib/errors.ts), und ueber den Code
+   * zu verzweigen schriebe die Zuordnung Code -> Satz ein zweites Mal in die
+   * Oberflaeche, obwohl data/ sie schon getroffen hat.
+   *
+   * Er raeumt JEDEN Kasten weg, den er beantwortet — auch den eigenen. Sonst
+   * bliebe der Satz "Der Artikel konnte nicht geöffnet werden" nach dem
+   * Neuladen stehen und behauptete einen Fehler, den es nicht mehr gibt.
    */
   const listeNeuLaden = (
     <Knopf
       type="button"
       onClick={() => {
         formularZuruecksetzen()
+        setOeffnenFehler(null)
         zustand.neuLaden()
       }}
     >
       Liste neu laden
     </Knopf>
   )
+
+  /**
+   * Die beiden Kaesten fuer die Schreibfehler — EINMAL gebaut, ZWEIMAL
+   * platziert: im Formular, solange es offen ist, und sonst oben auf der
+   * Seite.
+   *
+   * Der zweite Platz ist das Sicherheitsnetz aus Ruling R30. Ein Browser darf
+   * das Veto des Dialogs uebergehen (Close-Watcher: ein zweites Escape ohne
+   * Nutzeraktivierung dazwischen schliesst trotzdem). Dann ist das Formular
+   * weg, waehrend die Anfrage noch laeuft — und der Satz, den ihr Scheitern
+   * gleich erzeugt, faende kein Element mehr, das ihn zeigt. Genau das waere
+   * stilles Scheitern: Die Verwalterin glaubt, gespeichert zu haben, und
+   * nichts widerspricht ihr.
+   *
+   * Beide Bedingungen schliessen einander aus (das Formular rendert nur bei
+   * entwurf !== null), der Satz steht also nie doppelt am Bildschirm.
+   */
+  const speicherKasten =
+    speicherFehler === null ? null : (
+      // OHNE "Liste neu laden" — Ruling R29, siehe listeNeuLaden oben.
+      <Hinweis art="fehler" titel="Der Artikel wurde nicht gespeichert">
+        <p>{speicherFehler}</p>
+      </Hinweis>
+    )
+
+  const loeschKasten =
+    loeschFehler === null ? null : (
+      <Hinweis art="fehler" titel="Der Artikel wurde nicht gelöscht" aktionen={listeNeuLaden}>
+        <p>{loeschFehler}</p>
+      </Hinweis>
+    )
 
   function frageVorLoeschen() {
     if (entwurf?.original === null || entwurf?.original === undefined) return
@@ -471,7 +506,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Artikel</h2>
-        <Knopf betonung="haupt" disabled={ohneKategorie} onClick={oeffneAnlegen}>
+        <Knopf betonung="haupt" disabled={!kannAnlegen} onClick={oeffneAnlegen}>
           Neu
         </Knopf>
       </div>
@@ -485,6 +520,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
           <p>{oeffnenFehler}</p>
         </Hinweis>
       )}
+
+      {/* Nur bei geschlossenem Formular — siehe speicherKasten oben. */}
+      {entwurf === null && speicherKasten}
+      {entwurf === null && loeschKasten}
 
       {ohneKategorie && (
         <Hinweis art="warnung" titel="Ohne Kategorie kein Artikel">
@@ -513,7 +552,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         <Hinweis
           titel="Noch kein Artikel angelegt"
           aktionen={
-            <Knopf betonung="haupt" disabled={ohneKategorie} onClick={oeffneAnlegen}>
+            <Knopf betonung="haupt" disabled={!kannAnlegen} onClick={oeffneAnlegen}>
               Artikel anlegen
             </Knopf>
           }
@@ -593,29 +632,22 @@ export function Artikel({ client }: { client: Kassenclient }) {
       <Dialog
         offen={entwurf !== null}
         titel={entwurf?.original === null ? 'Artikel anlegen' : 'Artikel bearbeiten'}
-        onSchliessen={schliesseFormular}
+        // Solange geschrieben wird, legt der Dialog gegen Escape sein Veto
+        // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
+        // Element mehr, das ihn zeigt. Hier NICHT zusaetzlich selbst
+        // blockieren: Setzt ein Browser das Schliessen wider das Veto durch,
+        // MUSS `entwurf` auf null gehen, sonst haengt die Maske an einem
+        // Formular fest, das der Browser laengst zugemacht hat, und der
+        // Effekt in Dialog.tsx (Abhaengigkeit [offen]) laeuft nie wieder.
+        // Fuer diesen Fall faengt speicherKasten oben auf der Seite den Satz
+        // auf.
+        schliessbar={!beschaeftigt}
+        onSchliessen={formularZuruecksetzen}
       >
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
-            {speicherFehler !== null && (
-              <Hinweis
-                art="fehler"
-                titel="Der Artikel wurde nicht gespeichert"
-                aktionen={listeNeuLaden}
-              >
-                <p>{speicherFehler}</p>
-              </Hinweis>
-            )}
-
-            {loeschFehler !== null && (
-              <Hinweis
-                art="fehler"
-                titel="Der Artikel wurde nicht gelöscht"
-                aktionen={listeNeuLaden}
-              >
-                <p>{loeschFehler}</p>
-              </Hinweis>
-            )}
+            {speicherKasten}
+            {loeschKasten}
 
             <label className="flex flex-col gap-1">
               <span>Bezeichnung</span>
@@ -757,7 +789,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               {/* type="button": ohne das schickt ein Knopf im <form> ab.
                   disabled waehrend eines Schreibvorgangs — die zweite Haelfte
                   derselben Zusage wie in schliesseFormular. */}
-              <Knopf type="button" disabled={beschaeftigt} onClick={schliesseFormular}>
+              <Knopf type="button" disabled={beschaeftigt} onClick={formularZuruecksetzen}>
                 Abbrechen
               </Knopf>
               {entwurf.original !== null && (
@@ -777,7 +809,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
             ? ''
             : `Artikel „${artikelName(loeschKandidat)}“ wirklich löschen?`
         }
-        onSchliessen={schliesseRueckfrage}
+        schliessbar={!beschaeftigt}
+        onSchliessen={() => setLoeschKandidat(null)}
       >
         {loeschKandidat !== null && (
           <div className="flex flex-col gap-4">
@@ -795,7 +828,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               >
                 Endgültig löschen
               </Knopf>
-              <Knopf type="button" disabled={loescht} onClick={schliesseRueckfrage}>
+              <Knopf type="button" disabled={loescht} onClick={() => setLoeschKandidat(null)}>
                 Abbrechen
               </Knopf>
             </div>

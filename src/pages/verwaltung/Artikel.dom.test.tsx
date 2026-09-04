@@ -516,7 +516,15 @@ describe('Artikel — Anlegen und Aendern', () => {
     // Und der zweite Weg hinaus: Escape. Ein echter Browser loest auf einem
     // modalen <dialog> zuerst 'cancel' aus — dasselbe Ereignis wie in
     // Dialog.dom.test.tsx, weil jsdom die Taste nicht nachbildet.
-    document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    //
+    // Gemessen wird, was hier ehrlich messbar ist: dass der Dialog dem
+    // Abbruch WIDERSPRICHT (Ruling R30). Ob der Browser dem folgt, kann jsdom
+    // nicht zeigen — die Nachruestung in src/test/setupDom.ts schliesst nach
+    // 'cancel' ohnehin nicht selbst. Der Test darunter zeigt, was passiert,
+    // wenn er NICHT folgt.
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+    expect(abbruch.defaultPrevented).toBe(true)
 
     // Der Dialog steht noch. Waere er weg, ginge der Satz eines gleich
     // scheiternden Speichervorgangs an eine Stelle, die niemand mehr sieht.
@@ -526,12 +534,44 @@ describe('Artikel — Anlegen und Aendern', () => {
     await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
   })
 
-  it('bietet neben einem Fehlersatz, der das Neuladen verlangt, auch den Knopf dafuer', async () => {
-    vi.mocked(speichereArtikel).mockRejectedValue(
-      new AppError(
-        'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
-        { klasse: 'dauerhaft', code: '23503' },
-      ),
+  it('laesst nach einem Speicherfehler Entwurf und Kennung stehen, statt Neuladen anzubieten', async () => {
+    vi.mocked(speichereArtikel).mockRejectedValueOnce(
+      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+        klasse: 'dauerhaft',
+        code: '23505',
+      }),
+    )
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+
+    // Ruling R29: An DIESEM Kasten darf der Knopf nicht stehen. Er raeumte
+    // das Formular ab und mit ihm die beim Oeffnen erzeugte Kennung — der
+    // naechste Versuch legte dann einen ZWEITEN Artikel an, statt denselben
+    // zu treffen.
+    expect(screen.queryByRole('button', { name: 'Liste neu laden' })).toBeNull()
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalledTimes(2))
+    expect(gespeicherteWerte(1)?.id).toBe(gespeicherteWerte(0)?.id)
+  })
+
+  it('zeigt den Speicherfehler auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
+    // Das Sicherheitsnetz aus Ruling R30: Browser halten das Veto nicht
+    // absolut (ein zweites Escape ohne Nutzeraktivierung dazwischen
+    // schliesst trotzdem). Dann gibt es den Dialog nicht mehr, in dem der
+    // Satz stehen sollte — er gehoert dann auf die Seite. Ohne das waere
+    // genau hier wieder ein stiller Pfad.
+    let ablehnen: ((grund: unknown) => void) | undefined
+    vi.mocked(speichereArtikel).mockReturnValue(
+      new Promise((_, zurueckweisen) => {
+        ablehnen = zurueckweisen
+      }),
     )
     baue()
     await oeffneAnlegen()
@@ -539,17 +579,86 @@ describe('Artikel — Anlegen und Aendern', () => {
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
+    // So, wie ein Browser wider das Veto schliesst: Das Element ist zu, und
+    // 'close' meldet es.
+    const dialogElement = document.querySelector('dialog')
+    dialogElement?.removeAttribute('open')
+    if (dialogElement !== null) fireEvent(dialogElement, new Event('close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    ablehnen?.(
+      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+        klasse: 'dauerhaft',
+        code: '23505',
+      }),
+    )
+
     const meldung = await screen.findByRole('alert')
-    expect(meldung.textContent).toMatch(/Bitte die Liste neu laden und eine andere wählen\./)
+    expect(meldung.textContent).toMatch(
+      /Einen Artikel mit dieser Bezeichnung und Größe gibt es schon\./,
+    )
+  })
+})
+
+describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
+  it('bietet den Knopf am Loeschfehler an und raeumt den Kasten damit weg', async () => {
+    vi.mocked(loescheArtikel).mockRejectedValue(
+      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+        klasse: 'dauerhaft',
+        code: 'SK071',
+      }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Bitte die Liste neu laden\./)
 
     // Ein Satz, der etwas verlangt, ohne die Aktion daneben, ist eine
     // Aufgabe an den Leser statt einer Hilfe.
     fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
 
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
-    // Das Formular geht mit: Sein Entwurf steht auf einem Stand, den es laut
-    // Server nicht mehr gibt.
-    await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
+    // Und der Kasten geht mit: Ein Satz, der nach dem Neuladen stehen bleibt,
+    // behauptet einen Fehler, den es nicht mehr gibt.
+    await waitFor(() => expect(screen.queryByText(/Bitte die Liste neu laden/)).toBeNull())
+  })
+
+  it('zeigt einen Satz, wenn die Preishistorie nicht geladen werden kann, und raeumt ihn beim Neuladen weg', async () => {
+    vi.mocked(ladePreishistorie).mockRejectedValue(
+      new AppError('Die Preise konnten nicht gelesen werden.', { klasse: 'netz' }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Die Preise konnten nicht gelesen werden\./)
+    // KEIN halb gefuelltes Formular: Ohne Historie waere das Preisfeld leer,
+    // und ein Speichern schriebe still "keinen neuen Preisstand".
+    expect(screen.queryByLabelText('Bezeichnung')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.queryByText(/Die Preise konnten nicht gelesen werden/)).toBeNull(),
+    )
+  })
+
+  it('sperrt „Neu“, solange die Liste laedt', async () => {
+    // Ein Knopf, der sich druecken laesst und wortlos nichts tut, ist
+    // schlimmer als einer, der sichtbar gesperrt ist: Ohne Kategorien kann
+    // oeffneAnlegen kein Formular bauen.
+    vi.mocked(ladeArtikel).mockReturnValue(new Promise(() => undefined))
+    baue()
+
+    const neu = await screen.findByRole('button', { name: 'Neu' })
+    expect(neu.hasAttribute('disabled')).toBe(true)
   })
 })
 
