@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router'
 import { Hinweis } from '../components/Hinweis'
+import { hatMindestensRolle } from './rollen'
 import { useSession } from './useSession'
 import type { Rolle } from '../data/nutzerProfil'
 
@@ -16,30 +17,11 @@ import type { Rolle } from '../data/nutzerProfil'
  * Hinweis gilt bei `profil === null` — kein Profil ist keine ausreichende
  * Rolle.
  *
- * Die Rangfolge RANG ist die einzige Stelle in src/auth/ und
- * src/data/nutzerProfil.ts, die die Ordnung benutzer < verwalter < admin als
- * Vergleich kennt (nachgesehen vor dem Schreiben dieser Datei). Kaeme eine
- * zweite Fassung hinzu, koennten beide auseinanderdriften — deshalb steht sie
- * nur hier IN DIESER SCHICHT. Dieselbe Ordnung steckt ausserdem in der
- * Datenbank: `supabase/migrations/20260902150000_nutzer_profil.sql` legt das
- * Enum bewusst in dieser Reihenfolge an, und vier dortige Guards vergleichen
- * mit `v_rolle < 'verwalter'`. Das ist keine dritte, unabhaengige Fassung,
- * sondern die eigentliche Sicherheitsgrenze (siehe CLAUDE.md — "kein
- * vertrauenswuerdiger Code ausserhalb der Datenbank"); RANG hier ist die
- * Bequemlichkeits-Kopie fuer die Oberflaeche, und beide muessten bei einer
- * fuenften Rolle gemeinsam angepasst werden.
- *
- * `Record<Rolle, number>` statt einer Ableitung ueber `indexOf` auf einem
- * Feld: Kommt eine vierte Rolle in die Datenbank, bevor dieses Bundle neu
- * gebaut wird, bricht `npm run types` den `Rolle`-Typ und dieses Objekt
- * fehlt einen Schluessel — ein Typfehler beim naechsten Build statt eines
- * Verhaltens, das erst am Tresen auffiele. Genau dieses Brechen ist gewollt.
+ * Die Rangfolge, gegen die hier verglichen wird, steht in
+ * src/auth/rollen.ts (Ruling R19) — sie hat eine eigene Datei, weil die
+ * Navigation der Shell dieselbe Frage stellt und eine zweite Fassung des
+ * Vergleichs driften wuerde.
  */
-const RANG: Record<Rolle, number> = {
-  benutzer: 0,
-  verwalter: 1,
-  admin: 2,
-}
 
 /**
  * Das Substantiv fuer die Sperr-Meldung, aus `mindestens` abgeleitet statt
@@ -65,9 +47,10 @@ const SATZ_NOMEN: Record<Rolle, string> = {
 export function RequireRolle({ mindestens }: { mindestens: Rolle }) {
   const { profil } = useSession()
 
-  // profil === null zuerst abfragen: RANG[null] gaebe es nicht, und ein
-  // Vergleich, der das uebersaehe, waere fail-open statt fail-closed.
-  if (profil !== null && RANG[profil.rolle] >= RANG[mindestens]) {
+  // profil?.rolle statt profil.rolle: hatMindestensRolle behandelt das
+  // fehlende Profil selbst und fail-closed — kein Profil ist keine
+  // ausreichende Rolle.
+  if (hatMindestensRolle(profil?.rolle, mindestens)) {
     return <Outlet />
   }
 
