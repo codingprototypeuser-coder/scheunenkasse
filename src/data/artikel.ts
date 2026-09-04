@@ -238,6 +238,74 @@ export async function ladePreishistorie(
 }
 
 /**
+ * Wie PreisstandZeile, nur mit artikel_id — ladeVerkaufspreise geht ueber
+ * alle Artikel und muss die Zeilen deshalb selbst zuordnen.
+ */
+interface VerkaufspreisZeile extends PreisstandZeile {
+  artikel_id: string
+}
+
+/**
+ * Der aktuell gueltige Verkaufspreis JE ARTIKEL aus der Standardliste, in
+ * EINER Anfrage — fuer die Artikelliste, die dreissig Zeilen auf einmal
+ * zeigt.
+ *
+ * DIE AUTORITAET FUER "WELCHER PREIS GILT" IST private.preis_fuer
+ * (20260903090000_preisaufloesung.sql). Sie ist es, die die Kasse beim
+ * Kassieren benutzt (ueber public.kassieren), und sie ist vollstaendig: Sie
+ * nimmt den letzten Stand VOR einem uebergebenen Zeitpunkt und faellt fuer
+ * eine Sonderliste ohne eigenen Stand auf die Standardliste zurueck (F-42).
+ * Sie liegt im privaten Schema und ist vom Client NICHT aufrufbar; diese
+ * Funktion ist deshalb eine ZWEITE, kleinere Umsetzung derselben Frage — und
+ * das ist nur unter einer Annahme richtig, die hier ausgeschrieben steht:
+ *
+ *   ES GIBT KEINE VORDATIERTEN STAENDE. artikel_speichern haengt jeden neuen
+ *   Preisstand ohne eigenes gueltig_ab an, der Spaltenvorgabe now() folgend
+ *   (20260904040000_rpc_stammdaten.sql:122-124), und es gibt in Etappe 4
+ *   keinen anderen Schreibweg auf preisliste_position. Unter dieser Annahme
+ *   — und nur unter ihr — ist "der juengste Stand" dasselbe wie "der jetzt
+ *   gueltige".
+ *
+ * Faellt die Annahme, faellt diese Funktion: Etappe 10 bringt Sonderpreise
+ * und Uebersteuerungen (F-41, F-43, F-45), und spaetestens ein vordatierter
+ * Stand liesse diese Liste einen Preis zeigen, der heute noch nicht gilt.
+ * Dann ersetzt eine RPC ueber private.preis_fuer diese Funktion; ein zweiter
+ * Nachbau der Aufloesungsregel im Client waere der falsche Weg.
+ *
+ * Warum kein Sammelaufruf von ladePreishistorie: Die laedt je Artikel — bei
+ * dreissig Artikeln dreissig Anfragen. Der Filter auf die Standardliste und
+ * die Begruendung fuer `preisliste!inner(...)` sind dieselben wie dort, siehe
+ * deren Kopfkommentar; hier fehlt nur das `.eq('artikel_id', ...)`.
+ *
+ * Ein Artikel OHNE Stand fehlt in der Map. Das ist die richtige Aussage: Er
+ * hat keinen Preis, und die Liste zeigt dafuer "—" ueber <Betrag>. Eine 0
+ * waere ein Preis (das Freigetraenk fuer Helfer), wie bei ladeEinkaufspreise.
+ */
+export async function ladeVerkaufspreise(client: Kassenclient): Promise<Map<string, number>> {
+  const { data, error, status } = await client
+    .from('preisliste_position')
+    .select('artikel_id, preis_cent, gueltig_ab, preisliste!inner(ist_standard)')
+    .eq('preisliste.ist_standard', true)
+    .order('gueltig_ab', { ascending: false })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const ergebnis = new Map<string, number>()
+  const zeilen = (data ?? []) as unknown as VerkaufspreisZeile[]
+  for (const zeile of zeilen) {
+    // Der ERSTE Treffer je Artikel gewinnt — die Abfrage liefert absteigend
+    // nach gueltig_ab, also ist er der juengste. Ein blosses `set` in dieser
+    // Schleife behielte den ZULETZT gesehenen und damit den AELTESTEN Stand:
+    // die Liste zeigte dann den Preis von vorletztem Jahr, ohne dass irgendwo
+    // etwas scheitern wuerde.
+    if (!ergebnis.has(zeile.artikel_id)) {
+      ergebnis.set(zeile.artikel_id, zeile.preis_cent)
+    }
+  }
+  return ergebnis
+}
+
+/**
  * Der erzeugte Args-Typ von artikel_speichern (ArtikelSpeichernArgsGeneriert
  * unten) kennt bei p_groesse, p_einkaufspreis_cent und p_preis_cent nur
  * `T | undefined` — obwohl alle drei in 20260904040000_rpc_stammdaten.sql

@@ -4,6 +4,7 @@ import {
   ladeArtikel,
   ladeEinkaufspreise,
   ladePreishistorie,
+  ladeVerkaufspreise,
   loescheArtikel,
   speichereArtikel,
 } from './artikel'
@@ -278,6 +279,103 @@ describe('ladePreishistorie', () => {
     })
 
     const fehler = await ladePreishistorie(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+})
+
+describe('ladeVerkaufspreise', () => {
+  it('nimmt je Artikel den ERSTEN (juengsten) Stand und ueberschreibt ihn nicht mit dem aelteren', async () => {
+    const { client, protokoll } = fakeClient({
+      // Zwei Staende DESSELBEN Artikels, in der Reihenfolge, in der die
+      // Datenbank sie liefert (absteigend nach gueltig_ab). Ohne diese zweite
+      // Zeile waere die Reduktion mutantenblind (M6): Eine Schleife, die
+      // stumpf `set` aufruft, behaelt den ZULETZT gesehenen — also den
+      // aeltesten — Stand und faellt bei nur einer Zeile je Artikel nicht auf.
+      data: [
+        {
+          artikel_id: 'a1',
+          preis_cent: 350,
+          gueltig_ab: '2026-09-01T18:00:00+02:00',
+          preisliste: { ist_standard: true },
+        },
+        {
+          artikel_id: 'a1',
+          preis_cent: 300,
+          gueltig_ab: '2026-01-01T00:00:00+01:00',
+          preisliste: { ist_standard: true },
+        },
+        {
+          artikel_id: 'a2',
+          preis_cent: 120,
+          gueltig_ab: '2026-05-01T00:00:00+02:00',
+          preisliste: { ist_standard: true },
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    expect(ergebnis.get('a1')).toBe(350)
+    expect(ergebnis.get('a2')).toBe(120)
+    expect(ergebnis.size).toBe(2)
+
+    expect(protokoll.tabelle).toBe('preisliste_position')
+    // Exakte Spaltenliste: artikel_id kommt hinzu, weil diese Funktion ueber
+    // ALLE Artikel geht und die Zeilen selbst zuordnen muss.
+    expect(protokoll.selectSpalten).toBe(
+      'artikel_id, preis_cent, gueltig_ab, preisliste!inner(ist_standard)',
+    )
+    expect(protokoll.selectSpalten).not.toMatch(/\(\*\)/)
+    // Nur der Filter auf die Standardliste — KEIN eq auf artikel_id, sonst
+    // waere es wieder eine Anfrage je Artikel (Ruling R22).
+    expect(protokoll.eqAufrufe).toEqual([['preisliste.ist_standard', true]])
+    // Absteigend: Die Reihenfolge ist hier keine Anzeigefrage, sondern die
+    // Voraussetzung dafuer, dass "der erste Stand je Artikel" der juengste ist.
+    expect(protokoll.orderAufrufe).toEqual([['gueltig_ab', { ascending: false }]])
+  })
+
+  it('laesst Artikel ohne Stand aus der Map, statt sie auf 0 zu setzen', async () => {
+    const { client } = fakeClient({
+      data: [
+        {
+          artikel_id: 'a1',
+          preis_cent: 350,
+          gueltig_ab: '2026-09-01T18:00:00+02:00',
+          preisliste: { ist_standard: true },
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    // Kein Eintrag heisst "kein Preis" und wird in der Liste zu "—". Eine 0
+    // waere ein Preis (das Freigetraenk), siehe Betrag.tsx.
+    expect(ergebnis.has('a2')).toBe(false)
+    expect(ergebnis.get('a2')).toBeUndefined()
+  })
+
+  it('liefert eine leere Map ohne zu werfen, wenn kein Preisstand existiert', async () => {
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    expect(ergebnis.size).toBe(0)
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for table preisliste_position', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladeVerkaufspreise(client).catch((f: unknown) => f)
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
