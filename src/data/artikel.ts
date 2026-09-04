@@ -266,11 +266,26 @@ interface VerkaufspreisZeile extends PreisstandZeile {
  *   — und nur unter ihr — ist "der juengste Stand" dasselbe wie "der jetzt
  *   gueltige".
  *
- * Faellt die Annahme, faellt diese Funktion: Etappe 10 bringt Sonderpreise
- * und Uebersteuerungen (F-41, F-43, F-45), und spaetestens ein vordatierter
- * Stand liesse diese Liste einen Preis zeigen, der heute noch nicht gilt.
- * Dann ersetzt eine RPC ueber private.preis_fuer diese Funktion; ein zweiter
- * Nachbau der Aufloesungsregel im Client waere der falsche Weg.
+ * DIE ZWEITE GRENZE IST DIE ZEILENZAHL, und sie ist stiller als die erste:
+ * Diese Abfrage laedt die GANZE Historie der Standardliste, nicht je Artikel
+ * den juengsten Stand — die Auswahl "erster Treffer je Artikel" trifft erst
+ * die Schleife unten. PostgREST kappt eine Antwort aber bei `max_rows`
+ * (Vorgabe 1000; der bei Supabase gehostete Wert ist von hier aus nicht
+ * lesbar). Ist die Historie laenger, faellt der abgeschnittene Rest weg — und
+ * weil absteigend nach gueltig_ab sortiert wird, ist das genau der ALTE Rand:
+ * Ein Artikel, dessen juengster Stand aelter ist als die 1000 juengsten Staende
+ * ueberhaupt, fehlt dann in der Map und zeigt in der Liste "—", obwohl er
+ * einen Preis hat. Nichts scheitert dabei; die Anzeige ist einfach falsch.
+ * Bei dreissig Artikeln und einer Preisaenderung im Monat ist das Jahrzehnte
+ * entfernt, aber es ist eine Grenze und keine Annahme ueber die Zukunft.
+ *
+ * Faellt eine der beiden Grenzen, faellt diese Funktion: Etappe 10 bringt
+ * Sonderpreise und Uebersteuerungen (F-41, F-43, F-45), und spaetestens ein
+ * vordatierter Stand liesse diese Liste einen Preis zeigen, der heute noch
+ * nicht gilt. Dann ersetzt eine RPC ueber private.preis_fuer diese Funktion —
+ * sie loest beides zugleich, weil sie je Artikel EINE Zeile liefert statt der
+ * Historie. Ein zweiter Nachbau der Aufloesungsregel im Client waere der
+ * falsche Weg.
  *
  * Warum kein Sammelaufruf von ladePreishistorie: Die laedt je Artikel — bei
  * dreissig Artikeln dreissig Anfragen. Der Filter auf die Standardliste und
@@ -391,7 +406,7 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *     geloescht.
  *   - 23505: in der Praxis der Artikelindex (artikel_bezeichnung_groesse_
  *     eindeutig), weil der zweite denkbare Ursprung — der Preisindex
- *     preisliste_position_eindeutig (20260903020000_preislisten.sql:241-242)
+ *     preisliste_position_eindeutig (20260903020000_preislisten.sql:242-243)
  *     — das gemeinsame gueltig_ab einer Transaktion braucht: Zwei
  *     verschiedene RPC-Aufrufe teilen sich diesen Zeitstempel nicht (Details
  *     in 140_rpc_stammdaten.sql). Die Eindeutigkeit des Artikelindex gilt dem
@@ -401,7 +416,7 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *     sie gerade die 0,5-l-Variante zu einer bestehenden 0,33-l anlegt.
  *   - 23514: eine der artikel_*-check-Bedingungen (Bezeichnung leer/zu lang,
  *     Groesse zu lang, Gebindegroesse nicht positiv, Bestaende negativ, ...).
- * SK-Fehler (SK001, SK002, SK014, SK020) fallen NICHT hierunter und werden
+ * SK-Fehler (SK001, SK002, SK020, SK070) fallen NICHT hierunter und werden
  * NICHT uebersetzt: zuAppError reicht jede Meldung mit SK-Code unveraendert
  * durch (EIGENE_FEHLERKLASSE in src/lib/errors.ts). Die Datenbank formuliert
  * dort bereits am Tresen verstaendlich; eine zweite Uebersetzung waere ein

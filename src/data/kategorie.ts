@@ -118,6 +118,30 @@ export async function speichereKategorie(
 
   if (error !== null && error !== undefined) {
     const basis = zuAppError(error, status)
+    // NUR AUF DEM AENDERN-PFAD (id !== undefined): Trifft das UPDATE keine
+    // Zeile — weil eine zweite Verwalterin sie im selben Moment geloescht hat
+    // oder weil die Policy sie wegfiltert —, meldet das angehaengte .single()
+    // die leere Menge als PGRST116 (belegt in src/data/nutzerProfil.ts:61-64,
+    // wo genau deshalb maybeSingle steht). Ohne diesen Zweig stuende hier der
+    // technische Ersatztext, waehrend loescheKategorie fuer denselben
+    // Sachverhalt laengst einen deutschen Satz hat — dieselbe Ursache, zwei
+    // verschiedene Auskuenfte.
+    //
+    // Auf dem ANLEGEN-Pfad waere derselbe Satz falsch: Dort kann PGRST116 nur
+    // heissen, dass die Zeile geschrieben, aber vom .select() nicht
+    // zurueckgelesen wurde.
+    //
+    // "Bitte den Dialog schliessen und die Liste neu laden" statt nur "die
+    // Liste neu laden": Dieser Satz erscheint im Fehlerkasten IM Dialog, und
+    // der bietet nach Ruling R29 bewusst keinen Neuladen-Knopf an (er raeumte
+    // das Formular samt der beim Oeffnen erzeugten Kennung ab). Der Satz
+    // verlangt damit nur, was die Verwalterin an dieser Stelle auch tun kann.
+    if (id !== undefined && error.code === 'PGRST116') {
+      throw fehlerMitSatz(
+        basis,
+        'Diese Kategorie gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
+      )
+    }
     if (error.code === '23505') throw fehlerMitSatz(basis, 'Diesen Namen gibt es schon.')
     if (error.code === '23514') {
       throw fehlerMitSatz(basis, 'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.')

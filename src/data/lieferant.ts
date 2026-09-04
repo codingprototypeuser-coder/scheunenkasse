@@ -24,7 +24,7 @@ import { AppError, zuAppError } from '../lib/errors'
  *
  * WER LESEN DARF: Policy lieferant_lesen verlangt Rolle >= 'verwalter'. Eine
  * Tresenkraft (Rolle 'benutzer') bekommt beim Laden also eine LEERE LISTE,
- * keinen Fehler: private.aktuelle_rolle() liefert fuer sie ganz reguliar
+ * keinen Fehler: private.aktuelle_rolle() liefert fuer sie ganz regulaer
  * 'benutzer', nicht NULL — NULL kommt nur ohne Profil oder bei gesperrtem
  * Konto vor. Der Vergleich 'benutzer' >= 'verwalter' selbst ist schon false,
  * weil das Enum public.rolle aufsteigend nach Befugnis angelegt ist; RLS
@@ -113,6 +113,19 @@ export async function speichereLieferant(
 
   if (error !== null && error !== undefined) {
     const basis = zuAppError(error, status)
+    // NUR AUF DEM AENDERN-PFAD (id !== undefined), Begruendung ausgeschrieben
+    // in src/data/kategorie.ts: Ein UPDATE ohne getroffene Zeile meldet ueber
+    // das angehaengte .single() PGRST116 (src/data/nutzerProfil.ts:61-64),
+    // und ohne diesen Zweig bekaeme derselbe Sachverhalt beim Aendern einen
+    // technischen Ersatztext und beim Loeschen einen deutschen Satz. Der
+    // Zusatz "den Dialog schliessen" steht dort, weil der Fehlerkasten im
+    // Dialog nach Ruling R29 keinen Neuladen-Knopf traegt.
+    if (id !== undefined && error.code === 'PGRST116') {
+      throw fehlerMitSatz(
+        basis,
+        'Diesen Lieferanten gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
+      )
+    }
     if (error.code === '23505') throw fehlerMitSatz(basis, 'Diesen Namen gibt es schon.')
     if (error.code === '23514') {
       // Eigener Wortlaut fuer lieferant statt dem Satz aus kategorie.ts:

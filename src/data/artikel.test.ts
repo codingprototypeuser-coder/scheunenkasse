@@ -25,6 +25,26 @@ const ARTIKEL_ZEILE = {
   kategorie: { bezeichnung: 'Bier' },
 }
 
+/**
+ * Die ZWEITE Zeile, und sie ist kein Beiwerk: Mit nur einer Zeile im Ergebnis
+ * ueberleben `.slice(0, 1)` und `.reverse()` in ladeArtikel unbemerkt — ein
+ * einelementiges Feld sieht umgedreht wie sich selbst aus. Sie steht in der
+ * Reihenfolge, in der die Datenbank sie liefert (alphabetisch: Pils vor
+ * Riesling), und traegt durchweg ANDERE Werte, damit auch ein vertauschtes
+ * Feldpaar in zuArtikel auffiele.
+ */
+const ZWEITE_ARTIKEL_ZEILE = {
+  id: '55555555-5555-4555-8555-555555555556',
+  bezeichnung: 'Riesling',
+  groesse: null,
+  kategorie_id: '66666666-6666-4666-8666-666666666667',
+  gebinde_groesse: 6,
+  mindestbestand: 4,
+  zielbestand: 12,
+  aktiv: false,
+  kategorie: { bezeichnung: 'Wein' },
+}
+
 /** Exakte Spaltenliste aus dem Auftrag — ein select('*') faellt hier sofort auf. */
 const SPALTEN =
   'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,kategorie(bezeichnung)'
@@ -96,10 +116,17 @@ function fakeClient(antwort: Antwort) {
 
 describe('ladeArtikel', () => {
   it('liefert Artikel in Domaenenform und faltet die Kategorie-Einbettung zu kategorieName', async () => {
-    const { client, protokoll } = fakeClient({ data: [ARTIKEL_ZEILE], error: null, status: 200 })
+    const { client, protokoll } = fakeClient({
+      data: [ARTIKEL_ZEILE, ZWEITE_ARTIKEL_ZEILE],
+      error: null,
+      status: 200,
+    })
 
     const ergebnis = await ladeArtikel(client)
 
+    // ZWEI Zeilen, und die Reihenfolge steht fest: toEqual auf einem Feld
+    // vergleicht der Reihe nach, ein `.reverse()` oder `.slice(0, 1)` in der
+    // Funktion faellt damit auf.
     expect(ergebnis).toEqual([
       {
         id: ARTIKEL_ID,
@@ -111,6 +138,17 @@ describe('ladeArtikel', () => {
         mindestbestand: 10,
         zielbestand: 40,
         aktiv: true,
+      },
+      {
+        id: ZWEITE_ARTIKEL_ZEILE.id,
+        bezeichnung: 'Riesling',
+        groesse: null,
+        kategorieId: ZWEITE_ARTIKEL_ZEILE.kategorie_id,
+        kategorieName: 'Wein',
+        gebindeGroesse: 6,
+        mindestbestand: 4,
+        zielbestand: 12,
+        aktiv: false,
       },
     ])
 
@@ -152,6 +190,29 @@ describe('ladeArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeArtikel(client).catch((f: unknown) => f)
+
+    // DER FALL, DER DEN STATUS TRAEGT (Muster aus bestand.test.ts:330-346):
+    // Ohne zweites Argument entscheidet klassifiziere() nur am Wortlaut, und
+    // ein gesetzter code ('PGRST301') fuehrt dort zu 'dauerhaft'
+    // (src/lib/errors.ts:75-93). 'auth' bleibt im Offlinepuffer und wird
+    // wiederholt, 'dauerhaft' geht in den Totbrief (N-05) — und am Bildschirm
+    // stuende der falsche Satz. Jede der sechs Aufrufstellen dieser Datei hat
+    // deshalb ihren eigenen Fall.
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
+    expect((fehler as AppError).message).toBe(
+      'Die Anmeldung ist abgelaufen. Bitte kurz warten oder neu anmelden.',
+    )
   })
 })
 
@@ -214,7 +275,24 @@ describe('ladeEinkaufspreise', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
-    expect((fehler as AppError).message).not.toBe('Einstandspreise sind Verwaltersache.')
+    // Positiv statt "nicht der SK002-Satz": TEXT.dauerhaft aus
+    // src/lib/errors.ts:52. Eine Zusicherung, die nur EINEN falschen Wert
+    // ausschliesst, laesst unendlich viele andere zu (Muster aus
+    // bestand.test.ts).
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeEinkaufspreise(client).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
 
@@ -278,6 +356,19 @@ describe('ladePreishistorie', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladePreishistorie(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
 
@@ -355,6 +446,62 @@ describe('ladeVerkaufspreise', () => {
     expect(ergebnis.get('a2')).toBeUndefined()
   })
 
+  it('nimmt einen Stand mit preis_cent 0 in die Map auf — eine 0 IST ein Preis', async () => {
+    // Der Fall, den der Kommentar in artikel.ts nennt und den bisher kein
+    // Test hielt: das Freigetraenk fuer Helfer. Wer die Zeile mit `if
+    // (zeile.preis_cent)` oder ueber ein `??` vorbeilaufen liesse, machte aus
+    // "kostet nichts" ein "hat keinen Preis" — die Liste zeigte "—" statt
+    // den Betrag null, und in Etappe 5 wiese die Kasse die Kachel ab.
+    const { client } = fakeClient({
+      data: [
+        {
+          artikel_id: 'a1',
+          preis_cent: 0,
+          gueltig_ab: '2026-09-01T18:00:00+02:00',
+          preisliste: { ist_standard: true },
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    expect(ergebnis.has('a1')).toBe(true)
+    expect(ergebnis.get('a1')).toBe(0)
+    expect(ergebnis.size).toBe(1)
+  })
+
+  it('behaelt auch bei preis_cent 0 den juengsten Stand, statt ihn fuer fehlend zu halten', async () => {
+    // Die Zuspitzung: Der juengste Stand ist 0, ein aelterer nicht. Eine
+    // Schleife mit `if (!ergebnis.get(...))` statt `if (!ergebnis.has(...))`
+    // saehe die 0 als "noch nichts eingetragen" und ueberschriebe sie mit dem
+    // ALTEN Preis — die Liste zeigte 3,50 fuer etwas, das heute nichts
+    // kostet.
+    const { client } = fakeClient({
+      data: [
+        {
+          artikel_id: 'a1',
+          preis_cent: 0,
+          gueltig_ab: '2026-09-01T18:00:00+02:00',
+          preisliste: { ist_standard: true },
+        },
+        {
+          artikel_id: 'a1',
+          preis_cent: 350,
+          gueltig_ab: '2026-01-01T00:00:00+01:00',
+          preisliste: { ist_standard: true },
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    expect(ergebnis.get('a1')).toBe(0)
+  })
+
   it('liefert eine leere Map ohne zu werfen, wenn kein Preisstand existiert', async () => {
     const { client } = fakeClient({ data: [], error: null, status: 200 })
 
@@ -374,6 +521,19 @@ describe('ladeVerkaufspreise', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeVerkaufspreise(client).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
 
@@ -522,13 +682,9 @@ describe('speichereArtikel', () => {
     )
     // Der technische Text geht nicht verloren, siehe kategorie.test.ts.
     expect((fehler as AppError).ursache).toMatch(/kategorie/)
-    // Gegenprobe: nicht der Namens- oder der Eingabe-Satz.
-    expect((fehler as AppError).message).not.toBe(
-      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
-    )
-    expect((fehler as AppError).message).not.toBe(
-      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
-    )
+    // KEINE Gegenprobe auf die beiden anderen Saetze mehr: Das toBe oben
+    // schliesst sie bereits aus, und eine Zusicherung, die nur bestimmte
+    // falsche Werte benennt, laesst unendlich viele andere zu.
   })
 
   it('uebersetzt 23505 in "Einen Artikel mit dieser Bezeichnung und Größe gibt es schon." (Ruling R15)', async () => {
@@ -548,13 +704,6 @@ describe('speichereArtikel', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
       'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
-    )
-    // Gegenprobe: nicht der Kategorie- oder der Eingabe-Satz.
-    expect((fehler as AppError).message).not.toBe(
-      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
-    )
-    expect((fehler as AppError).message).not.toBe(
-      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
     )
   })
 
@@ -577,13 +726,6 @@ describe('speichereArtikel', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
       'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
-    )
-    // Gegenprobe: nicht der Kategorie- oder der Namens-Satz.
-    expect((fehler as AppError).message).not.toBe(
-      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
-    )
-    expect((fehler as AppError).message).not.toBe(
-      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
     )
   })
 
@@ -618,18 +760,24 @@ describe('speichereArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
-    // Gegenprobe fuer alle drei Ruling-R15-Saetze: eine zu weit gefasste
-    // Bedingung (z. B. "jeder Fehler wird auf 23505 abgebildet") wuerde hier
-    // auffallen.
-    expect((fehler as AppError).message).not.toBe(
-      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
-    )
-    expect((fehler as AppError).message).not.toBe(
-      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
-    )
-    expect((fehler as AppError).message).not.toBe(
-      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
-    )
+    // Positiv und damit schaerfer als drei Gegenproben: TEXT.dauerhaft aus
+    // src/lib/errors.ts:52 ist der EINZIGE zulaessige Satz hier. Eine zu weit
+    // gefasste Bedingung ("jeder Fehler wird auf 23505 abgebildet") faellt
+    // damit ebenso auf wie ein vierter, neu erfundener Wortlaut.
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await speichereArtikel(client, EINGABE_VOLLSTAENDIG).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
 
@@ -697,8 +845,21 @@ describe('loescheArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
-    expect((fehler as AppError).message).not.toBe(
-      'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.',
-    )
+    // Positiv statt "nicht der SK072-Satz": TEXT.dauerhaft aus
+    // src/lib/errors.ts:52.
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await loescheArtikel(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })

@@ -18,6 +18,20 @@ const ZEILE = {
   geaendert_am: '2026-09-01T12:00:00+02:00',
 }
 
+/**
+ * Die ZWEITE Zeile, und sie ist kein Beiwerk: Mit nur einer Zeile im Ergebnis
+ * ueberleben `.slice(0, 1)` und `.reverse()` in ladeKategorien unbemerkt — ein
+ * einelementiges Feld sieht umgedreht wie sich selbst aus. Sie steht in der
+ * Reihenfolge, in der die Datenbank sie liefert (sortierung 10 vor 20).
+ */
+const ZWEITE_ZEILE = {
+  id: '33333333-3333-4333-8333-333333333334',
+  bezeichnung: 'Wein',
+  sortierung: 20,
+  aktiv: false,
+  geaendert_am: '2026-09-02T12:00:00+02:00',
+}
+
 interface Antwort {
   data: unknown
   error: unknown
@@ -97,7 +111,11 @@ function fakeClient(antwort: Antwort) {
 
 describe('ladeKategorien', () => {
   it('liefert die Kategorien in Domaenenform, sortiert nach sortierung dann bezeichnung', async () => {
-    const { client, protokoll } = fakeClient({ data: [ZEILE], error: null, status: 200 })
+    const { client, protokoll } = fakeClient({
+      data: [ZEILE, ZWEITE_ZEILE],
+      error: null,
+      status: 200,
+    })
 
     const ergebnis = await ladeKategorien(client)
 
@@ -105,7 +123,14 @@ describe('ladeKategorien', () => {
     // wuerde (toEqual ignoriert nur undefined-Werte, keine zusaetzlichen
     // definierten Felder) — die explizite Pruefung macht die Absicht trotzdem
     // lesbar.
-    expect(ergebnis).toEqual([{ id: ID, bezeichnung: 'Bier', sortierung: 10, aktiv: true }])
+    //
+    // ZWEI Zeilen, und die Reihenfolge steht fest: toEqual auf einem Feld
+    // vergleicht der Reihe nach, ein `.reverse()` oder `.slice(0, 1)` in der
+    // Funktion faellt damit auf.
+    expect(ergebnis).toEqual([
+      { id: ID, bezeichnung: 'Bier', sortierung: 10, aktiv: true },
+      { id: ZWEITE_ZEILE.id, bezeichnung: 'Wein', sortierung: 20, aktiv: false },
+    ])
     expect(ergebnis[0]).not.toHaveProperty('geaendert_am')
 
     expect(protokoll.tabelle).toBe('kategorie')
@@ -135,6 +160,29 @@ describe('ladeKategorien', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeKategorien(client).catch((f: unknown) => f)
+
+    // DER FALL, DER DEN STATUS TRAEGT (Muster aus bestand.test.ts:330-346):
+    // Ohne zweites Argument entscheidet klassifiziere() nur am Wortlaut, und
+    // ein gesetzter code ('PGRST301') fuehrt dort zu 'dauerhaft'
+    // (src/lib/errors.ts:75-93). 'auth' bleibt im Offlinepuffer und wird
+    // wiederholt, 'dauerhaft' geht in den Totbrief — die Verwechslung ist
+    // N-05, nicht Kosmetik. Am Bildschirm ist der Unterschied der Satz:
+    // "Die Anmeldung ist abgelaufen" statt "vom Server abgelehnt".
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
+    expect((fehler as AppError).message).toBe(
+      'Die Anmeldung ist abgelaufen. Bitte kurz warten oder neu anmelden.',
+    )
   })
 })
 
@@ -207,11 +255,57 @@ describe('speichereKategorie ohne Kennung (anlegen)', () => {
     }).catch((f: unknown) => f)
 
     expect(fehler).toBeInstanceOf(AppError)
-    expect((fehler as AppError).message).not.toBe('Diesen Namen gibt es schon.')
-    expect((fehler as AppError).message).not.toBe(
-      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
-    )
+    // Positiv statt "nicht die beiden anderen Saetze": TEXT.dauerhaft aus
+    // src/lib/errors.ts:52. Eine Zusicherung, die nur zwei falsche Werte
+    // ausschliesst, laesst unendlich viele andere zu (Muster aus
+    // bestand.test.ts).
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('uebersetzt PGRST116 beim ANLEGEN nicht — dort heisst es nicht "gibt es nicht mehr"', async () => {
+    // Die Grenze des Zweigs von oben: Beim insert kann PGRST116 nur bedeuten,
+    // dass die Zeile geschrieben, aber vom .select() nicht zurueckgelesen
+    // wurde (Policy). "Diese Kategorie gibt es nicht mehr" waere dort die
+    // falsche Aussage — es gibt sie gerade erst.
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message: 'JSON object requested, multiple (or no) rows returned',
+        details: 'The result contains 0 rows',
+        code: 'PGRST116',
+      },
+      status: 406,
+    })
+
+    const fehler = await speichereKategorie(client, {
+      bezeichnung: 'Wein',
+      sortierung: 20,
+      aktiv: true,
+    }).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    // Eigene Aufrufstelle, eigener Fall: speichereKategorie ruft zuAppError
+    // an einer anderen Zeile als ladeKategorien, und ein vergessenes zweites
+    // Argument faellt nur dort auf, wo es fehlt.
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await speichereKategorie(client, {
+      bezeichnung: 'Wein',
+      sortierung: 20,
+      aktiv: true,
+    }).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
 
@@ -282,6 +376,44 @@ describe('speichereKategorie mit Kennung (aendern)', () => {
     )
     expect((fehler as AppError).ursache).toMatch(/check constraint/)
   })
+
+  it('uebersetzt PGRST116 in "Diese Kategorie gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden."', async () => {
+    // Die Zeile ist zwischen dem Oeffnen des Formulars und dem Speichern
+    // verschwunden — von einem zweiten Geraet geloescht, oder von der Policy
+    // weggefiltert. Das UPDATE trifft dann null Zeilen, und das angehaengte
+    // .single() meldet die leere Menge als PGRST116 (derselbe Grund, aus dem
+    // src/data/nutzerProfil.ts:61-64 maybeSingle nimmt). Ohne diesen Zweig
+    // stuende hier der Ersatztext "Der Vorgang wurde vom Server abgelehnt." —
+    // waehrend loescheKategorie fuer denselben Sachverhalt laengst einen Satz
+    // hat.
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message: 'JSON object requested, multiple (or no) rows returned',
+        details: 'The result contains 0 rows',
+        code: 'PGRST116',
+      },
+      status: 406,
+    })
+
+    const fehler = await speichereKategorie(client, {
+      id: ID,
+      bezeichnung: 'Bier alkoholfrei',
+      sortierung: 10,
+      aktiv: true,
+    }).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Diese Kategorie gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
+    )
+    // fehlerMitSatz und kein blankes new AppError: Klasse, Code und Status
+    // bleiben erhalten, der technische Text wandert nach ursache.
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+    expect((fehler as AppError).code).toBe('PGRST116')
+    expect((fehler as AppError).status).toBe(406)
+    expect((fehler as AppError).ursache).toMatch(/0 rows/)
+  })
 })
 
 describe('loescheKategorie', () => {
@@ -344,9 +476,23 @@ describe('loescheKategorie', () => {
     const fehler = await loescheKategorie(client, ID).catch((f: unknown) => f)
 
     expect(fehler).toBeInstanceOf(AppError)
-    expect((fehler as AppError).message).not.toBe(
-      'Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um.',
-    )
+    // Positiv statt "nicht der 23503-Satz": TEXT.dauerhaft aus
+    // src/lib/errors.ts:52.
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    // Dritte und letzte Aufrufstelle dieses Moduls.
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await loescheKategorie(client, ID).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
