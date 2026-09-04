@@ -19,7 +19,13 @@
 --   20260903010000_stammdaten.sql hat genau diesen Weg vorgezeichnet.
 --
 -- Fehlercodes: SK001 (kein oder gesperrtes Profil), SK002 (Rolle reicht
--- nicht), SK014 (Kennung fehlt), SK020 (keine Standardpreisliste).
+-- nicht), SK020 (keine Standardpreisliste), SK070 (Kennung fehlt).
+--
+-- SK070 UND NICHT SK014, obwohl beide denselben Sachverhalt meinen: Die
+-- Zehnergruppen sind nach Sachgebiet vergeben (Spezifikation 7.2). SK01x
+-- gehoert dem Bon, SK07x den Stammdaten und der Zaehlung — und
+-- public.bestand_korrigieren wirft fuer die fehlende Vorgangskennung bereits
+-- SK070 (Ruling R44).
 -- ---------------------------------------------------------------------------
 
 create or replace function public.artikel_speichern(
@@ -64,12 +70,20 @@ begin
 
   if p_artikel_id is null then
     raise exception 'Der Artikel hat keine Kennung. Bitte den Vorgang wiederholen.'
-      using errcode = 'SK014';
+      using errcode = 'SK070';
   end if;
 
   -- Anlegen und Aendern in einer Anweisung. Die Kennung kommt vom Client,
   -- damit ein Wiederholungsversuch denselben Artikel trifft und keinen
   -- zweiten anlegt.
+  --
+  -- KEIN eigener Guard auf p_bezeichnung, p_kategorie_id und
+  -- p_gebinde_groesse: Ein ausdrueckliches NULL laeuft in die
+  -- not-null-Bedingung der Tabelle und ergibt ein rohes 23502 statt eines
+  -- deutschen Satzes. Festgehalten, wie es ist, und nicht, wie es sein sollte
+  -- (Zusicherungen in 140_rpc_stammdaten.sql) — die Pflegemaske fuellt alle
+  -- drei, und je Spalte ein zweiter Guard waere eine zweite Fassung der
+  -- Tabellenbedingung, die beim ersten Auseinanderlaufen luegt.
   insert into public.artikel
     (id, bezeichnung, groesse, kategorie_id, gebinde_groesse,
      einkaufspreis_cent, mindestbestand, zielbestand, aktiv)
@@ -87,10 +101,17 @@ begin
          zielbestand        = excluded.zielbestand,
          aktiv              = excluded.aktiv;
 
-  -- NULL heisst "Preis nicht anfassen", nicht "Preis entfernen". Ein
-  -- Entfernen gibt es nicht: Preise werden angehaengt (F-44), und ein Artikel
-  -- ohne Preis ist an der Kasse SK021. Wer ihn aus dem Verkauf nehmen will,
-  -- deaktiviert ihn.
+  -- ZWEI PREISE, ZWEI BEDEUTUNGEN VON NULL — und sie sind gegenlaeufig.
+  -- p_einkaufspreis_cent = null UEBERSCHREIBT den Einstandspreis mit
+  -- "unbekannt": Er ist eine gewoehnliche Spalte des Artikelsatzes und steht
+  -- oben im insert wie im do update. Das ist eine zulaessige Aussage (F-62,
+  -- der Einstandspreis kann unbekannt sein, solange kein Wareneingang
+  -- gebucht ist) und kein uebersehener Fall.
+  --
+  -- p_preis_cent = null heisst dagegen "Preis nicht anfassen", nicht "Preis
+  -- entfernen". Ein Entfernen gibt es nicht: Preise werden angehaengt (F-44),
+  -- und ein Artikel ohne Preis ist an der Kasse SK021. Wer ihn aus dem
+  -- Verkauf nehmen will, deaktiviert ihn.
   if p_preis_cent is not null then
     select p.id into v_standard from public.preisliste p where p.ist_standard;
 

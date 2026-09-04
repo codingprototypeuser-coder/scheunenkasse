@@ -253,7 +253,7 @@ Jede Ausnahme der Datenbank trägt einen deutschen, am Tresen verständlichen Sa
 | SK041 | Die gespeicherte Belegsumme passt nicht zu den Positionen |
 | SK050 | Der Ist-Bestand passt nicht zum Zählprotokoll (F-51) |
 | SK060 | Eine Inventur wurde ohne gezählte Position gespeichert |
-| SK070 | Die Zählung ist unbrauchbar: Form, Menge oder Artikelkennung |
+| SK070 | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Kennung |
 | SK071 | Ein genannter Artikel ist unbekannt |
 | SK072 | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 | SK090 | Diese Buchung ist unveränderlich (F-53, F-64) |

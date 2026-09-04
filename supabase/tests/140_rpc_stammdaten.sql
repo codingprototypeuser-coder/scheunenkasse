@@ -627,7 +627,14 @@ insert into tap (zeile) select is(
   'der neue Stand traegt die Transaktionszeit — gueltig_ab kommt aus der Vorgabe now()');
 
 -- ---------------------------------------------------------------------------
--- SK014: die Kennung fehlt
+-- SK070: die Kennung fehlt
+--
+-- SK070 und NICHT SK014 (Ruling R44): Die Zehnergruppen sind nach Sachgebiet
+-- vergeben (Spezifikation 7.2). SK01x gehoert dem Bon — "fehlende Bonkennung"
+-- —, SK07x den Stammdaten und der Zaehlung, und public.bestand_korrigieren
+-- wirft fuer denselben Sachverhalt bereits SK070 (150_rpc_bestand_korrigieren
+-- .sql). Diese Zusicherung ist die einzige Stelle, an der ein Rueckfall auf
+-- SK014 auffiele.
 -- ---------------------------------------------------------------------------
 
 do $ohne_kennung$
@@ -650,8 +657,76 @@ end
 $ohne_kennung$;
 
 insert into tap (zeile) select is(
-  (select wert from befund where schluessel = 'ohne_kennung'), 'SK014',
-  'ein Aufruf ohne Artikelkennung wird mit SK014 abgewiesen — nicht als 23502 aus dem Insert');
+  (select wert from befund where schluessel = 'ohne_kennung'), 'SK070',
+  'ein Aufruf ohne Artikelkennung wird mit SK070 abgewiesen — nicht als 23502 aus dem Insert und nicht aus der Bon-Gruppe SK01x');
+
+-- ---------------------------------------------------------------------------
+-- Was ein ausdrueckliches NULL in den UEBRIGEN Pflichtparametern ergibt
+--
+-- Festgehalten, wie es ist, und nicht, wie es sein sollte — dasselbe Muster
+-- wie fuer p_kommentar in 150_rpc_bestand_korrigieren.sql. p_artikel_id hat
+-- oben einen eigenen Guard, weil die Kennung die Idempotenz traegt; die drei
+-- hier haben keinen und laufen in die not-null-Bedingung der Tabelle. Der
+-- Wert dieser Zusicherungen ist nicht, dass 23502 richtig WAERE, sondern dass
+-- eine kuenftige Aenderung daran sichtbar wird statt still zu geschehen:
+-- Wer hier einen deutschen Satz nachruestet, sieht drei rote Zeilen und
+-- schreibt sie um.
+-- ---------------------------------------------------------------------------
+
+do $pflichtparameter_null$
+declare code text;
+begin
+  set local role authenticated;
+
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000058',
+      p_bezeichnung  => null,
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  insert into befund values ('bezeichnung_null', code);
+
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000059',
+      p_bezeichnung  => 'zzz-test-Ohne Kategorie NULL',
+      p_kategorie_id => null);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  insert into befund values ('kategorie_null', code);
+
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id      => '22222222-2222-4222-8222-00000000005a',
+      p_bezeichnung     => 'zzz-test-Ohne Gebinde NULL',
+      p_kategorie_id    => '11111111-1111-4111-8111-000000000051',
+      p_gebinde_groesse => null);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  insert into befund values ('gebinde_groesse_null', code);
+
+  reset role;
+end
+$pflichtparameter_null$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bezeichnung_null'), '23502',
+  'p_bezeichnung => null ergibt heute 23502 — festgehalten, wie es ist, nicht wie es sein sollte');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'kategorie_null'), '23502',
+  'p_kategorie_id => null ebenso');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gebinde_groesse_null'), '23502',
+  'und p_gebinde_groesse => null ebenso — die Vorgabe 1 greift nur, wenn der Parameter WEGGELASSEN wird');
 
 -- ---------------------------------------------------------------------------
 -- SK020: keine Standardpreisliste
