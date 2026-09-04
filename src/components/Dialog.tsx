@@ -7,10 +7,7 @@ import type { ReactNode } from 'react'
  * Nativ statt selbstgebaut, weil <dialog> im echten Browser drei Dinge
  * mitbringt, die man von Hand nachbaut und dabei fast immer die
  * Tastaturbedienung vergisst: eine Fokusfalle (Tab bleibt im Dialog
- * gefangen), die Escape-Behandlung und `::backdrop`. Ausserdem merkt sich
- * `showModal()` das zuvor fokussierte Element und gibt den Fokus beim
- * Schliessen dorthin zurueck — auch das muss diese Komponente nicht selbst
- * nachbauen.
+ * gefangen), die Escape-Behandlung und `::backdrop`.
  *
  * jsdom (die Testumgebung) kennt `showModal`/`show`/`close` nicht nativ. Die
  * Nachruestung dafuer steht in src/test/setupDom.ts, NICHT hier — die
@@ -24,6 +21,21 @@ import type { ReactNode } from 'react'
  * programmatischen Schliessen weiter unten in dieser Datei, und eine
  * Elternkomponente, die bei jedem 'close' `offen` auf false setzt, liefe mit
  * sich selbst im Kreis.
+ *
+ * Fokus-Rueckgabe beim Schliessen (Ruling R14): `showModal()` merkt sich in
+ * echten Browsern zwar selbst das zuvor fokussierte Element, aber dieser
+ * eingebaute Mechanismus greift nur auf dem Escape-Pfad, auf dem der Browser
+ * den Dialog SELBST schliesst. Setzt stattdessen die Elternkomponente `offen`
+ * auf false (z. B. ueber einen Speichern-Knopf in den Kindern), nimmt React
+ * den <dialog>-Knoten schon in seiner Mutationsphase aus dem Dokument, bevor
+ * die Aufraeumfunktion dieses Effekts ueberhaupt laeuft — der native
+ * Rueckgabeschritt liefe dann ins Leere, weil der Fokus zu diesem Zeitpunkt
+ * gar nicht mehr im (bereits entfernten) Dialog steht. Diese Komponente haelt
+ * das ausloesende Element deshalb SELBST fest (`ausloesendesElementRef`,
+ * gesetzt beim Oeffnen ueber `document.activeElement`) und ruft beim
+ * Schliessen auf beiden Pfaden ausdruecklich `.focus()` darauf — auf dem
+ * Escape-Pfad zusaetzlich zur (dort ohnehin greifenden) nativen Rueckgabe,
+ * was folgenlos ist.
  */
 export function Dialog({
   offen,
@@ -39,6 +51,11 @@ export function Dialog({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titelId = useId()
 
+  // Das Element, das beim Schliessen den Fokus zurueckbekommt — siehe Ruling
+  // R14 im Kopfkommentar. Gesetzt beim Oeffnen, gelesen bei jedem der beiden
+  // Schliessvorgaenge unten.
+  const ausloesendesElementRef = useRef<HTMLElement | null>(null)
+
   // Wie useAsync.ts: die jeweils aktuelle Fassung von onSchliessen ueber eine
   // Referenz lesen, damit eine bei jedem Rendern neu erzeugte Pfeilfunktion
   // beim Aufrufer den Effekt nicht unnoetig neu laufen laesst.
@@ -53,6 +70,14 @@ export function Dialog({
     const element = dialogRef.current
     if (element === null) return
 
+    // VOR showModal() festhalten: Das ist das Element, das den Dialog
+    // ausgeloest hat, und genau dorthin soll der Fokus beim Schliessen
+    // zurueck — unabhaengig davon, ob der Browser (Escape) oder diese
+    // Komponente selbst (Aufraeumfunktion unten) schliesst.
+    if (document.activeElement instanceof HTMLElement) {
+      ausloesendesElementRef.current = document.activeElement
+    }
+
     // Die Pruefung `!element.open` ist Guertel und Hosentraeger: Im
     // StrictMode ruft React diesen Effekt in der Entwicklung zweimal
     // hintereinander auf (Effekt -> Aufraeumen -> Effekt), aber das
@@ -66,7 +91,18 @@ export function Dialog({
       element.showModal()
     }
 
+    function fokusZurueckgeben() {
+      ausloesendesElementRef.current?.focus()
+    }
+
     function beiAbbruch() {
+      // Auf dem Escape-Pfad hat der Browser die Rueckgabe zu diesem
+      // Zeitpunkt noch nicht selbst ausgefuehrt (das passiert erst, wenn er
+      // den Dialog nach diesem Ereignis schliesst) — der zusaetzliche Aufruf
+      // hier ist deshalb kein Doppelt-Schliessen, sondern greift einfach
+      // zuerst; ein anschliessender nativer Rueckgabeversuch auf dasselbe
+      // Element ist folgenlos.
+      fokusZurueckgeben()
       onSchliessenRef.current()
     }
 
@@ -75,11 +111,13 @@ export function Dialog({
       element.removeEventListener('cancel', beiAbbruch)
       // Falls die Elternkomponente offen auf false setzt, ohne dass zuvor ein
       // 'cancel' den Dialog schon geschlossen hat (z. B. ein Speichern-Knopf
-      // in den Kindern): den nativen Schliessvorgang trotzdem anstossen,
-      // damit der Fokus wie oben beschrieben zurueckkehrt.
+      // in den Kindern): den nativen Schliessvorgang trotzdem anstossen. Die
+      // eigentliche Fokus-Rueckgabe leistet aber NICHT dieser Aufruf, sondern
+      // fokusZurueckgeben() darunter — siehe Ruling R14 im Kopfkommentar.
       if (element.open) {
         element.close()
       }
+      fokusZurueckgeben()
     }
   }, [offen])
 

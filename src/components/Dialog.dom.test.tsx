@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { Dialog } from './Dialog'
 
 /**
@@ -49,5 +50,49 @@ describe('Dialog', () => {
     dialogElement?.dispatchEvent(new Event('cancel', { cancelable: true }))
 
     expect(onSchliessen).toHaveBeenCalledTimes(1)
+  })
+
+  it('gibt den Fokus beim Schliessen ueber offen=false ans ausloesende Element zurueck', () => {
+    // Der Uebergang, den Ruling R14 beschreibt: Die Elternkomponente schliesst
+    // ueber offen=false (z. B. ein Speichern-Knopf in den Kindern), NICHT ueber
+    // das 'cancel'-Ereignis. React nimmt den <dialog>-Knoten dabei schon in
+    // seiner Mutationsphase aus dem Dokument, bevor die Aufraeumfunktion des
+    // Effekts laeuft — der native Fokus-Rueckgabeschritt von close() griffe an
+    // dieser Stelle nicht mehr, weil der Fokus zu diesem Zeitpunkt nicht mehr
+    // im Dialog steht. Deshalb haelt Dialog.tsx das ausloesende Element selbst
+    // fest und ruft beim Schliessen ausdruecklich .focus() darauf.
+    function Testkomponente() {
+      const [offen, setOffen] = useState(false)
+      return (
+        <>
+          <button onClick={() => setOffen(true)}>Oeffnen</button>
+          <Dialog offen={offen} titel="Titel" onSchliessen={() => setOffen(false)}>
+            <button onClick={() => setOffen(false)}>Speichern</button>
+          </Dialog>
+        </>
+      )
+    }
+
+    render(<Testkomponente />)
+
+    const oeffnenKnopf = screen.getByRole('button', { name: 'Oeffnen' })
+    oeffnenKnopf.focus()
+    // fireEvent statt .click(): Nur so ist die dadurch ausgeloeste
+    // Zustandsaenderung (und der Dialog-Effekt, der daraufhin laeuft) beim
+    // naechsten Ausdruck bereits verarbeitet.
+    fireEvent.click(oeffnenKnopf)
+
+    // Simuliert, was ein echter Browser durch die Fokusfalle ohnehin taete:
+    // Der Fokus wandert waehrend der Dialog offen ist auf ein Element darin.
+    // jsdom setzt die Fokusfalle nicht um (siehe Kommentar oben), deshalb
+    // muss der Test das hier von Hand herstellen, um die Rueckgabe ehrlich zu
+    // pruefen — sonst waere die Zusicherung unten wahr, selbst wenn
+    // Dialog.tsx den Fokus nie zurueckgeben wuerde.
+    const speichernKnopf = screen.getByRole('button', { name: 'Speichern' })
+    speichernKnopf.focus()
+
+    fireEvent.click(speichernKnopf)
+
+    expect(document.activeElement).toBe(oeffnenKnopf)
   })
 })

@@ -71,4 +71,15 @@ describe('RequireRolle', () => {
     expect(inhaltSichtbar()).toBe(false)
     expect(screen.getByText(/Verwaltern vorbehalten/)).toBeDefined()
   })
+
+  // F5 aus dem Review: mindestens ist vom Typ Rolle, nicht auf 'verwalter'
+  // beschraenkt — der Satz muss also dem tatsaechlichen Wert folgen, statt
+  // "Verwaltern" fest zu verdrahten.
+  it('passt das Substantiv der Meldung an mindestens an, statt es fest zu verdrahten', () => {
+    baue(profil('verwalter'), 'admin')
+
+    expect(inhaltSichtbar()).toBe(false)
+    expect(screen.getByText(/Admins vorbehalten/)).toBeDefined()
+    expect(screen.queryByText(/Verwaltern vorbehalten/)).toBeNull()
+  })
 })

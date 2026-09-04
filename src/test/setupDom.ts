@@ -27,10 +27,22 @@ afterEach(cleanup)
  *
  * Sie deckt ABSICHTLICH nur das ab, was ein Komponententest braucht:
  * `showModal`, `show`, `close` und die (von jsdom bereits reflektierte)
- * Eigenschaft `open`. `close()` loest dabei ein 'close'-Ereignis aus, wie der
- * Browser es tut — Dialog.tsx selbst hoert darauf NICHT (siehe die
- * Begruendung dort), aber ein Aufrufer, der es taete, soll sich auf einen
- * echten Browser verlassen koennen.
+ * Eigenschaft `open`. `close()` loest dabei ein 'close'-Ereignis aus — aber
+ * NUR, wenn der Dialog tatsaechlich offen war: Ein Browser kehrt bei
+ * fehlendem `open`-Attribut ohne Ereignis zurueck, und diese Nachruestung
+ * bildet genau das nach. Sie verschickt das Ereignis dabei SYNCHRON statt es
+ * in eine Warteschlange zu stellen, wie ein Browser es fuer manche Ereignisse
+ * taete — fuer die hiesigen Tests reicht das, macht die Nachruestung aber
+ * nicht zu einer vollstaendigen Nachbildung. Dialog.tsx selbst hoert auf
+ * 'close' NICHT (siehe die Begruendung dort), aber ein Aufrufer, der es
+ * taete, soll sich auf einen echten Browser verlassen koennen.
+ *
+ * Jede der drei Methoden wird EINZELN gegen ihre eigene Abwesenheit geprueft,
+ * statt gemeinsam hinter einer Pruefung auf `showModal`: Lieferte ein
+ * kuenftiges jsdom nur eine der drei nach, wuerde diese Nachruestung sonst
+ * entweder die schon vorhandene echte Umsetzung verdraengen oder die beiden
+ * fehlenden weiterhin unversorgt lassen. Heute folgenlos — jsdom 28.1.0 hat
+ * keine der drei —, aber die Wache je Methode kostet nichts.
  *
  * Was hier NICHT nachgebaut wird, weil jsdom kein Layout kennt und es deshalb
  * unmoeglich waere, es ehrlich zu pruefen:
@@ -47,13 +59,20 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
   }
+}
 
+if (typeof HTMLDialogElement.prototype.show !== 'function') {
   HTMLDialogElement.prototype.show = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
   }
+}
 
+if (typeof HTMLDialogElement.prototype.close !== 'function') {
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    const warOffen = this.hasAttribute('open')
     this.removeAttribute('open')
-    this.dispatchEvent(new Event('close'))
+    if (warOffen) {
+      this.dispatchEvent(new Event('close'))
+    }
   }
 }
