@@ -135,6 +135,23 @@ Der Ablauf, in dieser Reihenfolge:
 Schritt 2 und 3 gehoeren in **eine** Transaktion und in eine eigene Datei im
 Notizordner, nicht in `supabase/migrations/`. Nur Schritt 1 wird eingecheckt.
 
+**Schritt 4 braucht `--include-all`, sobald die korrigierte Migration nicht die
+jüngste ist.** Liegen neuere Versionen bereits in dev, weigert sich
+`npm run db:push` mit `LegacyDbPushMissingRemoteError` („Found local migration
+files to be inserted before the last migration on remote database") — eine
+ältere Version nachträglich einzuschieben soll niemand versehentlich tun. Dann:
+
+```sh
+npx supabase db push --linked --include-all
+```
+
+Beide Ausgaben nennen die einzuspielenden Versionen — die abgelehnte in ihrer
+`suggestion`, die durchgelaufene als `Applying migration …` und in der Liste
+`migrations` des JSON. Genau das ist der Prüfpunkt: **Es darf genau eine
+Version sein**, nämlich die eben zurückgesetzte. Stehen dort mehrere, ist in
+Schritt 3 eine Versionszeile zu viel gelöscht worden, und der Lauf spielte
+fremde Migrationen mit ein.
+
 **Ab dem Merge auf `main` gilt das nicht mehr.** Dann ist die Regel wieder:
 nie aendern, neue Datei. Wer eine bereits in prod ausgerollte Migration
 umschreibt, hat zwei Umgebungen, die sich unterschiedlich verhalten und deren
