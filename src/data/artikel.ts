@@ -28,12 +28,13 @@ import { AppError, zuAppError } from '../lib/errors'
  * — dafuer gibt es sie (siehe ladeEinkaufspreise unten).
  *
  * ANLEGEN, AENDERN UND LOESCHEN LAUFEN NICHT UEBER PostgREST, sondern ueber
- * drei security-definer-RPCs (artikel_speichern, artikel_loeschen). Anders
+ * ZWEI security-definer-RPCs (artikel_speichern, artikel_loeschen). Anders
  * als bei kategorie und lieferant reicht ein einzelnes insert()/update() auf
  * eine Tabelle hier nicht: Artikel und Preisstand entstehen gemeinsam in
  * einer Transaktion, und die gesperrte Spalte braucht ohnehin einen
- * security-definer-Weg. Die Migration 20260904040000_rpc_stammdaten.sql
- * begruendet das im Detail.
+ * security-definer-Weg. Die Migrationen 20260904040000_rpc_stammdaten.sql
+ * (artikel_speichern, einkaufspreise) und 20260904050000_rpc_artikel_loeschen.sql
+ * (artikel_loeschen) begruenden das im Detail.
  */
 
 /** Der Artikel, wie die Anwendung ihn sieht. */
@@ -237,36 +238,38 @@ export async function ladePreishistorie(
 }
 
 /**
- * Der erzeugte Args-Typ von artikel_speichern (Database['public']['Functions']
- * ['artikel_speichern']['Args']) kennt bei p_groesse, p_einkaufspreis_cent
- * und p_preis_cent nur `T | undefined` — obwohl alle drei in
- * 20260904040000_rpc_stammdaten.sql `default null` tragen und die Funktion
- * ein ausdrueckliches NULL fachlich auswertet: bei p_preis_cent heisst NULL
- * "Verkaufspreis nicht anfassen", bei p_einkaufspreis_cent heisst NULL
- * "Einstandspreis auf unbekannt setzen" (siehe speichereArtikel unten).
- * Derselbe Mangel wie beim Rueckgabetyp von einkaufspreise(): der
- * Typgenerator leitet Nullbarkeit aus SQL-Parameterdeklarationen nicht ab.
+ * Der erzeugte Args-Typ von artikel_speichern (ArtikelSpeichernArgsGeneriert
+ * unten) kennt bei p_groesse, p_einkaufspreis_cent und p_preis_cent nur
+ * `T | undefined` — obwohl alle drei in 20260904040000_rpc_stammdaten.sql
+ * `default null` tragen und die Funktion ein ausdrueckliches NULL fachlich
+ * auswertet: bei p_preis_cent heisst NULL "Verkaufspreis nicht anfassen", bei
+ * p_einkaufspreis_cent heisst NULL "Einstandspreis auf unbekannt setzen"
+ * (siehe speichereArtikel unten). Derselbe Mangel wie beim Rueckgabetyp von
+ * einkaufspreise(): der Typgenerator leitet Nullbarkeit aus
+ * SQL-Parameterdeklarationen nicht ab.
  *
- * Eigener Typ MIT `| null` statt eines `?? undefined` an der Aufrufstelle:
- * Ein `?? undefined` wuerde zwar hier zufaellig dasselbe Ergebnis liefern
- * (der SQL-Default ist ebenfalls NULL), verwischte aber den fachlichen
- * Unterschied zwischen "Feld nicht angegeben" und "Feld ausdruecklich auf
- * null gesetzt" strukturell im Code — genau die Bequemlichkeit, vor der der
- * Umsetzungsplan warnt. Der Cast unten ist deshalb eine bewusste Korrektur
- * eines zu engen generierten Typs, keine Umgehung einer echten Diskrepanz.
+ * DAS OBJEKTLITERAL IN speichereArtikel PRUEFT DESHALB ZWEI GETRENNTE DINGE,
+ * ABSICHTLICH GETRENNT (Review-Nachtrag des Koordinators, F1):
+ *
+ * 1. `satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>` am
+ *    Objektliteral prueft die SCHLUESSELMENGE gegen den generierten Typ —
+ *    exakt diese zehn Namen, keiner fehlt, keiner zusaetzlich. Eine
+ *    kuenftige Migration, die einen Parameter umbenennt, faellt damit beim
+ *    Uebersetzen auf statt erst zur Laufzeit mit PGRST202.
+ * 2. Der anschliessende `as unknown as ArtikelSpeichernArgsGeneriert`-Cast
+ *    beim RPC-Aufruf ueberbrueckt NUR NOCH die Nullbarkeit der drei oben
+ *    genannten Felder. Ein `?? undefined` an der Aufrufstelle haette hier
+ *    zwar ebenfalls typgecheckt (der SQL-Default ist ohnehin NULL), haette
+ *    aber den fachlichen Unterschied zwischen "Feld nicht angegeben" und
+ *    "Feld ausdruecklich auf null gesetzt" strukturell verwischt — genau die
+ *    Bequemlichkeit, vor der der Umsetzungsplan warnt (siehe speichereArtikel
+ *    unten). Ein Cast ueber `unknown` OHNE die satisfies-Zusicherung davor
+ *    haette dagegen JEDE Pruefung abgeschaltet, nicht nur die der
+ *    Nullbarkeit — „der Typgenerator kann Nullbarkeit nicht ausdruecken" ist
+ *    unvermeidlich, „wir haben hier jede Typpruefung abgeschaltet" waere es
+ *    nicht.
  */
-interface ArtikelSpeichernArgs {
-  p_artikel_id: string
-  p_bezeichnung: string
-  p_kategorie_id: string
-  p_groesse: string | null
-  p_gebinde_groesse: number
-  p_einkaufspreis_cent: number | null
-  p_mindestbestand: number
-  p_zielbestand: number
-  p_aktiv: boolean
-  p_preis_cent: number | null
-}
+type ArtikelSpeichernArgsGeneriert = Database['public']['Functions']['artikel_speichern']['Args']
 
 interface ArtikelSpeichernAntwort {
   artikel_id: string
@@ -318,8 +321,13 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *   - 23503: artikel_kategorie_id_fkey — die Kategorie wurde zwischen dem
  *     Oeffnen des Formulars und dem Speichern von einem zweiten Geraet
  *     geloescht.
- *   - 23505: artikel_bezeichnung_groesse_eindeutig. Die Eindeutigkeit gilt
- *     dem PAAR aus Bezeichnung und Groesse, nicht der Bezeichnung allein
+ *   - 23505: in der Praxis der Artikelindex (artikel_bezeichnung_groesse_
+ *     eindeutig), weil der zweite denkbare Ursprung — der Preisindex
+ *     preisliste_position_eindeutig (20260903020000_preislisten.sql:241-242)
+ *     — das gemeinsame gueltig_ab einer Transaktion braucht: Zwei
+ *     verschiedene RPC-Aufrufe teilen sich diesen Zeitstempel nicht (Details
+ *     in 140_rpc_stammdaten.sql). Die Eindeutigkeit des Artikelindex gilt dem
+ *     PAAR aus Bezeichnung und Groesse, nicht der Bezeichnung allein
  *     (20260903010000_stammdaten.sql:137) — der Satz sagt das ausdruecklich,
  *     sonst raetselt eine Verwalterin, warum "Pils" abgewiesen wird, obwohl
  *     sie gerade die 0,5-l-Variante zu einer bestehenden 0,33-l anlegt.
@@ -346,7 +354,10 @@ export async function speichereArtikel(
     preisCent: number | null
   },
 ): Promise<{ preisAngehaengt: boolean }> {
-  const args: ArtikelSpeichernArgs = {
+  // satisfies statt einer blossen Typannotation: siehe Kommentar oben bei
+  // ArtikelSpeichernArgsGeneriert, Punkt 1: die Schluesselmenge bleibt
+  // geprueft, dem Cast unten bleibt nur noch die Nullbarkeit.
+  const args = {
     p_artikel_id: eingabe.id,
     p_bezeichnung: eingabe.bezeichnung,
     p_kategorie_id: eingabe.kategorieId,
@@ -357,11 +368,12 @@ export async function speichereArtikel(
     p_zielbestand: eingabe.zielbestand,
     p_aktiv: eingabe.aktiv,
     p_preis_cent: eingabe.preisCent,
-  }
+  } satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>
 
   const { data, error, status } = await client.rpc(
     'artikel_speichern',
-    args as unknown as Database['public']['Functions']['artikel_speichern']['Args'],
+    // Nur noch die Nullbarkeit ueberbrueckt, siehe Kommentar oben, Punkt 2.
+    args as unknown as ArtikelSpeichernArgsGeneriert,
   )
 
   if (error !== null && error !== undefined) {
