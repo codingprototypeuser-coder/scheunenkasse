@@ -104,6 +104,25 @@ const SPEZI: BestandZeile = {
   aktiv: true,
 }
 
+/**
+ * Ein NEGATIVER gefuehrter Bestand. Im Haus ist das kein Fehler, sondern ein
+ * regulaerer Zustand (F-35: fehlende Wareneingangsbuchung oder ueberfaellige
+ * Inventur); die Bestandsansicht fuehrt eigens einen Filter dafuer. Diese
+ * Maske ist die, mit der man ihn geradezieht — sie darf sich nicht daran
+ * sperren (Ruling R42).
+ */
+const ROTWEIN: BestandZeile = {
+  artikelId: 'a-rotwein',
+  bezeichnung: 'Rotwein',
+  groesse: '0,2 l',
+  kategorieName: 'Wein',
+  menge: -3,
+  mindestbestand: 0,
+  unterMindestbestand: true,
+  negativ: true,
+  aktiv: true,
+}
+
 /** Deaktiviert — er darf in der Zaehlliste nicht auftauchen. */
 const GLUEHWEIN: BestandZeile = {
   artikelId: 'a-gluehwein',
@@ -118,6 +137,9 @@ const GLUEHWEIN: BestandZeile = {
 }
 
 const ALLE = [KAFFEE, PILS, SPEZI, GLUEHWEIN]
+
+/** Dieselbe Liste mit einer negativ gefuehrten Zeile: vier aktive Artikel. */
+const MIT_NEGATIVEM = [KAFFEE, PILS, SPEZI, ROTWEIN, GLUEHWEIN]
 
 const VORBEFUELLT_SATZ =
   'Die Felder zeigen den Bestand, den das System führt. Ändern Sie nur, was Sie anders gezählt haben.'
@@ -753,6 +775,62 @@ describe('Zaehlung — die Vorgangskennung', () => {
   })
 })
 
+describe('Zaehlung — ein negativ gefuehrter Bestand (Ruling R42)', () => {
+  it('sperrt die Maske nicht an einer Zahl, die das System selbst gesetzt hat', async () => {
+    // Der Satz ueber der Liste verspricht, die Felder zeigten den Bestand, den
+    // das System fuehrt. Diese Zahl darf die Maske der Verwalterin nicht als
+    // Fehler vorhalten — und ausgerechnet hier waere es fatal: Es ist die
+    // Maske, mit der ein negativer Bestand geradegezogen wird.
+    await baue(MIT_NEGATIVEM)
+
+    expect(feld('Rotwein 0,2 l').value).toBe('-3')
+    expect(feld('Rotwein 0,2 l').getAttribute('aria-invalid')).toBe('false')
+    expect(feld('Rotwein 0,2 l').className).not.toContain('border-gefahr')
+    expect(screen.queryByText(SATZ_FELD)).toBeNull()
+    // Keine Abweichung: Ein unangetasteter Systemwert weicht von sich selbst
+    // nicht ab, auch negativ nicht.
+    expect(screen.getByText('0 von 4 Zeilen weichen ab.')).toBeDefined()
+
+    // Und die Maske ist benutzbar: eine ANDERE Zeile zaehlen und buchen.
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    expect(knopf().disabled).toBe(false)
+  })
+
+  it('sperrt sehr wohl, sobald jemand diese Zeile auf eine negative Zahl setzt', async () => {
+    // Ruling R39 bleibt fuer EINGABEN: Man kann nicht minus eine Kiste zaehlen.
+    await baue(MIT_NEGATIVEM)
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    tippe('Rotwein 0,2 l', '-1')
+
+    expect(knopf().disabled).toBe(true)
+    expect(screen.getByText(SATZ_FELD)).toBeDefined()
+    expect(feld('Rotwein 0,2 l').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('nimmt die negative Zeile als Abweichung, sobald eine Zahl ab 0 darinsteht', async () => {
+    // Der eigentliche Zweck: -3 auf 0 geradeziehen. Die Differenz rechnet die
+    // Datenbank, die Maske schickt die gezaehlte Menge.
+    await baue(MIT_NEGATIVEM)
+    tippe(KOMMENTAR_LABEL, 'Wareneingang nachgetragen')
+
+    tippe('Rotwein 0,2 l', '0')
+
+    expect(screen.getByText('1 von 4 Zeilen weicht ab.')).toBeDefined()
+    expect(knopf().disabled).toBe(false)
+
+    fireEvent.click(knopf())
+
+    await waitFor(() => expect(korrigiereBestand).toHaveBeenCalled())
+    expect(vi.mocked(korrigiereBestand).mock.calls[0]?.[2]).toEqual([
+      { artikelId: 'a-rotwein', menge: 0 },
+    ])
+  })
+})
+
 describe('Zaehlung — geaenderte Eingaben nach einem Fehler (Ruling R38)', () => {
   /**
    * Der Wiederholungsklick trifft denselben Vorgang — eine geaenderte Zahl
@@ -804,6 +882,49 @@ describe('Zaehlung — geaenderte Eingaben nach einem Fehler (Ruling R38)', () =
 
       await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
       const [erste, zweite] = uebergebeneKennungen()
+      expect(zweite).not.toBe(erste)
+      expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
+  it('praegt sie auch fuer eine Aenderung WAEHREND des laufenden Versuchs (Ruling R43)', async () => {
+    // Die Luecke, die ohne diesen Fall offen bliebe: Wer tippt, waehrend der
+    // Aufruf noch laeuft, hat noch keinen Fehler gesehen — `fehler` ist null.
+    // Scheitert der Versuch danach, ginge der Wiederholungsklick mit den NEUEN
+    // Zahlen unter der ALTEN Kennung hinaus. War der erste Versuch in
+    // Wahrheit gebucht und ging nur die Antwort verloren, antwortete die
+    // Datenbank "bereits gebucht" — und die Aenderung fiele still unter den
+    // Tisch.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      let scheitern: ((grund: unknown) => void) | undefined
+      // Auch der ZWEITE Versuch scheitert. Gelaenge er, praegte der Erfolg
+      // regulaer eine dritte Kennung, und die Zaehlung unten maesse nicht
+      // mehr, was sie soll (derselbe Fallstrick wie in den R38-Faellen).
+      vi.mocked(korrigiereBestand).mockRejectedValue(
+        new AppError('Der Server war kurz nicht erreichbar.', { klasse: 'netz' }),
+      )
+      vi.mocked(korrigiereBestand).mockReturnValueOnce(
+        new Promise((_, ablehnen) => {
+          scheitern = ablehnen
+        }),
+      )
+      await zaehleUndBuche()
+      await waitFor(() => expect(knopf().disabled).toBe(true))
+
+      // Mitten im laufenden Versuch getippt.
+      tippe('Spezi 0,33 l', '4')
+
+      scheitern?.(new AppError('Der Server war kurz nicht erreichbar.', { klasse: 'netz' }))
+      await screen.findByText(BUCHFEHLER_TITEL)
+
+      fireEvent.click(knopf())
+
+      await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+      const [erste, zweite] = uebergebeneKennungen()
+      expect(typeof zweite).toBe('string')
       expect(zweite).not.toBe(erste)
       expect(spion).toHaveBeenCalledTimes(2)
     } finally {

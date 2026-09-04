@@ -100,11 +100,26 @@ function artikelName(zeile: BestandZeile): string {
  * aus einer halben Kiste stillschweigend eine ganze. Die Regex sagt, was eine
  * ganze Zahl ist, parseInt rechnet sie dann aus.
  *
- * KEINE NEGATIVE MENGE (Ruling R39). Man kann nicht minus eine Kiste im Regal
- * finden; eine negative Zahl ist keine Zaehlung, sondern ein Vertipper. Sie
- * wird deshalb behandelt wie ein leeres Feld: gesperrt, mit demselben Satz und
- * derselben Markierung am Feld. Die Grenze ist dieselbe, die `min="0"` am Feld
- * anzeigt.
+ * NUR FUER GETIPPTES (Ruling R42). Diese Funktion sieht ausschliesslich
+ * Felder, die die Verwalterin angefasst hat. Ein unveraendert uebernommener
+ * Systemwert geht NICHT durch sie hindurch, und das ist keine Bequemlichkeit,
+ * sondern die Einloesung des Satzes ueber der Liste: Er verspricht, die Felder
+ * zeigten den Bestand, den das System fuehrt — dann darf die Maske genau diese
+ * Zahl der Verwalterin nicht als Fehler vorhalten.
+ *
+ * Der Fall, an dem es haengt: Ein NEGATIVER gefuehrter Bestand ist im Haus
+ * regulaer (F-35, mit eigenem Filter in src/pages/Bestand.tsx). Liefe die
+ * strenge Lesung auch ueber die Vorbefuellung, waere die Maske beim OEFFNEN
+ * gesperrt, das unangetastete Feld truege aria-invalid und einen roten Rand,
+ * und der Satz beschuldigte jemanden fuer eine Zahl, die er nie getippt hat —
+ * ausgerechnet in der Maske, mit der ein negativer Bestand geradegezogen wird.
+ *
+ * KEINE NEGATIVE MENGE (Ruling R39) — fuer Eingaben. Man kann nicht minus eine
+ * Kiste im Regal finden; eine negative Zahl ist keine Zaehlung, sondern ein
+ * Vertipper. Sie wird deshalb behandelt wie ein leeres Feld: gesperrt, mit
+ * demselben Satz und derselben Markierung am Feld. Die Grenze ist dieselbe,
+ * die `min="0"` am Feld anzeigt. Wer eine negativ gefuehrte Zeile anfasst,
+ * traegt also eine Zahl ab 0 ein — was genau der Sinn der Uebung ist.
  *
  * OHNE OBERE GRENZE. Die RPC nimmt je Zeile `^[0-9]{1,6}$`
  * (20260904060000_rpc_bestand_korrigieren.sql) und weist eine zu grosse Menge
@@ -231,8 +246,15 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   const zeilen: Zaehlzeile[] = (zustand.phase === 'bereit' ? zustand.daten : [])
     .filter((zeile) => zeile.aktiv)
     .map((zeile) => {
-      const text = eingaben[zeile.artikelId] ?? String(zeile.menge)
-      return { zeile, text, wert: gelesen(text) }
+      const getippt = eingaben[zeile.artikelId]
+      // Ruling R42: Ein unangetastetes Feld traegt den Systemwert und ist
+      // immer lesbar — auch ein negativer gefuehrter Bestand. Es ist damit
+      // zugleich nie eine Abweichung, denn es ist der Ausgangswert selbst.
+      // Erst was jemand eintippt, geht durch die strenge Lesung.
+      if (getippt === undefined) {
+        return { zeile, text: String(zeile.menge), wert: zeile.menge }
+      }
+      return { zeile, text: getippt, wert: gelesen(getippt) }
     })
 
   const abweichende = zeilen.flatMap((z) => abweichung(z) ?? [])
@@ -240,7 +262,8 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   const grund = sperrgrund(unlesbar, abweichende.length, kommentar)
 
   /**
-   * Ruling R38: Nach einem Fehler bleibt die Kennung nur, solange die Eingaben
+   * Ruling R38: Nach einem Fehler — und Ruling R43: schon waehrend des
+   * laufenden Versuchs — bleibt die Kennung nur, solange die Eingaben
    * UNVERAENDERT sind. Der blosse Wiederholungsklick trifft denselben Vorgang —
    * das ist der Sinn der Idempotenz. Eine geaenderte Zahl ist dagegen eine
    * ANDERE Zaehlung, und sie unter der alten Kennung zu schicken hiesse: Die
@@ -254,9 +277,19 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    * bereits auf dem gezaehlten Wert; dieselben Zahlen unter neuer Kennung
    * ergeben dann Differenz 0 und buchen nichts. Die Kennung schuetzt den
    * reinen Wiederholungsklick, die Rechenart schuetzt den Rest.
+   *
+   * WARUM AUCH `bucht` (Ruling R43): Wer tippt, waehrend der Aufruf noch
+   * laeuft, hat noch keinen Fehler gesehen — `fehler` ist null. Scheitert der
+   * Versuch danach, ginge der Wiederholungsklick mit den NEUEN Zahlen unter
+   * der ALTEN Kennung hinaus; war der erste in Wahrheit gebucht und ging nur
+   * die Antwort verloren, antwortete die Datenbank "bereits gebucht", und die
+   * Aenderung fiele still unter den Tisch. Dem laufenden Aufruf schadet die
+   * Erneuerung nicht: Er traegt seine Kennung als Argument bereits bei sich.
+   * Gelingt er, wird ohnehin erneuert; scheitert er, ist die erneuerte genau
+   * die richtige.
    */
   function nachEingabe() {
-    if (fehler === null || kennungErneuert) return
+    if ((fehler === null && !bucht) || kennungErneuert) return
     setKennungErneuert(true)
     setVorgangId(crypto.randomUUID())
   }
