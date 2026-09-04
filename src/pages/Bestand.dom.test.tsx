@@ -1,24 +1,424 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { Bestand } from './Bestand'
+import { SitzungKontext } from '../auth/sitzungKontext'
+import type { Sitzung } from '../auth/sitzungKontext'
+import { ladeBestand } from '../data/bestand'
+import type { BestandZeile } from '../data/bestand'
+import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
+import { AppError } from '../lib/errors'
 import type { Kassenclient } from '../lib/supabase'
 
 /**
- * Geruest aus Aufgabe 14. Aufgabe 16 baut die Ansicht aus und ersetzt diesen
- * Test — bis dahin ist die Route ueber die Navigation erreichbar, und laut
- * CLAUDE.md ist eine leere Flaeche ein Fehler.
+ * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt und
+ * antwortet kontrolliert; seine eigenen Tests stehen in
+ * src/data/bestand.test.ts. Insbesondere entstehen `unterMindestbestand` und
+ * `negativ` DORT und nicht hier — diese Datei prueft, WAS die Seite daraus
+ * macht, nicht ob die Schwellen stimmen.
  *
- * `{} as Kassenclient` ist die einzige erlaubte Typzusicherung hier
- * (Ruling R17): Die Seite bekommt den Client als Prop, damit kein Test
- * src/lib/supabase.ts auswertet — jenes Modul wirft ohne Umgebung.
+ * Der Client ist ein beliebiges Objekt (Ruling R17). Die Seite bekommt ihn als
+ * Prop und importiert ihn nicht — src/lib/supabase.ts wirft beim Auswerten des
+ * Moduls ohne Umgebung, und ein Import zoege diesen Wurf hierher.
+ *
+ * ANDERS ALS Kategorien.dom.test.tsx braucht diese Datei den
+ * SitzungKontext.Provider und den MemoryRouter (Rahmen von Hand gebaut wie in
+ * src/components/Shell.dom.test.tsx): Die Seite liest die Rolle ueber
+ * useSession und rendert im Leerzustand einen <Link>. Ein Rahmen ist hier also
+ * keine Behauptung ueber Abhaengigkeiten, die es nicht gibt (Ruling R26),
+ * sondern genau die, die es gibt.
  */
-describe('Bestand (Geruest)', () => {
-  it('sagt mit einem Satz, dass die Ansicht noch fehlt, statt leer zu bleiben', () => {
-    render(<Bestand client={{} as Kassenclient} />)
+vi.mock('../data/bestand')
 
-    // getAllByRole: Hinweis rendert ebenfalls ein h2; die Ueberschrift der
-    // Seite ist die erste — derselbe Griff wie in Shell.dom.test.tsx.
-    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toBe('Bestand')
-    expect(screen.getByText(/noch nicht gebaut/)).toBeDefined()
+const CLIENT = {} as Kassenclient
+
+/**
+ * Drei Zeilen, die alle drei Faelle abdecken — und ohne die dritte waere
+ * "Unter Mindestbestand zeigt auch die negativen Zeilen" gar nicht messbar.
+ * Die Flags kommen aus dem Datenmodul und werden hier so gesetzt, wie
+ * zuBestandZeile sie rechnet: 10 >= 5 (nichts), 2 < 5 (knapp), -1 < 0 (knapp
+ * UND negativ).
+ */
+const KAFFEE: BestandZeile = {
+  artikelId: 'a-kaffee',
+  bezeichnung: 'Kaffee',
+  groesse: null,
+  kategorieName: 'Heißgetränke',
+  menge: 10,
+  mindestbestand: 5,
+  unterMindestbestand: false,
+  negativ: false,
+  aktiv: true,
+}
+
+const PILS: BestandZeile = {
+  artikelId: 'a-pils',
+  bezeichnung: 'Pils',
+  groesse: '0,5 l',
+  kategorieName: 'Bier',
+  menge: 2,
+  mindestbestand: 5,
+  unterMindestbestand: true,
+  negativ: false,
+  aktiv: true,
+}
+
+const ROTWEIN: BestandZeile = {
+  artikelId: 'a-rotwein',
+  bezeichnung: 'Rotwein',
+  groesse: '0,2 l',
+  kategorieName: 'Wein',
+  menge: -1,
+  mindestbestand: 0,
+  unterMindestbestand: true,
+  negativ: true,
+  aktiv: true,
+}
+
+const LEERZUSTAND = /Noch kein Artikel angelegt/
+
+const FUSSNOTE =
+  'Ein negativer Bestand ist kein Fehler des Systems, sondern ein Hinweis auf eine fehlende Wareneingangsbuchung oder eine überfällige Inventur.'
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(ladeBestand).mockResolvedValue([])
+})
+
+function sitzungMit(profil: NutzerProfil | null): Sitzung {
+  return {
+    phase: 'bereit',
+    profil,
+    email: 'anna.tresen@example.org',
+    profilFehler: null,
+    anmelden: () => Promise.resolve(),
+    abmelden: vi.fn(() => Promise.resolve()),
+    profilNeuLaden: vi.fn(),
+  }
+}
+
+/**
+ * Rendert die Seite fuer eine Rolle. `null` heisst "angemeldet, aber ohne
+ * Profil" — den Zustand kann der Provider zwar nicht erzeugen, die Seite muss
+ * ihn aber fail-closed behandeln.
+ */
+function baue(rolle: Rolle | null = 'benutzer') {
+  const profil: NutzerProfil | null =
+    rolle === null ? null : { id: 'p-anna', anzeigename: 'Anna', rolle, aktiv: true }
+
+  render(
+    <SitzungKontext.Provider value={sitzungMit(profil)}>
+      <MemoryRouter>
+        <Bestand client={CLIENT} />
+      </MemoryRouter>
+    </SitzungKontext.Provider>,
+  )
+}
+
+/** Rendert und wartet, bis der erste Ladevorgang durch ist. */
+async function baueMitBestand(zeilen: BestandZeile[], rolle: Rolle | null = 'benutzer') {
+  vi.mocked(ladeBestand).mockResolvedValue(zeilen)
+  baue(rolle)
+  await screen.findByRole('table')
+}
+
+/** Die Datenzeilen ohne die Kopfzeile. */
+function datenzeilen(): HTMLElement[] {
+  return screen.getAllByRole('row').filter((zeile) => within(zeile).queryAllByRole('cell').length > 0)
+}
+
+/** Die erste Zelle jeder Datenzeile — der Artikelname. */
+function gezeigteArtikel(): string[] {
+  return datenzeilen().map((zeile) => within(zeile).getAllByRole('cell')[0]?.textContent ?? '')
+}
+
+/**
+ * Die Zeile eines Artikels, um Markierungen IN IHR zu suchen. Ohne diesen
+ * Zuschnitt liegen der Filterknopf "Negativ", die Markierung "negativ" und die
+ * Fussnote zu dicht beieinander, um eine Nicht-Aussage sauber zu treffen.
+ */
+function zeileVon(name: string): HTMLElement {
+  const treffer = datenzeilen().find(
+    (zeile) => within(zeile).getAllByRole('cell')[0]?.textContent === name,
+  )
+  if (treffer === undefined) throw new Error(`Keine Zeile fuer "${name}" gefunden.`)
+  return treffer
+}
+
+describe('Bestand — die beiden Markierungen', () => {
+  it('setzt neben die Farbe immer das Wort, und zwar nur bei den betroffenen Zeilen', async () => {
+    // Die Farbe traegt den Unterschied NIE allein (siehe Hinweis.tsx): bei
+    // Farbsehschwaeche und in greller Sonne am Tresen ist sie unsichtbar.
+    await baueMitBestand([KAFFEE, PILS, ROTWEIN])
+
+    expect(within(zeileVon('Pils 0,5 l')).getByText('unter Mindestbestand')).toBeDefined()
+    expect(within(zeileVon('Rotwein 0,2 l')).getByText('negativ')).toBeDefined()
+
+    const kaffee = within(zeileVon('Kaffee'))
+    expect(kaffee.queryByText('unter Mindestbestand')).toBeNull()
+    expect(kaffee.queryByText('negativ')).toBeNull()
+  })
+
+  it('zeigt an einer negativen Zeile NUR "negativ", obwohl sie beides ist', async () => {
+    // ROTWEIN traegt beide Flags. Zwei Markierungen nebeneinander waeren
+    // doppelt gesagt und liessen offen, welche gemeint ist.
+    await baueMitBestand([ROTWEIN])
+
+    const zeile = within(zeileVon('Rotwein 0,2 l'))
+    expect(zeile.getByText('negativ')).toBeDefined()
+    expect(zeile.queryByText('unter Mindestbestand')).toBeNull()
+  })
+})
+
+describe('Bestand — die Tabelle', () => {
+  it('fuehrt die vier Spalten als echte Kopfzellen', async () => {
+    await baueMitBestand([KAFFEE])
+
+    expect(screen.getAllByRole('columnheader').map((k) => k.textContent)).toEqual([
+      'Artikel',
+      'Kategorie',
+      'Bestand',
+      'Mindestbestand',
+    ])
+  })
+
+  it('setzt den Artikelnamen aus Bezeichnung und Groesse zusammen, ohne haengendes Leerzeichen', async () => {
+    await baueMitBestand([KAFFEE, PILS])
+
+    // Der Vergleich ist EXAKT: "Kaffee " mit haengendem Leerzeichen waere mit
+    // einem Teiltreffer nicht zu unterscheiden.
+    expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l'])
+  })
+
+  it('zeigt Menge und Mindestbestand in ihren eigenen Spalten', async () => {
+    await baueMitBestand([PILS])
+
+    const zellen = within(zeileVon('Pils 0,5 l'))
+      .getAllByRole('cell')
+      .map((zelle) => zelle.textContent)
+    // Die ganze Zeile auf einmal: eine Vertauschung von Bestand und
+    // Mindestbestand saehe einzeln gesucht genau richtig aus.
+    expect(zellen).toEqual(['Pils 0,5 l', 'Bier', '2 unter Mindestbestand', '5'])
+  })
+
+  it('zeigt keinen Leerzustand, solange Zeilen da sind', async () => {
+    await baueMitBestand([KAFFEE])
+
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('laedt ueber das Datenmodul und reicht den Client durch', async () => {
+    await baueMitBestand([KAFFEE])
+
+    expect(ladeBestand).toHaveBeenCalledWith(CLIENT)
+  })
+})
+
+describe('Bestand — die Filter', () => {
+  it('zeigt mit "Alle" jede Zeile', async () => {
+    await baueMitBestand([KAFFEE, PILS, ROTWEIN])
+
+    expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l', 'Rotwein 0,2 l'])
+  })
+
+  it('laesst unter "Unter Mindestbestand" die knappen UND die negativen Zeilen stehen', async () => {
+    // Die negative Zeile ist beides. Ein `&& !negativ` im Filter waere hier
+    // rot — und ohne die dritte Testzeile gar nicht messbar.
+    await baueMitBestand([KAFFEE, PILS, ROTWEIN])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unter Mindestbestand' }))
+
+    expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Rotwein 0,2 l'])
+  })
+
+  it('laesst unter "Negativ" nur die negativen Zeilen stehen', async () => {
+    await baueMitBestand([KAFFEE, PILS, ROTWEIN])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+
+    expect(gezeigteArtikel()).toEqual(['Rotwein 0,2 l'])
+  })
+
+  it('sagt ueber aria-pressed, welcher Filter gerade gilt', async () => {
+    await baueMitBestand([KAFFEE, PILS, ROTWEIN])
+
+    expect(screen.getByRole('button', { name: 'Alle', pressed: true })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Negativ', pressed: false })).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+
+    expect(screen.getByRole('button', { name: 'Negativ', pressed: true })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Alle', pressed: false })).toBeDefined()
+    expect(
+      screen.getByRole('button', { name: 'Unter Mindestbestand', pressed: false }),
+    ).toBeDefined()
+  })
+})
+
+describe('Bestand — ein Filter ohne Treffer', () => {
+  it('sagt mit eigenem Satz, dass kein Artikel unter Mindestbestand liegt', async () => {
+    await baueMitBestand([KAFFEE])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unter Mindestbestand' }))
+
+    expect(screen.getByText('Kein Artikel unter Mindestbestand.')).toBeDefined()
+    // Eine Tabelle mit null Zeilen waere die leere Flaeche, die CLAUDE.md
+    // verbietet.
+    expect(screen.queryByRole('table')).toBeNull()
+    // Und er darf NICHT aussehen wie "noch nichts angelegt" — es sind zwei
+    // verschiedene Lagen, und nur eine davon verlangt eine Handlung.
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+    // Der Rueckweg bleibt: die Knopfgruppe steht weiter da.
+    expect(screen.getByRole('button', { name: 'Alle' })).toBeDefined()
+  })
+
+  it('sagt mit eigenem Satz, dass kein Artikel negativ ist', async () => {
+    await baueMitBestand([KAFFEE, PILS])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+
+    expect(screen.getByText('Kein Artikel mit negativem Bestand.')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('findet ueber "Alle" zurueck zur vollen Liste', async () => {
+    // Ohne diesen Fall waere der leere Filter eine Sackgasse, und niemand
+    // haette es gemerkt.
+    await baueMitBestand([KAFFEE])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alle' }))
+
+    expect(gezeigteArtikel()).toEqual(['Kaffee'])
+  })
+})
+
+describe('Bestand — die Fussnote zu F-35', () => {
+  it('erklaert unter der Tabelle, was ein negativer Bestand bedeutet', async () => {
+    await baueMitBestand([KAFFEE, ROTWEIN])
+
+    expect(screen.getByText(FUSSNOTE)).toBeDefined()
+  })
+
+  it('laesst die Fussnote weg, solange keine negative Zeile zu sehen ist', async () => {
+    // Sie erklaert eine Markierung, die man gerade sieht. Steht sie immer,
+    // erklaert sie meistens nichts und wird ueberlesen.
+    await baueMitBestand([KAFFEE, PILS])
+
+    expect(screen.getByRole('table')).toBeDefined()
+    expect(screen.queryByText(FUSSNOTE)).toBeNull()
+  })
+})
+
+describe('Bestand — der Leerzustand, je nach Rolle', () => {
+  it('zeigt einer Tresenkraft den Satz ohne Verweis auf die Artikelpflege', async () => {
+    // Sie darf dort nichts tun; ein Verweis, der hinter RequireRolle laeuft,
+    // waere eine Einladung ins Leere.
+    baue('benutzer')
+
+    expect(await screen.findByText(LEERZUSTAND)).toBeDefined()
+    expect(screen.queryByRole('link', { name: 'Zur Artikelpflege' })).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('fuehrt eine Verwalterin von dort zur Artikelmaske', async () => {
+    baue('verwalter')
+
+    const verweis = await screen.findByRole('link', { name: 'Zur Artikelpflege' })
+    expect(verweis.getAttribute('href')).toBe('/verwaltung/artikel')
+    expect(screen.getByText(LEERZUSTAND)).toBeDefined()
+  })
+
+  // Der Fall, der die ORDNUNG traegt (M7): Mit `===` statt `>=` in der
+  // Rollenfrage saehe eine Adminin den Verweis nicht mehr, und die beiden
+  // Faelle darueber blieben trotzdem gruen.
+  it('fuehrt auch eine Adminin dorthin', async () => {
+    baue('admin')
+
+    expect(await screen.findByRole('link', { name: 'Zur Artikelpflege' })).toBeDefined()
+  })
+
+  it('zeigt ohne Profil keinen Verweis — kein Profil ist keine ausreichende Rolle', async () => {
+    baue(null)
+
+    expect(await screen.findByText(LEERZUSTAND)).toBeDefined()
+    expect(screen.queryByRole('link', { name: 'Zur Artikelpflege' })).toBeNull()
+  })
+
+  it('blendet die Filter aus, solange es keinen einzigen Artikel gibt', async () => {
+    // Ein Filter auf nichts ist eine Bedienung ohne Wirkung.
+    baue('verwalter')
+    await screen.findByText(LEERZUSTAND)
+
+    expect(screen.queryByRole('button', { name: 'Unter Mindestbestand' })).toBeNull()
+  })
+})
+
+describe('Bestand — Warten, Ladefehler und Neuladen', () => {
+  it('sagt waehrend des Ladens, worauf gewartet wird', async () => {
+    // Eine leere Flaeche waehrend des Ladens ist laut CLAUDE.md ein Fehler:
+    // Niemand kann sie von "nichts gefunden" oder "kaputt" unterscheiden.
+    vi.mocked(ladeBestand).mockReturnValue(new Promise(() => {}))
+    baue()
+
+    expect(await screen.findByText('Der Bestand wird geladen …')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('zeigt bei einem Ladefehler den Satz des Servers und KEINE leere Tabelle', async () => {
+    // Seit Ruling R25 reicht zuAppError einen fertigen AppError unveraendert
+    // durch; der Satz kommt genau so an der Seite an.
+    vi.mocked(ladeBestand).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+      }),
+    )
+    baue()
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(
+      /Keine Verbindung zum Server\. Bitte die Netzverbindung prüfen\./,
+    )
+    // Die beiden Zusicherungen, die eine Stoerung von "noch nichts angelegt"
+    // unterscheiden.
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('bietet neben dem Fehlersatz die Handlung an, die er verlangt', async () => {
+    vi.mocked(ladeBestand).mockRejectedValue(
+      new AppError('Der Bestand konnte nicht gelesen werden.', { klasse: 'netz' }),
+    )
+    baue()
+    await screen.findByRole('alert')
+
+    vi.mocked(ladeBestand).mockResolvedValue([KAFFEE])
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    expect(await screen.findByRole('table')).toBeDefined()
+    expect(ladeBestand).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('laedt den Bestand auf "Neu laden" ein zweites Mal', async () => {
+    // Kein Realtime in Etappe 4: Die Ansicht laedt beim Oeffnen, der Live-Kanal
+    // ist Etappe 7. Ohne diesen Knopf bliebe nur, die ganze Seite neu zu laden.
+    await baueMitBestand([KAFFEE])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+  })
+
+  it('bietet "Neu laden" auch im Leerzustand an', async () => {
+    baue('benutzer')
+    await screen.findByText(LEERZUSTAND)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
   })
 })
