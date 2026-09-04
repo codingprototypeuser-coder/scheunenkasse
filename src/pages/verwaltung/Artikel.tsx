@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Betrag } from '../../components/Betrag'
 import { Dialog } from '../../components/Dialog'
@@ -89,10 +89,21 @@ function artikelName(a: Artikelsatz): string {
   return a.groesse === null ? a.bezeichnung : `${a.bezeichnung} ${a.groesse}`
 }
 
-/** Eine Ganzzahl aus einem Zahlenfeld; ein leeres Feld ist 0, kein NaN. */
-function ganzzahl(text: string): number {
+/**
+ * Eine Ganzzahl aus einem Zahlenfeld, mit einer Ruecklage FUER DIESES FELD.
+ *
+ * `Number.parseInt('')` ist NaN, und NaN an die RPC zu schicken erzeugte einen
+ * Fehler, den niemand mit dem geleerten Feld in Verbindung braechte. Die
+ * Ruecklage steht je Aufrufstelle und nicht als eine Zahl fuer alle (Ruling
+ * R31): Fuer die Bestaende ist 0 richtig und harmlos. Fuer die Gebindegroesse
+ * waere sie es nicht — artikel_gebinde_groesse_positiv weist 0 mit 23514 ab,
+ * und der uebersetzte Satz ("Die Eingabe ist unzulaessig. Bitte Bezeichnung
+ * und Werte pruefen.", hier umlautfrei zitiert) nennt das Feld nicht. 1 ist
+ * dort das Minimum der Bedingung und zugleich die Vorgabe der Spalte.
+ */
+function ganzzahl(text: string, ruecklage: number): number {
   const wert = Number.parseInt(text, 10)
-  return Number.isNaN(wert) ? 0 : wert
+  return Number.isNaN(wert) ? ruecklage : wert
 }
 
 /**
@@ -146,6 +157,14 @@ function Geldfeld({
   onFehler: (fehler: string | null) => void
   children?: ReactNode
 }) {
+  /**
+   * Ruling R33: Der Satz braucht eine Kennung, damit das Eingabefeld ueber
+   * aria-describedby auf IHN zeigen kann. Bei zwei unlesbaren Geldfeldern
+   * stehen sonst zwei wortgleiche Saetze da, und ein Screenreader sagt nicht,
+   * zu welchem Feld welcher gehoert.
+   */
+  const fehlerId = useId()
+
   function verlassen() {
     const gelesen = leseGeldfeld(wert)
     if (!gelesen.ok) {
@@ -167,6 +186,11 @@ function Geldfeld({
           // Gebietsschema des Browsers stillschweigend.
           inputMode="decimal"
           className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          // Ruling R33: Ohne diese beiden endet "Speichern" fuer eine
+          // Verwalterin am Screenreader an einem still gesperrten Knopf, und
+          // der Grund steht zwar am Bildschirm, wird aber nie vorgelesen.
+          aria-invalid={fehler !== null}
+          aria-describedby={fehler === null ? undefined : fehlerId}
           value={wert}
           onChange={(e) => {
             // Der Satz verschwindet beim Tippen, sonst bliebe die
@@ -177,7 +201,14 @@ function Geldfeld({
           onBlur={verlassen}
         />
       </label>
-      {fehler !== null && <p className="text-sm text-gefahr">{fehler}</p>}
+      {fehler !== null && (
+        // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter sein
+        // Feld, nicht in einen zweiten Rahmen daneben — ein Kasten je Feld
+        // machte aus einem Tippfehler eine Stoerungsmeldung.
+        <p id={fehlerId} role="alert" className="text-sm text-gefahr">
+          {fehler}
+        </p>
+      )}
       {children}
     </div>
   )
@@ -208,14 +239,26 @@ export function Artikel({ client }: { client: Kassenclient }) {
   /** Fehler beim Laden der Historie — der Dialog ist dann noch gar nicht auf. */
   const [oeffnenFehler, setOeffnenFehler] = useState<string | null>(null)
 
+  /**
+   * Laeuft gerade ein oeffneAendern? Ruling R35. Zwei schnelle Klicks auf
+   * "Bearbeiten" schickten sonst zwei Ladevorgaenge los, und welcher Artikel
+   * am Ende im Formular steht, entschiede die Reihenfolge, in der die
+   * Antworten eintreffen — die Verwalterin bearbeitete den falschen, ohne
+   * dass irgendetwas scheiterte. Alle Knoepfe zu sperren nimmt dem Wettlauf
+   * die Grundlage und macht zugleich sichtbar, dass etwas laeuft; eine
+   * Abbruchmarke waere die zweite Haelfte derselben Loesung und ohne den
+   * zweiten Klick ueberfluessig.
+   */
+  const [oeffnet, setOeffnet] = useState(false)
+
   const [loeschKandidat, setLoeschKandidat] = useState<Artikelsatz | null>(null)
   const [loeschFehler, setLoeschFehler] = useState<string | null>(null)
   const [loescht, setLoescht] = useState(false)
 
   /**
-   * Laeuft gerade ein Schreibvorgang? Solange das stimmt, ist der Dialog
-   * nicht schliessbar und keine seiner Schaltflaechen bedienbar — siehe
-   * schliesseFormular.
+   * Laeuft gerade ein Schreibvorgang? Solange das stimmt, legt der Dialog
+   * gegen Escape sein Veto ein (`schliessbar` unten) und keine seiner
+   * Schaltflaechen ist bedienbar.
    */
   const beschaeftigt = speichert || loescht
 
@@ -227,8 +270,14 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * Auswahl waere entweder leer oder gar nicht zu oeffnen — ein Knopf, der
    * sich druecken laesst und nichts tut, ist schlimmer als einer, der
    * sichtbar gesperrt ist.
+   *
+   * `!beschaeftigt` und `!oeffnet` gehoeren dazu (Ruling R35): Hat ein
+   * Browser das Veto uebergangen, waehrend noch geschrieben wurde, waere
+   * "Neu" sofort wieder bedienbar — und der verspaetete Fehlersatz spraeche
+   * dann im NEUEN Formular ueber den ALTEN Artikel.
    */
-  const kannAnlegen = zustand.phase === 'bereit' && !ohneKategorie
+  const kannAnlegen =
+    zustand.phase === 'bereit' && !ohneKategorie && !beschaeftigt && !oeffnet
 
   function fehlerZuruecksetzen() {
     setSpeicherFehler(null)
@@ -291,6 +340,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
    */
   async function oeffneAendern(a: Artikelsatz) {
     fehlerZuruecksetzen()
+    setOeffnet(true)
     try {
       const historie = await ladePreishistorie(client, a.id)
       const aktuell = historie[0]
@@ -324,6 +374,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // ueberhaupt noch keine Uebersetzung ist. Dieselbe Zeile steht an den
       // beiden anderen Fangstellen dieser Datei.
       setOeffnenFehler(zuAppError(fehler).message)
+    } finally {
+      setOeffnet(false)
     }
   }
 
@@ -347,40 +399,65 @@ export function Artikel({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Ein Fehlersatz, der etwas verlangt, braucht die Aktion daneben. Zwei der
-   * Saetze aus src/data/artikel.ts tun das ausdruecklich: "Diese Kategorie
-   * gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen."
-   * (23503) und "Diesen Artikel gibt es nicht mehr. Bitte die Liste neu
-   * laden." (SK071).
+   * Ein Fehlersatz, der etwas verlangt, braucht die Aktion daneben. Zwei
+   * Saetze aus src/data/artikel.ts tun das ausdruecklich: der zu SK071
+   * ("Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.") und
+   * der zu 23503, der ausser dem Neuladen auch das Waehlen einer anderen
+   * Kategorie verlangt.
    *
-   * NICHT am Speicherfehler (Ruling R29). Dieser Knopf raeumt das Formular
-   * ab, und damit ginge auch die beim Oeffnen erzeugte Kennung verloren —
-   * ein zweiter Versuch legte danach einen ZWEITEN Artikel an, statt
-   * denselben zu treffen. Nach einem gescheiterten Speichern bleibt der
-   * Entwurf deshalb stehen und die Verwalterin bessert die Eingabe nach.
+   * WO DIESER KNOPF STEHT, und wo nicht:
+   *   - Loeschfehler und Oeffnen-Fehler: ja.
+   *   - Ladefehler: dort steht "Erneut versuchen" — derselbe `neuLaden()`,
+   *     aber ein anderer Satz, weil es dann noch gar keine Liste gibt, die
+   *     man "neu" laden koennte.
+   *   - Speicherfehler: NEIN (Ruling R29), auch beim 23503 nicht, dessen
+   *     Satz das Neuladen ausdruecklich nennt. Der Knopf raeumte das
+   *     Formular ab und mit ihm die beim Oeffnen erzeugte Kennung; ein
+   *     zweiter Versuch legte dann einen ZWEITEN Artikel an. Der Entwurf
+   *     wiegt schwerer als die Bequemlichkeit — die Verwalterin schliesst
+   *     das Formular selbst, wenn sie neu laden will.
    *
-   * An den drei uebrigen Kaesten (Laden, Oeffnen, Loeschen) steht er, ohne
-   * ueber den Wortlaut zu verzweigen: Das braeche bei der ersten
-   * Umformulierung (Kopfkommentar von src/lib/errors.ts), und ueber den Code
-   * zu verzweigen schriebe die Zuordnung Code -> Satz ein zweites Mal in die
-   * Oberflaeche, obwohl data/ sie schon getroffen hat.
+   * Verzweigt wird dabei NICHT ueber den Wortlaut (das braeche bei der
+   * ersten Umformulierung, siehe Kopfkommentar von src/lib/errors.ts) und
+   * auch nicht ueber den Code — das schriebe die Zuordnung Code -> Satz ein
+   * zweites Mal in die Oberflaeche, obwohl data/ sie schon getroffen hat.
+   * Entschieden wird allein nach der Stelle, an der der Kasten steht.
    *
-   * Er raeumt JEDEN Kasten weg, den er beantwortet — auch den eigenen. Sonst
-   * bliebe der Satz "Der Artikel konnte nicht geöffnet werden" nach dem
-   * Neuladen stehen und behauptete einen Fehler, den es nicht mehr gibt.
+   * Der Knopf raeumt JEDEN Kasten weg, den er beantwortet — auch den
+   * eigenen. Sonst bliebe der Satz "Der Artikel konnte nicht geoeffnet
+   * werden" nach dem Neuladen stehen und behauptete einen Fehler, den es
+   * nicht mehr gibt.
    */
-  const listeNeuLaden = (
-    <Knopf
-      type="button"
-      onClick={() => {
-        formularZuruecksetzen()
-        setOeffnenFehler(null)
-        zustand.neuLaden()
-      }}
-    >
-      Liste neu laden
-    </Knopf>
-  )
+  function neuLadenKnopf(aufraeumen: () => void) {
+    return (
+      <Knopf
+        type="button"
+        onClick={() => {
+          aufraeumen()
+          zustand.neuLaden()
+        }}
+      >
+        Liste neu laden
+      </Knopf>
+    )
+  }
+
+  /** Fuer die Kaesten NEBEN der Liste: dort gibt es kein Formular zu schonen. */
+  const listeNeuLaden = neuLadenKnopf(() => {
+    formularZuruecksetzen()
+    setOeffnenFehler(null)
+  })
+
+  /**
+   * Fuer den Loeschfehler IM Formular (Ruling R32): laedt die Liste neu und
+   * leert den Satz, laesst den Entwurf aber stehen. Nach SK072 ("... kann
+   * nicht geloescht, aber deaktiviert werden") liegt die genannte
+   * Alternative im selben Formular — das Kaestchen "Aktiv" ein paar Zeilen
+   * darunter. Wer den Entwurf dabei wegraeumte, naehme der Verwalterin genau
+   * den Weg, den der Satz ihr empfiehlt. Nach SK071 schliesst sie von Hand;
+   * das kostet einen Klick und keine Eingabe.
+   */
+  const listeNeuLadenImDialog = neuLadenKnopf(() => setLoeschFehler(null))
 
   /**
    * Die beiden Kaesten fuer die Schreibfehler — EINMAL gebaut, ZWEIMAL
@@ -406,12 +483,19 @@ export function Artikel({ client }: { client: Kassenclient }) {
       </Hinweis>
     )
 
-  const loeschKasten =
-    loeschFehler === null ? null : (
-      <Hinweis art="fehler" titel="Der Artikel wurde nicht gelöscht" aktionen={listeNeuLaden}>
+  /**
+   * Der Loeschfehler bekommt seine Aktion von der Stelle, an der er steht
+   * (Ruling R32) — im Formular einen Knopf, der den Entwurf schont, daneben
+   * den gewoehnlichen.
+   */
+  function loeschKasten(aktion: ReactNode) {
+    if (loeschFehler === null) return null
+    return (
+      <Hinweis art="fehler" titel="Der Artikel wurde nicht gelöscht" aktionen={aktion}>
         <p>{loeschFehler}</p>
       </Hinweis>
     )
+  }
 
   function frageVorLoeschen() {
     if (entwurf?.original === null || entwurf?.original === undefined) return
@@ -456,10 +540,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
         bezeichnung,
         groesse: groesse === '' ? null : groesse,
         kategorieId: entwurf.kategorieId,
-        gebindeGroesse: ganzzahl(entwurf.gebindeGroesse),
+        gebindeGroesse: ganzzahl(entwurf.gebindeGroesse, 1),
         einkaufspreisCent: einstand.cent,
-        mindestbestand: ganzzahl(entwurf.mindestbestand),
-        zielbestand: ganzzahl(entwurf.zielbestand),
+        mindestbestand: ganzzahl(entwurf.mindestbestand, 0),
+        zielbestand: ganzzahl(entwurf.zielbestand, 0),
         aktiv: entwurf.aktiv,
         preisCent: preis.cent,
       })
@@ -523,7 +607,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
       {/* Nur bei geschlossenem Formular — siehe speicherKasten oben. */}
       {entwurf === null && speicherKasten}
-      {entwurf === null && loeschKasten}
+      {entwurf === null && loeschKasten(listeNeuLaden)}
 
       {ohneKategorie && (
         <Hinweis art="warnung" titel="Ohne Kategorie kein Artikel">
@@ -618,6 +702,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
                       einen Artikel, aus dem nie verkauft wurde. */}
                   <Knopf
                     aria-label={`${artikelName(a)} bearbeiten`}
+                    // ALLE Zeilen zugleich, nicht nur die geklickte (Ruling
+                    // R35): Sonst schickten zwei schnelle Klicks auf
+                    // verschiedene Zeilen zwei Ladevorgaenge los, und welcher
+                    // Artikel im Formular landet, entschiede die Reihenfolge
+                    // der Antworten.
+                    disabled={oeffnet}
                     onClick={() => void oeffneAendern(a)}
                   >
                     Bearbeiten
@@ -647,7 +737,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
             {speicherKasten}
-            {loeschKasten}
+            {loeschKasten(listeNeuLadenImDialog)}
 
             <label className="flex flex-col gap-1">
               <span>Bezeichnung</span>
@@ -787,8 +877,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab.
-                  disabled waehrend eines Schreibvorgangs — die zweite Haelfte
-                  derselben Zusage wie in schliesseFormular. */}
+                  disabled waehrend eines Schreibvorgangs — die zweite
+                  Haelfte derselben Zusage wie das Veto am Dialog unten
+                  (`schliessbar`). */}
               <Knopf type="button" disabled={beschaeftigt} onClick={formularZuruecksetzen}>
                 Abbrechen
               </Knopf>
@@ -816,10 +907,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
           <div className="flex flex-col gap-4">
             <p>Das geht nur, solange nie daraus verkauft wurde.</p>
             <div className="flex flex-wrap gap-2">
-              {/* "Endgültig löschen" und nicht noch einmal "Löschen": Der
-                  Knopf im Formular darunter traegt bereits diesen Namen, und
-                  zwei gleichnamige Schaltflaechen auf einem Bildschirm sind
-                  fuer einen Screenreader nicht unterscheidbar. */}
+              {/* "Endgueltig loeschen" und nicht noch einmal "Loeschen":
+                  Der Knopf im Formular darunter traegt bereits diesen Namen,
+                  und zwei gleichnamige Schaltflaechen auf einem Bildschirm
+                  sind fuer einen Screenreader nicht unterscheidbar. Die
+                  Beschriftung selbst steht mit Umlauten im JSX darunter. */}
               <Knopf
                 type="button"
                 betonung="haupt"

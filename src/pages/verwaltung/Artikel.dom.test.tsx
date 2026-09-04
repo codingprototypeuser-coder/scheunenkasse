@@ -30,10 +30,16 @@ import type { Kassenclient } from '../../lib/supabase'
  * Ein Rahmen, den die Komponente nicht braucht, waere eine Behauptung ueber
  * ihre Abhaengigkeiten, die nicht stimmt.
  *
- * KEIN Eurozeichen und kein Komma-Literal in den Erwartungen: Betraege werden
- * ueber formatCent aus src/lib/money.ts erwartet. Intl setzt vor das
+ * KEIN Eurozeichen in den Erwartungen: Betraege AM BILDSCHIRM werden ueber
+ * formatCent aus src/lib/money.ts erwartet. Intl setzt vor das
  * Waehrungssymbol ein schmales geschuetztes Leerzeichen (U+202F); ein
  * handgeschriebenes "3,50 €" schluege fehl, obwohl die Ausgabe stimmt.
+ *
+ * FELDWERTE dagegen stehen als Literale da ("3,50", "0,80", "3456,00"). Sie
+ * kommen aus centAlsDezimal — ohne Tausenderpunkt, ohne Waehrungszeichen und
+ * ohne Sonderleerzeichen. Genau deshalb sind sie hier wortwoertlich
+ * hinschreibbar, und genau das soll gemessen werden: dass das Eingabefeld
+ * eine wieder parsbare Zahl zeigt und keine Anzeigeform.
  */
 vi.mock('../../data/artikel')
 vi.mock('../../data/kategorie')
@@ -281,6 +287,56 @@ describe('Artikel — das Geldfeld', () => {
     expect((screen.getByLabelText('Verkaufspreis') as HTMLInputElement).value).toBe('drei fuffzig')
   })
 
+  it('meldet den Fehlersatz und verknuepft ihn mit seinem Feld', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    const feld = screen.getByLabelText('Verkaufspreis') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: 'drei fuffzig' } })
+    fireEvent.blur(feld)
+
+    // Ruling R33: Ohne Meldeweg endet "Speichern" fuer eine Verwalterin am
+    // Screenreader an einem still gesperrten Knopf — der Grund steht am
+    // Bildschirm und wird nie vorgelesen.
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toBe(GELD_SATZ)
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    expect(meldung.getAttribute('id')).not.toBeNull()
+    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+
+    fireEvent.change(feld, { target: { value: '3,50' } })
+
+    // Nach der Korrektur ist die Markierung weg — sonst bliebe das Feld
+    // dauerhaft als fehlerhaft angesagt.
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(feld.getAttribute('aria-invalid')).toBe('false')
+    expect(feld.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('gibt jedem der beiden Geldfelder seinen eigenen Satz', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Verkaufspreis'), { target: { value: 'viel' } })
+    fireEvent.change(screen.getByLabelText('Einstandspreis'), { target: { value: 'wenig' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // Zwei wortgleiche Saetze — ohne eigene Kennung je Feld waeren sie am
+    // Screenreader nicht auseinanderzuhalten.
+    const meldungen = await screen.findAllByRole('alert')
+    expect(meldungen).toHaveLength(2)
+
+    const verkauf = screen.getByLabelText('Verkaufspreis')
+    const einstand = screen.getByLabelText('Einstandspreis')
+    const verkaufsId = verkauf.getAttribute('aria-describedby')
+    const einstandsId = einstand.getAttribute('aria-describedby')
+    expect(verkaufsId).not.toBeNull()
+    expect(einstandsId).not.toBe(verkaufsId)
+    expect(document.getElementById(verkaufsId ?? '')?.textContent).toBe(GELD_SATZ)
+    expect(document.getElementById(einstandsId ?? '')?.textContent).toBe(GELD_SATZ)
+  })
+
   it('behandelt ein leeres Feld als null und nicht als 0', async () => {
     baue()
     await oeffneAnlegen()
@@ -388,6 +444,28 @@ describe('Artikel — Anlegen und Aendern', () => {
     })
     // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck.
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+  })
+
+  it('faellt bei geleerten Zahlenfeldern feldweise zurueck, statt NaN zu schicken', async () => {
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // Number.parseInt('') ist NaN. Ohne Ruecklage ginge NaN an die RPC,
+    // PostgREST machte daraus einen Fehler, und niemand braechte ihn mit dem
+    // geleerten Feld in Verbindung. toBe() faellt bei NaN aus — NaN ist mit
+    // nichts gleich, auch nicht mit sich selbst.
+    //
+    // Ruling R31: DIE RUECKLAGE IST FELDWEISE. Fuer die Bestaende ist 0
+    // richtig; fuer die Gebindegroesse waere sie es nicht —
+    // artikel_gebinde_groesse_positiv wiese sie mit 23514 ab, und der
+    // uebersetzte Satz nennt das Feld nicht.
+    expect(gespeicherteWerte()?.gebindeGroesse).toBe(1)
+    expect(gespeicherteWerte()?.mindestbestand).toBe(0)
   })
 
   it('schickt eine leere Groesse als null, nicht als leere Zeichenkette', async () => {
@@ -612,6 +690,17 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
 
+  it('sperrt „Neu“, solange die Liste laedt', async () => {
+    // Ein Knopf, der sich druecken laesst und wortlos nichts tut, ist
+    // schlimmer als einer, der sichtbar gesperrt ist: Ohne Kategorien kann
+    // oeffneAnlegen kein Formular bauen.
+    vi.mocked(ladeArtikel).mockReturnValue(new Promise(() => undefined))
+    baue()
+
+    const neu = await screen.findByRole('button', { name: 'Neu' })
+    expect(neu.hasAttribute('disabled')).toBe(true)
+  })
+
   it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
     vi.mocked(ladeArtikel).mockRejectedValue(
       new AppError('Die Artikel konnten nicht gelesen werden.', { klasse: 'netz' }),
@@ -628,20 +717,6 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('faellt bei einem geleerten Zahlenfeld auf 0 zurueck, statt NaN zu schicken', async () => {
-    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
-    await oeffneBearbeiten('Pils 0,5 l')
-
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-
-    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
-    // Number.parseInt('') ist NaN. Ohne die Ruecklage in ganzzahl() ginge NaN
-    // an die RPC, PostgREST machte daraus einen Fehler, und niemand braechte
-    // ihn mit dem geleerten Feld in Verbindung. toBe(0) faellt bei NaN aus —
-    // NaN ist mit nichts gleich, auch nicht mit sich selbst.
-    expect(gespeicherteWerte()?.mindestbestand).toBe(0)
-  })
 })
 
 describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
@@ -670,6 +745,64 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     // Und der Kasten geht mit: Ein Satz, der nach dem Neuladen stehen bleibt,
     // behauptet einen Fehler, den es nicht mehr gibt.
     await waitFor(() => expect(screen.queryByText(/Bitte die Liste neu laden/)).toBeNull())
+    // Ruling R32: Das FORMULAR bleibt stehen. Nach SK072 liegt die
+    // Alternative, die der Satz nennt, im selben Formular — das Kaestchen
+    // "Aktiv". Wer den Entwurf hier wegraeumte, naehme der Verwalterin genau
+    // den empfohlenen Weg.
+    expect(screen.getByLabelText('Bezeichnung')).toBeDefined()
+    expect(screen.getByLabelText('Aktiv')).toBeDefined()
+  })
+
+  it('zeigt den Loeschfehler auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
+    // Dieselbe Luecke wie beim Speichern (Ruling R30), nur ueber die
+    // Rueckfrage: Sind beide Dialoge weg, waehrend das Loeschen noch laeuft,
+    // faende der Satz sonst kein Element mehr, das ihn zeigt.
+    let ablehnen: ((grund: unknown) => void) | undefined
+    vi.mocked(loescheArtikel).mockReturnValue(
+      new Promise((_, zurueckweisen) => {
+        ablehnen = zurueckweisen
+      }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+
+    // Von hinten nach vorn: erst die Rueckfrage, dann das Formular. Andersrum
+    // haette React den zweiten Knoten samt Hoerer schon ausgehaengt.
+    for (const dialogElement of [...document.querySelectorAll('dialog')].reverse()) {
+      dialogElement.removeAttribute('open')
+      fireEvent(dialogElement, new Event('close'))
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    ablehnen?.(new AppError(SK072, { klasse: 'dauerhaft', code: 'SK072' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/bereits verkauft oder gebucht/)
+  })
+
+  it('sperrt alle Bearbeiten-Knoepfe, solange ein Formular geoeffnet wird', async () => {
+    // Ruling R35: Zwei schnelle Klicks schickten sonst zwei Ladevorgaenge
+    // los, und welcher Artikel im Formular landet, entschiede die
+    // Reihenfolge der Antworten — die Verwalterin bearbeitete den falschen,
+    // ohne dass irgendetwas scheiterte.
+    vi.mocked(ladePreishistorie).mockReturnValue(new Promise(() => undefined))
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }))
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole('button', { name: 'Riesling 0,2 l bearbeiten' })
+          .hasAttribute('disabled'),
+      ).toBe(true),
+    )
+    expect(screen.getByRole('button', { name: 'Neu' }).hasAttribute('disabled')).toBe(true)
+    expect(ladePreishistorie).toHaveBeenCalledTimes(1)
   })
 
   it('zeigt einen Satz, wenn die Preishistorie nicht geladen werden kann, und raeumt ihn beim Neuladen weg', async () => {
@@ -694,16 +827,6 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     )
   })
 
-  it('sperrt „Neu“, solange die Liste laedt', async () => {
-    // Ein Knopf, der sich druecken laesst und wortlos nichts tut, ist
-    // schlimmer als einer, der sichtbar gesperrt ist: Ohne Kategorien kann
-    // oeffneAnlegen kein Formular bauen.
-    vi.mocked(ladeArtikel).mockReturnValue(new Promise(() => undefined))
-    baue()
-
-    const neu = await screen.findByRole('button', { name: 'Neu' })
-    expect(neu.hasAttribute('disabled')).toBe(true)
-  })
 })
 
 describe('Artikel — die Preishistorie', () => {
