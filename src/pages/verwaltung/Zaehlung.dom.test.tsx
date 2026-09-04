@@ -556,6 +556,39 @@ describe('Zaehlung — was gebucht wird', () => {
     expect(feld('Pils 0,5 l').value).toBe('7')
     expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe(KOMMENTAR)
   })
+
+  it('sperrt AUCH die Mengenfelder und den Kommentar, waehrend gebucht wird (Ruling R48)', async () => {
+    // Der Befund, den dieser Fall haelt: Waehrend der Aufruf lief, waren die
+    // Felder bedienbar — und bei Erfolg setzt die Maske eingaben auf {} und
+    // kommentar auf ''. Was im Flug getippt wurde, war damit ohne einen
+    // einzigen Satz weg. Gesperrt wie `beschaeftigt` in den Dialogmasken ist
+    // das Fenster dafuer zu.
+    vi.mocked(korrigiereBestand).mockReturnValue(new Promise(() => {}))
+    await zaehleUndBuche()
+
+    await waitFor(() => expect(knopf().disabled).toBe(true))
+    // ALLE Mengenfelder, nicht nur das geaenderte: Auch eine unangetastete
+    // Zeile traegt sonst eine Zahl, die der Erfolg wegraeumt.
+    for (const eingabe of screen.getAllByRole('spinbutton')) {
+      expect((eingabe as HTMLInputElement).disabled).toBe(true)
+    }
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).disabled).toBe(true)
+  })
+
+  it('gibt die Felder nach einem Fehler wieder frei — sonst waere die Maske tot', async () => {
+    // Die Gegenprobe zur Sperre: Nach einem Fehlversuch bleibt alles stehen
+    // (Eingaben, Kommentar, Kennung), und die Verwalterin muss korrigieren
+    // koennen. Eine Sperre, die nicht wieder aufgeht, waere schlimmer als
+    // keine.
+    vi.mocked(korrigiereBestand).mockRejectedValue(
+      new AppError('Der Server war kurz nicht erreichbar.', { klasse: 'netz' }),
+    )
+    await zaehleUndBuche()
+    await screen.findByText(BUCHFEHLER_TITEL)
+
+    expect(feld('Pils 0,5 l').disabled).toBe(false)
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).disabled).toBe(false)
+  })
 })
 
 describe('Zaehlung — Erfolg', () => {
@@ -580,6 +613,35 @@ describe('Zaehlung — Erfolg', () => {
     await zaehleUndBuche()
 
     expect(await screen.findByText('1 Zeile korrigiert.')).toBeDefined()
+  })
+
+  it('sagt bei null gebuchten Zeilen, dass nichts zu korrigieren war (Ruling R47)', async () => {
+    // Erreichbar seit Ruling R38: dieselben Zahlen unter einer NEUEN Kennung.
+    // Die RPC bucht `gezaehlt - v_bestand`; steht der Bestand schon auf dem
+    // gezaehlten Wert, ist die Differenz 0 und es wird nichts gebucht — ohne
+    // dass der Vorgang wiedererkannt waere (bereits_gebucht bleibt false).
+    // "0 Zeilen korrigiert." laese sich am Tresen wie ein Fehlschlag; der Satz
+    // sagt stattdessen, was der Fall ist.
+    vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 0, bereitsGebucht: false })
+    await zaehleUndBuche()
+
+    const satz = 'Nichts zu korrigieren — der Bestand stimmt bereits.'
+    await screen.findByText(satz)
+    expect(hoeflichAngesagt(satz)).not.toBeNull()
+    expect(screen.queryByText('0 Zeilen korrigiert.')).toBeNull()
+    expect(screen.queryByText(BUCHFEHLER_TITEL)).toBeNull()
+  })
+
+  it('behaelt "bereits gebucht" auch bei null Zeilen — das ist die andere Aussage', async () => {
+    // Die Grenze des Falls darueber: bereits_gebucht=true heisst "diesen
+    // Vorgang kenne ich schon", nicht "es gab nichts zu tun". Wer nur auf
+    // gebucht === 0 pruefte, verloere die Unterscheidung genau dort, wo sie
+    // am haeufigsten auftritt — beim Wiederholungsklick.
+    vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 0, bereitsGebucht: true })
+    await zaehleUndBuche()
+
+    expect(await screen.findByText(BEREITS_GEBUCHT)).toBeDefined()
+    expect(screen.queryByText('Nichts zu korrigieren — der Bestand stimmt bereits.')).toBeNull()
   })
 
   it('zeigt "bereits gebucht" als ERFOLG, nicht als Stoerung', async () => {
@@ -927,6 +989,62 @@ describe('Zaehlung — geaenderte Eingaben nach einem Fehler (Ruling R38)', () =
       expect(typeof zweite).toBe('string')
       expect(zweite).not.toBe(erste)
       expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
+  it('praegt je VERSUCH genau eine neue Kennung — auch ueber zwei Versuche hinweg', async () => {
+    // Die Zwei-Runden-Probe zu Ruling R43: Die Marke `kennungErneuert` wird am
+    // START jedes Versuchs zurueckgesetzt, nicht erst nach einem Fehler. Wer
+    // das `setKennungErneuert(false)` in buchen() streicht, bekaeme in Runde 2
+    // keine neue Kennung mehr — und schickte die geaenderten Zahlen unter der
+    // Kennung, auf die die Datenbank bereits geantwortet hat.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      let scheitern: ((grund: unknown) => void) | undefined
+      const fehler = new AppError('Der Server war kurz nicht erreichbar.', { klasse: 'netz' })
+      vi.mocked(korrigiereBestand).mockRejectedValue(fehler)
+      vi.mocked(korrigiereBestand).mockReturnValueOnce(
+        new Promise((_, ablehnen) => {
+          scheitern = ablehnen
+        }),
+      )
+
+      await zaehleUndBuche()
+      await waitFor(() => expect(knopf().disabled).toBe(true))
+
+      // Versuch 1, Aenderung WAEHREND des Fluges: die erste Erneuerung.
+      // fireEvent.change loest onChange auch auf einem gesperrten Feld aus —
+      // seit Ruling R48 ist dieser Weg am Bildschirm zu, R43 bleibt als Wache
+      // dahinter stehen, und gemessen wird sie hier.
+      tippe('Spezi 0,33 l', '4')
+      expect(spion).toHaveBeenCalledTimes(2)
+
+      scheitern?.(fehler)
+      await screen.findByText(BUCHFEHLER_TITEL)
+
+      // Noch in derselben Runde: KEINE zweite Erneuerung.
+      tippe('Spezi 0,33 l', '5')
+      tippe(KOMMENTAR_LABEL, 'Ein anderer Grund')
+      expect(spion).toHaveBeenCalledTimes(2)
+
+      // Versuch 2 — und mit ihm faellt die Marke wieder.
+      let zweitesScheitern: ((grund: unknown) => void) | undefined
+      vi.mocked(korrigiereBestand).mockReturnValueOnce(
+        new Promise((_, ablehnen) => {
+          zweitesScheitern = ablehnen
+        }),
+      )
+      fireEvent.click(knopf())
+      await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+
+      tippe('Spezi 0,33 l', '6')
+      expect(spion).toHaveBeenCalledTimes(3)
+
+      // Aufgeraeumt, damit keine unbehandelte Ablehnung stehen bleibt.
+      zweitesScheitern?.(fehler)
+      await screen.findByText(BUCHFEHLER_TITEL)
     } finally {
       spion.mockRestore()
     }

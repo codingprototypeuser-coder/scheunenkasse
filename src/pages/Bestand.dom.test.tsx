@@ -258,7 +258,21 @@ describe('Bestand — die Tabelle', () => {
     // eigenen Ladeweg.
     await baueMitBestand([ALTBIER, KAFFEE])
 
-    expect(gezeigteArtikel()).toEqual(['Altbier 0,3 l', 'Kaffee'])
+    // Der Name traegt seit Ruling R49 das Wort "inaktiv" neben sich — der
+    // Vergleich der ganzen Zelle nimmt es mit.
+    expect(gezeigteArtikel()).toEqual(['Altbier 0,3 l inaktiv', 'Kaffee'])
+  })
+
+  it('schreibt "inaktiv" neben den Namen eines stillgelegten Artikels, und nur dort (Ruling R49)', async () => {
+    // Ohne das Wort steht ein stillgelegter Artikel unterschiedslos zwischen
+    // den anderen: Man sieht seinen Bestand, meldet ihn zur Nachbestellung
+    // und wundert sich, warum er an der Kasse fehlt. Ein FILTER waere die
+    // falsche Antwort — Ruling R2 bleibt, denn gerade die Restware eines
+    // stillgelegten Artikels muss auffindbar sein.
+    await baueMitBestand([ALTBIER, KAFFEE])
+
+    expect(within(zeileVon('Altbier 0,3 l inaktiv')).getByText('inaktiv')).toBeDefined()
+    expect(within(zeileVon('Kaffee')).queryByText('inaktiv')).toBeNull()
   })
 
   it('laedt ueber das Datenmodul und reicht GENAU den Client durch, den es bekommen hat', async () => {

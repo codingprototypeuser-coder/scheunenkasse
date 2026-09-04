@@ -334,6 +334,17 @@ export function Kategorien({ client }: { client: Kassenclient }) {
             ? ''
             : `Kategorie „${loeschKandidat.bezeichnung}“ wirklich löschen?`
         }
+        // Ruling R30, wie bei der Artikelmaske: Solange geloescht wird, legt
+        // der Dialog gegen Escape sein Veto ein. Ohne das schloesse ein
+        // Abbruch im Flug nur die RUECKFRAGE — der Aufruf liefe weiter und
+        // loeschte, waehrend die Maske so aussaehe, als sei nichts geschehen.
+        // Hier NICHT zusaetzlich selbst blockieren: Setzt ein Browser das
+        // Schliessen wider das Veto durch, MUSS loeschKandidat auf null gehen,
+        // sonst haengt die Maske an einer Rueckfrage fest, die der Browser
+        // laengst zugemacht hat (der Effekt in Dialog.tsx haengt an [offen]
+        // und liefe nie wieder). Fuer diesen Fall faengt der Kasten auf der
+        // Seite den Satz auf.
+        schliessbar={!loescht}
         onSchliessen={() => setLoeschKandidat(null)}
       >
         {loeschKandidat !== null && (
@@ -346,7 +357,9 @@ export function Kategorien({ client }: { client: Kassenclient }) {
             >
               Löschen
             </Knopf>
-            <Knopf type="button" onClick={() => setLoeschKandidat(null)}>
+            {/* Gesperrt wie "Loeschen": Ein Abbruch im Flug schloesse die
+                Rueckfrage, ohne den laufenden Aufruf aufzuhalten. */}
+            <Knopf type="button" disabled={loescht} onClick={() => setLoeschKandidat(null)}>
               Abbrechen
             </Knopf>
           </div>

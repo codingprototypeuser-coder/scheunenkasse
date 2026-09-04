@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { Artikel } from './Artikel'
 import {
   ladeArtikel,
@@ -25,10 +26,17 @@ import type { Kassenclient } from '../../lib/supabase'
  * Prop und importiert ihn nicht — src/lib/supabase.ts wirft beim Auswerten des
  * Moduls ohne Umgebung, und ein Import zoege diesen Wurf hierher.
  *
- * Bewusst OHNE SitzungKontext.Provider und MemoryRouter, wie
- * Kategorien.dom.test.tsx: Diese Maske liest weder die Sitzung noch den Ort.
- * Ein Rahmen, den die Komponente nicht braucht, waere eine Behauptung ueber
- * ihre Abhaengigkeiten, die nicht stimmt.
+ * Bewusst OHNE SitzungKontext.Provider (Ruling R26), wie
+ * Kategorien.dom.test.tsx: Diese Maske liest die Sitzung nicht. Ein Rahmen,
+ * den die Komponente nicht braucht, waere eine Behauptung ueber ihre
+ * Abhaengigkeiten, die nicht stimmt.
+ *
+ * MIT MemoryRouter dagegen, wie Zaehlung.dom.test.tsx: Seit Ruling R36 traegt
+ * der Kasten "Ohne Kategorie kein Artikel" einen <Link> zur
+ * Kategorienpflege, und ohne Router wirft react-router beim Rendern — und
+ * zwar auch in den Faellen, die den Kasten gar nicht zeigen, denn geworfen
+ * wird beim Rendern des Elements. Der Rahmen ist damit keine Behauptung ins
+ * Blaue, sondern genau die Abhaengigkeit, die es gibt.
  *
  * KEIN Eurozeichen in den Erwartungen: Betraege AM BILDSCHIRM werden ueber
  * formatCent aus src/lib/money.ts erwartet. Intl setzt vor das
@@ -96,7 +104,11 @@ beforeEach(() => {
 })
 
 function baue() {
-  render(<Artikel client={CLIENT} />)
+  render(
+    <MemoryRouter>
+      <Artikel client={CLIENT} />
+    </MemoryRouter>,
+  )
 }
 
 /** Rendert und wartet, bis der erste Ladevorgang durch ist. */
@@ -171,6 +183,21 @@ describe('Artikel — Leerzustand', () => {
     expect(
       screen.getByRole('button', { name: 'Artikel anlegen' }).hasAttribute('disabled'),
     ).toBe(true)
+  })
+
+  it('bietet den Weg zur Kategorienpflege gleich daneben an', async () => {
+    // Ruling R36 (dieselbe Regel wie im Leerzustand der Zaehlmaske): Ein
+    // Kasten, dessen Satz eine Handlung verlangt ("Bitte zuerst eine
+    // Kategorie anlegen"), traegt die Handlung daneben. Ohne den Verweis endet
+    // die Maske in einer Sackgasse — der Knopf "Neu" ist gesperrt, und wohin
+    // man stattdessen soll, muesste man raten. Eine Rollenfrage braucht der
+    // Verweis hier nicht: Diese Seite liegt hinter RequireRolle('verwalter'),
+    // wer sie sieht, darf auch Kategorien pflegen.
+    vi.mocked(ladeKategorien).mockResolvedValue([])
+    baue()
+
+    const verweis = await screen.findByRole('link', { name: 'Zur Kategorienpflege' })
+    expect(verweis.getAttribute('href')).toBe('/verwaltung/kategorien')
   })
 })
 
@@ -639,6 +666,33 @@ describe('Artikel — Anlegen und Aendern', () => {
     expect(gespeicherteWerte(1)?.id).toBe(gespeicherteWerte(0)?.id)
   })
 
+  it('nimmt das Veto nach einem gescheiterten Speichern zurueck — Escape geht wieder', async () => {
+    // Die Gegenprobe zum Veto-Fall oben: `schliessbar={!beschaeftigt}` muss
+    // auch wieder auf true gehen. Bliebe es stehen, waere das Formular nach
+    // einem Fehler nur noch ueber "Abbrechen" zu verlassen.
+    vi.mocked(speichereArtikel).mockRejectedValue(
+      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+        klasse: 'dauerhaft',
+        code: '23505',
+      }),
+    )
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+
+    expect(abbruch.defaultPrevented).toBe(false)
+    await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
+    // Und der Satz geht mit — formularZuruecksetzen raeumt ihn weg, sonst
+    // tauchte er im Kasten auf der Seite wieder auf und spraeche ueber einen
+    // Vorgang, den die Verwalterin selbst abgebrochen hat.
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('zeigt den Speicherfehler auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
     // Das Sicherheitsnetz aus Ruling R30: Browser halten das Veto nicht
     // absolut (ein zweites Escape ohne Nutzeraktivierung dazwischen
@@ -701,25 +755,56 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
     expect(neu.hasAttribute('disabled')).toBe(true)
   })
 
-  it('sperrt alle Bearbeiten-Knoepfe, solange ein Formular geoeffnet wird', async () => {
-    // Ruling R35: Zwei schnelle Klicks schickten sonst zwei Ladevorgaenge
-    // los, und welcher Artikel im Formular landet, entschiede die
-    // Reihenfolge der Antworten — die Verwalterin bearbeitete den falschen,
-    // ohne dass irgendetwas scheiterte.
+  it('macht die Bearbeiten-Knoepfe waehrend des Oeffnens BESCHAEFTIGT statt gesperrt (Ruling R46)', async () => {
+    // Ruling R35 verlangt, dass ein zweiter Klick waehrend des Ladens
+    // wirkungslos bleibt: Sonst schickten zwei schnelle Klicks zwei
+    // Ladevorgaenge los, und welcher Artikel im Formular landet, entschiede
+    // die Reihenfolge der Antworten.
+    //
+    // Erreicht wird das seit Ruling R46 aber NICHT mehr ueber `disabled`.
+    // Grund: Sperrt der Browser den gerade geklickten Knopf, nimmt er ihm im
+    // selben Zug den Fokus (Focus-Fixup) — und zwar BEVOR der Dialog beim
+    // Oeffnen `document.activeElement` liest, um sich das ausloesende Element
+    // zu merken. Die Fokusrueckgabe beim Schliessen (Ruling R14) landete dann
+    // auf <body>: Die Verwalterin, die mit der Tastatur arbeitet, stuende
+    // nach dem Schliessen wieder am Anfang der Seite. jsdom bildet dieses
+    // Fixup nicht ab; messbar ist hier deshalb die GESTALT der Loesung —
+    // nicht gesperrt, aria-busy, und ein zweiter Klick ohne Wirkung.
     vi.mocked(ladePreishistorie).mockReturnValue(new Promise(() => undefined))
     await baueMitListe([PILS, RIESLING], new Map(), new Map())
 
     fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }))
 
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole('button', { name: 'Riesling 0,2 l bearbeiten' })
-          .hasAttribute('disabled'),
-      ).toBe(true),
-    )
-    expect(screen.getByRole('button', { name: 'Neu' }).hasAttribute('disabled')).toBe(true)
+    const zweiter = screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' })
+    await waitFor(() => expect(zweiter.getAttribute('aria-busy')).toBe('true'))
+    // NICHT gesperrt — das ist der Kern von R46 und die Bedingung dafuer,
+    // dass der geklickte Knopf seinen Fokus behaelt.
+    expect(zweiter.hasAttribute('disabled')).toBe(false)
+    expect(
+      screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }).hasAttribute('disabled'),
+    ).toBe(false)
+
+    // Und trotzdem folgenlos: Die Wache in oeffneAendern faengt den zweiten
+    // Klick ab. Ohne sie stuende hier 2 — genau der Wettlauf aus R35.
+    fireEvent.click(zweiter)
     expect(ladePreishistorie).toHaveBeenCalledTimes(1)
+
+    // „Neu" darf gesperrt bleiben: Er ist nicht der Knopf, der den Dialog
+    // ausgeloest hat, also haengt an ihm keine Fokusrueckgabe.
+    expect(screen.getByRole('button', { name: 'Neu' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('nimmt aria-busy wieder zurueck, wenn das Formular offen ist', async () => {
+    // Die Gegenprobe: Ein aria-busy, das haengen bliebe, meldete einem
+    // Screenreader dauerhaft eine Arbeit, die laengst getan ist.
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }))
+    await screen.findByRole('dialog')
+
+    expect(
+      screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' }).hasAttribute('aria-busy'),
+    ).toBe(false)
   })
 
   it('gibt die Knoepfe wieder frei, wenn das Oeffnen scheitert', async () => {
@@ -804,7 +889,13 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     )
     expect(screen.getByLabelText('Aktiv')).toBeDefined()
 
-    // Und dieselbe Kennung: Der Entwurf ist nicht neu gebaut worden.
+    // Und was in den Entwurf getippt wurde, geht auch an die RPC. Der
+    // NACHWEIS dafuer, dass das Formular nicht neu gebaut wurde, ist die
+    // zweite Zeile: 'Pils vom Fass' steht in keinem Datensatz, sondern nur im
+    // Entwurf von oben. Die Kennung darueber taugt dafuer NICHT — sie ist
+    // beim Bearbeiten die des Artikels und waere nach einem Neuaufbau ueber
+    // oeffneAendern dieselbe. Sie steht trotzdem da, weil sie die andere
+    // Halbe zusichert: dass gespeichert wird, was hier bearbeitet wurde.
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
     expect(gespeicherteWerte(0)?.id).toBe('a-pils')
@@ -844,6 +935,42 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
   })
 
+  it('behaelt die Kategorienauswahl auch, wenn der Reload SCHEITERT', async () => {
+    // Der Zweig, den der Fall darueber offen laesst — und der schlimmere: Bei
+    // Phase 'fehler' bleibt `kategorien` dauerhaft auf der Ruecklage stehen,
+    // es kommt kein zweiter Ladevorgang mehr, der sie ersetzt. Ohne
+    // letzteKategorien haette das Auswahlfeld dann NULL Optionen, und zwar
+    // fuer immer: Das "Erneut versuchen" der Seite liegt hinter dem modalen
+    // Dialog, und der Dialog liesse sich nur noch schliessen und verwerfen.
+    // Ein Formular mit leerem Pflichtfeld, das man nicht mehr fuellen kann,
+    // waere genau die Sackgasse, die CLAUDE.md verbietet.
+    vi.mocked(loescheArtikel).mockRejectedValue(
+      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+        klasse: 'dauerhaft',
+        code: 'SK071',
+      }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+    await screen.findByRole('alert')
+
+    // Diesmal scheitert der zweite Ladevorgang.
+    vi.mocked(ladeArtikel).mockRejectedValue(
+      new AppError('Die Artikel konnten nicht gelesen werden.', { klasse: 'netz' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+
+    const auswahl = screen.getByLabelText('Kategorie') as HTMLSelectElement
+    await waitFor(() => expect(auswahl.options).toHaveLength(2))
+    expect(auswahl.value).toBe('k-bier')
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+  })
+
   it('zeigt den Loeschfehler auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
     // Dieselbe Luecke wie beim Speichern (Ruling R30), nur ueber die
     // Rueckfrage: Sind beide Dialoge weg, waehrend das Loeschen noch laeuft,
@@ -874,7 +1001,6 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(/bereits verkauft oder gebucht/)
   })
-
 
   it('zeigt einen Satz, wenn die Preishistorie nicht geladen werden kann, und raeumt ihn beim Neuladen weg', async () => {
     vi.mocked(ladePreishistorie).mockRejectedValue(

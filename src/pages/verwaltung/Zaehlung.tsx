@@ -185,8 +185,25 @@ function abweichungssatz(abweichungen: number, gesamt: number): string {
   return `${abweichungen} von ${gesamt} Zeilen ${verb} ab.`
 }
 
-/** "3 Zeilen korrigiert." bzw. "1 Zeile korrigiert." */
+/**
+ * "3 Zeilen korrigiert." bzw. "1 Zeile korrigiert." — und bei null Zeilen ein
+ * eigener Satz (Ruling R47).
+ *
+ * NULL IST ERREICHBAR, und zwar ohne dass etwas schiefgegangen waere: Seit
+ * Ruling R38 gehen dieselben Zahlen nach einer geaenderten Eingabe unter einer
+ * NEUEN Kennung hinaus. bestand_korrigieren bucht `gezaehlt - v_bestand`;
+ * steht der Bestand bereits auf dem gezaehlten Wert — weil der erste Versuch
+ * in Wahrheit gebucht wurde und nur die Antwort verlorenging —, ist jede
+ * Differenz 0. Der Vorgang ist dabei NICHT wiedererkannt (bereits_gebucht
+ * bleibt false), die Antwort ist also weder "schon erledigt" noch ein
+ * Fehlschlag.
+ *
+ * "0 Zeilen korrigiert." waere hier die formal richtige und am Tresen falsche
+ * Auskunft: Sie klingt nach einem Versuch, der nichts bewirkt hat, und
+ * verleitet zum naechsten Klick. Der Satz sagt stattdessen, was der Fall ist.
+ */
 function erfolgssatz(gebucht: number): string {
+  if (gebucht === 0) return 'Nichts zu korrigieren — der Bestand stimmt bereits.'
   return gebucht === 1 ? '1 Zeile korrigiert.' : `${gebucht} Zeilen korrigiert.`
 }
 
@@ -227,9 +244,12 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   const [erfolg, setErfolg] = useState<string | null>(null)
 
   /**
-   * Ruling R38: Ob seit dem letzten Fehlversuch schon eine neue Kennung
-   * gepraegt wurde. Ohne diese Marke bekaeme jeder Tastendruck nach einem
-   * Fehler eine eigene Kennung.
+   * Ruling R38, seit Ruling R43 genauer gefasst: Ob seit dem START des
+   * laufenden oder letzten Versuchs schon eine neue Kennung gepraegt wurde.
+   * Die Marke faellt in buchen() zurueck, bevor der Aufruf hinausgeht — nicht
+   * erst, wenn er scheitert. Sie zaehlt damit je VERSUCH und nicht je Fehler,
+   * und eine Aenderung waehrend des Fluges zaehlt zu diesem Versuch.
+   * Ohne die Marke bekaeme jeder einzelne Tastendruck eine eigene Kennung.
    */
   const [kennungErneuert, setKennungErneuert] = useState(false)
 
@@ -307,8 +327,9 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
 
     setFehler(null)
     setErfolg(null)
-    // Der naechste Fehler bekommt seine eigene Gelegenheit, die Kennung zu
-    // erneuern (Ruling R38).
+    // Der naechste Versuch bekommt seine eigene Gelegenheit, die Kennung zu
+    // erneuern (Ruling R38, praezisiert durch R43): zurueckgesetzt wird beim
+    // START, damit auch eine Aenderung WAEHREND des Fluges zaehlt.
     setKennungErneuert(false)
     setBucht(true)
     try {
@@ -444,6 +465,14 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       // abhoeren, um das eine unlesbare zu finden.
                       aria-invalid={z.wert === null}
                       aria-describedby={z.wert === null ? sperrgrundId : undefined}
+                      // Ruling R48: Waehrend gebucht wird, ist das Feld
+                      // gesperrt — wie `beschaeftigt` in den Dialogmasken.
+                      // Sonst waere im Flug Getipptes bei Erfolg wortlos weg:
+                      // buchen() setzt eingaben auf {} und kommentar auf ''.
+                      // Die Wache in nachEingabe() (Ruling R43) bleibt
+                      // trotzdem stehen; sie deckt jetzt nur noch, was ueber
+                      // die Oberflaeche gar nicht mehr geht.
+                      disabled={bucht}
                       // Dieselbe Auskunft fuer das Auge: aria-invalid ist
                       // unsichtbar, und ohne Rand saehe eine sehende Kraft
                       // ebenfalls nur einen gesperrten Knopf und einen Satz
@@ -478,6 +507,9 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               // beim Buchen.
               maxLength={500}
               rows={2}
+              // Ruling R48, wie bei den Mengenfeldern: Bei Erfolg raeumt
+              // buchen() auch den Kommentar weg.
+              disabled={bucht}
               className="rounded-kachel border border-rand bg-flaeche p-3"
               value={kommentar}
               onChange={(e) => {
@@ -517,11 +549,18 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                   endete: Er steht schon im Ruhezustand da — null Abweichungen,
                   leerer Kommentar —, und ein alert wuerde beim blossen Oeffnen
                   der Maske vorgelesen. Das entwertete genau die Meldungen, auf
-                  die es ankommt. Der Grund erreicht den Screenreader trotzdem:
-                  Der gesperrte Knopf zeigt ueber aria-describedby auf diesen
-                  Satz, das unlesbare Feld ebenso und traegt zusaetzlich
-                  aria-invalid — angesagt wird er also beim Fokus, ohne beim
-                  Oeffnen zu unterbrechen. */}
+                  die es ankommt. Der Grund erreicht den Screenreader trotzdem,
+                  und zwar ueber das FELD: Es traegt aria-invalid, zeigt ueber
+                  aria-describedby auf diesen Satz und ist bedienbar — es liegt
+                  also in der Tabreihenfolge, und beim Fokus wird der Grund
+                  angesagt.
+
+                  Der gesperrte Knopf zeigt ebenfalls hierher, aber NICHT fuer
+                  den Fokus: Ein disabled-Knopf liegt in gar keiner
+                  Tabreihenfolge, er ist nicht fokussierbar. Seine Angabe wirkt
+                  im Lesemodus des Screenreaders, in dem man die Seite Element
+                  fuer Element durchgeht, ohne zu fokussieren — dort steht die
+                  Auskunft am Knopf, statt dass man sie suchen muesste. */}
               {grund !== null && (
                 <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
                   {grund}

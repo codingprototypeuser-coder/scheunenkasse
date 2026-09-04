@@ -233,7 +233,25 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   const marke = markierung(zeile)
                   return (
                     <tr key={zeile.artikelId} className="border-b border-rand">
-                      <td className="py-2">{artikelName(zeile)}</td>
+                      <td className="py-2">
+                        {artikelName(zeile)}
+                        {/* Ruling R49: Ein stillgelegter Artikel steht sonst
+                            unterschiedslos zwischen den anderen — man sieht
+                            seinen Bestand, meldet ihn zur Nachbestellung und
+                            wundert sich, warum er an der Kasse fehlt. KEIN
+                            Filter: Ruling R2 bleibt, weil gerade die Restware
+                            eines stillgelegten Artikels auffindbar sein muss.
+                            Ein Wort und keine Farbe, aus demselben Grund wie
+                            bei `marke` — und ohne eigenes Farbtoken, weil es
+                            nichts zu tun gibt: Es ist eine Auskunft, keine
+                            Aufforderung. */}
+                        {!zeile.aktiv && (
+                          <>
+                            {' '}
+                            <span className="text-sm text-text-schwach">inaktiv</span>
+                          </>
+                        )}
+                      </td>
                       <td className="py-2">{zeile.kategorieName}</td>
                       <td className="py-2">
                         {zeile.menge}

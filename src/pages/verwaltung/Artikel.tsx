@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -299,11 +300,20 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const kategorien = zustand.phase === 'bereit' ? zustand.daten.kategorien : letzteKategorien
   const ohneKategorie = zustand.phase === 'bereit' && kategorien.length === 0
   /**
-   * Anlegen geht erst, wenn die Kategorien da sind. Waehrend des Ladens und
-   * nach einem Ladefehler ist `kategorien` leer, und ein Formular ohne
-   * Auswahl waere entweder leer oder gar nicht zu oeffnen — ein Knopf, der
-   * sich druecken laesst und nichts tut, ist schlimmer als einer, der
-   * sichtbar gesperrt ist.
+   * Anlegen geht erst, wenn ein Ladevorgang durch ist — die Sperre haengt an
+   * `zustand.phase === 'bereit'`, NICHT daran, ob `kategorien` leer ist.
+   *
+   * Der Unterschied ist seit `letzteKategorien` (oben) ein echter: Waehrend
+   * eines Reloads traegt `kategorien` die Liste des vorigen Laufs weiter und
+   * ist gerade NICHT leer. Der Knopf bleibt trotzdem gesperrt, und das ist
+   * richtig — ein Formular, das jetzt aufginge, zeigte eine Auswahl, die der
+   * laufende Ladevorgang im naechsten Moment ersetzt. Nach einem Ladefehler
+   * gilt dasselbe: phase ist dann 'fehler'.
+   *
+   * `ohneKategorie` bleibt daneben stehen, weil es die zweite, fachliche
+   * Bedingung ist: Ohne Kategorie kann oeffneAnlegen kein Formular bauen.
+   * Ein leeres Auswahlfeld waere die schlechtere Antwort — es liesse sich
+   * ausfuellen und scheiterte erst beim Speichern an einem Fremdschluessel.
    *
    * `!beschaeftigt` und `!oeffnet` gehoeren dazu (Ruling R35): Hat ein
    * Browser das Veto uebergangen, waehrend noch geschrieben wurde, waere
@@ -373,6 +383,21 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * alten Wert also zurueckschicken.
    */
   async function oeffneAendern(a: Artikelsatz) {
+    // DIE WACHE AUS RULING R35, seit Ruling R46 hier statt am Knopf: Die
+    // Bearbeiten-Knoepfe tragen waehrend `oeffnet` nur noch aria-busy und
+    // bleiben bedienbar, damit der geklickte seinen Fokus behaelt (Ruling
+    // R14, Begruendung an den Knoepfen unten). Damit ein zweiter Klick
+    // trotzdem folgenlos bleibt, steht die Sperre hier: Zwei Ladevorgaenge
+    // zugleich liessen die Reihenfolge der Antworten entscheiden, welcher
+    // Artikel im Formular landet — die Verwalterin bearbeitete den falschen,
+    // ohne dass irgendetwas scheiterte.
+    //
+    // Ein stiller Rueckweg ist das NICHT: Der Zustand, den die Wache
+    // abfaengt, ist auf dem Bildschirm angesagt (aria-busy an allen
+    // Bearbeiten-Knoepfen, „Neu" sichtbar gesperrt), und was der Klick
+    // ausloesen wollte, laeuft in diesem Moment bereits.
+    if (oeffnet) return
+
     fehlerZuruecksetzen()
     setOeffnet(true)
     try {
@@ -644,7 +669,25 @@ export function Artikel({ client }: { client: Kassenclient }) {
       {entwurf === null && loeschKasten(listeNeuLaden)}
 
       {ohneKategorie && (
-        <Hinweis art="warnung" titel="Ohne Kategorie kein Artikel">
+        <Hinweis
+          art="warnung"
+          titel="Ohne Kategorie kein Artikel"
+          // Ruling R36: Ein Kasten, dessen Satz eine Handlung verlangt,
+          // traegt sie daneben — sonst endet die Maske in einer Sackgasse.
+          // "Neu" ist in genau diesem Zustand gesperrt, und wohin man
+          // stattdessen soll, muesste man sonst raten. Eine Rollenfrage wie in
+          // src/pages/Bestand.tsx braucht der Verweis hier nicht: Diese Seite
+          // liegt hinter RequireRolle('verwalter'), wer sie ueberhaupt sieht,
+          // darf auch Kategorien pflegen.
+          aktionen={
+            <Link
+              to="/verwaltung/kategorien"
+              className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+            >
+              Zur Kategorienpflege
+            </Link>
+          }
+        >
           {/* Kein Formular mit leerem Auswahlfeld: Es liesse sich ausfuellen
               und scheiterte erst beim Speichern an einem Fremdschluessel. */}
           <p>Jeder Artikel gehört zu genau einer Kategorie. Bitte zuerst eine Kategorie anlegen.</p>
@@ -736,12 +779,28 @@ export function Artikel({ client }: { client: Kassenclient }) {
                       einen Artikel, aus dem nie verkauft wurde. */}
                   <Knopf
                     aria-label={`${artikelName(a)} bearbeiten`}
-                    // ALLE Zeilen zugleich, nicht nur die geklickte (Ruling
-                    // R35): Sonst schickten zwei schnelle Klicks auf
-                    // verschiedene Zeilen zwei Ladevorgaenge los, und welcher
-                    // Artikel im Formular landet, entschiede die Reihenfolge
-                    // der Antworten.
-                    disabled={oeffnet}
+                    // BESCHAEFTIGT, NICHT GESPERRT (Ruling R46). Der Schutz
+                    // aus Ruling R35 bleibt — zwei schnelle Klicks auf
+                    // verschiedene Zeilen duerfen nicht zwei Ladevorgaenge
+                    // losschicken, sonst entschiede die Reihenfolge der
+                    // Antworten, welcher Artikel im Formular landet. Er steht
+                    // nur woanders: als Wache in oeffneAendern.
+                    //
+                    // `disabled` waere hier der Griff daneben, und zwar am
+                    // GEKLICKTEN Knopf: Sperrt der Browser ihn, nimmt er ihm
+                    // im selben Zug den Fokus (Focus-Fixup) — bevor der
+                    // Dialog beim Oeffnen `document.activeElement` liest, um
+                    // sich das ausloesende Element zu merken. Die
+                    // Fokusrueckgabe beim Schliessen (Ruling R14) landete
+                    // dann auf <body>, und wer mit der Tastatur arbeitet,
+                    // stuende nach jedem Bearbeiten wieder am Seitenanfang.
+                    // ALLE Zeilen zugleich tragen die Marke, damit die Liste
+                    // als Ganzes als beschaeftigt gemeldet wird.
+                    //
+                    // `|| undefined` statt schlicht `oeffnet`: Sonst stuende
+                    // an jeder Zeile dauerhaft aria-busy="false" — gueltig,
+                    // aber Laerm im Baum der Barrierefreiheit.
+                    aria-busy={oeffnet || undefined}
                     onClick={() => void oeffneAendern(a)}
                   >
                     Bearbeiten

@@ -319,6 +319,12 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         titel={
           loeschKandidat === null ? '' : `Lieferant „${loeschKandidat.name}“ wirklich löschen?`
         }
+        // Ruling R30, Begruendung ausgeschrieben in Kategorien.tsx: Solange
+        // geloescht wird, legt der Dialog gegen Escape sein Veto ein — sonst
+        // schloesse ein Abbruch im Flug nur die Rueckfrage, waehrend der
+        // Aufruf weiterliefe. Fuer den Fall, dass ein Browser das Veto
+        // uebergeht, faengt der Kasten auf der Seite den Satz auf.
+        schliessbar={!loescht}
         onSchliessen={() => setLoeschKandidat(null)}
       >
         {loeschKandidat !== null && (
@@ -331,7 +337,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
             >
               Löschen
             </Knopf>
-            <Knopf type="button" onClick={() => setLoeschKandidat(null)}>
+            {/* Gesperrt wie "Loeschen": Ein Abbruch im Flug schloesse die
+                Rueckfrage, ohne den laufenden Aufruf aufzuhalten. */}
+            <Knopf type="button" disabled={loescht} onClick={() => setLoeschKandidat(null)}>
               Abbrechen
             </Knopf>
           </div>

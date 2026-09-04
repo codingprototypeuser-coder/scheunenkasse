@@ -312,6 +312,27 @@ describe('Lieferanten — der Dialog waehrend des Speicherns', () => {
     expect(meldung.textContent).toMatch(/Diesen Namen gibt es schon\./)
     expect(screen.getByRole('button', { name: 'Abbrechen' }).hasAttribute('disabled')).toBe(false)
   })
+  it('nimmt das Veto nach einem gescheiterten Speichern zurueck — Escape geht wieder', async () => {
+    // Die Gegenprobe zum Fall darueber: Bliebe das Veto stehen, waere der
+    // Dialog nach einem Fehler nur noch ueber "Abbrechen" zu verlassen — die
+    // Tastatur liefe ins Leere, ohne dass etwas sichtbar scheiterte.
+    vi.mocked(speichereLieferant).mockRejectedValue(
+      new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
+    )
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Winzer Muster' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+
+    expect(abbruch.defaultPrevented).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('raeumt den Fehlersatz weg, wenn der Dialog danach von Hand geschlossen wird', async () => {
     // Sonst springt der Kasten aus dem Dialog auf die Seite und bleibt dort
     // stehen, obwohl die Nutzerin den Vorgang gerade abgebrochen hat — eine
@@ -410,6 +431,44 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('sperrt "Abbrechen" und lehnt Escape ab, solange geloescht wird', async () => {
+    // Wie bei den Kategorien: Ohne beides schliesst ein Abbruch im Flug nur
+    // die RUECKFRAGE, das Loeschen laeuft durch, und der Satz danach faende
+    // kein Element mehr. Ruling R30 verlangt es fuer alle drei Masken.
+    let ablehnen: ((grund: unknown) => void) | undefined
+    vi.mocked(loescheLieferant).mockReturnValue(
+      new Promise((_, zurueckweisen) => {
+        ablehnen = zurueckweisen
+      }),
+    )
+    await baueMitListe([HUBER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+
+    const abbrechen = screen.getByRole('button', { name: 'Abbrechen' })
+    await waitFor(() => expect(abbrechen.hasAttribute('disabled')).toBe(true))
+
+    // Gemessen wird der WIDERSPRUCH des Dialogs, nicht das Verhalten des
+    // Browsers: Die Nachruestung in src/test/setupDom.ts schliesst nach
+    // 'cancel' gar nicht erst selbst.
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+    expect(abbruch.defaultPrevented).toBe(true)
+    expect(screen.getByRole('dialog')).toBeDefined()
+
+    ablehnen?.(
+      new AppError(
+        'Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden.',
+        { klasse: 'dauerhaft' },
+      ),
+    )
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Er kann nicht gelöscht werden\./)
   })
 
   it('bietet nach einem gescheiterten Loeschen an, die Liste neu zu laden', async () => {

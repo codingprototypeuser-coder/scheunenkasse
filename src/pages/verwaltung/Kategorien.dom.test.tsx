@@ -291,6 +291,30 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
     // Und danach wieder bedienbar.
     expect(screen.getByRole('button', { name: 'Abbrechen' }).hasAttribute('disabled')).toBe(false)
   })
+  it('nimmt das Veto nach einem gescheiterten Speichern zurueck — Escape geht wieder', async () => {
+    // Die Gegenprobe zum Fall darueber: `schliessbar={!speichert}` muss auch
+    // wieder auf true gehen. Bliebe das Veto stehen, waere der Dialog nach
+    // einem Fehler nur noch ueber "Abbrechen" zu verlassen — die Tastatur
+    // liefe ins Leere, ohne dass irgendetwas sichtbar scheiterte.
+    vi.mocked(speichereKategorie).mockRejectedValue(
+      new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
+    )
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+
+    expect(abbruch.defaultPrevented).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Und der Satz geht mit: Er handelte von einem Vorgang, den die Nutzerin
+    // gerade abgebrochen hat.
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('raeumt den Fehlersatz weg, wenn der Dialog danach von Hand geschlossen wird', async () => {
     // Sonst springt der Kasten aus dem Dialog auf die Seite und bleibt dort
     // stehen, obwohl die Nutzerin den Vorgang gerade abgebrochen hat — eine
@@ -433,6 +457,44 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('sperrt "Abbrechen" und lehnt Escape ab, solange geloescht wird', async () => {
+    // Ohne beides schliesst ein Abbruch im Flug nur die RUECKFRAGE — das
+    // Loeschen laeuft trotzdem durch, und der Satz danach (Erfolg wie Fehler)
+    // faende kein Element mehr. Genau der Ablauf, den Ruling R30 fuer alle
+    // drei Masken verlangt und den bisher nur die Artikelmaske hatte.
+    let ablehnen: ((grund: unknown) => void) | undefined
+    vi.mocked(loescheKategorie).mockReturnValue(
+      new Promise((_, zurueckweisen) => {
+        ablehnen = zurueckweisen
+      }),
+    )
+    await baueMitListe([BIER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
+    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+
+    const abbrechen = screen.getByRole('button', { name: 'Abbrechen' })
+    await waitFor(() => expect(abbrechen.hasAttribute('disabled')).toBe(true))
+
+    // Und ueber Escape ebenso wenig. Gemessen wird, was hier ehrlich messbar
+    // ist: dass der Dialog dem Abbruch WIDERSPRICHT — die Nachruestung in
+    // src/test/setupDom.ts schliesst nach 'cancel' gar nicht erst selbst.
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+    expect(abbruch.defaultPrevented).toBe(true)
+    expect(screen.getByRole('dialog')).toBeDefined()
+
+    ablehnen?.(
+      new AppError('Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um.', {
+        klasse: 'dauerhaft',
+      }),
+    )
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Ordnen Sie sie zuerst um\./)
   })
 
   it('bietet nach einem gescheiterten Loeschen an, die Liste neu zu laden', async () => {

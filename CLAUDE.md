@@ -55,7 +55,7 @@ Guard — nie durch die Oberflaeche.
 `supabase.` darf ausschliesslich in `src/lib/supabase.ts`, `src/data/*` und
 `src/auth/*` vorkommen; Komponenten kennen die Datenbank nicht. Dazu kommt
 `src/App.tsx`, das den Client einmal importiert und den Seiten als Prop
-weiterreicht (Ruling R17) — es benutzt ihn nicht selbst.
+weiterreicht — es benutzt ihn nicht selbst.
 
 ## Fehler
 
