@@ -1,20 +1,541 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Artikel } from './Artikel'
+import {
+  ladeArtikel,
+  ladeEinkaufspreise,
+  ladePreishistorie,
+  ladeVerkaufspreise,
+  loescheArtikel,
+  speichereArtikel,
+} from '../../data/artikel'
+import type { Artikel as Artikelsatz } from '../../data/artikel'
+import { ladeKategorien } from '../../data/kategorie'
+import type { Kategorie } from '../../data/kategorie'
+import { AppError } from '../../lib/errors'
+import { formatCent } from '../../lib/money'
 import type { Kassenclient } from '../../lib/supabase'
 
 /**
- * Geruest aus Aufgabe 14 (Ruling R1) — die Route steht bereits in App.tsx und
- * in der Navigation, also braucht sie einen Satz. Aufgabe 15 baut die Maske
- * aus und ersetzt diesen Test.
+ * Geprueft wird die SEITE, nicht PostgREST: Die beiden Datenmodule sind
+ * ersetzt und antworten kontrolliert; ihre eigenen Tests stehen in
+ * src/data/artikel.test.ts und src/data/kategorie.test.ts.
+ *
+ * Der Client ist ein beliebiges Objekt (Ruling R17). Die Seite bekommt ihn als
+ * Prop und importiert ihn nicht — src/lib/supabase.ts wirft beim Auswerten des
+ * Moduls ohne Umgebung, und ein Import zoege diesen Wurf hierher.
+ *
+ * Bewusst OHNE SitzungKontext.Provider und MemoryRouter, wie
+ * Kategorien.dom.test.tsx: Diese Maske liest weder die Sitzung noch den Ort.
+ * Ein Rahmen, den die Komponente nicht braucht, waere eine Behauptung ueber
+ * ihre Abhaengigkeiten, die nicht stimmt.
+ *
+ * KEIN Eurozeichen und kein Komma-Literal in den Erwartungen: Betraege werden
+ * ueber formatCent aus src/lib/money.ts erwartet. Intl setzt vor das
+ * Waehrungssymbol ein schmales geschuetztes Leerzeichen (U+202F); ein
+ * handgeschriebenes "3,50 €" schluege fehl, obwohl die Ausgabe stimmt.
  */
-describe('Artikel (Geruest)', () => {
-  it('sagt mit einem Satz, dass die Maske noch fehlt, statt leer zu bleiben', () => {
-    render(<Artikel client={{} as Kassenclient} />)
+vi.mock('../../data/artikel')
+vi.mock('../../data/kategorie')
 
-    // getAllByRole: Hinweis rendert ebenfalls ein h2; die Ueberschrift der
-    // Seite ist die erste — derselbe Griff wie in Shell.dom.test.tsx.
-    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toBe('Artikel')
-    expect(screen.getByText(/noch nicht gebaut/)).toBeDefined()
+const CLIENT = {} as Kassenclient
+
+const KAT_BIER: Kategorie = { id: 'k-bier', bezeichnung: 'Bier', sortierung: 10, aktiv: true }
+const KAT_WEIN: Kategorie = { id: 'k-wein', bezeichnung: 'Wein', sortierung: 20, aktiv: true }
+
+const PILS: Artikelsatz = {
+  id: 'a-pils',
+  bezeichnung: 'Pils',
+  groesse: '0,5 l',
+  kategorieId: 'k-bier',
+  kategorieName: 'Bier',
+  gebindeGroesse: 20,
+  mindestbestand: 10,
+  zielbestand: 40,
+  aktiv: true,
+}
+
+/**
+ * Bezeichnung und Kategoriename sind absichtlich VERSCHIEDEN ('Riesling' in
+ * der Kategorie 'Wein'). Hiessen beide gleich, faende getByRole('cell', …)
+ * zwei Zellen, und die Spaltenpruefung unten liefe ins Leere.
+ */
+const RIESLING: Artikelsatz = {
+  id: 'a-riesling',
+  bezeichnung: 'Riesling',
+  groesse: '0,2 l',
+  kategorieId: 'k-wein',
+  kategorieName: 'Wein',
+  gebindeGroesse: 6,
+  mindestbestand: 5,
+  zielbestand: 12,
+  aktiv: false,
+}
+
+const LEERZUSTAND = /Noch kein Artikel angelegt/
+const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
+const HISTORIE_SATZ = 'Preisänderungen werden angehängt; frühere Stände bleiben erhalten.'
+const SK072 =
+  'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.'
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(ladeArtikel).mockResolvedValue([])
+  vi.mocked(ladeEinkaufspreise).mockResolvedValue(new Map())
+  vi.mocked(ladeVerkaufspreise).mockResolvedValue(new Map())
+  vi.mocked(ladeKategorien).mockResolvedValue([KAT_BIER, KAT_WEIN])
+  vi.mocked(ladePreishistorie).mockResolvedValue([])
+  vi.mocked(speichereArtikel).mockResolvedValue({ preisAngehaengt: false })
+  vi.mocked(loescheArtikel).mockResolvedValue(undefined)
+})
+
+function baue() {
+  render(<Artikel client={CLIENT} />)
+}
+
+/** Rendert und wartet, bis der erste Ladevorgang durch ist. */
+async function baueMitListe(
+  artikel: Artikelsatz[],
+  verkaufspreise: Map<string, number> = new Map(),
+  einkaufspreise: Map<string, number | null> = new Map(),
+) {
+  vi.mocked(ladeArtikel).mockResolvedValue(artikel)
+  vi.mocked(ladeVerkaufspreise).mockResolvedValue(verkaufspreise)
+  vi.mocked(ladeEinkaufspreise).mockResolvedValue(einkaufspreise)
+  baue()
+  await screen.findByRole('table')
+}
+
+/**
+ * Die Zellen einer Zeile in ihrer Reihenfolge. Absichtlich die ganze Zeile und
+ * nicht einzelne Treffer: Nur so faellt auf, wenn Verkaufs- und Einstandspreis
+ * vertauscht in den Spalten landen — beide sind Betraege, und einzeln gesucht
+ * saehe die Vertauschung genau richtig aus.
+ */
+function zeilenTexte(bezeichnung: string): string[] {
+  const zeile = screen.getByRole('cell', { name: bezeichnung }).closest('tr')
+  if (zeile === null) throw new Error(`Keine Tabellenzeile fuer ${bezeichnung} gefunden`)
+  return [...zeile.querySelectorAll('td')].map((zelle) => zelle.textContent ?? '')
+}
+
+/** Oeffnet das Formular fuer einen vorhandenen Artikel und wartet darauf. */
+async function oeffneBearbeiten(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: `${name} bearbeiten` }))
+  await screen.findByLabelText('Bezeichnung')
+}
+
+/** Oeffnet das leere Formular und wartet darauf. */
+async function oeffneAnlegen() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Artikel anlegen' }))
+  await screen.findByLabelText('Bezeichnung')
+}
+
+/** Die Werte, die beim n-ten Aufruf an speichereArtikel gingen. */
+function gespeicherteWerte(n = 0) {
+  return vi.mocked(speichereArtikel).mock.calls[n]?.[1]
+}
+
+describe('Artikel — Leerzustand', () => {
+  it('zeigt den Satz und den Knopf zum Anlegen, statt einer leeren Flaeche', async () => {
+    baue()
+
+    expect(
+      await screen.findByText(
+        'Artikel sind die Kacheln an der Kasse: Preis, Bestand und Auswertung hängen an ihnen.',
+      ),
+    ).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Noch kein Artikel angelegt' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Artikel anlegen' })).toBeDefined()
+    // Keine Tabelle mit null Zeilen daneben — der Leerzustand ersetzt sie.
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('sperrt das Anlegen mit einem Satz, solange es keine Kategorie gibt', async () => {
+    vi.mocked(ladeKategorien).mockResolvedValue([])
+    baue()
+
+    expect(await screen.findByRole('heading', { name: 'Ohne Kategorie kein Artikel' })).toBeDefined()
+    expect(
+      screen.getByText(
+        'Jeder Artikel gehört zu genau einer Kategorie. Bitte zuerst eine Kategorie anlegen.',
+      ),
+    ).toBeDefined()
+    // Ein leeres Auswahlfeld waere die schlechtere Antwort: Das Formular
+    // liesse sich ausfuellen und scheiterte erst beim Speichern.
+    expect(
+      screen.getByRole('button', { name: 'Artikel anlegen' }).hasAttribute('disabled'),
+    ).toBe(true)
+  })
+})
+
+describe('Artikel — Liste', () => {
+  it('zeigt Verkaufs- und Einstandspreis in ihren eigenen Spalten', async () => {
+    await baueMitListe(
+      [PILS],
+      new Map([['a-pils', 350]]),
+      new Map([['a-pils', 80]]),
+    )
+
+    expect(zeilenTexte('Pils')).toEqual([
+      'Pils',
+      '0,5 l',
+      'Bier',
+      formatCent(350),
+      formatCent(80),
+      '10',
+      'Ja',
+      'Bearbeiten',
+    ])
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('zeigt „—" fuer einen fehlenden Einstands- und Verkaufspreis (Ruling R18)', async () => {
+    // Einstandspreis null heisst UNBEKANNT (F-62); ein fehlender Eintrag in
+    // der Verkaufspreis-Map heisst "kein Preisstand". Beides ist "—", und
+    // keines davon ist 0 — die 0 waere ein Preis (Freigetraenk).
+    await baueMitListe([RIESLING], new Map(), new Map([['a-riesling', null]]))
+
+    expect(zeilenTexte('Riesling')).toEqual([
+      'Riesling',
+      '0,2 l',
+      'Wein',
+      '—',
+      '—',
+      '5',
+      'Nein',
+      'Bearbeiten',
+    ])
+  })
+})
+
+describe('Artikel — Ladefehler', () => {
+  it('zeigt den Satz des AppError und KEINE leere Tabelle', async () => {
+    // Mit SK-Code, weil useAsync jeden Fehler ein zweites Mal klassifiziert
+    // und nur SK-Meldungen unveraendert durchlaesst — dieselbe Begruendung
+    // wie in Kategorien.dom.test.tsx.
+    vi.mocked(ladeArtikel).mockRejectedValue(
+      new AppError('Die Artikel konnten nicht gelesen werden.', {
+        klasse: 'dauerhaft',
+        code: 'SK900',
+      }),
+    )
+    baue()
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Die Artikel konnten nicht gelesen werden\./)
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+})
+
+describe('Artikel — das Geldfeld', () => {
+  it('gibt 350 an speichereArtikel weiter, wenn „3,50" eingegeben wurde', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Verkaufspreis'), { target: { value: '3,50' } })
+    fireEvent.blur(screen.getByLabelText('Verkaufspreis'))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // Cent als Ganzzahl, nicht 3.5 — eine Fliesskommazahl faellt hier auf.
+    expect(gespeicherteWerte()?.preisCent).toBe(350)
+    expect(Number.isInteger(gespeicherteWerte()?.preisCent)).toBe(true)
+  })
+
+  it('schreibt den geparsten Wert beim Verlassen des Feldes zurueck', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    const feld = screen.getByLabelText('Verkaufspreis') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '3,456' } })
+    fireEvent.blur(feld)
+
+    // Der Grenzfall aus dem Kopfkommentar von money.ts: drei Nachkommastellen
+    // gibt es bei Euro nicht, die Ziffernfolge ist eine Tausendergruppe. Die
+    // Ruecknahme funktioniert nur, weil das Feld den geparsten Wert wirklich
+    // zurueckschreibt — wer sich vertippt hat, SIEHT es und korrigiert.
+    // centAlsDezimal, nicht formatCent: ohne Tausenderpunkt und ohne Euro.
+    expect(feld.value).toBe('3456,00')
+  })
+
+  it('blockiert das Speichern bei unlesbarer Eingabe und zeigt den Satz', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Verkaufspreis'), { target: { value: 'drei fuffzig' } })
+    // ABSICHTLICH OHNE blur: Ein Klick auf Speichern loest in jsdom kein
+    // Verlassen des Feldes aus. Wer nur beim Verlassen pruefte, schickte die
+    // unlesbare Eingabe hier als null weg — also "kein neuer Preisstand",
+    // still und ohne Meldung.
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByText(GELD_SATZ)).toBeDefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+    // Das Formular bleibt offen und behaelt die Eingabe.
+    expect((screen.getByLabelText('Verkaufspreis') as HTMLInputElement).value).toBe('drei fuffzig')
+  })
+
+  it('behandelt ein leeres Feld als null und nicht als 0', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // null heisst "keinen Preisstand anhaengen" bzw. "Einstandspreis
+    // unbekannt". Eine 0 waere ein Preis — das Freigetraenk fuer Helfer.
+    expect(gespeicherteWerte()?.preisCent).toBeNull()
+    expect(gespeicherteWerte()?.einkaufspreisCent).toBeNull()
+  })
+})
+
+describe('Artikel — die Kennung', () => {
+  it('erzeugt die Kennung beim OEFFNEN, sodass zwei Klicks denselben Artikel treffen', async () => {
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      // Kein mockReturnValue: Ein fester Rueckgabewert machte diesen Test
+      // mutantenblind (M6) — auch eine Kennung, die beim SPEICHERN entsteht,
+      // waere dann zweimal dieselbe.
+      vi.mocked(speichereArtikel).mockRejectedValueOnce(
+        new AppError('Der Server war kurz nicht erreichbar.', {
+          klasse: 'netz',
+          code: 'SK900',
+        }),
+      )
+      baue()
+      await oeffneAnlegen()
+
+      fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await screen.findByText('Der Server war kurz nicht erreichbar.')
+
+      // Der zweite Versuch — genau der Fall, den die Idempotenz abfaengt.
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => expect(speichereArtikel).toHaveBeenCalledTimes(2))
+
+      const erste = gespeicherteWerte(0)?.id
+      const zweite = gespeicherteWerte(1)?.id
+      expect(typeof erste).toBe('string')
+      expect(zweite).toBe(erste)
+      // Einmal beim Oeffnen, nicht je Klick auf Speichern.
+      expect(spion).toHaveBeenCalledTimes(1)
+    } finally {
+      // finally, nicht nur am Ende: schlaegt eine Zusicherung fehl, soll der
+      // Spion nicht in die folgenden Tests durchsickern.
+      spion.mockRestore()
+    }
+  })
+
+  it('nimmt beim Bearbeiten die Kennung des Artikels und erzeugt keine neue', async () => {
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+      await oeffneBearbeiten('Pils 0,5 l')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+      await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+      expect(gespeicherteWerte()?.id).toBe('a-pils')
+      expect(spion).not.toHaveBeenCalled()
+    } finally {
+      spion.mockRestore()
+    }
+  })
+})
+
+describe('Artikel — Anlegen und Aendern', () => {
+  it('schickt beim Anlegen jedes Feld einzeln an die Datenschicht', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Größe'), { target: { value: '0,5 l' } })
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'k-bier' } })
+    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '40' } })
+    fireEvent.change(screen.getByLabelText('Verkaufspreis'), { target: { value: '3,50' } })
+    fireEvent.change(screen.getByLabelText('Einstandspreis'), { target: { value: '0,80' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // Jedes Feld einzeln, nicht toMatchObject: Sonst faellt eine Vertauschung
+    // von preisCent und einkaufspreisCent nicht auf.
+    expect(gespeicherteWerte()).toEqual({
+      id: gespeicherteWerte()?.id,
+      bezeichnung: 'Pils',
+      groesse: '0,5 l',
+      kategorieId: 'k-bier',
+      gebindeGroesse: 20,
+      einkaufspreisCent: 80,
+      mindestbestand: 10,
+      zielbestand: 40,
+      aktiv: true,
+      preisCent: 350,
+    })
+    // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck.
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+  })
+
+  it('schickt eine leere Groesse als null, nicht als leere Zeichenkette', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Bier vom Fass' } })
+    fireEvent.change(screen.getByLabelText('Größe'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()?.groesse).toBeNull()
+  })
+
+  it('belegt die Preisfelder beim Bearbeiten vor und schickt sie unveraendert zurueck', async () => {
+    vi.mocked(ladePreishistorie).mockResolvedValue([
+      { preisCent: 350, gueltigAb: '2026-09-01T18:00:00+02:00' },
+    ])
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    // Vorbelegung mit centAlsDezimal — ohne Eurozeichen, damit das Feld
+    // wieder parsbar ist.
+    expect((screen.getByLabelText('Verkaufspreis') as HTMLInputElement).value).toBe('3,50')
+    expect((screen.getByLabelText('Einstandspreis') as HTMLInputElement).value).toBe('0,80')
+
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // DER GANZE SATZ, nicht eine Teilmenge: einkaufspreisCent === null wuerde
+    // einen bekannten Einstandspreis mit "unbekannt" ueberschreiben (F-62).
+    // Wer nur den Mindestbestand aendert, darf ihn nicht verlieren.
+    expect(gespeicherteWerte()).toEqual({
+      id: 'a-pils',
+      bezeichnung: 'Pils',
+      groesse: '0,5 l',
+      kategorieId: 'k-bier',
+      gebindeGroesse: 20,
+      einkaufspreisCent: 80,
+      mindestbestand: 12,
+      zielbestand: 40,
+      aktiv: true,
+      preisCent: 350,
+    })
+  })
+
+  it('zeigt den Satz des Datenmoduls und laesst die Eingabe stehen, wenn das Speichern scheitert', async () => {
+    vi.mocked(speichereArtikel).mockRejectedValue(
+      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+        klasse: 'dauerhaft',
+        code: '23505',
+      }),
+    )
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(
+      /Einen Artikel mit dieser Bezeichnung und Größe gibt es schon\./,
+    )
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+  })
+})
+
+describe('Artikel — die Preishistorie', () => {
+  it('zeigt zwei Staende mit Betrag und Datum, den aktuellen zuoberst', async () => {
+    vi.mocked(ladePreishistorie).mockResolvedValue([
+      { preisCent: 350, gueltigAb: '2026-09-01T18:00:00+02:00' },
+      { preisCent: 300, gueltigAb: '2026-01-15T09:00:00+01:00' },
+    ])
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    expect(screen.getByText(HISTORIE_SATZ)).toBeDefined()
+
+    const staende = screen.getAllByRole('listitem')
+    expect(staende).toHaveLength(2)
+    // Reihenfolge wie geliefert: absteigend, der aktuelle zuoberst.
+    expect(staende[0]?.textContent).toContain(formatCent(350))
+    expect(staende[0]?.textContent).toContain('01.09.2026')
+    expect(staende[1]?.textContent).toContain(formatCent(300))
+    expect(staende[1]?.textContent).toContain('15.01.2026')
+  })
+
+  it('laesst die Liste bei genau einem Stand weg, behaelt aber den Satz', async () => {
+    vi.mocked(ladePreishistorie).mockResolvedValue([
+      { preisCent: 350, gueltigAb: '2026-09-01T18:00:00+02:00' },
+    ])
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    // Eine Historie aus einem Eintrag ist keine Historie — sie wiederholte
+    // nur, was im Feld darueber schon steht.
+    expect(screen.queryByRole('list')).toBeNull()
+    // Der Satz bleibt: Er sagt zu, was beim Speichern eines GEAENDERTEN
+    // Preises passiert, und das gilt unabhaengig von der Zahl der Staende.
+    expect(screen.getByText(HISTORIE_SATZ)).toBeDefined()
+  })
+})
+
+describe('Artikel — Loeschen', () => {
+  it('fragt mit Bezeichnung und Groesse zurueck, bevor irgendetwas geloescht wird', async () => {
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+
+    expect(await screen.findByText('Artikel „Pils 0,5 l" wirklich löschen?')).toBeDefined()
+    expect(screen.getByText('Das geht nur, solange nie daraus verkauft wurde.')).toBeDefined()
+    expect(loescheArtikel).not.toHaveBeenCalled()
+  })
+
+  it('nennt in der Rueckfrage nur die Bezeichnung, wenn es keine Groesse gibt', async () => {
+    await baueMitListe([{ ...PILS, groesse: null }])
+    await oeffneBearbeiten('Pils')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+
+    expect(await screen.findByText('Artikel „Pils" wirklich löschen?')).toBeDefined()
+  })
+
+  // Ohne diesen Fall waere "vor der Rueckfrage wird nichts geloescht" auch
+  // dann gruen, wenn die Maske ueberhaupt nie loeschen wuerde.
+  it('loescht nach Bestaetigung und laedt die Liste neu', async () => {
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l" wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+
+    await waitFor(() => expect(loescheArtikel).toHaveBeenCalledWith(CLIENT, 'a-pils'))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt nach SK072 den Satz der Datenbank unveraendert, und der Artikel bleibt in der Liste', async () => {
+    vi.mocked(loescheArtikel).mockRejectedValue(
+      new AppError(SK072, { klasse: 'dauerhaft', code: 'SK072' }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l" wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+
+    // Unveraendert: Der Satz nennt die Alternative bereits selbst.
+    expect(await screen.findByText(SK072)).toBeDefined()
+    // Der Artikel steht noch da — geloescht wurde ja nichts.
+    expect(screen.getByRole('cell', { name: 'Pils' })).toBeDefined()
+    expect(ladeArtikel).toHaveBeenCalledTimes(1)
+    // Das Formular bleibt offen: Die Alternative aus dem Satz ist das Feld
+    // "Aktiv" direkt darin.
+    expect(screen.getByLabelText('Aktiv')).toBeDefined()
   })
 })
