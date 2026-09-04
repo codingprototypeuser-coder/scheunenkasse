@@ -1,5 +1,5 @@
 import type { Kassenclient } from '../lib/supabase'
-import { zuAppError } from '../lib/errors'
+import { AppError, zuAppError } from '../lib/errors'
 
 /**
  * Der Bestand, wie die Bestandsansicht (Aufgabe 16) und die Zaehlmaske
@@ -162,6 +162,20 @@ export async function ladeBestand(client: Kassenclient): Promise<BestandZeile[]>
  * beschreibt — korrigiereBestand liest das Feld nicht und reicht es nicht
  * weiter: Der Aufrufer hat die Kennung selbst erzeugt und kennt sie bereits.
  */
+/**
+ * Nimmt einen bereits klassifizierten AppError (aus zuAppError) und ersetzt
+ * nur den angezeigten Satz. klasse, code, status und ursache bleiben erhalten,
+ * siehe src/data/kategorie.ts.
+ */
+function fehlerMitSatz(basis: AppError, satz: string): AppError {
+  return new AppError(satz, {
+    klasse: basis.klasse,
+    code: basis.code,
+    status: basis.status,
+    ursache: basis.ursache,
+  })
+}
+
 interface BestandKorrigierenAntwort {
   vorgang_id: string
   gebucht: number
@@ -206,6 +220,47 @@ interface BestandKorrigierenAntwort {
  * tsconfig.app.json, typecheck im CI), die check-Bedingung der Waechter zur
  * Laufzeit. Ein zusaetzlicher Laufzeitzweig gegen null waere ohne Typbruch
  * nicht erreichbar und damit ungemessen.
+ *
+ * EIN EINZIGER POSTGRES-CODE WIRD UEBERSETZT: 23514 (Ruling R23,
+ * design.md:353-361 — data/ uebersetzt die PostgREST-Fehler, die ein Verwalter
+ * tatsaechlich ausloesen kann). Dass die Maske aus Aufgabe 17 den Knopf ohne
+ * Kommentar sperrt, macht den Satz nicht ueberfluessig: Die Maske ist keine
+ * Grenze, die Datenbank ist eine.
+ *
+ * WELCHE BEDINGUNG DAS IST, und warum auf diesem Pfad keine andere in Frage
+ * kommt — nachgeprueft, nicht angenommen (M4). Der Aufruf schreibt in genau
+ * zwei Tabellen, und ihre check-Bedingungen sind vollstaendig:
+ *   - public.bestandskorrektur (Kopfsatz):
+ *     bestandskorrektur_kommentar_gefuellt, 20260904020000_bestandskorrektur.sql:29-30
+ *     — `length(btrim(kommentar)) >= 3 and length(kommentar) <= 500`. Die
+ *     EINZIGE Bedingung dieser Tabelle und die einzige auf dem Pfad, die eine
+ *     Verwalterin durch ihre EINGABE ausloest.
+ *   - public.bestand_bewegung (je Differenz eine Zeile, typ 'korrektur'):
+ *     bestand_bewegung_kommentar_laenge (kommentar bleibt null -> erfuellt),
+ *     bestand_bewegung_beleg_passt_zum_typ (die RPC setzt genau
+ *     bestandskorrektur_id und sonst keinen Beleg -> erfuellt,
+ *     20260904020000:74-89), bestand_bewegung_richtung (fuer korrektur
+ *     `menge <> 0`; die RPC bucht nur bei `gezaehlt <> v_bestand`, siehe
+ *     20260904060000_rpc_bestand_korrigieren.sql:199 -> erfuellt) und
+ *     bestand_bewegung_schwund_begruendet (greift nur fuer typ 'schwund' ->
+ *     erfuellt). Keine davon haengt an einer Eingabe; jede waere ein Fehler
+ *     IN der RPC, kein Bedienfehler.
+ *   - public.artikel_bestand, vom Trigger fortgeschrieben, traegt gar keine
+ *     check-Bedingung (20260903070000_bestand.sql:134-147).
+ * DIE FALLE, die dabei fast zugeschnappt waere: Bis Etappe 3 verlangte
+ * bestand_bewegung_handbuchung_begruendet fuer typ 'korrektur' einen Kommentar
+ * AN DER BEWEGUNG — die RPC setzt dort keinen, das waere ein zweiter,
+ * ununterscheidbarer 23514 gewesen. Migration 20260904020000:92-100 hat die
+ * Bedingung ausdruecklich fallen lassen und durch
+ * bestand_bewegung_schwund_begruendet ersetzt, weil der Kommentar seither am
+ * Vorgang sitzt. Wer diese Bedingung je zurueckholt, macht den Satz unten
+ * mehrdeutig.
+ *
+ * OFFEN UND BEWUSST NICHT UNTERSCHIEDEN: Die Bedingung deckt zwei Grenzen ab,
+ * zu kurz UND laenger als 500 Zeichen. Beide melden 23514, und der Satz nennt
+ * nur die untere Grenze — der Wortlaut ist als Ruling vorgegeben. Der obere
+ * Fall ist heute nicht erreichbar, wenn die Maske die Eingabe begrenzt; siehe
+ * Fixbericht zu Aufgabe 13.
  */
 export async function korrigiereBestand(
   client: Kassenclient,
@@ -222,7 +277,21 @@ export async function korrigiereBestand(
     p_kommentar: kommentar,
   })
 
-  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  if (error !== null && error !== undefined) {
+    const basis = zuAppError(error, status)
+    if (error.code === '23514') {
+      throw fehlerMitSatz(
+        basis,
+        'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
+      )
+    }
+    // Alles andere unveraendert — SK001, SK002, SK070 und SK071 formulieren
+    // bereits deutsche, am Tresen verstaendliche Saetze, die zuAppError
+    // durchreicht (SK-Praefix, siehe EIGENE_FEHLERKLASSE in src/lib/errors.ts).
+    // Eine zweite Uebersetzung waere ein zweiter Wortlaut, der beim ersten
+    // Umformulieren der Datenbankmeldung stumm auseinanderliefe.
+    throw basis
+  }
 
   const antwort = data as unknown as BestandKorrigierenAntwort
   return { gebucht: antwort.gebucht, bereitsGebucht: antwort.bereits_gebucht }

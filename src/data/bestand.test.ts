@@ -367,6 +367,39 @@ describe('korrigiereBestand', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe('Es wurde nichts gezählt.')
     expect((fehler as AppError).code).toBe('SK070')
+    // Gegenrichtung zu Ruling R23 (M1): ein anderer Code als 23514 behaelt den
+    // Satz der Datenbank. Eine zu weit gefasste Bedingung — etwa "jeder Fehler
+    // beim Korrigieren betrifft den Kommentar" — faellt hier auf.
+    expect((fehler as AppError).message).not.toBe(
+      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
+    )
+  })
+
+  it('uebersetzt 23514 in den Kommentarsatz (Ruling R23)', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message:
+          'new row for relation "bestandskorrektur" violates check constraint "bestandskorrektur_kommentar_gefuellt"',
+        details: 'Failing row contains (…, ab, …).',
+        code: '23514',
+      },
+      status: 400,
+    })
+
+    const fehler = await korrigiereBestand(client, VORGANG_ID, ZAEHLUNGEN, 'ab').catch(
+      (f: unknown) => f,
+    )
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
+    )
+    // code bleibt erhalten — verzweigt wird ueber ihn, nicht ueber den Text.
+    expect((fehler as AppError).code).toBe('23514')
+    // Der technische Text geht nicht verloren, er wandert nur aus der Anzeige
+    // in `ursache` (Muster fehlerMitSatz, siehe kategorie.ts).
+    expect((fehler as AppError).ursache).toMatch(/bestandskorrektur_kommentar_gefuellt/)
   })
 
   it('wirft einen AppError bei einem unerwarteten Fehler, ohne einen SK-Satz zu zeigen', async () => {
@@ -383,5 +416,9 @@ describe('korrigiereBestand', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
     expect((fehler as AppError).message).not.toBe('Es wurde nichts gezählt.')
+    // Gegenprobe zu Ruling R23: 42501 ist kein 23514.
+    expect((fehler as AppError).message).not.toBe(
+      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
+    )
   })
 })
