@@ -256,15 +256,17 @@ interface BestandKorrigierenAntwort {
  * seither am Vorgang sitzt. Wer diese Bedingung je zurueckholt, macht den Satz
  * unten mehrdeutig.
  *
- * DER SATZ NENNT BEIDE GRENZEN (Ruling R24), und zwar weil diese Schicht gar
- * nicht wissen KANN, welche der beiden verletzt wurde: zu kurz und laenger als
- * 500 Zeichen kommen aus DERSELBEN Bedingung
+ * DER SATZ NENNT BEIDE GRENZEN (Ruling R24). Zu kurz und laenger als 500
+ * Zeichen kommen aus DERSELBEN Bedingung
  * (`length(btrim(kommentar)) >= 3 and length(kommentar) <= 500`) und melden
- * beide 23514. Postgres nennt im Fehler nur den Namen der Bedingung, nicht das
- * verletzte Teilpraedikat. Ein Satz, der nur die untere Grenze nennt, waere
- * fuer den oberen Fall schlicht falsch; einer, der raet, waere schlimmer.
- * Aufgabe 17 begrenzt das Feld zusaetzlich mit maxLength — das ist Bequemlich-
- * keit an der Maske, keine Grenze (die Maske ist keine).
+ * beide 23514; der Fehler nennt nur den NAMEN der Bedingung, nicht das
+ * verletzte Teilpraedikat. Auseinanderhalten liesse sich das nur, indem man
+ * den englischen `details`-Text ("Failing row contains …") parst — und ueber
+ * Meldungstexte wird hier nie verzweigt, sondern ausschliesslich ueber `code`
+ * (Kopfkommentar von src/lib/errors.ts). Ein Satz, der nur die untere Grenze
+ * naehme, waere fuer den oberen Fall schlicht falsch. Aufgabe 17 begrenzt das
+ * Feld zusaetzlich mit maxLength; das erspart der Verwalterin den Weg zum
+ * Server, ist aber keine Grenze.
  */
 export async function korrigiereBestand(
   client: Kassenclient,
