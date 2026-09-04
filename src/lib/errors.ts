@@ -122,6 +122,17 @@ export class AppError extends Error {
 }
 
 export function zuAppError(fehler: unknown, status?: number | null): AppError {
+  // Ruling R25: Ein AppError IST bereits die Uebersetzung — Klasse, Code,
+  // Status und deutscher Satz stehen fest, und der Status stand beim ersten
+  // Durchlauf noch zur Verfuegung. Eine zweite Runde durch diese Funktion
+  // bekommt ihn typischerweise nicht mehr (useAsync ruft ohne Status), rechnet
+  // die Klasse also aus code und message neu und ersetzt den Satz durch den
+  // Ersatztext dieser Klasse. Aus "Keine Verbindung zum Server" wuerde so
+  // "Der Vorgang wurde vom Server abgelehnt." — die zweite Klassifikation kann
+  // hier nur verlieren und nie gewinnen. Deshalb unveraendert zurueck, bevor
+  // irgendetwas neu gebaut wird.
+  if (fehler instanceof AppError) return fehler
+
   const roh = alsRohFehler(fehler)
   const klasse = klassifiziere(fehler, status)
   const code = text(roh?.code) || null

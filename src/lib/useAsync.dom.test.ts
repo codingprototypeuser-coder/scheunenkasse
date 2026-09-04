@@ -37,6 +37,29 @@ describe('useAsync', () => {
     expect(result.current.fehler?.message).toBe('Der Vorgang wurde vom Server abgelehnt.')
   })
 
+  // Ruling R25. Der haeufigste Fall in der Anwendung: Ein Datenmodul hat den
+  // Fehler bereits uebersetzt und wirft einen AppError mit deutschem Satz und
+  // richtiger Klasse. useAsync ruft zuAppError OHNE Status — vor R25 wurde
+  // daraus ein zweites Mal klassifiziert, und aus dem Netzausfall wurde ein
+  // "Der Vorgang wurde vom Server abgelehnt.". Am Tresen hiesse das: Bei
+  // ausgefallenem WLAN steht dort, der Server habe abgelehnt.
+  it('reicht einen fertigen AppError mit Satz und Klasse unveraendert durch', async () => {
+    const netz = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+      klasse: 'netz',
+      code: null,
+      status: 0,
+    })
+
+    const { result } = renderHook(() => useAsync(() => Promise.reject(netz), []))
+
+    await waitFor(() => expect(result.current.phase).toBe('fehler'))
+
+    expect(result.current.fehler?.message).toBe(
+      'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.',
+    )
+    expect(result.current.fehler?.klasse).toBe('netz')
+  })
+
   it('faengt auch einen synchronen Wurf aus laden als AppError, statt aus dem Effekt zu fallen', async () => {
     // Ein Tippfehler im Aufrufer (z. B. ein Zugriff auf undefined.id vor dem
     // eigentlichen Aufruf) wirft SYNCHRON, nicht als abgelehntes Versprechen.

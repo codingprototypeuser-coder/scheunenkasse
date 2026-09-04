@@ -109,6 +109,47 @@ describe('zuAppError', () => {
     expect(fehler.name).toBe('AppError')
   })
 
+  // Ruling R25. Ein AppError IST bereits die Uebersetzung: Klasse, Code,
+  // Status und Satz stehen fest, und der Status stand beim ersten Durchlauf
+  // noch zur Verfuegung. Eine zweite Klassifikation ohne Status kann deshalb
+  // nur verlieren und nie gewinnen — sie rechnet die Klasse aus code und
+  // message neu und ersetzt den Satz durch den Ersatztext dieser Klasse.
+  it('gibt einen AppError unveraendert zurueck', () => {
+    const netz = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+      klasse: 'netz',
+      code: null,
+      status: 0,
+      ursache: 'TypeError: Failed to fetch',
+    })
+
+    const zurueck = zuAppError(netz)
+
+    // Objektidentitaet, nicht nur Gleichheit: Es wird nichts neu gebaut.
+    expect(zurueck).toBe(netz)
+    expect(zurueck.klasse).toBe('netz')
+    expect(zurueck.message).toBe('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.')
+    expect(zurueck.status).toBe(0)
+    expect(zurueck.ursache).toBe('TypeError: Failed to fetch')
+  })
+
+  it('behaelt den eigenen Satz eines AppError auch ohne SK-Code', () => {
+    // Die Saetze der Datenschicht tragen den Postgres-Code (23503, 23505 …)
+    // und keinen SK-Code. Ohne den Durchlass oben faende die zweite Runde
+    // keine eigene Fehlerklasse und ersetzte den Satz durch "Der Vorgang
+    // wurde vom Server abgelehnt." — genau den Satz, den das Datenmodul
+    // bewusst NICHT anzeigen wollte.
+    const fachlich = new AppError('Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.', {
+      klasse: 'dauerhaft',
+      code: '23503',
+      status: 409,
+    })
+
+    const zurueck = zuAppError(fachlich)
+
+    expect(zurueck.message).toBe('Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.')
+    expect(zurueck.code).toBe('23503')
+  })
+
   it('kommt auch ohne jede Angabe zu einem anzeigbaren Satz', () => {
     const fehler = zuAppError(null)
     expect(fehler.klasse).toBe('dauerhaft')
