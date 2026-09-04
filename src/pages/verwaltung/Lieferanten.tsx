@@ -249,7 +249,15 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         // nicht mehr gibt. Fuer diesen Fall faengt der Fehlerkasten oben auf
         // der Seite den Satz auf.
         schliessbar={!speichert}
-        onSchliessen={() => setEntwurf(null)}
+        onSchliessen={() => {
+          // Der Fehlersatz gehoert zum abgebrochenen Vorgang und verschwindet
+          // mit ihm. Ohne diese Zeile spraenge der Kasten aus dem Dialog auf
+          // die Seite und blieb dort stehen. Das Netz aus Ruling R30 nimmt
+          // das nicht: Wird wider das Veto geschlossen, trifft der Fehler
+          // erst NACH diesem Aufruf ein.
+          setSpeicherFehler(null)
+          setEntwurf(null)
+        }}
       >
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
@@ -291,7 +299,14 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
-              <Knopf type="button" disabled={speichert} onClick={() => setEntwurf(null)}>
+              <Knopf
+                type="button"
+                disabled={speichert}
+                onClick={() => {
+                  setSpeicherFehler(null)
+                  setEntwurf(null)
+                }}
+              >
                 Abbrechen
               </Knopf>
             </div>

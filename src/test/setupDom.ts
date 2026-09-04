@@ -33,9 +33,12 @@ afterEach(cleanup)
  * bildet genau das nach. Sie verschickt das Ereignis dabei SYNCHRON statt es
  * in eine Warteschlange zu stellen, wie ein Browser es fuer manche Ereignisse
  * taete — fuer die hiesigen Tests reicht das, macht die Nachruestung aber
- * nicht zu einer vollstaendigen Nachbildung. Dialog.tsx selbst hoert auf
- * 'close' NICHT (siehe die Begruendung dort), aber ein Aufrufer, der es
- * taete, soll sich auf einen echten Browser verlassen koennen.
+ * nicht zu einer vollstaendigen Nachbildung. Dialog.tsx hoert seit Ruling R30
+ * auf 'close' — als Netz fuer den Fall, dass ein Browser das Veto gegen das
+ * Schliessen uebergeht; seine Aufraeumfunktion meldet den Hoerer ab, BEVOR
+ * sie close() ruft, damit das programmatische Schliessen nicht im Kreis
+ * laeuft. Das hier verschickte Ereignis ist also nicht mehr nur fuer
+ * kuenftige Aufrufer da, sondern wird tatsaechlich gehoert.
  *
  * Jede der drei Methoden wird EINZELN gegen ihre eigene Abwesenheit geprueft,
  * statt gemeinsam hinter einer Pruefung auf `showModal`: Lieferte ein

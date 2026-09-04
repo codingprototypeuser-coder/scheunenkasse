@@ -291,6 +291,25 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
     // Und danach wieder bedienbar.
     expect(screen.getByRole('button', { name: 'Abbrechen' }).hasAttribute('disabled')).toBe(false)
   })
+  it('raeumt den Fehlersatz weg, wenn der Dialog danach von Hand geschlossen wird', async () => {
+    // Sonst springt der Kasten aus dem Dialog auf die Seite und bleibt dort
+    // stehen, obwohl die Nutzerin den Vorgang gerade abgebrochen hat — eine
+    // Meldung ueber etwas, das niemand mehr versucht.
+    vi.mocked(speichereKategorie).mockRejectedValue(
+      new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
+    )
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('alert')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('zeigt den Fehlersatz auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
     // Das Sicherheitsnetz aus Ruling R30: Browser halten das Veto nicht
     // absolut (ein zweites Escape ohne Nutzeraktivierung dazwischen

@@ -186,3 +186,28 @@ describe('Dialog — Veto gegen das Schliessen (R30)', () => {
     expect(onSchliessen).not.toHaveBeenCalled()
   })
 })
+
+describe('Dialog — eine Meldung je Schliessvorgang (R30)', () => {
+  it('meldet den Escape-Pfad nur einmal, obwohl cancel und close nacheinander feuern', () => {
+    // Das ist die Abfolge, die ein echter Browser auf dem gewoehnlichen
+    // Escape-Pfad erzeugt: erst 'cancel', dann schliesst er selbst, dann
+    // 'close'. Beide Ereignisse verschickt dieser Test von Hand und beruehrt
+    // die Nachruestung in src/test/setupDom.ts damit gar nicht — gemessen
+    // wird allein, dass Dialog.tsx daraus EINE Meldung macht. Ohne die Marke
+    // liefe onSchliessen zweimal, und ein Aufrufer, der beim Schliessen mehr
+    // tut als Zustand zu setzen, taete es doppelt.
+    const onSchliessen = vi.fn()
+    const { container } = render(
+      <Dialog offen titel="Titel" onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    const dialogElement = container.querySelector('dialog')
+    dialogElement?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    dialogElement?.removeAttribute('open')
+    dialogElement?.dispatchEvent(new Event('close'))
+
+    expect(onSchliessen).toHaveBeenCalledTimes(1)
+  })
+})
