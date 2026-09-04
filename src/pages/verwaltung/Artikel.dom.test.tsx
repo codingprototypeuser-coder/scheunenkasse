@@ -210,13 +210,16 @@ describe('Artikel — Liste', () => {
 
 describe('Artikel — Ladefehler', () => {
   it('zeigt den Satz des AppError und KEINE leere Tabelle', async () => {
-    // Mit SK-Code, weil useAsync jeden Fehler ein zweites Mal klassifiziert
-    // und nur SK-Meldungen unveraendert durchlaesst — dieselbe Begruendung
-    // wie in Kategorien.dom.test.tsx.
+    // OHNE SK-Code, und das ist der Punkt: Seit Ruling R25 (b5a16f6) reicht
+    // zuAppError einen fertigen AppError unveraendert durch, also auch der
+    // zweite Durchlauf in useAsync. Vorher haette dieser Fall den Satz durch
+    // "Der Vorgang wurde vom Server abgelehnt." ersetzt bekommen. Zugesichert
+    // ist damit genau das, was die Seite leistet: fehler.message und kein
+    // eigener Wortlaut.
     vi.mocked(ladeArtikel).mockRejectedValue(
       new AppError('Die Artikel konnten nicht gelesen werden.', {
         klasse: 'dauerhaft',
-        code: 'SK900',
+        code: '42501',
       }),
     )
     baue()
@@ -354,7 +357,10 @@ describe('Artikel — Anlegen und Aendern', () => {
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
     fireEvent.change(screen.getByLabelText('Größe'), { target: { value: '0,5 l' } })
-    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'k-bier' } })
+    // NICHT 'k-bier': Das ist kategorien[0] und damit die Vorbelegung — die
+    // Zusicherung waere auch dann gruen, wenn die Seite das onChange des
+    // Auswahlfeldes gar nicht verarbeitete (M6).
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'k-wein' } })
     fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '20' } })
     fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '10' } })
     fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '40' } })
@@ -366,10 +372,13 @@ describe('Artikel — Anlegen und Aendern', () => {
     // Jedes Feld einzeln, nicht toMatchObject: Sonst faellt eine Vertauschung
     // von preisCent und einkaufspreisCent nicht auf.
     expect(gespeicherteWerte()).toEqual({
-      id: gespeicherteWerte()?.id,
+      // expect.any(String) und nicht der Wert selbst: Der Vergleich eines
+      // Wertes mit sich selbst sichert nichts zu. Dass die Kennung stabil
+      // ist, prueft der Test in "Artikel — die Kennung".
+      id: expect.any(String),
       bezeichnung: 'Pils',
       groesse: '0,5 l',
-      kategorieId: 'k-bier',
+      kategorieId: 'k-wein',
       gebindeGroesse: 20,
       einkaufspreisCent: 80,
       mindestbestand: 10,
@@ -445,6 +454,103 @@ describe('Artikel — Anlegen und Aendern', () => {
     )
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
   })
+
+  it('oeffnet das leere Formular auch ueber „Neu“, wenn die Liste schon gefuellt ist', async () => {
+    // Der zweite Oeffnungsweg. Ohne diesen Fall waere jede Zusicherung ueber
+    // das Anlegen nur fuer den Knopf im Leerzustand gemessen — und der ist
+    // genau der, den eine Verwalterin mit dreissig Artikeln nie sieht.
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+
+    expect(((await screen.findByLabelText('Bezeichnung')) as HTMLInputElement).value).toBe('')
+    // Und nicht der Bearbeiten-Dialog: Ein „Neu“, das den letzten Artikel
+    // vorbelegt, ueberschriebe ihn beim Speichern.
+    expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
+  })
+
+  it('schliesst den Dialog, nachdem gespeichert wurde', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // Ungemessen bliebe sonst der haeufigste Ablauf ueberhaupt: Ein Formular,
+    // das nach dem Speichern offen bleibt, laedt zum zweiten Klick ein.
+    await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
+  })
+
+  it('schaltet einen Artikel ueber das Kaestchen auf inaktiv', async () => {
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    const aktiv = screen.getByLabelText('Aktiv') as HTMLInputElement
+    expect(aktiv.checked).toBe(true)
+    fireEvent.click(aktiv)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // Deaktivieren ist die Alternative, die SK072 nennt — der Weg dorthin
+    // muss gemessen sein, nicht nur der Satz, der ihn empfiehlt.
+    expect(gespeicherteWerte()?.aktiv).toBe(false)
+  })
+
+  it('laesst den Dialog nicht schliessen, solange das Speichern laeuft', async () => {
+    let aufloesen: (wert: { preisAngehaengt: boolean }) => void = () => undefined
+    vi.mocked(speichereArtikel).mockReturnValue(
+      new Promise((erfuellen) => {
+        aufloesen = erfuellen
+      }),
+    )
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    const abbrechen = screen.getByRole('button', { name: 'Abbrechen' })
+    await waitFor(() => expect(abbrechen.hasAttribute('disabled')).toBe(true))
+
+    // Und der zweite Weg hinaus: Escape. Ein echter Browser loest auf einem
+    // modalen <dialog> zuerst 'cancel' aus — dasselbe Ereignis wie in
+    // Dialog.dom.test.tsx, weil jsdom die Taste nicht nachbildet.
+    document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+
+    // Der Dialog steht noch. Waere er weg, ginge der Satz eines gleich
+    // scheiternden Speichervorgangs an eine Stelle, die niemand mehr sieht.
+    expect(screen.getByLabelText('Bezeichnung')).toBeDefined()
+
+    aufloesen({ preisAngehaengt: false })
+    await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
+  })
+
+  it('bietet neben einem Fehlersatz, der das Neuladen verlangt, auch den Knopf dafuer', async () => {
+    vi.mocked(speichereArtikel).mockRejectedValue(
+      new AppError(
+        'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+        { klasse: 'dauerhaft', code: '23503' },
+      ),
+    )
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Bitte die Liste neu laden und eine andere wählen\./)
+
+    // Ein Satz, der etwas verlangt, ohne die Aktion daneben, ist eine
+    // Aufgabe an den Leser statt einer Hilfe.
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+    // Das Formular geht mit: Sein Entwurf steht auf einem Stand, den es laut
+    // Server nicht mehr gibt.
+    await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
+  })
 })
 
 describe('Artikel — die Preishistorie', () => {
@@ -490,7 +596,7 @@ describe('Artikel — Loeschen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
-    expect(await screen.findByText('Artikel „Pils 0,5 l" wirklich löschen?')).toBeDefined()
+    expect(await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')).toBeDefined()
     expect(screen.getByText('Das geht nur, solange nie daraus verkauft wurde.')).toBeDefined()
     expect(loescheArtikel).not.toHaveBeenCalled()
   })
@@ -501,7 +607,7 @@ describe('Artikel — Loeschen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
-    expect(await screen.findByText('Artikel „Pils" wirklich löschen?')).toBeDefined()
+    expect(await screen.findByText('Artikel „Pils“ wirklich löschen?')).toBeDefined()
   })
 
   // Ohne diesen Fall waere "vor der Rueckfrage wird nichts geloescht" auch
@@ -511,7 +617,7 @@ describe('Artikel — Loeschen', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l" wirklich löschen?')
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 
     await waitFor(() => expect(loescheArtikel).toHaveBeenCalledWith(CLIENT, 'a-pils'))
@@ -526,7 +632,7 @@ describe('Artikel — Loeschen', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l" wirklich löschen?')
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 
     // Unveraendert: Der Satz nennt die Alternative bereits selbst.

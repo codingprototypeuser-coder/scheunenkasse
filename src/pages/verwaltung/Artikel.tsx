@@ -16,7 +16,7 @@ import {
 import type { Artikel as Artikelsatz, Preisstand } from '../../data/artikel'
 import { ladeKategorien } from '../../data/kategorie'
 import { formatiereDatum } from '../../lib/datetime'
-import { AppError, zuAppError } from '../../lib/errors'
+import { zuAppError } from '../../lib/errors'
 import { centAlsDezimal, parseEuroZuCent } from '../../lib/money'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -78,21 +78,6 @@ interface Entwurf {
   einstandspreis: string
   /** Bereits absteigend sortiert (ladePreishistorie), der aktuelle zuoberst. */
   historie: Preisstand[]
-}
-
-/**
- * Der Satz, der angezeigt wird.
- *
- * Ein `AppError` traegt seinen deutschen Satz bereits — er wurde in Aufgabe 12
- * an der Aufrufstelle im Datenmodul gewaehlt, und bei SK071/SK072 stammt er
- * unveraendert aus der Datenbank. Er darf NICHT noch einmal durch `zuAppError`
- * laufen. Nur was KEIN AppError ist, geht dort hindurch — damit kein
- * englischer Rohtext am Tresen landet. Dieselbe Funktion wie in
- * Kategorien.tsx; sie steht bewusst zweimal da, weil ein gemeinsamer Baustein
- * dafuer eine Schicht zwischen pages/ und lib/ waere, die es nicht gibt.
- */
-function anzeigeSatz(fehler: unknown): string {
-  return fehler instanceof AppError ? fehler.message : zuAppError(fehler).message
 }
 
 /**
@@ -227,6 +212,13 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const [loeschFehler, setLoeschFehler] = useState<string | null>(null)
   const [loescht, setLoescht] = useState(false)
 
+  /**
+   * Laeuft gerade ein Schreibvorgang? Solange das stimmt, ist der Dialog
+   * nicht schliessbar und keine seiner Schaltflaechen bedienbar — siehe
+   * schliesseFormular.
+   */
+  const beschaeftigt = speichert || loescht
+
   const kategorien = zustand.phase === 'bereit' ? zustand.daten.kategorien : []
   const ohneKategorie = zustand.phase === 'bereit' && kategorien.length === 0
 
@@ -313,19 +305,86 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // Verkaufspreis leer, und ein Speichern schriebe stillschweigend
       // "keinen neuen Preisstand" — der Satz gehoert neben die Liste, die
       // weiterhin dasteht.
-      setOeffnenFehler(anzeigeSatz(fehler))
+      // zuAppError(...).message und kein eigener Wortlaut: Seit Ruling R25
+      // reicht zuAppError einen fertigen AppError unveraendert durch — bei
+      // SK071/SK072 also den Satz der Datenbank — und uebersetzt nur, was
+      // ueberhaupt noch keine Uebersetzung ist. Dieselbe Zeile steht an den
+      // beiden anderen Fangstellen dieser Datei.
+      setOeffnenFehler(zuAppError(fehler).message)
     }
   }
 
-  function schliesseFormular() {
+  /**
+   * Setzt das Formular zurueck, ohne zu fragen. NUR fuer den eigenen
+   * Abschluss eines Vorgangs (gespeichert, geloescht, "Liste neu laden") —
+   * der Weg fuer den Benutzer ist schliesseFormular() darunter.
+   */
+  function formularZuruecksetzen() {
     setEntwurf(null)
     setPreisFehler(null)
     setEinstandFehler(null)
   }
 
+  /**
+   * Der Weg, auf dem der BENUTZER schliesst: Abbrechen, Escape, ein Klick
+   * neben den Dialog.
+   *
+   * WAEHREND EIN SPEICHERN ODER LOESCHEN LAEUFT, PASSIERT HIER NICHTS. Sonst
+   * verschwaende der Dialog, waehrend die Anfrage noch unterwegs ist, und der
+   * Satz, den ihr Scheitern gleich erzeugt, ginge in ein Formular, das
+   * niemand mehr sieht — setSpeicherFehler liefe ins Leere. Das ist stilles
+   * Scheitern durch die Hintertuer: Die Verwalterin glaubt, gespeichert zu
+   * haben, und nichts widerspricht ihr.
+   */
+  function schliesseFormular() {
+    if (beschaeftigt) return
+    formularZuruecksetzen()
+  }
+
+  /** Dieselbe Wache fuer die Rueckfrage, aus demselben Grund. */
+  function schliesseRueckfrage() {
+    if (loescht) return
+    setLoeschKandidat(null)
+  }
+
+  /**
+   * Ein Fehlersatz, der etwas verlangt, braucht die Aktion daneben. Zwei der
+   * Saetze aus src/data/artikel.ts tun das ausdruecklich: "Diese Kategorie
+   * gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen."
+   * (23503) und "Diesen Artikel gibt es nicht mehr. Bitte die Liste neu
+   * laden." (SK071).
+   *
+   * Der Knopf steht an JEDEM Fehlerkasten dieser Maske, nicht nur an diesen
+   * beiden. Ueber den Wortlaut zu verzweigen bricht bei der ersten
+   * Umformulierung (Kopfkommentar von src/lib/errors.ts); ueber den Code zu
+   * verzweigen schriebe die Zuordnung Code -> Satz ein zweites Mal in die
+   * Oberflaeche, obwohl data/ sie schon getroffen hat. Und neu zu laden ist
+   * nach einem gescheiterten Schreibvorgang nie falsch.
+   *
+   * Er SCHLIESST dabei das Formular: Sagt der Server, dass Artikel oder
+   * Kategorie nicht mehr da sind, steht der Entwurf auf einem Stand, den es
+   * nicht mehr gibt — ein Formular, das darauf weiterlaeuft, erzeugt beim
+   * naechsten Versuch denselben Fehler.
+   */
+  const listeNeuLaden = (
+    <Knopf
+      type="button"
+      onClick={() => {
+        formularZuruecksetzen()
+        zustand.neuLaden()
+      }}
+    >
+      Liste neu laden
+    </Knopf>
+  )
+
   function frageVorLoeschen() {
-    if (entwurf?.original == null) return
+    if (entwurf?.original === null || entwurf?.original === undefined) return
+    // Beide Kaesten, damit im Formular hoechstens einer steht: zwei
+    // Fehlermeldungen nebeneinander truegen zwei Knoepfe "Liste neu laden",
+    // die ein Screenreader nicht auseinanderhalten kann.
     setLoeschFehler(null)
+    setSpeicherFehler(null)
     setLoeschKandidat(entwurf.original)
   }
 
@@ -352,6 +411,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     const groesse = entwurf.groesse.trim()
 
     setSpeicherFehler(null)
+    setLoeschFehler(null)
     setSpeichert(true)
     try {
       // Der VOLLSTAENDIGE Satz, nie eine Teilmenge — siehe den Kopfkommentar
@@ -368,7 +428,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         aktiv: entwurf.aktiv,
         preisCent: preis.cent,
       })
-      schliesseFormular()
+      formularZuruecksetzen()
       // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
       // hier von Hand nachgepflegt zu werden. Das ist auch der Grund, warum
       // `preisAngehaengt` aus der Antwort nicht angezeigt wird — der neue
@@ -378,7 +438,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden. Und die Kennung bleibt dieselbe, also
       // trifft ein zweiter Versuch denselben Artikel.
-      setSpeicherFehler(anzeigeSatz(fehler))
+      setSpeicherFehler(zuAppError(fehler).message)
     } finally {
       setSpeichert(false)
     }
@@ -392,7 +452,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     try {
       await loescheArtikel(client, loeschKandidat.id)
       setLoeschKandidat(null)
-      schliesseFormular()
+      formularZuruecksetzen()
       zustand.neuLaden()
     } catch (fehler) {
       // Die Rueckfrage schliesst, das FORMULAR bleibt offen: Der Satz zu
@@ -401,7 +461,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // ein paar Zeilen darunter. Ihn neben die Liste zu stellen hiesse, die
       // Verwalterin nach dem Lesen erst wieder ins Formular zu schicken.
       setLoeschKandidat(null)
-      setLoeschFehler(anzeigeSatz(fehler))
+      setLoeschFehler(zuAppError(fehler).message)
     } finally {
       setLoescht(false)
     }
@@ -417,7 +477,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
       </div>
 
       {oeffnenFehler !== null && (
-        <Hinweis art="fehler" titel="Der Artikel konnte nicht geöffnet werden">
+        <Hinweis
+          art="fehler"
+          titel="Der Artikel konnte nicht geöffnet werden"
+          aktionen={listeNeuLaden}
+        >
           <p>{oeffnenFehler}</p>
         </Hinweis>
       )}
@@ -534,13 +598,21 @@ export function Artikel({ client }: { client: Kassenclient }) {
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
             {speicherFehler !== null && (
-              <Hinweis art="fehler" titel="Der Artikel wurde nicht gespeichert">
+              <Hinweis
+                art="fehler"
+                titel="Der Artikel wurde nicht gespeichert"
+                aktionen={listeNeuLaden}
+              >
                 <p>{speicherFehler}</p>
               </Hinweis>
             )}
 
             {loeschFehler !== null && (
-              <Hinweis art="fehler" titel="Der Artikel wurde nicht gelöscht">
+              <Hinweis
+                art="fehler"
+                titel="Der Artikel wurde nicht gelöscht"
+                aktionen={listeNeuLaden}
+              >
                 <p>{loeschFehler}</p>
               </Hinweis>
             )}
@@ -675,19 +747,21 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 betonung="haupt"
                 disabled={
                   entwurf.bezeichnung.trim() === '' ||
-                  speichert ||
+                  beschaeftigt ||
                   preisFehler !== null ||
                   einstandFehler !== null
                 }
               >
                 Speichern
               </Knopf>
-              {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
-              <Knopf type="button" onClick={schliesseFormular}>
+              {/* type="button": ohne das schickt ein Knopf im <form> ab.
+                  disabled waehrend eines Schreibvorgangs — die zweite Haelfte
+                  derselben Zusage wie in schliesseFormular. */}
+              <Knopf type="button" disabled={beschaeftigt} onClick={schliesseFormular}>
                 Abbrechen
               </Knopf>
               {entwurf.original !== null && (
-                <Knopf type="button" onClick={frageVorLoeschen}>
+                <Knopf type="button" disabled={beschaeftigt} onClick={frageVorLoeschen}>
                   Löschen
                 </Knopf>
               )}
@@ -699,9 +773,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
       <Dialog
         offen={loeschKandidat !== null}
         titel={
-          loeschKandidat === null ? '' : `Artikel „${artikelName(loeschKandidat)}" wirklich löschen?`
+          loeschKandidat === null
+            ? ''
+            : `Artikel „${artikelName(loeschKandidat)}“ wirklich löschen?`
         }
-        onSchliessen={() => setLoeschKandidat(null)}
+        onSchliessen={schliesseRueckfrage}
       >
         {loeschKandidat !== null && (
           <div className="flex flex-col gap-4">
@@ -719,7 +795,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               >
                 Endgültig löschen
               </Knopf>
-              <Knopf type="button" onClick={() => setLoeschKandidat(null)}>
+              <Knopf type="button" disabled={loescht} onClick={schliesseRueckfrage}>
                 Abbrechen
               </Knopf>
             </div>
