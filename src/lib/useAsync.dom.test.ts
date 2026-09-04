@@ -116,4 +116,47 @@ describe('useAsync', () => {
     expect(result.current.phase).toBe('bereit')
     expect(result.current.daten).toBe('zwei')
   })
+
+  it('ruft bei einem Abhaengigkeitswechsel jede Fassung von laden genau einmal auf', async () => {
+    // Deckt einen Mechanismus, den der vorige Test NICHT prueft: dass der
+    // Effekt fuer id=1 auch wirklich seinen eigenen Loader aufruft, statt
+    // beim spaeten Lesen der Referenz (im Mikrotask) laengst auf den Loader
+    // fuer id=2 zu zeigen. Faelschlich riefen dann beide Durchlaeufe den
+    // Loader fuer id=2 auf: id=2 zweimal, id=1 gar nicht — der Wettlauftest
+    // bliebe trotzdem gruen, weil ersteAntwort dann nie abonniert wuerde und
+    // ihr spaetes Aufloesen folgenlos bliebe. Er prueft dann still nicht mehr,
+    // dass eine ueberholte Antwort verliert, sondern nur noch, dass sie nie
+    // ankommt.
+    let loeseErsten: (wert: string) => void = () => {}
+    let loeseZweiten: (wert: string) => void = () => {}
+    const ersteAntwort = new Promise<string>((r) => {
+      loeseErsten = r
+    })
+    const zweiteAntwort = new Promise<string>((r) => {
+      loeseZweiten = r
+    })
+    const antworten: Record<number, Promise<string>> = { 1: ersteAntwort, 2: zweiteAntwort }
+    const aufrufe: Record<number, number> = { 1: 0, 2: 0 }
+
+    const { rerender } = renderHook(
+      ({ id }: { id: number }) =>
+        useAsync(() => {
+          aufrufe[id] = (aufrufe[id] ?? 0) + 1
+          return antworten[id]!
+        }, [id]),
+      { initialProps: { id: 1 } },
+    )
+
+    rerender({ id: 2 })
+
+    await act(async () => {
+      loeseZweiten('zwei')
+    })
+    await act(async () => {
+      loeseErsten('eins')
+    })
+
+    expect(aufrufe[1]).toBe(1)
+    expect(aufrufe[2]).toBe(1)
+  })
 })
