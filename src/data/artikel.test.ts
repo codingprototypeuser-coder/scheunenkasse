@@ -218,11 +218,19 @@ describe('ladeEinkaufspreise', () => {
 })
 
 describe('ladePreishistorie', () => {
-  it('liefert die Preisstaende des Artikels, wie von der Datenbank geliefert', async () => {
+  it('liefert die Preisstaende der STANDARDLISTE und uebernimmt das eingebettete ist_standard nicht in die Domaenenform', async () => {
     const { client, protokoll } = fakeClient({
       data: [
-        { preis_cent: 350, gueltig_ab: '2026-09-01T18:00:00+02:00' },
-        { preis_cent: 300, gueltig_ab: '2026-01-01T00:00:00+01:00' },
+        {
+          preis_cent: 350,
+          gueltig_ab: '2026-09-01T18:00:00+02:00',
+          preisliste: { ist_standard: true },
+        },
+        {
+          preis_cent: 300,
+          gueltig_ab: '2026-01-01T00:00:00+01:00',
+          preisliste: { ist_standard: true },
+        },
       ],
       error: null,
       status: 200,
@@ -230,14 +238,27 @@ describe('ladePreishistorie', () => {
 
     const ergebnis = await ladePreishistorie(client, ARTIKEL_ID)
 
+    // toEqual allein wuerde ein zusaetzliches Feld auf dem Domaenenobjekt
+    // nicht durchlassen (siehe kategorie.test.ts) — ist_standard darf hier
+    // also gar nicht erst auftauchen.
     expect(ergebnis).toEqual([
       { preisCent: 350, gueltigAb: '2026-09-01T18:00:00+02:00' },
       { preisCent: 300, gueltigAb: '2026-01-01T00:00:00+01:00' },
     ])
 
     expect(protokoll.tabelle).toBe('preisliste_position')
-    expect(protokoll.selectSpalten).toBe('preis_cent, gueltig_ab')
-    expect(protokoll.eqAufrufe).toEqual([['artikel_id', ARTIKEL_ID]])
+    // Ruling R16: gefiltert auf die Standardliste, ueber eine eingebettete
+    // preisliste mit !inner — ohne !inner wuerde das eq() auf
+    // preisliste.ist_standard nichts ausfiltern.
+    expect(protokoll.selectSpalten).toBe('preis_cent, gueltig_ab, preisliste!inner(ist_standard)')
+    // Ein spaeteres "einfach alles aus der Einbettung holen" waere ein
+    // select(*) ueber eine Fremdtabelle, mit demselben Fehlerbild wie die
+    // artikel-Falle: ungeprueft mehr Spalten anfragen, als das Recht deckt.
+    expect(protokoll.selectSpalten).not.toMatch(/\(\*\)/)
+    expect(protokoll.eqAufrufe).toEqual([
+      ['artikel_id', ARTIKEL_ID],
+      ['preisliste.ist_standard', true],
+    ])
     // Der aktuelle Stand zuoberst (Aufgabe 15 zeigt ihn absteigend) — die
     // Sortierung gehoert in die Datenschicht, wie bei ladeKategorien.
     expect(protokoll.orderAufrufe).toEqual([['gueltig_ab', { ascending: false }]])
@@ -388,6 +409,91 @@ describe('speichereArtikel', () => {
     }
   })
 
+  it('uebersetzt 23503 in "Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen." (Ruling R15)', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message:
+          'insert or update on table "artikel" violates foreign key constraint "artikel_kategorie_id_fkey"',
+        details: 'Key (kategorie_id)=(...) is not present in table "kategorie".',
+        code: '23503',
+      },
+      status: 409,
+    })
+
+    const fehler = await speichereArtikel(client, EINGABE_VOLLSTAENDIG).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+    )
+    // Der technische Text geht nicht verloren, siehe kategorie.test.ts.
+    expect((fehler as AppError).ursache).toMatch(/kategorie/)
+    // Gegenprobe: nicht der Namens- oder der Eingabe-Satz.
+    expect((fehler as AppError).message).not.toBe(
+      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
+    )
+    expect((fehler as AppError).message).not.toBe(
+      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
+    )
+  })
+
+  it('uebersetzt 23505 in "Einen Artikel mit dieser Bezeichnung und Größe gibt es schon." (Ruling R15)', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message:
+          'duplicate key value violates unique constraint "artikel_bezeichnung_groesse_eindeutig"',
+        details: 'Key (btrim(lower(bezeichnung)), coalesce(...))=(pils, 0,5 l) already exists.',
+        code: '23505',
+      },
+      status: 409,
+    })
+
+    const fehler = await speichereArtikel(client, EINGABE_VOLLSTAENDIG).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
+    )
+    // Gegenprobe: nicht der Kategorie- oder der Eingabe-Satz.
+    expect((fehler as AppError).message).not.toBe(
+      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+    )
+    expect((fehler as AppError).message).not.toBe(
+      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
+    )
+  })
+
+  it('uebersetzt 23514 in "Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen." (Ruling R15)', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message:
+          'new row for relation "artikel" violates check constraint "artikel_bezeichnung_gefuellt"',
+        code: '23514',
+      },
+      status: 400,
+    })
+
+    const fehler = await speichereArtikel(client, {
+      ...EINGABE_VOLLSTAENDIG,
+      bezeichnung: '',
+    }).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
+    )
+    // Gegenprobe: nicht der Kategorie- oder der Namens-Satz.
+    expect((fehler as AppError).message).not.toBe(
+      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+    )
+    expect((fehler as AppError).message).not.toBe(
+      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
+    )
+  })
+
   it('reicht SK020 (keine Standardpreisliste) unveraendert weiter', async () => {
     const { client } = fakeClient({
       data: null,
@@ -408,7 +514,7 @@ describe('speichereArtikel', () => {
     expect((fehler as AppError).code).toBe('SK020')
   })
 
-  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+  it('wirft einen AppError bei einem unerwarteten Fehler, ohne einen der uebersetzten Saetze zu zeigen', async () => {
     const { client } = fakeClient({
       data: null,
       error: { message: 'permission denied for function artikel_speichern', code: '42501' },
@@ -419,6 +525,18 @@ describe('speichereArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+    // Gegenprobe fuer alle drei Ruling-R15-Saetze: eine zu weit gefasste
+    // Bedingung (z. B. "jeder Fehler wird auf 23505 abgebildet") wuerde hier
+    // auffallen.
+    expect((fehler as AppError).message).not.toBe(
+      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+    )
+    expect((fehler as AppError).message).not.toBe(
+      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
+    )
+    expect((fehler as AppError).message).not.toBe(
+      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
+    )
   })
 })
 

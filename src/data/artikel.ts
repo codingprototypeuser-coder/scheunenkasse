@@ -1,6 +1,6 @@
 import type { Kassenclient } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
-import { zuAppError } from '../lib/errors'
+import { AppError, zuAppError } from '../lib/errors'
 
 /**
  * Der Zugriff auf public.artikel und die dazugehoerigen Preise — die einzige
@@ -166,9 +166,14 @@ export async function ladeEinkaufspreise(client: Kassenclient): Promise<Map<stri
   return ergebnis
 }
 
+/**
+ * `preisliste` ist Teil der Zeile, weil ladePreishistorie sie zum Filtern
+ * einbettet (siehe dort) — sie wird in zuPreisstand bewusst NICHT gelesen.
+ */
 interface PreisstandZeile {
   preis_cent: number
   gueltig_ab: string
+  preisliste: { ist_standard: boolean }
 }
 
 function zuPreisstand(zeile: PreisstandZeile): Preisstand {
@@ -176,16 +181,40 @@ function zuPreisstand(zeile: PreisstandZeile): Preisstand {
 }
 
 /**
- * Die vollstaendige Preishistorie eines Artikels, neuester Stand zuerst.
+ * Die Preishistorie eines Artikels IN DER STANDARDLISTE, neuester Stand
+ * zuerst.
  *
- * OHNE Filter auf die Standardliste: der Index
- * preisliste_position_artikel_id_idx ist laut seinem Kommentar in
- * 20260903020000_preislisten.sql ausdruecklich "fuer die Gegenrichtung: alle
- * Preisstaende eines Artikels ueber alle Listen" angelegt. artikel_speichern
- * haengt ohnehin nur an die Standardliste an (Sonderlisten haben in dieser
- * Etappe keine Pflegemaske), sodass diese Abfrage in der Praxis genau die
- * Historie EINER Liste zeigt, ohne dass ein zusaetzlicher Filter noetig
- * waere.
+ * GEFILTERT auf preisliste.ist_standard (Ruling R16 des Koordinators). Heute
+ * gibt es genau eine Preisliste, ein fehlender Filter waere also folgenlos —
+ * aber Etappe 10 bringt Sonderpreislisten (F-41, F-43), und ohne Filter
+ * zeigte diese Funktion dann stillschweigend die Staende MEHRERER Listen
+ * durcheinander, absteigend nach Datum sortiert. Das saehe aus wie eine
+ * Preisgeschichte und waere keine — der Fehler fiele niemandem auf, weil die
+ * Liste ja gefuellt waere. Der Vertrag dieser Funktion ist deshalb
+ * ausdruecklich "Geschichte in der Standardliste", nicht "alle Preisstaende
+ * ueber alle Listen" (jener zweite Zugriffspfad ist es, fuer den der Index
+ * preisliste_position_artikel_id_idx laut seinem Kommentar in
+ * 20260903020000_preislisten.sql angelegt wurde — er bleibt fuer eine
+ * kuenftige "Preise je Liste"-Ansicht reserviert, nicht fuer diese Funktion).
+ *
+ * `preisliste!inner(ist_standard)`: Eine Einbettung OHNE `!inner` filtert
+ * nichts weg — PostgREST liefert dann trotzdem jede preisliste_position-Zeile
+ * des Artikels, nur mit einem eingebetteten Objekt daneben. Erst `!inner`
+ * macht aus der Einbettung einen Join, gegen den
+ * `.eq('preisliste.ist_standard', true)` tatsaechlich Zeilen ausschliesst.
+ * Das eingebettete `ist_standard` selbst geht NICHT in Preisstand ein
+ * (zuPreisstand liest es nicht) — es dient ausschliesslich dem Filter.
+ *
+ * DIE EINBETTUNG BRAUCHT EIGENE RECHTE AUF public.preisliste — dieselbe Art
+ * von Falle wie einkaufspreis_cent im Kopfkommentar dieser Datei, hier aber
+ * unproblematisch, weil beide Voraussetzungen bereits erfuellt sind:
+ * `ist_standard` steht im spaltenweisen grant select auf preisliste
+ * (20260903020000_preislisten.sql:357), und die Policy preisliste_lesen
+ * (ebd. Zeile 389-391) laesst mit demselben Praedikat lesen wie
+ * preisliste_position_lesen (Zeile 393-395). Faellt eine der beiden Rechte
+ * kuenftig weg, liefert der eingebettete Teil NICHT einfach `null` — die
+ * ganze Zeile verschwindet aus dem Ergebnis, weil `!inner` daraus einen Join
+ * macht.
  *
  * Policy preisliste_position_lesen laesst jede Rolle mit gueltigem Profil
  * lesen (auch 'benutzer') — ein Preis von gestern ist kein schutzwuerdiges
@@ -197,8 +226,9 @@ export async function ladePreishistorie(
 ): Promise<Preisstand[]> {
   const { data, error, status } = await client
     .from('preisliste_position')
-    .select('preis_cent, gueltig_ab')
+    .select('preis_cent, gueltig_ab, preisliste!inner(ist_standard)')
     .eq('artikel_id', artikelId)
+    .eq('preisliste.ist_standard', true)
     .order('gueltig_ab', { ascending: false })
 
   if (error !== null && error !== undefined) throw zuAppError(error, status)
@@ -244,6 +274,20 @@ interface ArtikelSpeichernAntwort {
 }
 
 /**
+ * Nimmt einen bereits klassifizierten AppError (aus zuAppError) und ersetzt
+ * nur den angezeigten Satz. klasse, code, status und ursache bleiben
+ * erhalten, siehe src/data/kategorie.ts.
+ */
+function fehlerMitSatz(basis: AppError, satz: string): AppError {
+  return new AppError(satz, {
+    klasse: basis.klasse,
+    code: basis.code,
+    status: basis.status,
+    ursache: basis.ursache,
+  })
+}
+
+/**
  * Artikel anlegen oder aendern, ueber die RPC artikel_speichern.
  *
  * SCHICKT IMMER DEN VOLLSTAENDIGEN SATZ — nie eine Teilmenge der Felder.
@@ -267,6 +311,25 @@ interface ArtikelSpeichernAntwort {
  * (nicht beim Speichern) — nur so trifft ein Wiederholungsversuch (Klick,
  * Netzfehler, erneuter Klick) denselben Artikel, statt ueber `on conflict
  * (id) do update` in der RPC einen zweiten anzulegen.
+ *
+ * DREI POSTGRES-CODES WERDEN UEBERSETZT (Ruling R15 des Koordinators,
+ * design.md:357-361: data/ uebersetzt die PostgREST-Fehler, die ein
+ * Verwalter tatsaechlich ausloesen kann):
+ *   - 23503: artikel_kategorie_id_fkey — die Kategorie wurde zwischen dem
+ *     Oeffnen des Formulars und dem Speichern von einem zweiten Geraet
+ *     geloescht.
+ *   - 23505: artikel_bezeichnung_groesse_eindeutig. Die Eindeutigkeit gilt
+ *     dem PAAR aus Bezeichnung und Groesse, nicht der Bezeichnung allein
+ *     (20260903010000_stammdaten.sql:137) — der Satz sagt das ausdruecklich,
+ *     sonst raetselt eine Verwalterin, warum "Pils" abgewiesen wird, obwohl
+ *     sie gerade die 0,5-l-Variante zu einer bestehenden 0,33-l anlegt.
+ *   - 23514: eine der artikel_*-check-Bedingungen (Bezeichnung leer/zu lang,
+ *     Groesse zu lang, Gebindegroesse nicht positiv, Bestaende negativ, ...).
+ * SK-Fehler (SK001, SK002, SK014, SK020) fallen NICHT hierunter und werden
+ * NICHT uebersetzt: zuAppError reicht jede Meldung mit SK-Code unveraendert
+ * durch (EIGENE_FEHLERKLASSE in src/lib/errors.ts). Die Datenbank formuliert
+ * dort bereits am Tresen verstaendlich; eine zweite Uebersetzung waere ein
+ * zweiter Wortlaut, der beim ersten Umformulieren auseinanderliefe.
  */
 export async function speichereArtikel(
   client: Kassenclient,
@@ -301,12 +364,24 @@ export async function speichereArtikel(
     args as unknown as Database['public']['Functions']['artikel_speichern']['Args'],
   )
 
-  // SK-Fehler (SK001, SK002, SK014, SK020) werden NICHT uebersetzt: zuAppError
-  // reicht jede Meldung mit SK-Code unveraendert durch (EIGENE_FEHLERKLASSE in
-  // src/lib/errors.ts). Die Datenbank formuliert dort bereits am Tresen
-  // verstaendlich; eine zweite Uebersetzung waere ein zweiter Wortlaut, der
-  // beim ersten Umformulieren auseinanderliefe.
-  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  if (error !== null && error !== undefined) {
+    const basis = zuAppError(error, status)
+    if (error.code === '23503') {
+      throw fehlerMitSatz(
+        basis,
+        'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+      )
+    }
+    if (error.code === '23505') {
+      throw fehlerMitSatz(basis, 'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.')
+    }
+    if (error.code === '23514') {
+      throw fehlerMitSatz(basis, 'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.')
+    }
+    // Alles andere — einschliesslich der SK-Codes — unveraendert, siehe
+    // Kommentar oben.
+    throw basis
+  }
 
   const antwort = data as unknown as ArtikelSpeichernAntwort
   return { preisAngehaengt: antwort.preis_angehaengt }
