@@ -1,7 +1,7 @@
 -- ---------------------------------------------------------------------------
 -- public.bestand_korrigieren — die Bestandskorrektur aus einer Zaehlung (F-31).
 --
--- DIE ZWEI ZUSICHERUNGEN, WEGEN DENEN ES DIESE DATEI GIBT, sind die beiden
+-- DIE ZUSICHERUNGEN, WEGEN DENEN ES DIESE DATEI GIBT, sind die drei
 -- Idempotenzfaelle weiter unten. Ein NAIVER Idempotenztest waere hier gruen,
 -- auch wenn die Funktion kaputt ist: Er zaehlt zweimal denselben bereits
 -- korrigierten Artikel, und der hat nach dem ersten Lauf eine Differenz von 0 —
