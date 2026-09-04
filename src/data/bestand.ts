@@ -2,9 +2,9 @@ import type { Kassenclient } from '../lib/supabase'
 import { zuAppError } from '../lib/errors'
 
 /**
- * Der Bestand, wie die Bestandsansicht (F-30) und die Zaehlmaske (F-31) ihn
- * brauchen — die einzige Stelle der Anwendung, die public.artikel_bestand und
- * die RPC public.bestand_korrigieren kennt.
+ * Der Bestand, wie die Bestandsansicht (Aufgabe 16) und die Zaehlmaske
+ * (Aufgabe 17) ihn brauchen — die einzige Stelle der Anwendung, die
+ * public.artikel_bestand und die RPC public.bestand_korrigieren kennt.
  *
  * Der Client wird UEBERGEBEN und nicht importiert, aus demselben Grund wie in
  * src/data/nutzerProfil.ts, src/data/kategorie.ts, src/data/lieferant.ts und
@@ -158,8 +158,9 @@ export async function ladeBestand(client: Kassenclient): Promise<BestandZeile[]>
  * Wiederholungsversuch) und :208-211 (der regulaere Ausgang) — beide Zweige
  * bauen dieselben drei Schluessel.
  *
- * `vorgang_id` wird gelesen, aber nicht weitergereicht: Der Aufrufer hat die
- * Kennung selbst erzeugt und kennt sie bereits.
+ * `vorgang_id` wird hier nur gefuehrt, damit der Typ die Form vollstaendig
+ * beschreibt — korrigiereBestand liest das Feld nicht und reicht es nicht
+ * weiter: Der Aufrufer hat die Kennung selbst erzeugt und kennt sie bereits.
  */
 interface BestandKorrigierenAntwort {
   vorgang_id: string
@@ -174,8 +175,10 @@ interface BestandKorrigierenAntwort {
  *
  * DIE SCHLUESSEL INNERHALB VON p_zaehlungen SIND snake_case. Die RPC liest
  * `e ->> 'artikel_id'` und `e ->> 'menge'`; ein durchgereichtes `artikelId`
- * faende sie nicht und antwortete mit SK070 ("Eine Zeile der Zählung ist
- * unvollständig oder hat eine unzulässige Menge.") — richtig formuliert, aber
+ * faende sie nicht und antwortete mit SK070 ("Eine Zeile der Zaehlung ist
+ * unvollstaendig oder hat eine unzulaessige Menge.", hier umlautfrei
+ * transliteriert wie in artikel.ts — Codekommentare bleiben umlautfrei,
+ * CLAUDE.md macht dafuer keine Zitatausnahme) — richtig formuliert, aber
  * fuer eine Verwalterin, die alles ausgefuellt hat, unerklaerlich. Die
  * Uebersetzung camelCase -> snake_case findet deshalb hier statt und ist
  * einzeln zugesichert.
@@ -190,7 +193,7 @@ interface BestandKorrigierenAntwort {
  *
  * DER KOMMENTAR GEHT NIE ALS null LOS. Die Bedingung
  * bestandskorrektur_kommentar_gefuellt am Kopfsatz weist einen zu kurzen
- * Kommentar mit 23514 ab — eine geprueft Ablehnung. `p_kommentar => null`
+ * Kommentar mit 23514 ab — eine gepruefte Ablehnung. `p_kommentar => null`
  * ergibt dagegen 23502, eine rohe englische Not-Null-Verletzung ohne deutschen
  * Satz; Aufgabe 6 hat diesen Unterschied per Zusicherung festgenagelt.
  *
@@ -198,7 +201,7 @@ interface BestandKorrigierenAntwort {
  * UNVERAENDERT durchgereicht. Er wird hier weder auf Laenge geprueft (das ist
  * die Regel der Datenbank, siehe oben) noch bei leerem Text zu null
  * normalisiert — genau diese Bequemlichkeit ("leer heisst doch nichts, dann
- * schicken wir null") verwandelte die geprueft Ablehnung in die rohe. Der
+ * schicken wir null") verwandelte die gepruefte Ablehnung in die rohe. Der
  * Typ `string` ist der Waechter zur Uebersetzungszeit (`strict` in
  * tsconfig.app.json, typecheck im CI), die check-Bedingung der Waechter zur
  * Laufzeit. Ein zusaetzlicher Laufzeitzweig gegen null waere ohne Typbruch
