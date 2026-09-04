@@ -14,9 +14,20 @@ insert into tap (zeile) select no_plan();
 
 create temporary table kennung (name text primary key, id uuid);
 insert into kennung values
-  ('kategorie', '11111111-1111-4111-8111-000000000042'),
-  ('artikel',   '22222222-2222-4222-8222-000000000042'),
-  ('korrektur', '55555555-5555-4555-8555-000000000042');
+  ('kategorie',     '11111111-1111-4111-8111-000000000042'),
+  ('artikel',       '22222222-2222-4222-8222-000000000042'),
+  -- Zweiter Artikel fuer die vier uebrigen Belegtypen weiter unten: Fuer den
+  -- ersten gibt es dort bereits eine Korrekturzeile, und der partielle
+  -- eindeutige Index (bestandskorrektur_id, artikel_id) meldete dann 23505
+  -- statt der geprueften Belegbedingung.
+  ('artikel_zwei',  '22222222-2222-4222-8222-000000000043'),
+  ('lieferant',     '33333333-3333-4333-8333-000000000042'),
+  -- Von der Migration 20260903020000 angelegt, nicht von diesem Test.
+  ('standardliste', '44444444-4444-4444-8444-000000000001'),
+  ('korrektur',     '55555555-5555-4555-8555-000000000042'),
+  ('bon',           '88888888-8888-4888-8888-000000000042'),
+  ('eingang',       '99999999-9999-4999-8999-000000000042'),
+  ('inventur',      'aaaaaaaa-aaaa-4aaa-8aaa-000000000042');
 
 insert into public.kategorie (id, bezeichnung)
 values ((select id from kennung where name = 'kategorie'), 'zzz-test-Bier');
@@ -116,6 +127,47 @@ values ((select id from kennung where name = 'korrektur'),
         (select id from profil where name = 'anna'),
         'zzz-test-Anfangsbestand nach der Einrichtung');
 
+-- --------------------------------------------------------------------------
+-- Die Unveraenderlichkeit, verhaltensmaessig
+--
+-- Die Zusicherungen weiter oben pruefen das PRIVILEG. Das ist die falsche
+-- Schicht fuer diese Frage: Der Kommentar der Migration (20260904020000:
+-- "Sie ist eine Buchungstabelle und tritt damit der Menge aus Migration
+-- 20260903080000 bei") verspricht die TRIGGER, und die greifen auch gegen den
+-- Eigentuemer — gegen die eigenen security-definer-RPCs, gegen kuenftige
+-- Migrationen und gegen den SQL-Editor des Dashboards. Deshalb hier ohne
+-- Rollensimulation: Unter einer Rolle praefte man wieder nur die Privilegien,
+-- und die Policy filterte die Zeile schon vorher weg.
+--
+-- Der truncate-Fall braucht CASCADE, und das ist keine Bequemlichkeit:
+-- bestand_bewegung.bestandskorrektur_id verweist auf diese Tabelle, und
+-- Postgres prueft die Fremdschluesselverweise VOR den Anweisungstriggern —
+-- ein nacktes `truncate public.bestandskorrektur` endet mit 0A000 und saehe
+-- den Trigger nie. Nachgemessen gegen dev. Der Preis ist, dass cascade
+-- bestand_bewegung mitnimmt, deren Trigger denselben Code wirft: Dieser Fall
+-- belegt das VERHALTEN, nicht welcher der beiden Trigger es traegt. Dass
+-- bestandskorrektur einen EIGENEN truncate-Trigger hat, sichert
+-- 080_unveraenderlichkeit.sql ueber pg_trigger.tgtype zu.
+-- --------------------------------------------------------------------------
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.bestandskorrektur set kommentar = 'zzz-test-umgeschrieben'
+            where id = %L$$,
+         (select id from kennung where name = 'korrektur')),
+  'SK090', null,
+  'ein Zaehlvorgang laesst sich nicht aendern — auch nicht vom Eigentuemer');
+
+insert into tap (zeile) select throws_ok(
+  format($$delete from public.bestandskorrektur where id = %L$$,
+         (select id from kennung where name = 'korrektur')),
+  'SK090', null,
+  'und nicht loeschen — der Beleg einer Korrektur verschwindet nicht');
+
+insert into tap (zeile) select throws_ok(
+  'truncate public.bestandskorrektur cascade',
+  'SK090', null,
+  'und truncate ebenso wenig — es ginge an Zeilentriggern und an RLS vorbei');
+
 insert into tap (zeile) select lives_ok(
   format($$insert into public.bestand_bewegung
              (artikel_id, menge, typ, bestandskorrektur_id, nutzer_id)
@@ -180,6 +232,76 @@ insert into tap (zeile) select throws_ok(
   '23514', null,
   'Schwund MIT Zaehlvorgang wird abgewiesen — bestandskorrektur_id ist fuer alle ausser korrektur verboten');
 
+-- "Verboten fuer alle anderen" heisst SECHS Typen, nicht zwei. Schwund allein
+-- belegt nur den else-Zweig der Bedingung; die vier aufgezaehlten Zweige
+-- blieben ungeprueft, und in jedem einzelnen koennte das
+-- "and bestandskorrektur_id is null" fehlen.
+--
+-- Jede dieser vier Zeilen ist ANSONSTEN GUELTIG: echter Beleg des jeweiligen
+-- Typs, Richtung passend zu bestand_bewegung_richtung (Verkauf senkt, Storno
+-- und Wareneingang erhoehen, Inventur darf in beide Richtungen). Nur so ist
+-- die Zusicherung mutationsempfindlich — mit einem fehlenden Beleg waere sie
+-- aus dem falschen Grund gruen und bliebe es auch dann, wenn der Zweig die
+-- Bedingung verloere. Nachgemessen: Faellt "and bestandskorrektur_id is null"
+-- im verkauf-Zweig weg, laeuft genau diese Zeile durch.
+--
+-- Zweiter Artikel, damit der partielle eindeutige Index
+-- (bestandskorrektur_id, artikel_id) nicht dazwischenfunkt: Fuer den ersten
+-- gibt es die Korrekturzeile oben schon, und ein 23505 saehe wie ein Erfolg
+-- der Belegbedingung aus.
+insert into public.artikel (id, bezeichnung, kategorie_id)
+values ((select id from kennung where name = 'artikel_zwei'), 'zzz-test-Helles',
+        (select id from kennung where name = 'kategorie'));
+insert into public.lieferant (id, name)
+values ((select id from kennung where name = 'lieferant'), 'zzz-test-Getraenke Mueller');
+
+-- Zeitpunkte relativ zu now(): ein fest eingetragenes Datum laeuft irgendwann
+-- in einen Guard, der ein Fenster gegen now() zieht (README, Zeitangaben).
+insert into public.bon (id, nummer, nutzer_id, preisliste_id, summe_cent, kassiert_am)
+values ((select id from kennung where name = 'bon'), 9042,
+        (select id from profil where name = 'anna'),
+        (select id from kennung where name = 'standardliste'), 350,
+        now() - interval '2 hours');
+insert into public.bon_position (bon_id, artikel_id, menge, einzelpreis_cent)
+values ((select id from kennung where name = 'bon'),
+        (select id from kennung where name = 'artikel_zwei'), 1, 350);
+
+insert into public.wareneingang (id, lieferant_id, nutzer_id, lieferdatum, summe_cent)
+values ((select id from kennung where name = 'eingang'),
+        (select id from kennung where name = 'lieferant'),
+        (select id from profil where name = 'anna'),
+        (now() - interval '2 days')::date, 24000);
+
+insert into public.inventur (id, nutzer_id, gezaehlt_am)
+values ((select id from kennung where name = 'inventur'),
+        (select id from profil where name = 'anna'), now() - interval '2 hours');
+
+do $uebrige_typen$
+declare v_fall record;
+begin
+  for v_fall in
+    select * from (values
+      ('verkauf',      -1, '88888888-8888-4888-8888-000000000042'::uuid, null::uuid, null::uuid),
+      ('storno',        1, '88888888-8888-4888-8888-000000000042'::uuid, null::uuid, null::uuid),
+      ('wareneingang',  5, null::uuid, '99999999-9999-4999-8999-000000000042'::uuid, null::uuid),
+      ('inventur',      3, null::uuid, null::uuid, 'aaaaaaaa-aaaa-4aaa-8aaa-000000000042'::uuid)
+    ) as f(typ, menge, bon_id, wareneingang_id, inventur_id)
+  loop
+    insert into tap (zeile) select throws_ok(
+      format($$insert into public.bestand_bewegung
+                 (artikel_id, menge, typ, bon_id, wareneingang_id, inventur_id,
+                  bestandskorrektur_id, nutzer_id)
+               values (%L, %s, %L, %L, %L, %L, %L, %L)$$,
+             '22222222-2222-4222-8222-000000000043', v_fall.menge, v_fall.typ,
+             v_fall.bon_id, v_fall.wareneingang_id, v_fall.inventur_id,
+             '55555555-5555-4555-8555-000000000042',
+             (select id from profil where name = 'anna')),
+      '23514', null,
+      format('%s MIT Zaehlvorgang wird abgewiesen — der richtige Beleg des Typs macht die Zeile nicht gueltig', v_fall.typ));
+  end loop;
+end
+$uebrige_typen$;
+
 insert into tap (zeile) select throws_ok(
   format($$insert into public.bestandskorrektur (id, nutzer_id, kommentar)
            values (gen_random_uuid(), %L, 'ok')$$,
@@ -232,6 +354,29 @@ reset role;
 insert into tap (zeile) select is(
   (select n from sicht where wer = 'anna_verwalterin'), 1::bigint,
   'eine Verwalterin sieht denselben Zaehlvorgang — die Policy laesst sie durch');
+
+-- Die Rolle ADMIN (M7) — warum in der Policy `>=` steht und nicht Gleichheit.
+--
+-- public.rolle ist aufsteigend nach Befugnis angelegt: benutzer < verwalter <
+-- admin. Ohne diesen Fall bliebe das UNBELEGT: Eine Policy mit
+-- `= 'verwalter'` waere in jeder anderen Zusicherung dieser Datei gruen — und
+-- in Produktion saehe die Administratorin die Zaehlvorgaenge nicht, obwohl
+-- Abschnitt 3 sie ihr ausdruecklich erlaubt. Dasselbe Muster wie am Ende von
+-- 150_rpc_bestand_korrigieren.sql.
+--
+-- Der Abschnitt steht am DATEIENDE, weil er Annas Rolle noch einmal hebt und
+-- keine Zusicherung danach auf ihr aufbaut.
+update public.nutzer_profil set rolle = 'admin'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+set local role authenticated;
+insert into sicht select 'anna_admin', count(*) from public.bestandskorrektur
+ where id = '55555555-5555-4555-8555-000000000042';
+reset role;
+
+insert into tap (zeile) select is(
+  (select n from sicht where wer = 'anna_admin'), 1::bigint,
+  'eine Adminnutzerin sieht ihn ebenfalls — die Policy vergleicht Rang, nicht Gleichheit (M7)');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;

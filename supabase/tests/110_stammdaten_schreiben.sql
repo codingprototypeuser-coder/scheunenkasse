@@ -249,6 +249,80 @@ insert into tap (zeile) select is(
   'eine Kategorie mit Artikeln laesst sich auch als Verwalterin nicht loeschen');
 
 -- --------------------------------------------------------------------------
+-- Die Rolle ADMIN (M7) — warum in allen sechs Policies `>=` steht und nicht
+-- Gleichheit
+--
+-- public.rolle ist aufsteigend nach Befugnis angelegt: benutzer < verwalter <
+-- admin. Genau darauf beruht `(select private.aktuelle_rolle()) >= 'verwalter'`
+-- in jeder der sechs Policies, und ohne diesen Abschnitt waere es UNBELEGT:
+-- Ein `= 'verwalter'` bliebe in jeder anderen Zusicherung dieser Datei gruen —
+-- und in Produktion pflegte die Administratorin keine Stammdaten mehr, obwohl
+-- Abschnitt 3 es ihr erlaubt. Nachgemessen: Mit `= 'verwalter'` in
+-- kategorie_anlegen wird genau die erste Zusicherung unten rot.
+--
+-- Der Abschnitt steht VOR dem F-03-Teil, weil der die Ansprueche auf Bernd
+-- umstellt; danach liefe hier alles auf das falsche Konto.
+update public.nutzer_profil set rolle = 'admin'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+-- Alle drei Wege unter der Rolle, wie oben bei der Verwalterin: Als
+-- Eigentuemer wendet Postgres gar kein RLS an, und die Datei praefte dann
+-- wieder nur die Privilegien.
+--
+-- Das insert steht im DO-Block mit exception-Zweig und nicht roh: Ein
+-- abgewiesenes insert wirft 42501, und ein roher Aufruf naehme die Transaktion
+-- der GANZEN Datei mit — es kaeme keine einzige TAP-Zeile zurueck, und die
+-- Mutation, die hier auffallen soll, verschwaende hinter einem Verbindungs-
+-- fehler. update und delete werfen nicht; sie treffen null Zeilen und werden
+-- deshalb an der Zeile geprueft.
+do $admin_anlegen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into public.kategorie (bezeichnung, sortierung)
+    values ('zzz-test-Spirituosen', 30);
+    insert into public.lieferant (name) values ('zzz-test-Dritter Haendler');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('admin_anlegen', code);
+end
+$admin_anlegen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'admin_anlegen'), 'kein Fehler',
+  'eine Adminnutzerin legt Kategorie und Lieferant an — die Policy vergleicht Rang, nicht Gleichheit (M7)');
+
+set local role authenticated;
+update public.kategorie set sortierung = 35 where bezeichnung = 'zzz-test-Spirituosen';
+update public.lieferant set kontakt = 'zzz-test-0987 654'
+ where name = 'zzz-test-Dritter Haendler';
+reset role;
+
+insert into tap (zeile) select is(
+  (select sortierung from public.kategorie where bezeichnung = 'zzz-test-Spirituosen'), 35,
+  'und aendert die Kategorie ebenso');
+
+insert into tap (zeile) select is(
+  (select kontakt from public.lieferant where name = 'zzz-test-Dritter Haendler'),
+  'zzz-test-0987 654',
+  'und dasselbe beim Lieferanten — beide Tabellen, nicht eine von beiden');
+
+set local role authenticated;
+delete from public.kategorie where bezeichnung = 'zzz-test-Spirituosen';
+delete from public.lieferant where name = 'zzz-test-Dritter Haendler';
+reset role;
+
+insert into tap (zeile) select is(
+  (select count(*) from public.kategorie where bezeichnung = 'zzz-test-Spirituosen')
+  + (select count(*) from public.lieferant where name = 'zzz-test-Dritter Haendler'),
+  0::bigint,
+  'und sie darf beides auch wieder loeschen — kategorie_loeschen und lieferant_loeschen ebenso');
+
+-- --------------------------------------------------------------------------
 -- F-03: die Sperre sticht auch eine ausreichende Rolle
 -- --------------------------------------------------------------------------
 

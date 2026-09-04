@@ -57,6 +57,19 @@ insert into erwartet values
   ('monatsabschluss'), ('preisliste_position'),
   ('wareneingang'), ('wareneingang_position');
 
+-- Drei Zusicherungen und nicht eine, weil es je Tabelle ZWEI Trigger sind und
+-- eine Menge aus distinct relname das nicht auseinanderhaelt: Sie ist schon
+-- erfuellt, wenn eine Tabelle IRGENDEINEN der beiden traegt. Ein fehlender
+-- _kein_truncate-Trigger fiele fuer alle fuenfzehn durchs Raster — und genau
+-- der ist der wichtigere, weil truncate an Zeilentriggern UND an RLS
+-- vorbeigeht. Nachgemessen: Mit absichtlich entferntem truncate-Trigger auf
+-- bestandskorrektur bleibt die erste Zusicherung gruen und nur die dritte
+-- wird rot.
+--
+-- Die Bitmaske kommt aus pg_trigger.tgtype: 1 = je Zeile (sonst je
+-- Anweisung), 2 = before, 8 = delete, 16 = update, 32 = truncate. 25 ist also
+-- "Zeilentrigger fuer update UND delete", und 32 bei ausgeschaltetem Bit 1
+-- ist "Anweisungstrigger fuer truncate".
 insert into tap (zeile) select is(
   (select array_agg(distinct rel.relname::text order by rel.relname::text)
      from pg_trigger t
@@ -66,7 +79,29 @@ insert into tap (zeile) select is(
     where pn.nspname = 'private' and p.proname = 'verweigere_aenderung'
       and not t.tgisinternal),
   (select array_agg(name order by name) from erwartet),
-  'genau die fuenfzehn Buchungstabellen tragen den Unveraenderlichkeitstrigger');
+  'genau die fuenfzehn Buchungstabellen tragen ueberhaupt einen Unveraenderlichkeitstrigger');
+
+insert into tap (zeile) select is(
+  (select array_agg(distinct rel.relname::text order by rel.relname::text)
+     from pg_trigger t
+     join pg_class rel     on rel.oid = t.tgrelid
+     join pg_proc p        on p.oid = t.tgfoid
+     join pg_namespace pn  on pn.oid = p.pronamespace
+    where pn.nspname = 'private' and p.proname = 'verweigere_aenderung'
+      and not t.tgisinternal and (t.tgtype & 25) = 25),
+  (select array_agg(name order by name) from erwartet),
+  'und alle fuenfzehn den ZEILENTRIGGER fuer update und delete — nicht nur irgendeinen');
+
+insert into tap (zeile) select is(
+  (select array_agg(distinct rel.relname::text order by rel.relname::text)
+     from pg_trigger t
+     join pg_class rel     on rel.oid = t.tgrelid
+     join pg_proc p        on p.oid = t.tgfoid
+     join pg_namespace pn  on pn.oid = p.pronamespace
+    where pn.nspname = 'private' and p.proname = 'verweigere_aenderung'
+      and not t.tgisinternal and (t.tgtype & 33) = 32),
+  (select array_agg(name order by name) from erwartet),
+  'und alle fuenfzehn den ANWEISUNGSTRIGGER fuer truncate — der ohne diese Zeile fuer alle durchs Raster fiele');
 
 -- artikel_bestand ist ausdruecklich NICHT dabei: Ein Zaehler, der sich nicht
 -- aendern darf, waere keiner.
