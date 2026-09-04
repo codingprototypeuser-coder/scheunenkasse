@@ -303,16 +303,18 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         onSchliessen={() => setLoeschKandidat(null)}
       >
         {loeschKandidat !== null && (
-          <div className="flex flex-col gap-4">
-            <p>Das lässt sich nicht rückgängig machen.</p>
-            <div className="flex flex-wrap gap-2">
-              <Knopf type="button" betonung="haupt" disabled={loescht} onClick={() => void loeschen()}>
-                Löschen
-              </Knopf>
-              <Knopf type="button" onClick={() => setLoeschKandidat(null)}>
-                Abbrechen
-              </Knopf>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <Knopf
+              type="button"
+              betonung="haupt"
+              disabled={loescht}
+              onClick={() => void loeschen()}
+            >
+              Löschen
+            </Knopf>
+            <Knopf type="button" onClick={() => setLoeschKandidat(null)}>
+              Abbrechen
+            </Knopf>
           </div>
         )}
       </Dialog>
