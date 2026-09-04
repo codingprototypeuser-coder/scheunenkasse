@@ -125,6 +125,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
   // Die Fussnote haengt an den GEZEIGTEN Zeilen, nicht an allen geladenen: Sie
   // erklaert eine Markierung, die man gerade sieht. Staende sie immer, erklaerte
   // sie meistens nichts und waere nach dem dritten Mal ueberlesen.
+  //
+  // BEOBACHTBAR IST DER UNTERSCHIED HEUTE NICHT, und das ist nachgesehen und
+  // nicht angenommen: Eine negative Zeile ist immer auch unter Mindestbestand,
+  // weil `mindestbestand` nie negativ werden kann —
+  // 20260903010000_stammdaten.sql:126 traegt
+  // `check (mindestbestand >= 0 and zielbestand >= 0)`. Damit laesst jeder der
+  // drei Filter jede negative Zeile durch, und beide Lesarten fallen zusammen.
+  // Die Bindung an `gezeigt` ist trotzdem die richtige: Sie bleibt richtig,
+  // wenn ein vierter Filter dazukommt, der negative Zeilen ausblendet.
   const zeigtNegative = gezeigt.some((zeile) => zeile.negativ)
 
   return (

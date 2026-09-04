@@ -75,7 +75,30 @@ const ROTWEIN: BestandZeile = {
   aktiv: true,
 }
 
+/**
+ * Ein STILLGELEGTER Artikel mit Restware im Lager. Er steht hier, weil Ruling
+ * R2 verlangt, dass diese Ansicht NICHT auf `aktiv` filtert: `ladeBestand`
+ * liefert bewusst alle Artikel, und erst die Zaehlmaske aus Aufgabe 17 filtert.
+ * Ohne diese Zeile waere ein `.filter((z) => z.aktiv)` in der Seite ungemessen
+ * — und genau danach greift man, wenn man Aufgabe 17 im Kopf hat.
+ */
+const ALTBIER: BestandZeile = {
+  artikelId: 'a-altbier',
+  bezeichnung: 'Altbier',
+  groesse: '0,3 l',
+  kategorieName: 'Bier',
+  menge: 4,
+  mindestbestand: 0,
+  unterMindestbestand: false,
+  negativ: false,
+  aktiv: false,
+}
+
 const LEERZUSTAND = /Noch kein Artikel angelegt/
+
+/** Die beiden Saetze unter dem Leerzustandstitel, je nach Rolle. */
+const LEER_SATZ_VERWALTER = 'Sobald der erste Artikel angelegt ist, steht hier sein Bestand.'
+const LEER_SATZ_BENUTZER = 'Sobald die Verwaltung Artikel angelegt hat, steht hier ihr Bestand.'
 
 const FUSSNOTE =
   'Ein negativer Bestand ist kein Fehler des Systems, sondern ein Hinweis auf eine fehlende Wareneingangsbuchung oder eine überfällige Inventur.'
@@ -159,6 +182,26 @@ describe('Bestand — die beiden Markierungen', () => {
     expect(kaffee.queryByText('negativ')).toBeNull()
   })
 
+  it('nimmt fuer jede Markierung ihr eigenes Token — die schaerfere fuer negativ', async () => {
+    // AUSNAHMSWEISE eine Klassenpruefung. Sonst gilt hier: Tests messen
+    // Verhalten, nicht Aussehen. Der Auftrag benennt die beiden Token aber
+    // NAMENTLICH (--color-gefahr fuer F-35, --color-mindestbestand fuer F-32),
+    // und die Zuordnung ist genau die Aussage: Vertauscht man sie, ist der
+    // dringendere Fall der leisere — und ohne diese Zusicherung bliebe die
+    // ganze Datei gruen. Geprueft wird ueber classList und nicht ueber
+    // toHaveClass, weil jest-dom hier nicht eingebunden ist (siehe
+    // Fehlergrenze.dom.test.tsx).
+    await baueMitBestand([PILS, ROTWEIN])
+
+    const knapp = within(zeileVon('Pils 0,5 l')).getByText('unter Mindestbestand')
+    expect(knapp.classList.contains('text-mindestbestand')).toBe(true)
+    expect(knapp.classList.contains('text-gefahr')).toBe(false)
+
+    const negativ = within(zeileVon('Rotwein 0,2 l')).getByText('negativ')
+    expect(negativ.classList.contains('text-gefahr')).toBe(true)
+    expect(negativ.classList.contains('text-mindestbestand')).toBe(false)
+  })
+
   it('zeigt an einer negativen Zeile NUR "negativ", obwohl sie beides ist', async () => {
     // ROTWEIN traegt beide Flags. Zwei Markierungen nebeneinander waeren
     // doppelt gesagt und liessen offen, welche gemeint ist.
@@ -207,10 +250,35 @@ describe('Bestand — die Tabelle', () => {
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
 
-  it('laedt ueber das Datenmodul und reicht den Client durch', async () => {
+  it('zeigt auch einen stillgelegten Artikel — die Ansicht filtert NICHT auf aktiv', async () => {
+    // Ruling R2: ladeBestand liefert bewusst alle Artikel, und diese Seite
+    // filtert keinen weg. Ein deaktivierter Artikel kann durchaus noch Ware im
+    // Lager haben — verschwaende er aus der EINZIGEN Bestandsansicht, faende
+    // niemand die Restware wieder. Erst Aufgabe 17 filtert, dort auf ihrem
+    // eigenen Ladeweg.
+    await baueMitBestand([ALTBIER, KAFFEE])
+
+    expect(gezeigteArtikel()).toEqual(['Altbier 0,3 l', 'Kaffee'])
+  })
+
+  it('laedt ueber das Datenmodul und reicht GENAU den Client durch, den es bekommen hat', async () => {
     await baueMitBestand([KAFFEE])
 
-    expect(ladeBestand).toHaveBeenCalledWith(CLIENT)
+    // toBe und nicht toHaveBeenCalledWith: CLIENT ist ein leeres Objekt, und
+    // ein struktureller Vergleich waere auch mit einem frisch gebauten `{}`
+    // zufrieden. Zugesichert ist die IDENTITAET — die Seite darf den Client
+    // weder ersetzen noch kopieren.
+    expect(vi.mocked(ladeBestand).mock.calls[0]?.[0]).toBe(CLIENT)
+  })
+
+  it('traegt die Ueberschrift der Seite vor allen Kastenueberschriften', async () => {
+    // getAllByRole: Hinweis rendert ebenfalls ein h2; die Ueberschrift der
+    // Seite ist die erste — derselbe Griff wie in Shell.dom.test.tsx, und die
+    // Zusicherung, die der ersetzte Geruesttest aus Aufgabe 14 mitbrachte.
+    baue('benutzer')
+    await screen.findByText(LEERZUSTAND)
+
+    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toBe('Bestand')
   })
 })
 
@@ -320,6 +388,11 @@ describe('Bestand — der Leerzustand, je nach Rolle', () => {
     expect(await screen.findByText(LEERZUSTAND)).toBeDefined()
     expect(screen.queryByRole('link', { name: 'Zur Artikelpflege' })).toBeNull()
     expect(screen.queryByRole('table')).toBeNull()
+    // Der Satz spricht ueber die Verwaltung und fordert sie zu nichts auf, was
+    // ihr verwehrt ist. "Sobald der erste Artikel angelegt ist" waere hier eine
+    // Aufforderung ins Leere.
+    expect(screen.getByText(LEER_SATZ_BENUTZER)).toBeDefined()
+    expect(screen.queryByText(LEER_SATZ_VERWALTER)).toBeNull()
   })
 
   it('fuehrt eine Verwalterin von dort zur Artikelmaske', async () => {
@@ -328,6 +401,8 @@ describe('Bestand — der Leerzustand, je nach Rolle', () => {
     const verweis = await screen.findByRole('link', { name: 'Zur Artikelpflege' })
     expect(verweis.getAttribute('href')).toBe('/verwaltung/artikel')
     expect(screen.getByText(LEERZUSTAND)).toBeDefined()
+    expect(screen.getByText(LEER_SATZ_VERWALTER)).toBeDefined()
+    expect(screen.queryByText(LEER_SATZ_BENUTZER)).toBeNull()
   })
 
   // Der Fall, der die ORDNUNG traegt (M7): Mit `===` statt `>=` in der
@@ -386,6 +461,20 @@ describe('Bestand — Warten, Ladefehler und Neuladen', () => {
     // unterscheiden.
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('stellt in der Fehlerphase nicht zwei Knoepfe fuer dieselbe Handlung nebeneinander', async () => {
+    // "Erneut versuchen" im Kasten und "Neu laden" in der Kopfzeile taeten
+    // dasselbe. Nebeneinander laden sie zum Raten ein, welcher der richtige
+    // ist — also weicht der allgemeine dem, der zum Satz gehoert.
+    vi.mocked(ladeBestand).mockRejectedValue(
+      new AppError('Der Bestand konnte nicht gelesen werden.', { klasse: 'netz' }),
+    )
+    baue()
+    await screen.findByRole('alert')
+
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull()
   })
 
   it('bietet neben dem Fehlersatz die Handlung an, die er verlangt', async () => {
