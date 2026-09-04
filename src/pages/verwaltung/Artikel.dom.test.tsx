@@ -600,6 +600,50 @@ describe('Artikel — Anlegen und Aendern', () => {
   })
 })
 
+describe('Artikel — Ladezustand und Wiederholen', () => {
+  it('sagt waehrend des Ladens, worauf gewartet wird', async () => {
+    // Eine leere Flaeche waehrend des Ladens ist laut CLAUDE.md ein Fehler:
+    // Niemand kann sie von "nichts gefunden" oder "kaputt" unterscheiden.
+    vi.mocked(ladeArtikel).mockReturnValue(new Promise(() => undefined))
+    baue()
+
+    expect(await screen.findByText('Die Artikel werden geladen …')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
+    vi.mocked(ladeArtikel).mockRejectedValue(
+      new AppError('Die Artikel konnten nicht gelesen werden.', { klasse: 'netz' }),
+    )
+    baue()
+    await screen.findByRole('alert')
+
+    vi.mocked(ladeArtikel).mockResolvedValue([PILS])
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    expect(await screen.findByRole('table')).toBeDefined()
+    expect(ladeArtikel).toHaveBeenCalledTimes(2)
+    // Der Kasten geht mit — sonst behauptete er eine Stoerung, die vorbei ist.
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('faellt bei einem geleerten Zahlenfeld auf 0 zurueck, statt NaN zu schicken', async () => {
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // Number.parseInt('') ist NaN. Ohne die Ruecklage in ganzzahl() ginge NaN
+    // an die RPC, PostgREST machte daraus einen Fehler, und niemand braechte
+    // ihn mit dem geleerten Feld in Verbindung. toBe(0) faellt bei NaN aus —
+    // NaN ist mit nichts gleich, auch nicht mit sich selbst.
+    expect(gespeicherteWerte()?.mindestbestand).toBe(0)
+  })
+})
+
 describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
   it('bietet den Knopf am Loeschfehler an und raeumt den Kasten damit weg', async () => {
     vi.mocked(loescheArtikel).mockRejectedValue(
@@ -672,6 +716,9 @@ describe('Artikel — die Preishistorie', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     expect(screen.getByText(HISTORIE_SATZ)).toBeDefined()
+    // Die Historie haengt am EINZELNEN Artikel — sonst zeigte der Dialog die
+    // Preise eines anderen, und zwar ohne dass irgendetwas scheiterte.
+    expect(ladePreishistorie).toHaveBeenCalledWith(CLIENT, 'a-pils')
 
     const staende = screen.getAllByRole('listitem')
     expect(staende).toHaveLength(2)

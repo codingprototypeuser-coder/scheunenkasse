@@ -329,7 +329,6 @@ describe('ladeVerkaufspreise', () => {
     expect(protokoll.selectSpalten).toBe(
       'artikel_id, preis_cent, gueltig_ab, preisliste!inner(ist_standard)',
     )
-    expect(protokoll.selectSpalten).not.toMatch(/\(\*\)/)
     // Nur der Filter auf die Standardliste — KEIN eq auf artikel_id, sonst
     // waere es wieder eine Anfrage je Artikel (Ruling R22).
     expect(protokoll.eqAufrufe).toEqual([['preisliste.ist_standard', true]])
