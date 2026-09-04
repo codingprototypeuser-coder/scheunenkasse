@@ -23,10 +23,13 @@ import { AppError, zuAppError } from '../lib/errors'
  * vorhandene id -> update(...).eq('id', id), keine id -> insert(...) ohne id.
  *
  * WER LESEN DARF: Policy lieferant_lesen verlangt Rolle >= 'verwalter'. Eine
- * Tresenkraft ohne diese Rolle bekommt beim Laden also eine LEERE LISTE,
- * keinen Fehler (die Rollenpruefung liefert dann NULL, und NULL >= 'verwalter'
- * ist NULL, also false — RLS filtert die Zeilen weg, ohne zu werfen). Das ist
- * richtig so; die Pflegemaske liegt ohnehin hinter RequireRolle('verwalter').
+ * Tresenkraft (Rolle 'benutzer') bekommt beim Laden also eine LEERE LISTE,
+ * keinen Fehler: private.aktuelle_rolle() liefert fuer sie ganz reguliar
+ * 'benutzer', nicht NULL — NULL kommt nur ohne Profil oder bei gesperrtem
+ * Konto vor. Der Vergleich 'benutzer' >= 'verwalter' selbst ist schon false,
+ * weil das Enum public.rolle aufsteigend nach Befugnis angelegt ist; RLS
+ * filtert die Zeilen deshalb weg, ohne zu werfen. Das ist richtig so; die
+ * Pflegemaske liegt ohnehin hinter RequireRolle('verwalter').
  * Wichtig fuer eine spaetere Wiederverwendung: eine leere Liste aus
  * ladeLieferanten heisst NICHT zwingend "noch keiner angelegt" — sie kann
  * ebenso "diese Rolle darf das nicht sehen" bedeuten. Dieses Modul
@@ -112,7 +115,12 @@ export async function speichereLieferant(
     const basis = zuAppError(error, status)
     if (error.code === '23505') throw fehlerMitSatz(basis, 'Diesen Namen gibt es schon.')
     if (error.code === '23514') {
-      throw fehlerMitSatz(basis, 'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.')
+      // Eigener Wortlaut fuer lieferant statt dem Satz aus kategorie.ts:
+      // lieferant kennt kein Feld "Bezeichnung" (nur name und kontakt), und
+      // 23514 kann hier aus ZWEI Bedingungen kommen
+      // (lieferant_name_gefuellt oder lieferant_kontakt_laenge) — keine davon
+      // heisst "Bezeichnung". Vom Koordinator nach Review bestaetigt.
+      throw fehlerMitSatz(basis, 'Die Eingabe ist unzulässig. Bitte Name und Werte prüfen.')
     }
     throw basis
   }
@@ -124,9 +132,14 @@ export async function speichereLieferant(
  * Lieferant loeschen. 23503 bedeutet hier: mindestens ein Wareneingang
  * verweist noch auf ihn (wareneingang.lieferant_id) — eine fachliche Ansage,
  * keine technische Stoerung.
+ *
+ * STILLES SCHEITERN AUSGESCHLOSSEN, wie in kategorie.ts begruendet: Policy
+ * lieferant_loeschen wirft bei Ablehnung nicht, sondern trifft null Zeilen.
+ * Das .select('id') und die Pruefung unten machen daraus einen Fehler statt
+ * eines gemeldeten Erfolgs ohne Wirkung.
  */
 export async function loescheLieferant(client: Kassenclient, id: string): Promise<void> {
-  const { error, status } = await client.from('lieferant').delete().eq('id', id)
+  const { data, error, status } = await client.from('lieferant').delete().eq('id', id).select('id')
 
   if (error !== null && error !== undefined) {
     const basis = zuAppError(error, status)
@@ -137,5 +150,14 @@ export async function loescheLieferant(client: Kassenclient, id: string): Promis
       )
     }
     throw basis
+  }
+
+  if (data === null || data.length === 0) {
+    throw new AppError('Diesen Lieferanten gibt es nicht mehr. Bitte die Liste neu laden.', {
+      klasse: 'dauerhaft',
+      code: null,
+      status,
+      ursache: 'DELETE traf keine Zeile: id nicht vorhanden, oder von der Policy weggefiltert.',
+    })
   }
 }

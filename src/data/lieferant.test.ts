@@ -10,6 +10,10 @@ const ZEILE = {
   name: 'Brauerei Muster',
   kontakt: 'einkauf@muster.de',
   aktiv: true,
+  // Wie bei kategorie: die echte Zeile traegt zusaetzlich geaendert_am, die
+  // Vorlage soll sich deshalb von der Zielform unterscheiden — sonst bliebe
+  // ein "return data as Lieferant[]" unentdeckt gruen.
+  geaendert_am: '2026-09-01T12:00:00+02:00',
 }
 
 interface Antwort {
@@ -90,11 +94,15 @@ describe('ladeLieferanten', () => {
   it('liefert die Lieferanten in Domaenenform, sortiert nach name', async () => {
     const { client, protokoll } = fakeClient({ data: [ZEILE], error: null, status: 200 })
 
-    await expect(ladeLieferanten(client)).resolves.toEqual([
+    const ergebnis = await ladeLieferanten(client)
+
+    expect(ergebnis).toEqual([
       { id: ID, name: 'Brauerei Muster', kontakt: 'einkauf@muster.de', aktiv: true },
     ])
+    expect(ergebnis[0]).not.toHaveProperty('geaendert_am')
 
     expect(protokoll.tabelle).toBe('lieferant')
+    expect(protokoll.selectSpalten).toBe('id, name, kontakt, aktiv')
     // lieferant hat, anders als kategorie, keine sortierung-Spalte -- Sortierung
     // ist alphabetisch nach name.
     expect(protokoll.orderAufrufe).toEqual(['name'])
@@ -130,7 +138,13 @@ describe('ladeLieferanten', () => {
 describe('speichereLieferant ohne Kennung (anlegen)', () => {
   it('legt einen Lieferanten an, ohne die Kennung mitzuschicken', async () => {
     const { client, protokoll } = fakeClient({
-      data: { id: ID, name: 'Winzer Muster', kontakt: null, aktiv: true },
+      data: {
+        id: ID,
+        name: 'Winzer Muster',
+        kontakt: null,
+        aktiv: true,
+        geaendert_am: '2026-09-01T12:00:00+02:00',
+      },
       error: null,
       status: 201,
     })
@@ -142,6 +156,8 @@ describe('speichereLieferant ohne Kennung (anlegen)', () => {
     })
 
     expect(ergebnis).toEqual({ id: ID, name: 'Winzer Muster', kontakt: null, aktiv: true })
+    expect(ergebnis).not.toHaveProperty('geaendert_am')
+    expect(protokoll.selectSpalten).toBe('id, name, kontakt, aktiv')
 
     // Dieselbe Falle wie bei kategorie: das Insert-Recht ist spaltenweise
     // ohne id erteilt.
@@ -188,7 +204,7 @@ describe('speichereLieferant ohne Kennung (anlegen)', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).not.toBe('Diesen Namen gibt es schon.')
     expect((fehler as AppError).message).not.toBe(
-      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
+      'Die Eingabe ist unzulässig. Bitte Name und Werte prüfen.',
     )
     expect((fehler as AppError).klasse).toBe('dauerhaft')
   })
@@ -197,7 +213,13 @@ describe('speichereLieferant ohne Kennung (anlegen)', () => {
 describe('speichereLieferant mit Kennung (aendern)', () => {
   it('aendert ueber die Kennung im Filter, nicht in den Werten', async () => {
     const { client, protokoll } = fakeClient({
-      data: { id: ID, name: 'Brauerei Muster', kontakt: '+49 30 1234567', aktiv: true },
+      data: {
+        id: ID,
+        name: 'Brauerei Muster',
+        kontakt: '+49 30 1234567',
+        aktiv: true,
+        geaendert_am: '2026-09-01T12:00:00+02:00',
+      },
       error: null,
       status: 200,
     })
@@ -215,6 +237,8 @@ describe('speichereLieferant mit Kennung (aendern)', () => {
       kontakt: '+49 30 1234567',
       aktiv: true,
     })
+    expect(ergebnis).not.toHaveProperty('geaendert_am')
+    expect(protokoll.selectSpalten).toBe('id, name, kontakt, aktiv')
 
     expect(Object.prototype.hasOwnProperty.call(protokoll.updateWerte, 'id')).toBe(false)
     expect(protokoll.updateWerte).toEqual({
@@ -226,7 +250,7 @@ describe('speichereLieferant mit Kennung (aendern)', () => {
     expect(protokoll.insertWerte).toBeUndefined()
   })
 
-  it('uebersetzt 23514 in "Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen."', async () => {
+  it('uebersetzt 23514 in "Die Eingabe ist unzulässig. Bitte Name und Werte prüfen." (eigener Wortlaut, nicht der von kategorie)', async () => {
     const { client } = fakeClient({
       data: null,
       error: {
@@ -244,21 +268,40 @@ describe('speichereLieferant mit Kennung (aendern)', () => {
     }).catch((f: unknown) => f)
 
     expect(fehler).toBeInstanceOf(AppError)
+    // lieferant kennt kein Feld "Bezeichnung" (nur name und kontakt) und
+    // 23514 kann hier auch aus lieferant_kontakt_laenge kommen — deshalb ein
+    // eigener Satz statt der woertlichen Uebernahme aus kategorie.ts.
     expect((fehler as AppError).message).toBe(
-      'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
+      'Die Eingabe ist unzulässig. Bitte Name und Werte prüfen.',
     )
     expect((fehler as AppError).ursache).toMatch(/check constraint/)
   })
 })
 
 describe('loescheLieferant', () => {
-  it('loescht ueber die Kennung', async () => {
-    const { client, protokoll } = fakeClient({ data: null, error: null, status: 204 })
+  it('loescht ueber die Kennung, wenn genau eine Zeile getroffen wird', async () => {
+    const { client, protokoll } = fakeClient({ data: [{ id: ID }], error: null, status: 200 })
 
     await expect(loescheLieferant(client, ID)).resolves.toBeUndefined()
 
     expect(protokoll.deleteAufgerufen).toBe(true)
     expect(protokoll.eqAufrufe).toEqual([['id', ID]])
+    expect(protokoll.selectSpalten).toBe('id')
+  })
+
+  it('wirft statt still zu scheitern, wenn nichts getroffen wurde', async () => {
+    // F1, wie bei kategorie: lieferant_loeschen wirft bei Ablehnung nicht,
+    // sondern trifft null Zeilen. Ohne diese Pruefung meldete die Funktion
+    // Erfolg, obwohl der Lieferant (z. B. von einer zweiten Verwalterin im
+    // selben Moment) bereits geloescht wurde.
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    const fehler = await loescheLieferant(client, ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Diesen Lieferanten gibt es nicht mehr. Bitte die Liste neu laden.',
+    )
   })
 
   it('uebersetzt 23503 in "Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden."', async () => {

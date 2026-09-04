@@ -133,9 +133,19 @@ export async function speichereKategorie(
  * verweist noch auf sie (artikel.kategorie_id ... on delete restrict) — keine
  * technische Stoerung, sondern eine fachliche Ansage, die am Tresen
  * verstaendlich sein muss.
+ *
+ * STILLES SCHEITERN AUSGESCHLOSSEN (CLAUDE.md: "Nie stilles Scheitern."):
+ * Policy kategorie_loeschen wirft bei Ablehnung NICHT — sie filtert die Zeile
+ * weg, das DELETE trifft dann null Zeilen, und PostgREST antwortet mit
+ * error: null (Kommentar in 20260904010000_stammdaten_schreiben.sql:73-75).
+ * Ohne das angehaengte .select('id') und die Pruefung unten wuerde diese
+ * Funktion in genau diesem Fall Erfolg melden, obwohl nichts geloescht
+ * wurde. Der haeufigste Ausloeser dafuer ist gar nicht die Rolle, sondern der
+ * Alltag im Mehrgeraetebetrieb: eine zweite Verwalterin hat denselben
+ * Datensatz im selben Moment bereits geloescht.
  */
 export async function loescheKategorie(client: Kassenclient, id: string): Promise<void> {
-  const { error, status } = await client.from('kategorie').delete().eq('id', id)
+  const { data, error, status } = await client.from('kategorie').delete().eq('id', id).select('id')
 
   if (error !== null && error !== undefined) {
     const basis = zuAppError(error, status)
@@ -146,5 +156,14 @@ export async function loescheKategorie(client: Kassenclient, id: string): Promis
       )
     }
     throw basis
+  }
+
+  if (data === null || data.length === 0) {
+    throw new AppError('Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.', {
+      klasse: 'dauerhaft',
+      code: null,
+      status,
+      ursache: 'DELETE traf keine Zeile: id nicht vorhanden, oder von der Policy weggefiltert.',
+    })
   }
 }

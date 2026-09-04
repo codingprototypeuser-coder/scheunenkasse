@@ -10,6 +10,12 @@ const ZEILE = {
   bezeichnung: 'Bier',
   sortierung: 10,
   aktiv: true,
+  // Die echte Zeile traegt zusaetzlich geaendert_am (und erstellt_am), siehe
+  // database.types.ts. Das gehoert bewusst in die Vorlage: Ohne dieses Feld
+  // waere die Vorlage bereits identisch mit der Zielform, und ein
+  // "return data as Kategorie[]" ohne jede Uebersetzung bliebe unentdeckt
+  // gruen.
+  geaendert_am: '2026-09-01T12:00:00+02:00',
 }
 
 interface Antwort {
@@ -93,11 +99,20 @@ describe('ladeKategorien', () => {
   it('liefert die Kategorien in Domaenenform, sortiert nach sortierung dann bezeichnung', async () => {
     const { client, protokoll } = fakeClient({ data: [ZEILE], error: null, status: 200 })
 
-    await expect(ladeKategorien(client)).resolves.toEqual([
-      { id: ID, bezeichnung: 'Bier', sortierung: 10, aktiv: true },
-    ])
+    const ergebnis = await ladeKategorien(client)
+
+    // toEqual allein wuerde hier schon rot, wenn geaendert_am durchgereicht
+    // wuerde (toEqual ignoriert nur undefined-Werte, keine zusaetzlichen
+    // definierten Felder) — die explizite Pruefung macht die Absicht trotzdem
+    // lesbar.
+    expect(ergebnis).toEqual([{ id: ID, bezeichnung: 'Bier', sortierung: 10, aktiv: true }])
+    expect(ergebnis[0]).not.toHaveProperty('geaendert_am')
 
     expect(protokoll.tabelle).toBe('kategorie')
+    // Ein select('*') oder ein anderer Spaltensatz waere sonst unsichtbar:
+    // die Vorlage traegt bereits alle Domaenenfelder, egal was angefragt
+    // wurde.
+    expect(protokoll.selectSpalten).toBe('id, bezeichnung, sortierung, aktiv')
     // Reihenfolge der order()-Aufrufe zaehlt: ein einzelnes order() oder eine
     // vertauschte Reihenfolge muss hier rot werden.
     expect(protokoll.orderAufrufe).toEqual(['sortierung', 'bezeichnung'])
@@ -126,7 +141,9 @@ describe('ladeKategorien', () => {
 describe('speichereKategorie ohne Kennung (anlegen)', () => {
   it('legt eine Kategorie an, ohne die Kennung mitzuschicken', async () => {
     const { client, protokoll } = fakeClient({
-      data: { id: ID, bezeichnung: 'Wein', sortierung: 20, aktiv: true },
+      // geaendert_am in der Antwort, wie die echte Zeile es traegt (Trigger
+      // setzt es beim Schreiben) — siehe Begruendung bei ZEILE oben.
+      data: { id: ID, bezeichnung: 'Wein', sortierung: 20, aktiv: true, geaendert_am: '2026-09-01T12:00:00+02:00' },
       error: null,
       status: 201,
     })
@@ -138,6 +155,8 @@ describe('speichereKategorie ohne Kennung (anlegen)', () => {
     })
 
     expect(ergebnis).toEqual({ id: ID, bezeichnung: 'Wein', sortierung: 20, aktiv: true })
+    expect(ergebnis).not.toHaveProperty('geaendert_am')
+    expect(protokoll.selectSpalten).toBe('id, bezeichnung, sortierung, aktiv')
 
     // Der Kern der Falle aus dem Nachtrag: das Recht ist spaltenweise ohne
     // id erteilt. Eine 'id'-Eigenschaft im Insert-Objekt — und sei es mit dem
@@ -199,7 +218,13 @@ describe('speichereKategorie ohne Kennung (anlegen)', () => {
 describe('speichereKategorie mit Kennung (aendern)', () => {
   it('aendert ueber die Kennung im Filter, nicht in den Werten', async () => {
     const { client, protokoll } = fakeClient({
-      data: { id: ID, bezeichnung: 'Bier alkoholfrei', sortierung: 10, aktiv: true },
+      data: {
+        id: ID,
+        bezeichnung: 'Bier alkoholfrei',
+        sortierung: 10,
+        aktiv: true,
+        geaendert_am: '2026-09-01T12:00:00+02:00',
+      },
       error: null,
       status: 200,
     })
@@ -217,6 +242,8 @@ describe('speichereKategorie mit Kennung (aendern)', () => {
       sortierung: 10,
       aktiv: true,
     })
+    expect(ergebnis).not.toHaveProperty('geaendert_am')
+    expect(protokoll.selectSpalten).toBe('id, bezeichnung, sortierung, aktiv')
 
     // Dieselbe Falle wie beim Anlegen, nur fuer update: Aufgabe 1 hat auch
     // dort spaltenweise ohne id vergeben. Die Kennung gehoert in eq(), nicht
@@ -258,13 +285,33 @@ describe('speichereKategorie mit Kennung (aendern)', () => {
 })
 
 describe('loescheKategorie', () => {
-  it('loescht ueber die Kennung', async () => {
-    const { client, protokoll } = fakeClient({ data: null, error: null, status: 204 })
+  it('loescht ueber die Kennung, wenn genau eine Zeile getroffen wird', async () => {
+    // Repraesentation der geloeschten Zeile, wie select('id') sie nach einem
+    // erfolgreichen DELETE liefert.
+    const { client, protokoll } = fakeClient({ data: [{ id: ID }], error: null, status: 200 })
 
     await expect(loescheKategorie(client, ID)).resolves.toBeUndefined()
 
     expect(protokoll.deleteAufgerufen).toBe(true)
     expect(protokoll.eqAufrufe).toEqual([['id', ID]])
+    expect(protokoll.selectSpalten).toBe('id')
+  })
+
+  it('wirft statt still zu scheitern, wenn nichts getroffen wurde', async () => {
+    // F1: kategorie_loeschen wirft bei Ablehnung nicht, sie filtert die Zeile
+    // weg — das DELETE trifft dann null Zeilen und error bleibt null. Der
+    // haeufigste Grund ist keine fehlende Rolle, sondern eine zweite
+    // Verwalterin, die den Datensatz im selben Moment schon geloescht hat.
+    // Ohne eigene Pruefung wuerde die Funktion hier Erfolg melden, obwohl
+    // nichts geschah — genau das stille Scheitern, das CLAUDE.md verbietet.
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    const fehler = await loescheKategorie(client, ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.',
+    )
   })
 
   it('uebersetzt 23503 in "Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um."', async () => {
