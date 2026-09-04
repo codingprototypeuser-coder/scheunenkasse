@@ -377,10 +377,15 @@ describe('speichereArtikel', () => {
       status: 200,
     })
 
-    await speichereArtikel(client, EINGABE_VOLLSTAENDIG)
+    try {
+      await speichereArtikel(client, EINGABE_VOLLSTAENDIG)
 
-    expect(spion).not.toHaveBeenCalled()
-    spion.mockRestore()
+      expect(spion).not.toHaveBeenCalled()
+    } finally {
+      // finally, nicht nur am Ende: schlaegt die Zusicherung fehl, soll der
+      // Spion trotzdem nicht in die folgenden Tests dieser Datei durchsickern.
+      spion.mockRestore()
+    }
   })
 
   it('reicht SK020 (keine Standardpreisliste) unveraendert weiter', async () => {
