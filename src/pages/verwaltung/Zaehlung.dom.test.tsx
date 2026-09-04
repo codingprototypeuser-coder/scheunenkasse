@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { Zaehlung } from './Zaehlung'
 // Der Quelltext als Zeichenkette, fuer die eine Zusicherung am Ende dieser
 // Datei. `?raw` statt readFileSync: import.meta.url ist unter Vite keine
@@ -22,10 +23,21 @@ import type { Kassenclient } from '../../lib/supabase'
  * Prop und importiert ihn nicht — src/lib/supabase.ts wirft beim Auswerten des
  * Moduls ohne Umgebung, und ein Import zoege diesen Wurf hierher.
  *
- * Bewusst OHNE SitzungKontext.Provider und MemoryRouter, wie
- * Kategorien.dom.test.tsx und Artikel.dom.test.tsx (Ruling R26): Diese Maske
- * liest weder die Sitzung noch den Ort. Ein Rahmen, den die Komponente nicht
- * braucht, waere eine Behauptung ueber ihre Abhaengigkeiten, die nicht stimmt.
+ * Bewusst OHNE SitzungKontext.Provider (Ruling R26): Diese Maske liest die
+ * Sitzung nicht. Ein Rahmen, den die Komponente nicht braucht, waere eine
+ * Behauptung ueber ihre Abhaengigkeiten, die nicht stimmt.
+ *
+ * MIT MemoryRouter dagegen: Seit Ruling R36 traegt der Leerzustand einen
+ * <Link> zur Artikelpflege, und ohne Router wirft react-router beim Rendern.
+ * Der Rahmen ist damit keine Behauptung ins Blaue, sondern genau die
+ * Abhaengigkeit, die es gibt — von Hand gebaut wie in Bestand.dom.test.tsx.
+ *
+ * `queryByRole('alert')` IST HIER KEIN NACHWEIS FUER "kein Fehler". Seit
+ * Ruling R33 (analog) traegt der Sperrgrund-Satz neben dem Knopf selbst
+ * role="alert"; er steht schon im Ruhezustand da, weil eine Zaehlung ohne
+ * Abweichung nicht buchbar ist. Ob eine Meldung eine STOERUNG ist, wird
+ * deshalb am Titel des Fehlerkastens gemessen, und ob sie ein ERFOLG ist, an
+ * role="status" (Ruling R37).
  *
  * ZWEI FALLEN VON <input type="number"> IN JSDOM, an denen Tests still
  * aneinander vorbeilaufen:
@@ -116,6 +128,10 @@ const SATZ_KOMMENTAR =
 
 const BEREITS_GEBUCHT = 'Diese Zählung war bereits gebucht.'
 
+/** Die Titel der beiden Fehlerkaesten — an ihnen wird "Stoerung" gemessen. */
+const LADEFEHLER_TITEL = 'Der Bestand konnte nicht geladen werden'
+const BUCHFEHLER_TITEL = 'Die Zählung wurde nicht gebucht'
+
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(ladeBestand).mockResolvedValue([])
@@ -125,10 +141,23 @@ beforeEach(() => {
   vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 1, bereitsGebucht: false })
 })
 
+/**
+ * Rendert die Maske im Router-Rahmen. Ohne ihn wirft der <Link> aus dem
+ * Leerzustand (Ruling R36) — und zwar auch in den Faellen, die ihn gar nicht
+ * zeigen, denn geworfen wird beim Rendern des Elements.
+ */
+function zeichne() {
+  render(
+    <MemoryRouter>
+      <Zaehlung client={CLIENT} />
+    </MemoryRouter>,
+  )
+}
+
 /** Rendert und wartet, bis die Liste steht. */
 async function baue(zeilen: BestandZeile[] = ALLE) {
   vi.mocked(ladeBestand).mockResolvedValue(zeilen)
-  render(<Zaehlung client={CLIENT} />)
+  zeichne()
   await screen.findByRole('list')
 }
 
@@ -162,7 +191,7 @@ async function zaehleUndBuche() {
 describe('Zaehlung — Laden, Ladefehler und der Leerzustand', () => {
   it('sagt waehrend des Ladens, worauf gewartet wird', async () => {
     vi.mocked(ladeBestand).mockReturnValue(new Promise(() => {}))
-    render(<Zaehlung client={CLIENT} />)
+    zeichne()
 
     expect(await screen.findByText('Der Bestand wird geladen …')).toBeDefined()
     expect(screen.queryByRole('list')).toBeNull()
@@ -178,7 +207,7 @@ describe('Zaehlung — Laden, Ladefehler und der Leerzustand', () => {
         status: 0,
       }),
     )
-    render(<Zaehlung client={CLIENT} />)
+    zeichne()
 
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(
@@ -191,26 +220,40 @@ describe('Zaehlung — Laden, Ladefehler und der Leerzustand', () => {
     vi.mocked(ladeBestand).mockRejectedValue(
       new AppError('Der Bestand konnte nicht gelesen werden.', { klasse: 'netz' }),
     )
-    render(<Zaehlung client={CLIENT} />)
+    zeichne()
     await screen.findByRole('alert')
 
     vi.mocked(ladeBestand).mockResolvedValue([KAFFEE])
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
 
     expect(await screen.findByRole('list')).toBeDefined()
-    expect(screen.queryByRole('alert')).toBeNull()
+    // Am Titel gemessen, nicht an role='alert': Sobald die Liste steht, traegt
+    // der Sperrgrund-Satz selbst ein alert (siehe Kopf dieser Datei).
+    expect(screen.queryByText(LADEFEHLER_TITEL)).toBeNull()
   })
 
   it('sagt mit einem Satz, dass es ohne aktiven Artikel nichts zu zaehlen gibt', async () => {
     // Eine leere Flaeche ist laut CLAUDE.md ein Fehler — und ein gesperrter
     // Knopf ueber null Zeilen waere eine Bedienung ohne Wirkung.
     vi.mocked(ladeBestand).mockResolvedValue([GLUEHWEIN])
-    render(<Zaehlung client={CLIENT} />)
+    zeichne()
 
     expect(await screen.findByText(/Kein aktiver Artikel/)).toBeDefined()
     expect(screen.queryByRole('list')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Zählung buchen' })).toBeNull()
     expect(screen.queryByText(/Zeilen weichen ab\./)).toBeNull()
+  })
+
+  it('fuehrt aus dem Leerzustand zur Artikelpflege (Ruling R36)', async () => {
+    // Ein Leerzustand ohne Weg weiter laesst die Verwalterin stehen. Anders als
+    // in Bestand.tsx ist der Verweis hier fuer JEDEN Betrachter richtig: Die
+    // Seite liegt hinter RequireRolle, wer sie sieht, darf Artikel anlegen.
+    vi.mocked(ladeBestand).mockResolvedValue([GLUEHWEIN])
+    zeichne()
+
+    const verweis = await screen.findByRole('link', { name: 'Zur Artikelpflege' })
+    // Das konkrete Ziel, nicht bloss die Existenz eines Links.
+    expect(verweis.getAttribute('href')).toBe('/verwaltung/artikel')
   })
 })
 
@@ -388,6 +431,22 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
     expect(screen.getByText(SATZ_FELD)).toBeDefined()
   })
 
+  it('sperrt bei einer negativen Menge (Ruling R39)', async () => {
+    // Eine negative Zaehlung gibt es nicht: Man kann nicht minus eine Kiste im
+    // Regal finden. Die RPC weist sie ab (`^[0-9]{1,6}$`), aber erst nach dem
+    // Weg zum Server und mit einem Satz, der die Zeile nicht nennt.
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    tippe('Kaffee', '-1')
+
+    expect(knopf().disabled).toBe(true)
+    expect(screen.getByText(SATZ_FELD)).toBeDefined()
+    // Und sie zaehlt nicht als Abweichung — nur das Pils weicht ab.
+    expect(screen.getByText('1 von 3 Zeilen weicht ab.')).toBeDefined()
+  })
+
   it('gibt den Knopf frei, sobald Abweichung und Kommentar stehen', async () => {
     await baue()
     tippe('Pils 0,5 l', '7')
@@ -438,6 +497,19 @@ describe('Zaehlung — was gebucht wird', () => {
     expect(korrigiereBestand).not.toHaveBeenCalled()
   })
 
+  it('schickt den Kommentar ohne fuehrende und folgende Leerzeichen', async () => {
+    // Die Bedingung der Tabelle rechnet fuer die Untergrenze mit btrim;
+    // ungetrimmt staende die Einrueckung dauerhaft in der Spalte.
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, `  ${KOMMENTAR}  `)
+
+    fireEvent.click(knopf())
+
+    await waitFor(() => expect(korrigiereBestand).toHaveBeenCalled())
+    expect(vi.mocked(korrigiereBestand).mock.calls[0]?.[3]).toBe(KOMMENTAR)
+  })
+
   it('sperrt den Knopf, waehrend gebucht wird, und laesst die Eingaben stehen', async () => {
     vi.mocked(korrigiereBestand).mockReturnValue(new Promise(() => {}))
     await zaehleUndBuche()
@@ -453,9 +525,13 @@ describe('Zaehlung — Erfolg', () => {
     vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 3, bereitsGebucht: false })
     await zaehleUndBuche()
 
-    expect(await screen.findByText('3 Zeilen korrigiert.')).toBeDefined()
-    // Ein Erfolg ist kein Fehlerkasten und unterbricht keinen Screenreader.
-    expect(screen.queryByRole('alert')).toBeNull()
+    // Ruling R37: angesagt, aber hoeflich — role="status" wartet auf die
+    // naechste Pause, statt den Screenreader zu unterbrechen.
+    const meldung = await screen.findByRole('status')
+    expect(meldung.textContent).toMatch(/3 Zeilen korrigiert\./)
+    // Und ausdruecklich KEIN Fehlerkasten. Gemessen am Titel und nicht an
+    // role='alert': Den traegt inzwischen auch der Sperrgrund-Satz.
+    expect(screen.queryByText(BUCHFEHLER_TITEL)).toBeNull()
   })
 
   it('meldet eine einzelne Zeile im Singular', async () => {
@@ -472,8 +548,40 @@ describe('Zaehlung — Erfolg', () => {
     vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 2, bereitsGebucht: true })
     await zaehleUndBuche()
 
-    expect(await screen.findByText(BEREITS_GEBUCHT)).toBeDefined()
-    expect(screen.queryByRole('alert')).toBeNull()
+    const meldung = await screen.findByRole('status')
+    expect(meldung.textContent).toMatch(/Diese Zählung war bereits gebucht\./)
+    expect(screen.queryByText(BUCHFEHLER_TITEL)).toBeNull()
+  })
+
+  it('behandelt "bereits gebucht" bis zum Ende wie einen Erfolg', async () => {
+    // Der Erfolgssatz allein reicht nicht: Bliebe die Kennung stehen, liefe der
+    // NAECHSTE Zaehlvorgang in dieselbe Antwort — die Datenbank erkennt den
+    // Vorgang wieder und meldete abermals "bereits gebucht", ohne zu buchen.
+    // Genau dieser Nachlauf ist hier gemessen, nicht nur der Satz.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 2, bereitsGebucht: true })
+      await zaehleUndBuche()
+      await screen.findByText(BEREITS_GEBUCHT)
+
+      await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+      await screen.findByLabelText('Pils 0,5 l')
+      expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe('')
+      // Einmal beim Mounten, einmal nach diesem Erfolg.
+      expect(spion).toHaveBeenCalledTimes(2)
+
+      tippe('Pils 0,5 l', '9')
+      tippe(KOMMENTAR_LABEL, 'Nachzählung')
+      fireEvent.click(knopf())
+
+      await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+      const erste = vi.mocked(korrigiereBestand).mock.calls[0]?.[1]
+      const zweite = vi.mocked(korrigiereBestand).mock.calls[1]?.[1]
+      expect(typeof zweite).toBe('string')
+      expect(zweite).not.toBe(erste)
+    } finally {
+      spion.mockRestore()
+    }
   })
 
   it('laedt die Liste neu, leert das Kommentarfeld und wirft die Eingaben weg', async () => {
@@ -509,6 +617,29 @@ describe('Zaehlung — Fehler', () => {
     expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe(KOMMENTAR)
     // Und die Liste wird NICHT neu geladen: Sie wuerde die Eingaben ueberholen.
     expect(ladeBestand).toHaveBeenCalledTimes(1)
+  })
+
+  it('laesst den zweiten Versuch gelingen und raeumt den Fehlerkasten weg', async () => {
+    // Der Weg, den die Idempotenz ueberhaupt erst traegt — und der bis hierhin
+    // in keinem Fall zu Ende gegangen wurde.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      vi.mocked(korrigiereBestand).mockRejectedValueOnce(
+        new AppError('Der Server war kurz nicht erreichbar.', { klasse: 'netz' }),
+      )
+      await zaehleUndBuche()
+      await screen.findByText(BUCHFEHLER_TITEL)
+
+      fireEvent.click(knopf())
+
+      expect(await screen.findByText('1 Zeile korrigiert.')).toBeDefined()
+      expect(screen.queryByText(BUCHFEHLER_TITEL)).toBeNull()
+      // Mounten und der Erfolg — der gescheiterte Versuch dazwischen praegt
+      // keine eigene Kennung.
+      expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
   })
 
   it('gibt den Knopf fuer den Wiederholungsversuch wieder frei', async () => {
@@ -583,6 +714,136 @@ describe('Zaehlung — die Vorgangskennung', () => {
   })
 })
 
+describe('Zaehlung — geaenderte Eingaben nach einem Fehler (Ruling R38)', () => {
+  /**
+   * Der Wiederholungsklick trifft denselben Vorgang — eine geaenderte Zahl
+   * dagegen ist eine ANDERE Zaehlung und braucht eine eigene Kennung. Dass das
+   * sicher ist, liegt an der Rechenart der RPC: Gebucht wird
+   * `gezaehlt - v_bestand`, die Differenz zum LAUFENDEN Bestand. Wurde der
+   * erste Versuch in Wahrheit gebucht und ging nur die Antwort verloren,
+   * ergibt dieselbe Zahl unter neuer Kennung Differenz 0 — es wird nichts
+   * doppelt gebucht.
+   */
+  async function fehlgeschlagenerVersuch() {
+    vi.mocked(korrigiereBestand).mockRejectedValue(
+      new AppError('Der Server war kurz nicht erreichbar.', { klasse: 'netz' }),
+    )
+    await zaehleUndBuche()
+    await screen.findByText(BUCHFEHLER_TITEL)
+  }
+
+  function uebergebeneKennungen(): [unknown, unknown] {
+    const aufrufe = vi.mocked(korrigiereBestand).mock.calls
+    return [aufrufe[0]?.[1], aufrufe[1]?.[1]]
+  }
+
+  it('praegt eine neue Kennung, sobald eine Menge geaendert wird', async () => {
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await fehlgeschlagenerVersuch()
+
+      tippe('Spezi 0,33 l', '4')
+      fireEvent.click(knopf())
+
+      await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+      const [erste, zweite] = uebergebeneKennungen()
+      expect(typeof zweite).toBe('string')
+      expect(zweite).not.toBe(erste)
+      expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
+  it('praegt sie auch, wenn nur der Kommentar geaendert wird', async () => {
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await fehlgeschlagenerVersuch()
+
+      tippe(KOMMENTAR_LABEL, 'Doch die Lieferung von Dienstag')
+      fireEvent.click(knopf())
+
+      await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+      const [erste, zweite] = uebergebeneKennungen()
+      expect(zweite).not.toBe(erste)
+      expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
+  it('praegt sie genau einmal, nicht je Tastendruck', async () => {
+    // Sonst haette jede Zaehlung so viele Vorgaenge wie Tastendruecke.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await fehlgeschlagenerVersuch()
+
+      tippe('Spezi 0,33 l', '4')
+      tippe('Spezi 0,33 l', '5')
+      tippe(KOMMENTAR_LABEL, 'Noch ein anderer Grund')
+
+      // Mounten plus die EINE Erneuerung nach dem Fehler.
+      expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+})
+
+describe('Zaehlung — der gesperrte Knopf sagt seinen Grund an (Ruling R33 analog)', () => {
+  it('verbindet den Sperrgrund ueber aria-describedby mit dem Knopf', async () => {
+    // Ohne diese Verbindung hoert eine Verwalterin am Screenreader nur
+    // "Zaehlung buchen, abgeblendet" und muesste 28 Felder abhoeren, um den
+    // Grund zu finden.
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+    expect(knopf().getAttribute('aria-describedby')).toBeNull()
+
+    tippe('Kaffee', '')
+
+    const meldung = screen.getByRole('alert')
+    expect(meldung.textContent).toBe(SATZ_FELD)
+    const id = meldung.getAttribute('id')
+    expect(id).toBeTruthy()
+    expect(knopf().getAttribute('aria-describedby')).toBe(id)
+  })
+
+  it('markiert das schuldige Feld und nur dieses', async () => {
+    await baue()
+
+    tippe('Kaffee', '')
+
+    const id = screen.getByRole('alert').getAttribute('id')
+    expect(feld('Kaffee').getAttribute('aria-invalid')).toBe('true')
+    expect(feld('Kaffee').getAttribute('aria-describedby')).toBe(id)
+    // Die uebrigen Felder bleiben unbeanstandet — eine Maske, die alle 28
+    // Zeilen als fehlerhaft meldet, hilft niemandem.
+    expect(feld('Pils 0,5 l').getAttribute('aria-invalid')).toBe('false')
+    expect(feld('Pils 0,5 l').getAttribute('aria-describedby')).toBeNull()
+
+    // Und dasselbe fuers Auge: aria-invalid ist unsichtbar. Geprueft wird das
+    // semantische Token aus index.css, nie eine konkrete Farbe.
+    expect(feld('Kaffee').className).toContain('border-gefahr')
+    expect(feld('Pils 0,5 l').className).not.toContain('border-gefahr')
+  })
+
+  it('nimmt Markierung, Ansage und Verweis zurueck, sobald alles stimmt', async () => {
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+    tippe('Kaffee', '')
+    expect(screen.getByRole('alert')).toBeDefined()
+
+    tippe('Kaffee', '10')
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(feld('Kaffee').getAttribute('aria-invalid')).toBe('false')
+    expect(knopf().getAttribute('aria-describedby')).toBeNull()
+    expect(knopf().disabled).toBe(false)
+  })
+})
+
 describe('Zaehlung — die Warnung fuer Etappe 12', () => {
   /**
    * Der einzige Test dieser Datei, der den QUELLTEXT liest statt die
@@ -591,16 +852,26 @@ describe('Zaehlung — die Warnung fuer Etappe 12', () => {
    * die spaeter danebenbauen, und ein Kommentar ohne Zusicherung ist beim
    * naechsten Aufraeumen weg.
    */
-  it('steht woertlich im Kopf der Datei', () => {
-    const kopf = (zaehlungQuelltext.split('export function')[0] ?? '')
-      .replace(/\n\s*\*/g, '')
-      .replace(/\s+/g, ' ')
+  it('steht woertlich in EINEM Blockkommentar im Kopf, vor der ersten Deklaration', () => {
+    // "Vor `export function`" waere zu weich: Dort liegen auch alle Konstanten
+    // und Hilfsfunktionen samt ihren eigenen Kommentaren. Die Warnung koennte
+    // dann neben sperrgrund() rutschen und der Test bliebe gruen. Zugesichert
+    // ist deshalb zweierlei: Sie steht VOR der ersten Deklaration, und alle
+    // drei Saetze stehen im SELBEN Block — auseinandergerissen verliert sie
+    // ihren Zusammenhang.
+    const ersteDeklaration = zaehlungQuelltext.search(/^(const|function|interface|export) /m)
+    expect(ersteDeklaration).toBeGreaterThan(0)
 
-    expect(kopf).toContain('Die Inventurmaske aus F-65 darf diese nicht erben.')
-    expect(kopf).toContain(
+    const bloecke = zaehlungQuelltext.slice(0, ersteDeklaration).match(/\/\*\*[\s\S]*?\*\//g) ?? []
+    const warnung = bloecke
+      .map((block) => block.replace(/\n\s*\*/g, '').replace(/\s+/g, ' '))
+      .find((block) => block.includes('Die Inventurmaske aus F-65 darf diese nicht erben.'))
+
+    expect(warnung).toBeDefined()
+    expect(warnung).toContain(
       'F-65 lebt vom Unterschied zwischen "gezaehlt, stimmt" und "nicht gezaehlt", und mit Vorbefuellung sieht jede Zeile aus wie gezaehlt.',
     )
-    expect(kopf).toContain(
+    expect(warnung).toContain(
       'Sie startet leer oder fuehrt je Zeile ein ausdrueckliches Kennzeichen.',
     )
   })

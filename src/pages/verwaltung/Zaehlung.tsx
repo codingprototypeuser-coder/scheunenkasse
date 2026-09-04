@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { Link } from 'react-router'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
@@ -92,17 +93,21 @@ function artikelName(zeile: BestandZeile): string {
  * aus einer halben Kiste stillschweigend eine ganze. Die Regex sagt, was eine
  * ganze Zahl ist, parseInt rechnet sie dann aus.
  *
- * ABSICHTLICH OHNE OBERE UND UNTERE GRENZE. Die RPC nimmt je Zeile
- * `^[0-9]{1,6}$` und weist alles andere mit einem deutschen Satz ab
- * (20260904060000_rpc_bestand_korrigieren.sql); der Kopfkommentar von
- * src/data/bestand.ts haelt ausdruecklich fest, dass eine negative oder
- * unsinnige Menge DORT geprueft wird und nicht hier. Eine zweite Fassung
- * derselben Regel liefe beim ersten Nachziehen der Datenbank auseinander.
- * `min="0"` am Feld ist die Hilfe des Browsers, keine Pruefung.
+ * KEINE NEGATIVE MENGE (Ruling R39). Man kann nicht minus eine Kiste im Regal
+ * finden; eine negative Zahl ist keine Zaehlung, sondern ein Vertipper. Sie
+ * wird deshalb behandelt wie ein leeres Feld: gesperrt, mit demselben Satz und
+ * derselben Markierung am Feld. Die Grenze ist dieselbe, die `min="0"` am Feld
+ * anzeigt.
+ *
+ * OHNE OBERE GRENZE. Die RPC nimmt je Zeile `^[0-9]{1,6}$`
+ * (20260904060000_rpc_bestand_korrigieren.sql) und weist eine zu grosse Menge
+ * mit einem deutschen Satz ab. Diese Grenze hier zu wiederholen liefe beim
+ * ersten Nachziehen der Datenbank auseinander; die untere dagegen steht ohnehin
+ * am Feld und ist keine Zahl, die sich aendert.
  */
 function gelesen(text: string): number | null {
   const roh = text.trim()
-  if (!/^-?\d+$/.test(roh)) return null
+  if (!/^\d+$/.test(roh)) return null
   return Number.parseInt(roh, 10)
 }
 
@@ -199,6 +204,21 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   const [fehler, setFehler] = useState<string | null>(null)
   const [erfolg, setErfolg] = useState<string | null>(null)
 
+  /**
+   * Ruling R38: Ob seit dem letzten Fehlversuch schon eine neue Kennung
+   * gepraegt wurde. Ohne diese Marke bekaeme jeder Tastendruck nach einem
+   * Fehler eine eigene Kennung.
+   */
+  const [kennungErneuert, setKennungErneuert] = useState(false)
+
+  /**
+   * Ruling R33 (analog): Der Sperrgrund braucht eine Kennung, damit der Knopf
+   * und das schuldige Feld ueber aria-describedby auf IHN zeigen koennen. Ohne
+   * das hoert eine Verwalterin am Screenreader nur "Zaehlung buchen,
+   * abgeblendet" und muesste jedes Feld einzeln abhoeren.
+   */
+  const sperrgrundId = useId()
+
   const zeilen: Zaehlzeile[] = (zustand.phase === 'bereit' ? zustand.daten : [])
     .filter((zeile) => zeile.aktiv)
     .map((zeile) => {
@@ -210,13 +230,44 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   const unlesbar = zeilen.some((z) => z.wert === null)
   const grund = sperrgrund(unlesbar, abweichende.length, kommentar)
 
+  /**
+   * Ruling R38: Nach einem Fehler bleibt die Kennung nur, solange die Eingaben
+   * UNVERAENDERT sind. Der blosse Wiederholungsklick trifft denselben Vorgang —
+   * das ist der Sinn der Idempotenz. Eine geaenderte Zahl ist dagegen eine
+   * ANDERE Zaehlung, und sie unter der alten Kennung zu schicken hiesse: Die
+   * Datenbank erkennt den Vorgang wieder und antwortet "bereits gebucht", ohne
+   * die neue Zahl anzusehen. Die Korrektur ginge lautlos verloren.
+   *
+   * WARUM DAS NICHT DOPPELT BUCHT — die Frage, an der es haengt:
+   * bestand_korrigieren bucht `gezaehlt - v_bestand`, also die Differenz zum
+   * LAUFENDEN Bestand, nicht die uebergebene Zahl. Wurde der erste Versuch in
+   * Wahrheit gebucht und ging nur die Antwort verloren, steht der Bestand
+   * bereits auf dem gezaehlten Wert; dieselben Zahlen unter neuer Kennung
+   * ergeben dann Differenz 0 und buchen nichts. Die Kennung schuetzt den
+   * reinen Wiederholungsklick, die Rechenart schuetzt den Rest.
+   */
+  function nachEingabe() {
+    if (fehler === null || kennungErneuert) return
+    setKennungErneuert(true)
+    setVorgangId(crypto.randomUUID())
+  }
+
   async function buchen() {
-    // Dieselbe Bedingung sperrt den Knopf. Hier noch einmal, weil ein Klick
-    // waehrend des Buchens sonst einen zweiten Aufruf ausloeste.
+    // UNERREICHBAR UEBER DIE OBERFLAECHE, und das ist keine Nachlaessigkeit,
+    // sondern der Befund: Der Knopf traegt in genau diesen Faellen `disabled`,
+    // und es gibt kein <form>, dessen Eingabetaste daran vorbeikaeme. Die
+    // Wache steht trotzdem, weil buchen() sonst als Funktion die Zusicherung
+    // "nie mit leerer Liste, nie zweimal" nur mittelbar traegt — ueber die
+    // Sperre eines Knopfes, den ein spaeterer Umbau anders verdrahten kann.
+    // Ein stiller Rueckweg ist sie NICHT: Jeder Fall, den sie abfaengt, steht
+    // als Satz neben dem Knopf.
     if (grund !== null || bucht) return
 
     setFehler(null)
     setErfolg(null)
+    // Der naechste Fehler bekommt seine eigene Gelegenheit, die Kennung zu
+    // erneuern (Ruling R38).
+    setKennungErneuert(false)
     setBucht(true)
     try {
       const antwort = await korrigiereBestand(
@@ -263,7 +314,10 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
 
       {erfolg !== null && (
         // art="info", nicht "fehler": Auch "bereits gebucht" ist ein Erfolg.
-        <Hinweis titel="Die Zählung ist gebucht">
+        // `hoeflich` (Ruling R37) macht daraus ein role="status": angesagt,
+        // aber ohne den Screenreader zu unterbrechen. Ohne das erschiene die
+        // Meldung fuer eine blinde Verwalterin gar nicht.
+        <Hinweis hoeflich titel="Die Zählung ist gebucht">
           <p>{erfolg}</p>
         </Hinweis>
       )}
@@ -295,11 +349,23 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
       )}
 
       {zustand.phase === 'bereit' && zeilen.length === 0 && (
-        // Kein Verweis auf die Artikelpflege wie in src/pages/Bestand.tsx: Wer
-        // hier steht, ist mindestens Verwalter (RequireRolle) und hat den Weg
-        // dorthin in der Navigation. Die Bestandsansicht erreicht auch eine
-        // Tresenkraft, die ihn dort NICHT hat.
-        <Hinweis titel="Kein aktiver Artikel zum Zählen">
+        <Hinweis
+          titel="Kein aktiver Artikel zum Zählen"
+          // Ruling R36: Ein Leerzustand bekommt die Handlung daneben, die sein
+          // Satz verlangt — sonst endet die Maske in einer Sackgasse. Anders
+          // als in src/pages/Bestand.tsx braucht der Verweis hier KEINE
+          // Rollenfrage: Diese Seite liegt hinter RequireRolle, wer sie
+          // ueberhaupt sieht, darf auch Artikel anlegen. Dort erreicht die
+          // Ansicht auch eine Tresenkraft, fuer die der Weg ins Leere fuehrte.
+          aktionen={
+            <Link
+              to="/verwaltung/artikel"
+              className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+            >
+              Zur Artikelpflege
+            </Link>
+          }
+        >
           <p>
             Gezählt wird, was verkauft werden kann. Sobald ein Artikel angelegt und aktiv
             ist, steht er hier mit seinem Bestand.
@@ -330,11 +396,25 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       min="0"
                       step="1"
                       inputMode="numeric"
-                      className="min-h-touch w-24 rounded-kachel border border-rand bg-flaeche px-3 text-right"
+                      // Ruling R33 (analog): Ohne diese beiden bliebe der
+                      // gesperrte Knopf fuer eine Verwalterin am Screenreader
+                      // eine Sackgasse — sie muesste jedes Feld einzeln
+                      // abhoeren, um das eine unlesbare zu finden.
+                      aria-invalid={z.wert === null}
+                      aria-describedby={z.wert === null ? sperrgrundId : undefined}
+                      // Dieselbe Auskunft fuer das Auge: aria-invalid ist
+                      // unsichtbar, und ohne Rand saehe eine sehende Kraft
+                      // ebenfalls nur einen gesperrten Knopf und einen Satz
+                      // ueber "alle Felder". Die Farbe traegt den Unterschied
+                      // nicht allein — der Satz nennt ihn, hier steht nur, WO.
+                      className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
+                        z.wert === null ? 'border-gefahr' : 'border-rand'
+                      }`}
                       value={z.text}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setEingaben({ ...eingaben, [z.zeile.artikelId]: e.target.value })
-                      }
+                        nachEingabe()
+                      }}
                     />
                   </label>
                   {/* Nur an der abweichenden Zeile: Wer die Zahl ueberschrieben
@@ -358,7 +438,10 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               rows={2}
               className="rounded-kachel border border-rand bg-flaeche p-3"
               value={kommentar}
-              onChange={(e) => setKommentar(e.target.value)}
+              onChange={(e) => {
+                setKommentar(e.target.value)
+                nachEingabe()
+              }}
             />
           </label>
 
@@ -375,12 +458,24 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                 type="button"
                 betonung="haupt"
                 disabled={grund !== null || bucht}
+                // Ruling R33 (analog): Der Knopf sagt selbst nicht, was fehlt.
+                // Erst der Verweis auf den Satz macht aus "abgeblendet" eine
+                // Auskunft.
+                aria-describedby={grund === null ? undefined : sperrgrundId}
                 onClick={() => void buchen()}
               >
                 Zählung buchen
               </Knopf>
-              {/* Ein gesperrter Knopf sagt selbst nicht, was fehlt. */}
-              {grund !== null && <p className="text-sm text-text-schwach">{grund}</p>}
+              {/* role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert neben
+                  seinen Knopf, nicht in einen Rahmen weiter oben — dieselbe
+                  Form wie am Geldfeld in src/pages/verwaltung/Artikel.tsx.
+                  Er wird angesagt, sobald er sich aendert; im Ruhezustand
+                  ("noch nichts geaendert") steht er von Anfang an da. */}
+              {grund !== null && (
+                <p id={sperrgrundId} role="alert" className="text-sm text-text-schwach">
+                  {grund}
+                </p>
+              )}
             </div>
           </div>
         </>
