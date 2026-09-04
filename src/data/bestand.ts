@@ -239,7 +239,7 @@ interface BestandKorrigierenAntwort {
  *     bestand_bewegung_kommentar_laenge (kommentar bleibt null -> erfuellt),
  *     bestand_bewegung_beleg_passt_zum_typ (die RPC setzt genau
  *     bestandskorrektur_id und sonst keinen Beleg -> erfuellt,
- *     20260904020000:74-89), bestand_bewegung_richtung (fuer korrektur
+ *     20260904020000:72-89), bestand_bewegung_richtung (fuer korrektur
  *     `menge <> 0`; die RPC bucht nur bei `gezaehlt <> v_bestand`, siehe
  *     20260904060000_rpc_bestand_korrigieren.sql:199 -> erfuellt) und
  *     bestand_bewegung_schwund_begruendet (greift nur fuer typ 'schwund' ->
@@ -250,11 +250,11 @@ interface BestandKorrigierenAntwort {
  * DIE FALLE, die dabei fast zugeschnappt waere: Bis Etappe 3 verlangte
  * bestand_bewegung_handbuchung_begruendet fuer typ 'korrektur' einen Kommentar
  * AN DER BEWEGUNG — die RPC setzt dort keinen, das waere ein zweiter,
- * ununterscheidbarer 23514 gewesen. Migration 20260904020000:92-100 hat die
- * Bedingung ausdruecklich fallen lassen und durch
- * bestand_bewegung_schwund_begruendet ersetzt, weil der Kommentar seither am
- * Vorgang sitzt. Wer diese Bedingung je zurueckholt, macht den Satz unten
- * mehrdeutig.
+ * ununterscheidbarer 23514 gewesen. Migration 20260904020000 hat die Bedingung
+ * ausdruecklich fallen lassen (:93-94) und durch
+ * bestand_bewegung_schwund_begruendet ersetzt (:96-100), weil der Kommentar
+ * seither am Vorgang sitzt. Wer diese Bedingung je zurueckholt, macht den Satz
+ * unten mehrdeutig.
  *
  * OFFEN UND BEWUSST NICHT UNTERSCHIEDEN: Die Bedingung deckt zwei Grenzen ab,
  * zu kurz UND laenger als 500 Zeichen. Beide melden 23514, und der Satz nennt
