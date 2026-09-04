@@ -127,6 +127,57 @@ describe('ladeBestand', () => {
     expect(protokoll.eqAufrufe).toEqual([])
   })
 
+  it('liefert JEDE Zeile und behaelt die Reihenfolge der Datenbank bei', async () => {
+    const { client } = fakeClient({
+      data: [
+        ZEILE,
+        {
+          id: ZWEITE_ARTIKEL_ID,
+          bezeichnung: 'Weizen',
+          groesse: null,
+          mindestbestand: 4,
+          aktiv: false,
+          kategorie: { bezeichnung: 'Bier' },
+          artikel_bestand: { menge: 2 },
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeBestand(client)
+
+    // ZWEI Zeilen in fester Reihenfolge, beide vollstaendig im Literal: Mit nur
+    // einer Zeile im Test ueberlebten ein `.slice(0, 1)` und ein `.reverse()`
+    // hinter dem map jede Zusicherung. Die Sortierung macht Postgres
+    // (.order('bezeichnung')); diese Schicht darf sie weder umdrehen noch
+    // Zeilen unterschlagen.
+    expect(ergebnis).toEqual([
+      {
+        artikelId: ARTIKEL_ID,
+        bezeichnung: 'Pils',
+        groesse: '0,5 l',
+        kategorieName: 'Bier',
+        menge: 30,
+        mindestbestand: 10,
+        unterMindestbestand: false,
+        negativ: false,
+        aktiv: true,
+      },
+      {
+        artikelId: ZWEITE_ARTIKEL_ID,
+        bezeichnung: 'Weizen',
+        groesse: null,
+        kategorieName: 'Bier',
+        menge: 2,
+        mindestbestand: 4,
+        unterMindestbestand: true,
+        negativ: false,
+        aktiv: false,
+      },
+    ])
+  })
+
   it('liefert auch den deaktivierten Artikel, samt aktiv=false (Ruling R2)', async () => {
     const { client } = fakeClient({
       data: [{ ...ZEILE, aktiv: false }],
@@ -266,6 +317,32 @@ describe('ladeBestand', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
+    // Positiv statt "nicht der andere Satz": TEXT.dauerhaft aus
+    // src/lib/errors.ts:52. Eine Zusicherung, die nur EINEN falschen Wert
+    // ausschliesst, laesst unendlich viele andere zu.
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
+    // Der Status wird WEITERGEREICHT. Ohne diese Zusicherung bliebe ein
+    // zuAppError(error) ohne zweites Argument gruen — siehe den Test darunter,
+    // wo genau das die Klassifikation kippt.
+    expect((fehler as AppError).status).toBe(403)
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeBestand(client).catch((f: unknown) => f)
+
+    // DER FALL, DER DEN STATUS TRAEGT (Muster aus nutzerProfil.test.ts): Ohne
+    // Status entscheidet klassifiziere() nur am Wortlaut, und ein gesetzter
+    // code ('PGRST301') fuehrt dort zu 'dauerhaft' (src/lib/errors.ts:75-93).
+    // 'auth' bleibt im Offlinepuffer und wird wiederholt, 'dauerhaft' geht in
+    // den Totbrief — die Verwechslung ist N-05, nicht Kosmetik.
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
 
@@ -345,7 +422,6 @@ describe('korrigiereBestand', () => {
     // Not-Null-Verletzung ohne deutschen Satz, siehe bestand.ts.
     expect(Object.prototype.hasOwnProperty.call(args, 'p_kommentar')).toBe(true)
     expect(args['p_kommentar']).toBe('')
-    expect(args['p_kommentar']).not.toBeNull()
   })
 
   it('ruft die RPC auch bei leerer Zaehlung auf und reicht deren SK070-Satz unveraendert weiter', async () => {
@@ -367,15 +443,17 @@ describe('korrigiereBestand', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe('Es wurde nichts gezählt.')
     expect((fehler as AppError).code).toBe('SK070')
-    // Gegenrichtung zu Ruling R23 (M1): ein anderer Code als 23514 behaelt den
-    // Satz der Datenbank. Eine zu weit gefasste Bedingung — etwa "jeder Fehler
-    // beim Korrigieren betrifft den Kommentar" — faellt hier auf.
-    expect((fehler as AppError).message).not.toBe(
-      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
-    )
+    expect((fehler as AppError).status).toBe(400)
+    // Gegenrichtung zu Ruling R23/R24 (M1): ein anderer Code als 23514 behaelt
+    // den Satz der Datenbank. Die Zusicherung dafuer ist das POSITIVE
+    // toBe(...) zwei Zeilen darueber — eine zu weit gefasste Bedingung ("jeder
+    // Fehler beim Korrigieren betrifft den Kommentar") ersetzte diesen Satz und
+    // wird dort rot. Ein zusaetzliches not.toBe(<Kommentarsatz>) schloesse nur
+    // einen von unendlich vielen falschen Werten aus und stuende hier
+    // umsonst.
   })
 
-  it('uebersetzt 23514 in den Kommentarsatz (Ruling R23)', async () => {
+  it('uebersetzt 23514 in den Kommentarsatz mit BEIDEN Grenzen (Ruling R23/R24)', async () => {
     const { client } = fakeClient({
       data: null,
       error: {
@@ -392,11 +470,15 @@ describe('korrigiereBestand', () => {
     )
 
     expect(fehler).toBeInstanceOf(AppError)
+    // BEIDE Grenzen im Satz (Ruling R24): zu kurz und laenger als 500 Zeichen
+    // kommen aus derselben Bedingung und melden beide 23514 — diese Schicht
+    // kann gar nicht wissen, welche von beiden verletzt wurde.
     expect((fehler as AppError).message).toBe(
-      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
+      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
     )
     // code bleibt erhalten — verzweigt wird ueber ihn, nicht ueber den Text.
     expect((fehler as AppError).code).toBe('23514')
+    expect((fehler as AppError).status).toBe(400)
     // Der technische Text geht nicht verloren, er wandert nur aus der Anzeige
     // in `ursache` (Muster fehlerMitSatz, siehe kategorie.ts).
     expect((fehler as AppError).ursache).toMatch(/bestandskorrektur_kommentar_gefuellt/)
@@ -415,10 +497,30 @@ describe('korrigiereBestand', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
-    expect((fehler as AppError).message).not.toBe('Es wurde nichts gezählt.')
-    // Gegenprobe zu Ruling R23: 42501 ist kein 23514.
-    expect((fehler as AppError).message).not.toBe(
-      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
+    // Positiv statt zweier not.toBe: TEXT.dauerhaft (src/lib/errors.ts:52) ist
+    // der EINE richtige Wert. Damit ist zugleich ausgeschlossen, dass hier der
+    // SK070-Satz oder der Kommentarsatz aus Ruling R23/R24 erscheint — eine zu
+    // weit gefasste Fehlerzuordnung faellt auf, ohne dass jeder falsche Wert
+    // einzeln aufgezaehlt werden muesste.
+    expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
+    expect((fehler as AppError).status).toBe(403)
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await korrigiereBestand(client, VORGANG_ID, ZAEHLUNGEN, 'Inventur').catch(
+      (f: unknown) => f,
     )
+
+    // M1 SYMMETRIE: was fuer ladeBestand geprueft wird, wird auch hier
+    // geprueft. Eine abgelaufene Anmeldung mitten in der Zaehlung ist kein
+    // Fall fuer den Totbrief — 'auth' wird wiederholt (N-05).
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })

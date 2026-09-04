@@ -256,11 +256,15 @@ interface BestandKorrigierenAntwort {
  * seither am Vorgang sitzt. Wer diese Bedingung je zurueckholt, macht den Satz
  * unten mehrdeutig.
  *
- * OFFEN UND BEWUSST NICHT UNTERSCHIEDEN: Die Bedingung deckt zwei Grenzen ab,
- * zu kurz UND laenger als 500 Zeichen. Beide melden 23514, und der Satz nennt
- * nur die untere Grenze — der Wortlaut ist als Ruling vorgegeben. Der obere
- * Fall ist heute nicht erreichbar, wenn die Maske die Eingabe begrenzt; siehe
- * Fixbericht zu Aufgabe 13.
+ * DER SATZ NENNT BEIDE GRENZEN (Ruling R24), und zwar weil diese Schicht gar
+ * nicht wissen KANN, welche der beiden verletzt wurde: zu kurz und laenger als
+ * 500 Zeichen kommen aus DERSELBEN Bedingung
+ * (`length(btrim(kommentar)) >= 3 and length(kommentar) <= 500`) und melden
+ * beide 23514. Postgres nennt im Fehler nur den Namen der Bedingung, nicht das
+ * verletzte Teilpraedikat. Ein Satz, der nur die untere Grenze nennt, waere
+ * fuer den oberen Fall schlicht falsch; einer, der raet, waere schlimmer.
+ * Aufgabe 17 begrenzt das Feld zusaetzlich mit maxLength — das ist Bequemlich-
+ * keit an der Maske, keine Grenze (die Maske ist keine).
  */
 export async function korrigiereBestand(
   client: Kassenclient,
@@ -282,7 +286,7 @@ export async function korrigiereBestand(
     if (error.code === '23514') {
       throw fehlerMitSatz(
         basis,
-        'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).',
+        'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
       )
     }
     // Alles andere unveraendert — SK001, SK002, SK070 und SK071 formulieren
