@@ -60,7 +60,14 @@ const KOMMENTAR_LABEL = 'Womit hängt die Zählung zusammen?'
  * Ein gesperrter Knopf ohne Satz waere stilles Scheitern: Man sieht, dass es
  * nicht geht, und nicht, was zu tun ist.
  */
-const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl füllen.'
+/**
+ * Ruling R39a: Der Satz nennt die UNTERE GRENZE mit. "Eine ganze Zahl" allein
+ * waere fuer eine getippte -1 irrefuehrend — die ist ganzzahlig, und die
+ * Verwalterin saehe einen gesperrten Knopf zu einer Bedingung, die ihre
+ * Eingabe erfuellt. Ein Satz fuer alle drei Faelle (leer, nicht ganzzahlig,
+ * negativ), und fuer jeden von ihnen wahr.
+ */
+const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl ab 0 füllen.'
 const SATZ_KEINE_ABWEICHUNG =
   'Gebucht wird nur, was abweicht — im Moment weicht keine einzige Zeile ab.'
 const SATZ_KOMMENTAR = 'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).'
@@ -215,7 +222,9 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    * Ruling R33 (analog): Der Sperrgrund braucht eine Kennung, damit der Knopf
    * und das schuldige Feld ueber aria-describedby auf IHN zeigen koennen. Ohne
    * das hoert eine Verwalterin am Screenreader nur "Zaehlung buchen,
-   * abgeblendet" und muesste jedes Feld einzeln abhoeren.
+   * abgeblendet" und muesste jedes Feld einzeln abhoeren. Die Verbindung
+   * traegt die Auskunft, seit der Satz selbst nur noch hoeflich angesagt wird
+   * (Ruling R40) — sie ist damit nicht Beiwerk, sondern der Weg.
    */
   const sperrgrundId = useId()
 
@@ -466,13 +475,22 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               >
                 Zählung buchen
               </Knopf>
-              {/* role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert neben
-                  seinen Knopf, nicht in einen Rahmen weiter oben — dieselbe
-                  Form wie am Geldfeld in src/pages/verwaltung/Artikel.tsx.
-                  Er wird angesagt, sobald er sich aendert; im Ruhezustand
-                  ("noch nichts geaendert") steht er von Anfang an da. */}
+              {/* KEIN Hinweis-Kasten: Der Satz gehoert neben seinen Knopf und
+                  nicht in einen Rahmen weiter oben.
+
+                  role="status" und NICHT "alert" (Ruling R40). Anders als der
+                  Satz am Geldfeld der Artikelmaske (Ruling R33) entsteht
+                  dieser nicht erst durch eine Handlung, die sonst stumm
+                  endete: Er steht schon im Ruhezustand da — null Abweichungen,
+                  leerer Kommentar —, und ein alert wuerde beim blossen Oeffnen
+                  der Maske vorgelesen. Das entwertete genau die Meldungen, auf
+                  die es ankommt. Der Grund erreicht den Screenreader trotzdem:
+                  Der gesperrte Knopf zeigt ueber aria-describedby auf diesen
+                  Satz, das unlesbare Feld ebenso und traegt zusaetzlich
+                  aria-invalid — angesagt wird er also beim Fokus, ohne beim
+                  Oeffnen zu unterbrechen. */}
               {grund !== null && (
-                <p id={sperrgrundId} role="alert" className="text-sm text-text-schwach">
+                <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
                   {grund}
                 </p>
               )}

@@ -32,12 +32,17 @@ import type { Kassenclient } from '../../lib/supabase'
  * Der Rahmen ist damit keine Behauptung ins Blaue, sondern genau die
  * Abhaengigkeit, die es gibt — von Hand gebaut wie in Bestand.dom.test.tsx.
  *
- * `queryByRole('alert')` IST HIER KEIN NACHWEIS FUER "kein Fehler". Seit
- * Ruling R33 (analog) traegt der Sperrgrund-Satz neben dem Knopf selbst
- * role="alert"; er steht schon im Ruhezustand da, weil eine Zaehlung ohne
- * Abweichung nicht buchbar ist. Ob eine Meldung eine STOERUNG ist, wird
- * deshalb am Titel des Fehlerkastens gemessen, und ob sie ein ERFOLG ist, an
- * role="status" (Ruling R37).
+ * ZWEI ROLLEN, EIN FALLSTRICK. Seit Ruling R40 traegt der Sperrgrund-Satz
+ * role="status" — dieselbe Rolle wie die Erfolgsmeldung (Ruling R37). Beide
+ * koennen GLEICHZEITIG dastehen: Nach einem Erfolg werden die Eingaben
+ * zurueckgesetzt, damit weicht keine Zeile mehr ab, und der Knopf ist wieder
+ * gesperrt. `getByRole('status')` faende dann zwei Elemente und wuerfe.
+ * Gegriffen wird deshalb immer ueber den TEXT und erst danach die Rolle
+ * geprueft (siehe hoeflichAngesagt).
+ *
+ * `role="alert"` tragen dagegen nur noch die beiden Fehlerkaesten. Ob eine
+ * Meldung eine STOERUNG ist, wird trotzdem am Titel gemessen: Der Titel sagt,
+ * WELCHE Stoerung, die Rolle nur, dass es eine ist.
  *
  * ZWEI FALLEN VON <input type="number"> IN JSDOM, an denen Tests still
  * aneinander vorbeilaufen:
@@ -120,7 +125,7 @@ const VORBEFUELLT_SATZ =
 const KOMMENTAR_LABEL = 'Womit hängt die Zählung zusammen?'
 const KOMMENTAR = 'Lieferung nachgezählt'
 
-const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl füllen.'
+const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl ab 0 füllen.'
 const SATZ_KEINE_ABWEICHUNG =
   'Gebucht wird nur, was abweicht — im Moment weicht keine einzige Zeile ab.'
 const SATZ_KOMMENTAR =
@@ -180,6 +185,16 @@ function gezeigteArtikel(): string[] {
     .map((eingabe) => (eingabe as HTMLInputElement).labels?.[0]?.textContent ?? '')
 }
 
+/**
+ * Das Element mit diesem Text, sofern es hoeflich angesagt wird — an ihm selbst
+ * (der Sperrgrund-Satz) oder an einem Vorfahren (der Hinweis-Kasten der
+ * Erfolgsmeldung). Ueber den Text gegriffen, weil beide dieselbe Rolle tragen
+ * und gleichzeitig dastehen koennen.
+ */
+function hoeflichAngesagt(text: string): Element | null {
+  return screen.getByText(text).closest('[role="status"]')
+}
+
 /** Eine vollstaendig ausgefuellte Zaehlung: eine Abweichung plus Kommentar. */
 async function zaehleUndBuche() {
   await baue()
@@ -227,9 +242,10 @@ describe('Zaehlung — Laden, Ladefehler und der Leerzustand', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
 
     expect(await screen.findByRole('list')).toBeDefined()
-    // Am Titel gemessen, nicht an role='alert': Sobald die Liste steht, traegt
-    // der Sperrgrund-Satz selbst ein alert (siehe Kopf dieser Datei).
     expect(screen.queryByText(LADEFEHLER_TITEL)).toBeNull()
+    // Seit Ruling R40 tragen nur noch die Fehlerkaesten ein alert — die
+    // Nicht-Aussage ist damit wieder eindeutig.
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('sagt mit einem Satz, dass es ohne aktiven Artikel nichts zu zaehlen gibt', async () => {
@@ -526,12 +542,15 @@ describe('Zaehlung — Erfolg', () => {
     await zaehleUndBuche()
 
     // Ruling R37: angesagt, aber hoeflich — role="status" wartet auf die
-    // naechste Pause, statt den Screenreader zu unterbrechen.
-    const meldung = await screen.findByRole('status')
-    expect(meldung.textContent).toMatch(/3 Zeilen korrigiert\./)
-    // Und ausdruecklich KEIN Fehlerkasten. Gemessen am Titel und nicht an
-    // role='alert': Den traegt inzwischen auch der Sperrgrund-Satz.
+    // naechste Pause, statt den Screenreader zu unterbrechen. Ueber den TEXT
+    // gegriffen: Sobald die Liste wieder steht, ist der Sperrgrund-Satz ein
+    // zweites status-Element (Ruling R40).
+    await screen.findByText('3 Zeilen korrigiert.')
+    expect(hoeflichAngesagt('3 Zeilen korrigiert.')).not.toBeNull()
+    // Und ausdruecklich KEIN Fehlerkasten — am Titel gemessen, weil der sagt,
+    // WELCHE Stoerung es waere.
     expect(screen.queryByText(BUCHFEHLER_TITEL)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('meldet eine einzelne Zeile im Singular', async () => {
@@ -548,9 +567,10 @@ describe('Zaehlung — Erfolg', () => {
     vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 2, bereitsGebucht: true })
     await zaehleUndBuche()
 
-    const meldung = await screen.findByRole('status')
-    expect(meldung.textContent).toMatch(/Diese Zählung war bereits gebucht\./)
+    await screen.findByText(BEREITS_GEBUCHT)
+    expect(hoeflichAngesagt(BEREITS_GEBUCHT)).not.toBeNull()
     expect(screen.queryByText(BUCHFEHLER_TITEL)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('behandelt "bereits gebucht" bis zum Ende wie einen Erfolg', async () => {
@@ -582,6 +602,25 @@ describe('Zaehlung — Erfolg', () => {
     } finally {
       spion.mockRestore()
     }
+  })
+
+  it('stellt Erfolgsmeldung und Sperrgrund nebeneinander, jeden an seinem Text erkennbar', async () => {
+    // Beide sind seit Ruling R40 role="status", und nach einem Erfolg stehen
+    // sie GLEICHZEITIG da: Die Eingaben sind zurueckgesetzt, also weicht keine
+    // Zeile mehr ab, also ist der Knopf wieder gesperrt. Wer hier ueber die
+    // Rolle allein griffe, bekaeme zwei Treffer und einen Fehlschlag, der wie
+    // ein Fehler der Maske aussaehe. Dieser Fall haelt die Lage fest, damit
+    // sie niemand fuer einen Zufall haelt.
+    await zaehleUndBuche()
+    await screen.findByText('1 Zeile korrigiert.')
+    await screen.findByLabelText('Pils 0,5 l')
+
+    expect(screen.getAllByRole('status')).toHaveLength(2)
+    expect(hoeflichAngesagt('1 Zeile korrigiert.')).not.toBeNull()
+    expect(hoeflichAngesagt(SATZ_KEINE_ABWEICHUNG)).not.toBeNull()
+    // Und keine der beiden unterbricht: Ein alert waere hier keines von
+    // beiden — es ist nichts schiefgegangen.
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('laedt die Liste neu, leert das Kommentarfeld und wirft die Eingaben weg', async () => {
@@ -802,8 +841,10 @@ describe('Zaehlung — der gesperrte Knopf sagt seinen Grund an (Ruling R33 anal
 
     tippe('Kaffee', '')
 
-    const meldung = screen.getByRole('alert')
-    expect(meldung.textContent).toBe(SATZ_FELD)
+    const meldung = screen.getByText(SATZ_FELD)
+    // Ruling R40: hoeflich, kein alert. Der Satz steht schon im Ruhezustand
+    // da; als alert wuerde er beim blossen Oeffnen der Maske vorgelesen.
+    expect(meldung.getAttribute('role')).toBe('status')
     const id = meldung.getAttribute('id')
     expect(id).toBeTruthy()
     expect(knopf().getAttribute('aria-describedby')).toBe(id)
@@ -814,7 +855,7 @@ describe('Zaehlung — der gesperrte Knopf sagt seinen Grund an (Ruling R33 anal
 
     tippe('Kaffee', '')
 
-    const id = screen.getByRole('alert').getAttribute('id')
+    const id = screen.getByText(SATZ_FELD).getAttribute('id')
     expect(feld('Kaffee').getAttribute('aria-invalid')).toBe('true')
     expect(feld('Kaffee').getAttribute('aria-describedby')).toBe(id)
     // Die uebrigen Felder bleiben unbeanstandet — eine Maske, die alle 28
@@ -833,11 +874,14 @@ describe('Zaehlung — der gesperrte Knopf sagt seinen Grund an (Ruling R33 anal
     tippe('Pils 0,5 l', '7')
     tippe(KOMMENTAR_LABEL, KOMMENTAR)
     tippe('Kaffee', '')
-    expect(screen.getByRole('alert')).toBeDefined()
+    expect(screen.getByText(SATZ_FELD)).toBeDefined()
 
     tippe('Kaffee', '10')
 
-    expect(screen.queryByRole('alert')).toBeNull()
+    // Kein Sperrgrund mehr — keiner der drei Saetze steht noch da.
+    expect(screen.queryByText(SATZ_FELD)).toBeNull()
+    expect(screen.queryByText(SATZ_KEINE_ABWEICHUNG)).toBeNull()
+    expect(screen.queryByText(SATZ_KOMMENTAR)).toBeNull()
     expect(feld('Kaffee').getAttribute('aria-invalid')).toBe('false')
     expect(knopf().getAttribute('aria-describedby')).toBeNull()
     expect(knopf().disabled).toBe(false)
