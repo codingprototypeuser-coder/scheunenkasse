@@ -117,7 +117,11 @@ zweimal Antippen ausdrücklich die Menge erhöht (F-11). Eine Zählliste, die ei
 doppelt führt, ist kein Bedienvorgang, sondern ein kaputter Client. Eine Differenz von 0 erzeugt **keine**
 Buchung. Positionen werden nach `artikel_id` sortiert eingefügt — dieselbe
 Sperrreihenfolge wie in `kassieren`, sonst verklemmen sich zwei gleichzeitige Vorgänge
-am Bestandszähler.
+am Bestandszähler. Innerhalb einer Position gilt dieselbe Regel noch einmal: erst
+`for key share` auf der Artikelzeile, dann `for update` auf `artikel_bestand` — die
+Reihenfolge, die auch `kassieren` und `artikel_loeschen` nehmen (Nachlese zu Etappe 4,
+Migration `20260904080000`). Die Prüfung, ob es den Artikel überhaupt gibt, ist genau
+diese Sperre; findet sie nichts, ist das `SK071`.
 
 ### Schemaerweiterung: ein Kopfsatz `bestandskorrektur`
 
@@ -314,8 +318,15 @@ Fremdschlüssel löst dann den Trigger aus, und der entscheidet — die Kaskade 
 nicht an ihm vorbei, sondern durch ihn hindurch.
 
 **`public.artikel_loeschen(p_artikel_id uuid)`** — `security definer`, zweistufiger
-Guard. Sie prüft zuerst selbst dieselben vier Tabellen und wirft `SK072` mit dem Satz,
-der weiterhilft: „Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht
+Guard. Sie **sperrt zuerst die Artikelzeile** mit `select … for update` (`SK071`, wenn
+es sie nicht gibt) und prüft erst danach dieselben vier Tabellen. Die Sperre ist keine
+Vorsicht, sondern die Bedingung dafür, dass die Prüfung überhaupt trägt: Ein Insert mit
+Fremdschlüssel nimmt `for key share` auf der Artikelzeile, und `for update` ist der
+einzige Modus, der damit in Konflikt steht — ein gleichzeitiger Verkauf ist danach
+entweder schon sichtbar oder er wartet (Nachlese zu Etappe 4, Migration
+`20260904070000`). Der umgekehrte Wettlauf, „Artikel während des Verkaufs gelöscht",
+bleibt offen und kommt in `kassieren` als rohes `23503` an; ihn behandelt der
+Kassenclient in Etappe 5. Abgelehnt wird mit `SK072` und dem Satz, der weiterhilft: „Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht
 gelöscht, aber deaktiviert werden." Erst danach löscht sie den Artikel; Preisstände und
 Bestandszeile fallen per Kaskade mit.
 
