@@ -23,6 +23,12 @@
 --   Hier traegt die MELDUNG, nicht die Zaehlung der Bewegungen: Die stuende
 --   auch bei einer ankerlosen Fassung auf 0.
 --
+--   FALL (c): Zwischen den Laeufen wird einer der gezaehlten Artikel
+--   GELOESCHT — erlaubt, weil er nie gebucht wurde. Der Anker muss auch dann
+--   sprechen, also VOR jeder Datenpruefung stehen und nicht erst vor der
+--   ersten Bewegung. Sonst antwortet die Wiederholung SK071, und der Verwalter
+--   tippt dieselbe Zaehlung unter neuer Kennung ein zweites Mal ein.
+--
 -- JEDER RPC-AUFRUF STEHT IN EINEM DO-BLOCK MIT exception-ZWEIG, auch die
 -- Erfolgsfaelle. Ein nackter Aufruf, der irgendwann wirft, braeche die
 -- Transaktion der ganzen Datei ab: keine einzige TAP-Zeile, alle Zusicherungen
@@ -43,12 +49,13 @@
 --     73 Mehr              Startbestand  5      78 Ohne Zeile     Bestandszeile geloescht
 --     74 Weniger           Startbestand  7      79 Doppelt        Startbestand  3
 --     75 Leerer Kasten     Startbestand  5      7a Form           Startbestand  0
---     7b Vom Admin         Startbestand  2      ff existiert NICHT
+--     7b Vom Admin         Startbestand  2      7c Mit Differenz  Startbestand 20
+--     7d Nie gebucht       Startbestand  0      ff existiert NICHT
 --
 --   Vorgang  66666666-6666-4666-8666-0000000000..
 --     01 Fall (a)   02 Fall (b)   03 Abweichung   04 Mehrere   05 Leerer Kasten
 --     06 Ohne Bestandszeile       07 Benutzer     08 Bernd     09 Unbekannt
---     0a Admin      10/11/12 Kommentar kurz/lang/null
+--     0a Admin      0b Fall (c)   10/11/12 Kommentar kurz/lang/null
 --     21..2d die Formfehler (siehe Tabelle formfall)
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
@@ -73,6 +80,8 @@ insert into kennung values
   ('doppelt',       '22222222-2222-4222-8222-000000000079'),
   ('form',          '22222222-2222-4222-8222-00000000007a'),
   ('vom_admin',     '22222222-2222-4222-8222-00000000007b'),
+  ('mit_differenz', '22222222-2222-4222-8222-00000000007c'),
+  ('nie_gebucht',   '22222222-2222-4222-8222-00000000007d'),
   ('vorbereitung',  '55555555-5555-4555-8555-000000000071');
 
 create temporary table profil (name text primary key, id uuid);
@@ -89,7 +98,7 @@ select k.id, 'zzz-test-Korrektur ' || k.name, (select id from kennung where name
   from kennung k
  where k.name in ('abweichung', 'gleich', 'mehr', 'weniger', 'leerer_kasten',
                   'verschwunden', 'stimmig', 'ohne_zeile', 'doppelt', 'form',
-                  'vom_admin');
+                  'vom_admin', 'mit_differenz', 'nie_gebucht');
 
 -- Die Startbestaende entstehen ueber EINEN vorbereitenden Zaehlvorgang und
 -- nicht ueber die zu pruefende Funktion selbst: Sonst haenge jeder Fall am
@@ -108,7 +117,7 @@ select k.id, m.menge, 'korrektur',
        (select id from profil where name = 'anna')
   from (values ('abweichung', 40), ('gleich', 10), ('mehr', 5), ('weniger', 7),
                ('leerer_kasten', 5), ('verschwunden', 40), ('stimmig', 12),
-               ('doppelt', 3), ('vom_admin', 2)) as m(name, menge)
+               ('doppelt', 3), ('vom_admin', 2), ('mit_differenz', 20)) as m(name, menge)
   join kennung k on k.name = m.name;
 
 -- Ergebnisse und Fehlercodes wandern ueber temporaere Tabellen MIT Grant: Was
@@ -704,6 +713,184 @@ insert into tap (zeile) select is(
   (select count(*) from public.bestand_bewegung
     where bestandskorrektur_id = '66666666-6666-4666-8666-000000000002'), 0::bigint,
   'und es entstand zu keinem Zeitpunkt eine Bewegung');
+
+-- ---------------------------------------------------------------------------
+-- FALL (c) — DIE WIEDERHOLUNG EINER ZAEHLUNG, AUS DER EIN ARTIKEL VERSCHWAND
+--
+-- Der Anker muss vor JEDER DATENPRUEFUNG sprechen und nicht erst vor der
+-- ersten Bewegung. Der Fall dazu ist kein Sonderfall, sondern der Alltag der
+-- Zaehlmaske:
+--
+--   Die Zaehlung nennt zwei Artikel. Der eine hat eine Differenz und wird
+--   gebucht; der andere ist nie gebucht worden, steht auf 0 und wird zwischen
+--   den beiden Laeufen GELOESCHT — was erlaubt ist, denn er traegt keine
+--   Buchung (F-34). Steht die Existenzpruefung vor dem Anker, antwortet der
+--   zweite Lauf SK071 statt bereits_gebucht. Der Verwalter laedt daraufhin
+--   neu, tippt dieselbe Zaehlung unter NEUER Kennung ein und bucht die
+--   Differenzen ein zweites Mal — genau die Gefahr, gegen die es den Anker
+--   gibt.
+--
+-- DIE TRAGENDE ZUSICHERUNG IST DIE MELDUNG DES ZWEITEN LAUFS. Die Zaehlung
+-- der Bewegungen allein unterschiede nichts: Der erste Lauf hat fuer den
+-- gebuchten Artikel bereits ausgeglichen, ein zweiter Lauf rechnete auch ohne
+-- Anker eine Differenz von 0 — er scheiterte vorher an SK071.
+--
+-- Die Loeschung laeuft ueber public.artikel_loeschen und nicht ueber ein
+-- rohes delete: Sie ist der Weg, den die Oberflaeche wirklich nimmt, und ihr
+-- Erfolg ist zugleich die Vorbedingung dieses Falls — ohne ihn belegte die
+-- Meldung unten nichts.
+-- ---------------------------------------------------------------------------
+
+do $fall_c_erst$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('fall_c_erst', public.bestand_korrigieren(
+      '66666666-6666-4666-8666-00000000000b',
+      '[{"artikel_id":"22222222-2222-4222-8222-00000000007c","menge":25},
+        {"artikel_id":"22222222-2222-4222-8222-00000000007d","menge":0}]'::jsonb,
+      'zzz-test-Zaehlung mit einem nie gebuchten Artikel'));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('fall_c_erst', code);
+end
+$fall_c_erst$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'fall_c_erst'), 'ok',
+  'Fall (c), erster Lauf: die Zaehlung ueber zwei Artikel geht durch');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'gebucht')::integer from ergebnis where schluessel = 'fall_c_erst'), 1,
+  'sie bucht genau eine Differenz — der leere Kasten mit 0 auf 0 ergibt keine');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-00000000007c'), 25,
+  'der Bestand des gebuchten Artikels steht auf dem gezaehlten Wert');
+
+-- Die Vorbedingung des Falls, ausdruecklich gemessen: Der zweite Artikel traegt
+-- KEINE Bewegung — nur deshalb laesst er sich ueberhaupt loeschen.
+insert into tap (zeile) select is(
+  (select count(*) from public.bestand_bewegung
+    where artikel_id = '22222222-2222-4222-8222-00000000007d'), 0::bigint,
+  'der nie gebuchte Artikel traegt auch nach dem ersten Lauf keine Bewegung');
+
+do $fall_c_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-00000000007d');
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('fall_c_loeschen', code);
+end
+$fall_c_loeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'fall_c_loeschen'), 'ok',
+  'die Verwalterin loescht den nie gebuchten Artikel zwischen den beiden Laeufen');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel
+    where id = '22222222-2222-4222-8222-00000000007d'), 0::bigint,
+  'er ist danach wirklich weg — die Vorbedingung des zweiten Laufs steht');
+
+do $fall_c_zweit$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('fall_c_zweit', public.bestand_korrigieren(
+      '66666666-6666-4666-8666-00000000000b',
+      '[{"artikel_id":"22222222-2222-4222-8222-00000000007c","menge":25},
+        {"artikel_id":"22222222-2222-4222-8222-00000000007d","menge":0}]'::jsonb,
+      'zzz-test-Zaehlung mit einem nie gebuchten Artikel'));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('fall_c_zweit', code);
+end
+$fall_c_zweit$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'fall_c_zweit'), 'ok',
+  'Fall (c), zweiter Lauf: die Wiederholung wirft NICHT — sie antwortet, bevor ein Artikel geprueft wird');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'bereits_gebucht')::boolean from ergebnis where schluessel = 'fall_c_zweit'), true,
+  'sie meldet bereits_gebucht = true — DIE Zusicherung, die vor der Umstellung SK071 lieferte');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'gebucht')::integer from ergebnis where schluessel = 'fall_c_zweit'), 0,
+  'und gebucht = 0');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-00000000007c'), 25,
+  'der Bestand des gebuchten Artikels bleibt unveraendert bei 25');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.bestand_bewegung
+    where bestandskorrektur_id = '66666666-6666-4666-8666-00000000000b'), 1::bigint,
+  'und am Vorgang haengt weiterhin genau die eine Bewegung des ersten Laufs');
+
+-- ---------------------------------------------------------------------------
+-- SPERRE UND REIHENFOLGE — als STRUKTUR zugesichert (M4)
+--
+-- Nebenlaeufigkeit ist in einer db query-Sitzung NICHT NACHSTELLBAR: Es gibt
+-- genau eine Verbindung, und eine zweite Transaktion, die im selben Augenblick
+-- kassiert oder loescht, laesst sich von hier aus nicht oeffnen. Zwei
+-- Behauptungen des Migrationskommentars blieben damit unbelegt — je Zeile
+-- zuerst for key share auf der Artikelzeile und danach erst for update auf
+-- artikel_bestand, und der Anker vor jeder Datenpruefung. Die drei
+-- Zusicherungen unten belegen sie am RUMPF der Funktion.
+--
+-- Was sie NICHT belegen: dass die Sperren im Ernstfall greifen. Dass for key
+-- share genau der Modus ist, den ein Fremdschluessel-Insert nimmt, und dass
+-- ausschliesslich for update mit ihm in Konflikt steht, folgt aus der Semantik
+-- von Postgres und nicht aus einer Messung.
+--
+-- Gemessen wird auf dem Rumpf OHNE --Kommentare: Der Kommentar der Migration
+-- nennt "for key share", "for update" und "SK071" selbst; ungefiltert belegte
+-- die Zusicherung den Kommentar statt der Reihenfolge.
+-- ---------------------------------------------------------------------------
+
+create temporary table rumpf (name text primary key, def text);
+
+insert into rumpf
+select p.proname, regexp_replace(pg_get_functiondef(p.oid), '--.*', '', 'gn')
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.proname = 'bestand_korrigieren';
+
+insert into tap (zeile) select ok(
+  (select def from rumpf where name = 'bestand_korrigieren')
+    ~ 'from public\.artikel a\s+where a\.id = v_pos\.artikel_id\s+for key share',
+  'bestand_korrigieren nimmt je Zeile for key share auf der Artikelzeile');
+
+insert into tap (zeile) select ok(
+  (select strpos(def, 'for key share') from rumpf where name = 'bestand_korrigieren') > 0
+  and (select strpos(def, 'for update') from rumpf where name = 'bestand_korrigieren') > 0
+  and (select strpos(def, 'for key share') from rumpf where name = 'bestand_korrigieren')
+    < (select strpos(def, 'for update') from rumpf where name = 'bestand_korrigieren'),
+  'und zwar VOR dem for update auf artikel_bestand — Artikel, dann Bestandszeile, dieselbe Folge wie in kassieren und artikel_loeschen');
+
+insert into tap (zeile) select ok(
+  (select strpos(def, 'insert into public.bestandskorrektur') from rumpf where name = 'bestand_korrigieren') > 0
+  and (select strpos(def, 'SK071') from rumpf where name = 'bestand_korrigieren') > 0
+  and (select strpos(def, 'insert into public.bestandskorrektur') from rumpf where name = 'bestand_korrigieren')
+    < (select strpos(def, 'SK071') from rumpf where name = 'bestand_korrigieren'),
+  'der Anker steht vor der SK071-Meldung — die Wiederholung antwortet, bevor ein Artikel geprueft wird');
 
 -- ---------------------------------------------------------------------------
 -- Der Zweig `if not found then v_bestand := 0`
