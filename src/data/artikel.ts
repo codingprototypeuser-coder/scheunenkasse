@@ -34,7 +34,9 @@ import { AppError, zuAppError } from '../lib/errors'
  * einer Transaktion, und die gesperrte Spalte braucht ohnehin einen
  * security-definer-Weg. Die Migrationen 20260904040000_rpc_stammdaten.sql
  * (artikel_speichern, einkaufspreise) und 20260904050000_rpc_artikel_loeschen.sql
- * (artikel_loeschen) begruenden das im Detail.
+ * (artikel_loeschen) begruenden das im Detail;
+ * 20260904090000_rpc_artikel_speichern_bearbeitung.sql traegt den Parameter
+ * nach, mit dem artikel_speichern Anlegen und Bearbeiten unterscheidet.
  */
 
 /** Der Artikel, wie die Anwendung ihn sieht. */
@@ -336,7 +338,7 @@ export async function ladeVerkaufspreise(client: Kassenclient): Promise<Map<stri
  *
  * 1. `satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>` am
  *    Objektliteral prueft die SCHLUESSELMENGE gegen den generierten Typ —
- *    exakt diese zehn Namen, keiner fehlt, keiner zusaetzlich. Eine
+ *    exakt diese elf Namen, keiner fehlt, keiner zusaetzlich. Eine
  *    kuenftige Migration, die einen Parameter umbenennt, faellt damit beim
  *    Uebersetzen auf statt erst zur Laufzeit mit PGRST202.
  * 2. Der anschliessende `as unknown as ArtikelSpeichernArgsGeneriert`-Cast
@@ -398,6 +400,17 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  * Netzfehler, erneuter Klick) denselben Artikel, statt ueber `on conflict
  * (id) do update` in der RPC einen zweiten anzulegen.
  *
+ * `bearbeitung` IST PFLICHT UND HAT KEINE VORGABE. Genau dieselbe Kennung
+ * bedeutet zwei verschiedene Auftraege: "Ich lege an" (der Artikel muss noch
+ * nicht dastehen) und "Ich aendere einen Artikel, den ich vorhin gesehen
+ * habe" (er muss). Bis Migration 20260904090000 konnte die RPC beides nicht
+ * unterscheiden, und ein Bearbeitungsformular auf einen Artikel, den ein
+ * zweites Geraet inzwischen geloescht hatte, legte ihn still neu an. Eine
+ * Vorgabe an dieser Stelle — welcher Wert auch immer — waere die Rueckkehr
+ * dieses Fehlers fuer jeden Aufrufer, der nicht hinsieht; deshalb sagt jeder
+ * ausdruecklich, was er tut. Im Bearbeitungsmodus antwortet die RPC mit
+ * SK071, wenn es die Zeile nicht mehr gibt.
+ *
  * DREI POSTGRES-CODES WERDEN UEBERSETZT (Ruling R15 des Koordinators,
  * design.md:357-361: data/ uebersetzt die PostgREST-Fehler, die ein
  * Verwalter tatsaechlich ausloesen kann):
@@ -416,7 +429,7 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *     sie gerade die 0,5-l-Variante zu einer bestehenden 0,33-l anlegt.
  *   - 23514: eine der artikel_*-check-Bedingungen (Bezeichnung leer/zu lang,
  *     Groesse zu lang, Gebindegroesse nicht positiv, Bestaende negativ, ...).
- * SK-Fehler (SK001, SK002, SK020, SK070) fallen NICHT hierunter und werden
+ * SK-Fehler (SK001, SK002, SK020, SK070, SK071) fallen NICHT hierunter und werden
  * NICHT uebersetzt: zuAppError reicht jede Meldung mit SK-Code unveraendert
  * durch (EIGENE_FEHLERKLASSE in src/lib/errors.ts). Die Datenbank formuliert
  * dort bereits am Tresen verstaendlich; eine zweite Uebersetzung waere ein
@@ -435,6 +448,7 @@ export async function speichereArtikel(
     zielbestand: number
     aktiv: boolean
     preisCent: number | null
+    bearbeitung: boolean
   },
 ): Promise<{ preisAngehaengt: boolean }> {
   // satisfies statt einer blossen Typannotation: siehe Kommentar oben bei
@@ -451,6 +465,7 @@ export async function speichereArtikel(
     p_zielbestand: eingabe.zielbestand,
     p_aktiv: eingabe.aktiv,
     p_preis_cent: eingabe.preisCent,
+    p_bearbeitung: eingabe.bearbeitung,
   } satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>
 
   const { data, error, status } = await client.rpc(

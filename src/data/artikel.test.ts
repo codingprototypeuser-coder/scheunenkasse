@@ -549,6 +549,10 @@ describe('speichereArtikel', () => {
     zielbestand: 20,
     aktiv: false,
     preisCent: 350,
+    // Pflichtfeld ohne Vorgabe: Jeder Aufrufer sagt, was er tut. Die Vorlage
+    // hier ist der Anlegefall; der Bearbeitungsfall setzt sie ausdruecklich
+    // um (eigener Test weiter unten).
+    bearbeitung: false,
   }
 
   it('ordnet jedes Feld einzeln dem passenden RPC-Parameter zu', async () => {
@@ -575,7 +579,25 @@ describe('speichereArtikel', () => {
       p_zielbestand: 20,
       p_aktiv: false,
       p_preis_cent: 350,
+      p_bearbeitung: false,
     })
+  })
+
+  it('meldet den Bearbeitungsmodus als p_bearbeitung: true weiter', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, preis_angehaengt: false },
+      error: null,
+      status: 200,
+    })
+
+    await speichereArtikel(client, { ...EINGABE_VOLLSTAENDIG, bearbeitung: true })
+
+    // Der Unterschied zwischen den beiden Modi ist in der Datenbank teuer:
+    // p_bearbeitung => false auf einem inzwischen geloeschten Artikel legt ihn
+    // still neu an. Eine Datenschicht, die das Feld verschluckt oder fest auf
+    // false setzt, waere von aussen nicht zu unterscheiden — deshalb je ein
+    // eigener Test fuer beide Werte.
+    expect((protokoll.rpcArgs as Record<string, unknown>).p_bearbeitung).toBe(true)
   })
 
   it('schickt fuer Groesse, Einkaufspreis und Preis ausdruecklich null statt die Felder wegzulassen', async () => {
@@ -616,6 +638,7 @@ describe('speichereArtikel', () => {
       p_zielbestand: 20,
       p_aktiv: false,
       p_preis_cent: null,
+      p_bearbeitung: false,
     })
   })
 
