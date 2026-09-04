@@ -252,10 +252,6 @@ describe('ladePreishistorie', () => {
     // preisliste mit !inner — ohne !inner wuerde das eq() auf
     // preisliste.ist_standard nichts ausfiltern.
     expect(protokoll.selectSpalten).toBe('preis_cent, gueltig_ab, preisliste!inner(ist_standard)')
-    // Ein spaeteres "einfach alles aus der Einbettung holen" waere ein
-    // select(*) ueber eine Fremdtabelle, mit demselben Fehlerbild wie die
-    // artikel-Falle: ungeprueft mehr Spalten anfragen, als das Recht deckt.
-    expect(protokoll.selectSpalten).not.toMatch(/\(\*\)/)
     expect(protokoll.eqAufrufe).toEqual([
       ['artikel_id', ARTIKEL_ID],
       ['preisliste.ist_standard', true],
