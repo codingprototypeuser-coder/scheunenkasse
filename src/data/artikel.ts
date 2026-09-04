@@ -1,0 +1,332 @@
+import type { Kassenclient } from '../lib/supabase'
+import type { Database } from '../lib/database.types'
+import { zuAppError } from '../lib/errors'
+
+/**
+ * Der Zugriff auf public.artikel und die dazugehoerigen Preise — die einzige
+ * Stelle der Anwendung, die diese Tabellen kennt.
+ *
+ * Der Client wird UEBERGEBEN und nicht importiert, aus demselben Grund wie in
+ * src/data/nutzerProfil.ts, src/data/kategorie.ts und src/data/lieferant.ts
+ * ausgeschrieben: src/lib/supabase.ts wirft beim Auswerten des Moduls ohne
+ * Umgebungsvariablen, und ein gewoehnliches `import` zoege diesen Wurf in
+ * jeden Test dieser Datei. `import type` wird beim Uebersetzen restlos
+ * entfernt, wertet das Modul also nie aus.
+ *
+ * DIE FALLE DIESER DATEI: `einkaufspreis_cent` traegt KEIN Leserecht, fuer
+ * niemanden. 20260903010000_stammdaten.sql:218-221 vergibt das Leserecht auf
+ * public.artikel spaltenweise und laesst diese Spalte ausdruecklich aus — ein
+ * `grant` haette sie allen drei App-Rollen zugleich gegeben, RLS filtert nur
+ * Zeilen, keine Spalten. Ein `select('*')` oder eine Spaltenliste, die
+ * `einkaufspreis_cent` mitnennt, scheitert mit 42501 — auch fuer eine
+ * Verwalterin. `Database['public']['Tables']['artikel']` fuehrt die Spalte
+ * trotzdem: der generierte Typ sagt, was es GIBT, nicht, was man DARF (siehe
+ * Kopfkommentar von src/lib/supabase.ts). ladeArtikel zaehlt die erlaubten
+ * Spalten deshalb einzeln auf, ohne einkaufspreis_cent.
+ *
+ * Der EINZIGE Leseweg auf einkaufspreis_cent ist die RPC public.einkaufspreise
+ * — dafuer gibt es sie (siehe ladeEinkaufspreise unten).
+ *
+ * ANLEGEN, AENDERN UND LOESCHEN LAUFEN NICHT UEBER PostgREST, sondern ueber
+ * drei security-definer-RPCs (artikel_speichern, artikel_loeschen). Anders
+ * als bei kategorie und lieferant reicht ein einzelnes insert()/update() auf
+ * eine Tabelle hier nicht: Artikel und Preisstand entstehen gemeinsam in
+ * einer Transaktion, und die gesperrte Spalte braucht ohnehin einen
+ * security-definer-Weg. Die Migration 20260904040000_rpc_stammdaten.sql
+ * begruendet das im Detail.
+ */
+
+/** Der Artikel, wie die Anwendung ihn sieht. */
+export interface Artikel {
+  id: string
+  bezeichnung: string
+  groesse: string | null
+  kategorieId: string
+  kategorieName: string
+  gebindeGroesse: number
+  mindestbestand: number
+  zielbestand: number
+  aktiv: boolean
+}
+
+/** Ein einzelner Preisstand aus der Historie (F-44: angehaengt, nie ueberschrieben). */
+export interface Preisstand {
+  preisCent: number
+  gueltigAb: string
+}
+
+/**
+ * Die Zeile, wie ladeArtikel sie mit Einbettung liefert. `kategorie` ist ein
+ * einzelnes Objekt und kein Array: Aus Sicht einer Artikelzeile gibt es
+ * hoechstens eine Kategorie (kategorie_id ist not null und referenziert
+ * public.kategorie), auch wenn umgekehrt viele Artikel dieselbe Kategorie
+ * tragen. `| null`, weil eine fehlende Einbettung (etwa wenn die Policy der
+ * Kategorie die Zeile einmal wegfiltern sollte) nicht zum Absturz fuehren
+ * darf, sondern zu einem leeren Namen — siehe zuArtikel.
+ */
+interface ArtikelZeile {
+  id: string
+  bezeichnung: string
+  groesse: string | null
+  kategorie_id: string
+  gebinde_groesse: number
+  mindestbestand: number
+  zielbestand: number
+  aktiv: boolean
+  kategorie: { bezeichnung: string } | null
+}
+
+/**
+ * Exakte Spaltenliste aus dem Umsetzungsplan, OHNE Leerzeichen nach dem
+ * Komma und OHNE einkaufspreis_cent — siehe Kopfkommentar. Kategorie wird
+ * eingebettet, damit die Liste den Kategorienamen zeigen kann, ohne selbst
+ * eine zweite Abfrage zu fahren.
+ */
+const ARTIKEL_SPALTEN =
+  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,kategorie(bezeichnung)'
+
+function zuArtikel(zeile: ArtikelZeile): Artikel {
+  return {
+    id: zeile.id,
+    bezeichnung: zeile.bezeichnung,
+    groesse: zeile.groesse,
+    kategorieId: zeile.kategorie_id,
+    // Fehlende Einbettung -> leerer Name statt Absturz. `?.` faengt sowohl
+    // null (Policy liess die Kategoriezeile nicht durch) als auch ein
+    // fehlendes Feld ab; ein Artikel ohne lesbaren Kategorienamen ist eine
+    // Anzeigefrage, kein Fehler, den die Datenschicht werfen muesste.
+    kategorieName: zeile.kategorie?.bezeichnung ?? '',
+    gebindeGroesse: zeile.gebinde_groesse,
+    mindestbestand: zeile.mindestbestand,
+    zielbestand: zeile.zielbestand,
+    aktiv: zeile.aktiv,
+  }
+}
+
+/**
+ * Alle Artikel, alphabetisch nach Bezeichnung — wie am Tresen gesucht wird.
+ *
+ * Policy artikel_lesen laesst jede Rolle mit gueltigem, aktivem Profil lesen
+ * (nicht ausgeschrieben hier, siehe 20260903010000_stammdaten.sql); die
+ * gesperrte Spalte bleibt trotzdem aussen vor, weil sie nicht in der
+ * Spaltenliste steht.
+ */
+export async function ladeArtikel(client: Kassenclient): Promise<Artikel[]> {
+  const { data, error, status } = await client
+    .from('artikel')
+    .select(ARTIKEL_SPALTEN)
+    .order('bezeichnung')
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return (data ?? []).map((zeile) => zuArtikel(zeile as unknown as ArtikelZeile))
+}
+
+/**
+ * Die Zeile, wie public.einkaufspreise() sie liefert.
+ *
+ * `npm run types` erzeugt hierfuer `{ artikel_id: string; einkaufspreis_cent:
+ * number }` — OHNE `| null`, obwohl artikel.einkaufspreis_cent nullbar ist
+ * und "unbekannt" bedeutet (F-62). Der Typgenerator leitet Nullbarkeit aus
+ * `returns table (...)` nicht ab; er sieht nur den deklarierten Skalartyp.
+ * Diese Schnittstelle behandelt den Wert deshalb ausdruecklich als
+ * `number | null` und verlaesst sich nicht auf den erzeugten (luegenden)
+ * Typ.
+ */
+interface EinkaufspreisZeile {
+  artikel_id: string
+  einkaufspreis_cent: number | null
+}
+
+/**
+ * Einstandspreise je Artikel, als Map fuer schnellen Zugriff aus der Liste.
+ *
+ * Ruft die RPC ohne Argumente auf — sie kennt den Aufrufer ueber die
+ * Sitzung, nicht ueber einen Parameter. Der Aufruf ist NUR fuer Verwalter
+ * gedacht (die Artikelseite liegt hinter RequireRolle('verwalter')); ein
+ * Benutzer bekaeme SK002. Dieser Fall wird bewusst NICHT abgefangen: kein
+ * catch {}, keine stille leere Map. Scheitert der Aufruf, geht der AppError
+ * unveraendert nach oben — "nie stilles Scheitern" (CLAUDE.md).
+ *
+ * `null` in der Map heisst UNBEKANNT (noch kein Wareneingang gebucht), `0`
+ * heisst KOSTENLOS (das Freigetraenk fuer Helfer). Wer beide gleichsetzt,
+ * haengt den Rohertrag (F-62) am Vollpreis. Die Schleife unten setzt den Wert
+ * deshalb bewusst so, wie er ankommt, statt ihn ueber `??` auf 0 zu ziehen.
+ */
+export async function ladeEinkaufspreise(client: Kassenclient): Promise<Map<string, number | null>> {
+  const { data, error, status } = await client.rpc('einkaufspreise')
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const ergebnis = new Map<string, number | null>()
+  const zeilen = (data ?? []) as unknown as EinkaufspreisZeile[]
+  for (const zeile of zeilen) {
+    ergebnis.set(zeile.artikel_id, zeile.einkaufspreis_cent)
+  }
+  return ergebnis
+}
+
+interface PreisstandZeile {
+  preis_cent: number
+  gueltig_ab: string
+}
+
+function zuPreisstand(zeile: PreisstandZeile): Preisstand {
+  return { preisCent: zeile.preis_cent, gueltigAb: zeile.gueltig_ab }
+}
+
+/**
+ * Die vollstaendige Preishistorie eines Artikels, neuester Stand zuerst.
+ *
+ * OHNE Filter auf die Standardliste: der Index
+ * preisliste_position_artikel_id_idx ist laut seinem Kommentar in
+ * 20260903020000_preislisten.sql ausdruecklich "fuer die Gegenrichtung: alle
+ * Preisstaende eines Artikels ueber alle Listen" angelegt. artikel_speichern
+ * haengt ohnehin nur an die Standardliste an (Sonderlisten haben in dieser
+ * Etappe keine Pflegemaske), sodass diese Abfrage in der Praxis genau die
+ * Historie EINER Liste zeigt, ohne dass ein zusaetzlicher Filter noetig
+ * waere.
+ *
+ * Policy preisliste_position_lesen laesst jede Rolle mit gueltigem Profil
+ * lesen (auch 'benutzer') — ein Preis von gestern ist kein schutzwuerdiges
+ * Datum, siehe deren Kommentar.
+ */
+export async function ladePreishistorie(
+  client: Kassenclient,
+  artikelId: string,
+): Promise<Preisstand[]> {
+  const { data, error, status } = await client
+    .from('preisliste_position')
+    .select('preis_cent, gueltig_ab')
+    .eq('artikel_id', artikelId)
+    .order('gueltig_ab', { ascending: false })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return (data ?? []).map((zeile) => zuPreisstand(zeile as unknown as PreisstandZeile))
+}
+
+/**
+ * Der erzeugte Args-Typ von artikel_speichern (Database['public']['Functions']
+ * ['artikel_speichern']['Args']) kennt bei p_groesse, p_einkaufspreis_cent
+ * und p_preis_cent nur `T | undefined` — obwohl alle drei in
+ * 20260904040000_rpc_stammdaten.sql `default null` tragen und die Funktion
+ * ein ausdrueckliches NULL fachlich auswertet: bei p_preis_cent heisst NULL
+ * "Verkaufspreis nicht anfassen", bei p_einkaufspreis_cent heisst NULL
+ * "Einstandspreis auf unbekannt setzen" (siehe speichereArtikel unten).
+ * Derselbe Mangel wie beim Rueckgabetyp von einkaufspreise(): der
+ * Typgenerator leitet Nullbarkeit aus SQL-Parameterdeklarationen nicht ab.
+ *
+ * Eigener Typ MIT `| null` statt eines `?? undefined` an der Aufrufstelle:
+ * Ein `?? undefined` wuerde zwar hier zufaellig dasselbe Ergebnis liefern
+ * (der SQL-Default ist ebenfalls NULL), verwischte aber den fachlichen
+ * Unterschied zwischen "Feld nicht angegeben" und "Feld ausdruecklich auf
+ * null gesetzt" strukturell im Code — genau die Bequemlichkeit, vor der der
+ * Umsetzungsplan warnt. Der Cast unten ist deshalb eine bewusste Korrektur
+ * eines zu engen generierten Typs, keine Umgehung einer echten Diskrepanz.
+ */
+interface ArtikelSpeichernArgs {
+  p_artikel_id: string
+  p_bezeichnung: string
+  p_kategorie_id: string
+  p_groesse: string | null
+  p_gebinde_groesse: number
+  p_einkaufspreis_cent: number | null
+  p_mindestbestand: number
+  p_zielbestand: number
+  p_aktiv: boolean
+  p_preis_cent: number | null
+}
+
+interface ArtikelSpeichernAntwort {
+  artikel_id: string
+  preis_angehaengt: boolean
+}
+
+/**
+ * Artikel anlegen oder aendern, ueber die RPC artikel_speichern.
+ *
+ * SCHICKT IMMER DEN VOLLSTAENDIGEN SATZ — nie eine Teilmenge der Felder.
+ * Grund: artikel_speichern behandelt die beiden Preisfelder verschieden, und
+ * das ist Absicht (Aufgabe 4):
+ *   - p_preis_cent => null bedeutet "Verkaufspreis nicht anfassen"; es
+ *     entsteht kein neuer Preisstand.
+ *   - p_einkaufspreis_cent => null UEBERSCHREIBT einen vorhandenen
+ *     Einstandspreis mit NULL. Die Spalte ist "nullbar: unbekannt" (F-62);
+ *     NULL zu setzen ist eine zulaessige fachliche Aussage ("ich kenne ihn
+ *     nicht mehr"), kein Versehen.
+ * Eine spaetere Bequemlichkeitsfunktion, die nur ein oder zwei Felder
+ * aendert (etwa "nur den Mindestbestand speichern"), loeschte damit still
+ * den Einstandspreis — und das fiele erst in der Rohertragsauswertung auf,
+ * weit weg von der Ursache. speichereArtikel nimmt deshalb bewusst das
+ * VOLLSTAENDIGE Formular entgegen, keine Teilmenge davon.
+ *
+ * DIE KENNUNG KOMMT VOM AUFRUFER. `eingabe.id` wird unveraendert als
+ * p_artikel_id durchgereicht; diese Funktion ruft `crypto.randomUUID()`
+ * NICHT selbst auf. Der Aufrufer erzeugt sie beim OEFFNEN des Formulars
+ * (nicht beim Speichern) — nur so trifft ein Wiederholungsversuch (Klick,
+ * Netzfehler, erneuter Klick) denselben Artikel, statt ueber `on conflict
+ * (id) do update` in der RPC einen zweiten anzulegen.
+ */
+export async function speichereArtikel(
+  client: Kassenclient,
+  eingabe: {
+    id: string
+    bezeichnung: string
+    groesse: string | null
+    kategorieId: string
+    gebindeGroesse: number
+    einkaufspreisCent: number | null
+    mindestbestand: number
+    zielbestand: number
+    aktiv: boolean
+    preisCent: number | null
+  },
+): Promise<{ preisAngehaengt: boolean }> {
+  const args: ArtikelSpeichernArgs = {
+    p_artikel_id: eingabe.id,
+    p_bezeichnung: eingabe.bezeichnung,
+    p_kategorie_id: eingabe.kategorieId,
+    p_groesse: eingabe.groesse,
+    p_gebinde_groesse: eingabe.gebindeGroesse,
+    p_einkaufspreis_cent: eingabe.einkaufspreisCent,
+    p_mindestbestand: eingabe.mindestbestand,
+    p_zielbestand: eingabe.zielbestand,
+    p_aktiv: eingabe.aktiv,
+    p_preis_cent: eingabe.preisCent,
+  }
+
+  const { data, error, status } = await client.rpc(
+    'artikel_speichern',
+    args as unknown as Database['public']['Functions']['artikel_speichern']['Args'],
+  )
+
+  // SK-Fehler (SK001, SK002, SK014, SK020) werden NICHT uebersetzt: zuAppError
+  // reicht jede Meldung mit SK-Code unveraendert durch (EIGENE_FEHLERKLASSE in
+  // src/lib/errors.ts). Die Datenbank formuliert dort bereits am Tresen
+  // verstaendlich; eine zweite Uebersetzung waere ein zweiter Wortlaut, der
+  // beim ersten Umformulieren auseinanderliefe.
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const antwort = data as unknown as ArtikelSpeichernAntwort
+  return { preisAngehaengt: antwort.preis_angehaengt }
+}
+
+/**
+ * Artikel loeschen, ueber die RPC artikel_loeschen.
+ *
+ * KEINE Fehleruebersetzung hier, anders als loescheKategorie/loescheLieferant:
+ * Die Faelle SK071 (Artikel unbekannt) und SK072 (bereits verkauft oder
+ * gebucht) formuliert die Datenbank bereits als deutschen, am Tresen
+ * verstaendlichen Satz — SK072 nennt sogar die Alternative
+ * ("... kann nicht geloescht, aber deaktiviert werden."). zuAppError reicht
+ * beide unveraendert durch (SK-Praefix, siehe speichereArtikel oben). Eine
+ * eigene Uebersetzung an dieser Stelle wuerde nur einen zweiten Wortlaut
+ * erzeugen, der bei einer spaeteren Umformulierung der Datenbankmeldung
+ * stumm auseinanderliefe.
+ */
+export async function loescheArtikel(client: Kassenclient, id: string): Promise<void> {
+  const { error, status } = await client.rpc('artikel_loeschen', { p_artikel_id: id })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+}

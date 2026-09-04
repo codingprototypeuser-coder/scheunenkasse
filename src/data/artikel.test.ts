@@ -1,0 +1,488 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Kassenclient } from '../lib/supabase'
+import {
+  ladeArtikel,
+  ladeEinkaufspreise,
+  ladePreishistorie,
+  loescheArtikel,
+  speichereArtikel,
+} from './artikel'
+import { AppError } from '../lib/errors'
+
+const ARTIKEL_ID = '55555555-5555-4555-8555-555555555555'
+const KATEGORIE_ID = '66666666-6666-4666-8666-666666666666'
+
+const ARTIKEL_ZEILE = {
+  id: ARTIKEL_ID,
+  bezeichnung: 'Pils',
+  groesse: '0,5 l',
+  kategorie_id: KATEGORIE_ID,
+  gebinde_groesse: 20,
+  mindestbestand: 10,
+  zielbestand: 40,
+  aktiv: true,
+  kategorie: { bezeichnung: 'Bier' },
+}
+
+/** Exakte Spaltenliste aus dem Auftrag — ein select('*') faellt hier sofort auf. */
+const SPALTEN =
+  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,kategorie(bezeichnung)'
+
+interface Antwort {
+  data: unknown
+  error: unknown
+  status: number
+}
+
+/**
+ * Aufzeichnender Ersatz fuer den Supabase-Client, im Aufbau wie
+ * src/data/kategorie.test.ts. Zusaetzlich zu from()/select()/eq()/order()
+ * zeichnet er rpc(fn, args) auf — artikel.ts spricht fuer drei seiner fuenf
+ * Funktionen ausschliesslich ueber RPC, nicht ueber PostgREST-Tabellenzugriff
+ * (siehe Kopfkommentar von artikel.ts: einkaufspreis_cent traegt kein
+ * Leserecht, und Anlegen/Aendern/Loeschen laufen durch security-definer-
+ * Funktionen).
+ */
+function fakeClient(antwort: Antwort) {
+  const protokoll: {
+    tabelle?: string
+    selectSpalten?: string
+    eqAufrufe: Array<[string, unknown]>
+    orderAufrufe: Array<[string, { ascending?: boolean } | undefined]>
+    rpcName?: string
+    rpcArgs?: unknown
+  } = { eqAufrufe: [], orderAufrufe: [] }
+
+  function bauer() {
+    const objekt = {
+      eq(spalte: string, wert: unknown) {
+        protokoll.eqAufrufe.push([spalte, wert])
+        return objekt
+      },
+      order(spalte: string, optionen?: { ascending?: boolean }) {
+        protokoll.orderAufrufe.push([spalte, optionen])
+        return objekt
+      },
+      then(resolve: (wert: Antwort) => unknown, reject: (grund: unknown) => unknown) {
+        return Promise.resolve(antwort).then(resolve, reject)
+      },
+    }
+    return objekt
+  }
+
+  const client = {
+    from(tabelle: string) {
+      protokoll.tabelle = tabelle
+      return {
+        select(spalten: string) {
+          protokoll.selectSpalten = spalten
+          return bauer()
+        },
+      }
+    },
+    rpc(fn: string, args?: unknown) {
+      protokoll.rpcName = fn
+      protokoll.rpcArgs = args
+      return Promise.resolve(antwort)
+    },
+  }
+
+  // Die einzige Zusicherung im gesamten Testlauf, wie in nutzerProfil.test.ts
+  // begruendet: ein strukturell passender Ersatztyp fuer PostgrestFilterBuilder
+  // triebe TypeScript in TS2589.
+  return { client: client as unknown as Kassenclient, protokoll }
+}
+
+describe('ladeArtikel', () => {
+  it('liefert Artikel in Domaenenform und faltet die Kategorie-Einbettung zu kategorieName', async () => {
+    const { client, protokoll } = fakeClient({ data: [ARTIKEL_ZEILE], error: null, status: 200 })
+
+    const ergebnis = await ladeArtikel(client)
+
+    expect(ergebnis).toEqual([
+      {
+        id: ARTIKEL_ID,
+        bezeichnung: 'Pils',
+        groesse: '0,5 l',
+        kategorieId: KATEGORIE_ID,
+        kategorieName: 'Bier',
+        gebindeGroesse: 20,
+        mindestbestand: 10,
+        zielbestand: 40,
+        aktiv: true,
+      },
+    ])
+
+    expect(protokoll.tabelle).toBe('artikel')
+    // Die Falle aus dem Nachtrag: einkaufspreis_cent darf hier NIRGENDS
+    // auftauchen, auch nicht in der Spaltenliste — sonst 42501, auch fuer
+    // eine Verwalterin.
+    expect(protokoll.selectSpalten).toBe(SPALTEN)
+    expect(protokoll.selectSpalten).not.toMatch(/einkaufspreis/)
+    expect(protokoll.orderAufrufe).toEqual([['bezeichnung', undefined]])
+  })
+
+  it('ergibt einen leeren Kategorienamen statt eines Absturzes, wenn die Einbettung fehlt', async () => {
+    const { client } = fakeClient({
+      data: [{ ...ARTIKEL_ZEILE, kategorie: null }],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeArtikel(client)
+
+    expect(ergebnis[0]?.kategorieName).toBe('')
+  })
+
+  it('liefert eine leere Liste ohne zu werfen, wenn kein Artikel existiert', async () => {
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    await expect(ladeArtikel(client)).resolves.toEqual([])
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for table artikel', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladeArtikel(client).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+})
+
+describe('ladeEinkaufspreise', () => {
+  it('uebersetzt die RPC-Zeilen in eine Map und unterscheidet unbekannt (null) von kostenlos (0)', async () => {
+    const { client, protokoll } = fakeClient({
+      data: [
+        { artikel_id: 'a1', einkaufspreis_cent: 150 },
+        { artikel_id: 'a2', einkaufspreis_cent: null },
+        { artikel_id: 'a3', einkaufspreis_cent: 0 },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeEinkaufspreise(client)
+
+    // Kein reines Durchreichen (M6): null bleibt null (unbekannt), 0 bleibt 0
+    // (kostenlos) — wer eines fuer das andere haelt, haengt den Rohertrag
+    // (F-62) am Vollpreis.
+    expect(ergebnis.get('a1')).toBe(150)
+    expect(ergebnis.get('a2')).toBeNull()
+    expect(ergebnis.get('a3')).toBe(0)
+    expect(ergebnis.size).toBe(3)
+
+    expect(protokoll.rpcName).toBe('einkaufspreise')
+    expect(protokoll.rpcArgs).toBeUndefined()
+  })
+
+  it('liefert eine leere Map ohne zu werfen, wenn kein Artikel existiert', async () => {
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    const ergebnis = await ladeEinkaufspreise(client)
+
+    expect(ergebnis.size).toBe(0)
+  })
+
+  it('reicht SK002 unveraendert weiter, statt sie fuer einen Benutzer zu verschlucken', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'Einstandspreise sind Verwaltersache.', code: 'SK002' },
+      status: 400,
+    })
+
+    const fehler = await ladeEinkaufspreise(client).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe('Einstandspreise sind Verwaltersache.')
+    expect((fehler as AppError).code).toBe('SK002')
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for function einkaufspreise', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladeEinkaufspreise(client).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+    expect((fehler as AppError).message).not.toBe('Einstandspreise sind Verwaltersache.')
+  })
+})
+
+describe('ladePreishistorie', () => {
+  it('liefert die Preisstaende des Artikels, wie von der Datenbank geliefert', async () => {
+    const { client, protokoll } = fakeClient({
+      data: [
+        { preis_cent: 350, gueltig_ab: '2026-09-01T18:00:00+02:00' },
+        { preis_cent: 300, gueltig_ab: '2026-01-01T00:00:00+01:00' },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladePreishistorie(client, ARTIKEL_ID)
+
+    expect(ergebnis).toEqual([
+      { preisCent: 350, gueltigAb: '2026-09-01T18:00:00+02:00' },
+      { preisCent: 300, gueltigAb: '2026-01-01T00:00:00+01:00' },
+    ])
+
+    expect(protokoll.tabelle).toBe('preisliste_position')
+    expect(protokoll.selectSpalten).toBe('preis_cent, gueltig_ab')
+    expect(protokoll.eqAufrufe).toEqual([['artikel_id', ARTIKEL_ID]])
+    // Der aktuelle Stand zuoberst (Aufgabe 15 zeigt ihn absteigend) — die
+    // Sortierung gehoert in die Datenschicht, wie bei ladeKategorien.
+    expect(protokoll.orderAufrufe).toEqual([['gueltig_ab', { ascending: false }]])
+  })
+
+  it('liefert eine leere Liste ohne zu werfen, wenn kein Preisstand existiert', async () => {
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    await expect(ladePreishistorie(client, ARTIKEL_ID)).resolves.toEqual([])
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for table preisliste_position', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladePreishistorie(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+})
+
+describe('speichereArtikel', () => {
+  const EINGABE_VOLLSTAENDIG = {
+    id: ARTIKEL_ID,
+    bezeichnung: 'Pils',
+    groesse: '0,5 l',
+    kategorieId: KATEGORIE_ID,
+    gebindeGroesse: 24,
+    einkaufspreisCent: 80,
+    mindestbestand: 5,
+    zielbestand: 20,
+    aktiv: false,
+    preisCent: 350,
+  }
+
+  it('ordnet jedes Feld einzeln dem passenden RPC-Parameter zu', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, preis_angehaengt: true },
+      error: null,
+      status: 200,
+    })
+
+    await speichereArtikel(client, EINGABE_VOLLSTAENDIG)
+
+    expect(protokoll.rpcName).toBe('artikel_speichern')
+    // Kein toMatchObject: jedes Feld einzeln und vollstaendig, sonst faellt
+    // eine Vertauschung von preisCent und einkaufspreisCent (beide number,
+    // beide an benachbarter Stelle im Formular) nicht auf.
+    expect(protokoll.rpcArgs).toEqual({
+      p_artikel_id: ARTIKEL_ID,
+      p_bezeichnung: 'Pils',
+      p_kategorie_id: KATEGORIE_ID,
+      p_groesse: '0,5 l',
+      p_gebinde_groesse: 24,
+      p_einkaufspreis_cent: 80,
+      p_mindestbestand: 5,
+      p_zielbestand: 20,
+      p_aktiv: false,
+      p_preis_cent: 350,
+    })
+  })
+
+  it('schickt fuer Groesse, Einkaufspreis und Preis ausdruecklich null statt die Felder wegzulassen', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, preis_angehaengt: false },
+      error: null,
+      status: 200,
+    })
+
+    await speichereArtikel(client, {
+      ...EINGABE_VOLLSTAENDIG,
+      groesse: null,
+      einkaufspreisCent: null,
+      preisCent: null,
+    })
+
+    const args = protokoll.rpcArgs as Record<string, unknown>
+    // hasOwnProperty statt nur toEqual: toEqual haette ein weggelassenes
+    // (undefined) Feld nicht von einem ausdruecklich auf null gesetzten
+    // unterschieden, wenn die Erwartung selbst kein Objektliteral waere. Die
+    // ausdrueckliche Pruefung macht die Zusicherung robust gegen genau die
+    // Bequemlichkeitsaenderung, vor der der Auftrag warnt: eine
+    // "Optimierung", die null in undefined uebersetzt und beim Uebertragen
+    // stillschweigend verschwinden laesst — bei p_einkaufspreis_cent waere
+    // das der stille Verlust eines vorhandenen Einstandspreises.
+    for (const feld of ['p_groesse', 'p_einkaufspreis_cent', 'p_preis_cent']) {
+      expect(Object.prototype.hasOwnProperty.call(args, feld)).toBe(true)
+      expect(args[feld]).toBeNull()
+    }
+    expect(protokoll.rpcArgs).toEqual({
+      p_artikel_id: ARTIKEL_ID,
+      p_bezeichnung: 'Pils',
+      p_kategorie_id: KATEGORIE_ID,
+      p_groesse: null,
+      p_gebinde_groesse: 24,
+      p_einkaufspreis_cent: null,
+      p_mindestbestand: 5,
+      p_zielbestand: 20,
+      p_aktiv: false,
+      p_preis_cent: null,
+    })
+  })
+
+  it('reicht preis_angehaengt=true unveraendert durch', async () => {
+    const { client } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, preis_angehaengt: true },
+      error: null,
+      status: 200,
+    })
+
+    await expect(speichereArtikel(client, EINGABE_VOLLSTAENDIG)).resolves.toEqual({
+      preisAngehaengt: true,
+    })
+  })
+
+  it('reicht preis_angehaengt=false unveraendert durch', async () => {
+    const { client } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, preis_angehaengt: false },
+      error: null,
+      status: 200,
+    })
+
+    await expect(speichereArtikel(client, EINGABE_VOLLSTAENDIG)).resolves.toEqual({
+      preisAngehaengt: false,
+    })
+  })
+
+  it('erzeugt selbst keine Kennung', async () => {
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    const { client } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, preis_angehaengt: false },
+      error: null,
+      status: 200,
+    })
+
+    await speichereArtikel(client, EINGABE_VOLLSTAENDIG)
+
+    expect(spion).not.toHaveBeenCalled()
+    spion.mockRestore()
+  })
+
+  it('reicht SK020 (keine Standardpreisliste) unveraendert weiter', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message:
+          'Es ist keine Standardpreisliste hinterlegt. Ohne sie kann kein Preis gesetzt werden.',
+        code: 'SK020',
+      },
+      status: 400,
+    })
+
+    const fehler = await speichereArtikel(client, EINGABE_VOLLSTAENDIG).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Es ist keine Standardpreisliste hinterlegt. Ohne sie kann kein Preis gesetzt werden.',
+    )
+    expect((fehler as AppError).code).toBe('SK020')
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for function artikel_speichern', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await speichereArtikel(client, EINGABE_VOLLSTAENDIG).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+})
+
+describe('loescheArtikel', () => {
+  it('ruft artikel_loeschen mit der Kennung auf und wirft nicht bei Erfolg', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, geloescht: true },
+      error: null,
+      status: 200,
+    })
+
+    await expect(loescheArtikel(client, ARTIKEL_ID)).resolves.toBeUndefined()
+
+    expect(protokoll.rpcName).toBe('artikel_loeschen')
+    expect(protokoll.rpcArgs).toEqual({ p_artikel_id: ARTIKEL_ID })
+  })
+
+  it('reicht SK072 unveraendert weiter (bereits verkauft oder gebucht)', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message:
+          'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.',
+        code: 'SK072',
+      },
+      status: 400,
+    })
+
+    const fehler = await loescheArtikel(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.',
+    )
+    expect((fehler as AppError).code).toBe('SK072')
+  })
+
+  it('reicht SK071 unveraendert weiter (Artikel unbekannt)', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message: 'Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.',
+        code: 'SK071',
+      },
+      status: 400,
+    })
+
+    const fehler = await loescheArtikel(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.',
+    )
+    expect((fehler as AppError).code).toBe('SK071')
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler, ohne den SK072-Wortlaut zu zeigen', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for function artikel_loeschen', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await loescheArtikel(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+    expect((fehler as AppError).message).not.toBe(
+      'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.',
+    )
+  })
+})
