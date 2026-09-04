@@ -594,8 +594,23 @@ export function Artikel({ client }: { client: Kassenclient }) {
     try {
       // Der VOLLSTAENDIGE Satz, nie eine Teilmenge — siehe den Kopfkommentar
       // von speichereArtikel.
+      //
+      // DER MODUS HAENGT AM ENTWURF und nicht an einem eigenen Zustand:
+      // entwurf.original ist der Artikel, wie er in der Datenbank stand, und
+      // null genau dann, wenn das Formular ueber "Anlegen" geoeffnet wurde
+      // (siehe interface Entwurf). Zwei Wahrheiten ueber denselben Umstand —
+      // ein zusaetzliches `modus`-Feld daneben — liefen beim ersten
+      // Auseinanderlaufen still in den falschen Zweig der RPC. Derselbe
+      // Ausdruck entscheidet ein paar Zeilen tiefer, ob der Loeschknopf
+      // ueberhaupt dasteht.
+      //
+      // Im Bearbeitungsmodus antwortet artikel_speichern mit SK071, wenn ein
+      // zweites Geraet den Artikel inzwischen geloescht hat. Die Seite
+      // verzweigt darueber NICHT: Der Satz kommt als message durch die
+      // Datenschicht und landet unveraendert im Kasten unten.
       await speichereArtikel(client, {
         id: entwurf.id,
+        bearbeitung: entwurf.original !== null,
         bezeichnung,
         groesse: groesse === '' ? null : groesse,
         kategorieId: entwurf.kategorieId,

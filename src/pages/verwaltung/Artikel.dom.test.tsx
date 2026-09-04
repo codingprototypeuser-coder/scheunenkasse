@@ -91,6 +91,7 @@ const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
 const HISTORIE_SATZ = 'Preisänderungen werden angehängt; frühere Stände bleiben erhalten.'
 const SK072 =
   'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.'
+const SK071 = 'Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -467,6 +468,10 @@ describe('Artikel — Anlegen und Aendern', () => {
       mindestbestand: 10,
       zielbestand: 40,
       aktiv: true,
+      // Der Modus haengt am Entwurf und nicht an einem eigenen Zustand:
+      // entwurf.original === null heisst Anlegen. Hier ist das Formular ueber
+      // "Artikel anlegen" geoeffnet, also false.
+      bearbeitung: false,
       preisCent: 350,
     })
     // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck.
@@ -536,6 +541,12 @@ describe('Artikel — Anlegen und Aendern', () => {
       mindestbestand: 12,
       zielbestand: 40,
       aktiv: true,
+      // DIE ANDERE HAELFTE DES MODUS. Das Formular ist ueber "Pils 0,5 l
+      // bearbeiten" geoeffnet, entwurf.original ist also gesetzt. Ohne diese
+      // Zusicherung liefe der Bearbeitungsfall weiter als Anlegen in die RPC
+      // — und ein Artikel, den ein zweites Geraet inzwischen geloescht hat,
+      // entstuende beim Speichern still neu.
+      bearbeitung: true,
       preisCent: 350,
     })
   })
@@ -558,6 +569,35 @@ describe('Artikel — Anlegen und Aendern', () => {
       /Einen Artikel mit dieser Bezeichnung und Größe gibt es schon\./,
     )
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+  })
+
+  it('zeigt nach SK071 den Satz der Datenbank im Speicherkasten, ohne Nachlade-Knopf', async () => {
+    // DER FALL, WEGEN DESSEN ES p_bearbeitung GIBT: Ein zweites Geraet hat
+    // den Artikel geloescht, waehrend das Formular offen stand.
+    //
+    // Die Seite verzweigt NICHT ueber den Code (Schichtung): Der Satz kommt
+    // als message durch die Datenschicht und landet unveraendert im
+    // vorhandenen Speicherfehler-Kasten. Und dort steht kein „Liste neu
+    // laden" (Ruling R29/R52) — obwohl der Satz das Neuladen ausdruecklich
+    // nennt: Der Knopf raeumte das Formular ab und mit ihm die Kennung. Die
+    // Verwalterin schliesst selbst; das kostet einen Klick und keine Eingabe.
+    vi.mocked(speichereArtikel).mockRejectedValue(
+      new AppError(SK071, { klasse: 'dauerhaft', code: 'SK071' }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toContain(SK071)
+    expect(screen.queryByRole('button', { name: 'Liste neu laden' })).toBeNull()
+    // Und die Vorbedingung dazu, nicht bloss angenommen: Ohne bearbeitung =
+    // true haette die RPC diesen Fehler gar nicht geworfen, sondern den
+    // Artikel still neu angelegt.
+    expect(gespeicherteWerte()?.bearbeitung).toBe(true)
+    // Der Entwurf bleibt stehen — der Dialog ist noch da.
+    expect(screen.getByLabelText('Bezeichnung')).toBeTruthy()
   })
 
   it('oeffnet das leere Formular auch ueber „Neu“, wenn die Liste schon gefuellt ist', async () => {
