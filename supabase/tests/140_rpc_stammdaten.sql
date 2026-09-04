@@ -1228,9 +1228,9 @@ begin
 end
 $null_loeschen$;
 
--- null::uuid und nicht nacktes null: artikel_loeschen hat nur diese eine
+-- null::uuid und nicht nacktes null: artikel_loeschen hat heute nur diese eine
 -- Signatur, ein untypisiertes NULL waere hier trotzdem eine Vorlage fuer
--- 42P08, sobald jemand eine zweite anlegt.
+-- 42725 (ambiguous_function), sobald jemand eine zweite anlegt.
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'null_loeschen'), 'SK071',
   'eine FEHLENDE Kennung ebenso — seit 070 ohne eigenen Ast, ueber denselben not-found-Zweig des sperrenden select');
@@ -1448,6 +1448,24 @@ insert into tap (zeile) select is(
 -- Jeder artikel_speichern-Aufruf weiter oben in dieser Datei laesst
 -- p_bearbeitung weg und legt trotzdem an — eine Vorgabe true faerbte sie alle
 -- rot.
+--
+-- WAS HIER NICHT GEMESSEN WIRD, und das gehoert ausdruecklich hierher: dass
+-- das `for update` im Bearbeitungsmodus eine GLEICHZEITIGE Loeschung wirklich
+-- anhaelt. Nebenlaeufigkeit ist in einer db query-Sitzung nicht nachstellbar —
+-- es gibt genau eine Verbindung, und eine zweite Transaktion, die im selben
+-- Augenblick loescht, laesst sich von hier aus nicht oeffnen. Der Fall unten
+-- stellt den Wettlauf deshalb NACHEINANDER her: erst loeschen, dann
+-- bearbeiten. Dass die Sperre auch im echten Wettlauf traegt, folgt aus der
+-- Semantik von for update gegen das for key share eines
+-- Fremdschluessel-Inserts (Kopfkommentar von 20260904070000) und nicht aus
+-- einer Messung.
+--
+-- Und anders als bei artikel_loeschen steht hier KEINE Strukturzusicherung
+-- auf dem Rumpf. Dort belegt der Positionsvergleich eine REIHENFOLGE zwischen
+-- zwei Anweisungen, die sich sonst nirgends zeigt; hier waere nur die
+-- Anwesenheit von `for update` zu belegen, und dafuer ist der Verhaltensfall
+-- unten — SK071 auf einen geloeschten Artikel — die staerkere Probe: Er faellt
+-- auch bei einer Fassung, die zwar sperrt, aber das Ergebnis nicht auswertet.
 -- ---------------------------------------------------------------------------
 
 do $bearbeitung_anlegen$

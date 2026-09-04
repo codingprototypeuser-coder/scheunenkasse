@@ -57,7 +57,7 @@ fällt beim Löschen per Kaskade mit.
 
 ```
 artikel_speichern(
-  p_artikel_id          uuid,                       -- vom Client; unterscheidet Anlegen von Ändern
+  p_artikel_id          uuid,                       -- vom Client; trägt die Idempotenz
   p_bezeichnung         text,
   p_kategorie_id        uuid,
   p_groesse             text    default null,
