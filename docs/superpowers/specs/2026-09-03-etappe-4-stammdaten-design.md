@@ -66,7 +66,8 @@ artikel_speichern(
   p_mindestbestand      integer default 0,
   p_zielbestand         integer default 0,
   p_aktiv               boolean default true,
-  p_preis_cent          integer default null        -- nullbar: kein Verkaufspreis gesetzt
+  p_preis_cent          integer default null,       -- nullbar: kein Verkaufspreis gesetzt
+  p_bearbeitung         boolean default false       -- true verlangt die Zeile; sonst SK071
 ) returns jsonb
 ```
 
@@ -90,6 +91,34 @@ ob ein Preisstand angehängt wurde.
 **`p_preis_cent = null` heißt „Preis nicht anfassen", nicht „Preis entfernen".** Ein
 Entfernen gibt es nicht: Preise werden angehängt, und ein Artikel ohne Preis ist an der
 Kasse `SK021`. Wer einen Artikel aus dem Verkauf nehmen will, deaktiviert ihn.
+
+**Zwei Modi, weil `on conflict` sie nicht unterscheiden kann.** Für das Anlegen ist der
+`insert … on conflict (id) do update` genau richtig — dieselbe Client-Kennung zweimal
+ergibt eine Zeile, und daran hängt die Idempotenz des Wiederholungsversuchs. Beim
+**Bearbeiten** eines Artikels, den ein zweites Gerät inzwischen gelöscht hat, nimmt
+derselbe Aufruf jedoch den Einfügepfad: Der gelöschte Artikel entsteht still neu, mit
+frischer Bestandszeile 0 und neuem Preisstand. Der Unterschied liegt nicht in den Daten,
+sondern in der Absicht des Aufrufers, also trägt ihn ein Parameter und keine Heuristik
+(Nachlese zu Etappe 4, Migration `20260904090000`). `p_bearbeitung = false` ist der
+bisherige Vertrag; `true` verlangt die Zeile — gesperrt mit `select … for update`, damit
+eine gleichzeitige Löschung entweder vor uns fertig ist oder auf uns wartet — und
+antwortet sonst mit `SK071` und demselben Satz, den `artikel_loeschen` für einen
+verschwundenen Artikel wirft. Die Sperre ist zugleich die erste, die der Rumpf nimmt:
+Artikel vor Bestandszeile, dieselbe Reihenfolge wie überall sonst.
+
+Die Signaturänderung kam als `drop function` plus `create function` und nicht als
+`create or replace`: Postgres unterscheidet Funktionen an ihrer Parameterliste, ein
+`create or replace` mit einem zusätzlichen Parameter legt eine **zweite** Funktion an.
+PostgREST löst RPC-Aufrufe über die benannten Parameter auf, und weil jeder
+Zusatzparameter einen Vorgabewert trägt, passten dann beide Überladungen auf denselben
+Aufruf — die Antwort wäre `300 Multiple Choices` und die Pflegemaske spräche mit gar
+keiner Funktion mehr. `comment`, `revoke` und `grant` hängen an der Funktion und nicht am
+Namen und werden deshalb erneut gesetzt.
+
+Der Client sagt den Modus ausdrücklich: `speichereArtikel` führt `bearbeitung` als
+Pflichtfeld ohne Vorgabe, und `src/pages/verwaltung/Artikel.tsx` leitet ihn aus dem
+Entwurf ab (`entwurf.original !== null`) — derselbe Ausdruck, der auch entscheidet, ob
+der Löschknopf dasteht.
 
 ### `public.einkaufspreise()`
 
@@ -215,7 +244,7 @@ gesperrt" führen könnte.
 | `SK001` | Kein Profil, oder das Konto ist gesperrt (F-03) — bereits in der Spezifikation |
 | `SK002` | Rolle reicht nicht — bereits in der Spezifikation |
 | `SK070` | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Kennung — die Zählung ohne Vorgangskennung ebenso wie `artikel_speichern` ohne Artikelkennung (Ruling R44) |
-| `SK071` | Ein genannter Artikel ist unbekannt — auch der, den `artikel_loeschen` nicht findet |
+| `SK071` | Ein genannter Artikel ist unbekannt — auch der, den `artikel_loeschen` nicht findet, und der bearbeitete, den ein anderes Gerät inzwischen gelöscht hat |
 | `SK072` | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 
 Die Spezifikation wird um `SK070` bis `SK072` ergänzt, sobald sie stehen.
