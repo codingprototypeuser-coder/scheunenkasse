@@ -1,7 +1,8 @@
 # Spezifikation: Scheunenkasse
 
-Version 0.6 (verbindliche Anforderungsquelle)
-Stand: 03.09.2026
+Version 0.7 (verbindliche Anforderungsquelle)
+Stand: 04.09.2026
+Änderung 0.7: Datenmodell auf den Stand von Etappe 4 nachgezogen. Neu die Tabelle bestandskorrektur als Kopf einer Zählung — eine Korrektur trägt damit ihren Zählvorgang als Beleg, Schwund bleibt die einzige beleglose Bewegung. Der Unveränderlichkeitstrigger hat jetzt zwei ausgeschriebene Ausnahmen statt einer; dazu sein Wechsel auf security definer und die Grenze, dass die Löschausnahme am Preisstand entscheidet und nicht am Artikel. Fehlercodes SK070 bis SK072 für Stammdaten und Zählung aufgenommen (7.2).
 Änderung 0.6: Datenmodell auf den Stand von Etappe 3 nachgezogen — die dort getroffenen Entscheidungen stehen jetzt hier und nicht nur im Code (Abschnitt 7.1 bis 7.3). Neu: Fehlercodes als Vertrag zwischen Datenbank und Oberfläche (7.2), die Begründung zu den Bonnummernlücken in F-13 richtiggestellt, die Zusicherungen zu Zeiträumen, Vier-Augen-Prinzip, Stückelung und Handbuchungen aufgenommen.
 Änderung 0.5: Offene Punkte 1, 2, 3, 4, 6 und 7 entschieden. Bargeldvorgänge, Kasseneröffnung, Bonnummer, nachträgliche Bons und der Verkauf bei Nullbestand aufgenommen. Wechselgeld in Anfangs- und Restbestand getrennt (F-50/F-51), Storno in zwei Fälle geteilt (F-14), Einstandspreis am Bon eingefroren (F-21/F-62), Wiederholungsregel auf ein Minimalformat festgelegt (F-41). Architektur von Next.js auf Vite umgestellt (Abschnitt 6), Datenmodell in Abschnitt 7 auf den Umsetzungsstand gebracht.
 Änderung 0.4: Monatsabschluss und Inventurberichte mit Export (CSV, PDF) und direkter Druckfunktion (F-64 bis F-67, Datenmodell erweitert)
@@ -174,7 +175,8 @@ Tabellen in snake_case, deutsche Bezeichner ohne Umlaute. Bei Bons und anderen c
 | bon_position | bon_id, artikel_id, menge, einzelpreis_cent, einstandspreis_cent | Positionen mit historischem Verkaufs- **und** Einstandspreis (F-62) |
 | wareneingang | lieferant_id, nutzer_id, lieferdatum, summe_cent | Einkaufsbeleg |
 | wareneingang_position | wareneingang_id, artikel_id, anzahl_gebinde, gebinde_groesse, preis_je_gebinde_cent | Einkaufspositionen. Die Gebindegröße ist ein Schnappschuss, damit eine spätere Änderung am Artikel den Beleg nicht unnachvollziehbar macht (F-21) |
-| bestand_bewegung | artikel_id, menge, typ (verkauf, storno, wareneingang, korrektur, inventur, schwund), bon_id, wareneingang_id, inventur_id, nutzer_id, kommentar | Einzige Quelle des Bestands (F-31). Der Beleg steht als eigene Fremdschlüsselspalte je Art, nicht als typloser Verweis — nur so ist er prüfbar und verknüpfbar |
+| bestand_bewegung | artikel_id, menge, typ (verkauf, storno, wareneingang, korrektur, inventur, schwund), bon_id, wareneingang_id, inventur_id, bestandskorrektur_id, nutzer_id, kommentar | Einzige Quelle des Bestands (F-31). Der Beleg steht als eigene Fremdschlüsselspalte je Art, nicht als typloser Verweis — nur so ist er prüfbar und verknüpfbar |
+| bestandskorrektur | nutzer_id, kommentar | Kopf einer Zählung. Trägt die Idempotenz von `bestand_korrigieren`, so wie `bon` sie für `kassieren` trägt |
 | bargeld_bewegung | typ (einlage, entnahme, trinkgeld), betrag_cent, nutzer_id, kommentar, gebucht_am | Bargeldvorgänge ohne Warenbezug (F-17) |
 | kasseneroeffnung | nutzer_id, eroeffnet_am, wechselgeld_cent | Startpunkt der ersten Kassenperiode (F-55) |
 | kassenabschluss | nutzer_id, gegenzeichner_id, **gegengezeichnet_am**, zeitraum_von, zeitraum_bis, soll_cent, ist_cent, wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am | Abschluss und Tresorübergabe. Zwei Wechselgeldfelder, weil Soll und Übergabe verschiedene Zahlen brauchen (F-50, F-51) |
@@ -184,11 +186,17 @@ Tabellen in snake_case, deutsche Bezeichner ohne Umlaute. Bei Bons und anderen c
 | inventur | nutzer_id, gezaehlt_am, bemerkung | Kopf einer Inventur |
 | inventur_position | inventur_id, artikel_id, soll_menge, ist_menge, einkaufspreis_cent | Eigene Positionstabelle, weil ein Artikel ohne Differenz keine Bestandsbewegung erzeugt und im Bericht sonst fehlte (F-33, F-65) |
 
-Buchungstabellen erhalten keine Schreibrechte für angemeldete Nutzer und werden ausschließlich über die Datenbankfunktionen aus Abschnitt 6 geschrieben (N-13); artikel_bestand schreibt ausschließlich der Trigger aus F-31. Sie sind nach dem Schreiben unveränderlich; die einzige Ausnahme ist die nachträgliche Gegenzeichnung eines Kassenabschlusses (F-52).
+Buchungstabellen erhalten keine Schreibrechte für angemeldete Nutzer und werden ausschließlich über die Datenbankfunktionen aus Abschnitt 6 geschrieben (N-13); artikel_bestand schreibt ausschließlich der Trigger aus F-31. Sie sind nach dem Schreiben unveränderlich; es gibt genau zwei eng gefasste Ausnahmen, und sie stehen weiter unten.
 
-**Unveränderlich sind genau diese vierzehn Tabellen:** bargeld_bewegung, bestand_bewegung, bon, bon_position, inventur, inventur_position, kasseneroeffnung, kassenabschluss, kassenabschluss_korrektur, kassenabschluss_zaehlung, monatsabschluss, **preisliste_position**, wareneingang, wareneingang_position. Ein Trigger weist `update`, `delete` und `truncate` mit SK090 ab, und zwar **auch gegenüber dem Eigentümer** — also gegenüber den eigenen `security definer`-Funktionen, gegenüber künftigen Migrationen und gegenüber dem SQL-Editor des Dashboards. Die fehlenden Privilegien sperren nur den Client aus; gegen diese drei Fälle richtet eine Policy nichts aus, und der dritte ist der wahrscheinlichste.
+**Unveränderlich sind genau diese fünfzehn Tabellen:** bargeld_bewegung, bestand_bewegung, bestandskorrektur, bon, bon_position, inventur, inventur_position, kasseneroeffnung, kassenabschluss, kassenabschluss_korrektur, kassenabschluss_zaehlung, monatsabschluss, **preisliste_position**, wareneingang, wareneingang_position. Ein Trigger weist `update`, `delete` und `truncate` mit SK090 ab, und zwar **auch gegenüber dem Eigentümer** — also gegenüber den eigenen `security definer`-Funktionen, gegenüber künftigen Migrationen und gegenüber dem SQL-Editor des Dashboards. Die fehlenden Privilegien sperren nur den Client aus; gegen diese drei Fälle richtet eine Policy nichts aus, und der dritte ist der wahrscheinlichste.
 
 preisliste_position gehört dazu, obwohl sie fachlich Stammdaten sind: F-44 verlangt, dass eine Preisänderung angehängt und nicht überschrieben wird. **artikel_bestand gehört ausdrücklich nicht dazu** — ein Zähler, der sich nicht ändern darf, wäre keiner; seine Richtigkeit sichert stattdessen F-36.
+
+**Zwei Ausnahmen, beide eng gefasst und beide an den Daten entschieden statt daran, wer ruft.** Die erste ist die nachträgliche Gegenzeichnung eines Kassenabschlusses (F-52). Die zweite kommt aus Etappe 4: Ein **Preisstand darf gelöscht werden, wenn es zu seinem Artikel keine Zeile in bon_position, bestand_bewegung, wareneingang_position oder inventur_position gibt** (F-34). Alle vier Tabellen, nicht die naheliegenden zwei — inventur_position hält einen Artikel auch dann fest, wenn die Zählung stimmte und deshalb gar keine Bewegung entstand (F-65). `update` und `truncate` auf preisliste_position bleiben unbedingt gesperrt: „nie überschreiben" (F-44) ist eine andere Aussage als „nie löschen".
+
+Dafür läuft der Trigger **seit Etappe 4 als `security definer`**, vorher als `security invoker`. Die Löschausnahme liest vier Tabellen und muss die wahre Antwort bekommen; liefe sie mit den Rechten des Aufrufers, filterte dessen RLS die Zeilen weg, und ein gebuchter Artikel sähe für einen Benutzer unberührt aus. Der Wechsel ist eine reine Verschärfung, weil keine Migration `force row level security` setzt — es war vorher also nichts zu, das jetzt offen wäre.
+
+Die Ausnahme entscheidet **am Preisstand**, nicht am Löschvorgang des Artikels. Damit lässt sich ein einzelner Preisstand eines nie gebuchten Artikels auch **direkt** löschen, ohne dass der Artikel mitgeht: Bei zwei Ständen (350, dann 400) ließe ein gezieltes Löschen des Standes 400 den Stand 350 stehen, und ein später nachgetragener Bon löste dann 350 auf. Das ist eine bewusst hingenommene Grenze und kein Versehen — sie ist eng: anon und authenticated haben auf preisliste_position kein `delete`-Recht, keine Datenbankfunktion löscht Preisstände, und preisliste_position.preisliste_id hängt weiter auf `on delete restrict`. Es bleiben ausschließlich Eigentümerwege: Dashboard, künftige Migration, eigene `security definer`-Funktion. Genau das ist der Preis dafür, dass die Ausnahme an den **Daten** hängt und nicht daran, wer ruft — und deshalb auch gegenüber dem Dashboard hält.
 
 ### 7.1 Zusicherungen, die die Datenbank durchsetzt
 
@@ -205,7 +213,7 @@ Diese Regeln stehen nicht in der Oberfläche, sondern als Bedingung, Index oder 
 
 - Bon, Positionen und Bestandsbewegungen entstehen **gemeinsam oder gar nicht** (N-04). Das prüfen aufgeschobene Bedingungstrigger beim Commit, nicht die Zusage der Funktion: Jeder Bon hat mindestens eine Position, und `summe_cent` ist die Summe seiner Positionen. Dasselbe gilt für den Wareneingang und für das Zählprotokoll eines Kassenabschlusses.
 - Ein Artikel steht höchstens einmal je Bon, je Wareneingang und je Inventur. Wird derselbe Artikel zweimal angetippt, erhöht sich die Menge (F-11).
-- Eine Bestandsbewegung trägt **genau einen** Beleg, und er passt zum Typ: Verkauf und Storno einen Bon, Wareneingang einen Wareneingang, Inventur eine Inventur; Korrektur und Schwund tragen keinen und verlangen dafür einen **Kommentar**. Die Richtung folgt dem Typ — ein Verkauf senkt den Bestand, ein Storno und ein Wareneingang erhöhen ihn, Schwund senkt ihn.
+- Eine Bestandsbewegung trägt **genau einen** Beleg, und er passt zum Typ: Verkauf und Storno einen Bon, Wareneingang einen Wareneingang, Inventur eine Inventur, Korrektur einen Zählvorgang. Eine **Korrektur** trägt seit Etappe 4 ihren Zählvorgang (`bestandskorrektur`) als Beleg; ihr Kommentar sitzt am Vorgang und gilt für alle seine Zeilen. **Schwund** bleibt die einzige beleglose Bewegung und ist dafür einzeln begründungspflichtig. Die Richtung folgt dem Typ — ein Verkauf senkt den Bestand, ein Storno und ein Wareneingang erhöhen ihn, Schwund senkt ihn.
 - Derselbe Beleg kann einen Artikel nur einmal bebuchen; die zweite Buchung scheitert an der Datenbank und nicht erst an der Idempotenz der Funktion.
 
 **Kasse**
@@ -245,9 +253,12 @@ Jede Ausnahme der Datenbank trägt einen deutschen, am Tresen verständlichen Sa
 | SK041 | Die gespeicherte Belegsumme passt nicht zu den Positionen |
 | SK050 | Der Ist-Bestand passt nicht zum Zählprotokoll (F-51) |
 | SK060 | Eine Inventur wurde ohne gezählte Position gespeichert |
+| SK070 | Die Zählung ist unbrauchbar: Form, Menge oder Artikelkennung |
+| SK071 | Ein genannter Artikel ist unbekannt |
+| SK072 | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 | SK090 | Diese Buchung ist unveränderlich (F-53, F-64) |
 
-Freie Nummern innerhalb einer Zehnergruppe sind für dieselbe Sachgruppe reserviert: SK00x Guards, SK01x Bon, SK02x Preise, SK03x Zeit, SK04x Einkauf, SK05x Kassenabschluss, SK06x Inventur, SK09x Unveränderlichkeit.
+Freie Nummern innerhalb einer Zehnergruppe sind für dieselbe Sachgruppe reserviert: SK00x Guards, SK01x Bon, SK02x Preise, SK03x Zeit, SK04x Einkauf, SK05x Kassenabschluss, SK06x Inventur, SK07x Stammdaten und Zählung, SK09x Unveränderlichkeit.
 
 ### 7.3 Der Buchungsvertrag `kassieren`
 
