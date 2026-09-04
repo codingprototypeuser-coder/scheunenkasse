@@ -16,11 +16,24 @@ import type { ReactNode } from 'react'
  * ganze Sinn des nativen Elements.
  *
  * Escape: Ein Browser loest auf einem modalen <dialog> zuerst ein
- * 'cancel'-Ereignis aus und schliesst danach selbst. Diese Komponente hoert
- * deshalb auf 'cancel', NICHT auf 'close': 'close' feuert auch beim
- * programmatischen Schliessen weiter unten in dieser Datei, und eine
- * Elternkomponente, die bei jedem 'close' `offen` auf false setzt, liefe mit
- * sich selbst im Kreis.
+ * 'cancel'-Ereignis aus und schliesst danach SELBST — es sei denn, jemand
+ * widerspricht mit preventDefault(). Genau darauf beruht das Prop
+ * `schliessbar` (Ruling R30): Solange es false ist, legt diese Komponente in
+ * 'cancel' ihr Veto ein und meldet nichts. Ein Aufrufer, der waehrend eines
+ * laufenden Schreibvorgangs nur den React-Zustand festhielte, wuerde das
+ * native Schliessen nicht aufhalten — das Attribut `open` fiele weg, `offen`
+ * bliebe true, und weil der Effekt unten an [offen] haengt, liefe er nie
+ * wieder: Der Dialog waere bis zum Neuladen der Seite unsichtbar.
+ *
+ * Das Veto ist aber KEINE Garantie. Browser setzen die Close-Watcher-Regel
+ * um: Ein zweites Escape ohne Nutzeraktivierung dazwischen schliesst
+ * trotzdem. Deshalb hoert diese Komponente ZUSAETZLICH auf 'close' und meldet
+ * dann — damit React der Wirklichkeit folgt statt ihr zu widersprechen. Der
+ * Kreis, den ein 'close'-Hoerer frueher bedeutet haette (die
+ * Elternkomponente setzt offen=false, die Aufraeumfunktion ruft close(), das
+ * feuert 'close', der Hoerer meldet es der Elternkomponente zurueck), ist
+ * durch die REIHENFOLGE in der Aufraeumfunktion ausgeschlossen: Dort gehen
+ * beide Hoerer ab, BEVOR close() laeuft.
  *
  * Fokus-Rueckgabe beim Schliessen (Ruling R14): `showModal()` merkt sich in
  * echten Browsern zwar selbst das zuvor fokussierte Element, aber dieser
@@ -40,11 +53,19 @@ import type { ReactNode } from 'react'
 export function Dialog({
   offen,
   titel,
+  schliessbar = true,
   onSchliessen,
   children,
 }: {
   offen: boolean
   titel: string
+  /**
+   * Ob der Nutzer den Dialog gerade schliessen darf. Vorgabe true. false
+   * heisst: Escape wird abgelehnt (Ruling R30) — gedacht fuer die Zeit, in
+   * der ein Schreibvorgang laeuft und dessen Ergebnis noch in diesem Dialog
+   * angezeigt werden soll.
+   */
+  schliessbar?: boolean
   onSchliessen: () => void
   children?: ReactNode
 }) {
@@ -60,8 +81,14 @@ export function Dialog({
   // Referenz lesen, damit eine bei jedem Rendern neu erzeugte Pfeilfunktion
   // beim Aufrufer den Effekt nicht unnoetig neu laufen laesst.
   const onSchliessenRef = useRef(onSchliessen)
+  // Ueber eine Referenz und nicht ueber die Abhaengigkeitsliste, aus
+  // demselben Grund: Der Effekt darf ausschliesslich an [offen] haengen.
+  // Liefe er bei jedem Wechsel von `schliessbar` erneut, wuerde er den
+  // Dialog aufraeumen und neu oeffnen — mitten im Speichern.
+  const schliessbarRef = useRef(schliessbar)
   useEffect(() => {
     onSchliessenRef.current = onSchliessen
+    schliessbarRef.current = schliessbar
   })
 
   useEffect(() => {
@@ -95,20 +122,50 @@ export function Dialog({
       ausloesendesElementRef.current?.focus()
     }
 
-    function beiAbbruch() {
-      // Auf dem Escape-Pfad hat der Browser die Rueckgabe zu diesem
-      // Zeitpunkt noch nicht selbst ausgefuehrt (das passiert erst, wenn er
-      // den Dialog nach diesem Ereignis schliesst) — der zusaetzliche Aufruf
-      // hier ist deshalb kein Doppelt-Schliessen, sondern greift einfach
-      // zuerst; ein anschliessender nativer Rueckgabeversuch auf dasselbe
-      // Element ist folgenlos.
+    // Ein Schliessvorgang wird GENAU EINMAL gemeldet. Im echten Browser
+    // feuert auf dem Escape-Pfad erst 'cancel' und danach 'close' (er
+    // schliesst selbst, wenn niemand widerspricht) — beide Hoerer unten
+    // wuerden ohne diese Marke nacheinander melden. In jsdom faellt das
+    // nicht auf, weil die Nachruestung in src/test/setupDom.ts nach 'cancel'
+    // NICHT selbst schliesst; im Browser schon. Die Marke gilt je
+    // Oeffnungsvorgang, weil sie mit dem Effekt neu entsteht.
+    let gemeldet = false
+
+    function melde() {
+      if (gemeldet) return
+      gemeldet = true
+      // Auf dem Escape-Pfad hat der Browser die Fokus-Rueckgabe zu diesem
+      // Zeitpunkt noch nicht ausgefuehrt — der Aufruf hier greift einfach
+      // zuerst; ein anschliessender nativer Versuch auf dasselbe Element ist
+      // folgenlos (Ruling R14).
       fokusZurueckgeben()
       onSchliessenRef.current()
     }
 
+    function beiAbbruch(ereignis: Event) {
+      if (!schliessbarRef.current) {
+        // Der Plattformweg: Ohne preventDefault schliesst der Browser nach
+        // diesem Ereignis selbst. Kein Fokuswechsel und keine Meldung — es
+        // ist ja nichts geschehen.
+        ereignis.preventDefault()
+        return
+      }
+      melde()
+    }
+
+    function beiSchliessen() {
+      // Der Dialog ist zu, egal ob mit oder gegen das Veto. React muss dem
+      // folgen, sonst zeigt `offen` etwas an, das es nicht mehr gibt.
+      melde()
+    }
+
     element.addEventListener('cancel', beiAbbruch)
+    element.addEventListener('close', beiSchliessen)
     return () => {
       element.removeEventListener('cancel', beiAbbruch)
+      // VOR close() abmelden, sonst meldet der Hoerer der Elternkomponente
+      // gleich zurueck, was sie selbst ausgeloest hat.
+      element.removeEventListener('close', beiSchliessen)
       // Falls die Elternkomponente offen auf false setzt, ohne dass zuvor ein
       // 'cancel' den Dialog schon geschlossen hat (z. B. ein Speichern-Knopf
       // in den Kindern): den nativen Schliessvorgang trotzdem anstossen. Die

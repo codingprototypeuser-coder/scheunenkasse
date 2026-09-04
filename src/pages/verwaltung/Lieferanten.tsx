@@ -131,6 +131,15 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         </Knopf>
       </div>
 
+      {speicherFehler !== null && entwurf === null && (
+        // Der Dialog ist weg, der Satz nicht: Genau dieser Kasten macht den
+        // Pfad aus Ruling R30 sichtbar, auf dem ein Browser das Veto
+        // uebergangen hat, waehrend das Speichern noch lief.
+        <Hinweis art="fehler" titel="Der Lieferant wurde nicht gespeichert">
+          <p>{speicherFehler}</p>
+        </Hinweis>
+      )}
+
       {loeschFehler !== null && (
         <Hinweis
           art="fehler"
@@ -232,13 +241,15 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       <Dialog
         offen={entwurf !== null}
         titel={entwurf?.id === undefined ? 'Lieferant anlegen' : 'Lieferant bearbeiten'}
-        // Waehrend gespeichert wird, bleibt der Dialog stehen — auch bei
-        // Escape, das ueber das Ereignis 'cancel' hier ankommt. Sonst faende
-        // der Fehlersatz aus dem catch kein Element mehr, das ihn zeigt, und
-        // der Vorgang scheiterte still (CLAUDE.md: "Nie stilles Scheitern").
-        onSchliessen={() => {
-          if (!speichert) setEntwurf(null)
-        }}
+        // Solange gespeichert wird, legt der Dialog gegen Escape sein Veto
+        // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
+        // Element mehr, das ihn zeigt. Hier NICHT selbst blockieren: Setzt
+        // ein Browser das Schliessen wider das Veto durch, muss `entwurf`
+        // auf null gehen, sonst zeigte die Seite ein Formular an, das es
+        // nicht mehr gibt. Fuer diesen Fall faengt der Fehlerkasten oben auf
+        // der Seite den Satz auf.
+        schliessbar={!speichert}
+        onSchliessen={() => setEntwurf(null)}
       >
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">

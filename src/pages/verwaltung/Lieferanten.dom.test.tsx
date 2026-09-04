@@ -298,7 +298,12 @@ describe('Lieferanten — der Dialog waehrend des Speicherns', () => {
     await waitFor(() => expect(abbrechen.hasAttribute('disabled')).toBe(true))
     fireEvent.click(abbrechen)
 
-    document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    // Gemessen wird, was hier ehrlich messbar ist: dass der Dialog dem
+    // Abbruch WIDERSPRICHT. Ob der Browser dem folgt, kann jsdom nicht
+    // zeigen — Begruendung im gleichnamigen Fall der Kategorienmaske.
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+    expect(abbruch.defaultPrevented).toBe(true)
     expect(screen.getByRole('dialog')).toBeDefined()
 
     ablehnen?.(new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }))
@@ -306,6 +311,32 @@ describe('Lieferanten — der Dialog waehrend des Speicherns', () => {
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(/Diesen Namen gibt es schon\./)
     expect(screen.getByRole('button', { name: 'Abbrechen' }).hasAttribute('disabled')).toBe(false)
+  })
+  it('zeigt den Fehlersatz auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
+    // Das Sicherheitsnetz aus Ruling R30 — Begruendung im gleichnamigen Fall
+    // der Kategorienmaske.
+    let ablehnen: ((grund: unknown) => void) | undefined
+    vi.mocked(speichereLieferant).mockReturnValue(
+      new Promise((_, zurueckweisen) => {
+        ablehnen = zurueckweisen
+      }),
+    )
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // So, wie ein Browser wider das Veto schliesst: Das Element ist zu, und
+    // 'close' meldet es.
+    const dialogElement = document.querySelector('dialog')
+    dialogElement?.removeAttribute('open')
+    if (dialogElement !== null) fireEvent(dialogElement, new Event('close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    ablehnen?.(new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Diesen Namen gibt es schon\./)
   })
 })
 

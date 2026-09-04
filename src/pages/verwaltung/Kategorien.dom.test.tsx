@@ -274,9 +274,14 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
     await waitFor(() => expect(abbrechen.hasAttribute('disabled')).toBe(true))
     fireEvent.click(abbrechen)
 
-    // Und ueber Escape ebenso wenig: Ein Browser loest auf einem modalen
-    // <dialog> das Ereignis 'cancel' aus, an dem Dialog.tsx haengt.
-    document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    // Und ueber Escape ebenso wenig. Gemessen wird, was hier ehrlich messbar
+    // ist: dass der Dialog dem Abbruch WIDERSPRICHT. Ob der Browser dem
+    // folgt, kann jsdom nicht zeigen — die Nachruestung in
+    // src/test/setupDom.ts schliesst nach 'cancel' gar nicht erst selbst.
+    // Was passiert, wenn er NICHT folgt, steht im Test darunter.
+    const abbruch = new Event('cancel', { cancelable: true })
+    document.querySelector('dialog')?.dispatchEvent(abbruch)
+    expect(abbruch.defaultPrevented).toBe(true)
     expect(screen.getByRole('dialog')).toBeDefined()
 
     ablehnen?.(new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }))
@@ -285,6 +290,35 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
     expect(meldung.textContent).toMatch(/Diesen Namen gibt es schon\./)
     // Und danach wieder bedienbar.
     expect(screen.getByRole('button', { name: 'Abbrechen' }).hasAttribute('disabled')).toBe(false)
+  })
+  it('zeigt den Fehlersatz auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
+    // Das Sicherheitsnetz aus Ruling R30: Browser halten das Veto nicht
+    // absolut (ein zweites Escape ohne Nutzeraktivierung dazwischen
+    // schliesst trotzdem). Dann gibt es den Dialog nicht mehr, in dem der
+    // Satz stehen sollte — er gehoert dann auf die Seite. Ohne das waere
+    // genau hier wieder ein stiller Pfad.
+    let ablehnen: ((grund: unknown) => void) | undefined
+    vi.mocked(speichereKategorie).mockReturnValue(
+      new Promise((_, zurueckweisen) => {
+        ablehnen = zurueckweisen
+      }),
+    )
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // So, wie ein Browser wider das Veto schliesst: Das Element ist zu, und
+    // 'close' meldet es.
+    const dialogElement = document.querySelector('dialog')
+    dialogElement?.removeAttribute('open')
+    if (dialogElement !== null) fireEvent(dialogElement, new Event('close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    ablehnen?.(new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Diesen Namen gibt es schon\./)
   })
 })
 

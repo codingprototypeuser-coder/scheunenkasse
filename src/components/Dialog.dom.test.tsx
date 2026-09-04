@@ -96,3 +96,93 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(oeffnenKnopf)
   })
 })
+
+/**
+ * Ruling R30 — das Veto gegen das Schliessen.
+ *
+ * Was jsdom hier NICHT abbildet und was diese Tests deshalb NICHT belegen:
+ * Die Nachruestung in src/test/setupDom.ts schliesst nach einem 'cancel'
+ * nicht von selbst (sie sagt das ausdruecklich). Ein echter Browser tut
+ * genau das — er loest 'cancel' aus und schliesst danach SELBST, sofern
+ * niemand widerspricht. Messbar ist hier deshalb nur, ob der Dialog
+ * widerspricht (`defaultPrevented`), nicht, ob der Browser gehorcht. Der
+ * zweite Teil — was passiert, wenn er es nicht tut — steht in den Tests
+ * darunter, die das Schliessen wider Veto von Hand nachstellen.
+ */
+describe('Dialog — Veto gegen das Schliessen (R30)', () => {
+  it('widerspricht dem Abbruch, wenn schliessbar false ist', () => {
+    const onSchliessen = vi.fn()
+    const { container } = render(
+      <Dialog offen titel="Titel" schliessbar={false} onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    const dialogElement = container.querySelector('dialog')
+    const ereignis = new Event('cancel', { cancelable: true })
+    dialogElement?.dispatchEvent(ereignis)
+
+    // preventDefault ist der Plattformweg: Ohne ihn schliesst der Browser
+    // nach diesem Ereignis selbst, und der React-Zustand liefe der
+    // Wirklichkeit hinterher.
+    expect(ereignis.defaultPrevented).toBe(true)
+    expect(onSchliessen).not.toHaveBeenCalled()
+    expect(dialogElement?.hasAttribute('open')).toBe(true)
+  })
+
+  it('laesst den Abbruch in der Vorgabe durch', () => {
+    const onSchliessen = vi.fn()
+    const { container } = render(
+      <Dialog offen titel="Titel" onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    const ereignis = new Event('cancel', { cancelable: true })
+    container.querySelector('dialog')?.dispatchEvent(ereignis)
+
+    expect(ereignis.defaultPrevented).toBe(false)
+    expect(onSchliessen).toHaveBeenCalledTimes(1)
+  })
+
+  it('folgt einem Schliessen, das der Browser wider das Veto durchsetzt', () => {
+    // Browser halten das Veto nicht absolut: Ein zweites Escape ohne
+    // Nutzeraktivierung dazwischen schliesst trotzdem (Close-Watcher-Regel).
+    // Ohne diesen Hoerer bliebe `offen` true, waehrend das open-Attribut weg
+    // ist — der Effekt haengt an [offen] und liefe nie wieder, die Maske
+    // waere bis zum Neuladen der Seite unsichtbar.
+    const onSchliessen = vi.fn()
+    const { container } = render(
+      <Dialog offen titel="Titel" schliessbar={false} onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    const dialogElement = container.querySelector('dialog')
+    dialogElement?.removeAttribute('open')
+    dialogElement?.dispatchEvent(new Event('close'))
+
+    expect(onSchliessen).toHaveBeenCalledTimes(1)
+  })
+
+  it('meldet das Schliessen durch die Elternkomponente NICHT zurueck', () => {
+    // Sonst liefe die Komponente mit sich selbst im Kreis: Der Eltern setzt
+    // offen=false, die Aufraeumfunktion ruft close(), das loest 'close' aus,
+    // und der Hoerer meldete dem Eltern etwas, das er gerade selbst getan
+    // hat. Deshalb geht der Hoerer in der Aufraeumfunktion VOR close() ab.
+    const onSchliessen = vi.fn()
+    const { rerender } = render(
+      <Dialog offen titel="Titel" onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    rerender(
+      <Dialog offen={false} titel="Titel" onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    expect(onSchliessen).not.toHaveBeenCalled()
+  })
+})
