@@ -109,12 +109,37 @@ grant insert, select on einstand_admin to authenticated;
 
 insert into tap (zeile) select has_function('public', 'artikel_speichern',
   array['uuid', 'text', 'uuid', 'text', 'integer', 'integer', 'integer',
-        'integer', 'boolean', 'integer'],
-  'public.artikel_speichern existiert mit der geplanten Signatur');
+        'integer', 'boolean', 'integer', 'boolean'],
+  'public.artikel_speichern existiert mit der geplanten Signatur — elf Parameter, p_bearbeitung zuletzt');
 
 insert into tap (zeile) select has_function('public', 'einkaufspreise',
   array[]::text[],
   'public.einkaufspreise existiert ohne Parameter');
+
+-- GENAU EINE FUNKTION DIESES NAMENS — die Ueberladungsfalle.
+--
+-- 20260904090000 haengt artikel_speichern einen elften Parameter an. Ein
+-- `create or replace` haette dafuer NICHT die vorhandene Funktion ersetzt,
+-- sondern eine ZWEITE angelegt: Postgres unterscheidet Funktionen an ihrer
+-- Parameterliste. PostgREST loest RPC-Aufrufe ueber die BENANNTEN Parameter
+-- auf; weil beide Fassungen lauter Vorgabewerte tragen, passten dann beide
+-- auf denselben Aufruf, und die Antwort waere 300 Multiple Choices — die
+-- Pflegemaske spraeche mit gar keiner Funktion mehr. Deshalb steht in der
+-- Migration `drop function` mit der vollen alten Signatur.
+--
+-- EHRLICH GESAGT: Diese Zeile ist auch VOR der Migration gruen. Rot wird sie
+-- genau bei der falschen Umsetzung — das ist ihr ganzer Zweck.
+--
+-- Sie steht VOR den beiden Zusicherungen darunter, und das ist kein Zufall:
+-- prosecdef und proconfig sind Skalar-Subqueries auf proname allein. Bei zwei
+-- Ueberladungen braechen sie mit 21000 ("more than one row returned by a
+-- subquery") ab und rissen die ganze Datei mit — die Zaehlung soll zuerst
+-- sprechen und sagen, was los ist.
+insert into tap (zeile) select is(
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'artikel_speichern'),
+  1::bigint,
+  'es gibt GENAU EINE Funktion public.artikel_speichern — eine Ueberladung beantwortete PostgREST mit 300 Multiple Choices');
 
 insert into tap (zeile) select ok(
   (select p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -140,13 +165,13 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated',
-    'public.artikel_speichern(uuid,text,uuid,text,integer,integer,integer,integer,boolean,integer)',
+    'public.artikel_speichern(uuid,text,uuid,text,integer,integer,integer,integer,boolean,integer,boolean)',
     'EXECUTE'),
   'authenticated darf artikel_speichern aufrufen');
 
 insert into tap (zeile) select ok(
   not has_function_privilege('anon',
-    'public.artikel_speichern(uuid,text,uuid,text,integer,integer,integer,integer,boolean,integer)',
+    'public.artikel_speichern(uuid,text,uuid,text,integer,integer,integer,integer,boolean,integer,boolean)',
     'EXECUTE'),
   'anon nicht — Postgres vergibt execute per Vorgabe an PUBLIC, das revoke ist Pflicht');
 
@@ -935,6 +960,7 @@ insert into kennung values
   ('loeschen_eingang',   '22222222-2222-4222-8222-000000000063'),
   ('loeschen_inventur',  '22222222-2222-4222-8222-000000000064'),
   ('loeschen_admin',     '22222222-2222-4222-8222-000000000065'),
+  ('bearbeitung_weg',    '22222222-2222-4222-8222-000000000066'),
   ('loeschen_unbekannt', '22222222-2222-4222-8222-0000000000fe'),
   ('lieferant_loeschen', '33333333-3333-4333-8333-000000000070'),
   ('bon_loeschen',       '88888888-8888-4888-8888-000000000070'),
@@ -1160,10 +1186,14 @@ select set_config('request.jwt.claims',
 -- ueber den Meldungstext (README.md), sonst bricht die Probe bei der ersten
 -- Umformulierung.
 --
--- p_artikel_id is null wird hier mitgeprueft, aber nicht eigens zugesichert:
--- Das sperrende select findet fuer NULL ohnehin nichts (a.id = NULL ist nie
--- wahr) und faellt damit in denselben not-found-Zweig — ein Test, zwei Wege,
--- derselbe Ausgang.
+-- p_artikel_id is null nimmt denselben Weg und bekommt trotzdem eine eigene
+-- Zusicherung (unten, gleich nach dieser hier). Bis Migration 070 hatte der
+-- Fall einen eigenen Ast im Rumpf; seit sie ihn entfernt hat, faellt NULL in
+-- den not-found-Zweig des sperrenden select (a.id = NULL ist nie wahr). Genau
+-- deshalb wird er gemessen und nicht erschlossen: "faellt ohnehin mit" ist
+-- eine Behauptung ueber den Rumpf, und Behauptungen dieser Datei tragen eine
+-- Zusicherung (M4). Ein Test, zwei Wege, derselbe Ausgang — aber beide Wege
+-- gezeigt.
 do $unbekannt_loeschen$
 declare code text;
 begin
@@ -1182,6 +1212,28 @@ $unbekannt_loeschen$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'unbekannt_loeschen'), 'SK071',
   'eine unbekannte Kennung wird mit SK071 abgewiesen (Ruling R3) — nicht SK072, das eine Buchung unterstellte');
+
+do $null_loeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen(null::uuid);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('null_loeschen', code);
+end
+$null_loeschen$;
+
+-- null::uuid und nicht nacktes null: artikel_loeschen hat nur diese eine
+-- Signatur, ein untypisiertes NULL waere hier trotzdem eine Vorlage fuer
+-- 42P08, sobald jemand eine zweite anlegt.
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'null_loeschen'), 'SK071',
+  'eine FEHLENDE Kennung ebenso — seit 070 ohne eigenen Ast, ueber denselben not-found-Zweig des sperrenden select');
 
 -- Zweig 1 von 4: bon_position.
 do $bon_loeschen$
@@ -1366,6 +1418,208 @@ insert into tap (zeile) select is(
   (select count(*) from public.artikel_bestand
     where artikel_id = '22222222-2222-4222-8222-000000000060'),
   0::bigint, 'und seine Bestandszeile ebenso');
+
+-- ---------------------------------------------------------------------------
+-- artikel_speichern unterscheidet ANLEGEN und BEARBEITEN (Nachlese zu
+-- Etappe 4, Befund N1, Ruling R58)
+--
+-- DER SCHADEN, UM DEN ES GEHT: Der Rumpf ist ein insert ... on conflict (id)
+-- do update. Fuers ANLEGEN ist das richtig — dieselbe Client-Kennung zweimal
+-- ergibt eine Zeile, und genau daran haengt die Idempotenz des
+-- Wiederholungsversuchs. Beim BEARBEITEN eines Artikels, den ein zweites
+-- Geraet inzwischen geloescht hat, nimmt derselbe Aufruf jedoch den
+-- Einfuegepfad: Der geloeschte Artikel entstuende still neu, mit frischer
+-- Bestandszeile 0 und neuem Preisstand. Der letzte Parameter p_bearbeitung
+-- trennt die beiden Faelle.
+--
+-- WARUM DIESER ABSCHNITT HIER STEHT und nicht oben bei den uebrigen
+-- artikel_speichern-Faellen: Er braucht artikel_loeschen, um den Wettlauf
+-- ueberhaupt herzustellen — der Artikel entsteht ueber die RPC und faellt
+-- ueber artikel_loeschen samt seinen Kaskaden wieder weg. Anna steht an
+-- dieser Stelle als verwalter da; der ADMIN-Block darunter hebt ihre Rolle
+-- erst danach.
+--
+-- Und weil die Kaskade Preisstand UND Bestandszeile mitgenommen hat, ist das
+-- Wiederanlegen im dritten Fall auch innerhalb dieser EINEN Transaktion
+-- moeglich: Der alte Stand mit gueltig_ab = now() ist mit weggefallen, der
+-- eindeutige Index preisliste_position_eindeutig steht dem neuen nicht im Weg.
+--
+-- Dass die VORGABE des Parameters false ist, sichert kein eigener Fall zu:
+-- Jeder artikel_speichern-Aufruf weiter oben in dieser Datei laesst
+-- p_bearbeitung weg und legt trotzdem an — eine Vorgabe true faerbte sie alle
+-- rot.
+-- ---------------------------------------------------------------------------
+
+do $bearbeitung_anlegen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000066',
+      p_bezeichnung  => 'zzz-test-Bearbeitung Weg',
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_preis_cent   => 500);
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bearbeitung_anlegen', code);
+end
+$bearbeitung_anlegen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bearbeitung_anlegen'), 'ok',
+  'der Artikel des Bearbeitungsfalls entsteht zunaechst ganz gewoehnlich');
+
+do $bearbeitung_wegloeschen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_loeschen('22222222-2222-4222-8222-000000000066');
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bearbeitung_wegloeschen', code);
+end
+$bearbeitung_wegloeschen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bearbeitung_wegloeschen'), 'ok',
+  'und faellt dann weg — das zweite Geraet, das dem offenen Formular zuvorkommt');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000066'),
+  0::bigint,
+  'er ist wirklich weg, bevor der Bearbeitungsfall beginnt — sonst pruefte der Fall nichts');
+
+do $bearbeitung_geloescht$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000066',
+      p_bezeichnung  => 'zzz-test-Bearbeitung Weg',
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_preis_cent   => 500,
+      p_bearbeitung  => true);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bearbeitung_geloescht', code);
+end
+$bearbeitung_geloescht$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bearbeitung_geloescht'), 'SK071',
+  'das Bearbeitungsformular auf einen geloeschten Artikel wird mit SK071 abgewiesen — derselbe Code und derselbe Satz wie in artikel_loeschen');
+
+-- DIE DREI ZAEHLUNGEN SIND DER EIGENTLICHE BEFUND N1. Ohne p_bearbeitung
+-- stuende hier ueberall 1: der Artikel still wieder da, seine Bestandszeile
+-- frisch auf 0, sein Preisstand neu. Der sqlstate-Vergleich darueber allein
+-- traegt das nicht — er faengt zwar den fehlenden Guard, aber nicht eine
+-- Fassung, die erst einfuegt und dann wirft.
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000066'),
+  0::bigint,
+  'es gibt danach keinen Artikel mit dieser Kennung — er ist NICHT still neu entstanden');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel_bestand where artikel_id = '22222222-2222-4222-8222-000000000066'),
+  0::bigint,
+  'keine Bestandszeile');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.preisliste_position where artikel_id = '22222222-2222-4222-8222-000000000066'),
+  0::bigint,
+  'und keinen Preisstand');
+
+-- DER HEUTIGE VERTRAG BLEIBT. p_bearbeitung => false ist das Anlegen, und
+-- Anlegen heisst weiterhin: Die Zeile muss nicht schon dastehen.
+do $bearbeitung_falsch$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000066',
+      p_bezeichnung  => 'zzz-test-Bearbeitung Weg',
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_preis_cent   => 500,
+      p_bearbeitung  => false);
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bearbeitung_falsch', code);
+end
+$bearbeitung_falsch$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bearbeitung_falsch'), 'ok',
+  'derselbe Aufruf mit p_bearbeitung => false legt an — der heutige Vertrag des Anlegens bleibt unangetastet');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000066'),
+  1::bigint,
+  'und der Artikel steht wieder da');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.preisliste_position where artikel_id = '22222222-2222-4222-8222-000000000066'),
+  1::bigint,
+  'mit genau einem Preisstand — die Kaskade des Loeschens hatte den alten weggeraeumt');
+
+-- UND p_bearbeitung => true AUF EINER VORHANDENEN ZEILE GEHT DURCH. Ohne
+-- diese Zusicherung bliebe eine Fassung gruen, die im Bearbeitungsmodus IMMER
+-- SK071 wirft — jedes Speichern aus dem Bearbeitungsformular waere kaputt,
+-- und keine Zeile oben faellt darauf.
+--
+-- Derselbe Preis wie eben, also haengt kein zweiter Stand an: Das ist der
+-- Zweig `v_letzter is distinct from p_preis_cent` weiter oben, hier nur
+-- mitgenommen, damit die Zaehlung darunter eindeutig bleibt.
+do $bearbeitung_vorhanden$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id     => '22222222-2222-4222-8222-000000000066',
+      p_bezeichnung    => 'zzz-test-Bearbeitung Weg',
+      p_kategorie_id   => '11111111-1111-4111-8111-000000000051',
+      p_mindestbestand => 7,
+      p_preis_cent     => 500,
+      p_bearbeitung    => true);
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bearbeitung_vorhanden', code);
+end
+$bearbeitung_vorhanden$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bearbeitung_vorhanden'), 'ok',
+  'p_bearbeitung => true auf einer vorhandenen Zeile geht durch — der Regelfall des Bearbeitungsformulars');
+
+insert into tap (zeile) select is(
+  (select a.mindestbestand from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000066'),
+  7,
+  'und aendert den Artikel wirklich — der do-update-Zweig greift auch im Bearbeitungsmodus');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.preisliste_position where artikel_id = '22222222-2222-4222-8222-000000000066'),
+  1::bigint,
+  'der unveraenderte Preis haengt dabei keinen zweiten Stand an');
 
 -- ---------------------------------------------------------------------------
 -- Die Rolle ADMIN (M7) — derselbe Rang-statt-Gleichheit-Guard wie oben

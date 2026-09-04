@@ -990,11 +990,15 @@ insert into tap (zeile) select is(
 -- `jsonb_typeof(e) <> 'object'` allerdings NICHT: `->>` liefert auf jedem
 -- Nichtobjekt NULL statt eines Fehlers (gegen dev gemessen: Zahl, Feld,
 -- Zeichenkette, JSON-null — alle vier), damit greift immer schon
--- `e ->> 'artikel_id' is null`. Der Teilausdruck ist semantisch UEBERFLUESSIG,
--- so wie `p_artikel_id is null` in artikel_loeschen (dort ebenso vermerkt,
--- 140_rpc_stammdaten.sql). Ein Test, zwei Wege, derselbe Ausgang — und die
--- ausdrueckliche Typpruefung bleibt trotzdem stehen, weil sie die Absicht
--- festhaelt und nicht von der Nachsicht eines Operators abhaengt.
+-- `e ->> 'artikel_id' is null`. Der Teilausdruck ist semantisch UEBERFLUESSIG
+-- und bleibt trotzdem stehen, weil er die Absicht festhaelt und nicht von der
+-- Nachsicht eines Operators abhaengt.
+--
+-- DIESELBE LAGE, ANDERS GELOEST, in artikel_loeschen: Dort stand fuer
+-- `p_artikel_id is null` bis Migration 20260904070000 ein eigener Ast; seither
+-- faellt NULL implizit in den not-found-Zweig des sperrenden select, weil
+-- a.id = NULL nie wahr ist. Beide Wege enden in SK071, und beide sind eigens
+-- zugesichert (140_rpc_stammdaten.sql).
 -- ---------------------------------------------------------------------------
 
 create temporary table formfall (nr integer primary key, schluessel text,

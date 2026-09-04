@@ -1016,6 +1016,7 @@ export type Database = {
         Args: {
           p_aktiv?: boolean
           p_artikel_id: string
+          p_bearbeitung?: boolean
           p_bezeichnung: string
           p_einkaufspreis_cent?: number
           p_gebinde_groesse?: number
