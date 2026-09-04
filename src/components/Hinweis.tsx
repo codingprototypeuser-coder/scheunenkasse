@@ -29,6 +29,7 @@ const MARKE: Record<Hinweisart, string> = {
 export function Hinweis({
   art = 'info',
   dringend = art === 'fehler',
+  hoeflich = false,
   titel,
   children,
   aktionen,
@@ -45,6 +46,20 @@ export function Hinweis({
    * um sie hoerbar zu machen.
    */
   dringend?: boolean
+  /**
+   * Ob die Meldung angesagt werden soll, ohne zu unterbrechen (Ruling R37).
+   *
+   * `role="status"` wartet auf die naechste Pause des Screenreaders, statt ihn
+   * mitten im Satz abzubrechen. Genau das braucht eine Erfolgsmeldung: Eine
+   * Verwalterin am Screenreader erfaehrt sonst gar nicht, dass ihre Zaehlung
+   * gebucht ist — der Kasten erscheint stumm, und die einzige Rueckmeldung
+   * waere, dass die Felder ploetzlich andere Zahlen zeigen.
+   *
+   * `dringend` gewinnt: Ein Fehlerkasten bleibt ein 'alert', auch wenn jemand
+   * beides setzt. Sonst koennte ein `hoeflich` ausgerechnet die Meldung leise
+   * stellen, auf die es am meisten ankommt.
+   */
+  hoeflich?: boolean
   titel: string
   children?: ReactNode
   aktionen?: ReactNode
@@ -53,8 +68,10 @@ export function Hinweis({
     <section
       // Nicht jeder Hinweis unterbricht die Vorlesereihenfolge. Ein 'alert'
       // fuer jeden Kasten wuerde Screenreader bei jeder Ansicht unterbrechen
-      // und damit genau die Meldungen entwerten, auf die es ankommt.
-      role={dringend ? 'alert' : undefined}
+      // und damit genau die Meldungen entwerten, auf die es ankommt. Drei
+      // Stufen: 'alert' unterbricht, 'status' wartet auf die naechste Pause,
+      // ohne Rolle sagt der Kasten von sich aus nichts.
+      role={dringend ? 'alert' : hoeflich ? 'status' : undefined}
       className={`rounded-kachel border bg-flaeche-2 p-4 ${RAND[art]}`}
     >
       {/* Die Farbe traegt den Unterschied NIE allein — bei Farbsehschwaeche
