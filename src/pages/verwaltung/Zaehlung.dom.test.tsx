@@ -29,11 +29,12 @@ import type { Kassenclient } from '../../lib/supabase'
  *
  * ZWEI FALLEN VON <input type="number"> IN JSDOM, an denen Tests still
  * aneinander vorbeilaufen:
- *   - Ein Wert, den der Browser nicht als Zahl liest ('abc', '2,5' mit
- *     Komma), kommt als LEERE Zeichenkette im Element an. Ein Test mit 'abc'
+ *   - Ein Wert, den der Browser nicht als Zahl liest, kommt als LEERE
+ *     Zeichenkette im Element an. GEMESSEN am 04.09.2026 mit einer Probe in
+ *     diesem Projekt: 'abc' -> '', '2,5' (mit Komma) -> '', '12abc' -> '',
+ *     waehrend '2.5' und '-5' unveraendert durchkommen. Ein Test mit 'abc'
  *     misst also denselben Fall wie '' und nicht den, den er zu messen glaubt.
- *     Fuer "nicht ganzzahlig" steht deshalb '2.5' mit Punkt — das liest jsdom
- *     als Zahl und reicht es durch.
+ *     Fuer "nicht ganzzahlig" steht deshalb '2.5' mit Punkt.
  *   - Der Spion auf crypto.randomUUID muss VOR dem Rendern stehen: Die Kennung
  *     entsteht im useState-Initializer, also beim Mounten.
  */
@@ -424,7 +425,7 @@ describe('Zaehlung — was gebucht wird', () => {
     )
   })
 
-  it('laesst ein leeres Feld nicht mitfahren, sondern buchte gar nicht erst', async () => {
+  it('laesst ein leeres Feld nicht mitfahren, sondern bucht gar nicht erst', async () => {
     await baue()
     tippe('Pils 0,5 l', '7')
     tippe('Kaffee', '')

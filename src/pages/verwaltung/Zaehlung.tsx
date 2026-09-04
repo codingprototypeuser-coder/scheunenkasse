@@ -88,9 +88,9 @@ function artikelName(zeile: BestandZeile): string {
  * erfundene Zaehlung, es still zu ueberspringen ein stiller Ausfall; also
  * sperrt es den Knopf.
  *
- * Number.parseInt allein reicht dafuer nicht: Es liest "12abc" als 12 und
- * "2.5" als 2. Die Regex sagt, was eine ganze Zahl ist, parseInt rechnet sie
- * dann aus.
+ * Number.parseInt allein reicht dafuer nicht: Es liest "2.5" als 2 und macht
+ * aus einer halben Kiste stillschweigend eine ganze. Die Regex sagt, was eine
+ * ganze Zahl ist, parseInt rechnet sie dann aus.
  *
  * ABSICHTLICH OHNE OBERE UND UNTERE GRENZE. Die RPC nimmt je Zeile
  * `^[0-9]{1,6}$` und weist alles andere mit einem deutschen Satz ab
@@ -173,8 +173,16 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    * ein zweiter Versuch nach einem Netzfehler die Korrektur ein ZWEITES Mal,
    * und niemand saehe es, bis der Bestand doppelt korrigiert dasteht.
    *
-   * Als Initializer von useState, nicht in einem Effekt: Ein Effekt liefe erst
-   * nach dem ersten Rendern und ergaebe im Strict-Mode zwei Kennungen.
+   * Als Initializer von useState und nicht in einem Effekt: Ein Effekt liefe
+   * erst NACH dem ersten Rendern. Der Zustand muesste dann `string | null`
+   * sein, und `buchen()` braeuchte einen Zweig gegen null, den kein Test
+   * erreicht — ein ungemessener Rueckweg fuer einen Zustand, den es hier gar
+   * nicht geben soll.
+   *
+   * KEIN ARGUMENT DAGEGEN WAERE "der Effekt liefe im Strict-Mode zweimal":
+   * React ruft in der Entwicklung auch den Initializer von useState doppelt
+   * auf und verwirft ein Ergebnis. Beide Wege ergaeben also eine stabile
+   * Kennung je Mounten; der Unterschied liegt allein im Zweig oben.
    */
   const [vorgangId, setVorgangId] = useState(() => crypto.randomUUID())
 
