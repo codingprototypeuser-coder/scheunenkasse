@@ -1,0 +1,305 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Dialog } from '../../components/Dialog'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Warten } from '../../components/Warten'
+import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../data/lieferant'
+import type { Lieferant } from '../../data/lieferant'
+import { AppError, zuAppError } from '../../lib/errors'
+import { useAsync } from '../../lib/useAsync'
+import type { Kassenclient } from '../../lib/supabase'
+
+/**
+ * Pflege der Lieferanten: Liste, Formular im Dialog, Loeschen mit Rueckfrage.
+ *
+ * Derselbe Aufbau wie src/pages/verwaltung/Kategorien.tsx mit anderen
+ * Feldern — bewusst als zweite Datei und nicht als gemeinsame
+ * "Stammdatenmaske"; die Begruendung steht dort ausgeschrieben.
+ *
+ * Der Client kommt als Prop und nicht als Import (Ruling R17). Die Datenbank
+ * kennt allein src/data/lieferant.ts.
+ */
+
+/**
+ * Das Formular im Dialog, waehrend getippt wird. `kontakt` ist hier immer
+ * eine Zeichenkette, in der Datenbank dagegen `string | null` — die
+ * Umwandlung passiert beim Abschicken, weil ein <input> kein null kennt.
+ */
+interface Entwurf {
+  /** Fehlt beim Anlegen. Die Kennung vergibt ausschliesslich die Datenbank. */
+  id?: string
+  name: string
+  kontakt: string
+  aktiv: boolean
+}
+
+/** Vorbelegung beim Anlegen, wie im Auftrag: aktiv. */
+const NEUER_ENTWURF: Entwurf = { name: '', kontakt: '', aktiv: true }
+
+/**
+ * Der Satz, der angezeigt wird. Zur Begruendung, warum ein `AppError` NICHT
+ * noch einmal durch `zuAppError` laufen darf, siehe die gleichnamige Funktion
+ * in src/pages/verwaltung/Kategorien.tsx.
+ */
+function anzeigeSatz(fehler: unknown): string {
+  return fehler instanceof AppError ? fehler.message : zuAppError(fehler).message
+}
+
+export function Lieferanten({ client }: { client: Kassenclient }) {
+  const zustand = useAsync(() => ladeLieferanten(client), [client])
+
+  const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
+  const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
+  const [speichert, setSpeichert] = useState(false)
+
+  const [loeschKandidat, setLoeschKandidat] = useState<Lieferant | null>(null)
+  const [loeschFehler, setLoeschFehler] = useState<string | null>(null)
+  const [loescht, setLoescht] = useState(false)
+
+  function oeffneAnlegen() {
+    setSpeicherFehler(null)
+    setEntwurf(NEUER_ENTWURF)
+  }
+
+  function oeffneAendern(l: Lieferant) {
+    setSpeicherFehler(null)
+    setEntwurf({ id: l.id, name: l.name, kontakt: l.kontakt ?? '', aktiv: l.aktiv })
+  }
+
+  function frageVorLoeschen(l: Lieferant) {
+    setLoeschFehler(null)
+    setLoeschKandidat(l)
+  }
+
+  async function speichern(ereignis: FormEvent) {
+    ereignis.preventDefault()
+    if (entwurf === null) return
+
+    const name = entwurf.name.trim()
+    // Dieselbe Bedingung sperrt unten die Schaltflaeche. Hier noch einmal,
+    // weil die Eingabetaste im Feld ebenfalls abschickt.
+    if (name === '') return
+
+    const kontakt = entwurf.kontakt.trim()
+
+    setSpeicherFehler(null)
+    setSpeichert(true)
+    try {
+      await speichereLieferant(client, {
+        // Beim Anlegen darf der Schluessel `id` gar nicht erst im Objekt
+        // stehen (Ruling R5): Das Recht ist spaltenweise vergeben, und eine
+        // mitgeschickte Kennung beantwortet Postgres mit 42501.
+        ...(entwurf.id === undefined ? {} : { id: entwurf.id }),
+        name,
+        // Leer heisst "nicht angegeben" und damit null. Eine leere
+        // Zeichenkette waere ein dritter Zustand neben gefuellt und fehlend —
+        // und bliebe ausserdem an der Bedingung lieferant_kontakt_laenge
+        // haengen.
+        kontakt: kontakt === '' ? null : kontakt,
+        aktiv: entwurf.aktiv,
+      })
+      setEntwurf(null)
+      // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
+      // hier von Hand nachgepflegt zu werden.
+      zustand.neuLaden()
+    } catch (fehler) {
+      // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
+      // noch einmal getippt werden.
+      setSpeicherFehler(anzeigeSatz(fehler))
+    } finally {
+      setSpeichert(false)
+    }
+  }
+
+  async function loeschen() {
+    if (loeschKandidat === null) return
+
+    setLoeschFehler(null)
+    setLoescht(true)
+    try {
+      await loescheLieferant(client, loeschKandidat.id)
+      setLoeschKandidat(null)
+      zustand.neuLaden()
+    } catch (fehler) {
+      // Die Rueckfrage schliesst auch im Fehlerfall: Der Satz gehoert neben
+      // die Liste, die weiterhin dasteht, nicht hinter einen Dialog.
+      setLoeschKandidat(null)
+      setLoeschFehler(anzeigeSatz(fehler))
+    } finally {
+      setLoescht(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-xl font-semibold tracking-tight">Lieferanten</h2>
+        <Knopf betonung="haupt" onClick={oeffneAnlegen}>
+          Neu
+        </Knopf>
+      </div>
+
+      {loeschFehler !== null && (
+        <Hinweis art="fehler" titel="Der Lieferant wurde nicht gelöscht">
+          <p>{loeschFehler}</p>
+        </Hinweis>
+      )}
+
+      {zustand.phase === 'laedt' && <Warten text="Die Lieferanten werden geladen …" />}
+
+      {zustand.phase === 'fehler' && (
+        <Hinweis
+          art="fehler"
+          titel="Die Lieferanten konnten nicht geladen werden"
+          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        >
+          {/* Der Satz des Servers unveraendert, kein eigener Wortlaut. Und
+              ausdruecklich KEINE leere Tabelle daneben: Eine Stoerung darf
+              nicht aussehen wie "noch nichts angelegt". */}
+          <p>{zustand.fehler.message}</p>
+        </Hinweis>
+      )}
+
+      {zustand.phase === 'bereit' && zustand.daten.length === 0 && (
+        <Hinweis
+          titel="Noch kein Lieferant angelegt"
+          aktionen={
+            <Knopf betonung="haupt" onClick={oeffneAnlegen}>
+              Lieferant anlegen
+            </Knopf>
+          }
+        >
+          <p>Lieferanten brauchen Sie erst beim Wareneingang.</p>
+        </Hinweis>
+      )}
+
+      {zustand.phase === 'bereit' && zustand.daten.length > 0 && (
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-rand">
+              <th scope="col" className="py-2">
+                Name
+              </th>
+              <th scope="col" className="py-2">
+                Kontakt
+              </th>
+              <th scope="col" className="py-2">
+                Aktiv
+              </th>
+              <th scope="col" className="py-2">
+                Aktionen
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {zustand.daten.map((l) => (
+              <tr key={l.id} className="border-b border-rand">
+                <td className="py-2">{l.name}</td>
+                {/* Ein Gedankenstrich statt einer leeren Zelle: Eine leere
+                    Flaeche laesst offen, ob nichts hinterlegt ist oder etwas
+                    fehlt. */}
+                <td className="py-2">{l.kontakt ?? '—'}</td>
+                <td className="py-2">{l.aktiv ? 'Ja' : 'Nein'}</td>
+                <td className="py-2">
+                  <div className="flex flex-wrap gap-2">
+                    {/* Der Name steht im aria-label, weil sonst jede Zeile
+                        denselben Knopf "Bearbeiten" haette — am Bildschirm
+                        unterscheidet die Zeile sie, fuer einen Screenreader
+                        und fuer einen Test nichts. */}
+                    <Knopf aria-label={`${l.name} bearbeiten`} onClick={() => oeffneAendern(l)}>
+                      Bearbeiten
+                    </Knopf>
+                    <Knopf aria-label={`${l.name} löschen`} onClick={() => frageVorLoeschen(l)}>
+                      Löschen
+                    </Knopf>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <Dialog
+        offen={entwurf !== null}
+        titel={entwurf?.id === undefined ? 'Lieferant anlegen' : 'Lieferant bearbeiten'}
+        onSchliessen={() => setEntwurf(null)}
+      >
+        {entwurf !== null && (
+          <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
+            {speicherFehler !== null && (
+              <Hinweis art="fehler" titel="Der Lieferant wurde nicht gespeichert">
+                <p>{speicherFehler}</p>
+              </Hinweis>
+            )}
+
+            <label className="flex flex-col gap-1">
+              <span>Name</span>
+              <input
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={entwurf.name}
+                onChange={(e) => setEntwurf({ ...entwurf, name: e.target.value })}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span>Kontakt</span>
+              <input
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={entwurf.kontakt}
+                onChange={(e) => setEntwurf({ ...entwurf, kontakt: e.target.value })}
+              />
+            </label>
+
+            <label className="flex min-h-touch items-center gap-2">
+              <input
+                type="checkbox"
+                checked={entwurf.aktiv}
+                onChange={(e) => setEntwurf({ ...entwurf, aktiv: e.target.checked })}
+              />
+              <span>Aktiv</span>
+            </label>
+
+            <div className="flex flex-wrap gap-2">
+              <Knopf type="submit" betonung="haupt" disabled={entwurf.name.trim() === '' || speichert}>
+                Speichern
+              </Knopf>
+              {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
+              <Knopf type="button" onClick={() => setEntwurf(null)}>
+                Abbrechen
+              </Knopf>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        offen={loeschKandidat !== null}
+        titel={
+          loeschKandidat === null ? '' : `Lieferant „${loeschKandidat.name}" wirklich löschen?`
+        }
+        onSchliessen={() => setLoeschKandidat(null)}
+      >
+        {loeschKandidat !== null && (
+          <div className="flex flex-col gap-4">
+            <p>Das lässt sich nicht rückgängig machen.</p>
+            <div className="flex flex-wrap gap-2">
+              <Knopf
+                type="button"
+                betonung="haupt"
+                disabled={loescht}
+                onClick={() => void loeschen()}
+              >
+                Löschen
+              </Knopf>
+              <Knopf type="button" onClick={() => setLoeschKandidat(null)}>
+                Abbrechen
+              </Knopf>
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </div>
+  )
+}

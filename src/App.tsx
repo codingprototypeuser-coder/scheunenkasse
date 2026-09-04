@@ -1,15 +1,22 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { SessionProvider } from './auth/SessionProvider'
 import { RequireAuth } from './auth/RequireAuth'
+import { RequireRolle } from './auth/RequireRolle'
 import { Shell } from './components/Shell'
+import { supabase } from './lib/supabase'
 import { Login } from './pages/Login'
 import { Start } from './pages/Start'
+import { Bestand } from './pages/Bestand'
 import { NichtGefunden } from './pages/NichtGefunden'
+import { Artikel } from './pages/verwaltung/Artikel'
+import { Kategorien } from './pages/verwaltung/Kategorien'
+import { Lieferanten } from './pages/verwaltung/Lieferanten'
+import { Zaehlung } from './pages/verwaltung/Zaehlung'
 
 /**
- * Etappe 2 — Anmeldung.
+ * Etappe 4 — Stammdaten, Bestand und Zaehlung.
  *
- * Zum Aufbau der Routen, weil zwei Entscheidungen darin nicht offensichtlich
+ * Zum Aufbau der Routen, weil drei Entscheidungen darin nicht offensichtlich
  * sind:
  *
  * 1. Die Auffangroute '*' liegt INNERHALB von RequireAuth. Dadurch landet ein
@@ -20,6 +27,18 @@ import { NichtGefunden } from './pages/NichtGefunden'
  * 2. Die Druckansichten aus Etappe 12 kommen als eigene Routen NEBEN Shell,
  *    nicht darunter. Eine Navigation, die per print:hidden verschwindet,
  *    vergisst man; eine, die gar nicht erst gerendert wird, nicht.
+ *
+ * 3. Der Verwaltungszweig liegt zusaetzlich hinter RequireRolle. Das ist
+ *    Bequemlichkeit und keine Grenze — durchgesetzt wird der Zugriff von RLS
+ *    und den Guards in der Datenbank. RequireRolle sorgt nur dafuer, dass
+ *    niemand auf eine Maske stoesst, die ihm ohnehin nichts erlaubt.
+ *
+ * DIESE DATEI ist die einzige oberhalb von src/data/ und src/auth/, die
+ * `supabase` importiert (Ruling R17). Die Seiten bekommen den Client als
+ * Prop: src/lib/supabase.ts wirft beim Auswerten des Moduls ohne Umgebung,
+ * und ein Import in einer Seite zoege diesen Wurf in jeden Test, der sie
+ * rendert. App haengt ueber SessionProvider ohnehin an lib/supabase, und
+ * main.tsx laedt App dynamisch, faengt den Wurf also ab.
  *
  * Bewusst ohne createBrowserRouter: Dessen Nutzen sind Loader und Actions, und
  * die Kasse laedt ihre Daten ueber den SessionProvider und spaeter ueber einen
@@ -36,6 +55,18 @@ export default function App() {
           <Route element={<RequireAuth />}>
             <Route element={<Shell />}>
               <Route path="/" element={<Start />} />
+              <Route path="/bestand" element={<Bestand client={supabase} />} />
+
+              <Route element={<RequireRolle mindestens="verwalter" />}>
+                <Route path="/verwaltung/artikel" element={<Artikel client={supabase} />} />
+                <Route path="/verwaltung/kategorien" element={<Kategorien client={supabase} />} />
+                <Route
+                  path="/verwaltung/lieferanten"
+                  element={<Lieferanten client={supabase} />}
+                />
+                <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
+              </Route>
+
               <Route path="*" element={<NichtGefunden />} />
             </Route>
           </Route>

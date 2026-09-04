@@ -51,6 +51,77 @@ function baue(profil: NutzerProfil | null, pfad = '/') {
   return sitzung
 }
 
+/**
+ * Die vier Punkte, die laut Auftrag erst ab Verwalter sichtbar sind.
+ * "Bestand" steht bewusst NICHT darin — den sieht jede Rolle.
+ */
+const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Zählung']
+
+function sichtbareVerwaltungspunkte() {
+  return VERWALTUNGSPUNKTE.filter(
+    (name) => screen.queryByRole('link', { name }) !== null,
+  )
+}
+
+describe('Navigation der Shell', () => {
+  it('zeigt einem Benutzer nur Bestand, keinen einzigen Verwaltungspunkt', () => {
+    baue({ ...ANNA, rolle: 'benutzer' })
+
+    expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
+    expect(sichtbareVerwaltungspunkte()).toEqual([])
+  })
+
+  it('zeigt einer Verwalterin alle vier Verwaltungspunkte', () => {
+    baue(ANNA)
+
+    expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
+    expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
+  })
+
+  // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
+  // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
+  // darueber blieben trotzdem gruen.
+  it('zeigt einer Adminin ebenfalls alle vier Verwaltungspunkte', () => {
+    baue({ ...ANNA, rolle: 'admin' })
+
+    expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
+  })
+
+  it('zeigt ohne Profil keinen Verwaltungspunkt — kein Profil ist keine ausreichende Rolle', () => {
+    baue(null)
+
+    expect(sichtbareVerwaltungspunkte()).toEqual([])
+  })
+
+  it('fuehrt die Punkte auf ihre Routen', () => {
+    baue(ANNA)
+
+    expect(screen.getByRole('link', { name: 'Bestand' }).getAttribute('href')).toBe('/bestand')
+    expect(screen.getByRole('link', { name: 'Artikel' }).getAttribute('href')).toBe(
+      '/verwaltung/artikel',
+    )
+    expect(screen.getByRole('link', { name: 'Kategorien' }).getAttribute('href')).toBe(
+      '/verwaltung/kategorien',
+    )
+    expect(screen.getByRole('link', { name: 'Lieferanten' }).getAttribute('href')).toBe(
+      '/verwaltung/lieferanten',
+    )
+    expect(screen.getByRole('link', { name: 'Zählung' }).getAttribute('href')).toBe(
+      '/verwaltung/zaehlung',
+    )
+  })
+
+  // Die Falle, die den bestehenden Test unten still rot machen wuerde: Drei
+  // Zusicherungen greifen `getAllByRole('heading', { level: 2 })[0]` als die
+  // Ueberschrift der SEITE. Eine Navigationsueberschrift vor dem <Outlet />
+  // waere dort die erste.
+  it('setzt keine Ueberschrift vor die Seite', () => {
+    baue(ANNA)
+
+    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toMatch(/Anna/)
+  })
+})
+
 describe('Shell', () => {
   it('bietet das Abmelden an — daran haengt F-04', () => {
     const sitzung = baue(ANNA)

@@ -1,0 +1,253 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Lieferanten } from './Lieferanten'
+import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../data/lieferant'
+import type { Lieferant } from '../../data/lieferant'
+import { AppError } from '../../lib/errors'
+import type { Kassenclient } from '../../lib/supabase'
+
+/**
+ * Dieselben Faelle in derselben Reihenfolge wie
+ * src/pages/verwaltung/Kategorien.dom.test.tsx (M1 — halbe Abdeckung war in
+ * drei von drei Reviews der teuerste Befund). Die Begruendungen fuer den
+ * Aufbau (ersetztes Datenmodul, Client als beliebiges Objekt, kein
+ * SitzungKontext und kein Router) stehen dort ausgeschrieben.
+ *
+ * Zwei Faelle mehr als dort: der leere und der gefuellte Kontakt. Sie haben
+ * bei den Kategorien keine Entsprechung, weil dort kein optionales Feld
+ * existiert.
+ */
+vi.mock('../../data/lieferant')
+
+const CLIENT = {} as Kassenclient
+
+const HUBER: Lieferant = {
+  id: 'l-huber',
+  name: 'Getränke Huber',
+  kontakt: 'huber@example.org',
+  aktiv: true,
+}
+const MUELLER: Lieferant = { id: 'l-mueller', name: 'Müller Obst', kontakt: null, aktiv: false }
+
+const LEERZUSTAND = /Noch kein Lieferant angelegt/
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(ladeLieferanten).mockResolvedValue([])
+  vi.mocked(speichereLieferant).mockResolvedValue(HUBER)
+  vi.mocked(loescheLieferant).mockResolvedValue(undefined)
+})
+
+function baue() {
+  render(<Lieferanten client={CLIENT} />)
+}
+
+/** Rendert und wartet, bis der erste Ladevorgang durch ist. */
+async function baueMitListe(liste: Lieferant[]) {
+  vi.mocked(ladeLieferanten).mockResolvedValue(liste)
+  baue()
+  await screen.findByRole('table')
+}
+
+describe('Lieferanten — Leerzustand', () => {
+  it('zeigt den Satz und den Knopf zum Anlegen, statt einer leeren Flaeche', async () => {
+    baue()
+
+    expect(await screen.findByText('Lieferanten brauchen Sie erst beim Wareneingang.')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Noch kein Lieferant angelegt' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Lieferant anlegen' })).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+})
+
+describe('Lieferanten — Liste', () => {
+  it('zeigt jeden Lieferanten mit seinen Werten und keinen Leerzustand', async () => {
+    await baueMitListe([HUBER, MUELLER])
+
+    expect(screen.getByText('Getränke Huber')).toBeDefined()
+    expect(screen.getByText('Müller Obst')).toBeDefined()
+    expect(screen.getByText('huber@example.org')).toBeDefined()
+    // Ein fehlender Kontakt bekommt ein Zeichen statt einer leeren Zelle.
+    expect(screen.getByText('—')).toBeDefined()
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+})
+
+describe('Lieferanten — Ladefehler', () => {
+  it('zeigt den Satz des AppError und KEINE leere Tabelle', async () => {
+    // Zum SK-Code siehe die Begruendung im gleichnamigen Fall der
+    // Kategorienmaske.
+    vi.mocked(ladeLieferanten).mockRejectedValue(
+      new AppError('Die Lieferanten konnten nicht gelesen werden.', {
+        klasse: 'dauerhaft',
+        code: 'SK900',
+      }),
+    )
+    baue()
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Die Lieferanten konnten nicht gelesen werden\./)
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+})
+
+describe('Lieferanten — Loeschen', () => {
+  it('fragt mit dem Namen zurueck, bevor irgendetwas geloescht wird', async () => {
+    await baueMitListe([HUBER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+
+    expect(await screen.findByText('Lieferant „Getränke Huber" wirklich löschen?')).toBeDefined()
+    expect(loescheLieferant).not.toHaveBeenCalled()
+  })
+
+  it('loescht bei Abbruch nichts', async () => {
+    await baueMitListe([HUBER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    await screen.findByText('Lieferant „Getränke Huber" wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+
+    await waitFor(() =>
+      expect(screen.queryByText('Lieferant „Getränke Huber" wirklich löschen?')).toBeNull(),
+    )
+    expect(loescheLieferant).not.toHaveBeenCalled()
+    expect(screen.getByText('Getränke Huber')).toBeDefined()
+  })
+
+  it('loescht nach Bestaetigung und laedt die Liste neu', async () => {
+    await baueMitListe([HUBER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    await screen.findByText('Lieferant „Getränke Huber" wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+
+    await waitFor(() => expect(loescheLieferant).toHaveBeenCalledWith(CLIENT, 'l-huber'))
+    await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt den Satz des Datenmoduls unveraendert, wenn das Loeschen scheitert', async () => {
+    vi.mocked(loescheLieferant).mockRejectedValue(
+      new AppError(
+        'Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden.',
+        { klasse: 'dauerhaft', code: '23503' },
+      ),
+    )
+    await baueMitListe([HUBER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    await screen.findByText('Lieferant „Getränke Huber" wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(
+      /Zu diesem Lieferanten gehören noch Wareneingänge\. Er kann nicht gelöscht werden\./,
+    )
+    expect(screen.getByText('Getränke Huber')).toBeDefined()
+  })
+})
+
+describe('Lieferanten — Anlegen und Aendern', () => {
+  it('schickt beim Anlegen die Werte OHNE Kennung', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereLieferant).toHaveBeenCalled())
+    const werte = vi.mocked(speichereLieferant).mock.calls[0]?.[1]
+    expect(werte).not.toHaveProperty('id')
+    expect(werte).toEqual({ name: 'Getränke Huber', kontakt: null, aktiv: true })
+    await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
+  })
+
+  it('schickt beim Aendern die Kennung im Filter mit', async () => {
+    await baueMitListe([HUBER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber bearbeiten' }))
+    fireEvent.change(await screen.findByLabelText('Name'), {
+      target: { value: 'Getränke Huber KG' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereLieferant).toHaveBeenCalledWith(CLIENT, {
+        id: 'l-huber',
+        name: 'Getränke Huber KG',
+        kontakt: 'huber@example.org',
+        aktiv: true,
+      }),
+    )
+  })
+
+  it('laesst ein leeres Pflichtfeld nicht abschicken', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+
+    const speichern = screen.getByRole('button', { name: 'Speichern' })
+    expect(speichern.hasAttribute('disabled')).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '   ' } })
+    expect(speichern.hasAttribute('disabled')).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
+    expect(speichern.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('zeigt den Satz des Datenmoduls und laesst die Eingabe stehen, wenn das Speichern scheitert', async () => {
+    vi.mocked(speichereLieferant).mockRejectedValue(
+      new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
+    )
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/Diesen Namen gibt es schon\./)
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Getränke Huber')
+  })
+
+  // Der eine Fall ohne Entsprechung bei den Kategorien: kontakt ist optional,
+  // und die Spalte ist nullable. Eine leere Zeichenkette waere ein dritter
+  // Zustand neben "gefuellt" und "nicht angegeben" — und `''` bliebe ausserdem
+  // an der Bedingung lieferant_kontakt_laenge haengen.
+  it('speichert einen leeren Kontakt als null', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
+    fireEvent.change(screen.getByLabelText('Kontakt'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereLieferant).toHaveBeenCalledWith(CLIENT, {
+        name: 'Getränke Huber',
+        kontakt: null,
+        aktiv: true,
+      }),
+    )
+  })
+
+  it('speichert einen gefuellten Kontakt ohne umgebende Leerzeichen', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
+    fireEvent.change(screen.getByLabelText('Kontakt'), {
+      target: { value: '  huber@example.org  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereLieferant).toHaveBeenCalledWith(CLIENT, {
+        name: 'Getränke Huber',
+        kontakt: 'huber@example.org',
+        aktiv: true,
+      }),
+    )
+  })
+})
