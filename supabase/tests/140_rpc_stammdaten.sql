@@ -1039,6 +1039,43 @@ insert into tap (zeile) select ok(
   'anon nicht — Postgres vergibt execute per Vorgabe an PUBLIC, das revoke ist Pflicht');
 
 -- ---------------------------------------------------------------------------
+-- DIE SPERRE AUF DER ARTIKELZEILE — als STRUKTUR zugesichert (M4)
+--
+-- Nebenlaeufigkeit ist in einer db query-Sitzung NICHT NACHSTELLBAR: Es gibt
+-- genau eine Verbindung, und eine zweite Transaktion, die im selben Augenblick
+-- kassiert, laesst sich von hier aus nicht oeffnen. Die Behauptung des
+-- Migrationskommentars — gesperrt wird, BEVOR geprueft wird — bliebe damit
+-- unbelegt. Die beiden Zusicherungen unten belegen sie am RUMPF der Funktion.
+--
+-- Was sie NICHT belegen: dass die Sperre im Ernstfall wirkt. Das folgt aus der
+-- Semantik von for update gegen das for key share, das ein Fremdschluessel-
+-- Insert nimmt, und nicht aus einer Messung.
+--
+-- Gemessen wird auf dem Rumpf OHNE --Kommentare: Der Kommentar der Migration
+-- nennt "for update" und "bon_position" selbst; ungefiltert belegte die
+-- Zusicherung den Kommentar statt der Reihenfolge.
+-- ---------------------------------------------------------------------------
+
+create temporary table rumpf (name text primary key, def text);
+
+insert into rumpf
+select p.proname, regexp_replace(pg_get_functiondef(p.oid), '--.*', '', 'gn')
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.proname = 'artikel_loeschen';
+
+insert into tap (zeile) select ok(
+  (select def from rumpf where name = 'artikel_loeschen')
+    ~ 'from public\.artikel a\s+where a\.id = p_artikel_id\s+for update',
+  'artikel_loeschen sperrt die Artikelzeile mit for update');
+
+insert into tap (zeile) select ok(
+  (select strpos(def, 'for update') from rumpf where name = 'artikel_loeschen') > 0
+  and (select strpos(def, 'public.bon_position') from rumpf where name = 'artikel_loeschen') > 0
+  and (select strpos(def, 'for update') from rumpf where name = 'artikel_loeschen')
+    < (select strpos(def, 'public.bon_position') from rumpf where name = 'artikel_loeschen'),
+  'und zwar VOR der ersten exists-Pruefung auf bon_position — ein gleichzeitiger Verkauf ist danach entweder sichtbar oder wartet');
+
+-- ---------------------------------------------------------------------------
 -- Was ein BENUTZER und der gesperrte VERWALTER duerfen: nichts (F-03)
 --
 -- Beide greifen denselben Artikel an, der spaeter — als Verwalterin — wirklich
@@ -1124,9 +1161,9 @@ select set_config('request.jwt.claims',
 -- Umformulierung.
 --
 -- p_artikel_id is null wird hier mitgeprueft, aber nicht eigens zugesichert:
--- Die Bedingung "or not exists(...)" traefe fuer NULL ohnehin zu (a.id = NULL
--- ist nie wahr), der erste Ast ist also semantisch ueberfluessig — ein Test,
--- zwei Wege, derselbe Ausgang.
+-- Das sperrende select findet fuer NULL ohnehin nichts (a.id = NULL ist nie
+-- wahr) und faellt damit in denselben not-found-Zweig — ein Test, zwei Wege,
+-- derselbe Ausgang.
 do $unbekannt_loeschen$
 declare code text;
 begin
