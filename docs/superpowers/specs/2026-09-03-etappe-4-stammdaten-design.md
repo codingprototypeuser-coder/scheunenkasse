@@ -57,18 +57,25 @@ fällt beim Löschen per Kaskade mit.
 
 ```
 artikel_speichern(
-  p_artikel_id          uuid,      -- vom Client; unterscheidet Anlegen von Ändern
+  p_artikel_id          uuid,                       -- vom Client; unterscheidet Anlegen von Ändern
   p_bezeichnung         text,
-  p_groesse             text,
   p_kategorie_id        uuid,
-  p_gebinde_groesse     integer,
-  p_einkaufspreis_cent  integer,   -- nullbar: unbekannt
-  p_mindestbestand      integer,
-  p_zielbestand         integer,
-  p_aktiv               boolean,
-  p_preis_cent          integer    -- nullbar: kein Verkaufspreis gesetzt
+  p_groesse             text    default null,
+  p_gebinde_groesse     integer default 1,
+  p_einkaufspreis_cent  integer default null,       -- nullbar: unbekannt
+  p_mindestbestand      integer default 0,
+  p_zielbestand         integer default 0,
+  p_aktiv               boolean default true,
+  p_preis_cent          integer default null        -- nullbar: kein Verkaufspreis gesetzt
 ) returns jsonb
 ```
+
+Die drei Pflichtparameter stehen vorn, weil Postgres Parameter mit Vorgabewert
+hinten verlangt — deshalb `p_kategorie_id` vor `p_groesse` und nicht umgekehrt. Für
+den Client ist die Reihenfolge folgenlos: `src/data/artikel.ts` ruft mit **benannten**
+Argumenten auf. Ein ausdrückliches `null` für `p_bezeichnung`, `p_kategorie_id` oder
+`p_gebinde_groesse` läuft in die `not null`-Bedingung der Tabelle und ergibt ein rohes
+`23502`; die Vorgaben greifen nur, wenn der Parameter **weggelassen** wird.
 
 Sie schreibt in **einer** Transaktion:
 
@@ -203,7 +210,7 @@ gesperrt" führen könnte.
 | --- | --- |
 | `SK001` | Kein Profil, oder das Konto ist gesperrt (F-03) — bereits in der Spezifikation |
 | `SK002` | Rolle reicht nicht — bereits in der Spezifikation |
-| `SK070` | Die Zählung ist unbrauchbar: Form, Menge oder Artikelkennung |
+| `SK070` | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Kennung — die Zählung ohne Vorgangskennung ebenso wie `artikel_speichern` ohne Artikelkennung (Ruling R44) |
 | `SK071` | Ein genannter Artikel ist unbekannt — auch der, den `artikel_loeschen` nicht findet |
 | `SK072` | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 
@@ -218,9 +225,16 @@ werden zu `AppError` mit deutschem Satz.
 | Modul | Inhalt |
 | --- | --- |
 | `kategorie.ts` | laden, speichern, löschen |
-| `artikel.ts` | laden (mit Einbettung), speichern (RPC), löschen (RPC), `ladeEinkaufspreise` |
+| `artikel.ts` | laden (mit Einbettung), speichern (RPC), löschen (RPC), `ladeEinkaufspreise`, `ladeVerkaufspreise` |
 | `lieferant.ts` | laden, speichern, löschen |
 | `bestand.ts` | laden, `korrigiere` (RPC) |
+
+`ladeVerkaufspreise` (Ruling R22) holt den geltenden Verkaufspreis je Artikel in **einer**
+Anfrage auf `preisliste_position` — der erste Stand je Artikel in der Standardliste, nach
+`gueltig_ab` absteigend. Die Autorität für „welcher Preis gilt" bleibt `private.preis_fuer`;
+dies ist eine **zweite, kleinere Fassung derselben Regel**, richtig nur unter der Annahme,
+dass es keine vordatierten Stände gibt. Die Annahme steht ausgeschrieben im Kommentar der
+Funktion, und Etappe 10 ersetzt beides durch eine RPC, sobald Sonderpreislisten dazukommen.
 
 **Gelesen wird mit Einbettung, nicht mit zwei Anfragen:**
 `artikel?select=…,kategorie(bezeichnung),artikel_bestand(menge)`. Die Fremdschlüssel sind
