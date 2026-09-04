@@ -37,6 +37,23 @@ describe('useAsync', () => {
     expect(result.current.fehler?.message).toBe('Der Vorgang wurde vom Server abgelehnt.')
   })
 
+  it('faengt auch einen synchronen Wurf aus laden als AppError, statt aus dem Effekt zu fallen', async () => {
+    // Ein Tippfehler im Aufrufer (z. B. ein Zugriff auf undefined.id vor dem
+    // eigentlichen Aufruf) wirft SYNCHRON, nicht als abgelehntes Versprechen.
+    // Ohne die Promise.resolve()-Kette in useAsync liefe dieser Wurf aus dem
+    // Effekt und liesse den Zustand fuer immer bei 'laedt' stehen.
+    const laden = (): Promise<string> => {
+      throw new Error('kaputt')
+    }
+
+    const { result } = renderHook(() => useAsync(laden, []))
+
+    await waitFor(() => expect(result.current.phase).toBe('fehler'))
+
+    expect(result.current.daten).toBeNull()
+    expect(result.current.fehler).toBeInstanceOf(AppError)
+  })
+
   it('neuLaden loest einen zweiten Aufruf von laden aus', async () => {
     let aufrufe = 0
     const laden = () => {
