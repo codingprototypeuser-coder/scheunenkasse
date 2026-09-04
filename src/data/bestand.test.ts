@@ -471,8 +471,11 @@ describe('korrigiereBestand', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     // BEIDE Grenzen im Satz (Ruling R24): zu kurz und laenger als 500 Zeichen
-    // kommen aus derselben Bedingung und melden beide 23514 — diese Schicht
-    // kann gar nicht wissen, welche von beiden verletzt wurde.
+    // kommen aus derselben Bedingung und melden beide 23514, und der Fehler
+    // nennt nur den Namen der Bedingung. Auseinanderhalten liesse sich das nur
+    // durch Parsen des englischen details-Texts — und ueber Meldungstexte wird
+    // hier nie verzweigt, ausschliesslich ueber `code`. Gleicher Wortlaut wie
+    // der Kommentar in bestand.ts.
     expect((fehler as AppError).message).toBe(
       'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
     )

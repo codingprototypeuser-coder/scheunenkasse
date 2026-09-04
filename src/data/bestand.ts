@@ -148,6 +148,20 @@ export async function ladeBestand(client: Kassenclient): Promise<BestandZeile[]>
 }
 
 /**
+ * Nimmt einen bereits klassifizierten AppError (aus zuAppError) und ersetzt
+ * nur den angezeigten Satz. klasse, code, status und ursache bleiben erhalten,
+ * siehe src/data/kategorie.ts.
+ */
+function fehlerMitSatz(basis: AppError, satz: string): AppError {
+  return new AppError(satz, {
+    klasse: basis.klasse,
+    code: basis.code,
+    status: basis.status,
+    ursache: basis.ursache,
+  })
+}
+
+/**
  * Die Antwort von public.bestand_korrigieren, HIER von Hand gefuehrt.
  *
  * Der erzeugte Typ sagt an dieser Stelle nur `Returns: Json`
@@ -162,20 +176,6 @@ export async function ladeBestand(client: Kassenclient): Promise<BestandZeile[]>
  * beschreibt — korrigiereBestand liest das Feld nicht und reicht es nicht
  * weiter: Der Aufrufer hat die Kennung selbst erzeugt und kennt sie bereits.
  */
-/**
- * Nimmt einen bereits klassifizierten AppError (aus zuAppError) und ersetzt
- * nur den angezeigten Satz. klasse, code, status und ursache bleiben erhalten,
- * siehe src/data/kategorie.ts.
- */
-function fehlerMitSatz(basis: AppError, satz: string): AppError {
-  return new AppError(satz, {
-    klasse: basis.klasse,
-    code: basis.code,
-    status: basis.status,
-    ursache: basis.ursache,
-  })
-}
-
 interface BestandKorrigierenAntwort {
   vorgang_id: string
   gebucht: number
