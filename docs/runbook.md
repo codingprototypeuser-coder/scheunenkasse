@@ -254,7 +254,10 @@ künftig weiteres DDL in einer Schleife erzeugt, muss die Liste im Kopf von
 `scripts/db-abgleich.mjs` ergänzen.
 
 Die Abbild-Dateien gehören **nicht** ins Repository: Sie veralten mit jeder
-Migration und wären dann eine Behauptung statt einer Messung.
+Migration und wären dann eine Behauptung statt einer Messung. Gemeint sind die
+gezogenen Vergleichsabbilder von dev und prod — `scripts/fixtures/abbild-dev.txt`
+ist ein Testeingang mit eigener Erneuerungsregel (Kommentar in
+`scripts/db-abgleich.test.mjs`) und fällt nicht darunter.
 
 #### Der alte Weg ueber die MCP-Werkzeuge
 

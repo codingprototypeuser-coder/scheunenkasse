@@ -21,10 +21,13 @@
  *   Namen aus dynamischem DDL sieht er nur ueber ihre Bestandteile. Migration
  *   20260903080000 legt achtundzwanzig Trigger in einer format()-Schleife an;
  *   ihre Namen stehen nirgends woertlich in einer Datei. Sie werden deshalb
- *   zerlegt geprueft: Tabellenname und Namenszusatz muessen beide vorkommen.
- *   Wer kuenftig weiteres DDL dynamisch erzeugt, muss diese Liste ergaenzen —
- *   sonst meldet der Abgleich falsch Alarm, und schlimmer: Er koennte echten
- *   Drift in dem Rauschen uebersehen.
+ *   zerlegt geprueft: Tabellenname und Namenszusatz muessen beide vorkommen,
+ *   UND die abgebildete Tabelle muss dem Tabellenteil des Namens entsprechen
+ *   (die Schleife bindet beide an denselben Platzhalter) — sonst bestuende
+ *   ein geliehener Loop-Name auf der falschen Tabelle unbemerkt. Wer kuenftig
+ *   weiteres DDL dynamisch erzeugt, muss diese Liste ergaenzen — sonst meldet
+ *   der Abgleich falsch Alarm, und schlimmer: Er koennte echten Drift in dem
+ *   Rauschen uebersehen.
  *
  *   Ein Name ist an seine TABELLE gebunden. `bedingung`, `index`, `trigger`
  *   und `policy` haengen an einer Tabelle und werden nur dort als angelegt
@@ -42,9 +45,8 @@
  *   Migration entferntes Objekt von Hand wiederherstellt, faellt damit auf.
  */
 
-import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 const MIGRATIONEN = 'supabase/migrations'
 
@@ -111,10 +113,16 @@ function bedingungErzeugtIn(schema, tabelle, name) {
 
 /**
  * Je Objektart die Anweisungsformen, die es anlegen ODER entfernen koennen.
- * `entfernen` ist leer, wo kein spaeteres DROP vorgesehen ist (relation,
- * funktion, aufzaehlung werden in dieser Datenbank nie gedroppt und
- * neu angelegt; kaeme das vor, waere es eine neue Anforderung, keine
- * Erweiterung dieser Datei).
+ * `entfernen` ist leer fuer relation, funktion, aufzaehlung — nicht weil
+ * dort nie gedroppt wird (CLAUDE.md verlangt fuer eine Signaturaenderung
+ * ausdruecklich `drop function <alte Signatur>` GEFOLGT von `create
+ * function`, und Aufgabe 2 dieser Nachlese tut genau das in einer Datei),
+ * sondern weil diese drei Arten bewusst beim reinen Namensabgleich bleiben
+ * (Koordinatorentscheidung): Die blosse Existenz von z. B. `create function
+ * schema.name(` im Migrationstext reicht, weil ein Drop hier immer in
+ * DERSELBEN Migration von einer Neuanlage gefolgt wird. Ein dauerhaftes
+ * Entfernen OHNE Neuanlage waere davon nicht erfasst — eine bekannte Grenze,
+ * keine Behauptung, dass so ein Drop nie vorkaeme.
  *
  * Drei Arten fuehren ihr Schema in der schreibenden Anweisung: relation,
  * funktion, aufzaehlung. Die anderen vier — bedingung, index, trigger, policy
@@ -144,8 +152,12 @@ const ERZEUGT = {
       `create\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
       ...bedingungErzeugtIn(schema, tabelle, n),
     ],
+    // Ein Index hinter einer `exclude`-Bedingung (siehe bedingungErzeugtIn)
+    // verschwindet nicht per `drop index`, sondern per `alter table ... drop
+    // constraint` — derselbe Weg, auf dem er entstand.
     entfernen: [
       `drop\\s+index\\s+(?:concurrently\\s+)?(?:if\\s+exists\\s+)?(?:${schema}\\.)?${n}${NACH}`,
+      `alter\\s+table\\s+${schema}\\.${tabelle}\\s+drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
     ],
   }),
   trigger: (schema, tabelle, n) => ({
@@ -215,11 +227,21 @@ function objektAktuell(quelle, art, schema, tabelle, name) {
 
 function belegt(quelle, art, schema, tabelle, name) {
   if (objektAktuell(quelle, art, schema, tabelle, name)) return true
-  // Zusammengesetzt aus dynamischem DDL: Der Stamm muss als Tabelle angelegt
-  // und der Zusatz woertlich vergeben worden sein.
+  // Zusammengesetzt aus dynamischem DDL: Die Schleife legt AUSSCHLIESSLICH
+  // Trigger an, im Schema 'public' (literal im format()-String), und der
+  // Platzhalter `t` traegt Stamm UND Tabellenbindung gleichermassen
+  // (`create trigger %I ... on public.%I` mit `t || '_unveraenderlich'` und
+  // demselben `t`). Alle drei Bindungen sind Pflicht: Ohne sie waere dieser
+  // Rueckfall selbst die Luecke, die er fuer literal angelegte Trigger
+  // schliessen soll — ein geliehener Name wie "bon_unveraenderlich" auf
+  // "public.artikel" bestuende dann, weil "bon" (die echte Tabelle) und
+  // "_unveraenderlich" irgendwo im Text vorkommen, unabhaengig davon, ob
+  // GENAU diese Kombination je erzeugt wurde (N7, Fixrunde 1).
+  if (art !== 'trigger' || schema !== 'public') return false
   for (const zusatz of ZUSAMMENGESETZT) {
     if (name.endsWith(zusatz)) {
       const stamm = name.slice(0, -zusatz.length)
+      if (stamm !== tabelle) continue
       const stammDa = new RegExp(`${VOR}${escape(stamm)}${NACH}`).test(quelle)
       if (stammDa && quelle.includes(zusatz)) return true
     }
@@ -300,7 +322,23 @@ export function pruefeAbbild(abbildText, quelle) {
 // Kommandozeilenteil: laeuft nur, wenn diese Datei das Hauptmodul ist — ein
 // `import` aus dem Test darf ihn nicht ausloesen (er liest echte Dateien und
 // ruft `process.exit`).
-const istHauptmodul = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href
+//
+// `import.meta.filename` ist bereits der aufgeloeste Realpfad dieses Moduls
+// (Node folgt Symlinks beim Laden); `process.argv[1]` ist es NICHT zwingend —
+// ein Aufruf ueber einen Symlink auf diese Datei traefe sonst nie zu, die
+// Wache griffe nicht, und das Skript endete ohne jede Ausgabe mit
+// Rueckgabewert 0. `realpathSync` gleicht das an; wirft es, weil argv[1]
+// nicht existiert, ist `istHauptmodul` false — kein CLI-Lauf ohne echte Datei.
+function ermittleHauptmodul() {
+  if (process.argv[1] === undefined) return false
+  try {
+    return import.meta.filename === realpathSync(process.argv[1])
+  } catch {
+    return false
+  }
+}
+
+const istHauptmodul = ermittleHauptmodul()
 
 if (istHauptmodul) {
   const abbildDatei = process.argv[2]
