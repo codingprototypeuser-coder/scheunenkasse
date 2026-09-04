@@ -246,9 +246,12 @@ unvollständig). Die Vorabprüfung dafür ist `supabase/erreichbar.sql`.
 `db:abgleich` beantwortet die andere Frage: Steht in der Datenbank etwas, das
 keine Migration angelegt hat — also hat jemand am Dashboard nachgeholfen? Er
 vergleicht **Namen**, nicht Definitionen; für die Definitionen ist der `diff`
-zuständig. Trigger aus dynamischem DDL (Migration `…_unveraenderlichkeit`) kennt
-er zerlegt. Wer künftig weiteres DDL in einer Schleife erzeugt, muss die Liste
-im Kopf von `scripts/db-abgleich.mjs` ergänzen.
+zuständig. Namen sind an ihre Tabelle gebunden — ein geliehener Name auf der
+falschen Tabelle bleibt eine Abweichung —, und ein Objekt, das eine spätere
+Migration wieder entfernt hat, gilt nicht mehr als angelegt. Trigger aus
+dynamischem DDL (Migration `…_unveraenderlichkeit`) kennt er zerlegt. Wer
+künftig weiteres DDL in einer Schleife erzeugt, muss die Liste im Kopf von
+`scripts/db-abgleich.mjs` ergänzen.
 
 Die Abbild-Dateien gehören **nicht** ins Repository: Sie veralten mit jeder
 Migration und wären dann eine Behauptung statt einer Messung.

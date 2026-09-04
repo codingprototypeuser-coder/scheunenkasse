@@ -25,24 +25,28 @@
  *   Wer kuenftig weiteres DDL dynamisch erzeugt, muss diese Liste ergaenzen —
  *   sonst meldet der Abgleich falsch Alarm, und schlimmer: Er koennte echten
  *   Drift in dem Rauschen uebersehen.
+ *
+ *   Ein Name ist an seine TABELLE gebunden. `bedingung`, `index`, `trigger`
+ *   und `policy` haengen an einer Tabelle und werden nur dort als angelegt
+ *   gezaehlt, wo das erzeugende Statement sie auch traegt (`on schema.tabelle`,
+ *   oder — bei Bedingungen — der `create table`-Block bzw. das `alter table
+ *   ... add constraint`). Ein von Hand angelegtes Objekt, das einen
+ *   bestehenden Namen auf einer ANDEREN Tabelle borgt, besteht den Abgleich
+ *   seit dieser Fassung nicht mehr unbemerkt.
+ *
+ *   Ein spaeteres `drop constraint|policy|index|trigger <name>` nimmt das
+ *   Objekt wieder aus der Menge der erzeugten heraus — sofern nicht eine noch
+ *   spaetere Migration es unter demselben Namen neu anlegt. Massgeblich ist
+ *   die Reihenfolge der Dateinamen: Der jeweils LETZTE Treffer entscheidet, ob
+ *   das Objekt zuletzt angelegt oder zuletzt entfernt wurde. Wer ein per
+ *   Migration entferntes Objekt von Hand wiederherstellt, faellt damit auf.
  */
 
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-
-const abbildDatei = process.argv[2]
-if (!abbildDatei || !existsSync(abbildDatei)) {
-  console.error('Aufruf: node scripts/db-abgleich.mjs <abbild-datei>')
-  process.exit(2)
-}
-
-const abbild = readFileSync(abbildDatei, 'utf8').split('\n').filter(Boolean)
+import { pathToFileURL } from 'node:url'
 
 const MIGRATIONEN = 'supabase/migrations'
-const quelle = readdirSync(MIGRATIONEN)
-  .filter((n) => n.endsWith('.sql'))
-  .map((n) => readFileSync(join(MIGRATIONEN, n), 'utf8'))
-  .join('\n')
 
 /**
  * Namenszusaetze, die Migration 20260903080000 per format() an einen
@@ -57,44 +61,26 @@ const AUTOMATISCH = /(_pkey|_fkey|_key|_not_null|_excl)$/
 const FREMD = new Set(['schema_migrations'])
 
 /**
- * Aus einer Abbildzeile werden SCHEMA und NAME gelesen — beides, nicht nur der
- * Name. Das ist im Review nachgewiesen worden und war eine echte Luecke: Ohne
- * das Schema gilt ein von Hand angelegtes `public.preis_fuer` als belegt, weil
- * es `private.preis_fuer` in den Migrationen gibt. Dieselbe Funktion im
- * oeffentlichen Schema ist aber genau das Gegenteil von harmlos — `private`
- * liefert PostgREST gar nicht aus, `public` schon. Der Schemawechsel ist die
- * Gestalt, die eine Hintertuer realistisch annimmt.
+ * Aus einer Abbildzeile werden SCHEMA, TABELLE und NAME gelesen. Ohne das
+ * Schema gilt ein von Hand angelegtes `public.preis_fuer` als belegt, weil es
+ * `private.preis_fuer` in den Migrationen gibt — der Schemawechsel ist die
+ * Gestalt, die eine Hintertuer realistisch annimmt. Ohne die TABELLE gilt ein
+ * geliehener Name auf der falschen Tabelle ebenso faelschlich als belegt: Eine
+ * Policy `artikel_lesen` existiert wirklich, aber auf `public.artikel` — eine
+ * gleichnamige Policy auf `public.kassenabschluss` ist ein anderes Objekt.
+ *
+ * `tabelleGruppe` ist `undefined` fuer Arten ohne Tabellenbezug (relation,
+ * funktion, aufzaehlung): Ihr eigenes Schema ist bereits die volle Bindung.
  */
 const muster = [
-  ['bedingung',   /^bedingung (\w+)\.(?:\w+)\.(\S+) /,                    1, 2],
-  ['index',       /^index CREATE (?:UNIQUE )?INDEX (\S+) ON (\w+)\./,       2, 1],
-  ['trigger',     /^trigger (\w+)\.(?:\w+) CREATE (?:CONSTRAINT )?TRIGGER (\S+) /, 1, 2],
-  ['policy',      /^policy (\w+)\.(?:\w+)\.(\w+) /,                       1, 2],
-  ['funktion',    /^funktion (\w+)\.(\w+)\(/,                             1, 2],
-  ['relation',    /^relation (\w+)\.(\w+) /,                               1, 2],
-  ['aufzaehlung', /^aufzaehlung (\w+)\.(\w+) /,                            1, 2],
+  ['bedingung',   /^bedingung (\w+)\.(\w+)\.(\S+) /,                          1, 3, 2],
+  ['index',       /^index CREATE (?:UNIQUE )?INDEX (\S+) ON (\w+)\.(\w+)/,    2, 1, 3],
+  ['trigger',     /^trigger (\w+)\.(\w+) CREATE (?:CONSTRAINT )?TRIGGER (\S+) /, 1, 3, 2],
+  ['policy',      /^policy (\w+)\.(\w+)\.(\w+) /,                            1, 3, 2],
+  ['funktion',    /^funktion (\w+)\.(\w+)\(/,                                1, 2, undefined],
+  ['relation',    /^relation (\w+)\.(\w+) /,                                  1, 2, undefined],
+  ['aufzaehlung', /^aufzaehlung (\w+)\.(\w+) /,                               1, 2, undefined],
 ]
-
-const gefunden = []
-for (const zeile of abbild) {
-  for (const [art, regex, schemaGruppe, nameGruppe] of muster) {
-    const treffer = regex.exec(zeile)
-    if (treffer) {
-      // Beide Gruppen MUESSEN treffen. Ohne diese Wache blieb ein
-      // Nummerierungsfehler in den Mustern oben unbemerkt, bis irgendwo
-      // undefined ankam — und im ungünstigen Fall waere er gar nicht
-      // aufgefallen, sondern haette Objekte still uebersprungen.
-      const schema = treffer[schemaGruppe]
-      const name = treffer[nameGruppe]
-      if (schema === undefined || name === undefined) {
-        console.error(`Muster fuer "${art}" liest Schema oder Name nicht: ${zeile.slice(0, 120)}`)
-        process.exit(2)
-      }
-      gefunden.push({ art, schema, name, zeile })
-      break
-    }
-  }
-}
 
 const VOR = '(?<![A-Za-z0-9_])'
 const NACH = '(?![A-Za-z0-9_])'
@@ -104,53 +90,131 @@ function escape(text) {
 }
 
 /**
- * Je Objektart die Anweisungsformen, die es anlegen koennen.
+ * Die beiden Formen, in denen eine Bedingung entsteht: innerhalb ihres
+ * `create table`-Blocks, oder nachtraeglich per `alter table ... add
+ * constraint`. Dieselben Formen erzeugen auch den Index hinter einer
+ * `exclude`-Bedingung — deshalb nutzt ERZEUGT.index dieselbe Funktion mit.
  *
- * Drei Arten fuehren ihr Schema in der schreibenden Anweisung und werden
- * DAMIT geprueft: relation, funktion, aufzaehlung. Bei ihnen ist der
- * Schemawechsel die gefaehrliche Bewegung, und sie wird jetzt erkannt.
+ * Der Blockform-Ausdruck darf den `create table`-Block NICHT verlassen: Das
+ * verneinte Vorausschau-Muster `(?:(?!\n\);)[\s\S])*?` ueberspringt beliebige
+ * Zeichen, bricht aber vor der schliessenden Zeile `);` ab. Ohne diese Klammer
+ * faende ein Name, der im Block nicht vorkommt, sich womoeglich in einem ganz
+ * anderen Block wieder — und der Tabellenbezug waere nur behauptet.
+ */
+function bedingungErzeugtIn(schema, tabelle, name) {
+  return [
+    `create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${tabelle}\\s*\\(` +
+      `(?:(?!\\n\\);)[\\s\\S])*?constraint\\s+${name}${NACH}(?:(?!\\n\\);)[\\s\\S])*?\\n\\);`,
+    `alter\\s+table\\s+${schema}\\.${tabelle}\\s+add\\s+constraint\\s+${name}${NACH}`,
+  ]
+}
+
+/**
+ * Je Objektart die Anweisungsformen, die es anlegen ODER entfernen koennen.
+ * `entfernen` ist leer, wo kein spaeteres DROP vorgesehen ist (relation,
+ * funktion, aufzaehlung werden in dieser Datenbank nie gedroppt und
+ * neu angelegt; kaeme das vor, waere es eine neue Anforderung, keine
+ * Erweiterung dieser Datei).
  *
- * Die anderen vier — bedingung, index, trigger, policy — haengen an einer
- * TABELLE und koennen ohne sie nicht existieren. Ein Objekt im falschen Schema
- * braucht dort erst seine Tabelle, und die faellt bereits unter `relation`.
- * Ihr Schema wird deshalb nicht noch einmal geprueft; die Begruendung steht
- * hier, damit niemand es fuer ein Versehen haelt.
- *
- * Mehrere Formen, wo Katalogeintrag und schreibende Anweisung verschiedene
- * Gestalt haben: Ein `create constraint trigger X` erzeugt eine gleichnamige
- * Zeile in pg_constraint, und eine `exclude`-Bedingung einen gleichnamigen
- * Index, den nie jemand mit `create index` geschrieben hat.
+ * Drei Arten fuehren ihr Schema in der schreibenden Anweisung: relation,
+ * funktion, aufzaehlung. Die anderen vier — bedingung, index, trigger, policy
+ * — haengen an einer TABELLE; ihr erzeugendes Statement traegt `on
+ * <schema>.<tabelle>` (Bedingungen: den `create table`-Block bzw. `alter
+ * table ... add constraint`), und ein DROP wird mit derselben Tabellenbindung
+ * gesucht, wo das Statement sie traegt. `DROP INDEX` traegt keine Tabelle —
+ * der Indexname ist je Schema eindeutig, das reicht.
  */
 const ERZEUGT = {
-  relation: (schema, n) => [
-    `create\\s+(?:or\\s+replace\\s+)?(?:materialized\\s+)?(?:table|view)\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${n}${NACH}`,
-  ],
-  funktion: (schema, n) => [
-    `create\\s+(?:or\\s+replace\\s+)?function\\s+${schema}\\.${n}\\s*\\(`,
-  ],
-  aufzaehlung: (schema, n) => [
-    `create\\s+type\\s+${schema}\\.${n}${NACH}`,
-  ],
-  index: (_schema, n) => [
-    `create\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?${n}${NACH}`,
-    `constraint\\s+${n}${NACH}`,
-  ],
-  trigger: (_schema, n) => [`create\\s+(?:constraint\\s+)?trigger\\s+${n}${NACH}`],
-  policy: (_schema, n) => [`create\\s+policy\\s+${n}${NACH}`],
-  bedingung: (_schema, n) => [
-    `constraint\\s+${n}${NACH}`,
-    `create\\s+constraint\\s+trigger\\s+${n}${NACH}`,
-  ],
+  relation: (schema, _tabelle, n) => ({
+    erzeugen: [
+      `create\\s+(?:or\\s+replace\\s+)?(?:materialized\\s+)?(?:table|view)\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${n}${NACH}`,
+    ],
+    entfernen: [],
+  }),
+  funktion: (schema, _tabelle, n) => ({
+    erzeugen: [`create\\s+(?:or\\s+replace\\s+)?function\\s+${schema}\\.${n}\\s*\\(`],
+    entfernen: [],
+  }),
+  aufzaehlung: (schema, _tabelle, n) => ({
+    erzeugen: [`create\\s+type\\s+${schema}\\.${n}${NACH}`],
+    entfernen: [],
+  }),
+  index: (schema, tabelle, n) => ({
+    erzeugen: [
+      `create\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
+      ...bedingungErzeugtIn(schema, tabelle, n),
+    ],
+    entfernen: [
+      `drop\\s+index\\s+(?:concurrently\\s+)?(?:if\\s+exists\\s+)?(?:${schema}\\.)?${n}${NACH}`,
+    ],
+  }),
+  trigger: (schema, tabelle, n) => ({
+    erzeugen: [
+      `create\\s+(?:constraint\\s+)?trigger\\s+${n}${NACH}(?:(?!;)[\\s\\S])*?\\bon\\s+${schema}\\.${tabelle}${NACH}`,
+    ],
+    entfernen: [
+      `drop\\s+trigger\\s+(?:if\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
+    ],
+  }),
+  policy: (schema, tabelle, n) => ({
+    erzeugen: [`create\\s+policy\\s+${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`],
+    entfernen: [
+      `drop\\s+policy\\s+(?:if\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
+    ],
+  }),
+  bedingung: (schema, tabelle, n) => ({
+    // Ein `create constraint trigger X` erzeugt eine gleichnamige Zeile in
+    // pg_constraint (contype 't', conrelid die Tabelle) — abbild.sql liest
+    // sie ueber dieselbe `bedingung`-Abfrage wie ein `check`. Sie steht
+    // NICHT in einem `create table`-Block und nicht per `add constraint`,
+    // sondern woertlich als `create constraint trigger`; entfernt wird sie
+    // per `drop trigger`, nicht per `drop constraint`.
+    erzeugen: [
+      ...bedingungErzeugtIn(schema, tabelle, n),
+      `create\\s+constraint\\s+trigger\\s+${n}${NACH}(?:(?!;)[\\s\\S])*?\\bon\\s+${schema}\\.${tabelle}${NACH}`,
+    ],
+    entfernen: [
+      `alter\\s+table\\s+${schema}\\.${tabelle}\\s+drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
+      `drop\\s+trigger\\s+(?:if\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
+    ],
+  }),
 }
 
-function erzeugtIn(art, schema, name) {
+/** Die letzte Fundstelle eines Musters in `quelle`, oder -1 ohne Treffer. */
+function letzterTreffer(quelle, muster) {
+  const regex = new RegExp(muster, 'gi')
+  let treffer
+  let letzter = -1
+  while ((treffer = regex.exec(quelle))) {
+    letzter = treffer.index
+    // Ein nullbreiter Treffer wuerde die Schleife an derselben Stelle
+    // haengen lassen; kommt bei den obigen Mustern nicht vor, die Wache
+    // kostet aber nichts.
+    if (treffer[0].length === 0) regex.lastIndex += 1
+  }
+  return letzter
+}
+
+/**
+ * Existiert das Objekt NACH allen Migrationen noch? Massgeblich ist, welches
+ * Ereignis in der Datei zuletzt steht: Steht die letzte Erzeugung spaeter als
+ * die letzte Entfernung (oder gibt es gar keine Entfernungsform), gilt das
+ * Objekt als vorhanden. Eine Entfernung ohne spaetere Neuanlage nimmt das
+ * Objekt aus der Menge heraus.
+ */
+function objektAktuell(quelle, art, schema, tabelle, name) {
   const bauer = ERZEUGT[art]
   if (!bauer) return false
-  return bauer(escape(schema), escape(name)).some((m) => new RegExp(m, 'i').test(quelle))
+  const { erzeugen, entfernen } = bauer(escape(schema), escape(tabelle ?? ''), escape(name))
+  const letzteErzeugung = Math.max(-1, ...erzeugen.map((m) => letzterTreffer(quelle, m)))
+  if (letzteErzeugung === -1) return false
+  if (entfernen.length === 0) return true
+  const letzteEntfernung = Math.max(-1, ...entfernen.map((m) => letzterTreffer(quelle, m)))
+  return letzteErzeugung > letzteEntfernung
 }
 
-function belegt(art, schema, name) {
-  if (erzeugtIn(art, schema, name)) return true
+function belegt(quelle, art, schema, tabelle, name) {
+  if (objektAktuell(quelle, art, schema, tabelle, name)) return true
   // Zusammengesetzt aus dynamischem DDL: Der Stamm muss als Tabelle angelegt
   // und der Zusatz woertlich vergeben worden sein.
   for (const zusatz of ZUSAMMENGESETZT) {
@@ -163,36 +227,118 @@ function belegt(art, schema, name) {
   return false
 }
 
-// Ein Abbild, aus dem GAR NICHTS erkannt wird, ist ein Fehlschlag und kein
-// sauberes Schema. Sonst faerbt der gefaehrlichste Fall gruen: supabase/abbild.sql
-// bekommt ein anderes Praefix oder die CLI aendert ihre Ausgabe, saemtliche
-// Muster oben greifen ins Leere, und der Abgleich meldet "keine Abweichung",
-// ohne ein einziges Objekt angesehen zu haben. Dieselbe Wache haben
-// db-abbild.mjs und db-test.mjs; hier fehlte sie.
-if (gefunden.length === 0) {
-  console.error('Aus dem Abbild wurde kein einziges Objekt erkannt.')
-  console.error('Entweder ist die Datei leer, oder das Format von supabase/abbild.sql')
-  console.error('hat sich geändert und die Muster in dieser Datei greifen nicht mehr.')
+/**
+ * Liest alle Migrationsdateien aus `verzeichnis`, SORTIERT NACH DATEINAMEN,
+ * und haengt sie aneinander. Die Sortierung ist keine Kosmetik: N8 vergleicht
+ * Erzeugung und Entfernung ueber ihre Position im zusammengehaengten Text, und
+ * das ist nur dann die zeitliche Reihenfolge, wenn die Dateien in derselben
+ * Reihenfolge stehen wie ihre Zeitstempel — `readdirSync` sagt das ohne
+ * `.sort()` nicht zu.
+ */
+export function leseMigrationenQuelle(verzeichnis) {
+  return readdirSync(verzeichnis)
+    .filter((n) => n.endsWith('.sql'))
+    .sort()
+    .map((n) => readFileSync(join(verzeichnis, n), 'utf8'))
+    .join('\n')
+}
+
+/**
+ * Die Pruefung selbst, ohne jeden Dateizugriff: `abbildText` ist der
+ * Rohinhalt einer Abbild-Datei, `quelle` der bereits gelesene und sortierte
+ * Migrationstext (siehe `leseMigrationenQuelle`). So bleibt die Funktion aus
+ * einem Test heraus mit erfundenen Abbildzeilen gegen das ECHTE
+ * Migrationsverzeichnis aufrufbar, ohne eine Abbild-Datei anzulegen.
+ *
+ * Rueckgabe: im Fehlerfall `{ formatFehler }` oder `{ leer: true }`, sonst
+ * `{ gefunden, offen, automatisch }`. Die Aufrufseite entscheidet, welchen
+ * Satz und Rueckgabewert sie daraus macht — hier bleibt die Fehlerform stabil
+ * und testbar.
+ */
+export function pruefeAbbild(abbildText, quelle) {
+  const abbild = abbildText.split('\n').filter(Boolean)
+  const gefunden = []
+  for (const zeile of abbild) {
+    for (const [art, regex, schemaGruppe, nameGruppe, tabelleGruppe] of muster) {
+      const treffer = regex.exec(zeile)
+      if (treffer) {
+        // Alle erwarteten Gruppen MUESSEN treffen. Ohne diese Wache bliebe
+        // ein Nummerierungsfehler in den Mustern oben unbemerkt, bis
+        // irgendwo undefined ankam — und im unguenstigen Fall waere er gar
+        // nicht aufgefallen, sondern haette Objekte still uebersprungen.
+        const schema = treffer[schemaGruppe]
+        const name = treffer[nameGruppe]
+        const tabelle = tabelleGruppe === undefined ? undefined : treffer[tabelleGruppe]
+        if (schema === undefined || name === undefined || (tabelleGruppe !== undefined && tabelle === undefined)) {
+          return {
+            formatFehler: `Muster fuer "${art}" liest Schema, Tabelle oder Name nicht: ${zeile.slice(0, 120)}`,
+          }
+        }
+        gefunden.push({ art, schema, tabelle, name, zeile })
+        break
+      }
+    }
+  }
+
+  // Ein Abbild, aus dem GAR NICHTS erkannt wird, ist ein Fehlschlag und kein
+  // sauberes Schema. Sonst faerbt der gefaehrlichste Fall gruen: supabase/abbild.sql
+  // bekommt ein anderes Praefix oder die CLI aendert ihre Ausgabe, saemtliche
+  // Muster oben greifen ins Leere, und der Abgleich meldet "keine Abweichung",
+  // ohne ein einziges Objekt angesehen zu haben.
+  if (gefunden.length === 0) {
+    return { leer: true }
+  }
+
+  const offen = gefunden.filter(
+    (o) => !AUTOMATISCH.test(o.name) && !FREMD.has(o.name) && !belegt(quelle, o.art, o.schema, o.tabelle, o.name),
+  )
+  const automatisch = gefunden.filter((o) => AUTOMATISCH.test(o.name)).length
+
+  return { gefunden, offen, automatisch }
+}
+
+// Kommandozeilenteil: laeuft nur, wenn diese Datei das Hauptmodul ist — ein
+// `import` aus dem Test darf ihn nicht ausloesen (er liest echte Dateien und
+// ruft `process.exit`).
+const istHauptmodul = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href
+
+if (istHauptmodul) {
+  const abbildDatei = process.argv[2]
+  if (!abbildDatei || !existsSync(abbildDatei)) {
+    console.error('Aufruf: node scripts/db-abgleich.mjs <abbild-datei>')
+    process.exit(2)
+  }
+
+  const abbildText = readFileSync(abbildDatei, 'utf8')
+  const quelle = leseMigrationenQuelle(MIGRATIONEN)
+  const ergebnis = pruefeAbbild(abbildText, quelle)
+
+  if (ergebnis.formatFehler) {
+    console.error(ergebnis.formatFehler)
+    process.exit(2)
+  }
+
+  if (ergebnis.leer) {
+    console.error('Aus dem Abbild wurde kein einziges Objekt erkannt.')
+    console.error('Entweder ist die Datei leer, oder das Format von supabase/abbild.sql')
+    console.error('hat sich geändert und die Muster in dieser Datei greifen nicht mehr.')
+    process.exit(1)
+  }
+
+  const { gefunden, offen, automatisch } = ergebnis
+  console.log(
+    `${gefunden.length} benannte Objekte im Abbild, davon ${automatisch} von Postgres selbst benannt.`,
+  )
+
+  if (offen.length === 0) {
+    console.log('\nKeine Abweichung: Jedes von Hand benannte Objekt geht auf eine Migrationsdatei zurück.')
+    process.exit(0)
+  }
+
+  console.log(`\n${offen.length} Objekt(e), die keine Migration nennt:\n`)
+  for (const o of offen) {
+    console.log(`  [${o.art}] ${o.schema}.${o.name}`)
+    console.log(`      ${o.zeile.slice(0, 160)}`)
+  }
   process.exit(1)
 }
-
-const offen = gefunden.filter(
-  (o) => !AUTOMATISCH.test(o.name) && !FREMD.has(o.name) && !belegt(o.art, o.schema, o.name),
-)
-
-const automatisch = gefunden.filter((o) => AUTOMATISCH.test(o.name)).length
-console.log(
-  `${gefunden.length} benannte Objekte im Abbild, davon ${automatisch} von Postgres selbst benannt.`,
-)
-
-if (offen.length === 0) {
-  console.log('\nKeine Abweichung: Jedes von Hand benannte Objekt geht auf eine Migrationsdatei zurück.')
-  process.exit(0)
-}
-
-console.log(`\n${offen.length} Objekt(e), die keine Migration nennt:\n`)
-for (const o of offen) {
-  console.log(`  [${o.art}] ${o.schema}.${o.name}`)
-  console.log(`      ${o.zeile.slice(0, 160)}`)
-}
-process.exit(1)

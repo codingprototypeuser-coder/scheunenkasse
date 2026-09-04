@@ -1,0 +1,726 @@
+
+> scheunenkasse@0.1.0 db:abbild
+> node scripts/db-abbild.mjs
+
+aufzaehlung public.bargeld_typ = einlage,entnahme,trinkgeld
+aufzaehlung public.bestand_typ = verkauf,storno,wareneingang,korrektur,inventur,schwund
+aufzaehlung public.korrektur_feld = soll_cent,ist_cent,uebergabe_cent
+aufzaehlung public.rolle = benutzer,verwalter,admin
+aufzaehlung public.zahlart = bargeld
+aussaat preisliste 44444444-4444-4444-8444-000000000001 "Standardpreise" standard=true aktiv=true
+bedingung private.bon_nummer_zaehler.bon_nummer_zaehler_pkey PRIMARY KEY (jahr) deferrable=false deferred=false
+bedingung private.bon_nummer_zaehler.bon_nummer_zaehler_positiv CHECK ((letzte_nummer > 0)) deferrable=false deferred=false
+bedingung public.artikel.artikel_bestaende_nicht_negativ CHECK (((mindestbestand >= 0) AND (zielbestand >= 0))) deferrable=false deferred=false
+bedingung public.artikel.artikel_bezeichnung_gefuellt CHECK (((btrim(bezeichnung) <> ''::text) AND (length(bezeichnung) <= 80))) deferrable=false deferred=false
+bedingung public.artikel.artikel_einkaufspreis_nicht_negativ CHECK (((einkaufspreis_cent IS NULL) OR (einkaufspreis_cent >= 0))) deferrable=false deferred=false
+bedingung public.artikel.artikel_gebinde_groesse_positiv CHECK ((gebinde_groesse > 0)) deferrable=false deferred=false
+bedingung public.artikel.artikel_groesse_laenge CHECK (((groesse IS NULL) OR (length(groesse) <= 40))) deferrable=false deferred=false
+bedingung public.artikel.artikel_kategorie_id_fkey FOREIGN KEY (kategorie_id) REFERENCES kategorie(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.artikel.artikel_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.artikel_bestand.artikel_bestand_artikel_id_fkey FOREIGN KEY (artikel_id) REFERENCES artikel(id) ON DELETE CASCADE deferrable=false deferred=false
+bedingung public.artikel_bestand.artikel_bestand_pkey PRIMARY KEY (artikel_id) deferrable=false deferred=false
+bedingung public.bargeld_bewegung.bargeld_bewegung_betrag_positiv CHECK ((betrag_cent > 0)) deferrable=false deferred=false
+bedingung public.bargeld_bewegung.bargeld_bewegung_entnahme_begruendet CHECK (((typ <> 'entnahme'::bargeld_typ) OR ((kommentar IS NOT NULL) AND (length(btrim(kommentar)) >= 3)))) deferrable=false deferred=false
+bedingung public.bargeld_bewegung.bargeld_bewegung_kommentar_laenge CHECK (((kommentar IS NULL) OR (length(kommentar) <= 500))) deferrable=false deferred=false
+bedingung public.bargeld_bewegung.bargeld_bewegung_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bargeld_bewegung.bargeld_bewegung_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_artikel_id_fkey FOREIGN KEY (artikel_id) REFERENCES artikel(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_beleg_passt_zum_typ CHECK ( CASE typ WHEN 'verkauf'::bestand_typ THEN ((bon_id IS NOT NULL) AND (wareneingang_id IS NULL) AND (inventur_id IS NULL) AND (bestandskorrektur_id IS NULL)) WHEN 'storno'::bestand_typ THEN ((bon_id IS NOT NULL) AND (wareneingang_id IS NULL) AND (inventur_id IS NULL) AND (bestandskorrektur_id IS NULL)) WHEN 'wareneingang'::bestand_typ THEN ((bon_id IS NULL) AND (wareneingang_id IS NOT NULL) AND (inventur_id IS NULL) AND (bestandskorrektur_id IS NULL)) WHEN 'inventur'::bestand_typ THEN ((bon_id IS NULL) AND (wareneingang_id IS NULL) AND (inventur_id IS NOT NULL) AND (bestandskorrektur_id IS NULL)) WHEN 'korrektur'::bestand_typ THEN ((bon_id IS NULL) AND (wareneingang_id IS NULL) AND (inventur_id IS NULL) AND (bestandskorrektur_id IS NOT NULL)) ELSE ((bon_id IS NULL) AND (wareneingang_id IS NULL) AND (inventur_id IS NULL) AND (bestandskorrektur_id IS NULL)) END) deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_bestandskorrektur_id_fkey FOREIGN KEY (bestandskorrektur_id) REFERENCES bestandskorrektur(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_bon_id_fkey FOREIGN KEY (bon_id) REFERENCES bon(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_inventur_id_fkey FOREIGN KEY (inventur_id) REFERENCES inventur(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_kommentar_laenge CHECK (((kommentar IS NULL) OR (length(kommentar) <= 500))) deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_richtung CHECK ( CASE typ WHEN 'verkauf'::bestand_typ THEN (menge < 0) WHEN 'storno'::bestand_typ THEN (menge > 0) WHEN 'wareneingang'::bestand_typ THEN (menge > 0) WHEN 'schwund'::bestand_typ THEN (menge < 0) ELSE (menge <> 0) END) deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_schwund_begruendet CHECK (((typ <> 'schwund'::bestand_typ) OR ((kommentar IS NOT NULL) AND (length(btrim(kommentar)) >= 3)))) deferrable=false deferred=false
+bedingung public.bestand_bewegung.bestand_bewegung_wareneingang_id_fkey FOREIGN KEY (wareneingang_id) REFERENCES wareneingang(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bestandskorrektur.bestandskorrektur_kommentar_gefuellt CHECK (((length(btrim(kommentar)) >= 3) AND (length(kommentar) <= 500))) deferrable=false deferred=false
+bedingung public.bestandskorrektur.bestandskorrektur_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bestandskorrektur.bestandskorrektur_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.bon.bon_kein_selbststorno CHECK ((storniert_bon_id IS DISTINCT FROM id)) deferrable=false deferred=false
+bedingung public.bon.bon_nummer_positiv CHECK ((nummer > 0)) deferrable=false deferred=false
+bedingung public.bon.bon_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bon.bon_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.bon.bon_preisliste_id_fkey FOREIGN KEY (preisliste_id) REFERENCES preisliste(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bon.bon_storniert_bon_id_fkey FOREIGN KEY (storniert_bon_id) REFERENCES bon(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bon.bon_storno_angaben CHECK (((storniert_bon_id IS NULL) = (bargeld_zurueck IS NULL))) deferrable=false deferred=false
+bedingung public.bon.bon_storno_richtung CHECK ( CASE WHEN (storniert_bon_id IS NULL) THEN (summe_cent >= 0) ELSE (summe_cent <= 0) END) deferrable=false deferred=false
+bedingung public.bon.bon_vollstaendig TRIGGER DEFERRABLE INITIALLY DEFERRED deferrable=true deferred=true
+bedingung public.bon_position.bon_position_artikel_id_fkey FOREIGN KEY (artikel_id) REFERENCES artikel(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bon_position.bon_position_bon_id_fkey FOREIGN KEY (bon_id) REFERENCES bon(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.bon_position.bon_position_einstandspreis_nicht_negativ CHECK (((einstandspreis_cent IS NULL) OR (einstandspreis_cent >= 0))) deferrable=false deferred=false
+bedingung public.bon_position.bon_position_einzelpreis_nicht_negativ CHECK ((einzelpreis_cent >= 0)) deferrable=false deferred=false
+bedingung public.bon_position.bon_position_menge_nicht_null CHECK ((menge <> 0)) deferrable=false deferred=false
+bedingung public.bon_position.bon_position_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.bon_position.bon_position_summe_stimmt TRIGGER DEFERRABLE INITIALLY DEFERRED deferrable=true deferred=true
+bedingung public.inventur.inventur_bemerkung_laenge CHECK (((bemerkung IS NULL) OR (length(bemerkung) <= 1000))) deferrable=false deferred=false
+bedingung public.inventur.inventur_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.inventur.inventur_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.inventur.inventur_vollstaendig TRIGGER DEFERRABLE INITIALLY DEFERRED deferrable=true deferred=true
+bedingung public.inventur_position.inventur_position_artikel_id_fkey FOREIGN KEY (artikel_id) REFERENCES artikel(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.inventur_position.inventur_position_einkaufspreis_nicht_negativ CHECK (((einkaufspreis_cent IS NULL) OR (einkaufspreis_cent >= 0))) deferrable=false deferred=false
+bedingung public.inventur_position.inventur_position_inventur_id_fkey FOREIGN KEY (inventur_id) REFERENCES inventur(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.inventur_position.inventur_position_ist_nicht_negativ CHECK ((ist_menge >= 0)) deferrable=false deferred=false
+bedingung public.inventur_position.inventur_position_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_gegenzeichner_id_fkey FOREIGN KEY (gegenzeichner_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_gegenzeichner_ist_zweiter CHECK ((gegenzeichner_id IS DISTINCT FROM nutzer_id)) deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_gegenzeichnung_vollstaendig CHECK (((gegenzeichner_id IS NULL) = (gegengezeichnet_am IS NULL))) deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_ist_stimmt TRIGGER DEFERRABLE INITIALLY DEFERRED deferrable=true deferred=true
+bedingung public.kassenabschluss.kassenabschluss_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_uebergabe_arithmetik CHECK ((uebergabe_cent = (ist_cent - wechselgeld_rest_cent))) deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_wechselgeld_nicht_negativ CHECK (((wechselgeld_start_cent >= 0) AND (wechselgeld_rest_cent >= 0))) deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_zeitraeume_ueberlappen_nicht EXCLUDE USING gist (tstzrange(zeitraum_von, zeitraum_bis, '[)'::text) WITH &&) deferrable=false deferred=false
+bedingung public.kassenabschluss.kassenabschluss_zeitraum_vorwaerts CHECK ((zeitraum_bis > zeitraum_von)) deferrable=false deferred=false
+bedingung public.kassenabschluss_korrektur.kassenabschluss_korrektur_begruendung_gefuellt CHECK (((length(btrim(begruendung)) >= 10) AND (length(begruendung) <= 1000))) deferrable=false deferred=false
+bedingung public.kassenabschluss_korrektur.kassenabschluss_korrektur_kassenabschluss_id_fkey FOREIGN KEY (kassenabschluss_id) REFERENCES kassenabschluss(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.kassenabschluss_korrektur.kassenabschluss_korrektur_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.kassenabschluss_korrektur.kassenabschluss_korrektur_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.kassenabschluss_zaehlung.kassenabschluss_zaehlung_anzahl_nicht_negativ CHECK ((anzahl >= 0)) deferrable=false deferred=false
+bedingung public.kassenabschluss_zaehlung.kassenabschluss_zaehlung_ist_stimmt TRIGGER DEFERRABLE INITIALLY DEFERRED deferrable=true deferred=true
+bedingung public.kassenabschluss_zaehlung.kassenabschluss_zaehlung_kassenabschluss_id_fkey FOREIGN KEY (kassenabschluss_id) REFERENCES kassenabschluss(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.kassenabschluss_zaehlung.kassenabschluss_zaehlung_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.kassenabschluss_zaehlung.kassenabschluss_zaehlung_stueckelung_gibt_es CHECK ((stueckelung_cent = ANY (ARRAY[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]))) deferrable=false deferred=false
+bedingung public.kasseneroeffnung.kasseneroeffnung_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.kasseneroeffnung.kasseneroeffnung_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.kasseneroeffnung.kasseneroeffnung_wechselgeld_nicht_negativ CHECK ((wechselgeld_cent >= 0)) deferrable=false deferred=false
+bedingung public.kategorie.kategorie_bezeichnung_gefuellt CHECK (((btrim(bezeichnung) <> ''::text) AND (length(bezeichnung) <= 60))) deferrable=false deferred=false
+bedingung public.kategorie.kategorie_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.lieferant.lieferant_kontakt_laenge CHECK (((kontakt IS NULL) OR (length(kontakt) <= 500))) deferrable=false deferred=false
+bedingung public.lieferant.lieferant_name_gefuellt CHECK (((btrim(name) <> ''::text) AND (length(name) <= 120))) deferrable=false deferred=false
+bedingung public.lieferant.lieferant_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.monatsabschluss.monatsabschluss_bericht_ist_objekt CHECK ((jsonb_typeof(bericht_daten) = 'object'::text)) deferrable=false deferred=false
+bedingung public.monatsabschluss.monatsabschluss_monat_form CHECK ((monat ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text)) deferrable=false deferred=false
+bedingung public.monatsabschluss.monatsabschluss_neuerzeugung_begruendet CHECK (((version = 1) OR ((begruendung IS NOT NULL) AND (length(btrim(begruendung)) >= 10) AND (length(begruendung) <= 1000)))) deferrable=false deferred=false
+bedingung public.monatsabschluss.monatsabschluss_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.monatsabschluss.monatsabschluss_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.monatsabschluss.monatsabschluss_version_positiv CHECK ((version > 0)) deferrable=false deferred=false
+bedingung public.nutzer_profil.nutzer_profil_anzeigename_gefuellt CHECK (((btrim(anzeigename) <> ''::text) AND (length(anzeigename) <= 80))) deferrable=false deferred=false
+bedingung public.nutzer_profil.nutzer_profil_auth_user_id_fkey FOREIGN KEY (auth_user_id) REFERENCES auth.users(id) ON DELETE SET NULL deferrable=false deferred=false
+bedingung public.nutzer_profil.nutzer_profil_auth_user_id_key UNIQUE (auth_user_id) deferrable=false deferred=false
+bedingung public.nutzer_profil.nutzer_profil_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.preisliste.preisliste_bezeichnung_gefuellt CHECK (((btrim(bezeichnung) <> ''::text) AND (length(bezeichnung) <= 60))) deferrable=false deferred=false
+bedingung public.preisliste.preisliste_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.preisliste.preisliste_standard_bleibt_aktiv CHECK (((NOT ist_standard) OR aktiv)) deferrable=false deferred=false
+bedingung public.preisliste.preisliste_standard_gilt_immer CHECK (((NOT ist_standard) OR ((gueltig_von IS NULL) AND (gueltig_bis IS NULL) AND (wiederholungsregel IS NULL)))) deferrable=false deferred=false
+bedingung public.preisliste.preisliste_wiederholungsregel_form CHECK (private.wiederholungsregel_gueltig(wiederholungsregel)) deferrable=false deferred=false
+bedingung public.preisliste.preisliste_zeitfenster_vorwaerts CHECK (((gueltig_von IS NULL) OR (gueltig_bis IS NULL) OR (gueltig_bis > gueltig_von))) deferrable=false deferred=false
+bedingung public.preisliste_position.preisliste_position_artikel_id_fkey FOREIGN KEY (artikel_id) REFERENCES artikel(id) ON DELETE CASCADE deferrable=false deferred=false
+bedingung public.preisliste_position.preisliste_position_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.preisliste_position.preisliste_position_preis_nicht_negativ CHECK ((preis_cent >= 0)) deferrable=false deferred=false
+bedingung public.preisliste_position.preisliste_position_preisliste_id_fkey FOREIGN KEY (preisliste_id) REFERENCES preisliste(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.preisliste_uebersteuerung.preisliste_uebersteuerung_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.preisliste_uebersteuerung.preisliste_uebersteuerung_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.preisliste_uebersteuerung.preisliste_uebersteuerung_preisliste_id_fkey FOREIGN KEY (preisliste_id) REFERENCES preisliste(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.preisliste_uebersteuerung.preisliste_uebersteuerung_vorwaerts CHECK ((gilt_bis > gilt_ab)) deferrable=false deferred=false
+bedingung public.wareneingang.wareneingang_lieferant_id_fkey FOREIGN KEY (lieferant_id) REFERENCES lieferant(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.wareneingang.wareneingang_nutzer_id_fkey FOREIGN KEY (nutzer_id) REFERENCES nutzer_profil(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.wareneingang.wareneingang_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.wareneingang.wareneingang_summe_nicht_negativ CHECK ((summe_cent >= 0)) deferrable=false deferred=false
+bedingung public.wareneingang.wareneingang_vollstaendig TRIGGER DEFERRABLE INITIALLY DEFERRED deferrable=true deferred=true
+bedingung public.wareneingang_position.wareneingang_position_artikel_id_fkey FOREIGN KEY (artikel_id) REFERENCES artikel(id) ON DELETE RESTRICT deferrable=false deferred=false
+bedingung public.wareneingang_position.wareneingang_position_gebinde_positiv CHECK ((anzahl_gebinde > 0)) deferrable=false deferred=false
+bedingung public.wareneingang_position.wareneingang_position_groesse_positiv CHECK ((gebinde_groesse > 0)) deferrable=false deferred=false
+bedingung public.wareneingang_position.wareneingang_position_pkey PRIMARY KEY (id) deferrable=false deferred=false
+bedingung public.wareneingang_position.wareneingang_position_preis_nicht_negativ CHECK ((preis_je_gebinde_cent >= 0)) deferrable=false deferred=false
+bedingung public.wareneingang_position.wareneingang_position_summe_stimmt TRIGGER DEFERRABLE INITIALLY DEFERRED deferrable=true deferred=true
+bedingung public.wareneingang_position.wareneingang_position_wareneingang_id_fkey FOREIGN KEY (wareneingang_id) REFERENCES wareneingang(id) ON DELETE RESTRICT deferrable=false deferred=false
+erweiterung pg_stat_statements in extensions
+erweiterung pgcrypto in extensions
+erweiterung pgtap in extensions
+erweiterung plpgsql in pg_catalog
+erweiterung supabase_vault in vault
+erweiterung uuid-ossp in extensions
+funktion private.aktive_preisliste(p_zeitpunkt timestamp with time zone) -> uuid sprache=plpgsql volatil=s definer=false config=search_path="" rumpf=0bda7522ce45618d4a9cfbea8ee0eed8
+funktion private.aktuelle_rolle() -> rolle sprache=sql volatil=s definer=true config=search_path="" rumpf=266454d78911268890fda833a185b800
+funktion private.aktuelles_profil_id() -> uuid sprache=sql volatil=s definer=true config=search_path="" rumpf=3a73d23c996e61eb544cb804f27dd859
+funktion private.bon_jahr(zeitpunkt timestamp with time zone) -> integer sprache=sql volatil=s definer=false config=search_path="" rumpf=b689a160c4a9df2e3fba677ffd1bb2a1
+funktion private.fuehre_artikel_bestand_fort() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=fa831e2d723035ef235853f5e3e640af
+funktion private.lege_artikel_bestand_an() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=3382eeb3152f2f5edb6eea71ba074308
+funktion private.naechste_bonnummer(p_jahr integer) -> bigint sprache=sql volatil=v definer=false config=search_path="" rumpf=4d2a99256d03ff948adccf190507075d
+funktion private.nutzer_profil_aus_auth_user() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=fa5eb79aa69ce579d822a2ae48808c45
+funktion private.preis_fuer(p_artikel_id uuid, p_preisliste_id uuid, p_zeitpunkt timestamp with time zone) -> integer sprache=plpgsql volatil=s definer=false config=search_path="" rumpf=0698e7af088f3177886cbd82b03e145a
+funktion private.pruefe_bon_vollstaendig() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=b1ce9544afb7919f3e27254e993c6891
+funktion private.pruefe_inventur_vollstaendig() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=2a37a69894a8dec3d0b8189b0146c76f
+funktion private.pruefe_kassenabschluss_ist() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=01e088cb05b1a01a80a058557993bc6d
+funktion private.pruefe_wareneingang_vollstaendig() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=84ec5019710281c3c0ddb27b76b654f5
+funktion private.setze_bon_jahr() -> trigger sprache=plpgsql volatil=v definer=false config=search_path="" rumpf=0cfe7374c108dcacf103e8c777561ba5
+funktion private.setze_geaendert_am() -> trigger sprache=plpgsql volatil=v definer=false config=search_path="" rumpf=75505b2c5bb36f90000aec1c54ef0ef7
+funktion private.verweigere_aenderung() -> trigger sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=3bba2415917d72f1ca4cc77f8e74c300
+funktion private.wiederholungsregel_gueltig(regel jsonb) -> boolean sprache=plpgsql volatil=i definer=false config=search_path="" rumpf=54c5b64c6eda8f6524919b13aa109347
+funktion public.artikel_loeschen(p_artikel_id uuid) -> jsonb sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=6d06ef7ab9bb50d77fb0235bb618355d
+funktion public.artikel_speichern(p_artikel_id uuid, p_bezeichnung text, p_kategorie_id uuid, p_groesse text, p_gebinde_groesse integer, p_einkaufspreis_cent integer, p_mindestbestand integer, p_zielbestand integer, p_aktiv boolean, p_preis_cent integer) -> jsonb sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=5362894aafdd52db801444cd5abb9cf3
+funktion public.bestand_korrigieren(p_vorgang_id uuid, p_zaehlungen jsonb, p_kommentar text) -> jsonb sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=48e18982ecf5bd708cafd215ae2bd6d4
+funktion public.einkaufspreise() -> TABLE(artikel_id uuid, einkaufspreis_cent integer) sprache=plpgsql volatil=s definer=true config=search_path="" rumpf=25f291761161b76e8cc86a816a2dac28
+funktion public.kassieren(p_bon_id uuid, p_positionen jsonb, p_kassiert_am timestamp with time zone, p_preisliste_id uuid, p_erwartete_summe_cent integer) -> jsonb sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=d1a18857dc38e6bed0801a0075c358cf
+funktion public.ping() -> timestamp with time zone sprache=sql volatil=v definer=false config=search_path="" rumpf=79c33a7db56579acf2b778000cf56780
+index CREATE INDEX artikel_kategorie_id_idx ON public.artikel USING btree (kategorie_id)
+index CREATE INDEX bargeld_bewegung_gebucht_am_idx ON public.bargeld_bewegung USING btree (gebucht_am)
+index CREATE INDEX bargeld_bewegung_nutzer_id_idx ON public.bargeld_bewegung USING btree (nutzer_id)
+index CREATE INDEX bestand_bewegung_artikel_id_idx ON public.bestand_bewegung USING btree (artikel_id)
+index CREATE INDEX bestand_bewegung_erstellt_am_idx ON public.bestand_bewegung USING btree (erstellt_am)
+index CREATE INDEX bestand_bewegung_nutzer_id_idx ON public.bestand_bewegung USING btree (nutzer_id)
+index CREATE INDEX bestandskorrektur_nutzer_id_idx ON public.bestandskorrektur USING btree (nutzer_id)
+index CREATE INDEX bon_kassiert_am_idx ON public.bon USING btree (kassiert_am)
+index CREATE INDEX bon_nutzer_id_idx ON public.bon USING btree (nutzer_id)
+index CREATE INDEX bon_position_artikel_id_idx ON public.bon_position USING btree (artikel_id)
+index CREATE INDEX bon_preisliste_id_idx ON public.bon USING btree (preisliste_id)
+index CREATE INDEX inventur_gezaehlt_am_idx ON public.inventur USING btree (gezaehlt_am DESC)
+index CREATE INDEX inventur_nutzer_id_idx ON public.inventur USING btree (nutzer_id)
+index CREATE INDEX inventur_position_artikel_id_idx ON public.inventur_position USING btree (artikel_id)
+index CREATE INDEX kassenabschluss_gegenzeichner_id_idx ON public.kassenabschluss USING btree (gegenzeichner_id)
+index CREATE INDEX kassenabschluss_korrektur_abschluss_idx ON public.kassenabschluss_korrektur USING btree (kassenabschluss_id)
+index CREATE INDEX kassenabschluss_korrektur_nutzer_id_idx ON public.kassenabschluss_korrektur USING btree (nutzer_id)
+index CREATE INDEX kassenabschluss_nutzer_id_idx ON public.kassenabschluss USING btree (nutzer_id)
+index CREATE INDEX kassenabschluss_zeitraeume_ueberlappen_nicht ON public.kassenabschluss USING gist (tstzrange(zeitraum_von, zeitraum_bis, '[)'::text))
+index CREATE INDEX kassenabschluss_zeitraum_von_idx ON public.kassenabschluss USING btree (zeitraum_von DESC)
+index CREATE INDEX kasseneroeffnung_eroeffnet_am_idx ON public.kasseneroeffnung USING btree (eroeffnet_am DESC)
+index CREATE INDEX kasseneroeffnung_nutzer_id_idx ON public.kasseneroeffnung USING btree (nutzer_id)
+index CREATE INDEX monatsabschluss_nutzer_id_idx ON public.monatsabschluss USING btree (nutzer_id)
+index CREATE INDEX preisliste_position_artikel_id_idx ON public.preisliste_position USING btree (artikel_id)
+index CREATE INDEX preisliste_uebersteuerung_nutzer_id_idx ON public.preisliste_uebersteuerung USING btree (nutzer_id)
+index CREATE INDEX preisliste_uebersteuerung_preisliste_id_idx ON public.preisliste_uebersteuerung USING btree (preisliste_id)
+index CREATE INDEX preisliste_uebersteuerung_zeit_idx ON public.preisliste_uebersteuerung USING btree (gilt_ab DESC, gilt_bis)
+index CREATE INDEX wareneingang_lieferant_id_idx ON public.wareneingang USING btree (lieferant_id)
+index CREATE INDEX wareneingang_lieferdatum_idx ON public.wareneingang USING btree (lieferdatum)
+index CREATE INDEX wareneingang_nutzer_id_idx ON public.wareneingang USING btree (nutzer_id)
+index CREATE INDEX wareneingang_position_artikel_id_idx ON public.wareneingang_position USING btree (artikel_id)
+index CREATE UNIQUE INDEX artikel_bestand_pkey ON public.artikel_bestand USING btree (artikel_id)
+index CREATE UNIQUE INDEX artikel_bezeichnung_groesse_eindeutig ON public.artikel USING btree (btrim(lower(bezeichnung)), COALESCE(btrim(lower(groesse)), ''::text))
+index CREATE UNIQUE INDEX artikel_pkey ON public.artikel USING btree (id)
+index CREATE UNIQUE INDEX bargeld_bewegung_pkey ON public.bargeld_bewegung USING btree (id)
+index CREATE UNIQUE INDEX bestand_bewegung_je_bon_und_artikel ON public.bestand_bewegung USING btree (bon_id, artikel_id) WHERE (bon_id IS NOT NULL)
+index CREATE UNIQUE INDEX bestand_bewegung_je_inventur_und_artikel ON public.bestand_bewegung USING btree (inventur_id, artikel_id) WHERE (inventur_id IS NOT NULL)
+index CREATE UNIQUE INDEX bestand_bewegung_je_korrektur_und_artikel ON public.bestand_bewegung USING btree (bestandskorrektur_id, artikel_id) WHERE (bestandskorrektur_id IS NOT NULL)
+index CREATE UNIQUE INDEX bestand_bewegung_je_wareneingang_und_artikel ON public.bestand_bewegung USING btree (wareneingang_id, artikel_id) WHERE (wareneingang_id IS NOT NULL)
+index CREATE UNIQUE INDEX bestand_bewegung_pkey ON public.bestand_bewegung USING btree (id)
+index CREATE UNIQUE INDEX bestandskorrektur_pkey ON public.bestandskorrektur USING btree (id)
+index CREATE UNIQUE INDEX bon_hoechstens_ein_storno ON public.bon USING btree (storniert_bon_id) WHERE (storniert_bon_id IS NOT NULL)
+index CREATE UNIQUE INDEX bon_nummer_je_jahr ON public.bon USING btree (jahr, nummer)
+index CREATE UNIQUE INDEX bon_nummer_zaehler_pkey ON private.bon_nummer_zaehler USING btree (jahr)
+index CREATE UNIQUE INDEX bon_pkey ON public.bon USING btree (id)
+index CREATE UNIQUE INDEX bon_position_eindeutig ON public.bon_position USING btree (bon_id, artikel_id)
+index CREATE UNIQUE INDEX bon_position_pkey ON public.bon_position USING btree (id)
+index CREATE UNIQUE INDEX inventur_pkey ON public.inventur USING btree (id)
+index CREATE UNIQUE INDEX inventur_position_eindeutig ON public.inventur_position USING btree (inventur_id, artikel_id)
+index CREATE UNIQUE INDEX inventur_position_pkey ON public.inventur_position USING btree (id)
+index CREATE UNIQUE INDEX kassenabschluss_korrektur_pkey ON public.kassenabschluss_korrektur USING btree (id)
+index CREATE UNIQUE INDEX kassenabschluss_pkey ON public.kassenabschluss USING btree (id)
+index CREATE UNIQUE INDEX kassenabschluss_zaehlung_eindeutig ON public.kassenabschluss_zaehlung USING btree (kassenabschluss_id, stueckelung_cent)
+index CREATE UNIQUE INDEX kassenabschluss_zaehlung_pkey ON public.kassenabschluss_zaehlung USING btree (id)
+index CREATE UNIQUE INDEX kasseneroeffnung_pkey ON public.kasseneroeffnung USING btree (id)
+index CREATE UNIQUE INDEX kategorie_bezeichnung_eindeutig ON public.kategorie USING btree (btrim(lower(bezeichnung)))
+index CREATE UNIQUE INDEX kategorie_pkey ON public.kategorie USING btree (id)
+index CREATE UNIQUE INDEX lieferant_name_eindeutig ON public.lieferant USING btree (btrim(lower(name)))
+index CREATE UNIQUE INDEX lieferant_pkey ON public.lieferant USING btree (id)
+index CREATE UNIQUE INDEX monatsabschluss_monat_version_eindeutig ON public.monatsabschluss USING btree (monat, version)
+index CREATE UNIQUE INDEX monatsabschluss_pkey ON public.monatsabschluss USING btree (id)
+index CREATE UNIQUE INDEX nutzer_profil_auth_user_id_key ON public.nutzer_profil USING btree (auth_user_id)
+index CREATE UNIQUE INDEX nutzer_profil_pkey ON public.nutzer_profil USING btree (id)
+index CREATE UNIQUE INDEX preisliste_bezeichnung_eindeutig ON public.preisliste USING btree (btrim(lower(bezeichnung)))
+index CREATE UNIQUE INDEX preisliste_genau_eine_standardliste ON public.preisliste USING btree (ist_standard) WHERE ist_standard
+index CREATE UNIQUE INDEX preisliste_pkey ON public.preisliste USING btree (id)
+index CREATE UNIQUE INDEX preisliste_position_eindeutig ON public.preisliste_position USING btree (preisliste_id, artikel_id, gueltig_ab)
+index CREATE UNIQUE INDEX preisliste_position_pkey ON public.preisliste_position USING btree (id)
+index CREATE UNIQUE INDEX preisliste_uebersteuerung_pkey ON public.preisliste_uebersteuerung USING btree (id)
+index CREATE UNIQUE INDEX wareneingang_pkey ON public.wareneingang USING btree (id)
+index CREATE UNIQUE INDEX wareneingang_position_eindeutig ON public.wareneingang_position USING btree (wareneingang_id, artikel_id)
+index CREATE UNIQUE INDEX wareneingang_position_pkey ON public.wareneingang_position USING btree (id)
+migration 20260901080000
+migration 20260902150000
+migration 20260902150100
+migration 20260902150200
+migration 20260902150300
+migration 20260903010000
+migration 20260903020000
+migration 20260903030000
+migration 20260903040000
+migration 20260903050000
+migration 20260903060000
+migration 20260903070000
+migration 20260903080000
+migration 20260903090000
+migration 20260903100000
+migration 20260904010000
+migration 20260904020000
+migration 20260904030000
+migration 20260904040000
+migration 20260904050000
+migration 20260904060000
+policy public.artikel.artikel_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.artikel_bestand.artikel_bestand_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.bargeld_bewegung.bargeld_bewegung_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.bestand_bewegung.bestand_bewegung_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.bestandskorrektur.bestandskorrektur_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.bon.bon_lesen cmd=r permissive=true rollen=authenticated using=((( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) OR (nutzer_id = ( SELECT private.aktuelles_profil_id() AS aktuelles_profil_id))) check=-
+policy public.bon_position.bon_position_lesen cmd=r permissive=true rollen=authenticated using=(EXISTS ( SELECT 1 FROM bon b WHERE (b.id = bon_position.bon_id))) check=-
+policy public.inventur.inventur_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.inventur_position.inventur_position_lesen cmd=r permissive=true rollen=authenticated using=(EXISTS ( SELECT 1 FROM inventur i WHERE (i.id = inventur_position.inventur_id))) check=-
+policy public.kassenabschluss.kassenabschluss_lesen cmd=r permissive=true rollen=authenticated using=((( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) OR (nutzer_id = ( SELECT private.aktuelles_profil_id() AS aktuelles_profil_id)) OR (gegenzeichner_id = ( SELECT private.aktuelles_profil_id() AS aktuelles_profil_id))) check=-
+policy public.kassenabschluss_korrektur.kassenabschluss_korrektur_lesen cmd=r permissive=true rollen=authenticated using=(EXISTS ( SELECT 1 FROM kassenabschluss k WHERE (k.id = kassenabschluss_korrektur.kassenabschluss_id))) check=-
+policy public.kassenabschluss_zaehlung.kassenabschluss_zaehlung_lesen cmd=r permissive=true rollen=authenticated using=(EXISTS ( SELECT 1 FROM kassenabschluss k WHERE (k.id = kassenabschluss_zaehlung.kassenabschluss_id))) check=-
+policy public.kasseneroeffnung.kasseneroeffnung_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.kategorie.kategorie_aendern cmd=w permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle)
+policy public.kategorie.kategorie_anlegen cmd=a permissive=true rollen=authenticated using=- check=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle)
+policy public.kategorie.kategorie_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.kategorie.kategorie_loeschen cmd=d permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.lieferant.lieferant_aendern cmd=w permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle)
+policy public.lieferant.lieferant_anlegen cmd=a permissive=true rollen=authenticated using=- check=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle)
+policy public.lieferant.lieferant_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.lieferant.lieferant_loeschen cmd=d permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.monatsabschluss.monatsabschluss_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.nutzer_profil.nutzer_profil_eigenes_lesen cmd=r permissive=true rollen=authenticated using=(auth_user_id = ( SELECT auth.uid() AS uid)) check=-
+policy public.preisliste.preisliste_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.preisliste_position.preisliste_position_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.preisliste_uebersteuerung.preisliste_uebersteuerung_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) IS NOT NULL) check=-
+policy public.wareneingang.wareneingang_lesen cmd=r permissive=true rollen=authenticated using=(( SELECT private.aktuelle_rolle() AS aktuelle_rolle) >= 'verwalter'::rolle) check=-
+policy public.wareneingang_position.wareneingang_position_lesen cmd=r permissive=true rollen=authenticated using=(EXISTS ( SELECT 1 FROM wareneingang w WHERE (w.id = wareneingang_position.wareneingang_id))) check=-
+realtime public.artikel
+realtime public.artikel_bestand
+realtime public.preisliste
+realtime public.preisliste_uebersteuerung
+recht-funktion private.aktuelle_rolle() an authenticated = EXECUTE
+recht-funktion private.aktuelles_profil_id() an authenticated = EXECUTE
+recht-funktion private.bon_jahr(zeitpunkt timestamp with time zone) an authenticated = EXECUTE
+recht-funktion private.wiederholungsregel_gueltig(regel jsonb) an authenticated = EXECUTE
+recht-funktion public.artikel_loeschen(p_artikel_id uuid) an authenticated = EXECUTE
+recht-funktion public.artikel_speichern(p_artikel_id uuid, p_bezeichnung text, p_kategorie_id uuid, p_groesse text, p_gebinde_groesse integer, p_einkaufspreis_cent integer, p_mindestbestand integer, p_zielbestand integer, p_aktiv boolean, p_preis_cent integer) an authenticated = EXECUTE
+recht-funktion public.bestand_korrigieren(p_vorgang_id uuid, p_zaehlungen jsonb, p_kommentar text) an authenticated = EXECUTE
+recht-funktion public.einkaufspreise() an authenticated = EXECUTE
+recht-funktion public.kassieren(p_bon_id uuid, p_positionen jsonb, p_kassiert_am timestamp with time zone, p_preisliste_id uuid, p_erwartete_summe_cent integer) an authenticated = EXECUTE
+recht-funktion public.ping() an anon = EXECUTE
+recht-funktion public.ping() an authenticated = EXECUTE
+recht-schema private an authenticated = USAGE
+recht-schema public an anon = USAGE
+recht-schema public an authenticated = USAGE
+recht-spalte public.artikel.aktiv an authenticated = SELECT
+recht-spalte public.artikel.bezeichnung an authenticated = SELECT
+recht-spalte public.artikel.erstellt_am an authenticated = SELECT
+recht-spalte public.artikel.geaendert_am an authenticated = SELECT
+recht-spalte public.artikel.gebinde_groesse an authenticated = SELECT
+recht-spalte public.artikel.groesse an authenticated = SELECT
+recht-spalte public.artikel.id an authenticated = SELECT
+recht-spalte public.artikel.kategorie_id an authenticated = SELECT
+recht-spalte public.artikel.mindestbestand an authenticated = SELECT
+recht-spalte public.artikel.zielbestand an authenticated = SELECT
+recht-spalte public.artikel_bestand.artikel_id an authenticated = SELECT
+recht-spalte public.artikel_bestand.geaendert_am an authenticated = SELECT
+recht-spalte public.artikel_bestand.menge an authenticated = SELECT
+recht-spalte public.bargeld_bewegung.betrag_cent an authenticated = SELECT
+recht-spalte public.bargeld_bewegung.gebucht_am an authenticated = SELECT
+recht-spalte public.bargeld_bewegung.id an authenticated = SELECT
+recht-spalte public.bargeld_bewegung.kommentar an authenticated = SELECT
+recht-spalte public.bargeld_bewegung.nutzer_id an authenticated = SELECT
+recht-spalte public.bargeld_bewegung.typ an authenticated = SELECT
+recht-spalte public.bestand_bewegung.artikel_id an authenticated = SELECT
+recht-spalte public.bestand_bewegung.bestandskorrektur_id an authenticated = SELECT
+recht-spalte public.bestand_bewegung.bon_id an authenticated = SELECT
+recht-spalte public.bestand_bewegung.erstellt_am an authenticated = SELECT
+recht-spalte public.bestand_bewegung.id an authenticated = SELECT
+recht-spalte public.bestand_bewegung.inventur_id an authenticated = SELECT
+recht-spalte public.bestand_bewegung.kommentar an authenticated = SELECT
+recht-spalte public.bestand_bewegung.menge an authenticated = SELECT
+recht-spalte public.bestand_bewegung.nutzer_id an authenticated = SELECT
+recht-spalte public.bestand_bewegung.typ an authenticated = SELECT
+recht-spalte public.bestand_bewegung.wareneingang_id an authenticated = SELECT
+recht-spalte public.bestandskorrektur.erstellt_am an authenticated = SELECT
+recht-spalte public.bestandskorrektur.id an authenticated = SELECT
+recht-spalte public.bestandskorrektur.kommentar an authenticated = SELECT
+recht-spalte public.bestandskorrektur.nutzer_id an authenticated = SELECT
+recht-spalte public.bon.bargeld_zurueck an authenticated = SELECT
+recht-spalte public.bon.empfangen_am an authenticated = SELECT
+recht-spalte public.bon.id an authenticated = SELECT
+recht-spalte public.bon.jahr an authenticated = SELECT
+recht-spalte public.bon.kassiert_am an authenticated = SELECT
+recht-spalte public.bon.nachtraeglich an authenticated = SELECT
+recht-spalte public.bon.nummer an authenticated = SELECT
+recht-spalte public.bon.nutzer_id an authenticated = SELECT
+recht-spalte public.bon.preisliste_id an authenticated = SELECT
+recht-spalte public.bon.storniert_bon_id an authenticated = SELECT
+recht-spalte public.bon.summe_cent an authenticated = SELECT
+recht-spalte public.bon.zahlart an authenticated = SELECT
+recht-spalte public.bon_position.artikel_id an authenticated = SELECT
+recht-spalte public.bon_position.bon_id an authenticated = SELECT
+recht-spalte public.bon_position.einzelpreis_cent an authenticated = SELECT
+recht-spalte public.bon_position.erstellt_am an authenticated = SELECT
+recht-spalte public.bon_position.id an authenticated = SELECT
+recht-spalte public.bon_position.menge an authenticated = SELECT
+recht-spalte public.inventur.bemerkung an authenticated = SELECT
+recht-spalte public.inventur.erstellt_am an authenticated = SELECT
+recht-spalte public.inventur.gezaehlt_am an authenticated = SELECT
+recht-spalte public.inventur.id an authenticated = SELECT
+recht-spalte public.inventur.nutzer_id an authenticated = SELECT
+recht-spalte public.inventur_position.artikel_id an authenticated = SELECT
+recht-spalte public.inventur_position.einkaufspreis_cent an authenticated = SELECT
+recht-spalte public.inventur_position.erstellt_am an authenticated = SELECT
+recht-spalte public.inventur_position.id an authenticated = SELECT
+recht-spalte public.inventur_position.inventur_id an authenticated = SELECT
+recht-spalte public.inventur_position.ist_menge an authenticated = SELECT
+recht-spalte public.inventur_position.soll_menge an authenticated = SELECT
+recht-spalte public.kassenabschluss.abgeschlossen_am an authenticated = SELECT
+recht-spalte public.kassenabschluss.gegengezeichnet_am an authenticated = SELECT
+recht-spalte public.kassenabschluss.gegenzeichner_id an authenticated = SELECT
+recht-spalte public.kassenabschluss.id an authenticated = SELECT
+recht-spalte public.kassenabschluss.ist_cent an authenticated = SELECT
+recht-spalte public.kassenabschluss.nutzer_id an authenticated = SELECT
+recht-spalte public.kassenabschluss.soll_cent an authenticated = SELECT
+recht-spalte public.kassenabschluss.uebergabe_cent an authenticated = SELECT
+recht-spalte public.kassenabschluss.wechselgeld_rest_cent an authenticated = SELECT
+recht-spalte public.kassenabschluss.wechselgeld_start_cent an authenticated = SELECT
+recht-spalte public.kassenabschluss.zeitraum_bis an authenticated = SELECT
+recht-spalte public.kassenabschluss.zeitraum_von an authenticated = SELECT
+recht-spalte public.kassenabschluss_korrektur.begruendung an authenticated = SELECT
+recht-spalte public.kassenabschluss_korrektur.erstellt_am an authenticated = SELECT
+recht-spalte public.kassenabschluss_korrektur.feld an authenticated = SELECT
+recht-spalte public.kassenabschluss_korrektur.id an authenticated = SELECT
+recht-spalte public.kassenabschluss_korrektur.kassenabschluss_id an authenticated = SELECT
+recht-spalte public.kassenabschluss_korrektur.nutzer_id an authenticated = SELECT
+recht-spalte public.kassenabschluss_korrektur.wert_cent an authenticated = SELECT
+recht-spalte public.kassenabschluss_zaehlung.anzahl an authenticated = SELECT
+recht-spalte public.kassenabschluss_zaehlung.erstellt_am an authenticated = SELECT
+recht-spalte public.kassenabschluss_zaehlung.id an authenticated = SELECT
+recht-spalte public.kassenabschluss_zaehlung.kassenabschluss_id an authenticated = SELECT
+recht-spalte public.kassenabschluss_zaehlung.stueckelung_cent an authenticated = SELECT
+recht-spalte public.kasseneroeffnung.eroeffnet_am an authenticated = SELECT
+recht-spalte public.kasseneroeffnung.erstellt_am an authenticated = SELECT
+recht-spalte public.kasseneroeffnung.id an authenticated = SELECT
+recht-spalte public.kasseneroeffnung.nutzer_id an authenticated = SELECT
+recht-spalte public.kasseneroeffnung.wechselgeld_cent an authenticated = SELECT
+recht-spalte public.kategorie.aktiv an authenticated = INSERT
+recht-spalte public.kategorie.aktiv an authenticated = SELECT
+recht-spalte public.kategorie.aktiv an authenticated = UPDATE
+recht-spalte public.kategorie.bezeichnung an authenticated = INSERT
+recht-spalte public.kategorie.bezeichnung an authenticated = SELECT
+recht-spalte public.kategorie.bezeichnung an authenticated = UPDATE
+recht-spalte public.kategorie.erstellt_am an authenticated = SELECT
+recht-spalte public.kategorie.geaendert_am an authenticated = SELECT
+recht-spalte public.kategorie.id an authenticated = SELECT
+recht-spalte public.kategorie.sortierung an authenticated = INSERT
+recht-spalte public.kategorie.sortierung an authenticated = SELECT
+recht-spalte public.kategorie.sortierung an authenticated = UPDATE
+recht-spalte public.lieferant.aktiv an authenticated = INSERT
+recht-spalte public.lieferant.aktiv an authenticated = SELECT
+recht-spalte public.lieferant.aktiv an authenticated = UPDATE
+recht-spalte public.lieferant.erstellt_am an authenticated = SELECT
+recht-spalte public.lieferant.geaendert_am an authenticated = SELECT
+recht-spalte public.lieferant.id an authenticated = SELECT
+recht-spalte public.lieferant.kontakt an authenticated = INSERT
+recht-spalte public.lieferant.kontakt an authenticated = SELECT
+recht-spalte public.lieferant.kontakt an authenticated = UPDATE
+recht-spalte public.lieferant.name an authenticated = INSERT
+recht-spalte public.lieferant.name an authenticated = SELECT
+recht-spalte public.lieferant.name an authenticated = UPDATE
+recht-spalte public.monatsabschluss.begruendung an authenticated = SELECT
+recht-spalte public.monatsabschluss.bericht_daten an authenticated = SELECT
+recht-spalte public.monatsabschluss.erstellt_am an authenticated = SELECT
+recht-spalte public.monatsabschluss.id an authenticated = SELECT
+recht-spalte public.monatsabschluss.monat an authenticated = SELECT
+recht-spalte public.monatsabschluss.nutzer_id an authenticated = SELECT
+recht-spalte public.monatsabschluss.version an authenticated = SELECT
+recht-spalte public.nutzer_profil.aktiv an authenticated = SELECT
+recht-spalte public.nutzer_profil.anzeigename an authenticated = SELECT
+recht-spalte public.nutzer_profil.auth_user_id an authenticated = SELECT
+recht-spalte public.nutzer_profil.erstellt_am an authenticated = SELECT
+recht-spalte public.nutzer_profil.geaendert_am an authenticated = SELECT
+recht-spalte public.nutzer_profil.id an authenticated = SELECT
+recht-spalte public.nutzer_profil.rolle an authenticated = SELECT
+recht-spalte public.preisliste.aktiv an authenticated = SELECT
+recht-spalte public.preisliste.bezeichnung an authenticated = SELECT
+recht-spalte public.preisliste.erstellt_am an authenticated = SELECT
+recht-spalte public.preisliste.geaendert_am an authenticated = SELECT
+recht-spalte public.preisliste.gueltig_bis an authenticated = SELECT
+recht-spalte public.preisliste.gueltig_von an authenticated = SELECT
+recht-spalte public.preisliste.id an authenticated = SELECT
+recht-spalte public.preisliste.ist_standard an authenticated = SELECT
+recht-spalte public.preisliste.wiederholungsregel an authenticated = SELECT
+recht-spalte public.preisliste_position.artikel_id an authenticated = SELECT
+recht-spalte public.preisliste_position.erstellt_am an authenticated = SELECT
+recht-spalte public.preisliste_position.gueltig_ab an authenticated = SELECT
+recht-spalte public.preisliste_position.id an authenticated = SELECT
+recht-spalte public.preisliste_position.preis_cent an authenticated = SELECT
+recht-spalte public.preisliste_position.preisliste_id an authenticated = SELECT
+recht-spalte public.preisliste_uebersteuerung.erstellt_am an authenticated = SELECT
+recht-spalte public.preisliste_uebersteuerung.geaendert_am an authenticated = SELECT
+recht-spalte public.preisliste_uebersteuerung.gilt_ab an authenticated = SELECT
+recht-spalte public.preisliste_uebersteuerung.gilt_bis an authenticated = SELECT
+recht-spalte public.preisliste_uebersteuerung.id an authenticated = SELECT
+recht-spalte public.preisliste_uebersteuerung.nutzer_id an authenticated = SELECT
+recht-spalte public.preisliste_uebersteuerung.preisliste_id an authenticated = SELECT
+recht-spalte public.wareneingang.erstellt_am an authenticated = SELECT
+recht-spalte public.wareneingang.id an authenticated = SELECT
+recht-spalte public.wareneingang.lieferant_id an authenticated = SELECT
+recht-spalte public.wareneingang.lieferdatum an authenticated = SELECT
+recht-spalte public.wareneingang.nutzer_id an authenticated = SELECT
+recht-spalte public.wareneingang.summe_cent an authenticated = SELECT
+recht-spalte public.wareneingang_position.anzahl_gebinde an authenticated = SELECT
+recht-spalte public.wareneingang_position.artikel_id an authenticated = SELECT
+recht-spalte public.wareneingang_position.erstellt_am an authenticated = SELECT
+recht-spalte public.wareneingang_position.gebinde_groesse an authenticated = SELECT
+recht-spalte public.wareneingang_position.id an authenticated = SELECT
+recht-spalte public.wareneingang_position.preis_je_gebinde_cent an authenticated = SELECT
+recht-spalte public.wareneingang_position.wareneingang_id an authenticated = SELECT
+recht-tabelle public.kategorie an authenticated = DELETE
+recht-tabelle public.lieferant an authenticated = DELETE
+recht-tabelle public.v_bestand_kontrolle an authenticated = SELECT
+relation private.bon_nummer_zaehler art=r rls=false force=false replident=d
+relation public.artikel art=r rls=true force=false replident=f
+relation public.artikel_bestand art=r rls=true force=false replident=f
+relation public.bargeld_bewegung art=r rls=true force=false replident=d
+relation public.bestand_bewegung art=r rls=true force=false replident=d
+relation public.bestandskorrektur art=r rls=true force=false replident=d
+relation public.bon art=r rls=true force=false replident=d
+relation public.bon_position art=r rls=true force=false replident=d
+relation public.inventur art=r rls=true force=false replident=d
+relation public.inventur_position art=r rls=true force=false replident=d
+relation public.kassenabschluss art=r rls=true force=false replident=d
+relation public.kassenabschluss_korrektur art=r rls=true force=false replident=d
+relation public.kassenabschluss_zaehlung art=r rls=true force=false replident=d
+relation public.kasseneroeffnung art=r rls=true force=false replident=d
+relation public.kategorie art=r rls=true force=false replident=d
+relation public.lieferant art=r rls=true force=false replident=d
+relation public.monatsabschluss art=r rls=true force=false replident=d
+relation public.nutzer_profil art=r rls=true force=false replident=d
+relation public.preisliste art=r rls=true force=false replident=f
+relation public.preisliste_position art=r rls=true force=false replident=d
+relation public.preisliste_uebersteuerung art=r rls=true force=false replident=f
+relation public.v_bestand_kontrolle art=v rls=false force=false replident=n optionen=security_invoker=true
+relation public.wareneingang art=r rls=true force=false replident=d
+relation public.wareneingang_position art=r rls=true force=false replident=d
+schema private
+schema public
+spalte private.bon_nummer_zaehler.jahr typ=integer notnull=true
+spalte private.bon_nummer_zaehler.letzte_nummer typ=bigint notnull=true
+spalte public.artikel.aktiv typ=boolean notnull=true vorgabe=true
+spalte public.artikel.bezeichnung typ=text notnull=true
+spalte public.artikel.einkaufspreis_cent typ=integer notnull=false
+spalte public.artikel.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.artikel.geaendert_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.artikel.gebinde_groesse typ=integer notnull=true vorgabe=1
+spalte public.artikel.groesse typ=text notnull=false
+spalte public.artikel.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.artikel.kategorie_id typ=uuid notnull=true
+spalte public.artikel.mindestbestand typ=integer notnull=true vorgabe=0
+spalte public.artikel.zielbestand typ=integer notnull=true vorgabe=0
+spalte public.artikel_bestand.artikel_id typ=uuid notnull=true
+spalte public.artikel_bestand.geaendert_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.artikel_bestand.menge typ=integer notnull=true vorgabe=0
+spalte public.bargeld_bewegung.betrag_cent typ=integer notnull=true
+spalte public.bargeld_bewegung.gebucht_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.bargeld_bewegung.id typ=uuid notnull=true
+spalte public.bargeld_bewegung.kommentar typ=text notnull=false
+spalte public.bargeld_bewegung.nutzer_id typ=uuid notnull=true
+spalte public.bargeld_bewegung.typ typ=bargeld_typ notnull=true
+spalte public.bestand_bewegung.artikel_id typ=uuid notnull=true
+spalte public.bestand_bewegung.bestandskorrektur_id typ=uuid notnull=false
+spalte public.bestand_bewegung.bon_id typ=uuid notnull=false
+spalte public.bestand_bewegung.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.bestand_bewegung.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.bestand_bewegung.inventur_id typ=uuid notnull=false
+spalte public.bestand_bewegung.kommentar typ=text notnull=false
+spalte public.bestand_bewegung.menge typ=integer notnull=true
+spalte public.bestand_bewegung.nutzer_id typ=uuid notnull=true
+spalte public.bestand_bewegung.typ typ=bestand_typ notnull=true
+spalte public.bestand_bewegung.wareneingang_id typ=uuid notnull=false
+spalte public.bestandskorrektur.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.bestandskorrektur.id typ=uuid notnull=true
+spalte public.bestandskorrektur.kommentar typ=text notnull=true
+spalte public.bestandskorrektur.nutzer_id typ=uuid notnull=true
+spalte public.bon.bargeld_zurueck typ=boolean notnull=false
+spalte public.bon.empfangen_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.bon.id typ=uuid notnull=true
+spalte public.bon.jahr typ=integer notnull=true
+spalte public.bon.kassiert_am typ=timestamp with time zone notnull=true
+spalte public.bon.nachtraeglich typ=boolean notnull=true vorgabe=false
+spalte public.bon.nummer typ=bigint notnull=true
+spalte public.bon.nutzer_id typ=uuid notnull=true
+spalte public.bon.preisliste_id typ=uuid notnull=true
+spalte public.bon.storniert_bon_id typ=uuid notnull=false
+spalte public.bon.summe_cent typ=integer notnull=true
+spalte public.bon.zahlart typ=zahlart notnull=true vorgabe='bargeld'::zahlart
+spalte public.bon_position.artikel_id typ=uuid notnull=true
+spalte public.bon_position.bon_id typ=uuid notnull=true
+spalte public.bon_position.einstandspreis_cent typ=integer notnull=false
+spalte public.bon_position.einzelpreis_cent typ=integer notnull=true
+spalte public.bon_position.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.bon_position.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.bon_position.menge typ=integer notnull=true
+spalte public.inventur.bemerkung typ=text notnull=false
+spalte public.inventur.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.inventur.gezaehlt_am typ=timestamp with time zone notnull=true
+spalte public.inventur.id typ=uuid notnull=true
+spalte public.inventur.nutzer_id typ=uuid notnull=true
+spalte public.inventur_position.artikel_id typ=uuid notnull=true
+spalte public.inventur_position.einkaufspreis_cent typ=integer notnull=false
+spalte public.inventur_position.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.inventur_position.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.inventur_position.inventur_id typ=uuid notnull=true
+spalte public.inventur_position.ist_menge typ=integer notnull=true
+spalte public.inventur_position.soll_menge typ=integer notnull=true
+spalte public.kassenabschluss.abgeschlossen_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.kassenabschluss.gegengezeichnet_am typ=timestamp with time zone notnull=false
+spalte public.kassenabschluss.gegenzeichner_id typ=uuid notnull=false
+spalte public.kassenabschluss.id typ=uuid notnull=true
+spalte public.kassenabschluss.ist_cent typ=integer notnull=true
+spalte public.kassenabschluss.nutzer_id typ=uuid notnull=true
+spalte public.kassenabschluss.soll_cent typ=integer notnull=true
+spalte public.kassenabschluss.uebergabe_cent typ=integer notnull=true
+spalte public.kassenabschluss.wechselgeld_rest_cent typ=integer notnull=true
+spalte public.kassenabschluss.wechselgeld_start_cent typ=integer notnull=true
+spalte public.kassenabschluss.zeitraum_bis typ=timestamp with time zone notnull=true
+spalte public.kassenabschluss.zeitraum_von typ=timestamp with time zone notnull=true
+spalte public.kassenabschluss_korrektur.begruendung typ=text notnull=true
+spalte public.kassenabschluss_korrektur.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.kassenabschluss_korrektur.feld typ=korrektur_feld notnull=true
+spalte public.kassenabschluss_korrektur.id typ=uuid notnull=true
+spalte public.kassenabschluss_korrektur.kassenabschluss_id typ=uuid notnull=true
+spalte public.kassenabschluss_korrektur.nutzer_id typ=uuid notnull=true
+spalte public.kassenabschluss_korrektur.wert_cent typ=integer notnull=true
+spalte public.kassenabschluss_zaehlung.anzahl typ=integer notnull=true
+spalte public.kassenabschluss_zaehlung.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.kassenabschluss_zaehlung.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.kassenabschluss_zaehlung.kassenabschluss_id typ=uuid notnull=true
+spalte public.kassenabschluss_zaehlung.stueckelung_cent typ=integer notnull=true
+spalte public.kasseneroeffnung.eroeffnet_am typ=timestamp with time zone notnull=true
+spalte public.kasseneroeffnung.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.kasseneroeffnung.id typ=uuid notnull=true
+spalte public.kasseneroeffnung.nutzer_id typ=uuid notnull=true
+spalte public.kasseneroeffnung.wechselgeld_cent typ=integer notnull=true
+spalte public.kategorie.aktiv typ=boolean notnull=true vorgabe=true
+spalte public.kategorie.bezeichnung typ=text notnull=true
+spalte public.kategorie.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.kategorie.geaendert_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.kategorie.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.kategorie.sortierung typ=integer notnull=true vorgabe=100
+spalte public.lieferant.aktiv typ=boolean notnull=true vorgabe=true
+spalte public.lieferant.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.lieferant.geaendert_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.lieferant.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.lieferant.kontakt typ=text notnull=false
+spalte public.lieferant.name typ=text notnull=true
+spalte public.monatsabschluss.begruendung typ=text notnull=false
+spalte public.monatsabschluss.bericht_daten typ=jsonb notnull=true
+spalte public.monatsabschluss.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.monatsabschluss.id typ=uuid notnull=true
+spalte public.monatsabschluss.monat typ=text notnull=true
+spalte public.monatsabschluss.nutzer_id typ=uuid notnull=true
+spalte public.monatsabschluss.version typ=integer notnull=true vorgabe=1
+spalte public.nutzer_profil.aktiv typ=boolean notnull=true vorgabe=true
+spalte public.nutzer_profil.anzeigename typ=text notnull=true
+spalte public.nutzer_profil.auth_user_id typ=uuid notnull=false
+spalte public.nutzer_profil.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.nutzer_profil.geaendert_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.nutzer_profil.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.nutzer_profil.rolle typ=rolle notnull=true vorgabe='benutzer'::rolle
+spalte public.preisliste.aktiv typ=boolean notnull=true vorgabe=true
+spalte public.preisliste.bezeichnung typ=text notnull=true
+spalte public.preisliste.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.preisliste.geaendert_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.preisliste.gueltig_bis typ=timestamp with time zone notnull=false
+spalte public.preisliste.gueltig_von typ=timestamp with time zone notnull=false
+spalte public.preisliste.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.preisliste.ist_standard typ=boolean notnull=true vorgabe=false
+spalte public.preisliste.wiederholungsregel typ=jsonb notnull=false
+spalte public.preisliste_position.artikel_id typ=uuid notnull=true
+spalte public.preisliste_position.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.preisliste_position.gueltig_ab typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.preisliste_position.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.preisliste_position.preis_cent typ=integer notnull=true
+spalte public.preisliste_position.preisliste_id typ=uuid notnull=true
+spalte public.preisliste_uebersteuerung.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.preisliste_uebersteuerung.geaendert_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.preisliste_uebersteuerung.gilt_ab typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.preisliste_uebersteuerung.gilt_bis typ=timestamp with time zone notnull=true
+spalte public.preisliste_uebersteuerung.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.preisliste_uebersteuerung.nutzer_id typ=uuid notnull=true
+spalte public.preisliste_uebersteuerung.preisliste_id typ=uuid notnull=true
+spalte public.v_bestand_kontrolle.abweichung typ=bigint notnull=false
+spalte public.v_bestand_kontrolle.artikel_id typ=uuid notnull=false
+spalte public.v_bestand_kontrolle.bewegung_menge typ=bigint notnull=false
+spalte public.v_bestand_kontrolle.bezeichnung typ=text notnull=false
+spalte public.v_bestand_kontrolle.groesse typ=text notnull=false
+spalte public.v_bestand_kontrolle.zaehler_menge typ=integer notnull=false
+spalte public.wareneingang.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.wareneingang.id typ=uuid notnull=true
+spalte public.wareneingang.lieferant_id typ=uuid notnull=true
+spalte public.wareneingang.lieferdatum typ=date notnull=true
+spalte public.wareneingang.nutzer_id typ=uuid notnull=true
+spalte public.wareneingang.summe_cent typ=integer notnull=true
+spalte public.wareneingang_position.anzahl_gebinde typ=integer notnull=true
+spalte public.wareneingang_position.artikel_id typ=uuid notnull=true
+spalte public.wareneingang_position.erstellt_am typ=timestamp with time zone notnull=true vorgabe=now()
+spalte public.wareneingang_position.gebinde_groesse typ=integer notnull=true
+spalte public.wareneingang_position.id typ=uuid notnull=true vorgabe=gen_random_uuid()
+spalte public.wareneingang_position.preis_je_gebinde_cent typ=integer notnull=true
+spalte public.wareneingang_position.wareneingang_id typ=uuid notnull=true
+trigger auth.users CREATE TRIGGER nutzer_profil_anlegen AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION private.nutzer_profil_aus_auth_user()
+trigger public.artikel CREATE TRIGGER artikel_bestandszeile_anlegen AFTER INSERT ON public.artikel FOR EACH ROW EXECUTE FUNCTION private.lege_artikel_bestand_an()
+trigger public.artikel CREATE TRIGGER artikel_geaendert_am BEFORE UPDATE ON public.artikel FOR EACH ROW EXECUTE FUNCTION private.setze_geaendert_am()
+trigger public.bargeld_bewegung CREATE TRIGGER bargeld_bewegung_kein_truncate BEFORE TRUNCATE ON public.bargeld_bewegung FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bargeld_bewegung CREATE TRIGGER bargeld_bewegung_unveraenderlich BEFORE DELETE OR UPDATE ON public.bargeld_bewegung FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bestand_bewegung CREATE TRIGGER bestand_bewegung_fortschreiben AFTER INSERT ON public.bestand_bewegung FOR EACH ROW EXECUTE FUNCTION private.fuehre_artikel_bestand_fort()
+trigger public.bestand_bewegung CREATE TRIGGER bestand_bewegung_kein_truncate BEFORE TRUNCATE ON public.bestand_bewegung FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bestand_bewegung CREATE TRIGGER bestand_bewegung_unveraenderlich BEFORE DELETE OR UPDATE ON public.bestand_bewegung FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bestandskorrektur CREATE TRIGGER bestandskorrektur_kein_truncate BEFORE TRUNCATE ON public.bestandskorrektur FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bestandskorrektur CREATE TRIGGER bestandskorrektur_unveraenderlich BEFORE DELETE OR UPDATE ON public.bestandskorrektur FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bon CREATE CONSTRAINT TRIGGER bon_vollstaendig AFTER INSERT ON public.bon DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.pruefe_bon_vollstaendig()
+trigger public.bon CREATE TRIGGER bon_jahr_setzen BEFORE INSERT ON public.bon FOR EACH ROW EXECUTE FUNCTION private.setze_bon_jahr()
+trigger public.bon CREATE TRIGGER bon_kein_truncate BEFORE TRUNCATE ON public.bon FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bon CREATE TRIGGER bon_unveraenderlich BEFORE DELETE OR UPDATE ON public.bon FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bon_position CREATE CONSTRAINT TRIGGER bon_position_summe_stimmt AFTER INSERT ON public.bon_position DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.pruefe_bon_vollstaendig()
+trigger public.bon_position CREATE TRIGGER bon_position_kein_truncate BEFORE TRUNCATE ON public.bon_position FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.bon_position CREATE TRIGGER bon_position_unveraenderlich BEFORE DELETE OR UPDATE ON public.bon_position FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.inventur CREATE CONSTRAINT TRIGGER inventur_vollstaendig AFTER INSERT ON public.inventur DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.pruefe_inventur_vollstaendig()
+trigger public.inventur CREATE TRIGGER inventur_kein_truncate BEFORE TRUNCATE ON public.inventur FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.inventur CREATE TRIGGER inventur_unveraenderlich BEFORE DELETE OR UPDATE ON public.inventur FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.inventur_position CREATE TRIGGER inventur_position_kein_truncate BEFORE TRUNCATE ON public.inventur_position FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.inventur_position CREATE TRIGGER inventur_position_unveraenderlich BEFORE DELETE OR UPDATE ON public.inventur_position FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kassenabschluss CREATE CONSTRAINT TRIGGER kassenabschluss_ist_stimmt AFTER INSERT ON public.kassenabschluss DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.pruefe_kassenabschluss_ist()
+trigger public.kassenabschluss CREATE TRIGGER kassenabschluss_kein_truncate BEFORE TRUNCATE ON public.kassenabschluss FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kassenabschluss CREATE TRIGGER kassenabschluss_unveraenderlich BEFORE DELETE OR UPDATE ON public.kassenabschluss FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kassenabschluss_korrektur CREATE TRIGGER kassenabschluss_korrektur_kein_truncate BEFORE TRUNCATE ON public.kassenabschluss_korrektur FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kassenabschluss_korrektur CREATE TRIGGER kassenabschluss_korrektur_unveraenderlich BEFORE DELETE OR UPDATE ON public.kassenabschluss_korrektur FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kassenabschluss_zaehlung CREATE CONSTRAINT TRIGGER kassenabschluss_zaehlung_ist_stimmt AFTER INSERT ON public.kassenabschluss_zaehlung DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.pruefe_kassenabschluss_ist()
+trigger public.kassenabschluss_zaehlung CREATE TRIGGER kassenabschluss_zaehlung_kein_truncate BEFORE TRUNCATE ON public.kassenabschluss_zaehlung FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kassenabschluss_zaehlung CREATE TRIGGER kassenabschluss_zaehlung_unveraenderlich BEFORE DELETE OR UPDATE ON public.kassenabschluss_zaehlung FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kasseneroeffnung CREATE TRIGGER kasseneroeffnung_kein_truncate BEFORE TRUNCATE ON public.kasseneroeffnung FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kasseneroeffnung CREATE TRIGGER kasseneroeffnung_unveraenderlich BEFORE DELETE OR UPDATE ON public.kasseneroeffnung FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.kategorie CREATE TRIGGER kategorie_geaendert_am BEFORE UPDATE ON public.kategorie FOR EACH ROW EXECUTE FUNCTION private.setze_geaendert_am()
+trigger public.lieferant CREATE TRIGGER lieferant_geaendert_am BEFORE UPDATE ON public.lieferant FOR EACH ROW EXECUTE FUNCTION private.setze_geaendert_am()
+trigger public.monatsabschluss CREATE TRIGGER monatsabschluss_kein_truncate BEFORE TRUNCATE ON public.monatsabschluss FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.monatsabschluss CREATE TRIGGER monatsabschluss_unveraenderlich BEFORE DELETE OR UPDATE ON public.monatsabschluss FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.nutzer_profil CREATE TRIGGER nutzer_profil_geaendert_am BEFORE UPDATE ON public.nutzer_profil FOR EACH ROW EXECUTE FUNCTION private.setze_geaendert_am()
+trigger public.preisliste CREATE TRIGGER preisliste_geaendert_am BEFORE UPDATE ON public.preisliste FOR EACH ROW EXECUTE FUNCTION private.setze_geaendert_am()
+trigger public.preisliste_position CREATE TRIGGER preisliste_position_kein_truncate BEFORE TRUNCATE ON public.preisliste_position FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.preisliste_position CREATE TRIGGER preisliste_position_unveraenderlich BEFORE DELETE OR UPDATE ON public.preisliste_position FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.preisliste_uebersteuerung CREATE TRIGGER preisliste_uebersteuerung_geaendert_am BEFORE UPDATE ON public.preisliste_uebersteuerung FOR EACH ROW EXECUTE FUNCTION private.setze_geaendert_am()
+trigger public.wareneingang CREATE CONSTRAINT TRIGGER wareneingang_vollstaendig AFTER INSERT ON public.wareneingang DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.pruefe_wareneingang_vollstaendig()
+trigger public.wareneingang CREATE TRIGGER wareneingang_kein_truncate BEFORE TRUNCATE ON public.wareneingang FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.wareneingang CREATE TRIGGER wareneingang_unveraenderlich BEFORE DELETE OR UPDATE ON public.wareneingang FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.wareneingang_position CREATE CONSTRAINT TRIGGER wareneingang_position_summe_stimmt AFTER INSERT ON public.wareneingang_position DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.pruefe_wareneingang_vollstaendig()
+trigger public.wareneingang_position CREATE TRIGGER wareneingang_position_kein_truncate BEFORE TRUNCATE ON public.wareneingang_position FOR EACH STATEMENT EXECUTE FUNCTION private.verweigere_aenderung()
+trigger public.wareneingang_position CREATE TRIGGER wareneingang_position_unveraenderlich BEFORE DELETE OR UPDATE ON public.wareneingang_position FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()
+vorgaberecht auth von supabase_auth_admin art=S = postgres=rwU/supabase_auth_admin dashboard_user=rwU/supabase_auth_admin
+vorgaberecht auth von supabase_auth_admin art=f = postgres=X/supabase_auth_admin dashboard_user=X/supabase_auth_admin
+vorgaberecht auth von supabase_auth_admin art=r = postgres=arwdDxtm/supabase_auth_admin dashboard_user=arwdDxtm/supabase_auth_admin
+vorgaberecht extensions von supabase_admin art=S = postgres=r*w*U*/supabase_admin
+vorgaberecht extensions von supabase_admin art=f = postgres=X*/supabase_admin
+vorgaberecht extensions von supabase_admin art=r = postgres=a*r*w*d*D*x*t*m*/supabase_admin
+vorgaberecht graphql von supabase_admin art=S = postgres=rwU/supabase_admin anon=rwU/supabase_admin authenticated=rwU/supabase_admin service_role=rwU/supabase_admin
+vorgaberecht graphql von supabase_admin art=f = postgres=X/supabase_admin anon=X/supabase_admin authenticated=X/supabase_admin service_role=X/supabase_admin
+vorgaberecht graphql von supabase_admin art=r = postgres=arwdDxtm/supabase_admin anon=arwdDxtm/supabase_admin authenticated=arwdDxtm/supabase_admin service_role=arwdDxtm/supabase_admin
+vorgaberecht graphql_public von supabase_admin art=S = postgres=rwU/supabase_admin anon=rwU/supabase_admin authenticated=rwU/supabase_admin service_role=rwU/supabase_admin
+vorgaberecht graphql_public von supabase_admin art=f = postgres=X/supabase_admin anon=X/supabase_admin authenticated=X/supabase_admin service_role=X/supabase_admin
+vorgaberecht graphql_public von supabase_admin art=r = postgres=arwdDxtm/supabase_admin anon=arwdDxtm/supabase_admin authenticated=arwdDxtm/supabase_admin service_role=arwdDxtm/supabase_admin
+vorgaberecht public von postgres art=S = postgres=rwU/postgres service_role=rwU/postgres
+vorgaberecht public von postgres art=f = postgres=X/postgres service_role=X/postgres
+vorgaberecht public von postgres art=r = postgres=arwdDxtm/postgres service_role=arwdDxtm/postgres
+vorgaberecht public von supabase_admin art=S = postgres=rwU/supabase_admin anon=rwU/supabase_admin authenticated=rwU/supabase_admin service_role=rwU/supabase_admin
+vorgaberecht public von supabase_admin art=f = postgres=X/supabase_admin anon=X/supabase_admin authenticated=X/supabase_admin service_role=X/supabase_admin
+vorgaberecht public von supabase_admin art=r = postgres=arwdDxtm/supabase_admin anon=arwdDxtm/supabase_admin authenticated=arwdDxtm/supabase_admin service_role=arwdDxtm/supabase_admin
+vorgaberecht realtime von supabase_admin art=S = postgres=rwU/supabase_admin dashboard_user=rwU/supabase_admin
+vorgaberecht realtime von supabase_admin art=f = postgres=X/supabase_admin dashboard_user=X/supabase_admin
+vorgaberecht realtime von supabase_admin art=r = postgres=arwdDxtm/supabase_admin dashboard_user=arwdDxtm/supabase_admin
+vorgaberecht storage von postgres art=S = postgres=rwU/postgres anon=rwU/postgres authenticated=rwU/postgres service_role=rwU/postgres
+vorgaberecht storage von postgres art=f = postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
+vorgaberecht storage von postgres art=r = postgres=arwdDxtm/postgres anon=arwdDxtm/postgres authenticated=arwdDxtm/postgres service_role=arwdDxtm/postgres
