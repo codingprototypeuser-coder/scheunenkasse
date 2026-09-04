@@ -160,6 +160,7 @@ export type Database = {
       bestand_bewegung: {
         Row: {
           artikel_id: string
+          bestandskorrektur_id: string | null
           bon_id: string | null
           erstellt_am: string
           id: string
@@ -172,6 +173,7 @@ export type Database = {
         }
         Insert: {
           artikel_id: string
+          bestandskorrektur_id?: string | null
           bon_id?: string | null
           erstellt_am?: string
           id?: string
@@ -184,6 +186,7 @@ export type Database = {
         }
         Update: {
           artikel_id?: string
+          bestandskorrektur_id?: string | null
           bon_id?: string | null
           erstellt_am?: string
           id?: string
@@ -208,6 +211,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_bestand_kontrolle"
             referencedColumns: ["artikel_id"]
+          },
+          {
+            foreignKeyName: "bestand_bewegung_bestandskorrektur_id_fkey"
+            columns: ["bestandskorrektur_id"]
+            isOneToOne: false
+            referencedRelation: "bestandskorrektur"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "bestand_bewegung_bon_id_fkey"
@@ -235,6 +245,35 @@ export type Database = {
             columns: ["wareneingang_id"]
             isOneToOne: false
             referencedRelation: "wareneingang"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bestandskorrektur: {
+        Row: {
+          erstellt_am: string
+          id: string
+          kommentar: string
+          nutzer_id: string
+        }
+        Insert: {
+          erstellt_am?: string
+          id: string
+          kommentar: string
+          nutzer_id: string
+        }
+        Update: {
+          erstellt_am?: string
+          id?: string
+          kommentar?: string
+          nutzer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bestandskorrektur_nutzer_id_fkey"
+            columns: ["nutzer_id"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
             referencedColumns: ["id"]
           },
         ]
@@ -972,6 +1011,33 @@ export type Database = {
       }
     }
     Functions: {
+      artikel_loeschen: { Args: { p_artikel_id: string }; Returns: Json }
+      artikel_speichern: {
+        Args: {
+          p_aktiv?: boolean
+          p_artikel_id: string
+          p_bezeichnung: string
+          p_einkaufspreis_cent?: number
+          p_gebinde_groesse?: number
+          p_groesse?: string
+          p_kategorie_id: string
+          p_mindestbestand?: number
+          p_preis_cent?: number
+          p_zielbestand?: number
+        }
+        Returns: Json
+      }
+      bestand_korrigieren: {
+        Args: { p_kommentar: string; p_vorgang_id: string; p_zaehlungen: Json }
+        Returns: Json
+      }
+      einkaufspreise: {
+        Args: never
+        Returns: {
+          artikel_id: string
+          einkaufspreis_cent: number
+        }[]
+      }
       kassieren: {
         Args: {
           p_bon_id: string
