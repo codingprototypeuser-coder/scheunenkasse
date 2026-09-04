@@ -701,6 +701,49 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
     expect(neu.hasAttribute('disabled')).toBe(true)
   })
 
+  it('sperrt alle Bearbeiten-Knoepfe, solange ein Formular geoeffnet wird', async () => {
+    // Ruling R35: Zwei schnelle Klicks schickten sonst zwei Ladevorgaenge
+    // los, und welcher Artikel im Formular landet, entschiede die
+    // Reihenfolge der Antworten — die Verwalterin bearbeitete den falschen,
+    // ohne dass irgendetwas scheiterte.
+    vi.mocked(ladePreishistorie).mockReturnValue(new Promise(() => undefined))
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }))
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole('button', { name: 'Riesling 0,2 l bearbeiten' })
+          .hasAttribute('disabled'),
+      ).toBe(true),
+    )
+    expect(screen.getByRole('button', { name: 'Neu' }).hasAttribute('disabled')).toBe(true)
+    expect(ladePreishistorie).toHaveBeenCalledTimes(1)
+  })
+
+  it('gibt die Knoepfe wieder frei, wenn das Oeffnen scheitert', async () => {
+    // Die Gegenprobe zum Fall darueber, und der einzige Nachweis fuer das
+    // `finally` in oeffneAendern: Waere setOeffnet(false) nur im try-Zweig,
+    // bliebe die ganze Liste nach einem Netzfehler dauerhaft stumm — eine
+    // Maske, die sich selbst aussperrt, ohne dass etwas sichtbar scheitert.
+    vi.mocked(ladePreishistorie).mockRejectedValue(
+      new AppError('Die Preise konnten nicht gelesen werden.', { klasse: 'netz' }),
+    )
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }))
+    await screen.findByRole('alert')
+
+    expect(
+      screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }).hasAttribute('disabled'),
+    ).toBe(false)
+    expect(
+      screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' }).hasAttribute('disabled'),
+    ).toBe(false)
+    expect(screen.getByRole('button', { name: 'Neu' }).hasAttribute('disabled')).toBe(false)
+  })
+
   it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
     vi.mocked(ladeArtikel).mockRejectedValue(
       new AppError('Die Artikel konnten nicht gelesen werden.', { klasse: 'netz' }),
@@ -730,6 +773,13 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
     await oeffneBearbeiten('Pils 0,5 l')
 
+    // Eine Aenderung, die den Entwurf von dem unterscheidet, was ein
+    // frisches Formular zeigen wuerde — sonst saehe "Entwurf erhalten"
+    // genauso aus wie "Formular neu aufgebaut".
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), {
+      target: { value: 'Pils vom Fass' },
+    })
+
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
     await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
@@ -745,12 +795,53 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     // Und der Kasten geht mit: Ein Satz, der nach dem Neuladen stehen bleibt,
     // behauptet einen Fehler, den es nicht mehr gibt.
     await waitFor(() => expect(screen.queryByText(/Bitte die Liste neu laden/)).toBeNull())
-    // Ruling R32: Das FORMULAR bleibt stehen. Nach SK072 liegt die
-    // Alternative, die der Satz nennt, im selben Formular — das Kaestchen
-    // "Aktiv". Wer den Entwurf hier wegraeumte, naehme der Verwalterin genau
-    // den empfohlenen Weg.
-    expect(screen.getByLabelText('Bezeichnung')).toBeDefined()
+    // Ruling R32: DERSELBE ENTWURF steht noch, nicht bloss irgendein
+    // Formular. Nach SK072 liegt die Alternative, die der Satz nennt, im
+    // selben Formular — das Kaestchen "Aktiv". Wer den Entwurf hier
+    // wegraeumte, naehme der Verwalterin genau den empfohlenen Weg.
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe(
+      'Pils vom Fass',
+    )
     expect(screen.getByLabelText('Aktiv')).toBeDefined()
+
+    // Und dieselbe Kennung: Der Entwurf ist nicht neu gebaut worden.
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte(0)?.id).toBe('a-pils')
+    expect(gespeicherteWerte(0)?.bezeichnung).toBe('Pils vom Fass')
+  })
+
+  it('behaelt die Kategorienauswahl, waehrend die Liste hinter dem offenen Formular neu laedt', async () => {
+    // Ruling R32 macht diesen Zustand ueberhaupt erst erreichbar: Formular
+    // offen, Liste in Phase 'laedt'. Ohne die Ruecklage haette das
+    // Auswahlfeld hier NULL Optionen — und scheiterte der Reload, bliebe es
+    // dabei, denn das "Erneut versuchen" der Seite liegt hinter dem modalen
+    // Dialog.
+    vi.mocked(loescheArtikel).mockRejectedValue(
+      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+        klasse: 'dauerhaft',
+        code: 'SK071',
+      }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+    await screen.findByRole('alert')
+
+    // Der zweite Ladevorgang bleibt haengen — genau der Augenblick, um den
+    // es geht.
+    vi.mocked(ladeArtikel).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(ladeKategorien).mockReturnValue(new Promise(() => undefined))
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+
+    const auswahl = screen.getByLabelText('Kategorie') as HTMLSelectElement
+    expect(auswahl.options).toHaveLength(2)
+    expect(auswahl.value).toBe('k-bier')
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
   })
 
   it('zeigt den Loeschfehler auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
@@ -784,26 +875,6 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     expect(meldung.textContent).toMatch(/bereits verkauft oder gebucht/)
   })
 
-  it('sperrt alle Bearbeiten-Knoepfe, solange ein Formular geoeffnet wird', async () => {
-    // Ruling R35: Zwei schnelle Klicks schickten sonst zwei Ladevorgaenge
-    // los, und welcher Artikel im Formular landet, entschiede die
-    // Reihenfolge der Antworten — die Verwalterin bearbeitete den falschen,
-    // ohne dass irgendetwas scheiterte.
-    vi.mocked(ladePreishistorie).mockReturnValue(new Promise(() => undefined))
-    await baueMitListe([PILS, RIESLING], new Map(), new Map())
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' }))
-
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole('button', { name: 'Riesling 0,2 l bearbeiten' })
-          .hasAttribute('disabled'),
-      ).toBe(true),
-    )
-    expect(screen.getByRole('button', { name: 'Neu' }).hasAttribute('disabled')).toBe(true)
-    expect(ladePreishistorie).toHaveBeenCalledTimes(1)
-  })
 
   it('zeigt einen Satz, wenn die Preishistorie nicht geladen werden kann, und raeumt ihn beim Neuladen weg', async () => {
     vi.mocked(ladePreishistorie).mockRejectedValue(

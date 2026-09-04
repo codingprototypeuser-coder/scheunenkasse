@@ -15,6 +15,7 @@ import {
 } from '../../data/artikel'
 import type { Artikel as Artikelsatz, Preisstand } from '../../data/artikel'
 import { ladeKategorien } from '../../data/kategorie'
+import type { Kategorie } from '../../data/kategorie'
 import { formatiereDatum } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { centAlsDezimal, parseEuroZuCent } from '../../lib/money'
@@ -262,7 +263,40 @@ export function Artikel({ client }: { client: Kassenclient }) {
    */
   const beschaeftigt = speichert || loescht
 
-  const kategorien = zustand.phase === 'bereit' ? zustand.daten.kategorien : []
+  /**
+   * Die zuletzt erfolgreich geladenen Kategorien.
+   *
+   * Seit Ruling R32 kann das Formular OFFEN stehen, waehrend die Liste neu
+   * laedt: Der Knopf im Loeschfehler ruft `neuLaden()`, und useAsync setzt
+   * die Phase dabei auf 'laedt'. Ohne diese Ruecklage haette das
+   * Auswahlfeld im offenen Formular in genau diesem Augenblick NULL
+   * Optionen — der Entwurf zeigte auf eine Kategorie, die es in der Liste
+   * nicht mehr gibt, und ein Reload, der scheitert, liesse ihn dauerhaft so
+   * stehen (das "Erneut versuchen" der Seite liegt hinter dem modalen
+   * Dialog und ist von dort nicht erreichbar).
+   *
+   * Bewusst HIER und nicht in useAsync: Dass ein Ladevorgang seinen letzten
+   * Erfolg festhaelt, ist eine Entscheidung dieser Maske, nicht die eines
+   * allgemeinen Bausteins — die Bestandsansicht etwa soll waehrend eines
+   * Reloads gerade NICHT alte Zahlen weiterzeigen.
+   *
+   * Zustand und nicht Referenz: Eine Referenz waehrend des Renderns zu
+   * LESEN ist genau das, wovor die Regel react(refs) warnt — der Wert
+   * gehoert zur Anzeige, also gehoert er in den Zustand.
+   *
+   * Und angepasst BEIM RENDERN, nicht in einem Effekt: React nennt das
+   * "adjusting state when props change" und faehrt es noch vor dem Malen zu
+   * Ende, waehrend ein Effekt erst ein zweites Rendern anstiesse (Regel
+   * react(set-state-in-effect)). Schleifenfrei ist es, weil
+   * `zustand.daten.kategorien` zwischen zwei Ladevorgaengen dasselbe Feld
+   * IST — der Vergleich schlaegt dann fehl und es wird nichts gesetzt.
+   */
+  const [letzteKategorien, setLetzteKategorien] = useState<Kategorie[]>([])
+  if (zustand.phase === 'bereit' && zustand.daten.kategorien !== letzteKategorien) {
+    setLetzteKategorien(zustand.daten.kategorien)
+  }
+
+  const kategorien = zustand.phase === 'bereit' ? zustand.daten.kategorien : letzteKategorien
   const ohneKategorie = zustand.phase === 'bereit' && kategorien.length === 0
   /**
    * Anlegen geht erst, wenn die Kategorien da sind. Waehrend des Ladens und
@@ -769,7 +803,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 {/* ALLE Kategorien, auch inaktive: Ein Artikel kann in einer
                     stillgelegten Kategorie stehen, und ein Filter liesse
                     seine eigene Kategorie beim Bearbeiten aus der Auswahl
-                    fallen — das Feld zeigte dann stumm eine andere. */}
+                    fallen — das Feld zeigte dann stumm eine andere.
+
+                    Waehrend eines Reloads speist sich die Liste aus
+                    letzteKategorien (siehe dort), steht also nie leer da.
+                    EIN Fall bleibt trotzdem: Hat ein zweites Geraet die
+                    Kategorie dieses Entwurfs inzwischen geloescht, fehlt sie
+                    nach dem Reload, und das Feld zeigt stumm die erste. Das
+                    faengt die Datenbank ab — artikel_kategorie_id_fkey
+                    antwortet mit 23503, und speichereArtikel uebersetzt das
+                    in den Satz, der genau dazu auffordert: "Diese Kategorie
+                    gibt es nicht mehr. Bitte die Liste neu laden und eine
+                    andere waehlen." */}
                 {kategorien.map((k) => (
                   <option key={k.id} value={k.id}>
                     {k.bezeichnung}
