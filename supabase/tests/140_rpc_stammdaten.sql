@@ -108,9 +108,19 @@ grant insert, select on einstand_admin to authenticated;
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_function('public', 'artikel_speichern',
-  array['uuid', 'text', 'uuid', 'text', 'integer', 'integer', 'integer',
-        'integer', 'boolean', 'integer', 'boolean'],
-  'public.artikel_speichern existiert mit der geplanten Signatur — elf Parameter, p_bearbeitung zuletzt');
+  array['uuid', 'text', 'uuid', 'boolean', 'text', 'integer', 'integer',
+        'integer', 'integer', 'boolean', 'integer'],
+  'public.artikel_speichern existiert mit der geplanten Signatur — elf Parameter, p_bearbeitung an vierter Stelle');
+
+-- OHNE VORGABE: Wer den Modus weglaesst, trifft keine Funktion (Ruling R98).
+-- pg_get_function_arguments schreibt DEFAULT gross; p_bearbeitung steht ohne
+-- DEFAULT, und der Parameter dahinter ist der erste mit Vorgabe.
+insert into tap (zeile) select matches(
+  (select pg_get_function_arguments(p.oid)
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'artikel_speichern'),
+  'p_bearbeitung boolean, p_groesse text DEFAULT',
+  'p_bearbeitung traegt keine Vorgabe — ein Aufruf ohne Modus ist kein Anlegen, sondern kein Aufruf (R98)');
 
 insert into tap (zeile) select has_function('public', 'einkaufspreise',
   array[]::text[],
@@ -170,13 +180,13 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated',
-    'public.artikel_speichern(uuid,text,uuid,text,integer,integer,integer,integer,boolean,integer,boolean)',
+    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer)',
     'EXECUTE'),
   'authenticated darf artikel_speichern aufrufen');
 
 insert into tap (zeile) select ok(
   not has_function_privilege('anon',
-    'public.artikel_speichern(uuid,text,uuid,text,integer,integer,integer,integer,boolean,integer,boolean)',
+    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer)',
     'EXECUTE'),
   'anon nicht — Postgres vergibt execute per Vorgabe an PUBLIC, das revoke ist Pflicht');
 
@@ -231,6 +241,7 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000053',
       p_bezeichnung  => 'zzz-test-Heimlich',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => false,
       p_preis_cent   => 100);
     code := 'kein Fehler';
   exception when others then
@@ -311,6 +322,7 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000054',
       p_bezeichnung  => 'zzz-test-Gesperrt',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => false,
       p_preis_cent   => 100);
     code := 'kein Fehler';
   exception when others then
@@ -370,6 +382,7 @@ begin
       p_artikel_id         => '22222222-2222-4222-8222-000000000051',
       p_bezeichnung        => 'zzz-test-Pils',
       p_kategorie_id       => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung        => false,
       p_groesse            => '0,5 l',
       p_gebinde_groesse    => 24,
       p_einkaufspreis_cent => 80,
@@ -481,6 +494,7 @@ begin
       p_artikel_id         => '22222222-2222-4222-8222-000000000051',
       p_bezeichnung        => 'zzz-test-Pils',
       p_kategorie_id       => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung        => false,
       p_groesse            => '0,5 l',
       p_gebinde_groesse    => 24,
       p_einkaufspreis_cent => 80,
@@ -532,6 +546,7 @@ begin
       p_artikel_id         => '22222222-2222-4222-8222-000000000051',
       p_bezeichnung        => 'zzz-test-Pils',
       p_kategorie_id       => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung        => true,
       p_groesse            => '   ',
       p_gebinde_groesse    => 20,
       p_einkaufspreis_cent => 80,
@@ -610,6 +625,7 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000052',
       p_bezeichnung  => 'zzz-test-Cola',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => true,
       p_preis_cent   => 380));
     code := 'ok';
   exception when others then
@@ -676,6 +692,7 @@ begin
       p_artikel_id   => null,
       p_bezeichnung  => 'zzz-test-Ohne Kennung',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => false,
       p_preis_cent   => 200);
     code := 'kein Fehler';
   exception when others then
@@ -712,7 +729,8 @@ begin
     perform public.artikel_speichern(
       p_artikel_id   => '22222222-2222-4222-8222-000000000058',
       p_bezeichnung  => null,
-      p_kategorie_id => '11111111-1111-4111-8111-000000000051');
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => false);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -723,7 +741,8 @@ begin
     perform public.artikel_speichern(
       p_artikel_id   => '22222222-2222-4222-8222-000000000059',
       p_bezeichnung  => 'zzz-test-Ohne Kategorie NULL',
-      p_kategorie_id => null);
+      p_kategorie_id => null,
+      p_bearbeitung  => false);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -735,6 +754,7 @@ begin
       p_artikel_id      => '22222222-2222-4222-8222-00000000005a',
       p_bezeichnung     => 'zzz-test-Ohne Gebinde NULL',
       p_kategorie_id    => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung     => false,
       p_gebinde_groesse => null);
     code := 'kein Fehler';
   exception when others then
@@ -781,6 +801,7 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000056',
       p_bezeichnung  => 'zzz-test-Ohne Liste',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => false,
       p_preis_cent   => 400);
     code := 'kein Fehler';
   exception when others then
@@ -821,6 +842,7 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000055',
       p_bezeichnung  => 'zzz-test-Ohne Kategorie',
       p_kategorie_id => '11111111-1111-4111-8111-0000000000ff',
+      p_bearbeitung  => false,
       p_preis_cent   => 250);
     code := 'kein Fehler';
   exception when others then
@@ -909,6 +931,7 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000057',
       p_bezeichnung  => 'zzz-test-Vom Admin',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => false,
       p_preis_cent   => 420));
     insert into einstand_admin select * from public.einkaufspreise();
     code := 'ok';
@@ -1435,8 +1458,8 @@ insert into tap (zeile) select is(
 -- Wiederholungsversuchs. Beim BEARBEITEN eines Artikels, den ein zweites
 -- Geraet inzwischen geloescht hat, nimmt derselbe Aufruf jedoch den
 -- Einfuegepfad: Der geloeschte Artikel entstuende still neu, mit frischer
--- Bestandszeile 0 und neuem Preisstand. Der letzte Parameter p_bearbeitung
--- trennt die beiden Faelle.
+-- Bestandszeile 0 und neuem Preisstand. Der Parameter p_bearbeitung trennt
+-- die beiden Faelle.
 --
 -- WARUM DIESER ABSCHNITT HIER STEHT und nicht oben bei den uebrigen
 -- artikel_speichern-Faellen: Er braucht artikel_loeschen, um den Wettlauf
@@ -1450,10 +1473,13 @@ insert into tap (zeile) select is(
 -- moeglich: Der alte Stand mit gueltig_ab = now() ist mit weggefallen, der
 -- eindeutige Index preisliste_position_eindeutig steht dem neuen nicht im Weg.
 --
--- Dass die VORGABE des Parameters false ist, sichert kein eigener Fall zu:
--- Jeder artikel_speichern-Aufruf weiter oben in dieser Datei laesst
--- p_bearbeitung weg und legt trotzdem an — eine Vorgabe true faerbte sie alle
--- rot.
+-- EINE VORGABE GIBT ES NICHT MEHR (Ruling R98, Migration 20260905010000). Der
+-- Modus steht seither als VIERTER Parameter ohne Vorgabewert; jeder
+-- artikel_speichern-Aufruf dieser Datei nennt ihn deshalb ausdruecklich. Dass
+-- ein WEGGELASSENER Modus kein stilles Anlegen mehr ist, misst der Fall
+-- ohne_modus am Ende dieses Abschnitts (42883 und keine Zeile), und dass die
+-- Signatur die Vorgabe wirklich verloren hat, die matches-Zusicherung im
+-- Abschnitt "Form und Rechte" oben.
 --
 -- WAS HIER NICHT GEMESSEN WIRD, und das gehoert ausdruecklich hierher: dass
 -- die Sperre im Bearbeitungsmodus eine GLEICHZEITIGE Loeschung wirklich
@@ -1489,6 +1515,7 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000066',
       p_bezeichnung  => 'zzz-test-Bearbeitung Weg',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung  => false,
       p_preis_cent   => 500);
     code := 'ok';
   exception when others then
@@ -1536,8 +1563,8 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000066',
       p_bezeichnung  => 'zzz-test-Bearbeitung Weg',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
-      p_preis_cent   => 500,
-      p_bearbeitung  => true);
+      p_bearbeitung  => true,
+      p_preis_cent   => 500);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -1591,8 +1618,8 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000066',
       p_bezeichnung  => 'zzz-test-Bearbeitung Weg',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
-      p_preis_cent   => 500,
-      p_bearbeitung  => false);
+      p_bearbeitung  => false,
+      p_preis_cent   => 500);
     code := 'ok';
   exception when others then
     code := sqlstate;
@@ -1633,9 +1660,9 @@ begin
       p_artikel_id     => '22222222-2222-4222-8222-000000000066',
       p_bezeichnung    => 'zzz-test-Bearbeitung Weg',
       p_kategorie_id   => '11111111-1111-4111-8111-000000000051',
+      p_bearbeitung    => true,
       p_mindestbestand => 7,
-      p_preis_cent     => 500,
-      p_bearbeitung    => true);
+      p_preis_cent     => 500);
     code := 'ok';
   exception when others then
     code := sqlstate;
@@ -1680,8 +1707,8 @@ begin
       p_artikel_id   => '22222222-2222-4222-8222-000000000067',
       p_bezeichnung  => 'zzz-test-Bearbeitung NULL',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
-      p_preis_cent   => 500,
-      p_bearbeitung  => null::boolean);
+      p_bearbeitung  => null::boolean,
+      p_preis_cent   => 500);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -1699,6 +1726,44 @@ insert into tap (zeile) select is(
   (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000067'),
   0::bigint,
   'und es entsteht kein Artikel — genau der Pfad, den ein stilles false geoeffnet haette');
+
+-- OHNE MODUS GIBT ES DIE FUNKTION NICHT (Ruling R98). 20260904090000 gab
+-- p_bearbeitung die Vorgabe false — wer den Parameter wegliess (psql, ein
+-- Skript, eine spaetere Maske, curl), bekam still den Anlegepfad und damit
+-- Befund N1 zurueck. Die Vorgabe ist seit 20260905010000 weg, der Parameter
+-- steht an vierter Stelle bei den uebrigen Pflichtparametern. Ein Aufruf ohne
+-- Modus trifft deshalb keine Funktion mehr: 42883 in Postgres, PGRST202 ueber
+-- PostgREST. Das ist der Unterschied zu NULL darueber — NULL ist ein
+-- unbrauchbarer Auftrag (SK070), ein fehlender Modus ist gar kein Auftrag.
+--
+-- Eigene Kennung ...68, damit die Zaehlung darunter etwas aussagt.
+do $ohne_modus$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000068',
+      p_bezeichnung  => 'zzz-test-Ohne Modus',
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_preis_cent   => 500);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('ohne_modus', code);
+end
+$ohne_modus$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'ohne_modus'), '42883',
+  'ohne p_bearbeitung gibt es die Funktion nicht — 42883 statt eines stillen Anlegens (R98)');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000068'),
+  0::bigint,
+  'und es ist kein Artikel entstanden');
 
 -- ---------------------------------------------------------------------------
 -- Die Rolle ADMIN (M7) — derselbe Rang-statt-Gleichheit-Guard wie oben
