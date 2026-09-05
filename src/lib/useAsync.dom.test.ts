@@ -10,6 +10,39 @@ import { useAsync } from './useAsync'
 // entstand. Die Endung .dom.test.ts genuegt fuer das jsdom-Projekt; .tsx
 // braucht es nicht, weil hier kein JSX steht.
 
+/**
+ * Ein Lader fuer die Nachlade-Faelle (Ruling R61): Der ERSTE Aufruf antwortet
+ * sofort mit 'alt', den ZWEITEN loest der Test selbst auf oder weist ihn
+ * zurueck.
+ *
+ * Die zweite Antwort entsteht SOFORT und nicht erst im Rumpf des zweiten
+ * Aufrufs. Der Grund ist gemessen und nicht vermutet: useAsync ruft `laden`
+ * nicht synchron auf, sondern in einem Mikrotask
+ * (`Promise.resolve().then(() => ladenJetzt())`). Eine Probe am 05.09.2026
+ * zeigte nach `act(() => neuLaden())` den Aufrufzaehler auf 1 — ein Aufloeser,
+ * der erst dort entstuende, waere an dieser Stelle noch die leere Vorbelegung,
+ * und `aufloesen()` bliebe wirkungslos. Genau daran laufen Tests still
+ * vorbei: Sie warten dann auf eine Antwort, die niemand je abschickt.
+ */
+function zweistufigerLader() {
+  let aufloeser: (wert: string) => void = () => {}
+  let zurueckweiser: (grund: unknown) => void = () => {}
+  const zweiteAntwort = new Promise<string>((aufloesen, zurueckweisen) => {
+    aufloeser = aufloesen
+    zurueckweiser = zurueckweisen
+  })
+
+  let aufrufe = 0
+  return {
+    laden: () => {
+      aufrufe += 1
+      return aufrufe === 1 ? Promise.resolve('alt') : zweiteAntwort
+    },
+    loeseZweiten: (wert: string) => aufloeser(wert),
+    lehneZweitenAb: (grund: unknown) => zurueckweiser(grund),
+  }
+}
+
 describe('useAsync', () => {
   it('geht von laedt auf bereit, Daten stimmen', async () => {
     const { result } = renderHook(() => useAsync(() => Promise.resolve('hallo'), []))
@@ -17,11 +50,17 @@ describe('useAsync', () => {
     expect(result.current.phase).toBe('laedt')
     expect(result.current.daten).toBeNull()
     expect(result.current.fehler).toBeNull()
+    // Ruling R61: Der ERSTE Ladevorgang ist kein Nachladen. Ohne diese
+    // Zusicherung koennte laedtNach auch beim ersten Mal true sein, und eine
+    // Seite, die daran eine dezente Rueckmeldung haengt, zeigte sie neben
+    // einem <Warten/>, das schon dasselbe sagt.
+    expect(result.current.laedtNach).toBe(false)
 
     await waitFor(() => expect(result.current.phase).toBe('bereit'))
 
     expect(result.current.daten).toBe('hallo')
     expect(result.current.fehler).toBeNull()
+    expect(result.current.laedtNach).toBe(false)
   })
 
   it('uebersetzt einen Fehlschlag ueber zuAppError, daten bleibt null', async () => {
@@ -96,6 +135,82 @@ describe('useAsync', () => {
 
     await waitFor(() => expect(result.current.daten).toBe(2))
     expect(aufrufe).toBe(2)
+  })
+
+  // Ruling R61. Die drei Faelle darunter messen denselben Mechanismus aus drei
+  // Richtungen: Waehrend eines NACHladevorgangs bleibt die Phase 'bereit' und
+  // die alten Daten stehen. Vorher setzte der Effekt bei JEDEM Durchlauf
+  // 'laedt' mit daten null — die Seite baute die Tabelle ab, und der Fokus,
+  // den der Dialog gerade auf seinen Ausloeser zurueckgegeben hatte (Ruling
+  // R14), fiel auf <body> (Befund N9).
+  //
+  // Von Hand aufloesbare Versprechen wie im Wettlauf-Fall unten: Der Test
+  // bestimmt selbst, wann die zweite Antwort eintrifft — sonst waere der
+  // Augenblick, um den es geht, gar nicht messbar.
+  it('behaelt beim Nachladen Phase und Daten und meldet es ueber laedtNach', async () => {
+    const { laden, loeseZweiten } = zweistufigerLader()
+
+    const { result } = renderHook(() => useAsync(laden, []))
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
+
+    act(() => {
+      result.current.neuLaden()
+    })
+
+    expect(result.current.phase).toBe('bereit')
+    expect(result.current.daten).toBe('alt')
+    expect(result.current.laedtNach).toBe(true)
+
+    // Und es bleibt trotzdem ein Ladevorgang: Die neue Antwort kommt an.
+    loeseZweiten('neu')
+    await waitFor(() => expect(result.current.daten).toBe('neu'))
+  })
+
+  it('nimmt laedtNach zurueck, sobald die neuen Daten da sind', async () => {
+    // Der Gegenfall zum vorigen: Bliebe laedtNach nach der Ankunft stehen,
+    // meldete eine Seite dauerhaft ein Nachladen, das laengst vorbei ist.
+    const { laden, loeseZweiten } = zweistufigerLader()
+
+    const { result } = renderHook(() => useAsync(laden, []))
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
+
+    act(() => {
+      result.current.neuLaden()
+    })
+    loeseZweiten('neu')
+    await waitFor(() => expect(result.current.daten).toBe('neu'))
+
+    expect(result.current.phase).toBe('bereit')
+    expect(result.current.laedtNach).toBe(false)
+  })
+
+  it('geht bei einem gescheiterten Nachladen auf fehler, statt die alte Liste stehen zu lassen', async () => {
+    // Ruling R61 ausdruecklich: Ein Fehlerkasten UEBER einer veralteten Liste
+    // waere auf den Verwalterseiten irrefuehrender als der Fehlerkasten
+    // allein — es wuerde weiter mit Zeilen gearbeitet, deren Stand niemand
+    // mehr kennt.
+    const { laden, lehneZweitenAb } = zweistufigerLader()
+
+    const { result } = renderHook(() => useAsync(laden, []))
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
+
+    act(() => {
+      result.current.neuLaden()
+    })
+    lehneZweitenAb(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        code: null,
+        status: 0,
+      }),
+    )
+    await waitFor(() => expect(result.current.phase).toBe('fehler'))
+
+    expect(result.current.daten).toBeNull()
+    expect(result.current.laedtNach).toBe(false)
+    expect(result.current.fehler?.message).toBe(
+      'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.',
+    )
   })
 
   it('Wettlauf: die spaeter gestartete, aber frueher aufgeloeste Antwort gewinnt', async () => {

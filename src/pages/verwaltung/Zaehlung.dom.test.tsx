@@ -723,6 +723,56 @@ describe('Zaehlung — Erfolg', () => {
     expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe('')
     expect(screen.getByText('0 von 3 Zeilen weichen ab.')).toBeDefined()
   })
+
+  it('behaelt den Fokus auf „Zählung buchen“, auch nachdem der Bestand nachgeladen ist', async () => {
+    // Befund N9, Ruling R61. Vorher setzte useAsync die Phase beim Nachladen
+    // auf 'laedt'; die ganze Liste samt Kommentarfeld und Knopf wurde
+    // abgebaut, und der Fokus fiel auf <body>. Wer mit der Tastatur zaehlt,
+    // stand nach jedem Buchen wieder am Seitenanfang.
+    //
+    // WAS DIESER FALL NICHT BELEGT: jsdom nimmt einem Knopf beim Sperren den
+    // Fokus nicht (gemessen am 05.09.2026 mit einer Probe), ein Browser tut
+    // genau das (Focus-Fixup). „Zählung buchen" traegt aber `disabled`,
+    // solange gebucht wird (Ruling R48) und danach erneut, weil die geleerten
+    // Eingaben keine Abweichung mehr ergeben. Im Browser ist der Fokus
+    // deshalb schon vor dem Nachladen weg — daran aendert R61 nichts, und die
+    // Umstellung der voruebergehenden Zustaende auf aria-busy ist Ruling R72
+    // und damit eine andere Aufgabe. Gemessen ist hier, was R61 verantwortet:
+    // dass der Knopf beim Nachladen stehen bleibt statt abgebaut zu werden.
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    // Das Nachladen HAENGT, und zwar mit Absicht: Antwortete die Ersetzung
+    // sofort, kaeme React gar nicht dazu, die Phase 'laedt' zu zeichnen — der
+    // Zustandswechsel aus dem Effekt und die Antwort aus dem Mikrotask lagen
+    // dann in demselben Durchlauf, die Liste bliebe auch ohne R61 stehen, und
+    // dieser Fall waere schon vor der Aenderung gruen gewesen. Gemessen am
+    // 05.09.2026 mit genau dieser Fassung.
+    let loeseZweiten: (zeilen: BestandZeile[]) => void = () => {}
+    vi.mocked(ladeBestand).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    const buchen = knopf()
+    // Von Hand fokussieren: fireEvent.click setzt den Fokus NICHT.
+    buchen.focus()
+    fireEvent.click(buchen)
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+
+    expect(document.activeElement).toBe(buchen)
+    // Der Mechanismus dahinter: Die Liste steht noch.
+    expect(screen.getByRole('list')).toBeDefined()
+
+    // Der nachgeladene Bestand traegt die gebuchte Menge — nur daran ist zu
+    // erkennen, dass die neuen Werte wirklich angekommen sind.
+    loeseZweiten([KAFFEE, { ...PILS, menge: 7 }, SPEZI, GLUEHWEIN])
+    await waitFor(() => expect(feld('Pils 0,5 l').value).toBe('7'))
+    // DERSELBE Knoten: Baut React die Liste ab und neu auf, ist der Fokus
+    // weg, auch wenn gleich wieder ein gleichnamiger Knopf dasteht.
+    expect(document.activeElement).toBe(buchen)
+  })
 })
 
 describe('Zaehlung — Fehler', () => {
@@ -813,11 +863,20 @@ describe('Zaehlung — die Vorgangskennung', () => {
     // den Vorgang wieder und meldete "bereits gebucht", ohne zu buchen.
     const spion = vi.spyOn(crypto, 'randomUUID')
     try {
-      await zaehleUndBuche()
+      await baue()
+      tippe('Pils 0,5 l', '7')
+      tippe(KOMMENTAR_LABEL, KOMMENTAR)
+      // Der nachgeladene Bestand traegt die gebuchte Menge.
+      vi.mocked(ladeBestand).mockResolvedValue([KAFFEE, { ...PILS, menge: 7 }, SPEZI, GLUEHWEIN])
+      fireEvent.click(knopf())
+
       await screen.findByText('1 Zeile korrigiert.')
-      // Warten, bis die neu geladene Liste wieder steht: Waehrend des
-      // Neuladens gibt es kein Feld, in das getippt werden koennte.
-      await screen.findByLabelText('Pils 0,5 l')
+      // Warten, bis die NACHGELADENEN Werte im Feld stehen. Seit Ruling R61
+      // verschwindet das Feld waehrend des Nachladens nicht mehr — es zeigt
+      // solange den alten Stand. Auf sein blosses Dasein zu warten hiesse
+      // also, auf nichts zu warten; gewartet wird auf den INHALT, sonst
+      // tippte die Zeile darunter in die noch alte Liste.
+      await waitFor(() => expect(feld('Pils 0,5 l').value).toBe('7'))
 
       tippe('Pils 0,5 l', '9')
       tippe(KOMMENTAR_LABEL, 'Nachzählung')

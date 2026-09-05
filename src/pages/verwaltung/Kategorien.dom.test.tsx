@@ -459,6 +459,57 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('laesst den Fokus auf dem Bearbeiten-Knopf, auch nachdem die Liste nachgeladen ist', async () => {
+    // Befund N9, Ruling R61. Der Dialog gibt den Fokus beim Schliessen an sein
+    // ausloesendes Element zurueck (Ruling R14) — und das Nachladen riss ihn
+    // gleich wieder weg: useAsync setzte die Phase auf 'laedt', die Tabelle
+    // wurde abgebaut, der Knopf mit ihr, und der Fokus fiel auf <body>. Wer
+    // mit der Tastatur arbeitet, stand nach JEDEM Speichern wieder am
+    // Seitenanfang.
+    await baueMitListe([BIER])
+
+    const bearbeiten = screen.getByRole('button', { name: 'Bier bearbeiten' })
+    // Von Hand fokussieren: fireEvent.click setzt den Fokus NICHT, anders als
+    // ein echter Klick. Ohne diese Zeile merkte sich der Dialog <body> als
+    // ausloesendes Element, und der Test maesse seine eigene Vorbereitung.
+    bearbeiten.focus()
+    fireEvent.click(bearbeiten)
+
+    fireEvent.change(await screen.findByLabelText('Bezeichnung'), {
+      target: { value: 'Bierchen' },
+    })
+
+    // Das Nachladen HAENGT, und zwar mit Absicht: Antwortete die Ersetzung
+    // sofort, kaeme React gar nicht dazu, die Phase 'laedt' zu zeichnen — der
+    // Zustandswechsel aus dem Effekt und die Antwort aus dem Mikrotask lagen
+    // dann in demselben Durchlauf, die Tabelle bliebe auch ohne R61 stehen,
+    // und dieser Fall waere schon vor der Aenderung gruen gewesen. Gemessen
+    // am 05.09.2026 mit genau dieser Fassung.
+    let loeseZweiten: (liste: Kategorie[]) => void = () => {}
+    vi.mocked(ladeKategorien).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(ladeKategorien).toHaveBeenCalledTimes(2))
+
+    expect(document.activeElement).toBe(bearbeiten)
+    // Der Mechanismus dahinter: Die Liste steht noch. Frueher stand hier
+    // <Warten/> und die Tabelle war abgebaut.
+    expect(screen.getByRole('table')).toBeDefined()
+
+    // Und nach der Ankunft der neuen Daten ebenso. Die zweite Antwort traegt
+    // den NEUEN Namen — nur daran ist zu erkennen, dass die nachgeladene
+    // Liste dasteht und nicht noch die alte.
+    loeseZweiten([{ ...BIER, bezeichnung: 'Bierchen' }])
+    await screen.findByRole('button', { name: 'Bierchen bearbeiten' })
+    // DERSELBE Knoten, nicht bloss irgendein Knopf mit dem richtigen Namen:
+    // Baut React die Zeile ab und neu auf, ist der Fokus weg, auch wenn am
+    // Bildschirm gleich wieder etwas Gleichnamiges steht.
+    expect(document.activeElement).toBe(bearbeiten)
+  })
+
   it('sperrt "Abbrechen" und lehnt Escape ab, solange geloescht wird', async () => {
     // Ohne beides schliesst ein Abbruch im Flug nur die RUECKFRAGE — das
     // Loeschen laeuft trotzdem durch, und der Satz danach (Erfolg wie Fehler)

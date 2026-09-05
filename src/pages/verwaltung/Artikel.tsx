@@ -268,18 +268,25 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * Die zuletzt erfolgreich geladenen Kategorien.
    *
    * Seit Ruling R32 kann das Formular OFFEN stehen, waehrend die Liste neu
-   * laedt: Der Knopf im Loeschfehler ruft `neuLaden()`, und useAsync setzt
-   * die Phase dabei auf 'laedt'. Ohne diese Ruecklage haette das
-   * Auswahlfeld im offenen Formular in genau diesem Augenblick NULL
-   * Optionen — der Entwurf zeigte auf eine Kategorie, die es in der Liste
-   * nicht mehr gibt, und ein Reload, der scheitert, liesse ihn dauerhaft so
-   * stehen (das "Erneut versuchen" der Seite liegt hinter dem modalen
-   * Dialog und ist von dort nicht erreichbar).
+   * laedt: Der Knopf im Loeschfehler ruft `neuLaden()`.
+   *
+   * WAS DIESE RUECKLAGE SEIT RULING R61 NOCH TRAEGT — und was nicht mehr.
+   * Waehrend eines Nachladevorgangs behaelt useAsync die Phase 'bereit' und
+   * die alten Daten; das Auswahlfeld speist sich dann aus `zustand.daten`
+   * und braeuchte die Ruecklage nicht. Uebrig bleibt der Fall, um den es
+   * hier eigentlich geht und der der schlimmere ist: Scheitert das
+   * Nachladen, geht die Phase auf 'fehler' und `zustand.daten` auf null.
+   * Ohne diese Ruecklage haette das Auswahlfeld im offenen Formular dann
+   * NULL Optionen — der Entwurf zeigte auf eine Kategorie, die es in der
+   * Liste nicht mehr gibt, und er bliebe dauerhaft so stehen, denn das
+   * "Erneut versuchen" der Seite liegt hinter dem modalen Dialog und ist von
+   * dort nicht erreichbar.
    *
    * Bewusst HIER und nicht in useAsync: Dass ein Ladevorgang seinen letzten
-   * Erfolg festhaelt, ist eine Entscheidung dieser Maske, nicht die eines
-   * allgemeinen Bausteins — die Bestandsansicht etwa soll waehrend eines
-   * Reloads gerade NICHT alte Zahlen weiterzeigen.
+   * Erfolg ueber einen FEHLER hinweg festhaelt, ist eine Entscheidung dieser
+   * Maske. R61 laesst die alten Daten nur stehen, solange nichts schiefgeht —
+   * ein Fehlerkasten ueber einer veralteten Liste waere irrefuehrender als
+   * der Fehlerkasten allein.
    *
    * Zustand und nicht Referenz: Eine Referenz waehrend des Renderns zu
    * LESEN ist genau das, wovor die Regel react(refs) warnt — der Wert
@@ -303,12 +310,20 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * Anlegen geht erst, wenn ein Ladevorgang durch ist — die Sperre haengt an
    * `zustand.phase === 'bereit'`, NICHT daran, ob `kategorien` leer ist.
    *
-   * Der Unterschied ist seit `letzteKategorien` (oben) ein echter: Waehrend
-   * eines Reloads traegt `kategorien` die Liste des vorigen Laufs weiter und
-   * ist gerade NICHT leer. Der Knopf bleibt trotzdem gesperrt, und das ist
-   * richtig — ein Formular, das jetzt aufginge, zeigte eine Auswahl, die der
-   * laufende Ladevorgang im naechsten Moment ersetzt. Nach einem Ladefehler
-   * gilt dasselbe: phase ist dann 'fehler'.
+   * Der Unterschied ist seit `letzteKategorien` (oben) ein echter: Nach einem
+   * Ladefehler traegt `kategorien` die Liste des vorigen Laufs weiter und ist
+   * gerade NICHT leer. Der Knopf bleibt trotzdem gesperrt, und das ist
+   * richtig — ein Formular, das jetzt aufginge, zeigte eine Auswahl, deren
+   * Stand niemand mehr kennt.
+   *
+   * WAEHREND EINES NACHLADEVORGANGS BLEIBT ER DAGEGEN FREI, und zwar von
+   * selbst: Seit Ruling R61 bleibt die Phase dabei 'bereit'. Das ist der
+   * Sinn der Aenderung (Befund N9) — sperrte der Knopf hier, verloere er in
+   * genau dem Augenblick den Fokus, den ihm der Dialog beim Schliessen
+   * gerade zurueckgegeben hat (Ruling R14). Die angezeigte Auswahl ist
+   * dieselbe, die der Ladevorgang gleich bestaetigt oder ersetzt; ein
+   * Entwurf auf einer inzwischen geloeschten Kategorie faellt der Datenbank
+   * auf (23503, siehe das Auswahlfeld weiter unten).
    *
    * `ohneKategorie` bleibt daneben stehen, weil es die zweite, fachliche
    * Bedingung ist: Ohne Kategorie kann oeffneAnlegen kein Formular bauen.
@@ -879,8 +894,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
                     seine eigene Kategorie beim Bearbeiten aus der Auswahl
                     fallen — das Feld zeigte dann stumm eine andere.
 
-                    Waehrend eines Reloads speist sich die Liste aus
-                    letzteKategorien (siehe dort), steht also nie leer da.
+                    Leer steht die Liste nie: Waehrend eines Nachladevorgangs
+                    behaelt useAsync die alten Daten (Ruling R61), nach einem
+                    Ladefehler springt letzteKategorien ein (siehe dort).
                     EIN Fall bleibt trotzdem: Hat ein zweites Geraet die
                     Kategorie dieses Entwurfs inzwischen geloescht, fehlt sie
                     nach dem Reload, und das Feld zeigt stumm die erste. Das

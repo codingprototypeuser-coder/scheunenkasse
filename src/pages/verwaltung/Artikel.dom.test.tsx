@@ -772,6 +772,110 @@ describe('Artikel — Anlegen und Aendern', () => {
   })
 })
 
+describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () => {
+  it('laesst den Fokus auf dem Bearbeiten-Knopf, auch nachdem die Liste nachgeladen ist', async () => {
+    // Der Dialog gibt den Fokus beim Schliessen an sein ausloesendes Element
+    // zurueck (Ruling R14) — und das Nachladen riss ihn gleich wieder weg:
+    // useAsync setzte die Phase auf 'laedt', die Tabelle wurde abgebaut, der
+    // Knopf mit ihr, und der Fokus fiel auf <body>.
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+
+    const bearbeiten = screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' })
+    // Von Hand fokussieren: fireEvent.click setzt den Fokus NICHT, anders als
+    // ein echter Klick. Ohne diese Zeile merkte sich der Dialog <body> als
+    // ausloesendes Element, und der Test maesse seine eigene Vorbereitung.
+    bearbeiten.focus()
+    fireEvent.click(bearbeiten)
+
+    fireEvent.change(await screen.findByLabelText('Bezeichnung'), {
+      target: { value: 'Pils vom Fass' },
+    })
+
+    // Das Nachladen HAENGT, und zwar mit Absicht: Antwortete die Ersetzung
+    // sofort, kaeme React gar nicht dazu, die Phase 'laedt' zu zeichnen — der
+    // Zustandswechsel aus dem Effekt und die Antwort aus dem Mikrotask lagen
+    // dann in demselben Durchlauf, die Tabelle bliebe auch ohne R61 stehen,
+    // und dieser Fall waere schon vor der Aenderung gruen gewesen. Gemessen
+    // am 05.09.2026 mit genau dieser Fassung.
+    let loeseZweiten: (liste: Artikelsatz[]) => void = () => {}
+    vi.mocked(ladeArtikel).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+
+    expect(document.activeElement).toBe(bearbeiten)
+    // Der Mechanismus dahinter: Die Liste steht noch, statt hinter einem
+    // <Warten/> abgebaut zu sein.
+    expect(screen.getByRole('table')).toBeDefined()
+
+    // Die zweite Antwort traegt die NEUE Bezeichnung. Nur daran ist zu
+    // erkennen, dass wirklich die nachgeladene Liste dasteht — ohne den
+    // Unterschied waere die Zusicherung unten schon vor dem Nachladen wahr.
+    loeseZweiten([{ ...PILS, bezeichnung: 'Pils vom Fass' }])
+    await screen.findByRole('button', { name: 'Pils vom Fass 0,5 l bearbeiten' })
+    // DERSELBE Knoten, nicht bloss irgendein Knopf mit dem richtigen Namen:
+    // Baut React die Zeile ab und neu auf, ist der Fokus weg, auch wenn am
+    // Bildschirm gleich wieder etwas Gleichnamiges steht.
+    expect(document.activeElement).toBe(bearbeiten)
+  })
+
+  it('haelt „Neu“ waehrend des Nachladens frei und laesst den Fokus darauf', async () => {
+    // Der zweite Weg: angelegt wird ueber „Neu“, und dorthin gibt der Dialog
+    // den Fokus zurueck. Ruling R72 zieht die Grenze — „Neu“ bleibt hier von
+    // SELBST frei, weil `kannAnlegen` an phase === 'bereit' haengt und die
+    // Phase nach R61 beim Nachladen 'bereit' bleibt.
+    //
+    // WELCHE DER BEIDEN ZUSICHERUNGEN DEN BEFUND TRAEGT: die auf `disabled`.
+    // jsdom nimmt einem Knopf beim Sperren den Fokus NICHT (gemessen am
+    // 05.09.2026 mit einer Probe) — anders als ein Browser, der genau das
+    // tut (Focus-Fixup, siehe der Kommentar zu Ruling R46 weiter unten).
+    // `document.activeElement` allein waere hier also auch mit dem alten
+    // Verhalten gruen, weil „Neu“ ausserhalb der Tabelle steht und beim
+    // Nachladen nur gesperrt, nicht abgebaut wurde. Gemessen wird deshalb
+    // beides: dass der Knopf frei BLEIBT und dass der Fokus auf ihm liegt.
+    const RADLER: Artikelsatz = {
+      id: 'a-radler',
+      bezeichnung: 'Radler',
+      groesse: null,
+      kategorieId: 'k-bier',
+      kategorieName: 'Bier',
+      gebindeGroesse: 20,
+      mindestbestand: 0,
+      zielbestand: 0,
+      aktiv: true,
+    }
+
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+
+    const neu = screen.getByRole('button', { name: 'Neu' })
+    neu.focus()
+    fireEvent.click(neu)
+    fireEvent.change(await screen.findByLabelText('Bezeichnung'), { target: { value: 'Radler' } })
+
+    // Der zweite Ladevorgang haengt — genau der Augenblick, um den es geht.
+    let loeseZweiten: (liste: Artikelsatz[]) => void = () => {}
+    vi.mocked(ladeArtikel).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+
+    expect(neu.hasAttribute('disabled')).toBe(false)
+    expect(document.activeElement).toBe(neu)
+
+    // Und nach der Ankunft der neuen Liste ebenso.
+    loeseZweiten([PILS, RADLER])
+    await screen.findByRole('button', { name: 'Radler bearbeiten' })
+    expect(neu.hasAttribute('disabled')).toBe(false)
+    expect(document.activeElement).toBe(neu)
+  })
+})
+
 describe('Artikel — Ladezustand und Wiederholen', () => {
   it('sagt waehrend des Ladens, worauf gewartet wird', async () => {
     // Eine leere Flaeche waehrend des Ladens ist laut CLAUDE.md ein Fehler:
@@ -944,10 +1048,18 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
 
   it('behaelt die Kategorienauswahl, waehrend die Liste hinter dem offenen Formular neu laedt', async () => {
     // Ruling R32 macht diesen Zustand ueberhaupt erst erreichbar: Formular
-    // offen, Liste in Phase 'laedt'. Ohne die Ruecklage haette das
-    // Auswahlfeld hier NULL Optionen — und scheiterte der Reload, bliebe es
-    // dabei, denn das "Erneut versuchen" der Seite liegt hinter dem modalen
-    // Dialog.
+    // offen, Liste im Nachladen.
+    //
+    // SEIT RULING R61 misst dieser Fall etwas anderes als frueher. Damals war
+    // die Phase waehrend des Nachladens 'laedt', `zustand.daten` also null,
+    // und ohne die Ruecklage `letzteKategorien` haette das Auswahlfeld hier
+    // NULL Optionen gehabt. Heute bleibt die Phase 'bereit' mit den alten
+    // Daten — die Auswahl steht aus sich selbst heraus, und die Tabelle
+    // dahinter steht mit ihr (die Zusicherung darauf ist unten neu). Die
+    // Ruecklage traegt seitdem allein den Fehlerzweig; gemessen wird der im
+    // Fall darunter ("… wenn der Reload SCHEITERT"), wo `daten` wirklich
+    // null wird und das "Erneut versuchen" der Seite hinter dem modalen
+    // Dialog liegt.
     vi.mocked(loescheArtikel).mockRejectedValue(
       new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
@@ -973,6 +1085,9 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     expect(auswahl.options).toHaveLength(2)
     expect(auswahl.value).toBe('k-bier')
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+    // Und die Liste dahinter steht (Ruling R61) — sie wurde frueher abgebaut,
+    // und mit ihr fiel der Fokus auf <body> (Befund N9).
+    expect(screen.getByRole('table')).toBeDefined()
   })
 
   it('behaelt die Kategorienauswahl auch, wenn der Reload SCHEITERT', async () => {

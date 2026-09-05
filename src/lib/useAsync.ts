@@ -5,18 +5,42 @@ import { zuAppError, type AppError } from './errors'
  * Ladezustand einer asynchronen Abfrage an einer Stelle: laedt, bereit oder
  * fehler — nie eine vierte, unbenannte Kombination aus laufenden Feldern, die
  * eine Seite erst selbst zusammensetzen muesste.
+ *
+ * `laedtNach` steht in ALLEN DREI Zweigen, damit eine Seite es ohne
+ * Fallunterscheidung lesen kann. Wahr ist es allein im Zweig 'bereit': Es
+ * meldet ein NACHladen, also einen Durchlauf, der auf schon angezeigten Daten
+ * aufsetzt. Beim ersten Ladevorgang und im Fehlerfall ist es false — dort
+ * sagen 'laedt' und 'fehler' bereits alles.
  */
 export type Zustand<T> =
-  | { phase: 'laedt'; daten: null; fehler: null }
-  | { phase: 'bereit'; daten: T; fehler: null }
-  | { phase: 'fehler'; daten: null; fehler: AppError }
+  | { phase: 'laedt'; daten: null; fehler: null; laedtNach: boolean }
+  | { phase: 'bereit'; daten: T; fehler: null; laedtNach: boolean }
+  | { phase: 'fehler'; daten: null; fehler: AppError; laedtNach: boolean }
 
-const LAEDT = { phase: 'laedt', daten: null, fehler: null } as const
+const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as const
 
 /**
  * Laedt `laden()` bei jeder Aenderung von `abhaengigkeiten` neu und liefert
  * Ladezustand, Ergebnis und Fehler an einer Stelle. `neuLaden()` stoesst einen
  * weiteren Durchlauf ohne Aenderung der Abhaengigkeiten an.
+ *
+ * EIN NACHLADEVORGANG BAUT DIE ANZEIGE NICHT AB (Ruling R61, Befund N9).
+ * Solange schon Daten dastehen, bleibt die Phase 'bereit' und die alten Daten
+ * bleiben sichtbar, bis die neuen da sind; gemeldet wird der Vorgang ueber
+ * `laedtNach`. Vorher setzte dieser Effekt bei JEDEM Durchlauf 'laedt' mit
+ * daten null — und weil die Seiten nach jedem Speichern, Loeschen und Buchen
+ * `neuLaden()` rufen, baute die Seite dabei ihre Tabelle ab. Der Fokus, den
+ * der Dialog gerade auf sein ausloesendes Element zurueckgegeben hatte
+ * (Ruling R14 in src/components/Dialog.tsx), fiel mit dem Knopf auf <body>:
+ * Wer mit der Tastatur arbeitet, stand nach jeder Aenderung wieder am
+ * Seitenanfang.
+ *
+ * Der ERSTE Ladevorgang bleibt 'laedt' — es gibt nichts zu behalten, und eine
+ * leere Flaeche waere laut CLAUDE.md ein Fehler. Und ein GESCHEITERTES
+ * Nachladen geht wie bisher auf 'fehler' mit daten null: Ein Fehlerkasten
+ * ueber einer veralteten Liste waere auf den Verwalterseiten irrefuehrender
+ * als der Fehlerkasten allein, weil niemand mehr saehe, welchen Stand die
+ * Zeilen darunter haben.
  *
  * `laden` bekommt hier bewusst KEINEN Platz in der Abhaengigkeitsliste des
  * Effekts, obwohl es eine Funktion ist: Aufrufer schreiben `laden` fast immer
@@ -41,7 +65,15 @@ export function useAsync<T>(
 
   useEffect(() => {
     let abgebrochen = false
-    setZustand(LAEDT)
+
+    // Ruling R61, siehe oben. Die Fallunterscheidung liest den bisherigen
+    // Zustand ueber die AKTUALISIERUNGSFUNKTION und nicht ueber `zustand`
+    // selbst: Stuende `zustand` hier im Rumpf, muesste es in die
+    // Abhaengigkeitsliste — und der Effekt liefe nach jedem Setzen erneut,
+    // eine Endlosschleife derselben Art, wie sie der Kommentar ueber der
+    // Funktion fuer `laden` beschreibt. Eine Referenz daneben waere die
+    // zweite Wahrheit ueber denselben Wert.
+    setZustand((vorher) => (vorher.phase === 'bereit' ? { ...vorher, laedtNach: true } : LAEDT))
 
     // Die Fassung von laden fuer GENAU diesen Durchlauf wird synchron beim
     // Ausfuehren des Effekts aus der Referenz gelesen und in einer lokalen
@@ -63,11 +95,16 @@ export function useAsync<T>(
       .then(
         (daten) => {
           if (abgebrochen) return
-          setZustand({ phase: 'bereit', daten, fehler: null })
+          setZustand({ phase: 'bereit', daten, fehler: null, laedtNach: false })
         },
         (fehler: unknown) => {
           if (abgebrochen) return
-          setZustand({ phase: 'fehler', daten: null, fehler: zuAppError(fehler) })
+          setZustand({
+            phase: 'fehler',
+            daten: null,
+            fehler: zuAppError(fehler),
+            laedtNach: false,
+          })
         },
       )
 

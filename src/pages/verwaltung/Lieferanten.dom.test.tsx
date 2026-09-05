@@ -433,6 +433,48 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('laesst den Fokus auf dem Bearbeiten-Knopf, auch nachdem die Liste nachgeladen ist', async () => {
+    // Befund N9, Ruling R61 — wie in Kategorien.dom.test.tsx. Der Dialog gibt
+    // den Fokus beim Schliessen an sein ausloesendes Element zurueck (Ruling
+    // R14); vorher riss ihn das Nachladen gleich wieder weg, weil useAsync
+    // die Phase auf 'laedt' setzte und die Tabelle mitsamt dem Knopf abgebaut
+    // wurde.
+    await baueMitListe([HUBER])
+
+    const bearbeiten = screen.getByRole('button', { name: 'Getränke Huber bearbeiten' })
+    // Von Hand fokussieren: fireEvent.click setzt den Fokus NICHT. Ohne diese
+    // Zeile merkte sich der Dialog <body> als ausloesendes Element.
+    bearbeiten.focus()
+    fireEvent.click(bearbeiten)
+
+    fireEvent.change(await screen.findByLabelText('Name'), {
+      target: { value: 'Getränke Huber KG' },
+    })
+
+    // Das Nachladen HAENGT, wie in Kategorien.dom.test.tsx und aus demselben
+    // Grund: Antwortete die Ersetzung sofort, zeichnete React die Phase
+    // 'laedt' nie, und der Fall waere schon vor R61 gruen gewesen.
+    let loeseZweiten: (liste: Lieferant[]) => void = () => {}
+    vi.mocked(ladeLieferanten).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
+
+    expect(document.activeElement).toBe(bearbeiten)
+    expect(screen.getByRole('table')).toBeDefined()
+
+    // Die zweite Antwort traegt den NEUEN Namen — nur daran ist zu erkennen,
+    // dass die nachgeladene Liste dasteht und nicht noch die alte.
+    loeseZweiten([{ ...HUBER, name: 'Getränke Huber KG' }])
+    await screen.findByRole('button', { name: 'Getränke Huber KG bearbeiten' })
+    // DERSELBE Knoten: Baut React die Zeile ab und neu auf, ist der Fokus
+    // weg, auch wenn gleich wieder etwas Gleichnamiges dasteht.
+    expect(document.activeElement).toBe(bearbeiten)
+  })
+
   it('sperrt "Abbrechen" und lehnt Escape ab, solange geloescht wird', async () => {
     // Wie bei den Kategorien: Ohne beides schliesst ein Abbruch im Flug nur
     // die RUECKFRAGE, das Loeschen laeuft durch, und der Satz danach faende
