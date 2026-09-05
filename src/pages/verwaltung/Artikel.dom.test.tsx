@@ -88,6 +88,8 @@ const RIESLING: Artikelsatz = {
 
 const LEERZUSTAND = /Noch kein Artikel angelegt/
 const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
+/** Ruling R78 — ein Satz fuer alle Ganzzahlfelder, nach dem Muster des Geldsatzes. */
+const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
 const HISTORIE_SATZ = 'Preisänderungen werden angehängt; frühere Stände bleiben erhalten.'
 const SK072 =
   'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.'
@@ -377,6 +379,120 @@ describe('Artikel — das Geldfeld', () => {
     // unbekannt". Eine 0 waere ein Preis — das Freigetraenk fuer Helfer.
     expect(gespeicherteWerte()?.preisCent).toBeNull()
     expect(gespeicherteWerte()?.einkaufspreisCent).toBeNull()
+  })
+})
+
+describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => {
+  /**
+   * Der Befund in einem Satz: `Number.parseInt('1e2', 10)` ist 1. Ein Browser
+   * nimmt "1e2" in einem <input type="number"> als gueltige Eingabe an — die
+   * Verwalterin sah "1e2" im Feld, gespeichert wurde 1, und nichts scheiterte
+   * dabei.
+   *
+   * WARUM "1e2" UND NICHT "abc": Ein Zahlenfeld bereinigt seinen Wert selbst.
+   * "abc" ist keine gueltige Gleitkommazahl, der Browser (und jsdom) macht
+   * daraus '' — der Fall waere dann das LEERE Feld und nicht das unlesbare.
+   * "1e2" und "2.5" ueberleben die Bereinigung und sind genau deshalb die
+   * gefaehrlichen.
+   *
+   * UND WARUM AM ABSCHICKEN NUR "1e2": Die Felder tragen step="1", und "2.5"
+   * ist damit nach der eingebauten Formularpruefung ungueltig (stepMismatch) —
+   * der Browser (und jsdom) laesst das Formular gar nicht erst abschicken.
+   * "1e2" ist als Zahl 100 und damit schrittgenau: Es kommt durch jede
+   * eingebaute Pruefung und wurde vorher trotzdem als 1 gespeichert. Fuer
+   * "2.5" traegt der Weg ueber das Verlassen des Feldes den Satz.
+   */
+  it('blockiert das Speichern bei „1e2" im Mindestbestand und zeigt den Satz', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '1e2' } })
+    // ABSICHTLICH OHNE blur, wie beim Geldfeld: Ein Klick auf Speichern loest
+    // in jsdom kein Verlassen des Feldes aus, und die Eingabetaste im Feld
+    // erst recht nicht. Wer nur beim Verlassen pruefte, schickte hier
+    // stillschweigend 100 statt 1 — pardon: 1 statt 100.
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByText(GANZZAHL_SATZ)).toBeDefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+    // Ruling R33: Der Knopf ist gesperrt, solange der Satz steht.
+    expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(true)
+    // Und die Eingabe bleibt stehen — wer sich vertippt hat, soll sehen, was
+    // er getippt hat.
+    expect((screen.getByLabelText('Mindestbestand') as HTMLInputElement).value).toBe('1e2')
+  })
+
+  it('meldet den Satz an seinem Feld und nimmt ihn nach der Korrektur zurueck', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '2.5' } })
+    fireEvent.blur(feld)
+
+    // Ruling R33: Ohne Meldeweg endet "Speichern" fuer eine Verwalterin am
+    // Screenreader an einem still gesperrten Knopf.
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toBe(GANZZAHL_SATZ)
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    expect(meldung.getAttribute('id')).not.toBeNull()
+    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+
+    fireEvent.change(feld, { target: { value: '20' } })
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(feld.getAttribute('aria-invalid')).toBe('false')
+    expect(feld.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('gibt jedem der drei Zahlenfelder seinen eigenen Satz', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    // ALLE DREI mit "1e2" und nicht eines mit "2.5": Ein <input type="number"
+    // step="1"> ist mit "2.5" nach der eingebauten Pruefung des Browsers
+    // UNGUELTIG (stepMismatch), und jsdom bildet das nach — das Abschicken
+    // kaeme dann gar nicht erst zustande, und dieser Fall maesse die
+    // Formularpruefung statt des Lesers. "1e2" ist als ZAHL 100, also
+    // schrittgenau und ueber dem Minimum: Es geht durch jede eingebaute
+    // Pruefung hindurch und wird trotzdem von Number.parseInt als 1 gelesen.
+    // Genau das ist Befund N6. Der Weg ueber blur (Fall darueber) zeigt den
+    // Satz auch fuer "2.5".
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '1e2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // Drei wortgleiche Saetze — ohne eigene Kennung je Feld waeren sie am
+    // Screenreader nicht auseinanderzuhalten.
+    const meldungen = await screen.findAllByRole('alert')
+    expect(meldungen).toHaveLength(3)
+
+    const ids = ['Gebindegröße', 'Mindestbestand', 'Zielbestand'].map((name) =>
+      screen.getByLabelText(name).getAttribute('aria-describedby'),
+    )
+    expect(new Set(ids).size).toBe(3)
+    for (const id of ids) {
+      expect(document.getElementById(id ?? '')?.textContent).toBe(GANZZAHL_SATZ)
+    }
+  })
+
+  it('laesst eine ganze Zahl unveraendert durch, auch mit fuehrender Null', async () => {
+    // Die Gegenprobe: Der strenge Leser darf keine gueltige Eingabe abweisen.
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '007' } })
+    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '40' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()?.gebindeGroesse).toBe(7)
+    expect(gespeicherteWerte()?.zielbestand).toBe(40)
+    expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
   })
 })
 

@@ -19,6 +19,7 @@ import { ladeKategorien } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
 import { formatiereDatum } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
+import { GANZZAHL_SATZ, leseGanzzahl } from '../../lib/ganzzahl'
 import { centAlsDezimal, parseEuroZuCent } from '../../lib/money'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -92,20 +93,103 @@ function artikelName(a: Artikelsatz): string {
 }
 
 /**
- * Eine Ganzzahl aus einem Zahlenfeld, mit einer Ruecklage FUER DIESES FELD.
+ * Das Ergebnis eines Zahlenfeldes — drei Faelle wie beim Geldfeld darunter,
+ * nur dass der leere Fall hier keine Leerstelle ist, sondern eine Ruecklage:
+ *   - LEER   -> { ok: true, wert: ruecklage } (Ruling R31, siehe unten)
+ *   - LESBAR -> { ok: true, wert }
+ *   - UNLESBAR -> { ok: false }: Seit Ruling R62 liest leseGanzzahl streng.
+ *     "1e2" und "2.5" sind fuer ein <input type="number"> gueltige Eingaben,
+ *     und Number.parseInt machte daraus stillschweigend 1 bzw. 2 — die
+ *     Verwalterin sah eine Zahl im Feld und speicherte eine andere. Jetzt
+ *     blockiert der Fall das Speichern mit dem Satz aus Ruling R78.
  *
- * `Number.parseInt('')` ist NaN, und NaN an die RPC zu schicken erzeugte einen
- * Fehler, den niemand mit dem geleerten Feld in Verbindung braechte. Die
- * Ruecklage steht je Aufrufstelle und nicht als eine Zahl fuer alle (Ruling
- * R31): Fuer die Bestaende ist 0 richtig und harmlos. Fuer die Gebindegroesse
- * waere sie es nicht — artikel_gebinde_groesse_positiv weist 0 mit 23514 ab,
- * und der uebersetzte Satz ("Die Eingabe ist unzulaessig. Bitte Bezeichnung
- * und Werte pruefen.", hier umlautfrei zitiert) nennt das Feld nicht. 1 ist
- * dort das Minimum der Bedingung und zugleich die Vorgabe der Spalte.
+ * DIE RUECKLAGE STEHT JE AUFRUFSTELLE und nicht als eine Zahl fuer alle
+ * (Ruling R31): `Number.parseInt('')` waere NaN, und NaN an die RPC zu
+ * schicken erzeugte einen Fehler, den niemand mit dem geleerten Feld in
+ * Verbindung braechte. Fuer die Bestaende ist 0 richtig und harmlos. Fuer die
+ * Gebindegroesse waere sie es nicht — artikel_gebinde_groesse_positiv weist 0
+ * mit 23514 ab, und der uebersetzte Satz ("Die Eingabe ist unzulaessig. Bitte
+ * Bezeichnung und Werte pruefen.", hier umlautfrei zitiert) nennt das Feld
+ * nicht. 1 ist dort das Minimum der Bedingung und zugleich die Vorgabe der
+ * Spalte.
  */
-function ganzzahl(text: string, ruecklage: number): number {
-  const wert = Number.parseInt(text, 10)
-  return Number.isNaN(wert) ? ruecklage : wert
+type Zahlwert = { ok: true; wert: number } | { ok: false }
+
+function leseZahlenfeld(text: string, ruecklage: number): Zahlwert {
+  if (text.trim() === '') return { ok: true, wert: ruecklage }
+
+  const wert = leseGanzzahl(text)
+  return wert === null ? { ok: false } : { ok: true, wert }
+}
+
+/**
+ * Ein Ganzzahlfeld: Text hinein, gepruefte Zahl hinaus.
+ *
+ * Aufbau wie das Geldfeld darunter, und aus denselben Gruenden (Ruling R33):
+ * eigene Kennung je Satz, `role="alert"` am <p>, `aria-invalid` und
+ * `aria-describedby` am Input, solange der Satz steht. Bei drei Zahlenfeldern
+ * im selben Formular ist die eigene Kennung nicht Kosmetik — ohne sie stuenden
+ * drei wortgleiche Saetze da, und ein Screenreader sagte nicht, zu welchem
+ * Feld welcher gehoert.
+ *
+ * ANDERS ALS DAS GELDFELD schreibt es beim Verlassen NICHTS zurueck: Es gibt
+ * keine Normalform, die eine Verwalterin sehen muesste — "007" und "7" sind
+ * dieselbe Zahl, und die Ruecklage eines leeren Feldes hineinzuschreiben
+ * hiesse, eine Eingabe zu erfinden, die niemand getippt hat.
+ */
+function Zahlenfeld({
+  beschriftung,
+  wert,
+  min,
+  fehler,
+  onWert,
+  onFehler,
+}: {
+  beschriftung: string
+  wert: string
+  /** Die untere Grenze der Datenbankbedingung, sichtbar am Feld. */
+  min: string
+  fehler: string | null
+  onWert: (wert: string) => void
+  onFehler: (fehler: string | null) => void
+}) {
+  const fehlerId = useId()
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1">
+        <span>{beschriftung}</span>
+        <input
+          type="number"
+          step="1"
+          min={min}
+          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          aria-invalid={fehler !== null}
+          aria-describedby={fehler === null ? undefined : fehlerId}
+          value={wert}
+          onChange={(e) => {
+            // Der Satz verschwindet beim Tippen, sonst bliebe "Speichern"
+            // gesperrt, obwohl die Eingabe schon stimmt.
+            onFehler(null)
+            onWert(e.target.value)
+          }}
+          onBlur={() => {
+            // Die Ruecklage interessiert hier nicht — gemeldet wird nur, ob
+            // der Wert ueberhaupt lesbar ist. 0 taugt fuer beide Antworten.
+            onFehler(leseZahlenfeld(wert, 0).ok ? null : GANZZAHL_SATZ)
+          }}
+        />
+      </label>
+      {fehler !== null && (
+        // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter sein
+        // Feld — ein Kasten je Feld machte aus einem Tippfehler eine
+        // Stoerungsmeldung.
+        <p id={fehlerId} role="alert" className="text-sm text-gefahr">
+          {fehler}
+        </p>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -238,6 +322,16 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const [preisFehler, setPreisFehler] = useState<string | null>(null)
   const [einstandFehler, setEinstandFehler] = useState<string | null>(null)
 
+  /**
+   * Je Zahlenfeld ein eigener Satz (Befund N6, Rulings R62/R78) — drei
+   * Zustaende und nicht einer: Der Satz zeigt ueber aria-describedby auf SEIN
+   * Feld, und ein gemeinsamer Zustand markierte alle drei Felder, sobald
+   * eines unlesbar ist.
+   */
+  const [gebindeFehler, setGebindeFehler] = useState<string | null>(null)
+  const [mindestFehler, setMindestFehler] = useState<string | null>(null)
+  const [zielFehler, setZielFehler] = useState<string | null>(null)
+
   /** Fehler beim Laden der Historie — der Dialog ist dann noch gar nicht auf. */
   const [oeffnenFehler, setOeffnenFehler] = useState<string | null>(null)
 
@@ -344,6 +438,14 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setOeffnenFehler(null)
     setPreisFehler(null)
     setEinstandFehler(null)
+    zahlfehlerZuruecksetzen()
+  }
+
+  /** Die drei Saetze der Zahlenfelder, immer gemeinsam. */
+  function zahlfehlerZuruecksetzen() {
+    setGebindeFehler(null)
+    setMindestFehler(null)
+    setZielFehler(null)
   }
 
   /**
@@ -468,6 +570,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setEntwurf(null)
     setPreisFehler(null)
     setEinstandFehler(null)
+    zahlfehlerZuruecksetzen()
     setSpeicherFehler(null)
     setLoeschFehler(null)
   }
@@ -590,16 +693,29 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // weil die Eingabetaste im Feld ebenfalls abschickt.
     if (bezeichnung === '') return
 
-    // BEIDE Geldfelder hier ERNEUT lesen, nicht nur beim Verlassen des
+    // ALLE FUENF FELDER hier ERNEUT lesen, nicht nur beim Verlassen des
     // Feldes: Ein Klick auf Speichern loest kein blur aus, wenn die
     // Eingabetaste abschickt oder ein Zeigegeraet direkt auf die
     // Schaltflaeche geht. Ohne diese zweite Pruefung ginge eine unlesbare
-    // Eingabe als null durch — also als "kein Preis", still.
+    // Eingabe still durch — beim Geldfeld als null ("kein Preis"), beim
+    // Zahlenfeld seit Ruling R62 gar nicht mehr, aber vorher als die falsche
+    // Zahl ("1e2" wurde zu 1).
+    //
+    // Und ALLE fuenf, bevor der erste Rueckweg genommen wird: Wer nach dem
+    // ersten Fehler abbraeche, markierte ein Feld, liesse die anderen
+    // unbeanstandet und schickte die Verwalterin durch so viele Versuche, wie
+    // sie Tippfehler hat.
     const preis = leseGeldfeld(entwurf.verkaufspreis)
     const einstand = leseGeldfeld(entwurf.einstandspreis)
+    const gebinde = leseZahlenfeld(entwurf.gebindeGroesse, 1)
+    const mindest = leseZahlenfeld(entwurf.mindestbestand, 0)
+    const ziel = leseZahlenfeld(entwurf.zielbestand, 0)
     setPreisFehler(preis.ok ? null : GELD_SATZ)
     setEinstandFehler(einstand.ok ? null : GELD_SATZ)
-    if (!preis.ok || !einstand.ok) return
+    setGebindeFehler(gebinde.ok ? null : GANZZAHL_SATZ)
+    setMindestFehler(mindest.ok ? null : GANZZAHL_SATZ)
+    setZielFehler(ziel.ok ? null : GANZZAHL_SATZ)
+    if (!preis.ok || !einstand.ok || !gebinde.ok || !mindest.ok || !ziel.ok) return
 
     const groesse = entwurf.groesse.trim()
 
@@ -629,10 +745,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
         bezeichnung,
         groesse: groesse === '' ? null : groesse,
         kategorieId: entwurf.kategorieId,
-        gebindeGroesse: ganzzahl(entwurf.gebindeGroesse, 1),
+        gebindeGroesse: gebinde.wert,
         einkaufspreisCent: einstand.cent,
-        mindestbestand: ganzzahl(entwurf.mindestbestand, 0),
-        zielbestand: ganzzahl(entwurf.zielbestand, 0),
+        mindestbestand: mindest.wert,
+        zielbestand: ziel.wert,
         aktiv: entwurf.aktiv,
         preisCent: preis.cent,
       })
@@ -930,41 +1046,34 @@ export function Artikel({ client }: { client: Kassenclient }) {
               </select>
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span>Gebindegröße</span>
-              <input
-                type="number"
-                step="1"
-                min="1"
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={entwurf.gebindeGroesse}
-                onChange={(e) => setEntwurf({ ...entwurf, gebindeGroesse: e.target.value })}
-              />
-            </label>
+            {/* min="1" und nicht "0": die Bedingung
+                artikel_gebinde_groesse_positiv, sichtbar am Feld. */}
+            <Zahlenfeld
+              beschriftung="Gebindegröße"
+              min="1"
+              wert={entwurf.gebindeGroesse}
+              fehler={gebindeFehler}
+              onWert={(wert) => setEntwurf({ ...entwurf, gebindeGroesse: wert })}
+              onFehler={setGebindeFehler}
+            />
 
-            <label className="flex flex-col gap-1">
-              <span>Mindestbestand</span>
-              <input
-                type="number"
-                step="1"
-                min="0"
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={entwurf.mindestbestand}
-                onChange={(e) => setEntwurf({ ...entwurf, mindestbestand: e.target.value })}
-              />
-            </label>
+            <Zahlenfeld
+              beschriftung="Mindestbestand"
+              min="0"
+              wert={entwurf.mindestbestand}
+              fehler={mindestFehler}
+              onWert={(wert) => setEntwurf({ ...entwurf, mindestbestand: wert })}
+              onFehler={setMindestFehler}
+            />
 
-            <label className="flex flex-col gap-1">
-              <span>Zielbestand</span>
-              <input
-                type="number"
-                step="1"
-                min="0"
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={entwurf.zielbestand}
-                onChange={(e) => setEntwurf({ ...entwurf, zielbestand: e.target.value })}
-              />
-            </label>
+            <Zahlenfeld
+              beschriftung="Zielbestand"
+              min="0"
+              wert={entwurf.zielbestand}
+              fehler={zielFehler}
+              onWert={(wert) => setEntwurf({ ...entwurf, zielbestand: wert })}
+              onFehler={setZielFehler}
+            />
 
             <label className="flex min-h-touch items-center gap-2">
               <input
@@ -1023,7 +1132,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   entwurf.bezeichnung.trim() === '' ||
                   beschaeftigt ||
                   preisFehler !== null ||
-                  einstandFehler !== null
+                  einstandFehler !== null ||
+                  gebindeFehler !== null ||
+                  mindestFehler !== null ||
+                  zielFehler !== null
                 }
               >
                 Speichern

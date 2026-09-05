@@ -28,6 +28,8 @@ const BIER: Kategorie = { id: 'k-bier', bezeichnung: 'Bier', sortierung: 10, akt
 const WEIN: Kategorie = { id: 'k-wein', bezeichnung: 'Wein', sortierung: 20, aktiv: false }
 
 const LEERZUSTAND = /Noch keine Kategorie angelegt/
+/** Ruling R78 — derselbe Satz wie in der Artikelmaske. */
+const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -437,6 +439,74 @@ describe('Kategorien — Anlegen aus der gefuellten Liste, Schalter und Sortieru
         aktiv: true,
       }),
     )
+  })
+
+  it('nimmt auch eine negative Sortierung an — die Grenze zieht die Datenbank', async () => {
+    // Ruling R62: Der Leser ist vorzeichenneutral. `sortierung` traegt in
+    // 20260903010000_stammdaten.sql:34 KEINE Bedingung; ein Minus ist dort
+    // erlaubt und bleibt es.
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '-5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereKategorie).toHaveBeenCalledWith(CLIENT, {
+        bezeichnung: 'Limonade',
+        sortierung: -5,
+        aktiv: true,
+      }),
+    )
+  })
+})
+
+describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () => {
+  /**
+   * Vorher las diese Maske die Sortierung mit einem blossen
+   * `Number.parseInt`, NaN wurde zu 0. "1e2" ergab damit 1 — ein Browser
+   * nimmt die Schreibweise im Zahlenfeld an, gespeichert wurde die falsche
+   * Zahl, und nichts scheiterte dabei.
+   */
+  it('blockiert das Speichern bei „1e2" in der Sortierung und zeigt den Satz', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '1e2' } })
+    // ABSICHTLICH OHNE blur: Die Eingabetaste im Feld schickt ebenfalls ab,
+    // und ein Klick auf Speichern loest in jsdom kein Verlassen aus. Wer nur
+    // beim Verlassen pruefte, schriebe hier still die 1.
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByText(GANZZAHL_SATZ)).toBeDefined()
+    await waitFor(() => expect(speichereKategorie).not.toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(true)
+    expect((screen.getByLabelText('Sortierung') as HTMLInputElement).value).toBe('1e2')
+  })
+
+  it('meldet den Satz an seinem Feld und nimmt ihn nach der Korrektur zurueck', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '2.5' } })
+    fireEvent.blur(feld)
+
+    // Ruling R33: Der Satz braucht eine Kennung, damit das Feld ueber
+    // aria-describedby auf IHN zeigen kann.
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toBe(GANZZAHL_SATZ)
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    expect(meldung.getAttribute('id')).not.toBeNull()
+    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+
+    fireEvent.change(feld, { target: { value: '30' } })
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(feld.getAttribute('aria-invalid')).toBe('false')
+    expect(feld.getAttribute('aria-describedby')).toBeNull()
   })
 })
 

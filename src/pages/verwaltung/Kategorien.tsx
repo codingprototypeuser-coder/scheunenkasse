@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -7,6 +7,7 @@ import { Warten } from '../../components/Warten'
 import { ladeKategorien, loescheKategorie, speichereKategorie } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
 import { zuAppError } from '../../lib/errors'
+import { GANZZAHL_SATZ, leseGanzzahl } from '../../lib/ganzzahl'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -43,6 +44,25 @@ interface Entwurf {
 /** Vorbelegung beim Anlegen, wie im Auftrag: aktiv, Sortierung 0. */
 const NEUER_ENTWURF: Entwurf = { bezeichnung: '', sortierung: '0', aktiv: true }
 
+/**
+ * Die Sortierung aus dem Feld — null, wenn dort etwas steht, das keine ganze
+ * Zahl ist (Befund N6, Ruling R62).
+ *
+ * Drei Faelle wie beim Geldfeld der Artikelmaske:
+ *   - LEER -> 0. Die Leer-Regel dieser Maske, unveraendert: `sortierung` ist
+ *     `not null default 100`, und NaN ginge als JSON zu null hinaus — ein
+ *     23502 mit rohem Ersatztext statt einer brauchbaren Zahl.
+ *   - LESBAR -> die Zahl, VORZEICHENNEUTRAL: Die Spalte traegt in
+ *     20260903010000_stammdaten.sql:34 keine Bedingung, ein Minus ist erlaubt.
+ *   - UNLESBAR -> null. Vorher las ein blosses `Number.parseInt` hier "1e2"
+ *     als 1 und "2.5" als 2 — ein Browser nimmt beide im Zahlenfeld an,
+ *     gespeichert wurde die falsche Zahl, und nichts scheiterte dabei.
+ */
+function leseSortierung(text: string): number | null {
+  if (text.trim() === '') return 0
+  return leseGanzzahl(text)
+}
+
 export function Kategorien({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeKategorien(client), [client])
 
@@ -50,17 +70,28 @@ export function Kategorien({ client }: { client: Kassenclient }) {
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
 
+  /**
+   * Der Satz zum Sortierfeld (Rulings R62/R78), samt der Kennung, ueber die
+   * das Feld per aria-describedby auf ihn zeigt — dasselbe Muster wie am
+   * Geldfeld der Artikelmaske (Ruling R33). Ohne beides endete "Speichern"
+   * fuer eine Verwalterin am Screenreader an einem still gesperrten Knopf.
+   */
+  const [sortierFehler, setSortierFehler] = useState<string | null>(null)
+  const sortierFehlerId = useId()
+
   const [loeschKandidat, setLoeschKandidat] = useState<Kategorie | null>(null)
   const [loeschFehler, setLoeschFehler] = useState<string | null>(null)
   const [loescht, setLoescht] = useState(false)
 
   function oeffneAnlegen() {
     setSpeicherFehler(null)
+    setSortierFehler(null)
     setEntwurf(NEUER_ENTWURF)
   }
 
   function oeffneAendern(k: Kategorie) {
     setSpeicherFehler(null)
+    setSortierFehler(null)
     setEntwurf({
       id: k.id,
       bezeichnung: k.bezeichnung,
@@ -83,7 +114,13 @@ export function Kategorien({ client }: { client: Kassenclient }) {
     // weil die Eingabetaste im Feld ebenfalls abschickt.
     if (bezeichnung === '') return
 
-    const sortierung = Number.parseInt(entwurf.sortierung, 10)
+    // ERNEUT lesen und nicht nur beim Verlassen des Feldes: Ein Klick auf
+    // Speichern loest kein blur aus, und die Eingabetaste im Feld schickt
+    // ebenfalls ab. Ohne diese zweite Pruefung ginge "1e2" still als 1 hinaus
+    // (Befund N6) — dasselbe Muster wie an den Geldfeldern der Artikelmaske.
+    const sortierung = leseSortierung(entwurf.sortierung)
+    setSortierFehler(sortierung === null ? GANZZAHL_SATZ : null)
+    if (sortierung === null) return
 
     setSpeicherFehler(null)
     setSpeichert(true)
@@ -94,7 +131,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         // mitgeschickte Kennung beantwortet Postgres mit 42501.
         ...(entwurf.id === undefined ? {} : { id: entwurf.id }),
         bezeichnung,
-        sortierung: Number.isNaN(sortierung) ? 0 : sortierung,
+        sortierung,
         aktiv: entwurf.aktiv,
       })
       setEntwurf(null)
@@ -300,16 +337,43 @@ export function Kategorien({ client }: { client: Kassenclient }) {
               />
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span>Sortierung</span>
-              <input
-                type="number"
-                step="1"
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={entwurf.sortierung}
-                onChange={(e) => setEntwurf({ ...entwurf, sortierung: e.target.value })}
-              />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>Sortierung</span>
+                {/* KEIN min: Die Spalte traegt keine Bedingung, eine negative
+                    Sortierung ist zulaessig (Ruling R62). */}
+                <input
+                  type="number"
+                  step="1"
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  // Ruling R33: Ohne diese beiden endet "Speichern" fuer eine
+                  // Verwalterin am Screenreader an einem still gesperrten
+                  // Knopf, und der Grund steht zwar am Bildschirm, wird aber
+                  // nie vorgelesen.
+                  aria-invalid={sortierFehler !== null}
+                  aria-describedby={sortierFehler === null ? undefined : sortierFehlerId}
+                  value={entwurf.sortierung}
+                  onChange={(e) => {
+                    // Der Satz verschwindet beim Tippen, sonst bliebe der
+                    // Knopf gesperrt, obwohl die Eingabe schon stimmt.
+                    setSortierFehler(null)
+                    setEntwurf({ ...entwurf, sortierung: e.target.value })
+                  }}
+                  onBlur={() =>
+                    setSortierFehler(
+                      leseSortierung(entwurf.sortierung) === null ? GANZZAHL_SATZ : null,
+                    )
+                  }
+                />
+              </label>
+              {sortierFehler !== null && (
+                // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter
+                // sein Feld, nicht in einen zweiten Rahmen daneben.
+                <p id={sortierFehlerId} role="alert" className="text-sm text-gefahr">
+                  {sortierFehler}
+                </p>
+              )}
+            </div>
 
             <label className="flex min-h-touch items-center gap-2">
               <input
@@ -324,7 +388,9 @@ export function Kategorien({ client }: { client: Kassenclient }) {
               <Knopf
                 type="submit"
                 betonung="haupt"
-                disabled={entwurf.bezeichnung.trim() === '' || speichert}
+                disabled={
+                  entwurf.bezeichnung.trim() === '' || speichert || sortierFehler !== null
+                }
               >
                 Speichern
               </Knopf>

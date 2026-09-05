@@ -6,6 +6,7 @@ import { Warten } from '../../components/Warten'
 import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile } from '../../data/bestand'
 import { zuAppError } from '../../lib/errors'
+import { leseGanzzahl } from '../../lib/ganzzahl'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -97,8 +98,12 @@ function artikelName(zeile: BestandZeile): string {
  * sperrt es den Knopf.
  *
  * Number.parseInt allein reicht dafuer nicht: Es liest "2.5" als 2 und macht
- * aus einer halben Kiste stillschweigend eine ganze. Die Regex sagt, was eine
- * ganze Zahl ist, parseInt rechnet sie dann aus.
+ * aus einer halben Kiste stillschweigend eine ganze; "1e2" laese es als 1,
+ * obwohl das Zahlenfeld die Eingabe annimmt. Seit Ruling R62 sagt
+ * leseGanzzahl (src/lib/ganzzahl.ts) fuer das ganze Haus, was eine ganze Zahl
+ * ist; diese Maske legt nur ihre eigene untere Grenze darueber. Vorher stand
+ * die Regex hier — eine von drei Lesungen mit drei Antworten auf dieselbe
+ * Eingabe (Befund N6).
  *
  * NUR FUER GETIPPTES (Ruling R42). Diese Funktion sieht ausschliesslich
  * Felder, die die Verwalterin angefasst hat. Ein unveraendert uebernommener
@@ -121,6 +126,10 @@ function artikelName(zeile: BestandZeile): string {
  * die `min="0"` am Feld anzeigt. Wer eine negativ gefuehrte Zeile anfasst,
  * traegt also eine Zahl ab 0 ein — was genau der Sinn der Uebung ist.
  *
+ * Diese Grenze steht HIER und nicht im Leser: leseGanzzahl ist bewusst
+ * vorzeichenneutral (Ruling R62), weil die Kategorienmaske eine negative
+ * Sortierung braucht. Wer eine untere Grenze hat, prueft sie bei sich.
+ *
  * OHNE OBERE GRENZE. Die RPC nimmt je Zeile `^[0-9]{1,6}$`
  * (20260904060000_rpc_bestand_korrigieren.sql) und weist eine zu grosse Menge
  * mit einem deutschen Satz ab. Diese Grenze hier zu wiederholen liefe beim
@@ -128,9 +137,10 @@ function artikelName(zeile: BestandZeile): string {
  * am Feld und ist keine Zahl, die sich aendert.
  */
 function gelesen(text: string): number | null {
-  const roh = text.trim()
-  if (!/^\d+$/.test(roh)) return null
-  return Number.parseInt(roh, 10)
+  // getrimmt, wie bisher: Ein Feld mit lauter Leerzeichen ist ein leeres Feld
+  // und kein Tippfehler.
+  const wert = leseGanzzahl(text.trim())
+  return wert === null || wert < 0 ? null : wert
 }
 
 /** Eine Zeile der Maske: der geladene Stand, das Feld daneben, sein Wert. */

@@ -1,0 +1,56 @@
+/**
+ * DER EINE GANZZAHL-LESER DES HAUSES (Befund N6, Ruling R62).
+ *
+ * Vorher gab es drei: `ganzzahl(text, ruecklage)` in der Artikelmaske, ein
+ * blosses `Number.parseInt` in der Kategorienmaske und `gelesen()` in der
+ * Zaehlmaske — mit drei verschiedenen Antworten auf dieselben Eingaben.
+ *
+ * WARUM PARSEINT ALLEIN NICHT REICHT, und warum das kein Schoenheitsfehler
+ * ist: `Number.parseInt` liest so weit, wie es kann, und wirft den Rest weg.
+ * "1e2" ergibt 1, "2.5" ergibt 2, " 7" ergibt 7. Ein Browser nimmt "1e2" und
+ * "2.5" in einem <input type="number"> als GUELTIGE Eingabe an — die
+ * Verwalterin sieht also "1e2" im Feld, gespeichert wird 1, und nichts
+ * scheitert dabei. Genau das ist stilles Scheitern.
+ *
+ * Die Regex sagt deshalb zuerst, was eine ganze Zahl IST, und erst danach
+ * rechnet parseInt sie aus.
+ *
+ * VORZEICHENNEUTRAL (Ruling R62): Ob ein Minus zulaessig ist, entscheiden die
+ * Bedingungen der Datenbank und nicht dieser Leser —
+ * 20260903010000_stammdaten.sql traegt `gebinde_groesse > 0` (Zeile 119-120)
+ * und `mindestbestand >= 0 and zielbestand >= 0` (Zeile 126), waehrend
+ * `sortierung` (Zeile 34) gar keine Bedingung hat und negativ sein darf. Ein
+ * Leser, der das Minus von sich aus abwiese, naehme der Kategorienmaske eine
+ * gueltige Eingabe.
+ *
+ * OHNE TRIM, und das ist Absicht: Die Zahlenfelder der Masken sind
+ * `type="number"`, ihr Wert ist bereits bereinigt. Wer trotzdem trimmen will
+ * — die Zaehlmaske tut es —, tut es VOR dem Aufruf und sieht dann selbst, dass
+ * er es tut.
+ *
+ * null heisst "keine ganze Zahl", nicht "leer": Was ein leeres Feld bedeutet,
+ * weiss allein der Aufrufer (Ruling R31 — Gebindegroesse 1, Bestaende 0,
+ * Sortierung 0).
+ */
+export function leseGanzzahl(text: string): number | null {
+  if (!/^-?\d+$/.test(text)) return null
+  return Number.parseInt(text, 10)
+}
+
+/**
+ * Der Satz bei unlesbarer Eingabe in einem Ganzzahlfeld (Ruling R78).
+ *
+ * EINER fuer alle vier Felder — Gebindegroesse, Mindest- und Zielbestand in
+ * der Artikelmaske, Sortierung in der Kategorienmaske —, nach dem Muster des
+ * Geldsatzes ("Bitte einen Betrag wie 3,50 eingeben.", Artikel.tsx). Ein
+ * Beispiel statt einer Regel: "12" sagt in drei Zeichen, was gemeint ist,
+ * waehrend "ganzzahlig ohne Exponentialschreibweise" am Tresen niemandem
+ * hilft.
+ *
+ * Er steht HIER und nicht in einer der beiden Masken, damit es ihn nur einmal
+ * gibt; dass eine Datei in src/lib einen Bildschirmsatz traegt, ist im Haus
+ * kein Sonderfall (src/lib/errors.ts tut dasselbe). Die Zaehlmaske behaelt
+ * ihren eigenen Satz (Ruling R39a: "... ganzen Zahl ab 0 fuellen."), weil er die
+ * untere Grenze mitnennt, die dort gilt.
+ */
+export const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
