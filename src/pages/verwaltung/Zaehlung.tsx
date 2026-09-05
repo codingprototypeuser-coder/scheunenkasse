@@ -403,6 +403,23 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
     }
   }
 
+  /**
+   * Ruling R85, wortgleich mit `beiNeuLaden` in src/pages/Bestand.tsx, wo die
+   * Entscheidung ausgeschrieben steht: Ein zweiter Klick, waehrend schon
+   * nachgeladen wird, bleibt folgenlos — sonst schickten zwei schnelle Klicks
+   * zwei Ladevorgaenge los.
+   *
+   * Die Wache steht HIER und nicht als `disabled` am Knopf (Ruling R46):
+   * Sperrt der Browser den gerade geklickten Knopf, nimmt er ihm im selben Zug
+   * den Fokus (Focus-Fixup) — und wer mit der Tastatur zaehlt, staende danach
+   * wieder am Seitenanfang. Angesagt ist der Zustand trotzdem: ueber aria-busy
+   * am Knopf und den Satz aus R85 ueber der Liste.
+   */
+  function listeNeuLaden() {
+    if (zustand.laedtNach) return
+    zustand.neuLaden()
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <h2 className="text-xl font-semibold tracking-tight">Zählung</h2>
@@ -447,11 +464,25 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
            * den naechsten Versuch falsch, und genau dann raeumt buchen() ihn
            * weg.
            *
-           * Ein zweiter Klick waehrend des Nachladens braucht keine Wache:
-           * useAsync bricht den vorigen Durchlauf ab (Abbruchmarke), es
-           * kommt also keine ueberholte Antwort an.
+           * DER ZWEITE KLICK BRAUCHT TROTZDEM EINE WACHE (Ruling R85).
+           * Gegen eine UEBERHOLTE ANTWORT ist der Knopf von sich aus
+           * sicher — useAsync bricht den vorigen Durchlauf ab (Abbruchmarke),
+           * das gilt unveraendert. Der zweite AUFRUF ginge aber trotzdem
+           * hinaus, und ein Doppelklick am Tresen ist keine Seltenheit; dafuer
+           * steht listeNeuLaden() oben, wie am Knopf "Neu laden" der
+           * Bestandsansicht.
            */
-          aktionen={<Knopf onClick={zustand.neuLaden}>Liste neu laden</Knopf>}
+          aktionen={
+            <Knopf
+              // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
+              // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum der
+              // Barrierefreiheit.
+              aria-busy={zustand.laedtNach || undefined}
+              onClick={listeNeuLaden}
+            >
+              Liste neu laden
+            </Knopf>
+          }
         >
           {/* Die Eingaben stehen weiter darunter; der Knopf ist wieder frei.
               Der Wiederholungsversuch ist damit ein Klick, und er trifft

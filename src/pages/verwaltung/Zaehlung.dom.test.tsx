@@ -1451,6 +1451,48 @@ describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ru
       spion.mockRestore()
     }
   })
+
+  it('meldet "Liste neu laden" als beschaeftigt statt gesperrt und schluckt den zweiten Klick', async () => {
+    // Ruling R85, dieselbe Wache wie am Knopf "Neu laden" der Bestandsansicht
+    // (src/pages/Bestand.tsx, dort ausgeschrieben): Zwei schnelle Klicks
+    // schickten sonst ZWEI Ladevorgaenge los. Gesperrt wird der Knopf dafuer
+    // nicht (Ruling R46) — `disabled` naehme dem gerade geklickten Knopf im
+    // Browser den Fokus (Focus-Fixup), und wer mit der Tastatur zaehlt,
+    // staende danach wieder am Seitenanfang. Sichtbar ist der Zustand ueber
+    // aria-busy am Knopf und den Satz aus R85 darueber.
+    await bucheUndScheitere()
+
+    let loeseZweiten: (zeilen: BestandZeile[]) => void = () => {}
+    vi.mocked(ladeBestand).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+
+    const nachladen = screen.getByRole('button', { name: 'Liste neu laden' })
+    fireEvent.click(nachladen)
+    await waitFor(() => expect(nachladen.getAttribute('aria-busy')).toBe('true'))
+    expect(nachladen.hasAttribute('disabled')).toBe(false)
+
+    // Der zweite Klick im selben Fenster.
+    fireEvent.click(nachladen)
+
+    // GEZAEHLT WIRD ERST, WENN DAS NACHLADEN DURCH IST, und das ist kein
+    // Beiwerk: useAsync ruft `laden` nicht synchron, sondern in einem
+    // Mikrotask. Unmittelbar nach dem Klick stuende der Zaehler auch OHNE die
+    // Wache noch auf 2 — dieselbe Falle wie in Bestand.dom.test.tsx.
+    loeseZweiten([KAFFEE, { ...PILS, menge: 3 }, SPEZI, GLUEHWEIN])
+    await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
+    // Genau EIN zweiter Aufruf. Ohne die Wache stuende hier 3.
+    expect(ladeBestand).toHaveBeenCalledTimes(2)
+
+    // Und danach ist der Knopf wieder ansprechbar, sonst waere die Wache eine
+    // Sackgasse. Der Fehlerkasten steht dabei noch (Ruling R64), er raeumt
+    // sich beim Nachladen ausdruecklich nicht weg.
+    expect(nachladen.getAttribute('aria-busy')).not.toBe('true')
+    fireEvent.click(nachladen)
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(3))
+  })
 })
 
 describe('Zaehlung — der Buchen-Knopf sperrt, ohne den Fokus zu nehmen (Ruling R84)', () => {
