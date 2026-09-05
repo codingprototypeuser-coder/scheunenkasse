@@ -90,6 +90,13 @@ const LEERZUSTAND = /Noch kein Artikel angelegt/
 const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
 /** Ruling R78 — ein Satz fuer alle Ganzzahlfelder, nach dem Muster des Geldsatzes. */
 const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
+/**
+ * Ruling R122 — der Satz zur lesbaren Zahl UNTER der Grenze des Feldes. Ein
+ * eigener, weil GANZZAHL_SATZ eine Schreibweise beanstandet: Wer 0 in die
+ * Gebindegroesse tippt, hat eine ganze Zahl getippt, nur die falsche.
+ */
+const AB_1_SATZ = 'Bitte eine ganze Zahl ab 1 eingeben.'
+const AB_0_SATZ = 'Bitte eine ganze Zahl ab 0 eingeben.'
 const HISTORIE_SATZ = 'Preisänderungen werden angehängt; frühere Stände bleiben erhalten.'
 const SK072 =
   'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.'
@@ -541,6 +548,15 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     // Und die Eingabe bleibt stehen: Wer sich vertippt hat, soll sehen, was
     // er getippt hat.
     expect(feld.value).toBe('2.')
+
+    // KLEIN 6: pinnt das ATTRIBUT. Ohne noValidate spraeche der Browser mit
+    // seiner eigenen Blase vor dem Haussatz (Ruling R99). Den EFFEKT kann
+    // jsdom hier nicht mehr zeigen — seit R99 traegt kein Feld dieses
+    // Formulars ein required, pattern, min oder step, es gibt also nichts
+    // mehr, was der Browser beanstanden koennte; das misst die Handabnahme.
+    expect(
+      (screen.getByRole('dialog').querySelector('form') as HTMLFormElement).noValidate,
+    ).toBe(true)
   })
 
   it('liest „ 12 “ mit Leerzeichen als 12 (Ruling R114)', async () => {
@@ -563,6 +579,86 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
 
     await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
     expect(gespeicherteWerte()?.gebindeGroesse).toBe(12)
+  })
+})
+
+describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
+  /**
+   * DER BEFUND: Mit Ruling R99 fielen `min="1"` und `min="0"` an den drei
+   * Feldern weg, und `noValidate` nahm dem Browser das Wort. Damit gab es
+   * keine Untergrenze mehr, bis die Datenbank sprach: Eine getippte 0 in der
+   * Gebindegroesse ging an die RPC und kam als 23514 zurueck — "Die Eingabe
+   * ist unzulaessig. Bitte Bezeichnung und Werte pruefen.", im Kasten OBEN,
+   * ohne aria-invalid, ohne Satz unter dem Feld und ohne das Feld zu nennen.
+   * Genau diesen Ausgang wollte der Kopfkommentar von leseZahlenfeld
+   * vermeiden.
+   *
+   * Ruling R122: Die Grenze lebt im LESER der Seite, mit einem eigenen Satz,
+   * den dasselbe `pruefe` beim Verlassen zeigt und `speichern()` beim
+   * Absenden. Die Bedingung der Datenbank bleibt das Netz dahinter.
+   */
+  it('weist eine 0 in der Gebindegröße mit dem Satz „ab 1“ ab', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '0' } })
+    fireEvent.blur(feld)
+
+    // Der Satz steht UNTER dem Feld, nicht im Kasten oben — mit dem Meldeweg
+    // aus Ruling R33.
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toBe(AB_1_SATZ)
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // Im roten Lauf nennt diese Zeile die Zahl, die an die RPC ging.
+    expect(gespeicherteWerte()).toBeUndefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+  })
+
+  it('weist eine -1 im Mindestbestand mit dem Satz „ab 0“ ab', async () => {
+    // Die zweite Grenze, und zwar mit einem MINUS: leseGanzzahl ist
+    // vorzeichenneutral (Ruling R62, die Kategorienmaske braucht das), also
+    // kaeme -1 ohne diese Pruefung ungehindert bis zur Bedingung
+    // `mindestbestand >= 0`.
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    const feld = screen.getByLabelText('Mindestbestand') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '-1' } })
+    fireEvent.blur(feld)
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toBe(AB_0_SATZ)
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(gespeicherteWerte()).toBeUndefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+  })
+
+  it('laesst die Zahl AUF der Grenze durch — 1 und 0 sind gueltig', async () => {
+    // Die Gegenprobe: `wert < untergrenze`, nicht `<=`. Ohne sie waere die
+    // kleinste zulaessige Eingabe jedes Feldes gesperrt.
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()?.gebindeGroesse).toBe(1)
+    expect(gespeicherteWerte()?.mindestbestand).toBe(0)
+    expect(gespeicherteWerte()?.zielbestand).toBe(0)
   })
 })
 

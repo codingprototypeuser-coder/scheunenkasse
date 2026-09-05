@@ -20,7 +20,7 @@ import { ladeKategorien } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
 import { formatiereDatum } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
-import { GANZZAHL_SATZ, leseGanzzahl } from '../../lib/ganzzahl'
+import { GANZZAHL_SATZ, ganzzahlAbSatz, leseGanzzahl } from '../../lib/ganzzahl'
 import { centAlsDezimal, parseEuroZuCent } from '../../lib/money'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -97,13 +97,28 @@ function artikelName(a: Artikelsatz): string {
  * Das Ergebnis eines Zahlenfeldes — drei Faelle wie beim Geldfeld darunter,
  * nur dass der leere Fall hier keine Leerstelle ist, sondern eine Ruecklage:
  *   - LEER   -> { ok: true, wert: ruecklage } (Ruling R31, siehe unten)
- *   - LESBAR -> { ok: true, wert }
- *   - UNLESBAR -> { ok: false }: Seit Ruling R62 liest leseGanzzahl streng.
- *     "1e2" und "2.5" waren fuer das fruehere <input type="number"> gueltige
- *     Eingaben, und Number.parseInt machte daraus stillschweigend 1 bzw. 2 —
- *     die Verwalterin sah eine Zahl im Feld und speicherte eine andere. Seit
- *     Ruling R99 ist das Feld ein Textfeld und reicht JEDEN Text bis hierher
- *     durch; der Fall blockiert das Speichern mit dem Satz aus Ruling R78.
+ *   - LESBAR UND UEBER DER GRENZE -> { ok: true, wert }
+ *   - UNLESBAR -> { ok: false, satz: GANZZAHL_SATZ }: Seit Ruling R62 liest
+ *     leseGanzzahl streng. "1e2" und "2.5" waren fuer das fruehere
+ *     <input type="number"> gueltige Eingaben, und Number.parseInt machte
+ *     daraus stillschweigend 1 bzw. 2 — die Verwalterin sah eine Zahl im Feld
+ *     und speicherte eine andere. Seit Ruling R99 ist das Feld ein Textfeld
+ *     und reicht JEDEN Text bis hierher durch; der Fall blockiert das
+ *     Speichern mit dem Satz aus Ruling R78.
+ *   - LESBAR, ABER UNTER DER GRENZE -> { ok: false, satz: ganzzahlAbSatz(...) }
+ *     (Ruling R122). DIE UNTERGRENZE LEBT HIER, seit mit Ruling R99 `min` am
+ *     Feld und mit `noValidate` die Blase des Browsers wegfielen. Ohne sie
+ *     ginge eine getippte 0 in der Gebindegroesse an die RPC und kaeme als
+ *     23514 zurueck — im Kasten oben, ohne aria-invalid und ohne das Feld zu
+ *     nennen; genau der Ausgang, den der Absatz darunter vermeiden will.
+ *
+ * AM WERT GEPRUEFT und nicht am Zeichen — anders als in der Zaehlmaske
+ * (Ruling R88, `roh.startsWith('-')`). Dort ist JEDE negative Eingabe ein
+ * Vertipper, hier haengt es am Feld: 0 ist im Mindestbestand gueltig und in
+ * der Gebindegroesse nicht. Der Sonderfall der negativen Null geht dabei
+ * nicht verloren, weil leseGanzzahl sie gar nicht erst herausgibt (Ruling
+ * R88): "-0" kommt als 0 an, ist damit fuer die Bestaende gueltig und liegt
+ * fuer die Gebindegroesse unter 1 — beides richtig.
  *
  * DIE RUECKLAGE STEHT JE AUFRUFSTELLE und nicht als eine Zahl fuer alle
  * (Ruling R31): `Number.parseInt('')` waere NaN, und NaN an die RPC zu
@@ -115,19 +130,39 @@ function artikelName(a: Artikelsatz): string {
  * nicht. 1 ist dort das Minimum der Bedingung und zugleich die Vorgabe der
  * Spalte.
  */
-type Zahlwert = { ok: true; wert: number } | { ok: false }
+type Zahlwert = { ok: true; wert: number } | { ok: false; satz: string }
 
-function leseZahlenfeld(text: string, ruecklage: number): Zahlwert {
+function leseZahlenfeld(text: string, ruecklage: number, untergrenze: number): Zahlwert {
   // GETRIMMT VOR DEM LESER (Ruling R114): Seit Ruling R99 sind die Felder
   // Textfelder und liefern den Rohtext samt Leerzeichen — eingefuegt oder per
   // Autofill. leseGanzzahl trimmt ausdruecklich nicht (siehe seinen
   // Kopfkommentar); ohne diese Zeile waere " 12" ein Haussatz fuer eine
   // Eingabe, die jeder als 12 liest.
   const roh = text.trim()
+  // DIE RUECKLAGE GEHT AN DER GRENZE VORBEI, und das ist keine Luecke: Sie IST
+  // an beiden Feldern die kleinste zulaessige Zahl (1 bzw. 0), und ein leeres
+  // Feld ist kein Vertipper, sondern eine Auslassung (Ruling R31).
   if (roh === '') return { ok: true, wert: ruecklage }
 
   const wert = leseGanzzahl(roh)
-  return wert === null ? { ok: false } : { ok: true, wert }
+  if (wert === null) return { ok: false, satz: GANZZAHL_SATZ }
+  // `<` und nicht `<=`: Die Grenze selbst ist gueltig — 1 in der
+  // Gebindegroesse, 0 in den Bestaenden.
+  if (wert < untergrenze) return { ok: false, satz: ganzzahlAbSatz(untergrenze) }
+  return { ok: true, wert }
+}
+
+/**
+ * Der Satz, den ein Zahlenfeld beim Verlassen zeigt — null heisst lesbar.
+ *
+ * DASSELBE LESEN wie beim Absenden, nur ohne die Zahl: Stuenden hier zwei
+ * Regeln, zeigte das Feld beim Verlassen einen anderen Befund als
+ * speichern() beim Klick — und die Verwalterin saehe einen freien Knopf, der
+ * nichts tut, oder einen Satz, den das Speichern nicht kennt.
+ */
+function satzZumZahlenfeld(text: string, ruecklage: number, untergrenze: number): string | null {
+  const gelesen = leseZahlenfeld(text, ruecklage, untergrenze)
+  return gelesen.ok ? null : gelesen.satz
 }
 
 /**
@@ -788,14 +823,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // sie Tippfehler hat.
     const preis = leseGeldfeld(entwurf.verkaufspreis)
     const einstand = leseGeldfeld(entwurf.einstandspreis)
-    const gebinde = leseZahlenfeld(entwurf.gebindeGroesse, 1)
-    const mindest = leseZahlenfeld(entwurf.mindestbestand, 0)
-    const ziel = leseZahlenfeld(entwurf.zielbestand, 0)
+    // Ruecklage und Untergrenze fallen an allen drei Feldern zusammen — die
+    // Ruecklage IST die kleinste zulaessige Zahl. Sie stehen trotzdem
+    // getrennt da: Die eine sagt, was ein LEERES Feld bedeutet, die andere,
+    // was eine GETIPPTE Zahl mindestens sein muss (Rulings R31 und R122).
+    const gebinde = leseZahlenfeld(entwurf.gebindeGroesse, 1, 1)
+    const mindest = leseZahlenfeld(entwurf.mindestbestand, 0, 0)
+    const ziel = leseZahlenfeld(entwurf.zielbestand, 0, 0)
     setPreisFehler(preis.ok ? null : GELD_SATZ)
     setEinstandFehler(einstand.ok ? null : GELD_SATZ)
-    setGebindeFehler(gebinde.ok ? null : GANZZAHL_SATZ)
-    setMindestFehler(mindest.ok ? null : GANZZAHL_SATZ)
-    setZielFehler(ziel.ok ? null : GANZZAHL_SATZ)
+    setGebindeFehler(gebinde.ok ? null : gebinde.satz)
+    setMindestFehler(mindest.ok ? null : mindest.satz)
+    setZielFehler(ziel.ok ? null : ziel.satz)
     if (!preis.ok || !einstand.ok || !gebinde.ok || !mindest.ok || !ziel.ok) return
 
     const groesse = entwurf.groesse.trim()
@@ -1201,22 +1240,25 @@ export function Artikel({ client }: { client: Kassenclient }) {
               </select>
             </label>
 
-            {/* Keine Grenze am Feld: Die Ruecklage 1 (Ruling R31) und die
-                Bedingung artikel_gebinde_groesse_positiv (23514) tragen sie.
-                Am Feld waere sie eine weitere Stelle, die beim ersten
-                Nachziehen auseinanderliefe (Ruling R99).
+            {/* Keine Grenze am FELD, aber eine im LESER (Rulings R99 und
+                R122): Das fruehere min="1" bzw. min="0" traegt jetzt
+                satzZumZahlenfeld — mit einem Satz, der die Grenze nennt und
+                unter dem Feld steht, statt der Blase des Browsers. Die
+                Bedingungen artikel_gebinde_groesse_positiv und
+                artikel_bestaende_nicht_negativ (23514) sind das Netz
+                dahinter, nicht die erste Antwort.
 
-                DIE RUECKLAGE INTERESSIERT BEIM VERLASSEN NICHT — gemeldet
-                wird nur, ob der Wert ueberhaupt lesbar ist; 0 taugt dafuer an
-                allen drei Feldern. Welche Ruecklage gilt, entscheidet
-                speichern() je Feld. */}
+                DIESELBEN ZAHLEN WIE IN speichern() — Ruecklage und
+                Untergrenze je Feld. Liefen die beiden Stellen auseinander,
+                zeigte das Feld beim Verlassen einen anderen Befund als der
+                Klick auf Speichern. */}
             <Ganzzahlfeld
               beschriftung="Gebindegröße"
               wert={entwurf.gebindeGroesse}
               fehler={gebindeFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, gebindeGroesse: wert })}
               onFehler={setGebindeFehler}
-              pruefe={(t) => (leseZahlenfeld(t, 0).ok ? null : GANZZAHL_SATZ)}
+              pruefe={(t) => satzZumZahlenfeld(t, 1, 1)}
             />
 
             <Ganzzahlfeld
@@ -1225,7 +1267,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               fehler={mindestFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, mindestbestand: wert })}
               onFehler={setMindestFehler}
-              pruefe={(t) => (leseZahlenfeld(t, 0).ok ? null : GANZZAHL_SATZ)}
+              pruefe={(t) => satzZumZahlenfeld(t, 0, 0)}
             />
 
             <Ganzzahlfeld
@@ -1234,7 +1276,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               fehler={zielFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, zielbestand: wert })}
               onFehler={setZielFehler}
-              pruefe={(t) => (leseZahlenfeld(t, 0).ok ? null : GANZZAHL_SATZ)}
+              pruefe={(t) => satzZumZahlenfeld(t, 0, 0)}
             />
 
             <label className="flex min-h-touch items-center gap-2">

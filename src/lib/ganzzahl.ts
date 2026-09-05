@@ -42,16 +42,21 @@
  * zieht die Datenbank, nicht der Leser.
  *
  * OHNE TRIM, und das ist Absicht (Ruling R114): Seit Ruling R99 sind alle
- * Felder der drei Masken TEXTFELDER und liefern den Rohtext samt Leerzeichen
- * — sie trimmen deshalb alle drei selbst, VOR dem Aufruf, und sehen dabei
- * selbst, dass sie es tun (leseZahlenfeld in Artikel.tsx, leseSortierung in
- * Kategorien.tsx, gelesen in Zaehlung.tsx). Hier zu trimmen naehme ihnen die
- * Entscheidung ab: Ein Feld, in dem NUR Leerzeichen stehen, ist fuer sie ein
- * leeres Feld mit Ruecklage, und das entscheiden sie vor dem Aufruf.
+ * Felder der drei Masken TEXTFELDER und liefern den Rohtext samt Leerzeichen.
+ * Alle drei trimmen deshalb selbst, VOR dem Aufruf, und sehen dabei selbst,
+ * dass sie es tun (leseZahlenfeld in Artikel.tsx, leseSortierung in
+ * Kategorien.tsx, gelesen in Zaehlung.tsx).
  *
- * null heisst "keine ganze Zahl", nicht "leer": Was ein leeres Feld bedeutet,
- * weiss allein der Aufrufer (Ruling R31 — Gebindegroesse 1, Bestaende 0,
- * Sortierung 0).
+ * WAS DIE LEERE DANN BEDEUTET, entscheidet jede Maske fuer sich, und die drei
+ * Antworten sind verschieden: Artikel und Kategorien nehmen ihre Ruecklage
+ * (Ruling R31 — Gebindegroesse 1, Bestaende 0, Sortierung 0), die Zaehlmaske
+ * SPERRT (Ruling R88) — dort geht ein Feld mit lauter Leerzeichen als '' in
+ * diesen Leser, kommt als null zurueck und wird zum Sperrgrund samt
+ * aria-invalid. Eine Ruecklage kennt sie nicht.
+ *
+ * null heisst "keine ganze Zahl", nicht "leer": Dieser Leser sagt nur, OB ein
+ * Text eine ganze Zahl ist. Was daraus folgt — Ruecklage oder Sperre —, steht
+ * beim Aufrufer; siehe den Absatz darueber.
  */
 export function leseGanzzahl(text: string): number | null {
   if (!/^-?\d+$/.test(text)) return null
@@ -88,3 +93,27 @@ export function leseGanzzahl(text: string): number | null {
  * untere Grenze mitnennt, die dort gilt.
  */
 export const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
+
+/**
+ * Der Satz zu einer LESBAREN Zahl unter der Grenze eines Feldes (Ruling R122).
+ *
+ * WARUM EIN ZWEITER SATZ und nicht GANZZAHL_SATZ: "Bitte eine ganze Zahl wie
+ * 12 eingeben." beanstandet eine SCHREIBWEISE. Wer 0 in die Gebindegroesse
+ * tippt, hat aber richtig geschrieben — nur die falsche Zahl. Ihm ein
+ * Beispiel vorzuhalten ("wie 12") liesse ihn suchen, was an seiner 0
+ * schiefgeschrieben ist. Der Satz nennt deshalb die GRENZE, nach dem Muster
+ * des Zaehlmaskensatzes aus Ruling R39a ("... ganzen Zahl ab 0 fuellen."),
+ * der seine untere Grenze ebenfalls mitnennt.
+ *
+ * UND WARUM UEBERHAUPT AM FELD: Ohne ihn ginge die 0 an die RPC und kaeme als
+ * 23514 zurueck — "Die Eingabe ist unzulaessig. Bitte Bezeichnung und Werte
+ * pruefen." (hier umlautfrei zitiert), im Kasten OBEN, ohne aria-invalid und
+ * ohne das Feld zu nennen. Die Bedingung der Datenbank ist das Netz dahinter
+ * und nicht die erste Antwort.
+ *
+ * Die Grenze steht am AUFRUFER und nicht hier: leseGanzzahl ist
+ * vorzeichenneutral (Ruling R62), weil die Sortierung negativ sein darf.
+ */
+export function ganzzahlAbSatz(untergrenze: number): string {
+  return `Bitte eine ganze Zahl ab ${String(untergrenze)} eingeben.`
+}
