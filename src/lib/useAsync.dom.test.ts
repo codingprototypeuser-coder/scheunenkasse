@@ -24,7 +24,7 @@ import { useAsync } from './useAsync'
  * und `aufloesen()` bliebe wirkungslos. Genau daran laufen Tests still
  * vorbei: Sie warten dann auf eine Antwort, die niemand je abschickt.
  */
-function zweistufigerLader() {
+function zweistufigerLader(ersteAntwort: () => Promise<string> = () => Promise.resolve('alt')) {
   let aufloeser: (wert: string) => void = () => {}
   let zurueckweiser: (grund: unknown) => void = () => {}
   const zweiteAntwort = new Promise<string>((aufloesen, zurueckweisen) => {
@@ -36,7 +36,7 @@ function zweistufigerLader() {
   return {
     laden: () => {
       aufrufe += 1
-      return aufrufe === 1 ? Promise.resolve('alt') : zweiteAntwort
+      return aufrufe === 1 ? ersteAntwort() : zweiteAntwort
     },
     loeseZweiten: (wert: string) => aufloeser(wert),
     lehneZweitenAb: (grund: unknown) => zurueckweiser(grund),
@@ -211,6 +211,42 @@ describe('useAsync', () => {
     expect(result.current.fehler?.message).toBe(
       'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.',
     )
+  })
+
+  it('faengt nach einem Fehler wieder bei laedt an, statt den Fehlersatz stehen zu lassen', async () => {
+    // Der SONST-Zweig der Fallunterscheidung aus R61, und ohne diesen Fall
+    // ungemessen: Aus 'fehler' heraus fuehrt `neuLaden()` zurueck nach
+    // 'laedt' — Fehler weg, daten null. Bliebe der Fehlerzustand stehen,
+    // saehe die Verwalterin nach dem Druck auf "Erneut versuchen" so lange
+    // weiter denselben Fehlerkasten, bis die Antwort da ist: eine Handlung
+    // ohne sichtbare Folge. Die Seitentests deckt das nicht ab, sie warten
+    // nur auf den Enderfolg.
+    const { laden, loeseZweiten } = zweistufigerLader(() =>
+      Promise.reject(
+        new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+          klasse: 'netz',
+          code: null,
+          status: 0,
+        }),
+      ),
+    )
+
+    const { result } = renderHook(() => useAsync(laden, []))
+    await waitFor(() => expect(result.current.phase).toBe('fehler'))
+
+    act(() => {
+      result.current.neuLaden()
+    })
+
+    expect(result.current.phase).toBe('laedt')
+    expect(result.current.fehler).toBeNull()
+    expect(result.current.daten).toBeNull()
+    // Kein Nachladen: Es steht nichts da, was zu behalten waere.
+    expect(result.current.laedtNach).toBe(false)
+
+    loeseZweiten('neu')
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
+    expect(result.current.daten).toBe('neu')
   })
 
   it('Wettlauf: die spaeter gestartete, aber frueher aufgeloeste Antwort gewinnt', async () => {
