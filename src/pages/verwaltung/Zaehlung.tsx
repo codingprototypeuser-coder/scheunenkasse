@@ -408,8 +408,13 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   /**
    * Ruling R85, wortgleich mit `beiNeuLaden` in src/pages/Bestand.tsx, wo die
    * Entscheidung ausgeschrieben steht: Ein zweiter Klick, waehrend schon
-   * nachgeladen wird, bleibt folgenlos — sonst schickten zwei schnelle Klicks
-   * zwei Ladevorgaenge los.
+   * nachgeladen wird, bleibt folgenlos.
+   *
+   * SEIT RULING R127 IST DAS DER GURT UND NICHT MEHR DIE SPERRE. Die eigentliche
+   * Sperre gegen einen zweiten GLEICHZEITIGEN Durchlauf sitzt in
+   * `useAsync.neuLaden`, und sie verwirft den Aufruf nicht, sondern holt ihn
+   * nach der Ankunft nach. Diese Wache hier greift frueher — und sie traegt
+   * `aria-busy` am Knopf, also die Ansage, um die es am Bildschirm geht.
    *
    * Die Wache steht HIER und nicht als `disabled` am Knopf (Ruling R46):
    * Sperrt der Browser den gerade geklickten Knopf, nimmt er ihm im selben Zug
@@ -469,10 +474,14 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
            * DER ZWEITE KLICK BRAUCHT TROTZDEM EINE WACHE (Ruling R85).
            * Gegen eine UEBERHOLTE ANTWORT ist der Knopf von sich aus
            * sicher — useAsync bricht den vorigen Durchlauf ab (Abbruchmarke),
-           * das gilt unveraendert. Der zweite AUFRUF ginge aber trotzdem
-           * hinaus, und ein Doppelklick am Tresen ist keine Seltenheit; dafuer
-           * steht listeNeuLaden() oben, wie am Knopf "Neu laden" der
-           * Bestandsansicht.
+           * das gilt unveraendert. Ein Doppelklick am Tresen ist keine
+           * Seltenheit; dafuer steht listeNeuLaden() oben, wie am Knopf "Neu
+           * laden" der Bestandsansicht. SEIT RULING R127 IST DAS DER GURT:
+           * Dass kein zweiter GLEICHZEITIGER Durchlauf hinausgeht, sichert
+           * `useAsync.neuLaden` selbst zu — es merkt einen Aufruf waehrend
+           * eines laufenden Durchlaufs vor und holt ihn nach der Ankunft nach,
+           * statt ihn zu verwerfen. Die Wache hier greift frueher und traegt
+           * `aria-busy`.
            *
            * IN DER PHASE 'fehler' STEHT DIE HANDLUNG EINMAL, im
            * Ladefehler-Kasten als "Erneut versuchen" (Ruling R103, Vorbild

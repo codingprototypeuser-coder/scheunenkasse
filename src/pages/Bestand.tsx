@@ -138,7 +138,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
 
   /**
    * Ruling R85. Ein zweiter Klick, waehrend schon nachgeladen wird, bleibt
-   * folgenlos — sonst schickten zwei schnelle Klicks zwei Ladevorgaenge los.
+   * folgenlos.
+   *
+   * SEIT RULING R127 (R128 zieht diesen Satz nach) IST DAS DER GURT UND NICHT
+   * MEHR DIE SPERRE. Dass kein zweiter GLEICHZEITIGER Durchlauf hinausgeht,
+   * sichert `useAsync.neuLaden` selbst zu — und zwar fuer JEDE Phase, waehrend
+   * diese Wache nur `laedtNach` sieht, das allein in 'bereit' wahr ist.
+   * useAsync verwirft den Aufruf dabei nicht, sondern merkt ihn vor und holt
+   * ihn nach der Ankunft nach. Die Wache hier greift frueher und traegt
+   * `aria-busy` am Knopf, also die Ansage, um die es am Bildschirm geht.
    *
    * Die Wache steht HIER und nicht als `disabled` am Knopf (Ruling R46):
    * Sperrt der Browser den gerade geklickten Knopf, nimmt er ihm im selben Zug
