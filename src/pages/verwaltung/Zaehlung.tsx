@@ -325,15 +325,24 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   }
 
   async function buchen() {
-    // UNERREICHBAR UEBER DIE OBERFLAECHE, und das ist keine Nachlaessigkeit,
-    // sondern der Befund: Der Knopf traegt in genau diesen Faellen `disabled`,
-    // und es gibt kein <form>, dessen Eingabetaste daran vorbeikaeme. Die
-    // Wache steht trotzdem, weil buchen() sonst als Funktion die Zusicherung
-    // "nie mit leerer Liste, nie zweimal" nur mittelbar traegt — ueber die
-    // Sperre eines Knopfes, den ein spaeterer Umbau anders verdrahten kann.
-    // Ein stiller Rueckweg ist sie NICHT: Jeder Fall, den sie abfaengt, steht
-    // als Satz neben dem Knopf.
-    if (grund !== null || bucht) return
+    // SEIT RULING R84 IST DIESE WACHE DER SPERRMECHANISMUS SELBST und nicht
+    // mehr nur ein Netz dahinter. Der Knopf traegt kein `disabled` mehr — er
+    // nimmt den Klick also entgegen, und was danach passiert, entscheidet
+    // allein diese Zeile. Vorher war sie unerreichbar, weil `disabled` den
+    // Klick schluckte.
+    //
+    // `zustand.laedtNach` ist dabei neu und nicht nur der Vollstaendigkeit
+    // halber: Seit Ruling R64 kann ein Nachladen laufen, WAEHREND die
+    // Eingaben vollstaendig dastehen (der Knopf im Buchfehler-Kasten stoesst
+    // es an, `grund` ist dann null). Wer in diesem Fenster buchte, buchte
+    // gegen den alten Stand, den der Ladevorgang im naechsten Moment ersetzt —
+    // dieselbe Begruendung, aus der die Felder dort gesperrt sind (R86).
+    //
+    // Ein stiller Rueckweg ist die Wache NICHT: Jeder Fall, den sie abfaengt,
+    // steht als Satz neben dem Knopf und haengt ueber aria-describedby an
+    // ihm — bzw. ist als aria-busy an ihm selbst angesagt. Ein zusaetzlicher
+    // Fehlersatz sagte dasselbe noch einmal, lauter.
+    if (grund !== null || bucht || zustand.laedtNach) return
 
     setFehler(null)
     setErfolg(null)
@@ -607,7 +616,31 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               <Knopf
                 type="button"
                 betonung="haupt"
-                disabled={grund !== null || bucht}
+                // RULING R84: GESPERRT, ABER NICHT `disabled`.
+                //
+                // Der Knopf ist nach JEDEM erfolgreichen Buchen gesperrt —
+                // die geleerten Eingaben ergeben null Abweichungen (Ruling
+                // R21). Mit `disabled` naehme der Browser ihm im selben Zug
+                // den Fokus (Focus-Fixup) und truege ihn aus der
+                // Tabreihenfolge aus: Wer mit der Tastatur zaehlt, staende
+                // nach jedem Buchen wieder am Seitenanfang — genau der
+                // Befund, wegen dessen useAsync die Liste ueberhaupt stehen
+                // laesst (N9). aria-disabled sagt denselben Zustand an und
+                // laesst ihn fokussierbar; gesperrt wird er durch die Wache
+                // in buchen().
+                //
+                // ZWEI ATTRIBUTE UND NICHT EINES, weil es zwei verschiedene
+                // Auskuenfte sind: aria-disabled heisst "hier fehlt noch
+                // etwas" (der Sperrgrund daneben nennt es), aria-busy heisst
+                // "es laeuft gerade". `|| undefined` bei beiden, damit nicht
+                // dauerhaft aria-…="false" im Baum steht.
+                //
+                // DIE MENGENFELDER BLEIBEN `disabled` (Rulings R48/R86): Sie
+                // sind nicht der Knopf, dem jemand den Fokus zurueckgegeben
+                // hat, und ein Feld, das Eingaben entgegennimmt, die gleich
+                // wortlos verschwinden, waere schlimmer als ein gesperrtes.
+                aria-disabled={grund !== null || undefined}
+                aria-busy={bucht || zustand.laedtNach || undefined}
                 // Ruling R33 (analog): Der Knopf sagt selbst nicht, was fehlt.
                 // Erst der Verweis auf den Satz macht aus "abgeblendet" eine
                 // Auskunft.
@@ -631,12 +664,15 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                   also in der Tabreihenfolge, und beim Fokus wird der Grund
                   angesagt.
 
-                  Der gesperrte Knopf zeigt ebenfalls hierher, aber NICHT fuer
-                  den Fokus: Ein disabled-Knopf liegt in gar keiner
-                  Tabreihenfolge, er ist nicht fokussierbar. Seine Angabe wirkt
-                  im Lesemodus des Screenreaders, in dem man die Seite Element
-                  fuer Element durchgeht, ohne zu fokussieren — dort steht die
-                  Auskunft am Knopf, statt dass man sie suchen muesste. */}
+                  Der gesperrte Knopf zeigt ebenfalls hierher — und seit
+                  Ruling R84 wirkt das auf BEIDEN Wegen. Vorher trug er
+                  `disabled`, lag damit in gar keiner Tabreihenfolge und war
+                  nicht fokussierbar; seine Angabe erreichte nur den Lesemodus
+                  des Screenreaders, in dem man die Seite Element fuer Element
+                  durchgeht. Mit aria-disabled bleibt er fokussierbar: Der
+                  Grund wird jetzt auch angesagt, wenn man ihn antabbt — und
+                  das ist der Weg, den jemand nimmt, der buchen will und nicht
+                  kann. */}
               {grund !== null && (
                 <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
                   {grund}

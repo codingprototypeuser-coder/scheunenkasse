@@ -200,6 +200,27 @@ function knopf(): HTMLButtonElement {
   return screen.getByRole('button', { name: 'Zählung buchen' }) as HTMLButtonElement
 }
 
+/**
+ * Ist der Buchen-Knopf gesperrt? Seit Ruling R84 sagt das `aria-disabled` und
+ * nicht mehr `disabled`.
+ *
+ * WARUM DIE UMSTELLUNG: Ein `disabled`-Knopf verliert im Browser im selben Zug
+ * den Fokus (Focus-Fixup) und liegt in keiner Tabreihenfolge. Der Buchen-Knopf
+ * ist aber nach JEDEM erfolgreichen Buchen gesperrt — die geleerten Eingaben
+ * ergeben null Abweichungen (Ruling R21) —, und wer mit der Tastatur zaehlt,
+ * stuende danach wieder am Seitenanfang. Mit aria-disabled bleibt er
+ * fokussierbar, sagt seinen Zustand trotzdem an und traegt seinen Sperrgrund
+ * ueber aria-describedby (Ruling R40) weiter mit sich.
+ *
+ * Dass er NIE `disabled` traegt, sichert diese Funktion gleich mit zu: Ohne
+ * die Zeile waere jeder Aufruf unten auch dann wahr, wenn beides gesetzt
+ * waere — und dann haette die Umstellung nichts geaendert.
+ */
+function knopfGesperrt(): boolean {
+  expect(knopf().disabled).toBe(false)
+  return knopf().getAttribute('aria-disabled') === 'true'
+}
+
 /** Die Beschriftungen der Zahlenfelder, in der Reihenfolge der Liste. */
 function gezeigteArtikel(): string[] {
   return screen
@@ -409,7 +430,7 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
     await baue()
     tippe('Pils 0,5 l', '7')
 
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
     expect(screen.getByText(SATZ_KOMMENTAR)).toBeDefined()
   })
 
@@ -419,13 +440,13 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
     tippe('Pils 0,5 l', '7')
 
     tippe(KOMMENTAR_LABEL, 'ab')
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
 
     tippe(KOMMENTAR_LABEL, '   ')
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
 
     tippe(KOMMENTAR_LABEL, 'abc')
-    expect(knopf().disabled).toBe(false)
+    expect(knopfGesperrt()).toBe(false)
   })
 
   it('begrenzt das Kommentarfeld auf 500 Zeichen (Ruling R24)', async () => {
@@ -440,7 +461,7 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
     await baue()
     tippe(KOMMENTAR_LABEL, KOMMENTAR)
 
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
     expect(screen.getByText(SATZ_KEINE_ABWEICHUNG)).toBeDefined()
   })
 
@@ -450,11 +471,11 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
     await baue()
     tippe('Pils 0,5 l', '7')
     tippe(KOMMENTAR_LABEL, KOMMENTAR)
-    expect(knopf().disabled).toBe(false)
+    expect(knopfGesperrt()).toBe(false)
 
     tippe('Kaffee', '')
 
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
     expect(screen.getByText(SATZ_FELD)).toBeDefined()
   })
 
@@ -465,7 +486,7 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
 
     tippe('Kaffee', '2.5')
 
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
     expect(screen.getByText(SATZ_FELD)).toBeDefined()
   })
 
@@ -479,7 +500,7 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
 
     tippe('Kaffee', '-1')
 
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
     expect(screen.getByText(SATZ_FELD)).toBeDefined()
     // Und sie zaehlt nicht als Abweichung — nur das Pils weicht ab.
     expect(screen.getByText('1 von 3 Zeilen weicht ab.')).toBeDefined()
@@ -490,7 +511,7 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
     tippe('Pils 0,5 l', '7')
     tippe(KOMMENTAR_LABEL, KOMMENTAR)
 
-    expect(knopf().disabled).toBe(false)
+    expect(knopfGesperrt()).toBe(false)
     expect(screen.queryByText(SATZ_FELD)).toBeNull()
     expect(screen.queryByText(SATZ_KEINE_ABWEICHUNG)).toBeNull()
     expect(screen.queryByText(SATZ_KOMMENTAR)).toBeNull()
@@ -552,7 +573,7 @@ describe('Zaehlung — was gebucht wird', () => {
     vi.mocked(korrigiereBestand).mockReturnValue(new Promise(() => {}))
     await zaehleUndBuche()
 
-    await waitFor(() => expect(knopf().disabled).toBe(true))
+    await waitFor(() => expect(knopf().getAttribute('aria-busy')).toBe('true'))
     expect(feld('Pils 0,5 l').value).toBe('7')
     expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe(KOMMENTAR)
   })
@@ -566,7 +587,7 @@ describe('Zaehlung — was gebucht wird', () => {
     vi.mocked(korrigiereBestand).mockReturnValue(new Promise(() => {}))
     await zaehleUndBuche()
 
-    await waitFor(() => expect(knopf().disabled).toBe(true))
+    await waitFor(() => expect(knopf().getAttribute('aria-busy')).toBe('true'))
     // ALLE Mengenfelder, nicht nur das geaenderte: Auch eine unangetastete
     // Zeile traegt sonst eine Zahl, die der Erfolg wegraeumt.
     for (const eingabe of screen.getAllByRole('spinbutton')) {
@@ -724,21 +745,21 @@ describe('Zaehlung — Erfolg', () => {
     expect(screen.getByText('0 von 3 Zeilen weichen ab.')).toBeDefined()
   })
 
-  it('laesst den Buchen-Knopf das Nachladen ueberleben, mit dem Fokus darauf (in jsdom)', async () => {
+  it('laesst den Buchen-Knopf das Nachladen ueberleben, mit dem Fokus darauf', async () => {
     // Befund N9, Ruling R61. Vorher setzte useAsync die Phase beim Nachladen
     // auf 'laedt'; die ganze Liste samt Kommentarfeld und Knopf wurde
     // abgebaut, und der Fokus fiel auf <body>. Wer mit der Tastatur zaehlt,
     // stand nach jedem Buchen wieder am Seitenanfang.
     //
-    // WAS DIESER FALL NICHT BELEGT: jsdom nimmt einem Knopf beim Sperren den
-    // Fokus nicht (gemessen am 05.09.2026 mit einer Probe), ein Browser tut
-    // genau das (Focus-Fixup). 'Zaehlung buchen' traegt aber `disabled`,
-    // solange gebucht wird (Ruling R48) und danach erneut, weil die geleerten
-    // Eingaben keine Abweichung mehr ergeben. Im Browser ist der Fokus
-    // deshalb schon vor dem Nachladen weg — daran aendert R61 nichts, und die
-    // Umstellung der voruebergehenden Zustaende auf aria-busy ist Ruling R72
-    // und damit eine andere Aufgabe. Gemessen ist hier, was R61 verantwortet:
-    // dass der Knopf beim Nachladen stehen bleibt statt abgebaut zu werden.
+    // SEIT RULING R84 BELEGT DIESER FALL DEN GANZEN WEG. Der Titel trug
+    // vorher "(in jsdom)", und das war ehrlich: 'Zaehlung buchen' hatte
+    // `disabled`, waehrend gebucht wurde und danach erneut (die geleerten
+    // Eingaben ergeben keine Abweichung mehr) — jsdom nimmt einem gesperrten
+    // Knopf den Fokus nicht, ein Browser tut es (Focus-Fixup). Der Fokus war
+    // im Browser also schon vor dem Nachladen weg, und R61 konnte daran
+    // nichts aendern. Jetzt traegt der Knopf `aria-busy` und `aria-disabled`
+    // statt `disabled`, bleibt fokussierbar, und die Zusicherung unten gilt
+    // auch im Browser. Die Ergaenzung dazu steht unten in den R84-Faellen.
     await baue()
     tippe('Pils 0,5 l', '7')
     tippe(KOMMENTAR_LABEL, KOMMENTAR)
@@ -772,6 +793,12 @@ describe('Zaehlung — Erfolg', () => {
     // DERSELBE Knoten: Baut React die Liste ab und neu auf, ist der Fokus
     // weg, auch wenn gleich wieder ein gleichnamiger Knopf dasteht.
     expect(document.activeElement).toBe(buchen)
+    // Und er ist dabei NICHT gesperrt, sondern nur als gesperrt ANGESAGT
+    // (Ruling R84): Der Grund ist die 0 in "0 von 3 Zeilen weichen ab." —
+    // eine Sperre, die im Browser den gerade zurueckgegebenen Fokus wieder
+    // wegnaehme.
+    expect(buchen.disabled).toBe(false)
+    expect(buchen.getAttribute('aria-disabled')).toBe('true')
   })
 })
 
@@ -883,7 +910,7 @@ describe('Zaehlung — Fehler', () => {
     await zaehleUndBuche()
     await screen.findByRole('alert')
 
-    expect(knopf().disabled).toBe(false)
+    expect(knopfGesperrt()).toBe(false)
   })
 })
 
@@ -977,7 +1004,7 @@ describe('Zaehlung — ein negativ gefuehrter Bestand (Ruling R42)', () => {
     tippe('Pils 0,5 l', '7')
     tippe(KOMMENTAR_LABEL, KOMMENTAR)
 
-    expect(knopf().disabled).toBe(false)
+    expect(knopfGesperrt()).toBe(false)
   })
 
   it('sperrt sehr wohl, sobald jemand diese Zeile auf eine negative Zahl setzt', async () => {
@@ -988,7 +1015,7 @@ describe('Zaehlung — ein negativ gefuehrter Bestand (Ruling R42)', () => {
 
     tippe('Rotwein 0,2 l', '-1')
 
-    expect(knopf().disabled).toBe(true)
+    expect(knopfGesperrt()).toBe(true)
     expect(screen.getByText(SATZ_FELD)).toBeDefined()
     expect(feld('Rotwein 0,2 l').getAttribute('aria-invalid')).toBe('true')
   })
@@ -1002,7 +1029,7 @@ describe('Zaehlung — ein negativ gefuehrter Bestand (Ruling R42)', () => {
     tippe('Rotwein 0,2 l', '0')
 
     expect(screen.getByText('1 von 4 Zeilen weicht ab.')).toBeDefined()
-    expect(knopf().disabled).toBe(false)
+    expect(knopfGesperrt()).toBe(false)
 
     fireEvent.click(knopf())
 
@@ -1094,7 +1121,7 @@ describe('Zaehlung — geaenderte Eingaben nach einem Fehler (Ruling R38)', () =
         }),
       )
       await zaehleUndBuche()
-      await waitFor(() => expect(knopf().disabled).toBe(true))
+      await waitFor(() => expect(knopf().getAttribute('aria-busy')).toBe('true'))
 
       // Mitten im laufenden Versuch getippt.
       tippe('Spezi 0,33 l', '4')
@@ -1132,7 +1159,7 @@ describe('Zaehlung — geaenderte Eingaben nach einem Fehler (Ruling R38)', () =
       )
 
       await zaehleUndBuche()
-      await waitFor(() => expect(knopf().disabled).toBe(true))
+      await waitFor(() => expect(knopf().getAttribute('aria-busy')).toBe('true'))
 
       // Versuch 1, Aenderung WAEHREND des Fluges: die erste Erneuerung.
       // fireEvent.change loest onChange auch auf einem gesperrten Feld aus —
@@ -1243,7 +1270,7 @@ describe('Zaehlung — der gesperrte Knopf sagt seinen Grund an (Ruling R33 anal
     expect(screen.queryByText(SATZ_KOMMENTAR)).toBeNull()
     expect(feld('Kaffee').getAttribute('aria-invalid')).toBe('false')
     expect(knopf().getAttribute('aria-describedby')).toBeNull()
-    expect(knopf().disabled).toBe(false)
+    expect(knopfGesperrt()).toBe(false)
   })
 })
 
@@ -1404,5 +1431,111 @@ describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ru
     } finally {
       spion.mockRestore()
     }
+  })
+})
+
+describe('Zaehlung — der Buchen-Knopf sperrt, ohne den Fokus zu nehmen (Ruling R84)', () => {
+  /**
+   * DER BEFUND, den R84 aufloest: Der Knopf trug `disabled` — waehrend des
+   * Buchens (Ruling R48) und danach gleich wieder, weil die geleerten Eingaben
+   * keine Abweichung mehr ergeben (Ruling R21). Ein gesperrter Knopf verliert
+   * im Browser im selben Zug den Fokus (Focus-Fixup) und liegt in keiner
+   * Tabreihenfolge: Wer mit der Tastatur zaehlt, stand nach jedem Buchen
+   * wieder am Seitenanfang, und der Sperrgrund am aria-describedby war nur
+   * noch im Lesemodus erreichbar.
+   *
+   * Die Loesung ist die aus R46/R63: `aria-busy` fuer das Voruebergehende,
+   * `aria-disabled` fuer die Sperre, die Wache im Handler — und die
+   * Mengenfelder bleiben `disabled` (Ruling R48/R86), denn ihnen nimmt das
+   * keinen Fokus, den jemand behalten wollte.
+   */
+  it('bleibt nach dem Buchen bedienbar, traegt den Fokus und sagt seine Sperre an', async () => {
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+    // Der nachgeladene Bestand traegt die gebuchte Menge — danach weicht
+    // keine Zeile mehr ab, und genau das sperrt den Knopf (Ruling R21).
+    vi.mocked(ladeBestand).mockResolvedValue([KAFFEE, { ...PILS, menge: 7 }, SPEZI, GLUEHWEIN])
+
+    const buchen = knopf()
+    // Von Hand fokussieren: fireEvent.click setzt den Fokus NICHT, anders als
+    // ein echter Klick.
+    buchen.focus()
+    fireEvent.click(buchen)
+
+    await screen.findByText('1 Zeile korrigiert.')
+    await waitFor(() => expect(feld('Pils 0,5 l').value).toBe('7'))
+
+    expect(buchen.disabled).toBe(false)
+    expect(buchen.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(buchen)
+    // Der Sperrgrund haengt weiter am Knopf (Ruling R40) — und er ist jetzt
+    // auch beim Fokussieren zu hoeren, weil der Knopf in der Tabreihenfolge
+    // liegt.
+    const grund = screen.getByText(SATZ_KEINE_ABWEICHUNG)
+    expect(buchen.getAttribute('aria-describedby')).toBe(grund.getAttribute('id'))
+  })
+
+  it('bucht nicht, wenn der gesperrte Knopf trotzdem geklickt wird', async () => {
+    // Die zweite Haelfte von R84: Ein Knopf ohne `disabled` nimmt den Klick
+    // entgegen — die Wache in buchen() muss ihn abfangen. Ohne sie waere die
+    // Umstellung eine Sicherheitsluecke: Die Maske schickte eine leere Liste,
+    // und die RPC antwortete mit einem Fehlersatz auf einen Vorgang, den
+    // niemand ausloesen wollte.
+    await baue()
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+    expect(knopfGesperrt()).toBe(true)
+
+    fireEvent.click(knopf())
+
+    expect(korrigiereBestand).not.toHaveBeenCalled()
+    // Und STILL: kein zusaetzlicher Fehlersatz. Der Grund steht bereits
+    // neben dem Knopf und haengt ueber aria-describedby an ihm — ein zweiter
+    // Satz sagte dasselbe noch einmal, lauter.
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText(SATZ_KEINE_ABWEICHUNG)).toBeDefined()
+  })
+
+  it('meldet sich waehrend des Buchens als beschaeftigt statt gesperrt', async () => {
+    vi.mocked(korrigiereBestand).mockReturnValue(new Promise(() => {}))
+    await zaehleUndBuche()
+
+    await waitFor(() => expect(knopf().getAttribute('aria-busy')).toBe('true'))
+    expect(knopf().disabled).toBe(false)
+    // KEIN aria-disabled: Die Zaehlung ist vollstaendig, es fehlt nichts —
+    // gesperrt ist der Knopf nur, WEIL gerade gebucht wird, und das sagt
+    // aria-busy.
+    expect(knopf().getAttribute('aria-disabled')).toBeNull()
+
+    // Ein zweiter Klick bleibt folgenlos (Ruling R48, jetzt ueber die Wache
+    // statt ueber `disabled`).
+    fireEvent.click(knopf())
+    expect(korrigiereBestand).toHaveBeenCalledTimes(1)
+  })
+
+  it('meldet sich auch waehrend des Nachladens als beschaeftigt und bucht dann nicht', async () => {
+    // Der Fall, den erst Ruling R64 erreichbar macht: Nach einem
+    // gescheiterten Buchen stehen die Eingaben noch (es fehlt also nichts,
+    // `grund` ist null), und der Knopf "Liste neu laden" stoesst einen
+    // Ladevorgang an. Wer in diesem Fenster buchte, buchte gegen den ALTEN
+    // Stand, den der Ladevorgang im naechsten Moment ersetzt — dieselbe
+    // Begruendung, aus der die Felder in diesem Fenster gesperrt sind
+    // (Ruling R86).
+    vi.mocked(korrigiereBestand).mockRejectedValue(
+      new AppError('Der Server war kurz nicht erreichbar.', { klasse: 'netz' }),
+    )
+    await zaehleUndBuche()
+    await screen.findByText(BUCHFEHLER_TITEL)
+
+    vi.mocked(ladeBestand).mockReturnValue(new Promise(() => {}))
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+
+    expect(knopf().getAttribute('aria-busy')).toBe('true')
+    // Kein struktureller Grund — die Zaehlung ist vollstaendig.
+    expect(knopfGesperrt()).toBe(false)
+
+    fireEvent.click(knopf())
+    expect(korrigiereBestand).toHaveBeenCalledTimes(1)
   })
 })
