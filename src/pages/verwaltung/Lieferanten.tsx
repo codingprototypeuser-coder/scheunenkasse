@@ -55,9 +55,21 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
    * laeuft, und das spaete Ergebnis des ersten Formulars landet im zweiten.
    * Die drei Knopfarten tragen deshalb `aria-busy` und ihre Handler eine
    * Wache; gesperrt wird nichts, damit der geklickte Knopf seinen Fokus
-   * behaelt (Ruling R14).
+   * behaelt (Ruling R14). Beides haengt seit Ruling R100 an `arbeitet` unten.
    */
   const beschaeftigt = speichert || loescht
+
+  /**
+   * Laeuft gerade etwas, das ein zweites Formular nicht vertraegt? Ruling
+   * R100, Befund #1 — die Begruendung steht ausgeschrieben in Kategorien.tsx:
+   * Seit Ruling R61 behaelt useAsync waehrend eines Nachladevorgangs die alten
+   * Daten, die Liste steht also weiter da, aber mit den Werten VON VORHIN. Ein
+   * Formular aus dieser Zeile zeigte den alten Stand, und ein Speichern daraus
+   * schriebe ihn still zurueck — speichereLieferant hat keine
+   * Versionspruefung. Gemessen ist das Fenster im Handabnahme-Protokoll vom
+   * 05.09.2026 mit 87 ms; die Zaehlmaske hat es seit Ruling R86 zu.
+   */
+  const arbeitet = beschaeftigt || zustand.laedtNach
 
   /**
    * Die Oeffnungskennung (Ruling R79), wie in Kategorien.tsx: ein Zaehler je
@@ -87,9 +99,14 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
    * Die Wache aus Ruling R63, dreimal dieselbe und bewusst still: Der
    * Zustand, den sie abfaengt, ist auf dem Bildschirm angesagt (aria-busy an
    * allen drei Knopfarten).
+   *
+   * Sie fragt seit Ruling R100 nach `arbeitet` und nicht mehr nach
+   * `beschaeftigt`, faengt also auch das Nachladen ab (Befund #1). Auch dieser
+   * Zustand ist angesagt: an denselben drei Knopfarten und im Satz „Die Liste
+   * wird neu geladen …" (Ruling R85).
    */
   function oeffneAnlegen() {
-    if (beschaeftigt) return
+    if (arbeitet) return
 
     setSpeicherFehler(null)
     oeffnungRef.current += 1
@@ -97,7 +114,10 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
   }
 
   function oeffneAendern(l: Lieferant) {
-    if (beschaeftigt) return
+    // Hier traegt die Wache aus R100 die eigentliche Last: `l` ist die Zeile,
+    // die der Klick getroffen hat, und waehrend eines Nachladevorgangs ist ihr
+    // Inhalt der von vorhin.
+    if (arbeitet) return
 
     setSpeicherFehler(null)
     oeffnungRef.current += 1
@@ -105,7 +125,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
   }
 
   function frageVorLoeschen(l: Lieferant) {
-    if (beschaeftigt) return
+    if (arbeitet) return
 
     // KEINE neue Oeffnungskennung: Die Rueckfrage ist kein Formular und
     // traegt keinen Entwurf.
@@ -190,7 +210,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         <h2 className="text-xl font-semibold tracking-tight">Lieferanten</h2>
         {/* Ruling R63/R72: beschaeftigt statt gesperrt, `|| undefined` wie
             ueberall — kein dauerhaftes aria-busy="false". */}
-        <Knopf betonung="haupt" aria-busy={beschaeftigt || undefined} onClick={oeffneAnlegen}>
+        <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
           Neu
         </Knopf>
       </div>
@@ -256,7 +276,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
           aktionen={
             <Knopf
               betonung="haupt"
-              aria-busy={beschaeftigt || undefined}
+              aria-busy={arbeitet || undefined}
               onClick={oeffneAnlegen}
             >
               Lieferant anlegen
@@ -306,17 +326,19 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                         und fuer einen Test nichts. */}
                     {/* Ruling R63: ALLE Zeilen zugleich tragen die Marke,
                         damit die Liste als Ganzes als beschaeftigt gemeldet
-                        wird. */}
+                        wird. Seit Ruling R100 zaehlt das Nachladen mit
+                        (`arbeitet`) — dann steht in der Zeile der Stand von
+                        vorhin. */}
                     <Knopf
                       aria-label={`${l.name} bearbeiten`}
-                      aria-busy={beschaeftigt || undefined}
+                      aria-busy={arbeitet || undefined}
                       onClick={() => oeffneAendern(l)}
                     >
                       Bearbeiten
                     </Knopf>
                     <Knopf
                       aria-label={`${l.name} löschen`}
-                      aria-busy={beschaeftigt || undefined}
+                      aria-busy={arbeitet || undefined}
                       onClick={() => frageVorLoeschen(l)}
                     >
                       Löschen

@@ -99,9 +99,31 @@ export function Kategorien({ client }: { client: Kassenclient }) {
    * eines Schreibvorgangs `disabled` wird, verliert im selben Zug den Fokus
    * (Focus-Fixup) — genau den, den ihm der Dialog beim Schliessen gerade
    * zurueckgegeben hat (Ruling R14). Die drei Knoepfe tragen `aria-busy`, und
-   * die Wache steht in ihren Handlern.
+   * die Wache steht in ihren Handlern — beides seit Ruling R100 ueber
+   * `arbeitet` unten, das `beschaeftigt` um das Nachladen erweitert.
    */
   const beschaeftigt = speichert || loescht
+
+  /**
+   * Laeuft gerade etwas, das ein zweites Formular nicht vertraegt? Ruling
+   * R100, Befund #1 — dieselbe Konstante wie in der Artikelmaske, dort ohne
+   * `oeffnet`, weil hier nichts nachzuladen ist, bevor ein Formular aufgeht.
+   *
+   * WARUM DAS NACHLADEN DAZUGEHOERT: Seit Ruling R61 behaelt useAsync
+   * waehrend eines Nachladevorgangs die alten Daten — die Liste steht also
+   * weiter da, aber mit den Werten VON VORHIN. Ohne `zustand.laedtNach` baute
+   * oeffneAendern in genau diesem Fenster ein Formular aus der veralteten
+   * Zeile, und ein Speichern daraus schriebe den alten Stand still zurueck:
+   * speichereKategorie hat keine Versionspruefung. Das Fenster ist gemessen —
+   * im Handabnahme-Protokoll vom 05.09.2026 ist es 87 ms breit. Die
+   * Zaehlmaske hat es seit Ruling R86 zu.
+   *
+   * Gesperrt wird auch dafuer NICHTS (Ruling R46/R72): `aria-busy` an den
+   * drei Knopfarten, die Wache in ihren Handlern. Angesagt ist der Zustand
+   * doppelt — an den Knoepfen und im Satz „Die Liste wird neu geladen …"
+   * (Ruling R85).
+   */
+  const arbeitet = beschaeftigt || zustand.laedtNach
 
   /**
    * DIE OEFFNUNGSKENNUNG (Ruling R79) — das Netz hinter den Wachen.
@@ -152,9 +174,15 @@ export function Kategorien({ client }: { client: Kassenclient }) {
    * abfaengt, ist auf dem Bildschirm angesagt (aria-busy an allen drei
    * Knopfarten), und was der Klick oeffnen wollte, wuerde das laufende
    * Ergebnis gleich wieder ueberschreiben. Sie ist deshalb bewusst still.
+   *
+   * SEIT RULING R100 FRAGT SIE NACH `arbeitet` UND NICHT MEHR NACH
+   * `beschaeftigt`, also auch nach dem Nachladen (Befund #1): Ein Formular,
+   * das waehrend eines Nachladevorgangs aufgeht, traegt die Zeile von vorhin.
+   * Angesagt ist auch dieser Zustand — an denselben drei Knopfarten und im
+   * Satz „Die Liste wird neu geladen …" (Ruling R85).
    */
   function oeffneAnlegen() {
-    if (beschaeftigt) return
+    if (arbeitet) return
 
     setSpeicherFehler(null)
     setSortierFehler(null)
@@ -163,7 +191,10 @@ export function Kategorien({ client }: { client: Kassenclient }) {
   }
 
   function oeffneAendern(k: Kategorie) {
-    if (beschaeftigt) return
+    // Hier traegt die Wache aus R100 die eigentliche Last: `k` ist die Zeile,
+    // die der Klick getroffen hat, und waehrend eines Nachladevorgangs ist
+    // ihr Inhalt der von vorhin.
+    if (arbeitet) return
 
     setSpeicherFehler(null)
     setSortierFehler(null)
@@ -204,7 +235,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
   }
 
   function frageVorLoeschen(k: Kategorie) {
-    if (beschaeftigt) return
+    if (arbeitet) return
 
     // KEINE neue Oeffnungskennung: Die Rueckfrage ist kein Formular, sie
     // traegt keinen Entwurf. Gezaehlt wird, was ein Ergebnis ueberschreiben
@@ -297,8 +328,10 @@ export function Kategorien({ client }: { client: Kassenclient }) {
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Kategorien</h2>
         {/* Ruling R63/R72: beschaeftigt statt gesperrt. `|| undefined`, damit
-            nicht dauerhaft aria-busy="false" im Baum steht. */}
-        <Knopf betonung="haupt" aria-busy={beschaeftigt || undefined} onClick={oeffneAnlegen}>
+            nicht dauerhaft aria-busy="false" im Baum steht. `arbeitet` und
+            nicht `beschaeftigt` seit Ruling R100 — das Nachladen zaehlt mit,
+            sonst saehe ein Knopf frei aus, dessen Wache abfaengt. */}
+        <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
           Neu
         </Knopf>
       </div>
@@ -367,7 +400,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
           aktionen={
             <Knopf
               betonung="haupt"
-              aria-busy={beschaeftigt || undefined}
+              aria-busy={arbeitet || undefined}
               onClick={oeffneAnlegen}
             >
               Kategorie anlegen
@@ -417,17 +450,19 @@ export function Kategorien({ client }: { client: Kassenclient }) {
                     {/* Ruling R63: ALLE Zeilen zugleich tragen die Marke,
                         damit die Liste als Ganzes als beschaeftigt gemeldet
                         wird — gesperrt ist keine, damit der geklickte Knopf
-                        seinen Fokus behaelt. */}
+                        seinen Fokus behaelt. Seit Ruling R100 zaehlt das
+                        Nachladen mit (`arbeitet`): Dann steht in der Zeile der
+                        Stand von vorhin, und die Wache faengt den Klick ab. */}
                     <Knopf
                       aria-label={`${k.bezeichnung} bearbeiten`}
-                      aria-busy={beschaeftigt || undefined}
+                      aria-busy={arbeitet || undefined}
                       onClick={() => oeffneAendern(k)}
                     >
                       Bearbeiten
                     </Knopf>
                     <Knopf
                       aria-label={`${k.bezeichnung} löschen`}
-                      aria-busy={beschaeftigt || undefined}
+                      aria-busy={arbeitet || undefined}
                       onClick={() => frageVorLoeschen(k)}
                     >
                       Löschen

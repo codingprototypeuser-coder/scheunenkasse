@@ -983,6 +983,73 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
     expect(document.activeElement).toBe(bearbeiten)
   })
 
+  it('oeffnet waehrend des Nachladens kein Formular aus der alten Zeile (Ruling R100)', async () => {
+    // BEFUND #1, RULING R100 — derselbe Augenblick wie im Fall darueber, nur
+    // eine Frage weiter: Der Fokus ist zurueck auf dem Bearbeiten-Knopf
+    // (Ruling R14), der Dialog ist zu, und die Liste laedt nach. Die Wache
+    // `arbeitet` kannte bisher nur `beschaeftigt` und `oeffnet`; in diesem
+    // Fenster ging ein zweites Formular auf, und zwar aus der VERALTETEN
+    // Zeile. Ein Speichern daraus schriebe den alten Stand still zurueck —
+    // artikel_speichern hat keine Versionspruefung. Im Handabnahme-Protokoll
+    // vom 05.09. ist das Fenster 87 ms breit.
+    //
+    // KEIN user-event fuer die Eingabetaste: Das Paket ist nicht installiert
+    // (package.json). Der Knopf traegt hier ohnehin den Fokus, und ein Klick
+    // laeuft durch denselben Handler wie Enter auf ihm.
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+
+    const bearbeiten = screen.getByRole('button', { name: 'Pils 0,5 l bearbeiten' })
+    // Von Hand fokussieren, wie im Fall darueber: fireEvent.click setzt den
+    // Fokus NICHT, und der Dialog merkte sich sonst <body>.
+    bearbeiten.focus()
+    fireEvent.click(bearbeiten)
+    await warteAufFormular()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), {
+      target: { value: 'Pils vom Fass' },
+    })
+
+    // Das Nachladen bleibt in der HAND DES TESTS. Antwortete die Ersetzung
+    // sofort, waere das Fenster schon wieder zu, bevor die erste Zusicherung
+    // es ansieht — der Fall waere gruen, ohne irgendetwas zu messen.
+    let loeseZweiten: (liste: Artikelsatz[]) => void = () => {}
+    vi.mocked(ladeArtikel).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    const speichern = screen.getByRole('button', { name: 'Speichern' })
+    // Der Fokus wandert IN den Dialog, wie es die Fokusfalle eines Browsers
+    // taete — sonst maesse die Zusicherung unten ihre eigene Vorbereitung.
+    speichern.focus()
+    fireEvent.click(speichern)
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+
+    expect(document.activeElement).toBe(bearbeiten)
+    // Angesagt ist der Zustand auch: Eine stille Wache waere ein stiller
+    // Rueckweg (CLAUDE.md).
+    expect(bearbeiten.getAttribute('aria-busy')).toBe('true')
+
+    fireEvent.click(bearbeiten)
+    // DIE SYNCHRONE ZUSICHERUNG, und sie traegt den Befund: In dieser Maske
+    // laedt oeffneAendern erst die Preishistorie, das Formular geht also
+    // ERST SPAETER auf — ein queryByRole('dialog') direkt nach dem Klick
+    // waere auch ohne Wache null. Bleibt der Zaehler bei 1, ist der Klick
+    // schon in der Wache gestorben; ohne sie stuende hier 2, und gleich
+    // darauf das Formular mit „Pils".
+    expect(ladePreishistorie).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Die Liste kommt an: Der Knopf traegt die NEUE Bezeichnung — nur daran
+    // ist zu erkennen, dass die nachgeladene Liste dasteht — und jetzt
+    // oeffnet er ein Formular mit dem neuen Wert.
+    loeseZweiten([{ ...PILS, bezeichnung: 'Pils vom Fass' }])
+    const nachher = await screen.findByRole('button', { name: 'Pils vom Fass 0,5 l bearbeiten' })
+    expect(nachher.hasAttribute('aria-busy')).toBe(false)
+    fireEvent.click(nachher)
+    await warteAufFormular()
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils vom Fass')
+  })
+
   it('haelt „Neu“ waehrend des Nachladens frei und laesst den Fokus darauf', async () => {
     // Der zweite Weg: angelegt wird ueber „Neu“, und dorthin gibt der Dialog
     // den Fokus zurueck. Ruling R72 zieht die Grenze — „Neu“ bleibt hier von

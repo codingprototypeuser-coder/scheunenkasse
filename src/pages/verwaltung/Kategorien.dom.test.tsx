@@ -630,6 +630,66 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     expect(document.activeElement).toBe(bearbeiten)
   })
 
+  it('oeffnet waehrend des Nachladens kein Formular aus der alten Zeile (Ruling R100)', async () => {
+    // BEFUND #1, RULING R100 — derselbe Augenblick wie im Fall darueber, nur
+    // eine Frage weiter: Der Fokus ist zurueck auf dem Bearbeiten-Knopf
+    // (Ruling R14), der Dialog ist zu, und die Liste laedt nach. Die Wache
+    // kannte bisher nur `beschaeftigt` und liess in genau diesem Fenster ein
+    // zweites Formular aufgehen — mit der VERALTETEN Zeile darin. Ein
+    // Speichern daraus schriebe den alten Stand still zurueck;
+    // speichereKategorie hat keine Versionspruefung. Im Handabnahme-Protokoll
+    // vom 05.09. ist das Fenster 87 ms breit.
+    //
+    // KEIN user-event fuer die Eingabetaste: Das Paket ist nicht installiert
+    // (package.json). Der Knopf traegt hier ohnehin den Fokus, und ein Klick
+    // laeuft durch denselben Handler wie Enter auf ihm.
+    await baueMitListe([BIER])
+
+    const bearbeiten = screen.getByRole('button', { name: 'Bier bearbeiten' })
+    // Von Hand fokussieren, wie im Fall darueber: fireEvent.click setzt den
+    // Fokus NICHT, und der Dialog merkte sich sonst <body>.
+    bearbeiten.focus()
+    fireEvent.click(bearbeiten)
+
+    fireEvent.change(await screen.findByLabelText('Bezeichnung'), {
+      target: { value: 'Bierchen' },
+    })
+
+    // Das Nachladen bleibt in der HAND DES TESTS. Antwortete die Ersetzung
+    // sofort, waere das Fenster schon wieder zu, bevor die erste Zusicherung
+    // es ansieht — der Fall waere gruen, ohne irgendetwas zu messen.
+    let loeseZweiten: (liste: Kategorie[]) => void = () => {}
+    vi.mocked(ladeKategorien).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    const speichern = screen.getByRole('button', { name: 'Speichern' })
+    // Der Fokus wandert IN den Dialog, wie es die Fokusfalle eines Browsers
+    // taete — sonst maesse die Zusicherung unten ihre eigene Vorbereitung.
+    speichern.focus()
+    fireEvent.click(speichern)
+    await waitFor(() => expect(ladeKategorien).toHaveBeenCalledTimes(2))
+
+    expect(document.activeElement).toBe(bearbeiten)
+    // Angesagt ist der Zustand auch: Eine stille Wache waere ein stiller
+    // Rueckweg (CLAUDE.md).
+    expect(bearbeiten.getAttribute('aria-busy')).toBe('true')
+
+    fireEvent.click(bearbeiten)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Die Liste kommt an: Der Knopf traegt den NEUEN Namen — nur daran ist zu
+    // erkennen, dass die nachgeladene Liste dasteht — und jetzt oeffnet er
+    // ein Formular mit dem neuen Wert.
+    loeseZweiten([{ ...BIER, bezeichnung: 'Bierchen' }])
+    const nachher = await screen.findByRole('button', { name: 'Bierchen bearbeiten' })
+    expect(nachher.hasAttribute('aria-busy')).toBe(false)
+    fireEvent.click(nachher)
+    expect(await screen.findByRole('dialog')).toBeDefined()
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bierchen')
+  })
+
   it('meldet das Nachladen hoeflich, ohne die Liste abzubauen (Ruling R85)', async () => {
     // Seit Ruling R61 bleibt die Liste beim Nachladen stehen — und genau
     // deshalb sah man dem Bildschirm sekundenlang gar nichts mehr an: kein

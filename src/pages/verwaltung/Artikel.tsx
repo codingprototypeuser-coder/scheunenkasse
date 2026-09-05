@@ -443,8 +443,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * R63/R72: Solange das stimmt, tragen "Neu" und alle Bearbeiten-Knoepfe
    * `aria-busy` und ihre Handler eine Wache — gesperrt wird nichts, damit der
    * geklickte Knopf seinen Fokus behaelt.
+   *
+   * SEIT RULING R100 ZAEHLT AUCH DAS NACHLADEN dazu, und das ist Befund #1.
+   * Seit R61 behaelt useAsync waehrend eines Nachladevorgangs die alten Daten
+   * — die Liste steht also weiter da, mit den Werten VON VORHIN. Ohne
+   * `zustand.laedtNach` baute oeffneAendern in genau diesem Fenster ein
+   * Formular aus der veralteten Zeile, und ein Speichern daraus schriebe den
+   * alten Stand still zurueck: artikel_speichern hat keine Versionspruefung.
+   * Das Fenster ist keine Theorie — im Handabnahme-Protokoll vom 05.09.2026
+   * faellt aria-busy bei 210318 ms und der Nachlade-Status steht bis 210408
+   * ms, also 87 ms lang offen. Die Zaehlmaske hat es seit Ruling R86 zu.
    */
-  const arbeitet = beschaeftigt || oeffnet
+  const arbeitet = beschaeftigt || oeffnet || zustand.laedtNach
 
   /**
    * DIE OEFFNUNGSKENNUNG (Ruling R79) — das Netz hinter den Wachen.
@@ -521,6 +531,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // aria-busy an diesem Knopf und an allen Bearbeiten-Knoepfen —, und was
     // der Klick ausloesen wollte, wuerde das laufende Ergebnis gleich wieder
     // wegraeumen.
+    //
+    // Seit Ruling R100 faengt sie auch das NACHLADEN ab (`zustand.laedtNach`
+    // in `arbeitet`): Ein Formular, das waehrend eines Nachladevorgangs
+    // aufgeht, sieht die Liste von vorhin.
     if (arbeitet) return
 
     const ersteKategorie = kategorien[0]
@@ -582,10 +596,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // formularZuruecksetzen die frischen Eingaben weg, bei Fehler stand der
     // Satz ueber dem falschen Artikel.
     //
+    // SEIT RULING R100 FRAGT SIE AUCH NACH DEM NACHLADEN
+    // (`zustand.laedtNach`). Das war Befund #1: Seit R61 bleibt die Liste
+    // waehrend eines Nachladevorgangs stehen, aber mit den Werten VON VORHIN
+    // — und `a` ist die Zeile, die der Klick gerade getroffen hat. Ein
+    // Formular daraus zeigte den alten Stand, und ein Speichern schriebe ihn
+    // still zurueck, denn artikel_speichern hat keine Versionspruefung.
+    //
     // Ein stiller Rueckweg ist das NICHT: Der Zustand, den die Wache
     // abfaengt, ist auf dem Bildschirm angesagt (aria-busy an allen
-    // Bearbeiten-Knoepfen und an „Neu"), und was der Klick ausloesen wollte,
-    // laeuft in diesem Moment bereits.
+    // Bearbeiten-Knoepfen und an „Neu", beim Nachladen zusaetzlich der Satz
+    // „Die Liste wird neu geladen …" aus Ruling R85), und was der Klick
+    // ausloesen wollte, laeuft in diesem Moment bereits.
     if (arbeitet) return
 
     fehlerZuruecksetzen()
