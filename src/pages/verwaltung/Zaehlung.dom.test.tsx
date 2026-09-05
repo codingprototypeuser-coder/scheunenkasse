@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Zaehlung } from './Zaehlung'
 // Der Quelltext als Zeichenkette, fuer die eine Zusicherung am Ende dieser
@@ -44,14 +44,16 @@ import type { Kassenclient } from '../../lib/supabase'
  * Meldung eine STOERUNG ist, wird trotzdem am Titel gemessen: Der Titel sagt,
  * WELCHE Stoerung, die Rolle nur, dass es eine ist.
  *
- * ZWEI FALLEN VON <input type="number"> IN JSDOM, an denen Tests still
- * aneinander vorbeilaufen:
- *   - Ein Wert, den der Browser nicht als Zahl liest, kommt als LEERE
- *     Zeichenkette im Element an. GEMESSEN am 04.09.2026 mit einer Probe in
- *     diesem Projekt: 'abc' -> '', '2,5' (mit Komma) -> '', '12abc' -> '',
- *     waehrend '2.5' und '-5' unveraendert durchkommen. Ein Test mit 'abc'
- *     misst also denselben Fall wie '' und nicht den, den er zu messen glaubt.
- *     Fuer "nicht ganzzahlig" steht deshalb '2.5' mit Punkt.
+ * ZWEI FALLEN, an denen Tests still aneinander vorbeilaufen:
+ *   - <input type="number"> WAR hier eine, bis Ruling R99 das Feld zum
+ *     Textfeld machte: Ein Wert, den der Browser nicht als Zahl las, kam als
+ *     LEERE Zeichenkette im Element an. GEMESSEN am 04.09.2026 mit einer
+ *     Probe in diesem Projekt: 'abc' -> '', '2,5' (mit Komma) -> '',
+ *     '12abc' -> '', waehrend '2.5' und '-5' unveraendert durchkamen. Ein
+ *     Test mit 'abc' mass damit denselben Fall wie '' und nicht den, den er
+ *     zu messen glaubte. Fuer "nicht ganzzahlig" steht deshalb '2.5' mit
+ *     Punkt — der Fall, der in BEIDEN Feldtypen der unlesbare ist und deshalb
+ *     ueber den Wechsel hinweg dasselbe misst.
  *   - Der Spion auf crypto.randomUUID muss VOR dem Rendern stehen: Die Kennung
  *     entsteht im useState-Initializer, also beim Mounten.
  */
@@ -221,11 +223,21 @@ function knopfGesperrt(): boolean {
   return knopf().getAttribute('aria-disabled') === 'true'
 }
 
-/** Die Beschriftungen der Zahlenfelder, in der Reihenfolge der Liste. */
+/**
+ * Die Mengenfelder der Liste, in ihrer Reihenfolge.
+ *
+ * INNERHALB DER LISTE gegriffen und nicht ueber das ganze Dokument: Seit
+ * Ruling R99 sind die Felder Textfelder und tragen damit dieselbe Rolle wie
+ * das Kommentarfeld weiter unten (frueher trennte 'spinbutton' die beiden von
+ * selbst). Ohne die Eingrenzung zaehlte der Kommentar als Mengenfeld mit.
+ */
+function mengenfelder(): HTMLInputElement[] {
+  return within(screen.getByRole('list')).getAllByRole('textbox') as HTMLInputElement[]
+}
+
+/** Die Beschriftungen der Mengenfelder, in der Reihenfolge der Liste. */
 function gezeigteArtikel(): string[] {
-  return screen
-    .getAllByRole('spinbutton')
-    .map((eingabe) => (eingabe as HTMLInputElement).labels?.[0]?.textContent ?? '')
+  return mengenfelder().map((eingabe) => eingabe.labels?.[0]?.textContent ?? '')
 }
 
 /**
@@ -343,14 +355,20 @@ describe('Zaehlung — die vorbefuellte Liste', () => {
     expect(satz.compareDocumentPosition(liste) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('gibt jedem Feld eine Beschriftung und die Tastatur fuer Zahlen', async () => {
+  it('gibt jedem Feld eine Beschriftung, die Ziffern-Tastatur und keine Grenze', async () => {
     await baue()
 
     const eingabe = feld('Kaffee')
-    expect(eingabe.type).toBe('number')
-    expect(eingabe.getAttribute('min')).toBe('0')
-    expect(eingabe.getAttribute('step')).toBe('1')
+    // Ruling R99: ein TEXTFELD mit Ziffern-Tastatur. Im Zahlenfeld wurde eine
+    // Zwischeneingabe wie "2." zur leeren Zeichenkette, waehrend im Feld
+    // weiter "2." stand — hier eine gesperrte Zeile ohne erkennbaren Grund.
+    expect(eingabe.type).toBe('text')
     expect(eingabe.getAttribute('inputmode')).toBe('numeric')
+    expect(eingabe.getAttribute('autocomplete')).toBe('off')
+    // Je eine Zusicherung fuer die beiden entfernten Attribute: Die untere
+    // Grenze traegt gelesen() samt Sperrgrund unter der Liste, nicht das Feld.
+    expect(eingabe.getAttribute('min')).toBeNull()
+    expect(eingabe.getAttribute('step')).toBeNull()
   })
 
   it('laedt ueber das Datenmodul und reicht den Client durch', async () => {
@@ -609,8 +627,8 @@ describe('Zaehlung — was gebucht wird', () => {
     await waitFor(() => expect(knopf().getAttribute('aria-busy')).toBe('true'))
     // ALLE Mengenfelder, nicht nur das geaenderte: Auch eine unangetastete
     // Zeile traegt sonst eine Zahl, die der Erfolg wegraeumt.
-    for (const eingabe of screen.getAllByRole('spinbutton')) {
-      expect((eingabe as HTMLInputElement).disabled).toBe(true)
+    for (const eingabe of mengenfelder()) {
+      expect(eingabe.disabled).toBe(true)
     }
     expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).disabled).toBe(true)
   })

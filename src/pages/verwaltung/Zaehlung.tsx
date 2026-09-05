@@ -122,8 +122,10 @@ function artikelName(zeile: BestandZeile): string {
  * KEINE NEGATIVE MENGE (Ruling R39) — fuer Eingaben. Man kann nicht minus eine
  * Kiste im Regal finden; eine negative Zahl ist keine Zaehlung, sondern ein
  * Vertipper. Sie wird deshalb behandelt wie ein leeres Feld: gesperrt, mit
- * demselben Satz und derselben Markierung am Feld. Die Grenze ist dieselbe,
- * die `min="0"` am Feld anzeigt. Wer eine negativ gefuehrte Zeile anfasst,
+ * demselben Satz und derselben Markierung am Feld. Sie steht seit Ruling R99
+ * NUR noch hier und nicht mehr als `min="0"` am Feld: Ein Textfeld kennt kein
+ * min, und die Grenze zweimal zu fuehren hiesse, sie beim ersten Nachziehen
+ * auseinanderlaufen zu lassen. Wer eine negativ gefuehrte Zeile anfasst,
  * traegt also eine Zahl ab 0 ein — was genau der Sinn der Uebung ist.
  *
  * Diese Grenze steht HIER und nicht im Leser: leseGanzzahl ist bewusst
@@ -134,8 +136,8 @@ function artikelName(zeile: BestandZeile): string {
  * OHNE OBERE GRENZE. Die RPC nimmt je Zeile `^[0-9]{1,6}$`
  * (20260904060000_rpc_bestand_korrigieren.sql) und weist eine zu grosse Menge
  * mit einem deutschen Satz ab. Diese Grenze hier zu wiederholen liefe beim
- * ersten Nachziehen der Datenbank auseinander; die untere dagegen steht ohnehin
- * am Feld und ist keine Zahl, die sich aendert.
+ * ersten Nachziehen der Datenbank auseinander; die untere dagegen ist keine
+ * Zahl, die sich aendert, und der Sperrgrund unter der Liste nennt sie.
  */
 function gelesen(text: string): number | null {
   // getrimmt, wie bisher: Ein Feld mit lauter Leerzeichen ist ein leeres Feld
@@ -595,10 +597,20 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                   <label className="flex flex-1 items-center justify-between gap-3">
                     <span>{artikelName(z.zeile)}</span>
                     <input
-                      type="number"
-                      min="0"
-                      step="1"
+                      // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
+                      // Zahlenfeld machte aus einer Zwischeneingabe wie "2."
+                      // als WERT die leere Zeichenkette, waehrend im Feld
+                      // weiter "2." stand — hier waere das eine gesperrte
+                      // Zeile ohne erkennbaren Grund. Diese Maske nutzt die
+                      // Komponente Ganzzahlfeld NICHT: Sie hat kein <form>
+                      // und ein anderes Fehlermuster (ein Sperrgrund am Knopf
+                      // statt ein Satz je Feld).
+                      type="text"
                       inputMode="numeric"
+                      // Zwanzig gleichartige Felder untereinander: Ohne dies
+                      // schlaege ein Browser in jedem davon Mengen aus
+                      // frueheren Zaehlungen vor.
+                      autoComplete="off"
                       // Ruling R33 (analog): Ohne diese beiden bliebe der
                       // gesperrte Knopf fuer eine Verwalterin am Screenreader
                       // eine Sackgasse — sie muesste jedes Feld einzeln

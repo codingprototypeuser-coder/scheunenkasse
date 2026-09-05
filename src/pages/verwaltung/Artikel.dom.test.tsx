@@ -405,23 +405,23 @@ describe('Artikel — das Geldfeld', () => {
 
 describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => {
   /**
-   * Der Befund in einem Satz: `Number.parseInt('1e2', 10)` ist 1. Ein Browser
-   * nimmt "1e2" in einem <input type="number"> als gueltige Eingabe an — die
-   * Verwalterin sah "1e2" im Feld, gespeichert wurde 1, und nichts scheiterte
-   * dabei.
+   * Der Befund in einem Satz: `Number.parseInt('1e2', 10)` ist 1. Bis Ruling
+   * R99 waren diese Felder <input type="number">, und ein Browser nimmt "1e2"
+   * darin als gueltige Eingabe an — die Verwalterin sah "1e2" im Feld,
+   * gespeichert wurde 1, und nichts scheiterte dabei.
    *
-   * WARUM "1e2" UND NICHT "abc": Ein Zahlenfeld bereinigt seinen Wert selbst.
-   * "abc" ist keine gueltige Gleitkommazahl, der Browser (und jsdom) macht
-   * daraus '' — der Fall waere dann das LEERE Feld und nicht das unlesbare.
-   * "1e2" und "2.5" ueberleben die Bereinigung und sind genau deshalb die
-   * gefaehrlichen.
+   * "1e2" BLEIBT DER FALL DIESER FAELLE, obwohl das Feld seit R99 ein
+   * Textfeld ist und jeden Text unveraendert durchreicht: Es ist die Eingabe,
+   * die durch JEDE eingebaute Pruefung eines Browsers kommt und trotzdem
+   * falsch gelesen wurde. Fuer die Zwischeneingabe, die das Zahlenfeld
+   * verschluckte, steht der Fall mit "2." am Ende dieses Blocks.
    *
-   * UND WARUM AM ABSCHICKEN NUR "1e2": Die Felder tragen step="1", und "2.5"
-   * ist damit nach der eingebauten Formularpruefung ungueltig (stepMismatch) —
-   * der Browser (und jsdom) laesst das Formular gar nicht erst abschicken.
-   * "1e2" ist als Zahl 100 und damit schrittgenau: Es kommt durch jede
-   * eingebaute Pruefung und wurde vorher trotzdem als 1 gespeichert. Fuer
-   * "2.5" traegt der Weg ueber das Verlassen des Feldes den Satz.
+   * KORRIGIERT AM 05.09.2026, mit einer Probe in diesem Projekt nachgemessen:
+   * Hier stand, "2.5" sei wegen step="1" nach der eingebauten Formularpruefung
+   * ungueltig, und jsdom lasse das Abschicken deshalb gar nicht erst zu. Fuer
+   * jsdom 28 stimmt das nicht — `validity.stepMismatch` ist dort immer false,
+   * und das Formular wird abgeschickt. Seit Ruling R99 traegt ohnehin kein
+   * Feld mehr ein step.
    */
   it('blockiert das Speichern bei „1e2" im Mindestbestand und zeigt den Satz', async () => {
     baue()
@@ -471,15 +471,12 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     baue()
     await oeffneAnlegen()
 
-    // ALLE DREI mit "1e2" und nicht eines mit "2.5": Ein <input type="number"
-    // step="1"> ist mit "2.5" nach der eingebauten Pruefung des Browsers
-    // UNGUELTIG (stepMismatch), und jsdom bildet das nach — das Abschicken
-    // kaeme dann gar nicht erst zustande, und dieser Fall maesse die
-    // Formularpruefung statt des Lesers. "1e2" ist als ZAHL 100, also
-    // schrittgenau und ueber dem Minimum: Es geht durch jede eingebaute
-    // Pruefung hindurch und wird trotzdem von Number.parseInt als 1 gelesen.
-    // Genau das ist Befund N6. Der Weg ueber blur (Fall darueber) zeigt den
-    // Satz auch fuer "2.5".
+    // ALLE DREI mit "1e2": Es ist die Eingabe, die durch jede eingebaute
+    // Pruefung eines Browsers kommt — als ZAHL ist sie 100, also schrittgenau
+    // und ueber jedem Minimum — und trotzdem von Number.parseInt als 1
+    // gelesen wurde. Genau das ist Befund N6. Seit Ruling R99 ist das Feld
+    // ein Textfeld und reicht jeden Text durch; "2.5" taete es hier also
+    // ebenfalls, und der Weg ueber blur (Fall darueber) zeigt den Satz dafuer.
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
     fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '1e2' } })
     fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '1e2' } })
@@ -514,6 +511,58 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     expect(gespeicherteWerte()?.gebindeGroesse).toBe(7)
     expect(gespeicherteWerte()?.zielbestand).toBe(40)
     expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
+  })
+
+  /**
+   * BEFUND #10 (Ruling R99): "2." ist die haeufigste Zwischeneingabe
+   * ueberhaupt — wer "2.5" tippen will, tippt sie unterwegs. In einem
+   * <input type="number"> ist der WERT dabei die leere Zeichenkette, waehrend
+   * im Feld weiter "2." steht (am 05.09.2026 mit einer Probe in diesem
+   * Projekt nachgemessen). Die Maske hielt das fuer ein geleertes Feld und
+   * nahm ihre Ruecklage: gespeichert wurde Gebindegroesse 1 — ohne Satz, ohne
+   * Markierung, ohne dass irgendetwas scheiterte.
+   */
+  it('blockiert das Speichern bei „2.“ in der Gebindegröße und zeigt den Satz', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '2.' } })
+    fireEvent.blur(feld)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // Zuerst das Schweigen der RPC — und im roten Lauf nennt genau diese
+    // Zeile die Zahl, die stattdessen gespeichert wurde.
+    expect(gespeicherteWerte()).toBeUndefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+    expect(await screen.findByText(GANZZAHL_SATZ)).toBeDefined()
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    // Und die Eingabe bleibt stehen: Wer sich vertippt hat, soll sehen, was
+    // er getippt hat.
+    expect(feld.value).toBe('2.')
+  })
+
+  it('liest „ 12 “ mit Leerzeichen als 12 (Ruling R114)', async () => {
+    // Ein Textfeld liefert den ROHTEXT; beim Einfuegen oder per Autofill
+    // kommen Leerzeichen mit. Das Zahlenfeld tat das nie — ohne Trim waere
+    // " 12 " seit Ruling R99 ein Haussatz fuer eine Eingabe, die jeder als 12
+    // liest.
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: ' 12 ' } })
+    fireEvent.blur(feld)
+
+    // Kein Satz beim Verlassen: Der Leser des Feldes trimmt selbst.
+    expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()?.gebindeGroesse).toBe(12)
   })
 })
 

@@ -7,10 +7,13 @@
  *
  * WARUM PARSEINT ALLEIN NICHT REICHT, und warum das kein Schoenheitsfehler
  * ist: `Number.parseInt` liest so weit, wie es kann, und wirft den Rest weg.
- * "1e2" ergibt 1, "2.5" ergibt 2, " 7" ergibt 7. Ein Browser nimmt "1e2" und
- * "2.5" in einem <input type="number"> als GUELTIGE Eingabe an — die
- * Verwalterin sieht also "1e2" im Feld, gespeichert wird 1, und nichts
- * scheitert dabei. Genau das ist stilles Scheitern.
+ * "1e2" ergibt 1, "2.5" ergibt 2, " 7" ergibt 7. Die Masken nahmen beide
+ * Schreibweisen an — ihre Felder waren bis Ruling R99 <input type="number">,
+ * und ein Browser laesst "1e2" und "2.5" darin als gueltig durch. Die
+ * Verwalterin sah also "1e2" im Feld, gespeichert wurde 1, und nichts
+ * scheiterte dabei. Genau das ist stilles Scheitern. Seit R99 kommt sogar
+ * jeder Text unveraendert an diesem Leser an, was die Strenge nur wichtiger
+ * macht.
  *
  * Die Regex sagt deshalb zuerst, was eine ganze Zahl IST, und erst danach
  * rechnet parseInt sie aus.
@@ -38,10 +41,13 @@
  * Bestandsfelder sind int4 und enden bei rund 2,1 Milliarden. Diese Grenze
  * zieht die Datenbank, nicht der Leser.
  *
- * OHNE TRIM, und das ist Absicht: Die Zahlenfelder der Masken sind
- * `type="number"`, ihr Wert ist bereits bereinigt. Wer trotzdem trimmen will
- * — die Zaehlmaske tut es —, tut es VOR dem Aufruf und sieht dann selbst, dass
- * er es tut.
+ * OHNE TRIM, und das ist Absicht (Ruling R114): Seit Ruling R99 sind alle
+ * Felder der drei Masken TEXTFELDER und liefern den Rohtext samt Leerzeichen
+ * — sie trimmen deshalb alle drei selbst, VOR dem Aufruf, und sehen dabei
+ * selbst, dass sie es tun (leseZahlenfeld in Artikel.tsx, leseSortierung in
+ * Kategorien.tsx, gelesen in Zaehlung.tsx). Hier zu trimmen naehme ihnen die
+ * Entscheidung ab: Ein Feld, in dem NUR Leerzeichen stehen, ist fuer sie ein
+ * leeres Feld mit Ruecklage, und das entscheiden sie vor dem Aufruf.
  *
  * null heisst "keine ganze Zahl", nicht "leer": Was ein leeres Feld bedeutet,
  * weiss allein der Aufrufer (Ruling R31 — Gebindegroesse 1, Bestaende 0,

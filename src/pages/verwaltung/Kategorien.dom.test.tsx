@@ -550,6 +550,63 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(false)
   })
+
+  /**
+   * BEFUND #10 (Ruling R99): "2." ist die haeufigste Zwischeneingabe
+   * ueberhaupt — wer "2.5" tippen will, tippt sie unterwegs. In einem
+   * <input type="number"> ist der WERT dabei die leere Zeichenkette, waehrend
+   * im Feld weiter "2." steht (am 05.09.2026 mit einer Probe in diesem
+   * Projekt nachgemessen). Die Maske hielt das fuer ein geleertes Feld und
+   * nahm ihre Ruecklage: gespeichert wurde Sortierung 0 — ohne Satz, ohne
+   * Markierung, ohne dass irgendetwas scheiterte.
+   */
+  it('blockiert das Speichern bei „2.“ in der Sortierung und zeigt den Satz', async () => {
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '2.' } })
+    fireEvent.blur(feld)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // Zuerst das Schweigen der RPC — und im roten Lauf nennt genau diese
+    // Zeile die Zahl, die stattdessen gespeichert wurde.
+    expect(vi.mocked(speichereKategorie).mock.calls[0]?.[1]).toBeUndefined()
+    await waitFor(() => expect(speichereKategorie).not.toHaveBeenCalled())
+    expect(await screen.findByText(GANZZAHL_SATZ)).toBeDefined()
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    // Und die Eingabe bleibt stehen: Wer sich vertippt hat, soll sehen, was
+    // er getippt hat.
+    expect(feld.value).toBe('2.')
+  })
+
+  it('liest „ 12 “ mit Leerzeichen als 12 (Ruling R114)', async () => {
+    // Ein Textfeld liefert den ROHTEXT; beim Einfuegen oder per Autofill
+    // kommen Leerzeichen mit. Das Zahlenfeld tat das nie — ohne Trim waere
+    // " 12 " seit Ruling R99 ein Haussatz fuer eine Eingabe, die jeder als 12
+    // liest.
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: ' 12 ' } })
+    fireEvent.blur(feld)
+
+    // Kein Satz beim Verlassen: Der Leser des Feldes trimmt selbst.
+    expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(speichereKategorie).toHaveBeenCalledWith(CLIENT, {
+        bezeichnung: 'Limonade',
+        sortierung: 12,
+        aktiv: true,
+      }),
+    )
+  })
 })
 
 describe('Kategorien — was nach dem Erfolg passiert', () => {

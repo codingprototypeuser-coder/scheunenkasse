@@ -1,6 +1,7 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
+import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
@@ -59,8 +60,14 @@ const NEUER_ENTWURF: Entwurf = { bezeichnung: '', sortierung: '0', aktiv: true }
  *     gespeichert wurde die falsche Zahl, und nichts scheiterte dabei.
  */
 function leseSortierung(text: string): number | null {
-  if (text.trim() === '') return 0
-  return leseGanzzahl(text)
+  // GETRIMMT VOR DEM LESER (Ruling R114): Seit Ruling R99 ist das Feld ein
+  // Textfeld und liefert den Rohtext samt Leerzeichen — eingefuegt oder per
+  // Autofill. leseGanzzahl trimmt ausdruecklich nicht (siehe seinen
+  // Kopfkommentar); ohne diese Zeile waere " 12" ein Haussatz fuer eine
+  // Eingabe, die jeder als 12 liest.
+  const roh = text.trim()
+  if (roh === '') return 0
+  return leseGanzzahl(roh)
 }
 
 export function Kategorien({ client }: { client: Kassenclient }) {
@@ -71,13 +78,13 @@ export function Kategorien({ client }: { client: Kassenclient }) {
   const [speichert, setSpeichert] = useState(false)
 
   /**
-   * Der Satz zum Sortierfeld (Rulings R62/R78), samt der Kennung, ueber die
-   * das Feld per aria-describedby auf ihn zeigt — dasselbe Muster wie am
-   * Geldfeld der Artikelmaske (Ruling R33). Ohne beides endete "Speichern"
-   * fuer eine Verwalterin am Screenreader an einem still gesperrten Knopf.
+   * Der Satz zum Sortierfeld (Rulings R62/R78). Die KENNUNG, ueber die das
+   * Feld per aria-describedby auf ihn zeigt, liegt seit Ruling R99 im
+   * Ganzzahlfeld — dasselbe Muster wie am Geldfeld der Artikelmaske (Ruling
+   * R33). Ohne beides endete "Speichern" fuer eine Verwalterin am
+   * Screenreader an einem still gesperrten Knopf.
    */
   const [sortierFehler, setSortierFehler] = useState<string | null>(null)
-  const sortierFehlerId = useId()
 
   const [loeschKandidat, setLoeschKandidat] = useState<Kategorie | null>(null)
   const [loeschFehler, setLoeschFehler] = useState<string | null>(null)
@@ -512,7 +519,16 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         onSchliessen={schliesseFormular}
       >
         {entwurf !== null && (
-          <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
+          // noValidate wie im Login (Login.tsx): Der Browser spraeche sonst
+          // vor dem Haussatz (Ruling R99) — mit seiner eigenen Blase, ohne
+          // role="alert" und ohne aria-describedby. Es gibt hier kein
+          // required und kein pattern, seit R99 auch kein step mehr; es geht
+          // also nichts verloren.
+          <form
+            onSubmit={(ereignis) => void speichern(ereignis)}
+            className="flex flex-col gap-4"
+            noValidate
+          >
             {speicherFehler !== null && (
               <Hinweis art="fehler" titel="Die Kategorie wurde nicht gespeichert">
                 <p>{speicherFehler}</p>
@@ -528,43 +544,16 @@ export function Kategorien({ client }: { client: Kassenclient }) {
               />
             </label>
 
-            <div className="flex flex-col gap-1">
-              <label className="flex flex-col gap-1">
-                <span>Sortierung</span>
-                {/* KEIN min: Die Spalte traegt keine Bedingung, eine negative
-                    Sortierung ist zulaessig (Ruling R62). */}
-                <input
-                  type="number"
-                  step="1"
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                  // Ruling R33: Ohne diese beiden endet "Speichern" fuer eine
-                  // Verwalterin am Screenreader an einem still gesperrten
-                  // Knopf, und der Grund steht zwar am Bildschirm, wird aber
-                  // nie vorgelesen.
-                  aria-invalid={sortierFehler !== null}
-                  aria-describedby={sortierFehler === null ? undefined : sortierFehlerId}
-                  value={entwurf.sortierung}
-                  onChange={(e) => {
-                    // Der Satz verschwindet beim Tippen, sonst bliebe der
-                    // Knopf gesperrt, obwohl die Eingabe schon stimmt.
-                    setSortierFehler(null)
-                    setEntwurf({ ...entwurf, sortierung: e.target.value })
-                  }}
-                  onBlur={() =>
-                    setSortierFehler(
-                      leseSortierung(entwurf.sortierung) === null ? GANZZAHL_SATZ : null,
-                    )
-                  }
-                />
-              </label>
-              {sortierFehler !== null && (
-                // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter
-                // sein Feld, nicht in einen zweiten Rahmen daneben.
-                <p id={sortierFehlerId} role="alert" className="text-sm text-gefahr">
-                  {sortierFehler}
-                </p>
-              )}
-            </div>
+            {/* KEINE Grenze am Feld: Die Spalte traegt keine Bedingung, eine
+                negative Sortierung ist zulaessig (Ruling R62). */}
+            <Ganzzahlfeld
+              beschriftung="Sortierung"
+              wert={entwurf.sortierung}
+              fehler={sortierFehler}
+              onWert={(w) => setEntwurf({ ...entwurf, sortierung: w })}
+              onFehler={setSortierFehler}
+              pruefe={(t) => (leseSortierung(t) === null ? GANZZAHL_SATZ : null)}
+            />
 
             <label className="flex min-h-touch items-center gap-2">
               <input

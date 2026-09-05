@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Dialog } from '../../components/Dialog'
+import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
@@ -98,10 +99,11 @@ function artikelName(a: Artikelsatz): string {
  *   - LEER   -> { ok: true, wert: ruecklage } (Ruling R31, siehe unten)
  *   - LESBAR -> { ok: true, wert }
  *   - UNLESBAR -> { ok: false }: Seit Ruling R62 liest leseGanzzahl streng.
- *     "1e2" und "2.5" sind fuer ein <input type="number"> gueltige Eingaben,
- *     und Number.parseInt machte daraus stillschweigend 1 bzw. 2 — die
- *     Verwalterin sah eine Zahl im Feld und speicherte eine andere. Jetzt
- *     blockiert der Fall das Speichern mit dem Satz aus Ruling R78.
+ *     "1e2" und "2.5" waren fuer das fruehere <input type="number"> gueltige
+ *     Eingaben, und Number.parseInt machte daraus stillschweigend 1 bzw. 2 —
+ *     die Verwalterin sah eine Zahl im Feld und speicherte eine andere. Seit
+ *     Ruling R99 ist das Feld ein Textfeld und reicht JEDEN Text bis hierher
+ *     durch; der Fall blockiert das Speichern mit dem Satz aus Ruling R78.
  *
  * DIE RUECKLAGE STEHT JE AUFRUFSTELLE und nicht als eine Zahl fuer alle
  * (Ruling R31): `Number.parseInt('')` waere NaN, und NaN an die RPC zu
@@ -116,80 +118,16 @@ function artikelName(a: Artikelsatz): string {
 type Zahlwert = { ok: true; wert: number } | { ok: false }
 
 function leseZahlenfeld(text: string, ruecklage: number): Zahlwert {
-  if (text.trim() === '') return { ok: true, wert: ruecklage }
+  // GETRIMMT VOR DEM LESER (Ruling R114): Seit Ruling R99 sind die Felder
+  // Textfelder und liefern den Rohtext samt Leerzeichen — eingefuegt oder per
+  // Autofill. leseGanzzahl trimmt ausdruecklich nicht (siehe seinen
+  // Kopfkommentar); ohne diese Zeile waere " 12" ein Haussatz fuer eine
+  // Eingabe, die jeder als 12 liest.
+  const roh = text.trim()
+  if (roh === '') return { ok: true, wert: ruecklage }
 
-  const wert = leseGanzzahl(text)
+  const wert = leseGanzzahl(roh)
   return wert === null ? { ok: false } : { ok: true, wert }
-}
-
-/**
- * Ein Ganzzahlfeld: Text hinein, gepruefte Zahl hinaus.
- *
- * Aufbau wie das Geldfeld darunter, und aus denselben Gruenden (Ruling R33):
- * eigene Kennung je Satz, `role="alert"` am <p>, `aria-invalid` und
- * `aria-describedby` am Input, solange der Satz steht. Bei drei Zahlenfeldern
- * im selben Formular ist die eigene Kennung nicht Kosmetik — ohne sie stuenden
- * drei wortgleiche Saetze da, und ein Screenreader sagte nicht, zu welchem
- * Feld welcher gehoert.
- *
- * ANDERS ALS DAS GELDFELD schreibt es beim Verlassen NICHTS zurueck: Es gibt
- * keine Normalform, die eine Verwalterin sehen muesste — "007" und "7" sind
- * dieselbe Zahl, und die Ruecklage eines leeren Feldes hineinzuschreiben
- * hiesse, eine Eingabe zu erfinden, die niemand getippt hat.
- */
-function Zahlenfeld({
-  beschriftung,
-  wert,
-  min,
-  fehler,
-  onWert,
-  onFehler,
-}: {
-  beschriftung: string
-  wert: string
-  /** Die untere Grenze der Datenbankbedingung, sichtbar am Feld. */
-  min: string
-  fehler: string | null
-  onWert: (wert: string) => void
-  onFehler: (fehler: string | null) => void
-}) {
-  const fehlerId = useId()
-
-  return (
-    <div className="flex flex-col gap-1">
-      <label className="flex flex-col gap-1">
-        <span>{beschriftung}</span>
-        <input
-          type="number"
-          step="1"
-          min={min}
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-          aria-invalid={fehler !== null}
-          aria-describedby={fehler === null ? undefined : fehlerId}
-          value={wert}
-          onChange={(e) => {
-            // Der Satz verschwindet beim Tippen, sonst bliebe "Speichern"
-            // gesperrt, obwohl die Eingabe schon stimmt.
-            onFehler(null)
-            onWert(e.target.value)
-          }}
-          onBlur={() => {
-            // Die Ruecklage interessiert hier nicht — gemeldet wird nur, ob
-            // der Wert ueberhaupt lesbar ist. 0 taugt fuer beide Antworten.
-            onFehler(leseZahlenfeld(wert, 0).ok ? null : GANZZAHL_SATZ)
-          }}
-        />
-      </label>
-      {fehler !== null && (
-        // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter sein
-        // Feld — ein Kasten je Feld machte aus einem Tippfehler eine
-        // Stoerungsmeldung.
-        <p id={fehlerId} role="alert" className="text-sm text-gefahr">
-          {fehler}
-        </p>
-      )}
-    </div>
-  )
 }
 
 /**
@@ -1199,7 +1137,16 @@ export function Artikel({ client }: { client: Kassenclient }) {
         onSchliessen={formularZuruecksetzen}
       >
         {entwurf !== null && (
-          <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
+          // noValidate wie im Login (Login.tsx): Der Browser spraeche sonst
+          // vor dem Haussatz (Ruling R99) — mit seiner eigenen Blase, ohne
+          // role="alert" und ohne aria-describedby. Es gibt hier kein
+          // required und kein pattern, seit R99 auch kein min und kein step
+          // mehr; es geht also nichts verloren.
+          <form
+            onSubmit={(ereignis) => void speichern(ereignis)}
+            className="flex flex-col gap-4"
+            noValidate
+          >
             {speicherKasten}
             {loeschKasten(listeNeuLadenImDialog)}
 
@@ -1254,33 +1201,40 @@ export function Artikel({ client }: { client: Kassenclient }) {
               </select>
             </label>
 
-            {/* min="1" und nicht "0": die Bedingung
-                artikel_gebinde_groesse_positiv, sichtbar am Feld. */}
-            <Zahlenfeld
+            {/* Keine Grenze am Feld: Die Ruecklage 1 (Ruling R31) und die
+                Bedingung artikel_gebinde_groesse_positiv (23514) tragen sie.
+                Am Feld waere sie eine dritte Stelle, die beim ersten
+                Nachziehen auseinanderliefe (Ruling R99).
+
+                DIE RUECKLAGE INTERESSIERT BEIM VERLASSEN NICHT — gemeldet
+                wird nur, ob der Wert ueberhaupt lesbar ist; 0 taugt dafuer an
+                allen drei Feldern. Welche Ruecklage gilt, entscheidet
+                speichern() je Feld. */}
+            <Ganzzahlfeld
               beschriftung="Gebindegröße"
-              min="1"
               wert={entwurf.gebindeGroesse}
               fehler={gebindeFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, gebindeGroesse: wert })}
               onFehler={setGebindeFehler}
+              pruefe={(t) => (leseZahlenfeld(t, 0).ok ? null : GANZZAHL_SATZ)}
             />
 
-            <Zahlenfeld
+            <Ganzzahlfeld
               beschriftung="Mindestbestand"
-              min="0"
               wert={entwurf.mindestbestand}
               fehler={mindestFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, mindestbestand: wert })}
               onFehler={setMindestFehler}
+              pruefe={(t) => (leseZahlenfeld(t, 0).ok ? null : GANZZAHL_SATZ)}
             />
 
-            <Zahlenfeld
+            <Ganzzahlfeld
               beschriftung="Zielbestand"
-              min="0"
               wert={entwurf.zielbestand}
               fehler={zielFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, zielbestand: wert })}
               onFehler={setZielFehler}
+              pruefe={(t) => (leseZahlenfeld(t, 0).ok ? null : GANZZAHL_SATZ)}
             />
 
             <label className="flex min-h-touch items-center gap-2">
