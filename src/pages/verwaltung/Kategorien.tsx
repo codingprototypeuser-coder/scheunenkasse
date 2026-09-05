@@ -56,8 +56,10 @@ const NEUER_ENTWURF: Entwurf = { bezeichnung: '', sortierung: '0', aktiv: true }
  *   - LESBAR -> die Zahl, VORZEICHENNEUTRAL: Die Spalte traegt in
  *     20260903010000_stammdaten.sql:34 keine Bedingung, ein Minus ist erlaubt.
  *   - UNLESBAR -> null. Vorher las ein blosses `Number.parseInt` hier "1e2"
- *     als 1 und "2.5" als 2 — ein Browser nimmt beide im Zahlenfeld an,
- *     gespeichert wurde die falsche Zahl, und nichts scheiterte dabei.
+ *     als 1 und "2.5" als 2 — beide waren fuer das fruehere
+ *     <input type="number"> gueltige Eingaben, gespeichert wurde die falsche
+ *     Zahl, und nichts scheiterte dabei. Seit Ruling R99 ist das Feld ein
+ *     Textfeld und reicht JEDEN Text bis hierher durch.
  */
 function leseSortierung(text: string): number | null {
   // GETRIMMT VOR DEM LESER (Ruling R114): Seit Ruling R99 ist das Feld ein

@@ -19,11 +19,16 @@ import { useId } from 'react'
  * NICHTS zurueckgeschrieben — "007" und "7" sind dieselbe Zahl, und eine
  * Ruecklage ins Feld zu schreiben hiesse, eine Eingabe zu erfinden.
  *
- * KEIN min und kein step am Feld: Die Grenzen ziehen die Ruecklage, der Leser
- * der Seite und die Bedingung der Datenbank — drei Stellen, die sie ohnehin
- * schon kennen. Am Feld waeren sie eine vierte, die beim ersten Nachziehen
- * auseinanderliefe, und `step` traegt an einem Textfeld gar keine Bedeutung
- * mehr.
+ * KEIN min und kein step am Feld: Eine Grenze am Feld spraeche mit der Blase
+ * des Browsers, und `step` traegt an einem Textfeld ohnehin keine Bedeutung
+ * mehr. WO DIE GRENZE STATTDESSEN LEBT, entscheidet jede Maske in ihrem
+ * `pruefe`, und die Antworten sind verschieden: Die Artikelmaske zieht sie im
+ * Leser (Ruling R122 — ab 1 fuer die Gebindegroesse, ab 0 fuer die
+ * Bestaende, je mit einem Satz, der die Grenze nennt), die Kategorienmaske
+ * zieht gar keine (Ruling R62: eine negative Sortierung ist zulaessig), und
+ * die Zaehlmaske, die diese Komponente nicht benutzt, prueft am Zeichen
+ * (Ruling R88). Die Bedingungen der Datenbank sind in allen drei Faellen das
+ * Netz dahinter und nicht die erste Antwort.
  */
 export function Ganzzahlfeld({
   beschriftung,

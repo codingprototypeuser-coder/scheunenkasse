@@ -89,6 +89,22 @@ describe('Ganzzahlfeld — ein Textfeld mit Ziffern-Tastatur (Ruling R99)', () =
     expect(feld.getAttribute('aria-describedby')).toBeNull()
   })
 
+  it('schreibt beim Verlassen nichts zurueck — „007“ bleibt „007“', () => {
+    // Die Zusage aus dem JSDoc, gemessen (KLEIN 10): "007" und "7" sind
+    // dieselbe Zahl, und eine Normalform ins Feld zu schreiben hiesse, eine
+    // Eingabe zu erfinden, die niemand getippt hat. Ein Mutant, der beim
+    // Verlassen die gelesene Zahl zurueckschreibt, faellt hier auf — ohne
+    // diesen Fall bliebe er gruen.
+    render(<Huelle pruefe={(t) => (leseGanzzahl(t.trim()) === null ? GANZZAHL_SATZ : null)} />)
+
+    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '007' } })
+    fireEvent.blur(feld)
+
+    expect(feld.value).toBe('007')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('ueberlaesst das leere Feld der Pruefung der Seite', () => {
     // Die Arbeitsteilung aus Ruling R99: Das Feld kennt keine Ruecklage. Ob
     // ein leeres Feld in Ordnung ist, weiss allein die Seite — Artikel und

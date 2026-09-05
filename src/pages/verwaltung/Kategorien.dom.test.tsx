@@ -579,6 +579,15 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
     // Und die Eingabe bleibt stehen: Wer sich vertippt hat, soll sehen, was
     // er getippt hat.
     expect(feld.value).toBe('2.')
+
+    // KLEIN 6: pinnt das ATTRIBUT. Ohne noValidate spraeche der Browser mit
+    // seiner eigenen Blase vor dem Haussatz (Ruling R99). Den EFFEKT kann
+    // jsdom hier nicht mehr zeigen — seit R99 traegt kein Feld dieses
+    // Formulars ein required, pattern, min oder step, es gibt also nichts
+    // mehr, was der Browser beanstanden koennte; das misst die Handabnahme.
+    expect(
+      (screen.getByRole('dialog').querySelector('form') as HTMLFormElement).noValidate,
+    ).toBe(true)
   })
 
   it('liest „ 12 “ mit Leerzeichen als 12 (Ruling R114)', async () => {
