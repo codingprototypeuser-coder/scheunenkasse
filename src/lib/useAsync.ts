@@ -54,6 +54,24 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
  * als der Fehlerkasten allein, weil niemand mehr saehe, welchen Stand die
  * Zeilen darunter haben.
  *
+ * `neuLaden()` IGNORIERT AUFRUFE, SOLANGE EIN DURCHLAUF LAEUFT (Ruling R102,
+ * Befund #8). Die Wachen der Seiten (`listeNeuLaden` in der Zaehlung,
+ * `beiNeuLaden` in der Bestandsansicht) pruefen `laedtNach` — und das ist
+ * allein in der Phase 'bereit' wahr. Beim ERSTEN Ladevorgang und nach einem
+ * GESCHEITERTEN Nachladen sehen sie den laufenden Durchlauf also gar nicht,
+ * und zwei schnelle Klicks schickten zwei Anfragen hinaus; die Abbruchmarke
+ * unten verwirft nur die ueberholte ANTWORT. Die Referenz `laeuft` schliesst
+ * die Luecke fuer jeden Durchlauf, gleich woher er kommt. Die Seitenwachen
+ * bleiben als Gurt und fuer `aria-busy`.
+ *
+ * DAS CLEANUP SETZT `laeuft` NICHT ZURUECK, und das ist Absicht: Es laeuft
+ * genau dann, wenn die Abhaengigkeiten wechseln oder der Zaehler hochzaehlt —
+ * also unmittelbar bevor der NAECHSTE Effekt startet und die Referenz selbst
+ * wieder setzt. Ein Zuruecksetzen dazwischen oeffnete ein Fenster, in dem
+ * `neuLaden()` durchkaeme, obwohl gleich ohnehin ein neuer Durchlauf beginnt —
+ * genau der doppelte Aufruf, den R102 verhindert. Beim Abhaengen der
+ * Komponente ist die Referenz ohne Belang, sie verschwindet mit ihr.
+ *
  * `laden` bekommt hier bewusst KEINEN Platz in der Abhaengigkeitsliste des
  * Effekts, obwohl es eine Funktion ist: Aufrufer schreiben `laden` fast immer
  * inline (`() => ladeIrgendwas(id)`), und eine inline geschriebene
@@ -74,6 +92,11 @@ export function useAsync<T>(
 
   const ladenRef = useRef(laden)
   ladenRef.current = laden
+
+  // Ruling R102, siehe oben: Laeuft gerade ein Durchlauf? Eine Referenz und
+  // kein Zustand — der Wert steuert keine Anzeige, und ein Setzen duerfte hier
+  // kein Rendern ausloesen.
+  const laeuft = useRef(false)
 
   useEffect(() => {
     let abgebrochen = false
@@ -96,6 +119,11 @@ export function useAsync<T>(
     // faelschlich den naechsten laden-Aufruf auf, statt seinen eigenen.
     const ladenJetzt = ladenRef.current
 
+    // Ruling R102: Ab hier laeuft ein Durchlauf. Gesetzt wird VOR der Kette,
+    // nicht in ihr — sonst laege zwischen dem Ausfuehren des Effekts und dem
+    // Mikrotask ein Fenster, in dem `neuLaden()` durchkaeme.
+    laeuft.current = true
+
     // Promise.resolve().then(...) statt ladenJetzt() direkt aufzurufen: Wirft
     // laden() SYNCHRON (etwa ein Tippfehler im Aufrufer), faengt ein direkter
     // Aufruf das nicht als Ablehnung, der Fehler faellt aus dem Effekt und
@@ -107,10 +135,12 @@ export function useAsync<T>(
       .then(
         (daten) => {
           if (abgebrochen) return
+          laeuft.current = false
           setZustand({ phase: 'bereit', daten, fehler: null, laedtNach: false })
         },
         (fehler: unknown) => {
           if (abgebrochen) return
+          laeuft.current = false
           setZustand({
             phase: 'fehler',
             daten: null,
@@ -125,6 +155,9 @@ export function useAsync<T>(
       // waehrend ein Ladevorgang laeuft, kommt dessen Antwort moeglicherweise
       // NACH der des neuen Durchlaufs an. Ohne diese Marke wuerde sie den
       // gueltigen Zustand wieder ueberschreiben.
+      //
+      // `laeuft` wird hier bewusst NICHT zurueckgesetzt (Ruling R102), der
+      // Absatz oberhalb der Funktion schreibt aus, warum.
       abgebrochen = true
     }
     // laden bewusst nicht in den Abhaengigkeiten, siehe Kommentar oberhalb
@@ -133,6 +166,12 @@ export function useAsync<T>(
   }, [...abhaengigkeiten, zaehler])
 
   const neuLaden = useCallback(() => {
+    // Ruling R102: Ein Durchlauf, der noch laeuft, bekommt keinen zweiten
+    // hinterher. Die Abbruchmarke im Effekt schuetzt nur vor der ueberholten
+    // ANTWORT; die zweite ANFRAGE ginge trotzdem hinaus. Die Wachen der Seiten
+    // (laedtNach) sehen die Phase 'laedt' nicht — diese hier sieht jeden
+    // Durchlauf.
+    if (laeuft.current) return
     setZaehler((z) => z + 1)
   }, [])
 
