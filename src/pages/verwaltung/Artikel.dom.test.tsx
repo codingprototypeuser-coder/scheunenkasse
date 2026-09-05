@@ -1577,6 +1577,72 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
   })
 
+  it('verliert die Auffrischung nach dem Speichern nicht, wenn schon ein Nachladen laeuft (Ruling R127)', async () => {
+    // DER BEFUND (WICHTIG 3/6 der Nachlese 2, Befundklasse #1: still falsche
+    // Daten). Die Wache aus Ruling R102 verwarf jedes `neuLaden()` waehrend
+    // eines laufenden Durchlaufs — auch das nach einem GEGLUECKTEN Schreiben.
+    // Erreichbar ist das genau auf dem Weg, den der Docblock ueber
+    // `listeNeuLadenImDialog` selbst empfiehlt: Loeschen scheitert mit SK072
+    // ("... kann nicht geloescht, aber deaktiviert werden"), der Knopf im
+    // Loeschfehler startet ein Nachladen und laesst den Entwurf stehen, die
+    // Verwalterin nimmt den Haken "Aktiv" weg und speichert. Der Speichern-
+    // Knopf haengt nur an `beschaeftigt` (speichert || loescht) und kennt
+    // `laedtNach` nicht, der Weg steht also offen.
+    //
+    // Vor R127 kam danach nur die Antwort des VOR dem Speichern abgeschickten
+    // Durchlaufs zurueck: Die Liste zeigte die alte, noch aktive Zeile,
+    // und ein Bearbeiten daraus schriebe den alten Stand still zurueck.
+    vi.mocked(loescheArtikel).mockRejectedValue(
+      new AppError(SK072, { klasse: 'dauerhaft', code: 'SK072' }),
+    )
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+    await screen.findByRole('alert')
+
+    // Der zweite Ladevorgang bleibt in der Hand des Tests — er ist der
+    // Durchlauf, der beim Speichern noch laeuft. Der dritte ist das
+    // Nachholen, um das es geht.
+    let loeseZweiten: (artikel: Artikelsatz[]) => void = () => {}
+    let loeseDritten: (artikel: Artikelsatz[]) => void = () => {}
+    vi.mocked(ladeArtikel)
+      .mockReturnValueOnce(
+        new Promise((aufloesen) => {
+          loeseZweiten = aufloesen
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((aufloesen) => {
+          loeseDritten = aufloesen
+        }),
+      )
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+
+    // Der Weg, den SK072 empfiehlt: deaktivieren statt loeschen.
+    fireEvent.click(screen.getByLabelText('Aktiv'))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    // ERST wenn das Schreiben wirklich hinaus ist, wird das gehaltene
+    // Nachladen aufgeloest. Ohne diese Zeile waere ein rotes "got 2" unten
+    // auch durch einen gesperrten Speichern-Knopf erklaerbar.
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalledTimes(1))
+    expect(gespeicherteWerte(0)?.aktiv).toBe(false)
+
+    // Jetzt kommt der ALTE Stand zurueck — die Zeile steht wieder auf "Ja".
+    loeseZweiten([PILS])
+    await waitFor(() => expect(zeilenTexte('Pils')[6]).toBe('Ja'))
+
+    // Und genau hier entscheidet sich der Befund: Das `neuLaden()` aus dem
+    // geglueckten Speichern war nicht verloren, sondern nachgeholt.
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(3))
+
+    loeseDritten([{ ...PILS, aktiv: false }])
+    await waitFor(() => expect(zeilenTexte('Pils')[6]).toBe('Nein'))
+  })
+
   it('zeigt den Loeschfehler auf der SEITE, wenn der Browser das Veto uebergeht', async () => {
     // Dieselbe Luecke wie beim Speichern (Ruling R30), nur ueber die
     // Rueckfrage: Sind beide Dialoge weg, waehrend das Loeschen noch laeuft,

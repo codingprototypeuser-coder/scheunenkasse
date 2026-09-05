@@ -43,6 +43,17 @@ function zweistufigerLader(ersteAntwort: () => Promise<string> = () => Promise.r
   }
 }
 
+/**
+ * Ein fertig uebersetzter Fehler, wie ihn ein Datenmodul liefert (Ruling R25).
+ * Einmal gebaut, weil ihn mehrere Faelle nur als Ablehnungsgrund brauchen und
+ * nicht selbst pruefen; wo der Satz gemessen wird, steht er ausgeschrieben.
+ */
+const NETZFEHLER = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+  klasse: 'netz',
+  code: null,
+  status: 0,
+})
+
 describe('useAsync', () => {
   it('geht von laedt auf bereit, Daten stimmen', async () => {
     const { result } = renderHook(() => useAsync(() => Promise.resolve('hallo'), []))
@@ -137,23 +148,38 @@ describe('useAsync', () => {
     expect(aufrufe).toBe(2)
   })
 
-  // Ruling R102 (Befund #8). Die beiden Faelle darunter messen dieselbe Wache
-  // aus den zwei Richtungen, in denen sie bis dahin fehlte: aus der Phase
-  // 'laedt' (Erstladen) und aus der Phase 'fehler'. In BEIDEN ist `laedtNach`
-  // false, und die Wachen der Seiten (`listeNeuLaden` in der Zaehlung,
-  // `beiNeuLaden` in der Bestandsansicht) haengen allein daran — sie sehen den
-  // laufenden Durchlauf dort also gar nicht. Die Abbruchmarke im Effekt hilft
+  // Ruling R127 (Befund #8, WICHTIG 3/6 aus der Nachlese; ersetzt den Kern von
+  // R102). Ein `neuLaden()` waehrend eines laufenden Durchlaufs wird NICHT
+  // verworfen, sondern NACHGEHOLT: genau einmal, nach der Ankunft. Die vier
+  // Faelle darunter messen das aus den Richtungen, in denen es sich
+  // unterscheidet.
+  //
+  // WARUM DIE WACHE UEBERHAUPT HIER SITZT: Die Wachen der Seiten
+  // (`listeNeuLaden` in der Zaehlung, `beiNeuLaden` in der Bestandsansicht)
+  // haengen an `laedtNach`, und das ist allein in der Phase 'bereit' wahr —
+  // beim Erstladen und nach einem gescheiterten Nachladen sehen sie den
+  // laufenden Durchlauf gar nicht. Die Abbruchmarke im Effekt hilft dagegen
   // nicht: Sie verwirft nur die ueberholte ANTWORT, die zweite ANFRAGE ginge
   // trotzdem hinaus.
+  //
+  // WARUM NACHHOLEN UND NICHT VERWERFEN: Verworfen traf es nicht nur den
+  // Doppelklick, sondern auch das `neuLaden()` NACH einem geglueckten
+  // Schreibvorgang. In der Artikelmaske ist genau das erreichbar (der Fall
+  // steht in Artikel.dom.test.tsx): Loeschen scheitert mit SK072, der Knopf im
+  // Loeschfehler startet ein Nachladen, das Formular bleibt offen, die
+  // Verwalterin speichert — und die Auffrischung nach dem Schreiben fiele weg.
+  // Zurueck kaeme die Antwort des VOR dem Speichern abgeschickten Durchlaufs,
+  // die Liste zeigte den alten Stand, und ein Bearbeiten daraus schriebe ihn
+  // still zurueck.
   //
   // GESPUELT WIRD NACH JEDEM SCHRITT, und das ist der Unterschied zwischen
   // einem echten und einem vorgetaeuschten RED: useAsync ruft `laden` in einem
   // Mikrotask (`Promise.resolve().then(...)`, siehe der Kommentar ueber
   // `zweistufigerLader`). Nach zwei SYNCHRONEN `act(() => neuLaden())` stuende
-  // der Zaehler auch OHNE die Wache noch auf 1 — der Fall waere gruen aus dem
-  // falschen Grund. Mit `await act(async () => ...)` laufen die Mikrotasks;
-  // ohne die Wache standen hier gemessen drei statt einem bzw. zwei Aufrufen.
-  it('nimmt neuLaden waehrend eines laufenden Ladens nicht an (Ruling R102)', async () => {
+  // der Zaehler auch ohne jede Wache noch auf 1 — der Fall waere gruen aus dem
+  // falschen Grund. Regel in allen vier Faellen: "bleibt bei N" wird nach
+  // `await act(async ...)` synchron geprueft, "wird N+1" ueber `waitFor`.
+  it('holt neuLaden aus der Phase laedt heraus nach, statt es zu verwerfen (Ruling R127)', async () => {
     let aufloesen: (wert: string) => void = () => {}
     const laden = vi.fn(
       () =>
@@ -168,7 +194,8 @@ describe('useAsync', () => {
     await waitFor(() => expect(laden).toHaveBeenCalledTimes(1))
     expect(result.current.phase).toBe('laedt')
 
-    // Zwei Klicks im selben Fenster, jeder fuer sich gespuelt.
+    // Zwei Klicks im selben Fenster, jeder fuer sich gespuelt: Es geht keine
+    // zweite Anfrage hinaus, solange die erste laeuft (Befund #8).
     await act(async () => {
       result.current.neuLaden()
     })
@@ -177,20 +204,30 @@ describe('useAsync', () => {
     })
     expect(laden).toHaveBeenCalledTimes(1)
 
-    // Und die Wache ist keine Sackgasse: Ist der Durchlauf angekommen, nimmt
-    // neuLaden wieder an.
+    // Mit der Ankunft wird das Nachholen faellig — und zwar GENAU EINMAL: Die
+    // beiden Aufrufe im selben Fenster fallen zu einem zusammen.
     await act(async () => {
       aufloesen('a')
     })
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(2))
+    // Ein Nachholen ist ein NACHladen (Ruling R61): Die Daten von eben bleiben
+    // stehen, gemeldet wird es ueber laedtNach.
     expect(result.current.phase).toBe('bereit')
+    expect(result.current.daten).toBe('a')
+    expect(result.current.laedtNach).toBe(true)
 
+    // Kein dritter. Zuerst laedtNach — ein verirrter Extra-Durchlauf hielte es
+    // auf true, weil seine Antwort niemand aufloest —, dann der Zaehler.
     await act(async () => {
-      result.current.neuLaden()
+      aufloesen('b')
     })
+    await waitFor(() => expect(result.current.laedtNach).toBe(false))
+    expect(result.current.phase).toBe('bereit')
+    expect(result.current.daten).toBe('b')
     expect(laden).toHaveBeenCalledTimes(2)
   })
 
-  it('nimmt neuLaden auch aus der Phase fehler heraus nur einmal an (Ruling R102)', async () => {
+  it('holt neuLaden auch aus der Phase fehler heraus nach (Ruling R127)', async () => {
     // Aus 'fehler' heraus ist die Luecke die groesste: Der Fehlerkasten traegt
     // eigens einen Knopf ("Erneut versuchen"), und `laedtNach` ist in dieser
     // Phase false — die Seitenwache laesst also JEDEN weiteren Klick durch,
@@ -199,15 +236,7 @@ describe('useAsync', () => {
     let aufloesen: (wert: string) => void = () => {}
     const laden = vi.fn((): Promise<string> => {
       aufrufe += 1
-      if (aufrufe === 1) {
-        return Promise.reject(
-          new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
-            klasse: 'netz',
-            code: null,
-            status: 0,
-          }),
-        )
-      }
+      if (aufrufe === 1) return Promise.reject(NETZFEHLER)
       return new Promise<string>((res) => {
         aufloesen = res
       })
@@ -233,8 +262,107 @@ describe('useAsync', () => {
     await act(async () => {
       aufloesen('neu')
     })
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(3))
+
+    await act(async () => {
+      aufloesen('ganz neu')
+    })
+    await waitFor(() => expect(result.current.laedtNach).toBe(false))
     expect(result.current.phase).toBe('bereit')
+    expect(result.current.daten).toBe('ganz neu')
+    expect(laden).toHaveBeenCalledTimes(3)
+  })
+
+  it('holt das Nachladen auch nach einer ABGELEHNTEN Ankunft nach (Ruling R127)', async () => {
+    // Der Kopfkommentar von useAsync sagt "nach der Ankunft (Erfolg ODER
+    // Fehler)". Ohne diesen Fall waere die zweite Haelfte des Satzes
+    // ungemessen: Eine Mutation, die das Nachholen nur im Erfolgszweig laesst
+    // und aus dem Fehlerzweig nimmt, ueberlebte die beiden Faelle oben.
+    let aufrufe = 0
+    let aufloesen: (wert: string) => void = () => {}
+    let ablehnen: (grund: unknown) => void = () => {}
+    const laden = vi.fn((): Promise<string> => {
+      aufrufe += 1
+      if (aufrufe === 1) return Promise.reject(NETZFEHLER)
+      return new Promise<string>((res, rej) => {
+        aufloesen = res
+        ablehnen = rej
+      })
+    })
+
+    const { result } = renderHook(() => useAsync(laden, []))
+    await waitFor(() => expect(result.current.phase).toBe('fehler'))
+
+    await act(async () => {
+      result.current.neuLaden()
+    })
+    await act(async () => {
+      result.current.neuLaden()
+    })
+    expect(laden).toHaveBeenCalledTimes(2)
+
+    // Auch dieser Durchlauf scheitert — das Nachholen bleibt trotzdem faellig.
+    await act(async () => {
+      ablehnen(NETZFEHLER)
+    })
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(3))
+
+    await act(async () => {
+      aufloesen('neu')
+    })
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
     expect(result.current.daten).toBe('neu')
+    expect(laden).toHaveBeenCalledTimes(3)
+  })
+
+  it('loescht die Laufmarke erst NACH der Abbruchpruefung (Ruling R127)', async () => {
+    // Die Reihenfolge in den beiden .then-Zweigen ist selbst eine Aussage, und
+    // ohne diesen Fall waere sie ungemessen: Stuende `laeuft.current = false`
+    // VOR `if (abgebrochen) return`, loeschte die ueberholte Antwort eines
+    // ABGEBROCHENEN Durchlaufs die Marke, waehrend der neue noch laeuft — und
+    // der naechste `neuLaden()` ginge sofort hinaus statt nachgeholt zu werden.
+    // Dann liefen zwei Durchlaeufe gleichzeitig, also genau der Befund #8, den
+    // die Wache abstellt.
+    let loeseA: (wert: string) => void = () => {}
+    let loeseB: (wert: string) => void = () => {}
+    const antworten: Record<number, Promise<string>> = {
+      1: new Promise<string>((res) => {
+        loeseA = res
+      }),
+      2: new Promise<string>((res) => {
+        loeseB = res
+      }),
+    }
+    const laden = vi.fn((id: number) => antworten[id]!)
+
+    const { result, rerender } = renderHook(
+      ({ id }: { id: number }) => useAsync(() => laden(id), [id]),
+      { initialProps: { id: 1 } },
+    )
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(1))
+
+    // Die Abhaengigkeit wechselt: Durchlauf A ist abgebrochen, B laeuft.
+    rerender({ id: 2 })
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(2))
+
+    // Die ueberholte Antwort von A trifft ein. Sie darf B nichts anhaben.
+    await act(async () => {
+      loeseA('a')
+    })
+
+    await act(async () => {
+      result.current.neuLaden()
+    })
+    expect(laden).toHaveBeenCalledTimes(2)
+
+    // Erst B raeumt das Feld — und holt dabei genau einmal nach.
+    await act(async () => {
+      loeseB('b')
+    })
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(result.current.laedtNach).toBe(false))
+    expect(result.current.daten).toBe('b')
+    expect(laden).toHaveBeenCalledTimes(3)
   })
 
   // Ruling R61. Die drei Faelle darunter messen denselben Mechanismus aus drei

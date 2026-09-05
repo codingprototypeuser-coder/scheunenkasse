@@ -54,23 +54,48 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
  * als der Fehlerkasten allein, weil niemand mehr saehe, welchen Stand die
  * Zeilen darunter haben.
  *
- * `neuLaden()` IGNORIERT AUFRUFE, SOLANGE EIN DURCHLAUF LAEUFT (Ruling R102,
- * Befund #8). Die Wachen der Seiten (`listeNeuLaden` in der Zaehlung,
- * `beiNeuLaden` in der Bestandsansicht) pruefen `laedtNach` — und das ist
- * allein in der Phase 'bereit' wahr. Beim ERSTEN Ladevorgang und nach einem
- * GESCHEITERTEN Nachladen sehen sie den laufenden Durchlauf also gar nicht,
- * und zwei schnelle Klicks schickten zwei Anfragen hinaus; die Abbruchmarke
- * unten verwirft nur die ueberholte ANTWORT. Die Referenz `laeuft` schliesst
- * die Luecke fuer jeden Durchlauf, gleich woher er kommt. Die Seitenwachen
- * bleiben als Gurt und fuer `aria-busy`.
+ * `neuLaden()` WAEHREND EINES LAUFENDEN DURCHLAUFS WIRD NACHGEHOLT, NICHT
+ * VERWORFEN (Ruling R127; ersetzt den Kern von R102). Es geht kein zweiter
+ * gleichzeitiger Durchlauf hinaus — das ist Befund #8 —, aber der Aufruf ist
+ * auch nicht weg: Er wird ueber die Referenz `nachholen` vorgemerkt und nach
+ * der Ankunft des laufenden Durchlaufs eingeloest, bei Erfolg wie bei Fehler.
+ * Mehrere Aufrufe im selben Fenster fallen dabei zu EINEM Nachholen zusammen.
  *
- * DAS CLEANUP SETZT `laeuft` NICHT ZURUECK, und das ist Absicht: Es laeuft
- * genau dann, wenn die Abhaengigkeiten wechseln oder der Zaehler hochzaehlt —
- * also unmittelbar bevor der NAECHSTE Effekt startet und die Referenz selbst
- * wieder setzt. Ein Zuruecksetzen dazwischen oeffnete ein Fenster, in dem
- * `neuLaden()` durchkaeme, obwohl gleich ohnehin ein neuer Durchlauf beginnt —
- * genau der doppelte Aufruf, den R102 verhindert. Beim Abhaengen der
- * Komponente ist die Referenz ohne Belang, sie verschwindet mit ihr.
+ * WARUM DIE WACHE HIER SITZT UND NICHT NUR AUF DEN SEITEN: Die Wachen der
+ * Seiten (`listeNeuLaden` in der Zaehlung, `beiNeuLaden` in der
+ * Bestandsansicht) pruefen `laedtNach` — und das ist allein in der Phase
+ * 'bereit' wahr. Beim ERSTEN Ladevorgang und nach einem GESCHEITERTEN
+ * Nachladen sehen sie den laufenden Durchlauf also gar nicht, und zwei
+ * schnelle Klicks schickten zwei Anfragen hinaus; die Abbruchmarke unten
+ * verwirft nur die ueberholte ANTWORT. Die Seitenwachen bleiben als Gurt und
+ * fuer `aria-busy`.
+ *
+ * WARUM NACHHOLEN UND NICHT VERWERFEN: Verworfen traf es nicht nur den
+ * Doppelklick, sondern auch das `neuLaden()` NACH einem geglueckten
+ * Schreibvorgang. In der Artikelmaske ist genau das erreichbar (der Fall steht
+ * in Artikel.dom.test.tsx): Loeschen scheitert mit SK072, der Knopf im
+ * Loeschfehler startet ein Nachladen und laesst das Formular offen, die
+ * Verwalterin nimmt den Haken "Aktiv" weg und speichert — und die Auffrischung
+ * nach dem Schreiben fiele weg. Zurueck kaeme die Antwort des VOR dem
+ * Speichern abgeschickten Durchlaufs: Die Liste zeigte den alten Stand, und
+ * ein Bearbeiten daraus schriebe ihn still zurueck.
+ *
+ * DER ENTARTUNGSFALL bleibt derselbe wie unter R102: Antwortet ein Durchlauf
+ * nie (ein haengendes Netz ohne Zeitueberschreitung), kommt auch das
+ * vorgemerkte Nachholen nie — `neuLaden()` bleibt fuer die Lebensdauer der
+ * Komponente ohne sichtbare Folge. Angesagt ist der Zustand weiterhin ueber
+ * 'laedt' bzw. `laedtNach`.
+ *
+ * DAS CLEANUP SETZT `laeuft` NICHT ZURUECK. Der Grund ist die Reihenfolge in
+ * React: Cleanup und der naechste Effekt laufen in DEMSELBEN Commit, ohne
+ * Rendern dazwischen — es gibt also gar kein Fenster, in dem ein
+ * `neuLaden()` eine zurueckgesetzte Marke saehe. Genau deshalb ist die
+ * Entscheidung auch NICHT ZUGESICHERT: Eine Mutation, die hier zuruecksetzt,
+ * ueberlebte jeden Fall dieses Projekts, und ein Test dafuer muesste einen
+ * Augenblick treffen, den React von aussen nicht anbietet. Sie steht hier als
+ * die einfachere von zwei gleichwertigen Fassungen (eine Zuweisung weniger),
+ * nicht als gemessener Schutz. Beim Abhaengen der Komponente ist die Referenz
+ * ohne Belang, sie verschwindet mit ihr.
  *
  * `laden` bekommt hier bewusst KEINEN Platz in der Abhaengigkeitsliste des
  * Effekts, obwohl es eine Funktion ist: Aufrufer schreiben `laden` fast immer
@@ -93,10 +118,12 @@ export function useAsync<T>(
   const ladenRef = useRef(laden)
   ladenRef.current = laden
 
-  // Ruling R102, siehe oben: Laeuft gerade ein Durchlauf? Eine Referenz und
-  // kein Zustand — der Wert steuert keine Anzeige, und ein Setzen duerfte hier
-  // kein Rendern ausloesen.
+  // Ruling R127, siehe oben. `laeuft`: Ist gerade ein Durchlauf unterwegs?
+  // `nachholen`: Ist waehrenddessen ein `neuLaden()` gekommen, das nach der
+  // Ankunft einzuloesen ist? Referenzen und kein Zustand — beide Werte steuern
+  // keine Anzeige, und ein Setzen duerfte hier kein Rendern ausloesen.
   const laeuft = useRef(false)
+  const nachholen = useRef(false)
 
   useEffect(() => {
     let abgebrochen = false
@@ -119,9 +146,10 @@ export function useAsync<T>(
     // faelschlich den naechsten laden-Aufruf auf, statt seinen eigenen.
     const ladenJetzt = ladenRef.current
 
-    // Ruling R102: Ab hier laeuft ein Durchlauf. Gesetzt wird VOR der Kette,
+    // Ruling R127: Ab hier laeuft ein Durchlauf. Gesetzt wird VOR der Kette,
     // nicht in ihr — sonst laege zwischen dem Ausfuehren des Effekts und dem
-    // Mikrotask ein Fenster, in dem `neuLaden()` durchkaeme.
+    // Mikrotask ein Fenster, in dem `neuLaden()` einen zweiten gleichzeitigen
+    // Durchlauf startete, statt ihn vorzumerken.
     laeuft.current = true
 
     // Promise.resolve().then(...) statt ladenJetzt() direkt aufzurufen: Wirft
@@ -134,11 +162,25 @@ export function useAsync<T>(
       .then(() => ladenJetzt())
       .then(
         (daten) => {
+          // Die Marke faellt NACH der Abbruchpruefung. Stuende sie davor,
+          // loeschte die ueberholte Antwort eines ABGEBROCHENEN Durchlaufs
+          // sie, waehrend der neue noch laeuft — und der naechste
+          // `neuLaden()` ginge sofort hinaus statt vorgemerkt zu werden.
           if (abgebrochen) return
           laeuft.current = false
           setZustand({ phase: 'bereit', daten, fehler: null, laedtNach: false })
+          // Ruling R127: Das waehrend des Durchlaufs vorgemerkte Nachladen
+          // wird jetzt eingeloest — genau einmal, gleich wie viele Aufrufe im
+          // Fenster lagen. Beide Setter stehen im selben Mikrotask und damit
+          // im selben Stapel: Der Effekt sieht die Phase 'bereit' und meldet
+          // das Nachholen ueber `laedtNach`, die Liste bleibt stehen (R61).
+          if (nachholen.current) {
+            nachholen.current = false
+            setZaehler((z) => z + 1)
+          }
         },
         (fehler: unknown) => {
+          // Reihenfolge wie im Erfolgszweig, aus demselben Grund.
           if (abgebrochen) return
           laeuft.current = false
           setZustand({
@@ -147,6 +189,16 @@ export function useAsync<T>(
             fehler: zuAppError(fehler),
             laedtNach: false,
           })
+          // Ruling R127 gilt fuer die Ankunft, nicht fuer den Erfolg: Auch ein
+          // gescheiterter Durchlauf loest das vorgemerkte Nachladen ein. Der
+          // Fehlerkasten steht dann einen Stapel lang und weicht dem naechsten
+          // Versuch — sonst ginge eine Auffrischung, die nach einem
+          // Schreibvorgang faellig war, ausgerechnet an einer Stoerung
+          // verloren.
+          if (nachholen.current) {
+            nachholen.current = false
+            setZaehler((z) => z + 1)
+          }
         },
       )
 
@@ -156,8 +208,9 @@ export function useAsync<T>(
       // NACH der des neuen Durchlaufs an. Ohne diese Marke wuerde sie den
       // gueltigen Zustand wieder ueberschreiben.
       //
-      // `laeuft` wird hier bewusst NICHT zurueckgesetzt (Ruling R102), der
-      // Absatz oberhalb der Funktion schreibt aus, warum.
+      // `laeuft` wird hier bewusst NICHT zurueckgesetzt (Ruling R127), der
+      // Absatz oberhalb der Funktion schreibt aus, warum — und sagt auch, dass
+      // das keine zugesicherte Entscheidung ist.
       abgebrochen = true
     }
     // laden bewusst nicht in den Abhaengigkeiten, siehe Kommentar oberhalb
@@ -166,12 +219,17 @@ export function useAsync<T>(
   }, [...abhaengigkeiten, zaehler])
 
   const neuLaden = useCallback(() => {
-    // Ruling R102: Ein Durchlauf, der noch laeuft, bekommt keinen zweiten
-    // hinterher. Die Abbruchmarke im Effekt schuetzt nur vor der ueberholten
-    // ANTWORT; die zweite ANFRAGE ginge trotzdem hinaus. Die Wachen der Seiten
-    // (laedtNach) sehen die Phase 'laedt' nicht — diese hier sieht jeden
-    // Durchlauf.
-    if (laeuft.current) return
+    // Ruling R127: Ein Durchlauf, der noch laeuft, bekommt keinen zweiten
+    // hinterher — der Aufruf wird aber VORGEMERKT statt verworfen. Die
+    // Abbruchmarke im Effekt schuetzt nur vor der ueberholten ANTWORT; die
+    // zweite ANFRAGE ginge trotzdem hinaus, und die Wachen der Seiten
+    // (laedtNach) sehen die Phase 'laedt' gar nicht. Verwerfen kostete
+    // dagegen die Auffrischung nach einem geglueckten Schreibvorgang: Sie
+    // faellt oft genau dann an, wenn schon ein Nachladen laeuft.
+    if (laeuft.current) {
+      nachholen.current = true
+      return
+    }
     setZaehler((z) => z + 1)
   }, [])
 
