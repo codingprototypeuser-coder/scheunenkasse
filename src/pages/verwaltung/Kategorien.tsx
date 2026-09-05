@@ -176,6 +176,33 @@ export function Kategorien({ client }: { client: Kassenclient }) {
     })
   }
 
+  /**
+   * DAS FORMULAR SCHLIESSEN, mit allem, was zu ihm gehoert.
+   *
+   * Die beiden Wege hinaus — Escape ueber onSchliessen und der Knopf
+   * "Abbrechen" — taten dasselbe zweimal nebeneinander, und beide
+   * unvollstaendig: Der Speicherfehler ging mit, der Satz am Sortierfeld
+   * blieb stehen und wurde erst beim naechsten Oeffnen ueberschrieben. Auf
+   * dem Bildschirm sah man das nie, weil der Satz IM Dialog steht; die
+   * Aufraeumregel der Artikelmaske (formularfehlerZuruecksetzen dort) gilt
+   * hier trotzdem: Was zu einem abgebrochenen Vorgang gehoert, verschwindet
+   * mit ihm — und nicht erst, wenn der naechste es zufaellig wegraeumt.
+   *
+   * WARUM DER SPEICHERFEHLER MITGEHT (Ruling R30): Ohne diese Zeile spraenge
+   * der Kasten aus dem Dialog auf die Seite und bliebe dort stehen. Das Netz
+   * aus R30 nimmt das nicht ab: Wird wider das Veto des Dialogs geschlossen,
+   * trifft der Fehler erst NACH diesem Aufruf ein.
+   *
+   * NICHT auf dem Erfolgsweg von speichern(): Dort sind beide Saetze schon
+   * null — der Sortierfehler zwingend, sonst waere gar nicht abgeschickt
+   * worden —, und ein Abschluss ist kein Abbruch.
+   */
+  function schliesseFormular() {
+    setSpeicherFehler(null)
+    setSortierFehler(null)
+    setEntwurf(null)
+  }
+
   function frageVorLoeschen(k: Kategorie) {
     if (beschaeftigt) return
 
@@ -424,15 +451,9 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         // nicht mehr gibt. Fuer diesen Fall faengt der Fehlerkasten oben auf
         // der Seite den Satz auf.
         schliessbar={!speichert}
-        onSchliessen={() => {
-          // Der Fehlersatz gehoert zum abgebrochenen Vorgang und verschwindet
-          // mit ihm. Ohne diese Zeile spraenge der Kasten aus dem Dialog auf
-          // die Seite und blieb dort stehen. Das Netz aus Ruling R30 nimmt
-          // das nicht: Wird wider das Veto geschlossen, trifft der Fehler
-          // erst NACH diesem Aufruf ein.
-          setSpeicherFehler(null)
-          setEntwurf(null)
-        }}
+        // Beide Wege hinaus rufen DIESELBE Funktion; was beim Schliessen zu
+        // raeumen ist, steht dort an einer Stelle (samt Begruendung).
+        onSchliessen={schliesseFormular}
       >
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
@@ -509,14 +530,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
-              <Knopf
-                type="button"
-                disabled={speichert}
-                onClick={() => {
-                  setSpeicherFehler(null)
-                  setEntwurf(null)
-                }}
-              >
+              <Knopf type="button" disabled={speichert} onClick={schliesseFormular}>
                 Abbrechen
               </Knopf>
             </div>

@@ -519,6 +519,37 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
     expect(feld.getAttribute('aria-invalid')).toBe('false')
     expect(feld.getAttribute('aria-describedby')).toBeNull()
   })
+
+  it('traegt keinen Satz aus dem abgebrochenen Formular ins naechste', async () => {
+    // DER SATZ GEHOERT ZUM VORGANG und verschwindet mit ihm — dieselbe Regel,
+    // nach der schliesseFormular() auch den Speicherfehler raeumt und nach der
+    // die Artikelmaske ihre sieben Feldfehler gemeinsam zuruecksetzt
+    // (formularfehlerZuruecksetzen). Was hier gemessen wird, ist die
+    // ZUSICHERUNG dahinter: Im frisch geoeffneten Formular steht nichts mehr
+    // vom vorigen, und "Speichern" ist nicht ueber einen unsichtbaren
+    // Sortierfehler gesperrt.
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+
+    const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '1e2' } })
+    fireEvent.blur(feld)
+    await screen.findByRole('alert')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategorie anlegen' }))
+    await screen.findByLabelText('Sortierung')
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((screen.getByLabelText('Sortierung') as HTMLInputElement).value).toBe('0')
+    // Und der Knopf ist frei, sobald eine Bezeichnung dasteht: Ein
+    // stehengebliebener Sortierfehler sperrte ihn, ohne dass irgendwo stuende,
+    // warum.
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
+    expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(false)
+  })
 })
 
 describe('Kategorien — was nach dem Erfolg passiert', () => {
