@@ -52,7 +52,10 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
  * Nachladen geht wie bisher auf 'fehler' mit daten null: Ein Fehlerkasten
  * ueber einer veralteten Liste waere auf den Verwalterseiten irrefuehrender
  * als der Fehlerkasten allein, weil niemand mehr saehe, welchen Stand die
- * Zeilen darunter haben.
+ * Zeilen darunter haben. Die eine Ausnahme traegt Ruling R131 und steht am
+ * Fehlerzweig unten: Ist im Augenblick des Fehlers schon ein Nachholen
+ * vorgemerkt, geht der Zustand gleich auf 'laedt' — der Fehlerkasten stuende
+ * sonst einen Stapel lang fuer eine Stoerung, die gerade wiederholt wird.
  *
  * `neuLaden()` WAEHREND EINES LAUFENDEN DURCHLAUFS WIRD NACHGEHOLT, NICHT
  * VERWORFEN (Ruling R127; ersetzt den Kern von R102). Es geht kein zweiter
@@ -60,6 +63,13 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
  * auch nicht weg: Er wird ueber die Referenz `nachholen` vorgemerkt und nach
  * der Ankunft des laufenden Durchlaufs eingeloest, bei Erfolg wie bei Fehler.
  * Mehrere Aufrufe im selben Fenster fallen dabei zu EINEM Nachholen zusammen.
+ *
+ * `laedtNach` WIRD SYNCHRON GESETZT UND NICHT ERST IM EFFEKT (Ruling R130).
+ * Die Marke faellt in demselben Stapel wie der Zaehler — in `neuLaden` und im
+ * Erfolgszweig, wo ein vorgemerktes Nachholen sie durchreicht. Lag dazwischen
+ * ein Commit, war die Maske darin als untaetig gemeldet, obwohl der naechste
+ * Durchlauf schon angestossen war; die ausgeschriebene Begruendung samt dem
+ * Weg, auf dem das erreichbar ist, steht an den beiden Stellen selbst.
  *
  * WARUM DIE WACHE HIER SITZT UND NICHT NUR AUF DEN SEITEN: Die Wachen der
  * Seiten (`listeNeuLaden` in der Zaehlung, `beiNeuLaden` in der
@@ -168,12 +178,20 @@ export function useAsync<T>(
           // `neuLaden()` ginge sofort hinaus statt vorgemerkt zu werden.
           if (abgebrochen) return
           laeuft.current = false
-          setZustand({ phase: 'bereit', daten, fehler: null, laedtNach: false })
+          // RULING R130, zweite Stelle: `laedtNach` traegt hier den Stand der
+          // Vormerkung und nicht pauschal false. Ist ein Nachholen vorgemerkt,
+          // startet es im NAECHSTEN Stapel — mit `false` faellt die Marke
+          // dazwischen einen Commit lang, und in dem sieht jede Wache eine
+          // Maske, die angeblich nichts tut; es ist dasselbe Ein-Commit-
+          // Fenster wie in `neuLaden`, nur aus dem Nachholzweig heraus. So
+          // bleibt sie durchgehend wahr, bis das Nachholen selbst ankommt.
+          // Gelesen wird `nachholen.current` VOR dem Zuruecksetzen darunter.
+          setZustand({ phase: 'bereit', daten, fehler: null, laedtNach: nachholen.current })
           // Ruling R127: Das waehrend des Durchlaufs vorgemerkte Nachladen
           // wird jetzt eingeloest — genau einmal, gleich wie viele Aufrufe im
           // Fenster lagen. Beide Setter stehen im selben Mikrotask und damit
-          // im selben Stapel: Der Effekt sieht die Phase 'bereit' und meldet
-          // das Nachholen ueber `laedtNach`, die Liste bleibt stehen (R61).
+          // im selben Stapel: Die Phase bleibt 'bereit', die Liste steht
+          // (R61), und gemeldet ist der Vorgang ueber `laedtNach`.
           if (nachholen.current) {
             nachholen.current = false
             setZaehler((z) => z + 1)
@@ -183,22 +201,33 @@ export function useAsync<T>(
           // Reihenfolge wie im Erfolgszweig, aus demselben Grund.
           if (abgebrochen) return
           laeuft.current = false
+          // Ruling R127 gilt fuer die Ankunft, nicht fuer den Erfolg: Auch ein
+          // gescheiterter Durchlauf loest das vorgemerkte Nachladen ein —
+          // sonst ginge eine Auffrischung, die nach einem Schreibvorgang
+          // faellig war, ausgerechnet an einer Stoerung verloren.
+          //
+          // RULING R131: Dann aber OHNE Umweg ueber 'fehler'. Vorher wurde
+          // erst der Fehlerzustand committet und im naechsten Stapel 'laedt' —
+          // der Ladefehler-Kasten mit role="alert" stand einen Stapel lang im
+          // Baum, und ein Screenreader sagte eine Stoerung an, die gerade
+          // schon wiederholt wird. LAEDT ist hier der richtige Stand und kein
+          // Notbehelf: Es ist derselbe, den ein `neuLaden()` aus 'fehler'
+          // heraus setzt ("faengt nach einem Fehler wieder bei laedt an"), und
+          // auch derselbe, den ein GESCHEITERTES Nachladen erreicht haette —
+          // dessen Phase waere ohnehin 'fehler' mit daten null gewesen, also
+          // ohne Liste, die hier stehen bleiben koennte (Ruling R61).
+          if (nachholen.current) {
+            nachholen.current = false
+            setZustand(LAEDT)
+            setZaehler((z) => z + 1)
+            return
+          }
           setZustand({
             phase: 'fehler',
             daten: null,
             fehler: zuAppError(fehler),
             laedtNach: false,
           })
-          // Ruling R127 gilt fuer die Ankunft, nicht fuer den Erfolg: Auch ein
-          // gescheiterter Durchlauf loest das vorgemerkte Nachladen ein. Der
-          // Fehlerkasten steht dann einen Stapel lang und weicht dem naechsten
-          // Versuch — sonst ginge eine Auffrischung, die nach einem
-          // Schreibvorgang faellig war, ausgerechnet an einer Stoerung
-          // verloren.
-          if (nachholen.current) {
-            nachholen.current = false
-            setZaehler((z) => z + 1)
-          }
         },
       )
 
@@ -230,6 +259,23 @@ export function useAsync<T>(
       nachholen.current = true
       return
     }
+    // RULING R130: `laedtNach` faellt SYNCHRON mit dem Zaehler und nicht erst
+    // im Effekt. Vorher lag zwischen beidem ein ganzer Commit: Nach einem
+    // geglueckten Speichern rendert die Artikelmaske EINEN Commit mit Dialog
+    // zu, `beschaeftigt` false, Zaehler+1 — und `laedtNach` noch false. In der
+    // passiven Spuelung genau dieses Commits gibt der Dialog den Fokus auf den
+    // Zeilenknopf zurueck (Ruling R14 in src/components/Dialog.tsx), und wer
+    // die Eingabetaste haelt, trifft mit der Wiederholung diesen Knopf: Seine
+    // Wache liest `arbeitet` als false und oeffnet das Formular aus der ALTEN
+    // Zeile. Gemessen waren rund 3 ms Fenster, auf main 87 ms.
+    //
+    // Aktualisierungsfunktion und nur in der Phase 'bereit': `zustand` hier im
+    // Rumpf zu lesen zwaenge ihn in die Abhaengigkeiten dieses useCallback,
+    // und in 'laedt'/'fehler' bleibt `laedtNach` false, weil die Phase dort
+    // schon alles sagt (Ruling R61). Der Effekt setzt es gleich darauf noch
+    // einmal — das ist idempotent und bleibt als die Stelle, die auch einen
+    // Abhaengigkeitswechsel abdeckt.
+    setZustand((vorher) => (vorher.phase === 'bereit' ? { ...vorher, laedtNach: true } : vorher))
     setZaehler((z) => z + 1)
   }, [])
 

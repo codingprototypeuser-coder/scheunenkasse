@@ -54,6 +54,34 @@ const NETZFEHLER = new AppError('Keine Verbindung zum Server. Bitte die Netzverb
   status: 0,
 })
 
+/** Eine Zeile des Renderprotokolls: der Stand, den ein Rendern ausgegeben hat. */
+type Renderzeile = { phase: string; laedtNach: boolean }
+
+/**
+ * Rendert useAsync und schreibt JEDES Rendern als { phase, laedtNach } mit.
+ *
+ * WARUM DAS PROTOKOLL UND NICHT `result.current` (Rulings R130 und R131):
+ * `result.current` zeigt nur den LETZTEN Stand. Die Befunde, die diese Faelle
+ * messen, liegen aber in einem ZWISCHENstand — einem Commit, der sofort vom
+ * naechsten abgeloest wird. Ein Handler, den ein Tastendruck in genau diesem
+ * Commit ausloest, liest ihn trotzdem, und ein Screenreader sagt ihn an. Nach
+ * `result.current` zu fragen liefe an beidem still vorbei: Der Endstand
+ * stimmte auch vor der Behebung.
+ *
+ * Geschrieben wird im RUMPF des Hakens, nicht in einem Effekt: So steht die
+ * Zeile schon da, bevor der Effekt des Commits laeuft — und genau dessen
+ * Nachzuegler-Setzen ist es, das R130 aus dem Weg raeumt.
+ */
+function rendereMitProtokoll<T>(laden: () => Promise<T>) {
+  const protokoll: Renderzeile[] = []
+  const { result } = renderHook(() => {
+    const zustand = useAsync(laden, [])
+    protokoll.push({ phase: zustand.phase, laedtNach: zustand.laedtNach })
+    return zustand
+  })
+  return { result, protokoll }
+}
+
 describe('useAsync', () => {
   it('geht von laedt auf bereit, Daten stimmen', async () => {
     const { result } = renderHook(() => useAsync(() => Promise.resolve('hallo'), []))
@@ -290,7 +318,7 @@ describe('useAsync', () => {
       })
     })
 
-    const { result } = renderHook(() => useAsync(laden, []))
+    const { result, protokoll } = rendereMitProtokoll(laden)
     await waitFor(() => expect(result.current.phase).toBe('fehler'))
 
     await act(async () => {
@@ -302,10 +330,19 @@ describe('useAsync', () => {
     expect(laden).toHaveBeenCalledTimes(2)
 
     // Auch dieser Durchlauf scheitert — das Nachholen bleibt trotzdem faellig.
+    const ab = protokoll.length
     await act(async () => {
       ablehnen(NETZFEHLER)
     })
     await waitFor(() => expect(laden).toHaveBeenCalledTimes(3))
+
+    // RULING R131: und zwar OHNE einen Fehlerstapel dazwischen. Committete die
+    // Ankunft erst 'fehler' und im naechsten Stapel 'laedt', stuende der
+    // Ladefehler-Kasten mit role="alert" einen Stapel lang im Baum — ein
+    // Screenreader sagte eine Stoerung an, die gerade schon wiederholt wird.
+    // Der Endstand allein bewiese das nicht, er ist in beiden Fassungen
+    // derselbe; gemessen wird der Zwischenstand ueber das Protokoll.
+    expect(protokoll.slice(ab).filter((zeile) => zeile.phase === 'fehler')).toEqual([])
 
     await act(async () => {
       aufloesen('neu')
@@ -363,6 +400,99 @@ describe('useAsync', () => {
     await waitFor(() => expect(result.current.laedtNach).toBe(false))
     expect(result.current.daten).toBe('b')
     expect(laden).toHaveBeenCalledTimes(3)
+  })
+
+  // Ruling R130 (Befundklasse #1: still falsche Daten). `laedtNach` wurde
+  // bisher erst im EFFEKT gesetzt, also einen Commit nach `setZaehler`. Nach
+  // einem geglueckten Speichern in der Artikelmaske faellt alles in EINEN
+  // Commit — Dialog zu, `beschaeftigt` false, Zaehler+1 — und in dem stand
+  // `laedtNach` noch auf false. In der passiven Spuelung genau dieses Commits
+  // gibt der Dialog den Fokus auf den Zeilenknopf zurueck (Ruling R14), und
+  // jeder Handler, der jetzt feuert, liest `arbeitet` als false. Erreichbar
+  // ist das per Tastenwiederholung: "Speichern" ist im Dialog gesperrt, die
+  // Wiederholungen des gehaltenen Enter treffen nach dem Schliessen den
+  // Zeilenknopf — und das Formular ginge aus der ALTEN Zeile wieder auf.
+  //
+  // Die beiden Faelle darunter messen den Zwischenstand ueber das
+  // Renderprotokoll; die Begruendung dafuer steht an `rendereMitProtokoll`.
+  it('meldet ein Nachladen schon in dem Commit, der den Zaehler hochsetzt (Ruling R130)', async () => {
+    const { laden, loeseZweiten } = zweistufigerLader()
+
+    const { result, protokoll } = rendereMitProtokoll(laden)
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
+
+    const ab = protokoll.length
+    act(() => {
+      result.current.neuLaden()
+    })
+    const danach = protokoll.slice(ab)
+
+    // Ohne diese Zeile waere die naechste leer erfuellt, sobald `neuLaden`
+    // ueberhaupt kein Rendern mehr ausloeste.
+    expect(danach.length).toBeGreaterThan(0)
+    expect(danach).not.toContainEqual({ phase: 'bereit', laedtNach: false })
+    expect(danach[0]).toEqual({ phase: 'bereit', laedtNach: true })
+
+    // Und es bleibt ein Ladevorgang wie zuvor: Die neue Antwort kommt an.
+    loeseZweiten('neu')
+    await waitFor(() => expect(result.current.daten).toBe('neu'))
+    expect(result.current.laedtNach).toBe(false)
+  })
+
+  it('haelt laedtNach durchgehend wahr, bis ein vorgemerktes Nachholen angekommen ist (Ruling R130)', async () => {
+    // Die zweite Stelle desselben Befundes: der Nachholzweig aus R127. Setzte
+    // die Ankunft `laedtNach` auf false, waehrend ihr eigenes Nachholen schon
+    // vorgemerkt ist, faellt die Marke einen Commit lang — und in dem sieht
+    // jede Wache eine Maske, die angeblich nichts tut.
+    //
+    // Die beiden Antworten entstehen VORAB und nicht im Rumpf von `laden`:
+    // useAsync ruft `laden` erst in einem Mikrotask, ein dort angelegter
+    // Aufloeser waere zum Zeitpunkt des Aufrufs noch die leere Vorbelegung
+    // (siehe der Kopfkommentar von `zweistufigerLader`).
+    let loeseZweiten: (wert: string) => void = () => {}
+    let loeseDritten: (wert: string) => void = () => {}
+    const zweiteAntwort = new Promise<string>((res) => {
+      loeseZweiten = res
+    })
+    const dritteAntwort = new Promise<string>((res) => {
+      loeseDritten = res
+    })
+    let aufrufe = 0
+    const laden = (): Promise<string> => {
+      aufrufe += 1
+      if (aufrufe === 1) return Promise.resolve('alt')
+      return aufrufe === 2 ? zweiteAntwort : dritteAntwort
+    }
+
+    const { result, protokoll } = rendereMitProtokoll(laden)
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
+
+    const ab = protokoll.length
+    await act(async () => {
+      result.current.neuLaden()
+    })
+    await waitFor(() => expect(aufrufe).toBe(2))
+
+    // Dieser Aufruf wird vorgemerkt, es geht kein zweiter Durchlauf hinaus.
+    await act(async () => {
+      result.current.neuLaden()
+    })
+    expect(aufrufe).toBe(2)
+
+    // Die Ankunft loest das Nachholen ein — und darf die Marke dabei nicht
+    // zwischendurch fallen lassen.
+    await act(async () => {
+      loeseZweiten('mittendrin')
+    })
+    await waitFor(() => expect(aufrufe).toBe(3))
+    expect(protokoll.slice(ab).filter((zeile) => !zeile.laedtNach)).toEqual([])
+
+    // Erst das Nachholen selbst nimmt sie zurueck.
+    await act(async () => {
+      loeseDritten('neu')
+    })
+    await waitFor(() => expect(result.current.laedtNach).toBe(false))
+    expect(result.current.daten).toBe('neu')
   })
 
   // Ruling R61. Die drei Faelle darunter messen denselben Mechanismus aus drei
