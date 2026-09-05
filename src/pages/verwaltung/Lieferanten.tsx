@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -48,17 +48,61 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
   const [loeschFehler, setLoeschFehler] = useState<string | null>(null)
   const [loescht, setLoescht] = useState(false)
 
+  /**
+   * Laeuft gerade ein Schreibvorgang? Befund N4, Rulings R63/R72 — die
+   * Begruendung steht ausgeschrieben in Kategorien.tsx: Uebergeht ein Browser
+   * das Veto des Dialogs, steht die Liste offen da, waehrend der Aufruf noch
+   * laeuft, und das spaete Ergebnis des ersten Formulars landet im zweiten.
+   * Die drei Knopfarten tragen deshalb `aria-busy` und ihre Handler eine
+   * Wache; gesperrt wird nichts, damit der geklickte Knopf seinen Fokus
+   * behaelt (Ruling R14).
+   */
+  const beschaeftigt = speichert || loescht
+
+  /**
+   * Die Oeffnungskennung (Ruling R79), wie in Kategorien.tsx: ein Zaehler je
+   * geoeffnetem Formular, den speichern() beim Absenden festhaelt. Nicht die
+   * Kennung des Lieferanten — ein NEUER Entwurf hat gar keine (Ruling R5).
+   */
+  const oeffnungRef = useRef(0)
+
+  /**
+   * Gehoert das Ergebnis eines Aufrufs noch zu dem Formular, aus dem er
+   * abgeschickt wurde? Weicht die Kennung ab, wird das Ergebnis verworfen —
+   * kein setEntwurf, kein Fehlersatz, kein neuLaden. Wie in Kategorien.tsx
+   * ist der Vergleich hier reines Netz: oeffneAendern ist synchron, die
+   * Wachen decken jeden Weg ab, den die Oberflaeche kennt.
+   */
+  function gehoertNochZumFormular(oeffnung: number): boolean {
+    return oeffnung === oeffnungRef.current
+  }
+
+  /**
+   * Die Wache aus Ruling R63, dreimal dieselbe und bewusst still: Der
+   * Zustand, den sie abfaengt, ist auf dem Bildschirm angesagt (aria-busy an
+   * allen drei Knopfarten).
+   */
   function oeffneAnlegen() {
+    if (beschaeftigt) return
+
     setSpeicherFehler(null)
+    oeffnungRef.current += 1
     setEntwurf(NEUER_ENTWURF)
   }
 
   function oeffneAendern(l: Lieferant) {
+    if (beschaeftigt) return
+
     setSpeicherFehler(null)
+    oeffnungRef.current += 1
     setEntwurf({ id: l.id, name: l.name, kontakt: l.kontakt ?? '', aktiv: l.aktiv })
   }
 
   function frageVorLoeschen(l: Lieferant) {
+    if (beschaeftigt) return
+
+    // KEINE neue Oeffnungskennung: Die Rueckfrage ist kein Formular und
+    // traegt keinen Entwurf.
     setLoeschFehler(null)
     setLoeschKandidat(l)
   }
@@ -76,6 +120,8 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
     setSpeicherFehler(null)
     setSpeichert(true)
+    // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN.
+    const oeffnung = oeffnungRef.current
     try {
       await speichereLieferant(client, {
         // Beim Anlegen darf der Schluessel `id` gar nicht erst im Objekt
@@ -90,15 +136,20 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         kontakt: kontakt === '' ? null : kontakt,
         aktiv: entwurf.aktiv,
       })
+      if (!gehoertNochZumFormular(oeffnung)) return
       setEntwurf(null)
       // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
       // hier von Hand nachgepflegt zu werden.
       zustand.neuLaden()
     } catch (fehler) {
+      if (!gehoertNochZumFormular(oeffnung)) return
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden.
       setSpeicherFehler(zuAppError(fehler).message)
     } finally {
+      // Ausserhalb des Vergleichs: `speichert` gehoert zum AUFRUF und nicht
+      // zum Formular. Bliebe die Marke stehen, waere die Maske dauerhaft als
+      // beschaeftigt gemeldet und ihre Wachen sperrten sie fuer immer aus.
       setSpeichert(false)
     }
   }
@@ -108,6 +159,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
     setLoeschFehler(null)
     setLoescht(true)
+    // KEIN Vergleich der Oeffnungskennung, wie in Kategorien.tsx begruendet:
+    // Dieser Handler fasst das Formular nicht an, und sein Fehlersatz steht
+    // neben der Liste. Ihn zu verwerfen waere stilles Scheitern.
     try {
       await loescheLieferant(client, loeschKandidat.id)
       setLoeschKandidat(null)
@@ -126,7 +180,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Lieferanten</h2>
-        <Knopf betonung="haupt" onClick={oeffneAnlegen}>
+        {/* Ruling R63/R72: beschaeftigt statt gesperrt, `|| undefined` wie
+            ueberall — kein dauerhaftes aria-busy="false". */}
+        <Knopf betonung="haupt" aria-busy={beschaeftigt || undefined} onClick={oeffneAnlegen}>
           Neu
         </Knopf>
       </div>
@@ -190,7 +246,11 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         <Hinweis
           titel="Noch kein Lieferant angelegt"
           aktionen={
-            <Knopf betonung="haupt" onClick={oeffneAnlegen}>
+            <Knopf
+              betonung="haupt"
+              aria-busy={beschaeftigt || undefined}
+              onClick={oeffneAnlegen}
+            >
               Lieferant anlegen
             </Knopf>
           }
@@ -236,10 +296,21 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                         denselben Knopf "Bearbeiten" haette — am Bildschirm
                         unterscheidet die Zeile sie, fuer einen Screenreader
                         und fuer einen Test nichts. */}
-                    <Knopf aria-label={`${l.name} bearbeiten`} onClick={() => oeffneAendern(l)}>
+                    {/* Ruling R63: ALLE Zeilen zugleich tragen die Marke,
+                        damit die Liste als Ganzes als beschaeftigt gemeldet
+                        wird. */}
+                    <Knopf
+                      aria-label={`${l.name} bearbeiten`}
+                      aria-busy={beschaeftigt || undefined}
+                      onClick={() => oeffneAendern(l)}
+                    >
                       Bearbeiten
                     </Knopf>
-                    <Knopf aria-label={`${l.name} löschen`} onClick={() => frageVorLoeschen(l)}>
+                    <Knopf
+                      aria-label={`${l.name} löschen`}
+                      aria-busy={beschaeftigt || undefined}
+                      onClick={() => frageVorLoeschen(l)}
+                    >
                       Löschen
                     </Knopf>
                   </div>

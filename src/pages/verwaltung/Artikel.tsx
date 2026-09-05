@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
@@ -424,13 +424,48 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * Ein leeres Auswahlfeld waere die schlechtere Antwort — es liesse sich
    * ausfuellen und scheiterte erst beim Speichern an einem Fremdschluessel.
    *
-   * `!beschaeftigt` und `!oeffnet` gehoeren dazu (Ruling R35): Hat ein
-   * Browser das Veto uebergangen, waehrend noch geschrieben wurde, waere
-   * "Neu" sofort wieder bedienbar — und der verspaetete Fehlersatz spraeche
-   * dann im NEUEN Formular ueber den ALTEN Artikel.
+   * `beschaeftigt` UND `oeffnet` STEHEN SEIT RULING R72 NICHT MEHR HIER.
+   * Sie sind der Grund fuer den Schutz aus Ruling R35 — hat ein Browser das
+   * Veto uebergangen, waehrend noch geschrieben wurde, ist "Neu" sofort
+   * wieder anklickbar, und der verspaetete Fehlersatz spraeche dann im NEUEN
+   * Formular ueber den ALTEN Artikel —, aber sie sind KEIN struktureller
+   * Grund, sondern ein voruebergehender. Ein Knopf, der waehrend eines
+   * Speicherns `disabled` wird, verliert im Browser im selben Zug den Fokus
+   * (Focus-Fixup), und zwar genau den, den ihm der Dialog beim Schliessen
+   * gerade zurueckgegeben hat (Ruling R14). Sie tragen deshalb `aria-busy`
+   * (siehe `arbeitet` unten) und werden von der Wache in oeffneAnlegen
+   * abgefangen — dasselbe Muster wie an den Bearbeiten-Knoepfen (R46).
    */
-  const kannAnlegen =
-    zustand.phase === 'bereit' && !ohneKategorie && !beschaeftigt && !oeffnet
+  const kannAnlegen = zustand.phase === 'bereit' && !ohneKategorie
+
+  /**
+   * Laeuft gerade etwas, das ein zweites Formular nicht vertraegt? Ruling
+   * R63/R72: Solange das stimmt, tragen "Neu" und alle Bearbeiten-Knoepfe
+   * `aria-busy` und ihre Handler eine Wache — gesperrt wird nichts, damit der
+   * geklickte Knopf seinen Fokus behaelt.
+   */
+  const arbeitet = beschaeftigt || oeffnet
+
+  /**
+   * DIE OEFFNUNGSKENNUNG (Ruling R79) — das Netz hinter den Wachen.
+   *
+   * Ein Zaehler, der bei JEDEM Oeffnen eines Formulars hochgeht.
+   * speichern() und loeschen() halten seinen Stand beim Absenden fest und
+   * vergleichen ihn, wenn die Antwort da ist; weicht er ab, gehoert das
+   * Formular inzwischen einem anderen Artikel, und das Ergebnis wird
+   * verworfen.
+   *
+   * WARUM NICHT DIE ARTIKELKENNUNG: Sie taugt dafuer nicht. Beim Anlegen
+   * entsteht sie zwar hier beim Oeffnen, in der Kategorien- und der
+   * Lieferantenmaske aber gar nicht (Ruling R5: der Schluessel darf beim
+   * Anlegen nicht mitgehen) — und zweimal dasselbe Formular zu oeffnen
+   * ergaebe zweimal dieselbe Kennung. Gezaehlt wird deshalb das OEFFNEN.
+   *
+   * Eine Referenz und kein Zustand: Der Wert steuert keine Anzeige, er wird
+   * ausschliesslich in Ereignisbehandlungen gelesen und geschrieben. Ihn beim
+   * Rendern zu lesen waere genau das, wovor die Regel react(refs) warnt.
+   */
+  const oeffnungRef = useRef(0)
 
   function fehlerZuruecksetzen() {
     setSpeicherFehler(null)
@@ -458,6 +493,16 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * sind, bis sie doppelt in der Liste stehen.
    */
   function oeffneAnlegen() {
+    // DIE WACHE AUS RULING R72, das Gegenstueck zu der in oeffneAendern:
+    // "Neu" traegt waehrend `arbeitet` nur noch aria-busy und bleibt
+    // bedienbar, damit er seinen Fokus behaelt (Ruling R14). Folgenlos bleibt
+    // ein Klick deshalb hier. Ein stiller Rueckweg ist das NICHT: Der
+    // Zustand, den die Wache abfaengt, ist auf dem Bildschirm angesagt —
+    // aria-busy an diesem Knopf und an allen Bearbeiten-Knoepfen —, und was
+    // der Klick ausloesen wollte, wuerde das laufende Ergebnis gleich wieder
+    // wegraeumen.
+    if (arbeitet) return
+
     const ersteKategorie = kategorien[0]
     // Unerreichbar, solange beide Knoepfe an kannAnlegen haengen — die
     // Wache steht trotzdem, weil sie die Vorbelegung von kategorieId liefert
@@ -467,6 +512,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     if (ersteKategorie === undefined) return
 
     fehlerZuruecksetzen()
+    oeffnungRef.current += 1
     setEntwurf({
       id: crypto.randomUUID(),
       original: null,
@@ -509,11 +555,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // Artikel im Formular landet — die Verwalterin bearbeitete den falschen,
     // ohne dass irgendetwas scheiterte.
     //
+    // SEIT RULING R63 FRAGT SIE NACH BEIDEM (`arbeitet` = beschaeftigt ||
+    // oeffnet) und nicht mehr nur nach `oeffnet`. Das war Befund N4: Waehrend
+    // ein Speichern lief, liess sich hier ein zweites Formular oeffnen — und
+    // das spaete Ergebnis des ersten landete darin. Bei Erfolg raeumte
+    // formularZuruecksetzen die frischen Eingaben weg, bei Fehler stand der
+    // Satz ueber dem falschen Artikel.
+    //
     // Ein stiller Rueckweg ist das NICHT: Der Zustand, den die Wache
     // abfaengt, ist auf dem Bildschirm angesagt (aria-busy an allen
-    // Bearbeiten-Knoepfen, „Neu" sichtbar gesperrt), und was der Klick
-    // ausloesen wollte, laeuft in diesem Moment bereits.
-    if (oeffnet) return
+    // Bearbeiten-Knoepfen und an „Neu"), und was der Klick ausloesen wollte,
+    // laeuft in diesem Moment bereits.
+    if (arbeitet) return
 
     fehlerZuruecksetzen()
     setOeffnet(true)
@@ -523,6 +576,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
       const einstand =
         zustand.phase === 'bereit' ? (zustand.daten.einkaufspreise.get(a.id) ?? null) : null
 
+      // Die neue Oeffnungskennung entsteht HIER und nicht oben vor dem
+      // Ladevorgang (Ruling R79): Gezaehlt wird das Formular, das gleich
+      // dasteht. Waere sie schon beim Klick hochgegangen, verwuerfe der
+      // Vergleich in speichern() ein Ergebnis, dessen Formular noch
+      // unveraendert offen ist — der Ladevorgang kann ja auch scheitern.
+      oeffnungRef.current += 1
       setEntwurf({
         id: a.id,
         original: a,
@@ -684,6 +743,26 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setLoeschKandidat(entwurf.original)
   }
 
+  /**
+   * Gehoert das Ergebnis eines Aufrufs noch zu dem Formular, aus dem er
+   * abgeschickt wurde? Ruling R79.
+   *
+   * Der Weg, den die Wachen NICHT abdecken: oeffneAendern laedt erst die
+   * Preishistorie, und waehrend dieses Ladens darf gespeichert werden —
+   * "Speichern" haengt an `beschaeftigt` und nicht an `oeffnet`. Trifft Bs
+   * Historie ein, waehrend As Speichern noch fliegt, steht Bs Entwurf im
+   * Formular, und As Antwort kommt hinterher.
+   *
+   * Weicht die Kennung ab, wird das Ergebnis VERWORFEN: kein
+   * formularZuruecksetzen (es raeumte Bs Eingaben weg), kein Fehlersatz (er
+   * spraeche ueber As Artikel und stuende ueber Bs Formular) und kein
+   * neuLaden. Verloren geht dadurch nichts, was jemand braucht: As Erfolg
+   * steht in der Datenbank und wird beim naechsten Nachladen sichtbar.
+   */
+  function gehoertNochZumFormular(oeffnung: number): boolean {
+    return oeffnung === oeffnungRef.current
+  }
+
   async function speichern(ereignis: FormEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
@@ -722,6 +801,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setSpeicherFehler(null)
     setLoeschFehler(null)
     setSpeichert(true)
+    // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN. Beide Zweige
+    // unten vergleichen ihn mit dem aktuellen — siehe gehoertNochZumFormular.
+    const oeffnung = oeffnungRef.current
     try {
       // Der VOLLSTAENDIGE Satz, nie eine Teilmenge — siehe den Kopfkommentar
       // von speichereArtikel.
@@ -752,6 +834,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         aktiv: entwurf.aktiv,
         preisCent: preis.cent,
       })
+      if (!gehoertNochZumFormular(oeffnung)) return
       formularZuruecksetzen()
       // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
       // hier von Hand nachgepflegt zu werden. Das ist auch der Grund, warum
@@ -759,11 +842,16 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // Preis steht nach dem Neuladen in der Zeile.
       zustand.neuLaden()
     } catch (fehler) {
+      if (!gehoertNochZumFormular(oeffnung)) return
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden. Und die Kennung bleibt dieselbe, also
       // trifft ein zweiter Versuch denselben Artikel.
       setSpeicherFehler(zuAppError(fehler).message)
     } finally {
+      // Steht ausserhalb des Vergleichs, und das mit Absicht: `speichert`
+      // gehoert zum AUFRUF und nicht zum Formular. Bliebe die Marke stehen,
+      // waere die Maske dauerhaft als beschaeftigt gemeldet und ihre Wachen
+      // sperrten sie fuer immer aus.
       setSpeichert(false)
     }
   }
@@ -773,20 +861,32 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
     setLoeschFehler(null)
     setLoescht(true)
+    // Ruling R79, wie in speichern(): Beide Zweige unten fassen das FORMULAR
+    // an — der eine raeumt es weg, der andere stellt einen Satz hinein. Sie
+    // duerfen das nur, solange es noch dasselbe ist.
+    const oeffnung = oeffnungRef.current
     try {
       await loescheArtikel(client, loeschKandidat.id)
-      setLoeschKandidat(null)
+      if (!gehoertNochZumFormular(oeffnung)) return
       formularZuruecksetzen()
       zustand.neuLaden()
     } catch (fehler) {
-      // Die Rueckfrage schliesst, das FORMULAR bleibt offen: Der Satz zu
-      // SK072 nennt die Alternative ("... kann nicht geloescht, aber
-      // deaktiviert werden"), und das Feld dafuer ist das Kaestchen "Aktiv"
-      // ein paar Zeilen darunter. Ihn neben die Liste zu stellen hiesse, die
-      // Verwalterin nach dem Lesen erst wieder ins Formular zu schicken.
-      setLoeschKandidat(null)
+      if (!gehoertNochZumFormular(oeffnung)) return
+      // Das FORMULAR bleibt offen (die Rueckfrage schliesst unten im
+      // finally): Der Satz zu SK072 nennt die Alternative ("... kann nicht
+      // geloescht, aber deaktiviert werden"), und das Feld dafuer ist das
+      // Kaestchen "Aktiv" ein paar Zeilen darunter. Ihn neben die Liste zu
+      // stellen hiesse, die Verwalterin nach dem Lesen erst wieder ins
+      // Formular zu schicken.
       setLoeschFehler(zuAppError(fehler).message)
     } finally {
+      // BEIDES ausserhalb des Vergleichs: Die Rueckfrage und die Marke
+      // gehoeren zum AUFRUF und nicht zum Formular. Bliebe die Rueckfrage
+      // stehen, haette die Verwalterin einen Dialog vor sich, dessen Vorgang
+      // laengst entschieden ist; bliebe die Marke stehen, waere die Maske
+      // dauerhaft als beschaeftigt gemeldet und ihre Wachen sperrten sie fuer
+      // immer aus.
+      setLoeschKandidat(null)
       setLoescht(false)
     }
   }
@@ -795,7 +895,16 @@ export function Artikel({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Artikel</h2>
-        <Knopf betonung="haupt" disabled={!kannAnlegen} onClick={oeffneAnlegen}>
+        {/* Ruling R72: `disabled` NUR aus strukturellen Gruenden (siehe
+            kannAnlegen), fuer die voruebergehenden Zustaende dagegen
+            aria-busy und die Wache in oeffneAnlegen. `|| undefined`, damit
+            nicht dauerhaft aria-busy="false" im Baum steht. */}
+        <Knopf
+          betonung="haupt"
+          disabled={!kannAnlegen}
+          aria-busy={arbeitet || undefined}
+          onClick={oeffneAnlegen}
+        >
           Neu
         </Knopf>
       </div>
@@ -870,7 +979,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
         <Hinweis
           titel="Noch kein Artikel angelegt"
           aktionen={
-            <Knopf betonung="haupt" disabled={!kannAnlegen} onClick={oeffneAnlegen}>
+            <Knopf
+              betonung="haupt"
+              disabled={!kannAnlegen}
+              aria-busy={arbeitet || undefined}
+              onClick={oeffneAnlegen}
+            >
               Artikel anlegen
             </Knopf>
           }
@@ -949,6 +1063,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
                     // Antworten, welcher Artikel im Formular landet. Er steht
                     // nur woanders: als Wache in oeffneAendern.
                     //
+                    // `arbeitet` und nicht bloss `oeffnet` (Ruling R63,
+                    // Befund N4): Auch waehrend eines Speicherns oder
+                    // Loeschens darf hier kein zweites Formular aufgehen,
+                    // sonst landet das spaete Ergebnis des ersten darin.
+                    //
                     // `disabled` waere hier der Griff daneben, und zwar am
                     // GEKLICKTEN Knopf: Sperrt der Browser ihn, nimmt er ihm
                     // im selben Zug den Fokus (Focus-Fixup) — bevor der
@@ -960,10 +1079,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
                     // ALLE Zeilen zugleich tragen die Marke, damit die Liste
                     // als Ganzes als beschaeftigt gemeldet wird.
                     //
-                    // `|| undefined` statt schlicht `oeffnet`: Sonst stuende
-                    // an jeder Zeile dauerhaft aria-busy="false" — gueltig,
-                    // aber Laerm im Baum der Barrierefreiheit.
-                    aria-busy={oeffnet || undefined}
+                    // `|| undefined` statt schlicht `arbeitet`: Sonst
+                    // stuende an jeder Zeile dauerhaft aria-busy="false" —
+                    // gueltig, aber Laerm im Baum der Barrierefreiheit.
+                    aria-busy={arbeitet || undefined}
                     onClick={() => void oeffneAendern(a)}
                   >
                     Bearbeiten

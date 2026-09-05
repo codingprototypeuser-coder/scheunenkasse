@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -83,15 +83,81 @@ export function Kategorien({ client }: { client: Kassenclient }) {
   const [loeschFehler, setLoeschFehler] = useState<string | null>(null)
   const [loescht, setLoescht] = useState(false)
 
+  /**
+   * Laeuft gerade ein Schreibvorgang? Befund N4, Ruling R63.
+   *
+   * DER BEFUND: Waehrend ein Speichern lief, waren "Neu", "Bearbeiten" und
+   * "Loeschen" der Liste unveraendert bedienbar. Ein Browser darf das Veto des
+   * Dialogs uebergehen (Close-Watcher: ein zweites Escape ohne
+   * Nutzeraktivierung dazwischen, siehe den Kopfkommentar von Dialog.tsx) —
+   * dann steht die Liste offen da, waehrend der Aufruf noch laeuft. Wer jetzt
+   * ein zweites Formular oeffnet, bekommt das spaete Ergebnis des ersten
+   * darin: bei Erfolg raeumt setEntwurf(null) die frischen Eingaben weg, bei
+   * Fehler steht der Satz des alten Vorgangs ueber dem neuen Formular.
+   *
+   * Gesperrt wird dafuer NICHTS (Ruling R46/R72): Ein Knopf, der waehrend
+   * eines Schreibvorgangs `disabled` wird, verliert im selben Zug den Fokus
+   * (Focus-Fixup) — genau den, den ihm der Dialog beim Schliessen gerade
+   * zurueckgegeben hat (Ruling R14). Die drei Knoepfe tragen `aria-busy`, und
+   * die Wache steht in ihren Handlern.
+   */
+  const beschaeftigt = speichert || loescht
+
+  /**
+   * DIE OEFFNUNGSKENNUNG (Ruling R79) — das Netz hinter den Wachen.
+   *
+   * Ein Zaehler, der bei JEDEM Oeffnen eines Formulars hochgeht; speichern()
+   * haelt seinen Stand beim Absenden fest und vergleicht ihn, wenn die
+   * Antwort da ist. Nicht die Kennung der Kategorie: Ein NEUER Entwurf hat
+   * gar keine (Ruling R5), und zweimal dieselbe Kategorie zu oeffnen ergaebe
+   * zweimal denselben Wert.
+   *
+   * Eine Referenz und kein Zustand: Der Wert steuert keine Anzeige und wird
+   * nur in Ereignisbehandlungen gelesen — ihn beim Rendern zu lesen waere
+   * genau das, wovor die Regel react(refs) warnt.
+   */
+  const oeffnungRef = useRef(0)
+
+  /**
+   * Gehoert das Ergebnis eines Aufrufs noch zu dem Formular, aus dem er
+   * abgeschickt wurde? Ruling R79.
+   *
+   * Weicht die Kennung ab, wird das Ergebnis VERWORFEN: kein setEntwurf, kein
+   * Fehlersatz, kein neuLaden. Verloren geht dabei nichts, was jemand
+   * braucht — der Erfolg steht in der Datenbank und wird beim naechsten
+   * Nachladen sichtbar.
+   *
+   * In dieser Maske ist der Vergleich reines NETZ: oeffneAendern ist synchron,
+   * die Wachen unten decken jeden Weg ab, den die Oberflaeche kennt. Er steht
+   * trotzdem, weil er den Weg deckt, den ein spaeterer Umbau aufmachen kann —
+   * in der Artikelmaske gibt es ihn heute schon (dort laedt das Oeffnen erst
+   * die Preishistorie).
+   */
+  function gehoertNochZumFormular(oeffnung: number): boolean {
+    return oeffnung === oeffnungRef.current
+  }
+
+  /**
+   * Die Wache aus Ruling R63, dreimal dieselbe: Der Zustand, den sie
+   * abfaengt, ist auf dem Bildschirm angesagt (aria-busy an allen drei
+   * Knopfarten), und was der Klick oeffnen wollte, wuerde das laufende
+   * Ergebnis gleich wieder ueberschreiben. Sie ist deshalb bewusst still.
+   */
   function oeffneAnlegen() {
+    if (beschaeftigt) return
+
     setSpeicherFehler(null)
     setSortierFehler(null)
+    oeffnungRef.current += 1
     setEntwurf(NEUER_ENTWURF)
   }
 
   function oeffneAendern(k: Kategorie) {
+    if (beschaeftigt) return
+
     setSpeicherFehler(null)
     setSortierFehler(null)
+    oeffnungRef.current += 1
     setEntwurf({
       id: k.id,
       bezeichnung: k.bezeichnung,
@@ -101,6 +167,11 @@ export function Kategorien({ client }: { client: Kassenclient }) {
   }
 
   function frageVorLoeschen(k: Kategorie) {
+    if (beschaeftigt) return
+
+    // KEINE neue Oeffnungskennung: Die Rueckfrage ist kein Formular, sie
+    // traegt keinen Entwurf. Gezaehlt wird, was ein Ergebnis ueberschreiben
+    // koennte.
     setLoeschFehler(null)
     setLoeschKandidat(k)
   }
@@ -124,6 +195,10 @@ export function Kategorien({ client }: { client: Kassenclient }) {
 
     setSpeicherFehler(null)
     setSpeichert(true)
+    // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN — beide Zweige
+    // unten fassen das Formular an und duerfen das nur, solange es dasselbe
+    // ist.
+    const oeffnung = oeffnungRef.current
     try {
       await speichereKategorie(client, {
         // Beim Anlegen darf der Schluessel `id` gar nicht erst im Objekt
@@ -134,15 +209,20 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         sortierung,
         aktiv: entwurf.aktiv,
       })
+      if (!gehoertNochZumFormular(oeffnung)) return
       setEntwurf(null)
       // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
       // hier von Hand nachgepflegt zu werden.
       zustand.neuLaden()
     } catch (fehler) {
+      if (!gehoertNochZumFormular(oeffnung)) return
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden.
       setSpeicherFehler(zuAppError(fehler).message)
     } finally {
+      // Ausserhalb des Vergleichs: `speichert` gehoert zum AUFRUF und nicht
+      // zum Formular. Bliebe die Marke stehen, waere die Maske dauerhaft als
+      // beschaeftigt gemeldet und ihre Wachen sperrten sie fuer immer aus.
       setSpeichert(false)
     }
   }
@@ -152,6 +232,14 @@ export function Kategorien({ client }: { client: Kassenclient }) {
 
     setLoeschFehler(null)
     setLoescht(true)
+    // KEIN Vergleich der Oeffnungskennung (Ruling R79 gilt hier nicht): Dieser
+    // Handler fasst das Formular gar nicht an. Sein Erfolg laedt nur die Liste
+    // neu, sein Fehlersatz steht NEBEN der Liste und nicht im Dialog — er ist
+    // auch dann noch wahr und verstaendlich, wenn inzwischen ein Formular
+    // offen steht, denn er nennt die geloeschte Kategorie. Ihn zu verwerfen
+    // waere genau das stille Scheitern, das CLAUDE.md verbietet: Die
+    // Verwalterin haette geloescht, es waere nichts passiert, und nichts
+    // spraeche ihr Widerspruch.
     try {
       await loescheKategorie(client, loeschKandidat.id)
       setLoeschKandidat(null)
@@ -170,7 +258,9 @@ export function Kategorien({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Kategorien</h2>
-        <Knopf betonung="haupt" onClick={oeffneAnlegen}>
+        {/* Ruling R63/R72: beschaeftigt statt gesperrt. `|| undefined`, damit
+            nicht dauerhaft aria-busy="false" im Baum steht. */}
+        <Knopf betonung="haupt" aria-busy={beschaeftigt || undefined} onClick={oeffneAnlegen}>
           Neu
         </Knopf>
       </div>
@@ -237,7 +327,11 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         <Hinweis
           titel="Noch keine Kategorie angelegt"
           aktionen={
-            <Knopf betonung="haupt" onClick={oeffneAnlegen}>
+            <Knopf
+              betonung="haupt"
+              aria-busy={beschaeftigt || undefined}
+              onClick={oeffneAnlegen}
+            >
               Kategorie anlegen
             </Knopf>
           }
@@ -282,11 +376,20 @@ export function Kategorien({ client }: { client: Kassenclient }) {
                         jede Zeile denselben Knopf "Bearbeiten" haette — am
                         Bildschirm unterscheidet die Zeile sie, fuer einen
                         Screenreader und fuer einen Test nichts. */}
-                    <Knopf aria-label={`${k.bezeichnung} bearbeiten`} onClick={() => oeffneAendern(k)}>
+                    {/* Ruling R63: ALLE Zeilen zugleich tragen die Marke,
+                        damit die Liste als Ganzes als beschaeftigt gemeldet
+                        wird — gesperrt ist keine, damit der geklickte Knopf
+                        seinen Fokus behaelt. */}
+                    <Knopf
+                      aria-label={`${k.bezeichnung} bearbeiten`}
+                      aria-busy={beschaeftigt || undefined}
+                      onClick={() => oeffneAendern(k)}
+                    >
                       Bearbeiten
                     </Knopf>
                     <Knopf
                       aria-label={`${k.bezeichnung} löschen`}
+                      aria-busy={beschaeftigt || undefined}
                       onClick={() => frageVorLoeschen(k)}
                     >
                       Löschen

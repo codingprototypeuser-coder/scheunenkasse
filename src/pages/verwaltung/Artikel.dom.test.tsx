@@ -1101,9 +1101,21 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
     fireEvent.click(zweiter)
     expect(ladePreishistorie).toHaveBeenCalledTimes(1)
 
-    // „Neu" darf gesperrt bleiben: Er ist nicht der Knopf, der den Dialog
-    // ausgeloest hat, also haengt an ihm keine Fokusrueckgabe.
-    expect(screen.getByRole('button', { name: 'Neu' }).hasAttribute('disabled')).toBe(true)
+    // UMGESTELLT MIT RULING R72: Frueher stand hier, „Neu" duerfe gesperrt
+    // bleiben, weil an ihm keine Fokusrueckgabe haengt. Das stimmt fuer
+    // DIESEN Ablauf und ist als Regel trotzdem falsch: Angelegt wird auch
+    // ueber „Neu", und dann ist er sehr wohl der ausloesende Knopf, dem der
+    // Dialog beim Schliessen den Fokus zurueckgibt (Ruling R14) — ein
+    // `disabled` im laufenden Vorgang naehme ihn ihm wieder. Er traegt
+    // deshalb dieselbe Marke wie die Bearbeiten-Knoepfe; `disabled` bleibt
+    // ihm allein fuer die strukturellen Gruende (keine Kategorie, Liste nicht
+    // bereit).
+    const neu = screen.getByRole('button', { name: 'Neu' })
+    expect(neu.getAttribute('aria-busy')).toBe('true')
+    expect(neu.hasAttribute('disabled')).toBe(false)
+    // Und folgenlos ist der Klick trotzdem — die Wache in oeffneAnlegen.
+    fireEvent.click(neu)
+    expect(screen.queryByLabelText('Bezeichnung')).toBeNull()
   })
 
   it('nimmt aria-busy wieder zurueck, wenn das Formular offen ist', async () => {
@@ -1442,5 +1454,171 @@ describe('Artikel — Loeschen', () => {
     // Das Formular bleibt offen: Die Alternative aus dem Satz ist das Feld
     // "Aktiv" direkt darin.
     expect(screen.getByLabelText('Aktiv')).toBeDefined()
+  })
+})
+
+describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63, R72 und R79)', () => {
+  /**
+   * DER BEFUND: Waehrend ein Speichern lief, trugen die Bearbeiten-Knoepfe nur
+   * `aria-busy={oeffnet}` — waehrend `beschaeftigt` also gar nichts —, und die
+   * Wache in oeffneAendern fragte ebenfalls nur nach `oeffnet`. Ein Browser
+   * darf das Veto des Dialogs uebergehen (Close-Watcher: ein zweites Escape
+   * ohne Nutzeraktivierung dazwischen, siehe Dialog.tsx:28-30); dann steht die
+   * Liste offen da, waehrend As Aufruf noch laeuft. Wer jetzt B oeffnet,
+   * bekommt As spaetes Ergebnis in Bs Formular: bei Erfolg raeumt
+   * formularZuruecksetzen Bs Eingaben weg, bei Fehler steht As Satz ueber Bs
+   * Formular.
+   *
+   * jsdom setzt die Sperrwirkung eines modalen Dialogs nicht um (siehe
+   * src/test/setupDom.ts). Die Liste hinter dem offenen Formular ist hier also
+   * anklickbar — genau wie im Browser, nachdem der Close-Watcher den Dialog
+   * weggeraeumt hat. Das macht die Wache ehrlich messbar.
+   */
+  async function speichereMitHaengendemAufruf() {
+    let aufloesen: (wert: { preisAngehaengt: boolean }) => void = () => undefined
+    vi.mocked(speichereArtikel).mockReturnValue(
+      new Promise((erfuellen) => {
+        aufloesen = erfuellen
+      }),
+    )
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    return { aufloesen: () => aufloesen({ preisAngehaengt: false }) }
+  }
+
+  it('meldet Bearbeiten und „Neu“ als beschaeftigt, ohne sie zu sperren', async () => {
+    await speichereMitHaengendemAufruf()
+
+    for (const name of ['Neu', 'Riesling 0,2 l bearbeiten']) {
+      const knopf = screen.getByRole('button', { name })
+      expect(knopf.getAttribute('aria-busy')).toBe('true')
+      // NICHT gesperrt (Ruling R72): Ein Knopf, der waehrend eines Speicherns
+      // `disabled` wird, verliert im Browser im selben Zug den Fokus
+      // (Focus-Fixup) — genau den, den Ruling R14 ihm gerade zurueckgegeben
+      // hat. „Neu" bleibt `disabled` nur aus strukturellen Gruenden: keine
+      // Kategorie, Liste nicht bereit.
+      expect(knopf.hasAttribute('disabled')).toBe(false)
+    }
+  })
+
+  it('laesst einen Klick auf Bearbeiten und „Neu“ folgenlos, solange gespeichert wird', async () => {
+    await speichereMitHaengendemAufruf()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' }))
+    // Kein zweiter Ladevorgang der Historie — die Wache in oeffneAendern
+    // faengt den Klick ab, noch bevor irgendetwas hinausgeht.
+    expect(ladePreishistorie).toHaveBeenCalledTimes(1)
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+  })
+
+  it('gibt die Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
+    // Die Gegenprobe: Ein aria-busy, das haengen bliebe, meldete einem
+    // Screenreader dauerhaft eine Arbeit, die laengst getan ist.
+    const { aufloesen } = await speichereMitHaengendemAufruf()
+
+    aufloesen()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    for (const name of ['Neu', 'Riesling 0,2 l bearbeiten']) {
+      expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false)
+    }
+  })
+
+  /**
+   * DER VERGLEICH DER OEFFNUNGSKENNUNG (Ruling R79) — das Sicherheitsnetz
+   * hinter der Wache.
+   *
+   * Erreichbar ist er hier ueber den einzigen Weg, den die Wache offen laesst,
+   * weil er zum Zeitpunkt des Klicks gar nichts Laufendes vorfindet:
+   * oeffneAendern LAEDT ERST DIE HISTORIE (async), und waehrend dieses Ladens
+   * darf gespeichert werden — „Speichern" haengt an `beschaeftigt`, nicht an
+   * `oeffnet`. Trifft die Historie von B ein, waehrend As Speichern noch
+   * fliegt, steht Bs Entwurf im Formular und As Ergebnis kommt hinterher.
+   *
+   * In der Kategorien- und der Lieferantenmaske gibt es diesen Weg nicht (ihr
+   * oeffneAendern ist synchron); dort deckt die Wache alles ab, und der
+   * Vergleich ist dort reines Netz.
+   */
+  async function bOeffnetWaehrendASpeichert() {
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    // Bs Historie haengt: Der Klick auf „Riesling bearbeiten" geht durch die
+    // Wache (nichts laeuft), das Formular von A bleibt solange stehen.
+    let loeseHistorieB: (staende: never[]) => void = () => undefined
+    vi.mocked(ladePreishistorie).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseHistorieB = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' }))
+    await waitFor(() => expect(ladePreishistorie).toHaveBeenCalledTimes(2))
+
+    // Jetzt As Speichern — es haelt die Oeffnungskennung von A fest.
+    let entscheide: {
+      aufloesen: (wert: { preisAngehaengt: boolean }) => void
+      ablehnen: (grund: unknown) => void
+    } = { aufloesen: () => undefined, ablehnen: () => undefined }
+    vi.mocked(speichereArtikel).mockReturnValue(
+      new Promise((aufloesen, ablehnen) => {
+        entscheide = { aufloesen, ablehnen }
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+
+    // Bs Formular kommt an — und mit ihm eine NEUE Oeffnungskennung.
+    loeseHistorieB([])
+    await waitFor(() =>
+      expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Riesling'),
+    )
+    return entscheide
+  }
+
+  it('verwirft den ERFOLG von A, wenn inzwischen Bs Formular offen steht', async () => {
+    const { aufloesen } = await bOeffnetWaehrendASpeichert()
+
+    aufloesen({ preisAngehaengt: false })
+    // Auf die Wirkung des aufgeloesten Versprechens warten: Ohne die Wartezeit
+    // maesse der Test den Zustand VOR dem Ergebnis und waere auch ohne den
+    // Vergleich gruen.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(
+        false,
+      ),
+    )
+
+    // Bs Entwurf ist unangetastet: kein formularZuruecksetzen.
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Riesling')
+    // Und kein neuLaden — die Liste gehoert jetzt zu Bs Formular. As Erfolg
+    // wird beim naechsten Nachladen sichtbar.
+    expect(ladeArtikel).toHaveBeenCalledTimes(1)
+  })
+
+  it('verwirft den FEHLER von A, statt ihn ueber Bs Formular zu stellen', async () => {
+    const { ablehnen } = await bOeffnetWaehrendASpeichert()
+
+    ablehnen(
+      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+        klasse: 'dauerhaft',
+        code: '23505',
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(
+        false,
+      ),
+    )
+
+    // Der Satz spraeche ueber den ALTEN Artikel und stuende ueber dem neuen
+    // Formular — schlimmer als kein Satz.
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Riesling')
   })
 })

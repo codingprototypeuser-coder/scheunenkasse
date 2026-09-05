@@ -683,3 +683,99 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 })
+
+describe('Kategorien — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63 und R72)', () => {
+  /**
+   * DER BEFUND: Waehrend ein Speichern lief, waren "Neu", "Bearbeiten" und
+   * "Loeschen" der Liste unveraendert bedienbar. Ein Browser darf das Veto des
+   * Dialogs uebergehen (Close-Watcher: ein zweites Escape ohne
+   * Nutzeraktivierung dazwischen, siehe Dialog.tsx:28-30) — dann steht die
+   * Liste offen da, waehrend As Aufruf noch laeuft. Wer jetzt B oeffnet,
+   * bekommt As spaetes Ergebnis in Bs Formular: bei Erfolg raeumt es Bs
+   * Eingaben weg, bei Fehler steht As Satz ueber Bs Formular.
+   *
+   * DIE GESTALT DER LOESUNG ist die aus Ruling R46/R63: aria-busy statt
+   * `disabled`, die Wache im Handler. `disabled` naehme dem gerade geklickten
+   * Knopf im selben Zug den Fokus (Focus-Fixup) — und wer mit der Tastatur
+   * arbeitet, staende nach jedem Speichern wieder am Seitenanfang. jsdom
+   * bildet dieses Fixup nicht ab; messbar ist hier die Gestalt: nicht
+   * gesperrt, aria-busy, und der Klick bleibt folgenlos.
+   */
+  async function speichereMitHaengendemAufruf() {
+    let aufloesen: (wert: Kategorie) => void = () => undefined
+    vi.mocked(speichereKategorie).mockReturnValue(
+      new Promise((erfuellen) => {
+        aufloesen = erfuellen
+      }),
+    )
+    await baueMitListe([BIER, WEIN])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bier bearbeiten' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(speichereKategorie).toHaveBeenCalled())
+    return { aufloesen: () => aufloesen(BIER) }
+  }
+
+  it('meldet Neu, Bearbeiten und Loeschen als beschaeftigt, ohne sie zu sperren', async () => {
+    await speichereMitHaengendemAufruf()
+
+    for (const name of ['Neu', 'Wein bearbeiten', 'Wein löschen']) {
+      const knopf = screen.getByRole('button', { name })
+      expect(knopf.getAttribute('aria-busy')).toBe('true')
+      // NICHT gesperrt — das ist der Kern von R63/R72 und die Bedingung
+      // dafuer, dass ein geklickter Knopf seinen Fokus behaelt.
+      expect(knopf.hasAttribute('disabled')).toBe(false)
+    }
+  })
+
+  it('laesst einen Klick auf Bearbeiten, Loeschen und Neu folgenlos, solange gespeichert wird', async () => {
+    await speichereMitHaengendemAufruf()
+
+    // jsdom setzt die Sperrwirkung eines modalen Dialogs nicht um (siehe
+    // src/test/setupDom.ts) — die Liste dahinter ist also anklickbar, genau
+    // wie sie es im Browser waere, nachdem der Close-Watcher den Dialog
+    // weggeraeumt hat. Damit ist dieser Fall der ehrliche Nachweis der Wache.
+    fireEvent.click(screen.getByRole('button', { name: 'Wein bearbeiten' }))
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bier')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wein löschen' }))
+    expect(screen.queryByText('Kategorie „Wein“ wirklich löschen?')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bier')
+  })
+
+  it('gibt die drei Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
+    // Die Gegenprobe: Ein aria-busy, das haengen bliebe, meldete einem
+    // Screenreader dauerhaft eine Arbeit, die laengst getan ist — und die
+    // Wache sperrte die Maske dann fuer immer aus.
+    const { aufloesen } = await speichereMitHaengendemAufruf()
+
+    aufloesen()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    for (const name of ['Neu', 'Wein bearbeiten', 'Wein löschen']) {
+      expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false)
+    }
+  })
+
+  it('meldet die drei Knoepfe auch waehrend eines laufenden Loeschens als beschaeftigt', async () => {
+    // `beschaeftigt` ist speichert ODER loescht: Ein laufendes Loeschen ist
+    // derselbe Wettlauf. Ohne diesen Fall waere nur die eine Haelfte gemessen.
+    vi.mocked(loescheKategorie).mockReturnValue(new Promise(() => undefined))
+    await baueMitListe([BIER, WEIN])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
+    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(loescheKategorie).toHaveBeenCalled())
+
+    const neu = screen.getByRole('button', { name: 'Neu' })
+    expect(neu.getAttribute('aria-busy')).toBe('true')
+    expect(neu.hasAttribute('disabled')).toBe(false)
+
+    fireEvent.click(neu)
+    expect(screen.queryByLabelText('Bezeichnung')).toBeNull()
+  })
+})

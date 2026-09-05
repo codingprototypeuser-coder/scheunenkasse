@@ -567,3 +567,89 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 })
+
+describe('Lieferanten — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63 und R72)', () => {
+  /**
+   * Derselbe Befund und dieselbe Loesung wie in der Kategorienmaske, dort
+   * ausgeschrieben: Waehrend ein Schreibvorgang lief, waren "Neu",
+   * "Bearbeiten" und "Loeschen" der Liste bedienbar — und das spaete Ergebnis
+   * von A landete in Bs Formular. aria-busy statt `disabled` (Ruling R46/R63),
+   * die Wache im Handler.
+   */
+  async function speichereMitHaengendemAufruf() {
+    let aufloesen: (wert: Lieferant) => void = () => undefined
+    vi.mocked(speichereLieferant).mockReturnValue(
+      new Promise((erfuellen) => {
+        aufloesen = erfuellen
+      }),
+    )
+    await baueMitListe([HUBER, MUELLER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber bearbeiten' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(speichereLieferant).toHaveBeenCalled())
+    return { aufloesen: () => aufloesen(HUBER) }
+  }
+
+  it('meldet Neu, Bearbeiten und Loeschen als beschaeftigt, ohne sie zu sperren', async () => {
+    await speichereMitHaengendemAufruf()
+
+    for (const name of ['Neu', 'Müller Obst bearbeiten', 'Müller Obst löschen']) {
+      const knopf = screen.getByRole('button', { name })
+      expect(knopf.getAttribute('aria-busy')).toBe('true')
+      // NICHT gesperrt: Ein gesperrter Knopf verliert im Browser im selben
+      // Zug den Fokus (Focus-Fixup) — genau den, den Ruling R14 gerade
+      // zurueckgegeben hat.
+      expect(knopf.hasAttribute('disabled')).toBe(false)
+    }
+  })
+
+  it('laesst einen Klick auf Bearbeiten, Loeschen und Neu folgenlos, solange gespeichert wird', async () => {
+    await speichereMitHaengendemAufruf()
+
+    // jsdom setzt die Sperrwirkung eines modalen Dialogs nicht um (siehe
+    // src/test/setupDom.ts) — die Liste dahinter ist anklickbar, genau wie im
+    // Browser, nachdem der Close-Watcher den Dialog weggeraeumt hat.
+    fireEvent.click(screen.getByRole('button', { name: 'Müller Obst bearbeiten' }))
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Getränke Huber')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Müller Obst löschen' }))
+    expect(screen.queryByText('Lieferant „Müller Obst“ wirklich löschen?')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Getränke Huber')
+  })
+
+  it('gibt die drei Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
+    // Die Gegenprobe: Ein haengendes aria-busy meldete dauerhaft eine Arbeit,
+    // die laengst getan ist — und die Wache sperrte die Maske fuer immer aus.
+    const { aufloesen } = await speichereMitHaengendemAufruf()
+
+    aufloesen()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    for (const name of ['Neu', 'Müller Obst bearbeiten', 'Müller Obst löschen']) {
+      expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false)
+    }
+  })
+
+  it('meldet die drei Knoepfe auch waehrend eines laufenden Loeschens als beschaeftigt', async () => {
+    // `beschaeftigt` ist speichert ODER loescht — ohne diesen Fall waere nur
+    // die eine Haelfte gemessen.
+    vi.mocked(loescheLieferant).mockReturnValue(new Promise(() => undefined))
+    await baueMitListe([HUBER, MUELLER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(loescheLieferant).toHaveBeenCalled())
+
+    const neu = screen.getByRole('button', { name: 'Neu' })
+    expect(neu.getAttribute('aria-busy')).toBe('true')
+    expect(neu.hasAttribute('disabled')).toBe(false)
+
+    fireEvent.click(neu)
+    expect(screen.queryByLabelText('Name')).toBeNull()
+  })
+})
