@@ -63,6 +63,29 @@ describe('leseGanzzahl', () => {
     expect(leseGanzzahl('-0')).toBe(0)
   })
 
+  it('liest die groesste sichere Ganzzahl noch — sie ist die Grenze selbst', () => {
+    // Number.MAX_SAFE_INTEGER, ausgeschrieben statt benannt: So steht die
+    // Grenze lesbar da. Bis hierher traegt eine JavaScript-Zahl jede Ganzzahl
+    // genau, und sie gehoert ausdruecklich noch zum lesbaren Bereich — sonst
+    // verschoebe der naechste Umbau sie unbemerkt um eins.
+    expect(leseGanzzahl('9007199254740991')).toBe(9007199254740991)
+  })
+
+  it('weist die erste Zahl jenseits der Grenze ab', () => {
+    // Einen Schritt weiter kann eine Gleitkommazahl zwei Ganzzahlen nicht mehr
+    // auseinanderhalten: 9007199254740992 und 9007199254740993 sind dieselbe
+    // Zahl. Was hier herauskaeme, waere nicht mehr die getippte.
+    expect(leseGanzzahl('9007199254740992')).toBeNull()
+  })
+
+  it('weist eine zwanzigstellige Zahl ab, statt still eine andere zu liefern', () => {
+    // DERSELBE BEFUND WIE N6, nur am anderen Ende: Die Regex laesst diese
+    // Zeichenkette durch, `Number.parseInt` macht daraus 1e20 — also eine
+    // gerundete Zahl, die niemand eingegeben hat. Ohne diese Zeile landete sie
+    // im Ersatztext der Fehlerklasse statt im Haussatz zum Zahlenfeld.
+    expect(leseGanzzahl('99999999999999999999')).toBeNull()
+  })
+
   it('liest fuehrende Nullen als Dezimalzahl', () => {
     // Nicht als Oktalzahl: parseInt ohne Basis taete das in aelteren
     // Umgebungen. 007 ist sieben.

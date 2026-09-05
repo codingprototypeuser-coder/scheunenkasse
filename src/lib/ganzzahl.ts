@@ -23,6 +23,21 @@
  * Leser, der das Minus von sich aus abwiese, naehme der Kategorienmaske eine
  * gueltige Eingabe.
  *
+ * NUR IM SICHEREN BEREICH: Die Regex sagt nichts ueber die GROESSE einer
+ * Zahl, und `Number.parseInt` liest willig weiter. "99999999999999999999"
+ * ergibt damit 1e20 — eine gerundete Gleitkommazahl, die niemand eingegeben
+ * hat, und zurueckgelesen eine ANDERE als die am Bildschirm. Das ist derselbe
+ * Befund N6 am anderen Ende, und er wird hier genauso beantwortet: Was
+ * `Number.isSafeInteger` nicht mehr genau traegt, ist keine ganze Zahl im
+ * Sinne dieses Lesers und ergibt null. Die Verwalterin sieht dann den Haussatz
+ * zum Zahlenfeld (GANZZAHL_SATZ) statt eines Ersatztextes aus der
+ * Fehlerklasse, den die Datenbank spaeter zurueckwirft.
+ *
+ * Die SPALTENGRENZE ist damit ausdruecklich nicht gemeint (Ruling R62,
+ * dieselbe Arbeitsteilung wie beim Vorzeichen): `sortierung` und die
+ * Bestandsfelder sind int4 und enden bei rund 2,1 Milliarden. Diese Grenze
+ * zieht die Datenbank, nicht der Leser.
+ *
  * OHNE TRIM, und das ist Absicht: Die Zahlenfelder der Masken sind
  * `type="number"`, ihr Wert ist bereits bereinigt. Wer trotzdem trimmen will
  * — die Zaehlmaske tut es —, tut es VOR dem Aufruf und sieht dann selbst, dass
@@ -36,6 +51,10 @@ export function leseGanzzahl(text: string): number | null {
   if (!/^-?\d+$/.test(text)) return null
 
   const wert = Number.parseInt(text, 10)
+  // Siehe den Kopfkommentar: Jenseits von 2^53-1 liefert parseInt eine
+  // gerundete Zahl, nicht die getippte. `Number.isSafeInteger(-0)` ist wahr,
+  // die Zeile darunter bleibt also erreichbar.
+  if (!Number.isSafeInteger(wert)) return null
   // RULING R88: "-0" ergibt bei parseInt eine NEGATIVE NULL, und die ist eine
   // Zahl, die sich je nach Frage anders verhaelt: `-0 < 0` ist false,
   // `-0 === 0` ist true, `Object.is(-0, 0)` ist false, `JSON.stringify(-0)`
