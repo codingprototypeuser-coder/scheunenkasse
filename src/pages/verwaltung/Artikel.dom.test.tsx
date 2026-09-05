@@ -1039,12 +1039,27 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
     expect(ladePreishistorie).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('dialog')).toBeNull()
 
+    // DIE ZWEITE WACHE, an ihrer eigenen Stelle: `arbeitet` ist dieselbe
+    // Konstante, steht aber in oeffneAnlegen noch einmal, und das aria-busy
+    // an „Neu" ist ein drittes Vorkommen. Ohne diese Zusicherungen bliebe ein
+    // Rueckbau an einer davon gruen.
+    //
+    // EINE LOESCHWACHE GIBT ES HIER NICHT, anders als in der Kategorien- und
+    // der Lieferantenmaske: Diese Maske hat keinen Loeschen-Knopf in der
+    // Zeile. frageVorLoeschen liest `entwurf.original` und ist nur aus dem
+    // offenen Formular erreichbar.
+    const neu = screen.getByRole('button', { name: 'Neu' })
+    fireEvent.click(neu)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(neu.getAttribute('aria-busy')).toBe('true')
+
     // Die Liste kommt an: Der Knopf traegt die NEUE Bezeichnung — nur daran
     // ist zu erkennen, dass die nachgeladene Liste dasteht — und jetzt
     // oeffnet er ein Formular mit dem neuen Wert.
     loeseZweiten([{ ...PILS, bezeichnung: 'Pils vom Fass' }])
     const nachher = await screen.findByRole('button', { name: 'Pils vom Fass 0,5 l bearbeiten' })
     expect(nachher.hasAttribute('aria-busy')).toBe(false)
+    expect(neu.hasAttribute('aria-busy')).toBe(false)
     fireEvent.click(nachher)
     await warteAufFormular()
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils vom Fass')
@@ -1686,13 +1701,40 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
   it('gibt die Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
     // Die Gegenprobe: Ein aria-busy, das haengen bliebe, meldete einem
     // Screenreader dauerhaft eine Arbeit, die laengst getan ist.
+    //
+    // ZWEI ZUSTANDSWECHSEL, NICHT EINER (Ruling R119) — die Begruendung steht
+    // ausgeschrieben im gleichnamigen Fall von Kategorien.dom.test.tsx: Mit
+    // dem geschlossenen Dialog faellt `speichert`, im selben Zug stoesst der
+    // Effekt das Nachladen an, und seit Ruling R100 haengt aria-busy auch
+    // daran. Das Nachladen bleibt deshalb in der Hand des Tests — und die
+    // Ersetzung wird NACH dem Helfer gesetzt, weil baueMitListe darin die
+    // Listenmock belegt.
     const { aufloesen } = await speichereMitHaengendemAufruf()
+
+    let loeseNachladen: (liste: Artikelsatz[]) => void = () => {}
+    vi.mocked(ladeArtikel).mockReturnValue(
+      new Promise((erfuellen) => {
+        loeseNachladen = erfuellen
+      }),
+    )
 
     aufloesen()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
-    for (const name of ['Neu', 'Riesling 0,2 l bearbeiten']) {
-      expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false)
+    const NAMEN = ['Neu', 'Riesling 0,2 l bearbeiten']
+
+    // Der ZWISCHENZUSTAND: Speichern durch, Nachladen laeuft.
+    for (const name of NAMEN) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name }).getAttribute('aria-busy')).toBe('true'),
+      )
+    }
+
+    loeseNachladen([PILS, RIESLING])
+    for (const name of NAMEN) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false),
+      )
     }
   })
 
@@ -1785,12 +1827,15 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
     // Selbstpruefung „Ausgabe ohne Rauschen" waere nicht mehr zu halten.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    ablehnen(
-      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
-        klasse: 'dauerhaft',
-        code: '23505',
-      }),
+    // Der Fehler steht in einer Konstante, weil die Zusicherung unten ihn
+    // WIEDERFINDEN muss: Ohne das zweite Argument waere die Warnung eine
+    // Zeile ohne Inhalt, und niemand koennte aus der Konsole ablesen, WAS
+    // gescheitert ist (Ruling R101 verlangt Satz UND Fehlerobjekt).
+    const fehlerVonA = new AppError(
+      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
+      { klasse: 'dauerhaft', code: '23505' },
     )
+    ablehnen(fehlerVonA)
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(
         false,
@@ -1804,6 +1849,10 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
     // Gewartet wird oben auf das `finally` — der `catch` ist an dieser Stelle
     // also sicher durch, und genau einmal.
     expect(warn).toHaveBeenCalledOnce()
+    expect(warn).toHaveBeenCalledWith(
+      'Speichern eines inzwischen geschlossenen Formulars ist gescheitert; Ergebnis verworfen.',
+      fehlerVonA,
+    )
     warn.mockRestore()
   })
 })

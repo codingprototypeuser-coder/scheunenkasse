@@ -537,11 +537,34 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     fireEvent.click(bearbeiten)
     expect(screen.queryByRole('dialog')).toBeNull()
 
+    // DIE BEIDEN ANDEREN WACHEN, jede an ihrer eigenen Stelle — wie in
+    // Kategorien.dom.test.tsx: `arbeitet` ist dieselbe Konstante, steht aber
+    // dreimal einzeln im Code, und ein Rueckbau auf `beschaeftigt` an nur
+    // einer Stelle bliebe sonst gruen.
+    const loeschen = screen.getByRole('button', { name: 'Getränke Huber löschen' })
+    const neu = screen.getByRole('button', { name: 'Neu' })
+
+    fireEvent.click(loeschen)
+    expect(screen.queryByText('Lieferant „Getränke Huber“ wirklich löschen?')).toBeNull()
+    fireEvent.click(neu)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    expect(loeschen.getAttribute('aria-busy')).toBe('true')
+    expect(neu.getAttribute('aria-busy')).toBe('true')
+
+    // Der vierte Knopf mit derselben Marke — „Lieferant anlegen" im
+    // Leerzustand — braucht hier keinen Fall: Die Liste ist gefuellt, er ist
+    // gar nicht gerendert.
+
     // Die Liste kommt an: Der Knopf traegt den NEUEN Namen, und jetzt oeffnet
     // er ein Formular mit dem neuen Wert.
     loeseZweiten([{ ...HUBER, name: 'Getränke Huber KG' }])
     const nachher = await screen.findByRole('button', { name: 'Getränke Huber KG bearbeiten' })
     expect(nachher.hasAttribute('aria-busy')).toBe(false)
+    expect(
+      screen.getByRole('button', { name: 'Getränke Huber KG löschen' }).hasAttribute('aria-busy'),
+    ).toBe(false)
+    expect(neu.hasAttribute('aria-busy')).toBe(false)
     fireEvent.click(nachher)
     expect(await screen.findByRole('dialog')).toBeDefined()
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Getränke Huber KG')
@@ -701,13 +724,38 @@ describe('Lieferanten — Sperren waehrend laufender Arbeit (Befund N4, Rulings 
   it('gibt die drei Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
     // Die Gegenprobe: Ein haengendes aria-busy meldete dauerhaft eine Arbeit,
     // die laengst getan ist — und die Wache sperrte die Maske fuer immer aus.
+    //
+    // ZWEI ZUSTANDSWECHSEL, NICHT EINER (Ruling R119) — die Begruendung steht
+    // ausgeschrieben im gleichnamigen Fall von Kategorien.dom.test.tsx: Mit
+    // dem geschlossenen Dialog faellt `speichert`, im selben Zug stoesst der
+    // Effekt das Nachladen an, und seit Ruling R100 haengt aria-busy auch
+    // daran. Das Nachladen bleibt deshalb in der Hand des Tests.
     const { aufloesen } = await speichereMitHaengendemAufruf()
+
+    let loeseNachladen: (liste: Lieferant[]) => void = () => {}
+    vi.mocked(ladeLieferanten).mockReturnValue(
+      new Promise((erfuellen) => {
+        loeseNachladen = erfuellen
+      }),
+    )
 
     aufloesen()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
-    for (const name of ['Neu', 'Müller Obst bearbeiten', 'Müller Obst löschen']) {
-      expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false)
+    const NAMEN = ['Neu', 'Müller Obst bearbeiten', 'Müller Obst löschen']
+
+    // Der ZWISCHENZUSTAND: Speichern durch, Nachladen laeuft.
+    for (const name of NAMEN) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name }).getAttribute('aria-busy')).toBe('true'),
+      )
+    }
+
+    loeseNachladen([HUBER, MUELLER])
+    for (const name of NAMEN) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false),
+      )
     }
   })
 

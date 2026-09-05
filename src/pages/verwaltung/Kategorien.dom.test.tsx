@@ -638,7 +638,8 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     // zweites Formular aufgehen — mit der VERALTETEN Zeile darin. Ein
     // Speichern daraus schriebe den alten Stand still zurueck;
     // speichereKategorie hat keine Versionspruefung. Im Handabnahme-Protokoll
-    // vom 05.09. ist das Fenster 87 ms breit.
+    // vom 05.09. steht der Nachlade-Status dieser Maske 78 ms lang (in der
+    // Artikelmaske 87 ms).
     //
     // KEIN user-event fuer die Eingabetaste: Das Paket ist nicht installiert
     // (package.json). Der Knopf traegt hier ohnehin den Fokus, und ein Klick
@@ -679,12 +680,37 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     fireEvent.click(bearbeiten)
     expect(screen.queryByRole('dialog')).toBeNull()
 
+    // DIE BEIDEN ANDEREN WACHEN, jede an ihrer eigenen Stelle: `arbeitet` ist
+    // zwar dieselbe Konstante, steht aber dreimal einzeln im Code. Ohne diese
+    // Zusicherungen bliebe ein Rueckbau auf `beschaeftigt` an nur einer der
+    // Stellen gruen.
+    const loeschen = screen.getByRole('button', { name: 'Bier löschen' })
+    const neu = screen.getByRole('button', { name: 'Neu' })
+
+    fireEvent.click(loeschen)
+    expect(screen.queryByText('Kategorie „Bier“ wirklich löschen?')).toBeNull()
+    fireEvent.click(neu)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Und angesagt sind auch sie.
+    expect(loeschen.getAttribute('aria-busy')).toBe('true')
+    expect(neu.getAttribute('aria-busy')).toBe('true')
+
+    // Der vierte Knopf mit derselben Marke — „Kategorie anlegen" im
+    // Leerzustand — braucht hier keinen Fall: Die Liste ist gefuellt, er ist
+    // gar nicht gerendert. Ein Fall dafuer waere einer ueber den Leerzustand
+    // und nicht ueber R100.
+
     // Die Liste kommt an: Der Knopf traegt den NEUEN Namen — nur daran ist zu
     // erkennen, dass die nachgeladene Liste dasteht — und jetzt oeffnet er
     // ein Formular mit dem neuen Wert.
     loeseZweiten([{ ...BIER, bezeichnung: 'Bierchen' }])
     const nachher = await screen.findByRole('button', { name: 'Bierchen bearbeiten' })
     expect(nachher.hasAttribute('aria-busy')).toBe(false)
+    expect(
+      screen.getByRole('button', { name: 'Bierchen löschen' }).hasAttribute('aria-busy'),
+    ).toBe(false)
+    expect(neu.hasAttribute('aria-busy')).toBe(false)
     fireEvent.click(nachher)
     expect(await screen.findByRole('dialog')).toBeDefined()
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bierchen')
@@ -865,13 +891,45 @@ describe('Kategorien — Sperren waehrend laufender Arbeit (Befund N4, Rulings R
     // Die Gegenprobe: Ein aria-busy, das haengen bliebe, meldete einem
     // Screenreader dauerhaft eine Arbeit, die laengst getan ist — und die
     // Wache sperrte die Maske dann fuer immer aus.
+    //
+    // ZWEI ZUSTANDSWECHSEL, NICHT EINER (Ruling R119): Mit dem geschlossenen
+    // Dialog faellt `speichert`, aber im selben Zug stoesst der Effekt das
+    // Nachladen an — und seit Ruling R100 haengt aria-busy auch daran. Die
+    // Marke geht also noch einmal AN und erst mit der Ankunft der Liste wieder
+    // aus. Das Nachladen bleibt dafuer in der HAND DES TESTS: Loeste es
+    // sofort auf, sicherte die frueher hier stehende synchrone Schleife nur
+    // zu, was die Mikrotasks zufaellig schon erledigt hatten — und der
+    // Zwischenzustand waere ueberhaupt nicht gemessen.
     const { aufloesen } = await speichereMitHaengendemAufruf()
+
+    let loeseNachladen: (liste: Kategorie[]) => void = () => {}
+    vi.mocked(ladeKategorien).mockReturnValue(
+      new Promise((erfuellen) => {
+        loeseNachladen = erfuellen
+      }),
+    )
 
     aufloesen()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
-    for (const name of ['Neu', 'Wein bearbeiten', 'Wein löschen']) {
-      expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false)
+    const NAMEN = ['Neu', 'Wein bearbeiten', 'Wein löschen']
+
+    // Der ZWISCHENZUSTAND: Das Speichern ist durch, das Nachladen laeuft, die
+    // Liste zeigt den Stand von vorhin. Genau hier muss die Marke stehen.
+    for (const name of NAMEN) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name }).getAttribute('aria-busy')).toBe('true'),
+      )
+    }
+
+    // Und erst danach faellt sie — je Knopf abgewartet, weil zwischen dem
+    // geschlossenen Dialog und der fertigen Liste zwei Renderdurchlaeufe
+    // liegen.
+    loeseNachladen([BIER, WEIN])
+    for (const name of NAMEN) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name }).hasAttribute('aria-busy')).toBe(false),
+      )
     }
   })
 
