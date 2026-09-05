@@ -21,17 +21,29 @@ export function Knopf({
     <button
       className={
         `min-h-touch rounded-kachel px-4 font-medium ${farben} ` +
-        // disabled:opacity statt einer eigenen Farbe: Die Abstufung soll dem
-        // Palettenwechsel folgen.
+        // ALLE DREI SPERRARTEN SEHEN GLEICH AUS. Ein Knopf, der einen Klick
+        // nicht annimmt, muss das zeigen — egal, welcher der drei Wege ihn
+        // gerade sperrt. `opacity` statt einer eigenen Farbe, damit die
+        // Abstufung dem Palettenwechsel folgt.
         //
-        // aria-disabled sieht GENAUSO aus (Ruling R84): Wo ein Knopf gesperrt
-        // ist, ohne `disabled` zu tragen — damit er seinen Fokus behaelt und
-        // in der Tabreihenfolge bleibt —, muss er trotzdem gesperrt AUSSEHEN.
-        // Ohne diese Zeile saehe der Buchen-Knopf der Zaehlmaske nach der
-        // Umstellung bedienbar aus und taete auf Klick nichts; das waere
-        // schlimmer als vorher.
+        // `disabled`: der gewoehnliche Weg.
+        //
+        // `aria-disabled` (Ruling R84): gesperrt OHNE `disabled`, damit der
+        // Knopf seinen Fokus behaelt und in der Tabreihenfolge bleibt. Ohne
+        // die Zeile saehe der Buchen-Knopf der Zaehlmaske bedienbar aus und
+        // taete auf Klick nichts — schlimmer als vorher.
+        //
+        // `aria-busy` (Ruling R87): waehrend ein Vorgang laeuft. Denselben
+        // Fall gab es hier noch einmal — waehrend `bucht` traegt der
+        // Buchen-Knopf nur aria-busy, sah also voll bedienbar aus und
+        // schluckte den Klick still. Kein `cursor-not-allowed` dazu: Der Knopf
+        // ist nicht unzulaessig, es dauert nur. Nebenwirkung, und zwar die
+        // gewollte: Die Bearbeiten-Knoepfe der Listen dimmen jetzt, solange
+        // ein Formular oeffnet oder ein Schreibvorgang laeuft — genau die
+        // sichtbare Rueckmeldung, die Ruling R35 verlangt hat.
         'disabled:cursor-not-allowed disabled:opacity-50 ' +
         'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ' +
+        'aria-busy:opacity-50 ' +
         `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer ${className}`
       }
       {...rest}

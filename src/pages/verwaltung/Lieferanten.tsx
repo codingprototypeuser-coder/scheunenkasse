@@ -69,9 +69,15 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
   /**
    * Gehoert das Ergebnis eines Aufrufs noch zu dem Formular, aus dem er
    * abgeschickt wurde? Weicht die Kennung ab, wird das Ergebnis verworfen —
-   * kein setEntwurf, kein Fehlersatz, kein neuLaden. Wie in Kategorien.tsx
-   * ist der Vergleich hier reines Netz: oeffneAendern ist synchron, die
-   * Wachen decken jeden Weg ab, den die Oberflaeche kennt.
+   * kein setEntwurf, kein Fehlersatz, kein neuLaden.
+   *
+   * DAS NETZ HINTER DER WACHE, und im Browser konstruktiv unerreichbar
+   * (Ruling R89), aus denselben zwei Gruenden wie in Kategorien.tsx, wo sie
+   * ausgeschrieben stehen: synchrones Oeffnen ohne Fenster dazwischen, und
+   * eine Wache, die bis ins finally haelt. Gemessen ist der Mechanismus dort,
+   * wo jsdom ihn erreichbar macht — in
+   * src/pages/verwaltung/Artikel.dom.test.tsx, "verwirft den ERFOLG von A …"
+   * und "verwirft den FEHLER von A …".
    */
   function gehoertNochZumFormular(oeffnung: number): boolean {
     return oeffnung === oeffnungRef.current
@@ -120,7 +126,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
     setSpeicherFehler(null)
     setSpeichert(true)
-    // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN.
+    // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN. Netz hinter
+    // der Wache, im Browser konstruktiv unerreichbar; die Begruendung steht an
+    // gehoertNochZumFormular.
     const oeffnung = oeffnungRef.current
     try {
       await speichereLieferant(client, {

@@ -127,11 +127,21 @@ export function Kategorien({ client }: { client: Kassenclient }) {
    * braucht — der Erfolg steht in der Datenbank und wird beim naechsten
    * Nachladen sichtbar.
    *
-   * In dieser Maske ist der Vergleich reines NETZ: oeffneAendern ist synchron,
-   * die Wachen unten decken jeden Weg ab, den die Oberflaeche kennt. Er steht
-   * trotzdem, weil er den Weg deckt, den ein spaeterer Umbau aufmachen kann —
-   * in der Artikelmaske gibt es ihn heute schon (dort laedt das Oeffnen erst
-   * die Preishistorie).
+   * DAS NETZ HINTER DER WACHE, und im Browser konstruktiv unerreichbar
+   * (Ruling R89). Zweimal zu, nicht einmal: oeffneAendern ist hier synchron,
+   * es gibt also gar kein Fenster zwischen Klick und fertigem Entwurf; und die
+   * Wache oben haelt bis ins finally von speichern(), wo `speichert`
+   * zurueckfaellt. Selbst der Weg, auf dem ein Browser den Dialog wider das
+   * Veto schliesst (Close-Watcher, siehe Dialog.tsx), fuehrt nicht daran
+   * vorbei — er raeumt den Entwurf weg, und das erneute Oeffnen faengt die
+   * Wache ab.
+   *
+   * Der Mechanismus ist trotzdem gemessen, und zwar dort, wo jsdom ihn
+   * erreichbar macht: in src/pages/verwaltung/Artikel.dom.test.tsx, "verwirft
+   * den ERFOLG von A …" und "verwirft den FEHLER von A …". Hier steht er,
+   * weil er denselben Weg deckt, den ein spaeterer Umbau aufmachen kann —
+   * etwa ein Oeffnen, das erst noch etwas nachlaedt, wie es die Artikelmaske
+   * heute schon tut.
    */
   function gehoertNochZumFormular(oeffnung: number): boolean {
     return oeffnung === oeffnungRef.current
@@ -197,7 +207,8 @@ export function Kategorien({ client }: { client: Kassenclient }) {
     setSpeichert(true)
     // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN — beide Zweige
     // unten fassen das Formular an und duerfen das nur, solange es dasselbe
-    // ist.
+    // ist. Netz hinter der Wache, im Browser konstruktiv unerreichbar; die
+    // Begruendung steht an gehoertNochZumFormular.
     const oeffnung = oeffnungRef.current
     try {
       await speichereKategorie(client, {

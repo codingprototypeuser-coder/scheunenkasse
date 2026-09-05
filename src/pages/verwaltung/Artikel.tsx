@@ -766,19 +766,33 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
   /**
    * Gehoert das Ergebnis eines Aufrufs noch zu dem Formular, aus dem er
-   * abgeschickt wurde? Ruling R79.
-   *
-   * Der Weg, den die Wachen NICHT abdecken: oeffneAendern laedt erst die
-   * Preishistorie, und waehrend dieses Ladens darf gespeichert werden —
-   * "Speichern" haengt an `beschaeftigt` und nicht an `oeffnet`. Trifft Bs
-   * Historie ein, waehrend As Speichern noch fliegt, steht Bs Entwurf im
-   * Formular, und As Antwort kommt hinterher.
+   * abgeschickt wurde? Ruling R79 — DAS NETZ HINTER DER WACHE.
    *
    * Weicht die Kennung ab, wird das Ergebnis VERWORFEN: kein
-   * formularZuruecksetzen (es raeumte Bs Eingaben weg), kein Fehlersatz (er
-   * spraeche ueber As Artikel und stuende ueber Bs Formular) und kein
-   * neuLaden. Verloren geht dadurch nichts, was jemand braucht: As Erfolg
-   * steht in der Datenbank und wird beim naechsten Nachladen sichtbar.
+   * formularZuruecksetzen (es raeumte die Eingaben des neuen Formulars weg),
+   * kein Fehlersatz (er spraeche ueber den alten Artikel und stuende ueber dem
+   * neuen Formular) und kein neuLaden. Verloren geht dadurch nichts, was
+   * jemand braucht: Der Erfolg steht in der Datenbank und wird beim naechsten
+   * Nachladen sichtbar.
+   *
+   * IM BROWSER IST DIESER FALL KONSTRUKTIV UNERREICHBAR (Ruling R89), und der
+   * Kommentar sagt das ausdruecklich, weil hier frueher das Gegenteil stand.
+   * Der Weg, um den es geht, waere: Formular A steht offen, ein Speichern
+   * laeuft, und jemand oeffnet B. Beide Tueren dorthin sind zu. Solange der
+   * Dialog offen ist, ist die Liste dahinter fuer einen Browser inert — die
+   * Bearbeiten-Knoepfe sind nicht anklickbar. Und raeumt der Close-Watcher den
+   * Dialog weg (Dialog.tsx im Kopf), laeuft zuerst formularZuruecksetzen, und
+   * das erneute Oeffnen faengt die Wache `arbeitet` ab.
+   *
+   * ERREICHBAR IST ER NUR IN JSDOM: Die Nachruestung in src/test/setupDom.ts
+   * bildet die Sperrwirkung des modalen Dialogs bewusst nicht nach (sie sagt
+   * das dort selbst). Genau deshalb ist der Mechanismus ueberhaupt gemessen —
+   * in src/pages/verwaltung/Artikel.dom.test.tsx, den beiden Faellen "verwirft
+   * den ERFOLG von A …" und "verwirft den FEHLER von A …". Ein Netz, das
+   * niemand je faengt, ist trotzdem richtig: Es deckt den Weg, den ein
+   * spaeterer Umbau aufmacht — und in dieser Maske liegt er nah, weil
+   * oeffneAendern erst die Preishistorie laedt und "Speichern" waehrenddessen
+   * an `beschaeftigt` haengt und nicht an `oeffnet`.
    */
   function gehoertNochZumFormular(oeffnung: number): boolean {
     return oeffnung === oeffnungRef.current
@@ -823,7 +837,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setLoeschFehler(null)
     setSpeichert(true)
     // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN. Beide Zweige
-    // unten vergleichen ihn mit dem aktuellen — siehe gehoertNochZumFormular.
+    // unten vergleichen ihn mit dem aktuellen — das Netz hinter der Wache,
+    // im Browser konstruktiv unerreichbar; die Begruendung steht an
+    // gehoertNochZumFormular.
     const oeffnung = oeffnungRef.current
     try {
       // Der VOLLSTAENDIGE Satz, nie eine Teilmenge — siehe den Kopfkommentar
@@ -884,7 +900,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setLoescht(true)
     // Ruling R79, wie in speichern(): Beide Zweige unten fassen das FORMULAR
     // an — der eine raeumt es weg, der andere stellt einen Satz hinein. Sie
-    // duerfen das nur, solange es noch dasselbe ist.
+    // duerfen das nur, solange es noch dasselbe ist. Auch hier ein NETZ
+    // hinter der Wache und im Browser konstruktiv unerreichbar (Ruling R89);
+    // gemessen ist der Mechanismus an speichern(), siehe dort.
     const oeffnung = oeffnungRef.current
     try {
       await loescheArtikel(client, loeschKandidat.id)

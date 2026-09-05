@@ -1583,6 +1583,32 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('meldet die Knoepfe auch waehrend eines laufenden Loeschens als beschaeftigt', async () => {
+    // `beschaeftigt` ist speichert ODER loescht. Ohne diesen Fall waere nur
+    // die eine Haelfte gemessen — die Kategorien- und die Lieferantenmaske
+    // haben ihn je schon, diese Maske fehlte.
+    vi.mocked(loescheArtikel).mockReturnValue(new Promise(() => undefined))
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+    await waitFor(() => expect(loescheArtikel).toHaveBeenCalled())
+
+    for (const name of ['Neu', 'Riesling 0,2 l bearbeiten']) {
+      const knopf = screen.getByRole('button', { name })
+      expect(knopf.getAttribute('aria-busy')).toBe('true')
+      expect(knopf.hasAttribute('disabled')).toBe(false)
+    }
+
+    // Und folgenlos: Die Wache in oeffneAendern faengt den Klick ab. Ohne sie
+    // stuende hier 2 — und das spaete Ergebnis des Loeschens raeumte danach
+    // das frisch geoeffnete Formular weg.
+    fireEvent.click(screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' }))
+    expect(ladePreishistorie).toHaveBeenCalledTimes(1)
+  })
+
   it('gibt die Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
     // Die Gegenprobe: Ein aria-busy, das haengen bliebe, meldete einem
     // Screenreader dauerhaft eine Arbeit, die laengst getan ist.
@@ -1607,9 +1633,14 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
    * `oeffnet`. Trifft die Historie von B ein, waehrend As Speichern noch
    * fliegt, steht Bs Entwurf im Formular und As Ergebnis kommt hinterher.
    *
-   * In der Kategorien- und der Lieferantenmaske gibt es diesen Weg nicht (ihr
-   * oeffneAendern ist synchron); dort deckt die Wache alles ab, und der
-   * Vergleich ist dort reines Netz.
+   * WAS DAS UEBER DEN BROWSER NICHT SAGT (Ruling R89): Der Klick auf „Riesling
+   * bearbeiten" geht hier nur deshalb durch, weil jsdom die Sperrwirkung des
+   * modalen Dialogs nicht nachbildet (src/test/setupDom.ts sagt das dort
+   * selbst). Im Browser ist die Liste hinter dem offenen Dialog inert, und
+   * raeumt der Close-Watcher den Dialog weg, faengt die Wache `arbeitet` das
+   * erneute Oeffnen ab. Der Vergleich ist damit in ALLEN vier Masken-Stellen
+   * ein Netz hinter der Wache; gemessen wird der Mechanismus hier, weil es die
+   * einzige Stelle ist, an der er sich ueberhaupt ausloesen laesst.
    */
   async function bOeffnetWaehrendASpeichert() {
     await baueMitListe([PILS, RIESLING], new Map(), new Map())

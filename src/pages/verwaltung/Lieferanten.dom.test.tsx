@@ -633,9 +633,14 @@ describe('Lieferanten — Sperren waehrend laufender Arbeit (Befund N4, Rulings 
 
     // UND DAS ERGEBNIS VON A BIS ZU ENDE, wie in der Kategorienmaske.
     aufloesen()
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Auf den LADEVORGANG warten und nicht auf den geschlossenen Dialog: Das
+    // Schliessen ist der Malvorgang, das Nachladen stoesst erst der Effekt
+    // danach an. Wer nur den Dialog abwartet, misst unter Last gelegentlich
+    // eine 1 (gemessen am 05.09.2026) — dieselbe Falle wie beim Flackern der
+    // Veto-Faelle.
+    await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(ladeLieferanten).toHaveBeenCalledTimes(2)
   })
 
   it('gibt die drei Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
