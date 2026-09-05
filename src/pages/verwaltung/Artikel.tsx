@@ -1203,7 +1203,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
             {/* Keine Grenze am Feld: Die Ruecklage 1 (Ruling R31) und die
                 Bedingung artikel_gebinde_groesse_positiv (23514) tragen sie.
-                Am Feld waere sie eine dritte Stelle, die beim ersten
+                Am Feld waere sie eine weitere Stelle, die beim ersten
                 Nachziehen auseinanderliefe (Ruling R99).
 
                 DIE RUECKLAGE INTERESSIERT BEIM VERLASSEN NICHT — gemeldet
