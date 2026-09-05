@@ -294,9 +294,13 @@ select set_config('request.jwt.claims',
 set local role authenticated;
 insert into sicht select 'anna', 'preisliste',
   count(*) from public.preisliste where id = '44444444-4444-4444-8444-000000000001';
+-- Nur die Positionen des Testartikels zaehlen: Die Standardliste gehoert
+-- allen, und in dev liegen dort auch Preise echter Artikel (seit der
+-- Handabnahme am 05.09.2026). Ein globaler count(*) zaehlte sie mit.
 insert into sicht select 'anna', 'position',
   count(*) from public.preisliste_position
-   where preisliste_id = '44444444-4444-4444-8444-000000000001';
+   where preisliste_id = '44444444-4444-4444-8444-000000000001'
+     and artikel_id = '22222222-2222-4222-8222-000000000001';
 insert into sicht select 'anna', 'uebersteuerung',
   count(*) from public.preisliste_uebersteuerung
    where preisliste_id = '44444444-4444-4444-8444-000000000002';
