@@ -307,6 +307,46 @@ test('Probe (m): eine von Hand angelegte Ueberladung mit anderer Parameterzahl i
   assert.equal(offen.length, 1, 'eine Ueberladung mit einem statt elf Parametern muss auffallen')
   assert.equal(offen[0].name, 'artikel_speichern')
   assert.equal(offen[0].anzahl, 1)
+
+  // Zweite Variante (KLEIN 1, Fixrunde 1): `zaehleParameter` und
+  // `letzteFunktionsform` lesen die Parameterliste ueber eine
+  // Klammertiefenzaehlung, nicht per Regex — weder eine Probe noch der echte
+  // Korpus enthielt bislang je eine Klammer INNERHALB einer Parameterliste
+  // (etwa `numeric(10,2)` oder ein Vorgabewert wie `now()`), die Logik war
+  // also unbewacht. zzz_f traegt beides: einen Typ mit eigener Klammer und
+  // einen Vorgabewert mit eigener Klammer. Die Zusicherung `anzahl === 1`
+  // unten ist noetig, nicht nur `offen.length`: Eine naive Kommazaehlung
+  // ohne Klammertiefe zaehlt "p_a numeric(10,2)" faelschlich als ZWEI
+  // Parameter, UND die migrationsseitige Parameterliste (ebenso naiv
+  // gezaehlt) kaeme zufaellig auch auf einen anderen falschen Wert — das
+  // Endergebnis "offen" bliebe zufaellig richtig, nur der gezaehlte Wert
+  // verriete den Fehler (gemessen, siehe Fixbericht).
+  const angehaengtKlammern =
+    quelle +
+    '\ncreate function public.zzz_f(p_a numeric(10,2), p_b timestamptz default now()) returns void language sql as $$ select 1 $$;\n'
+  const zweiParameter =
+    'funktion public.zzz_f(p_a numeric(10,2), p_b timestamp with time zone) -> void sprache=sql volatil=v definer=false config=- rumpf=00000000000000000000000000000000'
+  const einParameter =
+    'funktion public.zzz_f(p_a numeric(10,2)) -> void sprache=sql volatil=v definer=false config=- rumpf=00000000000000000000000000000000'
+
+  const { offen: offenZwei } = pruefeAbbild(zweiParameter, angehaengtKlammern)
+  assert.equal(
+    offenZwei.length,
+    0,
+    'zwei Parameter, einer davon mit eigener Klammer im Typ und einer mit eigener Klammer im Vorgabewert, muessen als zwei gezaehlt werden',
+  )
+
+  const { offen: offenEins } = pruefeAbbild(einParameter, angehaengtKlammern)
+  assert.equal(
+    offenEins.length,
+    1,
+    'eine Abbildzeile mit nur einem Parameter darf nicht auf die zweiparametrige Funktion treffen',
+  )
+  assert.equal(
+    offenEins[0].anzahl,
+    1,
+    '"p_a numeric(10,2)" traegt EINEN Parameter — die Klammer im Typ darf nicht mitzaehlen',
+  )
 })
 
 test('Probe (n): ein quotiert gross geschriebener Policy-Name trifft nicht auf die kleingeschriebene Anlagezeile', () => {
@@ -404,14 +444,22 @@ test('Probe (s): `drop constraint` mit only/if exists/Mehrfachanweisung wird erk
   // schmale Form `alter table s.t drop constraint NAME`. pg_dump schreibt
   // `alter table only ...`; `if exists` ist ebenso zulaessig, und eine
   // Migration darf mehrere Aktionen in einer Anweisung buendeln
-  // (Befund #7, Ruling R108). Alle drei Formen entfernen dieselbe Bedingung,
+  // (Befund #7, Ruling R108). Alle vier Formen entfernen dieselbe Bedingung,
   // die zuvor in derselben Quelle per `add constraint` angelegt wurde.
+  //
+  // Vierte Variante (WICHTIG 2, Fixrunde 1, Ruling R117): Die Postgres-
+  // Grammatik ist `ALTER TABLE [ IF EXISTS ] [ ONLY ] name` — `if exists`
+  // steht VOR `only`. Der urspruengliche Brief-Wortlaut drehte die
+  // Reihenfolge um und erkannte `alter table if exists only ...` deshalb
+  // NICHT: eine gueltige Kombination galt weiter als belegt — eine
+  // uebersehene Entfernung, die gefaehrliche Richtung.
   const anlage = 'alter table public.artikel add constraint zzz_bed check (true);\n'
   const abbildzeile = 'bedingung public.artikel.zzz_bed CHECK (true) deferrable=false deferred=false'
   const varianten = [
     'alter table only public.artikel drop constraint zzz_bed;',
     'alter table if exists public.artikel drop constraint zzz_bed;',
     'alter table public.artikel add column zzz_x integer, drop constraint zzz_bed;',
+    'alter table if exists only public.artikel drop constraint zzz_bed;',
   ]
 
   for (const variante of varianten) {
@@ -427,39 +475,37 @@ test('Probe (s): `drop constraint` mit only/if exists/Mehrfachanweisung wird erk
   )
 })
 
-test('Probe (t): ein einzelnes `"` innerhalb eines String-Literals bricht die Faltung nicht', () => {
-  // 20260903090000_preisaufloesung.sql:150 traegt ein einzelnes `"` INNERHALB
-  // eines raise-exception-Literals — die einzige unpaarige Anfuehrungszeichen-
-  // Stelle in den echten Migrationen (nachgezaehlt: 15 rohe `"` insgesamt,
-  // eine ungerade Zahl). Ohne die String-Literal-Alternative kippt die
-  // "[^"]*"-Paritaet dort, und ALLES bis zum naechsten `"` gilt fortan als
-  // ein einziges undurchsichtiges Stueck (Ruling R112) — folgenlos, solange
-  // dieses Stueck nur Kleinbuchstaben enthaelt, aber ein gross geschriebenes
-  // CREATE POLICY DARIN wuerde zum Fehlalarm.
+test('Probe (t): zwei String-Literale mit je einem einzelnen `"` brechen die Faltung dazwischen nicht', () => {
+  // Ohne die String-Literal-Alternative kippt die "[^"]*"-Paritaet an jedem
+  // einzelnen (unpaarigen) `"` innerhalb eines String-Literals, und ALLES bis
+  // zum naechsten `"` gilt fortan als ein einziges undurchsichtiges Stueck
+  // (Ruling R112) — folgenlos, solange dieses Stueck nur Kleinbuchstaben
+  // enthaelt, aber ein gross geschriebenes CREATE POLICY DARIN waere ein
+  // Fehlalarm.
   //
-  // ABWEICHUNG VOM BRIEF-WORTLAUT: Der Brief haengt zuerst die
-  // Select-Anweisung mit dem Zitat an und DANACH CREATE POLICY. Nachgemessen
-  // liefert genau diese Reihenfolge unter BEIDEN Fassungen von `gefaltet`
-  // dasselbe Ergebnis (gruen) — das angehaengte `"` schliesst das offene
-  // Anfuehrungszeichen aus der Migration, und CREATE POLICY steht bereits
-  // HINTER dieser schliessenden Stelle, also ausserhalb des undurchsichtigen
-  // Stuecks; die Probe waere damit blind fuer die Mutation (gemessen). Diese
-  // Fassung vertauscht die Reihenfolge: CREATE POLICY steht ZWISCHEN dem
-  // offenen Anfuehrungszeichen aus der Migration und dem schliessenden Zitat
-  // der Select-Anweisung — nur so faellt es unter der Plan-Regex tatsaechlich
-  // in das undurchsichtige Stueck. Diese Probe ist mit der alten `gi`-Flagge
-  // bereits gruen und muss es bleiben; ihr Nachweis ist die MUTATION (siehe
-  // Bericht): `gefaltet` voruebergehend auf die Regex ohne die
-  // String-Literal-Alternative zurueckgesetzt macht sie rot.
-  const angehaengt =
-    quelle +
-    '\nCREATE POLICY zzz_gross2 ON public.artikel FOR SELECT TO authenticated USING (true);\nselect \'ein " allein\';\n'
+  // KORPUSFREI (KLEIN 2, Fixrunde 1): Die vorige Fassung hing an der
+  // Paritaet roher `"` in den echten Migrationen (Ursprung der einzelnen
+  // unpaarigen Stelle: 20260903090000_preisaufloesung.sql:150, siehe auch
+  // der Kommentar bei `gefaltet`) — ein einziges weiteres `"` in einer
+  // kuenftigen `raise exception` dreht diese Paritaet, und die Probe hoerte
+  // still auf zu pruefen, ohne je rot zu werden. `pruefeAbbild` nimmt die
+  // Quelle als blossen String; diese Fassung braucht darum gar keine echten
+  // Migrationen: ZWEI eigene String-Literale mit je einem einzelnen `"`
+  // darin (`'a " b'` und `'c " d'`), CREATE POLICY dazwischen. Ohne die
+  // String-Literal-Alternative pairen die beiden `"` MITEINANDER und
+  // schliessen CREATE POLICY mit ein — unabhaengig vom Korpus.
+  const quelleOhneKorpus =
+    'select \'a " b\';\nCREATE POLICY zzz_gross2 ON public.artikel FOR SELECT TO authenticated USING (true);\nselect \'c " d\';\n'
   const abbildzeile =
     'policy public.artikel.zzz_gross2 cmd=r permissive=true rollen=authenticated using=(true) check=-'
 
-  const { offen } = pruefeAbbild(abbildzeile, angehaengt)
+  const { offen } = pruefeAbbild(abbildzeile, quelleOhneKorpus)
 
-  assert.equal(offen.length, 0, 'das einzelne " im vorangehenden Literal darf die Faltung dahinter nicht kippen')
+  assert.equal(
+    offen.length,
+    0,
+    'CREATE POLICY zwischen zwei String-Literalen mit je einem einzelnen " muss trotzdem gefunden werden',
+  )
 })
 
 // Kontrolle, bleibt durchgehend gruen: ein COMMITTETER Schnappschuss des

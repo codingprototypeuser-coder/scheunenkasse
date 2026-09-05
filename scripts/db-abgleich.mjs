@@ -199,6 +199,27 @@ function bedingungErzeugtIn(schema, tabelle, name) {
 }
 
 /**
+ * Die Form, in der ein `alter table ... drop constraint` eine Bedingung
+ * entfernt — genutzt sowohl von ERZEUGT.index (der Stuetzindex einer
+ * benannten Bedingung) als auch von ERZEUGT.bedingung selbst, deshalb hier
+ * neben `bedingungErzeugtIn` und nur EINMAL geschrieben (Ruling R117, KLEIN 3
+ * aus Fixrunde 1 — vorher stand dasselbe Muster samt Kommentar zeichengleich
+ * an zwei Stellen).
+ *
+ * Die Postgres-Grammatik ist `ALTER TABLE [ IF EXISTS ] [ ONLY ] name` —
+ * `if exists` steht VOR `only`. Der urspruengliche Brief-Wortlaut drehte das
+ * um (`only` vor `if exists`) und erkannte deshalb `alter table if exists
+ * only ...` nicht: Eine gueltige Kombination galt damit weiter als belegt,
+ * eine uebersehene Entfernung — die gefaehrliche Richtung. Ruling R117
+ * korrigiert die Reihenfolge. Die Bruecke `(?:(?!;)[\s\S])*?` ueberspringt
+ * weitere Aktionen derselben Anweisung (`add column ..., drop constraint
+ * ...`), bricht aber am Semikolon ab.
+ */
+function bedingungEntferntIn(schema, tabelle, name) {
+  return `alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?${schema}\\.${tabelle}${NACH}(?:(?!;)[\\s\\S])*?drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${name}${NACH}`
+}
+
+/**
  * Je Objektart die Anweisungsformen, die es anlegen ODER entfernen koennen.
  * `entfernen` ist leer fuer relation und aufzaehlung — nicht weil dort nie
  * gedroppt wird, sondern weil diese zwei Arten bewusst beim reinen
@@ -243,16 +264,13 @@ const ERZEUGT = {
     ],
     // Ein Index hinter einer BENANNTEN Bedingung (siehe bedingungErzeugtIn)
     // verschwindet nicht per `drop index`, sondern per `alter table ... drop
-    // constraint` — derselbe Weg, auf dem er entstand. Das gilt fuer
-    // `exclude`, aber genauso fuer `unique` und `primary key`: Auch sie legen
-    // einen gleichnamigen Stuetzindex an, und auch der geht nur mit seiner
-    // Bedingung.
-    // `only` und `if exists` schreibt pg_dump; die Bruecke ueberspringt
-    // weitere Aktionen derselben Anweisung, bricht aber am Semikolon ab
-    // (Ruling R108).
+    // constraint` (bedingungEntferntIn) — derselbe Weg, auf dem er entstand.
+    // Das gilt fuer `exclude`, aber genauso fuer `unique` und `primary key`:
+    // Auch sie legen einen gleichnamigen Stuetzindex an, und auch der geht
+    // nur mit seiner Bedingung.
     entfernen: [
       `drop\\s+index\\s+(?:concurrently\\s+)?(?:if\\s+exists\\s+)?(?:${schema}\\.)?${n}${NACH}`,
-      `alter\\s+table\\s+(?:only\\s+)?(?:if\\s+exists\\s+)?${schema}\\.${tabelle}${NACH}(?:(?!;)[\\s\\S])*?drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
+      bedingungEntferntIn(schema, tabelle, n),
     ],
   }),
   trigger: (schema, tabelle, n) => ({
@@ -280,11 +298,8 @@ const ERZEUGT = {
       ...bedingungErzeugtIn(schema, tabelle, n),
       `create\\s+constraint\\s+trigger\\s+${n}${NACH}(?:(?!;)[\\s\\S])*?\\bon\\s+${schema}\\.${tabelle}${NACH}`,
     ],
-    // `only` und `if exists` schreibt pg_dump; die Bruecke ueberspringt
-    // weitere Aktionen derselben Anweisung, bricht aber am Semikolon ab
-    // (Ruling R108).
     entfernen: [
-      `alter\\s+table\\s+(?:only\\s+)?(?:if\\s+exists\\s+)?${schema}\\.${tabelle}${NACH}(?:(?!;)[\\s\\S])*?drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
+      bedingungEntferntIn(schema, tabelle, n),
       `drop\\s+trigger\\s+(?:if\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
     ],
   }),
@@ -311,7 +326,10 @@ function letzterTreffer(quelle, muster) {
   return letzter
 }
 
-/** Kommas auf Klammertiefe 0 — `numeric(10,2)` zaehlt als ein Parameter. */
+/**
+ * Kommas auf Klammertiefe 0 — `numeric(10,2)` zaehlt als ein Parameter
+ * (Probe (m), zweite Variante, zzz_f).
+ */
 function zaehleParameter(liste) {
   const text = liste.trim()
   if (text === '') return 0
@@ -330,9 +348,10 @@ function zaehleParameter(liste) {
  * `drop function [if exists] schema.name(`, deren Parameterliste GENAU
  * `anzahl` Parameter traegt; -1 ohne Treffer. Die Liste wird ab der
  * oeffnenden Klammer bis zur schliessenden auf Tiefe 0 gelesen, nicht per
- * Regex — Vorgabewerte wie now() tragen eigene Klammern. GRENZE: `drop
- * function schema.name;` OHNE Parameterliste erkennt diese Funktion nicht,
- * der Kopf verlangt eine oeffnende Klammer.
+ * Regex — Vorgabewerte wie now() tragen eigene Klammern (Probe (m), zweite
+ * Variante, gemessen an zzz_f mit `numeric(10,2)` und `default now()`).
+ * GRENZE: `drop function schema.name;` OHNE Parameterliste erkennt diese
+ * Funktion nicht, der Kopf verlangt eine oeffnende Klammer.
  */
 function letzteFunktionsform(quelle, form, schema, name, anzahl) {
   const kopf = form === 'drop'
@@ -473,6 +492,13 @@ function ohneKommentare(sql) {
  *
  * Quotierte Bezeichner in MIGRATIONEN kennt das Werkzeug nicht; ein solches
  * Objekt wuerde als offen gemeldet (Fehlalarm, nie Luecke).
+ *
+ * Weitere Grenze (KLEIN 4, Fixrunde 1): GROSS geschriebenes DDL INNERHALB
+ * eines String-Literals (dynamisches DDL, `execute 'CREATE POLICY ...'`)
+ * ist seit Ruling R112 ebenfalls undurchsichtig und wuerde als offen
+ * gemeldet, waehrend die alte `gi`-Flagge es noch schreibungsblind fand.
+ * Heute folgenlos, weil die format()-Schleife in 20260903080000 klein
+ * schreibt — auch hier Fehlalarm, nie Luecke.
  *
  * Sitzt in `pruefeAbbild` auf der zusammengehaengten Quelle, nicht je Datei
  * in `leseMigrationenQuelle` (Ruling R113): Proben, die rohen Text an eine
