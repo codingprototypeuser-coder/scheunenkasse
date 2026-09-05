@@ -481,6 +481,35 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     expect(document.activeElement).toBe(bearbeiten)
   })
 
+  it('meldet das Nachladen hoeflich, ohne die Liste abzubauen (Ruling R85)', async () => {
+    // Wie bei den Kategorien: Seit R61 bleibt die Liste stehen, und ohne
+    // diese Meldung saehe man dem Bildschirm waehrend des Nachladens gar
+    // nichts an — eine Handlung ohne sichtbare Folge.
+    await baueMitListe([HUBER, MUELLER])
+
+    let loeseZweiten: (liste: Lieferant[]) => void = () => {}
+    vi.mocked(ladeLieferanten).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
+
+    const status = screen.getByText('Die Liste wird neu geladen …')
+    expect(status.closest('[role="status"]')).not.toBeNull()
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByText('Getränke Huber')).toBeDefined()
+
+    loeseZweiten([MUELLER])
+    await waitFor(() => expect(screen.queryByText('Die Liste wird neu geladen …')).toBeNull())
+    expect(screen.getByRole('table').getAttribute('aria-busy')).not.toBe('true')
+    expect(screen.queryByText('Getränke Huber')).toBeNull()
+    expect(screen.getByText('Müller Obst')).toBeDefined()
+  })
+
   it('sperrt "Abbrechen" und lehnt Escape ab, solange geloescht wird', async () => {
     // Wie bei den Kategorien: Ohne beides schliesst ein Abbruch im Flug nur
     // die RUECKFRAGE, das Loeschen laeuft durch, und der Satz danach faende

@@ -165,6 +165,14 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'laedt' && <Warten text="Die Lieferanten werden geladen …" />}
 
+      {/* Ruling R85, ausgeschrieben in src/pages/Bestand.tsx — wie in der
+          Kategorienmaske. */}
+      {zustand.laedtNach && (
+        <p role="status" className="text-text-schwach">
+          Die Liste wird neu geladen …
+        </p>
+      )}
+
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
@@ -192,7 +200,11 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       )}
 
       {zustand.phase === 'bereit' && zustand.daten.length > 0 && (
-        <table className="w-full border-collapse text-left">
+        <table
+          // Ruling R85, wie in der Kategorienmaske.
+          aria-busy={zustand.laedtNach || undefined}
+          className="w-full border-collapse text-left"
+        >
           <thead>
             <tr className="border-b border-rand">
               <th scope="col" className="py-2">

@@ -726,6 +726,17 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'laedt' && <Warten text="Die Artikel werden geladen …" />}
 
+      {/* Ruling R85, ausgeschrieben in src/pages/Bestand.tsx: Seit R61 baut
+          ein Nachladevorgang die Liste nicht mehr ab — ohne diesen Satz saehe
+          man dem Bildschirm nach dem Speichern sekundenlang gar nichts an.
+          role="status" und nicht "alert" (R37/R40): Es ist nichts
+          schiefgegangen, und ein alert unterbraeche nach jedem Speichern. */}
+      {zustand.laedtNach && (
+        <p role="status" className="text-text-schwach">
+          Die Liste wird neu geladen …
+        </p>
+      )}
+
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
@@ -753,7 +764,13 @@ export function Artikel({ client }: { client: Kassenclient }) {
       )}
 
       {zustand.phase === 'bereit' && zustand.daten.artikel.length > 0 && (
-        <table className="w-full border-collapse text-left">
+        <table
+          // Ruling R85: waehrend des Nachladens als beschaeftigt gemeldet —
+          // die Tabelle steht ja weiter da. `|| undefined` wie an den
+          // Bearbeiten-Knoepfen weiter unten.
+          aria-busy={zustand.laedtNach || undefined}
+          className="w-full border-collapse text-left"
+        >
           <thead>
             <tr className="border-b border-rand">
               <th scope="col" className="py-2">

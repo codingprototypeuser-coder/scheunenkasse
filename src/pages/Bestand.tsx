@@ -136,6 +136,22 @@ export function Bestand({ client }: { client: Kassenclient }) {
   // wenn ein vierter Filter dazukommt, der negative Zeilen ausblendet.
   const zeigtNegative = gezeigt.some((zeile) => zeile.negativ)
 
+  /**
+   * Ruling R85. Ein zweiter Klick, waehrend schon nachgeladen wird, bleibt
+   * folgenlos — sonst schickten zwei schnelle Klicks zwei Ladevorgaenge los.
+   *
+   * Die Wache steht HIER und nicht als `disabled` am Knopf (Ruling R46):
+   * Sperrt der Browser den gerade geklickten Knopf, nimmt er ihm im selben Zug
+   * den Fokus (Focus-Fixup) — und wer mit der Tastatur arbeitet, staende nach
+   * jedem Neuladen wieder am Seitenanfang. Genau der Befund, wegen dessen
+   * useAsync die Liste ueberhaupt stehen laesst (N9). Sichtbar ist der Zustand
+   * trotzdem: ueber aria-busy am Knopf und den Satz darunter.
+   */
+  function beiNeuLaden() {
+    if (zustand.laedtNach) return
+    zustand.neuLaden()
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
@@ -143,10 +159,43 @@ export function Bestand({ client }: { client: Kassenclient }) {
         {/* In der Phase 'fehler' nicht: dort steht "Erneut versuchen" im
             Fehlerkasten, und zwei Knoepfe fuer dieselbe Handlung nebeneinander
             laden zum Raten ein, welcher der richtige ist. */}
-        {zustand.phase !== 'fehler' && <Knopf onClick={zustand.neuLaden}>Neu laden</Knopf>}
+        {zustand.phase !== 'fehler' && (
+          <Knopf
+            // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
+            // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum der
+            // Barrierefreiheit. Dieselbe Schreibweise wie an den
+            // Bearbeiten-Knoepfen der Artikelmaske.
+            aria-busy={zustand.laedtNach || undefined}
+            onClick={beiNeuLaden}
+          >
+            Neu laden
+          </Knopf>
+        )}
       </div>
 
       {zustand.phase === 'laedt' && <Warten text="Der Bestand wird geladen …" />}
+
+      {/* RULING R85 — DIE RUECKMELDUNG BEIM NACHLADEN, ausgeschrieben hier,
+          weil die vier Verwalterseiten denselben Satz mit anderem Wortlaut
+          tragen und dorthin verweisen.
+
+          Seit Ruling R61 baut ein Nachladevorgang die Liste nicht mehr ab.
+          Ohne diesen Satz quittierte "Neu laden" den Klick also mit NICHTS:
+          Bei langsamer Verbindung bliebe der Bildschirm sekundenlang
+          unveraendert, der Knopf saehe kaputt aus, und der naechste Griff
+          waere der zweite Klick. Eine Handlung ohne sichtbare Folge ist aus
+          Nutzersicht stilles Scheitern.
+
+          role="status" und NICHT "alert" (Ruling R37/R40): Angesagt wird der
+          Satz erst in der naechsten Pause des Screenreaders. Es ist ja nichts
+          schiefgegangen — ein alert unterbraeche nach jedem Neuladen und
+          entwertete damit die Meldungen, auf die es ankommt. Er entsteht
+          zusammen mit seinem Text, wie die Erfolgsmeldung der Zaehlmaske. */}
+      {zustand.laedtNach && (
+        <p role="status" className="text-text-schwach">
+          Der Bestand wird neu geladen …
+        </p>
+      )}
 
       {zustand.phase === 'fehler' && (
         <Hinweis
@@ -211,7 +260,14 @@ export function Bestand({ client }: { client: Kassenclient }) {
           {gezeigt.length === 0 && <p className="text-text-schwach">{LEERER_FILTER[filter]}</p>}
 
           {gezeigt.length > 0 && (
-            <table className="w-full border-collapse text-left">
+            <table
+              // Ruling R85: Waehrend nachgeladen wird, ist die Tabelle als
+              // beschaeftigt gemeldet — sie steht ja weiter da, und ohne diese
+              // Marke saehe eine Hilfstechnik nicht, dass ihr Inhalt gerade
+              // ersetzt wird. `|| undefined`, siehe der Knopf oben.
+              aria-busy={zustand.laedtNach || undefined}
+              className="w-full border-collapse text-left"
+            >
               <thead>
                 <tr className="border-b border-rand">
                   <th scope="col" className="py-2">

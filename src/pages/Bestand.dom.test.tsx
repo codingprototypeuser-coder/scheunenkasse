@@ -525,3 +525,76 @@ describe('Bestand — Warten, Ladefehler und Neuladen', () => {
     await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
   })
 })
+
+describe('Bestand — die Rueckmeldung beim Nachladen (Ruling R85)', () => {
+  /** Rendert mit Bestand und laesst den ZWEITEN Ladevorgang haengen. */
+  async function baueMitHaengendemNachladen(zeilen: BestandZeile[] = [KAFFEE, PILS]) {
+    await baueMitBestand(zeilen)
+    let loeseZweiten: (neue: BestandZeile[]) => void = () => {}
+    vi.mocked(ladeBestand).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    return { loeseZweiten: (neue: BestandZeile[]) => loeseZweiten(neue) }
+  }
+
+  it('quittiert den Klick auf "Neu laden" hoeflich, ohne die Tabelle abzubauen', async () => {
+    // Seit Ruling R61 bleibt die Tabelle beim Nachladen stehen — und damit
+    // quittierte "Neu laden" den Klick mit NICHTS. Bei langsamer Verbindung
+    // blieb der Bildschirm sekundenlang unveraendert; der Knopf sah kaputt
+    // aus. Eine Handlung ohne sichtbare Folge ist aus Nutzersicht stilles
+    // Scheitern.
+    const { loeseZweiten } = await baueMitHaengendemNachladen()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+
+    // Hoeflich angesagt (Ruling R37/R40): role="status" wartet auf die
+    // naechste Pause des Screenreaders statt zu unterbrechen — es ist ja
+    // nichts schiefgegangen.
+    const status = screen.getByText('Der Bestand wird neu geladen …')
+    expect(status.closest('[role="status"]')).not.toBeNull()
+    // Und die Tabelle steht weiter, mit ihren Zeilen.
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
+    expect(datenzeilen()).toHaveLength(2)
+
+    loeseZweiten([KAFFEE])
+    await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
+    expect(screen.getByRole('table').getAttribute('aria-busy')).not.toBe('true')
+    expect(datenzeilen()).toHaveLength(1)
+  })
+
+  it('macht "Neu laden" waehrend des Nachladens BESCHAEFTIGT statt gesperrt und schluckt den zweiten Klick', async () => {
+    // Ruling R46, hier zum zweiten Mal: `disabled` naehme dem gerade
+    // geklickten Knopf im Browser den Fokus (Focus-Fixup), und wer mit der
+    // Tastatur arbeitet, staende danach am Seitenanfang. Der Schutz gegen
+    // den zweiten Klick steht deshalb als Wache im Handler, nicht als Sperre
+    // am Knopf — sonst schickten zwei schnelle Klicks zwei Ladevorgaenge los.
+    const { loeseZweiten } = await baueMitHaengendemNachladen()
+
+    const neuLaden = screen.getByRole('button', { name: 'Neu laden' })
+    fireEvent.click(neuLaden)
+    await waitFor(() => expect(neuLaden.getAttribute('aria-busy')).toBe('true'))
+    expect(neuLaden.hasAttribute('disabled')).toBe(false)
+
+    // Der zweite Klick im selben Fenster.
+    fireEvent.click(neuLaden)
+
+    // GEZAEHLT WIRD ERST, WENN DAS NACHLADEN DURCH IST, und das ist kein
+    // Beiwerk: useAsync ruft `laden` nicht synchron, sondern in einem
+    // Mikrotask. Unmittelbar nach dem Klick stuende der Zaehler auch OHNE die
+    // Wache noch auf 2 — gemessen am 05.09.2026 mit genau dieser Mutation:
+    // Die Zusicherung war gruen, obwohl der zweite Ladevorgang unterwegs war.
+    loeseZweiten([KAFFEE])
+    await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
+    // Genau EIN zweiter Aufruf. Ohne die Wache stuende hier 3.
+    expect(ladeBestand).toHaveBeenCalledTimes(2)
+
+    // Und danach ist der Knopf wieder ansprechbar, sonst waere die Wache eine
+    // Sackgasse.
+    expect(neuLaden.getAttribute('aria-busy')).not.toBe('true')
+    fireEvent.click(neuLaden)
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(3))
+  })
+})

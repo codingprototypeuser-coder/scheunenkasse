@@ -396,6 +396,18 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'laedt' && <Warten text="Der Bestand wird geladen …" />}
 
+      {/* Ruling R85, ausgeschrieben in src/pages/Bestand.tsx: Seit R61 baut
+          ein Nachladevorgang die Liste nicht mehr ab — ohne diesen Satz saehe
+          man dem Bildschirm nach dem Buchen sekundenlang gar nichts an.
+          role="status" und nicht "alert" (R37/R40): Es ist nichts
+          schiefgegangen. Er erklaert zugleich, warum die Felder in diesem
+          Fenster gesperrt sind (Ruling R86, siehe unten). */}
+      {zustand.laedtNach && (
+        <p role="status" className="text-text-schwach">
+          Der Bestand wird neu geladen …
+        </p>
+      )}
+
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
@@ -442,7 +454,13 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               dass die Felder vorbefuellt sind. */}
           <p className="text-text-schwach">{VORBEFUELLT_SATZ}</p>
 
-          <ul className="flex flex-col gap-2">
+          <ul
+            // Ruling R85: waehrend des Nachladens als beschaeftigt gemeldet —
+            // die Liste steht ja weiter da. `|| undefined`, damit nicht
+            // dauerhaft aria-busy="false" im Baum steht.
+            aria-busy={zustand.laedtNach || undefined}
+            className="flex flex-col gap-2"
+          >
             {zeilen.map((z) => {
               const abweicht = abweichung(z) !== null
               return (
@@ -472,7 +490,16 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       // Die Wache in nachEingabe() (Ruling R43) bleibt
                       // trotzdem stehen; sie deckt jetzt nur noch, was ueber
                       // die Oberflaeche gar nicht mehr geht.
-                      disabled={bucht}
+                      //
+                      // RULING R86 setzt das ueber das Nachladen fort. Seit
+                      // R61 steht die Liste auch danach noch, und zwar mit den
+                      // VORGEBUCHTEN Mengen: buchen() hat die Eingaben schon
+                      // geleert, der neue Bestand ist aber noch unterwegs. Wer
+                      // in diesem Fenster zaehlte, zaehlte in einen Stand
+                      // hinein, den der laufende Ladevorgang im naechsten
+                      // Moment ersetzt — die Eingabe waere wortlos weg. Der
+                      // Satz aus R85 ueber der Liste erklaert das Fenster.
+                      disabled={bucht || zustand.laedtNach}
                       // Dieselbe Auskunft fuer das Auge: aria-invalid ist
                       // unsichtbar, und ohne Rand saehe eine sehende Kraft
                       // ebenfalls nur einen gesperrten Knopf und einen Satz
@@ -508,8 +535,9 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               maxLength={500}
               rows={2}
               // Ruling R48, wie bei den Mengenfeldern: Bei Erfolg raeumt
-              // buchen() auch den Kommentar weg.
-              disabled={bucht}
+              // buchen() auch den Kommentar weg. Und Ruling R86 ebenso — bis
+              // der neue Bestand da ist, gehoert die Maske dem Ladevorgang.
+              disabled={bucht || zustand.laedtNach}
               className="rounded-kachel border border-rand bg-flaeche p-3"
               value={kommentar}
               onChange={(e) => {

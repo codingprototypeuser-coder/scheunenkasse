@@ -894,6 +894,40 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
   })
 })
 
+describe('Artikel — die Rueckmeldung beim Nachladen (Ruling R85)', () => {
+  it('meldet das Nachladen hoeflich, ohne die Liste abzubauen', async () => {
+    // Seit Ruling R61 bleibt die Liste beim Nachladen stehen — und genau
+    // deshalb sah man dem Bildschirm sekundenlang gar nichts mehr an: kein
+    // <Warten/>, keine Aenderung, nichts. Eine Handlung ohne sichtbare Folge
+    // ist aus Nutzersicht stilles Scheitern.
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    let loeseZweiten: (liste: Artikelsatz[]) => void = () => {}
+    vi.mocked(ladeArtikel).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+
+    // Hoeflich angesagt (Ruling R37/R40): role="status" wartet auf die
+    // naechste Pause des Screenreaders. Ein 'alert' waere hier falsch — es
+    // ist nichts schiefgegangen, und es unterbraeche bei jedem Speichern.
+    const status = screen.getByText('Die Liste wird neu geladen …')
+    expect(status.closest('[role="status"]')).not.toBeNull()
+    // Und die Liste steht weiter, mit ihren Zeilen.
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByRole('cell', { name: 'Pils' })).toBeDefined()
+
+    loeseZweiten([RIESLING])
+    await waitFor(() => expect(screen.queryByText('Die Liste wird neu geladen …')).toBeNull())
+    expect(screen.getByRole('table').getAttribute('aria-busy')).not.toBe('true')
+    expect(screen.getByRole('cell', { name: 'Riesling' })).toBeDefined()
+  })
+})
+
 describe('Artikel — Ladezustand und Wiederholen', () => {
   it('sagt waehrend des Ladens, worauf gewartet wird', async () => {
     // Eine leere Flaeche waehrend des Ladens ist laut CLAUDE.md ein Fehler:

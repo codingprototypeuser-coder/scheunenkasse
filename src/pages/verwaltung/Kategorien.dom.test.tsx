@@ -518,6 +518,41 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     expect(document.activeElement).toBe(bearbeiten)
   })
 
+  it('meldet das Nachladen hoeflich, ohne die Liste abzubauen (Ruling R85)', async () => {
+    // Seit Ruling R61 bleibt die Liste beim Nachladen stehen — und genau
+    // deshalb sah man dem Bildschirm sekundenlang gar nichts mehr an: kein
+    // <Warten/>, keine Aenderung, nichts. Eine Handlung ohne sichtbare Folge
+    // ist aus Nutzersicht stilles Scheitern.
+    await baueMitListe([BIER, WEIN])
+
+    let loeseZweiten: (liste: Kategorie[]) => void = () => {}
+    vi.mocked(ladeKategorien).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
+    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(ladeKategorien).toHaveBeenCalledTimes(2))
+
+    // Hoeflich angesagt (Ruling R37/R40): role="status" wartet auf die
+    // naechste Pause des Screenreaders. Ein 'alert' waere hier falsch — es
+    // ist nichts schiefgegangen, und es unterbraeche bei jedem Speichern.
+    const status = screen.getByText('Die Liste wird neu geladen …')
+    expect(status.closest('[role="status"]')).not.toBeNull()
+    // Und die Liste steht weiter, mit ihren Zeilen — das ist der Unterschied
+    // zum alten <Warten/>, das sie abgebaut hat.
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByText('Bier')).toBeDefined()
+
+    loeseZweiten([WEIN])
+    await waitFor(() => expect(screen.queryByText('Die Liste wird neu geladen …')).toBeNull())
+    expect(screen.getByRole('table').getAttribute('aria-busy')).not.toBe('true')
+    expect(screen.queryByText('Bier')).toBeNull()
+    expect(screen.getByText('Wein')).toBeDefined()
+  })
+
   it('sperrt "Abbrechen" und lehnt Escape ab, solange geloescht wird', async () => {
     // Ohne beides schliesst ein Abbruch im Flug nur die RUECKFRAGE — das
     // Loeschen laeuft trotzdem durch, und der Satz danach (Erfolg wie Fehler)

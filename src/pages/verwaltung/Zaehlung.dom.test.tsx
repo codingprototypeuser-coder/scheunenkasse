@@ -724,7 +724,7 @@ describe('Zaehlung — Erfolg', () => {
     expect(screen.getByText('0 von 3 Zeilen weichen ab.')).toBeDefined()
   })
 
-  it('behaelt den Fokus auf „Zählung buchen“, auch nachdem der Bestand nachgeladen ist', async () => {
+  it('laesst den Buchen-Knopf das Nachladen ueberleben, mit dem Fokus darauf (in jsdom)', async () => {
     // Befund N9, Ruling R61. Vorher setzte useAsync die Phase beim Nachladen
     // auf 'laedt'; die ganze Liste samt Kommentarfeld und Knopf wurde
     // abgebaut, und der Fokus fiel auf <body>. Wer mit der Tastatur zaehlt,
@@ -732,7 +732,7 @@ describe('Zaehlung — Erfolg', () => {
     //
     // WAS DIESER FALL NICHT BELEGT: jsdom nimmt einem Knopf beim Sperren den
     // Fokus nicht (gemessen am 05.09.2026 mit einer Probe), ein Browser tut
-    // genau das (Focus-Fixup). „Zählung buchen" traegt aber `disabled`,
+    // genau das (Focus-Fixup). 'Zaehlung buchen' traegt aber `disabled`,
     // solange gebucht wird (Ruling R48) und danach erneut, weil die geleerten
     // Eingaben keine Abweichung mehr ergeben. Im Browser ist der Fokus
     // deshalb schon vor dem Nachladen weg — daran aendert R61 nichts, und die
@@ -772,6 +772,67 @@ describe('Zaehlung — Erfolg', () => {
     // DERSELBE Knoten: Baut React die Liste ab und neu auf, ist der Fokus
     // weg, auch wenn gleich wieder ein gleichnamiger Knopf dasteht.
     expect(document.activeElement).toBe(buchen)
+  })
+})
+
+describe('Zaehlung — die Rueckmeldung beim Nachladen (Rulings R85 und R86)', () => {
+  /** Bucht eine vollstaendige Zaehlung und laesst das Nachladen haengen. */
+  async function bucheMitHaengendemNachladen() {
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    let aufloeser: (zeilen: BestandZeile[]) => void = () => {}
+    vi.mocked(ladeBestand).mockReturnValue(
+      new Promise((aufloesen) => {
+        aufloeser = aufloesen
+      }),
+    )
+    fireEvent.click(knopf())
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+    return { loeseZweiten: (zeilen: BestandZeile[]) => aufloeser(zeilen) }
+  }
+
+  /** Der Bestand, wie er nach der gebuchten Zaehlung zurueckkommt. */
+  const NACH_DEM_BUCHEN = [KAFFEE, { ...PILS, menge: 7 }, SPEZI, GLUEHWEIN]
+
+  it('meldet das Nachladen hoeflich, ohne die Liste abzubauen (Ruling R85)', async () => {
+    // Seit Ruling R61 bleibt die Liste beim Nachladen stehen — und damit sah
+    // man dem Bildschirm in diesem Fenster gar nichts mehr an. Eine Handlung
+    // ohne sichtbare Folge ist aus Nutzersicht stilles Scheitern.
+    const { loeseZweiten } = await bucheMitHaengendemNachladen()
+
+    // Hoeflich (Ruling R37/R40), nicht dringend: Es ist nichts
+    // schiefgegangen, und ein 'alert' unterbraeche nach jeder Buchung.
+    const status = screen.getByText('Der Bestand wird neu geladen …')
+    expect(status.closest('[role="status"]')).not.toBeNull()
+    expect(screen.getByRole('list').getAttribute('aria-busy')).toBe('true')
+    // Die Liste steht mit ihren drei aktiven Zeilen weiter da.
+    expect(gezeigteArtikel()).toHaveLength(3)
+
+    loeseZweiten(NACH_DEM_BUCHEN)
+    await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
+    expect(screen.getByRole('list').getAttribute('aria-busy')).not.toBe('true')
+    expect(feld('Pils 0,5 l').value).toBe('7')
+  })
+
+  it('sperrt die Felder, solange der neue Bestand noch unterwegs ist (Ruling R86)', async () => {
+    // Erweiterung von Ruling R48. buchen() leert die Eingaben sofort, die
+    // Felder zeigen bis zur Ankunft also wieder die VORGEBUCHTEN Mengen —
+    // neben "1 Zeile korrigiert." und "0 von 3 Zeilen weichen ab.". Waeren
+    // sie in diesem Fenster bedienbar, zaehlte jemand in einen Stand hinein,
+    // den der laufende Ladevorgang im naechsten Moment ersetzt; die Eingabe
+    // waere wortlos weg. Der Satz aus R85 erklaert das Fenster.
+    const { loeseZweiten } = await bucheMitHaengendemNachladen()
+
+    expect(feld('Pils 0,5 l').disabled).toBe(true)
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).disabled).toBe(true)
+
+    loeseZweiten(NACH_DEM_BUCHEN)
+    await waitFor(() => expect(feld('Pils 0,5 l').value).toBe('7'))
+    // Und danach wieder frei — sonst waere die Maske nach dem Buchen tot.
+    expect(feld('Pils 0,5 l').disabled).toBe(false)
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).disabled).toBe(false)
   })
 })
 
