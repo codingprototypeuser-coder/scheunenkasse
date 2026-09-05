@@ -35,6 +35,18 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
  * Wer mit der Tastatur arbeitet, stand nach jeder Aenderung wieder am
  * Seitenanfang.
  *
+ * DIE REGEL UNTERSCHEIDET NICHT, WOHER DER DURCHLAUF KOMMT, und ist damit
+ * breiter als R61: Sie behaelt die Daten auch bei einem Wechsel der
+ * ABHAENGIGKEITEN, waehrend R61 nur vom Nachladen spricht. Folgenlos ist das
+ * heute, und zwar nachgesehen und nicht angenommen — alle fuenf Aufrufer
+ * uebergeben `[client]` (Bestand, Zaehlung, Artikel, Kategorien,
+ * Lieferanten), und der Client wechselt waehrend einer Sitzung nicht; der Fall
+ * tritt also gar nicht ein. Bekaeme useAsync einmal eine echte Abhaengigkeit —
+ * etwa einen Auswertungszeitraum, den man umschaltet —, staende beim
+ * Umschalten die Liste des ALTEN Zeitraums noch da, mit `laedtNach` daneben.
+ * Ob das dann richtig ist, ist zu entscheiden und nicht stillschweigend von
+ * hier zu erben.
+ *
  * Der ERSTE Ladevorgang bleibt 'laedt' — es gibt nichts zu behalten, und eine
  * leere Flaeche waere laut CLAUDE.md ein Fehler. Und ein GESCHEITERTES
  * Nachladen geht wie bisher auf 'fehler' mit daten null: Ein Fehlerkasten
