@@ -523,8 +523,10 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
   it('traegt keinen Satz aus dem abgebrochenen Formular ins naechste', async () => {
     // DER SATZ GEHOERT ZUM VORGANG und verschwindet mit ihm — dieselbe Regel,
     // nach der schliesseFormular() auch den Speicherfehler raeumt und nach der
-    // die Artikelmaske ihre sieben Feldfehler gemeinsam zuruecksetzt
-    // (formularfehlerZuruecksetzen). Was hier gemessen wird, ist die
+    // die Artikelmaske ihre zwei Schreibfehler UND ihre fuenf Feldfehler
+    // gemeinsam zuruecksetzt (formularfehlerZuruecksetzen in Artikel.tsx,
+    // dessen Kopfkommentar sie so aufzaehlt) — sieben Marken, aber nicht
+    // sieben Felder. Was hier gemessen wird, ist die
     // ZUSICHERUNG dahinter: Im frisch geoeffneten Formular steht nichts mehr
     // vom vorigen, und "Speichern" ist nicht ueber einen unsichtbaren
     // Sortierfehler gesperrt.
@@ -763,9 +765,12 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     expect(neu.getAttribute('aria-busy')).toBe('true')
 
     // Der vierte Knopf mit derselben Marke — „Kategorie anlegen" im
-    // Leerzustand — braucht hier keinen Fall: Die Liste ist gefuellt, er ist
-    // gar nicht gerendert. Ein Fall dafuer waere einer ueber den Leerzustand
-    // und nicht ueber R100.
+    // Leerzustand — kommt in DIESEM Fall nicht vor: Die Liste ist gefuellt,
+    // er ist gar nicht gerendert. Einen eigenen Fall hat er auch sonst
+    // nirgends, und der Grund ist nicht, dass er unbaubar waere: Mit einer
+    // leeren Liste steht er da, und dasselbe gehaltene Nachladen liesse sich
+    // an ihm genauso messen wie hier an den dreien. Ihn hat bloss niemand
+    // geschrieben.
 
     // Die Liste kommt an: Der Knopf traegt den NEUEN Namen — nur daran ist zu
     // erkennen, dass die nachgeladene Liste dasteht — und jetzt oeffnet er

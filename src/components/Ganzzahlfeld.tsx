@@ -19,16 +19,28 @@ import { useId } from 'react'
  * NICHTS zurueckgeschrieben — "007" und "7" sind dieselbe Zahl, und eine
  * Ruecklage ins Feld zu schreiben hiesse, eine Eingabe zu erfinden.
  *
- * KEIN min und kein step am Feld: Eine Grenze am Feld spraeche mit der Blase
- * des Browsers, und `step` traegt an einem Textfeld ohnehin keine Bedeutung
- * mehr. WO DIE GRENZE STATTDESSEN LEBT, entscheidet jede Maske in ihrem
- * `pruefe`, und die Antworten sind verschieden: Die Artikelmaske zieht sie im
- * Leser (Ruling R122 — ab 1 fuer die Gebindegroesse, ab 0 fuer die
- * Bestaende, je mit einem Satz, der die Grenze nennt), die Kategorienmaske
- * zieht gar keine (Ruling R62: eine negative Sortierung ist zulaessig), und
- * die Zaehlmaske, die diese Komponente nicht benutzt, prueft am Zeichen
- * (Ruling R88). Die Bedingungen der Datenbank sind in allen drei Faellen das
- * Netz dahinter und nicht die erste Antwort.
+ * KEIN min und kein step am Feld: An einem type="text" traegt WEDER das eine
+ * NOCH das andere eine Bedeutung — der Browser wertet beide nur an
+ * type="number", range und den Datumsarten aus; hier stuenden sie als tote
+ * Attribute da und haetten auch keine Blase auszuloesen. Und selbst an einem
+ * Zahlenfeld gaebe es die nicht mehr: Beide Masken, die diese Komponente
+ * benutzen, schicken ihr Formular mit `noValidate` ab (Ruling R33), damit
+ * jeder Satz aus dem Haus kommt und keiner aus dem Browser.
+ *
+ * WO DIE GRENZE STATTDESSEN LEBT, entscheidet jede Maske in ihrem `pruefe`,
+ * und die Antworten sind verschieden: Die Artikelmaske zieht sie im Leser
+ * (Ruling R122 — ab 1 fuer die Gebindegroesse, ab 0 fuer die Bestaende, je
+ * mit einem Satz, der die Grenze nennt), die Kategorienmaske zieht gar keine
+ * (Ruling R62: eine negative Sortierung ist zulaessig), und die Zaehlmaske,
+ * die diese Komponente nicht benutzt, prueft am Zeichen (Ruling R88).
+ *
+ * DAHINTER STEHT NICHT UEBERALL EIN NETZ. Die Artikelmaske hat eines
+ * (artikel_gebinde_groesse_positiv und artikel_bestaende_nicht_negativ), die
+ * Kategorienmaske nicht: `sortierung` ist ein blosses
+ * `integer not null default 100` ohne jede check-Bedingung
+ * (supabase/migrations/20260903010000_stammdaten.sql:34), die einzige Grenze
+ * dort ist der Wertebereich von int4. Wer hier eine Grenze fuer die
+ * Sortierung wollte, faende also nichts, was sie auffinge.
  */
 export function Ganzzahlfeld({
   beschriftung,

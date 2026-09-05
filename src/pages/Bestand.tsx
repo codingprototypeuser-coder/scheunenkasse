@@ -145,8 +145,11 @@ export function Bestand({ client }: { client: Kassenclient }) {
    * sichert `useAsync.neuLaden` selbst zu — und zwar fuer JEDE Phase, waehrend
    * diese Wache nur `laedtNach` sieht, das allein in 'bereit' wahr ist.
    * useAsync verwirft den Aufruf dabei nicht, sondern merkt ihn vor und holt
-   * ihn nach der Ankunft nach. Die Wache hier greift frueher und traegt
-   * `aria-busy` am Knopf, also die Ansage, um die es am Bildschirm geht.
+   * ihn nach der Ankunft nach. Die Wache hier greift frueher. Die ANSAGE am
+   * Bildschirm haengt dagegen an keiner von beiden: `aria-busy` am Knopf
+   * steht direkt an `zustand.laedtNach` (siehe unten am Knopf). Wache und
+   * Ansage lesen also denselben Wert — die Wache traegt die Marke nicht,
+   * sie fiele ohne sie auch nicht weg.
    *
    * Die Wache steht HIER und nicht als `disabled` am Knopf (Ruling R46):
    * Sperrt der Browser den gerade geklickten Knopf, nimmt er ihm im selben Zug

@@ -48,11 +48,12 @@
  * Kategorien.tsx, gelesen in Zaehlung.tsx).
  *
  * WAS DIE LEERE DANN BEDEUTET, entscheidet jede Maske fuer sich, und die drei
- * Antworten sind verschieden: Artikel und Kategorien nehmen ihre Ruecklage
- * (Ruling R31 — Gebindegroesse 1, Bestaende 0, Sortierung 0), die Zaehlmaske
- * SPERRT (Ruling R88) — dort geht ein Feld mit lauter Leerzeichen als '' in
- * diesen Leser, kommt als null zurueck und wird zum Sperrgrund samt
- * aria-invalid. Eine Ruecklage kennt sie nicht.
+ * Masken geben ZWEI SORTEN von Antwort: RUECKLAGE bei Artikel und Kategorien
+ * (Ruling R31 — Gebindegroesse 1, Bestaende 0, Sortierung 0; das sind drei
+ * Zahlen, aber eine Sorte Antwort), SPERRE bei der Zaehlmaske (Ruling R88) —
+ * dort geht ein Feld mit lauter Leerzeichen als '' in diesen Leser, kommt als
+ * null zurueck und wird zum Sperrgrund samt aria-invalid. Eine Ruecklage
+ * kennt sie nicht.
  *
  * null heisst "keine ganze Zahl", nicht "leer": Dieser Leser sagt nur, OB ein
  * Text eine ganze Zahl ist. Was daraus folgt — Ruecklage oder Sperre —, steht

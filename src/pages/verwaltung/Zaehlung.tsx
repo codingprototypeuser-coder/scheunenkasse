@@ -413,8 +413,11 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    * SEIT RULING R127 IST DAS DER GURT UND NICHT MEHR DIE SPERRE. Die eigentliche
    * Sperre gegen einen zweiten GLEICHZEITIGEN Durchlauf sitzt in
    * `useAsync.neuLaden`, und sie verwirft den Aufruf nicht, sondern holt ihn
-   * nach der Ankunft nach. Diese Wache hier greift frueher — und sie traegt
-   * `aria-busy` am Knopf, also die Ansage, um die es am Bildschirm geht.
+   * nach der Ankunft nach. Diese Wache hier greift frueher. Die ANSAGE am
+   * Bildschirm haengt dagegen an keiner von beiden: `aria-busy` am Knopf
+   * steht direkt an `zustand.laedtNach` (siehe unten am Knopf). Wache und
+   * Ansage lesen also denselben Wert — die Wache traegt die Marke nicht,
+   * sie fiele ohne sie auch nicht weg.
    *
    * Die Wache steht HIER und nicht als `disabled` am Knopf (Ruling R46):
    * Sperrt der Browser den gerade geklickten Knopf, nimmt er ihm im selben Zug

@@ -553,8 +553,11 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     expect(neu.getAttribute('aria-busy')).toBe('true')
 
     // Der vierte Knopf mit derselben Marke — „Lieferant anlegen" im
-    // Leerzustand — braucht hier keinen Fall: Die Liste ist gefuellt, er ist
-    // gar nicht gerendert.
+    // Leerzustand — kommt in DIESEM Fall nicht vor: Die Liste ist gefuellt,
+    // er ist gar nicht gerendert. Einen eigenen Fall hat er auch sonst
+    // nirgends, und der Grund ist nicht, dass er unbaubar waere: Mit einer
+    // leeren Liste steht er da, und dasselbe gehaltene Nachladen liesse sich
+    // an ihm genauso messen. Ihn hat bloss niemand geschrieben.
 
     // Die Liste kommt an: Der Knopf traegt den NEUEN Namen, und jetzt oeffnet
     // er ein Formular mit dem neuen Wert.

@@ -97,7 +97,7 @@ function artikelName(a: Artikelsatz): string {
  * Das Ergebnis eines Zahlenfeldes — drei Faelle wie beim Geldfeld darunter,
  * nur dass der leere Fall hier keine Leerstelle ist, sondern eine Ruecklage:
  *   - LEER   -> { ok: true, wert: ruecklage } (Ruling R31, siehe unten)
- *   - LESBAR UND UEBER DER GRENZE -> { ok: true, wert }
+ *   - LESBAR UND AUF ODER UEBER DER GRENZE -> { ok: true, wert }
  *   - UNLESBAR -> { ok: false, satz: GANZZAHL_SATZ }: Seit Ruling R62 liest
  *     leseGanzzahl streng. "1e2" und "2.5" waren fuer das fruehere
  *     <input type="number"> gueltige Eingaben, und Number.parseInt machte
@@ -140,8 +140,10 @@ function leseZahlenfeld(text: string, ruecklage: number, untergrenze: number): Z
   // Eingabe, die jeder als 12 liest.
   const roh = text.trim()
   // DIE RUECKLAGE GEHT AN DER GRENZE VORBEI, und das ist keine Luecke: Sie IST
-  // an beiden Feldern die kleinste zulaessige Zahl (1 bzw. 0), und ein leeres
-  // Feld ist kein Vertipper, sondern eine Auslassung (Ruling R31).
+  // an jedem der drei Felder die kleinste zulaessige Zahl — 1 in der
+  // Gebindegroesse, 0 im Mindest- und im Zielbestand, also drei Felder mit
+  // zwei verschiedenen Werten —, und ein leeres Feld ist kein Vertipper,
+  // sondern eine Auslassung (Ruling R31).
   if (roh === '') return { ok: true, wert: ruecklage }
 
   const wert = leseGanzzahl(roh)
