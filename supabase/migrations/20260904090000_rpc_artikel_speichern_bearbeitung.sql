@@ -247,9 +247,11 @@ comment on function public.artikel_speichern(uuid, text, uuid, text, integer, in
   'Legt einen Artikel an oder aendert ihn und haengt einen Preisstand an die '
   'Standardliste, wenn er sich geaendert hat — in einer Transaktion. Darf '
   'einkaufspreis_cent anfassen, weil ihr Guard die Rolle prueft. '
-  'p_bearbeitung = true verlangt die Artikelzeile (sperrend, for update) und '
-  'antwortet sonst mit SK071 — sonst legte ein Bearbeitungsformular einen '
-  'inzwischen geloeschten Artikel still neu an.';
+  'p_bearbeitung = true verlangt die Artikelzeile (sperrend, for no key '
+  'update — es muss nur eine gleichzeitige Loeschung anhalten, nicht einen '
+  'laufenden Verkauf) und antwortet sonst mit SK071; NULL ist SK070. Sonst '
+  'legte ein Bearbeitungsformular einen inzwischen geloeschten Artikel still '
+  'neu an.';
 
 revoke all on function public.artikel_speichern(uuid, text, uuid, text, integer, integer,
                                                 integer, integer, boolean, integer, boolean)

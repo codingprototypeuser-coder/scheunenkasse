@@ -67,7 +67,7 @@ artikel_speichern(
   p_zielbestand         integer default 0,
   p_aktiv               boolean default true,
   p_preis_cent          integer default null,       -- nullbar: kein Verkaufspreis gesetzt
-  p_bearbeitung         boolean default false       -- true verlangt die Zeile; sonst SK071
+  p_bearbeitung         boolean default false       -- true verlangt die Zeile; sonst SK071, NULL ist SK070
 ) returns jsonb
 ```
 
@@ -100,11 +100,22 @@ derselbe Aufruf jedoch den Einfügepfad: Der gelöschte Artikel entsteht still n
 frischer Bestandszeile 0 und neuem Preisstand. Der Unterschied liegt nicht in den Daten,
 sondern in der Absicht des Aufrufers, also trägt ihn ein Parameter und keine Heuristik
 (Nachlese zu Etappe 4, Migration `20260904090000`). `p_bearbeitung = false` ist der
-bisherige Vertrag; `true` verlangt die Zeile — gesperrt mit `select … for update`, damit
-eine gleichzeitige Löschung entweder vor uns fertig ist oder auf uns wartet — und
-antwortet sonst mit `SK071` und demselben Satz, den `artikel_loeschen` für einen
-verschwundenen Artikel wirft. Die Sperre ist zugleich die erste, die der Rumpf nimmt:
-Artikel vor Bestandszeile, dieselbe Reihenfolge wie überall sonst.
+bisherige Vertrag; `true` verlangt die Zeile — gesperrt mit
+`select … for no key update`, damit eine gleichzeitige Löschung entweder vor uns fertig
+ist oder auf uns wartet — und antwortet sonst mit `SK071` und demselben Satz, den
+`artikel_loeschen` für einen verschwundenen Artikel wirft. Ein NULL als Modus ist
+`SK070`: Ohne den ausdrücklichen Guard nähme `if p_bearbeitung then` es still als `false`
+und wählte den Anlegepfad — genau den, den der Parameter schließt (Ruling R81). Die
+Sperre ist zugleich die erste, die der Rumpf nimmt: Artikel vor Bestandszeile, dieselbe
+Reihenfolge wie überall sonst.
+
+**`for no key update` und nicht `for update`** (Ruling R82): Für den Zweck dieser Sperre
+sind beide gleichwertig, denn `artikel_loeschen` hält `for update`, und damit konfligiert
+auch der schwächere Modus. Sie unterscheiden sich gegenüber einem Dritten: Ein offener
+Verkauf hält über seinen Fremdschlüssel-Insert `for key share`, und damit konfligiert nur
+`for update` — das Speichern eines Artikels soll auf keinen laufenden Verkauf warten, und
+tat es vorher auch nicht. `artikel_loeschen` braucht `for update`, weil es einen Verkauf
+**sehen** muss; `artikel_speichern` muss die Zeile nur **behalten**.
 
 Die Signaturänderung kam als `drop function` plus `create function` und nicht als
 `create or replace`: Postgres unterscheidet Funktionen an ihrer Parameterliste, ein
@@ -243,7 +254,7 @@ gesperrt" führen könnte.
 | --- | --- |
 | `SK001` | Kein Profil, oder das Konto ist gesperrt (F-03) — bereits in der Spezifikation |
 | `SK002` | Rolle reicht nicht — bereits in der Spezifikation |
-| `SK070` | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Kennung — die Zählung ohne Vorgangskennung ebenso wie `artikel_speichern` ohne Artikelkennung (Ruling R44) |
+| `SK070` | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Kennung — die Zählung ohne Vorgangskennung ebenso wie `artikel_speichern` ohne Artikelkennung (Ruling R44) oder ohne Modus (Ruling R81) |
 | `SK071` | Ein genannter Artikel ist unbekannt — auch der, den `artikel_loeschen` nicht findet, und der bearbeitete, den ein anderes Gerät inzwischen gelöscht hat |
 | `SK072` | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 
