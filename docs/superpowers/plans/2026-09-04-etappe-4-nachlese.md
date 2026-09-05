@@ -230,6 +230,8 @@ Signatur erneut setzen.
   raise … SK071; end if; end if;` — `for update`, damit eine gleichzeitige Löschung
   entweder vor uns fertig ist (SK071) oder auf uns wartet (Sperrreihenfolge aus Aufgabe
   1). Kommentar im Kopf um den Grund der zwei Modi und um die Überladungsfalle ergänzt.
+  (Ruling R82 während der Umsetzung: `for no key update` — es muss nur die Zeile
+  behalten, nicht Verkäufe sehen; siehe Migration 090.)
 - [ ] **Schritt 3: GREEN.** `db:push`, `test:db` grün, `db:abbild`/`db:abgleich` ohne
   Abweichung. `npm run types`; `git diff src/lib/database.types.ts` zeigt NUR den neuen
   Parameter (im Bericht den Diff nennen); die Datei wird committet.

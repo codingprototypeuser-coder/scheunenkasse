@@ -54,9 +54,14 @@
 -- WARUM for no key update UND NICHT for update (Ruling R82): Fuer den Zweck
 -- DIESER Sperre — eine gleichzeitige Loeschung anhalten — sind beide
 -- gleichwertig, denn artikel_loeschen nimmt for update, und damit konfligiert
--- auch das schwaechere for no key update. Sie unterscheiden sich an einem
--- DRITTEN: Ein Verkauf haelt ueber seinen Fremdschluessel-Insert for key
--- share auf der Artikelzeile, und damit konfligiert NUR for update. Mit for
+-- auch das schwaechere for no key update. Darauf ist die Sperre aber nicht
+-- angewiesen: Ein DELETE nimmt auf seiner Zeile selbst die exklusive
+-- Tupelsperre, und die konfligiert mit JEDEM Zeilensperrmodus — auch ein
+-- anders sperrender Loeschweg liefe hier an (das heutige for update von
+-- artikel_loeschen belegt 140_rpc_stammdaten.sql:1100 per Regex). Sie
+-- unterscheiden sich an einem DRITTEN: Ein Verkauf haelt ueber seinen
+-- Fremdschluessel-Insert for key share auf der Artikelzeile, und damit
+-- konfligiert NUR for update. Mit for
 -- update wartete das Speichern eines Artikels ab hier auf jeden noch nicht
 -- committeten Verkauf desselben Artikels — etwas, das es vorher nicht tat,
 -- denn das insert ... on conflict do update darunter nimmt fuer

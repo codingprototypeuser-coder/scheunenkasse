@@ -101,7 +101,7 @@ frischer Bestandszeile 0 und neuem Preisstand. Der Unterschied liegt nicht in de
 sondern in der Absicht des Aufrufers, also trägt ihn ein Parameter und keine Heuristik
 (Nachlese zu Etappe 4, Migration `20260904090000`). `p_bearbeitung = false` ist der
 bisherige Vertrag; `true` verlangt die Zeile — gesperrt mit
-`select … for no key update`, damit eine gleichzeitige Löschung entweder vor uns fertig
+`perform … for no key update`, damit eine gleichzeitige Löschung entweder vor uns fertig
 ist oder auf uns wartet — und antwortet sonst mit `SK071` und demselben Satz, den
 `artikel_loeschen` für einen verschwundenen Artikel wirft. Ein NULL als Modus ist
 `SK070`: Ohne den ausdrücklichen Guard nähme `if p_bearbeitung then` es still als `false`
