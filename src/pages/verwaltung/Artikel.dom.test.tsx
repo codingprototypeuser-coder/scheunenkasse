@@ -142,13 +142,34 @@ function zeilenTexte(bezeichnung: string): string[] {
 /** Oeffnet das Formular fuer einen vorhandenen Artikel und wartet darauf. */
 async function oeffneBearbeiten(name: string) {
   fireEvent.click(screen.getByRole('button', { name: `${name} bearbeiten` }))
-  await screen.findByLabelText('Bezeichnung')
+  await warteAufFormular()
 }
 
 /** Oeffnet das leere Formular und wartet darauf. */
 async function oeffneAnlegen() {
   fireEvent.click(await screen.findByRole('button', { name: 'Artikel anlegen' }))
-  await screen.findByLabelText('Bezeichnung')
+  await warteAufFormular()
+}
+
+/**
+ * Wartet, bis der Dialog WIRKLICH offen ist — auf die Rolle und nicht auf ein
+ * Feld darin.
+ *
+ * Der Unterschied ist kein Geschmack, sondern die Ursache eines Flackerns
+ * (gemessen am 05.09.2026 unter Last): Ein <dialog> ohne `open`-Attribut ist
+ * in jsdom `display: none`. `getByLabelText` sieht trotzdem hinein — mit einer
+ * Probe nachgemessen: Feld 1, Knopf 0, Dialog 0 —, `getByRole` dagegen nicht,
+ * denn es haelt sich an den Baum der Barrierefreiheit. Das `open`-Attribut
+ * setzt aber erst der Effekt in Dialog.tsx ueber showModal(), und in dieser
+ * Maske kommt das Oeffnen aus einem Versprechen (oeffneAendern laedt erst die
+ * Preishistorie), also von AUSSERHALB von act(): React malt das Formular, der
+ * Effekt kommt hinterher. Wer auf das Feld wartet, ist damit unter Last zu
+ * frueh dran, und das naechste getByRole im Test scheitert mit "Unable to
+ * find an accessible element" — genau die beiden Ausfaelle, die im
+ * Parallellauf auftraten.
+ */
+async function warteAufFormular() {
+  await screen.findByRole('dialog')
 }
 
 /** Die Werte, die beim n-ten Aufruf an speichereArtikel gingen. */
@@ -838,10 +859,21 @@ describe('Artikel — Anlegen und Aendern', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await screen.findByRole('alert')
 
-    const abbruch = new Event('cancel', { cancelable: true })
-    document.querySelector('dialog')?.dispatchEvent(abbruch)
-
-    expect(abbruch.defaultPrevented).toBe(false)
+    // WARUM DIESER ABBRUCH IN EINEM waitFor STEHT (Flackern, gemessen am
+    // 05.09.2026 unter Last, 3 Ausfaelle in 14 Laeufen, je Maske einer): Der
+    // Zustandswechsel kommt aus einem Versprechen und damit von
+    // AUSSERHALB von act(). React malt den Fehlersatz in einem Durchlauf, den
+    // `findByRole('alert')` ueber einen MutationObserver sieht — die Referenz
+    // `schliessbarRef` in Dialog.tsx zieht dagegen erst ein Effekt nach, und
+    // unter Last liegen die beiden auseinander. Ohne die Wiederholung misst
+    // die Zusicherung gelegentlich noch das alte Veto ("expected true to be
+    // false"). Jeder Versuch ist folgenlos: Ein abgelehntes 'cancel'
+    // schliesst nichts, und der erste angenommene beendet die Schleife.
+    await waitFor(() => {
+      const abbruch = new Event('cancel', { cancelable: true })
+      document.querySelector('dialog')?.dispatchEvent(abbruch)
+      expect(abbruch.defaultPrevented).toBe(false)
+    })
     await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
     // Und der Satz geht mit — formularZuruecksetzen raeumt ihn weg, sonst
     // tauchte er im Kasten auf der Seite wieder auf und spraeche ueber einen
@@ -903,7 +935,12 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
     bearbeiten.focus()
     fireEvent.click(bearbeiten)
 
-    fireEvent.change(await screen.findByLabelText('Bezeichnung'), {
+    // Auf den OFFENEN Dialog warten und nicht auf das Feld: Das Oeffnen
+    // kommt hier aus einem Versprechen, und der getByRole-Aufruf weiter unten
+    // faende den Speichern-Knopf sonst unter Last nicht (siehe
+    // warteAufFormular oben).
+    await warteAufFormular()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), {
       target: { value: 'Pils vom Fass' },
     })
 
@@ -1515,6 +1552,35 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
 
     fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
+  })
+
+  it('haelt auch den Weg, auf dem der Close-Watcher den Dialog schon weggeraeumt hat', async () => {
+    // DER ABLAUF AUS BEFUND N4, Schritt fuer Schritt und auf dem Weg, den es
+    // im Browser wirklich gibt: Das Speichern von A laeuft, ein Browser
+    // uebergeht das Veto des Dialogs (zweites Escape ohne Nutzeraktivierung —
+    // die Regel, die Dialog.tsx im Kopfkommentar selbst beschreibt), und die
+    // Liste steht offen da. Vorher liess sich hier Bs Formular oeffnen, und As
+    // Ergebnis landete darin.
+    const { aufloesen } = await speichereMitHaengendemAufruf()
+
+    // So, wie ein Browser wider das Veto schliesst: Das Element ist zu, und
+    // 'close' meldet es.
+    const dialogElement = document.querySelector('dialog')
+    dialogElement?.removeAttribute('open')
+    if (dialogElement !== null) fireEvent(dialogElement, new Event('close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const zweiter = screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' })
+    expect(zweiter.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(zweiter)
+    // Kein zweiter Ladevorgang der Historie: Die Wache faengt den Klick ab.
+    expect(ladePreishistorie).toHaveBeenCalledTimes(1)
+
+    aufloesen()
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+    // Kein Formular, kein Fehlersatz — nur die einmal nachgeladene Liste.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('gibt die Knoepfe wieder frei, sobald das Speichern durch ist', async () => {

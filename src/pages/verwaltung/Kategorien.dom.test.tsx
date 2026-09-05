@@ -307,10 +307,21 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await screen.findByRole('alert')
 
-    const abbruch = new Event('cancel', { cancelable: true })
-    document.querySelector('dialog')?.dispatchEvent(abbruch)
-
-    expect(abbruch.defaultPrevented).toBe(false)
+    // WARUM DIESER ABBRUCH IN EINEM waitFor STEHT (Flackern, gemessen am
+    // 05.09.2026 unter Last, 3 Ausfaelle in 14 Laeufen, je Maske einer): Der
+    // Zustandswechsel kommt aus einem Versprechen und damit von
+    // AUSSERHALB von act(). React malt den Fehlersatz in einem Durchlauf, den
+    // `findByRole('alert')` ueber einen MutationObserver sieht — die Referenz
+    // `schliessbarRef` in Dialog.tsx zieht dagegen erst ein Effekt nach, und
+    // unter Last liegen die beiden auseinander. Ohne die Wiederholung misst
+    // die Zusicherung gelegentlich noch das alte Veto ("expected true to be
+    // false"). Jeder Versuch ist folgenlos: Ein abgelehntes 'cancel'
+    // schliesst nichts, und der erste angenommene beendet die Schleife.
+    await waitFor(() => {
+      const abbruch = new Event('cancel', { cancelable: true })
+      document.querySelector('dialog')?.dispatchEvent(abbruch)
+      expect(abbruch.defaultPrevented).toBe(false)
+    })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     // Und der Satz geht mit: Er handelte von einem Vorgang, den die Nutzerin
     // gerade abgebrochen hat.
@@ -730,7 +741,7 @@ describe('Kategorien — Sperren waehrend laufender Arbeit (Befund N4, Rulings R
   })
 
   it('laesst einen Klick auf Bearbeiten, Loeschen und Neu folgenlos, solange gespeichert wird', async () => {
-    await speichereMitHaengendemAufruf()
+    const { aufloesen } = await speichereMitHaengendemAufruf()
 
     // jsdom setzt die Sperrwirkung eines modalen Dialogs nicht um (siehe
     // src/test/setupDom.ts) — die Liste dahinter ist also anklickbar, genau
@@ -744,6 +755,14 @@ describe('Kategorien — Sperren waehrend laufender Arbeit (Befund N4, Rulings R
 
     fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bier')
+
+    // UND DAS ERGEBNIS VON A BIS ZU ENDE: Es gehoert weiterhin zu As
+    // Formular, raeumt es also regulaer weg und laedt die Liste einmal nach —
+    // kein Fehlersatz, kein zweites Formular.
+    aufloesen()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(ladeKategorien).toHaveBeenCalledTimes(2)
   })
 
   it('gibt die drei Knoepfe wieder frei, sobald das Speichern durch ist', async () => {
