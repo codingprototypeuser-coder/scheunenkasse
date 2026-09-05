@@ -40,6 +40,9 @@ jobs:
       - name: Tests
         run: npx vitest run --coverage
 
+      - name: Werkzeugtests
+        run: npm run test:tools
+
       # Typecheck und Lint als eigene Schritte im selben Job, um das eine
       # npm ci wiederzuverwenden.
       - name: Typen pruefen
