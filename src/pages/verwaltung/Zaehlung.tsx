@@ -493,6 +493,31 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'laedt' && <Warten text="Der Bestand wird geladen …" />}
 
+      {/* RULING R92 — DAS GEGENSTUECK ZU R85, fuer das Buchen statt fuer das
+          Nachladen. Bisher sagten in diesem Fenster nur die Dimmung des
+          Knopfes (Ruling R87) und die grauen Felder (R48), dass etwas laeuft;
+          bei langsamer Verbindung sah das aus wie ein Haenger, und der
+          naechste Griff waere der zweite Klick. Eine Handlung ohne sichtbare
+          Folge ist aus Nutzersicht stilles Scheitern (CLAUDE.md).
+
+          role="status" und NICHT "alert" (Rulings R37/R40), wie der Satz
+          darunter: Es ist nichts schiefgegangen.
+
+          DIE BEIDEN SAETZE STEHEN NIE ZUGLEICH, und das ist zugesichert und
+          nicht gehofft: `bucht` faellt im finally von buchen(), `laedtNach`
+          beginnt erst mit dem Effekt, den das dort gerufene neuLaden()
+          ausloest. React fasst beide Setzungen zu EINEM Rendern zusammen
+          (automatisches Buendeln seit React 18, hier 19) — dazwischen liegt
+          ein Rendern ohne beide Saetze, nie eines mit beiden. Der umgekehrte
+          Weg ist ebenfalls zu: buchen() steigt aus, solange `laedtNach` steht.
+          Gemessen in Zaehlung.dom.test.tsx, "uebergibt an den Nachlade-Satz,
+          ohne je zugleich mit ihm dazustehen". */}
+      {bucht && (
+        <p role="status" className="text-text-schwach">
+          Die Zählung wird gebucht …
+        </p>
+      )}
+
       {/* Ruling R85, ausgeschrieben in src/pages/Bestand.tsx: Seit R61 baut
           ein Nachladevorgang die Liste nicht mehr ab — ohne diesen Satz saehe
           man dem Bildschirm nach dem Buchen sekundenlang gar nichts an.
@@ -586,7 +611,10 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       // buchen() setzt eingaben auf {} und kommentar auf ''.
                       // Die Wache in nachEingabe() (Ruling R43) bleibt
                       // trotzdem stehen; sie deckt jetzt nur noch, was ueber
-                      // die Oberflaeche gar nicht mehr geht.
+                      // die Oberflaeche gar nicht mehr geht. Warum die Felder
+                      // gerade grau sind, sagt seit Ruling R92 der Satz ueber
+                      // der Liste — genau wie der aus R85 das Fenster des
+                      // Nachladens erklaert.
                       //
                       // RULING R86 setzt das ueber das Nachladen fort. Seit
                       // R61 steht die Liste auch danach noch, und zwar mit den

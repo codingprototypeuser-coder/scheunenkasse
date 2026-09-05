@@ -882,6 +882,59 @@ describe('Zaehlung — die Rueckmeldung beim Nachladen (Rulings R85 und R86)', (
   })
 })
 
+describe('Zaehlung — die Rueckmeldung waehrend des Buchens (Ruling R92)', () => {
+  const BUCHT_SATZ = 'Die Zählung wird gebucht …'
+  const NACHLADE_SATZ = 'Der Bestand wird neu geladen …'
+
+  it('sagt hoeflich, dass gebucht wird, und nimmt den Satz mit der Antwort zurueck', async () => {
+    // DAS GEGENSTUECK ZU RULING R85. Waehrend des Buchens gab es nur die
+    // Dimmung des Knopfes (Ruling R87) und graue Felder (R48) — kein Satz. Bei
+    // langsamem Netz sah dieses Fenster aus wie ein Haenger, und der naechste
+    // Griff waere der zweite Klick gewesen.
+    let loeseBuchung: (antwort: { gebucht: number; bereitsGebucht: boolean }) => void = () => {}
+    vi.mocked(korrigiereBestand).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseBuchung = aufloesen
+      }),
+    )
+    await zaehleUndBuche()
+
+    // Hoeflich (Ruling R37/R40) und nicht dringend: Es ist nichts
+    // schiefgegangen. Ueber den TEXT gegriffen, weil der Sperrgrund-Satz
+    // dieselbe Rolle traegt.
+    const satz = await screen.findByText(BUCHT_SATZ)
+    expect(satz.closest('[role="status"]')).not.toBeNull()
+    // Und ausdruecklich NICHT zugleich der Satz des Nachladens: Der kommt
+    // erst, wenn das Buchen durch ist.
+    expect(screen.queryByText(NACHLADE_SATZ)).toBeNull()
+
+    loeseBuchung({ gebucht: 1, bereitsGebucht: false })
+    await screen.findByText('1 Zeile korrigiert.')
+    // Der Satz gehoert zum laufenden Vorgang und geht mit ihm.
+    expect(screen.queryByText(BUCHT_SATZ)).toBeNull()
+  })
+
+  it('uebergibt an den Nachlade-Satz, ohne je zugleich mit ihm dazustehen', async () => {
+    // DIE ZUGESICHERTE REIHENFOLGE. `bucht` faellt im finally von buchen(),
+    // `laedtNach` beginnt erst mit dem Effekt, den das dabei angestossene
+    // neuLaden() ausloest — React fasst beides zu EINEM Rendern zusammen
+    // (automatisches Buendeln seit React 18, hier 19). Dazwischen liegt also
+    // ein Rendern ohne beide Saetze, nie eines mit beiden. Gemessen wird der
+    // einzige Augenblick, in dem eine Ueberlappung ueberhaupt entstehen
+    // koennte: der erste Render, in dem der Nachlade-Satz dasteht.
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    // Das Nachladen haengt, der Satz bleibt also stehen und ist greifbar.
+    vi.mocked(ladeBestand).mockReturnValue(new Promise(() => {}))
+    fireEvent.click(knopf())
+
+    await screen.findByText(NACHLADE_SATZ)
+    expect(screen.queryByText(BUCHT_SATZ)).toBeNull()
+  })
+})
+
 describe('Zaehlung — Fehler', () => {
   it('zeigt den Satz des Servers unveraendert und laesst jede Eingabe stehen', async () => {
     vi.mocked(korrigiereBestand).mockRejectedValue(
