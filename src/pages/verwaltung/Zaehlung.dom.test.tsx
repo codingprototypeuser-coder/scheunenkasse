@@ -1279,3 +1279,130 @@ describe('Zaehlung — die Warnung fuer Etappe 12', () => {
     )
   })
 })
+
+describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ruling R64)', () => {
+  /**
+   * DER BEFUND: Der Buchfehler-Kasten trug keine Aktion. Einer der Saetze, die
+   * dort ankommen koennen, verlangt aber ausdruecklich eine — der zu SK071:
+   * "Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden." Bis F5 war
+   * die Maske damit unbuchbar, und F5 warf die ganze Zaehlung weg. Ruling R64:
+   * Der Kasten bekommt den Knopf, die Eingaben bleiben stehen.
+   */
+  async function bucheUndScheitere() {
+    vi.mocked(korrigiereBestand).mockRejectedValue(
+      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+        klasse: 'dauerhaft',
+        code: 'SK071',
+      }),
+    )
+    await zaehleUndBuche()
+    await screen.findByText(BUCHFEHLER_TITEL)
+  }
+
+  it('bietet die Handlung an, die der Satz verlangt — im Kasten, der sie verlangt', async () => {
+    await bucheUndScheitere()
+
+    const nachladen = screen.getByRole('button', { name: 'Liste neu laden' })
+    // IM Fehlerkasten und nicht irgendwo auf der Seite: Ein Knopf ohne seinen
+    // Satz daneben liesse offen, worauf er antwortet.
+    expect(nachladen.closest('[role="alert"]')?.textContent).toContain(BUCHFEHLER_TITEL)
+  })
+
+  it('laedt auf Knopfdruck neu und laesst Mengen und Kommentar stehen', async () => {
+    await bucheUndScheitere()
+
+    // Der neue Bestand traegt mit ABSICHT eine andere Zahl als die getippte 7:
+    // Kaeme er als 7 zurueck, saehe ein weggeworfener Eingabespeicher genauso
+    // aus wie ein erhaltener, und die Zusicherung waere blind.
+    vi.mocked(ladeBestand).mockResolvedValue([KAFFEE, { ...PILS, menge: 3 }, SPEZI, GLUEHWEIN])
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
+
+    // Die getippte Menge steht noch — `eingaben` haengt an der Artikelkennung
+    // und ueberlebt einen Ladevorgang von selbst.
+    expect(feld('Pils 0,5 l').value).toBe('7')
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe(KOMMENTAR)
+    // Und die Zeile weicht jetzt vom NEUEN Stand ab: 7 statt 3.
+    expect(screen.getByText('geführt: 3')).toBeDefined()
+  })
+
+  it('sperrt die Felder waehrend des Nachladens und gibt sie danach frei (Ruling R86)', async () => {
+    await bucheUndScheitere()
+
+    let loeseZweiten: (zeilen: BestandZeile[]) => void = () => {}
+    vi.mocked(ladeBestand).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseZweiten = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+
+    // Ruling R86: Wer in diesem Fenster zaehlte, zaehlte in einen Stand
+    // hinein, den der laufende Ladevorgang im naechsten Moment ersetzt.
+    expect(feld('Pils 0,5 l').disabled).toBe(true)
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).disabled).toBe(true)
+
+    loeseZweiten([KAFFEE, { ...PILS, menge: 3 }, SPEZI, GLUEHWEIN])
+    await waitFor(() => expect(feld('Pils 0,5 l').disabled).toBe(false))
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).disabled).toBe(false)
+    // Die Werte stehen nach der Ankunft immer noch da.
+    expect(feld('Pils 0,5 l').value).toBe('7')
+    expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe(KOMMENTAR)
+  })
+
+  it('laesst die Vorgangskennung unveraendert — Nachladen ist keine Eingabeaenderung (Ruling R38)', async () => {
+    // Der Wiederholungsversuch nach dem Nachladen muss DENSELBEN Vorgang
+    // treffen: Die Zahlen sind unveraendert, und eine neue Kennung machte aus
+    // dem zweiten Versuch eine zweite Zaehlung.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await bucheUndScheitere()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+      await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
+
+      fireEvent.click(knopf())
+      await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+
+      const erste = vi.mocked(korrigiereBestand).mock.calls[0]?.[1]
+      expect(vi.mocked(korrigiereBestand).mock.calls[1]?.[1]).toBe(erste)
+      // Nur die eine Kennung vom Mounten — das Nachladen praegt keine.
+      expect(spion).toHaveBeenCalledTimes(1)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
+  it('praegt nach dem Nachladen fuer eine GEAENDERTE Menge weiterhin eine neue Kennung', async () => {
+    // DIE ZUSICHERUNG HINTER DER ENTSCHEIDUNG, DEN FEHLERSATZ STEHEN ZU
+    // LASSEN. nachEingabe() praegt eine neue Vorgangskennung nur, solange ein
+    // Fehler steht oder gerade gebucht wird (Rulings R38/R43). Raeumte der
+    // Nachlade-Knopf den Kasten weg — wie es die Knoepfe in den
+    // Stammdatenmasken tun —, ginge eine danach geaenderte Zahl unter der
+    // ALTEN Kennung hinaus: Die Datenbank erkennte den Vorgang wieder,
+    // antwortete "bereits gebucht" und saehe die neue Zahl nie an.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await bucheUndScheitere()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+      await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
+
+      tippe('Spezi 0,33 l', '4')
+      fireEvent.click(knopf())
+      await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+
+      const erste = vi.mocked(korrigiereBestand).mock.calls[0]?.[1]
+      expect(vi.mocked(korrigiereBestand).mock.calls[1]?.[1]).not.toBe(erste)
+      // Mounten plus die eine Erneuerung nach der Aenderung.
+      expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+})

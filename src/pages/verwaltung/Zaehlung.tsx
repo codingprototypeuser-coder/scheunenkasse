@@ -373,8 +373,12 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
       // Nach einem Fehler bleibt ALLES stehen: dieselbe Kennung (der
       // Wiederholungsversuch trifft denselben Vorgang), dieselben Eingaben
       // (sonst muesste alles noch einmal gezaehlt werden) und kein neuLaden
-      // (es ueberholte die Eingaben). Der Satz des Servers unveraendert
-      // (Ruling R25), kein eigener Wortlaut.
+      // VON SELBST (es ueberholte die Eingaben nicht mehr — sie ueberleben
+      // einen Ladevorgang —, aber es beantwortete eine Frage, die niemand
+      // gestellt hat, und verdeckte mit neuen Zahlen, woran der Versuch
+      // gescheitert ist). Seit Ruling R64 steht das Nachladen als KNOPF im
+      // Fehlerkasten unten: angeboten, nicht verhaengt. Der Satz des Servers
+      // unveraendert (Ruling R25), kein eigener Wortlaut.
       setFehler(zuAppError(unbekannt).message)
     } finally {
       setBucht(false)
@@ -396,7 +400,41 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
       )}
 
       {fehler !== null && (
-        <Hinweis art="fehler" titel="Die Zählung wurde nicht gebucht">
+        <Hinweis
+          art="fehler"
+          titel="Die Zählung wurde nicht gebucht"
+          /**
+           * RULING R64 (Befund N10): Der Kasten bekommt die Handlung, die
+           * sein Satz verlangt. Einer der Saetze, die hier ankommen koennen,
+           * ist der zu SK071 — "Diesen Artikel gibt es nicht mehr. Bitte die
+           * Liste neu laden." —, und ohne diesen Knopf gab es das am
+           * Bildschirm gar nicht: Die Maske blieb bis F5 unbuchbar, und F5
+           * warf die ganze Zaehlung weg.
+           *
+           * DAS KRITERIUM AUS RULING R29 ist hier erfuellt, anders als am
+           * Speicherfehler der Artikelmaske: Die Ursache liegt im DATENSATZ,
+           * nicht im Entwurf, und der Knopf kostet keine einzige Eingabe —
+           * `eingaben` haengt an der Artikelkennung und ueberlebt einen
+           * Ladevorgang, der Kommentar steht ohnehin in seinem eigenen
+           * Zustand.
+           *
+           * DER SATZ BLEIBT DABEI STEHEN, und das ist keine Nachlaessigkeit,
+           * sondern die Bedingung fuer Ruling R38: nachEingabe() praegt nur
+           * dann eine neue Vorgangskennung, wenn ein Fehler steht (oder
+           * gerade gebucht wird). Raeumte dieser Knopf den Kasten weg, ginge
+           * eine danach GEAENDERTE Zahl unter der ALTEN Kennung hinaus — die
+           * Datenbank erkennte den Vorgang wieder, antwortete "bereits
+           * gebucht" und saehe die neue Zahl nie an. Der Satz handelt
+           * ausserdem vom Buchen und nicht von der Liste; er wird erst durch
+           * den naechsten Versuch falsch, und genau dann raeumt buchen() ihn
+           * weg.
+           *
+           * Ein zweiter Klick waehrend des Nachladens braucht keine Wache:
+           * useAsync bricht den vorigen Durchlauf ab (Abbruchmarke), es
+           * kommt also keine ueberholte Antwort an.
+           */
+          aktionen={<Knopf onClick={zustand.neuLaden}>Liste neu laden</Knopf>}
+        >
           {/* Die Eingaben stehen weiter darunter; der Knopf ist wieder frei.
               Der Wiederholungsversuch ist damit ein Klick, und er trifft
               denselben Vorgang. */}
