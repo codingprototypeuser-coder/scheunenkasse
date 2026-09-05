@@ -643,6 +643,48 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
   })
 
+  it('weist eine -1 im Zielbestand mit dem Satz „ab 0“ ab — beim Verlassen und beim Absenden', async () => {
+    // DAS DRITTE FELD BRAUCHT SEINEN EIGENEN FALL, weil die Grenze an jedem
+    // Feld EINZELN steht: einmal am Feld (`pruefe`, fuer den Satz beim
+    // Verlassen) und einmal in speichern() (fuer den Rueckweg vor der RPC).
+    // Fuer den Zielbestand war bisher KEINE der beiden gemessen — die 0 in
+    // der Gebindegroesse und die -1 im Mindestbestand haengen an anderen
+    // Aufrufen. Gemessen und nicht behauptet: `satzZumZahlenfeld(t, 0, 0)` am
+    // Zielbestandsfeld auf `(t, 0, -1)` mutiert und dasselbe an
+    // `leseZahlenfeld(entwurf.zielbestand, 0, 0)` — vor diesem Fall blieb
+    // beides gruen, die zweite Mutation sogar im ganzen Projektlauf.
+    //
+    // DESHALB ZWEI HAELFTEN: "Speichern" ist gesperrt, solange ein Feldsatz
+    // steht — nach dem Verlassen ist der zweite Leser also gar nicht
+    // erreichbar. Die zweite Haelfte tippt deshalb weiter (das raeumt den Satz
+    // weg, Ruling R33) und geht direkt auf den Knopf, ohne das Feld zu
+    // verlassen: genau der Weg, den der Kommentar an speichern() nennt.
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    const feld = screen.getByLabelText('Zielbestand') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '-1' } })
+    fireEvent.blur(feld)
+
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toBe(AB_0_SATZ)
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+
+    // Weitergetippt: Der Satz verschwindet, der Knopf ist wieder frei — und
+    // der Wert ist immer noch negativ.
+    fireEvent.change(feld, { target: { value: '-2' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(AB_0_SATZ)
+    // Im roten Lauf nennt diese Zeile die Zahl, die an die RPC ging.
+    expect(gespeicherteWerte()).toBeUndefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+  })
+
   it('laesst die Zahl AUF der Grenze durch — 1 und 0 sind gueltig', async () => {
     // Die Gegenprobe: `wert < untergrenze`, nicht `<=`. Ohne sie waere die
     // kleinste zulaessige Eingabe jedes Feldes gesperrt.
@@ -1632,8 +1674,14 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     expect(gespeicherteWerte(0)?.aktiv).toBe(false)
 
     // Jetzt kommt der ALTE Stand zurueck — die Zeile steht wieder auf "Ja".
-    loeseZweiten([PILS])
-    await waitFor(() => expect(zeilenTexte('Pils')[6]).toBe('Ja'))
+    //
+    // MIT EINER EIGENEN BEZEICHNUNG, und das ist der Punkt der Zeile: Die
+    // Liste zeigt schon vor dieser Antwort "Ja" (sie steht seit dem Aufbau
+    // da), ein Warten auf "Ja" allein waere also leer erfuellt und ginge auch
+    // dann durch, wenn die zweite Antwort nie ankaeme. "Pils alt" kann nur aus
+    // GENAU dieser Antwort stammen.
+    loeseZweiten([{ ...PILS, bezeichnung: 'Pils alt' }])
+    await waitFor(() => expect(zeilenTexte('Pils alt')[6]).toBe('Ja'))
 
     // Und genau hier entscheidet sich der Befund: Das `neuLaden()` aus dem
     // geglueckten Speichern war nicht verloren, sondern nachgeholt.
