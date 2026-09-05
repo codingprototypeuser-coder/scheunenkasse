@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Ganzzahlfeld } from './Ganzzahlfeld'
+import { GANZZAHL_SATZ, leseGanzzahl } from '../lib/ganzzahl'
+
+/**
+ * Gemessen wird das VERHALTEN des Feldes, nicht sein Aussehen (Ruling R99):
+ * dass ein Textfeld die Zwischeneingabe stehen laesst, dass der Satz beim
+ * VERLASSEN kommt und beim TIPPEN wieder geht, und dass ueber ein leeres Feld
+ * allein `pruefe` entscheidet.
+ *
+ * DER BEFUND DAHINTER, hier als Probe nachgemessen (05.09.2026, jsdom 28):
+ * In einem <input type="number"> wird "2." zur LEEREN Zeichenkette — das Feld
+ * zeigt weiter "2.", der Wert ist ''. Die Maske hielt das fuer ein leeres Feld
+ * und nahm ihre Ruecklage. In einem Textfeld bleibt "2." stehen (dieselbe
+ * Probe), und `pruefe` bekommt genau das zu sehen, was getippt wurde.
+ *
+ * Die Huelle haelt den Zustand, weil das Feld ihn NICHT haelt: Wert und Satz
+ * gehoeren der Seite, sonst koennte diese beim Absenden nicht ein zweites Mal
+ * pruefen (ein Klick auf "Speichern" loest kein Verlassen aus).
+ */
+function Huelle({
+  pruefe,
+  beschriftung = 'Gebindegröße',
+  disabled,
+}: {
+  pruefe: (text: string) => string | null
+  beschriftung?: string
+  disabled?: boolean
+}) {
+  const [wert, setWert] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+
+  return (
+    <Ganzzahlfeld
+      beschriftung={beschriftung}
+      wert={wert}
+      fehler={fehler}
+      onWert={setWert}
+      onFehler={setFehler}
+      pruefe={pruefe}
+      disabled={disabled}
+    />
+  )
+}
+
+describe('Ganzzahlfeld — ein Textfeld mit Ziffern-Tastatur (Ruling R99)', () => {
+  it('laesst "2." im Feld stehen und zeigt beim Verlassen den Satz der Pruefung', async () => {
+    render(<Huelle pruefe={(t) => (leseGanzzahl(t) === null ? GANZZAHL_SATZ : null)} />)
+
+    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    // KEIN type="number": Genau daran haengt der ganze Befund.
+    expect(feld.getAttribute('type')).toBe('text')
+    // Und trotzdem die Ziffern-Tastatur am Telefon — der einzige Grund, aus
+    // dem ein Zahlenfeld hier je stand.
+    expect(feld.getAttribute('inputmode')).toBe('numeric')
+    // Ein Textfeld voller Ziffern ist fuer einen Browser ein Kandidat fuer
+    // Vorschlaege aus frueheren Formularen; eine Gebindegroesse von gestern in
+    // der Maske von heute waere ein Wert, den niemand getippt hat.
+    expect(feld.getAttribute('autocomplete')).toBe('off')
+    // Keine Grenzen am Feld (Ruling R99): Die traegt `pruefe` der Seite.
+    expect(feld.getAttribute('min')).toBeNull()
+    expect(feld.getAttribute('step')).toBeNull()
+
+    fireEvent.change(feld, { target: { value: '2.' } })
+    // Die Zwischeneingabe UEBERLEBT. Im Zahlenfeld stuende hier ''.
+    expect(feld.value).toBe('2.')
+
+    fireEvent.blur(feld)
+
+    const satz = await screen.findByRole('alert')
+    expect(satz.textContent).toBe(GANZZAHL_SATZ)
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    // Ruling R33: Ohne den Meldeweg endete "Speichern" fuer eine Verwalterin
+    // am Screenreader an einem still gesperrten Knopf.
+    expect(satz.getAttribute('id')).not.toBeNull()
+    expect(feld.getAttribute('aria-describedby')).toBe(satz.getAttribute('id'))
+
+    // Weitergetippt: aus "2." wird "2.5". Der Satz geht schon beim TIPPEN,
+    // nicht erst, wenn die Eingabe stimmt — sonst bliebe "Speichern" gesperrt,
+    // waehrend die Verwalterin gerade dabei ist, den Tippfehler zu beheben.
+    // Dass "2.5" immer noch keine ganze Zahl ist, faengt die Seite beim
+    // Absenden ab.
+    fireEvent.change(feld, { target: { value: '2.5' } })
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(feld.getAttribute('aria-invalid')).toBe('false')
+    expect(feld.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('ueberlaesst das leere Feld der Pruefung der Seite', () => {
+    // Die Arbeitsteilung aus Ruling R99: Das Feld kennt keine Ruecklage. Ob
+    // ein leeres Feld in Ordnung ist, weiss allein die Seite — Artikel und
+    // Kategorien dulden es (Ruling R31), die Zaehlmaske nicht (Ruling R88).
+    // Gemessen wird deshalb, DASS gefragt wird und WOMIT.
+    const pruefe = vi.fn<(text: string) => string | null>().mockReturnValue(null)
+    render(<Huelle pruefe={pruefe} beschriftung="Sortierung" />)
+
+    const feld = screen.getByLabelText('Sortierung')
+    fireEvent.blur(feld)
+
+    expect(pruefe).toHaveBeenCalledWith('')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(feld.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('reicht disabled ans Feld durch', () => {
+    // Die Eigenschaft steht in der Schnittstelle (Ruling R99); heute reicht
+    // sie keine der drei Masken herein. Gemessen, damit sie nicht als
+    // ungeprueftes Versprechen dasteht.
+    render(<Huelle pruefe={() => null} disabled />)
+
+    expect((screen.getByLabelText('Gebindegröße') as HTMLInputElement).disabled).toBe(true)
+  })
+})
