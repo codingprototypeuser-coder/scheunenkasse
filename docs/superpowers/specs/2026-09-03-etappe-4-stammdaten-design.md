@@ -60,21 +60,22 @@ artikel_speichern(
   p_artikel_id          uuid,                       -- vom Client; trägt die Idempotenz
   p_bezeichnung         text,
   p_kategorie_id        uuid,
+  p_bearbeitung         boolean,                    -- ohne Vorgabe: true verlangt die Zeile, sonst SK071; NULL ist SK070
   p_groesse             text    default null,
   p_gebinde_groesse     integer default 1,
   p_einkaufspreis_cent  integer default null,       -- nullbar: unbekannt
   p_mindestbestand      integer default 0,
   p_zielbestand         integer default 0,
   p_aktiv               boolean default true,
-  p_preis_cent          integer default null,       -- nullbar: kein Verkaufspreis gesetzt
-  p_bearbeitung         boolean default false       -- true verlangt die Zeile; sonst SK071, NULL ist SK070
+  p_preis_cent          integer default null        -- nullbar: kein Verkaufspreis gesetzt
 ) returns jsonb
 ```
 
-Die drei Pflichtparameter stehen vorn, weil Postgres Parameter mit Vorgabewert
-hinten verlangt — deshalb `p_kategorie_id` vor `p_groesse` und nicht umgekehrt. Für
-den Client ist die Reihenfolge folgenlos: `src/data/artikel.ts` ruft mit **benannten**
-Argumenten auf. Ein ausdrückliches `null` für `p_bezeichnung`, `p_kategorie_id` oder
+Die vier Pflichtparameter stehen vorn, weil Postgres Parameter mit Vorgabewert
+hinten verlangt — deshalb `p_kategorie_id` vor `p_groesse` und nicht umgekehrt, und
+deshalb rückte `p_bearbeitung` an die vierte Stelle, als es seine Vorgabe verlor
+(Nachlese 2, Ruling R98, Migration `20260905010000`). Für den Client ist die
+Reihenfolge folgenlos: `src/data/artikel.ts` ruft mit **benannten** Argumenten auf. Ein ausdrückliches `null` für `p_bezeichnung`, `p_kategorie_id` oder
 `p_gebinde_groesse` läuft in die `not null`-Bedingung der Tabelle und ergibt ein rohes
 `23502`; die Vorgaben greifen nur, wenn der Parameter **weggelassen** wird.
 
@@ -99,15 +100,19 @@ ergibt eine Zeile, und daran hängt die Idempotenz des Wiederholungsversuchs. Be
 derselbe Aufruf jedoch den Einfügepfad: Der gelöschte Artikel entsteht still neu, mit
 frischer Bestandszeile 0 und neuem Preisstand. Der Unterschied liegt nicht in den Daten,
 sondern in der Absicht des Aufrufers, also trägt ihn ein Parameter und keine Heuristik
-(Nachlese zu Etappe 4, Migration `20260904090000`). `p_bearbeitung = false` ist der
-bisherige Vertrag; `true` verlangt die Zeile — gesperrt mit
-`perform … for no key update`, damit eine gleichzeitige Löschung entweder vor uns fertig
-ist oder auf uns wartet — und antwortet sonst mit `SK071` und demselben Satz, den
+(Nachlese zu Etappe 4, Migration `20260904090000`). `false` ist das Anlegen, `true` das
+Bearbeiten, eine Vorgabe gibt es nicht (Nachlese 2, Ruling R98); `true` verlangt die
+Zeile — gesperrt mit `perform … for no key update`, damit eine gleichzeitige Löschung
+entweder vor uns fertig ist oder auf uns wartet — und antwortet sonst mit `SK071` und
+demselben Satz, den
 `artikel_loeschen` für einen verschwundenen Artikel wirft. Ein NULL als Modus ist
 `SK070`: Ohne den ausdrücklichen Guard nähme `if p_bearbeitung then` es still als `false`
-und wählte den Anlegepfad — genau den, den der Parameter schließt (Ruling R81). Die
-Sperre ist zugleich die erste, die der Rumpf nimmt: Artikel vor Bestandszeile, dieselbe
-Reihenfolge wie überall sonst.
+und wählte den Anlegepfad — genau den, den der Parameter schließt (Ruling R81). Ein
+**weggelassener** Modus ist seit `20260905010000` gar kein Aufruf mehr: Postgres
+antwortet mit `42883`, PostgREST mit `PGRST202`. Eine Vorgabe wäre an der einzigen
+vertrauenswürdigen Schicht der Fail-Open-Pfad gewesen. Die Sperre ist zugleich die
+erste, die der Rumpf nimmt: Artikel vor Bestandszeile, dieselbe Reihenfolge wie
+überall sonst.
 
 **`for no key update` und nicht `for update`** (Ruling R82): Für den Zweck dieser Sperre
 sind beide gleichwertig, denn `artikel_loeschen` hält `for update`, und damit konfligiert
