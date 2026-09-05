@@ -473,17 +473,23 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
            * hinaus, und ein Doppelklick am Tresen ist keine Seltenheit; dafuer
            * steht listeNeuLaden() oben, wie am Knopf "Neu laden" der
            * Bestandsansicht.
+           *
+           * IN DER PHASE 'fehler' STEHT DIE HANDLUNG EINMAL, im
+           * Ladefehler-Kasten als "Erneut versuchen" (Ruling R103, Vorbild
+           * Bestand.tsx). Der Satz bleibt, R38 haengt an ihm.
            */
           aktionen={
-            <Knopf
-              // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
-              // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum der
-              // Barrierefreiheit.
-              aria-busy={zustand.laedtNach || undefined}
-              onClick={listeNeuLaden}
-            >
-              Liste neu laden
-            </Knopf>
+            zustand.phase !== 'fehler' ? (
+              <Knopf
+                // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
+                // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum der
+                // Barrierefreiheit.
+                aria-busy={zustand.laedtNach || undefined}
+                onClick={listeNeuLaden}
+              >
+                Liste neu laden
+              </Knopf>
+            ) : undefined
           }
         >
           {/* Die Eingaben stehen weiter darunter; der Knopf ist wieder frei.

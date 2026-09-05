@@ -1564,6 +1564,50 @@ describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ru
     fireEvent.click(nachladen)
     await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(3))
   })
+
+  it('zeigt nach einem gescheiterten Nachladen nur EINEN Knopf fuer diese Handlung (Ruling R103)', async () => {
+    // DER BEFUND (#9): Der Buchfehler-Kasten haengt allein an `fehler !== null`
+    // und trug seinen Knopf deshalb auch dann noch, wenn das damit angestossene
+    // Nachladen scheiterte. Darunter erschien der Ladefehler-Kasten mit
+    // "Erneut versuchen" — zwei Knoepfe fuer dieselbe neuLaden()-Handlung,
+    // waehrend die Liste weg ist, und keiner sagt, welcher der richtige waere.
+    // src/pages/Bestand.tsx blendet seinen Knopf in dieser Phase genau deshalb
+    // aus.
+    await bucheUndScheitere()
+
+    vi.mocked(ladeBestand).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        code: null,
+        status: 0,
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+    await screen.findByText(LADEFEHLER_TITEL)
+
+    // Alle Knoepfe, die dieselbe Handlung ausloesen, in der Reihenfolge der
+    // Seite. Vor R103 standen hier beide.
+    const nachladeknoepfe = screen
+      .getAllByRole('button')
+      .map((k) => k.textContent ?? '')
+      .filter((text) => text === 'Liste neu laden' || text === 'Erneut versuchen')
+    expect(nachladeknoepfe).toEqual(['Erneut versuchen'])
+
+    expect(screen.getAllByRole('button', { name: 'Erneut versuchen' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Liste neu laden' })).toBeNull()
+
+    // DER SATZ BLEIBT DAGEGEN STEHEN, und das ist die Bedingung fuer Ruling
+    // R38: nachEingabe() praegt nur dann eine neue Vorgangskennung, wenn ein
+    // Fehler steht. Verschwaende der Buchfehler-Kasten hier mit seinem Knopf,
+    // ginge eine danach geaenderte Zahl unter der ALTEN Kennung hinaus.
+    const meldungen = screen.getAllByRole('alert').map((kasten) => kasten.textContent ?? '')
+    expect(meldungen.some((text) => text.includes(BUCHFEHLER_TITEL))).toBe(true)
+    expect(
+      meldungen.some((text) =>
+        text.includes('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.'),
+      ),
+    ).toBe(true)
+  })
 })
 
 describe('Zaehlung — der Buchen-Knopf sperrt, ohne den Fokus zu nehmen (Ruling R84)', () => {
