@@ -248,7 +248,9 @@ keine Migration angelegt hat — also hat jemand am Dashboard nachgeholfen? Er
 vergleicht **Namen**, nicht Definitionen; für die Definitionen ist der `diff`
 zuständig. Namen sind an ihre Tabelle gebunden — ein geliehener Name auf der
 falschen Tabelle bleibt eine Abweichung —, und ein Objekt, das eine spätere
-Migration wieder entfernt hat, gilt nicht mehr als angelegt. Trigger aus
+Migration wieder entfernt hat, gilt nicht mehr als angelegt. Funktionen werden
+nach Name und Parameterzahl verglichen; Bezeichner werden gefaltet wie in
+Postgres, quotierte Namen in Migrationen kennt das Werkzeug nicht. Trigger aus
 dynamischem DDL (Migration `…_unveraenderlichkeit`) kennt er nur, weil deren
 Schleife in `scripts/db-abgleich.mjs` nachgebildet ist: zwei Listen —
 `ZUSAMMENGESETZT` (die Namenszusätze) und `LOOP_TABELLEN` (die Tabellen, über

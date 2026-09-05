@@ -24,6 +24,18 @@
 //   (j) Kommentare in einer Migration zaehlen nicht als DDL (Endreview)
 //   (k) ein Index, den ein spaeteres `drop constraint` entfernt hat
 //   (l) der Kommandozeilenteil laeuft ueberhaupt (Hauptmodul-Wache)
+//   (m) eine Funktions-Ueberladung mit anderer Parameterzahl (Befund #2, R104)
+//   (n) ein quotiert gross geschriebener Policy-Name faltet nicht auf klein
+//       geschriebene Migrationen (Befund #3, R105)
+//   (o) Migrationen duerfen ihre Schluesselwoerter gross schreiben (R105)
+//   (p) FREMD war art- und schemablind (Befund #4, R106)
+//   (q) ein spaeteres `drop trigger` nimmt auch einen Schleifen-Trigger
+//       wieder aus der Menge (Befund #6, R107)
+//   (r) der Schleifen-Rueckfall ohne die Schleifen-Migration ist keine
+//       Bestaetigung mehr (Befund #6, R107)
+//   (s) `drop constraint` mit only/if exists/Mehrfachanweisung (Befund #7, R108)
+//   (t) ein einzelnes `"` in einem String-Literal bricht die Faltung nicht
+//       (R112, Nachweis per Mutation)
 //   (c) Kontrolle: das aktuelle dev-Abbild bleibt "keine Abweichung"
 //
 // Der `import` dieser Datei fuehrt den Kommandozeilenteil von db-abgleich.mjs
@@ -36,7 +48,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, copyFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -279,6 +291,175 @@ test('Probe (l): der Kommandozeilenteil laeuft — die Hauptmodul-Wache greift',
 
   assert.equal(ohneArgument.status, 2, 'ohne Abbild-Datei ist der Aufruf unvollstaendig')
   assert.match(ohneArgument.stderr, /Aufruf:/)
+})
+
+test('Probe (m): eine von Hand angelegte Ueberladung mit anderer Parameterzahl ist eine Abweichung', () => {
+  // artikel_speichern gibt es wirklich, aber mit elf Identitaetsargumenten
+  // (scripts/fixtures/abbild-dev.txt:149). Eine Ueberladung mit nur einem
+  // Parameter ist ein ANDERES Objekt — ueber PostgREST aufrufbar und zugleich
+  // die 300-Multiple-Choices-Falle (Befund #2, Ruling R104). Ein Namensabgleich
+  // ohne Parameterzahl haette sie faelschlich als belegt durchgehen lassen.
+  const abbildzeile =
+    'funktion public.artikel_speichern(p_x text) -> void sprache=plpgsql volatil=v definer=true config=search_path="" rumpf=00'
+
+  const { offen } = pruefeAbbild(abbildzeile, quelle)
+
+  assert.equal(offen.length, 1, 'eine Ueberladung mit einem statt elf Parametern muss auffallen')
+  assert.equal(offen[0].name, 'artikel_speichern')
+  assert.equal(offen[0].anzahl, 1)
+})
+
+test('Probe (n): ein quotiert gross geschriebener Policy-Name trifft nicht auf die kleingeschriebene Anlagezeile', () => {
+  // "ARTIKEL_LESEN" quotiert am Dashboard angelegt ist ein ANDERES Objekt als
+  // artikel_lesen aus 20260903010000_stammdaten.sql (Postgres faltet nur
+  // unquotierte Namen). Mit `gi` und ohne Faltung traf das Muster bislang
+  // schreibungsblind auf `create policy artikel_lesen` und blieb unsichtbar
+  // (Befund #3, Ruling R105).
+  const abbildzeile =
+    'policy public.artikel.ARTIKEL_LESEN cmd=r permissive=true rollen=authenticated using=(true) check=-'
+
+  const { offen } = pruefeAbbild(abbildzeile, quelle)
+
+  assert.equal(offen.length, 1, 'ARTIKEL_LESEN (quotiert, gross) darf nicht auf artikel_lesen (klein) treffen')
+  assert.equal(offen[0].name, 'ARTIKEL_LESEN')
+})
+
+test('Probe (o): Migrationen duerfen ihre Schluesselwoerter beliebig schreiben', () => {
+  // Die Faltung nimmt der Migration die Grossschreibung ab, bevor die Muster
+  // (klein geschrieben) vergleichen. Ein von Hand am Dashboard mit `CREATE
+  // POLICY` (SQL-Konsole, Grossbuchstaben) angelegtes Objekt bleibt darum
+  // erkennbar. Diese Probe ist bereits mit der alten `gi`-Flagge gruen und
+  // bleibt es nach der Umstellung auf Faltung plus `g` (Ruling R105).
+  const angehaengt =
+    quelle + '\nCREATE POLICY zzz_gross ON public.artikel FOR SELECT TO authenticated USING (true);\n'
+  const abbildzeile =
+    'policy public.artikel.zzz_gross cmd=r permissive=true rollen=authenticated using=(true) check=-'
+
+  const { offen } = pruefeAbbild(abbildzeile, angehaengt)
+
+  assert.equal(offen.length, 0, 'CREATE POLICY in Grossbuchstaben muss nach der Faltung trotzdem gefunden werden')
+})
+
+test('Probe (p): FREMD war art- und schemablind und hat mehr verdeckt als ein totes Objekt', () => {
+  // schema_migrations gehoert wirklich nicht uns, aber der alte Filter
+  // uebersprang JEDEN Fund dieses Namens, unabhaengig von der Art — eine
+  // von Hand angelegte Policy "schema_migrations" waere unsichtbar geblieben,
+  // obwohl abbild.sql fuer dieses Objekt nie eine `relation`-Zeile liefert und
+  // kein Test den Filter referenzierte (Befund #4, Ruling R106).
+  const abbildzeile =
+    'policy public.artikel.schema_migrations cmd=a permissive=true rollen=anon using=(true) check=-'
+
+  const { offen } = pruefeAbbild(abbildzeile, quelle)
+
+  assert.equal(offen.length, 1, 'eine Policy namens schema_migrations muss auffallen wie jede andere auch')
+  assert.equal(offen[0].name, 'schema_migrations')
+})
+
+test('Probe (q): ein spaeteres `drop trigger` nimmt auch einen Schleifen-Trigger aus der Menge', () => {
+  // bon_unveraenderlich entsteht ueber die format()-Schleife in
+  // 20260903080000_unveraenderlichkeit.sql, nicht woertlich. Der bisherige
+  // Rueckfall kannte dafuer keine Entfernung — ein spaeteres `drop trigger`
+  // aendert am Ergebnis nichts, solange der Zusatz irgendwo im Text steht
+  // (Befund #6, Ruling R107).
+  const angehaengt = quelle + '\ndrop trigger bon_unveraenderlich on public.bon;\n'
+  const abbildzeile =
+    'trigger public.bon CREATE TRIGGER bon_unveraenderlich BEFORE DELETE OR UPDATE ON public.bon FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()'
+
+  const { offen } = pruefeAbbild(abbildzeile, angehaengt)
+
+  assert.equal(offen.length, 1, 'ein gedroppter Schleifen-Trigger darf nicht mehr als angelegt gelten')
+})
+
+test('Probe (r): der Schleifen-Rueckfall ohne die Schleifen-Migration ist keine Bestaetigung', () => {
+  // quelle.includes(zusatz) fand '_unveraenderlich' bislang auch OHNE die
+  // Schleifen-Migration, weil 20260904020000_bestandskorrektur.sql:131 den
+  // Zusatz woertlich im Triggernamen "bestandskorrektur_unveraenderlich"
+  // traegt — eine reine Teilstring-Suche kann das nicht unterscheiden
+  // (Befund #6). Nach R107 verlangt der Rueckfall die Schleife selbst
+  // (`|| '_unveraenderlich'`), die ohne diese Datei nicht mehr vorkommt.
+  const verzeichnis = mkdtempSync(join(tmpdir(), 'db-abgleich-'))
+  try {
+    for (const datei of readdirSync(MIGRATIONEN)) {
+      if (!datei.endsWith('.sql') || datei.startsWith('20260903080000')) continue
+      copyFileSync(join(MIGRATIONEN, datei), join(verzeichnis, datei))
+    }
+    const ohneSchleife = leseMigrationenQuelle(verzeichnis)
+    const abbildzeile =
+      'trigger public.bon CREATE TRIGGER bon_unveraenderlich BEFORE DELETE OR UPDATE ON public.bon FOR EACH ROW EXECUTE FUNCTION private.verweigere_aenderung()'
+
+    const { offen } = pruefeAbbild(abbildzeile, ohneSchleife)
+
+    assert.equal(
+      offen.length,
+      1,
+      'ohne die Schleifen-Migration darf der blosse Teilstring "_unveraenderlich" anderswo nicht mehr genuegen',
+    )
+  } finally {
+    rmSync(verzeichnis, { recursive: true, force: true })
+  }
+})
+
+test('Probe (s): `drop constraint` mit only/if exists/Mehrfachanweisung wird erkannt', () => {
+  // Die alten entfernen-Muster fuer bedingung und index kannten nur die
+  // schmale Form `alter table s.t drop constraint NAME`. pg_dump schreibt
+  // `alter table only ...`; `if exists` ist ebenso zulaessig, und eine
+  // Migration darf mehrere Aktionen in einer Anweisung buendeln
+  // (Befund #7, Ruling R108). Alle drei Formen entfernen dieselbe Bedingung,
+  // die zuvor in derselben Quelle per `add constraint` angelegt wurde.
+  const anlage = 'alter table public.artikel add constraint zzz_bed check (true);\n'
+  const abbildzeile = 'bedingung public.artikel.zzz_bed CHECK (true) deferrable=false deferred=false'
+  const varianten = [
+    'alter table only public.artikel drop constraint zzz_bed;',
+    'alter table if exists public.artikel drop constraint zzz_bed;',
+    'alter table public.artikel add column zzz_x integer, drop constraint zzz_bed;',
+  ]
+
+  for (const variante of varianten) {
+    const { offen } = pruefeAbbild(abbildzeile, `${quelle}\n${anlage}${variante}\n`)
+    assert.equal(offen.length, 1, `muss als entfernt gelten: ${variante}`)
+  }
+
+  const { offen: offenOhneDrop } = pruefeAbbild(abbildzeile, `${quelle}\n${anlage}`)
+  assert.equal(
+    offenOhneDrop.length,
+    0,
+    'Kontrolle: nur mit add constraint (ohne jedes drop) muss die Bedingung belegt bleiben',
+  )
+})
+
+test('Probe (t): ein einzelnes `"` innerhalb eines String-Literals bricht die Faltung nicht', () => {
+  // 20260903090000_preisaufloesung.sql:150 traegt ein einzelnes `"` INNERHALB
+  // eines raise-exception-Literals — die einzige unpaarige Anfuehrungszeichen-
+  // Stelle in den echten Migrationen (nachgezaehlt: 15 rohe `"` insgesamt,
+  // eine ungerade Zahl). Ohne die String-Literal-Alternative kippt die
+  // "[^"]*"-Paritaet dort, und ALLES bis zum naechsten `"` gilt fortan als
+  // ein einziges undurchsichtiges Stueck (Ruling R112) — folgenlos, solange
+  // dieses Stueck nur Kleinbuchstaben enthaelt, aber ein gross geschriebenes
+  // CREATE POLICY DARIN wuerde zum Fehlalarm.
+  //
+  // ABWEICHUNG VOM BRIEF-WORTLAUT: Der Brief haengt zuerst die
+  // Select-Anweisung mit dem Zitat an und DANACH CREATE POLICY. Nachgemessen
+  // liefert genau diese Reihenfolge unter BEIDEN Fassungen von `gefaltet`
+  // dasselbe Ergebnis (gruen) — das angehaengte `"` schliesst das offene
+  // Anfuehrungszeichen aus der Migration, und CREATE POLICY steht bereits
+  // HINTER dieser schliessenden Stelle, also ausserhalb des undurchsichtigen
+  // Stuecks; die Probe waere damit blind fuer die Mutation (gemessen). Diese
+  // Fassung vertauscht die Reihenfolge: CREATE POLICY steht ZWISCHEN dem
+  // offenen Anfuehrungszeichen aus der Migration und dem schliessenden Zitat
+  // der Select-Anweisung — nur so faellt es unter der Plan-Regex tatsaechlich
+  // in das undurchsichtige Stueck. Diese Probe ist mit der alten `gi`-Flagge
+  // bereits gruen und muss es bleiben; ihr Nachweis ist die MUTATION (siehe
+  // Bericht): `gefaltet` voruebergehend auf die Regex ohne die
+  // String-Literal-Alternative zurueckgesetzt macht sie rot.
+  const angehaengt =
+    quelle +
+    '\nCREATE POLICY zzz_gross2 ON public.artikel FOR SELECT TO authenticated USING (true);\nselect \'ein " allein\';\n'
+  const abbildzeile =
+    'policy public.artikel.zzz_gross2 cmd=r permissive=true rollen=authenticated using=(true) check=-'
+
+  const { offen } = pruefeAbbild(abbildzeile, angehaengt)
+
+  assert.equal(offen.length, 0, 'das einzelne " im vorangehenden Literal darf die Faltung dahinter nicht kippen')
 })
 
 // Kontrolle, bleibt durchgehend gruen: ein COMMITTETER Schnappschuss des

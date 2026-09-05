@@ -29,6 +29,9 @@
  *   AUSSERHALB der Schleife unbemerkt. Wer kuenftig weiteres DDL dynamisch
  *   erzeugt, muss beide Listen ergaenzen — sonst meldet der Abgleich falsch
  *   Alarm, und schlimmer: Er koennte echten Drift in dem Rauschen uebersehen.
+ *   Ein spaeteres `drop trigger` auf einem dieser dynamisch erzeugten Trigger
+ *   nimmt ihn ebenfalls wieder aus der Menge heraus (Ruling R107) — die
+ *   Schleife kennt seither DROPs, nicht nur ihre eigene Erzeugung.
  *
  *   Ein Name ist an seine TABELLE gebunden. `bedingung`, `index`, `trigger`
  *   und `policy` haengen an einer Tabelle und werden nur dort als angelegt
@@ -44,6 +47,23 @@
  *   die Reihenfolge der Dateinamen: Der jeweils LETZTE Treffer entscheidet, ob
  *   das Objekt zuletzt angelegt oder zuletzt entfernt wurde. Wer ein per
  *   Migration entferntes Objekt von Hand wiederherstellt, faellt damit auf.
+ *
+ *   Funktionen werden nach NAME und PARAMETERZAHL verglichen, nicht nach
+ *   Typen (Ruling R104): Eine Ueberladung mit derselben Anzahl Parameter,
+ *   aber anderen Typen (etwa `f(uuid)` neben einem von Hand angelegten
+ *   `f(text)`), bleibt eine bekannte Grenze und gilt faelschlich als dieselbe
+ *   Funktion. `drop function schema.name;` OHNE Parameterliste erkennt der
+ *   Abgleich ebenfalls nicht — er verlangt eine oeffnende Klammer; die
+ *   Hausregel schreibt fuer eine Signaturaenderung ohnehin die volle
+ *   Signatur vor.
+ *
+ *   Bezeichner werden gefaltet wie Postgres sie faltet: alles ausserhalb
+ *   doppelter und einfacher Anfuehrungszeichen wird kleingeschrieben, damit
+ *   ein quotiert und gemischt geschrieben angelegtes Objekt nicht auf eine
+ *   klein geschriebene Anlagezeile trifft (Ruling R105). Quotierte
+ *   Bezeichner INNERHALB einer Migration kennt der Abgleich dagegen nicht —
+ *   ein `create policy "Foo"` faellt dort als Fehlalarm auf, nie als
+ *   uebersehene Luecke.
  */
 
 import { readFileSync, existsSync, readdirSync, realpathSync } from 'node:fs'
@@ -101,9 +121,6 @@ function istAutomatisch(objekt) {
   return AUTOMATISCH_ARTEN.has(objekt.art) && AUTOMATISCH.test(objekt.name)
 }
 
-/** Objekte, die nicht uns gehoeren. */
-const FREMD = new Set(['schema_migrations'])
-
 /**
  * Aus einer Abbildzeile werden SCHEMA, TABELLE und NAME gelesen. Ohne das
  * Schema gilt ein von Hand angelegtes `public.preis_fuer` als belegt, weil es
@@ -130,13 +147,18 @@ const FREMD = new Set(['schema_migrations'])
  * for all users". Begrenzt wird der Name nicht durch seine Zeichen, sondern
  * durch das, was in supabase/abbild.sql hinter ihm steht: ` cmd=` bei policy,
  * ` art=` bei relation, `(` bei funktion, ` = ` bei aufzaehlung.
+ *
+ * `argGruppe` (siebte Spalte) ist nur fuer `funktion` gesetzt: Sie liest die
+ * rohe Parameterliste aus der Abbildzeile, aus der `zaehleParameter` die
+ * Identitaetsargumente zaehlt (Ruling R104) — bei allen anderen Arten bleibt
+ * sie `undefined`.
  */
 const muster = [
   ['bedingung',   /^bedingung /,   /^bedingung (\w+)\.(\w+)\.(\S+) /,                          1, 3, 2],
   ['index',       /^index /,       /^index CREATE (?:UNIQUE )?INDEX (\S+) ON (\w+)\.(\w+)/,    2, 1, 3],
   ['trigger',     /^trigger /,     /^trigger (\w+)\.(\w+) CREATE (?:CONSTRAINT )?TRIGGER (\S+) /, 1, 3, 2],
   ['policy',      /^policy /,      /^policy (\w+)\.(\w+)\.(.+?) cmd=/,                         1, 3, 2],
-  ['funktion',    /^funktion /,    /^funktion (\w+)\.(.+?)\(/,                                 1, 2, undefined],
+  ['funktion',    /^funktion /,    /^funktion (\w+)\.(.+?)\((.*?)\) -> /,                      1, 2, undefined, 3],
   ['relation',    /^relation /,    /^relation (\w+)\.(.+?) art=/,                              1, 2, undefined],
   ['aufzaehlung', /^aufzaehlung /, /^aufzaehlung (\w+)\.(.+?) = /,                             1, 2, undefined],
 ]
@@ -178,16 +200,22 @@ function bedingungErzeugtIn(schema, tabelle, name) {
 
 /**
  * Je Objektart die Anweisungsformen, die es anlegen ODER entfernen koennen.
- * `entfernen` ist leer fuer relation, funktion, aufzaehlung — nicht weil
- * dort nie gedroppt wird (CLAUDE.md verlangt fuer eine Signaturaenderung
- * ausdruecklich `drop function <alte Signatur>` GEFOLGT von `create
- * function`, und Aufgabe 2 dieser Nachlese tut genau das in einer Datei),
- * sondern weil diese drei Arten bewusst beim reinen Namensabgleich bleiben
- * (Koordinatorentscheidung): Die blosse Existenz von z. B. `create function
- * schema.name(` im Migrationstext reicht, weil ein Drop hier immer in
- * DERSELBEN Migration von einer Neuanlage gefolgt wird. Ein dauerhaftes
- * Entfernen OHNE Neuanlage waere davon nicht erfasst — eine bekannte Grenze,
- * keine Behauptung, dass so ein Drop nie vorkaeme.
+ * `entfernen` ist leer fuer relation und aufzaehlung — nicht weil dort nie
+ * gedroppt wird, sondern weil diese zwei Arten bewusst beim reinen
+ * Namensabgleich bleiben (Koordinatorentscheidung): Die blosse Existenz von
+ * z. B. `create type schema.name` im Migrationstext reicht, weil ein Drop
+ * hier immer in DERSELBEN Migration von einer Neuanlage gefolgt wird. Ein
+ * dauerhaftes Entfernen OHNE Neuanlage waere davon nicht erfasst — eine
+ * bekannte Grenze, keine Behauptung, dass so ein Drop nie vorkaeme.
+ *
+ * `funktion` steht hier NICHT mehr: `objektAktuell` behandelt sie ueber
+ * `letzteFunktionsform` und zaehlt dabei Name UND Parameterzahl (Ruling
+ * R104) — `create function schema.name(` und `drop function schema.name(`
+ * werden je Parameterzahl verglichen, weil CLAUDE.md fuer eine
+ * Signaturaenderung ausdruecklich `drop function <alte Signatur>` GEFOLGT
+ * von `create function <neue Signatur>` verlangt (20260904090000 tut genau
+ * das) und eine von Hand angelegte Ueberladung mit ANDERER Parameterzahl
+ * sonst faelschlich als belegt durchginge.
  *
  * Drei Arten fuehren ihr Schema in der schreibenden Anweisung: relation,
  * funktion, aufzaehlung. Die anderen vier — bedingung, index, trigger, policy
@@ -202,10 +230,6 @@ const ERZEUGT = {
     erzeugen: [
       `create\\s+(?:or\\s+replace\\s+)?(?:materialized\\s+)?(?:table|view)\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${n}${NACH}`,
     ],
-    entfernen: [],
-  }),
-  funktion: (schema, _tabelle, n) => ({
-    erzeugen: [`create\\s+(?:or\\s+replace\\s+)?function\\s+${schema}\\.${n}\\s*\\(`],
     entfernen: [],
   }),
   aufzaehlung: (schema, _tabelle, n) => ({
@@ -223,9 +247,12 @@ const ERZEUGT = {
     // `exclude`, aber genauso fuer `unique` und `primary key`: Auch sie legen
     // einen gleichnamigen Stuetzindex an, und auch der geht nur mit seiner
     // Bedingung.
+    // `only` und `if exists` schreibt pg_dump; die Bruecke ueberspringt
+    // weitere Aktionen derselben Anweisung, bricht aber am Semikolon ab
+    // (Ruling R108).
     entfernen: [
       `drop\\s+index\\s+(?:concurrently\\s+)?(?:if\\s+exists\\s+)?(?:${schema}\\.)?${n}${NACH}`,
-      `alter\\s+table\\s+${schema}\\.${tabelle}\\s+drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
+      `alter\\s+table\\s+(?:only\\s+)?(?:if\\s+exists\\s+)?${schema}\\.${tabelle}${NACH}(?:(?!;)[\\s\\S])*?drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
     ],
   }),
   trigger: (schema, tabelle, n) => ({
@@ -253,16 +280,25 @@ const ERZEUGT = {
       ...bedingungErzeugtIn(schema, tabelle, n),
       `create\\s+constraint\\s+trigger\\s+${n}${NACH}(?:(?!;)[\\s\\S])*?\\bon\\s+${schema}\\.${tabelle}${NACH}`,
     ],
+    // `only` und `if exists` schreibt pg_dump; die Bruecke ueberspringt
+    // weitere Aktionen derselben Anweisung, bricht aber am Semikolon ab
+    // (Ruling R108).
     entfernen: [
-      `alter\\s+table\\s+${schema}\\.${tabelle}\\s+drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
+      `alter\\s+table\\s+(?:only\\s+)?(?:if\\s+exists\\s+)?${schema}\\.${tabelle}${NACH}(?:(?!;)[\\s\\S])*?drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
       `drop\\s+trigger\\s+(?:if\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
     ],
   }),
 }
 
-/** Die letzte Fundstelle eines Musters in `quelle`, oder -1 ohne Treffer. */
+/**
+ * Die letzte Fundstelle eines Musters in `quelle`, oder -1 ohne Treffer.
+ * `quelle` liegt hier bereits GEFALTET vor (siehe `gefaltet`); die Muster
+ * selbst sind kleingeschrieben und vergleichen deshalb mit `g`, nicht mehr
+ * mit `gi` (Ruling R105) — sonst traefe ein quotiert und gross geschrieben
+ * angelegtes Objekt auf die kleingeschriebene Anlagezeile eines anderen.
+ */
 function letzterTreffer(quelle, muster) {
-  const regex = new RegExp(muster, 'gi')
+  const regex = new RegExp(muster, 'g')
   let treffer
   let letzter = -1
   while ((treffer = regex.exec(quelle))) {
@@ -275,14 +311,71 @@ function letzterTreffer(quelle, muster) {
   return letzter
 }
 
+/** Kommas auf Klammertiefe 0 — `numeric(10,2)` zaehlt als ein Parameter. */
+function zaehleParameter(liste) {
+  const text = liste.trim()
+  if (text === '') return 0
+  let tiefe = 0
+  let anzahl = 1
+  for (const zeichen of text) {
+    if (zeichen === '(') tiefe += 1
+    else if (zeichen === ')') tiefe -= 1
+    else if (zeichen === ',' && tiefe === 0) anzahl += 1
+  }
+  return anzahl
+}
+
+/**
+ * Die letzte Fundstelle von `create [or replace] function schema.name(` bzw.
+ * `drop function [if exists] schema.name(`, deren Parameterliste GENAU
+ * `anzahl` Parameter traegt; -1 ohne Treffer. Die Liste wird ab der
+ * oeffnenden Klammer bis zur schliessenden auf Tiefe 0 gelesen, nicht per
+ * Regex — Vorgabewerte wie now() tragen eigene Klammern. GRENZE: `drop
+ * function schema.name;` OHNE Parameterliste erkennt diese Funktion nicht,
+ * der Kopf verlangt eine oeffnende Klammer.
+ */
+function letzteFunktionsform(quelle, form, schema, name, anzahl) {
+  const kopf = form === 'drop'
+    ? `drop\\s+function\\s+(?:if\\s+exists\\s+)?${schema}\\.${name}\\s*\\(`
+    : `create\\s+(?:or\\s+replace\\s+)?function\\s+${schema}\\.${name}\\s*\\(`
+  const regex = new RegExp(kopf, 'g')
+  let letzter = -1
+  let treffer
+  while ((treffer = regex.exec(quelle))) {
+    const start = regex.lastIndex
+    let tiefe = 1
+    let ende = start
+    while (ende < quelle.length && tiefe > 0) {
+      if (quelle[ende] === '(') tiefe += 1
+      else if (quelle[ende] === ')') tiefe -= 1
+      ende += 1
+    }
+    if (zaehleParameter(quelle.slice(start, ende - 1)) === anzahl) letzter = treffer.index
+  }
+  return letzter
+}
+
 /**
  * Existiert das Objekt NACH allen Migrationen noch? Massgeblich ist, welches
  * Ereignis in der Datei zuletzt steht: Steht die letzte Erzeugung spaeter als
  * die letzte Entfernung (oder gibt es gar keine Entfernungsform), gilt das
  * Objekt als vorhanden. Eine Entfernung ohne spaetere Neuanlage nimmt das
  * Objekt aus der Menge heraus.
+ *
+ * `funktion` nimmt einen eigenen Weg (Ruling R104): Name allein reicht nicht,
+ * `anzahl` (die Zahl der Identitaetsargumente aus der Abbildzeile) muss mit
+ * der Parameterzahl der Migration uebereinstimmen — sonst gaelte eine von
+ * Hand angelegte Ueberladung als dieselbe Funktion.
  */
-function objektAktuell(quelle, art, schema, tabelle, name) {
+function objektAktuell(quelle, art, schema, tabelle, name, anzahl) {
+  if (art === 'funktion') {
+    const s = escape(schema)
+    const n = escape(name)
+    const letzteErzeugung = letzteFunktionsform(quelle, 'create', s, n, anzahl)
+    if (letzteErzeugung === -1) return false
+    const letzteEntfernung = letzteFunktionsform(quelle, 'drop', s, n, anzahl)
+    return letzteErzeugung > letzteEntfernung
+  }
   const bauer = ERZEUGT[art]
   if (!bauer) return false
   const { erzeugen, entfernen } = bauer(escape(schema), escape(tabelle ?? ''), escape(name))
@@ -293,8 +386,8 @@ function objektAktuell(quelle, art, schema, tabelle, name) {
   return letzteErzeugung > letzteEntfernung
 }
 
-function belegt(quelle, art, schema, tabelle, name) {
-  if (objektAktuell(quelle, art, schema, tabelle, name)) return true
+function belegt(quelle, art, schema, tabelle, name, anzahl) {
+  if (objektAktuell(quelle, art, schema, tabelle, name, anzahl)) return true
   // Zusammengesetzt aus dynamischem DDL: Die Schleife legt AUSSCHLIESSLICH
   // Trigger an, im Schema 'public' (literal im format()-String), und der
   // Platzhalter `t` traegt Stamm UND Tabellenbindung gleichermassen
@@ -311,11 +404,15 @@ function belegt(quelle, art, schema, tabelle, name) {
     if (!name.endsWith(zusatz)) continue
     const stamm = name.slice(0, -zusatz.length)
     if (stamm !== tabelle || !LOOP_TABELLEN.has(stamm)) continue
-    // Der Zusatz muss im Text stehen. Das prueft nicht den einzelnen Namen —
-    // das tun die vier Bindungen oben —, sondern ob es die Schleife ueberhaupt
-    // noch gibt: Verschwindet sie aus den Migrationen, sind die Listen hier
-    // veraltet und wuerden Trigger entschuldigen, die keine Datei mehr anlegt.
-    if (quelle.includes(zusatz)) return true
+    // Der Zusatz muss als ARGUMENT der format()-Schleife stehen (`|| '_unveraenderlich'`)
+    // — nicht irgendwo im Text (20260904020000 nennt ihn in einem Triggernamen) —
+    // und kein spaeteres `drop trigger` darf das Objekt wieder entfernt haben
+    // (Ruling R107). Die Position der Schleife gilt als Erzeugung.
+    const erzeugung = letzterTreffer(quelle, `\\|\\|\\s*'${escape(zusatz)}'`)
+    if (erzeugung === -1) continue
+    const { entfernen } = ERZEUGT.trigger(escape(schema), escape(tabelle), escape(name))
+    const entfernung = Math.max(-1, ...entfernen.map((m) => letzterTreffer(quelle, m)))
+    if (erzeugung > entfernung) return true
   }
   return false
 }
@@ -358,6 +455,39 @@ function ohneKommentare(sql) {
 }
 
 /**
+ * Faltet Text wie Postgres Bezeichner faltet: alles ausserhalb doppelter UND
+ * einfacher Anfuehrungszeichen wird kleingeschrieben, quotierte Bezeichner
+ * und String-Literale bleiben, wie sie sind. Danach vergleichen die Muster
+ * mit `g` und nicht mehr mit `gi` — ein quotiert angelegtes "ARTIKEL_LESEN"
+ * ist ein anderes Objekt als artikel_lesen und darf nicht auf dessen
+ * Anlagezeile treffen (Ruling R105).
+ *
+ * String-Literale (`'...'`, `''` als maskiertes Anfuehrungszeichen darin)
+ * zaehlen ebenfalls als undurchsichtig (Ruling R112): Ein einzelnes `"`
+ * INNERHALB eines Literals (20260903090000_preisaufloesung.sql:150, `raise
+ * exception 'Fuer „%" ist ...'`) wuerde sonst die Paritaet der `"[^"]*"`-
+ * Alternative kippen und den Rest der Quelle unbeabsichtigt ungefaltet
+ * lassen — folgenlos, solange danach nur Kleinbuchstaben stehen, aber ein
+ * spaeteres gross geschriebenes `CREATE POLICY` hinter so einer Stelle wuerde
+ * zum Fehlalarm. Postgres faltet Literalinhalte ohnehin nicht.
+ *
+ * Quotierte Bezeichner in MIGRATIONEN kennt das Werkzeug nicht; ein solches
+ * Objekt wuerde als offen gemeldet (Fehlalarm, nie Luecke).
+ *
+ * Sitzt in `pruefeAbbild` auf der zusammengehaengten Quelle, nicht je Datei
+ * in `leseMigrationenQuelle` (Ruling R113): Proben, die rohen Text an eine
+ * bereits gelesene Quelle anhaengen, erreichten eine Faltung im Leser sonst
+ * nicht. Weil Kommentare je Datei vorher verschwinden, kann die Paritaet
+ * ueber eine Dateigrenze hinweg nur ein `"` ausserhalb von Kommentaren und
+ * Literalen kippen — in SQL ein Syntaxfehler.
+ */
+function gefaltet(text) {
+  return text.replace(/"[^"]*"|'(?:[^']|'')*'|[^"']+/g, (teil) =>
+    teil.startsWith('"') || teil.startsWith("'") ? teil : teil.toLowerCase(),
+  )
+}
+
+/**
  * Die Pruefung selbst, ohne jeden Dateizugriff: `abbildText` ist der
  * Rohinhalt einer Abbild-Datei, `quelle` der bereits gelesene und sortierte
  * Migrationstext (siehe `leseMigrationenQuelle`). So bleibt die Funktion aus
@@ -373,7 +503,7 @@ export function pruefeAbbild(abbildText, quelle) {
   const abbild = abbildText.split('\n').filter(Boolean)
   const gefunden = []
   for (const zeile of abbild) {
-    for (const [art, praefix, regex, schemaGruppe, nameGruppe, tabelleGruppe] of muster) {
+    for (const [art, praefix, regex, schemaGruppe, nameGruppe, tabelleGruppe, argGruppe] of muster) {
       // Erst die Art bestimmen, dann lesen. Eine Zeile ohne bekannten Praefix
       // meint eine Art, die dieser Abgleich nicht prueft (spalte, recht-*,
       // migration, aussaat) — die darf durchlaufen. Eine Zeile MIT Praefix
@@ -397,12 +527,19 @@ export function pruefeAbbild(abbildText, quelle) {
       const schema = treffer[schemaGruppe]
       const name = treffer[nameGruppe]
       const tabelle = tabelleGruppe === undefined ? undefined : treffer[tabelleGruppe]
-      if (schema === undefined || name === undefined || (tabelleGruppe !== undefined && tabelle === undefined)) {
+      const argumente = argGruppe === undefined ? undefined : treffer[argGruppe]
+      if (
+        schema === undefined ||
+        name === undefined ||
+        (tabelleGruppe !== undefined && tabelle === undefined) ||
+        (argGruppe !== undefined && argumente === undefined)
+      ) {
         return {
-          formatFehler: `Muster für „${art}" liest Schema, Tabelle oder Name nicht: ${zeile.slice(0, 120)}`,
+          formatFehler: `Muster für „${art}" liest Schema, Tabelle, Name oder Argumente nicht: ${zeile.slice(0, 120)}`,
         }
       }
-      gefunden.push({ art, schema, tabelle, name, zeile })
+      const anzahl = argumente === undefined ? undefined : zaehleParameter(argumente)
+      gefunden.push({ art, schema, tabelle, name, anzahl, zeile })
       break
     }
   }
@@ -416,8 +553,12 @@ export function pruefeAbbild(abbildText, quelle) {
     return { leer: true }
   }
 
+  // Die Quelle wird genau EINMAL gefaltet, hier am Verbraucher (Ruling
+  // R113) — nicht je Datei im Leser, sonst erreichte die Faltung Text nicht,
+  // den ein Aufrufer nachtraeglich an `quelle` anhaengt.
+  const gefalteteQuelle = gefaltet(quelle)
   const offen = gefunden.filter(
-    (o) => !istAutomatisch(o) && !FREMD.has(o.name) && !belegt(quelle, o.art, o.schema, o.tabelle, o.name),
+    (o) => !istAutomatisch(o) && !belegt(gefalteteQuelle, o.art, o.schema, o.tabelle, o.name, o.anzahl),
   )
   const automatisch = gefunden.filter(istAutomatisch).length
 
