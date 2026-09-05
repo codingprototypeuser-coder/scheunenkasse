@@ -259,7 +259,7 @@ gesperrt" führen könnte.
 | --- | --- |
 | `SK001` | Kein Profil, oder das Konto ist gesperrt (F-03) — bereits in der Spezifikation |
 | `SK002` | Rolle reicht nicht — bereits in der Spezifikation |
-| `SK070` | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Kennung — die Zählung ohne Vorgangskennung ebenso wie `artikel_speichern` ohne Artikelkennung (Ruling R44) oder ohne Modus (Ruling R81) |
+| `SK070` | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Kennung — die Zählung ohne Vorgangskennung ebenso wie `artikel_speichern` ohne Artikelkennung (Ruling R44) oder mit Modus NULL (Ruling R81); ohne den Parameter gibt es die Funktion seit Ruling R98 gar nicht — das ist 42883/PGRST202 und kein SK070 |
 | `SK071` | Ein genannter Artikel ist unbekannt — auch der, den `artikel_loeschen` nicht findet, und der bearbeitete, den ein anderes Gerät inzwischen gelöscht hat |
 | `SK072` | Der Artikel hat Buchungen und kann nicht gelöscht werden |
 
