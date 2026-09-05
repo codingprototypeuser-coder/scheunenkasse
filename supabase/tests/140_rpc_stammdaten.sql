@@ -112,16 +112,6 @@ insert into tap (zeile) select has_function('public', 'artikel_speichern',
         'integer', 'integer', 'boolean', 'integer'],
   'public.artikel_speichern existiert mit der geplanten Signatur — elf Parameter, p_bearbeitung an vierter Stelle');
 
--- OHNE VORGABE: Wer den Modus weglaesst, trifft keine Funktion (Ruling R98).
--- pg_get_function_arguments schreibt DEFAULT gross; p_bearbeitung steht ohne
--- DEFAULT, und der Parameter dahinter ist der erste mit Vorgabe.
-insert into tap (zeile) select matches(
-  (select pg_get_function_arguments(p.oid)
-     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname = 'artikel_speichern'),
-  'p_bearbeitung boolean, p_groesse text DEFAULT',
-  'p_bearbeitung traegt keine Vorgabe — ein Aufruf ohne Modus ist kein Anlegen, sondern kein Aufruf (R98)');
-
 insert into tap (zeile) select has_function('public', 'einkaufspreise',
   array[]::text[],
   'public.einkaufspreise existiert ohne Parameter');
@@ -140,21 +130,38 @@ insert into tap (zeile) select has_function('public', 'einkaufspreise',
 -- EHRLICH GESAGT: Diese Zeile ist auch VOR der Migration gruen. Rot wird sie
 -- genau bei der falschen Umsetzung — das ist ihr ganzer Zweck.
 --
--- Sie steht VOR den beiden Zusicherungen darunter, und zwar als LESEREIHENFOLGE
--- und nicht als Laufzeitwirkung. prosecdef und proconfig sind Skalar-Subqueries
--- auf proname allein; bei zwei Ueberladungen braechen sie mit 21000 ("more than
--- one row returned by a subquery") ab und rissen die ganze Datei mit — auch
--- diese Zeile hier, denn die TAP-Ausgabe wird erst am Ende in einem Rutsch
--- geschrieben (scripts/db-test.mjs). Was in dem Fall spricht, ist die
--- FEHLER-Zeile des Laeufers mit ihrem 21000. Diese Zusicherung ist trotzdem die
--- einzige Stelle, an der die Falle beim NAMEN genannt ist, und sie steht
--- deshalb vor den Zeilen, die an ihr scheitern: Wer den 21000 liest und die
--- Datei aufschlaegt, trifft zuerst auf die Erklaerung.
+-- Sie steht VOR den drei Zusicherungen darunter, und zwar als LESEREIHENFOLGE
+-- und nicht als Laufzeitwirkung. matches, prosecdef und proconfig sind
+-- Skalar-Subqueries auf proname allein; bei zwei Ueberladungen braechen sie
+-- mit 21000 ("more than one row returned by a subquery") ab und rissen die
+-- ganze Datei mit — auch diese Zeile hier, denn die TAP-Ausgabe wird erst am
+-- Ende in einem Rutsch geschrieben (scripts/db-test.mjs). Was in dem Fall
+-- spricht, ist die FEHLER-Zeile des Laeufers mit ihrem 21000. Diese
+-- Zusicherung ist trotzdem die einzige Stelle, an der die Falle beim NAMEN
+-- genannt ist, und sie steht deshalb vor den Zeilen, die an ihr scheitern:
+-- Wer den 21000 liest und die Datei aufschlaegt, trifft zuerst auf die
+-- Erklaerung.
 insert into tap (zeile) select is(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'artikel_speichern'),
   1::bigint,
   'es gibt GENAU EINE Funktion public.artikel_speichern — eine Ueberladung beantwortete PostgREST mit 300 Multiple Choices');
+
+-- OHNE VORGABE: Wer den Modus weglaesst, trifft keine Funktion (Ruling R98).
+-- pg_get_function_arguments schreibt DEFAULT gross; p_bearbeitung steht ohne
+-- DEFAULT, und der Parameter dahinter ist der erste mit Vorgabe.
+--
+-- Steht seit Ruling R115 HINTER der Zaehlung darueber und nicht mehr davor:
+-- Diese Subquery liest proname allein wie die beiden unter ihr und braeche bei
+-- einer Ueberladung mit demselben 21000 ab. Vorne stehend riss sie damit die
+-- Datei ab, BEVOR die Zaehlung sprechen konnte — und der Absatz darueber, der
+-- genau das erklaert, kam zu spaet.
+insert into tap (zeile) select matches(
+  (select pg_get_function_arguments(p.oid)
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'artikel_speichern'),
+  'p_bearbeitung boolean, p_groesse text DEFAULT',
+  'p_bearbeitung traegt keine Vorgabe — ein Aufruf ohne Modus ist kein Anlegen, sondern kein Aufruf (R98)');
 
 insert into tap (zeile) select ok(
   (select p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
