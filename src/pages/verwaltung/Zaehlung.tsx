@@ -128,7 +128,8 @@ function artikelName(zeile: BestandZeile): string {
  *
  * Diese Grenze steht HIER und nicht im Leser: leseGanzzahl ist bewusst
  * vorzeichenneutral (Ruling R62), weil die Kategorienmaske eine negative
- * Sortierung braucht. Wer eine untere Grenze hat, prueft sie bei sich.
+ * Sortierung braucht. Wer eine untere Grenze hat, prueft sie bei sich — und
+ * zwar am Zeichen und nicht am Wert, siehe die Begruendung an der Funktion.
  *
  * OHNE OBERE GRENZE. Die RPC nimmt je Zeile `^[0-9]{1,6}$`
  * (20260904060000_rpc_bestand_korrigieren.sql) und weist eine zu grosse Menge
@@ -139,8 +140,16 @@ function artikelName(zeile: BestandZeile): string {
 function gelesen(text: string): number | null {
   // getrimmt, wie bisher: Ein Feld mit lauter Leerzeichen ist ein leeres Feld
   // und kein Tippfehler.
-  const wert = leseGanzzahl(text.trim())
-  return wert === null || wert < 0 ? null : wert
+  const roh = text.trim()
+  // KEIN MINUSZEICHEN — am ZEICHEN geprueft und nicht am Wert (Ruling R88).
+  // `wert < 0` schiene dasselbe zu sagen und tut es nicht: `-0 < 0` ist false,
+  // "-0" kaeme also als 0 durch und zaehlte sogar als Abweichung. Die fruehere
+  // Lesung `^\d+$` liess kein Minuszeichen zu, und Ruling R39 gilt woertlich —
+  // ein Feld, in dem ein Minus steht, ist keine Zaehlung, sondern ein
+  // Vertipper. Die Zeichenpruefung deckt zugleich jede negative Zahl ab, denn
+  // leseGanzzahl liefert genau dann eine, wenn ein Minus davorsteht.
+  if (roh.startsWith('-')) return null
+  return leseGanzzahl(roh)
 }
 
 /** Eine Zeile der Maske: der geladene Stand, das Feld daneben, sein Wert. */

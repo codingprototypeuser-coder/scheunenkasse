@@ -34,7 +34,16 @@
  */
 export function leseGanzzahl(text: string): number | null {
   if (!/^-?\d+$/.test(text)) return null
-  return Number.parseInt(text, 10)
+
+  const wert = Number.parseInt(text, 10)
+  // RULING R88: "-0" ergibt bei parseInt eine NEGATIVE NULL, und die ist eine
+  // Zahl, die sich je nach Frage anders verhaelt: `-0 < 0` ist false,
+  // `-0 === 0` ist true, `Object.is(-0, 0)` ist false, `JSON.stringify(-0)`
+  // ist "0". Ein Aufrufer, der seine untere Grenze mit `< 0` zieht, laesst sie
+  // durch; ein Test mit toBe faellt ueber sie. Sie geht deshalb hier nicht
+  // hinaus. `wert === 0` trifft beide Nullen — === kennt das Vorzeichen der
+  // Null nicht.
+  return wert === 0 ? 0 : wert
 }
 
 /**

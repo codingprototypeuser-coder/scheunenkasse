@@ -54,6 +54,15 @@ describe('leseGanzzahl', () => {
     expect(leseGanzzahl('')).toBeNull()
   })
 
+  it('liest „-0" als 0 und nicht als negative Null', () => {
+    // Ruling R88. `Number.parseInt('-0', 10)` ist -0, und -0 ist eine Zahl,
+    // die sich je nach Frage anders verhaelt: `-0 < 0` ist false, `-0 === 0`
+    // ist true, `Object.is(-0, 0)` ist false. Genau daran haengt diese
+    // Zusicherung — `toBe` nutzt Object.is, ein durchgereichtes -0 faellt hier
+    // also durch. In einem Datensatz hat so ein Wert nichts zu suchen.
+    expect(leseGanzzahl('-0')).toBe(0)
+  })
+
   it('liest fuehrende Nullen als Dezimalzahl', () => {
     // Nicht als Oktalzahl: parseInt ohne Basis taete das in aelteren
     // Umgebungen. 007 ist sieben.

@@ -506,6 +506,25 @@ describe('Zaehlung — wann der Knopf gesperrt ist', () => {
     expect(screen.getByText('1 von 3 Zeilen weicht ab.')).toBeDefined()
   })
 
+  it('sperrt bei „-0", obwohl das rechnerisch null ist (Ruling R88)', async () => {
+    // Die Luecke, die der Umstieg auf leseGanzzahl aufgemacht hat: Die
+    // fruehere Lesung `^\d+$` wies jedes Minuszeichen ab, eine Wertpruefung
+    // `wert < 0` tut das nicht — `-0 < 0` ist false. "-0" kaeme damit als 0
+    // durch und zaehlte sogar als Abweichung. Ruling R39 gilt aber woertlich:
+    // In einem angefassten Feld hat ein Minuszeichen nichts zu suchen.
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    tippe('Kaffee', '-0')
+
+    expect(knopfGesperrt()).toBe(true)
+    expect(screen.getByText(SATZ_FELD)).toBeDefined()
+    expect(feld('Kaffee').getAttribute('aria-invalid')).toBe('true')
+    // Und sie zaehlt nicht als Abweichung — nur das Pils weicht ab.
+    expect(screen.getByText('1 von 3 Zeilen weicht ab.')).toBeDefined()
+  })
+
   it('gibt den Knopf frei, sobald Abweichung und Kommentar stehen', async () => {
     await baue()
     tippe('Pils 0,5 l', '7')
