@@ -53,17 +53,44 @@
  *   aber anderen Typen (etwa `f(uuid)` neben einem von Hand angelegten
  *   `f(text)`), bleibt eine bekannte Grenze und gilt faelschlich als dieselbe
  *   Funktion. `drop function schema.name;` OHNE Parameterliste erkennt der
- *   Abgleich ebenfalls nicht — er verlangt eine oeffnende Klammer; die
- *   Hausregel schreibt fuer eine Signaturaenderung ohnehin die volle
- *   Signatur vor.
+ *   Abgleich ebenfalls nicht — er verlangt eine oeffnende Klammer. Das ist
+ *   eine LUECKE und keine Marotte: Die Entfernung bleibt unsichtbar, die
+ *   Funktion gilt weiter als angelegt (gemessen: offen = 0). Eine Erzeugung
+ *   ohne Klammer gibt es nicht, die Create-Richtung ist also unberuehrt; die
+ *   Hausregel schreibt fuer eine Signaturaenderung ohnehin die volle Signatur
+ *   vor.
  *
  *   Bezeichner werden gefaltet wie Postgres sie faltet: alles ausserhalb
- *   doppelter und einfacher Anfuehrungszeichen wird kleingeschrieben, damit
- *   ein quotiert und gemischt geschrieben angelegtes Objekt nicht auf eine
- *   klein geschriebene Anlagezeile trifft (Ruling R105). Quotierte
- *   Bezeichner INNERHALB einer Migration kennt der Abgleich dagegen nicht —
- *   ein `create policy "Foo"` faellt dort als Fehlalarm auf, nie als
- *   uebersehene Luecke.
+ *   doppelter Anfuehrungszeichen wird kleingeschrieben, damit ein quotiert und
+ *   gemischt geschrieben angelegtes Objekt nicht auf eine klein geschriebene
+ *   Anlagezeile trifft (Ruling R105). String-Literale bleiben dabei EINE
+ *   Einheit, werden aber mitgefaltet (Ruling R124) — die Begruendung steht bei
+ *   `gefaltet`.
+ *
+ *   Quotierte Bezeichner in MIGRATIONEN kennt der Abgleich nicht, und zwar in
+ *   beide Richtungen: Die Anfuehrungszeichen stehen zwischen Schluesselwort
+ *   und Namen, kein Muster trifft. In der Create-Richtung ist das ein
+ *   Fehlalarm — ein per `create policy "Foo"` angelegtes Objekt wird als offen
+ *   gemeldet (gemessen: offen = 1). In der Drop-Richtung ist es eine LUECKE:
+ *   Ein `drop policy "Foo" on ...` nach einer unquotierten Anlage bleibt
+ *   ungesehen, das Objekt gilt weiter als angelegt (gemessen: offen = 0).
+ *   Innerhalb eines String-Literals gilt beides unveraendert: R124 schreibt
+ *   `'create policy "Foo" ...'` zwar klein, die Anfuehrungszeichen bleiben
+ *   stehen und blockieren den Vergleich genauso (beide Richtungen gemessen).
+ *
+ *   Drei Randfaelle, gemessen und heute folgenlos. Ein `E'...'`-String mit
+ *   maskiertem `\'` verschiebt die Literalgrenzen der Faltung, weil dieser
+ *   Ausdruck nur `''` als Maskierung kennt — in supabase/migrations kommt kein
+ *   einziger `E'`-String vor (per grep geprueft). Eine Klammer in einem
+ *   Literal-Vorgabewert (`default ')'`) beendet die Klammerzaehlung von
+ *   `letzteFunktionsform` zu frueh, die Migrationsseite zaehlt zu wenige
+ *   Parameter, waehrend das Abbild die Identitaetsargumente ohne Vorgabewerte
+ *   fuehrt: Die Funktion gilt dann als nicht angelegt (Fehlalarm, gemessen an
+ *   `f(p_a text default ')', p_b integer)` — offen = 1 statt 0). Ein `;` in
+ *   einem Literal derselben `alter table`-Anweisung bricht die Bruecke vor
+ *   `drop constraint` ab (`add column x text default 'a;b', drop constraint
+ *   y;`); die Entfernung wird nicht gesehen, das Objekt gilt weiter als
+ *   angelegt (Luecke, gemessen: offen = 0 statt 1).
  */
 
 import { readFileSync, existsSync, readdirSync, realpathSync } from 'node:fs'
@@ -187,6 +214,13 @@ function escape(text) {
  * `) with (fillfactor=70);` oder ein `)` mit Einrueckung liesse sie ins Leere
  * laufen, und der Ausdruck fraesse sich in den naechsten Block. Deshalb bricht
  * er zusaetzlich vor dem naechsten `create table` ab.
+ *
+ * Die `alter table`-Form traegt dieselbe Klausel `[ if exists ] [ only ]` wie
+ * `bedingungEntferntIn` (KLEIN 4, Nachlese 2). R117 hatte sie nur der
+ * ENTFERNENDEN Form beigebracht; pg_dump schreibt aber auch die anlegende
+ * Anweisung als `alter table only ...`, und eine so angelegte Bedingung galt
+ * darum als nicht angelegt (Fehlalarm, gemessen: offen = 1 — die fuenfte
+ * Variante in Probe (s) haelt das fest).
  */
 const BLOCK_ZEICHEN = `(?:(?!\\n\\);)(?!${VOR}create\\s+table\\s)[\\s\\S])`
 
@@ -194,7 +228,7 @@ function bedingungErzeugtIn(schema, tabelle, name) {
   return [
     `create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${tabelle}\\s*\\(` +
       `${BLOCK_ZEICHEN}*?constraint\\s+${name}${NACH}${BLOCK_ZEICHEN}*?\\n\\);`,
-    `alter\\s+table\\s+${schema}\\.${tabelle}\\s+add\\s+constraint\\s+${name}${NACH}`,
+    `alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?${schema}\\.${tabelle}\\s+add\\s+constraint\\s+${name}${NACH}`,
   ]
 }
 
@@ -474,31 +508,46 @@ function ohneKommentare(sql) {
 }
 
 /**
- * Faltet Text wie Postgres Bezeichner faltet: alles ausserhalb doppelter UND
- * einfacher Anfuehrungszeichen wird kleingeschrieben, quotierte Bezeichner
- * und String-Literale bleiben, wie sie sind. Danach vergleichen die Muster
- * mit `g` und nicht mehr mit `gi` — ein quotiert angelegtes "ARTIKEL_LESEN"
- * ist ein anderes Objekt als artikel_lesen und darf nicht auf dessen
- * Anlagezeile treffen (Ruling R105).
+ * Faltet Text wie Postgres Bezeichner faltet: alles ausserhalb doppelter
+ * Anfuehrungszeichen wird kleingeschrieben, quotierte Bezeichner bleiben, wie
+ * sie sind. Danach vergleichen die Muster mit `g` und nicht mehr mit `gi` —
+ * ein quotiert angelegtes "ARTIKEL_LESEN" ist ein anderes Objekt als
+ * artikel_lesen und darf nicht auf dessen Anlagezeile treffen (Ruling R105).
  *
- * String-Literale (`'...'`, `''` als maskiertes Anfuehrungszeichen darin)
- * zaehlen ebenfalls als undurchsichtig (Ruling R112): Ein einzelnes `"`
- * INNERHALB eines Literals (20260903090000_preisaufloesung.sql:150, `raise
- * exception 'Fuer „%" ist ...'`) wuerde sonst die Paritaet der `"[^"]*"`-
- * Alternative kippen und den Rest der Quelle unbeabsichtigt ungefaltet
- * lassen — folgenlos, solange danach nur Kleinbuchstaben stehen, aber ein
- * spaeteres gross geschriebenes `CREATE POLICY` hinter so einer Stelle wuerde
- * zum Fehlalarm. Postgres faltet Literalinhalte ohnehin nicht.
+ * String-Literale (`'...'`, `''` als maskiertes Anfuehrungszeichen darin) sind
+ * eine EINHEIT, aber keine Ausnahme von der Faltung (Ruling R124, ersetzt den
+ * Kommentarteil von R118). Beides hat einen eigenen Grund.
  *
- * Quotierte Bezeichner in MIGRATIONEN kennt das Werkzeug nicht; ein solches
- * Objekt wuerde als offen gemeldet (Fehlalarm, nie Luecke).
+ * Einheit, weil ein einzelnes `"` INNERHALB eines Literals
+ * (20260903090000_preisaufloesung.sql:150, `raise exception 'Fuer „%" ist
+ * ...'`) sonst die Paritaet der `"[^"]*"`-Alternative kippt und den Rest der
+ * Quelle ungefaltet laesst — ein gross geschriebenes `CREATE POLICY` dahinter
+ * waere ein Fehlalarm (Ruling R112, gemessen in Probe (t)).
  *
- * Weitere Grenze (KLEIN 4, Fixrunde 1): GROSS geschriebenes DDL INNERHALB
- * eines String-Literals (dynamisches DDL, `execute 'CREATE POLICY ...'`)
- * ist seit Ruling R112 ebenfalls undurchsichtig und wuerde als offen
- * gemeldet, waehrend die alte `gi`-Flagge es noch schreibungsblind fand.
- * Heute folgenlos, weil die format()-Schleife in 20260903080000 klein
- * schreibt — auch hier Fehlalarm, nie Luecke.
+ * Mitgefaltet, weil dynamisches DDL in einem Literal steht und dort gern gross
+ * geschrieben ist: `execute 'DROP POLICY zzz ON public.artikel'`. Blieb das
+ * Literal verbatim, war diese Entfernung unsichtbar und die Policy galt weiter
+ * als angelegt — eine LUECKE, also die gefaehrliche Richtung (Probe (u); die
+ * Mutation "Literale wieder verbatim" macht genau sie rot und laesst (t) und
+ * (n) gruen).
+ *
+ * Der Preis ist bekannt und gewollt: Ein DDL-artiger Satz in einem Literal,
+ * das gar keine Anweisung ist — eine `raise exception`-Meldung etwa — zaehlt
+ * jetzt als Anweisung, und zwar in der Richtung, die sein Verb nennt. Ein
+ * zitiertes `drop policy x on public.y` meldet ein bestehendes Objekt als
+ * offen (Fehlalarm, gemessen), ein zitiertes `create policy x on public.y`
+ * deckt ein gleichnamiges Objekt von Hand (Luecke, gemessen). Das ist exakt
+ * das Verhalten der alten `gi`-Flagge, also kein Rueckschritt gegenueber dem
+ * Stand vor R105; im Korpus steht kein solcher Satz (per grep geprueft: keine
+ * `raise exception` mit create/drop plus Objektart, und die einzigen
+ * DDL-Literale sind die `format()`-Vorlagen in 20260903080000, die statt
+ * Namen `%I` tragen).
+ *
+ * Quotierte Bezeichner sieht der Abgleich auch INNERHALB eines Literals nicht:
+ * R124 schreibt `'create policy "Foo" ...'` zwar klein, die Anfuehrungszeichen
+ * bleiben aber stehen und trennen Schluesselwort und Namen. Create-Richtung
+ * Fehlalarm, Drop-Richtung Luecke — dieselben zwei Messungen wie fuer ein
+ * `create policy "Foo"` ausserhalb eines Literals (Kopf dieser Datei).
  *
  * Sitzt in `pruefeAbbild` auf der zusammengehaengten Quelle, nicht je Datei
  * in `leseMigrationenQuelle` (Ruling R113): Proben, die rohen Text an eine
@@ -509,7 +558,7 @@ function ohneKommentare(sql) {
  */
 function gefaltet(text) {
   return text.replace(/"[^"]*"|'(?:[^']|'')*'|[^"']+/g, (teil) =>
-    teil.startsWith('"') || teil.startsWith("'") ? teil : teil.toLowerCase(),
+    teil.startsWith('"') ? teil : teil.toLowerCase(),
   )
 }
 

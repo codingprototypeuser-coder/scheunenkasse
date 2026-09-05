@@ -33,9 +33,12 @@
 //       wieder aus der Menge (Befund #6, R107)
 //   (r) der Schleifen-Rueckfall ohne die Schleifen-Migration ist keine
 //       Bestaetigung mehr (Befund #6, R107)
-//   (s) `drop constraint` mit only/if exists/Mehrfachanweisung (Befund #7, R108)
-//   (t) ein einzelnes `"` in einem String-Literal bricht die Faltung nicht
-//       (R112, Nachweis per Mutation)
+//   (s) `add`/`drop constraint` mit only/if exists/Mehrfachanweisung
+//       (Befund #7, R108; only in der ANLEGENDEN Form: Nachlese 2, KLEIN 4)
+//   (t) zwei String-Literale mit je einem einzelnen `"` brechen die Faltung
+//       dazwischen nicht (R112, Nachweis per Mutation)
+//   (u) eine Entfernung in einem GROSS geschriebenen String-Literal wird
+//       gesehen (Nachlese 2, R124, Nachweis per Mutation)
 //   (c) Kontrolle: das aktuelle dev-Abbild bleibt "keine Abweichung"
 //
 // Der `import` dieser Datei fuehrt den Kommandozeilenteil von db-abgleich.mjs
@@ -44,7 +47,8 @@
 //
 // Pfade sind verzeichnisunabhaengig ueber `import.meta.url` aufgeloest, nicht
 // cwd-relativ — der Lauf haengt damit nicht davon ab, aus welchem Verzeichnis
-// `node --test` gestartet wird (Fixrunde 1, KLEIN 4).
+// `node --test` gestartet wird (Nachlese 1, Fixrunde 1, KLEIN 4; es gab
+// spaeter ein zweites KLEIN 4, deshalb hier die volle Herkunft).
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -295,7 +299,9 @@ test('Probe (l): der Kommandozeilenteil laeuft — die Hauptmodul-Wache greift',
 
 test('Probe (m): eine von Hand angelegte Ueberladung mit anderer Parameterzahl ist eine Abweichung', () => {
   // artikel_speichern gibt es wirklich, aber mit elf Identitaetsargumenten
-  // (scripts/fixtures/abbild-dev.txt:149). Eine Ueberladung mit nur einem
+  // (die `funktion public.artikel_speichern`-Zeile in
+  // scripts/fixtures/abbild-dev.txt; ohne Zeilennummer, weil ein frischer
+  // Schnappschuss sie verschiebt). Eine Ueberladung mit nur einem
   // Parameter ist ein ANDERES Objekt — ueber PostgREST aufrufbar und zugleich
   // die 300-Multiple-Choices-Falle (Befund #2, Ruling R104). Ein Namensabgleich
   // ohne Parameterzahl haette sie faelschlich als belegt durchgehen lassen.
@@ -439,7 +445,7 @@ test('Probe (r): der Schleifen-Rueckfall ohne die Schleifen-Migration ist keine 
   }
 })
 
-test('Probe (s): `drop constraint` mit only/if exists/Mehrfachanweisung wird erkannt', () => {
+test('Probe (s): `add`/`drop constraint` mit only/if exists/Mehrfachanweisung wird erkannt', () => {
   // Die alten entfernen-Muster fuer bedingung und index kannten nur die
   // schmale Form `alter table s.t drop constraint NAME`. pg_dump schreibt
   // `alter table only ...`; `if exists` ist ebenso zulaessig, und eine
@@ -473,6 +479,23 @@ test('Probe (s): `drop constraint` mit only/if exists/Mehrfachanweisung wird erk
     0,
     'Kontrolle: nur mit add constraint (ohne jedes drop) muss die Bedingung belegt bleiben',
   )
+
+  // Fuenfte Variante (KLEIN 4, Nachlese 2): Dieselbe Klausel fehlte in der
+  // ANLEGENDEN Form. R117 hat `[ if exists ] [ only ]` nur `bedingungEntferntIn`
+  // beigebracht; `bedingungErzeugtIn` kannte weiter nur `alter table s.t add
+  // constraint`. pg_dump schreibt auch die anlegende Anweisung als `alter table
+  // only ...` — eine so angelegte Bedingung galt damit als nicht angelegt
+  // (Fehlalarm, gemessen: offen = 1). Die Kontrolle ohne `only` ist die
+  // Zusicherung darueber; sie bleibt unveraendert.
+  const { offen: offenOnlyAnlage } = pruefeAbbild(
+    abbildzeile,
+    `${quelle}\nalter table only public.artikel add constraint zzz_bed check (true);\n`,
+  )
+  assert.equal(
+    offenOnlyAnlage.length,
+    0,
+    '`alter table only ... add constraint` legt die Bedingung genauso an wie die Form ohne only',
+  )
 })
 
 test('Probe (t): zwei String-Literale mit je einem einzelnen `"` brechen die Faltung dazwischen nicht', () => {
@@ -505,6 +528,30 @@ test('Probe (t): zwei String-Literale mit je einem einzelnen `"` brechen die Fal
     offen.length,
     0,
     'CREATE POLICY zwischen zwei String-Literalen mit je einem einzelnen " muss trotzdem gefunden werden',
+  )
+})
+
+test('Probe (u): eine Entfernung in einem GROSS geschriebenen String-Literal wird gesehen', () => {
+  // Dynamisches DDL steht in einem String-Literal (`execute 'DROP POLICY ...'`)
+  // und schreibt seine Schluesselwoerter gern gross. Bis Ruling R124 blieben
+  // Literale UNGEFALTET: Die Entfernung war unsichtbar, das Objekt galt weiter
+  // als angelegt — eine uebersehene Luecke und damit die gefaehrliche Richtung
+  // (gemessen vor R124: offen = 0). Seit R124 werden Literale klein
+  // geschrieben und bleiben trotzdem EINE Einheit, damit sie die
+  // Anfuehrungszeichen-Paritaet nicht kippen (das misst Probe (t)).
+  const angehaengt =
+    quelle +
+    '\ncreate policy zzz_u on public.artikel for select to authenticated using (true);\n' +
+    "do $x$ begin execute 'DROP POLICY zzz_u ON public.artikel'; end $x$;\n"
+  const abbildzeile =
+    'policy public.artikel.zzz_u cmd=r permissive=true rollen=authenticated using=(true) check=-'
+
+  const { offen } = pruefeAbbild(abbildzeile, angehaengt)
+
+  assert.equal(
+    offen.length,
+    1,
+    'die Entfernung im String-Literal muss gesehen werden — sonst gilt eine gedroppte Policy weiter als angelegt',
   )
 })
 
