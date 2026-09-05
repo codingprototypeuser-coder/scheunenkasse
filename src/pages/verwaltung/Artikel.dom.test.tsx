@@ -1064,6 +1064,13 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
     // Verhalten gruen, weil „Neu“ ausserhalb der Tabelle steht und beim
     // Nachladen nur gesperrt, nicht abgebaut wurde. Gemessen wird deshalb
     // beides: dass der Knopf frei BLEIBT und dass der Fokus auf ihm liegt.
+    //
+    // „FREI" HEISST SEIT RULING R100 NUR NOCH „NICHT GESPERRT": Aufgehen tut
+    // in diesem Fenster nichts mehr, dafuer sorgt die Wache — gemessen im
+    // Fall „oeffnet waehrend des Nachladens kein Formular aus der alten
+    // Zeile" weiter oben. Dieser Fall hier deckt weiterhin den Fokus und das
+    // fehlende `disabled`, und das bleibt richtig: Ein gesperrter Knopf
+    // verloere den Fokus, ein beschaeftigter behaelt ihn.
     const RADLER: Artikelsatz = {
       id: 'a-radler',
       bezeichnung: 'Radler',
@@ -1768,6 +1775,16 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
   it('verwirft den FEHLER von A, statt ihn ueber Bs Formular zu stellen', async () => {
     const { ablehnen } = await bOeffnetWaehrendASpeichert()
 
+    // RULING R101: VERWORFEN HEISST NICHT VERSCHWIEGEN. Der Rueckweg im catch
+    // warf den Fehler bisher weg, ohne dass irgendwo etwas davon stand — ein
+    // stilles Scheitern, das CLAUDE.md ausdruecklich verbietet. Ein `warn` und
+    // kein `error`: Das Ergebnis war nicht falsch, es kam nur zu spaet.
+    //
+    // Die Ersetzung ist keine Bequemlichkeit, sondern gehoert zur Zusicherung:
+    // Ohne sie stuende der Satz mitten in der Testausgabe, und die
+    // Selbstpruefung „Ausgabe ohne Rauschen" waere nicht mehr zu halten.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
     ablehnen(
       new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
         klasse: 'dauerhaft',
@@ -1784,6 +1801,10 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
     // Formular — schlimmer als kein Satz.
     expect(screen.queryByRole('alert')).toBeNull()
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Riesling')
+    // Gewartet wird oben auf das `finally` — der `catch` ist an dieser Stelle
+    // also sicher durch, und genau einmal.
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
   })
 })
 

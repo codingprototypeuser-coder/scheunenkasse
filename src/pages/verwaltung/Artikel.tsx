@@ -414,10 +414,17 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * selbst: Seit Ruling R61 bleibt die Phase dabei 'bereit'. Das ist der
    * Sinn der Aenderung (Befund N9) — sperrte der Knopf hier, verloere er in
    * genau dem Augenblick den Fokus, den ihm der Dialog beim Schliessen
-   * gerade zurueckgegeben hat (Ruling R14). Die angezeigte Auswahl ist
-   * dieselbe, die der Ladevorgang gleich bestaetigt oder ersetzt; ein
-   * Entwurf auf einer inzwischen geloeschten Kategorie faellt der Datenbank
-   * auf (23503, siehe das Auswahlfeld weiter unten).
+   * gerade zurueckgegeben hat (Ruling R14).
+   *
+   * "FREI" HEISST SEIT RULING R100 NUR NOCH "NICHT GESPERRT". Aufgehen tut in
+   * diesem Fenster nichts mehr: `arbeitet` unten zaehlt `zustand.laedtNach`
+   * mit, der Knopf traegt aria-busy, und die Wache in oeffneAnlegen faengt
+   * den Klick ab. Der Fall, den dieser Absatz frueher noch als unbedenklich
+   * abwog — ein Entwurf auf einer inzwischen geloeschten Kategorie, den die
+   * Datenbank mit 23503 abweist —, entsteht auf diesem Weg gar nicht mehr.
+   * Die Trennung bleibt trotzdem die von R72: `disabled` nur aus
+   * strukturellen Gruenden (das hier), aria-busy plus Wache fuer alles
+   * Voruebergehende.
    *
    * `ohneKategorie` bleibt daneben stehen, weil es die zweite, fachliche
    * Bedingung ist: Ohne Kategorie kann oeffneAnlegen kein Formular bauen.
@@ -901,7 +908,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // Preis steht nach dem Neuladen in der Zeile.
       zustand.neuLaden()
     } catch (fehler) {
-      if (!gehoertNochZumFormular(oeffnung)) return
+      if (!gehoertNochZumFormular(oeffnung)) {
+        // Kein stilles Scheitern (CLAUDE.md): Das Ergebnis gehoert zu einem
+        // Formular, das nicht mehr offen ist (Ruling R79). Der Fehler wird
+        // verworfen, weil kein Element mehr da ist, das ihn zeigen koennte —
+        // aber nicht verschwiegen. Ein `warn` und kein `error` (Ruling R101):
+        // Das Ergebnis war nicht falsch, es war nur zu spaet.
+        console.warn(
+          'Speichern eines inzwischen geschlossenen Formulars ist gescheitert; Ergebnis verworfen.',
+          fehler,
+        )
+        return
+      }
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden. Und die Kennung bleibt dieselbe, also
       // trifft ein zweiter Versuch denselben Artikel.
@@ -932,7 +950,17 @@ export function Artikel({ client }: { client: Kassenclient }) {
       formularZuruecksetzen()
       zustand.neuLaden()
     } catch (fehler) {
-      if (!gehoertNochZumFormular(oeffnung)) return
+      if (!gehoertNochZumFormular(oeffnung)) {
+        // Kein stilles Scheitern (CLAUDE.md), wie in speichern() oben: Das
+        // Ergebnis gehoert zu einem Formular, das nicht mehr offen ist (Ruling
+        // R79). Der Fehler wird verworfen, weil kein Element mehr da ist, das
+        // ihn zeigen koennte — aber nicht verschwiegen (Ruling R101).
+        console.warn(
+          'Löschen aus einem inzwischen geschlossenen Formular ist gescheitert; Ergebnis verworfen.',
+          fehler,
+        )
+        return
+      }
       // Das FORMULAR bleibt offen (die Rueckfrage schliesst unten im
       // finally): Der Satz zu SK072 nennt die Alternative ("... kann nicht
       // geloescht, aber deaktiviert werden"), und das Feld dafuer ist das

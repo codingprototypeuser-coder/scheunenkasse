@@ -170,7 +170,24 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       // hier von Hand nachgepflegt zu werden.
       zustand.neuLaden()
     } catch (fehler) {
-      if (!gehoertNochZumFormular(oeffnung)) return
+      if (!gehoertNochZumFormular(oeffnung)) {
+        // Kein stilles Scheitern (CLAUDE.md): Das Ergebnis gehoert zu einem
+        // Formular, das nicht mehr offen ist (Ruling R79). Der Fehler wird
+        // verworfen, weil kein Element mehr da ist, das ihn zeigen koennte —
+        // aber nicht verschwiegen. Ein `warn` und kein `error` (Ruling R101):
+        // Das Ergebnis war nicht falsch, es war nur zu spaet.
+        //
+        // HIER OHNE EIGENEN TESTFALL, aus demselben Grund wie in
+        // Kategorien.tsx: Der Weg ist auch in jsdom unerreichbar (Ruling R89),
+        // weil oeffneAendern synchron ist und die Wache bis ins finally haelt.
+        // Gemessen ist die Zeile in src/pages/verwaltung/Artikel.dom.test.tsx,
+        // "verwirft den FEHLER von A …".
+        console.warn(
+          'Speichern eines inzwischen geschlossenen Formulars ist gescheitert; Ergebnis verworfen.',
+          fehler,
+        )
+        return
+      }
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden.
       setSpeicherFehler(zuAppError(fehler).message)
@@ -209,7 +226,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Lieferanten</h2>
         {/* Ruling R63/R72: beschaeftigt statt gesperrt, `|| undefined` wie
-            ueberall — kein dauerhaftes aria-busy="false". */}
+            ueberall — kein dauerhaftes aria-busy="false". `arbeitet` und nicht
+            `beschaeftigt` seit Ruling R100: Das Nachladen zaehlt mit, sonst
+            saehe ein Knopf frei aus, dessen Wache abfaengt. */}
         <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
           Neu
         </Knopf>

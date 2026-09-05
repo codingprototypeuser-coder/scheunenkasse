@@ -284,7 +284,26 @@ export function Kategorien({ client }: { client: Kassenclient }) {
       // hier von Hand nachgepflegt zu werden.
       zustand.neuLaden()
     } catch (fehler) {
-      if (!gehoertNochZumFormular(oeffnung)) return
+      if (!gehoertNochZumFormular(oeffnung)) {
+        // Kein stilles Scheitern (CLAUDE.md): Das Ergebnis gehoert zu einem
+        // Formular, das nicht mehr offen ist (Ruling R79). Der Fehler wird
+        // verworfen, weil kein Element mehr da ist, das ihn zeigen koennte —
+        // aber nicht verschwiegen. Ein `warn` und kein `error` (Ruling R101):
+        // Das Ergebnis war nicht falsch, es war nur zu spaet.
+        //
+        // HIER OHNE EIGENEN TESTFALL, und das ist kein Versehen: Der Weg ist
+        // in dieser Maske auch in jsdom unerreichbar (Ruling R89) — oeffneAendern
+        // ist synchron, es gibt gar kein Fenster zwischen Klick und fertigem
+        // Entwurf, und die Wache haelt bis ins finally. Gemessen ist die Zeile
+        // dort, wo der Mechanismus sich ausloesen laesst: in
+        // src/pages/verwaltung/Artikel.dom.test.tsx, "verwirft den FEHLER von
+        // A …".
+        console.warn(
+          'Speichern eines inzwischen geschlossenen Formulars ist gescheitert; Ergebnis verworfen.',
+          fehler,
+        )
+        return
+      }
       // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste alles
       // noch einmal getippt werden.
       setSpeicherFehler(zuAppError(fehler).message)
