@@ -1681,7 +1681,7 @@ begin
       p_bezeichnung  => 'zzz-test-Bearbeitung NULL',
       p_kategorie_id => '11111111-1111-4111-8111-000000000051',
       p_preis_cent   => 500,
-      p_bearbeitung  => null);
+      p_bearbeitung  => null::boolean);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
