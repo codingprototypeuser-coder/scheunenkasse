@@ -1688,3 +1688,87 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Riesling')
   })
 })
+
+describe('Artikel — ein neues Formular kommt ohne die Fehler des alten (Fixrunde 1)', () => {
+  /**
+   * DIE LUECKE: `oeffneAendern` raeumt die Fehlerzustaende beim KLICK auf
+   * (`fehlerZuruecksetzen`), setzt den Entwurf aber erst NACH dem Laden der
+   * Preishistorie. Was zwischen Klick und Ankunft entsteht — und es entsteht
+   * einiges, weil das Formular von A die ganze Zeit bedienbar bleibt —, steht
+   * danach im Formular von B.
+   *
+   * Kein Wettlauf zweier Antworten, sondern ein deterministischer Ablauf: Der
+   * Klick auf „… bearbeiten" von B geht durch die Wache, weil in diesem
+   * Augenblick nichts laeuft; erst danach faengt die Verwalterin in A etwas
+   * an. Beide Faelle unten gehen genau diesen Weg.
+   */
+  async function bsHistorieHaengt() {
+    await baueMitListe([PILS, RIESLING], new Map(), new Map())
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    let loeseHistorieB: (staende: never[]) => void = () => undefined
+    vi.mocked(ladePreishistorie).mockReturnValue(
+      new Promise((aufloesen) => {
+        loeseHistorieB = aufloesen
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Riesling 0,2 l bearbeiten' }))
+    await waitFor(() => expect(ladePreishistorie).toHaveBeenCalledTimes(2))
+    return { loeseHistorieB: () => loeseHistorieB([]) }
+  }
+
+  /** Wartet, bis Bs Entwurf wirklich im Formular steht. */
+  async function warteAufB() {
+    await waitFor(() =>
+      expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Riesling'),
+    )
+  }
+
+  it('traegt keinen Feldfehler von A in Bs Formular', async () => {
+    // Der synchrone Weg: `speichern()` liest alle Felder, setzt den Satz und
+    // kehrt zurueck, BEVOR es ueberhaupt etwas abschickt. Der Fehler entsteht
+    // also sicher zwischen Klick und Ankunft — ohne jedes Zeitspiel.
+    const { loeseHistorieB } = await bsHistorieHaengt()
+
+    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '1e2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByText(GANZZAHL_SATZ)).toBeDefined()
+    expect(speichereArtikel).not.toHaveBeenCalled()
+
+    loeseHistorieB()
+    await warteAufB()
+
+    // Bs Mindestbestand ist 5 und damit tadellos. Ohne das zweite Aufraeumen
+    // truege er den Satz und die Markierung von As Tippfehler, und „Speichern"
+    // waere fuer einen gueltigen Entwurf gesperrt.
+    expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
+    expect(screen.getByLabelText('Mindestbestand').getAttribute('aria-invalid')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('traegt keinen Speicherfehler von A in Bs Formular', async () => {
+    // Der asynchrone Weg derselben Wurzel: As Speichern scheitert, WAEHREND
+    // Bs Historie noch unterwegs ist. Der Vergleich aus Ruling R79 greift
+    // dabei nicht — und er soll es auch nicht: Die Oeffnungskennung ist zu
+    // diesem Zeitpunkt noch die von A, der Satz gehoert also in As Formular.
+    // Erst Bs Ankunft muss ihn wegraeumen.
+    const { loeseHistorieB } = await bsHistorieHaengt()
+
+    vi.mocked(speichereArtikel).mockRejectedValueOnce(
+      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+        klasse: 'dauerhaft',
+        code: '23505',
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    const meldung = await screen.findByRole('alert')
+    expect(meldung.textContent).toMatch(/gibt es schon\./)
+
+    loeseHistorieB()
+    await warteAufB()
+
+    // Ein Satz ueber „Pils", der ueber dem Formular von „Riesling" steht,
+    // waere genau das Symptom aus Befund N4 — nur ohne Wettlauf.
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})

@@ -468,16 +468,36 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const oeffnungRef = useRef(0)
 
   function fehlerZuruecksetzen() {
-    setSpeicherFehler(null)
-    setLoeschFehler(null)
     setOeffnenFehler(null)
-    setPreisFehler(null)
-    setEinstandFehler(null)
-    zahlfehlerZuruecksetzen()
+    formularfehlerZuruecksetzen()
   }
 
-  /** Die drei Saetze der Zahlenfelder, immer gemeinsam. */
-  function zahlfehlerZuruecksetzen() {
+  /**
+   * ALLES, WAS ZU EINEM FORMULAR GEHOERT — die beiden Schreibfehler und die
+   * fuenf Feldfehler, immer gemeinsam.
+   *
+   * Sie gehen IMMER zusammen mit dem Entwurf: Wer ein Formular oeffnet,
+   * schliesst oder ersetzt, raeumt sie mit. `oeffnenFehler` gehoert
+   * ausdruecklich NICHT dazu — dieser Kasten steht neben der Liste und sagt,
+   * dass ein Formular gar nicht erst aufging.
+   *
+   * WARUM ES DIESE FUNKTION GIBT und nicht bloss den Aufruf beim Klick: In
+   * oeffneAendern liegt zwischen dem Klick und dem fertigen Entwurf ein
+   * Ladevorgang (die Preishistorie), und das Formular davor bleibt in dieser
+   * Zeit voll bedienbar. Wer darin einen Tippfehler macht und Speichern
+   * drueckt, erzeugt einen Feldfehler NACH dem Aufraeumen — und er stuende
+   * anschliessend im neuen Formular, an einem tadellosen Wert. Dasselbe gilt
+   * fuer einen Speicherfehler, der in diesem Fenster eintrifft: Er gehoert zum
+   * alten Artikel und darf ueber dem neuen nicht stehen bleiben. Der Vergleich
+   * aus Ruling R79 deckt das nicht ab und soll es nicht: Zu dem Zeitpunkt ist
+   * die Oeffnungskennung noch die alte, der Satz also am richtigen Platz. Erst
+   * das neue Formular loest ihn ab.
+   */
+  function formularfehlerZuruecksetzen() {
+    setSpeicherFehler(null)
+    setLoeschFehler(null)
+    setPreisFehler(null)
+    setEinstandFehler(null)
     setGebindeFehler(null)
     setMindestFehler(null)
     setZielFehler(null)
@@ -582,6 +602,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // Vergleich in speichern() ein Ergebnis, dessen Formular noch
       // unveraendert offen ist — der Ladevorgang kann ja auch scheitern.
       oeffnungRef.current += 1
+      // ZUM ZWEITEN MAL AUFRAEUMEN, und zwar im selben Zug wie der neue
+      // Entwurf: Der Aufruf oben stand VOR dem Ladevorgang, und das Formular
+      // davor war die ganze Zeit bedienbar. Ohne diese Zeile brachte B die
+      // Feld- und Schreibfehler von A mit — siehe formularfehlerZuruecksetzen.
+      formularfehlerZuruecksetzen()
       setEntwurf({
         id: a.id,
         original: a,
@@ -627,11 +652,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
    */
   function formularZuruecksetzen() {
     setEntwurf(null)
-    setPreisFehler(null)
-    setEinstandFehler(null)
-    zahlfehlerZuruecksetzen()
-    setSpeicherFehler(null)
-    setLoeschFehler(null)
+    formularfehlerZuruecksetzen()
   }
 
   /**
