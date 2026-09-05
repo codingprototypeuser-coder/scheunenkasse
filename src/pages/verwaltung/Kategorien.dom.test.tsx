@@ -491,7 +491,15 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
         loeseZweiten = aufloesen
       }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    const speichern = screen.getByRole('button', { name: 'Speichern' })
+    // Der Fokus wandert IN den Dialog, wie es die Fokusfalle eines Browsers
+    // taete — jsdom setzt sie nicht um (siehe src/test/setupDom.ts). Ohne
+    // diese Zeile bliebe der Fokus die ganze Zeit auf dem Bearbeiten-Knopf,
+    // und die Zusicherung unten waere auch dann wahr, wenn der Dialog ihn
+    // niemals zurueckgaebe (Ruling R14). Dasselbe Muster wie in
+    // Dialog.dom.test.tsx.
+    speichern.focus()
+    fireEvent.click(speichern)
     await waitFor(() => expect(ladeKategorien).toHaveBeenCalledTimes(2))
 
     expect(document.activeElement).toBe(bearbeiten)

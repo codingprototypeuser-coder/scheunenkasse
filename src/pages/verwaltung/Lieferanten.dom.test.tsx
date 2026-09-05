@@ -460,7 +460,13 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
         loeseZweiten = aufloesen
       }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    const speichern = screen.getByRole('button', { name: 'Speichern' })
+    // Der Fokus wandert IN den Dialog, wie es die Fokusfalle eines Browsers
+    // taete; jsdom setzt sie nicht um. Ohne diese Zeile waere die Zusicherung
+    // unten auch dann wahr, wenn der Dialog den Fokus nie zurueckgaebe
+    // (Ruling R14) — dasselbe Muster wie in Dialog.dom.test.tsx.
+    speichern.focus()
+    fireEvent.click(speichern)
     await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
 
     expect(document.activeElement).toBe(bearbeiten)

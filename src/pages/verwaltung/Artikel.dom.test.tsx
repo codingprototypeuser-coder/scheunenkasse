@@ -803,7 +803,15 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
         loeseZweiten = aufloesen
       }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    const speichern = screen.getByRole('button', { name: 'Speichern' })
+    // Der Fokus wandert IN den Dialog, wie es die Fokusfalle eines Browsers
+    // taete — jsdom setzt sie nicht um (siehe src/test/setupDom.ts). Ohne
+    // diese Zeile bliebe der Fokus die ganze Zeit auf dem Bearbeiten-Knopf,
+    // und die Zusicherung unten waere auch dann wahr, wenn der Dialog ihn
+    // niemals zurueckgaebe (Ruling R14). Dasselbe Muster wie in
+    // Dialog.dom.test.tsx.
+    speichern.focus()
+    fireEvent.click(speichern)
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
 
     expect(document.activeElement).toBe(bearbeiten)
@@ -862,7 +870,17 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
         loeseZweiten = aufloesen
       }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    const speichern = screen.getByRole('button', { name: 'Speichern' })
+    // Der Fokus wandert IN den Dialog, wie oben. Hier traegt er zusaetzlich
+    // die Frage, die der Auftrag ausdruecklich stellt: Fallen `beschaeftigt`
+    // und das Schliessen des Dialogs im SELBEN Render? Beim Ausbauen des
+    // Dialogs faellt der Fokus auf <body>, danach ruft dessen Aufraeumfunktion
+    // `.focus()` auf „Neu" — und `focus()` ist in jsdom auf einem gesperrten
+    // Knopf ein No-op. Faellt `speichert` erst in einem spaeteren Render,
+    // bliebe der Fokus also auf <body>. Dass die Zusicherung unten haelt, ist
+    // die Antwort: ja, derselbe Render.
+    speichern.focus()
+    fireEvent.click(speichern)
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
 
     expect(neu.hasAttribute('disabled')).toBe(false)
