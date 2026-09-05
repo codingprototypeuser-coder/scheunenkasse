@@ -954,3 +954,31 @@ Definitionen).
   während des Nachladens, „2.“ in der Gebindegröße mit Klick auf „Speichern“ → Haussatz
   statt Browser-Blase), Fast-Forward-Merge, Live-Site, Verknüpfung zurück auf dev, Anna
   zurück auf `benutzer`.
+
+---
+
+## Nachtrag nach der Umsetzung (05.09.2026)
+
+Der Plan wurde in der Umsetzung an diesen Stellen durch Rulings überstimmt oder ergänzt
+(Wortlaut und Preis im Ledger `.superpowers/sdd/2026-09-05-etappe-4-nachlese-2/progress.md`,
+Rulings R110–R136):
+
+- **Aufgabe 1, Schritt 2:** vier rote Zeilen im RED, nicht drei (R111). Die `matches`-Zusicherung
+  steht hinter dem Block „genau eine Funktion“ (R115).
+- **Aufgabe 3, R99:** die Untergrenze der Artikelfelder lebt im Leser der Seite mit eigenem Satz
+  `ganzzahlAbSatz` (R122) — „min fällt weg, die Grenzen prüfen Rücklage, Leser und Datenbank“
+  traf für den Leser nicht zu. Die Seitenleser trimmen (R114); `inputMode="numeric"` bleibt,
+  die iOS-Frage (kein Minus für die Sortierung) ist eine Nutzerentscheidung (R121).
+- **Aufgabe 4, R102:** `neuLaden()` während eines laufenden Durchlaufs wird nicht verworfen,
+  sondern genau einmal nachgeholt (R127) — sonst ging die Auffrischung nach einem Speichern
+  aus dem offenen Artikelformular (R32-Knopf) verloren. `laedtNach` wird synchron im selben
+  Aufruf gesetzt (R130), ein vorgemerktes Nachholen überspringt den `fehler`-Stapel (R131).
+  Der Bestand-Docblock durfte als Kommentar nachgezogen werden (R128).
+- **Aufgabe 5, R105/R108:** die Faltung sitzt in `pruefeAbbild` auf der zusammengehängten
+  Quelle (R113); String-Literale bleiben eine Einheit, werden aber kleingeschrieben, nur
+  `"…"` bleibt verbatim (R112 → R124); die `entfernen`-Muster nehmen die Postgres-Reihenfolge
+  `[IF EXISTS] [ONLY]` in einer Hilfsfunktion (R117). Die Fixture wird in Aufgabe 6 neu
+  gezogen (R110).
+- **Aufgabe 6:** zwei Fixer auf disjunkten Bahnen (R126); die Änderungsnotiz 0.9 nennt auch
+  Aufgabe 4 (R125); geparkte Kleinbefunde in `endabnahme-geparkt.md` (R129, R132–R135);
+  Handabnahme-Liste in `endabnahme-handabnahme.md`. Der Workspace bleibt bestehen (R136).
