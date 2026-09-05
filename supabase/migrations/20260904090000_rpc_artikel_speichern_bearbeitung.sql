@@ -33,13 +33,42 @@
 -- dem drop weg. 140_rpc_stammdaten.sql zaehlt nach, dass es hinterher GENAU
 -- EINE Funktion dieses Namens gibt.
 --
--- WARUM for update UND NICHT ein blosses exists: Die Sperre haelt eine
--- gleichzeitige Loeschung an. Ohne sie bliebe genau der Wettlauf offen, den
--- der Parameter schliessen soll — artikel_loeschen koennte zwischen unserer
--- Pruefung und unserem insert fertig werden, und der Artikel entstuende doch
--- wieder. Mit ihr gibt es zwei Ausgaenge: Die Loeschung ist committet, dann
--- findet das select nichts und die Antwort ist SK071; oder sie wartet auf
--- uns und scheitert nach unserem Commit an ihrer eigenen Pruefung.
+-- WARUM EINE SPERRE UND NICHT EIN BLOSSES exists: Ohne sie bliebe genau der
+-- Wettlauf offen, den der Parameter schliessen soll — artikel_loeschen
+-- koennte zwischen unserer Pruefung und unserem insert fertig werden, und der
+-- Artikel entstuende doch wieder. Mit ihr gibt es zwei Ausgaenge, und beide
+-- sind in Ordnung:
+--
+--   Die Loeschung ist schon committet. Dann findet das select nichts, die
+--   Antwort ist SK071, und die Verwalterin an Geraet 1 laedt neu.
+--
+--   Die Loeschung wartet auf uns. Dann liest artikel_loeschen nach unserem
+--   Commit die Zeile erneut — sie steht da, nur geaendert —, findet in den
+--   vier Buchungstabellen nichts und LOESCHT. Die Loeschung gewinnt, unsere
+--   Aenderung ist danach weg. Sie SCHEITERT also nicht; wer das erwartet,
+--   verwechselt diesen Fall mit 070, wo der Wartende kassieren ist und
+--   wirklich an seinem Fremdschluessel scheitert. Und es ist richtig so: Wer
+--   an Geraet 2 loescht, hat die juengere Absicht, und seine Absicht war
+--   "weg damit".
+--
+-- WARUM for no key update UND NICHT for update (Ruling R82): Fuer den Zweck
+-- DIESER Sperre — eine gleichzeitige Loeschung anhalten — sind beide
+-- gleichwertig, denn artikel_loeschen nimmt for update, und damit konfligiert
+-- auch das schwaechere for no key update. Sie unterscheiden sich an einem
+-- DRITTEN: Ein Verkauf haelt ueber seinen Fremdschluessel-Insert for key
+-- share auf der Artikelzeile, und damit konfligiert NUR for update. Mit for
+-- update wartete das Speichern eines Artikels ab hier auf jeden noch nicht
+-- committeten Verkauf desselben Artikels — etwas, das es vorher nicht tat,
+-- denn das insert ... on conflict do update darunter nimmt fuer
+-- Nichtschluesselspalten ohnehin nur no key update. Eine Sperre, die mehr
+-- anhaelt als noetig, ist kein Mehr an Sicherheit, sondern eine Wartezeit an
+-- der Kasse.
+--
+-- 070 BRAUCHT for update und diese Funktion nicht, und der Unterschied ist
+-- der Zweck: artikel_loeschen muss einen laufenden Verkauf SEHEN, sonst faellt
+-- seine SK072-Pruefung ins Leere und die Ablehnung kaeme als rohes 23503.
+-- artikel_speichern muss die Zeile nur BEHALTEN, bis es sie geaendert hat —
+-- ein gleichzeitiger Verkauf stoert dabei nicht und darf weiterlaufen.
 --
 -- SPERRREIHENFOLGE: Artikel zuerst, dann Bestandszeile (Ruling R59, siehe
 -- 20260904070000 und 20260904080000). Diese Sperre ist die erste, die der
@@ -53,8 +82,8 @@
 -- ebenfalls, wie sie waren.
 --
 -- Fehlercodes: SK001 (kein oder gesperrtes Profil), SK002 (Rolle reicht
--- nicht), SK020 (keine Standardpreisliste), SK070 (Kennung fehlt), SK071
--- (der bearbeitete Artikel existiert nicht mehr).
+-- nicht), SK020 (keine Standardpreisliste), SK070 (Kennung fehlt ODER der
+-- Modus ist NULL), SK071 (der bearbeitete Artikel existiert nicht mehr).
 -- ---------------------------------------------------------------------------
 
 drop function public.artikel_speichern(uuid, text, uuid, text, integer, integer,
@@ -106,11 +135,26 @@ begin
       using errcode = 'SK070';
   end if;
 
+  -- NULL ZUERST, wie bei jedem Guard dieses Projekts (Ruling R81). `if
+  -- p_bearbeitung then` allein naehme ein ausdrueckliches SQL-NULL still als
+  -- false und waehlte den Anlegepfad — genau den, den dieser Parameter
+  -- schliessen soll. Dass der TypeScript-Client das nicht senden kann (das
+  -- Feld ist dort Pflicht ohne Vorgabe), traegt nicht: Es gibt keinen
+  -- vertrauenswuerdigen Code ausserhalb der Datenbank.
+  --
+  -- SK070 und nicht SK071: Es geht nicht um einen unbekannten Artikel,
+  -- sondern um einen unbrauchbaren Auftrag — dieselbe Gruppe wie die fehlende
+  -- Kennung darueber und wie bestand_korrigieren (Ruling R44).
+  if p_bearbeitung is null then
+    raise exception 'Der Auftrag sagt nicht, ob der Artikel angelegt oder geändert werden soll. Bitte den Vorgang wiederholen.'
+      using errcode = 'SK070';
+  end if;
+
   -- DER BEARBEITUNGSMODUS. Er steht NACH der Kennungspruefung, weil ohne
   -- Kennung gar nichts zu sperren ist, und VOR dem insert, weil die Antwort
   -- sonst zu spaet kaeme.
   if p_bearbeitung then
-    perform 1 from public.artikel a where a.id = p_artikel_id for update;
+    perform 1 from public.artikel a where a.id = p_artikel_id for no key update;
 
     if not found then
       raise exception 'Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.'

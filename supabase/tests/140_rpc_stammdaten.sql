@@ -130,11 +130,16 @@ insert into tap (zeile) select has_function('public', 'einkaufspreise',
 -- EHRLICH GESAGT: Diese Zeile ist auch VOR der Migration gruen. Rot wird sie
 -- genau bei der falschen Umsetzung — das ist ihr ganzer Zweck.
 --
--- Sie steht VOR den beiden Zusicherungen darunter, und das ist kein Zufall:
--- prosecdef und proconfig sind Skalar-Subqueries auf proname allein. Bei zwei
--- Ueberladungen braechen sie mit 21000 ("more than one row returned by a
--- subquery") ab und rissen die ganze Datei mit — die Zaehlung soll zuerst
--- sprechen und sagen, was los ist.
+-- Sie steht VOR den beiden Zusicherungen darunter, und zwar als LESEREIHENFOLGE
+-- und nicht als Laufzeitwirkung. prosecdef und proconfig sind Skalar-Subqueries
+-- auf proname allein; bei zwei Ueberladungen braechen sie mit 21000 ("more than
+-- one row returned by a subquery") ab und rissen die ganze Datei mit — auch
+-- diese Zeile hier, denn die TAP-Ausgabe wird erst am Ende in einem Rutsch
+-- geschrieben (scripts/db-test.mjs). Was in dem Fall spricht, ist die
+-- FEHLER-Zeile des Laeufers mit ihrem 21000. Diese Zusicherung ist trotzdem die
+-- einzige Stelle, an der die Falle beim NAMEN genannt ist, und sie steht
+-- deshalb vor den Zeilen, die an ihr scheitern: Wer den 21000 liest und die
+-- Datei aufschlaegt, trifft zuerst auf die Erklaerung.
 insert into tap (zeile) select is(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'artikel_speichern'),
@@ -961,6 +966,7 @@ insert into kennung values
   ('loeschen_inventur',  '22222222-2222-4222-8222-000000000064'),
   ('loeschen_admin',     '22222222-2222-4222-8222-000000000065'),
   ('bearbeitung_weg',    '22222222-2222-4222-8222-000000000066'),
+  ('bearbeitung_null',   '22222222-2222-4222-8222-000000000067'),
   ('loeschen_unbekannt', '22222222-2222-4222-8222-0000000000fe'),
   ('lieferant_loeschen', '33333333-3333-4333-8333-000000000070'),
   ('bon_loeschen',       '88888888-8888-4888-8888-000000000070'),
@@ -1450,22 +1456,28 @@ insert into tap (zeile) select is(
 -- rot.
 --
 -- WAS HIER NICHT GEMESSEN WIRD, und das gehoert ausdruecklich hierher: dass
--- das `for update` im Bearbeitungsmodus eine GLEICHZEITIGE Loeschung wirklich
+-- die Sperre im Bearbeitungsmodus eine GLEICHZEITIGE Loeschung wirklich
 -- anhaelt. Nebenlaeufigkeit ist in einer db query-Sitzung nicht nachstellbar —
 -- es gibt genau eine Verbindung, und eine zweite Transaktion, die im selben
 -- Augenblick loescht, laesst sich von hier aus nicht oeffnen. Der Fall unten
 -- stellt den Wettlauf deshalb NACHEINANDER her: erst loeschen, dann
--- bearbeiten. Dass die Sperre auch im echten Wettlauf traegt, folgt aus der
--- Semantik von for update gegen das for key share eines
--- Fremdschluessel-Inserts (Kopfkommentar von 20260904070000) und nicht aus
--- einer Messung.
+-- bearbeiten.
+--
+-- Dass die Sperre auch im echten Wettlauf traegt, folgt aus dem SPERRPAAR DER
+-- BEIDEN FUNKTIONEN und nicht aus einer Messung: for no key update hier
+-- (20260904090000) gegen das for update, das artikel_loeschen nimmt
+-- (20260904070000) — die beiden konfligieren. Das ANDERE Paar, for update
+-- gegen das for key share eines Fremdschluessel-Inserts, gehoert zum Wettlauf
+-- mit kassieren und steht weiter oben bei den Strukturzusicherungen zu
+-- artikel_loeschen; hier waere es das falsche Argument.
 --
 -- Und anders als bei artikel_loeschen steht hier KEINE Strukturzusicherung
 -- auf dem Rumpf. Dort belegt der Positionsvergleich eine REIHENFOLGE zwischen
 -- zwei Anweisungen, die sich sonst nirgends zeigt; hier waere nur die
--- Anwesenheit von `for update` zu belegen, und dafuer ist der Verhaltensfall
--- unten — SK071 auf einen geloeschten Artikel — die staerkere Probe: Er faellt
--- auch bei einer Fassung, die zwar sperrt, aber das Ergebnis nicht auswertet.
+-- Anwesenheit eines `for no key update` zu belegen, und dafuer ist der
+-- Verhaltensfall unten — SK071 auf einen geloeschten Artikel — die staerkere
+-- Probe: Er faellt auch bei einer Fassung, die zwar sperrt, aber das Ergebnis
+-- nicht auswertet.
 -- ---------------------------------------------------------------------------
 
 do $bearbeitung_anlegen$
@@ -1539,11 +1551,20 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'bearbeitung_geloescht'), 'SK071',
   'das Bearbeitungsformular auf einen geloeschten Artikel wird mit SK071 abgewiesen — derselbe Code und derselbe Satz wie in artikel_loeschen');
 
--- DIE DREI ZAEHLUNGEN SIND DER EIGENTLICHE BEFUND N1. Ohne p_bearbeitung
--- stuende hier ueberall 1: der Artikel still wieder da, seine Bestandszeile
--- frisch auf 0, sein Preisstand neu. Der sqlstate-Vergleich darueber allein
--- traegt das nicht — er faengt zwar den fehlenden Guard, aber nicht eine
--- Fassung, die erst einfuegt und dann wirft.
+-- DIE DREI ZAEHLUNGEN GEHOEREN ZUM BEFUND N1, und zwar als ENDZUSTAND. Ohne
+-- p_bearbeitung stuende hier ueberall 1: der Artikel still wieder da, seine
+-- Bestandszeile frisch auf 0, sein Preisstand neu. Was sie zusichern, ist
+-- also: Der Aufruf hat nichts hinterlassen, und die Funktion hat den Fehler
+-- nicht verschluckt.
+--
+-- WAS SIE NICHT ZUSICHERN, obwohl es naheliegt: die Reihenfolge IM RUMPF. Eine
+-- Fassung, die erst einfuegt und dann wirft, faengt keine der drei — der
+-- DO-Block mit exception-Zweig oeffnet eine eigene Untertransaktion (siehe
+-- README.md in diesem Ordner) und nimmt jede Einfuegung zusammen mit der
+-- Ausnahme zurueck; in Produktion tut die Ausnahme dasselbe mit dem ganzen
+-- Aufruf. Der Endzustand waere derselbe. Fuer die Reihenfolge gaebe es nur
+-- eine Strukturzusicherung auf dem Rumpf, und warum hier keine steht, sagt
+-- der Kopfkommentar dieses Abschnitts.
 insert into tap (zeile) select is(
   (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000066'),
   0::bigint,
@@ -1638,6 +1659,46 @@ insert into tap (zeile) select is(
   (select count(*) from public.preisliste_position where artikel_id = '22222222-2222-4222-8222-000000000066'),
   1::bigint,
   'der unveraenderte Preis haengt dabei keinen zweiten Stand an');
+
+-- NULL IST FAIL-CLOSED (Ruling R81). `if p_bearbeitung then` allein naehme ein
+-- ausdrueckliches SQL-NULL still als false und waehlte den Anlegepfad — genau
+-- den, den dieser Parameter schliessen soll. Der TypeScript-Client kann das
+-- nicht senden (Pflichtfeld ohne Vorgabe), aber die einzige
+-- vertrauenswuerdige Schicht ist die Datenbank, und die Guard-Doktrin dieses
+-- Projekts heisst NULL zuerst. SK070 und nicht SK071: Der Auftrag ist
+-- unbrauchbar, es geht nicht um einen unbekannten Artikel (dieselbe Gruppe
+-- wie die fehlende Kennung oben und wie bestand_korrigieren, Ruling R44).
+--
+-- Eigene Kennung, damit die Zaehlung darunter etwas aussagt: ...66 steht seit
+-- dem Fall darueber wieder da.
+do $bearbeitung_null$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id   => '22222222-2222-4222-8222-000000000067',
+      p_bezeichnung  => 'zzz-test-Bearbeitung NULL',
+      p_kategorie_id => '11111111-1111-4111-8111-000000000051',
+      p_preis_cent   => 500,
+      p_bearbeitung  => null);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bearbeitung_null', code);
+end
+$bearbeitung_null$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bearbeitung_null'), 'SK070',
+  'p_bearbeitung => null wird mit SK070 abgewiesen — ein unbekannter Modus faellt nicht still auf Anlegen zurueck (R81)');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.artikel where id = '22222222-2222-4222-8222-000000000067'),
+  0::bigint,
+  'und es entsteht kein Artikel — genau der Pfad, den ein stilles false geoeffnet haette');
 
 -- ---------------------------------------------------------------------------
 -- Die Rolle ADMIN (M7) — derselbe Rang-statt-Gleichheit-Guard wie oben
