@@ -106,8 +106,9 @@ export function Kategorien({ client }: { client: Kassenclient }) {
 
   /**
    * Laeuft gerade etwas, das ein zweites Formular nicht vertraegt? Ruling
-   * R100, Befund #1 — dieselbe Konstante wie in der Artikelmaske, dort ohne
-   * `oeffnet`, weil hier nichts nachzuladen ist, bevor ein Formular aufgeht.
+   * R100, Befund #1 — dieselbe Konstante wie in der Artikelmaske, dort mit
+   * einem dritten Summanden `oeffnet`: Dort laedt oeffneAendern erst die
+   * Preishistorie, hier ist es synchron und es gibt nichts zu warten.
    *
    * WARUM DAS NACHLADEN DAZUGEHOERT: Seit Ruling R61 behaelt useAsync
    * waehrend eines Nachladevorgangs die alten Daten — die Liste steht also
@@ -115,8 +116,9 @@ export function Kategorien({ client }: { client: Kassenclient }) {
    * oeffneAendern in genau diesem Fenster ein Formular aus der veralteten
    * Zeile, und ein Speichern daraus schriebe den alten Stand still zurueck:
    * speichereKategorie hat keine Versionspruefung. Das Fenster ist gemessen —
-   * im Handabnahme-Protokoll vom 05.09.2026 ist es 87 ms breit. Die
-   * Zaehlmaske hat es seit Ruling R86 zu.
+   * im Handabnahme-Protokoll vom 05.09.2026 steht der Nachlade-Status dieser
+   * Maske 78 ms lang (die Artikelmaske 87 ms). Die Zaehlmaske hat es seit
+   * Ruling R86 zu.
    *
    * Gesperrt wird auch dafuer NICHTS (Ruling R46/R72): `aria-busy` an den
    * drei Knopfarten, die Wache in ihren Handlern. Angesagt ist der Zustand

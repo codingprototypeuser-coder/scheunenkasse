@@ -66,8 +66,10 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
    * Daten, die Liste steht also weiter da, aber mit den Werten VON VORHIN. Ein
    * Formular aus dieser Zeile zeigte den alten Stand, und ein Speichern daraus
    * schriebe ihn still zurueck — speichereLieferant hat keine
-   * Versionspruefung. Gemessen ist das Fenster im Handabnahme-Protokoll vom
-   * 05.09.2026 mit 87 ms; die Zaehlmaske hat es seit Ruling R86 zu.
+   * Versionspruefung. DIESE MASKE WURDE IN DER HANDABNAHME NICHT GEMESSEN;
+   * gemessen sind am 05.09.2026 die Kategorien- und die Artikelmaske mit 78
+   * bzw. 87 ms, und hier laeuft derselbe Mechanismus. Die Zaehlmaske hat das
+   * Fenster seit Ruling R86 zu.
    */
   const arbeitet = beschaeftigt || zustand.laedtNach
 
