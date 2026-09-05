@@ -249,9 +249,16 @@ vergleicht **Namen**, nicht Definitionen; für die Definitionen ist der `diff`
 zuständig. Namen sind an ihre Tabelle gebunden — ein geliehener Name auf der
 falschen Tabelle bleibt eine Abweichung —, und ein Objekt, das eine spätere
 Migration wieder entfernt hat, gilt nicht mehr als angelegt. Trigger aus
-dynamischem DDL (Migration `…_unveraenderlichkeit`) kennt er zerlegt. Wer
-künftig weiteres DDL in einer Schleife erzeugt, muss die Liste im Kopf von
-`scripts/db-abgleich.mjs` ergänzen.
+dynamischem DDL (Migration `…_unveraenderlichkeit`) kennt er nur, weil deren
+Schleife in `scripts/db-abgleich.mjs` nachgebildet ist: zwei Listen —
+`ZUSAMMENGESETZT` (die Namenszusätze) und `LOOP_TABELLEN` (die Tabellen, über
+die sie läuft) — und darum herum eine feste Annahme in `belegt()`, dass diese
+Schleife ausschließlich **Trigger** im Schema **`public`** anlegt. Wer künftig
+weiteres DDL in einer Schleife erzeugt, ergänzt deshalb nicht nur die beiden
+Listen, sondern prüft auch diese Annahme: Erzeugt die neue Schleife eine andere
+Objektart oder ein anderes Schema, muss `belegt()` selbst mitwachsen. Bleibt
+das aus, meldet der Abgleich falschen Alarm — und schlimmer: Der echte Drift
+ginge im Rauschen unter.
 
 Die Abbild-Dateien gehören **nicht** ins Repository: Sie veralten mit jeder
 Migration und wären dann eine Behauptung statt einer Messung. Gemeint sind die

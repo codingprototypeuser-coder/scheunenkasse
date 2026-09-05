@@ -21,13 +21,14 @@
  *   Namen aus dynamischem DDL sieht er nur ueber ihre Bestandteile. Migration
  *   20260903080000 legt achtundzwanzig Trigger in einer format()-Schleife an;
  *   ihre Namen stehen nirgends woertlich in einer Datei. Sie werden deshalb
- *   zerlegt geprueft: Tabellenname und Namenszusatz muessen beide vorkommen,
- *   UND die abgebildete Tabelle muss dem Tabellenteil des Namens entsprechen
- *   (die Schleife bindet beide an denselben Platzhalter) — sonst bestuende
- *   ein geliehener Loop-Name auf der falschen Tabelle unbemerkt. Wer kuenftig
- *   weiteres DDL dynamisch erzeugt, muss diese Liste ergaenzen — sonst meldet
- *   der Abgleich falsch Alarm, und schlimmer: Er koennte echten Drift in dem
- *   Rauschen uebersehen.
+ *   gegen zwei Listen geprueft, die diese Schleife hier nachbilden:
+ *   LOOP_TABELLEN (die vierzehn Tabellen, ueber die sie laeuft) und
+ *   ZUSAMMENGESETZT (die beiden Namenszusaetze). Ein Trigger gilt nur dann
+ *   als von ihr angelegt, wenn Art, Schema, Tabelle und Zusatz zusammen
+ *   passen — sonst bestuende ein geliehener Loop-Name auf einer Tabelle
+ *   AUSSERHALB der Schleife unbemerkt. Wer kuenftig weiteres DDL dynamisch
+ *   erzeugt, muss beide Listen ergaenzen — sonst meldet der Abgleich falsch
+ *   Alarm, und schlimmer: Er koennte echten Drift in dem Rauschen uebersehen.
  *
  *   Ein Name ist an seine TABELLE gebunden. `bedingung`, `index`, `trigger`
  *   und `policy` haengen an einer Tabelle und werden nur dort als angelegt
@@ -51,13 +52,54 @@ import { join } from 'node:path'
 const MIGRATIONEN = 'supabase/migrations'
 
 /**
- * Namenszusaetze, die Migration 20260903080000 per format() an einen
- * Tabellennamen haengt. Beide Bestandteile muessen in einer Datei vorkommen.
+ * Die format()-Schleife aus 20260903080000_unveraenderlichkeit.sql:128-159,
+ * hier nachgebildet: die beiden Namenszusaetze, die sie an einen Tabellennamen
+ * haengt, und die vierzehn Tabellen, ueber die sie laeuft (:133-146).
+ *
+ * Die Tabellenliste ist nicht schmueckend. Der Stamm eines Loop-Namens IST ein
+ * Tabellenname, und ein Tabellenname steht immer irgendwo im Migrationstext —
+ * ohne die Liste waere jede Kombination borgbar, auch auf den acht
+ * public-Tabellen, die ausserhalb der Schleife stehen (artikel,
+ * artikel_bestand, bestandskorrektur, kategorie, lieferant, nutzer_profil,
+ * preisliste, preisliste_uebersteuerung). Das waeren sechzehn Trigger-Namen,
+ * unter denen sich eine beliebige Funktion ausfuehren liesse.
+ *
+ * Beide Listen muessen mit der Migration mitwandern; docs/runbook.md sagt das
+ * im Absatz zu `db:abgleich`.
  */
 const ZUSAMMENGESETZT = ['_unveraenderlich', '_kein_truncate']
+const LOOP_TABELLEN = new Set([
+  'bargeld_bewegung',
+  'bestand_bewegung',
+  'bon',
+  'bon_position',
+  'inventur',
+  'inventur_position',
+  'kasseneroeffnung',
+  'kassenabschluss',
+  'kassenabschluss_korrektur',
+  'kassenabschluss_zaehlung',
+  'monatsabschluss',
+  'preisliste_position',
+  'wareneingang',
+  'wareneingang_position',
+])
 
-/** Von Postgres selbst vergebene Namen. Sie stehen in keiner Datei, weil sie niemand geschrieben hat. */
+/**
+ * Von Postgres selbst vergebene Namen. Sie stehen in keiner Datei, weil sie
+ * niemand geschrieben hat — aber NUR als Bedingung oder als der Stuetzindex,
+ * den eine `primary key`-, `unique`- oder `exclude`-Bedingung mitbringt.
+ * Deshalb AUTOMATISCH_ARTEN: Eine Policy `artikel_alles_key`, ein Trigger
+ * `artikel_evil_fkey` oder eine Funktion `hintertuer_key()` traegt den Suffix,
+ * weil jemand sie so genannt hat. Artblind waere dieser Filter kein Filter,
+ * sondern eine Tuer: Wer sie kennt, macht jedes Objekt unsichtbar.
+ */
 const AUTOMATISCH = /(_pkey|_fkey|_key|_not_null|_excl)$/
+const AUTOMATISCH_ARTEN = new Set(['bedingung', 'index'])
+
+function istAutomatisch(objekt) {
+  return AUTOMATISCH_ARTEN.has(objekt.art) && AUTOMATISCH.test(objekt.name)
+}
 
 /** Objekte, die nicht uns gehoeren. */
 const FREMD = new Set(['schema_migrations'])
@@ -73,15 +115,30 @@ const FREMD = new Set(['schema_migrations'])
  *
  * `tabelleGruppe` ist `undefined` fuer Arten ohne Tabellenbezug (relation,
  * funktion, aufzaehlung): Ihr eigenes Schema ist bereits die volle Bindung.
+ *
+ * ZWEI Ausdruecke je Art, und das ist der Punkt: `praefix` entscheidet, OB die
+ * Zeile diese Art meint, `regex` liest sie. Erkennt der Praefix, scheitert
+ * aber der Ausdruck, ist das ein Formatfehler und kein Grund zum
+ * Weitergehen — sonst verschwaende eine Zeile, die nicht ins Muster passt,
+ * spurlos, und genau die waere interessant (CLAUDE.md, "nie stilles
+ * Scheitern").
+ *
+ * Deshalb sind die Namen so grosszuegig wie moeglich gefasst: `polname`,
+ * `relname`, `proname` und `typname` kommen roh aus dem Katalog, und ein
+ * Bezeichner in Anfuehrungszeichen darf Leerzeichen und Bindestriche
+ * enthalten — die Supabase-Vorlagen erzeugen Policies wie "Enable read access
+ * for all users". Begrenzt wird der Name nicht durch seine Zeichen, sondern
+ * durch das, was in supabase/abbild.sql hinter ihm steht: ` cmd=` bei policy,
+ * ` art=` bei relation, `(` bei funktion, ` = ` bei aufzaehlung.
  */
 const muster = [
-  ['bedingung',   /^bedingung (\w+)\.(\w+)\.(\S+) /,                          1, 3, 2],
-  ['index',       /^index CREATE (?:UNIQUE )?INDEX (\S+) ON (\w+)\.(\w+)/,    2, 1, 3],
-  ['trigger',     /^trigger (\w+)\.(\w+) CREATE (?:CONSTRAINT )?TRIGGER (\S+) /, 1, 3, 2],
-  ['policy',      /^policy (\w+)\.(\w+)\.(\w+) /,                            1, 3, 2],
-  ['funktion',    /^funktion (\w+)\.(\w+)\(/,                                1, 2, undefined],
-  ['relation',    /^relation (\w+)\.(\w+) /,                                  1, 2, undefined],
-  ['aufzaehlung', /^aufzaehlung (\w+)\.(\w+) /,                               1, 2, undefined],
+  ['bedingung',   /^bedingung /,   /^bedingung (\w+)\.(\w+)\.(\S+) /,                          1, 3, 2],
+  ['index',       /^index /,       /^index CREATE (?:UNIQUE )?INDEX (\S+) ON (\w+)\.(\w+)/,    2, 1, 3],
+  ['trigger',     /^trigger /,     /^trigger (\w+)\.(\w+) CREATE (?:CONSTRAINT )?TRIGGER (\S+) /, 1, 3, 2],
+  ['policy',      /^policy /,      /^policy (\w+)\.(\w+)\.(.+?) cmd=/,                         1, 3, 2],
+  ['funktion',    /^funktion /,    /^funktion (\w+)\.(.+?)\(/,                                 1, 2, undefined],
+  ['relation',    /^relation /,    /^relation (\w+)\.(.+?) art=/,                              1, 2, undefined],
+  ['aufzaehlung', /^aufzaehlung /, /^aufzaehlung (\w+)\.(.+?) = /,                             1, 2, undefined],
 ]
 
 const VOR = '(?<![A-Za-z0-9_])'
@@ -98,15 +155,23 @@ function escape(text) {
  * `exclude`-Bedingung — deshalb nutzt ERZEUGT.index dieselbe Funktion mit.
  *
  * Der Blockform-Ausdruck darf den `create table`-Block NICHT verlassen: Das
- * verneinte Vorausschau-Muster `(?:(?!\n\);)[\s\S])*?` ueberspringt beliebige
+ * verneinte Vorausschau-Muster in BLOCK_ZEICHEN ueberspringt beliebige
  * Zeichen, bricht aber vor der schliessenden Zeile `);` ab. Ohne diese Klammer
  * faende ein Name, der im Block nicht vorkommt, sich womoeglich in einem ganz
  * anderen Block wieder — und der Tabellenbezug waere nur behauptet.
+ *
+ * Zwei Bremsen, nicht eine: `\n);` ist die Form, in der dieses Repository
+ * seine Tabellen schliesst, aber sie ist keine Sprachregel. Ein kuenftiges
+ * `) with (fillfactor=70);` oder ein `)` mit Einrueckung liesse sie ins Leere
+ * laufen, und der Ausdruck fraesse sich in den naechsten Block. Deshalb bricht
+ * er zusaetzlich vor dem naechsten `create table` ab.
  */
+const BLOCK_ZEICHEN = `(?:(?!\\n\\);)(?!${VOR}create\\s+table\\s)[\\s\\S])`
+
 function bedingungErzeugtIn(schema, tabelle, name) {
   return [
     `create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${tabelle}\\s*\\(` +
-      `(?:(?!\\n\\);)[\\s\\S])*?constraint\\s+${name}${NACH}(?:(?!\\n\\);)[\\s\\S])*?\\n\\);`,
+      `${BLOCK_ZEICHEN}*?constraint\\s+${name}${NACH}${BLOCK_ZEICHEN}*?\\n\\);`,
     `alter\\s+table\\s+${schema}\\.${tabelle}\\s+add\\s+constraint\\s+${name}${NACH}`,
   ]
 }
@@ -152,9 +217,12 @@ const ERZEUGT = {
       `create\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?${n}${NACH}\\s+on\\s+${schema}\\.${tabelle}${NACH}`,
       ...bedingungErzeugtIn(schema, tabelle, n),
     ],
-    // Ein Index hinter einer `exclude`-Bedingung (siehe bedingungErzeugtIn)
+    // Ein Index hinter einer BENANNTEN Bedingung (siehe bedingungErzeugtIn)
     // verschwindet nicht per `drop index`, sondern per `alter table ... drop
-    // constraint` — derselbe Weg, auf dem er entstand.
+    // constraint` — derselbe Weg, auf dem er entstand. Das gilt fuer
+    // `exclude`, aber genauso fuer `unique` und `primary key`: Auch sie legen
+    // einen gleichnamigen Stuetzindex an, und auch der geht nur mit seiner
+    // Bedingung.
     entfernen: [
       `drop\\s+index\\s+(?:concurrently\\s+)?(?:if\\s+exists\\s+)?(?:${schema}\\.)?${n}${NACH}`,
       `alter\\s+table\\s+${schema}\\.${tabelle}\\s+drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${n}${NACH}`,
@@ -231,20 +299,23 @@ function belegt(quelle, art, schema, tabelle, name) {
   // Trigger an, im Schema 'public' (literal im format()-String), und der
   // Platzhalter `t` traegt Stamm UND Tabellenbindung gleichermassen
   // (`create trigger %I ... on public.%I` mit `t || '_unveraenderlich'` und
-  // demselben `t`). Alle drei Bindungen sind Pflicht: Ohne sie waere dieser
-  // Rueckfall selbst die Luecke, die er fuer literal angelegte Trigger
-  // schliessen soll — ein geliehener Name wie "bon_unveraenderlich" auf
-  // "public.artikel" bestuende dann, weil "bon" (die echte Tabelle) und
-  // "_unveraenderlich" irgendwo im Text vorkommen, unabhaengig davon, ob
-  // GENAU diese Kombination je erzeugt wurde (N7, Fixrunde 1).
+  // demselben `t`). Vier Bindungen sind Pflicht — Art, Schema, Stamm gleich
+  // Tabelle, und Stamm in LOOP_TABELLEN. Die letzte ist die, die diesen
+  // Rueckfall ueberhaupt erst zu einer Pruefung macht: Ein Suchen des Stamms
+  // im Migrationstext beweist NICHTS, denn der Stamm ist ein Tabellenname und
+  // jeder Tabellenname steht dort. Nur die Liste sagt, ob GENAU diese
+  // Kombination je erzeugt wurde — sonst bestuende "kategorie_unveraenderlich"
+  // auf public.kategorie, obwohl die Schleife public.kategorie nie anfasst.
   if (art !== 'trigger' || schema !== 'public') return false
   for (const zusatz of ZUSAMMENGESETZT) {
-    if (name.endsWith(zusatz)) {
-      const stamm = name.slice(0, -zusatz.length)
-      if (stamm !== tabelle) continue
-      const stammDa = new RegExp(`${VOR}${escape(stamm)}${NACH}`).test(quelle)
-      if (stammDa && quelle.includes(zusatz)) return true
-    }
+    if (!name.endsWith(zusatz)) continue
+    const stamm = name.slice(0, -zusatz.length)
+    if (stamm !== tabelle || !LOOP_TABELLEN.has(stamm)) continue
+    // Der Zusatz muss im Text stehen. Das prueft nicht den einzelnen Namen —
+    // das tun die vier Bindungen oben —, sondern ob es die Schleife ueberhaupt
+    // noch gibt: Verschwindet sie aus den Migrationen, sind die Listen hier
+    // veraltet und wuerden Trigger entschuldigen, die keine Datei mehr anlegt.
+    if (quelle.includes(zusatz)) return true
   }
   return false
 }
@@ -261,8 +332,29 @@ export function leseMigrationenQuelle(verzeichnis) {
   return readdirSync(verzeichnis)
     .filter((n) => n.endsWith('.sql'))
     .sort()
-    .map((n) => readFileSync(join(verzeichnis, n), 'utf8'))
+    .map((n) => ohneKommentare(readFileSync(join(verzeichnis, n), 'utf8')))
     .join('\n')
+}
+
+/**
+ * Zeilenkommentare heraus, bevor der Text als DDL gelesen wird. Roher Text
+ * unterscheidet eine Anweisung nicht von einem Satz ueber eine Anweisung, und
+ * dieses Repository zitiert DDL in Kommentaren
+ * (20260904090000_rpc_artikel_speichern_bearbeitung.sql:23). Beide Richtungen
+ * gehen schief: Ein auskommentiertes `drop trigger x on public.y;` erzeugte
+ * einen Fehlalarm auf einem Trigger, der laengst wieder angelegt ist; ein
+ * auskommentiertes `create policy` machte ein von Hand angelegtes Objekt
+ * unsichtbar. Dieselbe Regel wie R70.
+ *
+ * GRENZE: Ein `--` INNERHALB eines String-Literals naehme den Rest der Zeile
+ * mit — ein `raise exception 'Bitte 1--2 waehlen'` mit anschliessendem DDL auf
+ * derselben Zeile wuerde falsch gekuerzt. Heute enthaelt kein Literal in
+ * supabase/migrations ein `--`: Jedes Vorkommen dort steht am Zeilenanfang
+ * oder hinter reinem Einzug, beginnt also einen Kommentar (per grep geprueft).
+ * Blockkommentare im SQL bleiben unberuehrt; es gibt keine.
+ */
+function ohneKommentare(sql) {
+  return sql.replace(/--[^\n]*/g, '')
 }
 
 /**
@@ -281,24 +373,37 @@ export function pruefeAbbild(abbildText, quelle) {
   const abbild = abbildText.split('\n').filter(Boolean)
   const gefunden = []
   for (const zeile of abbild) {
-    for (const [art, regex, schemaGruppe, nameGruppe, tabelleGruppe] of muster) {
+    for (const [art, praefix, regex, schemaGruppe, nameGruppe, tabelleGruppe] of muster) {
+      // Erst die Art bestimmen, dann lesen. Eine Zeile ohne bekannten Praefix
+      // meint eine Art, die dieser Abgleich nicht prueft (spalte, recht-*,
+      // migration, aussaat) — die darf durchlaufen. Eine Zeile MIT Praefix
+      // dagegen ist ein Objekt, das geprueft gehoert; laesst sie sich nicht
+      // lesen, wird sie gemeldet und nicht uebersprungen.
+      if (!praefix.test(zeile)) continue
+
       const treffer = regex.exec(zeile)
-      if (treffer) {
-        // Alle erwarteten Gruppen MUESSEN treffen. Ohne diese Wache bliebe
-        // ein Nummerierungsfehler in den Mustern oben unbemerkt, bis
-        // irgendwo undefined ankam — und im unguenstigen Fall waere er gar
-        // nicht aufgefallen, sondern haette Objekte still uebersprungen.
-        const schema = treffer[schemaGruppe]
-        const name = treffer[nameGruppe]
-        const tabelle = tabelleGruppe === undefined ? undefined : treffer[tabelleGruppe]
-        if (schema === undefined || name === undefined || (tabelleGruppe !== undefined && tabelle === undefined)) {
-          return {
-            formatFehler: `Muster fuer "${art}" liest Schema, Tabelle oder Name nicht: ${zeile.slice(0, 120)}`,
-          }
+      if (!treffer) {
+        return {
+          formatFehler:
+            `Diese Zeile nennt ein Objekt der Art „${art}", ist aber nicht lesbar — hat sich das ` +
+            `Format von supabase/abbild.sql geändert?\n  ${zeile.slice(0, 160)}`,
         }
-        gefunden.push({ art, schema, tabelle, name, zeile })
-        break
       }
+
+      // Alle erwarteten Gruppen MUESSEN treffen. Ohne diese Wache bliebe
+      // ein Nummerierungsfehler in den Mustern oben unbemerkt, bis
+      // irgendwo undefined ankam — und im unguenstigen Fall waere er gar
+      // nicht aufgefallen, sondern haette Objekte still uebersprungen.
+      const schema = treffer[schemaGruppe]
+      const name = treffer[nameGruppe]
+      const tabelle = tabelleGruppe === undefined ? undefined : treffer[tabelleGruppe]
+      if (schema === undefined || name === undefined || (tabelleGruppe !== undefined && tabelle === undefined)) {
+        return {
+          formatFehler: `Muster für „${art}" liest Schema, Tabelle oder Name nicht: ${zeile.slice(0, 120)}`,
+        }
+      }
+      gefunden.push({ art, schema, tabelle, name, zeile })
+      break
     }
   }
 
@@ -312,9 +417,9 @@ export function pruefeAbbild(abbildText, quelle) {
   }
 
   const offen = gefunden.filter(
-    (o) => !AUTOMATISCH.test(o.name) && !FREMD.has(o.name) && !belegt(quelle, o.art, o.schema, o.tabelle, o.name),
+    (o) => !istAutomatisch(o) && !FREMD.has(o.name) && !belegt(quelle, o.art, o.schema, o.tabelle, o.name),
   )
-  const automatisch = gefunden.filter((o) => AUTOMATISCH.test(o.name)).length
+  const automatisch = gefunden.filter(istAutomatisch).length
 
   return { gefunden, offen, automatisch }
 }
