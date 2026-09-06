@@ -49,6 +49,7 @@ insert into kennung values
   ('bon_nachtr',    '88888888-8888-4888-8888-000000000016'),
   ('bon_bernd',     '88888888-8888-4888-8888-000000000017'),
   ('bon_leer',      '88888888-8888-4888-8888-000000000018'),
+  ('bon_deaktiv',   '88888888-8888-4888-8888-000000000020'),
   ('abschluss',     'bbbbbbbb-bbbb-4bbb-8bbb-000000000010');
 
 insert into public.kategorie (id, bezeichnung)
@@ -319,6 +320,108 @@ insert into tap (zeile) select is(
   (select ab.menge from public.artikel_bestand ab
     where ab.artikel_id = '22222222-2222-4222-8222-000000000002'), -1,
   'der Bestand der bereits abgearbeiteten Position ist ebenfalls unberuehrt');
+
+-- ---------------------------------------------------------------------------
+-- Was der Kassenclient (Etappe 5) voraussetzt, ausdruecklich zugesichert
+-- ---------------------------------------------------------------------------
+
+-- 1. Die Wiederholung mit ANDEREN Positionen liefert den ersten Bon. Der
+--    Wiederholungsfall wird nicht erneut geprueft (7.3) — deshalb darf der
+--    Client eine geaenderte Fassung nie unter einer Kennung schicken, unter
+--    der ein Versuch ohne Antwort blieb. Hier: 5 x Pils statt 2 x Pils + 1 x Cola.
+
+do $anders$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('anders', public.kassieren(
+      '88888888-8888-4888-8888-000000000010',
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000001","menge":5}]'::jsonb,
+      now() - interval '1 hour'));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('anders', code);
+end
+$anders$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anders'), 'ok',
+  'die Wiederholung mit anderen Positionen wirft nicht');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'bereits_gebucht')::boolean from ergebnis where schluessel = 'anders'), true,
+  'sie meldet bereits_gebucht — der Wiederholungsfall wird nicht erneut geprueft (7.3)');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'nummer')::bigint from ergebnis where schluessel = 'anders'),
+  (select (wert ->> 'nummer')::bigint from ergebnis where schluessel = 'eins'),
+  'und liefert die Nummer des ERSTEN Bons');
+
+insert into tap (zeile) select is(
+  (select bp.menge from public.bon_position bp
+    where bp.bon_id = '88888888-8888-4888-8888-000000000010'
+      and bp.artikel_id = '22222222-2222-4222-8222-000000000001'), 2,
+  'die Position traegt weiter die Menge des ersten Aufrufs, nicht die der Wiederholung');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000001'), -2,
+  'und der Bestand ist NICHT ein zweites Mal gesunken');
+
+-- 2. Ein inzwischen DEAKTIVIERTER Artikel bucht (7.3: der Verkauf hat
+--    stattgefunden). Deshalb entfernt der Kassenclient beim Abgleich nur
+--    Positionen, deren Artikel es nicht mehr GIBT, nicht solche, die nur nicht
+--    mehr angeboten werden. Deaktivieren und Zuruecksetzen laufen als
+--    Eigentuemer: authenticated hat kein update auf artikel.
+--    Der Totalverlust zwischen Existenzpruefung und Bepreisung (23502, Entwurf
+--    Etappe 5) ist in einer db-query-Sitzung nicht nachstellbar — er braucht
+--    eine zweite Transaktion, die zwischen zwei Anweisungen der RPC committet.
+update public.artikel set aktiv = false
+ where id = '22222222-2222-4222-8222-000000000002';
+
+insert into tap (zeile) select is(
+  (select aktiv from public.artikel where id = '22222222-2222-4222-8222-000000000002'),
+  false,
+  'Cola ist zum Zeitpunkt des Aufrufs deaktiviert');
+
+do $deaktiv$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('deaktiv', public.kassieren(
+      '88888888-8888-4888-8888-000000000020',
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000002","menge":1}]'::jsonb,
+      now() - interval '1 hour'));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('deaktiv', code);
+end
+$deaktiv$;
+
+update public.artikel set aktiv = true
+ where id = '22222222-2222-4222-8222-000000000002';
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'deaktiv'), 'ok',
+  'ein Bon mit einem inzwischen deaktivierten Artikel bucht durch (7.3)');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.bon_position where bon_id = '88888888-8888-4888-8888-000000000020'),
+  1::bigint,
+  'mit genau einer Position');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000002'), -2,
+  'und der Bestand des deaktivierten Artikels faellt um eins (vorher -1 aus dem Regelfall)');
 
 -- ---------------------------------------------------------------------------
 -- Die Behauptungen des Clients sind Vetorechte, keine Eingaben
