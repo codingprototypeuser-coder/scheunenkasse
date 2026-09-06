@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ComponentProps } from 'react'
 
 /**
  * Eine Schaltflaeche mit Beruehrungsziel.
@@ -11,7 +11,10 @@ export function Knopf({
   betonung = 'zweit',
   className = '',
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { betonung?: 'haupt' | 'zweit' }) {
+  // ComponentProps statt ButtonHTMLAttributes, damit <Knopf ref> typt — React 19
+  // reicht ref als gewoehnliches Prop durch {...rest} (Etappe 5, der
+  // Kassieren-Knopf).
+}: ComponentProps<'button'> & { betonung?: 'haupt' | 'zweit' }) {
   const farben =
     betonung === 'haupt'
       ? 'bg-primaer text-primaer-text'

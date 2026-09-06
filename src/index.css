@@ -45,6 +45,12 @@
      und eine spaetere Anhebung an einer Stelle passiert. */
   --spacing-touch: 2.75rem;
 
+  /* Etappe 5, Kasse: Schaltflaechen am Tresen sind hoeher als die
+     Untergrenze aus N-01 — 52 px aus der Canvas-Anmerkung. Ein eigenes Token,
+     damit die Verwalterseiten bei 44 px bleiben und die Kasse an EINER Stelle
+     angehoben werden kann. Kacheln nutzen daneben min-h-24 (96 px). */
+  --spacing-touch-kasse: 3.25rem;
+
   --radius-kachel: 0.75rem;
   --text-bon: 1.125rem;
 }
