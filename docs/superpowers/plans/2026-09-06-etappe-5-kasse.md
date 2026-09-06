@@ -100,11 +100,11 @@ Entwurf:
 | 2 | Zwei pgTAP-Zusicherungen | `supabase/tests/100_rpc_kassieren.sql` | parallel zu 1 (kein `src/`) |
 | 3 | Datenschicht und lib | `src/data/kasse.ts` (+Test), `src/data/preisliste.ts` (+Test), `src/lib/datetime.ts`, `src/lib/errors.ts`, `src/lib/ganzzahl.ts` (+Tests), `CLAUDE.md` | nach 1, parallel zu 4 |
 | 4 | Geldfeld heraus, Knopf mit `ref`, Token, R133 | `src/components/Geldfeld.tsx` (+Test), `src/components/Knopf.tsx`, `src/index.css`, `src/pages/verwaltung/Artikel.tsx` (+Test) | nach 1, parallel zu 3 |
-| 5 | Navigationssperre und Shell | `src/components/navigationssperre.ts`, `src/components/Navigationssperre.tsx` (+Test), `src/components/Shell.tsx` (+Test) | nach 3 und 4, parallel zu 6 |
+| 5 | Navigationssperre und Shell | `src/components/navigationssperre.ts`, `src/components/Navigationssperre.tsx` (+Test), `src/components/Shell.tsx` (+Test), `src/App.tsx` (nur der Provider) | nach 3 und 4, parallel zu 6 |
 | 6 | Kacheln | `src/kasse/Kacheln.tsx` (+Test) | nach 3 und 4, parallel zu 5 |
 | 7 | Bon-Bereich | `src/kasse/Bonbereich.tsx` (+Test) | nach 5 und 6, parallel zu 8 |
 | 8 | Bezahlen | `src/kasse/Bezahlen.tsx` (+Test) | nach 5 und 6, parallel zu 7 |
-| 9 | Seite — Grundpfad, Erfolg, Nachladen, Sperre | `src/pages/Kasse.tsx` (+Test), `src/App.tsx`, `src/pages/Start.tsx` (entfällt) | nach 7 und 8, allein |
+| 9 | Seite — Grundpfad, Erfolg, Nachladen, Sperre | `src/pages/Kasse.tsx` (+Test), `src/App.tsx` (Routen), `src/pages/Start.tsx` (entfällt) | nach 7 und 8, allein |
 | 10 | Seite — Fehlerweg 1 „keine Antwort" | `src/pages/Kasse.tsx` (+Test) | nach 9, allein |
 | 11 | Seite — Fehlerwege 2 bis 5 und die Marke | `src/pages/Kasse.tsx` (+Test) | nach 10, parallel zu 12 |
 | 12 | Spezifikation v1.0, Nachtrag im Entwurf | `spezifikation_scheunenkasse.md`, `docs/superpowers/specs/2026-09-05-etappe-5-kasse-design.md` | nach 10, parallel zu 11 (kein `src/`) |
@@ -114,7 +114,12 @@ Wellen: (1 ‖ 2) → (3 ‖ 4) → (5 ‖ 6) → (7 ‖ 8) → 9 → 10 → (11
 die die Reihenfolge tragen: `typen.ts` und `saetze.ts` (1) vor allem in `src/kasse/`; der
 Token (4) vor den Kacheln (6); `ComponentProps<'button'>` an `Knopf` (4) und
 `ganzzahlBereichSatz` (3) vor dem Bon-Bereich (7); `Geldfeld` mit `disabled` (4) vor
-`Bezahlen` (8); `App.tsx` gehört allein Aufgabe 9 (Provider **und** Routen); `Shell.dom.test.tsx`
+`Bezahlen` (8); `App.tsx` fassen zwei Aufgaben nacheinander an: Aufgabe 5 hängt den Provider um
+`<Routes>`, Aufgabe 9 baut die Routen um — **der Provider gehört zu Aufgabe 5**, weil die
+Shell ihn ab da liest und `useNavigationssperre()` ohne ihn wirft; sonst stürzte die
+laufende Anwendung von Welle 3 bis Aufgabe 9 bei jedem Seitenaufruf in die Fehlergrenze,
+ohne dass ein Test es sähe (kein Test rendert `App`). Aufgabe 6 fasst `App.tsx` nicht an,
+R137 bleibt gewahrt. `Shell.dom.test.tsx`
 gehört allein Aufgabe 5, die dort `Start` durch einen Platzhalter ersetzt, damit Aufgabe 9
 `Start.tsx` löschen kann, ohne den Test anzufassen; `Artikel.tsx` und sein Test gehören
 allein Aufgabe 4.
@@ -125,7 +130,9 @@ Dateien disjunkt sind und keiner die neue Datei des anderen importiert. Das lock
 kompiliert je Datei nur, was sie importiert — `tsc -b --noEmit` und `oxlint` sehen dagegen
 das ganze Projekt, also auch die halbfertige Datei des Partners. Deshalb während der Welle
 nur `npx vitest run <eigene Dateien>`, und typecheck, lint und der volle Lauf einmal nach
-beiden Berichten (Global Constraints). Höchstens zwei Umsetzer je Welle. Reviews: Aufgabe 2
+beiden Berichten (Global Constraints). Höchstens zwei Umsetzer je Welle.
+**Ausnahme in Welle 1:** Aufgabe 2 hält keine Datei unter `src/`, deshalb darf Aufgabe 1
+dort den vollen Lauf samt Abdeckung fahren. Reviews: Aufgabe 2
 über `review-db.workflow.js` (art `db`), alle anderen (art `ui`) bzw. Aufgabe 12 durch einen
 Einzelprüfer; jeder Review-Auftrag trägt die Klausel „du beauftragst keine Subagenten";
 nach jeder Fixrunde eine enge Nachprüfung; Reviewpakete pfadgefiltert. Kostet, wenn falsch:
@@ -554,7 +561,10 @@ export function abgleichen(bon: Bon, vorhandeneArtikelIds: Set<string>): { bon: 
   { statements: 100, branches: 95, functions: 100, lines: 100 },` (wie `money.ts`, es
   hängt Geld daran); über `'src/lib/offlineQueue.ts'` der Kommentar `// Bis Etappe 7 gibt
   es die Datei nicht — eine Schwelle auf eine fehlende Datei ist still erfuellt, der
-  Eintrag misst bis dahin nichts.` Dann `npx vitest run --coverage src/kasse` und im
+  Eintrag misst bis dahin nichts.` Dann **`npx vitest run --coverage`** — der VOLLE Lauf,
+  nicht auf `src/kasse` eingeschränkt: `coverage.include` nennt auch `src/lib/**` und
+  `src/data/**`, und ein eingeschränkter Lauf meldete `money.ts` und `csv.ts` mit 0 %
+  gegen ihre Schwellen, also einen roten Lauf, der über diese Aufgabe nichts sagt. Im
   Bericht die Zeile aus `coverage/coverage-final.json`, die `bonReducer.ts` nennt
   (`grep -c bonReducer coverage/coverage-final.json` ≥ 1).
 - [ ] **Schritt 6: Mutationen messen.** (a) In `verringern` `<=` durch `<` ersetzen → Fall
@@ -584,9 +594,16 @@ deshalb darf eine geänderte Fassung nie unter einer Kennung hinausgehen, unter 
 Versuch ohne Antwort blieb), und ein Bon mit einem inzwischen **deaktivierten** Artikel
 bucht (7.3 — deshalb entfernt `abgleichen` nur, was nicht mehr existiert).
 
-**Ruling R140:** Beide Fälle kommen in `100_rpc_kassieren.sql` direkt hinter den Block
-„ABNAHMEKRITERIUM 1" (vor „ABNAHMEKRITERIUM 2"), weil sie auf dessen Stand aufsetzen
-(`bon_eins` gebucht mit 2 × Pils und 1 × Cola, Bestand Pils −2, Cola −1). Fall 1 nutzt
+**Ruling R140:** Beide Fälle kommen in `100_rpc_kassieren.sql` hinter den Block
+„ABNAHMEKRITERIUM 3", also hinter die letzte Bestandszusicherung der Datei (`:319-321`),
+**nicht** hinter „ABNAHMEKRITERIUM 1". Grund: Fall 2 bucht eine Cola und senkt deren
+Bestand auf −2; die Zusicherung `:319-321` („der Bestand der bereits abgearbeiteten
+Position ist ebenfalls unberuehrt", Cola −1) stünde danach und würde rot — ein Umsetzer
+schriebe sie um und veränderte still eine Abnahmezusicherung der Etappe 3. Hinter `:321`
+ist der Stand unverändert (`bon_eins` gebucht mit 2 × Pils und 1 × Cola, Bestand Pils −2,
+Cola −1; die Kriterien 2 und 3 buchen nichts), und **keine** spätere Zusicherung liest
+einen Bestand (`grep -n artikel_bestand` liefert genau `:166`, `:225`, `:319`). Die Zeilen
+`:319-321` bleiben unverändert. Fall 1 nutzt
 bewusst die Kennung von `bon_eins`; Fall 2 bekommt in der Tabelle `kennung` die Zeile
 `('bon_deaktiv', '88888888-8888-4888-8888-000000000020')` (`…19` ist an `bon_alt`
 vergeben, `…20` ist die nächste freie — `grep -c 000000000020` muss vorher 0 sein). Das Deaktivieren und das Zurücksetzen von Cola
@@ -597,8 +614,9 @@ query`-Sitzung nicht nachstellbar (Nebenläufigkeit); der Kommentar am zweiten F
 das (M4). Kostet, wenn falsch: zwei Zusicherungen an anderer Stelle der Datei.
 
 **Files:**
-- Modify: `supabase/tests/100_rpc_kassieren.sql:35-52` (`kennung`), `:232` (Einschub nach
-  „die Wiederholung liefert dieselbe Bonnummer zurueck")
+- Modify: `supabase/tests/100_rpc_kassieren.sql:35-52` (`kennung`), `:321` (Einschub nach
+  der Zusicherung „der Bestand der bereits abgearbeiteten Position ist ebenfalls
+  unberuehrt", vor dem Block „Die Behauptungen des Clients sind Vetorechte")
 
 **Interfaces:**
 - Consumes: `public.kassieren` unverändert; die Testdaten `pils`, `cola`, `bon_eins` der
@@ -610,11 +628,16 @@ das (M4). Kostet, wenn falsch: zwei Zusicherungen an anderer Stelle der Datei.
   ae_localdocs/superbase-token) && npm run test:db` — die Gesamtzahl der Zusicherungen
   (zuletzt 768) und die Zahl für `100_rpc_kassieren.sql` in den Bericht. Nie zwei Läufe
   gleichzeitig.
-- [ ] **Schritt 2: RED.** Erst nur die beiden `insert into tap … is(…)`-Zusicherungen für
-  Fall 1 einfügen, deren Aufruf noch fehlt — der Lauf meldet die zwei neuen Zeilen rot
-  (`ergebnis` ohne Schlüssel `anders` → NULL ≠ true). Rote Zeilen in den Bericht.
-- [ ] **Schritt 3: GREEN — der Einschub** (hinter der Zusicherung „dieselbe Bonnummer
-  zurueck", vor „ABNAHMEKRITERIUM 2"):
+- [ ] **Schritt 2: RED.** Erst nur die Zusicherungen von Fall 1 einfügen, ohne den
+  DO-Block, der den Aufruf macht. **Rot werden genau drei**, weil `befund` und `ergebnis`
+  den Schlüssel `anders` nicht kennen: „die Wiederholung mit anderen Positionen wirft
+  nicht" (NULL ≠ ok), „sie meldet bereits_gebucht" (NULL ≠ true) und „und liefert die
+  Nummer des ERSTEN Bons" (NULL ≠ Zahl). Die beiden übrigen (Menge 2, Bestand −2) sind
+  **auch ohne den Aufruf grün** — sie gelten seit `:214-227` und taugen nicht als RED.
+  Die drei roten Zeilen in den Bericht.
+- [ ] **Schritt 3: GREEN — der Einschub** (hinter der Zusicherung „der Bestand der
+  bereits abgearbeiteten Position ist ebenfalls unberuehrt", `:321`, vor dem Block „Die
+  Behauptungen des Clients sind Vetorechte"):
 
 ```sql
 -- ---------------------------------------------------------------------------
@@ -1148,10 +1171,16 @@ export async function kassiereBon(
   Objektliteral ist das), dann `satisfies Record<keyof KassierenArgs, unknown>` plus
   `args as unknown as KassierenArgs` — das Muster aus `artikel.ts:454-475` — und im
   Bericht sagen, warum.
-- [ ] **Schritt 7: CLAUDE.md**, Abschnitt „Schichtung", nach dem Satz zu `src/App.tsx`:
+- [ ] **Schritt 7: CLAUDE.md**, zwei Sätze. Erstens Abschnitt „Schichtung", nach dem Satz
+  zu `src/App.tsx`:
   „`src/data/*` bezieht die Domänentypen der Kasse aus `src/kasse/typen.ts` nur per
   `import type` — ein seitlicher Import, den der Übersetzer restlos entfernt.
   `src/kasse/` importiert `components/` und `lib/`, nie `pages/`, `data/` oder `auth/`."
+  Zweitens Abschnitt „Geld und Zeit", hinter dem Verbot von `toISOString().slice(0, 10)`:
+  „Ein voller Zeitstempel der Gerätezeit entsteht ausschließlich in `geraetezeitJetzt()`
+  (`src/lib/datetime.ts`); `toISOString()` steht sonst nirgends." Ohne den zweiten Satz
+  setzt die Abnahme (Aufgabe 13) eine Regel durch, die in der Arbeitsanweisung nicht
+  steht — und Etappe 7 fände keinen Grund, sie zu halten.
 - [ ] **Schritt 8: Mutationen messen.** (a) In `kassiereBon` `zuAppError(error)` ohne
   Status → Fall 8 rot (Fall 9 bleibt wegen des Gurts grün — das ist der Beweis, dass 8
   den Träger prüft); (b) `angeboten: zeile.aktiv` ohne Kategorie → Fall 3 rot; (c)
@@ -1171,7 +1200,7 @@ run src/data src/lib` grün; typecheck/lint nach der Welle.
 ## Aufgabe 4: Das Geldfeld zieht aus, `Knopf` nimmt ein `ref`, der Token, und R133
 
 **Befund** (Entwurf „Neue Bausteine", „Was die Kasse aus den Nachlesen übernimmt"): Das
-Geldfeld lebt lokal in `Artikel.tsx:171-260` und bekommt mit dem Bezahlen-Dialog einen
+Geldfeld lebt lokal in `Artikel.tsx:170-276` und bekommt mit dem Bezahlen-Dialog einen
 zweiten Aufrufer; `Knopf` typt seine Props als `ButtonHTMLAttributes`, und das kennt kein
 `ref` — `<Knopf ref={kassierenRef}>` übersetzt nicht; die Kachelmaße brauchen ein Token
 neben `--spacing-touch`; und aus der Nachlese 2 ist R133 geparkt: Die zweite
@@ -1191,10 +1220,13 @@ nach dem Muster des Zielbestand-Falls. Kostet, wenn falsch: zwei Tests an der fa
 Stelle.
 
 **Files:**
-- Create: `src/components/Geldfeld.tsx`, `src/components/Geldfeld.dom.test.tsx`
+- Create: `src/components/Geldfeld.tsx`, `src/components/Geldfeld.dom.test.tsx`,
+  `src/components/Knopf.dom.test.tsx`
 - Modify: `src/components/Knopf.tsx:1,14`; `src/index.css:46` (Token darunter);
   `src/pages/verwaltung/Artikel.tsx:24` (Importe), `:49-50` (`GELD_SATZ` entfällt),
-  `:171-260` (Typ, Leser und Baustein entfallen), `:1293-1331` (Aufrufe unverändert);
+  `:170-276` (Kopfkommentar, Typ `Geldwert`, `leseGeldfeld` und der Baustein `Geldfeld`
+  entfallen — bis zur schließenden Klammer vor `export function Artikel`), `:1293-1331`
+  (Aufrufe unverändert);
   `src/pages/verwaltung/Artikel.dom.test.tsx:90` (`GELD_SATZ` bleibt als Literal),
   `:314-331` und `:348-369` (ziehen um), R133-Fälle hinter `:700`
 
@@ -1266,8 +1298,8 @@ describe('Geldfeld', () => {
 })
 ```
 
-- [ ] **Schritt 2: GREEN — `src/components/Geldfeld.tsx`.** Den Block `Artikel.tsx:171-260`
-  (Typ `Geldwert`, `leseGeldfeld`, Kopfkommentar und Baustein) samt `GELD_SATZ` (`:49-50`)
+- [ ] **Schritt 2: GREEN — `src/components/Geldfeld.tsx`.** Den Block `Artikel.tsx:170-276`
+  (Kopfkommentar, Typ `Geldwert`, `leseGeldfeld` und den Baustein) samt `GELD_SATZ` (`:49-50`)
   **wörtlich** übernehmen, mit diesen Änderungen: `export` an allen vieren; `import type {
   ReactNode } from 'react'`, `import { useId } from 'react'`, `import { centAlsDezimal,
   parseEuroZuCent } from '../lib/money'`; ein Prop `disabled?: boolean`, am `<input>`
@@ -1277,12 +1309,15 @@ describe('Geldfeld', () => {
   gesperrt, Knoepfe nicht)." Der Kommentar `// Kein type="number": …` bleibt.
 - [ ] **Schritt 3: `Artikel.tsx`.** Importe: `import { GELD_SATZ, Geldfeld, leseGeldfeld }
   from '../../components/Geldfeld'`; `parseEuroZuCent` aus dem money-Import streichen
-  (`centAlsDezimal` bleibt, `:624-627` nutzt es); `useId` nur streichen, falls sonst
-  ungenutzt (typecheck/lint sagen es); `:49-50` und `:171-260` entfallen. Die Aufrufe
+  (`centAlsDezimal` bleibt, `:624-627` nutzt es); **`useId` wird ungenutzt und fällt aus
+  dem Import** (`:1`; sein einziger Aufruf war `:227` im Geldfeld), **`ReactNode` bleibt**
+  (`:752` in `loeschKasten` nutzt es) — nachsehen statt raten; `:49-50` und `:170-276`
+  entfallen. Die Aufrufe
   `:1293-1331` bleiben unverändert. `Artikel.dom.test.tsx`: die zwei Fälle aus R143
   entfernen (sie stehen jetzt im Bausteintest), `GELD_SATZ` (`:90`) bleibt als Literal.
 - [ ] **Schritt 4: RED für R133** in `Artikel.dom.test.tsx`, hinter dem Zielbestand-Fall
-  (`:686`), nach dessen Muster („zweite Hälfte": tippen, Satz weg, direkt auf den Knopf):
+  (`:686`), nach dessen Muster („zweite Hälfte": tippen, Satz weg, direkt auf den Knopf); `AB_1_SATZ`
+  und `AB_0_SATZ` führt die Datei bereits als Konstanten:
 
 ```tsx
 it('weist eine 0 in der Gebindegroesse auch beim Absenden ab (R133)', async () => {
@@ -1304,7 +1339,7 @@ it('weist eine 0 in der Gebindegroesse auch beim Absenden ab (R133)', async () =
   Dazu derselbe Fall für den Mindestbestand mit `'-1'`, dann `'-2'` und `AB_0_SATZ`
   (`AB_1_SATZ`/`AB_0_SATZ` sind die Literale `ganzzahlAbSatz(1)`/`(0)`, wie sie die Datei
   am Zielbestand-Fall schon führt). RED: `leseZahlenfeld(entwurf.gebindeGroesse, 1, 1)`
-  (`Artikel.tsx:831`) auf `(…, 1, 0)` mutieren → der neue Fall rot, der Rest grün — die
+  (`Artikel.tsx:832`) auf `(…, 1, 0)` mutieren → der neue Fall rot, der Rest grün — die
   rote Zeile in den Bericht; dann zurückdrehen (die Fälle sind gegen den heutigen Code
   grün; das RED ist hier der Mutationsnachweis, wie R133 es verlangt).
 - [ ] **Schritt 5: `Knopf.tsx`.** `import type { ComponentProps } from 'react'`; Zeile 14
@@ -1367,9 +1402,10 @@ Kasse auslöst.
 - Create: `src/components/navigationssperre.ts`, `src/components/Navigationssperre.tsx`,
   `src/components/Navigationssperre.dom.test.tsx`
 - Modify: `src/components/Shell.tsx:1-4` (Importe), `:30` (`ALLE_PUNKTE`), `:40-84`
-  (Prop, Sperre, Rückfrage, `<main>`); `src/components/Shell.dom.test.tsx:1-50`
-  (Rahmen), `:64-70` (Reihenfolge), `:96-110` (Routen), `:126-150` (`describe('Start')`
-  entfällt)
+  (Prop, Sperre, Rückfrage, `<main>`); `src/App.tsx:1-14` (Import), `:50-53` (Provider um
+  `<Routes>`); `src/components/Shell.dom.test.tsx:1-52` (Rahmen `baue`), `:66-72`
+  (Reihenfolge), `:96-112` (Routen), `:141-169` (`describe('Start')` entfällt vollständig)
+  — **`describe('Shell')` (`:125-139`, Abmelden und Überschrift) bleibt unverändert**
 
 **Interfaces:**
 - Produces: `interface Navigationssperre { sperrsatz: string | null; setzeSperrsatz(satz:
@@ -3510,7 +3546,8 @@ Kostet, wenn falsch: eine Änderungsnotiz mehr.
 
 **Files:**
 - Modify: `spezifikation_scheunenkasse.md:3-5` (Version, Stand, Änderungsnotiz), `:67-72`
-  (F-10, F-11, F-12, F-13, F-15), `:169` (7.1 kategorie), `:265-282` (7.3)
+  (F-10, F-11, F-12, F-13, F-15), `:169` (7.1 kategorie), `:265-285` (7.3; der Anker
+  „Ein inzwischen **deaktivierter** Artikel …" ist `:285`, Abschnitt 8 beginnt `:287`)
 - Modify: `docs/superpowers/specs/2026-09-05-etappe-5-kasse-design.md` (Abschnitt „Nachtrag
   aus der Umsetzung" am Ende)
 
@@ -3555,9 +3592,11 @@ Kostet, wenn falsch: eine Änderungsnotiz mehr.
   (F-10) |`.
 - [ ] **Schritt 4: 7.3**, hinter dem Punkt „Ein inzwischen **deaktivierter** Artikel …" drei
   Punkte:
-  - „Der Auftrag trägt höchstens 100 Einträge und je Artikel genau einen; die Menge je
-    Eintrag ist 1 bis 999; mehr, weniger oder leer ist SK014. Ein fehlender Zeitpunkt ist
-    SK030. Eine Summe über 100.000.000 Cent ist SK015."
+  - „Der Auftrag trägt höchstens 100 Einträge; die Menge je Eintrag ist 1 bis 999. Mehr
+    Einträge, eine Menge außerhalb dieser Grenzen, ein fehlendes Feld oder ein leerer
+    Auftrag ist SK014. Derselbe Artikel in mehreren Einträgen wird zu **einer** Position
+    mit addierter Menge (F-11); die Kasse schickt je Artikel dennoch genau einen Eintrag.
+    Ein fehlender Zeitpunkt ist SK030. Eine Summe über 100.000.000 Cent ist SK015."
   - „**Der Client schickt beide Behauptungen immer mit** und setzt eine Zeitgrenze (15 s)
     für den Aufruf. Die Behauptungen sind sein Vetorecht (F-45) und schließen ein Fenster:
     Die Existenzprüfung der Artikel nimmt keine Sperre. Wird ein Artikel zwischen Prüfung
