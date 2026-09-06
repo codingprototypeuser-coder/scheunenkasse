@@ -63,6 +63,13 @@ Entwurf:
   `await act(async () => {})`), sonst ist das RED aus dem falschen Grund grün.
   Zusicherungen auf `aria-busy` warten erst auf „an", dann auf „aus"; hängende Promises
   per `mockReturnValue(new Promise(() => {}))` oder mit von Hand aufgelöstem `resolve`.
+- **Live-Regionen im Test:** Auf eine Meldung wird **nie** über ihre Rolle gewartet
+  (`findByRole('status')`, `findByRole('alert')`), sondern über ihren Text
+  (`await screen.findByText('…')`); erst danach wird geprüft, in welcher Region sie steht
+  (`within(getByRole('status', { name: 'Kassenmeldung' }))`). Grund: Die Kasse hält zwei
+  dauerhafte, oft leere Regionen (R148 c), daneben eine in den Kacheln und eine im
+  Bon-Bereich — eine Rollenabfrage ohne Namen ist mehrdeutig, und eine leere Region
+  erfüllt jedes `findByRole` sofort.
 - **Testgerüst** wie im Haus: `fireEvent`, `getAttribute`, `waitFor`, `within`;
   `vi.mock('../data/…')` für Datenmodule, `CLIENT = {} as Kassenclient` als Prop,
   `SitzungKontext.Provider` und `MemoryRouter` von Hand; `console.warn` per
@@ -99,10 +106,10 @@ Entwurf:
 | 1 | Bon-Kern, Typen, Sätze | `src/kasse/typen.ts`, `src/kasse/saetze.ts`, `src/kasse/bonReducer.ts` (+Test), `vitest.config.ts` | zuerst, parallel zu 2 |
 | 2 | Zwei pgTAP-Zusicherungen | `supabase/tests/100_rpc_kassieren.sql` | parallel zu 1 (kein `src/`) |
 | 3 | Datenschicht und lib | `src/data/kasse.ts` (+Test), `src/data/preisliste.ts` (+Test), `src/lib/datetime.ts`, `src/lib/errors.ts`, `src/lib/ganzzahl.ts` (+Tests), `CLAUDE.md` | nach 1, parallel zu 4 |
-| 4 | Geldfeld heraus, Knopf mit `ref`, Token, R133 | `src/components/Geldfeld.tsx` (+Test), `src/components/Knopf.tsx`, `src/index.css`, `src/pages/verwaltung/Artikel.tsx` (+Test) | nach 1, parallel zu 3 |
+| 4 | Geldfeld heraus, Knopf mit `ref`, Token, R133 | `src/components/geldfeld.ts`, `src/components/Geldfeld.tsx` (+Test), `src/components/Knopf.tsx` (+Test), `src/index.css`, `src/pages/verwaltung/Artikel.tsx` (+Test) | nach 1, parallel zu 3 |
 | 5 | Navigationssperre und Shell | `src/components/navigationssperre.ts`, `src/components/Navigationssperre.tsx` (+Test), `src/components/Shell.tsx` (+Test), `src/App.tsx` (nur der Provider) | nach 3 und 4, parallel zu 6 |
 | 6 | Kacheln | `src/kasse/Kacheln.tsx` (+Test) | nach 3 und 4, parallel zu 5 |
-| 7 | Bon-Bereich | `src/kasse/Bonbereich.tsx` (+Test) | nach 5 und 6, parallel zu 8 |
+| 7 | Bon-Bereich | `src/kasse/menge.ts` (+Test), `src/kasse/Bonbereich.tsx` (+Test) | nach 5 und 6, parallel zu 8 |
 | 8 | Bezahlen | `src/kasse/Bezahlen.tsx` (+Test) | nach 5 und 6, parallel zu 7 |
 | 9 | Seite — Grundpfad, Erfolg, Nachladen, Sperre | `src/pages/Kasse.tsx` (+Test), `src/App.tsx` (Routen), `src/pages/Start.tsx` (entfällt) | nach 7 und 8, allein |
 | 10 | Seite — Fehlerweg 1 „keine Antwort" | `src/pages/Kasse.tsx` (+Test) | nach 9, allein |
@@ -160,7 +167,12 @@ jede Bon-Aktion auf `null` — mit dem **unveränderten** Zustand, ohne Ausnahme
 Bon-Bereich (Aufgabe 7), der Reducer ist die letzte Wache, und eine Ausnahme im Reducer
 würfe die Seite in die Fehlergrenze. Kostet, wenn falsch: eine Wache, die zweimal steht.
 
-**Ruling R139:** Alle Bildschirmsätze der Kasse stehen einmal in `src/kasse/saetze.ts`,
+**Ruling R139:** Alle Bildschirmsätze, die **die Oberfläche selbst** formuliert, stehen
+einmal in `src/kasse/saetze.ts`; die Sätze der Datenschicht bleiben bei ihrer
+Datenfunktion (`ARTIKEL_GELOESCHT_SATZ` in `data/kasse.ts`, `STANDARDLISTE_FEHLT_SATZ` in
+`data/preisliste.ts`, beide Aufgabe 3) — `src/data/` darf aus `src/kasse/` nur Typen
+beziehen. Neu gegenüber dem Entwurf sind `LADEN_SATZ` und `LADEFEHLER_TITEL`: `Warten`
+braucht einen Text, `Hinweis` einen Titel. Alle Sätze stehen einmal,
 damit Seite, Bezahlen-Dialog und Sperrhinweis denselben Wortlaut tragen; Tests schreiben
 die Sätze als Literale (Global Constraints). Die Sätze sind die des Entwurfs, Abschnitt
 „Fehler und Leerzustände", wortgleich. Kostet, wenn falsch: eine Datei mehr unter
@@ -559,7 +571,9 @@ export function abgleichen(bon: Bon, vorhandeneArtikelIds: Set<string>): { bon: 
 
 - [ ] **Schritt 5: `vitest.config.ts`.** In `thresholds` die Zeile `'src/kasse/bonReducer.ts':
   { statements: 100, branches: 95, functions: 100, lines: 100 },` (wie `money.ts`, es
-  hängt Geld daran); über `'src/lib/offlineQueue.ts'` der Kommentar `// Bis Etappe 7 gibt
+  hängt Geld daran); der Kommentar darüber (`vitest.config.ts:48`) wird „Die **vier**
+  Dateien, an denen Geld haengt, bekommen eigene Schwellen." — `bonReducer.ts` führt die
+  Bonsumme; über `'src/lib/offlineQueue.ts'` der Kommentar `// Bis Etappe 7 gibt
   es die Datei nicht — eine Schwelle auf eine fehlende Datei ist still erfuellt, der
   Eintrag misst bis dahin nichts.` Dann **`npx vitest run --coverage`** — der VOLLE Lauf,
   nicht auf `src/kasse` eingeschränkt: `coverage.include` nennt auch `src/lib/**` und
@@ -967,7 +981,9 @@ const ANTWORT = {
   false`; (5) PostgREST-Fehler → `AppError` mit Status.
   Fälle `ladeKasse`: `vi.mocked(ladeVerkaufspreise)` und `vi.mocked(ladeStandardpreisliste)`
   liefern Werte, `ladeKassenartikel` läuft über den fakeClient → Ergebnis trägt alle drei;
-  jeder der drei Mocks wurde **genau einmal** mit dem Client gerufen; lehnt
+  **beide Mocks** wurden genau einmal mit dem Client gerufen — für den dritten Leser gibt
+  es keinen Spion, er wohnt im selben Modul wie `ladeKasse`; ihn misst das Protokoll des
+  fakeClient (genau eine Abfrage auf `artikel` mit der Spaltenliste `SPALTEN`). Lehnt
   `ladeStandardpreisliste` mit einem `AppError` ab, kommt **derselbe** `AppError` heraus
   (`toBe`).
   Fälle `kassiereBon`: (6) Argumentabbildung — `protokoll.rpcName === 'kassieren'`,
@@ -1219,9 +1235,19 @@ bleiben in der Maske, weil sie den Speicherweg der Seite prüfen. R133 bekommt z
 nach dem Muster des Zielbestand-Falls. Kostet, wenn falsch: zwei Tests an der falschen
 Stelle.
 
+**Ruling R153:** Der Leser wohnt neben der Komponente, nicht in ihr. `leseGeldfeld`, der
+Typ `Geldwert` und `GELD_SATZ` kommen nach `src/components/geldfeld.ts`; `Geldfeld.tsx`
+exportiert **nur** die Komponente. Ebenso zieht Aufgabe 7 `leseMenge` und `pruefe` nach
+`src/kasse/menge.ts`. Grund, gemessen und nicht vermutet: `.oxlintrc.json` schaltet
+`react/only-export-components` mit `allowConstantExport` ein — eine Konstante neben der
+Komponente ist erlaubt, eine **Funktion** nicht, und eine Probe im Projekt liefert dafür
+genau eine Warnung. Der `src`-Baum meldet heute nichts, und R144 zerlegt die
+Navigationssperre aus demselben Grund. Nebengewinn: Der Mengenleser wird ein reiner
+Logiktest statt eines DOM-Tests. Kostet, wenn falsch: zwei Dateien mehr.
+
 **Files:**
-- Create: `src/components/Geldfeld.tsx`, `src/components/Geldfeld.dom.test.tsx`,
-  `src/components/Knopf.dom.test.tsx`
+- Create: `src/components/geldfeld.ts`, `src/components/Geldfeld.tsx`,
+  `src/components/Geldfeld.dom.test.tsx`, `src/components/Knopf.dom.test.tsx`
 - Modify: `src/components/Knopf.tsx:1,14`; `src/index.css:46` (Token darunter);
   `src/pages/verwaltung/Artikel.tsx:24` (Importe), `:49-50` (`GELD_SATZ` entfällt),
   `:170-276` (Kopfkommentar, Typ `Geldwert`, `leseGeldfeld` und der Baustein `Geldfeld`
@@ -1231,9 +1257,10 @@ Stelle.
   `:314-331` und `:348-369` (ziehen um), R133-Fälle hinter `:700`
 
 **Interfaces:**
-- Produces: `Geldfeld({ beschriftung, wert, fehler, onWert, onFehler, disabled?, children?
-  })`, `leseGeldfeld(text: string): Geldwert`, `type Geldwert = { ok: true; cent: number |
-  null } | { ok: false }`, `GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'`;
+- Produces (`geldfeld.ts`): `leseGeldfeld(text: string): Geldwert`, `type Geldwert = {
+  ok: true; cent: number | null } | { ok: false }`, `GELD_SATZ = 'Bitte einen Betrag wie
+  3,50 eingeben.'`; (`Geldfeld.tsx`): `Geldfeld({ beschriftung, wert, fehler, onWert,
+  onFehler, disabled?, children? })` — und sonst nichts (R153);
   `Knopf` mit `ComponentProps<'button'> & { betonung?: 'haupt' | 'zweit' }` (also mit
   `ref`); Token `--spacing-touch-kasse: 3.25rem` → Utilities `min-h-touch-kasse`,
   `min-w-touch-kasse`.
@@ -1298,9 +1325,12 @@ describe('Geldfeld', () => {
 })
 ```
 
-- [ ] **Schritt 2: GREEN — `src/components/Geldfeld.tsx`.** Den Block `Artikel.tsx:170-276`
-  (Kopfkommentar, Typ `Geldwert`, `leseGeldfeld` und den Baustein) samt `GELD_SATZ` (`:49-50`)
-  **wörtlich** übernehmen, mit diesen Änderungen: `export` an allen vieren; `import type {
+- [ ] **Schritt 2: GREEN — `src/components/geldfeld.ts` und `Geldfeld.tsx`.** Den Block
+  `Artikel.tsx:170-276` (Kopfkommentar, Typ `Geldwert`, `leseGeldfeld` und den Baustein)
+  samt `GELD_SATZ` (`:49-50`) **wörtlich** übernehmen und nach R153 auf zwei Dateien
+  verteilen: `GELD_SATZ`, `Geldwert` und `leseGeldfeld` samt ihrem Kommentar nach
+  `geldfeld.ts`, der Baustein mit seinem Kopfkommentar nach `Geldfeld.tsx`, das
+  `geldfeld.ts` importiert. Weitere Änderungen: `export` an allen vieren; `import type {
   ReactNode } from 'react'`, `import { useId } from 'react'`, `import { centAlsDezimal,
   parseEuroZuCent } from '../lib/money'`; ein Prop `disabled?: boolean`, am `<input>`
   `disabled={disabled}`; im Kopfkommentar der Satz „Seit Etappe 5 hat das Feld zwei
@@ -1308,7 +1338,7 @@ describe('Geldfeld', () => {
   es, waehrend ein Buchungsversuch laeuft (Ruling R48/R86: Eingabefelder werden
   gesperrt, Knoepfe nicht)." Der Kommentar `// Kein type="number": …` bleibt.
 - [ ] **Schritt 3: `Artikel.tsx`.** Importe: `import { GELD_SATZ, Geldfeld, leseGeldfeld }
-  from '../../components/Geldfeld'`; `parseEuroZuCent` aus dem money-Import streichen
+  from '../../components/geldfeld'` und `import { Geldfeld } from '../../components/Geldfeld'`; `parseEuroZuCent` aus dem money-Import streichen
   (`centAlsDezimal` bleibt, `:624-627` nutzt es); **`useId` wird ungenutzt und fällt aus
   dem Import** (`:1`; sein einziger Aufruf war `:227` im Geldfeld), **`ReactNode` bleibt**
   (`:752` in `loeschKasten` nutzt es) — nachsehen statt raten; `:49-50` und `:170-276`
@@ -1339,8 +1369,11 @@ it('weist eine 0 in der Gebindegroesse auch beim Absenden ab (R133)', async () =
   Dazu derselbe Fall für den Mindestbestand mit `'-1'`, dann `'-2'` und `AB_0_SATZ`
   (`AB_1_SATZ`/`AB_0_SATZ` sind die Literale `ganzzahlAbSatz(1)`/`(0)`, wie sie die Datei
   am Zielbestand-Fall schon führt). RED: `leseZahlenfeld(entwurf.gebindeGroesse, 1, 1)`
-  (`Artikel.tsx:832`) auf `(…, 1, 0)` mutieren → der neue Fall rot, der Rest grün — die
-  rote Zeile in den Bericht; dann zurückdrehen (die Fälle sind gegen den heutigen Code
+  (`Artikel.tsx:832`) auf `(…, 1, 0)` mutieren → der Gebindegrößen-Fall rot, der Rest grün;
+  **und** `leseZahlenfeld(entwurf.mindestbestand, 0, 0)` (`Artikel.tsx:833`) auf
+  `(…, 0, -1)` → der Mindestbestand-Fall rot. Beide roten Zeilen in den Bericht, dann
+  zurückdrehen. Ohne die zweite Mutation bliebe genau die Hälfte ungemessen, um
+  derentwillen R133 geparkt wurde (die Fälle sind gegen den heutigen Code
   grün; das RED ist hier der Mutationsnachweis, wie R133 es verlangt).
 - [ ] **Schritt 5: `Knopf.tsx`.** `import type { ComponentProps } from 'react'`; Zeile 14
   `}: ComponentProps<'button'> & { betonung?: 'haupt' | 'zweit' }) {`; Kommentar darüber:
@@ -1366,7 +1399,10 @@ it('weist eine 0 in der Gebindegroesse auch beim Absenden ab (R133)', async () =
   disabled prop`, `test(ui): measure the save-path bounds for pack size and minimum stock
   (R133)`, `feat(ui): button accepts a ref, touch token for the till`.
 
-**Abnahme:** vier Bausteinfälle rot→grün; R133-Mutation mit roter Zeile; `Artikel.dom.test.tsx`
+**Abnahme:** vier Bausteinfälle und drei Knopf-Fälle rot→grün; **zwei** R133-Mutationen
+mit je roter Zeile; `grep -n "export function lese\|export const GELD_SATZ"
+src/components/Geldfeld.tsx` leer (R153: der Leser wohnt in `geldfeld.ts`);
+`npx oxlint src/components` ohne Meldung; `Artikel.dom.test.tsx`
 weiter grün mit zwei Fällen weniger und zwei mehr; `grep -n "function Geldfeld\|GELD_SATZ
 =" src/pages/verwaltung/Artikel.tsx` leer; `grep -c "touch-kasse" src/index.css` = 1.
 
@@ -1380,6 +1416,14 @@ serverseitig gebucht sein; ein Wechsel zu „Bestand" oder ein Abmelden verlöre
 und damit die einzige Möglichkeit, gefahrlos zu wiederholen. `useBlocker` scheidet aus
 (Data-Router). Die Shell braucht dazu einen Kontext mit **einem Satz**, „Kasse" als ersten
 Punkt für alle Rollen, `end` am Link auf `/` und ein Prop `breit`.
+
+**Ruling R152:** Ein Effekt in der Shell setzt `ziel` auf `null`, sobald der Sperrsatz
+fällt. Ohne ihn bleibt die Rückfrage „scharf": `offen` wird false, weil der Sperrsatz weg
+ist, aber `ziel` steht weiter — und der nächste Buchungsversuch setzt den Sperrsatz neu,
+worauf der Dialog ungefragt aufspringt und dem offenen Bezahlen-Dialog den Fokus nimmt.
+`offen` behält **beide** Bedingungen (der Effekt ist passiv; im Commit, in dem der
+Sperrsatz fällt, stünde der Dialog sonst noch mit leerem Satz da). Kostet, wenn falsch:
+drei Zeilen.
 
 **Ruling R144:** Zwei Dateien, nach dem Muster von `sitzungKontext.ts` + `useSession.ts`:
 `src/components/navigationssperre.ts` trägt die Schnittstelle, den Kontext und den Hook
@@ -1478,7 +1522,11 @@ export function NavigationssperreProvider({ children }: { children: ReactNode })
 
 - [ ] **Schritt 4: RED in `Shell.dom.test.tsx`.** Rahmen `baue(profil, pfad = '/',
   sperrsatz: string | null = null)` rendert `<NavigationssperreKontext.Provider value={{
-  sperrsatz, setzeSperrsatz: vi.fn() }}>` um `SitzungKontext.Provider` und `MemoryRouter`;
+  sperrsatz, setzeSperrsatz: vi.fn() }}>` um `SitzungKontext.Provider` und `MemoryRouter`
+  und **gibt `rerender` weiter** (`const baum = (satz) => (<Provider …>…</Provider>)`,
+  `baue` liefert `{ sitzung, neuRendern: (satz) => ergebnis.rerender(baum(satz)) }`) — ein
+  zweites `render()` gäbe eine frische Shell mit `ziel === null` und wäre auch ohne den
+  Effekt aus R152 grün;
   Routen `/` → `<p>Startseite</p>`, `/bestand` → `<p>Bestandsseite</p>`, `*` →
   `<NichtGefunden />`; `Start`-Import und `describe('Start')` entfallen; der Fall „setzt
   keine Ueberschrift vor die Seite" prüft statt `/Anna/` jetzt, dass
@@ -1497,6 +1545,10 @@ export function NavigationssperreProvider({ children }: { children: ReactNode })
   6. Ohne Sperrsatz: Klick auf „Bestand" wechselt sofort (kein Dialog).
   7. `<Shell breit />` rendert `<main>` ohne `max-w-3xl` und mit `min-h-0`
      (`document.querySelector('main')?.className`); ohne Prop mit `max-w-3xl`.
+  8. **Die Rückfrage bleibt nicht scharf** (R152): mit Sperrsatz auf „Bestand" klicken
+     (Dialog steht), `neuRendern(null)` → kein Dialog mehr, dann `neuRendern('Der Bon
+     wurde abgeschickt …')` → **weiterhin kein Dialog** (`queryByRole('dialog')` null) und
+     `Startseite` steht noch.
 - [ ] **Schritt 5: GREEN — `Shell.tsx`.**
 
 ```tsx
@@ -1544,6 +1596,18 @@ export function Shell({ breit = false }: { breit?: boolean }) {
     }
     void abmelden()
   }
+
+  // RULING R152: Faellt der Sperrsatz, WAEHREND die Rueckfrage steht (die
+  // Antwort des Servers kam), verschwindet der Dialog — aber `ziel` bliebe
+  // stehen. Dialog.tsx meldet beim Schliessen durch die Elternkomponente
+  // NICHTS zurueck (seine Aufraeumfunktion haengt beide Hoerer ab, BEVOR sie
+  // close() ruft, Ruling R14), `onSchliessen` laeuft also nie. Beim naechsten
+  // Buchungsversuch setzte die Kasse den Sperrsatz erneut — und die Rueckfrage
+  // spraenge ohne jeden Klick wieder auf, mitten in den naechsten Bon.
+  useEffect(() => {
+    if (sperrsatz !== null) return
+    setZiel(null)
+  }, [sperrsatz])
 
   function trotzdemVerlassen() {
     const gewaehlt = ziel
@@ -1596,13 +1660,14 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   `preventDefault` reicht, warum der Dialog am Sperrsatz hängt).
 - [ ] **Schritt 6: Mutationen messen.** (a) `end` am NavLink entfernen → Fall 2 rot; (b)
   `ereignis.preventDefault()` entfernen → Fall 3 rot (`Bestandsseite` erscheint); (c) in
-  `beiAbmelden` die Wache entfernen → Fall 5 rot; (d) `offen={ziel !== null}` ohne
-  Sperrsatz → kein Fall rot — im Bericht so benennen (der Fall „Satz fällt während der
-  Rückfrage" ist erst mit der Seite messbar, Aufgabe 10 nimmt ihn auf).
+  `beiAbmelden` die Wache entfernen → Fall 5 rot; (d) den Effekt aus R152 entfernen →
+  Fall 8 rot (der Dialog steht nach dem zweiten `neuRendern` wieder da); (e)
+  `offen={ziel !== null}` ohne die Sperrsatz-Bedingung → Fall 8 rot in seiner ersten
+  Hälfte (der Dialog bleibt beim `neuRendern(null)` mit leerem Satz stehen).
 - [ ] **Schritt 7: Commits** `feat(ui): navigation lock context and provider`, `feat(ui):
   shell asks before leaving a locked till, wide layout prop, Kasse first`.
 
-**Abnahme:** sieben neue Shell-Fälle rot→grün, drei Provider-Fälle; drei Mutationen mit
+**Abnahme:** acht neue Shell-Fälle rot→grün, drei Provider-Fälle; fünf Mutationen mit
 roter Zahl; `grep -n "Start" src/components/Shell.dom.test.tsx` liefert nur
 `Startseite`; `npx vitest run src/components` grün.
 
@@ -1623,8 +1688,11 @@ per Effekt zurückgesetzt: `gewaehlt` hält eine Kennung, `aktiveKategorie` ist 
 falls sie in der Liste steht, sonst die erste — so fällt die Wahl nach einem Nachladen
 ohne die Kategorie von selbst zurück, ohne einen Effekt, der einen Commit nachläuft. Die
 Kachel ist `min-h-24` (96 px), Listenzeilen `min-h-touch-kasse`; beide `touch-manipulation`.
-Die Bestandsmarke steht nur bei `unterMindestbestand` (was `negativ` einschließt). Kostet,
-wenn falsch: eine Suche, die „0,5 pils" nicht findet.
+Die Bestandsmarke steht **nur** an Kacheln unter Mindestbestand (was `negativ`
+einschließt), nicht an jeder: N-03 verlangt den Absolutwert als Datenherkunft, nicht als
+Anzeige — eine Zahl an jeder Kachel wäre Lärm, und der Entwurf sagt im Abschnitt
+„Nachladen" nur, woher der Wert kommt. Kostet, wenn falsch: eine Suche, die „0,5 pils"
+nicht findet, und eine Zahl an jeder Kachel.
 
 **Files:**
 - Create: `src/kasse/Kacheln.tsx`, `src/kasse/Kacheln.dom.test.tsx`
@@ -1648,10 +1716,10 @@ wenn falsch: eine Suche, die „0,5 pils" nicht findet.
 ```tsx
 function baue(props: Partial<ComponentProps<typeof Kacheln>> = {}) {
   const onAntippen = vi.fn()
-  render(
+  // render() durchreichen: Fall 12 braucht rerender mit anderen Artikeln.
+  return { ...render(
     <Kacheln artikel={[PILS, COLA, WASSER, SEKT]} preise={PREISE} laedtNach={false} gesperrt={false} onAntippen={onAntippen} {...props} />,
-  )
-  return onAntippen
+  ), onAntippen }
 }
 ```
 
@@ -1663,15 +1731,22 @@ function baue(props: Partial<ComponentProps<typeof Kacheln>> = {}) {
   3. Pfeiltasten: `fireEvent.keyDown(tab('Wein'), { key: 'ArrowRight' })` → „Bier" gewählt
      und `document.activeElement` ist der Bier-Reiter; `ArrowLeft` am ersten bleibt beim
      ersten; `End` → letzter, `Home` → erster.
-  4. Antippen meldet Artikel und Preis: Klick auf die Pils-Kachel (`getByRole('button', {
-     name: /Pils/ })`) → `onAntippen` mit `(PILS, 250)`; die Kachel behält den Fokus
-     (`document.activeElement` ist die Kachel, nach `kachel.focus()` vor dem Klick).
+  4. Antippen meldet Artikel und Preis. **Erst den Reiter wechseln** — der erste Reiter
+     ist „Wein" (SEKT, Sortierung 5), das `tabpanel` zeigt anfangs nur Sekt:
+     `fireEvent.click(screen.getByRole('tab', { name: 'Bier' }))`, dann Klick auf die
+     Pils-Kachel (`getByRole('button', { name: /^Pils/ })`) → `onAntippen` mit
+     `(PILS, 250)`; die Kachel behält den Fokus (`document.activeElement` ist die Kachel,
+     nach `kachel.focus()` vor dem Klick).
   5. Kachel ohne Preis: die Sekt-Kachel trägt `aria-disabled="true"`, zeigt „Kein Preis
      hinterlegt" und **kein** Eurozeichen; Klick → `onAntippen` nicht gerufen.
-  6. Bestandsmarke: Cola-Kachel enthält „Bestand 3" und einen Text „unter Mindestbestand";
-     Wasser-Kachel „Bestand −2" (U+2212) und „negativ"; Pils-Kachel keins von beiden;
-     das Symbol-`span` trägt `aria-hidden="true"`.
-  7. `gesperrt` → **alle** Kacheln `aria-disabled="true"`, Klick auf Pils ohne Aufruf.
+  6. Bestandsmarke, **mit zwei Reiterwechseln**, weil die drei Artikel in verschiedenen
+     Kategorien liegen: Reiter „Alkoholfrei" → Cola-Kachel enthält „Bestand 3" und einen
+     Text „unter Mindestbestand", Wasser-Kachel „Bestand −2" (U+2212) und „negativ", das
+     Symbol-`span` trägt `aria-hidden="true"`; Reiter „Bier" → die Pils-Kachel trägt
+     keins von beiden.
+  7. `gesperrt`: Reiter „Bier" wählen (Pils **hat** einen Preis, misst also die Sperre und
+     nicht die Preislosigkeit), dann tragen **alle** Schaltflächen im `tabpanel`
+     `aria-disabled="true"`, und ein Klick auf Pils ruft nichts.
   8. Suche „pils 0,5" → Trefferliste (`getByRole('list')`) mit genau Pils, keine Reiter im
      Baum (`queryByRole('tablist')` null); Klick auf die Zeile → `onAntippen(PILS, 250)`.
   9. Suche „xyz" → Text `Keine Artikel zu „xyz“.`; Suche leeren → Reiter und Raster zurück.
@@ -1680,8 +1755,12 @@ function baue(props: Partial<ComponentProps<typeof Kacheln>> = {}) {
       Regel enger ist, als sie aussieht).
   11. `laedtNach` → das `tabpanel` trägt `aria-busy="true"` und der Satz „Die Kasse wird neu
       geladen …" steht als `role="status"`; ohne `laedtNach` weder noch.
-  12. Reiterwahl nach Nachladen ohne die Kategorie: rerender mit `artikel={[PILS]}`
+  12. Reiterwahl nach Nachladen ohne die Kategorie: `rerender` mit `artikel={[PILS]}`
       nachdem „Alkoholfrei" gewählt war → „Bier" ist gewählt (der einzige Reiter).
+  13. Das `tabpanel` trägt `aria-labelledby` mit der Kennung des gewählten Reiters
+      (`panel.getAttribute('aria-labelledby')` gleich `tab.getAttribute('id')`), und nach
+      einem Reiterwechsel zeigt es auf den neuen. Ohne diesen Fall bliebe die Verknüpfung
+      ungemessen, und wer den Grep der Abnahme falsch liest, entfernt sie.
 - [ ] **Schritt 2: GREEN — `src/kasse/Kacheln.tsx`.**
 
 ```tsx
@@ -1916,11 +1995,18 @@ export function Kacheln({
   0,5" fände auch Cola? nein — Fall 10 ergänzen: Suche „pils cola" findet nichts; mit
   `some` rot); (b) `aria-disabled` an der Kachel ohne Preis entfernen → Fall 5 rot; (c)
   Wache `if (inaktiv …) return` entfernen → Fall 5 und 7 rot; (d) Sortierung nach Name
-  statt Sortierung → Fall 1 rot; (e) `?? kategorien[0]` entfernen → Fall 12 rot.
+  statt Sortierung → Fall 1 rot; (e) `?? kategorien[0]` entfernen → Fall 12 rot; (f)
+  `gesperrt` aus `const inaktiv = ohnePreis || gesperrt` streichen → Fall 7 rot. (f) ist
+  nötig, weil (b) und (c) beide an der preislosen Sekt-Kachel hängen, die schon aus einem
+  anderen Grund gesperrt ist — ohne (f) wäre das Prop `gesperrt` in diesem Baustein
+  ungemessen.
 - [ ] **Schritt 4: Commit** `feat(kasse): tiles with search, category tabs and stock marks`.
 
-**Abnahme:** 12 (+1) Fälle rot→grün; fünf Mutationen mit roter Zahl; kein `aria-label` an
-einer Kachel (`grep -c "aria-label" src/kasse/Kacheln.tsx` = 1, das `tablist`); kein
+**Abnahme:** 13 Fälle rot→grün (12 plus der Nachtrag in Fall 10) sowie Fall 13 unten;
+sechs Mutationen mit roter Zahl; keine **Kachel** trägt ein `aria-label`
+(`grep -c 'aria-label=' src/kasse/Kacheln.tsx` = 1 — das `aria-label` der `tablist`; das
+`aria-labelledby` am `tabpanel` trifft dieses Muster nicht, `grep -c "aria-label"` ohne
+Gleichheitszeichen zählte es und den Kopfkommentar mit); kein
 Farbwert (`grep -nE "#[0-9a-f]{3,6}|oklch|rgb\(" src/kasse/Kacheln.tsx` leer).
 
 ---
@@ -1948,14 +2034,17 @@ steht als `role="status"` per `aria-describedby` (R40). Kostet, wenn falsch: ein
 mehr.
 
 **Files:**
-- Create: `src/kasse/Bonbereich.tsx`, `src/kasse/Bonbereich.dom.test.tsx`
+- Create: `src/kasse/menge.ts`, `src/kasse/menge.test.ts`, `src/kasse/Bonbereich.tsx`,
+  `src/kasse/Bonbereich.dom.test.tsx`
 
 **Interfaces:**
 - Produces: `Bonbereich({ bon: Bon; gesperrt: boolean; kassierenSperrgrund: string | null;
   kassierenRef: Ref<HTMLButtonElement>; onErhoehen(artikelId): void; onVerringern(artikelId):
   void; onEntfernen(artikelId): void; onMengeSetzen(artikelId, menge): void; onKassieren():
-  void; onVerwerfen(): void })`; `leseMenge(text: string): number | null` (exportiert, für
-  einen Logiktest).
+  void; onVerwerfen(): void })`; in `src/kasse/menge.ts` (R153, wie das Geldfeld):
+  `leseMenge(text: string): number | null` und `pruefe(text: string): string | null` —
+  damit bleibt `Bonbereich.tsx` eine reine Komponentendatei, und Fall 11 wird ein
+  Logiktest in `src/kasse/menge.test.ts` statt eines DOM-Falls.
 - Consumes: `Ganzzahlfeld`, `Dialog`, `Knopf` (mit `ref`), `Betrag`; `GANZZAHL_SATZ`,
   `leseGanzzahl`, `ganzzahlBereichSatz` aus `../lib/ganzzahl`; `MENGE_MIN`, `MENGE_MAX`,
   `anzeigename`, `summeCent` aus `./bonReducer`; `LEERER_BON_SATZ`, `VERWERFEN_TITEL`,
@@ -1981,8 +2070,13 @@ function baue(bon: Bon, extra: Partial<ComponentProps<typeof Bonbereich>> = {}) 
     onKassieren: vi.fn(), onVerwerfen: vi.fn(),
   }
   const kassierenRef = createRef<HTMLButtonElement>()
-  render(<Bonbereich bon={bon} gesperrt={false} kassierenSperrgrund={null} kassierenRef={kassierenRef} {...handler} {...extra} />)
-  return { ...handler, kassierenRef }
+  // render() durchreichen: die Faelle 5, 6 und 7 rendern mit geaendertem Bon neu.
+  // Fall 5 rendert ausdruecklich mit DEMSELBEN bon-Objekt neu, damit der Effekt
+  // aus R146 nicht laeuft und der Rohtext stehen bleibt.
+  const ergebnis = render(
+    <Bonbereich bon={bon} gesperrt={false} kassierenSperrgrund={null} kassierenRef={kassierenRef} {...handler} {...extra} />,
+  )
+  return { ...ergebnis, ...handler, kassierenRef }
 }
 
 function zeile(name: string): HTMLElement {
@@ -2021,8 +2115,10 @@ function zeile(name: string): HTMLElement {
   10. `kassierenSperrgrund="Die Preise werden neu geladen …"` → „Kassieren"
       `aria-disabled`, `aria-describedby` zeigt auf ein Element mit `role="status"` und
       dem Satz; Klick ruft nichts; ohne Sperrgrund kein solches Element.
-  11. `leseMenge` (Logik, ohne DOM, in derselben Datei): `'  12 '` → 12, `'0'` → null,
-      `'999'` → 999, `'1000'` → null, `'1e2'` → null, `'-0'` → null.
+  11. `leseMenge` in `src/kasse/menge.test.ts` (Logikprojekt, ohne DOM): `'  12 '` → 12,
+      `'0'` → null, `'999'` → 999, `'1000'` → null, `'1e2'` → null, `'-0'` → null; dazu
+      `pruefe`: `''`, `'0'` und `'1000'` → der Bereichssatz, `'2.'` → `GANZZAHL_SATZ`,
+      `'7'` → null.
 - [ ] **Schritt 2: GREEN — `src/kasse/Bonbereich.tsx`.**
 
 ```tsx
@@ -2270,8 +2366,10 @@ export function Bonbereich({
 - [ ] **Schritt 4: Commit** `feat(kasse): bon area with quantity fields, discard dialog and
   lock reason`.
 
-**Abnahme:** 11 Fälle rot→grün; fünf Mutationen mit roter Zahl; `grep -n "disabled=" src/
-kasse/Bonbereich.tsx` zeigt nur das `Ganzzahlfeld`; kein `<form` in der Datei.
+**Abnahme:** 11 Fälle rot→grün; fünf Mutationen mit roter Zahl;
+`grep -n "disabled=" src/kasse/Bonbereich.tsx | grep -v "aria-disabled"` zeigt **genau
+eine** Zeile, das `disabled` am `Ganzzahlfeld` (ohne den Filter zählt der Ausdruck auch
+die fünf `aria-disabled`, die R46/R84/R87 dort gerade verlangen); kein `<form` in der Datei.
 
 ---
 
@@ -2283,6 +2381,14 @@ Betrag reicht, und „Buchen" als Absendeknopf eines `<form noValidate>`, dessen
 dieselbe Wache trägt wie der Knopf — `aria-disabled` allein verhindert kein Absenden per
 Enter. Gelesen wird beim Absenden mit `leseGeldfeld`, nicht erst beim Verlassen: Enter im
 Feld bucht vor dem `blur`.
+
+**Ruling R154:** Der Fehlerkasten mit „Bon erneut senden" bleibt **auch während `laeuft`**
+stehen, wenn die Wiederholung aus dem Dialog gestartet wurde (`wiederholtImDialog`), und
+sein Knopf trägt dann `aria-busy` mit Wache. Ohne das verschwände genau der Knopf, den die
+Bedienerin eben gedrückt hat, aus dem offenen modalen Dialog — der Fokus fiele auf `body`,
+und der Fokus-Effekt der Seite hilft nicht, weil er an `bon.id` hängt und die Kennung
+gleich bleibt. Das ist dieselbe Überlegung wie R149 für den Sperrhinweis, nur auf der
+Dialogseite; die Seite setzt das Prop (Aufgabe 10). Kostet, wenn falsch: ein Prop.
 
 **Ruling R147:** Die Vorschlagsknöpfe tragen bei Sperre `aria-disabled` mit Wache, nicht
 `disabled` — auch sie behalten nach ihrer eigenen Handlung den Fokus. In `ohneAntwort`
@@ -2298,7 +2404,8 @@ falsch: ein Knopf, der beim Öffnen den letzten Betrag zeigt.
 
 **Interfaces:**
 - Produces: `Bezahlen({ offen: boolean; summeCent: number; versuch: Versuch;
-  onBuchen(gegebenCent: number | null): void; onErneutSenden(): void; onZurueck(): void })`.
+  wiederholtImDialog: boolean; onBuchen(gegebenCent: number | null): void;
+  onErneutSenden(): void; onZurueck(): void })`.
   `onZurueck` ist zugleich `onSchliessen` des Dialogs — die Seite setzt darin nur
   `offen` auf false und lässt den Versuch stehen.
 - Consumes: `Dialog`, `Geldfeld` (+`leseGeldfeld`, `GELD_SATZ`), `Knopf`, `Betrag`,
@@ -2308,7 +2415,8 @@ falsch: ein Knopf, der beim Öffnen den letzten Betrag zeigt.
 ### Schritte
 
 - [ ] **Schritt 1: RED in `src/kasse/Bezahlen.dom.test.tsx`.** Rahmen: `baue(versuch:
-  Versuch = { status: 'ruhe' }, summeCent = 850)` mit `vi.fn()` für die drei Handler; ein
+  Versuch = { status: 'ruhe' }, summeCent = 850, wiederholtImDialog = false)` mit
+  `vi.fn()` für die drei Handler und durchgereichtem `render()` (Fall 9 wechselt `offen`); ein
   Auftrag `AUFTRAG` und ein `AppError('Keine Verbindung …', { klasse: 'netz' })` für
   `ohneAntwort`. Die Fälle:
   1. Vorschläge: für 850 stehen Knöpfe mit `8,50\s€`, `9,00\s€`, `10,00\s€`, `20,00\s€`,
@@ -2327,6 +2435,9 @@ falsch: ein Knopf, der beim Öffnen den letzten Betrag zeigt.
      wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts
      doppelt gebucht." und **genau einem** Knopf „Bon erneut senden" → `onErneutSenden`;
      „Buchen" `aria-disabled`; Geldfeld `disabled`; „Zurück" frei → `onZurueck`.
+  7b. **R154:** mit `versuch` in `laeuft` und `wiederholtImDialog` steht derselbe Kasten
+     weiter da, sein Knopf trägt `aria-busy="true"`, und ein Klick ruft **nicht**
+     `onErneutSenden`; mit `wiederholtImDialog` false ist der Kasten in `laeuft` weg.
   8. `abgelehnt` mit `AppError('Der Auftrag ist leer …', { klasse: 'dauerhaft', code:
      'SK014' })`: Kasten „Buchung abgelehnt" mit dem Satz; „Buchen" **frei** (Klick →
      `onBuchen`).
@@ -2465,12 +2576,22 @@ export function Bezahlen({
           </p>
         )}
 
-        {ohneAntwort && (
+        {/* RULING R154: auch waehrend `laeuft`, wenn die Wiederholung von HIER
+            kam — sonst verschwindet der eben gedrueckte Knopf aus dem modalen
+            Dialog und der Fokus faellt auf body. */}
+        {(ohneAntwort || (laeuft && wiederholtImDialog)) && (
           <Hinweis
             art="fehler"
             titel={OHNE_ANTWORT_TITEL}
             aktionen={
-              <Knopf type="button" onClick={onErneutSenden}>
+              <Knopf
+                type="button"
+                aria-busy={laeuft || undefined}
+                onClick={() => {
+                  if (laeuft) return
+                  onErneutSenden()
+                }}
+              >
                 Bon erneut senden
               </Knopf>
             }
@@ -2515,11 +2636,12 @@ export function Bezahlen({
 - [ ] **Schritt 3: Mutationen messen.** (a) Wache in `absenden` entfernen → Fall 4
   (`submit`) rot; (b) `aria-disabled` an den Vorschlägen entfernen → Fall 6 rot; (c)
   Effekt auf `offen` entfernen → Fall 9 rot; (d) `jetzt.cent < 0` streichen → Fall 5
-  (`'-1'`) rot; (e) `noValidate` entfernen → Fall 10 rot (das Attribut ist messbar, die
+  (`'-1'`) rot; (e) `noValidate` entfernen → Fall 10 rot; (f) `|| (laeuft &&
+  wiederholtImDialog)` streichen → Fall 7b rot (das Attribut ist messbar, die
   Browser-Blase nicht — Handabnahme).
 - [ ] **Schritt 4: Commit** `feat(kasse): payment dialog with suggestions, change and retry`.
 
-**Abnahme:** zehn Fälle rot→grün; fünf Mutationen mit roter Zahl; genau ein `disabled=`
+**Abnahme:** elf Fälle rot→grün; sechs Mutationen mit roter Zahl; genau ein `disabled=`
 an einem `Knopf` in der Datei (der „Zurück"); `grep -c "role=\"status\"" src/kasse/
 Bezahlen.tsx` = 2.
 
@@ -2541,8 +2663,13 @@ Kennungswechsel auf „Kassieren", meldet die Navigationssperre und hört auf
 in einer Referenz und fokussiert nur bei einem Wechsel von Kennung zu Kennung. (b) Der
 Sperrsatz-Effekt setzt beim Abhängen der Seite `null` (Cleanup), sonst bliebe die Sperre
 nach einem „Trotzdem verlassen" in der Shell stehen. (c) Die Statusregion ist ein
-dauerhaftes `<div role="status" aria-atomic="true">`, die Alert-Region ein dauerhaftes
-`<div role="alert">`; die `Hinweis`-Kästen darin tragen **keine eigene Rolle**
+dauerhaftes `<div role="status" aria-atomic="true" aria-label="Kassenmeldung">`, die
+Alert-Region ein dauerhaftes `<div role="alert" aria-label="Kassenfehler">`. **Beide
+tragen einen Namen**, weil sie leer im Baum stehen: Ohne ihn ist `getByRole('status')`
+mehrdeutig (die Kacheln und der Bon-Bereich halten eigene Statusregionen), und
+`findByRole('alert')` fände die leere Region sofort — ein Fall, der auf einen Satz warten
+soll, wäre grün, ohne ihn je gesehen zu haben. Die `Hinweis`-Kästen darin tragen **keine
+eigene Rolle**
 (`dringend={false}`, ohne `hoeflich`), damit keine Live-Region in einer Live-Region
 entsteht. (d) Bis Aufgabe 11 gehen alle Fehler der Klasse `dauerhaft` in `abgelehnt`
 (Fehlerweg 5) und alle anderen in `ohneAntwort` (Fehlerweg 1, Aufgabe 10 baut die
@@ -2630,18 +2757,30 @@ function baue(rolle: Rolle | null = 'benutzer') {
   return { ...ergebnis, sperre }
 }
 
+/**
+ * Bereichsweise suchen, IMMER. Sobald der Bon eine Pils-Position traegt,
+ * heissen drei Zeilenknoepfe „Pils 0,5 l, eine weniger" und so weiter (R146) —
+ * eine Abfrage nach /^Pils/ ueber den ganzen Baum ist ab dem ersten Antippen
+ * vierdeutig. Ebenso stehen mehrere Live-Regionen nebeneinander (die zwei der
+ * Seite, der Nachladesatz der Kacheln, der Sperrgrund im Bon-Bereich).
+ */
+const kacheln = () => within(screen.getByRole('region', { name: 'Artikel' }))
+const bonbereich = () => within(screen.getByRole('region', { name: 'Offener Bon' }))
+const meldung = () => screen.getByRole('status', { name: 'Kassenmeldung' })
+const alarm = () => screen.getByRole('status', { name: 'Kassenfehler' })
+
 /** Wartet, bis die Kacheln stehen — das erste Laden ist durch. */
 async function warteAufKacheln() {
-  await screen.findByRole('button', { name: /^Pils/ })
+  await screen.findByText('Pils')
 }
 
 /** 3 x Pils + 1 x Cola = 8,50 € — das Abnahmedrehbuch. */
 async function fuelleBon() {
   await warteAufKacheln()
-  const pils = screen.getByRole('button', { name: /^Pils/ })
+  const pils = kacheln().getByRole('button', { name: /^Pils/ })
   fireEvent.click(pils); fireEvent.click(pils); fireEvent.click(pils)
-  fireEvent.click(screen.getByRole('tab', { name: 'Alkoholfrei' }))
-  fireEvent.click(screen.getByRole('button', { name: /^Cola/ }))
+  fireEvent.click(kacheln().getByRole('tab', { name: 'Alkoholfrei' }))
+  fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
 }
 
 async function oeffneBezahlen() {
@@ -2655,7 +2794,13 @@ function bezahlenKnopf(name: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(ladeKasse).mockResolvedValue(DATEN)
+  // FRISCHES OBJEKT JE AUFRUF, nicht mockResolvedValue(DATEN). Der
+  // Ankunftseffekt der Seite haengt allein an `zustand.daten` und vergleicht
+  // per Object.is; dieselbe Referenz zweimal hiesse: der Effekt laeuft beim
+  // Nachladen GAR NICHT. Faelle, die eine Ankunft messen, waeren dann leer
+  // gruen (Fall 37) oder rot gegen richtigen Code (Fall 38). In der Anwendung
+  // stellt sich die Frage nicht — ladeKasse baut je Aufruf ein neues Objekt.
+  vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN }))
   vi.mocked(kassiereBon).mockImplementation(async (_client, auftrag) => antwortFuer(auftrag.bonId))
 })
 ```
@@ -2698,8 +2843,9 @@ beforeEach(() => {
       → Bestätigung weg.
   12. **Während des Buchens:** `kassiereBon` hängt (`mockReturnValue(new Promise(() =>
       {}))`) → im Dialog „Buchen" `aria-busy="true"`, „Zurück" `disabled`, Geldfeld
-      `disabled`; Kacheln `aria-disabled="true"`, Mengenfelder `disabled`;
-      `sperre.setzeSperrsatz` zuletzt mit „Der Bon wurde abgeschickt, es kam aber keine
+      `disabled`; Kacheln `aria-disabled="true"`, **alle** Mengenfelder `disabled`
+      (`screen.getAllByLabelText('Menge')` — der Bon trägt zwei Zeilen, eine Einzelabfrage
+      würfe); `sperre.setzeSperrsatz` zuletzt mit „Der Bon wurde abgeschickt, es kam aber keine
       Antwort. Bitte erneut senden — es wird nichts doppelt gebucht."; ein
       `beforeunload`-Ereignis (`new Event('beforeunload', { cancelable: true })`,
       `window.dispatchEvent`) ist danach `defaultPrevented`; **vorher** (in `ruhe`) nicht.
@@ -2713,9 +2859,12 @@ beforeEach(() => {
       Satz steht als `role="alert"`-Inhalt über dem Bon; Klick auf eine Kachel → Alert
       weg (`ruhe`); der Bon behält seine Kennung (zweiter Buchungsversuch ruft mit
       **derselben** `bonId`).
-  15. **„Kasse neu laden":** Klick → `ladeKasse` zweimal, Knopf `aria-busy="true"` bis zur
-      Ankunft, dann ohne; zweiter Klick während `laedtNach` → kein dritter Aufruf; im
-      Ladefehler nicht im Baum.
+  15. **„Kasse neu laden":** Der zweite `ladeKasse`-Aufruf hängt an einem von Hand
+      auflösbaren Promise (`mockReturnValueOnce(new Promise((res) => { aufloesen = res }))`),
+      damit das Fenster sicher offen steht. Klick → zweiter Aufruf, Knopf `aria-busy="true"`;
+      **zweiter Klick währenddessen** → weiterhin zwei Aufrufe; `aufloesen({ ...DATEN })`
+      → `aria-busy` weg, und es bleibt bei zwei (die Wache verwirft den Klick, sie merkt
+      ihn nicht vor). Im Ladefehler ist der Knopf nicht im Baum.
   16. **Nachladen fasst den Bon nicht an:** Bon mit 3 × Pils, „Kasse neu laden" mit neuen
       Daten (`preise` Pils 300) → die Zeile zeigt weiter `2,50\s€`, die Kachel `3,00\s€`.
   17. **Gescheitertes Nachladen:** zweiter `ladeKasse`-Aufruf lehnt ab → Fehlerkasten mit
@@ -2809,6 +2958,8 @@ export function Kasse({ client }: { client: Kassenclient }) {
   versuchRef.current = versuch
   const bonRef = useRef(bon)
   bonRef.current = bon
+  const datenRef = useRef(zustand.daten)
+  datenRef.current = zustand.daten
 
   const daten = zustand.daten
   const gesperrt = versuch.status === 'laeuft' || versuch.status === 'ohneAntwort'
@@ -2839,8 +2990,17 @@ export function Kasse({ client }: { client: Kassenclient }) {
 
   // RULING R148 (b): die Navigationssperre, solange der Bon serverseitig
   // gebucht sein kann; beim Abhaengen wieder frei.
+  //
+  // WACHENFORM, nicht Ternaerform. `setzeSperrsatz(gesperrt ? SATZ : null)`
+  // mit derselben Aufraeumfunktion riefe bei JEDEM Wechsel zweimal mit null —
+  // erst das Cleanup des alten Laufs, dann der Rumpf des neuen; React fuehrt
+  // beide im selben Commit nacheinander aus. Produktiv folgenlos (zweimal
+  // derselbe Wert), aber jede Zusicherung ueber die Aufrufe waere dann
+  // unlesbar. So ergibt ein voller Bon genau zwei Aufrufe: [Satz] beim
+  // Sperren, [null] beim Entsperren oder beim Abhaengen.
   useEffect(() => {
-    setzeSperrsatz(gesperrt ? OHNE_ANTWORT_SATZ : null)
+    if (!gesperrt) return
+    setzeSperrsatz(OHNE_ANTWORT_SATZ)
     return () => setzeSperrsatz(null)
   }, [gesperrt, setzeSperrsatz])
 
@@ -2873,7 +3033,15 @@ export function Kasse({ client }: { client: Kassenclient }) {
     setVersuch({ status: 'ruhe' })
     setBezahlenOffen(false)
     setBestaetigung({ antwort, gegebenCent })
-    dispatch({ typ: 'neuerBon', preislisteId: bonRef.current?.preislisteId ?? auftrag.preislisteId })
+    // Die Listenkennung des NEUEN Bons kommt aus der Datenlast (Entwurf, „Der
+    // Bon-Kern"), nicht aus dem gerade gebuchten Bon: Wechselt die Standardliste
+    // zwischen zwei Bons, buchte der Folgebon sonst gegen eine veraltete
+    // Behauptung und finge sich ein vermeidbares SK013. Der Rueckfall greift
+    // nur, wenn gerade kein Datenstand vorliegt (gescheitertes Nachladen).
+    dispatch({
+      typ: 'neuerBon',
+      preislisteId: datenRef.current?.preisliste.id ?? auftrag.preislisteId,
+    })
     // Die Kacheln bleiben stehen (R85); der Bestand kommt frisch.
     neuLaden()
   }
@@ -3049,9 +3217,14 @@ export function Kasse({ client }: { client: Kassenclient }) {
 
       {bon !== null && (
         <aside className="flex min-h-0 flex-col gap-3 border-t border-rand p-4 md:w-1/3 md:border-t-0 md:border-l">
-          {/* RULING R148 (c): dauerhafte Live-Regionen, die Kaesten darin ohne eigene Rolle. */}
-          <div role="status" aria-atomic="true">{statusInhalt}</div>
-          <div role="alert">{alertInhalt}</div>
+          {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
+              ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
+              verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und
+              weil sie dauerhaft und meist leer sind, brauchen sie einen Namen:
+              sonst ist jede Abfrage nach der Rolle mehrdeutig, und ein Warten
+              auf eine Meldung endet sofort an der leeren Region. */}
+          <div role="status" aria-atomic="true" aria-label="Kassenmeldung">{statusInhalt}</div>
+          <div role="alert" aria-label="Kassenfehler">{alertInhalt}</div>
           <Bonbereich
             key={bon.id}
             bon={bon}
@@ -3072,6 +3245,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
         offen={bezahlenOffen}
         summeCent={bon === null ? 0 : summeCent(bon)}
         versuch={versuch}
+        wiederholtImDialog={wiederholtAus === 'dialog'}
         onBuchen={beiBuchen}
         onErneutSenden={beiErneutSenden}
         onZurueck={beiZurueck}
@@ -3117,18 +3291,25 @@ export function Kasse({ client }: { client: Kassenclient }) {
   Shell in der Rückfrage navigiert." `git rm src/pages/Start.tsx`. `npm run build` muss
   durchlaufen (der Rauchtest lädt die Live-Site lesend; `/` liegt hinter der Anmeldung).
 - [ ] **Schritt 4: Mutationen messen.** (a) `vorher === null` im Fokus-Effekt streichen →
-  Fall 4 rot; (b) Cleanup des Sperrsatz-Effekts entfernen → Fall 19 rot; (c) im
-  Antworthandler die Kennungsprüfung entfernen → kein Fall rot (im Bericht so benennen;
-  Aufgabe 10 misst ihn mit der späten Antwort); (d) `neuLaden()` nach dem Erfolg
+  Fall 4 rot; (b) Cleanup des Sperrsatz-Effekts entfernen → Fall 19 rot; (c) in
+  `verarbeiteAntwort` oder `verarbeiteFehler` die Wache `laufend.status !== 'laeuft' ||
+  laufend.auftrag.bonId !== auftrag.bonId` entfernen → **kein Fall rot, und auch später
+  keiner**: Der Zustand ist konstruktiv unerreichbar, weil der Bon während eines Versuchs
+  gesperrt ist und ein Promise genau eine Antwort liefert. Die Wache bleibt als Netz (R89)
+  mit `console.warn` (R101); Aufgabe 10, Fall 26 schreibt dieselbe Begründung aus, und
+  Aufgabe 10 Mutation (d) misst die **andere** Wache (`antwort.bonId !== auftrag.bonId`).
+  Im Bericht genau so, ohne Verweis auf einen Nachweis, den es nicht gibt; (d) `neuLaden()` nach dem Erfolg
   entfernen → Fall 7 rot (zweiter `ladeKasse`); (e) `preventDefault` in `warnen`
   entfernen → Fall 12 rot; (f) `setBestaetigung(null)` in `beiAntippen` entfernen → Fall
-  11 rot.
+  11 rot; (g) die Wache `if (zustand.laedtNach) return` in `beiNeuLaden` streichen → Fall
+  15 rot (der dritte Aufruf geht hinaus, sobald `useAsync` das vorgemerkte Nachladen
+  einlöst).
 - [ ] **Schritt 5: Commits** `feat(kasse): till page with booking, confirmation and reload`,
   `feat(app): till is the start page under a wide shell` (App, Start entfernt).
   `npm run typecheck && npm run lint && npm test` grün (allein in der Welle).
 
-**Abnahme:** 19 Fälle rot→grün (Fall 20 verweist auf Aufgabe 10); fünf Mutationen mit
-roter Zahl, eine benannt; `src/pages/Start.tsx` weg, `grep -rn "Start'" src` leer;
+**Abnahme:** 19 Fälle rot→grün (Fall 20 ist begründet ausgelassen); sieben Mutationen,
+davon sechs mit roter Zahl und (c) ausdrücklich als unmessbar benannt; `src/pages/Start.tsx` weg, `grep -rn "Start'" src` leer;
 `npm run build` grün.
 
 ---
@@ -3147,8 +3328,10 @@ verwerfen" öffnet die zweite Rückfrage.
 stehen und sein Knopf trägt `aria-busy` — er hat Vorrang vor „Der Bon wird gebucht …"
 (die Vier-Inhalte-Regel gilt dem Erstversuch mit geschlossenem Dialog). Grund: Der Knopf,
 der geklickt wurde, muss im Baum bleiben und den Zustand ansagen (R84/R87); ersetzte ihn
-der Satz, fiele der Fokus auf `body`. Die Seite hält dafür `wiederholtAusHinweis`
-(true ab dem Klick, false bei jeder Antwort). Eine Antwort mit **fremder Kennung**
+der Satz, fiele der Fokus auf `body`. Die Seite hält dafür `wiederholtAus` mit den Werten
+`'hinweis'`, `'dialog'` und `null` (gesetzt beim Klick, `null` bei jeder Antwort) und
+reicht `wiederholtImDialog` an `Bezahlen` (R154, Aufgabe 8) — dieselbe Überlegung gilt
+für den Knopf im Dialog. Eine Antwort mit **fremder Kennung**
 (`antwort.bonId !== auftrag.bonId`) ist unklar — gebucht oder nicht — und wird wie „keine
 Antwort" behandelt: `console.warn` und `ohneAntwort` mit dem Satz `FREMDE_KENNUNG_SATZ`.
 Kostet, wenn falsch: ein Zustandsfeld mehr.
@@ -3169,8 +3352,9 @@ Kostet, wenn falsch: ein Zustandsfeld mehr.
   20. **Keine Antwort, Dialog offen:** `kassiereBon` lehnt mit `NETZ` ab → im Dialog der
       Kasten „Keine Antwort vom Server" mit „Bon erneut senden"; über dem Bon der
       Sperrhinweis mit Titel und Satz, aber **ohne** Knöpfe: `getAllByRole('button', {
-      name: 'Bon erneut senden' })` hat Länge 1; Kacheln `aria-disabled`, Mengenfelder
-      `disabled`; `setzeSperrsatz` zuletzt mit dem Satz.
+      name: 'Bon erneut senden' })` hat Länge 1; Kacheln `aria-disabled`, alle
+      Mengenfelder `disabled` (`getAllByLabelText('Menge')`); `setzeSperrsatz` zuletzt mit
+      dem Satz.
   21. **„Zurück" schließt nur den Dialog:** danach trägt der Sperrhinweis die Knöpfe „Bon
       erneut senden" und „Bon verwerfen"; weiter genau ein „Bon erneut senden" im Baum;
       der Bon bleibt gesperrt (Kachelklick ohne Wirkung).
@@ -3185,8 +3369,10 @@ Kostet, wenn falsch: ein Zustandsfeld mehr.
       `Rückgeld 1,50\s€` in der Bestätigung, neuer Bon, `document.activeElement` ist
       „Kassieren" (der Sperrhinweis-Knopf ist weg), `setzeSperrsatz` zuletzt `null`.
   24. **„Bon erneut senden" aus dem Dialog:** im offenen Dialog klicken → zweiter Aufruf
-      mit derselben Kennung; Dialog zeigt „Der Bon wird gebucht …" und „Buchen"
-      `aria-busy`; Erfolg → Dialog zu, Bestätigung.
+      mit derselben Kennung; der Fehlerkasten **bleibt** stehen (R154), sein Knopf trägt
+      `aria-busy="true"`, und `document.activeElement` ist weiterhin dieser Knopf — der
+      Fokus fällt nicht auf `body`; „Buchen" trägt `aria-busy`; Erfolg → Dialog zu,
+      Bestätigung, Fokus auf „Kassieren".
   25. **Bon verwerfen mit zweiter Rückfrage:** nach „Zurück" Klick auf „Bon verwerfen" →
       `getByRole('dialog')` mit Titel „Bon verwerfen?" und Satz „Der Bon ist
       möglicherweise schon gebucht. Verwerfen heißt: nicht noch einmal erfassen.";
@@ -3208,37 +3394,43 @@ Kostet, wenn falsch: ein Zustandsfeld mehr.
       `console.warn` einmal, Sperrhinweis mit dem Satz „Die Antwort des Servers gehört
       zu einem anderen Bon.", Bon gesperrt, „Bon erneut senden" ruft mit der
       ursprünglichen Kennung.
-  31. **Sperrsatz fällt während der Rückfrage der Shell** (die Mutation d aus Aufgabe 5):
-      nicht hier messbar ohne Shell; stattdessen: nach der Antwort ist `setzeSperrsatz`
-      **nach** dem letzten Aufruf mit Satz genau einmal mit `null` gerufen worden (Reihenfolge
-      der `mock.calls`).
+  31. **Die Sperre wird genau einmal gesetzt und genau einmal gelöst.** Drehbuch: füllen,
+      „Kassieren", „Buchen", `kassiereBon` lehnt mit `NETZ` ab, „Zurück", „Bon erneut
+      senden", diesmal Erfolg. Danach ist `sperre.setzeSperrsatz.mock.calls` **genau**
+      `[[OHNE_ANTWORT_SATZ], [null]]` — der Wechsel nach `ohneAntwort` und zurück nach
+      `laeuft` lässt `gesperrt` unverändert, der Effekt läuft dazwischen nicht. Die Zahl
+      ist Teil der Zusicherung: Sie fällt sofort, wenn jemand die Wachenform aus R148 (b)
+      gegen die Ternärform tauscht (dann stünde ein zweites `[null]` da).
 - [ ] **Schritt 2: GREEN — Ergänzungen in `Kasse.tsx`.**
 
 ```tsx
 // Zustand
-const [wiederholtAusHinweis, setWiederholtAusHinweis] = useState(false)
+// Woher die laufende Wiederholung kam. Der Sperrhinweis (R149) und der
+// Fehlerkasten im Dialog (R154) halten je ihren Knopf, solange er der geklickte
+// ist — sonst faellt der Fokus auf body.
+const [wiederholtAus, setWiederholtAus] = useState<'hinweis' | 'dialog' | null>(null)
 const [verwerfenRueckfrageOffen, setVerwerfenRueckfrageOffen] = useState(false)
 
 // in verarbeiteAntwort, vor setVersuch({ status: 'ruhe' }):
 if (antwort.bonId !== auftrag.bonId) {
   // Unklar, ob gebucht: wie keine Antwort behandeln — nie eine neue Kennung.
   console.warn('Antwort mit fremder Bonkennung — der Bon bleibt gesperrt.', antwort)
-  setWiederholtAusHinweis(false)
+  setWiederholtAus(null)
   setVersuch({
     status: 'ohneAntwort', auftrag, gegebenCent,
     fehler: new AppError(FREMDE_KENNUNG_SATZ, { klasse: 'dauerhaft' }),
   })
   return
 }
-setWiederholtAusHinweis(false)
+setWiederholtAus(null)
 
 // in verarbeiteFehler, als erste Zeile nach der Wache:
-setWiederholtAusHinweis(false)
+setWiederholtAus(null)
 
 // Handler
 function beiErneutSenden() {
   if (versuch.status !== 'ohneAntwort') return
-  setWiederholtAusHinweis(!bezahlenOffen)
+  setWiederholtAus(bezahlenOffen ? 'dialog' : 'hinweis')
   starteVersuch(versuch.auftrag, versuch.gegebenCent)
 }
 
@@ -3255,7 +3447,8 @@ function beiBonVerwerfenBestaetigt() {
 }
 
 // Statusregion: der Sperrhinweis steht VOR „Der Bon wird gebucht …" (Ruling R149)
-const sperrhinweis = versuch.status === 'ohneAntwort' || (versuch.status === 'laeuft' && wiederholtAusHinweis)
+const sperrhinweis =
+  versuch.status === 'ohneAntwort' || (versuch.status === 'laeuft' && wiederholtAus === 'hinweis')
 if (sperrhinweis) {
   const laeuft = versuch.status === 'laeuft'
   // Bei fremder Kennung der Satz des Versuchs, sonst OHNE_ANTWORT_SATZ — nicht
@@ -3305,13 +3498,13 @@ if (sperrhinweis) {
   außerhalb der Funktion einmal ziehen → Fall 22 rot (gleiches Signal); (c) in
   `beiBonVerwerfenBestaetigt` `neuerBon` durch `verwerfen` ersetzen → kein Fall rot (beide
   liefern eine neue Kennung; benennen); (d) Kennungsprüfung `antwort.bonId !==
-  auftrag.bonId` entfernen → Fall 30 rot; (e) `wiederholtAusHinweis` nie setzen → Fall 22
+  auftrag.bonId` entfernen → Fall 30 rot; (e) `wiederholtAus` nie setzen → Fall 22
   rot (Statusregion zeigt „Der Bon wird gebucht …" statt des Knopfs).
 - [ ] **Schritt 4: Commit** `feat(kasse): lock the bon without an answer, resend with the
   same order, discard with a second confirmation`.
 
-**Abnahme:** elf Fälle rot→grün (26 ist begründet ausgelassen); vier Mutationen mit roter
-Zahl, eine benannt; `grep -c "Bon erneut senden" src/pages/Kasse.tsx` = 1 (der Dialog hat
+**Abnahme:** elf Fälle rot→grün (26 ist begründet ausgelassen); fünf Mutationen, davon
+vier mit roter Zahl und (c) benannt; `grep -c "Bon erneut senden" src/pages/Kasse.tsx` = 1 (der Dialog hat
 seinen eigenen in `Bezahlen.tsx`).
 
 ---
@@ -3357,8 +3550,9 @@ bleibt gesperrt, bis Daten da sind. Kostet, wenn falsch: ein Feld in der Marke.
   Kasse lädt neu.', { klasse: 'dauerhaft', code: '23503', status: 409 })`:
   32. **SK012 → Marke, Sperrgrund, Nachladen, Neubepreisung, Warnung, Kennung gleich:**
       `ladeKasse` liefert beim zweiten Aufruf `DATEN` mit Pils 300; Buchen → SK012 →
-      Dialog zu, `versuch` ruhe (Kacheln frei: Klick auf Pils fügt hinzu? — nein, erst
-      nach der Ankunft prüfen); vor der Ankunft (zweiter `ladeKasse` hängt mit `resolve`)
+      Dialog zu, `versuch` ruhe; **vor der Ankunft wird nur der Sperrgrund geprüft**, keine
+      Kachelzusicherung — dass Antippen bei gesetzter Marke weiterhin geht, misst Fall 37.
+      Vor der Ankunft (zweiter `ladeKasse` hängt mit `resolve`)
       trägt „Kassieren" `aria-disabled` mit `aria-describedby` auf „Die Preise werden neu
       geladen …" (`role="status"`); nach `resolve` zeigt die Pils-Zeile `3,00\s€`, die
       Summe `10,00\s€`, die Statusregion die Warnung mit Titel „Preise haben sich
@@ -3379,12 +3573,24 @@ bleibt gesperrt, bis Daten da sind. Kostet, wenn falsch: ein Feld in der Marke.
       gesperrt mit Sperrgrund, Klick ohne Aufruf); „Erneut versuchen" mit Daten → Warnung
       ohne Uhrzeit-Satz, „Kassieren" frei.
   37. **Verwerfen bei gesetzter Marke:** SK012, Nachladen hängt; „Verwerfen" (ungesperrt,
-      Rückfrage „Ja, verwerfen") → neuer Bon; `resolve` → **keine** Warnung, der neue Bon
-      bleibt leer, „Kassieren" ohne Sperrgrund.
+      Rückfrage „Ja, verwerfen") → neuer Bon; `resolve` mit einem **frischen** Objekt und
+      Pils 300 → **keine** Warnung, der neue Bon bleibt leer, „Kassieren" ohne Sperrgrund.
+      Dazu als eigenes `it` die Gegenprobe: derselbe Ablauf **ohne** „Verwerfen" erzeugt
+      mit derselben Auflösung sehr wohl die Warnung. Ohne sie belegt Fall 37 nur, dass
+      nichts geschah — er wäre auch grün, wenn der Ankunftseffekt nie lief.
   38. **`ueberspringen`:** „Kasse neu laden" (erster Nachlade-Aufruf hängt, `resolve1`),
-      dann Buchen → SK012 (die Seite ruft `neuLaden`, das nachgeholt wird); `resolve1`
-      mit **alten** Preisen → keine Neubepreisung, Sperrgrund steht; der nachgeholte
-      dritte Aufruf löst mit neuen Preisen → Warnung, Pils `3,00\s€`.
+      dann Buchen → SK012 (die Seite ruft `neuLaden`, das nachgeholt wird);
+      `resolve1({ ...DATEN })` mit den **alten** Preisen — ein eigenes Objekt, sonst läuft
+      der Ankunftseffekt gar nicht und der Fall wird rot gegen richtigen Code → keine
+      Neubepreisung, Sperrgrund steht; der nachgeholte dritte Aufruf löst mit
+      `{ ...DATEN, preise: NEUE_PREISE }` → Warnung, Pils `3,00\s€`.
+  38b. **Ein laufender Durchlauf zählt, nicht nur ein Nachladen** (R150, `laeuftRef`): Das
+      erste Nachladen scheitert (Ladefehler-Kasten mit „Erneut versuchen"), Klick darauf,
+      und **während** dieser Durchlauf läuft, buchen → SK012. Die Phase ist `laedt`, und
+      `laedtNach` ist dort falsch; ohne `laeuftRef` bekäme die Marke `ueberspringen` 0 und
+      würde auf die veraltete Ankunft angewandt. Zusicherung: Die erste Ankunft wird
+      übersprungen, die Warnung erscheint erst mit den neuen Preisen, und kein
+      Uhrzeit-Satz steht dabei.
   39. **SK016 → Abgleich:** zweite Daten ohne Pils in `artikel` → Pils-Zeile weg, Warnung
       „Artikel nicht mehr vorhanden" mit dem Serversatz und `„Pils 0,5 l“ gibt es nicht
       mehr und wurde aus dem Bon entfernt.`; Cola bleibt; Sperrgrund vorher „Die Artikel
@@ -3424,7 +3630,15 @@ const [zaehler, setZaehler] = useState(0)
 const [angewandt, setAngewandt] = useState(false)
 const markeRef = useRef(marke); markeRef.current = marke
 const zaehlerRef = useRef(zaehler); zaehlerRef.current = zaehler
-const laedtNachRef = useRef(zustand.laedtNach); laedtNachRef.current = zustand.laedtNach
+// NICHT laedtNach, sondern „laeuft gerade ein Durchlauf": laedtNach ist allein
+// in der Phase 'bereit' wahr (useAsync.ts, Absatz „WARUM DIE WACHE HIER SITZT").
+// Nach einem gescheiterten Nachladen und „Erneut versuchen" steht die Phase auf
+// 'laedt', ein Durchlauf ist unterwegs — und der Bon ist dort ausdruecklich
+// kassierbar. Mit laedtNach bekaeme die Marke dann ueberspringen 0, wuerde auf
+// die veraltete Ankunft angewandt, setzte angewandt auf true, und die naechste,
+// unvermeidliche Ablehnung blendete den Satz zur Geraeteuhr ein.
+const laeuftRef = useRef(false)
+laeuftRef.current = zustand.laedtNach || zustand.phase === 'laedt'
 
 function kennungswechsel() {
   setMarke(null)
@@ -3483,7 +3697,7 @@ if (fehler.code === 'SK012' || fehler.code === 'SK013' || fehler.code === 'SK021
   setMarke({
     art: 'neubepreisen',
     bonId: auftrag.bonId,
-    ueberspringen: laedtNachRef.current ? 1 : 0,
+    ueberspringen: laeuftRef.current ? 1 : 0,
     satz: fehler.code === 'SK021' ? fehler.message : PREISE_GEAENDERT_SATZ,
   })
   neuLaden()
@@ -3495,7 +3709,7 @@ if (fehler.code === 'SK016' || fehler.code === '23503' || fehler.code === '23502
   setVersuch({ status: 'ruhe' })
   setBezahlenOffen(false)
   setWarnung(null)
-  setMarke({ art: 'abgleichen', bonId: auftrag.bonId, ueberspringen: laedtNachRef.current ? 1 : 0, satz: fehler.message })
+  setMarke({ art: 'abgleichen', bonId: auftrag.bonId, ueberspringen: laeuftRef.current ? 1 : 0, satz: fehler.message })
   neuLaden()
   return
 }
@@ -3513,16 +3727,29 @@ setAngewandt(false)
   statusInhalt = <Hinweis art="warnung" dringend={false} titel={warnung.titel}>{warnung.saetze.map((s)
   => <p key={s}>{s}</p>)}</Hinweis>`. `beiAntippen` löscht die Warnung nicht (sie soll
   beim Prüfen des Bons stehen); „Buchen" (`starteVersuch`) setzt `setWarnung(null)`.
-- [ ] **Schritt 3: Mutationen messen.** (a) `bonId`-Vergleich im Effekt entfernen → Fall
-  37 rot; (b) `ueberspringen` nicht herunterzählen, sondern sofort anwenden → Fall 38 rot;
+- [ ] **Schritt 3: Mutationen messen.** (a) `kennungswechsel()` aus `beiVerwerfen`
+  streichen → Fall 37 rot (die Marke überlebt das Verwerfen, die Warnung erscheint am
+  neuen leeren Bon). **Nicht** den `bonId`-Vergleich im Effekt mutieren: Er ist hinter dem
+  Löschen der Marke konstruktiv unerreichbar und bleibt als Netz (R89) mit Kommentar.
+  (b) `ueberspringen` nicht herunterzählen, sondern sofort anwenden → Fall 38 rot;
   (c) `angewandt`-Bedingung am Zähler streichen → Fall 44 rot (Uhrzeit-Satz nach der
-  ersten Wiederholung); (d) `setZaehler(0)` im Fehlerweg 5 streichen → Fall 44 rot; (e)
-  `abgleichen` mit `angebotene` statt `daten.artikel` → Fall 41 rot; (f) `marke !== null`
-  aus `beiKassieren` streichen → Fall 36 rot.
+  ersten Wiederholung); (d) `setAngewandt(false)` im Fehlerweg 5 streichen → Fall 44 rot.
+  **Nicht** `setZaehler(0)` dort: In Fall 44 steht der Zähler ohnehin auf 0, weil die
+  erste Ablehnung wegen `angewandt === false` nicht gezählt hat — die Mutation bliebe
+  grün. Wer auch `setZaehler(0)` messen will, verlängert Fall 44 um ein zweites SK012 vor
+  dem SK014 (dann steht der Zähler auf 1 und überlebt die Ablehnung).
+  (e) `abgleichen` mit `angebotene` statt `daten.artikel` → Fall 41 rot; (f) den
+  Sperrgrund am `Bonbereich`-Aufruf fest auf `null` setzen → Fall 36 rot (der Klick
+  erreicht dann die Seite, und ohne die Sperre des Bausteins fängt ihn nur noch die Wache
+  `marke !== null` in `beiKassieren`). **Nicht** diese Wache selbst mutieren: Der
+  Bon-Bereich sperrt „Kassieren" schon über `kassierenSperrgrund`, der Klick käme nie an —
+  sie ist das Netz dahinter und bleibt mit Kommentar stehen.
 - [ ] **Schritt 4: Commit** `feat(kasse): reprice or reconcile the bon after the server's
   veto, with the reload marker`.
 
-**Abnahme:** 13 Fälle rot→grün; sechs Mutationen mit roter Zahl; die Fehlerwege stehen in
+**Abnahme:** 15 Fälle rot→grün (13 plus die Gegenprobe zu 37 und Fall 38b); sechs
+Mutationen mit roter Zahl — die drei unmessbaren sind ersetzt, nicht behauptet; die
+Fehlerwege stehen in
 `verarbeiteFehler` in der Reihenfolge 1, 2/4, 3, 5; `npm run typecheck && npm run lint
 && npm test` grün (Aufgabe 12 fasst kein `src/` an).
 
@@ -3629,7 +3856,11 @@ leer; `grep -c "Version 1.0" …` = 1; die Änderungsnotiz nennt F-10, F-11, F-1
   coverage/coverage-final.json` ≥ 1 — die Schwelle greift nur, wenn die Datei erfasst ist.
 - [ ] **Greps, alle leer:** `toISOString` außerhalb `src/lib/datetime.ts` und Tests;
   `type="number"` unter `src/`; `disabled=` an einem `Knopf` unter `src/kasse/` und
-  `src/pages/Kasse.tsx` außer „Zurück" in `Bezahlen.tsx`; `aria-label` an einer Kachel;
+  `src/pages/Kasse.tsx` — der Ausdruck ist
+  `grep -rn "disabled=" src/kasse src/pages/Kasse.tsx | grep -v "aria-disabled"`, und
+  erlaubt sind genau drei Zeilen: das `Ganzzahlfeld` in `Bonbereich.tsx`, das `Geldfeld`
+  und der Knopf „Zurück" in `Bezahlen.tsx`; `aria-label=` an einer **Kachel** in
+  `src/kasse/Kacheln.tsx` (die Zeilenknöpfe des Bon-Bereichs tragen es zu Recht);
   `from '../data\|from '../pages\|from '../auth` unter `src/kasse/`; `supabase.` außerhalb
   `src/lib/supabase.ts`, `src/data/`, `src/auth/`, `src/App.tsx`; Farbwerte
   (`#[0-9a-f]{3,6}|oklch|rgb\(`) unter `src/kasse/` und `src/pages/Kasse.tsx`;
