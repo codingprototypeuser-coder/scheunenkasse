@@ -82,10 +82,10 @@ export function leseGanzzahl(text: string): number | null {
  *
  * EINER fuer alle vier Felder — Gebindegroesse, Mindest- und Zielbestand in
  * der Artikelmaske, Sortierung in der Kategorienmaske —, nach dem Muster des
- * Geldsatzes ("Bitte einen Betrag wie 3,50 eingeben.", Artikel.tsx). Ein
- * Beispiel statt einer Regel: "12" sagt in drei Zeichen, was gemeint ist,
- * waehrend "ganzzahlig ohne Exponentialschreibweise" am Tresen niemandem
- * hilft.
+ * Geldsatzes ("Bitte einen Betrag wie 3,50 eingeben.",
+ * src/components/geldwert.ts). Ein Beispiel statt einer Regel: "12" sagt in
+ * drei Zeichen, was gemeint ist, waehrend "ganzzahlig ohne
+ * Exponentialschreibweise" am Tresen niemandem hilft.
  *
  * Er steht HIER und nicht in einer der beiden Masken, damit es ihn nur einmal
  * gibt; dass eine Datei in src/lib einen Bildschirmsatz traegt, ist im Haus
