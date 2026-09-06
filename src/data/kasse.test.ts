@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
-import type { Auftrag } from '../kasse/typen'
+import type { Auftrag, Standardpreisliste } from '../kasse/typen'
 import { kassiereBon, ladeKasse, ladeKassenartikel } from './kasse'
 import { ladeVerkaufspreise } from './artikel'
 import { ladeStandardpreisliste } from './preisliste'
@@ -301,6 +301,31 @@ describe('ladeKassenartikel', () => {
   })
 })
 
+/**
+ * Ein Versprechen, das erst auf Zuruf ablehnt — so bestimmt der Test die
+ * REIHENFOLGE der Ablehnungen selbst, statt sie dem Zufall der Microtasks zu
+ * ueberlassen.
+ *
+ * Der zweite Zweig auf DASSELBE Versprechen nimmt Node die unbehandelte
+ * Ablehnung ab, ohne dem Aufrufer etwas wegzunehmen: `versprechen` lehnt
+ * weiter ab. Ohne ihn meldete eine Fassung von ladeKasse, die einen Leser gar
+ * nicht erst startet, zusaetzlich eine unhandled rejection — und die rote
+ * Zeile, auf die es ankommt, ginge im Rauschen unter.
+ */
+function ablehnungAufZuruf<T>(fehler: unknown): {
+  versprechen: Promise<T>
+  ablehnen: () => void
+} {
+  let ablehnen!: () => void
+  const versprechen = new Promise<T>((_, reject) => {
+    ablehnen = () => {
+      reject(fehler)
+    }
+  })
+  void versprechen.catch(() => undefined)
+  return { versprechen, ablehnen }
+}
+
 describe('ladeKasse', () => {
   it('buendelt Artikel, Verkaufspreise und Standardliste in einem Zug', async () => {
     const preise = new Map([['a-pils', 350]])
@@ -344,6 +369,39 @@ describe('ladeKasse', () => {
     // Eine zweite Runde durch zuAppError ersetzte den Satz durch den
     // Ersatztext der Klasse (Ruling R25).
     await expect(ladeKasse(client)).rejects.toBe(fehler)
+  })
+
+  it('laesst bei zwei scheiternden Lesern den ZUERST abgelehnten gewinnen, nicht den zuerst gestarteten', async () => {
+    // DER WETTLAUF ALS WETTLAUF. Die drei Leser laufen NEBENEINANDER
+    // (Promise.all): Wer zuerst ablehnt, gewinnt. Liefen sie nacheinander,
+    // gewaenne immer der erste Leser — aus „der erste Fehler gewinnt“
+    // (Ruling R141) wuerde „ladeKassenartikel gewinnt immer“, und die Kasse
+    // braeuchte am Tresen drei Roundtrips statt einem.
+    //
+    // Deshalb scheitern hier ZWEI Leser, und ihre Versprechen werden von Hand
+    // in UMGEKEHRTER Reihenfolge abgelehnt: die Preisliste zuerst, obwohl sie
+    // als letzte gestartet wird. Nebeneinander gewinnt damit der
+    // Preislisten-Fehler, nacheinander der Preis-Fehler. Genau daran — und an
+    // nichts sonst — trennen sich die beiden Fassungen.
+    const preisFehler = new AppError('Die Preise konnten nicht geladen werden.', {
+      klasse: 'dauerhaft',
+    })
+    const preislisteFehler = new AppError('Die Preisliste konnte nicht geladen werden.', {
+      klasse: 'dauerhaft',
+    })
+    const preise = ablehnungAufZuruf<Map<string, number>>(preisFehler)
+    const preisliste = ablehnungAufZuruf<Standardpreisliste>(preislisteFehler)
+    vi.mocked(ladeVerkaufspreise).mockReturnValue(preise.versprechen)
+    vi.mocked(ladeStandardpreisliste).mockReturnValue(preisliste.versprechen)
+    const { client } = fakeClient({ data: [ZEILE], error: null, status: 200 })
+
+    const lauf = ladeKasse(client)
+
+    // Der spaeter gestartete Leser lehnt zuerst ab.
+    preisliste.ablehnen()
+    preise.ablehnen()
+
+    await expect(lauf).rejects.toBe(preislisteFehler)
   })
 })
 
@@ -428,18 +486,33 @@ describe('kassiereBon', () => {
     })
   })
 
-  it('uebersetzt 23503 in den Satz zum geloeschten Artikel und behaelt Code und Klasse', async () => {
+  it('uebersetzt 23503 in den Satz zum geloeschten Artikel und behaelt Klasse, Code und Status', async () => {
     const { client } = fakeClient({
       data: null,
       error: { message: 'insert or update on table "bon_position" violates foreign key', code: '23503' },
       status: 409,
     })
 
-    await expect(kassiereBon(client, AUFTRAG, OHNE_LIMIT)).rejects.toMatchObject({
-      message: 'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
-      code: '23503',
-      klasse: 'dauerhaft',
-    })
+    const fehler = await kassiereBon(client, AUFTRAG, OHNE_LIMIT).catch((f: unknown) => f)
+
+    // toBeInstanceOf statt toMatchObject, und zwar zuerst: Die KLASSE traegt
+    // hier die Wirkung. Nur an einem AppError schliesst zuAppError beim
+    // zweiten Durchlauf kurz (Ruling R25, errors.ts) — useAsync ruft ohne
+    // Status, ein blosses Objektliteral wuerde neu klassifiziert und dieser
+    // Satz durch „Der Vorgang wurde vom Server abgelehnt.“ ersetzt. Muster
+    // wie in bestand.test.ts.
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
+    )
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+    // code und status bleiben erhalten — verzweigt wird ueber den Code, nicht
+    // ueber den Text, und ohne Status verloere der Fehler seinen Traeger.
+    expect((fehler as AppError).code).toBe('23503')
+    expect((fehler as AppError).status).toBe(409)
+    // Der technische Text geht nicht verloren, er wandert nur aus der Anzeige
+    // in `ursache` (Muster fehlerMitSatz).
+    expect((fehler as AppError).ursache).toMatch(/violates foreign key/)
   })
 
   it('uebersetzt 23502 in denselben Satz — der Ein-Positionen-Bon ohne Artikel', async () => {
@@ -449,11 +522,16 @@ describe('kassiereBon', () => {
       status: 409,
     })
 
-    await expect(kassiereBon(client, AUFTRAG, OHNE_LIMIT)).rejects.toMatchObject({
-      message: 'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
-      code: '23502',
-      klasse: 'dauerhaft',
-    })
+    const fehler = await kassiereBon(client, AUFTRAG, OHNE_LIMIT).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
+    )
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+    expect((fehler as AppError).code).toBe('23502')
+    expect((fehler as AppError).status).toBe(409)
+    expect((fehler as AppError).ursache).toMatch(/violates not-null constraint/)
   })
 
   it('laesst einen SK-Code unveraendert durch', async () => {
