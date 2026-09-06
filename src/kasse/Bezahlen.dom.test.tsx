@@ -1,0 +1,291 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import { AppError } from '../lib/errors'
+import { Bezahlen } from './Bezahlen'
+import type { Auftrag } from './typen'
+
+/**
+ * Geprueft wird der Baustein, nicht die Seite: `versuch` kommt als Prop herein
+ * (Entwurf, „Architektur“). Die Saetze des Entwurfs stehen hier als LITERALE
+ * und nicht als Import aus saetze.ts — ein Test, der die Konstante importiert,
+ * prueft nur, dass sie sich selbst gleicht.
+ *
+ * NIE ueber die ROLLE abfragen, immer ueber den TEXT: Dieser Dialog haelt zwei
+ * Elemente mit role="status" („Es fehlen …“ und der Buchungssatz) und zwei mit
+ * role="alert" (der Fehlerkasten des `Hinweis`, dessen `dringend` bei
+ * art="fehler" von selbst greift, und der Satz unter dem Geldfeld). Eine
+ * Rollenabfrage ohne Namen waere hier mehrdeutig. Zuerst den Text suchen, dann
+ * am gefundenen Element die Rolle nachlesen.
+ *
+ * Die Betraege werden mit `\s` verglichen: `formatCent` setzt vor das
+ * Eurozeichen U+202F, kein gewoehnliches Leerzeichen.
+ */
+
+const AUFTRAG: Auftrag = {
+  bonId: '11111111-1111-4111-8111-111111111111',
+  positionen: [{ artikelId: 'a-pils', menge: 2 }],
+  kassiertAm: '2026-09-06T15:00:00.000Z',
+  preislisteId: 'p-standard',
+  erwarteteSummeCent: 850,
+}
+
+const NETZFEHLER = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+  klasse: 'netz',
+})
+
+/** Der echte Wortlaut von SK014 aus 20260903100000_rpc_kassieren.sql. */
+const LEERER_BON = new AppError('Der Bon enthält keine Positionen.', {
+  klasse: 'dauerhaft',
+  code: 'SK014',
+})
+
+const LAEUFT = { status: 'laeuft', auftrag: AUFTRAG, gegebenCent: null } as const
+const OHNE_ANTWORT = {
+  status: 'ohneAntwort',
+  auftrag: AUFTRAG,
+  gegebenCent: null,
+  fehler: NETZFEHLER,
+} as const
+
+type BezahlenProps = ComponentProps<typeof Bezahlen>
+
+/**
+ * Props als Teilmenge statt als Stellungsparameter (Abweichung vom Plan, im
+ * Bericht begruendet): Drei Faelle rendern denselben Baum mit EINEM anderen
+ * Prop neu — Fall 7b `wiederholtImDialog`, Fall 9 `offen`, Fall 6 `versuch`.
+ * Zwei getrennte `render()` in einem Fall gingen nicht, weil `cleanup` erst
+ * nach dem Fall laeuft und die naechste Abfrage dann zwei Baeume faende.
+ */
+function baue(props: Partial<BezahlenProps> = {}) {
+  const onBuchen = vi.fn()
+  const onErneutSenden = vi.fn()
+  const onZurueck = vi.fn()
+
+  const markup = (weitere: Partial<BezahlenProps> = {}) => (
+    <Bezahlen
+      offen
+      summeCent={850}
+      versuch={{ status: 'ruhe' }}
+      wiederholtImDialog={false}
+      onBuchen={onBuchen}
+      onErneutSenden={onErneutSenden}
+      onZurueck={onZurueck}
+      {...props}
+      {...weitere}
+    />
+  )
+
+  return { ...render(markup()), markup, onBuchen, onErneutSenden, onZurueck }
+}
+
+function knopf(name: string | RegExp): HTMLButtonElement {
+  return screen.getByRole('button', { name }) as HTMLButtonElement
+}
+
+function feld(): HTMLInputElement {
+  return screen.getByLabelText('Gegeben') as HTMLInputElement
+}
+
+function formular(): HTMLFormElement {
+  const gefunden = screen.getByRole('dialog').querySelector('form')
+  if (gefunden === null) throw new Error('Kein Formular im Dialog gefunden')
+  return gefunden
+}
+
+describe('Bezahlen', () => {
+  it('zeigt fuenf Vorschlaege und uebernimmt einen samt Rueckgeld', () => {
+    baue()
+
+    // gegebenVorschlaege(850) = [850, 900, 1000, 2000, 5000].
+    for (const muster of [/8,50\s€/, /9,00\s€/, /10,00\s€/, /20,00\s€/, /50,00\s€/]) {
+      expect(knopf(muster)).toBeDefined()
+    }
+
+    fireEvent.click(knopf(/10,00\s€/))
+
+    // centAlsDezimal und nicht formatCent: Das Feld muss parsbar bleiben.
+    expect(feld().value).toBe('10,00')
+    expect(screen.getByText('Rückgeld').textContent).toMatch(/^Rückgeld\s1,50\s€$/)
+  })
+
+  it('bucht mit leerem Feld ohne gegebenen Betrag', () => {
+    const { onBuchen } = baue()
+
+    fireEvent.click(knopf('Buchen'))
+
+    expect(onBuchen).toHaveBeenCalledTimes(1)
+    expect(onBuchen).toHaveBeenCalledWith(null)
+  })
+
+  it('liest den getippten Betrag beim Absenden, nicht erst beim Verlassen', () => {
+    const { onBuchen } = baue()
+
+    // Ohne blur: Enter im Feld bucht, bevor das Feld verlassen wird.
+    fireEvent.change(feld(), { target: { value: '10,00' } })
+    fireEvent.click(knopf('Buchen'))
+
+    expect(onBuchen).toHaveBeenCalledTimes(1)
+    expect(onBuchen).toHaveBeenCalledWith(1000)
+  })
+
+  it('sperrt Buchen, solange der gegebene Betrag nicht reicht', () => {
+    const { onBuchen } = baue()
+
+    fireEvent.change(feld(), { target: { value: '5,00' } })
+
+    const buchen = knopf('Buchen')
+    expect(buchen.getAttribute('aria-disabled')).toBe('true')
+
+    const grundId = buchen.getAttribute('aria-describedby')
+    expect(grundId).not.toBeNull()
+    const grund = document.getElementById(grundId ?? '')
+    expect(grund?.getAttribute('role')).toBe('status')
+    expect(grund?.textContent).toMatch(/^Es fehlen\s3,50\s€$/)
+
+    expect(screen.queryByText('Rückgeld')).toBeNull()
+
+    fireEvent.click(buchen)
+    expect(onBuchen).not.toHaveBeenCalled()
+
+    // Die zweite Wache: aria-disabled allein verhindert kein Absenden per
+    // Enter, also traegt auch onSubmit dieselbe Bedingung.
+    fireEvent.submit(formular())
+    expect(onBuchen).not.toHaveBeenCalled()
+  })
+
+  it('meldet unlesbare und negative Eingaben, statt sie zu buchen', () => {
+    const { onBuchen } = baue()
+
+    fireEvent.change(feld(), { target: { value: 'drei' } })
+    fireEvent.click(knopf('Buchen'))
+    expect(screen.getByText('Bitte einen Betrag wie 3,50 eingeben.').getAttribute('role')).toBe('alert')
+    expect(onBuchen).not.toHaveBeenCalled()
+
+    // Ein negativer Betrag ist lesbar im Sinne von parseEuroZuCent und
+    // trotzdem keine gueltige Eingabe.
+    fireEvent.change(feld(), { target: { value: '-1' } })
+    fireEvent.click(knopf('Buchen'))
+    expect(screen.getByText('Bitte einen Betrag wie 3,50 eingeben.').getAttribute('role')).toBe('alert')
+    expect(onBuchen).not.toHaveBeenCalled()
+  })
+
+  it('friert den Dialog ein, waehrend die Buchung laeuft', () => {
+    const { onBuchen, markup, rerender } = baue({ versuch: LAEUFT })
+
+    expect(feld().disabled).toBe(true)
+    expect(knopf('Zurück').disabled).toBe(true)
+
+    const buchen = knopf('Buchen')
+    expect(buchen.getAttribute('aria-busy')).toBe('true')
+
+    // Vorschlaege: aria-disabled mit Wache statt disabled — sie behalten nach
+    // ihrer eigenen Handlung den Fokus.
+    const vorschlag = knopf(/10,00\s€/)
+    expect(vorschlag.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(vorschlag)
+    expect(feld().value).toBe('')
+
+    expect(screen.getByText('Der Bon wird gebucht …').getAttribute('role')).toBe('status')
+
+    fireEvent.click(buchen)
+    expect(onBuchen).not.toHaveBeenCalled()
+
+    // aria-busy erst „an“, dann „aus“: Nach dem Lauf steht das Attribut GAR
+    // NICHT mehr im Baum, nicht als aria-busy="false".
+    rerender(markup({ versuch: { status: 'ruhe' } }))
+    expect(knopf('Buchen').getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('zeigt bei ausbleibender Antwort genau einen Wiederholungsknopf', () => {
+    const { onErneutSenden, onZurueck } = baue({ versuch: OHNE_ANTWORT })
+
+    expect(screen.getByText('Keine Antwort vom Server')).toBeDefined()
+    expect(
+      screen.getByText(
+        'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts doppelt gebucht.',
+      ),
+    ).toBeDefined()
+
+    // Genau einer: Zwei gleich beschriftete Knoepfe waeren am Tresen die
+    // Frage, welcher jetzt gilt.
+    const erneut = screen.getAllByRole('button', { name: 'Bon erneut senden' })
+    expect(erneut).toHaveLength(1)
+    fireEvent.click(erneut[0] as HTMLElement)
+    expect(onErneutSenden).toHaveBeenCalledTimes(1)
+
+    // Der Auftrag ist eingefroren: Enter darf keinen neuen erzeugen.
+    expect(knopf('Buchen').getAttribute('aria-disabled')).toBe('true')
+    expect(feld().disabled).toBe(true)
+
+    const zurueck = knopf('Zurück')
+    expect(zurueck.disabled).toBe(false)
+    fireEvent.click(zurueck)
+    expect(onZurueck).toHaveBeenCalledTimes(1)
+  })
+
+  it('laesst den Wiederholungskasten stehen, wenn die Wiederholung von hier kam', () => {
+    // Ruling R154: Ohne das verschwaende genau der Knopf, den die Bedienerin
+    // eben gedrueckt hat, aus dem offenen modalen Dialog.
+    const { onErneutSenden, markup, rerender } = baue({
+      versuch: LAEUFT,
+      wiederholtImDialog: true,
+    })
+
+    expect(screen.getByText('Keine Antwort vom Server')).toBeDefined()
+    const erneut = knopf('Bon erneut senden')
+    expect(erneut.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(erneut)
+    expect(onErneutSenden).not.toHaveBeenCalled()
+
+    // Kam die Wiederholung NICHT von hier, gehoert der Kasten waehrend des
+    // Laufs weg — dort steht der Fokus nicht auf ihm.
+    rerender(markup({ wiederholtImDialog: false }))
+    expect(screen.queryByText('Keine Antwort vom Server')).toBeNull()
+  })
+
+  it('zeigt eine Ablehnung und laesst Buchen frei', () => {
+    const { onBuchen } = baue({ versuch: { status: 'abgelehnt', fehler: LEERER_BON } })
+
+    expect(screen.getByText('Buchung abgelehnt')).toBeDefined()
+    expect(screen.getByText('Der Bon enthält keine Positionen.')).toBeDefined()
+
+    // Abgelehnt heisst entschieden: Der naechste Versuch ist erlaubt.
+    const buchen = knopf('Buchen')
+    expect(buchen.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(buchen)
+    expect(onBuchen).toHaveBeenCalledWith(null)
+  })
+
+  it('leert das Feld bei jedem Oeffnen', () => {
+    const { markup, rerender } = baue()
+
+    fireEvent.change(feld(), { target: { value: '5,00' } })
+    expect(feld().value).toBe('5,00')
+
+    rerender(markup({ offen: false }))
+    rerender(markup({ offen: true }))
+
+    expect(feld().value).toBe('')
+  })
+
+  it('schickt das Formular ohne die Pruefblase des Browsers ab', () => {
+    baue()
+
+    expect(formular().hasAttribute('novalidate')).toBe(true)
+  })
+
+  it('traegt an allen Schaltflaechen die Klasse fuer das Kassen-Beruehrungsziel', () => {
+    // Zugesichert wird die KLASSE am Element, nicht die Hoehe am Geraet: jsdom
+    // rechnet kein Layout. Dass `min-h-touch-kasse` das feste `min-h-touch` des
+    // Knopfes schlaegt, entscheidet die Reihenfolge im erzeugten CSS und ist
+    // hier nicht messbar.
+    baue()
+
+    const vorschlag = knopf(/10,00\s€/)
+    expect(vorschlag.className).toContain('min-h-touch-kasse')
+    expect(vorschlag.className).toContain('touch-manipulation')
+    expect(knopf('Zurück').className).toContain('min-h-touch-kasse')
+    expect(knopf('Buchen').className).toContain('min-h-touch-kasse')
+  })
+})

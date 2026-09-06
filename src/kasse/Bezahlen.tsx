@@ -1,0 +1,191 @@
+import { useEffect, useId, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Betrag } from '../components/Betrag'
+import { Dialog } from '../components/Dialog'
+import { Geldfeld } from '../components/Geldfeld'
+import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
+import { Hinweis } from '../components/Hinweis'
+import { Knopf } from '../components/Knopf'
+import { centAlsDezimal, gegebenVorschlaege, rueckgeldCent } from '../lib/money'
+import { ABGELEHNT_TITEL, BUCHT_SATZ, OHNE_ANTWORT_SATZ, OHNE_ANTWORT_TITEL } from './saetze'
+import type { Versuch } from './typen'
+
+/**
+ * Der Bestaetigungsschritt (F-12, Entscheidung „Bestaetigungsschritt mit
+ * Gegeben und Rueckgeld“): erst „Buchen“ schickt den Bon. Gegeben und
+ * Rueckgeld werden NICHT gespeichert — sie sind die Hilfe aus F-12 und stehen
+ * nur in der Bestaetigung der Seite.
+ *
+ * Der Versuch lebt in der SEITE; dieser Dialog zeigt ihn nur an. Ein Erfolg,
+ * der eintrifft, nachdem der Browser den Dialog wider das Veto geschlossen
+ * hat (Close-Watcher, Ruling R30), wird trotzdem verarbeitet — deshalb haengt
+ * nichts Entscheidendes an diesem Baustein.
+ *
+ * GELESEN WIRD BEIM ABSENDEN (leseGeldfeld), nicht erst beim Verlassen: Enter
+ * im Feld bucht vor dem blur. Die Wache steht am Knopf UND am onSubmit —
+ * aria-disabled allein verhindert kein Absenden per Enter (Ruling R147).
+ */
+export function Bezahlen({
+  offen,
+  summeCent,
+  versuch,
+  wiederholtImDialog,
+  onBuchen,
+  onErneutSenden,
+  onZurueck,
+}: {
+  offen: boolean
+  summeCent: number
+  versuch: Versuch
+  /**
+   * Ob die laufende Wiederholung von HIER angestossen wurde. Die Seite setzt
+   * es (Ruling R154); der Dialog entscheidet daran nur, ob der Fehlerkasten
+   * mit seinem Knopf waehrend `laeuft` stehen bleibt.
+   */
+  wiederholtImDialog: boolean
+  onBuchen: (gegebenCent: number | null) => void
+  onErneutSenden: () => void
+  onZurueck: () => void
+}) {
+  const [gegebenText, setGegebenText] = useState('')
+  const [gegebenFehler, setGegebenFehler] = useState<string | null>(null)
+  const sperrgrundId = useId()
+
+  // Bei jedem Oeffnen leer beginnen: der Betrag des letzten Bons hat im
+  // naechsten nichts zu suchen.
+  useEffect(() => {
+    if (offen) {
+      setGegebenText('')
+      setGegebenFehler(null)
+    }
+  }, [offen])
+
+  const laeuft = versuch.status === 'laeuft'
+  const ohneAntwort = versuch.status === 'ohneAntwort'
+  const gesperrt = laeuft || ohneAntwort
+
+  const gelesen = leseGeldfeld(gegebenText)
+  const gegebenCent = gelesen.ok ? gelesen.cent : null
+  const fehltCent =
+    gegebenCent !== null && gegebenCent >= 0 && gegebenCent < summeCent ? summeCent - gegebenCent : 0
+  const rueckgeld =
+    gegebenCent !== null && gegebenCent >= summeCent ? rueckgeldCent(gegebenCent, summeCent) : null
+  const buchenGesperrt = gesperrt || fehltCent > 0
+
+  function absenden(ereignis: FormEvent<HTMLFormElement>) {
+    ereignis.preventDefault()
+    // Dieselbe Wache wie am Knopf: Enter im Feld schickt das Formular ab.
+    if (buchenGesperrt) return
+    const jetzt = leseGeldfeld(gegebenText)
+    if (!jetzt.ok || (jetzt.cent !== null && jetzt.cent < 0)) {
+      setGegebenFehler(GELD_SATZ)
+      return
+    }
+    onBuchen(jetzt.cent)
+  }
+
+  return (
+    <Dialog offen={offen} titel="Bezahlen" schliessbar={!laeuft} onSchliessen={onZurueck}>
+      <form noValidate onSubmit={absenden} className="flex flex-col gap-4">
+        <p className="text-bon font-semibold">
+          Summe <Betrag cent={summeCent} />
+        </p>
+
+        <div className="flex flex-wrap gap-2">
+          {gegebenVorschlaege(summeCent).map((vorschlag) => (
+            <Knopf
+              key={vorschlag}
+              type="button"
+              aria-disabled={gesperrt || undefined}
+              className="min-h-touch-kasse touch-manipulation"
+              onClick={() => {
+                if (gesperrt) return
+                // centAlsDezimal, nicht formatCent: das Feld muss parsbar bleiben.
+                setGegebenText(centAlsDezimal(vorschlag))
+                setGegebenFehler(null)
+              }}
+            >
+              <Betrag cent={vorschlag} />
+            </Knopf>
+          ))}
+        </div>
+
+        <Geldfeld
+          beschriftung="Gegeben"
+          wert={gegebenText}
+          fehler={gegebenFehler}
+          onWert={setGegebenText}
+          onFehler={setGegebenFehler}
+          disabled={gesperrt}
+        />
+
+        {rueckgeld !== null && (
+          <p className="text-bon">
+            Rückgeld <Betrag cent={rueckgeld} />
+          </p>
+        )}
+
+        {fehltCent > 0 && (
+          <p id={sperrgrundId} role="status" className="text-sm text-gefahr">
+            Es fehlen <Betrag cent={fehltCent} />
+          </p>
+        )}
+
+        {laeuft && (
+          <p role="status" className="text-text-schwach">
+            {BUCHT_SATZ}
+          </p>
+        )}
+
+        {/* RULING R154: auch waehrend `laeuft`, wenn die Wiederholung von HIER
+            kam — sonst verschwindet der eben gedrueckte Knopf aus dem modalen
+            Dialog und der Fokus faellt auf body. */}
+        {(ohneAntwort || (laeuft && wiederholtImDialog)) && (
+          <Hinweis
+            art="fehler"
+            titel={OHNE_ANTWORT_TITEL}
+            aktionen={
+              <Knopf
+                type="button"
+                aria-busy={laeuft || undefined}
+                onClick={() => {
+                  if (laeuft) return
+                  onErneutSenden()
+                }}
+              >
+                Bon erneut senden
+              </Knopf>
+            }
+          >
+            <p>{OHNE_ANTWORT_SATZ}</p>
+          </Hinweis>
+        )}
+
+        {versuch.status === 'abgelehnt' && (
+          <Hinweis art="fehler" titel={ABGELEHNT_TITEL}>
+            <p>{versuch.fehler.message}</p>
+          </Hinweis>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
+              traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
+              „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
+          <Knopf type="button" disabled={laeuft} className="min-h-touch-kasse" onClick={onZurueck}>
+            Zurück
+          </Knopf>
+          <Knopf
+            type="submit"
+            betonung="haupt"
+            aria-busy={laeuft || undefined}
+            aria-disabled={buchenGesperrt || undefined}
+            aria-describedby={fehltCent > 0 ? sperrgrundId : undefined}
+            className="min-h-touch-kasse flex-1"
+          >
+            Buchen
+          </Knopf>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
