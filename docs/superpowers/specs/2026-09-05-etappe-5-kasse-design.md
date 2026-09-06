@@ -64,7 +64,7 @@ Die Punkte, die der Startprompt ausdrücklich verlangt, mit der Stelle im Entwur
 - **„Artikel verschwunden"** (R60, rohes `23503`): Fehlerweg 3 — eigener Satz in
   `data/kasse.ts`, Nachladen, Positionen des fehlenden Artikels fallen mit Satz heraus.
 - **Mengenfelder als `<Ganzzahlfeld>`** (R99/R122): das Mengenfeld im Bon-Bereich, Leser
-  `leseMenge` in `Bonbereich.tsx` (Trim, `leseGanzzahl`, Grenze 1 bis 999) mit einem neuen
+  `leseMenge` in `src/kasse/menge.ts` (Trim, `leseGanzzahl`, Grenze 1 bis 999) mit einem neuen
   Satz `ganzzahlBereichSatz(von, bis)` in `src/lib/ganzzahl.ts` neben `ganzzahlAbSatz`; das
   Formular des Bezahlen-Dialogs mit `noValidate`.
 - **Nachladen ohne Abbau** (R61/R85/R127/R130): Abschnitt „Nachladen". **R100 hat an der
@@ -361,7 +361,8 @@ Der Reducer kennt **keine Sperre und keinen Versuch** — beides ist Zustand der
 | `src/kasse/Bezahlen.tsx` | Der Dialog mit Summe, Gegeben-Vorschlägen, Geldfeld, Rückgeld, „Buchen" und im Fehlerfall dem Fehlerkasten mit „Bon erneut senden". |
 | `src/pages/Kasse.tsx` | Die Seite: `useAsync` über `ladeKasse`, `useReducer` über den Bon, der Versuch mit seinen Übergängen und Fehlerwegen, die Marke für den Abgleich nach der Ankunft, die Bestätigung, der Leerzustand, die Navigationssperre. |
 | `src/components/Navigationssperre.tsx` | Ein Kontext mit `sperrsatz: string \| null` und `setzeSperrsatz`, den `App.tsx` bereitstellt: Die Kasse setzt ihn, solange ein Versuch läuft oder ohne Antwort ist; die `Shell` liest ihn an jedem Navigationspunkt und am Knopf „Abmelden" und fragt mit dem Satz zurück, statt zu wechseln. |
-| `src/components/Geldfeld.tsx` | Das Geldfeld aus `Artikel.tsx`, herausgezogen, weil es zwei Aufrufer hat: exportiert `Geldfeld` (Props wie heute samt `children`, dazu ein optionales `disabled` wie `Ganzzahlfeld`), `leseGeldfeld`, `Geldwert` und `GELD_SATZ`; `Artikel.tsx` importiert alle vier und verliert die lokalen Fassungen. |
+| `src/components/geldwert.ts` | Der Leser des Geldfelds, herausgezogen aus `Artikel.tsx`, weil er zwei Aufrufer hat: `Geldwert`, `leseGeldfeld`, `GELD_SATZ`. Eine eigene Datei neben der Komponente, weil `react(only-export-components)` sonst warnt (R153) und weil ein Name, der sich nur in der Schreibung unterscheidet, auf macOS nicht auflösbar wäre (R155). |
+| `src/components/Geldfeld.tsx` | Nur die Komponente (Props wie heute samt `children`, dazu ein optionales `disabled` wie `Ganzzahlfeld`). `Artikel.tsx` und `Bezahlen.tsx` importieren aus beiden Dateien. |
 | `src/components/Knopf.tsx` | Props werden `ComponentProps<'button'>`, damit `<Knopf ref>` typt (eine Zeile). |
 | `src/lib/ganzzahl.ts` | bekommt `ganzzahlBereichSatz(von, bis)` → „Bitte eine ganze Zahl von 1 bis 999 eingeben." |
 | `src/lib/datetime.ts` | bekommt `geraetezeitJetzt()`, Kopfkommentar nachgezogen. |
@@ -481,8 +482,9 @@ Record<string, string | null>` je `artikelId` als lokalen Zustand (den ersten ke
 Zählmaske als `eingaben`; der zweite ist neu, weil `Ganzzahlfeld` je Feld einen Satz
 braucht). Ein nicht angefasstes Feld zeigt `String(position.menge)`. Der Mengenleser
 `leseMenge(text): number | null` (Trim, `leseGanzzahl`, Grenze 1 bis 999) und `pruefe` leben
-in `Bonbereich.tsx`; die Seite kennt nur `onMengeSetzen(artikelId, menge)`. Beim Tippen
-wird der Text übernommen und, sobald er lesbar und im Bereich ist, sofort
+in `src/kasse/menge.ts` neben dem Bon-Bereich (R153: eine Datei, die eine Komponente
+exportiert, exportiert sonst nichts); die Seite kennt nur `onMengeSetzen(artikelId, menge)`.
+Beim Tippen wird der Text übernommen und, sobald er lesbar und im Bereich ist, sofort
 `onMengeSetzen` gerufen. Beim Verlassen prüft `pruefe`: unlesbar → `GANZZAHL_SATZ`, lesbar
 außerhalb 1 bis 999 oder leer → der Bereichssatz; der Rohtext bleibt stehen, die Menge im
 Bon bleibt, wie sie war. „−", „+" und „Entfernen" löschen den Eintrag der Zeile; Einträge
@@ -666,7 +668,7 @@ Preisen gibt es nicht.
    `neuLaden()`. Nach der Ankunft `neubepreisen(bon, daten.preise, daten.preisliste.id)`,
    `ersetzen`, Positionen ohne Preis fallen heraus. Warnung über dem Bon, Titel „Preise
    haben sich geändert", Satz „Die Preise haben sich geändert, während der Bon offen war.
-   Bitte den Bon prüfen und erneut kassieren.", dazu je entfernter Position „„Pils 0,33 l"
+   Bitte den Bon prüfen und erneut kassieren.", dazu je entfernter Position „„Pils 0,33 l“
    hat keinen Preis mehr und wurde entfernt." Kennung bleibt, nichts war gebucht.
    **Bekannte Grenze der nachgehenden Geräteuhr:** Die Preiskarte kennt den jüngsten
    Stand, der Server bepreist zum Verkaufszeitpunkt; geht die Uhr nach und hat sich ein
@@ -679,7 +681,7 @@ Preisen gibt es nicht.
 3. **Artikel verschwunden** (SK016, `23503`, `23502` — R60). `ruhe`, Dialog zu, Marke
    `abgleichen`, `neuLaden()`; nach der Ankunft `abgleichen(bon, alle Kennungen aus
    daten.artikel)`, `ersetzen`, die entfernten Positionen als Warnung, Titel „Artikel
-   nicht mehr vorhanden", je Position „„Pils 0,33 l" gibt es nicht mehr und wurde aus dem
+   nicht mehr vorhanden", je Position „„Pils 0,33 l“ gibt es nicht mehr und wurde aus dem
    Bon entfernt." Ein nur deaktivierter Artikel bleibt im Bon. Kennung bleibt.
 4. **Kein Preis** (SK021). Wie 2, mit dem Satz des Servers; die Position fällt heraus,
    wenn die Preiskarte keinen Preis mehr kennt, sonst greift die Grenze aus 2.
@@ -913,3 +915,38 @@ des ersten Versuchs (belegt die Idempotenz vom Client aus). Das Testdatum liegt 
   genügt am Tresen.
 - **Stilrichtung** — die Tokens bleiben Platzhalter, bis der Nutzer die Richtung wählt.
 - **Festschreiben des offenen Bons** — Etappe 7 entscheidet, zusammen mit dem Puffer.
+
+## Nachtrag aus der Umsetzung (07.09.2026)
+
+Die Umsetzung ist an fünf Stellen über diesen Entwurf hinausgegangen. Sie stehen hier,
+weil eine Abweichung nachgezogen und nicht stillschweigend gebaut wird (CLAUDE.md). Die
+ersten drei nennt Ruling R151, die letzten beiden sind in Aufgabe 10 entschieden worden
+und betreffen Stellen, die der Entwurf gar nicht regelt.
+
+1. **`Bonbereich` bekommt das Prop `kassierenSperrgrund`** (R151). Der Entwurf beschreibt
+   die Sperre von „Kassieren“ ohne dieses Prop. Grund: Der Bon-Bereich macht daraus
+   `kassierenGesperrt`, zeigt den Satz und hängt ihn per `aria-describedby` an
+   „Kassieren“ — der Knopf bleibt damit im Baum und sagt seinen Zustand an (R84/R87),
+   statt zu verschwinden.
+2. **Der Sperrhinweis bleibt während einer Wiederholung stehen** (R149). Läuft die
+   Wiederholung aus dem Sperrhinweis, trägt sein Knopf `aria-busy` und hat Vorrang vor
+   „Der Bon wird gebucht …“. Grund: Der geklickte Knopf muss im Baum bleiben und den
+   Zustand ansagen (R84/R87); ersetzte ihn der Satz, verlöre der Fokus seinen Anker.
+3. **Die Marke `nachAnkunft` trägt den ersten Satz der späteren Warnung** (R150). Der
+   Entwurf lässt offen, wo dieser Satz entsteht; die Begründung steht in R150.
+4. **Der Sperrhinweis steht auch, wenn der Browser den Dialog wider das Veto schließt**
+   (Aufgabe 10, ohne eigene Ruling-Nummer). Die Seite prüft `wiederholtAus !== null`,
+   nicht nur `'hinweis'`. Grund, gemessen: Schließt ein Close-Watcher (R30) den
+   Bezahlen-Dialog, während eine **von dort** gestartete Wiederholung läuft, bliebe die
+   Seite sonst ohne jeden Knopf stehen — gegen die Zusage dieses Entwurfs, dass in jedem
+   Zustand genau ein „Bon erneut senden“ im Baum steht. Bei offenem Dialog erscheint der
+   Kasten zusätzlich in der Statusregion, ohne Knöpfe, wie im Zustand „keine Antwort“.
+5. **Bei einer Antwort mit fremder Bonkennung zeigt auch der Dialog den eigenen Satz**
+   (Aufgabe 10, ohne eigene Ruling-Nummer). Der Entwurf nennt für diesen Fall nur
+   `console.warn` und den Übergang; welchen Satz der Fehlerkasten **im Dialog** trägt,
+   sagt er nicht. Gebaut ist: derselbe Satz wie im Sperrhinweis. Grund: „es kam keine
+   Antwort“ wäre dort sachlich falsch, denn eine kam — nur zu einem anderen Bon.
+
+Mit dieser Etappe steht `spezifikation_scheunenkasse.md` auf **v1.0**: Die oben unter
+„Spezifikation v1.0“ aufgeführten Änderungen an F-10, F-11, F-12, F-13, F-15, an der
+`kategorie`-Zeile des Datenmodells und an 7.3 sind dort eingetragen, samt Änderungsnotiz.
