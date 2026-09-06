@@ -6,7 +6,7 @@ import { NavigationssperreProvider } from './components/Navigationssperre'
 import { Shell } from './components/Shell'
 import { supabase } from './lib/supabase'
 import { Login } from './pages/Login'
-import { Start } from './pages/Start'
+import { Kasse } from './pages/Kasse'
 import { Bestand } from './pages/Bestand'
 import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
@@ -15,9 +15,9 @@ import { Lieferanten } from './pages/verwaltung/Lieferanten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
 
 /**
- * Etappe 4 — Stammdaten, Bestand und Zaehlung.
+ * Etappe 5 — die Kasse ist die Startseite.
  *
- * Zum Aufbau der Routen, weil drei Entscheidungen darin nicht offensichtlich
+ * Zum Aufbau der Routen, weil vier Entscheidungen darin nicht offensichtlich
  * sind:
  *
  * 1. Die Auffangroute '*' liegt INNERHALB von RequireAuth. Dadurch landet ein
@@ -33,6 +33,10 @@ import { Zaehlung } from './pages/verwaltung/Zaehlung'
  *    Bequemlichkeit und keine Grenze — durchgesetzt wird der Zugriff von RLS
  *    und den Guards in der Datenbank. RequireRolle sorgt nur dafuer, dass
  *    niemand auf eine Maske stoesst, die ihm ohnehin nichts erlaubt.
+ *
+ * 4. Die Kasse haengt unter <Shell breit /> (eigene Scrollflaechen), alle
+ *    anderen Seiten unter <Shell />; der NavigationssperreProvider liegt
+ *    innerhalb des Routers, weil die Shell in der Rueckfrage navigiert.
  *
  * DIESE DATEI ist die einzige oberhalb von src/data/ und src/auth/, die
  * `supabase` importiert (Ruling R17). Die Seiten bekommen den Client als
@@ -57,8 +61,11 @@ export default function App() {
             <Route path="/anmelden" element={<Login />} />
 
             <Route element={<RequireAuth />}>
+              <Route element={<Shell breit />}>
+                <Route path="/" element={<Kasse client={supabase} />} />
+              </Route>
+
               <Route element={<Shell />}>
-                <Route path="/" element={<Start />} />
                 <Route path="/bestand" element={<Bestand client={supabase} />} />
 
                 <Route element={<RequireRolle mindestens="verwalter" />}>
