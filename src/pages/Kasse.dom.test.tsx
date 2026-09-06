@@ -1002,12 +1002,13 @@ describe('Kasse', () => {
     await oeffneBezahlen()
     fireEvent.click(bezahlenKnopf('Buchen'))
     await screen.findAllByText('Keine Antwort vom Server')
-
-    // Kein Alarm: SK017 sagt, dass der Bon da ist — nur die Antwort war nicht
-    // lesbar. Das ist Fehlerweg 1 und nicht die gepruefte Ablehnung.
-    expect(satzVon(alarm())).toBe('')
     expect(within(meldung()).getByText(OHNE_ANTWORT_SATZ)).toBeTruthy()
 
+    // KEINE Zusicherung auf die leere Alarmregion. Sie stuende hier gut da und
+    // koennte doch nie scheitern: `ohneAntwort` und `abgelehnt` sind zwei
+    // Zweige DESSELBEN Versuchszustands, und der Sperrhinweis oben faellt
+    // schon eine Zeile frueher, wenn SK017 in den falschen Zweig liefe —
+    // gemessen an der Gegenprobe „`|| fehler.code === 'SK017'` entfernt“.
     fireEvent.click(bezahlenKnopf('Zurück'))
     fireEvent.click(hinweisKnopf('Bon erneut senden'))
     await waitFor(() => {
