@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import { SessionProvider } from './auth/SessionProvider'
 import { RequireAuth } from './auth/RequireAuth'
 import { RequireRolle } from './auth/RequireRolle'
+import { NavigationssperreProvider } from './components/Navigationssperre'
 import { Shell } from './components/Shell'
 import { supabase } from './lib/supabase'
 import { Login } from './pages/Login'
@@ -49,28 +50,32 @@ export default function App() {
   return (
     <SessionProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/anmelden" element={<Login />} />
+        {/* INNERHALB des BrowserRouter: Die Shell benutzt in der Rueckfrage
+            vor dem Verlassen einer gesperrten Kasse useNavigate. */}
+        <NavigationssperreProvider>
+          <Routes>
+            <Route path="/anmelden" element={<Login />} />
 
-          <Route element={<RequireAuth />}>
-            <Route element={<Shell />}>
-              <Route path="/" element={<Start />} />
-              <Route path="/bestand" element={<Bestand client={supabase} />} />
+            <Route element={<RequireAuth />}>
+              <Route element={<Shell />}>
+                <Route path="/" element={<Start />} />
+                <Route path="/bestand" element={<Bestand client={supabase} />} />
 
-              <Route element={<RequireRolle mindestens="verwalter" />}>
-                <Route path="/verwaltung/artikel" element={<Artikel client={supabase} />} />
-                <Route path="/verwaltung/kategorien" element={<Kategorien client={supabase} />} />
-                <Route
-                  path="/verwaltung/lieferanten"
-                  element={<Lieferanten client={supabase} />}
-                />
-                <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
+                <Route element={<RequireRolle mindestens="verwalter" />}>
+                  <Route path="/verwaltung/artikel" element={<Artikel client={supabase} />} />
+                  <Route path="/verwaltung/kategorien" element={<Kategorien client={supabase} />} />
+                  <Route
+                    path="/verwaltung/lieferanten"
+                    element={<Lieferanten client={supabase} />}
+                  />
+                  <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
+                </Route>
+
+                <Route path="*" element={<NichtGefunden />} />
               </Route>
-
-              <Route path="*" element={<NichtGefunden />} />
             </Route>
-          </Route>
-        </Routes>
+          </Routes>
+        </NavigationssperreProvider>
       </BrowserRouter>
     </SessionProvider>
   )

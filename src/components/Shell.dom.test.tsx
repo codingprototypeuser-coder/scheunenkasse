@@ -1,20 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Shell } from './Shell'
-import { Start } from '../pages/Start'
+import { NavigationssperreKontext } from './navigationssperreKontext'
 import { NichtGefunden } from '../pages/NichtGefunden'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
-import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
+import type { NutzerProfil } from '../data/nutzerProfil'
 
 /**
  * Diese Datei schliesst eine Luecke, die keine Pruefstufe bemerkt haette:
- * Shell, Start und NichtGefunden haengen unterhalb von RequireAuth, und der
+ * Shell und NichtGefunden haengen unterhalb von RequireAuth, und der
  * Rauchtest meldet sich ausdruecklich nie an — Playwright kann sie also nie
  * sehen. Ohne diese Tests haette ein Umbau der Kopfzeile den Abmeldeknopf
  * entfernen koennen, an dem F-04 haengt, und alle Stufen waeren gruen
  * geblieben.
+ *
+ * Die Seiten unter der Shell sind hier PLATZHALTER (<p>Startseite</p>,
+ * <p>Bestandsseite</p>) und keine echten Komponenten. Damit prueft diese
+ * Datei den Rahmen und nicht den Inhalt — und Etappe 5 kann die
+ * Platzhalter-Startseite loeschen, ohne sie anzufassen.
  */
 
 const ANNA: NutzerProfil = {
@@ -24,7 +29,19 @@ const ANNA: NutzerProfil = {
   aktiv: true,
 }
 
-function baue(profil: NutzerProfil | null, pfad = '/') {
+/**
+ * Der Satz, den die Kasse setzt, solange ein Buchungsversuch ohne Antwort
+ * ist. Hier bewusst als Literal und nicht aus saetze.ts: Die Shell kennt den
+ * Wortlaut nicht, sie reicht ihn durch.
+ */
+const SPERRSATZ = 'Der Bon wurde abgeschickt …'
+
+function baue(
+  profil: NutzerProfil | null,
+  pfad = '/',
+  sperrsatz: string | null = null,
+  breit = false,
+) {
   const sitzung: Sitzung = {
     phase: 'bereit',
     profil,
@@ -35,20 +52,34 @@ function baue(profil: NutzerProfil | null, pfad = '/') {
     profilNeuLaden: vi.fn(),
   }
 
-  render(
-    <SitzungKontext.Provider value={sitzung}>
-      <MemoryRouter initialEntries={[pfad]}>
-        <Routes>
-          <Route element={<Shell />}>
-            <Route path="/" element={<Start />} />
-            <Route path="*" element={<NichtGefunden />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </SitzungKontext.Provider>,
+  const baum = (satz: string | null) => (
+    <NavigationssperreKontext.Provider value={{ sperrsatz: satz, setzeSperrsatz: vi.fn() }}>
+      <SitzungKontext.Provider value={sitzung}>
+        <MemoryRouter initialEntries={[pfad]}>
+          <Routes>
+            <Route element={<Shell breit={breit} />}>
+              <Route path="/" element={<p>Startseite</p>} />
+              <Route path="/bestand" element={<p>Bestandsseite</p>} />
+              <Route path="*" element={<NichtGefunden />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </SitzungKontext.Provider>
+    </NavigationssperreKontext.Provider>
   )
 
-  return sitzung
+  const ergebnis = render(baum(sperrsatz))
+
+  return {
+    sitzung,
+    container: ergebnis.container,
+    // Ein zweites render() gaebe eine FRISCHE Shell mit ziel === null und
+    // waere auch ohne den Effekt aus Ruling R152 gruen. Nur rerender haelt
+    // den Zustand der Shell fest und laesst allein den Sperrsatz wechseln.
+    neuRendern: (satz: string | null) => {
+      ergebnis.rerender(baum(satz))
+    },
+  }
 }
 
 /**
@@ -93,6 +124,27 @@ describe('Navigation der Shell', () => {
     expect(sichtbareVerwaltungspunkte()).toEqual([])
   })
 
+  // Die Kasse ist ab Etappe 5 die Startseite und steht deshalb fuer JEDE
+  // Rolle an erster Stelle — auch fuer die, die sonst nur "Bestand" sieht.
+  it('fuehrt die Kasse als ersten Punkt, vor dem Bestand', () => {
+    baue({ ...ANNA, rolle: 'benutzer' })
+
+    const beschriftungen = screen.getAllByRole('link').map((punkt) => punkt.textContent)
+    expect(beschriftungen.slice(0, 2)).toEqual(['Kasse', 'Bestand'])
+    expect(screen.getByRole('link', { name: 'Kasse' }).getAttribute('href')).toBe('/')
+  })
+
+  // Das `end` am Wurzelpfad: Ohne es waere "Kasse" auf jeder Seite die
+  // aktuelle, weil jeder Pfad mit "/" beginnt.
+  it('markiert auf dem Bestand nur den Bestand als aktuelle Seite', () => {
+    baue(ANNA, '/bestand')
+
+    expect(screen.getByRole('link', { name: 'Bestand' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+    expect(screen.getByRole('link', { name: 'Kasse' }).getAttribute('aria-current')).toBeNull()
+  })
+
   it('fuehrt die Punkte auf ihre Routen', () => {
     baue(ANNA)
 
@@ -111,20 +163,20 @@ describe('Navigation der Shell', () => {
     )
   })
 
-  // Die Falle, die den bestehenden Test unten still rot machen wuerde: Drei
-  // Zusicherungen greifen `getAllByRole('heading', { level: 2 })[0]` als die
-  // Ueberschrift der SEITE. Eine Navigationsueberschrift vor dem <Outlet />
-  // waere dort die erste.
+  // Eine Navigationsueberschrift vor dem <Outlet /> waere fuer jede Abfrage
+  // nach "der ersten Ueberschrift der Seite" die falsche. Die
+  // Platzhalterseite hier traegt selbst keine — es darf also GAR KEINE
+  // Ueberschrift der Ebene 2 im Baum stehen.
   it('setzt keine Ueberschrift vor die Seite', () => {
     baue(ANNA)
 
-    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toMatch(/Anna/)
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
   })
 })
 
 describe('Shell', () => {
   it('bietet das Abmelden an — daran haengt F-04', () => {
-    const sitzung = baue(ANNA)
+    const { sitzung } = baue(ANNA)
 
     screen.getByRole('button', { name: 'Abmelden' }).click()
 
@@ -138,33 +190,88 @@ describe('Shell', () => {
   })
 })
 
-describe('Start', () => {
-  it('zeigt Anzeigename und Rolle in Klartext', () => {
+describe('Breites Layout', () => {
+  it('nimmt dem Hauptbereich mit breit die Breitengrenze und gibt ihm min-h-0', () => {
+    const breiter = baue(ANNA, '/', null, true)
+    const schmaler = baue(ANNA)
+
+    const breitesHaupt = breiter.container.querySelector('main')?.className ?? ''
+    const schmalesHaupt = schmaler.container.querySelector('main')?.className ?? ''
+
+    expect(breitesHaupt).not.toMatch(/max-w-3xl/)
+    expect(breitesHaupt).toMatch(/min-h-0/)
+    expect(schmalesHaupt).toMatch(/max-w-3xl/)
+  })
+})
+
+describe('Rueckfrage vor dem Verlassen der Kasse', () => {
+  it('fragt zurueck, statt den Punkt zu wechseln', () => {
+    baue(ANNA, '/', SPERRSATZ)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Kasse verlassen?')
+    expect(screen.getByText(SPERRSATZ)).toBeDefined()
+    expect(screen.getByText('Startseite')).toBeDefined()
+    expect(screen.queryByText('Bestandsseite')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auf der Kasse bleiben' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Startseite')).toBeDefined()
+  })
+
+  it('wechselt nach Trotzdem verlassen doch', async () => {
+    baue(ANNA, '/', SPERRSATZ)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem verlassen' }))
+
+    expect(await screen.findByText('Bestandsseite')).toBeDefined()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('fragt auch vor dem Abmelden zurueck', () => {
+    const { sitzung } = baue(ANNA, '/', SPERRSATZ)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }))
+
+    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(sitzung.abmelden).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem verlassen' }))
+
+    expect(sitzung.abmelden).toHaveBeenCalled()
+  })
+
+  it('wechselt ohne Sperrsatz sofort und ohne Rueckfrage', async () => {
     baue(ANNA)
 
-    // getAllByRole, weil Hinweis ebenfalls ein h2 rendert; die Ueberschrift
-    // der Seite ist die erste.
-    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toMatch(/Anna/)
-    expect(screen.getByText(/Rolle:/).textContent).toMatch(/Verwalter/)
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    expect(await screen.findByText('Bestandsseite')).toBeDefined()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('bleibt ein vollstaendiger Satz, wenn das Profil fehlt', () => {
-    // 'bereit' ohne Profil kann der Provider nicht erzeugen — die Komponente
-    // muss trotzdem lesbar bleiben. "Angemeldet als" ohne Namen ist ein
-    // abgebrochener Satz, und eine leere Flaeche ist laut CLAUDE.md ein Fehler.
-    baue(null)
+  // Ruling R152: Faellt der Sperrsatz, WAEHREND die Rueckfrage steht, muss
+  // auch das gemerkte Ziel fallen. Sonst spraenge der Dialog beim naechsten
+  // Buchungsversuch ohne jeden Klick wieder auf — mitten in den naechsten Bon
+  // und dem Bezahlen-Dialog vor die Nase.
+  it('bleibt nicht scharf, wenn der Sperrsatz waehrend der Rueckfrage faellt', () => {
+    const { neuRendern } = baue(ANNA, '/', SPERRSATZ)
 
-    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).not.toMatch(/als\s*$/)
-  })
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+    expect(screen.getByRole('dialog')).toBeDefined()
 
-  it('laesst das Rollenfeld auch bei einer unbekannten Rolle nicht leer', () => {
-    // Migrationen gehen dem Deploy voraus. Fuehrt Etappe 13 eine vierte Rolle
-    // ein, liest ein hochgestufter Nutzer die Startseite, bevor das Frontend
-    // den Wert kennt — und saehe "Rolle:" ohne Angabe dahinter.
-    baue({ ...ANNA, rolle: 'kassenpruefer' as Rolle })
+    // Die Antwort des Servers kam: Die Rueckfrage hat keinen Gegenstand mehr.
+    neuRendern(null)
+    expect(screen.queryByRole('dialog')).toBeNull()
 
-    const zeile = screen.getByText(/Rolle:/).textContent ?? ''
-    expect(zeile.replace(/Rolle:\s*/, '')).not.toBe('')
+    // Der naechste Buchungsversuch setzt den Sperrsatz neu.
+    neuRendern(SPERRSATZ)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Startseite')).toBeDefined()
   })
 })
 

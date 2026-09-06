@@ -1,7 +1,11 @@
-import { NavLink, Outlet } from 'react-router'
+import { useEffect, useState } from 'react'
+import type { MouseEvent } from 'react'
+import { NavLink, Outlet, useNavigate } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
+import { Dialog } from './Dialog'
 import { Knopf } from './Knopf'
+import { useNavigationssperre } from './navigationssperreKontext'
 
 /**
  * Rahmen der angemeldeten Anwendung: Kopfzeile mit Namen und Abmelden,
@@ -14,7 +18,7 @@ import { Knopf } from './Knopf'
  * Die Navigation traegt KEINE eigene Ueberschrift. `<nav aria-label>` benennt
  * den Bereich fuer Screenreader ohne sichtbares Element, und ein <h2> vor dem
  * <Outlet /> waere fuer jede Abfrage nach "der ersten Ueberschrift der Seite"
- * die falsche — Shell.dom.test.tsx greift an drei Stellen genau so zu.
+ * die falsche — Shell.dom.test.tsx greift genau so zu.
  *
  * Die Rollenfrage stellt hatMindestensRolle aus src/auth/rollen.ts, nicht ein
  * eigenes `rolle === 'verwalter' || rolle === 'admin'`: Das waere eine zweite
@@ -24,10 +28,32 @@ import { Knopf } from './Knopf'
  * Diese Sichtbarkeit ist Bequemlichkeit und keine Grenze. Wer die Adresse von
  * Hand eingibt, trifft auf RequireRolle, und wer die REST-Schnittstelle
  * direkt anspricht, auf RLS.
+ *
+ * DIE NAVIGATIONSSPERRE (Etappe 5). Laeuft in der Kasse ein Buchungsversuch
+ * oder ist einer ohne Antwort, kann der Bon serverseitig gebucht sein; ein
+ * Wechsel zu "Bestand" oder ein Abmelden verloere die Kennung und damit die
+ * einzige Moeglichkeit, gefahrlos zu wiederholen. Deshalb fragt die Shell an
+ * jedem Navigationspunkt und am Abmelden zurueck, solange ein Sperrsatz
+ * steht.
+ *
+ * - Warum ein Kontext und kein useBlocker: useBlocker verlangt einen
+ *   Data-Router, und App.tsx bleibt bewusst beim BrowserRouter.
+ * - Warum preventDefault genuegt: react-router prueft in seinem eigenen
+ *   Klickhandler `event.defaultPrevented`, bevor es navigiert, und ruft den
+ *   uebergebenen onClick davor auf. Ein Veto reicht also aus; ein
+ *   nachtraegliches Zuruecknavigieren waere ein zweiter Eintrag in der
+ *   Verlaufsliste.
+ * - Warum der Dialog am Sperrsatz haengt und nicht nur am Ziel: Kommt die
+ *   Antwort des Servers, WAEHREND die Rueckfrage steht, hat die Rueckfrage
+ *   keinen Gegenstand mehr. Sie geht dann zu (Bedingung unten) und das
+ *   gemerkte Ziel faellt (Effekt unten, Ruling R152).
  */
 
-/** Was jede angemeldete Rolle sieht. */
-const ALLE_PUNKTE = [{ zu: '/bestand', text: 'Bestand' }]
+/** Was jede angemeldete Rolle sieht. "Kasse" zuerst: Sie ist die Startseite (Etappe 5). */
+const ALLE_PUNKTE = [
+  { zu: '/', text: 'Kasse' },
+  { zu: '/bestand', text: 'Bestand' },
+]
 
 /** Was erst ab Verwalter erscheint. */
 const VERWALTUNGSPUNKTE = [
@@ -37,13 +63,57 @@ const VERWALTUNGSPUNKTE = [
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
 ]
 
-export function Shell() {
+const KASSE_VERLASSEN_TITEL = 'Kasse verlassen?'
+
+/** Wohin die Rueckfrage fuehren wuerde: ein Pfad oder das Abmelden. */
+type Ziel = { art: 'pfad'; zu: string } | { art: 'abmelden' }
+
+export function Shell({ breit = false }: { breit?: boolean }) {
   const { profil, abmelden } = useSession()
+  const { sperrsatz } = useNavigationssperre()
+  const navigate = useNavigate()
+  const [ziel, setZiel] = useState<Ziel | null>(null)
   const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')
   const punkte = darfVerwalten ? [...ALLE_PUNKTE, ...VERWALTUNGSPUNKTE] : ALLE_PUNKTE
 
+  // RULING R144: Steht ein Sperrsatz, wechselt kein Punkt und meldet sich
+  // niemand ab, ohne dass die Rueckfrage bejaht wurde.
+  function beiPunkt(ereignis: MouseEvent<HTMLAnchorElement>, zu: string) {
+    if (sperrsatz === null) return
+    ereignis.preventDefault()
+    setZiel({ art: 'pfad', zu })
+  }
+
+  function beiAbmelden() {
+    if (sperrsatz !== null) {
+      setZiel({ art: 'abmelden' })
+      return
+    }
+    void abmelden()
+  }
+
+  // RULING R152: Faellt der Sperrsatz, WAEHREND die Rueckfrage steht (die
+  // Antwort des Servers kam), verschwindet der Dialog — aber `ziel` bliebe
+  // stehen. Dialog.tsx meldet beim Schliessen durch die Elternkomponente
+  // NICHTS zurueck (seine Aufraeumfunktion haengt beide Hoerer ab, BEVOR sie
+  // close() ruft, Ruling R14), `onSchliessen` laeuft also nie. Beim naechsten
+  // Buchungsversuch setzte die Kasse den Sperrsatz erneut — und die Rueckfrage
+  // spraenge ohne jeden Klick wieder auf, mitten in den naechsten Bon.
+  useEffect(() => {
+    if (sperrsatz !== null) return
+    setZiel(null)
+  }, [sperrsatz])
+
+  function trotzdemVerlassen() {
+    const gewaehlt = ziel
+    setZiel(null)
+    if (gewaehlt === null) return
+    if (gewaehlt.art === 'abmelden') void abmelden()
+    else void navigate(gewaehlt.zu)
+  }
+
   return (
-    <div className="flex min-h-full flex-col">
+    <div className={`flex flex-col ${breit ? 'h-full' : 'min-h-full'}`}>
       <header className="flex items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3">
         <h1 className="text-lg font-semibold tracking-tight">Scheunenkasse</h1>
         <div className="flex items-center gap-3">
@@ -52,7 +122,7 @@ export function Shell() {
           <span className="hidden text-sm text-text-schwach sm:inline">
             {profil?.anzeigename ?? ''}
           </span>
-          <Knopf onClick={() => void abmelden()}>Abmelden</Knopf>
+          <Knopf onClick={beiAbmelden}>Abmelden</Knopf>
         </div>
       </header>
 
@@ -64,6 +134,12 @@ export function Shell() {
           <NavLink
             key={punkt.zu}
             to={punkt.zu}
+            // `end` nur am Wurzelpfad: Ohne das waere "Kasse" die aktuelle
+            // Seite, sobald ein Pfad mit "/" beginnt — also immer.
+            end={punkt.zu === '/'}
+            onClick={(ereignis) => {
+              beiPunkt(ereignis, punkt.zu)
+            }}
             // aria-current setzt NavLink selbst; die Klasse macht denselben
             // Zustand sichtbar, weil Farbe allein am Tresen nicht reicht.
             className={({ isActive }) =>
@@ -77,9 +153,35 @@ export function Shell() {
         ))}
       </nav>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 p-4">
+      {/* `breit` (Etappe 5): die Kasse braucht eigene Scrollflaechen — kein
+          Innenabstand, keine Breitenbegrenzung, und die min-h-0-Kette, damit
+          flex-1 die Hoehe wirklich begrenzt statt sie zu vererben. */}
+      <main className={breit ? 'flex min-h-0 flex-1 flex-col' : 'mx-auto w-full max-w-3xl flex-1 p-4'}>
         <Outlet />
       </main>
+
+      {/* Nur solange der Sperrsatz steht: Faellt er waehrend der Rueckfrage
+          (die Antwort kam), hat sie keinen Gegenstand mehr und geht zu. */}
+      <Dialog
+        offen={ziel !== null && sperrsatz !== null}
+        titel={KASSE_VERLASSEN_TITEL}
+        onSchliessen={() => {
+          setZiel(null)
+        }}
+      >
+        <p>{sperrsatz}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Knopf
+            betonung="haupt"
+            onClick={() => {
+              setZiel(null)
+            }}
+          >
+            Auf der Kasse bleiben
+          </Knopf>
+          <Knopf onClick={trotzdemVerlassen}>Trotzdem verlassen</Knopf>
+        </div>
+      </Dialog>
     </div>
   )
 }
