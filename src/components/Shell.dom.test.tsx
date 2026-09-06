@@ -74,7 +74,7 @@ function baue(
     sitzung,
     container: ergebnis.container,
     // Ein zweites render() gaebe eine FRISCHE Shell mit ziel === null und
-    // waere auch ohne den Effekt aus Ruling R152 gruen. Nur rerender haelt
+    // waere auch ohne die Anpassung aus Ruling R152 gruen. Nur rerender haelt
     // den Zustand der Shell fest und laesst allein den Sperrsatz wechseln.
     neuRendern: (satz: string | null) => {
       ergebnis.rerender(baum(satz))
@@ -125,7 +125,7 @@ describe('Navigation der Shell', () => {
   })
 
   // Die Kasse ist ab Etappe 5 die Startseite und steht deshalb fuer JEDE
-  // Rolle an erster Stelle — auch fuer die, die sonst nur "Bestand" sieht.
+  // Rolle an erster Stelle — auch fuer die, die sonst nur „Bestand“ sieht.
   it('fuehrt die Kasse als ersten Punkt, vor dem Bestand', () => {
     baue({ ...ANNA, rolle: 'benutzer' })
 
@@ -134,8 +134,11 @@ describe('Navigation der Shell', () => {
     expect(screen.getByRole('link', { name: 'Kasse' }).getAttribute('href')).toBe('/')
   })
 
-  // Das `end` am Wurzelpfad: Ohne es waere "Kasse" auf jeder Seite die
-  // aktuelle, weil jeder Pfad mit "/" beginnt.
+  // Was diesen Fall traegt, ist NICHT das `end` am Wurzelpfad: react-router
+  // 8.3.1 verlangt im Zweig ohne `end` zusaetzlich eine Pfadgrenze hinter
+  // dem Ziel, und `/bestand` faellt daran ohnehin durch — ohne `end` bliebe
+  // der Fall gruen (gemessen, Mutation (a)). Rot macht ihn (a′): der
+  // Kassenpunkt auf `/bestand` gesetzt.
   it('markiert auf dem Bestand nur den Bestand als aktuelle Seite', () => {
     baue(ANNA, '/bestand')
 
@@ -164,7 +167,7 @@ describe('Navigation der Shell', () => {
   })
 
   // Eine Navigationsueberschrift vor dem <Outlet /> waere fuer jede Abfrage
-  // nach "der ersten Ueberschrift der Seite" die falsche. Die
+  // nach „der ersten Ueberschrift der Seite“ die falsche. Die
   // Platzhalterseite hier traegt selbst keine — es darf also GAR KEINE
   // Ueberschrift der Ebene 2 im Baum stehen.
   it('setzt keine Ueberschrift vor die Seite', () => {
@@ -201,6 +204,21 @@ describe('Breites Layout', () => {
     expect(breitesHaupt).not.toMatch(/max-w-3xl/)
     expect(breitesHaupt).toMatch(/min-h-0/)
     expect(schmalesHaupt).toMatch(/max-w-3xl/)
+  })
+
+  // Die Hoehenkette endet nicht am <main>: `min-h-0` dort begrenzt nur etwas,
+  // wenn schon der aeussere Rahmen eine Hoehe hat. Mit `breit` ist das
+  // `h-full` (die Kasse fuellt genau das Fenster und scrollt in ihren eigenen
+  // Flaechen), ohne `breit` `min-h-full` (die Seite darf laenger werden).
+  // Ohne diesen Fall waere die Kette nur an ihrem Ende zugesichert.
+  it('setzt am aeusseren Rahmen mit breit h-full und ohne breit min-h-full', () => {
+    const breiter = baue(ANNA, '/', null, true)
+    const schmaler = baue(ANNA)
+
+    // firstElementChild ist der aeussere <div> der Shell. Die Wortgrenzen um
+    // `h-full` sind noetig: `\b` griffe auch mitten in `min-h-full`.
+    expect(breiter.container.firstElementChild?.className ?? '').toMatch(/(^|\s)h-full(\s|$)/)
+    expect(schmaler.container.firstElementChild?.className ?? '').toMatch(/min-h-full/)
   })
 })
 

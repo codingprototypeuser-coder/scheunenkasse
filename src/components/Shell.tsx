@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
@@ -31,7 +31,7 @@ import { useNavigationssperre } from './navigationssperreKontext'
  *
  * DIE NAVIGATIONSSPERRE (Etappe 5). Laeuft in der Kasse ein Buchungsversuch
  * oder ist einer ohne Antwort, kann der Bon serverseitig gebucht sein; ein
- * Wechsel zu "Bestand" oder ein Abmelden verloere die Kennung und damit die
+ * Wechsel zu „Bestand“ oder ein Abmelden verloere die Kennung und damit die
  * einzige Moeglichkeit, gefahrlos zu wiederholen. Deshalb fragt die Shell an
  * jedem Navigationspunkt und am Abmelden zurueck, solange ein Sperrsatz
  * steht.
@@ -43,13 +43,13 @@ import { useNavigationssperre } from './navigationssperreKontext'
  *   uebergebenen onClick davor auf. Ein Veto reicht also aus; ein
  *   nachtraegliches Zuruecknavigieren waere ein zweiter Eintrag in der
  *   Verlaufsliste.
- * - Warum der Dialog am Sperrsatz haengt und nicht nur am Ziel: Kommt die
- *   Antwort des Servers, WAEHREND die Rueckfrage steht, hat die Rueckfrage
- *   keinen Gegenstand mehr. Sie geht dann zu (Bedingung unten) und das
- *   gemerkte Ziel faellt (Effekt unten, Ruling R152).
+ * - Warum das gemerkte Ziel am Sperrsatz haengt: Kommt die Antwort des
+ *   Servers, WAEHREND die Rueckfrage steht, hat die Rueckfrage keinen
+ *   Gegenstand mehr. Das Ziel faellt dann noch beim Rendern (Anpassung
+ *   unten, Ruling R152), und damit geht der Dialog zu.
  */
 
-/** Was jede angemeldete Rolle sieht. "Kasse" zuerst: Sie ist die Startseite (Etappe 5). */
+/** Was jede angemeldete Rolle sieht. „Kasse“ zuerst: Sie ist die Startseite (Etappe 5). */
 const ALLE_PUNKTE = [
   { zu: '/', text: 'Kasse' },
   { zu: '/bestand', text: 'Bestand' },
@@ -99,10 +99,15 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   // close() ruft, Ruling R14), `onSchliessen` laeuft also nie. Beim naechsten
   // Buchungsversuch setzte die Kasse den Sperrsatz erneut — und die Rueckfrage
   // spraenge ohne jeden Klick wieder auf, mitten in den naechsten Bon.
-  useEffect(() => {
-    if (sperrsatz !== null) return
-    setZiel(null)
-  }, [sperrsatz])
+  //
+  // Angepasst BEIM RENDERN und nicht in einem Effekt: React nennt das
+  // „adjusting state when props change“ und faehrt es noch vor dem Malen zu
+  // Ende, waehrend ein Effekt erst ein zweites Rendern anstiesse (Regel
+  // react(set-state-in-effect)). Dasselbe Muster und dieselbe Begruendung
+  // stehen in src/pages/verwaltung/Artikel.tsx. Schleifenfrei ist es, weil
+  // `ziel` nach dem Setzen null IST — beim zweiten Durchlauf greift die
+  // Bedingung nicht mehr.
+  if (sperrsatz === null && ziel !== null) setZiel(null)
 
   function trotzdemVerlassen() {
     const gewaehlt = ziel
@@ -134,8 +139,17 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           <NavLink
             key={punkt.zu}
             to={punkt.zu}
-            // `end` nur am Wurzelpfad: Ohne das waere "Kasse" die aktuelle
-            // Seite, sobald ein Pfad mit "/" beginnt — also immer.
+            // `end` nur am Wurzelpfad — hier ABSICHT, nicht Wirkung:
+            // react-router 8.3.1 verlangt im Zweig ohne `end` zusaetzlich,
+            // dass hinter dem Ziel eine Pfadgrenze steht
+            // (`endSlashPosition`, gemessen in
+            // node_modules/react-router/dist/development/lib/dom/lib.js).
+            // Fuer das Ziel `/` ist das Zeichen 1 des Standorts gemeint, und
+            // in `/bestand` steht dort ein `b` — „Kasse“ waere also auch
+            // ohne `end` nicht auf jeder Seite aktiv. Gesetzt bleibt es, weil
+            // es korrekt per Konstruktion ist und traegt, sobald ein Punkt
+            // ein echtes Praefix eines anderen ist (`/verwaltung` vor
+            // `/verwaltung/artikel`) oder die Kasse vom Wurzelpfad wegzieht.
             end={punkt.zu === '/'}
             onClick={(ereignis) => {
               beiPunkt(ereignis, punkt.zu)
@@ -160,8 +174,13 @@ export function Shell({ breit = false }: { breit?: boolean }) {
         <Outlet />
       </main>
 
-      {/* Nur solange der Sperrsatz steht: Faellt er waehrend der Rueckfrage
-          (die Antwort kam), hat sie keinen Gegenstand mehr und geht zu. */}
+      {/* Die Sperrsatz-Bedingung ist Guertel neben Hosentraeger. Seit die
+          R152-Anpassung oben beim Rendern laeuft, verwirft React den
+          Durchlauf, in dem der Sperrsatz gefallen und `ziel` noch gesetzt
+          ist, VOR jedem Commit — den Zwischenzustand, in dem der Dialog mit
+          leerem Satz dastuende, gibt es nicht mehr, auch nicht im Browser.
+          Die Bedingung kostet nichts und traegt weiter, falls jemand die
+          Anpassung spaeter zurueck in einen Effekt schiebt. */}
       <Dialog
         offen={ziel !== null && sperrsatz !== null}
         titel={KASSE_VERLASSEN_TITEL}
