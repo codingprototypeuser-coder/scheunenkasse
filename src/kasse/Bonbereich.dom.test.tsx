@@ -1,0 +1,342 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createRef } from 'react'
+import type { ComponentProps } from 'react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { Bonbereich } from './Bonbereich'
+import type { Bon, Position } from './typen'
+
+/**
+ * Geprueft wird der Baustein, nicht die Seite: Der Bon kommt als Prop herein,
+ * jede Aenderung geht als Meldung hinaus (Entwurf, „Architektur“). Die Saetze
+ * des Entwurfs stehen hier als LITERALE und nicht als Import aus saetze.ts —
+ * ein Test, der die Konstante importiert, prueft nur, dass sie sich selbst
+ * gleicht.
+ *
+ * Die Zeilen tragen ihre Knopfnamen im aria-label, weil das sichtbare Zeichen
+ * („−“, „+“) am Tresen nichts sagt und der Name der Zeile im Baum sonst
+ * dreifach stuende (Ruling R146).
+ */
+const BEREICH_SATZ = 'Bitte eine ganze Zahl von 1 bis 999 eingeben.'
+const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
+const SPERRGRUND = 'Die Preise werden neu geladen …'
+
+function bonMit(positionen: Position[]): Bon {
+  return { id: 'b-1', preislisteId: 'pl-standard', positionen }
+}
+
+const PILS_POS: Position = {
+  artikelId: 'a-pils',
+  bezeichnung: 'Pils',
+  groesse: '0,5 l',
+  einzelpreisCent: 250,
+  menge: 3,
+}
+const COLA_POS: Position = {
+  artikelId: 'a-cola',
+  bezeichnung: 'Cola',
+  groesse: null,
+  einzelpreisCent: 100,
+  menge: 1,
+}
+
+function baue(bon: Bon, extra: Partial<ComponentProps<typeof Bonbereich>> = {}) {
+  const handler = {
+    onErhoehen: vi.fn(),
+    onVerringern: vi.fn(),
+    onEntfernen: vi.fn(),
+    onMengeSetzen: vi.fn(),
+    onKassieren: vi.fn(),
+    onVerwerfen: vi.fn(),
+  }
+  const kassierenRef = createRef<HTMLButtonElement>()
+  const baum = (b: Bon, e: Partial<ComponentProps<typeof Bonbereich>>) => (
+    <Bonbereich
+      bon={b}
+      gesperrt={false}
+      kassierenSperrgrund={null}
+      kassierenRef={kassierenRef}
+      {...handler}
+      {...e}
+    />
+  )
+  const ergebnis = render(baum(bon, extra))
+  return {
+    ...ergebnis,
+    ...handler,
+    kassierenRef,
+    // Die Faelle 5, 6, 7, 8 und 10 rendern mit geaendertem Bon neu und
+    // brauchen dabei DIESELBEN Meldungsfaenger — deshalb hier und nicht als
+    // blosses rerender aus render().
+    neuRendern: (b: Bon, e: Partial<ComponentProps<typeof Bonbereich>> = extra) => {
+      ergebnis.rerender(baum(b, e))
+    },
+  }
+}
+
+function zeile(name: string): HTMLElement {
+  const li = screen.getByText(name).closest('li')
+  if (li === null) throw new Error(`keine Zeile ${name}`)
+  return li
+}
+
+function knopf(name: string): HTMLButtonElement {
+  const element = screen.getByRole('button', { name })
+  if (!(element instanceof HTMLButtonElement)) throw new Error(`kein Knopf ${name}`)
+  return element
+}
+
+function mengenfeld(zeilenname: string): HTMLInputElement {
+  const element = within(zeile(zeilenname)).getByLabelText('Menge')
+  if (!(element instanceof HTMLInputElement)) throw new Error(`kein Mengenfeld in ${zeilenname}`)
+  return element
+}
+
+function summenzeile(): HTMLElement {
+  const absatz = screen.getByText('Summe').closest('p')
+  if (absatz === null) throw new Error('keine Summenzeile')
+  return absatz
+}
+
+describe('Bonbereich', () => {
+  it('haelt bei leerem Bon Kassieren und Verwerfen im Baum, gesperrt ohne disabled', () => {
+    const { onKassieren, onVerwerfen, kassierenRef } = baue(bonMit([]))
+    expect(screen.getByText('Noch keine Position. Artikel antippen.')).toBeDefined()
+
+    const kassieren = knopf('Kassieren')
+    const verwerfen = knopf('Verwerfen')
+    // R46/R84/R87: gesperrt OHNE disabled. Der Fokus soll nach dem Buchen auf
+    // „Kassieren“ zurueckkehren koennen (R14) — ein disabled Knopf faellt aus
+    // der Tabreihenfolge und der Fokus auf den Rumpf.
+    expect(kassieren.getAttribute('aria-disabled')).toBe('true')
+    expect(verwerfen.getAttribute('aria-disabled')).toBe('true')
+    expect(kassieren.disabled).toBe(false)
+    expect(verwerfen.disabled).toBe(false)
+
+    fireEvent.click(kassieren)
+    fireEvent.click(verwerfen)
+    expect(onKassieren).not.toHaveBeenCalled()
+    expect(onVerwerfen).not.toHaveBeenCalled()
+    // Die Zeile misst die Wache an „Verwerfen“, die der ungerufene Faenger
+    // NICHT misst: Faellt sie weg, oeffnet sich nur die Rueckfrage — sie
+    // steht vor onVerwerfen, das bliebe also so oder so ungerufen.
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    expect(kassierenRef.current).toBe(kassieren)
+  })
+
+  it('zeigt je Zeile Name, Menge mal Einzelpreis und Zeilensumme, darunter die Summe', () => {
+    baue(bonMit([PILS_POS, COLA_POS]))
+    const pils = zeile('Pils 0,5 l')
+    // 3 × 2,50 € = 7,50 €. formatCent setzt vor das Eurozeichen ein schmales
+    // geschuetztes Leerzeichen — deshalb \s und nie ein getipptes Leerzeichen.
+    expect(within(pils).getByText(/7,50\s€/)).toBeDefined()
+    expect(pils.textContent).toContain('3 ×')
+    expect(within(pils).getByText(/2,50\s€/)).toBeDefined()
+
+    // Die Groesse gehoert an den Namen: „Pils 0,5 l“ und „Pils 0,33 l“ waeren
+    // sonst nicht zu unterscheiden. Ohne Groesse steht sie nicht da.
+    expect(zeile('Cola').textContent).toContain('1 ×')
+
+    expect(within(summenzeile()).getByText(/8,50\s€/)).toBeDefined()
+  })
+
+  it('meldet an den Zeilenknoepfen die Artikelkennung ihrer Zeile', () => {
+    const { onVerringern, onErhoehen, onEntfernen } = baue(bonMit([PILS_POS, COLA_POS]))
+
+    fireEvent.click(knopf('Pils 0,5 l, eine weniger'))
+    expect(onVerringern).toHaveBeenCalledWith('a-pils')
+    expect(onVerringern).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(knopf('Pils 0,5 l, eine mehr'))
+    expect(onErhoehen).toHaveBeenCalledWith('a-pils')
+
+    fireEvent.click(knopf('Cola, entfernen'))
+    expect(onEntfernen).toHaveBeenCalledWith('a-cola')
+  })
+
+  it('gibt eine lesbare Menge sofort weiter und zeigt beim Verlassen den Satz', () => {
+    const { onMengeSetzen } = baue(bonMit([PILS_POS, COLA_POS]))
+    const feld = mengenfeld('Pils 0,5 l')
+    expect(feld.value).toBe('3')
+
+    fireEvent.change(feld, { target: { value: '5' } })
+    expect(onMengeSetzen).toHaveBeenCalledWith('a-pils', 5)
+    expect(onMengeSetzen).toHaveBeenCalledTimes(1)
+
+    // „2.“ ist eine Zwischeneingabe: nichts wird uebernommen, und der Satz
+    // kommt erst beim Verlassen (Ruling R99).
+    fireEvent.change(feld, { target: { value: '2.' } })
+    expect(onMengeSetzen).toHaveBeenCalledTimes(1)
+    fireEvent.blur(feld)
+    // Ueber den TEXT suchen und erst danach die Region pruefen — eine
+    // Rollenabfrage allein faende jede leere Region sofort.
+    expect(screen.getByText(GANZZAHL_SATZ).getAttribute('role')).toBe('alert')
+
+    for (const text of ['0', '1000', '']) {
+      fireEvent.change(feld, { target: { value: text } })
+      fireEvent.blur(feld)
+      expect(screen.getByText(BEREICH_SATZ).getAttribute('role')).toBe('alert')
+      expect(onMengeSetzen).toHaveBeenCalledTimes(1)
+    }
+
+    fireEvent.change(feld, { target: { value: ' 7 ' } })
+    expect(onMengeSetzen).toHaveBeenLastCalledWith('a-pils', 7)
+    expect(onMengeSetzen).toHaveBeenCalledTimes(2)
+  })
+
+  it('laesst den Rohtext stehen, wenn der Bon unveraendert neu gerendert wird', () => {
+    const bon = bonMit([PILS_POS])
+    const { neuRendern } = baue(bon)
+
+    fireEvent.change(mengenfeld('Pils 0,5 l'), { target: { value: '2.' } })
+    fireEvent.blur(mengenfeld('Pils 0,5 l'))
+    expect(mengenfeld('Pils 0,5 l').value).toBe('2.')
+
+    // DASSELBE bon-Objekt: Der Angleich aus R146 vergleicht die Referenz von
+    // bon.positionen und greift hier nicht. Die Menge im Bon ist unveraendert
+    // 3 — im Feld steht trotzdem weiter der Rohtext, sonst verschwaende die
+    // halb getippte Eingabe unter der Hand.
+    neuRendern(bon)
+    expect(mengenfeld('Pils 0,5 l').value).toBe('2.')
+  })
+
+  it('loescht mit „eine weniger“ Rohtext und Satz der Zeile', () => {
+    const { neuRendern } = baue(bonMit([PILS_POS]))
+
+    fireEvent.change(mengenfeld('Pils 0,5 l'), { target: { value: '2.' } })
+    fireEvent.blur(mengenfeld('Pils 0,5 l'))
+    expect(screen.getByText(GANZZAHL_SATZ)).toBeDefined()
+
+    fireEvent.click(knopf('Pils 0,5 l, eine weniger'))
+    neuRendern(bonMit([{ ...PILS_POS, menge: 2 }]))
+
+    expect(mengenfeld('Pils 0,5 l').value).toBe('2')
+    expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
+  })
+
+  it('wirft den Rohtext weg, wenn die Position aus dem Bon faellt und wiederkommt', () => {
+    const { neuRendern } = baue(bonMit([PILS_POS, COLA_POS]))
+
+    fireEvent.change(mengenfeld('Cola'), { target: { value: '9' } })
+    // Ruling R146: So sieht ein abgleichen/neubepreisen der Seite aus — der
+    // Artikel faellt aus dem Bon und wird spaeter wieder angetippt. Ohne den
+    // Angleich zeigte das neue Feld die alte „9“.
+    neuRendern(bonMit([PILS_POS]))
+    neuRendern(bonMit([PILS_POS, COLA_POS]))
+
+    expect(mengenfeld('Cola').value).toBe('1')
+  })
+
+  it('kassiert unmittelbar und verwirft erst nach der Rueckfrage', () => {
+    const { onKassieren, onVerwerfen, neuRendern } = baue(bonMit([PILS_POS, COLA_POS]))
+
+    fireEvent.click(knopf('Kassieren'))
+    expect(onKassieren).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(knopf('Verwerfen'))
+    expect(onVerwerfen).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('Bon verwerfen?')).toBeDefined()
+    expect(within(dialog).getByText('Bon mit 2 Positionen verwerfen?')).toBeDefined()
+
+    fireEvent.click(knopf('Zurück'))
+    expect(onVerwerfen).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(knopf('Verwerfen'))
+    fireEvent.click(knopf('Ja, verwerfen'))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Die Einzahl ist ein eigener Zweig des Satzes.
+    neuRendern(bonMit([PILS_POS]))
+    fireEvent.click(knopf('Verwerfen'))
+    expect(screen.getByText('Bon mit 1 Position verwerfen?')).toBeDefined()
+  })
+
+  it('sperrt bei gesperrt die Felder mit disabled und die Knoepfe mit aria-disabled', () => {
+    const { onVerringern, onErhoehen, onEntfernen, onKassieren, onVerwerfen } = baue(
+      bonMit([PILS_POS, COLA_POS]),
+      { gesperrt: true },
+    )
+
+    // R48/R86: Eingabefelder werden gesperrt, weil sie keinen Fokus
+    // zurueckbekommen muessen.
+    expect(mengenfeld('Pils 0,5 l').disabled).toBe(true)
+    expect(mengenfeld('Cola').disabled).toBe(true)
+
+    for (const name of [
+      'Pils 0,5 l, eine weniger',
+      'Pils 0,5 l, eine mehr',
+      'Pils 0,5 l, entfernen',
+      'Verwerfen',
+      'Kassieren',
+    ]) {
+      const k = knopf(name)
+      expect(k.getAttribute('aria-disabled')).toBe('true')
+      expect(k.disabled).toBe(false)
+      fireEvent.click(k)
+    }
+
+    expect(onVerringern).not.toHaveBeenCalled()
+    expect(onErhoehen).not.toHaveBeenCalled()
+    expect(onEntfernen).not.toHaveBeenCalled()
+    expect(onKassieren).not.toHaveBeenCalled()
+    // Wie in Fall 1: onVerwerfen allein belegt die Wache an „Verwerfen“ nicht.
+    expect(onVerwerfen).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('nennt den Sperrgrund an Kassieren als Status und schluckt den Klick', () => {
+    const { onKassieren, neuRendern } = baue(bonMit([PILS_POS]), { kassierenSperrgrund: SPERRGRUND })
+
+    const kassieren = knopf('Kassieren')
+    expect(kassieren.getAttribute('aria-disabled')).toBe('true')
+
+    // Ruling R40: Der Grund steht im Ruhezustand und wird beschrieben, nicht
+    // ausgerufen — ein alert unterbraeche bei jedem Nachladen.
+    const grund = screen.getByText(SPERRGRUND)
+    expect(grund.getAttribute('role')).toBe('status')
+    expect(kassieren.getAttribute('aria-describedby')).toBe(grund.getAttribute('id'))
+
+    fireEvent.click(kassieren)
+    expect(onKassieren).not.toHaveBeenCalled()
+
+    // Ohne Sperrgrund steht die Region gar nicht im Baum — eine dauerhaft
+    // leere waere hier eine zweite stumme Live-Region neben der der Seite.
+    neuRendern(bonMit([PILS_POS]), { kassierenSperrgrund: null })
+    expect(screen.queryByText(SPERRGRUND)).toBeNull()
+    expect(knopf('Kassieren').getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('traegt an den Schaltflaechen die Klassen der Beruehrungsziele', () => {
+    // Was dieser Fall ZUSICHERT: Die Klassen stehen an der Schaltflaeche.
+    // Was er NICHT zusichern kann: dass ein Knopf am Geraet 52 px hoch ist.
+    // jsdom rechnet kein Layout. Der Knopf traegt in seinem eigenen
+    // className min-h-touch (44 px); dass min-h-touch-kasse gewinnt,
+    // entscheidet die Reihenfolge im ERZEUGTEN CSS und nicht die im
+    // className-String — nachgemessen ist das dort, nicht hier.
+    baue(bonMit([PILS_POS]))
+
+    for (const name of [
+      'Pils 0,5 l, eine weniger',
+      'Pils 0,5 l, eine mehr',
+      'Pils 0,5 l, entfernen',
+      'Verwerfen',
+      'Kassieren',
+    ]) {
+      expect(knopf(name).className).toContain('min-h-touch-kasse')
+    }
+
+    // Die drei Zeilenknoepfe stehen dicht beieinander und werden schnell
+    // hintereinander getippt: touch-manipulation nimmt die Wartezeit auf
+    // einen Doppeltipp. „−“ und „+“ tragen zusaetzlich die Mindestbreite,
+    // weil ihr Zeichen sonst ein 20 px schmaler Knopf waere.
+    for (const name of ['Pils 0,5 l, eine weniger', 'Pils 0,5 l, eine mehr']) {
+      expect(knopf(name).className).toContain('min-w-touch-kasse')
+    }
+    for (const name of ['Pils 0,5 l, eine weniger', 'Pils 0,5 l, eine mehr', 'Pils 0,5 l, entfernen']) {
+      expect(knopf(name).className).toContain('touch-manipulation')
+    }
+  })
+})
