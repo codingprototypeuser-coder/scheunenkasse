@@ -616,4 +616,136 @@ describe('Kasse', () => {
 
     expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
   })
+
+  // ANGEHAENGT und nicht eingeschoben: Die Zeilennummern der Faelle darueber
+  // stehen im Bericht der Aufgabe 9 neben ihren Mutationen.
+
+  it('traegt an beiden Schaltflaechen der Seite das Kassen-Beruehrungsziel', async () => {
+    // Was dieser Fall ZUSICHERT: Die Klasse steht an der Schaltflaeche. Was er
+    // NICHT zusichern kann: dass sie am Geraet 52 px hoch ist — jsdom rechnet
+    // kein Layout. Der Knopf-Baustein bringt sein festes min-h-touch (44 px)
+    // mit; dass min-h-touch-kasse gewinnt, entscheidet die Reihenfolge im
+    // ERZEUGTEN CSS und nicht die im className-String.
+    //
+    // ZWEI HAELFTEN, ZWEI DURCHGAENGE: Die beiden Knoepfe stehen NIE zugleich
+    // im Baum — in der Phase 'fehler' weicht „Kasse neu laden“ dem „Erneut
+    // versuchen“ des Fehlerkastens (Fall 2).
+    const gutgegangen = baue()
+    await warteAufKacheln()
+    expect(screen.getByRole('button', { name: 'Kasse neu laden' }).className).toContain(
+      'min-h-touch-kasse',
+    )
+    gutgegangen.unmount()
+
+    vi.mocked(ladeKasse).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    baue()
+    await screen.findByText('Keine Verbindung zum Server.')
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' }).className).toContain(
+      'min-h-touch-kasse',
+    )
+  })
+
+  it('reicht die Handler des Bon-Bereichs an den Bon durch', async () => {
+    // Die Bausteinfaelle in src/kasse/Bonbereich.dom.test.tsx pruefen, dass der
+    // Bereich seine Handler RUFT; hier steht, dass die Seite die richtigen
+    // hineingibt. Fuenf Haelften, fuenf Mutationen.
+    //
+    // ZUGESICHERT WIRD IMMER ETWAS AUS DEM BON — die Zeilenmenge und die
+    // Summe. Der Rohtext im Mengenfeld taugt nicht: Bonbereich haelt ihn in
+    // eigenem Zustand, das Feld zeigte die getippte 2 also auch dann, wenn
+    // onMengeSetzen ins Leere ginge.
+    baue()
+    await fuelleBon()
+
+    // 3 x Pils + 1 x Cola = 8,50 €.
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Pils 0,5 l, eine mehr' }))
+    expect(bonbereich().getByText('4 ×')).toBeTruthy()
+
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Pils 0,5 l, eine weniger' }))
+    expect(bonbereich().getByText('3 ×')).toBeTruthy()
+
+    fireEvent.change(bonbereich().getAllByLabelText('Menge')[0] as HTMLInputElement, {
+      target: { value: '2' },
+    })
+    expect(bonbereich().getByText('2 ×')).toBeTruthy()
+    expect(bonbereich().getByText(/6,00\s€/)).toBeTruthy()
+
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Pils 0,5 l, entfernen' }))
+    expect(bonbereich().queryByText('Pils 0,5 l')).toBeNull()
+
+    // „Verwerfen“ steht eine Zeile neben den vier Zeilenhandlern und ist
+    // derselbe Nachweis wert.
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Verwerfen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, verwerfen' }))
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+  })
+
+  it('gibt dem neuen Bon die Listenkennung aus dem frischen Datenstand', async () => {
+    baue()
+    await warteAufKacheln()
+
+    // Die Standardliste wechselt, waehrend die Seite offen steht.
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise' } }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    // Ueber das Banner warten und nicht ueber ein blankes waitFor: Der Bon
+    // entsteht einen Durchlauf nach der Ankunft, und ein Rennen mit dem
+    // Ankunftseffekt hat diese Datei schon einmal flackern lassen.
+    await screen.findByText('Preisliste: Abendpreise')
+
+    // Der OFFENE Bon behaelt seine eingefrorene Kennung (Fall 17) …
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(auftragNr(0).preislisteId).toBe('pl-standard')
+
+    // … sein NACHFOLGER bekommt die Kennung aus der Datenlast. Sonst buchte er
+    // gegen eine veraltete Behauptung und finge sich ein vermeidbares SK013.
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+    expect(auftragNr(1).preislisteId).toBe('pl-abend')
+  })
+
+  it('faellt ohne Datenstand auf die Listenkennung des gebuchten Auftrags zurueck', async () => {
+    baue()
+    await fuelleBon()
+
+    // Ein gescheitertes Nachladen setzt die Phase auf 'fehler' und damit
+    // `zustand.daten` auf null (useAsync) — genau dann greift der Rueckfall.
+    // Das Nachladen, das der Erfolg selbst ausloest, gelingt wieder und bringt
+    // eine ANDERE Liste mit: Nur so unterscheidet dieser Fall den Rueckfall von
+    // einem Datenstand, der zufaellig dieselbe Kennung traegt.
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise' } }),
+    )
+    vi.mocked(ladeKasse).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await screen.findByText('Die Kasse konnte nicht geladen werden')
+
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Kassieren' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    // Der Datenstand ist inzwischen die Abendliste — der neue Bon traegt sie
+    // trotzdem nicht, weil er im Augenblick des Erfolgs ohne Datenstand entstand.
+    await screen.findByText('Preisliste: Abendpreise')
+
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+    expect(auftragNr(1).preislisteId).toBe('pl-standard')
+  })
 })

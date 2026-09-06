@@ -92,8 +92,18 @@ export function Kasse({ client }: { client: Kassenclient }) {
    * oxlint react(refs) warnt zu Recht vor Referenzen, die WAEHREND DES RENDERNS
    * GELESEN werden — dann kann die Anzeige einen alten Wert zeigen. Hier wird
    * nur geschrieben; gelesen wird ausschliesslich in Effekten und in
-   * Mikrotask-Handlern. In useAsync.ts steht dieselbe Zeile ohne Warnung, weil
-   * die Regel nur Komponenten prueft.
+   * Mikrotask-Handlern.
+   *
+   * Die Regel prueft AUCH gewoehnliche Hooks, nicht nur Komponenten — gemessen
+   * an einer Wegwerfdatei, in der beide dieselbe Zuweisung machen: beide
+   * bekommen die Warnung. Dass dieselbe Zeile in useAsync.ts:129 schweigt, ist
+   * deshalb kein Vorbild, sondern ein Nebeneffekt: Das
+   * `oxlint-disable-next-line react-hooks/exhaustive-deps` weiter unten in
+   * derselben Funktion legt ALLE react-Meldungen des umgebenden Hooks still,
+   * nicht nur die der naechsten Zeile. Ohne diese eine Zeile meldet useAsync.ts
+   * react(refs) an :129 und react(set-state-in-effect) an :148. Die Blockform
+   * hier tut das nicht: Nimmt man sie heraus, stehen genau die drei erwarteten
+   * Warnungen da und keine vierte.
    */
   /* oxlint-disable react/refs */
   versuchRef.current = versuch
@@ -344,8 +354,17 @@ export function Kasse({ client }: { client: Kassenclient }) {
           <h2 className="text-xl font-semibold tracking-tight">Kasse</h2>
           {/* In der Phase 'fehler' nicht: dort steht „Erneut versuchen“ im
               Fehlerkasten, wie in der Bestandsansicht. */}
+          {/* min-h-touch-kasse (52 px) wie an JEDER Schaltflaeche der Kasse: Der
+              Knopf-Baustein bringt das feste min-h-touch (44 px) mit, und das
+              eingehende className steht im erzeugten CSS dahinter. Der Entwurf
+              verlangt das groessere Ziel fuer den ganzen Tresen, nicht nur fuer
+              die Bausteine unter src/kasse/. */}
           {zustand.phase !== 'fehler' && (
-            <Knopf aria-busy={zustand.laedtNach || undefined} onClick={beiNeuLaden}>
+            <Knopf
+              aria-busy={zustand.laedtNach || undefined}
+              className="min-h-touch-kasse"
+              onClick={beiNeuLaden}
+            >
               Kasse neu laden
             </Knopf>
           )}
@@ -361,7 +380,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
           <Hinweis
             art="fehler"
             titel={LADEFEHLER_TITEL}
-            aktionen={<Knopf onClick={neuLaden}>Erneut versuchen</Knopf>}
+            aktionen={
+              <Knopf className="min-h-touch-kasse" onClick={neuLaden}>
+                Erneut versuchen
+              </Knopf>
+            }
           >
             <p>{zustand.fehler.message}</p>
           </Hinweis>
