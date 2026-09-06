@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leseGanzzahl } from './ganzzahl'
+import { ganzzahlBereichSatz, leseGanzzahl } from './ganzzahl'
 
 /**
  * Die Tabelle aus Ruling R62. Sie ist der ganze Vertrag dieses Lesers: Was
@@ -90,5 +90,13 @@ describe('leseGanzzahl', () => {
     // Nicht als Oktalzahl: parseInt ohne Basis taete das in aelteren
     // Umgebungen. 007 ist sieben.
     expect(leseGanzzahl('007')).toBe(7)
+  })
+})
+
+describe('ganzzahlBereichSatz', () => {
+  it('nennt beide Grenzen', () => {
+    // Anders als GANZZAHL_SATZ beanstandet er keine Schreibweise, sondern eine
+    // richtig geschriebene Zahl ausserhalb des Bereichs — die Bonmenge 1..999.
+    expect(ganzzahlBereichSatz(1, 999)).toBe('Bitte eine ganze Zahl von 1 bis 999 eingeben.')
   })
 })

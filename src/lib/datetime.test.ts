@@ -3,6 +3,7 @@ import {
   formatiereDatum,
   formatiereUhrzeit,
   formatiereZeitpunkt,
+  geraetezeitJetzt,
   heuteBerlin,
   monatBerlin,
   monatName,
@@ -86,5 +87,20 @@ describe('unbrauchbare Eingaben', () => {
     expect(formatiereZeitpunkt(null)).toBe('—')
     expect(monatName('2026-13')).toBe('—')
     expect(monatName('Unsinn')).toBe('—')
+  })
+})
+
+describe('geraetezeitJetzt', () => {
+  it('liefert den vollen ISO-Zeitstempel der uebergebenen Zeit', () => {
+    // Voll heisst: nichts geschnitten. Der Datumsschnitt ist das, was CLAUDE.md
+    // verbietet — der ganze Zeitstempel ist das, was bon.kassiert_am braucht.
+    expect(geraetezeitJetzt(new Date('2026-09-06T08:13:27.412Z'))).toBe('2026-09-06T08:13:27.412Z')
+  })
+
+  it('liegt ohne Argument hoechstens eine Sekunde neben jetzt', () => {
+    const vorher = Date.now()
+    const wert = geraetezeitJetzt()
+    expect(Math.abs(new Date(wert).getTime() - vorher)).toBeLessThan(1000)
+    expect(wert).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   })
 })

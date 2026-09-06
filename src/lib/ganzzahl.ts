@@ -118,3 +118,12 @@ export const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
 export function ganzzahlAbSatz(untergrenze: number): string {
   return `Bitte eine ganze Zahl ab ${String(untergrenze)} eingeben.`
 }
+
+/**
+ * Der Satz zu einer lesbaren Zahl AUSSERHALB eines Bereichs — die Menge im
+ * Bon (1 bis 999, Buchungsvertrag 7.3). Wie ganzzahlAbSatz nennt er die Grenze
+ * statt eines Beispiels; beide Grenzen, weil hier beide gelten.
+ */
+export function ganzzahlBereichSatz(von: number, bis: number): string {
+  return `Bitte eine ganze Zahl von ${String(von)} bis ${String(bis)} eingeben.`
+}

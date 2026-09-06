@@ -44,7 +44,10 @@ export interface RohFehler {
 const EIGENE_FEHLERKLASSE = /^SK\d{3}$/
 
 /** Wortlaut der Browser, wenn der fetch gar nicht erst zustande kommt (N-02). */
-const NETZ_WORTLAUT = /Failed to fetch|Load failed|NetworkError|AbortError|FetchError/i
+// TimeoutError: der Abbruch von AbortSignal.timeout (Etappe 5, kassiereBon).
+// Der Traeger bleibt der Status 0; der Wortlaut ist der Gurt fuer Aufrufer
+// ohne Status.
+const NETZ_WORTLAUT = /Failed to fetch|Load failed|NetworkError|AbortError|TimeoutError|FetchError/i
 
 const TEXT = {
   netz: 'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.',

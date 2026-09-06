@@ -1,5 +1,6 @@
 /**
- * Datum und Uhrzeit — ausschliesslich fuer die Anzeige.
+ * Datum und Uhrzeit — fuer die Anzeige, und genau EINE Erzeugung:
+ * geraetezeitJetzt.
  *
  * N-07 verlangt Europe/Berlin in der Anzeige und UTC in der Speicherung. Was
  * dieses Modul bewusst NICHT enthaelt, ist ebenso wichtig wie das, was drin
@@ -140,4 +141,22 @@ export function monatName(monat: string | null | undefined): string {
   if (monatsnummer < 1 || monatsnummer > 12) return LEER
 
   return MONATSNAME.format(new Date(Date.UTC(jahr, monatsnummer - 1, 15)))
+}
+
+/**
+ * Die Geraetezeit als voller ISO-Zeitstempel, z. B. '2026-09-06T08:13:27.412Z'.
+ *
+ * DIE EINZIGE STELLE DER ANWENDUNG, AN DER toISOString() STEHT — die Abnahme
+ * von Etappe 5 grept das. Das Verbot in CLAUDE.md gilt dem DATUMSSCHNITT
+ * (`.slice(0, 10)`, liefert im Sommer zwischen 0:00 und 2:00 den Vortag) und
+ * der Zeitraumarithmetik im Browser. Hier wird nichts geschnitten und nichts
+ * gerechnet: bon.kassiert_am ist laut Schema die Geraetezeit, empfangen_am die
+ * Serverzeit, und aus der Differenz leben F-19 und F-69. Jahr und
+ * Abschlusszeitraum rechnet Postgres daraus (at time zone 'Europe/Berlin').
+ *
+ * Der Zeitpunkt ist uebergebbar, wie bei heuteBerlin, damit der Test nicht an
+ * der Uhr des Rechners haengt.
+ */
+export function geraetezeitJetzt(jetzt: Date = new Date()): string {
+  return jetzt.toISOString()
 }

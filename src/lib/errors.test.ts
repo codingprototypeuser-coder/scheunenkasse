@@ -25,6 +25,19 @@ describe('klassifiziere', () => {
     expect(klassifiziere(abbruch, 0)).toBe('netz')
   })
 
+  it('stuft den TimeoutError von AbortSignal.timeout auch OHNE Status als netz ein', () => {
+    // OHNE Status mit Absicht: Steht ein Status da, entscheidet allein er (die
+    // Zeile darueber). Nur ohne ihn misst dieser Fall den WORTLAUT — und der
+    // ist der Gurt fuer Aufrufer, die keinen Status durchreichen. Der Abbruch
+    // von AbortSignal.timeout heisst TimeoutError, nicht AbortError.
+    expect(
+      klassifiziere({
+        message: 'TimeoutError: The operation was aborted due to timeout',
+        code: '',
+      }),
+    ).toBe('netz')
+  })
+
   it('behandelt Serverfehler als wiederholbar, nicht als Ablehnung', () => {
     // Ein pausiertes oder ueberlastetes Supabase-Projekt antwortet mit 5xx.
     // Das ist keine gepruefte Ablehnung der Buchung, sondern eine Stoerung —
