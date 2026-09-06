@@ -216,12 +216,32 @@ describe('Kacheln', () => {
     expect(onAntippen).toHaveBeenCalledWith(PILS, 250)
   })
 
-  it('nennt bei erfolgloser Suche den Suchtext im Satz und kehrt beim Leeren zurueck', () => {
+  it('sperrt bei gesperrt auch die Zeilen der Trefferliste', () => {
+    const { onAntippen } = baue({ gesperrt: true })
+    // Gesucht wird PILS, weil PILS einen Preis HAT: An einer preislosen Zeile
+    // waere die Sperre unsichtbar, denn der fehlende Preis sperrt schon selbst.
+    // Ohne diesen Fall duerfte die Trefferzeile ungesperrt bleiben, waehrend
+    // dieselbe Kachel im Raster richtig sperrt — und niemand merkte es.
+    fireEvent.change(screen.getByLabelText('Artikel suchen'), { target: { value: 'pils' } })
+    const zeile = within(screen.getByRole('list')).getByRole('button', { name: /^Pils/ })
+    expect(zeile.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(zeile)
+    expect(onAntippen).not.toHaveBeenCalled()
+  })
+
+  it('nennt bei erfolgloser Suche den Suchtext in seiner Schreibweise und kehrt beim Leeren zurueck', () => {
     baue()
     const feld = screen.getByLabelText('Artikel suchen')
     fireEvent.change(feld, { target: { value: 'xyz' } })
     expect(screen.getByText('Keine Artikel zu „xyz“.')).toBeDefined()
     expect(screen.queryByRole('tablist')).toBeNull()
+
+    // Grossbuchstaben UND Randleerzeichen: Der Satz zeigt den getippten Text,
+    // nur ohne die Raender. Mit kleingeschriebenen Suchen ohne Leerzeichen
+    // waeren Originalschreibung, Kleinschreibung und die Wortliste der Suche
+    // ununterscheidbar — wer „Pils XYZ“ tippt, saehe sonst „pils xyz“.
+    fireEvent.change(feld, { target: { value: '  Pils XYZ  ' } })
+    expect(screen.getByText('Keine Artikel zu „Pils XYZ“.')).toBeDefined()
 
     fireEvent.change(feld, { target: { value: '' } })
     expect(screen.getByRole('tablist')).toBeDefined()
@@ -264,6 +284,14 @@ describe('Kacheln', () => {
     expect(screen.getByRole('tabpanel').getAttribute('aria-busy')).toBeNull()
   })
 
+  it('setzt aria-busy beim Nachladen auch an der Trefferliste', () => {
+    baue({ laedtNach: true })
+    // Der Suchtext muss TREFFEN: Ohne Treffer steht der Satz „Keine Artikel zu
+    // …“ da und es gibt gar keine Liste, die das Attribut tragen koennte.
+    fireEvent.change(screen.getByLabelText('Artikel suchen'), { target: { value: 'pils' } })
+    expect(screen.getByRole('list').getAttribute('aria-busy')).toBe('true')
+  })
+
   it('faellt nach einem Nachladen ohne die gewaehlte Kategorie auf den ersten Reiter zurueck', () => {
     const { rerender, onAntippen } = baue()
     fireEvent.click(reiter('Alkoholfrei'))
@@ -293,5 +321,24 @@ describe('Kacheln', () => {
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(
       reiter('Bier').getAttribute('id'),
     )
+  })
+
+  it('traegt an Kachel und Trefferzeile die Klassen der Beruehrungsziele', () => {
+    // Was dieser Fall ZUSICHERT: Die Klassen stehen an der Schaltflaeche.
+    // Was er NICHT zusichern kann: dass die Kachel am Geraet wirklich 96 px
+    // hoch ist und der Doppeltipp ausbleibt — jsdom rechnet kein Layout und
+    // kennt keine Beruehrung. Das bleibt Sache der Handabnahme. Ohne den Fall
+    // waere aber auch das Verschwinden der Klassen unbemerkt geblieben.
+    baue()
+    const kachel = screen.getByRole('button', { name: /^Sekt/ })
+    expect(kachel.className).toContain('min-h-24')
+    expect(kachel.className).toContain('touch-manipulation')
+
+    // Die flache Zeile ist niedriger als die Kachel und traegt deshalb das
+    // Token der Kasse statt der 96 px.
+    fireEvent.change(screen.getByLabelText('Artikel suchen'), { target: { value: 'pils' } })
+    const zeile = within(screen.getByRole('list')).getByRole('button', { name: /^Pils/ })
+    expect(zeile.className).toContain('min-h-touch-kasse')
+    expect(zeile.className).toContain('touch-manipulation')
   })
 })
