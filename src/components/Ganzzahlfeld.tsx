@@ -12,7 +12,7 @@ import { useId } from 'react'
  * `pruefe` der Seite: Artikel und Kategorien dulden ein leeres Feld
  * (Ruecklage, Ruling R31), die Zaehlmaske nicht (Ruling R88).
  *
- * Aufbau wie das Geldfeld in Artikel.tsx (Ruling R33): eigene Kennung je
+ * Aufbau wie das Geldfeld nebenan (Ruling R33): eigene Kennung je
  * Satz, role="alert" am <p>, aria-invalid und aria-describedby am Input,
  * solange der Satz steht. Der Satz verschwindet beim Tippen, sonst bliebe
  * "Speichern" gesperrt, obwohl die Eingabe schon stimmt. Beim Verlassen wird
