@@ -263,6 +263,19 @@ describe('Rueckfrage vor dem Verlassen der Kasse', () => {
     expect(sitzung.abmelden).toHaveBeenCalled()
   })
 
+  // Der Fall entsteht erst mit Etappe 5: Bis dahin lag auf '/' eine
+  // Platzhalterseite, die nie einen Sperrsatz setzte. Mit der Kasse dort wird
+  // das Tippen auf den bereits aktiven Punkt erreichbar — und es wechselt
+  // nichts, es gibt also nichts zurueckzufragen.
+  it('fragt beim bereits aktiven Punkt nicht zurueck', () => {
+    baue(ANNA, '/', SPERRSATZ)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Kasse' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Startseite')).toBeDefined()
+  })
+
   it('wechselt ohne Sperrsatz sofort und ohne Rueckfrage', async () => {
     baue(ANNA)
 

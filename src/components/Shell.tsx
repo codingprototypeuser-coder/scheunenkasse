@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Dialog } from './Dialog'
@@ -47,6 +47,7 @@ import { useNavigationssperre } from './navigationssperreKontext'
  *   Servers, WAEHREND die Rueckfrage steht, hat die Rueckfrage keinen
  *   Gegenstand mehr. Das Ziel faellt dann noch beim Rendern (Anpassung
  *   unten, Ruling R152), und damit geht der Dialog zu.
+ * - Warum der BEREITS AKTIVE Punkt uebersprungen wird: siehe beiPunkt.
  */
 
 /** Was jede angemeldete Rolle sieht. „Kasse“ zuerst: Sie ist die Startseite (Etappe 5). */
@@ -71,6 +72,7 @@ type Ziel = { art: 'pfad'; zu: string } | { art: 'abmelden' }
 export function Shell({ breit = false }: { breit?: boolean }) {
   const { profil, abmelden } = useSession()
   const { sperrsatz } = useNavigationssperre()
+  const { pathname } = useLocation()
   const navigate = useNavigate()
   const [ziel, setZiel] = useState<Ziel | null>(null)
   const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')
@@ -78,8 +80,23 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
   // RULING R144: Steht ein Sperrsatz, wechselt kein Punkt und meldet sich
   // niemand ab, ohne dass die Rueckfrage bejaht wurde.
+  //
+  // DER BEREITS AKTIVE PUNKT IST DAVON AUSGENOMMEN. Bis Etappe 5 war der Fall
+  // unerreichbar, weil auf '/' eine Platzhalterseite lag, die nie eine Sperre
+  // setzte; mit der Kasse auf '/' wird er es. Ein Tippen auf „Kasse“, waehrend
+  // die Kasse schon offen ist, WECHSELT NICHTS — es gibt also nichts zu
+  // schuetzen. Ohne diese Zeile ginge die Rueckfrage „Kasse verlassen?“ auf,
+  // und „Trotzdem verlassen“ liesse den Bon danach genau dort stehen, wo er
+  // war: eine Rueckfrage, die eine Gefahr behauptet, die es nicht gibt, und
+  // eine Antwort, die nicht haelt, was sie sagt. Fehlalarme an genau dem
+  // Dialog, der eine Doppelbuchung verhindern soll, sind teurer als der
+  // Vergleich hier — sie erziehen zum Wegklicken.
+  //
+  // Genauer Vergleich mit dem Standort: Uebersprungen wird nur, was den Ort
+  // gar nicht aendern kann.
   function beiPunkt(ereignis: MouseEvent<HTMLAnchorElement>, zu: string) {
     if (sperrsatz === null) return
+    if (zu === pathname) return
     ereignis.preventDefault()
     setZiel({ art: 'pfad', zu })
   }
