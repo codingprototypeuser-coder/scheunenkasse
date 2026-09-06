@@ -13,9 +13,10 @@ import { kassiereBon, ladeKasse } from '../data/kasse'
 import { Bezahlen } from '../kasse/Bezahlen'
 import { Bonbereich } from '../kasse/Bonbereich'
 import { Kacheln } from '../kasse/Kacheln'
-import { bonReducer, summeCent } from '../kasse/bonReducer'
+import { abgleichen, anzeigename, bonReducer, neubepreisen, summeCent } from '../kasse/bonReducer'
 import {
   ABGELEHNT_TITEL,
+  ARTIKEL_WEG_TITEL,
   BUCHT_SATZ,
   FREMDE_KENNUNG_SATZ,
   KEINE_KACHEL_SATZ,
@@ -25,8 +26,15 @@ import {
   NACHTRAEGLICH_SATZ,
   OHNE_ANTWORT_SATZ,
   OHNE_ANTWORT_TITEL,
+  PREISE_GEAENDERT_SATZ,
+  PREISE_GEAENDERT_TITEL,
+  SPERRGRUND_ARTIKEL_SATZ,
+  SPERRGRUND_PREISE_SATZ,
+  UHRZEIT_SATZ,
   VERWERFEN_GEBUCHT_SATZ,
   VERWERFEN_TITEL,
+  artikelWegEntferntSatz,
+  ohnePreisEntferntSatz,
 } from '../kasse/saetze'
 import type { Auftrag, Kassenantwort, Kassenartikel, Versuch } from '../kasse/typen'
 import { geraetezeitJetzt } from '../lib/datetime'
@@ -66,6 +74,33 @@ interface Bestaetigung {
   gegebenCent: number | null
 }
 
+/**
+ * Die Marke `nachAnkunft` (Entwurf, gleichnamiger Abschnitt): der EINE
+ * Mechanismus der Fehlerwege 2 bis 4. Sie sagt, was bei der naechsten Ankunft
+ * frischer Daten mit dem Bon geschehen soll — und an welchem Bon.
+ *
+ * `ueberspringen` zaehlt die Ankunft ab, die noch zu einem VOR der Ablehnung
+ * gestarteten Durchlauf gehoert: Deren Daten sind aelter als die Ablehnung und
+ * beantworten sie nicht.
+ *
+ * `satz` traegt den ERSTEN Satz der spaeteren Warnung (Ruling R150) — bei
+ * SK012/SK013 den allgemeinen Preissatz, bei SK021 und im Fehlerweg 3 den des
+ * Servers. Er steht hier und nicht erst im Effekt, weil dort der Fehler laengst
+ * vergessen ist.
+ */
+interface Marke {
+  art: 'neubepreisen' | 'abgleichen'
+  bonId: string
+  ueberspringen: number
+  satz: string
+}
+
+/** Die Warnung ueber dem Bon: ein Titel, dazu ein Satz je Zeile. */
+interface Warnung {
+  titel: string
+  saetze: string[]
+}
+
 export function Kasse({ client }: { client: Kassenclient }) {
   const { profil } = useSession()
   const { setzeSperrsatz } = useNavigationssperre()
@@ -79,6 +114,15 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // geklickte ist — sonst faellt der Fokus auf body.
   const [wiederholtAus, setWiederholtAus] = useState<'hinweis' | 'dialog' | null>(null)
   const [verwerfenRueckfrageOffen, setVerwerfenRueckfrageOffen] = useState(false)
+  // Die Fehlerwege 2 bis 4: was nach der naechsten Ankunft geschieht, was
+  // danach ueber dem Bon steht, und die Zaehlung gegen die nachgehende
+  // Geraeteuhr. `angewandt` heisst: Der Effekt HAT eine Neubepreisung
+  // angewandt — erst danach ist eine weitere Ablehnung ein Hinweis auf die Uhr
+  // und nicht bloss die erste Meldung eines echten Preiswechsels.
+  const [marke, setMarke] = useState<Marke | null>(null)
+  const [warnung, setWarnung] = useState<Warnung | null>(null)
+  const [zaehler, setZaehler] = useState(0)
+  const [angewandt, setAngewandt] = useState(false)
   const kassierenRef = useRef<HTMLButtonElement>(null)
 
   // Referenzen fuer die Antworthandler, die in einem Mikrotask NACH dem
@@ -87,6 +131,21 @@ export function Kasse({ client }: { client: Kassenclient }) {
   const versuchRef = useRef(versuch)
   const bonRef = useRef(bon)
   const datenRef = useRef(zustand.daten)
+  // Dieselbe Sorte fuer den Ankunftseffekt: Er haengt ALLEIN an zustand.daten
+  // und saehe Marke und Zaehler sonst mit dem Stand des Durchlaufs, in dem er
+  // zuletzt angelegt wurde.
+  const markeRef = useRef(marke)
+  const zaehlerRef = useRef(zaehler)
+  const angewandtRef = useRef(angewandt)
+  // NICHT `laedtNach`, sondern „laeuft gerade ein Durchlauf“: `laedtNach` ist
+  // allein in der Phase 'bereit' wahr (useAsync.ts, Absatz „WARUM DIE WACHE
+  // HIER SITZT“). Nach einem gescheiterten Nachladen und „Erneut versuchen“
+  // steht die Phase auf 'laedt', ein Durchlauf ist unterwegs — und der Bon ist
+  // dort ausdruecklich kassierbar. Mit `laedtNach` bekaeme die Marke dann
+  // ueberspringen 0, wuerde auf die veraltete Ankunft angewandt, setzte
+  // `angewandt` auf true, und die naechste, unvermeidliche Ablehnung blendete
+  // den Satz zur Geraeteuhr ein — fuer eine Uhr, die richtig geht.
+  const laeuftRef = useRef(false)
   /*
    * DIE ZUWEISUNG MUSS BEIM RENDERN STEHEN und nicht in einem Effekt — das ist
    * gemessen und nicht angenommen: Mit `useEffect(() => { versuchRef.current =
@@ -112,13 +171,22 @@ export function Kasse({ client }: { client: Kassenclient }) {
    * derselben Funktion legt ALLE react-Meldungen des umgebenden Hooks still,
    * nicht nur die der naechsten Zeile. Ohne diese eine Zeile meldet useAsync.ts
    * react(refs) an :129 und react(set-state-in-effect) an :148. Die Blockform
-   * hier tut das nicht: Nimmt man sie heraus, stehen genau die drei erwarteten
-   * Warnungen da und keine vierte.
+   * hier tut das nicht: Nimmt man sie heraus, stehen genau die SIEBEN
+   * erwarteten Warnungen da — eine je Zuweisung — und keine achte. Die Zahl ist
+   * nachgemessen und nicht behauptet; sie stand vor Aufgabe 11 auf drei.
+   *
+   * `laeuftRef` ist die einzige der sieben, die keinen Zustand spiegelt,
+   * sondern einen abgeleiteten Wert. Es ist trotzdem dieselbe Sorte
+   * Renderrumpf-Schreibzugriff und gehoert in denselben Block.
    */
   /* oxlint-disable react/refs */
   versuchRef.current = versuch
   bonRef.current = bon
   datenRef.current = zustand.daten
+  markeRef.current = marke
+  zaehlerRef.current = zaehler
+  angewandtRef.current = angewandt
+  laeuftRef.current = zustand.laedtNach || zustand.phase === 'laedt'
   /* oxlint-enable react/refs */
 
   const daten = zustand.daten
@@ -126,13 +194,64 @@ export function Kasse({ client }: { client: Kassenclient }) {
   const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')
 
   // DER BON BEGINNT ALS null. Der Effekt haengt ALLEIN an zustand.daten und
-  // liest den Bon ueber die Referenz (Muster useAsync): Bei jeder Ankunft
-  // genau eines — kein Bon -> neuerBon. (Aufgabe 11 haengt hier die Marke an.)
+  // liest Bon, Marke und Zaehler ueber Referenzen (Muster useAsync): Bei jeder
+  // Ankunft genau EINES — kein Bon -> neuerBon; Marke mit ueberspringen ->
+  // herunterzaehlen; Marke zum offenen Bon -> anwenden, Warnung, Marke weg;
+  // sonst nichts. Der offene Bon wird von einem Nachladen nie angefasst, ausser
+  // die Marke traegt seine Kennung.
+  //
+  // BEI `daten === null` FOLGENLOS (gescheitertes Nachladen, Phase 'fehler'):
+  // Die Marke bleibt stehen, „Kassieren“ bleibt mit seinem Sperrgrund gesperrt,
+  // bis Daten da sind — ein Buchen mit wissentlich veralteten Preisen gibt es
+  // nicht.
   useEffect(() => {
     if (daten === null) return
-    if (bonRef.current === null) {
+    const aktuellerBon = bonRef.current
+    if (aktuellerBon === null) {
       dispatch({ typ: 'neuerBon', preislisteId: daten.preisliste.id })
+      return
     }
+    const m = markeRef.current
+    if (m === null) return
+    if (m.ueberspringen > 0) {
+      // Diese Ankunft gehoert zu einem Durchlauf, der VOR der Ablehnung
+      // gestartet ist (Ruling R127: das neuLaden() der Seite wurde nur
+      // vorgemerkt). Ihre Daten sind aelter als die Ablehnung.
+      setMarke({ ...m, ueberspringen: m.ueberspringen - 1 })
+      return
+    }
+    // NETZ HINTER DEM KENNUNGSWECHSEL (Ruling R89): Jeder Wechsel loescht die
+    // Marke, diese Wache ist deshalb konstruktiv unerreichbar und wird nicht
+    // mutiert. Sie bleibt, weil eine Warnung am falschen Bon der teuerste
+    // Fehler dieser Stelle waere — sie behauptete eine Aenderung an Positionen,
+    // die nie unterwegs waren.
+    if (m.bonId !== aktuellerBon.id) return
+    if (m.art === 'neubepreisen') {
+      const ergebnis = neubepreisen(aktuellerBon, daten.preise, daten.preisliste.id)
+      dispatch({ typ: 'ersetzen', bon: ergebnis.bon })
+      setWarnung({
+        titel: PREISE_GEAENDERT_TITEL,
+        saetze: [
+          m.satz,
+          ...ergebnis.entfernt.map((p) => ohnePreisEntferntSatz(anzeigename(p))),
+          ...(zaehlerRef.current >= 1 ? [UHRZEIT_SATZ] : []),
+        ],
+      })
+      setAngewandt(true)
+    } else {
+      // DIE UNGEFILTERTE Artikelliste und nicht `angebotene`: Ein inzwischen
+      // DEAKTIVIERTER Artikel wird beim Kassieren angenommen (Spezifikation
+      // 7.3) — der Verkauf hat stattgefunden. Nur ein GELOESCHTER faellt
+      // heraus. Der Fehlerweg 3 kennt keinen Uhrzeit-Satz: Ein geloeschter
+      // Artikel kommt nicht wieder, die Wiederholung ist keine Uhrfrage.
+      const ergebnis = abgleichen(aktuellerBon, new Set(daten.artikel.map((a) => a.id)))
+      dispatch({ typ: 'ersetzen', bon: ergebnis.bon })
+      setWarnung({
+        titel: ARTIKEL_WEG_TITEL,
+        saetze: [m.satz, ...ergebnis.entfernt.map((p) => artikelWegEntferntSatz(anzeigename(p)))],
+      })
+    }
+    setMarke(null)
   }, [daten])
 
   // RULING R148 (a): Fokus auf „Kassieren“ nach jedem KENNUNGSWECHSEL, nicht
@@ -190,6 +309,18 @@ export function Kasse({ client }: { client: Kassenclient }) {
 
   const neuLaden = zustand.neuLaden
 
+  // JEDER KENNUNGSWECHSEL RAEUMT DIE FEHLERWEGE 2 BIS 4 AB (Ruling R150): Eine
+  // Warnung zu einem Bon, der nie unterwegs war, gibt es nicht, und die
+  // nachgehende Geraeteuhr ist eine Eigenschaft des VORGANGS. Steht in
+  // verarbeiteAntwort, in beiVerwerfen und in beiBonVerwerfenBestaetigt — den
+  // drei Stellen, an denen `neuerBon` oder `verwerfen` eine neue Kennung zieht.
+  function kennungswechsel() {
+    setMarke(null)
+    setWarnung(null)
+    setZaehler(0)
+    setAngewandt(false)
+  }
+
   // Die beiden Antworthandler sind gewoehnliche Funktionen, kein useCallback:
   // Sie lesen den Versuch ueber versuchRef und werden nur aus starteVersuch
   // gerufen — die Identitaet spielt keine Rolle, und Setter aus useState und
@@ -209,6 +340,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
       // (Kopf von src/lib/errors.ts).
       console.warn('Antwort mit fremder Bonkennung — der Bon bleibt gesperrt.', antwort)
       setWiederholtAus(null)
+      // Ein Ausgang, der nicht SK012/SK013/SK021 ist: die Zaehlung faellt
+      // (R150). Die Kennung bleibt, also bleiben Marke und Warnung unberuehrt —
+      // eine Marke steht hier ohnehin nie, „Kassieren“ ist dann gesperrt.
+      setZaehler(0)
+      setAngewandt(false)
       setVersuch({
         status: 'ohneAntwort',
         auftrag,
@@ -221,6 +357,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
     setVersuch({ status: 'ruhe' })
     setBezahlenOffen(false)
     setBestaetigung({ antwort, gegebenCent })
+    kennungswechsel()
     // Die Listenkennung des NEUEN Bons kommt aus der Datenlast (Entwurf, „Der
     // Bon-Kern“), nicht aus dem gerade gebuchten Bon: Wechselt die Standardliste
     // zwischen zwei Bons, buchte der Folgebon sonst gegen eine veraltete
@@ -248,15 +385,65 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // Fehlerweg 1: keine Antwort (netz, auth) — und SK017, der trotz Antwort
     // sagt „der Bon ist da, er war nur nicht lesbar“.
     if (fehler.klasse !== 'dauerhaft' || fehler.code === 'SK017') {
+      setZaehler(0)
+      setAngewandt(false)
       setVersuch({ status: 'ohneAntwort', auftrag, gegebenCent, fehler })
       return
     }
-    // Fehlerweg 5: gepruefte Ablehnung mit Satz. (Aufgabe 11 stellt die
-    // Fehlerwege 2 bis 4 hier davor.)
+    // FEHLERWEGE 2 UND 4 (SK012, SK013 und SK021): Der Bon wird nicht
+    // angefasst, bevor frische Preise da sind. Ruhe, Dialog zu, Marke,
+    // neuLaden() — den Rest tut der Ankunftseffekt. Nichts war gebucht, die
+    // Kennung bleibt.
+    if (fehler.code === 'SK012' || fehler.code === 'SK013' || fehler.code === 'SK021') {
+      // NUR NACH EINER ANGEWANDTEN NEUBEPREISUNG zaehlt die Wiederholung
+      // (R150): Die erste Ablehnung meldet einen echten Preiswechsel, erst die
+      // zweite ist ein Hinweis auf die nachgehende Geraeteuhr.
+      if (angewandtRef.current) setZaehler((z) => z + 1)
+      setVersuch({ status: 'ruhe' })
+      setBezahlenOffen(false)
+      setWarnung(null)
+      setMarke({
+        art: 'neubepreisen',
+        bonId: auftrag.bonId,
+        ueberspringen: laeuftRef.current ? 1 : 0,
+        // SK021 nennt die Position, die keinen Preis hat — dieser Satz ist am
+        // Tresen mehr wert als der allgemeine.
+        satz: fehler.code === 'SK021' ? fehler.message : PREISE_GEAENDERT_SATZ,
+      })
+      neuLaden()
+      return
+    }
+    // FEHLERWEG 3 (SK016 und die beiden Postgres-Codes aus Ruling R60): derselbe
+    // Ablauf mit dem Abgleich statt der Neubepreisung. Der Satz des Servers
+    // steht voran; die Zaehlung faellt, weil ein geloeschter Artikel keine
+    // Uhrfrage ist.
+    if (fehler.code === 'SK016' || fehler.code === '23503' || fehler.code === '23502') {
+      setZaehler(0)
+      setAngewandt(false)
+      setVersuch({ status: 'ruhe' })
+      setBezahlenOffen(false)
+      setWarnung(null)
+      setMarke({
+        art: 'abgleichen',
+        bonId: auftrag.bonId,
+        ueberspringen: laeuftRef.current ? 1 : 0,
+        satz: fehler.message,
+      })
+      neuLaden()
+      return
+    }
+    // Fehlerweg 5: gepruefte Ablehnung mit Satz. Auch das ist ein anderer
+    // Ausgang — die Zaehlung faellt.
+    setZaehler(0)
+    setAngewandt(false)
     setVersuch({ status: 'abgelehnt', fehler })
   }
 
   function starteVersuch(auftrag: Auftrag, gegebenCent: number | null) {
+    // Die Warnung gehoert zum VORIGEN Versuch. Sie steht, solange der Bon
+    // geprueft wird (beiAntippen laesst sie stehen), und geht mit dem Buchen —
+    // was danach kommt, sagt der neue Ausgang.
+    setWarnung(null)
     setVersuch({ status: 'laeuft', auftrag, gegebenCent })
     const signal = AbortSignal.timeout(ZEITGRENZE_MS)
     void kassiereBon(client, auftrag, signal).then(
@@ -296,7 +483,12 @@ export function Kasse({ client }: { client: Kassenclient }) {
   }
 
   function beiKassieren() {
-    if (gesperrt || bon === null || bon.positionen.length === 0) return
+    // `marke !== null` ist das NETZ hinter der Sperre des Bon-Bereichs (R89):
+    // Der Bereich gibt „Kassieren“ schon ueber kassierenSperrgrund ein
+    // aria-disabled und faengt den Klick selbst ab, der Aufruf kaeme hier nie
+    // an. Die Wache bleibt trotzdem stehen und wird nicht mutiert — was sie
+    // verhindert, ist ein Buchen mit wissentlich veralteten Preisen.
+    if (gesperrt || marke !== null || bon === null || bon.positionen.length === 0) return
     ruheWennAbgelehnt()
     setBezahlenOffen(true)
   }
@@ -304,6 +496,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
   function beiVerwerfen() {
     if (gesperrt || bon === null) return
     setVersuch({ status: 'ruhe' })
+    kennungswechsel()
     dispatch({ typ: 'verwerfen' })
   }
 
@@ -339,6 +532,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
     setVerwerfenRueckfrageOffen(false)
     if (versuch.status !== 'ohneAntwort' || bon === null) return
     setVersuch({ status: 'ruhe' })
+    kennungswechsel()
     dispatch({ typ: 'neuerBon', preislisteId: bon.preislisteId })
   }
 
@@ -357,8 +551,8 @@ export function Kasse({ client }: { client: Kassenclient }) {
   const angebotene = daten === null ? [] : daten.artikel.filter((a) => a.angeboten)
 
   // Die EINE Statusregion: genau einer von vier Inhalten (Entwurf, „Der
-  // Bon-Bereich“). Aufgabe 10 stellt den Sperrhinweis, Aufgabe 11 die Warnung
-  // davor.
+  // Bon-Bereich“), in dieser Reihenfolge — Sperrhinweis, Buchungssatz, Warnung,
+  // Bestaetigung.
   let statusInhalt: ReactNode = null
   // RULING R149: Der Sperrhinweis steht VOR dem Buchungssatz. Der geklickte
   // Knopf muss im Baum bleiben und den Zustand ansagen (R84/R87); ersetzte ihn
@@ -420,6 +614,18 @@ export function Kasse({ client }: { client: Kassenclient }) {
     )
   } else if (versuch.status === 'laeuft' && !bezahlenOffen) {
     statusInhalt = <p className="text-text-schwach">{BUCHT_SATZ}</p>
+  } else if (warnung !== null) {
+    // VOR der Bestaetigung: Beides zugleich gibt es nicht — der Erfolg raeumt
+    // die Warnung ueber den Kennungswechsel ab. Nicht dringend, also
+    // role="status" der Region und keine eigene Rolle im Kasten (R148 c): Der
+    // Bon steht offen, es ist nichts verloren, es ist nur zu pruefen.
+    statusInhalt = (
+      <Hinweis art="warnung" dringend={false} titel={warnung.titel}>
+        {warnung.saetze.map((s) => (
+          <p key={s}>{s}</p>
+        ))}
+      </Hinweis>
+    )
   } else if (bestaetigung !== null) {
     const { antwort, gegebenCent } = bestaetigung
     statusInhalt = (
@@ -527,7 +733,13 @@ export function Kasse({ client }: { client: Kassenclient }) {
             key={bon.id}
             bon={bon}
             gesperrt={gesperrt}
-            kassierenSperrgrund={null}
+            kassierenSperrgrund={
+              marke === null
+                ? null
+                : marke.art === 'neubepreisen'
+                  ? SPERRGRUND_PREISE_SATZ
+                  : SPERRGRUND_ARTIKEL_SATZ
+            }
             kassierenRef={kassierenRef}
             onErhoehen={bonHandler('erhoehen')}
             onVerringern={bonHandler('verringern')}

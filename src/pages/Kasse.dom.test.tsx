@@ -56,7 +56,7 @@ const COLA: Kassenartikel = {
   menge: 3,
   unterMindestbestand: true,
 }
-/** Deaktiviert: lesbar, nicht angeboten — bleibt bei einem Abgleich im Bon (Aufgabe 11). */
+/** Deaktiviert: lesbar, nicht angeboten — bleibt bei einem Abgleich im Bon (Fall 41). */
 const ALTBIER: Kassenartikel = { ...PILS, id: 'a-altbier', bezeichnung: 'Altbier', angeboten: false }
 
 const DATEN: Kassendaten = {
@@ -80,6 +80,71 @@ const NETZ = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung
   klasse: 'netz',
   status: 0,
 })
+
+/**
+ * Die Saetze der Fehlerwege 2 bis 4 — ZEICHENGLEICH aus src/kasse/saetze.ts
+ * bzw. src/data/kasse.ts kopiert und nicht abgetippt (Ruling R165): Die beiden
+ * Vorlagenfunktionen bauen ihre Namen mit den deutschen Anfuehrungszeichen
+ * U+201E und U+201C. Wer sie tippt, trifft sie mit hoher Wahrscheinlichkeit
+ * nicht, und der Fehler stuende in keiner Ausgabe.
+ */
+const SPERRGRUND_PREISE_SATZ = 'Die Preise werden neu geladen …'
+const SPERRGRUND_ARTIKEL_SATZ = 'Die Artikel werden neu geladen …'
+const PREISE_GEAENDERT_TITEL = 'Preise haben sich geändert'
+const PREISE_GEAENDERT_SATZ =
+  'Die Preise haben sich geändert, während der Bon offen war. Bitte den Bon prüfen und erneut kassieren.'
+const UHRZEIT_SATZ = 'Bleibt die Meldung, bitte die Uhrzeit des Geräts prüfen.'
+const ARTIKEL_WEG_TITEL = 'Artikel nicht mehr vorhanden'
+const COLA_OHNE_PREIS_SATZ = '„Cola 0,33 l“ hat keinen Preis mehr und wurde entfernt.'
+const PILS_WEG_SATZ = '„Pils 0,5 l“ gibt es nicht mehr und wurde aus dem Bon entfernt.'
+const COLA_WEG_SATZ = '„Cola 0,33 l“ gibt es nicht mehr und wurde aus dem Bon entfernt.'
+/** Der Satz, den src/data/kasse.ts den beiden Postgres-Codes gibt. */
+const ARTIKEL_GELOESCHT_SATZ = 'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.'
+/** SK021 nennt die Position selbst — der Satz kommt vom Server, nicht aus saetze.ts. */
+const SK021_SATZ = 'Für „Cola 0,33 l“ ist kein Preis hinterlegt.'
+
+// Verzweigt wird ueber den CODE und nie ueber den Text (Kopf von errors.ts);
+// die Meldungen stehen hier so, wie ein Server sie schickte.
+const SK012 = new AppError('Die Summe stimmt nicht mehr.', {
+  klasse: 'dauerhaft',
+  code: 'SK012',
+  status: 400,
+})
+const SK013 = new AppError('Die Preisliste stimmt nicht mehr.', {
+  klasse: 'dauerhaft',
+  code: 'SK013',
+  status: 400,
+})
+const SK021 = new AppError(SK021_SATZ, { klasse: 'dauerhaft', code: 'SK021', status: 400 })
+const SK016 = new AppError('Ein Artikel des Bons existiert nicht mehr.', {
+  klasse: 'dauerhaft',
+  code: 'SK016',
+  status: 409,
+})
+const SK014 = new AppError('Der Auftrag ist leer.', { klasse: 'dauerhaft', code: 'SK014' })
+/** Der rohe Postgres-Code aus Ruling R60, schon mit dem Satz des Datenmoduls. */
+const GELOESCHT = new AppError(ARTIKEL_GELOESCHT_SATZ, {
+  klasse: 'dauerhaft',
+  code: '23503',
+  status: 409,
+})
+const GELOESCHT_23502 = new AppError(ARTIKEL_GELOESCHT_SATZ, {
+  klasse: 'dauerhaft',
+  code: '23502',
+  status: 409,
+})
+
+/** Pils ist teurer geworden; Cola und Altbier stehen wie gehabt. */
+const NEUE_PREISE = new Map([
+  ['a-pils', 300],
+  ['a-cola', 100],
+  ['a-altbier', 200],
+])
+/** Cola hat gar keinen Preis mehr — die Position faellt aus dem Bon. */
+const PREISE_OHNE_COLA = new Map([
+  ['a-pils', 250],
+  ['a-altbier', 200],
+])
 
 function antwortFuer(bonId: string, extra: Partial<Kassenantwort> = {}): Kassenantwort {
   return {
@@ -193,6 +258,57 @@ function satzVon(bereich: HTMLElement): string {
   // Leerzeichen macht aus dem schmalen U+202F vor dem Eurozeichen ein
   // gewoehnliches, sodass die Erwartung lesbar bleibt.
   return (bereich.textContent ?? '').replace(/\s+/g, ' ')
+}
+
+/**
+ * Die Saetze der Statusregion in ihrer REIHENFOLGE — ein <p> je Satz. Der
+ * Titel des Kastens steht in einem <h2> und faellt hier heraus; er wird ueber
+ * satzVon() geprueft.
+ */
+function meldungsSaetze(): (string | null)[] {
+  return Array.from(meldung().querySelectorAll('p')).map((p) => p.textContent)
+}
+
+const kassierenKnopf = () => bonbereich().getByRole('button', { name: 'Kassieren' })
+
+/**
+ * Der Sperrgrund an „Kassieren“ — ueber aria-describedby gesucht und nicht
+ * ueber die Rolle: role="status" traegt in dieser Seite auch der Nachladesatz
+ * der Kacheln, und die VERBINDUNG zum Knopf ist der Gegenstand (Ruling R40).
+ * null heisst: kein Grund verknuepft.
+ */
+function kassierenGrund(): string | null {
+  const id = kassierenKnopf().getAttribute('aria-describedby')
+  if (id === null) return null
+  return document.getElementById(id)?.textContent ?? null
+}
+
+/** Bon buchen und warten, bis der `nr`-te Aufruf von kassiereBon draussen ist. */
+async function buche(nr: number) {
+  await oeffneBezahlen()
+  fireEvent.click(bezahlenKnopf('Buchen'))
+  await waitFor(() => {
+    expect(kassiereBon).toHaveBeenCalledTimes(nr)
+  })
+}
+
+/**
+ * Ein ladeKasse-Aufruf, der haengt, bis der Fall ihn von Hand aufloest — nur so
+ * ist der Zustand ZWISCHEN Marke und Ankunft zusicherbar. Vorgemerkt wird
+ * immer unmittelbar vor dem Aufruf, den er treffen soll: Die Once-Schlange
+ * wird vor der Grundimplementierung abgearbeitet, ein zu frueh gesetztes Once
+ * traefe den ersten Aufruf statt des gemeinten.
+ */
+function haengendeAnkunft(): (daten: Kassendaten) => void {
+  let aufloesen: (daten: Kassendaten) => void = () => undefined
+  vi.mocked(ladeKasse).mockReturnValueOnce(
+    new Promise<Kassendaten>((res) => {
+      aufloesen = res
+    }),
+  )
+  return (daten) => {
+    aufloesen(daten)
+  }
 }
 
 /** Der zuletzt an kassiereBon uebergebene Auftrag. */
@@ -1177,5 +1293,483 @@ describe('Kasse', () => {
     })
     await screen.findByText(/Bon 17\/2026 gebucht/)
     expect(screen.queryByRole('button', { name: 'Bon erneut senden' })).toBeNull()
+  })
+
+  // FEHLERWEGE 2 BIS 4 (Aufgabe 11, Plan-Faelle 32 bis 44). Die Nummern sind
+  // Bezeichner und keine Positionen — angehaengt, nicht eingeschoben, damit die
+  // Zeilenangaben der Berichte darueber gueltig bleiben.
+
+  it('bepreist nach SK012 neu und sperrt „Kassieren“ bis zur Ankunft (Fall 32)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    const ankunft = haengendeAnkunft()
+    await buche(1)
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+
+    // Dialog zu, Versuch in Ruhe: Die Statusregion ist LEER — weder der
+    // Sperrhinweis des Fehlerwegs 1 noch „Der Bon wird gebucht …“.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(satzVon(meldung())).toBe('')
+
+    // VOR DER ANKUNFT nur der Sperrgrund. Keine Kachelzusicherung: dass
+    // Antippen bei gesetzter Marke weiterhin geht, misst Fall 37.
+    expect(kassierenKnopf().getAttribute('aria-disabled')).toBe('true')
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+    expect(bonbereich().getByText(SPERRGRUND_PREISE_SATZ).getAttribute('role')).toBe('status')
+
+    await act(async () => {
+      ankunft({ ...DATEN, preise: NEUE_PREISE })
+    })
+
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    // UEBER DIE UEBERSCHRIFT und nicht ueber satzVon(...).toContain(TITEL):
+    // PREISE_GEAENDERT_SATZ enthaelt PREISE_GEAENDERT_TITEL als Teilkette, eine
+    // solche Zusicherung koennte also nie scheitern (Ruling R166, Form 1) —
+    // gemessen an der Gegenprobe „Titel gegen den des Fehlerwegs 3 getauscht“.
+    expect(within(meldung()).getByRole('heading', { name: PREISE_GEAENDERT_TITEL })).toBeTruthy()
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(bonbereich().getByText(/10,00\s€/)).toBeTruthy()
+    expect(kassierenGrund()).toBeNull()
+    expect(kassierenKnopf().getAttribute('aria-disabled')).toBeNull()
+
+    // DIESELBE Kennung und die NEUE Summe: nichts war gebucht.
+    await buche(2)
+    expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
+    expect(auftragNr(1).erwarteteSummeCent).toBe(1000)
+  })
+
+  it('uebernimmt nach SK013 auch die neue Listenkennung (Fall 33)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK013)
+    baue()
+    await fuelleBon()
+
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({
+        ...DATEN,
+        preise: NEUE_PREISE,
+        preisliste: { id: 'pl-neu', bezeichnung: 'Neue Preise' },
+      }),
+    )
+    await buche(1)
+
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+
+    // Die Listenkennung kommt aus der Datenlast in den OFFENEN Bon — sonst
+    // finge der naechste Versuch dasselbe SK013 wieder ein.
+    await buche(2)
+    expect(auftragNr(1).preislisteId).toBe('pl-neu')
+    expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
+  })
+
+  it('wirft eine Position ohne Preis aus dem Bon und nennt sie (Fall 34)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, preise: PREISE_OHNE_COLA }),
+    )
+    await buche(1)
+
+    await screen.findByText(COLA_OHNE_PREIS_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ, COLA_OHNE_PREIS_SATZ])
+    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
+    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    // Zeilensumme und Bonsumme — die Cola-Zeile ist heraus, es bleibt eine.
+    expect(bonbereich().getAllByText(/7,50\s€/)).toHaveLength(2)
+  })
+
+  it('haengt ab der zweiten Ablehnung nach angewandter Neubepreisung den Uhrzeit-Satz an (Fall 35)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, preise: NEUE_PREISE }))
+
+    await buche(1)
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+
+    // DIE NACHGEHENDE GERAETEUHR: Die Neubepreisung liefert dieselben Preise,
+    // der naechste Versuch endet wieder mit SK012.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    await buche(2)
+    await screen.findByText(UHRZEIT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ, UHRZEIT_SATZ])
+
+    // Ein drittes Mal ebenso — mit angehaltener Ankunft, damit zu sehen ist,
+    // dass der Satz NEU entsteht und nicht bloss stehen geblieben ist.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    const ankunft = haengendeAnkunft()
+    await buche(3)
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(4)
+    })
+    expect(screen.queryByText(UHRZEIT_SATZ)).toBeNull()
+    await act(async () => {
+      ankunft({ ...DATEN, preise: NEUE_PREISE })
+    })
+    await screen.findByText(UHRZEIT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ, UHRZEIT_SATZ])
+
+    // Ein Erfolg dazwischen: neue Kennung, Zaehlung von vorn. Die Uhr des
+    // Geraets ist eine Eigenschaft des VORGANGS, nicht des Geraets.
+    await buche(4)
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    await buche(5)
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+  })
+
+  it('haelt die Marke ueber ein gescheitertes Nachladen hinweg (Fall 36)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    vi.mocked(ladeKasse).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    await buche(1)
+
+    await screen.findByText('Die Kasse konnte nicht geladen werden')
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+    // Die Marke bleibt: ein Buchen mit wissentlich veralteten Preisen gibt es
+    // nicht, auch nicht, wenn die frischen Preise ausbleiben.
+    expect(kassierenKnopf().getAttribute('aria-disabled')).toBe('true')
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    fireEvent.click(kassierenKnopf())
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, preise: NEUE_PREISE }))
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    // Das gescheiterte Nachladen ist KEINE zweite Ablehnung — es hat nicht gezaehlt.
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(kassierenGrund()).toBeNull()
+    expect(kassierenKnopf().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('loescht die Marke beim Verwerfen und laesst die Ankunft den neuen Bon in Ruhe (Fall 37)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    const ankunft = haengendeAnkunft()
+    await buche(1)
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+
+    // „Verwerfen“ ist bei gesetzter Marke NICHT gesperrt: Der Versuch ruht,
+    // gesperrt ist allein „Kassieren“.
+    const verwerfen = bonbereich().getByRole('button', { name: 'Verwerfen' })
+    expect(verwerfen.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(verwerfen)
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, verwerfen' }))
+
+    await act(async () => {
+      ankunft({ ...DATEN, preise: NEUE_PREISE })
+    })
+
+    expect(screen.queryByText(PREISE_GEAENDERT_TITEL)).toBeNull()
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    // KEIN aria-disabled-Vergleich: Der leere Bon sperrt „Kassieren“ ohnehin.
+    // Der Sperrgrund ist der Unterschied, den die Marke machte.
+    expect(kassierenGrund()).toBeNull()
+  })
+
+  it('zeigt ohne „Verwerfen“ mit derselben Aufloesung sehr wohl die Warnung (Gegenprobe zu Fall 37)', async () => {
+    // OHNE SIE BELEGT FALL 37 NUR, DASS NICHTS GESCHAH: Er waere auch gruen,
+    // wenn der Ankunftseffekt ueberhaupt nie liefe.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    const ankunft = haengendeAnkunft()
+    await buche(1)
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+
+    await act(async () => {
+      ankunft({ ...DATEN, preise: NEUE_PREISE })
+    })
+
+    expect(screen.getByText(PREISE_GEAENDERT_TITEL)).toBeTruthy()
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+  })
+
+  it('ueberspringt die Ankunft eines schon laufenden Nachladens (Fall 38)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    // „Kasse neu laden“ ist unterwegs, wenn die Ablehnung kommt: Das
+    // neuLaden() der Seite wird dann nur VORGEMERKT (Ruling R127), und die
+    // erste Ankunft traegt noch die alten Preise.
+    const ankunft1 = haengendeAnkunft()
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+    const ankunft2 = haengendeAnkunft()
+
+    await buche(1)
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    // EIN EIGENES OBJEKT mit den ALTEN Preisen: Dieselbe Referenz liesse den
+    // Ankunftseffekt gar nicht laufen, und der Fall waere rot gegen richtigen
+    // Code.
+    await act(async () => {
+      ankunft1({ ...DATEN })
+    })
+
+    expect(screen.queryByText(PREISE_GEAENDERT_TITEL)).toBeNull()
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+    expect(bonbereich().getByText(/2,50\s€/)).toBeTruthy()
+    expect(ladeKasse).toHaveBeenCalledTimes(3)
+
+    // Der nachgeholte dritte Aufruf bringt die neuen Preise.
+    await act(async () => {
+      ankunft2({ ...DATEN, preise: NEUE_PREISE })
+    })
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+  })
+
+  it('zaehlt einen laufenden Durchlauf und nicht nur ein Nachladen (Fall 38b)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    // Erst scheitert ein Nachladen — die Phase steht auf 'fehler'.
+    vi.mocked(ladeKasse).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await screen.findByText('Die Kasse konnte nicht geladen werden')
+
+    // „Erneut versuchen“ setzt die Phase auf 'laedt' — und dort ist
+    // `laedtNach` FALSCH (useAsync.ts, „WARUM DIE WACHE HIER SITZT“), waehrend
+    // ein Durchlauf sehr wohl unterwegs ist. Mit laedtNach allein bekaeme die
+    // Marke ueberspringen 0 und wuerde auf die veraltete Ankunft angewandt.
+    const ankunft1 = haengendeAnkunft()
+    const ankunft2 = haengendeAnkunft()
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(3)
+    })
+    expect(screen.getByText('Die Kasse wird geladen …')).toBeTruthy()
+
+    await buche(1)
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    await act(async () => {
+      ankunft1({ ...DATEN })
+    })
+    expect(screen.queryByText(PREISE_GEAENDERT_TITEL)).toBeNull()
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    await act(async () => {
+      ankunft2({ ...DATEN, preise: NEUE_PREISE })
+    })
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+  })
+
+  it('gleicht den Bon nach SK016 mit den frischen Artikeln ab (Fall 39)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK016)
+    baue()
+    await fuelleBon()
+
+    const ankunft = haengendeAnkunft()
+    await buche(1)
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+    expect(kassierenGrund()).toBe(SPERRGRUND_ARTIKEL_SATZ)
+
+    await act(async () => {
+      ankunft({ ...DATEN, artikel: [COLA, ALTBIER] })
+    })
+
+    await screen.findByText(PILS_WEG_SATZ)
+    expect(within(meldung()).getByRole('heading', { name: ARTIKEL_WEG_TITEL })).toBeTruthy()
+    // Der ERSTE Satz ist der des Servers (Ruling R150), nicht der der Preise.
+    expect(meldungsSaetze()).toEqual(['Ein Artikel des Bons existiert nicht mehr.', PILS_WEG_SATZ])
+    expect(bonbereich().queryByText('Pils 0,5 l')).toBeNull()
+    expect(bonbereich().getByText('Cola 0,33 l')).toBeTruthy()
+    expect(kassierenGrund()).toBeNull()
+  })
+
+  it('behandelt 23503 und 23502 wie SK016 und nennt den Satz des Datenmoduls (Fall 40)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(GELOESCHT)
+    const ersterDurchgang = baue()
+    await fuelleBon()
+
+    const ankunft = haengendeAnkunft()
+    await buche(1)
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+    expect(kassierenGrund()).toBe(SPERRGRUND_ARTIKEL_SATZ)
+
+    await act(async () => {
+      ankunft({ ...DATEN, artikel: [COLA, ALTBIER] })
+    })
+
+    await screen.findByText(PILS_WEG_SATZ)
+    expect(within(meldung()).getByRole('heading', { name: ARTIKEL_WEG_TITEL })).toBeTruthy()
+    expect(meldungsSaetze()).toEqual([ARTIKEL_GELOESCHT_SATZ, PILS_WEG_SATZ])
+    expect(bonbereich().queryByText('Pils 0,5 l')).toBeNull()
+    ersterDurchgang.unmount()
+
+    // 23502 ist derselbe Fall (Kopf von src/data/kasse.ts) und haette sonst
+    // keinen einzigen Zeugen: Er kommt vom Ein-Positionen-Bon, dessen Artikel
+    // zwischen Existenzpruefung und Bepreisung verschwindet.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(GELOESCHT_23502)
+    baue()
+    await fuelleBon()
+    await buche(2)
+    await screen.findByText(ARTIKEL_GELOESCHT_SATZ)
+    expect(within(meldung()).getByRole('heading', { name: ARTIKEL_WEG_TITEL })).toBeTruthy()
+  })
+
+  it('laesst einen nur deaktivierten Artikel im Bon (Fall 41)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK016)
+    baue()
+    await fuelleBon()
+
+    // Pils steht weiter in `artikel`, ist aber nicht mehr angeboten; Cola ist
+    // wirklich weg. Ein deaktivierter Artikel wird beim Kassieren angenommen
+    // (Spezifikation 7.3) — der Verkauf hat stattgefunden.
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, artikel: [{ ...PILS, angeboten: false }, ALTBIER] }),
+    )
+    await buche(1)
+
+    await screen.findByText(ARTIKEL_WEG_TITEL)
+    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    // Die Warnung nennt nur WIRKLICH fehlende Artikel.
+    expect(meldungsSaetze()).toEqual(['Ein Artikel des Bons existiert nicht mehr.', COLA_WEG_SATZ])
+    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
+    expect(bonbereich().getAllByText(/7,50\s€/)).toHaveLength(2)
+  })
+
+  it('nennt bei SK021 den Satz des Servers und zaehlt die Wiederholung (Fall 42)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK021)
+    baue()
+    await fuelleBon()
+
+    // Erste Runde: Die Preiskarte kennt Cola weiterhin — die Position bleibt.
+    await buche(1)
+    await screen.findByText(SK021_SATZ)
+    // Der Titel bleibt der der Preise, obwohl der Satz vom Server kommt.
+    expect(within(meldung()).getByRole('heading', { name: PREISE_GEAENDERT_TITEL })).toBeTruthy()
+    expect(meldungsSaetze()).toEqual([SK021_SATZ])
+    expect(bonbereich().getByText('Cola 0,33 l')).toBeTruthy()
+
+    // Zweite Runde: dieselbe Ablehnung nach angewandter Neubepreisung — jetzt
+    // greift die Grenze der nachgehenden Geraeteuhr.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK021)
+    await buche(2)
+    await screen.findByText(UHRZEIT_SATZ)
+    expect(meldungsSaetze()).toEqual([SK021_SATZ, UHRZEIT_SATZ])
+
+    // Dritte Runde: Jetzt kennt die Preiskarte Cola nicht mehr. Die Position
+    // faellt heraus, und die REIHENFOLGE steht: Serversatz, Entfernt, Uhrzeit.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK021)
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, preise: PREISE_OHNE_COLA }),
+    )
+    await buche(3)
+    await screen.findByText(COLA_OHNE_PREIS_SATZ)
+    expect(meldungsSaetze()).toEqual([SK021_SATZ, COLA_OHNE_PREIS_SATZ, UHRZEIT_SATZ])
+    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
+  })
+
+  it('zeigt eine Ablehnung nach dem Close-Watcher als Alarm ueber dem Bon (Fall 43)', async () => {
+    let ablehnen: (fehler: unknown) => void = () => undefined
+    vi.mocked(kassiereBon).mockReturnValue(
+      new Promise<Kassenantwort>((_res, rej) => {
+        ablehnen = rej
+      }),
+    )
+    baue()
+    await fuelleBon()
+    const dialog = await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(1)
+    })
+
+    // Der Close-Watcher: Der Browser schliesst wider das Veto (Ruling R30).
+    act(() => {
+      ;(dialog as HTMLDialogElement).close()
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await act(async () => {
+      ablehnen(SK014)
+    })
+
+    await screen.findByText('Der Auftrag ist leer.')
+    expect(within(alarm()).getByText('Der Auftrag ist leer.')).toBeTruthy()
+    expect(within(alarm()).getByText('Buchung abgelehnt')).toBeTruthy()
+    // FEHLERWEG 5 FASST DEN BON NICHT AN: keine Marke, kein Nachladen.
+    expect(kassierenGrund()).toBeNull()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+
+    // Und der Bon ist bearbeitbar.
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    expect(bonbereich().getByText('2 ×')).toBeTruthy()
+    expect(screen.queryByText('Der Auftrag ist leer.')).toBeNull()
+  })
+
+  it('setzt die Zaehlung bei einem anderen Ausgang zurueck (Fall 44)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, preise: NEUE_PREISE }))
+
+    // Die ERSTE Ablehnung zaehlt nicht: Zu ihrem Zeitpunkt war noch nichts neu
+    // bepreist, und der Uhr des Geraets ist damit nichts vorzuwerfen.
+    await buche(1)
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+
+    // Die zweite zaehlt und bringt den Zaehler auf 1.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    await buche(2)
+    await screen.findByText(UHRZEIT_SATZ)
+
+    // Ein anderer Ausgang dazwischen (Fehlerweg 5) raeumt beides ab.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK014)
+    await buche(3)
+    await screen.findByText('Der Auftrag ist leer.')
+    // „Buchen“ hat die Warnung des VORIGEN Versuchs abgeraeumt. Fehlerweg 5
+    // raeumt sie nicht — sie stuende sonst als Preismeldung neben einer
+    // Ablehnung, die mit den Preisen nichts zu tun hat.
+    expect(satzVon(meldung())).toBe('')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    await buche(4)
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
   })
 })
