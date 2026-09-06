@@ -357,7 +357,7 @@ Der Reducer kennt **keine Sperre und keinen Versuch** — beides ist Zustand der
 | `src/kasse/typen.ts` | Die Domänentypen der Kasse (oben). |
 | `src/kasse/bonReducer.ts` | Der Bon-Kern (oben). |
 | `src/kasse/Kacheln.tsx` | Suche, Kategorie-Reiter, Kachelraster und die Trefferliste. Kennt keine Datenquelle. |
-| `src/kasse/Bonbereich.tsx` | Positionen mit Mengenknöpfen und Ganzzahlfeld, Summe, „Verwerfen" mit Rückfrage, „Kassieren", darüber die eine Statusregion, deren Inhalt die Seite gibt. Hält Rohtext und Satz der Mengenfelder und den Mengenleser. |
+| `src/kasse/Bonbereich.tsx` | Positionen mit Mengenknöpfen und Ganzzahlfeld, Summe, „Verwerfen" mit Rückfrage, „Kassieren" mit Sperrgrund. Hält Rohtext und Satz der Mengenfelder und den Mengenleser. Die Statusregion darüber gehört der Seite (siehe „Schnittstellen"). |
 | `src/kasse/Bezahlen.tsx` | Der Dialog mit Summe, Gegeben-Vorschlägen, Geldfeld, Rückgeld, „Buchen" und im Fehlerfall dem Fehlerkasten mit „Bon erneut senden". |
 | `src/pages/Kasse.tsx` | Die Seite: `useAsync` über `ladeKasse`, `useReducer` über den Bon, der Versuch mit seinen Übergängen und Fehlerwegen, die Marke für den Abgleich nach der Ankunft, die Bestätigung, der Leerzustand, die Navigationssperre. |
 | `src/components/Navigationssperre.tsx` | Ein Kontext mit `sperrsatz: string \| null` und `setzeSperrsatz`, den `App.tsx` bereitstellt: Die Kasse setzt ihn, solange ein Versuch läuft oder ohne Antwort ist; die `Shell` liest ihn an jedem Navigationspunkt und am Knopf „Abmelden" und fragt mit dem Satz zurück, statt zu wechseln. |
@@ -382,7 +382,7 @@ Kacheln    { artikel: Kassenartikel[]; preise: Map<string, number>;
              laedtNach: boolean; gesperrt: boolean;
              onAntippen(artikel: Kassenartikel, preisCent: number): void }
 
-Bonbereich { bon: Bon; gesperrt: boolean;
+Bonbereich { bon: Bon; gesperrt: boolean; kassierenSperrgrund: string | null;
              kassierenRef: Ref<HTMLButtonElement>;
              onErhoehen(artikelId): void; onVerringern(artikelId): void;
              onEntfernen(artikelId): void; onMengeSetzen(artikelId, menge): void;
@@ -842,8 +842,9 @@ bisher: `fireEvent`, kein user-event, kein jest-dom, hängende Promises von Hand
 - `Bonbereich.dom.test.tsx`: Mengenfeld mit `GANZZAHL_SATZ` bei „2.", Bereichssatz bei
   „0", „1000" und leer, sofortige Übernahme bei „5"; „−" bei 1 entfernt; „Kassieren" und
   „Verwerfen" bei leerem Bon `aria-disabled`, nie `disabled`; Verwerfen-Rückfrage mit
-  „Ja, verwerfen"; Felder `disabled` und Knöpfe `aria-disabled` bei `gesperrt`; `status`
-  wird gerendert; `kassierenRef` zeigt auf „Kassieren".
+  „Ja, verwerfen"; Felder `disabled` und Knöpfe `aria-disabled` bei `gesperrt`; ein
+  Sperrgrund steht als `role="status"` per `aria-describedby` an „Kassieren";
+  `kassierenRef` zeigt auf „Kassieren".
 - `Bezahlen.dom.test.tsx`: Vorschläge, leeres Feld heißt passend, Sperrgrund „Es fehlen …"
   als `role="status"`, Enter im Feld sendet nicht wider die Wache, unlesbar → `GELD_SATZ`,
   Geldfeld `disabled` in `laeuft`, Fehlerkasten mit „Bon erneut senden" in `ohneAntwort`.
