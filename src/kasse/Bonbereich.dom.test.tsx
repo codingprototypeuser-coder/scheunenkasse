@@ -338,5 +338,11 @@ describe('Bonbereich', () => {
     for (const name of ['Pils 0,5 l, eine weniger', 'Pils 0,5 l, eine mehr', 'Pils 0,5 l, entfernen']) {
       expect(knopf(name).className).toContain('touch-manipulation')
     }
+
+    // Auch die beiden Knoepfe der Rueckfrage: „alle Schaltflaechen der Kasse“
+    // sind alle, und der Dialog steht am selben Tresen.
+    fireEvent.click(knopf('Verwerfen'))
+    expect(knopf('Ja, verwerfen').className).toContain('min-h-touch-kasse')
+    expect(knopf('Zurück').className).toContain('min-h-touch-kasse')
   })
 })
