@@ -382,7 +382,7 @@ Kacheln    { artikel: Kassenartikel[]; preise: Map<string, number>;
              laedtNach: boolean; gesperrt: boolean;
              onAntippen(artikel: Kassenartikel, preisCent: number): void }
 
-Bonbereich { bon: Bon; gesperrt: boolean; status: ReactNode;
+Bonbereich { bon: Bon; gesperrt: boolean;
              kassierenRef: Ref<HTMLButtonElement>;
              onErhoehen(artikelId): void; onVerringern(artikelId): void;
              onEntfernen(artikelId): void; onMengeSetzen(artikelId, menge): void;
@@ -394,13 +394,16 @@ Bezahlen   { offen: boolean; summeCent: number; versuch: Versuch;
 ```
 
 `Kacheln` bekommt nur angebotene Artikel und rendert keinen Leerzustand — den rendert die
-Seite, die die Rolle kennt. `Bonbereich` hält die Verwerfen-Rückfrage selbst; `status` ist
-die eine Statusregion, gefüllt von der Seite (Bestätigung, Warnung, Sperrhinweis samt
-Knöpfen, oder „Der Bon wird gebucht …"). `Bezahlen` liest den Versuch nur, um Fehlerkasten,
-`aria-busy` und Sperre zu zeigen; `null` bei `onBuchen` heißt „passend". Die Seite rendert
-`<Bonbereich key={bon.id} …>`, damit mit jedem neuen Bon Rohtexte und Sätze der Mengenfelder
-leer beginnen — und setzt den Fokus deshalb in einem Effekt auf `bon.id`, nicht synchron im
-Antworthandler (sonst zeigt `kassierenRef` auf den abgehängten Knoten).
+Seite, die die Rolle kennt. `Bonbereich` hält die Verwerfen-Rückfrage selbst. **Die eine
+Statusregion rendert die Seite**, als dauerhaftes Element unmittelbar über dem Bon-Bereich
+(Bestätigung, Warnung, Sperrhinweis samt Knöpfen, oder „Der Bon wird gebucht …") — nicht
+als Prop des Bausteins: Die Seite rendert `<Bonbereich key={bon.id} …>`, damit mit jedem
+neuen Bon Rohtexte und Sätze der Mengenfelder leer beginnen, und ein Baustein, der mit
+seinem Text neu entsteht, wäre genau die Live-Region, die ihre Ansage verschluckt (R37).
+`Bezahlen` liest den Versuch nur, um Fehlerkasten, `aria-busy` und Sperre zu zeigen; `null`
+bei `onBuchen` heißt „passend". Wegen des `key` setzt die Seite den Fokus in einem Effekt
+auf `bon.id`, nicht synchron im Antworthandler (sonst zeigt `kassierenRef` auf den
+abgehängten Knoten). `Versuch` gehört zu den Typen in `src/kasse/typen.ts`.
 
 ## Oberfläche
 
@@ -519,8 +522,10 @@ scheidet aus, der Hook verlangt einen Data-Router, und `App.tsx` bleibt bewusst 
 `BrowserRouter`) und einen `beforeunload`-Hörer (`window.addEventListener` in einem Effekt
 der Seite; der Browser fragt nach). Wer trotzdem geht, bekommt beim nächsten Öffnen der
 Kasse **nichts** zurück — das ist die benannte Restlücke (Absturz des Tabs, Schließen wider
-die Rückfrage), die erst der Puffer aus Etappe 7 schließt, indem er den Auftrag vor dem
-Senden festschreibt. Der Entwurf verspricht hier nicht mehr, als er hält.
+die Rückfrage, und der Zurück-Knopf des Browsers: ein `popstate` innerhalb der Anwendung
+sieht weder die Navigationspunkte der Shell noch `beforeunload`), die erst der Puffer aus
+Etappe 7 schließt, indem er den Auftrag vor dem Senden festschreibt. Der Entwurf
+verspricht hier nicht mehr, als er hält.
 
 ### Bezahlen
 
