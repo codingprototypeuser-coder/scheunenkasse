@@ -466,7 +466,7 @@ Liste aller angebotenen Treffer über alle Kategorien das Raster. Gesucht wird i
 zusammengesetzten Anzeigenamen (Bezeichnung und Größe, „Pils 0,5 l"), verglichen nach
 `toLocaleLowerCase('de-DE')`, jedes Wort des Suchtexts einzeln enthalten. Eine Listenzeile
 ist ebenfalls ein `<button>` mit denselben Angaben wie die Kachel und fügt beim Antippen
-hinzu. Leerzustand „Keine Artikel zu „xyz"." Leeren des Feldes bringt Reiter und Raster
+hinzu. Leerzustand „Keine Artikel zu „xyz“." Leeren des Feldes bringt Reiter und Raster
 zurück.
 
 ### Der Bon-Bereich
@@ -737,7 +737,7 @@ tragen einen Titel ohne Punkt (Baustein `Hinweis`). Die Sätze dieser Etappe:
 - Laden: „Erneut versuchen" am Fehlerkasten; Nachladen: „Die Kasse wird neu geladen …".
 - Keine Kachel: „Es gibt keine aktiven Artikel in einer aktiven Kategorie." — ab
   Verwalter mit dem Verweis auf die Artikelmaske, für Benutzer ohne.
-- Keine Treffer: „Keine Artikel zu „xyz"."
+- Keine Treffer: „Keine Artikel zu „xyz“."
 - Kachel ohne Preis: „Kein Preis hinterlegt".
 - Leerer Bon: „Noch keine Position. Artikel antippen."
 - Mengenfeld: `GANZZAHL_SATZ` bei Unlesbarem, „Bitte eine ganze Zahl von 1 bis 999
@@ -755,11 +755,11 @@ tragen einen Titel ohne Punkt (Baustein `Hinweis`). Die Sätze dieser Etappe:
 - Navigationssperre: derselbe Satz wie „Keine Antwort", in der Rückfrage der Shell mit
   „Auf der Kasse bleiben" und „Trotzdem verlassen".
 - Preise (Titel „Preise haben sich geändert"): „Die Preise haben sich geändert, während
-  der Bon offen war. Bitte den Bon prüfen und erneut kassieren."; „„Pils 0,33 l" hat
+  der Bon offen war. Bitte den Bon prüfen und erneut kassieren."; „„Pils 0,33 l“ hat
   keinen Preis mehr und wurde entfernt."; ab der zweiten Ablehnung „Bleibt die Meldung,
   bitte die Uhrzeit des Geräts prüfen."
 - Artikel verschwunden (Titel „Artikel nicht mehr vorhanden"): „Ein Artikel des Bons
-  wurde inzwischen gelöscht. Die Kasse lädt neu."; „„Pils 0,33 l" gibt es nicht mehr und
+  wurde inzwischen gelöscht. Die Kasse lädt neu."; „„Pils 0,33 l“ gibt es nicht mehr und
   wurde aus dem Bon entfernt."
 - Ablehnung (Titel „Buchung abgelehnt"): der Satz des Servers.
 - Verwerfen (Titel „Bon verwerfen?"): „Bon mit 3 Positionen verwerfen?", Knöpfe „Ja,
