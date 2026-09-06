@@ -1315,8 +1315,8 @@ describe('Kasse', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(satzVon(meldung())).toBe('')
 
-    // VOR DER ANKUNFT nur der Sperrgrund. Keine Kachelzusicherung: dass
-    // Antippen bei gesetzter Marke weiterhin geht, misst Fall 37.
+    // VOR DER ANKUNFT nur der Sperrgrund — und keine Kachelzusicherung: Dass
+    // Antippen bei gesetzter Marke geht, misst KEIN Fall (Bericht, § 8).
     expect(kassierenKnopf().getAttribute('aria-disabled')).toBe('true')
     expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
     expect(bonbereich().getByText(SPERRGRUND_PREISE_SATZ).getAttribute('role')).toBe('status')
