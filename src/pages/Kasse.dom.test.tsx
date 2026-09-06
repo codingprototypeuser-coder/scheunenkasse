@@ -834,7 +834,7 @@ describe('Kasse', () => {
     fireEvent.click(bezahlenKnopf('Buchen'))
     await screen.findAllByText('Keine Antwort vom Server')
 
-    // „Zurück“ schliesst NUR den Dialog; der Versuch bleibt, wie er ist.
+    // „Zurueck“ schliesst NUR den Dialog; der Versuch bleibt, wie er ist.
     fireEvent.click(bezahlenKnopf('Zurück'))
     expect(screen.queryByRole('dialog')).toBeNull()
 
@@ -972,7 +972,7 @@ describe('Kasse', () => {
     expect(rueckfrage.getByText(VERWERFEN_GEBUCHT_SATZ)).toBeTruthy()
     expect(rueckfrage.getByRole('heading', { name: 'Bon verwerfen?' })).toBeTruthy()
 
-    // „Zurück“ darin laesst die Sperre stehen.
+    // „Zurueck“ darin laesst die Sperre stehen.
     fireEvent.click(rueckfrage.getByRole('button', { name: 'Zurück' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(hinweisKnopf('Bon erneut senden')).toBeTruthy()
@@ -1070,9 +1070,16 @@ describe('Kasse', () => {
     fireEvent.click(bezahlenKnopf('Buchen'))
 
     // Unklar, ob gebucht: der eigene Satz, keine Bestaetigung, der Bon bleibt
-    // gesperrt. Der Sperrhinweis steht nur EINMAL — der Dialog zeigt seinen
-    // eigenen Kasten mit dem allgemeinen Satz.
-    await screen.findByText(FREMDE_KENNUNG_SATZ)
+    // gesperrt. Der Satz steht ZWEIMAL — im Kasten des offenen Dialogs und im
+    // Sperrhinweis dahinter.
+    //
+    // DER DIALOG IST DAS BLATT, DAS DER NUTZER WIRKLICH LIEST: Solange er
+    // offen steht, verdeckt er den Sperrhinweis. Stuende dort der allgemeine
+    // Satz, laese jemand „es kam keine Antwort“, obwohl eine kam.
+    expect(await screen.findAllByText(FREMDE_KENNUNG_SATZ)).toHaveLength(2)
+    const imDialog = within(screen.getByRole('dialog'))
+    expect(imDialog.getByText(FREMDE_KENNUNG_SATZ)).toBeTruthy()
+    expect(imDialog.queryByText(OHNE_ANTWORT_SATZ)).toBeNull()
     expect(within(meldung()).getByText(FREMDE_KENNUNG_SATZ)).toBeTruthy()
     expect(warn).toHaveBeenCalledTimes(1)
     expect(screen.queryByText(/Bon 17\/2026 gebucht/)).toBeNull()
@@ -1106,5 +1113,58 @@ describe('Kasse', () => {
     // ist Teil der Zusicherung: Sie faellt sofort, wenn jemand die Wachenform
     // gegen die Ternaerform tauscht — dann stuende ein zweites [null] da.
     expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
+  })
+
+  // FIX-RUNDE 1, Befund F1. Der Fall unten fehlte der Aufgabe 10.
+
+  it('haelt den Sperrhinweis, wenn der Dialog waehrend der Wiederholung zwangsweise schliesst', async () => {
+    // DER CLOSE-WATCHER: Ein zweites Escape ohne Nutzeraktivierung dazwischen
+    // schliesst den Dialog wider das Veto (Ruling R30, Dialog.tsx). Der
+    // Versuch laeuft dabei weiter — und mit ihm muss der Weg zum Wiederholen
+    // sichtbar bleiben: In JEDEM Zustand steht genau ein „Bon erneut senden“
+    // im Baum, sagt der Entwurf.
+    let aufloesen: (antwort: Kassenantwort) => void = () => undefined
+    vi.mocked(kassiereBon).mockImplementation(
+      () =>
+        new Promise<Kassenantwort>((res) => {
+          aufloesen = res
+        }),
+    )
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    baue()
+    await fuelleBon()
+    // Wie ein Browser: Der Klick fokussiert „Kassieren“, und der Dialog merkt
+    // sich beim Oeffnen genau dieses Element fuer die Fokus-Rueckgabe (R14).
+    screen.getByRole('button', { name: 'Kassieren' }).focus()
+    const dialog = await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+
+    fireEvent.click(bezahlenKnopf('Bon erneut senden'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+
+    act(() => {
+      ;(dialog as HTMLDialogElement).close()
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Der Sperrhinweis uebernimmt den Knopf, den der Dialog mitgenommen hat.
+    expect(hinweisKnopf('Bon erneut senden').getAttribute('aria-busy')).toBe('true')
+    expect(hinweisKnopf('Bon verwerfen').getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getAllByRole('button', { name: 'Bon erneut senden' })).toHaveLength(1)
+    expect(satzVon(meldung())).not.toContain('Der Bon wird gebucht …')
+    // Die andere Haelfte der R149-Begruendung haelt hier von selbst: Der Dialog
+    // gibt den Fokus vor onSchliessen zurueck, „Kassieren“ ist nie disabled.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
+
+    // Und die Antwort wird trotzdem verarbeitet — der Handler haengt am
+    // Versuch der Seite, nicht am Dialog (Ruling R148 f).
+    await act(async () => {
+      aufloesen(antwortFuer(auftragNr(0).bonId))
+    })
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(screen.queryByRole('button', { name: 'Bon erneut senden' })).toBeNull()
   })
 })

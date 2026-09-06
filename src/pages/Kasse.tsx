@@ -364,8 +364,15 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // Knopf muss im Baum bleiben und den Zustand ansagen (R84/R87); ersetzte ihn
   // der Satz, fiele der Fokus auf body. Die Vier-Inhalte-Regel gilt dem
   // Erstversuch mit geschlossenem Dialog.
+  //
+  // `wiederholtAus !== null` und nicht `=== 'hinweis'`: Schliesst der Browser
+  // den Dialog wider das Veto (Close-Watcher, R30), waehrend eine von DORT
+  // gestartete Wiederholung laeuft, bleibt die Marke auf 'dialog' stehen. Mit
+  // der engeren Bedingung staende dann gar kein Knopf mehr im Baum, obwohl der
+  // Entwurf in jedem Zustand genau einen verlangt. Bei OFFENEM Dialog aendert
+  // die weitere Bedingung nichts Sichtbares — `aktionen` bleibt dort leer.
   const sperrhinweis =
-    versuch.status === 'ohneAntwort' || (versuch.status === 'laeuft' && wiederholtAus === 'hinweis')
+    versuch.status === 'ohneAntwort' || (versuch.status === 'laeuft' && wiederholtAus !== null)
   if (sperrhinweis) {
     const laeuft = versuch.status === 'laeuft'
     // Bei fremder Kennung der eigene Satz, sonst der allgemeine — und NICHT

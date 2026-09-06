@@ -7,7 +7,13 @@ import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { centAlsDezimal, gegebenVorschlaege, rueckgeldCent } from '../lib/money'
-import { ABGELEHNT_TITEL, BUCHT_SATZ, OHNE_ANTWORT_SATZ, OHNE_ANTWORT_TITEL } from './saetze'
+import {
+  ABGELEHNT_TITEL,
+  BUCHT_SATZ,
+  FREMDE_KENNUNG_SATZ,
+  OHNE_ANTWORT_SATZ,
+  OHNE_ANTWORT_TITEL,
+} from './saetze'
 import type { Versuch } from './typen'
 
 /**
@@ -178,7 +184,15 @@ export function Bezahlen({
               </Knopf>
             }
           >
-            <p>{OHNE_ANTWORT_SATZ}</p>
+            {/* Bei fremder Bonkennung der eigene Satz: „es kam keine Antwort“
+                waere hier sachlich falsch, denn eine kam ja — nur zu einem
+                anderen Bon. Waehrend einer Wiederholung (R154) gibt es keinen
+                Fehler mehr; dann ist wieder offen, was kommt. */}
+            <p>
+              {versuch.status === 'ohneAntwort' && versuch.fehler.code === 'FREMDE_KENNUNG'
+                ? FREMDE_KENNUNG_SATZ
+                : OHNE_ANTWORT_SATZ}
+            </p>
           </Hinweis>
         )}
 
