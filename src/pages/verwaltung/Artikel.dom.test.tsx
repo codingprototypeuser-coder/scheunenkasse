@@ -652,6 +652,72 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
   })
 
+  /**
+   * RULING R133: Die ZWEITE Grenzpruefung — die in speichern(), nicht die am
+   * Feld — war fuer Gebindegroesse und Mindestbestand ungemessen. Der
+   * Zielbestand-Fall darueber misst sie fuer sein Feld; die beiden Faelle
+   * DARUEBER (0 in der Gebindegroesse, -1 im Mindestbestand) haengen allein
+   * an `pruefe` beim Verlassen. Fiele der Leser in speichern() fuer diese
+   * beiden Felder aus, bliebe alles gruen, und eine 0 als Gebindegroesse ginge
+   * ueber die Eingabetaste an die RPC.
+   *
+   * ZWEI HAELFTEN wie beim Zielbestand: "Speichern" ist gesperrt, solange ein
+   * Feldsatz steht — nach dem Verlassen ist der zweite Leser gar nicht
+   * erreichbar. Die zweite Haelfte tippt deshalb weiter (das raeumt den Satz
+   * weg, Ruling R33) und geht direkt auf den Knopf, ohne das Feld zu
+   * verlassen.
+   *
+   * Gemessen und nicht behauptet: `leseZahlenfeld(entwurf.gebindeGroesse, 1,
+   * 1)` auf `(…, 1, 0)` mutiert macht den ersten Fall rot, `leseZahlenfeld(
+   * entwurf.mindestbestand, 0, 0)` auf `(…, 0, -1)` den zweiten — je einzeln,
+   * und die Nachbarn bleiben dabei gruen.
+   */
+  it('weist eine 0 in der Gebindegroesse auch beim Absenden ab (R133)', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '0' } })
+    fireEvent.blur(feld)
+
+    expect((await screen.findByRole('alert')).textContent).toBe(AB_1_SATZ)
+
+    // "00" ist eine ANDERE Zeichenkette und dieselbe Zahl: Der Satz
+    // verschwindet beim Tippen, der Knopf ist wieder frei — und der Wert ist
+    // immer noch unter der Grenze.
+    fireEvent.change(feld, { target: { value: '00' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(AB_1_SATZ)
+    // Im roten Lauf nennt diese Zeile die Zahl, die an die RPC ging.
+    expect(gespeicherteWerte()).toBeUndefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+  })
+
+  it('weist eine -1 im Mindestbestand auch beim Absenden ab (R133)', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    const feld = screen.getByLabelText('Mindestbestand') as HTMLInputElement
+    fireEvent.change(feld, { target: { value: '-1' } })
+    fireEvent.blur(feld)
+
+    expect((await screen.findByRole('alert')).textContent).toBe(AB_0_SATZ)
+
+    fireEvent.change(feld, { target: { value: '-2' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(AB_0_SATZ)
+    expect(gespeicherteWerte()).toBeUndefined()
+    await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
+  })
+
   it('laesst die Zahl AUF der Grenze durch — 1 und 0 sind gueltig', async () => {
     // Die Gegenprobe: `wert < untergrenze`, nicht `<=`. Ohne sie waere die
     // kleinste zulaessige Eingabe jedes Feldes gesperrt.
