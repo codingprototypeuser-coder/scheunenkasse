@@ -288,4 +288,25 @@ describe('Bezahlen', () => {
     expect(knopf('Zurück').className).toContain('min-h-touch-kasse')
     expect(knopf('Buchen').className).toContain('min-h-touch-kasse')
   })
+
+  it('legt sein Veto gegen das Schliessen ein, solange die Buchung laeuft', () => {
+    // ANGEHAENGT und nicht eingeschoben: Die Zeilennummern der Faelle darueber
+    // stehen im Bericht neben ihren Mutationen.
+    const { container, markup, rerender, onZurueck } = baue({ versuch: LAEUFT })
+
+    // Ein Browser loest bei Escape auf einem modalen <dialog> zuerst 'cancel'
+    // aus und schliesst danach selbst, wenn niemand widerspricht. Genau dieses
+    // Ereignis schickt der Test los — eine Tastenabfangroutine gaebe es im
+    // echten Browser nicht (siehe Dialog.dom.test.tsx).
+    const abbrechen = () =>
+      container.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+
+    abbrechen()
+    expect(onZurueck).not.toHaveBeenCalled()
+
+    // Ausserhalb des Laufs ist `onZurueck` zugleich `onSchliessen` des Dialogs.
+    rerender(markup({ versuch: { status: 'ruhe' } }))
+    abbrechen()
+    expect(onZurueck).toHaveBeenCalledTimes(1)
+  })
 })
