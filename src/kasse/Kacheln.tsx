@@ -1,0 +1,253 @@
+import { useId, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import { Betrag } from '../components/Betrag'
+import { anzeigename } from './bonReducer'
+import { KEIN_PREIS_SATZ, NACHLADEN_SATZ, keineTrefferSatz } from './saetze'
+import type { Kassenartikel } from './typen'
+
+/**
+ * Suche, Kategorie-Reiter, Kachelraster und Trefferliste. KENNT KEINE
+ * DATENQUELLE: Artikel und Preise kommen als Props — heute aus useAsync der
+ * Seite, in Etappe 7 aus einem Kanal. Die Grenze, die Etappe 7 braucht, ist
+ * damit gezogen (Entwurf, „Architektur“).
+ *
+ * Die Kachel traegt KEIN aria-label: Ihr zugaenglicher Name entsteht aus dem
+ * Inhalt, und dort steht der Preis ueber <Betrag> — kein Geldbetrag wird je
+ * als Zeichenkette gebaut. Aus demselben Grund stehen die Saetze nicht hier,
+ * sondern kommen aus saetze.ts.
+ *
+ * Ruling R145: Suche wortweise im Anzeigenamen, Reiterwahl abgeleitet statt
+ * per Effekt zurueckgesetzt.
+ */
+
+interface Kategorie {
+  id: string
+  name: string
+  sortierung: number
+}
+
+function kategorienAus(artikel: Kassenartikel[]): Kategorie[] {
+  const gesehen = new Map<string, Kategorie>()
+  for (const a of artikel) {
+    if (!gesehen.has(a.kategorieId)) {
+      gesehen.set(a.kategorieId, {
+        id: a.kategorieId,
+        name: a.kategorieName,
+        sortierung: a.kategorieSortierung,
+      })
+    }
+  }
+  return [...gesehen.values()].sort(
+    (a, b) => a.sortierung - b.sortierung || a.name.localeCompare(b.name, 'de-DE'),
+  )
+}
+
+function passt(artikel: Kassenartikel, woerter: string[]): boolean {
+  const name = anzeigename(artikel).toLocaleLowerCase('de-DE')
+  return woerter.every((wort) => name.includes(wort))
+}
+
+/** „Bestand −2“ mit echtem Minuszeichen — die Zahl steht als Text, nie nur als Farbe. */
+function bestandText(menge: number): string {
+  return `Bestand ${String(menge).replace('-', '−')}`
+}
+
+function Bestandsmarke({ artikel }: { artikel: Kassenartikel }) {
+  // Nur unter Mindestbestand (N-03): eine Zahl an JEDER Kachel waere Laerm.
+  if (!artikel.unterMindestbestand) return null
+  const flaeche = artikel.negativ ? 'bg-gefahr' : 'bg-mindestbestand'
+  return (
+    <span
+      className={`flex items-center gap-1 rounded-kachel px-2 py-1 text-sm text-primaer-text ${flaeche}`}
+    >
+      <span aria-hidden="true">{artikel.negativ ? '⚠' : '▼'}</span>
+      <span>{bestandText(artikel.menge)}</span>
+      {/* Flaeche, Symbol und Zahl — und fuer den Screenreader das Wort dazu. */}
+      <span className="sr-only">{artikel.negativ ? 'negativ' : 'unter Mindestbestand'}</span>
+    </span>
+  )
+}
+
+function Kachel({
+  artikel,
+  preisCent,
+  gesperrt,
+  zeile,
+  onAntippen,
+}: {
+  artikel: Kassenartikel
+  preisCent: number | undefined
+  gesperrt: boolean
+  /** true: Zeile der Trefferliste (flach), false: Kachel im Raster. */
+  zeile: boolean
+  onAntippen: (artikel: Kassenartikel, preisCent: number) => void
+}) {
+  const ohnePreis = preisCent === undefined
+  const inaktiv = ohnePreis || gesperrt
+  const form = zeile
+    ? 'flex min-h-touch-kasse w-full items-center justify-between gap-3 px-3'
+    : 'flex min-h-24 flex-col items-start justify-between gap-1 p-3'
+  return (
+    <button
+      type="button"
+      // Kein disabled (Ruling R46/R84): die Kachel behaelt den Fokus, damit
+      // schnelles Weitertippen geht; die Wache steht im Handler.
+      aria-disabled={inaktiv || undefined}
+      onClick={() => {
+        if (inaktiv || preisCent === undefined) return
+        onAntippen(artikel, preisCent)
+      }}
+      className={
+        `${form} touch-manipulation rounded-kachel border border-rand bg-flaeche text-left ` +
+        'aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
+      }
+    >
+      <span className="flex flex-col">
+        <span className="font-medium">{artikel.bezeichnung}</span>
+        {artikel.groesse !== null && (
+          <span className="text-sm text-text-schwach">{artikel.groesse}</span>
+        )}
+      </span>
+      <span className="flex flex-col items-end gap-1">
+        {ohnePreis ? <span className="text-sm">{KEIN_PREIS_SATZ}</span> : <Betrag cent={preisCent} />}
+        <Bestandsmarke artikel={artikel} />
+      </span>
+    </button>
+  )
+}
+
+export function Kacheln({
+  artikel,
+  preise,
+  laedtNach,
+  gesperrt,
+  onAntippen,
+}: {
+  artikel: Kassenartikel[]
+  preise: Map<string, number>
+  laedtNach: boolean
+  gesperrt: boolean
+  onAntippen: (artikel: Kassenartikel, preisCent: number) => void
+}) {
+  const [suche, setSuche] = useState('')
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null)
+  const kennung = useId()
+
+  const kategorien = kategorienAus(artikel)
+  // Abgeleitet, nicht per Effekt (Ruling R145): Fehlt die gewaehlte Kategorie
+  // nach einem Nachladen, gilt von selbst wieder die erste.
+  const aktive = kategorien.find((k) => k.id === gewaehlt) ?? kategorien[0]
+  const woerter = suche
+    .trim()
+    .toLocaleLowerCase('de-DE')
+    .split(/\s+/)
+    .filter((w) => w !== '')
+  const sucht = woerter.length > 0
+  const treffer = sucht ? artikel.filter((a) => passt(a, woerter)) : []
+  const imRaster = aktive === undefined ? [] : artikel.filter((a) => a.kategorieId === aktive.id)
+
+  function beiPfeiltaste(ereignis: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const letzte = kategorien.length - 1
+    let ziel: number | null = null
+    if (ereignis.key === 'ArrowRight') ziel = Math.min(index + 1, letzte)
+    if (ereignis.key === 'ArrowLeft') ziel = Math.max(index - 1, 0)
+    if (ereignis.key === 'Home') ziel = 0
+    if (ereignis.key === 'End') ziel = letzte
+    if (ziel === null) return
+    ereignis.preventDefault()
+    const kategorie = kategorien[ziel]
+    if (kategorie === undefined) return
+    setGewaehlt(kategorie.id)
+    document.getElementById(`${kennung}-tab-${kategorie.id}`)?.focus()
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <label className="flex flex-col gap-1">
+        <span>Artikel suchen</span>
+        <input
+          type="search"
+          autoComplete="off"
+          value={suche}
+          onChange={(e) => setSuche(e.target.value)}
+          className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+        />
+      </label>
+
+      {/* Wie „Der Bestand wird neu geladen …“ in Bestand.tsx (Ruling R85): der
+          Satz entsteht mit seinem Text, role="status" statt alert (R37). */}
+      {laedtNach && (
+        <p role="status" className="text-text-schwach">
+          {NACHLADEN_SATZ}
+        </p>
+      )}
+
+      {sucht ? (
+        treffer.length === 0 ? (
+          <p className="text-text-schwach">{keineTrefferSatz(suche.trim())}</p>
+        ) : (
+          <ul
+            className="flex min-h-0 flex-col gap-2 overflow-y-auto"
+            aria-busy={laedtNach || undefined}
+          >
+            {treffer.map((a) => (
+              <li key={a.id}>
+                <Kachel
+                  artikel={a}
+                  preisCent={preise.get(a.id)}
+                  gesperrt={gesperrt}
+                  zeile
+                  onAntippen={onAntippen}
+                />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <>
+          <div role="tablist" aria-label="Kategorien" className="flex flex-wrap gap-1">
+            {kategorien.map((k, index) => {
+              const gewaehltJetzt = aktive?.id === k.id
+              return (
+                <button
+                  key={k.id}
+                  type="button"
+                  role="tab"
+                  id={`${kennung}-tab-${k.id}`}
+                  aria-selected={gewaehltJetzt}
+                  aria-controls={`${kennung}-panel`}
+                  tabIndex={gewaehltJetzt ? 0 : -1}
+                  onClick={() => setGewaehlt(k.id)}
+                  onKeyDown={(e) => beiPfeiltaste(e, index)}
+                  className={`min-h-touch-kasse rounded-kachel px-3 font-medium ${
+                    gewaehltJetzt ? 'bg-primaer text-primaer-text' : 'text-text-schwach'
+                  }`}
+                >
+                  {k.name}
+                </button>
+              )
+            })}
+          </div>
+          <div
+            role="tabpanel"
+            id={`${kennung}-panel`}
+            aria-labelledby={aktive === undefined ? undefined : `${kennung}-tab-${aktive.id}`}
+            aria-busy={laedtNach || undefined}
+            className="grid min-h-0 grid-cols-2 gap-2 overflow-y-auto md:grid-cols-3 lg:grid-cols-4"
+          >
+            {imRaster.map((a) => (
+              <Kachel
+                key={a.id}
+                artikel={a}
+                preisCent={preise.get(a.id)}
+                gesperrt={gesperrt}
+                zeile={false}
+                onAntippen={onAntippen}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
