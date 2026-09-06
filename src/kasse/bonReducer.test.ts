@@ -59,7 +59,11 @@ describe('Bon-Kern', () => {
   it('friert Preis, Bezeichnung und Groesse beim Antippen ein', () => {
     const bon = bonMit(
       { typ: 'hinzufuegen', artikel: PILS, preisCent: 250 },
-      { typ: 'hinzufuegen', artikel: { ...PILS, bezeichnung: 'Pilsener' }, preisCent: 300 },
+      // Alle drei eingefrorenen Angaben weichen beim zweiten Antippen ab. Die
+      // Groesse MUSS mitwandern: mit `{ ...PILS, bezeichnung: 'Pilsener' }`
+      // truege der eingehende Artikel weiter '0,5 l', und die Zusicherung
+      // darauf koennte gar nicht scheitern.
+      { typ: 'hinzufuegen', artikel: { ...PILS, bezeichnung: 'Pilsener', groesse: '0,33 l' }, preisCent: 300 },
     )
     expect(bon.positionen).toHaveLength(1)
     expect(bon.positionen[0]?.bezeichnung).toBe('Pils')
