@@ -275,16 +275,22 @@ describe('Bezahlen', () => {
     expect(formular().hasAttribute('novalidate')).toBe(true)
   })
 
-  it('traegt an allen Schaltflaechen die Klasse fuer das Kassen-Beruehrungsziel', () => {
+  it('traegt an allen vier Schaltflaechen die Klasse fuer das Kassen-Beruehrungsziel', () => {
     // Zugesichert wird die KLASSE am Element, nicht die Hoehe am Geraet: jsdom
     // rechnet kein Layout. Dass `min-h-touch-kasse` das feste `min-h-touch` des
     // Knopfes schlaegt, entscheidet die Reihenfolge im erzeugten CSS und ist
     // hier nicht messbar.
-    baue()
+    //
+    // Mit `ohneAntwort` gebaut, damit ALLE VIER Knopfstellen in EINEM Baum
+    // stehen. Der Wiederholungsknopf im Fehlerkasten erscheint sonst nie — und
+    // genau er war der eine ohne die Klasse, waehrend der Fallname „an allen
+    // Schaltflaechen“ versprach, ihn zu messen.
+    baue({ versuch: OHNE_ANTWORT })
 
     const vorschlag = knopf(/10,00\s€/)
     expect(vorschlag.className).toContain('min-h-touch-kasse')
     expect(vorschlag.className).toContain('touch-manipulation')
+    expect(knopf('Bon erneut senden').className).toContain('min-h-touch-kasse')
     expect(knopf('Zurück').className).toContain('min-h-touch-kasse')
     expect(knopf('Buchen').className).toContain('min-h-touch-kasse')
   })
@@ -308,5 +314,38 @@ describe('Bezahlen', () => {
     rerender(markup({ versuch: { status: 'ruhe' } }))
     abbrechen()
     expect(onZurueck).toHaveBeenCalledTimes(1)
+  })
+
+  it('folgt dem Prop offen und zeigt geschlossen gar nichts', () => {
+    // ANGEHAENGT wie Fall 13 und aus demselben Grund.
+    //
+    // Derselbe blinde Fleck wie bei `schliessbar`, eine Zeile darueber im
+    // selben Tag: Ohne diesen Fall bliebe ein festverdrahtetes `offen={true}`
+    // am Dialog von jedem Fall unbemerkt.
+    const { container, markup, rerender } = baue({ offen: false })
+
+    expect(container.querySelector('dialog')).toBeNull()
+    expect(screen.queryByText('Bezahlen')).toBeNull()
+
+    rerender(markup({ offen: true }))
+    expect(container.querySelector('dialog')).not.toBeNull()
+  })
+
+  it('bucht bei genau der Summe und zeigt Rueckgeld null', () => {
+    // Der Grenzfall, den die Oberflaeche selbst anbietet: Der erste Vorschlag
+    // IST die Summe. Rueckgeld 0 ist eine Aussage und kein fehlender Wert —
+    // deshalb steht die Zeile da, statt zu fehlen.
+    const { onBuchen } = baue()
+
+    fireEvent.click(knopf(/8,50\s€/))
+    expect(feld().value).toBe('8,50')
+
+    expect(screen.getByText('Rückgeld').textContent).toMatch(/^Rückgeld\s0,00\s€$/)
+    expect(screen.queryByText('Es fehlen')).toBeNull()
+
+    const buchen = knopf('Buchen')
+    expect(buchen.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(buchen)
+    expect(onBuchen).toHaveBeenCalledWith(850)
   })
 })

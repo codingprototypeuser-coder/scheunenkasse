@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
@@ -51,14 +51,34 @@ export function Bezahlen({
   const [gegebenFehler, setGegebenFehler] = useState<string | null>(null)
   const sperrgrundId = useId()
 
-  // Bei jedem Oeffnen leer beginnen: der Betrag des letzten Bons hat im
-  // naechsten nichts zu suchen.
-  useEffect(() => {
+  /**
+   * Bei jedem Oeffnen leer beginnen: der Betrag des letzten Bons hat im
+   * naechsten nichts zu suchen.
+   *
+   * Angepasst BEIM RENDERN und nicht in einem Effekt — dasselbe Muster wie in
+   * src/components/Shell.tsx und src/pages/verwaltung/Artikel.tsx (Regel
+   * react(set-state-in-effect)). Der Zusatznutzen ist hier sichtbar: Die
+   * Anpassung ist VOR dem Malen fertig, waehrend ein Effekt einen Bildaufbau
+   * lang den Betrag des vorigen Bons im bereits sichtbaren Dialog stehen
+   * liesse.
+   *
+   * Der Unterschied zu den beiden Vorbildern — und der ehrliche Preis dieser
+   * Fassung, das dritte useState: Dort prueft die Bedingung den AKTUELLEN
+   * Zustand und schaltet sich durch das Setzen selbst ab. Hier haengt das
+   * Zuruecksetzen an einem UEBERGANG von `offen`, und `setGegebenText('')`
+   * macht `offen` nicht false — ein blosses `if (offen) { … }` leerte das Feld
+   * bei JEDEM Rendern. Die Vorwertmarke stellt die Konvergenz her: nach dem
+   * Setzen gilt `offen === warOffen`, beim zweiten Durchlauf greift die
+   * Bedingung nicht mehr.
+   */
+  const [warOffen, setWarOffen] = useState(offen)
+  if (offen !== warOffen) {
+    setWarOffen(offen)
     if (offen) {
       setGegebenText('')
       setGegebenFehler(null)
     }
-  }, [offen])
+  }
 
   const laeuft = versuch.status === 'laeuft'
   const ohneAntwort = versuch.status === 'ohneAntwort'
@@ -148,6 +168,7 @@ export function Bezahlen({
               <Knopf
                 type="button"
                 aria-busy={laeuft || undefined}
+                className="min-h-touch-kasse"
                 onClick={() => {
                   if (laeuft) return
                   onErneutSenden()
