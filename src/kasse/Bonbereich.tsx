@@ -35,11 +35,20 @@ import type { Bon } from './typen'
  * Die Eintraege, deren Schluessel `behalten` bejaht — und bei unveraendertem
  * Bestand das UEBERGEBENE Objekt zurueck.
  *
- * Die Identitaet ist kein Schoenheitsfehler: Der Angleich unten laeuft bei
- * jeder echten Bonaenderung, also bei jedem Antippen einer Kachel — und in
- * aller Regel faellt dabei nichts weg. React vergleicht Zustaende mit
- * Object.is; ein jedes Mal neu gebautes, gleich befuelltes Objekt gaebe zwei
- * geaenderte Zustaende aus, wo es keine Aenderung gab.
+ * DER KURZSCHLUSS SPART AN DEN HEUTIGEN AUFRUFSTELLEN NICHTS. Das steht hier,
+ * damit ihn niemand fuer eine gemessene Ersparnis haelt: Nimmt man die Zeile
+ * heraus, bleibt der ganze Lauf gruen (674 von 674, nachgemessen am
+ * 06.09.2026). An beiden Aufrufstellen steht neben ihm ohnehin eine echte
+ * Zustandsaenderung — im Angleich unten das `setLetztePositionen` unmittelbar
+ * davor (die Bedingung `!==` macht es zu einer echten), und in
+ * `loescheEintrag` der `handler` gleich danach, dessen Aktion im Reducer ueber
+ * `map` beziehungsweise `filter` immer ein neues Positionsfeld baut
+ * (bonReducer.ts) und damit genau diesen Angleich anstoesst.
+ *
+ * Stehen bleibt er trotzdem: Er ist richtig, er kostet ein `every` ueber einen
+ * meist leeren Satz — und er greift oefter, als es aussieht. Ueber einem
+ * leeren Satz ist `every` wahr; `loescheEintrag` gibt fuer eine Zeile, in die
+ * niemand getippt hat, also dasselbe Objekt zurueck.
  */
 function behalte<T>(
   alt: Record<string, T>,
@@ -95,9 +104,15 @@ export function Bonbereich({
   // ANGEPASST BEIM RENDERN und nicht in einem Effekt, wie schon in
   // Artikel.tsx und Shell.tsx: React nennt das „adjusting state when props
   // change“ und faehrt es noch VOR dem Malen zu Ende, waehrend ein Effekt
-  // erst ein zweites Rendern anstiesse — ein Bild lang stuende der Rohtext
-  // eines Artikels da, der gar nicht mehr im Bon ist (Regel
-  // react(set-state-in-effect)).
+  // erst ein zweites Rendern anstiesse — und dazu die Warnung der Regel
+  // react(set-state-in-effect) kostete, die das Haus nicht stilllegt.
+  //
+  // KEIN BILD MIT ALTEM ROHTEXT: Der Effekt saehe nicht falsch aus, nur
+  // langsamer. Ein Eintrag wird in genau dem Augenblick schal, in dem sein
+  // Artikel aus dem Bon faellt — und dessen Zeile wird dann gar nicht mehr
+  // gerendert. Bis der Artikel wieder angetippt sein kann, braucht es ein
+  // weiteres Rendern, in dem der Effekt laengst aufgeraeumt haette. Zu sehen
+  // waere der alte Rohtext also nie; gespart wird der zweite Durchlauf.
   //
   // Verglichen wird die REFERENZ des Positionsfeldes: Die Seite dispatcht nur
   // bei echten Aenderungen ein neues Array, bei blossem Neurendern mit

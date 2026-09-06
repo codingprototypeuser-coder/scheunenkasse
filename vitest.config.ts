@@ -43,7 +43,10 @@ export default defineConfig({
       //
       // Nur was tatsaechlich Logik traegt. Ansichten werden ueber Playwright
       // abgedeckt, nicht ueber Zeilenabdeckung.
-      include: ['src/lib/**', 'src/kasse/bonReducer.ts', 'src/data/**'],
+      // menge.ts steht hier neben bonReducer.ts, obwohl sie neben einer
+      // Komponente liegt: Sie traegt die Grenze 1..999 des Buchungsvertrags
+      // (7.3) und ist damit Logik, keine Ansicht.
+      include: ['src/lib/**', 'src/kasse/bonReducer.ts', 'src/kasse/menge.ts', 'src/data/**'],
       thresholds: {
         // Die vier Dateien, an denen Geld haengt, bekommen eigene Schwellen.
         // Ohne --coverage im CI waere dieser Block wirkungslos — siehe ci.yml.

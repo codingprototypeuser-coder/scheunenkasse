@@ -36,6 +36,11 @@ describe('pruefe', () => {
     // gibt es im Bon nicht.
     expect(pruefe('')).toBe(BEREICH_SATZ)
     expect(pruefe('   ')).toBe(BEREICH_SATZ)
+    // AUF den Grenzen und nicht nur daneben (Buchungsvertrag 7.3): Hier
+    // trennt sich `<` von `<=` und `>` von `>=`. Ohne diese zwei Zeilen
+    // beanstandete `pruefe` die 1 und die 999, ohne rot zu werden.
+    expect(pruefe('1')).toBeNull()
+    expect(pruefe('999')).toBeNull()
     expect(pruefe('0')).toBe(BEREICH_SATZ)
     expect(pruefe('1000')).toBe(BEREICH_SATZ)
     // Richtig geschrieben, falsche Zahl gegen falsch geschrieben — zwei

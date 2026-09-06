@@ -127,11 +127,22 @@ describe('Bonbereich', () => {
   it('zeigt je Zeile Name, Menge mal Einzelpreis und Zeilensumme, darunter die Summe', () => {
     baue(bonMit([PILS_POS, COLA_POS]))
     const pils = zeile('Pils 0,5 l')
+    // WELCHER WERT AN WELCHER STELLE, nicht blosses „steht irgendwo in der
+    // Zeile“: Die Zeilensumme gehoert neben den Namen, der Einzelpreis hinter
+    // die „3 ×“. Waeren beide nur irgendwo in der Zeile zugesichert, koennten
+    // sie die Plaetze tauschen, ohne rot zu werden.
+    //
     // 3 × 2,50 € = 7,50 €. formatCent setzt vor das Eurozeichen ein schmales
     // geschuetztes Leerzeichen — deshalb \s und nie ein getipptes Leerzeichen.
-    expect(within(pils).getByText(/7,50\s€/)).toBeDefined()
-    expect(pils.textContent).toContain('3 ×')
-    expect(within(pils).getByText(/2,50\s€/)).toBeDefined()
+    const namensstelle = screen.getByText('Pils 0,5 l').parentElement
+    if (namensstelle === null) throw new Error('keine Namenszeile')
+    expect(within(namensstelle).getByText(/7,50\s€/)).toBeDefined()
+
+    // getByText sieht nur die unmittelbaren Textknoten eines Elements —
+    // „3 ×“ trifft damit genau den Absatz „Menge mal Einzelpreis“ und nicht
+    // die ganze Zeile darum.
+    const mengenstelle = within(pils).getByText('3 ×')
+    expect(within(mengenstelle).getByText(/2,50\s€/)).toBeDefined()
 
     // Die Groesse gehoert an den Namen: „Pils 0,5 l“ und „Pils 0,33 l“ waeren
     // sonst nicht zu unterscheiden. Ohne Groesse steht sie nicht da.
@@ -214,17 +225,25 @@ describe('Bonbereich', () => {
     expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
   })
 
-  it('wirft den Rohtext weg, wenn die Position aus dem Bon faellt und wiederkommt', () => {
+  it('wirft Rohtext UND Satz weg, wenn die Position aus dem Bon faellt und wiederkommt', () => {
     const { neuRendern } = baue(bonMit([PILS_POS, COLA_POS]))
 
-    fireEvent.change(mengenfeld('Cola'), { target: { value: '9' } })
+    fireEvent.change(mengenfeld('Cola'), { target: { value: '2.' } })
+    fireEvent.blur(mengenfeld('Cola'))
+    expect(mengenfeld('Cola').value).toBe('2.')
+    expect(screen.getByText(GANZZAHL_SATZ)).toBeDefined()
+
     // Ruling R146: So sieht ein abgleichen/neubepreisen der Seite aus — der
     // Artikel faellt aus dem Bon und wird spaeter wieder angetippt. Ohne den
-    // Angleich zeigte das neue Feld die alte „9“.
+    // Angleich zeigte das neue Feld den alten Rohtext „2.“.
     neuRendern(bonMit([PILS_POS]))
     neuRendern(bonMit([PILS_POS, COLA_POS]))
 
     expect(mengenfeld('Cola').value).toBe('1')
+    // Der Satz haengt an seinem EIGENEN Zustand und faellt nicht mit dem
+    // Rohtext: Angeglichen wird er in einer zweiten Zeile, und ohne sie stuende
+    // an der wieder angetippten Cola die Beanstandung von vorhin.
+    expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
   })
 
   it('kassiert unmittelbar und verwirft erst nach der Rueckfrage', () => {
