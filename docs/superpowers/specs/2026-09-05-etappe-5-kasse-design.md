@@ -35,7 +35,7 @@ Rückgeld 1,50 €, Bestand fällt exakt.
 | iOS-Tastatur (R121) | **Bleibt so**, vom Nutzer bei der Freigabe der Nachlese 2 bestätigt. |
 | Buchungsablauf | **Bestätigungsschritt mit Gegeben und Rückgeld.** „Kassieren" öffnet den Dialog „Bezahlen", erst „Buchen" schickt den Bon. Ein Tipp mehr je Bon, dafür ein Moment zum Prüfen — in dieser Etappe gibt es noch keinen Storno, ein Fehlgriff stünde bis Etappe 6 unkorrigierbar im Kassenbuch. |
 | Kachel ohne Verkaufspreis | **Zeigen, gesperrt, mit Satz.** Ein aktiver Artikel ohne Preis (R54) steht gedämpft in seiner Kategorie mit „Kein Preis hinterlegt" und ist nicht antippbar. Niemand rätselt, wo das Getränk geblieben ist. |
-| Preise im offenen Bon | **Der Server entscheidet beim Buchen, die Kasse bestätigt neu.** Der Bon zeigt die Preise vom Antippen und rechnet nie still um; beim Buchen gehen Preisliste und Summe als Behauptung mit; weicht der Server ab (SK012/SK013), zeigt die Kasse die neuen Preise und verlangt eine erneute Bestätigung. F-11/F-15 werden dafür präzisiert (siehe „Spezifikation v1.0"). |
+| Preise im offenen Bon | **Der Server entscheidet beim Buchen, die Kasse bestätigt neu.** Der Bon zeigt die Preise vom Antippen und rechnet nie still um; beim Buchen gehen Preisliste und Summe als Behauptung mit; weicht der Server ab (SK013, wenn die Preisliste nicht mehr gilt, SK012, wenn die Summe abweicht), zeigt die Kasse die neuen Preise und verlangt eine erneute Bestätigung. F-11/F-15 werden dafür präzisiert (siehe „Spezifikation v1.0"). |
 | Architektur | **Reiner Bon-Kern plus `useAsync`.** Kein Store, kein Context für Daten: Die Seite lädt alles in einem `useAsync`, hält den Bon per `useReducer` über reine Funktionen und reicht Artikel und Preise als Props an die Kacheln. Etappe 7 tauscht die Quelle (Realtime) und hängt den Puffer vor die Datenfunktion. |
 | Verkaufszeitpunkt | **Helfer `geraetezeitJetzt()` in `src/lib/datetime.ts`**, die einzige erlaubte Stelle für `new Date().toISOString()` — ein voller Zeitstempel der Gerätezeit, kein Datumsschnitt. Der Startprompt sagt „kein toISOString()"; gemeint ist die Regel aus CLAUDE.md (Datumsschnitt, Zeiträume im Browser), und dieser Helfer ist die eine, vom Nutzer entschiedene Ausnahme. |
 
@@ -328,9 +328,10 @@ Position { artikelId: string; bezeichnung: string; groesse: string | null;
   mit derselben Listenkennung), `ersetzen(bon)` (nimmt das Ergebnis eines Helfers auf).
 - **Reine Helfer daneben, ohne Dispatch**, weil sie zwei Ergebnisse liefern:
   `neubepreisen(bon, preise, preislisteId): { bon, entfernt: Position[] }` (setzt die
-  Einzelpreise aus der Karte neu und die Listenkennung — das ist der SK013-Fall; Positionen
-  ohne Preis fallen heraus), `abgleichen(bon, vorhandeneArtikelIds: Set<string>): { bon,
-  entfernt: Position[] }` (entfernt Positionen, deren Artikel in der **ungefilterten** Menge
+  Einzelpreise aus der Karte neu und die Listenkennung — die neue Listenkennung beantwortet
+  den SK013-Fall, die neuen Einzelpreise SK012 und SK021; Positionen ohne Preis fallen
+  heraus), `abgleichen(bon, vorhandeneArtikelIds: Set<string>): { bon, entfernt:
+  Position[] }` (entfernt Positionen, deren Artikel in der **ungefilterten** Menge
   fehlt), `summeCent(bon)`. Die Seite ruft den Helfer, dispatcht `ersetzen(ergebnis.bon)`
   und schreibt `ergebnis.entfernt` in die Warnung.
 - **Kennung:** `crypto.randomUUID()` beim Erzeugen des Bons, stabil für sein ganzes Leben.
@@ -390,6 +391,7 @@ Bonbereich { bon: Bon; gesperrt: boolean; kassierenSperrgrund: string | null;
              onKassieren(): void; onVerwerfen(): void }
 
 Bezahlen   { offen: boolean; summeCent: number; versuch: Versuch;
+             wiederholtImDialog: boolean;
              onBuchen(gegebenCent: number | null): void;
              onErneutSenden(): void; onZurueck(): void }
 ```
@@ -783,9 +785,10 @@ Die Änderungen dieser Etappe, je mit dem Grund; der Plan trägt den Ersatzwortl
   Bon zeigt die Preise vom Antippen und rechnet nicht still um; gebucht wird zum Preis,
   der zum Verkaufszeitpunkt (`kassiert_am`) galt (F-44, F-45) — die Kasse nennt diesen
   Zeitpunkt beim Buchen und schickt Preisliste und Summe als Behauptung mit; weicht der
-  Server ab, lehnt er mit SK012/SK013 ab und die Kasse verlangt eine Bestätigung zu den
-  neuen Preisen. Das ist der Widerspruch, den der Abgleich der Spezifikation gegen die
-  Datenbank aufgedeckt hat — F-45 und 7.3 hatten ihn längst zugunsten des Servers
+  Server ab, lehnt er ab — mit SK013, wenn die Preisliste nicht mehr gilt, mit SK012, wenn
+  die Summe abweicht — und die Kasse verlangt eine Bestätigung zu den neuen Preisen. Das
+  ist der Widerspruch, den der Abgleich der Spezifikation gegen die Datenbank aufgedeckt
+  hat — F-45 und 7.3 hatten ihn längst zugunsten des Servers
   entschieden.
 - **F-12:** Präzisierung: „Kassieren" führt über einen Bestätigungsschritt mit gegebenem
   Betrag und Rückgeld.
@@ -918,22 +921,29 @@ des ersten Versuchs (belegt die Idempotenz vom Client aus). Das Testdatum liegt 
 
 ## Nachtrag aus der Umsetzung (07.09.2026)
 
-Die Umsetzung ist an fünf Stellen über diesen Entwurf hinausgegangen. Sie stehen hier,
-weil eine Abweichung nachgezogen und nicht stillschweigend gebaut wird (CLAUDE.md). Die
-ersten drei nennt Ruling R151, die letzten beiden sind in Aufgabe 10 entschieden worden
-und betreffen Stellen, die der Entwurf gar nicht regelt.
+Die Umsetzung ist an sechs Stellen über den Plan und diesen Entwurf hinausgegangen. Sie
+stehen hier, weil eine Abweichung nachgezogen und nicht stillschweigend gebaut wird
+(CLAUDE.md). Die ersten drei nennt Ruling R151 — Punkt 1 allerdings als Abweichung des
+**Plans**, nicht des Entwurfs (siehe dort). Die Punkte 4 und 5 sind in Aufgabe 10
+entschieden worden und betreffen Stellen, die der Entwurf gar nicht regelt; Punkt 6 ist in
+der zweiten Fix-Runde nachgetragen worden.
 
-1. **`Bonbereich` bekommt das Prop `kassierenSperrgrund`** (R151). Der Entwurf beschreibt
-   die Sperre von „Kassieren“ ohne dieses Prop. Grund: Der Bon-Bereich macht daraus
-   `kassierenGesperrt`, zeigt den Satz und hängt ihn per `aria-describedby` an
-   „Kassieren“ — der Knopf bleibt damit im Baum und sagt seinen Zustand an (R84/R87),
-   statt zu verschwinden.
+1. **`Bonbereich` bekommt das Prop `kassierenSperrgrund`** (R151). **Berichtigung:** Der
+   **Plan** beschrieb die Sperre von „Kassieren“ ohne dieses Prop; der Entwurf trägt es
+   seit `76a174d` an zwei Stellen — in der Bausteintabelle (`:360`, dort „Kassieren“ mit
+   Sperrgrund) und im Schnittstellenblock (`:385`). Gegenüber dem Entwurf ist es also
+   keine Abweichung. Grund: Der Bon-Bereich macht daraus `kassierenGesperrt`, zeigt den
+   Satz und hängt ihn per `aria-describedby` an „Kassieren“ — der Knopf bleibt damit im
+   Baum und sagt seinen Zustand an (R84/R87), statt zu verschwinden.
 2. **Der Sperrhinweis bleibt während einer Wiederholung stehen** (R149). Läuft die
    Wiederholung aus dem Sperrhinweis, trägt sein Knopf `aria-busy` und hat Vorrang vor
    „Der Bon wird gebucht …“. Grund: Der geklickte Knopf muss im Baum bleiben und den
-   Zustand ansagen (R84/R87); ersetzte ihn der Satz, verlöre der Fokus seinen Anker.
+   Zustand ansagen (R84/R87); ersetzte ihn der Satz, verlöre der Fokus seinen Anker. Das
+   Gegenstück im Dialog ist R154, siehe Punkt 6.
 3. **Die Marke `nachAnkunft` trägt den ersten Satz der späteren Warnung** (R150). Der
-   Entwurf lässt offen, wo dieser Satz entsteht; die Begründung steht in R150.
+   Entwurf legt ihre Form ausdrücklich auf **drei** Felder fest (`art`, `bonId`,
+   `ueberspringen`; `:633`) — ein weiteres Feld weicht damit von einer **genannten** Form
+   ab, nicht von Schweigen. Die Begründung steht in R150.
 4. **Der Sperrhinweis steht auch, wenn der Browser den Dialog wider das Veto schließt**
    (Aufgabe 10, ohne eigene Ruling-Nummer). Die Seite prüft `wiederholtAus !== null`,
    nicht nur `'hinweis'`. Grund, gemessen: Schließt ein Close-Watcher (R30) den
@@ -946,6 +956,14 @@ und betreffen Stellen, die der Entwurf gar nicht regelt.
    `console.warn` und den Übergang; welchen Satz der Fehlerkasten **im Dialog** trägt,
    sagt er nicht. Gebaut ist: derselbe Satz wie im Sperrhinweis. Grund: „es kam keine
    Antwort“ wäre dort sachlich falsch, denn eine kam — nur zu einem anderen Bon.
+6. **`Bezahlen` bekommt das Prop `wiederholtImDialog`** (R154) — das Gegenstück zu Punkt 2
+   im Dialog: Wurde die Wiederholung **von hier** angestossen, bleibt der Fehlerkasten mit
+   seinem Knopf auch während `laeuft` stehen, statt dem Satz „Der Bon wird gebucht …“ zu
+   weichen (`src/kasse/Bezahlen.tsx:46-51` und `:166-169`). Grund: derselbe wie in Punkt 2
+   — der geklickte Knopf muss im Baum bleiben und seinen Zustand ansagen (R84/R87). Der
+   Schnittstellenblock oben führt das Prop **seit der zweiten Fix-Runde** mit; er hatte es
+   zuvor nicht, obwohl er mit „Damit niemand rät, was hinein- und was zurückgeht“ auf
+   Vollständigkeit verpflichtet ist.
 
 Mit dieser Etappe steht `spezifikation_scheunenkasse.md` auf **v1.0**: Die oben unter
 „Spezifikation v1.0“ aufgeführten Änderungen an F-10, F-11, F-12, F-13, F-15, an der
