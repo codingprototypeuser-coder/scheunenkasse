@@ -71,6 +71,15 @@ const DATEN: Kassendaten = {
 
 const OHNE_ANTWORT_SATZ =
   'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts doppelt gebucht.'
+const FREMDE_KENNUNG_SATZ = 'Die Antwort des Servers gehört zu einem anderen Bon.'
+const VERWERFEN_GEBUCHT_SATZ =
+  'Der Bon ist möglicherweise schon gebucht. Verwerfen heißt: nicht noch einmal erfassen.'
+
+/** Fehlerweg 1 in seiner gewoehnlichsten Form: keine Antwort, Klasse netz. */
+const NETZ = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+  klasse: 'netz',
+  status: 0,
+})
 
 function antwortFuer(bonId: string, extra: Partial<Kassenantwort> = {}): Kassenantwort {
   return {
@@ -165,6 +174,15 @@ async function oeffneBezahlen() {
 
 function bezahlenKnopf(name: string) {
   return within(screen.getByRole('dialog')).getByRole('button', { name })
+}
+
+/**
+ * Ein Knopf des Sperrhinweises. Er steht in der Statusregion und nie im
+ * Dialog — beide tragen denselben Titel und denselben Knopfnamen, und nur der
+ * Bereich unterscheidet sie.
+ */
+function hinweisKnopf(name: string) {
+  return within(meldung()).getByRole('button', { name })
 }
 
 /** Der Text einer Live-Region als EIN Satz. */
@@ -620,23 +638,45 @@ describe('Kasse', () => {
   // ANGEHAENGT und nicht eingeschoben: Die Zeilennummern der Faelle darueber
   // stehen im Bericht der Aufgabe 9 neben ihren Mutationen.
 
-  it('traegt an beiden Schaltflaechen der Seite das Kassen-Beruehrungsziel', async () => {
+  it('traegt an allen sechs Schaltflaechen der Seite das Kassen-Beruehrungsziel', async () => {
     // Was dieser Fall ZUSICHERT: Die Klasse steht an der Schaltflaeche. Was er
     // NICHT zusichern kann: dass sie am Geraet 52 px hoch ist — jsdom rechnet
     // kein Layout. Der Knopf-Baustein bringt sein festes min-h-touch (44 px)
     // mit; dass min-h-touch-kasse gewinnt, entscheidet die Reihenfolge im
     // ERZEUGTEN CSS und nicht die im className-String.
     //
-    // ZWEI HAELFTEN, ZWEI DURCHGAENGE: Die beiden Knoepfe stehen NIE zugleich
-    // im Baum — in der Phase 'fehler' weicht „Kasse neu laden“ dem „Erneut
-    // versuchen“ des Fehlerkastens (Fall 2).
+    // SECHS KNOEPFE, VIER PHASEN, ZWEI DURCHGAENGE: Sie stehen nie alle
+    // zugleich im Baum. In der Phase 'fehler' weicht „Kasse neu laden“ dem
+    // „Erneut versuchen“ des Fehlerkastens (Fall 2), die Knoepfe des
+    // Sperrhinweises stehen nur bei geschlossenem Dialog, und die der zweiten
+    // Rueckfrage nur, solange sie offen ist.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
     const gutgegangen = baue()
     await warteAufKacheln()
     expect(screen.getByRole('button', { name: 'Kasse neu laden' }).className).toContain(
       'min-h-touch-kasse',
     )
+
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    expect(hinweisKnopf('Bon erneut senden').className).toContain('min-h-touch-kasse')
+    expect(hinweisKnopf('Bon verwerfen').className).toContain('min-h-touch-kasse')
+
+    fireEvent.click(hinweisKnopf('Bon verwerfen'))
+    const rueckfrage = within(screen.getByRole('dialog'))
+    expect(rueckfrage.getByRole('button', { name: 'Ja, verwerfen' }).className).toContain(
+      'min-h-touch-kasse',
+    )
+    expect(rueckfrage.getByRole('button', { name: 'Zurück' }).className).toContain(
+      'min-h-touch-kasse',
+    )
     gutgegangen.unmount()
 
+    // Der zweite Durchgang MUSS der letzte sein: mockRejectedValue gilt fuer
+    // den ganzen Fall weiter, ein spaeterer Aufbau bekaeme nie Daten.
     vi.mocked(ladeKasse).mockRejectedValue(
       new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
     )
@@ -747,5 +787,323 @@ describe('Kasse', () => {
       expect(kassiereBon).toHaveBeenCalledTimes(2)
     })
     expect(auftragNr(1).preislisteId).toBe('pl-standard')
+  })
+
+  // FEHLERWEG 1 (Aufgabe 10, Plan-Faelle 20 bis 31). Fall 26 fehlt mit Grund:
+  // Der Zustand „Antwort trifft ein, waehrend kein Versuch laeuft“ ist
+  // konstruktiv unerreichbar — in `ohneAntwort` gibt es keinen offenen Aufruf
+  // mehr, in `laeuft` ist das Verwerfen gesperrt, und ein Promise liefert
+  // genau eine Antwort. Die Wache im Handler bleibt als Netz (R89); ein `it`
+  // dafuer koennte nichts messen.
+
+  it('sperrt den Bon ohne Antwort und laesst den Knopf im offenen Dialog (Fall 20)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    const { sperre } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    // Ueber den TEXT warten, nie ueber die Rolle. Titel und Satz stehen jetzt
+    // ZWEIMAL im Baum: im Fehlerkasten des Dialogs und im Sperrhinweis.
+    expect(await screen.findAllByText('Keine Antwort vom Server')).toHaveLength(2)
+    expect(within(meldung()).getByText('Keine Antwort vom Server')).toBeTruthy()
+    expect(within(meldung()).getByText(OHNE_ANTWORT_SATZ)).toBeTruthy()
+
+    // Der Sperrhinweis traegt bei offenem Dialog KEINE Knoepfe — so steht in
+    // jedem Zustand genau einer im Baum, und der Dialog behaelt seinen.
+    expect(within(meldung()).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getAllByRole('button', { name: 'Bon erneut senden' })).toHaveLength(1)
+    expect(bezahlenKnopf('Bon erneut senden')).toBeTruthy()
+
+    expect(kacheln().getByRole('button', { name: /^Cola/ }).getAttribute('aria-disabled')).toBe(
+      'true',
+    )
+    const mengenfelder = screen.getAllByLabelText('Menge')
+    expect(mengenfelder).toHaveLength(2)
+    for (const feld of mengenfelder) {
+      expect((feld as HTMLInputElement).disabled).toBe(true)
+    }
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OHNE_ANTWORT_SATZ)
+  })
+
+  it('gibt dem Sperrhinweis erst nach „Zurück“ seine beiden Knoepfe (Fall 21)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+
+    // „Zurück“ schliesst NUR den Dialog; der Versuch bleibt, wie er ist.
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    expect(hinweisKnopf('Bon erneut senden')).toBeTruthy()
+    expect(hinweisKnopf('Bon verwerfen')).toBeTruthy()
+    // Weiterhin genau EINER im Baum — der Dialog hat seinen mitgenommen.
+    expect(screen.getAllByRole('button', { name: 'Bon erneut senden' })).toHaveLength(1)
+
+    // Der Bon bleibt gesperrt: ein Kachelklick aendert die Summe nicht.
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    expect(bonbereich().getByText(/8,50\s€/)).toBeTruthy()
+  })
+
+  it('wiederholt aus dem Sperrhinweis mit demselben Auftrag und frischem Signal (Fall 22)', async () => {
+    vi.mocked(kassiereBon).mockReturnValue(new Promise<Kassenantwort>(() => undefined))
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+
+    fireEvent.click(hinweisKnopf('Bon erneut senden'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+
+    // RULING R149: Der Sperrhinweis bleibt stehen und sein Knopf sagt den
+    // Zustand an — er hat Vorrang vor dem Buchungssatz. Ersetzte ihn der Satz,
+    // fiele der Fokus auf body.
+    expect(hinweisKnopf('Bon erneut senden').getAttribute('aria-busy')).toBe('true')
+    expect(hinweisKnopf('Bon verwerfen').getAttribute('aria-disabled')).toBe('true')
+    expect(satzVon(meldung())).not.toContain('Der Bon wird gebucht …')
+
+    // Derselbe Auftrag, ein FRISCHES Signal: eine neue Kennung ergaebe einen
+    // zweiten Bon, ein verbrauchtes Signal broeche die Wiederholung sofort ab.
+    expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
+    expect(auftragNr(1).kassiertAm).toBe(auftragNr(0).kassiertAm)
+    expect(auftragNr(1).positionen).toEqual(auftragNr(0).positionen)
+    const [, , erstesSignal] = vi.mocked(kassiereBon).mock.calls[0] ?? []
+    const [, , zweitesSignal] = vi.mocked(kassiereBon).mock.calls[1] ?? []
+    expect(zweitesSignal).not.toBe(erstesSignal)
+    expect(erstesSignal?.aborted).toBe(false)
+    expect(zweitesSignal?.aborted).toBe(false)
+
+    // Waehrend der Wiederholung fuehrt „Bon verwerfen“ zu keiner Rueckfrage.
+    fireEvent.click(hinweisKnopf('Bon verwerfen'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('traegt in die Bestaetigung nach der Wiederholung das Gegeben des ersten Versuchs (Fall 23)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    const { sperre } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Gegeben'), {
+      target: { value: '10,00' },
+    })
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+
+    fireEvent.click(hinweisKnopf('Bon erneut senden'))
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+
+    // Das Gegeben steht im eingefrorenen Versuch und nicht im Dialogfeld — das
+    // ist beim Schliessen aus dem Baum gegangen.
+    expect(satzVon(meldung())).toMatch(/Gegeben 10,00 €, Rückgeld 1,50 €\./)
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Bon erneut senden' })).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
+    })
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
+  })
+
+  it('wiederholt aus dem Dialog, ohne dem geklickten Knopf den Fokus zu nehmen (Fall 24)', async () => {
+    let aufloesen: (antwort: Kassenantwort) => void = () => undefined
+    vi.mocked(kassiereBon).mockImplementation(
+      () =>
+        new Promise<Kassenantwort>((res) => {
+          aufloesen = res
+        }),
+    )
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+
+    // fireEvent.click setzt in jsdom KEINEN Fokus, ein Browser tut es. Der
+    // Fall misst, was danach mit dem Fokus geschieht — also wird er gesetzt.
+    const erneut = bezahlenKnopf('Bon erneut senden')
+    erneut.focus()
+    fireEvent.click(erneut)
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+
+    // RULING R154: derselbe Knoten, nicht ein neuer — sonst faellt der Fokus
+    // beim Austausch auf body. Das misst zugleich, dass die Seite
+    // `wiederholtImDialog` wirklich durchreicht.
+    expect(document.activeElement).toBe(erneut)
+    expect(erneut.getAttribute('aria-busy')).toBe('true')
+    expect(bezahlenKnopf('Bon erneut senden')).toBe(erneut)
+    expect(bezahlenKnopf('Buchen').getAttribute('aria-busy')).toBe('true')
+    expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
+
+    await act(async () => {
+      aufloesen(antwortFuer(auftragNr(0).bonId))
+    })
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
+    })
+  })
+
+  it('verwirft den gesperrten Bon erst nach der zweiten Rueckfrage (Fall 25)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    const { sperre } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+
+    fireEvent.click(hinweisKnopf('Bon verwerfen'))
+    const rueckfrage = within(screen.getByRole('dialog'))
+    // UEBER DEN SATZ zusichern und nicht ueber die Ueberschrift: „Bon
+    // verwerfen?“ traegt auch die Rueckfrage des Bon-Bereichs. Ein Fall, der
+    // nur den Titel prueft, bliebe gruen, wenn die falsche Rueckfrage aufginge.
+    expect(rueckfrage.getByText(VERWERFEN_GEBUCHT_SATZ)).toBeTruthy()
+    expect(rueckfrage.getByRole('heading', { name: 'Bon verwerfen?' })).toBeTruthy()
+
+    // „Zurück“ darin laesst die Sperre stehen.
+    fireEvent.click(rueckfrage.getByRole('button', { name: 'Zurück' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(hinweisKnopf('Bon erneut senden')).toBeTruthy()
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OHNE_ANTWORT_SATZ)
+
+    fireEvent.click(hinweisKnopf('Bon verwerfen'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Ja, verwerfen' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(within(meldung()).queryByText('Keine Antwort vom Server')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
+    })
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
+  })
+
+  it('behandelt SK017 wie eine ausgebliebene Antwort (Fall 27)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(
+      new AppError('Der Bon ist gebucht, die Antwort war aber nicht lesbar.', {
+        klasse: 'dauerhaft',
+        code: 'SK017',
+      }),
+    )
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+
+    // Kein Alarm: SK017 sagt, dass der Bon da ist — nur die Antwort war nicht
+    // lesbar. Das ist Fehlerweg 1 und nicht die gepruefte Ablehnung.
+    expect(satzVon(alarm())).toBe('')
+    expect(within(meldung()).getByText(OHNE_ANTWORT_SATZ)).toBeTruthy()
+
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    fireEvent.click(hinweisKnopf('Bon erneut senden'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+    expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
+  })
+
+  it('behandelt den Abbruch durch die Zeitgrenze wie eine ausgebliebene Antwort (Fall 28)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+        ursache: 'TimeoutError: The operation was aborted due to timeout',
+      }),
+    )
+    const { sperre } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+
+    // Die KLASSE entscheidet, nicht der Wortlaut der Ursache.
+    expect(within(meldung()).getByText(OHNE_ANTWORT_SATZ)).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Bon erneut senden' })).toHaveLength(1)
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OHNE_ANTWORT_SATZ)
+    const mengenfelder = screen.getAllByLabelText('Menge')
+    expect(mengenfelder).toHaveLength(2)
+    for (const feld of mengenfelder) {
+      expect((feld as HTMLInputElement).disabled).toBe(true)
+    }
+  })
+
+  it('behandelt einen auth-Fehler wie eine ausgebliebene Antwort (Fall 29)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(
+      new AppError('Die Anmeldung ist abgelaufen. Bitte kurz warten oder neu anmelden.', {
+        klasse: 'auth',
+        status: 401,
+      }),
+    )
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    expect(hinweisKnopf('Bon erneut senden')).toBeTruthy()
+    expect(hinweisKnopf('Bon verwerfen')).toBeTruthy()
+    expect(within(meldung()).getByText(OHNE_ANTWORT_SATZ)).toBeTruthy()
+  })
+
+  it('behandelt eine Antwort mit fremder Bonkennung wie keine Antwort (Fall 30)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.mocked(kassiereBon).mockResolvedValueOnce(antwortFuer('b-fremd'))
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    // Unklar, ob gebucht: der eigene Satz, keine Bestaetigung, der Bon bleibt
+    // gesperrt. Der Sperrhinweis steht nur EINMAL — der Dialog zeigt seinen
+    // eigenen Kasten mit dem allgemeinen Satz.
+    await screen.findByText(FREMDE_KENNUNG_SATZ)
+    expect(within(meldung()).getByText(FREMDE_KENNUNG_SATZ)).toBeTruthy()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/Bon 17\/2026 gebucht/)).toBeNull()
+    for (const feld of screen.getAllByLabelText('Menge')) {
+      expect((feld as HTMLInputElement).disabled).toBe(true)
+    }
+
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    fireEvent.click(hinweisKnopf('Bon erneut senden'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+    // NIE eine neue Kennung — sonst stuende derselbe Verkauf zweimal im Buch.
+    expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
+    warn.mockRestore()
+  })
+
+  it('setzt die Navigationssperre genau einmal und loest sie genau einmal (Fall 31)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    const { sperre } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    fireEvent.click(hinweisKnopf('Bon erneut senden'))
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+
+    // Der Wechsel nach `ohneAntwort` und zurueck nach `laeuft` laesst
+    // `gesperrt` unveraendert, der Effekt laeuft dazwischen NICHT. Die ZAHL
+    // ist Teil der Zusicherung: Sie faellt sofort, wenn jemand die Wachenform
+    // gegen die Ternaerform tauscht — dann stuende ein zweites [null] da.
+    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
   })
 })

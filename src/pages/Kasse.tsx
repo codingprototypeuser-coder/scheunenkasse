@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Betrag } from '../components/Betrag'
+import { Dialog } from '../components/Dialog'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { useNavigationssperre } from '../components/navigationssperreKontext'
@@ -16,16 +17,20 @@ import { bonReducer, summeCent } from '../kasse/bonReducer'
 import {
   ABGELEHNT_TITEL,
   BUCHT_SATZ,
+  FREMDE_KENNUNG_SATZ,
   KEINE_KACHEL_SATZ,
   KEINE_KACHEL_TITEL,
   LADEFEHLER_TITEL,
   LADEN_SATZ,
   NACHTRAEGLICH_SATZ,
   OHNE_ANTWORT_SATZ,
+  OHNE_ANTWORT_TITEL,
+  VERWERFEN_GEBUCHT_SATZ,
+  VERWERFEN_TITEL,
 } from '../kasse/saetze'
 import type { Auftrag, Kassenantwort, Kassenartikel, Versuch } from '../kasse/typen'
 import { geraetezeitJetzt } from '../lib/datetime'
-import { zuAppError } from '../lib/errors'
+import { AppError, zuAppError } from '../lib/errors'
 import { rueckgeldCent } from '../lib/money'
 import type { Kassenclient } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
@@ -69,6 +74,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
   const [versuch, setVersuch] = useState<Versuch>({ status: 'ruhe' })
   const [bezahlenOffen, setBezahlenOffen] = useState(false)
   const [bestaetigung, setBestaetigung] = useState<Bestaetigung | null>(null)
+  // Woher die laufende Wiederholung kam. Der Sperrhinweis (Ruling R149) und
+  // der Fehlerkasten im Dialog (R154) halten je ihren Knopf, solange er der
+  // geklickte ist — sonst faellt der Fokus auf body.
+  const [wiederholtAus, setWiederholtAus] = useState<'hinweis' | 'dialog' | null>(null)
+  const [verwerfenRueckfrageOffen, setVerwerfenRueckfrageOffen] = useState(false)
   const kassierenRef = useRef<HTMLButtonElement>(null)
 
   // Referenzen fuer die Antworthandler, die in einem Mikrotask NACH dem
@@ -192,6 +202,22 @@ export function Kasse({ client }: { client: Kassenclient }) {
       console.warn('Antwort auf einen Bon, fuer den kein Versuch laeuft — verworfen.', antwort)
       return
     }
+    if (antwort.bonId !== auftrag.bonId) {
+      // Unklar, ob gebucht: wie eine ausgebliebene Antwort behandeln — und nie
+      // mit einer neuen Kennung, sonst stuende derselbe Verkauf zweimal im
+      // Buch. Der Code traegt die Verzweigung, die `message` nur den Satz
+      // (Kopf von src/lib/errors.ts).
+      console.warn('Antwort mit fremder Bonkennung — der Bon bleibt gesperrt.', antwort)
+      setWiederholtAus(null)
+      setVersuch({
+        status: 'ohneAntwort',
+        auftrag,
+        gegebenCent,
+        fehler: new AppError(FREMDE_KENNUNG_SATZ, { klasse: 'dauerhaft', code: 'FREMDE_KENNUNG' }),
+      })
+      return
+    }
+    setWiederholtAus(null)
     setVersuch({ status: 'ruhe' })
     setBezahlenOffen(false)
     setBestaetigung({ antwort, gegebenCent })
@@ -214,6 +240,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
       console.warn('Fehler zu einem Bon, fuer den kein Versuch laeuft — verworfen.', roh)
       return
     }
+    setWiederholtAus(null)
     // kassiereBon wirft immer einen AppError; zuAppError ist der Gurt (R25:
     // ein AppError geht unveraendert durch).
     const fehler = zuAppError(roh)
@@ -296,9 +323,23 @@ export function Kasse({ client }: { client: Kassenclient }) {
   }
 
   function beiErneutSenden() {
-    // Aufgabe 10 fuellt diesen Weg (Fehlerweg 1).
     if (versuch.status !== 'ohneAntwort') return
+    setWiederholtAus(bezahlenOffen ? 'dialog' : 'hinweis')
     starteVersuch(versuch.auftrag, versuch.gegebenCent)
+  }
+
+  // Der gesperrte Weg zum leeren Bon: Ein Bon ohne Antwort kann gebucht sein,
+  // deshalb steht vor dem Verwerfen eine zweite Rueckfrage mit eigenem Satz.
+  function beiBonVerwerfenAnfrage() {
+    if (versuch.status !== 'ohneAntwort') return
+    setVerwerfenRueckfrageOffen(true)
+  }
+
+  function beiBonVerwerfenBestaetigt() {
+    setVerwerfenRueckfrageOffen(false)
+    if (versuch.status !== 'ohneAntwort' || bon === null) return
+    setVersuch({ status: 'ruhe' })
+    dispatch({ typ: 'neuerBon', preislisteId: bon.preislisteId })
   }
 
   // onSchliessen des Dialogs: der Dialog folgt der Wirklichkeit (Close-Watcher),
@@ -319,7 +360,52 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // Bon-Bereich“). Aufgabe 10 stellt den Sperrhinweis, Aufgabe 11 die Warnung
   // davor.
   let statusInhalt: ReactNode = null
-  if (versuch.status === 'laeuft' && !bezahlenOffen) {
+  // RULING R149: Der Sperrhinweis steht VOR dem Buchungssatz. Der geklickte
+  // Knopf muss im Baum bleiben und den Zustand ansagen (R84/R87); ersetzte ihn
+  // der Satz, fiele der Fokus auf body. Die Vier-Inhalte-Regel gilt dem
+  // Erstversuch mit geschlossenem Dialog.
+  const sperrhinweis =
+    versuch.status === 'ohneAntwort' || (versuch.status === 'laeuft' && wiederholtAus === 'hinweis')
+  if (sperrhinweis) {
+    const laeuft = versuch.status === 'laeuft'
+    // Bei fremder Kennung der eigene Satz, sonst der allgemeine — und NICHT
+    // versuch.fehler.message: der truege bei Klasse `netz` den
+    // Verbindungssatz, und der Sperrhinweis soll sagen, was zu tun ist.
+    const fremdeKennung =
+      versuch.status === 'ohneAntwort' && versuch.fehler.code === 'FREMDE_KENNUNG'
+    statusInhalt = (
+      <Hinweis
+        art="warnung"
+        dringend={false}
+        titel={OHNE_ANTWORT_TITEL}
+        aktionen={
+          // Bei offenem Dialog KEINE Knoepfe: Der Dialog haelt seinen eigenen,
+          // und derselbe Name stuende sonst zweimal im Baum.
+          bezahlenOffen ? undefined : (
+            <>
+              <Knopf
+                betonung="haupt"
+                aria-busy={laeuft || undefined}
+                className="min-h-touch-kasse"
+                onClick={beiErneutSenden}
+              >
+                Bon erneut senden
+              </Knopf>
+              <Knopf
+                aria-disabled={laeuft || undefined}
+                className="min-h-touch-kasse"
+                onClick={beiBonVerwerfenAnfrage}
+              >
+                Bon verwerfen
+              </Knopf>
+            </>
+          )
+        }
+      >
+        <p>{fremdeKennung ? FREMDE_KENNUNG_SATZ : OHNE_ANTWORT_SATZ}</p>
+      </Hinweis>
+    )
+  } else if (versuch.status === 'laeuft' && !bezahlenOffen) {
     statusInhalt = <p className="text-text-schwach">{BUCHT_SATZ}</p>
   } else if (bestaetigung !== null) {
     const { antwort, gegebenCent } = bestaetigung
@@ -444,15 +530,38 @@ export function Kasse({ client }: { client: Kassenclient }) {
         offen={bezahlenOffen}
         summeCent={bon === null ? 0 : summeCent(bon)}
         versuch={versuch}
-        // AUFGABE 10 ERSETZT DAS LITERAL (Ruling R159 b): Der Zustand
-        // `wiederholtAus` entsteht dort mit dem Sperrhinweis; kein Fall dieser
-        // Aufgabe erreicht den Dialog-Zweig, weil ihn erst eine Wiederholung
-        // aus `ohneAntwort` heraus oeffnet.
-        wiederholtImDialog={false}
+        wiederholtImDialog={wiederholtAus === 'dialog'}
         onBuchen={beiBuchen}
         onErneutSenden={beiErneutSenden}
         onZurueck={beiZurueck}
       />
+
+      {/* Die zweite Rueckfrage des Fehlerwegs 1. Sie traegt denselben Titel wie
+          die des Bon-Bereichs, aber einen anderen Satz — und beide stehen nie
+          zugleich offen: der Bon-Bereich oeffnet seine nur ungesperrt, diese
+          nur in `ohneAntwort`. */}
+      <Dialog
+        offen={verwerfenRueckfrageOffen}
+        titel={VERWERFEN_TITEL}
+        onSchliessen={() => {
+          setVerwerfenRueckfrageOffen(false)
+        }}
+      >
+        <p>{VERWERFEN_GEBUCHT_SATZ}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Knopf betonung="haupt" className="min-h-touch-kasse" onClick={beiBonVerwerfenBestaetigt}>
+            Ja, verwerfen
+          </Knopf>
+          <Knopf
+            className="min-h-touch-kasse"
+            onClick={() => {
+              setVerwerfenRueckfrageOffen(false)
+            }}
+          >
+            Zurück
+          </Knopf>
+        </div>
+      </Dialog>
     </div>
   )
 }
