@@ -45,9 +45,13 @@ export default defineConfig({
       // abgedeckt, nicht ueber Zeilenabdeckung.
       include: ['src/lib/**', 'src/kasse/bonReducer.ts', 'src/data/**'],
       thresholds: {
-        // Die drei Dateien, an denen Geld haengt, bekommen eigene Schwellen.
+        // Die vier Dateien, an denen Geld haengt, bekommen eigene Schwellen.
         // Ohne --coverage im CI waere dieser Block wirkungslos — siehe ci.yml.
         'src/lib/money.ts': { statements: 100, branches: 95, functions: 100, lines: 100 },
+        // bonReducer.ts fuehrt die Bonsumme, deshalb dieselben Schwellen wie money.ts.
+        'src/kasse/bonReducer.ts': { statements: 100, branches: 95, functions: 100, lines: 100 },
+        // Bis Etappe 7 gibt es die Datei nicht — eine Schwelle auf eine fehlende Datei
+        // ist still erfuellt, der Eintrag misst bis dahin nichts.
         'src/lib/offlineQueue.ts': { statements: 95, branches: 90, functions: 100, lines: 95 },
         'src/lib/csv.ts': { statements: 95, branches: 90, functions: 100, lines: 95 },
       },
