@@ -1,6 +1,6 @@
 /**
  * Die Bildschirmsaetze der Kasse, einmal fuer Seite, Dialog und Sperrhinweis
- * (Ruling R139). Wortlaut: Entwurf, Abschnitt „Fehler und Leerzustaende".
+ * (Ruling R139). Wortlaut: Entwurf, Abschnitt „Fehler und Leerzustaende“.
  * Saetze mit Geldbetrag stehen NICHT hier — sie sind JSX mit <Betrag>.
  */
 export const LADEN_SATZ = 'Die Kasse wird geladen …'
@@ -29,17 +29,17 @@ export const UHRZEIT_SATZ = 'Bleibt die Meldung, bitte die Uhrzeit des Geräts p
 export const ARTIKEL_WEG_TITEL = 'Artikel nicht mehr vorhanden'
 export const ABGELEHNT_TITEL = 'Buchung abgelehnt'
 
-/** „Pils 0,33 l" hat keinen Preis mehr und wurde entfernt. */
+/** „Pils 0,33 l“ hat keinen Preis mehr und wurde entfernt. */
 export function ohnePreisEntferntSatz(name: string): string {
   return `„${name}“ hat keinen Preis mehr und wurde entfernt.`
 }
 
-/** „Pils 0,33 l" gibt es nicht mehr und wurde aus dem Bon entfernt. */
+/** „Pils 0,33 l“ gibt es nicht mehr und wurde aus dem Bon entfernt. */
 export function artikelWegEntferntSatz(name: string): string {
   return `„${name}“ gibt es nicht mehr und wurde aus dem Bon entfernt.`
 }
 
-/** Keine Artikel zu „xyz". */
+/** Keine Artikel zu „xyz“. */
 export function keineTrefferSatz(suche: string): string {
   return `Keine Artikel zu „${suche}“.`
 }

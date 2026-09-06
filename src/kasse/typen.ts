@@ -52,7 +52,7 @@ export interface Bon {
   positionen: Position[]
 }
 
-/** Der Auftrag an kassieren, beim ersten „Buchen" eingefroren und bei jeder Wiederholung unveraendert. */
+/** Der Auftrag an kassieren, beim ersten „Buchen“ eingefroren und bei jeder Wiederholung unveraendert. */
 export interface Auftrag {
   bonId: string
   positionen: { artikelId: string; menge: number }[]

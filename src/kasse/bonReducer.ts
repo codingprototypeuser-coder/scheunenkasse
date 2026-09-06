@@ -39,7 +39,7 @@ export function neuerBon(preislisteId: string): Bon {
   return { id: crypto.randomUUID(), preislisteId, positionen: [] }
 }
 
-/** „Pils 0,5 l" — der Anzeigename fuer Kacheln, Bonzeilen und Saetze. */
+/** „Pils 0,5 l“ — der Anzeigename fuer Kacheln, Bonzeilen und Saetze. */
 export function anzeigename(artikel: { bezeichnung: string; groesse: string | null }): string {
   return artikel.groesse === null ? artikel.bezeichnung : `${artikel.bezeichnung} ${artikel.groesse}`
 }
