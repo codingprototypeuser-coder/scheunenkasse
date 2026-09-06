@@ -48,6 +48,9 @@ Guard — nie durch die Oberflaeche.
   Browser waere eine zweite Umsetzung derselben Regel, die garantiert driftet.
 - `new Date().toISOString().slice(0, 10)` ist verboten — es liefert zwischen
   0:00 und 2:00 Uhr Sommerzeit den Vortag. Stattdessen `heuteBerlin()`.
+- Ein voller Zeitstempel der Gerätezeit entsteht ausschließlich in
+  `geraetezeitJetzt()` (`src/lib/datetime.ts`); `toISOString()` steht sonst
+  nirgends.
 
 ## Schichtung
 
@@ -56,6 +59,11 @@ Guard — nie durch die Oberflaeche.
 `src/auth/*` vorkommen; Komponenten kennen die Datenbank nicht. Dazu kommt
 `src/App.tsx`, das den Client einmal importiert und den Seiten als Prop
 weiterreicht — es benutzt ihn nicht selbst.
+
+`src/data/*` bezieht die Domänentypen der Kasse aus `src/kasse/typen.ts` nur per
+`import type` — ein seitlicher Import, den der Übersetzer restlos entfernt.
+`src/kasse/` importiert `components/` und `lib/`, nie `pages/`, `data/` oder
+`auth/`.
 
 ## Fehler
 
