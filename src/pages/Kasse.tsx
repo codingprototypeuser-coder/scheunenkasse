@@ -369,8 +369,14 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // den Dialog wider das Veto (Close-Watcher, R30), waehrend eine von DORT
   // gestartete Wiederholung laeuft, bleibt die Marke auf 'dialog' stehen. Mit
   // der engeren Bedingung staende dann gar kein Knopf mehr im Baum, obwohl der
-  // Entwurf in jedem Zustand genau einen verlangt. Bei OFFENEM Dialog aendert
-  // die weitere Bedingung nichts Sichtbares — `aktionen` bleibt dort leer.
+  // Entwurf in jedem Zustand genau einen verlangt.
+  //
+  // Bei OFFENEM Dialog erscheint der Kasten dadurch ZUSAETZLICH in der
+  // Statusregion — mit Titel und Satz, aber ohne Knoepfe, weil `aktionen` dort
+  // leer bleibt. Das ist derselbe Weg, den `ohneAntwort` mit offenem Dialog
+  // schon geht: Hinter dem Backdrop wird die Live-Region nicht angesagt, der
+  // Dialog traegt seinen eigenen Kasten, und die Zahl der Knoepfe dieses
+  // Namens bleibt in jedem Zustand eins.
   const sperrhinweis =
     versuch.status === 'ohneAntwort' || (versuch.status === 'laeuft' && wiederholtAus !== null)
   if (sperrhinweis) {

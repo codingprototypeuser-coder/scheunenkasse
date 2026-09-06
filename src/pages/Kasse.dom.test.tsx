@@ -945,6 +945,17 @@ describe('Kasse', () => {
     expect(bezahlenKnopf('Buchen').getAttribute('aria-busy')).toBe('true')
     expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
 
+    // DIE ANDERE HAELFTE, an der Statusregion: Waehrend die Wiederholung
+    // laeuft, steht der Sperrhinweis ZUSAETZLICH hinter dem Backdrop — mit
+    // Titel, aber ohne Knoepfe, genau wie im `ohneAntwort`-Zustand, den Fall 20
+    // misst. Ohne diese Zeilen bliebe die Seitenhaelfte des Zustands
+    // ungemessen, und eine engere Bedingung im Sperrhinweis fiele hier nicht
+    // auf.
+    expect(screen.getAllByText('Keine Antwort vom Server')).toHaveLength(2)
+    expect(within(meldung()).getByText('Keine Antwort vom Server')).toBeTruthy()
+    expect(within(meldung()).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getAllByRole('button', { name: 'Bon erneut senden' })).toHaveLength(1)
+
     await act(async () => {
       aufloesen(antwortFuer(auftragNr(0).bonId))
     })
