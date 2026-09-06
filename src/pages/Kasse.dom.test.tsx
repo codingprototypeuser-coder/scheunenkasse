@@ -1,0 +1,619 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { Kasse, ZEITGRENZE_MS } from './Kasse'
+import { NavigationssperreKontext } from '../components/navigationssperreKontext'
+import type { Navigationssperre } from '../components/navigationssperreKontext'
+import { SitzungKontext } from '../auth/sitzungKontext'
+import type { Sitzung } from '../auth/sitzungKontext'
+import { kassiereBon, ladeKasse } from '../data/kasse'
+import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
+import type { Kassenantwort, Kassenartikel, Kassendaten } from '../kasse/typen'
+import { AppError } from '../lib/errors'
+import type { Kassenclient } from '../lib/supabase'
+
+/**
+ * Geprueft wird die SEITE, nicht PostgREST und nicht die Bausteine: Das
+ * Datenmodul ist ersetzt, seine eigenen Faelle stehen in src/data/kasse.test.ts,
+ * die der Kacheln, des Bon-Bereichs und des Bezahlen-Dialogs jeweils neben
+ * ihnen in src/kasse/. Hier steht, was die Seite daraus MACHT.
+ *
+ * Der Client ist ein beliebiges Objekt (Ruling R17): Die Seite bekommt ihn als
+ * Prop, src/lib/supabase.ts wirft beim Auswerten des Moduls ohne Umgebung.
+ *
+ * Alle drei Rahmen von Hand: Navigationssperre (die Seite meldet den
+ * Sperrsatz), Sitzung (die Rolle entscheidet ueber den Verweis im
+ * Leerzustand), MemoryRouter (der Verweis ist ein <Link>).
+ *
+ * DIE SAETZE STEHEN HIER ALS LITERALE und nicht als Import aus saetze.ts: Ein
+ * Test, der die Konstante importiert, prueft nur, dass sie sich selbst gleich
+ * ist, nicht den Wortlaut.
+ */
+vi.mock('../data/kasse')
+
+const CLIENT = {} as Kassenclient
+
+const PILS: Kassenartikel = {
+  id: 'a-pils',
+  bezeichnung: 'Pils',
+  groesse: '0,5 l',
+  kategorieId: 'k-bier',
+  kategorieName: 'Bier',
+  kategorieSortierung: 10,
+  menge: 12,
+  unterMindestbestand: false,
+  negativ: false,
+  angeboten: true,
+}
+const COLA: Kassenartikel = {
+  ...PILS,
+  id: 'a-cola',
+  bezeichnung: 'Cola',
+  groesse: '0,33 l',
+  kategorieId: 'k-alkfrei',
+  kategorieName: 'Alkoholfrei',
+  kategorieSortierung: 20,
+  menge: 3,
+  unterMindestbestand: true,
+}
+/** Deaktiviert: lesbar, nicht angeboten — bleibt bei einem Abgleich im Bon (Aufgabe 11). */
+const ALTBIER: Kassenartikel = { ...PILS, id: 'a-altbier', bezeichnung: 'Altbier', angeboten: false }
+
+const DATEN: Kassendaten = {
+  artikel: [PILS, COLA, ALTBIER],
+  preise: new Map([
+    ['a-pils', 250],
+    ['a-cola', 100],
+    ['a-altbier', 200],
+  ]),
+  preisliste: { id: 'pl-standard', bezeichnung: 'Standardpreise' },
+}
+
+const OHNE_ANTWORT_SATZ =
+  'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts doppelt gebucht.'
+
+function antwortFuer(bonId: string, extra: Partial<Kassenantwort> = {}): Kassenantwort {
+  return {
+    bonId,
+    nummer: 17,
+    jahr: 2026,
+    summeCent: 850,
+    preislisteId: 'pl-standard',
+    nachtraeglich: false,
+    bereitsGebucht: false,
+    ...extra,
+  }
+}
+
+function sitzungMit(profil: NutzerProfil | null): Sitzung {
+  return {
+    phase: 'bereit',
+    profil,
+    email: 'anna.tresen@example.org',
+    profilFehler: null,
+    anmelden: () => Promise.resolve(),
+    abmelden: vi.fn(() => Promise.resolve()),
+    profilNeuLaden: vi.fn(),
+  }
+}
+
+function baue(rolle: Rolle | null = 'benutzer') {
+  const profil: NutzerProfil | null =
+    rolle === null ? null : { id: 'p-anna', anzeigename: 'Anna', rolle, aktiv: true }
+  // EIN Objekt fuer die ganze Lebensdauer der Seite, nicht `value={{ … }}` im
+  // JSX: Der Sperrsatz-Effekt haengt an `setzeSperrsatz`, und ein frisches
+  // Objekt je Rendern liesse ihn bei jedem Durchlauf neu laufen — die Folge
+  // der Aufrufe waere dann Rauschen statt Nachweis.
+  const sperre: Navigationssperre = { sperrsatz: null, setzeSperrsatz: vi.fn() }
+  const ergebnis = render(
+    <NavigationssperreKontext.Provider value={sperre}>
+      <SitzungKontext.Provider value={sitzungMit(profil)}>
+        <MemoryRouter>
+          <Kasse client={CLIENT} />
+        </MemoryRouter>
+      </SitzungKontext.Provider>
+    </NavigationssperreKontext.Provider>,
+  )
+  return { ...ergebnis, sperre }
+}
+
+/**
+ * Bereichsweise suchen, IMMER. Sobald der Bon eine Pils-Position traegt,
+ * heissen drei Zeilenknoepfe „Pils 0,5 l, eine weniger“ und so weiter (R146) —
+ * eine Abfrage nach /^Pils/ ueber den ganzen Baum ist ab dem ersten Antippen
+ * vierdeutig. Ebenso stehen mehrere Live-Regionen nebeneinander (die zwei der
+ * Seite, der Nachladesatz der Kacheln, der Sperrgrund im Bon-Bereich).
+ */
+const kacheln = () => within(screen.getByRole('region', { name: 'Artikel' }))
+const bonbereich = () => within(screen.getByRole('region', { name: 'Offener Bon' }))
+const meldung = () => screen.getByRole('status', { name: 'Kassenmeldung' })
+/**
+ * ABWEICHUNG VOM PLAN: Die Fehlerregion traegt role="alert" (Ruling R148 c),
+ * und `getByRole` gleicht die Rolle genau ab — `getByRole('status', { name:
+ * 'Kassenfehler' })` aus dem Plancode koennte sie nie finden.
+ */
+const alarm = () => screen.getByRole('alert', { name: 'Kassenfehler' })
+
+/**
+ * Wartet, bis die Kacheln UND der Bon stehen — die Seite ist bedienbar.
+ *
+ * BEIDES, und das ist gemessen: Der Bon entsteht im Ankunftseffekt, also einen
+ * Durchlauf NACH den Kacheln. Wer nur auf die Kacheln wartet, tippt gegen
+ * `bon === null`, verliert die ersten Klicks an die Wache in `beiAntippen` —
+ * und der Fall wird sporadisch rot, mit einem Bon, dem eine Position fehlt.
+ */
+async function warteAufKacheln() {
+  await screen.findByText('Pils')
+  await screen.findByRole('region', { name: 'Offener Bon' })
+}
+
+/** 3 x Pils + 1 x Cola = 8,50 € — das Abnahmedrehbuch. */
+async function fuelleBon() {
+  await warteAufKacheln()
+  const pils = kacheln().getByRole('button', { name: /^Pils/ })
+  fireEvent.click(pils)
+  fireEvent.click(pils)
+  fireEvent.click(pils)
+  fireEvent.click(kacheln().getByRole('tab', { name: 'Alkoholfrei' }))
+  fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+}
+
+async function oeffneBezahlen() {
+  fireEvent.click(screen.getByRole('button', { name: 'Kassieren' }))
+  return await screen.findByRole('dialog')
+}
+
+function bezahlenKnopf(name: string) {
+  return within(screen.getByRole('dialog')).getByRole('button', { name })
+}
+
+/** Der Text einer Live-Region als EIN Satz. */
+function satzVon(bereich: HTMLElement): string {
+  // getNodeText und damit getByText sehen nur die unmittelbaren Textknoten
+  // eines Elements — ein Betrag steht in einem <span> darin und faellt heraus.
+  // textContent setzt die Nachfahren zusammen; das Zusammenziehen der
+  // Leerzeichen macht aus dem schmalen U+202F vor dem Eurozeichen ein
+  // gewoehnliches, sodass die Erwartung lesbar bleibt.
+  return (bereich.textContent ?? '').replace(/\s+/g, ' ')
+}
+
+/** Der zuletzt an kassiereBon uebergebene Auftrag. */
+function auftragNr(index: number) {
+  const aufruf = vi.mocked(kassiereBon).mock.calls[index]
+  if (aufruf === undefined) throw new Error(`kassiereBon wurde kein ${String(index + 1)}. Mal gerufen`)
+  return aufruf[1]
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  // FRISCHES OBJEKT JE AUFRUF, nicht mockResolvedValue(DATEN). Der
+  // Ankunftseffekt der Seite haengt allein an `zustand.daten` und vergleicht
+  // per Object.is; dieselbe Referenz zweimal hiesse: der Effekt laeuft beim
+  // Nachladen GAR NICHT. Faelle, die eine Ankunft messen, waeren dann leer
+  // gruen (Fall 37) oder rot gegen richtigen Code (Fall 38). In der Anwendung
+  // stellt sich die Frage nicht — ladeKasse baut je Aufruf ein neues Objekt.
+  vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN }))
+  vi.mocked(kassiereBon).mockImplementation(async (_client, auftrag) => antwortFuer(auftrag.bonId))
+})
+
+describe('Kasse', () => {
+  it('zeigt den Ladesatz, danach Banner, Kacheln und den leeren Bon', async () => {
+    baue()
+
+    const laedt = screen.getByText('Die Kasse wird geladen …')
+    expect(laedt.getAttribute('aria-busy')).toBe('true')
+    expect(screen.queryByRole('region', { name: 'Offener Bon' })).toBeNull()
+
+    // NICHT ueber warteAufKacheln: Der Helfer wartet selbst auf den
+    // Bon-Bereich, und die Zusicherung darueber waere dann blind.
+    await screen.findByText('Pils')
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Offener Bon' })).toBeTruthy()
+    })
+
+    expect(screen.getByText('Preisliste: Standardpreise')).toBeTruthy()
+    expect(kacheln().getByRole('button', { name: /^Pils/ })).toBeTruthy()
+    expect(kacheln().getByRole('tab', { name: 'Alkoholfrei' })).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(screen.queryByText('Die Kasse wird geladen …')).toBeNull()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+    expect(ladeKasse).toHaveBeenCalledWith(CLIENT)
+  })
+
+  it('zeigt den Ladefehler mit „Erneut versuchen“ und ohne Bon-Bereich', async () => {
+    vi.mocked(ladeKasse).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    baue()
+
+    await screen.findByText('Keine Verbindung zum Server.')
+    expect(screen.getByText('Die Kasse konnte nicht geladen werden')).toBeTruthy()
+    // Zwei Knoepfe fuer dieselbe Handlung nebeneinander laden zum Raten ein.
+    expect(screen.queryByRole('button', { name: 'Kasse neu laden' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Offener Bon' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('zeigt den Leerzustand mit dem Verweis nur ab Verwalter', async () => {
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, artikel: [ALTBIER] }))
+
+    const alsVerwalter = baue('verwalter')
+    await screen.findByText('Keine Artikel im Angebot')
+    expect(screen.getByText('Es gibt keine aktiven Artikel in einer aktiven Kategorie.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Zur Artikelmaske' }).getAttribute('href')).toBe(
+      '/verwaltung/artikel',
+    )
+    // Der Bon steht trotzdem — buchen braucht die Kacheln nicht. Ueber
+    // waitFor, weil er erst im Ankunftseffekt entsteht.
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Offener Bon' })).toBeTruthy()
+    })
+    alsVerwalter.unmount()
+
+    baue('benutzer')
+    await screen.findByText('Keine Artikel im Angebot')
+    expect(screen.queryByRole('link', { name: 'Zur Artikelmaske' })).toBeNull()
+  })
+
+  it('raubt beim ersten Bon den Fokus nicht', async () => {
+    baue()
+    await warteAufKacheln()
+
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('fuehrt den Bon mit Mengen und Summe', async () => {
+    baue()
+    await fuelleBon()
+
+    const bon = bonbereich()
+    expect(bon.getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bon.getByText('3 ×')).toBeTruthy()
+    expect(bon.getByText('Cola 0,33 l')).toBeTruthy()
+    expect(bon.getByText(/8,50\s€/)).toBeTruthy()
+    expect(bon.getByRole('button', { name: 'Kassieren' }).getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('friert den Auftrag beim Buchen ein und zieht ein frisches Signal', async () => {
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Gegeben'), {
+      target: { value: '10,00' },
+    })
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(1)
+    })
+    const [client, auftrag, signal] = vi.mocked(kassiereBon).mock.calls[0] ?? []
+    expect(client).toBe(CLIENT)
+    expect(auftrag?.positionen).toEqual([
+      { artikelId: 'a-pils', menge: 3 },
+      { artikelId: 'a-cola', menge: 1 },
+    ])
+    expect(auftrag?.erwarteteSummeCent).toBe(850)
+    expect(auftrag?.preislisteId).toBe('pl-standard')
+    expect(auftrag?.bonId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(auftrag?.kassiertAm).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal?.aborted).toBe(false)
+    expect(ZEITGRENZE_MS).toBe(15_000)
+  })
+
+  it('bestaetigt den Erfolg, laedt nach und gibt den Fokus auf „Kassieren“', async () => {
+    const { sperre } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Gegeben'), {
+      target: { value: '10,00' },
+    })
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    // Ueber den TEXT warten, nie ueber die Rolle: Die beiden Live-Regionen der
+    // Seite stehen dauerhaft und leer im Baum.
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(satzVon(meldung())).toMatch(
+      /Bon 17\/2026 gebucht: 8,50 €\. Gegeben 10,00 €, Rückgeld 1,50 €\./,
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(ladeKasse).toHaveBeenCalledTimes(2)
+    // Die Kacheln bleiben waehrend des Nachladens stehen (R85).
+    expect(screen.queryByText('Die Kasse wird geladen …')).toBeNull()
+    expect(kacheln().getByRole('button', { name: /^Cola/ })).toBeTruthy()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
+    })
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
+  })
+
+  it('bestaetigt ohne „Gegeben“, wenn das Feld leer bleibt', async () => {
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(within(meldung()).queryByText(/Gegeben/)).toBeNull()
+    expect(satzVon(meldung())).toMatch(/Bon 17\/2026 gebucht: 8,50 €\./)
+  })
+
+  it('nennt bei „bereits gebucht“ Nummer und Summe des Servers', async () => {
+    vi.mocked(kassiereBon).mockImplementation(async (_client, auftrag) =>
+      antwortFuer(auftrag.bonId, { bereitsGebucht: true, nummer: 16, summeCent: 700 }),
+    )
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    await screen.findByText(/Bon 16\/2026 gebucht/)
+    expect(within(meldung()).getByText(/7,00\s€/)).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+  })
+
+  it('haengt bei „nachtraeglich“ den zweiten Satz an', async () => {
+    vi.mocked(kassiereBon).mockImplementation(async (_client, auftrag) =>
+      antwortFuer(auftrag.bonId, { nachtraeglich: true }),
+    )
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    await screen.findByText(
+      'Der Verkaufszeitpunkt liegt in einem abgeschlossenen Zeitraum; der Bon ist als nachträglich gekennzeichnet.',
+    )
+    expect(
+      within(meldung()).getByText(
+        'Der Verkaufszeitpunkt liegt in einem abgeschlossenen Zeitraum; der Bon ist als nachträglich gekennzeichnet.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('laesst die Bestaetigung bis zum naechsten Antippen stehen', async () => {
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+
+    // Der Reiterwechsel allein raeumt die Bestaetigung NICHT weg — erst das
+    // Antippen einer Kachel tut es.
+    fireEvent.click(kacheln().getByRole('tab', { name: 'Bier' }))
+    expect(screen.getByText(/Bon 17\/2026 gebucht/)).toBeTruthy()
+
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+
+    expect(screen.queryByText(/Bon 17\/2026 gebucht/)).toBeNull()
+  })
+
+  it('sperrt Bon und Kacheln waehrend des Buchens und meldet Sperrsatz und beforeunload', async () => {
+    const { sperre } = baue()
+    await fuelleBon()
+
+    // In `ruhe` fragt der Browser NICHT nach.
+    const inRuhe = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(inRuhe)
+    expect(inRuhe.defaultPrevented).toBe(false)
+
+    vi.mocked(kassiereBon).mockReturnValue(new Promise<Kassenantwort>(() => undefined))
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    await waitFor(() => {
+      expect(bezahlenKnopf('Buchen').getAttribute('aria-busy')).toBe('true')
+    })
+    expect((bezahlenKnopf('Zurück') as HTMLButtonElement).disabled).toBe(true)
+    const gegeben = within(screen.getByRole('dialog')).getByLabelText('Gegeben')
+    expect((gegeben as HTMLInputElement).disabled).toBe(true)
+    expect(kacheln().getByRole('button', { name: /^Cola/ }).getAttribute('aria-disabled')).toBe(
+      'true',
+    )
+    // Der Bon traegt ZWEI Zeilen — eine Einzelabfrage wuerfe.
+    const mengenfelder = screen.getAllByLabelText('Menge')
+    expect(mengenfelder).toHaveLength(2)
+    for (const feld of mengenfelder) {
+      expect((feld as HTMLInputElement).disabled).toBe(true)
+    }
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OHNE_ANTWORT_SATZ)
+
+    const waehrendDesBuchens = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(waehrendDesBuchens)
+    expect(waehrendDesBuchens.defaultPrevented).toBe(true)
+  })
+
+  it('verarbeitet die Antwort, auch wenn der Dialog waehrenddessen geschlossen wurde', async () => {
+    let aufloesen: (antwort: Kassenantwort) => void = () => undefined
+    vi.mocked(kassiereBon).mockReturnValue(
+      new Promise<Kassenantwort>((res) => {
+        aufloesen = res
+      }),
+    )
+    baue()
+    await fuelleBon()
+    const dialog = await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(bezahlenKnopf('Buchen').getAttribute('aria-busy')).toBe('true')
+    })
+
+    // Der Close-Watcher: Der Browser schliesst wider das Veto, der Dialog
+    // meldet es (Ruling R30) — der Versuch laeuft weiter.
+    act(() => {
+      ;(dialog as HTMLDialogElement).close()
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await screen.findByText('Der Bon wird gebucht …')
+    expect(within(meldung()).getByText('Der Bon wird gebucht …')).toBeTruthy()
+
+    const bonId = auftragNr(0).bonId
+    await act(async () => {
+      aufloesen(antwortFuer(bonId))
+    })
+
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
+    })
+  })
+
+  it('zeigt eine Ablehnung erst im Dialog, dann als Alarm, und behaelt die Kennung', async () => {
+    vi.mocked(kassiereBon).mockRejectedValue(
+      new AppError('Der Auftrag ist leer.', { klasse: 'dauerhaft', code: 'SK014' }),
+    )
+    baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+
+    await screen.findByText('Der Auftrag ist leer.')
+    const imDialog = within(screen.getByRole('dialog'))
+    expect(imDialog.getByText('Buchung abgelehnt')).toBeTruthy()
+    expect(bezahlenKnopf('Buchen').getAttribute('aria-disabled')).toBeNull()
+
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(alarm()).getByText('Der Auftrag ist leer.')).toBeTruthy()
+    expect(within(alarm()).getByText('Buchung abgelehnt')).toBeTruthy()
+
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    expect(screen.queryByText('Der Auftrag ist leer.')).toBeNull()
+
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+    expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
+  })
+
+  it('verwirft einen zweiten Klick auf „Kasse neu laden“, statt ihn vorzumerken', async () => {
+    baue()
+    await warteAufKacheln()
+
+    let aufloesen: (daten: Kassendaten) => void = () => undefined
+    vi.mocked(ladeKasse).mockReturnValueOnce(
+      new Promise<Kassendaten>((res) => {
+        aufloesen = res
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Kasse neu laden' }).getAttribute('aria-busy'),
+      ).toBe('true')
+    })
+    expect(ladeKasse).toHaveBeenCalledTimes(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    expect(ladeKasse).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      aufloesen({ ...DATEN })
+    })
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Kasse neu laden' }).getAttribute('aria-busy'),
+      ).toBeNull()
+    })
+    expect(ladeKasse).toHaveBeenCalledTimes(2)
+  })
+
+  it('fasst den offenen Bon beim Nachladen nicht an', async () => {
+    baue()
+    await warteAufKacheln()
+    const pils = kacheln().getByRole('button', { name: /^Pils/ })
+    fireEvent.click(pils)
+    fireEvent.click(pils)
+    fireEvent.click(pils)
+
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({
+        ...DATEN,
+        preise: new Map([
+          ['a-pils', 300],
+          ['a-cola', 100],
+          ['a-altbier', 200],
+        ]),
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+
+    await waitFor(() => {
+      expect(kacheln().getByRole('button', { name: /3,00/ })).toBeTruthy()
+    })
+    // Der Preis ist beim Antippen eingefroren (F-11).
+    expect(bonbereich().getByText(/2,50\s€/)).toBeTruthy()
+  })
+
+  it('laesst den Bon nach einem gescheiterten Nachladen kassierbar', async () => {
+    baue()
+    await fuelleBon()
+
+    vi.mocked(ladeKasse).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+
+    await screen.findByText('Die Kasse konnte nicht geladen werden')
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Offener Bon' })).toBeTruthy()
+    const kassieren = bonbereich().getByRole('button', { name: 'Kassieren' })
+    expect(kassieren.getAttribute('aria-disabled')).toBeNull()
+
+    fireEvent.click(kassieren)
+    await screen.findByRole('dialog')
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(1)
+    })
+    // Die Listenkennung ist im Bon eingefroren, nicht aus dem Datenstand geholt.
+    expect(auftragNr(0).preislisteId).toBe('pl-standard')
+  })
+
+  it('faellt nach einem Nachladen ohne die gewaehlte Kategorie auf die erste zurueck', async () => {
+    baue()
+    await warteAufKacheln()
+    fireEvent.click(kacheln().getByRole('tab', { name: 'Alkoholfrei' }))
+    expect(kacheln().getByRole('tab', { name: 'Alkoholfrei' }).getAttribute('aria-selected')).toBe(
+      'true',
+    )
+
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, artikel: [PILS, ALTBIER] }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+
+    await waitFor(() => {
+      expect(kacheln().queryByRole('tab', { name: 'Alkoholfrei' })).toBeNull()
+    })
+    expect(kacheln().getByRole('tab', { name: 'Bier' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('raeumt die Navigationssperre beim Abhaengen der Seite auf', async () => {
+    vi.mocked(kassiereBon).mockReturnValue(new Promise<Kassenantwort>(() => undefined))
+    const { sperre, unmount } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OHNE_ANTWORT_SATZ)
+    })
+
+    // Der Provider haengt in App.tsx UEBER <Routes> und ueberlebt sowohl den
+    // Routenwechsel als auch das Abmelden. Ohne diese Aufraeumung fragte die
+    // Shell auf /bestand bei jedem weiteren Menuepunkt mit einem Satz nach, der
+    // zu keinem laufenden Versuch mehr gehoert.
+    unmount()
+
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
+  })
+})
