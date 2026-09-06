@@ -419,6 +419,10 @@ insert into tap (zeile) select is(
   'mit genau einer Position');
 
 insert into tap (zeile) select is(
+  (select (wert ->> 'summe_cent')::integer from ergebnis where schluessel = 'deaktiv'), 330,
+  'und zwar zum Preis des deaktivierten Artikels — deaktiviert heisst nicht preislos');
+
+insert into tap (zeile) select is(
   (select ab.menge from public.artikel_bestand ab
     where ab.artikel_id = '22222222-2222-4222-8222-000000000002'), -2,
   'und der Bestand des deaktivierten Artikels faellt um eins (vorher -1 aus dem Regelfall)');
