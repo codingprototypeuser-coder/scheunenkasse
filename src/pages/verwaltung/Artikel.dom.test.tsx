@@ -295,6 +295,15 @@ describe('Artikel — Ladefehler', () => {
   })
 })
 
+/**
+ * Hier bleibt der SPEICHERWEG DER SEITE: was an die RPC geht, was das
+ * Speichern blockiert, dass jedes der beiden Felder seinen eigenen Satz
+ * bekommt, und dass ein leeres Feld null bedeutet.
+ *
+ * Das VERHALTEN DES BAUSTEINS — Zurueckschreiben beim Verlassen und der
+ * Meldeweg aus Ruling R33 — wird seit Etappe 5 in
+ * src/components/Geldfeld.dom.test.tsx gemessen, wo die Komponente wohnt.
+ */
 describe('Artikel — das Geldfeld', () => {
   it('gibt 350 an speichereArtikel weiter, wenn „3,50" eingegeben wurde', async () => {
     baue()
@@ -309,22 +318,6 @@ describe('Artikel — das Geldfeld', () => {
     // Cent als Ganzzahl, nicht 3.5 — eine Fliesskommazahl faellt hier auf.
     expect(gespeicherteWerte()?.preisCent).toBe(350)
     expect(Number.isInteger(gespeicherteWerte()?.preisCent)).toBe(true)
-  })
-
-  it('schreibt den geparsten Wert beim Verlassen des Feldes zurueck', async () => {
-    baue()
-    await oeffneAnlegen()
-
-    const feld = screen.getByLabelText('Verkaufspreis') as HTMLInputElement
-    fireEvent.change(feld, { target: { value: '3,456' } })
-    fireEvent.blur(feld)
-
-    // Der Grenzfall aus dem Kopfkommentar von money.ts: drei Nachkommastellen
-    // gibt es bei Euro nicht, die Ziffernfolge ist eine Tausendergruppe. Die
-    // Ruecknahme funktioniert nur, weil das Feld den geparsten Wert wirklich
-    // zurueckschreibt — wer sich vertippt hat, SIEHT es und korrigiert.
-    // centAlsDezimal, nicht formatCent: ohne Tausenderpunkt und ohne Euro.
-    expect(feld.value).toBe('3456,00')
   })
 
   it('blockiert das Speichern bei unlesbarer Eingabe und zeigt den Satz', async () => {
@@ -343,32 +336,6 @@ describe('Artikel — das Geldfeld', () => {
     await waitFor(() => expect(speichereArtikel).not.toHaveBeenCalled())
     // Das Formular bleibt offen und behaelt die Eingabe.
     expect((screen.getByLabelText('Verkaufspreis') as HTMLInputElement).value).toBe('drei fuffzig')
-  })
-
-  it('meldet den Fehlersatz und verknuepft ihn mit seinem Feld', async () => {
-    baue()
-    await oeffneAnlegen()
-
-    const feld = screen.getByLabelText('Verkaufspreis') as HTMLInputElement
-    fireEvent.change(feld, { target: { value: 'drei fuffzig' } })
-    fireEvent.blur(feld)
-
-    // Ruling R33: Ohne Meldeweg endet "Speichern" fuer eine Verwalterin am
-    // Screenreader an einem still gesperrten Knopf — der Grund steht am
-    // Bildschirm und wird nie vorgelesen.
-    const meldung = await screen.findByRole('alert')
-    expect(meldung.textContent).toBe(GELD_SATZ)
-    expect(feld.getAttribute('aria-invalid')).toBe('true')
-    expect(meldung.getAttribute('id')).not.toBeNull()
-    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
-
-    fireEvent.change(feld, { target: { value: '3,50' } })
-
-    // Nach der Korrektur ist die Markierung weg — sonst bliebe das Feld
-    // dauerhaft als fehlerhaft angesagt.
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-    expect(feld.getAttribute('aria-invalid')).toBe('false')
-    expect(feld.getAttribute('aria-describedby')).toBeNull()
   })
 
   it('gibt jedem der beiden Geldfelder seinen eigenen Satz', async () => {

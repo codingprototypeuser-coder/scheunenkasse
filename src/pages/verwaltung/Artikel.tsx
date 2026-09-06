@@ -1,9 +1,11 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Dialog } from '../../components/Dialog'
 import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
+import { Geldfeld } from '../../components/Geldfeld'
+import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
@@ -21,7 +23,7 @@ import type { Kategorie } from '../../data/kategorie'
 import { formatiereDatum } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { GANZZAHL_SATZ, ganzzahlAbSatz, leseGanzzahl } from '../../lib/ganzzahl'
-import { centAlsDezimal, parseEuroZuCent } from '../../lib/money'
+import { centAlsDezimal } from '../../lib/money'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -45,9 +47,6 @@ import type { Kassenclient } from '../../lib/supabase'
  * die Guards in artikel_speichern und artikel_loeschen; RequireRolle blendet
  * sie nur aus.
  */
-
-/** Der Satz bei unlesbarer Eingabe in einem Geldfeld, wortgleich in beiden. */
-const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
 
 /**
  * Das Formular im Dialog, waehrend getippt wird.
@@ -94,8 +93,9 @@ function artikelName(a: Artikelsatz): string {
 }
 
 /**
- * Das Ergebnis eines Zahlenfeldes — drei Faelle wie beim Geldfeld darunter,
- * nur dass der leere Fall hier keine Leerstelle ist, sondern eine Ruecklage:
+ * Das Ergebnis eines Zahlenfeldes — drei Faelle wie beim Geldwert in
+ * src/components/geldwert.ts, nur dass der leere Fall hier keine Leerstelle
+ * ist, sondern eine Ruecklage:
  *   - LEER   -> { ok: true, wert: ruecklage } (Ruling R31, siehe unten)
  *   - LESBAR UND AUF ODER UEBER DER GRENZE -> { ok: true, wert }
  *   - UNLESBAR -> { ok: false, satz: GANZZAHL_SATZ }: Seit Ruling R62 liest
@@ -165,114 +165,6 @@ function leseZahlenfeld(text: string, ruecklage: number, untergrenze: number): Z
 function satzZumZahlenfeld(text: string, ruecklage: number, untergrenze: number): string | null {
   const gelesen = leseZahlenfeld(text, ruecklage, untergrenze)
   return gelesen.ok ? null : gelesen.satz
-}
-
-/**
- * Das Ergebnis eines Geldfeldes. Drei Faelle, nicht zwei — und genau deshalb
- * kein blosses `number | null`:
- *   - LEER  -> { ok: true, cent: null }: "keinen Preisstand anhaengen" bzw.
- *     "Einstandspreis unbekannt". Ausdruecklich NICHT 0; die 0 ist ein Preis
- *     (das Freigetraenk fuer Helfer, F-62).
- *   - LESBAR -> { ok: true, cent }
- *   - UNLESBAR -> { ok: false }: parseEuroZuCent liefert null sowohl bei
- *     Buchstabensalat als auch bei einem Betrag ueber MAX_CENT. Wuerde das
- *     mit dem leeren Feld zusammenfallen, ginge eine vertippte Eingabe still
- *     als "kein Preis" durch.
- */
-type Geldwert = { ok: true; cent: number | null } | { ok: false }
-
-function leseGeldfeld(text: string): Geldwert {
-  const roh = text.trim()
-  if (roh === '') return { ok: true, cent: null }
-
-  const cent = parseEuroZuCent(roh)
-  return cent === null ? { ok: false } : { ok: true, cent }
-}
-
-/**
- * Ein Geldfeld: Text hinein, Cent hinaus.
- *
- * Beim Verlassen wird geparst und der geparste Wert mit `centAlsDezimal`
- * ZURUECKGESCHRIEBEN — nicht mit `formatCent`: Das Feld soll "3,50" zeigen
- * und nicht "3,50 €", sonst waere die eigene Ausgabe beim naechsten Speichern
- * wieder Eingabe. Das Zurueckschreiben ist keine Kosmetik, sondern die
- * Ruecknahme fuer den Grenzfall aus dem Kopfkommentar von money.ts: "3,456"
- * ergibt 345600, und nur weil danach "3456,00" im Feld steht, sieht die
- * Verwalterin es und korrigiert.
- *
- * Bei unlesbarer Eingabe bleibt der TEXT stehen — wer sich vertippt hat, soll
- * sehen, was er getippt hat, statt vor einem geleerten Feld zu sitzen.
- */
-function Geldfeld({
-  beschriftung,
-  wert,
-  fehler,
-  onWert,
-  onFehler,
-  children,
-}: {
-  beschriftung: string
-  wert: string
-  fehler: string | null
-  onWert: (wert: string) => void
-  onFehler: (fehler: string | null) => void
-  children?: ReactNode
-}) {
-  /**
-   * Ruling R33: Der Satz braucht eine Kennung, damit das Eingabefeld ueber
-   * aria-describedby auf IHN zeigen kann. Bei zwei unlesbaren Geldfeldern
-   * stehen sonst zwei wortgleiche Saetze da, und ein Screenreader sagt nicht,
-   * zu welchem Feld welcher gehoert.
-   */
-  const fehlerId = useId()
-
-  function verlassen() {
-    const gelesen = leseGeldfeld(wert)
-    if (!gelesen.ok) {
-      onFehler(GELD_SATZ)
-      return
-    }
-    onFehler(null)
-    // Ein leeres Feld bleibt leer; centAlsDezimal(null) gibt ohnehin ''.
-    onWert(centAlsDezimal(gelesen.cent))
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <label className="flex flex-col gap-1">
-        <span>{beschriftung}</span>
-        <input
-          // Kein type="number": Das Feld nimmt deutsche Schreibweise mit
-          // Komma entgegen, und ein Zahlenfeld verwirft sie je nach
-          // Gebietsschema des Browsers stillschweigend.
-          inputMode="decimal"
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-          // Ruling R33: Ohne diese beiden endet "Speichern" fuer eine
-          // Verwalterin am Screenreader an einem still gesperrten Knopf, und
-          // der Grund steht zwar am Bildschirm, wird aber nie vorgelesen.
-          aria-invalid={fehler !== null}
-          aria-describedby={fehler === null ? undefined : fehlerId}
-          value={wert}
-          onChange={(e) => {
-            // Der Satz verschwindet beim Tippen, sonst bliebe die
-            // Schaltflaeche gesperrt, obwohl die Eingabe schon stimmt.
-            onFehler(null)
-            onWert(e.target.value)
-          }}
-          onBlur={verlassen}
-        />
-      </label>
-      {fehler !== null && (
-        // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter sein
-        // Feld, nicht in einen zweiten Rahmen daneben — ein Kasten je Feld
-        // machte aus einem Tippfehler eine Stoerungsmeldung.
-        <p id={fehlerId} role="alert" className="text-sm text-gefahr">
-          {fehler}
-        </p>
-      )}
-      {children}
-    </div>
-  )
 }
 
 export function Artikel({ client }: { client: Kassenclient }) {
