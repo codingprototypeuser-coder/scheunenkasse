@@ -200,12 +200,21 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // sonst nichts. Der offene Bon wird von einem Nachladen nie angefasst, ausser
   // die Marke traegt seine Kennung.
   //
-  // BEI `daten === null` FOLGENLOS (gescheitertes Nachladen, Phase 'fehler'):
-  // Die Marke bleibt stehen, „Kassieren“ bleibt mit seinem Sperrgrund gesperrt,
-  // bis Daten da sind — ein Buchen mit wissentlich veralteten Preisen gibt es
-  // nicht.
+  // BEI `daten === null` IST DER ERWARTETE DURCHLAUF GESCHEITERT und liefert
+  // gar keine Ankunft mehr. `ueberspringen` zaehlt Ankuenfte, also zaehlt die
+  // fruehe Rueckkehr die ausgefallene mit — sonst verbrauchte der
+  // NACHGEHOLTE Durchlauf die Zahl, und seine frischen Preise landeten nie im
+  // Bon: Der Bon truege weiter die alten Preise, ohne Warnung, und
+  // „Kassieren“ bliebe mit einem Sperrgrund gesperrt, der nicht mehr stimmt.
+  // Ist die Zahl schon 0 (Nachladen ohne Vormerkung, Phase 'fehler'), bleibt
+  // die Marke unangetastet stehen und „Kassieren“ gesperrt, bis Daten da sind
+  // — ein Buchen mit wissentlich veralteten Preisen gibt es nicht.
   useEffect(() => {
-    if (daten === null) return
+    if (daten === null) {
+      const m = markeRef.current
+      if (m !== null && m.ueberspringen > 0) setMarke({ ...m, ueberspringen: m.ueberspringen - 1 })
+      return
+    }
     const aktuellerBon = bonRef.current
     if (aktuellerBon === null) {
       dispatch({ typ: 'neuerBon', preislisteId: daten.preisliste.id })

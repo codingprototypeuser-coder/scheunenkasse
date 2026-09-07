@@ -1248,6 +1248,19 @@ describe('Kasse', () => {
     await waitFor(() => {
       expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
     })
+
+    // UND NOCH EINMAL, SYNCHRON (Fix-Runde 2): Der waitFor oben ist gegen einen
+    // DRITTEN Aufruf blind — er kehrt zurueck, sobald die Liste einmal passt,
+    // und was danach kommt, sieht er nie. Ein Nachladen, dessen Ankunft erst
+    // nach dem Erfolg eintrifft, ist genau so ein „danach“: Die Ankunft
+    // kommt hier von Hand, nachdem die Liste schon gepasst hat, und die
+    // Zusicherung steht ohne Warten noch einmal da.
+    const ankunft = haengendeAnkunft()
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await act(async () => {
+      ankunft({ ...DATEN })
+    })
+    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
   })
 
   // FIX-RUNDE 1, Befund F1. Der Fall unten fehlte der Aufgabe 10.
@@ -1778,6 +1791,97 @@ describe('Kasse', () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
     await buche(4)
     await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+  })
+
+  // FIX-RUNDE 2, Befund 1. Die beiden Faelle unten fehlten der Aufgabe 11:
+  // `ueberspringen` zaehlt ANKUENFTE, aber der zu ueberspringende Durchlauf
+  // liefert nicht immer eine — er kann scheitern.
+
+  it('zaehlt eine ausgefallene Ankunft mit, wenn der laufende Durchlauf scheitert (Fall 45)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    // „Kasse neu laden“ ist unterwegs, wenn die Ablehnung kommt: Die Marke
+    // bekommt ueberspringen 1, und das neuLaden() der Seite wird nur
+    // VORGEMERKT (Ruling R127).
+    let scheitern: (fehler: unknown) => void = () => undefined
+    vi.mocked(ladeKasse).mockReturnValueOnce(
+      new Promise<Kassendaten>((_res, rej) => {
+        scheitern = rej
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+
+    const ankunft = haengendeAnkunft()
+    await buche(1)
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    // DER LAUFENDE DURCHLAUF SCHEITERT — und liefert damit GAR KEINE Ankunft.
+    // Wegen der Vormerkung geht useAsync direkt auf 'laedt' (Ruling R131),
+    // ohne Umweg ueber den Fehlerkasten; `zustand.daten` faellt auf null.
+    await act(async () => {
+      scheitern(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+    })
+    expect(screen.queryByText('Die Kasse konnte nicht geladen werden')).toBeNull()
+    expect(screen.getByText('Die Kasse wird geladen …')).toBeTruthy()
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    // Der nachgeholte Durchlauf bringt die frischen Preise — das ist die
+    // Ankunft, die die Ablehnung BEANTWORTET. Sie darf nicht uebersprungen
+    // werden: Sonst stuende der Bon mit alten Preisen da, ohne Warnung, und
+    // „Kassieren“ bliebe mit einem Sperrgrund gesperrt, der nicht mehr stimmt.
+    await act(async () => {
+      ankunft({ ...DATEN, preise: NEUE_PREISE })
+    })
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(kassierenGrund()).toBeNull()
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+  })
+
+  it('haelt die Marke, wenn auch der nachgeholte Durchlauf scheitert (Fall 46)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    baue()
+    await fuelleBon()
+
+    let scheitern: (fehler: unknown) => void = () => undefined
+    vi.mocked(ladeKasse).mockReturnValueOnce(
+      new Promise<Kassendaten>((_res, rej) => {
+        scheitern = rej
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+
+    // Der NACHGEHOLTE Durchlauf scheitert ebenfalls — diesmal ohne Vormerkung,
+    // also mit dem Ladefehler-Kasten und der Phase 'fehler'.
+    vi.mocked(ladeKasse).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    await buche(1)
+    await act(async () => {
+      scheitern(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+    })
+
+    await screen.findByText('Die Kasse konnte nicht geladen werden')
+    // Die Marke lebt weiter, „Kassieren“ bleibt gesperrt, bis Daten da sind.
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, preise: NEUE_PREISE }))
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    // Nach ZWEI ausgefallenen Ankuenften ist die erste Ankunft, die wirklich
+    // kommt, die gesuchte — kein Durchlauf mehr, der uebersprungen gehoerte.
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(kassierenGrund()).toBeNull()
     expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
   })
 })
