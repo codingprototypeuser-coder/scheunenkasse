@@ -468,9 +468,16 @@ describe('kassiereBon', () => {
       status: 0,
     })
 
-    await expect(kassiereBon(client, AUFTRAG, OHNE_LIMIT)).rejects.toMatchObject({
-      klasse: 'netz',
-    })
+    const fehler = await kassiereBon(client, AUFTRAG, OHNE_LIMIT).catch((f: unknown) => f)
+
+    // toBeInstanceOf ZUERST und nicht toMatchObject: Ein blosses Objektliteral
+    // mit `klasse: 'netz'` erfuellte die Zusicherung genauso — und waere doch
+    // der Fehler, den dieser Fall abwehren soll. Nur an einem AppError
+    // schliesst zuAppError beim zweiten Durchlauf kurz (R25, errors.ts); ein
+    // Literal ginge ohne Status durch die Klassifikation und kaeme als
+    // `dauerhaft` heraus. Muster wie im 23503-Fall weiter unten.
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('netz')
   })
 
   it('stuft den echten TimeoutError von AbortSignal.timeout als netz ein', async () => {
@@ -481,9 +488,12 @@ describe('kassiereBon', () => {
       status: 0,
     })
 
-    await expect(kassiereBon(client, AUFTRAG, OHNE_LIMIT)).rejects.toMatchObject({
-      klasse: 'netz',
-    })
+    const fehler = await kassiereBon(client, AUFTRAG, OHNE_LIMIT).catch((f: unknown) => f)
+
+    // Wie im Fall darueber: die Klasse allein genuegt nicht, sie muss an einem
+    // AppError haengen.
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('netz')
   })
 
   it('uebersetzt 23503 in den Satz zum geloeschten Artikel und behaelt Klasse, Code und Status', async () => {
@@ -547,10 +557,16 @@ describe('kassiereBon', () => {
       status: 400,
     })
 
-    await expect(kassiereBon(client, AUFTRAG, OHNE_LIMIT)).rejects.toMatchObject({
-      message: 'Die Preise haben sich seit dem Antippen geändert. Bitte den Bon prüfen.',
-      code: 'SK012',
-      klasse: 'dauerhaft',
-    })
+    const fehler = await kassiereBon(client, AUFTRAG, OHNE_LIMIT).catch((f: unknown) => f)
+
+    // Auch hier die Klasse zuerst: Der Satz kommt unveraendert aus der
+    // Datenbank, aber nur als AppError ueberlebt er den zweiten Durchlauf
+    // durch zuAppError — sonst ersaeuft ihn der Sammelsatz (R25).
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Die Preise haben sich seit dem Antippen geändert. Bitte den Bon prüfen.',
+    )
+    expect((fehler as AppError).code).toBe('SK012')
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
   })
 })
