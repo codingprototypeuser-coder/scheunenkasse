@@ -79,9 +79,20 @@ interface Bestaetigung {
  * Mechanismus der Fehlerwege 2 bis 4. Sie sagt, was bei der naechsten Ankunft
  * frischer Daten mit dem Bon geschehen soll — und an welchem Bon.
  *
- * `ueberspringen` zaehlt die Ankunft ab, die noch zu einem VOR der Ablehnung
- * gestarteten Durchlauf gehoert: Deren Daten sind aelter als die Ablehnung und
- * beantworten sie nicht.
+ * `abDurchlauf` haelt den Stand von `zustand.durchlaeufe` fest, den die
+ * Ablehnung vorgefunden hat — einschliesslich des Durchlaufs, der in diesem
+ * Augenblick schon unterwegs war. Angewandt wird erst die Ankunft eines
+ * SPAETEREN Durchlaufs: Was vorher startete, ist aelter als die Ablehnung und
+ * beantwortet sie nicht.
+ *
+ * DIE MARKE ZAEHLT DURCHLAEUFE UND NICHT ANKUENFTE. Vorher stand hier ein
+ * `ueberspringen`, das der Ankunftseffekt herunterzaehlte — und der Effekt
+ * laeuft nur, wenn sich `daten` aendert. Ein Durchlauf, der scheitert, waehrend
+ * schon nichts dasteht (Phase 'laedt' oder 'fehler'), aendert `daten` von null
+ * auf null: Die Zahl blieb stehen, der NACHGEHOLTE Durchlauf verbrauchte sie,
+ * und seine frischen Preise landeten nie im Bon. Am Tresen stand dann ein Bon
+ * mit alten Preisen, eine leere Statusregion und ein gesperrtes „Kassieren“ mit
+ * dem Satz „Die Preise werden neu geladen …“ — waehrend nichts mehr lud.
  *
  * `satz` traegt den ERSTEN Satz der spaeteren Warnung (Ruling R150) — bei
  * SK012/SK013 den allgemeinen Preissatz, bei SK021 und im Fehlerweg 3 den des
@@ -91,7 +102,7 @@ interface Bestaetigung {
 interface Marke {
   art: 'neubepreisen' | 'abgleichen'
   bonId: string
-  ueberspringen: number
+  abDurchlauf: number
   satz: string
 }
 
@@ -131,18 +142,22 @@ export function Kasse({ client }: { client: Kassenclient }) {
   const versuchRef = useRef(versuch)
   const bonRef = useRef(bon)
   const datenRef = useRef(zustand.daten)
-  // Dieselbe Sorte fuer den Ankunftseffekt: Er haengt ALLEIN an zustand.daten
-  // und saehe Marke und Zaehler sonst mit dem Stand des Durchlaufs, in dem er
-  // zuletzt angelegt wurde.
+  // Dieselbe Sorte fuer den Ankunftseffekt: Er haengt an zustand.daten und am
+  // Durchlaufzaehler und saehe Marke und Zaehler sonst mit dem Stand des
+  // Durchlaufs, in dem er zuletzt angelegt wurde.
   const markeRef = useRef(marke)
   const zaehlerRef = useRef(zaehler)
   const angewandtRef = useRef(angewandt)
+  // Der Stand des Durchlaufzaehlers von useAsync fuer die Antworthandler: Sie
+  // laufen in einem Mikrotask und muessen beim Setzen der Marke den Zaehler
+  // sehen, der JETZT gilt.
+  const durchlaeufeRef = useRef(zustand.durchlaeufe)
   // NICHT `laedtNach`, sondern „laeuft gerade ein Durchlauf“: `laedtNach` ist
   // allein in der Phase 'bereit' wahr (useAsync.ts, Absatz „WARUM DIE WACHE
   // HIER SITZT“). Nach einem gescheiterten Nachladen und „Erneut versuchen“
   // steht die Phase auf 'laedt', ein Durchlauf ist unterwegs — und der Bon ist
-  // dort ausdruecklich kassierbar. Mit `laedtNach` bekaeme die Marke dann
-  // ueberspringen 0, wuerde auf die veraltete Ankunft angewandt, setzte
+  // dort ausdruecklich kassierbar. Mit `laedtNach` zaehlte die Marke diesen
+  // Durchlauf nicht mit, wuerde auf seine veraltete Ankunft angewandt, setzte
   // `angewandt` auf true, und die naechste, unvermeidliche Ablehnung blendete
   // den Satz zur Geraeteuhr ein — fuer eine Uhr, die richtig geht.
   const laeuftRef = useRef(false)
@@ -171,9 +186,10 @@ export function Kasse({ client }: { client: Kassenclient }) {
    * derselben Funktion legt ALLE react-Meldungen des umgebenden Hooks still,
    * nicht nur die der naechsten Zeile. Ohne diese eine Zeile meldet useAsync.ts
    * react(refs) an :129 und react(set-state-in-effect) an :148. Die Blockform
-   * hier tut das nicht: Nimmt man sie heraus, stehen genau die SIEBEN
-   * erwarteten Warnungen da — eine je Zuweisung — und keine achte. Die Zahl ist
-   * nachgemessen und nicht behauptet; sie stand vor Aufgabe 11 auf drei.
+   * hier tut das nicht: Nimmt man sie heraus, stehen genau die ACHT
+   * erwarteten Warnungen da — eine je Zuweisung — und keine neunte. Die Zahl
+   * ist nachgemessen und nicht behauptet; sie stand vor Aufgabe 11 auf drei und
+   * bis zur Umstellung der Marke auf `abDurchlauf` auf sieben.
    *
    * `laeuftRef` ist die einzige der sieben, die keinen Zustand spiegelt,
    * sondern einen abgeleiteten Wert. Es ist trotzdem dieselbe Sorte
@@ -187,34 +203,33 @@ export function Kasse({ client }: { client: Kassenclient }) {
   zaehlerRef.current = zaehler
   angewandtRef.current = angewandt
   laeuftRef.current = zustand.laedtNach || zustand.phase === 'laedt'
+  durchlaeufeRef.current = zustand.durchlaeufe
   /* oxlint-enable react/refs */
 
   const daten = zustand.daten
+  const durchlaeufe = zustand.durchlaeufe
   const gesperrt = versuch.status === 'laeuft' || versuch.status === 'ohneAntwort'
   const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')
 
-  // DER BON BEGINNT ALS null. Der Effekt haengt ALLEIN an zustand.daten und
-  // liest Bon, Marke und Zaehler ueber Referenzen (Muster useAsync): Bei jeder
-  // Ankunft genau EINES — kein Bon -> neuerBon; Marke mit ueberspringen ->
-  // herunterzaehlen; Marke zum offenen Bon -> anwenden, Warnung, Marke weg;
-  // sonst nichts. Der offene Bon wird von einem Nachladen nie angefasst, ausser
-  // die Marke traegt seine Kennung.
+  // DER BON BEGINNT ALS null. Der Effekt haengt an zustand.daten UND am
+  // Durchlaufzaehler und liest Bon, Marke und Zaehler ueber Referenzen (Muster
+  // useAsync): Bei jeder Ankunft genau EINES — kein Bon -> neuerBon; Marke aus
+  // einem noch nicht beantworteten Durchlauf -> nichts; Marke zum offenen Bon
+  // -> anwenden, Warnung, Marke weg. Der offene Bon wird von einem Nachladen
+  // nie angefasst, ausser die Marke traegt seine Kennung.
   //
-  // BEI `daten === null` IST DER ERWARTETE DURCHLAUF GESCHEITERT und liefert
-  // gar keine Ankunft mehr. `ueberspringen` zaehlt Ankuenfte, also zaehlt die
-  // fruehe Rueckkehr die ausgefallene mit — sonst verbrauchte der
-  // NACHGEHOLTE Durchlauf die Zahl, und seine frischen Preise landeten nie im
-  // Bon: Der Bon truege weiter die alten Preise, ohne Warnung, und
-  // „Kassieren“ bliebe mit einem Sperrgrund gesperrt, der nicht mehr stimmt.
-  // Ist die Zahl schon 0 (Nachladen ohne Vormerkung, Phase 'fehler'), bleibt
-  // die Marke unangetastet stehen und „Kassieren“ gesperrt, bis Daten da sind
-  // — ein Buchen mit wissentlich veralteten Preisen gibt es nicht.
+  // DER ZAEHLER STEHT IN DEN ABHAENGIGKEITEN, weil `daten` allein einen
+  // AUSFALL nicht zeigt: Scheitert ein Durchlauf, waehrend ohnehin nichts
+  // dasteht, faellt `daten` von null auf null (useAsync.ts, Absatz
+  // `durchlaeufe`). Der Effekt liefe nicht, und eine Marke, die Ankuenfte
+  // abzaehlte, verrechnete sich um genau diesen einen.
+  //
+  // BEI `daten === null` IST NICHTS ANZUWENDEN — der erste Durchlauf laeuft
+  // noch, oder einer ist gescheitert. Die Marke bleibt unangetastet stehen und
+  // „Kassieren“ gesperrt, bis Daten da sind: ein Buchen mit wissentlich
+  // veralteten Preisen gibt es nicht.
   useEffect(() => {
-    if (daten === null) {
-      const m = markeRef.current
-      if (m !== null && m.ueberspringen > 0) setMarke({ ...m, ueberspringen: m.ueberspringen - 1 })
-      return
-    }
+    if (daten === null) return
     const aktuellerBon = bonRef.current
     if (aktuellerBon === null) {
       dispatch({ typ: 'neuerBon', preislisteId: daten.preisliste.id })
@@ -222,13 +237,13 @@ export function Kasse({ client }: { client: Kassenclient }) {
     }
     const m = markeRef.current
     if (m === null) return
-    if (m.ueberspringen > 0) {
-      // Diese Ankunft gehoert zu einem Durchlauf, der VOR der Ablehnung
-      // gestartet ist (Ruling R127: das neuLaden() der Seite wurde nur
-      // vorgemerkt). Ihre Daten sind aelter als die Ablehnung.
-      setMarke({ ...m, ueberspringen: m.ueberspringen - 1 })
-      return
-    }
+    // Diese Ankunft gehoert zu einem Durchlauf, der VOR der Ablehnung schon
+    // unterwegs war (Ruling R127: das neuLaden() der Seite wurde dann nur
+    // vorgemerkt). Ihre Daten sind aelter als die Ablehnung und beantworten
+    // sie nicht — die Marke bleibt stehen und wartet auf einen spaeteren.
+    // Echt groesser und nicht groesser-gleich: `abDurchlauf` IST die Nummer
+    // des letzten Durchlaufs, der die Ablehnung nicht beantworten kann.
+    if (durchlaeufe <= m.abDurchlauf) return
     // NETZ HINTER DEM KENNUNGSWECHSEL (Ruling R89): Jeder Wechsel loescht die
     // Marke, diese Wache ist deshalb konstruktiv unerreichbar und wird nicht
     // mutiert. Sie bleibt, weil eine Warnung am falschen Bon der teuerste
@@ -261,7 +276,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
       })
     }
     setMarke(null)
-  }, [daten])
+  }, [daten, durchlaeufe])
 
   // RULING R148 (a): Fokus auf „Kassieren“ nach jedem KENNUNGSWECHSEL, nicht
   // beim ersten Bon — beim Oeffnen der Seite raubt nichts den Fokus. Im Effekt
@@ -414,7 +429,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
       setMarke({
         art: 'neubepreisen',
         bonId: auftrag.bonId,
-        ueberspringen: laeuftRef.current ? 1 : 0,
+        // Der Durchlauf, der in diesem Augenblick schon unterwegs ist, zaehlt
+        // mit: Seine Daten sind aelter als diese Ablehnung, auch wenn er erst
+        // spaeter ankommt. Laeuft keiner, ist der naechste — den `neuLaden()`
+        // unten anstoesst — der erste, der antwortet.
+        abDurchlauf: durchlaeufeRef.current + (laeuftRef.current ? 1 : 0),
         // SK021 nennt die Position, die keinen Preis hat — dieser Satz ist am
         // Tresen mehr wert als der allgemeine.
         satz: fehler.code === 'SK021' ? fehler.message : PREISE_GEAENDERT_SATZ,
@@ -435,7 +454,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
       setMarke({
         art: 'abgleichen',
         bonId: auftrag.bonId,
-        ueberspringen: laeuftRef.current ? 1 : 0,
+        abDurchlauf: durchlaeufeRef.current + (laeuftRef.current ? 1 : 0),
         satz: fehler.message,
       })
       neuLaden()

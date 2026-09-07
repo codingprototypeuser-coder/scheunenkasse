@@ -320,12 +320,12 @@ function auftragNr(index: number) {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  // FRISCHES OBJEKT JE AUFRUF, nicht mockResolvedValue(DATEN). Der
-  // Ankunftseffekt der Seite haengt allein an `zustand.daten` und vergleicht
-  // per Object.is; dieselbe Referenz zweimal hiesse: der Effekt laeuft beim
-  // Nachladen GAR NICHT. Faelle, die eine Ankunft messen, waeren dann leer
-  // gruen (Fall 37) oder rot gegen richtigen Code (Fall 38). In der Anwendung
-  // stellt sich die Frage nicht — ladeKasse baut je Aufruf ein neues Objekt.
+  // FRISCHES OBJEKT JE AUFRUF, nicht mockResolvedValue(DATEN): So verhaelt es
+  // sich in der Anwendung, denn ladeKasse baut je Aufruf ein neues Objekt.
+  // Bis zur Umstellung der Marke auf `abDurchlauf` haftete daran mehr — der
+  // Ankunftseffekt haengt seither auch am Durchlaufzaehler und laeuft bei
+  // jeder Ankunft, auch bei derselben Referenz. Ein geteiltes Objekt liesse
+  // die Faelle heute stehen; es waere nur nicht mehr die Anwendung.
   vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN }))
   vi.mocked(kassiereBon).mockImplementation(async (_client, auftrag) => antwortFuer(auftrag.bonId))
 })
@@ -1879,6 +1879,54 @@ describe('Kasse', () => {
 
     // Nach ZWEI ausgefallenen Ankuenften ist die erste Ankunft, die wirklich
     // kommt, die gesuchte — kein Durchlauf mehr, der uebersprungen gehoerte.
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(kassierenGrund()).toBeNull()
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+  })
+
+  it('wendet die nachgeholte Ankunft an, wenn schon vor der Ablehnung nichts dastand (Fall 47)', async () => {
+    baue()
+    await fuelleBon()
+
+    // ZUERST EIN NACHLADEN OHNE VORMERKUNG: Es scheitert, die Phase geht auf
+    // 'fehler', `daten` faellt auf null. Der Bon bleibt stehen und ist laut
+    // Entwurf ausdruecklich kassierbar.
+    vi.mocked(ladeKasse).mockRejectedValueOnce(NETZ)
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await screen.findByText('Die Kasse konnte nicht geladen werden')
+
+    // „Erneut versuchen“ startet einen Durchlauf, der haengt: Phase 'laedt',
+    // `daten` WEITERHIN null. Genau das unterscheidet diesen Fall von Fall 45,
+    // wo beim Ausfall noch ein Datenstand dastand.
+    let scheitern: (fehler: unknown) => void = () => undefined
+    vi.mocked(ladeKasse).mockReturnValueOnce(
+      new Promise<Kassendaten>((_res, rej) => {
+        scheitern = rej
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(3)
+    })
+    expect(screen.getByText('Die Kasse wird geladen …')).toBeTruthy()
+
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
+    await buche(1)
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    // DER LAUFENDE DURCHLAUF SCHEITERT, und `daten` faellt dabei von null auf
+    // null: Ein Effekt, der allein daran haengt, sieht davon NICHTS. Zaehlte
+    // die Marke Ankuenfte, bliebe ihre Zahl deshalb stehen, und der
+    // NACHGEHOLTE Durchlauf verbrauchte sie — der Bon truege weiter 2,50 €,
+    // die Statusregion bliebe leer, und „Kassieren“ waere mit einem Grund
+    // gesperrt, der nicht mehr stimmt. Sie zaehlt beendete DURCHLAEUFE, und
+    // der ausgefallene ist einer davon.
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, preise: NEUE_PREISE }))
+    await act(async () => {
+      scheitern(NETZ)
+    })
+
     await screen.findByText(PREISE_GEAENDERT_SATZ)
     expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
     expect(kassierenGrund()).toBeNull()

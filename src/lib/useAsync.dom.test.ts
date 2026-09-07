@@ -691,4 +691,118 @@ describe('useAsync', () => {
     expect(aufrufe[1]).toBe(1)
     expect(aufrufe[2]).toBe(1)
   })
+
+  // DER DURCHLAUFZAEHLER. Er ist der einzige Ausgang dieses Hakens, an dem eine
+  // Seite einen AUSGEFALLENEN Durchlauf ueberhaupt sehen kann; die Kasse haengt
+  // ihre Marke daran (src/pages/Kasse.tsx, `abDurchlauf`).
+
+  it('zaehlt jeden beendeten Durchlauf, den Fehlschlag eingeschlossen', async () => {
+    let aufrufe = 0
+    const laden = () => {
+      aufrufe += 1
+      return aufrufe === 1 ? Promise.resolve('a') : Promise.reject(NETZFEHLER)
+    }
+
+    const { result } = renderHook(() => useAsync(laden, []))
+    // Vor der ersten Ankunft ist noch kein Durchlauf beendet.
+    expect(result.current.durchlaeufe).toBe(0)
+
+    await waitFor(() => expect(result.current.phase).toBe('bereit'))
+    expect(result.current.durchlaeufe).toBe(1)
+
+    // Ein gescheiterter Durchlauf ist ein beendeter: Die Zahl steigt auch hier,
+    // sonst zaehlte sie Daten und nicht Durchlaeufe.
+    await act(async () => {
+      result.current.neuLaden()
+    })
+    await waitFor(() => expect(result.current.phase).toBe('fehler'))
+    expect(result.current.durchlaeufe).toBe(2)
+  })
+
+  it('zaehlt den Fehlschlag mit, der wegen einer Vormerkung gleich auf laedt geht (Ruling R131)', async () => {
+    let zurueckweisen: (grund: unknown) => void = () => {}
+    let aufloesen: (wert: string) => void = () => {}
+    let aufrufe = 0
+    const laden = vi.fn(() => {
+      aufrufe += 1
+      return aufrufe === 1
+        ? new Promise<string>((_res, rej) => {
+            zurueckweisen = rej
+          })
+        : new Promise<string>((res) => {
+            aufloesen = res
+          })
+    })
+
+    const { result } = renderHook(() => useAsync(laden, []))
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(1))
+    expect(result.current.durchlaeufe).toBe(0)
+
+    // Das Nachladen kommt, waehrend der erste Durchlauf laeuft: Es wird nur
+    // VORGEMERKT (Ruling R127), es geht nichts hinaus.
+    await act(async () => {
+      result.current.neuLaden()
+    })
+    expect(laden).toHaveBeenCalledTimes(1)
+
+    // DER ERSTE DURCHLAUF SCHEITERT — und weil ein Nachholen vorgemerkt ist,
+    // setzt der Haken die eingefrorene Konstante LAEDT (Ruling R131). AN DIESEM
+    // ZUSTAND IST DER AUSFALL NICHT ZU ERKENNEN: Die Phase stand vorher auf
+    // 'laedt' und steht danach auf 'laedt', `daten` bleibt null, `laedtNach`
+    // bleibt false, und die Objektidentitaet ist dieselbe eingefrorene
+    // Konstante. Allein der Zaehler zeigt, dass etwas geschehen ist. Steht das
+    // Hochzaehlen im Fehlerzweig hinter der Fallunterscheidung statt davor,
+    // bleibt diese Zeile auf 0 — und die Kasse verrechnet ihre Marke.
+    await act(async () => {
+      zurueckweisen(NETZFEHLER)
+    })
+    expect(result.current.phase).toBe('laedt')
+    expect(result.current.daten).toBeNull()
+    expect(result.current.laedtNach).toBe(false)
+    expect(result.current.durchlaeufe).toBe(1)
+
+    // Der nachgeholte Durchlauf ist der zweite.
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(2))
+    await act(async () => {
+      aufloesen('spaet')
+    })
+    expect(result.current.phase).toBe('bereit')
+    expect(result.current.durchlaeufe).toBe(2)
+  })
+
+  it('zaehlt eine ueberholte Antwort nicht mit', async () => {
+    // Gegenprobe zur Stellung des Hochzaehlens: Es steht NACH der
+    // Abbruchpruefung. Stuende es davor, zaehlte eine Antwort mit, die
+    // verworfen wird — und eine Marke, die auf „ein spaeterer Durchlauf hat
+    // geantwortet“ wartet, loeste sich an einer Antwort ein, die niemand
+    // angezeigt hat.
+    let loeseErsten: (wert: string) => void = () => {}
+    let loeseZweiten: (wert: string) => void = () => {}
+    const antworten: Record<number, Promise<string>> = {
+      1: new Promise<string>((r) => {
+        loeseErsten = r
+      }),
+      2: new Promise<string>((r) => {
+        loeseZweiten = r
+      }),
+    }
+
+    const { result, rerender } = renderHook(
+      ({ id }: { id: number }) => useAsync(() => antworten[id]!, [id]),
+      { initialProps: { id: 1 } },
+    )
+
+    rerender({ id: 2 })
+    await act(async () => {
+      loeseZweiten('zwei')
+    })
+    expect(result.current.daten).toBe('zwei')
+    expect(result.current.durchlaeufe).toBe(1)
+
+    await act(async () => {
+      loeseErsten('eins')
+    })
+    expect(result.current.daten).toBe('zwei')
+    expect(result.current.durchlaeufe).toBe(1)
+  })
 })

@@ -96,6 +96,25 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
  * Komponente ohne sichtbare Folge. Angesagt ist der Zustand weiterhin ueber
  * 'laedt' bzw. `laedtNach`.
  *
+ * `durchlaeufe` ZAEHLT BEENDETE DURCHLAEUFE, NICHT EINGETROFFENE DATEN. Die
+ * Zahl steigt bei JEDER Ankunft, die dieser Haken verarbeitet — bei Erfolg,
+ * bei Fehlschlag und auch bei dem Fehlschlag mit vorgemerktem Nachholen, der
+ * oben (R131) gleich auf LAEDT geht. Ein abgebrochener Durchlauf zaehlt nicht
+ * mit; seine Antwort wird verworfen, bevor sie irgendetwas setzt.
+ *
+ * SIE EXISTIERT, WEIL EINE SEITE EINEN AUSFALL SONST NICHT SEHEN KANN. Der
+ * Fehlschlag mit Vormerkung setzt die eingefrorene Modulkonstante LAEDT: Kam
+ * die Seite aus 'laedt' oder 'fehler', faellt `daten` dabei von null auf null,
+ * und weder Phase noch Objektidentitaet noch `laedtNach` aendern sich. Ein
+ * Effekt, der an `daten` haengt, laeuft dann GAR NICHT — fuer ihn ist ein
+ * ausgefallener Durchlauf von "nichts geschah" nicht zu unterscheiden. Die
+ * Kasse merkt sich beim Ablehnen einer Buchung den Stand dieser Zahl und
+ * wendet erst die Ankunft eines SPAETEREN Durchlaufs auf ihren Bon an
+ * (src/pages/Kasse.tsx, `abDurchlauf`); zaehlte sie stattdessen Ankuenfte ab,
+ * verbrauchte der nachgeholte Durchlauf die Zahl des ausgefallenen, und der
+ * Bon truege weiter die alten Preise, waehrend "Kassieren" mit einer
+ * Begruendung gesperrt bliebe, die nicht mehr stimmt.
+ *
  * DAS CLEANUP SETZT `laeuft` NICHT ZURUECK. Der Grund ist die Reihenfolge in
  * React: Cleanup und der naechste Effekt laufen in DEMSELBEN Commit, ohne
  * Rendern dazwischen — es gibt also gar kein Fenster, in dem ein
@@ -121,9 +140,15 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
 export function useAsync<T>(
   laden: () => Promise<T>,
   abhaengigkeiten: unknown[],
-): Zustand<T> & { neuLaden: () => void } {
+): Zustand<T> & { neuLaden: () => void; durchlaeufe: number } {
   const [zustand, setZustand] = useState<Zustand<T>>(LAEDT)
   const [zaehler, setZaehler] = useState(0)
+  // Siehe den Absatz `durchlaeufe` oberhalb der Funktion. Ein eigener Zustand
+  // und nicht aus `zaehler` abgeleitet: `zaehler` zaehlt die STARTS und steht
+  // im Erfolgszweig mit Vormerkung schon auf dem naechsten Durchlauf, waehrend
+  // die Daten des vorigen im selben Commit ankommen — wer damit rechnete,
+  // wendete gerade die veralteten an.
+  const [durchlaeufe, setDurchlaeufe] = useState(0)
 
   const ladenRef = useRef(laden)
   ladenRef.current = laden
@@ -178,6 +203,7 @@ export function useAsync<T>(
           // `neuLaden()` ginge sofort hinaus statt vorgemerkt zu werden.
           if (abgebrochen) return
           laeuft.current = false
+          setDurchlaeufe((n) => n + 1)
           // RULING R130, zweite Stelle: `laedtNach` traegt hier den Stand der
           // Vormerkung und nicht pauschal false. Ist ein Nachholen vorgemerkt,
           // startet es im NAECHSTEN Stapel — mit `false` faellt die Marke
@@ -201,6 +227,10 @@ export function useAsync<T>(
           // Reihenfolge wie im Erfolgszweig, aus demselben Grund.
           if (abgebrochen) return
           laeuft.current = false
+          // VOR der Fallunterscheidung darunter und nicht in ihren beiden
+          // Zweigen: Der Zweig mit Vormerkung kehrt frueh zurueck, und genau
+          // SEINE Ankunft ist die, die eine Seite sonst nirgends sieht.
+          setDurchlaeufe((n) => n + 1)
           // Ruling R127 gilt fuer die Ankunft, nicht fuer den Erfolg: Auch ein
           // gescheiterter Durchlauf loest das vorgemerkte Nachladen ein —
           // sonst ginge eine Auffrischung, die nach einem Schreibvorgang
@@ -279,5 +309,5 @@ export function useAsync<T>(
     setZaehler((z) => z + 1)
   }, [])
 
-  return { ...zustand, neuLaden }
+  return { ...zustand, neuLaden, durchlaeufe }
 }
