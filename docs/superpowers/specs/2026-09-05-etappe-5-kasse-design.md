@@ -921,14 +921,15 @@ des ersten Versuchs (belegt die Idempotenz vom Client aus). Das Testdatum liegt 
 
 ## Nachtrag aus der Umsetzung (07.09.2026)
 
-Die Umsetzung ist an acht Stellen über den Plan und diesen Entwurf hinausgegangen. Sie
+Die Umsetzung ist an neun Stellen über den Plan und diesen Entwurf hinausgegangen. Sie
 stehen hier, weil eine Abweichung nachgezogen und nicht stillschweigend gebaut wird
 (CLAUDE.md). Die ersten drei nennt Ruling R151 — Punkt 1 allerdings als Abweichung des
 **Plans**, nicht des Entwurfs (siehe dort). Die Punkte 4 und 5 sind in Aufgabe 10
 entschieden worden und betreffen Stellen, die der Entwurf gar nicht regelt; Punkt 6 ist in
 der zweiten Fix-Runde nachgetragen worden, die Punkte 7 und 8 kommen aus den drei
-beauftragten Reparaturen vom 07.09.2026. Punkt 9 ist keine Abweichung, sondern ein
-gemessener Befund über den Client, der bisher in keinem Dokument stand.
+beauftragten Reparaturen vom 07.09.2026, Punkt 10 aus der Entscheidung vom 08.09.2026.
+Punkt 9 ist keine Abweichung, sondern ein gemessener Befund über den Client, der bisher
+in keinem Dokument stand.
 
 1. **`Bonbereich` bekommt das Prop `kassierenSperrgrund`** (R151). **Berichtigung:** Der
    **Plan** beschrieb die Sperre von „Kassieren“ ohne dieses Prop; der Entwurf trägt es
@@ -1021,6 +1022,20 @@ gemessener Befund über den Client, der bisher in keinem Dokument stand.
    Abschaltbar wäre die Wiederholung je Abfrage mit `.retry(false)`. Sie ist bewusst
    **nicht** abgeschaltet: Am Tresen ist ein Fehler, der ein paar Sekunden später kommt,
    besser als einer, der bei jedem Funkloch sofort kommt.
+
+10. **Rohtext und Fehlersatz einer Bonzeile überleben das Antippen der Kachel nicht mehr**
+    (Entscheidung des Nutzers vom 08.09.2026, HALT-Liste 2). Dieser Entwurf regelt die
+    Stelle nicht; der **Plan** schrieb ausdrücklich das Gegenteil vor. Gebaut ist jetzt:
+    Der Angleich beim Rendern (`src/kasse/Bonbereich.tsx`) wirft einen Eintrag auch dann
+    weg, wenn sich **seine** Menge geändert hat, ohne dass die Änderung aus diesem Feld
+    kam.
+
+    Der Vergleich mit dem eigenen Rohtext trägt die Unterscheidung: „Menge geändert“
+    allein träfe auch das Tippen selbst — wer „05“ eingibt, setzt die Menge auf 5 und sähe
+    sein Feld unter der Hand auf „5“ springen. Zwei Gegenproben sichern die Abgrenzung
+    (eine **andere** Zeile ändert sich; die eigene Eingabe ist nur anders geschrieben).
+    Der sichtbare Gewinn ist nicht nur der verschwundene Fehlersatz: Vorher zeigte das
+    Feld nach einem Antippen weiter „3“, während die Zeile darüber schon 4 zählte.
 
 Mit dieser Etappe steht `spezifikation_scheunenkasse.md` auf **v1.0**: Die oben unter
 „Spezifikation v1.0“ aufgeführten Änderungen an F-10, F-11, F-12, F-13, F-15, an der

@@ -4000,3 +4000,23 @@ Zusicherungen braucht vier Mutationen** — oder vier `it`.
 
 **Sechsmal** wurde eine vom Plan vorgegebene Mutation aus dem falschen Grund rot oder gar
 nicht (R160/R163); jede wurde ersetzt und die Ersetzung begründet.
+
+### Der Rohtext überlebt das Antippen der Kachel nicht mehr (08.09.2026)
+
+Der Plan schreibt an mehreren Stellen fest, dass Rohtext und Fehlersatz einer Bonzeile nur
+von „−", „+", „Entfernen" und vom Angleich gelöscht werden — beim Antippen der Kachel
+bleiben sie stehen (Aufgabe 8, Zusicherung 5). Der Entwurf ist dazu neutral. Die
+Endabnahme hat es als Frage vorgelegt (HALT-Liste 2), und der Nutzer hat am 08.09.2026
+**gegen den Plan entschieden**.
+
+Gebaut ist seither: Der Angleich beim Rendern wirft einen Eintrag auch dann weg, wenn sich
+**seine** Menge geändert hat, ohne dass die Änderung aus diesem Feld kam
+(`src/kasse/Bonbereich.tsx`). Der Vergleich mit dem eigenen Rohtext ist der Kern —
+ohne ihn träfe die Regel das Tippen selbst: Wer „05" eingibt, setzt die Menge auf 5 und
+sähe sein Feld unter der Hand auf „5" springen. Zwei Gegenproben sichern das ab (eine
+andere Zeile ändert sich; die eigene Eingabe ist nur anders geschrieben).
+
+**Nebenwirkung, und sie war der eigentliche Grund:** Vorher zeigte das Feld nach einem
+Antippen weiter „3", während die Zeile darüber schon 4 zählte. Der stehengebliebene
+Fehlersatz war nur die auffälligere Hälfte davon.
+

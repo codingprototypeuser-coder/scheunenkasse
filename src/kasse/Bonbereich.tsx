@@ -21,9 +21,11 @@ import type { Bon } from './typen'
  * String(position.menge). Beim Tippen wird ein lesbarer Wert im Bereich SOFORT
  * an die Seite gegeben; beim Verlassen prueft `pruefe` (src/kasse/menge.ts),
  * der Rohtext bleibt stehen, die Menge im Bon bleibt, wie sie war. „−“, „+“
- * und „Entfernen“ loeschen den Eintrag der Zeile; Eintraege ohne Position im
- * Bon wirft der Angleich beim Rendern unten weg. Kein Formularelement um die
- * Zeilen: Enter im Mengenfeld sendet damit nichts ab.
+ * und „Entfernen“ loeschen den Eintrag der Zeile; der Angleich beim Rendern
+ * unten wirft weg, was keine Position mehr hat — und seit dem 08.09.2026 auch,
+ * was eine Menge zeigt, die von aussen ueberholt worden ist (Antippen der
+ * Kachel). Kein Formularelement um die Zeilen: Enter im Mengenfeld sendet
+ * damit nichts ab.
  *
  * KEIN disabled AN KNOEPFEN (Ruling R46/R84/R87): „Kassieren“ und „Verwerfen“
  * bleiben bei leerem Bon und bei Sperre im Baum mit aria-disabled, damit der
@@ -122,9 +124,39 @@ export function Bonbereich({
   const [letztePositionen, setLetztePositionen] = useState(bon.positionen)
   if (bon.positionen !== letztePositionen) {
     setLetztePositionen(bon.positionen)
-    const ids = new Set(bon.positionen.map((p) => p.artikelId))
-    setMengenText((alt) => behalte(alt, (id) => ids.has(id)))
-    setMengenFehler((alt) => behalte(alt, (id) => ids.has(id)))
+    const vorher = new Map(letztePositionen.map((p) => [p.artikelId, p.menge]))
+    const jetzt = new Map(bon.positionen.map((p) => [p.artikelId, p.menge]))
+
+    // DIE DRITTE ZEILE IST DIE ENTSCHEIDUNG VOM 08.09.2026 (HALT-Liste 2, sie
+    // ueberstimmt die Planvorgabe): Ein Eintrag faellt jetzt auch weg, wenn
+    // sich SEINE Menge geaendert hat, ohne dass die Aenderung aus diesem Feld
+    // kam. Vorher ueberlebten Rohtext und Fehlersatz ein Antippen der Kachel —
+    // wer „abc“ getippt hatte, sah die Menge steigen und die Beanstandung
+    // stehen, und wer „3“ getippt hatte, sah ein Feld mit 3, waehrend die
+    // Zeile darueber laengst 4 zaehlte.
+    //
+    // WARUM DER VERGLEICH MIT DEM ROHTEXT und nicht bloss „Menge geaendert“:
+    // Sonst traefe die Regel das eigene Tippen. Wer „05“ eingibt, setzt die
+    // Menge auf 5 — und saehe sein Feld unter der Hand auf „5“ springen.
+    //
+    // `mengenText` kommt aus dem Abschluss und nicht aus dem `alt` des
+    // Setzers: Beide Setzer laufen in DIESEM Durchlauf ohne Aenderung
+    // dazwischen, `alt` traegt hier also denselben Wert. Nur so trifft die
+    // zweite Zeile (der Fehlersatz) dieselbe Entscheidung wie die erste.
+    //
+    // NEU IM BON (`vorher` kennt die Kennung nicht): faellt in die dritte
+    // Zeile und loescht einen Eintrag, den es nicht gibt — harmlos und so
+    // gemeint. Ein eben erst angetippter Artikel hat kein Feld, dessen Text
+    // zaehlen koennte.
+    const behalten = (id: string) => {
+      const menge = jetzt.get(id)
+      if (menge === undefined) return false
+      if (menge === vorher.get(id)) return true
+      return leseMenge(mengenText[id] ?? '') === menge
+    }
+
+    setMengenText((alt) => behalte(alt, behalten))
+    setMengenFehler((alt) => behalte(alt, behalten))
   }
 
   function loescheEintrag(artikelId: string) {

@@ -246,6 +246,53 @@ describe('Bonbereich', () => {
     expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
   })
 
+  it('wirft Rohtext und Satz weg, wenn die Kachel die Menge von aussen erhoeht', () => {
+    // DIE ENTSCHEIDUNG VOM 08.09.2026 (HALT-Liste 2). Vorher ueberlebten
+    // beide das Antippen: Die Menge stieg, und darunter stand weiter die
+    // Beanstandung zu einem Text, den niemand mehr sah.
+    const { neuRendern } = baue(bonMit([PILS_POS]))
+
+    fireEvent.change(mengenfeld('Pils 0,5 l'), { target: { value: '2.' } })
+    fireEvent.blur(mengenfeld('Pils 0,5 l'))
+    expect(mengenfeld('Pils 0,5 l').value).toBe('2.')
+    expect(screen.getByText(GANZZAHL_SATZ)).toBeDefined()
+
+    // So sieht ein Antippen der Kachel aus: dieselbe Position, eine mehr.
+    neuRendern(bonMit([{ ...PILS_POS, menge: 4 }]))
+
+    expect(mengenfeld('Pils 0,5 l').value).toBe('4')
+    expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
+  })
+
+  it('laesst den Rohtext stehen, wenn sich eine ANDERE Zeile aendert', () => {
+    // DIE GEGENPROBE, ohne die der Fall darueber auch von einer Regel
+    // „bei jeder Bonaenderung alles wegwerfen“ gruen wuerde. Wer an der Cola
+    // tippt und dann das Pils antippt, verliert seine halbe Eingabe nicht.
+    const { neuRendern } = baue(bonMit([PILS_POS, COLA_POS]))
+
+    fireEvent.change(mengenfeld('Cola'), { target: { value: '2.' } })
+    fireEvent.blur(mengenfeld('Cola'))
+    expect(mengenfeld('Cola').value).toBe('2.')
+
+    neuRendern(bonMit([{ ...PILS_POS, menge: 4 }, COLA_POS]))
+
+    expect(mengenfeld('Cola').value).toBe('2.')
+    expect(screen.getByText(GANZZAHL_SATZ)).toBeDefined()
+  })
+
+  it('laesst die eigene Eingabe stehen, auch wenn sie anders geschrieben ist', () => {
+    // DIE ZWEITE GEGENPROBE: „05“ setzt die Menge auf 5. Kaeme der Eintrag
+    // dabei weg, spraenge das Feld dem Tippenden unter der Hand auf „5“.
+    const { onMengeSetzen, neuRendern } = baue(bonMit([PILS_POS]))
+
+    fireEvent.change(mengenfeld('Pils 0,5 l'), { target: { value: '05' } })
+    expect(onMengeSetzen).toHaveBeenLastCalledWith('a-pils', 5)
+
+    neuRendern(bonMit([{ ...PILS_POS, menge: 5 }]))
+
+    expect(mengenfeld('Pils 0,5 l').value).toBe('05')
+  })
+
   it('kassiert unmittelbar und verwirft erst nach der Rueckfrage', () => {
     const { onKassieren, onVerwerfen, neuRendern } = baue(bonMit([PILS_POS, COLA_POS]))
 
