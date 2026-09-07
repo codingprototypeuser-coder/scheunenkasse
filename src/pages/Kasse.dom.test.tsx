@@ -1239,7 +1239,15 @@ describe('Kasse', () => {
     // `gesperrt` unveraendert, der Effekt laeuft dazwischen NICHT. Die ZAHL
     // ist Teil der Zusicherung: Sie faellt sofort, wenn jemand die Wachenform
     // gegen die Ternaerform tauscht — dann stuende ein zweites [null] da.
-    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
+    //
+    // IM waitFor, nicht davor (Fix-Runde 1): Das zweite [null] kommt aus dem
+    // CLEANUP des Sperrsatz-Effekts, und passive Effekte plant React ueber den
+    // Scheduler ein — in einer spaeteren Aufgabe als das Rendern. `findByText`
+    // wartet auf das Rendern; unter Last kann der Text da sein, waehrend das
+    // Cleanup noch aussteht. Die Zusicherung selbst bleibt woertlich dieselbe.
+    await waitFor(() => {
+      expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
+    })
   })
 
   // FIX-RUNDE 1, Befund F1. Der Fall unten fehlte der Aufgabe 10.
