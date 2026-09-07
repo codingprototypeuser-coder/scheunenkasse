@@ -3895,3 +3895,103 @@ leer; `grep -c "Version 1.0" …` = 1; die Änderungsnotiz nennt F-10, F-11, F-1
   eins je Bon). Danach Fast-Forward-Merge, Live-Site laden, Verknüpfung bleibt auf dev.
 
 ---
+
+---
+
+## Nachtrag nach der Umsetzung (07.09.2026)
+
+Die Etappe ist gebaut. Dieser Abschnitt hält fest, **wo die Umsetzung diesen Plan überstimmt
+hat** — der Code ist jeweils richtig, der Plantext war es nicht. Die ausführliche Begründung
+je Punkt steht im Ledger `.superpowers/sdd/2026-09-05-etappe-5-kasse/progress.md`.
+
+### Dateinamen und Orte
+
+| Der Plan sagt | Es gilt | Grund |
+|---|---|---|
+| `src/components/geldfeld.ts` | **`src/components/geldwert.ts`** | R155 — ein Dateipaar, das sich nur in der Schreibung unterscheidet, ist auf macOS nicht auflösbar (`TS1149`) |
+| `src/components/navigationssperre.ts` | **`navigationssperreKontext.ts`** | dasselbe |
+| „`leseMenge` und `pruefe` leben in `Bonbereich.tsx`“ (R146) | **`src/kasse/menge.ts`** | R153 — eine Datei, die eine Komponente exportiert, exportiert sonst nichts (`react(only-export-components)`) |
+
+### Wo aus einem Effekt eine Anpassung beim Rendern wurde
+
+**R146 und R152 sagen „ein Effekt“; gebaut ist die Anpassung beim Rendern.** Grund, gemessen:
+Der Effekt erzeugte die Warnung `react(set-state-in-effect)`, und das Haus hat für genau
+dieses Problem ein Muster (`Artikel.tsx:263-266`). Betroffen: `Shell.tsx`, `Bonbereich.tsx`,
+`Bezahlen.tsx`.
+
+**Die wörtliche Übertragung trägt nicht überall.** Wo das Zurücksetzen an einem *Übergang*
+hängt statt an einer Bedingung auf dem aktuellen Zustand, braucht es eine Vorwertmarke
+(`Bezahlen.tsx:74-79`, `warOffen`) — sonst rendert React in einer Schleife
+(`Error: Too many re-renders`, gemessen: alle 15 Fälle rot).
+
+**Folge für R152:** Das Ruling begründet die `offen`-Bedingung an `Shell.tsx` mit einem
+Zwischen-Commit, „in dem der Sperrsatz fällt“. Beim Anpassen während des Renderns verwirft
+React den ersten Durchlauf **vor jedem Commit** — diesen Zustand gibt es nicht mehr. Die
+Bedingung bleibt (Gürtel und Hosenträger), die Begründung stimmt nicht.
+
+### Abnahmeformeln, die so nicht erfüllbar waren
+
+| Aufgabe | Der Plan sagt | Es gilt |
+|---|---|---|
+| 1 | „14 Fälle“ | **15** — ohne den fünfzehnten fällt `bonReducer.ts` unter die eigene Coverage-Schwelle (R156, gemessen) |
+| 4 | „drei Knopf-Fälle rot→grün“ | an der Sache unerfüllbar: alle drei beschreiben Verhalten des **unveränderten** `Knopf.tsx`. Ersetzt durch drei Mutationen plus eine isolierte `tsc`-Probe |
+| 10 | `grep -c "Bon erneut senden" Kasse.tsx` = 1 | ergibt **2** — der Kopfkommentar trägt den Satzteil seit Aufgabe 9. Richtig ist: **genau ein Knopf** |
+| 12 | „die Änderungsnotiz nennt … 7.1 und 7.3“ | die Notiz nennt richtig **„Abschnitt 7“** — die `kategorie`-Zeile gehört zur Datenmodelltabelle, nicht zu 7.1 |
+| 6 | Fallnummern in `Kacheln.dom.test.tsx` | verschoben; neu sind 9, 13 und 16 |
+
+### Bezeichner, die der Prosatext einführt und der Codeblock vergisst (R159)
+
+`wiederholtImDialog` (Aufgabe 8), `wiederholtAus` (Aufgabe 9/10), `angewandtRef`
+(Aufgabe 11). Alle drei brechen den `typecheck`, wenn sie unmarkiert beim Umsetzer ankommen.
+
+### Testhelfer, die nie hätten treffen können
+
+- Der `alarm()`-Helfer der Aufgabe 9 schrieb `getByRole('status', …)`; die Region trägt laut
+  R148 (c) `role="alert"`. `getByRole` gleicht die Rolle genau ab.
+- `warteAufKacheln()` wartete nur auf die Kacheln; der Bon entsteht **einen Commit später**,
+  wer nur auf die Kacheln wartet, verliert die ersten Klicks an `bon === null`.
+
+### Zwei Stellen, an denen der Plancode eine Hausregel gebrochen hätte
+
+- **Aufgabe 10** wollte über den **Anzeigesatz** verzweigen
+  (`versuch.fehler.message === FREMDE_KENNUNG_SATZ`). `src/lib/errors.ts:13-15` verbietet das
+  im Modulkopf wörtlich; im ganzen Produktionscode gibt es **null** `.message`-Verzweigungen
+  und vierzehn über `.code`. Gebaut ist `code: 'FREMDE_KENNUNG'` (R164).
+- **Aufgabe 11** setzte die vier neuen Referenz-Zuweisungen **ausserhalb** des bestehenden
+  `oxlint-disable react/refs`-Blocks und hängte eine
+  `oxlint-disable-next-line react-hooks/exhaustive-deps` an den Ankunftseffekt. Ersteres hätte
+  die Lint-Grundlinie von 0 auf 4 gehoben; Letzteres ist die Form, deren zu breite Wirkung
+  diese Etappe in `useAsync.ts:247` aufgedeckt hat. Gebaut ist: alle sieben Zuweisungen im
+  Block, **keine** `exhaustive-deps`-Zeile (sie ist nachweislich nicht nötig).
+
+### Die Fehlercode-Zuordnung in F-11
+
+Der Plan-Wortlaut für die Spezifikation v1.0 koppelte „Preisliste und Summe“ mit „SK012 bzw.
+SK013“ — **invertiert**. SK012 ist die Summe, SK013 die Preisliste (`:246`, `:247`, `:280`,
+Migration `:52-53`). In der v1.0 ist die Zuordnung **ausgeschrieben** statt gekoppelt, weil
+das „bzw.“ selbst die Falle war (R167).
+
+### Zwei Zustände, die der Plan nicht kennt und die gebaut werden mussten
+
+- **Der Close-Watcher während einer Wiederholung** (Aufgabe 10, Fix-Runde 1): Schliesst der
+  Browser den Bezahlen-Dialog wider das Veto, während eine **von dort** gestartete
+  Wiederholung läuft, stünde mit der Planbedingung (`wiederholtAus === 'hinweis'`) kein
+  „Bon erneut senden“ mehr im Baum. Gebaut ist `wiederholtAus !== null`.
+- **Eine ausgefallene Ankunft** (Aufgabe 11, Fix-Runde 2): `ueberspringen` zählt **Ankünfte**;
+  ein Durchlauf, der scheitert und durch den nachgeholten ersetzt wird, liefert keine. Die
+  frühe Rückkehr bei `daten === null` zählt jetzt mit.
+
+  **Ein Zwilling dieses Zustands ist offen und liegt beim Nutzer**
+  (`halt-liste.md`, Punkt 5c): War `daten` **schon** `null`, feuert der Effekt gar nicht. Die
+  Reparatur bräuchte ein Signal aus `useAsync` und berührt damit geteilte Infrastruktur.
+
+### Was der Plan an Mutationen vorgab und was daraus wurde
+
+Der Plan nennt je Aufgabe fünf bis sieben Mutationen. Gefahren wurden durchweg mehr — in
+Aufgabe 11 **26 plus vier Nullbefund-Sonden**, in Aufgabe 8 zweiundzwanzig statt sechs. Der
+Grund steht in R166: Eine Mutation belegt nur die Zusicherung, an deren Zeile sie rot wird,
+und Vitest bricht an der ersten fehlgeschlagenen Erwartung ab. **Ein `it` mit vier
+Zusicherungen braucht vier Mutationen** — oder vier `it`.
+
+**Sechsmal** wurde eine vom Plan vorgegebene Mutation aus dem falschen Grund rot oder gar
+nicht (R160/R163); jede wurde ersetzt und die Ersetzung begründet.
