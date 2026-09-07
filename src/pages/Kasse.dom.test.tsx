@@ -1636,6 +1636,47 @@ describe('Kasse', () => {
     expect(kassierenGrund()).toBeNull()
   })
 
+  it('ueberspringt auch beim Abgleich die Ankunft eines schon laufenden Nachladens (Fall 39b)', async () => {
+    // Fall 38 fuer den ANDEREN Zweig der Marke. Beide Setzstellen rechnen den
+    // schon laufenden Durchlauf in `abDurchlauf` hinein, und bis dieser Fall
+    // entstand, hatte allein die des Neubepreisens einen Zeugen dafuer: Eine
+    // Mutation, die im Abgleichzweig `laeuftRef` fallen liess, ueberlebte den
+    // ganzen Lauf.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK016)
+    baue()
+    await fuelleBon()
+
+    const ankunft1 = haengendeAnkunft()
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+    const ankunft2 = haengendeAnkunft()
+
+    await buche(1)
+    expect(kassierenGrund()).toBe(SPERRGRUND_ARTIKEL_SATZ)
+
+    // DIE ERSTE ANKUNFT IST AELTER ALS DIE ABLEHNUNG. Ihre Artikelliste kennt
+    // Pils nicht mehr — angewandt truege der Bon den Verlust einer Position
+    // aus einem Stand, der die Ablehnung gar nicht beantwortet.
+    await act(async () => {
+      ankunft1({ ...DATEN, artikel: [COLA, ALTBIER] })
+    })
+    expect(screen.queryByText(ARTIKEL_WEG_TITEL)).toBeNull()
+    expect(kassierenGrund()).toBe(SPERRGRUND_ARTIKEL_SATZ)
+    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+
+    // Der nachgeholte Durchlauf beantwortet sie: Dort fehlt Cola.
+    await act(async () => {
+      ankunft2({ ...DATEN, artikel: [PILS, ALTBIER] })
+    })
+    await screen.findByText(COLA_WEG_SATZ)
+    expect(meldungsSaetze()).toEqual(['Ein Artikel des Bons existiert nicht mehr.', COLA_WEG_SATZ])
+    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
+    expect(kassierenGrund()).toBeNull()
+  })
+
   it('behandelt 23503 und 23502 wie SK016 und nennt den Satz des Datenmoduls (Fall 40)', async () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(GELOESCHT)
     const ersterDurchgang = baue()

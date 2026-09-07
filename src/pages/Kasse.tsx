@@ -224,6 +224,16 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // `durchlaeufe`). Der Effekt liefe nicht, und eine Marke, die Ankuenfte
   // abzaehlte, verrechnete sich um genau diesen einen.
   //
+  // ZUM NACHWEIS DIESER EINEN ZEILE, gemessen: Eine Mutation, die den Zaehler
+  // aus der Liste nimmt, laesst ALLE Faelle gruen. Das ist kein Versehen,
+  // sondern die Lage — beide Setzer von useAsync liegen im selben Stapel, also
+  // traegt der Commit mit den neuen Daten schon den neuen Zaehlerstand, und
+  // der Effekt bekaeme ihn auch ueber `[daten]` allein richtig zu sehen. Sein
+  // Waechter ist deshalb `npm run lint` und nicht Vitest: Ohne die Zeile meldet
+  // react-hooks(exhaustive-deps), und die Grundlinie „0 Warnungen unter src/“
+  // faellt auf 1. Sie steht, weil sie den Effekt von der Stapelannahme
+  // unabhaengig macht — und weil eine gelesene Groesse in die Liste gehoert.
+  //
   // BEI `daten === null` IST NICHTS ANZUWENDEN — der erste Durchlauf laeuft
   // noch, oder einer ist gescheitert. Die Marke bleibt unangetastet stehen und
   // „Kassieren“ gesperrt, bis Daten da sind: ein Buchen mit wissentlich
