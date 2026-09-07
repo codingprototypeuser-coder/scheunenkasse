@@ -62,10 +62,10 @@ export const supabase: Kassenclient = createClient<Database>(url, publishableKey
     // gespeicherte Sitzung des alten Projekts wird nicht mehr gefunden.
     // netlify.toml nennt diesen Vorgang ausdruecklich als moeglich.
     //
-    // Ein fester Schluessel gaebe das auf. Er wurde ursprünglich damit
+    // Ein fester Schluessel gaebe das auf. Er wurde urspruenglich damit
     // begruendet, dass dev und prod sich im selben Browser nicht die Sitzung
     // ueberschreiben duerfen — das kann gar nicht passieren: localStorage ist
     // nach Ursprung getrennt, und Produktion, Deploy-Vorschau und localhost
-    // sind drei verschiedene Ursprünge mit drei getrennten Speichern.
+    // sind drei verschiedene Urspruenge mit drei getrennten Speichern.
   },
 })
