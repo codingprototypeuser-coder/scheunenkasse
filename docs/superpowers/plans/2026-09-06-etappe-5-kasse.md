@@ -3981,9 +3981,14 @@ das „bzw.“ selbst die Falle war (R167).
   ein Durchlauf, der scheitert und durch den nachgeholten ersetzt wird, liefert keine. Die
   frühe Rückkehr bei `daten === null` zählt jetzt mit.
 
-  **Ein Zwilling dieses Zustands ist offen und liegt beim Nutzer**
-  (`halt-liste.md`, Punkt 5c): War `daten` **schon** `null`, feuert der Effekt gar nicht. Die
-  Reparatur bräuchte ein Signal aus `useAsync` und berührt damit geteilte Infrastruktur.
+  **Nachtrag vom 07.09.2026:** Ein Zwilling dieses Zustands (`halt-liste.md`, Punkt 5c) war
+  damit **nicht** behoben — war `daten` **schon** `null`, feuerte der Effekt gar nicht. Der
+  Nutzer hat die Reparatur beauftragt, und sie hat den Mechanismus ersetzt: Die Marke zählt
+  jetzt **Durchläufe statt Ankünfte** (`abDurchlauf` gegen den neuen Zähler `durchlaeufe`
+  aus `useAsync`), und die frühe Rückkehr bei `daten === null` zählt **nichts** mehr
+  herunter — sie kehrt nur zurück. Wo dieser Plan `ueberspringen` beschreibt, gilt seither
+  `abDurchlauf`; Ruling R172 begründet, warum es der Ankunfts- und nicht der Startzähler
+  sein muss.
 
 ### Was der Plan an Mutationen vorgab und was daraus wurde
 

@@ -965,6 +965,36 @@ der zweiten Fix-Runde nachgetragen worden.
    zuvor nicht, obwohl er mit „Damit niemand rät, was hinein- und was zurückgeht“ auf
    Vollständigkeit verpflichtet ist.
 
+7. **Die Marke `nachAnkunft` trägt `abDurchlauf` statt `ueberspringen`** (Reparatur A1 vom
+   07.09.2026, Ruling R172). Der Entwurf legt die Form auf `art`, `bonId`, `ueberspringen`
+   fest (`:633`) und lässt die Seite die **erste Ankunft überspringen**, wenn beim Ablehnen
+   schon ein Nachladen lief. Gebaut ist jetzt: `useAsync` gibt `durchlaeufe` heraus — die
+   Zahl der Durchläufe, die zu **Ende** gekommen sind —, die Marke hält mit `abDurchlauf`
+   den Stand fest, den die Ablehnung vorgefunden hat (den schon laufenden Durchlauf
+   eingerechnet), und angewandt wird die erste Ankunft eines **späteren** Durchlaufs.
+
+   Grund, gemessen: Ein Abzählen von Ankünften verrechnet sich um genau einen, wenn ein
+   Durchlauf **scheitert, während ohnehin nichts dasteht** — `daten` fällt dann von null
+   auf null, und der Ankunftseffekt läuft gar nicht. Am Tresen zeigte sich das als Bon mit
+   alten Preisen, leerer Statusregion und einem „Kassieren“, das mit „Die Preise werden neu
+   geladen …“ gesperrt blieb, während nichts mehr lud (HALT-Liste 5c). Die Umstellung
+   **entfernt** dabei die Sonderbehandlung, die derselbe Zustand aus einem anderen
+   Startpunkt nötig gemacht hatte.
+
+8. **Die Berührungsziele der Kasse sind vollständig auf `--spacing-touch-kasse`**
+   (Reparatur A2 vom 07.09.2026). Der Entwurf verlangt das schon (`:716`); vier Stellen
+   erfüllten es nicht, weil `Geldfeld` und `Ganzzahlfeld` kein `className` annahmen. Beide
+   nehmen es jetzt und hängen es ans Ende ihrer eigenen Liste (Muster `Knopf`); gesetzt
+   wird es **nur** von der Kasse — das Mengenfeld des Bon-Bereichs (mit
+   `touch-manipulation`, wie `:478` es für diese Reihe verlangt) und das Feld „Gegeben“ des
+   Bezahlen-Dialogs (ohne, denn `:716` nennt `touch-manipulation` für Kacheln, Mengen- und
+   Vorschlagsknöpfe). Dazu der Verweis „Zur Artikelmaske“ im Leerzustand, der gar kein
+   Berührungsziel trug, und die zwei Knöpfe der Rückfrage „Kasse verlassen?“ in der Shell.
+
+   **Nicht** gehoben sind die Verwaltungsmasken, die Navigationspunkte und „Abmelden“:
+   `index.css:48-52` führt das grössere Token ausdrücklich für den Tresen. Ein Fall sichert
+   diese Abgrenzung eigens zu.
+
 Mit dieser Etappe steht `spezifikation_scheunenkasse.md` auf **v1.0**: Die oben unter
 „Spezifikation v1.0“ aufgeführten Änderungen an F-10, F-11, F-12, F-13, F-15, an der
 `kategorie`-Zeile des Datenmodells und an 7.3 sind dort eingetragen, samt Änderungsnotiz.
