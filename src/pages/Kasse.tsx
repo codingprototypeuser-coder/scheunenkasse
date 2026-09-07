@@ -180,18 +180,19 @@ export function Kasse({ client }: { client: Kassenclient }) {
    *
    * Die Regel prueft AUCH gewoehnliche Hooks, nicht nur Komponenten — gemessen
    * an einer Wegwerfdatei, in der beide dieselbe Zuweisung machen: beide
-   * bekommen die Warnung. Dass dieselbe Zeile in useAsync.ts:129 schweigt, ist
-   * deshalb kein Vorbild, sondern ein Nebeneffekt: Das
-   * `oxlint-disable-next-line react-hooks/exhaustive-deps` weiter unten in
-   * derselben Funktion legt ALLE react-Meldungen des umgebenden Hooks still,
-   * nicht nur die der naechsten Zeile. Ohne diese eine Zeile meldet useAsync.ts
-   * react(refs) an :129 und react(set-state-in-effect) an :148. Die Blockform
-   * hier tut das nicht: Nimmt man sie heraus, stehen genau die ACHT
+   * bekommen die Warnung. `useAsync.ts` traegt fuer seine eine Zuweisung
+   * deshalb seit dem 07.09.2026 dieselbe Blockform wie hier; bis dahin schwieg
+   * sie als NEBENEFFEKT einer breiten Direktive weiter unten in derselben
+   * Funktion, die alle react-Meldungen des Hakens stilllegte. Diese Form ist
+   * dort abgeloest, und der Absatz an ihrer Stelle schreibt aus, was gemessen
+   * wurde.
+   *
+   * DIE BLOCKFORM WIRKT ENG: Nimmt man sie heraus, stehen genau die ACHT
    * erwarteten Warnungen da — eine je Zuweisung — und keine neunte. Die Zahl
    * ist nachgemessen und nicht behauptet; sie stand vor Aufgabe 11 auf drei und
    * bis zur Umstellung der Marke auf `abDurchlauf` auf sieben.
    *
-   * `laeuftRef` ist die einzige der sieben, die keinen Zustand spiegelt,
+   * `laeuftRef` ist die einzige der acht, die keinen Zustand spiegelt,
    * sondern einen abgeleiteten Wert. Es ist trotzdem dieselbe Sorte
    * Renderrumpf-Schreibzugriff und gehoert in denselben Block.
    */
@@ -443,6 +444,20 @@ export function Kasse({ client }: { client: Kassenclient }) {
         // mit: Seine Daten sind aelter als diese Ablehnung, auch wenn er erst
         // spaeter ankommt. Laeuft keiner, ist der naechste — den `neuLaden()`
         // unten anstoesst — der erste, der antwortet.
+        //
+        // BEIDE SUMMANDEN KOMMEN AUS DEMSELBEN RENDERN, und darauf ruht die
+        // Rechnung. Dieser Handler laeuft in einem Mikrotask; seit dem letzten
+        // Commit kann eine Ankunft durch sein, und dann ist `laeuft.current`
+        // in useAsync schon false, waehrend `laeuftRef` hier noch true liest.
+        // Das ist kein Fehler, sondern genau richtig: Der Commit sagt „Stand
+        // n, und einer war unterwegs“ — also traegt der Unterwegs-Durchlauf
+        // die Nummer n+1, und genau bis dorthin darf nichts angewandt werden.
+        // Ein WEITERER Durchlauf kann in diesem Fenster nicht angekommen sein:
+        // Gestartet wird nur im Effekt, also nach einem Commit, und der setzt
+        // diese Referenzen neu. Deshalb die Referenz und nicht die
+        // Renderkonstante `durchlaeufe` — die traegt den Stand vom KLICK, und
+        // mit `laeuftRef` gepaart gehoerten die Summanden zu zwei
+        // verschiedenen Augenblicken (Fall 47b ist der Zeuge).
         abDurchlauf: durchlaeufeRef.current + (laeuftRef.current ? 1 : 0),
         // SK021 nennt die Position, die keinen Preis hat — dieser Satz ist am
         // Tresen mehr wert als der allgemeine.

@@ -1549,9 +1549,12 @@ describe('Kasse', () => {
     await buche(1)
     expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
 
-    // EIN EIGENES OBJEKT mit den ALTEN Preisen: Dieselbe Referenz liesse den
-    // Ankunftseffekt gar nicht laufen, und der Fall waere rot gegen richtigen
-    // Code.
+    // EIN EIGENES OBJEKT mit den ALTEN Preisen — wie es das Datenmodul je
+    // Aufruf baut. Bis zur Umstellung der Marke auf `abDurchlauf` hing daran
+    // mehr: Der Effekt haengte allein an `zustand.daten`, und dieselbe Referenz
+    // liess ihn gar nicht laufen. Seit er auch am Durchlaufzaehler haengt,
+    // liefe er auch dann — die Wache darunter faengt die Ankunft trotzdem ab
+    // (siehe den beforeEach-Kommentar oben).
     await act(async () => {
       ankunft1({ ...DATEN })
     })
@@ -1584,8 +1587,9 @@ describe('Kasse', () => {
 
     // „Erneut versuchen“ setzt die Phase auf 'laedt' — und dort ist
     // `laedtNach` FALSCH (useAsync.ts, „WARUM DIE WACHE HIER SITZT“), waehrend
-    // ein Durchlauf sehr wohl unterwegs ist. Mit laedtNach allein bekaeme die
-    // Marke ueberspringen 0 und wuerde auf die veraltete Ankunft angewandt.
+    // ein Durchlauf sehr wohl unterwegs ist. Mit laedtNach allein zaehlte die
+    // Marke diesen Durchlauf nicht mit und wuerde auf seine veraltete Ankunft
+    // angewandt.
     const ankunft1 = haengendeAnkunft()
     const ankunft2 = haengendeAnkunft()
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
@@ -1853,17 +1857,20 @@ describe('Kasse', () => {
     expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
   })
 
-  // FIX-RUNDE 2, Befund 1. Die beiden Faelle unten fehlten der Aufgabe 11:
-  // `ueberspringen` zaehlt ANKUENFTE, aber der zu ueberspringende Durchlauf
-  // liefert nicht immer eine — er kann scheitern.
+  // FIX-RUNDE 2, Befund 1. Die beiden Faelle unten fehlten der Aufgabe 11: Die
+  // Marke zaehlte damals ANKUENFTE ab, aber der zu ueberspringende Durchlauf
+  // liefert nicht immer eine — er kann scheitern. Seit der Umstellung auf
+  // `abDurchlauf` (Ruling R172) zaehlt sie DURCHLAEUFE, und ein gescheiterter
+  // ist einer davon; die beiden Faelle messen seither dasselbe Verhalten am
+  // neuen Mechanismus.
 
-  it('zaehlt eine ausgefallene Ankunft mit, wenn der laufende Durchlauf scheitert (Fall 45)', async () => {
+  it('wendet den nachgeholten Durchlauf an, wenn der laufende scheitert (Fall 45)', async () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
     baue()
     await fuelleBon()
 
     // „Kasse neu laden“ ist unterwegs, wenn die Ablehnung kommt: Die Marke
-    // bekommt ueberspringen 1, und das neuLaden() der Seite wird nur
+    // zaehlt diesen Durchlauf mit, und das neuLaden() der Seite wird nur
     // VORGEMERKT (Ruling R127).
     let scheitern: (fehler: unknown) => void = () => undefined
     vi.mocked(ladeKasse).mockReturnValueOnce(
@@ -1990,6 +1997,81 @@ describe('Kasse', () => {
     expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
     expect(kassierenGrund()).toBeNull()
     expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+  })
+
+  it('rechnet die Marke mit dem Zaehlerstand der ANKUNFT, nicht dem vom Klick (Fall 47b)', async () => {
+    // ZEUGE FUER `durchlaeufeRef`. Die Marke rechnet `durchlaeufeRef.current +
+    // (laeuftRef.current ? 1 : 0)`. Beide Summanden stammen aus DEMSELBEN
+    // Rendern; die Rechnung stimmt deshalb auch dann, wenn seit diesem Rendern
+    // schon eine Ankunft durch ist. Naehme man statt der Referenz die
+    // Renderkonstante `durchlaeufe`, traege sie den Stand vom KLICKzeitpunkt,
+    // waehrend `laeuftRef` den neuesten traegt — die Summanden gehoerten dann
+    // zu zwei verschiedenen Augenblicken, und die Marke waere um eins zu klein.
+    //
+    // Der Fall stellt genau das her: Zwischen dem Klick auf „Buchen“ und der
+    // Ablehnung kommt ein Durchlauf an, und ein weiterer wird gestartet.
+    baue()
+    await fuelleBon()
+
+    const ankunft2 = haengendeAnkunft()
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+
+    // Die Buchung geht hinaus und HAENGT — ihre Ablehnung kommt erst, wenn der
+    // Zaehler zweimal weitergelaufen ist.
+    let ablehnen: (fehler: unknown) => void = () => undefined
+    vi.mocked(kassiereBon).mockReturnValueOnce(
+      new Promise<Kassenantwort>((_res, rej) => {
+        ablehnen = rej
+      }),
+    )
+    await buche(1)
+
+    // Der zweite Durchlauf kommt an: Der Zaehler steht jetzt auf 2, das Rendern
+    // vom Klick sah 1.
+    await act(async () => {
+      ankunft2({ ...DATEN })
+    })
+
+    // Und ein dritter geht hinaus — VOR der Ablehnung. Seine Daten koennen sie
+    // also nicht beantworten, obwohl sie neue Preise tragen.
+    const ankunft3 = haengendeAnkunft()
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(3)
+    })
+
+    await act(async () => {
+      ablehnen(SK012)
+    })
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    // Der nachgeholte vierte Durchlauf haengt ebenfalls — sonst liefe er im
+    // selben act durch und beantwortete die Ablehnung, bevor die Zusicherung
+    // ueber den dritten ueberhaupt greifen kann.
+    const ankunft4 = haengendeAnkunft()
+
+    // DIE ENTSCHEIDENDE ZUSICHERUNG: Diese Ankunft wird uebersprungen. Mit dem
+    // Stand vom Klick waere die Marke bei 2 gelandet, dieser Durchlauf traegt
+    // die 3 — der Bon truege dann Preise aus einer Abfrage, die vor der
+    // Ablehnung hinausging, und die Warnung stuende zu frueh da.
+    await act(async () => {
+      ankunft3({ ...DATEN, preise: NEUE_PREISE })
+    })
+    expect(screen.queryByText(PREISE_GEAENDERT_TITEL)).toBeNull()
+    expect(bonbereich().getByText(/2,50\s€/)).toBeTruthy()
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    // Erst der Durchlauf, den die Ablehnung selbst angestossen hat, beantwortet
+    // sie — er wurde waehrend des dritten nur vorgemerkt (Ruling R127).
+    await act(async () => {
+      ankunft4({ ...DATEN, preise: NEUE_PREISE })
+    })
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(bonbereich().getByText(/3,00\s€/)).toBeTruthy()
+    expect(kassierenGrund()).toBeNull()
   })
 
   // FIX-RUNDE 3. Die beiden Faelle unten sind Zeugen fuer drei tragende

@@ -152,7 +152,7 @@ export function useAsync<T>(
 
   const ladenRef = useRef(laden)
   /*
-   * DIESELBE ZUWEISUNG, DIE Kasse.tsx SIEBENMAL AUSSCHREIBT, mit derselben
+   * DIESELBE ZUWEISUNG, DIE Kasse.tsx ACHTMAL AUSSCHREIBT, mit derselben
    * Begruendung: oxlint react(refs) warnt vor Referenzen, die WAEHREND DES
    * RENDERNS GELESEN werden — dann kann die Anzeige einen alten Wert zeigen.
    * Hier wird nur GESCHRIEBEN; gelesen wird `ladenRef.current` ausschliesslich
