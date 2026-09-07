@@ -921,12 +921,14 @@ des ersten Versuchs (belegt die Idempotenz vom Client aus). Das Testdatum liegt 
 
 ## Nachtrag aus der Umsetzung (07.09.2026)
 
-Die Umsetzung ist an sechs Stellen über den Plan und diesen Entwurf hinausgegangen. Sie
+Die Umsetzung ist an acht Stellen über den Plan und diesen Entwurf hinausgegangen. Sie
 stehen hier, weil eine Abweichung nachgezogen und nicht stillschweigend gebaut wird
 (CLAUDE.md). Die ersten drei nennt Ruling R151 — Punkt 1 allerdings als Abweichung des
 **Plans**, nicht des Entwurfs (siehe dort). Die Punkte 4 und 5 sind in Aufgabe 10
 entschieden worden und betreffen Stellen, die der Entwurf gar nicht regelt; Punkt 6 ist in
-der zweiten Fix-Runde nachgetragen worden.
+der zweiten Fix-Runde nachgetragen worden, die Punkte 7 und 8 kommen aus den drei
+beauftragten Reparaturen vom 07.09.2026. Punkt 9 ist keine Abweichung, sondern ein
+gemessener Befund über den Client, der bisher in keinem Dokument stand.
 
 1. **`Bonbereich` bekommt das Prop `kassierenSperrgrund`** (R151). **Berichtigung:** Der
    **Plan** beschrieb die Sperre von „Kassieren“ ohne dieses Prop; der Entwurf trägt es
@@ -994,6 +996,31 @@ der zweiten Fix-Runde nachgetragen worden.
    **Nicht** gehoben sind die Verwaltungsmasken, die Navigationspunkte und „Abmelden“:
    `index.css:48-52` führt das grössere Token ausdrücklich für den Tresen. Ein Fall sichert
    diese Abgrenzung eigens zu.
+
+9. **Der Client wiederholt gescheiterte Leseabfragen von sich aus** (gemessen in der
+   Handabnahme am 07.09.2026). Das ist keine Entscheidung dieser Etappe, sondern eine
+   Eigenschaft von `@supabase/postgrest-js` — es steht aber in keinem Dokument, und es
+   verlängert jeden Ladefehlerweg. Fällt das Netz aus, erzeugt **ein** Ladeversuch der
+   Kasse **zwölf Anfragen in vier Runden** über rund **sieben Sekunden**, bevor der
+   Fehlerkasten erscheint; solange steht „Die Kasse wird neu geladen …“. Die Zwölf sind
+   kein Zufall: `ladeKasse` fährt drei Leser in einem `Promise.all`
+   (`src/data/kasse.ts:76-84`), und jeder wird einmal versucht und dreimal wiederholt.
+   Voreingestellt ist `retryEnabled = true`; wiederholt werden nur idempotente Anfragen
+   (GET, HEAD, OPTIONS) bei Netzfehlern und bei den Status 503 und 520, höchstens dreimal,
+   mit 1 s, 2 s und 4 s Wartezeit (`DEFAULT_MAX_RETRIES`, `RETRYABLE_METHODS`,
+   `RETRYABLE_STATUS_CODES` in `@supabase/postgrest-js/dist/index.cjs`).
+
+   **Zwei Dinge, gegen die deshalb niemand debuggen muss.** Das Kassieren ist ein
+   `rpc`-Aufruf und damit POST — es wird **nie** von selbst wiederholt; jede Wiederholung
+   eines Bons kommt vom Nutzer über „Bon erneut senden“, und die Idempotenz-Erzählung
+   dieses Entwurfs bleibt vollständig. Und ein Abbruch durch `AbortSignal.timeout` ist von
+   der Wiederholung ausgenommen (`AbortError` und `ABORT_ERR` werden sofort geworfen),
+   der Fünfzehn-Sekunden-Deckel von `kassieren` bleibt also fünfzehn Sekunden und wächst
+   nicht auf zweiundzwanzig.
+
+   Abschaltbar wäre die Wiederholung je Abfrage mit `.retry(false)`. Sie ist bewusst
+   **nicht** abgeschaltet: Am Tresen ist ein Fehler, der ein paar Sekunden später kommt,
+   besser als einer, der bei jedem Funkloch sofort kommt.
 
 Mit dieser Etappe steht `spezifikation_scheunenkasse.md` auf **v1.0**: Die oben unter
 „Spezifikation v1.0“ aufgeführten Änderungen an F-10, F-11, F-12, F-13, F-15, an der
