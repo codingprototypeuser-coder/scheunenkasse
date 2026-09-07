@@ -136,6 +136,12 @@ export function Bezahlen({
           ))}
         </div>
 
+        {/* min-h-touch-kasse wie an jedem Beruehrungsziel dieser Seite: Der
+            Baustein bringt fest min-h-touch (44 px) mit, und das eingehende
+            className steht im erzeugten CSS dahinter. Kein
+            touch-manipulation — das nennt der Entwurf fuer Kacheln, Mengen-
+            und Vorschlagsknoepfe, also fuer das, was schnell hintereinander
+            getippt wird; ein Betragsfeld wird angetippt und dann beschrieben. */}
         <Geldfeld
           beschriftung="Gegeben"
           wert={gegebenText}
@@ -143,6 +149,7 @@ export function Bezahlen({
           onWert={setGegebenText}
           onFehler={setGegebenFehler}
           disabled={gesperrt}
+          className="min-h-touch-kasse"
         />
 
         {rueckgeld !== null && (

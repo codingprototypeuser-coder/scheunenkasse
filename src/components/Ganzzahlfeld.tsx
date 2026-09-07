@@ -50,6 +50,7 @@ export function Ganzzahlfeld({
   onFehler,
   pruefe,
   disabled,
+  className = '',
 }: {
   beschriftung: string
   wert: string
@@ -59,6 +60,19 @@ export function Ganzzahlfeld({
   /** null heisst lesbar; sonst der Satz, der unter dem Feld steht. */
   pruefe: (text: string) => string | null
   disabled?: boolean
+  /**
+   * Zusaetzliche Klassen fuer das Eingabefeld, ANGEHAENGT und nicht ersetzend —
+   * dasselbe Muster wie in Knopf.tsx. Die Kasse hebt damit ihr Beruehrungsziel
+   * auf `min-h-touch-kasse` (52 px); die Verwaltungsmasken uebergeben nichts
+   * und bleiben bei den 44 px, die index.css fuer sie vorsieht.
+   *
+   * DASS DIE 52 GEWINNEN, entscheidet die Reihenfolge im ERZEUGTEN CSS und
+   * nicht die im className-String: Tailwind sortiert `min-h` nach Wert, und
+   * `.min-h-touch-kasse` steht dort hinter `.min-h-touch` bei gleicher
+   * Spezifitaet (gemessen). Ein Test kann das nicht zusichern — jsdom rechnet
+   * kein Layout.
+   */
+  className?: string
 }) {
   const fehlerId = useId()
 
@@ -75,7 +89,7 @@ export function Ganzzahlfeld({
           // stiller Wert, den niemand getippt hat.
           autoComplete="off"
           disabled={disabled}
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          className={`min-h-touch rounded-kachel border border-rand bg-flaeche px-3 ${className}`}
           aria-invalid={fehler !== null}
           aria-describedby={fehler === null ? undefined : fehlerId}
           value={wert}

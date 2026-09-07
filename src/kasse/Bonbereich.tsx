@@ -166,7 +166,12 @@ export function Bonbereich({
                   >
                     −
                   </Knopf>
+                  {/* Dieselben zwei Klassen wie an „−“ und „+“ daneben: Der
+                      Entwurf fuehrt das Mengenfeld in derselben Reihe, und es
+                      wird mit demselben Finger und derselben Geschwindigkeit
+                      getroffen. */}
                   <Ganzzahlfeld
+                    className="min-h-touch-kasse touch-manipulation"
                     beschriftung="Menge"
                     wert={mengenText[p.artikelId] ?? String(p.menge)}
                     fehler={mengenFehler[p.artikelId] ?? null}

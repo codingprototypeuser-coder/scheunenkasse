@@ -19,7 +19,7 @@ import { Geldfeld } from './Geldfeld'
  */
 const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
 
-function Huelle({ disabled }: { disabled?: boolean }) {
+function Huelle({ disabled, className }: { disabled?: boolean; className?: string }) {
   const [wert, setWert] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
 
@@ -31,11 +31,41 @@ function Huelle({ disabled }: { disabled?: boolean }) {
       onWert={setWert}
       onFehler={setFehler}
       disabled={disabled}
+      className={className}
     />
   )
 }
 
 describe('Geldfeld — Text hinein, Cent hinaus', () => {
+  it('schreibt ohne das Prop nichts Fremdes in die Klassenliste', () => {
+    // Die Gegenprobe zum Fall darueber, und sie hat einen konkreten Gegner:
+    // Ohne die Vorbelegung `className = ''` stuende in der Liste jeder
+    // Verwaltungsmaske das Wort „undefined“ — folgenlos im Aussehen, aber ein
+    // stiller Hinweis darauf, dass hier eine Zeichenkette zusammengesetzt wird,
+    // die niemand geprueft hat.
+    render(<Huelle />)
+
+    const feld = screen.getByLabelText('Gegeben')
+    expect(feld.className).not.toContain('undefined')
+    expect(feld.className).not.toContain('min-h-touch-kasse')
+  })
+
+  it('haengt ein durchgereichtes className an seine eigene Klassenliste', () => {
+    // WOFUER: Der Entwurf verlangt fuer die ganze Kasse ein Beruehrungsziel von
+    // 52 px, das Feld bringt fest 44 px mit — und ohne dieses Prop kann die
+    // Kasse es nicht heben. Die Verwaltungsmasken uebergeben nichts und bleiben
+    // dabei bei 44 px, wie index.css es ausdruecklich vorsieht.
+    //
+    // Zugesichert wird die KLASSE am Element, nicht die Hoehe: jsdom rechnet
+    // kein Layout. Und die eigene Klasse bleibt daneben stehen — ein
+    // className, das die Liste ERSETZTE, naehme dem Feld Rahmen und Polster.
+    render(<Huelle className="min-h-touch-kasse" />)
+
+    const feld = screen.getByLabelText('Gegeben')
+    expect(feld.className).toContain('min-h-touch-kasse')
+    expect(feld.className).toContain('rounded-kachel')
+  })
+
   it('schreibt den geparsten Wert beim Verlassen zurueck — 3,456 wird 3456,00', () => {
     render(<Huelle />)
 

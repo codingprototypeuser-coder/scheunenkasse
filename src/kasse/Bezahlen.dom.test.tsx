@@ -295,6 +295,16 @@ describe('Bezahlen', () => {
     expect(knopf('Buchen').className).toContain('min-h-touch-kasse')
   })
 
+  it('traegt am Eingabefeld „Gegeben“ das Kassen-Beruehrungsziel', () => {
+    // Das Feld ist keine Schaltflaeche und faellt deshalb nicht unter den Fall
+    // darueber — ein Beruehrungsziel ist es trotzdem, und der Entwurf verlangt
+    // das groessere fuer den ganzen Tresen. Bis der Baustein ein className
+    // annahm, stand es als einziges Bedienelement des Dialogs bei 44 px.
+    baue()
+
+    expect(screen.getByLabelText('Gegeben').className).toContain('min-h-touch-kasse')
+  })
+
   it('legt sein Veto gegen das Schliessen ein, solange die Buchung laeuft', () => {
     // ANGEHAENGT und nicht eingeschoben: Die Zeilennummern der Faelle darueber
     // stehen im Bericht neben ihren Mutationen.

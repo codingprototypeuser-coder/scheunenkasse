@@ -364,4 +364,16 @@ describe('Bonbereich', () => {
     expect(knopf('Ja, verwerfen').className).toContain('min-h-touch-kasse')
     expect(knopf('Zurück').className).toContain('min-h-touch-kasse')
   })
+
+  it('traegt am Mengenfeld dieselben beiden Klassen wie an den Zeilenknoepfen', () => {
+    // Das Feld ist KEINE Schaltflaeche und faellt deshalb nicht unter den Fall
+    // darueber — der Entwurf nennt es trotzdem in derselben Reihe: „−“, das
+    // Mengenfeld, „+“ und „Entfernen“, alle touch-manipulation. Es steht
+    // zwischen zwei 52-px-Knoepfen und wird mit demselben Finger getroffen.
+    baue(bonMit([PILS_POS]))
+
+    const feld = screen.getByLabelText('Menge')
+    expect(feld.className).toContain('min-h-touch-kasse')
+    expect(feld.className).toContain('touch-manipulation')
+  })
 })

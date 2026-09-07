@@ -1677,6 +1677,24 @@ describe('Kasse', () => {
     expect(kassierenGrund()).toBeNull()
   })
 
+  it('traegt am Verweis des Leerzustands ein Beruehrungsziel', async () => {
+    // DER EINE ORT DER SEITE, an dem eine Verwalterin am Tablet etwas treffen
+    // muss, das kein <Knopf> ist. Der Zwilling in der Bestandsansicht („Zur
+    // Artikelpflege“) traegt dieselbe Klassenreihe mit min-h-touch; hier steht
+    // sie mit dem Kassen-Token, wie an jedem anderen Ziel dieser Seite.
+    //
+    // Zugesichert wird die KLASSE, nicht die Hoehe: jsdom rechnet kein Layout.
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, artikel: [ALTBIER] }))
+    baue('verwalter')
+
+    const verweis = await screen.findByRole('link', { name: 'Zur Artikelmaske' })
+    expect(verweis.className).toContain('min-h-touch-kasse')
+    // Ohne `flex items-center` waere die Mindesthoehe eine Kastenhoehe, in der
+    // die Schrift oben klebt — die Klassenreihe des Zwillings gehoert zusammen.
+    expect(verweis.className).toContain('flex')
+    expect(verweis.className).toContain('items-center')
+  })
+
   it('behandelt 23503 und 23502 wie SK016 und nennt den Satz des Datenmoduls (Fall 40)', async () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(GELOESCHT)
     const ersterDurchgang = baue()

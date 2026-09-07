@@ -24,10 +24,12 @@ function Huelle({
   pruefe,
   beschriftung = 'Gebindegröße',
   disabled,
+  className,
 }: {
   pruefe: (text: string) => string | null
   beschriftung?: string
   disabled?: boolean
+  className?: string
 }) {
   const [wert, setWert] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
@@ -41,11 +43,42 @@ function Huelle({
       onFehler={setFehler}
       pruefe={pruefe}
       disabled={disabled}
+      className={className}
     />
   )
 }
 
 describe('Ganzzahlfeld — ein Textfeld mit Ziffern-Tastatur (Ruling R99)', () => {
+  it('schreibt ohne das Prop nichts Fremdes in die Klassenliste', () => {
+    // Die Gegenprobe zum Fall darueber, und sie hat einen konkreten Gegner:
+    // Ohne die Vorbelegung `className = ''` stuende in der Liste jeder
+    // Verwaltungsmaske das Wort „undefined“ — folgenlos im Aussehen, aber ein
+    // stiller Hinweis darauf, dass hier eine Zeichenkette zusammengesetzt wird,
+    // die niemand geprueft hat.
+    render(<Huelle pruefe={() => null} />)
+
+    const feld = screen.getByLabelText('Gebindegröße')
+    expect(feld.className).not.toContain('undefined')
+    expect(feld.className).not.toContain('min-h-touch-kasse')
+  })
+
+  it('haengt ein durchgereichtes className an seine eigene Klassenliste', () => {
+    // WOFUER: Das Mengenfeld des Bon-Bereichs steht zwischen „−“ und „+“, die
+    // beide 52 px hoch sind und touch-manipulation tragen; ohne dieses Prop
+    // konnte es weder das eine noch das andere bekommen. Die Verwaltungsmasken
+    // uebergeben nichts und bleiben bei 44 px.
+    //
+    // Zugesichert wird die KLASSE am Element, nicht die Hoehe: jsdom rechnet
+    // kein Layout. Und die eigene Klasse bleibt daneben stehen — ein
+    // className, das die Liste ERSETZTE, naehme dem Feld Rahmen und Polster.
+    render(<Huelle pruefe={() => null} className="min-h-touch-kasse touch-manipulation" />)
+
+    const feld = screen.getByLabelText('Gebindegröße')
+    expect(feld.className).toContain('min-h-touch-kasse')
+    expect(feld.className).toContain('touch-manipulation')
+    expect(feld.className).toContain('rounded-kachel')
+  })
+
   it('laesst "2." im Feld stehen und zeigt beim Verlassen den Satz der Pruefung', async () => {
     render(<Huelle pruefe={(t) => (leseGanzzahl(t) === null ? GANZZAHL_SATZ : null)} />)
 

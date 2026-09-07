@@ -240,6 +240,32 @@ describe('Rueckfrage vor dem Verlassen der Kasse', () => {
     expect(screen.getByText('Startseite')).toBeDefined()
   })
 
+  it('traegt an den beiden Knoepfen der Rueckfrage das Kassen-Beruehrungsziel', () => {
+    // NUR DIESE ZWEI, und das ist der Unterschied zu den Navigationspunkten und
+    // „Abmelden“ darueber: Die bleiben bei 44 px, weil index.css das
+    // Kassen-Token ausdruecklich fuer den Tresen und nicht fuer die
+    // Verwalterseiten fuehrt. Dieser Dialog aber erscheint ausschliesslich,
+    // weil in der Kasse ein Buchungsversuch offen ist — er wird am Tablet
+    // getroffen, und er ist der, der eine Doppelbuchung verhindern soll.
+    //
+    // Zugesichert wird die KLASSE, nicht die Hoehe: jsdom rechnet kein Layout.
+    baue(ANNA, '/', SPERRSATZ)
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    expect(screen.getByRole('button', { name: 'Auf der Kasse bleiben' }).className).toContain(
+      'min-h-touch-kasse',
+    )
+    expect(screen.getByRole('button', { name: 'Trotzdem verlassen' }).className).toContain(
+      'min-h-touch-kasse',
+    )
+    // Die Gegenprobe im selben Baum: Der Navigationspunkt daneben bleibt bei
+    // 44 px. Ohne sie hiesse ein gruener Fall auch dann noch gruen, wenn jemand
+    // das Token pauschal ueber die ganze Shell zoege.
+    expect(screen.getByRole('link', { name: 'Bestand' }).className).not.toContain(
+      'min-h-touch-kasse',
+    )
+  })
+
   it('wechselt nach Trotzdem verlassen doch', async () => {
     baue(ANNA, '/', SPERRSATZ)
 

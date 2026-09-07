@@ -206,16 +206,26 @@ export function Shell({ breit = false }: { breit?: boolean }) {
         }}
       >
         <p>{sperrsatz}</p>
+        {/* NUR DIESE ZWEI KNOEPFE tragen das Kassen-Beruehrungsziel, waehrend
+            die Navigationspunkte und „Abmelden“ oben bei 44 px bleiben: Dieser
+            Dialog erscheint ausschliesslich, weil in der KASSE ein
+            Buchungsversuch offen ist — er wird am Tablet getroffen, und er ist
+            der, der eine Doppelbuchung verhindern soll. index.css fuehrt das
+            groessere Token ausdruecklich fuer den Tresen und nicht fuer die
+            Verwalterseiten; das bleibt so. */}
         <div className="mt-4 flex flex-wrap gap-2">
           <Knopf
             betonung="haupt"
+            className="min-h-touch-kasse"
             onClick={() => {
               setZiel(null)
             }}
           >
             Auf der Kasse bleiben
           </Knopf>
-          <Knopf onClick={trotzdemVerlassen}>Trotzdem verlassen</Knopf>
+          <Knopf className="min-h-touch-kasse" onClick={trotzdemVerlassen}>
+            Trotzdem verlassen
+          </Knopf>
         </div>
       </Dialog>
     </div>

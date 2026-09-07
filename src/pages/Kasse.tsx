@@ -748,7 +748,21 @@ export function Kasse({ client }: { client: Kassenclient }) {
             <p>{KEINE_KACHEL_SATZ}</p>
             {/* Nur ab Verwalter: Eine Tresenkraft kaeme dort an RequireRolle
                 nicht vorbei — ein Verweis waere eine Einladung ins Leere. */}
-            {darfVerwalten && <Link to="/verwaltung/artikel">Zur Artikelmaske</Link>}
+            {/* DIESELBE KLASSENREIHE WIE DER ZWILLING in der Bestandsansicht
+                („Zur Artikelpflege“), nur mit dem Kassen-Token: Ein nackter
+                Textlink traegt gar keine Mindesthoehe, und hier steht eine
+                Verwalterin am Tablet vor einem leeren Angebot und muss genau
+                diesen Verweis treffen. `flex items-center` gehoert dazu — ohne
+                sie waere die Mindesthoehe ein Kasten, in dem die Schrift oben
+                klebt. */}
+            {darfVerwalten && (
+              <Link
+                to="/verwaltung/artikel"
+                className="flex min-h-touch-kasse items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+              >
+                Zur Artikelmaske
+              </Link>
+            )}
           </Hinweis>
         )}
 
