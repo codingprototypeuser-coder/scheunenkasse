@@ -151,7 +151,22 @@ export function useAsync<T>(
   const [durchlaeufe, setDurchlaeufe] = useState(0)
 
   const ladenRef = useRef(laden)
+  /*
+   * DIESELBE ZUWEISUNG, DIE Kasse.tsx SIEBENMAL AUSSCHREIBT, mit derselben
+   * Begruendung: oxlint react(refs) warnt vor Referenzen, die WAEHREND DES
+   * RENDERNS GELESEN werden — dann kann die Anzeige einen alten Wert zeigen.
+   * Hier wird nur GESCHRIEBEN; gelesen wird `ladenRef.current` ausschliesslich
+   * im Effekt, und dort synchron in eine lokale Konstante (der Absatz an jener
+   * Stelle schreibt aus, warum genau dort und nicht spaeter in der Kette).
+   *
+   * DIE BLOCKFORM UND KEINE ZEILENFORM, gemessen: Sie nimmt genau diese eine
+   * Meldung und laesst jede andere react-Meldung des Hakens stehen — eine
+   * Sonde, die daneben `laeuft.current` beim Rendern liest, wird weiterhin
+   * gemeldet. Dasselbe tut Kasse.tsx mit seinen acht Zuweisungen.
+   */
+  /* oxlint-disable react/refs */
   ladenRef.current = laden
+  /* oxlint-enable react/refs */
 
   // Ruling R127, siehe oben. `laeuft`: Ist gerade ein Durchlauf unterwegs?
   // `nachholen`: Ist waehrenddessen ein `neuLaden()` gekommen, das nach der
@@ -170,6 +185,25 @@ export function useAsync<T>(
     // eine Endlosschleife derselben Art, wie sie der Kommentar ueber der
     // Funktion fuer `laden` beschreibt. Eine Referenz daneben waere die
     // zweite Wahrheit ueber denselben Wert.
+    //
+    // WARUM DIE WARNUNG HIER NICHT ZUTRIFFT, und warum sie im Allgemeinen zu
+    // Recht kommt: `react(set-state-in-effect)` zielt auf Effekte, deren
+    // Setzen ein weiteres Rendern und damit denselben Effekt erneut anstoesst.
+    // Dieser haengt an `[...abhaengigkeiten, zaehler]`, und `setZustand` ruehrt
+    // weder die Abhaengigkeiten noch den Zaehler an: Nach dem einen
+    // zusaetzlichen Rendern ist Schluss. Waehrend des Renderns ableiten laesst
+    // es sich nicht — der Anlass ist der Effektlauf selbst und kein Wert, aus
+    // dem sich etwas berechnen liesse.
+    //
+    // ZUM UMFANG, gemessen und nicht angenommen — und es bleibt eine Kante:
+    // oxlint meldet je Effekt nur die ERSTE Stelle dieser Regel. Ein
+    // spaeteres, zweites `setState` im Rumpf DIESES Effekts bliebe deshalb
+    // still (Sonde S3), ein frueheres wird gemeldet (S2). Die Zeile nimmt der
+    // Datei also nicht die Sicht auf andere Regeln und nicht auf andere
+    // Effekte — beides ist gemessen —, wohl aber auf eine zweite Stelle
+    // derselben Regel weiter unten in diesem einen Effekt. Wer hier setzt,
+    // liest den Absatz darueber.
+    // oxlint-disable-next-line react/set-state-in-effect
     setZustand((vorher) => (vorher.phase === 'bereit' ? { ...vorher, laedtNach: true } : LAEDT))
 
     // Die Fassung von laden fuer GENAU diesen Durchlauf wird synchron beim
@@ -274,7 +308,17 @@ export function useAsync<T>(
     }
     // laden bewusst nicht in den Abhaengigkeiten, siehe Kommentar oberhalb
     // der Funktion.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    //
+    // OHNE PLUGIN-PRAEFIX, und das ist der Unterschied zwischen einer
+    // Unterdrueckung und einer Blindheit: `react-hooks/exhaustive-deps` stand
+    // hier bis zum 07.09.2026, und diese Form legt ALLE react-Meldungen des
+    // umgebenden Hakens still — die Datei war taub fuer jede kuenftige, nicht
+    // nur fuer die zwei bekannten. Gemessen mit oxlint 1.81.0 gegen die
+    // Konfiguration des Hauses: praefixiert schweigen `react(refs)` und
+    // `react(set-state-in-effect)` mit; praefixlos stehen beide da, und allein
+    // die gemeinte Meldung der naechsten Zeile schweigt. Die zwei tragen
+    // seither je eine eigene, eng gefasste Direktive an ihrer eigenen Stelle.
+    // oxlint-disable-next-line exhaustive-deps
   }, [...abhaengigkeiten, zaehler])
 
   const neuLaden = useCallback(() => {
