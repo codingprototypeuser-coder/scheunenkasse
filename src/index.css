@@ -1,17 +1,32 @@
 @import "tailwindcss";
+
+/* Die zwei Schriften der Richtung B, SELBST AUSGELIEFERT und nicht von
+   fonts.googleapis.com (Entscheidung vom 08.09.2026): Sonst meldete sich jedes
+   Geraet am Tresen bei einem Dritten, und fuer einen Verein ist das eine
+   Datenschutzfrage. Die Pakete bringen die woff2 mit; jede Datei traegt ihren
+   unicode-range, der Browser laedt also nur `latin`. `wght` ist der aufrechte
+   Schnitt — kursiv braucht die Kasse nirgends. */
+@import "@fontsource-variable/bitter/wght.css";
+@import "@fontsource-variable/public-sans/wght.css";
+
 @import "./styles/print.css";
 
 /* ---------------------------------------------------------------------------
    Design-Tokens — die austauschbare Schicht.
 
-   Die konkrete Farbpalette steht noch nicht fest. Damit sie spaeter gewechselt
-   werden kann, ohne die Anwendung anzufassen, gilt eine harte Regel: Kein
+   Die Palette ist seit dem 08.09.2026 die Richtung B „Scheune" aus dem
+   Entwurfs-Canvas (Artboard Main.dc.html) — warmes Papier, Bitter fuer Zahlen
+   und Ueberschriften, Public Sans fuer Fliesstext, ein geerdetes Rot als
+   Akzent. Sie bleibt austauschbar, denn es gilt weiter die harte Regel: Kein
    Utility im Code nennt jemals eine konkrete Farbe. Kein bg-slate-900, kein
    text-amber-500, kein #f76220 irgendwo in einer Komponente — ausschliesslich
    die semantischen Tokens von hier. Dadurch ist der Palettenwechsel eine
    Aenderung an dieser einen Datei und kein Umbau.
 
-   Die Werte unten sind ein bewusst zurueckhaltender Platzhalter.
+   WOHER DIE WERTE STAMMEN: Die mit „Canvas" bezeichneten stehen woertlich im
+   Artboard. Die uebrigen deckt der Entwurf nicht ab (er zeigt eine Kasse, kein
+   Loeschen und keine Erfolgsmeldung); sie sind aus derselben Farbfamilie
+   abgeleitet und als solche gekennzeichnet.
 
    oklch statt hex: gleiche Zahl im Helligkeitskanal heisst gleiche
    wahrgenommene Helligkeit. Beim Palettenwechsel bleiben Kontrastverhaeltnisse
@@ -19,26 +34,51 @@
 --------------------------------------------------------------------------- */
 
 @theme {
-  --color-flaeche:        oklch(0.99 0.002 250);
-  --color-flaeche-2:      oklch(0.96 0.004 250);
-  --color-rand:           oklch(0.88 0.008 250);
-  --color-text:           oklch(0.25 0.020 250);
-  --color-text-schwach:   oklch(0.55 0.020 250);
+  /* Der Seitengrund. EIGENES Token und nicht `flaeche`, weil die Richtung B
+     das Verhaeltnis umdreht: Der Grund ist das getoente Papier, und die
+     Kacheln liegen HELLER darauf. Vorher war es umgekehrt. (Canvas) */
+  --color-grund:          oklch(0.968 0.014 84);
 
-  --color-primaer:        oklch(0.55 0.140 250);
-  --color-primaer-text:   oklch(0.99 0 0);
+  --color-flaeche:        oklch(0.992 0.008 84);   /* Kacheln, Felder, Karten (Canvas) */
+  /* Abgesetzte Flaechen: Kopfleiste, Navigation, Hinweiskasten. Zwischen
+     Papier und Kachel eingeruckt — abgeleitet, der Canvas kennt nur die
+     zwei Aussenwerte. */
+  --color-flaeche-2:      oklch(0.978 0.012 84);
+  --color-rand:           oklch(0.885 0.020 75);   /* Canvas */
+  --color-text:           oklch(0.26 0.030 60);    /* Canvas */
+  --color-text-schwach:   oklch(0.52 0.030 60);    /* Canvas */
 
-  --color-erfolg:         oklch(0.60 0.130 150);
-  --color-warnung:        oklch(0.75 0.150 75);
-  --color-gefahr:         oklch(0.58 0.190 25);
+  /* Die Hauptaktion, im Entwurf der Knopf „Kassieren" (Canvas) */
+  --color-primaer:        oklch(0.44 0.140 35);
+  --color-primaer-text:   oklch(0.985 0.010 84);   /* Canvas */
+
+  /* Abgeleitet — der Entwurf zeigt keine Erfolgsmeldung. Gruen bleibt gruen,
+     aber waermer und dunkler als der Platzhalter, damit es neben dem Papier
+     nicht grell steht. */
+  --color-erfolg:         oklch(0.52 0.110 148);
+
+  /* Abgeleitet aus dem Rand des Sonderpreis-Kastens (Canvas 0.78 0.120 70),
+     leicht abgedunkelt: `warnung` traegt in Hinweis.tsx auch TEXT und braucht
+     dafuer Kontrast gegen die helle Flaeche. */
+  --color-warnung:        oklch(0.62 0.130 68);
+
+  /* Abgeleitet, und die Ableitung hat eine Bedingung: F-35 verlangt, dass
+     `gefahr` SCHAERFER wirkt als `mindestbestand` (Bestand.dom.test.tsx sichert
+     die Zuordnung zu). Deshalb roter im Farbton (28 gegen 42) und satter im
+     Chroma (0.185 gegen 0.130) — und dunkler als `primaer`, damit der
+     Loeschen-Knopf nicht wie „Kassieren" aussieht. */
+  --color-gefahr:         oklch(0.44 0.185 28);
 
   /* F-15: Sonderpreisliste aktiv. Die Farbe allein darf den Hinweis NIE
      tragen — bei Farbsehschwaeche und in greller Sonne am Tresen ist sie
      unsichtbar. Immer Flaeche plus Text plus Symbol. */
-  --color-sonderliste:    oklch(0.72 0.170 60);
+  --color-sonderliste:    oklch(0.78 0.120 70);   /* Canvas, Rand des Kastens */
 
   /* F-32: Artikel unter Mindestbestand */
-  --color-mindestbestand: oklch(0.68 0.160 40);
+  /* Canvas: Symbol und Zahl an der knappen Kachel. Traegt in Kacheln.tsx auch
+     eine FLAECHE mit `primaer-text` darauf — bei 0.48 bleibt der Kontrast
+     dafuer ausreichend. */
+  --color-mindestbestand: oklch(0.48 0.130 42);
 
   /* N-01: Mindestgroesse fuer Beruehrungsziele. Als Token statt als Zahl im
      Code, damit min-h-touch / min-w-touch / p-touch ueberall dasselbe meinen
@@ -51,7 +91,14 @@
      angehoben werden kann. Kacheln nutzen daneben min-h-24 (96 px). */
   --spacing-touch-kasse: 3.25rem;
 
-  --radius-kachel: 0.75rem;
+  /* Die zwei Schriften der Richtung B. `font-sans` ist die Vorgabe des ganzen
+     Hauses, `font-zahl` traegt Ueberschriften und alles, was eine Zahl ist —
+     im Entwurf stehen Betraege und Titel durchweg in Bitter. Der Zusatz
+     „Variable" gehoert zum Familiennamen der Fontsource-Pakete. */
+  --font-sans: 'Public Sans Variable', system-ui, sans-serif;
+  --font-zahl: 'Bitter Variable', Georgia, serif;
+
+  --radius-kachel: 0.625rem;
   --text-bon: 1.125rem;
 }
 
@@ -65,9 +112,20 @@ body,
   height: 100%;
 }
 
+/* Ueberschriften in der Zweitschrift — im Entwurf stehen Titel und Zahlen
+   durchweg in Bitter. Als BASISREGEL und nicht als Klasse an jeder Stelle:
+   Sonst muesste jede neue Ueberschrift daran denken, und eine vergessene
+   fiele nur beim Hinsehen auf. Groessen und Gewichte bleiben, wo sie sind. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-zahl);
+}
+
 body {
-  background-color: var(--color-flaeche);
+  background-color: var(--color-grund);
   color: var(--color-text);
+  font-family: var(--font-sans);
   /* Ueberrollen am Seitenende unterdruecken: Auf iOS sieht das an der Kasse
      wie ein Bedienfehler aus, wenn die Kachelliste federt. */
   overscroll-behavior-y: none;

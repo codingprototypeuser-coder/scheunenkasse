@@ -19,5 +19,5 @@ export function Betrag({
   if (cent === null || cent === undefined) {
     return <span className="text-text-schwach">{unbekannt}</span>
   }
-  return <span className="tabular-nums">{formatCent(cent)}</span>
+  return <span className="font-zahl tabular-nums">{formatCent(cent)}</span>
 }
