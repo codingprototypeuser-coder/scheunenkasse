@@ -541,6 +541,16 @@ export function Kasse({ client }: { client: Kassenclient }) {
     setVerwerfenRueckfrageOffen(false)
     if (versuch.status !== 'ohneAntwort' || bon === null) return
     setVersuch({ status: 'ruhe' })
+    // GURT, NICHT NETZ (R89): Der Kennungswechsel ist hier auf JEDEM Weg
+    // redundant. Nach `ohneAntwort` kommt man nur ueber Fehlerweg 1 oder ueber
+    // den Zweig mit fremder Kennung, und beide setzen `zaehler` und
+    // `angewandt` schon selbst zurueck; `warnung` raeumt starteVersuch vor
+    // jedem Versuch; und eine Marke kann hier nie stehen, weil sie
+    // „Kassieren“ sperrt und damit gar kein Versuch beginnt. Der Aufruf bleibt
+    // trotzdem: Er bindet dieselbe Regel an dieselbe Handlung wie an den
+    // anderen beiden Stellen, und wer spaeter einen dritten Weg nach
+    // `ohneAntwort` baut, faellt hier weich. Von keiner Mutation erreichbar —
+    // das ist Absicht und kein Versehen.
     kennungswechsel()
     dispatch({ typ: 'neuerBon', preislisteId: bon.preislisteId })
   }

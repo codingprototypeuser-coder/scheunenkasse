@@ -1884,4 +1884,79 @@ describe('Kasse', () => {
     expect(kassierenGrund()).toBeNull()
     expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
   })
+
+  // FIX-RUNDE 3. Die beiden Faelle unten sind Zeugen fuer drei tragende
+  // Zeilen, die bis hierher keine Mutation erreicht hat.
+
+  it('traegt beim ERSTEN Buchen eines neuen Bons keinen Sperrhinweis (Fall 48)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    baue()
+    await fuelleBon()
+    await buche(1)
+    await screen.findAllByText('Keine Antwort vom Server')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+
+    // Wiederholung AUS DEM HINWEIS: Sie setzt `wiederholtAus` auf 'hinweis' —
+    // und sie scheitert wieder, geht also durch den Fehlerweg.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    fireEvent.click(hinweisKnopf('Bon erneut senden'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(2)
+    })
+    await screen.findAllByText('Keine Antwort vom Server')
+
+    // Bon verwerfen: frische Kennung, leerer Bon, Ruhe.
+    fireEvent.click(hinweisKnopf('Bon verwerfen'))
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ja, verwerfen' }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Bon erneut senden' })).toBeNull()
+    })
+
+    // Ein ganz gewoehnlicher NEUER Bon, ERSTES Buchen, die Antwort haengt.
+    vi.mocked(kassiereBon).mockReturnValue(new Promise<Kassenantwort>(() => undefined))
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(3)
+    })
+
+    // „Zurueck“ ist waehrend `laeuft` gesperrt, der Dialog bleibt also offen.
+    // Die Statusregion der Seite muss dann LEER sein — der Dialog traegt seinen
+    // eigenen Buchungssatz. Die beiden Einzelzusicherungen darunter sagen, WAS
+    // dort stuende: zwei verschiedene Zeilen der Seite koennen die Region
+    // fuellen, und der Fall soll sie auseinanderhalten koennen.
+    expect(satzVon(meldung())).toBe('')
+    // Ohne setWiederholtAus(null) im Fehlerweg ueberlebte 'hinweis' das
+    // Verwerfen, und hier stuende der Sperrhinweis ueber einem Bon, der nie
+    // ohne Antwort war.
+    expect(within(meldung()).queryByText('Keine Antwort vom Server')).toBeNull()
+    // Ohne die Wache !bezahlenOffen stuende hier der Buchungssatz ein zweites
+    // Mal — sichtbar hinter dem Backdrop.
+    expect(within(meldung()).queryByText('Der Bon wird gebucht …')).toBeNull()
+  })
+
+  it('raeumt die Ablehnung, wenn der Dialog ueber „Kassieren“ zurueckkommt (Fall 49)', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK014)
+    baue()
+    await fuelleBon()
+    await buche(1)
+    await screen.findByText('Der Auftrag ist leer.')
+
+    fireEvent.click(bezahlenKnopf('Zurück'))
+    expect(within(alarm()).getByText('Buchung abgelehnt')).toBeTruthy()
+
+    // OHNE den Bon anzufassen zurueck in den Dialog. Die Uebergangstabelle des
+    // Entwurfs nennt das Oeffnen des Dialogs selbst als Weg von `abgelehnt`
+    // nach `ruhe` — der Fall dazu fehlte, gemessen war nur der Weg ueber eine
+    // Aenderung am Bon (Kachel antippen).
+    fireEvent.click(kassierenKnopf())
+    const imDialog = within(await screen.findByRole('dialog'))
+    expect(imDialog.queryByText('Buchung abgelehnt')).toBeNull()
+    expect(imDialog.queryByText('Der Auftrag ist leer.')).toBeNull()
+    // Und er kommt benutzbar zurueck, nicht bloss leer.
+    expect(imDialog.getByRole('button', { name: 'Buchen' }).getAttribute('aria-disabled')).toBeNull()
+  })
 })
