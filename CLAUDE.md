@@ -17,6 +17,18 @@ Deutsch: „Bitte die Netzverbindung prüfen", nicht „pruefen". Umlautfrei ble
 Bezeichner, Dateinamen, SQL und Codekommentare; dort sind sie eine
 Kodierungsfrage und keine Sprachfrage.
 
+**Anführungszeichen: streng am Bildschirm, gelassen im Repository.** Jeder Satz,
+den jemand am Gerät liest — Beschriftungen, Meldungen, Fehlertexte und die
+`raise exception`-Sätze in Postgres, samt der Zitate darin — schliesst mit dem
+richtigen Zeichen und nicht mit einem geraden. In Repository-Prosa (Markdown,
+Entwürfe, Pläne) und in Codekommentaren ist das gerade Schlusszeichen dagegen
+zugelassen.
+
+Entschieden am 08.09.2026, nachdem die Endabnahme rund 290 Fundstellen gezählt
+hatte: Die Regel schützt den Tresen, nicht den Text über ihn. Wer eine solche
+Stelle in einem **Bildschirmsatz** findet, zieht sie nach; die übrigen bleiben,
+wie sie sind.
+
 ## Sicherheit — die Regel, aus der alles folgt
 
 Es gibt **keinen vertrauenswuerdigen Code ausserhalb der Datenbank**. Das Bundle

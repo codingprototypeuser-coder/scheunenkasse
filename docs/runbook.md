@@ -654,3 +654,17 @@ Rueckweg, den niemand gegangen ist, ist keiner.
   Pflicht haengt am eingesetzten System, nicht an der Rechtsform. Vor der ersten
   echten Veranstaltung eine **schriftliche** Einschaetzung vom Steuerberater des
   Vereins einholen. Siehe Risikoabschnitt im Umsetzungsplan.
+
+## 7. Mitzunehmen bei der naechsten Migration
+
+- **Der SK021-Satz schliesst falsch.** In
+  `supabase/migrations/20260903090000_preisaufloesung.sql` steht
+  `raise exception 'Für „%" ist zum Verkaufszeitpunkt kein Preis hinterlegt. …'`
+  — geöffnet mit dem richtigen Zeichen, geschlossen mit einem geraden. Das ist
+  kein Innenleben, sondern ein **Bildschirmsatz**: Bei SK021 zeigt die Kasse ihn
+  unverändert als ersten Satz der Warnung, am Tresen steht dann
+  `Für „Pils 0,5 l" …`. Migrationen sind nach dem Deploy unveränderlich, die
+  Reparatur ist also eine **neue** Migration, die `preisaufloesung` ersetzt.
+  Entschieden am 08.09.2026: anhängen, sobald ohnehin eine Migration ansteht —
+  ein Zeichen in einem Satz, den nur der seltene SK021-Fall zeigt, rechtfertigt
+  keinen eigenen Gang durch dev, Vorprüfung und prod.
