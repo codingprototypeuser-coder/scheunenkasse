@@ -305,6 +305,43 @@ describe('Bezahlen', () => {
     expect(screen.getByLabelText('Gegeben').className).toContain('min-h-touch-kasse')
   })
 
+  it('gibt den Fokus an „Buchen“, wenn das Feld ihn beim Buchen verliert', () => {
+    // AM GERAET GEMESSEN (Handabnahme 07.09.2026, Chrome): Enter im Feld
+    // „Gegeben“ bucht, und dasselbe Feld wird dabei `disabled` — der Fokus
+    // faellt auf <body>. Der Entwurf verspricht an dieser Stelle „der Fokus
+    // landet nie auf body“, und die Seite kann ihn hier auch nicht auffangen:
+    // Sie sieht das Feld nicht.
+    //
+    // „Buchen“ ist der richtige Anker: Der Knopf bleibt im Baum, traegt
+    // `aria-busy` und sagt damit an, dass etwas laeuft (R84/R87) — dasselbe
+    // Muster, das R154 drei Zeilen weiter oben fuer den Wiederholungsknopf
+    // nennt.
+    const { markup, rerender } = baue()
+    const eingabe = feld()
+    eingabe.focus()
+    expect(document.activeElement).toBe(eingabe)
+
+    rerender(markup({ versuch: LAEUFT }))
+
+    expect(eingabe.disabled).toBe(true)
+    expect(document.activeElement).toBe(knopf('Buchen'))
+  })
+
+  it('laesst den Fokus auf „Bon erneut senden“, wenn die Wiederholung von dort kam', () => {
+    // DIE GEGENPROBE zum Fall darueber: Der Effekt fasst nur einen TOTEN Fokus
+    // an. „Bon erneut senden“ traegt waehrend der Wiederholung `aria-busy`,
+    // aber weder `disabled` noch `aria-disabled` — er nimmt weiter an, und der
+    // Fokus gehoert dort hin (R154). Ohne diese Wache zoege der Effekt ihn auf
+    // „Buchen“, und der eben gedrueckte Knopf verloere ihn.
+    const { markup, rerender } = baue({ versuch: OHNE_ANTWORT })
+    const wiederholen = knopf('Bon erneut senden')
+    wiederholen.focus()
+
+    rerender(markup({ versuch: LAEUFT, wiederholtImDialog: true }))
+
+    expect(document.activeElement).toBe(knopf('Bon erneut senden'))
+  })
+
   it('legt sein Veto gegen das Schliessen ein, solange die Buchung laeuft', () => {
     // ANGEHAENGT und nicht eingeschoben: Die Zeilennummern der Faelle darueber
     // stehen im Bericht neben ihren Mutationen.

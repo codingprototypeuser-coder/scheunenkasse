@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
@@ -89,6 +89,37 @@ export function Bezahlen({
   const laeuft = versuch.status === 'laeuft'
   const ohneAntwort = versuch.status === 'ohneAntwort'
   const gesperrt = laeuft || ohneAntwort
+
+  /*
+   * DER FOKUS, WENN DAS BUCHEN DAS FELD SPERRT, DAS IHN HAELT. Enter im Feld
+   * „Gegeben“ schickt das Formular ab, und dasselbe Feld wird dabei `disabled`
+   * — der Fokus haengt danach an etwas, das nichts mehr annimmt. AM GERAET
+   * GEMESSEN (Handabnahme 07.09.2026, Chrome): Er faellt auf <body>; in jsdom
+   * bleibt er auf dem gesperrten Feld stehen. Die Wache unten deckt beides ab,
+   * denn beides ist derselbe Mangel — wer mit der Tastatur arbeitet, beginnt
+   * beim naechsten Tab wieder am Seitenanfang.
+   *
+   * „Buchen“ ist der richtige Anker und nicht der Dialog selbst: Der Knopf
+   * bleibt im Baum, traegt `aria-busy` und sagt damit an, DASS gerade etwas
+   * laeuft (R84/R87) — dasselbe Muster, mit dem R154 den Wiederholungsknopf
+   * im Baum haelt.
+   *
+   * NUR AUS EINEM TOTEN FOKUS HERAUS: Steht er auf etwas, das weiter annimmt —
+   * etwa „Bon erneut senden“ waehrend einer Wiederholung aus dem Dialog
+   * (R154) —, bleibt er dort. Der Effekt stiehlt nichts; der Fall daneben
+   * sichert das zu.
+   */
+  const buchenRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!laeuft) return
+    const aktiv = document.activeElement
+    const totesZiel =
+      aktiv === null ||
+      aktiv === document.body ||
+      (aktiv instanceof HTMLElement &&
+        (aktiv.hasAttribute('disabled') || aktiv.getAttribute('aria-disabled') === 'true'))
+    if (totesZiel) buchenRef.current?.focus()
+  }, [laeuft])
 
   const gelesen = leseGeldfeld(gegebenText)
   const gegebenCent = gelesen.ok ? gelesen.cent : null
@@ -217,6 +248,7 @@ export function Bezahlen({
             Zurück
           </Knopf>
           <Knopf
+            ref={buchenRef}
             type="submit"
             betonung="haupt"
             aria-busy={laeuft || undefined}
