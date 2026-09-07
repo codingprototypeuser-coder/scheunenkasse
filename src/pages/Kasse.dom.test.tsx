@@ -1928,7 +1928,11 @@ describe('Kasse', () => {
     // eigenen Buchungssatz. Die beiden Einzelzusicherungen darunter sagen, WAS
     // dort stuende: zwei verschiedene Zeilen der Seite koennen die Region
     // fuellen, und der Fall soll sie auseinanderhalten koennen.
-    expect(satzVon(meldung())).toBe('')
+    // ZUERST die beiden benannten, DANN die Sammelzusicherung: Vitest bricht
+    // den Fall an der ersten roten Zeile ab. Stuende die Summe oben, faenge
+    // sie beide Mutationen ab und der Fall koennte nicht mehr sagen, welche
+    // Zeile gefallen ist (Ruling R160).
+    //
     // Ohne setWiederholtAus(null) im Fehlerweg ueberlebte 'hinweis' das
     // Verwerfen, und hier stuende der Sperrhinweis ueber einem Bon, der nie
     // ohne Antwort war.
@@ -1936,6 +1940,8 @@ describe('Kasse', () => {
     // Ohne die Wache !bezahlenOffen stuende hier der Buchungssatz ein zweites
     // Mal — sichtbar hinter dem Backdrop.
     expect(within(meldung()).queryByText('Der Bon wird gebucht …')).toBeNull()
+    // Und die Summe: nichts anderes steht dort auch.
+    expect(satzVon(meldung())).toBe('')
   })
 
   it('raeumt die Ablehnung, wenn der Dialog ueber „Kassieren“ zurueckkommt (Fall 49)', async () => {
