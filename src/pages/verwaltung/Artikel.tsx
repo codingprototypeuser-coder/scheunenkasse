@@ -959,55 +959,61 @@ export function Artikel({ client }: { client: Kassenclient }) {
           // die Tabelle steht ja weiter da. `|| undefined` wie an den
           // Bearbeiten-Knoepfen weiter unten.
           aria-busy={zustand.laedtNach || undefined}
+          // DIE ROLLEN STEHEN HIER AUSGESCHRIEBEN, obwohl sie genau die sind,
+          // die ein <table> ohnehin traegt. Grund: Unter der Kartenbreite
+          // macht `display: block` aus jeder Zelle einen Kasten — und nimmt
+          // dem Baum der Barrierefreiheit dabei still die ganze
+          // Tabellensemantik. Ausgeschrieben ueberlebt sie das.
+          role="table"
           className="w-full border-collapse text-left"
         >
           <thead>
-            <tr className="border-b border-rand">
-              <th scope="col" className="py-2">
-                Bezeichnung
+            <tr role="row" className="border-b border-rand">
+              <th scope="col" role="columnheader" className="py-2">
+                {'Bezeich\u00ADnung'}
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Größe
               </th>
-              <th scope="col" className="py-2">
-                Kategorie
+              <th scope="col" role="columnheader" className="py-2">
+                {'Kate\u00ADgorie'}
               </th>
-              <th scope="col" className="py-2">
-                Verkaufspreis
+              <th scope="col" role="columnheader" className="py-2">
+                {'Verkaufs\u00ADpreis'}
               </th>
-              <th scope="col" className="py-2">
-                Einstandspreis
+              <th scope="col" role="columnheader" className="py-2">
+                {'Einstands\u00ADpreis'}
               </th>
-              <th scope="col" className="py-2">
-                Mindestbestand
+              <th scope="col" role="columnheader" className="py-2">
+                {'Mindest\u00ADbestand'}
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Aktiv
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Aktionen
               </th>
             </tr>
           </thead>
           <tbody>
             {zustand.daten.artikel.map((a) => (
-              <tr key={a.id} className="border-b border-rand">
-                <td className="py-2">{a.bezeichnung}</td>
-                <td className="py-2">{a.groesse ?? '—'}</td>
-                <td className="py-2">{a.kategorieName}</td>
-                <td className="py-2">
+              <tr role="row" key={a.id} className="border-b border-rand">
+                <td role="cell" className="py-2">{a.bezeichnung}</td>
+                <td role="cell" className="py-2">{a.groesse ?? '—'}</td>
+                <td role="cell" className="py-2">{a.kategorieName}</td>
+                <td role="cell" className="py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand" — <Betrag>
                       macht daraus "—". Ein `?? 0` waere die falsche Aussage:
                       die 0 ist ein Preis. */}
                   <Betrag cent={zustand.daten.verkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td className="py-2">
+                <td role="cell" className="py-2">
                   {/* null heisst hier UNBEKANNT (F-62), 0 heisst kostenlos. */}
                   <Betrag cent={zustand.daten.einkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td className="py-2">{a.mindestbestand}</td>
-                <td className="py-2">{a.aktiv ? 'Ja' : 'Nein'}</td>
-                <td className="py-2">
+                <td role="cell" className="py-2">{a.mindestbestand}</td>
+                <td role="cell" className="py-2">{a.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" className="py-2">
                   {/* Der Name im aria-label, weil sonst jede Zeile denselben
                       Knopf "Bearbeiten" haette — am Bildschirm unterscheidet
                       die Zeile sie, fuer einen Screenreader und fuer einen

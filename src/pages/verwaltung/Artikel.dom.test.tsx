@@ -233,6 +233,34 @@ describe('Artikel — Leerzustand', () => {
 })
 
 describe('Artikel — Liste', () => {
+  it('traegt weiche Trennzeichen in den langen Koepfen und ausgeschriebene Rollen', async () => {
+    // BEIDES IST TRAGEND UND BEIDES UNSICHTBAR, deshalb ein eigener Fall.
+    //
+    // Die Trennzeichen (U+00AD): Die acht Koepfe sind die Mindestbreite der
+    // Tabelle. Ohne sie braucht sie 772 px — mehr als die 736 px, die die
+    // Shell mit `max-w-3xl` ueberhaupt hergibt, also laeuft sie auf JEDEM
+    // Bildschirm ueber. Mit ihnen sind es 733 px bei 736 und 605 px bei 608
+    // (am gebauten CSS gemessen).
+    //
+    // Die Rollen: Unter der Kartenbreite macht `display: block` aus den Zellen
+    // Kaesten und nimmt dem Baum der Barrierefreiheit dabei still die
+    // Tabellensemantik. Ausgeschrieben ueberlebt sie das — hier steht, dass
+    // sie ausgeschrieben ist.
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+
+    expect(screen.getAllByRole('columnheader').map((k) => k.textContent)).toEqual([
+      'Bezeich\u00ADnung',
+      'Größe',
+      'Kate\u00ADgorie',
+      'Verkaufs\u00ADpreis',
+      'Einstands\u00ADpreis',
+      'Mindest\u00ADbestand',
+      'Aktiv',
+      'Aktionen',
+    ])
+    expect(screen.getByRole('table').getAttribute('role')).toBe('table')
+  })
+
   it('zeigt Verkaufs- und Einstandspreis in ihren eigenen Spalten', async () => {
     await baueMitListe(
       [PILS],
