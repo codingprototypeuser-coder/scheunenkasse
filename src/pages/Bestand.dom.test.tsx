@@ -230,6 +230,18 @@ describe('Bestand — die Tabelle', () => {
     ])
   })
 
+  it('traegt im laengsten Kopf ein weiches Trennzeichen, damit die Tabelle aufs Handy passt', async () => {
+    // OHNE DIESEN FALL bewacht den Umbruch niemand: Der Fall darueber zieht das
+    // Zeichen vor dem Vergleich ab und bleibt gruen, wenn es verschwindet
+    // (nachgemessen). Was daran haengt, ist keine Kosmetik — bei 358 px
+    // verfuegbarer Breite braucht die Tabelle ohne das Zeichen 372 px und
+    // laeuft ueber, mit ihm 356 px.
+    await baueMitBestand([KAFFEE])
+
+    const koepfe = screen.getAllByRole('columnheader')
+    expect(koepfe[3].textContent).toBe('Mindest\u00ADbestand')
+  })
+
   it('setzt den Artikelnamen aus Bezeichnung und Groesse zusammen, ohne haengendes Leerzeichen', async () => {
     await baueMitBestand([KAFFEE, PILS])
 
