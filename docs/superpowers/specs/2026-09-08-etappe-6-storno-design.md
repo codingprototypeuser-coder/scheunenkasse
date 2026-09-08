@@ -76,7 +76,8 @@ Etappe 8 zusammen mit dem Kassenabschluss.
 
 - **R25 (AppError-Durchlass):** Der Serversatz wird unverändert angezeigt. Verzweigt wird
   über `.code`, **nie** über den Anzeigesatz — `src/lib/errors.ts:13-15` verbietet es
-  wörtlich (R164). Gilt für alle acht Wege in „Fehlercodes, die die Bonliste erreichen".
+  wörtlich (R164). Gilt für jede Zeile in „Fehlercodes, die die Bonliste erreichen", die Auffangzeile
+  eingeschlossen.
 - **R148 (c) statt R37:** Die beiden Live-Regionen stehen **dauerhaft und benannt** im Baum,
   meist leer. Eine Region, die zusammen mit ihrem Text entsteht, verschluckt ihre Ansage
   (R37) — deshalb entsteht sie eben nicht mit ihm. Vorbild: `src/pages/Kasse.tsx:899-912`.
@@ -516,6 +517,9 @@ drei Dinge — dieselbe Grenze, mit der `kassieren` seinen SK017-Zweig begründe
    Kennung dazwischen festgeschrieben. Einsitzig fallen die beiden Anweisungen nie
    auseinander.
 3. Der vierte Rückgabeweg (Schritt 7) aus demselben Grund.
+4. SK017 selbst. Er setzt voraus, dass ein Zwilling festschreibt, nachdem der Schnappschuss
+   dieser Transaktion genommen wurde — `kassieren` nennt dieselbe Grenze an seinem eigenen
+   SK017-Zweig.
 
 Alle drei gehören in die Handabnahme, mit zwei Browsern gegen dev. Dass die Prüfung
 trotzdem an **beiden** Stellen im Rumpf steht, bleibt richtig: Die Erreichbarkeit einer
@@ -692,16 +696,13 @@ function Bonliste({
 }): ReactElement
 
 function Stornodialog({
-  offen,
   vorgang,
   versuch,
   beiBestaetigen,
   beiErneutSenden,
   beiSchliessen,
 }: {
-  /** Sichtbarkeit — getrennt vom Vorgang, siehe unten. */
-  offen: boolean
-  /** null heisst: es gibt keinen Vorgang. */
+  /** null heisst: der Dialog ist zu. */
   vorgang: Stornovorgang | null
   versuch: Stornoversuch
   beiBestaetigen: (bargeldZurueck: boolean) => void
@@ -710,20 +711,24 @@ function Stornodialog({
 }): ReactElement | null
 ```
 
-**`offen` und `vorgang` sind zwei verschiedene Dinge, und die erste Fassung dieses Entwurfs
-hat sie zusammengelegt.** Der Fehler kostete Weg 2: `Dialog` meldet jeden Schliessweg —
-Escape mit erlaubtem Veto, den Close-Watcher **gegen** das Veto, und das Aufräumen durch die
-Eltern — über **dieselbe** Rückmeldung, ohne Grund im Aufruf (`Dialog.tsx:134-163`). Die
-Seite kann „Zurück" also gar nicht von einem unfreiwilligen Schliessen unterscheiden. Wäre
-`vorgang !== null` zugleich das Offen-Signal, müsste sie den Vorgang bei jedem Schliessen
-fallen lassen — und mit ihm die Kennung, die der Wiederholungsweg braucht. Dem Vorgang
-stattdessen das Schliessen zu verweigern, geht auch nicht: `Dialog.tsx:22-27` beschreibt, was
-dann geschieht — der Dialog wäre bis zum Neuladen der Seite unsichtbar.
+**Der Dialog ist offen genau dann, wenn ein Vorgang da ist, und jedes Schliessen lässt ihn
+fallen.** Diese Regel ist eine bewusste Vereinfachung, und sie hat drei
+Gegenprüfungsrunden gekostet, bis sie dastand — der Weg dorthin steht unten unter „Ein
+Modell, das dreimal repariert wurde".
 
-Mit dem eigenen `offen` gilt eine Regel, die beide Wege gleich behandelt und trotzdem das
-Richtige tut: **Beim Schliessen fällt der Vorgang genau dann, wenn nichts offen ist** — also
-aus `ruht` und `abgelehnt`. Aus `ohneAntwort` und `laeuft` **bleibt** er stehen, `offen` geht
-auf `false`, und der Kasten in der Seite trägt ihn weiter.
+`Dialog` meldet **zwei** Schliesswege zurück: Escape, wenn `schliessbar` gerade wahr ist, und
+den erzwungenen Abschluss durch den Close-Watcher, wenn ein zweites Escape das Veto
+übergeht. Beide laufen über dieselbe Rückmeldung ohne Grund im Aufruf
+(`Dialog.tsx:134-160`); die Seite kann sie nicht unterscheiden. Ein drittes Aufräumen durch
+die Elternkomponente meldet er ausdrücklich **nicht** zurück — die Hörer gehen ab, bevor
+`close()` läuft.
+
+Weil sie also nicht unterscheidbar sind, behandelt die Seite sie gleich: **Vorgang fällt,
+Versuch geht auf `ruht`.** War dabei etwas unterwegs — `laeuft` oder `ohneAntwort` —, hält
+eine `Seitenmeldung` es fest. Eine verspätete Antwort trifft danach auf `status === 'ruht'`
+und wird von der Wache verworfen; das ist gefahrlos, weil ein tatsächlich gebuchter Gegenbon
+sich beim nächsten Versuch als SK018 meldet und in der nachgeladenen Liste ohnehin an seiner
+Zeile steht.
 
 `suche` trägt die Nummer und nicht nur ein Kennzeichen, damit der Treffersatz sie nennen
 kann — dasselbe Muster wie `keineTrefferSatz(suche)` an der Kasse. `gesperrt` fehlte in der
@@ -734,8 +739,7 @@ Versuchs noch unterwegs ist.
 ### Zustand: zwei Dinge mit verschiedener Lebensdauer
 
 ```ts
-/** Der Vorgang. Entsteht beim Öffnen des Dialogs; ueberlebt ein Schliessen,
- *  solange noch etwas offen ist. */
+/** Der Vorgang. Entsteht beim Öffnen des Dialogs, faellt mit jedem Schliessen. */
 type Stornovorgang = { bon: Bonzeile; gegenbonId: string }
 
 /** Der Versuch. Wechselt innerhalb eines Vorgangs. */
@@ -747,11 +751,11 @@ type Stornoversuch =
   | { status: 'erfolg'; originalNummer: number; gegenbonNummer: number }
 
 /** Der Kasten in der Seite. Lebt neben Vorgang und Versuch, weil er den
- *  geschlossenen Dialog ueberdauert. */
+ *  geschlossenen Dialog ueberdauert. Der LADEFEHLER steht NICHT hier — den
+ *  fuehrt useAsync schon. */
 type Seitenmeldung =
-  | { art: 'ladefehler'; satz: string }
   | { art: 'ueberholt'; satz: string }
-  | { art: 'ohneAntwort'; satz: string }
+  | { art: 'abgebrochen'; satz: string }
 ```
 
 **Die Kennung liegt im Vorgang, nicht im Versuch**, und das ist der Punkt: Sie entsteht mit
@@ -764,38 +768,62 @@ Typ nicht ausdrückbar. Genau **eine** Stelle trägt die Lebensdauer.
 der Originalnummer — mit demselben Schritt fällt, der den Satz auslöst. Die Kasse hält für
 denselben Fall ein eigenes `bestaetigung`-Feld (`Kasse.tsx:730-746`).
 
-`Seitenmeldung` ist der dritte Zustand, und er ist nötig, weil der Kasten in der Seite drei
-verschiedene Anlässe hat und den Dialog überdauert. Ohne ihn müsste die Seite an
-`vorgang === null` ablesen, welchen der beiden Titel sie zeigt — eine Ableitung, die keine
-Absicht ausdrückt. `Kategorien.tsx:369-376` führt aus demselben Grund ein eigenes Feld.
+`Seitenmeldung` ist der dritte Zustand, und er ist nötig, weil sein Kasten den Dialog
+überdauert und zwei verschiedene Anlässe hat. Ohne ihn müsste die Seite an
+`vorgang === null` ablesen, welchen Titel sie zeigt — eine Ableitung, die keine Absicht
+ausdrückt. `Kategorien.tsx:369-376` führt aus demselben Grund ein eigenes Feld. Der
+**Ladefehler** gehört ausdrücklich nicht dazu: Den führt `useAsync` schon, und ein zweites
+Exemplar daneben wäre eine Quelle zu viel.
 
 ### Übergänge
 
 | aus | Ereignis | nach |
 | --- | --- | --- |
-| kein Vorgang | „Stornieren" in einer Zeile | Vorgang mit frischer Kennung, `offen`, Versuch `ruht` |
+| kein Vorgang | „Stornieren" in einer Zeile | Vorgang mit frischer Kennung, Versuch `ruht`, `seitenmeldung` fällt |
 | `ruht` | „Ja, …" / „Nein, …" | `laeuft` |
 | `abgelehnt` | „Ja, …" / „Nein, …" | `laeuft`, **dieselbe** Kennung |
-| `ohneAntwort` | „Storno erneut senden", im Dialog | `laeuft`, dieselbe Kennung |
-| `ohneAntwort`, Dialog zu | „Storno erneut senden", im seitigen Kasten | `offen` wieder true, `laeuft`, dieselbe Kennung **und** dieselbe Bargeldwahl |
-| `laeuft` | Antwort, `bereits_gebucht` egal | `erfolg`; `offen` false, Vorgang fällt, Leseweg wiederholt sich |
-| `laeuft` | SK018, SK019 | Versuch `ruht`, `offen` false, Vorgang fällt, `Seitenmeldung` `ueberholt`, Leseweg wiederholt sich |
-| `laeuft` | SK001, SK002, SK014, SK030, alles Übrige | `abgelehnt`, Vorgang bleibt, Dialog bleibt offen |
-| `laeuft` | Zeitgrenze, Netz, SK017 | `ohneAntwort`, Vorgang bleibt |
-| `ruht`, `abgelehnt` | Dialog schliesst (gleich auf welchem Weg) | `offen` false, **Vorgang fällt**, Versuch `ruht` |
-| `ohneAntwort`, `laeuft` | Dialog schliesst (nur unfreiwillig möglich) | `offen` false, **Vorgang bleibt**, `Seitenmeldung` `ohneAntwort` |
-| `ohneAntwort`, Dialog zu | „Liste neu laden" im seitigen Kasten | Vorgang fällt, Versuch `ruht`, Leseweg wiederholt sich |
+| `ohneAntwort` | „Storno erneut senden" | `laeuft`, **dieselbe** Kennung |
+| `laeuft` | Antwort, `bereits_gebucht` egal | `erfolg`, Vorgang fällt, Leseweg wiederholt sich |
+| `laeuft` | SK018, SK019 | Versuch `ruht`, Vorgang fällt, `seitenmeldung` = `ueberholt`, Leseweg wiederholt sich |
+| `laeuft` | SK001, SK002, SK014, SK030, alles Übrige | `abgelehnt`, Vorgang **bleibt**, Dialog bleibt offen |
+| `laeuft` | Zeitgrenze, Netz, SK017 | `ohneAntwort`, Vorgang bleibt, Dialog bleibt offen |
+| `ruht`, `abgelehnt`, `erfolg` | Dialog schliesst (gleich auf welchem Weg) | Vorgang fällt, Versuch `ruht` |
+| `laeuft`, `ohneAntwort` | Dialog schliesst (nur erzwungen möglich) | Vorgang fällt, Versuch `ruht`, `seitenmeldung` = `abgebrochen` |
 | beliebig | Antwort, während `status !== 'laeuft'` | **verworfen** |
 | beliebig | Antwort, deren Kennung nicht die des Vorgangs ist | **verworfen** |
+| beliebig | ein Leseweg kommt erfolgreich an | `seitenmeldung` fällt |
 
-Die Zeile „`ruht`, `abgelehnt` | Dialog schliesst" deckt „Zurück" **und** den Close-Watcher
-ab, weil die Seite beide nicht unterscheiden kann — und sie muss es auch nicht: In beiden
-Zuständen ist nichts unterwegs, das eine Kennung bräuchte.
+**Zwei Regeln fassen die Tabelle zusammen, und beide sind ausnahmslos:**
 
-Der Vorgang, der ein Schliessen überlebt hat, fällt an genau zwei Stellen: wenn der
-Wiederholungsversuch endet (Erfolg oder SK018/SK019), oder wenn der Verwalter im seitigen
-Kasten „Liste neu laden" tippt. Das zweite ist gefahrlos: Wurde der Storno doch gebucht,
-meldet sich das beim nächsten Versuch als SK018 mit deutschem Satz.
+1. **Jedes Schliessen lässt den Vorgang fallen und setzt den Versuch auf `ruht`.** Es gibt
+   keinen Zustand „Vorgang da, Dialog zu" — genau diese Kombination hatte in der zweiten
+   Fassung sechs unbeschriebene Folgezustände erzeugt.
+2. **Die `seitenmeldung` fällt, sobald ein neuer Vorgang beginnt oder ein Leseweg
+   erfolgreich ankommt.** Sonst stünde nach einem Nachladen noch „Der Storno kam zu spät"
+   über einer Liste, die genau das schon eingearbeitet hat.
+
+### Ein Modell, das dreimal repariert wurde
+
+Dieser Abschnitt steht hier, weil die Umsetzung sonst den einfachen Weg für einen
+Nachlässigkeitsfehler hält und ihn „verbessert".
+
+Die zweite Fassung liess den Vorgang ein erzwungenes Schliessen **überleben**, damit der
+Kasten in der Seite „Storno erneut senden" mit derselben Kennung anbieten konnte. Das war
+gut gemeint und teuer: Es entstand die Kombination (Vorgang da, Dialog zu, Versuch in fünf
+möglichen Zuständen), und die dritte Gegenprüfung fand darin sechs Löcher — darunter zwei
+Zustände ganz ohne Ausgang, einen zweiten „Stornieren"-Knopf, der die überlebende Kennung
+überschrieben hätte, und eine Ablehnung, die keinen Ort mehr hatte, an dem sie hätte
+erscheinen können.
+
+**Der Gewinn war ausserdem geringer als der Preis.** Nach einem erzwungenen Schliessen ist
+die richtige Frage nicht „nochmal senden?", sondern „ist er angekommen?" — und die
+beantwortet die Liste selbst: Steht an der Zeile „Storniert mit Bon 48", war er es. Steht
+dort nichts, storniert man erneut, mit frischer Kennung, und es gelingt. Beide Ausgänge sind
+richtig, und keiner braucht die alte Kennung. Der Kasten trägt deshalb nur „Liste neu laden".
+
+Die Kennung bleibt trotzdem stabil, wo es darauf ankommt: **innerhalb** eines Vorgangs, über
+jede Wiederholung im offenen Dialog hinweg. Das ist der Fall, der am Tresen vorkommt; das
+zweite Escape ohne Nutzeraktivierung dazwischen ist es nicht.
 
 Die beiden letzten Zeilen sind die Wache aus R148 (f), und sie fehlten in der ersten
 Fassung. Ohne sie meldet die Seite den Erfolg am falschen Bon: Der Close-Watcher kann den
@@ -835,8 +863,9 @@ Dasselbe Gerüst wie `src/pages/verwaltung/Kategorien.tsx:356-509`, in dieser Re
    `aria-label="Bonmeldung"` und `role="alert"` mit `aria-label="Bonfehler"`, beide
    `aria-atomic`, beide mit `empty:` im Klassennamen, damit sie leer keinen Platz kosten.
    Die `status`-Region trägt zusätzlich `tabIndex={-1}` — sie ist der Fokusanker, siehe unten
-3. **innerhalb** der Regionen die Kästen: die Erfolgsmeldung in der `status`-Region, die
-   `Seitenmeldung` in der `alert`-Region, jeder als `Hinweis` mit `dringend={false}`. Das
+3. **innerhalb** der Regionen die Kästen: die Erfolgsmeldung in der `status`-Region, der Ladefehler aus
+   `useAsync` **und** die `Seitenmeldung` in der `alert`-Region, jeder als `Hinweis` mit
+   `dringend={false}`. Das
    ist keine
    Feinheit: `Hinweis` belegt `dringend` mit `art === 'fehler'` vor und setzte sonst eine
    **zweite** `role="alert"` neben die benannte. Dann sagt der Browser alles doppelt an, und
@@ -929,18 +958,11 @@ Bon es war.
 
    In `ohneAntwort` läuft nichts, `schliessbar={!laeuft}` macht den Dialog also regulär
    schliessbar — und der Close-Watcher kann ihn ohnehin auch gegen ein Veto schliessen
-   (`Dialog.tsx:28-36`: „das Veto ist keine Garantie"). Deshalb trägt **auch der Kasten in
-   der Seite** in diesem Zustand den Knopf „Storno erneut senden", nicht nur „Liste neu
-   laden" — sonst wäre der Wiederholungsweg nach einem unfreiwilligen Schliessen
-   unerreichbar. `Kategorien.tsx:369-376` führt aus genau diesem Grund einen Kasten
-   ausserhalb des Dialogs.
-
-   **Damit dieser Knopf mehr sein kann als eine leere Zusage, überlebt der Vorgang das
-   Schliessen** — das ist der Zweck des eigenen `offen`-Props oben. Der seitige Knopf öffnet
-   den Dialog wieder und schickt sofort: dieselbe Kennung, dieselbe Bargeldwahl, kein
-   zweites Fragen. Verworfen wird der Vorgang erst mit „Liste neu laden", und das ist
-   gefahrlos: Ein erneuter Storno bekäme SK018 mit einem deutschen Satz, einen zweiten
-   Gegenbon macht `bon_hoechstens_ein_storno` unmöglich.
+   (`Dialog.tsx:28-36`: „das Veto ist keine Garantie"). Geschieht das, fällt der Vorgang wie
+   bei jedem Schliessen, und der Kasten in der Seite (`abgebrochen`) sagt, was zu tun ist:
+   **Liste neu laden und nachsehen.** Nicht „nochmal senden" — die Begründung steht oben
+   unter „Ein Modell, das dreimal repariert wurde". `Kategorien.tsx:369-376` führt aus
+   demselben Grund einen Kasten ausserhalb des Dialogs.
 3. **Überholt** (SK018, SK019). Dialog zu, Fehlerkasten mit dem Serversatz **unverändert**
    (R25) und dem Knopf „Liste neu laden".
 4. **Geprüfte Ablehnung** (SK001, SK002, SK014, SK030 — **und alles Übrige**). Satz im
@@ -1009,6 +1031,7 @@ Jeder Bildschirmsatz dieser Etappe, an einer Stelle — `src/bons/saetze.ts`:
 | Knopf „nein" | „Nein, es lag nie Geld dafür im Kasten" |
 | Abbrechen | „Zurück" |
 | Keine Antwort | Titel „Keine Antwort vom Server", Satz „Der Storno wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon.", Knopf „Storno erneut senden" |
+| **Abgebrochener Storno** (Dialog erzwungen zu) | Titel „Storno unterbrochen", Satz „Der Storno wurde vielleicht schon gebucht. Bitte die Liste neu laden — die Zeile sagt, ob er angekommen ist.", Knopf „Liste neu laden" |
 | **Überholter Storno** (Weg 3) | Titel „Der Storno kam zu spät" — der Serversatz steht darunter, Knopf „Liste neu laden" |
 | **Abgelehnter Storno** (Weg 4) | Titel „Storno abgelehnt" — der Serversatz steht darunter |
 | Erfolg | Titel „Bon storniert", Satz „Bon ⟨n⟩ storniert. Der Gegenbon hat die Nummer ⟨m⟩." |
@@ -1058,7 +1081,7 @@ Fünf Bahnen, wie in Etappe 5.
 oben unter „Zusicherungen, die pgTAP trägt". Nach jeder Migration `db:push` und `test:db`,
 beide grün vor dem Commit — nur gegen dev. Nie zwei pgTAP-Läufe gleichzeitig.
 
-**2. Vitest, reine Logik.** `src/bons/typen.ts` und `src/data/bon.ts` mit Attrappen nach dem
+**2. Vitest, reine Logik.** `src/data/bon.ts` mit Attrappen nach dem
 Muster aus `src/data/kasse.test.ts`: die Spaltenliste wörtlich, die Fehlerübersetzung je
 Code, die Form der Antwort.
 
