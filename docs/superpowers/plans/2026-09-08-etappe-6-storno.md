@@ -681,7 +681,8 @@ begin;
 create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
 
--- … die Vorbereitung: Kennungen, Profile, Ausgangsdaten …
+-- … die Vorbereitung: Kennungen, Profile, Ausgangsdaten — siehe die
+-- Anforderungsliste unten …
 
 -- Je Fall genau eine Zeile dieser Form:
 insert into tap (zeile) select is( … );
@@ -698,9 +699,107 @@ einzeln absetzt, gibt dem Läufer nichts — Schritt 4 sähe dann nicht „34 ro
 nichts. Vorbild in jeder Zeile: `supabase/tests/150_rpc_bestand_korrigieren.sql:64-67` und
 `:1236-1239`.
 
+**Was die Vorbereitung leisten muss — und woran sie scheitert.** Hier steht eine
+Anforderungsliste und kein fertiges Fixture: Der Aufbau hängt an Kennungen, Rollen und
+Zeitpunkten des Laufs, und hundert Zeilen ungetestetes SQL im Plan wären genau die Sorte
+Vorschrift, die der Preflight zweimal zurückgewiesen hat. **Der Umsetzer baut ihn selbst,
+prüft ihn und berichtet, was er gebaut hat.** Jeder Punkt unten benennt die Stelle, an der
+eine Zusicherung sonst wahr wird, ohne etwas zu belegen — das ist der stille Fehler, nicht
+der laute.
+
+**RULING R205 (Vorbereitung):** Das Original wird unter einem **anderen** Profil gebucht als
+dem, das storniert. *Kostet, wenn falsch:* DB-Fall 23 („`nutzer_id` ist der Stornierende,
+nicht der Kassierer") und DB-Fall 30 werden tautologisch, und Mutation (d) bleibt **grün** —
+eine Mutation, die nichts kaputt macht, weil beide Werte ohnehin dieselben sind. Der
+naheliegende Aufbau ist dabei der falsche: Wer das Original als Anna bucht und Anna danach
+zur Verwalterin befördert, wie `150_rpc_bestand_korrigieren.sql:271-272` es vormacht, hat
+`v_original.nutzer_id = v_profil_id`, und beide Zusicherungen sind wahr, gleichgültig was
+die Funktion einträgt. Zwei Wege stehen offen — das Original als Eigentümer mit Bernds
+Profil-`nutzer_id` unmittelbar einfügen (erlaubt: der Unveränderlichkeitstrigger weist nur
+`update`, `delete` und `truncate` ab), oder es über `kassieren` als Anna buchen und Bernd
+aktivieren und befördern, damit **er** storniert. Welchen, entscheidet der Umsetzer; die
+Bedingung ist allein, dass die beiden Profile verschieden sind. Mehr als zwei Konten gibt es
+nicht (`supabase/tests/README.md`, „Die Testkonten in dev"), und
+`20260903080000_unveraenderlichkeit.sql:96-101` verbietet `update` an `public.bon` auch dem
+Eigentümer: Der Aufbau muss beim ersten Mal sitzen.
+
+Was der Aufbau ausserdem tragen muss:
+
+- **Kennungen und Stammdaten** nach dem Vorbild `100_rpc_kassieren.sql:35-56` und `:78-82`:
+  eine temporäre `kennung`-Tabelle mit dem Bon-Präfix `88888888-8888-4888-8888-…`, eine
+  `profil`-Tabelle, Bezeichnungen mit `zzz-test-`, eine Kategorie und **zwei** Artikel mit
+  `einkaufspreis_cent` samt Preisen in der Standardliste
+  `44444444-4444-4444-8444-000000000001`. Zwei Artikel, weil `results_eq` in den DB-Fällen
+  25 und 28 eine Ordnung braucht — mit einer einzigen Zeile belegt ein Zeilenvergleich
+  nichts über die Sortierung.
+- **Ein Startbestand je Artikel**, über eine `korrektur`-Bewegung wie
+  `150_rpc_bestand_korrigieren.sql:106-121`. Ohne ihn hat DB-Fall 27 („Bestand wieder auf
+  dem Wert von vor dem Verkauf") gar keinen Wert, gegen den er vergleichen könnte.
+- **Zwei Original-Bons**, je mit Positionen und `verkauf`-Bewegungen: einer für den
+  Verwalter-Storno (DB-Fall 7), einer für den Admin-Storno (DB-Fall 8). Einer genügt nicht —
+  `bon_hoechstens_ein_storno` (`20260903030000_bon.sql:282-283`) lässt zu einem Original
+  keinen zweiten Gegenbon zu. Beide Summen sind **von Null verschieden**, sonst vergleicht
+  DB-Fall 20 eine Null gegen eine Null.
+- **Ein dritter, gewöhnlicher Bon** ohne Positionen und ohne Bestandsbewegung zu den
+  Testartikeln. Mutation (e) braucht ihn als Beleg-Ziel, das an keiner Tabellenbedingung
+  scheitert; DB-Fall 19 („ein fremder, gewöhnlicher Bon") kann ihn mitbenutzen. Ohne
+  Positionen ist er zulässig, weil `bon_vollstaendig` aufgeschoben ist und vor dem
+  `rollback` nie feuert.
+- **Die Lesefälle zur Bestandsbewegung (27, 28, 30) finden ihre Zeile über Artikel und
+  `typ`, nicht über den Beleg.** Sonst nimmt Mutation (e) sie mit, und DB-Fall 29 —
+  „ihr Beleg ist der Gegenbon" — isoliert nichts mehr. Führen beide Originale dieselben
+  Artikel, braucht das ein weiteres unterscheidendes Merkmal; welches, entscheidet der
+  Umsetzer und berichtet es.
+- **Die Bonnummern kommen aus `private.naechste_bonnummer(v_jahr)`** — als Eigentümer
+  aufrufbar, kein `grant` nötig — und **niemals frei gewählt**: `bon_nummer_je_jahr` gilt
+  gegen die echten Bons in dev. Gezogen werden sie **verschränkt**: Original A → Storno A →
+  Original B → Storno B. Wer erst beide Originale anlegt, bekommt A=n, B=n+1, Gegenbon
+  A=n+2 — und DB-Fall 21 („Original + 1") ist rot, ohne dass irgendetwas kaputt wäre.
+- **Alle Zeitpunkte relativ zu `now()`, ausnahmslos.** `bon_stornieren` zieht in Schritt 4
+  ein Sieben-Tage-Fenster gegen `now()`; ein absoluter Zeitstempel lässt die Datei sieben
+  Tage nach dem Schreiben schlagartig scheitern. `supabase/tests/README.md`
+  („Zeitangaben in Testdaten") macht daraus eine harte Regel. Also
+  `now() - interval '2 hours'` für `kassiert_am` des Originals, `now()` für den Regelstorno,
+  `now() + interval '10 minutes'` für DB-Fall 13, `now() - interval '8 days'` für DB-Fall 14.
+- **Typisierte NULLs in den DB-Fällen 9 bis 12:** `null::uuid`, `null::boolean`,
+  `null::timestamptz`. Ein untypisiertes NULL ist die Vorlage für 42725, sobald je eine
+  zweite Überladung entsteht — im Projekt schon einmal repariert (Commit `523100c`,
+  „type the NULL argument in the mode test").
+- **DB-Fall 5 ist der gesperrte Verwalter, nicht „kein Profil".** Der Seed kennt kein Konto
+  ohne Profil. Gemeint ist
+  `update public.nutzer_profil set rolle = 'verwalter', aktiv = false where auth_user_id = …`
+  gegen `bernd.gesperrt@example.org` — wörtlich `150_rpc_bestand_korrigieren.sql:233-234`.
+  **Beide Hälften sind nötig:** ohne `rolle = 'verwalter'` unterscheidet der Fall SK001 nicht
+  von SK002 und belegt den zweistufigen Guard nicht; die Begründung steht ausführlich in
+  `150:206-231`. Wird Bernd danach als stornierendes Profil gebraucht (R205), steht dieser
+  Fall **vor** seiner Aktivierung.
+- **Die Rollenbeförderung Annas kommt zweimal.** DB-Fall 6 (`benutzer` → SK002) steht
+  **vor** dem `update … set rolle = 'verwalter'`, DB-Fall 8 braucht danach ein zweites
+  `update … set rolle = 'admin'`. Vorbild: `150:271-272` und `150:1202`.
+- **DB-Fall 34 braucht einen eigenen `DO`-Block, aber keine Rollensimulation.**
+  `private.verweigere_aenderung()` weist `update` auch dem Eigentümer ab
+  (`20260903080000_unveraenderlichkeit.sql:95-98`, Funktionskommentar `:105-110`). Der Block
+  steht da, damit der geworfene SK090 nicht die Transaktion der ganzen Datei abbricht.
+- **`has_function` nennt die Argumenttypen in der kanonischen Schreibweise:**
+  `'timestamp with time zone'`, nicht `'timestamptz'` — so steht es geprüft in
+  `100_rpc_kassieren.sql:92-94`.
+
+**RULING R206 (Katalogfälle):** Die DB-Fälle 3 und 4 werden mit `function_privs_are`
+geschrieben, **nicht** mit `has_function_privilege` im Hausstil von
+`100_rpc_kassieren.sql:107-115`. *Kostet, wenn falsch:* `has_function_privilege` wirft gegen
+eine **noch nicht existierende** Funktion 42883; roh abgesetzt reisst das die Transaktion der
+ganzen Datei ab, und Schritt 4 sähe nicht „34 rot", sondern
+`FEHLER: keine einzige Zusicherung gelesen` (`scripts/db-test.mjs:118-127`). Der rote Lauf,
+auf dem diese Aufgabe steht, wäre verloren — und zwar an der einen Stelle, an der ein
+Umsetzer, der brav dem Hausstil folgt, es am wenigsten erwartet. pgTAP fängt die fehlende
+Funktion in `function_privs_are` ab und liefert ein sauberes `not ok`. DB-Fall 2 ist davon
+unberührt: Die `pg_proc`-Abfrage aus `100:96-99` liefert bei fehlender Funktion NULL und
+damit ebenfalls ein sauberes `not ok`; die Tabelle bleibt trotzdem bei `is_definer`, weil es
+dieselbe Aussage kürzer sagt.
+
 **RULING R196 (Form der Zusicherungen):** Jeder rollengebundene Aufruf von
 `bon_stornieren` steht in einem `DO`-Block mit `exception`-Zweig, der seinen `sqlstate` in
-eine temporäre **Befund-Tabelle mit `grant`** schreibt; die Zusicherung folgt danach —
+eine temporäre **Übergabetabelle** schreibt; die Zusicherung folgt danach —
 ausserhalb der Rolle — als `is(...)` gegen den erwarteten SK-Code. **Kein `throws_ok`, kein
 `lives_ok`.** *Kostet, wenn falsch:* Diese Fälle brauchen `set local role authenticated`,
 und unter dieser Rolle scheitert ein `insert into tap` mit 42501 — `tap` gehört der
@@ -722,6 +821,15 @@ grant insert, select on ergebnis to authenticated;
 create temporary table befund (schluessel text primary key, wert text);
 grant insert, select on befund to authenticated;
 ```
+
+**Zwingend ist der `grant` für `ergebnis`, nicht für `befund`.** Der `insert into befund`
+steht in jedem Block **nach** `reset role` und liefe auch ohne ihn; `ergebnis` dagegen
+bekommt sein Antwortobjekt *innerhalb* der Rolle geschrieben
+(`150_rpc_bestand_korrigieren.sql:292`), und dort greift 42501 auf `pg_temp`. `befund`
+bekommt den Grant aus Gleichform mit — beide Zeilen stehen wörtlich so in `150:126-130`. Wer
+die Begründung umgekehrt liest und `ergebnis` den Grant nimmt, weil er ja auch erst nach
+`reset role` schreiben könne, hat den Rückgabewert der Funktion nicht mehr und mit ihm die
+Lesefälle 20 bis 33 verloren.
 
 Und die Form eines Falles, ebenfalls wörtlich (`:175-199`):
 
@@ -762,7 +870,7 @@ Die Fälle, mit ihrer Zahl — **34 Zusicherungen**, je Tabellenzeile **genau ei
 | 2 | Sie ist `security definer` | `is_definer` |
 | 3 | `anon` hat kein `execute` | `function_privs_are` |
 | 4 | `authenticated` hat `execute` | `function_privs_are` |
-| 5 | Kein Profil → SK001 | DO-Block → `is` gegen `'SK001'` |
+| 5 | Der **gesperrte Verwalter** → SK001 | DO-Block → `is` gegen `'SK001'` |
 | 6 | Rolle `benutzer` → SK002 | DO-Block → `is` gegen `'SK002'` |
 | 7 | Rolle `verwalter` kommt durch | DO-Block → `is` gegen `'kein Fehler'` |
 | 8 | Rolle `admin` kommt durch | DO-Block → `is` gegen `'kein Fehler'` |
@@ -1215,26 +1323,142 @@ npm run db:abgleich
 
 Erwartet: keine Abweichung zwischen Migrationen und dem Stand in dev.
 
+- [ ] **Schritt 9a: Beweisen, dass eine Änderung ankommt.**
+
+Die Schleife in Schritt 10 steht und fällt mit einer Frage, die sonst niemand stellt:
+Erreicht eine geänderte Migration dev überhaupt? **Über `npm run db:push` tut sie es nicht.**
+Sobald `20260908010000` in Schritt 7 angewandt wurde, steht die Version in
+`supabase_migrations.schema_migrations`, und ein zweites `db push` überspringt die Datei und
+meldet „up to date". Jede Mutation liefe dann gegen den unveränderten Stand und wäre
+**grün** — und wer das nicht bemerkt, berichtet acht Mutationen ohne einen einzigen roten
+Lauf, oder deutet die Grünfärbung als fehlende Zusicherung und baut Tests um, die in Ordnung
+sind.
+
+**RULING R207 (Mutationsschleife):** Die Mutationen dieser Aufgabe gehen über
+`scripts/db-query.mjs` nach dev, nicht über `npm run db:push`, und **vor** der ersten
+Mutation steht ein Nachweis, dass eine Änderung ankommt. *Kostet, wenn falsch:* Acht
+Mutationen, acht grüne Läufe, kein einziger Beleg — und ein Bericht, der acht bestandene
+Prüfungen behauptet, die nie stattgefunden haben. Der Runbook-Weg
+(`docs/runbook.md:126-152`: Objekte droppen,
+`delete from supabase_migrations.schema_migrations where version = '…';`, neu schieben)
+führt zum selben Ziel und ist für eine Migration mit Tabellen-DDL der richtige; hier ist er
+drei Schritte länger, ohne etwas zu leisten, was der unmittelbare Aufruf nicht leistet.
+
+Zulässig ist der unmittelbare Aufruf, weil diese Migration ausschliesslich
+`create or replace function` enthält — kein DDL an Tabellen, Typen oder Triggern. Er nimmt
+denselben `db query --linked --file`-Weg wie die Testläufer und ersetzt die Funktion ohne
+Rücksicht auf die Migrationshistorie. Den Token holt er sich selbst aus `token()`
+(`scripts/db-query.mjs:46-54`) und legt ihn in die Umgebung des Kindprozesses; er steht in
+**keiner** Kommandozeile und in keiner Ausgabe:
+
+```bash
+node --input-type=module -e "
+import { frageAb } from './scripts/db-query.mjs'
+const { fehler } = frageAb('supabase/migrations/20260908010000_rpc_bon_stornieren.sql')
+console.log(fehler ?? 'angewandt')
+"
+```
+
+Erwartet: `angewandt`. Kommt stattdessen eine Meldung, ist sie der Befund — melde sie
+wörtlich und umgehe sie nicht.
+
+Der Nachweis selbst, in dieser Reihenfolge:
+
+1. Eine harmlose Mutation setzen: in **Schritt 2** der Migration `errcode = 'SK014'` →
+   `errcode = 'SK099'`.
+2. Die Datei mit dem Aufruf oben ausführen.
+3. `npm run test:db 2>&1 | tail -20`.
+4. Erwartet: **die DB-Fälle 9 bis 11 sind rot** (`have: SK099 / want: SK014`). Die DB-Fälle
+   18 und 19 bleiben grün — ihr SK014 kommt aus Schritt 3 und ist nicht mitmutiert. Genau
+   diese Trennung macht den Nachweis scharf: Ein Lauf, in dem sich gar nichts ändert, sieht
+   anders aus als einer, in dem sich das Falsche ändert.
+5. Zurücknehmen, erneut ausführen, `npm run test:db` — wieder **812** grün.
+
+**Werden die Fälle 9 bis 11 nicht rot, halt an und melde es.** Dann kam die Änderung nicht
+an, und die ganze Schleife wäre wertlos: Acht grüne Läufe sähen aus wie acht bestandene
+Prüfungen.
+
 - [ ] **Schritt 10: Mutationen messen.**
 
-Je Mutation die Migration ändern, `npm run db:push` **und** `npm run test:db` fahren, die
-rote Zahl notieren, **zurücknehmen und erneut schieben**. Erst einchecken, dann mutieren
-(R163).
+Je Mutation die Migration ändern, sie mit dem Aufruf aus Schritt 9a nach dev bringen,
+`npm run test:db` fahren, die rote Zahl **und den Namen des roten Falls** notieren, dann
+**zurücknehmen und erneut ausführen**. Erst einchecken, dann mutieren (R163).
+
+**RULING R208 (ehrliche Spalte):** „Erwartet rot" nennt, was der Lauf **tatsächlich** rot
+färbt, samt Kaskade — und wo eine Mutation ihren Fall nicht isoliert, sagt die Spalte es und
+der Absatz darunter begründet es. Eine Mutation, die gar nichts rot macht, steht nicht in
+der Tabelle. *Kostet, wenn falsch:* Der Rahmen dieses Plans setzt fest, dass eine Mutation
+aus dem falschen Grund nichts belegt (R160). Eine Spalte, die „DB-Fall 28" sagt, während in
+Wahrheit die halbe Datei an einer Tabellenbedingung umfällt, macht aus dieser Regel eine
+Behauptung: Der Umsetzer sieht rot, hakt ab, und die Zusicherung, um die es ging, ist nie
+geprüft worden.
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
 | a | in Schritt 3 die Zusatzprüfung `storniert_bon_id is distinct from p_bon_id` entfernen | DB-Fälle 18 und 19 |
 | b | in Schritt 10 `- v_pos.menge` → `v_pos.menge` bei der **Position** | DB-Fall 25 |
-| c | in Schritt 10 `v_pos.menge` → `- v_pos.menge` bei der **Bewegung** | DB-Fälle 27 und 28 |
-| d | in Schritt 10 `v_profil_id` → `v_original.nutzer_id` bei der Bewegung | DB-Fall 30 |
-| e | in Schritt 9 `p_gegenbon_id` → `p_bon_id` als Beleg der Bewegung | DB-Fall 29 |
+| c | in Schritt 10 `v_pos.menge` → `- v_pos.menge` bei der **Bewegung** | DB-Fälle 7 **und** 8, dazu alles, was auf einer Gegenbon-Zeile liest (20 bis 34) — nicht 27/28 allein; isoliert nichts, siehe unten |
+| d | in Schritt 10 `v_profil_id` → `v_original.nutzer_id` bei der Bewegung | DB-Fall 30 (trägt nur unter R205) |
+| e | in Schritt 10 den Beleg der Bewegung von `p_gegenbon_id` auf den **dritten, unbeteiligten Bon** setzen (dessen Kennung literal) | DB-Fall 29 |
 | f | den NULL-Ast in Schritt 4 entfernen | DB-Fall 12 |
-| g | `v_rolle < 'verwalter'` → `v_rolle < 'admin'` | DB-Fall 7 |
-| h | in Schritt 7 den `id`-Vergleich entfernen (immer SK018) | DB-Fall 31 |
-| i | `- v_original.summe_cent` → `v_original.summe_cent` | DB-Fall 20 |
+| g | `v_rolle < 'verwalter'` → `v_rolle < 'admin'` | DB-Fall 7 **und** alles, was unter der Verwalterin läuft; **DB-Fall 8 bleibt grün** — dieser Unterschied ist die Aussage |
+| i | in **Schritt 9**, im `insert`: `- v_original.summe_cent` → `- v_original.summe_cent - 1` (**nicht** die gleichlautende Zeile in Schritt 11) | DB-Fall 20 |
 
-Neun Mutationen, neun rote Läufe. **Nach jeder Mutation die Migration zurücknehmen und
-`db:push` erneut fahren**, sonst arbeitet die nächste Mutation auf einem kaputten Stand.
+**Acht** Mutationen, acht rote Läufe. Nach jeder die Migration zurücknehmen und erneut
+ausführen, sonst arbeitet die nächste auf einem kaputten Stand. Nach der letzten steht die
+unmutierte Fassung in dev, und der Abgleich aus Schritt 9 läuft ein zweites Mal. Er ist
+dabei kein Netz: `db:abgleich` vergleicht **Namen, nicht Definitionen**
+(`scripts/db-abgleich.mjs:15-19`) und sähe eine liegengebliebene Mutation gar nicht. Der
+Grund, warum sie trotzdem verschwinden muss, ist Aufgabe 3 — sie prüft die Antwortform in
+ihrem Schritt 1 gegen die **tatsächlich gebaute** Funktion in dev („Warum 3 nach 2 kommt").
+Was hier stehen bleibt, misst sie dort.
+
+**Warum es keine Mutation am `id`-Vergleich in Schritt 7 gibt.** Nahe läge sie: den Vergleich
+entfernen, damit immer SK018 fliegt, und DB-Fall 31 rot sehen. Sie macht aber **nichts** rot.
+DB-Fall 31 („Zweiter Aufruf, gleiche Kennung") erreicht Schritt 7 nie — Schritt 3 liest
+`public.bon` nach `p_gegenbon_id`, findet die eigene Zeile in derselben Transaktion und kehrt
+mit `bereits_gebucht = true` zurück. Schritt 7 wird nur erreicht, wenn zu `p_gegenbon_id`
+**kein** Bon existiert; dann kann `v_gegenbon.id = p_gegenbon_id` nie wahr sein. Der Zweig
+ist einsitzig unerreichbar, und der Entwurf sagt das selbst: „Was pgTAP nicht belegen kann",
+Punkt 3, der vierte Rückgabeweg
+(`docs/superpowers/specs/2026-09-08-etappe-6-storno-design.md:509-519`). Belegt wird er
+nicht hier, sondern in der Handabnahme mit **Abnahmekriterium C** — zwei Verwalter, zwei
+Geräte, derselbe Bon (`…-design.md:43-46`). Deshalb steht er nicht als neunte Mutation da
+und auch nicht als Notiz „hier vermerken, nicht messen": Eine Mutation, die niemand misst,
+ist keine.
+
+**Mutation (c) isoliert DB-Fall 28 nicht, und das lässt sich nicht ändern.** Eine negative
+Menge bei `typ = 'storno'` verletzt `bestand_bewegung_richtung`
+(`20260903070000_bestand.sql:83-93`) — ein gewöhnlicher `check` und damit **sofort**
+wirksam. Der Aufruf scheitert mit 23514, der `DO`-Block fängt es, `code` wird `'23514'` —
+und weil **beide** Stornos durch dieselbe Schleife laufen, fallen die DB-Fälle 7 und 8 und
+mit ihnen jede Zusicherung, die danach eine Gegenbon-Zeile sucht und keine findet. Fall 28
+belegt nichts mehr über das Vorzeichen. Eine isolierende Fassung gibt es nicht, solange
+`bestand_bewegung_richtung` steht: Jede verdrehte Richtung fällt vorher an der Bedingung. Die
+Mutation bleibt trotzdem stehen — sie belegt, dass die Richtung überhaupt geprüft wird, nur
+eben von der Datenbank und nicht von Fall 28. Für **(g)** gilt dasselbe Muster aus einem
+anderen Grund: Sie weist die Verwalterin ab, und damit fällt jeder Fall, der unter ihrer
+Rolle läuft — auch die Fehlerfälle 9 bis 19, die nun SK002 statt ihres eigenen Codes sehen.
+**DB-Fall 8 bleibt grün**, und genau dieser Unterschied trennt sie von einer Mutation, die
+den Guard ganz entfernte.
+
+**Die genaue Menge der roten Fälle bei (c) und (g) hängt an der Vorbereitung** — daran, unter
+welcher Rolle sie die Fälle 9 bis 19 aufruft und aus welcher der beiden Buchungen die
+Lesefälle ihre Zeilen holen. Der Umsetzer berichtet die **gemessene** Menge, nicht die hier
+vermutete; verlangt ist von diesen beiden Mutationen nur, dass der genannte Fall rot wird
+und dass niemand den Rest für einen Beleg hält.
+
+**Die Mutationen (e) und (i) weichen den Tabellenbedingungen aus.** Die naheliegenden
+Fassungen werden zwar rot, aber aus dem falschen Grund (R160): Ein Beleg auf `p_bon_id`
+verletzt `bestand_bewegung_je_bon_und_artikel` (`20260903070000_bestand.sql:108-109`,
+23505), weil das Original für denselben Artikel schon eine `verkauf`-Bewegung trägt; eine
+positive Summe an einer Zeile mit `storniert_bon_id` verletzt `bon_storno_richtung`
+(`20260903030000_bon.sql:266-269`, 23514). Beide sind sofort wirksam, reissen die ganze
+Buchung mit und belegen nichts von dem, was in der Spalte steht. Die gewählten Fassungen
+berühren keine Bedingung: Der dritte Bon trägt zu diesen Artikeln keine Bewegung, und
+`- v_original.summe_cent - 1` bleibt negativ. Bei (i) entscheidet zudem die **Stelle**: Das
+gleichlautende `- v_original.summe_cent` in Schritt 11 baut nur die Antwort, und DB-Fall 20
+liest `public.bon` — dort mutiert bliebe er grün.
 
 **Mutation (b) trägt DB-Fall 25 allein.** `bon_vollstaendig` und
 `bon_position_summe_stimmt` sind `deferrable initially deferred`
@@ -1257,8 +1481,11 @@ git commit -m "feat(db): add public.bon_stornieren and repair the SK021 quote"
 **Abnahme:**
 
 - `npm run test:db` → **812** grün (vorher 778 grün + 34 rot). Beide Zahlen im Bericht.
-- Neun Mutationen, jede mit roter Zahl und dem Namen des roten Falls.
-- `npm run db:abgleich` ohne Abweichung.
+- Der Nachweis aus Schritt 9a: die DB-Fälle 9 bis 11 rot, danach wieder 812 grün.
+- **Acht** Mutationen, jede mit roter Zahl und dem Namen des roten Falls; bei (c) und (g)
+  samt der Kaskade, die die Spalte nennt.
+- `npm run db:abgleich` ohne Abweichung — nach Schritt 9 und noch einmal, nachdem die letzte
+  Mutation zurückgenommen ist.
 - `grep -c 'raise exception' supabase/migrations/20260908010000_rpc_bon_stornieren.sql` →
   **14**, und die Rechnung geht so auf: **12** in `bon_stornieren` (SK001, SK002,
   SK014 ×3, SK030 ×3, SK019 ×2, SK018, SK017) **+ 2** im wörtlich übernommenen
@@ -3568,6 +3795,26 @@ Dateizahl **48** und die pgTAP-Zahl **812** bleiben.
 | 21 | 9, Abnahme | `grep -c "=== '"` sollte belegen, dass nur gegen `.code` verglichen wird — die Formel zählt auch `.klasse` und Statuswerte mit. | Der eigentliche Nachweis ist jetzt `grep -c '\.message ===\|message\.includes'` → **0**; die andere Zeile listet die Vergleiche nur zum Ansehen. |
 | 22 | 10, Schritt 5 (Entwurf:891) | „R148 c, Vorbild `Kasse.tsx:749-754`" — dort steht die Zuweisung von `alertInhalt`, nicht die Region. | Als Korrektur am **Entwurf** eingetragen: `src/pages/Kasse.tsx:899-912`. |
 | 23 | quer durch den Plan | Drei getrennte Nummernräume mit einem „Fall 1"; „Fall 4" bedeutete je nach Aufgabe drei verschiedene Dinge. Aufgabe 12 Schritt 4 lässt drei Prüfer gleichzeitig darauf los. | Neues **R198**: **DB-Fall**, **Daten-Fall**, **UI-Fall** vor jeder Nummer, im ganzen Plantext. Nicht umnummeriert; nachgetragene Fälle tragen einen Buchstaben (16a, 46a). |
+
+### Zweite Runde: Aufgabe 2 gegen den Datenbank-Planreview
+
+Unmittelbar vor dem Bau von Aufgabe 2 hat ein Prüfer ihren Text gegen die Datenbank und die
+fünfzehn bestehenden Testdateien gehalten
+(`.superpowers/sdd/2026-09-08-etappe-6-storno/planreview-db.md`). Migration,
+SK021-Reparatur, Testskelett, DO-Block-Muster, die Zahl **34** und beide Abnahme-Greps sind
+dabei bestätigt worden und unangetastet geblieben; sechs Stellen sind nachgezogen. Zwei
+davon hätten die Aufgabe **still** scheitern lassen — Mutationen, die grün bleiben, obwohl
+sie etwas kaputt machen. Eine Zahl ist gefallen: **acht statt neun Mutationen** (B4). Neu
+sind **R205** bis **R208**; 812, 34 und 854 bleiben.
+
+| # | Aufgabe | Was falsch war | Was jetzt dasteht |
+| --- | --- | --- | --- |
+| B1 | 2, Schritt 10 | Die Schleife schrieb `npm run db:push` vor. Nach Schritt 7 steht `20260908010000` in `supabase_migrations.schema_migrations`; ein zweites Push überspringt die Datei mit „up to date", und **jede** Mutation liefe gegen den unveränderten Stand — neun grüne Läufe, die nichts belegen. | Neuer **Schritt 9a** „Beweisen, dass eine Änderung ankommt": die Migration über `scripts/db-query.mjs` unmittelbar ausführen (Token aus `token()`, nie in der Kommandozeile), eine harmlose Mutation `SK014` → `SK099` setzen, und die DB-Fälle 9 bis 11 **müssen** rot werden — sonst Halt und Meldung. Neues **R207**. |
+| B2 | 2, Schritt 3 | Die Vorbereitung der Testdatei war eine Auslassung (`-- … Kennungen, Profile, Ausgangsdaten …`). Mehrere naheliegende Aufbauten machen einzelne Zusicherungen tautologisch: Bucht dasselbe Profil das Original, das storniert, sind DB-Fall 23 und 30 wahr, gleich was die Funktion einträgt, und Mutation (d) bleibt grün. | Eine **Anforderungsliste mit ihren Zwängen**, kein Fixture-SQL: fremdes Profil (neues **R205**), verschränkte Bonnummern aus `naechste_bonnummer`, zwei Originale plus ein dritter unbeteiligter Bon, Startbestand je Artikel, Zeitpunkte relativ zu `now()`, typisierte NULLs, DB-Fall 5 als **gesperrter Verwalter**, Rollenbeförderung zweimal. Gebaut und berichtet wird die Vorbereitung vom Umsetzer. |
+| B3 | 2, Schritt 10 (c), (e), (g), (i) | Vier Mutationen wurden aus dem falschen Grund rot (R160): (c) und (i) fielen an sofortigen `check`-Bedingungen, (e) am eindeutigen Index `bestand_bewegung_je_bon_und_artikel`, (g) nahm mehr mit, als die Spalte nannte. Der genannte Fall belegte danach nichts. | Neues **R208**: Die Spalte nennt die Kaskade. (e) belegt jetzt auf einen dritten, unbeteiligten Bon, (i) auf `- v_original.summe_cent - 1` und ausdrücklich **in Schritt 9** — beide isolieren damit ihren Fall. (c) und (g) bleiben mit der Begründung, warum sie nicht isolieren. |
+| B4 | 2, Schritt 10 (h) | Mutation (h) („in Schritt 7 den `id`-Vergleich entfernen") machte **nichts** rot: DB-Fall 31 kehrt schon in Schritt 3 mit `bereits_gebucht = true` zurück und erreicht Schritt 7 nie. Die Abnahme verlangte trotzdem neun rote Läufe. | (h) ist **gestrichen**; acht Mutationen, und Schritt 10 wie die Abnahme sagen acht. Ein Absatz an ihrer Stelle begründet es mit dem Entwurf („Was pgTAP nicht belegen kann", Punkt 3) und verweist für den Beleg auf **Abnahmekriterium C** in der Handabnahme. |
+| B5 | 2, Schritt 10 (e) | Die Mutation nannte „Schritt 9"; der Beleg der Bestandsbewegung steht in **Schritt 10**. Wer dem Verweis folgte, mutierte die falsche Zeile. | „in Schritt 10", wie bei (b), (c) und (d). |
+| B6 | 2, R196 | R196 begründete den `grant` an der **Befund**-Tabelle. Dorthin wird erst nach `reset role` geschrieben; zwingend ist er für `ergebnis`, weil der Aufruf sein Ergebnis *innerhalb* der Rolle ablegt. Wer die Begründung ernst nimmt, nimmt `ergebnis` den Grant und verliert den Rückgabewert. | R196 sagt „temporäre **Übergabetabelle**"; ein Absatz unter den beiden `create temporary table` nennt `ergebnis` als den zwingenden Fall (`150:292`) und `befund` als den aus Gleichform. |
 
 ---
 
