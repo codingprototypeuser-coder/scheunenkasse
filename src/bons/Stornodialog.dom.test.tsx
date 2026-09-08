@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import { Stornodialog } from './Stornodialog'
 import type { Bonposition, Bonzeile, Stornovorgang } from './typen'
@@ -217,6 +217,27 @@ describe('Stornodialog', () => {
     expect(screen.getByText(OHNE_ANTWORT_SATZ)).toBeDefined()
   })
 
+  it('sagt den Kasten „Keine Antwort vom Server" an (Endabnahme F1)', () => {
+    // WARUM DIESER FALL: Der Kasten steht im MODALEN Dialog, und die beiden
+    // benannten Live-Regionen der Seite (Bons.tsx:514-520) liegen ausserhalb
+    // davon — solange der Dialog offen ist, sind sie inert. Traegt der Kasten
+    // selbst keine Rolle, erscheint er am Screenreader stumm, und Weg 2 endet
+    // im Schweigen: genau das stille Scheitern, das CLAUDE.md verbietet.
+    //
+    // Die Hausregel „Kaesten DARIN tragen dringend={false}" (R148 c) gilt fuer
+    // Kaesten IN einer benannten Live-Region, wo ein zweites role="alert" die
+    // Ansage doppelte. Hier steht keine daneben; die Voraussetzung der Regel
+    // gilt also nicht, und ihr Schluss auch nicht. Das Vorbild im eigenen Haus
+    // ist src/kasse/Bezahlen.tsx:238 — derselbe Fall, dort ohne `dringend`.
+    baue({ versuch: { status: 'ohneAntwort', bargeldZurueck: true, satz: 'ungenutzt' } })
+
+    // Die Ueberschrift IM Kasten und nicht bloss „irgendein alert": Sonst
+    // bliebe der Fall gruen, wenn die Rolle an einem beliebigen anderen
+    // Element haengt.
+    const kasten = screen.getByRole('alert')
+    expect(within(kasten).getByRole('heading', { name: 'Keine Antwort vom Server' })).toBeDefined()
+  })
+
   it('ruft beim Klick auf „Storno erneut senden" beiErneutSenden', () => {
     // UI-Fall 29.
     const { beiErneutSenden } = baue({
@@ -236,5 +257,16 @@ describe('Stornodialog', () => {
     // als <h2> — beide bleiben eindeutig ueber die Rolle "heading".
     expect(screen.getByRole('heading', { name: 'Storno abgelehnt' })).toBeDefined()
     expect(screen.getByText(SERVER_SATZ)).toBeDefined()
+  })
+
+  it('sagt den Kasten „Storno abgelehnt" an (Endabnahme F1)', () => {
+    // Weg 4, dieselbe Begruendung wie beim Kasten zu Weg 2. Hier wiegt sie
+    // schwerer: Auf diesem Weg bleibt der Fokus auf dem eben getippten
+    // Ja-Knopf stehen, es gibt also ausser der Ansage KEIN Signal, dass
+    // ueberhaupt etwas geschehen ist.
+    baue({ versuch: { status: 'abgelehnt', satz: 'Der Storno wurde vom Server abgelehnt.' } })
+
+    const kasten = screen.getByRole('alert')
+    expect(within(kasten).getByRole('heading', { name: 'Storno abgelehnt' })).toBeDefined()
   })
 })

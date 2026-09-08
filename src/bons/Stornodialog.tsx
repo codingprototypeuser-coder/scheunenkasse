@@ -62,14 +62,23 @@ export function Stornodialog({
           Summe <Betrag cent={bon.summeCent} />
         </p>
 
+        {/* BEIDE KAESTEN LASSEN `dringend` AUF SEINER VORGABE (Endabnahme F1).
+            Die Hausregel „Kaesten DARIN tragen dringend={false}" (R148 c) gilt
+            fuer Kaesten IN einer benannten Live-Region — dort doppelte ein
+            zweites role="alert" die Ansage. Hier steht keine daneben: Die zwei
+            Regionen der Seite (Bons.tsx:514-520) liegen ausserhalb des modalen
+            Dialogs und sind inert, solange er offen ist. Mit dringend={false}
+            und ohne `hoeflich` bekaeme der Kasten GAR KEINE Rolle, und Weg 2
+            wie Weg 4 endeten am Screenreader im Schweigen. Derselbe Fall,
+            dieselbe Antwort: src/kasse/Bezahlen.tsx:208,238. */}
         {versuch.status === 'ohneAntwort' && (
-          <Hinweis art="fehler" dringend={false} titel={OHNE_ANTWORT_TITEL}>
+          <Hinweis art="fehler" titel={OHNE_ANTWORT_TITEL}>
             <p>{OHNE_ANTWORT_SATZ}</p>
           </Hinweis>
         )}
 
         {versuch.status === 'abgelehnt' && (
-          <Hinweis art="fehler" dringend={false} titel={ABGELEHNT_TITEL}>
+          <Hinweis art="fehler" titel={ABGELEHNT_TITEL}>
             {/* Der Serversatz UNVERAENDERT (Ruling R25). */}
             <p>{versuch.satz}</p>
           </Hinweis>
