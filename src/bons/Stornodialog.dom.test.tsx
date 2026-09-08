@@ -1,0 +1,208 @@
+import type { ComponentProps } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+
+import { Stornodialog } from './Stornodialog'
+import type { Bonposition, Bonzeile, Stornovorgang } from './typen'
+import { artikelZelle } from './zeilenzustand'
+import { OHNE_ANTWORT_SATZ, STORNIEREN } from './saetze'
+
+/**
+ * Geprueft wird der Baustein, nicht die Seite: `vorgang` und `versuch`
+ * kommen als Props herein, jede Entscheidung geht ueber `beiBestaetigen`,
+ * `beiErneutSenden` oder `beiSchliessen` hinaus (Aufgabe 1/6).
+ *
+ * `baue` ist der Aufbauhelfer der Datei: Vorgabe genau EIN offener Bon mit
+ * `summeCent: 650` — auf ihm baut der Ja-Knopfname aus Ruling R185 auf
+ * ("Ja, 6,50 € zurückgegeben"), und UI-Fall 26a trifft ihn deshalb ohne
+ * eigenen Aufbau (Brief, Schritt 1).
+ */
+const POSITION: Bonposition = {
+  artikelId: 'artikel-pils',
+  menge: 2,
+  einzelpreisCent: 325,
+  artikelBezeichnung: 'Pils',
+  artikelGroesse: '0,5 l',
+}
+
+function bonzeile(ueberschreibungen: Partial<Bonzeile> = {}): Bonzeile {
+  return {
+    id: 'bon-47',
+    nummer: 47,
+    jahr: 2026,
+    summeCent: 650,
+    kassiertAm: '2026-09-08T19:42:00.000Z',
+    storniertBonId: null,
+    bargeldZurueck: null,
+    nachtraeglich: false,
+    positionen: [POSITION],
+    ...ueberschreibungen,
+  }
+}
+
+const BON_47 = bonzeile()
+
+const VORGANG: Stornovorgang = { bon: BON_47, gegenbonId: 'gegenbon-1' }
+
+// Regex und nicht Literal (Ruling R185): Intl setzt vor das Eurozeichen ein
+// geschuetztes Leerzeichen, das die Namensberechnung stehen laesst.
+const JA_KNOPF_NAME = /^Ja,\s6,50\s€\szurückgegeben$/
+const NEIN_KNOPF_NAME = 'Nein, es lag nie Geld dafür im Kasten'
+
+function baue(ueberschreibungen: Partial<ComponentProps<typeof Stornodialog>> = {}) {
+  const beiBestaetigen = vi.fn()
+  const beiErneutSenden = vi.fn()
+  const beiSchliessen = vi.fn()
+  const props: ComponentProps<typeof Stornodialog> = {
+    vorgang: VORGANG,
+    versuch: { status: 'ruht' },
+    beiBestaetigen,
+    beiErneutSenden,
+    beiSchliessen,
+    ...ueberschreibungen,
+  }
+  const ergebnis = render(<Stornodialog {...props} />)
+  return { ...ergebnis, beiBestaetigen, beiErneutSenden, beiSchliessen }
+}
+
+describe('Stornodialog', () => {
+  it('rendert nichts, wenn vorgang null ist', () => {
+    // UI-Fall 17.
+    const { container } = baue({ vorgang: null })
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('zeigt den Titel „Bon stornieren?"', () => {
+    // UI-Fall 18.
+    baue()
+    expect(screen.getByText('Bon stornieren?')).toBeDefined()
+  })
+
+  it('zeigt Nummer, Positionen und Summe des Bons', () => {
+    // UI-Fall 19 — drei eigene Zusicherungen, weil jedes Detail fuer sich
+    // herausgerechnet werden koennte. Die Summe wird ueber das Label „Summe"
+    // gesucht (wie Bezahlen.dom.test.tsx:110 es fuer „Rückgeld" tut): Der
+    // Absatz hat ZWEI Kinder, das Textstueck und den <Betrag>-<span>, und
+    // getByText() prueft standardmaessig nur die DIREKTEN Textknoten eines
+    // Elements — der Absatz liest sich dafuer als „Summe" allein. Ein
+    // ungebundenes Muster wie /6,50\s€/ traefe stattdessen auch den
+    // Ja-Knopf, der denselben Betrag ein zweites Mal zeigt (Ruling R185).
+    baue()
+    expect(screen.getByText('Bon 47/2026')).toBeDefined()
+    expect(screen.getByText(artikelZelle(BON_47.positionen))).toBeDefined()
+    expect(screen.getByText('Summe').textContent).toMatch(/^Summe\s6,50\s€$/)
+  })
+
+  it('zeigt die Frage „Ist das Geld zurückgegeben worden?"', () => {
+    // UI-Fall 20.
+    baue()
+    expect(screen.getByText('Ist das Geld zurückgegeben worden?')).toBeDefined()
+  })
+
+  it('trägt am Ja-Knopf den zusammengesetzten Namen', () => {
+    // UI-Fall 21 (Ruling R185) — Regex, nie Literal.
+    baue()
+    expect(screen.getByRole('button', { name: JA_KNOPF_NAME })).toBeDefined()
+  })
+
+  it('heisst der Nein-Knopf „Nein, es lag nie Geld dafür im Kasten"', () => {
+    // UI-Fall 22.
+    baue()
+    expect(screen.getByRole('button', { name: NEIN_KNOPF_NAME })).toBeDefined()
+  })
+
+  it('wählt keinen der beiden Knöpfe vor', () => {
+    // UI-Fall 23 — der Kern der Entscheidung „keine Vorauswahl". Geprüft
+    // wird das FEHLEN von aria-pressed, checked und einem dritten
+    // Bestätigen-Knopf — nur die Anwesenheit beider Knöpfe zu belegen liesse
+    // eine Vorauswahl durch.
+    baue()
+    const ja = screen.getByRole('button', { name: JA_KNOPF_NAME })
+    const nein = screen.getByRole('button', { name: NEIN_KNOPF_NAME })
+
+    expect(ja.hasAttribute('aria-pressed')).toBe(false)
+    expect(nein.hasAttribute('aria-pressed')).toBe(false)
+    expect(ja.hasAttribute('checked')).toBe(false)
+    expect(nein.hasAttribute('checked')).toBe(false)
+    expect(screen.queryByRole('button', { name: STORNIEREN })).toBeNull()
+  })
+
+  it('ruft beim Tipp auf Ja beiBestaetigen(true)', () => {
+    // UI-Fall 24 — der Tipp IST die Bestätigung.
+    const { beiBestaetigen } = baue()
+    fireEvent.click(screen.getByRole('button', { name: JA_KNOPF_NAME }))
+    expect(beiBestaetigen).toHaveBeenCalledWith(true)
+  })
+
+  it('ruft beim Tipp auf Nein beiBestaetigen(false)', () => {
+    // UI-Fall 25.
+    const { beiBestaetigen } = baue()
+    fireEvent.click(screen.getByRole('button', { name: NEIN_KNOPF_NAME }))
+    expect(beiBestaetigen).toHaveBeenCalledWith(false)
+  })
+
+  it('trägt in laeuft an beiden Knöpfen aria-busy und kein disabled', () => {
+    // UI-Fall 26.
+    baue({ versuch: { status: 'laeuft', bargeldZurueck: true } })
+    const ja = screen.getByRole('button', { name: JA_KNOPF_NAME })
+    const nein = screen.getByRole('button', { name: NEIN_KNOPF_NAME })
+
+    for (const knopf of [ja, nein]) {
+      expect(knopf.getAttribute('aria-busy')).toBe('true')
+      expect(knopf.hasAttribute('disabled')).toBe(false)
+    }
+  })
+
+  it('ruft beiBestaetigen NICHT ein zweites Mal, wenn Ja waehrend laeuft angetippt wird', () => {
+    // UI-Fall 26a (R213 im Dialog) — UI-Fall 26 prüft nur aria-busy und das
+    // Fehlen von disabled, und ein Knopf mit aria-busy bleibt anklickbar.
+    // Gemessen wird HIER die Wache `if (laeuft) return` — und zwar nur die
+    // am Ja-Knopf; die drei übrigen (Nein, Erneut senden, Zurück) bleiben
+    // ungemessen, damit kein Lauf aus dem falschen Grund rot wird (R160).
+    const { beiBestaetigen } = baue({ versuch: { status: 'laeuft', bargeldZurueck: true } })
+    fireEvent.click(screen.getByRole('button', { name: JA_KNOPF_NAME }))
+    expect(beiBestaetigen).not.toHaveBeenCalled()
+  })
+
+  it('ist in laeuft nicht schliessbar', () => {
+    // UI-Fall 27 — schliessbar={!laeuft}, wie Dialog.dom.test.tsx es für
+    // schliessbar={false} prüft: das Veto zeigt sich an defaultPrevented.
+    const { beiSchliessen, container } = baue({
+      versuch: { status: 'laeuft', bargeldZurueck: true },
+    })
+    const dialogElement = container.querySelector('dialog')
+    const ereignis = new Event('cancel', { cancelable: true })
+    dialogElement?.dispatchEvent(ereignis)
+
+    expect(ereignis.defaultPrevented).toBe(true)
+    expect(beiSchliessen).not.toHaveBeenCalled()
+  })
+
+  it('zeigt in ohneAntwort den Kasten „Keine Antwort vom Server" samt Satz', () => {
+    // UI-Fall 28.
+    baue({ versuch: { status: 'ohneAntwort', bargeldZurueck: true, satz: 'ungenutzt' } })
+    expect(screen.getByText('Keine Antwort vom Server')).toBeDefined()
+    expect(screen.getByText(OHNE_ANTWORT_SATZ)).toBeDefined()
+  })
+
+  it('ruft beim Klick auf „Storno erneut senden" beiErneutSenden', () => {
+    // UI-Fall 29.
+    const { beiErneutSenden } = baue({
+      versuch: { status: 'ohneAntwort', bargeldZurueck: true, satz: 'ungenutzt' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Storno erneut senden' }))
+    expect(beiErneutSenden).toHaveBeenCalled()
+  })
+
+  it('zeigt in abgelehnt den Kasten „Storno abgelehnt" mit dem Serversatz unverändert', () => {
+    // UI-Fall 30 (Ruling R25) — verzweigt wird über den Code, der Satz bleibt
+    // unverändert stehen.
+    const SERVER_SATZ = 'Der Bon wurde bereits von einer anderen Sitzung storniert.'
+    baue({ versuch: { status: 'abgelehnt', satz: SERVER_SATZ } })
+    // Ueberschrift statt getByText(Titel): Der Dialog traegt selbst einen
+    // <h2> „Bon stornieren?", und der Hinweiskasten seinen Titel ebenfalls
+    // als <h2> — beide bleiben eindeutig ueber die Rolle "heading".
+    expect(screen.getByRole('heading', { name: 'Storno abgelehnt' })).toBeDefined()
+    expect(screen.getByText(SERVER_SATZ)).toBeDefined()
+  })
+})
