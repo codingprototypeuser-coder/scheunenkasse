@@ -27,7 +27,7 @@ export const MAX_CENT = 2_147_483_647
  * Cent als Anzeige, z. B. 750 -> "7,50 €".
  *
  * Achtung fuer Tests und Playwright-Assertions: Intl setzt vor das
- * Waehrungssymbol ein SCHMALES GESCHUETZTES LEERZEICHEN (U+202F), kein normales
+ * Waehrungssymbol ein GESCHUETZTES LEERZEICHEN (U+00A0), kein normales
  * Leerzeichen. Ein Vergleich mit "7,50 €" schlaegt deshalb fehl, obwohl die
  * Ausgabe richtig aussieht. Immer mit \s vergleichen.
  */
