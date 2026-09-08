@@ -201,11 +201,19 @@ td:not(:last-child) {
     content: none;
   }
 
-  /* Die Handlungen stehen unten und fuellen die Karte. */
-  .kartenliste td:last-child {
+  /* Die Handlungen stehen unten rechts. AN `data-label` GEBUNDEN und nicht an
+     `:last-child`: Die Bestandstabelle hat gar keine Aktionsspalte, dort ist
+     die letzte Zelle „Mindestbestand“ — die bekam so als einzige Zeile eine
+     andere Ausrichtung als ihre Nachbarn. */
+  .kartenliste td[data-label='Aktionen'] {
     display: flex;
     justify-content: flex-end;
     padding-top: 0.25rem;
+  }
+
+  /* Der Knopf sagt selbst, was er tut. */
+  .kartenliste td[data-label='Aktionen']::before {
+    content: none;
   }
 }
 
