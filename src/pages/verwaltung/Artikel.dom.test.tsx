@@ -259,6 +259,22 @@ describe('Artikel — Liste', () => {
       'Aktionen',
     ])
     expect(screen.getByRole('table').getAttribute('role')).toBe('table')
+    // `kartenliste` ist der einzige Aufhaenger der Kartenansicht (index.css,
+    // unter 48rem). Faellt die Klasse weg, bleibt am Handy die Tabelle
+    // stehen — und niemand merkt es, weil jsdom kein Layout rechnet.
+    expect(screen.getByRole('table').classList.contains('kartenliste')).toBe(true)
+    // Und ohne data-label traegt in der Kartenansicht keine Zeile mehr ihren
+    // Namen: die Beschriftung kommt aus dem Attribut, nicht aus dem Kopf.
+    expect(screen.getAllByRole('cell').map((z) => z.getAttribute('data-label'))).toEqual([
+      'Bezeichnung',
+      'Größe',
+      'Kategorie',
+      'Verkaufspreis',
+      'Einstandspreis',
+      'Mindestbestand',
+      'Aktiv',
+      'Aktionen',
+    ])
   })
 
   it('zeigt Verkaufs- und Einstandspreis in ihren eigenen Spalten', async () => {

@@ -133,6 +133,82 @@ td:not(:last-child) {
   padding-right: 0.5rem;
 }
 
+/* KARTEN STATT TABELLE unterhalb von 48rem, der Grenze, ab der `md:` greift.
+   Acht Spalten brauchen 733 px; ein Handy hat nach dem p-4 der Shell 358 px.
+   Statt seitlich zu schieben wird jede Zeile ein Kasten und jede Zelle eine
+   Zeile daraus, mit ihrer Spaltenbeschriftung davor.
+
+   48rem UND NICHT 40rem, und der Unterschied ist gemessen: Bei 641 px
+   Fensterbreite lag die Tabelle wieder an, der Inhalt hatte davon aber nur
+   609 px — die Seite lief um 42 px ueber. Genau so sieht der Fehler einer
+   umbrechenden Tabelle aus: ein schmales Band, in dem WEDER die Karten noch
+   die Tabelle passen. Bei 48rem hat der Inhalt 736 px, und die Tabelle
+   braucht mit ihren weichen Trennzeichen 733.
+
+   DIE BESCHRIFTUNG KOMMT AUS `data-label` und nicht aus einem zweiten Baum:
+   Zwei Darstellungen im DOM hiessen jeden Text doppelt — fuer einen
+   Screenreader und fuer jeden Test, der ihn sucht.
+
+   Die Rollen stehen im JSX ausgeschrieben, weil `display: block` sie sonst
+   still verlieren wuerde (Artikel.tsx sagt es an der Tabelle noch einmal). */
+@media (width < 48rem) {
+  .kartenliste,
+  .kartenliste tbody,
+  .kartenliste tr,
+  .kartenliste td {
+    display: block;
+  }
+
+  /* Der Kopf wandert in die Zellen. */
+  .kartenliste thead {
+    display: none;
+  }
+
+  .kartenliste tr {
+    border: 1px solid var(--color-rand);
+    border-radius: var(--radius-kachel);
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .kartenliste td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    /* Der Abstand der Tabellenregel oben ergaebe hier eine schiefe Kante. */
+    padding-right: 0;
+  }
+
+  .kartenliste td::before {
+    content: attr(data-label);
+    color: var(--color-text-schwach);
+    /* Die Beschriftung darf nicht mit dem Wert um den Platz streiten. */
+    flex-shrink: 0;
+  }
+
+  /* Der Name traegt die Karte: gross, ohne Beschriftung davor, eigene Zeile. */
+  .kartenliste td:first-child {
+    display: block;
+    font-weight: 600;
+    font-size: var(--text-bon);
+    border-bottom: 1px solid var(--color-rand);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .kartenliste td:first-child::before {
+    content: none;
+  }
+
+  /* Die Handlungen stehen unten und fuellen die Karte. */
+  .kartenliste td:last-child {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.25rem;
+  }
+}
+
 /* Ueberschriften in der Zweitschrift — im Entwurf stehen Titel und Zahlen
    durchweg in Bitter. Als BASISREGEL und nicht als Klasse an jeder Stelle:
    Sonst muesste jede neue Ueberschrift daran denken, und eine vergessene

@@ -965,7 +965,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
           // dem Baum der Barrierefreiheit dabei still die ganze
           // Tabellensemantik. Ausgeschrieben ueberlebt sie das.
           role="table"
-          className="w-full border-collapse text-left"
+          // `kartenliste`: siehe index.css — unter 40rem wird aus jeder Zeile eine
+          // Karte, weil acht Spalten auf ein Handy nicht passen.
+          className="kartenliste w-full border-collapse text-left"
         >
           <thead>
             <tr role="row" className="border-b border-rand">
@@ -998,22 +1000,22 @@ export function Artikel({ client }: { client: Kassenclient }) {
           <tbody>
             {zustand.daten.artikel.map((a) => (
               <tr role="row" key={a.id} className="border-b border-rand">
-                <td role="cell" className="py-2">{a.bezeichnung}</td>
-                <td role="cell" className="py-2">{a.groesse ?? '—'}</td>
-                <td role="cell" className="py-2">{a.kategorieName}</td>
-                <td role="cell" className="py-2">
+                <td role="cell" data-label="Bezeichnung" className="py-2">{a.bezeichnung}</td>
+                <td role="cell" data-label="Größe" className="py-2">{a.groesse ?? '—'}</td>
+                <td role="cell" data-label="Kategorie" className="py-2">{a.kategorieName}</td>
+                <td role="cell" data-label="Verkaufspreis" className="py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand" — <Betrag>
                       macht daraus "—". Ein `?? 0` waere die falsche Aussage:
                       die 0 ist ein Preis. */}
                   <Betrag cent={zustand.daten.verkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td role="cell" className="py-2">
+                <td role="cell" data-label="Einstandspreis" className="py-2">
                   {/* null heisst hier UNBEKANNT (F-62), 0 heisst kostenlos. */}
                   <Betrag cent={zustand.daten.einkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td role="cell" className="py-2">{a.mindestbestand}</td>
-                <td role="cell" className="py-2">{a.aktiv ? 'Ja' : 'Nein'}</td>
-                <td role="cell" className="py-2">
+                <td role="cell" data-label="Mindestbestand" className="py-2">{a.mindestbestand}</td>
+                <td role="cell" data-label="Aktiv" className="py-2">{a.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" data-label="Aktionen" className="py-2">
                   {/* Der Name im aria-label, weil sonst jede Zeile denselben
                       Knopf "Bearbeiten" haette — am Bildschirm unterscheidet
                       die Zeile sie, fuer einen Screenreader und fuer einen
