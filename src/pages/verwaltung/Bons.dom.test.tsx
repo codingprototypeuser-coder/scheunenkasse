@@ -3,11 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 
 import { SitzungKontext } from '../../auth/sitzungKontext'
 import type { Sitzung } from '../../auth/sitzungKontext'
-import type { Bonseite, Bonzeile, Gegenbonhinweis } from '../../bons/typen'
-import { ladeBonseite, sucheBonNachNummer } from '../../data/bon'
+import type { Bonseite, Bonzeile, Gegenbonhinweis, Stornoantwort } from '../../bons/typen'
+import { ladeBonseite, storniereBon, sucheBonNachNummer } from '../../data/bon'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
-import { Bons } from './Bons'
+import { Bons, ZEITGRENZE_MS } from './Bons'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt und
@@ -30,6 +30,31 @@ import { Bons } from './Bons'
  * trennen.
  */
 vi.mock('../../data/bon')
+
+/**
+ * DIE GERAETEZEIT STEHT FEST — und `formatiereZeitpunkt` bleibt echt.
+ *
+ * Ohne diesen Teilersatz waere UI-Fall 49 gegen ein `new Date().toISOString()`
+ * an derselben Stelle blind: Beide liefern denselben ISO-Text, und ein
+ * Formatvergleich (`/^\d{4}-\d{2}-\d{2}T/`) traefe auf beide zu. CLAUDE.md
+ * laesst einen vollen Geraetezeitstempel nur in geraetezeitJetzt() entstehen;
+ * zugesichert wird hier genau das und nicht bloss "irgendein ISO-Text".
+ *
+ * NUR diese eine Funktion ist ersetzt. Die Zeitspalte der Liste laeuft ueber
+ * formatiereZeitpunkt aus demselben Modul; ein Vollersatz liesse sie still
+ * leer stehen. UI-Fall 47 sichert deshalb ausdruecklich zu, dass sie noch
+ * etwas anzeigt.
+ *
+ * `vi.hoisted`, weil vitest den vi.mock-Aufruf ueber die Importe zieht: Die
+ * Fabrik laeuft, sobald ./Bons das Modul zieht — also VOR jeder gewoehnlichen
+ * Konstante dieser Datei.
+ */
+const { STORNIERT_AM } = vi.hoisted(() => ({ STORNIERT_AM: '2026-09-08T21:07:31.412Z' }))
+
+vi.mock('../../lib/datetime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/datetime')>()),
+  geraetezeitJetzt: () => STORNIERT_AM,
+}))
 
 const CLIENT = {} as Kassenclient
 
@@ -107,6 +132,37 @@ const SEITE_2 = seite(150, 2)
 
 const TREFFER_47 = seite(47, 1)
 
+/** Die Vorlage der Storno-Faelle: zwei OFFENE Bons, 47 und 48. */
+const SEITE_STORNO = seite(47, 2)
+
+const GEGENBON_63: Gegenbonhinweis = { id: 'bon-63', nummer: 63, jahr: 2026, bargeldZurueck: true }
+
+/**
+ * DIESELBE SEITE NACH DEM STORNO, und das ist keine Verzierung: Bon 47 traegt
+ * jetzt eine Gegenbon-Karte, gilt damit als 'storniert' (zeilenzustand.ts:22)
+ * und VERLIERT seinen Knopf (Bonliste.tsx:111). Genau daran haengt UI-Fall 54 —
+ * mit einer unveraenderten Nachladung ueberlebte der ausloesende Knopf, der
+ * Fokus faende ihn statt <body>, und die Mutation (a) wuerde aus dem falschen
+ * Grund rot (Ruling R160).
+ */
+const SEITE_NACH_STORNO: Bonseite = {
+  ...SEITE_STORNO,
+  gegenbons: new Map([['bon-47', GEGENBON_63]]),
+}
+
+/** Die Antwort der Datenbank auf einen geglueckten Storno von Bon 47. */
+const ANTWORT: Stornoantwort = {
+  gegenbonId: 'gegenbon-47',
+  nummer: 63,
+  jahr: 2026,
+  summeCent: -850,
+  preislisteId: 'pl-standard',
+  nachtraeglich: false,
+  storniertBonId: 'bon-47',
+  bargeldZurueck: true,
+  bereitsGebucht: false,
+}
+
 /** Legt fest, welche Seite die Attrappe auf welche SEITENNUMMER liefert. */
 function seitenweise(seiten: Bonseite[]) {
   vi.mocked(ladeBonseite).mockImplementation((_client, nummer) => {
@@ -121,6 +177,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   seitenweise([SEITE_0])
   vi.mocked(sucheBonNachNummer).mockResolvedValue(TREFFER_47)
+  vi.mocked(storniereBon).mockResolvedValue(ANTWORT)
 })
 
 /**
@@ -146,6 +203,25 @@ function baue() {
 async function baueMitListe() {
   baue()
   await screen.findByRole('table')
+}
+
+const stornoKnopf = (nummer: number) => knopf(`Bon ${nummer} stornieren`)
+const dialog = () => screen.getByRole('dialog')
+/** Der Ja-Knopf traegt einen <Betrag> in der Mitte — deshalb ueber ein Muster. */
+const jaKnopf = () => within(dialog()).getByRole('button', { name: /^Ja,/ })
+
+/**
+ * Die Vorlage der Storno-Faelle: Die ERSTE Ladung zeigt Bon 47 und 48 offen,
+ * jede weitere zeigt Bon 47 storniert — das, was die Datenbank nach einem
+ * geglueckten Storno liefert.
+ *
+ * `mockResolvedValueOnce(...).mockResolvedValue(...)` und nicht `seitenweise`:
+ * Jene Attrappe antwortet auf die SEITENNUMMER, hier braucht es zwei
+ * verschiedene Antworten auf dieselbe Nummer 0.
+ */
+async function baueMitStorno() {
+  vi.mocked(ladeBonseite).mockResolvedValueOnce(SEITE_STORNO).mockResolvedValue(SEITE_NACH_STORNO)
+  await baueMitListe()
 }
 
 describe('Bons — Laden', () => {
@@ -504,5 +580,191 @@ describe('Bons — Suche', () => {
     expect(screen.getByText('Bitte eine Bonnummer eingeben.')).toBeDefined()
     expect(sucheBonNachNummer).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Alle zeigen' })).toBeNull()
+  })
+})
+
+describe('Bons — Storno', () => {
+  it('oeffnet mit „Bon 47 stornieren" den Dialog zu genau diesem Bon', async () => {
+    await baueMitStorno()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Die Zeitspalte belegt nebenbei, dass der Teilersatz von `datetime` nur
+    // geraetezeitJetzt genommen hat: formatiereZeitpunkt rechnet weiter
+    // (19:42 UTC = 21:42 in Berlin).
+    expect(screen.getAllByText('08.09.2026, 21:42').length).toBe(2)
+
+    fireEvent.click(stornoKnopf(47))
+
+    // „Bon 47/2026" und nicht bloss „steht ein Dialog": Auf der Seite tragen
+    // ZWEI Zeilen einen Knopf, und ein Dialog, der immer denselben Bon zeigt,
+    // faellt ohne diese beiden Zusicherungen nicht auf.
+    expect(within(dialog()).getByText('Bon 47/2026')).toBeDefined()
+    expect(within(dialog()).queryByText('Bon 48/2026')).toBeNull()
+  })
+
+  it('zieht die Kennung beim OEFFNEN — und beim zweiten Oeffnen eine neue', async () => {
+    // Der Spion steht VOR dem Rendern (Hauswarnung Zaehlung.dom.test.tsx:57-58).
+    // Nachgemessen an dieser Seite: Das Mounten zieht KEINE Kennung, die
+    // absoluten Zahlen unten zaehlen also allein, was `oeffne` zieht.
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await baueMitStorno()
+
+      fireEvent.click(stornoKnopf(47))
+
+      // Beim Oeffnen, nicht beim Bestaetigen: Die Kennung ueberlebt jeden
+      // Zustandswechsel des Versuchs, damit „erneut senden" dieselbe schickt.
+      expect(spion).toHaveBeenCalledTimes(1)
+
+      // Zurueck und noch einmal DIESELBE Zeile: Die Kennung faellt mit dem
+      // Dialog. Bliebe sie stehen, meldete die Datenbank beim naechsten
+      // Vorgang „bereits gebucht", ohne zu buchen.
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Zurück' }))
+      fireEvent.click(stornoKnopf(47))
+
+      expect(spion).toHaveBeenCalledTimes(2)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
+  it('schickt mit „Ja" die Kennung des Vorgangs, den Bon, bargeldZurueck und die Geraetezeit', async () => {
+    const spion = vi.spyOn(crypto, 'randomUUID')
+    try {
+      await baueMitStorno()
+      fireEvent.click(stornoKnopf(47))
+      const kennung = spion.mock.results[0]?.value
+
+      fireEvent.click(jaKnopf())
+
+      await waitFor(() => expect(storniereBon).toHaveBeenCalledTimes(1))
+      const [client, auftrag] = vi.mocked(storniereBon).mock.calls[0] ?? []
+      expect(client).toBe(CLIENT)
+      // DIE Kennung des Vorgangs und nicht irgendeine frisch gezogene.
+      expect(auftrag?.gegenbonId).toBe(kennung)
+      expect(auftrag?.bonId).toBe('bon-47')
+      expect(auftrag?.bargeldZurueck).toBe(true)
+      // Ueber den festen Wert und nicht ueber das Format: Ein
+      // `new Date().toISOString()` an dieser Stelle saehe im Format genauso
+      // aus (siehe der Kopf dieser Datei).
+      expect(auftrag?.storniertAm).toBe(STORNIERT_AM)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
+  it('schickt ein noch nicht abgebrochenes AbortSignal, mit der Zeitgrenze von 15 s', async () => {
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    await waitFor(() => expect(storniereBon).toHaveBeenCalledTimes(1))
+    const signal = vi.mocked(storniereBon).mock.calls[0]?.[2]
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal?.aborted).toBe(false)
+    // Ruling R218: Ein AbortSignal traegt seine Zeitgrenze NICHT als lesbare
+    // Eigenschaft. Zugesichert wird sie ueber die exportierte Konstante —
+    // dieselbe Hausform wie Kasse.dom.test.tsx:455.
+    expect(ZEITGRENZE_MS).toBe(15_000)
+  })
+
+  it('meldet die Zeilenknoepfe waehrend des Laufs beschaeftigt', async () => {
+    // Eine Zusage, die nie ankommt: Der Versuch bleibt in 'laeuft' stehen.
+    vi.mocked(storniereBon).mockReturnValue(new Promise<Stornoantwort>(() => {}))
+    await baueMitStorno()
+    expect(stornoKnopf(48).getAttribute('aria-busy')).toBeNull()
+
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+
+    // BESCHAEFTIGT, NICHT GESPERRT (R46/R84/R87). Und die ANDERE Zeile traegt
+    // es auch: Solange ein Storno laeuft, ist keine Zeile frei — sonst stuende
+    // ein zweiter Vorgang neben dem ersten.
+    expect(stornoKnopf(47).getAttribute('aria-busy')).toBe('true')
+    expect(stornoKnopf(48).getAttribute('aria-busy')).toBe('true')
+  })
+
+  it('schliesst bei Erfolg den Dialog und meldet beide Nummern in der Statusregion', async () => {
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    // Ueber den TEXT warten, nie ueber die Rolle (Ruling R215): Ein
+    // findByRole endete sofort an der dauerhaft leeren Region.
+    await screen.findByText('Bon storniert')
+    expect(within(meldung()).getByText('Bon storniert')).toBeDefined()
+    // BEIDE Nummern — die des Originals und die des Gegenbons. Ohne die
+    // zweite muesste der Verwalter die Liste absuchen, um sie zu finden.
+    expect(
+      within(meldung()).getByText('Bon 47 storniert. Der Gegenbon hat die Nummer 63.'),
+    ).toBeDefined()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('wiederholt nach dem Erfolg den aktuellen Leseweg', async () => {
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+    await screen.findByText('Bon storniert')
+
+    // Ueber waitFor und nicht synchron: useAsync merkt ein neuLaden()
+    // waehrend eines laufenden Durchlaufs vor, statt es zu verwerfen (R127).
+    await waitFor(() => expect(ladeBonseite).toHaveBeenCalledTimes(2))
+    expect(ladeBonseite).toHaveBeenNthCalledWith(2, CLIENT, 0)
+    // Und die Wirkung, nicht nur der Aufruf: Die Zeile sagt jetzt selbst, dass
+    // sie storniert ist.
+    expect(await screen.findByText('Storniert mit Bon 63 · Geld zurückgegeben')).toBeDefined()
+  })
+
+  it('legt den Fokus danach auf die Statusregion und nicht auf <body>', async () => {
+    await baueMitStorno()
+    // DEN KNOPF VORHER FOKUSSIEREN: Dialog.tsx:104-106 merkt sich beim
+    // Oeffnen `document.activeElement` und gibt den Fokus beim Schliessen
+    // dorthin zurueck. Ohne diese Zeile waere das Rueckgabeziel <body> — und
+    // der Fall maesse nicht, was er zu messen glaubt.
+    stornoKnopf(47).focus()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    await screen.findByText('Storniert mit Bon 63 · Geld zurückgegeben')
+    // Der ausloesende Knopf ist mit der Nachladung aus dem Baum gefallen: Die
+    // Zeile ist jetzt storniert. Ohne den Fokusanker IM EFFEKT (Ruling R217)
+    // gaebe der Dialog den Fokus an ihn zurueck, und er fiele auf <body>.
+    expect(screen.queryByRole('button', { name: 'Bon 47 stornieren' })).toBeNull()
+    expect(document.activeElement).toBe(meldung())
+  })
+
+  it('nimmt bei „bereits gebucht" denselben Ausgang wie ein Erfolg', async () => {
+    vi.mocked(storniereBon).mockResolvedValue({ ...ANTWORT, bereitsGebucht: true })
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    // Fuer den Verwalter ist das KEIN eigener Fall, und genau das ist der
+    // Zweck der Idempotenz: Der Gegenbon steht, egal welcher der beiden
+    // Versuche ihn gebucht hat.
+    await screen.findByText('Bon 47 storniert. Der Gegenbon hat die Nummer 63.')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(ladeBonseite).toHaveBeenCalledTimes(2))
+  })
+
+  it('schickt bei einem zweiten Tipp auf „Ja" waehrend des Laufs keinen zweiten Aufruf', async () => {
+    vi.mocked(storniereBon).mockReturnValue(new Promise<Stornoantwort>(() => {}))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+    fireEvent.click(jaKnopf())
+
+    // Der zweite Aufruf ginge unter DERSELBEN Kennung hinaus; die Datenbank
+    // faenge ihn als SK018 ab. Ihn gar nicht erst hinauszulassen ist billiger —
+    // und der Knopf sagt waehrenddessen, warum er nichts tut.
+    expect(storniereBon).toHaveBeenCalledTimes(1)
+    expect(jaKnopf().getAttribute('aria-busy')).toBe('true')
   })
 })

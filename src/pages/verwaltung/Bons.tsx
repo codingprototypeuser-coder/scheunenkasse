@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 
 import { hatMindestensRolle } from '../../auth/rollen'
 import { useSession } from '../../auth/useSession'
 import { Bonliste } from '../../bons/Bonliste'
+import { Stornodialog } from '../../bons/Stornodialog'
 import {
   ABGEBROCHEN_TITEL,
   ALLE_ZEIGEN,
+  ERFOLG_TITEL,
   LADEFEHLER_TITEL,
   LADEN_SATZ,
   NACHLADEFEHLER_TITEL,
@@ -16,13 +18,22 @@ import {
   SUCHFELD_PRUEFSATZ,
   UEBERHOLT_TITEL,
   WEITERE_LADEN,
+  erfolgSatz,
 } from '../../bons/saetze'
-import type { Bonseite, Seitenmeldung } from '../../bons/typen'
+import type {
+  Bonseite,
+  Bonzeile,
+  Seitenmeldung,
+  Stornoantwort,
+  Stornoversuch,
+  Stornovorgang,
+} from '../../bons/typen'
 import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
-import { ladeBonseite, sucheBonNachNummer } from '../../data/bon'
+import { ladeBonseite, storniereBon, sucheBonNachNummer } from '../../data/bon'
+import { geraetezeitJetzt } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
 import type { Kassenclient } from '../../lib/supabase'
@@ -56,6 +67,17 @@ const SEITENMELDUNG_TITEL: Record<Seitenmeldung['art'], string> = {
   nachladefehler: NACHLADEFEHLER_TITEL,
 }
 
+/**
+ * EXPORTIERT (Ruling R218): Ein AbortSignal traegt seine Zeitgrenze nicht als
+ * lesbare Eigenschaft; zugesichert wird sie ueber die Konstante. Form und
+ * Grund wie src/pages/Kasse.tsx:70.
+ *
+ * DIE ZEITGRENZE IST PFLICHT: Ein Browser bricht einen haengenden fetch nicht
+ * von selbst ab. Ohne sie stuende der Versuch fuer immer in `laeuft`, ohne
+ * „Storno erneut senden" und mit Neuladen als einzigem Ausweg.
+ */
+export const ZEITGRENZE_MS = 15_000
+
 export function Bons({ client }: { client: Kassenclient }): ReactElement {
   const { profil } = useSession()
   // Auf DIESER Seite immer wahr — die Route liegt hinter RequireRolle. Der
@@ -82,6 +104,36 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   // Der Fokusanker der Statusregion. Aufgabe 8 zieht den Fokus darauf; die
   // Referenz gehoert aber zur REGION und nicht zu dem, was sie gerade traegt.
   const meldungRef = useRef<HTMLDivElement>(null)
+
+  // DER STORNO: der Vorgang (welcher Bon, unter welcher Kennung) und der
+  // Versuch (wie weit er ist). Zwei Zustaende und nicht einer — der Vorgang
+  // ueberlebt jeden Zustandswechsel des Versuchs und faellt erst mit dem
+  // Dialog.
+  const [vorgang, setVorgang] = useState<Stornovorgang | null>(null)
+  const [versuch, setVersuch] = useState<Stornoversuch>({ status: 'ruht' })
+
+  // Referenzen fuer die Antworthandler, die in einem Mikrotask NACH dem
+  // Rendern laufen und sonst Versuch und Vorgang vom Klickzeitpunkt saehen.
+  // Dasselbe Muster und derselbe Grund wie in src/pages/Kasse.tsx:137-207.
+  const versuchRef = useRef(versuch)
+  const vorgangRef = useRef(vorgang)
+  /*
+   * DIE ZUWEISUNG STEHT IM RENDERRUMPF und nicht in einem Effekt. In Etappe 5
+   * ist das gemessen worden (Kasse.tsx:164-198): React plant passive Effekte
+   * ueber den Scheduler ein, das `.then` eines schon aufgeloesten Promise
+   * laeuft aber im naechsten MIKROTASK. Der Antworthandler saehe die Referenz
+   * dann noch mit dem Stand vom Klickzeitpunkt, seine Wache verwuerfe die
+   * Antwort, und die Buchung ginge still verloren.
+   *
+   * oxlint react(refs) warnt zu Recht vor Referenzen, die WAEHREND DES
+   * RENDERNS GELESEN werden — dann kann die Anzeige einen alten Wert zeigen.
+   * Hier wird nur geschrieben; gelesen wird ausschliesslich in den
+   * Mikrotask-Handlern.
+   */
+  /* oxlint-disable react/refs */
+  versuchRef.current = versuch
+  vorgangRef.current = vorgang
+  /* oxlint-enable react/refs */
 
   // Abhaengigkeitsliste [client], NICHT [client, leseweg] (Ruling R186): Beim
   // Umschalten soll die bisherige Liste unter aria-busy stehen bleiben, statt
@@ -200,10 +252,138 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
     )
   }
 
-  // Die Statusregion traegt, was gut ausging. In DIESER Aufgabe ist das noch
-  // nichts; Aufgabe 8 haengt den Erfolgskasten hier ein. Der Ausdruck steht
-  // trotzdem schon da, weil die Region dauerhaft im Baum steht.
-  const statusInhalt: ReactNode = null
+  /**
+   * Der Storno beginnt. DIE KENNUNG ENTSTEHT HIER, beim Oeffnen — nicht beim
+   * Bestaetigen. Sie ueberlebt jeden Zustandswechsel des Versuchs und faellt
+   * mit dem Dialog; nur so schickt „Storno erneut senden" dieselbe.
+   *
+   * Die Wache `laeuft` bekommt keinen eigenen Fall: Sie ist Verteidigung in
+   * der Tiefe. Der Zeilenknopf liegt waehrend des Laufs hinter dem modalen
+   * Dialog — aber der Close-Watcher des Dialogs (Dialog.tsx:134-160) kann
+   * gegen das Veto schliessen, und die Zeile waere danach wieder erreichbar.
+   */
+  function oeffne(bon: Bonzeile) {
+    if (versuch.status === 'laeuft') return
+    setVorgang({ bon, gegenbonId: crypto.randomUUID() })
+    setVersuch({ status: 'ruht' })
+    setSeitenmeldung(null)
+  }
+
+  function schicke(bargeldZurueck: boolean, aktuellerVorgang: Stornovorgang) {
+    setVersuch({ status: 'laeuft', bargeldZurueck })
+    // Jeder Versuch zieht ein FRISCHES Signal; ein abgelaufenes
+    // wiederzuverwenden hiesse, jede Wiederholung sofort abzubrechen.
+    const signal = AbortSignal.timeout(ZEITGRENZE_MS)
+    const kennung = aktuellerVorgang.gegenbonId
+    void storniereBon(
+      client,
+      {
+        gegenbonId: kennung,
+        bonId: aktuellerVorgang.bon.id,
+        bargeldZurueck,
+        storniertAm: geraetezeitJetzt(),
+      },
+      signal,
+    ).then(
+      (antwort) => {
+        verarbeiteAntwort(kennung, aktuellerVorgang.bon, antwort)
+      },
+      (fehler: unknown) => {
+        verarbeiteFehler(kennung, bargeldZurueck, fehler)
+      },
+    )
+  }
+
+  /**
+   * DIE WACHE (Ruling R148 f): Eine Antwort wirkt nur, wenn noch derselbe
+   * Versuch laeuft UND die Kennung die des aktuellen Vorgangs ist. Verglichen
+   * wird gegen die REFERENZEN und nicht gegen die Abschlusswerte — ein
+   * Abschluss saehe den Stand vom Absenden.
+   *
+   * Verworfen ist hier NICHT gefahrlos wie bei „Weitere laden" — ein gebuchter
+   * Gegenbon ist gebucht. Es ist trotzdem richtig: Er meldet sich beim
+   * naechsten Versuch als SK018 mit deutschem Satz und steht in der
+   * nachgeladenen Liste ohnehin an seiner Zeile. Das Auffangnetz, das ihn
+   * ausdruecklich benennt, ist die `seitenmeldung` der Art 'ueberholt' — die
+   * baut Aufgabe 9.
+   *
+   * `bereitsGebucht` verzweigt NICHT: Fuer den Verwalter ist "war schon
+   * gebucht" kein eigener Fall, und genau dafuer gibt es die Idempotenz.
+   */
+  function verarbeiteAntwort(kennung: string, bon: Bonzeile, antwort: Stornoantwort) {
+    if (versuchRef.current.status !== 'laeuft') return
+    if (vorgangRef.current?.gegenbonId !== kennung) return
+
+    setVersuch({
+      status: 'erfolg',
+      originalNummer: bon.nummer,
+      gegenbonNummer: antwort.nummer,
+    })
+    setVorgang(null)
+    zustand.neuLaden()
+    // HIER STEHT KEIN .focus() — siehe Ruling R217 und den Effekt darunter.
+  }
+
+  // VORLAEUFIG (Aufgabe 8). Aufgabe 9 baut die fuenf Wege hier aus. Auch die
+  // Ruecklage schweigt nie: Ein Fehler landet als Ablehnung im Dialog, statt
+  // den Versuch in `laeuft` stehen zu lassen.
+  function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unknown) {
+    void kennung
+    void bargeldZurueck
+    setVersuch({ status: 'abgelehnt', satz: zuAppError(fehler).message })
+  }
+
+  // VORLAEUFIG (Aufgabe 8). Aufgabe 9 ersetzt ihn durch `schliesse`, das den
+  // unterbrochenen Versuch als Seitenmeldung meldet.
+  function beiSchliessen() {
+    setVorgang(null)
+    setVersuch({ status: 'ruht' })
+  }
+
+  function beiBestaetigen(bargeldZurueck: boolean) {
+    // Die Null-Pruefung traegt der Wrapper: `vorgang` ist Stornovorgang|null,
+    // `schicke` verlangt ihn nicht-null. Danach ist er verengt. Die Wache
+    // `laeuft` faengt den zweiten Tipp ein zweites Mal ab — der Ja-Knopf des
+    // Dialogs tut es schon selbst (Stornodialog.tsx:96-99).
+    if (vorgang === null || versuch.status === 'laeuft') return
+    schicke(bargeldZurueck, vorgang)
+  }
+
+  // WOHER `bargeldZurueck` BEIM ZWEITEN VERSUCH KOMMT: aus dem Versuch selbst.
+  // Nur `ohneAntwort` traegt ihn (src/bons/typen.ts), und genau aus diesem
+  // Zustand heraus zeigt der Dialog den Knopf „Storno erneut senden". Die
+  // frueh zurueckkehrende Wache verengt `versuch` auf diese Variante — anders
+  // waere das Feld gar nicht lesbar.
+  function beiErneutSenden() {
+    if (vorgang === null || versuch.status !== 'ohneAntwort') return
+    // DIESELBE KENNUNG: `vorgang.gegenbonId` steht seit `oeffne` fest und wird
+    // hier NICHT neu gezogen. Daran haengt die Doppelbuchungssperre der
+    // Datenbank.
+    schicke(versuch.bargeldZurueck, vorgang)
+  }
+
+  // RULING R217: NACHDEM der Dialog seine Fokusrueckgabe erledigt hat.
+  // Synchron im Antworthandler waere zu frueh — der laeuft im Mikrotask, also
+  // VOR dem Commit, den seine Setter ausloesen; die Aufraeumung von
+  // Dialog.tsx:177 ueberschriebe ihn danach mit dem ausloesenden Knopf, und
+  // den nimmt die eintreffende Nachladung aus dem Baum, weil die Zeile jetzt
+  // storniert ist. Der Fokus fiele auf <body>. Als Effekt gewinnt er, weil
+  // React in der passiven Phase ALLE Cleanups vor ALLEN Create-Funktionen
+  // ausfuehrt (vgl. Kasse.tsx:292-303).
+  //
+  // An `versuch` und nicht an `versuch.status`: Dasselbe Objekt bleibt ueber
+  // die Nachladung hinweg dasselbe, der Effekt laeuft also genau einmal.
+  useEffect(() => {
+    if (versuch.status === 'erfolg') meldungRef.current?.focus()
+  }, [versuch])
+
+  // Die Statusregion traegt, was gut ausging.
+  const statusInhalt: ReactNode =
+    versuch.status === 'erfolg' ? (
+      <Hinweis art="info" dringend={false} titel={ERFOLG_TITEL}>
+        <p>{erfolgSatz(versuch.originalNummer, versuch.gegenbonNummer)}</p>
+      </Hinweis>
+    ) : null
 
   // Die Alertregion traegt, was schiefging: erst der Ladefehler des Lesewegs,
   // dann die Seitenmeldung. Die Kaesten DARIN tragen dringend={false} — sie
@@ -304,13 +484,9 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
             gegenbons={gegenbons}
             suche={suche}
             laedtNach={zustand.laedtNach}
-            // VORLAEUFIG (Aufgabe 7), beide Zeilen. Aufgabe 8 setzt
-            // `gesperrt={versuch.status === 'laeuft'}` (UI-Fall 51) und
-            // `beiStorno={oeffne}` (UI-Fall 47) — den Zustand und die Funktion
-            // dafuer gibt es hier noch nicht.
-            gesperrt={false}
+            gesperrt={versuch.status === 'laeuft'}
             darfStornieren={darfStornieren}
-            beiStorno={() => {}}
+            beiStorno={oeffne}
           />
         )}
       </div>
@@ -325,6 +501,19 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
           {WEITERE_LADEN}
         </Knopf>
       )}
+
+      {/* OHNE eigene Bedingung: Der Dialog gibt bei `vorgang === null` selbst
+          null zurueck (Stornodialog.tsx:49). Ein {vorgang !== null && …} davor
+          waere dieselbe Pruefung ein zweites Mal, an einer Stelle, die von der
+          ersten nichts weiss. Als LETZTES Kind des aeusseren div, dort wo
+          Kategorien.tsx:509 seinen Dialog hat. */}
+      <Stornodialog
+        vorgang={vorgang}
+        versuch={versuch}
+        beiBestaetigen={beiBestaetigen}
+        beiErneutSenden={beiErneutSenden}
+        beiSchliessen={beiSchliessen}
+      />
     </div>
   )
 }
