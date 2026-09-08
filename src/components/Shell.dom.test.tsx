@@ -86,12 +86,18 @@ function baue(
  * Die vier Punkte, die laut Auftrag erst ab Verwalter sichtbar sind.
  * "Bestand" steht bewusst NICHT darin — den sieht jede Rolle.
  */
-const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Zählung']
+const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Zählung', 'Bons']
+
+/** Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit. */
+const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand']
 
 function sichtbareVerwaltungspunkte() {
-  return VERWALTUNGSPUNKTE.filter(
-    (name) => screen.queryByRole('link', { name }) !== null,
-  )
+  // Alles, was DA IST, minus der rollenfreien Punkte — nicht ein Filter ueber
+  // die erwartete Liste: Der saehe einen unerwarteten Link nie.
+  return screen
+    .getAllByRole('link')
+    .map((punkt) => punkt.textContent ?? '')
+    .filter((name) => !ROLLENFREIE_PUNKTE.includes(name))
 }
 
 describe('Navigation der Shell', () => {
@@ -100,6 +106,14 @@ describe('Navigation der Shell', () => {
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
     expect(sichtbareVerwaltungspunkte()).toEqual([])
+  })
+
+  // Die Rollenwache ist Bequemlichkeit, keine Grenze — die Grenze zieht der
+  // Guard der Datenbank. Aber eine ausgeblendete Schaltflaeche belegt keine
+  // Berechtigung, darum wird sie hier geprueft.
+  it('zeigt „Bons" der Rolle benutzer nicht', () => {
+    baue({ ...ANNA, rolle: 'benutzer' })
+    expect(screen.queryByRole('link', { name: 'Bons' })).toBeNull()
   })
 
   it('zeigt einer Verwalterin alle vier Verwaltungspunkte', () => {

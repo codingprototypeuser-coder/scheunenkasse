@@ -62,6 +62,7 @@ const VERWALTUNGSPUNKTE = [
   { zu: '/verwaltung/kategorien', text: 'Kategorien' },
   { zu: '/verwaltung/lieferanten', text: 'Lieferanten' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
+  { zu: '/verwaltung/bons', text: 'Bons' },
 ]
 
 const KASSE_VERLASSEN_TITEL = 'Kasse verlassen?'
@@ -150,7 +151,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
       <nav
         aria-label="Hauptnavigation"
-        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Sechs Punkte brechen
+        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Sieben Punkte brechen
         // am Handy auf zwei Zeilen und kosten damit 101 statt 53 px — und die
         // fehlen der Kasse unten beim Antippen (gemessen am 08.09.2026). Die
         // hinteren Punkte sind dann durch Wischen erreichbar; `shrink-0` an
