@@ -105,6 +105,7 @@ export function Stornodialog({
                 {JA_HINTEN}
               </Knopf>
               <Knopf
+                betonung="haupt"
                 aria-busy={laeuft || undefined}
                 onClick={() => {
                   if (laeuft) return

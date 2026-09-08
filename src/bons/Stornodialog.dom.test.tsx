@@ -49,6 +49,17 @@ const VORGANG: Stornovorgang = { bon: BON_47, gegenbonId: 'gegenbon-1' }
 const JA_KNOPF_NAME = /^Ja,\s6,50\s€\szurückgegeben$/
 const NEIN_KNOPF_NAME = 'Nein, es lag nie Geld dafür im Kasten'
 
+/**
+ * Nur die Farbklasse eines Knopfes, fuer UI-Fall 23a — nicht die volle
+ * className, die auch Zustandsklassen traegt (aria-busy, focus-visible, …)
+ * und sich je nach `laeuft` unterscheiden wuerde. `betonung="haupt"` ergibt
+ * `bg-primaer …`, die Vorgabe `'zweit'` ergibt `bg-flaeche …` (Knopf.tsx) —
+ * in beiden Faellen traegt das erste `bg-*`-Token die Betonung.
+ */
+function farbklasse(knopf: HTMLElement): string | undefined {
+  return [...knopf.classList].find((klasse) => klasse.startsWith('bg-'))
+}
+
 function baue(ueberschreibungen: Partial<ComponentProps<typeof Stornodialog>> = {}) {
   const beiBestaetigen = vi.fn()
   const beiErneutSenden = vi.fn()
@@ -125,6 +136,27 @@ describe('Stornodialog', () => {
     expect(ja.hasAttribute('checked')).toBe(false)
     expect(nein.hasAttribute('checked')).toBe(false)
     expect(screen.queryByRole('button', { name: STORNIEREN })).toBeNull()
+  })
+
+  it('gibt Ja und Nein dieselbe Betonung — keine Vorauswahl fürs Auge (Fix-Runde 1)', () => {
+    // UI-Fall 23a, gehört sachlich zu UI-Fall 23: Der DORT geprüfte fehlende
+    // aria-pressed/checked verhindert nur eine Vorauswahl im DOM. Ein
+    // gefüllter Ja-Knopf neben einem weissen Nein-Knopf WÄRE eine
+    // Vorauswahl fürs Auge, nur unsichtbar für den Baum der
+    // Barrierefreiheit — das Auge geht zum farbigen Knopf, der Daumen
+    // folgt. Genau der Fehler entstünde dadurch, gegen den der ganze
+    // Dialog gebaut ist: „Rückgabe" auf eine Fehlbuchung erzeugt einen
+    // Schein-Fehlbetrag, der erst beim Zählen auffällt, wenn niemand mehr
+    // weiss, welcher Bon es war. Das ist eine ausdrückliche
+    // Nutzerentscheidung (nicht die des Entwurfsautors): Beide Knöpfe
+    // tragen deshalb `betonung="haupt"` — gleichwertig untereinander, und
+    // beide bleiben vom „Zurück"-Knopf abgehoben, die Hierarchie zwischen
+    // Bestätigen und Abbrechen bleibt also erhalten.
+    baue()
+    const ja = screen.getByRole('button', { name: JA_KNOPF_NAME })
+    const nein = screen.getByRole('button', { name: NEIN_KNOPF_NAME })
+
+    expect(farbklasse(nein)).toBe(farbklasse(ja))
   })
 
   it('ruft beim Tipp auf Ja beiBestaetigen(true)', () => {
