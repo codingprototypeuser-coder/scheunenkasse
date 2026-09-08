@@ -82,6 +82,17 @@ const STORNOAUFTRAG: Stornoauftrag = {
   storniertAm: '2026-09-06T09:00:00.000Z',
 }
 
+/**
+ * nachtraeglich und bereits_gebucht trugen hier urspruenglich BEIDE `false` —
+ * zwei gleichtypige Felder mit demselben Wert, an denen `toEqual` eine
+ * Vertauschung der beiden Felder in storniereBon nicht bemerkt haette (tsc
+ * ebenfalls nicht: beide sind `boolean`). bereits_gebucht steht deshalb auf
+ * `true`. Mit nur zwei moeglichen Werten und DREI booleschen Feldern
+ * (nachtraeglich, bargeld_zurueck, bereits_gebucht) kollidiert damit
+ * zwangslaeufig ein anderes Paar (hier: bargeld_zurueck/bereits_gebucht,
+ * beide `true`) — das ist mit drei binaeren Feldern nicht aufloesbar, siehe
+ * Fix-Bericht.
+ */
 const STORNOANTWORT_ROH = {
   gegenbon_id: STORNOAUFTRAG.gegenbonId,
   nummer: 43,
@@ -91,7 +102,7 @@ const STORNOANTWORT_ROH = {
   nachtraeglich: false,
   storniert_bon_id: STORNOAUFTRAG.bonId,
   bargeld_zurueck: true,
-  bereits_gebucht: false,
+  bereits_gebucht: true,
 }
 
 /** Kein Abbruch im Regelfall — die meisten Faelle brauchen kein Zeitlimit. */

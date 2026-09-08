@@ -24,7 +24,7 @@ export const BONS_JE_SEITE = 50
 
 /**
  * einstandspreis_cent fehlt ABSICHTLICH. Die Spalte ist fuer authenticated
- * nicht vergeben (20260903030000_bon.sql:477-487), damit eine Tresenkraft
+ * nicht vergeben (20260903030000_bon.sql:480-489), damit eine Tresenkraft
  * nicht ueber den Bon die Marge jedes Artikels liest. Der erzeugte Typ kennt
  * sie trotzdem — er sagt, was es GIBT, nicht, was man DARF.
  */
