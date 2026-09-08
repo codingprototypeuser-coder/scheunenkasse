@@ -787,7 +787,7 @@ Exemplar daneben wäre eine Quelle zu viel.
 | `laeuft` | SK018, SK019 | Versuch `ruht`, Vorgang fällt, `seitenmeldung` = `ueberholt`, Leseweg wiederholt sich |
 | `laeuft` | SK001, SK002, SK014, SK030, alles Übrige | `abgelehnt`, Vorgang **bleibt**, Dialog bleibt offen |
 | `laeuft` | Zeitgrenze, Netz, SK017 | `ohneAntwort`, Vorgang bleibt, Dialog bleibt offen |
-| `ruht`, `abgelehnt`, `erfolg` | Dialog schliesst (gleich auf welchem Weg) | Vorgang fällt, Versuch `ruht` |
+| `ruht`, `abgelehnt` | Dialog schliesst (gleich auf welchem Weg) | Vorgang fällt, Versuch `ruht` |
 | `laeuft`, `ohneAntwort` | Dialog schliesst (nur erzwungen möglich) | Vorgang fällt, Versuch `ruht`, `seitenmeldung` = `abgebrochen` |
 | beliebig | Antwort, während `status !== 'laeuft'` | **verworfen** |
 | beliebig | Antwort, deren Kennung nicht die des Vorgangs ist | **verworfen** |
@@ -801,6 +801,24 @@ Exemplar daneben wäre eine Quelle zu viel.
 2. **Die `seitenmeldung` fällt, sobald ein neuer Vorgang beginnt oder ein Leseweg
    erfolgreich ankommt.** Sonst stünde nach einem Nachladen noch „Der Storno kam zu spät"
    über einer Liste, die genau das schon eingearbeitet hat.
+
+Daraus folgt die Liste der **erreichbaren** Kombinationen, und sie ist kurz genug, um sie
+hinzuschreiben:
+
+| Vorgang | Versuch | was der Verwalter sieht |
+| --- | --- | --- |
+| kein | `ruht` | die Liste, gegebenenfalls mit einem Kasten aus `seitenmeldung` |
+| kein | `erfolg` | dazu der Erfolgskasten in der `status`-Region |
+| da | `ruht` | der offene Dialog mit den beiden Knöpfen |
+| da | `laeuft` | derselbe Dialog, Knöpfe mit `aria-busy`, nicht schliessbar |
+| da | `ohneAntwort` | derselbe Dialog mit dem Kasten „Keine Antwort vom Server" |
+| da | `abgelehnt` | derselbe Dialog mit dem Kasten „Storno abgelehnt" |
+
+Sechs Kombinationen, jede mit einem Bild und mindestens einem Ausgang. **„Vorgang da,
+Dialog zu" gibt es nicht**, und `erfolg` gibt es nur ohne Vorgang — der Erfolg lässt ihn im
+selben Schritt fallen. `gesperrt` leitet sich aus `status === 'laeuft'` ab und ist damit
+genau dann wahr, wenn ein modaler Dialog die Liste ohnehin verdeckt; nach einem erzwungenen
+Schliessen ist die Liste wieder bedienbar, weil der Versuch auf `ruht` steht.
 
 ### Ein Modell, das dreimal repariert wurde
 
