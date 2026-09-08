@@ -10,6 +10,7 @@ import { Kasse } from './pages/Kasse'
 import { Bestand } from './pages/Bestand'
 import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
+import { Bons } from './pages/verwaltung/Bons'
 import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
@@ -76,6 +77,7 @@ export default function App() {
                     element={<Lieferanten client={supabase} />}
                   />
                   <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
+                  <Route path="/verwaltung/bons" element={<Bons client={supabase} />} />
                 </Route>
 
                 <Route path="*" element={<NichtGefunden />} />
