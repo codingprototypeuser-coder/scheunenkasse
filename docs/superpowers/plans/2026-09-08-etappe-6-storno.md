@@ -3645,7 +3645,7 @@ npm run db:abgleich <scratchpad>/abbild-e6-abnahme.txt
 ```
 
 Erwartet: Fallzahl **854 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
-Prüferzähler **0**, pgTAP **812**, Werkzeugproben grün, Abgleich ohne Abweichung. **Jede
+Prüferzähler **0**, pgTAP **814**, Werkzeugproben grün, Abgleich ohne Abweichung. **Jede
 Zahl kommt in den Bericht.** Die Rechnung zu 854 steht in Aufgabe 9, Schritt 6.
 
 - [ ] **Schritt 2: Die Greps der Hausregeln.**
@@ -3806,7 +3806,11 @@ funktioniert hätte. Sie sind hier eingearbeitet; die Tabelle sagt, was sich ge�
 
 Zwei Zahlen sind dabei gewachsen: **854 statt 852 Fälle** (zwei nachgetragene Fälle, siehe
 Befund 17) und **14 statt 11/12** `raise exception` in der Migration (Befund 1). Die
-Dateizahl **48** und die pgTAP-Zahl **812** bleiben.
+Dateizahl **48** bleibt. Die pgTAP-Zahl stand hier auf **812**; die Fix-Runde der
+Aufgabe 2 hat sie auf **814** gehoben (zwei Zusicherungen für das Antwortobjekt des
+Erfolgsfalls, das bis dahin geschrieben und nie gelesen wurde — eine vertauschte Bindung
+hätte alle 34 bestanden). Innerhalb von Aufgabe 2 bleiben die 812 stehen: Sie sind die Zahl
+**vor** ihrer eigenen Fix-Runde und im Ablauf der Aufgabe richtig.
 
 | # | Aufgabe | Was falsch war | Was jetzt dasteht |
 | --- | --- | --- | --- |
@@ -3843,7 +3847,7 @@ SK021-Reparatur, Testskelett, DO-Block-Muster, die Zahl **34** und beide Abnahme
 dabei bestätigt worden und unangetastet geblieben; sechs Stellen sind nachgezogen. Zwei
 davon hätten die Aufgabe **still** scheitern lassen — Mutationen, die grün bleiben, obwohl
 sie etwas kaputt machen. Eine Zahl ist gefallen: **acht statt neun Mutationen** (B4). Neu
-sind **R205** bis **R208**; 812, 34 und 854 bleiben.
+sind **R205** bis **R208**; 34 und 854 bleiben, 812 wurde später zu **814**.
 
 | # | Aufgabe | Was falsch war | Was jetzt dasteht |
 | --- | --- | --- | --- |
