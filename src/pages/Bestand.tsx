@@ -277,17 +277,18 @@ export function Bestand({ client }: { client: Kassenclient }) {
               // Marke saehe eine Hilfstechnik nicht, dass ihr Inhalt gerade
               // ersetzt wird. `|| undefined`, siehe der Knopf oben.
               aria-busy={zustand.laedtNach || undefined}
-              className="w-full border-collapse text-left"
+              role="table"
+          className="kartenliste w-full border-collapse text-left"
             >
               <thead>
-                <tr className="border-b border-rand">
-                  <th scope="col" className="py-2">
+                <tr role="row" className="border-b border-rand">
+                  <th scope="col" role="columnheader" className="py-2">
                     Artikel
                   </th>
-                  <th scope="col" className="py-2">
+                  <th scope="col" role="columnheader" className="py-2">
                     Kategorie
                   </th>
-                  <th scope="col" className="py-2">
+                  <th scope="col" role="columnheader" className="py-2">
                     Bestand
                   </th>
                   {/* WEICHES TRENNZEICHEN (U+00AD) im laengsten Kopf: Es ist
@@ -299,7 +300,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                       moeglichen Stelle und macht vier Zeilen daraus. Der
                       Wortlaut bleibt unveraendert; ein Test zieht das Zeichen
                       vor dem Vergleich ab. */}
-                  <th scope="col" className="py-2">
+                  <th scope="col" role="columnheader" className="py-2">
                     {'Mindest\u00ADbestand'}
                   </th>
                 </tr>
@@ -308,8 +309,8 @@ export function Bestand({ client }: { client: Kassenclient }) {
                 {gezeigt.map((zeile) => {
                   const marke = markierung(zeile)
                   return (
-                    <tr key={zeile.artikelId} className="border-b border-rand">
-                      <td className="py-2">
+                    <tr role="row" key={zeile.artikelId} className="border-b border-rand">
+                      <td role="cell" data-label="Artikel" className="py-2">
                         {artikelName(zeile)}
                         {/* Ruling R49: Ein stillgelegter Artikel steht sonst
                             unterschiedslos zwischen den anderen — man sieht
@@ -328,8 +329,8 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           </>
                         )}
                       </td>
-                      <td className="py-2">{zeile.kategorieName}</td>
-                      <td className="py-2">
+                      <td role="cell" data-label="Kategorie" className="py-2">{zeile.kategorieName}</td>
+                      <td role="cell" data-label="Bestand" className="py-2">
                         {zeile.menge}
                         {marke !== null && (
                           <>
@@ -338,7 +339,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           </>
                         )}
                       </td>
-                      <td className="py-2">{zeile.mindestbestand}</td>
+                      <td role="cell" data-label="Mindestbestand" className="py-2">{zeile.mindestbestand}</td>
                     </tr>
                   )
                 })}

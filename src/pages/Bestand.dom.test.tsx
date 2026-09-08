@@ -240,6 +240,19 @@ describe('Bestand — die Tabelle', () => {
 
     const koepfe = screen.getAllByRole('columnheader')
     expect(koepfe[3]?.textContent).toBe('Mindest\u00ADbestand')
+
+    // Dazu die Kartenansicht: Unter 48rem wird jede Zeile ein Kasten, und die
+    // Beschriftung kommt aus `data-label`. Ohne Klasse bliebe am Handy die
+    // Tabelle stehen (326 px Platz, 348 px Bedarf), ohne die Attribute
+    // stuenden die Werte ohne ihren Namen da. jsdom rechnet kein Layout —
+    // gemessen wurde am gebauten CSS in echten iframes.
+    expect(screen.getByRole('table').classList.contains('kartenliste')).toBe(true)
+    expect(screen.getAllByRole('cell').map((z) => z.getAttribute('data-label'))).toEqual([
+      'Artikel',
+      'Kategorie',
+      'Bestand',
+      'Mindestbestand',
+    ])
   })
 
   it('setzt den Artikelnamen aus Bezeichnung und Groesse zusammen, ohne haengendes Leerzeichen', async () => {

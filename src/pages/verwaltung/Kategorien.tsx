@@ -447,31 +447,32 @@ export function Kategorien({ client }: { client: Kassenclient }) {
           // die Tabelle steht ja weiter da. `|| undefined`, damit nicht
           // dauerhaft aria-busy="false" im Baum steht.
           aria-busy={zustand.laedtNach || undefined}
-          className="w-full border-collapse text-left"
+          role="table"
+          className="kartenliste w-full border-collapse text-left"
         >
           <thead>
-            <tr className="border-b border-rand">
-              <th scope="col" className="py-2">
+            <tr role="row" className="border-b border-rand">
+              <th scope="col" role="columnheader" className="py-2">
                 Bezeichnung
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Sortierung
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Aktiv
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Aktionen
               </th>
             </tr>
           </thead>
           <tbody>
             {zustand.daten.map((k) => (
-              <tr key={k.id} className="border-b border-rand">
-                <td className="py-2">{k.bezeichnung}</td>
-                <td className="py-2">{k.sortierung}</td>
-                <td className="py-2">{k.aktiv ? 'Ja' : 'Nein'}</td>
-                <td className="py-2">
+              <tr role="row" key={k.id} className="border-b border-rand">
+                <td role="cell" data-label="Bezeichnung" className="py-2">{k.bezeichnung}</td>
+                <td role="cell" data-label="Sortierung" className="py-2">{k.sortierung}</td>
+                <td role="cell" data-label="Aktiv" className="py-2">{k.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" data-label="Aktionen" className="py-2">
                   <div className="flex flex-wrap gap-2">
                     {/* Der Name der Kategorie steht im aria-label, weil sonst
                         jede Zeile denselben Knopf "Bearbeiten" haette — am

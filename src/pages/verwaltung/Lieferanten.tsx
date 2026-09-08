@@ -312,34 +312,35 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         <table
           // Ruling R85, wie in der Kategorienmaske.
           aria-busy={zustand.laedtNach || undefined}
-          className="w-full border-collapse text-left"
+          role="table"
+          className="kartenliste w-full border-collapse text-left"
         >
           <thead>
-            <tr className="border-b border-rand">
-              <th scope="col" className="py-2">
+            <tr role="row" className="border-b border-rand">
+              <th scope="col" role="columnheader" className="py-2">
                 Name
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Kontakt
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Aktiv
               </th>
-              <th scope="col" className="py-2">
+              <th scope="col" role="columnheader" className="py-2">
                 Aktionen
               </th>
             </tr>
           </thead>
           <tbody>
             {zustand.daten.map((l) => (
-              <tr key={l.id} className="border-b border-rand">
-                <td className="py-2">{l.name}</td>
+              <tr role="row" key={l.id} className="border-b border-rand">
+                <td role="cell" data-label="Name" className="py-2">{l.name}</td>
                 {/* Ein Gedankenstrich statt einer leeren Zelle: Eine leere
                     Flaeche laesst offen, ob nichts hinterlegt ist oder etwas
                     fehlt. */}
-                <td className="py-2">{l.kontakt ?? '—'}</td>
-                <td className="py-2">{l.aktiv ? 'Ja' : 'Nein'}</td>
-                <td className="py-2">
+                <td role="cell" data-label="Kontakt" className="py-2">{l.kontakt ?? '—'}</td>
+                <td role="cell" data-label="Aktiv" className="py-2">{l.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" data-label="Aktionen" className="py-2">
                   <div className="flex flex-wrap gap-2">
                     {/* Der Name steht im aria-label, weil sonst jede Zeile
                         denselben Knopf "Bearbeiten" haette — am Bildschirm
