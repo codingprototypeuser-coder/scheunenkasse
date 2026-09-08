@@ -229,14 +229,28 @@ describe('ladeBonseite', () => {
   })
 
   it('stellt die zweite Abfrage mit in-Filter ueber die Kennungen der Seite', async () => {
+    // Die zweite Antwort traegt einen ECHTEN Gegenbon: Ohne ihn pruefte kein
+    // Fall, dass ladeGegenbons seine Zeile auch richtig in einen
+    // Gegenbonhinweis uebersetzt — bargeldZurueck koennte am falschen Feld
+    // haengen, und alle 14 Faelle blieben trotzdem gruen.
     const { client, protokoll } = fakeClient(
       { data: [ZEILE], error: null, status: 200 },
-      { data: [], error: null, status: 200 },
+      {
+        data: [{ id: 'g-1', nummer: 99, jahr: 2026, bargeld_zurueck: true, storniert_bon_id: ZEILE.id }],
+        error: null,
+        status: 200,
+      },
     )
 
-    await ladeBonseite(client, 0)
+    const ergebnis = await ladeBonseite(client, 0)
 
     expect(protokoll.inAufrufe).toEqual([['storniert_bon_id', [ZEILE.id]]])
+    expect(ergebnis.gegenbons.get(ZEILE.id)).toEqual({
+      id: 'g-1',
+      nummer: 99,
+      jahr: 2026,
+      bargeldZurueck: true,
+    })
   })
 
   it('stellt keine zweite Abfrage, wenn die Seite leer ist', async () => {
