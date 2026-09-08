@@ -3880,8 +3880,8 @@ Die Welle ist zu Ende; jetzt der ganze Baum:
 npm test 2>&1 | tail -5 && npm run typecheck && npm run lint 2>&1 | grep -c '^src/'
 ```
 
-Erwartet: **857 Fälle** in **48 Dateien**. Die Rechnung: 758 + 8 (Aufgabe 1) + 14 (3)
-+ 1 (4) + **18** (5) + **16** (6) + **17** (7) + 10 (8) + 15 (9) = **857**; Dateien 43 + fünf
+Erwartet: **858 Fälle** in **48 Dateien**. Die Rechnung: 758 + 8 (Aufgabe 1) + 14 (3)
++ 1 (4) + **18** (5) + **16** (6) + **18** (7) + 10 (8) + 15 (9) = **858**; Dateien 43 + fünf
 neue. Vier der Zahlen tragen einen nachgetragenen Fall: UI-Fall 14a (die Klickwache der
 Zeile) und UI-Fall 16a (die sichtbare Beschriftung „Stornieren") in Aufgabe 5, UI-Fall 26a
 (die Klickwache am Ja-Knopf) in Aufgabe 6, UI-Fall 46a (der Prüfsatz des Suchfelds) in
@@ -4160,9 +4160,9 @@ npm run db:abbild > <scratchpad>/abbild-e6-abnahme.txt
 npm run db:abgleich <scratchpad>/abbild-e6-abnahme.txt
 ```
 
-Erwartet: Fallzahl **857 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
+Erwartet: Fallzahl **858 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
 Prüferzähler **0**, pgTAP **814**, Werkzeugproben grün, Abgleich ohne Abweichung. **Jede
-Zahl kommt in den Bericht.** Die Rechnung zu 857 steht in Aufgabe 9, Schritt 6.
+Zahl kommt in den Bericht.** Die Rechnung zu 858 steht in Aufgabe 9, Schritt 6.
 
 - [ ] **Schritt 2: Die Greps der Hausregeln.**
 
