@@ -604,6 +604,16 @@ insert into tap (zeile) select is(
     where b.id = '88888888-8888-4888-8888-000000000162'), -1030,
   'der Gegenbon traegt die negative Summe des Originals');
 
+-- ZWEI STUNDEN IM JAHR IST DIESER FALL ZU RECHT ROT, und dann liegt die
+-- Funktion richtig und die Erwartung dieses Tests falsch: Das Original traegt
+-- kassiert_am = now() - interval '2 hours', der Storno now(). Zwischen 0:00 und
+-- 2:00 Uhr Berliner Zeit am 1. Januar fallen beide in VERSCHIEDENE
+-- private.bon_jahr-Werte, der Gegenbon zieht aus dem Zaehler des neuen Jahres,
+-- und "Original plus eins" stimmt nicht mehr. Wer das am Neujahrsmorgen sieht,
+-- sucht bitte NICHT in public.bon_stornieren. Die Zeitpunkte bleiben relativ zu
+-- now(), wie README.md ("Zeitangaben in Testdaten") es verlangt — ein
+-- absoluter Zeitstempel braeche die Datei nicht zwei Stunden lang, sondern
+-- dauerhaft.
 insert into tap (zeile) select is(
   (select g.nummer from public.bon g
     where g.id = '88888888-8888-4888-8888-000000000162'),
@@ -629,6 +639,45 @@ insert into tap (zeile) select is(
     where g.id = '88888888-8888-4888-8888-000000000162'),
   '88888888-8888-4888-8888-000000000161/true',
   'storniert_bon_id zeigt auf das Original, und bargeld_zurueck ist gesetzt');
+
+-- ---------------------------------------------------------------------------
+-- Faelle 35 und 36: das ANTWORTOBJEKT des Erfolgsfalls.
+--
+-- Die Faelle 20 bis 24 lesen die geschriebene Zeile. Was der Client bekommt,
+-- ist etwas anderes: ein jsonb, das die Funktion in Schritt 11 aus lokalen
+-- Variablen baut. Ohne diese beiden Zusicherungen bestuende eine vertauschte
+-- Bindung — 'nummer' an v_jahr statt an v_nummer — die ganze Datei, obwohl am
+-- Tresen die falsche Bonnummer stuende.
+--
+-- Verglichen wird das GANZE Objekt gegen eines, das aus der geschriebenen
+-- Gegenbon-Zeile gebaut ist: Genau das ist die Zusage der Funktion, und es
+-- faengt jede Vertauschung, nicht nur die vorhergesehene. jsonb vergleicht
+-- schluesselweise, die Reihenfolge spielt also keine Rolle.
+--
+-- bereits_gebucht bekommt seine EIGENE Zusicherung, obwohl es im Objekt schon
+-- steckt: Auf dieses Feld verzweigt der Client, und ein rot gewordener
+-- Objektvergleich sagt nicht, welches Feld es war.
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 'storno_a'),
+  (select jsonb_build_object(
+            'gegenbon_id',      g.id,
+            'nummer',           g.nummer,
+            'jahr',             g.jahr,
+            'summe_cent',       g.summe_cent,
+            'preisliste_id',    g.preisliste_id,
+            'nachtraeglich',    g.nachtraeglich,
+            'storniert_bon_id', g.storniert_bon_id,
+            'bargeld_zurueck',  g.bargeld_zurueck,
+            'bereits_gebucht',  false)
+     from public.bon g
+    where g.id = '88888888-8888-4888-8888-000000000162'),
+  'die Antwort des Erfolgsfalls beschreibt Feld fuer Feld die Zeile, die gerade geschrieben wurde');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'bereits_gebucht')::boolean from ergebnis where schluessel = 'storno_a'), false,
+  'und sie meldet bereits_gebucht = false — auf dieses Feld verzweigt der Client');
 
 insert into tap (zeile) select results_eq(
   $q$select bp.artikel_id, bp.menge, bp.einzelpreis_cent
