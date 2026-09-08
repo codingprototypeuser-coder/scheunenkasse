@@ -644,6 +644,69 @@ describe('Kasse', () => {
     expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
   })
 
+  it('laedt nach, wenn der Reiter wieder sichtbar wird', async () => {
+    // Der Abend am Tresen: Das Geraet wird weggelegt, jemand legt nebenan
+    // einen Artikel an, das Fenster kommt zurueck — und zeigt sonst den Stand
+    // von vorhin.
+    baue()
+    await warteAufKacheln()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+
+    fireEvent(document, new Event('visibilitychange'))
+
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('laedt NICHT nach, wenn der Reiter in den Hintergrund geht', async () => {
+    // DIE GEGENPROBE zum Fall darueber: Dasselbe Ereignis meldet beide
+    // Richtungen. Ohne die Wache auf `visibilityState` laedt die Kasse auch
+    // beim Verlassen — eine Anfrage fuer niemanden.
+    baue()
+    await warteAufKacheln()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+
+    const vorher = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    try {
+      fireEvent(document, new Event('visibilitychange'))
+      await Promise.resolve()
+      expect(ladeKasse).toHaveBeenCalledTimes(1)
+    } finally {
+      if (vorher === undefined) {
+        // @ts-expect-error — die Eigenschaft wieder der Prototypkette ueberlassen
+        delete document.visibilityState
+      } else {
+        Object.defineProperty(document, 'visibilityState', vorher)
+      }
+    }
+  })
+
+  it('laedt NICHT nach, solange eine Buchung ohne Antwort haengt', async () => {
+    // DIE ZWEITE WACHE. In dieser Lage wartet jemand auf eine Entscheidung am
+    // Bon; ein Nachladen fuehrt ueber den Ankunftseffekt Preise nach und
+    // koennte den Bon unter der Hand anfassen. Wer den Reiter wechselt, soll
+    // vorfinden, was er verlassen hat.
+    baue()
+    await fuelleBon()
+
+    // Eine Buchung, die nie antwortet — dasselbe Muster wie in den Faellen zur
+    // Sperre weiter unten.
+    vi.mocked(kassiereBon).mockReturnValue(new Promise<Kassenantwort>(() => undefined))
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(bezahlenKnopf('Buchen').getAttribute('aria-busy')).toBe('true')
+    })
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+
+    fireEvent(document, new Event('visibilitychange'))
+    await Promise.resolve()
+
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+  })
+
   it('verwirft einen zweiten Klick auf „Kasse neu laden“, statt ihn vorzumerken', async () => {
     baue()
     await warteAufKacheln()

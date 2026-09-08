@@ -611,6 +611,44 @@ export function Kasse({ client }: { client: Kassenclient }) {
     neuLaden()
   }
 
+  /**
+   * WENN DER TRESEN ZURUECKKOMMT, wird nachgeladen (Entscheidung des Nutzers
+   * vom 08.09.2026).
+   *
+   * Wozu: Die Kasse steht einen Abend lang offen. Wer zwischendurch das Gerät
+   * weglegt oder in einen anderen Reiter wechselt, sieht danach den Stand von
+   * vorhin — einen inzwischen angelegten Artikel gar nicht, die Markierung
+   * „unter Mindestbestand“ mit den Zahlen von damals. Der Knopf daneben kann
+   * das auch, aber nur, wenn jemand daran denkt.
+   *
+   * ZWEI WACHEN, und beide sind die des Knopfes plus eine:
+   *
+   * `laedtNach` — dieselbe Sperre wie in beiNeuLaden (R85/R127). Zwei
+   * Durchläufe übereinander brächten nichts und kosteten eine Anfrage.
+   *
+   * `gesperrt` — die zusätzliche. Während eine Buchung läuft oder ihre
+   * Antwort ausbleibt, hängt am Bon eine Entscheidung, auf die jemand wartet;
+   * ein Nachladen führt in dieser Lage über den Ankunftseffekt Preise nach
+   * und kann den Bon anfassen. Wer in diesem Augenblick den Reiter wechselt,
+   * soll bei der Rückkehr genau das vorfinden, was er verlassen hat. Der
+   * Knopf lässt sich hier ebenfalls drücken — aber dann WEISS jemand, was er
+   * tut, und das ist der ganze Unterschied.
+   *
+   * Kein eigener Ref-Satz dafür: Der Effekt hängt an seinen drei Werten, also
+   * wird der Zuhörer bei jeder Änderung neu gesetzt. Das ist zwei Aufrufe
+   * teuer und dafür ohne die stille Falle, dass ein Ref hinterherhinkt.
+   */
+  useEffect(() => {
+    function beiSichtbarkeit() {
+      if (document.visibilityState !== 'visible') return
+      if (zustand.laedtNach || gesperrt) return
+      neuLaden()
+    }
+
+    document.addEventListener('visibilitychange', beiSichtbarkeit)
+    return () => document.removeEventListener('visibilitychange', beiSichtbarkeit)
+  }, [zustand.laedtNach, gesperrt, neuLaden])
+
   const angebotene = daten === null ? [] : daten.artikel.filter((a) => a.angeboten)
 
   // Die EINE Statusregion: genau einer von vier Inhalten (Entwurf, „Der
