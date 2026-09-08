@@ -115,8 +115,8 @@ Umgebungsvariable im selben Aufruf, **nie** im Kommando und nie in einer Ausgabe
 | --- | --- | --- | --- |
 | 1 | Fundament: Typen, Sätze, Schichtungszeile | `src/bons/typen.ts`, `src/bons/saetze.ts`, `CLAUDE.md` | zuerst, parallel zu 2 |
 | 2 | Migration `bon_stornieren` + pgTAP | `supabase/migrations/20260908010000_rpc_bon_stornieren.sql`, `supabase/tests/160_rpc_bon_stornieren.sql` | parallel zu 1 (kein `src/`) |
-| 3 | Datenschicht | `src/data/bon.ts` (+Test) | nach 1 und 2, parallel zu 4 |
-| 4 | Route und Navigation | `src/App.tsx`, `src/components/Shell.tsx` (+Test) | nach 1, parallel zu 3 |
+| 3 | Datenschicht | `src/data/bon.ts` (+Test), `src/lib/database.types.ts` (neu erzeugt) | nach 1 und 2, parallel zu 4 |
+| 4 | Route und Navigation | `src/App.tsx`, `src/components/Shell.tsx` (+Test), `src/pages/verwaltung/Bons.tsx` (Gerüst) | nach 1, parallel zu 3 |
 | 5 | `Bonliste` | `src/bons/Bonliste.tsx` (+Test) | nach 3, parallel zu 6 |
 | 6 | `Stornodialog` | `src/bons/Stornodialog.tsx` (+Test) | nach 1, parallel zu 5 |
 | 7 | Seite — Laden, Liste, Suche, Nachladen | `src/pages/verwaltung/Bons.tsx` (+Test) | nach 4, 5, 6; allein |
@@ -140,6 +140,26 @@ gäbe es dort nichts zu prüfen.
 `npx vitest run <seine eigenen Dateien>`, nie `npm test`. *Kostet, wenn falsch:* Zwei
 gleichzeitige volle Läufe verdecken einander die Ursache eines roten Falls, und der zweite
 Umsetzer sucht ihn in seinem eigenen Code.
+
+**RULING R197 (Verfahren):** **Jede** der zwölf Aufgaben trägt einen `**Interfaces:**`-Block
+mit *Consumes* (was sie an Typen, Funktionen und Bausteinen voraussetzt, je mit der Aufgabe,
+aus der es stammt) und *Produces* (was sie den späteren hinterlässt). *Kostet, wenn falsch:*
+Der Preflight hat vier undeklarierte Bezeichner in wörtlich vorgeschriebenem Code gefunden —
+`meldungRef`, `setSeitenmeldung`, `statusInhalt`, `alertInhalt` —, und alle vier standen in
+Aufgaben, deren Interfaces-Block fehlte oder unvollständig war. Ein Umsetzer, der nur seinen
+Auftrag liest, sieht ohne diesen Block nicht, was er selbst deklarieren muss; heraus kommt
+Code, den `npm run typecheck` mit „Cannot find name" zurückweist, während dieselbe Abnahme
+„typecheck ohne Ausgabe" verlangt.
+
+**RULING R198 (Verfahren):** Fallnummern tragen im Plantext **ihren Träger vorweg**:
+**DB-Fall n** für die pgTAP-Datei (Aufgabe 2, 1–34), **Daten-Fall n** für `src/data/bon.test.ts`
+(Aufgabe 3, 1–14), **UI-Fall n** für die Oberfläche (Aufgaben 5 bis 9, 1–71 durchlaufend).
+Nachgetragene Fälle bekommen einen Buchstaben an der Stelle, an die sie gehören
+(`UI-Fall 16a`) — **umnummeriert wird nie**, weil jede Nummer in Falltabellen, Mutationen und
+Abnahmen mehrfach zitiert ist. *Kostet, wenn falsch:* Es gibt drei Nummernräume mit einem
+„Fall 4", und der heisst je nach Träger „einstandspreis_cent wird nicht abgefragt",
+„authenticated hat execute" oder „ein stornierter Bon zeigt sein Merkmal". Aufgabe 12
+Schritt 4 lässt drei Prüfer auf den vollen Diff los — dort verwechselt sie sonst jemand.
 
 ---
 ## Aufgabe 1: Fundament — Typen, Sätze und die zwei reinen Helfer
@@ -623,7 +643,12 @@ public.bon_stornieren(p_gegenbon_id uuid, p_bon_id uuid,
 
 *Consumes:* `private.aktuelle_rolle()`, `private.aktuelles_profil_id()`,
 `private.bon_jahr(timestamptz)`, `private.naechste_bonnummer(integer)` — alle aus Etappe 2
-und 3, alle ohne `grant` an `authenticated` ausser den beiden ersten.
+und 3. **Drei der vier** sind an `authenticated` vergeben (`aktuelle_rolle`
+in `20260902150100_rollen_helper.sql:88`, `aktuelles_profil_id` in
+`20260903030000_bon.sql:90`, `bon_jahr` in `:118`); `naechste_bonnummer` hat **gar keinen**
+`grant` (`:205-207`: „Kein grant. Aufgerufen wird sie ausschliesslich aus dem Rumpf von
+public.kassieren, der als Eigentuemer laeuft."). Das ist kein Nebenzug: `bon_stornieren`
+ruft sie aus demselben Grund — als Eigentümer.
 
 ### Schritte
 
@@ -646,11 +671,90 @@ an und melde es** — der Entwurf hat mit 160 gerechnet.
 
 - [ ] **Schritt 3: Die Zusicherungen schreiben, vollständig.**
 
-Datei `supabase/tests/160_rpc_bon_stornieren.sql`. Aufbau wie
-`supabase/tests/150_rpc_bestand_korrigieren.sql`: `begin`, `select plan(N)`, die Fälle,
-`select * from finish()`, `rollback`. Deutsche Testbeschreibungen, umlautfreie Kommentare.
+Datei `supabase/tests/160_rpc_bon_stornieren.sql`. Deutsche Testbeschreibungen, umlautfreie
+Kommentare. Das Skelett steht **wörtlich** so — keine der fünfzehn bestehenden Testdateien
+benutzt `select plan(N)`, alle fünfzehn `no_plan()`:
 
-Die Fälle, mit ihrer Zahl — **34 Zusicherungen**:
+```sql
+begin;
+
+create temporary table tap (nr serial primary key, zeile text);
+insert into tap (zeile) select no_plan();
+
+-- … die Vorbereitung: Kennungen, Profile, Ausgangsdaten …
+
+-- Je Fall genau eine Zeile dieser Form:
+insert into tap (zeile) select is( … );
+
+insert into tap (zeile) select * from finish();
+select string_agg(zeile, E'\n' order by nr) as tap from tap;
+
+rollback;
+```
+
+**Warum die temporäre Tabelle `tap` und nicht der nackte Aufruf:** `scripts/db-test.mjs`
+liefert nur die Zeilen der **letzten** Anweisung zurück. Eine Datei, die ihre Zusicherungen
+einzeln absetzt, gibt dem Läufer nichts — Schritt 4 sähe dann nicht „34 rot", sondern gar
+nichts. Vorbild in jeder Zeile: `supabase/tests/150_rpc_bestand_korrigieren.sql:64-67` und
+`:1236-1239`.
+
+**RULING R196 (Form der Zusicherungen):** Jeder rollengebundene Aufruf von
+`bon_stornieren` steht in einem `DO`-Block mit `exception`-Zweig, der seinen `sqlstate` in
+eine temporäre **Befund-Tabelle mit `grant`** schreibt; die Zusicherung folgt danach —
+ausserhalb der Rolle — als `is(...)` gegen den erwarteten SK-Code. **Kein `throws_ok`, kein
+`lives_ok`.** *Kostet, wenn falsch:* Diese Fälle brauchen `set local role authenticated`,
+und unter dieser Rolle scheitert ein `insert into tap` mit 42501 — `tap` gehört der
+Login-Rolle und liegt in `pg_temp`. Der Fehlschlag stünde dann an etwas anderem als der
+geprüften Sache. Beide bestehenden RPC-Testdateien mit demselben zweistufigen Guard —
+`140_rpc_stammdaten.sql` und `150_rpc_bestand_korrigieren.sql` — enthalten aus genau diesem
+Grund **null** `throws_ok` und **null** `lives_ok`; wo `throws_ok` im Projekt vorkommt
+(`090_preisaufloesung.sql:176`, `:183`), läuft es ohne jede Rollensimulation als Eigentümer.
+
+Die beiden Übergabetabellen stehen wörtlich so (`150_rpc_bestand_korrigieren.sql:123-130`):
+
+```sql
+-- Ergebnisse und Fehlercodes wandern ueber temporaere Tabellen MIT Grant: Was
+-- unter `set local role authenticated` entsteht, laesst sich sonst nicht nach
+-- `tap` schreiben — tap gehoert der Login-Rolle.
+create temporary table ergebnis (schluessel text primary key, wert jsonb);
+grant insert, select on ergebnis to authenticated;
+
+create temporary table befund (schluessel text primary key, wert text);
+grant insert, select on befund to authenticated;
+```
+
+Und die Form eines Falles, ebenfalls wörtlich (`:175-199`):
+
+```sql
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = '…'),
+                    'role', 'authenticated')::text, true);
+
+do $benutzer$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.bon_stornieren(…);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('benutzer', code);
+end
+$benutzer$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'benutzer'), 'SK002',
+  'ein Benutzer ruft bon_stornieren und wird mit SK002 abgewiesen — die Rolle reicht nicht');
+```
+
+In den `DO`-Blöcken stehen **literale** Kennungen und keine Nachschläge in `kennung`: unter
+`set local role authenticated` gäbe ein `select` auf die Login-Rolle-eigene temporäre
+Tabelle wieder 42501 (`150_rpc_bestand_korrigieren.sql:37-42`).
+
+Die Fälle, mit ihrer Zahl — **34 Zusicherungen**, je Tabellenzeile **genau eine**:
 
 | # | Fall | Zusicherung |
 | --- | --- | --- |
@@ -658,19 +762,19 @@ Die Fälle, mit ihrer Zahl — **34 Zusicherungen**:
 | 2 | Sie ist `security definer` | `is_definer` |
 | 3 | `anon` hat kein `execute` | `function_privs_are` |
 | 4 | `authenticated` hat `execute` | `function_privs_are` |
-| 5 | Kein Profil → SK001 | `throws_ok` |
-| 6 | Rolle `benutzer` → SK002 | `throws_ok` |
-| 7 | Rolle `verwalter` kommt durch | `lives_ok` |
-| 8 | Rolle `admin` kommt durch | `lives_ok` |
-| 9–11 | `p_gegenbon_id`, `p_bon_id`, `p_bargeld_zurueck` je NULL → SK014 | `throws_ok` |
-| 12 | `p_storniert_am` NULL → SK030 | `throws_ok` |
-| 13 | Zeitpunkt 10 min voraus → SK030 | `throws_ok` |
-| 14 | Zeitpunkt 8 Tage zurück → SK030 | `throws_ok` |
-| 15 | Unbekannter Bon → SK019 | `throws_ok` |
-| 16 | Ein Gegenbon als Ziel → SK019 | `throws_ok` |
-| 17 | Zweite Kennung gegen dasselbe Original → SK018 | `throws_ok` |
-| 18 | `p_gegenbon_id = p_bon_id` → SK014 | `throws_ok` |
-| 19 | `p_gegenbon_id` benennt einen fremden, gewöhnlichen Bon → SK014 | `throws_ok` |
+| 5 | Kein Profil → SK001 | DO-Block → `is` gegen `'SK001'` |
+| 6 | Rolle `benutzer` → SK002 | DO-Block → `is` gegen `'SK002'` |
+| 7 | Rolle `verwalter` kommt durch | DO-Block → `is` gegen `'kein Fehler'` |
+| 8 | Rolle `admin` kommt durch | DO-Block → `is` gegen `'kein Fehler'` |
+| 9–11 | `p_gegenbon_id`, `p_bon_id`, `p_bargeld_zurueck` je NULL → SK014 | drei DO-Blöcke → je ein `is` gegen `'SK014'` |
+| 12 | `p_storniert_am` NULL → SK030 | DO-Block → `is` gegen `'SK030'` |
+| 13 | Zeitpunkt 10 min voraus → SK030 | DO-Block → `is` gegen `'SK030'` |
+| 14 | Zeitpunkt 8 Tage zurück → SK030 | DO-Block → `is` gegen `'SK030'` |
+| 15 | Unbekannter Bon → SK019 | DO-Block → `is` gegen `'SK019'` |
+| 16 | Ein Gegenbon als Ziel → SK019 | DO-Block → `is` gegen `'SK019'` |
+| 17 | Zweite Kennung gegen dasselbe Original → SK018 | DO-Block → `is` gegen `'SK018'` |
+| 18 | `p_gegenbon_id = p_bon_id` → SK014 | DO-Block → `is` gegen `'SK014'` |
+| 19 | `p_gegenbon_id` benennt einen fremden, gewöhnlichen Bon → SK014 | DO-Block → `is` gegen `'SK014'` |
 | 20 | Der Gegenbon hat die **negative** Summe des Originals | `is` |
 | 21 | Seine Nummer stammt aus demselben Jahreszähler (Original + 1) | `is` |
 | 22 | `preisliste_id` und `zahlart` kommen vom Original | `is` |
@@ -685,11 +789,17 @@ Die Fälle, mit ihrer Zahl — **34 Zusicherungen**:
 | 31 | Zweiter Aufruf, gleiche Kennung → `bereits_gebucht = true`, **ein** Gegenbon | `is` |
 | 32 | Der Bestand hat sich dabei **einmal** bewegt, nicht zweimal | `is` |
 | 33 | Zweiter Aufruf mit anderem `p_bargeld_zurueck` liefert den **alten** Wert | `is` |
-| 34 | `update` auf den Gegenbon → SK090 | `throws_ok` |
+| 34 | `update` auf den Gegenbon → SK090 | DO-Block → `is` gegen `'SK090'` |
 
-**Fall 33 ist die Zusicherung, die ein Detail nicht herausrechnet:** Sie belegt, dass der
+**DB-Fall 33 ist die Zusicherung, die ein Detail nicht herausrechnet:** Sie belegt, dass der
 Wiederholungsfall nicht erneut geprüft wird. Ein Vergleich, der nur `bereits_gebucht`
 prüft, sähe eine stillschweigend geänderte Buchung nicht.
+
+Die Erfolgsfälle **DB-Fall 7 und 8** sind zugleich die Buchungen, aus denen die Lesefälle
+**DB-Fall 20 bis 33** ihre Zeilen holen: Der `DO`-Block legt sein Antwortobjekt in
+`ergebnis`, und die Zusicherungen danach lesen `public.bon`, `public.bon_position` und
+`public.bestand_bewegung` als Eigentümer. Nur so bleibt jede Tabellenzeile **eine**
+Zusicherung.
 
 - [ ] **Schritt 4: Rot laufen lassen und die Zahl berichten.**
 
@@ -697,9 +807,12 @@ prüft, sähe eine stillschweigend geänderte Buchung nicht.
 npm run test:db 2>&1 | tail -20
 ```
 
-Erwartet: Die Datei scheitert; **alle 34** neuen Zusicherungen rot, Gesamtzahl weiterhin
-778 grün plus 34 rot. Der häufigste Grund ist `function public.bon_stornieren(...) does not
-exist` (42883). **Notiere die Zahl 34.**
+Erwartet: **alle 34** neuen Zusicherungen rot, Gesamtzahl weiterhin 778 grün plus 34 rot.
+Der Befund sieht dabei nicht nach „Funktion fehlt" aus, sondern nach einem falschen Code:
+Der `exception`-Zweig jedes `DO`-Blocks fängt `function public.bon_stornieren(...) does not
+exist` ab und legt dessen SQLSTATE **42883** in `befund`; die Zusicherung meldet also
+`have: 42883 / want: SK002`. Das ist genau richtig so — es belegt, dass der Block läuft und
+die Übergabetabelle trägt. **Notiere die Zahl 34.**
 
 - [ ] **Schritt 5: Die Migration schreiben.**
 
@@ -1052,17 +1165,29 @@ An dieselbe Migrationsdatei anhängen, mit diesem Kopf:
 Danach `create or replace function private.preis_fuer(...)` mit dem **wörtlich
 übernommenen** Rumpf aus `supabase/migrations/20260903090000_preisaufloesung.sql:87-155` —
 Signatur, `language`, `stable`/`volatile`, `set search_path` und jede Zeile des Rumpfs
-unverändert —, und **genau einer** Änderung: In der `raise exception`-Zeile wird das gerade
-Schlusszeichen nach `%` durch `"` ersetzt. Danach den `comment on function` und das
-`revoke all` aus derselben Quelle mit übernehmen.
+unverändert —, und **genau einer** Änderung an der `raise exception`-Zeile (dort `:150`):
 
-Nachweis:
+> Das gerade Schlusszeichen **U+0022** hinter dem `%` wird durch das deutsche schliessende
+> Anführungszeichen **U+201C** (`“`) ersetzt. Das öffnende Zeichen davor ist bereits
+> **U+201E** (`„`) und bleibt, wie es ist.
+
+**Die Codepoints stehen hier, weil die Zeichen nicht zu unterscheiden sind, wenn man sie
+nur ansieht.** Die erste Fassung dieses Schrittes schrieb als Ersatzzeichen wieder ein
+U+0022 hin, und der Nachweissatz stellte zwei identische Zeichenketten einander gegenüber.
+Wer den Schritt ausführt, prüft deshalb mit `hexdump -C`, nicht mit den Augen: erwartet ist
+`e2 80 9e 25 e2 80 9c`, nicht `e2 80 9e 25 22`.
+
+Danach den `comment on function` und das `revoke all` aus derselben Quelle mit übernehmen.
+
+Nachweis — das Kommando trägt die Zeichen selbst und hängt an keiner Darstellung:
 
 ```bash
-grep -n 'ist zum Verkaufszeitpunkt kein Preis' supabase/migrations/20260908010000_rpc_bon_stornieren.sql
+grep -c $'„%“' supabase/migrations/20260908010000_rpc_bon_stornieren.sql   # -> 1
+grep -c $'„%"' supabase/migrations/20260908010000_rpc_bon_stornieren.sql   # -> 0
 ```
 
-Erwartet: genau **eine** Zeile, und sie enthält `„%"` — nicht `„%"`.
+Erwartet: **1** und **0**. Zur Gegenprobe liefert dasselbe Paar gegen die unveränderte
+Quelle `20260903090000_preisaufloesung.sql` **0** und **1**.
 
 - [ ] **Schritt 7: Nach dev schieben.**
 
@@ -1098,18 +1223,26 @@ rote Zahl notieren, **zurücknehmen und erneut schieben**. Erst einchecken, dann
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | in Schritt 3 die Zusatzprüfung `storniert_bon_id is distinct from p_bon_id` entfernen | Fälle 18 und 19 |
-| b | in Schritt 10 `- v_pos.menge` → `v_pos.menge` bei der **Position** | Fall 25 (und die aufgeschobene Summenbedingung) |
-| c | in Schritt 10 `v_pos.menge` → `- v_pos.menge` bei der **Bewegung** | Fälle 27 und 28 |
-| d | in Schritt 10 `v_profil_id` → `v_original.nutzer_id` bei der Bewegung | Fall 30 |
-| e | in Schritt 9 `p_gegenbon_id` → `p_bon_id` als Beleg der Bewegung | Fall 29 |
-| f | den NULL-Ast in Schritt 4 entfernen | Fall 12 |
-| g | `v_rolle < 'verwalter'` → `v_rolle < 'admin'` | Fall 7 |
-| h | in Schritt 7 den `id`-Vergleich entfernen (immer SK018) | Fall 31 |
-| i | `- v_original.summe_cent` → `v_original.summe_cent` | Fall 20 |
+| a | in Schritt 3 die Zusatzprüfung `storniert_bon_id is distinct from p_bon_id` entfernen | DB-Fälle 18 und 19 |
+| b | in Schritt 10 `- v_pos.menge` → `v_pos.menge` bei der **Position** | DB-Fall 25 |
+| c | in Schritt 10 `v_pos.menge` → `- v_pos.menge` bei der **Bewegung** | DB-Fälle 27 und 28 |
+| d | in Schritt 10 `v_profil_id` → `v_original.nutzer_id` bei der Bewegung | DB-Fall 30 |
+| e | in Schritt 9 `p_gegenbon_id` → `p_bon_id` als Beleg der Bewegung | DB-Fall 29 |
+| f | den NULL-Ast in Schritt 4 entfernen | DB-Fall 12 |
+| g | `v_rolle < 'verwalter'` → `v_rolle < 'admin'` | DB-Fall 7 |
+| h | in Schritt 7 den `id`-Vergleich entfernen (immer SK018) | DB-Fall 31 |
+| i | `- v_original.summe_cent` → `v_original.summe_cent` | DB-Fall 20 |
 
 Neun Mutationen, neun rote Läufe. **Nach jeder Mutation die Migration zurücknehmen und
 `db:push` erneut fahren**, sonst arbeitet die nächste Mutation auf einem kaputten Stand.
+
+**Mutation (b) trägt DB-Fall 25 allein.** `bon_vollstaendig` und
+`bon_position_summe_stimmt` sind `deferrable initially deferred`
+(`20260903030000_bon.sql:458`, `:463`) und feuern erst beim COMMIT oder nach einem
+ausdrücklichen `set constraints all immediate`. Diese Datei endet mit `rollback` und setzt
+nirgends `set constraints` — die aufgeschobene Summenbedingung sieht die verdrehte Menge
+also nie. Eines nur für diesen Nebeneffekt einzuführen wäre Aufwand ohne Ertrag; wie es
+ginge, steht in `supabase/tests/README.md:93-121`.
 
 - [ ] **Schritt 11: Commits.**
 
@@ -1127,9 +1260,11 @@ git commit -m "feat(db): add public.bon_stornieren and repair the SK021 quote"
 - Neun Mutationen, jede mit roter Zahl und dem Namen des roten Falls.
 - `npm run db:abgleich` ohne Abweichung.
 - `grep -c 'raise exception' supabase/migrations/20260908010000_rpc_bon_stornieren.sql` →
-  **11** (SK001, SK002, SK014 ×3, SK030 ×3, SK019 ×2, SK018, SK017 — plus die eine aus der
-  SK021-Reparatur ergibt **12**; prüfe die Zahl gegen deinen tatsächlichen Text und nenne
-  sie im Bericht).
+  **14**, und die Rechnung geht so auf: **12** in `bon_stornieren` (SK001, SK002,
+  SK014 ×3, SK030 ×3, SK019 ×2, SK018, SK017) **+ 2** im wörtlich übernommenen
+  `private.preis_fuer` (SK020 in `20260903090000_preisaufloesung.sql:129`, SK021 in `:153`)
+  = **14**. Die Reparatur aus Schritt 6 bringt **beide** mit, nicht eine — sie übernimmt den
+  ganzen Rumpf.
 - `grep -c "set search_path = ''" supabase/migrations/20260908010000_rpc_bon_stornieren.sql`
   → **2** (die neue Funktion und die reparierte).
 - `grep -n 'revoke all on function public.bon_stornieren' …` → genau eine Zeile.
@@ -1154,6 +1289,9 @@ statt des Gegenbons — und die Liste zeigte jeden stornierten Bon als offen.
 **Files:**
 - Create: `src/data/bon.ts`
 - Create: `src/data/bon.test.ts`
+- Modify: `src/lib/database.types.ts` — in Schritt 4 **neu erzeugt** und in Schritt 7 mit
+  eingecheckt. Die Datei steht hier, weil die Dateiliste das ist, woran der Controller
+  Kollisionen zwischen zwei Umsetzern derselben Welle erkennt.
 
 **Interfaces:**
 
@@ -1180,9 +1318,32 @@ export async function storniereBon(
 
 - [ ] **Schritt 1: Die Attrappe und die scheiternden Fälle schreiben.**
 
-Datei `src/data/bon.test.ts`. Der Aufbau folgt `src/data/kasse.test.ts`: eine
-Client-Attrappe, die `from(...).select(...).order(...).range(...)` und `rpc(...)` als
-Kette anbietet und die zuletzt gestellte Anfrage festhält. **Vierzehn Fälle:**
+Datei `src/data/bon.test.ts`. Der Aufbau folgt `src/data/kasse.test.ts:104-158`: eine
+Client-Attrappe, deren `bauer()` die Kettenglieder anbietet und die gestellte Anfrage in ein
+Protokoll legt; `rpc(...)` gibt ein Objekt mit `abortSignal` zurück und ist bewusst **nicht**
+selbst thenable.
+
+**Zwei Kettenglieder gibt es dort noch nicht und sind neu zu schreiben:** `range` und `in`.
+`grep -rn 'range(' src/data/` liefert in der ganzen Datenschicht null Treffer, und der
+`fakeClient` in `kasse.test.ts` kennt nur `eq`, `order` und `then` — für Daten-Fall 3
+(`range`) und Daten-Fall 5 (`in`-Filter) gibt es also nichts abzuschreiben. Sie kommen nach
+demselben Muster wie `order` ins `bauer()`-Objekt und legen ihre Argumente ins Protokoll:
+
+```ts
+      range(von: number, bis: number) {
+        protokoll.rangeAufrufe.push([von, bis])
+        return objekt
+      },
+      in(spalte: string, werte: unknown[]) {
+        protokoll.inAufrufe.push([spalte, werte])
+        return objekt
+      },
+```
+
+Dazu die beiden Felder im Protokolltyp: `rangeAufrufe: [number, number][]` und
+`inAufrufe: [string, unknown[]][]`, beide in der Anfangsbelegung auf `[]`.
+
+**Vierzehn Fälle (Daten-Fall 1 bis 14):**
 
 | # | Fall |
 | --- | --- |
@@ -1201,11 +1362,11 @@ Kette anbietet und die zuletzt gestellte Anfrage festhält. **Vierzehn Fälle:**
 | 13 | `storniereBon` schickt die vier Parameter unter ihren snake_case-Namen und hängt `abortSignal` an |
 | 14 | … übersetzt die neun Antwortschlüssel in `Stornoantwort` |
 
-Fall 4 ist die Zusicherung, die ein Detail **nicht** herausrechnet: Ein Vergleich der
+Daten-Fall 4 ist die Zusicherung, die ein Detail **nicht** herausrechnet: Ein Vergleich der
 ganzen Spaltenliste würde `einstandspreis_cent` mit abdecken — aber nur solange, wie
 jemand die Liste nicht „aufräumt". Der eigene Fall benennt die Spalte.
 
-Fall 11 gehört dazu, weil der Zweischritt zwei Fehlerquellen hat und die zweite leicht
+Daten-Fall 11 gehört dazu, weil der Zweischritt zwei Fehlerquellen hat und die zweite leicht
 vergessen wird.
 
 - [ ] **Schritt 2: Rot laufen lassen.**
@@ -1479,15 +1640,15 @@ Erwartet: **14 Fälle grün.**
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | `einstandspreis_cent` in `BONZEILE_SPALTEN` aufnehmen | Fall 4 |
-| b | `ascending: false` → `true` bei `kassiert_am` | Fall 2 |
-| c | die zweite `.order('id', …)` entfernen | Fall 2 |
-| d | `von + BONS_JE_SEITE - 1` → `von + BONS_JE_SEITE` | Fall 3 |
-| e | `roh.length === BONS_JE_SEITE` → `>= 1` | Fall 8 |
-| f | in `ladeGegenbons` den Frühausstieg bei leerer Liste entfernen | Fall 6 |
-| g | in `ladeGegenbons` das `throw zuAppError` entfernen | Fall 11 |
-| h | in `storniereBon` `.abortSignal(signal)` entfernen | Fall 13 |
-| i | `p_bargeld_zurueck` → `p_bargeldzurueck` | Fall 13 |
+| a | `einstandspreis_cent` in `BONZEILE_SPALTEN` aufnehmen | Daten-Fall 4 |
+| b | `ascending: false` → `true` bei `kassiert_am` | Daten-Fall 2 |
+| c | die zweite `.order('id', …)` entfernen | Daten-Fall 2 |
+| d | `von + BONS_JE_SEITE - 1` → `von + BONS_JE_SEITE` | Daten-Fall 3 |
+| e | `roh.length === BONS_JE_SEITE` → `>= 1` | Daten-Fall 8 |
+| f | in `ladeGegenbons` den Frühausstieg bei leerer Liste entfernen | Daten-Fall 6 |
+| g | in `ladeGegenbons` das `throw zuAppError` entfernen | Daten-Fall 11 |
+| h | in `storniereBon` `.abortSignal(signal)` entfernen | Daten-Fall 13 |
+| i | `p_bargeld_zurueck` → `p_bargeldzurueck` | Daten-Fall 13 |
 
 Neun Mutationen, neun rote Läufe.
 
@@ -1505,7 +1666,12 @@ git commit -m "feat(data): read the bon list in two queries and call bon_stornie
 
 - `npx vitest run src/data/bon.test.ts` → **14 grün** (vorher 14 rot).
 - Neun Mutationen mit roter Zahl.
-- `grep -c 'einstandspreis' src/data/bon.ts` → **0**.
+- `grep -c 'einstandspreis' src/data/bon.ts` → **1** — genau der erklärende Kopfkommentar
+  über `BONZEILE_SPALTEN` („einstandspreis_cent fehlt ABSICHTLICH. …"), nie ein Vorkommen
+  **in** `BONZEILE_SPALTEN`. Der Kommentar wird **nicht** umformuliert: Er trägt die
+  Begründung, warum die Spalte fehlt, und ohne ihn nimmt der nächste Leser sie auf.
+  Der schärfere Nachweis daneben, der den Kommentar ausblendet:
+  `grep -c 'einstandspreis' <(grep -v '^ \*' src/data/bon.ts)` → **0**.
 - `grep -c "from('bon" src/data/bon.ts` → **3** (zwei Leser plus die Gegenbon-Abfrage).
 - `grep -rn 'supabase\.' src/data/bon.ts` → **keine Ausgabe** (der Client wird übergeben).
 - `npm run typecheck` ohne Ausgabe; `npm run lint 2>&1 | grep -c '^src/'` = `0`.
@@ -1518,18 +1684,27 @@ git commit -m "feat(data): read the bon list in two queries and call bon_stornie
 Verwalterblock mit vier Routen. `src/components/Shell.tsx:60-65` führt
 `VERWALTUNGSPUNKTE` mit vier Objekten; `Shell.tsx:153` begründet die seitlich schiebbare
 Einzeile mit „Sechs Punkte brechen am Handy auf zwei Zeilen und kosten damit 101 statt
-53 px". `src/components/Shell.dom.test.tsx:89` hält dieselbe Vierer-Liste und prüft sie in
-**drei** Fällen mit `toEqual`.
+53 px". `src/components/Shell.dom.test.tsx:89` hält dieselbe Vierer-Liste; **vier** Fälle
+vergleichen mit `toEqual` gegen sie (`:102`, `:109`, `:118`, `:124`), zwei davon gegen die
+volle Liste und zwei gegen `[]`.
 
-**RULING R182:** Die drei roten Fälle in `Shell.dom.test.tsx` werden **nicht** vorher
-angepasst. Sie werden erst rot gemacht, gezählt und dann nachgezogen. *Kostet, wenn falsch:*
-Wer die Erwartung zuerst ändert, hat keinen Beleg mehr dafür, dass der Punkt überhaupt
-angekommen ist — die Fälle wären grün, ob mit oder ohne Eintrag.
+**RULING R182:** Die roten Fälle in `Shell.dom.test.tsx` werden **nicht** vorher angepasst.
+Sie werden erst rot gemacht, gezählt und dann nachgezogen. Damit überhaupt etwas rot werden
+**kann**, wird zuvor der Helfer `sichtbareVerwaltungspunkte()` umgestellt: Er filtert heute
+über die erwartete Vierer-Liste und sieht einen fünften Link deshalb gar nicht (Schritt 1).
+*Kostet, wenn falsch:* Wer die Erwartung zuerst ändert, hat keinen Beleg mehr dafür, dass
+der Punkt überhaupt angekommen ist — die Fälle wären grün, ob mit oder ohne Eintrag. Und
+wer den Helfer stehen lässt, hat denselben Zustand mit mehr Zeremonie: Der Eintrag ginge
+ein, ohne dass ein einziger Fall dazu etwas sagte.
 
 **Files:**
 - Modify: `src/components/Shell.tsx:60-65` (ein Objekt), `:153` (die Zahl im Kommentar)
-- Modify: `src/components/Shell.dom.test.tsx:89` (die Liste) und der Fall zur Rollenwache
+- Modify: `src/components/Shell.dom.test.tsx:89` (die Liste), `:91-95` (der Helfer) und der
+  Fall zur Rollenwache
 - Modify: `src/App.tsx` (ein Import, eine Route)
+- Create: `src/pages/verwaltung/Bons.tsx` (Gerüst; Aufgabe 7 ersetzt es) — sie entsteht in
+  Schritt 5 und wird in Schritt 9 eingecheckt, gehört also in die Liste, an der der
+  Controller Kollisionen zwischen zwei Umsetzern derselben Welle erkennt.
 
 **Interfaces:**
 
@@ -1545,11 +1720,35 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement
 
 ### Schritte
 
-- [ ] **Schritt 1: Rot machen und zählen.**
+- [ ] **Schritt 1: Das Messgerät scharf machen, dann rot machen und zählen.**
 
-Erst den Navigationspunkt eintragen, dann messen — die Reihenfolge ist der Beleg.
+Erst den Helfer, dann den Navigationspunkt, dann die Messung — die Reihenfolge ist der Beleg.
 
-In `src/components/Shell.tsx`, `VERWALTUNGSPUNKTE` um einen fünften Eintrag ergänzen:
+`sichtbareVerwaltungspunkte()` (`src/components/Shell.dom.test.tsx:91-95`) filtert heute
+ausschliesslich über die Vierer-Liste darüber und **sieht einen fünften Link gar nicht**.
+Ein neuer Navigationspunkt macht damit keinen einzigen Fall rot. Der Helfer wird deshalb
+umgestellt, **bevor** an der Shell etwas geändert wird:
+
+```ts
+/** Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit. */
+const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand']
+
+function sichtbareVerwaltungspunkte() {
+  // Alles, was DA IST, minus der rollenfreien Punkte — nicht ein Filter ueber
+  // die erwartete Liste: Der saehe einen unerwarteten Link nie.
+  return screen
+    .getAllByRole('link')
+    .map((punkt) => punkt.textContent ?? '')
+    .filter((name) => !ROLLENFREIE_PUNKTE.includes(name))
+}
+```
+
+Das ist **keine** vorweggenommene Anpassung der Erwartung: `VERWALTUNGSPUNKTE` in `:89`
+bleibt bei seinen vier Einträgen, und alle vier `toEqual`-Fälle bleiben grün. Geändert wird
+das Messgerät, nicht der Sollwert. Zur Kontrolle vor dem nächsten Handgriff:
+`npx vitest run src/components/Shell.dom.test.tsx` → unverändert grün.
+
+Dann in `src/components/Shell.tsx`, `VERWALTUNGSPUNKTE` um einen fünften Eintrag ergänzen:
 
 ```tsx
   { zu: '/verwaltung/bons', text: 'Bons' },
@@ -1561,8 +1760,11 @@ Dann:
 npx vitest run src/components/Shell.dom.test.tsx
 ```
 
-Erwartet: **3 Fälle rot**, jeder mit einem `toEqual`-Unterschied, der `'Bons'` als
-zusätzliches Element zeigt. Zahl in den Bericht.
+Erwartet: **2 Fälle rot** — „zeigt einer Verwalterin alle vier Verwaltungspunkte" und „zeigt
+einer Adminin ebenfalls alle vier Verwaltungspunkte", je mit einem `toEqual`-Unterschied,
+der `'Bons'` als zusätzliches Element zeigt. Die beiden Fälle, die `[]` erwarten (Benutzer,
+kein Profil), bleiben **grün** — der Punkt ist rollengebunden, und genau das sollen sie
+sagen. Zahl in den Bericht.
 
 - [ ] **Schritt 2: Die Erwartung nachziehen.**
 
@@ -1576,10 +1778,14 @@ const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Zählung', '
 
 ```tsx
 it('zeigt „Bons" der Rolle benutzer nicht', () => {
-  rendere({ rolle: 'benutzer' })
+  baue({ ...ANNA, rolle: 'benutzer' })
   expect(screen.queryByRole('link', { name: 'Bons' })).toBeNull()
 })
 ```
+
+Der Helfer der Datei heisst `baue` (`src/components/Shell.dom.test.tsx:39-44`) und nimmt
+`(profil: NutzerProfil | null, pfad?, sperrsatz?, breit?)` — kein Objekt mit einer Rolle
+darin. Die Rolle kommt über eine Kopie von `ANNA`, genau wie in `:99` für dieselbe Rolle.
 
 - [ ] **Schritt 4: Die Zahl im Kommentar nachziehen** (`src/components/Shell.tsx:153`).
 
@@ -1641,11 +1847,23 @@ Erwartet: alle Fälle grün, **einer mehr als vorher**; `typecheck` ohne Ausgabe
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | den fünften Eintrag aus `VERWALTUNGSPUNKTE` entfernen | die drei `toEqual`-Fälle |
-| b | `{ zu: '/verwaltung/bons', text: 'Bons' }` nach `ALLE_PUNKTE` verschieben | der neue Rollenfall |
-| c | `text: 'Bons'` → `text: 'Bon'` | die drei `toEqual`-Fälle |
+| a | den fünften Eintrag aus `VERWALTUNGSPUNKTE` entfernen | die **zwei** `toEqual`-Fälle mit voller Liste (Verwalterin, Adminin) |
+| b | `{ zu: '/verwaltung/bons', text: 'Bons' }` nach `ALLE_PUNKTE` verschieben | **fünf**: alle vier `toEqual`-Fälle und der neue Rollenfall |
+| c | `text: 'Bons'` → `text: 'Bon'` | die **zwei** `toEqual`-Fälle mit voller Liste (Verwalterin, Adminin) |
 
 Drei Mutationen, drei rote Läufe.
+
+**Warum (a) und (c) nur zwei Fälle treffen:** Von den vier `toEqual`-Fällen vergleichen nur
+die beiden gegen die volle Liste (`:105-110` Verwalterin, `:115-119` Adminin); die anderen
+beiden erwarten `[]` (`:98-103` Benutzer, `:121-125` kein Profil) und bleiben grün, weil sich
+an der Vierer-Liste der Verwaltung für sie nichts ändert.
+
+**Warum (b) fünf trifft:** Ein Punkt in `ALLE_PUNKTE` ist rollenfrei. Die beiden
+`[]`-Fälle sehen ihn dann (`['Bons']` statt `[]`), die beiden Volllistenfälle sehen ihn an
+der falschen Stelle (`['Bons', 'Artikel', …]` statt `['Artikel', …, 'Bons']`), und der neue
+Rollenfall findet den Link, den er nicht finden darf. Die Zahl steht hier, weil eine
+Mutation, die anders rot wird als angesagt, nach R160 nichts belegt — und ein Umsetzer, der
+fünf misst und eine erwartet, hält zu Recht an.
 
 - [ ] **Schritt 9: Commits.**
 
@@ -1660,7 +1878,7 @@ git commit -m "feat(bons): add the guarded /verwaltung/bons route with a stub pa
 **Abnahme:**
 
 - `npx vitest run src/components/Shell.dom.test.tsx` → alle grün, Fallzahl **+1**
-  gegenüber vorher; die 3 roten aus Schritt 1 im Bericht.
+  gegenüber vorher; die **2** roten aus Schritt 1 im Bericht.
 - Drei Mutationen mit roter Zahl.
 - `grep -c 'verwaltung/bons' src/App.tsx src/components/Shell.tsx` → je **1**.
 - `grep -n 'Sieben Punkte' src/components/Shell.tsx` → eine Zeile.
@@ -1722,7 +1940,8 @@ export function Bonliste({
 ### Schritte
 
 - [ ] **Schritt 1: Die scheiternden Fälle schreiben** — `src/bons/Bonliste.dom.test.tsx`,
-  **sechzehn Fälle** (Nummerierung 1–16 dieser Aufgabe):
+  **siebzehn Fälle** (UI-Fall 1 bis 16 plus den nachgetragenen UI-Fall 16a; die
+  UI-Nummerierung läuft von hier bis Aufgabe 9 durch, siehe R198):
 
 | # | Fall |
 | --- | --- |
@@ -1742,11 +1961,27 @@ export function Bonliste({
 | 14 | `gesperrt` setzt `aria-busy` an jedem Zeilenknopf, **nicht** `disabled` |
 | 15 | `darfStornieren: false` blendet alle Knöpfe aus |
 | 16 | Ein Tipp auf den Knopf ruft `beiStorno` mit **dieser** Zeile |
+| 16a | Der Knopf trägt **sichtbar** die Beschriftung „Stornieren" |
 
-Fall 10 ist die Zusicherung, die ein Detail nicht herausrechnet: Fall 11 prüft, **dass**
-jede Zelle ein `data-label` hat; nur Fall 10 prüft, dass es der Wert ist, an den
-`src/index.css:208` und `:215` binden. Fall 14 prüft ausdrücklich das Fehlen von
+UI-Fall 10 ist die Zusicherung, die ein Detail nicht herausrechnet: UI-Fall 11 prüft,
+**dass** jede Zelle ein `data-label` hat; nur UI-Fall 10 prüft, dass es der Wert ist, an den
+`src/index.css:208` und `:215` binden. UI-Fall 14 prüft ausdrücklich das Fehlen von
 `disabled` — `aria-busy` allein zu prüfen liesse ein zusätzliches `disabled` durch.
+
+**UI-Fall 16a ist nachgetragen, und der Grund ist buchhalterisch:** `aria-label` (Ruling
+R184) **überschreibt** den Kindtext im Baum der Barrierefreiheit. UI-Fall 3 sichert deshalb
+nur den zusammengesetzten Namen „Bon 47 stornieren" zu; die sichtbare Beschriftung wäre von
+keinem Fall gedeckt, und die Konstante `STORNIEREN` aus `src/bons/saetze.ts` hätte in
+Aufgabe 12 Schritt 3 **null** Treffer. Eine Zeile genügt:
+
+```tsx
+expect(screen.getByRole('button', { name: 'Bon 47 stornieren' }).textContent).toBe('Stornieren')
+```
+
+**Das Literal und nicht `STORNIEREN`** — Hauskonvention: Der Test kennt den Wortlaut, die
+Komponente die Konstante, und eine Umformulierung bricht deshalb genau einen Fall
+(`src/kasse/Bonbereich.dom.test.tsx:103` macht es für `LEERER_BON_SATZ` genauso). Nur so
+geht Aufgabe 12 Schritt 3 auf.
 
 - [ ] **Schritt 2: Rot laufen lassen.**
 
@@ -1754,7 +1989,7 @@ jede Zelle ein `data-label` hat; nur Fall 10 prüft, dass es der Wert ist, an de
 npx vitest run src/bons/Bonliste.dom.test.tsx
 ```
 
-Erwartet: **16 rot.** Zahl in den Bericht.
+Erwartet: **17 rot.** Zahl in den Bericht.
 
 - [ ] **Schritt 3: `src/bons/Bonliste.tsx` schreiben.**
 
@@ -1896,26 +2131,29 @@ export function Bonliste({
 ```
 
 - [ ] **Schritt 4: Grün laufen lassen.** `npx vitest run src/bons/Bonliste.dom.test.tsx` →
-  **16 grün.**
+  **17 grün.**
 
 - [ ] **Schritt 5: Mutationen messen.** Erst einchecken, dann mutieren (R163).
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | `data-label="Aktionen"` → `"Aktion"` | Fall 10 |
-| b | `suche === null` → `suche !== null` | Fälle 1 und 2 |
-| c | `keinTrefferSatz(suche)` → `KEIN_TREFFER_TITEL` | Fall 2 |
-| d | `zustand.art === 'offen'` → `!== 'gegenbon'` | Fall 6 |
-| e | `aria-busy={gesperrt || undefined}` → `disabled={gesperrt}` | Fall 14 |
-| f | `if (gesperrt) return` entfernen | Fall 14 |
-| g | `formatiereZeitpunkt(zeile.kassiertAm)` → `zeile.kassiertAm` | Fall 12 |
-| h | `<Betrag cent={…} />` → `{zeile.summeCent}` | Fall 8 |
-| i | `artikelZelle(…)` → die Positionen als `<span>` je Stück | Fall 9 |
-| j | `darfStornieren &&` entfernen | Fall 15 |
-| k | `merkmalStorniert(…, zustand.gegenbon.bargeldZurueck)` → `true` fest | Fall 5 |
-| l | `beiStorno(zeile)` → `beiStorno(zeilen[0])` | Fall 16 |
+| a | `data-label="Aktionen"` → `"Aktion"` | UI-Fall 10 |
+| b | `suche === null` → `suche !== null` | UI-Fälle 1 und 2 |
+| c | `keinTrefferSatz(suche)` → `KEIN_TREFFER_TITEL` | UI-Fall 2 |
+| d | `zustand.art === 'offen'` → `!== 'gegenbon'` | UI-Fall 6 |
+| e | `aria-busy={gesperrt || undefined}` → `disabled={gesperrt}` | UI-Fall 14 |
+| f | `if (gesperrt) return` entfernen | UI-Fall 14 |
+| g | `formatiereZeitpunkt(zeile.kassiertAm)` → `zeile.kassiertAm` | UI-Fall 12 |
+| h | `<Betrag cent={…} />` → `{zeile.summeCent}` | UI-Fall 8 |
+| i | `artikelZelle(…)` → die Positionen als `<span>` je Stück | UI-Fall 9 |
+| j | `darfStornieren &&` entfernen | UI-Fall 15 |
+| k | `merkmalStorniert(…, zustand.gegenbon.bargeldZurueck)` → `true` fest | UI-Fall 5 |
+| l | `beiStorno(zeile)` → `beiStorno(zeilen[0])` | UI-Fall 16 |
+| m | `{STORNIEREN}` als Kindtext → `'Storno'` | UI-Fall 16a |
 
-Zwölf Mutationen, zwölf rote Läufe.
+Dreizehn Mutationen, dreizehn rote Läufe. Die dreizehnte gehört zu UI-Fall 16a: Je
+`it`-Block genauso viele Mutationen wie Zusicherungen (R166) — ein nachgetragener Fall ohne
+eigene Mutation wäre eine Zusicherung, von der niemand weiss, ob sie greift.
 
 - [ ] **Schritt 6: Commits.**
 
@@ -1929,8 +2167,8 @@ git commit -m "feat(bons): render the bon list as a card-collapsing table"
 
 **Abnahme:**
 
-- `npx vitest run src/bons/Bonliste.dom.test.tsx` → **16 grün** (vorher 16 rot).
-- Zwölf Mutationen mit roter Zahl.
+- `npx vitest run src/bons/Bonliste.dom.test.tsx` → **17 grün** (vorher 17 rot).
+- Dreizehn Mutationen mit roter Zahl.
 - `grep -c "data-label=\"Aktionen\"" src/bons/Bonliste.tsx` → **1**;
   `grep -c "data-label=\"Aktion\"" …` → **0**.
 - `grep -c 'disabled' src/bons/Bonliste.tsx` → **0**.
@@ -1947,9 +2185,19 @@ solange es `false` ist (R30), und `Dialog` gibt den Fokus selbst zurück (R14).
 
 **RULING R185:** Der Ja-Knopf wird aus `JA_VORNE`, `<Betrag>` und `JA_HINTEN`
 zusammengesetzt und **nicht** als fertiger Satz aus `saetze.ts` geholt. Sein zugänglicher
-Name im Test ist der **zusammengesetzte**: `Ja, 6,50 € zurückgegeben`. *Kostet, wenn
-falsch:* Ein Satz mit Betrag in `saetze.ts` verlangt eine Formatierung ausserhalb von
-`money.ts` und bricht die Geldregel aus CLAUDE.md.
+Name ist damit der **zusammengesetzte**, und im Test wird er über eine **Regex mit `\s`**
+gesucht, nie über ein Literal:
+
+```tsx
+screen.getByRole('button', { name: /^Ja,\s6,50\s€\szurückgegeben$/ })
+```
+
+*Kostet, wenn falsch:* Ein Satz mit Betrag in `saetze.ts` verlangt eine Formatierung
+ausserhalb von `money.ts` und bricht die Geldregel aus CLAUDE.md. **Und ein Literal findet
+den Knopf nicht:** `Intl` setzt vor das Eurozeichen ein geschütztes Leerzeichen, die
+Namensberechnung fasst nur mehrfache gewöhnliche Leerzeichen zusammen und lässt es stehen.
+`src/lib/money.ts:26-33` warnt davor ausdrücklich („Immer mit `\s` vergleichen"), und
+`src/kasse/Bezahlen.dom.test.tsx:101-109` ist die Hauskonvention dazu.
 
 **Files:**
 - Create: `src/bons/Stornodialog.tsx`
@@ -1981,7 +2229,7 @@ export function Stornodialog({
 ### Schritte
 
 - [ ] **Schritt 1: Die scheiternden Fälle schreiben** — `src/bons/Stornodialog.dom.test.tsx`,
-  **vierzehn Fälle** (17–30, durchlaufend):
+  **vierzehn Fälle** (UI-Fall 17 bis 30, durchlaufend):
 
 | # | Fall |
 | --- | --- |
@@ -1989,7 +2237,7 @@ export function Stornodialog({
 | 18 | Der Titel lautet „Bon stornieren?" |
 | 19 | Nummer, Positionen und Summe des Bons stehen darin |
 | 20 | Die Frage „Ist das Geld zurückgegeben worden?" steht darin |
-| 21 | Der Ja-Knopf heisst „Ja, 6,50 € zurückgegeben" |
+| 21 | Der Ja-Knopf trägt den Namen `/^Ja,\s6,50\s€\szurückgegeben$/` (Regex, **nie** Literal — R185) |
 | 22 | Der Nein-Knopf heisst „Nein, es lag nie Geld dafür im Kasten" |
 | 23 | **Kein** Knopf ist vorausgewählt: es gibt weder `aria-pressed` noch `checked` noch einen dritten Bestätigen-Knopf |
 | 24 | Ja ruft `beiBestaetigen(true)` |
@@ -2000,7 +2248,7 @@ export function Stornodialog({
 | 29 | … und der Knopf „Storno erneut senden" ruft `beiErneutSenden` |
 | 30 | In `abgelehnt` steht der Kasten „Storno abgelehnt" mit dem **Serversatz unverändert** |
 
-Fall 23 ist der Kern der Entscheidung „keine Vorauswahl" und muss das Fehlen prüfen — ein
+UI-Fall 23 ist der Kern der Entscheidung „keine Vorauswahl" und muss das Fehlen prüfen — ein
 Fall, der nur die Anwesenheit beider Knöpfe belegt, liesse eine Vorauswahl durch.
 
 - [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **14 rot.**
@@ -2152,14 +2400,14 @@ etwa eine dritte.
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | einen dritten Knopf „Stornieren" ergänzen, der `beiBestaetigen(true)` ruft | Fall 23 |
-| b | `beiBestaetigen(true)` → `(false)` am Ja-Knopf | Fall 24 |
-| c | `schliessbar={!laeuft}` → `schliessbar` | Fall 27 |
-| d | `aria-busy={laeuft || undefined}` → `disabled={laeuft}` | Fall 26 |
-| e | `{JA_VORNE}<Betrag …/>{JA_HINTEN}` → `'Ja'` | Fall 21 |
-| f | `versuch.satz` → `ABGELEHNT_TITEL` | Fall 30 |
-| g | den `ohneAntwort`-Kasten entfernen | Fall 28 |
-| h | `if (vorgang === null) return null` entfernen | Fall 17 |
+| a | einen dritten Knopf „Stornieren" ergänzen, der `beiBestaetigen(true)` ruft | UI-Fall 23 |
+| b | `beiBestaetigen(true)` → `(false)` am Ja-Knopf | UI-Fall 24 |
+| c | `schliessbar={!laeuft}` → `schliessbar` | UI-Fall 27 |
+| d | `aria-busy={laeuft || undefined}` → `disabled={laeuft}` | UI-Fall 26 |
+| e | `{JA_VORNE}<Betrag …/>{JA_HINTEN}` → `'Ja'` | UI-Fall 21 |
+| f | `versuch.satz` → `ABGELEHNT_TITEL` | UI-Fall 30 |
+| g | den `ohneAntwort`-Kasten entfernen | UI-Fall 28 |
+| h | `if (vorgang === null) return null` entfernen | UI-Fall 17 |
 
 Acht Mutationen, acht rote Läufe.
 
@@ -2178,8 +2426,12 @@ git commit -m "feat(bons): ask about the cash with two equal buttons and no defa
 - `npx vitest run src/bons/Stornodialog.dom.test.tsx` → **14 grün** (vorher 14 rot).
 - Acht Mutationen mit roter Zahl.
 - `grep -c 'disabled' src/bons/Stornodialog.tsx` → **0**.
-- `grep -c 'zurückgegeben' src/bons/saetze.ts` → **1** (nur `JA_HINTEN`; der
-  zusammengesetzte Satz steht nirgends als Literal).
+- `grep -c '^export const JA_HINTEN' src/bons/saetze.ts` → **1** und
+  `grep -c 'Ja, .*zurückgegeben' src/bons/saetze.ts` → **0**. Das belegt die eigentliche
+  Aussage: Das Textstück steht genau einmal, und den **zusammengesetzten** Satz gibt es
+  nirgends als Literal. Nicht `grep -c 'zurückgegeben'` → 1: Das Wort steht auf **drei**
+  Zeilen der Datei (`BARGELD_FRAGE`, `JA_HINTEN`, der Wahr-Zweig von `merkmalStorniert`),
+  und `grep -c` zählt Zeilen.
 - `npm run typecheck` ohne Ausgabe; `npm run lint 2>&1 | grep -c '^src/'` = `0`.
 
 ---
@@ -2208,15 +2460,51 @@ Anhängen gar nicht.
 
 **Interfaces:**
 
-*Consumes:* `ladeBonseite`, `sucheBonNachNummer`, `BONS_JE_SEITE` (Aufgabe 3); `Bonliste`
-(Aufgabe 5); `Ganzzahlfeld`, `Knopf`, `Hinweis`, `Warten`; `useAsync`; `useSession` für die
-Rolle; die Sätze aus `src/bons/saetze`.
+*Consumes:*
 
-*Produces:* die gefüllte Seite. Aufgaben 8 und 9 bauen darauf auf.
+- aus Aufgabe 1 (`src/bons/typen.ts`, per `import type`): `Bonseite`, `Bonzeile`,
+  `Gegenbonhinweis`, **`Seitenmeldung`**
+- aus Aufgabe 1 (`src/bons/saetze.ts`): `LADEN_SATZ`, `LADEFEHLER_TITEL`, `NEU_LADEN`,
+  `SUCHFELD_BESCHRIFTUNG`, **`SUCHFELD_PRUEFSATZ`**, `SUCHEN`, `ALLE_ZEIGEN`,
+  `WEITERE_LADEN`, `NACHLADEFEHLER_TITEL`, `UEBERHOLT_TITEL`, `ABGEBROCHEN_TITEL` (die
+  letzten beiden für `SEITENMELDUNG_TITEL`, das alle drei Arten abdeckt)
+- aus Aufgabe 3: `ladeBonseite`, `sucheBonNachNummer`, `BONS_JE_SEITE`
+- aus Aufgabe 5: `Bonliste`
+- aus dem Bestand: `Ganzzahlfeld`, `Knopf`, `Hinweis`, `Warten`; `useAsync`; `useSession`;
+  `hatMindestensRolle` (`src/auth/rollen.ts:51`); `leseGanzzahl` (`src/lib/ganzzahl.ts:62`);
+  **`zuAppError`** (`src/lib/errors.ts:127`) — der Nachladeweg läuft ausserhalb von
+  `useAsync` und übersetzt seinen Fehler selbst
+
+*Produces* — Aufgabe 8 und 9 bauen darauf auf und deklarieren **nichts** davon noch einmal:
+
+```tsx
+type Leseweg = { art: 'liste' } | { art: 'suche'; nummer: number }
+
+const [leseweg, setLeseweg] = useState<Leseweg>({ art: 'liste' })
+const [angehaengt, setAngehaengt] = useState<Bonseite[]>([])
+const [haengtAn, setHaengtAn] = useState(false)
+const [seitenmeldung, setSeitenmeldung] = useState<Seitenmeldung | null>(null)
+const [suchtext, setSuchtext] = useState('')
+const [suchfehler, setSuchfehler] = useState<string | null>(null)
+const meldungRef = useRef<HTMLDivElement>(null)
+
+const zustand = useAsync(…)          // die Liste
+const darfStornieren: boolean        // aus useSession + hatMindestensRolle
+function wechsle(neu: Leseweg): void // Leseweg umschalten und neu laden
+function haengeAn(): void            // „Weitere laden"
+const statusInhalt: ReactNode        // Inhalt der role="status"-Region
+const alertInhalt: ReactNode         // Inhalt der role="alert"-Region
+```
+
+**Diese Aufgabe deklariert alles davon selbst**, auch `meldungRef` und `setSeitenmeldung`,
+die erst Aufgabe 8 und 9 gebrauchen. Der Grund ist die eigene Abnahme: Sie verlangt
+`npm run typecheck` ohne Ausgabe, und die geht mit einem Aufruf von `setSeitenmeldung` nicht
+auf, wenn der Zustand erst zwei Aufgaben später entsteht (R197).
 
 ### Schritte
 
-- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **sechzehn Fälle (31–46):**
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **siebzehn Fälle (UI-Fall 31 bis 46
+  plus den nachgetragenen UI-Fall 46a):**
 
 | # | Fall |
 | --- | --- |
@@ -2236,11 +2524,40 @@ Rolle; die Sätze aus `src/bons/saetze`.
 | 44 | Bei aktiver Suche erscheint „Alle zeigen" und stellt die Vollliste her |
 | 45 | Ein Wechsel des Lesewegs verwirft angehängte Seiten |
 | 46 | Ein gescheitertes „Weitere laden" zeigt den Kasten `nachladefehler` — die Liste bleibt stehen |
+| 46a | Eine **nicht-numerische** Eingabe im Suchfeld zeigt beim Verlassen `SUCHFELD_PRUEFSATZ` unter dem Feld |
 
-Fall 40 ist die Zusicherung, die ein Detail nicht herausrechnet: Ein Fall, der nur
+UI-Fall 40 ist die Zusicherung, die ein Detail nicht herausrechnet: Ein Fall, der nur
 „irgendwo steht `aria-busy`" prüft, könnte R187 nicht von seinem Gegenteil unterscheiden.
 
-- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **16 rot.**
+**UI-Fall 46a ist nachgetragen, weil `SUCHFELD_PRUEFSATZ` sonst toter Code wäre.** Kein Fall
+der Aufgaben 7 bis 9 löste den Satz aus: UI-Fall 43 legt für ein **leeres** Feld
+ausdrücklich die Vollliste fest, und der Entwurf begründet die Konstante mit „einer Eingabe,
+die keine Zahl ist". `Ganzzahlfeld` fängt das nicht ab — es ist bewusst ein `type="text"`
+und gibt zurück, was getippt wurde; **was daraus wird, entscheidet `pruefe` der Seite**
+(`src/components/Ganzzahlfeld.tsx:3-13, :74`). Der Satz erscheint beim Verlassen des Feldes
+(`:113`, `onBlur={() => onFehler(pruefe(wert))}`) und steht danach in einem `role="alert"`
+unter dem Feld (`:116-123`); beim nächsten Tippen fällt er wieder weg (`:109-112`). Der Fall
+ist damit auslösbar:
+
+```tsx
+const feld = screen.getByLabelText('Bonnummer')
+fireEvent.change(feld, { target: { value: 'abc' } })
+fireEvent.blur(feld)
+expect(screen.getByText('Bitte eine Bonnummer eingeben.')).toBeDefined()
+```
+
+Beide Wortlaute stehen als **Literal** im Test und nicht als importierte Konstante — das ist
+die Hauskonvention (`src/kasse/Bonbereich.dom.test.tsx:103`) und die Bedingung dafür, dass
+Aufgabe 12 Schritt 3 aufgeht.
+
+Dazu gehört die `pruefe`-Vorschrift in Schritt 3 — ein leeres Feld bleibt zulässig, sonst
+fiele UI-Fall 43 um:
+
+```tsx
+pruefe={(t) => (t.trim() === '' || leseGanzzahl(t) !== null ? null : SUCHFELD_PRUEFSATZ)}
+```
+
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **17 rot.**
 
 - [ ] **Schritt 3: Die Seite schreiben.** Der tragende Teil, wörtlich:
 
@@ -2261,6 +2578,18 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   // genau ein `daten` und ersetzt es bei jedem Durchlauf.
   const [angehaengt, setAngehaengt] = useState<Bonseite[]>([])
   const [haengtAn, setHaengtAn] = useState(false)
+
+  // DIESE VIER DEKLARATIONEN STEHEN HIER UND NICHT IN AUFGABE 8 ODER 9, obwohl
+  // erst die sie brauchen: Der Code dieser Aufgabe RUFT setSeitenmeldung
+  // (haengeAn) und HAENGT meldungRef an die Statusregion, und die Abnahme
+  // dieser Aufgabe verlangt `npm run typecheck` ohne Ausgabe. Ein Bezeichner,
+  // der zwei Aufgaben spaeter entsteht, waere hier "Cannot find name".
+  const [seitenmeldung, setSeitenmeldung] = useState<Seitenmeldung | null>(null)
+  const [suchtext, setSuchtext] = useState('')
+  const [suchfehler, setSuchfehler] = useState<string | null>(null)
+  // Der Fokusanker der Statusregion. Aufgabe 8 zieht den Fokus darauf; die
+  // Referenz gehoert aber zur REGION und nicht zu dem, was sie gerade traegt.
+  const meldungRef = useRef<HTMLDivElement>(null)
 
   // Abhaengigkeitsliste [client], NICHT [client, leseweg] (Ruling R186): Beim
   // Umschalten soll die bisherige Liste unter aria-busy stehen bleiben, statt
@@ -2284,7 +2613,11 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   const seiten = zustand.daten === null ? [] : [zustand.daten, ...angehaengt]
   const zeilen = seiten.flatMap((s) => s.zeilen)
   const gegenbons = new Map(seiten.flatMap((s) => [...s.gegenbons]))
-  const weitereMoeglich = seiten.length > 0 && seiten[seiten.length - 1].weitereMoeglich
+  // .at(-1) und NICHT seiten[seiten.length - 1]: tsconfig.app.json:28 setzt
+  // noUncheckedIndexedAccess, ein Indexzugriff ist damit `Bonseite | undefined`,
+  // und der Uebersetzer engt das ueber `seiten.length > 0` nicht ein. Die
+  // laengere Fassung scheitert mit TS2532 an der eigenen Abnahme.
+  const weitereMoeglich = seiten.at(-1)?.weitereMoeglich ?? false
 
   function wechsle(neu: Leseweg) {
     setLeseweg(neu)
@@ -2315,10 +2648,19 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
 > `durchlaeufe !== gesehen` ist das Muster, das React für „Zustand aus Props ableiten"
 > vorsieht.
 
-Der Rest der Seite folgt dem Gerüst aus `src/pages/verwaltung/Kategorien.tsx:356-509`:
-Überschrift mit Suchfeld daneben, die zwei dauerhaften Live-Regionen, der Fehlerkasten
-**innerhalb** der `alert`-Region mit `dringend={false}`, die `Bonliste`, der Knopf
-„Weitere laden", der Dialog (erst ab Aufgabe 8 gefüllt).
+Der Rest der Seite kommt aus **drei** Vorbildern, und die Aufteilung ist nachgeschlagen,
+nicht geschätzt:
+
+| Stück | Vorbild |
+| --- | --- |
+| Überschrift, Fehlerkasten, Tabellen-Skelett | `src/pages/verwaltung/Kategorien.tsx:356-509` |
+| Die **zwei dauerhaften benannten** Live-Regionen | `src/pages/Kasse.tsx:899-912` |
+| Suchfeld **neben** der Überschrift, in einer Reihe | `src/kasse/Kacheln.tsx:174-195` |
+
+`Kategorien.tsx` trägt kein Suchfeld und keine zwei benannten Live-Regionen, sondern genau
+einen bedingten `role="status"`-Absatz (`:408-412`) und gar kein `role="alert"`. Wer dort
+nach beidem sucht, findet nichts und baut es sich neu — deshalb stehen die anderen zwei
+Zeilen daneben.
 
 Die beiden Regionen, wörtlich:
 
@@ -2335,23 +2677,73 @@ Die beiden Regionen, wörtlich:
 `tabIndex={-1}` und `meldungRef` stehen hier schon, obwohl sie erst Aufgabe 8 braucht —
 der Fokusanker gehört zur Region und nicht zu dem, was sie gerade trägt.
 
-- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **16 grün.**
+Und die beiden Ausdrücke, die sie füllen — nach dem Muster von
+`src/pages/Kasse.tsx:730-754`, wo `statusInhalt` und `alertInhalt` genauso **vor** dem
+Baum berechnet werden. Zuerst die Zuordnungstabelle: Sie steht auf **Modulebene**, neben
+`type Leseweg`, weil sie an keinem Zustand hängt.
+
+```tsx
+const SEITENMELDUNG_TITEL: Record<Seitenmeldung['art'], string> = {
+  ueberholt: UEBERHOLT_TITEL,
+  abgebrochen: ABGEBROCHEN_TITEL,
+  nachladefehler: NACHLADEFEHLER_TITEL,
+}
+```
+
+Die beiden Ausdrücke selbst stehen **im Rumpf** von `Bons`, vor dem `return`:
+
+```tsx
+  // Die Statusregion traegt, was gut ausging. In DIESER Aufgabe ist das noch
+  // nichts; Aufgabe 8 haengt den Erfolgskasten hier ein. Der Ausdruck steht
+  // trotzdem schon da, weil die Region dauerhaft im Baum steht (UI-Fall 33).
+  const statusInhalt: ReactNode = null
+
+  // Die Alertregion traegt, was schiefging: erst der Ladefehler des Lesewegs,
+  // dann die Seitenmeldung. Die Kaesten DARIN tragen dringend={false} — sie
+  // stehen innerhalb einer role="alert", und ein zweites role="alert" daneben
+  // waere dieselbe Ansage zweimal (Global Constraint 8, R148 c).
+  let alertInhalt: ReactNode = null
+  if (zustand.phase === 'fehler') {
+    alertInhalt = (
+      <Hinweis art="fehler" dringend={false} titel={LADEFEHLER_TITEL}>
+        <p>{zustand.fehler.message}</p>
+        <Knopf onClick={() => { zustand.neuLaden() }}>{NEU_LADEN}</Knopf>
+      </Hinweis>
+    )
+  } else if (seitenmeldung !== null) {
+    alertInhalt = (
+      <Hinweis art="fehler" dringend={false} titel={SEITENMELDUNG_TITEL[seitenmeldung.art]}>
+        <p>{seitenmeldung.satz}</p>
+      </Hinweis>
+    )
+  }
+```
+
+Die Zuordnung ist die kleinste, die die Falltabelle trägt: UI-Fall 34 verlangt den
+Ladefehler mit Serversatz und „Liste neu laden", UI-Fall 46 den Kasten `nachladefehler`,
+und die Aufgaben 8 und 9 setzen ihre Meldungen in dieselben zwei Regionen, ohne sie
+umzubauen.
+
+- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **17 grün.**
 
 - [ ] **Schritt 5: Mutationen messen.**
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | `[client]` → `[client, leseweg]` | Fall 42 |
-| b | `setAngehaengt((b) => [...b, seite])` → `setAngehaengt([seite])` | Fall 38 |
-| c | `seiten.length` → `1` bei `ladeBonseite` | Fall 38 |
-| d | `aria-busy` am Knopf an `zustand.laedtNach` hängen | Fall 40 |
-| e | die Anpassung `setAngehaengt([])` beim Durchlaufwechsel entfernen | Fall 45 |
-| f | `new Map(seiten.flatMap(…))` → `zustand.daten.gegenbons` | Fall 39 |
-| g | `weitereMoeglich` von der **ersten** statt der letzten Seite nehmen | Fälle 36/37 |
-| h | leeres Suchfeld als Suche nach `NaN` behandeln | Fall 43 |
-| i | im Fehlerzweig von `haengeAn` nur `setHaengtAn(false)` lassen | Fall 46 |
+| a | `[client]` → `[client, leseweg]` | UI-Fall 42 |
+| b | `setAngehaengt((b) => [...b, seite])` → `setAngehaengt([seite])` | UI-Fall 38 |
+| c | `seiten.length` → `1` bei `ladeBonseite` | UI-Fall 38 |
+| d | `aria-busy` am Knopf an `zustand.laedtNach` hängen | UI-Fall 40 |
+| e | die Anpassung `setAngehaengt([])` beim Durchlaufwechsel entfernen | UI-Fall 45 |
+| f | `new Map(seiten.flatMap(…))` → `zustand.daten.gegenbons` | UI-Fall 39 |
+| g | `seiten.at(-1)?.weitereMoeglich ?? false` → `seiten.at(0)?.weitereMoeglich ?? false` | UI-Fälle 36/37 |
+| h | leeres Suchfeld als Suche nach `NaN` behandeln | UI-Fall 43 |
+| i | im Fehlerzweig von `haengeAn` nur `setHaengtAn(false)` lassen | UI-Fall 46 |
+| j | `pruefe={() => null}` am Suchfeld | UI-Fall 46a |
 
-Neun Mutationen, neun rote Läufe.
+Zehn Mutationen, zehn rote Läufe. Die zehnte gehört zu UI-Fall 46a (R166). Mutation (g)
+nimmt die **erste** statt der letzten Seite und bleibt damit dieselbe Aussage wie zuvor —
+nur in der Form, die unter `noUncheckedIndexedAccess` übersetzt.
 
 - [ ] **Schritt 6: Commits.**
 
@@ -2363,7 +2755,7 @@ git add src/pages/verwaltung/Bons.tsx
 git commit -m "feat(bons): load, page and search the bon list"
 ```
 
-**Abnahme:** **16 grün** (vorher 16 rot), neun Mutationen mit roter Zahl,
+**Abnahme:** **17 grün** (vorher 17 rot), zehn Mutationen mit roter Zahl,
 `grep -c 'aria-label="Bonmeldung"\|aria-label="Bonfehler"' src/pages/verwaltung/Bons.tsx` →
 **2**, `npm run typecheck` ohne Ausgabe, Prüferzähler `0`.
 
@@ -2378,12 +2770,45 @@ aber keinen Storno. `Stornodialog` steht seit Aufgabe 6 bereit und wird noch nic
 - Modify: `src/pages/verwaltung/Bons.tsx`
 - Modify: `src/pages/verwaltung/Bons.dom.test.tsx`
 
-**Interfaces:** *Consumes:* `Stornodialog` (Aufgabe 6), `storniereBon` (Aufgabe 3),
-`geraetezeitJetzt` aus `src/lib/datetime`.
+**Interfaces:**
+
+*Consumes:*
+
+- aus Aufgabe 1 (`import type`): `Bonzeile`, `Stornovorgang`, `Stornoversuch`,
+  `Stornoantwort`, `Seitenmeldung`
+- aus Aufgabe 1 (`src/bons/saetze.ts`): `ERFOLG_TITEL`, `erfolgSatz`
+- aus Aufgabe 3: `storniereBon`
+- aus Aufgabe 6: `Stornodialog`
+- aus Aufgabe 7 — **alles schon deklariert, nichts davon noch einmal anlegen**:
+  `zustand` (samt `neuLaden`), `meldungRef`, `seitenmeldung`/`setSeitenmeldung`,
+  `statusInhalt`, `alertInhalt`, `wechsle`, `darfStornieren`
+- aus dem Bestand: `geraetezeitJetzt` (`src/lib/datetime.ts`), `zuAppError`
+  (`src/lib/errors.ts:127`), `Hinweis`, `useRef`, `crypto.randomUUID`
+
+*Produces* — Aufgabe 9 baut darauf auf:
+
+```tsx
+const ZEITGRENZE_MS = 15_000
+
+const [vorgang, setVorgang] = useState<Stornovorgang | null>(null)
+const [versuch, setVersuch] = useState<Stornoversuch>({ status: 'ruht' })
+const versuchRef = useRef(versuch)
+const vorgangRef = useRef(vorgang)
+
+function oeffne(bon: Bonzeile): void
+function schicke(bargeldZurueck: boolean, aktuellerVorgang: Stornovorgang): void
+function verarbeiteAntwort(kennung: string, bon: Bonzeile, antwort: Stornoantwort): void
+function beiSchliessen(): void        // vorlaeufig; Aufgabe 9 ersetzt ihn durch `schliesse`
+function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unknown): void
+                                      // vorlaeufig; Aufgabe 9 baut die fuenf Wege aus
+```
+
+`statusInhalt` aus Aufgabe 7 steht dort noch auf `null` — **diese** Aufgabe hängt den
+Erfolgskasten hinein (UI-Fall 52).
 
 ### Schritte
 
-- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **zehn Fälle (47–56):**
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **zehn Fälle (UI-Fall 47 bis 56):**
 
 | # | Fall |
 | --- | --- |
@@ -2398,8 +2823,9 @@ aber keinen Storno. `Stornodialog` steht seit Aufgabe 6 bereit und wird noch nic
 | 55 | `bereitsGebucht: true` nimmt denselben Ausgang wie Erfolg |
 | 56 | Ein zweiter Tipp auf „Ja" während des Laufs schickt **keinen** zweiten Aufruf |
 
-Fall 54 ist der Fall, den die Gegenprüfung erst hervorgebracht hat: `Dialog` gibt den Fokus
-an den auslösenden Knopf zurück, und den nimmt die eintreffende Nachladung aus dem Baum.
+UI-Fall 54 ist der Fall, den die Gegenprüfung erst hervorgebracht hat: `Dialog` gibt den
+Fokus an den auslösenden Knopf zurück, und den nimmt die eintreffende Nachladung aus dem
+Baum.
 
 - [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **10 rot.**
 
@@ -2410,7 +2836,28 @@ const ZEITGRENZE_MS = 15_000
 
 const [vorgang, setVorgang] = useState<Stornovorgang | null>(null)
 const [versuch, setVersuch] = useState<Stornoversuch>({ status: 'ruht' })
-const meldungRef = useRef<HTMLDivElement>(null)
+
+// `meldungRef` steht bereits in Aufgabe 7 — hier NICHT ein zweites Mal.
+
+// Referenzen fuer die Antworthandler, die in einem Mikrotask NACH dem Rendern
+// laufen und sonst Versuch und Vorgang vom Klickzeitpunkt saehen. Dasselbe
+// Muster und derselbe Grund wie in src/pages/Kasse.tsx:137-207.
+const versuchRef = useRef(versuch)
+const vorgangRef = useRef(vorgang)
+
+/*
+ * DIE ZUWEISUNG STEHT IM RENDERRUMPF und nicht in einem Effekt. In Etappe 5
+ * ist das gemessen worden (Kasse.tsx:164-198): React plant passive Effekte
+ * ueber den Scheduler ein, das `.then` eines schon aufgeloesten Promise laeuft
+ * aber im naechsten MIKROTASK. Der Antworthandler saehe die Referenz dann noch
+ * mit dem Stand vom Klickzeitpunkt, seine Wache verwuerfe die Antwort, und die
+ * Buchung ginge still verloren — genau das, was Aufgabe 9 mit ihrer Wache
+ * verhindern soll.
+ */
+/* oxlint-disable react/refs */
+versuchRef.current = versuch
+vorgangRef.current = vorgang
+/* oxlint-enable react/refs */
 
 function oeffne(bon: Bonzeile) {
   if (versuch.status === 'laeuft') return
@@ -2473,10 +2920,39 @@ function verarbeiteAntwort(kennung: string, bon: Bonzeile, antwort: Stornoantwor
 }
 ```
 
-> **`versuchRef` und `vorgangRef`:** Zwei `useRef`, die bei jedem Rendern auf den aktuellen
-> Wert gesetzt werden. Der Abschluss in `schicke` sieht sonst den Zustand vom Zeitpunkt des
-> Absendens, und die Wache prüfte gegen einen veralteten Wert. Das ist dasselbe Muster,
-> das `src/pages/Kasse.tsx` für seine Wache benutzt.
+Dazu der Erfolgskasten, der `statusInhalt` aus Aufgabe 7 endlich füllt — er ist es, den
+UI-Fall 52 liest und auf den UI-Fall 54 den Fokus zieht:
+
+```tsx
+  const statusInhalt: ReactNode =
+    versuch.status === 'erfolg' ? (
+      <Hinweis art="info" dringend={false} titel={ERFOLG_TITEL}>
+        <p>{erfolgSatz(versuch.originalNummer, versuch.gegenbonNummer)}</p>
+      </Hinweis>
+    ) : null
+```
+
+Und **zwei vorläufige Handler**, damit diese Aufgabe für sich übersetzt. Aufgabe 9 baut
+beide aus; sie stehen hier, weil der Code dieser Aufgabe sie schon **ruft** — `schicke` den
+einen im Fehlerzweig, `Stornodialog` den anderen als Pflicht-Prop:
+
+```tsx
+  // VORLAEUFIG (Aufgabe 8). Aufgabe 9 ersetzt ihn durch `schliesse`, das den
+  // unterbrochenen Versuch als Seitenmeldung meldet — UI-Fall 68 und 69.
+  function beiSchliessen() {
+    setVorgang(null)
+    setVersuch({ status: 'ruht' })
+  }
+
+  // VORLAEUFIG (Aufgabe 8). Aufgabe 9 baut die fuenf Wege hier aus. Auch die
+  // Ruecklage schweigt nie: Ein Fehler landet als Ablehnung im Dialog, statt
+  // den Versuch in `laeuft` stehen zu lassen.
+  function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unknown) {
+    void kennung
+    void bargeldZurueck
+    setVersuch({ status: 'abgelehnt', satz: zuAppError(fehler).message })
+  }
+```
 
 - [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **10 grün.**
 
@@ -2484,14 +2960,14 @@ function verarbeiteAntwort(kennung: string, bon: Bonzeile, antwort: Stornoantwor
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | `meldungRef.current?.focus()` entfernen | Fall 54 |
-| b | `crypto.randomUUID()` in `schicke` statt in `oeffne` ziehen | Fall 48 |
-| c | `if (versuch.status === 'laeuft') return` in `oeffne` entfernen | Fall 56 |
-| d | `AbortSignal.timeout(ZEITGRENZE_MS)` → `AbortSignal.timeout(1)` | Fall 50 |
-| e | `geraetezeitJetzt()` → `new Date().toISOString()` | Fall 49 **und** die Hausregel-Grep der Abnahme |
-| f | `setVorgang(null)` im Erfolgszweig entfernen | Fall 52 |
-| g | `zustand.neuLaden()` entfernen | Fall 53 |
-| h | die Kennungsprüfung in der Wache entfernen | (Fall 63 der Aufgabe 9 — hier notieren, nicht messen) |
+| a | `meldungRef.current?.focus()` entfernen | UI-Fall 54 |
+| b | `crypto.randomUUID()` in `schicke` statt in `oeffne` ziehen | UI-Fall 48 |
+| c | `if (versuch.status === 'laeuft') return` in `oeffne` entfernen | UI-Fall 56 |
+| d | `AbortSignal.timeout(ZEITGRENZE_MS)` → `AbortSignal.timeout(1)` | UI-Fall 50 |
+| e | `geraetezeitJetzt()` → `new Date().toISOString()` | UI-Fall 49 **und** die Hausregel-Grep der Abnahme |
+| f | `setVorgang(null)` im Erfolgszweig entfernen | UI-Fall 52 |
+| g | `zustand.neuLaden()` entfernen | UI-Fall 53 |
+| h | die Kennungsprüfung in der Wache entfernen | (UI-Fall 63 der Aufgabe 9 — hier notieren, nicht messen) |
 
 Sieben Mutationen messen, die achte in Aufgabe 9.
 
@@ -2516,9 +2992,38 @@ die Auffangzeile und der Kasten in der Seite.
 
 **Files:** Modify `src/pages/verwaltung/Bons.tsx`, `src/pages/verwaltung/Bons.dom.test.tsx`
 
+**Interfaces:**
+
+*Consumes* — **alles steht bereits; diese Aufgabe legt keinen neuen Zustand an:**
+
+- aus Aufgabe 1 (`import type`): `Stornoversuch`, `Stornovorgang`, `Seitenmeldung`
+- aus Aufgabe 1 (`src/bons/saetze.ts`): **`ABGEBROCHEN_SATZ`** — der einzige Satz, den diese
+  Aufgabe neu einbaut; `UEBERHOLT_TITEL` und `ABGEBROCHEN_TITEL` hängen schon in
+  `SEITENMELDUNG_TITEL` (Aufgabe 7)
+- aus Aufgabe 7: `zustand.neuLaden`, `setSeitenmeldung`, `alertInhalt` samt
+  `SEITENMELDUNG_TITEL`
+- aus Aufgabe 8: `versuchRef`, `vorgangRef`, `setVersuch`, `setVorgang`, `schicke`,
+  `verarbeiteAntwort`, `beiSchliessen` (wird ersetzt)
+- aus `src/lib/errors.ts`: **`zuAppError`** (`:127`) und die Form von `AppError` —
+  `klasse`, `code`, `status`, `ursache`, `message` (`:103-107`); `Fehlerklasse` ist
+  `'netz' | 'auth' | 'dauerhaft'` (`:29`)
+
+*Produces:*
+
+```tsx
+function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unknown): void
+function schliesse(): void   // ersetzt den vorlaeufigen beiSchliessen aus Aufgabe 8
+```
+
+Beide Namen gibt es schon: `schicke` ruft `verarbeiteFehler` bereits in Aufgabe 8, und
+`Stornodialog` bekommt dort bereits ein `beiSchliessen`. Aufgabe 8 legt sie deshalb
+vorläufig an (dort Schritt 3); **diese** Aufgabe baut sie aus. Ein Bezeichner, den eine
+Aufgabe ruft und keine deklariert, ist genau der Fehler, den R197 verhindert.
+
 ### Schritte
 
-- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **fünfzehn Fälle (57–71):**
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **fünfzehn Fälle (UI-Fall 57 bis
+  71):**
 
 | # | Fall |
 | --- | --- |
@@ -2538,7 +3043,7 @@ die Auffangzeile und der Kasten in der Seite.
 | 70 | Ein neuer Vorgang lässt die `seitenmeldung` fallen |
 | 71 | Ein erfolgreicher Leseweg lässt die `seitenmeldung` fallen |
 
-Fall 65 ist die Auffangzeile: Ohne ihn bliebe der Versuch bei einem unbenannten Code in
+UI-Fall 65 ist die Auffangzeile: Ohne ihn bliebe der Versuch bei einem unbenannten Code in
 `laeuft` stehen — genau das stille Scheitern, das CLAUDE.md verbietet.
 
 - [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **15 rot.**
@@ -2598,15 +3103,15 @@ wie SK001 — die Sitzung ist das Problem, nicht die Liste.
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | die Kennungsprüfung in beiden Wachen entfernen | Fall 63 |
-| b | `versuchRef.current.status !== 'laeuft'` entfernen | Fall 64 |
-| c | den `SK018`-Zweig auf `abgelehnt` legen | Fall 60 |
-| d | den Auffangzweig auf `return` ohne Zustandswechsel ändern | Fall 65 |
-| e | `if (laufend)` entfernen (immer `abgebrochen`) | Fälle 66/67 |
-| f | `laufend` nur auf `'laeuft'` prüfen | Fall 69 |
-| g | `setSeitenmeldung(null)` in `oeffne` entfernen | Fall 70 |
-| h | `app.code === 'SK017'` entfernen | Fall 59 |
-| i | in `ohneAntwort` eine neue Kennung ziehen | Fall 58 |
+| a | die Kennungsprüfung in beiden Wachen entfernen | UI-Fall 63 |
+| b | `versuchRef.current.status !== 'laeuft'` entfernen | UI-Fall 64 |
+| c | den `SK018`-Zweig auf `abgelehnt` legen | UI-Fall 60 |
+| d | den Auffangzweig auf `return` ohne Zustandswechsel ändern | UI-Fall 65 |
+| e | `if (laufend)` entfernen (immer `abgebrochen`) | UI-Fälle 66/67 |
+| f | `laufend` nur auf `'laeuft'` prüfen | UI-Fall 69 |
+| g | `setSeitenmeldung(null)` in `oeffne` entfernen | UI-Fall 70 |
+| h | `app.code === 'SK017'` entfernen | UI-Fall 59 |
+| i | in `ohneAntwort` eine neue Kennung ziehen | UI-Fall 58 |
 
 Neun Mutationen, neun rote Läufe.
 
@@ -2618,8 +3123,11 @@ Die Welle ist zu Ende; jetzt der ganze Baum:
 npm test 2>&1 | tail -5 && npm run typecheck && npm run lint 2>&1 | grep -c '^src/'
 ```
 
-Erwartet: **852 Fälle** in **48 Dateien**. Die Rechnung: 758 + 8 (Aufgabe 1) + 14 (3)
-+ 1 (4) + 16 (5) + 14 (6) + 16 (7) + 10 (8) + 15 (9) = 852; Dateien 43 + fünf neue.
+Erwartet: **854 Fälle** in **48 Dateien**. Die Rechnung: 758 + 8 (Aufgabe 1) + 14 (3)
++ 1 (4) + **17** (5) + 14 (6) + **17** (7) + 10 (8) + 15 (9) = **854**; Dateien 43 + fünf
+neue. Die 17 in den Aufgaben 5 und 7 tragen je einen nachgetragenen Fall: UI-Fall 16a (die
+sichtbare Beschriftung „Stornieren") und UI-Fall 46a (der Prüfsatz des Suchfelds). Ohne sie
+wären `STORNIEREN` und `SUCHFELD_PRUEFSATZ` in Aufgabe 12 Schritt 3 ohne Beleg.
 **Prüfe beide Zahlen und nenne die tatsächlichen** — weicht eine ab, ist das ein Befund.
 `typecheck` ohne Ausgabe, Prüferzähler `0`.
 
@@ -2632,8 +3140,17 @@ git commit -m "feat(bons): carry every way a storno can end, and never fall sile
 
 **Abnahme:** **15 grün** (vorher 15 rot), neun Mutationen mit roter Zahl, voller Lauf grün
 mit genannter Fallzahl und Dateizahl, `grep -c '\.message' src/pages/verwaltung/Bons.tsx`
-&gt; 0 und `grep -c "=== '" src/pages/verwaltung/Bons.tsx` zeigt Vergleiche nur gegen
-`.code`, nie gegen `.message`.
+&gt; 0, und der Nachweis, dass **nie über den Anzeigesatz verzweigt wird** (R164):
+
+```bash
+grep -c '\.message ===\|message\.includes' src/pages/verwaltung/Bons.tsx   # -> 0
+grep -n "=== '" src/pages/verwaltung/Bons.tsx
+```
+
+Die erste Zeile ist der eigentliche Beleg und muss **0** liefern. Die zweite listet die
+Vergleiche zum Ansehen: Sie stehen gegen `.code`, gegen `.klasse` und gegen Statuswerte
+(`versuchRef.current.status === 'laeuft'`) — **eine blosse Zahl daraus belegt nichts**, weil
+sie diese drei Sorten mitzählt.
 
 ---
 ## Aufgabe 10: Spezifikation v1.1
@@ -2645,6 +3162,17 @@ belegt, **SK018 und SK019 sind frei**. Abschnitt 7.3 beschreibt den Buchungsvert
 
 **Files:** Modify `spezifikation_scheunenkasse.md`,
 `docs/superpowers/specs/2026-09-08-etappe-6-storno-design.md` (Nachtrag)
+
+**Interfaces:**
+
+*Consumes:* die **gebaute** Migration `supabase/migrations/20260908010000_rpc_bon_stornieren.sql`
+(Aufgabe 2) als Quelle für Abschnitt 7.4 — wo Entwurf und Migration auseinandergehen,
+gewinnt die Migration; die Rulings R177 bis R198 aus diesem Plan; den Entwurf als Quelle
+seines eigenen Nachtrags.
+
+*Produces:* `spezifikation_scheunenkasse.md` auf v1.1 (Kopf, 7.2 um SK018/SK019 und den
+erweiterten SK014, F-14, der neue Abschnitt 7.4) und den gefüllten Abschnitt „Nachtrag aus
+der Umsetzung" im Entwurf. **Kein `src/`, keine Migration.**
 
 ### Schritte
 
@@ -2707,6 +3235,17 @@ mit der Unterscheidung zwischen einer Abweichung von einer genannten Form und ei
 die der Entwurf gar nicht geregelt hat. Ist nichts hinausgegangen, steht dort **ein Satz,
 der das sagt** — kein leerer Abschnitt.
 
+**Drei Punkte stehen schon fest.** Der Preflight hat im Entwurf drei falsche Quellenangaben
+gefunden; sie sind im Plan bereits nachgezogen, im **Entwurf** aber noch nicht, und ohne
+diesen Schritt wandern sie beim nächsten Lesen zurück. Je Punkt: das falsche Zitat, das
+richtige, und wie es geprüft wurde.
+
+| Befund | Entwurf | falsch | richtig |
+| --- | --- | --- | --- |
+| 13 | Zeile 876 | „Der Rest der Seite folgt … `Kategorien.tsx:356-509`: Überschrift mit Suchfeld daneben, die zwei dauerhaften Live-Regionen …" | Aufteilen: Überschrift, Fehlerkasten und Tabellen-Skelett bleiben bei `src/pages/verwaltung/Kategorien.tsx:356-509`; die **zwei dauerhaften benannten Live-Regionen** stehen in `src/pages/Kasse.tsx:899-912`; das **Suchfeld neben der Überschrift** in `src/kasse/Kacheln.tsx:174-195`. `Kategorien.tsx` hat kein Suchfeld und kein `role="alert"` — nur einen bedingten `role="status"`-Absatz (`:408-412`). Der Entwurf zitiert an Zeile 83 und 891 selbst richtig `Kasse.tsx`. |
+| 19 | Zeilen 220-225 | „Beide Werte werden gehalten … Vorbild: `20260904040000_rpc_stammdaten.sql:55-69`" | Das Zitat auf `supabase/migrations/20260904060000_rpc_bestand_korrigieren.sql:58-70` umstellen. Dort stehen **beide** Aufrufe (`aktuelle_rolle` `:58`, `aktuelles_profil_id` `:70`); in `rpc_stammdaten.sql` kommt `aktuelles_profil_id` kein einziges Mal vor. `rpc_stammdaten` bleibt zu Recht das Vorbild für den **zweistufigen Guard allein**. |
+| 22 | Zeile 891 | „R148 c, Vorbild `src/pages/Kasse.tsx:749-754`" | `src/pages/Kasse.tsx:899-912`. Bei `:749-754` steht die Zuweisung von `alertInhalt`, nicht die benannte Live-Region; die beiden `div` mit `aria-label` stehen bei `:907-912`, der Kommentar dazu ab `:901`. |
+
 - [ ] **Schritt 6: Commit.**
 
 ```bash
@@ -2740,8 +3279,18 @@ alle am 08.09. selbst erlebt — Tailwind erzeugt keine Klasse, die der Quelltex
 `@media` fragt den Viewport und nicht die Breite eines Divs; die verfügbare Breite ist der
 Viewport **minus** dem `p-4` der Shell; und ein Baustein allein bestätigt sich selbst.
 
-**Files:** Messbericht im Ledger; bei Befund `src/bons/Bonliste.tsx` und/oder
-`src/components/Shell.tsx`
+**Files:** Messbericht im Ledger; `src/lib/money.ts` (ein Kommentarwort, Schritt 5a); bei
+Befund `src/bons/Bonliste.tsx` und/oder `src/components/Shell.tsx`
+
+**Interfaces:**
+
+*Consumes:* das **gebaute** CSS aus `npm run build` (`dist/assets/index-*.css`) und das
+Markup der fertigen `Bonliste` (Aufgabe 5) samt der Navigationsleiste mit sieben Punkten
+(Aufgabe 4). Diese Aufgabe importiert nichts — sie misst.
+
+*Produces:* vier bezifferte Messungen im Ledger; bei Befund eine Reparatur an
+`src/bons/Bonliste.tsx` und/oder `src/components/Shell.tsx`, jede mit einer Messung davor
+und danach; den nachgezogenen Kommentar in `src/lib/money.ts`.
 
 ### Schritte
 
@@ -2782,15 +3331,39 @@ Läuft die Liste über, ist die wahrscheinlichste Ursache die Artikelspalte. Kü
 den Text; nimm der Zelle das `white-space` oder gib der Tabelle einen eigenen
 `overflow-x: auto`-Rahmen — und miss danach erneut.
 
-- [ ] **Schritt 6: Commit** (nur, wenn etwas zu beheben war).
+- [ ] **Schritt 5a: Den Warnhinweis in `src/lib/money.ts` nachziehen.**
+
+Der Kommentar über `formatCent` (`src/lib/money.ts:26-33`) nennt das Zeichen vor dem
+Eurozeichen ein „SCHMALES GESCHUETZTES LEERZEICHEN (U+202F)". Gemessen ist es in dieser
+Node-/ICU-Umgebung **U+00A0**:
 
 ```bash
+node -e "console.log([...new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(6.5)].map(c=>c.codePointAt(0).toString(16)).join(' '))"
+```
+
+Erwartet: `36 2c 35 30 a0 20ac`. Trifft das zu, wird in `:30` **U+202F** durch **U+00A0**
+ersetzt und „SCHMALES" gestrichen; die Anweisung darunter („Immer mit `\s` vergleichen")
+bleibt Wort für Wort stehen — sie ist der eigentliche Rat und stimmt für beide Zeichen.
+Weicht die Messung ab, **nicht** ändern, sondern melden: Dann hängt das Zeichen an der
+ICU-Fassung, und der Kommentar müsste das sagen statt einen festen Codepoint zu nennen.
+
+Ein Kommentar, der einen Codepoint nennt, den die Umgebung nicht liefert, kostet die
+nächste Person genau die Stunde, die der Preflight hier gebraucht hat (Befund 12).
+
+- [ ] **Schritt 6: Commit** (die `money.ts`-Zeile immer, die Reparatur nur, wenn etwas zu
+  beheben war).
+
+```bash
+git add src/lib/money.ts
+git commit -m "docs(money): name the space character Intl actually emits"
+
 git add src/bons/Bonliste.tsx src/components/Shell.tsx
 git commit -m "fix(bons): keep the six-column list inside the phone width"
 ```
 
 **Abnahme:** vier bezifferte Messungen im Bericht; `npm run css:touchziele` ohne Befund;
-bei einer Reparatur je eine Messung davor und danach.
+bei einer Reparatur je eine Messung davor und danach;
+`grep -c 'U+202F' src/lib/money.ts` → **0** und `grep -c 'U+00A0' src/lib/money.ts` → **1**.
 
 ---
 
@@ -2800,6 +3373,17 @@ bei einer Reparatur je eine Messung davor und danach.
 und die Entscheidung des Nutzers vor allem, was nach aussen wirkt.
 
 **Files:** Ledger, Runbook. **Kein `src/`, keine Migration.**
+
+**Interfaces:**
+
+*Consumes:* den vollen Diff des Zweigs — alles aus den Aufgaben 1 bis 11; die vier Masse aus
+der Grundlinientabelle am Kopf dieses Plans; die Rulings R177 bis R198; die drei
+Fallnummernräume (DB-, Daten-, UI-Fall, R198) für die drei Prüferbahnen.
+
+*Produces:* die Einträge im Ledger
+`.superpowers/sdd/2026-09-08-etappe-6-storno/progress.md` — vier Masse vorher und nachher,
+die Mutationsbilanz je Aufgabe, das Ergebnis der PostgREST-Messung als Ruling, die offenen
+Punkte —, drei Prüferberichte, und den **HALT**.
 
 ### Schritte
 
@@ -2814,35 +3398,73 @@ npm run test:tools
 npm run db:abgleich
 ```
 
-Erwartet: Fallzahl **852 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
+Erwartet: Fallzahl **854 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
 Prüferzähler **0**, pgTAP **812**, Werkzeugproben grün, Abgleich ohne Abweichung. **Jede
-Zahl kommt in den Bericht.**
+Zahl kommt in den Bericht.** Die Rechnung zu 854 steht in Aufgabe 9, Schritt 6.
 
 - [ ] **Schritt 2: Die Greps der Hausregeln.**
 
 ```bash
-# Geld: kein Betrag ausserhalb von money.ts
-grep -rn 'toFixed\|€' src/bons/ src/data/bon.ts | grep -v '^Binary' ; echo "---"
+# Geld: kein Betrag ausserhalb von money.ts — NUR Produktionsdateien
+grep -rn 'toFixed\|€' src/bons/*.ts src/bons/*.tsx src/data/bon.ts --exclude='*.test.ts' --exclude='*.test.tsx' ; echo "---"
 # Zeit: kein toISOString ausserhalb datetime.ts
 grep -rn 'toISOString' src/bons/ src/pages/verwaltung/Bons.tsx ; echo "---"
 # Schichtung: kein supabase-Import ausserhalb der erlaubten Orte
 grep -rn 'supabase' src/bons/ ; echo "---"
 # Kein Laufzeitwert in der Typendatei
 grep -c 'export const' src/bons/typen.ts ; echo "---"
-# Knoepfe nie disabled
-grep -rn 'disabled' src/bons/ ; echo "---"
+# Knoepfe nie disabled — NUR Produktionsdateien
+grep -rn 'disabled' src/bons/*.ts src/bons/*.tsx --exclude='*.test.ts' --exclude='*.test.tsx' ; echo "---"
 # Verzweigung nie ueber den Satz
 grep -rn '\.message ===\|message\.includes' src/bons/ src/pages/verwaltung/Bons.tsx
 ```
 
 Erwartet: **jede** Zeile ohne Treffer, ausser `export const` = `0`.
 
+**Zwei der sechs Formeln laufen ausdrücklich nicht rekursiv über den Ordner**, und das ist
+kein Schönheitsfehler: Die Testdateien liegen in `src/bons/` neben den Bausteinen, und
+gegen sie **kann** keine der beiden ohne Treffer sein. UI-Fall 14 (Bonliste) und UI-Fall 26
+(Stornodialog) belegen ausdrücklich das **Fehlen** von `disabled` — und die Hauskonvention
+prüft das über einen `.disabled`-Zugriff (`src/kasse/Bonbereich.dom.test.tsx:110-113` und
+zehn weitere `*.dom.test.tsx`). UI-Fall 8 und UI-Fall 21 vergleichen angezeigte Beträge und
+führen das Eurozeichen; sechs bestehende Testdateien tun dasselbe. Gegen die
+Produktionsdateien gehen beide Formeln auf — und nur dort sagen sie etwas.
+
 - [ ] **Schritt 3: Jeder Bildschirmsatz steht als Literal in genau einem Test.**
 
-Für jede Konstante aus `src/bons/saetze.ts`: `grep -rn '<Wortlaut>' src/**/*.test.tsx` →
-**genau ein** Treffer. Sätze mit Platzhaltern (`keinTrefferSatz`, `erfolgSatz`,
-`merkmalStorniert`) werden über ihren erzeugten Wortlaut gesucht. **Zähle die Konstanten
-und die Treffer und nenne beide Zahlen.**
+Für jede Konstante aus `src/bons/saetze.ts` ihr **voller Wortlaut**, **fest** (`-F`) und
+**in den Anführungszeichen, die ihn im Test umschliessen**:
+
+```bash
+grep -rnF "'<voller Wortlaut>'" src/bons/ src/pages/verwaltung/Bons.dom.test.tsx
+```
+
+→ **genau ein** Treffer, und zwar **in dem Fall, dem der Satz gehört**. Sätze mit
+Platzhaltern (`keinTrefferSatz`, `erfolgSatz`, `merkmalStorniert`) werden über ihren
+**erzeugten** Wortlaut gesucht (z. B. `'Storniert mit Bon 48 · Geld zurückgegeben'`).
+**Zähle die Konstanten und die Treffer und nenne beide Zahlen** — und notiere je Konstante,
+**welcher** Fall sie trägt. Erst diese zweite Spalte macht die Prüfung hart: Ein Treffer an
+der falschen Stelle wäre sonst so gut wie der richtige.
+
+**Die Anführungszeichen im Muster sind der Anker, und ohne ihn ist die Formel nicht
+erfüllbar.** Drei Konstanten sind Teilzeichenketten anderer:
+
+| Konstante | steckt auch in | Anker |
+| --- | --- | --- |
+| `NEU_LADEN` (`Liste neu laden`) | `ABGEBROCHEN_SATZ` („… Bitte die Liste neu laden — …") | Dort steht sie **mitten im Satz**, nicht in eigenen Anführungszeichen. |
+| `JA_HINTEN` (` zurückgegeben`) | `BARGELD_FRAGE`, `merkmalStorniert` | Sie steht **nie** als Literal — siehe unten. |
+| `MERKMAL_GEGENBON` (`Gegenbon`) | `erfolgSatz` („… Der Gegenbon hat die Nummer 48.") | Dort steht das Wort **mitten im Satz** und nicht in eigenen Anführungszeichen. Träger ist UI-Fall 7; findet `grep -rnF "'Gegenbon'"` mehr als diesen einen, hat ein anderer Fall dasselbe Literal geschrieben, und **er** wird geändert — nicht das Muster. |
+
+**Zwei Konstanten haben eine Sonderform, und beide sind nachgeschlagen:**
+
+- `JA_VORNE` und `JA_HINTEN` werden zur Laufzeit mit `<Betrag>` zusammengesetzt und deshalb
+  über eine Regex gesucht, nie über ein Literal (R185). Ihr Nachweis ist der Fall selbst:
+  `grep -rnF 'zurückgegeben$/' src/bons/Stornodialog.dom.test.tsx` → **1**.
+- `STORNIEREN` und `SUCHFELD_PRUEFSATZ` hätten vor dem Preflight **null** Treffer gehabt:
+  `aria-label` überschreibt den Kindtext, und den Prüfsatz löste kein Fall aus. Sie hängen
+  jetzt an **UI-Fall 16a** (Aufgabe 5) und **UI-Fall 46a** (Aufgabe 7). Findet sich einer
+  von beiden trotzdem nicht, ist das ein Befund und keine Erleichterung — dann ist der Fall
+  nicht gebaut worden.
 
 - [ ] **Schritt 4: Die Endabnahme in drei Bahnen.**
 
@@ -2850,11 +3472,16 @@ Drei Prüfer, jeder mit der Klausel „du beauftragst keine Subagenten", jeder a
 Diff des Zweigs:
 
 1. **Datenbank** — Guard, Rechte, Sperrenreihenfolge, jede `raise exception` gegen 7.2,
-   die Migration gegen den Entwurf.
+   die Migration gegen den Entwurf. Zuständig für die **DB-Fälle 1 bis 34**.
 2. **Datenschicht und Kern** — Spaltenlisten gegen die Grants, die Fehlerübersetzung, die
-   reinen Helfer.
+   reinen Helfer. Zuständig für die **Daten-Fälle 1 bis 14**.
 3. **Oberfläche** — die fünf Wege gegen die Übergangstabelle, Barrierefreiheit, die
-   Bildschirmsätze, die Hausregeln.
+   Bildschirmsätze, die Hausregeln. Zuständig für die **UI-Fälle 1 bis 71** samt 16a
+   und 46a.
+
+**Jeder Auftrag nennt seinen Nummernraum mit Präfix** (R198). Es gibt drei getrennte
+Nummernräume mit einem „Fall 4", und hier laufen sie zum ersten Mal nebeneinander: Ohne
+Präfix prüft der Datenbankprüfer den Fall des Oberflächenprüfers.
 
 - [ ] **Schritt 5: Die Messung, die der Entwurf offengelassen hat.**
 
@@ -2892,14 +3519,55 @@ brauchen seine Freigabe einzeln:
 - [ ] **Schritt 8: Ledger und Handoff.**
 
 `.superpowers/sdd/2026-09-08-etappe-6-storno/progress.md` trägt am Ende: alle Rulings
-R177 bis R189 samt der in der Umsetzung entstandenen, die Mutationsbilanz je Aufgabe, die
+R177 bis R198 samt der in der Umsetzung entstandenen, die Mutationsbilanz je Aufgabe, die
 vier Masse vorher und nachher, das Ergebnis der PostgREST-Messung, und die Punkte, die
-offen bleiben.
+offen bleiben. (R190 bis R195 stehen bereits im Ledger; dieser Plan vergibt R177 bis R189
+und, nach dem Preflight, R196 bis R198.)
 
 **Abnahme:** alle vier Masse mit Zahl im Bericht; die Greps aus Schritt 2 ohne Treffer; drei
 Prüferberichte; die Kriterien A, B und C je mit dem, was am Bildschirm stand; **HALT
 eingehalten** — nichts gepusht, gemergt oder gegen prod gefahren ohne ausdrückliche
 Freigabe.
+
+---
+
+## Nachtrag aus dem Preflight (08.09.2026)
+
+Zwischen der Freigabe des Plans durch den Nutzer und dem Beginn des Baus hat eine
+Preflight-Prüfung ihn gegen die Codebasis gehalten: vier Prüfer, 125 Behauptungen, danach
+ein Verdichter, der jeden schweren Befund selbst nachgeprüft hat (vier wurden dabei
+verworfen). Übrig blieben **23 Stellen**, an denen der Plan etwas vorschrieb, das so nicht
+funktioniert hätte. Sie sind hier eingearbeitet; die Tabelle sagt, was sich geändert hat.
+
+Zwei Zahlen sind dabei gewachsen: **854 statt 852 Fälle** (zwei nachgetragene Fälle, siehe
+Befund 17) und **14 statt 11/12** `raise exception` in der Migration (Befund 1). Die
+Dateizahl **48** und die pgTAP-Zahl **812** bleiben.
+
+| # | Aufgabe | Was falsch war | Was jetzt dasteht |
+| --- | --- | --- | --- |
+| 1 | 2, Abnahme | Die Abnahme nannte 11 `raise exception` und rechnete im selben Satz auf 12 hoch; der übernommene `preis_fuer`-Rumpf bringt **zwei** mit, nicht eine. Der Zusatz „prüfe die Zahl gegen deinen tatsächlichen Text" liess jede Zahl rechtfertigen. | **14**, ausgeschrieben als 12 (`bon_stornieren`) + 2 (SK020, SK021 aus `preis_fuer`). Der Zusatz ist gestrichen. |
+| 2 | 2, Schritt 3 | Der vorgeschriebene Aufbau (`select plan(N)` … `finish()`) beschreibt keine der fünfzehn bestehenden Testdateien; eine so gebaute Datei liefert dem Läufer **keine** TAP-Zeile. | Das echte Skelett steht wörtlich da: `create temporary table tap`, `no_plan()`, je Fall ein `insert into tap`, `finish()`, `string_agg`, `rollback` — mit dem Grund (`scripts/db-test.mjs` liefert nur die letzte Anweisung). |
+| 3 | 2, Schritt 6 | Das „Ersatzzeichen" für den SK021-Satz war auf Byte-Ebene dasselbe U+0022 wie das Original; der Nachweissatz stellte zwei identische Zeichenketten gegenüber. | Die Codepoints stehen ausgeschrieben (U+0022 → **U+201C**, U+201E bleibt), der Nachweis ist ein `grep -c $'„%“'` → 1 samt Gegenprobe, und `hexdump -C` ist als Prüfmittel benannt. |
+| 4 | 4, Schritt 1 + R182 | Das Ergänzen des fünften Navigationspunktes hätte **keinen** Fall rot gemacht: `sichtbareVerwaltungspunkte()` filtert über die erwartete Vierer-Liste und sieht einen fünften Link nicht. Damit brach die Beweisführung von R182. Ausserdem: vier bestehende `toEqual`-Fälle, nicht drei. | Schritt 1 stellt zuerst den **Helfer** um (alle Links minus `['Kasse','Bestand']`), misst dann — **2 rot**, die beiden Volllistenfälle. R182 trägt die Begründung mit; der Befundtext nennt **vier** `toEqual`-Fälle. |
+| 5 | 4, Schritt 3 | Der neue Fall rief `rendere({ rolle: 'benutzer' })`. `rendere` existiert nicht; der Helfer heisst `baue` und nimmt ein `NutzerProfil`. | `baue({ ...ANNA, rolle: 'benutzer' })`, mit der Signatur aus `Shell.dom.test.tsx:39-44` daneben. |
+| 6 | 7, 8, 9 (+ alle) | Wörtlich vorgeschriebener Code nannte `meldungRef`, `setSeitenmeldung`, `statusInhalt`, `alertInhalt`, `versuchRef`, `vorgangRef` und `verarbeiteFehler`, ohne dass eine Aufgabe sie deklariert — bei einer Abnahme, die `typecheck` ohne Ausgabe verlangt. Wurzel: den Aufgaben 9 bis 12 fehlte der Interfaces-Block ganz. | Aufgabe 7 deklariert alles selbst (vier `useState`/`useRef` samt `statusInhalt`/`alertInhalt`), Aufgabe 8 schreibt `versuchRef`/`vorgangRef` als Code und zwei vorläufige Handler, Aufgabe 9 baut sie aus. **Jede der zwölf Aufgaben** hat jetzt einen Interfaces-Block (neues **R197**). |
+| 7 | 7, Schritt 3 | `seiten[seiten.length - 1].weitereMoeglich` übersetzt unter `noUncheckedIndexedAccess` nicht (TS2532) — nachgemessen. | `seiten.at(-1)?.weitereMoeglich ?? false`, mit dem Grund im Kommentar; Mutation (g) entsprechend auf `.at(0)`. |
+| 8 | 3, Abnahme | `grep -c 'einstandspreis' src/data/bon.ts` → 0 geht am eigenen vorgeschriebenen Kopfkommentar nicht auf. | → **1**, „genau der erklärende Kommentar", plus der schärfere Nachweis über `grep -v '^ \*'` → 0. Der Kommentar bleibt unangetastet. |
+| 9 | 6, Abnahme | `grep -c 'zurückgegeben' src/bons/saetze.ts` → 1 war falsch: Das Wort steht auf **drei** Zeilen. | Zwei Formeln, die die eigentliche Aussage belegen: `^export const JA_HINTEN` → 1 und `Ja, .*zurückgegeben` → 0. |
+| 10 | 2, Schritt 3 | Die Falltabelle schrieb `throws_ok`/`lives_ok` vor. Unter `set local role authenticated` scheitert das Schreiben nach `tap` mit 42501; beide bestehenden RPC-Testdateien enthalten deshalb **null** davon. | Neues **R196**: DO-Block mit `exception`-Zweig → Befund-Tabelle mit `grant` → `is(...)` gegen den SK-Code, wörtlich vorgeschrieben. Die Katalogfälle 1–4 bleiben. Je Tabellenzeile weiterhin **eine** Zusicherung — pgTAP bleibt bei 812. |
+| 11 | 2, Schritt 10 (b) | Die Mutation versprach neben DB-Fall 25 auch die „aufgeschobene Summenbedingung". Sie ist `deferrable initially deferred` und feuert ohne `set constraints all immediate` nie. | Der Klammerzusatz ist gestrichen; ein Absatz erklärt, warum, und verweist auf `supabase/tests/README.md:93-121`. |
+| 12 | 6, R185 + UI-Fall 21 | Der Knopfname war als Literal mit gewöhnlichem Leerzeichen vorgeschrieben; `Intl` setzt dort U+00A0, und die Namensberechnung lässt es stehen — `getByRole` fände den Knopf nicht. | Regex `/^Ja,\s6,50\s€\szurückgegeben$/`, mit Verweis auf `money.ts:26-33` und `Bezahlen.dom.test.tsx:101-109`. Dazu Aufgabe 11, Schritt 5a: den Kommentar `money.ts:30` von U+202F auf **U+00A0** nachziehen (gemessen). |
+| 13 | 7, Schritt 3 (+ Entwurf:876) | „Der Rest der Seite folgt `Kategorien.tsx:356-509`: Überschrift mit Suchfeld daneben, die zwei dauerhaften Live-Regionen" — dort gibt es weder ein Suchfeld noch zwei benannte Live-Regionen. | Das Zitat ist in **drei** aufgeteilt: Gerüst `Kategorien.tsx:356-509`, Live-Regionen `Kasse.tsx:899-912`, Suchfeld `Kacheln.tsx:174-195`. Die Entwurfshälfte steht in Aufgabe 10, Schritt 5. |
+| 14 | 3, Schritt 1 | „Der Aufbau folgt `kasse.test.ts`" — der `fakeClient` dort kennt weder `range` noch `in`; in der ganzen Datenschicht gibt es kein `range(`. | Schritt 1 vermerkt beide als **neu** und schreibt die zwei Kettenglieder samt Protokollfeldern aus. |
+| 15 | 12, Schritt 2 | Zwei der sechs Hausregel-Greps liefen rekursiv über `src/bons/` und träfen zwangsläufig die Testdateien, die `disabled` und `€` ausdrücklich prüfen. | Beide auf Produktionsdateien eingeschränkt (`src/bons/*.ts src/bons/*.tsx --exclude='*.test.ts' --exclude='*.test.tsx'`), mit der Begründung darunter. Die übrigen vier bleiben. |
+| 16 | 4, Schritt 8 | Mutationen (a) und (c) waren mit „die drei `toEqual`-Fälle" beziffert; sie treffen **zwei**. | „die **zwei** `toEqual`-Fälle mit voller Liste (Verwalterin, Adminin)". Zusätzlich nachgerechnet: Mutation (b) trifft **fünf**, nicht einen — die Zeile ist entsprechend korrigiert. |
+| 17 | 12, Schritt 3 (+ 5 und 7) | „Je Konstante genau ein Treffer" war an vier Stellen unerfüllbar: `JA_HINTEN` und `NEU_LADEN` sind Teilzeichenketten anderer Sätze, `STORNIEREN` und `SUCHFELD_PRUEFSATZ` hatten **null** Beleg. | Schritt 3 sucht verankert (`grep -rnF "'<voller Wortlaut>'"`) und benennt die Sonderformen. Aufgabe 5 bekommt **UI-Fall 16a** (sichtbare Beschriftung „Stornieren"), Aufgabe 7 **UI-Fall 46a** (Prüfsatz bei nicht-numerischer Eingabe, samt `pruefe`-Vorschrift). Je eine Mutation dazu (R166). |
+| 18 | 3 und 4, Files + Wellentabelle | Die Dateilisten deckten die Commits nicht: Aufgabe 4 legt `Bons.tsx` an, Aufgabe 3 checkt `database.types.ts` ein. | Beide Dateien stehen in ihrer Liste und in der Spalte „Dateien" der Wellentabelle — daran erkennt der Controller Kollisionen innerhalb einer Welle. |
+| 19 | 10, Schritt 5 (Entwurf:220-225) | „Vorbild: `rpc_stammdaten.sql:55-69`" für das Halten **beider** Werte — `aktuelles_profil_id` kommt in der ganzen Datei nicht vor. | Als Korrektur am **Entwurf** eingetragen: `20260904060000_rpc_bestand_korrigieren.sql:58-70`; `rpc_stammdaten` bleibt Vorbild für den zweistufigen Guard allein. |
+| 20 | 2, Interfaces | „alle ohne `grant` an `authenticated` ausser den beiden ersten" — auch `bon_jahr` ist vergeben; nur `naechste_bonnummer` hat gar keinen. | „Drei der vier … `naechste_bonnummer` hat **gar keinen** `grant`", mit Fundstellen und dem Grund. |
+| 21 | 9, Abnahme | `grep -c "=== '"` sollte belegen, dass nur gegen `.code` verglichen wird — die Formel zählt auch `.klasse` und Statuswerte mit. | Der eigentliche Nachweis ist jetzt `grep -c '\.message ===\|message\.includes'` → **0**; die andere Zeile listet die Vergleiche nur zum Ansehen. |
+| 22 | 10, Schritt 5 (Entwurf:891) | „R148 c, Vorbild `Kasse.tsx:749-754`" — dort steht die Zuweisung von `alertInhalt`, nicht die Region. | Als Korrektur am **Entwurf** eingetragen: `src/pages/Kasse.tsx:899-912`. |
+| 23 | quer durch den Plan | Drei getrennte Nummernräume mit einem „Fall 1"; „Fall 4" bedeutete je nach Aufgabe drei verschiedene Dinge. Aufgabe 12 Schritt 4 lässt drei Prüfer gleichzeitig darauf los. | Neues **R198**: **DB-Fall**, **Daten-Fall**, **UI-Fall** vor jeder Nummer, im ganzen Plantext. Nicht umnummeriert; nachgetragene Fälle tragen einen Buchstaben (16a, 46a). |
 
 ---
 
