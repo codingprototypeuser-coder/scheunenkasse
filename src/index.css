@@ -112,6 +112,27 @@ body,
   height: 100%;
 }
 
+/* Tabellenzellen brauchen Abstand ZWISCHEN den Spalten, nicht nur ueber und
+   unter dem Text. Alle vier Tabellen des Hauses (Bestand, Artikel, Kategorien,
+   Lieferanten) tragen an ihren Zellen nur `py-2`; solange der Bildschirm breit
+   ist, trennt die Spaltenbreite die Texte von allein. Am Handy tut sie das
+   nicht, und dann steht „Bestand“ direkt an „Mindestbestand“ — am Tresen
+   gemeldet als ein Wort: „BestandMindestbestand“.
+
+   Als Basisregel und nicht als Klasse an vierzig Zellen: So gilt sie auch fuer
+   die naechste Tabelle, ohne dass jemand daran denken muss. Die letzte Spalte
+   bleibt frei, sonst schoebe der Abstand die Tabelle ueber ihren Rahmen.
+
+   0,5rem UND NICHT MEHR, gemessen an 358 px (390 px Handy minus das p-4 der
+   Shell) mit einem langen Artikelnamen: ohne Abstand stehen die Kopftexte 2 px
+   und 0 px auseinander — das ist der gemeldete Fall „BestandMindestbestand“.
+   Mit 0,75rem sind sie getrennt, aber die Tabelle braucht 416 px und laeuft
+   ueber. Mit 0,5rem sind es 356 px, und alle vier Spalten stehen im Bild. */
+th:not(:last-child),
+td:not(:last-child) {
+  padding-right: 0.5rem;
+}
+
 /* Ueberschriften in der Zweitschrift — im Entwurf stehen Titel und Zahlen
    durchweg in Bitter. Als BASISREGEL und nicht als Klasse an jeder Stelle:
    Sonst muesste jede neue Ueberschrift daran denken, und eine vergessene

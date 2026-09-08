@@ -290,8 +290,17 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   <th scope="col" className="py-2">
                     Bestand
                   </th>
+                  {/* WEICHES TRENNZEICHEN (U+00AD) im laengsten Kopf: Es ist
+                      unsichtbar, solange Platz ist, und erlaubt dem Browser am
+                      Handy genau EINEN Umbruch — „Mindest-“ / „bestand“.
+                      Gemessen: ohne es braucht die Tabelle 372 px bei 358 px
+                      verfuegbarer Breite, mit ihm 356 px. `hyphens: auto` waere
+                      die Alternative gewesen, trennt das Wort aber an jeder
+                      moeglichen Stelle und macht vier Zeilen daraus. Der
+                      Wortlaut bleibt unveraendert; ein Test zieht das Zeichen
+                      vor dem Vergleich ab. */}
                   <th scope="col" className="py-2">
-                    Mindestbestand
+                    {'Mindest\u00ADbestand'}
                   </th>
                 </tr>
               </thead>

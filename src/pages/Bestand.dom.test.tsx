@@ -217,7 +217,12 @@ describe('Bestand — die Tabelle', () => {
   it('fuehrt die vier Spalten als echte Kopfzellen', async () => {
     await baueMitBestand([KAFFEE])
 
-    expect(screen.getAllByRole('columnheader').map((k) => k.textContent)).toEqual([
+    // Das weiche Trennzeichen (U+00AD) im letzten Kopf wird abgezogen: Es
+    // gehoert zum Umbruch und nicht zum Wortlaut — sichtbar ist es nie, und
+    // die Zusicherung gilt dem Text, den jemand liest.
+    expect(
+      screen.getAllByRole('columnheader').map((k) => k.textContent?.replace(/\u00AD/g, '')),
+    ).toEqual([
       'Artikel',
       'Kategorie',
       'Bestand',

@@ -201,9 +201,21 @@ export function Bonbereich({
                   {/* Dieselben zwei Klassen wie an „−“ und „+“ daneben: Der
                       Entwurf fuehrt das Mengenfeld in derselben Reihe, und es
                       wird mit demselben Finger und derselben Geschwindigkeit
-                      getroffen. */}
+                      getroffen.
+
+                      DAZU EINE BREITE, und die ist am Handy nicht kosmetisch:
+                      Ein Textfeld ohne Breitenangabe nimmt die Vorgabe des
+                      Browsers von rund 20 Zeichen. Gemessen waren das 203 px —
+                      mehr als „−“, „+“ und „Entfernen“ zusammen (201 px), und
+                      die Reihe brauchte 428 px in einem 390 px breiten Bild.
+                      „Entfernen“ lag damit ausserhalb und war nur durch
+                      seitliches Schieben erreichbar. Mit 80 px endet die Reihe
+                      bei 296 px; steht der laengste Fehlersatz darunter, bricht
+                      er um und alles bleibt bei 387 px im Bild (beides am
+                      gebauten CSS nachgemessen). Drei Ziffern sind die groesste
+                      Menge, die der Bon kennt (MENGE_MAX = 999). */}
                   <Ganzzahlfeld
-                    className="min-h-touch-kasse touch-manipulation"
+                    className="w-20 min-h-touch-kasse touch-manipulation"
                     beschriftung="Menge"
                     wert={mengenText[p.artikelId] ?? String(p.menge)}
                     fehler={mengenFehler[p.artikelId] ?? null}

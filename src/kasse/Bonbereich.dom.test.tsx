@@ -246,6 +246,18 @@ describe('Bonbereich', () => {
     expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
   })
 
+  it('haelt das Mengenfeld schmal, damit „Entfernen“ am Handy im Bild bleibt', () => {
+    // AUSNAHMSWEISE eine Klassenpruefung, wie im Bestandsfall zu den zwei
+    // Markierungstoken: jsdom rechnet kein Layout, die Breite selbst ist hier
+    // also nicht messbar. Gemessen wurde sie am gebauten CSS bei 390 px —
+    // ohne Angabe nimmt das Textfeld die Browservorgabe von 203 px, die Reihe
+    // braucht dann 428 px, und „Entfernen“ liegt ausserhalb des Bildes. Diese
+    // Zusicherung haelt die Klasse fest, die das verhindert.
+    baue(bonMit([PILS_POS]))
+
+    expect(mengenfeld('Pils 0,5 l').classList.contains('w-20')).toBe(true)
+  })
+
   it('wirft Rohtext und Satz weg, wenn die Kachel die Menge von aussen erhoeht', () => {
     // DIE ENTSCHEIDUNG VOM 08.09.2026 (HALT-Liste 2). Vorher ueberlebten
     // beide das Antippen: Die Menge stieg, und darunter stand weiter die
