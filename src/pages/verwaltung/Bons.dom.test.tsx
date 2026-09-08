@@ -1,0 +1,439 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+
+import { SitzungKontext } from '../../auth/sitzungKontext'
+import type { Sitzung } from '../../auth/sitzungKontext'
+import type { Bonseite, Bonzeile, Gegenbonhinweis } from '../../bons/typen'
+import { ladeBonseite, sucheBonNachNummer } from '../../data/bon'
+import { AppError } from '../../lib/errors'
+import type { Kassenclient } from '../../lib/supabase'
+import { Bons } from './Bons'
+
+/**
+ * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt und
+ * antwortet kontrolliert; seine eigenen Tests stehen in src/data/bon.test.ts.
+ * Und nicht die Liste — die hat ihre eigene Datei (src/bons/Bonliste.dom.test.tsx).
+ * Hier steht, WAS die Seite laedt, anhaengt, umschaltet und meldet.
+ *
+ * Der Client ist ein beliebiges Objekt (Ruling R17). Die Seite bekommt ihn als
+ * Prop und importiert ihn nicht — src/lib/supabase.ts wirft beim Auswerten des
+ * Moduls ohne Umgebung, und ein Import zoege diesen Wurf hierher.
+ *
+ * DER SitzungKontext.Provider IST NOETIG und keine Behauptung ueber
+ * Abhaengigkeiten, die es nicht gibt (Ruling R26): Die Seite liest die Rolle
+ * ueber useSession und leitet daraus `darfStornieren` ab. Ein MemoryRouter ist
+ * es dagegen NICHT — weder die Seite noch die Liste rendert einen <Link>.
+ *
+ * DIE ATTRAPPE VON ladeBonseite ANTWORTET AUF IHRE SEITENNUMMER. Ohne
+ * unterscheidbare Zeilen je Seite messen die Faelle 38, 39 und 45 nur, dass
+ * irgendetwas ankam — und ein Anhaengen waere von einem Ersetzen nicht zu
+ * trennen.
+ */
+vi.mock('../../data/bon')
+
+const CLIENT = {} as Kassenclient
+
+const SITZUNG: Sitzung = {
+  phase: 'bereit',
+  profil: { id: 'p-anna', anzeigename: 'Anna', rolle: 'verwalter', aktiv: true },
+  email: 'anna.tresen@example.org',
+  profilFehler: null,
+  anmelden: () => Promise.resolve(),
+  abmelden: () => Promise.resolve(),
+  // Keine vi.fn(): `vi.resetAllMocks()` im beforeEach naehme ihnen sonst je
+  // Fall ihre Umsetzung, und niemand liest sie hier.
+  profilNeuLaden: () => {},
+}
+
+const NETZSATZ = 'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.'
+function netzfehler(): AppError {
+  // Ein Fehler, wie ihn die Datenschicht tatsaechlich wirft: ein AppError mit
+  // deutschem Satz, den die Seite laut Ruling R25 unveraendert zeigt.
+  return new AppError(NETZSATZ, { klasse: 'netz', status: 0 })
+}
+
+/** Eine Bonzeile, erkennbar an ihrer NUMMER — siehe den Kopf dieser Datei. */
+function bonzeile(nummer: number): Bonzeile {
+  return {
+    id: `bon-${nummer}`,
+    nummer,
+    jahr: 2026,
+    summeCent: 850,
+    kassiertAm: '2026-09-08T19:42:00.000Z',
+    storniertBonId: null,
+    bargeldZurueck: null,
+    nachtraeglich: false,
+    positionen: [
+      {
+        artikelId: 'artikel-pils',
+        menge: 3,
+        einzelpreisCent: 250,
+        artikelBezeichnung: 'Pils',
+        artikelGroesse: '0,5 l',
+      },
+    ],
+  }
+}
+
+/**
+ * Eine Bonseite mit `anzahl` Zeilen ab der Nummer `abNummer`.
+ *
+ * `weitereMoeglich` rechnet die Vorgabe so, wie die Datenschicht es tut: Eine
+ * VOLLE Seite von 50 Zeilen heisst "es gibt vielleicht mehr"
+ * (src/data/bon.ts:159). Genau darauf sitzen die Faelle 36 und 37.
+ */
+function seite(abNummer: number, anzahl: number, ueberschreibungen: Partial<Bonseite> = {}): Bonseite {
+  return {
+    zeilen: Array.from({ length: anzahl }, (_, i) => bonzeile(abNummer + i)),
+    gegenbons: new Map(),
+    weitereMoeglich: anzahl === 50,
+    ...ueberschreibungen,
+  }
+}
+
+const GEGENBON_60: Gegenbonhinweis = { id: 'bon-60', nummer: 60, jahr: 2026, bargeldZurueck: true }
+const GEGENBON_160: Gegenbonhinweis = { id: 'bon-160', nummer: 160, jahr: 2026, bargeldZurueck: false }
+
+/** Drei unterscheidbare Seiten, jede mit einer eigenen Gegenbon-Karte. */
+const SEITE_0 = seite(50, 2, {
+  weitereMoeglich: true,
+  gegenbons: new Map([['bon-50', GEGENBON_60]]),
+})
+const SEITE_1 = seite(100, 2, {
+  weitereMoeglich: true,
+  gegenbons: new Map([['bon-100', GEGENBON_160]]),
+})
+const SEITE_2 = seite(150, 2)
+
+const TREFFER_47 = seite(47, 1)
+
+/** Legt fest, welche Seite die Attrappe auf welche SEITENNUMMER liefert. */
+function seitenweise(seiten: Bonseite[]) {
+  vi.mocked(ladeBonseite).mockImplementation((_client, nummer) => {
+    const antwort = seiten[nummer]
+    return antwort === undefined
+      ? Promise.reject(new Error(`Die Attrappe kennt keine Seite ${nummer}.`))
+      : Promise.resolve(antwort)
+  })
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  seitenweise([SEITE_0])
+  vi.mocked(sucheBonNachNummer).mockResolvedValue(TREFFER_47)
+})
+
+/**
+ * Die beiden dauerhaften Live-Regionen ueber ROLLE UND NAMEN (Ruling R215).
+ * Ueber die Rolle allein waeren sie mehrdeutig — das Suchfeld setzt fuer
+ * seinen Pruefsatz ein eigenes role="alert" (Ganzzahlfeld.tsx:116-123).
+ */
+const meldung = () => screen.getByRole('status', { name: 'Bonmeldung' })
+const alarm = () => screen.getByRole('alert', { name: 'Bonfehler' })
+
+const knopf = (name: string) => screen.getByRole('button', { name })
+const suchfeld = () => screen.getByLabelText('Bonnummer')
+
+function baue() {
+  render(
+    <SitzungKontext.Provider value={SITZUNG}>
+      <Bons client={CLIENT} />
+    </SitzungKontext.Provider>,
+  )
+}
+
+/** Rendert und wartet, bis der erste Ladevorgang durch ist. */
+async function baueMitListe() {
+  baue()
+  await screen.findByRole('table')
+}
+
+describe('Bons — Laden', () => {
+  it('zeigt beim ersten Laden den Wartesatz', async () => {
+    baue()
+
+    expect(screen.getByText('Bons werden geladen …')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    // Spuelen: Ohne das faellt die Ankunft ausserhalb von act().
+    await screen.findByRole('table')
+  })
+
+  it('zeigt danach die geladenen Zeilen', async () => {
+    await baueMitListe()
+
+    expect(screen.getByText('50/2026')).toBeDefined()
+    expect(screen.getByText('51/2026')).toBeDefined()
+    expect(screen.queryByText('Bons werden geladen …')).toBeNull()
+  })
+
+  it('haelt beide Live-Regionen dauerhaft und benannt im Baum, auch leer', async () => {
+    baue()
+
+    // Schon VOR der Ankunft: Eine Region, die zusammen mit ihrem Text
+    // entsteht, verschluckt ihre Ansage (Ruling R37/R148 c).
+    expect(meldung().textContent).toBe('')
+    expect(alarm().textContent).toBe('')
+
+    await screen.findByRole('table')
+
+    expect(meldung().textContent).toBe('')
+    expect(alarm().textContent).toBe('')
+  })
+
+  it('zeigt beim Ladefehler Titel, Serversatz und den Knopf zum Neuladen', async () => {
+    vi.mocked(ladeBonseite).mockRejectedValue(netzfehler())
+    baue()
+
+    // Ueber den TEXT warten, nie ueber die Rolle (Ruling R215): Ein
+    // findByRole endete sofort an der dauerhaft leeren Region.
+    await screen.findByText('Die Bons konnten nicht geladen werden')
+
+    expect(within(alarm()).getByText(NETZSATZ)).toBeDefined()
+    expect(knopf('Liste neu laden')).toBeDefined()
+    // Kein Leerzustand ueber einer Stoerung: „Noch keine Bons" waere eine
+    // Behauptung ueber die Daten, wo nur das Laden gescheitert ist.
+    expect(screen.queryByText('Noch keine Bons')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('laedt mit „Liste neu laden" DENSELBEN Leseweg erneut, nicht die Vollliste', async () => {
+    await baueMitListe()
+    vi.mocked(sucheBonNachNummer).mockRejectedValue(netzfehler())
+
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+    await screen.findByText('Die Bons konnten nicht geladen werden')
+
+    fireEvent.click(knopf('Liste neu laden'))
+
+    // Die Zusicherung, die Ruling R186 wirklich traegt: useAsync liest den
+    // AKTUELLEN Leseweg. Eine fest verdrahtete ladeBonseite(client, 0) im
+    // Rumpf des Hakens kaeme hier ein zweites Mal — sie tut es nicht.
+    await waitFor(() => expect(sucheBonNachNummer).toHaveBeenCalledTimes(2))
+    expect(ladeBonseite).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Bons — Nachladen', () => {
+  it('zeigt „Weitere laden" bei einer vollen Seite von 50 Zeilen', async () => {
+    seitenweise([seite(50, 50)])
+    await baueMitListe()
+
+    expect(knopf('Weitere laden')).toBeDefined()
+  })
+
+  it('zeigt „Weitere laden" bei 49 Zeilen nicht', async () => {
+    seitenweise([seite(50, 49)])
+    await baueMitListe()
+
+    expect(screen.queryByRole('button', { name: 'Weitere laden' })).toBeNull()
+  })
+
+  it('haengt die naechste Seite an, statt die stehende zu ersetzen', async () => {
+    seitenweise([SEITE_0, SEITE_1, SEITE_2])
+    await baueMitListe()
+
+    fireEvent.click(knopf('Weitere laden'))
+    await screen.findByText('100/2026')
+    // ZWEIMAL anhaengen, und das ist keine Verzierung: Bei EINEM Anhaengen
+    // sind `[...bisher, seite]` und `[seite]` dasselbe Ergebnis.
+    fireEvent.click(knopf('Weitere laden'))
+    await screen.findByText('150/2026')
+
+    expect(screen.getByText('100/2026')).toBeDefined()
+    expect(screen.getByText('50/2026')).toBeDefined()
+    expect(ladeBonseite).toHaveBeenNthCalledWith(2, CLIENT, 1)
+    expect(ladeBonseite).toHaveBeenNthCalledWith(3, CLIENT, 2)
+  })
+
+  it('fuehrt die Gegenbon-Karten beider Seiten zusammen', async () => {
+    seitenweise([SEITE_0, SEITE_1])
+    await baueMitListe()
+    expect(screen.getByText('Storniert mit Bon 60 · Geld zurückgegeben')).toBeDefined()
+
+    fireEvent.click(knopf('Weitere laden'))
+    await screen.findByText('100/2026')
+
+    // Der Zustand der angehaengten Zeile steht in der Karte der ZWEITEN
+    // Seite. Wer nur die erste liest, zeigt Bon 100 als offen an.
+    expect(screen.getByText('Storniert mit Bon 60 · Geld zurückgegeben')).toBeDefined()
+    expect(screen.getByText('Storniert mit Bon 160 · Fehlbuchung')).toBeDefined()
+  })
+
+  it('meldet waehrend des Anhaengens den KNOPF beschaeftigt, nicht die Tabelle', async () => {
+    let zweiteSeite: (s: Bonseite) => void = () => {}
+    vi.mocked(ladeBonseite).mockImplementation((_client, nummer) =>
+      nummer === 0
+        ? Promise.resolve(SEITE_0)
+        : new Promise<Bonseite>((aufloesen) => {
+            zweiteSeite = aufloesen
+          }),
+    )
+    await baueMitListe()
+
+    fireEvent.click(knopf('Weitere laden'))
+
+    // Ruling R187: Der Knopf meldet SEINEN Vorgang. Die Tabelle steht
+    // unveraendert da — ihr aria-busy gehoert dem Leseweg (laedtNach), und
+    // der laedt gerade nicht. Ein Fall, der nur "irgendwo steht aria-busy"
+    // prueft, koennte die Regel nicht von ihrem Gegenteil unterscheiden.
+    expect(knopf('Weitere laden').getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBeNull()
+
+    await act(async () => {
+      zweiteSeite(SEITE_1)
+    })
+
+    expect(knopf('Weitere laden').getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('meldet ein gescheitertes Nachladen und laesst die Liste stehen', async () => {
+    vi.mocked(ladeBonseite).mockImplementation((_client, nummer) =>
+      nummer === 0 ? Promise.resolve(SEITE_0) : Promise.reject(netzfehler()),
+    )
+    await baueMitListe()
+
+    fireEvent.click(knopf('Weitere laden'))
+
+    // Der Nachladeweg laeuft ausserhalb von useAsync und haette dort keinen
+    // Ort (Ruling R189). Ohne diesen Kasten stuende eine Liste da, die
+    // kuerzer ist als erwartet, ohne dass jemand sagt warum.
+    await screen.findByText('Weitere Bons konnten nicht geladen werden')
+    expect(within(alarm()).getByText(NETZSATZ)).toBeDefined()
+    expect(screen.getByText('50/2026')).toBeDefined()
+    expect(knopf('Weitere laden').getAttribute('aria-busy')).toBeNull()
+  })
+})
+
+describe('Bons — Suche', () => {
+  it('sucht mit „Suchen" nach der eingetippten Nummer', async () => {
+    await baueMitListe()
+
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+
+    // Ueber waitFor und nicht synchron: useAsync merkt ein neuLaden()
+    // waehrend eines laufenden Durchlaufs vor, statt es zu verwerfen (R127).
+    await waitFor(() => expect(sucheBonNachNummer).toHaveBeenCalledWith(CLIENT, 47))
+    expect(await screen.findByText('47/2026')).toBeDefined()
+  })
+
+  it('laesst die alte Liste bis zur Ankunft stehen, unter aria-busy', async () => {
+    let treffer: (s: Bonseite) => void = () => {}
+    vi.mocked(sucheBonNachNummer).mockImplementation(
+      () =>
+        new Promise<Bonseite>((aufloesen) => {
+          treffer = aufloesen
+        }),
+    )
+    await baueMitListe()
+
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+
+    // Kein Rueckfall in den Wartezustand: Nur der ERSTE Ladevorgang ist
+    // 'laedt', jedes Nachladen bleibt 'bereit' mit laedtNach (useAsync.ts).
+    await waitFor(() => expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true'))
+    expect(screen.getByText('50/2026')).toBeDefined()
+    expect(screen.queryByText('Bons werden geladen …')).toBeNull()
+
+    await act(async () => {
+      treffer(TREFFER_47)
+    })
+
+    expect(screen.getByText('47/2026')).toBeDefined()
+    expect(screen.queryByText('50/2026')).toBeNull()
+  })
+
+  it('stellt mit leerem Suchfeld die Vollliste her', async () => {
+    await baueMitListe()
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+    await screen.findByText('47/2026')
+
+    fireEvent.change(suchfeld(), { target: { value: '' } })
+    fireEvent.click(knopf('Suchen'))
+
+    // Ein leeres Feld ist keine Suche, sondern der Weg zurueck.
+    await waitFor(() => expect(ladeBonseite).toHaveBeenCalledTimes(2))
+    expect(ladeBonseite).toHaveBeenNthCalledWith(2, CLIENT, 0)
+    expect(sucheBonNachNummer).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('50/2026')).toBeDefined()
+  })
+
+  it('zeigt bei aktiver Suche „Alle zeigen" und stellt damit die Vollliste her', async () => {
+    await baueMitListe()
+    expect(screen.queryByRole('button', { name: 'Alle zeigen' })).toBeNull()
+
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+    await screen.findByText('47/2026')
+
+    fireEvent.click(knopf('Alle zeigen'))
+    await screen.findByText('50/2026')
+
+    // Der Knopf raeumt das Feld mit ab: Sonst stuende darin eine Nummer, die
+    // nichts mehr sucht — und der naechste Tipp auf „Suchen" faende sie wieder.
+    expect((suchfeld() as HTMLInputElement).value).toBe('')
+    expect(screen.queryByRole('button', { name: 'Alle zeigen' })).toBeNull()
+  })
+
+  it('verwirft beim Wechsel des Lesewegs die angehaengten Seiten', async () => {
+    let zweiteSeite: (s: Bonseite) => void = () => {}
+    let treffer: (s: Bonseite) => void = () => {}
+    vi.mocked(ladeBonseite).mockImplementation((_client, nummer) =>
+      nummer === 0
+        ? Promise.resolve(SEITE_0)
+        : new Promise<Bonseite>((aufloesen) => {
+            zweiteSeite = aufloesen
+          }),
+    )
+    vi.mocked(sucheBonNachNummer).mockImplementation(
+      () =>
+        new Promise<Bonseite>((aufloesen) => {
+          treffer = aufloesen
+        }),
+    )
+    await baueMitListe()
+
+    fireEvent.click(knopf('Weitere laden'))
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+
+    // DIE REIHENFOLGE TRAEGT DEN FALL: Die ueberholte zweite Seite kommt
+    // ZUERST an und haengt sich an eine Liste, die schon umgeschaltet ist;
+    // erst danach kommt der Treffer. `wechsle` hat vorher aufgeraeumt, aber
+    // das war VOR dieser Ankunft — was hier aufraeumt, ist allein die
+    // Anpassung beim Durchlaufwechsel. Ohne sie haengt die Seite eines
+    // Lesewegs an der Liste eines anderen.
+    await act(async () => {
+      zweiteSeite(SEITE_1)
+    })
+    await act(async () => {
+      treffer(TREFFER_47)
+    })
+
+    expect(screen.getByText('47/2026')).toBeDefined()
+    expect(screen.queryByText('100/2026')).toBeNull()
+    expect(screen.queryByText('50/2026')).toBeNull()
+  })
+
+  it('zeigt bei einer Eingabe, die keine Zahl ist, den Pruefsatz — am Feld wie am Knopf', async () => {
+    await baueMitListe()
+
+    // fireEvent.change liefert den getippten Text unveraendert: Das Feld ist
+    // seit Ruling R99 ein type="text" (Ganzzahlfeld.tsx:3-13).
+    const feld = suchfeld()
+    fireEvent.change(feld, { target: { value: 'abc' } })
+    fireEvent.blur(feld)
+    expect(screen.getByText('Bitte eine Bonnummer eingeben.')).toBeDefined()
+
+    // Der zweite Weg zum selben Satz: der Knopf. Er geht NICHT ueber `pruefe`,
+    // sondern ueber die eigene Wache in `sucheStarten` — ohne diese Haelfte
+    // stuende dort ein Zweig, den kein Fall erreicht.
+    fireEvent.click(knopf('Suchen'))
+    expect(screen.getByText('Bitte eine Bonnummer eingeben.')).toBeDefined()
+    expect(sucheBonNachNummer).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Alle zeigen' })).toBeNull()
+  })
+})
