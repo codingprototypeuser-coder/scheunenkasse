@@ -194,6 +194,18 @@ insert into tap (zeile) select is_definer('public', 'bon_stornieren',
   array['uuid', 'uuid', 'boolean', 'timestamp with time zone'],
   'sie ist security definer — sonst kaeme sie an keine Buchungstabelle');
 
+-- Die zweite Haelfte des Paares, in der Form der vier anderen RPC-Testdateien
+-- (100, 130, 140, 150). is_definer allein sichert die GEFAEHRLICHE Haelfte zu:
+-- Faellt `set search_path = ''` weg, bleibt die Funktion security definer und
+-- jede andere Zusicherung dieser Datei gruen. ok() und nicht is(): proconfig
+-- ist NULL, sobald gar keine set-Klausel dasteht, und `NULL @> array[...]`
+-- ergibt NULL — was pgTAP in ok() als Fehlschlag zaehlt.
+insert into tap (zeile) select ok(
+  (select p.proconfig @> array['search_path=""'] from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'bon_stornieren'),
+  'und setzt search_path = '''' — bei security definer ist das nicht optional');
+
 insert into tap (zeile) select function_privs_are('public', 'bon_stornieren',
   array['uuid', 'uuid', 'boolean', 'timestamp with time zone'],
   'anon', array[]::text[],
@@ -640,6 +652,22 @@ insert into tap (zeile) select is(
   '88888888-8888-4888-8888-000000000161/true',
   'storniert_bon_id zeigt auf das Original, und bargeld_zurueck ist gesetzt');
 
+-- kassiert_am ist der Zeitpunkt des STORNOS und nicht der des Originals. An
+-- dieser Spalte zieht der Kassenabschluss seinen Zeitraum (bon_kassiert_am_idx,
+-- 20260903030000_bon.sql:287-288); truege der Gegenbon den Zeitpunkt des
+-- Originals, fiele er in dessen womoeglich bereits abgeschlossenen Zeitraum,
+-- und die Zusage "der abgeschlossene Abschluss bleibt unberuehrt" braeche
+-- still. Verglichen wird groesser-als und nicht auf Gleichheit: Der Aufruf
+-- steht in einem DO-Block und uebergibt now(); der Vergleich trennt die beiden
+-- Fixture-Zeitpunkte (zwei Stunden auseinander) zuverlaessig, ohne einen
+-- absoluten Wert zu behaupten.
+insert into tap (zeile) select ok(
+  (select g.kassiert_am from public.bon g
+    where g.id = '88888888-8888-4888-8888-000000000162')
+  > (select o.kassiert_am from public.bon o
+      where o.id = '88888888-8888-4888-8888-000000000161'),
+  'sein kassiert_am ist der Zeitpunkt des STORNOS und nicht der des Originals — daran zieht der Abschluss seinen Zeitraum');
+
 -- ---------------------------------------------------------------------------
 -- Faelle 35 und 36: das ANTWORTOBJEKT des Erfolgsfalls.
 --
@@ -826,6 +854,34 @@ $admin$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'storno_b'), 'kein Fehler',
   'eine Adminnutzerin darf ebenso stornieren — der Guard vergleicht Rang, nicht Gleichheit (M7)');
+
+-- ---------------------------------------------------------------------------
+-- Storno B ist der EINZIGE Aufruf der Datei mit bargeld_zurueck = false, und
+-- ohne die naechsten zwei Faelle wird er ausser "kein Fehler" gar nicht
+-- nachgelesen. Ein festverdrahtetes true ueberlebte dann jede andere
+-- Zusicherung: Gegenbon A ist mit true gebucht, der Objektvergleich haelt
+-- beide Seiten gegeneinander (und beide truegen das verdrahtete true), und der
+-- Wiederholungsweg erwartet ausdruecklich true.
+--
+-- ZWEI Faelle, weil die Funktion den Wert an ZWEI Stellen fuehrt: einmal in
+-- die Zeile (Schritt 9) und einmal in die Antwort des Erfolgsfalls
+-- (Schritt 11, aus p_bargeld_zurueck und NICHT aus der geschriebenen Zeile).
+-- Eine Verdrahtung an nur einer der beiden Stellen liesse die jeweils andere
+-- Zusicherung gruen.
+--
+-- Was am Tresen daran haengt: bargeld_zurueck entscheidet, ob der Sollbestand
+-- des Abends mitsinkt (F-50). Steht es faelschlich auf true, meldet der
+-- Abschluss eine Kassendifferenz in Hoehe des Bons, die niemand erklaeren kann.
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  (select g.bargeld_zurueck from public.bon g
+    where g.id = '88888888-8888-4888-8888-000000000164'), false,
+  'der Storno als FEHLBUCHUNG traegt bargeld_zurueck = false — davon haengt der Sollbestand des Abschlusses ab (F-50)');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'bargeld_zurueck')::boolean from ergebnis where schluessel = 'storno_b'), false,
+  'und seine Antwort meldet denselben Wert — sie baut aus dem Auftrag und darf ihn nicht durch einen festen ersetzen');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
