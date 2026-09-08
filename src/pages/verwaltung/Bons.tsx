@@ -6,6 +6,7 @@ import { useSession } from '../../auth/useSession'
 import { Bonliste } from '../../bons/Bonliste'
 import { Stornodialog } from '../../bons/Stornodialog'
 import {
+  ABGEBROCHEN_SATZ,
   ABGEBROCHEN_TITEL,
   ALLE_ZEIGEN,
   ERFOLG_TITEL,
@@ -58,8 +59,8 @@ type Leseweg = { art: 'liste' } | { art: 'suche'; nummer: number }
 
 /**
  * Auf Modulebene und nicht im Rumpf: Die Zuordnung haengt an keinem Zustand.
- * Sie deckt alle drei Arten ab; `ueberholt` und `abgebrochen` setzen erst die
- * Aufgaben 8 und 9, `nachladefehler` setzt `haengeAn` hier.
+ * Sie deckt alle drei Arten ab — `nachladefehler` setzt `haengeAn`,
+ * `ueberholt` setzt `verarbeiteFehler`, `abgebrochen` setzt `schliesse`.
  */
 const SEITENMELDUNG_TITEL: Record<Seitenmeldung['art'], string> = {
   ueberholt: UEBERHOLT_TITEL,
@@ -324,20 +325,67 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
     // HIER STEHT KEIN .focus() — siehe Ruling R217 und den Effekt darunter.
   }
 
-  // VORLAEUFIG (Aufgabe 8). Aufgabe 9 baut die fuenf Wege hier aus. Auch die
-  // Ruecklage schweigt nie: Ein Fehler landet als Ablehnung im Dialog, statt
-  // den Versuch in `laeuft` stehen zu lassen.
+  /**
+   * DIE VIER WEGE, AUF DENEN EIN STORNO NICHT GLATT DURCHGEHT.
+   *
+   * DIESELBE WACHE WIE OBEN, und sie steht hier nicht aus Symmetrie: Ohne sie
+   * zeigt die Seite eine Ablehnung fuer einen Storno, den niemand geschickt
+   * hat. Der Weg dahin ist kurz — Dialog erzwungen schliessen, eine andere
+   * Zeile oeffnen, und die alte Ablehnung trifft ein.
+   */
   function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unknown) {
-    void kennung
-    void bargeldZurueck
-    setVersuch({ status: 'abgelehnt', satz: zuAppError(fehler).message })
+    if (versuchRef.current.status !== 'laeuft') return
+    if (vorgangRef.current?.gegenbonId !== kennung) return
+
+    const app = zuAppError(fehler)
+
+    // DIE KLASSE ENTSCHEIDET VOR DEM CODE: Ein Netzfehler ist kein SK-Fehler
+    // und wird ueber die Klasse erkannt, nie ueber einen Wortlaut (Ruling
+    // R164). AppError.klasse ist 'netz' | 'auth' | 'dauerhaft'
+    // (src/lib/errors.ts:29).
+    if (app.klasse === 'netz' || app.code === 'SK017') {
+      // bargeldZurueck kommt als Parameter und nicht aus versuchRef: Ein Ref
+      // laesst sich nicht auf eine Variante verengen, und der Wert steht im
+      // Abschluss von `schicke` ohnehin fest.
+      setVersuch({ status: 'ohneAntwort', bargeldZurueck, satz: app.message })
+      return
+    }
+
+    if (app.code === 'SK018' || app.code === 'SK019') {
+      setVorgang(null)
+      setVersuch({ status: 'ruht' })
+      setSeitenmeldung({ art: 'ueberholt', satz: app.message })
+      // DIE MELDUNG UEBERLEBT DIESES NACHLADEN (Ruling R216). Sie faellt erst
+      // bei der naechsten Handlung — ein Loeschen an der Ankunft naehme sie
+      // dem Verwalter nach einem Anstrich wieder weg.
+      zustand.neuLaden()
+      return
+    }
+
+    // SK001, SK002, SK014, SK030 UND ALLES UEBRIGE. Der Ersatzsatz steht in
+    // errors.ts; geschwiegen wird nie. Ohne diese Zeile bliebe der Versuch bei
+    // einem unbenannten Code in `laeuft` stehen — genau das stille Scheitern,
+    // das CLAUDE.md verbietet. Ein `auth`-Fehler faellt bewusst hierher: Die
+    // Sitzung ist das Problem, nicht die Liste.
+    setVersuch({ status: 'abgelehnt', satz: app.message })
   }
 
-  // VORLAEUFIG (Aufgabe 8). Aufgabe 9 ersetzt ihn durch `schliesse`, das den
-  // unterbrochenen Versuch als Seitenmeldung meldet.
-  function beiSchliessen() {
+  /**
+   * JEDES SCHLIESSEN LAESST DEN VORGANG FALLEN. „Zurueck" und der
+   * Close-Watcher sind nicht unterscheidbar (Dialog.tsx:134-160), und sie
+   * muessen es auch nicht sein.
+   *
+   * War dabei etwas unterwegs, haelt eine `seitenmeldung` es fest. Sie sagt
+   * NICHT „nochmal senden", sondern „nachsehen": Nach einem erzwungenen
+   * Schliessen ist die richtige Frage, ob er angekommen ist — und die
+   * beantwortet die Liste selbst.
+   */
+  function schliesse() {
+    const laufend =
+      versuchRef.current.status === 'laeuft' || versuchRef.current.status === 'ohneAntwort'
     setVorgang(null)
     setVersuch({ status: 'ruht' })
+    if (laufend) setSeitenmeldung({ art: 'abgebrochen', satz: ABGEBROCHEN_SATZ })
   }
 
   function beiBestaetigen(bargeldZurueck: boolean) {
@@ -512,7 +560,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
         versuch={versuch}
         beiBestaetigen={beiBestaetigen}
         beiErneutSenden={beiErneutSenden}
-        beiSchliessen={beiSchliessen}
+        beiSchliessen={schliesse}
       />
     </div>
   )

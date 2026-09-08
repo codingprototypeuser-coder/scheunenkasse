@@ -77,6 +77,43 @@ function netzfehler(): AppError {
   return new AppError(NETZSATZ, { klasse: 'netz', status: 0 })
 }
 
+/**
+ * DER ABBRUCH DURCH DIE ZEITGRENZE, in der Hausform von Kasse.dom.test.tsx:1243.
+ *
+ * postgrest-js meldet ihn als regulaere Antwort mit `status: 0` und dem
+ * Wortlaut des Browsers; daraus macht src/data/bon.ts:215 einen AppError der
+ * Klasse `netz`. DIE KLASSE traegt den Fall, die `ursache` steht nur fuer die
+ * Fehlersuche da — die Seite darf nie ueber sie verzweigen (errors.ts:13-15).
+ */
+function zeitgrenzenfehler(): AppError {
+  return new AppError(NETZSATZ, {
+    klasse: 'netz',
+    status: 0,
+    ursache: 'TimeoutError: The operation was aborted due to timeout',
+  })
+}
+
+/**
+ * Eine gepruefte Ablehnung der Datenbank: SK-Code, deutscher Satz, Status 400.
+ *
+ * `klasse: 'dauerhaft'` ist kein Beiwerk, sondern genau das, was
+ * klassifiziere(fehler, 400) liefert (errors.ts:78-83) — nur so nimmt jeder
+ * SK-Fall den Weg, den er am Server auch naehme.
+ */
+function skFehler(code: string, satz: string): AppError {
+  return new AppError(satz, { klasse: 'dauerhaft', code, status: 400 })
+}
+
+/** Die Saetze stehen woertlich so in rpc_bon_stornieren.sql. */
+const SK017_SATZ =
+  'Der Storno konnte nicht eindeutig zugeordnet werden. Bitte den Vorgang wiederholen.'
+const SK018_SATZ = 'Dieser Bon wurde bereits storniert. Bitte die Liste neu laden.'
+const SK019_SATZ = 'Dieser Bon lässt sich nicht stornieren. Bitte die Liste neu laden.'
+const SK030_SATZ =
+  'Die Uhr dieses Geräts geht vor. Bitte die Uhrzeit prüfen; der Storno wurde nicht gebucht.'
+/** Der Ersatzsatz aus errors.ts:55 — was ein Code traegt, den niemand kennt. */
+const ERSATZSATZ = 'Der Vorgang wurde vom Server abgelehnt.'
+
 /** Eine Bonzeile, erkennbar an ihrer NUMMER — siehe den Kopf dieser Datei. */
 function bonzeile(nummer: number): Bonzeile {
   return {
@@ -209,6 +246,7 @@ const stornoKnopf = (nummer: number) => knopf(`Bon ${nummer} stornieren`)
 const dialog = () => screen.getByRole('dialog')
 /** Der Ja-Knopf traegt einen <Betrag> in der Mitte — deshalb ueber ein Muster. */
 const jaKnopf = () => within(dialog()).getByRole('button', { name: /^Ja,/ })
+const dialogKnopf = (name: string) => within(dialog()).getByRole('button', { name })
 
 /**
  * Die Vorlage der Storno-Faelle: Die ERSTE Ladung zeigt Bon 47 und 48 offen,
@@ -222,6 +260,47 @@ const jaKnopf = () => within(dialog()).getByRole('button', { name: /^Ja,/ })
 async function baueMitStorno() {
   vi.mocked(ladeBonseite).mockResolvedValueOnce(SEITE_STORNO).mockResolvedValue(SEITE_NACH_STORNO)
   await baueMitListe()
+}
+
+/** Eine Zusage, die der Fall selbst aufloest — je Aufruf von storniereBon eine. */
+type Zusage = { erfuelle: (antwort: Stornoantwort) => void; scheitere: (fehler: unknown) => void }
+
+/**
+ * Storno auf Abruf: Jeder Aufruf bekommt seine EIGENE, noch offene Zusage.
+ *
+ * Ohne das liesse sich keiner der Wachfaelle bauen: Sie brauchen eine Antwort,
+ * die eintrifft, NACHDEM sich der Zustand der Seite weitergedreht hat — und
+ * mehrere davon gleichzeitig unterwegs. `mockReturnValue(new Promise(() => {}))`
+ * (die Form der Aufgabe 8) haelt den Versuch nur an; hier muss er auch wieder
+ * losgehen.
+ */
+function stornoAufAbruf(): Zusage[] {
+  const zusagen: Zusage[] = []
+  vi.mocked(storniereBon).mockImplementation(
+    () =>
+      new Promise<Stornoantwort>((erfuelle, scheitere) => {
+        zusagen.push({ erfuelle, scheitere })
+      }),
+  )
+  return zusagen
+}
+
+/**
+ * Einen Storno losschicken und den Dialog GEGEN DAS VETO schliessen.
+ *
+ * Der einzige Weg aus `laeuft` heraus, der keine Antwort braucht: Der
+ * Close-Watcher meldet das Schliessen auch dann, wenn `schliessbar` es
+ * ablehnt (Dialog.tsx:134-160), und die Seite kann ihn von „Zurueck" nicht
+ * unterscheiden. Danach steht der Versuch auf `ruht`, der Vorgang ist fort —
+ * und die Antwort ist noch unterwegs.
+ */
+async function schickeUndErzwingeSchliessen(nummer: number) {
+  fireEvent.click(stornoKnopf(nummer))
+  fireEvent.click(jaKnopf())
+  const offen = dialog() as HTMLDialogElement
+  await act(async () => {
+    offen.close()
+  })
 }
 
 describe('Bons — Laden', () => {
@@ -766,5 +845,312 @@ describe('Bons — Storno', () => {
     // und der Knopf sagt waehrenddessen, warum er nichts tut.
     expect(storniereBon).toHaveBeenCalledTimes(1)
     expect(jaKnopf().getAttribute('aria-busy')).toBe('true')
+  })
+})
+
+/**
+ * DIE VIER WEGE, AUF DENEN EIN STORNO NICHT GLATT DURCHGEHT — dazu die Wache
+ * gegen verspaetete Antworten und der Kasten, der den geschlossenen Dialog
+ * ueberdauert (Entwurf „Die fuenf Wege" 2-5, „Uebergaenge").
+ *
+ * Verzweigt wird ueberall ueber `.code` und `.klasse`, nie ueber den
+ * Anzeigesatz (errors.ts:13-15, Ruling R164). Die Saetze stehen hier trotzdem
+ * woertlich: Sie sind das, was der Verwalter liest, und die Seite reicht sie
+ * unveraendert durch (R25).
+ */
+describe('Bons — Storno, wenn es nicht glatt geht', () => {
+  it('haelt bei der Zeitgrenze den Dialog offen und bietet den zweiten Versuch an', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(zeitgrenzenfehler())
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    await screen.findByText('Keine Antwort vom Server')
+    expect(
+      within(dialog()).getByText(
+        'Der Storno wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon.',
+      ),
+    ).toBeDefined()
+    expect(dialogKnopf('Storno erneut senden')).toBeDefined()
+    // DER KASTEN STEHT IM DIALOG UND NICHT IN DER SEITE: Hier ist die Liste
+    // nicht das Problem, der Verwalter steht noch vor seiner Frage.
+    expect(alarm().textContent).toBe('')
+    // Und der Versuch laeuft nicht mehr: Die Zeilen sind wieder frei.
+    expect(stornoKnopf(48).getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('schickt mit „Storno erneut senden" DIESELBE Kennung ein zweites Mal', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(zeitgrenzenfehler())
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    await screen.findByText('Keine Antwort vom Server')
+
+    fireEvent.click(dialogKnopf('Storno erneut senden'))
+
+    await waitFor(() => {
+      expect(storniereBon).toHaveBeenCalledTimes(2)
+    })
+    const [, ersterAuftrag] = vi.mocked(storniereBon).mock.calls[0] ?? []
+    const [, zweiterAuftrag] = vi.mocked(storniereBon).mock.calls[1] ?? []
+    // DARAN HAENGT DIE DOPPELBUCHUNGSSPERRE: Die Datenbank erkennt den zweiten
+    // Versuch an der Kennung als denselben und bucht keinen zweiten Gegenbon.
+    expect(zweiterAuftrag?.gegenbonId).toBe(ersterAuftrag?.gegenbonId)
+    // Und dieselbe Antwort auf die Bargeldfrage — sie kommt aus dem Versuch,
+    // nicht aus einer zweiten Rueckfrage.
+    expect(zweiterAuftrag?.bargeldZurueck).toBe(true)
+  })
+
+  it('behandelt SK017 wie die Zeitgrenze und nicht wie eine Ablehnung', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(skFehler('SK017', SK017_SATZ))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    // SK017 heisst „noch einmal", nicht „nein": Der Bon ist gleichzeitig
+    // entstanden, war danach aber nicht lesbar (rpc_bon_stornieren.sql:243).
+    await screen.findByText('Keine Antwort vom Server')
+    expect(dialogKnopf('Storno erneut senden')).toBeDefined()
+    expect(screen.queryByText('Storno abgelehnt')).toBeNull()
+  })
+
+  it('schliesst bei SK018 den Dialog, meldet den Serversatz in der Seite und laedt nach', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(skFehler('SK018', SK018_SATZ))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    // Ueber den TEXT warten, nie ueber die Rolle (Ruling R215).
+    await screen.findByText('Der Storno kam zu spät')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(alarm()).getByText(SK018_SATZ)).toBeDefined()
+
+    // Die Liste holt sich den wahren Stand — hier ist sie das Problem.
+    await waitFor(() => {
+      expect(ladeBonseite).toHaveBeenCalledTimes(2)
+    })
+    expect(await screen.findByText('Storniert mit Bon 63 · Geld zurückgegeben')).toBeDefined()
+    // UND DIE MELDUNG STEHT NOCH, WENN DIE LISTE ANGEKOMMEN IST (Ruling R216).
+    // Sie faellt bei der naechsten HANDLUNG, nicht bei einer Ankunft — ein
+    // Loeschen an der Ankunft naehme sie dem Verwalter nach einem Anstrich
+    // wieder weg.
+    expect(within(alarm()).getByText(SK018_SATZ)).toBeDefined()
+  })
+
+  it('nimmt mit SK019 denselben Weg wie mit SK018', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(skFehler('SK019', SK019_SATZ))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    await screen.findByText('Der Storno kam zu spät')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(alarm()).getByText(SK019_SATZ)).toBeDefined()
+    await waitFor(() => {
+      expect(ladeBonseite).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('haelt den Dialog bei SK030 offen und zeigt den Serversatz unveraendert', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(skFehler('SK030', SK030_SATZ))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    await screen.findByText('Storno abgelehnt')
+    // UNVERAENDERT (Ruling R25) und IM DIALOG: Eine unplausible Geraetezeit ist
+    // kein Grund, die Liste neu zu holen.
+    expect(within(dialog()).getByText(SK030_SATZ)).toBeDefined()
+    expect(alarm().textContent).toBe('')
+    expect(ladeBonseite).toHaveBeenCalledTimes(1)
+  })
+
+  it('verwirft eine Antwort, deren Kennung nicht die des aktuellen Vorgangs ist', async () => {
+    const zusagen = stornoAufAbruf()
+    await baueMitStorno()
+
+    // Zweimal etwas losschicken und den Dialog jeweils erzwungen schliessen —
+    // danach laeuft ein DRITTER Versuch unter einer dritten Kennung.
+    await schickeUndErzwingeSchliessen(47)
+    await schickeUndErzwingeSchliessen(48)
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    expect(storniereBon).toHaveBeenCalledTimes(3)
+
+    // Beide ueberholten Antworten treffen jetzt ein: eine geglueckte und eine
+    // abgelehnte. Der Versuch steht dabei auf `laeuft` — ALLEIN DIE KENNUNG
+    // scheidet sie aus, und sie tut es in BEIDEN Handlern.
+    await act(async () => {
+      zusagen[0]?.erfuelle(ANTWORT)
+    })
+    await act(async () => {
+      zusagen[1]?.scheitere(skFehler('SK030', SK030_SATZ))
+    })
+
+    // Ohne die Wache meldete die Seite den Erfolg am falschen Bon und danach
+    // eine Ablehnung fuer einen Storno, den niemand geschickt hat.
+    expect(screen.queryByText('Bon storniert')).toBeNull()
+    expect(screen.queryByText('Storno abgelehnt')).toBeNull()
+    expect(within(dialog()).getByText('Bon 47/2026')).toBeDefined()
+    expect(jaKnopf().getAttribute('aria-busy')).toBe('true')
+    // Ein durchgelassener Erfolg zoege ausserdem ein Nachladen nach sich.
+    expect(ladeBonseite).toHaveBeenCalledTimes(1)
+  })
+
+  it('verwirft eine Antwort, die eintrifft, wenn kein Versuch mehr laeuft', async () => {
+    const zusagen = stornoAufAbruf()
+    await baueMitStorno()
+
+    await schickeUndErzwingeSchliessen(47)
+
+    // Die verspaetete Antwort des abgebrochenen Versuchs. Verworfen ist
+    // gefahrlos: Ein wirklich gebuchter Gegenbon steht in der nachgeladenen
+    // Liste an seiner Zeile und meldet sich beim naechsten Versuch als SK018.
+    await act(async () => {
+      zusagen[0]?.erfuelle(ANTWORT)
+    })
+    expect(screen.queryByText('Bon storniert')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ladeBonseite).toHaveBeenCalledTimes(1)
+
+    // DASSELBE UEBER DEN ANDEREN HANDLER, deshalb im selben Fall. SK018 und
+    // nicht SK030: Ohne Vorgang gibt der Dialog null zurueck
+    // (Stornodialog.tsx:49), eine durchgelassene Ablehnung waere also
+    // unsichtbar — der ueberholte Storno dagegen schriebe seinen Kasten in die
+    // Seite.
+    await schickeUndErzwingeSchliessen(48)
+    await act(async () => {
+      zusagen[1]?.scheitere(skFehler('SK018', SK018_SATZ))
+    })
+    expect(screen.queryByText('Der Storno kam zu spät')).toBeNull()
+    // Was stehenbleibt, ist die Meldung des Abbruchs — und nur sie.
+    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+  })
+
+  it('laesst einen Code, den keine Zeile nennt, als Ablehnung enden statt im Schweigen', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(skFehler('SK099', ERSATZSATZ))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    // DIE AUFFANGZEILE. Ohne sie bliebe der Versuch bei einem unbenannten Code
+    // in `laeuft` stehen — genau das stille Scheitern, das CLAUDE.md verbietet.
+    await screen.findByText('Storno abgelehnt')
+    expect(within(dialog()).getByText(ERSATZSATZ)).toBeDefined()
+    // Und der Versuch steht nicht mehr in `laeuft`: Der Ja-Knopf ist wieder frei.
+    expect(jaKnopf().getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('laesst „Zurück" aus dem ruhenden Dialog den Vorgang ohne Meldung fallen', async () => {
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(dialogKnopf('Zurück'))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // KEIN Kasten: Es war nichts unterwegs, das jemand festhalten muesste.
+    expect(alarm().textContent).toBe('')
+    expect(storniereBon).not.toHaveBeenCalled()
+  })
+
+  it('laesst „Zurück" aus der Ablehnung den Vorgang ohne Meldung fallen', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(skFehler('SK030', SK030_SATZ))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    await screen.findByText('Storno abgelehnt')
+
+    fireEvent.click(dialogKnopf('Zurück'))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Auch hier nicht: Die Antwort ist angekommen, sie war nur ein Nein.
+    expect(alarm().textContent).toBe('')
+  })
+
+  it('haelt ein erzwungenes Schliessen aus dem Lauf als „Storno unterbrochen" fest', async () => {
+    stornoAufAbruf()
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+
+    const offen = dialog() as HTMLDialogElement
+    act(() => {
+      offen.close()
+    })
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    // Nicht „nochmal senden", sondern „nachsehen": Die richtige Frage nach
+    // einem erzwungenen Schliessen ist, ob er angekommen ist — und die
+    // beantwortet die Liste selbst.
+    expect(
+      within(alarm()).getByText(
+        'Der Storno wurde vielleicht schon gebucht. Bitte die Liste neu laden — die Zeile sagt, ob er angekommen ist.',
+      ),
+    ).toBeDefined()
+    // Der Versuch steht auf `ruht`: Die Liste ist wieder bedienbar.
+    expect(stornoKnopf(47).getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('haelt ein Schliessen aus „Keine Antwort vom Server" ebenso fest', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(zeitgrenzenfehler())
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    await screen.findByText('Keine Antwort vom Server')
+
+    // Hier ist „Zurück" regulaer erlaubt — es laeuft ja nichts mehr. Der
+    // Storno kann trotzdem gebucht worden sein, und genau darum geht es.
+    fireEvent.click(dialogKnopf('Zurück'))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+  })
+
+  it('laesst die Seitenmeldung fallen, sobald ein neuer Vorgang beginnt', async () => {
+    vi.mocked(storniereBon).mockRejectedValue(zeitgrenzenfehler())
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    await screen.findByText('Keine Antwort vom Server')
+    fireEvent.click(dialogKnopf('Zurück'))
+    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+
+    fireEvent.click(stornoKnopf(48))
+
+    // Ein neuer Vorgang IST die Antwort auf die alte Meldung.
+    expect(alarm().textContent).toBe('')
+    expect(within(dialog()).getByText('Bon 48/2026')).toBeDefined()
+  })
+
+  it('laesst die Seitenmeldung fallen, sobald ein neuer Leseweg beginnt', async () => {
+    stornoAufAbruf()
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    const offen = dialog() as HTMLDialogElement
+    act(() => {
+      offen.close()
+    })
+    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+
+    // „Suchen" und nicht „Alle zeigen": Der zweite Knopf erscheint erst bei
+    // aktiver Suche, der erste steht immer da.
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+
+    // SOFORT, mit der HANDLUNG — nicht erst mit der Ankunft (Ruling R216).
+    expect(alarm().textContent).toBe('')
+    // Und die Suche geht wirklich los; ohne dieses Warten fiele ihre Ankunft
+    // ausserhalb von act().
+    await waitFor(() => {
+      expect(screen.queryByText('48/2026')).toBeNull()
+    })
   })
 })
