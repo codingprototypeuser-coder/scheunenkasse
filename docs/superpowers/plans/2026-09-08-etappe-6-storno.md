@@ -1319,11 +1319,12 @@ Erwartet: **812** Zusicherungen grün (778 + 34), keine rot.
 
 `db:abgleich` vergleicht ein **Abbild** mit den Migrationen und nimmt die Abbilddatei als
 Argument (`scripts/db-abgleich.mjs:665`); ohne sie bricht es mit `Aufruf: node
-scripts/db-abgleich.mjs <abbild-datei>` und Rückgabewert 2 ab. Also beide Schritte, mit
-einer Datei im Scratchpad:
+scripts/db-abgleich.mjs <abbild-datei>` und Rückgabewert 2 ab. `db:abbild` dagegen nimmt
+**kein** Argument, sondern schreibt nach stdout (`scripts/db-abbild.mjs:62`) — es wird
+umgeleitet, nicht parametrisiert. Also beide Schritte, mit einer Datei im Scratchpad:
 
 ```bash
-npm run db:abbild <scratchpad>/abbild-e6-nach-migration.txt
+npm run db:abbild > <scratchpad>/abbild-e6-nach-migration.txt
 npm run db:abgleich <scratchpad>/abbild-e6-nach-migration.txt
 ```
 
@@ -1357,12 +1358,22 @@ Rücksicht auf die Migrationshistorie. Den Token holt er sich selbst aus `token(
 (`scripts/db-query.mjs:46-54`) und legt ihn in die Umgebung des Kindprozesses; er steht in
 **keiner** Kommandozeile und in keiner Ausgabe:
 
-```bash
-node --input-type=module -e "
-import { frageAb } from './scripts/db-query.mjs'
+Als **Datei** im Scratchpad, nicht als `-e`-Einzeiler — zwei mechanische Gründe, beide am
+08.09. gemessen: Das Arbeitsverzeichnis eines Agentenlaufs wird zwischen Aufrufen
+zurückgesetzt, und `token()` sucht `ae_localdocs/superbase-token` **relativ** dazu; und ein
+relativer Import-Specifier hat unter `--input-type=module -e` keine Basis, aus der er
+auflösen könnte.
+
+```js
+// <scratchpad>/anwenden.mjs
+process.chdir('/Users/danielagawes/dev/Scheunenkasse')
+const { frageAb } = await import('file:///Users/danielagawes/dev/Scheunenkasse/scripts/db-query.mjs')
 const { fehler } = frageAb('supabase/migrations/20260908010000_rpc_bon_stornieren.sql')
 console.log(fehler ?? 'angewandt')
-"
+```
+
+```bash
+node <scratchpad>/anwenden.mjs
 ```
 
 Erwartet: `angewandt`. Kommt stattdessen eine Meldung, ist sie der Befund — melde sie
@@ -3628,7 +3639,7 @@ npm run typecheck
 npm run lint 2>&1 | grep -c '^src/'
 npm run test:db 2>&1 | tail -3
 npm run test:tools
-npm run db:abbild <scratchpad>/abbild-e6-abnahme.txt
+npm run db:abbild > <scratchpad>/abbild-e6-abnahme.txt
 npm run db:abgleich <scratchpad>/abbild-e6-abnahme.txt
 ```
 
