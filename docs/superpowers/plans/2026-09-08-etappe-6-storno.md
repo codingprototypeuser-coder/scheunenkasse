@@ -3479,16 +3479,17 @@ mit der Unterscheidung zwischen einer Abweichung von einer genannten Form und ei
 die der Entwurf gar nicht geregelt hat. Ist nichts hinausgegangen, steht dort **ein Satz,
 der das sagt** — kein leerer Abschnitt.
 
-**Drei Punkte stehen schon fest.** Der Preflight hat im Entwurf drei falsche Quellenangaben
-gefunden; sie sind im Plan bereits nachgezogen, im **Entwurf** aber noch nicht, und ohne
-diesen Schritt wandern sie beim nächsten Lesen zurück. Je Punkt: das falsche Zitat, das
-richtige, und wie es geprüft wurde.
+**Vier Punkte stehen schon fest.** Der Preflight hat im Entwurf drei falsche Quellenangaben
+gefunden, das Review der Aufgabe 2 eine zu weit gefasste Zusage; sie sind im Plan bereits
+nachgezogen, im **Entwurf** aber noch nicht, und ohne diesen Schritt wandern sie beim
+nächsten Lesen zurück. Je Punkt: das falsche Zitat, das richtige, und wie es geprüft wurde.
 
 | Befund | Entwurf | falsch | richtig |
 | --- | --- | --- | --- |
 | 13 | Zeile 876 | „Der Rest der Seite folgt … `Kategorien.tsx:356-509`: Überschrift mit Suchfeld daneben, die zwei dauerhaften Live-Regionen …" | Aufteilen: Überschrift, Fehlerkasten und Tabellen-Skelett bleiben bei `src/pages/verwaltung/Kategorien.tsx:356-509`; die **zwei dauerhaften benannten Live-Regionen** stehen in `src/pages/Kasse.tsx:899-912`; das **Suchfeld neben der Überschrift** in `src/kasse/Kacheln.tsx:174-195`. `Kategorien.tsx` hat kein Suchfeld und kein `role="alert"` — nur einen bedingten `role="status"`-Absatz (`:408-412`). Der Entwurf zitiert an Zeile 83 und 891 selbst richtig `Kasse.tsx`. |
 | 19 | Zeilen 220-225 | „Beide Werte werden gehalten … Vorbild: `20260904040000_rpc_stammdaten.sql:55-69`" | Das Zitat auf `supabase/migrations/20260904060000_rpc_bestand_korrigieren.sql:58-70` umstellen. Dort stehen **beide** Aufrufe (`aktuelle_rolle` `:58`, `aktuelles_profil_id` `:70`); in `rpc_stammdaten.sql` kommt `aktuelles_profil_id` kein einziges Mal vor. `rpc_stammdaten` bleibt zu Recht das Vorbild für den **zweistufigen Guard allein**. |
 | 22 | Zeile 891 | „R148 c, Vorbild `src/pages/Kasse.tsx:749-754`" | `src/pages/Kasse.tsx:899-912`. Bei `:749-754` steht die Zuweisung von `alertInhalt`, nicht die benannte Live-Region; die beiden `div` mit `aria-label` stehen bei `:907-912`, der Kommentar dazu ab `:901`. |
+| R211 | Abschnitt „Zusicherungen, die pgTAP trägt" | „Ein pgTAP-Lauf hat eine Sitzung, und daran scheitern **drei** Dinge" — es folgen **vier**; und „Alle drei gehören in die Handabnahme, mit zwei Browsern gegen dev" | Die Zahl auf **vier** berichtigen, und den Schlusssatz aufteilen: In die Handabnahme gehört **Punkt 1** (der Wettlauf, Abnahmekriterium C). Die Punkte 2, 3 und 4 sind mit zwei Browsern **nicht** herstellbar — sie verlangen dieselbe Gegenbon-Kennung ein zweites Mal, während der erste Aufruf noch läuft, und zwei Geräte erzeugen zwei verschiedene. Sie bleiben **benannte Grenzen**; die Begründung steht in Aufgabe 12, Schritt 6. |
 
 - [ ] **Schritt 6: Commit.**
 
@@ -3748,6 +3749,24 @@ ausdrücklich offengelassen hat.
 Abnahmekriterium **A** (Rückgabe), **B** (Fehlbuchung) und **C** (zwei Browser,
 gleichzeitiger Storno → genau ein Gegenbon, der andere bekommt SK018 mit deutschem Satz).
 C ist der einzige Beleg für die Sperre; pgTAP hat eine Sitzung und kann ihn nicht führen.
+
+**RULING R211 (Grenze der Handabnahme):** C belegt die Sperre und **nur** sie. Der Entwurf
+zählt unter „Was pgTAP nicht belegen kann" vier Dinge auf und schickt sie mit dem Satz
+„Alle drei gehören in die Handabnahme" gemeinsam dorthin — das trifft für drei von ihnen
+nicht zu, und für den vierten Rückgabeweg ist es nachweislich falsch: Er verlangt, dass
+**dieselbe** Gegenbon-Kennung ein zweites Mal eintrifft, während der erste Aufruf noch
+läuft. Zwei Verwalter an zwei Geräten erzeugen zwei **verschiedene** Kennungen; der
+Verlierer landet in Schritt 7 bei einem fremden Gegenbon und bekommt SK018 — also Weg 3
+und nicht Weg 5. Herstellbar wäre er nur mit einem Storno, der länger als die
+Zeitgrenze von 15 s braucht, und das lässt sich am Tresen nicht erzeugen.
+
+Unbelegt bleiben damit, jedes benannt statt stillschweigend: der **vierte Rückgabeweg**
+(Schritt 7), der **zweite SK014-Ast** (im Nachschlag von Schritt 9) und **SK017**. Alle
+drei sind durch Konstruktion richtig — die beiden SK014-Prüfungen stehen wortgleich an
+beiden Stellen, und der vierte Rückgabeweg baut seine Antwort aus derselben gefundenen
+Zeile wie Schritt 3. *Kostet, wenn falsch:* Ein Abnahmebericht, der „C hat den vierten Weg
+belegt" behauptet, obwohl C ihn gar nicht erreichen kann — eine Zusage, auf die sich
+Etappe 7 dann beim Offlinepuffer verliesse.
 
 - [ ] **Schritt 7: HALT.**
 
