@@ -234,7 +234,15 @@ export type Stornoversuch =
 export type Seitenmeldung =
   | { art: 'ueberholt'; satz: string }
   | { art: 'abgebrochen'; satz: string }
+  | { art: 'nachladefehler'; satz: string }
 ```
+
+**RULING R189 (Abweichung vom Entwurf):** `Seitenmeldung` bekommt eine **dritte** Art.
+Der Entwurf führt zwei und lässt damit offen, wohin ein gescheitertes „Weitere laden"
+geht — es läuft ausserhalb von `useAsync` und hat dort keinen Ort. *Kostet, wenn falsch:*
+Ein Nachladefehler verschwände spurlos, und der Verwalter stünde vor einer Liste, die
+kürzer ist, als sie sein müsste, ohne einen Satz dazu. **Aufgabe 10 trägt das als Punkt in
+den Nachtrag des Entwurfs.**
 
 ```ts
 // src/bons/zeilenzustand.ts
@@ -487,6 +495,7 @@ export const ABGEBROCHEN_TITEL = 'Storno unterbrochen'
 export const ABGEBROCHEN_SATZ =
   'Der Storno wurde vielleicht schon gebucht. Bitte die Liste neu laden — die Zeile sagt, ob er angekommen ist.'
 
+export const NACHLADEFEHLER_TITEL = 'Weitere Bons konnten nicht geladen werden'
 export const UEBERHOLT_TITEL = 'Der Storno kam zu spät'
 export const ABGELEHNT_TITEL = 'Storno abgelehnt'
 
@@ -1210,8 +1219,6 @@ Erwartet: **14 Fälle rot**, `Failed to resolve import "./bon"`. Zahl in den Ber
 - [ ] **Schritt 3: `src/data/bon.ts` schreiben.**
 
 ```ts
-import type { SupabaseClient } from '@supabase/supabase-js'
-
 import type {
   Bonposition,
   Bonseite,
@@ -1220,8 +1227,8 @@ import type {
   Stornoantwort,
   Stornoauftrag,
 } from '../bons/typen'
-import type { Database } from '../lib/database.types'
 import { zuAppError } from '../lib/errors'
+import type { Kassenclient } from '../lib/supabase'
 
 /**
  * Leseseite und Storno der Bonliste (Etappe 6, F-14).
@@ -1235,8 +1242,6 @@ import { zuAppError } from '../lib/errors'
  * dass der Uebersetzer ihn restlos entfernt.
  */
 export const BONS_JE_SEITE = 50
-
-type Bonclient = SupabaseClient<Database>
 
 /**
  * einstandspreis_cent fehlt ABSICHTLICH. Die Spalte ist fuer authenticated
@@ -1310,7 +1315,7 @@ function zuBonzeile(roh: BonzeileRoh): Bonzeile {
  * (Ruling R181).
  */
 async function ladeGegenbons(
-  client: Bonclient,
+  client: Kassenclient,
   kennungen: string[],
 ): Promise<Map<string, Gegenbonhinweis>> {
   const karte = new Map<string, Gegenbonhinweis>()
@@ -1339,7 +1344,7 @@ async function ladeGegenbons(
   return karte
 }
 
-async function zuBonseite(client: Bonclient, roh: BonzeileRoh[], voll: boolean): Promise<Bonseite> {
+async function zuBonseite(client: Kassenclient, roh: BonzeileRoh[], voll: boolean): Promise<Bonseite> {
   const zeilen = roh.map(zuBonzeile)
   const gegenbons = await ladeGegenbons(
     client,
@@ -1360,7 +1365,7 @@ async function zuBonseite(client: Bonclient, roh: BonzeileRoh[], voll: boolean):
  * eine Zeile wiederholen. Bei einigen hundert Bons je Abend ist das harmlos
  * und beim Neuladen weg.
  */
-export async function ladeBonseite(client: Bonclient, seite: number): Promise<Bonseite> {
+export async function ladeBonseite(client: Kassenclient, seite: number): Promise<Bonseite> {
   const von = seite * BONS_JE_SEITE
   const { data, error, status } = await client
     .from('bon')
@@ -1381,7 +1386,7 @@ export async function ladeBonseite(client: Bonclient, seite: number): Promise<Bo
  * statt den Verwalter vorher nach einem Jahr zu fragen, das er nicht im Kopf
  * hat.
  */
-export async function sucheBonNachNummer(client: Bonclient, nummer: number): Promise<Bonseite> {
+export async function sucheBonNachNummer(client: Kassenclient, nummer: number): Promise<Bonseite> {
   const { data, error, status } = await client
     .from('bon')
     .select(BONZEILE_SPALTEN)
@@ -1415,7 +1420,7 @@ type StornoAntwortRoh = {
  * Status ist der Traeger, der Wortlaut in errors.ts nur der Gurt.
  */
 export async function storniereBon(
-  client: Bonclient,
+  client: Kassenclient,
   auftrag: Stornoauftrag,
   signal: AbortSignal,
 ): Promise<Stornoantwort> {
@@ -1662,4 +1667,1245 @@ git commit -m "feat(bons): add the guarded /verwaltung/bons route with a stub pa
 - `npm run typecheck` ohne Ausgabe; `npm run lint 2>&1 | grep -c '^src/'` = `0`.
 
 ---
-<!-- WEITERE-AUFGABEN -->
+## Aufgabe 5: `Bonliste`
+
+**Befund** (Entwurf „Die Listenzeile", „Bedienung"): Es gibt keine Bonliste. Das Muster
+steht in `src/pages/verwaltung/Artikel.tsx:956-971` (Tabelle) und `:1001-1060` (Zeile):
+`class="kartenliste w-full border-collapse text-left"`, `aria-busy={laedtNach || undefined}`,
+`role="table"`/`"row"`/`"cell"`/`"columnheader"` **ausgeschrieben**, und je Zelle ein
+`data-label`.
+
+**RULING R183:** Der Kopfkommentar zur Klasse `kartenliste` wird **nicht** aus
+`Artikel.tsx:968-969` abgeschrieben. Dort steht „unter 40rem"; `src/index.css:136` schaltet
+bei **48 rem** um und begründet den Unterschied ausdrücklich mit einer Messung. *Kostet,
+wenn falsch:* Der Fehler wanderte in eine zweite Datei, und die nächste Person, die ihn
+liest, misst am falschen Punkt.
+
+**RULING R184:** Jeder Zeilenknopf trägt ein `aria-label` mit der Bonnummer
+(`Bon 47 stornieren`). *Kostet, wenn falsch:* Fünfzig Zeilen mit dem identischen Namen
+„Stornieren" — am Bildschirm unterscheidet die Zeile sie, für einen Screenreader und für
+`getByRole('button', { name: … })` nichts.
+
+**Files:**
+- Create: `src/bons/Bonliste.tsx`
+- Create: `src/bons/Bonliste.dom.test.tsx`
+
+**Interfaces:**
+
+*Consumes:* `Bonzeile`, `Gegenbonhinweis` (Aufgabe 1); `zeilenzustand`, `artikelZelle`
+(Aufgabe 1); `Betrag` aus `src/components/Betrag`; `Knopf` aus `src/components/Knopf`;
+`Hinweis` aus `src/components/Hinweis`; `formatiereZeitpunkt` aus `src/lib/datetime`;
+die Sätze aus `src/bons/saetze`.
+
+*Produces:*
+
+```tsx
+export function Bonliste({
+  zeilen,
+  gegenbons,
+  suche,
+  laedtNach,
+  gesperrt,
+  darfStornieren,
+  beiStorno,
+}: {
+  zeilen: Bonzeile[]
+  gegenbons: Map<string, Gegenbonhinweis>
+  suche: number | null
+  laedtNach: boolean
+  gesperrt: boolean
+  darfStornieren: boolean
+  beiStorno: (zeile: Bonzeile) => void
+}): ReactElement
+```
+
+### Schritte
+
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — `src/bons/Bonliste.dom.test.tsx`,
+  **sechzehn Fälle** (Nummerierung 1–16 dieser Aufgabe):
+
+| # | Fall |
+| --- | --- |
+| 1 | Leer und ohne Suche: Titel „Noch keine Bons" und sein Satz |
+| 2 | Leer mit Suche 47: Titel „Kein Treffer" und **die Nummer 47 im Satz** |
+| 3 | Ein offener Bon zeigt den Knopf mit dem Namen „Bon 47 stornieren" |
+| 4 | Ein stornierter Bon zeigt „Storniert mit Bon 48 · Geld zurückgegeben" |
+| 5 | … und bei `bargeldZurueck: false` „· Fehlbuchung" |
+| 6 | … und **keinen** Storno-Knopf |
+| 7 | Ein Gegenbon zeigt das Merkmal „Gegenbon" und keinen Knopf |
+| 8 | Die Summe steht über `<Betrag>`; ein Gegenbon zeigt sie negativ |
+| 9 | Die Artikelzelle ist **ein** Textknoten mit „ · " zwischen den Positionen |
+| 10 | Die Handlungszelle trägt `data-label="Aktionen"` — **Plural** |
+| 11 | Jede Zelle trägt ihr `data-label`; sechs Spalten je Zeile |
+| 12 | Die Zeitspalte zeigt `formatiereZeitpunkt`, nicht die rohe Zeichenkette |
+| 13 | `laedtNach` setzt `aria-busy` an der Tabelle |
+| 14 | `gesperrt` setzt `aria-busy` an jedem Zeilenknopf, **nicht** `disabled` |
+| 15 | `darfStornieren: false` blendet alle Knöpfe aus |
+| 16 | Ein Tipp auf den Knopf ruft `beiStorno` mit **dieser** Zeile |
+
+Fall 10 ist die Zusicherung, die ein Detail nicht herausrechnet: Fall 11 prüft, **dass**
+jede Zelle ein `data-label` hat; nur Fall 10 prüft, dass es der Wert ist, an den
+`src/index.css:208` und `:215` binden. Fall 14 prüft ausdrücklich das Fehlen von
+`disabled` — `aria-busy` allein zu prüfen liesse ein zusätzliches `disabled` durch.
+
+- [ ] **Schritt 2: Rot laufen lassen.**
+
+```bash
+npx vitest run src/bons/Bonliste.dom.test.tsx
+```
+
+Erwartet: **16 rot.** Zahl in den Bericht.
+
+- [ ] **Schritt 3: `src/bons/Bonliste.tsx` schreiben.**
+
+```tsx
+import type { ReactElement } from 'react'
+
+import { Betrag } from '../components/Betrag'
+import { Hinweis } from '../components/Hinweis'
+import { Knopf } from '../components/Knopf'
+import { formatiereZeitpunkt } from '../lib/datetime'
+import {
+  KEIN_TREFFER_TITEL,
+  LEER_SATZ,
+  LEER_TITEL,
+  MERKMAL_GEGENBON,
+  STORNIEREN,
+  keinTrefferSatz,
+  merkmalStorniert,
+} from './saetze'
+import type { Bonzeile, Gegenbonhinweis } from './typen'
+import { artikelZelle, zeilenzustand } from './zeilenzustand'
+
+/**
+ * Die Bonliste (Etappe 6, F-14).
+ *
+ * `kartenliste`: siehe src/index.css:136 — unterhalb von 48 rem wird aus jeder
+ * Zeile ein Kasten und aus jeder Zelle eine Zeile mit ihrer Beschriftung aus
+ * `data-label`. NICHT 40 rem: Der Unterschied ist dort gemessen und begruendet
+ * (Ruling R183).
+ *
+ * DIE ROLLEN STEHEN AUSGESCHRIEBEN, obwohl ein <table> sie ohnehin traegt:
+ * Unter der Kartenbreite macht `display: block` aus jeder Zelle einen Kasten
+ * und nimmt dem Baum der Barrierefreiheit dabei still die Tabellensemantik.
+ */
+export function Bonliste({
+  zeilen,
+  gegenbons,
+  suche,
+  laedtNach,
+  gesperrt,
+  darfStornieren,
+  beiStorno,
+}: {
+  zeilen: Bonzeile[]
+  gegenbons: Map<string, Gegenbonhinweis>
+  suche: number | null
+  laedtNach: boolean
+  gesperrt: boolean
+  darfStornieren: boolean
+  beiStorno: (zeile: Bonzeile) => void
+}): ReactElement {
+  if (zeilen.length === 0) {
+    // Zwei verschiedene Leerzustaende, und der Unterschied ist keine Feinheit:
+    // "noch nichts gebucht" und "diese Nummer gibt es nicht" verlangen
+    // verschiedene naechste Handgriffe.
+    return suche === null ? (
+      <Hinweis art="info" dringend={false} titel={LEER_TITEL}>
+        <p>{LEER_SATZ}</p>
+      </Hinweis>
+    ) : (
+      <Hinweis art="info" dringend={false} titel={KEIN_TREFFER_TITEL}>
+        <p>{keinTrefferSatz(suche)}</p>
+      </Hinweis>
+    )
+  }
+
+  return (
+    <table
+      // Ruling R85: waehrend des Nachladens als beschaeftigt gemeldet — die
+      // Tabelle steht ja weiter da.
+      aria-busy={laedtNach || undefined}
+      role="table"
+      className="kartenliste w-full border-collapse text-left"
+    >
+      <thead>
+        <tr role="row" className="border-b border-rand">
+          <th scope="col" role="columnheader" className="py-2">Nummer</th>
+          <th scope="col" role="columnheader" className="py-2">Zeit</th>
+          <th scope="col" role="columnheader" className="py-2">Summe</th>
+          <th scope="col" role="columnheader" className="py-2">Artikel</th>
+          <th scope="col" role="columnheader" className="py-2">Zustand</th>
+          <th scope="col" role="columnheader" className="py-2">Aktionen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {zeilen.map((zeile) => {
+          const zustand = zeilenzustand(zeile, gegenbons)
+          return (
+            <tr role="row" key={zeile.id} className="border-b border-rand">
+              <td role="cell" data-label="Nummer" className="py-2">
+                {zeile.nummer}/{zeile.jahr}
+              </td>
+              <td role="cell" data-label="Zeit" className="py-2">
+                {/* formatiereZeitpunkt und nichts sonst: Die Liste laeuft ueber
+                    Mitternacht und die Suche ueber Jahresgrenzen; ein
+                    toLocaleString() verliesse still die Zeitzonenregel. */}
+                {formatiereZeitpunkt(zeile.kassiertAm)}
+              </td>
+              <td role="cell" data-label="Summe" className="py-2">
+                <Betrag cent={zeile.summeCent} />
+              </td>
+              <td role="cell" data-label="Artikel" className="py-2">
+                {/* EIN Text, keine Liste von Elementen: Unter 48 rem wird die
+                    Zelle eine Flexzeile mit space-between. */}
+                {artikelZelle(zeile.positionen)}
+              </td>
+              <td role="cell" data-label="Zustand" className="py-2">
+                {zustand.art === 'gegenbon' && MERKMAL_GEGENBON}
+                {zustand.art === 'storniert' &&
+                  merkmalStorniert(zustand.gegenbon.nummer, zustand.gegenbon.bargeldZurueck)}
+              </td>
+              <td role="cell" data-label="Aktionen" className="py-2">
+                {/* PLURAL. src/index.css:208 und :215 binden Rechtsbuendigkeit
+                    und das Unterdruecken der Beschriftung an genau diesen Wert. */}
+                {darfStornieren && zustand.art === 'offen' && (
+                  <Knopf
+                    // Der Name traegt die Bonnummer, sonst heissen fuenfzig
+                    // Knoepfe gleich (Ruling R184).
+                    aria-label={`Bon ${zeile.nummer} stornieren`}
+                    // BESCHAEFTIGT, NICHT GESPERRT (R46/R84/R87). Der Fokus
+                    // muss bleiben, wo er ist.
+                    aria-busy={gesperrt || undefined}
+                    onClick={() => {
+                      if (gesperrt) return
+                      beiStorno(zeile)
+                    }}
+                  >
+                    {STORNIEREN}
+                  </Knopf>
+                )}
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+```
+
+- [ ] **Schritt 4: Grün laufen lassen.** `npx vitest run src/bons/Bonliste.dom.test.tsx` →
+  **16 grün.**
+
+- [ ] **Schritt 5: Mutationen messen.** Erst einchecken, dann mutieren (R163).
+
+| # | Mutation | erwartet rot |
+| --- | --- | --- |
+| a | `data-label="Aktionen"` → `"Aktion"` | Fall 10 |
+| b | `suche === null` → `suche !== null` | Fälle 1 und 2 |
+| c | `keinTrefferSatz(suche)` → `KEIN_TREFFER_TITEL` | Fall 2 |
+| d | `zustand.art === 'offen'` → `!== 'gegenbon'` | Fall 6 |
+| e | `aria-busy={gesperrt || undefined}` → `disabled={gesperrt}` | Fall 14 |
+| f | `if (gesperrt) return` entfernen | Fall 14 |
+| g | `formatiereZeitpunkt(zeile.kassiertAm)` → `zeile.kassiertAm` | Fall 12 |
+| h | `<Betrag cent={…} />` → `{zeile.summeCent}` | Fall 8 |
+| i | `artikelZelle(…)` → die Positionen als `<span>` je Stück | Fall 9 |
+| j | `darfStornieren &&` entfernen | Fall 15 |
+| k | `merkmalStorniert(…, zustand.gegenbon.bargeldZurueck)` → `true` fest | Fall 5 |
+| l | `beiStorno(zeile)` → `beiStorno(zeilen[0])` | Fall 16 |
+
+Zwölf Mutationen, zwölf rote Läufe.
+
+- [ ] **Schritt 6: Commits.**
+
+```bash
+git add src/bons/Bonliste.dom.test.tsx
+git commit -m "test(bons): pin the three row states and the mobile cell labels"
+
+git add src/bons/Bonliste.tsx
+git commit -m "feat(bons): render the bon list as a card-collapsing table"
+```
+
+**Abnahme:**
+
+- `npx vitest run src/bons/Bonliste.dom.test.tsx` → **16 grün** (vorher 16 rot).
+- Zwölf Mutationen mit roter Zahl.
+- `grep -c "data-label=\"Aktionen\"" src/bons/Bonliste.tsx` → **1**;
+  `grep -c "data-label=\"Aktion\"" …` → **0**.
+- `grep -c 'disabled' src/bons/Bonliste.tsx` → **0**.
+- `grep -c '40rem' src/bons/Bonliste.tsx` → **0**.
+- `npm run typecheck` ohne Ausgabe; `npm run lint 2>&1 | grep -c '^src/'` = `0`.
+
+---
+
+## Aufgabe 6: `Stornodialog`
+
+**Befund** (Entwurf „Der Dialog", „Die fünf Wege"): Der Dialog gibt es nicht. Die
+Schnittstelle steht in `src/components/Dialog.tsx:53-71`; `schliessbar` lehnt Escape ab,
+solange es `false` ist (R30), und `Dialog` gibt den Fokus selbst zurück (R14).
+
+**RULING R185:** Der Ja-Knopf wird aus `JA_VORNE`, `<Betrag>` und `JA_HINTEN`
+zusammengesetzt und **nicht** als fertiger Satz aus `saetze.ts` geholt. Sein zugänglicher
+Name im Test ist der **zusammengesetzte**: `Ja, 6,50 € zurückgegeben`. *Kostet, wenn
+falsch:* Ein Satz mit Betrag in `saetze.ts` verlangt eine Formatierung ausserhalb von
+`money.ts` und bricht die Geldregel aus CLAUDE.md.
+
+**Files:**
+- Create: `src/bons/Stornodialog.tsx`
+- Create: `src/bons/Stornodialog.dom.test.tsx`
+
+**Interfaces:**
+
+*Consumes:* `Stornovorgang`, `Stornoversuch` (Aufgabe 1); `Dialog`, `Knopf`, `Hinweis`,
+`Betrag`; `artikelZelle` (Aufgabe 1); die Sätze aus `src/bons/saetze`.
+
+*Produces:*
+
+```tsx
+export function Stornodialog({
+  vorgang,
+  versuch,
+  beiBestaetigen,
+  beiErneutSenden,
+  beiSchliessen,
+}: {
+  vorgang: Stornovorgang | null
+  versuch: Stornoversuch
+  beiBestaetigen: (bargeldZurueck: boolean) => void
+  beiErneutSenden: () => void
+  beiSchliessen: () => void
+}): ReactElement | null
+```
+
+### Schritte
+
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — `src/bons/Stornodialog.dom.test.tsx`,
+  **vierzehn Fälle** (17–30, durchlaufend):
+
+| # | Fall |
+| --- | --- |
+| 17 | `vorgang: null` rendert nichts |
+| 18 | Der Titel lautet „Bon stornieren?" |
+| 19 | Nummer, Positionen und Summe des Bons stehen darin |
+| 20 | Die Frage „Ist das Geld zurückgegeben worden?" steht darin |
+| 21 | Der Ja-Knopf heisst „Ja, 6,50 € zurückgegeben" |
+| 22 | Der Nein-Knopf heisst „Nein, es lag nie Geld dafür im Kasten" |
+| 23 | **Kein** Knopf ist vorausgewählt: es gibt weder `aria-pressed` noch `checked` noch einen dritten Bestätigen-Knopf |
+| 24 | Ja ruft `beiBestaetigen(true)` |
+| 25 | Nein ruft `beiBestaetigen(false)` |
+| 26 | In `laeuft` tragen beide Knöpfe `aria-busy` und **kein** `disabled` |
+| 27 | In `laeuft` ist der Dialog **nicht** schliessbar |
+| 28 | In `ohneAntwort` steht der Kasten „Keine Antwort vom Server" samt Satz **im Dialog** |
+| 29 | … und der Knopf „Storno erneut senden" ruft `beiErneutSenden` |
+| 30 | In `abgelehnt` steht der Kasten „Storno abgelehnt" mit dem **Serversatz unverändert** |
+
+Fall 23 ist der Kern der Entscheidung „keine Vorauswahl" und muss das Fehlen prüfen — ein
+Fall, der nur die Anwesenheit beider Knöpfe belegt, liesse eine Vorauswahl durch.
+
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **14 rot.**
+
+- [ ] **Schritt 3: `src/bons/Stornodialog.tsx` schreiben.**
+
+```tsx
+import type { ReactElement } from 'react'
+
+import { Betrag } from '../components/Betrag'
+import { Dialog } from '../components/Dialog'
+import { Hinweis } from '../components/Hinweis'
+import { Knopf } from '../components/Knopf'
+import {
+  ABGELEHNT_TITEL,
+  BARGELD_FRAGE,
+  DIALOG_TITEL,
+  ERNEUT_SENDEN,
+  JA_HINTEN,
+  JA_VORNE,
+  NEIN,
+  OHNE_ANTWORT_SATZ,
+  OHNE_ANTWORT_TITEL,
+  ZURUECK,
+} from './saetze'
+import type { Stornoversuch, Stornovorgang } from './typen'
+import { artikelZelle } from './zeilenzustand'
+
+/**
+ * Die Rueckfrage vor dem Storno (Etappe 6, F-14).
+ *
+ * KEINE VORAUSWAHL, und der Tipp auf einen der beiden Knoepfe IST die
+ * Bestaetigung. Beide Vorgabewerte waeren gefaehrlich: "Rueckgabe" auf eine
+ * Fehlbuchung erzeugt einen Schein-Fehlbetrag, "Fehlbuchung" auf eine
+ * Rueckgabe einen Schein-Ueberschuss — und beides faellt erst beim Zaehlen
+ * auf, wenn niemand mehr weiss, welcher Bon es war.
+ *
+ * `schliessbar={!laeuft}`: Escape wird abgelehnt, solange der Storno laeuft
+ * (Ruling R30), damit sein Ergebnis in DIESEM Dialog ankommt. Das Veto ist
+ * keine Garantie — der Close-Watcher kann trotzdem schliessen; was dann
+ * geschieht, entscheidet die Seite (Aufgabe 9).
+ */
+export function Stornodialog({
+  vorgang,
+  versuch,
+  beiBestaetigen,
+  beiErneutSenden,
+  beiSchliessen,
+}: {
+  vorgang: Stornovorgang | null
+  versuch: Stornoversuch
+  beiBestaetigen: (bargeldZurueck: boolean) => void
+  beiErneutSenden: () => void
+  beiSchliessen: () => void
+}): ReactElement | null {
+  if (vorgang === null) return null
+
+  const laeuft = versuch.status === 'laeuft'
+  const bon = vorgang.bon
+
+  return (
+    <Dialog offen titel={DIALOG_TITEL} schliessbar={!laeuft} onSchliessen={beiSchliessen}>
+      <div className="flex flex-col gap-4">
+        <p className="text-text-schwach">
+          Bon {bon.nummer}/{bon.jahr}
+        </p>
+        <p>{artikelZelle(bon.positionen)}</p>
+        <p className="font-semibold">
+          Summe <Betrag cent={bon.summeCent} />
+        </p>
+
+        {versuch.status === 'ohneAntwort' && (
+          <Hinweis art="fehler" dringend={false} titel={OHNE_ANTWORT_TITEL}>
+            <p>{OHNE_ANTWORT_SATZ}</p>
+          </Hinweis>
+        )}
+
+        {versuch.status === 'abgelehnt' && (
+          <Hinweis art="fehler" dringend={false} titel={ABGELEHNT_TITEL}>
+            {/* Der Serversatz UNVERAENDERT (Ruling R25). */}
+            <p>{versuch.satz}</p>
+          </Hinweis>
+        )}
+
+        {versuch.status === 'ohneAntwort' ? (
+          <Knopf
+            betonung="haupt"
+            aria-busy={laeuft || undefined}
+            onClick={() => {
+              if (laeuft) return
+              beiErneutSenden()
+            }}
+          >
+            {ERNEUT_SENDEN}
+          </Knopf>
+        ) : (
+          <>
+            <p>{BARGELD_FRAGE}</p>
+            <div className="flex flex-wrap gap-3">
+              <Knopf
+                betonung="haupt"
+                aria-busy={laeuft || undefined}
+                onClick={() => {
+                  if (laeuft) return
+                  beiBestaetigen(true)
+                }}
+              >
+                {/* Zwei Textstuecke und <Betrag> dazwischen — ein Satz mit
+                    Geldbetrag gehoert nicht in saetze.ts (Ruling R185). */}
+                {JA_VORNE}
+                <Betrag cent={bon.summeCent} />
+                {JA_HINTEN}
+              </Knopf>
+              <Knopf
+                aria-busy={laeuft || undefined}
+                onClick={() => {
+                  if (laeuft) return
+                  beiBestaetigen(false)
+                }}
+              >
+                {NEIN}
+              </Knopf>
+            </div>
+          </>
+        )}
+
+        <Knopf
+          aria-busy={laeuft || undefined}
+          onClick={() => {
+            if (laeuft) return
+            beiSchliessen()
+          }}
+        >
+          {ZURUECK}
+        </Knopf>
+      </div>
+    </Dialog>
+  )
+}
+```
+
+`Knopf` kennt genau zwei Betonungen — `'haupt'` und `'zweit'`, Vorgabe `'zweit'`
+(`src/components/Knopf.tsx:11,17`). „Zurück" bekommt deshalb **keine** `betonung`, nicht
+etwa eine dritte.
+
+- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **14 grün.**
+
+- [ ] **Schritt 5: Mutationen messen.**
+
+| # | Mutation | erwartet rot |
+| --- | --- | --- |
+| a | einen dritten Knopf „Stornieren" ergänzen, der `beiBestaetigen(true)` ruft | Fall 23 |
+| b | `beiBestaetigen(true)` → `(false)` am Ja-Knopf | Fall 24 |
+| c | `schliessbar={!laeuft}` → `schliessbar` | Fall 27 |
+| d | `aria-busy={laeuft || undefined}` → `disabled={laeuft}` | Fall 26 |
+| e | `{JA_VORNE}<Betrag …/>{JA_HINTEN}` → `'Ja'` | Fall 21 |
+| f | `versuch.satz` → `ABGELEHNT_TITEL` | Fall 30 |
+| g | den `ohneAntwort`-Kasten entfernen | Fall 28 |
+| h | `if (vorgang === null) return null` entfernen | Fall 17 |
+
+Acht Mutationen, acht rote Läufe.
+
+- [ ] **Schritt 6: Commits.**
+
+```bash
+git add src/bons/Stornodialog.dom.test.tsx
+git commit -m "test(bons): pin the two equal buttons and the absent preselection"
+
+git add src/bons/Stornodialog.tsx
+git commit -m "feat(bons): ask about the cash with two equal buttons and no default"
+```
+
+**Abnahme:**
+
+- `npx vitest run src/bons/Stornodialog.dom.test.tsx` → **14 grün** (vorher 14 rot).
+- Acht Mutationen mit roter Zahl.
+- `grep -c 'disabled' src/bons/Stornodialog.tsx` → **0**.
+- `grep -c 'zurückgegeben' src/bons/saetze.ts` → **1** (nur `JA_HINTEN`; der
+  zusammengesetzte Satz steht nirgends als Literal).
+- `npm run typecheck` ohne Ausgabe; `npm run lint 2>&1 | grep -c '^src/'` = `0`.
+
+---
+## Aufgabe 7: Die Seite — Laden, Liste, Suche, Nachladen
+
+**Befund** (Entwurf „Aufbau der Seite", „Nachladen"): `src/pages/verwaltung/Bons.tsx` ist
+seit Aufgabe 4 ein Gerüst mit einer Überschrift. `useAsync` führt genau ein `daten` und
+ersetzt es bei jedem Durchlauf (`src/lib/useAsync.ts:15-19, :138-143`); ein Anhängen kennt
+es nicht.
+
+**RULING R186:** `useAsync` bekommt die Abhängigkeitsliste `[client]` und lädt den
+**aktuellen Leseweg** aus einem eigenen Zustand `leseweg`; umgeschaltet wird über
+`neuLaden()`, nicht über eine Abhängigkeit. *Kostet, wenn falsch:* Stünde der Leseweg in der
+Abhängigkeitsliste, fiele die Liste beim Tippen auf „Suchen" in den Ladezustand, statt unter
+`aria-busy` stehen zu bleiben — und R61/R85 wären gebrochen.
+
+**RULING R187:** Die angehängten Seiten stehen in eigenem Zustand neben `useAsync` und
+fallen bei jedem seiner Durchläufe weg. Das `aria-busy` des Knopfes „Weitere laden" hängt an
+**diesem** Zustand, nicht an `laedtNach`. *Kostet, wenn falsch:* `laedtNach` gehört dem
+ersten Leseweg; hinge der Knopf daran, meldete er sich beim Suchen beschäftigt und beim
+Anhängen gar nicht.
+
+**Files:**
+- Modify: `src/pages/verwaltung/Bons.tsx` (das Gerüst wird ersetzt)
+- Create: `src/pages/verwaltung/Bons.dom.test.tsx`
+
+**Interfaces:**
+
+*Consumes:* `ladeBonseite`, `sucheBonNachNummer`, `BONS_JE_SEITE` (Aufgabe 3); `Bonliste`
+(Aufgabe 5); `Ganzzahlfeld`, `Knopf`, `Hinweis`, `Warten`; `useAsync`; `useSession` für die
+Rolle; die Sätze aus `src/bons/saetze`.
+
+*Produces:* die gefüllte Seite. Aufgaben 8 und 9 bauen darauf auf.
+
+### Schritte
+
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **sechzehn Fälle (31–46):**
+
+| # | Fall |
+| --- | --- |
+| 31 | Beim ersten Laden steht „Bons werden geladen …" |
+| 32 | Danach steht die Liste mit den geladenen Zeilen |
+| 33 | Die beiden Live-Regionen stehen **dauerhaft** im Baum, auch leer |
+| 34 | Ein Ladefehler zeigt Titel und Serversatz plus „Liste neu laden" |
+| 35 | „Liste neu laden" lädt denselben Leseweg erneut |
+| 36 | Bei genau 50 Zeilen erscheint „Weitere laden" |
+| 37 | Bei 49 Zeilen erscheint er **nicht** |
+| 38 | „Weitere laden" **hängt** die zweite Seite an, ersetzt sie nicht |
+| 39 | … und führt die Gegenbon-Karten beider Seiten zusammen |
+| 40 | Während des Anhängens trägt der Knopf `aria-busy`, die Tabelle **nicht** |
+| 41 | „Suchen" mit 47 ruft `sucheBonNachNummer(47)` |
+| 42 | … und die alte Liste bleibt bis zur Ankunft stehen, unter `aria-busy` |
+| 43 | „Suchen" mit leerem Feld stellt die Vollliste her |
+| 44 | Bei aktiver Suche erscheint „Alle zeigen" und stellt die Vollliste her |
+| 45 | Ein Wechsel des Lesewegs verwirft angehängte Seiten |
+| 46 | Ein gescheitertes „Weitere laden" zeigt den Kasten `nachladefehler` — die Liste bleibt stehen |
+
+Fall 40 ist die Zusicherung, die ein Detail nicht herausrechnet: Ein Fall, der nur
+„irgendwo steht `aria-busy`" prüft, könnte R187 nicht von seinem Gegenteil unterscheiden.
+
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **16 rot.**
+
+- [ ] **Schritt 3: Die Seite schreiben.** Der tragende Teil, wörtlich:
+
+```tsx
+type Leseweg = { art: 'liste' } | { art: 'suche'; nummer: number }
+
+export function Bons({ client }: { client: Kassenclient }): ReactElement {
+  const { profil } = useSession()
+  // Auf DIESER Seite immer wahr — die Route liegt hinter RequireRolle. Der
+  // Wert wird trotzdem hergeleitet und nicht fest auf true gesetzt: Die
+  // Rollenwache ist Bequemlichkeit, die Grenze zieht der Guard der Datenbank,
+  // und eine Komponente, die `true` fest verdrahtet bekommt, behauptet eine
+  // Berechtigung, statt sie zu lesen.
+  const darfStornieren = hatMindestensRolle(profil?.rolle, 'verwalter')
+
+  const [leseweg, setLeseweg] = useState<Leseweg>({ art: 'liste' })
+  // Angehaengte Seiten stehen NEBEN useAsync (Ruling R187): useAsync fuehrt
+  // genau ein `daten` und ersetzt es bei jedem Durchlauf.
+  const [angehaengt, setAngehaengt] = useState<Bonseite[]>([])
+  const [haengtAn, setHaengtAn] = useState(false)
+
+  // Abhaengigkeitsliste [client], NICHT [client, leseweg] (Ruling R186): Beim
+  // Umschalten soll die bisherige Liste unter aria-busy stehen bleiben, statt
+  // in den Ladezustand zu fallen.
+  const zustand = useAsync(
+    () => (leseweg.art === 'liste' ? ladeBonseite(client, 0) : sucheBonNachNummer(client, leseweg.nummer)),
+    [client],
+  )
+
+  // Jeder Durchlauf von useAsync verwirft die angehaengten Seiten — der
+  // Zustand eines Bons kann sich auf jeder Seite geaendert haben, und eine
+  // halb aktuelle Liste waere schlimmer als eine kurze.
+  const durchlaeufe = zustand.durchlaeufe
+  const [gesehen, setGesehen] = useState(durchlaeufe)
+  if (durchlaeufe !== gesehen) {
+    // Anpassung beim Rendern statt Effekt: react(set-state-in-effect).
+    setGesehen(durchlaeufe)
+    setAngehaengt([])
+  }
+
+  const seiten = zustand.daten === null ? [] : [zustand.daten, ...angehaengt]
+  const zeilen = seiten.flatMap((s) => s.zeilen)
+  const gegenbons = new Map(seiten.flatMap((s) => [...s.gegenbons]))
+  const weitereMoeglich = seiten.length > 0 && seiten[seiten.length - 1].weitereMoeglich
+
+  function wechsle(neu: Leseweg) {
+    setLeseweg(neu)
+    setAngehaengt([])
+    zustand.neuLaden()
+  }
+
+  function haengeAn() {
+    if (haengtAn || zustand.daten === null) return
+    setHaengtAn(true)
+    void ladeBonseite(client, seiten.length).then(
+      (seite) => {
+        setAngehaengt((bisher) => [...bisher, seite])
+        setHaengtAn(false)
+      },
+      (fehler: unknown) => {
+        setHaengtAn(false)
+        setSeitenmeldung({ art: 'nachladefehler', satz: zuAppError(fehler).message })
+      },
+    )
+  }
+  …
+}
+```
+
+> **Warum die Anpassung beim Rendern und kein Effekt:** Die Hausregel
+> `react(set-state-in-effect)` hat in Etappe 5 mehrfach zugeschlagen. Der Vergleich
+> `durchlaeufe !== gesehen` ist das Muster, das React für „Zustand aus Props ableiten"
+> vorsieht.
+
+Der Rest der Seite folgt dem Gerüst aus `src/pages/verwaltung/Kategorien.tsx:356-509`:
+Überschrift mit Suchfeld daneben, die zwei dauerhaften Live-Regionen, der Fehlerkasten
+**innerhalb** der `alert`-Region mit `dringend={false}`, die `Bonliste`, der Knopf
+„Weitere laden", der Dialog (erst ab Aufgabe 8 gefüllt).
+
+Die beiden Regionen, wörtlich:
+
+```tsx
+      <div role="status" aria-atomic="true" aria-label="Bonmeldung" tabIndex={-1}
+           ref={meldungRef} className="mb-3 empty:mb-0">
+        {statusInhalt}
+      </div>
+      <div role="alert" aria-atomic="true" aria-label="Bonfehler" className="mb-3 empty:mb-0">
+        {alertInhalt}
+      </div>
+```
+
+`tabIndex={-1}` und `meldungRef` stehen hier schon, obwohl sie erst Aufgabe 8 braucht —
+der Fokusanker gehört zur Region und nicht zu dem, was sie gerade trägt.
+
+- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **16 grün.**
+
+- [ ] **Schritt 5: Mutationen messen.**
+
+| # | Mutation | erwartet rot |
+| --- | --- | --- |
+| a | `[client]` → `[client, leseweg]` | Fall 42 |
+| b | `setAngehaengt((b) => [...b, seite])` → `setAngehaengt([seite])` | Fall 38 |
+| c | `seiten.length` → `1` bei `ladeBonseite` | Fall 38 |
+| d | `aria-busy` am Knopf an `zustand.laedtNach` hängen | Fall 40 |
+| e | die Anpassung `setAngehaengt([])` beim Durchlaufwechsel entfernen | Fall 45 |
+| f | `new Map(seiten.flatMap(…))` → `zustand.daten.gegenbons` | Fall 39 |
+| g | `weitereMoeglich` von der **ersten** statt der letzten Seite nehmen | Fälle 36/37 |
+| h | leeres Suchfeld als Suche nach `NaN` behandeln | Fall 43 |
+| i | im Fehlerzweig von `haengeAn` nur `setHaengtAn(false)` lassen | Fall 46 |
+
+Neun Mutationen, neun rote Läufe.
+
+- [ ] **Schritt 6: Commits.**
+
+```bash
+git add src/pages/verwaltung/Bons.dom.test.tsx
+git commit -m "test(bons): pin loading, paging, search and the two live regions"
+
+git add src/pages/verwaltung/Bons.tsx
+git commit -m "feat(bons): load, page and search the bon list"
+```
+
+**Abnahme:** **16 grün** (vorher 16 rot), neun Mutationen mit roter Zahl,
+`grep -c 'aria-label="Bonmeldung"\|aria-label="Bonfehler"' src/pages/verwaltung/Bons.tsx` →
+**2**, `npm run typecheck` ohne Ausgabe, Prüferzähler `0`.
+
+---
+
+## Aufgabe 8: Die Seite — der Storno bis Weg 1, samt Fokusanker
+
+**Befund** (Entwurf „Die fünf Wege", Weg 1; „Zustand"): Die Seite lädt und blättert, kennt
+aber keinen Storno. `Stornodialog` steht seit Aufgabe 6 bereit und wird noch nicht gerufen.
+
+**Files:**
+- Modify: `src/pages/verwaltung/Bons.tsx`
+- Modify: `src/pages/verwaltung/Bons.dom.test.tsx`
+
+**Interfaces:** *Consumes:* `Stornodialog` (Aufgabe 6), `storniereBon` (Aufgabe 3),
+`geraetezeitJetzt` aus `src/lib/datetime`.
+
+### Schritte
+
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **zehn Fälle (47–56):**
+
+| # | Fall |
+| --- | --- |
+| 47 | „Bon 47 stornieren" öffnet den Dialog mit **diesem** Bon |
+| 48 | Beim Öffnen entsteht **eine** Kennung; ein zweites Öffnen derselben Zeile zieht eine **neue** |
+| 49 | „Ja, …" ruft `storniereBon` mit dieser Kennung, `bargeldZurueck: true` und `geraetezeitJetzt()` |
+| 50 | … und mit einem `AbortSignal`, dessen Zeitgrenze 15 s ist |
+| 51 | Während des Laufs trägt die Liste `gesperrt` |
+| 52 | Bei Erfolg schliesst der Dialog und die `status`-Region trägt „Bon storniert" samt beiden Nummern |
+| 53 | … der aktuelle Leseweg wird wiederholt |
+| 54 | … **der Fokus liegt danach auf der `status`-Region**, nicht auf `<body>` |
+| 55 | `bereitsGebucht: true` nimmt denselben Ausgang wie Erfolg |
+| 56 | Ein zweiter Tipp auf „Ja" während des Laufs schickt **keinen** zweiten Aufruf |
+
+Fall 54 ist der Fall, den die Gegenprüfung erst hervorgebracht hat: `Dialog` gibt den Fokus
+an den auslösenden Knopf zurück, und den nimmt die eintreffende Nachladung aus dem Baum.
+
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **10 rot.**
+
+- [ ] **Schritt 3: Den Storno verdrahten.**
+
+```tsx
+const ZEITGRENZE_MS = 15_000
+
+const [vorgang, setVorgang] = useState<Stornovorgang | null>(null)
+const [versuch, setVersuch] = useState<Stornoversuch>({ status: 'ruht' })
+const meldungRef = useRef<HTMLDivElement>(null)
+
+function oeffne(bon: Bonzeile) {
+  if (versuch.status === 'laeuft') return
+  // DIE KENNUNG ENTSTEHT HIER, beim Oeffnen — nicht beim Bestaetigen. Sie
+  // ueberlebt jeden Zustandswechsel des Versuchs und faellt mit dem Dialog.
+  setVorgang({ bon, gegenbonId: crypto.randomUUID() })
+  setVersuch({ status: 'ruht' })
+  setSeitenmeldung(null)
+}
+
+function schicke(bargeldZurueck: boolean, aktuellerVorgang: Stornovorgang) {
+  setVersuch({ status: 'laeuft', bargeldZurueck })
+  // Jeder Versuch zieht ein FRISCHES Signal; ein abgelaufenes
+  // wiederzuverwenden hiesse, jede Wiederholung sofort abzubrechen.
+  const signal = AbortSignal.timeout(ZEITGRENZE_MS)
+  const kennung = aktuellerVorgang.gegenbonId
+  void storniereBon(
+    client,
+    {
+      gegenbonId: kennung,
+      bonId: aktuellerVorgang.bon.id,
+      bargeldZurueck,
+      storniertAm: geraetezeitJetzt(),
+    },
+    signal,
+  ).then(
+    (antwort) => {
+      verarbeiteAntwort(kennung, aktuellerVorgang.bon, antwort)
+    },
+    (fehler: unknown) => {
+      verarbeiteFehler(kennung, bargeldZurueck, fehler)
+    },
+  )
+}
+```
+
+Und der Erfolgszweig samt Fokusanker:
+
+```tsx
+function verarbeiteAntwort(kennung: string, bon: Bonzeile, antwort: Stornoantwort) {
+  // DIE WACHE (Ruling R148 f): Eine Antwort wirkt nur, wenn noch derselbe
+  // Versuch laeuft UND die Kennung die des aktuellen Vorgangs ist. Verworfen
+  // ist gefahrlos — ein tatsaechlich gebuchter Gegenbon meldet sich beim
+  // naechsten Versuch als SK018.
+  if (versuchRef.current.status !== 'laeuft') return
+  if (vorgangRef.current?.gegenbonId !== kennung) return
+
+  setVersuch({
+    status: 'erfolg',
+    originalNummer: bon.nummer,
+    gegenbonNummer: antwort.nummer,
+  })
+  setVorgang(null)
+  zustand.neuLaden()
+  // Der Fokus braucht einen Anker, den dieser Weg ueberlebt: `Dialog` gibt ihn
+  // an den ausloesenden Knopf zurueck, und den nimmt die eintreffende
+  // Nachladung aus dem Baum. Ohne diese Zeile faellt er auf <body>, planmaessig
+  // und in JEDEM erfolgreichen Durchlauf.
+  meldungRef.current?.focus()
+}
+```
+
+> **`versuchRef` und `vorgangRef`:** Zwei `useRef`, die bei jedem Rendern auf den aktuellen
+> Wert gesetzt werden. Der Abschluss in `schicke` sieht sonst den Zustand vom Zeitpunkt des
+> Absendens, und die Wache prüfte gegen einen veralteten Wert. Das ist dasselbe Muster,
+> das `src/pages/Kasse.tsx` für seine Wache benutzt.
+
+- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **10 grün.**
+
+- [ ] **Schritt 5: Mutationen messen.**
+
+| # | Mutation | erwartet rot |
+| --- | --- | --- |
+| a | `meldungRef.current?.focus()` entfernen | Fall 54 |
+| b | `crypto.randomUUID()` in `schicke` statt in `oeffne` ziehen | Fall 48 |
+| c | `if (versuch.status === 'laeuft') return` in `oeffne` entfernen | Fall 56 |
+| d | `AbortSignal.timeout(ZEITGRENZE_MS)` → `AbortSignal.timeout(1)` | Fall 50 |
+| e | `geraetezeitJetzt()` → `new Date().toISOString()` | Fall 49 **und** die Hausregel-Grep der Abnahme |
+| f | `setVorgang(null)` im Erfolgszweig entfernen | Fall 52 |
+| g | `zustand.neuLaden()` entfernen | Fall 53 |
+| h | die Kennungsprüfung in der Wache entfernen | (Fall 63 der Aufgabe 9 — hier notieren, nicht messen) |
+
+Sieben Mutationen messen, die achte in Aufgabe 9.
+
+- [ ] **Schritt 6: Commits.**
+
+```bash
+git add src/pages/verwaltung/Bons.dom.test.tsx src/pages/verwaltung/Bons.tsx
+git commit -m "feat(bons): book the storno and keep the focus after the reload"
+```
+
+**Abnahme:** **10 grün** (vorher 10 rot), sieben Mutationen mit roter Zahl,
+`grep -c 'toISOString' src/pages/verwaltung/Bons.tsx` → **0**,
+`grep -c '15_000' src/pages/verwaltung/Bons.tsx` → **1**.
+
+---
+
+## Aufgabe 9: Die Seite — die Wege 2 bis 5, die Wache und die Seitenmeldung
+
+**Befund** (Entwurf „Die fünf Wege" 2–5, „Übergänge"): Die Seite bucht und meldet den
+Erfolg. Es fehlen: der Wiederholungsweg, die überholte Ablehnung, die geprüfte Ablehnung,
+die Auffangzeile und der Kasten in der Seite.
+
+**Files:** Modify `src/pages/verwaltung/Bons.tsx`, `src/pages/verwaltung/Bons.dom.test.tsx`
+
+### Schritte
+
+- [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **fünfzehn Fälle (57–71):**
+
+| # | Fall |
+| --- | --- |
+| 57 | Zeitgrenze → `ohneAntwort`, Dialog bleibt offen, Kasten darin |
+| 58 | … „Storno erneut senden" schickt **dieselbe** Kennung |
+| 59 | SK017 nimmt denselben Weg wie die Zeitgrenze |
+| 60 | SK018 → Dialog zu, `seitenmeldung` `ueberholt` mit dem Serversatz, Liste lädt nach |
+| 61 | SK019 nimmt denselben Weg |
+| 62 | SK030 → `abgelehnt`, Dialog **bleibt offen**, Serversatz unverändert |
+| 63 | Eine Antwort mit **fremder** Kennung wird verworfen |
+| 64 | Eine Antwort, während `status !== 'laeuft'`, wird verworfen |
+| 65 | Ein Code, den keine Zeile nennt (z. B. `SK099`), landet in `abgelehnt` — **nicht** im Schweigen |
+| 66 | Schliessen aus `ruht` lässt den Vorgang fallen |
+| 67 | Schliessen aus `abgelehnt` lässt den Vorgang fallen |
+| 68 | Schliessen aus `laeuft` setzt `seitenmeldung` `abgebrochen` und Versuch auf `ruht` |
+| 69 | Schliessen aus `ohneAntwort` ebenso |
+| 70 | Ein neuer Vorgang lässt die `seitenmeldung` fallen |
+| 71 | Ein erfolgreicher Leseweg lässt die `seitenmeldung` fallen |
+
+Fall 65 ist die Auffangzeile: Ohne ihn bliebe der Versuch bei einem unbenannten Code in
+`laeuft` stehen — genau das stille Scheitern, das CLAUDE.md verbietet.
+
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **15 rot.**
+
+- [ ] **Schritt 3: Die Fehlerwege verdrahten.**
+
+```tsx
+function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unknown) {
+  if (versuchRef.current.status !== 'laeuft') return
+  if (vorgangRef.current?.gegenbonId !== kennung) return
+
+  const app = zuAppError(fehler)
+
+  // DIE KLASSE ENTSCHEIDET VOR DEM CODE: Ein Netzfehler ist kein SK-Fehler und
+  // wird ueber die Klasse erkannt, nie ueber einen Wortlaut (Ruling R164).
+  // AppError.klasse ist 'netz' | 'auth' | 'dauerhaft' (src/lib/errors.ts:29).
+  if (app.klasse === 'netz' || app.code === 'SK017') {
+    // bargeldZurueck kommt als Parameter und nicht aus versuchRef: Ein Ref
+    // laesst sich nicht auf eine Variante verengen, und der Wert steht im
+    // Abschluss von `schicke` ohnehin fest.
+    setVersuch({ status: 'ohneAntwort', bargeldZurueck, satz: app.message })
+    return
+  }
+
+  if (app.code === 'SK018' || app.code === 'SK019') {
+    setVorgang(null)
+    setVersuch({ status: 'ruht' })
+    setSeitenmeldung({ art: 'ueberholt', satz: app.message })
+    zustand.neuLaden()
+    return
+  }
+
+  // SK001, SK002, SK014, SK030 UND ALLES UEBRIGE. Der Ersatzsatz steht in
+  // errors.ts; geschwiegen wird nie.
+  setVersuch({ status: 'abgelehnt', satz: app.message })
+}
+
+function schliesse() {
+  const laufend = versuchRef.current.status === 'laeuft' || versuchRef.current.status === 'ohneAntwort'
+  // Jedes Schliessen laesst den Vorgang fallen — „Zurueck" und der
+  // Close-Watcher sind nicht unterscheidbar (Dialog.tsx:134-160), und sie
+  // muessen es auch nicht sein.
+  setVorgang(null)
+  setVersuch({ status: 'ruht' })
+  if (laufend) setSeitenmeldung({ art: 'abgebrochen', satz: ABGEBROCHEN_SATZ })
+}
+```
+
+**Die Namen sind nachgeschlagen, nicht geraten** (R159): `AppError` trägt `klasse`, `code`,
+`status`, `ursache` und `message` (`src/lib/errors.ts:103-106`); `Fehlerklasse` ist
+`'netz' | 'auth' | 'dauerhaft'` (`:29`). Ein `auth`-Fehler fällt bewusst in denselben Ast
+wie SK001 — die Sitzung ist das Problem, nicht die Liste.
+
+- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **15 grün.**
+
+- [ ] **Schritt 5: Mutationen messen.**
+
+| # | Mutation | erwartet rot |
+| --- | --- | --- |
+| a | die Kennungsprüfung in beiden Wachen entfernen | Fall 63 |
+| b | `versuchRef.current.status !== 'laeuft'` entfernen | Fall 64 |
+| c | den `SK018`-Zweig auf `abgelehnt` legen | Fall 60 |
+| d | den Auffangzweig auf `return` ohne Zustandswechsel ändern | Fall 65 |
+| e | `if (laufend)` entfernen (immer `abgebrochen`) | Fälle 66/67 |
+| f | `laufend` nur auf `'laeuft'` prüfen | Fall 69 |
+| g | `setSeitenmeldung(null)` in `oeffne` entfernen | Fall 70 |
+| h | `app.code === 'SK017'` entfernen | Fall 59 |
+| i | in `ohneAntwort` eine neue Kennung ziehen | Fall 58 |
+
+Neun Mutationen, neun rote Läufe.
+
+- [ ] **Schritt 6: Der volle Lauf.**
+
+Die Welle ist zu Ende; jetzt der ganze Baum:
+
+```bash
+npm test 2>&1 | tail -5 && npm run typecheck && npm run lint 2>&1 | grep -c '^src/'
+```
+
+Erwartet: **852 Fälle** in **48 Dateien**. Die Rechnung: 758 + 8 (Aufgabe 1) + 14 (3)
++ 1 (4) + 16 (5) + 14 (6) + 16 (7) + 10 (8) + 15 (9) = 852; Dateien 43 + fünf neue.
+**Prüfe beide Zahlen und nenne die tatsächlichen** — weicht eine ab, ist das ein Befund.
+`typecheck` ohne Ausgabe, Prüferzähler `0`.
+
+- [ ] **Schritt 7: Commit.**
+
+```bash
+git add src/pages/verwaltung/Bons.dom.test.tsx src/pages/verwaltung/Bons.tsx
+git commit -m "feat(bons): carry every way a storno can end, and never fall silent"
+```
+
+**Abnahme:** **15 grün** (vorher 15 rot), neun Mutationen mit roter Zahl, voller Lauf grün
+mit genannter Fallzahl und Dateizahl, `grep -c '\.message' src/pages/verwaltung/Bons.tsx`
+&gt; 0 und `grep -c "=== '" src/pages/verwaltung/Bons.tsx` zeigt Vergleiche nur gegen
+`.code`, nie gegen `.message`.
+
+---
+## Aufgabe 10: Spezifikation v1.1
+
+**Befund** (Entwurf „Spezifikation v1.1"): `spezifikation_scheunenkasse.md` steht auf v1.0,
+Stand 07.09.2026. Abschnitt 7.2 führt SK001 bis SK090; die Zehnergruppe SK01x ist bis SK017
+belegt, **SK018 und SK019 sind frei**. Abschnitt 7.3 beschreibt den Buchungsvertrag von
+`kassieren`; ein Gegenstück für die zweite schreibende Schnittstelle fehlt.
+
+**Files:** Modify `spezifikation_scheunenkasse.md`,
+`docs/superpowers/specs/2026-09-08-etappe-6-storno-design.md` (Nachtrag)
+
+### Schritte
+
+- [ ] **Schritt 1: Den Kopf nachziehen** (`spezifikation_scheunenkasse.md:3-5`).
+
+`Version 1.0` → `Version 1.1`, `Stand:` auf das Merge-Datum, und **oberhalb** der Zeile
+„Änderung 1.0" eine neue Zeile:
+
+```
+Änderung 1.1: Etappe 6, der Storno. F-14 bekommt die drei Entscheidungen, die sie offen
+liess: kein Teilstorno; der Gegenbon zieht aus demselben Jahreszähler; er bucht in die
+laufende Periode und lässt einen abgeschlossenen Kassenabschluss unberührt (F-53).
+Abschnitt 7.2 nimmt SK018 und SK019 auf und erweitert SK014 um die Gegenbon-Kennung, die
+nicht zu ihrem Ziel gehört. Neuer Abschnitt 7.4: der Buchungsvertrag `bon_stornieren`, als
+Gegenstück zu 7.3.
+```
+
+- [ ] **Schritt 2: Abschnitt 7.2 erweitern.**
+
+Hinter der Zeile zu SK017 einfügen:
+
+```
+| SK018 | Zu diesem Bon gibt es bereits einen Gegenbon |
+| SK019 | Der Bon lässt sich nicht stornieren: unbekannt oder selbst ein Gegenbon |
+```
+
+Und die Zeile zu SK014 erweitern:
+
+```
+| SK014 | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung, fehlende Bonkennung — oder eine Gegenbon-Kennung, die zu einem anderen Vorgang gehört |
+```
+
+- [ ] **Schritt 3: F-14 erweitern.**
+
+Hinter dem bestehenden Text von F-14 anfügen:
+
+```
+Der Storno nimmt einen **ganzen** Bon zurück; ein Teilstorno ist nicht vorgesehen (der
+Fehlgriff am Tresen wird ganz zurückgenommen und richtig neu gebucht). Der Gegenbon zieht
+seine Nummer aus **demselben** Jahreszähler wie ein Verkauf. Sein Verkaufszeitpunkt ist der
+Zeitpunkt des Stornos, nicht der des Originals: Er bucht damit in die **laufende** Periode
+und lässt einen bereits abgeschlossenen Kassenabschluss unberührt (F-53) — dieselbe Haltung
+wie bei F-19. Ein Gegenbon lässt sich nicht seinerseits stornieren.
+```
+
+- [ ] **Schritt 4: Abschnitt 7.4 schreiben.**
+
+Nach dem Muster von 7.3, mit denselben Rubriken: Signatur als Codeblock mit Kommentar je
+Parameter, Rückgabeform, Prüfreihenfolge mit Fehlercode je Stufe, die Eigenschaften, auf die
+sich der Client verlässt, die Sperrenreihenfolge, die benannten Grenzen und „was die
+Funktion nicht kennt". **Die Quelle ist der Entwurf**, Abschnitt „Datenbankvertrag" — nicht
+die Migration; wo beide auseinandergehen, gewinnt die Migration und der Entwurf bekommt
+einen Nachtragspunkt.
+
+- [ ] **Schritt 5: Den Nachtrag im Entwurf füllen.**
+
+Der Abschnitt „Nachtrag aus der Umsetzung" steht leer im Entwurf. Er hält jetzt fest, wo die
+Umsetzung über Plan **und** Entwurf hinausging — je Punkt mit Ruling-Nummer und Grund, und
+mit der Unterscheidung zwischen einer Abweichung von einer genannten Form und einer Stelle,
+die der Entwurf gar nicht geregelt hat. Ist nichts hinausgegangen, steht dort **ein Satz,
+der das sagt** — kein leerer Abschnitt.
+
+- [ ] **Schritt 6: Commit.**
+
+```bash
+git add spezifikation_scheunenkasse.md docs/superpowers/specs/2026-09-08-etappe-6-storno-design.md
+git commit -m "docs: raise the specification to v1.1 with the storno contract"
+```
+
+**Abnahme:**
+
+- `grep -c 'SK018\|SK019' spezifikation_scheunenkasse.md` → mindestens **2**.
+- `grep -n '### 7.4' spezifikation_scheunenkasse.md` → eine Zeile.
+- `grep -n 'Version 1.1' spezifikation_scheunenkasse.md` → eine Zeile.
+- `grep -c 'Nachtrag aus der Umsetzung' docs/superpowers/specs/2026-09-08-etappe-6-storno-design.md`
+  → **1**, und der Abschnitt ist **nicht** leer.
+- Kein `src/` angefasst — diese Aufgabe läuft parallel zu 11.
+
+---
+
+## Aufgabe 11: Die Messung am Handy
+
+**Befund** (Entwurf „Nachweis", Bahn 4): Die Liste hat **sechs** Spalten; die
+Bestandstabelle hatte weniger, und die Artikeltabelle mit acht brauchte den Kartenumbruch.
+`src/index.css:137` nennt 358 px verfügbare Breite, die Handy-Runde vom 08.09. nennt 326 px
+— **zwei verschiedene Messungen, keine Regel.** Die Navigationsleiste trägt seit Aufgabe 4
+sieben Punkte.
+
+**RULING R188:** Gemessen wird im Prüfstand aus dem **gebauten** CSS
+(`dist/assets/index-*.css`) mit nachgebautem Markup, Media-Queries in einem
+`<iframe width="…">`, und **immer mit den Nachbarn**. *Kostet, wenn falsch:* Vier Fallen,
+alle am 08.09. selbst erlebt — Tailwind erzeugt keine Klasse, die der Quelltext nicht nennt;
+`@media` fragt den Viewport und nicht die Breite eines Divs; die verfügbare Breite ist der
+Viewport **minus** dem `p-4` der Shell; und ein Baustein allein bestätigt sich selbst.
+
+**Files:** Messbericht im Ledger; bei Befund `src/bons/Bonliste.tsx` und/oder
+`src/components/Shell.tsx`
+
+### Schritte
+
+- [ ] **Schritt 1: Bauen.**
+
+```bash
+npm run build && ls dist/assets/index-*.css
+```
+
+- [ ] **Schritt 2: Den Prüfstand aufsetzen.**
+
+Eine HTML-Datei im Scratchpad mit dem **gebauten** CSS und nachgebautem Markup: die Shell
+mit ihrem `p-4`, die Navigationsleiste mit **sieben** Punkten, darunter die Bonliste mit
+drei Zeilen — je eine offene, eine stornierte und ein Gegenbon, mit realistisch langen
+Artikelnamen („3 × Pils 0,33 l · 1 × Apfelschorle 0,5 l"). Die Datei wird in einem
+`<iframe width="390">` und einem `<iframe width="360">` geladen.
+
+- [ ] **Schritt 3: Vier Zahlen messen und berichten.**
+
+| Messung | erwartet |
+| --- | --- |
+| Verfügbare Breite im Rahmen bei 390 px Viewport | Viewport minus `p-4` beidseitig |
+| `scrollWidth` der Bonliste gegen `clientWidth` | kein Überlauf |
+| Höhe der Navigationsleiste mit sieben Punkten | eine Zeile, nicht zwei |
+| Höhe jedes Storno-Knopfes | ≥ 44 px |
+
+Jede Zahl kommt **beziffert** in den Bericht — „sieht gut aus" ist keine Messung.
+
+- [ ] **Schritt 4: Die Zahl im Shell-Kommentar prüfen.**
+
+`src/components/Shell.tsx:153` behauptet „101 statt 53 px". Miss beide Werte mit sieben
+Punkten. Weichen sie ab, **zieh den Kommentar nach** — ein Kommentar darf nicht das
+Gegenteil dessen behaupten, was sein Code tut.
+
+- [ ] **Schritt 5: Befunde beheben, jeder mit einer Messung davor und danach.**
+
+Läuft die Liste über, ist die wahrscheinlichste Ursache die Artikelspalte. Kürze **nicht**
+den Text; nimm der Zelle das `white-space` oder gib der Tabelle einen eigenen
+`overflow-x: auto`-Rahmen — und miss danach erneut.
+
+- [ ] **Schritt 6: Commit** (nur, wenn etwas zu beheben war).
+
+```bash
+git add src/bons/Bonliste.tsx src/components/Shell.tsx
+git commit -m "fix(bons): keep the six-column list inside the phone width"
+```
+
+**Abnahme:** vier bezifferte Messungen im Bericht; `npm run css:touchziele` ohne Befund;
+bei einer Reparatur je eine Messung davor und danach.
+
+---
+
+## Aufgabe 12: Abnahme, Produktion und HALT
+
+**Befund:** Alle Bausteine stehen. Was fehlt, ist der Nachweis, dass sie zusammen halten —
+und die Entscheidung des Nutzers vor allem, was nach aussen wirkt.
+
+**Files:** Ledger, Runbook. **Kein `src/`, keine Migration.**
+
+### Schritte
+
+- [ ] **Schritt 1: Der volle Lauf, alle vier Masse.**
+
+```bash
+npm test 2>&1 | tail -5
+npm run typecheck
+npm run lint 2>&1 | grep -c '^src/'
+npm run test:db 2>&1 | tail -3
+npm run test:tools
+npm run db:abgleich
+```
+
+Erwartet: Fallzahl **852 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
+Prüferzähler **0**, pgTAP **812**, Werkzeugproben grün, Abgleich ohne Abweichung. **Jede
+Zahl kommt in den Bericht.**
+
+- [ ] **Schritt 2: Die Greps der Hausregeln.**
+
+```bash
+# Geld: kein Betrag ausserhalb von money.ts
+grep -rn 'toFixed\|€' src/bons/ src/data/bon.ts | grep -v '^Binary' ; echo "---"
+# Zeit: kein toISOString ausserhalb datetime.ts
+grep -rn 'toISOString' src/bons/ src/pages/verwaltung/Bons.tsx ; echo "---"
+# Schichtung: kein supabase-Import ausserhalb der erlaubten Orte
+grep -rn 'supabase' src/bons/ ; echo "---"
+# Kein Laufzeitwert in der Typendatei
+grep -c 'export const' src/bons/typen.ts ; echo "---"
+# Knoepfe nie disabled
+grep -rn 'disabled' src/bons/ ; echo "---"
+# Verzweigung nie ueber den Satz
+grep -rn '\.message ===\|message\.includes' src/bons/ src/pages/verwaltung/Bons.tsx
+```
+
+Erwartet: **jede** Zeile ohne Treffer, ausser `export const` = `0`.
+
+- [ ] **Schritt 3: Jeder Bildschirmsatz steht als Literal in genau einem Test.**
+
+Für jede Konstante aus `src/bons/saetze.ts`: `grep -rn '<Wortlaut>' src/**/*.test.tsx` →
+**genau ein** Treffer. Sätze mit Platzhaltern (`keinTrefferSatz`, `erfolgSatz`,
+`merkmalStorniert`) werden über ihren erzeugten Wortlaut gesucht. **Zähle die Konstanten
+und die Treffer und nenne beide Zahlen.**
+
+- [ ] **Schritt 4: Die Endabnahme in drei Bahnen.**
+
+Drei Prüfer, jeder mit der Klausel „du beauftragst keine Subagenten", jeder auf dem vollen
+Diff des Zweigs:
+
+1. **Datenbank** — Guard, Rechte, Sperrenreihenfolge, jede `raise exception` gegen 7.2,
+   die Migration gegen den Entwurf.
+2. **Datenschicht und Kern** — Spaltenlisten gegen die Grants, die Fehlerübersetzung, die
+   reinen Helfer.
+3. **Oberfläche** — die fünf Wege gegen die Übergangstabelle, Barrierefreiheit, die
+   Bildschirmsätze, die Hausregeln.
+
+- [ ] **Schritt 5: Die Messung, die der Entwurf offengelassen hat.**
+
+Bei der Handabnahme im Browser (angemeldet, dev): In der Konsole prüfen, ob PostgREST die
+Rückrichtung des selbstbezüglichen Fremdschlüssels auflöst —
+
+```
+/rest/v1/bon?select=id,nummer,gegenbon:bon!bon_storniert_bon_id_fkey(id,nummer)&limit=1
+```
+
+Kommt ein Feld `gegenbon` als **Array** zurück, löst PostgREST die Rückrichtung auf und
+Etappe 7 kann den Zweischritt zu einer Abfrage zusammenziehen. Kommt PGRST200 oder das
+**Original**, bleibt es beim Zweischritt. **Das Ergebnis wird als Ruling im Ledger
+festgehalten**, gleich wie es ausfällt — es ist die Antwort auf eine Frage, die der Entwurf
+ausdrücklich offengelassen hat.
+
+- [ ] **Schritt 6: Die Handabnahme gegen dev.**
+
+Abnahmekriterium **A** (Rückgabe), **B** (Fehlbuchung) und **C** (zwei Browser,
+gleichzeitiger Storno → genau ein Gegenbon, der andere bekommt SK018 mit deutschem Satz).
+C ist der einzige Beleg für die Sperre; pgTAP hat eine Sitzung und kann ihn nicht führen.
+
+- [ ] **Schritt 7: HALT.**
+
+**Hier hält die Umsetzung an und fragt den Nutzer.** Vier Dinge wirken nach aussen und
+brauchen seine Freigabe einzeln:
+
+1. **Push des Zweigs** `etappe-6-storno`.
+2. **Der Pull Request.**
+3. **Die Migration gegen prod** (`npm run db:push` mit prod verknüpft) — sie geht dem
+   Deploy voraus, nie umgekehrt.
+4. **Der Merge** — er *ist* das Deployment; danach die Live-Site laden statt einen
+   Deploy-Befehl zu fahren.
+
+- [ ] **Schritt 8: Ledger und Handoff.**
+
+`.superpowers/sdd/2026-09-08-etappe-6-storno/progress.md` trägt am Ende: alle Rulings
+R177 bis R189 samt der in der Umsetzung entstandenen, die Mutationsbilanz je Aufgabe, die
+vier Masse vorher und nachher, das Ergebnis der PostgREST-Messung, und die Punkte, die
+offen bleiben.
+
+**Abnahme:** alle vier Masse mit Zahl im Bericht; die Greps aus Schritt 2 ohne Treffer; drei
+Prüferberichte; die Kriterien A, B und C je mit dem, was am Bildschirm stand; **HALT
+eingehalten** — nichts gepusht, gemergt oder gegen prod gefahren ohne ausdrückliche
+Freigabe.
+
+---
+
+## Nachtrag nach der Umsetzung
+
+Bleibt bis zum Ende der Etappe leer. Hält danach fest, wo die Umsetzung den **Plan**
+überstimmt hat: falsche Dateinamen, unerfüllbare Abnahmeformeln, Bezeichner, die es nicht
+gab, untaugliche Testhelfer, gebrochene Hausregeln, und die Mutationsbilanz gegen das, was
+hier vorgesehen war.
