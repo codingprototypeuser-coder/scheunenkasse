@@ -239,7 +239,7 @@ describe('Bestand — die Tabelle', () => {
     await baueMitBestand([KAFFEE])
 
     const koepfe = screen.getAllByRole('columnheader')
-    expect(koepfe[3].textContent).toBe('Mindest\u00ADbestand')
+    expect(koepfe[3]?.textContent).toBe('Mindest\u00ADbestand')
   })
 
   it('setzt den Artikelnamen aus Bezeichnung und Groesse zusammen, ohne haengendes Leerzeichen', async () => {
