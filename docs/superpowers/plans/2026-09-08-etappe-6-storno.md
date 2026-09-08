@@ -2784,9 +2784,18 @@ es nicht.
 
 **RULING R186:** `useAsync` bekommt die Abhängigkeitsliste `[client]` und lädt den
 **aktuellen Leseweg** aus einem eigenen Zustand `leseweg`; umgeschaltet wird über
-`neuLaden()`, nicht über eine Abhängigkeit. *Kostet, wenn falsch:* Stünde der Leseweg in der
-Abhängigkeitsliste, fiele die Liste beim Tippen auf „Suchen" in den Ladezustand, statt unter
-`aria-busy` stehen zu bleiben — und R61/R85 wären gebrochen.
+`neuLaden()`, nicht über eine Abhängigkeit. *Kostet, wenn falsch:* Nicht die Liste — die
+bliebe in beiden Fassungen stehen, denn `useAsync` behält seine Daten laut eigenem
+Kopfkommentar **auch bei einem Wechsel der Abhängigkeiten** und nicht nur beim Nachladen
+(`src/lib/useAsync.ts:29-40`). Es kostet zweierlei anderes. Erstens stellt derselbe
+Kopfkommentar dem **ersten Aufrufer mit einer echten Abhängigkeit** ausdrücklich die Frage,
+ob das dortige Verhalten für ihn richtig ist — „Ob das dann richtig ist, ist zu entscheiden
+und nicht stillschweigend von hier zu erben" (`:36-40`); diese Seite ist dieser Aufrufer,
+und ihre Antwort ist: Den Leseweg schaltet die Seite, nicht die Abhängigkeitsliste.
+Zweitens wäre derselbe Klick **zweimal** angemeldet — einmal über die Abhängigkeit, einmal
+über das `zustand.neuLaden()` in `wechsle`. Dass daraus heute ein Durchlauf wird, verdankt
+sich allein dem Stapeln beider Setter in einem Commit; lägen sie je einmal auseinander,
+gingen zwei Anfragen hinaus, und die spätere Antwort wäre nicht die spätere Frage.
 
 **RULING R187:** Die angehängten Seiten stehen in eigenem Zustand neben `useAsync` und
 fallen bei jedem seiner Durchläufe weg. Das `aria-busy` des Knopfes „Weitere laden" hängt an
@@ -2802,18 +2811,32 @@ Anhängen gar nicht.
 
 *Consumes:*
 
-- aus Aufgabe 1 (`src/bons/typen.ts`, per `import type`): `Bonseite`, `Bonzeile`,
-  `Gegenbonhinweis`, **`Seitenmeldung`**
+- aus Aufgabe 1 (`src/bons/typen.ts`, per `import type`): `Bonseite`, **`Seitenmeldung`** —
+  und **weder `Bonzeile` noch `Gegenbonhinweis`**: Der Code dieser Aufgabe leitet beide her
+  (`seiten.flatMap(…)`, `new Map(…)`) und annotiert keinen von beiden. Auch ein Typimport,
+  den niemand liest, ist unter `noUnusedLocals` ein TS6133 (`tsconfig.app.json:29`), und
+  dieselbe Aufgabe verlangt `npm run typecheck` **ohne Ausgabe**. `Bonzeile` kommt in
+  Aufgabe 8 dazu, wo `oeffne(bon: Bonzeile)` ihn annotiert.
 - aus Aufgabe 1 (`src/bons/saetze.ts`): `LADEN_SATZ`, `LADEFEHLER_TITEL`, `NEU_LADEN`,
   `SUCHFELD_BESCHRIFTUNG`, **`SUCHFELD_PRUEFSATZ`**, `SUCHEN`, `ALLE_ZEIGEN`,
   `WEITERE_LADEN`, `NACHLADEFEHLER_TITEL`, `UEBERHOLT_TITEL`, `ABGEBROCHEN_TITEL` (die
   letzten beiden für `SEITENMELDUNG_TITEL`, das alle drei Arten abdeckt)
-- aus Aufgabe 3: `ladeBonseite`, `sucheBonNachNummer`, `BONS_JE_SEITE`
-- aus Aufgabe 5: `Bonliste`
+- aus Aufgabe 3: `ladeBonseite`, `sucheBonNachNummer` — **nicht `BONS_JE_SEITE`**. Der
+  vorgeschriebene Code der Seite benutzt die Konstante nirgends: `ladeBonseite(client, seite)`
+  nimmt eine Seitennummer, und `weitereMoeglich` kommt fertig aus der Datenschicht. Sie
+  stünde nur da, um `typecheck` zu brechen; derselbe Fehler wie oben, mit demselben Grund.
+- aus Aufgabe 5: `Bonliste` — die Seite **hängt sie in dieser Aufgabe ein** (Schritt 3), mit
+  zwei Platzhaltern, die Aufgabe 8 ersetzt. Ein Baustein, den keine Aufgabe verdrahtet, ist
+  gebaut und tot.
 - aus dem Bestand: `Ganzzahlfeld`, `Knopf`, `Hinweis`, `Warten`; `useAsync`; `useSession`;
   `hatMindestensRolle` (`src/auth/rollen.ts:51`); `leseGanzzahl` (`src/lib/ganzzahl.ts:62`);
   **`zuAppError`** (`src/lib/errors.ts:127`) — der Nachladeweg läuft ausserhalb von
   `useAsync` und übersetzt seinen Fehler selbst
+- aus `react`: `useState`, `useRef`; per `import type` `ReactElement` (Rückgabetyp) und
+  **`ReactNode`** (die Annotation von `statusInhalt` und `alertInhalt`); aus
+  `src/lib/supabase.ts` per `import type`: `Kassenclient`. Ohne diese fünf scheitern genau
+  die Zeilen wieder mit „Cannot find name", die R197 abfangen soll — `ReactNode` steht
+  wörtlich in zwei vorgeschriebenen Annotationen.
 
 *Produces* — Aufgabe 8 und 9 bauen darauf auf und deklarieren **nichts** davon noch einmal:
 
@@ -2830,7 +2853,9 @@ const meldungRef = useRef<HTMLDivElement>(null)
 
 const zustand = useAsync(…)          // die Liste
 const darfStornieren: boolean        // aus useSession + hatMindestensRolle
+const suche: number | null           // der Wert fuer <Bonliste suche={…} />
 function wechsle(neu: Leseweg): void // Leseweg umschalten und neu laden
+function sucheStarten(): void        // der Knopf „Suchen"
 function haengeAn(): void            // „Weitere laden"
 const statusInhalt: ReactNode        // Inhalt der role="status"-Region
 const alertInhalt: ReactNode         // Inhalt der role="alert"-Region
@@ -2864,10 +2889,33 @@ auf, wenn der Zustand erst zwei Aufgaben später entsteht (R197).
 | 44 | Bei aktiver Suche erscheint „Alle zeigen" und stellt die Vollliste her |
 | 45 | Ein Wechsel des Lesewegs verwirft angehängte Seiten |
 | 46 | Ein gescheitertes „Weitere laden" zeigt den Kasten `nachladefehler` — die Liste bleibt stehen |
-| 46a | Eine **nicht-numerische** Eingabe im Suchfeld zeigt beim Verlassen `SUCHFELD_PRUEFSATZ` unter dem Feld |
+| 46a | Eine **nicht-numerische** Eingabe im Suchfeld zeigt beim Verlassen `SUCHFELD_PRUEFSATZ` unter dem Feld — und ein Tipp auf „Suchen" mit derselben Eingabe zeigt **denselben** Satz und lässt den Leseweg stehen |
 
 UI-Fall 40 ist die Zusicherung, die ein Detail nicht herausrechnet: Ein Fall, der nur
 „irgendwo steht `aria-busy`" prüft, könnte R187 nicht von seinem Gegenteil unterscheiden.
+
+**Drei Dinge, an denen diese Fälle sonst still vorbeilaufen:**
+
+**RULING R215:** Die beiden Live-Regionen werden **nie über die Rolle allein** gesucht,
+sondern über ihr `aria-label` (`'Bonmeldung'` / `'Bonfehler'`); ein Feldsatz wird über
+seinen **Text** gefunden. *Kostet, wenn falsch:* Die Hausform für Feldsätze
+(`await screen.findByRole('alert')`, `src/pages/verwaltung/Kategorien.dom.test.tsx:510`)
+liefert auf dieser Seite **zwei** Treffer und wirft — die dauerhafte alert-Region steht
+neben dem `role="alert"`, das `Ganzzahlfeld` für seinen Prüfsatz selbst setzt
+(`src/components/Ganzzahlfeld.tsx:116-123`). Umgekehrt endet ein `findByRole` sofort an der
+dauerhaft leeren Region, ohne auf die Meldung zu warten; die Warnung dazu steht schon in
+`src/pages/Kasse.dom.test.tsx:467-469` („Ueber den TEXT warten, nie ueber die Rolle").
+
+**Die Attrappe von `ladeBonseite` antwortet auf ihr zweites Argument.** Sie muss je
+Seitennummer **unterscheidbare** Zeilen liefern (etwa Nummern 50–99 für Seite 0 und 100–149
+für Seite 1). Sonst messen UI-Fall 38 und 39 nur, dass irgendetwas ankam, und Mutation (c)
+bleibt grün, obwohl sie die zweite Seite durch die erste ersetzt.
+
+**`fireEvent.change` liefert auf `Ganzzahlfeld` den getippten Text unverändert**, weil das
+Feld seit Ruling R99 ein `type="text"` ist (`src/components/Ganzzahlfeld.tsx:3-13`). `'abc'`
+kommt also als `'abc'` an — für UI-Fall 46a der sprechendere Wert. (Der Hauskommentar
+`src/pages/verwaltung/Zaehlung.dom.test.tsx:47-56` empfiehlt `'2.5'`, weil der über beide
+Feldarten hinweg dasselbe misst; das war die Vorsicht aus der Zeit der Zahlenfelder.)
 
 **UI-Fall 46a ist nachgetragen, weil `SUCHFELD_PRUEFSATZ` sonst toter Code wäre.** Kein Fall
 der Aufgaben 7 bis 9 löste den Satz aus: UI-Fall 43 legt für ein **leeres** Feld
@@ -2884,7 +2932,19 @@ const feld = screen.getByLabelText('Bonnummer')
 fireEvent.change(feld, { target: { value: 'abc' } })
 fireEvent.blur(feld)
 expect(screen.getByText('Bitte eine Bonnummer eingeben.')).toBeDefined()
+
+// Der zweite Weg zum selben Satz: der Knopf. Er geht NICHT ueber `pruefe`,
+// sondern ueber die eigene Wache in `sucheStarten` — ohne diese Haelfte
+// stuende dort ein Zweig, den kein Fall erreicht.
+fireEvent.click(screen.getByRole('button', { name: 'Suchen' }))
+expect(screen.getByText('Bitte eine Bonnummer eingeben.')).toBeDefined()
+expect(sucheBonNachNummer).not.toHaveBeenCalled()
+expect(screen.queryByRole('button', { name: 'Alle zeigen' })).toBeNull()
 ```
+
+**Die zweite Hälfte gehört in denselben Fall und nicht in einen eigenen:** Es ist dieselbe
+Zusicherung über denselben Satz, nur über den anderen Auslöser. Die Fallzahl bleibt bei
+siebzehn; gemessen wird sie von der elften Mutation (Schritt 5).
 
 Beide Wortlaute stehen als **Literal** im Test und nicht als importierte Konstante — das ist
 die Hauskonvention (`src/kasse/Bonbereich.dom.test.tsx:103`) und die Bedingung dafür, dass
@@ -2944,12 +3004,19 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   // Jeder Durchlauf von useAsync verwirft die angehaengten Seiten — der
   // Zustand eines Bons kann sich auf jeder Seite geaendert haben, und eine
   // halb aktuelle Liste waere schlimmer als eine kurze.
+  // `durchlaeufe` zaehlt BEENDETE Durchlaeufe, auch GESCHEITERTE
+  // (src/lib/useAsync.ts:99-112). Die angehaengten Seiten fallen deshalb auch
+  // nach einem fehlgeschlagenen Nachladen weg — richtig so: Sie gehoeren zu
+  // einem Stand, den niemand mehr bestaetigen kann.
   const durchlaeufe = zustand.durchlaeufe
   const [gesehen, setGesehen] = useState(durchlaeufe)
   if (durchlaeufe !== gesehen) {
     // Anpassung beim Rendern statt Effekt: react(set-state-in-effect).
     setGesehen(durchlaeufe)
     setAngehaengt([])
+    // HIER STEHT KEIN setSeitenmeldung(null) — siehe Ruling R216 unter
+    // `wechsle`. Die Meldung faellt bei einer HANDLUNG, nicht bei einer
+    // Ankunft.
   }
 
   const seiten = zustand.daten === null ? [] : [zustand.daten, ...angehaengt]
@@ -2964,7 +3031,31 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   function wechsle(neu: Leseweg) {
     setLeseweg(neu)
     setAngehaengt([])
+    // Ruling R216: Ein neuer Leseweg IST die Antwort auf die Meldung. Die
+    // Zeile steht hier, weil `wechsle` hier steht; gemessen wird sie erst von
+    // UI-Fall 71 in Aufgabe 9 — in dieser Aufgabe ist `nachladefehler` die
+    // einzige erreichbare Meldung, und ihr Fall (46) endet vor dem Wechsel.
+    setSeitenmeldung(null)
     zustand.neuLaden()
+  }
+
+  function sucheStarten() {
+    // Ein LEERES Feld ist keine Suche, sondern der Weg zurueck zur Vollliste
+    // (UI-Fall 43). Ohne diesen Zweig ginge `leseGanzzahl('')` als null
+    // hindurch und die Seite suchte nach nichts.
+    if (suchtext.trim() === '') {
+      setSuchfehler(null)
+      wechsle({ art: 'liste' })
+      return
+    }
+    const nummer = leseGanzzahl(suchtext)
+    if (nummer === null) {
+      // Derselbe Satz wie beim Verlassen des Feldes; der Leseweg bleibt, wo er
+      // ist — eine unlesbare Eingabe darf die stehende Liste nicht wegnehmen.
+      setSuchfehler(SUCHFELD_PRUEFSATZ)
+      return
+    }
+    wechsle({ art: 'suche', nummer })
   }
 
   function haengeAn() {
@@ -2990,14 +3081,33 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
 > `durchlaeufe !== gesehen` ist das Muster, das React für „Zustand aus Props ableiten"
 > vorsieht.
 
-Der Rest der Seite kommt aus **drei** Vorbildern, und die Aufteilung ist nachgeschlagen,
-nicht geschätzt:
+**RULING R216:** Die `seitenmeldung` fällt bei einer **Handlung** des Verwalters — ein neuer
+Vorgang (`oeffne`, Aufgabe 8) oder ein neuer Leseweg (`wechsle`) —, **nie bei einer
+Ankunft**. *Kostet, wenn falsch:* Die naheliegende Stelle wäre die Anpassung beim
+Durchlaufwechsel, und sie wäre falsch. Der SK018-Weg der Aufgabe 9 setzt die Meldung
+`ueberholt` und ruft im selben Mikrotask `zustand.neuLaden()`; dessen Ankunft hebt
+`durchlaeufe` an, die Anpassung löschte die Meldung — sie stünde **einen Anstrich lang** da.
+Der Verwalter erführe nie, warum sein Dialog zuging, und UI-Fall 60 würde rot, sobald das
+Nachladen vor der Zusicherung ankommt. Die Meldung, die um ein Nachladen bittet
+(`ABGEBROCHEN_SATZ`), erledigt sich dagegen genau dann, wenn er es tut — und das tut er über
+„Suchen" oder „Alle zeigen", also über `wechsle`.
+
+Der Rest der Seite kommt aus **drei Dateien** an **fünf** benannten Stellen, und die
+Aufteilung ist nachgeschlagen, nicht geschätzt:
 
 | Stück | Vorbild |
 | --- | --- |
 | Überschrift, Fehlerkasten, Tabellen-Skelett | `src/pages/verwaltung/Kategorien.tsx:356-509` |
+| Die Reihe „Überschrift links, Aktion rechts" | `src/pages/verwaltung/Kategorien.tsx:358-366` |
 | Die **zwei dauerhaften benannten** Live-Regionen | `src/pages/Kasse.tsx:899-912` |
-| Suchfeld **neben** der Überschrift, in einer Reihe | `src/kasse/Kacheln.tsx:174-195` |
+| **Reihe** aus Feld und Aktion | `src/kasse/Kacheln.tsx:184-196` |
+| Das Suchfeld **selbst** — als `Ganzzahlfeld` mit allen sechs Pflicht-Props | `src/pages/verwaltung/Kategorien.tsx:552-559` |
+
+**Die letzten beiden Zeilen sind getrennt, weil `Kacheln.tsx` an dieser Stelle ein rohes
+`<input type="search">` zeigt** (`:184-196`) und kein `Ganzzahlfeld`. Wer sie wörtlich
+übernimmt — wie der Plan es sonst verlangt —, bekommt ein Feld **ohne** `pruefe`, `fehler`
+und `onFehler`, damit still keinen Prüfsatz, und UI-Fall 46a fällt um. Von dort kommt die
+**Reihe**, das Feld kommt aus der Verwaltungsmaske.
 
 `Kategorien.tsx` trägt kein Suchfeld und keine zwei benannten Live-Regionen, sondern genau
 einen bedingten `role="status"`-Absatz (`:408-412`) und gar kein `role="alert"`. Wer dort
@@ -3066,26 +3176,156 @@ Ladefehler mit Serversatz und „Liste neu laden", UI-Fall 46 den Kasten `nachla
 und die Aufgaben 8 und 9 setzen ihre Meldungen in dieselben zwei Regionen, ohne sie
 umzubauen.
 
+**Und dann die Verdrahtung — der Teil, ohne den zwei fertige Bausteine im Baum stehen und
+niemand sie ruft.** Das `return` von `Bons`, wörtlich:
+
+```tsx
+  // Der Wert, den die Liste fuer ihre beiden Leerzustaende braucht: „Noch
+  // keine Bons" bei null, „Kein Treffer" bei einer Nummer (Bonliste.tsx:48-61).
+  const suche = leseweg.art === 'suche' ? leseweg.nummer : null
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-xl font-semibold tracking-tight">Bons</h2>
+      </div>
+
+      <div className="flex items-end gap-2">
+        {/* Die Beschriftung steht SICHTBAR — anders als im Suchfeld der Kasse.
+            Dort traegt der Platzhalter „Artikel suchen" die Bedeutung; hier
+            waere „Bonnummer" ohne Wort daneben ein Feld, in das man auch einen
+            Namen tippen koennte. Das ist die Vorgabe der Verwaltungsmasken. */}
+        <div className="min-w-0 flex-1">
+          <Ganzzahlfeld
+            beschriftung={SUCHFELD_BESCHRIFTUNG}
+            wert={suchtext}
+            fehler={suchfehler}
+            onWert={setSuchtext}
+            onFehler={setSuchfehler}
+            pruefe={(t) => (t.trim() === '' || leseGanzzahl(t) !== null ? null : SUCHFELD_PRUEFSATZ)}
+          />
+        </div>
+        <Knopf betonung="haupt" onClick={sucheStarten}>
+          {SUCHEN}
+        </Knopf>
+        {leseweg.art === 'suche' && (
+          <Knopf
+            onClick={() => {
+              setSuchtext('')
+              setSuchfehler(null)
+              wechsle({ art: 'liste' })
+            }}
+          >
+            {ALLE_ZEIGEN}
+          </Knopf>
+        )}
+      </div>
+
+      <div role="status" aria-atomic="true" aria-label="Bonmeldung" tabIndex={-1}
+           ref={meldungRef} className="mb-3 empty:mb-0">
+        {statusInhalt}
+      </div>
+      <div role="alert" aria-atomic="true" aria-label="Bonfehler" className="mb-3 empty:mb-0">
+        {alertInhalt}
+      </div>
+
+      {zustand.phase === 'laedt' && <Warten text={LADEN_SATZ} />}
+
+      {/* Zwei getrennte Wachen und kein Ternaer — die Hausform steht in
+          Kategorien.tsx:401,427,444. Im Zweig 'fehler' erscheint die Liste
+          GAR NICHT: Ihr Leerzustand sagt „Noch keine Bons", und das waere
+          eine Behauptung ueber die Daten, wo nur das Laden gescheitert ist.
+          Der Ladefehler steht derweil in der alert-Region. */}
+      {zustand.phase === 'bereit' && (
+        <Bonliste
+          zeilen={zeilen}
+          gegenbons={gegenbons}
+          suche={suche}
+          laedtNach={zustand.laedtNach}
+          // VORLAEUFIG (Aufgabe 7), beide Zeilen. Aufgabe 8 setzt
+          // `gesperrt={versuch.status === 'laeuft'}` (UI-Fall 51) und
+          // `beiStorno={oeffne}` (UI-Fall 47) — den Zustand und die Funktion
+          // dafuer gibt es hier noch nicht.
+          gesperrt={false}
+          darfStornieren={darfStornieren}
+          beiStorno={() => {}}
+        />
+      )}
+
+      {weitereMoeglich && (
+        <Knopf
+          // Ruling R187: an `haengtAn`, NICHT an `zustand.laedtNach`. Der
+          // Knopf meldet SEINEN Vorgang, nicht den des ersten Lesewegs
+          // (UI-Fall 40).
+          aria-busy={haengtAn || undefined}
+          onClick={haengeAn}
+        >
+          {WEITERE_LADEN}
+        </Knopf>
+      )}
+    </div>
+  )
+```
+
+Vier Dinge daran sind Entscheidungen und keine Formsache:
+
+- **`beiStorno={() => {}}` und `gesperrt={false}` sind Platzhalter mit Nachfolger im
+  Kommentar.** Ein Platzhalter ohne diesen Satz ist nach zwei Aufgaben nicht mehr von einer
+  Absicht zu unterscheiden. Aufgabe 8 ersetzt genau diese zwei Zeilen und **ergänzt**
+  `<Stornodialog … />` als letztes Kind desselben `div` — dort, wo `Kategorien.tsx:509`
+  seinen `Dialog` hat. Und **ohne Parameter**, so wie er dasteht: Das sprechendere
+  `beiStorno={(zeile) => {}}` bricht an `noUnusedParameters`
+  (`tsconfig.app.json:30`) und damit an der Abnahme dieser Aufgabe.
+- **Der Wartezustand hängt an `'laedt'`, die Liste an `'bereit'`.** Nur der **erste**
+  Ladevorgang ist `'laedt'` (`useAsync.ts`, Absatz „Der ERSTE Ladevorgang"); jedes Nachladen
+  bleibt `'bereit'` mit `laedtNach`, und genau darauf sitzen UI-Fall 42 und R85.
+- **„Alle zeigen" räumt das Suchfeld mit ab.** Sonst stünde nach dem Zurückschalten eine
+  Nummer im Feld, die nichts mehr sucht — und der nächste Tipp auf „Suchen" fände sie wieder.
+- **„Weitere laden" steht ausserhalb der Liste**, nicht in ihr: `Bonliste` gibt bei leerer
+  Liste einen `Hinweis` statt einer Tabelle zurück (`Bonliste.tsx:48-61`), und ein Knopf
+  darin verschwände mit ihr.
+
 - [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **17 grün.**
 
 - [ ] **Schritt 5: Mutationen messen.**
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | `[client]` → `[client, leseweg]` | UI-Fall 42 |
+| a | `zustand.neuLaden()` aus `wechsle` entfernen | UI-Fall 41 |
 | b | `setAngehaengt((b) => [...b, seite])` → `setAngehaengt([seite])` | UI-Fall 38 |
-| c | `seiten.length` → `1` bei `ladeBonseite` | UI-Fall 38 |
+| c | `ladeBonseite(client, seiten.length)` → `ladeBonseite(client, 0)` | UI-Fall 38 |
 | d | `aria-busy` am Knopf an `zustand.laedtNach` hängen | UI-Fall 40 |
 | e | die Anpassung `setAngehaengt([])` beim Durchlaufwechsel entfernen | UI-Fall 45 |
 | f | `new Map(seiten.flatMap(…))` → `zustand.daten.gegenbons` | UI-Fall 39 |
-| g | `seiten.at(-1)?.weitereMoeglich ?? false` → `seiten.at(0)?.weitereMoeglich ?? false` | UI-Fälle 36/37 |
+| g | `const weitereMoeglich = seiten.at(-1)?.weitereMoeglich ?? false` → `= true` | UI-Fall 37 |
 | h | leeres Suchfeld als Suche nach `NaN` behandeln | UI-Fall 43 |
 | i | im Fehlerzweig von `haengeAn` nur `setHaengtAn(false)` lassen | UI-Fall 46 |
-| j | `pruefe={() => null}` am Suchfeld | UI-Fall 46a |
+| j | `pruefe={() => null}` am Suchfeld | UI-Fall 46a (Weg über das Feld) |
+| k | `setSuchfehler(SUCHFELD_PRUEFSATZ)` in `sucheStarten` → `setSuchfehler(null)` | UI-Fall 46a (Weg über den Knopf) |
 
-Zehn Mutationen, zehn rote Läufe. Die zehnte gehört zu UI-Fall 46a (R166). Mutation (g)
-nimmt die **erste** statt der letzten Seite und bleibt damit dieselbe Aussage wie zuvor —
-nur in der Form, die unter `noUncheckedIndexedAccess` übersetzt.
+Elf Mutationen, elf rote Läufe. Die letzten beiden gehören zu UI-Fall 46a (R166) und
+treffen **zwei verschiedene Stellen**: (j) das `pruefe` des Feldes, (k) die eigene Wache in
+`sucheStarten`. Der Knopf geht nicht über `pruefe` — ohne (k) stünde dort ein Zweig, den
+keine Mutation erreicht.
+
+**Drei davon sind ausgetauscht, weil sie in ihrer bisherigen Fassung nichts rot machten**
+(R160) — und eine Mutation, die grün bleibt, sieht aus wie eine bestandene Prüfung:
+
+- **(a)** war `[client]` → `[client, leseweg]`. Das ändert kein beobachtbares Verhalten:
+  `wechsle` ruft ohnehin `neuLaden()`, beide Setter liegen im selben Stapel, der Effekt läuft
+  in beiden Fassungen genau einmal — und die Liste bleibt in beiden stehen, weil `useAsync`
+  seine Daten auch bei einem Abhängigkeitswechsel behält (`useAsync.ts:29-40`). Die neue
+  Fassung trifft die Zusicherung, die R186 wirklich trägt: Ohne `neuLaden()` wird
+  `sucheBonNachNummer` nie gerufen.
+- **(c)** war `seiten.length` → `1`. Beim **ersten** „Weitere laden" ist `seiten.length`
+  bereits `1` — die Mutation war an der einzigen Stelle, die UI-Fall 38 anfasst, die
+  Identität. `0` holt stattdessen die erste Seite ein zweites Mal; das sieht der Fall, sofern
+  die Attrappe je Seitennummer unterscheidbar antwortet (Schritt 1).
+- **(g)** nahm die **erste** statt der letzten Seite. UI-Fall 36 und 37 laden **eine** Seite,
+  und bei `seiten.length === 1` sind `at(-1)` und `at(0)` dasselbe Element. Die feste `true`
+  unterscheidet dagegen schon bei einer Seite: UI-Fall 37 (49 Zeilen, **kein** Knopf) wird
+  rot. Die Form mit `.at(-1)` bleibt im Code, sie steht wegen `noUncheckedIndexedAccess`
+  (Nachtrag, Befund 7).
 
 - [ ] **Schritt 6: Commits.**
 
@@ -3097,7 +3337,7 @@ git add src/pages/verwaltung/Bons.tsx
 git commit -m "feat(bons): load, page and search the bon list"
 ```
 
-**Abnahme:** **17 grün** (vorher 17 rot), zehn Mutationen mit roter Zahl,
+**Abnahme:** **17 grün** (vorher 17 rot), elf Mutationen mit roter Zahl,
 `grep -c 'aria-label="Bonmeldung"\|aria-label="Bonfehler"' src/pages/verwaltung/Bons.tsx` →
 **2**, `npm run typecheck` ohne Ausgabe, Prüferzähler `0`.
 
@@ -3120,17 +3360,19 @@ aber keinen Storno. `Stornodialog` steht seit Aufgabe 6 bereit und wird noch nic
   `Stornoantwort`, `Seitenmeldung`
 - aus Aufgabe 1 (`src/bons/saetze.ts`): `ERFOLG_TITEL`, `erfolgSatz`
 - aus Aufgabe 3: `storniereBon`
-- aus Aufgabe 6: `Stornodialog`
+- aus Aufgabe 6: `Stornodialog` — diese Aufgabe **hängt ihn ein** (Schritt 3) und ersetzt
+  dabei die beiden Platzhalter an `<Bonliste />`
 - aus Aufgabe 7 — **alles schon deklariert, nichts davon noch einmal anlegen**:
   `zustand` (samt `neuLaden`), `meldungRef`, `seitenmeldung`/`setSeitenmeldung`,
   `statusInhalt`, `alertInhalt`, `wechsle`, `darfStornieren`
 - aus dem Bestand: `geraetezeitJetzt` (`src/lib/datetime.ts`), `zuAppError`
-  (`src/lib/errors.ts:127`), `Hinweis`, `useRef`, `crypto.randomUUID`
+  (`src/lib/errors.ts:127`), `Hinweis`, `useRef`, **`useEffect`** (der Fokusanker ist ein
+  Effekt, siehe R217), `crypto.randomUUID`
 
 *Produces* — Aufgabe 9 baut darauf auf:
 
 ```tsx
-const ZEITGRENZE_MS = 15_000
+export const ZEITGRENZE_MS = 15_000   // EXPORTIERT, siehe Ruling R218
 
 const [vorgang, setVorgang] = useState<Stornovorgang | null>(null)
 const [versuch, setVersuch] = useState<Stornoversuch>({ status: 'ruht' })
@@ -3140,10 +3382,19 @@ const vorgangRef = useRef(vorgang)
 function oeffne(bon: Bonzeile): void
 function schicke(bargeldZurueck: boolean, aktuellerVorgang: Stornovorgang): void
 function verarbeiteAntwort(kennung: string, bon: Bonzeile, antwort: Stornoantwort): void
+function beiBestaetigen(bargeldZurueck: boolean): void   // Prop des Stornodialogs
+function beiErneutSenden(): void                         // Prop des Stornodialogs
 function beiSchliessen(): void        // vorlaeufig; Aufgabe 9 ersetzt ihn durch `schliesse`
 function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unknown): void
                                       // vorlaeufig; Aufgabe 9 baut die fuenf Wege aus
 ```
+
+**Die drei Handler sind kein Beiwerk, sondern die Brücke.** `Stornodialog` verlangt
+`beiBestaetigen: (bargeldZurueck: boolean) => void`
+(`src/bons/Stornodialog.tsx:45-47`), `schicke` nimmt **zwei** Argumente — eine direkte
+Zuweisung `beiBestaetigen={schicke}` ist ein Zuweisungsfehler, denn TypeScript erlaubt
+**weniger** Parameter, nie mehr. Und `beiErneutSenden: () => void` bekommt gar keinen:
+Woher `bargeldZurueck` beim zweiten Versuch kommt, entscheidet Schritt 3.
 
 `statusInhalt` aus Aufgabe 7 steht dort noch auf `null` — **diese** Aufgabe hängt den
 Erfolgskasten hinein (UI-Fall 52).
@@ -3157,7 +3408,7 @@ Erfolgskasten hinein (UI-Fall 52).
 | 47 | „Bon 47 stornieren" öffnet den Dialog mit **diesem** Bon |
 | 48 | Beim Öffnen entsteht **eine** Kennung; ein zweites Öffnen derselben Zeile zieht eine **neue** |
 | 49 | „Ja, …" ruft `storniereBon` mit dieser Kennung, `bargeldZurueck: true` und `geraetezeitJetzt()` |
-| 50 | … und mit einem `AbortSignal`, dessen Zeitgrenze 15 s ist |
+| 50 | … und mit einem `AbortSignal`, das noch nicht abgebrochen ist; die Zeitgrenze belegt `expect(ZEITGRENZE_MS).toBe(15_000)` |
 | 51 | Während des Laufs trägt die Liste `gesperrt` |
 | 52 | Bei Erfolg schliesst der Dialog und die `status`-Region trägt „Bon storniert" samt beiden Nummern |
 | 53 | … der aktuelle Leseweg wird wiederholt |
@@ -3169,6 +3420,35 @@ UI-Fall 54 ist der Fall, den die Gegenprüfung erst hervorgebracht hat: `Dialog`
 Fokus an den auslösenden Knopf zurück, und den nimmt die eintreffende Nachladung aus dem
 Baum.
 
+**RULING R218:** Eine Zeitgrenze wird über die **exportierte Konstante** zugesichert, nie am
+Signal. `Bons.tsx` schreibt `export const ZEITGRENZE_MS = 15_000`, der Test importiert
+`import { Bons, ZEITGRENZE_MS } from './Bons'` und prüft am dritten Argument von
+`storniereBon` nur `signal instanceof AbortSignal` und `signal.aborted === false`. *Kostet,
+wenn falsch:* Ein `AbortSignal` trägt seine Zeitgrenze **nicht als lesbare Eigenschaft** —
+UI-Fall 50 wäre ohne die Konstante gar nicht zusicherbar, und Mutation (d) nicht messbar.
+Die Hausform steht wörtlich in `src/pages/Kasse.tsx:70` und
+`src/pages/Kasse.dom.test.tsx:4,453-455`. `react/only-export-components` erlaubt den zweiten
+Export ausdrücklich (`allowConstantExport`, `.oxlintrc.json`), Kasse.tsx tut dasselbe.
+
+**Vier Dinge, an denen diese zehn Fälle sonst still vorbeilaufen:**
+
+- **Der Spion auf `crypto.randomUUID` muss VOR dem Rendern stehen.** Die Hauswarnung steht in
+  `src/pages/verwaltung/Zaehlung.dom.test.tsx:57-58`. Für UI-Fall 48 ist das die Bedingung,
+  unter der die Zählung überhaupt stimmt — sonst zählt der Spion die Kennungen des ersten
+  Renderns mit oder gar nicht.
+- **`Dialog` gibt den Fokus auf `document.activeElement` beim Öffnen zurück**, nicht auf ein
+  benanntes Element (`src/components/Dialog.tsx:104-106`, `:121-123`). Wer den Storno mit
+  `fireEvent.click` auslöst, ohne den Knopf vorher zu fokussieren, hat als Rückgabeziel
+  `<body>` — und misst dann mit UI-Fall 54 nicht das, was er zu messen glaubt. Den Knopf
+  vorher fokussieren.
+- **`useAsync` verwirft ein `neuLaden()` während eines laufenden Durchlaufs nicht, sondern
+  merkt es vor** (`src/lib/useAsync.ts:60-70`, Ruling R127). Für UI-Fall 53 heisst das:
+  `expect(ladeBonseite).toHaveBeenCalledTimes(2)` kann einen Stapel länger brauchen —
+  `waitFor` benutzen, nicht synchron prüfen. Vorbild: `src/pages/Kasse.dom.test.tsx:475`.
+- **`AbortSignal.timeout` und `crypto.randomUUID` gibt es unter der installierten jsdom
+  28.1.0**, ebenso `focus()` auf ein `<div tabindex="-1">` (gemessen). `src/test/setupDom.ts`
+  braucht keinen Polyfill.
+
 - [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **10 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
   und „no tests" (R200); dann trägt die Zahl aus Schritt 4 den Beleg. In den
   Bericht gehört, was tatsächlich dastand.
@@ -3176,7 +3456,10 @@ Baum.
 - [ ] **Schritt 3: Den Storno verdrahten.**
 
 ```tsx
-const ZEITGRENZE_MS = 15_000
+// EXPORTIERT (Ruling R218): Ein AbortSignal traegt seine Zeitgrenze nicht als
+// lesbare Eigenschaft; zugesichert wird sie ueber die Konstante. Form und Grund
+// wie src/pages/Kasse.tsx:70.
+export const ZEITGRENZE_MS = 15_000
 
 const [vorgang, setVorgang] = useState<Stornovorgang | null>(null)
 const [versuch, setVersuch] = useState<Stornoversuch>({ status: 'ruht' })
@@ -3256,13 +3539,40 @@ function verarbeiteAntwort(kennung: string, bon: Bonzeile, antwort: Stornoantwor
   })
   setVorgang(null)
   zustand.neuLaden()
-  // Der Fokus braucht einen Anker, den dieser Weg ueberlebt: `Dialog` gibt ihn
-  // an den ausloesenden Knopf zurueck, und den nimmt die eintreffende
-  // Nachladung aus dem Baum. Ohne diese Zeile faellt er auf <body>, planmaessig
-  // und in JEDEM erfolgreichen Durchlauf.
-  meldungRef.current?.focus()
+  // HIER STEHT KEIN .focus() — siehe Ruling R217 und den Effekt darunter.
 }
 ```
+
+Und der Fokusanker, **als Effekt und nicht in diesem Handler**:
+
+**RULING R217:** Der Fokus auf die Statusregion wird **im Effekt** gesetzt, nicht synchron im
+Antworthandler. *Kostet, wenn falsch:* `verarbeiteAntwort` läuft in einem Mikrotask, also
+**vor** dem Commit, den seine Setter auslösen. In diesem Commit hängt `Stornodialog` ab
+(`vorgang === null` → er gibt `null` zurück), und die Aufräumfunktion von `Dialog` ruft
+`fokusZurueckgeben()` → `ausloesendesElementRef.current?.focus()`
+(`src/components/Dialog.tsx:164-178`). Diese Aufräumung ist ein `useEffect`-Cleanup und läuft
+in der passiven Spülung **nach** dem synchronen `.focus()` des Handlers — der auslösende
+Knopf „Bon 47 stornieren" gewinnt also, und den nimmt die eintreffende Nachladung aus dem
+Baum, weil die Zeile jetzt storniert ist. Der Fokus fiele auf `<body>`: genau der Ausgang,
+den UI-Fall 54 ausschliessen soll, und er fiele **auch mit dem Anker**. Als Effekt gewinnt
+er, weil React in der passiven Phase **alle** Cleanups vor **allen** Create-Funktionen
+ausführt. Das Haus hat denselben Fall in Etappe 5 gemessen und ausgeschrieben:
+`src/pages/Kasse.tsx:292-303` — „Im Effekt und nicht synchron im Antworthandler".
+
+```tsx
+  // RULING R217: NACHDEM der Dialog seine Fokusrueckgabe erledigt hat.
+  // Synchron im Antworthandler waere zu frueh — Dialog.tsx:177 ueberschriebe
+  // ihn dann mit dem ausloesenden Knopf, und den nimmt die eintreffende
+  // Nachladung aus dem Baum (vgl. Kasse.tsx:292-303).
+  useEffect(() => {
+    if (versuch.status === 'erfolg') meldungRef.current?.focus()
+  }, [versuch])
+```
+
+Der Fokus **hält** danach: Kommt die Nachladung an und verschwindet der Storno-Knopf, steht
+er längst auf der dauerhaften Region, und deren Neuzeichnung bewegt ihn nicht. Der Effekt
+hängt an `versuch` und nicht an `versuch.status` — dasselbe Objekt bleibt über die Nachladung
+hinweg dasselbe, er läuft also genau einmal.
 
 Dazu der Erfolgskasten, der `statusInhalt` aus Aufgabe 7 endlich füllt — er ist es, den
 UI-Fall 52 liest und auf den UI-Fall 54 den Fokus zieht:
@@ -3298,18 +3608,78 @@ einen im Fehlerzweig, `Stornodialog` den anderen als Pflicht-Prop:
   }
 ```
 
+**Und jetzt die Verdrahtung — die beiden Wrapper, die die Prop-Signaturen des Dialogs mit
+den Funktionen der Seite verbinden.** Ohne sie übersetzt die Aufgabe nicht: `schicke` nimmt
+zwei Argumente, `beiBestaetigen` gibt eines, und `beiErneutSenden` gibt keines.
+
+```tsx
+  function beiBestaetigen(bargeldZurueck: boolean) {
+    // Die Null-Pruefung traegt der Wrapper: `vorgang` ist Stornovorgang|null,
+    // `schicke` verlangt ihn nicht-null. Danach ist er verengt.
+    if (vorgang === null || versuch.status === 'laeuft') return
+    schicke(bargeldZurueck, vorgang)
+  }
+
+  // WOHER `bargeldZurueck` BEIM ZWEITEN VERSUCH KOMMT: aus dem Versuch selbst.
+  // Nur `ohneAntwort` traegt ihn (src/bons/typen.ts:71), und genau aus diesem
+  // Zustand heraus zeigt der Dialog den Knopf „Storno erneut senden"
+  // (Stornodialog.tsx:78-88). Die frueh zurueckkehrende Wache verengt
+  // `versuch` auf diese Variante — anders waere das Feld gar nicht lesbar.
+  function beiErneutSenden() {
+    if (vorgang === null || versuch.status !== 'ohneAntwort') return
+    // DIESELBE KENNUNG: `vorgang.gegenbonId` steht seit `oeffne` fest und
+    // wird hier NICHT neu gezogen. Daran haengt UI-Fall 58 und die
+    // Doppelbuchungssperre der Datenbank.
+    schicke(versuch.bargeldZurueck, vorgang)
+  }
+```
+
+Die Wache `versuch.status === 'laeuft'` in `beiBestaetigen` bekommt **keinen** eigenen Fall:
+Der Ja-Knopf des Dialogs fängt den zweiten Tipp schon selbst ab (`Stornodialog.tsx:96-99`),
+und **dort** wird er gemessen — UI-Fall 26a mit Mutation (i) der Aufgabe 6. Sie steht hier
+aus demselben Grund wie die Wache in `oeffne`: Verteidigung in der Tiefe.
+
+**Das JSX.** Zwei Zeilen an `<Bonliste />` werden ersetzt, ein Baustein kommt dazu — als
+**letztes Kind** des äusseren `div`, dort, wo `Kategorien.tsx:509` seinen `Dialog` hat:
+
+```tsx
+        <Bonliste
+          zeilen={zeilen}
+          gegenbons={gegenbons}
+          suche={suche}
+          laedtNach={zustand.laedtNach}
+          gesperrt={versuch.status === 'laeuft'}   // war: false  (UI-Fall 51)
+          darfStornieren={darfStornieren}
+          beiStorno={oeffne}                       // war: () => {}  (UI-Fall 47)
+        />
+
+      …
+
+      <Stornodialog
+        vorgang={vorgang}
+        versuch={versuch}
+        beiBestaetigen={beiBestaetigen}
+        beiErneutSenden={beiErneutSenden}
+        beiSchliessen={beiSchliessen}
+      />
+```
+
+`<Stornodialog>` steht **ohne** eigene Bedingung im Baum: Er gibt bei `vorgang === null`
+selbst `null` zurück (`src/bons/Stornodialog.tsx:49`). Ein `{vorgang !== null && …}` davor
+wäre dieselbe Prüfung ein zweites Mal, an einer Stelle, die von der ersten nichts weiss.
+
 - [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **10 grün.**
 
 - [ ] **Schritt 5: Mutationen messen.**
 
 | # | Mutation | erwartet rot |
 | --- | --- | --- |
-| a | `meldungRef.current?.focus()` entfernen | UI-Fall 54 |
+| a | den **Fokuseffekt** entfernen (`useEffect(… meldungRef.current?.focus() …)`) | UI-Fall 54 |
 | b | `crypto.randomUUID()` in `schicke` statt in `oeffne` ziehen | UI-Fall 48 |
-| d | `AbortSignal.timeout(ZEITGRENZE_MS)` → `AbortSignal.timeout(1)` | UI-Fall 50 |
+| d | `export const ZEITGRENZE_MS = 15_000` → `= 1` | UI-Fall 50 |
 | e | `geraetezeitJetzt()` → `new Date().toISOString()` | UI-Fall 49 **und** die Hausregel-Grep der Abnahme |
 | f | `setVorgang(null)` im Erfolgszweig entfernen | UI-Fall 52 |
-| g | `zustand.neuLaden()` entfernen | UI-Fall 53 |
+| g | `zustand.neuLaden()` **im Erfolgszweig** entfernen (nicht das in `wechsle`) | UI-Fall 53 |
 | h | die Kennungsprüfung in der Wache entfernen | (UI-Fall 63 der Aufgabe 9 — hier notieren, nicht messen) |
 
 Sechs Mutationen messen, die siebte in Aufgabe 9.
@@ -3374,6 +3744,12 @@ Beide Namen gibt es schon: `schicke` ruft `verarbeiteFehler` bereits in Aufgabe 
 vorläufig an (dort Schritt 3); **diese** Aufgabe baut sie aus. Ein Bezeichner, den eine
 Aufgabe ruft und keine deklariert, ist genau der Fehler, den R197 verhindert.
 
+**Die Umbenennung zieht den Prop-Wert mit.** Im JSX der Aufgabe 8 steht
+`beiSchliessen={beiSchliessen}`; daraus wird `beiSchliessen={schliesse}` — der **Prop-Name**
+gehört `Stornodialog` und bleibt, der **Wert** ist die Funktion der Seite und wandert. Wer
+nur die Funktion umbenennt, bricht mit „Cannot find name"; wer nur die alte stehen lässt,
+bricht unter `noUnusedLocals`. Beides scheitert an der Abnahme dieser Aufgabe.
+
 ### Schritte
 
 - [ ] **Schritt 1: Die scheiternden Fälle schreiben** — **fünfzehn Fälle (UI-Fall 57 bis
@@ -3384,7 +3760,7 @@ Aufgabe ruft und keine deklariert, ist genau der Fehler, den R197 verhindert.
 | 57 | Zeitgrenze → `ohneAntwort`, Dialog bleibt offen, Kasten darin |
 | 58 | … „Storno erneut senden" schickt **dieselbe** Kennung |
 | 59 | SK017 nimmt denselben Weg wie die Zeitgrenze |
-| 60 | SK018 → Dialog zu, `seitenmeldung` `ueberholt` mit dem Serversatz, Liste lädt nach |
+| 60 | SK018 → Dialog zu, `seitenmeldung` `ueberholt` mit dem Serversatz, Liste lädt nach — **und die Meldung steht noch, wenn die Liste angekommen ist** |
 | 61 | SK019 nimmt denselben Weg |
 | 62 | SK030 → `abgelehnt`, Dialog **bleibt offen**, Serversatz unverändert |
 | 63 | Eine Antwort mit **fremder** Kennung wird verworfen |
@@ -3395,10 +3771,24 @@ Aufgabe ruft und keine deklariert, ist genau der Fehler, den R197 verhindert.
 | 68 | Schliessen aus `laeuft` setzt `seitenmeldung` `abgebrochen` und Versuch auf `ruht` |
 | 69 | Schliessen aus `ohneAntwort` ebenso |
 | 70 | Ein neuer Vorgang lässt die `seitenmeldung` fallen |
-| 71 | Ein erfolgreicher Leseweg lässt die `seitenmeldung` fallen |
+| 71 | Ein **neuer Leseweg** („Suchen", „Alle zeigen") lässt die `seitenmeldung` fallen |
 
 UI-Fall 65 ist die Auffangzeile: Ohne ihn bliebe der Versuch bei einem unbenannten Code in
 `laeuft` stehen — genau das stille Scheitern, das CLAUDE.md verbietet.
+
+**UI-Fall 60 und 71 sind ein Paar, und die Reihenfolge zwischen ihnen ist der eigentliche
+Gegenstand** (Ruling R216). Der Fall hiess bis zu dieser Runde „ein **erfolgreicher** Leseweg
+lässt die Meldung fallen" und hatte im ganzen Plan keinen Code, der ihn erfüllte:
+`setSeitenmeldung(null)` wurde genau einmal gerufen, in `oeffne`. Die naheliegende Reparatur
+— die Löschung an die Anpassung beim Durchlaufwechsel zu hängen — hätte UI-Fall 60 mitgenommen:
+Der SK018-Zweig darunter ruft selbst `zustand.neuLaden()`, dessen Ankunft hebt `durchlaeufe`
+an, und die Meldung wäre weg, bevor jemand sie liest. Die Löschung sitzt deshalb in
+`wechsle` (Aufgabe 7, Schritt 3) und meint eine **Handlung**, keine Ankunft. Aufgebaut wird
+UI-Fall 71 über UI-Fall 68: schliessen aus `laeuft` (die Meldung `abgebrochen` steht), dann
+eine Bonnummer tippen und „Suchen" — die Meldung ist fort. „Suchen" und nicht „Alle zeigen":
+Der zweite Knopf erscheint erst bei aktiver Suche (Aufgabe 7, Schritt 3), der erste steht
+immer da. Der Fall ist damit **umformuliert und nicht hinzugefügt**; die Fallzahl bleibt bei
+fünfzehn.
 
 - [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **15 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
   und „no tests" (R200); dann trägt die Zahl aus Schritt 4 den Beleg. In den
@@ -3428,6 +3818,9 @@ function verarbeiteFehler(kennung: string, bargeldZurueck: boolean, fehler: unkn
     setVorgang(null)
     setVersuch({ status: 'ruht' })
     setSeitenmeldung({ art: 'ueberholt', satz: app.message })
+    // DIE MELDUNG UEBERLEBT DIESES NACHLADEN (Ruling R216). Sie faellt erst
+    // bei der naechsten Handlung — ein Loeschen an der Ankunft naehme sie dem
+    // Verwalter nach einem Anstrich wieder weg. UI-Fall 60 misst genau das.
     zustand.neuLaden()
     return
   }
@@ -3468,8 +3861,16 @@ wie SK001 — die Sitzung ist das Problem, nicht die Liste.
 | g | `setSeitenmeldung(null)` in `oeffne` entfernen | UI-Fall 70 |
 | h | `app.code === 'SK017'` entfernen | UI-Fall 59 |
 | i | in `ohneAntwort` eine neue Kennung ziehen | UI-Fall 58 |
+| j | `setSeitenmeldung(null)` in `wechsle` entfernen | UI-Fall 71 |
 
-Neun Mutationen, neun rote Läufe.
+Zehn Mutationen, zehn rote Läufe. Zwei davon greifen in Code **anderer Aufgaben** — (i) in
+`beiErneutSenden` (Aufgabe 8), (j) in `wechsle` (Aufgabe 7). Das ist richtig so: Gemessen
+wird dort, wo die Zusicherung steht, und beide Zeilen sind erst mit den Meldungen dieser
+Aufgabe beobachtbar. (i) schreibt die Zeile `schicke(versuch.bargeldZurueck, vorgang)` in
+`beiErneutSenden` zu
+`schicke(versuch.bargeldZurueck, { ...vorgang, gegenbonId: crypto.randomUUID() })` um — der
+Beleg dafür, dass der zweite Versuch **dieselbe** Kennung schickt und die Datenbank ihn als
+denselben erkennt.
 
 - [ ] **Schritt 6: Der volle Lauf.**
 
@@ -3497,7 +3898,7 @@ git add src/pages/verwaltung/Bons.dom.test.tsx src/pages/verwaltung/Bons.tsx
 git commit -m "feat(bons): carry every way a storno can end, and never fall silent"
 ```
 
-**Abnahme:** **15 grün** (vorher 15 rot), neun Mutationen mit roter Zahl, voller Lauf grün
+**Abnahme:** **15 grün** (vorher 15 rot), zehn Mutationen mit roter Zahl, voller Lauf grün
 mit genannter Fallzahl und Dateizahl, `grep -c '\.message' src/pages/verwaltung/Bons.tsx`
 &gt; 0, und der Nachweis, dass **nie über den Anzeigesatz verzweigt wird** (R164):
 
@@ -3991,6 +4392,34 @@ bleiben.
 | C1 | 5, Schritt 5 (f) | Mutation (f) („`if (gesperrt) return` entfernen") zeigte auf UI-Fall 14. Der prüft ausschliesslich, dass `gesperrt` ein `aria-busy` und **kein** `disabled` setzt; das Entfernen der Klickwache ändert an beiden Attributen nichts — die Mutation blieb grün, und die Wache war von keinem Fall gedeckt. | Neuer **UI-Fall 14a**: „Ein Tipp auf den Zeilenknopf ruft `beiStorno` **nicht**, solange `gesperrt` gesetzt ist", wörtlich vorgeschrieben samt Aufbau (offene Zeile, `darfStornieren`) und Vorbild `src/kasse/Bonbereich.dom.test.tsx:100-119`. (f) zeigt darauf. Neues **R213**: Wo ein Knopf gesperrt ohne `disabled` ist, bekommt die Wache im Handler ihren eigenen Fall — `aria-busy` ist eine Meldung, keine Sperre. Aufgabe 5 hat **18** Fälle. |
 | C2 | 5, UI-Fall 16 + (l) | Mutation (l) („`beiStorno(zeile)` → `beiStorno(zeilen[0])`") trifft nur bei mehr als einer offenen Zeile; die Fallbeschreibung legte eine einzige nahe, und dann ist `zeilen[0]` genau diese Zeile — die Mutation die Identität. Nebenbei war sie die einzige des Plans, die `tsc` unter `noUncheckedIndexedAccess` ablehnt. | UI-Fall 16 rendert **zwei** offene Zeilen und tippt die **zweite** an; die Mutation steht als `beiStorno(zeilen[0] as Bonzeile)`. Neues **R214** trägt beide Gründe, den zweiten mit `tsconfig.app.json:31`. |
 | C3 | 6 und 8 | Aufgabe 6 hatte dieselbe Lücke wie Aufgabe 5: UI-Fall 26 liest nur die zwei Attribute, und die **vier** `if (laeuft) return` des Dialogs waren von keiner Mutation gedeckt. Aufgabe 8 mutierte dieselbe Wache am falschen Ort — ihre (c) nahm die Wache in `oeffne` heraus und erwartete UI-Fall 56 rot — einen zweiten Tipp auf „Ja", den der Dialog abfängt und nicht `oeffne`. | Aufgabe 6 bekommt **UI-Fall 26a** — ein Tipp auf den Ja-Knopf in `laeuft` ruft `beiBestaetigen` nicht ein zweites Mal — und die neunte Mutation (i), ausdrücklich auf die Wache **am Ja-Knopf** beschränkt; Aufgabe 6 hat **15** Fälle. In Aufgabe 8 ist (c) ersatzlos gestrichen — **sechs** gemessene Mutationen —, der Buchstabe bleibt frei, und ein Absatz sagt, warum die Wache in `oeffne` trotzdem richtig ist (Verteidigung in der Tiefe gegen den Close-Watcher) und keinen eigenen Fall bekommt. |
+
+### Vierte Runde: die Aufgaben 7 bis 9 gegen den Oberflächen-Planreview
+
+Vor der vierten Welle ist der Rest desselben Berichts nachgezogen worden
+(`.superpowers/sdd/2026-09-08-etappe-6-storno/planreview-ui.md`) — die Hälfte, die die
+Aufgaben 7 bis 9 betrifft und deshalb bis hierher gewartet hat. Anders als die dritte Runde
+lief diese gegen **gebauten Code**: `Bonliste`, `Stornodialog`, `typen.ts`, `saetze.ts`,
+`src/data/bon.ts` und das Gerüst `Bons.tsx` liegen auf der Platte, und jeder Bezeichner der
+neuen Vorschriften ist gegen sie geprüft. Zwei Befunde waren blockierend, und der schwerere
+war eine Lücke, keine Falschheit: **Der Plan verdrahtete die beiden Bausteine nirgends** —
+kein `<Bonliste`, kein `<Stornodialog` im ganzen Text. Neu sind **R215** bis **R218**. Die
+Zahlen bleiben, wo sie standen: **856** Fälle, **48** Dateien, **814** pgTAP. Zwei
+Mutationszahlen sind gewachsen (Aufgabe 7: **elf** statt zehn, Aufgabe 9: **zehn** statt
+neun), und **zwei Fälle sind umformuliert** — UI-Fall 71 und UI-Fall 46a, dazu UI-Fall 60
+verschärft; alles ausdrücklich vermerkt und keine stille Änderung.
+
+| # | Aufgabe | Was falsch war | Was jetzt dasteht |
+| --- | --- | --- | --- |
+| D1 | 7, 8, 9 | **Blockierend.** Kein `<Bonliste` und kein `<Stornodialog` im Plantext, also keine Brücke zwischen den Prop-Signaturen und den Funktionen der Seite: `beiBestaetigen: (b: boolean) => void` kann `schicke(bargeldZurueck, aktuellerVorgang)` nicht aufnehmen (TypeScript erlaubt weniger Parameter, nie mehr), `beiErneutSenden: () => void` hatte keine Quelle für `bargeldZurueck`, und `suche`/`gesperrt`/`beiStorno` waren nirgends vorgeschrieben. Acht UI-Fälle und vier Mutationen sassen auf Code, den niemand schrieb. | Aufgabe 7 schreibt das ganze `return` wörtlich vor — Suchreihe, beide Live-Regionen, `<Bonliste>` mit `suche` aus dem Leseweg und **zwei Platzhaltern samt Nachfolger im Kommentar**, „Weitere laden" an `haengtAn`. Aufgabe 8 schreibt `beiBestaetigen` und `beiErneutSenden` wörtlich vor (`bargeldZurueck` kommt aus dem Versuch `ohneAntwort`, die Kennung bleibt `vorgang.gegenbonId`), ersetzt die zwei Platzhalter und hängt `<Stornodialog>` als letztes Kind ein. Aufgabe 9 sagt, dass die Umbenennung `beiSchliessen` → `schliesse` den **Prop-Wert** mitzieht. |
+| D2 | 8, Schritt 3 | **Blockierend.** `meldungRef.current?.focus()` stand im Rumpf von `verarbeiteAntwort` und lief damit im Mikrotask **vor** dem Commit; das Cleanup des `Dialog` (`:164-178`) gibt den Fokus danach an den auslösenden Knopf zurück, und den nimmt die Nachladung aus dem Baum. UI-Fall 54 wäre **auch mit dem Anker** rot geworden. | Neues **R217**: Der Anker ist ein **Effekt** (`useEffect(… , [versuch])`), weil React alle Cleanups vor allen Create-Funktionen ausführt. Form und Begründung wie `src/pages/Kasse.tsx:292-303`. Mutation 8(a) meint jetzt den Effekt; `useEffect` steht im *Consumes*. |
+| D3 | 8, UI-Fall 50 + (d) | Ein `AbortSignal` trägt seine Zeitgrenze **nicht als lesbare Eigenschaft**, und `ZEITGRENZE_MS` stand ohne `export` — der Fall war nicht zusicherbar, die Mutation nicht messbar. | Neues **R218**: `export const ZEITGRENZE_MS = 15_000`, Test importiert sie, UI-Fall 50 prüft `instanceof AbortSignal` und `aborted === false` plus `expect(ZEITGRENZE_MS).toBe(15_000)` — die Hausform aus `Kasse.dom.test.tsx:453-455`. Mutation (d) ist „`= 15_000` → `= 1`". Der Abnahme-Grep bleibt. |
+| D4 | 7, R186 + (a) | Die **Schlussfolgerung** (`[client]`) stimmte, die **Begründung** nicht: `useAsync` behält die Liste laut eigenem Kopfkommentar auch bei einem Wechsel der Abhängigkeiten (`:29-40`). Mutation (a) (`[client]` → `[client, leseweg]`) änderte damit kein beobachtbares Verhalten. | Die Kostenzeile nennt die zwei wahren Gründe: `useAsync.ts:36-40` verweigert dem ersten Aufrufer mit echter Abhängigkeit ausdrücklich das stillschweigende Erben, und mit dem Leseweg in der Liste wäre derselbe Klick zweimal angemeldet. Mutation (a) ist jetzt „`zustand.neuLaden()` aus `wechsle` entfernen" → UI-Fall 41. |
+| D5 | 7, Schritt 3 | Das Suchfeld-Vorbild `Kacheln.tsx:174-195` zeigt ein **rohes** `<input type="search">`; wer es wörtlich übernimmt, bekommt ein Feld ohne `pruefe`, `fehler` und `onFehler` — UI-Fall 46a fiele um. | Die Vorbildtabelle trennt **Reihe** (`Kacheln.tsx:184-196`) und **Feld** (`Kategorien.tsx:552-559`, alle sechs Pflicht-Props), das `Ganzzahlfeld` steht wörtlich im vorgeschriebenen JSX, und die Zeile „Überschrift + Aktion" (`Kategorien.tsx:358-366`) ist dazugekommen. |
+| D6 | 7, *Consumes* | `BONS_JE_SEITE` stand im Block, wird im vorgeschriebenen Code aber nie benutzt — unter `noUnusedLocals` ein TS6133, bei einer Abnahme, die `typecheck` ohne Ausgabe verlangt. Umgekehrt fehlten `ReactNode`, `ReactElement`, `useState`, `useRef` und `Kassenclient`, obwohl der Code sie nennt. | `BONS_JE_SEITE` ist gestrichen, ebenso `Bonzeile` und `Gegenbonhinweis` (beide werden hergeleitet, nie annotiert; `Bonzeile` kommt in Aufgabe 8 dazu). Die fünf fehlenden stehen mit ihrer Herkunft im Block — `ReactNode` ist die Zutat, ohne die R197s zwei reparierte Zeilen wieder scheitern. |
+| D7 | 9, UI-Fall 71 (+ 60) | UI-Fall 71 („Ein **erfolgreicher** Leseweg lässt die `seitenmeldung` fallen") hatte **keinen Code, der ihn erfüllt**: `setSeitenmeldung(null)` wurde im ganzen Plan genau einmal gerufen. Die vom Bericht vorgeschlagene Reparatur — Löschung an der Anpassung beim Durchlaufwechsel — hätte **UI-Fall 60 mitgenommen**: Der SK018-Zweig ruft selbst `neuLaden()`, dessen Ankunft hebt `durchlaeufe` an, und die `ueberholt`-Meldung stünde einen Anstrich lang. | Neues **R216**: Die Meldung fällt bei einer **Handlung** (`oeffne`, `wechsle`), nie bei einer **Ankunft**. `setSeitenmeldung(null)` steht in `wechsle`; UI-Fall 71 heisst jetzt „ein **neuer** Leseweg", UI-Fall 60 verlangt zusätzlich, dass die Meldung **nach** der Ankunft der Liste noch steht. Neue Mutation 9(j) — **zehn** statt neun. Die Fallzahl bleibt 15. |
+| D8 | 7, Schritt 1 + 5 (c)/(g) | Zwei Mutationen der Aufgabe 7 waren inert und aus der dritten Runde übrig geblieben (der Bericht hatte sie als 4b/4c geführt, geschlossen wurden dort nur die Aufgabe-5- und -6-Hälften): (c) `seiten.length` → `1` ist beim ersten „Weitere laden" die Identität, (g) `.at(-1)` → `.at(0)` ist bei einer Seite dasselbe Element. | (c) ist `ladeBonseite(client, 0)`, (g) ist `const weitereMoeglich = true` → UI-Fall 37. Dazu die fehlende Bedingung in Schritt 1: **Die Attrappe antwortet auf ihr zweites Argument** — ohne unterscheidbare Seiten misst UI-Fall 38 nichts und (c) wäre ein zweites Mal inert. |
+| D9 | 7, Schritt 1 | `getByRole('alert')` ist auf dieser Seite mehrdeutig: die dauerhafte Region **und** der Prüfsatz des `Ganzzahlfeld` (`:116-123`). Die Hausform für Feldsätze wirft hier. | Neues **R215**: Live-Regionen über `aria-label`, Feldsätze über ihren Text. Dazu die zwei anderen Fallen desselben Schritts (Attrappe je Seite, `fireEvent.change` liefert auf `Ganzzahlfeld` den rohen Text) und in Aufgabe 8 vier weitere (Spion vor dem Rendern, Fokusrückgabe auf `document.activeElement`, `neuLaden` wird vorgemerkt, jsdom braucht keinen Polyfill). |
+| D10 | 7, UI-Fall 46a + (k) | Die Verdrahtung aus D1 brachte mit `sucheStarten` einen **zweiten** Weg zum Prüfsatz mit: Ein Tipp auf „Suchen" mit unlesbarer Eingabe geht **nicht** über `pruefe`, sondern über eine eigene Wache. Kein Fall erreichte sie, keine Mutation traf sie — genau die Lücke, die R213 für Klickwachen schliesst. | UI-Fall 46a misst **beide** Wege im selben Fall (derselbe Satz, zwei Auslöser; die Fallzahl bleibt 17), und die elfte Mutation (k) legt `setSuchfehler(SUCHFELD_PRUEFSATZ)` in `sucheStarten` auf `null`. Aufgabe 7 hat **elf** Mutationen. Dazu ein Satz am Platzhalter: `beiStorno={(zeile) => {}}` bräche an `noUnusedParameters` (`tsconfig.app.json:30`). |
 
 ---
 
