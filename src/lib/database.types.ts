@@ -1032,6 +1032,15 @@ export type Database = {
         Args: { p_kommentar: string; p_vorgang_id: string; p_zaehlungen: Json }
         Returns: Json
       }
+      bon_stornieren: {
+        Args: {
+          p_bargeld_zurueck: boolean
+          p_bon_id: string
+          p_gegenbon_id: string
+          p_storniert_am: string
+        }
+        Returns: Json
+      }
       einkaufspreise: {
         Args: never
         Returns: {
