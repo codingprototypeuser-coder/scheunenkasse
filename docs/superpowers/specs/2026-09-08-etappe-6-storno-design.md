@@ -1,7 +1,8 @@
 # Etappe 6 — Der Storno
 
-Stand: 08.09.2026 · Grundlage: `spezifikation_scheunenkasse.md` v1.0 (wird mit dieser Etappe
-v1.1), F-14 als Hauptforderung, dazu F-31, F-50, F-54, Abschnitt 7 und 7.2 · Voraussetzung:
+Stand: 08.09.2026, adversarisch gegengeprüft in sechs Brillen am 08.09.2026 · Grundlage:
+`spezifikation_scheunenkasse.md` v1.0 (wird mit dieser Etappe
+v1.1), F-14 als Hauptforderung, dazu F-31, F-50, F-53, Abschnitt 7 und 7.2 · Voraussetzung:
 Etappe 5 ist auf `main` und in prod (Merge `407f5fe`, prod 25 Migrationen, 758 Fälle in 43
 Dateien, pgTAP 778) · Zweig: `etappe-6-storno`, Basis `407f5fe`.
 
@@ -127,8 +128,11 @@ schon abwehrt.
 
 Dieser Abschnitt steht hier, weil er den Umfang der Etappe halbiert hat und weil jede
 Abweichung davon eine Migration an einer Buchungstabelle wäre. Alle Zitate aus
-`supabase/migrations/20260903030000_bon.sql` und `…070000_bestand.sql`, gelesen am
-08.09.2026.
+`supabase/migrations/20260903030000_bon.sql`, `…070000_bestand.sql` und
+`20260904020000_bestandskorrektur.sql`, gelesen am 08.09.2026. Die dritte Datei gehört
+dazu, weil Etappe 4 die Belegbedingung fallen gelassen und mit einer **vierten** Belegspalte
+neu gesetzt hat; wer nur die beiden ersten liest, kennt drei Belegspalten und die Tabelle
+hat vier.
 
 **Das Vorzeichen ist eine Tabellenbedingung, keine Wahl.**
 
@@ -140,13 +144,16 @@ constraint bon_storno_richtung
 ```
 
 Der Gegenbon trägt also eine **negative Summe**. Dazu `bon_position_menge_nicht_null`
-(`check (menge <> 0)`) und `bon_position_preis_nicht_negativ`
+(`check (menge <> 0)`) und `bon_position_einzelpreis_nicht_negativ`
 (`check (einzelpreis_cent >= 0)`): Die **Menge** kehrt das Vorzeichen um, der **Preis**
 bleibt positiv. Auf der Gegenseite verlangt `bestand_bewegung_richtung` für
-`typ = 'storno'` eine **positive** Menge, und `bestand_bewegung_beleg` verlangt dazu einen
-Bon. Welchen, entscheidet ein Index: `bestand_bewegung_je_bon_und_artikel` ist eindeutig
-über `(bon_id, artikel_id)`, und am Original hängt schon die Verkaufsbewegung — die
-Storno-Bewegung trägt deshalb zwingend den **Gegenbon** als Beleg.
+`typ = 'storno'` eine **positive** Menge, und `bestand_bewegung_beleg_passt_zum_typ` — in
+der seit `20260904020000_bestandskorrektur.sql:73` geltenden Fassung — verlangt dazu einen
+Bon **und** dass die drei übrigen Belegspalten NULL sind, `bestandskorrektur_id`
+eingeschlossen. Welchen Bon, entscheidet ein Index:
+`bestand_bewegung_je_bon_und_artikel` ist eindeutig über `(bon_id, artikel_id)`, und am
+Original hängt schon die Verkaufsbewegung — die Storno-Bewegung trägt deshalb zwingend den
+**Gegenbon** als Beleg.
 
 Daraus folgt eine Formel, die in beiden Buchungsfunktionen dieselbe ist und die der
 Umsetzer kennen muss:
@@ -250,7 +257,7 @@ storniert hat — und das ist SK018, kein Veto.
 
 ### Rückgabe
 
-Auf **allen drei** Rückgabewegen dieselben neun Schlüssel:
+Auf **allen vier** Rückgabewegen dieselben neun Schlüssel:
 
 ```
 gegenbon_id, nummer, jahr, summe_cent, preisliste_id,
@@ -261,10 +268,30 @@ nachtraeglich, storniert_bon_id, bargeld_zurueck, bereits_gebucht
 `jsonb` als JSON-Zahlen an. Der erzeugte Typ sagt zur Antwort nur `Json`; die Form wird in
 `src/data/bon.ts` von Hand geführt, wie bei `kassieren` und `bestand_korrigieren`.
 
-`bereits_gebucht: true` heisst **genau eines**: dieser Gegenbon war schon da. Dass das
-Original von einem **anderen** Vorgang storniert wurde, ist SK018 und nicht dieser Schalter.
-Die beiden Fälle sehen am Tresen gleich aus und verlangen entgegengesetzte Handlungen —
-einmal „fertig", einmal „Liste neu laden".
+**Vier und nicht drei**, anders als bei `kassieren`: Schritt 3 (schneller Idempotenzweg),
+Schritt 7 (der Zwilling hat während unserer Wartezeit an der Sperre festgeschrieben),
+Schritt 9 (`on conflict do nothing` hat nicht getragen) und der Erfolgsausgang nach
+Schritt 10. Der vierte Weg ist der, den `kassieren` nicht hat, und er ist nicht
+theoretisch: Weg 2 der Oberfläche schickt nach ausbleibender Antwort **dieselbe** Kennung
+erneut. Läuft der erste Aufruf da noch — 15 Sekunden Zeitgrenze gegen einen langsamen
+Commit —, dann sah der zweite in Schritt 3 nichts, wartet in Schritt 5 an der Sperre, und
+findet nach dem Commit des ersten in Schritt 7 einen Gegenbon, dessen Kennung die unsere
+ist.
+
+**In den Schritten 3, 7 und 9 stammen die neun Schlüssel aus der gefundenen Zeile**, nicht
+aus lokalen Variablen. In Schritt 7 ist das keine Feinheit, sondern die einzige Möglichkeit:
+Dort ist noch keine Bonnummer gezogen, und wer die Antwort wie im Erfolgsfall zusammensetzt,
+liefert `nummer` und `jahr` als `null` in einen Satz, der genau die Gegenbonnummer nennt. In
+diesem Zweig wird **keine** Nummer gezogen. `kassieren` baut seine
+`bereits_gebucht`-Antwort aus demselben Grund aus der nachgeschlagenen Zeile
+(`20260903100000_rpc_kassieren.sql:371-378`).
+
+`bereits_gebucht: true` heisst **genau eines**: dieser Gegenbon war schon da, **und er
+gehört zu diesem Original**. Der Nachsatz ist kein Beiwerk — er ist eine Prüfung, und ohne
+sie ist die Zusage falsch. Dazu unten Schritt 3. Dass das Original von einem **anderen**
+Vorgang storniert wurde, ist SK018 und nicht dieser Schalter. Die beiden Fälle sehen am
+Tresen gleich aus und verlangen entgegengesetzte Handlungen — einmal „fertig", einmal
+„Liste neu laden".
 
 ### Was der Gegenbon erbt und was er neu bekommt
 
@@ -285,6 +312,13 @@ Die Positionen sind gespiegelt: `menge` kehrt das Vorzeichen um, `einzelpreis_ce
 `einstandspreis_cent` bleiben unverändert (F-62 — der eingefrorene Einstandspreis ist der
 Rohstoff des Rohertrags und muss sich in der Gegenbuchung genauso aufheben wie der Umsatz).
 
+**Die Bestandsbewegung trägt `nutzer_id = v_profil_id`**, also den Stornierenden, aus
+demselben Grund wie der Gegenbon: F-31 macht diese Spalte zu der Angabe, über die sich
+später zuordnen lässt, wer eine Bestandsänderung veranlasst hat. Die Alternative — die
+`nutzer_id` des Originals — steht nach Schritt 5 zur Hand und wäre still falsch: Der Insert
+scheiterte nicht, der falsche Name stünde im Bestandsprotokoll. `kassieren` schreibt an
+derselben Stelle `v_profil_id` (`rpc_kassieren.sql:409-410`).
+
 **Ein Storno wirkt nicht auf einen abgeschlossenen Kassenabschluss.** Fällt `kassiert_am` des
 Originals in einen bereits abgeschlossenen Zeitraum, bleibt dieser Abschluss unberührt
 (F-53) — der Gegenbon bucht in die **laufende** Periode. Das ist dieselbe Haltung wie bei
@@ -299,20 +333,68 @@ nicht.
    `p_bargeld_zurueck`). Ohne diese Prüfung erreicht ein NULL den Insert und kommt als 23502
    bzw. 23514 mit englischem Text am Tresen an; `on conflict do nothing` fängt es nicht,
    weil Postgres die NOT-NULL-Bedingung vor dem Konfliktpfad prüft
-3. **Schneller Idempotenzweg** — existiert ein Bon mit `id = p_gegenbon_id`, Antwort mit
-   `bereits_gebucht: true`, **ohne** weitere Prüfung und **ohne** eine Bonnummer zu ziehen
-4. **SK030** — Gerätezeit
+3. **Schneller Idempotenzweg, gegen den Gegenstand geprüft.** Existiert ein Bon mit
+   `id = p_gegenbon_id`? Wenn ja, **und** trägt er `storniert_bon_id = p_bon_id`: Antwort
+   aus dieser Zeile mit `bereits_gebucht: true`, ohne weitere Prüfung und ohne eine
+   Bonnummer zu ziehen. Wenn ja, aber er trägt es nicht — **SK014** mit einem eigenen Satz
+4. **SK030** — der Stornozeitpunkt, dreiteilig: fehlt, zu weit voraus, zu weit zurück
 5. **Sperre auf das Original**: `select … from public.bon where id = p_bon_id for update`.
    Nicht gefunden → **SK019**
 6. **SK019** — das Original trägt selbst ein `storniert_bon_id`, ist also ein Gegenbon
-7. Existiert bereits ein Gegenbon zu diesem Original: ist es **unserer**, Antwort mit
-   `bereits_gebucht: true`; sonst **SK018**
-8. Bonnummer ziehen (`private.naechste_bonnummer`)
+7. Existiert bereits ein Gegenbon zu diesem Original: trägt er `id = p_gegenbon_id`, Antwort
+   **aus dieser Zeile** mit `bereits_gebucht: true`; sonst **SK018**
+8. Bonnummer ziehen (`private.naechste_bonnummer(private.bon_jahr(p_storniert_am))`)
 9. **Sicherer Idempotenzweg**: `insert … on conflict (id) do nothing`, `row_count` prüfen;
-   bei 0 den Bon nachschlagen, gefunden → `bereits_gebucht: true`, nicht gefunden →
-   **SK017**
+   bei 0 den Bon nachschlagen. Gefunden **und** mit `storniert_bon_id = p_bon_id` → Antwort
+   aus dieser Zeile mit `bereits_gebucht: true`; gefunden, aber ohne diesen Verweis →
+   **SK014**, derselbe Ast wie in Schritt 3; nicht gefunden → **SK017**
 10. Positionen und Bestandsbewegungen in einer Schleife über die Positionen des Originals,
     `order by artikel_id`
+
+### Warum die Kennung allein nicht reicht
+
+`kassieren` prüft in seinem schnellen Weg ausdrücklich nichts weiter, und der Kopfkommentar
+begründet das: Die Kennung benennt denselben Gegenstand, über den entschieden wird. **Hier
+ist das nicht so.** `bon_stornieren` bekommt **zwei** Kennungen, und `p_bon_id` ist eine aus
+der Liste **gelesene**, also mit Sicherheit vorhandene Zeile. Ein `p_gegenbon_id`, das
+versehentlich `p_bon_id` trägt — ein vertauschtes Argument, ein `useRef`, das beim Öffnen
+für den nächsten Bon nicht neu gezogen wurde —, findet damit **garantiert** einen Treffer.
+
+Ohne die Zusatzprüfung antwortete die Funktion darauf mit `bereits_gebucht: true` und den
+Werten des Originals: `summe_cent` positiv, `storniert_bon_id: null`, `bargeld_zurueck:
+null` — drei Werte, die dem Rückgabevertrag widersprechen. Am Tresen erschiene Weg 5 der
+Oberfläche mit dem Satz „Bon 47 storniert. Der Gegenbon hat die Nummer …" über einem Bon,
+der nicht storniert wurde und dessen Bestand sich nicht bewegt hat. Die Bedingung
+`bon_kein_selbststorno`, die genau diese Verwechslung vorhergesehen hat, wird nie erreicht,
+weil auf diesem Weg gar kein Insert stattfindet.
+
+Der Code ist **SK014 und nicht SK019**: Eine Kennung, die nicht zu ihrem Ziel gehört, ist
+ein Programmfehler und kein überholter Zustand. SK019 wiese den Client an, die Liste neu zu
+laden, und das behöbe nichts — die falsche Kennung läge danach unverändert im Zustand der
+Seite. Der Satz lautet deshalb: „Die Kennung dieses Stornos gehört zu einem anderen Vorgang.
+Bitte die Seite neu laden."
+
+**Die Prüfung steht an beiden Stellen**, in Schritt 3 und im Nachschlag von Schritt 9. Ein
+Umsetzer, der sie nur an einer baut, lässt genau den nebenläufigen Fall offen.
+
+### Der Stornozeitpunkt, dreiteilig
+
+`p_storniert_am` ist die vierte Pflichtangabe, und SK014 deckt sie **nicht** ab. Der NULL-Ast
+braucht eine eigene Anweisung, weil er sonst durch jede Prüfung fällt: Beide Fenstervergleiche
+ergeben mit NULL selbst NULL und lösen nicht aus, `private.bon_jahr(NULL)` ist nicht `strict`
+und liefert NULL, und der erste harte Halt ist erst
+`private.naechste_bonnummer(NULL)` — ein `insert` in `private.bon_nummer_zaehler`, dessen
+Spalte `jahr` Primärschlüssel und damit `not null` ist. Heraus käme ein englisches 23502,
+entgegen der Zusage aus Abschnitt 7.2. `kassieren` hat den Ast wörtlich, und 7.3 macht daraus
+eine Regel („Ein fehlender Zeitpunkt ist SK030") — geerbt wird sie nicht, weil dieser Entwurf
+einen **neuen** Abschnitt 7.4 anlegt. Also:
+
+```sql
+if p_storniert_am is null then
+  raise exception 'Der Stornozeitpunkt fehlt. Bitte die Uhrzeit des Geräts prüfen.'
+    using errcode = 'SK030';
+end if;
+```
 
 ### Warum eine Sperre und kein Ausnahmeblock
 
@@ -336,11 +418,34 @@ Anweisung einen frischen Schnappschuss, der Zweite kommt erst dran, wenn der Ers
 festgeschrieben hat, und liest in Schritt 7 die Wahrheit. Dieselbe Bauform benutzt
 `artikel_loeschen`, das die Artikelzeile mit `for update` **vor** der Prüfung sperrt.
 
-**Die Sperrenreihenfolge bleibt unverletzt.** `bon_stornieren` nimmt: Original-Bon →
-Artikel → Bestandszeile. `kassieren` nimmt: (neuer Bon, kein Wettbewerb) → Artikel →
-Bestandszeile. Es gibt keine Überkreuzung, weil `kassieren` nie einen bestehenden Bon
-anfasst. Die Artikelreihenfolge sichert dieselbe Schleife über `order by artikel_id`, aus
-demselben Grund wie dort: Bei einem Mehrzeilen-Insert mit `order by` ist die Reihenfolge, in
+**Die Sperrenreihenfolge bleibt unverletzt** — und die Bilanz muss vollständig sein, sonst
+ist sie kein Beweis, sondern eine Behauptung. Vier Glieder, nicht drei:
+
+| Funktion | Sperren, in dieser Folge |
+| --- | --- |
+| `kassieren` | **Bonnummernzähler** → Artikel → Bestandszeile |
+| `bon_stornieren` | **Original-Bon** → **Bonnummernzähler** → Artikel → Bestandszeile |
+
+Das erste Glied bei `kassieren` fehlte in der ersten Fassung dieses Entwurfs, und es ist
+ausgerechnet das, um das herum die Verklemmungsvorbeugung dieses Projekts gebaut ist:
+`20260903030000_bon.sql:152-154` schreibt in Grossbuchstaben „WICHTIG fuer die
+Sperrreihenfolge in kassieren: Diese Zeile wird als ERSTES gesperrt, vor allen Artikeln",
+und `rpc_kassieren.sql:322-331` überschreibt seinen Schritt 9 mit „Die Bonnummer ziehen —
+die ERSTE Sperre, vor allen Artikeln".
+
+Es gibt trotzdem keine Überkreuzung: `kassieren` sperrt **nie** eine bestehende Bonzeile,
+und der Zähler liegt in beiden Funktionen vor den Artikeln. Ein Zyklus mit
+`artikel_loeschen` oder `bestand_korrigieren` entsteht ebenso wenig, weil beide bei der
+Artikelzeile beginnen.
+
+**Schritt 8 steht zwingend nach Schritt 5, und das ist keine Geschmacksfrage.** Zöge man die
+Nummer vorher, hielte die Funktion die **global** serialisierende Zählerzeile über die ganze
+Wartezeit an einer umkämpften Bonzeile — jede laufende Buchung an jedem Gerät stünde hinter
+einem Storno an, der auf einen anderen Storno wartet. Verklemmen würde nichts; stehen bliebe
+der Tresen.
+
+Die Artikelreihenfolge sichert dieselbe Schleife über `order by artikel_id`, aus demselben
+Grund wie in `kassieren`: Bei einem Mehrzeilen-Insert mit `order by` ist die Reihenfolge, in
 der die Zeilentrigger feuern, Konvention und keine Zusage.
 
 ### Was die Funktion nicht kennt
@@ -372,7 +477,7 @@ dieser Satz steht hier, damit niemand die fehlende Prüfung für ein Versehen h�
 
 ## Zusicherungen, die pgTAP trägt
 
-Neue Datei `supabase/tests/110_rpc_bon_stornieren.sql`. Grundlinie vor der Etappe: **778**
+Neue Datei `supabase/tests/160_rpc_bon_stornieren.sql`. Grundlinie vor der Etappe: **778**
 Zusicherungen. Was die neue Datei zusichern muss:
 
 - **Der Guard**, beide Stufen: kein Profil → SK001; Rolle `benutzer` → SK002; Rolle
@@ -382,14 +487,20 @@ Zusicherungen. Was die neue Datei zusichern muss:
   demselben `preisliste_id` und `zahlart` wie das Original, `nutzer_id` des Aufrufers, und
   einer Nummer aus demselben Jahreszähler.
 - **Der Bestand** steht danach wieder auf seinem Wert von vor dem Verkauf, und die
-  Bestandsbewegung trägt `typ = 'storno'`, positive Menge und den **Gegenbon** als Beleg.
+  Bestandsbewegung trägt `typ = 'storno'`, positive Menge, den **Gegenbon** als Beleg und
+  die `nutzer_id` des **Stornierenden**.
 - **Die Idempotenz**: derselbe Aufruf zweimal ergibt einen Gegenbon und
   `bereits_gebucht: true`, nie einen Fehler; die Bestände bewegen sich einmal.
 - **Der Wiederholungsfall wird nicht erneut geprüft**: derselbe `p_gegenbon_id` mit einem
   anderen `p_bargeld_zurueck` liefert den bestehenden Gegenbon, unverändert.
+- **Die Kennung wird gegen ihr Ziel geprüft**: ein `p_gegenbon_id`, das einen bestehenden
+  Bon benennt, der nicht der Gegenbon zu `p_bon_id` ist, ergibt **SK014** — und zwar in
+  beiden Ästen. Der Sonderfall `p_gegenbon_id = p_bon_id` bekommt eine eigene Zusicherung,
+  weil er der wahrscheinlichste ist und ohne die Prüfung als Erfolg durchginge.
 - **SK018** bei einer zweiten Kennung gegen dasselbe Original.
 - **SK019** bei unbekanntem Bon und bei einem Gegenbon als Ziel.
-- **SK030** an beiden Enden des Fensters, **SK014** für jede der drei fehlenden Kennungen.
+- **SK030** an beiden Enden des Fensters **und bei fehlendem Zeitpunkt**, **SK014** für jede
+  der drei fehlenden Kennungen.
 - **Die Unveränderlichkeit hält**: kein `update` auf den Gegenbon, auch nicht als Eigentümer
   (SK090).
 
@@ -405,12 +516,20 @@ er als eigener Punkt.
 | --- | --- | --- |
 | SK001 | Guard | Satz zeigen, nichts nachladen — die Sitzung ist das Problem |
 | SK002 | Guard | Satz zeigen. Sollte nie erscheinen, weil die Route bewacht ist — aber eine ausgeblendete Schaltfläche belegt keine Berechtigung |
-| SK014 | Form | Satz zeigen. Programmfehler, kein Bedienfehler |
+| SK014 | Form, oder Kennung passt nicht zum Ziel | Satz zeigen. Programmfehler, kein Bedienfehler |
 | SK017 | Schnappschuss-Anomalie | wie „keine Antwort": erneut senden, **dieselbe** Kennung |
 | SK018 | fremder Gegenbon | Satz zeigen **und** die Liste nachladen |
 | SK019 | Ziel unbrauchbar | Satz zeigen **und** die Liste nachladen |
-| SK030 | Gerätezeit | Satz zeigen, nicht nachladen |
+| SK030 | Stornozeitpunkt | Satz zeigen, nicht nachladen |
 | `status 0` | Zeitgrenze, Netz | „keine Antwort": erneut senden, dieselbe Kennung |
+| **alles andere** | SK010, SK011, ein rohes 23505, 23514 oder 42501 | Ersatzsatz aus `errors.ts`, Zustand `abgelehnt`, **nie Schweigen** |
+
+Die letzte Zeile ist keine Vorsichtsformel. SK010 und SK011 kommen aus den **aufgeschobenen**
+Vollständigkeitstriggern und feuern beim Commit auch am Gegenbon; erreichbar sind sie nur
+durch einen Programmfehler in der Funktion selbst, aber erreichbar sind sie. Ohne diese Zeile
+bliebe der Versuch in `laeuft` stehen — genau das stille Scheitern, das CLAUDE.md verbietet.
+SK090 steht ausdrücklich **nicht** dabei: `bon_stornieren` schreibt nur `insert`, und der
+Unveränderlichkeitstrigger feuert auf `update`, `delete` und `truncate`.
 
 **Die Klasse entscheidet vor dem Code.** Ein Netzfehler ist kein SK-Fehler und wird über den
 Status erkannt, nicht über einen Wortlaut. Zwei neue Codes kommen in Abschnitt 7.2 der
@@ -471,10 +590,33 @@ den Verwalter vorher nach einem Jahr zu fragen, das er nicht im Kopf hat.
 ## Datenschicht
 
 ```ts
+export const BONS_JE_SEITE = 50
+
+/** Beide Abfragen zusammen. Die Karte entsteht in der Datenschicht, nicht in der Seite. */
+type Bonseite = {
+  zeilen: Bonzeile[]
+  /** Kennung des Originals -> sein Gegenbon. Aus der zweiten Abfrage. */
+  gegenbons: Map<string, Gegenbonhinweis>
+  /** Die Seite war voll — es kann eine weitere geben. */
+  weitereMoeglich: boolean
+}
+
+type Gegenbonhinweis = {
+  id: string
+  nummer: number
+  jahr: number
+  bargeldZurueck: boolean
+}
+
 ladeBonseite(client: Kassenclient, seite: number): Promise<Bonseite>
 sucheBonNachNummer(client: Kassenclient, nummer: number): Promise<Bonseite>
 storniereBon(client: Kassenclient, auftrag: Stornoauftrag, signal: AbortSignal): Promise<Stornoantwort>
 ```
+
+`seite` ist **nullbasiert**; der Versatz ist `seite * BONS_JE_SEITE`. Dass **die
+Datenschicht** die Karte baut und nicht die Seite, ist die tragende Entscheidung dieses
+Blocks: Beide Abfragen gehören zusammen, und wer sie trennt, muss das Zusammenführen beim
+Anhängen einer weiteren Seite zweimal schreiben.
 
 Der Client wird **übergeben, nie importiert**. `Kassenclient` aus `src/lib/supabase.ts:42`
 wird wiederverwendet; ein zweiter Aliastyp für denselben Typ wäre eine Unterscheidung ohne
@@ -490,14 +632,14 @@ jede Wiederholung sofort abzubrechen.
 
 | Datei | Zweck |
 | --- | --- |
-| `src/bons/typen.ts` | `Bonzeile`, `Bonposition`, `Bonseite`, `Stornoauftrag`, `Stornoantwort`, `Stornoversuch` |
+| `src/bons/typen.ts` | `Bonzeile`, `Bonposition`, `Bonseite`, `Gegenbonhinweis`, `Stornoauftrag`, `Stornoantwort`, `Stornovorgang`, `Stornoversuch`, `BONS_JE_SEITE` |
 | `src/bons/saetze.ts` | jeder Bildschirmsatz dieser Etappe an einer Stelle (R139) |
 | `src/bons/Bonliste.tsx` | die Tabelle mit `kartenliste`, Leerzustände, `aria-busy` |
 | `src/bons/Stornodialog.tsx` | der Dialog mit den zwei gleichwertigen Knöpfen |
 | `src/data/bon.ts` | die drei Funktionen oben |
 | `src/pages/verwaltung/Bons.tsx` | die Seite: Laden, Suche, Nachladen, Versuchszustand, Fehlerwege |
 | `supabase/migrations/20260908010000_rpc_bon_stornieren.sql` | die Funktion |
-| `supabase/tests/110_rpc_bon_stornieren.sql` | die Zusicherungen |
+| `supabase/tests/160_rpc_bon_stornieren.sql` | die Zusicherungen |
 
 Geändert werden: `src/App.tsx` (eine Route), `src/components/Shell.tsx` (ein
 Navigationspunkt und die Zahl im Kommentar bei `:153`),
@@ -512,27 +654,32 @@ Damit niemand rät, was hinein- und was zurückgeht:
 function Bonliste({
   zeilen,
   gegenbons,
+  suche,
   laedtNach,
+  gesperrt,
   darfStornieren,
   beiStorno,
 }: {
   zeilen: Bonzeile[]
-  /** Kennung des Originals -> sein Gegenbon. Aus der zweiten Abfrage. */
   gegenbons: Map<string, Gegenbonhinweis>
+  /** Die Nummer, nach der gesucht wurde, oder null. Entscheidet den Leerzustand. */
+  suche: number | null
   laedtNach: boolean
+  /** Ein Storno läuft: die Zeilenknöpfe tragen aria-busy und der Handler fängt ab. */
+  gesperrt: boolean
   darfStornieren: boolean
   beiStorno: (zeile: Bonzeile) => void
 }): ReactElement
 
 function Stornodialog({
-  bon,
+  vorgang,
   versuch,
   beiBestaetigen,
   beiErneutSenden,
   beiSchliessen,
 }: {
   /** null heisst: der Dialog ist zu. */
-  bon: Bonzeile | null
+  vorgang: Stornovorgang | null
   versuch: Stornoversuch
   beiBestaetigen: (bargeldZurueck: boolean) => void
   beiErneutSenden: () => void
@@ -540,19 +687,64 @@ function Stornodialog({
 }): ReactElement | null
 ```
 
-`Stornoversuch` ist der Zustandstyp der Seite:
+`suche` trägt die Nummer und nicht nur ein Kennzeichen, damit der Treffersatz sie nennen
+kann — dasselbe Muster wie `keineTrefferSatz(suche)` an der Kasse. `gesperrt` fehlte in der
+ersten Fassung, und ohne es kann der Verwalter während eines laufenden Versuchs eine zweite
+Zeile öffnen; dann trägt der Zustand eine neue Kennung, während die Antwort des ersten
+Versuchs noch unterwegs ist.
+
+### Zustand: zwei Dinge mit verschiedener Lebensdauer
 
 ```ts
+/** Der Vorgang. Entsteht beim Öffnen des Dialogs, faellt mit ihm. */
+type Stornovorgang = { bon: Bonzeile; gegenbonId: string }
+
+/** Der Versuch. Wechselt innerhalb eines Vorgangs. */
 type Stornoversuch =
   | { status: 'ruht' }
-  | { status: 'laeuft'; gegenbonId: string; bargeldZurueck: boolean }
-  | { status: 'ohneAntwort'; gegenbonId: string; bargeldZurueck: boolean; satz: string }
+  | { status: 'laeuft'; bargeldZurueck: boolean }
+  | { status: 'ohneAntwort'; bargeldZurueck: boolean; satz: string }
   | { status: 'abgelehnt'; satz: string }
+  | { status: 'erfolg'; originalNummer: number; gegenbonNummer: number }
 ```
 
-Die Kennung steht **im Zustand**, nicht im Aufruf: Sie entsteht beim Öffnen des Dialogs und
-überlebt jede Wiederholung. Genau daran hängt, dass eine verlorene Antwort keinen zweiten
-Gegenbon-Versuch erzeugt.
+**Die Kennung liegt im Vorgang, nicht im Versuch**, und das ist der Punkt: Sie entsteht mit
+`crypto.randomUUID()` beim Öffnen des Dialogs, überlebt jeden Zustandswechsel des Versuchs —
+auch `abgelehnt` → `laeuft` nach einem SK030 —, und fällt erst, wenn der Dialog schliesst.
+Trüge der Versuch sie, hätte sie in `ruht` und `abgelehnt` keinen Ort, und die Zusage „sie
+überlebt jede Wiederholung" wäre im Typ nicht ausdrückbar. Genau **eine** Stelle trägt die
+Lebensdauer.
+
+`erfolg` trägt zwei Zahlen, weil der Erfolgssatz sie beide nennt und der Vorgang — die Quelle
+der Originalnummer — mit demselben Schritt fällt, der den Satz auslöst. Die Kasse hält für
+denselben Fall ein eigenes `bestaetigung`-Feld.
+
+### Übergänge
+
+| aus | Ereignis | nach |
+| --- | --- | --- |
+| kein Vorgang | „Stornieren" in einer Zeile | Vorgang mit frischer Kennung, Versuch `ruht` |
+| `ruht` | „Ja, …" / „Nein, …" | `laeuft` |
+| `abgelehnt` | „Ja, …" / „Nein, …" | `laeuft`, **dieselbe** Kennung |
+| `ohneAntwort` | „Storno erneut senden" | `laeuft`, **dieselbe** Kennung |
+| `laeuft` | Antwort, `bereits_gebucht` egal | `erfolg`; Vorgang fällt, Liste lädt nach |
+| `laeuft` | SK018, SK019 | Vorgang fällt; Fehlerkasten der Seite, Liste lädt nach |
+| `laeuft` | SK001, SK002, SK014, SK030, alles Übrige | `abgelehnt`, Vorgang **bleibt** |
+| `laeuft` | Zeitgrenze, Netz, SK017 | `ohneAntwort`, Vorgang bleibt |
+| `ohneAntwort` | „Zurück" | Vorgang fällt, Versuch `ruht` |
+| beliebig | Antwort, während `status !== 'laeuft'` | **verworfen** |
+| beliebig | Antwort, deren Kennung nicht die des Vorgangs ist | **verworfen** |
+
+Die beiden letzten Zeilen sind die Wache aus R148 (f), und sie fehlten in der ersten
+Fassung. Ohne sie meldet die Seite den Erfolg am falschen Bon: Der Close-Watcher kann den
+Dialog auch gegen das Veto schliessen, der Verwalter öffnet eine zweite Zeile, und die
+Antwort des ersten Versuchs trifft in einen Vorgang mit anderer Kennung. **Verworfen ist
+dabei gefahrlos** — ein tatsächlich gebuchter Gegenbon meldet sich beim nächsten Versuch von
+selbst, als SK018 mit deutschem Satz.
+
+Der Handler bekommt die Kennung, mit der er losgeschickt wurde, als Abschluss mit und
+vergleicht sie gegen `vorgang?.gegenbonId`; ist der Vorgang inzwischen weg, ist die Antwort
+verworfen.
 
 ## Oberfläche
 
@@ -579,15 +771,26 @@ Dasselbe Gerüst wie `src/pages/verwaltung/Kategorien.tsx:356-509`, in dieser Re
    bei aktiver Suche zusätzlich „Alle zeigen"
 2. die beiden **dauerhaften, benannten** Live-Regionen: `role="status"` mit
    `aria-label="Bonmeldung"` und `role="alert"` mit `aria-label="Bonfehler"`, beide
-   `aria-atomic`, beide mit `empty:` im Klassennamen, damit sie leer keinen Platz kosten
-3. der Fehlerkasten für einen gescheiterten Lade- oder Stornoversuch, mit dem Knopf
-   „Liste neu laden"
+   `aria-atomic`, beide mit `empty:` im Klassennamen, damit sie leer keinen Platz kosten.
+   Die `status`-Region trägt zusätzlich `tabIndex={-1}` — sie ist der Fokusanker, siehe unten
+3. **innerhalb** der Regionen die Kästen: Erfolgsmeldung in der `status`-Region, Lade- und
+   Stornofehler in der `alert`-Region, jeder mit `dringend={false}`. Das ist keine
+   Feinheit: `Hinweis` belegt `dringend` mit `art === 'fehler'` vor und setzte sonst eine
+   **zweite** `role="alert"` neben die benannte. Dann sagt der Browser alles doppelt an, und
+   `getByRole('alert')` wird im Test mehrdeutig — genau die Falle, wegen der die Regionen
+   überhaupt Namen tragen (R148 c, Vorbild `src/pages/Kasse.tsx:749-754`)
 4. die Liste
 5. der Knopf „Weitere laden", solange die letzte Seite voll war
 6. der Storno-Dialog
 
-Das Suchfeld ist ein Ganzzahlfeld mit Haussatz (Textfeld, `inputMode="numeric"`), wie in
-Etappe 4 entschieden — kein `type="number"`.
+Das Suchfeld ist ein `Ganzzahlfeld` mit Haussatz (Textfeld, `inputMode="numeric"`), wie in
+Etappe 4 entschieden — kein `type="number"`. Es trägt die Beschriftung „Bonnummer"
+(verborgen, aber **nicht** weggelassen — sie bleibt im Baum der Barrierefreiheit und ist
+damit ein Bildschirmsatz im Sinne von R139) und einen Prüfsatz für eine Eingabe, die keine
+Zahl ist. **Ein leeres Feld ist erlaubt**: „Suchen" mit leerem Feld verhält sich wie „Alle
+zeigen" und stellt die Vollliste her. Die Zählmaske zieht diese Grenze enger (R88), die
+Artikelmaske weiter (R31); `Ganzzahlfeld.tsx:30-35` sagt ausdrücklich, dass jede Maske sie
+selbst zieht.
 
 ### Die Listenzeile
 
@@ -595,12 +798,31 @@ Eine `<table class="kartenliste">` wie in `src/pages/verwaltung/Artikel.tsx:956-
 Unterhalb von 48 rem wird jede Zeile ein Kasten und jede Zelle eine Zeile mit ihrer
 Beschriftung aus `data-label` (`src/index.css:136-218`). Sechs Spalten:
 
-**Nummer · Zeit · Summe · Artikel · Zustand · Aktion**
+**Nummer · Zeit · Summe · Artikel · Zustand · Aktionen**
 
-Die Aktionszelle trägt `data-label="Aktion"` — **die Bedeutung, nicht die Position**.
+Die Handlungszelle trägt `data-label="Aktionen"` — **die Bedeutung, nicht die Position**.
 `:last-child` wäre hier der falsche Selektor; das ist eine Lehre vom 08.09. und keine
-Vermutung. Die Summe steht ausschliesslich als `<Betrag cent={…} />`; ein Gegenbon zeigt
-damit von selbst einen negativen Betrag.
+Vermutung. Der **Plural** ist ebenfalls keine Geschmacksfrage: `src/index.css:208` und
+`:215` binden die Rechtsbündigkeit und das Unterdrücken der Beschriftung an genau diesen
+Wert, und die drei bestehenden Tabellen benutzen ihn. Mit dem Singular stünde am Handy das
+Wort „Aktion" vor dem Knopf, und kein Vitest-Fall fienge es — jsdom rechnet kein Layout.
+
+Die Summe steht ausschliesslich als `<Betrag cent={…} />`; ein Gegenbon zeigt damit von
+selbst einen negativen Betrag.
+
+**Die Zeitspalte** zeigt `formatiereZeitpunkt` aus `src/lib/datetime.ts` — Datum **und**
+Uhrzeit, nicht nur die Uhrzeit. Die Liste ist nach `kassiert_am` absteigend sortiert, läuft
+also über Mitternacht (der Tresen ist genau in diesen Stunden offen), und die Nummernsuche
+liefert ausdrücklich Treffer aus mehreren Jahren; eine blosse Uhrzeit wäre dort mehrdeutig.
+Für die Zeit gilt damit dieselbe Strenge wie für das Geld: **keine andere Zeitformatierung
+entsteht im Client.** Ein `toLocaleString()` sähe plausibel aus und stünde auf einem Gerät
+mit falscher Zeitzone still neben einer Auswertung, die Postgres in `Europe/Berlin` rechnet.
+
+**Die Artikelzelle** trägt **einen** Text, keine Liste von Elementen: die Positionen mit
+„ · " verbunden, wie das Merkmal in der Zustandsspalte. Der Grund liegt im Kartenumbruch —
+`src/index.css:174-188` macht aus jeder Zelle eine Flexzeile mit `space-between` und der
+Beschriftung als erstem Kind; mehrere Geschwister in dieser Zelle würden nebeneinander
+verteilt und liefen über die Kartenbreite hinaus.
 
 Drei Zustände, drei Zeilenbilder:
 
@@ -627,15 +849,37 @@ Bon es war.
 ### Die fünf Wege, wie ein Storno endet
 
 1. **Erfolg.** Dialog zu, `role="status"`: „Bon 47 storniert. Der Gegenbon hat die Nummer
-   48." Die Liste lädt nach; die Zeile trägt danach ihr Merkmal und keinen Knopf mehr.
+   48." Der aktuelle Leseweg wird wiederholt; steht die Zeile danach noch in der Liste,
+   trägt sie ihr Merkmal und keinen Knopf mehr.
+
+   **Der Fokus braucht einen Anker, den dieser Weg überlebt.** `Dialog` gibt ihn an das
+   auslösende Element zurück — den „Stornieren"-Knopf **genau dieser Zeile** —, und den
+   nimmt die eintreffende Nachladung aus dem Baum. Der Fokus fiele auf `<body>`, planmässig
+   und in jedem erfolgreichen Durchlauf; wer mit der Tastatur arbeitet, stünde nach jedem
+   Storno wieder am Seitenanfang. Deshalb setzt die Seite den Fokus nach dem Schliessen
+   ausdrücklich auf die `status`-Region (`tabIndex={-1}`), die dauerhaft steht und gerade
+   den Erfolgssatz trägt. Bahn 3 führt dafür einen eigenen Fall.
 2. **Keine Antwort** (Zeitgrenze, Netz, SK017). Der Dialog **bleibt offen**, der Fehlerkasten
    steht darin, der Knopf heisst „Storno erneut senden" und schickt **dieselbe**
    Gegenbon-Kennung. Der Satz sagt es ausdrücklich: „Der Storno wurde vielleicht schon
    gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon."
+
+   In `ohneAntwort` läuft nichts, `schliessbar={!laeuft}` macht den Dialog also regulär
+   schliessbar — und der Close-Watcher kann ihn ohnehin auch gegen ein Veto schliessen
+   (`Dialog.tsx:28-36`: „das Veto ist keine Garantie"). Deshalb trägt **auch der Kasten in
+   der Seite** in diesem Zustand den Knopf „Storno erneut senden", nicht nur „Liste neu
+   laden" — sonst wäre der Wiederholungsweg nach einem unfreiwilligen Schliessen
+   unerreichbar. `Kategorien.tsx:369-376` führt aus genau diesem Grund einen Kasten
+   ausserhalb des Dialogs.
+
+   „Zurück" verwirft in `ohneAntwort` den Vorgang samt Kennung. Das ist gefahrlos und aus
+   demselben Grund wie beim Weggehen: Ein erneuter Storno bekäme SK018 mit einem deutschen
+   Satz, einen zweiten Gegenbon macht `bon_hoechstens_ein_storno` unmöglich.
 3. **Überholt** (SK018, SK019). Dialog zu, Fehlerkasten mit dem Serversatz **unverändert**
    (R25) und dem Knopf „Liste neu laden".
-4. **Geprüfte Ablehnung** (SK001, SK002, SK014, SK030). Satz im Dialog, kein Nachladen —
-   hier ist die Liste nicht das Problem.
+4. **Geprüfte Ablehnung** (SK001, SK002, SK014, SK030 — **und alles Übrige**). Satz im
+   Dialog, kein Nachladen; hier ist die Liste nicht das Problem. Ein Code, den keine der
+   Zeilen oben nennt, landet ebenfalls hier, mit dem Ersatzsatz aus `errors.ts`.
 5. **Der Gegenbon war schon meiner** (`bereits_gebucht: true`). Derselbe Ausgang wie 1, ohne
    zweite Buchung. Für den Verwalter ist das kein eigener Fall, und genau das ist der Zweck
    der Idempotenz.
@@ -654,11 +898,34 @@ Bon es war.
 
 ### Nachladen
 
-Der Knopf „Weitere laden" hängt die nächste Seite an, er ersetzt sie nicht. Ein Nachladen
-nach einem Storno lädt die **erste** Seite neu und verwirft angehängte Seiten — der Zustand
-eines Bons kann sich auf jeder Seite geändert haben, und eine halb aktuelle Liste wäre
-schlimmer als eine kurze. Ein Nachladen, das während eines laufenden Ladevorgangs angestossen
-wird, läuft genau einmal nach dessen Ankunft nach (R127/R130).
+**Wo die angehängten Seiten leben, entscheidet dieser Entwurf und nicht der Umsetzer.**
+`useAsync` führt genau ein `daten` und ersetzt es bei jedem Durchlauf; ein Anhängen kennt es
+nicht, und sein Kopfkommentar behält die Frage, was bei einem Wechsel der Abhängigkeiten
+sichtbar bleibt, ausdrücklich der ersten Seite mit echter Abhängigkeit vor („nicht
+stillschweigend von hier zu erben"). Also:
+
+- `useAsync` lädt den **aktuellen Leseweg** — die erste Seite, oder bei aktiver Suche den
+  Treffer. Seine Abhängigkeitsliste ist `[client]`; der Wechsel zwischen Vollliste und Suche
+  läuft über `neuLaden()`, nicht über eine Abhängigkeit. Damit bleibt beim Umschalten die
+  bisherige Liste unter `aria-busy` stehen, statt in einen Ladezustand zu fallen — dieselbe
+  Zusage wie R61/R85.
+- Die **angehängten** Seiten stehen in eigenem Zustand daneben und fallen bei jedem
+  Durchlauf von `useAsync` weg.
+- Das `aria-busy` des Knopfes „Weitere laden" hängt an diesem eigenen Zustand, **nicht** an
+  `laedtNach`. `laedtNach` gehört dem ersten Leseweg.
+
+Der Knopf „Weitere laden" hängt die nächste Seite an, er ersetzt sie nicht. **Nach einem
+Storno wird der aktuelle Leseweg wiederholt** — bei aktiver Suche dieselbe Suche, sonst die
+erste Seite —, und angehängte Seiten fallen weg: Der Zustand eines Bons kann sich auf jeder
+Seite geändert haben, und eine halb aktuelle Liste wäre schlimmer als eine kurze.
+
+**Benannte Grenze:** Stand das Original auf einer angehängten Seite, ist seine Zeile danach
+nicht mehr sichtbar. Weg 1 verspricht sein Merkmal deshalb nur, wenn die Zeile im aktuellen
+Leseweg liegt; der Erfolgssatz mit beiden Nummern steht in jedem Fall in der Statusregion,
+und er ist die Auskunft, auf die es ankommt.
+
+Ein Nachladen, das während eines laufenden Ladevorgangs angestossen wird, läuft genau einmal
+nach dessen Ankunft nach (R127/R130).
 
 ## Fehler und Leerzustände
 
@@ -668,28 +935,42 @@ Jeder Bildschirmsatz dieser Etappe, an einer Stelle — `src/bons/saetze.ts`:
 | --- | --- |
 | Warten | „Bons werden geladen …" |
 | Leer, ohne Suche | Titel „Noch keine Bons", Satz „Sobald an der Kasse gebucht wird, erscheinen die Bons hier." |
-| Leer, nach Suche | Titel „Kein Treffer", Satz „Zu dieser Bonnummer gibt es keinen Bon. Bitte die Nummer prüfen." |
+| Leer, nach Suche | Titel „Kein Treffer", Satz „Zu der Bonnummer ⟨n⟩ gibt es keinen Bon. Bitte die Nummer prüfen." |
 | Ladefehler | Titel „Die Bons konnten nicht geladen werden", Knopf „Liste neu laden" |
+| Suchfeld | Beschriftung „Bonnummer" (verborgen), Prüfsatz „Bitte eine Bonnummer eingeben." |
 | Dialogtitel | „Bon stornieren?" |
 | Frage im Dialog | „Ist das Geld zurückgegeben worden?" |
-| Knopf „ja" | „Ja, ⟨Betrag⟩ zurückgegeben" |
 | Knopf „nein" | „Nein, es lag nie Geld dafür im Kasten" |
 | Abbrechen | „Zurück" |
 | Keine Antwort | Titel „Keine Antwort vom Server", Satz „Der Storno wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon.", Knopf „Storno erneut senden" |
+| **Überholter Storno** (Weg 3) | Titel „Der Storno kam zu spät" — der Serversatz steht darunter, Knopf „Liste neu laden" |
+| **Abgelehnter Storno** (Weg 4) | Titel „Storno abgelehnt" — der Serversatz steht darunter |
 | Erfolg | „Bon ⟨n⟩ storniert. Der Gegenbon hat die Nummer ⟨m⟩." |
 | Merkmal, storniert | „Storniert mit Bon ⟨m⟩ · Geld zurückgegeben" bzw. „ · Fehlbuchung" |
 | Merkmal, Gegenbon | „Gegenbon" |
 | Listenknöpfe | „Stornieren", „Weitere laden", „Suchen", „Alle zeigen" |
 
+**Der Ja-Knopf steht nicht in dieser Tabelle, und das ist die Regel und nicht die Ausnahme.**
+Seine Beschriftung lautet „Ja, ⟨Betrag⟩ zurückgegeben" und trägt damit einen Geldbetrag; ein
+Betrag erreicht den Bildschirm ausschliesslich über `<Betrag cent={…} />`, das JSX
+zurückgibt und keine Zeichenkette. Er wird deshalb aus zwei Textstücken und dem Baustein
+dazwischen zusammengesetzt: `JA_VORNE = 'Ja, '`, `<Betrag>`, `JA_HINTEN = ' zurückgegeben'`.
+`src/kasse/saetze.ts:1-4` schreibt diese Ausnahme im Kopf der eigenen Datei aus („Sätze mit
+Geldbetrag stehen NICHT hier"); `src/bons/saetze.ts` bekommt denselben Kopf. Im DOM-Test ist
+der **zusammengesetzte** Name zu erwarten.
+
 Die Sätze der Datenbank stehen im Vertrag oben und werden **nicht** in `saetze.ts`
 wiederholt: Sie kommen vom Server und werden unverändert angezeigt (R25). Ein zweites
 Exemplar im Client wäre die Behauptung, man kenne den Wortlaut — und die erste
-Umformulierung in einer Migration machte sie zur Lüge.
+Umformulierung in einer Migration machte sie zur Lüge. Die beiden neuen **Titel** dagegen
+gehören hierher: `Hinweis` verlangt `titel: string` ohne Vorgabewert, und ohne Festlegung
+erfände ihn jeder Umsetzer neu.
 
 ## Spezifikation v1.1
 
 | Stelle | Änderung | Grund |
 | --- | --- | --- |
+| Kopf (Zeilen 3–5) | Version auf 1.1, Stand auf das Merge-Datum, neue Zeile „Änderung 1.1: Etappe 6, der Storno …" mit allen hier beschlossenen Punkten | Ohne sie stünde über v1.1-Inhalt weiter „Version 1.0", und die nächste Etappe fände keinen Eintrag darüber, was Etappe 6 entschieden hat |
 | Abschnitt 7.2 | SK018 und SK019 aufnehmen | Die Storno-Funktion braucht zwei eigene Codes; die Zehnergruppe SK01x hat genau zwei freie Nummern |
 | Abschnitt 7.2, SK014 | Wortlaut um die fehlenden Storno-Kennungen erweitern | Derselbe Code trägt jetzt einen weiteren Anlass |
 | Neuer Abschnitt 7.4 | Der Buchungsvertrag `bon_stornieren` — nach dem Muster von 7.3 | Was in 7.3 für `kassieren` steht, muss für die zweite schreibende Schnittstelle genauso stehen, sonst ist die Spezifikation nach dieser Etappe unvollständig |
@@ -707,7 +988,7 @@ die Reparatur reist mit (Runbook Abschnitt 7).
 
 Fünf Bahnen, wie in Etappe 5.
 
-**1. pgTAP.** `supabase/tests/110_rpc_bon_stornieren.sql`, Grundlinie 778. Der Umfang steht
+**1. pgTAP.** `supabase/tests/160_rpc_bon_stornieren.sql`, Grundlinie 778. Der Umfang steht
 oben unter „Zusicherungen, die pgTAP trägt". Nach jeder Migration `db:push` und `test:db`,
 beide grün vor dem Commit — nur gegen dev. Nie zwei pgTAP-Läufe gleichzeitig.
 
@@ -716,10 +997,15 @@ Muster aus `src/data/kasse.test.ts`: die Spaltenliste wörtlich, die Fehlerüber
 Code, die Form der Antwort.
 
 **3. DOM-Tests je Baustein.** `Bonliste.dom.test.tsx` (drei Zeilenbilder, beide
-Leerzustände, `aria-busy` beim Nachladen, `data-label` an der Aktionszelle),
-`Stornodialog.dom.test.tsx` (keine Vorauswahl, beide Knöpfe, `schliessbar` während des
-Laufs, Fokusrückgabe), `Bons.dom.test.tsx` (die fünf Wege, Suche, Nachladen, die stabile
-Kennung über eine Wiederholung hinweg).
+Leerzustände samt der Nummer im Treffersatz, `aria-busy` beim Nachladen und bei `gesperrt`,
+`data-label="Aktionen"` an der Handlungszelle, die Artikelzelle als **ein** Text),
+`Stornodialog.dom.test.tsx` (keine Vorauswahl, beide Knöpfe, der zusammengesetzte Name des
+Ja-Knopfes, `schliessbar` während des Laufs, Fokusrückgabe),
+`Bons.dom.test.tsx` (die fünf Wege, Suche, Nachladen, und vier Fälle, die erst die
+Gegenprüfung hervorgebracht hat: die stabile Kennung über eine Wiederholung **und** über
+`abgelehnt` → `laeuft` hinweg; der Fokus landet nach Weg 1 auf der `status`-Region und nicht
+auf `<body>`; eine Antwort mit fremder Kennung wird verworfen; das Öffnen einer zweiten
+Zeile ist während eines laufenden Versuchs abgefangen).
 
 **Mutationen werden je Aufgabe gemessen und mit roter Zahl berichtet.** Erst einchecken,
 dann mutieren (R163); eine Mutation, die aus dem falschen Grund rot wird, belegt nichts
@@ -731,7 +1017,8 @@ den Betrag verlöre es) und bei der Gegenbon-Kennung über eine Wiederholung hin
 Vergleich, der nur „ein Aufruf ging hinaus" prüft, sähe eine neue Kennung nicht).
 
 **4. Nur im Browser belegbar.** Die Handy-Darstellung der sechs Spalten unter 48 rem, der
-fünfte Navigationspunkt in der schiebbaren Einzeile, und die Berührungsziele. Gemessen wird
+**siebte** Punkt der Leiste in der schiebbaren Einzeile (zwei allgemeine plus fünf
+Verwaltungspunkte), und die Berührungsziele. Gemessen wird
 im Prüfstand aus dem **gebauten** CSS (`dist/assets/index-*.css`) mit nachgebautem Markup,
 Media-Queries in einem `<iframe width="…">`, und immer **mit den Nachbarn** — ein Baustein
 allein bestätigt sich selbst. Die 358 px in `src/index.css:137` und die 326 px aus der
@@ -750,7 +1037,8 @@ End-to-End-Tests gegen Produktion.
 - **Teilstorno** — kein Kandidat, keine Vormerkung. Entscheidung des Nutzers.
 - **Storno eines Gegenbons** — SK019. Eine Rücknahme der Rücknahme ist in F-14 nicht
   vorgesehen und hätte kein erkennbares Gegenstück am Tresen.
-- **Bonliste für die Rolle `benutzer`** (F-54-Umfeld) — Etappe 8, zusammen mit dem
+- **Bonliste für die Rolle `benutzer`** — eine eigene Anforderung dafür gibt es nicht; F-14
+  sagt nur „Stornos sind im Verlauf sichtbar". Etappe 8 entscheidet sie zusammen mit dem
   Kassenabschluss. Der Grund steht oben unter „Entscheidungen dieser Sitzung".
 - **Der Kassierername in der Liste** — bräuchte eine Policy oder eine Lesefunktion für
   `nutzer_profil`, und diese Entscheidung gehört zur Nutzerverwaltung.
