@@ -100,6 +100,17 @@ wiederholen muss — und damit ein Umsetzer, der nur seinen Auftrag liest, sie t
     vernichtet (R173). Nach dem Bericht **kein** `--amend`. Conventional Commits auf
     Englisch. Während einer Welle nur `npx vitest run <eigene Dateien>`, nie der volle Lauf.
 
+    **RULING R212 (Präzisierung, weil zwei Umsetzer danach gefragt haben):** Das Wort
+    **uncommittet** trägt die ganze Regel. Beim Zurücknehmen einer Mutation ist
+    `git checkout -- <datei>` **zulässig und richtig** — die Datei ist dann eingecheckt,
+    die Mutation die einzige Änderung daran, und der Befehl stellt genau den eingecheckten
+    Stand her. Verboten bleibt er auf Arbeit, die noch in keinem Commit liegt; genau dort
+    hat er zweimal alles vernichtet. Wer unsicher ist, prüft vorher mit
+    `git status --short <datei>`: Steht dort **nur** die Mutation, ist der Weg frei.
+    *Kostet, wenn falsch:* Ein Umsetzer nimmt seine Mutationen von Hand zurück und
+    verschreibt sich dabei — oder er lässt eine stehen und misst die nächste auf kaputtem
+    Stand.
+
 **Umgebungsvariablen überleben keinen Bash-Aufruf: Export und Befehl in EINEM Aufruf.** Die
 Supabase-CLI liefert `db query` nur im erkannten Agentenmodus als JSON — Skripte verlangen
 `--output-format json`. **SQL gegen prod per MCP ist gesperrt.** Token nur als
@@ -386,8 +397,12 @@ describe('artikelZelle', () => {
 npx vitest run src/bons/zeilenzustand.test.ts
 ```
 
-Erwartet: **8 Fälle rot**, alle mit `Failed to resolve import "./zeilenzustand"`.
-Die Zahl **8** gehört in den Bericht.
+Erwartet: **ein Sammlungsfehler** — `Failed to resolve import "./zeilenzustand"`, dazu
+`1 failed` und „no tests". **Nicht acht einzeln rote Fälle:** Vitest lädt eine Datei mit
+unauflösbarem Import gar nicht erst und kann ihre Fälle deshalb nicht einzeln melden
+(R200). Der Beleg trägt trotzdem, und genau das gehört in den Bericht — die acht Fälle
+waren vor der Implementierung **nicht grün**, und nach Schritt 6 sind sie es. Wer hier acht
+rote Zeilen erwartet, sucht den Fehler in seinem Testcode statt weiterzuarbeiten.
 
 - [ ] **Schritt 4: `src/bons/typen.ts` anlegen.**
 
@@ -1619,7 +1634,10 @@ vergessen wird.
 npx vitest run src/data/bon.test.ts
 ```
 
-Erwartet: **14 Fälle rot**, `Failed to resolve import "./bon"`. Zahl in den Bericht.
+Erwartet: **ein Sammlungsfehler** — `Failed to resolve import "./bon"`, dazu `1 failed`
+und „no tests", **nicht** vierzehn einzeln rote Fälle (R200, Begründung in Aufgabe 1,
+Schritt 3). Der Beleg trägt: Die vierzehn Fälle waren vorher nicht grün. In den Bericht
+gehört, was tatsächlich dastand.
 
 - [ ] **Schritt 3: `src/data/bon.ts` schreiben.**
 
@@ -1650,7 +1668,7 @@ export const BONS_JE_SEITE = 50
 
 /**
  * einstandspreis_cent fehlt ABSICHTLICH. Die Spalte ist fuer authenticated
- * nicht vergeben (20260903030000_bon.sql:477-487), damit eine Tresenkraft
+ * nicht vergeben (20260903030000_bon.sql:480-489), damit eine Tresenkraft
  * nicht ueber den Bon die Marge jedes Artikels liest. Der erzeugte Typ kennt
  * sie trotzdem — er sagt, was es GIBT, nicht, was man DARF.
  */
@@ -2495,7 +2513,9 @@ export function Stornodialog({
 UI-Fall 23 ist der Kern der Entscheidung „keine Vorauswahl" und muss das Fehlen prüfen — ein
 Fall, der nur die Anwesenheit beider Knöpfe belegt, liesse eine Vorauswahl durch.
 
-- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **14 rot.**
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **14 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
+  und „no tests" (R200); dann trägt die Zahl aus Schritt 4 den Beleg. In den
+  Bericht gehört, was tatsächlich dastand.
 
 - [ ] **Schritt 3: `src/bons/Stornodialog.tsx` schreiben.**
 
@@ -2801,7 +2821,9 @@ fiele UI-Fall 43 um:
 pruefe={(t) => (t.trim() === '' || leseGanzzahl(t) !== null ? null : SUCHFELD_PRUEFSATZ)}
 ```
 
-- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **17 rot.**
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **17 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
+  und „no tests" (R200); dann trägt die Zahl aus Schritt 4 den Beleg. In den
+  Bericht gehört, was tatsächlich dastand.
 
 - [ ] **Schritt 3: Die Seite schreiben.** Der tragende Teil, wörtlich:
 
@@ -3071,7 +3093,9 @@ UI-Fall 54 ist der Fall, den die Gegenprüfung erst hervorgebracht hat: `Dialog`
 Fokus an den auslösenden Knopf zurück, und den nimmt die eintreffende Nachladung aus dem
 Baum.
 
-- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **10 rot.**
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **10 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
+  und „no tests" (R200); dann trägt die Zahl aus Schritt 4 den Beleg. In den
+  Bericht gehört, was tatsächlich dastand.
 
 - [ ] **Schritt 3: Den Storno verdrahten.**
 
@@ -3290,7 +3314,9 @@ Aufgabe ruft und keine deklariert, ist genau der Fehler, den R197 verhindert.
 UI-Fall 65 ist die Auffangzeile: Ohne ihn bliebe der Versuch bei einem unbenannten Code in
 `laeuft` stehen — genau das stille Scheitern, das CLAUDE.md verbietet.
 
-- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **15 rot.**
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **15 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
+  und „no tests" (R200); dann trägt die Zahl aus Schritt 4 den Beleg. In den
+  Bericht gehört, was tatsächlich dastand.
 
 - [ ] **Schritt 3: Die Fehlerwege verdrahten.**
 
