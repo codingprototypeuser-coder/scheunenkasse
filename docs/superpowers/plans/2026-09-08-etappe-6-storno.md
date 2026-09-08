@@ -2202,7 +2202,7 @@ export function Bonliste({
 ### Schritte
 
 - [ ] **Schritt 1: Die scheiternden Fälle schreiben** — `src/bons/Bonliste.dom.test.tsx`,
-  **siebzehn Fälle** (UI-Fall 1 bis 16 plus den nachgetragenen UI-Fall 16a; die
+  **achtzehn Fälle** (UI-Fall 1 bis 16 plus die nachgetragenen UI-Fälle 14a und 16a; die
   UI-Nummerierung läuft von hier bis Aufgabe 9 durch, siehe R198):
 
 | # | Fall |
@@ -2221,14 +2221,61 @@ export function Bonliste({
 | 12 | Die Zeitspalte zeigt `formatiereZeitpunkt`, nicht die rohe Zeichenkette |
 | 13 | `laedtNach` setzt `aria-busy` an der Tabelle |
 | 14 | `gesperrt` setzt `aria-busy` an jedem Zeilenknopf, **nicht** `disabled` |
+| 14a | Ein Tipp auf den Zeilenknopf ruft `beiStorno` **nicht**, solange `gesperrt` gesetzt ist |
 | 15 | `darfStornieren: false` blendet alle Knöpfe aus |
-| 16 | Ein Tipp auf den Knopf ruft `beiStorno` mit **dieser** Zeile |
+| 16 | **Zwei** offene Zeilen: Ein Tipp auf den Knopf der **zweiten** ruft `beiStorno` mit **dieser** Zeile |
 | 16a | Der Knopf trägt **sichtbar** die Beschriftung „Stornieren" |
 
 UI-Fall 10 ist die Zusicherung, die ein Detail nicht herausrechnet: UI-Fall 11 prüft,
 **dass** jede Zelle ein `data-label` hat; nur UI-Fall 10 prüft, dass es der Wert ist, an den
 `src/index.css:208` und `:215` binden. UI-Fall 14 prüft ausdrücklich das Fehlen von
 `disabled` — `aria-busy` allein zu prüfen liesse ein zusätzliches `disabled` durch.
+
+**RULING R213:** Wo ein Knopf „gesperrt ohne `disabled`" ist (R46/R84/R87), bekommt die
+Wache im Klickhandler ihren **eigenen** Fall. `aria-busy` ist eine Meldung und keine Sperre:
+Der Knopf bleibt im Baum, behält den Fokus und nimmt den Klick an — genau darin besteht der
+Zweck der Hausregel. Damit ist `if (gesperrt) return` die einzige Stelle, die den zweiten
+Tipp aufhält, und ein Fall, der nur die beiden Attribute liest, sagt über sie nichts.
+*Kostet, wenn falsch:* Mutation (f) nimmt die Wache heraus, keines der beiden Attribute
+ändert sich, UI-Fall 14 bleibt grün — eine Mutation ohne roten Lauf belegt so wenig wie eine,
+die aus dem falschen Grund rot wird (R160, R166). Am Tresen hinge daran ein zweiter
+Storno-Vorgang auf demselben Bon, den dann allein die Wache in `oeffne` (Aufgabe 8) auffängt.
+
+**UI-Fall 14a ist der Fall dazu**, und sein Aufbau ist die halbe Miete: Den Zeilenknopf gibt
+es nur unter `darfStornieren` und nur in einer **offenen** Zeile (`storniertBonId: null`,
+kein Eintrag in `gegenbons`) — ein Fall auf einem Knopf, der gar nicht rendert, wäre genau
+die Sorte Zusicherung, die diese Runde austrägt. Eine Zusicherung genügt:
+
+```tsx
+const { beiStorno } = baue({ gesperrt: true })
+// aria-busy ja, disabled nein (UI-Fall 14) — der Klick kommt also an, und nur
+// die Wache im Handler haelt ihn auf.
+fireEvent.click(screen.getByRole('button', { name: 'Bon 47 stornieren' }))
+expect(beiStorno).not.toHaveBeenCalled()
+```
+
+`baue` ist der Aufbauhelfer der Datei: Vorgaben für alle sieben Props, überschreibbar per
+`Partial<ComponentProps<typeof Bonliste>>`, die Meldungen als `vi.fn()`. Die Hausform steht
+in `src/kasse/Bonbereich.dom.test.tsx:42-60`, der Zwilling dieses Falls — gesperrt ohne
+`disabled`, Klick, `not.toHaveBeenCalled()` — auf `:100-119`. **Seine Vorgabe ist genau eine
+offene Zeile mit `nummer: 47` und `darfStornieren: true`** — dieselbe Zeile, auf die schon
+UI-Fall 3 seinen Knopfnamen stützt. Nur so trifft `'Bon 47 stornieren'` hier ohne eigenen
+Aufbau; UI-Fall 16 überschreibt dafür `zeilen`.
+
+**RULING R214:** UI-Fall 16 rendert **zwei** offene Zeilen und tippt die **zweite** an, und
+Mutation (l) wird als `beiStorno(zeilen[0] as Bonzeile)` geschrieben. *Kostet, wenn falsch:*
+Bei einer einzigen Zeile ist `zeilen[0]` genau diese Zeile — die Mutation wäre die Identität
+und bliebe grün. Und ohne die Behauptung wäre sie die einzige Mutation des Plans, die `tsc`
+ablehnt: Unter `noUncheckedIndexedAccess` (`tsconfig.app.json:31`) hat der Zugriff den Typ
+`Bonzeile | undefined` und passt nicht auf `beiStorno`. Für den roten Lauf allein wäre das
+folgenlos (esbuild übersetzt ohne Typprüfung); die Form soll trotzdem dieselbe bleiben wie
+überall sonst.
+
+```tsx
+const { beiStorno } = baue({ zeilen: [BON_47, BON_49] })
+fireEvent.click(screen.getByRole('button', { name: 'Bon 49 stornieren' }))
+expect(beiStorno).toHaveBeenCalledWith(BON_49)
+```
 
 **UI-Fall 16a ist nachgetragen, und der Grund ist buchhalterisch:** `aria-label` (Ruling
 R184) **überschreibt** den Kindtext im Baum der Barrierefreiheit. UI-Fall 3 sichert deshalb
@@ -2251,7 +2298,7 @@ geht Aufgabe 12 Schritt 3 auf.
 npx vitest run src/bons/Bonliste.dom.test.tsx
 ```
 
-Erwartet: **17 rot.** Zahl in den Bericht.
+Erwartet: **18 rot.** Zahl in den Bericht.
 
 - [ ] **Schritt 3: `src/bons/Bonliste.tsx` schreiben.**
 
@@ -2393,7 +2440,7 @@ export function Bonliste({
 ```
 
 - [ ] **Schritt 4: Grün laufen lassen.** `npx vitest run src/bons/Bonliste.dom.test.tsx` →
-  **17 grün.**
+  **18 grün.**
 
 - [ ] **Schritt 5: Mutationen messen.** Erst einchecken, dann mutieren (R163).
 
@@ -2404,18 +2451,21 @@ export function Bonliste({
 | c | `keinTrefferSatz(suche)` → `KEIN_TREFFER_TITEL` | UI-Fall 2 |
 | d | `zustand.art === 'offen'` → `!== 'gegenbon'` | UI-Fall 6 |
 | e | `aria-busy={gesperrt || undefined}` → `disabled={gesperrt}` | UI-Fall 14 |
-| f | `if (gesperrt) return` entfernen | UI-Fall 14 |
+| f | `if (gesperrt) return` entfernen | UI-Fall 14a |
 | g | `formatiereZeitpunkt(zeile.kassiertAm)` → `zeile.kassiertAm` | UI-Fall 12 |
 | h | `<Betrag cent={…} />` → `{zeile.summeCent}` | UI-Fall 8 |
 | i | `artikelZelle(…)` → die Positionen als `<span>` je Stück | UI-Fall 9 |
 | j | `darfStornieren &&` entfernen | UI-Fall 15 |
 | k | `merkmalStorniert(…, zustand.gegenbon.bargeldZurueck)` → `true` fest | UI-Fall 5 |
-| l | `beiStorno(zeile)` → `beiStorno(zeilen[0])` | UI-Fall 16 |
+| l | `beiStorno(zeile)` → `beiStorno(zeilen[0] as Bonzeile)` | UI-Fall 16 |
 | m | `{STORNIEREN}` als Kindtext → `'Storno'` | UI-Fall 16a |
 
-Dreizehn Mutationen, dreizehn rote Läufe. Die dreizehnte gehört zu UI-Fall 16a: Je
-`it`-Block genauso viele Mutationen wie Zusicherungen (R166) — ein nachgetragener Fall ohne
-eigene Mutation wäre eine Zusicherung, von der niemand weiss, ob sie greift.
+Dreizehn Mutationen, dreizehn rote Läufe. Zwei davon gehören zu den nachgetragenen Fällen,
+und auf zweierlei Weise: (m) ist mit UI-Fall 16a **neu** dazugekommen — je `it`-Block
+genauso viele Mutationen wie Zusicherungen (R166), ein nachgetragener Fall ohne eigene
+Mutation wäre eine Zusicherung, von der niemand weiss, ob sie greift. (f) dagegen stand
+schon da und hat mit UI-Fall 14a erst **den Fall bekommen, den sie rot machen kann**; bis
+dahin zeigte sie auf UI-Fall 14, an dem sie nichts ändert (R213).
 
 - [ ] **Schritt 6: Commits.**
 
@@ -2429,7 +2479,7 @@ git commit -m "feat(bons): render the bon list as a card-collapsing table"
 
 **Abnahme:**
 
-- `npx vitest run src/bons/Bonliste.dom.test.tsx` → **17 grün** (vorher 17 rot).
+- `npx vitest run src/bons/Bonliste.dom.test.tsx` → **18 grün** (vorher 18 rot).
 - Dreizehn Mutationen mit roter Zahl.
 - `grep -c "data-label=\"Aktionen\"" src/bons/Bonliste.tsx` → **1**;
   `grep -c "data-label=\"Aktion\"" …` → **0**.
@@ -2491,7 +2541,7 @@ export function Stornodialog({
 ### Schritte
 
 - [ ] **Schritt 1: Die scheiternden Fälle schreiben** — `src/bons/Stornodialog.dom.test.tsx`,
-  **vierzehn Fälle** (UI-Fall 17 bis 30, durchlaufend):
+  **fünfzehn Fälle** (UI-Fall 17 bis 30 plus den nachgetragenen UI-Fall 26a, durchlaufend):
 
 | # | Fall |
 | --- | --- |
@@ -2505,6 +2555,7 @@ export function Stornodialog({
 | 24 | Ja ruft `beiBestaetigen(true)` |
 | 25 | Nein ruft `beiBestaetigen(false)` |
 | 26 | In `laeuft` tragen beide Knöpfe `aria-busy` und **kein** `disabled` |
+| 26a | … und ein Tipp auf „Ja, …" in `laeuft` ruft `beiBestaetigen` **nicht** ein zweites Mal |
 | 27 | In `laeuft` ist der Dialog **nicht** schliessbar |
 | 28 | In `ohneAntwort` steht der Kasten „Keine Antwort vom Server" samt Satz **im Dialog** |
 | 29 | … und der Knopf „Storno erneut senden" ruft `beiErneutSenden` |
@@ -2513,7 +2564,28 @@ export function Stornodialog({
 UI-Fall 23 ist der Kern der Entscheidung „keine Vorauswahl" und muss das Fehlen prüfen — ein
 Fall, der nur die Anwesenheit beider Knöpfe belegt, liesse eine Vorauswahl durch.
 
-- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **14 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
+**UI-Fall 26a ist R213 im Dialog.** `Stornodialog` trägt `if (laeuft) return` an **vier**
+Knöpfen, und keiner der Fälle 17 bis 30 tippt einen davon in `laeuft` an: UI-Fall 26 liest
+`aria-busy` und das Fehlen von `disabled`, und beide bleiben stehen, wenn die Wachen fallen.
+Der Dialog ist gesteuert — `versuch` kommt als Prop herein, und `laeuft` **ist** der Zustand
+nach dem ersten Tipp. Der Fall rendert deshalb gleich darin und tippt einmal; zwei Klicks
+braucht er nicht:
+
+```tsx
+const { beiBestaetigen } = baue({ versuch: { status: 'laeuft', bargeldZurueck: true } })
+fireEvent.click(screen.getByRole('button', { name: /^Ja,\s6,50\s€\szurückgegeben$/ }))
+expect(beiBestaetigen).not.toHaveBeenCalled()
+```
+
+`laeuft` und nicht `ohneAntwort`: Ja und Nein stehen nur im zweiten Zweig, `ohneAntwort`
+ersetzt beide durch „Storno erneut senden". Der Knopfname bleibt die Regex aus R185, auch
+hier — sie hängt am **Vorgabe-Bon** des Aufbauhelfers, der wie in den Fällen 21, 24 und 25
+`summeCent: 650` trägt; ein anderer Betrag im Aufbau hiesse ein anderer Knopfname, und der
+Fall fiele aus dem falschen Grund. Gemessen wird **eine** Wache — die am Ja-Knopf; die drei übrigen bleiben ungemessen,
+und Mutation (i) sagt das ausdrücklich, damit kein Lauf aus dem falschen Grund rot wird
+(R160).
+
+- [ ] **Schritt 2: Rot laufen lassen.** Erwartet: **15 rot** — bei einer **neuen** Datei stattdessen ein Sammlungsfehler mit `Failed to resolve import`
   und „no tests" (R200); dann trägt die Zahl aus Schritt 4 den Beleg. In den
   Bericht gehört, was tatsächlich dastand.
 
@@ -2658,7 +2730,7 @@ export function Stornodialog({
 (`src/components/Knopf.tsx:11,17`). „Zurück" bekommt deshalb **keine** `betonung`, nicht
 etwa eine dritte.
 
-- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **14 grün.**
+- [ ] **Schritt 4: Grün laufen lassen.** Erwartet: **15 grün.**
 
 - [ ] **Schritt 5: Mutationen messen.**
 
@@ -2672,8 +2744,12 @@ etwa eine dritte.
 | f | `versuch.satz` → `ABGELEHNT_TITEL` | UI-Fall 30 |
 | g | den `ohneAntwort`-Kasten entfernen | UI-Fall 28 |
 | h | `if (vorgang === null) return null` entfernen | UI-Fall 17 |
+| i | `if (laeuft) return` **am Ja-Knopf** entfernen (die drei anderen Wachen bleiben stehen) | UI-Fall 26a |
 
-Acht Mutationen, acht rote Läufe.
+Neun Mutationen, neun rote Läufe. Die neunte stand bis zu dieser Runde in Aufgabe 8 und
+zeigte dort auf `oeffne` — den zweiten Tipp auf „Ja" fängt aber dieser Dialog ab, nicht die
+Seite. Sie ist auf den **einen** Knopf beschränkt, den UI-Fall 26a antippt: Fielen alle vier
+Wachen zugleich, würde der Fall zwar rot, aber nicht mehr an der Stelle, die er zusichert.
 
 - [ ] **Schritt 6: Commits.**
 
@@ -2687,8 +2763,8 @@ git commit -m "feat(bons): ask about the cash with two equal buttons and no defa
 
 **Abnahme:**
 
-- `npx vitest run src/bons/Stornodialog.dom.test.tsx` → **14 grün** (vorher 14 rot).
-- Acht Mutationen mit roter Zahl.
+- `npx vitest run src/bons/Stornodialog.dom.test.tsx` → **15 grün** (vorher 15 rot).
+- Neun Mutationen mit roter Zahl.
 - `grep -c 'disabled' src/bons/Stornodialog.tsx` → **0**.
 - `grep -c '^export const JA_HINTEN' src/bons/saetze.ts` → **1** und
   `grep -c 'Ja, .*zurückgegeben' src/bons/saetze.ts` → **0**. Das belegt die eigentliche
@@ -3230,14 +3306,24 @@ einen im Fehlerzweig, `Stornodialog` den anderen als Pflicht-Prop:
 | --- | --- | --- |
 | a | `meldungRef.current?.focus()` entfernen | UI-Fall 54 |
 | b | `crypto.randomUUID()` in `schicke` statt in `oeffne` ziehen | UI-Fall 48 |
-| c | `if (versuch.status === 'laeuft') return` in `oeffne` entfernen | UI-Fall 56 |
 | d | `AbortSignal.timeout(ZEITGRENZE_MS)` → `AbortSignal.timeout(1)` | UI-Fall 50 |
 | e | `geraetezeitJetzt()` → `new Date().toISOString()` | UI-Fall 49 **und** die Hausregel-Grep der Abnahme |
 | f | `setVorgang(null)` im Erfolgszweig entfernen | UI-Fall 52 |
 | g | `zustand.neuLaden()` entfernen | UI-Fall 53 |
 | h | die Kennungsprüfung in der Wache entfernen | (UI-Fall 63 der Aufgabe 9 — hier notieren, nicht messen) |
 
-Sieben Mutationen messen, die achte in Aufgabe 9.
+Sechs Mutationen messen, die siebte in Aufgabe 9.
+
+Der Buchstabe **(c)** fehlt und wird **nicht** neu vergeben — (d) bis (h) behalten ihre, damit
+Verweise von aussen weiter treffen. Dort stand „`if (versuch.status === 'laeuft') return` in
+`oeffne` entfernen → UI-Fall 56", und sie sass am falschen Ort: UI-Fall 56 ist ein zweiter
+Tipp auf **„Ja"**, und den fängt der `Stornodialog` ab, nicht `oeffne` — `oeffne` ruft der
+Zeilenknopf, der während des Laufs hinter dem modalen Dialog liegt. Die Mutation steht jetzt
+als (i) in Aufgabe 6 und zeigt auf UI-Fall 26a; UI-Fall 56 behält seine Zusicherung und wird
+von dort gemessen. Die Wache in `oeffne` bleibt trotzdem stehen und bekommt **keinen** eigenen
+Fall: Sie ist Verteidigung in der Tiefe, weil der Close-Watcher des `Dialog`
+(`src/components/Dialog.tsx:134-160`) gegen das Veto schliessen kann und die Zeile danach
+wieder erreichbar wäre.
 
 - [ ] **Schritt 6: Commits.**
 
@@ -3246,7 +3332,7 @@ git add src/pages/verwaltung/Bons.dom.test.tsx src/pages/verwaltung/Bons.tsx
 git commit -m "feat(bons): book the storno and keep the focus after the reload"
 ```
 
-**Abnahme:** **10 grün** (vorher 10 rot), sieben Mutationen mit roter Zahl,
+**Abnahme:** **10 grün** (vorher 10 rot), sechs Mutationen mit roter Zahl,
 `grep -c 'toISOString' src/pages/verwaltung/Bons.tsx` → **0**,
 `grep -c '15_000' src/pages/verwaltung/Bons.tsx` → **1**.
 
@@ -3393,11 +3479,14 @@ Die Welle ist zu Ende; jetzt der ganze Baum:
 npm test 2>&1 | tail -5 && npm run typecheck && npm run lint 2>&1 | grep -c '^src/'
 ```
 
-Erwartet: **854 Fälle** in **48 Dateien**. Die Rechnung: 758 + 8 (Aufgabe 1) + 14 (3)
-+ 1 (4) + **17** (5) + 14 (6) + **17** (7) + 10 (8) + 15 (9) = **854**; Dateien 43 + fünf
-neue. Die 17 in den Aufgaben 5 und 7 tragen je einen nachgetragenen Fall: UI-Fall 16a (die
-sichtbare Beschriftung „Stornieren") und UI-Fall 46a (der Prüfsatz des Suchfelds). Ohne sie
-wären `STORNIEREN` und `SUCHFELD_PRUEFSATZ` in Aufgabe 12 Schritt 3 ohne Beleg.
+Erwartet: **856 Fälle** in **48 Dateien**. Die Rechnung: 758 + 8 (Aufgabe 1) + 14 (3)
++ 1 (4) + **18** (5) + **15** (6) + **17** (7) + 10 (8) + 15 (9) = **856**; Dateien 43 + fünf
+neue. Vier der Zahlen tragen einen nachgetragenen Fall: UI-Fall 14a (die Klickwache der
+Zeile) und UI-Fall 16a (die sichtbare Beschriftung „Stornieren") in Aufgabe 5, UI-Fall 26a
+(die Klickwache am Ja-Knopf) in Aufgabe 6, UI-Fall 46a (der Prüfsatz des Suchfelds) in
+Aufgabe 7. Ohne 16a und 46a wären `STORNIEREN` und `SUCHFELD_PRUEFSATZ` in Aufgabe 12
+Schritt 3 ohne Beleg; ohne 14a und 26a bliebe von den beiden Klickwachen keine gemessen
+(R213).
 **Prüfe beide Zahlen und nenne die tatsächlichen** — weicht eine ab, ist das ein Befund.
 `typecheck` ohne Ausgabe, Prüferzähler `0`.
 
@@ -3670,9 +3759,9 @@ npm run db:abbild > <scratchpad>/abbild-e6-abnahme.txt
 npm run db:abgleich <scratchpad>/abbild-e6-abnahme.txt
 ```
 
-Erwartet: Fallzahl **854 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
+Erwartet: Fallzahl **856 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
 Prüferzähler **0**, pgTAP **814**, Werkzeugproben grün, Abgleich ohne Abweichung. **Jede
-Zahl kommt in den Bericht.** Die Rechnung zu 854 steht in Aufgabe 9, Schritt 6.
+Zahl kommt in den Bericht.** Die Rechnung zu 856 steht in Aufgabe 9, Schritt 6.
 
 - [ ] **Schritt 2: Die Greps der Hausregeln.**
 
@@ -3883,6 +3972,25 @@ sind **R205** bis **R208**; 34 und 854 bleiben, 812 wurde später zu **814**.
 | B4 | 2, Schritt 10 (h) | Mutation (h) („in Schritt 7 den `id`-Vergleich entfernen") machte **nichts** rot: DB-Fall 31 kehrt schon in Schritt 3 mit `bereits_gebucht = true` zurück und erreicht Schritt 7 nie. Die Abnahme verlangte trotzdem neun rote Läufe. | (h) ist **gestrichen**; acht Mutationen, und Schritt 10 wie die Abnahme sagen acht. Ein Absatz an ihrer Stelle begründet es mit dem Entwurf („Was pgTAP nicht belegen kann", Punkt 3) und verweist für den Beleg auf **Abnahmekriterium C** in der Handabnahme. |
 | B5 | 2, Schritt 10 (e) | Die Mutation nannte „Schritt 9"; der Beleg der Bestandsbewegung steht in **Schritt 10**. Wer dem Verweis folgte, mutierte die falsche Zeile. | „in Schritt 10", wie bei (b), (c) und (d). |
 | B6 | 2, R196 | R196 begründete den `grant` an der **Befund**-Tabelle. Dorthin wird erst nach `reset role` geschrieben; zwingend ist er für `ergebnis`, weil der Aufruf sein Ergebnis *innerhalb* der Rolle ablegt. Wer die Begründung ernst nimmt, nimmt `ergebnis` den Grant und verliert den Rückgabewert. | R196 sagt „temporäre **Übergabetabelle**"; ein Absatz unter den beiden `create temporary table` nennt `ergebnis` als den zwingenden Fall (`150:292`) und `befund` als den aus Gleichform. |
+
+### Dritte Runde: die Aufgaben 5 und 6 gegen den Oberflächen-Planreview
+
+Vor der dritten Welle hat ein Prüfer die Aufgaben 5, 7, 8 und 9 gegen die Codebasis gehalten
+(`.superpowers/sdd/2026-09-08-etappe-6-storno/planreview-ui.md`). Nachgezogen ist hier nur,
+was die **Welle 3** betrifft — die Aufgaben 7 bis 9 bekommen ihre Runde unmittelbar vor ihrer
+eigenen, damit die Fundstellen des Berichts so lange stimmen. Die drei Befunde haben
+dieselbe Form: **Mutationen, die ins Leere laufen.** Eine Mutation, die nichts rot macht,
+sieht aus wie eine bestandene Prüfung und ist keine (R160). Zwei Fallzahlen sind gewachsen —
+**18 statt 17** in Aufgabe 5, **15 statt 14** in Aufgabe 6 —, die Gesamtzahl damit auf
+**856 statt 854**; eine ist gefallen: **sechs statt sieben** gemessene Mutationen in
+Aufgabe 8. Neu sind **R213** und **R214**. Die Dateizahl **48** und die pgTAP-Zahl **814**
+bleiben.
+
+| # | Aufgabe | Was falsch war | Was jetzt dasteht |
+| --- | --- | --- | --- |
+| C1 | 5, Schritt 5 (f) | Mutation (f) („`if (gesperrt) return` entfernen") zeigte auf UI-Fall 14. Der prüft ausschliesslich, dass `gesperrt` ein `aria-busy` und **kein** `disabled` setzt; das Entfernen der Klickwache ändert an beiden Attributen nichts — die Mutation blieb grün, und die Wache war von keinem Fall gedeckt. | Neuer **UI-Fall 14a**: „Ein Tipp auf den Zeilenknopf ruft `beiStorno` **nicht**, solange `gesperrt` gesetzt ist", wörtlich vorgeschrieben samt Aufbau (offene Zeile, `darfStornieren`) und Vorbild `src/kasse/Bonbereich.dom.test.tsx:100-119`. (f) zeigt darauf. Neues **R213**: Wo ein Knopf gesperrt ohne `disabled` ist, bekommt die Wache im Handler ihren eigenen Fall — `aria-busy` ist eine Meldung, keine Sperre. Aufgabe 5 hat **18** Fälle. |
+| C2 | 5, UI-Fall 16 + (l) | Mutation (l) („`beiStorno(zeile)` → `beiStorno(zeilen[0])`") trifft nur bei mehr als einer offenen Zeile; die Fallbeschreibung legte eine einzige nahe, und dann ist `zeilen[0]` genau diese Zeile — die Mutation die Identität. Nebenbei war sie die einzige des Plans, die `tsc` unter `noUncheckedIndexedAccess` ablehnt. | UI-Fall 16 rendert **zwei** offene Zeilen und tippt die **zweite** an; die Mutation steht als `beiStorno(zeilen[0] as Bonzeile)`. Neues **R214** trägt beide Gründe, den zweiten mit `tsconfig.app.json:31`. |
+| C3 | 6 und 8 | Aufgabe 6 hatte dieselbe Lücke wie Aufgabe 5: UI-Fall 26 liest nur die zwei Attribute, und die **vier** `if (laeuft) return` des Dialogs waren von keiner Mutation gedeckt. Aufgabe 8 mutierte dieselbe Wache am falschen Ort — ihre (c) nahm die Wache in `oeffne` heraus und erwartete UI-Fall 56 rot — einen zweiten Tipp auf „Ja", den der Dialog abfängt und nicht `oeffne`. | Aufgabe 6 bekommt **UI-Fall 26a** — ein Tipp auf den Ja-Knopf in `laeuft` ruft `beiBestaetigen` nicht ein zweites Mal — und die neunte Mutation (i), ausdrücklich auf die Wache **am Ja-Knopf** beschränkt; Aufgabe 6 hat **15** Fälle. In Aufgabe 8 ist (c) ersatzlos gestrichen — **sechs** gemessene Mutationen —, der Buchstabe bleibt frei, und ein Absatz sagt, warum die Wache in `oeffne` trotzdem richtig ist (Verteidigung in der Tiefe gegen den Close-Watcher) und keinen eigenen Fall bekommt. |
 
 ---
 
