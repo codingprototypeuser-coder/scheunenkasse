@@ -1,7 +1,8 @@
 # Spezifikation: Scheunenkasse
 
-Version 1.0 (verbindliche Anforderungsquelle)
-Stand: 07.09.2026
+Version 1.1 (verbindliche Anforderungsquelle)
+Stand: ⟨MERGE-DATUM ETAPPE 6 — HIER EINTRAGEN, wenn `etappe-6-storno` auf `main` gemergt wird⟩
+Änderung 1.1: Etappe 6, der Storno. F-14 bekommt die drei Entscheidungen, die sie offen liess: kein Teilstorno; der Gegenbon zieht aus demselben Jahreszähler; er bucht in die laufende Periode und lässt einen abgeschlossenen Kassenabschluss unberührt (F-53). Abschnitt 7.2 nimmt SK018 und SK019 auf und erweitert SK014 um die Gegenbon-Kennung, die nicht zu ihrem Ziel gehört. Neuer Abschnitt 7.4: der Buchungsvertrag `bon_stornieren`, als Gegenstück zu 7.3.
 Änderung 1.0: Etappe 5, die Kasse. F-11 und F-15 sagten, der offene Bon behalte seine Preise; gebucht wird zum Preis, der zum Verkaufszeitpunkt (`kassiert_am`) galt — F-45 und 7.3 hatten das längst so entschieden, die Kasse bestätigt bei einer Abweichung neu. F-15 verliert damit die Pflicht, den Wechsel der Preisliste bei offenem Bon anzuzeigen — falsch war ihr Inhalt, nicht ihre Existenz; Etappe 10 entscheidet sie mit der Auflösung der Sonderlisten neu. F-10: Artikel ohne Verkaufspreis sind sichtbar, aber nicht verkaufbar; Artikel deaktivierter Kategorien werden nicht angeboten (`kategorie.aktiv` in Abschnitt 7). F-12: der Bestätigungsschritt mit Gegeben und Rückgeld. F-13: der am Artikel geführte Einstandspreis zum Buchungszeitpunkt. 7.3: Grenzen des Auftrags, die Zeitgrenze des Clients, beide Behauptungen immer, und die drei Ausgänge des Wettlaufs mit einer Löschung.
 Änderung 0.9: Nachlese 2 zu Etappe 4. `artikel_speichern` verlangt den Modus ohne Vorgabe: NULL ist SK070, ohne den Parameter gibt es die Funktion nicht (42883/PGRST202). Die Verwalterseiten öffnen während des Nachladens kein Formular; ein Nachladen, das während eines laufenden Ladevorgangs angestoßen wird, läuft genau einmal nach dessen Ankunft nach — nie doppelt, und nicht verloren, sobald der laufende Durchlauf antwortet; nach einem gescheiterten Nachladen zeigt die Zählmaske einen Knopf je Handlung; die Ganzzahlfelder sind Textfelder mit Haussatz; das Abgleichwerkzeug vergleicht Funktionen nach Name und Parameterzahl.
 Änderung 0.8: Nachlese zu Etappe 4. `artikel_speichern` unterscheidet Anlegen und Bearbeiten — bisher legte ein Bearbeitungsformular einen Artikel, den ein anderes Gerät inzwischen gelöscht hatte, still neu an; im Bearbeitungsmodus antwortet die Funktion jetzt mit SK071, und ein fehlender Modus ist SK070. `artikel_loeschen` und `bestand_korrigieren` erwerben ihre Sperren in der Reihenfolge Artikel, Bestandszeile — dieselbe Folge wie `kassieren`, sonst verklemmen sich zwei gleichzeitige Vorgänge oder eine Prüfung sieht einen laufenden Verkauf nicht. Der Idempotenz-Anker einer Zählung steht vor jeder Datenprüfung, damit eine Wiederholung auch dann `bereits_gebucht` meldet, wenn inzwischen ein gezählter Artikel gelöscht wurde. Der Text zu SK071 in 7.2 nennt diesen zweiten Fall ausdrücklich.
@@ -69,7 +70,7 @@ Zu den beiden lange offenen Fragen (vormals Offene Punkte 1 und 2): **Benutzer d
 - F-11: Antippen eines Artikels fügt ihn dem aktuellen Bon hinzu. Mengen können erhöht, verringert und Positionen entfernt werden. Ein bereits enthaltener Artikel erhöht die Menge. Der offene Bon zeigt die Preise vom Antippen und rechnet nicht still um; gebucht wird zum Preis, der zum Verkaufszeitpunkt (`kassiert_am`) galt (F-44, F-45). Die Kasse nennt diesen Zeitpunkt beim Buchen und schickt Preisliste und Summe als Behauptung mit; weicht der Server ab, lehnt er ab — mit SK013, wenn die Preisliste nicht mehr gilt, mit SK012, wenn die Summe abweicht —, die Kasse zeigt die neuen Preise und verlangt eine erneute Bestätigung.
 - F-12: Der Bon zeigt laufend die Summe. „Kassieren“ führt über einen Bestätigungsschritt mit gegebenem Betrag und Rückgeld-Hilfe; gegebener Betrag und Rückgeld werden nicht gespeichert.
 - F-13: Kassieren schließt den Bon ab, speichert ihn mit Bonnummer, Zeitstempel, Nutzer, verwendeter Preisliste, den Einzelpreisen und dem am Artikel geführten Einstandspreis zum Buchungszeitpunkt je Position und bucht den Bestand ab. Bon, Positionen und Bestandsbewegungen entstehen gemeinsam oder gar nicht (N-04). Die Bonnummer läuft je Jahr fortlaufend; **Lücken sind erlaubt**. Lückenlosigkeit ist nicht gefordert und wäre im Mehrgerätebetrieb deutlich teurer zu garantieren. *Richtigstellung 0.6:* Bis 0.5 stand hier als Begründung, eine abgebrochene Buchung gebe ihre Nummer nicht zurück. Das gilt für eine Postgres-Sequenz, nicht für den in Etappe 3 gebauten Zähler — der ist eine gewöhnliche Tabellenzeile und damit transaktional, ein Rollback nimmt die Nummer mit zurück. Lücken entstehen daher selten, im Wesentlichen dann, wenn zwei gleichzeitige Erstversuche desselben Bons um dieselbe Kennung laufen und einer von ihnen seine bereits gezogene Nummer nicht mehr braucht. Die Erlaubnis bleibt bestehen; nichts darf sich auf ihre Abwesenheit verlassen.
-- F-14: Verwalter und Admin können einen Bon stornieren. Der Storno erzeugt einen Gegenbon und bucht den Bestand zurück. Stornos sind im Verlauf sichtbar, nichts wird gelöscht. Beim Storno ist anzugeben, **ob Bargeld zurückgeflossen ist**: Bei einer Rückgabe verlässt das Geld den Kasten, Soll und Ist sinken gemeinsam und die Differenz im Abschluss bleibt null. Bei einer Fehlbuchung lag nie Geld dafür im Kasten, es sinkt nur der Soll — ohne dieses Kennzeichen entstünde ein Scheinüberschuss, den am Ende des Abends niemand erklären kann.
+- F-14: Verwalter und Admin können einen Bon stornieren. Der Storno erzeugt einen Gegenbon und bucht den Bestand zurück. Stornos sind im Verlauf sichtbar, nichts wird gelöscht. Beim Storno ist anzugeben, **ob Bargeld zurückgeflossen ist**: Bei einer Rückgabe verlässt das Geld den Kasten, Soll und Ist sinken gemeinsam und die Differenz im Abschluss bleibt null. Bei einer Fehlbuchung lag nie Geld dafür im Kasten, es sinkt nur der Soll — ohne dieses Kennzeichen entstünde ein Scheinüberschuss, den am Ende des Abends niemand erklären kann. Der Storno nimmt einen **ganzen** Bon zurück; ein Teilstorno ist nicht vorgesehen (der Fehlgriff am Tresen wird ganz zurückgenommen und richtig neu gebucht). Der Gegenbon zieht seine Nummer aus **demselben** Jahreszähler wie ein Verkauf. Sein Verkaufszeitpunkt ist der Zeitpunkt des Stornos, nicht der des Originals: Er bucht damit in die **laufende** Periode und lässt einen bereits abgeschlossenen Kassenabschluss unberührt (F-53) — dieselbe Haltung wie bei F-19. Ein Gegenbon lässt sich nicht seinerseits stornieren.
 - F-15: Die Kasse zeigt deutlich an, welche Preisliste gerade aktiv ist. Bei aktiver Sonderliste erscheint ein farblicher Hinweis. Wechselt die Liste, während ein Bon offen ist, gilt F-11: Der Bon zeigt weiter die Preise vom Antippen, gebucht wird zum Preis des Verkaufszeitpunkts, und bei einer Abweichung verlangt die Kasse eine Bestätigung.
 - F-16: Zahlart ist zunächst nur Bargeld. Das Datenmodell sieht ein Zahlartfeld vor, damit später z. B. Deckel/Anschreiben oder Kartenzahlung ergänzt werden kann.
 - F-17: **Bargeldvorgänge.** Einlage (Wechselgeld wird nachgelegt), Entnahme (Geld wird dem Kasten entnommen) und Trinkgeld werden als eigener Vorgang mit Betrag, Zeitpunkt, Nutzer und Kommentar erfasst und gehen in den Sollbestand des Kassenabschlusses ein (F-50). Ohne sie sähe jede solche Handlung am Ende des Abends wie eine unerklärte Differenz aus.
@@ -245,10 +246,12 @@ Jede Ausnahme der Datenbank trägt einen deutschen, am Tresen verständlichen Sa
 | SK011 | Die gespeicherte Bonsumme passt nicht zu den Positionen |
 | SK012 | Die vom Client behauptete Summe stimmt nicht — Veto (F-45) |
 | SK013 | Die vom Client behauptete Preisliste gilt nicht mehr — Veto (F-15) |
-| SK014 | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung oder fehlende Bonkennung |
+| SK014 | Der Auftrag ist unbrauchbar: Form, Menge, Artikelkennung, fehlende Bonkennung — oder eine Gegenbon-Kennung, die zu einem anderen Vorgang gehört |
 | SK015 | Der Betrag ist unplausibel hoch |
 | SK016 | Ein genannter Artikel ist unbekannt |
 | SK017 | Der Bon ist gleichzeitig entstanden, war danach aber nicht lesbar |
+| SK018 | Zu diesem Bon gibt es bereits einen Gegenbon |
+| SK019 | Der Bon lässt sich nicht stornieren: unbekannt oder selbst ein Gegenbon |
 | SK020 | Es ist keine Standardpreisliste hinterlegt (F-40) |
 | SK021 | Für diesen Artikel gibt es zu diesem Zeitpunkt keinen Preis |
 | SK030 | Die Gerätezeit ist unplausibel |
@@ -287,6 +290,70 @@ kassieren(p_bon_id uuid,
 - Der Auftrag trägt höchstens 100 Einträge; die Menge je Eintrag ist 1 bis 999. Mehr Einträge, eine Menge außerhalb dieser Grenzen, ein fehlendes Feld oder ein leerer Auftrag ist SK014. Derselbe Artikel in mehreren Einträgen wird zu **einer** Position mit addierter Menge (F-11); die Kasse schickt je Artikel dennoch genau einen Eintrag. Ein fehlender Zeitpunkt ist SK030. Eine Summe über 100.000.000 Cent ist SK015.
 - **Der Client schickt beide Behauptungen immer mit** und setzt eine Zeitgrenze (15 s) für den Aufruf. Die Behauptungen sind sein Vetorecht (F-45) und schließen ein Fenster: Die Existenzprüfung der Artikel nimmt keine Sperre. Wird ein Artikel zwischen Prüfung und Bepreisung gelöscht, endet der Aufruf mit SK012 (andere Positionen bleiben und die verschwundene hatte eine Zeilensumme ungleich 0), mit 23502 (keine Position bleibt) oder mit 23503 (die Löschung wird erst am Positions-Insert sichtbar) — nie mit einem still verkürzten Bon. Benannte Grenze: Verschwindet eine Position mit Zeilensumme 0, bleibt die Summe gleich und der Bon wird ohne sie gebucht.
 - Bleibt die Antwort binnen der Zeitgrenze aus, gilt „keine Antwort“: Der Client wiederholt mit derselben Kennung und demselben Auftrag; eine geänderte Fassung geht nie unter einer Kennung hinaus, unter der ein Versuch ohne Antwort blieb — der Wiederholungsfall wird nicht erneut geprüft.
+
+### 7.4 Der Buchungsvertrag `bon_stornieren`
+
+Die zweite schreibende Schnittstelle und das Gegenstück zu 7.3. Sie nimmt einen gebuchten Bon zurück (F-14): Gegenbon, gespiegelte Positionen und Storno-Bestandsbewegungen entstehen gemeinsam oder gar nicht (N-04).
+
+```
+bon_stornieren(p_gegenbon_id uuid,          -- vom Geraet; traegt die Idempotenz (N-04), kein Vorgabewert
+               p_bon_id uuid,               -- der Bon, der zurueckgenommen wird
+               p_bargeld_zurueck boolean,   -- true = Rueckgabe, false = Fehlbuchung (F-14)
+               p_storniert_am timestamptz)  -- Geraetezeit des Stornos, nicht die des Originals
+  returns jsonb  -- gegenbon_id, nummer, jahr, summe_cent, preisliste_id,
+                 -- nachtraeglich, storniert_bon_id, bargeld_zurueck, bereits_gebucht
+```
+
+- **Vier Pflichtangaben, kein Vorgabewert, keine Behauptung mit Vetorecht.** Das ist der sichtbarste Unterschied zu 7.3, und er hat einen Grund: SK012 und SK013 gibt es dort, weil der Gegenstand der Buchung — der Preis — sich zwischen Anzeige und Buchung ändern kann. Der Gegenstand des Stornos ist ein gebuchter Bon, und der ist unveränderlich (SK090). Was sich ändern kann, ist einzig, dass ihn jemand anderes inzwischen storniert hat — und das ist SK018, kein Veto.
+- **Der Guard ist zweistufig**, anders als bei `kassieren`, wo jede Rolle kassieren darf: kein oder gesperrtes Profil ist SK001, eine Rolle unterhalb `verwalter` ist SK002. Abschnitt 3 stellt „Bon stornieren" für die Rolle Benutzer auf nein. `anon` hat kein `execute`, `authenticated` hat es.
+- **Der Gegenbon trägt das Profil des Aufrufers**; der Client kann es nicht nennen.
+
+Die **Prüfreihenfolge** gehört in den Vertrag, weil der Client an ihr abliest, welche Meldung er zuerst sieht:
+
+1. Rolle fehlt oder ist gesperrt → **SK001**; Rolle unterhalb `verwalter` → **SK002**
+2. Eine der drei Pflichtkennungen `p_gegenbon_id`, `p_bon_id`, `p_bargeld_zurueck` ist NULL → **SK014**
+3. Schneller Idempotenzweg, **gegen den Gegenstand geprüft**: Gibt es einen Bon mit `id = p_gegenbon_id` und trägt er `storniert_bon_id = p_bon_id`, ist die Antwort diese Zeile mit `bereits_gebucht: true` — ohne weitere Prüfung und ohne dass eine Bonnummer gezogen wird. Gibt es ihn, trägt er den Verweis aber nicht → **SK014**
+4. Der Stornozeitpunkt, dreiteilig: fehlt, mehr als fünf Minuten voraus, mehr als sieben Tage zurück → **SK030**
+5. Sperre auf das Original (`for update`); nicht gefunden → **SK019**
+6. Das Original trägt selbst ein `storniert_bon_id`, ist also ein Gegenbon → **SK019**
+7. Gibt es bereits einen Gegenbon zu diesem Original: Ist es unserer (`id = p_gegenbon_id`), Antwort **aus dieser Zeile** mit `bereits_gebucht: true`; ist es ein fremder → **SK018**
+8. Bonnummer aus dem Jahreszähler ziehen und `nachtraeglich` bestimmen
+9. Sicherer Idempotenzweg (`on conflict (id) do nothing`): Hat der Insert nicht getragen, wird der Bon nachgeschlagen. Nicht gefunden → **SK017**; gefunden, aber ohne `storniert_bon_id = p_bon_id` → **SK014**; sonst Antwort aus dieser Zeile mit `bereits_gebucht: true`
+10. Gespiegelte Positionen und Storno-Bestandsbewegungen in einer Schleife über die Positionen des Originals, nach `artikel_id` sortiert
+
+Worauf sich der Client verlässt:
+
+- **Dieselben neun Schlüssel auf allen vier Rückgabewegen** — vier und nicht drei wie bei `kassieren`: die Schritte 3, 7 und 9 und der Erfolgsausgang. In den Schritten 3, 7 und 9 stammen die Werte aus der **gefundenen Zeile** und nicht aus lokalen Variablen; in Schritt 7 ist das die einzige Möglichkeit, weil dort noch keine Bonnummer gezogen ist.
+- **Idempotent über `p_gegenbon_id`, und die Kennung wird gegen `p_bon_id` geprüft.** `bereits_gebucht: true` heisst genau eines: Dieser Gegenbon war schon da, **und er gehört zu diesem Original**. Dass das Original von einem **anderen** Vorgang storniert wurde, ist SK018 und nicht dieser Schalter — die beiden Fälle sehen am Tresen gleich aus und verlangen entgegengesetzte Handlungen, einmal „fertig", einmal „Liste neu laden". Eine Kennung, die zu einem anderen Vorgang gehört, ist SK014 und nicht SK019: Sie ist ein Programmfehler und kein überholter Zustand, und ein Neuladen der Liste behöbe nichts.
+- **Der Wiederholungsfall wird nicht erneut geprüft.** Derselbe `p_gegenbon_id` mit einem anderen `p_bargeld_zurueck` liefert den bestehenden Gegenbon unverändert.
+- **Bleibt die Antwort binnen der Zeitgrenze des Clients (15 s) aus, gilt „keine Antwort":** Der Client wiederholt mit **derselben** Kennung, beliebig oft gefahrlos; eine geänderte Angabe geht nie unter einer Kennung hinaus, unter der ein Versuch ohne Antwort blieb.
+- **Was der Gegenbon erbt:** `preisliste_id` und `zahlart` vom Original, `summe_cent` als dessen Vorzeichenumkehr, `storniert_bon_id` = `p_bon_id`, `bargeld_zurueck` aus dem Auftrag. Neu bekommt er `nummer` aus **demselben** Jahreszähler wie ein Verkauf, `kassiert_am` = `p_storniert_am` und die `nutzer_id` des **Stornierenden** — der Gegenbon hält fest, wer zurückgenommen hat, nicht wer verkauft hat. `jahr` schreibt die Funktion **nicht** mit; es trägt der Trigger auf `bon` aus `kassiert_am` ein. Die Positionen sind gespiegelt: `menge` kehrt das Vorzeichen um, `einzelpreis_cent` und `einstandspreis_cent` bleiben unverändert (F-62). Die Bestandsbewegung trägt `typ = 'storno'`, die umgekehrte Menge, den **Gegenbon** als Beleg und ebenfalls die `nutzer_id` des Stornierenden (F-31).
+- `p_storniert_am` darf höchstens fünf Minuten in der Zukunft und höchstens sieben Tage in der Vergangenheit liegen (SK030) — dieselbe Plausibilitätsschranke wie in 7.3 und aus demselben Grund **keine Sperre gegen absichtliches Rückdatieren**.
+- Fällt `p_storniert_am` in einen bereits abgeschlossenen Zeitraum, wird der Gegenbon angenommen und als `nachtraeglich` gekennzeichnet — dieselbe Regel und dieselbe Abfrage wie in 7.3. Der **abgeschlossene Kassenabschluss bleibt unberührt** (F-53); der Gegenbon bucht in die laufende Periode.
+
+**Die Sperrenreihenfolge**, vollständig, weil eine unvollständige Bilanz kein Beweis ist. Vier Glieder, nicht drei:
+
+| Funktion | Sperren, in dieser Folge |
+| --- | --- |
+| `kassieren` | Bonnummernzähler → Artikel → Bestandszeile |
+| `bon_stornieren` | Original-Bon → Bonnummernzähler → Artikel → Bestandszeile |
+
+Es gibt **keine Überkreuzung**: `kassieren` fasst nie eine bestehende Bonzeile an, und der Zähler liegt in beiden Funktionen vor den Artikeln. Auch mit `artikel_loeschen` und `bestand_korrigieren` entsteht kein Zyklus, weil beide bei der Artikelzeile beginnen. Der Zähler wird **erst nach** der Sperre auf das Original gezogen: Zöge man ihn vorher, hielte diese Funktion die global serialisierende Zählerzeile über die ganze Wartezeit an einer umkämpften Bonzeile — verklemmen würde nichts, stehen bliebe der Tresen.
+
+Die Sperre auf das Original ist zugleich der Grund, warum es keinen Ausnahmeblock gibt: Ohne sie sähen zwei gleichzeitige Stornos desselben Bons beide „noch kein Gegenbon", beide schrieben, und der Verlierer scheiterte am eindeutigen Index mit einem englischen 23505 — entgegen der Zusage aus 7.2. `on conflict (id) do nothing` hilft dagegen nicht: Es unterdrückt ausschliesslich Konflikte an seinem eigenen Zielindex, und ein Insert kann nur **ein** Konfliktziel nennen.
+
+**Was die Funktion nicht kennt.**
+
+- **Keinen Teilstorno.** Der Auftrag nennt keine Positionen; er nimmt den ganzen Bon zurück (F-14).
+- **Keinen Storno eines Gegenbons** (SK019). Die Spiegelung eines negativen Bons ergäbe eine positive Summe an einer Zeile mit `storniert_bon_id`; die Funktion lehnt vorher ab, mit einem deutschen Satz statt mit einem 23514 aus der Bedingung.
+- **Keine Begründung als Freitext.** F-14 verlangt keine; ein Pflichtfeld, das niemand liest, wird ausgefüllt und nicht gelesen.
+- **Keine Bargeldbewegung.** `bargeld_zurueck` ist ein Kennzeichen am Bon und kein eigener Vorgang; F-50 rechnet es beim Abschluss aus.
+- **Keine Prüfung auf gelöschte Artikel.** Ein Artikel, der seit dem Verkauf gelöscht wurde, kann in einem zu stornierenden Bon nicht vorkommen — F-34 und `artikel_loeschbar` verbieten das Löschen, solange eine Zeile in `bon_position` hängt. Die fehlende Prüfung ist Absicht und kein Versehen.
+
+**Benannte Grenzen.**
+
+- `p_storniert_am` unterliegt SK030 wie jede Buchung. Eine Kasse mit falsch gestellter Uhr kann damit an einer **Korrektur** scheitern — an genau der Handlung, mit der man einen Fehler gutmachen will. Das wird hingenommen: Die Alternative wäre eine Serverzeit in einer Spalte, die laut Abschnitt 7 die Gerätezeit führt (`kassiert_am` ist die Gerätezeit, `empfangen_am` die Serverzeit).
+- Drei Zweige des Rumpfes sind mit einer Sitzung nicht herstellbar und bleiben unbelegt: der **vierte Rückgabeweg** (Schritt 7), der **zweite SK014-Ast** (im Nachschlag von Schritt 9) und **SK017**. Alle drei setzen voraus, dass eine fremde Transaktion dieselbe Gegenbon-Kennung festschreibt, während dieser Aufruf noch läuft; zwei Geräte erzeugen zwei verschiedene Kennungen und stellen das nicht her. Sie sind durch Konstruktion richtig, und dass die Prüfung an **beiden** Stellen im Rumpf steht, bleibt richtig: Die Erreichbarkeit einer Zeile im Test ist kein Massstab dafür, ob sie dort hingehört.
 
 ## 8. Abgrenzung (nicht Ziel der ersten Version)
 

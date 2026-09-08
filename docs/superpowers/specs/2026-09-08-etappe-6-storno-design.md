@@ -1158,7 +1158,191 @@ End-to-End-Tests gegen Produktion.
 
 ## Nachtrag aus der Umsetzung
 
-Dieser Abschnitt bleibt bis zum Ende der Etappe leer. Er hält danach fest, wo die Umsetzung
-über Plan **und** Entwurf hinausging — je Punkt mit Ruling-Nummer und Grund, und mit der
-Unterscheidung zwischen einer Abweichung von einer hier genannten Form und einer Stelle, die
-dieser Entwurf gar nicht geregelt hat.
+Geschrieben in Aufgabe 10, nachdem die neun Code-Aufgaben durch das Review waren. Er hält
+fest, wo die Umsetzung über Plan **und** Entwurf hinausging — je Punkt mit Ruling-Nummer (wo
+es eine gibt), was hier stand, was gebaut wurde und warum. Die Punkte sind nach der
+Unterscheidung sortiert, die der Plan verlangt: **A** sind Fehler dieses Entwurfs, **B**
+Abweichungen von einer hier genannten Form, **C** Stellen, die hier gar nicht geregelt sind.
+Das Ledger `.superpowers/sdd/2026-09-08-etappe-6-storno/progress.md` trägt die Belege.
+
+**Was hier nicht steht:** die rund sechzig Befunde der neun Reviews, soweit sie Tests,
+Mutationstabellen und Berichte betreffen. Sie sind im Ledger als `minor (deferred)` geführt
+und gehen an den Zweig-Review; hier stehen nur die Punkte, die **diesen Entwurf** angehen.
+
+### A — Vier Befunde, die schon im Plan nachgezogen sind, hier aber noch nicht
+
+Ohne diesen Abschnitt wandern sie beim nächsten Lesen zurück: Der Plan ist nach dem Merge
+Geschichte, dieser Entwurf bleibt liegen.
+
+**A1 — Preflight-Befund 13: die Quelle für den Aufbau der Seite (Zeile 876).**
+*Hier stand:* „Der Rest der Seite folgt … `Kategorien.tsx:356-509`: Überschrift mit Suchfeld
+daneben, die zwei dauerhaften Live-Regionen …" — drei Dinge unter einer Quelle.
+*Richtig ist:* Überschrift, Fehlerkasten und Tabellen-Skelett bleiben bei
+`src/pages/verwaltung/Kategorien.tsx:356-509`; die **zwei dauerhaften benannten
+Live-Regionen** stehen in `src/pages/Kasse.tsx:899-912`; das **Suchfeld neben der
+Überschrift** in `src/kasse/Kacheln.tsx:174-195`.
+*Wie geprüft:* Im zitierten Bereich `:356-509` steht **kein** Suchfeld und **keine**
+`role="alert"`-Region — nur ein bedingter `role="status"`-Absatz (`:408-412`). Die einzige
+Fundstelle `role="alert"` der ganzen Datei steht in einem Kommentar (`:527`), die beiden
+`<input>` (`:543`, `:562`) sind Formularfelder im Dialog. Dieser Entwurf zitiert an Zeile 83
+und 891 selbst richtig `Kasse.tsx`; der Fehler ist eine Verkürzung, keine
+Meinungsverschiedenheit.
+
+**A2 — Preflight-Befund 19: das Vorbild für die beiden gehaltenen Werte (Zeilen 220-225).**
+*Hier stand:* „Beide Werte werden gehalten … Das ist das Muster aus
+`20260904040000_rpc_stammdaten.sql:55-69`".
+*Richtig ist:* `supabase/migrations/20260904060000_rpc_bestand_korrigieren.sql:58-70`. Dort
+stehen **beide** Aufrufe (`aktuelle_rolle` `:58`, `aktuelles_profil_id` `:70`).
+*Wie geprüft:* In `rpc_stammdaten.sql` kommt `aktuelles_profil_id` kein einziges Mal vor.
+`rpc_stammdaten` bleibt zu Recht das Vorbild für den **zweistufigen Guard allein** — nur
+nicht für das Paar.
+
+**A3 — Preflight-Befund 22: die Zeilenangabe zur benannten Live-Region (Zeile 891).**
+*Hier stand:* „R148 c, Vorbild `src/pages/Kasse.tsx:749-754`".
+*Richtig ist:* `src/pages/Kasse.tsx:899-912`.
+*Wie geprüft:* Bei `:749-754` steht die Zuweisung von `alertInhalt`, nicht die benannte
+Live-Region; die beiden `div` mit `aria-label` stehen bei `:907-912`, der Kommentar dazu ab
+`:901`.
+
+**A4 — Ruling R211 (Review der Aufgabe 2): eine Zusage, die zu weit ging, und ein
+Zählfehler.** Betrifft „Zusicherungen, die pgTAP trägt".
+*Hier stand:* „Ein pgTAP-Lauf hat **eine** Sitzung, und daran scheitern **drei** Dinge" — es
+folgen vier —, und darunter „Alle drei gehören in die Handabnahme, mit zwei Browsern gegen
+dev".
+*Richtig ist:* **vier** Dinge. Und der Schlusssatz zerfällt: In die Handabnahme gehört
+**Punkt 1**, der Wettlauf aus Abnahmekriterium C. Die Punkte 2, 3 und 4 sind mit zwei
+Browsern **nicht** herstellbar.
+*Wie geprüft und warum:* Alle drei verlangen dieselbe Gegenbon-Kennung ein zweites Mal,
+**während der erste Aufruf noch läuft**. Zwei Verwalter an zwei Geräten erzeugen zwei
+**verschiedene** Kennungen; der Verlierer bekommt SK018 und damit Weg 3, nicht Weg 5.
+Herstellbar wäre der Fall nur mit einem Storno, der länger dauert als die Zeitgrenze von
+15 s. Sie bleiben deshalb **benannte Grenzen** und stehen als solche im neuen Abschnitt 7.4
+der Spezifikation: der vierte Rückgabeweg, der zweite SK014-Ast und SK017 — jedes benannt
+statt stillschweigend, alle drei durch Konstruktion richtig.
+
+### B — Abweichungen von einer hier genannten Form
+
+**B1 — Ruling R189: `Seitenmeldung` hat drei Arten, nicht zwei.**
+*Hier steht* (unter „Zustand: zwei Dinge mit verschiedener Lebensdauer") ein Typ mit genau
+zwei Arten, `ueberholt` und `abgebrochen`, und der Kommentar „Der LADEFEHLER steht NICHT
+hier — den führt `useAsync` schon".
+*Gebaut wurde* eine dritte Art `nachladefehler` (`src/bons/typen.ts`).
+*Grund:* Der Satz über `useAsync` stimmt für den **ersten** Leseweg. „Weitere laden" läuft
+ausserhalb von `useAsync` und hat dort keinen Ort — ein gescheitertes Nachladen verschwände
+spurlos, und der Verwalter stünde vor einer Liste, die kürzer ist, als sie sein müsste, ohne
+einen Satz dazu. Alle drei Arten werden tatsächlich erzeugt, keine ist tot.
+
+**B2 — Die beiden Storno-Knöpfe tragen beide `betonung="haupt"` (Ledger-R219,
+Nutzerentscheidung vom 08.09.2026).** *Zur Nummer: Sie hiess im Ledger zuerst R215 und
+zog auf R219 um, weil die Plankorrektur 4 zeitgleich R215 bis R218 im Plan vergab. Der Plan
+behält seine vier, das Ledger nummeriert ab R219 weiter; wer nach R215 sucht, findet also im
+Plan etwas anderes.*
+*Hier steht* dreimal „gleichwertig" (Entscheidungstabelle, Bausteintabelle, Abschnitt „Der
+Dialog"), ohne zu sagen, wie weit die Gleichwertigkeit reicht.
+*Gebaut wurde:* beide Knöpfe mit derselben Betonung, und beide heben sich vom „Zurück" ab.
+*Grund:* Der Plan hatte `betonung="haupt"` nur für den Ja-Knopf vorgeschrieben. Gemessen in
+`Knopf.tsx:19-22` sind `haupt` (gefüllt, Primärfarbe) und `zweit` (weiss mit Rand) visuell
+deutlich verschiedene Knöpfe — eine sanfte Vorauswahl fürs Auge, also genau das, was dieser
+Entwurf mit seiner Buchhaltungsbegründung verhindern will. Beide schlicht wäre die andere
+falsche Antwort: Dann sähen alle drei Knöpfe gleich aus und die Hierarchie zwischen
+Bestätigen und Abbrechen fiele. **Dieser Entwurf braucht damit den Satz, dass
+Gleichwertigkeit auch die Farbe meint** — ohne ihn zieht die nächste Person sie wieder
+auseinander. UI-Fall 23a hält es fest (er vergleicht die Farbklasse beider Knöpfe
+gegeneinander, nicht gegen einen festen Wert).
+
+**B3 — `jahr` schreibt die Funktion nicht mit.** Ohne Ruling; beim Schreiben von 7.4 aus der
+Migration aufgefallen.
+*Hier steht* in „Was der Gegenbon erbt und was er neu bekommt" die Zeile
+„`nummer`, `jahr` | `private.naechste_bonnummer(private.bon_jahr(p_storniert_am))`", was
+liest, als schriebe die Funktion beide Spalten.
+*Gebaut wurde:* Der Insert übergibt `jahr` **nicht**; der Trigger `bon_jahr_setzen`
+(`20260903030000_bon.sql:355-375`) trägt es aus `kassiert_am` ein. Die Funktion berechnet
+`v_jahr` nur, um die Nummer zu ziehen und um `jahr` in der Antwort zu nennen.
+*Grund:* dieselbe Bauform wie bei `kassieren`; eine zweite Quelle für dieselbe Spalte wäre
+eine Stelle, an der beide auseinanderlaufen können. 7.4 der Spezifikation sagt es
+ausdrücklich.
+
+**B4 — `tstzrange` und `interval` stehen unqualifiziert.** Ohne Ruling; im Ledger als K2/K3
+zu Aufgabe 2 geführt, ausdrücklich **nicht** gefixt, sondern als Beobachtung festgehalten.
+*Hier steht* unter „Sicherheitsrahmen": „`set search_path = ''`, jeder Objektname
+vollqualifiziert — auch `pg_catalog.now()`".
+*Gebaut wurde:* `pg_catalog.now()` ist ausgeschrieben, `tstzrange(...)` und `interval` sind
+es nicht.
+*Grund:* unschädlich, weil `pg_catalog` bei `search_path = ''` implizit durchsucht wird und
+für Nutzer nicht beschreibbar ist. Der Satz „jeder Objektname" ist trotzdem strenger als der
+Code, und wer die Abweichung nicht kennt, hält sie beim nächsten Lesen für ein Versehen und
+repariert etwas, das keinen Fehler hat.
+
+### C — Stellen, die dieser Entwurf gar nicht geregelt hat
+
+**C1 — Der Fokus nach Weg 3 (`ueberholt`) fällt auf `<body>` (Ruling R223, Review der
+Aufgabe 9).** **Offen; die Reparatur ist eine Entwurfsentscheidung und hat hier ihren
+Eigentümer.**
+*Hier steht* der Fokusanker **nur für Weg 1**, mit ausgeschriebener Begründung: `Dialog`
+gibt den Fokus an den auslösenden Zeilenknopf zurück, die eintreffende Nachladung nimmt
+diesen Knopf aus dem Baum, also setzt die Seite den Fokus ausdrücklich auf die
+`status`-Region. Weg 3 bekommt in derselben Liste nur „Dialog zu, Fehlerkasten mit dem
+Serversatz unverändert (R25) und dem Knopf ‚Liste neu laden'".
+*Gebaut wurde* genau das — und damit hat Weg 3 dieselbe Kette ohne denselben Anker:
+Er schliesst den Dialog **und** lädt nach. Gemessen, kein jsdom-Artefakt; der
+R217-Kommentar in `Bons.tsx` beschreibt dieselbe Kette wörtlich für Weg 1.
+*Warum nicht in Aufgabe 9 repariert:* Ein Anker an der `alert`-Region träfe `abgebrochen`
+und `nachladefehler` mit, wo der Fokus heute richtig sitzt. Die Reparatur muss auf
+`art === 'ueberholt'` bedingt sein und in eine **assertive** Region springen — das ist eine
+Entscheidung über die Form, keine Umsetzung.
+*Was es kostet, solange es offen ist:* eine Tastaturlücke auf Weg 3 bis zur nächsten Etappe.
+Stilles Scheitern ist es nicht — die Meldung wird über `role="alert"` angesagt; wer mit der
+Tastatur arbeitet, steht danach aber wieder am Seitenanfang.
+
+**C2 — Die Generationswache in `haengeAn`** (Aufgabe 7, Befund W1, in Fix-Runde 1 behoben,
+Commit `1898e5a`; ohne eigene Ruling-Nummer, nach Hausform R189 hierher verwiesen).
+*Hier steht* die Wache gegen verspätete **Storno**-Antworten, zweifach und ausnahmslos
+(Übergangstabelle: „Antwort, während `status !== 'laeuft'` → verworfen" und „Antwort, deren
+Kennung nicht die des Vorgangs ist → verworfen"). Zum **Nachladen** steht hier nur, dass
+angehängte Seiten bei jedem Durchlauf von `useAsync` wegfallen.
+*Gebaut wurde* zusätzlich eine Wache in der Fortsetzung von `haengeAn`: `durchlaeufeRef`
+(bei jedem Rendern geschrieben) gegen einen beim Start eingefrorenen Wert, in **beiden**
+Zweigen, Erfolg und Fehler.
+*Grund:* Dieselbe Nebenläufigkeit trifft das Nachladen, und dort ist sie am Tresen die
+**wahrscheinlichere** Reihenfolge — eine Zeile nach Nummer kommt schneller an als fünfzig
+Zeilen samt Gegenbon-Nachfrage. Ablauf ohne Wache: „Weitere laden" unterwegs, dann Suchen;
+die Suche kommt zuerst an und räumt auf; danach kommt die alte Seite und hängt sich an den
+Suchtreffer. Ergebnis: eine Seite der Vollliste unter einem Suchtreffer, „Weitere laden"
+unter aktiver Suche, und ein Nachladefehler des alten Lesewegs in der gerade geleerten
+Meldung — wörtlich der Zustand, den der Kommentar unter „Nachladen" verbietet („eine halb
+aktuelle Liste wäre schlimmer als eine kurze"). Aufgabe 8 und 9 verbreitern das Fenster
+zusätzlich, weil beide nach jedem Storno nachladen. UI-Fall 45a hält beide Symptome fest.
+
+**C3 — R25 gilt auf dem Weg `ohneAntwort` nicht** (Review der Aufgabe 9, Befund Klein 2;
+ohne eigene Ruling-Nummer, Code aus Aufgabe 6).
+*Hier steht* beides nebeneinander, ohne dass der Widerspruch aufgelöst wäre: Die
+Satztabelle gibt Weg 2 einen **festen** Satz („Der Storno wurde vielleicht schon gebucht. Ein
+zweiter Versuch erzeugt keinen zweiten Gegenbon."), und der Absatz darunter sagt, die Sätze
+der Datenbank kämen vom Server und würden unverändert angezeigt (R25).
+*Gebaut wurde:* `verarbeiteFehler` füllt `satz: app.message` pflichtgemäss, `Stornodialog`
+zeigt auf diesem Weg aber den festen Satz. Bei SK017 wird damit ein brauchbarer Serversatz
+verdeckt.
+*Grund:* Das ist eine bewusste Entscheidung und kein Feld ohne Leser — der feste Satz sagt
+etwas, was der Serversatz nicht sagen kann, nämlich dass ein zweiter Versuch gefahrlos ist.
+Die **richtige Formulierung** ist deshalb „R25 gilt auf diesem Weg nicht", und sie gehört in
+diesen Entwurf: Wer sie nicht findet, hält das Feld für tot und entfernt es — oder hält den
+festen Satz für einen Verstoss gegen R25 und ersetzt ihn.
+
+### Was offen bleibt
+
+1. **Der Fokus auf Weg 3** (C1) — eine Entscheidung, kein Defekt. Ohne Eigentümer verfiele
+   sie in der Handabnahme, deshalb steht sie hier.
+2. **Drei Zweige des Datenbankvertrags bleiben unbelegt** (A4): der vierte Rückgabeweg, der
+   zweite SK014-Ast und SK017. Sie stehen als benannte Grenzen in Abschnitt 7.4 der
+   Spezifikation. Für die Handabnahme empfohlen und **nicht** dasselbe: die Verkettung
+   Zeitgrenze → „Storno erneut senden" → SK018.
+3. **Ein blindes Wertepaar in der Datenschicht** (Ledger, Aufgabe 3, `parked`):
+   `bargeld_zurueck` und `bereits_gebucht` stehen in der Prüf-Fixture beide auf `true`; ein
+   Vertauschen genau dieser beiden Felder in `src/data/bon.ts` bliebe unbemerkt. Mit drei
+   booleschen Feldern und zwei Werten kollidiert nach dem Schubfachprinzip zwangsläufig ein
+   Paar; die vollständige Abhilfe wäre ein zweiter Aufruf mit umgekehrter Belegung. Bewusst
+   nicht in einer eigenen Fix-Runde behoben — der Produktivcode ist mehrfach geprüft, die
+   Lücke ist strukturell denkbar und nicht eingetreten. Liegt dem Endabnahme-Review vor.
+4. **Der Stand im Kopf der Spezifikation** trägt einen Platzhalter statt eines Datums: Die
+   Etappe ist beim Schreiben dieser Zeilen nicht gemergt, und v1.1 gilt ab dem Merge. Wer
+   `etappe-6-storno` auf `main` bringt, trägt das Datum ein.
