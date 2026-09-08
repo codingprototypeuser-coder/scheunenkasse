@@ -715,10 +715,65 @@ export function Kasse({ client }: { client: Kassenclient }) {
       </Hinweis>
     ) : null
 
+  // Steht das Raster, traegt es den Knopf in seiner Suchzeile; sonst die
+  // Titelzeile. So gibt es ihn IMMER genau einmal — zwei Knoepfe mit
+  // demselben Namen waeren fuer Screenreader und Tests nicht zu unterscheiden.
+  const kachelnStehen = daten !== null && angebotene.length > 0
+
+  /**
+   * „Kasse neu laden“ als Symbolknopf.
+   *
+   * NUR EIN ZEICHEN, KEIN WORT (Entscheidung des Nutzers vom 08.09.2026): Am
+   * Handy ist jede Zeile knapp, und neben dem Suchfeld ist Platz fuer ein
+   * Quadrat, nicht fuer drei Worte. Der Name geht dabei NICHT verloren — er
+   * steht in `aria-label`, und genau darueber finden ihn Screenreader und
+   * jeder Fall dieser Maske (alle suchen ihn ueber die Rolle mit Namen, nicht
+   * ueber sichtbaren Text).
+   *
+   * Die Breite ergibt sich von selbst: Der Knopf-Baustein bringt `px-4` mit,
+   * das ergibt mit dem 20 px breiten Zeichen die 52 px, die der Tresen
+   * verlangt — ohne dass eine Klasse gegen die andere anlaufen muss.
+   */
+  const neuLadenKnopf =
+    zustand.phase === 'fehler' ? null : (
+      <Knopf
+        aria-label="Kasse neu laden"
+        aria-busy={zustand.laedtNach || undefined}
+        className="min-h-touch-kasse shrink-0"
+        onClick={beiNeuLaden}
+      >
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <path d="M21 3v6h-6" />
+        </svg>
+      </Knopf>
+    )
+
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <section aria-label="Artikel" className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-        <div className="flex items-center justify-between gap-4">
+        {/* DIE TITELZEILE WEICHT AM HANDY, sobald das Kachelraster steht: Sie
+            kostet 52 px, und die fehlen unten beim Antippen. Was sie sagt,
+            sagt die Navigation ohnehin — der Punkt „Kasse“ ist dort markiert.
+            Steht KEIN Raster da (Laden, Leerzustand), bleibt sie sichtbar,
+            denn dann traegt sie den Knopf, und Platz ist dann reichlich. */}
+        <div
+          className={
+            kachelnStehen
+              ? 'hidden items-center justify-between gap-4 md:flex'
+              : 'flex items-center justify-between gap-4'
+          }
+        >
           <h2 className="text-xl font-semibold tracking-tight">Kasse</h2>
           {/* In der Phase 'fehler' nicht: dort steht „Erneut versuchen“ im
               Fehlerkasten, wie in der Bestandsansicht. */}
@@ -727,19 +782,18 @@ export function Kasse({ client }: { client: Kassenclient }) {
               eingehende className steht im erzeugten CSS dahinter. Der Entwurf
               verlangt das groessere Ziel fuer den ganzen Tresen, nicht nur fuer
               die Bausteine unter src/kasse/. */}
-          {zustand.phase !== 'fehler' && (
-            <Knopf
-              aria-busy={zustand.laedtNach || undefined}
-              className="min-h-touch-kasse"
-              onClick={beiNeuLaden}
-            >
-              Kasse neu laden
-            </Knopf>
-          )}
+          {!kachelnStehen && neuLadenKnopf}
         </div>
 
+        {/* Am Handy verborgen, nicht entfernt: Solange es nur die Standardliste
+            gibt (Sonderlisten kommen laut Spezifikation mit Etappe 10), sagt
+            diese Zeile jedes Mal dasselbe — und kostet 20 px, die dem Raster
+            fehlen. Ab Tablet steht sie wieder da, und fuer Screenreader bleibt
+            sie ueberall lesbar. */}
         {daten !== null && (
-          <p className="text-sm text-text-schwach">Preisliste: {daten.preisliste.bezeichnung}</p>
+          <p className="hidden text-sm text-text-schwach md:block">
+            Preisliste: {daten.preisliste.bezeichnung}
+          </p>
         )}
 
         {zustand.phase === 'laedt' && <Warten text={LADEN_SATZ} />}
@@ -783,6 +837,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
 
         {daten !== null && angebotene.length > 0 && (
           <Kacheln
+            aktion={neuLadenKnopf}
             artikel={angebotene}
             preise={daten.preise}
             laedtNach={zustand.laedtNach}
@@ -793,7 +848,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
       </section>
 
       {bon !== null && (
-        <aside className="flex min-h-0 flex-col gap-3 border-t border-rand p-4 md:w-1/3 md:border-t-0 md:border-l">
+        <aside className="flex max-h-[45%] min-h-0 flex-col gap-3 border-t border-rand p-4 md:max-h-none md:w-1/3 md:border-t-0 md:border-l">
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
               ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
               verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und

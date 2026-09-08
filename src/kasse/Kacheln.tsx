@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { Betrag } from '../components/Betrag'
 import { anzeigename } from './bonReducer'
 import { KEIN_PREIS_SATZ, NACHLADEN_SATZ, keineTrefferSatz } from './saetze'
@@ -122,12 +122,20 @@ export function Kacheln({
   laedtNach,
   gesperrt,
   onAntippen,
+  aktion,
 }: {
   artikel: Kassenartikel[]
   preise: Map<string, number>
   laedtNach: boolean
   gesperrt: boolean
   onAntippen: (artikel: Kassenartikel, preisCent: number) => void
+  /**
+   * Was rechts neben dem Suchfeld steht — heute der Knopf „Kasse neu laden“.
+   *
+   * ALS SLOT und nicht als eigenes Prop je Handlung: Dieser Baustein soll
+   * nicht wissen, was die Seite dort unterbringt; er gibt nur den Platz.
+   */
+  aktion?: ReactNode
 }) {
   const [suche, setSuche] = useState('')
   const [gewaehlt, setGewaehlt] = useState<string | null>(null)
@@ -163,16 +171,30 @@ export function Kacheln({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <label className="flex flex-col gap-1">
-        <span>Artikel suchen</span>
-        <input
-          type="search"
-          autoComplete="off"
-          value={suche}
-          onChange={(e) => setSuche(e.target.value)}
-          className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
-        />
-      </label>
+      {/* Suchfeld und Aktion in EINER Reihe. Am Handy ist die Hoehe das
+          knappe Gut: Bei 620 px sichtbarer Flaeche blieben dem Kachelraster
+          einmal sieben Pixel, weil sich darueber Kopf, Navigation,
+          Titelzeile, Preislistenzeile, Suche und Kategorien stapelten
+          (gemessen am 08.09.2026). Jede Zeile, die eine andere mitbenutzt,
+          gewinnt rund fuenfzig Pixel — eine halbe Kachelreihe.
+
+          Die Beschriftung steht nur noch fuer Screenreader da: Ein Suchfeld
+          mit Platzhalter ist am Bildschirm selbsterklaerend, im Baum der
+          Barrierefreiheit waere es ohne Namen ein namenloses Feld. */}
+      <div className="flex items-end gap-2">
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="sr-only">Artikel suchen</span>
+          <input
+            type="search"
+            autoComplete="off"
+            placeholder="Artikel suchen"
+            value={suche}
+            onChange={(e) => setSuche(e.target.value)}
+            className="min-h-touch-kasse w-full rounded-kachel border border-rand bg-flaeche px-3"
+          />
+        </label>
+        {aktion}
+      </div>
 
       {/* Wie „Der Bestand wird neu geladen …“ in Bestand.tsx (Ruling R85): der
           Satz entsteht mit seinem Text, role="status" statt alert (R37). */}

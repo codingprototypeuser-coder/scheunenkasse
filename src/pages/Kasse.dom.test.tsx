@@ -372,6 +372,21 @@ describe('Kasse', () => {
     })
   })
 
+  it('behaelt „Kasse neu laden“ auch im Leerzustand, wo kein Raster es tragen kann', async () => {
+    // DIE FALLE BEIM UMHAENGEN (08.09.2026): Der Knopf sitzt jetzt in der
+    // Suchzeile des Kachelrasters, weil er dort am Handy keine eigene Zeile
+    // kostet. Das Raster steht aber nur, wenn es Artikel gibt — und gerade im
+    // Leerzustand braucht man ihn: Wer nebenan den ersten Artikel anlegt,
+    // holt die Kasse damit frisch. Ohne diesen Fall waere der Verlust
+    // niemandem aufgefallen, denn alle anderen Faelle haben Artikel.
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, artikel: [ALTBIER] }))
+
+    baue('verwalter')
+    await screen.findByText('Keine Artikel im Angebot')
+
+    expect(screen.getByRole('button', { name: 'Kasse neu laden' })).toBeTruthy()
+  })
+
   it('zeigt den Leerzustand mit dem Verweis nur ab Verwalter', async () => {
     vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, artikel: [ALTBIER] }))
 

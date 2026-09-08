@@ -150,7 +150,13 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
       <nav
         aria-label="Hauptnavigation"
-        className="flex flex-wrap gap-1 border-b border-rand bg-flaeche-2 px-2 py-1"
+        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Sechs Punkte brechen
+        // am Handy auf zwei Zeilen und kosten damit 101 statt 53 px — und die
+        // fehlen der Kasse unten beim Antippen (gemessen am 08.09.2026). Die
+        // hinteren Punkte sind dann durch Wischen erreichbar; `shrink-0` an
+        // den Punkten verhindert, dass sie stattdessen zusammengequetscht
+        // werden. Ab Tablet passt ohnehin alles nebeneinander.
+        className="flex gap-1 overflow-x-auto border-b border-rand bg-flaeche-2 px-2 py-1"
       >
         {punkte.map((punkt) => (
           <NavLink
@@ -174,7 +180,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             // aria-current setzt NavLink selbst; die Klasse macht denselben
             // Zustand sichtbar, weil Farbe allein am Tresen nicht reicht.
             className={({ isActive }) =>
-              `flex min-h-touch items-center rounded-kachel px-3 font-medium ${
+              `flex min-h-touch shrink-0 items-center rounded-kachel px-3 font-medium ${
                 isActive ? 'bg-primaer text-primaer-text' : 'text-text-schwach'
               }`
             }
