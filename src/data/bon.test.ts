@@ -240,14 +240,30 @@ describe('ladeBonseite', () => {
   })
 
   it('stellt die zweite Abfrage mit in-Filter ueber die Kennungen der Seite', async () => {
-    // Die zweite Antwort traegt einen ECHTEN Gegenbon: Ohne ihn pruefte kein
-    // Fall, dass ladeGegenbons seine Zeile auch richtig in einen
+    // Die zweite Antwort traegt ECHTE Gegenbons: Ohne sie pruefte kein
+    // Fall, dass ladeGegenbons ihre Zeilen auch richtig in einen
     // Gegenbonhinweis uebersetzt — bargeldZurueck koennte am falschen Feld
     // haengen, und alle 14 Faelle blieben trotzdem gruen.
+    //
+    // ZWEI GEGENBONS MIT VERSCHIEDENEM bargeld_zurueck (Endabnahme F7): Mit
+    // nur einem, und der trug `true`, ueberlebte ein hartkodiertes
+    // `bargeldZurueck: true` die ganze Datei. Der Wert ist nicht folgenlos —
+    // er entscheidet in merkmalStorniert zwischen „Geld zurückgegeben" und
+    // „Fehlbuchung", zwei entgegengesetzten Aussagen ueber denselben Bon.
+    const ZWEITES_ORIGINAL = 'b0000000-0000-4000-8000-000000000009'
     const { client, protokoll } = fakeClient(
-      { data: [ZEILE], error: null, status: 200 },
+      { data: [ZEILE, zeileMit({ id: ZWEITES_ORIGINAL, nummer: 43 })], error: null, status: 200 },
       {
-        data: [{ id: 'g-1', nummer: 99, jahr: 2026, bargeld_zurueck: true, storniert_bon_id: ZEILE.id }],
+        data: [
+          { id: 'g-1', nummer: 99, jahr: 2026, bargeld_zurueck: true, storniert_bon_id: ZEILE.id },
+          {
+            id: 'g-2',
+            nummer: 98,
+            jahr: 2025,
+            bargeld_zurueck: false,
+            storniert_bon_id: ZWEITES_ORIGINAL,
+          },
+        ],
         error: null,
         status: 200,
       },
@@ -255,12 +271,18 @@ describe('ladeBonseite', () => {
 
     const ergebnis = await ladeBonseite(client, 0)
 
-    expect(protokoll.inAufrufe).toEqual([['storniert_bon_id', [ZEILE.id]]])
+    expect(protokoll.inAufrufe).toEqual([['storniert_bon_id', [ZEILE.id, ZWEITES_ORIGINAL]]])
     expect(ergebnis.gegenbons.get(ZEILE.id)).toEqual({
       id: 'g-1',
       nummer: 99,
       jahr: 2026,
       bargeldZurueck: true,
+    })
+    expect(ergebnis.gegenbons.get(ZWEITES_ORIGINAL)).toEqual({
+      id: 'g-2',
+      nummer: 98,
+      jahr: 2025,
+      bargeldZurueck: false,
     })
   })
 
@@ -356,8 +378,9 @@ describe('sucheBonNachNummer', () => {
     // storniert_bon_id ist hier gesetzt: die Kennungsliste fuer die
     // Gegenbon-Abfrage bleibt damit leer, und der fruehe Ausstieg greift —
     // eine einzige Antwort genuegt.
+    const ORIGINAL = 'orig-0000-0000-4000-8000-000000000000'
     const { client, protokoll } = fakeClient({
-      data: [zeileMit({ storniert_bon_id: 'orig-0000-0000-4000-8000-000000000000', bargeld_zurueck: true })],
+      data: [zeileMit({ storniert_bon_id: ORIGINAL, bargeld_zurueck: true, nachtraeglich: true })],
       error: null,
       status: 200,
     })
@@ -367,6 +390,19 @@ describe('sucheBonNachNummer', () => {
     expect(protokoll.eqAufrufe).toEqual([['nummer', 42]])
     expect(protokoll.orderAufrufe).toEqual([['jahr', { ascending: false }]])
     expect(ergebnis.weitereMoeglich).toBe(false)
+    // DIE DREI GESETZTEN WERTE (Endabnahme F6): Fall 9 ist der einzige Fall,
+    // der `ergebnis.zeilen` prueft, und seine Fixture traegt an genau diesen
+    // drei Feldern `null`, `null` und `false`. Ohne die Zeile hier ueberlebte
+    // ein hartkodiertes `storniertBonId: null` in zuBonzeile die ganze Datei —
+    // zeilenzustand nennte danach JEDEN Gegenbon „offen", und Bonliste boete
+    // an ihm „Stornieren" an, abgefangen erst vom Server mit SK019.
+    // toMatchObject und kein zweites toEqual: Die Positionen stehen in Fall 9,
+    // hier zaehlen die drei Werte, die dort nicht gesetzt sein koennen.
+    expect(ergebnis.zeilen[0]).toMatchObject({
+      storniertBonId: ORIGINAL,
+      bargeldZurueck: true,
+      nachtraeglich: true,
+    })
   })
 })
 
@@ -401,6 +437,35 @@ describe('storniereBon', () => {
       storniertBonId: STORNOANTWORT_ROH.storniert_bon_id,
       bargeldZurueck: STORNOANTWORT_ROH.bargeld_zurueck,
       bereitsGebucht: STORNOANTWORT_ROH.bereits_gebucht,
+    })
+  })
+
+  it('wirft zuAppError, wenn die Funktion eine Ablehnung meldet (Endabnahme F5)', async () => {
+    // DER FEHLERWEG WAR NIRGENDS BELEGT. Die Seitentests ersetzen
+    // storniereBon vollstaendig und speisen selbst gebaute AppError ein; sie
+    // pruefen also, was die SEITE mit einem Fehler tut, und nie, ob die
+    // Datenschicht ueberhaupt einen erzeugt. Streicht man `throw zuAppError`,
+    // liefe am Tresen jedes SK018, SK019 und SK030 in einen TypeError beim
+    // Lesen von antwort.gegenbon_id — der Verwalter saehe den Ersatzsatz
+    // statt „Dieser Bon wurde bereits storniert".
+    //
+    // toBeInstanceOf IST NOETIG und nicht bloss rejects: Ohne den Wurf ist
+    // `data` null, und `antwort.gegenbon_id` wirft einen TypeError — die
+    // Zusage „es lehnt ab" bliebe also auch dann gruen.
+    const SK018_SATZ = 'Dieser Bon wurde bereits storniert. Bitte die Liste neu laden.'
+    const { client } = fakeClient({
+      data: null,
+      error: { message: SK018_SATZ, code: 'SK018' },
+      status: 400,
+    })
+
+    await expect(storniereBon(client, STORNOAUFTRAG, OHNE_LIMIT)).rejects.toBeInstanceOf(AppError)
+    // Die Klasse kommt aus dem STATUS (400 → dauerhaft), der Satz steht
+    // unveraendert durch (Ruling R25): beides in einem Fall.
+    await expect(storniereBon(client, STORNOAUFTRAG, OHNE_LIMIT)).rejects.toMatchObject({
+      code: 'SK018',
+      klasse: 'dauerhaft',
+      message: SK018_SATZ,
     })
   })
 })
