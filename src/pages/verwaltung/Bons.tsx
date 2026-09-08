@@ -100,6 +100,19 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   // nach einem fehlgeschlagenen Nachladen weg — richtig so: Sie gehoeren zu
   // einem Stand, den niemand mehr bestaetigen kann.
   const durchlaeufe = zustand.durchlaeufe
+  // DER STAND VON `durchlaeufe` FUER DIE FORTSETZUNG VON `haengeAn` (Befund W1).
+  // Geschrieben beim Rendern, GELESEN allein im Mikrotask der Ankunft — nie
+  // waehrend des Renderns. Das ist dieselbe Form und dieselbe Begruendung wie
+  // `ladenRef` in useAsync.ts:153-169: react(refs) warnt vor Referenzen, die
+  // beim Rendern GELESEN werden, weil die Anzeige dann einen alten Wert zeigen
+  // koennte. Und es muss eine Referenz sein und nicht der Wert aus dem
+  // Abschluss: Die Fortsetzung will den Stand von JETZT wissen, nicht den vom
+  // Klick.
+  const durchlaeufeRef = useRef(durchlaeufe)
+  /* oxlint-disable react/refs */
+  durchlaeufeRef.current = durchlaeufe
+  /* oxlint-enable react/refs */
+
   const [gesehen, setGesehen] = useState(durchlaeufe)
   if (durchlaeufe !== gesehen) {
     // Anpassung beim Rendern statt Effekt: react(set-state-in-effect).
@@ -146,16 +159,39 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
     wechsle({ art: 'suche', nummer })
   }
 
+  /**
+   * DIE WACHE GEGEN DIE EIGENE VERSPAETETE ANKUNFT (Befund W1 der Fix-Runde 1).
+   *
+   * Die Anpassung beim Durchlaufwechsel raeumt nur, was BEIM Wechsel schon
+   * dasteht. Kommt die zweite Seite ERST DANACH an — am Tresen der
+   * wahrscheinlichere Weg, weil eine Zeile nach Nummer schneller da ist als
+   * fuenfzig Zeilen samt Gegenbon-Nachfrage —, dann steht `durchlaeufe` bereits
+   * auf dem neuen Wert, die Anpassung feuert nicht mehr, und eine Seite der
+   * Vollliste haenge am Suchtreffer. Sichtbar waere das nicht nur als falsche
+   * Zeilen: `weitereMoeglich` kommt aus `seiten.at(-1)`, also erschiene
+   * „Weitere laden" unter aktiver Suche und forderte Seite 2 an.
+   *
+   * VERWORFEN IST GEFAHRLOS — dieselbe Haltung wie bei der Storno-Wache: Wer
+   * eine ueberholte Seite fallen laesst, verliert nichts, was ein zweiter Tipp
+   * auf „Weitere laden" nicht zurueckholt. Der Fehlerzweig traegt dieselbe
+   * Wache aus demselben Grund: Ein Nachladefehler des ALTEN Lesewegs landete
+   * sonst in der Meldung, die `wechsle` gerade geleert hat.
+   */
   function haengeAn() {
     if (haengtAn || zustand.daten === null) return
     setHaengtAn(true)
+    const beimStart = durchlaeufe
     void ladeBonseite(client, seiten.length).then(
       (seite) => {
-        setAngehaengt((bisher) => [...bisher, seite])
+        // VOR der Wache: Der Knopf muss sich in jedem Fall wieder freimelden,
+        // auch wenn seine Antwort niemanden mehr interessiert.
         setHaengtAn(false)
+        if (durchlaeufeRef.current !== beimStart) return
+        setAngehaengt((bisher) => [...bisher, seite])
       },
       (fehler: unknown) => {
         setHaengtAn(false)
+        if (durchlaeufeRef.current !== beimStart) return
         // Der Nachladeweg laeuft ausserhalb von useAsync und uebersetzt
         // seinen Fehler selbst; ohne diesen Satz verschwaende er spurlos
         // (Ruling R189).
@@ -236,36 +272,48 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
         )}
       </div>
 
-      <div role="status" aria-atomic="true" aria-label="Bonmeldung" tabIndex={-1}
-           ref={meldungRef} className="mb-3 empty:mb-0">
-        {statusInhalt}
-      </div>
-      <div role="alert" aria-atomic="true" aria-label="Bonfehler" className="mb-3 empty:mb-0">
-        {alertInhalt}
-      </div>
+      {/* DIE BEIDEN REGIONEN STEHEN MIT DER LISTE IN EINER HUELLE OHNE `gap`
+          (Befund W2 der Fix-Runde 1) — genau wie ihr Vorbild in
+          Kasse.tsx:899-912, dessen Kommentar den Grund mit gemessener Zahl
+          nennt. Ein `gap` zaehlt die dauerhaft leeren Regionen als Kinder mit,
+          und `empty:mb-0` hilft dagegen nicht: Es nimmt den Rand der REGION,
+          der `gap` gehoert dem ELTERNTEIL und bleibt. Als direkte Kinder des
+          `gap-6` legten die zwei leeren Regionen zweimal 1,5 rem zwischen die
+          Suchreihe und die Tabelle — rund 48 px, in denen nichts steht.
+          Innerhalb der Huelle traegt jede Region ihren eigenen Abstand nach
+          unten und gibt ihn leer wieder her. */}
+      <div className="flex flex-col">
+        <div role="status" aria-atomic="true" aria-label="Bonmeldung" tabIndex={-1}
+             ref={meldungRef} className="mb-3 empty:mb-0">
+          {statusInhalt}
+        </div>
+        <div role="alert" aria-atomic="true" aria-label="Bonfehler" className="mb-3 empty:mb-0">
+          {alertInhalt}
+        </div>
 
-      {zustand.phase === 'laedt' && <Warten text={LADEN_SATZ} />}
+        {zustand.phase === 'laedt' && <Warten text={LADEN_SATZ} />}
 
-      {/* Zwei getrennte Wachen und kein Ternaer — die Hausform steht in
-          Kategorien.tsx:401,427,444. Im Zweig 'fehler' erscheint die Liste
-          GAR NICHT: Ihr Leerzustand sagt „Noch keine Bons", und das waere
-          eine Behauptung ueber die Daten, wo nur das Laden gescheitert ist.
-          Der Ladefehler steht derweil in der alert-Region. */}
-      {zustand.phase === 'bereit' && (
-        <Bonliste
-          zeilen={zeilen}
-          gegenbons={gegenbons}
-          suche={suche}
-          laedtNach={zustand.laedtNach}
-          // VORLAEUFIG (Aufgabe 7), beide Zeilen. Aufgabe 8 setzt
-          // `gesperrt={versuch.status === 'laeuft'}` (UI-Fall 51) und
-          // `beiStorno={oeffne}` (UI-Fall 47) — den Zustand und die Funktion
-          // dafuer gibt es hier noch nicht.
-          gesperrt={false}
-          darfStornieren={darfStornieren}
-          beiStorno={() => {}}
-        />
-      )}
+        {/* Zwei getrennte Wachen und kein Ternaer — die Hausform steht in
+            Kategorien.tsx:401,427,444. Im Zweig 'fehler' erscheint die Liste
+            GAR NICHT: Ihr Leerzustand sagt „Noch keine Bons", und das waere
+            eine Behauptung ueber die Daten, wo nur das Laden gescheitert ist.
+            Der Ladefehler steht derweil in der alert-Region. */}
+        {zustand.phase === 'bereit' && (
+          <Bonliste
+            zeilen={zeilen}
+            gegenbons={gegenbons}
+            suche={suche}
+            laedtNach={zustand.laedtNach}
+            // VORLAEUFIG (Aufgabe 7), beide Zeilen. Aufgabe 8 setzt
+            // `gesperrt={versuch.status === 'laeuft'}` (UI-Fall 51) und
+            // `beiStorno={oeffne}` (UI-Fall 47) — den Zustand und die Funktion
+            // dafuer gibt es hier noch nicht.
+            gesperrt={false}
+            darfStornieren={darfStornieren}
+            beiStorno={() => {}}
+          />
+        )}
+      </div>
 
       {weitereMoeglich && (
         <Knopf

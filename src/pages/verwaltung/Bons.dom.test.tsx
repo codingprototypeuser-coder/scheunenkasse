@@ -399,6 +399,8 @@ describe('Bons — Suche', () => {
     fireEvent.click(knopf('Weitere laden'))
     fireEvent.change(suchfeld(), { target: { value: '47' } })
     fireEvent.click(knopf('Suchen'))
+    // Siehe den Fall darunter: useAsync ruft `laden()` erst in einem Mikrotask.
+    await waitFor(() => expect(sucheBonNachNummer).toHaveBeenCalledTimes(1))
 
     // DIE REIHENFOLGE TRAEGT DEN FALL: Die ueberholte zweite Seite kommt
     // ZUERST an und haengt sich an eine Liste, die schon umgeschaltet ist;
@@ -416,6 +418,73 @@ describe('Bons — Suche', () => {
     expect(screen.getByText('47/2026')).toBeDefined()
     expect(screen.queryByText('100/2026')).toBeNull()
     expect(screen.queryByText('50/2026')).toBeNull()
+  })
+
+  it('verwirft eine ueberholte Fortsetzung von „Weitere laden" — Seite wie Fehler', async () => {
+    let zweiteSeite: (s: Bonseite) => void = () => {}
+    let zweiteSeiteScheitert: (f: unknown) => void = () => {}
+    let treffer: (s: Bonseite) => void = () => {}
+    vi.mocked(ladeBonseite).mockImplementation((_client, nummer) =>
+      nummer === 0
+        ? Promise.resolve(SEITE_0)
+        : new Promise<Bonseite>((aufloesen, ablehnen) => {
+            zweiteSeite = aufloesen
+            zweiteSeiteScheitert = ablehnen
+          }),
+    )
+    vi.mocked(sucheBonNachNummer).mockImplementation(
+      () =>
+        new Promise<Bonseite>((aufloesen) => {
+          treffer = aufloesen
+        }),
+    )
+    await baueMitListe()
+
+    // DIE UMGEKEHRTE REIHENFOLGE ZU DEM FALL DARUEBER, und am Tresen die
+    // wahrscheinlichere: Der Treffer kommt ZUERST, die zweite Seite DANACH.
+    // Die Anpassung beim Durchlaufwechsel hat da schon gefeuert — was hier
+    // aufraeumt, ist allein die Wache in der Fortsetzung von `haengeAn`.
+    fireEvent.click(knopf('Weitere laden'))
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+    // WARTEN, BIS DIE SUCHE UEBERHAUPT LOSGEGANGEN IST: useAsync ruft `laden()`
+    // erst in einem Mikrotask (`Promise.resolve().then(...)`, useAsync.ts:230).
+    // Vor dieser Zeile ist `treffer` noch die leere Vorgabe, und ein Aufruf
+    // darauf ginge ins Leere.
+    await waitFor(() => expect(sucheBonNachNummer).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      treffer(TREFFER_47)
+    })
+    await act(async () => {
+      zweiteSeite(SEITE_1)
+    })
+
+    expect(screen.getByText('47/2026')).toBeDefined()
+    expect(screen.queryByText('100/2026')).toBeNull()
+    // Der zweite sichtbare Schaden: `weitereMoeglich` kommt aus der LETZTEN
+    // Seite. Haenge die ueberholte Seite an, stuende „Weitere laden" unter
+    // einer Suche, die genau einen Treffer hat.
+    expect(screen.queryByRole('button', { name: 'Weitere laden' })).toBeNull()
+
+    // DIESELBE ZUSICHERUNG UEBER DEN ANDEREN AUSLOESER, deshalb im selben Fall
+    // (wie beim Pruefsatz darunter): Auch der FEHLER einer ueberholten
+    // Fortsetzung darf nicht mehr wirken — er landete sonst in der Meldung,
+    // die `wechsle` gerade geleert hat.
+    fireEvent.click(knopf('Alle zeigen'))
+    await screen.findByText('50/2026')
+    fireEvent.click(knopf('Weitere laden'))
+    fireEvent.change(suchfeld(), { target: { value: '47' } })
+    fireEvent.click(knopf('Suchen'))
+    await waitFor(() => expect(sucheBonNachNummer).toHaveBeenCalledTimes(2))
+    await act(async () => {
+      treffer(TREFFER_47)
+    })
+    await act(async () => {
+      zweiteSeiteScheitert(netzfehler())
+    })
+
+    expect(screen.queryByText('Weitere Bons konnten nicht geladen werden')).toBeNull()
+    expect(alarm().textContent).toBe('')
   })
 
   it('zeigt bei einer Eingabe, die keine Zahl ist, den Pruefsatz — am Feld wie am Knopf', async () => {
