@@ -181,7 +181,7 @@ export function Bonbereich({
           {bon.positionen.map((p) => {
             const name = anzeigename(p)
             return (
-              <li key={p.artikelId} className="flex flex-col gap-2 border-b border-rand py-2">
+              <li key={p.artikelId} className="flex flex-col gap-1 border-b border-rand py-2">
                 <div className="flex justify-between gap-2">
                   <span className="font-medium">{name}</span>
                   <Betrag cent={p.menge * p.einzelpreisCent} />

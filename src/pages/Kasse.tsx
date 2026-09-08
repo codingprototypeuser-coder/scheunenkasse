@@ -886,7 +886,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
       </section>
 
       {bon !== null && (
-        <aside className="flex max-h-[45%] min-h-0 flex-col gap-3 border-t border-rand p-4 md:max-h-none md:w-1/3 md:border-t-0 md:border-l">
+        <aside className="flex max-h-[55%] min-h-0 flex-col gap-3 border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:w-1/3 md:border-t-0 md:border-l md:p-4">
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
               ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
               verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und
