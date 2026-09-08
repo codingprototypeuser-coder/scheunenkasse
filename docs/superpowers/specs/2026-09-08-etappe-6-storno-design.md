@@ -495,8 +495,9 @@ Zusicherungen. Was die neue Datei zusichern muss:
   anderen `p_bargeld_zurueck` liefert den bestehenden Gegenbon, unverändert.
 - **Die Kennung wird gegen ihr Ziel geprüft**: ein `p_gegenbon_id`, das einen bestehenden
   Bon benennt, der nicht der Gegenbon zu `p_bon_id` ist, ergibt **SK014** — und zwar in
-  beiden Ästen. Der Sonderfall `p_gegenbon_id = p_bon_id` bekommt eine eigene Zusicherung,
-  weil er der wahrscheinlichste ist und ohne die Prüfung als Erfolg durchginge.
+  Schritt 3. Der Sonderfall `p_gegenbon_id = p_bon_id` bekommt eine eigene Zusicherung,
+  weil er der wahrscheinlichste ist und ohne die Prüfung als Erfolg durchginge. Der
+  **zweite** Ast, im Nachschlag von Schritt 9, ist einsitzig nicht erreichbar — siehe unten.
 - **SK018** bei einer zweiten Kennung gegen dasselbe Original.
 - **SK019** bei unbekanntem Bon und bei einem Gegenbon als Ziel.
 - **SK030** an beiden Enden des Fensters **und bei fehlendem Zeitpunkt**, **SK014** für jede
@@ -504,11 +505,21 @@ Zusicherungen. Was die neue Datei zusichern muss:
 - **Die Unveränderlichkeit hält**: kein `update` auf den Gegenbon, auch nicht als Eigentümer
   (SK090).
 
-**Was pgTAP nicht belegen kann.** Der Wettlauf aus Abnahmekriterium C braucht **zwei
-Sitzungen**; ein pgTAP-Lauf hat eine. Die Sperre in Schritt 5 ist damit in der Testbahn
-nicht beweisbar — beweisbar ist nur ihr Ergebnis in der sequentiellen Wiederholung (SK018).
-Der Wettlauf selbst gehört in die Handabnahme, mit zwei Browsern gegen dev, und dort steht
-er als eigener Punkt.
+**Was pgTAP nicht belegen kann.** Ein pgTAP-Lauf hat **eine** Sitzung, und daran scheitern
+drei Dinge — dieselbe Grenze, mit der `kassieren` seinen SK017-Zweig begründet
+(`rpc_kassieren.sql:354-361`):
+
+1. Der Wettlauf aus Abnahmekriterium C. Die Sperre in Schritt 5 ist in der Testbahn nicht
+   beweisbar; beweisbar ist nur ihr Ergebnis in der sequentiellen Wiederholung (SK018).
+2. Der **zweite** SK014-Ast, im Nachschlag von Schritt 9. Wer in Schritt 3 nichts findet,
+   bekommt in Schritt 9 `row_count = 1` — es sei denn, eine **fremde** Transaktion hat die
+   Kennung dazwischen festgeschrieben. Einsitzig fallen die beiden Anweisungen nie
+   auseinander.
+3. Der vierte Rückgabeweg (Schritt 7) aus demselben Grund.
+
+Alle drei gehören in die Handabnahme, mit zwei Browsern gegen dev. Dass die Prüfung
+trotzdem an **beiden** Stellen im Rumpf steht, bleibt richtig: Die Erreichbarkeit einer
+Zeile im Test ist kein Massstab dafür, ob sie dort hingehört.
 
 ## Fehlercodes, die die Bonliste erreichen
 
@@ -589,9 +600,18 @@ den Verwalter vorher nach einem Jahr zu fragen, das er nicht im Kopf hat.
 
 ## Datenschicht
 
+Die Typen `Bonseite` und `Gegenbonhinweis` leben in `src/bons/typen.ts` und kommen hier per
+`import type` herein; die Konstante `BONS_JE_SEITE` dagegen lebt **in dieser Datei**. Der
+Unterschied ist keine Willkür: CLAUDE.md erlaubt den seitlichen Import von `data/` nach
+`bons/` ausdrücklich deshalb, weil `import type` „ein seitlicher Import [ist], den der
+Übersetzer restlos entfernt" — ein `const` entfernt er nicht. `src/kasse/typen.ts` führt aus
+demselben Grund kein einziges `export const`.
+
 ```ts
+// in src/data/bon.ts
 export const BONS_JE_SEITE = 50
 
+// in src/bons/typen.ts, hier per import type
 /** Beide Abfragen zusammen. Die Karte entsteht in der Datenschicht, nicht in der Seite. */
 type Bonseite = {
   zeilen: Bonzeile[]
@@ -632,7 +652,7 @@ jede Wiederholung sofort abzubrechen.
 
 | Datei | Zweck |
 | --- | --- |
-| `src/bons/typen.ts` | `Bonzeile`, `Bonposition`, `Bonseite`, `Gegenbonhinweis`, `Stornoauftrag`, `Stornoantwort`, `Stornovorgang`, `Stornoversuch`, `BONS_JE_SEITE` |
+| `src/bons/typen.ts` | `Bonzeile`, `Bonposition`, `Bonseite`, `Gegenbonhinweis`, `Stornoauftrag`, `Stornoantwort`, `Stornovorgang`, `Stornoversuch`, `Seitenmeldung` — **nur Typen, kein Laufzeitwert** |
 | `src/bons/saetze.ts` | jeder Bildschirmsatz dieser Etappe an einer Stelle (R139) |
 | `src/bons/Bonliste.tsx` | die Tabelle mit `kartenliste`, Leerzustände, `aria-busy` |
 | `src/bons/Stornodialog.tsx` | der Dialog mit den zwei gleichwertigen Knöpfen |
@@ -672,13 +692,16 @@ function Bonliste({
 }): ReactElement
 
 function Stornodialog({
+  offen,
   vorgang,
   versuch,
   beiBestaetigen,
   beiErneutSenden,
   beiSchliessen,
 }: {
-  /** null heisst: der Dialog ist zu. */
+  /** Sichtbarkeit — getrennt vom Vorgang, siehe unten. */
+  offen: boolean
+  /** null heisst: es gibt keinen Vorgang. */
   vorgang: Stornovorgang | null
   versuch: Stornoversuch
   beiBestaetigen: (bargeldZurueck: boolean) => void
@@ -686,6 +709,21 @@ function Stornodialog({
   beiSchliessen: () => void
 }): ReactElement | null
 ```
+
+**`offen` und `vorgang` sind zwei verschiedene Dinge, und die erste Fassung dieses Entwurfs
+hat sie zusammengelegt.** Der Fehler kostete Weg 2: `Dialog` meldet jeden Schliessweg —
+Escape mit erlaubtem Veto, den Close-Watcher **gegen** das Veto, und das Aufräumen durch die
+Eltern — über **dieselbe** Rückmeldung, ohne Grund im Aufruf (`Dialog.tsx:134-163`). Die
+Seite kann „Zurück" also gar nicht von einem unfreiwilligen Schliessen unterscheiden. Wäre
+`vorgang !== null` zugleich das Offen-Signal, müsste sie den Vorgang bei jedem Schliessen
+fallen lassen — und mit ihm die Kennung, die der Wiederholungsweg braucht. Dem Vorgang
+stattdessen das Schliessen zu verweigern, geht auch nicht: `Dialog.tsx:22-27` beschreibt, was
+dann geschieht — der Dialog wäre bis zum Neuladen der Seite unsichtbar.
+
+Mit dem eigenen `offen` gilt eine Regel, die beide Wege gleich behandelt und trotzdem das
+Richtige tut: **Beim Schliessen fällt der Vorgang genau dann, wenn nichts offen ist** — also
+aus `ruht` und `abgelehnt`. Aus `ohneAntwort` und `laeuft` **bleibt** er stehen, `offen` geht
+auf `false`, und der Kasten in der Seite trägt ihn weiter.
 
 `suche` trägt die Nummer und nicht nur ein Kennzeichen, damit der Treffersatz sie nennen
 kann — dasselbe Muster wie `keineTrefferSatz(suche)` an der Kasse. `gesperrt` fehlte in der
@@ -696,7 +734,8 @@ Versuchs noch unterwegs ist.
 ### Zustand: zwei Dinge mit verschiedener Lebensdauer
 
 ```ts
-/** Der Vorgang. Entsteht beim Öffnen des Dialogs, faellt mit ihm. */
+/** Der Vorgang. Entsteht beim Öffnen des Dialogs; ueberlebt ein Schliessen,
+ *  solange noch etwas offen ist. */
 type Stornovorgang = { bon: Bonzeile; gegenbonId: string }
 
 /** Der Versuch. Wechselt innerhalb eines Vorgangs. */
@@ -706,34 +745,57 @@ type Stornoversuch =
   | { status: 'ohneAntwort'; bargeldZurueck: boolean; satz: string }
   | { status: 'abgelehnt'; satz: string }
   | { status: 'erfolg'; originalNummer: number; gegenbonNummer: number }
+
+/** Der Kasten in der Seite. Lebt neben Vorgang und Versuch, weil er den
+ *  geschlossenen Dialog ueberdauert. */
+type Seitenmeldung =
+  | { art: 'ladefehler'; satz: string }
+  | { art: 'ueberholt'; satz: string }
+  | { art: 'ohneAntwort'; satz: string }
 ```
 
 **Die Kennung liegt im Vorgang, nicht im Versuch**, und das ist der Punkt: Sie entsteht mit
-`crypto.randomUUID()` beim Öffnen des Dialogs, überlebt jeden Zustandswechsel des Versuchs —
-auch `abgelehnt` → `laeuft` nach einem SK030 —, und fällt erst, wenn der Dialog schliesst.
-Trüge der Versuch sie, hätte sie in `ruht` und `abgelehnt` keinen Ort, und die Zusage „sie
-überlebt jede Wiederholung" wäre im Typ nicht ausdrückbar. Genau **eine** Stelle trägt die
-Lebensdauer.
+`crypto.randomUUID()` beim Öffnen des Dialogs und überlebt jeden Zustandswechsel des
+Versuchs — auch `abgelehnt` → `laeuft` nach einem SK030. Trüge der Versuch sie, hätte sie in
+`ruht` und `abgelehnt` keinen Ort, und die Zusage „sie überlebt jede Wiederholung" wäre im
+Typ nicht ausdrückbar. Genau **eine** Stelle trägt die Lebensdauer.
 
 `erfolg` trägt zwei Zahlen, weil der Erfolgssatz sie beide nennt und der Vorgang — die Quelle
 der Originalnummer — mit demselben Schritt fällt, der den Satz auslöst. Die Kasse hält für
-denselben Fall ein eigenes `bestaetigung`-Feld.
+denselben Fall ein eigenes `bestaetigung`-Feld (`Kasse.tsx:730-746`).
+
+`Seitenmeldung` ist der dritte Zustand, und er ist nötig, weil der Kasten in der Seite drei
+verschiedene Anlässe hat und den Dialog überdauert. Ohne ihn müsste die Seite an
+`vorgang === null` ablesen, welchen der beiden Titel sie zeigt — eine Ableitung, die keine
+Absicht ausdrückt. `Kategorien.tsx:369-376` führt aus demselben Grund ein eigenes Feld.
 
 ### Übergänge
 
 | aus | Ereignis | nach |
 | --- | --- | --- |
-| kein Vorgang | „Stornieren" in einer Zeile | Vorgang mit frischer Kennung, Versuch `ruht` |
+| kein Vorgang | „Stornieren" in einer Zeile | Vorgang mit frischer Kennung, `offen`, Versuch `ruht` |
 | `ruht` | „Ja, …" / „Nein, …" | `laeuft` |
 | `abgelehnt` | „Ja, …" / „Nein, …" | `laeuft`, **dieselbe** Kennung |
-| `ohneAntwort` | „Storno erneut senden" | `laeuft`, **dieselbe** Kennung |
-| `laeuft` | Antwort, `bereits_gebucht` egal | `erfolg`; Vorgang fällt, Liste lädt nach |
-| `laeuft` | SK018, SK019 | Vorgang fällt; Fehlerkasten der Seite, Liste lädt nach |
-| `laeuft` | SK001, SK002, SK014, SK030, alles Übrige | `abgelehnt`, Vorgang **bleibt** |
+| `ohneAntwort` | „Storno erneut senden", im Dialog | `laeuft`, dieselbe Kennung |
+| `ohneAntwort`, Dialog zu | „Storno erneut senden", im seitigen Kasten | `offen` wieder true, `laeuft`, dieselbe Kennung **und** dieselbe Bargeldwahl |
+| `laeuft` | Antwort, `bereits_gebucht` egal | `erfolg`; `offen` false, Vorgang fällt, Leseweg wiederholt sich |
+| `laeuft` | SK018, SK019 | Versuch `ruht`, `offen` false, Vorgang fällt, `Seitenmeldung` `ueberholt`, Leseweg wiederholt sich |
+| `laeuft` | SK001, SK002, SK014, SK030, alles Übrige | `abgelehnt`, Vorgang bleibt, Dialog bleibt offen |
 | `laeuft` | Zeitgrenze, Netz, SK017 | `ohneAntwort`, Vorgang bleibt |
-| `ohneAntwort` | „Zurück" | Vorgang fällt, Versuch `ruht` |
+| `ruht`, `abgelehnt` | Dialog schliesst (gleich auf welchem Weg) | `offen` false, **Vorgang fällt**, Versuch `ruht` |
+| `ohneAntwort`, `laeuft` | Dialog schliesst (nur unfreiwillig möglich) | `offen` false, **Vorgang bleibt**, `Seitenmeldung` `ohneAntwort` |
+| `ohneAntwort`, Dialog zu | „Liste neu laden" im seitigen Kasten | Vorgang fällt, Versuch `ruht`, Leseweg wiederholt sich |
 | beliebig | Antwort, während `status !== 'laeuft'` | **verworfen** |
 | beliebig | Antwort, deren Kennung nicht die des Vorgangs ist | **verworfen** |
+
+Die Zeile „`ruht`, `abgelehnt` | Dialog schliesst" deckt „Zurück" **und** den Close-Watcher
+ab, weil die Seite beide nicht unterscheiden kann — und sie muss es auch nicht: In beiden
+Zuständen ist nichts unterwegs, das eine Kennung bräuchte.
+
+Der Vorgang, der ein Schliessen überlebt hat, fällt an genau zwei Stellen: wenn der
+Wiederholungsversuch endet (Erfolg oder SK018/SK019), oder wenn der Verwalter im seitigen
+Kasten „Liste neu laden" tippt. Das zweite ist gefahrlos: Wurde der Storno doch gebucht,
+meldet sich das beim nächsten Versuch als SK018 mit deutschem Satz.
 
 Die beiden letzten Zeilen sind die Wache aus R148 (f), und sie fehlten in der ersten
 Fassung. Ohne sie meldet die Seite den Erfolg am falschen Bon: Der Close-Watcher kann den
@@ -753,7 +815,7 @@ verworfen.
 | `/verwaltung/bons` | Verwalter, Admin | Bonliste mit Suche, Nachladen und Storno |
 
 Die Route steht im bestehenden Block unter `RequireRolle mindestens="verwalter"`
-(`src/App.tsx:76-82`). Die Wache ist Bequemlichkeit; die Grenze zieht der Guard der
+(`src/App.tsx:71-79`). Die Wache ist Bequemlichkeit; die Grenze zieht der Guard der
 Datenbank, und der zieht sie auch dann, wenn jemand die Adresse von Hand eintippt.
 
 **Navigation.** Ein fünftes Objekt in `VERWALTUNGSPUNKTE` (`src/components/Shell.tsx:60-65`):
@@ -773,8 +835,9 @@ Dasselbe Gerüst wie `src/pages/verwaltung/Kategorien.tsx:356-509`, in dieser Re
    `aria-label="Bonmeldung"` und `role="alert"` mit `aria-label="Bonfehler"`, beide
    `aria-atomic`, beide mit `empty:` im Klassennamen, damit sie leer keinen Platz kosten.
    Die `status`-Region trägt zusätzlich `tabIndex={-1}` — sie ist der Fokusanker, siehe unten
-3. **innerhalb** der Regionen die Kästen: Erfolgsmeldung in der `status`-Region, Lade- und
-   Stornofehler in der `alert`-Region, jeder mit `dringend={false}`. Das ist keine
+3. **innerhalb** der Regionen die Kästen: die Erfolgsmeldung in der `status`-Region, die
+   `Seitenmeldung` in der `alert`-Region, jeder als `Hinweis` mit `dringend={false}`. Das
+   ist keine
    Feinheit: `Hinweis` belegt `dringend` mit `art === 'fehler'` vor und setzte sonst eine
    **zweite** `role="alert"` neben die benannte. Dann sagt der Browser alles doppelt an, und
    `getByRole('alert')` wird im Test mehrdeutig — genau die Falle, wegen der die Regionen
@@ -872,9 +935,12 @@ Bon es war.
    unerreichbar. `Kategorien.tsx:369-376` führt aus genau diesem Grund einen Kasten
    ausserhalb des Dialogs.
 
-   „Zurück" verwirft in `ohneAntwort` den Vorgang samt Kennung. Das ist gefahrlos und aus
-   demselben Grund wie beim Weggehen: Ein erneuter Storno bekäme SK018 mit einem deutschen
-   Satz, einen zweiten Gegenbon macht `bon_hoechstens_ein_storno` unmöglich.
+   **Damit dieser Knopf mehr sein kann als eine leere Zusage, überlebt der Vorgang das
+   Schliessen** — das ist der Zweck des eigenen `offen`-Props oben. Der seitige Knopf öffnet
+   den Dialog wieder und schickt sofort: dieselbe Kennung, dieselbe Bargeldwahl, kein
+   zweites Fragen. Verworfen wird der Vorgang erst mit „Liste neu laden", und das ist
+   gefahrlos: Ein erneuter Storno bekäme SK018 mit einem deutschen Satz, einen zweiten
+   Gegenbon macht `bon_hoechstens_ein_storno` unmöglich.
 3. **Überholt** (SK018, SK019). Dialog zu, Fehlerkasten mit dem Serversatz **unverändert**
    (R25) und dem Knopf „Liste neu laden".
 4. **Geprüfte Ablehnung** (SK001, SK002, SK014, SK030 — **und alles Übrige**). Satz im
@@ -945,7 +1011,7 @@ Jeder Bildschirmsatz dieser Etappe, an einer Stelle — `src/bons/saetze.ts`:
 | Keine Antwort | Titel „Keine Antwort vom Server", Satz „Der Storno wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon.", Knopf „Storno erneut senden" |
 | **Überholter Storno** (Weg 3) | Titel „Der Storno kam zu spät" — der Serversatz steht darunter, Knopf „Liste neu laden" |
 | **Abgelehnter Storno** (Weg 4) | Titel „Storno abgelehnt" — der Serversatz steht darunter |
-| Erfolg | „Bon ⟨n⟩ storniert. Der Gegenbon hat die Nummer ⟨m⟩." |
+| Erfolg | Titel „Bon storniert", Satz „Bon ⟨n⟩ storniert. Der Gegenbon hat die Nummer ⟨m⟩." |
 | Merkmal, storniert | „Storniert mit Bon ⟨m⟩ · Geld zurückgegeben" bzw. „ · Fehlbuchung" |
 | Merkmal, Gegenbon | „Gegenbon" |
 | Listenknöpfe | „Stornieren", „Weitere laden", „Suchen", „Alle zeigen" |
