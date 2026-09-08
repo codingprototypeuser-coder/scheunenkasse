@@ -1317,8 +1317,14 @@ Erwartet: **812** Zusicherungen grün (778 + 34), keine rot.
 
 - [ ] **Schritt 9: Den Abgleich fahren.**
 
+`db:abgleich` vergleicht ein **Abbild** mit den Migrationen und nimmt die Abbilddatei als
+Argument (`scripts/db-abgleich.mjs:665`); ohne sie bricht es mit `Aufruf: node
+scripts/db-abgleich.mjs <abbild-datei>` und Rückgabewert 2 ab. Also beide Schritte, mit
+einer Datei im Scratchpad:
+
 ```bash
-npm run db:abgleich
+npm run db:abbild <scratchpad>/abbild-e6-nach-migration.txt
+npm run db:abgleich <scratchpad>/abbild-e6-nach-migration.txt
 ```
 
 Erwartet: keine Abweichung zwischen Migrationen und dem Stand in dev.
@@ -1484,7 +1490,7 @@ git commit -m "feat(db): add public.bon_stornieren and repair the SK021 quote"
 - Der Nachweis aus Schritt 9a: die DB-Fälle 9 bis 11 rot, danach wieder 812 grün.
 - **Acht** Mutationen, jede mit roter Zahl und dem Namen des roten Falls; bei (c) und (g)
   samt der Kaskade, die die Spalte nennt.
-- `npm run db:abgleich` ohne Abweichung — nach Schritt 9 und noch einmal, nachdem die letzte
+- `db:abbild` + `db:abgleich` ohne Abweichung — nach Schritt 9 und noch einmal, nachdem die letzte
   Mutation zurückgenommen ist.
 - `grep -c 'raise exception' supabase/migrations/20260908010000_rpc_bon_stornieren.sql` →
   **14**, und die Rechnung geht so auf: **12** in `bon_stornieren` (SK001, SK002,
@@ -3394,7 +3400,7 @@ belegt, **SK018 und SK019 sind frei**. Abschnitt 7.3 beschreibt den Buchungsvert
 
 *Consumes:* die **gebaute** Migration `supabase/migrations/20260908010000_rpc_bon_stornieren.sql`
 (Aufgabe 2) als Quelle für Abschnitt 7.4 — wo Entwurf und Migration auseinandergehen,
-gewinnt die Migration; die Rulings R177 bis R198 aus diesem Plan; den Entwurf als Quelle
+gewinnt die Migration; die Rulings R177 bis R208 aus diesem Plan; den Entwurf als Quelle
 seines eigenen Nachtrags.
 
 *Produces:* `spezifikation_scheunenkasse.md` auf v1.1 (Kopf, 7.2 um SK018/SK019 und den
@@ -3604,7 +3610,7 @@ und die Entscheidung des Nutzers vor allem, was nach aussen wirkt.
 **Interfaces:**
 
 *Consumes:* den vollen Diff des Zweigs — alles aus den Aufgaben 1 bis 11; die vier Masse aus
-der Grundlinientabelle am Kopf dieses Plans; die Rulings R177 bis R198; die drei
+der Grundlinientabelle am Kopf dieses Plans; die Rulings R177 bis R208; die drei
 Fallnummernräume (DB-, Daten-, UI-Fall, R198) für die drei Prüferbahnen.
 
 *Produces:* die Einträge im Ledger
@@ -3622,7 +3628,8 @@ npm run typecheck
 npm run lint 2>&1 | grep -c '^src/'
 npm run test:db 2>&1 | tail -3
 npm run test:tools
-npm run db:abgleich
+npm run db:abbild <scratchpad>/abbild-e6-abnahme.txt
+npm run db:abgleich <scratchpad>/abbild-e6-abnahme.txt
 ```
 
 Erwartet: Fallzahl **854 oder höher** in **48 Dateien**, `typecheck` ohne Ausgabe,
@@ -3746,10 +3753,11 @@ brauchen seine Freigabe einzeln:
 - [ ] **Schritt 8: Ledger und Handoff.**
 
 `.superpowers/sdd/2026-09-08-etappe-6-storno/progress.md` trägt am Ende: alle Rulings
-R177 bis R198 samt der in der Umsetzung entstandenen, die Mutationsbilanz je Aufgabe, die
+R177 bis R208 samt der in der Umsetzung entstandenen, die Mutationsbilanz je Aufgabe, die
 vier Masse vorher und nachher, das Ergebnis der PostgREST-Messung, und die Punkte, die
-offen bleiben. (R190 bis R195 stehen bereits im Ledger; dieser Plan vergibt R177 bis R189
-und, nach dem Preflight, R196 bis R198.)
+offen bleiben. (Die Nummern liegen an zwei Orten: Dieser Plan vergibt R177 bis R189, nach
+dem Preflight R196 bis R198 und nach dem Datenbank-Planreview R205 bis R208; das Ledger
+führt R190 bis R195 und R199 bis R204. Beide gehören in den Handoff.)
 
 **Abnahme:** alle vier Masse mit Zahl im Bericht; die Greps aus Schritt 2 ohne Treffer; drei
 Prüferberichte; die Kriterien A, B und C je mit dem, was am Bildschirm stand; **HALT
