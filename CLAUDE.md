@@ -66,7 +66,7 @@ Guard — nie durch die Oberflaeche.
 
 ## Schichtung
 
-`pages/` → `kasse/` + `components/` + `data/` → `lib/`. Nie nach oben.
+`pages/` → `kasse/` + `bons/` + `components/` + `data/` → `lib/`. Nie nach oben.
 `supabase.` darf ausschliesslich in `src/lib/supabase.ts`, `src/data/*` und
 `src/auth/*` vorkommen; Komponenten kennen die Datenbank nicht. Dazu kommt
 `src/App.tsx`, das den Client einmal importiert und den Seiten als Prop
@@ -76,6 +76,11 @@ weiterreicht — es benutzt ihn nicht selbst.
 `import type` — ein seitlicher Import, den der Übersetzer restlos entfernt.
 `src/kasse/` importiert `components/` und `lib/`, nie `pages/`, `data/` oder
 `auth/`.
+
+`src/bons/` hält es genauso: Es importiert `components/` und `lib/`, nie `pages/`, `data/`
+oder `auth/`, und `src/data/*` bezieht seine Typen per `import type` daraus. Ein
+Laufzeitwert geht diesen Weg **nicht** — die Erlaubnis beruht darauf, dass der Übersetzer
+den Typimport restlos entfernt.
 
 ## Fehler
 
