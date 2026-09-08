@@ -44,6 +44,7 @@ import { useId } from 'react'
  */
 export function Ganzzahlfeld({
   beschriftung,
+  beschriftungVerborgen = false,
   wert,
   fehler,
   onWert,
@@ -53,6 +54,18 @@ export function Ganzzahlfeld({
   className = '',
 }: {
   beschriftung: string
+  /**
+   * true: Die Beschriftung steht nur im Baum der Barrierefreiheit, nicht am
+   * Bildschirm. Fuer Felder, deren Bedeutung aus ihrer Umgebung hervorgeht —
+   * das Mengenfeld einer Bonzeile steht zwischen „−“ und „+“ und braucht
+   * kein Wort darueber. Am Handy sind das 26 px je Zeile, und die fehlen dem
+   * Artikelnamen, der sonst aus dem gedeckelten Bon-Bereich scrollt.
+   *
+   * NICHT WEGLASSEN, nur verbergen: Ohne Namen ist ein Feld im Baum der
+   * Barrierefreiheit eine namenlose Eingabe, und bei zwanzig Bonzeilen waeren
+   * es zwanzig davon.
+   */
+  beschriftungVerborgen?: boolean
   wert: string
   fehler: string | null
   onWert: (wert: string) => void
@@ -79,7 +92,7 @@ export function Ganzzahlfeld({
   return (
     <div className="flex flex-col gap-1">
       <label className="flex flex-col gap-1">
-        <span>{beschriftung}</span>
+        <span className={beschriftungVerborgen ? 'sr-only' : undefined}>{beschriftung}</span>
         <input
           type="text"
           inputMode="numeric"

@@ -217,6 +217,7 @@ export function Bonbereich({
                   <Ganzzahlfeld
                     className="w-20 min-h-touch-kasse touch-manipulation"
                     beschriftung="Menge"
+                    beschriftungVerborgen
                     wert={mengenText[p.artikelId] ?? String(p.menge)}
                     fehler={mengenFehler[p.artikelId] ?? null}
                     disabled={gesperrt}
@@ -241,7 +242,12 @@ export function Bonbereich({
                   <Knopf
                     aria-label={`${name}, entfernen`}
                     aria-disabled={gesperrt || undefined}
-                    className="min-h-touch-kasse touch-manipulation"
+                    // `ml-auto` schiebt den Knopf an den rechten Rand: „−“,
+                    // Feld und „+“ gehoeren zur Menge und stehen beieinander,
+                    // „Entfernen“ tut etwas anderes. Der Abstand ist hier kein
+                    // Schmuck — am Tresen wird mit dem Daumen getroffen, und
+                    // eine Zeile, die man loeschen wollte, ist schnell weg.
+                    className="ml-auto min-h-touch-kasse touch-manipulation"
                     onClick={zeilenknopf(p.artikelId, onEntfernen)}
                   >
                     Entfernen

@@ -246,6 +246,29 @@ describe('Bonbereich', () => {
     expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
   })
 
+  it('stellt „Entfernen“ an den rechten Rand, abgesetzt von der Mengengruppe', () => {
+    // AUSNAHMSWEISE eine Klassenpruefung, wie beim Mengenfeld darunter: jsdom
+    // rechnet kein Layout. Was daran haengt, ist kein Geschmack — „−“, Feld
+    // und „+“ gehoeren zur Menge, „Entfernen“ tut etwas anderes und ist am
+    // Tresen mit dem Daumen schnell mitgenommen, wenn es direkt daneben
+    // klebt.
+    baue(bonMit([PILS_POS]))
+
+    expect(knopf('Pils 0,5 l, entfernen').classList.contains('ml-auto')).toBe(true)
+  })
+
+  it('zeigt die Beschriftung des Mengenfeldes nur im Baum, nicht am Bildschirm', () => {
+    // Der Name bleibt — 15 Faelle dieser Datei finden das Feld ueber
+    // getByLabelText('Menge'), und das gilt weiter. Verborgen ist er, weil
+    // seine Zeile am Handy 26 px kostet: Mit ihr scrollte der Artikelname aus
+    // dem gedeckelten Bon-Bereich (157 px je Zeile gegen 129 px, gemessen).
+    baue(bonMit([PILS_POS]))
+
+    const beschriftung = zeile('Pils 0,5 l').querySelector('label span')
+    expect(beschriftung?.textContent).toBe('Menge')
+    expect(beschriftung?.className).toBe('sr-only')
+  })
+
   it('haelt das Mengenfeld schmal, damit „Entfernen“ am Handy im Bild bleibt', () => {
     // AUSNAHMSWEISE eine Klassenpruefung, wie im Bestandsfall zu den zwei
     // Markierungstoken: jsdom rechnet kein Layout, die Breite selbst ist hier
