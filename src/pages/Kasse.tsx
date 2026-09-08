@@ -885,18 +885,29 @@ export function Kasse({ client }: { client: Kassenclient }) {
         )}
       </section>
 
+        {/* KEIN `gap` an dieser Stelle, und das ist der Grund: Die zwei
+            Meldungsregionen darunter stehen IMMER im Baum, auch wenn sie
+            nichts sagen — eine Live-Region, die erst mit ihrem Text
+            entsteht, verschluckt ihre Ansage (Ruling R37). Ein `gap` zaehlt
+            sie trotzdem als Kinder und legte zweimal 12 px zwischen den
+            Trennstrich und die erste Bonzeile: 41 px Freiraum ueber einem
+            Artikelnamen, ohne dass irgendwo etwas steht (am Tresen gemeldet,
+            danach gemessen). Die Abstaende sitzen jetzt an den Regionen
+            selbst und fallen mit `empty:mb-0` weg, solange sie leer sind —
+            ohne sie aus dem Baum zu nehmen, denn genau das darf nicht
+            passieren. */}
       {bon !== null && (
-        <aside className="flex max-h-[55%] min-h-0 flex-col gap-3 border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:w-1/3 md:border-t-0 md:border-l md:p-4">
+        <aside className="flex max-h-[55%] min-h-0 flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:w-1/3 md:border-t-0 md:border-l md:p-4">
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
               ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
               verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und
               weil sie dauerhaft und meist leer sind, brauchen sie einen Namen:
               sonst ist jede Abfrage nach der Rolle mehrdeutig, und ein Warten
               auf eine Meldung endet sofort an der leeren Region. */}
-          <div role="status" aria-atomic="true" aria-label="Kassenmeldung">
+          <div role="status" aria-atomic="true" aria-label="Kassenmeldung" className="mb-3 empty:mb-0">
             {statusInhalt}
           </div>
-          <div role="alert" aria-label="Kassenfehler">
+          <div role="alert" aria-label="Kassenfehler" className="mb-3 empty:mb-0">
             {alertInhalt}
           </div>
           <Bonbereich

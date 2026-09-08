@@ -644,6 +644,23 @@ describe('Kasse', () => {
     expect(auftragNr(1).bonId).toBe(auftragNr(0).bonId)
   })
 
+  it('laesst die leeren Meldungsregionen keinen Platz kosten', async () => {
+    // AM TRESEN GEMELDET, danach gemessen: Ueber dem ersten Artikelnamen
+    // standen 41 px Freiraum, ohne dass dort etwas stand. Schuld war ein
+    // `gap` am Bon-Bereich — es zaehlt die beiden dauerhaften Live-Regionen
+    // als Kinder und legt zweimal 12 px an, auch wenn sie leer sind. Aus dem
+    // Baum nehmen darf man sie nicht (R37: eine Region, die mit ihrem Text
+    // entsteht, verschluckt die Ansage), also faellt stattdessen ihr Abstand
+    // weg. jsdom rechnet kein Layout — geprueft wird die Klasse, wie bei den
+    // anderen Massen dieser Maske.
+    baue()
+    await warteAufKacheln()
+
+    expect(meldung().className).toContain('empty:mb-0')
+    const bereich = screen.getByRole('region', { name: 'Offener Bon' }).closest('aside')
+    expect(bereich?.className).not.toContain('gap-')
+  })
+
   it('laedt nach, wenn der Reiter wieder sichtbar wird', async () => {
     // Der Abend am Tresen: Das Geraet wird weggelegt, jemand legt nebenan
     // einen Artikel an, das Fenster kommt zurueck — und zeigt sonst den Stand
