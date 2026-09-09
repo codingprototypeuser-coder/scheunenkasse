@@ -44,9 +44,10 @@ Drei Commits, jeder mit Test zuerst.
 | D2 | `dd0e97c` | `src/components/Dialog.tsx` | +2 |
 | D3 | `86276cc` | `src/components/Dialog.tsx` | +1 |
 | D4 | `746e877` | `src/pages/Login.tsx` | +5 |
+| Review | `e6a9139` | `src/pages/Login.tsx` | +2 |
 
-Vitest danach: **875 in 48**, alle grün. typecheck ohne Ausgabe, lint-Zähler 0,
-`css:touchziele` in Ordnung.
+Vitest danach: **877 in 48** (von 867), alle grün. typecheck ohne Ausgabe,
+lint-Zähler 0, `css:touchziele` in Ordnung, pgTAP unberührt 818.
 
 ### D2 — das überholte `close`-Ereignis
 
@@ -85,18 +86,28 @@ Layout. Der Beleg für die Wirkung steht in Abschnitt 3.
 
 ### D4 — der Sichtbar-Schalter
 
-Ein `<button type="button">` **neben** dem Passwortfeld. Die Beschriftung
-umschliesst das Feld nicht mehr, sondern zeigt über `htmlFor`/`id` darauf — ein
-Klick auf sie darf den Schalter nicht mitauslösen.
+Ein `<button type="button">` **neben** dem Passwortfeld, nicht darüber gelegt:
+Eine eingeblendete Schaltfläche verdeckt auf einem Telefon genau den Text, den
+man lesen will.
+
+Die Beschriftung umschliesst das Feld nicht mehr, sondern zeigt über
+`htmlFor`/`id` darauf. Der Grund ist nicht Geschmack: Ein `<label>` darf ausser
+seinem eigenen Bedienelement keinen weiteren beschriftbaren Nachfahren
+enthalten, und ein `<button>` **ist** beschriftbar. Eine Beschriftung um Feld
+und Schalter wäre unzulässiges HTML, und der zugängliche Name des Feldes hinge
+zusätzlich am Text des Schalters („Passwort Anzeigen").
 
 Zugänglicher Name wechselt zwischen „Passwort anzeigen" und „Passwort
-verbergen", dazu `aria-pressed`; `min-w-touch` neben der Höhe aus `Knopf.tsx`,
-weil N-01 44 px in beide Richtungen verlangt. Der Stand wird bewusst **nicht**
-gespeichert.
+verbergen"; `min-w-touch` neben der Höhe aus `Knopf.tsx`, weil N-01 44 px in
+beide Richtungen verlangt. Der Stand wird bewusst **nicht** gespeichert.
 
-Fünf Fälle: Ausgangszustand, Umschalten hin und zurück, der getippte Wert
-überlebt den Wechsel, `type="button"` sendet das Formular nicht mit, und das
+Sieben Fälle: Ausgangszustand, das fehlende `aria-pressed`, Umschalten hin und
+zurück, der getippte Wert überlebt den Wechsel, der Schalter steht ausserhalb
+der Beschriftung, `type="button"` sendet das Formular nicht mit, und das
 Berührungsziel.
+
+**Eine bewusste Abweichung vom freigegebenen Auftrag: `aria-pressed` fehlt.**
+Siehe Abschnitt 4.
 
 **`disabled` in `Login.tsx` bleibt** — die Regel „Knöpfe nie disabled" gilt für
 `src/kasse/`, nicht global.
@@ -167,6 +178,7 @@ echte Anmeldemaske.
 | `max-height` der Vorgabe | `calc(100% - 38px)` | `calc(100% - 38px)` |
 | Schalter | 104 × 44, kein Überlappen | 104 × 44, kein Überlappen |
 | Umschalten | `text`, Wert erhalten | `text`, Wert erhalten |
+| `aria-pressed` | nicht gesetzt | nicht gesetzt |
 | Vorgabeknopf des Formulars | „Anmelden" | „Anmelden" |
 
 Damit ist belegt, was der Entwurf behauptet hat: **D3 war nie Chrome-eigen.**
@@ -178,7 +190,61 @@ steht der Fokus in Chrome und Firefox auf dem Schalter, in WebKit auf `<body>`.
 Das ist die bekannte Fokusregel von Safari für Schaltflächen, kein Fund am Code
 — aber wer nach dem Blick aufs Passwort weitertabbt, fängt dort oben wieder an.
 
-## 4. Was noch aussteht
+## 4. Der Review — und die eine Abweichung, die er erzwungen hat
+
+Über die drei Commits lief ein adversarialer Review: sechs Prüfbahnen
+(D2-Korrektheit, D2-Typen, D3-CSS, D4-Barrierefreiheit, Hausregeln,
+Testlücken), jeder Befund danach drei unabhängigen Skeptikern vorgelegt, die
+ihn widerlegen sollten. **48 Agenten, 14 Befunde, 5 gehalten, 9 verworfen.**
+
+### Der wichtige: `aria-pressed` und ein wechselnder Name schliessen sich aus
+
+Der Auftrag verlangte beides: „Zugänglicher Name wechselt zwischen „Passwort
+anzeigen" und „Passwort verbergen", dazu `aria-pressed`."
+
+**Das widerspricht sich.** Der Name benennt die **nächste** Handlung,
+`aria-pressed` den **aktuellen** Zustand. In der Stellung, in der das Passwort
+im Klartext dasteht, sagt ein Screenreader „Passwort verbergen,
+Umschaltschaltfläche, gedrückt" — also „verbergen ist eingeschaltet", und das
+ist das Gegenteil dessen, was am Bildschirm steht. Die Anleitung des W3C
+verlangt für einen Umschalter eine Beschriftung, die sich mit dem Zustand
+**nicht** ändert; ändert sie sich doch, fällt `aria-pressed` weg.
+
+Zwei Wege standen offen: den sichtbaren Text einfrieren und `aria-pressed`
+behalten, oder den wechselnden Text behalten und `aria-pressed` streichen.
+**Gewählt ist der zweite** — er lässt die freigegebene Erscheinung am
+Bildschirm unangetastet und nimmt nur die widersprüchliche Zusage weg. Ein
+eigener Fall hält die Abweichung fest, damit sie niemand für ein Versehen hält.
+
+*Die Quelle ist nachzuziehen — aber nicht die Spezifikation:* Abschnitt D4 des
+Entwurfs-Nachtrags nennt `aria-pressed` gar nicht, er stellt nur fest, dass ein
+Schalter fehlt. Die Vorgabe stand allein im Startprompt.
+
+### Die vier übrigen
+
+| Befund | Erledigt |
+| --- | --- |
+| Kein Fall sichert ausdrücklich, dass der Schalter **ausserhalb** der Beschriftung steht | Anker gesetzt |
+| Der Kommentar zum `htmlFor`/`id`-Umbau nennt einen falschen Grund (zweimal gemeldet) | Grund richtiggestellt |
+| Der Kommentar an der `open`-Zusicherung nennt nur die halbe Last | ergänzt |
+
+Zum ersten gehört eine Korrektur **am Reviewer**: Er behauptete, eine
+umschliessende Beschriftung liesse alle 19 Fälle grün. Nachgestellt —
+Beschriftung zurückgebaut, Suite gefahren — **fallen zwei**. Der Anker ist
+trotzdem gesetzt: Die zwei fallen *nebenbei*, über ein Feld, das unter seinem
+Namen nicht mehr zu finden ist; der neue Fall sagt den Grund geradeheraus.
+
+Der Kommentar am Berührungsziel wies auf `scripts/css-touchziele.mjs` als Beleg
+für die **Breite** — das Skript prüft die 52-px-Regel der Kasse gegen die 44er,
+nicht `min-w-touch`. Richtiggestellt; der Beleg ist das gebaute Stylesheet
+(`.min-w-touch{min-width:var(--spacing-touch)}`).
+
+**Verworfen wurden unter anderem** die Behauptung, die Typangabe in
+`Dialog.tsx` sei überflüssig (0/3 — sie ist in einer eigenen `tsc`-Probe
+belegt), und die Behauptung, der StrictMode-Ablauf sei in jsdom nachstellbar
+(0/3 — die Nachrüstung verschickt `close` synchron).
+
+## 5. Was noch aussteht
 
 1. **D2 im Entwicklungsserver.** Der Fund lebt ausschliesslich unter
    `npm run dev`; die Wache lässt sich nur dort im Browser belegen. Der Server
