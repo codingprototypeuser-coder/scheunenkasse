@@ -45,9 +45,13 @@ Drei Commits, jeder mit Test zuerst.
 | D3 | `86276cc` | `src/components/Dialog.tsx` | +1 |
 | D4 | `746e877` | `src/pages/Login.tsx` | +5 |
 | Review | `e6a9139` | `src/pages/Login.tsx` | +2 |
+| T1 | `cf479c8` | `src/lib/kennung.ts` (neu) und 4 Aufrufstellen | +8 |
 
-Vitest danach: **877 in 48** (von 867), alle grün. typecheck ohne Ausgabe,
+Vitest danach: **885 in 49** (von 867), alle grün. typecheck ohne Ausgabe,
 lint-Zähler 0, `css:touchziele` in Ordnung, pgTAP unberührt 818.
+
+T1 stammt nicht aus dem Auftrag, sondern aus der Telefonrunde selbst — siehe
+Abschnitt 5.
 
 ### D2 — das überholte `close`-Ereignis
 
@@ -257,7 +261,61 @@ nicht `min-w-touch`. Richtiggestellt; der Beleg ist das gebaute Stylesheet
 belegt), und die Behauptung, der StrictMode-Ablauf sei in jsdom nachstellbar
 (0/3 — die Nachrüstung verschickt `close` synchron).
 
-## 5. Was noch aussteht
+## 5. Der erste Fund vom Telefon — und warum er sofort repariert wurde
+
+**T1 — die Kasse stürzt in jedem Betrieb ohne TLS ab.**
+
+Gemeldet vom Nutzer, kaum dass das Telefon an der Vorschau hing: „Die Kasse ist
+abgestürzt", nach „Neu laden" ganz kurz die Oberfläche und sofort wieder der
+Fehler.
+
+**Nachgestellt auf dem Mac** — dieselbe LAN-Adresse in Chrome geöffnet statt
+`localhost`:
+
+```
+window.isSecureContext   false
+crypto.randomUUID()      TypeError: crypto.randomUUID is not a function
+crypto.getRandomValues   vorhanden
+crypto.subtle            fehlt ebenfalls (wird nicht benutzt)
+```
+
+`crypto.randomUUID` ist im Standard auf **sichere Kontexte** beschränkt.
+`localhost` gilt als sicher, eine nackte LAN-Adresse über `http://` nicht.
+
+Die Kette, jedes Glied belegt:
+
+| Schritt | Beleg |
+| --- | --- |
+| Herkunft unsicher, `randomUUID` fehlt | gemessen auf genau dieser Herkunft |
+| Die Kasse zieht die Bonkennung beim Ankommen der Daten | `Kasse.tsx:246` → `bonReducer.ts:39` |
+| Der Wurf nimmt die Maske mit | `Fehlergrenze.tsx:52`, Satz und „Neu laden" wortgleich |
+| „Neu laden" führt in dieselbe Stelle zurück | die beobachtete Schleife |
+
+**Die ausgelieferte Seite ist nicht betroffen** — Netlify liefert über HTTPS.
+Betroffen ist jeder Betrieb **ohne TLS**: die Vorschau am Telefon heute, und
+ein Rechner in der Scheune, der die Kasse im eigenen Netz ausliefert,
+möglicherweise morgen.
+
+**Warum trotz der Bremse repariert:** Der Fund macht die Kasse in dieser
+Umgebung nicht bloss unschön, sondern unbenutzbar — und er blockiert die
+gesamte Telefonrunde. Vom Nutzer ausdrücklich freigegeben.
+
+**Die Reparatur** ist `neueKennung()` in `src/lib/kennung.ts` — dieselbe
+Bauform und derselbe Grund wie `geraetezeitJetzt()` in `datetime.ts`: Ein
+Plattformaufruf, der fehlen kann, gehört an **eine** Stelle statt an fünf. Wo
+die eingebaute Umsetzung fehlt, entsteht dieselbe UUID der Fassung 4 aus
+`crypto.getRandomValues` — das ist **nicht** auf sichere Kontexte beschränkt.
+Ausdrücklich **nicht** aus `Math.random`: Diese Kennung wandert als
+Vorgangskennung in die Datenbank und trägt dort die Sperre gegen
+Doppelbuchungen. Fehlt auch die Zufallsquelle, wirft die Funktion einen
+deutschen Satz, statt eine schwache Kennung zu erfinden.
+
+Acht Fälle, darunter der Rückfall selbst, die Fassungs- und Variantenbits, und
+dass `Math.random` dabei **nicht** angefasst wird. **In der Umgebung
+nachgemessen**, in der es krachte: 500 Kennungen auf der unsicheren Herkunft,
+alle gültig, alle verschieden.
+
+## 6. Was noch aussteht
 
 1. **D2 im Entwicklungsserver.** Der Fund lebt ausschliesslich unter
    `npm run dev`; die Wache lässt sich nur dort im Browser belegen. Der Server
