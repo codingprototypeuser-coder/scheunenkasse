@@ -83,7 +83,7 @@ function baue(
 }
 
 /**
- * Die vier Punkte, die laut Auftrag erst ab Verwalter sichtbar sind.
+ * Die fuenf Punkte, die laut Auftrag erst ab Verwalter sichtbar sind.
  * "Bestand" steht bewusst NICHT darin — den sieht jede Rolle.
  */
 const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Zählung', 'Bons']

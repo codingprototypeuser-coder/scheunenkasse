@@ -791,16 +791,18 @@ Exemplar daneben wäre eine Quelle zu viel.
 | `laeuft`, `ohneAntwort` | Dialog schliesst (nur erzwungen möglich) | Vorgang fällt, Versuch `ruht`, `seitenmeldung` = `abgebrochen` |
 | beliebig | Antwort, während `status !== 'laeuft'` | **verworfen** |
 | beliebig | Antwort, deren Kennung nicht die des Vorgangs ist | **verworfen** |
-| beliebig | ein Leseweg kommt erfolgreich an | `seitenmeldung` fällt |
+| beliebig | ein neuer Leseweg wird **angestossen** (Suchen, Alle zeigen, leeres Feld — `wechsle`) | `seitenmeldung` fällt |
 
 **Zwei Regeln fassen die Tabelle zusammen, und beide sind ausnahmslos:**
 
 1. **Jedes Schliessen lässt den Vorgang fallen und setzt den Versuch auf `ruht`.** Es gibt
    keinen Zustand „Vorgang da, Dialog zu" — genau diese Kombination hatte in der zweiten
    Fassung sechs unbeschriebene Folgezustände erzeugt.
-2. **Die `seitenmeldung` fällt, sobald ein neuer Vorgang beginnt oder ein Leseweg
-   erfolgreich ankommt.** Sonst stünde nach einem Nachladen noch „Der Storno kam zu spät"
-   über einer Liste, die genau das schon eingearbeitet hat.
+2. **Die `seitenmeldung` fällt bei einer HANDLUNG des Verwalters — ein neuer Vorgang oder
+   ein neuer Leseweg —, nicht bei einer Ankunft** (Ruling R216, siehe Nachtrag **B5**).
+   Sonst stünde nach einem Nachladen noch „Der Storno kam zu spät" über einer Liste, die
+   genau das schon eingearbeitet hat; an eine **Ankunft** gebunden nähme sie sich der Satz
+   dagegen selbst weg, denn Weg 3 stösst sein Nachladen mit derselben Meldung an.
 
 Daraus folgt die Liste der **erreichbaren** Kombinationen, und sie ist kurz genug, um sie
 hinzuschreiben:
@@ -982,7 +984,7 @@ Bon es war.
    unter „Ein Modell, das dreimal repariert wurde". `Kategorien.tsx:369-376` führt aus
    demselben Grund einen Kasten ausserhalb des Dialogs.
 3. **Überholt** (SK018, SK019). Dialog zu, Fehlerkasten mit dem Serversatz **unverändert**
-   (R25) und dem Knopf „Liste neu laden".
+   (R25) — und **ohne** Knopf: Dieser Weg lädt selbst nach (Nachtrag **B6**).
 4. **Geprüfte Ablehnung** (SK001, SK002, SK014, SK030 — **und alles Übrige**). Satz im
    Dialog, kein Nachladen; hier ist die Liste nicht das Problem. Ein Code, den keine der
    Zeilen oben nennt, landet ebenfalls hier, mit dem Ersatzsatz aus `errors.ts`.
@@ -1050,7 +1052,7 @@ Jeder Bildschirmsatz dieser Etappe, an einer Stelle — `src/bons/saetze.ts`:
 | Abbrechen | „Zurück" |
 | Keine Antwort | Titel „Keine Antwort vom Server", Satz „Der Storno wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon.", Knopf „Storno erneut senden" |
 | **Abgebrochener Storno** (Dialog erzwungen zu) | Titel „Storno unterbrochen", Satz „Der Storno wurde vielleicht schon gebucht. Bitte die Liste neu laden — die Zeile sagt, ob er angekommen ist.", Knopf „Liste neu laden" |
-| **Überholter Storno** (Weg 3) | Titel „Der Storno kam zu spät" — der Serversatz steht darunter, Knopf „Liste neu laden" |
+| **Überholter Storno** (Weg 3) | Titel „Der Storno kam zu spät" — der Serversatz steht darunter; **kein** Knopf, dieser Weg lädt selbst nach (Nachtrag **B6**) |
 | **Abgelehnter Storno** (Weg 4) | Titel „Storno abgelehnt" — der Serversatz steht darunter |
 | Erfolg | Titel „Bon storniert", Satz „Bon ⟨n⟩ storniert. Der Gegenbon hat die Nummer ⟨m⟩." |
 | Merkmal, storniert | „Storniert mit Bon ⟨m⟩ · Geld zurückgegeben" bzw. „ · Fehlbuchung" |
@@ -1272,6 +1274,35 @@ es nicht.
 für Nutzer nicht beschreibbar ist. Der Satz „jeder Objektname" ist trotzdem strenger als der
 Code, und wer die Abweichung nicht kennt, hält sie beim nächsten Lesen für ein Versehen und
 repariert etwas, das keinen Fehler hat.
+
+**B5 — Ruling R216: die `seitenmeldung` fällt bei einer Handlung, nicht bei einer Ankunft.**
+(Endabnahme, Bahn 3, Befund W3.)
+*Hier stand* in der Übergangstabelle die Zeile „beliebig | ein Leseweg kommt **erfolgreich
+an** | `seitenmeldung` fällt", und Regel 2 sagte dasselbe in Prosa.
+*Gebaut wurde das Gegenteil,* ausdrücklich und mit Kommentar (`Bons.tsx:174-177`): Die
+Ankunft eines Lesewegs lässt die Meldung **stehen**; fallen lässt sie `wechsle`
+(`Bons.tsx:188-194`), also das **Anstossen** eines neuen Lesewegs durch „Suchen", „Alle
+zeigen" oder das leere Feld. `Bons.dom.test.tsx` sichert beide Hälften zu.
+*Grund:* Weg 3 (SK018/SK019) setzt die Meldung **und** lädt selbst nach. An die Ankunft
+gebunden löschte dieses Nachladen die Meldung nach einem Anstrich wieder — der Verwalter
+sähe die Liste sich verändern und hätte den Satz verloren, der erklärt, warum. Die Meldung
+gehört dem Verwalter; sie geht, wenn er weitermacht.
+*Nachgezogen:* Zeile 13 der Übergangstabelle und Regel 2 stehen jetzt so da.
+
+**B6 — Der Kasten zu Weg 3 (`ueberholt`) trägt KEINEN Knopf „Liste neu laden".**
+(Endabnahme, Bahn 3, Befund W4; ohne eigene Ruling-Nummer.)
+*Hier steht* zweimal, dass er einen trägt: in der Liste der fünf Wege („Dialog zu,
+Fehlerkasten mit dem Serversatz unverändert (R25) und dem Knopf ‚Liste neu laden'") und in
+der Satztabelle.
+*Gebaut wurde:* Den Knopf tragen `abgebrochen` und `nachladefehler`, nicht `ueberholt`.
+*Grund:* Diese Prosa stammt aus einer Fassung, in der Weg 3 noch nicht selbst nachlud.
+`verarbeiteFehler` ruft bei SK018/SK019 `zustand.neuLaden()` (dieselbe Stelle, die B5
+begründet); ein Knopf daneben wäre kein unschädliches Mehr, sondern ein zweiter Knopf für
+eine Ladung, die schon läuft. Bei `abgebrochen` ist es umgekehrt: Dort ist **nichts**
+nachgeladen worden, der Storno kann gebucht sein oder nicht, und ohne Knopf führte zur
+einzigen Auskunft nur „Suchen" mit leerem Feld — was niemand errät — oder das Neuladen des
+Browsers. `nachladefehler` (B1) steht ebenso ausserhalb von `useAsync` und bekommt ihn aus
+demselben Grund. Der Knopf sitzt im Feld `aktionen` von `Hinweis`, nicht in `children`.
 
 ### C — Stellen, die dieser Entwurf gar nicht geregelt hat
 
