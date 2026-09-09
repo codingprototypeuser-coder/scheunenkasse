@@ -3,7 +3,7 @@ import { neueKennung } from './kennung'
 
 /**
  * Der Anlass steht im Bericht zur Nachlese: Am 09.09.2026 zeigte die Kasse auf
- * einem iPhone durchgehend „Die Kasse ist abgestürzt". Gemessen auf genau der
+ * einem iPhone durchgehend "Die Kasse ist abgestuerzt". Gemessen auf genau der
  * Herkunft, die das Telefon benutzt (`http://192.168.178.43:4173`):
  *
  *   isSecureContext      false
@@ -89,6 +89,36 @@ describe('neueKennung — der Rueckfall im unsicheren Kontext (Befund vom 09.09.
     expect(kennung).toMatch(UUID_V4)
     // Fassung 4 an Stelle 15, Variante 10xx an Stelle 20 — der Rest bleibt ff.
     expect(kennung).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff')
+  })
+
+  it('bildet JEDES der sechzehn Bytes auf seine eigene Stelle ab', () => {
+    // Der Fall darueber haelt die Fassungs- und Variantenbits fest, aber er
+    // ist gegen zwei Fehler blind, weil 0xff eine symmetrische Belegung ist:
+    //
+    //   Er merkt NICHT, wenn weniger als sechzehn Bytes gezogen und ueber die
+    //   Kennung gekachelt werden — vier Bytes statt sechzehn ergeben mit 0xff
+    //   dieselbe Zeichenkette. Gemessen: eine solche Fassung mit 32 Bit
+    //   Entropie besteht alle uebrigen Faelle, in fuenf von fuenf Laeufen. Die
+    //   200 Ziehungen weiter unten beissen erst weit darunter — bei 24 Bit
+    //   kollidieren 200 Kennungen nur mit rund 0,1 Prozent.
+    //
+    //   Er merkt NICHT, wenn padStart(2, '0') in alsHex fehlt: 0xff, 0x4f und
+    //   0xbf sind alle zweistellig. Es faellt dann allein der Formfall oben,
+    //   und der zieht nur EINMAL — gemessen ueber 25 Laeufe: 13 rot, 12 gruen.
+    //   Ein Waechter, der bei einem echten Defekt in der Haelfte der Laeufe
+    //   gruen zeigt, erzieht zum Wiederholen des Laufs.
+    //
+    // Eine aufsteigende Belegung schliesst beides: Sie ist an jeder Stelle
+    // verschieden, und ihre ersten sechs Bytes sind einstellig.
+    ohneRandomUUID()
+    vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation((ziel) => {
+      const sicht = new Uint8Array((ziel as Uint8Array).buffer)
+      for (let i = 0; i < sicht.length; i += 1) sicht[i] = i
+      return ziel
+    })
+
+    // 00 01 02 03 04 05 | 06 -> 0x46 | 07 | 08 -> 0x88 | 09 0a 0b 0c 0d 0e 0f
+    expect(neueKennung()).toBe('00010203-0405-4607-8809-0a0b0c0d0e0f')
   })
 
   it('liefert auch im Rueckfall bei jedem Aufruf eine andere', () => {
