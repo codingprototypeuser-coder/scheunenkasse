@@ -239,10 +239,17 @@ describe('Dialog — das ueberholte close-Ereignis (Befund D2)', () => {
     )
 
     const dialogElement = container.querySelector('dialog')
-    // Die Nachruestung setzt beim showModal() das open-Attribut, jsdom
-    // spiegelt es auf die Eigenschaft `open`. Ohne diese Zusicherung pruefte
-    // der Fall unten nichts: Waere der Dialog schon zu, griffe die Wache aus
-    // dem falschen Grund.
+    // Diese Zusicherung traegt ZWEI Lasten, und beide gehoeren hierher:
+    //
+    // Sie belegt, dass die Nachruestung in src/test/setupDom.ts beim
+    // showModal() wirklich das open-Attribut setzt und jsdom es auf die
+    // Eigenschaft `open` spiegelt — waere der Dialog schon zu, griffe die
+    // Wache unten aus dem falschen Grund und der Fall waere blind.
+    //
+    // Und sie faengt ab, dass es den Dialogknoten ueberhaupt nicht gibt: Die
+    // Optionalkette darunter liefe dann still ins Leere, `onSchliessen`
+    // bliebe zwangslaeufig ungerufen, und der Fall meldete Erfolg, ohne die
+    // Wache je ausgefuehrt zu haben.
     expect(dialogElement?.open).toBe(true)
 
     // ABSICHTLICH OHNE removeAttribute('open') — genau darin unterscheidet

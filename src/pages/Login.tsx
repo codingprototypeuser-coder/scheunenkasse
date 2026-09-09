@@ -119,9 +119,13 @@ export function Login() {
         </label>
 
         {/* Anders als beim Feld darueber umschliesst die Beschriftung das
-            Eingabefeld hier NICHT: Der Sichtbar-Schalter steht daneben und
-            gehoert nicht in die Beschriftung — ein Klick auf sie wuerde ihn
-            sonst mitausloesen. Deshalb htmlFor/id statt Umschliessung. */}
+            Eingabefeld hier NICHT, und der Grund ist nicht Geschmack: Ein
+            <label> darf ausser seinem eigenen Bedienelement keinen weiteren
+            beschriftbaren Nachfahren enthalten, und ein <button> IST
+            beschriftbar. Eine Beschriftung um Feld UND Schalter waere also
+            unzulaessiges HTML, und der zugaengliche Name des Feldes hinge
+            zusaetzlich am Text des Schalters ("Passwort Anzeigen"). Deshalb
+            htmlFor/id statt Umschliessung. */}
         <div className="flex flex-col gap-1">
           <label htmlFor={passwortId} className="text-sm font-medium">
             Passwort
@@ -149,10 +153,20 @@ export function Login() {
               type="button"
               // Der zugaengliche Name nennt das Feld mit, weil "Anzeigen"
               // allein nichts sagt, sobald ein Screenreader die Knoepfe der
-              // Seite nacheinander vorliest. aria-pressed macht daraus einen
-              // Umschalter mit erkennbarem Stand.
+              // Seite nacheinander vorliest.
+              //
+              // AUSDRUECKLICH OHNE aria-pressed, obwohl der Auftrag es nannte:
+              // Beides zusammen widerspricht sich. Der Name benennt die
+              // NAECHSTE Handlung, aria-pressed den AKTUELLEN Stand — bei
+              // sichtbarem Passwort saehe ein Screenreader "Passwort
+              // verbergen, gedrueckt" und meldete damit das Gegenteil dessen,
+              // was am Bildschirm steht. Die Anleitung des W3C sagt dazu, die
+              // Beschriftung eines Umschalters duerfe sich mit dem Zustand
+              // nicht aendern; wechselt sie doch, faellt aria-pressed weg.
+              // Der Stand ist trotzdem hoerbar: aus dem Namen und daraus,
+              // dass ein Screenreader ein Passwortfeld anders ansagt als ein
+              // Textfeld.
               aria-label={passwortSichtbar ? 'Passwort verbergen' : 'Passwort anzeigen'}
-              aria-pressed={passwortSichtbar}
               onClick={() => setPasswortSichtbar((sichtbar) => !sichtbar)}
               // min-w-touch zusaetzlich zur Hoehe aus Knopf.tsx: N-01 verlangt
               // 44 px in BEIDE Richtungen, und der Text allein garantiert die

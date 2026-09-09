@@ -234,10 +234,24 @@ describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
 
     expect(screen.getByLabelText('Passwort').getAttribute('type')).toBe('password')
     expect(schalter().getAttribute('aria-label')).toBe('Passwort anzeigen')
-    // aria-pressed sagt dem Screenreader, dass es ein Umschalter ist und wie
-    // er gerade steht — ohne das waere "Passwort anzeigen" ein Knopf, dessen
-    // Wirkung man nur durch Druecken erfaehrt.
-    expect(schalter().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('traegt KEIN aria-pressed, weil der Name selbst wechselt', () => {
+    // Beides zusammen widerspricht sich: Der Name benennt die naechste
+    // Handlung, aria-pressed den aktuellen Stand. Bei sichtbarem Passwort
+    // saehe ein Screenreader "Passwort verbergen, gedrueckt" — und meldete
+    // damit das Gegenteil dessen, was am Bildschirm steht. Die Anleitung des
+    // W3C verlangt fuer einen Umschalter eine Beschriftung, die sich mit dem
+    // Zustand NICHT aendert; wechselt sie doch, faellt aria-pressed weg.
+    //
+    // Der Auftrag vom 09.09.2026 hatte beides zusammen verlangt. Dieser Fall
+    // haelt die Abweichung fest, damit sie niemand fuer ein Versehen haelt
+    // und "nachbessert".
+    baue()
+
+    expect(schalter().hasAttribute('aria-pressed')).toBe(false)
+    fireEvent.click(schalter())
+    expect(schalter().hasAttribute('aria-pressed')).toBe(false)
   })
 
   it('schaltet auf Klartext um und wieder zurueck', () => {
@@ -247,13 +261,11 @@ describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
 
     expect(screen.getByLabelText('Passwort').getAttribute('type')).toBe('text')
     expect(schalter().getAttribute('aria-label')).toBe('Passwort verbergen')
-    expect(schalter().getAttribute('aria-pressed')).toBe('true')
 
     fireEvent.click(schalter())
 
     expect(screen.getByLabelText('Passwort').getAttribute('type')).toBe('password')
     expect(schalter().getAttribute('aria-label')).toBe('Passwort anzeigen')
-    expect(schalter().getAttribute('aria-pressed')).toBe('false')
   })
 
   it('behaelt das Getippte ueber den Wechsel hinweg', () => {
@@ -266,6 +278,23 @@ describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
     fireEvent.click(schalter())
 
     expect((screen.getByLabelText('Passwort') as HTMLInputElement).value).toBe('geheim')
+  })
+
+  it('steht AUSSERHALB der Beschriftung', () => {
+    // Ein <label> darf ausser seinem eigenen Bedienelement keinen weiteren
+    // beschriftbaren Nachfahren enthalten, und ein <button> ist beschriftbar.
+    // Umschloesse die Beschriftung beide, waere das Markup unzulaessig und der
+    // zugaengliche Name des Feldes hiesse "Passwort Anzeigen".
+    //
+    // Die Faelle darueber faengt dieselbe Aenderung zwar mit ab — getippt
+    // wird ueber getByLabelText('Passwort'), und das findet ein Feld mit
+    // fremdem Namen nicht mehr (nachgestellt: zwei der Faelle fallen). Aber
+    // sie faengt es NEBENBEI. Diese Zusicherung sagt es geradeheraus, damit
+    // der Grund nicht in einem Fehlerbild ueber ein Textfeld untergeht.
+    baue()
+
+    expect(schalter().closest('label')).toBeNull()
+    expect(screen.getByLabelText('Passwort').tagName).toBe('INPUT')
   })
 
   it('sendet das Formular nicht mit', () => {
@@ -285,8 +314,11 @@ describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
 
   it('bleibt ein Beruehrungsziel von 44 px (N-01)', () => {
     // Nur die KLASSE ist hier messbar — jsdom rechnet kein Layout. Der Wert
-    // hinter dem Token steht in src/index.css (--spacing-touch: 2.75rem), und
-    // dass die gebaute Regel ihn traegt, prueft scripts/css-touchziele.mjs.
+    // hinter dem Token steht in src/index.css (--spacing-touch: 2.75rem).
+    // Dass die gebaute Regel ihn traegt, ist im erzeugten Stylesheet
+    // nachgesehen (`.min-w-touch{min-width:var(--spacing-touch)}`) — NICHT
+    // von scripts/css-touchziele.mjs: der prueft die 52-px-Regel der Kasse
+    // gegen die 44er, nicht die Breite hier.
     baue()
 
     expect(schalter().className).toMatch(/\bmin-h-touch\b/)
