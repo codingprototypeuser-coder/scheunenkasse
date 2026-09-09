@@ -465,6 +465,7 @@ describe('Zählformular', () => {
       expect(bucheAbschluss).toHaveBeenCalledWith(
         CLIENT,
         expect.any(String),
+        LAUFENDE_PERIODE.zeitraumVon,
         [{ stueckelungCent: 5000, anzahl: 1 }],
         0,
         null,
@@ -486,6 +487,7 @@ describe('Zählformular', () => {
       expect(bucheAbschluss).toHaveBeenCalledWith(
         CLIENT,
         expect.any(String),
+        LAUFENDE_PERIODE.zeitraumVon,
         [{ stueckelungCent: 5000, anzahl: 2 }],
         4000,
         null,
@@ -509,7 +511,7 @@ describe('Ergebnis des Abschlusses', () => {
     // Ueber den Textinhalt der Region und nicht ueber einzelne Treffer:
     // Differenz und Uebergabe koennen denselben Betrag tragen, und getByText
     // faende dann zwei Knoten.
-    const ergebnis = await screen.findByRole('region', { name: /Der Abschluss ist gebucht/ })
+    const ergebnis = await screen.findByRole('status', { name: /Der Abschluss ist gebucht/ })
     expect(text(ergebnis)).toContain('Sollbestand')
     expect(text(ergebnis)).toContain('40,00 €')
     expect(text(ergebnis)).toContain('50,00 €')
@@ -538,7 +540,7 @@ describe('Ergebnis des Abschlusses', () => {
   it('klappt das Zaehlformular nach dem Buchen wieder ein', async () => {
     await schliesseAb()
 
-    await screen.findByRole('region', { name: /Der Abschluss ist gebucht/ })
+    await screen.findByRole('status', { name: /Der Abschluss ist gebucht/ })
     expect(screen.queryByLabelText('50,00 €')).toBeNull()
   })
 
@@ -596,6 +598,7 @@ describe('Gegenzeichnung', () => {
       expect(bucheAbschluss).toHaveBeenCalledWith(
         CLIENT,
         expect.any(String),
+        LAUFENDE_PERIODE.zeitraumVon,
         [{ stueckelungCent: 5000, anzahl: 1 }],
         0,
         'p-bernd',
@@ -707,5 +710,69 @@ describe('Verlauf (F-54)', () => {
     await baueMitPeriode()
 
     expect(await screen.findByText(/Der Verlauf konnte nicht geladen werden/)).toBeDefined()
+  })
+})
+
+
+describe('Nachlese zu Etappe 7', () => {
+  it('sagt es, wenn ein Bargeldvorgang bereits gebucht war', async () => {
+    // N-04: Der Wiederholungsversuch nach verlorener Antwort ist kein Fehler,
+    // sieht aber ohne Hinweis genau wie eine frische Buchung aus — und wer
+    // zweimal 20 € Entnahme in der Liste sieht, sucht den zweiten Vorgang.
+    vi.mocked(bucheBargeld).mockResolvedValue({ bereitsGebucht: true })
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einlage' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    expect(await screen.findByText(/war bereits gebucht/)).toBeDefined()
+  })
+
+  it('sagt es, wenn die Eroeffnung bereits gebucht war', async () => {
+    vi.mocked(bucheEroeffnung).mockResolvedValue({ bereitsGebucht: true, warnung: null })
+    await baueMitPeriode(OHNE_PERIODE)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
+    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '50,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+
+    expect(await screen.findByText(/war bereits gebucht/)).toBeDefined()
+  })
+
+  it('sagt das Ergebnis an und nimmt den Fokus mit', async () => {
+    // Ohne role=status meldet ein Screenreader nach dem Buchen gar nichts, und
+    // der Fokus faellt auf <body>, weil der ausloesende Knopf mit dem Dialog
+    // verschwindet.
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+
+    const ergebnis = await screen.findByRole('status')
+    expect(text(ergebnis)).toContain('Sollbestand')
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toContain('Der Abschluss ist gebucht'),
+    )
+  })
+
+  it('laedt nach SK051 den Kopf neu, statt den veralteten stehen zu lassen', async () => {
+    // Verzweigt wird ueber den Code, nie ueber den Text.
+    vi.mocked(bucheAbschluss).mockRejectedValue(
+      new AppError(
+        'Die Kasse wurde inzwischen abgeschlossen oder neu eröffnet. Bitte die Seite neu laden und erneut zählen.',
+        { klasse: 'dauerhaft', status: 400, code: 'SK051' },
+      ),
+    )
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+
+    expect(await screen.findByText(/inzwischen abgeschlossen oder neu eröffnet/)).toBeDefined()
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
   })
 })

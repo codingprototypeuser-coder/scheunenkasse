@@ -135,6 +135,7 @@ describe('bucheAbschluss', () => {
     const ergebnis = await bucheAbschluss(
       client,
       ABSCHLUSS_ID,
+      '2026-09-09T17:00:00+00:00',
       [{ stueckelungCent: 5000, anzahl: 1 }],
       4000,
       null,
@@ -163,11 +164,12 @@ describe('bucheAbschluss', () => {
       status: 200,
     })
 
-    await bucheAbschluss(client, ABSCHLUSS_ID, [{ stueckelungCent: 5000, anzahl: 1 }], 0, ZEICHNER_ID)
+    await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [{ stueckelungCent: 5000, anzahl: 1 }], 0, ZEICHNER_ID)
 
     expect(protokoll.rpcName).toBe('kassenabschluss_buchen')
     expect(protokoll.rpcArgs).toEqual({
       p_abschluss_id: ABSCHLUSS_ID,
+      p_zeitraum_von: '2026-09-09T17:00:00+00:00',
       p_zaehlung: [{ stueckelung_cent: 5000, anzahl: 1 }],
       p_wechselgeld_rest_cent: 0,
       p_gegenzeichner_id: ZEICHNER_ID,
@@ -192,7 +194,7 @@ describe('bucheAbschluss', () => {
       status: 200,
     })
 
-    await bucheAbschluss(client, ABSCHLUSS_ID, [{ stueckelungCent: 1, anzahl: 1 }], 0, null)
+    await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [{ stueckelungCent: 1, anzahl: 1 }], 0, null)
 
     expect((protokoll.rpcArgs as Record<string, unknown>).p_gegenzeichner_id).toBeNull()
     expect('p_gegenzeichner_id' in (protokoll.rpcArgs as object)).toBe(true)
@@ -214,11 +216,36 @@ describe('bucheAbschluss', () => {
       status: 200,
     })
 
-    const ergebnis = await bucheAbschluss(client, ABSCHLUSS_ID, [], 0, null)
+    const ergebnis = await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null)
 
     expect(ergebnis.bereitsGebucht).toBe(true)
     // Und die GESPEICHERTEN Zahlen, nicht neu gerechnete.
     expect(ergebnis.sollCent).toBe(4000)
+  })
+
+  it('schickt den behaupteten Zeitraum unveraendert mit — nie ueber ein Date', async () => {
+    // Er muss mikrosekundengenau derselbe bleiben; ein Umweg ueber new Date()
+    // verlöre die Mikrosekunden, und die Datenbank lehnte jeden Abschluss mit
+    // SK051 ab.
+    const genau = '2026-09-09T17:00:00.123456+00:00'
+    const { client, protokoll } = fakeClient({
+      data: {
+        abschluss_id: ABSCHLUSS_ID,
+        bereits_gebucht: false,
+        soll_cent: 0,
+        ist_cent: 0,
+        differenz_cent: 0,
+        uebergabe_cent: 0,
+        zeitraum_von: genau,
+        zeitraum_bis: '2026-09-09T23:00:00Z',
+      },
+      error: null,
+      status: 200,
+    })
+
+    await bucheAbschluss(client, ABSCHLUSS_ID, genau, [{ stueckelungCent: 1, anzahl: 1 }], 0, null)
+
+    expect((protokoll.rpcArgs as Record<string, unknown>).p_zeitraum_von).toBe(genau)
   })
 
   it('reicht den deutschen Satz der Datenbank unveraendert durch', async () => {
@@ -229,8 +256,8 @@ describe('bucheAbschluss', () => {
       status: 400,
     })
 
-    await expect(bucheAbschluss(client, ABSCHLUSS_ID, [], 0, null)).rejects.toThrow(satz)
-    await expect(bucheAbschluss(client, ABSCHLUSS_ID, [], 0, null)).rejects.toBeInstanceOf(AppError)
+    await expect(bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null)).rejects.toThrow(satz)
+    await expect(bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null)).rejects.toBeInstanceOf(AppError)
   })
 })
 

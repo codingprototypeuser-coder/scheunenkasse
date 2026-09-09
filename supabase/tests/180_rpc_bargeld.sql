@@ -47,6 +47,9 @@ grant insert, select on ergebnis to authenticated;
 create temporary table befund (schluessel text primary key, wert text);
 grant insert, select on befund to authenticated;
 
+create temporary table meldung (schluessel text primary key, wert text);
+grant insert, select on meldung to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- Form und Rechte
 -- ---------------------------------------------------------------------------
@@ -244,6 +247,27 @@ begin
   end;
   insert into befund values ('kommentar_lang', code);
 
+  begin
+    perform public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-00000000018b'::uuid, 'einlage', 2147483647, null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('betrag_absurd', code);
+
+  -- AUSNAHMSWEISE AM TEXT GEMESSEN: "grösser" ist schweizerische Schreibung und
+  -- in einem Bildschirmsatz ein Rechtschreibfehler. Der Fehlercode allein kann
+  -- das nicht halten, und der Satz geht ueber zuAppError unveraendert an den
+  -- Tresen (Ruling R25).
+  begin
+    perform public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-00000000018c'::uuid, 'einlage', 0, null);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+    insert into meldung values ('betrag_null', sqlerrm);
+  end;
+
   reset role;
 end
 $fehler$;
@@ -279,6 +303,14 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'kommentar_lang'), 'SK089',
   'ein Kommentar ueber 500 Zeichen gibt SK089 statt eines englischen 23514');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'betrag_absurd'), 'SK087',
+  'ein Betrag von 21 Millionen Euro gibt SK087 — die Grenze steht in der Datenbank (N-13)');
+
+insert into tap (zeile) select ok(
+  (select wert like '%größer%' from meldung where schluessel = 'betrag_null'),
+  'und der Satz dazu schreibt "größer" — am Bildschirm gilt deutsche Rechtschreibung');
 
 insert into tap (zeile) select is(
   (select count(*) from public.bargeld_bewegung

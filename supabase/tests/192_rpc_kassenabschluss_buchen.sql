@@ -70,11 +70,11 @@ grant insert, select on meldung to authenticated;
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_function('public', 'kassenabschluss_buchen',
-  array['uuid', 'jsonb', 'integer', 'uuid'],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'],
   'public.kassenabschluss_buchen existiert mit der geplanten Signatur');
 
 insert into tap (zeile) select is_definer('public', 'kassenabschluss_buchen',
-  array['uuid', 'jsonb', 'integer', 'uuid'],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'],
   'sie laeuft als security definer — kassenabschluss hat fuer authenticated kein insert');
 
 insert into tap (zeile) select ok(
@@ -84,11 +84,11 @@ insert into tap (zeile) select ok(
   'und setzt search_path = '''' — bei security definer ist das nicht optional');
 
 insert into tap (zeile) select function_privs_are('public', 'kassenabschluss_buchen',
-  array['uuid', 'jsonb', 'integer', 'uuid'], 'anon', array[]::text[],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'], 'anon', array[]::text[],
   'anon darf sie nicht aufrufen');
 
 insert into tap (zeile) select function_privs_are('public', 'kassenabschluss_buchen',
-  array['uuid', 'jsonb', 'integer', 'uuid'], 'authenticated', array['EXECUTE'],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'], 'authenticated', array['EXECUTE'],
   'authenticated darf sie aufrufen — abschliessen duerfen laut Abschnitt 3 auch Benutzer');
 
 -- ---------------------------------------------------------------------------
@@ -117,6 +117,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-00000000019f'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -142,7 +143,8 @@ begin
 
   begin
     perform public.kassenabschluss_buchen(
-      null::uuid, '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+      null::uuid,
+      now() - interval '1 microsecond', '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -150,7 +152,8 @@ begin
 
   begin
     perform public.kassenabschluss_buchen(
-      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a0'::uuid, '[]'::jsonb, 0, null);
+      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a0'::uuid,
+      now() - interval '1 microsecond', '[]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -158,7 +161,8 @@ begin
 
   begin
     perform public.kassenabschluss_buchen(
-      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a1'::uuid, '{"a": 1}'::jsonb, 0, null);
+      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a1'::uuid,
+      now() - interval '1 microsecond', '{"a": 1}'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -167,6 +171,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a2'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 250, "anzahl": 1}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then
@@ -179,6 +184,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a3'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": "abc", "anzahl": 1}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -188,6 +194,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a4'::uuid,
+      now() - interval '1 microsecond',
       '[{"anzahl": 1}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -197,6 +204,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a5'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}, {"stueckelung_cent": 5000, "anzahl": 2}]'::jsonb,
       0, null);
     code := 'kein Fehler';
@@ -207,6 +215,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a6'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": "zwei"}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -216,6 +225,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a7'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, null::integer, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -225,6 +235,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a8'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, -1, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -234,6 +245,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a9'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 50000, "anzahl": 999999}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -360,6 +372,7 @@ begin
   begin
     v_antwort := public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb,
       4000, '77777777-7777-4777-8777-000000000192'::uuid);
     insert into ergebnis values ('gegengezeichnet', v_antwort);
@@ -398,6 +411,7 @@ begin
   begin
     v_antwort := public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}, {"stueckelung_cent": 2000, "anzahl": 0}]'::jsonb,
       4000, null);
     insert into ergebnis values ('abschluss', v_antwort);
@@ -420,6 +434,7 @@ begin
   begin
     v_antwort := public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 10000, "anzahl": 7}]'::jsonb, 0, null);
     insert into ergebnis values ('wiederholt', v_antwort);
   exception when others then
@@ -543,6 +558,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001b0'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0,
       -- Ueber den Helfer und nicht ueber auth.users: Unter der Rolle
       -- authenticated ist auth.users nicht mehr lesbar (42501). Der Helfer ist
@@ -557,6 +573,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001b1'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0,
       '77777777-7777-4777-8777-000000000192'::uuid);
     code := 'kein Fehler';
@@ -567,6 +584,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001b2'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0,
       '77777777-7777-4777-8777-0000000000ff'::uuid);
     code := 'kein Fehler';
@@ -591,6 +609,104 @@ insert into tap (zeile) select is(
   'eine unbekannte auch nicht');
 
 -- ---------------------------------------------------------------------------
+-- BEFUND 1 der Nachlese: der behauptete Zeitraum (SK051).
+--
+-- Der Fall, den er beschreibt: Geraet A hat die Maske seit einer Weile offen
+-- und gezaehlt, Geraet B schliesst inzwischen ab. As Behauptung ueber den
+-- Zeitraum stimmt dann nicht mehr — und ohne diese Pruefung schriebe A einen
+-- zweiten Abschluss, der an den ersten ANSTIESSE. Anstossende halboffene
+-- Zeitraeume ueberlappen sich nicht, der Ausschluss-Constraint faende also
+-- nichts (050_kasse.sql:167 sichert das Anstossen ausdruecklich zu).
+-- ---------------------------------------------------------------------------
+
+do $veraltet$
+declare code text;
+begin
+  set local role authenticated;
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c0'::uuid,
+      now() - interval '3 hours',
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('zeitraum_veraltet', code);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c1'::uuid,
+      null::timestamptz,
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('zeitraum_leer', code);
+
+  reset role;
+end
+$veraltet$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'zeitraum_veraltet'), 'SK051',
+  'ein veralteter Zeitraum wird mit SK051 abgewiesen — sonst entstuende ein zweiter, anstossender Abschluss');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'zeitraum_leer'), 'SK051',
+  'und ein fehlender ebenfalls — die Behauptung ist Pflicht, nicht Zugabe (F-45)');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.kassenabschluss
+    where id in ('bbbbbbbb-bbbb-4bbb-8bbb-0000000001c0',
+                 'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c1')), 0::bigint,
+  'und keiner der beiden hat eine Zeile hinterlassen');
+
+-- ---------------------------------------------------------------------------
+-- BEFUND 3 und 4 der Nachlese: Obergrenzen und Laengengrenze.
+-- ---------------------------------------------------------------------------
+
+do $grenzen$
+declare code text; v_lang jsonb;
+begin
+  set local role authenticated;
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c2'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 2147483647, null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('rest_absurd', code);
+
+  -- Sechzehn Eintraege: mehr, als es Stueckelungen gibt.
+  select jsonb_agg(jsonb_build_object('stueckelung_cent', 5000, 'anzahl', 1))
+    into v_lang from generate_series(1, 16);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c3'::uuid,
+      now() - interval '1 microsecond', v_lang, 0, null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('protokoll_zu_lang', code);
+
+  reset role;
+end
+$grenzen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'rest_absurd'), 'SK087',
+  'ein Restwechselgeld von 21 Millionen Euro gibt SK087 — die Grenze steht in der Datenbank, nicht im Client (N-13)');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'protokoll_zu_lang'), 'SK083',
+  'ein Protokoll mit mehr Zeilen als Stueckelungen faellt sofort auf, nicht erst nach fuenf Durchlaeufen');
+
+-- ---------------------------------------------------------------------------
 -- Bernd traegt den SK001-Fall.
 -- ---------------------------------------------------------------------------
 
@@ -608,6 +724,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001b3'::uuid,
+      now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;

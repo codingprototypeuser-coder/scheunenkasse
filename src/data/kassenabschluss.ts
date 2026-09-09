@@ -111,16 +111,27 @@ export async function ladePeriode(client: Kassenclient): Promise<Periode> {
 /**
  * Die Kasse abschliessen. Idempotent ueber die vom Aufrufer vergebene Kennung
  * (N-04); die Wiederholung liefert die GESPEICHERTEN Zahlen.
+ *
+ * `zeitraumVon` ist der Periodenbeginn, den der Zaehlende beim Zaehlen GESEHEN
+ * hat — eine Behauptung, die die Datenbank prueft und im Zweifel ablehnt
+ * (SK051, dieselbe Hausform wie die behauptete Summe beim Kassieren, F-45).
+ * Ohne sie schriebe ein zweites Geraet, dessen Maske noch den alten Zeitraum
+ * zeigt, einen Abschluss ueber die Minuten seit dem fremden — mit der vollen
+ * gezaehlten Summe und derselben Tresoruebergabe ein zweites Mal. Der Wert wird
+ * unveraendert durchgereicht und NIE aus einem Date neu gebildet: Er muss
+ * mikrosekundengenau derselbe bleiben.
  */
 export async function bucheAbschluss(
   client: Kassenclient,
   abschlussId: string,
+  zeitraumVon: string,
   zeilen: Zaehlzeile[],
   wechselgeldRestCent: number,
   gegenzeichnerId: string | null,
 ): Promise<Abschlussergebnis> {
   const argumente = {
     p_abschluss_id: abschlussId,
+    p_zeitraum_von: zeitraumVon,
     // Die Schluessel INNERHALB der Zaehlung sind snake_case: Die RPC liest
     // e ->> 'stueckelung_cent'; ein durchgereichtes stueckelungCent faende sie
     // nicht.

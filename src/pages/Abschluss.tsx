@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
@@ -167,6 +167,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const [frageAbschluss, setFrageAbschluss] = useState(false)
   const [schliesst, setSchliesst] = useState(false)
   const [ergebnis, setErgebnis] = useState<Abschlussergebnis | null>(null)
+  /**
+   * Ein Vorgang, der schon stand (N-04). Er wird ausdruecklich gemeldet: Ohne
+   * Hinweis sieht die Wiederholung nach verlorener Antwort genau wie eine
+   * frische Buchung aus, und wer zweimal dieselbe Entnahme in der Liste
+   * vermutet, sucht einen Vorgang, den es nicht gibt.
+   */
+  const [schonGebucht, setSchonGebucht] = useState<string | null>(null)
+  const ergebnisRef = useRef<HTMLHeadingElement | null>(null)
 
   const beschaeftigt = eroeffnet || bucht || schliesst
   const arbeitet = beschaeftigt || periode.laedtNach || bargeld.laedtNach
@@ -192,12 +200,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     if (arbeitet) return
     setEroeffnungFehler(null)
     setWarnung(null)
+    setSchonGebucht(null)
     setEroeffnung(neuerEroeffnungsentwurf(erneut))
   }
 
   function oeffneBargeld() {
     if (arbeitet) return
     setBargeldFehler(null)
+    setSchonGebucht(null)
     setEntwurf(neuerBargeldentwurf())
   }
 
@@ -219,6 +229,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     try {
       const antwort = await bucheEroeffnung(client, eroeffnung.kennung, cent)
       setWarnung(antwort.warnung)
+      setSchonGebucht(
+        antwort.bereitsGebucht
+          ? 'Diese Kasseneröffnung war bereits gebucht. Der erste Versuch ist angekommen.'
+          : null,
+      )
       setEroeffnung(null)
       // Eine Wahrheit, nicht zwei: Der neue Zeitraum kommt vom Server zurueck,
       // statt hier von Hand nachgepflegt zu werden.
@@ -231,11 +246,21 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     }
   }
 
+  /**
+   * Der ausloesende Knopf verschwindet mit dem Dialog, der Fokus faellt sonst
+   * auf <body> — und ein Screenreader stuende ohne Anhalt vor einer Seite, die
+   * sich gerade vollstaendig geaendert hat.
+   */
+  useEffect(() => {
+    if (ergebnis !== null) ergebnisRef.current?.focus()
+  }, [ergebnis])
+
   function oeffneZaehlung() {
     if (arbeitet) return
     setZaehlFehler(null)
     setRestFehler(null)
     setErgebnis(null)
+    setSchonGebucht(null)
     setZaehlung({})
     setRest('')
     setGegenzeichnerId('')
@@ -265,6 +290,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
   async function abschliessen() {
     if (zaehlkennung === null || restCent === null) return
+    // Der Zeitraum, den der Zaehlende beim Zaehlen gesehen hat. Ohne ihn gibt
+    // es nichts zu buchen — und die Datenbank verlangt ihn ohnehin (SK051).
+    const behaupteterZeitraum = periode.phase === 'bereit' ? periode.daten.zeitraumVon : null
+    if (behaupteterZeitraum === null) return
 
     setZaehlFehler(null)
     setSchliesst(true)
@@ -272,6 +301,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       const antwort = await bucheAbschluss(
         client,
         zaehlkennung,
+        // UNVERAENDERT durchgereicht, nie ueber ein Date: Der Wert muss
+        // mikrosekundengenau derselbe bleiben.
+        behaupteterZeitraum,
         gezaehlte,
         restCent,
         gegenzeichnerId === '' ? null : gegenzeichnerId,
@@ -285,8 +317,18 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       bargeld.neuLaden()
       verlauf.neuLaden()
     } catch (fehler) {
+      const angekommen = zuAppError(fehler)
       setFrageAbschluss(false)
-      setZaehlFehler(zuAppError(fehler).message)
+      setZaehlFehler(angekommen.message)
+      // Verzweigt wird ueber den CODE, nie ueber den Text. SK051 heisst: Die
+      // Periode ist eine andere als beim Zaehlen. Der Satz bittet um ein
+      // Neuladen — das nimmt die Seite dem Zaehlenden ab, damit er nicht auf
+      // einen veralteten Kopf hin ein zweites Mal zaehlt.
+      if (angekommen.code === 'SK051') {
+        periode.neuLaden()
+        bargeld.neuLaden()
+        verlauf.neuLaden()
+      }
     } finally {
       setSchliesst(false)
     }
@@ -315,12 +357,17 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setBargeldFehler(null)
     setBucht(true)
     try {
-      await bucheBargeld(
+      const antwort = await bucheBargeld(
         client,
         entwurf.kennung,
         entwurf.typ,
         cent,
         kommentar === '' ? null : kommentar,
+      )
+      setSchonGebucht(
+        antwort.bereitsGebucht
+          ? 'Dieser Bargeldvorgang war bereits gebucht. Der erste Versuch ist angekommen.'
+          : null,
       )
       setEntwurf(null)
       bargeld.neuLaden()
@@ -352,6 +399,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           aktionen={<Knopf onClick={periode.neuLaden}>Erneut versuchen</Knopf>}
         >
           <p>{periode.fehler.message}</p>
+        </Hinweis>
+      )}
+
+      {schonGebucht !== null && (
+        <Hinweis titel="Schon vorhanden" hoeflich>
+          <p>{schonGebucht}</p>
         </Hinweis>
       )}
 
@@ -450,10 +503,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
       {ergebnis !== null && (
         <section
+          role="status"
           aria-labelledby="ergebnis-titel"
           className="flex flex-col gap-2 rounded-kachel border border-rand p-4"
         >
-          <h2 id="ergebnis-titel" className="text-lg font-semibold">
+          {/* tabIndex −1: nicht in der Tabulatorfolge, aber vom Programm
+              anspringbar. Der Fokus landet hier, weil der ausloesende Knopf
+              mit dem Dialog verschwunden ist. */}
+          <h2 id="ergebnis-titel" ref={ergebnisRef} tabIndex={-1} className="text-lg font-semibold">
             Der Abschluss ist gebucht
           </h2>
           {ergebnis.bereitsGebucht && (

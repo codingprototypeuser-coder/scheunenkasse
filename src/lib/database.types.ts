@@ -1065,6 +1065,7 @@ export type Database = {
           p_gegenzeichner_id: string
           p_wechselgeld_rest_cent: number
           p_zaehlung: Json
+          p_zeitraum_von: string
         }
         Returns: Json
       }

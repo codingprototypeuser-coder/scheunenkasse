@@ -221,10 +221,30 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'wechselgeld_negativ'), 'SK087',
   'negatives Wechselgeld gibt SK087 — die Funktion prueft vor dem Constraint');
 
+do $absurd$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kasseneroeffnung_buchen(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000175'::uuid, 2147483647);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('wechselgeld_absurd', code);
+end
+$absurd$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'wechselgeld_absurd'), 'SK087',
+  'ein Wechselgeld von 21 Millionen Euro gibt SK087 — die Grenze steht in der Datenbank und nicht im Client (N-13)');
+
 insert into tap (zeile) select is(
   (select count(*) from public.kasseneroeffnung
     where id in ('aaaaaaaa-aaaa-4aaa-8aaa-000000000172',
-                 'aaaaaaaa-aaaa-4aaa-8aaa-000000000173')), 0::bigint,
+                 'aaaaaaaa-aaaa-4aaa-8aaa-000000000173',
+                 'aaaaaaaa-aaaa-4aaa-8aaa-000000000175')), 0::bigint,
   'und keiner der abgelehnten Versuche hat eine Zeile hinterlassen');
 
 -- ---------------------------------------------------------------------------

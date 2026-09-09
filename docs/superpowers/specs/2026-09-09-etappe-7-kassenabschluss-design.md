@@ -156,6 +156,28 @@ pruefbar — und ein Abschluss setzt den Periodenbeginn auf `now()`, sodass in
 derselben Transaktion kein zweiter mehr moeglich ist. Die vier Faelle der
 Fallabelle waeren so nur in vier getrennten Transaktionen messbar gewesen.
 
+**Nachtrag der Durchsicht vom 09.09.2026, der schwerste Befund.** Der Entwurf
+begruendete die Sperre in `kassenabschluss_buchen` damit, der
+Ausschluss-Constraint finge zwei gleichzeitige Abschluesse „zwar ab, aber mit
+einem englischen Postgres-Text". Das war falsch herum: `zeitraum_bis` steht auf
+der Transaktionsstartzeit und damit fest, BEVOR die Sperre genommen wird. Wer
+die Sperre verliert, liest die Periode neu, bekommt das Ende des fremden
+Abschlusses als Beginn und schreibt einen Zeitraum, der an den ersten
+**anstoesst** — und anstossende halboffene Zeitraeume ueberlappen sich nicht.
+Die Sperre verwandelte einen gefangenen Fehler in einen ungefangenen.
+
+Der Alltagsfall braucht nicht einmal einen Wettlauf: Ein Geraet mit offener
+Maske schliesst drei Minuten nach einem fremden Abschluss ab und bucht die volle
+gezaehlte Summe auf einen leeren Zeitraum — dieselbe Tresoruebergabe ein zweites
+Mal.
+
+Behoben mit der Hausform aus F-45: `kassenabschluss_buchen` nimmt den Zeitraum,
+den der Zaehlende gesehen hat, als **Behauptung** entgegen und lehnt im Zweifel
+ab (SK051). Die Pruefung steht nach der Sperre, sonst waere sie selbst ein
+Wettlauf. Dazu: `bargeld_buchen` und `kasseneroeffnung_buchen` nehmen dieselbe
+Sperre, alle Betraege bekommen eine Obergrenze in der Datenbank, und das
+Zaehlprotokoll eine Laengengrenze.
+
 Sechs Funktionen. Alle `security definer` mit `set search_path = ''` und
 vollqualifizierten Objektnamen, alle einzeln
 `revoke all ... from public, anon` und dann gezielt
