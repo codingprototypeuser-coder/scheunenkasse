@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { hatMindestensRolle } from '../auth/rollen'
+import { useSession } from '../auth/useSession'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
 import { Geldfeld } from '../components/Geldfeld'
@@ -18,7 +20,7 @@ import {
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
 import type { Abschlussergebnis, Bargeldtyp, Zaehlzeile } from '../abschluss/typen'
 import { neueKennung } from '../lib/kennung'
-import { formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
+import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
 import { zuAppError } from '../lib/errors'
 import { parseEuroZuCent } from '../lib/money'
 import { useAsync } from '../lib/useAsync'
@@ -127,6 +129,20 @@ function neuerEroeffnungsentwurf(erneut: boolean): Eroeffnungsentwurf {
 }
 
 export function Abschluss({ client }: { client: Kassenclient }) {
+  /**
+   * DIE ROLLE ENTSCHEIDET NUR UEBER DIE UEBERSCHRIFT, nicht ueber den Inhalt.
+   * Welche Abschluesse ankommen, bestimmt die Policy kassenabschluss_lesen: Ein
+   * Verwalter sieht alle, ein Benutzer die eigenen und die von ihm
+   * gegengezeichneten. Die Maske sagt das, statt eine Teilliste als Ganzes
+   * auszugeben — "Es gibt noch keinen Kassenabschluss" waere fuer einen
+   * Benutzer eine Behauptung ueber Zeilen, die er gar nicht sehen darf.
+   *
+   * Ueber hatMindestensRolle und nicht ueber einen eigenen Vergleich
+   * (Ruling R19, fail-closed bei fehlendem Profil).
+   */
+  const { profil } = useSession()
+  const siehtAlle = hatMindestensRolle(profil?.rolle, 'verwalter')
+
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
   const verlauf = useAsync(() => ladeAbschluesse(client, VERLAUF_GRENZE), [client])
@@ -671,6 +687,69 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <p>{eroeffnungFehler}</p>
         </Hinweis>
       )}
+
+      <section aria-labelledby="verlauf-titel" className="flex flex-col gap-3">
+        <h2 id="verlauf-titel" className="text-lg font-semibold">
+          {siehtAlle ? 'Verlauf der Abschlüsse' : 'Ihre Abschlüsse'}
+        </h2>
+
+        {verlauf.phase === 'laedt' && <Warten text="Der Verlauf wird geladen …" />}
+
+        {verlauf.phase === 'fehler' && (
+          <Hinweis
+            art="fehler"
+            titel="Der Verlauf konnte nicht geladen werden"
+            aktionen={<Knopf onClick={verlauf.neuLaden}>Erneut versuchen</Knopf>}
+          >
+            <p>{verlauf.fehler.message}</p>
+          </Hinweis>
+        )}
+
+        {verlauf.phase === 'bereit' && verlauf.daten.length === 0 && (
+          <Hinweis titel="Noch kein Abschluss">
+            <p>
+              {siehtAlle
+                ? 'Es gibt noch keinen abgeschlossenen Kassenabschluss.'
+                : 'Sie haben noch keinen Kassenabschluss gebucht oder gegengezeichnet.'}
+            </p>
+          </Hinweis>
+        )}
+
+        {verlauf.phase === 'bereit' && verlauf.daten.length > 0 && (
+          <ul aria-busy={verlauf.laedtNach || undefined} className="flex flex-col">
+            {verlauf.daten.map((zeile) => (
+              <li
+                key={zeile.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rand py-2"
+              >
+                <span className="min-w-44">
+                  {formatiereDatum(zeile.zeitraumVon)}, {formatiereUhrzeit(zeile.zeitraumVon)} bis{' '}
+                  {formatiereUhrzeit(zeile.zeitraumBis)}
+                </span>
+                <span className="text-text-schwach">
+                  Soll <Betrag cent={zeile.sollCent} />
+                </span>
+                <span className="text-text-schwach">
+                  Ist <Betrag cent={zeile.istCent} />
+                </span>
+                {/* Die Differenz kommt fertig aus src/data/kassenabschluss.ts.
+                    Diese Datei rechnet nichts — auch keine Subtraktion. */}
+                <span
+                  className={`font-semibold ${zeile.differenzCent === 0 ? '' : 'text-gefahr'}`}
+                >
+                  <Betrag cent={zeile.differenzCent} />
+                </span>
+                <span className="text-text-schwach">
+                  Übergabe <Betrag cent={zeile.uebergabeCent} />
+                </span>
+                <span className="text-text-schwach">
+                  {zeile.gegengezeichnet ? 'gegengezeichnet' : 'nicht gegengezeichnet'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <Dialog
         offen={eroeffnung !== null}

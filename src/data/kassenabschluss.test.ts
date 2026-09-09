@@ -279,6 +279,10 @@ describe('ladeAbschluesse', () => {
     expect(zeilen[0]?.gegengezeichnet).toBe(false)
     expect(zeilen[1]?.gegengezeichnet).toBe(true)
     expect(zeilen[0]?.istCent).toBe(3950)
+    // Die Differenz entsteht an genau dieser Stelle, damit sie nicht in jeder
+    // Ansicht neu geschrieben wird.
+    expect(zeilen[0]?.differenzCent).toBe(-50)
+    expect(zeilen[1]?.differenzCent).toBe(0)
   })
 
   it('gibt bei leerer Antwort eine leere Liste zurueck', async () => {

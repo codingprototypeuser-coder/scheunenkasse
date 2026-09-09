@@ -127,7 +127,36 @@ vertrauenswürdiger Code ausserhalb der Datenbank) und aus N-07
 
 ## Datenbankvertrag
 
-Vier Funktionen. Alle `security definer` mit `set search_path = ''` und
+**Nachtrag vom 09.09.2026, beim Bauen entstanden.** Aus vier Funktionen sind
+**sechs** geworden, und beide Zusaetze haben dieselbe Ursache: Die Zeilenpolicy
+`nutzer_profil_eigenes_lesen` zeigt jedem Angemeldeten ausschliesslich das
+eigene Profil.
+
+- `gegenzeichner_auswahl()` — ohne sie hat die im Abschnitt „Oberflaeche"
+  vorgesehene „Auswahl aktiver Nutzer ausser einem selbst" gar keine
+  Datenquelle. F-52 „im selben Zug" waere sonst nicht baubar gewesen.
+- `bargeld_periode()` — die Bargeldliste sollte `nutzer_profil(anzeigename)`
+  einbetten. Das ergaebe fuer jede fremde Zeile **still `null`**: Eine fehlende
+  Einbettung ist in PostgREST kein Fehler, sondern eine Leerstelle. Am Tresen
+  staende bei jeder Einlage einer Kollegin kein Name.
+
+Die Policy weiter zu fassen waere der falsche Ausweg — das Spaltenrecht auf
+`nutzer_profil` umfasst auch `rolle` und `auth_user_id`. Die Verwaltersicht auf
+fremde Profile ist fuer E13 vorgemerkt und gehoert dorthin.
+
+Dazu ein dritter Nachtrag ohne diese Ursache: **SK089** fuer die zwei
+Formfehler, die der Entwurf nicht bedacht hatte (fehlende Art des
+Bargeldvorgangs, zu langer Kommentar). Ohne eigenen Code kaemen beide als
+englischer Postgres-Text am Tresen an.
+
+Und ein vierter an der Umsetzung statt am Vertrag: Die Sollformel bekommt mit
+`private.abschluss_soll(von, bis, wechselgeld_start)` eine eigene Funktion. Im
+Rumpf von `kassenabschluss_buchen` waere sie nur ueber einen echten Abschluss
+pruefbar — und ein Abschluss setzt den Periodenbeginn auf `now()`, sodass in
+derselben Transaktion kein zweiter mehr moeglich ist. Die vier Faelle der
+Fallabelle waeren so nur in vier getrennten Transaktionen messbar gewesen.
+
+Sechs Funktionen. Alle `security definer` mit `set search_path = ''` und
 vollqualifizierten Objektnamen, alle einzeln
 `revoke all ... from public, anon` und dann gezielt
 `grant execute ... to authenticated`.

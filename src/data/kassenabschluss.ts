@@ -178,6 +178,11 @@ export async function ladeAbschluesse(
     zeitraumBis: zeile.zeitraum_bis,
     sollCent: zeile.soll_cent,
     istCent: zeile.ist_cent,
+    // Dieselbe Subtraktion, die kassenabschluss_buchen beim Buchen zurueckgibt
+    // — hier auf zwei Werten, die seither unveraenderlich feststehen. Sie steht
+    // an dieser einen Stelle, damit die Anzeige sie nicht je Ansicht neu
+    // schreibt.
+    differenzCent: zeile.ist_cent - zeile.soll_cent,
     uebergabeCent: zeile.uebergabe_cent,
     gegengezeichnet: zeile.gegenzeichner_id !== null,
   }))

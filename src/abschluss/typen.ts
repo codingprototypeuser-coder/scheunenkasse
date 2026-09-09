@@ -59,13 +59,21 @@ export interface Abschlussergebnis {
   zeitraumBis: string
 }
 
-/** Eine Zeile des Verlaufs (F-54). */
+/**
+ * Eine Zeile des Verlaufs (F-54).
+ *
+ * `differenzCent` steht als eigenes Feld da und wird in src/data/ EINMAL
+ * gebildet, statt in jeder Anzeige neu: soll_cent und ist_cent liegen seit dem
+ * Abschluss unveraenderlich fest, ihre Differenz kann also nicht driften — wohl
+ * aber koennte sie an zwei Stellen verschieden geschrieben werden.
+ */
 export interface Abschlusszeile {
   id: string
   zeitraumVon: string
   zeitraumBis: string
   sollCent: number
   istCent: number
+  differenzCent: number
   uebergabeCent: number
   gegengezeichnet: boolean
 }

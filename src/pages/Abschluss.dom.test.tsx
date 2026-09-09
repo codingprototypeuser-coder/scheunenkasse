@@ -4,7 +4,7 @@ import { Abschluss } from './Abschluss'
 import { bucheBargeld, ladeBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
 import { bucheAbschluss, ladeAbschluesse, ladeGegenzeichner, ladePeriode } from '../data/kassenabschluss'
-import type { Bargeldzeile, Periode } from '../abschluss/typen'
+import type { Abschlusszeile, Bargeldzeile, Periode } from '../abschluss/typen'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
@@ -610,5 +610,102 @@ describe('Gegenzeichnung', () => {
 
     expect(await screen.findByText(/Es ist niemand sonst angemeldet/)).toBeDefined()
     expect(screen.queryByLabelText('Gegenzeichnung (freiwillig)')).toBeNull()
+  })
+})
+
+describe('Verlauf (F-54)', () => {
+  const MIT_FEHLBETRAG: Abschlusszeile = {
+    id: 'a-1',
+    zeitraumVon: '2026-09-08T15:00:00+00:00',
+    zeitraumBis: '2026-09-08T21:00:00+00:00',
+    sollCent: 4000,
+    istCent: 3950,
+    differenzCent: -50,
+    uebergabeCent: 0,
+    gegengezeichnet: false,
+  }
+
+  const GEGENGEZEICHNET: Abschlusszeile = {
+    id: 'a-2',
+    zeitraumVon: '2026-09-07T15:00:00+00:00',
+    zeitraumBis: '2026-09-07T21:00:00+00:00',
+    sollCent: 1000,
+    istCent: 1000,
+    differenzCent: 0,
+    uebergabeCent: 500,
+    gegengezeichnet: true,
+  }
+
+  async function baueMitVerlauf(zeilen: Abschlusszeile[], rolle: Rolle | null = 'benutzer') {
+    vi.mocked(ladeAbschluesse).mockResolvedValue(zeilen)
+    await baueMitPeriode(LAUFENDE_PERIODE, [], rolle)
+  }
+
+  it('zeigt Zeitraum, Soll, Ist, Differenz und Uebergabe', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG])
+
+    const zeile = (await screen.findByText(/08\.09\.2026/)).closest('li')
+    expect(zeile).not.toBeNull()
+    const inhalt = text(zeile)
+    expect(inhalt).toContain('40,00 €')
+    expect(inhalt).toContain('39,50 €')
+    // Ein Fehlbetrag von 50 Cent — mit gewoehnlichem Bindestrich, so wie
+    // Intl.NumberFormat('de-DE') ihn setzt.
+    expect(inhalt).toContain('-0,50 €')
+  })
+
+  it('sagt, ob gegengezeichnet wurde', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG, GEGENGEZEICHNET])
+
+    expect(await screen.findByText('nicht gegengezeichnet')).toBeDefined()
+    expect(screen.getByText('gegengezeichnet')).toBeDefined()
+  })
+
+  it('nennt einem Verwalter den Verlauf aller Abschluesse', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+
+    expect(await screen.findByRole('heading', { name: 'Verlauf der Abschlüsse' })).toBeDefined()
+  })
+
+  it('nennt einem Benutzer ausdruecklich nur die eigenen', async () => {
+    // Die Policy kassenabschluss_lesen laesst einem Benutzer genau die eigenen
+    // und die von ihm gegengezeichneten durch. Eine Ueberschrift "Verlauf aller
+    // Abschluesse" waere ueber dieser Teilliste unwahr.
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'benutzer')
+
+    expect(await screen.findByRole('heading', { name: 'Ihre Abschlüsse' })).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'Verlauf der Abschlüsse' })).toBeNull()
+  })
+
+  it('nennt einem Verwalter den Leerzustand als Aussage ueber alle', async () => {
+    await baueMitVerlauf([], 'verwalter')
+
+    expect(
+      await screen.findByText('Es gibt noch keinen abgeschlossenen Kassenabschluss.'),
+    ).toBeDefined()
+  })
+
+  it('nennt einem Benutzer den Leerzustand als Aussage ueber die eigenen', async () => {
+    // Derselbe Grund: "Es gibt noch keinen" waere fuer einen Benutzer eine
+    // Behauptung ueber Zeilen, die er gar nicht sehen darf.
+    await baueMitVerlauf([], 'benutzer')
+
+    expect(
+      await screen.findByText(
+        'Sie haben noch keinen Kassenabschluss gebucht oder gegengezeichnet.',
+      ),
+    ).toBeDefined()
+  })
+
+  it('zeigt einen Fehlerkasten statt einer leeren Liste, wenn der Verlauf nicht laedt', async () => {
+    vi.mocked(ladeAbschluesse).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+      }),
+    )
+    await baueMitPeriode()
+
+    expect(await screen.findByText(/Der Verlauf konnte nicht geladen werden/)).toBeDefined()
   })
 })
