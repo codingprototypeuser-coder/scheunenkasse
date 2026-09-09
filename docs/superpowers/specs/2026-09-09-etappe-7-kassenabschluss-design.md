@@ -191,7 +191,9 @@ Postgres-Text; die Sperre lässt daraus einen deutschen Satz werden.
 
 ## Fehlercodes
 
-Ein freies Jahrzehnt: **SK080 aufwärts**. Jeder Code trägt einen deutschen,
+Ein freies Jahrzehnt: **SK080 bis SK088**. SK086 bis SK088 tragen die drei
+Formfehler, die alle vier Funktionen gemeinsam haben — fehlende Kennung,
+unzulässiger Betrag, unbegründete Entnahme. Jeder Code trägt einen deutschen,
 am Tresen verständlichen Satz, den der Client unverändert anzeigt; verzweigt
 wird über den Code, nie über den Text.
 
@@ -203,6 +205,9 @@ wird über den Code, nie über den Text.
 | SK083 | „Dieselbe Stückelung steht zweimal im Protokoll." |
 | SK084 | „Die gegenzeichnende Person muss eine andere sein als die zählende." |
 | SK085 | „Die gegenzeichnende Person gibt es nicht oder sie ist gesperrt." |
+| SK086 | „Der Vorgang hat keine Kennung. Bitte den Vorgang wiederholen." |
+| SK087 | „Der Betrag muss grösser als null sein." bzw. „Das Wechselgeld kann nicht negativ sein." |
+| SK088 | „Eine Entnahme wird erklärt. Bitte mindestens drei Zeichen angeben." |
 
 SK082 und SK083 doppeln absichtlich Tabellenbedingungen. Ein Constraint-Verstoss
 käme als englischer Postgres-Text an; die Funktion prüft vorher und formuliert.
