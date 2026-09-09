@@ -1490,13 +1490,21 @@ sähe identisch aus. Der geparkte Befund aus Aufgabe 8 bleibt geparkt, die Empfe
    milder, aus demselben Grund hier: Beide Auswege sind Entscheidungen über die Form des
    Dialogs, keine Umsetzungen. *(Angehängt statt eingeschoben, damit die Nummern 2 bis 4
    stabil bleiben — die Endabnahme-Berichte zeigen auf sie.)*
-6. **Der Stornodialog im Entwicklungsserver** (D2) — offen, mit Eigentümer. Betrifft
-   `src/components/Dialog.tsx` aus Etappe 5 und damit alle vier Masken; das Produkt ist
-   nicht betroffen.
-7. **Die Position des modalen Dialogs** (D3) — offen, derselbe Eigentümer wie Punkt 6, und
-   nach der neuen Messung nicht auf schmale Bildschirme beschränkt.
-8. **Der Sichtbar-Schalter in der Anmeldemaske** (D4) — offen, `src/pages/Login.tsx` aus
-   Etappe 2.
+6. **Der Stornodialog im Entwicklungsserver** (D2) — **erledigt am 09.09.2026** in der
+   Nachlese: `beiSchliessen` in `src/components/Dialog.tsx` verwirft ein `close`, das den
+   Dialog offen antrifft. Belege in
+   `2026-09-09-etappe-6-nachlese-bericht.md`.
+7. **Die Position des modalen Dialogs** (D3) — **erledigt am 09.09.2026** in der Nachlese:
+   `m-auto` an `src/components/Dialog.tsx`. Dass es nie Chrome-eigen war, ist seither
+   gemessen — ohne die Klasse steht der Dialog auch in Firefox 153 und WebKit 26.5 auf
+   `0,0`. Belege in `2026-09-09-etappe-6-nachlese-bericht.md`.
+8. **Der Sichtbar-Schalter in der Anmeldemaske** (D4) — **erledigt am 09.09.2026** in der
+   Nachlese, `src/pages/Login.tsx`. Mit einer bewussten Abweichung vom Startprompt: Der
+   Schalter trägt **kein** `aria-pressed`, weil sein zugänglicher Name wechselt und beides
+   zusammen den Zustand falsch ansagt. Begründung in
+   `2026-09-09-etappe-6-nachlese-bericht.md`, Abschnitt 4.
 
 *(Die Punkte 6 bis 8 sind am 09.09.2026 angehängt, wieder ohne Einschub — die
-Endabnahme-Berichte und die Rulings zeigen auf 1 bis 5.)*
+Endabnahme-Berichte und die Rulings zeigen auf 1 bis 5. Noch am selben Tag hat die
+Nachlese sie abgeräumt; sie bleiben mit ihrem Ergebnis stehen, statt gestrichen zu
+werden, damit die Nummern halten.)*

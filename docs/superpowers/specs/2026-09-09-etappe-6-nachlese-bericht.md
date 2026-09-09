@@ -136,7 +136,7 @@ genau seine Ursache.
 derselben Herkunft — darin ist `innerWidth` echte 390, und ein modaler
 `<dialog>` misst sich am Sichtfeld des Rahmens.
 
-**Alle sechs erreichten Aufrufstellen bei 390 × 844, mittig in beide
+**Alle sieben erreichten Aufrufstellen bei 390 × 844, mittig in beide
 Richtungen:**
 
 | Maske | Rechteck | Überlauf |
@@ -148,6 +148,19 @@ Richtungen:**
 | Lieferanten — Formular | `55,235 281x373` | nein |
 | Lieferanten — „wirklich löschen?" | `30,353 329x137` | nein |
 | Kategorien — Formular | `55,235 281x373` | nein |
+
+**D4 in Chrome, im selben Rahmen von 390 × 844** (gemessen auf dem Stand nach
+`e6a9139`):
+
+| | |
+| --- | --- |
+| Feld | `24,434 231x44`, Beschriftung „Passwort" trifft es über `htmlFor` |
+| Schalter | `263,434 103x44`, Höhe genau 43,99 px (Rundung aus `2.75rem`) |
+| Überlappung | keine — der Schalter steht **neben** dem Feld |
+| `aria-pressed` | nicht gesetzt |
+| Umschalten | `password` → `text`, Name „Passwort verbergen", **Wert erhalten** |
+| Tabreihenfolge | E-Mail → Passwort → Schalter → „Anmelden" |
+| Waagerechter Überlauf | keiner |
 
 Nicht erreicht: der Dialog in `Shell.tsx` („Kasse verlassen?"). Er erscheint
 ausschliesslich, solange ein Buchungsversuch offen ist; die Zentrierung ist eine
