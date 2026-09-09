@@ -215,7 +215,11 @@ export function Dialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titelId}
-      className="rounded-kachel border border-rand bg-flaeche p-6 text-text backdrop:bg-text/40"
+      // `m-auto` nimmt zurueck, was Tailwinds Preflight mit `margin: 0` auf
+      // `*` gesetzt hat (Befund D3): Browser zentrieren einen modalen
+      // <dialog> ueber `inset: 0` UND `margin: auto` in ihrem eingebauten
+      // Stylesheet — ohne diese Klasse steht er in der linken oberen Ecke.
+      className="m-auto rounded-kachel border border-rand bg-flaeche p-6 text-text backdrop:bg-text/40"
     >
       <h2 id={titelId} className="text-lg font-semibold">
         {titel}

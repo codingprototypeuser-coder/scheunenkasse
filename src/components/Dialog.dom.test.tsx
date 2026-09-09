@@ -274,3 +274,28 @@ describe('Dialog — das ueberholte close-Ereignis (Befund D2)', () => {
     expect(onSchliessen).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('Dialog — die Zentrierung des modalen Rahmens (Befund D3)', () => {
+  it('traegt m-auto, das die Randvorgabe von Tailwinds Preflight zuruecknimmt', () => {
+    // Chrome, Firefox und Safari zentrieren einen modalen <dialog> in ihrem
+    // eingebauten Stylesheet ueber `inset: 0` zusammen mit `margin: auto`.
+    // Tailwinds Preflight setzt aber `margin: 0` auf `*` (gemessen im
+    // gebauten CSS, `dist/assets/index-*.css`) und ueberschreibt genau das —
+    // deshalb stand der Dialog bei 390 px UND bei 680 px auf x=0, y=0. Es ist
+    // keine Schmalbild-Sache und nichts Chrome-Eigenes.
+    //
+    // WAS DIESER FALL BELEGT UND WAS NICHT: Er haelt die KLASSE fest, nicht
+    // die Zentrierung. jsdom rechnet kein Layout; `getBoundingClientRect()`
+    // liefert hier ueberall Nullen. Dieselbe Grenze hat UI-Fall 23a, der
+    // deshalb eine Farbklasse prueft statt einer Farbe. Der Beleg fuer die
+    // Wirkung ist die Messung im Browser — dieser Fall verhindert nur, dass
+    // die Klasse bei einem spaeteren Umbau still verschwindet.
+    const { container } = render(
+      <Dialog offen titel="Titel" onSchliessen={vi.fn()}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    expect(container.querySelector('dialog')?.classList.contains('m-auto')).toBe(true)
+  })
+})
