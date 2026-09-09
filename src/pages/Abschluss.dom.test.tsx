@@ -295,13 +295,41 @@ describe('Bargeldvorgänge', () => {
     expect(bucheBargeld).not.toHaveBeenCalled()
   })
 
+  it('benennt die Begruendungspflicht der Entnahme, statt sie wegzulassen', async () => {
+    // Befund H-1 der Handabnahme vom 09.09.2026: Bis dahin stand bei einer
+    // Entnahme schlicht „Kommentar" — die Pflicht ergab sich nur daraus, dass
+    // „(freiwillig)" FEHLTE. Wer die Zeile hoert statt sie zu sehen, hat den
+    // Unterschied zweier fast gleicher Beschriftungen zu deuten und erfaehrt
+    // die Pflicht erst aus SK088, also nach dem Druck auf „Buchen".
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+
+    // Einlage und Trinkgeld: ausdruecklich freiwillig.
+    expect(screen.getByLabelText('Kommentar (freiwillig)')).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entnahme' }))
+
+    const pflicht = screen.getByLabelText('Kommentar (Pflicht)')
+    expect(pflicht).toBeDefined()
+    // Und maschinenlesbar, nicht nur als Wort in der Beschriftung.
+    expect(pflicht.getAttribute('aria-required')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
+    expect(screen.getByLabelText('Kommentar (freiwillig)').getAttribute('aria-required')).toBe(
+      'false',
+    )
+  })
+
   it('bucht eine begruendete Entnahme', async () => {
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Entnahme' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
-    fireEvent.change(screen.getByLabelText('Kommentar'), { target: { value: 'in den Tresor' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), {
+      target: { value: 'in den Tresor' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     await waitFor(() =>
@@ -607,11 +635,16 @@ describe('Gegenzeichnung', () => {
   })
 
   it('sagt es, wenn niemand sonst da ist, statt eine leere Auswahl zu zeigen', async () => {
+    // Befund H-2 der Handabnahme vom 09.09.2026: Der Satz hiess „Es ist niemand
+    // sonst angemeldet". Das behauptet Wissen darueber, wer gerade am Geraet
+    // sitzt — bei geteilten Geraeten am Tresen weiss das niemand.
+    // gegenzeichner_auswahl kennt AKTIVE KONTEN, und nur darueber darf der Satz
+    // etwas sagen.
     vi.mocked(ladeGegenzeichner).mockResolvedValue([])
     await baueMitPeriode()
     fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
 
-    expect(await screen.findByText(/Es ist niemand sonst angemeldet/)).toBeDefined()
+    expect(await screen.findByText(/Es gibt sonst kein aktives Konto/)).toBeDefined()
     expect(screen.queryByLabelText('Gegenzeichnung (freiwillig)')).toBeNull()
   })
 })

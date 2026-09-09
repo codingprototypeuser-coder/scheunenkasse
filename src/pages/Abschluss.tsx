@@ -637,7 +637,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
           {zeichner.phase === 'bereit' && zeichner.daten.length === 0 && (
             <p className="text-text-schwach">
-              Es ist niemand sonst angemeldet, der gegenzeichnen könnte. Der Abschluss geht auch
+              {/* „angemeldet" waere eine Aussage darueber, wer gerade am Geraet
+                  ist — das weiss niemand, schon gar nicht bei geteilten Geraeten
+                  am Tresen. gegenzeichner_auswahl kennt AKTIVE KONTEN, und nur
+                  das darf hier stehen. */}
+              Es gibt sonst kein aktives Konto, das gegenzeichnen könnte. Der Abschluss geht auch
               ohne — die Gegenzeichnung ist freiwillig.
             </p>
           )}
@@ -919,11 +923,16 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             <label className="flex flex-col gap-1">
               <span>
-                Kommentar{entwurf.typ === 'entnahme' ? '' : ' (freiwillig)'}
+                {/* Die Pflicht wird BENANNT und nicht durch das Weglassen von
+                    „(freiwillig)" angedeutet. Wer die Zeile nur hoert, hoerte
+                    sonst zweimal fast dasselbe und erfuehre die Pflicht erst
+                    aus SK088, also nach dem Druck auf „Buchen". */}
+                Kommentar{entwurf.typ === 'entnahme' ? ' (Pflicht)' : ' (freiwillig)'}
               </span>
               <input
                 className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
                 autoComplete="off"
+                aria-required={entwurf.typ === 'entnahme'}
                 disabled={bucht}
                 value={entwurf.kommentar}
                 onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
