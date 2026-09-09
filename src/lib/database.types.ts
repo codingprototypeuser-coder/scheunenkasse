@@ -1028,6 +1028,16 @@ export type Database = {
         }
         Returns: Json
       }
+      bargeld_buchen: {
+        Args: {
+          p_betrag_cent: number
+          p_bewegung_id: string
+          p_kommentar: string
+          p_typ: Database["public"]["Enums"]["bargeld_typ"]
+        }
+        Returns: Json
+      }
+      bargeld_periode: { Args: never; Returns: Json }
       bestand_korrigieren: {
         Args: { p_kommentar: string; p_vorgang_id: string; p_zaehlungen: Json }
         Returns: Json
@@ -1047,6 +1057,21 @@ export type Database = {
           artikel_id: string
           einkaufspreis_cent: number
         }[]
+      }
+      gegenzeichner_auswahl: { Args: never; Returns: Json }
+      kassenabschluss_buchen: {
+        Args: {
+          p_abschluss_id: string
+          p_gegenzeichner_id: string
+          p_wechselgeld_rest_cent: number
+          p_zaehlung: Json
+        }
+        Returns: Json
+      }
+      kassenabschluss_periode: { Args: never; Returns: Json }
+      kasseneroeffnung_buchen: {
+        Args: { p_eroeffnung_id: string; p_wechselgeld_cent: number }
+        Returns: Json
       }
       kassieren: {
         Args: {

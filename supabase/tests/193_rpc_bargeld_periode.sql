@@ -1,0 +1,225 @@
+-- ---------------------------------------------------------------------------
+-- public.bargeld_periode und public.gegenzeichner_auswahl — die beiden
+-- Lesefunktionen, die es nur wegen nutzer_profil_eigenes_lesen gibt
+-- (F-17, F-52; Etappe 7).
+--
+-- DIE DATEI LEERT DIE KASSENTABELLEN in ihrer eigenen Transaktion und legt die
+-- Eroeffnung auf now() - 1 Mikrosekunde. Beide Funktionen bestimmen die Periode
+-- selbst; ohne Leeren haenge das Ergebnis daran, was eine Handabnahme in dev
+-- hinterlassen hat, und der Unveraenderlichkeitstrigger laesst kein Aufraeumen
+-- hinterher zu.
+--
+-- DER NAME IST DER PUNKT. Eine Einbettung nutzer_profil(anzeigename) lieferte
+-- fuer die Zeile der Kollegin still null. Der Fall unten bucht deshalb einen
+-- Vorgang auf ein FREMDES Profil und liest ihn als Anna — ohne diese Trennung
+-- waere die Zusicherung tautologisch.
+-- ---------------------------------------------------------------------------
+
+begin;
+
+create temporary table tap (nr serial primary key, zeile text);
+insert into tap (zeile) select no_plan();
+
+create temporary table profil (name text primary key, id uuid);
+insert into profil
+select 'anna', np.id from public.nutzer_profil np
+  join auth.users u on u.id = np.auth_user_id
+ where u.email = 'anna.tresen@example.org';
+
+insert into public.nutzer_profil (id, anzeigename, rolle, aktiv)
+values ('77777777-7777-4777-8777-000000000193', 'zzz-test-Kollegin Aktiv',   'benutzer', true),
+       ('77777777-7777-4777-8777-000000000194', 'zzz-test-Kollege Gesperrt', 'benutzer', false);
+
+create temporary table ergebnis (schluessel text primary key, wert jsonb);
+grant insert, select on ergebnis to authenticated;
+
+create temporary table befund (schluessel text primary key, wert text);
+grant insert, select on befund to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Form und Rechte
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select has_function('public', 'bargeld_periode',
+  array[]::text[], 'public.bargeld_periode existiert');
+
+insert into tap (zeile) select is_definer('public', 'bargeld_periode',
+  array[]::text[],
+  'sie laeuft als security definer — sonst blieben fremde Namen leer');
+
+insert into tap (zeile) select ok(
+  (select p.proconfig @> array['search_path=""'] from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'bargeld_periode'),
+  'und setzt search_path = ''''');
+
+insert into tap (zeile) select function_privs_are('public', 'bargeld_periode',
+  array[]::text[], 'anon', array[]::text[], 'anon darf sie nicht aufrufen');
+
+insert into tap (zeile) select function_privs_are('public', 'bargeld_periode',
+  array[]::text[], 'authenticated', array['EXECUTE'], 'authenticated darf sie aufrufen');
+
+-- ---------------------------------------------------------------------------
+-- Die Liste
+-- ---------------------------------------------------------------------------
+
+alter table public.kassenabschluss_korrektur disable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
+alter table public.kasseneroeffnung          disable trigger kasseneroeffnung_unveraenderlich;
+
+delete from public.kassenabschluss_korrektur;
+delete from public.kassenabschluss_zaehlung;
+delete from public.kassenabschluss;
+delete from public.kasseneroeffnung;
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+-- Ohne Eroeffnung: leere Liste, kein Fehler.
+do $ohne$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.bargeld_periode();
+    insert into ergebnis values ('ohne_periode', v_antwort);
+  exception when others then
+    insert into befund values ('ohne_periode', sqlstate);
+  end;
+  reset role;
+end
+$ohne$;
+
+insert into tap (zeile) select is(
+  (select jsonb_array_length(wert) from ergebnis where schluessel = 'ohne_periode'), 0,
+  'ohne Periode ist die Liste leer und kein Fehler — die Maske zeigt dort die Eroeffnung');
+
+insert into public.kasseneroeffnung (id, nutzer_id, eroeffnet_am, wechselgeld_cent)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-000000000193',
+        (select id from profil where name = 'anna'), now() - interval '1 microsecond', 5000);
+
+-- Ein Vorgang der Kollegin (FREMDES Profil) und einer vor der Periode.
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am)
+values ('dddddddd-dddd-4ddd-8ddd-000000000194', 'einlage', 2000,
+        '77777777-7777-4777-8777-000000000193', 'Wechselgeld geholt', now() - interval '1 microsecond'),
+       ('dddddddd-dddd-4ddd-8ddd-000000000195', 'trinkgeld', 350,
+        (select id from profil where name = 'anna'), null, now() - interval '1 microsecond'),
+       ('dddddddd-dddd-4ddd-8ddd-000000000196', 'entnahme', 900,
+        (select id from profil where name = 'anna'), 'vor der Periode', now() - interval '2 hours');
+
+do $liste$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.bargeld_periode();
+    insert into ergebnis values ('liste', v_antwort);
+  exception when others then
+    insert into befund values ('liste', sqlstate);
+  end;
+
+  begin
+    v_antwort := public.gegenzeichner_auswahl();
+    insert into ergebnis values ('auswahl', v_antwort);
+  exception when others then
+    insert into befund values ('auswahl', sqlstate);
+  end;
+  reset role;
+end
+$liste$;
+
+insert into tap (zeile) select is(
+  (select jsonb_array_length(wert) from ergebnis where schluessel = 'liste'), 2,
+  'die Liste zeigt die beiden Vorgaenge der Periode und nicht den davor');
+
+insert into tap (zeile) select is(
+  (select wert -> 0 ->> 'person' from ergebnis where schluessel = 'liste'),
+  'zzz-test-Kollegin Aktiv',
+  'und den Namen einer FREMDEN Person — genau das, was eine Einbettung still zu null machte');
+
+insert into tap (zeile) select is(
+  (select wert -> 0 ->> 'typ' from ergebnis where schluessel = 'liste'), 'einlage',
+  'mit Typ');
+
+insert into tap (zeile) select is(
+  (select (wert -> 0 ->> 'betrag_cent')::integer from ergebnis where schluessel = 'liste'), 2000,
+  'Betrag in Cent');
+
+insert into tap (zeile) select is(
+  (select wert -> 0 ->> 'kommentar' from ergebnis where schluessel = 'liste'), 'Wechselgeld geholt',
+  'und Kommentar');
+
+insert into tap (zeile) select ok(
+  (select wert -> 1 -> 'kommentar' = 'null'::jsonb from ergebnis where schluessel = 'liste'),
+  'ein Vorgang ohne Kommentar traegt null');
+
+-- ---------------------------------------------------------------------------
+-- Die Gegenzeichner-Auswahl
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select ok(
+  (select wert @> '[{"anzeigename": "zzz-test-Kollegin Aktiv"}]'::jsonb
+     from ergebnis where schluessel = 'auswahl'),
+  'die Auswahl nennt eine aktive fremde Person');
+
+insert into tap (zeile) select ok(
+  (select not (wert @> '[{"anzeigename": "zzz-test-Kollege Gesperrt"}]'::jsonb)
+     from ergebnis where schluessel = 'auswahl'),
+  'aber keine gesperrte — sie koennte nicht gegenzeichnen (SK085)');
+
+insert into tap (zeile) select ok(
+  (select not (wert @> '[{"anzeigename": "anna.tresen"}]'::jsonb)
+     from ergebnis where schluessel = 'auswahl'),
+  'und nicht einen selbst (F-52)');
+
+insert into tap (zeile) select ok(
+  (select not (wert -> 0 ? 'rolle' or wert -> 0 ? 'auth_user_id')
+     from ergebnis where schluessel = 'auswahl'),
+  'sie gibt nur Kennung und Anzeigename her, nicht Rolle oder Anmeldekonto');
+
+-- ---------------------------------------------------------------------------
+-- Bernd traegt den SK001-Fall fuer beide Funktionen.
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'verwalter', aktiv = false
+ where auth_user_id = (select id from auth.users where email = 'bernd.gesperrt@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $bernd$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.bargeld_periode();
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('bernd_bargeld', code);
+
+  begin
+    perform public.gegenzeichner_auswahl();
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('bernd_auswahl', code);
+  reset role;
+end
+$bernd$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bernd_bargeld'), 'SK001',
+  'bargeld_periode hat einen Guard');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bernd_auswahl'), 'SK001',
+  'gegenzeichner_auswahl auch — sonst waere die Namensliste fuer jedes Token lesbar');
+
+insert into tap (zeile) select * from finish();
+select string_agg(zeile, E'\n' order by nr) as tap from tap;
+
+rollback;
