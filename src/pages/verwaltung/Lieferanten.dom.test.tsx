@@ -405,6 +405,22 @@ describe('Lieferanten — Anlegen aus der gefuellten Liste und der Schalter', ()
     expect(werte).toEqual({ name: 'Müller Obst', kontakt: null, aktiv: true })
   })
 
+  it('faerbt das Aktiv-Kaestchen mit der Hausfarbe (Befund T3)', async () => {
+    // Am 09.09.2026 auf einem iPhone gesehen: Ohne `accent-color` zeichnet
+    // das Betriebssystem sein eigenes Blau — der einzige blaue Fleck in einer
+    // sonst warmen Maske. Gilt fuer alle drei Formulare mit einem
+    // Aktiv-Kaestchen; jedes traegt seinen eigenen Fall.
+    //
+    // Geprueft wird die KLASSE, nicht die Farbe: jsdom rechnet keine Stile
+    // aus einem Stylesheet. Dass die gebaute Regel den Farbwert traegt, ist
+    // im erzeugten Stylesheet nachgesehen.
+    await baueMitListe([HUBER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber bearbeiten' }))
+
+    expect((await screen.findByLabelText('Aktiv')).className).toMatch(/\baccent-primaer\b/)
+  })
+
   it('reicht ein ausgeschaltetes Aktiv als false durch', async () => {
     await baueMitListe([HUBER])
 

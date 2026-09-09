@@ -1028,6 +1028,15 @@ describe('Artikel — Anlegen und Aendern', () => {
     await waitFor(() => expect(screen.queryByLabelText('Bezeichnung')).toBeNull())
   })
 
+  it('faerbt das Aktiv-Kaestchen mit der Hausfarbe (Befund T3)', async () => {
+    // Siehe Lieferanten.dom.test.tsx: ohne `accent-color` zeichnet iOS sein
+    // eigenes Blau. Geprueft wird die Klasse, nicht die Farbe.
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    expect(screen.getByLabelText('Aktiv').className).toMatch(/\baccent-primaer\b/)
+  })
+
   it('schaltet einen Artikel ueber das Kaestchen auf inaktiv', async () => {
     await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
     await oeffneBearbeiten('Pils 0,5 l')

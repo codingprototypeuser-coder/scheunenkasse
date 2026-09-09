@@ -396,6 +396,16 @@ describe('Kategorien — Anlegen aus der gefuellten Liste, Schalter und Sortieru
     expect(werte).toEqual({ bezeichnung: 'Limonade', sortierung: 0, aktiv: true })
   })
 
+  it('faerbt das Aktiv-Kaestchen mit der Hausfarbe (Befund T3)', async () => {
+    // Siehe Lieferanten.dom.test.tsx: ohne `accent-color` zeichnet iOS sein
+    // eigenes Blau. Geprueft wird die Klasse, nicht die Farbe.
+    await baueMitListe([BIER])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bier bearbeiten' }))
+
+    expect((await screen.findByLabelText('Aktiv')).className).toMatch(/\baccent-primaer\b/)
+  })
+
   it('reicht ein ausgeschaltetes Aktiv als false durch', async () => {
     // Eine Kategorie stillzulegen, ohne sie zu loeschen, ist der einzige Weg
     // an Artikeln vorbei, die noch auf sie verweisen.

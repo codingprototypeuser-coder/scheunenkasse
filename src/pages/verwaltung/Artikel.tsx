@@ -1185,6 +1185,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
             <label className="flex min-h-touch items-center gap-2">
               <input
                 type="checkbox"
+                // Ohne `accent-color` zeichnet das Betriebssystem sein eigenes
+                // Blau — auf einem iPhone der einzige blaue Fleck in einer
+                // sonst warm gehaltenen Maske (Befund T3, 09.09.2026).
+                className="accent-primaer"
                 checked={entwurf.aktiv}
                 onChange={(e) => setEntwurf({ ...entwurf, aktiv: e.target.checked })}
               />
