@@ -481,12 +481,17 @@ kuenftigen Klon und erzeugte dort still einen Admin, den niemand erwartet.
 
 #### Stand in prod (09.09.2026)
 
-Zwei Konten mit Rolle `admin`, beide bestaetigt, keines gesperrt:
+Zwei Konten mit Rolle `admin`, beide bestaetigt, keines gesperrt, beide
+mindestens einmal angemeldet:
 
-| Anzeigename | angelegt | Anbieter |
+| | angelegt | Anbieter der Adresse |
 | --- | --- | --- |
-| `coding.prototype.user` | 08.09.2026 | Google |
-| `akraski19` | 09.09.2026 | iCloud |
+| Konto 1 | 08.09.2026 | Google |
+| Konto 2 | 09.09.2026 | iCloud — **bewusst ein anderer** |
+
+*(Ohne Adressen: Diese Datei ist versioniert, und fuer prod haelt sie es sonst
+ebenso — der Handgriff oben schreibt `DEINE@ADRESSE.de`. Wer wissen muss, WER
+Admin ist, fragt die Datenbank; die Abfrage steht unten.)*
 
 **Die Regel ist damit halb erfuellt, und das ist bewusst so vermerkt.** Beide
 Adressen liegen in denselben Haenden. Das schuetzt gegen den **verlorenen
