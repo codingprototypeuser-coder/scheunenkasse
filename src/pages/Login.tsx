@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useSession } from '../auth/useSession'
@@ -27,6 +27,11 @@ export function Login() {
 
   const [email, setEmail] = useState('')
   const [passwort, setPasswort] = useState('')
+  // Befund D4: Ohne diesen Schalter tippt am Telefon jeder blind. Der Stand
+  // ist bewusst NICHT gespeichert — er faengt bei jedem Aufruf der Maske
+  // wieder verborgen an, damit ein liegengelassenes Geraet nichts verraet.
+  const [passwortSichtbar, setPasswortSichtbar] = useState(false)
+  const passwortId = useId()
   const [sendet, setSendet] = useState(false)
   const [fehler, setFehler] = useState<AppError | null>(null)
 
@@ -113,17 +118,51 @@ export function Login() {
           />
         </label>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Passwort</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={passwort}
-            onChange={(e) => setPasswort(e.target.value)}
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-          />
-        </label>
+        {/* Anders als beim Feld darueber umschliesst die Beschriftung das
+            Eingabefeld hier NICHT: Der Sichtbar-Schalter steht daneben und
+            gehoert nicht in die Beschriftung — ein Klick auf sie wuerde ihn
+            sonst mitausloesen. Deshalb htmlFor/id statt Umschliessung. */}
+        <div className="flex flex-col gap-1">
+          <label htmlFor={passwortId} className="text-sm font-medium">
+            Passwort
+          </label>
+          {/* NEBEN dem Feld, nicht darueber gelegt: Eine eingeblendete
+              Schaltflaeche im Feld verdeckt auf einem Telefon genau den
+              Text, den man gerade lesen will. */}
+          <div className="flex items-stretch gap-2">
+            <input
+              id={passwortId}
+              type={passwortSichtbar ? 'text' : 'password'}
+              autoComplete="current-password"
+              // Wie beim Adressfeld: Ein Telefon macht sonst aus dem ersten
+              // Zeichen des sichtbaren Passworts einen Grossbuchstaben und
+              // schlaegt Korrekturen vor.
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              value={passwort}
+              onChange={(e) => setPasswort(e.target.value)}
+              className="min-h-touch w-full min-w-0 rounded-kachel border border-rand bg-flaeche px-3"
+            />
+            <Knopf
+              type="button"
+              // Der zugaengliche Name nennt das Feld mit, weil "Anzeigen"
+              // allein nichts sagt, sobald ein Screenreader die Knoepfe der
+              // Seite nacheinander vorliest. aria-pressed macht daraus einen
+              // Umschalter mit erkennbarem Stand.
+              aria-label={passwortSichtbar ? 'Passwort verbergen' : 'Passwort anzeigen'}
+              aria-pressed={passwortSichtbar}
+              onClick={() => setPasswortSichtbar((sichtbar) => !sichtbar)}
+              // min-w-touch zusaetzlich zur Hoehe aus Knopf.tsx: N-01 verlangt
+              // 44 px in BEIDE Richtungen, und der Text allein garantiert die
+              // Breite nicht.
+              className="min-w-touch shrink-0"
+            >
+              {passwortSichtbar ? 'Verbergen' : 'Anzeigen'}
+            </Knopf>
+          </div>
+        </div>
 
         <Knopf type="submit" betonung="haupt" disabled={sendet}>
           {sendet ? 'Anmeldung läuft …' : 'Anmelden'}

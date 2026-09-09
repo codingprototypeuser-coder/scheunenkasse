@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Login } from './Login'
 import { SitzungKontext } from '../auth/sitzungKontext'
@@ -216,5 +216,80 @@ describe('bereits angemeldet', () => {
 
     expect(screen.queryByLabelText('Passwort')).toBeNull()
     expect(screen.queryByText('Startseite')).toBeNull()
+  })
+})
+
+describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
+  // Der Anlass war echt: Am 09.09.2026 scheiterte eine Anmeldung, und der
+  // Nutzer konnte nicht nachsehen, was er getippt hatte. Auf einem Telefon
+  // ist das der Normalfall — dort tippt niemand ein langes Passwort blind
+  // richtig, und am Tresen steht ein Tablet.
+
+  function schalter() {
+    return screen.getByRole('button', { name: /Passwort (anzeigen|verbergen)/ })
+  }
+
+  it('zeigt das Passwort verborgen und den Schalter auf "anzeigen"', () => {
+    baue()
+
+    expect(screen.getByLabelText('Passwort').getAttribute('type')).toBe('password')
+    expect(schalter().getAttribute('aria-label')).toBe('Passwort anzeigen')
+    // aria-pressed sagt dem Screenreader, dass es ein Umschalter ist und wie
+    // er gerade steht — ohne das waere "Passwort anzeigen" ein Knopf, dessen
+    // Wirkung man nur durch Druecken erfaehrt.
+    expect(schalter().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('schaltet auf Klartext um und wieder zurueck', () => {
+    baue()
+
+    fireEvent.click(schalter())
+
+    expect(screen.getByLabelText('Passwort').getAttribute('type')).toBe('text')
+    expect(schalter().getAttribute('aria-label')).toBe('Passwort verbergen')
+    expect(schalter().getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(schalter())
+
+    expect(screen.getByLabelText('Passwort').getAttribute('type')).toBe('password')
+    expect(schalter().getAttribute('aria-label')).toBe('Passwort anzeigen')
+    expect(schalter().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('behaelt das Getippte ueber den Wechsel hinweg', () => {
+    // Der Umbau von <label>-umschliessend auf htmlFor/id koennte das Feld
+    // beim Typwechsel neu erzeugen; dann waere das Passwort nach dem Klick
+    // weg und der Schalter schlimmer als keiner.
+    baue()
+
+    tippe(screen.getByLabelText('Passwort'), 'geheim')
+    fireEvent.click(schalter())
+
+    expect((screen.getByLabelText('Passwort') as HTMLInputElement).value).toBe('geheim')
+  })
+
+  it('sendet das Formular nicht mit', () => {
+    // Ein <button> ohne type ist in einem <form> ein Absendeknopf. Ohne
+    // type="button" loeste jeder Blick aufs Passwort einen Anmeldeversuch
+    // aus — und nach dem zweiten Fingertipp die Ratenbegrenzung von GoTrue.
+    const anmelden = vi.fn(() => Promise.resolve())
+    baue(anmelden)
+
+    tippe(screen.getByLabelText('E-Mail-Adresse'), 'anna.tresen@example.org')
+    tippe(screen.getByLabelText('Passwort'), 'geheim')
+    fireEvent.click(schalter())
+
+    expect(schalter().getAttribute('type')).toBe('button')
+    expect(anmelden).not.toHaveBeenCalled()
+  })
+
+  it('bleibt ein Beruehrungsziel von 44 px (N-01)', () => {
+    // Nur die KLASSE ist hier messbar — jsdom rechnet kein Layout. Der Wert
+    // hinter dem Token steht in src/index.css (--spacing-touch: 2.75rem), und
+    // dass die gebaute Regel ihn traegt, prueft scripts/css-touchziele.mjs.
+    baue()
+
+    expect(schalter().className).toMatch(/\bmin-h-touch\b/)
+    expect(schalter().className).toMatch(/\bmin-w-touch\b/)
   })
 })
