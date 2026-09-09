@@ -479,6 +479,42 @@ kuenftigen Klon und erzeugte dort still einen Admin, den niemand erwartet.
 
 **Mindestens zwei Nutzer mit Rolle `admin`, in verschiedenen Haenden.**
 
+#### Stand in prod (09.09.2026)
+
+Zwei Konten mit Rolle `admin`, beide bestaetigt, keines gesperrt:
+
+| Anzeigename | angelegt | Anbieter |
+| --- | --- | --- |
+| `coding.prototype.user` | 08.09.2026 | Google |
+| `akraski19` | 09.09.2026 | iCloud |
+
+**Die Regel ist damit halb erfuellt, und das ist bewusst so vermerkt.** Beide
+Adressen liegen in denselben Haenden. Das schuetzt gegen den **verlorenen
+Zugang** — dafuer haengen die beiden an verschiedenen Anbietern und
+verschiedenen Wiederherstellungswegen, was die Bedingung ist, unter der ein
+zweites eigenes Konto ueberhaupt zaehlt. Es schuetzt **nicht** gegen die
+**Nichterreichbarkeit der Person**: Wer die Kasse uebernehmen muesste, waehrend
+niemand an die Konten kommt, koennte es weiterhin nicht, denn nur ein `admin`
+darf Rollen vergeben (F-03) — ein Verwalter kann sich nicht selbst befoerdern.
+
+Offen bleibt deshalb: **ein dritter Admin in fremder Hand**, sobald es jemanden
+gibt, der den Tresen mitverantwortet. Erst der macht aus „zwei Zugaenge" zwei
+Haende.
+
+**Ein Konto zaehlt erst, wenn es sich einmal angemeldet hat.** `last_sign_in_at`
+in `auth.users` ist der Nachweis; solange es `null` ist, ist unbewiesen, ob das
+Passwort ankommt. Ein Notfallzugang, den man zum ersten Mal im Notfall probiert,
+ist keiner. Nach dem Anlegen also einmal auf der Live-Site anmelden und
+nachsehen:
+
+```sql
+select u.email, p.rolle, u.last_sign_in_at
+  from auth.users u
+  join public.nutzer_profil p on p.auth_user_id = u.id
+ where p.rolle = 'admin'
+ order by u.created_at;
+```
+
 ### 1.5 Testnutzer in dev
 
 Zwei feste Konten in `scheunenkasse-dev`, angelegt am 02.09.2026 ueber das
