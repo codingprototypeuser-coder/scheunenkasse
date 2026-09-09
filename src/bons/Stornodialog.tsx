@@ -75,7 +75,7 @@ export function Stornodialog({
             Die Hausregel „Kaesten DARIN tragen dringend={false}" (R148 c) gilt
             fuer Kaesten IN einer benannten Live-Region — dort doppelte ein
             zweites role="alert" die Ansage. Hier steht keine daneben: Die zwei
-            Regionen der Seite (Bons.tsx:514-520) liegen ausserhalb des modalen
+            Regionen der Seite (Bons.tsx:550-556) liegen ausserhalb des modalen
             Dialogs und sind inert, solange er offen ist. Mit dringend={false}
             und ohne `hoeflich` bekaeme der Kasten GAR KEINE Rolle, und Weg 2
             wie Weg 4 endeten am Screenreader im Schweigen. Derselbe Fall,

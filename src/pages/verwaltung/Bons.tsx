@@ -398,7 +398,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
     // Die Null-Pruefung traegt der Wrapper: `vorgang` ist Stornovorgang|null,
     // `schicke` verlangt ihn nicht-null. Danach ist er verengt. Die Wache
     // `laeuft` faengt den zweiten Tipp ein zweites Mal ab — der Ja-Knopf des
-    // Dialogs tut es schon selbst (Stornodialog.tsx:96-99).
+    // Dialogs tut es schon selbst (Stornodialog.tsx:126-129).
     if (vorgang === null || versuch.status === 'laeuft') return
     // Dieser Lauf kommt von Ja/Nein und nicht vom Wiederholungsknopf. Gesetzt
     // wird an den Startstellen und sonst nirgends: Jeder Lauf beginnt in einer

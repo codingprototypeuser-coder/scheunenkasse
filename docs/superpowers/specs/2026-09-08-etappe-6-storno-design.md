@@ -1279,9 +1279,9 @@ repariert etwas, das keinen Fehler hat.
 (Endabnahme, Bahn 3, Befund W3.)
 *Hier stand* in der Übergangstabelle die Zeile „beliebig | ein Leseweg kommt **erfolgreich
 an** | `seitenmeldung` fällt", und Regel 2 sagte dasselbe in Prosa.
-*Gebaut wurde das Gegenteil,* ausdrücklich und mit Kommentar (`Bons.tsx:174-177`): Die
+*Gebaut wurde das Gegenteil,* ausdrücklich und mit Kommentar (`Bons.tsx:180-182`): Die
 Ankunft eines Lesewegs lässt die Meldung **stehen**; fallen lässt sie `wechsle`
-(`Bons.tsx:188-194`), also das **Anstossen** eines neuen Lesewegs durch „Suchen", „Alle
+(`Bons.tsx:194-200`), also das **Anstossen** eines neuen Lesewegs durch „Suchen", „Alle
 zeigen" oder das leere Feld. `Bons.dom.test.tsx` sichert beide Hälften zu.
 *Grund:* Weg 3 (SK018/SK019) setzt die Meldung **und** lädt selbst nach. An die Ankunft
 gebunden löschte dieses Nachladen die Meldung nach einem Anstrich wieder — der Verwalter

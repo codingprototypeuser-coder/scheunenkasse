@@ -239,7 +239,7 @@ describe('Stornodialog', () => {
 
   it('sagt den Kasten „Keine Antwort vom Server" an (Endabnahme F1)', () => {
     // WARUM DIESER FALL: Der Kasten steht im MODALEN Dialog, und die beiden
-    // benannten Live-Regionen der Seite (Bons.tsx:514-520) liegen ausserhalb
+    // benannten Live-Regionen der Seite (Bons.tsx:550-556) liegen ausserhalb
     // davon — solange der Dialog offen ist, sind sie inert. Traegt der Kasten
     // selbst keine Rolle, erscheint er am Screenreader stumm, und Weg 2 endet
     // im Schweigen: genau das stille Scheitern, das CLAUDE.md verbietet.
