@@ -1047,7 +1047,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
 
     // DASSELBE UEBER DEN ANDEREN HANDLER, deshalb im selben Fall. SK018 und
     // nicht SK030: Ohne Vorgang gibt der Dialog null zurueck
-    // (Stornodialog.tsx:49), eine durchgelassene Ablehnung waere also
+    // (Stornodialog.tsx:58), eine durchgelassene Ablehnung waere also
     // unsichtbar — der ueberholte Storno dagegen schriebe seinen Kasten in die
     // Seite.
     await schickeUndErzwingeSchliessen(48)
@@ -1165,6 +1165,33 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     await waitFor(() => {
       expect(ladeBonseite).toHaveBeenCalledTimes(2)
     })
+  })
+
+  it('laesst mit dem Klick auf „Liste neu laden" auch die Meldung fallen (Nachpruefung R1)', async () => {
+    // RULING R216 IN SEINEM EIGENEN SINN: Die Meldung faellt bei einer
+    // HANDLUNG des Verwalters. Ein Klick auf genau den Knopf, um den ihr Satz
+    // bittet, IST diese Handlung — ohne das Loeschen haette der Verwalter
+    // getan, worum gebeten wurde, und die Aufforderung stuende weiter da.
+    stornoAufAbruf()
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    const offen = dialog() as HTMLDialogElement
+    act(() => {
+      offen.close()
+    })
+    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+
+    fireEvent.click(within(alarm()).getByRole('button', { name: 'Liste neu laden' }))
+
+    // SOFORT, mit der Handlung — nicht erst mit der Ankunft (R216). Deshalb
+    // steht die Zusicherung VOR dem Warten auf die Ladung.
+    expect(alarm().textContent).toBe('')
+    await waitFor(() => {
+      expect(ladeBonseite).toHaveBeenCalledTimes(2)
+    })
+    // Und die Ankunft bringt sie nicht zurueck.
+    expect(alarm().textContent).toBe('')
   })
 
   it('bietet den Knopf auch im Kasten „Weitere Bons konnten nicht geladen werden" an (Endabnahme F10)', async () => {

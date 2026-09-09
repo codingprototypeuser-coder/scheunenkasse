@@ -482,6 +482,16 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
           seitenmeldung.art === 'ueberholt' ? undefined : (
             <Knopf
               onClick={() => {
+                // RULING R216, hier in seinem eigenen Sinn: Die Meldung faellt
+                // bei einer HANDLUNG, und der Klick auf genau den Knopf, um
+                // den ihr Satz bittet, IST diese Handlung. Ohne die Zeile
+                // stuende die Aufforderung weiter da, nachdem der Verwalter
+                // ihr gefolgt ist. Vor `neuLaden()` und nicht danach: Beide
+                // sind Setter im selben Ereignis und laufen in einem Commit;
+                // die Reihenfolge im Quelltext liest sich als Absicht — erst
+                // die Meldung fallen lassen, dann laden. Die eintreffende
+                // Ladung setzt sie nicht wieder (Bons.tsx:180-182).
+                setSeitenmeldung(null)
                 zustand.neuLaden()
               }}
             >
@@ -587,7 +597,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
       )}
 
       {/* OHNE eigene Bedingung: Der Dialog gibt bei `vorgang === null` selbst
-          null zurueck (Stornodialog.tsx:49). Ein {vorgang !== null && …} davor
+          null zurueck (Stornodialog.tsx:58). Ein {vorgang !== null && …} davor
           waere dieselbe Pruefung ein zweites Mal, an einer Stelle, die von der
           ersten nichts weiss. Als LETZTES Kind des aeusseren div, dort wo
           Kategorien.tsx:509 seinen Dialog hat. */}
