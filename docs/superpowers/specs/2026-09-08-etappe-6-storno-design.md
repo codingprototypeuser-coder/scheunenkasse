@@ -1313,7 +1313,9 @@ Eigentümer.**
 gibt den Fokus an den auslösenden Zeilenknopf zurück, die eintreffende Nachladung nimmt
 diesen Knopf aus dem Baum, also setzt die Seite den Fokus ausdrücklich auf die
 `status`-Region. Weg 3 bekommt in derselben Liste nur „Dialog zu, Fehlerkasten mit dem
-Serversatz unverändert (R25) und dem Knopf ‚Liste neu laden'".
+Serversatz unverändert (R25)". *(Bis zur Endabnahme stand dort auch „und dem Knopf ‚Liste
+neu laden'"; **B6** hat ihn gestrichen, weil dieser Weg selbst nachlädt. Für diesen Punkt
+ändert das nichts — es fehlt der Fokusanker, nicht ein Knopf.)*
 *Gebaut wurde* genau das — und damit hat Weg 3 dieselbe Kette ohne denselben Anker:
 Er schliesst den Dialog **und** lädt nach. Gemessen, kein jsdom-Artefakt; der
 R217-Kommentar in `Bons.tsx` beschreibt dieselbe Kette wörtlich für Weg 1.
@@ -1359,10 +1361,38 @@ Die **richtige Formulierung** ist deshalb „R25 gilt auf diesem Weg nicht", und
 diesen Entwurf: Wer sie nicht findet, hält das Feld für tot und entfernt es — oder hält den
 festen Satz für einen Verstoss gegen R25 und ersetzt ihn.
 
+**C4 — Der eben getippte Ja-Knopf verschwindet beim Eintritt in `ohneAntwort`** (Endabnahme,
+Bahn 3, Befund W2 / F8, zweite Hälfte; ohne eigene Ruling-Nummer). **Offen; die Reparatur ist
+eine Entwurfsentscheidung und hat hier ihren Eigentümer.**
+*Hier steht* zum Dialog, dass er in `ohneAntwort` den Kasten „Keine Antwort vom Server" und
+den Knopf „Storno erneut senden" zeigt — über den **Fokus** bei diesem Wechsel steht nichts.
+*Gebaut wurde* ein Ternär, der die Bedienelemente austauscht. Die eine Richtung ist behoben:
+`ohneAntwort` → `laeuft` hält den eben getippten Wiederholungsknopf montiert, nach Ruling
+**R154** und in der Form von `src/kasse/Bezahlen.tsx:204-207` — die Seite sagt dem Dialog mit
+`wiederholtImDialog`, dass die Wiederholung von dort kam. Die andere Richtung bleibt:
+`laeuft` → `ohneAntwort` hängt den eben getippten **Ja**-Knopf aus, und der Fokus fällt.
+*Warum R154 sie nicht deckt:* R154 hält ein Element durch einen **Übergang**. `ohneAntwort`
+ist kein Übergang, sondern der Ruhezustand dieses Zweiges; keine Bedingung über `versuch`
+kann die Ja/Nein-Reihe darüber hinaus montiert halten. `Bezahlen` hatte diese Hälfte nie,
+weil sein „Buchen" **unbedingt** im Baum steht.
+*Die zwei Wege, und warum keiner eine Umsetzung ist:*
+1. **Ja/Nein dauerhaft montiert lassen.** Dann liesse sich aus `ohneAntwort` heraus mit einer
+   **anderen** Antwort auf die Bargeldfrage senden — unter derselben Gegenbon-Kennung, denn
+   `beiBestaetigen` ist nur gegen `laeuft` bewacht. Genau das verhindert der feste Wert im
+   Versuch. Falsch.
+2. **Ein Fokusanker beim Eintritt in `ohneAntwort`** (die Form von `buchenRef` in
+   `Bezahlen.tsx:112-122` oder von R217 in `Bons.tsx`). Sachlich richtig, aber
+   `Stornodialog` kehrt bei `vorgang === null` als **erster Anweisung** des Rumpfes zurück
+   (`Stornodialog.tsx:58`); ein Effekt verlangt, die Komponente umzubauen.
+*Was es kostet, solange es offen ist:* Der Dialog bleibt offen, die Fokusfalle greift, und
+der Kasten wird seit dem F1-Fix über `role="alert"` angesagt — der Verwalter am Screenreader
+erfährt also, was los ist. Sein Tastaturfokus beginnt danach wieder am Dialoganfang.
+**Milder als C1** und derselben Klasse; deshalb hier und nicht in einer Fix-Runde.
+
 ### Was offen bleibt
 
 1. **Der Fokus auf Weg 3** (C1) — eine Entscheidung, kein Defekt. Ohne Eigentümer verfiele
-   sie in der Handabnahme, deshalb steht sie hier.
+   sie in der Handabnahme, deshalb steht sie hier. **Punkt 5 ist ihre Schwester.**
 2. **Drei Zweige des Datenbankvertrags bleiben unbelegt** (A4): der vierte Rückgabeweg, der
    zweite SK014-Ast und SK017. Sie stehen als benannte Grenzen in Abschnitt 7.4 der
    Spezifikation. Für die Handabnahme empfohlen und **nicht** dasselbe: die Verkettung
@@ -1377,3 +1407,7 @@ festen Satz für einen Verstoss gegen R25 und ersetzt ihn.
 4. **Der Stand im Kopf der Spezifikation** trägt einen Platzhalter statt eines Datums: Die
    Etappe ist beim Schreiben dieser Zeilen nicht gemergt, und v1.1 gilt ab dem Merge. Wer
    `etappe-6-storno` auf `main` bringt, trägt das Datum ein.
+5. **Der Fokus beim Eintritt in `ohneAntwort`** (C4) — dieselbe Klasse wie Punkt 1 und
+   milder, aus demselben Grund hier: Beide Auswege sind Entscheidungen über die Form des
+   Dialogs, keine Umsetzungen. *(Angehängt statt eingeschoben, damit die Nummern 2 bis 4
+   stabil bleiben — die Endabnahme-Berichte zeigen auf sie.)*
