@@ -88,8 +88,14 @@ function baue(
  */
 const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Zählung', 'Bons']
 
-/** Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit. */
-const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand']
+/**
+ * Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit.
+ *
+ * "Abschluss" steht seit Etappe 7 dabei und ist kein Versehen: Abschnitt 3 der
+ * Spezifikation stellt Bargeldvorgaenge und Kassenabschluss fuer jede Rolle auf
+ * ja. Wer den Abend ueber kassiert hat, zaehlt am Ende auch das Geld.
+ */
+const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand', 'Abschluss']
 
 function sichtbareVerwaltungspunkte() {
   // Alles, was DA IST, minus der rollenfreien Punkte — nicht ein Filter ueber
@@ -106,6 +112,16 @@ describe('Navigation der Shell', () => {
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
     expect(sichtbareVerwaltungspunkte()).toEqual([])
+  })
+
+  it('zeigt „Abschluss" auch der Rolle benutzer', () => {
+    // Die Gegenprobe zum Fall darueber: Der Punkt ist rollenfrei, nicht
+    // vergessen. Ohne diesen Fall koennte er in die Verwaltungspunkte
+    // rutschen, ohne dass etwas rot wuerde — der Abschluss bliebe dann am
+    // Abend genau dann liegen, wenn keine Verwalterin da ist.
+    baue({ ...ANNA, rolle: 'benutzer' })
+
+    expect(screen.getByRole('link', { name: 'Abschluss' }).getAttribute('href')).toBe('/abschluss')
   })
 
   // Die Rollenwache ist Bequemlichkeit, keine Grenze — die Grenze zieht der

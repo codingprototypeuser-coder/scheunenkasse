@@ -1,0 +1,475 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Betrag } from '../components/Betrag'
+import { Dialog } from '../components/Dialog'
+import { Geldfeld } from '../components/Geldfeld'
+import { Hinweis } from '../components/Hinweis'
+import { Knopf } from '../components/Knopf'
+import { Warten } from '../components/Warten'
+import { ladeBargeld, bucheBargeld } from '../data/bargeld'
+import { bucheEroeffnung } from '../data/kasseneroeffnung'
+import type { Eroeffnungswarnung } from '../data/kasseneroeffnung'
+import { ladePeriode } from '../data/kassenabschluss'
+import type { Bargeldtyp } from '../abschluss/typen'
+import { neueKennung } from '../lib/kennung'
+import { formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
+import { zuAppError } from '../lib/errors'
+import { parseEuroZuCent } from '../lib/money'
+import { useAsync } from '../lib/useAsync'
+import type { Kassenclient } from '../lib/supabase'
+
+/**
+ * Der Kassenabschluss (F-17, F-50 bis F-55, Etappe 7) — die Seite, mit der
+ * sich ein Abend zu Ende bringen laesst.
+ *
+ * SIE HAENGT NICHT UNTER /verwaltung. Die Rollentabelle in Abschnitt 3 der
+ * Spezifikation sagt fuer Bargeldvorgaenge und Kassenabschluss ausdruecklich
+ * "Benutzer: ja" — wer den Abend ueber kassiert hat, zaehlt am Ende auch das
+ * Geld. Ein Abschluss, der an der Verfuegbarkeit einer Verwalterin scheiterte,
+ * bliebe regelmaessig liegen.
+ *
+ * BARGELD UND ABSCHLUSS AUF EINER SEITE, und die Gefahr daran ausgeschrieben
+ * statt uebersehen: Wer die Seite fuer ein Trinkgeld oeffnet, darf nicht
+ * versehentlich den Abend beenden. Das Zaehlformular ist deshalb eingeklappt
+ * und erscheint erst auf ausdruecklichen Wunsch; das Buchen selbst ist ein
+ * Dialog mit den Zahlen im Klartext. Zwei bewusste Schritte, bevor etwas
+ * Unveraenderliches entsteht.
+ *
+ * DER SOLLBESTAND KOMMT HIER NIRGENDS VOR, bis er gebucht ist.
+ * public.kassenabschluss_periode nennt ihn nicht, der Typ Periode hat kein
+ * Feld dafuer, und diese Datei rechnet ihn auch nicht aus Teilzahlen zusammen.
+ * Wer ihn vor dem Zaehlen sieht, zaehlt auf ihn hin, und die Differenz am Ende
+ * bedeutete nichts mehr (Blindzaehlung). Der IST darf sichtbar sein — er ist
+ * das Gezaehlte, nicht das Erwartete.
+ *
+ * DREI LADEVORGAENGE STATT EINES. Kopf, Bargeldliste und Verlauf haben je
+ * eigene Fehler- und Leerzustaende; ein gemeinsamer Ladevorgang liesse einen
+ * gescheiterten Verlauf die ganze Seite blockieren.
+ *
+ * Der Client kommt als Prop und nicht als Import (Ruling R17).
+ */
+
+/** Die drei Arten eines Bargeldvorgangs, in der Reihenfolge der Knopfgruppe. */
+const BARGELDTYPEN: { wert: Bargeldtyp; text: string }[] = [
+  { wert: 'einlage', text: 'Einlage' },
+  { wert: 'entnahme', text: 'Entnahme' },
+  { wert: 'trinkgeld', text: 'Trinkgeld' },
+]
+
+const TYPTEXT: Record<Bargeldtyp, string> = {
+  einlage: 'Einlage',
+  entnahme: 'Entnahme',
+  trinkgeld: 'Trinkgeld',
+}
+
+const ENTNAHME_OHNE_GRUND =
+  'Eine Entnahme wird erklärt. Bitte mindestens drei Zeichen angeben.'
+
+const BARGELD_LEER = 'In dieser Periode wurde noch kein Bargeldvorgang gebucht.'
+
+/**
+ * Der Entwurf eines Bargeldvorgangs. `kennung` entsteht beim Oeffnen und
+ * bleibt ueber jeden Wiederholungsversuch dieselbe: Genau daran haengt die
+ * Idempotenz (N-04). Eine bei jedem Absenden neu gezogene Kennung machte aus
+ * einem Netzabbruch zwei Buchungen.
+ */
+interface Bargeldentwurf {
+  kennung: string
+  typ: Bargeldtyp
+  betrag: string
+  betragFehler: string | null
+  kommentar: string
+}
+
+interface Eroeffnungsentwurf {
+  kennung: string
+  wechselgeld: string
+  wechselgeldFehler: string | null
+  /** true, wenn bereits eine Periode laeuft — dann fragt die Maske einmal nach. */
+  erneut: boolean
+}
+
+function neuerBargeldentwurf(): Bargeldentwurf {
+  return { kennung: neueKennung(), typ: 'einlage', betrag: '', betragFehler: null, kommentar: '' }
+}
+
+function neuerEroeffnungsentwurf(erneut: boolean): Eroeffnungsentwurf {
+  return { kennung: neueKennung(), wechselgeld: '', wechselgeldFehler: null, erneut }
+}
+
+export function Abschluss({ client }: { client: Kassenclient }) {
+  const periode = useAsync(() => ladePeriode(client), [client])
+  const bargeld = useAsync(() => ladeBargeld(client), [client])
+
+  const [eroeffnung, setEroeffnung] = useState<Eroeffnungsentwurf | null>(null)
+  const [eroeffnungFehler, setEroeffnungFehler] = useState<string | null>(null)
+  const [eroeffnet, setEroeffnet] = useState(false)
+  const [warnung, setWarnung] = useState<Eroeffnungswarnung | null>(null)
+
+  const [entwurf, setEntwurf] = useState<Bargeldentwurf | null>(null)
+  const [bargeldFehler, setBargeldFehler] = useState<string | null>(null)
+  const [bucht, setBucht] = useState(false)
+
+  const beschaeftigt = eroeffnet || bucht
+  const arbeitet = beschaeftigt || periode.laedtNach || bargeld.laedtNach
+
+  const hatPeriode = periode.phase === 'bereit' && periode.daten.hatVorgaenger
+
+  function oeffneEroeffnung(erneut: boolean) {
+    // Still, weil der Zustand am Bildschirm ueber aria-busy und den
+    // role="status"-Satz bereits angesagt ist (Ruling R100).
+    if (arbeitet) return
+    setEroeffnungFehler(null)
+    setWarnung(null)
+    setEroeffnung(neuerEroeffnungsentwurf(erneut))
+  }
+
+  function oeffneBargeld() {
+    if (arbeitet) return
+    setBargeldFehler(null)
+    setEntwurf(neuerBargeldentwurf())
+  }
+
+  async function eroeffnen(ereignis: FormEvent) {
+    ereignis.preventDefault()
+    if (eroeffnung === null) return
+
+    const cent = parseEuroZuCent(eroeffnung.wechselgeld)
+    if (cent === null) {
+      setEroeffnung({
+        ...eroeffnung,
+        wechselgeldFehler: 'Bitte einen Betrag eintragen, zum Beispiel 50,00.',
+      })
+      return
+    }
+
+    setEroeffnungFehler(null)
+    setEroeffnet(true)
+    try {
+      const antwort = await bucheEroeffnung(client, eroeffnung.kennung, cent)
+      setWarnung(antwort.warnung)
+      setEroeffnung(null)
+      // Eine Wahrheit, nicht zwei: Der neue Zeitraum kommt vom Server zurueck,
+      // statt hier von Hand nachgepflegt zu werden.
+      periode.neuLaden()
+      bargeld.neuLaden()
+    } catch (fehler) {
+      setEroeffnungFehler(zuAppError(fehler).message)
+    } finally {
+      setEroeffnet(false)
+    }
+  }
+
+  async function bargeldBuchen(ereignis: FormEvent) {
+    ereignis.preventDefault()
+    if (entwurf === null) return
+
+    const cent = parseEuroZuCent(entwurf.betrag)
+    if (cent === null) {
+      setEntwurf({ ...entwurf, betragFehler: 'Bitte einen Betrag eintragen, zum Beispiel 3,50.' })
+      return
+    }
+
+    const kommentar = entwurf.kommentar.trim()
+    // Die Tabellenbedingung bargeld_bewegung_entnahme_begruendet und SK088
+    // erzwingen das ohnehin. Der Client fragt vorher, damit niemand fuer einen
+    // Tippfehler auf den Server warten muss — das ist Bequemlichkeit und
+    // KEINE Wache (N-13).
+    if (entwurf.typ === 'entnahme' && kommentar.length < 3) {
+      setBargeldFehler(ENTNAHME_OHNE_GRUND)
+      return
+    }
+
+    setBargeldFehler(null)
+    setBucht(true)
+    try {
+      await bucheBargeld(
+        client,
+        entwurf.kennung,
+        entwurf.typ,
+        cent,
+        kommentar === '' ? null : kommentar,
+      )
+      setEntwurf(null)
+      bargeld.neuLaden()
+      // Auch der Kopf: anzahl_bargeld hat sich geaendert.
+      periode.neuLaden()
+    } catch (fehler) {
+      setBargeldFehler(zuAppError(fehler).message)
+    } finally {
+      setBucht(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4" aria-busy={arbeitet || undefined}>
+      <h1 className="text-xl font-semibold">Kassenabschluss</h1>
+
+      {periode.phase === 'laedt' && <Warten text="Der Kassenzeitraum wird geladen …" />}
+
+      {(periode.laedtNach || bargeld.laedtNach) && (
+        <p role="status" className="text-text-schwach">
+          Die Seite wird neu geladen …
+        </p>
+      )}
+
+      {periode.phase === 'fehler' && (
+        <Hinweis
+          art="fehler"
+          titel="Der Kassenzeitraum konnte nicht geladen werden"
+          aktionen={<Knopf onClick={periode.neuLaden}>Erneut versuchen</Knopf>}
+        >
+          <p>{periode.fehler.message}</p>
+        </Hinweis>
+      )}
+
+      {warnung === 'zweite_eroeffnung' && (
+        <Hinweis art="warnung" titel="Die Kasse war schon eröffnet">
+          <p>
+            Die vorige Eröffnung war noch nicht abgeschlossen. Der Zeitraum beginnt ab jetzt neu;
+            was davor verkauft wurde, gehört in einen eigenen Abschluss.
+          </p>
+        </Hinweis>
+      )}
+
+      {periode.phase === 'bereit' && !periode.daten.hatVorgaenger && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">Die Kasse ist noch nicht eröffnet</h2>
+          <p>
+            Bitte zuerst das Wechselgeld zählen und buchen. Ohne sie wäre der Sollbestand des ersten
+            Abschlusses erfunden — es gäbe keinen Anfangsbestand, gegen den gerechnet werden könnte.
+          </p>
+          <div>
+            <Knopf betonung="haupt" className="min-h-touch-kasse" onClick={() => oeffneEroeffnung(false)}>
+              Kasse eröffnen
+            </Knopf>
+          </div>
+        </section>
+      )}
+
+      {periode.phase === 'bereit' && periode.daten.hatVorgaenger && (
+        <section className="flex flex-col gap-2 rounded-kachel border border-rand p-4">
+          <h2 className="text-lg font-semibold">Laufender Zeitraum</h2>
+          <p>
+            seit <strong>{formatiereZeitpunkt(periode.daten.zeitraumVon ?? '')}</strong>
+          </p>
+          <p>
+            Wechselgeld zu Beginn: <Betrag cent={periode.daten.wechselgeldStartCent} />
+          </p>
+          {/* Anzahlen statt Summen: ein schwacher Hinweis auf die
+              Groessenordnung, aus dem sich der Sollbestand nicht
+              zurueckrechnen laesst. Ohne sie wuesste der Zaehlende nicht, ob es
+              ueberhaupt etwas zu zaehlen gibt. */}
+          <p>
+            {periode.daten.anzahlBons} Bons und {periode.daten.anzahlBargeld} Bargeldvorgänge in
+            diesem Zeitraum
+          </p>
+          <div className="pt-2">
+            <Knopf onClick={() => oeffneEroeffnung(true)}>Kasse erneut eröffnen</Knopf>
+          </div>
+        </section>
+      )}
+
+      {hatPeriode && (
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Bargeld in diesem Zeitraum</h2>
+            <Knopf onClick={oeffneBargeld}>Bargeldvorgang buchen</Knopf>
+          </div>
+
+          {bargeld.phase === 'laedt' && <Warten text="Die Bargeldvorgänge werden geladen …" />}
+
+          {bargeld.phase === 'fehler' && (
+            <Hinweis
+              art="fehler"
+              titel="Die Bargeldvorgänge konnten nicht geladen werden"
+              aktionen={<Knopf onClick={bargeld.neuLaden}>Erneut versuchen</Knopf>}
+            >
+              <p>{bargeld.fehler.message}</p>
+            </Hinweis>
+          )}
+
+          {bargeld.phase === 'bereit' && bargeld.daten.length === 0 && (
+            <Hinweis titel="Noch kein Bargeldvorgang">
+              <p>{BARGELD_LEER}</p>
+            </Hinweis>
+          )}
+
+          {bargeld.phase === 'bereit' && bargeld.daten.length > 0 && (
+            <ul aria-busy={bargeld.laedtNach || undefined} className="flex flex-col">
+              {bargeld.daten.map((zeile) => (
+                <li
+                  key={zeile.id}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rand py-2"
+                >
+                  <span className="min-w-24 font-medium">{TYPTEXT[zeile.typ]}</span>
+                  <Betrag cent={zeile.betragCent} />
+                  <span className="text-text-schwach">{formatiereUhrzeit(zeile.gebuchtAm)}</span>
+                  <span className="text-text-schwach">{zeile.person}</span>
+                  {/* Nie eine leere Zelle: ein fehlender Kommentar ist ein
+                      Gedankenstrich und kein Loch. */}
+                  <span className="text-text-schwach">{zeile.kommentar ?? '—'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Auffangkasten fuer den Fall, dass ein Browser das Dialog-Veto
+          uebergangen hat und der Dialog trotz Fehler zu ist. */}
+      {bargeldFehler !== null && entwurf === null && (
+        <Hinweis art="fehler" titel="Der Bargeldvorgang wurde nicht gebucht">
+          <p>{bargeldFehler}</p>
+        </Hinweis>
+      )}
+
+      {eroeffnungFehler !== null && eroeffnung === null && (
+        <Hinweis art="fehler" titel="Die Kasse wurde nicht eröffnet">
+          <p>{eroeffnungFehler}</p>
+        </Hinweis>
+      )}
+
+      <Dialog
+        offen={eroeffnung !== null}
+        titel="Kasse eröffnen"
+        schliessbar={!eroeffnet}
+        onSchliessen={() => {
+          setEroeffnungFehler(null)
+          setEroeffnung(null)
+        }}
+      >
+        {eroeffnung !== null && (
+          <form
+            noValidate
+            onSubmit={(ereignis) => void eroeffnen(ereignis)}
+            className="flex flex-col gap-4"
+          >
+            {eroeffnungFehler !== null && (
+              <Hinweis art="fehler" titel="Die Kasse wurde nicht eröffnet">
+                <p>{eroeffnungFehler}</p>
+              </Hinweis>
+            )}
+
+            {eroeffnung.erneut && (
+              <Hinweis art="warnung" titel="Es läuft bereits ein Zeitraum">
+                <p>
+                  Es läuft bereits eine Kassenperiode ohne Abschluss. Eine zweite Eröffnung
+                  verschiebt deren Beginn — richtig ist sie nur, wenn die Kassette zwischendurch
+                  geleert wurde.
+                </p>
+              </Hinweis>
+            )}
+
+            <Geldfeld
+              beschriftung="Gezähltes Wechselgeld"
+              wert={eroeffnung.wechselgeld}
+              fehler={eroeffnung.wechselgeldFehler}
+              disabled={eroeffnet}
+              onWert={(wert) => setEroeffnung({ ...eroeffnung, wechselgeld: wert })}
+              onFehler={(fehler) => setEroeffnung({ ...eroeffnung, wechselgeldFehler: fehler })}
+            />
+
+            <div className="flex flex-wrap gap-2">
+              <Knopf type="submit" betonung="haupt" disabled={eroeffnet}>
+                Eröffnen
+              </Knopf>
+              {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
+              <Knopf
+                type="button"
+                disabled={eroeffnet}
+                onClick={() => {
+                  setEroeffnungFehler(null)
+                  setEroeffnung(null)
+                }}
+              >
+                Abbrechen
+              </Knopf>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        offen={entwurf !== null}
+        titel="Bargeldvorgang buchen"
+        schliessbar={!bucht}
+        onSchliessen={() => {
+          setBargeldFehler(null)
+          setEntwurf(null)
+        }}
+      >
+        {entwurf !== null && (
+          <form
+            noValidate
+            onSubmit={(ereignis) => void bargeldBuchen(ereignis)}
+            className="flex flex-col gap-4"
+          >
+            {bargeldFehler !== null && (
+              <Hinweis art="fehler" titel="Der Bargeldvorgang wurde nicht gebucht">
+                <p>{bargeldFehler}</p>
+              </Hinweis>
+            )}
+
+            {/* aria-pressed und ein FESTER Name je Knopf: Ein Umschalter traegt
+                entweder einen wechselnden Namen oder aria-pressed, nie beides.
+                Die Betonung wechselt mit, weil Farbe allein am Tresen nicht
+                reicht. */}
+            <div role="group" aria-label="Art des Vorgangs" className="flex flex-wrap gap-2">
+              {BARGELDTYPEN.map((art) => (
+                <Knopf
+                  key={art.wert}
+                  type="button"
+                  betonung={entwurf.typ === art.wert ? 'haupt' : 'zweit'}
+                  aria-pressed={entwurf.typ === art.wert}
+                  disabled={bucht}
+                  onClick={() => setEntwurf({ ...entwurf, typ: art.wert })}
+                >
+                  {art.text}
+                </Knopf>
+              ))}
+            </div>
+
+            <Geldfeld
+              beschriftung="Betrag"
+              wert={entwurf.betrag}
+              fehler={entwurf.betragFehler}
+              disabled={bucht}
+              onWert={(wert) => setEntwurf({ ...entwurf, betrag: wert })}
+              onFehler={(fehler) => setEntwurf({ ...entwurf, betragFehler: fehler })}
+            />
+
+            <label className="flex flex-col gap-1">
+              <span>
+                Kommentar{entwurf.typ === 'entnahme' ? '' : ' (freiwillig)'}
+              </span>
+              <input
+                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+                autoComplete="off"
+                disabled={bucht}
+                value={entwurf.kommentar}
+                onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
+              />
+            </label>
+
+            <div className="flex flex-wrap gap-2">
+              <Knopf type="submit" betonung="haupt" disabled={bucht}>
+                Buchen
+              </Knopf>
+              <Knopf
+                type="button"
+                disabled={bucht}
+                onClick={() => {
+                  setBargeldFehler(null)
+                  setEntwurf(null)
+                }}
+              >
+                Abbrechen
+              </Knopf>
+            </div>
+          </form>
+        )}
+      </Dialog>
+    </div>
+  )
+}

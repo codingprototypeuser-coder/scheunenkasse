@@ -1,0 +1,361 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Abschluss } from './Abschluss'
+import { bucheBargeld, ladeBargeld } from '../data/bargeld'
+import { bucheEroeffnung } from '../data/kasseneroeffnung'
+import { bucheAbschluss, ladeAbschluesse, ladeGegenzeichner, ladePeriode } from '../data/kassenabschluss'
+import type { Bargeldzeile, Periode } from '../abschluss/typen'
+import { SitzungKontext } from '../auth/sitzungKontext'
+import type { Sitzung } from '../auth/sitzungKontext'
+import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
+import { AppError } from '../lib/errors'
+import type { Kassenclient } from '../lib/supabase'
+
+/**
+ * Dieselbe Bauform wie src/pages/Bestand.dom.test.tsx: ersetzte Datenmodule,
+ * der Client als beliebiges Objekt (Ruling R17), und der SitzungKontext, WEIL
+ * die Seite ihn wirklich braucht — die Ueberschrift des Verlaufs haengt an der
+ * Rolle (Ruling R26: ein Rahmen ist keine Behauptung ueber Abhaengigkeiten,
+ * die es nicht gibt, sondern genau die, die es gibt).
+ *
+ * KEIN MemoryRouter: Die Seite verlinkt nirgendwohin.
+ */
+vi.mock('../data/bargeld')
+vi.mock('../data/kasseneroeffnung')
+vi.mock('../data/kassenabschluss')
+
+const CLIENT = {} as Kassenclient
+
+const LAUFENDE_PERIODE: Periode = {
+  hatVorgaenger: true,
+  zeitraumVon: '2026-09-09T15:00:00+00:00',
+  wechselgeldStartCent: 5000,
+  anzahlBons: 12,
+  anzahlBargeld: 2,
+}
+
+const OHNE_PERIODE: Periode = {
+  hatVorgaenger: false,
+  zeitraumVon: null,
+  wechselgeldStartCent: null,
+  anzahlBons: 0,
+  anzahlBargeld: 0,
+}
+
+const TRINKGELD: Bargeldzeile = {
+  id: 'g-1',
+  typ: 'trinkgeld',
+  betragCent: 350,
+  gebuchtAm: '2026-09-09T16:20:00+00:00',
+  person: 'Anna',
+  kommentar: null,
+}
+
+const ENTNAHME: Bargeldzeile = {
+  id: 'g-2',
+  typ: 'entnahme',
+  betragCent: 10000,
+  gebuchtAm: '2026-09-09T16:40:00+00:00',
+  person: 'Bernd',
+  kommentar: 'in den Tresor',
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(ladePeriode).mockResolvedValue(LAUFENDE_PERIODE)
+  vi.mocked(ladeBargeld).mockResolvedValue([])
+  vi.mocked(ladeAbschluesse).mockResolvedValue([])
+  vi.mocked(ladeGegenzeichner).mockResolvedValue([])
+  vi.mocked(bucheEroeffnung).mockResolvedValue({ bereitsGebucht: false, warnung: null })
+  vi.mocked(bucheBargeld).mockResolvedValue({ bereitsGebucht: false })
+  vi.mocked(bucheAbschluss).mockResolvedValue({
+    abschlussId: 'a-1',
+    bereitsGebucht: false,
+    sollCent: 4000,
+    istCent: 5000,
+    differenzCent: 1000,
+    uebergabeCent: 1000,
+    zeitraumVon: '2026-09-09T15:00:00+00:00',
+    zeitraumBis: '2026-09-09T21:00:00+00:00',
+  })
+})
+
+function sitzungMit(profil: NutzerProfil | null): Sitzung {
+  return {
+    phase: 'bereit',
+    profil,
+    email: 'anna.tresen@example.org',
+    profilFehler: null,
+    anmelden: () => Promise.resolve(),
+    abmelden: vi.fn(() => Promise.resolve()),
+    profilNeuLaden: vi.fn(),
+  }
+}
+
+function baue(rolle: Rolle | null = 'benutzer') {
+  const profil: NutzerProfil | null =
+    rolle === null ? null : { id: 'p-anna', anzeigename: 'Anna', rolle, aktiv: true }
+
+  render(
+    <SitzungKontext.Provider value={sitzungMit(profil)}>
+      <Abschluss client={CLIENT} />
+    </SitzungKontext.Provider>,
+  )
+}
+
+/** Rendert und wartet, bis der erste Ladevorgang durch ist. */
+async function baueMitPeriode(
+  periode: Periode = LAUFENDE_PERIODE,
+  bargeld: Bargeldzeile[] = [],
+  rolle: Rolle | null = 'benutzer',
+) {
+  vi.mocked(ladePeriode).mockResolvedValue(periode)
+  vi.mocked(ladeBargeld).mockResolvedValue(bargeld)
+  baue(rolle)
+  await screen.findByRole('heading', { level: 1, name: 'Kassenabschluss' })
+  // Der Kopf steht erst, wenn der erste Ladevorgang durch ist.
+  await waitFor(() => expect(ladePeriode).toHaveBeenCalled())
+}
+
+describe('Kopf der Periode', () => {
+  it('zeigt den Zeitraum und die Anzahlen, aber KEINEN Soll', async () => {
+    // Blindzaehlung: Wer den Soll vor dem Zaehlen sieht, zaehlt auf ihn hin.
+    // Dieser Fall ist der Waechter dieser Entscheidung.
+    await baueMitPeriode()
+
+    expect(await screen.findByText(/12 Bons/)).toBeDefined()
+    expect(screen.getByText(/2 Bargeldvorgänge/)).toBeDefined()
+    expect(screen.getByText('50,00 €')).toBeDefined()
+    expect(screen.queryByText(/Sollbestand/)).toBeNull()
+  })
+
+  it('nennt den Beginn des Zeitraums in Berliner Zeit', async () => {
+    await baueMitPeriode()
+
+    expect(await screen.findByText(/09\.09\.2026, 17:00/)).toBeDefined()
+  })
+})
+
+describe('Kasse wurde nie eröffnet', () => {
+  it('zeigt statt des Zaehlformulars die Eroeffnung', async () => {
+    // SK080 ist kein Fehlerkasten, sondern ein eigener Zustand der Seite.
+    await baueMitPeriode(OHNE_PERIODE)
+
+    expect(await screen.findByRole('button', { name: 'Kasse eröffnen' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Kasse abschließen' })).toBeNull()
+  })
+
+  it('erklaert mit einem Satz, warum die Eroeffnung zuerst kommt', async () => {
+    await baueMitPeriode(OHNE_PERIODE)
+
+    expect(
+      await screen.findByText(/Ohne sie wäre der Sollbestand des ersten Abschlusses erfunden/),
+    ).toBeDefined()
+  })
+
+  it('bietet ohne Periode keinen Bargeldvorgang an', async () => {
+    // Ein Vorgang vor der Eroeffnung faellt in keine Periode: Sein Zeitpunkt
+    // laege vor jedem kuenftigen Periodenbeginn, und kein Sollbestand saehe
+    // ihn je. Lieber gar nicht anbieten als still verlieren.
+    await baueMitPeriode(OHNE_PERIODE)
+
+    expect(screen.queryByRole('button', { name: 'Bargeldvorgang buchen' })).toBeNull()
+  })
+
+  it('bucht die Eroeffnung mit dem gezaehlten Wechselgeld', async () => {
+    await baueMitPeriode(OHNE_PERIODE)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
+    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), {
+      target: { value: '50,00' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+
+    await waitFor(() =>
+      expect(bucheEroeffnung).toHaveBeenCalledWith(CLIENT, expect.any(String), 5000),
+    )
+  })
+
+  it('laedt Kopf und Bargeld nach der Eroeffnung neu', async () => {
+    // Eine Wahrheit, nicht zwei: Der neue Zeitraum kommt vom Server zurueck.
+    await baueMitPeriode(OHNE_PERIODE)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
+    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '50,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt den Satz der Datenbank, wenn die Eroeffnung scheitert', async () => {
+    vi.mocked(bucheEroeffnung).mockRejectedValue(
+      new AppError('Das Wechselgeld kann nicht negativ sein.', { klasse: 'dauerhaft', status: 400 }),
+    )
+    await baueMitPeriode(OHNE_PERIODE)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
+    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '50,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+
+    expect(await screen.findByText('Das Wechselgeld kann nicht negativ sein.')).toBeDefined()
+  })
+})
+
+describe('zweite Eröffnung', () => {
+  it('fragt nach, wenn bereits eine Periode laeuft', async () => {
+    // Sperren waere falsch — der Betrieb kennt beide Formen. Stillschweigend
+    // durchlassen auch: Ein Versehen verschoebe den Periodenbeginn.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse erneut eröffnen' }))
+
+    expect(await screen.findByText(/Es läuft bereits eine Kassenperiode/)).toBeDefined()
+  })
+
+  it('meldet die Warnung der Datenbank, wenn sie kommt', async () => {
+    vi.mocked(bucheEroeffnung).mockResolvedValue({
+      bereitsGebucht: false,
+      warnung: 'zweite_eroeffnung',
+    })
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse erneut eröffnen' }))
+    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '20,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+
+    expect(await screen.findByText(/Die vorige Eröffnung war noch nicht abgeschlossen/)).toBeDefined()
+  })
+})
+
+describe('Bargeldvorgänge', () => {
+  it('nennt einen Leerzustand, wenn es keine gibt', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [])
+
+    expect(
+      await screen.findByText('In dieser Periode wurde noch kein Bargeldvorgang gebucht.'),
+    ).toBeDefined()
+  })
+
+  it('zeigt Typ, Betrag, Uhrzeit, Person und Kommentar', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [TRINKGELD, ENTNAHME])
+
+    const zeile = (await screen.findByText('in den Tresor')).closest('li')
+    expect(zeile).not.toBeNull()
+    const drin = within(zeile as HTMLElement)
+    expect(drin.getByText('Entnahme')).toBeDefined()
+    expect(drin.getByText('100,00 €')).toBeDefined()
+    expect(drin.getByText(/18:40/)).toBeDefined()
+    expect(drin.getByText('Bernd')).toBeDefined()
+  })
+
+  it('zeigt einen fehlenden Kommentar als Gedankenstrich und nicht als Leere', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [TRINKGELD])
+
+    const zeile = (await screen.findByText('Trinkgeld')).closest('li')
+    expect(within(zeile as HTMLElement).getByText('—')).toBeDefined()
+  })
+
+  it('bucht ein Trinkgeld ohne Kommentar', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '3,50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, expect.any(String), 'trinkgeld', 350, null),
+    )
+  })
+
+  it('verlangt bei einer Entnahme eine Begruendung, bevor sie abgeschickt wird', async () => {
+    // Die Tabellenbedingung erzwingt sie ohnehin (SK088). Der Client fragt
+    // vorher, damit niemand fuer einen Tippfehler auf den Server warten muss —
+    // das ist Bequemlichkeit und keine Wache.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entnahme' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    expect(await screen.findByText(/Eine Entnahme wird erklärt/)).toBeDefined()
+    expect(bucheBargeld).not.toHaveBeenCalled()
+  })
+
+  it('bucht eine begruendete Entnahme', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entnahme' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar'), { target: { value: 'in den Tresor' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.any(String),
+        'entnahme',
+        10000,
+        'in den Tresor',
+      ),
+    )
+  })
+
+  it('traegt den gewaehlten Typ als aria-pressed und nicht im Namen', async () => {
+    // Ein Umschalter traegt ENTWEDER einen wechselnden Namen ODER
+    // aria-pressed, nie beides.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    const entnahme = screen.getByRole('button', { name: 'Entnahme' })
+    expect(entnahme.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(entnahme)
+    expect(screen.getByRole('button', { name: 'Entnahme' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('laedt Kopf und Liste nach dem Buchen neu', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einlage' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt den Satz der Datenbank, wenn das Buchen scheitert', async () => {
+    vi.mocked(bucheBargeld).mockRejectedValue(
+      new AppError('Der Betrag muss grösser als null sein.', { klasse: 'dauerhaft', status: 400 }),
+    )
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einlage' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    expect(await screen.findByText('Der Betrag muss grösser als null sein.')).toBeDefined()
+  })
+})
+
+describe('Ladefehler', () => {
+  it('zeigt einen Fehlerkasten mit erneutem Versuch statt einer leeren Seite', async () => {
+    vi.mocked(ladePeriode).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+      }),
+    )
+    baue()
+
+    expect(
+      await screen.findByText('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.'),
+    ).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined()
+  })
+})

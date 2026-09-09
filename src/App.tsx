@@ -7,6 +7,7 @@ import { Shell } from './components/Shell'
 import { supabase } from './lib/supabase'
 import { Login } from './pages/Login'
 import { Kasse } from './pages/Kasse'
+import { Abschluss } from './pages/Abschluss'
 import { Bestand } from './pages/Bestand'
 import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
@@ -68,6 +69,12 @@ export default function App() {
 
               <Route element={<Shell />}>
                 <Route path="/bestand" element={<Bestand client={supabase} />} />
+                {/* AUSSERHALB von RequireRolle: Abschnitt 3 der Spezifikation
+                    stellt Bargeldvorgaenge und Kassenabschluss fuer jede Rolle
+                    auf ja. Wer den Abend ueber kassiert hat, zaehlt am Ende
+                    auch das Geld — ein Abschluss, der an der Verfuegbarkeit
+                    einer Verwalterin scheitert, bleibt liegen. */}
+                <Route path="/abschluss" element={<Abschluss client={supabase} />} />
 
                 <Route element={<RequireRolle mindestens="verwalter" />}>
                   <Route path="/verwaltung/artikel" element={<Artikel client={supabase} />} />

@@ -54,6 +54,7 @@ import { useNavigationssperre } from './navigationssperreKontext'
 const ALLE_PUNKTE = [
   { zu: '/', text: 'Kasse' },
   { zu: '/bestand', text: 'Bestand' },
+  { zu: '/abschluss', text: 'Abschluss' },
 ]
 
 /** Was erst ab Verwalter erscheint. */
