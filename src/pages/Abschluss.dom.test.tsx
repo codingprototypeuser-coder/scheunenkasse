@@ -80,6 +80,18 @@ beforeEach(() => {
   })
 })
 
+/**
+ * Textinhalt mit vereinheitlichten Leerzeichen.
+ *
+ * formatCent geht ueber Intl.NumberFormat('de-DE'), und das setzt vor das
+ * Eurozeichen ein SCHMALES GESCHUETZTES Leerzeichen. Die Abfragen von
+ * testing-library normalisieren das von selbst, ein roher textContent-Vergleich
+ * nicht — er scheiterte sonst an einer Stelle, an der nichts kaputt ist.
+ */
+function text(knoten: Element | null | undefined): string {
+  return (knoten?.textContent ?? '').replace(/\s+/g, ' ')
+}
+
 function sitzungMit(profil: NutzerProfil | null): Sitzung {
   return {
     phase: 'bereit',
@@ -357,5 +369,246 @@ describe('Ladefehler', () => {
       await screen.findByText('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.'),
     ).toBeDefined()
     expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined()
+  })
+})
+
+describe('Zählformular', () => {
+  it('haelt es eingeklappt, bis jemand es ausdruecklich oeffnet', async () => {
+    // Wer die Seite fuer ein Trinkgeld oeffnet, darf nicht versehentlich den
+    // Abend beenden. Zwei bewusste Schritte, bevor etwas Unveraenderliches
+    // entsteht.
+    await baueMitPeriode()
+
+    expect(screen.queryByLabelText('50,00 €')).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    expect(await screen.findByLabelText('50,00 €')).toBeDefined()
+  })
+
+  it('fuehrt genau fuenfzehn Zeilen, absteigend von 500 Euro bis 1 Cent', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+
+    const felder = await screen.findAllByRole('textbox')
+    // Die fuenfzehn Zaehlfelder plus das Feld fuer das Restwechselgeld.
+    expect(felder.length).toBe(16)
+    expect(screen.getByLabelText('500,00 €')).toBeDefined()
+    expect(screen.getByLabelText('0,01 €')).toBeDefined()
+  })
+
+  it('rechnet die Ist-Summe waehrend des Tippens mit', async () => {
+    // Der Ist DARF sichtbar sein — er ist das Gezaehlte, nicht das Erwartete.
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('2,00 €'), { target: { value: '3' } })
+
+    const summe = (await screen.findByText('Gezählt insgesamt')).closest('div')
+    expect(text(summe)).toContain('106,00 €')
+  })
+
+  it('nennt den Sollbestand auch im geoeffneten Formular nicht', async () => {
+    // Der Waechter der Blindzaehlung: Waere er hier zu sehen, zaehlte man auf
+    // ihn hin.
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+
+    expect(screen.queryByText(/Sollbestand/)).toBeNull()
+    expect(screen.queryByText(/Soll:/)).toBeNull()
+  })
+
+  it('sperrt das Abschliessen, solange eine Zeile unlesbar ist', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: 'zwei' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+
+    expect(await screen.findByText(/Bitte nur ganze Zahlen eintragen/)).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Ja, abschließen' })).toBeNull()
+  })
+
+  it('sperrt das Abschliessen, solange gar nichts gezaehlt wurde', async () => {
+    // SK081 weist ein leeres Protokoll ohnehin ab; die Maske fragt vorher.
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+
+    expect(await screen.findByText(/Bitte mindestens eine Stückelung eintragen/)).toBeDefined()
+    expect(bucheAbschluss).not.toHaveBeenCalled()
+  })
+
+  it('zeigt in der Rueckfrage das Gezaehlte und das Restwechselgeld — aber keine Uebergabe', async () => {
+    // Die Uebergabe rechnet die Datenbank (F-51 macht sie zur Bedingung
+    // uebergabe_cent = ist_cent − wechselgeld_rest_cent). Stuende sie hier
+    // schon, waere sie eine zweite Umsetzung derselben Regel.
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('50,00 €')).toBeDefined()
+    expect(within(dialog).queryByText(/Übergabe/)).toBeNull()
+  })
+
+  it('schickt nur die gezaehlten Stueckelungen an die Datenbank', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('20,00 €'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+
+    await waitFor(() =>
+      expect(bucheAbschluss).toHaveBeenCalledWith(
+        CLIENT,
+        expect.any(String),
+        [{ stueckelungCent: 5000, anzahl: 1 }],
+        0,
+        null,
+      ),
+    )
+  })
+
+  it('uebergibt das eingetragene Restwechselgeld', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Wechselgeld, das im Kasten bleibt'), {
+      target: { value: '40,00' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+
+    await waitFor(() =>
+      expect(bucheAbschluss).toHaveBeenCalledWith(
+        CLIENT,
+        expect.any(String),
+        [{ stueckelungCent: 5000, anzahl: 2 }],
+        4000,
+        null,
+      ),
+    )
+  })
+})
+
+describe('Ergebnis des Abschlusses', () => {
+  async function schliesseAb() {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+  }
+
+  it('zeigt Soll, Ist, Differenz und Uebergabe — erst jetzt', async () => {
+    await schliesseAb()
+
+    // Ueber den Textinhalt der Region und nicht ueber einzelne Treffer:
+    // Differenz und Uebergabe koennen denselben Betrag tragen, und getByText
+    // faende dann zwei Knoten.
+    const ergebnis = await screen.findByRole('region', { name: /Der Abschluss ist gebucht/ })
+    expect(text(ergebnis)).toContain('Sollbestand')
+    expect(text(ergebnis)).toContain('40,00 €')
+    expect(text(ergebnis)).toContain('50,00 €')
+    expect(text(ergebnis)).toContain('10,00 €')
+  })
+
+  it('sagt es, wenn der Abschluss bereits gebucht war', async () => {
+    // N-04: Eine Wiederholung nach verlorener Antwort ist kein Fehler, aber
+    // auch nicht dasselbe wie ein frischer Abschluss — der Zaehlende soll
+    // wissen, dass der erste Versuch angekommen ist.
+    vi.mocked(bucheAbschluss).mockResolvedValue({
+      abschlussId: 'a-1',
+      bereitsGebucht: true,
+      sollCent: 4000,
+      istCent: 5000,
+      differenzCent: 1000,
+      uebergabeCent: 1000,
+      zeitraumVon: '2026-09-09T15:00:00+00:00',
+      zeitraumBis: '2026-09-09T21:00:00+00:00',
+    })
+    await schliesseAb()
+
+    expect(await screen.findByText(/war bereits gebucht/)).toBeDefined()
+  })
+
+  it('klappt das Zaehlformular nach dem Buchen wieder ein', async () => {
+    await schliesseAb()
+
+    await screen.findByRole('region', { name: /Der Abschluss ist gebucht/ })
+    expect(screen.queryByLabelText('50,00 €')).toBeNull()
+  })
+
+  it('laedt Kopf, Bargeld und Verlauf neu', async () => {
+    // Nach dem Abschluss beginnt die Periode neu: Der Kopf, die Bargeldliste
+    // und der Verlauf sagen sonst alle drei etwas Falsches.
+    await schliesseAb()
+
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ladeAbschluesse).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt den Satz der Datenbank, wenn das Buchen scheitert', async () => {
+    vi.mocked(bucheAbschluss).mockRejectedValue(
+      new AppError('Die Kasse wurde nie eröffnet. Bitte zuerst das gezählte Wechselgeld buchen.', {
+        klasse: 'dauerhaft',
+        status: 400,
+      }),
+    )
+    await schliesseAb()
+
+    expect(
+      await screen.findByText(
+        'Die Kasse wurde nie eröffnet. Bitte zuerst das gezählte Wechselgeld buchen.',
+      ),
+    ).toBeDefined()
+  })
+})
+
+describe('Gegenzeichnung', () => {
+  it('bietet die aktiven Personen ausser einem selbst an', async () => {
+    vi.mocked(ladeGegenzeichner).mockResolvedValue([{ id: 'p-bernd', anzeigename: 'Bernd' }])
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+
+    const auswahl = (await screen.findByLabelText(
+      'Gegenzeichnung (freiwillig)',
+    )) as HTMLSelectElement
+    expect(within(auswahl).getByText('Bernd')).toBeDefined()
+  })
+
+  it('uebergibt die gewaehlte Person', async () => {
+    vi.mocked(ladeGegenzeichner).mockResolvedValue([{ id: 'p-bernd', anzeigename: 'Bernd' }])
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.change(await screen.findByLabelText('Gegenzeichnung (freiwillig)'), {
+      target: { value: 'p-bernd' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+
+    await waitFor(() =>
+      expect(bucheAbschluss).toHaveBeenCalledWith(
+        CLIENT,
+        expect.any(String),
+        [{ stueckelungCent: 5000, anzahl: 1 }],
+        0,
+        'p-bernd',
+      ),
+    )
+  })
+
+  it('sagt es, wenn niemand sonst da ist, statt eine leere Auswahl zu zeigen', async () => {
+    vi.mocked(ladeGegenzeichner).mockResolvedValue([])
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+
+    expect(await screen.findByText(/Es ist niemand sonst angemeldet/)).toBeDefined()
+    expect(screen.queryByLabelText('Gegenzeichnung (freiwillig)')).toBeNull()
   })
 })

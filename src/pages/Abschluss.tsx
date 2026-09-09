@@ -9,8 +9,14 @@ import { Warten } from '../components/Warten'
 import { ladeBargeld, bucheBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
 import type { Eroeffnungswarnung } from '../data/kasseneroeffnung'
-import { ladePeriode } from '../data/kassenabschluss'
-import type { Bargeldtyp } from '../abschluss/typen'
+import {
+  bucheAbschluss,
+  ladeAbschluesse,
+  ladeGegenzeichner,
+  ladePeriode,
+} from '../data/kassenabschluss'
+import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
+import type { Abschlussergebnis, Bargeldtyp, Zaehlzeile } from '../abschluss/typen'
 import { neueKennung } from '../lib/kennung'
 import { formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
 import { zuAppError } from '../lib/errors'
@@ -67,6 +73,29 @@ const ENTNAHME_OHNE_GRUND =
 
 const BARGELD_LEER = 'In dieser Periode wurde noch kein Bargeldvorgang gebucht.'
 
+/** Wie viele Abschluesse der Verlauf zeigt (F-54). */
+const VERLAUF_GRENZE = 20
+
+const ZAEHLUNG_UNLESBAR =
+  'Bitte nur ganze Zahlen eintragen — eine Zeile ist nicht lesbar.'
+
+const ZAEHLUNG_LEER = 'Bitte mindestens eine Stückelung eintragen.'
+
+/**
+ * Eine getippte Anzahl lesen. Leer heisst null Stueck; alles andere muss eine
+ * ganze Zahl sein.
+ *
+ * `null` heisst UNLESBAR und nicht "keine": Ein Zaehlfeld mit "zwei" darin
+ * darf nicht als null Stueck durchgehen, sonst verschwaende die Eingabe
+ * wortlos und die Differenz waere hinterher unerklaerlich.
+ */
+function leseAnzahl(text: string): number | null {
+  const roh = text.trim()
+  if (roh === '') return 0
+  if (!/^[0-9]{1,6}$/.test(roh)) return null
+  return Number(roh)
+}
+
 /**
  * Der Entwurf eines Bargeldvorgangs. `kennung` entsteht beim Oeffnen und
  * bleibt ueber jeden Wiederholungsversuch dieselbe: Genau daran haengt die
@@ -100,6 +129,8 @@ function neuerEroeffnungsentwurf(erneut: boolean): Eroeffnungsentwurf {
 export function Abschluss({ client }: { client: Kassenclient }) {
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
+  const verlauf = useAsync(() => ladeAbschluesse(client, VERLAUF_GRENZE), [client])
+  const zeichner = useAsync(() => ladeGegenzeichner(client), [client])
 
   const [eroeffnung, setEroeffnung] = useState<Eroeffnungsentwurf | null>(null)
   const [eroeffnungFehler, setEroeffnungFehler] = useState<string | null>(null)
@@ -110,8 +141,32 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const [bargeldFehler, setBargeldFehler] = useState<string | null>(null)
   const [bucht, setBucht] = useState(false)
 
-  const beschaeftigt = eroeffnet || bucht
+  // Das Zaehlformular ist eingeklappt, bis jemand es ausdruecklich oeffnet.
+  const [zaehlkennung, setZaehlkennung] = useState<string | null>(null)
+  const [zaehlung, setZaehlung] = useState<Record<number, string>>({})
+  const [rest, setRest] = useState('')
+  const [restFehler, setRestFehler] = useState<string | null>(null)
+  const [gegenzeichnerId, setGegenzeichnerId] = useState('')
+  const [zaehlFehler, setZaehlFehler] = useState<string | null>(null)
+  const [frageAbschluss, setFrageAbschluss] = useState(false)
+  const [schliesst, setSchliesst] = useState(false)
+  const [ergebnis, setErgebnis] = useState<Abschlussergebnis | null>(null)
+
+  const beschaeftigt = eroeffnet || bucht || schliesst
   const arbeitet = beschaeftigt || periode.laedtNach || bargeld.laedtNach
+
+  const zeilen: (Zaehlzeile & { lesbar: boolean })[] = STUECKELUNGEN.map((stueckelung) => {
+    const anzahl = leseAnzahl(zaehlung[stueckelung] ?? '')
+    return { stueckelungCent: stueckelung, anzahl: anzahl ?? 0, lesbar: anzahl !== null }
+  })
+  const alleLesbar = zeilen.every((zeile) => zeile.lesbar)
+  // Der IST darf mitlaufen — er ist das Gezaehlte, nicht das Erwartete.
+  const istCent = istSumme(zeilen)
+  const gezaehlte = nurGezaehlte(zeilen).map((zeile) => ({
+    stueckelungCent: zeile.stueckelungCent,
+    anzahl: zeile.anzahl,
+  }))
+  const restCent = rest.trim() === '' ? 0 : parseEuroZuCent(rest)
 
   const hatPeriode = periode.phase === 'bereit' && periode.daten.hatVorgaenger
 
@@ -157,6 +212,67 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       setEroeffnungFehler(zuAppError(fehler).message)
     } finally {
       setEroeffnet(false)
+    }
+  }
+
+  function oeffneZaehlung() {
+    if (arbeitet) return
+    setZaehlFehler(null)
+    setRestFehler(null)
+    setErgebnis(null)
+    setZaehlung({})
+    setRest('')
+    setGegenzeichnerId('')
+    // Die Kennung entsteht beim OEFFNEN und bleibt ueber jeden
+    // Wiederholungsversuch dieselbe: Genau daran haengt die Idempotenz (N-04).
+    setZaehlkennung(neueKennung())
+  }
+
+  function fragenVorAbschluss() {
+    if (!alleLesbar) {
+      setZaehlFehler(ZAEHLUNG_UNLESBAR)
+      return
+    }
+    if (gezaehlte.length === 0) {
+      // SK081 weist ein leeres Protokoll ohnehin ab; hier steht nur der
+      // kuerzere Weg zum selben Satz.
+      setZaehlFehler(ZAEHLUNG_LEER)
+      return
+    }
+    if (restCent === null) {
+      setRestFehler('Bitte einen Betrag eintragen, zum Beispiel 40,00.')
+      return
+    }
+    setZaehlFehler(null)
+    setFrageAbschluss(true)
+  }
+
+  async function abschliessen() {
+    if (zaehlkennung === null || restCent === null) return
+
+    setZaehlFehler(null)
+    setSchliesst(true)
+    try {
+      const antwort = await bucheAbschluss(
+        client,
+        zaehlkennung,
+        gezaehlte,
+        restCent,
+        gegenzeichnerId === '' ? null : gegenzeichnerId,
+      )
+      setErgebnis(antwort)
+      setFrageAbschluss(false)
+      setZaehlkennung(null)
+      // Nach dem Abschluss beginnt die Periode neu: Kopf, Bargeldliste und
+      // Verlauf saegen sonst alle drei etwas Falsches.
+      periode.neuLaden()
+      bargeld.neuLaden()
+      verlauf.neuLaden()
+    } catch (fehler) {
+      setFrageAbschluss(false)
+      setZaehlFehler(zuAppError(fehler).message)
+    } finally {
+      setSchliesst(false)
     }
   }
 
@@ -315,6 +431,232 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           )}
         </section>
       )}
+
+      {ergebnis !== null && (
+        <section
+          aria-labelledby="ergebnis-titel"
+          className="flex flex-col gap-2 rounded-kachel border border-rand p-4"
+        >
+          <h2 id="ergebnis-titel" className="text-lg font-semibold">
+            Der Abschluss ist gebucht
+          </h2>
+          {ergebnis.bereitsGebucht && (
+            <Hinweis titel="Schon vorhanden">
+              <p>
+                Dieser Abschluss war bereits gebucht. Der erste Versuch ist angekommen; die Zahlen
+                unten sind die gespeicherten.
+              </p>
+            </Hinweis>
+          )}
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+            <dt>Sollbestand</dt>
+            <dd className="text-right">
+              <Betrag cent={ergebnis.sollCent} />
+            </dd>
+            <dt>Gezählt</dt>
+            <dd className="text-right">
+              <Betrag cent={ergebnis.istCent} />
+            </dd>
+            {/* Farblich abgesetzt: Die Differenz ist die Zahl, wegen der
+                ueberhaupt gezaehlt wurde. */}
+            <dt className="font-semibold">Differenz</dt>
+            <dd
+              className={`text-right font-semibold ${
+                ergebnis.differenzCent === 0 ? '' : 'text-gefahr'
+              }`}
+            >
+              <Betrag cent={ergebnis.differenzCent} />
+            </dd>
+            <dt>Übergabe an den Tresor</dt>
+            <dd className="text-right">
+              <Betrag cent={ergebnis.uebergabeCent} />
+            </dd>
+          </dl>
+        </section>
+      )}
+
+      {hatPeriode && zaehlkennung === null && (
+        <div>
+          {/* Zwei bewusste Schritte: erst das Formular oeffnen, dann die
+              Rueckfrage bestaetigen. Wer die Seite fuer ein Trinkgeld
+              oeffnet, soll den Abend nicht versehentlich beenden. */}
+          <Knopf betonung="haupt" className="min-h-touch-kasse" onClick={oeffneZaehlung}>
+            Kasse abschließen
+          </Knopf>
+        </div>
+      )}
+
+      {hatPeriode && zaehlkennung !== null && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">Geld zählen</h2>
+
+          {zaehlFehler !== null && (
+            <Hinweis art="fehler" titel="Der Abschluss wurde nicht gebucht">
+              <p>{zaehlFehler}</p>
+            </Hinweis>
+          )}
+
+          <ul className="flex flex-col">
+            {zeilen.map((zeile) => (
+              <li
+                key={zeile.stueckelungCent}
+                className="flex items-center justify-between gap-3 border-b border-rand py-1"
+              >
+                {/* Beschriftung je Zeile, sonst hat ein Screenreader fuenfzehn
+                    namenlose Zahlenfelder. Der Betrag steht ueber <Betrag> und
+                    nicht ueber formatCent — das Haus hat genau eine Bruecke
+                    zur Waehrungsformatierung. */}
+                <label className="flex flex-1 items-center justify-between gap-3">
+                  <Betrag cent={zeile.stueckelungCent} />
+                  <input
+                    // EIN TEXTFELD mit Ziffern-Tastatur: Ein Zahlenfeld machte
+                    // aus einer Zwischeneingabe wie "2." als WERT die leere
+                    // Zeichenkette, waehrend im Feld weiter "2." stuende.
+                    type="text"
+                    inputMode="numeric"
+                    // Fuenfzehn gleichartige Felder untereinander: ohne dies
+                    // schluege ein Browser Mengen aus frueheren Zaehlungen vor.
+                    autoComplete="off"
+                    aria-invalid={!zeile.lesbar}
+                    disabled={schliesst}
+                    className={`min-h-touch-kasse w-24 rounded-kachel border bg-flaeche px-3 text-right ${
+                      zeile.lesbar ? 'border-rand' : 'border-gefahr'
+                    }`}
+                    value={zaehlung[zeile.stueckelungCent] ?? ''}
+                    onChange={(e) =>
+                      setZaehlung({ ...zaehlung, [zeile.stueckelungCent]: e.target.value })
+                    }
+                  />
+                </label>
+                <span className="w-28 text-right text-text-schwach">
+                  <Betrag cent={zeile.stueckelungCent * zeile.anzahl} />
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex items-center justify-between gap-3 border-b border-rand py-2 text-lg font-semibold">
+            <span>Gezählt insgesamt</span>
+            <Betrag cent={istCent} />
+          </div>
+
+          <Geldfeld
+            beschriftung="Wechselgeld, das im Kasten bleibt"
+            wert={rest}
+            fehler={restFehler}
+            disabled={schliesst}
+            onWert={setRest}
+            onFehler={setRestFehler}
+          />
+
+          {zeichner.phase === 'fehler' && (
+            <Hinweis
+              art="warnung"
+              titel="Die Auswahl für die Gegenzeichnung fehlt"
+              aktionen={<Knopf onClick={zeichner.neuLaden}>Erneut versuchen</Knopf>}
+            >
+              <p>
+                {zeichner.fehler.message} Ohne sie lässt sich der Abschluss buchen, aber nicht
+                gegenzeichnen.
+              </p>
+            </Hinweis>
+          )}
+
+          {zeichner.phase === 'bereit' && zeichner.daten.length === 0 && (
+            <p className="text-text-schwach">
+              Es ist niemand sonst angemeldet, der gegenzeichnen könnte. Der Abschluss geht auch
+              ohne — die Gegenzeichnung ist freiwillig.
+            </p>
+          )}
+
+          {zeichner.phase === 'bereit' && zeichner.daten.length > 0 && (
+            <label className="flex flex-col gap-1">
+              <span>Gegenzeichnung (freiwillig)</span>
+              <select
+                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+                disabled={schliesst}
+                value={gegenzeichnerId}
+                onChange={(e) => setGegenzeichnerId(e.target.value)}
+              >
+                <option value="">niemand</option>
+                {zeichner.daten.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.anzeigename}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Knopf
+              betonung="haupt"
+              className="min-h-touch-kasse"
+              disabled={schliesst}
+              onClick={fragenVorAbschluss}
+            >
+              Abschließen
+            </Knopf>
+            <Knopf
+              className="min-h-touch-kasse"
+              disabled={schliesst}
+              onClick={() => {
+                setZaehlkennung(null)
+                setZaehlFehler(null)
+              }}
+            >
+              Abbrechen
+            </Knopf>
+          </div>
+        </section>
+      )}
+
+      <Dialog
+        offen={frageAbschluss}
+        titel="Kasse wirklich abschließen?"
+        schliessbar={!schliesst}
+        onSchliessen={() => setFrageAbschluss(false)}
+      >
+        <div className="flex flex-col gap-4">
+          <p>
+            Ein gebuchter Abschluss lässt sich nicht mehr ändern. Danach beginnt ein neuer
+            Zeitraum.
+          </p>
+          {/* NUR das Gezaehlte und das Restwechselgeld. Der Uebergabebetrag
+              steht hier NICHT: uebergabe_cent = ist_cent − wechselgeld_rest_cent
+              ist eine Bedingung der Datenbank (F-51), und eine zweite Rechnung
+              an dieser Stelle wuerde beim ersten Sonderfall driften. Der
+              Sollbestand erst recht nicht — ihn sieht der Zaehlende erst
+              danach. */}
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+            <dt>Gezählt</dt>
+            <dd className="text-right">
+              <Betrag cent={istCent} />
+            </dd>
+            <dt>Wechselgeld, das im Kasten bleibt</dt>
+            <dd className="text-right">
+              <Betrag cent={restCent} />
+            </dd>
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <Knopf
+              betonung="haupt"
+              className="min-h-touch-kasse"
+              disabled={schliesst}
+              onClick={() => void abschliessen()}
+            >
+              Ja, abschließen
+            </Knopf>
+            <Knopf
+              className="min-h-touch-kasse"
+              disabled={schliesst}
+              onClick={() => setFrageAbschluss(false)}
+            >
+              Abbrechen
+            </Knopf>
+          </div>
+        </div>
+      </Dialog>
 
       {/* Auffangkasten fuer den Fall, dass ein Browser das Dialog-Veto
           uebergangen hat und der Dialog trotz Fehler zu ist. */}
