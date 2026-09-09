@@ -211,3 +211,66 @@ describe('Dialog — eine Meldung je Schliessvorgang (R30)', () => {
     expect(onSchliessen).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('Dialog — das ueberholte close-Ereignis (Befund D2)', () => {
+  it('meldet NICHT, wenn das close-Ereignis den Dialog offen antrifft', () => {
+    // Der Fund der Handabnahme vom 09.09.2026: Unter `npm run dev` schloss
+    // sich der Stornodialog 1 ms nach dem Oeffnen von selbst.
+    //
+    // Der Mechanismus: React ruft in der Entwicklung Effekt -> Aufraeumen ->
+    // Effekt. Das Aufraeumen meldet den Hoerer ab und ruft close(); close()
+    // stellt sein Ereignis aber in eine Warteschlange ("queues an element
+    // task"), statt es sofort zu verschicken. Bis es feuert, hat der zweite
+    // Effektlauf showModal() gerufen UND den Hoerer wieder angemeldet — der
+    // faengt dann das Ereignis des ersten Laufs und meldet ein Schliessen,
+    // das laengst ueberholt ist.
+    //
+    // WAS DIESER FALL BELEGT UND WAS NICHT: Er belegt die REGEL — ein
+    // 'close' auf einem offenen Dialog wird verworfen. Er belegt NICHT den
+    // StrictMode-Ablauf selbst: Die Nachruestung in src/test/setupDom.ts
+    // verschickt 'close' SYNCHRON, die Verzoegerung des Browsers gibt es hier
+    // gar nicht, und der Doppellauf liefe in jsdom auch ohne Wache sauber
+    // durch. Der Beleg dafuer ist die Messung im Browser.
+    const onSchliessen = vi.fn()
+    const { container } = render(
+      <Dialog offen titel="Titel" onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    const dialogElement = container.querySelector('dialog')
+    // Die Nachruestung setzt beim showModal() das open-Attribut, jsdom
+    // spiegelt es auf die Eigenschaft `open`. Ohne diese Zusicherung pruefte
+    // der Fall unten nichts: Waere der Dialog schon zu, griffe die Wache aus
+    // dem falschen Grund.
+    expect(dialogElement?.open).toBe(true)
+
+    // ABSICHTLICH OHNE removeAttribute('open') — genau darin unterscheidet
+    // sich dieser Fall von den beiden darueber, die das ehrliche Schliessen
+    // eines Browsers nachstellen.
+    dialogElement?.dispatchEvent(new Event('close'))
+
+    expect(onSchliessen).not.toHaveBeenCalled()
+    expect(dialogElement?.open).toBe(true)
+  })
+
+  it('meldet weiterhin, sobald das Ereignis einen geschlossenen Dialog antrifft', () => {
+    // Die Gegenkontrolle zur Wache: Sie darf nur das ueberholte Ereignis
+    // schlucken. Ein Browser, der den Dialog wirklich geschlossen hat, nimmt
+    // das open-Attribut VOR dem Ereignis weg — dieser Weg muss offen
+    // bleiben, sonst waere die Maske nach einem erzwungenen Schliessen
+    // unsichtbar und `offen` stuende weiter auf true.
+    const onSchliessen = vi.fn()
+    const { container } = render(
+      <Dialog offen titel="Titel" onSchliessen={onSchliessen}>
+        <p>Inhalt des Dialogs</p>
+      </Dialog>,
+    )
+
+    const dialogElement = container.querySelector('dialog')
+    dialogElement?.removeAttribute('open')
+    dialogElement?.dispatchEvent(new Event('close'))
+
+    expect(onSchliessen).toHaveBeenCalledTimes(1)
+  })
+})

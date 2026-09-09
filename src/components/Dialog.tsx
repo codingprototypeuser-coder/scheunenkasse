@@ -35,6 +35,16 @@ import type { ReactNode } from 'react'
  * durch die REIHENFOLGE in der Aufraeumfunktion ausgeschlossen: Dort gehen
  * beide Hoerer ab, BEVOR close() laeuft.
  *
+ * Die Reihenfolge allein reicht aber NICHT, und das hat die Handabnahme vom
+ * 09.09.2026 gemessen (Befund D2): close() verschickt sein Ereignis nicht
+ * sofort, sondern stellt es in eine Warteschlange ("queues an element task").
+ * Im StrictMode laeuft dazwischen der zweite Effektlauf, meldet den Hoerer
+ * wieder an und ruft showModal() — und dieser NEUE Hoerer faengt das
+ * Ereignis des ersten Laufs. Gemessen: Der Stornodialog schloss sich unter
+ * `npm run dev` 1 ms nach dem Oeffnen selbst. Deshalb steht in
+ * `beiSchliessen` zusaetzlich eine Wache auf `element.open` — sie verwirft
+ * genau das ueberholte Ereignis und laesst jedes echte durch.
+ *
  * Fokus-Rueckgabe beim Schliessen (Ruling R14): `showModal()` merkt sich in
  * echten Browsern zwar selbst das zuvor fokussierte Element, aber dieser
  * eingebaute Mechanismus greift nur auf dem Escape-Pfad, auf dem der Browser
@@ -94,8 +104,13 @@ export function Dialog({
   useEffect(() => {
     if (!offen) return
 
-    const element = dialogRef.current
-    if (element === null) return
+    if (dialogRef.current === null) return
+    // Der Typ steht ausdruecklich am Namen statt bloss aus der Verengung zu
+    // folgen: Die Hoerer unten sind Funktionsdeklarationen und damit
+    // hochgezogen — auf die wendet TypeScript eine Verengung aus dem
+    // umgebenden Fluss nicht an, weil sie dem Wortlaut nach schon vor der
+    // Pruefung aufgerufen werden koennten.
+    const element: HTMLDialogElement = dialogRef.current
 
     // VOR showModal() festhalten: Das ist das Element, das den Dialog
     // ausgeloest hat, und genau dorthin soll der Fokus beim Schliessen
@@ -114,6 +129,11 @@ export function Dialog({
     // Grund schon offen ist, wenn dieser Effekt laeuft — ein zweiter
     // showModal()-Aufruf auf einem bereits offenen <dialog> wirft im echten
     // Browser eine InvalidStateError.
+    //
+    // Was sie NICHT abfaengt: das Ereignis, das close() beim Aufraeumen in
+    // die Warteschlange gelegt hat. Der DOM-Zustand ist hier sofort richtig,
+    // das Ereignis kommt erst spaeter — dafuer ist die Wache in
+    // `beiSchliessen` da.
     if (!element.open) {
       element.showModal()
     }
@@ -154,6 +174,17 @@ export function Dialog({
     }
 
     function beiSchliessen() {
+      // Ein 'close', das den Dialog OFFEN antrifft, ist ueberholt und wird
+      // verworfen (Befund D2 der Handabnahme vom 09.09.2026). close() feuert
+      // sein Ereignis asynchron; im StrictMode hat der zweite Effektlauf bis
+      // dahin schon wieder showModal() gerufen und diesen Hoerer neu
+      // angemeldet — er faengt dann das Ereignis des ERSTEN Laufs und meldete
+      // ein Schliessen, das laengst nicht mehr gilt. Siehe den Kopfkommentar.
+      //
+      // Ein Browser, der wirklich schliesst, nimmt das open-Attribut VOR dem
+      // Ereignis weg; der Weg darunter bleibt fuer ihn also offen.
+      if (element.open) return
+
       // Der Dialog ist zu, egal ob mit oder gegen das Veto. React muss dem
       // folgen, sonst zeigt `offen` etwas an, das es nicht mehr gibt.
       melde()
