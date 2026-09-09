@@ -361,13 +361,27 @@ Seite. Ist sie am Gerät angehoben, wandert der Haltepunkt über 852 px, und die
 Kasse bleibt einspaltig. Eine Probeseite mit den nötigen Zahlen liegt unter
 `/querprobe.html`.
 
-**Nicht repariert.** Die Bremse gilt: Am Tresen steht ein Tablet, und das
-liegt im Querformat weit über dem Haltepunkt — dort greift die zweispaltige
-Form. Ein Telefon im Querformat ist kein Tresengerät. Die Reparatur ist
-ausserdem keine Zeile, sondern eine Entwurfsfrage: Bei zu wenig Höhe muss die
-Kasse entweder ihre feste Aufteilung aufgeben und die Seite scrollen lassen,
-oder den Artikelbereich abschneiden — und Abschneiden nähme die Reiter weg.
-Gehört dem Nutzer.
+**Nicht repariert — vorgelegt und vertagt (09.09.2026).** Die Bremse gilt: Am
+Tresen steht ein Tablet, und das liegt im Querformat weit über dem Haltepunkt,
+dort greift die zweispaltige Form. Ein Telefon im Querformat ist kein
+Tresengerät.
+
+Die Reparatur ist ausserdem **keine Zeile, sondern eine Entwurfsfrage**. Die
+Rechnung, die sie erzwingt: Bei 693 × 290 bleiben unter Kopfzeile und
+Navigation **179 px**. Der Artikelbereich braucht als Untergrenze 148 px
+(Suchzeile 52 + Abstand 12 + Reiter 52 + Innenabstand 32), der Bon rund 92 px.
+**240 px auf 179 px** — keine Umverteilung löst das. Die Kasse muss dort
+entweder ihre feste Aufteilung aufgeben und die Seite scrollen lassen, oder
+den Artikelbereich abschneiden; Abschneiden nähme die Reiter weg.
+
+Der Weg, der sich aus der Messung ergibt, wäre: die `min-h-0` an den drei
+Stellen fallen lassen, die den Kästen das Schrumpfen unter ihren Inhalt
+erlauben (`Kasse.tsx:801`, `:802`, `:887`) — dann entsteht die Untergrenze aus
+dem Inhalt selbst und nicht aus einer geratenen Zahl — und `main` in
+`Shell.tsx:197` scrollen lassen, damit das Überzählige erreichbar bleibt statt
+zu überlappen. Das berührt die Kette, die Etappe 5 ausdrücklich für die
+Scrollflächen der Kasse gebaut hat, und gehört deshalb geprüft und nicht
+nebenbei gemacht.
 
 ### T3 — das „Aktiv"-Kästchen trägt Systemblau (offen, klein)
 
@@ -401,3 +415,12 @@ Frage — und keine des Querformats.
 3. **Android bleibt unbelegt.** Kein Gerät. Da `touch-manipulation` dieselbe
    CSS-Regel in beiden Browsern ist, gibt die iPhone-Runde eine begründete
    Vermutung — kein Ergebnis.
+4. **Zwei Entscheidungen aus der Telefonrunde** (Abschnitt 6): ob **T2**
+   (Querformat) eine eigene kleine Etappe wird, und ob **T3** (Systemblau am
+   Kästchen) nebenher mitläuft.
+5. **Die Abweichung bei `aria-pressed`** (Abschnitt 4) ist vom Nutzer noch
+   nicht bestätigt. Sie steht im Code und im Entwurfs-Nachtrag; ein Merge
+   sollte sie vorher gesehen haben.
+6. **Der Rest des Prüfzettels.** Fünf Bildschirmfotos sind ausgewertet; die
+   Punkte 17/18 (läuft das Artikel-Formular am Telefon wirklich über und
+   scrollt es dort?) sind damit noch nicht beantwortet.
