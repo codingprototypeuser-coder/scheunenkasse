@@ -315,7 +315,82 @@ dass `Math.random` dabei **nicht** angefasst wird. **In der Umgebung
 nachgemessen**, in der es krachte: 500 Kennungen auf der unsicheren Herkunft,
 alle gültig, alle verschieden.
 
-## 6. Was noch aussteht
+## 6. Der Fundzettel vom Telefon
+
+Fünf Bildschirmfotos vom 09.09.2026, iPhone gegen `http://192.168.178.43:4173`.
+Drei Befunde, ein Fehlalarm.
+
+### T2 — im Querformat überlappen sich Artikelbereich und Bon (offen)
+
+Am Bildschirm: Die Kategoriereiter („Bier · Alkoholfrei · Wein") stehen **über**
+dem Satz „Noch keine Position. Artikel antippen.", und das **Kachelraster fehlt
+ganz**. Die Kasse ist im Querformat nicht bedienbar.
+
+**Nachgestellt und vermessen** — Aufbau der Kasse mit den wörtlich aus der
+Quelle übernommenen Klassenketten, gegen das gebaute Stylesheet:
+
+| Sichtfeld | Layout | Höhe des Artikelbereichs | Inhalt braucht | Raster | Reiter über dem Bon |
+| --- | --- | --- | --- | --- | --- |
+| 393 × 760 (hochkant) | Spalte | 488 px | 488 px | 172 px | nein |
+| 852 × 338 (quer, ab `md`) | **Reihe** | 216 px | 216 px | 56 px | nein |
+| 760 × 338 (quer, unter `md`) | Spalte | **97 px** | **132 px** | **0 px** | **ja** |
+| 693 × 290 (quer, unter `md`) | Spalte | **76 px** | **132 px** | **0 px** | **ja** |
+
+**Die Ursache, Glied für Glied:**
+
+1. `Kasse.tsx:801` wechselt erst ab `md` auf zwei Spalten
+   (`md:flex-row`). Darunter stehen Artikelbereich und Bon **untereinander**.
+2. Der Artikelbereich (`Kasse.tsx:802`) trägt `min-h-0 flex-1` — er **darf**
+   unter seine Inhaltshöhe schrumpfen.
+3. Er trägt aber **kein** `overflow`. Gemessen: `overflow-y: visible`.
+4. Zwei seiner Kinder schrumpfen nicht mit: die Suchzeile und die
+   Kategoriereiter tragen `min-h-touch-kasse` (52 px) und kein `min-h-0`.
+   Zusammen mit den Abständen sind das **132 px, die nicht kleiner werden**.
+5. Im Querformat bleiben dem Bereich unter Kopfzeile, Navigation und dem auf
+   `max-h-[55%]` gedeckelten Bon nur 76 bis 97 px. Die Differenz läuft aus dem
+   Kasten heraus und **malt über den Bon**.
+
+Das Kachelraster (`Kacheln.tsx:251`) trägt dagegen `min-h-0 overflow-y-auto`
+und gibt korrekt nach — bis auf null. Es ist das einzige Kind, das nachgibt,
+und deshalb verschwindet es zuerst.
+
+**Was noch zu klären ist:** Warum das Gerät im Querformat **unter** dem
+Haltepunkt liegt. Tailwind schreibt `@media (width >= 48rem)`, und in einer
+Media Query zählt die **anfängliche** Wurzelschriftgrösse — nicht die der
+Seite. Ist sie am Gerät angehoben, wandert der Haltepunkt über 852 px, und die
+Kasse bleibt einspaltig. Eine Probeseite mit den nötigen Zahlen liegt unter
+`/querprobe.html`.
+
+**Nicht repariert.** Die Bremse gilt: Am Tresen steht ein Tablet, und das
+liegt im Querformat weit über dem Haltepunkt — dort greift die zweispaltige
+Form. Ein Telefon im Querformat ist kein Tresengerät. Die Reparatur ist
+ausserdem keine Zeile, sondern eine Entwurfsfrage: Bei zu wenig Höhe muss die
+Kasse entweder ihre feste Aufteilung aufgeben und die Seite scrollen lassen,
+oder den Artikelbereich abschneiden — und Abschneiden nähme die Reiter weg.
+Gehört dem Nutzer.
+
+### T3 — das „Aktiv"-Kästchen trägt Systemblau (offen, klein)
+
+`<input type="checkbox">` ohne `accent-color` an drei Stellen
+(`Lieferanten.tsx:425`, `Kategorien.tsx:563`, `Artikel.tsx:1187`). Auf dem
+iPhone erscheint es im kräftigen iOS-Blau — der einzige blaue Fleck in einer
+sonst warm gehaltenen Maske. Eine Klasse (`accent-primaer`) je Stelle würde es
+richten. Notiert, nicht repariert.
+
+### Kein Fund — die abgeschnittene Navigation
+
+Im Hochformat endet die Navigationsleiste mitten im Wort („… Kategorien Lie").
+Das ist **Absicht und dokumentiert**: `Shell.tsx:160` hält die sieben Punkte
+bewusst in **einer** seitlich schiebbaren Zeile, weil ein Umbruch auf zwei
+Zeilen 101 statt 53 px kostet — „und die fehlen der Kasse unten beim
+Antippen (gemessen am 08.09.2026)". `shrink-0` verhindert, dass die Punkte
+stattdessen zusammengequetscht werden.
+
+Beim Lesen der Begründung war der Befund erledigt, bevor er einer wurde. Ob die
+Zeile eine sichtbare Andeutung des Weiterscrollens braucht, ist eine eigene
+Frage — und keine des Querformats.
+
+## 7. Was noch aussteht
 
 1. **D2 im Entwicklungsserver.** Der Fund lebt ausschliesslich unter
    `npm run dev`; die Wache lässt sich nur dort im Browser belegen. Der Server
