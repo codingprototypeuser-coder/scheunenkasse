@@ -404,7 +404,40 @@ Beim Lesen der Begründung war der Befund erledigt, bevor er einer wurde. Ob die
 Zeile eine sichtbare Andeutung des Weiterscrollens braucht, ist eine eigene
 Frage — und keine des Querformats.
 
-## 7. Was noch aussteht
+## 7. Die Schlussmessung — und ein Befund im Messen selbst
+
+Gemessen auf `9961ca7`, nach der Telefonrunde.
+
+| Mass | Anfang (`fb5522b`) | Ende |
+| --- | --- | --- |
+| Vitest | 867 in 48 | **885 in 49**, alle grün |
+| pgTAP | 818 | **818, alle grün** |
+| typecheck | ohne Ausgabe | ohne Ausgabe, Rückgabewert 0 |
+| `lint \| grep -c '^src/'` | 0 | **0** |
+| `test:tools` | 29/0 | **29/0** |
+| `db:abgleich` | ohne Abweichung | **keine Abweichung**, 318 Objekte |
+
+**Befund B-02 — eine angehobene Rolle macht `npm run test:db` rot.**
+Für die Verwalterfälle am Telefon stand `anna.tresen` vorübergehend auf
+`verwalter`. Der pgTAP-Lauf in genau diesem Zustand: **778 Zusicherungen, 34
+gescheitert** — nicht 818 grün. Nach der Rücknahme auf `benutzer` sofort wieder
+**818, alle grün**.
+
+Die Zahl fällt dabei von 818 auf 778: Es scheitern nicht nur Zusicherungen, es
+laufen auch welche gar nicht erst. Die Suite setzt die Ausgangsrolle also
+voraus, statt sie sich selbst zu setzen.
+
+Das erklärt rückwirkend, warum die Sitzung vom 09.09. die Rücknahme
+ausdrücklich als geprüft vermerkt hat. **Wer die Rolle für eine Runde anhebt,
+nimmt sie vor der nächsten Messung zurück** — sonst meldet die Suite einen
+Defekt, den der Code nicht hat. (Ob die Fälle besser ihre eigene Rolle setzen
+sollten, ist eine eigene Frage und gehört nicht in diese Nachlese.)
+
+**Endstand der Testdaten in dev:** 23 Bons, davon 7 Gegenbons; **kein Profil
+ausserhalb der Rolle `benutzer`**; ein alter Testartikel (`zzz …`) aus einer
+früheren Runde. Die 818 Zusicherungen sind damit grün — die Daten stören nicht.
+
+## 8. Was noch aussteht
 
 1. **D2 im Entwicklungsserver.** Der Fund lebt ausschliesslich unter
    `npm run dev`; die Wache lässt sich nur dort im Browser belegen. Der Server
