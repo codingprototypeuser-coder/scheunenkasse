@@ -145,10 +145,34 @@ insert into tap (zeile) select is(
   (select id from profil where name = 'anna'),
   'die buchende Person kommt aus dem Profil, nicht aus dem Auftrag');
 
-insert into tap (zeile) select is(
-  (select gebucht_am from public.bargeld_bewegung
-    where id = 'dddddddd-dddd-4ddd-8ddd-000000000180'), now(),
+-- Das Fenster (now(), clock_timestamp()] und nicht "= now()": bargeld_buchen
+-- stempelt seit 20260910080000 mit clock_timestamp() unter der Sperre. Nur ein
+-- Zeitpunkt, der waehrend dieser Transaktion auf dem Server entstand, liegt
+-- darin — ein Client-Zeitstempel nicht.
+insert into tap (zeile) select ok(
+  (select gebucht_am > now() and gebucht_am <= clock_timestamp()
+     from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-000000000180'),
   'gebucht_am ist die Serverzeit');
+
+-- DIE ZUSICHERUNG, DIE DEN UNTERSCHIED WIRKLICH MISST (20260910080000).
+-- Diese drei Vorgaenge sind nacheinander in EINER Transaktion gebucht worden.
+-- Stempelte bargeld_buchen mit now(), truegen alle drei denselben Zeitpunkt und
+-- dieser Fall waere rot. Mit clock_timestamp() unter der Sperre wachsen sie
+-- echt — und genau darauf beruht die Zusicherung, dass kein Bargeldvorgang
+-- zwischen zwei Kassenperioden faellt: Wer auf die Sperre wartet, stempelt
+-- danach, nie davor.
+insert into tap (zeile) select ok(
+  (select gebucht_am from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-000000000180')
+  < (select gebucht_am from public.bargeld_bewegung
+      where id = 'dddddddd-dddd-4ddd-8ddd-000000000181')
+  and
+  (select gebucht_am from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-000000000181')
+  < (select gebucht_am from public.bargeld_bewegung
+      where id = 'dddddddd-dddd-4ddd-8ddd-000000000182'),
+  'gebucht_am waechst innerhalb einer Transaktion — es ist die Sperrzeit, nicht die Transaktionszeit');
 
 insert into tap (zeile) select ok(
   (select kommentar is null from public.bargeld_bewegung

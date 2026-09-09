@@ -117,6 +117,8 @@ Zu den beiden lange offenen Fragen (vormals Offene Punkte 1 und 2): **Benutzer d
        + Σ Einlagen + Σ Trinkgeld − Σ Entnahmen   (F-17)
   ```
 
+  *Ergänzung 1.2 — die Periodengrenze:* Damit diese Summe jeden Bargeldvorgang **genau einmal** enthält, reicht es nicht, dass die Grenze vom Server kommt. Bargeldvorgang, Kasseneröffnung und Abschluss nehmen dieselbe Sperre, und jeder von ihnen nimmt **seinen Zeitpunkt erst, nachdem er sie hat**. Sonst trüge ein Vorgang, der auf die Sperre wartet, eine Zeit von davor — er fiele in den soeben abgeschlossenen Zeitraum, wäre bei dessen Berechnung aber noch unsichtbar gewesen, und im nächsten läge er zu früh. Geld in keiner Periode; beide Abschlüsse einzeln plausibel. Der **Bon** ist die benannte Ausnahme: Sein `kassiert_am` ist Gerätezeit (F-56), fällt er in einen abgeschlossenen Zeitraum, wird er angenommen und als `nachträglich` gekennzeichnet (F-19).
+
   *Richtigstellung 1.2:* Bis 1.1 stand hier „abzüglich zurückgegebenen Geldes aus Stornos (F-14)". Das war doppeldeutig und lud zu einer Doppelzählung ein: Ein Gegenbon trägt seine Summe **bereits negativ**, ein zusätzlicher Abzug zöge dasselbe Geld zweimal ab. `bargeld_zurueck` entscheidet nicht, **ob** der Soll sinkt, sondern **ob er in dieser Periode sinkt**. Vier Fälle, jeweils Originalbon 10 €, Wechselgeld W:
 
   | Fall | Σ Bons | Korrektur | Soll | Ist | Differenz |

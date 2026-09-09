@@ -21,12 +21,16 @@
 -- wieder — mit abgeschaltetem Unveraenderlichkeitstrigger, in der eigenen
 -- Transaktion, die am Ende ohnehin zurueckgerollt wird.
 --
--- DIE PERIODE IST EINE MIKROSEKUNDE BREIT. kassenabschluss_buchen setzt
--- zeitraum_bis auf now(); die Bons der Periode muessen also in der
--- Vergangenheit liegen, und das Zukunftsfenster aus 191 traegt hier nicht. Statt
--- dessen liegt die Eroeffnung auf now() - 1 Mikrosekunde und jeder Bon der
--- Periode auf demselben Zeitpunkt. Ein echter Bon aus dev muesste auf genau
--- diese Mikrosekunde fallen, um mitzuzaehlen.
+-- DIE PERIODE IST EINE MIKROSEKUNDE BREIT — genauer: sie beginnt eine
+-- Mikrosekunde vor dem Transaktionsstart. kassenabschluss_buchen setzt
+-- zeitraum_bis seit 20260910080000 auf clock_timestamp() unter der Sperre, also
+-- auf einen Zeitpunkt WAEHREND dieser Datei; das Fenster ist damit
+-- [now() - 1 Mikrosekunde, jetzt). Die Bons der Periode muessen in der
+-- Vergangenheit liegen, und das Zukunftsfenster aus 191 traegt hier nicht.
+-- Statt dessen liegt die Eroeffnung auf now() - 1 Mikrosekunde und jeder Bon
+-- der Periode auf demselben Zeitpunkt. Ein echter Bon aus dev muesste zwischen
+-- diese Mikrosekunde und den Lauf dieser Datei fallen, um mitzuzaehlen — er
+-- muesste also waehrenddessen entstehen.
 --
 -- set constraints WIRD GEZIELT GESETZT UND NICHT "all": Die Bons dieser Datei
 -- haben keine Positionen, und ein "all" zoege den ebenfalls aufgeschobenen
@@ -389,9 +393,15 @@ insert into tap (zeile) select is(
   '77777777-7777-4777-8777-000000000192'::uuid,
   'die Gegenzeichnung im selben Zug traegt die zweite Person ein (F-52)');
 
+-- Gegen zeitraum_bis und nicht gegen now(): Seit 20260910080000 entstehen
+-- beide aus demselben clock_timestamp() unter der Sperre. Die Gleichheit ist
+-- damit exakt UND sagt mehr als vorher — der Abschluss datiert sich nicht mehr
+-- vor das Ende seines eigenen Zeitraums.
 insert into tap (zeile) select is(
   (select gegengezeichnet_am from public.kassenabschluss
-    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'), now(),
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'),
+  (select zeitraum_bis from public.kassenabschluss
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'),
   'und den Zeitpunkt dazu — kassenabschluss_gegenzeichnung_vollstaendig verlangt beide gemeinsam');
 
 -- Aufraeumen, damit ein zweiter Abschluss moeglich wird.
@@ -476,9 +486,10 @@ insert into tap (zeile) select is(
     where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'), now() - interval '1 microsecond',
   'der Zeitraum beginnt an der Eroeffnung');
 
-insert into tap (zeile) select is(
-  (select zeitraum_bis from public.kassenabschluss
-    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'), now(),
+insert into tap (zeile) select ok(
+  (select zeitraum_bis > now() and zeitraum_bis <= clock_timestamp()
+     from public.kassenabschluss
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'),
   'und endet an der Serverzeit — ein waehlbares Ende waere ein Werkzeug, Umsatz herauszuhalten');
 
 insert into tap (zeile) select ok(

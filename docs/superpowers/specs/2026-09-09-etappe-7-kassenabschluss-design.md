@@ -178,6 +178,33 @@ Wettlauf. Dazu: `bargeld_buchen` und `kasseneroeffnung_buchen` nehmen dieselbe
 Sperre, alle Betraege bekommen eine Obergrenze in der Datenbank, und das
 Zaehlprotokoll eine Laengengrenze.
 
+**Fuenfter Nachtrag vom 09.09.2026 — der Satz eine Zeile hoeher war zur Haelfte
+falsch.** „`bargeld_buchen` und `kasseneroeffnung_buchen` nehmen dieselbe
+Sperre" behob den Befund nicht. Eine Sperre ordnet die SCHREIBER, aber nicht
+ihre ZEITSTEMPEL: `now()` ist die Transaktionsstartzeit und steht fest, bevor
+die Funktion ihre erste Zeile ausfuehrt — also lange bevor sie die Sperre
+ueberhaupt versucht. Wer wartet, stempelt danach mit einer Zeit von vorher.
+
+Der Verlustfall bleibt damit offen: Eine Entnahme, die 40 Millisekunden vor
+einem Abschluss beginnt und die Sperre nach ihm bekommt, traegt einen Zeitpunkt
+INNERHALB des soeben abgeschlossenen Zeitraums, war beim Rechnen des Solls aber
+noch unsichtbar. Im naechsten Abschluss kommt sie ebenfalls nicht vor, denn
+dessen Periode beginnt spaeter. Geld in keiner Periode — und beide Abschluesse
+sind einzeln plausibel.
+
+Behoben in `20260910080000_abschluss_sperrzeit.sql`: Alle drei Funktionen
+nehmen ihren Zeitpunkt mit `clock_timestamp()` ERST HINTER DER SPERRE, der
+Abschluss auch sein `zeitraum_bis`. Damit gilt eine Zusicherung, die sich
+aussprechen laesst: Jeder Zeitpunkt entsteht unter der Sperre, also liegt er
+entweder vor `zeitraum_bis` — dann ist die Zeile committet und fuer den Soll
+sichtbar — oder danach, dann faellt sie in die naechste Periode. Einen dritten
+Fall gibt es nicht.
+
+Nachgemessen: ueber ein `pg_sleep(0.25)` bleibt `now()` stehen, waehrend
+`clock_timestamp()` um die Viertelsekunde weiterlaeuft. Der **Bon** ist die
+benannte Ausnahme und braucht keine: Sein `kassiert_am` ist Geraetezeit, und
+`kassieren` kennzeichnet ihn als `nachtraeglich`, statt ihn zu verlieren (F-19).
+
 Sechs Funktionen. Alle `security definer` mit `set search_path = ''` und
 vollqualifizierten Objektnamen, alle einzeln
 `revoke all ... from public, anon` und dann gezielt

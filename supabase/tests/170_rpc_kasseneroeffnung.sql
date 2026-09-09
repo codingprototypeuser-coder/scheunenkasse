@@ -5,12 +5,13 @@
 -- diese Datei irgendwann schlagartig scheitern. Siehe README.md,
 -- "Zeitangaben in Testdaten".
 --
--- eroeffnet_am WIRD GEGEN now() GEPRUEFT UND NICHT NUR AUF "nicht leer".
--- now() ist die Transaktionszeit und innerhalb dieser Datei konstant; die
--- Funktion laeuft in derselben Transaktion. Die Gleichheit ist damit exakt und
--- sagt genau das, was sie sagen soll: Der Zeitpunkt kommt vom Server. Ein
--- Parameter vom Client gaebe es hier gar nicht, und genau das haelt der Fall
--- fest — er wuerde rot, sobald jemand einen einfuehrt.
+-- eroeffnet_am WIRD GEGEN DAS FENSTER (now(), clock_timestamp()] GEPRUEFT UND
+-- NICHT NUR AUF "nicht leer". Seit 20260910080000 stempelt die Funktion mit
+-- clock_timestamp() UNTER DER SPERRE; ein exaktes "= now()" waere seither rot.
+-- Das Fenster beginnt am Transaktionsstart und endet in diesem Augenblick —
+-- nur ein Zeitpunkt, der WAEHREND dieser Transaktion auf dem Server entstanden
+-- ist, liegt darin. Ein Parameter vom Client gaebe es hier gar nicht, und genau
+-- das haelt der Fall fest — er wuerde rot, sobald jemand einen einfuehrt.
 --
 -- DIE WARNUNG WIRD NUR IN IHREM POSITIVEN FALL ZUGESICHERT. "keine Warnung"
 -- haengt am Zustand von dev: kasseneroeffnung traegt den
@@ -134,9 +135,10 @@ insert into tap (zeile) select is(
     where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000170'), 1::bigint,
   'und legt keine zweite Zeile an');
 
-insert into tap (zeile) select is(
-  (select eroeffnet_am from public.kasseneroeffnung
-    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000170'), now(),
+insert into tap (zeile) select ok(
+  (select eroeffnet_am > now() and eroeffnet_am <= clock_timestamp()
+     from public.kasseneroeffnung
+    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000170'),
   'eroeffnet_am ist die Serverzeit — ein Client-Zeitstempel waere ein Hebel auf den Periodenbeginn');
 
 insert into tap (zeile) select is(
