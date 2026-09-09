@@ -35,9 +35,9 @@ Eigenschaft des Testfalls, nicht der Maske.
 die Nachlese ist eine bounded-Aufgabe. Er ist hier festgehalten, damit ihn der
 nächste Volllauf nicht für neu hält.
 
-## 2. Die drei Änderungen
+## 2. Die Änderungen
 
-Drei Commits, jeder mit Test zuerst.
+Sieben Commits, jeder mit Test zuerst.
 
 | | Commit | Datei | Fälle |
 | --- | --- | --- | --- |
@@ -47,8 +47,9 @@ Drei Commits, jeder mit Test zuerst.
 | Review | `e6a9139` | `src/pages/Login.tsx` | +2 |
 | T1 | `cf479c8` | `src/lib/kennung.ts` (neu) und 4 Aufrufstellen | +8 |
 | T3 | `7f74d67` | drei Verwaltungsformulare | +3 |
+| Review 2 | `14f51a1` | `src/lib/kennung.test.ts` | +1 |
 
-Vitest danach: **888 in 49** (von 867), alle grün. typecheck ohne Ausgabe,
+Vitest danach: **889 in 49** (von 867), alle grün. typecheck ohne Ausgabe,
 lint-Zähler 0, `css:touchziele` in Ordnung, pgTAP unberührt 818.
 
 T1 stammt nicht aus dem Auftrag, sondern aus der Telefonrunde selbst — siehe
@@ -412,11 +413,13 @@ Frage — und keine des Querformats.
 
 ## 7. Die Schlussmessung — und ein Befund im Messen selbst
 
-Gemessen auf `9961ca7`, nach der Telefonrunde.
+Alle sechs Masse auf **einem** Stand gemessen: `14f51a1`, dem Stand, der
+zusammengeführt wird. (Eine frühere Fassung dieser Tabelle mischte zwei
+Messpunkte — vom Review vor dem Merge gefunden und hier ausgeräumt.)
 
-| Mass | Anfang (`fb5522b`) | Ende |
+| Mass | Anfang (`fb5522b`) | Ende (`14f51a1`) |
 | --- | --- | --- |
-| Vitest | 867 in 48 | **888 in 49**, alle grün |
+| Vitest | 867 in 48 | **889 in 49**, alle grün |
 | pgTAP | 818 | **818, alle grün** |
 | typecheck | ohne Ausgabe | ohne Ausgabe, Rückgabewert 0 |
 | `lint \| grep -c '^src/'` | 0 | **0** |
