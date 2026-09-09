@@ -1452,7 +1452,7 @@ alle vier Masken. Derselbe Eigentümer wie D2.
 
 **D4 — Die Anmeldemaske hat keinen Sichtbar-Schalter fürs Passwort.**
 Vom Nutzer gemeldet, nachdem eine Anmeldung fehlschlug und er nicht prüfen konnte, was er
-getippt hatte. `src/pages/Anmelden.tsx` aus Etappe 2. Kein Defekt und nicht Etappe 6 — aber
+getippt hatte. `src/pages/Login.tsx` aus Etappe 2. Kein Defekt und nicht Etappe 6 — aber
 die Ursache eines echten Fehlversuchs am Gerät, und am Tresen tippt jemand auf einem Tablet.
 Gehört hierher, weil es sonst niemandem gehört.
 
@@ -1495,7 +1495,7 @@ sähe identisch aus. Der geparkte Befund aus Aufgabe 8 bleibt geparkt, die Empfe
    nicht betroffen.
 7. **Die Position des modalen Dialogs** (D3) — offen, derselbe Eigentümer wie Punkt 6, und
    nach der neuen Messung nicht auf schmale Bildschirme beschränkt.
-8. **Der Sichtbar-Schalter in der Anmeldemaske** (D4) — offen, `src/pages/Anmelden.tsx` aus
+8. **Der Sichtbar-Schalter in der Anmeldemaske** (D4) — offen, `src/pages/Login.tsx` aus
    Etappe 2.
 
 *(Die Punkte 6 bis 8 sind am 09.09.2026 angehängt, wieder ohne Einschub — die
