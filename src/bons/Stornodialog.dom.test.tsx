@@ -67,13 +67,33 @@ function baue(ueberschreibungen: Partial<ComponentProps<typeof Stornodialog>> = 
   const props: ComponentProps<typeof Stornodialog> = {
     vorgang: VORGANG,
     versuch: { status: 'ruht' },
+    // Vorgabe `false`: Der Regelfall ist der Lauf, der von Ja/Nein kam. UI-Fall
+    // 26 misst darauf, dass die beiden Knoepfe waehrend `laeuft` stehen
+    // bleiben — und faengt damit ab, dass der Wiederholungsknopf sie
+    // BEDINGUNGSLOS ersetzt.
+    wiederholtImDialog: false,
     beiBestaetigen,
     beiErneutSenden,
     beiSchliessen,
     ...ueberschreibungen,
   }
   const ergebnis = render(<Stornodialog {...props} />)
-  return { ...ergebnis, beiBestaetigen, beiErneutSenden, beiSchliessen }
+  return {
+    ...ergebnis,
+    beiBestaetigen,
+    beiErneutSenden,
+    beiSchliessen,
+    /**
+     * Denselben Baum mit anderen Props weiterdrehen.
+     *
+     * Ein zweites render() gaebe FRISCHE Knoepfe, und der Fokusfall waere
+     * auch ohne den Fix gruen — dieselbe Begruendung wie in
+     * Shell.dom.test.tsx:76-78.
+     */
+    neuRendern: (weitere: Partial<ComponentProps<typeof Stornodialog>>) => {
+      ergebnis.rerender(<Stornodialog {...props} {...weitere} />)
+    },
+  }
 }
 
 describe('Stornodialog', () => {
@@ -245,6 +265,30 @@ describe('Stornodialog', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Storno erneut senden' }))
     expect(beiErneutSenden).toHaveBeenCalled()
+  })
+
+  it('hält „Storno erneut senden" während der Wiederholung im Baum (Endabnahme F8, R154)', () => {
+    // Der Ternär tauschte die Bedienelemente aus, sobald der Versuch von
+    // `ohneAntwort` nach `laeuft` sprang: Der eben getippte Knopf wurde
+    // ausgehängt, die Ja/Nein-Reihe trat an seine Stelle, und der Fokus fiel.
+    // Gegen genau das hat das Haus schon einmal entschieden — Ruling R154,
+    // umgesetzt in src/kasse/Bezahlen.tsx:204-207.
+    const { neuRendern } = baue({
+      versuch: { status: 'ohneAntwort', bargeldZurueck: true, satz: 'ungenutzt' },
+    })
+    const erneut = screen.getByRole('button', { name: 'Storno erneut senden' })
+    // fireEvent.click bewegt den Fokus in jsdom nicht; gesetzt wird er hier
+    // so, wie ein Browser ihn nach dem Tipp setzt.
+    erneut.focus()
+
+    neuRendern({ versuch: { status: 'laeuft', bargeldZurueck: true }, wiederholtImDialog: true })
+
+    // DASSELBE Element und nicht bloss eines mit demselben Namen — nur so
+    // misst der Fall das Montiertbleiben und nicht die Beschriftung.
+    expect(screen.getByRole('button', { name: 'Storno erneut senden' })).toBe(erneut)
+    expect(document.activeElement).toBe(erneut)
+    // Und er meldet seinen eigenen Lauf, wie jeder Knopf dieser Etappe.
+    expect(erneut.getAttribute('aria-busy')).toBe('true')
   })
 
   it('zeigt in abgelehnt den Kasten „Storno abgelehnt" mit dem Serversatz unverändert', () => {

@@ -902,6 +902,33 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     expect(zweiterAuftrag?.bargeldZurueck).toBe(true)
   })
 
+  it('nimmt der Wiederholung nicht den Knopf unter dem Finger (Endabnahme F8, R154)', async () => {
+    // DER SEITENANTEIL von R154: Der Dialog kann von sich aus nicht wissen,
+    // ob der laufende Versuch von SEINEM Wiederholungsknopf kam — die Seite
+    // sagt es ihm. Ohne diesen Fall bliebe ein fest verdrahtetes
+    // `wiederholtImDialog={false}` unbemerkt, und der Fall im Dialog waere
+    // eine Zusage ueber eine Prop, die niemand setzt.
+    const zusagen = stornoAufAbruf()
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    await act(async () => {
+      zusagen[0]?.scheitere(zeitgrenzenfehler())
+    })
+    const erneut = dialogKnopf('Storno erneut senden')
+    // fireEvent.click bewegt den Fokus in jsdom nicht; gesetzt wird er hier
+    // so, wie ein Browser ihn nach dem Tipp setzt.
+    erneut.focus()
+
+    fireEvent.click(erneut)
+
+    expect(storniereBon).toHaveBeenCalledTimes(2)
+    // DASSELBE Element, mitten im zweiten Lauf: Der Knopf bleibt montiert,
+    // statt gegen die Ja/Nein-Reihe getauscht zu werden.
+    expect(dialogKnopf('Storno erneut senden')).toBe(erneut)
+    expect(document.activeElement).toBe(erneut)
+  })
+
   it('behandelt SK017 wie die Zeitgrenze und nicht wie eine Ablehnung', async () => {
     vi.mocked(storniereBon).mockRejectedValue(skFehler('SK017', SK017_SATZ))
     await baueMitStorno()
@@ -1111,6 +1138,61 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+  })
+
+  it('bietet im Kasten „Storno unterbrochen" den Knopf „Liste neu laden" an (Endabnahme F10)', async () => {
+    // Der Satz im Kasten BITTET um eine Handlung („Bitte die Liste neu laden
+    // — die Zeile sagt, ob er angekommen ist"), und der Kasten bot sie nicht
+    // an. Auf diesem Weg ist nichts nachgeladen worden: Der Storno kann
+    // gebucht sein oder nicht, die einzige Auskunft ist die Liste, und der
+    // einzige Weg dorthin waere „Suchen" mit leerem Feld — was niemand erraet
+    // — oder ein Neuladen des Browsers. `Hinweis` hat fuer genau das ein
+    // eigenes Feld (`aktionen`).
+    stornoAufAbruf()
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+    fireEvent.click(jaKnopf())
+    const offen = dialog() as HTMLDialogElement
+    act(() => {
+      offen.close()
+    })
+    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(ladeBonseite).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(within(alarm()).getByRole('button', { name: 'Liste neu laden' }))
+
+    // Er laedt wirklich nach — der Knopf ist nicht bloss da.
+    await waitFor(() => {
+      expect(ladeBonseite).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('bietet den Knopf auch im Kasten „Weitere Bons konnten nicht geladen werden" an (Endabnahme F10)', async () => {
+    // Dieselbe Lage: Der Nachladeweg laeuft ausserhalb von useAsync, und ohne
+    // Knopf bliebe die Liste kuerzer, als sie sein muesste.
+    vi.mocked(ladeBonseite).mockImplementation((_client, nummer) =>
+      nummer === 0 ? Promise.resolve(SEITE_0) : Promise.reject(netzfehler()),
+    )
+    await baueMitListe()
+    fireEvent.click(knopf('Weitere laden'))
+    await screen.findByText('Weitere Bons konnten nicht geladen werden')
+
+    expect(within(alarm()).getByRole('button', { name: 'Liste neu laden' })).toBeDefined()
+  })
+
+  it('bietet im Kasten „Der Storno kam zu spät" KEINEN Knopf an (Endabnahme F10)', async () => {
+    // DIE UNTERSCHEIDENDE ZUSICHERUNG. Ohne sie bliebe ein `aktionen` an
+    // ALLEN drei Arten gruen — und auf Weg 3 waere der Knopf kein
+    // unschaedliches Mehr, sondern ein zweiter Knopf fuer eine Ladung, die
+    // schon laeuft: verarbeiteFehler ruft bei SK018 selbst neuLaden().
+    vi.mocked(storniereBon).mockRejectedValue(skFehler('SK018', SK018_SATZ))
+    await baueMitStorno()
+    fireEvent.click(stornoKnopf(47))
+
+    fireEvent.click(jaKnopf())
+
+    await screen.findByText('Der Storno kam zu spät')
+    expect(within(alarm()).queryByRole('button')).toBeNull()
   })
 
   it('laesst die Seitenmeldung fallen, sobald ein neuer Vorgang beginnt', async () => {

@@ -93,6 +93,12 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   // genau ein `daten` und ersetzt es bei jedem Durchlauf.
   const [angehaengt, setAngehaengt] = useState<Bonseite[]>([])
   const [haengtAn, setHaengtAn] = useState(false)
+  // Woher der laufende Versuch kam (Ruling R154, Vorbild Kasse.tsx:126). Der
+  // Dialog haelt seinen Wiederholungsknopf, solange er der geklickte ist —
+  // sonst haengt er den eben getippten Knopf aus, und der Fokus faellt. Anders
+  // als in der Kasse genuegt ein Wahrheitswert: Es gibt genau EINE Stelle, an
+  // der wiederholt wird.
+  const [wiederholtImDialog, setWiederholtImDialog] = useState(false)
 
   // DIESE VIER DEKLARATIONEN STEHEN HIER UND NICHT IN AUFGABE 8 ODER 9, obwohl
   // erst die sie brauchen: Der Code dieser Aufgabe RUFT setSeitenmeldung
@@ -394,6 +400,10 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
     // `laeuft` faengt den zweiten Tipp ein zweites Mal ab — der Ja-Knopf des
     // Dialogs tut es schon selbst (Stornodialog.tsx:96-99).
     if (vorgang === null || versuch.status === 'laeuft') return
+    // Dieser Lauf kommt von Ja/Nein und nicht vom Wiederholungsknopf. Gesetzt
+    // wird an den Startstellen und sonst nirgends: Jeder Lauf beginnt in einer
+    // der beiden, und mit dem Vorgang faellt ohnehin der ganze Dialog.
+    setWiederholtImDialog(false)
     schicke(bargeldZurueck, vorgang)
   }
 
@@ -404,6 +414,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   // waere das Feld gar nicht lesbar.
   function beiErneutSenden() {
     if (vorgang === null || versuch.status !== 'ohneAntwort') return
+    setWiederholtImDialog(true)
     // DIESELBE KENNUNG: `vorgang.gegenbonId` steht seit `oeffne` fest und wird
     // hier NICHT neu gezogen. Daran haengt die Doppelbuchungssperre der
     // Datenbank.
@@ -453,7 +464,32 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
     )
   } else if (seitenmeldung !== null) {
     alertInhalt = (
-      <Hinweis art="fehler" dringend={false} titel={SEITENMELDUNG_TITEL[seitenmeldung.art]}>
+      <Hinweis
+        art="fehler"
+        dringend={false}
+        titel={SEITENMELDUNG_TITEL[seitenmeldung.art]}
+        // DER KNOPF ZUR HANDLUNG, um die der Satz bittet (Endabnahme F10).
+        // `abgebrochen` sagt „Bitte die Liste neu laden" — und auf diesem Weg
+        // ist NICHTS nachgeladen worden: Der Storno kann gebucht sein oder
+        // nicht, die einzige Auskunft ist die Liste, und ohne Knopf fuehrt
+        // dorthin nur „Suchen" mit leerem Feld oder das Neuladen des Browsers.
+        // `nachladefehler` steht ebenso ausserhalb von useAsync.
+        //
+        // `ueberholt` BEKOMMT KEINEN: verarbeiteFehler ruft dort selbst
+        // neuLaden() (Ruling R216). Ein Knopf waere hier kein unschaedliches
+        // Mehr, sondern ein zweiter Knopf fuer eine Ladung, die schon laeuft.
+        aktionen={
+          seitenmeldung.art === 'ueberholt' ? undefined : (
+            <Knopf
+              onClick={() => {
+                zustand.neuLaden()
+              }}
+            >
+              {NEU_LADEN}
+            </Knopf>
+          )
+        }
+      >
         <p>{seitenmeldung.satz}</p>
       </Hinweis>
     )
@@ -558,6 +594,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
       <Stornodialog
         vorgang={vorgang}
         versuch={versuch}
+        wiederholtImDialog={wiederholtImDialog}
         beiBestaetigen={beiBestaetigen}
         beiErneutSenden={beiErneutSenden}
         beiSchliessen={schliesse}

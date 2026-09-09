@@ -36,12 +36,21 @@ import { artikelZelle } from './zeilenzustand'
 export function Stornodialog({
   vorgang,
   versuch,
+  wiederholtImDialog,
   beiBestaetigen,
   beiErneutSenden,
   beiSchliessen,
 }: {
   vorgang: Stornovorgang | null
   versuch: Stornoversuch
+  /**
+   * Ob der laufende Versuch von HIER angestossen wurde, also vom Knopf
+   * „Storno erneut senden". Die Seite setzt es (Ruling R154, Vorbild
+   * `src/kasse/Bezahlen.tsx:46-51`); der Dialog entscheidet daran nur, ob
+   * dieser Knopf waehrend `laeuft` stehen bleibt. Der Zustand des Versuchs
+   * bleibt unberuehrt — `Stornoversuch` traegt kein neues Feld.
+   */
+  wiederholtImDialog: boolean
   beiBestaetigen: (bargeldZurueck: boolean) => void
   beiErneutSenden: () => void
   beiSchliessen: () => void
@@ -84,7 +93,19 @@ export function Stornodialog({
           </Hinweis>
         )}
 
-        {versuch.status === 'ohneAntwort' ? (
+        {/* RULING R154: auch waehrend `laeuft`, wenn die Wiederholung von HIER
+            kam — sonst verschwindet der eben gedrueckte Knopf aus dem modalen
+            Dialog und der Fokus faellt. Dieselbe Form wie
+            src/kasse/Bezahlen.tsx:204-207.
+
+            WAS SIE NICHT DECKT (Endabnahme F8, zweite Haelfte): den Weg
+            hinein, `laeuft` → `ohneAntwort`. Dort verschwindet der eben
+            getippte Ja-Knopf, weil `ohneAntwort` kein Uebergang ist, sondern
+            der Ruhezustand dieses Zweiges — keine Bedingung ueber `versuch`
+            haelt ihn darueber hinaus. Bezahlen hatte diese Haelfte nie: Sein
+            „Buchen" steht unbedingt im Baum. Die Fokusfalle des Dialogs faengt
+            den Fall ab; siehe Bericht. */}
+        {versuch.status === 'ohneAntwort' || (laeuft && wiederholtImDialog) ? (
           <Knopf
             betonung="haupt"
             aria-busy={laeuft || undefined}
