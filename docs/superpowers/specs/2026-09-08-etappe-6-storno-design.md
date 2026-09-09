@@ -583,6 +583,15 @@ Selbstbeziehung ist derselbe Hinweis für beide Richtungen gültig. Welche Richt
 ist nicht nachgelesen, und Raten wäre hier genau der Fehler, den dieses Projekt sonst misst.
 Deshalb:
 
+> **Nachgemessen am 09.09.2026 (Ruling R225 im Ledger, Abschnitt D des Nachtrags).** Die
+> Rückrichtung **löst auf**: `gegenbon:bon!storniert_bon_id(id,nummer)` kommt als **Array**
+> und trägt den Gegenbon, für den Gegenbon selbst ist es leer. **Etappe 7 kann den
+> Zweischritt zu einer Abfrage zusammenziehen.** Der Hinweis muss der **Spaltenname**
+> sein — mit dem Bedingungsnamen antwortet PostgREST PGRST200. Gemessen gegen PostgREST
+> v14.5; die Fassung gehört zur Aussage, weil der Absatz unten den Zweischritt gerade damit
+> begründet, er sei über jede Fassung stabil. Für Etappe 6 bleibt der Zweischritt gebaut und
+> richtig; die Zusammenziehung ist eine Entscheidung für Etappe 7.
+
 1. die Seite selbst, `order by kassiert_am desc, id desc`, `.range(n, n + 49)`;
 2. dazu `select id,nummer,jahr,bargeld_zurueck,storniert_bon_id from bon
    where storniert_bon_id in (<die höchstens 50 Kennungen der Seite>)`.
@@ -1389,6 +1398,76 @@ der Kasten wird seit dem F1-Fix über `role="alert"` angesagt — der Verwalter 
 erfährt also, was los ist. Sein Tastaturfokus beginnt danach wieder am Dialoganfang.
 **Milder als C1** und derselben Klasse; deshalb hier und nicht in einer Fix-Runde.
 
+### D — Funde der Handabnahme (09.09.2026)
+
+Gemessen im echten Browser gegen dev, nachdem die Abnahmekriterien A, B und C erfüllt waren.
+Die Belege stehen im Ledger als Rulings **R225 bis R229**. Anders als A, B und C betreffen
+diese vier Punkte nicht den Storno selbst — sie sind bei seiner Abnahme aufgefallen.
+
+**D1 — Die offene PostgREST-Frage ist beantwortet: die Rückrichtung löst auf (R225).**
+*Hier stand* unter „Zwei Abfragen je Seite, nicht eine": „Welche Richtung er wählt, ist nicht
+nachgelesen."
+*Gemessen ist:* `gegenbon:bon!storniert_bon_id(id,nummer)` kommt als **Array** und trägt den
+**Gegenbon**; für den Gegenbon selbst ist das Array leer. **Etappe 7 kann den Zweischritt zu
+einer Abfrage zusammenziehen.**
+*Die Falle, die fast zum Gegenteil geführt hätte:* Der Hinweis muss der **Spaltenname**
+`storniert_bon_id` sein. Mit dem **Bedingungsnamen** `bon_storniert_bon_id_fkey` — so stand
+die Abfrage bis zum 09.09.2026 im Plan — antwortet PostgREST **PGRST200**, und das ist
+wortgleich mit „diese Beziehung gibt es nicht". Bei gewöhnlichen Fremdschlüsseln nimmt es
+den Bedingungsnamen sehr wohl an; die Sonderbehandlung gilt dem Selbstbezug.
+*Wie ohne eine einzige gelesene Zeile messbar:* `anon` hat kein `select` auf `bon`, deshalb
+trennen drei Fehlercodes die Fälle — **PGRST200** (keine Beziehung), **42501** (aufgelöst,
+erst die Rechte greifen), **PGRST118** bei `&order=bon(nummer)` (aufgelöst, aber to-many,
+also Array). Drei Positiv- und zwei Negativkontrollen gefahren.
+*Fassungsabhängig:* PostgREST **v14.5**, Postgres 17.6.1.166. Die Fassung gehört zur
+Aussage, weil dieser Entwurf den Zweischritt gerade damit begründet, er sei „über jede
+PostgREST-Fassung stabil". Nach einem Supabase-Upgrade neu messen.
+
+**D2 — Der Stornodialog ist im ENTWICKLUNGSSERVER unbedienbar (R226). Kein Produktdefekt.**
+*Gemessen:* Ein Klick auf „Stornieren" öffnet den Dialog, und **1 ms später** ist er wieder
+zu; `vorgang` steht auf `null`, die Komponente ist aus dem Baum.
+*Der Mechanismus:* React ruft in der Entwicklung `Effekt → Aufräumen → Effekt`
+(StrictMode). Die Aufräumfunktion in `src/components/Dialog.tsx` meldet ihren
+`close`-Hörer ab **und** ruft `element.close()`. `close()` feuert sein Ereignis aber
+**asynchron** (die Spezifikation sagt „queues an element task") — bis es feuert, hat der
+zweite Effektlauf den Hörer **wieder angemeldet**, und der fängt das Ereignis des ersten.
+Der Kopfkommentar von `Dialog.tsx` hat den Doppellauf vorhergesehen, aber nicht diese
+Asynchronität.
+*Warum `Bezahlen` es nicht trifft:* Der ist **dauerhaft montiert** und schaltet nur `offen`
+um; StrictMode verdoppelt Effekte nur beim **erstmaligen Montieren**. `Stornodialog`
+montiert sich bei jedem Storno neu — dieselbe Bauform, die **C4** beschreibt.
+*Im Produktionsbau tritt es nicht auf* (gemessen: derselbe Klick lässt den Dialog offen).
+**Folge für das Verfahren:** Eine Handabnahme läuft gegen `vite preview`, nicht gegen
+`npm run dev`.
+*Was es kostet, solange es offen ist:* Wer den Storno in der Entwicklung anfasst, kann
+seinen eigenen Dialog nicht bedienen. Die Reparatur ist eine Entscheidung an einer
+**fremden Datei aus Etappe 5**, die alle vier Masken trägt — deshalb hier und nicht in einer
+Fix-Runde.
+
+**D3 — Der modale `<dialog>` steht auch bei 680 px auf `left 0, top 0`.**
+Aufgabe 11 hatte das bei 390 px gemessen und als Schmalbild-Fund geführt. Jetzt gemessen:
+590 × 358 bei `x=0, y=0` in einem 680 × 800 grossen Fenster, `:modal` = true. **Es ist keine
+Schmalbild-Sache**, sondern gilt für `src/components/Dialog.tsx` allgemein und damit für
+alle vier Masken. Derselbe Eigentümer wie D2.
+
+**D4 — Die Anmeldemaske hat keinen Sichtbar-Schalter fürs Passwort.**
+Vom Nutzer gemeldet, nachdem eine Anmeldung fehlschlug und er nicht prüfen konnte, was er
+getippt hatte. `src/pages/Anmelden.tsx` aus Etappe 2. Kein Defekt und nicht Etappe 6 — aber
+die Ursache eines echten Fehlversuchs am Gerät, und am Tresen tippt jemand auf einem Tablet.
+Gehört hierher, weil es sonst niemandem gehört.
+
+**Zwei bekannte Lücken sind erstmals im echten Browser gemessen — beide wie beschrieben.**
+**C1** (Weg 3, `ueberholt`): Nach SK018 schliesst der Dialog, der Fokus steht auf `<body>`.
+**C4** (Eintritt in `ohneAntwort`): Nach der Zeitgrenze steht der Fokus auf `<body>`.
+Keine neue Lücke, kein Defekt — beide bleiben Entscheidungen mit Eigentümer, und die Ansage
+über `role="alert"` greift in beiden Fällen.
+
+**Und eine Zahl, die WENIGER belegt, als sie aussieht (R229).** Die Zeitgrenze **wirkt** mit
+gemessenen **15 005 ms**. Das belegt die **Aufrufstelle**, nicht die **Verdrahtung** an
+`ZEITGRENZE_MS`: Ein hartkodiertes `AbortSignal.timeout(15_000)` neben derselben Konstante
+sähe identisch aus. Der geparkte Befund aus Aufgabe 8 bleibt geparkt, die Empfehlung
+(Fake-Timers) bleibt stehen.
+
 ### Was offen bleibt
 
 1. **Der Fokus auf Weg 3** (C1) — eine Entscheidung, kein Defekt. Ohne Eigentümer verfiele
@@ -1411,3 +1490,13 @@ erfährt also, was los ist. Sein Tastaturfokus beginnt danach wieder am Dialogan
    milder, aus demselben Grund hier: Beide Auswege sind Entscheidungen über die Form des
    Dialogs, keine Umsetzungen. *(Angehängt statt eingeschoben, damit die Nummern 2 bis 4
    stabil bleiben — die Endabnahme-Berichte zeigen auf sie.)*
+6. **Der Stornodialog im Entwicklungsserver** (D2) — offen, mit Eigentümer. Betrifft
+   `src/components/Dialog.tsx` aus Etappe 5 und damit alle vier Masken; das Produkt ist
+   nicht betroffen.
+7. **Die Position des modalen Dialogs** (D3) — offen, derselbe Eigentümer wie Punkt 6, und
+   nach der neuen Messung nicht auf schmale Bildschirme beschränkt.
+8. **Der Sichtbar-Schalter in der Anmeldemaske** (D4) — offen, `src/pages/Anmelden.tsx` aus
+   Etappe 2.
+
+*(Die Punkte 6 bis 8 sind am 09.09.2026 angehängt, wieder ohne Einschub — die
+Endabnahme-Berichte und die Rulings zeigen auf 1 bis 5.)*

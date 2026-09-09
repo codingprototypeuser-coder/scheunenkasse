@@ -1536,12 +1536,20 @@ git commit -m "feat(db): add public.bon_stornieren and repair the SK021 quote"
 liefert null Treffer. `kassiereBon` ist der einzige Berührungspunkt der Anwendung mit
 `public.bon`, und er schreibt nur. Die Leseseite entsteht von Grund auf.
 
-**RULING R181:** Die Messung der **einen** Einbettung (`bon!bon_storniert_bon_id_fkey` in
-der Rückrichtung) fällt aus dieser Aufgabe heraus und wandert in die Handabnahme
-(Aufgabe 12). Der Grund ist praktisch: In `.env.local` liegt nur der veröffentlichbare
-Schlüssel, und `anon` hat auf `bon` kein Leserecht — eine Messung von der Kommandozeile
-träfe die Rechteschranke, bevor sie die Einbettung träfe, und ihr Ergebnis wäre nicht
-eindeutig. Gebaut wird deshalb der **Zweischritt**, der sicher ist. *Kostet, wenn falsch:*
+**RULING R181:** Die Messung der **einen** Einbettung (in der Rückrichtung) fällt aus
+dieser Aufgabe heraus und wandert in die Handabnahme (Aufgabe 12). Der Grund ist praktisch:
+In `.env.local` liegt nur der veröffentlichbare Schlüssel, und `anon` hat auf `bon` kein
+Leserecht — eine Messung von der Kommandozeile träfe die Rechteschranke, bevor sie die
+Einbettung träfe, und ihr Ergebnis wäre nicht eindeutig.
+
+> **Nachtrag 09.09.2026 — diese Begründung ist widerlegt, die Entscheidung bleibt richtig.**
+> Es ist genau umgekehrt: Weil `anon` kein Leserecht hat, ist ein **42501** der Beweis, dass
+> PostgREST die Beziehung **aufgelöst** hat — die Rechteschranke macht die Messung
+> *eindeutig*, statt sie zu verhindern. Zusammen mit **PGRST200** (keine Beziehung) und
+> **PGRST118** (aufgelöst, aber to-many) ist die Frage anonym und ohne eine einzige gelesene
+> Zeile entscheidbar. Für Etappe 6 ändert das nichts — der Zweischritt ist gebaut und
+> richtig. Für die nächste Messung dieser Art ändert es das Werkzeug. Siehe Schritt 5 der
+> Aufgabe 12 und Ruling R225 im Ledger. Gebaut wird deshalb der **Zweischritt**, der sicher ist. *Kostet, wenn falsch:*
 Eine Einbettung, die in die falsche Richtung auflöst, liefert stillschweigend das Original
 statt des Gegenbons — und die Liste zeigte jeden stornierten Bon als offen.
 
@@ -4245,22 +4253,43 @@ Diff des Zweigs:
 Nummernräume mit einem „Fall 4", und hier laufen sie zum ersten Mal nebeneinander: Ohne
 Präfix prüft der Datenbankprüfer den Fall des Oberflächenprüfers.
 
-- [ ] **Schritt 5: Die Messung, die der Entwurf offengelassen hat.**
+- [x] **Schritt 5: Die Messung, die der Entwurf offengelassen hat. ERLEDIGT am 09.09.2026 —
+  Ergebnis als Ruling R225 im Ledger.**
 
-Bei der Handabnahme im Browser (angemeldet, dev): In der Konsole prüfen, ob PostgREST die
-Rückrichtung des selbstbezüglichen Fremdschlüssels auflöst —
+Gegen dev prüfen, ob PostgREST die Rückrichtung des selbstbezüglichen Fremdschlüssels
+auflöst:
 
 ```
-/rest/v1/bon?select=id,nummer,gegenbon:bon!bon_storniert_bon_id_fkey(id,nummer)&limit=1
+/rest/v1/bon?select=id,nummer,gegenbon:bon!storniert_bon_id(id,nummer)&limit=1
 ```
 
-Kommt ein Feld `gegenbon` als **Array** zurück, löst PostgREST die Rückrichtung auf und
-Etappe 7 kann den Zweischritt zu einer Abfrage zusammenziehen. Kommt PGRST200 oder das
-**Original**, bleibt es beim Zweischritt. **Das Ergebnis wird als Ruling im Ledger
-festgehalten**, gleich wie es ausfällt — es ist die Antwort auf eine Frage, die der Entwurf
-ausdrücklich offengelassen hat.
+**Der Hinweis ist der SPALTENname `storniert_bon_id`, nicht der BEDINGUNGSname
+`bon_storniert_bon_id_fkey`.** Bis zum 09.09.2026 stand hier der Bedingungsname, und das
+war ein Messfehler mit Vorzeichen: PostgREST nimmt ihn bei einem **Selbstbezug** nicht an
+und antwortet PGRST200 — wortgleich mit „diese Beziehung gibt es nicht". Wer die alte
+Fassung wörtlich fährt, trägt nach dem Wortlaut dieses Schritts ein „bleibt beim
+Zweischritt" ein und hat damit ein **falsches Negativ** auf die einzige Frage, die der
+Entwurf ausdrücklich offengelassen hat. Bei gewöhnlichen Fremdschlüsseln nimmt PostgREST
+den Bedingungsnamen sehr wohl an — gemessen an `preisliste!bon_preisliste_id_fkey`.
 
-- [ ] **Schritt 6: Die Handabnahme gegen dev.**
+**Drei Fehlercodes trennen die Fälle, und ohne diese Kontrolle ist die Messung nicht
+auswertbar:**
+
+| Antwort | Bedeutung |
+| --- | --- |
+| **PGRST200** | Die Beziehung gibt es nicht — **oder** der Hinweis ist falsch geschrieben. Nicht unterscheidbar. |
+| **42501** | Die Beziehung ist **aufgelöst**; erst die Rechte greifen. (`anon` hat kein `select` auf `bon`.) |
+| **PGRST118** bei `&order=bon(nummer)` | Aufgelöst, aber **to-many** — also Array, also die Rückrichtung. |
+
+**Ergebnis (PostgREST v14.5, Postgres 17.6.1.166, am echten Datensatz bestätigt):** Das
+Feld `gegenbon` kommt als **Array** und enthält den **Gegenbon**, nicht das Original; für
+den Gegenbon selbst ist es leer. **Etappe 7 kann den Zweischritt zu einer Abfrage
+zusammenziehen.** Die Fassung gehört zum Ergebnis — **der Entwurf** begründet den
+Zweischritt damit, er sei „über jede PostgREST-Fassung stabil"; wer nach einem
+Supabase-Upgrade darauf baut, misst neu.
+
+- [x] **Schritt 6: Die Handabnahme gegen dev. ERLEDIGT am 09.09.2026 — A, B und C erfüllt,
+  Belege im Ledger.**
 
 Abnahmekriterium **A** (Rückgabe), **B** (Fehlbuchung) und **C** (zwei Browser,
 gleichzeitiger Storno → genau ein Gegenbon, der andere bekommt SK018 mit deutschem Satz).
