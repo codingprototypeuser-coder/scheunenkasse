@@ -7,6 +7,7 @@ import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile } from '../../data/bestand'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
+import { neueKennung } from '../../lib/kennung'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -249,7 +250,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    * auf und verwirft ein Ergebnis. Beide Wege ergaeben also eine stabile
    * Kennung je Mounten; der Unterschied liegt allein im Zweig oben.
    */
-  const [vorgangId, setVorgangId] = useState(() => crypto.randomUUID())
+  const [vorgangId, setVorgangId] = useState(() => neueKennung())
 
   /**
    * NUR DIE GEAENDERTEN FELDER, als Text wie im <input>. Was nicht drinsteht,
@@ -332,7 +333,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   function nachEingabe() {
     if ((fehler === null && !bucht) || kennungErneuert) return
     setKennungErneuert(true)
-    setVorgangId(crypto.randomUUID())
+    setVorgangId(neueKennung())
   }
 
   async function buchen() {
@@ -383,7 +384,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
       // Nach JEDEM Erfolg: neue Kennung, sonst liefe die naechste Zaehlung in
       // dieselbe Antwort und die Datenbank meldete "bereits gebucht", ohne zu
       // buchen.
-      setVorgangId(crypto.randomUUID())
+      setVorgangId(neueKennung())
       setEingaben({})
       setKommentar('')
       // Eine Wahrheit, nicht zwei: Der neue Bestand kommt vom Server zurueck,

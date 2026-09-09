@@ -26,6 +26,7 @@ import { GANZZAHL_SATZ, ganzzahlAbSatz, leseGanzzahl } from '../../lib/ganzzahl'
 import { centAlsDezimal } from '../../lib/money'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
+import { neueKennung } from '../../lib/kennung'
 
 /**
  * Pflege der Artikel: Liste, Formular im Dialog mit der Preishistorie
@@ -59,7 +60,7 @@ import type { Kassenclient } from '../../lib/supabase'
  */
 interface Entwurf {
   /**
-   * Beim Anlegen aus crypto.randomUUID() BEIM OEFFNEN, beim Bearbeiten die
+   * Beim Anlegen aus neueKennung() BEIM OEFFNEN, beim Bearbeiten die
    * Kennung des Artikels. Nie leer — siehe oeffneAnlegen.
    */
   id: string
@@ -422,7 +423,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     fehlerZuruecksetzen()
     oeffnungRef.current += 1
     setEntwurf({
-      id: crypto.randomUUID(),
+      id: neueKennung(),
       original: null,
       bezeichnung: '',
       groesse: '',

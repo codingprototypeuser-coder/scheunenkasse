@@ -394,7 +394,7 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  * VOLLSTAENDIGE Formular entgegen, keine Teilmenge davon.
  *
  * DIE KENNUNG KOMMT VOM AUFRUFER. `eingabe.id` wird unveraendert als
- * p_artikel_id durchgereicht; diese Funktion ruft `crypto.randomUUID()`
+ * p_artikel_id durchgereicht; diese Funktion ruft `neueKennung()`
  * NICHT selbst auf. Der Aufrufer erzeugt sie beim OEFFNEN des Formulars
  * (nicht beim Speichern) — nur so trifft ein Wiederholungsversuch (Klick,
  * Netzfehler, erneuter Klick) denselben Artikel, statt ueber `on conflict

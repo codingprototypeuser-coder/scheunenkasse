@@ -45,7 +45,7 @@ export interface Position {
 }
 
 export interface Bon {
-  /** crypto.randomUUID() beim Erzeugen; stabil fuer das ganze Leben des Bons (N-04). */
+  /** neueKennung() beim Erzeugen; stabil fuer das ganze Leben des Bons (N-04). */
   id: string
   /** Die Standardliste aus der Datenlast, im Bon eingefroren — Behauptung beim Buchen. */
   preislisteId: string

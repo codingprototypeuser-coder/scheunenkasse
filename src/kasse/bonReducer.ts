@@ -1,3 +1,4 @@
+import { neueKennung } from '../lib/kennung'
 import type { Bon, Kassenartikel, Position } from './typen'
 
 /**
@@ -36,7 +37,7 @@ export type BonAktion =
   | { typ: 'ersetzen'; bon: Bon }
 
 export function neuerBon(preislisteId: string): Bon {
-  return { id: crypto.randomUUID(), preislisteId, positionen: [] }
+  return { id: neueKennung(), preislisteId, positionen: [] }
 }
 
 /** „Pils 0,5 l“ — der Anzeigename fuer Kacheln, Bonzeilen und Saetze. */

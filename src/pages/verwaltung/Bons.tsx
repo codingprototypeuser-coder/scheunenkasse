@@ -39,6 +39,7 @@ import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
+import { neueKennung } from '../../lib/kennung'
 
 /**
  * Die Bonliste mit Storno (Etappe 6, F-14).
@@ -271,7 +272,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
    */
   function oeffne(bon: Bonzeile) {
     if (versuch.status === 'laeuft') return
-    setVorgang({ bon, gegenbonId: crypto.randomUUID() })
+    setVorgang({ bon, gegenbonId: neueKennung() })
     setVersuch({ status: 'ruht' })
     setSeitenmeldung(null)
   }
