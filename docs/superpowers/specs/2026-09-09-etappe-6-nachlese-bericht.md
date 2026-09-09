@@ -46,8 +46,9 @@ Drei Commits, jeder mit Test zuerst.
 | D4 | `746e877` | `src/pages/Login.tsx` | +5 |
 | Review | `e6a9139` | `src/pages/Login.tsx` | +2 |
 | T1 | `cf479c8` | `src/lib/kennung.ts` (neu) und 4 Aufrufstellen | +8 |
+| T3 | `7f74d67` | drei Verwaltungsformulare | +3 |
 
-Vitest danach: **885 in 49** (von 867), alle grün. typecheck ohne Ausgabe,
+Vitest danach: **888 in 49** (von 867), alle grün. typecheck ohne Ausgabe,
 lint-Zähler 0, `css:touchziele` in Ordnung, pgTAP unberührt 818.
 
 T1 stammt nicht aus dem Auftrag, sondern aus der Telefonrunde selbst — siehe
@@ -383,13 +384,18 @@ zu überlappen. Das berührt die Kette, die Etappe 5 ausdrücklich für die
 Scrollflächen der Kasse gebaut hat, und gehört deshalb geprüft und nicht
 nebenbei gemacht.
 
-### T3 — das „Aktiv"-Kästchen trägt Systemblau (offen, klein)
+### T3 — das „Aktiv"-Kästchen trug Systemblau (erledigt, `7f74d67`)
 
 `<input type="checkbox">` ohne `accent-color` an drei Stellen
-(`Lieferanten.tsx:425`, `Kategorien.tsx:563`, `Artikel.tsx:1187`). Auf dem
-iPhone erscheint es im kräftigen iOS-Blau — der einzige blaue Fleck in einer
-sonst warm gehaltenen Maske. Eine Klasse (`accent-primaer`) je Stelle würde es
-richten. Notiert, nicht repariert.
+(`Lieferanten.tsx`, `Kategorien.tsx`, `Artikel.tsx`). Auf dem iPhone erschien es
+im kräftigen iOS-Blau — der einzige blaue Fleck in einer sonst warm gehaltenen
+Maske.
+
+`accent-primaer` an allen drei Stellen, je ein Fall dazu. Die Fälle halten die
+**Klasse** fest, nicht die Farbe — jsdom rechnet keine Stile aus einem
+Stylesheet. Der Farbbeleg steht im gebauten Stylesheet:
+`.accent-primaer{accent-color:var(--color-primaer)}` mit
+`--color-primaer: oklch(44% .14 35)`.
 
 ### Kein Fund — die abgeschnittene Navigation
 
@@ -410,7 +416,7 @@ Gemessen auf `9961ca7`, nach der Telefonrunde.
 
 | Mass | Anfang (`fb5522b`) | Ende |
 | --- | --- | --- |
-| Vitest | 867 in 48 | **885 in 49**, alle grün |
+| Vitest | 867 in 48 | **888 in 49**, alle grün |
 | pgTAP | 818 | **818, alle grün** |
 | typecheck | ohne Ausgabe | ohne Ausgabe, Rückgabewert 0 |
 | `lint \| grep -c '^src/'` | 0 | **0** |
@@ -448,12 +454,12 @@ früheren Runde. Die 818 Zusicherungen sind damit grün — die Daten stören ni
 3. **Android bleibt unbelegt.** Kein Gerät. Da `touch-manipulation` dieselbe
    CSS-Regel in beiden Browsern ist, gibt die iPhone-Runde eine begründete
    Vermutung — kein Ergebnis.
-4. **Zwei Entscheidungen aus der Telefonrunde** (Abschnitt 6): ob **T2**
-   (Querformat) eine eigene kleine Etappe wird, und ob **T3** (Systemblau am
-   Kästchen) nebenher mitläuft.
-5. **Die Abweichung bei `aria-pressed`** (Abschnitt 4) ist vom Nutzer noch
-   nicht bestätigt. Sie steht im Code und im Entwurfs-Nachtrag; ein Merge
-   sollte sie vorher gesehen haben.
+4. **Eine Entscheidung aus der Telefonrunde** (Abschnitt 6): ob **T2**
+   (Querformat) eine eigene kleine Etappe wird. **T3 ist am 09.09.2026
+   nebenher erledigt.**
+5. **Die Abweichung bei `aria-pressed`** (Abschnitt 4) wurde dem Nutzer
+   zweimal vorgelegt; er hat danach das Zusammenführen angewiesen. Sie steht
+   damit als getroffene Entscheidung im Code und im Entwurfs-Nachtrag.
 6. **Der Rest des Prüfzettels.** Fünf Bildschirmfotos sind ausgewertet; die
    Punkte 17/18 (läuft das Artikel-Formular am Telefon wirklich über und
    scrollt es dort?) sind damit noch nicht beantwortet.
