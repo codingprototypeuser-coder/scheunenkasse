@@ -115,14 +115,40 @@ Die Reihenfolge der Anweisungen ist nicht frei, sondern folgt der Präzedenz aus
    in `bigint`, dann die Schranke `> 100000000` (eine Million Euro) → SK046,
    **vor** dem Cast auf `integer`. Sonst käme der Überlauf als englisches 22003
    aus dem Insert.
-6. **Lieferant und Datum.** `public.lieferant` mit der genannten Kennung und
+6. **Der schnelle Idempotenzweg — und er steht hier, nicht später.**
+
+   ```
+   select w.id, w.summe_cent into v_bestehend from public.wareneingang w
+    where w.id = p_wareneingang_id;
+   if found then return <Antwort aus v_bestehend mit bereits_gebucht = true>; end if;
+   ```
+
+   Die Regel des Hauses lautet: **der Anker rückt vor jede Datenprüfung** und
+   steht unmittelbar hinter den Formprüfungen, die keine Zeile lesen. Für
+   `bestand_korrigieren` genügte dafür der sichere Weg allein — sein Kopfsatz
+   trägt keinen Fremdschlüssel, der sich zwischen zwei Versuchen ändern könnte.
+   Der Wareneingang trägt einen: `lieferant_id`. Damit ist er in der Lage von
+   `kassieren`, und er bekommt dessen Lösung, den zusätzlichen schnellen Weg.
+
+   Ohne ihn: Ein Verwalter bucht, die Verbindung stirbt nach dem Commit,
+   jemand deaktiviert inzwischen den Lieferanten, der Client wiederholt — und
+   bekommt SK044 statt `bereits_gebucht = true`. Er hielte das für eine
+   dauerhafte Ablehnung, der Verwalter tippte den Beleg unter neuer Kennung
+   erneut ein, und der Bestand stünde doppelt. Das ist wörtlich die Gefahr, die
+   `20260904080000_rpc_bestand_korrigieren_anker.sql:24-35` an seinem Vorgänger
+   nachgebessert hat. Wie dort wird auch hier kein Eigentum geprüft: Ein Beleg,
+   dessen Kennung der Aufrufer besitzt, gehört zu seinem Vorgang.
+
+   Der sichere Weg (Schritt 8) bleibt trotzdem — er fängt den echten Wettlauf,
+   den der schnelle Weg nicht sehen kann.
+7. **Lieferant und Datum.** `public.lieferant` mit der genannten Kennung und
    `aktiv` → sonst SK044. Für das Datum gilt, mit
    `v_heute := (pg_catalog.now() at time zone 'Europe/Berlin')::date`:
    `p_lieferdatum is null or p_lieferdatum > v_heute or
    p_lieferdatum < v_heute - interval '1 year'` → SK045. Ein Lieferschein nennt
    einen vergangenen Tag oder heute; ein Tippfehler im Jahr wäre sonst still.
-7. **Der Anker.** Unmittelbar davor steht keine Datenprüfung mehr — genau das
-   war der Fehler, den `20260904080000` an `20260904060000` nachgebessert hat.
+8. **Der sichere Weg.** Er fängt, was der schnelle nicht sehen kann: den
+   Zwilling, der gerade gleichzeitig läuft.
 
    ```
    insert into public.wareneingang (id, lieferant_id, nutzer_id, lieferdatum, summe_cent)
@@ -140,26 +166,40 @@ Die Reihenfolge der Anweisungen ist nicht frei, sondern folgt der Präzedenz aus
    anders als select-dann-insert. Der `if not found`-Ast ist kein Beiwerk: ohne
    ihn trüge die Antwort lauter `null` bei `bereits_gebucht = true`, und der
    Client löschte laut Vertrag seinen lokalen Beleg.
-8. **Positionen als Schleife**, `order by (e ->> 'artikel_id')::uuid`. Ein
+9. **Positionen als Schleife**, `order by (e ->> 'artikel_id')::uuid`. Ein
    Mehrzeilen-Insert scheidet aus: die Reihenfolge, in der Zeilentrigger feuern,
    ist dort Konvention und keine Zusage. Je Position, in dieser Folge:
 
-   - `perform 1 from public.artikel a where a.id = v_artikel_id and a.aktiv
-     for key share` → sonst SK043. `for key share` ist genau der Modus, den der
-     Fremdschlüssel ohnehin nähme; er lässt jeden gleichzeitigen Verkauf durch.
-   - `insert into public.wareneingang_position (…, gebinde_groesse, …)` mit dem
-     **Schnappschuss** aus `artikel.gebinde_groesse` (F-21).
+   - **Eine Anweisung für Existenz, Aktivität, Schnappschuss und Sperre:**
+
+     ```
+     update public.artikel a
+        set einkaufspreis_cent = round(v_preis_je_gebinde::numeric / a.gebinde_groesse)
+      where a.id = v_artikel_id and a.aktiv
+     returning a.gebinde_groesse into v_gebinde_groesse;
+     if not found then raise … SK043; end if;
+     ```
+
+     Das ist die Fortschreibung aus F-21 und zugleich die Existenzprüfung. Der
+     Alternativweg wäre `perform … for key share` mit anschliessendem `update`
+     — zwei Anweisungen, zwei Sperrstufen auf derselben Zeile und die Ordnung
+     Artikel → Bestand → Artikel. Eine Anweisung ist die klarere Fassung
+     derselben Sache, und `for no key update` lässt jeden gleichzeitigen
+     Verkauf durch, weil `kassieren` auf `artikel` gar keine Sperre nimmt. Die
+     Sperrfolge des Hauses — Artikelzeile zuerst, Bestandszeile danach — bleibt
+     damit gewahrt. `gebinde_groesse` im `set`-Ausdruck ist der **alte** Wert
+     der Zeile, wie `returning` ihn zurückgibt; `artikel` steht nicht auf der
+     Unveränderlichkeitsliste, und `artikel_geaendert_am` schreibt
+     `geaendert_am` von selbst fort.
+   - `insert into public.wareneingang_position (…, gebinde_groesse, …)` mit
+     `v_gebinde_groesse` als **Schnappschuss** (F-21).
    - `insert into public.bestand_bewegung (artikel_id, menge, typ,
      wareneingang_id, nutzer_id)` mit `typ = 'wareneingang'` und
-     `menge = anzahl_gebinde * gebinde_groesse`. Die Bestandszeile fasst die RPC
-     nie an — `public.artikel_bestand` schreibt ausschliesslich der Trigger
+     `menge = anzahl_gebinde * v_gebinde_groesse`. Die Bestandszeile fasst die
+     RPC nie an — `public.artikel_bestand` schreibt ausschliesslich der Trigger
      `private.fuehre_artikel_bestand_fort()`, und genau dieser Trigger nimmt die
-     Zeilensperre, an der die Sperrreihenfolge des Hauses hängt.
-   - `update public.artikel set einkaufspreis_cent =
-     round(v_preis_je_gebinde::numeric / v_gebinde_groesse)` (F-21). `artikel`
-     steht nicht auf der Unveränderlichkeitsliste, und `artikel_geaendert_am`
-     schreibt `geaendert_am` von selbst fort.
-9. **Rückgabe**, ein einziges `jsonb_build_object` mit vier Schlüsseln:
+     Zeilensperre.
+10. **Rückgabe**, ein einziges `jsonb_build_object` mit vier Schlüsseln:
    `'wareneingang_id'` (uuid), `'bereits_gebucht'` (boolean), `'summe_cent'`
    (integer) und `'positionen'` — die **Anzahl** gebuchter Positionen als
    Ganzzahl, nicht die Positionen selbst; der Client hat sie schon und braucht
@@ -217,6 +257,12 @@ ihres Eigentümers und umginge RLS still. Sie liest ausschliesslich Spalten, die
 ein Bestellwert wird bewusst nicht ausgewiesen (F-24 verlangt Mengen).
 `bestellmenge_gebinde` ist `null`, wenn die Stammdaten nicht taugen — die
 Oberfläche zeigt dort den Hinweis statt einer Zahl.
+
+**Eine Sicht erbt keine Rechte**, deshalb ausdrücklich
+`grant select on public.v_bestellvorschlag to authenticated;` — dieselbe Zeile
+mit derselben Begründung wie an `v_kassenabschluss_stand`
+(`20260911010000_v_kassenabschluss_stand.sql:79-81`). `anon` bekommt nichts, und
+`211` sichert beides zu, das positive wie das verneinende.
 
 ## Teil 2 — Client
 
@@ -374,9 +420,13 @@ include-Muster passt, läuft ohne jede Meldung nie.
 
 ## Was die Spezifikation nachzieht
 
-1. **F-24** bekommt einen Satz zum ungepflegten Zielbestand: Ein Artikel unter
-   Mindestbestand ohne brauchbares Ziel erscheint ohne Bestellmenge, statt aus
-   der Liste zu fallen.
+1. **F-24** bekommt zwei Sätze. Erstens zum ungepflegten Zielbestand: Ein
+   Artikel unter Mindestbestand ohne brauchbares Ziel erscheint ohne
+   Bestellmenge, statt aus der Liste zu fallen. Zweitens zur Auswahl selbst:
+   F-24 sagt heute „alle Artikel unter Mindestbestand", die Sicht filtert auf
+   `aktiv`. Das ist eine Lesart und keine Aussage der Spezifikation — ein
+   deaktivierter Artikel wird nicht nachbestellt —, und sie gehört
+   hingeschrieben.
 2. **Abschnitt 4.3** bekommt einen Satz dazu, dass ein Wareneingang nach dem
    Buchen unveränderlich ist und eine Fehlbuchung über Bestandskorrektur und
    Artikelpflege geheilt wird, nicht über einen Gegenbeleg.
