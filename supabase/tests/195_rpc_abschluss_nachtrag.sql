@@ -306,6 +306,329 @@ $direkt$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'direkt'), '42501',
   'der direkte Schreibversuch scheitert am fehlenden Privileg, nicht an einer Pflichtspalte');
+
+-- ---------------------------------------------------------------------------
+-- public.kassenabschluss_korrigieren (F-53)
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select has_function('public', 'kassenabschluss_korrigieren',
+  array['uuid', 'uuid', 'text', 'integer', 'text'],
+  'public.kassenabschluss_korrigieren existiert');
+
+insert into tap (zeile) select is_definer('public', 'kassenabschluss_korrigieren',
+  array['uuid', 'uuid', 'text', 'integer', 'text'],
+  'sie laeuft als security definer');
+
+insert into tap (zeile) select ok(
+  (select p.proconfig @> array['search_path=""'] from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'kassenabschluss_korrigieren'),
+  'und setzt search_path = ''''');
+
+insert into tap (zeile) select function_privs_are('public', 'kassenabschluss_korrigieren',
+  array['uuid', 'uuid', 'text', 'integer', 'text'], 'anon', array[]::text[],
+  'anon darf sie nicht aufrufen');
+
+insert into tap (zeile) select function_privs_are('public', 'kassenabschluss_korrigieren',
+  array['uuid', 'uuid', 'text', 'integer', 'text'], 'authenticated', array['EXECUTE'],
+  'authenticated darf sie aufrufen');
+
+-- Anna ist an dieser Stelle Verwalterin (aus dem Gegenzeichnungsteil).
+-- verwalter reicht NICHT: F-53 sagt "Nur der Admin".
+do $verw$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', 9900, 'Ein Verwalter darf das nicht.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_verwalter', v_code);
+  reset role;
+end
+$verw$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_verwalter'), 'SK002',
+  'ein Verwalter korrigiert nicht — F-53 sagt: nur der Admin');
+
+update public.nutzer_profil set rolle = 'admin'
+ where id = (select id from profil where name = 'anna');
+
+-- Begruendung zu kurz.
+do $kurz$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000002',
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', 9900, 'zu kurz');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_kurz', v_code);
+  reset role;
+end
+$kurz$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_kurz'), 'SK053',
+  'eine Begruendung unter zehn Zeichen ist SK053 und kein englisches 23514');
+
+-- Unbekanntes Feld.
+do $feld$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000003',
+      '88888888-8888-4888-8888-000000000195',
+      'wechselgeld_rest_cent', 100, 'Das Feld gibt es bewusst nicht.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_feld', v_code);
+  reset role;
+end
+$feld$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_feld'), 'SK054',
+  'wechselgeld_rest_cent ist nicht korrigierbar — es speist die naechste Periode');
+
+-- Der Grenzwert von int4: er muss SK054 sehen und nicht 22003.
+do $grenze$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000004',
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', -2147483648, 'Der Grenzwert von int4, absichtlich.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_grenze', v_code);
+  reset role;
+end
+$grenze$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_grenze'), 'SK054',
+  'abs am int4-Minimum laeuft nicht ueber — der Cast nach bigint steht davor');
+
+-- Ein negativer Wert ist erlaubt: die Uebergabe darf negativ sein.
+do $negativ$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000005',
+      '88888888-8888-4888-8888-000000000195',
+      'uebergabe_cent', -500, 'Am Wechselgeld fehlten fuenf Euro.');
+    insert into ergebnis values ('korr_negativ', v_antwort);
+  exception when others then insert into befund values ('korr_negativ', sqlstate);
+  end;
+  reset role;
+end
+$negativ$;
+
+insert into tap (zeile) select is(
+  (select wert -> 'wert_cent' from ergebnis where schluessel = 'korr_negativ'),
+  '-500'::jsonb, 'ein negativer Korrekturwert geht durch — die Schranke ist der Betrag, nicht das Vorzeichen');
+
+-- Dieselbe Kennung ein zweites Mal: bereits gebucht (N-04).
+do $idem$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000005',
+      '88888888-8888-4888-8888-000000000195',
+      'uebergabe_cent', -900, 'Ein zweiter Versuch mit derselben Kennung.');
+    insert into ergebnis values ('korr_idem', v_antwort);
+  exception when others then insert into befund values ('korr_idem', sqlstate);
+  end;
+  reset role;
+end
+$idem$;
+
+insert into tap (zeile) select is(
+  (select wert -> 'bereits_gebucht' from ergebnis where schluessel = 'korr_idem'),
+  'true'::jsonb, 'dieselbe Kennung meldet bereits gebucht statt einen zweiten Eintrag zu schreiben');
+
+insert into tap (zeile) select is(
+  (select wert -> 'wert_cent' from ergebnis where schluessel = 'korr_idem'),
+  '-500'::jsonb, 'und liefert den GESPEICHERTEN Wert, nicht den neu behaupteten');
+
+insert into tap (zeile) select is(
+  (select count(*)::integer from public.kassenabschluss_korrektur
+    where kassenabschluss_id = '88888888-8888-4888-8888-000000000195'), 1,
+  'es steht genau ein Eintrag da');
+
+-- Zwei Korrekturen am selben Feld sind erlaubt: auch eine Korrektur muss
+-- korrigierbar bleiben.
+--
+-- DER AUFRUF WIRD GEFANGEN WIE BEI SEINEN NACHBARN. Fiele hier eine Ausnahme
+-- roh, braeche sie die Transaktion der ganzen Datei ab und riss die vier
+-- folgenden Zusicherungen unbeobachtet mit — statt vier rote TAP-Zeilen zu
+-- liefern.
+--
+-- DIE BEGRUENDUNG TRAEGT FUEHRENDE UND FOLGENDE LEERZEICHEN. Ohne sie waere
+-- die Trimm-Zusicherung weiter unten auch dann gruen, wenn der Rumpf gar nicht
+-- trimmte.
+do $zwei$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000006',
+      '88888888-8888-4888-8888-000000000195',
+      'uebergabe_cent', -400, '   Die erste Korrektur war auch falsch.   ');
+    insert into ergebnis values ('korr_zwei', v_antwort);
+  exception when others then insert into befund values ('korr_zwei', sqlstate);
+  end;
+  reset role;
+end
+$zwei$;
+
+insert into tap (zeile) select is(
+  (select wert -> 'bereits_gebucht' from ergebnis where schluessel = 'korr_zwei'),
+  'false'::jsonb, 'eine zweite Korrektur am selben Feld ist ein neuer Eintrag und keine Wiederholung');
+
+insert into tap (zeile) select is(
+  (select uebergabe_korrigiert_cent from public.v_kassenabschluss_stand
+    where id = '88888888-8888-4888-8888-000000000195'), -400,
+  'zwei Korrekturen am selben Feld: die juengste gilt');
+
+insert into tap (zeile) select is(
+  (select count(*)::integer from public.kassenabschluss_korrektur
+    where kassenabschluss_id = '88888888-8888-4888-8888-000000000195'), 2,
+  'und die erste bleibt daneben lesbar — nichts verschwindet');
+
+-- DIE ZUSICHERUNG, DIE clock_timestamp() FESTNAGELT. Die Zeile darueber tut es
+-- nicht: Beide Korrekturen entstehen in DERSELBEN Transaktion, mit der Vorgabe
+-- now() truegen sie denselben Stempel, und die Sicht entschiede dann ueber
+-- ihren Stichentscheid "id desc" — der zufaellig dasselbe Feld waehlt. Erst
+-- hier faellt auf, wenn erstellt_am der Transaktionsstartzeit ueberlassen wird.
+insert into tap (zeile) select isnt(
+  (select erstellt_am from public.kassenabschluss_korrektur
+    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000006'),
+  (select erstellt_am from public.kassenabschluss_korrektur
+    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000005'),
+  'die beiden Stempel unterscheiden sich — clock_timestamp unter der Sperre, nicht die Vorgabe now()');
+
+-- Die Begruendung wird getrimmt gespeichert.
+insert into tap (zeile) select is(
+  (select begruendung from public.kassenabschluss_korrektur
+    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000006'),
+  'Die erste Korrektur war auch falsch.',
+  'die Begruendung steht getrimmt in der Tabelle — geprueft wird, was gespeichert wird');
+
+-- Ein Abschluss, den es nicht gibt.
+do $weg$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000007',
+      '88888888-8888-4888-8888-000000000999',
+      'soll_cent', 100, 'Diesen Abschluss gibt es nicht.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_weg', v_code);
+  reset role;
+end
+$weg$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_weg'), 'SK052',
+  'ein unbekannter Abschluss ist SK052 — beim Korrigieren mit eigenem Satz, weil ein Admin ohnehin alles sieht');
+
+-- Der direkte Schreibversuch auf die Korrekturtabelle (N-13).
+do $direkt2$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    insert into public.kassenabschluss_korrektur
+      (id, kassenabschluss_id, nutzer_id, feld, wert_cent, begruendung)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-000000000008',
+            '88888888-8888-4888-8888-000000000195',
+            (select id from profil where name = 'anna'),
+            'soll_cent', 1, 'Direkt an der Funktion vorbei.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('direkt_korr', v_code);
+  reset role;
+end
+$direkt2$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'direkt_korr'), '42501',
+  'auch als Admin fuehrt kein Weg an der Funktion vorbei — Buchungstabellen haben kein insert');
+
+-- ---------------------------------------------------------------------------
+-- SK001: ein gesperrtes Konto kommt an KEINER der beiden Funktionen vorbei.
+--
+-- Bernd ist bauartbedingt gesperrt. Der Guard prueft die Rolle vor allem
+-- anderen; private.aktuelle_rolle() liefert fuer ihn null, und "kein Profil"
+-- faellt mit "deaktiviert" zu EINEM Satz zusammen.
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'admin', aktiv = false
+ where auth_user_id = (select id from auth.users where email = 'bernd.gesperrt@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $gesperrt$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_gegenzeichnen('88888888-8888-4888-8888-000000000195');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('gesperrt_zeichnen', v_code);
+
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000009',
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', 100, 'Ein gesperrtes Konto darf das nicht.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('gesperrt_korrigieren', v_code);
+  reset role;
+end
+$gesperrt$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gesperrt_zeichnen'), 'SK001',
+  'ein gesperrtes Konto zeichnet nicht gegen — auch nicht mit der Rolle admin');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gesperrt_korrigieren'), 'SK001',
+  'und korrigiert auch nicht — die Rolle allein oeffnet nichts');
+
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 
