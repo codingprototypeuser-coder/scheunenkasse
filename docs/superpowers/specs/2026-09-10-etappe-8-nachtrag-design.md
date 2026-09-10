@@ -28,6 +28,13 @@ Zahlen, die der Unterzeichnende gesehen hat.
 **Drin:** F-52 zweite Hälfte, F-53 vollständig, die Detailansicht, das Merkmal
 „korrigiert" in der Verlaufszeile.
 
+**Dazu T2**, im selben Zweig als eigener letzter Commit: Im Querformat unter
+dem `md`-Haltepunkt überlappen Artikelbereich und Bon, vermessen und mit
+belegter Ursache (240 px Mindestmasse auf 179 px Platz). Es gehört fachlich
+nicht zu dieser Etappe und bekommt deshalb eine eigene kurze
+Entwurfsentscheidung, wenn es soweit ist — die Ursache steht fest, die Lösung
+nicht.
+
 **Nicht drin, mit Begründung:**
 
 - **F-64 (Monatsabschluss) und mit ihm F-60 bis F-69**, einschliesslich F-68.
@@ -327,6 +334,15 @@ Liefert Kennung und Anzeigename der zählenden Person, des Gegenzeichners und
 jedes korrigierenden Admins — **und sonst nichts**, weder Rolle noch
 Anmeldekonto. Vorbild und Begründung sind dieselben wie bei
 `gegenzeichner_auswahl`.
+
+**Aber sie filtert nicht auf `aktiv`, und das ist der Unterschied zum
+Vorbild.** `gegenzeichner_auswahl` fragt, wer jetzt unterschreiben *kann*, und
+schliesst deaktivierte Konten deshalb zu Recht aus. Diese Funktion fragt, wer
+etwas *getan hat* — das ändert sich nicht mehr. Ein Filter auf `aktiv` liesse
+den Namen einer Person verschwinden, deren Konto inzwischen gesperrt wurde,
+und N-09 sagt ausdrücklich, dass das Profil als historischer Namensträger
+erhalten bleibt und die Buchungen zurechenbar. Wer das Vorbild gedankenlos
+abschreibt, baut genau diesen Verlust ein.
 
 **Der Guard steht auf Verwalter+, und das ist kein Geiz.** Er ist der Ausweg
 aus einer Doppelung: Verwalter und Admin sehen ohnehin jeden Abschluss, die
