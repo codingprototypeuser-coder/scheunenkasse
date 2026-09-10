@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
 
 import { Betrag } from '../components/Betrag'
@@ -341,6 +341,73 @@ export function Abschlussdetail({
     beiGegenzeichnen()
   }
 
+  /**
+   * DER FOKUS NACH DER GEGENZEICHNUNG — ausdruecklich gesetzt statt R14
+   * ueberlassen (Handabnahme vom 10.09.2026, am Geraet gemessen).
+   *
+   * Der Weg, der schiefging: „Ja, gegenzeichnen" schliesst die Rueckfrage,
+   * Dialog.tsx gibt den Fokus nach Ruling R14 an das ausloesende Element
+   * zurueck — und das ist der Gegenzeichnen-Knopf, der im selben Augenblick
+   * wegfaellt, weil die nachgezogene Zeile jetzt `gegengezeichnet` traegt.
+   * Gemessen wurde danach `document.activeElement === BODY` und
+   * `activeElement.closest('dialog') === null`, waehrend der Detaildialog
+   * offen und modal blieb: Wer mit der Tastatur oder einem Vorlesegeraet
+   * arbeitet, steht ohne Platz in einem Dialog, aus dem er nicht heraustabbt.
+   *
+   * WARUM „Schliessen" DAS ZIEL IST. Zwei Bedingungen hatte das Ziel: Es muss
+   * nach der Aktualisierung noch dastehen, und es muss ein sinnvoller
+   * naechster Schritt sein.
+   * - Der Schliessen-Knopf steht UNBEDINGT im Baum — er haengt an keinem
+   *   Prop und an keinem Zustand. Die Statuszeile dagegen erscheint nur,
+   *   wenn die SEITE ein `hinweis` hereinreicht; diese Komponente kann das
+   *   nicht zusichern, und ein Ziel, dessen Vorhandensein am Aufrufer haengt,
+   *   waere derselbe Fehler noch einmal. (Ein dauerhafter Container wie in
+   *   Bons.tsx:561 waere der Ausweg, kostete hier aber im `gap-4` eine leere
+   *   Zeile — genau das, wovor Kasse.tsx:905 warnt.)
+   * - Er ist ein echtes Bedienelement mit Rolle, Namen und Fokusring: Ein
+   *   Vorlesegeraet sagt „Schliessen, Schaltflaeche", der Platz ist also
+   *   eindeutig. Ein `tabindex="-1"`-Absatz gaebe einen Ort ohne Rolle.
+   * - Der Satz „Der Abschluss ist jetzt gegengezeichnet." wird ohnehin
+   *   angesagt: Er steht in einer role="status"-Live-Region. Der Fokus muss
+   *   ihn nicht zusaetzlich einsammeln.
+   * - Und inhaltlich ist es der naechste Schritt: Die Unterschrift steht,
+   *   der Dialog hat seinen Zweck erfuellt. Wer stattdessen noch korrigieren
+   *   will, erreicht das Formular mit einem Umschalt-Tab.
+   *
+   * ALS EFFEKT UND NICHT IM HANDLER, Ruling R217 (Bons.tsx:428-439):
+   * Synchron im Handler waere zu frueh — die Aufraeumung von Dialog.tsx
+   * ueberschriebe den Fokus danach mit dem ausloesenden Knopf. Als Effekt
+   * gewinnt er, weil React in der passiven Phase ALLE Aufraeumungen vor ALLEN
+   * Effekten ausfuehrt; und trifft die Aufraeumung erst spaeter ein, laeuft
+   * ihr `.focus()` auf einen bereits entfernten Knoten und bleibt folgenlos.
+   *
+   * AUF DEN UEBERGANG UND NICHT AUF DEN ZUSTAND: Gefeuert wird nur, wenn der
+   * Knopf eben noch DA WAR und jetzt weg ist. Ohne den gemerkten Vorwert
+   * zoege der Effekt den Fokus schon beim OEFFNEN einer laengst
+   * gegengezeichneten Zeile — und der doppelte Effektlauf des StrictMode
+   * taete es ein zweites Mal.
+   *
+   * NUR AUS EINEM TOTEN FOKUS HERAUS, wie Bezahlen.tsx:113-122: Steht der
+   * Fokus auf etwas, das noch annimmt, bleibt er dort. Der Effekt stiehlt
+   * nichts. `isConnected` steht neben der body-Pruefung, weil es
+   * Versionssache ist, ob jsdom beim Entfernen des fokussierten Knotens
+   * wirklich auf `body` zurueckfaellt — gemessen tut es das (der rote Lauf
+   * zeigte `<body>`), die zweite Wache kostet nichts und faengt das andere
+   * Verhalten mit.
+   */
+  const schliessenRef = useRef<HTMLButtonElement>(null)
+  const knopfStandVorher = useRef(false)
+  const knopfSteht = darfGegenzeichnen && !zeile.gegengezeichnet
+  useEffect(() => {
+    const vorher = knopfStandVorher.current
+    knopfStandVorher.current = knopfSteht
+    if (!vorher || knopfSteht) return
+
+    const aktiv = document.activeElement
+    const totesZiel = aktiv === null || aktiv === document.body || !aktiv.isConnected
+    if (totesZiel) schliessenRef.current?.focus()
+  }, [knopfSteht])
+
   return (
     <>
       <Dialog offen titel={DETAIL_TITEL} schliessbar={!laeuft} onSchliessen={beiSchliessen}>
@@ -575,6 +642,7 @@ export function Abschlussdetail({
               selbst, statt gesperrt zu werden (Ruling R48/R86). */}
           <div>
             <Knopf
+              ref={schliessenRef}
               type="button"
               aria-busy={laeuft || undefined}
               onClick={() => {

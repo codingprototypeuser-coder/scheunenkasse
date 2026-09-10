@@ -11,6 +11,7 @@ import {
   GEGENZEICHNEN,
   GEGENZEICHNEN_EIGENER,
   GEGENZEICHNEN_FEHLER_TITEL,
+  GEGENZEICHNEN_FERTIG,
   GEGENZEICHNEN_FRAGE_TITEL,
   GEGENZEICHNEN_JA,
   GEGENZEICHNEN_SCHON,
@@ -756,6 +757,114 @@ describe('Abschlussdetail', () => {
     fireEvent.click(screen.getByRole('button', { name: DETAIL_SCHLIESSEN }))
 
     expect(beiSchliessen).toHaveBeenCalledTimes(1)
+  })
+
+  it('setzt den Fokus nach dem Gegenzeichnen auf „Schließen“ statt auf <body>', () => {
+    // BEFUND DER HANDABNAHME VOM 10.09.2026, am Geraet gemessen: Nach „Ja,
+    // gegenzeichnen“ schliesst die Rueckfrage, Dialog gibt den Fokus nach R14
+    // auf den ausloesenden Knopf zurueck — und genau dieser Knopf faellt im
+    // selben Augenblick weg, weil die frische Zeile `gegengezeichnet` traegt.
+    // Gemessen war danach `document.activeElement === BODY`, waehrend der
+    // Detaildialog offen und modal blieb: Wer mit Tastatur oder Vorlesegeraet
+    // arbeitet, verliert seinen Platz mitten in einem offenen Dialog.
+    //
+    // ZUM AUSDRUECKLICHEN .focus() VOR DEM KLICK: `fireEvent.click` setzt
+    // KEINEN Fokus. Ohne diese Zeile hielte Dialog.tsx `document.body` als
+    // ausloesendes Element fest, und der Fall pruefte einen anderen Weg als
+    // den, den die Handabnahme gegangen ist.
+    const { rerender } = rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfGegenzeichnen />,
+    )
+
+    const gegenzeichnen = screen.getByRole('button', { name: GEGENZEICHNEN })
+    gegenzeichnen.focus()
+    fireEvent.click(gegenzeichnen)
+    fireEvent.click(screen.getByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    // Die frische Zeile trifft ein, wie sie die Seite nach dem Nachziehen
+    // hereinreicht: gegengezeichnet, mit dem Regelfall-Satz als Hinweis. Der
+    // Gegenzeichnen-Knopf faellt damit weg.
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={GEZEICHNETE_ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        hinweis={GEGENZEICHNEN_FERTIG}
+      />,
+    )
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: DETAIL_SCHLIESSEN }))
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('stiehlt den Fokus nicht, wenn eine längst gegengezeichnete Zeile aufgeht', () => {
+    // DIE KEHRSEITE DES FALLS DARUEBER. Die Fokussetzung haengt am UEBERGANG
+    // „Knopf war da, Knopf ist weg" und nicht am Zustand „kein Knopf da".
+    // Ohne diese Unterscheidung zoege der Effekt den Fokus schon beim
+    // OEFFNEN jeder laengst gegengezeichneten Zeile an sich — in jsdom
+    // sichtbar, weil die showModal-Nachruestung (src/test/setupDom.ts) den
+    // Fokus nicht wie ein echter Browser in den Dialog setzt und
+    // `activeElement` deshalb auf `body` steht.
+    //
+    // Vorbild fuer „nur aus einem toten Fokus heraus" ist Bezahlen.tsx:113;
+    // dieser Fall haelt die zweite Haelfte davon fest.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={GEZEICHNETE_ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+      />,
+    )
+
+    // WAS DER FALL BELEGT: dass die Komponente beim blossen Oeffnen KEIN
+    // focus() ruft. Was er NICHT belegt: wo der Fokus im echten Browser dann
+    // steht — dort setzt ihn showModal() in den Dialog, und jsdom bildet
+    // genau das nicht nach.
+    expect(document.activeElement).not.toBe(
+      screen.getByRole('button', { name: DETAIL_SCHLIESSEN }),
+    )
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('lässt den Fokus stehen, wo er beim Gegenzeichnen weitergewandert ist', () => {
+    // DIE ZWEITE HAELFTE VON „NUR AUS EINEM TOTEN FOKUS HERAUS"
+    // (Bezahlen.tsx:113-122, das dort ebenfalls einen eigenen Fall daneben
+    // stellt): Wer waehrend des Schreibens weiterarbeitet — hier in die
+    // Begruendung des Korrekturformulars —, soll seinen Platz behalten. Der
+    // Effekt springt nur ein, wo der Fokus wirklich ins Leere gefallen ist.
+    const { rerender } = rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        darfKorrigieren
+      />,
+    )
+
+    const gegenzeichnen = screen.getByRole('button', { name: GEGENZEICHNEN })
+    gegenzeichnen.focus()
+    fireEvent.click(gegenzeichnen)
+    fireEvent.click(screen.getByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    // Der Fokus wandert weiter, waehrend der Schreibvorgang laeuft.
+    const feld = begruendungsfeld()
+    feld.focus()
+
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={GEZEICHNETE_ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        darfKorrigieren
+        hinweis={GEGENZEICHNEN_FERTIG}
+      />,
+    )
+
+    expect(document.activeElement).toBe(feld)
   })
 
   it('zeigt hinweis als Statuszeile und nicht als Fehler', () => {
