@@ -207,6 +207,25 @@ begin
     -- Ein Fehler ist hier die richtige Antwort und keine Kapitulation: Der
     -- Client wiederholt gefahrlos, und beim naechsten Versuch findet ihn schon
     -- der schnelle Weg.
+    --
+    -- DIESER ZWEIG BLEIBT BEWUSST OHNE pgTAP-FALL, und das ist keine
+    -- Nachlaessigkeit. Diese Etappe hat sonst durchgaengig nach der Regel
+    -- gehandelt „ein Guard-Zweig ohne Test ist ein Loch"; SK055 ist die
+    -- ausgeschriebene Ausnahme, damit die naechste Hand die Luecke nicht fuer
+    -- ein Versehen haelt und auch nicht ein zweites Mal zu schliessen versucht.
+    --
+    -- Der Grund steht im Absatz darueber: Erreichbar ist der Zweig nur
+    -- OBERHALB von READ COMMITTED. Unter der Vorgabe sieht der Nachschlag die
+    -- eben festgeschriebene Zeile des Zwillings immer, denn er nimmt einen
+    -- frischen Schnappschuss. Herstellen liesse sich der Fall allein mit zwei
+    -- Sitzungen unter REPEATABLE READ, deren Zwilling festschreibt, NACHDEM
+    -- diese Transaktion ihren Schnappschuss genommen hat und BEVOR ihr `insert`
+    -- laeuft: Der eindeutige Index sieht die Zeile dann (also `do nothing`),
+    -- der Schnappschuss des Nachschlags sieht sie nicht. Eine pgTAP-Datei
+    -- laeuft in EINER Transaktion, die mit rollback endet, und kann das
+    -- bauartbedingt nicht. Der Aufwand dafuer staende ausser Verhaeltnis zum
+    -- Zweig; belegt ist stattdessen, was ihn ueberhaupt erst noetig macht —
+    -- die Idempotenz ueber `bereits_gebucht` in 195.
     if not found then
       raise exception 'Die Korrektur konnte nicht eindeutig zugeordnet werden. Bitte den Vorgang wiederholen.'
         using errcode = 'SK055';

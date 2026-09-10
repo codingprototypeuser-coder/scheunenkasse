@@ -1261,6 +1261,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           darfGegenzeichnen={
             siehtAlle && !zeileImDialog.gegengezeichnet && zeileImDialog.nutzerId !== profil?.id
           }
+          /* DIESELBE FRAGE, GETRENNT GESTELLT — und deshalb kein zweiter
+             Schalter: Oben ist der dritte Teil einer UND-Verkettung und geht
+             darin unter; hier steht er allein, damit der Dialog den fehlenden
+             Knopf BEGRUENDEN kann statt ihn nur wegzulassen. Dieselbe
+             PROFILkennung wie oben, aus demselben Grund. */
+          istEigenerAbschluss={zeileImDialog.nutzerId === profil?.id}
           darfKorrigieren={hatMindestensRolle(profil?.rolle, 'admin')}
           korrekturKennung={korrekturKennung}
           laeuft={nachtragLaeuft}

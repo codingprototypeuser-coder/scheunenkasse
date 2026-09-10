@@ -25,6 +25,7 @@ import {
   DETAIL_OEFFNEN,
   DETAIL_TITEL,
   GEGENZEICHNEN,
+  GEGENZEICHNEN_EIGENER,
   GEGENZEICHNEN_FEHLER_TITEL,
   GEGENZEICHNEN_FERTIG,
   GEGENZEICHNEN_JA,
@@ -955,6 +956,11 @@ describe('Verlauf (F-54)', () => {
     // (F-53). Ein Verwalter sieht das Formular nicht — die Faelle darunter
     // bauen es mit 'admin' und finden es.
     expect(within(dialog).queryByRole('button', { name: KORREKTUR_SPEICHERN })).toBeNull()
+    // Und der Grund fuer den FEHLENDEN Knopf steht hier gerade nicht da: Der
+    // Abschluss ist fremd, es gibt nichts zu erklaeren. Die Gegenprobe zum
+    // Fall darunter — zusammen messen die beiden, dass `istEigenerAbschluss`
+    // wirklich aus dem Zeilenvergleich kommt und nicht festverdrahtet ist.
+    expect(within(dialog).queryByText(GEGENZEICHNEN_EIGENER)).toBeNull()
   })
 
   it('bietet es am EIGENEN Abschluss nicht an', async () => {
@@ -970,6 +976,12 @@ describe('Verlauf (F-54)', () => {
     expect(within(dialog).queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
     // Der Dialog steht trotzdem, mit den Zahlen darin.
     expect(within(dialog).getByText(GEGENZEICHNUNG_FEHLT)).toBeDefined()
+    // UND ER SAGT, WARUM. Ohne diesen Satz stuende unter „ist nicht
+    // gegengezeichnet" weder Knopf noch Grund — eine weggeblendete Handlung
+    // ohne Begruendung. Er beweist zugleich, dass die Seite den Prop speist:
+    // Die Komponente kann den eigenen Abschluss nicht selbst erkennen, sie
+    // kennt weder auth/ noch data/.
+    expect(within(dialog).getByText(GEGENZEICHNEN_EIGENER)).toBeDefined()
   })
 
   it('laedt den Verlauf nach dem Gegenzeichnen neu und zieht die Zeile im Dialog nach', async () => {

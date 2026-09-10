@@ -16,6 +16,7 @@ import {
   DETAIL_SCHLIESSEN,
   DETAIL_TITEL,
   GEGENZEICHNEN,
+  GEGENZEICHNEN_EIGENER,
   GEGENZEICHNEN_FEHLER_TITEL,
   GEGENZEICHNEN_FRAGE_TITEL,
   GEGENZEICHNEN_JA,
@@ -234,6 +235,7 @@ export function Abschlussdetail({
   ladefehler,
   beteiligte,
   darfGegenzeichnen,
+  istEigenerAbschluss,
   darfKorrigieren,
   korrekturKennung,
   laeuft,
@@ -253,6 +255,22 @@ export function Abschlussdetail({
   beteiligte: Beteiligter[]
   /** Anzeige, nicht Durchsetzung: der Guard steht in der Datenbank (N-13). */
   darfGegenzeichnen: boolean
+  /**
+   * Ob die zaehlende Person der Aufrufer selbst ist.
+   *
+   * EIN EIGENER PROP UND KEIN ZWEITER SCHALTER: `darfGegenzeichnen` verrechnet
+   * „keine Rolle" und „eigener Abschluss" zu EINEM Wert und kann deshalb nicht
+   * sagen, WARUM kein Knopf dasteht. Ein weggeblendeter Knopf ohne Begruendung
+   * ist dieselbe Auslassung wie eine leere Liste ohne Satz, nur eine Ebene
+   * tiefer. Diese Komponente kann die Frage nicht selbst beantworten — sie
+   * kennt weder src/auth/ noch src/data/; die Seite vergleicht die
+   * PROFILkennung und reicht das Ergebnis herein.
+   *
+   * AUCH DAS IST ANZEIGE UND KEINE DURCHSETZUNG (N-13): SK084 steht in der
+   * Datenbank und antwortet mit einem deutschen Satz, falls es doch jemand
+   * versucht.
+   */
+  istEigenerAbschluss: boolean
   darfKorrigieren: boolean
   /**
    * Der Idempotenz-Anker der naechsten Korrektur (N-04).
@@ -430,6 +448,16 @@ export function Abschlussdetail({
               </p>
             ) : (
               <p className="text-text-schwach">{GEGENZEICHNUNG_FEHLT}</p>
+            )}
+
+            {/* DER GRUND FUER DEN FEHLENDEN KNOPF, wo es einen zu nennen gibt.
+                Fehlt bloss die Rolle, steht hier nichts: Wer nicht zeichnen
+                darf, braucht dazu keine Erklaerung an fremden Zahlen. Ist es
+                der EIGENE Abschluss, schon — sonst laese ein Verwalter „ist
+                nicht gegengezeichnet" und faende darunter weder Knopf noch
+                Grund. */}
+            {!zeile.gegengezeichnet && !darfGegenzeichnen && istEigenerAbschluss && (
+              <p className="text-text-schwach">{GEGENZEICHNEN_EIGENER}</p>
             )}
 
             {darfGegenzeichnen && !zeile.gegengezeichnet && (

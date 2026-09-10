@@ -9,6 +9,7 @@ import {
   DETAIL_LADEFEHLER_TITEL,
   DETAIL_SCHLIESSEN,
   GEGENZEICHNEN,
+  GEGENZEICHNEN_EIGENER,
   GEGENZEICHNEN_FEHLER_TITEL,
   GEGENZEICHNEN_FRAGE_TITEL,
   GEGENZEICHNEN_JA,
@@ -116,6 +117,7 @@ const vorgaben: ComponentProps<typeof Abschlussdetail> = {
   ladefehler: null,
   beteiligte: [],
   darfGegenzeichnen: false,
+  istEigenerAbschluss: false,
   darfKorrigieren: false,
   korrekturKennung: KENNUNG_A,
   laeuft: false,
@@ -382,6 +384,43 @@ describe('Abschlussdetail', () => {
     rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} />)
 
     expect(screen.queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+  })
+
+  it('sagt am EIGENEN Abschluss, warum kein Knopf dasteht', () => {
+    // Eine weggeblendete Handlung ohne Begruendung ist dieselbe Auslassung wie
+    // eine leere Liste ohne Satz, nur eine Ebene tiefer: Ohne diesen Satz liest
+    // ein Verwalter „Dieser Abschluss ist nicht gegengezeichnet." und findet
+    // darunter weder Knopf noch Grund. ANZEIGE, NICHT DURCHSETZUNG (N-13) —
+    // durchgesetzt wird SK084 in der Datenbank.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen={false}
+        istEigenerAbschluss
+      />,
+    )
+
+    expect(screen.getByText(GEGENZEICHNEN_EIGENER)).toBeDefined()
+    expect(screen.queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+  })
+
+  it('nennt den Grund NICHT am fremden Abschluss ohne Rolle', () => {
+    // Derselbe fehlende Knopf, ein anderer Grund: Hier fehlt die Rolle, nicht
+    // die zweite Person. „Den eigenen Abschluss zeichnet niemand gegen" waere
+    // an dieser Stelle schlicht falsch.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen={false}
+        istEigenerAbschluss={false}
+      />,
+    )
+
+    expect(screen.queryByText(GEGENZEICHNEN_EIGENER)).toBeNull()
   })
 
   it('zeigt den Knopf nicht, wenn zeile.gegengezeichnet schon wahr ist', () => {

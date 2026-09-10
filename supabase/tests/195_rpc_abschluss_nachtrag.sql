@@ -150,6 +150,20 @@ insert into tap (zeile) select is(
   (select wert -> 'bereits_gezeichnet' from ergebnis where schluessel = 'erste'),
   'false'::jsonb, 'die erste Unterschrift ist keine Wiederholung');
 
+-- DIE SCHLUESSELMENGE DER ANTWORT, und zwar vollstaendig — dieselbe
+-- Zusicherung, die weiter unten fuer kassenabschluss_korrigieren steht.
+-- Einzeln gelesen wird hier nur bereits_gezeichnet; ein Tippfehler in
+-- abschluss_id oder gegengezeichnet_am erreichte sonst ungehindert die
+-- Datenschicht, die genau diese drei auf TypeScript-Felder abbildet. Zwei
+-- Geschwister in derselben Datei, dieselbe Gefahr — eine Asymmetrie zwischen
+-- ihnen ist der Anfang eines Auseinanderlaufens. Sortiert verglichen, damit
+-- die Reihenfolge im Rumpf frei bleibt.
+insert into tap (zeile) select is(
+  (select array_agg(s order by s) from jsonb_object_keys(
+     (select wert from ergebnis where schluessel = 'erste')) as s),
+  array['abschluss_id', 'bereits_gezeichnet', 'gegengezeichnet_am'],
+  'die Antwort traegt genau die drei zugesagten Schluessel');
+
 insert into tap (zeile) select is(
   (select gegenzeichner_id from public.kassenabschluss
     where id = '88888888-8888-4888-8888-000000000195'),
