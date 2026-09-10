@@ -220,9 +220,12 @@ Rechte, Vorgaberechte, Realtime und die Aussaat. Die Abfrage steht in
 `supabase/abbild.sql` und nennt dort auch die **erwarteten** Unterschiede:
 
 - `erweiterung pgtap` — nur in dev, mit Absicht
-- Testkonten und ihre Profile — nur in dev
 
-Alles andere im `diff` ist erklärungsbedürftig, bevor jemand kassiert.
+Das ist die ganze Liste; alles andere im `diff` ist erklärungsbedürftig, bevor
+jemand kassiert. **Testkonten stehen nicht darin** — das Abbild liest den
+Systemkatalog und keine Daten. Die einzige Datenzeile ist die Aussaat der
+Standardpreisliste, und deren Kennung ist ein Literal in der Migration, in
+beiden Umgebungen dieselbe.
 
 #### Der Workflow „Datenbanktests"
 

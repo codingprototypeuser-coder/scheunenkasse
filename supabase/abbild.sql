@@ -22,8 +22,14 @@
 --
 -- ERWARTETE UNTERSCHIEDE zwischen dev und prod, die kein Fehler sind:
 --   erweiterung  pgtap    — steht ausdruecklich nur in dev
---   aussaat/nutzer        — Testkonten gibt es nur in dev
--- Alles andere ist erklaerungsbeduerftig.
+-- Das ist die ganze Liste. Alles andere ist erklaerungsbeduerftig.
+--
+-- DIE TESTKONTEN TAUCHEN HIER NICHT AUF, und das ist kein Versehen: Die
+-- Abfrage liest den Systemkatalog und keine Daten. Die einzige Datenzeile ist
+-- die Aussaat der Standardpreisliste ganz unten, und deren Kennung ist ein
+-- Literal in 20260903020000_preislisten.sql — dev und prod tragen dieselbe.
+-- Wer aus dem Fehlen von Nutzerzeilen schliesst, es gebe in dev keine
+-- Testkonten, irrt also; sie sind hier schlicht nicht Gegenstand.
 --
 -- Die ::text-Umwandlungen an relkind, relreplident, polcmd, provolatile und
 -- defaclobjtype sind Pflicht: Das sind Werte vom Typ "char" (mit
