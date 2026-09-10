@@ -3362,13 +3362,12 @@ Pixel), und einer Messung im iframe als Beleg.
 
 - [ ] **Schritt 1: Das dev-Konto klären**
 
-Den Nutzer fragen, ob er ein drittes dev-Konto anlegt (Vorschlag:
-`clara.admin@example.org`, „Auto Confirm User") und es einmalig auf `admin`
-hebt. Ein Admin deckt beide Wege ab: Er sieht jeden Abschluss, darf Annas
-Abend gegenzeichnen und korrigieren. Anna und Bernd bleiben unangetastet.
-
-`ae_localdocs/testnutzer-dev.md` und `docs/runbook.md` Abschnitt 1.5 („Kein
-Admin in dev") nachziehen.
+**Erledigt am 10.09.2026** — das Konto ist angelegt (Adresse in
+`ae_localdocs/testnutzer-dev.md`, nicht im Repository: sie gehört einer echten
+Person, N-08). Rolle `admin`, aktiv. Anna und Bernd sind unangetastet, pgTAP mit ihm gemessen: 976, alle grün.
+`ae_localdocs/testnutzer-dev.md` und `docs/runbook.md` Abschnitt 1.5 sind
+bereits nachgezogen. Hier bleibt nur die Kontrolle, dass sich daran nichts
+verschoben hat.
 
 - [ ] **Schritt 2: Die Rollen prüfen**
 
@@ -3377,7 +3376,7 @@ Admin in dev") nachziehen.
 select anzeigename, rolle, aktiv from public.nutzer_profil order by anzeigename;
 ```
 
-Erwartet: Anna `benutzer`/aktiv, Bernd `benutzer`/inaktiv, das neue Konto
+Erwartet: Anna `benutzer`/aktiv, Bernd `benutzer`/inaktiv, das dritte Konto
 `admin`/aktiv. **Anna darf nicht angehoben sein** — sonst meldet pgTAP
 gescheiterte Zusicherungen, und es sieht wie ein Regress aus.
 

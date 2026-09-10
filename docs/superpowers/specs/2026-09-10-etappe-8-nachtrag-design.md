@@ -566,11 +566,19 @@ stillschweigend anders gebaut zu werden. Sechs Stellen:
 
 ## Betriebliche Folge
 
-Die Handabnahme braucht **ein neues dev-Konto mit Rolle `admin`**. Es deckt
-beide Wege ab: Ein Admin sieht dank `>= 'verwalter'` jeden Abschluss und darf
-den vorhandenen Handabnahme-Abschluss gegenzeichnen, ohne dass an Anna oder
-Bernd etwas verändert wird. Das Runbook führt heute ausdrücklich „Kein Admin in
-dev" und wird um die Zeile ergänzt.
+Die Handabnahme braucht **ein drittes dev-Konto mit Rolle `admin`**; es ist am
+10.09.2026 angelegt worden (Adresse in `ae_localdocs/testnutzer-dev.md`, nicht
+im Repository — sie gehört einer echten Person, N-08). Es deckt beide
+Wege ab: Ein Admin sieht dank `>= 'verwalter'` jeden Abschluss und darf den
+vorhandenen Handabnahme-Abschluss gegenzeichnen, ohne dass an Anna oder Bernd
+etwas verändert wird.
+
+**Ein drittes und keines der beiden vorhandenen**, weil beide Abkürzungen die
+pgTAP-Suite rot färben: Anna dauerhaft anzuheben ist mit 778 statt 818
+Zusicherungen gemessen, und Bernd zu aktivieren bräche vier ältere Testdateien,
+die am gespeicherten `aktiv = false` hängen. Dazu kommt SK084 — die
+Gegenzeichnung braucht zwingend zwei verschiedene Anmeldungen. Mit dem neuen
+Konto gemessen: 976, alle grün.
 
 Vor jeder Schlussmessung ist zu prüfen, dass an Anna (`benutzer`) und Bernd
 (`benutzer`, `aktiv = false`) nichts hängengeblieben ist.

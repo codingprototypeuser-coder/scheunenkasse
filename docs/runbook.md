@@ -561,8 +561,36 @@ ist hier aber nicht belegt worden, sondern nur das Ergebnis. Scheitert das
 Anlegen eines Nutzers je mit „Database error saving new user", ist das die
 erste Stelle, an der zu suchen ist — der genaue Fehlertext steht im Auth-Log.
 
-**Kein Admin in dev.** Das Hochstufen bleibt der Handgriff aus Abschnitt 1.4,
-damit der Weg dorthin geuebt bleibt.
+**Seit dem 10.09.2026 gibt es einen Admin in dev**, angelegt fuer die
+Handabnahme von Etappe 8. Bis dahin stand hier „Kein Admin in dev"; das
+Hochstufen ist weiterhin der Handgriff aus Abschnitt 1.4 und keine Migration.
+
+**Die Adresse steht hier nicht.** Sie gehoert einer echten Person, und diese
+Datei liegt im Repository — anders als die beiden Fixtures oben, deren
+`example.org`-Adressen nach RFC 2606 ausdruecklich erfunden sind. Wer sie
+braucht, findet sie in `ae_localdocs/testnutzer-dev.md`; der Ordner ist von Git
+ignoriert (N-08).
+
+**Warum ein DRITTES Konto und nicht eines der beiden vorhandenen.** Beide
+naheliegenden Abkuerzungen faerben die pgTAP-Suite rot:
+
+- *Anna dauerhaft anheben* — gemessen: 778 statt 818 Zusicherungen, 34 rot.
+- *Bernd aktivieren* — `010_stammdaten`, `020_preislisten`, `030_bon` und
+  `050_kasse` schalten die Kennung auf ihn und sichern zu, dass er **null
+  Zeilen** sieht. Diese vier haengen am GESPEICHERTEN `aktiv = false`; die
+  neueren Dateien setzen seinen Zustand dagegen selbst in ihrer Transaktion.
+  Er traegt den SK001-Fall, und das ist seine Aufgabe.
+
+Dazu kommt eine Schranke, die auch ein voruebergehendes Anheben nicht loest:
+**Niemand zeichnet den eigenen Abschluss gegen** (SK084). Die Gegenzeichnung
+braucht zwingend zwei verschiedene Anmeldungen — eine, die gezaehlt hat, und
+eine, die unterschreibt.
+
+Mit dem neuen Konto gemessen: pgTAP bleibt bei **976, alle gruen**. Ein drittes
+aktives Profil kippt keine bestehende Zusicherung.
+
+Das Passwort steht nicht im Repository und auch nicht in `ae_localdocs/`: Bei
+der Handabnahme meldet sich der Nutzer selbst im gesteuerten Tab an.
 
 ## 2. Zugaenge und Inhaberschaft
 
