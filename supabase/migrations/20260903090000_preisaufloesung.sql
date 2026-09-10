@@ -1,4 +1,17 @@
 -- ---------------------------------------------------------------------------
+-- NACHTRAG VOM 11.09.2026, KEINE SCHEMAAENDERUNG. Diese Datei ist ausgeliefert
+-- und laeuft nie wieder; was hier steht, ist reiner Kommentar. Er steht hier,
+-- weil eine ueberholte Datei sonst nichts davon weiss und die naechste Hand
+-- ihren Rumpf fuer den geltenden haelt.
+--
+-- private.preis_fuer AUS DIESER DATEI IST UEBERHOLT.
+-- 20260908010000_rpc_bon_stornieren.sql:337 legt sie mit identischer Signatur
+-- (uuid, uuid, timestamptz) per create or replace neu an; wirksam ist
+-- ausschliesslich jene Fassung. Grund war ein gerades Anfuehrungszeichen im
+-- SK021-Bildschirmsatz weiter unten. Alles Uebrige dieser Datei gilt.
+-- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
 -- Preisaufloesung (F-42, F-44, F-45).
 --
 -- DER SERVER BESTIMMT DEN PREIS. Ermittelte ihn der Client, verkauften zwei

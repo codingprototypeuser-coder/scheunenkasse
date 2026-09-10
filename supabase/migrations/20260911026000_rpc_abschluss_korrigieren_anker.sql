@@ -1,4 +1,16 @@
 -- ---------------------------------------------------------------------------
+-- NACHTRAG VOM 11.09.2026, KEINE SCHEMAAENDERUNG. Diese Datei ist ausgeliefert
+-- und laeuft nie wieder; was hier steht, ist reiner Kommentar. Er steht hier,
+-- weil eine ueberholte Datei sonst nichts davon weiss und die naechste Hand
+-- ihren Rumpf fuer den geltenden haelt.
+--
+-- public.kassenabschluss_korrigieren AUS DIESER DATEI IST UEBERHOLT.
+-- 20260911027000 (Waechter am sicheren Weg) legt sie vollstaendig neu an;
+-- wirksam ist jene Fassung. Diese Datei bleibt Teil der Reihenfolge, ihr
+-- Funktionsrumpf ist es nicht.
+-- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
 -- Nachbesserung an public.kassenabschluss_korrigieren (F-53, Etappe 8).
 --
 -- EIGENE DATEI NEBEN 20260911025000, wie schon jene neben 20260911020000 stand:

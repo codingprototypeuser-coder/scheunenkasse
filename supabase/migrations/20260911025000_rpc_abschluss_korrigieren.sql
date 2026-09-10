@@ -1,4 +1,17 @@
 -- ---------------------------------------------------------------------------
+-- NACHTRAG VOM 11.09.2026, KEINE SCHEMAAENDERUNG. Diese Datei ist ausgeliefert
+-- und laeuft nie wieder; was hier steht, ist reiner Kommentar. Er steht hier,
+-- weil eine ueberholte Datei sonst nichts davon weiss und die naechste Hand
+-- ihren Rumpf fuer den geltenden haelt.
+--
+-- public.kassenabschluss_korrigieren AUS DIESER DATEI IST UEBERHOLT, zweimal:
+-- 20260911026000 (Idempotenz-Anker) und danach 20260911027000 (Waechter am
+-- sicheren Weg) legen sie jeweils VOLLSTAENDIG neu an. Wirksam ist 027000.
+-- Alle drei Dateien muessen trotzdem in Reihenfolge in jede neue Umgebung:
+-- die spaeteren tragen nur die Funktion, nicht die Tabelle und die Rechte.
+-- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
 -- Die Admin-Korrektur (F-53, Etappe 8).
 --
 -- EIGENE DATEI NEBEN 20260911020000, obwohl beide Funktionen zusammengehoeren:
