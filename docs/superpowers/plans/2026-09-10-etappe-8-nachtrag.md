@@ -766,54 +766,6 @@ $direkt$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'direkt'), '42501',
   'der direkte Schreibversuch scheitert am fehlenden Privileg, nicht an einer Pflichtspalte');
-
--- ---------------------------------------------------------------------------
--- SK001: ein gesperrtes Konto kommt an KEINER der beiden Funktionen vorbei.
---
--- Bernd ist bauartbedingt gesperrt. Der Guard prueft die Rolle vor allem
--- anderen; private.aktuelle_rolle() liefert fuer ihn null, und "kein Profil"
--- faellt mit "deaktiviert" zu EINEM Satz zusammen.
--- ---------------------------------------------------------------------------
-
-update public.nutzer_profil set rolle = 'admin', aktiv = false
- where auth_user_id = (select id from auth.users where email = 'bernd.gesperrt@example.org');
-
-select set_config('request.jwt.claims',
-  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
-                    'role', 'authenticated')::text, true);
-
-do $gesperrt$
-declare v_code text;
-begin
-  set local role authenticated;
-  begin
-    perform public.kassenabschluss_gegenzeichnen('88888888-8888-4888-8888-000000000195');
-    v_code := 'kein Fehler';
-  exception when others then v_code := sqlstate;
-  end;
-  insert into befund values ('gesperrt_zeichnen', v_code);
-
-  begin
-    perform public.kassenabschluss_korrigieren(
-      'aaaaaaaa-aaaa-4aaa-8aaa-000000000009',
-      '88888888-8888-4888-8888-000000000195',
-      'soll_cent', 100, 'Ein gesperrtes Konto darf das nicht.');
-    v_code := 'kein Fehler';
-  exception when others then v_code := sqlstate;
-  end;
-  insert into befund values ('gesperrt_korrigieren', v_code);
-  reset role;
-end
-$gesperrt$;
-
-insert into tap (zeile) select is(
-  (select wert from befund where schluessel = 'gesperrt_zeichnen'), 'SK001',
-  'ein gesperrtes Konto zeichnet nicht gegen — auch nicht mit der Rolle admin');
-
-insert into tap (zeile) select is(
-  (select wert from befund where schluessel = 'gesperrt_korrigieren'), 'SK001',
-  'und korrigiert auch nicht — die Rolle allein oeffnet nichts');
-
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 
@@ -826,8 +778,11 @@ rollback;
 npm run test:db 2>&1 | tail -30
 ```
 
-Erwartet: `195_…` meldet rot (`has_function` schlägt fehl, die Aufrufe
-scheitern mit `42883 function … does not exist`).
+Erwartet: **rot**. Ob die Datei dabei einzelne rote Zeilen meldet oder ganz
+abbricht, hängt davon ab, welche pgTAP-Zusicherung zuerst auf die fehlende
+Funktion trifft; beides ist hier das erwartete Rot. Nicht erwartet ist ein
+grüner Lauf. Die Gesamtzahl der grünen Zusicherungen bleibt bei 988 (976 plus
+die zwölf aus Task 1).
 
 - [ ] **Schritt 3: Die Migration schreiben**
 
@@ -1291,6 +1246,53 @@ $direkt2$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'direkt_korr'), '42501',
   'auch als Admin fuehrt kein Weg an der Funktion vorbei — Buchungstabellen haben kein insert');
+
+-- ---------------------------------------------------------------------------
+-- SK001: ein gesperrtes Konto kommt an KEINER der beiden Funktionen vorbei.
+--
+-- Bernd ist bauartbedingt gesperrt. Der Guard prueft die Rolle vor allem
+-- anderen; private.aktuelle_rolle() liefert fuer ihn null, und "kein Profil"
+-- faellt mit "deaktiviert" zu EINEM Satz zusammen.
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'admin', aktiv = false
+ where auth_user_id = (select id from auth.users where email = 'bernd.gesperrt@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $gesperrt$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_gegenzeichnen('88888888-8888-4888-8888-000000000195');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('gesperrt_zeichnen', v_code);
+
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000009',
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', 100, 'Ein gesperrtes Konto darf das nicht.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('gesperrt_korrigieren', v_code);
+  reset role;
+end
+$gesperrt$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gesperrt_zeichnen'), 'SK001',
+  'ein gesperrtes Konto zeichnet nicht gegen — auch nicht mit der Rolle admin');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gesperrt_korrigieren'), 'SK001',
+  'und korrigiert auch nicht — die Rolle allein oeffnet nichts');
 ```
 
 - [ ] **Schritt 2: Den Lauf ansehen und das Scheitern bestätigen**
@@ -1747,7 +1749,9 @@ rollback;
 npm run test:db 2>&1 | tail -30
 ```
 
-Erwartet: `196_…` rot mit `42883`.
+Erwartet: **rot** — einzelne rote Zeilen oder ein Abbruch der Datei, je
+nachdem, welche Zusicherung zuerst auf die fehlende Funktion trifft. Nicht
+erwartet ist ein grüner Lauf.
 
 - [ ] **Schritt 3: Die Migration schreiben**
 
@@ -3200,6 +3204,12 @@ npx vitest run src/pages/Abschluss.dom.test.tsx 2>&1 | tail -10
    }
    darfKorrigieren={hatMindestensRolle(profil?.rolle, 'admin')}
    ```
+
+   `profil?.id` ist die **Profilkennung** und nicht `auth_user_id`:
+   `ladeNutzerProfil` liest `select('id, anzeigename, rolle, aktiv')` aus
+   `nutzer_profil` mit `.eq('auth_user_id', …)`. Sie liegt damit im selben
+   Schlüsselraum wie `kassenabschluss.nutzer_id`. Wären es zwei verschiedene
+   UUIDs, wäre der Vergleich immer wahr und der Knopf immer da.
 
    Der dritte Teil von `darfGegenzeichnen` ist der Grund, aus dem
    `Abschlusszeile` in Task 5 überhaupt `nutzerId` bekommen hat: Ein Verwalter
