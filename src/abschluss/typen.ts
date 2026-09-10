@@ -145,21 +145,21 @@ export interface Beteiligter {
   anzeigename: string
 }
 
-/** Was public.kassenabschluss_gegenzeichnen zurueckgibt. */
+/**
+ * Was public.kassenabschluss_gegenzeichnen zurueckgibt.
+ *
+ * `bereitsGezeichnet` behaelt seinen Namen, auch wenn die Nachbarfelder
+ * `gegengezeichnet` und `gegengezeichnetAm` heissen: Er spiegelt den
+ * jsonb-Schluessel `bereits_gezeichnet` der Datenbankfunktion und die
+ * Hausform `bereits_gebucht` aus `bargeld_buchen`.
+ */
 export interface Gegenzeichnungsergebnis {
   abschlussId: string
   bereitsGezeichnet: boolean
   gegengezeichnetAm: string
 }
 
-/**
- * Was public.kassenabschluss_korrigieren zurueckgibt.
- *
- * `bereitsGebucht` behaelt seinen Namen, auch wenn die Nachbarfelder in
- * `Abschlusszeile` `gegengezeichnet`/`gegengezeichnetAm` heissen: Er spiegelt
- * den jsonb-Schluessel `bereits_gebucht` der Datenbankfunktion — dieselbe
- * Hausform wie bei `bargeld_buchen`.
- */
+/** Was public.kassenabschluss_korrigieren zurueckgibt. */
 export interface Korrekturergebnis {
   korrekturId: string
   abschlussId: string
