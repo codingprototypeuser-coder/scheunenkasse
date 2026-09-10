@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import {
   bucheAbschluss,
+  bucheKorrektur,
+  gegenzeichneNachtraeglich,
   ladeAbschluesse,
+  ladeAbschlussdetail,
+  ladeBeteiligte,
   ladeGegenzeichner,
   ladePeriode,
 } from './kassenabschluss'
@@ -10,9 +14,14 @@ import { AppError } from '../lib/errors'
 
 const ABSCHLUSS_ID = 'aa111111-1111-4111-8111-111111111111'
 const ZEICHNER_ID = 'cc111111-1111-4111-8111-111111111111'
+const KORREKTUR_ID = 'kk111111-1111-4111-8111-111111111111'
 
+/** Testkopie der Spalten der Sicht (genau ein Leser — sonst TS6133). */
 const VERLAUF_SPALTEN =
-  'id,zeitraum_von,zeitraum_bis,soll_cent,ist_cent,uebergabe_cent,gegenzeichner_id'
+  'id,nutzer_id,zeitraum_von,zeitraum_bis,abgeschlossen_am,soll_cent,ist_cent,' +
+  'differenz_cent,uebergabe_cent,wechselgeld_start_cent,wechselgeld_rest_cent,' +
+  'soll_korrigiert_cent,ist_korrigiert_cent,uebergabe_korrigiert_cent,' +
+  'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am'
 
 interface Antwort {
   data: unknown
@@ -70,6 +79,75 @@ function fakeClient(antwort: Antwort) {
   }
 
   return { client: client as unknown as Kassenclient, protokoll }
+}
+
+/**
+ * Wie fakeClient, aber mit `eq` und einer Antwort JE TABELLE.
+ * ladeAbschlussdetail fragt zwei Tabellen nacheinander; ein Ersatz mit einer
+ * einzigen Antwort koennte nicht zeigen, dass die zweite ueberhaupt gefragt
+ * wurde — und genau das ist hier die Zusicherung.
+ */
+function fakeClientJeTabelle(antworten: Record<string, Antwort>) {
+  const protokoll: {
+    tabellen: string[]
+    spalten: Record<string, string>
+    eqAufrufe: Array<[string, string, unknown]>
+    orderAufrufe: Array<[string, string, { ascending?: boolean } | undefined]>
+  } = { tabellen: [], spalten: {}, eqAufrufe: [], orderAufrufe: [] }
+
+  function bauer(tabelle: string) {
+    const objekt = {
+      eq(spalte: string, wert: unknown) {
+        protokoll.eqAufrufe.push([tabelle, spalte, wert])
+        return objekt
+      },
+      order(spalte: string, optionen?: { ascending?: boolean }) {
+        protokoll.orderAufrufe.push([tabelle, spalte, optionen])
+        return objekt
+      },
+      then(resolve: (wert: Antwort) => unknown, reject: (grund: unknown) => unknown) {
+        const antwort = antworten[tabelle] ?? { data: [], error: null, status: 200 }
+        return Promise.resolve(antwort).then(resolve, reject)
+      },
+    }
+    return objekt
+  }
+
+  const client = {
+    from(tabelle: string) {
+      protokoll.tabellen.push(tabelle)
+      return {
+        select(spalten: string) {
+          protokoll.spalten[tabelle] = spalten
+          return bauer(tabelle)
+        },
+      }
+    },
+  }
+
+  return { client: client as unknown as Kassenclient, protokoll }
+}
+
+/** Eine Verlaufszeile aus der Sicht, in Rohform. Die Faelle aendern daran nur, was sie pruefen. */
+const STAND_ROH = {
+  id: 'aa111111-1111-4111-8111-111111111111',
+  nutzer_id: 'bb111111-1111-4111-8111-111111111111',
+  zeitraum_von: '2026-09-10T17:00:00+00:00',
+  zeitraum_bis: '2026-09-10T21:00:00+00:00',
+  abgeschlossen_am: '2026-09-10T21:00:00+00:00',
+  soll_cent: 10000,
+  ist_cent: 9500,
+  differenz_cent: -500,
+  uebergabe_cent: 7500,
+  wechselgeld_start_cent: 2000,
+  wechselgeld_rest_cent: 2000,
+  soll_korrigiert_cent: 10000,
+  ist_korrigiert_cent: 9500,
+  uebergabe_korrigiert_cent: 7500,
+  differenz_korrigiert_cent: -500,
+  korrigiert: false,
+  gegenzeichner_id: null,
+  gegengezeichnet_am: null,
 }
 
 describe('ladePeriode', () => {
@@ -262,60 +340,321 @@ describe('bucheAbschluss', () => {
 })
 
 describe('ladeAbschluesse', () => {
-  it('fragt genau die Spalten des Verlaufs, neueste zuerst', async () => {
-    const { client, protokoll } = fakeClient({ data: [], error: null, status: 200 })
-
-    await ladeAbschluesse(client, 20)
-
-    expect(protokoll.tabelle).toBe('kassenabschluss')
-    expect(protokoll.selectSpalten).toBe(VERLAUF_SPALTEN)
-    expect(protokoll.orderAufrufe).toEqual([['zeitraum_bis', { ascending: false }]])
-    expect(protokoll.limitAufrufe).toEqual([20])
-  })
-
-  it('faltet gegenzeichner_id in einen Wahrheitswert', async () => {
-    // Der Verlauf zeigt OB gegengezeichnet wurde, nicht von wem: Der Name
-    // waere ueber nutzer_profil_eigenes_lesen ohnehin still null.
-    const { client } = fakeClient({
-      data: [
-        {
-          id: 'a-1',
-          zeitraum_von: '2026-09-08T17:00:00+00:00',
-          zeitraum_bis: '2026-09-08T23:00:00+00:00',
-          soll_cent: 4000,
-          ist_cent: 3950,
-          uebergabe_cent: 0,
-          gegenzeichner_id: null,
-        },
-        {
-          id: 'a-2',
-          zeitraum_von: '2026-09-07T17:00:00+00:00',
-          zeitraum_bis: '2026-09-07T23:00:00+00:00',
-          soll_cent: 1000,
-          ist_cent: 1000,
-          uebergabe_cent: 500,
-          gegenzeichner_id: ZEICHNER_ID,
-        },
-      ],
+  it('liest die SICHT und nicht die Tabelle — sonst bliebe jede Korrektur unsichtbar', async () => {
+    const { client, protokoll } = fakeClient({
+      data: [{ ...STAND_ROH, soll_korrigiert_cent: 9800, differenz_korrigiert_cent: -300, korrigiert: true }],
       error: null,
       status: 200,
     })
 
     const zeilen = await ladeAbschluesse(client, 20)
 
-    expect(zeilen[0]?.gegengezeichnet).toBe(false)
-    expect(zeilen[1]?.gegengezeichnet).toBe(true)
-    expect(zeilen[0]?.istCent).toBe(3950)
-    // Die Differenz entsteht an genau dieser Stelle, damit sie nicht in jeder
-    // Ansicht neu geschrieben wird.
-    expect(zeilen[0]?.differenzCent).toBe(-50)
-    expect(zeilen[1]?.differenzCent).toBe(0)
+    expect(protokoll.tabelle).toBe('v_kassenabschluss_stand')
+    expect(zeilen[0]?.korrigiert).toBe(true)
+    expect(zeilen[0]?.sollKorrigiertCent).toBe(9800)
+    expect(zeilen[0]?.differenzKorrigiertCent).toBe(-300)
   })
 
-  it('gibt bei leerer Antwort eine leere Liste zurueck', async () => {
-    const { client } = fakeClient({ data: null, error: null, status: 200 })
+  it('rechnet die Differenz NICHT selbst, sondern nimmt sie aus der Sicht', async () => {
+    // Ein absichtlich widerspruechlicher Datensatz: Ist minus Soll waere -500.
+    // Kommt 42 heraus, steht die Rechnung nachweislich in Postgres. Waere die
+    // Subtraktion noch im Browser, koennte dieser Fall sie nicht von der
+    // richtigen unterscheiden — genau deshalb luegen die Zahlen hier.
+    const { client } = fakeClient({
+      data: [{ ...STAND_ROH, differenz_cent: 42, differenz_korrigiert_cent: 43 }],
+      error: null,
+      status: 200,
+    })
 
-    expect(await ladeAbschluesse(client, 20)).toEqual([])
+    const zeilen = await ladeAbschluesse(client, 20)
+
+    expect(zeilen[0]?.differenzCent).toBe(42)
+    expect(zeilen[0]?.differenzKorrigiertCent).toBe(43)
+  })
+
+  it('sortiert weiter nach zeitraum_bis absteigend und begrenzt', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null, status: 200 })
+
+    await ladeAbschluesse(client, 20)
+
+    expect(protokoll.selectSpalten).toBe(VERLAUF_SPALTEN)
+    expect(protokoll.orderAufrufe).toEqual([['zeitraum_bis', { ascending: false }]])
+    expect(protokoll.limitAufrufe).toEqual([20])
+  })
+
+  it('traegt nutzerId und gegengezeichnetAm, die der Verlauf bisher nicht las', async () => {
+    // Der Knopf braucht nutzerId, um den eigenen Abschluss zu erkennen; der
+    // Dialog braucht den Zeitpunkt. Das Spaltenrecht liess beides laengst zu.
+    const { client } = fakeClient({
+      data: [{
+        ...STAND_ROH,
+        gegenzeichner_id: 'cc111111-1111-4111-8111-111111111111',
+        gegengezeichnet_am: '2026-09-11T09:00:00+00:00',
+      }],
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = await ladeAbschluesse(client, 20)
+
+    expect(zeilen[0]?.nutzerId).toBe('bb111111-1111-4111-8111-111111111111')
+    expect(zeilen[0]?.gegengezeichnet).toBe(true)
+    expect(zeilen[0]?.gegengezeichnetAm).toBe('2026-09-11T09:00:00+00:00')
+  })
+})
+
+describe('ladeAbschlussdetail', () => {
+  it('fragt beide Tabellen nach der Abschlusskennung', async () => {
+    const { client, protokoll } = fakeClientJeTabelle({
+      kassenabschluss_zaehlung: {
+        data: [{ stueckelung_cent: 5000, anzahl: 1 }],
+        error: null,
+        status: 200,
+      },
+      kassenabschluss_korrektur: {
+        data: [
+          {
+            id: 'kk111111-1111-4111-8111-111111111111',
+            nutzer_id: 'bb111111-1111-4111-8111-111111111111',
+            feld: 'soll_cent',
+            wert_cent: 9800,
+            begruendung: 'Zahlendreher im Sollbestand.',
+            erstellt_am: '2026-09-10T22:00:00+00:00',
+          },
+        ],
+        error: null,
+        status: 200,
+      },
+    })
+
+    const detail = await ladeAbschlussdetail(client, ABSCHLUSS_ID)
+
+    expect(protokoll.tabellen).toEqual([
+      'kassenabschluss_zaehlung',
+      'kassenabschluss_korrektur',
+    ])
+    expect(protokoll.eqAufrufe).toEqual([
+      ['kassenabschluss_zaehlung', 'kassenabschluss_id', ABSCHLUSS_ID],
+      ['kassenabschluss_korrektur', 'kassenabschluss_id', ABSCHLUSS_ID],
+    ])
+    expect(detail.zaehlung).toEqual([{ stueckelungCent: 5000, anzahl: 1 }])
+    expect(detail.korrekturen[0]?.feld).toBe('soll_cent')
+    expect(detail.korrekturen[0]?.begruendung).toBe('Zahlendreher im Sollbestand.')
+  })
+
+  it('gibt leere Listen zurueck, wenn es nichts gibt — nicht null', async () => {
+    // Die Maske unterscheidet "dazu gibt es nichts" von "die Abfrage ging
+    // schief". null saehe wie das zweite aus, und der Leerzustand mit Satz
+    // haette nichts, woran er sich festmachen koennte.
+    const { client } = fakeClientJeTabelle({
+      kassenabschluss_zaehlung: { data: null, error: null, status: 200 },
+      kassenabschluss_korrektur: { data: null, error: null, status: 200 },
+    })
+
+    expect(await ladeAbschlussdetail(client, ABSCHLUSS_ID)).toEqual({
+      zaehlung: [],
+      korrekturen: [],
+    })
+  })
+
+  it('wirft weiter, wenn die ZWEITE Abfrage scheitert', async () => {
+    // Kein stilles Scheitern: Ein halbes Detail waere schlimmer als keins —
+    // der Dialog zeigte ein leeres Korrekturfeld und behauptete damit, es gebe
+    // keine Korrektur.
+    const { client } = fakeClientJeTabelle({
+      kassenabschluss_zaehlung: { data: [], error: null, status: 200 },
+      kassenabschluss_korrektur: {
+        data: null,
+        error: { message: 'kaputt', code: '42501' },
+        status: 403,
+      },
+    })
+
+    await expect(ladeAbschlussdetail(client, ABSCHLUSS_ID)).rejects.toBeInstanceOf(AppError)
+  })
+})
+
+describe('ladeBeteiligte', () => {
+  it('ruft public.abschluss_beteiligte mit der Kennung', async () => {
+    const { client, protokoll } = fakeClient({
+      data: [{ id: 'bb111111-1111-4111-8111-111111111111', anzeigename: 'anna.tresen' }],
+      error: null,
+      status: 200,
+    })
+
+    expect(await ladeBeteiligte(client, ABSCHLUSS_ID)).toEqual([
+      { id: 'bb111111-1111-4111-8111-111111111111', anzeigename: 'anna.tresen' },
+    ])
+    expect(protokoll.rpcName).toBe('abschluss_beteiligte')
+    expect(protokoll.rpcArgs).toEqual({ p_abschluss_id: ABSCHLUSS_ID })
+  })
+
+  it('macht aus einer leeren Antwort eine leere Liste', async () => {
+    // data: null statt data: [] — sonst prueft dieser Fall den Fallback
+    // (data ?? []) nie und bliebe gruen, wenn er fehlte. Der Parallelfall bei
+    // ladeAbschlussdetail speist deshalb ebenfalls null.
+    const { client } = fakeClient({ data: null, error: null, status: 200 })
+    expect(await ladeBeteiligte(client, ABSCHLUSS_ID)).toEqual([])
+  })
+
+  it('wirft weiter, wenn die Rolle nicht reicht — statt still leer zu bleiben', async () => {
+    // SK002 kommt vor, sobald jemand die Funktion ohne Verwalterrolle ruft.
+    // Ein leeres Array daraus zu machen, hiesse "es gibt niemanden" zu
+    // behaupten, wo "du darfst das nicht sehen" gemeint ist.
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'Für die Namen an einem Kassenabschluss fehlt Ihnen die Berechtigung.', code: 'SK002' },
+      status: 403,
+    })
+
+    await expect(ladeBeteiligte(client, ABSCHLUSS_ID)).rejects.toBeInstanceOf(AppError)
+  })
+})
+
+describe('gegenzeichneNachtraeglich', () => {
+  it('ruft die Funktion OHNE Angabe der Person', async () => {
+    // Wer zeichnet, ist wer ruft. Ein Parameter hier hiesse, dass jemand einem
+    // anderen eine Unterschrift zuschreiben kann, die dieser nie geleistet hat.
+    const { client, protokoll } = fakeClient({
+      data: {
+        abschluss_id: ABSCHLUSS_ID,
+        bereits_gezeichnet: false,
+        gegengezeichnet_am: '2026-09-11T09:00:00+00:00',
+      },
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await gegenzeichneNachtraeglich(client, ABSCHLUSS_ID)
+
+    expect(protokoll.rpcName).toBe('kassenabschluss_gegenzeichnen')
+    expect(protokoll.rpcArgs).toEqual({ p_abschluss_id: ABSCHLUSS_ID })
+    expect(ergebnis).toEqual({
+      abschlussId: ABSCHLUSS_ID,
+      bereitsGezeichnet: false,
+      gegengezeichnetAm: '2026-09-11T09:00:00+00:00',
+    })
+  })
+
+  it('reicht bereitsGezeichnet durch, statt daraus einen Fehler zu machen', async () => {
+    // N-04: Der zweite Tipp derselben Person ist kein Fehlschlag. Waere er
+    // einer, koennte der Client "schon gezeichnet" nicht von "gescheitert"
+    // unterscheiden.
+    const { client } = fakeClient({
+      data: {
+        abschluss_id: ABSCHLUSS_ID,
+        bereits_gezeichnet: true,
+        gegengezeichnet_am: '2026-09-11T09:00:00+00:00',
+      },
+      error: null,
+      status: 200,
+    })
+
+    expect((await gegenzeichneNachtraeglich(client, ABSCHLUSS_ID)).bereitsGezeichnet).toBe(true)
+  })
+
+  it('reicht den deutschen Satz aus SK084 unveraendert durch', async () => {
+    // zuAppError uebersetzt nichts (Ruling R23/R25); die Datenbank formuliert
+    // den Satz, den der Tresen liest.
+    const satz = 'Die gegenzeichnende Person muss eine andere sein als die zählende.'
+    const { client } = fakeClient({
+      data: null,
+      error: { message: satz, code: 'SK084' },
+      status: 400,
+    })
+
+    await expect(gegenzeichneNachtraeglich(client, ABSCHLUSS_ID)).rejects.toThrow(satz)
+  })
+})
+
+describe('bucheKorrektur', () => {
+  it('uebergibt jeden Parameter unter seinem snake_case-Namen', async () => {
+    // PostgREST sucht die Funktion ueber die NAMEN der uebergebenen Argumente;
+    // ein durchgereichtes wertCent traefe gar keine Funktion (42883). Und die
+    // RPC prueft p_feld gegen ('soll_cent','ist_cent','uebergabe_cent').
+    const { client, protokoll } = fakeClient({
+      data: {
+        korrektur_id: KORREKTUR_ID,
+        abschluss_id: ABSCHLUSS_ID,
+        bereits_gebucht: false,
+        feld: 'ist_cent',
+        wert_cent: 9600,
+        erstellt_am: '2026-09-11T09:05:00+00:00',
+      },
+      error: null,
+      status: 200,
+    })
+
+    await bucheKorrektur(client, KORREKTUR_ID, ABSCHLUSS_ID, 'ist_cent', 9600, 'Nachgezaehlt, es waren 96 Euro.')
+
+    expect(protokoll.rpcName).toBe('kassenabschluss_korrigieren')
+    expect(protokoll.rpcArgs).toEqual({
+      p_id: KORREKTUR_ID,
+      p_abschluss_id: ABSCHLUSS_ID,
+      p_feld: 'ist_cent',
+      p_wert_cent: 9600,
+      p_begruendung: 'Nachgezaehlt, es waren 96 Euro.',
+    })
+  })
+
+  it('uebergibt einen negativen Wert unveraendert', async () => {
+    // Die Uebergabe darf negativ sein — dann sagt die Zahl, wie viel am
+    // Wechselgeld fehlt. Ein abs an dieser Stelle waere eine stille Verfaelschung.
+    const { client, protokoll } = fakeClient({
+      data: {
+        korrektur_id: KORREKTUR_ID,
+        abschluss_id: ABSCHLUSS_ID,
+        bereits_gebucht: false,
+        feld: 'uebergabe_cent',
+        wert_cent: -500,
+        erstellt_am: '2026-09-11T09:05:00+00:00',
+      },
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await bucheKorrektur(
+      client, KORREKTUR_ID, ABSCHLUSS_ID, 'uebergabe_cent', -500,
+      'Am Wechselgeld fehlten fuenf Euro.',
+    )
+
+    expect((protokoll.rpcArgs as { p_wert_cent: number }).p_wert_cent).toBe(-500)
+    expect(ergebnis.wertCent).toBe(-500)
+  })
+
+  it('reicht bereitsGebucht mit dem GESPEICHERTEN Wert durch (N-04)', async () => {
+    const { client } = fakeClient({
+      data: {
+        korrektur_id: KORREKTUR_ID,
+        abschluss_id: ABSCHLUSS_ID,
+        bereits_gebucht: true,
+        feld: 'uebergabe_cent',
+        wert_cent: -500,
+        erstellt_am: '2026-09-11T09:05:00+00:00',
+      },
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await bucheKorrektur(
+      client, KORREKTUR_ID, ABSCHLUSS_ID, 'uebergabe_cent', -900, 'Ein zweiter Versuch.',
+    )
+
+    expect(ergebnis.bereitsGebucht).toBe(true)
+    expect(ergebnis.wertCent).toBe(-500)
+  })
+
+  it('reicht den Satz aus SK053 unveraendert durch', async () => {
+    const satz = 'Die Begründung der Korrektur ist zu kurz. Bitte mindestens zehn Zeichen schreiben.'
+    const { client } = fakeClient({
+      data: null,
+      error: { message: satz, code: 'SK053' },
+      status: 400,
+    })
+
+    await expect(
+      bucheKorrektur(client, KORREKTUR_ID, ABSCHLUSS_ID, 'soll_cent', 100, 'zu kurz'),
+    ).rejects.toThrow(satz)
   })
 })
 

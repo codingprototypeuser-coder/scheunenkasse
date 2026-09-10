@@ -4,25 +4,32 @@ import { zuAppError } from '../lib/errors'
 import type {
   Abschlussergebnis,
   Abschlusszeile,
+  Beteiligter,
+  Detaildaten,
   Gegenzeichner,
+  Gegenzeichnungsergebnis,
+  Korrekturergebnis,
+  Korrekturfeld,
   Periode,
   Zaehlzeile,
 } from '../abschluss/typen'
 
 /**
  * Der Zugriff auf den Kassenabschluss (F-50 bis F-55) — die einzige Stelle der
- * Anwendung, die public.kassenabschluss_periode, public.kassenabschluss_buchen
- * und public.gegenzeichner_auswahl kennt.
+ * Anwendung, die public.kassenabschluss_periode, public.kassenabschluss_buchen,
+ * public.gegenzeichner_auswahl, public.v_kassenabschluss_stand,
+ * public.kassenabschluss_gegenzeichnen, public.kassenabschluss_korrigieren und
+ * public.abschluss_beteiligte kennt.
  *
  * Der Client wird UEBERGEBEN und nicht importiert (siehe src/data/artikel.ts).
  * Die Domaenenform kommt per `import type` aus src/abschluss/typen.ts —
  * ein seitlicher Import, den der Uebersetzer restlos entfernt (CLAUDE.md).
  *
- * HIER WIRD NICHT GERECHNET. Soll, Ist, Differenz und Uebergabebetrag kommen
- * fertig aus der Datenbank (N-13, N-07). Bildete diese Stelle die Differenz
- * selbst, gaebe es zwei Umsetzungen derselben Regel, und die zweite driftete
- * beim ersten Sonderfall. Das gilt auch fuer den Zeitraum: Der Client
- * uebergibt nirgends einen Zeitstempel.
+ * HIER WIRD NICHT GERECHNET. Soll, Ist, Differenz, Uebergabebetrag und ihre
+ * korrigierten Gegenstuecke kommen fertig aus der Datenbank (N-13, N-07).
+ * Bildete diese Stelle eine dieser Zahlen selbst, gaebe es zwei Umsetzungen
+ * derselben Regel, und die zweite driftete beim ersten Sonderfall. Das gilt
+ * auch fuer den Zeitraum: Der Client uebergibt nirgends einen Zeitstempel.
  */
 
 /**
@@ -41,7 +48,8 @@ type AbschlussBuchenArgsGeneriert = Database['public']['Functions']['kassenabsch
 
 /**
  * Die Spalten des Verlaufs, ausgeschrieben. Ein select('*') faellt so auf, und
- * die Zeilen bleiben schmal.
+ * die Zeilen bleiben schmal. Seit F-53 sind das die 18 Spalten der Sicht
+ * v_kassenabschluss_stand, nicht mehr die der Tabelle.
  *
  * OHNE EINGEBETTETEN NAMEN, und das ist eine Entscheidung: Der Verlauf zeigt
  * OB gegengezeichnet wurde (F-54), nicht von wem. Ein
@@ -55,7 +63,10 @@ type AbschlussBuchenArgsGeneriert = Database['public']['Functions']['kassenabsch
  * Teilliste als Ganzes auszugeben.
  */
 const VERLAUF_SPALTEN =
-  'id,zeitraum_von,zeitraum_bis,soll_cent,ist_cent,uebergabe_cent,gegenzeichner_id'
+  'id,nutzer_id,zeitraum_von,zeitraum_bis,abgeschlossen_am,soll_cent,ist_cent,' +
+  'differenz_cent,uebergabe_cent,wechselgeld_start_cent,wechselgeld_rest_cent,' +
+  'soll_korrigiert_cent,ist_korrigiert_cent,uebergabe_korrigiert_cent,' +
+  'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am'
 
 interface PeriodeRoh {
   hat_vorgaenger: boolean
@@ -76,14 +87,42 @@ interface AbschlussRoh {
   zeitraum_bis: string
 }
 
+/** Eine Zeile, wie public.v_kassenabschluss_stand sie liefert. */
 interface VerlaufRohzeile {
   id: string
+  nutzer_id: string
   zeitraum_von: string
   zeitraum_bis: string
+  abgeschlossen_am: string
   soll_cent: number
   ist_cent: number
+  differenz_cent: number
   uebergabe_cent: number
+  wechselgeld_start_cent: number
+  wechselgeld_rest_cent: number
+  soll_korrigiert_cent: number
+  ist_korrigiert_cent: number
+  uebergabe_korrigiert_cent: number
+  differenz_korrigiert_cent: number
+  korrigiert: boolean
   gegenzeichner_id: string | null
+  gegengezeichnet_am: string | null
+}
+
+/** Eine Zeile, wie public.kassenabschluss_zaehlung sie liefert. */
+interface ZaehlungRohzeile {
+  stueckelung_cent: number
+  anzahl: number
+}
+
+/** Eine Zeile, wie public.kassenabschluss_korrektur sie liefert. */
+interface KorrekturRohzeile {
+  id: string
+  nutzer_id: string
+  feld: Korrekturfeld
+  wert_cent: number
+  begruendung: string
+  erstellt_am: string
 }
 
 /**
@@ -170,13 +209,13 @@ export async function bucheAbschluss(
   }
 }
 
-/** Der Verlauf der Abschluesse, neueste zuerst (F-54). */
+/** Der Verlauf der Abschluesse, neueste zuerst (F-54), aus der Sicht. */
 export async function ladeAbschluesse(
   client: Kassenclient,
   grenze: number,
 ): Promise<Abschlusszeile[]> {
   const { data, error, status } = await client
-    .from('kassenabschluss')
+    .from('v_kassenabschluss_stand')
     .select(VERLAUF_SPALTEN)
     .order('zeitraum_bis', { ascending: false })
     .limit(grenze)
@@ -185,18 +224,175 @@ export async function ladeAbschluesse(
 
   return ((data ?? []) as unknown as VerlaufRohzeile[]).map((zeile) => ({
     id: zeile.id,
+    nutzerId: zeile.nutzer_id,
     zeitraumVon: zeile.zeitraum_von,
     zeitraumBis: zeile.zeitraum_bis,
+    abgeschlossenAm: zeile.abgeschlossen_am,
     sollCent: zeile.soll_cent,
     istCent: zeile.ist_cent,
-    // Dieselbe Subtraktion, die kassenabschluss_buchen beim Buchen zurueckgibt
-    // — hier auf zwei Werten, die seither unveraenderlich feststehen. Sie steht
-    // an dieser einen Stelle, damit die Anzeige sie nicht je Ansicht neu
-    // schreibt.
-    differenzCent: zeile.ist_cent - zeile.soll_cent,
+    differenzCent: zeile.differenz_cent,
     uebergabeCent: zeile.uebergabe_cent,
-    gegengezeichnet: zeile.gegenzeichner_id !== null,
+    wechselgeldStartCent: zeile.wechselgeld_start_cent,
+    wechselgeldRestCent: zeile.wechselgeld_rest_cent,
+    sollKorrigiertCent: zeile.soll_korrigiert_cent,
+    istKorrigiertCent: zeile.ist_korrigiert_cent,
+    uebergabeKorrigiertCent: zeile.uebergabe_korrigiert_cent,
+    differenzKorrigiertCent: zeile.differenz_korrigiert_cent,
+    korrigiert: zeile.korrigiert,
+    // gegengezeichnet ist KEINE Spalte der Sicht — abgeleitet aus dem
+    // Zeitstempel statt aus gegenzeichner_id. Die Tabellenbedingung
+    // kassenabschluss_gegenzeichnung_vollstaendig garantiert, dass Kennung und
+    // Zeitstempel gemeinsam gesetzt oder gemeinsam leer sind; beide Wege
+    // fuehren also zum selben Ergebnis, und der Zeitstempel ist der, den der
+    // Dialog ohnehin anzeigt.
+    gegengezeichnet: zeile.gegengezeichnet_am !== null,
+    gegenzeichnerId: zeile.gegenzeichner_id,
+    gegengezeichnetAm: zeile.gegengezeichnet_am,
   }))
+}
+
+/**
+ * Zaehlprotokoll und Korrekturen zu einem Abschluss (F-51, F-53).
+ *
+ * ZWEI ABFRAGEN UND KEINE EINBETTUNG: Eine Einbettung ueber den Fremdschluessel
+ * lieferte fuer nutzer_profil still null (nutzer_profil_eigenes_lesen), und die
+ * beiden Tabellen haengen nicht aneinander. Beide Policies folgen der
+ * Sichtbarkeit ihres Abschlusses woertlich — wer die Zeile im Verlauf sieht,
+ * sieht auch ihr Protokoll und ihre Korrekturen.
+ */
+export async function ladeAbschlussdetail(
+  client: Kassenclient,
+  abschlussId: string,
+): Promise<Detaildaten> {
+  const protokoll = await client
+    .from('kassenabschluss_zaehlung')
+    .select('stueckelung_cent,anzahl')
+    .eq('kassenabschluss_id', abschlussId)
+    .order('stueckelung_cent', { ascending: false })
+
+  if (protokoll.error !== null && protokoll.error !== undefined) {
+    throw zuAppError(protokoll.error, protokoll.status)
+  }
+
+  const korrekturen = await client
+    .from('kassenabschluss_korrektur')
+    .select('id,nutzer_id,feld,wert_cent,begruendung,erstellt_am')
+    .eq('kassenabschluss_id', abschlussId)
+    .order('erstellt_am', { ascending: false })
+
+  if (korrekturen.error !== null && korrekturen.error !== undefined) {
+    throw zuAppError(korrekturen.error, korrekturen.status)
+  }
+
+  return {
+    zaehlung: ((protokoll.data ?? []) as unknown as ZaehlungRohzeile[]).map((zeile) => ({
+      stueckelungCent: zeile.stueckelung_cent,
+      anzahl: zeile.anzahl,
+    })),
+    korrekturen: ((korrekturen.data ?? []) as unknown as KorrekturRohzeile[]).map((zeile) => ({
+      id: zeile.id,
+      nutzerId: zeile.nutzer_id,
+      feld: zeile.feld,
+      wertCent: zeile.wert_cent,
+      begruendung: zeile.begruendung,
+      erstelltAm: zeile.erstellt_am,
+    })),
+  }
+}
+
+/**
+ * Die Namen an einem Abschluss (F-52, F-53).
+ *
+ * Ueber eine Funktion, weil nutzer_profil_eigenes_lesen jedem nur das eigene
+ * Profil zeigt. Sie verlangt mindestens Verwalter; die Seite ruft sie deshalb
+ * nur dann. Das ist eine ANZEIGE-Entscheidung — durchgesetzt wird sie im Guard
+ * der Datenbank (N-13).
+ */
+export async function ladeBeteiligte(
+  client: Kassenclient,
+  abschlussId: string,
+): Promise<Beteiligter[]> {
+  const { data, error, status } = await client.rpc('abschluss_beteiligte', {
+    p_abschluss_id: abschlussId,
+  })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return (data ?? []) as unknown as Beteiligter[]
+}
+
+/**
+ * Einen abgeschlossenen Abschluss nachtraeglich gegenzeichnen (F-52).
+ *
+ * OHNE PARAMETER FUER DIE PERSON: Wer zeichnet, ist wer ruft. Idempotent —
+ * ein zweiter Tipp derselben Person meldet `bereitsGezeichnet` statt zu
+ * scheitern (N-04).
+ */
+export async function gegenzeichneNachtraeglich(
+  client: Kassenclient,
+  abschlussId: string,
+): Promise<Gegenzeichnungsergebnis> {
+  const { data, error, status } = await client.rpc('kassenabschluss_gegenzeichnen', {
+    p_abschluss_id: abschlussId,
+  })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const antwort = data as unknown as {
+    abschluss_id: string
+    bereits_gezeichnet: boolean
+    gegengezeichnet_am: string
+  }
+
+  return {
+    abschlussId: antwort.abschluss_id,
+    bereitsGezeichnet: antwort.bereits_gezeichnet,
+    gegengezeichnetAm: antwort.gegengezeichnet_am,
+  }
+}
+
+/**
+ * Eine Admin-Korrektur zu einem Abschluss schreiben (F-53).
+ *
+ * `feld` geht als snake_case-Zeichenkette hinaus: Die RPC prueft p_feld gegen
+ * ('soll_cent','ist_cent','uebergabe_cent'). Die Kennung kommt vom Aufrufer
+ * (N-04); die Wiederholung liefert den GESPEICHERTEN Eintrag.
+ */
+export async function bucheKorrektur(
+  client: Kassenclient,
+  id: string,
+  abschlussId: string,
+  feld: Korrekturfeld,
+  wertCent: number,
+  begruendung: string,
+): Promise<Korrekturergebnis> {
+  const { data, error, status } = await client.rpc('kassenabschluss_korrigieren', {
+    p_id: id,
+    p_abschluss_id: abschlussId,
+    p_feld: feld,
+    p_wert_cent: wertCent,
+    p_begruendung: begruendung,
+  })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const antwort = data as unknown as {
+    korrektur_id: string
+    abschluss_id: string
+    bereits_gebucht: boolean
+    feld: Korrekturfeld
+    wert_cent: number
+    erstellt_am: string
+  }
+
+  return {
+    korrekturId: antwort.korrektur_id,
+    abschlussId: antwort.abschluss_id,
+    bereitsGebucht: antwort.bereits_gebucht,
+    feld: antwort.feld,
+    wertCent: antwort.wert_cent,
+    erstelltAm: antwort.erstellt_am,
+  }
 }
 
 /**
