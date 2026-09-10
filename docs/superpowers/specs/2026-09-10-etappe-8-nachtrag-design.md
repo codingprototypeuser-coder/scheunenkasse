@@ -142,10 +142,26 @@ update public.kassenabschluss
    set gegenzeichner_id   = v_profil,
        gegengezeichnet_am = pg_catalog.clock_timestamp()
  where id = p_abschluss_id
-   and gegenzeichner_id is null;
+   and gegenzeichner_id is null
+   and nutzer_id is distinct from v_profil;
 
 get diagnostics v_zeilen = row_count;
 ```
+
+**Die dritte `where`-Zeile ist nicht überflüssig, sie rettet SK084.** Ohne sie
+trifft das `where` auch beim eigenen Abschluss zu, die Zeile wird angefasst,
+der Unveränderlichkeitstrigger lässt sie durch — seine Weisse Liste ist ja
+erfüllt —, und erst die Tabellenbedingung
+`kassenabschluss_gegenzeichner_ist_zweiter` wirft ein englisches `23514`
+mitten aus der Anweisung heraus. Die Transaktion wäre abgebrochen, der
+Rückfallweg liefe nie, und SK084 — laut diesem Entwurf die einzige fachliche
+Wache — wäre unerreichbar. Am Tresen stünde „Der Vorgang wurde vom Server
+abgelehnt.", also genau die nichtssagende Ersatzmeldung, die derselbe Entwurf
+zwei Absätze weiter für die Begründungslänge ausdrücklich vermeidet.
+
+Die Bedingung darf im `where` stehen und braucht kein Zeitfenster zu
+fürchten: `nutzer_id` ist unveränderlich. Die Warnung vor der Vorprüfung gilt
+allein `gegenzeichner_id`.
 
 Unter `read committed` — der Vorgabe — wartet ein zweiter Schreiber auf die
 Sperre der ersten Transaktion und wertet sein `where` danach an der frisch
@@ -158,13 +174,21 @@ Dass der Unveränderlichkeitstrigger das auffinge, hilft nicht: Er wirft SK090
 mit dem Satz „Korrekturen entstehen als neuer Eintrag daneben.", der an dieser
 Stelle am Tresen in die Irre führt.
 
-Bei `v_zeilen = 0` wird zurückgelesen und **unterschieden**, zwei Fälle statt
-einem:
+Bei `v_zeilen = 0` wird zurückgelesen und **unterschieden**, drei Fälle statt
+einem, und in dieser Reihenfolge:
 
+- `nutzer_id` ist der Aufrufer selbst → **SK084**, mit dem Satz aus
+  `kassenabschluss_buchen`. Zuerst geprüft, weil ein eigener Abschluss eine
+  eigene Auskunft verdient und nicht die Sammelantwort.
 - `gegenzeichner_id` ist der Aufrufer selbst → derselbe Mensch, zweiter Tipp.
   Idempotente Antwort mit `bereits_gezeichnet = true` und dem vorhandenen
   Zeitpunkt, **kein Fehler** (N-04, Hausform aus `bargeld_buchen`).
 - alles andere, einschliesslich „Zeile nicht vorhanden" → **SK052**.
+
+Dass SK084 hier steht und nicht vor dem `update`, hält die Regel „eine
+Anweisung, keine Vorprüfung" wörtlich ein: Es ist keine Prüfung **vor** dem
+Schreibversuch, sondern die Erklärung eines Schreibversuchs, der nichts
+getroffen hat.
 
 Der Ablehnungssatz nennt **keine Person** und unterscheidet „unbekannt" nicht
 von „nicht sichtbar". Eine `security definer`-Funktion sieht alle Zeilen;
@@ -221,8 +245,20 @@ scheitert danach mit einem englischen `23514`.
 
 Der Betrag darf **negativ** sein: Die Übergabe darf es (dann sagt die Zahl, wie
 viel am Wechselgeld fehlt), und ein Sollbestand ebenfalls. Die Schranke ist
-deshalb der Betrag, nicht das Vorzeichen — `abs(p_wert_cent)` gegen dieselbe
-Obergrenze, die `private.betrag_unplausibel()` schon führt.
+deshalb der Betrag, nicht das Vorzeichen — geprüft als
+
+```sql
+private.betrag_unplausibel(abs(p_wert_cent::bigint))
+```
+
+**Der Cast steht vor dem `abs` und nicht danach.** `abs(integer)` liefert
+wieder `integer`, und für `-2147483648` gibt es in `int4` kein positives
+Gegenstück: Postgres wirft `22003 integer out of range`, englisch, aus dem
+Ausdruck heraus — bevor SK054 überhaupt formuliert werden kann. Genau diese
+Klasse Fehler ist der Grund, aus dem `private.betrag_unplausibel()` seit der
+Nachlese zu Etappe 7 `bigint` nimmt und nicht `integer`; ein `abs` davor holte
+den Fallstrick zurück. Der Grenzwert gehört als eigener pgTAP-Fall in die neue
+Datei und muss SK054 sehen.
 
 **Vor dem Stempeln wird die Abschlusszeile gesperrt:**
 
@@ -378,6 +414,20 @@ Inhalt, von oben nach unten:
    — dieselbe Form, die die Handabnahme von Etappe 7 für die Entnahme verlangt
    hat.
 
+**Das Betragsfeld braucht einen Vorzeichenschalter.** `parseEuroZuCent` liest
+ein führendes Minus längst und begrenzt über `Math.abs`; `Geldfeld` setzt aber
+`inputMode="decimal"`, und diese Tastatur hat auf iOS **kein Minuszeichen**.
+Ein negativer Sollbestand wäre am Tresengerät schlicht nicht eintippbar, und
+es fiele niemandem beim Bauen auf, weil er am Rechner tippt.
+
+`Geldfeld` wird dafür **nicht** angefasst — es hat zwei andere Aufrufer, und
+`inputMode="text"` gäbe der Kasse eine Volltastatur, wo eine Zifferntastatur
+gewollt ist. Stattdessen steht neben dem Feld ein Umschalter **„Minusbetrag"**
+mit `aria-pressed`; der Dialog setzt das Vorzeichen daraus, nicht aus dem Text.
+Nach der Hausregel für Umschalter trägt er `aria-pressed` **oder** einen
+wechselnden Namen, nie beides. Die Handabnahme bekommt dafür einen eigenen
+Punkt: eine negative Korrektur am Telefon.
+
 **Die Reihenfolge ist der Punkt.** Man sieht die Zahlen, bevor man
 unterschreibt. Eine Unterschrift unter Zahlen, die man nicht gesehen hat, wäre
 das Gegenteil dessen, was F-52 mit dem Vier-Augen-Prinzip meint.
@@ -436,7 +486,10 @@ Abschlussblock 190–193:
 - Der direkte Schreibversuch als `authenticated` auf `kassenabschluss` und
   `kassenabschluss_korrektur` scheitert an **42501**, nicht an einer
   Pflichtspalte (N-13).
-- Je einzeln: SK001, SK002, SK052, SK053, SK054, SK084, SK086.
+- Je einzeln: SK001, SK002, SK052, SK053, SK054, SK084, SK086. **SK084 auch
+  auf dem Weg der nachträglichen Gegenzeichnung** — der eigene Abschluss darf
+  nicht in einem englischen 23514 enden.
+- **`p_wert_cent = -2147483648` sieht SK054 und nicht 22003.**
 - **Idempotenz beider Wege**: zweimal gegenzeichnen meldet
   `bereits_gezeichnet`, zweimal dieselbe Korrekturkennung meldet
   `bereits_gebucht`.
