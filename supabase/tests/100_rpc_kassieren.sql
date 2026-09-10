@@ -24,6 +24,15 @@
 -- am Code etwas geaendert haette. Worauf die Zusicherungen beruhen, ist
 -- ausschliesslich die relative Lage der Zeitpunkte zueinander.
 --
+-- DIE DATEI LEERT DIE KASSENTABELLEN. Ihr Abschluss fuer den F-19-Test spannt
+-- now() - 2 days bis now() - 1 day, und dieses Fenster GLEITET mit. Am
+-- 10.09.2026 um 22:41 CEST wanderte es ueber den echten, gegengezeichneten
+-- Abschluss, den die Handabnahme der Etappe 8 in dev hinterlassen hat: Die
+-- Ausschlussbedingung kassenabschluss_zeitraeume_ueberlappen_nicht warf 23P01,
+-- die Transaktion der ganzen Datei brach ab, und dreiundsechzig Zusicherungen
+-- verschwanden, ohne dass sich am Code etwas geaendert haette. Wer relativ
+-- baut, teilt sich den Schluesselraum mit echten Daten und muss ihn raeumen.
+--
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
 
@@ -31,6 +40,20 @@ begin;
 
 create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
+
+-- Den Unveraenderlichkeitstrigger JE NAME abschalten, nicht ueber "disable
+-- trigger user": Das schaltete auch die aufgeschobenen Bedingungstrigger ab,
+-- und die Datei pruefte danach gegen eine schwaechere Datenbank als die echte.
+-- Hausform aus 190 und 192 bis 196.
+alter table public.kassenabschluss_korrektur disable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
+alter table public.kasseneroeffnung          disable trigger kasseneroeffnung_unveraenderlich;
+
+delete from public.kassenabschluss_korrektur;
+delete from public.kassenabschluss_zaehlung;
+delete from public.kassenabschluss;
+delete from public.kasseneroeffnung;
 
 create temporary table kennung (name text primary key, id uuid);
 insert into kennung values
