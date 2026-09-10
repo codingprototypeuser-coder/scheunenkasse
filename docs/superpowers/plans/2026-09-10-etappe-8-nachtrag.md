@@ -144,10 +144,15 @@ begin;
 create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
 
-alter table public.kassenabschluss_korrektur disable trigger user;
-alter table public.kassenabschluss_zaehlung  disable trigger user;
-alter table public.kassenabschluss           disable trigger user;
-alter table public.kasseneroeffnung          disable trigger user;
+-- Den Unveraenderlichkeitstrigger JE NAME abschalten, nicht ueber "disable
+-- trigger user": Das schaltete auch die aufgeschobenen Bedingungstrigger
+-- kassenabschluss_ist_stimmt und kassenabschluss_zaehlung_ist_stimmt ab, und
+-- die Datei pruefte danach gegen eine schwaechere Datenbank als die echte.
+-- Hausform aus 190 und 192.
+alter table public.kassenabschluss_korrektur disable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
+alter table public.kasseneroeffnung          disable trigger kasseneroeffnung_unveraenderlich;
 
 delete from public.kassenabschluss_korrektur;
 delete from public.kassenabschluss_zaehlung;
@@ -464,10 +469,15 @@ begin;
 create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
 
-alter table public.kassenabschluss_korrektur disable trigger user;
-alter table public.kassenabschluss_zaehlung  disable trigger user;
-alter table public.kassenabschluss           disable trigger user;
-alter table public.kasseneroeffnung          disable trigger user;
+-- Den Unveraenderlichkeitstrigger JE NAME abschalten, nicht ueber "disable
+-- trigger user": Das schaltete auch die aufgeschobenen Bedingungstrigger
+-- kassenabschluss_ist_stimmt und kassenabschluss_zaehlung_ist_stimmt ab, und
+-- die Datei pruefte danach gegen eine schwaechere Datenbank als die echte.
+-- Hausform aus 190 und 192.
+alter table public.kassenabschluss_korrektur disable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
+alter table public.kasseneroeffnung          disable trigger kasseneroeffnung_unveraenderlich;
 
 delete from public.kassenabschluss_korrektur;
 delete from public.kassenabschluss_zaehlung;
@@ -1438,10 +1448,15 @@ begin;
 create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
 
-alter table public.kassenabschluss_korrektur disable trigger user;
-alter table public.kassenabschluss_zaehlung  disable trigger user;
-alter table public.kassenabschluss           disable trigger user;
-alter table public.kasseneroeffnung          disable trigger user;
+-- Den Unveraenderlichkeitstrigger JE NAME abschalten, nicht ueber "disable
+-- trigger user": Das schaltete auch die aufgeschobenen Bedingungstrigger
+-- kassenabschluss_ist_stimmt und kassenabschluss_zaehlung_ist_stimmt ab, und
+-- die Datei pruefte danach gegen eine schwaechere Datenbank als die echte.
+-- Hausform aus 190 und 192.
+alter table public.kassenabschluss_korrektur disable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
+alter table public.kasseneroeffnung          disable trigger kasseneroeffnung_unveraenderlich;
 
 delete from public.kassenabschluss_korrektur;
 delete from public.kassenabschluss_zaehlung;
@@ -2844,6 +2859,19 @@ Aufbau von oben nach unten, wie im Entwurf festgelegt:
 
 Das Vorzeichen entsteht in der Komponente: `beiKorrigieren(feld, minus ? -cent : cent, text)`.
 
+**Die Kennung der Korrektur entsteht NICHT hier.** `p_id` ist der
+Idempotenz-Anker (N-04) und muss über einen Wiederholungsversuch hinweg
+derselbe bleiben; entstünde er beim Absenden, erzeugte jeder zweite Tipp eine
+zweite Korrektur statt `bereitsGebucht`. Die Seite (Task 8) zieht ihn mit
+`neueKennung()` aus `src/lib/kennung.ts` — **nie** mit `crypto.randomUUID`
+direkt —, sobald das Korrekturformular geöffnet wird, hält ihn im Zustand und
+gibt ihn erst nach einem **erfolgreichen** Schreiben frei. Das ist dieselbe
+Figur, die `zaehlkennung` in `Abschluss.tsx` heute schon trägt.
+
+`neueKennung()` und nicht `crypto.randomUUID`, weil die Kasse am Telefon über
+eine LAN-Adresse mit `http://` läuft — kein sicherer Kontext, und dort fehlt
+`crypto.randomUUID`. Das hat in Etappe 6 die ganze Maske mitgenommen.
+
 - [ ] **Schritt 4: Tests grün sehen**
 
 ```bash
@@ -2947,7 +2975,15 @@ npx vitest run src/pages/Abschluss.dom.test.tsx 2>&1 | tail -10
 
 1. Zustand ergänzen: `detailZeile: Abschlusszeile | null`, `detail`,
    `detailLaedt`, `detailLadefehler`, `beteiligte`, `nachtragLaeuft`,
-   `nachtragFehler`, `nachtragHinweis`.
+   `nachtragFehler`, `nachtragHinweis`, `korrekturKennung: string | null`.
+
+   `korrekturKennung` entsteht mit `neueKennung()` beim Öffnen des
+   Korrekturformulars und bleibt über jeden Wiederholungsversuch **gleich** —
+   sie ist der Idempotenz-Anker (N-04). Erst nach einem erfolgreichen
+   Schreiben wird sie auf `null` gesetzt und beim nächsten Öffnen neu gezogen.
+   Entstünde sie beim Absenden, schriebe jeder zweite Tipp eine zweite
+   Korrektur, statt `bereitsGebucht` zu melden. Dieselbe Figur wie
+   `zaehlkennung`.
 2. In der Verlaufszeile (heute Zeilen 781–809) hinter dem
    Gegenzeichnungs-Merkmal einfügen: das Merkmal `MERKMAL_KORRIGIERT`, wenn
    `zeile.korrigiert`, und einen `<Knopf>` mit `DETAIL_OEFFNEN`, der
