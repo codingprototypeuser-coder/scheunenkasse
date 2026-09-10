@@ -83,7 +83,8 @@ Diese gelten für **jede** Aufgabe. Sie stammen aus `CLAUDE.md` und dem Entwurf.
 | Datei | Verantwortung |
 | --- | --- |
 | `supabase/migrations/20260911010000_v_kassenabschluss_stand.sql` | Die Sicht, die die jüngste Korrektur je Feld auflöst |
-| `supabase/migrations/20260911020000_rpc_abschluss_nachtrag.sql` | `kassenabschluss_gegenzeichnen` und `kassenabschluss_korrigieren` |
+| `supabase/migrations/20260911020000_rpc_abschluss_nachtrag.sql` | `kassenabschluss_gegenzeichnen` |
+| `supabase/migrations/20260911025000_rpc_abschluss_korrigieren.sql` | `kassenabschluss_korrigieren` — eigene Datei, weil `db push` allein die Version aus dem Dateinamen vergleicht |
 | `supabase/migrations/20260911030000_rpc_abschluss_beteiligte.sql` | `abschluss_beteiligte` — Namen, die die Sicht nicht tragen kann |
 | `supabase/tests/194_v_kassenabschluss_stand.sql` | pgTAP für die Sicht |
 | `supabase/tests/195_rpc_abschluss_nachtrag.sql` | pgTAP für die beiden Schreibwege |
@@ -295,9 +296,14 @@ rollback;
 npm run test:db 2>&1 | tail -30
 ```
 
-Erwartet: Die Datei `194_…` meldet rote Zusicherungen (`has_view` schlägt fehl,
-die Abfragen scheitern an `relation "v_kassenabschluss_stand" does not exist`).
-Die Gesamtzahl der grünen Zusicherungen bleibt bei 976.
+Erwartet: **Die Datei `194_…` bricht ab und liefert gar keine TAP-Zeilen** —
+nicht einzelne rote Zusicherungen. `results_eq` führt seine Abfrage wirklich
+aus; auf eine fehlende Sicht wirft sie `42P01` und reisst die ganze
+Testtransaktion mit. Der Läufer meldet die Datei als Fehler und läuft mit den
+übrigen weiter; die Gesamtzahl der grünen Zusicherungen bleibt bei 976.
+
+Das ist das erwartete Rot. Erst nach der Migration bringt die Datei ihre
+zwölf Zeilen mit.
 
 - [ ] **Schritt 3: Die Migration schreiben**
 
@@ -403,8 +409,9 @@ Erwartet: Die Migration wird angewandt, keine Fehlermeldung.
 npm run test:db 2>&1 | tail -5
 ```
 
-Erwartet: alle Zusicherungen grün, Gesamtzahl **über** 976 (die Datei bringt
-elf neue mit).
+Erwartet: alle Zusicherungen grün, Gesamtzahl **976 + 12 = 988** (die Datei
+bringt zwölf mit: vier zu Form und Rechten, zwei zum Abschluss ohne Korrektur,
+drei zu den beiden Korrekturen, zwei zum Gleichstand, eine zur Übergabeformel).
 
 - [ ] **Schritt 6: Commit**
 
@@ -443,9 +450,8 @@ would silently lose every row whose person is not the caller.
   returns jsonb` mit den Schlüsseln `abschluss_id`, `bereits_gezeichnet`,
   `gegengezeichnet_am`.
 
-Die Datei `195_…` nimmt in Task 3 die Korrekturfälle dazu; die Migration
-`20260911020000_…` nimmt dort die zweite Funktion auf. Beide werden in dieser
-Aufgabe angelegt.
+Die Datei `195_…` nimmt in Task 3 die Korrekturfälle dazu; die zweite Funktion
+bekommt dort eine **eigene** Migration (Begründung dort).
 
 - [ ] **Schritt 1: Die pgTAP-Datei mit den Gegenzeichnungsfällen schreiben**
 
@@ -638,12 +644,29 @@ insert into tap (zeile) select is(
   (select wert -> 'gegengezeichnet_am' from ergebnis where schluessel = 'erste'),
   'und liefert denselben Zeitpunkt — die Unterschrift wird nicht neu gestempelt');
 
--- Eine dritte Person auf denselben Abschluss: SK052, ohne Namen im Satz.
-insert into public.nutzer_profil (id, anzeigename, rolle, aktiv)
-values ('77777777-7777-4777-8777-000000000197', 'zzz-test-Dritter', 'verwalter', true);
+-- ---------------------------------------------------------------------------
+-- Eine ZWEITE Person auf denselben Abschluss: SK052, ohne Namen im Satz.
+--
+-- DAFUER MUSS DER AUFRUFER WIRKLICH WECHSELN, und das geht nur ueber ein
+-- Profil MIT Anmeldekonto: private.aktuelle_rolle() und
+-- private.aktuelles_profil_id() filtern beide auf
+-- `np.auth_user_id = auth.uid()`. Ein frisch angelegtes zzz-test-Profil hat
+-- keines und ist als Aufrufer unerreichbar — der Aufruf kaeme weiter von Anna,
+-- die gerade selbst gezeichnet hat, und die Funktion antwortete regulaer mit
+-- bereits_gezeichnet. Die Zusicherung wuerde rot, die darauf folgende
+-- vakuum-gruen.
+--
+-- Es gibt genau ein zweites Anmeldekonto in dev: Bernd. Er ist bauartbedingt
+-- gesperrt (er traegt den SK001-Fall); hier wird er IN DIESER TRANSAKTION
+-- freigeschaltet und angehoben und faellt mit dem rollback zurueck.
+-- ---------------------------------------------------------------------------
 
-update public.nutzer_profil set auth_user_id = null
- where id = '77777777-7777-4777-8777-000000000195';
+update public.nutzer_profil set rolle = 'verwalter', aktiv = true
+ where auth_user_id = (select id from auth.users where email = 'bernd.gesperrt@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
 
 do $dritt$
 declare v_code text; v_satz text;
@@ -666,9 +689,25 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'dritte_code'), 'SK052',
   'ein zweiter Zeichner wird abgelehnt — die Unterschrift des ersten bleibt stehen');
 
+-- ZWEI ZUSICHERUNGEN UND NICHT EINE. Die zweite allein waere leer wahr, wenn
+-- gar kein Fehler geflogen ist: coalesce(v_satz, '') schriebe '' in befund, und
+-- '' enthaelt keinen Namen. Erst zusammen mit der ersten Zeile sagt sie etwas.
+insert into tap (zeile) select isnt(
+  (select wert from befund where schluessel = 'dritte_satz'), '',
+  'und es kam ueberhaupt ein Satz an — sonst prueft die naechste Zeile nichts');
+
 insert into tap (zeile) select ok(
-  (select wert not like '%zzz-test%' from befund where schluessel = 'dritte_satz'),
+  (select wert not like '%anna%' and wert not like '%zzz-test%'
+     from befund where schluessel = 'dritte_satz'),
   'und der Satz nennt keine Person — sonst verriete er fremde Abschluesse');
+
+-- ZURUECK AUF ANNA, BEVOR DER KORREKTURTEIL BEGINNT. Ohne diese Zeile wirkt
+-- das spaetere "set rolle = 'admin' where id = (anna)" auf den falschen
+-- Aufrufer, und jeder Korrekturfall meldete SK002 statt SK053, SK054 oder
+-- seines Ergebnisses.
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
 
 -- Ein Abschluss, den es nicht gibt: derselbe Satz, aus demselben Grund.
 do $unbekannt$
@@ -727,6 +766,53 @@ $direkt$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'direkt'), '42501',
   'der direkte Schreibversuch scheitert am fehlenden Privileg, nicht an einer Pflichtspalte');
+
+-- ---------------------------------------------------------------------------
+-- SK001: ein gesperrtes Konto kommt an KEINER der beiden Funktionen vorbei.
+--
+-- Bernd ist bauartbedingt gesperrt. Der Guard prueft die Rolle vor allem
+-- anderen; private.aktuelle_rolle() liefert fuer ihn null, und "kein Profil"
+-- faellt mit "deaktiviert" zu EINEM Satz zusammen.
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'admin', aktiv = false
+ where auth_user_id = (select id from auth.users where email = 'bernd.gesperrt@example.org');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $gesperrt$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_gegenzeichnen('88888888-8888-4888-8888-000000000195');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('gesperrt_zeichnen', v_code);
+
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000009',
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', 100, 'Ein gesperrtes Konto darf das nicht.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('gesperrt_korrigieren', v_code);
+  reset role;
+end
+$gesperrt$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gesperrt_zeichnen'), 'SK001',
+  'ein gesperrtes Konto zeichnet nicht gegen — auch nicht mit der Rolle admin');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'gesperrt_korrigieren'), 'SK001',
+  'und korrigiert auch nicht — die Rolle allein oeffnet nichts');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
@@ -936,7 +1022,18 @@ instead of the constraint throwing an English 23514 mid-statement.
 
 **Files:**
 - Modify: `supabase/tests/195_rpc_abschluss_nachtrag.sql` (anhängen vor `finish()`)
-- Modify: `supabase/migrations/20260911020000_rpc_abschluss_nachtrag.sql` (anhängen)
+- Create: `supabase/migrations/20260911025000_rpc_abschluss_korrigieren.sql`
+
+**Eine EIGENE Migrationsdatei und kein Anhängen an `20260911020000_…`.**
+`db push` vergleicht allein die Version aus dem **Dateinamen** gegen
+`supabase_migrations.schema_migrations` (Runbook, Zeilen 88 und 351). Task 2
+hat `20260911020000` dort bereits eingetragen; an dieselbe Datei angehängter
+Code erreicht dev nie, und `npm run db:push` liefe ohne Meldung durch. Der
+Abgleich fängt das **nicht** — er beantwortet die Gegenfrage („Steht in der
+Datenbank ein Objekt ohne Migration?"), nicht diese. Die Testdatei bliebe rot
+mit 42883, und man suchte den Fehler im SQL statt im Ablauf. Eine
+Nachreichung bekommt in diesem Projekt eine eigene Datei — so ist
+`20260910070000_rpc_abschluss_nachlese.sql` entstanden.
 
 **Interfaces:**
 - Consumes: `private.betrag_unplausibel(p_cent bigint) returns boolean`.
@@ -1204,13 +1301,19 @@ npm run test:db 2>&1 | tail -30
 
 Erwartet: die neuen Zusicherungen rot, `42883 function … does not exist`.
 
-- [ ] **Schritt 3: Die Funktion an die Migration anhängen**
+- [ ] **Schritt 3: Die eigene Migration schreiben**
 
-An `supabase/migrations/20260911020000_rpc_abschluss_nachtrag.sql` anhängen:
+Neu, `supabase/migrations/20260911025000_rpc_abschluss_korrigieren.sql`:
 
 ```sql
 -- ---------------------------------------------------------------------------
--- Die Admin-Korrektur (F-53).
+-- Die Admin-Korrektur (F-53, Etappe 8).
+--
+-- EIGENE DATEI NEBEN 20260911020000, obwohl beide Funktionen zusammengehoeren:
+-- `db push` vergleicht allein die Version aus dem DATEINAMEN gegen
+-- supabase_migrations.schema_migrations. Waere diese Funktion an die schon
+-- eingespielte Datei angehaengt worden, erreichte sie dev nie — und der Lauf
+-- meldete nicht etwa einen Fehler, sondern liefe ohne Meldung durch.
 --
 -- NICHT DURCH AENDERN, SONDERN DURCH EINEN ZUSAETZLICHEN EINTRAG. Der
 -- Abschluss bleibt unberuehrt; die Sicht v_kassenabschluss_stand loest auf,
@@ -1390,7 +1493,7 @@ Erwartet: alle grün.
 - [ ] **Schritt 5: Commit**
 
 ```bash
-git add supabase/migrations/20260911020000_rpc_abschluss_nachtrag.sql \
+git add supabase/migrations/20260911025000_rpc_abschluss_korrigieren.sql \
         supabase/tests/195_rpc_abschluss_nachtrag.sql
 git commit
 ```
@@ -1564,6 +1667,35 @@ insert into tap (zeile) select ok(
   (select wert::text not like '%rolle%' and wert::text not like '%auth_user_id%'
      from ergebnis where schluessel = 'namen'),
   'sie gibt nur Kennung und Anzeigename her, nicht Rolle oder Anmeldekonto');
+
+-- Der DRITTE Zweig: der korrigierende Admin gehoert dazu.
+insert into public.nutzer_profil (id, anzeigename, rolle, aktiv)
+values ('77777777-7777-4777-8777-000000000198', 'zzz-test-Admin Korrigiert', 'admin', true);
+
+insert into public.kassenabschluss_korrektur
+  (id, kassenabschluss_id, nutzer_id, feld, wert_cent, begruendung, erstellt_am)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-000000000196',
+        '88888888-8888-4888-8888-000000000198',
+        '77777777-7777-4777-8777-000000000198',
+        'soll_cent', 9900, 'Zahlendreher im Sollbestand nachgetragen.', now());
+
+do $mit_admin$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  v_antwort := public.abschluss_beteiligte('88888888-8888-4888-8888-000000000198');
+  insert into ergebnis values ('mit_admin', v_antwort);
+  reset role;
+end
+$mit_admin$;
+
+insert into tap (zeile) select is(
+  (select jsonb_array_length(wert) from ergebnis where schluessel = 'mit_admin'), 3,
+  'der korrigierende Admin kommt dazu — sonst stuende die Begruendung ohne Verfasser da');
+
+insert into tap (zeile) select ok(
+  (select wert::text like '%Admin Korrigiert%' from ergebnis where schluessel = 'mit_admin'),
+  'und zwar namentlich');
 
 -- Ein Abschluss ohne Korrektur und ohne Gegenzeichnung: nur die zaehlende Person.
 insert into public.kassenabschluss
@@ -1770,12 +1902,27 @@ keeps a deactivated profile as a historical name bearer.
 - [ ] **Schritt 1: Die Typen aus der Datenbank neu erzeugen**
 
 ```bash
-npm run types
-git diff --stat src/lib/database.types.ts
+export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+npx supabase gen types typescript --linked > /tmp/database.types.neu \
+  && mv /tmp/database.types.neu src/lib/database.types.ts
+grep -c "kassenabschluss_gegenzeichnen\|kassenabschluss_korrigieren\|abschluss_beteiligte\|v_kassenabschluss_stand" \
+  src/lib/database.types.ts
 ```
 
-Erwartet: Die drei Funktionen und `v_kassenabschluss_stand` erscheinen. Die
-Datei wird **nicht** von Hand nachbearbeitet.
+Erwartet: eine Zahl **grösser als 0** — sie prüft beides auf einmal, dass die
+Datei nicht leer ist und dass alle vier neuen Objekte darin stehen.
+
+**Zwei Gründe für diesen Umweg.** Erstens braucht `npm run types` den Token
+wie jeder andere Aufruf; das Skript geht **nicht** über `scripts/db-query.mjs`
+und hat deshalb keinen Rückfall auf `ae_localdocs/`. Zweitens leert `>` die
+Zieldatei in dem Moment, in dem die Shell die Zeile aufbaut — **bevor** die
+CLI überhaupt läuft. Scheitert sie, steht danach eine leere
+`database.types.ts` im Baum, und jeder folgende Schritt meldet hunderte
+Fehler, die mit dieser Etappe nichts zu tun haben.
+
+Fällt die Zahl kleiner aus als erwartet, ist nicht der Typgenerator schuld,
+sondern eine Migration hat dev nicht erreicht. Die Datei wird **nicht** von
+Hand nachbearbeitet.
 
 - [ ] **Schritt 2: `src/abschluss/typen.ts` erweitern**
 
@@ -1890,7 +2037,7 @@ import type { Korrekturfeld } from './typen'
 
 export const DETAIL_OEFFNEN = 'Ansehen'
 export const DETAIL_TITEL = 'Kassenabschluss'
-export const DETAIL_SCHLIESSEN = 'Schliessen'
+export const DETAIL_SCHLIESSEN = 'Schließen'
 export const DETAIL_LADEN = 'Der Abschluss wird geladen …'
 export const DETAIL_LADEFEHLER_TITEL = 'Der Abschluss konnte nicht vollständig geladen werden'
 export const DETAIL_ERNEUT = 'Erneut versuchen'
@@ -2092,9 +2239,20 @@ const STAND_ROH = {
 
 - [ ] **Schritt 1b: Die Fälle schreiben**
 
-An `src/data/kassenabschluss.test.ts` anhängen. Die ersten beiden stehen
-vollständig da und sind das Muster für alle folgenden — gleiche Bauform,
-gleicher Ersatzclient, eine Zusicherung je Satz:
+Das vorhandene `describe('ladeAbschluesse')` (Zeilen 264–320) wird
+**ersetzt**, nicht ergänzt: Alle drei Fälle darin widersprechen der neuen
+Datenschicht — sie erwarten `protokoll.tabelle === 'kassenabschluss'`, prüfen
+gegen die alte Spaltenliste, und einer rechnet `differenzCent` aus Rohzeilen
+ohne `differenz_cent` nach.
+
+Mit gehört dazu: die Testkopie von `VERLAUF_SPALTEN` (Zeile 14) auf die
+Spalten der Sicht nachziehen. Sie hat nur diesen einen Leser — wer den Block
+ersatzlos löscht, bekommt an ihr `TS6133` (`noUnusedLocals`).
+
+Die neuen Fälle. Beachte durchgehend das `?.` bei Feldzugriffen über einen
+Array-Index: `tsconfig.app.json` setzt `noUncheckedIndexedAccess`, `zeilen[0]`
+ist damit `Abschlusszeile | undefined`, und ein direkter Zugriff ist
+`TS18048`. Die vorhandenen Fälle derselben Datei machen es genauso.
 
 ```ts
 describe('ladeAbschluesse', () => {
@@ -2108,9 +2266,9 @@ describe('ladeAbschluesse', () => {
     const zeilen = await ladeAbschluesse(client, 20)
 
     expect(protokoll.tabelle).toBe('v_kassenabschluss_stand')
-    expect(zeilen[0].korrigiert).toBe(true)
-    expect(zeilen[0].sollKorrigiertCent).toBe(9800)
-    expect(zeilen[0].differenzKorrigiertCent).toBe(-300)
+    expect(zeilen[0]?.korrigiert).toBe(true)
+    expect(zeilen[0]?.sollKorrigiertCent).toBe(9800)
+    expect(zeilen[0]?.differenzKorrigiertCent).toBe(-300)
   })
 
   it('rechnet die Differenz NICHT selbst, sondern nimmt sie aus der Sicht', async () => {
@@ -2126,8 +2284,8 @@ describe('ladeAbschluesse', () => {
 
     const zeilen = await ladeAbschluesse(client, 20)
 
-    expect(zeilen[0].differenzCent).toBe(42)
-    expect(zeilen[0].differenzKorrigiertCent).toBe(43)
+    expect(zeilen[0]?.differenzCent).toBe(42)
+    expect(zeilen[0]?.differenzKorrigiertCent).toBe(43)
   })
 
   it('sortiert weiter nach zeitraum_bis absteigend und begrenzt', async () => {
@@ -2154,9 +2312,9 @@ describe('ladeAbschluesse', () => {
 
     const zeilen = await ladeAbschluesse(client, 20)
 
-    expect(zeilen[0].nutzerId).toBe('bb111111-1111-4111-8111-111111111111')
-    expect(zeilen[0].gegengezeichnet).toBe(true)
-    expect(zeilen[0].gegengezeichnetAm).toBe('2026-09-11T09:00:00+00:00')
+    expect(zeilen[0]?.nutzerId).toBe('bb111111-1111-4111-8111-111111111111')
+    expect(zeilen[0]?.gegengezeichnet).toBe(true)
+    expect(zeilen[0]?.gegengezeichnetAm).toBe('2026-09-11T09:00:00+00:00')
   })
 })
 
@@ -2195,8 +2353,8 @@ describe('ladeAbschlussdetail', () => {
       ['kassenabschluss_korrektur', 'kassenabschluss_id', ABSCHLUSS_ID],
     ])
     expect(detail.zaehlung).toEqual([{ stueckelungCent: 5000, anzahl: 1 }])
-    expect(detail.korrekturen[0].feld).toBe('soll_cent')
-    expect(detail.korrekturen[0].begruendung).toBe('Zahlendreher im Sollbestand.')
+    expect(detail.korrekturen[0]?.feld).toBe('soll_cent')
+    expect(detail.korrekturen[0]?.begruendung).toBe('Zahlendreher im Sollbestand.')
   })
 
   it('gibt leere Listen zurueck, wenn es nichts gibt — nicht null', async () => {
@@ -2249,6 +2407,19 @@ describe('ladeBeteiligte', () => {
   it('macht aus einer leeren Antwort eine leere Liste', async () => {
     const { client } = fakeClient({ data: [], error: null, status: 200 })
     expect(await ladeBeteiligte(client, ABSCHLUSS_ID)).toEqual([])
+  })
+
+  it('wirft weiter, wenn die Rolle nicht reicht — statt still leer zu bleiben', async () => {
+    // SK002 kommt vor, sobald jemand die Funktion ohne Verwalterrolle ruft.
+    // Ein leeres Array daraus zu machen, hiesse "es gibt niemanden" zu
+    // behaupten, wo "du darfst das nicht sehen" gemeint ist.
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'Für die Namen an einem Kassenabschluss fehlt Ihnen die Berechtigung.', code: 'SK002' },
+      status: 403,
+    })
+
+    await expect(ladeBeteiligte(client, ABSCHLUSS_ID)).rejects.toBeInstanceOf(AppError)
   })
 })
 
@@ -2632,9 +2803,23 @@ Neu, `src/abschluss/Abschlussdetail.dom.test.tsx`.
 
 **Bauform, Aufbauhilfe und Rendern übernimmst du wörtlich aus
 `src/bons/Stornodialog.dom.test.tsx`** — dieselbe Art Dialog, dieselben
-Testing-Library-Griffe, dieselbe Behandlung von `userEvent`. Die vier Fälle
-unten stehen vollständig da, weil ihr „wie" nicht aus dem Namen folgt; die
-übrigen sind einzeilig benannt und in genau dieser Bauform zu schreiben.
+Griffe. Die vier Fälle unten stehen vollständig da, weil ihr „wie" nicht aus
+dem Namen folgt; die übrigen sind einzeilig benannt und in genau dieser
+Bauform zu schreiben.
+
+**`fireEvent` und nicht `userEvent`.** `@testing-library/user-event` ist in
+diesem Projekt **nicht installiert** — weder in `package.json` noch unter
+`node_modules/@testing-library/`, und `userEvent` kommt in `src/` an keiner
+Stelle vor. Ein Import davon liesse die ganze Datei nicht auflösen (TS2307),
+nicht bloss einen Fall scheitern. Das ganze Haus arbeitet mit
+`fireEvent`; `Stornodialog.dom.test.tsx` importiert
+`{ fireEvent, render, screen, within }`.
+
+Das kostet an einer Stelle Aufmerksamkeit: **`Geldfeld` liest seinen Wert beim
+Verlassen**, nicht bei jeder Eingabe. Nach `fireEvent.change` auf dem
+Betragsfeld muss deshalb ausdrücklich `fireEvent.blur` folgen — sonst steht in
+der Komponente noch kein Cent-Wert, und der Fall prüfte etwas anderes, als er
+behauptet.
 
 Drei örtliche Helfer entstehen dabei oben in der Datei, nach demselben
 Vorbild: `rendere(…)` (rendert die Komponente in einen frischen Container),
@@ -2688,12 +2873,15 @@ describe('Abschlussdetail', () => {
     expect(screen.getByText(UEBERGABE_LAEUFT_AUSEINANDER)).toBeTruthy()
   })
 
-  it('schickt einen Minusbetrag, wenn der Umschalter gedrueckt ist', async () => {
+  it('schickt einen Minusbetrag, wenn der Umschalter gedrueckt ist', () => {
     // Geldfeld setzt inputMode="decimal", und diese Tastatur hat auf iOS kein
     // Minuszeichen. Ohne den Umschalter waere ein negativer Sollbestand am
     // Tresengeraet schlicht nicht eintippbar.
+    //
+    // DAS blur IST NICHT ZIERAT: Geldfeld parst beim VERLASSEN und schreibt
+    // den Wert dann erst zurueck. Ohne die Zeile stuende in der Komponente
+    // noch kein Cent-Wert, und der Fall pruefte etwas anderes, als er behauptet.
     const gerufen: Array<[Korrekturfeld, number, string]> = []
-    const nutzer = userEvent.setup()
 
     rendere(
       <Abschlussdetail
@@ -2705,32 +2893,35 @@ describe('Abschlussdetail', () => {
       />,
     )
 
-    await nutzer.selectOptions(screen.getByLabelText(KORREKTUR_FELD_BESCHRIFTUNG), 'uebergabe_cent')
-    await nutzer.type(screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG), '5,00')
-    await nutzer.click(screen.getByRole('button', { name: KORREKTUR_MINUS }))
-    await nutzer.type(
-      screen.getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG),
-      'Am Wechselgeld fehlten fünf Euro.',
-    )
-    await nutzer.click(screen.getByRole('button', { name: KORREKTUR_SPEICHERN }))
+    fireEvent.change(screen.getByLabelText(KORREKTUR_FELD_BESCHRIFTUNG), {
+      target: { value: 'uebergabe_cent' },
+    })
+
+    const betrag = screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
+    fireEvent.change(betrag, { target: { value: '5,00' } })
+    fireEvent.blur(betrag)
+
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_MINUS }))
+    fireEvent.change(screen.getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG), {
+      target: { value: 'Am Wechselgeld fehlten fünf Euro.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_SPEICHERN }))
 
     expect(gerufen).toEqual([
       ['uebergabe_cent', -500, 'Am Wechselgeld fehlten fünf Euro.'],
     ])
   })
 
-  it('traegt am Umschalter aria-pressed und KEINEN wechselnden Namen', async () => {
+  it('traegt am Umschalter aria-pressed und KEINEN wechselnden Namen', () => {
     // Hausregel: entweder das eine oder das andere, nie beides — sonst
     // liest ein Screenreader den Zustand zweimal und widerspruechlich.
     // Praezedenz: src/pages/Bestand.tsx.
-    const nutzer = userEvent.setup()
-
     rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />)
 
     const schalter = screen.getByRole('button', { name: KORREKTUR_MINUS })
     expect(schalter.getAttribute('aria-pressed')).toBe('false')
 
-    await nutzer.click(schalter)
+    fireEvent.click(schalter)
 
     expect(screen.getByRole('button', { name: KORREKTUR_MINUS }).getAttribute('aria-pressed'))
       .toBe('true')
@@ -2924,31 +3115,38 @@ callers at the counter.
 
 - [ ] **Schritt 1: Die Tests schreiben**
 
-An `src/pages/Abschluss.dom.test.tsx` anhängen. Die Bauform — wie die Seite
-gerendert wird, wie die Datenschicht ersetzt wird — steht in derselben Datei
-bereits mehrfach; sie wird übernommen, nicht neu erfunden. Der erste Fall steht
-vollständig da, weil er die Zusicherung trägt, um die es in dieser Entscheidung
-ging:
+**Zuerst die beiden vorhandenen Fixtures reparieren.** `MIT_FEHLBETRAG`
+(Zeile 653) und `GEGENGEZEICHNET` (Zeile 664) sind ausdrücklich als
+`Abschlusszeile` annotiert und tragen heute **acht** Felder. Task 5 macht aus
+`Abschlusszeile` einen Typ mit neunzehn Pflichtfeldern — ohne die elf neuen
+sind das zwei Mal `TS2739`. Das ist die zweite Stelle, an der Task 5/6 den
+Typecheck rot lässt (die erste ist `src/pages/Abschluss.tsx`).
+
+Danach die neuen Fälle. Die Bauform steht in derselben Datei: die Datenschicht
+wird über `vi.mock('../data/kassenabschluss')` ersetzt und mit
+`vi.mocked(ladeAbschluesse)` gegriffen, gerendert wird über `baueMitPeriode(…)`
+bzw. `baueMitVerlauf(…)`. **`baueMitVerlauf` und die beiden Musterzeilen sitzen
+INNERHALB von `describe('Verlauf (F-54)')`** — ein neues `describe` auf oberster
+Ebene erreicht sie nicht. Die neuen Fälle gehören deshalb **in dasselbe
+`describe`**, oder `baueMitVerlauf` und eine gemeinsame Musterzeile werden
+zusammen herausgezogen. Der erste Fall steht vollständig da, weil er die
+Zusicherung trägt, um die es in dieser Entscheidung ging:
 
 ```ts
-describe('Verlauf und Detailansicht', () => {
   it('zeigt in der Verlaufszeile die GEZAEHLTEN Zahlen, auch wenn korrigiert wurde', async () => {
     // Der Verlauf ist F-54 — die Rechenschaft ueber je EINEN Zaehlvorgang —,
     // nicht die Auswertung aus F-53. Er zeigt weiter, was tatsaechlich
     // gezaehlt wurde, und markiert nur, dass daneben etwas liegt. Der
     // korrigierte Stand steht im Dialog. Deshalb luegen die Zahlen hier
-    // absichtlich auseinander: gezaehlt 95,00, korrigiert 98,00.
-    ladeAbschluesseErsatz.mockResolvedValue([
-      { ...ZEILE, istCent: 9500, istKorrigiertCent: 9800, korrigiert: true },
+    // absichtlich auseinander: gezaehlt 39,50, korrigiert 39,80.
+    await baueMitVerlauf([
+      { ...MIT_FEHLBETRAG, istKorrigiertCent: 3980, korrigiert: true },
     ])
 
-    rendereSeite()
-
-    expect(await screen.findByText('95,00 €')).toBeTruthy()
-    expect(screen.queryByText('98,00 €')).toBeNull()
-    expect(screen.getByText(MERKMAL_KORRIGIERT)).toBeTruthy()
+    expect(await screen.findByText('39,50 €')).toBeDefined()
+    expect(screen.queryByText('39,80 €')).toBeNull()
+    expect(screen.getByText(MERKMAL_KORRIGIERT)).toBeDefined()
   })
-})
 ```
 
 Die übrigen Fälle, in derselben Bauform:
@@ -2992,8 +3190,36 @@ npx vitest run src/pages/Abschluss.dom.test.tsx 2>&1 | tail -10
    `siehtAlle` (die vorhandene Variable), zusätzlich
    `ladeBeteiligte(client, zeile.id)`.
 4. `<Abschlussdetail …>` am Ende neben die drei vorhandenen Dialoge hängen.
-5. Nach erfolgreichem Gegenzeichnen bzw. Korrigieren: `verlauf.neuLaden()` und
-   das Detail neu laden. Der Dialog bleibt offen.
+   Die beiden Rechte-Props entstehen hier und nirgends sonst:
+
+   ```ts
+   darfGegenzeichnen={
+     hatMindestensRolle(profil?.rolle, 'verwalter')
+     && !zeile.gegengezeichnet
+     && zeile.nutzerId !== profil?.id
+   }
+   darfKorrigieren={hatMindestensRolle(profil?.rolle, 'admin')}
+   ```
+
+   Der dritte Teil von `darfGegenzeichnen` ist der Grund, aus dem
+   `Abschlusszeile` in Task 5 überhaupt `nutzerId` bekommen hat: Ein Verwalter
+   kann allein abschliessen (`kassenabschluss_buchen` hat keine
+   Rollenschranke) und steht danach vor seinem **eigenen** ungezeichneten
+   Abschluss. Ein Knopf, der dort sicher an SK084 scheitert, wäre eine
+   Falschaussage über das Mögliche. Durchgesetzt wird die Regel weiter in der
+   Datenbank (N-13) — das hier ist nur die Anzeige.
+5. Nach erfolgreichem Gegenzeichnen bzw. Korrigieren: `verlauf.neuLaden()`,
+   das Detail neu laden **und `detailZeile` aus der neu geladenen Liste über
+   die `id` nachziehen**. Der Dialog bleibt offen.
+
+   **Das Nachziehen ist der Punkt, nicht die Zugabe.** `detail` trägt nur
+   Zählprotokoll und Korrekturen; der korrigierte Stand, der Satz zur
+   verletzten Übergabeformel und die Gegenzeichnung hängen alle an `zeile` —
+   und `zeile` ist die Zustandskopie `detailZeile`. Ohne das Nachziehen
+   erscheint nach einer Korrektur zwar die neue Korrekturzeile, aber der
+   „Korrigierte Stand" rechnet weiter mit den alten Werten, und nach dem
+   Gegenzeichnen steht im offenen Dialog weiter „Dieser Abschluss ist nicht
+   gegengezeichnet." Genau das misst Punkt 6 der Handabnahme.
 6. Bei einem Fehler: Satz in `nachtragFehler`, Dialog bleibt offen.
 
 Wichtig: `differenzCent` wird nirgends mehr im Client gerechnet. Falls die
@@ -3193,7 +3419,21 @@ git push -u origin etappe-8-nachtrag
 gh pr create --title "feat(abschluss): after-the-fact countersignature and admin correction" --body "…"
 ```
 
-CI abwarten. Danach: **Migrationen nach prod vor dem Merge.** Beim Ausflug die
+CI abwarten — und **den Datenbanktest-Workflow eigens auslösen.** `ci.yml`
+fährt Vitest, Werkzeugtests, Typecheck, Lint und Build; **pgTAP läuft dort
+nicht.** `db-tests.yml` hat ausdrücklich weder Cron noch einen Auslöser an
+Pull Requests (dev bekommt keinen Wachhalte-Ping und darf pausieren, N-12) und
+wird von Hand gestartet:
+
+```bash
+gh workflow run "Datenbanktests"
+gh run watch
+```
+
+Das ist keine Kür: Diese Etappe besteht zur Hälfte aus SQL, und „CI abwarten"
+allein liesse genau die Hälfte ungeprüft.
+
+Danach: **Migrationen nach prod vor dem Merge.** Beim Ausflug die
 `trap` **vor** dem Verknüpfen setzen, danach `cat supabase/.temp/project-ref`
 prüfen; vor dem echten Push ein `db push --linked --dry-run`. prod =
 `cvyvclvxoiozyskdlgxg`, dev = `swgzdjwxedstqaednphx`. `npm run test:db`
