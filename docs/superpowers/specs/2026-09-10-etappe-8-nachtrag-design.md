@@ -564,6 +564,32 @@ stillschweigend anders gebaut zu werden. Sechs Stellen:
 6. **Abschnitt 6** nimmt die drei Funktionen und die Sicht auf, **7.2** die
    Codes SK052, SK053 und SK054.
 
+## Abweichungen im Bau
+
+Zwei Stellen weiter oben in diesem — am 10.09.2026 besprochenen und
+freigegebenen — Dokument sind durch den Bau überholt. Sie werden hier
+nachgetragen statt umgeschrieben, damit sichtbar bleibt, was freigegeben wurde
+und was der Bau daraus gemacht hat.
+
+**Die Fehlercodetabelle im Abschnitt „Fehlercodes" nennt drei neue Codes. Es
+sind vier:** Aufgabe 3 hat `SK055` dazugebracht. `kassenabschluss_korrigieren`
+wirft ihn, wenn der Nachschlag nach `insert ... on conflict (id) do nothing`
+die eben geschriebene Zeile nicht wiederfindet — „Die Korrektur konnte nicht
+eindeutig zugeordnet werden. Bitte den Vorgang wiederholen." Ohne diesen Code
+stünde eine vierte Ausnahme in der Datenbank, die kein Verzeichnis kennt.
+
+**Der Rumpf von `kassenabschluss_korrigieren` weiter oben kennt nur den
+schnellen Idempotenzweg** — ein `select` am Anfang, das eine bekannte Kennung
+mit `bereits_gebucht = true` beantwortet. Der Bau hat den sicheren Weg ergänzt,
+den `public.kassieren` seit Etappe 3 vormacht
+(`20260903100000_rpc_kassieren.sql:25-33`: „Zwei Wege dafuer, und beide sind
+noetig"): `insert ... on conflict (id) do nothing` plus `row_count` plus der
+Wächter, der `SK055` wirft, wenn der Nachschlag danach leer bleibt. Ohne ihn
+endete der zweite von zwei gleichzeitigen Erstversuchen mit derselben Kennung
+in einem englischen `23505` — genau das Raten zwischen „schon gebucht" und
+„tatsächlich gescheitert", das der Idempotenz-Anker aus N-04 ausschliessen
+soll.
+
 ## Betriebliche Folge
 
 Die Handabnahme braucht **ein drittes dev-Konto mit Rolle `admin`**; es ist am
