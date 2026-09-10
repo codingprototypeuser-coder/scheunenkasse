@@ -381,6 +381,31 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'korr_kurz'), 'SK053',
   'eine Begruendung unter zehn Zeichen ist SK053 und kein englisches 23514');
 
+-- Begruendung zu lang. SK053 traegt BEIDE Haelften der Regel; ohne diesen Fall
+-- laege die Obergrenze im Rumpf, ohne dass je ein Lauf sie betritt — und ein
+-- zu langer Text endete in einem englischen 23514 aus der Tabellenbedingung,
+-- ohne dass es auffiele.
+do $lang$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000011',
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', 9900, repeat('x', 1001));
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_lang', v_code);
+  reset role;
+end
+$lang$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_lang'), 'SK053',
+  'eine Begruendung ueber tausend Zeichen ist ebenfalls SK053 — die Regel hat zwei Haelften');
+
 -- Unbekanntes Feld.
 do $feld$
 declare v_code text;
@@ -445,6 +470,17 @@ $negativ$;
 insert into tap (zeile) select is(
   (select wert -> 'wert_cent' from ergebnis where schluessel = 'korr_negativ'),
   '-500'::jsonb, 'ein negativer Korrekturwert geht durch — die Schranke ist der Betrag, nicht das Vorzeichen');
+
+-- DIE SCHLUESSELMENGE DER ANTWORT, und zwar vollstaendig. Einzeln gelesen
+-- werden nur wert_cent und bereits_gebucht; ein Tippfehler in einem der vier
+-- uebrigen Namen erreichte sonst ungehindert die Datenschicht, die genau diese
+-- sechs auf TypeScript-Felder abbildet. Sortiert verglichen, damit die
+-- Reihenfolge im Rumpf frei bleibt.
+insert into tap (zeile) select is(
+  (select array_agg(s order by s) from jsonb_object_keys(
+     (select wert from ergebnis where schluessel = 'korr_negativ')) as s),
+  array['abschluss_id', 'bereits_gebucht', 'erstellt_am', 'feld', 'korrektur_id', 'wert_cent'],
+  'die Antwort traegt genau die sechs zugesagten Schluessel');
 
 -- Dieselbe Kennung ein zweites Mal: bereits gebucht (N-04).
 do $idem$
@@ -557,6 +593,30 @@ $weg$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'korr_weg'), 'SK052',
   'ein unbekannter Abschluss ist SK052 — beim Korrigieren mit eigenem Satz, weil ein Admin ohnehin alles sieht');
+
+-- Eine Korrektur ohne eigene Kennung: SK086 (N-04). Der Zwilling darunter
+-- traegt dieselbe Regel fuer die Kennung des Abschlusses; zwei Zeilen, die
+-- dasselbe zusagen, tragen denselben Beleg.
+do $ohne_id$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      null,
+      '88888888-8888-4888-8888-000000000195',
+      'soll_cent', 100, 'Ohne Kennung der Korrektur.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_ohne_id', v_code);
+  reset role;
+end
+$ohne_id$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_ohne_id'), 'SK086',
+  'eine Korrektur ohne Kennung ist SK086 — ohne sie gaebe es keinen Anker fuer die Wiederholung');
 
 -- Ein Abschluss OHNE Kennung ist etwas anderes als ein unbekannter Abschluss:
 -- Der Client hat nichts geschickt. SK052 ("gibt es nicht") schickte einen Admin
