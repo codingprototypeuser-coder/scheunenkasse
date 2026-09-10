@@ -243,12 +243,25 @@ Die Prüfungen, jede mit deutschem Satz:
 | Kennung fehlt | SK086 |
 | Feld nicht im Enum, oder Betrag ausserhalb der Grenzen | SK054 |
 | Begründung kürzer als zehn Zeichen oder länger als 1000 | SK053 |
-| Abschluss unbekannt | SK052 (derselbe Satz wie oben, aus demselben Grund) |
+| Abschluss unbekannt | SK052, aber mit **eigenem Satz** |
 
-Die Zehn-Zeichen-Prüfung bildet die Tabellenbedingung **buchstabengleich** nach:
-Untergrenze nach `btrim`, Obergrenze ohne. Sonst klafft eine Lücke zwischen dem
-deutschen Satz und der Bedingung, und ein Auftrag, den die Funktion durchlässt,
-scheitert danach mit einem englischen `23514`.
+SK052 trägt zwei Sätze, einen je Weg, und das ist kein Versehen. „Dieser
+Kassenabschluss lässt sich nicht gegenzeichnen." fasst für den
+Gegenzeichnungsweg die drei Fälle unbekannt, unsichtbar und bereits
+gezeichnet zusammen, weil ein Verwalter sonst durch Ausprobieren von
+Kennungen die Existenz fremder Abschlüsse abtasten könnte. Beim Korrigieren
+ruft ein **Admin**, der ohnehin jeden Abschluss sieht; dort gibt es nichts zu
+verbergen, und „Diesen Kassenabschluss gibt es nicht." ist die ehrlichere
+Auskunft. Ein Code, zwei Sätze — die Bedeutung ist dieselbe: **dieser
+Abschluss steht für diesen Vorgang nicht zur Verfügung.**
+
+Zwischen der Zehn-Zeichen-Prüfung und der Tabellenbedingung darf keine Lücke
+klaffen — sonst scheitert ein Auftrag, den die Funktion durchgelassen hat,
+danach mit einem englischen `23514`. Die Bedingung misst die Untergrenze nach
+`btrim`, die Obergrenze ohne. **Die Funktion schliesst die Lücke, indem sie den
+getrimmten Text speichert** und beide Grenzen an ihm misst, statt die
+Asymmetrie nachzubilden: Was geprüft wurde, ist dann wörtlich das, was
+gespeichert wird, und die beiden können gar nicht auseinanderlaufen.
 
 Der Betrag darf **negativ** sein: Die Übergabe darf es (dann sagt die Zahl, wie
 viel am Wechselgeld fehlt), und ein Sollbestand ebenfalls. Die Schranke ist
@@ -362,7 +375,7 @@ Kassenblock **05x** neben SK050 und SK051.
 
 | Code | Bedeutung |
 | --- | --- |
-| SK052 | Dieser Kassenabschluss lässt sich nicht gegenzeichnen — unbekannt, nicht sichtbar oder bereits gezeichnet. Ein Satz für alle drei Fälle, ohne Person |
+| SK052 | Dieser Kassenabschluss steht für diesen Vorgang nicht zur Verfügung — unbekannt, nicht sichtbar oder bereits gezeichnet. Ohne Person |
 | SK053 | Die Begründung der Korrektur ist zu kurz oder zu lang (F-53) |
 | SK054 | Der Auftrag ist unbrauchbar: unbekanntes Feld oder ein Wert ausserhalb der Grenzen |
 
@@ -492,8 +505,11 @@ Drei Stellen, alle klein und alle begründet:
 
 ## Nachweis
 
-**pgTAP**, eine neue Datei `194_rpc_abschluss_nachtrag.sql` neben dem
-Abschlussblock 190–193:
+**pgTAP**, drei neue Dateien neben dem Abschlussblock 190–193 — `194` für die
+Sicht, `195` für die beiden schreibenden Funktionen, `196` für
+`abschluss_beteiligte`. Je Gegenstand eine Datei, jede mit ihren eigenen
+Form- und Rechtezusicherungen; das ist die Bauform von `193` und hält die
+Bauschritte voneinander unabhängig. Zusammen decken sie ab:
 
 - Für **jede** neue Funktion: Sie existiert, sie ist `security definer`, sie
   setzt `search_path = ''`, `anon` darf sie nicht aufrufen, `authenticated`
