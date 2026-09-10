@@ -957,9 +957,15 @@ describe('Verlauf (F-54)', () => {
     // bauen es mit 'admin' und finden es.
     expect(within(dialog).queryByRole('button', { name: KORREKTUR_SPEICHERN })).toBeNull()
     // Und der Grund fuer den FEHLENDEN Knopf steht hier gerade nicht da: Der
-    // Abschluss ist fremd, es gibt nichts zu erklaeren. Die Gegenprobe zum
-    // Fall darunter — zusammen messen die beiden, dass `istEigenerAbschluss`
-    // wirklich aus dem Zeilenvergleich kommt und nicht festverdrahtet ist.
+    // Abschluss ist fremd, es gibt nichts zu erklaeren. Zusammen mit dem Fall
+    // darunter ist damit gemessen, dass `istEigenerAbschluss` nicht auf
+    // `false` festverdrahtet ist — sonst bliebe der Satz dort aus. Die andere
+    // Richtung misst dieses Paar NICHT: Hier ist `darfGegenzeichnen` wahr (der
+    // Knopf steht ja eine Zeile hoeher), und die Renderbedingung stirbt schon
+    // an `!darfGegenzeichnen`. Ein auf `true` festverdrahteter Prop bliebe
+    // unbemerkt. Dass die KOMPONENTE ein `false` achtet, misst
+    // Abschlussdetail.dom.test.tsx („nennt den Grund NICHT am fremden
+    // Abschluss ohne Rolle").
     expect(within(dialog).queryByText(GEGENZEICHNEN_EIGENER)).toBeNull()
   })
 
