@@ -729,14 +729,33 @@ Rueckweg, den niemand gegangen ist, ist keiner.
 
 ## 7. Mitzunehmen bei der naechsten Migration
 
-- **Der SK021-Satz schliesst falsch.** In
-  `supabase/migrations/20260903090000_preisaufloesung.sql` steht
-  `raise exception 'Für „%" ist zum Verkaufszeitpunkt kein Preis hinterlegt. …'`
-  — geöffnet mit dem richtigen Zeichen, geschlossen mit einem geraden. Das ist
-  kein Innenleben, sondern ein **Bildschirmsatz**: Bei SK021 zeigt die Kasse ihn
-  unverändert als ersten Satz der Warnung, am Tresen steht dann
-  `Für „Pils 0,5 l" …`. Migrationen sind nach dem Deploy unveränderlich, die
-  Reparatur ist also eine **neue** Migration, die `preisaufloesung` ersetzt.
-  Entschieden am 08.09.2026: anhängen, sobald ohnehin eine Migration ansteht —
-  ein Zeichen in einem Satz, den nur der seltene SK021-Fall zeigt, rechtfertigt
-  keinen eigenen Gang durch dev, Vorprüfung und prod.
+**Zurzeit steht hier nichts offen.**
+
+### Erledigt: der SK021-Satz (eingetragen 08.09.2026, geschlossen 11.09.2026)
+
+Der Eintrag lautete: `20260903090000_preisaufloesung.sql:150` öffnet den
+SK021-Satz mit dem richtigen Anführungszeichen und schliesst ihn mit einem
+geraden, und weil die Kasse den Satz unverändert am Tresen zeigt, sei das ein
+Bildschirmsatz und die Reparatur eine neue Migration.
+
+Die Datei liest sich bis heute so und wird es immer — Migrationen sind nach dem
+Deploy unveränderlich. Wirksam ist sie an dieser Stelle aber längst nicht mehr:
+`20260908010000_rpc_bon_stornieren.sql:337` legt `private.preis_fuer` mit
+**identischer Signatur** (`uuid, uuid, timestamptz`) per `create or replace`
+neu an, und ihre Zeile 400 trägt das richtige Schlusszeichen. Sie nennt das im
+Kopf selbst eine „Mitreisende Reparatur (Runbook Abschnitt 7)" — der Eintrag
+war also am selben Tag erledigt, an dem er geschrieben wurde. Die spätere
+Migration gewinnt auch in einer frischen Umgebung, in der die falsche Fassung
+für Sekunden entsteht und dann ersetzt wird.
+
+Nachgemessen am 11.09.2026 gegen dev: genau **eine** Fassung der Funktion, keine
+zweite Überladung, Rumpf `b8081dc030931520d4ab60646a6a2bce`, und dieser Rumpf
+enthält das richtige Schlusszeichen (`prosrc` geprüft, nicht die Datei). Für
+prod trägt der Abbild-Vergleich vom 10.09.2026: `db:abbild` schreibt je Funktion
+einen Rumpf-Hash mit, und der `diff` beider Abbilder nennt als einzige
+Abweichung `erweiterung pgtap`. **Keine Umgebung endet mit dem falschen Satz,
+eine Reparaturmigration wäre gegenstandslos.**
+
+Der Eintrag hat rund einen halben Tag gekostet, nachdem er erledigt war. Wer
+hier künftig etwas hinterlegt, sieht beim Abschluss der Etappe nach, ob es
+unterwegs miterledigt wurde.
