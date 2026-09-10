@@ -1,0 +1,597 @@
+import type { ComponentProps, ReactElement } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+
+import { Abschlussdetail } from './Abschlussdetail'
+import type { Abschlusszeile, Detaildaten, Korrektur, Korrekturfeld } from './typen'
+import {
+  DETAIL_ERNEUT,
+  DETAIL_LADEFEHLER_TITEL,
+  DETAIL_SCHLIESSEN,
+  GEGENZEICHNEN,
+  GEGENZEICHNEN_FEHLER_TITEL,
+  GEGENZEICHNEN_FRAGE_TITEL,
+  GEGENZEICHNEN_JA,
+  GEGENZEICHNEN_SCHON,
+  IST_WIDERSPRICHT_PROTOKOLL,
+  KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG,
+  KORREKTUR_BEGRUENDUNG_HINWEIS,
+  KORREKTUR_FEHLER_TITEL,
+  KORREKTUR_FELD_BESCHRIFTUNG,
+  KORREKTUR_LEER,
+  KORREKTUR_MINUS,
+  KORREKTUR_SPEICHERN,
+  KORREKTUR_STAND_TITEL,
+  KORREKTUR_WERT_BESCHRIFTUNG,
+  UEBERGABE_LAEUFT_AUSEINANDER,
+  ZAEHLUNG_LEER,
+  ZAEHLUNG_TITEL,
+} from './saetze'
+
+/**
+ * Geprueft wird der Baustein, nicht die Seite: Alles kommt als Prop herein,
+ * jede Entscheidung geht ueber `beiGegenzeichnen`, `beiKorrigieren`,
+ * `beiErneutLaden` oder `beiSchliessen` hinaus. Bauform, Aufbauhilfe und
+ * Rendern nach dem Vorbild von src/bons/Stornodialog.dom.test.tsx.
+ *
+ * `fireEvent` und NICHT `userEvent`: @testing-library/user-event ist in diesem
+ * Projekt nicht installiert; ein Import davon liesse die ganze Datei nicht
+ * aufloesen. Betraege werden mit \s verglichen, weil Intl vor das Eurozeichen
+ * ein geschuetztes Leerzeichen setzt (money.ts).
+ */
+
+/** Eine Verlaufszeile fuer die Anzeige. Jeder Fall aendert nur, was er prueft. */
+const ZEILE: Abschlusszeile = {
+  id: 'aa111111-1111-4111-8111-111111111111',
+  nutzerId: 'bb111111-1111-4111-8111-111111111111',
+  zeitraumVon: '2026-09-10T17:00:00+00:00',
+  zeitraumBis: '2026-09-10T21:00:00+00:00',
+  abgeschlossenAm: '2026-09-10T21:00:00+00:00',
+  sollCent: 10000,
+  istCent: 9500,
+  differenzCent: -500,
+  uebergabeCent: 7500,
+  wechselgeldStartCent: 2000,
+  wechselgeldRestCent: 2000,
+  sollKorrigiertCent: 10000,
+  istKorrigiertCent: 9500,
+  uebergabeKorrigiertCent: 7500,
+  differenzKorrigiertCent: -500,
+  korrigiert: false,
+  gegengezeichnet: false,
+  gegenzeichnerId: null,
+  gegengezeichnetAm: null,
+}
+
+const LEERES_DETAIL: Detaildaten = { zaehlung: [], korrekturen: [] }
+
+/** Die Kennung der gegenzeichnenden Person — nachgeschlagen ueber `beteiligte`. */
+const ZEICHNER_ID = 'cc111111-1111-4111-8111-111111111111'
+
+/**
+ * Eine gegengezeichnete Zeile. `gegengezeichnetAm` liegt in UTC vor; in Berlin
+ * ist das der 10.09.2026 um 23:30 — genau das erwarten die Faelle 11 und 12.
+ */
+const GEZEICHNETE_ZEILE: Abschlusszeile = {
+  ...ZEILE,
+  gegengezeichnet: true,
+  gegenzeichnerId: ZEICHNER_ID,
+  gegengezeichnetAm: '2026-09-10T21:30:00+00:00',
+}
+
+const KORREKTUR_IST: Korrektur = {
+  id: 'dd111111-1111-4111-8111-111111111111',
+  nutzerId: ZEICHNER_ID,
+  feld: 'ist_cent',
+  wertCent: 9600,
+  begruendung: 'Ein Zehner lag unter der Kassenschublade.',
+  erstelltAm: '2026-09-11T07:15:00+00:00',
+}
+
+/**
+ * Eine Zeile mit Korrektur, bei der die Uebergabeformel HAELT:
+ * 9600 − 2000 = 7600, und die Uebergabe steht auf 7600. So misst Fall 5 den
+ * Widerspruch zum Protokoll allein, ohne den zweiten Satz mitzuschleppen.
+ */
+const KORRIGIERTE_ZEILE: Abschlusszeile = {
+  ...ZEILE,
+  korrigiert: true,
+  istKorrigiertCent: 9600,
+  uebergabeKorrigiertCent: 7600,
+  differenzKorrigiertCent: -400,
+}
+
+/** Alle Props in ihrer harmlosen Vorgabe. Jeder Fall aendert nur, was er prueft. */
+const vorgaben: ComponentProps<typeof Abschlussdetail> = {
+  zeile: ZEILE,
+  detail: LEERES_DETAIL,
+  laedt: false,
+  ladefehler: null,
+  beteiligte: [],
+  darfGegenzeichnen: false,
+  darfKorrigieren: false,
+  laeuft: false,
+  fehler: null,
+  // N-04: Der Ort der idempotenten Antwort („bereits gezeichnet", „bereits
+  // gebucht"). Vorgabe null, weil das der Regelfall ist.
+  hinweis: null,
+  beiGegenzeichnen: () => {},
+  beiKorrigieren: () => {},
+  beiErneutLaden: () => {},
+  beiSchliessen: () => {},
+}
+
+/** Rendert die Komponente in einen frischen Container. */
+function rendere(element: ReactElement) {
+  return render(element)
+}
+
+describe('Abschlussdetail', () => {
+  it('benennt die verletzte Uebergabeformel, statt sie zu verstecken', async () => {
+    // uebergabe = ist - wechselgeldrest ist eine Bedingung auf der
+    // TABELLENZEILE und sieht keine Korrekturzeile. Wer Ist korrigiert, ohne
+    // die Uebergabe mitzukorrigieren, laesst beide auseinanderlaufen. Das wird
+    // gezeigt und nicht erzwungen — ein Wegblenden waere die schlimmere
+    // Variante, weil die Zahl dann falsch statt erklaert dastuende.
+    // 9600 - 2000 = 7600, die Uebergabe steht aber auf 7500.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={{ ...ZEILE, korrigiert: true, istKorrigiertCent: 9600, differenzKorrigiertCent: -400 }}
+        detail={LEERES_DETAIL}
+      />,
+    )
+
+    expect(screen.getByText(UEBERGABE_LAEUFT_AUSEINANDER)).toBeTruthy()
+  })
+
+  it('schickt einen Minusbetrag, wenn der Umschalter gedrueckt ist', () => {
+    // Geldfeld setzt inputMode="decimal", und diese Tastatur hat auf iOS kein
+    // Minuszeichen. Ohne den Umschalter waere ein negativer Sollbestand am
+    // Tresengeraet schlicht nicht eintippbar.
+    //
+    // DAS blur IST NICHT ZIERAT: Geldfeld parst beim VERLASSEN und schreibt
+    // den Wert dann erst zurueck. Ohne die Zeile stuende in der Komponente
+    // noch kein Cent-Wert, und der Fall pruefte etwas anderes, als er behauptet.
+    const gerufen: Array<[Korrekturfeld, number, string]> = []
+
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        beiKorrigieren={(feld, cent, satz) => gerufen.push([feld, cent, satz])}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText(KORREKTUR_FELD_BESCHRIFTUNG), {
+      target: { value: 'uebergabe_cent' },
+    })
+
+    const betrag = screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
+    fireEvent.change(betrag, { target: { value: '5,00' } })
+    fireEvent.blur(betrag)
+
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_MINUS }))
+    fireEvent.change(screen.getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG), {
+      target: { value: 'Am Wechselgeld fehlten fünf Euro.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_SPEICHERN }))
+
+    expect(gerufen).toEqual([
+      ['uebergabe_cent', -500, 'Am Wechselgeld fehlten fünf Euro.'],
+    ])
+  })
+
+  it('traegt am Umschalter aria-pressed und KEINEN wechselnden Namen', () => {
+    // Hausregel: entweder das eine oder das andere, nie beides — sonst
+    // liest ein Screenreader den Zustand zweimal und widerspruechlich.
+    // Praezedenz: src/pages/Bestand.tsx.
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />)
+
+    const schalter = screen.getByRole('button', { name: KORREKTUR_MINUS })
+    expect(schalter.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(schalter)
+
+    expect(screen.getByRole('button', { name: KORREKTUR_MINUS }).getAttribute('aria-pressed'))
+      .toBe('true')
+  })
+
+  it('zeigt den Knopf genau dann, wenn darfGegenzeichnen gilt', async () => {
+    // Die Sichtbarkeitsregel lautet ausschliesslich
+    // `darfGegenzeichnen && !zeile.gegengezeichnet` — dieser Dialog bekommt
+    // gar keine Kennung der angemeldeten Person und kann deshalb nicht selbst
+    // entscheiden, WER nicht zeichnen darf. Das tut die Seite, durchgesetzt
+    // wird es von SK084 in der Datenbank (N-13). Hier steht nur: Einen Knopf
+    // anzubieten, der sicher scheitert, waere eine Falschaussage ueber das,
+    // was moeglich ist.
+    const { rerender } = rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfGegenzeichnen />,
+    )
+
+    expect(screen.getByRole('button', { name: GEGENZEICHNEN })).toBeTruthy()
+
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen={false}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+  })
+
+  it('zeigt die gezählten Zahlen und das Zählprotokoll nach Stückelung', () => {
+    // Die fuenf Zahlen kommen fertig aus der Sicht; dieser Dialog rechnet
+    // nichts nach — die einzige Multiplikation ist die Teilsumme je
+    // Stueckelung, dieselbe wie in der Zaehlmaske.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={{
+          zaehlung: [
+            { stueckelungCent: 5000, anzahl: 1 },
+            { stueckelungCent: 1000, anzahl: 4 },
+            { stueckelungCent: 500, anzahl: 1 },
+          ],
+          korrekturen: [],
+        }}
+      />,
+    )
+
+    expect(screen.getByText('Soll').textContent).toMatch(/^Soll\s100,00\s€$/)
+    expect(screen.getByText('Ist').textContent).toMatch(/^Ist\s95,00\s€$/)
+    expect(screen.getByText('Differenz').textContent).toMatch(/^Differenz\s-5,00\s€$/)
+    expect(screen.getByText('Wechselgeldrest').textContent).toMatch(/^Wechselgeldrest\s20,00\s€$/)
+    expect(screen.getByText('Übergabe').textContent).toMatch(/^Übergabe\s75,00\s€$/)
+
+    const protokoll = screen.getByRole('region', { name: ZAEHLUNG_TITEL })
+    const zeilen = within(protokoll).getAllByRole('listitem')
+
+    expect(zeilen).toHaveLength(3)
+    expect(zeilen[0]?.textContent).toMatch(/^50,00\s€\s*×\s*1\s*50,00\s€$/)
+    expect(zeilen[1]?.textContent).toMatch(/^10,00\s€\s*×\s*4\s*40,00\s€$/)
+    expect(zeilen[2]?.textContent).toMatch(/^5,00\s€\s*×\s*1\s*5,00\s€$/)
+  })
+
+  it('zeigt ZAEHLUNG_LEER, wenn kein Protokoll gespeichert ist', () => {
+    // Eine leere Flaeche waere ein Fehler (CLAUDE.md).
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} />)
+
+    expect(screen.getByText(ZAEHLUNG_LEER)).toBeTruthy()
+  })
+
+  it('zeigt KORREKTUR_LEER, wenn es keine Korrektur gibt', () => {
+    // Der Regelfall: Die allermeisten Abschluesse sind nie korrigiert worden,
+    // und genau das soll dastehen statt nichts.
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} />)
+
+    expect(screen.getByText(KORREKTUR_LEER)).toBeTruthy()
+  })
+
+  it('zeigt bei einer Korrektur den ursprünglichen und den korrigierten Stand', () => {
+    // F-53: Der urspruengliche Abschluss bleibt neben dem korrigierten lesbar.
+    // Waere er ersetzt, koennte niemand mehr sehen, WAS korrigiert wurde.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={KORRIGIERTE_ZEILE}
+        detail={{ zaehlung: [], korrekturen: [KORREKTUR_IST] }}
+      />,
+    )
+
+    const stand = screen.getByRole('region', { name: KORREKTUR_STAND_TITEL })
+    expect(within(stand).getByText('Ist').textContent).toMatch(/^Ist\s96,00\s€$/)
+    expect(within(stand).getByText('Differenz').textContent).toMatch(/^Differenz\s-4,00\s€$/)
+
+    // Daneben — ausserhalb des korrigierten Blocks — steht weiter das
+    // Gezaehlte. Genau EINE solche Zeile, sonst stuende die Zahl doppelt da.
+    const gezaehlt = screen.getAllByText('Ist').filter((element) => !stand.contains(element))
+    expect(gezaehlt).toHaveLength(1)
+    expect(gezaehlt[0]?.textContent).toMatch(/^Ist\s95,00\s€$/)
+  })
+
+  it('zeigt IST_WIDERSPRICHT_PROTOKOLL, wenn istKorrigiertCent von istCent abweicht', () => {
+    // Das ist der Normalfall einer Korrektur und nicht ihr Fehler. Die
+    // Uebergabeformel HAELT hier (9600 − 2000 = 7600) — der zweite Satz darf
+    // deshalb nicht miterscheinen, sonst pruefte dieser Fall beide zugleich.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={KORRIGIERTE_ZEILE}
+        detail={{ zaehlung: [], korrekturen: [KORREKTUR_IST] }}
+      />,
+    )
+
+    expect(screen.getByText(IST_WIDERSPRICHT_PROTOKOLL)).toBeTruthy()
+    expect(screen.queryByText(UEBERGABE_LAEUFT_AUSEINANDER)).toBeNull()
+  })
+
+  it('zeigt einem Benutzer keinen Knopf', () => {
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} />)
+
+    expect(screen.queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+  })
+
+  it('zeigt den Knopf nicht, wenn zeile.gegengezeichnet schon wahr ist', () => {
+    // Ein zweites Zeichnen waere kein Schaden (N-04 antwortet idempotent),
+    // aber ein Knopf, der nichts mehr aendert, ist eine Falschaussage.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={GEZEICHNETE_ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+  })
+
+  it('fragt vor dem Gegenzeichnen zurück und nennt Soll, Ist und Differenz', () => {
+    // F-52 meint mit Gegenzeichnung eine Unterschrift unter Zahlen, die der
+    // Unterzeichnende GESEHEN hat. Genannt wird der GEZAEHLTE Stand, denn
+    // gegengezeichnet wird der Zaehlvorgang — die Beschriftung sagt es
+    // ausdruecklich, damit am Geraet niemand raet, welche Reihe gemeint ist.
+    const beiGegenzeichnen = vi.fn()
+
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        beiGegenzeichnen={beiGegenzeichnen}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: GEGENZEICHNEN }))
+
+    // Der Tipp auf „Gegenzeichnen" allein zeichnet nichts — sonst waere die
+    // Rueckfrage Zierat.
+    expect(beiGegenzeichnen).not.toHaveBeenCalled()
+
+    const frage = within(screen.getByRole('dialog', { name: GEGENZEICHNEN_FRAGE_TITEL }))
+    expect(frage.getByText('Soll (gezählt)').textContent).toMatch(/^Soll \(gezählt\)\s100,00\s€$/)
+    expect(frage.getByText('Ist (gezählt)').textContent).toMatch(/^Ist \(gezählt\)\s95,00\s€$/)
+    expect(frage.getByText('Differenz (gezählt)').textContent).toMatch(
+      /^Differenz \(gezählt\)\s-5,00\s€$/,
+    )
+
+    fireEvent.click(frage.getByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    expect(beiGegenzeichnen).toHaveBeenCalledTimes(1)
+  })
+
+  it('zeigt das Korrekturformular nur bei darfKorrigieren', () => {
+    const { rerender } = rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} />,
+    )
+
+    expect(screen.queryByRole('button', { name: KORREKTUR_SPEICHERN })).toBeNull()
+
+    rerender(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />,
+    )
+
+    expect(screen.getByRole('button', { name: KORREKTUR_SPEICHERN })).toBeTruthy()
+  })
+
+  it('kennzeichnet die Begründung als Pflicht und trägt aria-required', () => {
+    // Die Pflicht wird BENANNT und nicht bloss durch das Weglassen von
+    // „(freiwillig)" angedeutet — wie die Entnahme seit der Handabnahme zu
+    // Etappe 7. Durchgesetzt wird sie von der Datenbank (N-13), hier steht
+    // nur die Ankuendigung.
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />)
+
+    expect(
+      screen.getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG).getAttribute('aria-required'),
+    ).toBe('true')
+    expect(screen.getByText(KORREKTUR_BEGRUENDUNG_HINWEIS)).toBeTruthy()
+  })
+
+  it('zeigt den Namen einer Person aus beteiligte, über gegenzeichnerId nachgeschlagen', () => {
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={GEZEICHNETE_ZEILE}
+        detail={LEERES_DETAIL}
+        beteiligte={[{ id: ZEICHNER_ID, anzeigename: 'Bernd Beispiel' }]}
+      />,
+    )
+
+    expect(screen.getByText(/^Gegengezeichnet am/).textContent).toBe(
+      'Gegengezeichnet am 10.09.2026, 23:30 von Bernd Beispiel',
+    )
+  })
+
+  it('kommt ohne Namen aus, wenn beteiligte leer ist', () => {
+    // Ein Benutzer bekommt die Namensliste gar nicht (N-09) und sieht dann
+    // „ob", nicht „von wem". Der Vergleich ist ABSICHTLICH auf den ganzen
+    // Text gestellt: Ein angehaengtes leeres „von " bliebe sonst unbemerkt.
+    rendere(
+      <Abschlussdetail {...vorgaben} zeile={GEZEICHNETE_ZEILE} detail={LEERES_DETAIL} />,
+    )
+
+    expect(screen.getByText(/^Gegengezeichnet am/).textContent).toBe(
+      'Gegengezeichnet am 10.09.2026, 23:30',
+    )
+  })
+
+  it('sperrt bei laeuft die Eingabefelder, nicht die Knöpfe', () => {
+    // Ruling R48/R86: Eingabefelder werden gesperrt, Knoepfe nicht — sie
+    // behalten ihren Fokus und melden ueber aria-busy, dass es dauert.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        darfKorrigieren
+        laeuft
+      />,
+    )
+
+    for (const feld of [
+      screen.getByLabelText(KORREKTUR_FELD_BESCHRIFTUNG),
+      screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG),
+      screen.getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG),
+    ]) {
+      expect(feld.hasAttribute('disabled')).toBe(true)
+    }
+
+    for (const knopf of [
+      screen.getByRole('button', { name: GEGENZEICHNEN }),
+      screen.getByRole('button', { name: KORREKTUR_MINUS }),
+      screen.getByRole('button', { name: KORREKTUR_SPEICHERN }),
+    ]) {
+      expect(knopf.getAttribute('aria-busy')).toBe('true')
+      expect(knopf.hasAttribute('disabled')).toBe(false)
+    }
+  })
+
+  it('zeigt fehler nach dem Gegenzeichnen unverändert unter dem Gegenzeichnen-Titel', () => {
+    // Ruling R25: Der Serversatz bleibt stehen, wie er kommt — uebersetzt
+    // wird nichts. Der TITEL sagt, welcher der beiden Wege gescheitert ist.
+    const SERVER_SATZ = 'Den eigenen Abschluss zeichnet niemand gegen — dafür braucht es eine zweite Person.'
+
+    const { rerender } = rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        darfKorrigieren
+      />,
+    )
+
+    // DER UMWEG UEBER EINE KORREKTUR MACHT DEN FALL ERST SCHARF: Vom
+    // Vorgabewert aus bliebe er gruen, auch wenn der Ausloeser den Zustand gar
+    // nicht setzte — gemessen waere dann die Typformalie und nicht das
+    // Verhalten. Erst weil hier vorher auf 'korrektur' gestellt wurde, muss das
+    // Gegenzeichnen ihn wirklich zurueckdrehen.
+    const betrag = screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
+    fireEvent.change(betrag, { target: { value: '96,00' } })
+    fireEvent.blur(betrag)
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_SPEICHERN }))
+
+    fireEvent.click(screen.getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(screen.getByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        darfKorrigieren
+        fehler={SERVER_SATZ}
+      />,
+    )
+
+    const kasten = screen.getByRole('alert')
+    expect(within(kasten).getByRole('heading', { name: GEGENZEICHNEN_FEHLER_TITEL })).toBeTruthy()
+    expect(within(kasten).getByText(SERVER_SATZ)).toBeTruthy()
+  })
+
+  it('zeigt fehler nach einer Korrektur unverändert unter dem Korrektur-Titel', () => {
+    // Die zweite Haelfte derselben Verzweigung. Ohne diesen Fall bliebe der
+    // Zweig ungemessen, der vom Zustand abhaengt — und am Tresen stuende der
+    // falsche Titel ueber dem richtigen Satz.
+    const SERVER_SATZ = 'Die Begründung muss mindestens zehn Zeichen haben.'
+
+    const { rerender } = rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />,
+    )
+
+    const betrag = screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
+    fireEvent.change(betrag, { target: { value: '96,00' } })
+    fireEvent.blur(betrag)
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_SPEICHERN }))
+
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        fehler={SERVER_SATZ}
+      />,
+    )
+
+    const kasten = screen.getByRole('alert')
+    expect(within(kasten).getByRole('heading', { name: KORREKTUR_FEHLER_TITEL })).toBeTruthy()
+    expect(within(kasten).getByText(SERVER_SATZ)).toBeTruthy()
+  })
+
+  it('zeigt ladefehler mit DETAIL_ERNEUT und ruft beiErneutLaden', () => {
+    // Der Kasten bekommt die Handlung, die sein Satz verlangt (Ruling R64):
+    // Ein Ladefehler ohne Weg zurueck waere eine Sackgasse im Dialog.
+    const beiErneutLaden = vi.fn()
+    const LADESATZ = 'Die Netzverbindung ist abgebrochen.'
+
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={null}
+        ladefehler={LADESATZ}
+        beiErneutLaden={beiErneutLaden}
+      />,
+    )
+
+    const kasten = screen.getByRole('alert')
+    expect(within(kasten).getByRole('heading', { name: DETAIL_LADEFEHLER_TITEL })).toBeTruthy()
+    expect(within(kasten).getByText(LADESATZ)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: DETAIL_ERNEUT }))
+
+    expect(beiErneutLaden).toHaveBeenCalledTimes(1)
+  })
+
+  it('lässt sich über einen sichtbaren Knopf schliessen', () => {
+    // NICHT im Brief, aber ohne ihn unbedienbar: Der Dialog schloesse sonst
+    // allein ueber Escape — und am Tresengeraet gibt es keine Escape-Taste.
+    // DETAIL_SCHLIESSEN steht seit Aufgabe 5 in saetze.ts und hat sonst
+    // keinen Aufrufer. Vorbild ist der „Zurück"-Knopf des Stornodialogs.
+    const beiSchliessen = vi.fn()
+
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        beiSchliessen={beiSchliessen}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: DETAIL_SCHLIESSEN }))
+
+    expect(beiSchliessen).toHaveBeenCalledTimes(1)
+  })
+
+  it('zeigt hinweis als Statuszeile und nicht als Fehler', () => {
+    // N-04: „bereits gezeichnet" bzw. „bereits gebucht" ist die idempotente
+    // Antwort auf denselben Vorgang und ausdruecklich KEIN Fehler. Ohne
+    // sichtbare Rueckmeldung passierte beim zweiten Tippen schlicht nichts —
+    // stilles Gelingen, das CLAUDE.md so wenig zulaesst wie stilles Scheitern.
+    // Geprueft wird deshalb BEIDES: dass der Satz angesagt wird, und dass er
+    // nicht als Fehler daherkommt.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        hinweis={GEGENZEICHNEN_SCHON}
+      />,
+    )
+
+    expect(screen.getByText(GEGENZEICHNEN_SCHON).closest('[role="status"]')).not.toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})

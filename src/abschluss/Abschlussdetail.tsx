@@ -1,0 +1,561 @@
+import { useId, useState } from 'react'
+import type { FormEvent, ReactElement } from 'react'
+
+import { Betrag } from '../components/Betrag'
+import { Dialog } from '../components/Dialog'
+import { Geldfeld } from '../components/Geldfeld'
+import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
+import { Hinweis } from '../components/Hinweis'
+import { Knopf } from '../components/Knopf'
+import { Warten } from '../components/Warten'
+import { formatiereZeitpunkt } from '../lib/datetime'
+import {
+  DETAIL_ERNEUT,
+  DETAIL_LADEFEHLER_TITEL,
+  DETAIL_LADEN,
+  DETAIL_SCHLIESSEN,
+  DETAIL_TITEL,
+  GEGENZEICHNEN,
+  GEGENZEICHNEN_FEHLER_TITEL,
+  GEGENZEICHNEN_FRAGE_TITEL,
+  GEGENZEICHNEN_JA,
+  GEGENZEICHNEN_NEIN,
+  GEGENZEICHNUNG_FEHLT,
+  GEGENZEICHNUNG_TITEL,
+  IST_WIDERSPRICHT_PROTOKOLL,
+  KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG,
+  KORREKTUR_BEGRUENDUNG_HINWEIS,
+  KORREKTUR_EINTRAGEN,
+  KORREKTUR_FEHLER_TITEL,
+  KORREKTUR_FELDER,
+  KORREKTUR_FELD_BESCHRIFTUNG,
+  KORREKTUR_LEER,
+  KORREKTUR_MINUS,
+  KORREKTUR_SPEICHERN,
+  KORREKTUR_STAND_TITEL,
+  KORREKTUR_TITEL,
+  KORREKTUR_WERT_BESCHRIFTUNG,
+  UEBERGABE_LAEUFT_AUSEINANDER,
+  ZAEHLUNG_LEER,
+  ZAEHLUNG_TITEL,
+  feldname,
+} from './saetze'
+import type { Abschlusszeile, Beteiligter, Detaildaten, Korrekturfeld } from './typen'
+
+/**
+ * Eine Zahlenzeile des Dialogs: Beschriftung links, Betrag rechts.
+ *
+ * Der Betrag kommt ausschliesslich ueber <Betrag cent={} /> auf den Bildschirm
+ * (CLAUDE.md); gerechnet wird hier nichts. Die Beschriftung steht als
+ * TEXTKNOTEN direkt im Absatz — dadurch findet getByText() den Absatz ueber
+ * seine Beschriftung allein und der Test kann den ganzen Text daneben halten.
+ */
+function Zahlenzeile({
+  name,
+  cent,
+  betont = false,
+  warnend = false,
+}: {
+  name: string
+  cent: number
+  betont?: boolean
+  /** Faerbt eine Differenz, die nicht null ist. Farbe traegt nie allein. */
+  warnend?: boolean
+}) {
+  const klassen = ['flex justify-between gap-4']
+  if (betont) klassen.push('font-semibold')
+  if (warnend) klassen.push('text-gefahr')
+
+  return (
+    <p className={klassen.join(' ')}>
+      {name} <Betrag cent={cent} />
+    </p>
+  )
+}
+
+/**
+ * Der Detaildialog eines abgeschlossenen Kassenabschlusses (Etappe 8, F-52,
+ * F-53).
+ *
+ * DIE REIHENFOLGE IST DER PUNKT: erst die Zahlen, dann der Knopf. F-52 meint
+ * mit Gegenzeichnung eine Unterschrift unter Zahlen, die der Unterzeichnende
+ * gesehen hat; ein Knopf oberhalb der Zahlen waere das Gegenteil davon. Aus
+ * demselben Grund fragt der Knopf noch einmal zurueck und nennt dabei die
+ * GEZAEHLTEN Zahlen — gegengezeichnet wird der Zaehlvorgang, nicht der
+ * korrigierte Stand, der im Dialog darueber ohnehin daneben steht.
+ *
+ * ANZEIGE, NICHT DURCHSETZUNG (N-13): `darfGegenzeichnen` und
+ * `darfKorrigieren` blenden nur ein und aus. Wer wirklich zeichnen und
+ * korrigieren darf, entscheiden die Guards von SK084 und
+ * public.kassenabschluss_korrigieren in der Datenbank. Auch die
+ * Zehn-Zeichen-Pflicht der Begruendung wird hier NICHT nachgebaut: Sie steht
+ * in der Funktion und als Tabellenbedingung, und SK053 formuliert dafuer einen
+ * deutschen Satz, den der Client unveraendert anzeigt. Eine zweite Umsetzung
+ * im Browser waere die, die driftet.
+ *
+ * Die Zeile kommt als Prop aus dem Verlauf und wird NICHT noch einmal gelesen —
+ * es gibt genau einen Leseweg auf den Abschluss, und das ist die Sicht hinter
+ * dem Verlauf. Diese Datei kennt weder src/data/ noch src/pages/ noch
+ * src/auth/.
+ */
+export function Abschlussdetail({
+  zeile,
+  detail,
+  laedt,
+  ladefehler,
+  beteiligte,
+  darfGegenzeichnen,
+  darfKorrigieren,
+  laeuft,
+  fehler,
+  hinweis,
+  beiGegenzeichnen,
+  beiKorrigieren,
+  beiErneutLaden,
+  beiSchliessen,
+}: {
+  /** Die Zeile aus dem Verlauf. Sie wird NICHT noch einmal gelesen. */
+  zeile: Abschlusszeile
+  detail: Detaildaten | null
+  laedt: boolean
+  ladefehler: string | null
+  /** Leer, solange die Rolle keine Namen bekommt — das ist kein Fehler. */
+  beteiligte: Beteiligter[]
+  /** Anzeige, nicht Durchsetzung: der Guard steht in der Datenbank (N-13). */
+  darfGegenzeichnen: boolean
+  darfKorrigieren: boolean
+  laeuft: boolean
+  fehler: string | null
+  /**
+   * Die idempotente Antwort der Datenbank (N-04): `bereits_gezeichnet` bzw.
+   * `bereits_gebucht`. Ausdruecklich KEIN Fehler — sie erscheint als
+   * Statuszeile, nicht als Fehlerkasten.
+   */
+  hinweis: string | null
+  beiGegenzeichnen: () => void
+  beiKorrigieren: (feld: Korrekturfeld, wertCent: number, begruendung: string) => void
+  beiErneutLaden: () => void
+  beiSchliessen: () => void
+}): ReactElement {
+  const [frage, setFrage] = useState(false)
+  const [feld, setFeld] = useState<Korrekturfeld>('soll_cent')
+  const [betrag, setBetrag] = useState('')
+  const [betragFehler, setBetragFehler] = useState<string | null>(null)
+  const [minus, setMinus] = useState(false)
+  const [begruendung, setBegruendung] = useState('')
+
+  /**
+   * Welcher der beiden Schreibwege zuletzt angestossen wurde — allein dafuer
+   * da, den Fehlerkasten richtig zu ueberschreiben. Es gibt nur EIN
+   * `fehler`-Prop, aber zwei Vorgaenge, und „Der Abschluss wurde nicht
+   * gegengezeichnet" ueber einer Korrekturmeldung waere eine Falschaussage.
+   *
+   * DIE VORGABE WIRD NIE GERENDERT: `fehler` kann nur eintreffen, nachdem
+   * einer der beiden Ausloeser gelaufen ist, und beide setzen diesen Zustand,
+   * BEVOR sie rufen. Der Anfangswert existiert allein, damit der Typ
+   * vollstaendig ist — er ist eine Typformalie und keine Annahme darueber,
+   * welcher Weg wahrscheinlicher ist.
+   */
+  const [letzterVersuch, setLetzterVersuch] = useState<'gegenzeichnen' | 'korrektur'>(
+    'gegenzeichnen',
+  )
+
+  const zaehlungId = useId()
+  const gegenzeichnungId = useId()
+  const korrekturId = useId()
+  const standId = useId()
+  const formularId = useId()
+  const begruendungHinweisId = useId()
+
+  /** Der Anzeigename zu einer Kennung, oder null — ein fehlender Name ist kein Fehler. */
+  function nameVon(id: string | null): string | null {
+    if (id === null) return null
+    return beteiligte.find((person) => person.id === id)?.anzeigename ?? null
+  }
+
+  const gegenzeichner = nameVon(zeile.gegenzeichnerId)
+
+  // uebergabe = ist − wechselgeldrest ist eine Bedingung auf der TABELLENZEILE
+  // und sieht keine Korrekturzeile. Wer Ist korrigiert, ohne die Uebergabe
+  // mitzukorrigieren, laesst beide auseinanderlaufen — gezeigt wird das,
+  // erzwungen nicht.
+  const uebergabeLaeuftAuseinander =
+    zeile.istKorrigiertCent - zeile.wechselgeldRestCent !== zeile.uebergabeKorrigiertCent
+  const istWiderspricht = zeile.istKorrigiertCent !== zeile.istCent
+
+  function gegenzeichnenBestaetigen() {
+    if (laeuft) return
+    setLetzterVersuch('gegenzeichnen')
+    setFrage(false)
+    beiGegenzeichnen()
+  }
+
+  function korrekturSenden(ereignis: FormEvent) {
+    ereignis.preventDefault()
+    if (laeuft) return
+
+    // Das ist KEIN Nachbau einer Datenbankregel, sondern die Weigerung des
+    // Feldes, etwas Unlesbares als Zahl auszugeben: Ohne Betrag gaebe es
+    // nichts zu senden, und eine erratene 0 waere eine stille Luege.
+    const gelesen = leseGeldfeld(betrag)
+    if (!gelesen.ok || gelesen.cent === null) {
+      setBetragFehler(GELD_SATZ)
+      return
+    }
+
+    setBetragFehler(null)
+    setLetzterVersuch('korrektur')
+    // Das Vorzeichen entsteht HIER und nicht im Text: Geldfeld setzt
+    // inputMode="decimal", und diese Tastatur hat auf iOS kein Minuszeichen.
+    beiKorrigieren(feld, minus ? -gelesen.cent : gelesen.cent, begruendung.trim())
+  }
+
+  return (
+    <>
+      <Dialog offen titel={DETAIL_TITEL} schliessbar={!laeuft} onSchliessen={beiSchliessen}>
+        <div className="flex max-w-lg flex-col gap-4">
+          {/* 1. Zeitraum und Abschlusszeitpunkt. */}
+          <div className="text-text-schwach">
+            <p>
+              {formatiereZeitpunkt(zeile.zeitraumVon)} bis {formatiereZeitpunkt(zeile.zeitraumBis)}
+            </p>
+            <p>Abgeschlossen am {formatiereZeitpunkt(zeile.abgeschlossenAm)}</p>
+          </div>
+
+          {/* Die idempotente Antwort (N-04): angesagt, aber ohne den
+              Screenreader zu unterbrechen — und ausdruecklich KEIN Fehler.
+              Dieselbe Hausform wie src/pages/Bestand.tsx:206. */}
+          {hinweis !== null && (
+            <p role="status" className="text-text-schwach">
+              {hinweis}
+            </p>
+          )}
+
+          {/* Der Serversatz UNVERAENDERT (Ruling R25); der Titel sagt, welcher
+              der beiden Wege gescheitert ist. Kein Tor davor: Ein `fehler`,
+              der wegen eines Zustands unsichtbar bliebe, waere stilles
+              Scheitern. */}
+          {fehler !== null && (
+            <Hinweis
+              art="fehler"
+              titel={
+                letzterVersuch === 'korrektur' ? KORREKTUR_FEHLER_TITEL : GEGENZEICHNEN_FEHLER_TITEL
+              }
+            >
+              <p>{fehler}</p>
+            </Hinweis>
+          )}
+
+          {/* 2. Die GEZAEHLTEN Zahlen. Sie kommen fertig aus der Sicht — diese
+              Datei rechnet nichts nach, auch keine Subtraktion. */}
+          <div className="flex flex-col gap-1">
+            <Zahlenzeile name="Soll" cent={zeile.sollCent} />
+            <Zahlenzeile name="Ist" cent={zeile.istCent} />
+            <Zahlenzeile
+              name="Differenz"
+              cent={zeile.differenzCent}
+              betont
+              warnend={zeile.differenzCent !== 0}
+            />
+            <Zahlenzeile name="Wechselgeldrest" cent={zeile.wechselgeldRestCent} />
+            <Zahlenzeile name="Übergabe" cent={zeile.uebergabeCent} />
+          </div>
+
+          {detail === null && laedt && <Warten text={DETAIL_LADEN} />}
+
+          {/* Ruling R64: Der Kasten bekommt die Handlung, die sein Satz
+              verlangt — sonst endet ein Ladefehler in einer Sackgasse. */}
+          {ladefehler !== null && (
+            <Hinweis
+              art="fehler"
+              titel={DETAIL_LADEFEHLER_TITEL}
+              aktionen={<Knopf onClick={beiErneutLaden}>{DETAIL_ERNEUT}</Knopf>}
+            >
+              <p>{ladefehler}</p>
+            </Hinweis>
+          )}
+
+          {/* 3. Das Zaehlprotokoll nach Stueckelung. */}
+          {detail !== null && (
+            <section aria-labelledby={zaehlungId} className="flex flex-col gap-2">
+              <h3 id={zaehlungId} className="font-semibold">
+                {ZAEHLUNG_TITEL}
+              </h3>
+              {detail.zaehlung.length === 0 ? (
+                <p className="text-text-schwach">{ZAEHLUNG_LEER}</p>
+              ) : (
+                // Ruling R85: Waehrend nachgeladen wird, ist die Liste als
+                // beschaeftigt gemeldet — sie steht ja weiter da.
+                <ul aria-busy={laedt || undefined} className="flex flex-col">
+                  {detail.zaehlung.map((posten) => (
+                    <li
+                      key={posten.stueckelungCent}
+                      className="flex justify-between gap-4 border-b border-rand py-1"
+                    >
+                      <span>
+                        <Betrag cent={posten.stueckelungCent} /> × {posten.anzahl}
+                      </span>
+                      {/* Die einzige Multiplikation des Dialogs — dieselbe
+                          Teilsumme, die die Zaehlmaske schon zeigt. */}
+                      <Betrag cent={posten.stueckelungCent * posten.anzahl} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {/* 4. Die Gegenzeichnung — und erst darunter der Knopf. */}
+          <section aria-labelledby={gegenzeichnungId} className="flex flex-col gap-2">
+            <h3 id={gegenzeichnungId} className="font-semibold">
+              {GEGENZEICHNUNG_TITEL}
+            </h3>
+            {zeile.gegengezeichnet ? (
+              <p>
+                Gegengezeichnet am {formatiereZeitpunkt(zeile.gegengezeichnetAm)}
+                {gegenzeichner !== null && <> von {gegenzeichner}</>}
+              </p>
+            ) : (
+              <p className="text-text-schwach">{GEGENZEICHNUNG_FEHLT}</p>
+            )}
+
+            {darfGegenzeichnen && !zeile.gegengezeichnet && (
+              <div>
+                <Knopf
+                  type="button"
+                  betonung="haupt"
+                  aria-busy={laeuft || undefined}
+                  onClick={() => {
+                    if (laeuft) return
+                    setFrage(true)
+                  }}
+                >
+                  {GEGENZEICHNEN}
+                </Knopf>
+              </div>
+            )}
+          </section>
+
+          {/* 5. Die Korrekturen und, bei einer, der korrigierte Stand. */}
+          {detail !== null && (
+            <section aria-labelledby={korrekturId} className="flex flex-col gap-2">
+              <h3 id={korrekturId} className="font-semibold">
+                {KORREKTUR_TITEL}
+              </h3>
+              {detail.korrekturen.length === 0 ? (
+                <p className="text-text-schwach">{KORREKTUR_LEER}</p>
+              ) : (
+                <ul aria-busy={laedt || undefined} className="flex flex-col">
+                  {detail.korrekturen.map((korrektur) => {
+                    // Ein fehlender Name ist kein Fehler: Ein Benutzer bekommt
+                    // die Liste gar nicht (N-09) und sieht dann WAS korrigiert
+                    // wurde, aber nicht von wem.
+                    const person = nameVon(korrektur.nutzerId)
+                    return (
+                      <li
+                        key={korrektur.id}
+                        className="flex flex-col gap-1 border-b border-rand py-2"
+                      >
+                        <Zahlenzeile name={feldname(korrektur.feld)} cent={korrektur.wertCent} />
+                        <p className="text-sm">{korrektur.begruendung}</p>
+                        <p className="text-sm text-text-schwach">
+                          {formatiereZeitpunkt(korrektur.erstelltAm)}
+                          {person !== null && <> · {person}</>}
+                        </p>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+
+              {/* F-53: Der urspruengliche Stand bleibt oben lesbar, der
+                  korrigierte steht DANEBEN — als eigener, benannter Bereich,
+                  damit am Tresen niemand die beiden Reihen verwechselt. */}
+              {zeile.korrigiert && (
+                <section
+                  aria-labelledby={standId}
+                  className="flex flex-col gap-1 rounded-kachel border border-rand p-3"
+                >
+                  <h4 id={standId} className="font-semibold">
+                    {KORREKTUR_STAND_TITEL}
+                  </h4>
+                  <Zahlenzeile name="Soll" cent={zeile.sollKorrigiertCent} />
+                  <Zahlenzeile name="Ist" cent={zeile.istKorrigiertCent} />
+                  <Zahlenzeile
+                    name="Differenz"
+                    cent={zeile.differenzKorrigiertCent}
+                    betont
+                    warnend={zeile.differenzKorrigiertCent !== 0}
+                  />
+                  <Zahlenzeile name="Übergabe" cent={zeile.uebergabeKorrigiertCent} />
+
+                  {uebergabeLaeuftAuseinander && (
+                    <p className="text-sm text-warnung">{UEBERGABE_LAEUFT_AUSEINANDER}</p>
+                  )}
+                  {istWiderspricht && (
+                    <p className="text-sm text-text-schwach">{IST_WIDERSPRICHT_PROTOKOLL}</p>
+                  )}
+                </section>
+              )}
+            </section>
+          )}
+
+          {/* 6. Das Korrekturformular — ganz unten, weil es der eingreifende
+              Teil ist und die Zahlen davor gelesen sein wollen. */}
+          {darfKorrigieren && (
+            <section aria-labelledby={formularId} className="flex flex-col gap-3">
+              <h3 id={formularId} className="font-semibold">
+                {KORREKTUR_EINTRAGEN}
+              </h3>
+              {/* noValidate: Die Meldungen kommen aus dem Haus und aus der
+                  Datenbank, nicht aus der Browserblase. */}
+              <form noValidate onSubmit={korrekturSenden} className="flex flex-col gap-3">
+                <label className="flex flex-col gap-1">
+                  <span>{KORREKTUR_FELD_BESCHRIFTUNG}</span>
+                  {/* KORREKTUR_FELDER ist ueber Record<Korrekturfeld, string>
+                      an den Typ gebunden — ein Tippfehler im Schluessel waere
+                      ein Uebersetzungsfehler und kein stilles undefined. */}
+                  <select
+                    className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                    disabled={laeuft}
+                    value={feld}
+                    onChange={(e) => setFeld(e.target.value as Korrekturfeld)}
+                  >
+                    {KORREKTUR_FELDER.map((wert) => (
+                      <option key={wert} value={wert}>
+                        {feldname(wert)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="flex flex-wrap items-end gap-3">
+                  <Geldfeld
+                    beschriftung={KORREKTUR_WERT_BESCHRIFTUNG}
+                    wert={betrag}
+                    fehler={betragFehler}
+                    disabled={laeuft}
+                    onWert={setBetrag}
+                    onFehler={setBetragFehler}
+                  />
+                  {/* Hausregel: aria-pressed ODER ein wechselnder Name, nie
+                      beides — sonst liest ein Screenreader den Zustand zweimal
+                      und widerspruechlich. Praezedenz: src/pages/Bestand.tsx.
+                      type="button", sonst schickt der Klick das Formular ab. */}
+                  <Knopf
+                    type="button"
+                    betonung={minus ? 'haupt' : 'zweit'}
+                    aria-pressed={minus}
+                    aria-busy={laeuft || undefined}
+                    onClick={() => {
+                      if (laeuft) return
+                      setMinus(!minus)
+                    }}
+                  >
+                    {KORREKTUR_MINUS}
+                  </Knopf>
+                </div>
+
+                <label className="flex flex-col gap-1">
+                  {/* Die Pflicht wird BENANNT und nicht bloss durch das
+                      Weglassen von „(freiwillig)" angedeutet — wer die Zeile
+                      nur hoert, erfuehre sie sonst erst aus SK053. */}
+                  <span>{KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG}</span>
+                  <textarea
+                    className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
+                    rows={3}
+                    aria-required="true"
+                    aria-describedby={begruendungHinweisId}
+                    disabled={laeuft}
+                    value={begruendung}
+                    onChange={(e) => setBegruendung(e.target.value)}
+                  />
+                </label>
+                <p id={begruendungHinweisId} className="text-sm text-text-schwach">
+                  {KORREKTUR_BEGRUENDUNG_HINWEIS}
+                </p>
+
+                <div>
+                  {/* NICHT ausgegraut, wenn die Begruendung fehlt: Ein Knopf,
+                      der nichts tut und nicht sagt warum, ist die schlechtere
+                      Form derselben Auslassung. Er sendet, die Datenbank
+                      antwortet, der Satz erscheint (N-13). */}
+                  <Knopf type="submit" betonung="haupt" aria-busy={laeuft || undefined}>
+                    {KORREKTUR_SPEICHERN}
+                  </Knopf>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {/* Der Weg hinaus, sichtbar. Escape allein reichte nicht: Am
+              Tresengeraet gibt es keine Escape-Taste, und ein Dialog ohne
+              Ausgang ist eine Sackgasse. Wie der „Zurück"-Knopf des
+              Stornodialogs bleibt er waehrend `laeuft` stehen und wacht
+              selbst, statt gesperrt zu werden (Ruling R48/R86). */}
+          <div>
+            <Knopf
+              type="button"
+              aria-busy={laeuft || undefined}
+              onClick={() => {
+                if (laeuft) return
+                beiSchliessen()
+              }}
+            >
+              {DETAIL_SCHLIESSEN}
+            </Knopf>
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Die Rueckfrage als GESCHWISTER und nicht verschachtelt: Ein Dialog im
+          Dialog schoebe zwei Fokusfallen ineinander, und der Rueckweg landete
+          im schlimmsten Fall ausserhalb beider. Vorbild ist „Kasse wirklich
+          abschliessen?" in src/pages/Abschluss.tsx.
+
+          Genannt werden die GEZAEHLTEN Zahlen, und die Beschriftung sagt es
+          ausdruecklich: Gegengezeichnet wird der Zaehlvorgang (F-52), nicht
+          der korrigierte Stand. */}
+      <Dialog
+        offen={frage}
+        titel={GEGENZEICHNEN_FRAGE_TITEL}
+        schliessbar={!laeuft}
+        onSchliessen={() => setFrage(false)}
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <Zahlenzeile name="Soll (gezählt)" cent={zeile.sollCent} />
+            <Zahlenzeile name="Ist (gezählt)" cent={zeile.istCent} />
+            <Zahlenzeile
+              name="Differenz (gezählt)"
+              cent={zeile.differenzCent}
+              betont
+              warnend={zeile.differenzCent !== 0}
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Knopf
+              type="button"
+              betonung="haupt"
+              aria-busy={laeuft || undefined}
+              onClick={gegenzeichnenBestaetigen}
+            >
+              {GEGENZEICHNEN_JA}
+            </Knopf>
+            <Knopf
+              type="button"
+              aria-busy={laeuft || undefined}
+              onClick={() => {
+                if (laeuft) return
+                setFrage(false)
+              }}
+            >
+              {GEGENZEICHNEN_NEIN}
+            </Knopf>
+          </div>
+        </div>
+      </Dialog>
+    </>
+  )
+}
