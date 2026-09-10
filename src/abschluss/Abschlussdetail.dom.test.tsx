@@ -101,6 +101,13 @@ const KORRIGIERTE_ZEILE: Abschlusszeile = {
   differenzKorrigiertCent: -400,
 }
 
+/**
+ * Zwei Korrekturkennungen. Die Seite zieht sie mit `neueKennung()`; hier
+ * stehen sie fest, damit der Fall den Wechsel und nicht den Zufall misst.
+ */
+const KENNUNG_A = 'ee111111-1111-4111-8111-111111111111'
+const KENNUNG_B = 'ff111111-1111-4111-8111-111111111111'
+
 /** Alle Props in ihrer harmlosen Vorgabe. Jeder Fall aendert nur, was er prueft. */
 const vorgaben: ComponentProps<typeof Abschlussdetail> = {
   zeile: ZEILE,
@@ -110,6 +117,7 @@ const vorgaben: ComponentProps<typeof Abschlussdetail> = {
   beteiligte: [],
   darfGegenzeichnen: false,
   darfKorrigieren: false,
+  korrekturKennung: KENNUNG_A,
   laeuft: false,
   fehler: null,
   // N-04: Der Ort der idempotenten Antwort („bereits gezeichnet", „bereits
@@ -124,6 +132,24 @@ const vorgaben: ComponentProps<typeof Abschlussdetail> = {
 /** Rendert die Komponente in einen frischen Container. */
 function rendere(element: ReactElement) {
   return render(element)
+}
+
+/**
+ * Die Felder mit ihrem echten Typ, damit `.value` lesbar ist — Hausmuster aus
+ * src/kasse/Bonbereich.dom.test.tsx:88. Ein `instanceof`-Wurf statt einer
+ * Typzusicherung: Greift die Abfrage kuenftig ein anderes Element, faellt der
+ * Fall mit einem Satz auf, statt still etwas anderes zu messen.
+ */
+function geldfeld(): HTMLInputElement {
+  const element = screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
+  if (!(element instanceof HTMLInputElement)) throw new Error('kein Eingabefeld fuer den Betrag')
+  return element
+}
+
+function begruendungsfeld(): HTMLTextAreaElement {
+  const element = screen.getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG)
+  if (!(element instanceof HTMLTextAreaElement)) throw new Error('kein Feld fuer die Begruendung')
+  return element
 }
 
 describe('Abschlussdetail', () => {
@@ -150,9 +176,13 @@ describe('Abschlussdetail', () => {
     // Minuszeichen. Ohne den Umschalter waere ein negativer Sollbestand am
     // Tresengeraet schlicht nicht eintippbar.
     //
-    // DAS blur IST NICHT ZIERAT: Geldfeld parst beim VERLASSEN und schreibt
-    // den Wert dann erst zurueck. Ohne die Zeile stuende in der Komponente
-    // noch kein Cent-Wert, und der Fall pruefte etwas anderes, als er behauptet.
+    // ZUM blur, GENAU: Es bildet den echten Weg nach — ein Mensch verlaesst
+    // das Feld, bevor er speichert, und `verlassen()` schreibt den Text dabei
+    // normalisiert zurueck. TRAGEND IST ES HIER NICHT: Geldfeld meldet den
+    // Text schon bei jedem `onChange` zurueck (Geldfeld.tsx:100), und geparst
+    // wird er erst beim Absenden — der Cent-Wert stuende also auch ohne diese
+    // Zeile. Nachgemessen, nicht vermutet; der urspruengliche Kommentar
+    // behauptete das Gegenteil.
     const gerufen: Array<[Korrekturfeld, number, string]> = []
 
     rendere(
@@ -182,6 +212,42 @@ describe('Abschlussdetail', () => {
     expect(gerufen).toEqual([
       ['uebergabe_cent', -500, 'Am Wechselgeld fehlten fünf Euro.'],
     ])
+  })
+
+  it('schickt den eingetippten Betrag positiv, wenn der Umschalter nicht gedrueckt ist', () => {
+    // DER REGELFALL, und deshalb steht er hier: „Neuer Wert" setzt einen
+    // ABSOLUTEN Betrag, und der ist am Tresen fast immer positiv — der
+    // Minusfall nebenan ist der seltene Rand. Ohne diesen Geschwisterfall
+    // bliebe die ganze Suite gruen, wenn die Komponente JEDEN Betrag negierte:
+    // Es ist die einzige weitere Stelle im Bestand, die `beiKorrigieren`
+    // ueberhaupt beobachtet. Bis auf den fehlenden Klick auf „Minusbetrag" ist
+    // er Zeile fuer Zeile der Zwilling des Falls darueber.
+    const gerufen: Array<[Korrekturfeld, number, string]> = []
+
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        beiKorrigieren={(feld, cent, satz) => gerufen.push([feld, cent, satz])}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText(KORREKTUR_FELD_BESCHRIFTUNG), {
+      target: { value: 'uebergabe_cent' },
+    })
+
+    const betrag = screen.getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
+    fireEvent.change(betrag, { target: { value: '5,00' } })
+    fireEvent.blur(betrag)
+
+    fireEvent.change(screen.getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG), {
+      target: { value: 'Fünf Euro lagen noch im Umschlag.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_SPEICHERN }))
+
+    expect(gerufen).toEqual([['uebergabe_cent', 500, 'Fünf Euro lagen noch im Umschlag.']])
   })
 
   it('traegt am Umschalter aria-pressed und KEINEN wechselnden Namen', () => {
@@ -552,6 +618,84 @@ describe('Abschlussdetail', () => {
     fireEvent.click(screen.getByRole('button', { name: DETAIL_ERNEUT }))
 
     expect(beiErneutLaden).toHaveBeenCalledTimes(1)
+  })
+
+  it('stellt die Zahlen vor den Gegenzeichnen-Knopf', () => {
+    // Das ist kein Geschmack, sondern das, was F-52 mit dem Vier-Augen-Prinzip
+    // MEINT: Man sieht die Zahlen, bevor man unterschreibt. Strukturell folgt
+    // es daraus, dass der Knopf im Gegenzeichnungs-Abschnitt sitzt — aber ein
+    // Umbau, der ihn nach oben zoege, liesse sonst keine Zusicherung rot
+    // werden, und die Eigenschaft, die den Kern der Anforderung traegt, waere
+    // unbewacht.
+    rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfGegenzeichnen />,
+    )
+
+    const istZeile = screen.getByText('Ist')
+    const knopf = screen.getByRole('button', { name: GEGENZEICHNEN })
+
+    // DOCUMENT_POSITION_FOLLOWING: Der Knopf steht im Dokument NACH der
+    // Zahlenzeile. Zoege ihn ein Umbau darueber, waere das Bit gesetzt, das
+    // „davor" bedeutet, und der Fall faellt.
+    expect(
+      istZeile.compareDocumentPosition(knopf) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0)
+  })
+
+  it('leert das Korrekturformular, sobald eine neue Korrekturkennung gilt', () => {
+    // N-04 schuetzt NICHT vor einer zweiten, gleichlautenden Korrektur: Die
+    // Seite zieht nach einem Erfolg eine frische Kennung, und fuer die
+    // Datenbank ist die ein neuer, rechtmaessiger Vorgang. Ein Formular, das
+    // gefuellt stehenbleibt, laedt genau dazu ein. Der Anker IST deshalb die
+    // Identitaet des Formulars im Baum.
+    const { rerender } = rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        korrekturKennung={KENNUNG_A}
+      />,
+    )
+
+    const betrag = geldfeld()
+    fireEvent.change(betrag, { target: { value: '96,00' } })
+    fireEvent.blur(betrag)
+    fireEvent.change(begruendungsfeld(), { target: { value: 'Ein Zehner fehlte im Kasten.' } })
+    fireEvent.click(screen.getByRole('button', { name: KORREKTUR_MINUS }))
+
+    // ERST DIE GEGENPROBE: Bei GLEICHER Kennung bleibt alles stehen. Ohne sie
+    // bliebe der Fall gruen, wenn jedes Neurendern das Formular leerte — dann
+    // waere waehrend eines laufenden Versuchs jede Eingabe weg.
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        korrekturKennung={KENNUNG_A}
+        laeuft
+      />,
+    )
+
+    expect(geldfeld().value).toBe('96,00')
+    expect(begruendungsfeld().value).toBe('Ein Zehner fehlte im Kasten.')
+
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        korrekturKennung={KENNUNG_B}
+      />,
+    )
+
+    expect(geldfeld().value).toBe('')
+    expect(begruendungsfeld().value).toBe('')
+    expect(screen.getByRole('button', { name: KORREKTUR_MINUS }).getAttribute('aria-pressed')).toBe(
+      'false',
+    )
   })
 
   it('lässt sich über einen sichtbaren Knopf schliessen', () => {

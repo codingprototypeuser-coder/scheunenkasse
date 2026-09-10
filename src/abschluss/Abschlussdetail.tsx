@@ -74,6 +74,135 @@ function Zahlenzeile({
 }
 
 /**
+ * Das Korrekturformular — ein eigenes Bauteil, damit sein Zustand am `key`
+ * haengt.
+ *
+ * DAS IST DER GANZE GRUND FUER DIE TRENNUNG: Ein `key` setzt nur den Zustand
+ * ZURUECK, DER IM SO GEKENNZEICHNETEN TEILBAUM WOHNT. Blieben Feld, Betrag und
+ * Begruendung im Elternteil, aenderte eine neue Korrekturkennung gar nichts —
+ * das Formular stuende nach dem Speichern weiter gefuellt da.
+ *
+ * Der Sendeweg gibt nur fertige Werte nach oben; `letzterVersuch` und der Ruf
+ * an die Seite bleiben beim Elternteil.
+ */
+function Korrekturformular({
+  laeuft,
+  beiSenden,
+}: {
+  laeuft: boolean
+  beiSenden: (feld: Korrekturfeld, wertCent: number, begruendung: string) => void
+}) {
+  const [feld, setFeld] = useState<Korrekturfeld>('soll_cent')
+  const [betrag, setBetrag] = useState('')
+  const [betragFehler, setBetragFehler] = useState<string | null>(null)
+  const [minus, setMinus] = useState(false)
+  const [begruendung, setBegruendung] = useState('')
+  const begruendungHinweisId = useId()
+
+  function senden(ereignis: FormEvent) {
+    ereignis.preventDefault()
+    if (laeuft) return
+
+    // Das ist KEIN Nachbau einer Datenbankregel, sondern die Weigerung des
+    // Feldes, etwas Unlesbares als Zahl auszugeben: Ohne Betrag gaebe es
+    // nichts zu senden, und eine erratene 0 waere eine stille Luege.
+    const gelesen = leseGeldfeld(betrag)
+    if (!gelesen.ok || gelesen.cent === null) {
+      setBetragFehler(GELD_SATZ)
+      return
+    }
+
+    setBetragFehler(null)
+    // Das Vorzeichen entsteht HIER und nicht im Text: Geldfeld setzt
+    // inputMode="decimal", und diese Tastatur hat auf iOS kein Minuszeichen.
+    // Der Regelfall ist der ungedrueckte Schalter — „Neuer Wert" setzt einen
+    // absoluten Betrag, und der ist am Tresen fast immer positiv.
+    beiSenden(feld, minus ? -gelesen.cent : gelesen.cent, begruendung.trim())
+  }
+
+  return (
+    // noValidate: Die Meldungen kommen aus dem Haus und aus der Datenbank,
+    // nicht aus der Browserblase.
+    <form noValidate onSubmit={senden} className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1">
+        <span>{KORREKTUR_FELD_BESCHRIFTUNG}</span>
+        {/* KORREKTUR_FELDER ist ueber Record<Korrekturfeld, string> an den Typ
+            gebunden — ein Tippfehler im Schluessel waere ein
+            Uebersetzungsfehler und kein stilles undefined. */}
+        <select
+          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          disabled={laeuft}
+          value={feld}
+          onChange={(e) => setFeld(e.target.value as Korrekturfeld)}
+        >
+          {KORREKTUR_FELDER.map((wert) => (
+            <option key={wert} value={wert}>
+              {feldname(wert)}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <Geldfeld
+          beschriftung={KORREKTUR_WERT_BESCHRIFTUNG}
+          wert={betrag}
+          fehler={betragFehler}
+          disabled={laeuft}
+          onWert={setBetrag}
+          onFehler={setBetragFehler}
+        />
+        {/* Hausregel: aria-pressed ODER ein wechselnder Name, nie beides —
+            sonst liest ein Screenreader den Zustand zweimal und
+            widerspruechlich. Praezedenz: src/pages/Bestand.tsx.
+            type="button", sonst schickt der Klick das Formular ab. */}
+        <Knopf
+          type="button"
+          betonung={minus ? 'haupt' : 'zweit'}
+          aria-pressed={minus}
+          aria-busy={laeuft || undefined}
+          onClick={() => {
+            if (laeuft) return
+            setMinus(!minus)
+          }}
+        >
+          {KORREKTUR_MINUS}
+        </Knopf>
+      </div>
+
+      <label className="flex flex-col gap-1">
+        {/* Die Pflicht wird BENANNT und nicht bloss durch das Weglassen von
+            „(freiwillig)" angedeutet — wer die Zeile nur hoert, erfuehre sie
+            sonst erst aus SK053. */}
+        <span>{KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG}</span>
+        <textarea
+          className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
+          rows={3}
+          aria-required="true"
+          aria-describedby={begruendungHinweisId}
+          disabled={laeuft}
+          value={begruendung}
+          onChange={(e) => setBegruendung(e.target.value)}
+        />
+      </label>
+      <p id={begruendungHinweisId} className="text-sm text-text-schwach">
+        {KORREKTUR_BEGRUENDUNG_HINWEIS}
+      </p>
+
+      <div>
+        {/* NICHT ausgegraut, wenn die Begruendung fehlt: Ein Knopf, der nichts
+            tut und nicht sagt warum, ist die schlechtere Form derselben
+            Auslassung. Er sendet, die Datenbank antwortet, der Satz erscheint
+            (N-13). */}
+        <Knopf type="submit" betonung="haupt" aria-busy={laeuft || undefined}>
+          {KORREKTUR_SPEICHERN}
+        </Knopf>
+      </div>
+    </form>
+  )
+}
+
+/**
  * Der Detaildialog eines abgeschlossenen Kassenabschlusses (Etappe 8, F-52,
  * F-53).
  *
@@ -106,6 +235,7 @@ export function Abschlussdetail({
   beteiligte,
   darfGegenzeichnen,
   darfKorrigieren,
+  korrekturKennung,
   laeuft,
   fehler,
   hinweis,
@@ -124,6 +254,15 @@ export function Abschlussdetail({
   /** Anzeige, nicht Durchsetzung: der Guard steht in der Datenbank (N-13). */
   darfGegenzeichnen: boolean
   darfKorrigieren: boolean
+  /**
+   * Der Idempotenz-Anker der naechsten Korrektur (N-04).
+   *
+   * Die Seite zieht ihn mit `neueKennung()` beim Oeffnen des Formulars, haelt
+   * ihn ueber jeden Wiederholungsversuch hinweg fest und erneuert ihn erst
+   * nach einem ERFOLGREICHEN Schreiben. Hier ist er der `key` des Formulars:
+   * neue Kennung, frisches Formular.
+   */
+  korrekturKennung: string
   laeuft: boolean
   fehler: string | null
   /**
@@ -138,11 +277,6 @@ export function Abschlussdetail({
   beiSchliessen: () => void
 }): ReactElement {
   const [frage, setFrage] = useState(false)
-  const [feld, setFeld] = useState<Korrekturfeld>('soll_cent')
-  const [betrag, setBetrag] = useState('')
-  const [betragFehler, setBetragFehler] = useState<string | null>(null)
-  const [minus, setMinus] = useState(false)
-  const [begruendung, setBegruendung] = useState('')
 
   /**
    * Welcher der beiden Schreibwege zuletzt angestossen wurde — allein dafuer
@@ -165,7 +299,6 @@ export function Abschlussdetail({
   const korrekturId = useId()
   const standId = useId()
   const formularId = useId()
-  const begruendungHinweisId = useId()
 
   /** Der Anzeigename zu einer Kennung, oder null — ein fehlender Name ist kein Fehler. */
   function nameVon(id: string | null): string | null {
@@ -188,26 +321,6 @@ export function Abschlussdetail({
     setLetzterVersuch('gegenzeichnen')
     setFrage(false)
     beiGegenzeichnen()
-  }
-
-  function korrekturSenden(ereignis: FormEvent) {
-    ereignis.preventDefault()
-    if (laeuft) return
-
-    // Das ist KEIN Nachbau einer Datenbankregel, sondern die Weigerung des
-    // Feldes, etwas Unlesbares als Zahl auszugeben: Ohne Betrag gaebe es
-    // nichts zu senden, und eine erratene 0 waere eine stille Luege.
-    const gelesen = leseGeldfeld(betrag)
-    if (!gelesen.ok || gelesen.cent === null) {
-      setBetragFehler(GELD_SATZ)
-      return
-    }
-
-    setBetragFehler(null)
-    setLetzterVersuch('korrektur')
-    // Das Vorzeichen entsteht HIER und nicht im Text: Geldfeld setzt
-    // inputMode="decimal", und diese Tastatur hat auf iOS kein Minuszeichen.
-    beiKorrigieren(feld, minus ? -gelesen.cent : gelesen.cent, begruendung.trim())
   }
 
   return (
@@ -407,84 +520,23 @@ export function Abschlussdetail({
               <h3 id={formularId} className="font-semibold">
                 {KORREKTUR_EINTRAGEN}
               </h3>
-              {/* noValidate: Die Meldungen kommen aus dem Haus und aus der
-                  Datenbank, nicht aus der Browserblase. */}
-              <form noValidate onSubmit={korrekturSenden} className="flex flex-col gap-3">
-                <label className="flex flex-col gap-1">
-                  <span>{KORREKTUR_FELD_BESCHRIFTUNG}</span>
-                  {/* KORREKTUR_FELDER ist ueber Record<Korrekturfeld, string>
-                      an den Typ gebunden — ein Tippfehler im Schluessel waere
-                      ein Uebersetzungsfehler und kein stilles undefined. */}
-                  <select
-                    className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                    disabled={laeuft}
-                    value={feld}
-                    onChange={(e) => setFeld(e.target.value as Korrekturfeld)}
-                  >
-                    {KORREKTUR_FELDER.map((wert) => (
-                      <option key={wert} value={wert}>
-                        {feldname(wert)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <div className="flex flex-wrap items-end gap-3">
-                  <Geldfeld
-                    beschriftung={KORREKTUR_WERT_BESCHRIFTUNG}
-                    wert={betrag}
-                    fehler={betragFehler}
-                    disabled={laeuft}
-                    onWert={setBetrag}
-                    onFehler={setBetragFehler}
-                  />
-                  {/* Hausregel: aria-pressed ODER ein wechselnder Name, nie
-                      beides — sonst liest ein Screenreader den Zustand zweimal
-                      und widerspruechlich. Praezedenz: src/pages/Bestand.tsx.
-                      type="button", sonst schickt der Klick das Formular ab. */}
-                  <Knopf
-                    type="button"
-                    betonung={minus ? 'haupt' : 'zweit'}
-                    aria-pressed={minus}
-                    aria-busy={laeuft || undefined}
-                    onClick={() => {
-                      if (laeuft) return
-                      setMinus(!minus)
-                    }}
-                  >
-                    {KORREKTUR_MINUS}
-                  </Knopf>
-                </div>
-
-                <label className="flex flex-col gap-1">
-                  {/* Die Pflicht wird BENANNT und nicht bloss durch das
-                      Weglassen von „(freiwillig)" angedeutet — wer die Zeile
-                      nur hoert, erfuehre sie sonst erst aus SK053. */}
-                  <span>{KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG}</span>
-                  <textarea
-                    className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
-                    rows={3}
-                    aria-required="true"
-                    aria-describedby={begruendungHinweisId}
-                    disabled={laeuft}
-                    value={begruendung}
-                    onChange={(e) => setBegruendung(e.target.value)}
-                  />
-                </label>
-                <p id={begruendungHinweisId} className="text-sm text-text-schwach">
-                  {KORREKTUR_BEGRUENDUNG_HINWEIS}
-                </p>
-
-                <div>
-                  {/* NICHT ausgegraut, wenn die Begruendung fehlt: Ein Knopf,
-                      der nichts tut und nicht sagt warum, ist die schlechtere
-                      Form derselben Auslassung. Er sendet, die Datenbank
-                      antwortet, der Satz erscheint (N-13). */}
-                  <Knopf type="submit" betonung="haupt" aria-busy={laeuft || undefined}>
-                    {KORREKTUR_SPEICHERN}
-                  </Knopf>
-                </div>
-              </form>
+              {/* DER IDEMPOTENZ-ANKER ALS IDENTITAET (N-04): Solange dieselbe
+                  Kennung gilt, ist es derselbe Vorgang — und damit dasselbe
+                  Formular. Zieht die Seite nach einem Erfolg eine neue
+                  Kennung, entsteht hier ein frisches; kein useEffect, keine
+                  Zuruecksetzlogik. Ohne das stuenden Feld, Betrag und
+                  Begruendung nach dem Speichern weiter da und luden zu einer
+                  zweiten, gleichlautenden Korrektur ein, die N-04 NICHT
+                  abfaengt: Fuer die Datenbank ist eine neue Kennung ein neuer,
+                  rechtmaessiger Vorgang. */}
+              <Korrekturformular
+                key={korrekturKennung}
+                laeuft={laeuft}
+                beiSenden={(gewaehltesFeld, wertCent, satz) => {
+                  setLetzterVersuch('korrektur')
+                  beiKorrigieren(gewaehltesFeld, wertCent, satz)
+                }}
+              />
             </section>
           )}
 
