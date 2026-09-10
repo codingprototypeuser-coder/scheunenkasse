@@ -13,12 +13,31 @@ import { bucheEroeffnung } from '../data/kasseneroeffnung'
 import type { Eroeffnungswarnung } from '../data/kasseneroeffnung'
 import {
   bucheAbschluss,
+  bucheKorrektur,
+  gegenzeichneNachtraeglich,
   ladeAbschluesse,
+  ladeAbschlussdetail,
+  ladeBeteiligte,
   ladeGegenzeichner,
   ladePeriode,
 } from '../data/kassenabschluss'
+import { Abschlussdetail } from '../abschluss/Abschlussdetail'
+import {
+  DETAIL_OEFFNEN,
+  GEGENZEICHNEN_SCHON,
+  KORREKTUR_SCHON,
+  MERKMAL_KORRIGIERT,
+} from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
-import type { Abschlussergebnis, Bargeldtyp, Zaehlzeile } from '../abschluss/typen'
+import type {
+  Abschlussergebnis,
+  Abschlusszeile,
+  Bargeldtyp,
+  Beteiligter,
+  Detaildaten,
+  Korrekturfeld,
+  Zaehlzeile,
+} from '../abschluss/typen'
 import { neueKennung } from '../lib/kennung'
 import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
 import { zuAppError } from '../lib/errors'
@@ -175,6 +194,48 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    */
   const [schonGebucht, setSchonGebucht] = useState<string | null>(null)
   const ergebnisRef = useRef<HTMLHeadingElement | null>(null)
+
+  /**
+   * Die Detailansicht eines gebuchten Abschlusses (Etappe 8, F-52, F-53).
+   * `detailZeile` ist zugleich der Schalter des Dialogs: null heisst zu.
+   */
+  const [detailZeile, setDetailZeile] = useState<Abschlusszeile | null>(null)
+  const [detail, setDetail] = useState<Detaildaten | null>(null)
+  const [detailLaedt, setDetailLaedt] = useState(false)
+  const [detailLadefehler, setDetailLadefehler] = useState<string | null>(null)
+  const [beteiligte, setBeteiligte] = useState<Beteiligter[]>([])
+  const [nachtragLaeuft, setNachtragLaeuft] = useState(false)
+  const [nachtragFehler, setNachtragFehler] = useState<string | null>(null)
+  /**
+   * Die idempotente Antwort der Datenbank (N-04): „war bereits gezeichnet",
+   * „war bereits gebucht". AUSDRUECKLICH KEIN FEHLER — der Dialog zeigt sie
+   * als Statuszeile. Ohne sie geschaehe beim zweiten Tippen am Tresen sichtbar
+   * nichts, und stilles Gelingen ist so wenig zugelassen wie stilles
+   * Scheitern.
+   */
+  const [nachtragHinweis, setNachtragHinweis] = useState<string | null>(null)
+  /**
+   * Der Idempotenz-Anker der naechsten Korrektur (N-04) — dieselbe Figur wie
+   * `zaehlkennung`.
+   *
+   * Sie entsteht beim OEFFNEN des Dialogs, bleibt ueber jeden
+   * Wiederholungsversuch dieselbe und wird erst nach einem ERFOLGREICHEN
+   * Schreiben erneuert. Entstuende sie beim Absenden, buchte der zweite Tipp
+   * eine zweite, gleichlautende Korrektur, statt `bereitsGebucht` zu melden:
+   * Fuer die Datenbank ist eine neue Kennung ein neuer, rechtmaessiger
+   * Vorgang. Und stuende `neueKennung()` mitten im JSX, bekaeme das
+   * Korrekturformular bei JEDEM Neurendern einen neuen `key` — es stuende
+   * dauernd leer da, weil dort seine Identitaet haengt.
+   */
+  const [korrekturKennung, setKorrekturKennung] = useState<string | null>(null)
+  /**
+   * Welche Zeile gerade offen ist — als Referenz gelesen, nicht als Zustand:
+   * Sonst landete die Antwort eines ueberholten Ladevorgangs unter einer
+   * anderen Zeile (Zeile A langsam oeffnen, schliessen, Zeile B schnell
+   * oeffnen). `useAsync` hat dafuer seine Abbruchmarke; diese Ladefunktion
+   * steht daneben und braucht ihre eigene.
+   */
+  const offeneDetailId = useRef<string | null>(null)
 
   const beschaeftigt = eroeffnet || bucht || schliesst
   const arbeitet = beschaeftigt || periode.laedtNach || bargeld.laedtNach
@@ -377,6 +438,165 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       setBargeldFehler(zuAppError(fehler).message)
     } finally {
       setBucht(false)
+    }
+  }
+
+  /**
+   * Der frischeste bekannte Stand einer Zeile: der aus dem Verlauf, wenn er
+   * einen hat, sonst die mitgefuehrte Kopie.
+   *
+   * DAS NACHZIEHEN IST DER PUNKT, NICHT DIE ZUGABE. `detail` traegt nur
+   * Zaehlprotokoll und Korrekturen; der korrigierte Stand, der Satz zur
+   * verletzten Uebergabeformel und die Gegenzeichnung haengen alle an der
+   * ZEILE. Ohne das Nachziehen erschiene nach einer Korrektur zwar die neue
+   * Korrekturzeile, aber der „Korrigierte Stand" rechnete weiter mit den alten
+   * Werten, und im offenen Dialog stuende nach dem Gegenzeichnen weiter
+   * „Dieser Abschluss ist nicht gegengezeichnet."
+   *
+   * ABGELEITET STATT NACHGEPFLEGT, und die Kopie ist der Rueckfall: Ein
+   * Effekt, der die Kopie bei jeder Ankunft des Verlaufs neu setzte, waere die
+   * zweite Wahrheit ueber denselben Wert. Ganz ohne Kopie verschwaende der
+   * Dialog dagegen mitten im Vorgang, sobald ein Nachladen des Verlaufs
+   * scheitert — dann hat `verlauf` keine Daten mehr.
+   */
+  function frischeZeile(zeile: Abschlusszeile): Abschlusszeile {
+    if (verlauf.phase !== 'bereit') return zeile
+    return verlauf.daten.find((kandidat) => kandidat.id === zeile.id) ?? zeile
+  }
+
+  const zeileImDialog = detailZeile === null ? null : frischeZeile(detailZeile)
+
+  /**
+   * Zaehlprotokoll, Korrekturen und — ab Verwalter — die Namen dazu.
+   *
+   * BEIDE WEGE FALLEN IN EINEN LADEFEHLER, und der Titel des Kastens sagt
+   * genau das: „Der Abschluss konnte nicht vollständig geladen werden."
+   * Faenge diese Stelle den Namensfehler still ab, stuenden die Korrekturen
+   * ohne Person da, ohne dass jemand erfuehre, warum. Was schon angekommen
+   * ist, bleibt dabei stehen — der Kasten bringt seinen eigenen Knopf mit.
+   */
+  async function ladeDetail(abschlussId: string) {
+    setDetailLaedt(true)
+    setDetailLadefehler(null)
+    try {
+      const daten = await ladeAbschlussdetail(client, abschlussId)
+      // Eine ueberholte Antwort gehoert nicht unter eine andere Zeile.
+      if (offeneDetailId.current !== abschlussId) return
+      setDetail(daten)
+
+      // public.abschluss_beteiligte verlangt mindestens Verwalter (N-09);
+      // darunter liefe der Aufruf sicher in den Guard. Das ist eine
+      // ANZEIGE-Entscheidung — durchgesetzt wird sie in der Datenbank.
+      if (siehtAlle) {
+        const namen = await ladeBeteiligte(client, abschlussId)
+        if (offeneDetailId.current !== abschlussId) return
+        setBeteiligte(namen)
+      }
+    } catch (fehler) {
+      if (offeneDetailId.current !== abschlussId) return
+      setDetailLadefehler(zuAppError(fehler).message)
+    } finally {
+      // Die Marke gehoert dem laufenden Ladevorgang: Ein ueberholter darf sie
+      // nicht loeschen, sonst meldete der Dialog Ruhe, waehrend noch geladen
+      // wird.
+      if (offeneDetailId.current === abschlussId) setDetailLaedt(false)
+    }
+  }
+
+  function oeffneDetail(zeile: Abschlusszeile) {
+    offeneDetailId.current = zeile.id
+    setDetailZeile(zeile)
+    setDetail(null)
+    setDetailLadefehler(null)
+    setBeteiligte([])
+    setNachtragFehler(null)
+    setNachtragHinweis(null)
+    // Beim OEFFNEN und nicht beim Absenden — siehe den Absatz an
+    // `korrekturKennung`.
+    setKorrekturKennung(neueKennung())
+    void ladeDetail(zeile.id)
+  }
+
+  /**
+   * OHNE WACHE AUF `nachtragLaeuft`: Der Dialog legt waehrenddessen sein Veto
+   * gegen Escape ein (`schliessbar={!laeuft}`). Uebergeht ein Browser das
+   * trotzdem, muss React der Wirklichkeit folgen, statt ihr zu widersprechen —
+   * sonst waere der Dialog bis zum Neuladen der Seite unsichtbar offen
+   * (Dialog.tsx, Ruling R30).
+   */
+  function schliesseDetail() {
+    offeneDetailId.current = null
+    setDetailZeile(null)
+    setDetail(null)
+    setDetailLadefehler(null)
+    setBeteiligte([])
+    setNachtragFehler(null)
+    setNachtragHinweis(null)
+    setKorrekturKennung(null)
+  }
+
+  /**
+   * Nach einem geglueckten Schreibvorgang: Verlauf und Detail neu laden. Die
+   * Zeile im Dialog zieht `frischeZeile` daraufhin von selbst nach.
+   *
+   * OHNE `await`: `nachtragLaeuft` meldet den SCHREIBvorgang, und der ist
+   * vorbei. Bliebe die Marke fuer das Nachladen stehen, waere der
+   * Schliessen-Knopf gesperrt, waehrend nur noch nachgeladen wird; das
+   * Nachladen meldet sich ueber `detailLaedt` und `laedtNach` selbst an.
+   */
+  function nachziehen(abschlussId: string) {
+    verlauf.neuLaden()
+    void ladeDetail(abschlussId)
+  }
+
+  async function gegenzeichnen(zeile: Abschlusszeile) {
+    if (nachtragLaeuft) return
+    setNachtragFehler(null)
+    setNachtragHinweis(null)
+    setNachtragLaeuft(true)
+    try {
+      const antwort = await gegenzeichneNachtraeglich(client, zeile.id)
+      setNachtragHinweis(antwort.bereitsGezeichnet ? GEGENZEICHNEN_SCHON : null)
+      nachziehen(zeile.id)
+    } catch (fehler) {
+      // Der Dialog bleibt offen und traegt den Satz der Datenbank
+      // unveraendert (Ruling R25). SK084 formuliert ihn deutsch.
+      setNachtragFehler(zuAppError(fehler).message)
+    } finally {
+      setNachtragLaeuft(false)
+    }
+  }
+
+  /**
+   * Die Kennung kommt als ARGUMENT und wird nicht aus dem Zustand gelesen: Am
+   * Dialog haengt sie ohnehin schon, und ein `if (kennung === null) return`
+   * waere ein stiller Abbruch an einer Stelle, an der es nichts zu entscheiden
+   * gibt.
+   */
+  async function korrigieren(
+    zeile: Abschlusszeile,
+    kennung: string,
+    feld: Korrekturfeld,
+    wertCent: number,
+    begruendung: string,
+  ) {
+    if (nachtragLaeuft) return
+    setNachtragFehler(null)
+    setNachtragHinweis(null)
+    setNachtragLaeuft(true)
+    try {
+      const antwort = await bucheKorrektur(client, kennung, zeile.id, feld, wertCent, begruendung)
+      setNachtragHinweis(antwort.bereitsGebucht ? KORREKTUR_SCHON : null)
+      // ERST JETZT eine neue Kennung, und ausdruecklich nicht nach dem
+      // Gegenzeichnen: Sie ist der `key` des Korrekturformulars, und ein
+      // frisches Formular ist genau das, was nach einem gebuchten Vorgang
+      // dastehen soll (N-04).
+      setKorrekturKennung(neueKennung())
+      nachziehen(zeile.id)
+    } catch (fehler) {
+      setNachtragFehler(zuAppError(fehler).message)
+    } finally {
+      setNachtragLaeuft(false)
     }
   }
 
@@ -749,6 +969,21 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
+      {/* Derselbe Auffangkasten fuer die Detailansicht: Ein zweites Escape
+          ohne Nutzeraktivierung dazwischen schliesst einen modalen Dialog auch
+          gegen sein Veto (Close Watcher, Dialog.tsx). Kommt die Antwort danach
+          an, stuende der Satz der Datenbank sonst nirgends.
+
+          EIN TITEL FUER BEIDE WEGE, und er sagt nur, was sicher stimmt: Weder
+          die Gegenzeichnung noch die Korrektur ist geschrieben worden. Welcher
+          der beiden es war, weiss der Dialog ueber `letzterVersuch` — der ist
+          hier gerade weg. */}
+      {nachtragFehler !== null && detailZeile === null && (
+        <Hinweis art="fehler" titel="Am Abschluss wurde nichts geändert">
+          <p>{nachtragFehler}</p>
+        </Hinweis>
+      )}
+
       <section aria-labelledby="verlauf-titel" className="flex flex-col gap-3">
         <h2 id="verlauf-titel" className="text-lg font-semibold">
           {siehtAlle ? 'Verlauf der Abschlüsse' : 'Ihre Abschlüsse'}
@@ -806,6 +1041,17 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 <span className="text-text-schwach">
                   {zeile.gegengezeichnet ? 'gegengezeichnet' : 'nicht gegengezeichnet'}
                 </span>
+                {/* NUR DAS MERKMAL, KEINE KORRIGIERTEN ZAHLEN. Der Verlauf ist
+                    F-54 — die Rechenschaft ueber je einen Zaehlvorgang — und
+                    zeigt weiter, was tatsaechlich gezaehlt wurde. Dass daneben
+                    eine Korrektur liegt, wird markiert; der korrigierte Stand
+                    steht im Dialog. */}
+                {zeile.korrigiert && (
+                  <span className="text-text-schwach">{MERKMAL_KORRIGIERT}</span>
+                )}
+                {/* Zaehlprotokoll, Korrekturen und Namen kommen erst BEIM
+                    OEFFNEN und nicht fuer zwanzig Zeilen im Voraus. */}
+                <Knopf onClick={() => oeffneDetail(zeile)}>{DETAIL_OEFFNEN}</Knopf>
               </li>
             ))}
           </ul>
@@ -957,6 +1203,52 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           </form>
         )}
       </Dialog>
+
+      {/* Der vierte Dialog dieser Seite: die Detailansicht eines gebuchten
+          Abschlusses (F-52, F-53).
+
+          BEIDE PRUEFUNGEN GEHOEREN ZUSAMMEN und sind kein zweiter Schalter:
+          Zeile und Korrekturkennung entstehen gemeinsam in `oeffneDetail` und
+          verschwinden gemeinsam in `schliesseDetail`. Die zweite ist die
+          Typwache dazu — der Dialog verlangt eine Kennung und keine
+          Leerstelle. */}
+      {zeileImDialog !== null && korrekturKennung !== null && (
+        <Abschlussdetail
+          zeile={zeileImDialog}
+          detail={detail}
+          laedt={detailLaedt}
+          ladefehler={detailLadefehler}
+          beteiligte={beteiligte}
+          /* ANZEIGE, NICHT DURCHSETZUNG (N-13): Wer wirklich zeichnen darf,
+             entscheidet der Guard von SK084, und er antwortet mit einem
+             deutschen Satz. Dieselbe Frage wie bei `siehtAlle` — „ab
+             Verwalter" —, deshalb dieselbe Variable.
+
+             DER DRITTE TEIL IST DER GRUND, aus dem die Zeile ueberhaupt eine
+             `nutzerId` traegt: Ein Verwalter kann allein abschliessen
+             (kassenabschluss_buchen hat keine Rollenschranke) und stuende
+             danach vor seinem EIGENEN ungezeichneten Abschluss. Ein Knopf, der
+             dort sicher scheitert, waere eine Falschaussage ueber das
+             Moegliche. `profil?.id` ist die PROFILkennung und nicht
+             auth_user_id — sie liegt damit im selben Schluesselraum wie
+             kassenabschluss.nutzer_id; waeren es zwei verschiedene UUIDs, waere
+             der Vergleich immer wahr und der Knopf immer da. */
+          darfGegenzeichnen={
+            siehtAlle && !zeileImDialog.gegengezeichnet && zeileImDialog.nutzerId !== profil?.id
+          }
+          darfKorrigieren={hatMindestensRolle(profil?.rolle, 'admin')}
+          korrekturKennung={korrekturKennung}
+          laeuft={nachtragLaeuft}
+          fehler={nachtragFehler}
+          hinweis={nachtragHinweis}
+          beiGegenzeichnen={() => void gegenzeichnen(zeileImDialog)}
+          beiKorrigieren={(feld, wertCent, begruendung) =>
+            void korrigieren(zeileImDialog, korrekturKennung, feld, wertCent, begruendung)
+          }
+          beiErneutLaden={() => void ladeDetail(zeileImDialog.id)}
+          beiSchliessen={schliesseDetail}
+        />
+      )}
     </div>
   )
 }

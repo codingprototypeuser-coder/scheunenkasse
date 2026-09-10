@@ -3,8 +3,32 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { Abschluss } from './Abschluss'
 import { bucheBargeld, ladeBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
-import { bucheAbschluss, ladeAbschluesse, ladeGegenzeichner, ladePeriode } from '../data/kassenabschluss'
+import {
+  bucheAbschluss,
+  bucheKorrektur,
+  gegenzeichneNachtraeglich,
+  ladeAbschluesse,
+  ladeAbschlussdetail,
+  ladeBeteiligte,
+  ladeGegenzeichner,
+  ladePeriode,
+} from '../data/kassenabschluss'
 import type { Abschlusszeile, Bargeldzeile, Periode } from '../abschluss/typen'
+import {
+  DETAIL_ERNEUT,
+  DETAIL_LADEFEHLER_TITEL,
+  DETAIL_OEFFNEN,
+  DETAIL_TITEL,
+  GEGENZEICHNEN,
+  GEGENZEICHNEN_JA,
+  GEGENZEICHNEN_SCHON,
+  GEGENZEICHNUNG_FEHLT,
+  KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG,
+  KORREKTUR_SCHON,
+  KORREKTUR_SPEICHERN,
+  KORREKTUR_WERT_BESCHRIFTUNG,
+  MERKMAL_KORRIGIERT,
+} from '../abschluss/saetze'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
@@ -77,6 +101,24 @@ beforeEach(() => {
     uebergabeCent: 1000,
     zeitraumVon: '2026-09-09T15:00:00+00:00',
     zeitraumBis: '2026-09-09T21:00:00+00:00',
+  })
+  // Die vier Wege der Detailansicht (Etappe 8). Ohne Vorgabe lieferte der
+  // ersetzte Modul `undefined`, und die Seite scheiterte an einer fehlenden
+  // Antwort statt an dem, was der Fall misst.
+  vi.mocked(ladeAbschlussdetail).mockResolvedValue({ zaehlung: [], korrekturen: [] })
+  vi.mocked(ladeBeteiligte).mockResolvedValue([])
+  vi.mocked(gegenzeichneNachtraeglich).mockResolvedValue({
+    abschlussId: 'a-1',
+    bereitsGezeichnet: false,
+    gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+  })
+  vi.mocked(bucheKorrektur).mockResolvedValue({
+    korrekturId: 'k-1',
+    abschlussId: 'a-1',
+    bereitsGebucht: false,
+    feld: 'soll_cent',
+    wertCent: 4100,
+    erstelltAm: '2026-09-09T06:00:00+00:00',
   })
 })
 
@@ -650,31 +692,112 @@ describe('Gegenzeichnung', () => {
 })
 
 describe('Verlauf (F-54)', () => {
+  /**
+   * Eine fremde Zeile — `nutzerId` ist NICHT 'p-anna', die Profilkennung der
+   * angemeldeten Person aus `baue()`. Genau daran haengt der
+   * Gegenzeichnen-Knopf: Am eigenen Abschluss gibt es ihn nicht.
+   *
+   * Die Zahlen sind in sich stimmig (uebergabe = ist − wechselgeldrest,
+   * 3950 − 3950 = 0), damit der Dialog nicht nebenbei den Satz zur
+   * auseinandergelaufenen Uebergabeformel zeigt.
+   */
   const MIT_FEHLBETRAG: Abschlusszeile = {
     id: 'a-1',
+    nutzerId: 'p-bernd',
     zeitraumVon: '2026-09-08T15:00:00+00:00',
     zeitraumBis: '2026-09-08T21:00:00+00:00',
+    abgeschlossenAm: '2026-09-08T21:00:00+00:00',
     sollCent: 4000,
     istCent: 3950,
     differenzCent: -50,
     uebergabeCent: 0,
+    wechselgeldStartCent: 4000,
+    wechselgeldRestCent: 3950,
+    // Ohne Korrektur tragen die korrigierten Felder den Ursprungswert.
+    sollKorrigiertCent: 4000,
+    istKorrigiertCent: 3950,
+    uebergabeKorrigiertCent: 0,
+    differenzKorrigiertCent: -50,
+    korrigiert: false,
     gegengezeichnet: false,
+    gegenzeichnerId: null,
+    gegengezeichnetAm: null,
   }
 
   const GEGENGEZEICHNET: Abschlusszeile = {
     id: 'a-2',
+    nutzerId: 'p-bernd',
     zeitraumVon: '2026-09-07T15:00:00+00:00',
     zeitraumBis: '2026-09-07T21:00:00+00:00',
+    abgeschlossenAm: '2026-09-07T21:00:00+00:00',
     sollCent: 1000,
     istCent: 1000,
     differenzCent: 0,
     uebergabeCent: 500,
+    wechselgeldStartCent: 500,
+    wechselgeldRestCent: 500,
+    sollKorrigiertCent: 1000,
+    istKorrigiertCent: 1000,
+    uebergabeKorrigiertCent: 500,
+    differenzKorrigiertCent: 0,
+    korrigiert: false,
     gegengezeichnet: true,
+    gegenzeichnerId: 'p-anna',
+    gegengezeichnetAm: '2026-09-07T21:30:00+00:00',
   }
+
+  /** Dieselbe Zeile, nachdem jemand sie gegengezeichnet hat. */
+  const NACH_GEGENZEICHNUNG: Abschlusszeile = {
+    ...MIT_FEHLBETRAG,
+    gegengezeichnet: true,
+    gegenzeichnerId: 'p-anna',
+    gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+  }
+
+  const NETZ_WEG = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+    klasse: 'netz',
+    status: 0,
+  })
 
   async function baueMitVerlauf(zeilen: Abschlusszeile[], rolle: Rolle | null = 'benutzer') {
     vi.mocked(ladeAbschluesse).mockResolvedValue(zeilen)
     await baueMitPeriode(LAUFENDE_PERIODE, [], rolle)
+  }
+
+  /**
+   * Oeffnet den Detaildialog ueber den Knopf DER ZEILE, die zu `datum`
+   * gehoert — und nicht ueber den ersten Knopf im Baum: Bei zwei Zeilen gibt
+   * es zwei gleich benannte Knoepfe, und welcher davon der erste ist,
+   * entscheidet die Sortierung und nicht dieser Fall.
+   */
+  async function oeffneDetail(datum: RegExp): Promise<HTMLElement> {
+    const zeile = (await screen.findByText(datum)).closest('li')
+    expect(zeile).not.toBeNull()
+    fireEvent.click(within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN }))
+    // Ueber den Namen und nicht ueber die Rolle allein: Die Rueckfrage vor der
+    // Gegenzeichnung ist ein GESCHWISTER-Dialog, es stehen also zeitweise zwei
+    // offen.
+    return screen.findByRole('dialog', { name: DETAIL_TITEL })
+  }
+
+  /** Fuellt das Korrekturformular im Dialog und schickt es ab. */
+  function korrekturSenden(dialog: HTMLElement, betrag: string, satz: string) {
+    const feld = within(dialog).getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
+    fireEvent.change(feld, { target: { value: betrag } })
+    // Geldfeld parst beim VERLASSEN. Tragend ist das hier nicht (der Text
+    // kommt schon bei onChange zurueck und wird erst beim Absenden geparst),
+    // aber es bildet den echten Weg nach: Ein Mensch verlaesst das Feld,
+    // bevor er speichert.
+    fireEvent.blur(feld)
+    fireEvent.change(within(dialog).getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG), {
+      target: { value: satz },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: KORREKTUR_SPEICHERN }))
+  }
+
+  /** Die Korrekturkennung des n-ten Aufrufs von bucheKorrektur. */
+  function kennungVon(aufruf: number): string | undefined {
+    return vi.mocked(bucheKorrektur).mock.calls[aufruf]?.[1]
   }
 
   it('zeigt Zeitraum, Soll, Ist, Differenz und Uebergabe', async () => {
@@ -743,6 +866,288 @@ describe('Verlauf (F-54)', () => {
     await baueMitPeriode()
 
     expect(await screen.findByText(/Der Verlauf konnte nicht geladen werden/)).toBeDefined()
+  })
+
+  it('zeigt in der Verlaufszeile die GEZAEHLTEN Zahlen, auch wenn korrigiert wurde', async () => {
+    // Der Verlauf ist F-54 — die Rechenschaft ueber je EINEN Zaehlvorgang —,
+    // nicht die Auswertung aus F-53. Er zeigt weiter, was tatsaechlich
+    // gezaehlt wurde, und markiert nur, dass daneben etwas liegt. Der
+    // korrigierte Stand steht im Dialog. Deshalb luegen die Zahlen hier
+    // absichtlich auseinander: gezaehlt 39,50, korrigiert 39,80.
+    await baueMitVerlauf([{ ...MIT_FEHLBETRAG, istKorrigiertCent: 3980, korrigiert: true }])
+
+    expect(await screen.findByText('39,50 €')).toBeDefined()
+    expect(screen.queryByText('39,80 €')).toBeNull()
+    expect(screen.getByText(MERKMAL_KORRIGIERT)).toBeDefined()
+  })
+
+  it('setzt das Merkmal „korrigiert" nicht an eine Zeile ohne Korrektur', async () => {
+    // Sonst stuende es an jeder Zeile und sagte nichts.
+    await baueMitVerlauf([MIT_FEHLBETRAG])
+
+    expect(await screen.findByText('39,50 €')).toBeDefined()
+    expect(screen.queryByText(MERKMAL_KORRIGIERT)).toBeNull()
+  })
+
+  it('oeffnet den Dialog ueber den Knopf der Zeile', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG])
+
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    expect(within(dialog).getByRole('heading', { name: DETAIL_TITEL })).toBeDefined()
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledWith(CLIENT, 'a-1'))
+  })
+
+  it('laedt Zaehlprotokoll und Korrekturen erst beim Oeffnen, nicht fuer zwanzig Zeilen im Voraus', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG, GEGENGEZEICHNET])
+
+    expect(await screen.findByText('39,50 €')).toBeDefined()
+    expect(ladeAbschlussdetail).not.toHaveBeenCalled()
+
+    // Die ZWEITE Zeile: Dann zeigt der Aufruf auch, dass die richtige Kennung
+    // hinausgeht und nicht bloss die erste der Liste.
+    await oeffneDetail(/07\.09\.2026/)
+
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(1))
+    expect(ladeAbschlussdetail).toHaveBeenCalledWith(CLIENT, 'a-2')
+  })
+
+  it('holt die Namen nicht, wenn die Rolle sie gar nicht bekommt', async () => {
+    // public.abschluss_beteiligte verlangt mindestens Verwalter (N-09). Ein
+    // Aufruf als Benutzer liefe sicher in den Guard — er waere kein Schaden,
+    // aber eine Anfrage, deren Antwort schon feststeht.
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'benutzer')
+
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(1))
+    expect(ladeBeteiligte).not.toHaveBeenCalled()
+    // Und das Rollentor selbst: Ein Benutzer sieht am FREMDEN Abschluss keinen
+    // Gegenzeichnen-Knopf. F-52 verlangt dafuer mindestens Verwalter, und
+    // SK084 setzt es durch — hier steht die Anzeigeseite derselben Regel.
+    expect(within(dialog).queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+  })
+
+  it('holt die Namen ab Verwalter', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+
+    await oeffneDetail(/08\.09\.2026/)
+
+    await waitFor(() => expect(ladeBeteiligte).toHaveBeenCalledWith(CLIENT, 'a-1'))
+  })
+
+  it('bietet einem Verwalter das Gegenzeichnen am fremden Abschluss an', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    expect(within(dialog).getByRole('button', { name: GEGENZEICHNEN })).toBeDefined()
+    // Das zweite Rollentor derselben Stelle: Korrigieren ist Admin-Sache
+    // (F-53). Ein Verwalter sieht das Formular nicht — die Faelle darunter
+    // bauen es mit 'admin' und finden es.
+    expect(within(dialog).queryByRole('button', { name: KORREKTUR_SPEICHERN })).toBeNull()
+  })
+
+  it('bietet es am EIGENEN Abschluss nicht an', async () => {
+    // Ein Verwalter kann allein abschliessen und steht danach vor seinem
+    // eigenen ungezeichneten Abschluss. SK084 weist ihn dort ohnehin ab; ein
+    // Knopf, der sicher scheitert, waere eine Falschaussage ueber das
+    // Moegliche. 'p-anna' ist die PROFILkennung aus baue() — dieselbe Art
+    // Kennung wie zeile.nutzerId, sonst waere der Vergleich immer wahr.
+    await baueMitVerlauf([{ ...MIT_FEHLBETRAG, nutzerId: 'p-anna' }], 'verwalter')
+
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    expect(within(dialog).queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+    // Der Dialog steht trotzdem, mit den Zahlen darin.
+    expect(within(dialog).getByText(GEGENZEICHNUNG_FEHLT)).toBeDefined()
+  })
+
+  it('laedt den Verlauf nach dem Gegenzeichnen neu und zieht die Zeile im Dialog nach', async () => {
+    // Punkt 6 der Handabnahme: Ohne das Nachziehen stuende im offenen Dialog
+    // weiter „Dieser Abschluss ist nicht gegengezeichnet." — und die Zeile
+    // dahinter sagte dasselbe.
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+    expect(within(dialog).getByText(GEGENZEICHNUNG_FEHLT)).toBeDefined()
+
+    vi.mocked(ladeAbschluesse).mockResolvedValue([NACH_GEGENZEICHNUNG])
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    await waitFor(() => expect(gegenzeichneNachtraeglich).toHaveBeenCalledWith(CLIENT, 'a-1'))
+    await waitFor(() => expect(ladeAbschluesse).toHaveBeenCalledTimes(2))
+    expect(await within(dialog).findByText(/Gegengezeichnet am/)).toBeDefined()
+    expect(within(dialog).queryByText(GEGENZEICHNUNG_FEHLT)).toBeNull()
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+  })
+
+  it('meldet eine schon vorhandene Gegenzeichnung als Hinweis und nicht als Fehler', async () => {
+    // N-04: Die Datenbank hat denselben Vorgang schon gesehen. Ohne sichtbare
+    // Rueckmeldung passierte beim zweiten Tippen am Tresen schlicht nichts —
+    // stilles Gelingen.
+    vi.mocked(gegenzeichneNachtraeglich).mockResolvedValue({
+      abschlussId: 'a-1',
+      bereitsGezeichnet: true,
+      gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+    })
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    const hinweis = await within(dialog).findByText(GEGENZEICHNEN_SCHON)
+    // Als Statuszeile und nicht im Fehlerkasten — der Vorgang ist gelungen.
+    expect(hinweis.getAttribute('role')).toBe('status')
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+  })
+
+  it('haelt den Dialog offen und zeigt den Satz der Datenbank, wenn das Gegenzeichnen scheitert', async () => {
+    vi.mocked(gegenzeichneNachtraeglich).mockRejectedValue(
+      new AppError('Diesen Abschluss hat bereits jemand anderes gegengezeichnet.', {
+        klasse: 'dauerhaft',
+        status: 400,
+        code: 'SK084',
+      }),
+    )
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    expect(
+      await within(dialog).findByText('Diesen Abschluss hat bereits jemand anderes gegengezeichnet.'),
+    ).toBeDefined()
+    expect(screen.getByRole('dialog', { name: DETAIL_TITEL })).toBeDefined()
+    // Nichts ist geschrieben worden, also wird auch nichts nachgeladen.
+    expect(ladeAbschluesse).toHaveBeenCalledTimes(1)
+    expect(ladeAbschlussdetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('laedt Detail und Verlauf nach einer Korrektur neu', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(1))
+
+    korrekturSenden(dialog, '41,00', 'Ein Zwanziger lag unter der Kassenschublade.')
+
+    await waitFor(() =>
+      expect(bucheKorrektur).toHaveBeenCalledWith(
+        CLIENT,
+        expect.any(String),
+        'a-1',
+        'soll_cent',
+        4100,
+        'Ein Zwanziger lag unter der Kassenschublade.',
+      ),
+    )
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ladeAbschluesse).toHaveBeenCalledTimes(2))
+  })
+
+  it('meldet eine schon gebuchte Korrektur als Hinweis', async () => {
+    vi.mocked(bucheKorrektur).mockResolvedValue({
+      korrekturId: 'k-1',
+      abschlussId: 'a-1',
+      bereitsGebucht: true,
+      feld: 'soll_cent',
+      wertCent: 4100,
+      erstelltAm: '2026-09-09T06:00:00+00:00',
+    })
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    korrekturSenden(dialog, '41,00', 'Ein Zwanziger lag unter der Kassenschublade.')
+
+    const hinweis = await within(dialog).findByText(KORREKTUR_SCHON)
+    expect(hinweis.getAttribute('role')).toBe('status')
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+  })
+
+  it('nimmt fuer den Wiederholungsversuch dieselbe Korrekturkennung', async () => {
+    // N-04, und das ist der Fall, der die Kennung im Zustand erzwingt:
+    // Entstuende sie beim Absenden oder mitten im JSX, buchte der zweite Tipp
+    // eine ZWEITE, gleichlautende Korrektur — fuer die Datenbank ein neuer,
+    // rechtmaessiger Vorgang.
+    vi.mocked(bucheKorrektur).mockRejectedValueOnce(NETZ_WEG)
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    korrekturSenden(dialog, '41,00', 'Ein Zwanziger lag unter der Kassenschublade.')
+    expect(await within(dialog).findByText(/Keine Verbindung zum Server/)).toBeDefined()
+
+    // Das Formular steht unveraendert da — nur noch einmal auf Speichern.
+    fireEvent.click(within(dialog).getByRole('button', { name: KORREKTUR_SPEICHERN }))
+
+    await waitFor(() => expect(bucheKorrektur).toHaveBeenCalledTimes(2))
+    expect(kennungVon(0)).toBeDefined()
+    expect(kennungVon(1)).toBe(kennungVon(0))
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+  })
+
+  it('zieht nach einer gebuchten Korrektur eine neue Kennung und leert das Formular', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    korrekturSenden(dialog, '41,00', 'Ein Zwanziger lag unter der Kassenschublade.')
+    await waitFor(() => expect(bucheKorrektur).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+
+    // Die neue Kennung ist der `key` des Formulars: Es steht frisch da.
+    const begruendung = within(dialog).getByLabelText(KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG)
+    expect((begruendung as HTMLTextAreaElement).value).toBe('')
+
+    korrekturSenden(dialog, '42,00', 'Der Zwanziger war doch ein Zehner.')
+    await waitFor(() => expect(bucheKorrektur).toHaveBeenCalledTimes(2))
+
+    expect(kennungVon(0)).toBeDefined()
+    expect(kennungVon(1)).not.toBe(kennungVon(0))
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(3))
+  })
+
+  it('faengt den Satz auf, wenn ein Browser den Dialog trotz seines Vetos schliesst', async () => {
+    // Der dritte Auffangkasten dieser Seite, aus demselben Grund wie die
+    // beiden fuer Bargeld und Eroeffnung: Ein zweites Escape ohne
+    // Nutzeraktivierung dazwischen schliesst einen modalen Dialog auch gegen
+    // sein Veto (Close Watcher, siehe Dialog.tsx). Landet die Antwort danach,
+    // stuende der Satz der Datenbank sonst nirgends — stilles Scheitern.
+    let ablehnen: (fehler: unknown) => void = () => {}
+    vi.mocked(gegenzeichneNachtraeglich).mockReturnValue(
+      new Promise((_, nein) => {
+        ablehnen = nein
+      }),
+    )
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    // Genau das, was ein Browser tut, der das Veto uebergeht: erst das
+    // open-Attribut weg, dann 'close'. Dieselbe Bauform wie das selbst
+    // verschickte 'cancel' in Dialog.dom.test.tsx.
+    dialog.removeAttribute('open')
+    fireEvent(dialog, new Event('close'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: DETAIL_TITEL })).toBeNull())
+
+    ablehnen(NETZ_WEG)
+
+    expect(await screen.findByText('Am Abschluss wurde nichts geändert')).toBeDefined()
+    expect(screen.getByText(/Keine Verbindung zum Server/)).toBeDefined()
+  })
+
+  it('zeigt den Ladefehler des Details im Dialog und laedt auf Wunsch erneut', async () => {
+    vi.mocked(ladeAbschlussdetail).mockRejectedValueOnce(NETZ_WEG)
+    await baueMitVerlauf([MIT_FEHLBETRAG])
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    expect(await within(dialog).findByText(DETAIL_LADEFEHLER_TITEL)).toBeDefined()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: DETAIL_ERNEUT }))
+
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(within(dialog).queryByText(DETAIL_LADEFEHLER_TITEL)).toBeNull())
   })
 })
 
