@@ -700,6 +700,37 @@ describe('Kasse', () => {
     expect(bonRahmen?.className ?? '').toMatch(/max-h-\[55%\]/)
   })
 
+  it('gibt dem Bon-Rahmen md:w-2/5 statt md:w-1/3 (T2 Fehler 2, Breitenrest)', async () => {
+    // HANDABNAHME VOM 10.09.2026, im echten Browser gemessen: Bei 825 px
+    // Fensterbreite traegt die Bonzeile 261 px Inhalt auf 243 px Platz — die
+    // Bonliste scrollt seitlich um 18 px, bei 810 px um 24 px, bei 768 px um
+    // 37 px. Erreichbar ist der abgeschnittene Teil nur ueber ein seitliches
+    // Wischen, das niemand vermutet: `overflow-y-auto` an der Liste zieht
+    // nach der CSS-Spezifikation `overflow-x: auto` still mit.
+    //
+    // WARUM DIE BREITE UND NICHT DER UMBRUCH. Die Bonzeile braucht 262 px,
+    // und diese Zahl steht fest: 52 + 52 px fuer „−“ und „+“
+    // (min-w-touch-kasse), 80 px Mengenfeld (w-20), 54 px Entfernen-Knopf,
+    // dazu 3 × 8 px Zwischenraum. Sie haengt an Token, nicht an Text — also
+    // reicht es, dem Bon-Bereich so viel Platz zu geben, dass 262 px
+    // hineingehen. `md:w-2/5` liefert bei 768 px 307,2 px Rahmen und damit
+    // 274 px innen: 12 px Reserve, an der schmalsten Stelle. Die Alternative
+    // waere `flex-wrap` an der Bedienzeile gewesen; sie kostet dort, wo sie
+    // greift, 60 px Hoehe je Bonzeile (gemessen 121 → 181 px) und laesst die
+    // Zeile je nach Fensterbreite ein- oder zweizeilig aussehen. Alle Zahlen
+    // stehen im Bericht.
+    //
+    // jsdom rechnet kein Layout — geprueft wird nur, welche Klasse steht.
+    // Den Pixelbeleg traegt die Playwright-Messung im Bericht.
+    baue()
+    await warteAufKacheln()
+
+    const bonRahmen = screen.getByRole('region', { name: 'Offener Bon' }).closest('aside')
+    const klasse = bonRahmen?.className ?? ''
+    expect(klasse).toMatch(/(^|\s)md:w-2\/5(\s|$)/)
+    expect(klasse).not.toMatch(/(^|\s)md:w-1\/3(\s|$)/)
+  })
+
   it('laedt nach, wenn der Reiter wieder sichtbar wird', async () => {
     // Der Abend am Tresen: Das Geraet wird weggelegt, jemand legt nebenan
     // einen Artikel an, das Fenster kommt zurueck — und zeigt sonst den Stand

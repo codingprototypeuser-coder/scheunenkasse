@@ -260,6 +260,17 @@ export function Bonbereich({
                    * selbst: Der Knopf-Baustein bringt px-4 mit, das ergibt
                    * mit dem 20 px breiten Zeichen 52 px — von 108 auf rund
                    * 52 px, das schliesst die 51,7 px fast vollstaendig.
+                   *
+                   * „FAST" WAR ES BIS ZUR HANDABNAHME VOM 10.09.2026: Sie
+                   * mass den Rest im echten Browser nach — bei 825 px
+                   * Fensterbreite trug die Zeile immer noch 261 px auf
+                   * 243 px, die Bonliste scrollte seitlich um 18 px (37 px
+                   * bei 768 px). Geschlossen wurde er NICHT hier, sondern am
+                   * aside in Kasse.tsx (`md:w-1/3` → `md:w-2/5`): Die Zeile
+                   * braucht 262 px, und diese Zahl haengt an Token — also
+                   * bekommt der Bon-Bereich den Platz, statt die Zeile weiter
+                   * zu verschmaelern. Dieser Knopf bleibt unveraendert, wie
+                   * er ist.
                    */}
                   <Knopf
                     aria-label={`${name}, entfernen`}

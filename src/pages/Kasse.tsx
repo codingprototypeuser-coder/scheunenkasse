@@ -940,9 +940,43 @@ export function Kasse({ client }: { client: Kassenclient }) {
           bleibt unveraendert; unter dem Haltepunkt greift GAR KEIN min-h-0
           mehr (Erlaubnis zum Schrumpfen faellt, main scrollt in Shell.tsx),
           ab dem Haltepunkt gilt die Deckelung wie vor dieser ganzen
-          Aufgabe. */}
+          Aufgabe.
+
+          T2, ZWEITE RUNDE — DIE BREITE (Handabnahme vom 10.09.2026, im
+          echten Browser gemessen): `md:w-1/3` liess einen Rest offen, den
+          der Symbolknopf nur verkleinert hatte. Bei 825 px Fensterbreite
+          trug die Bonzeile 261 px Inhalt auf 243 px Platz — die Bonliste
+          scrollte seitlich um 18 px, bei 810 px um 24, bei 768 px um 37.
+          Gesehen hat das niemand: `overflow-y-auto` an der Liste zieht nach
+          der CSS-Spezifikation `overflow-x: auto` still mit, und ein
+          Seitwaertswischen in einer sonst senkrecht scrollenden Liste
+          vermutet am Tresen keiner.
+
+          DIE ZEILE BRAUCHT 262 px, UND DIE ZAHL STEHT FEST: 52 + 52 px fuer
+          „−“ und „+“ (min-w-touch-kasse), 80 px Mengenfeld (w-20), 54 px
+          Entfernen-Knopf, dazu dreimal 8 px Zwischenraum. Sie haengt an
+          Token und nicht an Text — also reicht es, dem Bon-Bereich so viel
+          Platz zu geben, dass 262 px hineingehen. `md:w-2/5` (40 %) liefert
+          bei 768 px 307,2 px Rahmen und damit 274 px innen: Ueberlauf 0 an
+          allen sechs gemessenen Breiten (768, 810, 820, 834, 844, 1024),
+          auch mit dem laengsten Artikelnamen aus dev, mit 12 px Reserve an
+          der schmalsten Stelle.
+
+          WAS ES KOSTET, gemessen: Die Kachelzahl bleibt gleich — sie haengt
+          am Haltepunkt (md:grid-cols-3, lg:grid-cols-4) und nicht an der
+          Breite; 3 Kacheln bei 768, 4 bei 1024, vorher wie nachher. Die
+          einzelne Kachel wird schmaler: 154,7 → 137,6 px bei 768 und
+          156,7 → 139,6 px bei 1024.
+
+          NICHT GEWAEHLT: `flex-wrap` an der Bedienzeile des Bons. Es
+          schliesst den Ueberlauf ebenso vollstaendig, kostet aber dort, wo
+          es greift, 60 px Hoehe je Bonzeile (121 → 181 px gemessen) — bei
+          844 × 390 blieben von zwei Bonzeilen nur noch 133 von 362 px
+          sichtbar statt 133 von 242 — und laesst dieselbe Zeile je nach
+          Fensterbreite ein- oder zweizeilig aussehen. Die Zahlen stehen im
+          Bericht zur Handabnahme-Nacharbeit. */}
       {bon !== null && (
-        <aside className="flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:min-h-0 md:w-1/3 md:border-t-0 md:border-l md:p-4">
+        <aside className="flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:min-h-0 md:w-2/5 md:border-t-0 md:border-l md:p-4">
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
               ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
               verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und
