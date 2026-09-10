@@ -13,17 +13,26 @@ import {
   ladeGegenzeichner,
   ladePeriode,
 } from '../data/kassenabschluss'
-import type { Abschlusszeile, Bargeldzeile, Periode } from '../abschluss/typen'
+import type {
+  Abschlusszeile,
+  Bargeldzeile,
+  Gegenzeichnungsergebnis,
+  Periode,
+} from '../abschluss/typen'
 import {
   DETAIL_ERNEUT,
   DETAIL_LADEFEHLER_TITEL,
   DETAIL_OEFFNEN,
   DETAIL_TITEL,
   GEGENZEICHNEN,
+  GEGENZEICHNEN_FEHLER_TITEL,
+  GEGENZEICHNEN_FERTIG,
   GEGENZEICHNEN_JA,
   GEGENZEICHNEN_SCHON,
   GEGENZEICHNUNG_FEHLT,
   KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG,
+  KORREKTUR_FEHLER_TITEL,
+  KORREKTUR_FERTIG,
   KORREKTUR_SCHON,
   KORREKTUR_SPEICHERN,
   KORREKTUR_WERT_BESCHRIFTUNG,
@@ -1003,6 +1012,25 @@ describe('Verlauf (F-54)', () => {
     await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
   })
 
+  it('sagt auch die geglueckte Gegenzeichnung an, statt nur den Text zu wechseln', async () => {
+    // Am Bildschirm wechselt Abschnitt 4 von „ist nicht gegengezeichnet" zu
+    // „Gegengezeichnet am …" — das steht in KEINER Live-Region. Wer die Seite
+    // hoert, erfuehre vom geglueckten Vorgang sonst gar nichts. Stilles
+    // Gelingen ist so wenig zugelassen wie stilles Scheitern; der Ort dafuer
+    // ist derselbe wie fuer die idempotente Antwort.
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    const hinweis = await within(dialog).findByText(GEGENZEICHNEN_FERTIG)
+    expect(hinweis.getAttribute('role')).toBe('status')
+    // Und ausdruecklich NICHT im Fehlerkasten.
+    expect(within(dialog).queryByText(GEGENZEICHNEN_FEHLER_TITEL)).toBeNull()
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+  })
+
   it('haelt den Dialog offen und zeigt den Satz der Datenbank, wenn das Gegenzeichnen scheitert', async () => {
     vi.mocked(gegenzeichneNachtraeglich).mockRejectedValue(
       new AppError('Diesen Abschluss hat bereits jemand anderes gegengezeichnet.', {
@@ -1063,6 +1091,20 @@ describe('Verlauf (F-54)', () => {
 
     const hinweis = await within(dialog).findByText(KORREKTUR_SCHON)
     expect(hinweis.getAttribute('role')).toBe('status')
+    await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
+  })
+
+  it('sagt auch die gebuchte Korrektur an', async () => {
+    // Derselbe Grund wie bei der Gegenzeichnung: Die neue Korrekturzeile
+    // erscheint in einer Liste, die niemandem angesagt wird.
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+
+    korrekturSenden(dialog, '41,00', 'Ein Zwanziger lag unter der Kassenschublade.')
+
+    const hinweis = await within(dialog).findByText(KORREKTUR_FERTIG)
+    expect(hinweis.getAttribute('role')).toBe('status')
+    expect(within(dialog).queryByText(KORREKTUR_FEHLER_TITEL)).toBeNull()
     await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
   })
 
@@ -1135,6 +1177,53 @@ describe('Verlauf (F-54)', () => {
 
     expect(await screen.findByText('Am Abschluss wurde nichts geändert')).toBeDefined()
     expect(screen.getByText(/Keine Verbindung zum Server/)).toBeDefined()
+  })
+
+  it('faengt auch die geglueckte Rueckmeldung auf — und nicht in der Fehlerform', async () => {
+    // Derselbe Eckfall, andere Antwort. Der Kasten war damit begruendet, dass
+    // der Satz der Datenbank sonst verlorengeht — und „ist gegengezeichnet"
+    // IST ein Satz der Datenbank, nur eben kein Fehler. Ginge er verloren,
+    // waere das stilles Gelingen an genau der Stelle, fuer die es den Kasten
+    // gibt.
+    let einloesen: (wert: Gegenzeichnungsergebnis) => void = () => {}
+    vi.mocked(gegenzeichneNachtraeglich).mockReturnValue(
+      new Promise((ja) => {
+        einloesen = ja
+      }),
+    )
+    await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+    const dialog = await oeffneDetail(/08\.09\.2026/)
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    dialog.removeAttribute('open')
+    fireEvent(dialog, new Event('close'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: DETAIL_TITEL })).toBeNull())
+
+    einloesen({
+      abschlussId: 'a-1',
+      bereitsGezeichnet: false,
+      gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+    })
+
+    const satz = await screen.findByText(GEGENZEICHNEN_FERTIG)
+    // Ein ruhiger Kasten, der sich ansagt — kein Fehlerkasten, der
+    // unterbricht.
+    expect(satz.closest('section')?.getAttribute('role')).toBe('status')
+    expect(screen.queryByText('Am Abschluss wurde nichts geändert')).toBeNull()
+  })
+
+  it('traegt am Knopf der Zeile ausdruecklich type="button"', async () => {
+    // Knopf.tsx setzt keine Vorgabe, es entstuende also type="submit". Heute
+    // folgenlos, weil die Liste in keinem Formular steht — aber wer sie je in
+    // eines stellt, haette einen Knopf, der absendet statt zu oeffnen.
+    await baueMitVerlauf([MIT_FEHLBETRAG])
+
+    const zeile = (await screen.findByText(/08\.09\.2026/)).closest('li')
+    expect(zeile).not.toBeNull()
+    const knopf = within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN })
+
+    expect(knopf.getAttribute('type')).toBe('button')
   })
 
   it('zeigt den Ladefehler des Details im Dialog und laedt auf Wunsch erneut', async () => {

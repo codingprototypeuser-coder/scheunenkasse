@@ -28,7 +28,19 @@ export const GEGENZEICHNEN_FRAGE_TITEL = 'Diesen Abschluss gegenzeichnen?'
 export const GEGENZEICHNEN_JA = 'Ja, gegenzeichnen'
 export const GEGENZEICHNEN_NEIN = 'Abbrechen'
 export const GEGENZEICHNEN_FEHLER_TITEL = 'Der Abschluss wurde nicht gegengezeichnet'
+/**
+ * Die beiden Ausgaenge eines geglueckten Schreibvorgangs, nebeneinander.
+ *
+ * _FERTIG ist die Ansage des REGELFALLS und keine Zugabe: Am Bildschirm
+ * wechselt darunter der Satz von „ist nicht gegengezeichnet" zu
+ * „Gegengezeichnet am …", aber dieser Wechsel steht in keiner Live-Region —
+ * wer die Seite hoert, erfuehre vom Gelingen gar nichts. Stilles Gelingen ist
+ * so wenig zugelassen wie stilles Scheitern. _SCHON ist die idempotente
+ * Antwort derselben Funktion (N-04) und sagt ausdruecklich etwas anderes:
+ * nicht „jetzt", sondern „schon vorher".
+ */
 export const GEGENZEICHNEN_SCHON = 'Dieser Abschluss war bereits von Ihnen gegengezeichnet.'
+export const GEGENZEICHNEN_FERTIG = 'Der Abschluss ist jetzt gegengezeichnet.'
 export const GEGENZEICHNEN_EIGENER =
   'Den eigenen Abschluss zeichnet niemand gegen — dafür braucht es eine zweite Person.'
 
@@ -45,6 +57,8 @@ export const KORREKTUR_BEGRUENDUNG_HINWEIS =
 export const KORREKTUR_SPEICHERN = 'Korrektur speichern'
 export const KORREKTUR_FEHLER_TITEL = 'Die Korrektur wurde nicht gespeichert'
 export const KORREKTUR_SCHON = 'Diese Korrektur war bereits gespeichert.'
+/** Der Regelfall, angesagt — siehe den Absatz an GEGENZEICHNEN_FERTIG. */
+export const KORREKTUR_FERTIG = 'Die Korrektur ist gespeichert.'
 
 /**
  * Der Satz, der eine verletzte Uebergabeformel benennt (F-53).

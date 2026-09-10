@@ -24,7 +24,9 @@ import {
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import {
   DETAIL_OEFFNEN,
+  GEGENZEICHNEN_FERTIG,
   GEGENZEICHNEN_SCHON,
+  KORREKTUR_FERTIG,
   KORREKTUR_SCHON,
   MERKMAL_KORRIGIERT,
 } from '../abschluss/saetze'
@@ -556,7 +558,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setNachtragLaeuft(true)
     try {
       const antwort = await gegenzeichneNachtraeglich(client, zeile.id)
-      setNachtragHinweis(antwort.bereitsGezeichnet ? GEGENZEICHNEN_SCHON : null)
+      // JEDER AUSGANG SAGT, WAS ER IST: gescheitert (der Fehlerkasten
+      // darunter), schon erledigt, oder geglueckt. Der Regelfall ist der,
+      // den man am ehesten vergisst — am Bildschirm wechselt darunter nur
+      // ein Satz, und der steht in keiner Live-Region.
+      setNachtragHinweis(antwort.bereitsGezeichnet ? GEGENZEICHNEN_SCHON : GEGENZEICHNEN_FERTIG)
       nachziehen(zeile.id)
     } catch (fehler) {
       // Der Dialog bleibt offen und traegt den Satz der Datenbank
@@ -586,7 +592,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setNachtragLaeuft(true)
     try {
       const antwort = await bucheKorrektur(client, kennung, zeile.id, feld, wertCent, begruendung)
-      setNachtragHinweis(antwort.bereitsGebucht ? KORREKTUR_SCHON : null)
+      setNachtragHinweis(antwort.bereitsGebucht ? KORREKTUR_SCHON : KORREKTUR_FERTIG)
       // ERST JETZT eine neue Kennung, und ausdruecklich nicht nach dem
       // Gegenzeichnen: Sie ist der `key` des Korrekturformulars, und ein
       // frisches Formular ist genau das, was nach einem gebuchten Vorgang
@@ -984,6 +990,23 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
+      {/* Derselbe Eckfall, andere Antwort — und deshalb ein ZWEITER, RUHIGER
+          Kasten und nicht derselbe: `art="fehler"` faerbte eine geglueckte
+          Gegenzeichnung rot und liesse sie als 'alert' den Screenreader
+          unterbrechen. Die Vorgaben von Hinweis („info", `hoeflich`) sind
+          genau die Form, die diese Seite oben schon fuer „Schon vorhanden"
+          benutzt: ruhiger Rand, `role="status"`.
+
+          DER TITEL BEHAUPTET NICHTS: Der Kasten traegt vier verschiedene
+          Saetze — zweimal „jetzt erledigt", zweimal „war schon erledigt". Ein
+          Titel, der einen davon ausspraeche, waere fuer die anderen falsch;
+          welcher Fall es ist, sagt der Satz darunter. */}
+      {nachtragHinweis !== null && detailZeile === null && (
+        <Hinweis titel="Stand des Abschlusses" hoeflich>
+          <p>{nachtragHinweis}</p>
+        </Hinweis>
+      )}
+
       <section aria-labelledby="verlauf-titel" className="flex flex-col gap-3">
         <h2 id="verlauf-titel" className="text-lg font-semibold">
           {siehtAlle ? 'Verlauf der Abschlüsse' : 'Ihre Abschlüsse'}
@@ -1051,7 +1074,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 )}
                 {/* Zaehlprotokoll, Korrekturen und Namen kommen erst BEIM
                     OEFFNEN und nicht fuer zwanzig Zeilen im Voraus. */}
-                <Knopf onClick={() => oeffneDetail(zeile)}>{DETAIL_OEFFNEN}</Knopf>
+                <Knopf type="button" onClick={() => oeffneDetail(zeile)}>
+                  {DETAIL_OEFFNEN}
+                </Knopf>
               </li>
             ))}
           </ul>
