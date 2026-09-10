@@ -20,6 +20,7 @@ import {
   KORREKTUR_BEGRUENDUNG_HINWEIS,
   KORREKTUR_FEHLER_TITEL,
   KORREKTUR_FELD_BESCHRIFTUNG,
+  KORREKTUR_FERTIG,
   KORREKTUR_LEER,
   KORREKTUR_MINUS,
   KORREKTUR_SPEICHERN,
@@ -815,6 +816,8 @@ describe('Abschlussdetail', () => {
         zeile={GEZEICHNETE_ZEILE}
         detail={LEERES_DETAIL}
         darfGegenzeichnen
+        darfKorrigieren
+        korrekturKennung={KENNUNG_A}
       />,
     )
 
@@ -824,6 +827,12 @@ describe('Abschlussdetail', () => {
     // genau das nicht nach.
     expect(document.activeElement).not.toBe(
       screen.getByRole('button', { name: DETAIL_SCHLIESSEN }),
+    )
+    // DIESELBE FRAGE FUER DEN KORREKTURWEG: Beim Oeffnen wechselt die
+    // Korrekturkennung von nichts auf etwas. Das ist KEIN abgeschlossener
+    // Vorgang und darf den Fokus nicht ziehen.
+    expect(document.activeElement).not.toBe(
+      screen.getByLabelText(KORREKTUR_FELD_BESCHRIFTUNG),
     )
     expect(document.activeElement).toBe(document.body)
   })
@@ -865,6 +874,79 @@ describe('Abschlussdetail', () => {
     )
 
     expect(document.activeElement).toBe(feld)
+  })
+
+  it('setzt den Fokus nach einer geglückten Korrektur auf die Feldauswahl', () => {
+    // DERSELBE FEHLER EINE EBENE WEITER, am Geraet gemessen (Durchsicht zur
+    // Handabnahme vom 10.09.2026): `fokusVorher: "Korrektur speichern"`,
+    // `fokusNachher: BODY`, `dialogNochOffen: true`. Der Mechanismus ist ein
+    // anderer als beim Gegenzeichnen — hier verschwindet kein Knopf, sondern
+    // die Seite zieht nach einem geglueckten Schreiben eine NEUE
+    // Korrekturkennung, und die ist der `key` des Formulars: Der ganze
+    // Teilbaum wird neu montiert, samt des Absende-Knopfs, auf dem der Fokus
+    // gerade stand.
+    //
+    // ZIEL IST DIE FELDAUSWAHL und nicht der Absende-Knopf: Sie ist das erste
+    // Bedienelement des frischen Formulars, sagt damit „wieder bereit", und
+    // ein versehentliches Enter auf ihr loest keinen zweiten Schreibvorgang
+    // aus. Am leeren Absende-Knopf koennte es das.
+    const { rerender } = rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        korrekturKennung={KENNUNG_A}
+      />,
+    )
+
+    screen.getByRole('button', { name: KORREKTUR_SPEICHERN }).focus()
+
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        korrekturKennung={KENNUNG_B}
+        hinweis={KORREKTUR_FERTIG}
+      />,
+    )
+
+    expect(document.activeElement).toBe(screen.getByLabelText(KORREKTUR_FELD_BESCHRIFTUNG))
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('lässt den Fokus stehen, wenn er beim Korrigieren aus dem Formular gewandert ist', () => {
+    // Die zweite Haelfte von „nur aus einem toten Fokus heraus", jetzt fuer den
+    // Korrekturweg: Wer waehrend des Schreibens zum Schliessen-Knopf
+    // weitergegangen ist, steht auf etwas, das die Neumontage des Formulars
+    // NICHT mitnimmt — und soll dort bleiben.
+    const { rerender } = rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        korrekturKennung={KENNUNG_A}
+      />,
+    )
+
+    const schliessen = screen.getByRole('button', { name: DETAIL_SCHLIESSEN })
+    schliessen.focus()
+
+    rerender(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfKorrigieren
+        korrekturKennung={KENNUNG_B}
+        hinweis={KORREKTUR_FERTIG}
+      />,
+    )
+
+    expect(document.activeElement).toBe(schliessen)
   })
 
   it('zeigt hinweis als Statuszeile und nicht als Fehler', () => {

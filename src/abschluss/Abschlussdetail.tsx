@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, ReactElement } from 'react'
+import type { FormEvent, ReactElement, RefObject } from 'react'
 
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
@@ -88,9 +88,19 @@ function Zahlenzeile({
  */
 function Korrekturformular({
   laeuft,
+  feldRef,
   beiSenden,
 }: {
   laeuft: boolean
+  /**
+   * Zeigt auf die Feldauswahl — das erste Bedienelement dieses Formulars.
+   *
+   * ER GEHOERT DEM ELTERNTEIL, weil nur der weiss, ob dieses Formular gerade
+   * ERSTMALS entsteht (der Dialog geht auf) oder eine geglueckte Korrektur
+   * ersetzt hat. Ein Effekt hier drin koennte beide nicht unterscheiden: Der
+   * `key` macht jede Neumontage zur ersten aus Sicht dieses Bauteils.
+   */
+  feldRef?: RefObject<HTMLSelectElement | null>
   beiSenden: (feld: Korrekturfeld, wertCent: number, begruendung: string) => void
 }) {
   const [feld, setFeld] = useState<Korrekturfeld>('soll_cent')
@@ -131,6 +141,7 @@ function Korrekturformular({
             gebunden — ein Tippfehler im Schluessel waere ein
             Uebersetzungsfehler und kein stilles undefined. */}
         <select
+          ref={feldRef}
           className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
           disabled={laeuft}
           value={feld}
@@ -408,6 +419,57 @@ export function Abschlussdetail({
     if (totesZiel) schliessenRef.current?.focus()
   }, [knopfSteht])
 
+  /**
+   * DERSELBE FEHLER IM KORREKTURWEG — am Geraet gemessen (Durchsicht zur
+   * Handabnahme vom 10.09.2026): `fokusVorher: "Korrektur speichern"`,
+   * `fokusNachher: BODY`, `fokusImDialog: NEIN`, `dialogNochOffen: true`.
+   *
+   * Der Mechanismus ist ein anderer als oben: Hier verschwindet kein Knopf.
+   * Die Seite zieht nach einer geglueckten Korrektur eine NEUE
+   * `korrekturKennung` (N-04), und die ist der `key` des Korrekturformulars —
+   * der ganze Teilbaum wird neu montiert, samt des Absende-Knopfs, auf dem der
+   * Fokus gerade stand. Gleiches Symptom, gleicher Personenkreis, und
+   * Korrigieren duerfte am Tresen haeufiger vorkommen als Gegenzeichnen.
+   *
+   * DAS ZIEL IST DIE FELDAUSWAHL, nicht der Absende-Knopf des frischen
+   * Formulars. Beide bestehen die erste Bedingung — sie stehen unbedingt im
+   * neuen Formular. Die zweite entscheidet: Die Feldauswahl ist der ANFANG
+   * des Vorgangs und sagt „das Formular ist wieder bereit"; ein Enter auf ihr
+   * oeffnet hoechstens die Liste. Der Absende-Knopf ist das ENDE, und ein
+   * Enter dort schickte ein leeres Formular ab — die Datenbank antwortete
+   * zwar mit einem Satz (N-13), aber eine Fokussetzung, die zu einem
+   * unbeabsichtigten Schreibversuch einlaedt, ist die schlechtere.
+   *
+   * DER UEBERGANG IST HIER DER KENNUNGSWECHSEL und nicht das Verschwinden
+   * eines Knopfs. Erkannt wird er an der Kennung selbst — kein zweiter
+   * Zustand: Die Referenz haelt fest, welche Kennung dieser Effekt zuletzt
+   * gesehen hat. Ihr Anfangswert `null` ist genau die Unterscheidung, auf die
+   * es ankommt: Beim OEFFNEN des Dialogs wechselt die Kennung von nichts auf
+   * etwas, und das ist kein abgeschlossener Vorgang, sondern der Anfang. Der
+   * StrictMode-Doppellauf faellt in denselben Zweig wie oben, weil der zweite
+   * Lauf dieselbe Kennung sieht, die der erste gemerkt hat.
+   *
+   * NUR AUS EINEM TOTEN FOKUS HERAUS, wie oben und wie Bezahlen.tsx:113-122:
+   * Wer waehrend des Schreibens zum Schliessen-Knopf weitergegangen ist, steht
+   * auf etwas, das die Neumontage nicht mitnimmt — und bleibt dort.
+   *
+   * ZUM ZEITPUNKT: `korrigieren` in Abschluss.tsx setzt Hinweis, neue Kennung
+   * und `nachtragLaeuft = false` in EINEM synchronen Abschnitt hinter dem
+   * `await`; React 19 fasst das zu einem Commit zusammen. Die Feldauswahl ist
+   * hier also nicht mehr `disabled`, und `.focus()` greift.
+   */
+  const feldRef = useRef<HTMLSelectElement>(null)
+  const kennungVorher = useRef<string | null>(null)
+  useEffect(() => {
+    const vorher = kennungVorher.current
+    kennungVorher.current = korrekturKennung
+    if (vorher === null || vorher === korrekturKennung) return
+
+    const aktiv = document.activeElement
+    const totesZiel = aktiv === null || aktiv === document.body || !aktiv.isConnected
+    if (totesZiel) feldRef.current?.focus()
+  }, [korrekturKennung])
+
   return (
     <>
       <Dialog offen titel={DETAIL_TITEL} schliessbar={!laeuft} onSchliessen={beiSchliessen}>
@@ -527,7 +589,12 @@ export function Abschlussdetail({
               <p className="text-text-schwach">{GEGENZEICHNEN_EIGENER}</p>
             )}
 
-            {darfGegenzeichnen && !zeile.gegengezeichnet && (
+            {/* DIESELBE Bedingung wie `knopfSteht` weiter oben, und deshalb
+                DIESELBE Variable: Der Fokuseffekt haengt daran, ob dieser
+                Knopf steht. Stuende der Ausdruck hier ein zweites Mal, koennte
+                die naechste Hand ihn hier nachziehen (etwa um `&& !laeuft`)
+                und der Effekt liefe lautlos an der Wirklichkeit vorbei. */}
+            {knopfSteht && (
               <div>
                 <Knopf
                   type="button"
@@ -627,6 +694,7 @@ export function Abschlussdetail({
               <Korrekturformular
                 key={korrekturKennung}
                 laeuft={laeuft}
+                feldRef={feldRef}
                 beiSenden={(gewaehltesFeld, wertCent, satz) => {
                   setLetzterVersuch('korrektur')
                   beiKorrigieren(gewaehltesFeld, wertCent, satz)
