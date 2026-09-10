@@ -578,6 +578,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "kassenabschluss_korrektur_kassenabschluss_id_fkey"
+            columns: ["kassenabschluss_id"]
+            isOneToOne: false
+            referencedRelation: "v_kassenabschluss_stand"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "kassenabschluss_korrektur_nutzer_id_fkey"
             columns: ["nutzer_id"]
             isOneToOne: false
@@ -614,6 +621,13 @@ export type Database = {
             columns: ["kassenabschluss_id"]
             isOneToOne: false
             referencedRelation: "kassenabschluss"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kassenabschluss_zaehlung_kassenabschluss_id_fkey"
+            columns: ["kassenabschluss_id"]
+            isOneToOne: false
+            referencedRelation: "v_kassenabschluss_stand"
             referencedColumns: ["id"]
           },
         ]
@@ -1009,8 +1023,47 @@ export type Database = {
         }
         Relationships: []
       }
+      v_kassenabschluss_stand: {
+        Row: {
+          abgeschlossen_am: string | null
+          differenz_cent: number | null
+          differenz_korrigiert_cent: number | null
+          gegengezeichnet_am: string | null
+          gegenzeichner_id: string | null
+          id: string | null
+          ist_cent: number | null
+          ist_korrigiert_cent: number | null
+          korrigiert: boolean | null
+          nutzer_id: string | null
+          soll_cent: number | null
+          soll_korrigiert_cent: number | null
+          uebergabe_cent: number | null
+          uebergabe_korrigiert_cent: number | null
+          wechselgeld_rest_cent: number | null
+          wechselgeld_start_cent: number | null
+          zeitraum_bis: string | null
+          zeitraum_von: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kassenabschluss_gegenzeichner_id_fkey"
+            columns: ["gegenzeichner_id"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kassenabschluss_nutzer_id_fkey"
+            columns: ["nutzer_id"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      abschluss_beteiligte: { Args: { p_abschluss_id: string }; Returns: Json }
       artikel_loeschen: { Args: { p_artikel_id: string }; Returns: Json }
       artikel_speichern: {
         Args: {
@@ -1066,6 +1119,20 @@ export type Database = {
           p_wechselgeld_rest_cent: number
           p_zaehlung: Json
           p_zeitraum_von: string
+        }
+        Returns: Json
+      }
+      kassenabschluss_gegenzeichnen: {
+        Args: { p_abschluss_id: string }
+        Returns: Json
+      }
+      kassenabschluss_korrigieren: {
+        Args: {
+          p_abschluss_id: string
+          p_begruendung: string
+          p_feld: string
+          p_id: string
+          p_wert_cent: number
         }
         Returns: Json
       }

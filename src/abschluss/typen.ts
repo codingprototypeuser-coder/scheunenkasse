@@ -60,26 +60,111 @@ export interface Abschlussergebnis {
 }
 
 /**
- * Eine Zeile des Verlaufs (F-54).
+ * Eine Zeile des Verlaufs (F-54) — gelesen aus public.v_kassenabschluss_stand.
  *
- * `differenzCent` steht als eigenes Feld da und wird in src/data/ EINMAL
- * gebildet, statt in jeder Anzeige neu: soll_cent und ist_cent liegen seit dem
- * Abschluss unveraenderlich fest, ihre Differenz kann also nicht driften — wohl
- * aber koennte sie an zwei Stellen verschieden geschrieben werden.
+ * `differenzCent` KOMMT AUS DER DATENBANK und wird hier nicht mehr gebildet.
+ * Bis Etappe 7 stand die Subtraktion in src/data/, mit der Begruendung, soll
+ * und ist laegen unveraenderlich fest und koennten nicht driften. Genau diese
+ * Praemisse hebt die Admin-Korrektur auf (F-53): Sobald es einen korrigierten
+ * Stand gibt, gaebe es die Rechnung zweimal — einmal hier auf den Rohwerten,
+ * einmal in der Sicht auf den korrigierten.
+ *
+ * Die Felder mit `korrigiert` im Namen tragen OHNE Korrektur den
+ * Ursprungswert. `korrigiert` sagt, ob ueberhaupt eine vorliegt.
  */
 export interface Abschlusszeile {
   id: string
+  nutzerId: string
   zeitraumVon: string
   zeitraumBis: string
+  abgeschlossenAm: string
   sollCent: number
   istCent: number
   differenzCent: number
   uebergabeCent: number
+  wechselgeldStartCent: number
+  wechselgeldRestCent: number
+  sollKorrigiertCent: number
+  istKorrigiertCent: number
+  uebergabeKorrigiertCent: number
+  differenzKorrigiertCent: number
+  korrigiert: boolean
   gegengezeichnet: boolean
+  gegenzeichnerId: string | null
+  gegengezeichnetAm: string | null
 }
 
 /** Eine waehlbare gegenzeichnende Person (F-52). */
 export interface Gegenzeichner {
   id: string
   anzeigename: string
+}
+
+/** Das Feld, das eine Admin-Korrektur betrifft (F-53). Kein Freitext. */
+export type Korrekturfeld = 'soll_cent' | 'ist_cent' | 'uebergabe_cent'
+
+/** Ein Korrektureintrag, wie die Detailansicht ihn zeigt (F-53). */
+export interface Korrektur {
+  id: string
+  nutzerId: string
+  feld: Korrekturfeld
+  wertCent: number
+  begruendung: string
+  erstelltAm: string
+}
+
+/**
+ * Was die Detailansicht zusaetzlich zur Verlaufszeile braucht.
+ *
+ * Die Zeile selbst kommt als Prop aus der Liste und wird NICHT noch einmal
+ * gelesen — es gibt genau einen Leseweg auf den Abschluss, und das ist die
+ * Sicht hinter dem Verlauf.
+ *
+ * HEISST `Detaildaten` UND NICHT `Abschlussdetail`: So heisst die Komponente,
+ * und die importiert diesen Typ. Zwei gleiche Namen in einer Datei sind kein
+ * Geschmacksfehler, sondern ein Uebersetzungsfehler.
+ */
+export interface Detaildaten {
+  zaehlung: Zaehlzeile[]
+  korrekturen: Korrektur[]
+}
+
+/**
+ * Eine Person an einem Abschluss (F-52, F-53) — gelesen aus
+ * public.abschluss_beteiligte.
+ *
+ * BLEIBT EIN EIGENER TYP NEBEN `Gegenzeichner`, obwohl beide dieselbe Form
+ * haben. `Gegenzeichner` beantwortet "wer darf jetzt unterschreiben" und ist
+ * auf aktive Konten gefiltert; `Beteiligter` beantwortet "wer hat etwas
+ * getan" und darf genau das NICHT sein — sonst verschwaende der Name einer
+ * Person, deren Konto inzwischen gesperrt wurde (N-09). Die beiden Typen
+ * zusammenzulegen waere der Griff, der diesen Filter zurueckholt.
+ */
+export interface Beteiligter {
+  id: string
+  anzeigename: string
+}
+
+/** Was public.kassenabschluss_gegenzeichnen zurueckgibt. */
+export interface Gegenzeichnungsergebnis {
+  abschlussId: string
+  bereitsGezeichnet: boolean
+  gegengezeichnetAm: string
+}
+
+/**
+ * Was public.kassenabschluss_korrigieren zurueckgibt.
+ *
+ * `bereitsGebucht` behaelt seinen Namen, auch wenn die Nachbarfelder in
+ * `Abschlusszeile` `gegengezeichnet`/`gegengezeichnetAm` heissen: Er spiegelt
+ * den jsonb-Schluessel `bereits_gebucht` der Datenbankfunktion — dieselbe
+ * Hausform wie bei `bargeld_buchen`.
+ */
+export interface Korrekturergebnis {
+  korrekturId: string
+  abschlussId: string
+  bereitsGebucht: boolean
+  feld: Korrekturfeld
+  wertCent: number
+  erstelltAm: string
 }
