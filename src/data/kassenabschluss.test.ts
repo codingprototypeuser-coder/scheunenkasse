@@ -128,18 +128,29 @@ function fakeClientJeTabelle(antworten: Record<string, Antwort>) {
   return { client: client as unknown as Kassenclient, protokoll }
 }
 
-/** Eine Verlaufszeile aus der Sicht, in Rohform. Die Faelle aendern daran nur, was sie pruefen. */
+/**
+ * Eine Verlaufszeile aus der Sicht, in Rohform. Die Faelle aendern daran nur,
+ * was sie pruefen.
+ *
+ * Zwei Geschwisterfelder waren urspruenglich gleich befuellt
+ * (`abgeschlossen_am` = `zeitraum_bis`, `wechselgeld_start_cent` =
+ * `wechselgeld_rest_cent`) und damit gegen eine Vertauschung blind: toEqual
+ * haette sie nicht gemerkt. Jetzt hat jedes Zahlen- und Zeitfeld einen eigenen
+ * Wert — bis auf die Beziehung, die die Tabelle selbst erzwingt
+ * (`kassenabschluss_uebergabe_arithmetik`):
+ * uebergabe_cent = ist_cent - wechselgeld_rest_cent (9500 - 2000 = 7500).
+ */
 const STAND_ROH = {
   id: 'aa111111-1111-4111-8111-111111111111',
   nutzer_id: 'bb111111-1111-4111-8111-111111111111',
   zeitraum_von: '2026-09-10T17:00:00+00:00',
   zeitraum_bis: '2026-09-10T21:00:00+00:00',
-  abgeschlossen_am: '2026-09-10T21:00:00+00:00',
+  abgeschlossen_am: '2026-09-10T21:05:00+00:00',
   soll_cent: 10000,
   ist_cent: 9500,
   differenz_cent: -500,
   uebergabe_cent: 7500,
-  wechselgeld_start_cent: 2000,
+  wechselgeld_start_cent: 1500,
   wechselgeld_rest_cent: 2000,
   soll_korrigiert_cent: 10000,
   ist_korrigiert_cent: 9500,
@@ -401,6 +412,53 @@ describe('ladeAbschluesse', () => {
     expect(zeilen[0]?.gegengezeichnet).toBe(true)
     expect(zeilen[0]?.gegengezeichnetAm).toBe('2026-09-11T09:00:00+00:00')
   })
+
+  it('bildet jede Spalte einzeln ab — keine Vertauschung zweier gleich typisierter Geschwisterfelder', async () => {
+    // toEqual auf dem GANZEN Objekt statt einzelner Felder: Nur so faellt eine
+    // Vertauschung wie istKorrigiertCent: zeile.ist_cent auf. TypeScript haelt
+    // sie nicht ab, weil beide Seiten number sind, und jeder Fall oben prueft
+    // nur die Felder, um die es ihm geht. Die Fixtur traegt deshalb ein
+    // korrigiertes Feld je Sollwert, Istwert und Uebergabe, allesamt
+    // verschieden von ihrem Ursprungswert und voneinander.
+    const { client } = fakeClient({
+      data: [{
+        ...STAND_ROH,
+        soll_korrigiert_cent: 9800,
+        ist_korrigiert_cent: 9650,
+        uebergabe_korrigiert_cent: 7650,
+        differenz_korrigiert_cent: -150,
+        korrigiert: true,
+        gegenzeichner_id: ZEICHNER_ID,
+        gegengezeichnet_am: '2026-09-11T09:00:00+00:00',
+      }],
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = await ladeAbschluesse(client, 20)
+
+    expect(zeilen[0]).toEqual({
+      id: 'aa111111-1111-4111-8111-111111111111',
+      nutzerId: 'bb111111-1111-4111-8111-111111111111',
+      zeitraumVon: '2026-09-10T17:00:00+00:00',
+      zeitraumBis: '2026-09-10T21:00:00+00:00',
+      abgeschlossenAm: '2026-09-10T21:05:00+00:00',
+      sollCent: 10000,
+      istCent: 9500,
+      differenzCent: -500,
+      uebergabeCent: 7500,
+      wechselgeldStartCent: 1500,
+      wechselgeldRestCent: 2000,
+      sollKorrigiertCent: 9800,
+      istKorrigiertCent: 9650,
+      uebergabeKorrigiertCent: 7650,
+      differenzKorrigiertCent: -150,
+      korrigiert: true,
+      gegengezeichnet: true,
+      gegenzeichnerId: ZEICHNER_ID,
+      gegengezeichnetAm: '2026-09-11T09:00:00+00:00',
+    })
+  })
 })
 
 describe('ladeAbschlussdetail', () => {
@@ -438,8 +496,17 @@ describe('ladeAbschlussdetail', () => {
       ['kassenabschluss_korrektur', 'kassenabschluss_id', ABSCHLUSS_ID],
     ])
     expect(detail.zaehlung).toEqual([{ stueckelungCent: 5000, anzahl: 1 }])
-    expect(detail.korrekturen[0]?.feld).toBe('soll_cent')
-    expect(detail.korrekturen[0]?.begruendung).toBe('Zahlendreher im Sollbestand.')
+    // Volles Objekt statt einzelner Felder: id und nutzerId sind beide
+    // UUID-Strings — eine Vertauschung bestuende jede Zusicherung, die nur
+    // feld und begruendung prueft.
+    expect(detail.korrekturen).toEqual([{
+      id: 'kk111111-1111-4111-8111-111111111111',
+      nutzerId: 'bb111111-1111-4111-8111-111111111111',
+      feld: 'soll_cent',
+      wertCent: 9800,
+      begruendung: 'Zahlendreher im Sollbestand.',
+      erstelltAm: '2026-09-10T22:00:00+00:00',
+    }])
   })
 
   it('gibt leere Listen zurueck, wenn es nichts gibt — nicht null', async () => {
@@ -585,7 +652,7 @@ describe('bucheKorrektur', () => {
       status: 200,
     })
 
-    await bucheKorrektur(client, KORREKTUR_ID, ABSCHLUSS_ID, 'ist_cent', 9600, 'Nachgezaehlt, es waren 96 Euro.')
+    const ergebnis = await bucheKorrektur(client, KORREKTUR_ID, ABSCHLUSS_ID, 'ist_cent', 9600, 'Nachgezaehlt, es waren 96 Euro.')
 
     expect(protokoll.rpcName).toBe('kassenabschluss_korrigieren')
     expect(protokoll.rpcArgs).toEqual({
@@ -594,6 +661,18 @@ describe('bucheKorrektur', () => {
       p_feld: 'ist_cent',
       p_wert_cent: 9600,
       p_begruendung: 'Nachgezaehlt, es waren 96 Euro.',
+    })
+    // Volles Ergebnis: korrekturId und abschlussId sind beide UUID-Strings —
+    // eine Vertauschung wie korrekturId: antwort.abschluss_id traefe kein
+    // TypeScript-Netz und bestuende jeden Test, der nur wertCent und
+    // bereitsGebucht prueft.
+    expect(ergebnis).toEqual({
+      korrekturId: KORREKTUR_ID,
+      abschlussId: ABSCHLUSS_ID,
+      bereitsGebucht: false,
+      feld: 'ist_cent',
+      wertCent: 9600,
+      erstelltAm: '2026-09-11T09:05:00+00:00',
     })
   })
 
