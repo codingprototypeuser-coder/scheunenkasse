@@ -257,6 +257,26 @@ describe('Bonbereich', () => {
     expect(knopf('Pils 0,5 l, entfernen').classList.contains('ml-auto')).toBe(true)
   })
 
+  it('zeigt „Entfernen“ als Symbolknopf mit erhaltenem Namen (T2 Fehler 2)', () => {
+    // T2 (Messbericht vom 10.09.2026): Bei 844×390 braucht die Bonzeile
+    // 316 px, der Bon-Bereich hat nur 248,3 px — „Entfernen“ als Wortknopf
+    // (108 px) ragt 51,7 px heraus. Nach dem Vorbild von neuLadenKnopf
+    // (Kasse.tsx) wird der Knopf zum Symbol: kein sichtbares Wort mehr, der
+    // Name bleibt vollstaendig im aria-label stehen — genau das prueft dieser
+    // Fall, waehrend der Fall darueber weiterhin die Positionsklasse haelt.
+    baue(bonMit([PILS_POS]))
+
+    const el = knopf('Pils 0,5 l, entfernen')
+    // KEIN SICHTBARES WORT MEHR: textContent traegt nur noch das, was das
+    // SVG selbst an Text enthaelt — und das ist nichts.
+    expect(el.textContent).toBe('')
+    // Das Symbol ist fuer Screenreader unsichtbar (aria-hidden), sein Name
+    // kommt ausschliesslich aus aria-label — wie bei neuLadenKnopf.
+    const svg = el.querySelector('svg')
+    expect(svg).not.toBeNull()
+    expect(svg?.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('zeigt die Beschriftung des Mengenfeldes nur im Baum, nicht am Bildschirm', () => {
     // Der Name bleibt — 15 Faelle dieser Datei finden das Feld ueber
     // getByLabelText('Menge'), und das gilt weiter. Verborgen ist er, weil

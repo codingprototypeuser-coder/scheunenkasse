@@ -661,6 +661,45 @@ describe('Kasse', () => {
     expect(bereich?.className).not.toContain('gap-')
   })
 
+  it('traegt an Rahmen, Artikelbereich und Bon-Rahmen md:min-h-0 statt min-h-0 (T2 Fehler 1)', async () => {
+    // Messbericht vom 10.09.2026: Bei 667×375 (Telefon quer, gestapelt)
+    // deckelt max-h-[55%] den Bon auf 139,1 px, dem Artikelbereich bleiben
+    // 113,9 px — weniger als seine eigene, nicht schrumpfbare Grundausstattung
+    // (148 px). Kachelraster und Bonliste (beide min-h-0 overflow-y-auto)
+    // geben nach, bis auf beinahe nichts.
+    //
+    // NACHTRAG (Nachmessung nach dem ersten T2-Commit): Ein Rahmen-Weites
+    // min-h-0 behob das GESTAPELTE Problem, wirkte aber auch NEBENEINANDER
+    // (ab md) — dort war vorher nichts kaputt: Die alte min-h-0-Kette
+    // deckelte den Bon-Rahmen exakt auf die verfuegbare Hoehe, „Kassieren“
+    // stand ohne Scrollen im Bild. Die Entfernung liess dort <main> den
+    // ganzen Ueberlauf tragen und schob „Kassieren“ 93–177 px unter die
+    // Kante — eine gemessene Regression, kein Vorteil. Nutzerentscheidung:
+    // min-h-0 wird zu md:min-h-0. Unter dem Haltepunkt greift GAR KEIN
+    // min-h-0 mehr (Klasse gilt erst ab md), <main> scrollt, das Raster
+    // erscheint. Ab dem Haltepunkt gilt die alte Deckelung wieder wie vor
+    // dieser ganzen Aufgabe. jsdom rechnet kein Layout — geprueft wird hier
+    // nur, welche Klasse steht; ob der Platz dadurch wirklich reicht,
+    // entscheidet die Playwright-Messung im Bericht.
+    baue()
+    await warteAufKacheln()
+
+    const artikelbereich = screen.getByRole('region', { name: 'Artikel' })
+    const rahmen = artikelbereich.parentElement
+    const bonRahmen = screen.getByRole('region', { name: 'Offener Bon' }).closest('aside')
+
+    for (const element of [rahmen, artikelbereich, bonRahmen]) {
+      const klasse = element?.className ?? ''
+      // UNBEDINGT weg: min-h-0 ohne Praefix gaelte in JEDER Breite.
+      expect(klasse).not.toMatch(/(^|\s)min-h-0(\s|$)/)
+      // BEDINGT da: md:min-h-0 gilt nur ab dem Haltepunkt.
+      expect(klasse).toMatch(/(^|\s)md:min-h-0(\s|$)/)
+    }
+    // Der Deckel selbst bleibt — nur die Schrumpferlaubnis faellt (Weg D des
+    // Messberichts, nicht die Prozentzahl selbst).
+    expect(bonRahmen?.className ?? '').toMatch(/max-h-\[55%\]/)
+  })
+
   it('laedt nach, wenn der Reiter wieder sichtbar wird', async () => {
     // Der Abend am Tresen: Das Geraet wird weggelegt, jemand legt nebenan
     // einen Artikel an, das Fenster kommt zurueck — und zeigt sonst den Stand

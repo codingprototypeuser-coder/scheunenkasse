@@ -798,8 +798,26 @@ export function Kasse({ client }: { client: Kassenclient }) {
     )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <section aria-label="Artikel" className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+    // T2 (Messbericht vom 10.09.2026, NACHTRAG nach der zweiten Messung):
+    // DIESES DIV UND DIE FOLGENDE SECTION TRUGEN BEIDE min-h-0 — zusammen mit
+    // dem aside weiter unten die dritte Stelle derselben Kette. Es erlaubte
+    // den Kindern, unter ihre eigene Inhaltshoehe zu schrumpfen; genau das
+    // liess Suchzeile, Reiter und Kachelraster am Handy quer (GESTAPELT,
+    // unter md) auf 113,9 px zusammenfallen, obwohl allein die festen Zeilen
+    // schon 148 px brauchen — die Klasse musste dort weg.
+    //
+    // NEBENEINANDER (ab md) war dagegen NICHTS kaputt: Genau dieselbe Kette
+    // deckelte den Bon-Rahmen dort exakt auf die verfuegbare Hoehe, und
+    // „Kassieren“ stand ohne Scrollen im Bild — die erste Nachmessung dieser
+    // Aufgabe hat das erst nachtraeglich gefunden. Die Klasse einfach ganz
+    // wegzulassen behob das gestapelte Problem, fuehrte aber nebeneinander
+    // eine neue Regression ein (93–177 px Scrollweg zu „Kassieren“, je nach
+    // Breite). Deshalb jetzt `md:min-h-0` statt `min-h-0`: Unter dem
+    // Haltepunkt gilt GAR KEIN min-h-0 (main scrollt, das Raster erscheint),
+    // ab dem Haltepunkt gilt die alte Deckelung unveraendert weiter. Der Rest
+    // der Begruendung steht am aside weiter unten.
+    <div className="flex flex-1 flex-col md:min-h-0 md:flex-row">
+      <section aria-label="Artikel" className="flex flex-1 flex-col gap-3 p-4 md:min-h-0">
         {/* DIE TITELZEILE WEICHT AM HANDY, sobald das Kachelraster steht: Sie
             kostet 52 px, und die fehlen unten beim Antippen. Was sie sagt,
             sagt die Navigation ohnehin — der Punkt „Kasse“ ist dort markiert.
@@ -896,8 +914,35 @@ export function Kasse({ client }: { client: Kassenclient }) {
             selbst und fallen mit `empty:mb-0` weg, solange sie leer sind —
             ohne sie aus dem Baum zu nehmen, denn genau das darf nicht
             passieren. */}
+      {/* T2 (Messbericht vom 10.09.2026, NACHTRAG nach der zweiten Messung):
+          Dieses aside teilte sich mit dem Artikelbereich und dem
+          gemeinsamen Rahmen darueber ein min-h-0. Bei 667×375 (Telefon
+          quer, GESTAPELT, unter md) deckelte max-h-[55%] den Bon auf
+          139,1 px und liess dem Artikelbereich nur 113,9 px — weniger als
+          dessen eigene, nicht schrumpfbare Grundausstattung (148 px):
+          Suchzeile, Reiter, Innenabstand. Kachelraster und Bonliste (beide
+          weiterhin min-h-0 overflow-y-auto, unveraendert) gaben nach, bis
+          auf beinahe nichts.
+
+          NEBENEINANDER (ab md) galt dieselbe Deckelung, aber dort war
+          nichts kaputt: max-h-[55%] greift dort ohnehin nicht
+          (md:max-h-none), und das ALTE min-h-0 sorgte gerade dafuer, dass
+          der Bon-Rahmen nie mehr als die verfuegbare Hoehe beanspruchte —
+          „Kassieren“ stand immer im Bild, die Bonliste gab dafuer intern
+          etwas ab. Die erste Fassung dieser Aufgabe nahm min-h-0 ganz weg
+          und behob damit das gestapelte Problem — aber nebeneinander liess
+          sie den Bon-Rahmen auf seine natuerliche (groessere) Inhaltshoehe
+          wachsen, <main> musste den Ueberlauf tragen, und „Kassieren“
+          rutschte 93–177 px unter die Kante: eine neue Regression, erst
+          durch die Nachmessung gefunden.
+
+          Deshalb jetzt `md:min-h-0` statt `min-h-0`: Der Deckel max-h-[55%]
+          bleibt unveraendert; unter dem Haltepunkt greift GAR KEIN min-h-0
+          mehr (Erlaubnis zum Schrumpfen faellt, main scrollt in Shell.tsx),
+          ab dem Haltepunkt gilt die Deckelung wie vor dieser ganzen
+          Aufgabe. */}
       {bon !== null && (
-        <aside className="flex max-h-[55%] min-h-0 flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:w-1/3 md:border-t-0 md:border-l md:p-4">
+        <aside className="flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:min-h-0 md:w-1/3 md:border-t-0 md:border-l md:p-4">
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
               ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
               verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und

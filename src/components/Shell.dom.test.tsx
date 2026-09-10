@@ -236,11 +236,25 @@ describe('Breites Layout', () => {
     expect(schmalesHaupt).toMatch(/max-w-3xl/)
   })
 
+  // T2 (Messbericht vom 10.09.2026): Die Kasse gibt ihre eigenen drei
+  // min-h-0 auf (Kasse.tsx), damit die Suchzeile, die Reiter und die
+  // Kassieren-Zeile nicht mehr unsichtbar auf beinahe nichts schrumpfen.
+  // Was dadurch nicht mehr in die Flaeche passt, muss trotzdem erreichbar
+  // bleiben — deshalb scrollt jetzt `<main>` selbst, als Auffangnetz hinter
+  // den eigenen Scrollflaechen der Kasse (Kachelraster, Bonliste).
+  it('laesst den breiten Hauptbereich scrollen, statt Inhalt verschwinden zu lassen', () => {
+    const breiter = baue(ANNA, '/', null, true)
+    const breitesHaupt = breiter.container.querySelector('main')?.className ?? ''
+
+    expect(breitesHaupt).toMatch(/overflow-y-auto/)
+  })
+
   // Die Hoehenkette endet nicht am <main>: `min-h-0` dort begrenzt nur etwas,
   // wenn schon der aeussere Rahmen eine Hoehe hat. Mit `breit` ist das
-  // `h-full` (die Kasse fuellt genau das Fenster und scrollt in ihren eigenen
-  // Flaechen), ohne `breit` `min-h-full` (die Seite darf laenger werden).
-  // Ohne diesen Fall waere die Kette nur an ihrem Ende zugesichert.
+  // `h-full` (die Kasse fuellt genau das Fenster; seit T2 scrollt sie noetigenfalls
+  // auch in `<main>` selbst, zusaetzlich zu ihren eigenen Flaechen), ohne
+  // `breit` `min-h-full` (die Seite darf laenger werden). Ohne diesen Fall
+  // waere die Kette nur an ihrem Ende zugesichert.
   it('setzt am aeusseren Rahmen mit breit h-full und ohne breit min-h-full', () => {
     const breiter = baue(ANNA, '/', null, true)
     const schmaler = baue(ANNA)

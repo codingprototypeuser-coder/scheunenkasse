@@ -239,6 +239,28 @@ export function Bonbereich({
                   >
                     +
                   </Knopf>
+                  {/*
+                   * „Entfernen“ als Symbolknopf (T2, Entscheidung des Nutzers
+                   * vom 10.09.2026, nach dem Vorbild von neuLadenKnopf in
+                   * Kasse.tsx).
+                   *
+                   * Messbericht vom 10.09.2026: Bei 844×390 (iPad hochkant,
+                   * das echte Tresengeraet in dieser Breite) braucht die
+                   * Bonzeile 316 px, der Bon-Bereich hat nur 248,3 px —
+                   * „Entfernen“ als Wortknopf (108 px) ragt 51,7 px heraus,
+                   * sichtbar bleibt nur „Ent…“, erreichbar nur durch ein
+                   * Seitwaerts-Wischen, das in einer sonst nur senkrecht
+                   * scrollenden Liste niemand erwartet.
+                   *
+                   * NUR EIN ZEICHEN, KEIN WORT: Der Name geht dabei NICHT
+                   * verloren — er steht weiter vollstaendig in aria-label,
+                   * und genau darueber findet ihn jeder Fall dieser Maske
+                   * (alle suchen ueber die Rolle mit Namen, nie ueber
+                   * sichtbaren Text). Die Breite ergibt sich wie dort von
+                   * selbst: Der Knopf-Baustein bringt px-4 mit, das ergibt
+                   * mit dem 20 px breiten Zeichen 52 px — von 108 auf rund
+                   * 52 px, das schliesst die 51,7 px fast vollstaendig.
+                   */}
                   <Knopf
                     aria-label={`${name}, entfernen`}
                     aria-disabled={gesperrt || undefined}
@@ -250,7 +272,21 @@ export function Bonbereich({
                     className="ml-auto min-h-touch-kasse touch-manipulation"
                     onClick={zeilenknopf(p.artikelId, onEntfernen)}
                   >
-                    Entfernen
+                    <svg
+                      aria-hidden="true"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
                   </Knopf>
                 </div>
               </li>

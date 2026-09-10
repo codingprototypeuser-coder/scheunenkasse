@@ -194,8 +194,24 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
       {/* `breit` (Etappe 5): die Kasse braucht eigene Scrollflaechen — kein
           Innenabstand, keine Breitenbegrenzung, und die min-h-0-Kette, damit
-          flex-1 die Hoehe wirklich begrenzt statt sie zu vererben. */}
-      <main className={breit ? 'flex min-h-0 flex-1 flex-col' : 'mx-auto w-full max-w-3xl flex-1 p-4'}>
+          flex-1 die Hoehe wirklich begrenzt statt sie zu vererben.
+
+          `overflow-y-auto` DAZU seit T2 (Messbericht vom 10.09.2026): Die
+          Kasse gab ihre eigenen drei min-h-0 auf (Kasse.tsx), damit
+          Suchzeile, Reiter und die Kassieren-Zeile nicht mehr unsichtbar auf
+          beinahe nichts zusammenschrumpfen. Was dadurch nicht mehr in die
+          Flaeche passt, MUSS trotzdem erreichbar bleiben, sonst waere nur der
+          Fehlerort getauscht — deshalb scrollt jetzt main selbst, als
+          Auffangnetz HINTER den eigenen Scrollflaechen der Kasse
+          (Kachelraster, Bonliste). min-h-0 bleibt an main: Erst dadurch
+          haelt main die von flex-1 zugewiesene Hoehe fest, statt sie an den
+          Inhalt zu vererben — ohne diese Zeile gaebe es nichts, das
+          ueberlaufen und also scrollen koennte. */}
+      <main
+        className={
+          breit ? 'flex min-h-0 flex-1 flex-col overflow-y-auto' : 'mx-auto w-full max-w-3xl flex-1 p-4'
+        }
+      >
         <Outlet />
       </main>
 
