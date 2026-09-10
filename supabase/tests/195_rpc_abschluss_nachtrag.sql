@@ -558,6 +558,33 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'korr_weg'), 'SK052',
   'ein unbekannter Abschluss ist SK052 — beim Korrigieren mit eigenem Satz, weil ein Admin ohnehin alles sieht');
 
+-- Ein Abschluss OHNE Kennung ist etwas anderes als ein unbekannter Abschluss:
+-- Der Client hat nichts geschickt. SK052 ("gibt es nicht") schickte einen Admin
+-- auf die Suche nach einem geloeschten Abschluss, waehrend die Seite in
+-- Wahrheit nichts gesendet hat. kassenabschluss_gegenzeichnen antwortet auf
+-- dieselbe Eingabe mit SK086; zwei Funktionen derselben Etappe duerfen fuer
+-- dieselbe Lage nicht zwei Saetze lehren.
+do $ohne_abschluss$
+declare v_code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.kassenabschluss_korrigieren(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000010',
+      null,
+      'soll_cent', 100, 'Ohne Kennung des Abschlusses.');
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('korr_ohne_abschluss', v_code);
+  reset role;
+end
+$ohne_abschluss$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'korr_ohne_abschluss'), 'SK086',
+  'ein Abschluss ohne Kennung ist SK086 und nicht SK052 — derselbe Satz wie beim Gegenzeichnen');
+
 -- Der direkte Schreibversuch auf die Korrekturtabelle (N-13).
 do $direkt2$
 declare v_code text;
