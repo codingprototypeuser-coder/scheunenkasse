@@ -172,6 +172,7 @@ declare
   code_position_sonder      text;
   code_uebersteuerung_fremd text;
   code_uebersteuerung_eigen text;
+  n_standardliste_geloescht integer;
 begin
   update public.nutzer_profil set rolle = 'verwalter' where id = v_anna_profil;
 
@@ -219,6 +220,15 @@ begin
     code_uebersteuerung_eigen := sqlstate;
   end;
 
+  -- Adversarial: NIE die Standardliste loeschen, auch nicht als Verwalter.
+  -- Ein `using`-gefilterter DELETE wirft dabei NICHT (anders als ein
+  -- misslungenes INSERT/UPDATE mit `with check`) — er trifft schlicht null
+  -- Zeilen (Muster aus kategorie_loeschen, 20260904010000_stammdaten_schreiben.sql:
+  -- "ein abgewiesenes update oder delete wirft NICHT, es trifft null Zeilen").
+  -- Deshalb wird hier die Trefferzahl gezaehlt, nicht ein sqlstate verglichen.
+  delete from public.preisliste where id = v_standardliste;
+  get diagnostics n_standardliste_geloescht = row_count;
+
   reset role;
   update public.nutzer_profil set rolle = 'benutzer' where id = v_anna_profil;
 
@@ -227,6 +237,7 @@ begin
   insert into sicht values ('verwalter', 'position_sonder', code_position_sonder);
   insert into sicht values ('verwalter', 'uebersteuerung_fremd', code_uebersteuerung_fremd);
   insert into sicht values ('verwalter', 'uebersteuerung_eigen', code_uebersteuerung_eigen);
+  insert into sicht values ('verwalter', 'standardliste_geloescht', n_standardliste_geloescht::text);
 end
 $verwalter$;
 
@@ -246,6 +257,10 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select code from sicht where wer = 'verwalter' and was = 'uebersteuerung_eigen'), 'kein Fehler',
   'mit dem eigenen Profil und einer aktiven Liste gelingt die Uebersteuerung');
+insert into tap (zeile) select is(
+  (select code from sicht where wer = 'verwalter' and was = 'standardliste_geloescht'), '0',
+  'auch ein Verwalter loescht die Standardliste NICHT — preisliste_loeschen trifft dabei null Zeilen, '
+  'statt zu werfen (F-40, SK020)');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;

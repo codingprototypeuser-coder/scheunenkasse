@@ -55,6 +55,33 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'bernd_aktuelle_preisliste'), 'SK001',
   'ein gesperrtes Profil bekommt SK001 direkt ueber sqlstate');
 
+-- Derselbe Guard, dieselbe Probe, fuer die zweite neue Funktion — ohne einen
+-- tatsaechlichen Aufruf bliebe ihr Rumpf (die CTEs sonder/standard, der
+-- full outer join, die Spaltenaufloesung) bis Etappe 4 ungeprueft: PL/pgSQL
+-- loest Spalten- gegen OUT-Parameter-Namen erst BEIM ERSTEN AUSFUEHREN auf,
+-- nicht beim `create function`.
+do $bernd_preise$
+declare code text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform * from public.aktuelle_verkaufspreise();
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bernd_aktuelle_verkaufspreise', code);
+end
+$bernd_preise$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bernd_aktuelle_verkaufspreise'), 'SK001',
+  'aktuelle_verkaufspreise weist ein gesperrtes Profil ebenso mit SK001 ab');
+
 do $bernd2$
 declare msg text;
 begin
@@ -96,6 +123,35 @@ $anna$;
 insert into tap (zeile) select is(
   (select ist_standard from sicht limit 1), true,
   'Anna sieht ausserhalb jedes Fensters die Standardliste als aktive Liste');
+
+-- Und der positive Fall fuer aktuelle_verkaufspreise(): laeuft die satzweise
+-- Aufloesung gegen die echten Daten in dev fehlerfrei durch. Die Zeilenzahl
+-- selbst ist keine feste Groesse (dev traegt echte Artikel seit Etappe 4) —
+-- geprueft wird, dass der Aufruf durchlaeuft, nicht wie viele Zeilen er liefert.
+create temporary table preise (artikel_id uuid, preis_cent integer);
+grant insert, select on preise to authenticated;
+
+do $anna_preise$
+declare code text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    insert into preise select * from public.aktuelle_verkaufspreise();
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('anna_aktuelle_verkaufspreise', code);
+end
+$anna_preise$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anna_aktuelle_verkaufspreise'), 'kein Fehler',
+  'Anna ruft aktuelle_verkaufspreise() fehlerfrei auf — die satzweise Aufloesung laeuft durch');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
