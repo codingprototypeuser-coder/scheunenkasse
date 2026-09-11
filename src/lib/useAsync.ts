@@ -37,15 +37,34 @@ const LAEDT = { phase: 'laedt', daten: null, fehler: null, laedtNach: false } as
  *
  * DIE REGEL UNTERSCHEIDET NICHT, WOHER DER DURCHLAUF KOMMT, und ist damit
  * breiter als R61: Sie behaelt die Daten auch bei einem Wechsel der
- * ABHAENGIGKEITEN, waehrend R61 nur vom Nachladen spricht. Folgenlos ist das
- * heute, und zwar nachgesehen und nicht angenommen — alle fuenf Aufrufer
- * uebergeben `[client]` (Bestand, Zaehlung, Artikel, Kategorien,
- * Lieferanten), und der Client wechselt waehrend einer Sitzung nicht; der Fall
- * tritt also gar nicht ein. Bekaeme useAsync einmal eine echte Abhaengigkeit —
- * etwa einen Auswertungszeitraum, den man umschaltet —, staende beim
- * Umschalten die Liste des ALTEN Zeitraums noch da, mit `laedtNach` daneben.
- * Ob das dann richtig ist, ist zu entscheiden und nicht stillschweigend von
- * hier zu erben.
+ * ABHAENGIGKEITEN, waehrend R61 nur vom Nachladen spricht. Lange war das
+ * folgenlos, weil jeder Aufrufer `[client]` uebergab und der Client waehrend
+ * einer Sitzung nicht wechselt — der Fall trat gar nicht ein. Dieser Absatz
+ * hat den Tag trotzdem vorhergesehen: "Bekaeme useAsync einmal eine echte
+ * Abhaengigkeit, staende beim Umschalten die Liste des ALTEN Zeitraums noch
+ * da, mit `laedtNach` daneben. Ob das dann richtig ist, ist zu entscheiden und
+ * nicht stillschweigend von hier zu erben."
+ *
+ * DER TAG IST GEKOMMEN (Etappe 9, F-24). `src/pages/Bestand.tsx` uebergibt fuer
+ * den Bestellvorschlag `[client, vorschlagGefragt]` — die erste echte
+ * Abhaengigkeit im Haus. Beim Umschalten bleibt die Phase dort also auf
+ * 'bereit' stehen und nur `laedtNach` wird wahr; 'laedt' tritt nach dem
+ * Umschalten nie mehr ein. Die Seite hat die Frage NICHT geerbt, sondern bei
+ * `leerSatzSteht` und am Wartezustand ausgeschrieben entschieden: Leersatz nur
+ * bei 'bereit' UND nicht `laedtNach`, und die Grenze zwischen Warten und
+ * Nachladesatz zieht nicht die Phase, sondern ob schon eine Tabelle dasteht.
+ * Wer hier eine zweite echte Abhaengigkeit anschliesst, entscheidet dasselbe
+ * fuer sich und schreibt es bei sich aus.
+ *
+ * DAS GEGENSTUECK IST RULING R186 (`src/pages/verwaltung/Bons.tsx:146-148`):
+ * Dort steht bewusst `[client]` statt `[client, leseweg]`, damit die bisherige
+ * Liste beim Umschalten unter `aria-busy` stehen bleibt, statt in den
+ * Ladezustand zu fallen. Beide Wege sind zulaessig; keiner ist die Vorgabe.
+ *
+ * Die Zahl der Aufrufstellen wird hier NICHT mehr gefuehrt. Sie stand einmal
+ * auf "fuenf", war schon vor dieser Zeile ueberholt, und eine Zahl, die in
+ * einem Kommentar veraltet, ist schlimmer als keine: Sie liest sich wie eine
+ * Zusicherung.
  *
  * Der ERSTE Ladevorgang bleibt 'laedt' — es gibt nichts zu behalten, und eine
  * leere Flaeche waere laut CLAUDE.md ein Fehler. Und ein GESCHEITERTES

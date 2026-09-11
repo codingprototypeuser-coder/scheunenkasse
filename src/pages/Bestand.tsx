@@ -196,11 +196,13 @@ export function Bestand({ client }: { client: Kassenclient }) {
    * sekundenlang. Das ist dieselbe Verwechslung von Warten mit "nichts da",
    * die der Fehlerkasten unten fuer die erste Quelle ausdruecklich verbietet.
    *
-   * Deshalb drei getrennte Lagen: gewartet wird bei 'laedt' ODER `laedtNach`,
-   * gemeldet wird bei 'fehler', und der Leersatz steht nur nach einem
-   * ANGEKOMMENEN Abruf ohne Zeile.
+   * Deshalb VIER getrennte Lagen statt einer Fallunterscheidung nach Phase:
+   * gewartet wird, solange noch keine Tabelle dasteht; angesagt wird, wenn
+   * eine dasteht und ersetzt wird (Ruling R85); gemeldet wird bei 'fehler';
+   * und der Leersatz steht nur nach einem ANGEKOMMENEN Abruf ohne Zeile. Die
+   * Grenze zwischen den ersten beiden zieht `vorschlagZeilen.length` und
+   * nicht die Phase — der Absatz am Wartezustand unten schreibt aus, warum.
    */
-  const vorschlagWartet = vorschlag.phase === 'laedt' || vorschlag.laedtNach
   const leerSatzSteht =
     filter === 'vorschlag'
       ? vorschlag.phase === 'bereit' && !vorschlag.laedtNach && vorschlagZeilen.length === 0
@@ -380,11 +382,42 @@ export function Bestand({ client }: { client: Kassenclient }) {
 
           {filter === 'vorschlag' && (
             <>
-              {/* Gewartet wird bei 'laedt' ODER `laedtNach` — siehe den Absatz
-                  an `vorschlagWartet`, warum beides und nicht die Phase
-                  allein. Der Satz statt eines blossen Kringels: Eine Flaeche
-                  ohne Text sagt nicht, worauf gewartet wird. */}
-              {vorschlagWartet && <Warten text="Der Bestellvorschlag wird geladen …" />}
+              {/* DIE ZWEI WARTELAGEN GETRENNT — und die Grenze zwischen ihnen
+                  ist NICHT die Phase, sondern ob schon eine Tabelle dasteht.
+
+                  Die Hausregel (Ruling R61/R85, ausgeschrieben unten am
+                  Nachladesatz des Bestands) handelt von etwas, das STEHT und
+                  ersetzt wird. Bei der ersten Quelle faellt das mit der Phase
+                  zusammen: 'laedt' heisst dort "nichts steht". Hier nicht —
+                  beim ersten Umschalten bleibt die Phase auf 'bereit' und nur
+                  `laedtNach` wird wahr (useAsync.ts:207, siehe der Absatz an
+                  `leerSatzSteht`). An die Phase gehaengt, laese der Verwalter
+                  bei seinem ALLERERSTEN Abruf "wird neu geladen" — ueber
+                  etwas, das nie geladen war. Deshalb `vorschlagZeilen.length`:
+                  Sie sagt genau, ob etwas dasteht.
+
+                  Lueckenlos und ohne Ueberschneidung: `laedtNach` ohne Zeile
+                  → <Warten> traegt die leere Flaeche; `laedtNach` mit Zeilen
+                  → der hoefliche Satz, waehrend die Tabelle unter aria-busy
+                  stehen bleibt; ohne `laedtNach` und ohne Zeile → der
+                  Leersatz. Der 'laedt'-Arm bleibt lebendig: Er ist der Weg
+                  nach "Erneut versuchen" aus einem Fehler heraus.
+
+                  Die Live-Region ist der Kern: Ohne sie hoert ein Verwalter,
+                  der "Neu laden" bei stehender Vorschlagstabelle drueckt, nur
+                  die Ansage zur BESTANDStabelle — zu einer Tabelle, die er
+                  gerade gar nicht ansieht. role="status" und nicht "alert"
+                  (Ruling R37/R40): Es ist ja nichts schiefgegangen. */}
+              {(vorschlag.phase === 'laedt' ||
+                (vorschlag.laedtNach && vorschlagZeilen.length === 0)) && (
+                <Warten text="Der Bestellvorschlag wird geladen …" />
+              )}
+
+              {vorschlag.laedtNach && vorschlagZeilen.length > 0 && (
+                <p role="status" className="text-text-schwach">
+                  Der Bestellvorschlag wird neu geladen …
+                </p>
+              )}
 
               {vorschlag.phase === 'fehler' && (
                 <Hinweis

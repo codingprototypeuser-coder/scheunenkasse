@@ -693,6 +693,10 @@ describe('Bestellvorschlag (F-24)', () => {
     fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
     await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalled())
     expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
+    // Derselbe Fall positiv UND negativ: Ohne diese Zeile bliebe er gruen,
+    // wenn der Wartezustand ersatzlos verschwaende — eine leere Flaeche ist
+    // nach CLAUDE.md derselbe Fehler wie ein falscher Satz.
+    expect(await screen.findByText(/Der Bestellvorschlag wird geladen/)).toBeDefined()
   })
 
   it('zeigt einen Ladefehler als Fehler und NICHT als "nichts nachzubestellen"', async () => {
@@ -710,6 +714,47 @@ describe('Bestellvorschlag (F-24)', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Bitte die Netzverbindung prüfen.')
     expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
+  })
+
+  it('zeigt den Leersatz nach einem leeren, ANGEKOMMENEN Abruf', async () => {
+    // Die Gegenprobe zu den beiden Faellen darueber: Sie messen nur die
+    // ABWESENHEIT des Satzes. Ohne diesen Fall bliebe ein LEERER_FILTER-
+    // Schluessel, der nie an den Bildschirm kommt, unbemerkt gruen — und der
+    // Tausch der Tabelle (`filter !== 'vorschlag'` vor der Bestandstabelle)
+    // ebenso. `queryByRole('table')` misst beides in einer Zeile.
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+
+    expect(await screen.findByText('Es ist nichts nachzubestellen.')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    // Und er darf NICHT aussehen wie "noch nichts angelegt" — dieselbe
+    // Unterscheidung, die die drei anderen Filter schon tragen.
+    expect(screen.queryByText(LEERZUSTAND)).toBeNull()
+  })
+
+  it('laesst die Fussnote zu F-35 unter dem Bestellvorschlag weg', async () => {
+    // ROTWEIN ist negativ, `passt` laesst unter 'vorschlag' aber JEDE Zeile
+    // durch — `gezeigt` sagt dort also nichts mehr darueber, was am Bildschirm
+    // steht. Ohne `filter !== 'vorschlag'` an `zeigtNegative` erklaerte die
+    // Fussnote eine Markierung unter einer Tabelle, die sie gar nicht traegt.
+    await baueMitBestand([KAFFEE, ROTWEIN], 'verwalter')
+    expect(screen.getByText(FUSSNOTE)).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+
+    expect(screen.queryByText(FUSSNOTE)).toBeNull()
+  })
+
+  it('frischt auf "Neu laden" BEIDE Quellen auf, nicht nur den Bestand', async () => {
+    // Ein frischer Bestand neben einem Vorschlag von vorhin waere eine Zahl,
+    // die jemand abschreibt und die nicht mehr stimmt.
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+
+    await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledTimes(2))
   })
 
   it('laesst den Bestand stehen, wenn nur die Sicht scheitert', async () => {
