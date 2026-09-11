@@ -37,7 +37,18 @@ export interface LieferungsFilter {
   artikelId?: string
 }
 
-/** Eine Zeile des Bestellvorschlags (F-24). */
+/**
+ * Eine Zeile des Bestellvorschlags (F-24), gespeist aus
+ * `v_bestellvorschlag`.
+ *
+ * Der Typgenerator deklariert alle neun Spalten der Sicht als nullbar, weil
+ * Postgres fuer eine Sicht grundsaetzlich kein `not null` meldet. Fachlich
+ * nullbar sind nur `groesse` und `bestellmengeGebinde` (Letzteres ist `null`,
+ * wenn die Stammdaten nicht taugen — das ist die Aussage, kein Fehler). Diese
+ * Verengung wird EINMAL hier festgeschrieben; Aufgabe 4 faltet beim
+ * Uebertragen von der generierten Zeile auf diesen Typ, und danach streut
+ * niemand mehr `?? 0` durch die Anzeige.
+ */
 export interface Bestellzeile {
   artikelId: string
   bezeichnung: string

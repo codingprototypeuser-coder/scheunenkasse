@@ -65,4 +65,19 @@ describe('positionenReducer', () => {
     const geleert = positionenReducer(LEERE_POSITIONEN, { art: 'leeren' })
     expect(geleert.positionen[0]?.zeilenId).not.toBe(alt)
   })
+
+  it('erhoeht den Zaehler bei jedem hinzufuegen — sonst faellt zwei Zeilen dieselbe Kennung zu', () => {
+    const zwei = positionenReducer(LEERE_POSITIONEN, { art: 'hinzufuegen' })
+    const drei = positionenReducer(zwei, { art: 'hinzufuegen' })
+    const kennungen = new Set(drei.positionen.map((p) => p.zeilenId))
+    expect(kennungen.size).toBe(3)
+  })
+
+  it('erhoeht den Zaehler auch bei leeren — sonst kollidiert die naechste hinzugefuegte Zeile mit einer schon benutzten Kennung', () => {
+    const zwei = positionenReducer(LEERE_POSITIONEN, { art: 'hinzufuegen' })
+    const geleert = positionenReducer(zwei, { art: 'leeren' })
+    const wiederHinzugefuegt = positionenReducer(geleert, { art: 'hinzufuegen' })
+    const kennungen = new Set(wiederHinzugefuegt.positionen.map((p) => p.zeilenId))
+    expect(kennungen.size).toBe(2)
+  })
 })
