@@ -575,9 +575,9 @@ declare
     ['preis_negativ', 'ok', 'ok', '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":-5}]'],
     ['doppelt',       'ok', 'ok', '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100},
                                     {"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":2,"preis_je_gebinde_cent":200}]'],
-    -- Die sechste der sechs SK042-Ursachen: die unzulaessige Artikelkennung.
-    -- kein_array bleibt an jsonb_typeof haengen und erreicht die
-    -- UUID-Musterpruefung nie; nur dieser Fall misst sie.
+    -- Der siebte der sieben FAELLE und der einzige, der die
+    -- UUID-Musterpruefung erreicht. kein_array bleibt an jsonb_typeof
+    -- haengen und erreicht sie nie; nur dieser Fall misst sie.
     ['artikelkennung','ok', 'ok', '[{"artikel_id":"nicht-uuid","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]']
   ];
   f text[];
@@ -1124,8 +1124,8 @@ grant insert, select on sicht to authenticated;
 insert into public.kategorie (id, bezeichnung)
 values ('11111111-1111-4111-8111-000000000911', 'zzz-test-E9V');
 
--- Fuenf Faelle, einer je Zusicherung. gebinde_groesse und die beiden
--- Bestandsgrenzen sind NICHT nullbar (Vorgaben 1 / 0 / 0).
+-- Mehrere Faelle, jeder mit mindestens einer Zusicherung. gebinde_groesse und
+-- die beiden Bestandsgrenzen sind NICHT nullbar (Vorgaben 1 / 0 / 0).
 insert into public.artikel
   (id, bezeichnung, kategorie_id, gebinde_groesse, mindestbestand, zielbestand)
 values
@@ -1307,7 +1307,8 @@ Erwartet: rot mit `relation "public.v_bestellvorschlag" does not exist`.
 -- KLEINER als mindestbestand; der Zaehler bleibt dann strikt positiv, weil
 -- menge < mindestbestand <= zielbestand gilt. Die zweite Bedingung
 -- zielbestand > 0 faengt den Artikel ab, bei dem beide 0 sind und der Bestand
--- negativ ist — er erschiene sonst als gepflegt mit der Bestellmenge 1.
+-- negativ ist — er erschiene sonst als gepflegt mit einer Bestellmenge, die
+-- allein aus dem negativen Bestand entsteht.
 --
 -- KEIN BESTELLWERT IN GELD. F-24 verlangt Mengen, und einkaufspreis_cent
 -- traegt fuer niemanden ein Leserecht (20260903010000_stammdaten.sql:198-221).

@@ -430,8 +430,10 @@ set constraints all deferred;
 
 -- B6: Die zentrale Regel von F-21 selbst — eine SPAETERE Lieferung schreibt
 -- den Preis tatsaechlich fort. Jede Zusicherung auf einkaufspreis_cent oben
--- traegt bislang die 42 aus dem ERSTEN Beleg; kein Fall hatte ein
--- Lieferdatum, das nicht aelter ist als ein schon gebuchter Beleg.
+-- traegt bislang die 42 aus dem ERSTEN Beleg: Jeder weitere Fall hatte
+-- entweder Preis 0 (Beleg ...911, die Gutschrift) oder ein Lieferdatum, das
+-- aelter ist als ein schon gebuchter Beleg (Beleg ...912, der Nachtrag) —
+-- keiner hatte ein Lieferdatum, das NICHT aelter ist.
 do $fortschreibung$
 begin
   set local role authenticated;
@@ -679,10 +681,12 @@ insert into tap (zeile) select is(
 -- der Beleg stehen bleibt.
 --
 -- DIESE ZWEI ANWEISUNGEN GEHOEREN ANS DATEIENDE UND NIRGENDWO SONST. Weiter
--- oben rechnet die Gutschrift-Zusicherung mit 48 + 1 x 24 = 72, und der
--- nachgetragene Lieferschein bucht ein zweites Mal auf denselben Artikel
--- ...901. Eine frueher gesetzte Gebindegroesse faerbt beide rot. Wer die
--- Datei umsortiert, laesst diesen Block hinten stehen.
+-- oben rechnet die Gutschrift-Zusicherung mit 48 + 1 x 24 = 72, buchen die
+-- beiden Fortschreibungsfaelle (B6) mit round(1200/24) = 50 und
+-- round(1440/24) = 60, und der nachgetragene Lieferschein bucht ein zweites
+-- Mal auf denselben Artikel ...901. Eine frueher gesetzte Gebindegroesse
+-- faerbt alle vier rot. Wer die Datei umsortiert, laesst diesen Block hinten
+-- stehen.
 -- ---------------------------------------------------------------------------
 update public.artikel set gebinde_groesse = 6
  where id = '22222222-2222-4222-8222-000000000901';

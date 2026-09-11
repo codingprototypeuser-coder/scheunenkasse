@@ -289,7 +289,7 @@ setzt, sagt „halte vierundzwanzig vorrätig", und der Zähler bleibt strikt
 positiv, weil `menge < mindestbestand <= zielbestand` gilt. Ungepflegt ist nur
 `zielbestand < mindestbestand`; die zweite Bedingung `zielbestand > 0` fängt den
 Artikel ab, bei dem beide 0 sind und der Bestand negativ ist — er erschiene sonst
-als gepflegt mit der Bestellmenge 1.
+als gepflegt mit einer Bestellmenge, die allein aus dem negativen Bestand entsteht.
 
 **Eine Sicht erbt keine Rechte**, deshalb ausdrücklich
 `grant select on public.v_bestellvorschlag to authenticated;` — dieselbe Zeile

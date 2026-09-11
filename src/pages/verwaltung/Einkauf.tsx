@@ -337,7 +337,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               Trefferliste des zu engen Filters, und `gefiltert` ist schon
               false — ohne diese Bedingung behauptete der Satz „Es ist noch
               kein Wareneingang gebucht“, waehrend gerade nachgeladen wird.
-              Die stehende Ansage weiter unten traegt das Fenster bereits. */}
+              Die stehende Ansage weiter oben traegt das Fenster bereits. */}
           {lieferungen.length === 0 && !gefiltert && !zustand.laedtNach && (
             <Hinweis
               titel="Noch nichts gebucht"

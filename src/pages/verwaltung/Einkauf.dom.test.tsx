@@ -179,6 +179,35 @@ describe('Einkauf', () => {
     await screen.findByRole('table')
   })
 
+  it('unterdrueckt auch "der Filter laesst nichts uebrig" waehrend ein zweiter "Filtern"-Klick nachlaedt', async () => {
+    // Der Geschwisterzweig des B2-Fixes: Anders als bei "Alle zeigen" bleibt
+    // `gefiltert` hier WAHR — ein zweiter Klick auf "Filtern" mit weiterhin zu
+    // enger Auswahl aendert nur laedtNach, nicht angewandt/gefiltert. Ohne den
+    // dritten Term (`!zustand.laedtNach`) an DIESEM Leerzustand bliebe der
+    // Satz "Der Filter laesst nichts uebrig" waehrend des ganzen Umlaufs
+    // stehen, gleichzeitig mit der Ansage "werden neu geladen" — zwei Saetze,
+    // die sich widersprechen.
+    await baueMitListe()
+    vi.mocked(ladeLieferungen).mockResolvedValue([])
+    fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
+    await screen.findByText(/kein Wareneingang im gewählten Zeitraum/i)
+
+    let aufloesen: (w: unknown) => void = () => {}
+    vi.mocked(ladeLieferungen).mockReturnValue(
+      new Promise((r) => {
+        aufloesen = r as (w: unknown) => void
+      }) as never,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
+
+    expect(screen.queryByText(/kein Wareneingang im gewählten Zeitraum/i)).toBeNull()
+    expect(screen.getByRole('status').textContent).toMatch(/neu geladen/i)
+
+    aufloesen([])
+    expect(await screen.findByText(/kein Wareneingang im gewählten Zeitraum/i)).toBeDefined()
+  })
+
   it('gibt die drei Filter aus F-23 weiter und beschriftet die Positionsspalte ehrlich', async () => {
     await baueMitListe()
 
