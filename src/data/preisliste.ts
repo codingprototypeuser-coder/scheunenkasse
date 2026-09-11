@@ -1,6 +1,7 @@
 import type { Kassenclient } from '../lib/supabase'
 import { AppError, zuAppError } from '../lib/errors'
 import type { AktivePreisliste } from '../kasse/typen'
+import type { Wiederholungsregel } from '../preisliste/typen'
 
 /**
  * Der Zugriff auf public.preisliste, public.preisliste_position und
@@ -52,13 +53,6 @@ export async function ladeAktivePreisliste(client: Kassenclient): Promise<Aktive
   if (zeile === undefined) throw new AppError(STANDARDLISTE_FEHLT_SATZ, { klasse: 'dauerhaft' })
 
   return { id: zeile.id, bezeichnung: zeile.bezeichnung, istStandard: zeile.ist_standard }
-}
-
-/** Eine Wiederholungsregel in Domaenenform (camelCase). */
-export interface Wiederholungsregel {
-  wochentage: number[]
-  start: string
-  dauerMinuten: number
 }
 
 /** Eine Sonderliste, wie die Pflegemaske sie zeigt. */
