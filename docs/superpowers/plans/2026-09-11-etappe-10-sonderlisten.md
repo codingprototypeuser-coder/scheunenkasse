@@ -442,6 +442,7 @@ EOF
 **Files:**
 - Create: `supabase/migrations/<ts>_sonderlisten_pflege.sql`
 - Test: `supabase/tests/221_sonderlisten_rechte.sql`, `supabase/tests/222_aktuelle_preisliste.sql`
+- Modify: `supabase/tests/020_preislisten.sql` — **discovered during execution, ratified in review** (SDD ledger): this migration's new write grants make five of that Etappe-3 file's negative assertions ("authenticated darf ... NICHT insert — kommt erst mit Etappe 10") factually false; left unchanged, `npm run test:db` goes red after `db:push` with no code regression. Retire exactly those five (their positive form now lives in `221_sonderlisten_rechte.sql`); keep the still-true append-only negatives (UPDATE/DELETE stay forbidden on `preisliste_position`/`preisliste_uebersteuerung`), only rewording them. Same shape as the Etappe-4 precedent in `010_stammdaten.sql` when `kategorie`/`lieferant` became writable.
 
 **Interfaces:**
 - Consumes: `private.aktive_preisliste(timestamptz)` (Task 1), `private.aktuelle_rolle()`, `private.aktuelles_profil_id()` (both existing, already granted to `authenticated`).
