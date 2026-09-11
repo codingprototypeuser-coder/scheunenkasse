@@ -1120,6 +1120,21 @@ export type Database = {
     }
     Functions: {
       abschluss_beteiligte: { Args: { p_abschluss_id: string }; Returns: Json }
+      aktuelle_preisliste: {
+        Args: never
+        Returns: {
+          bezeichnung: string
+          id: string
+          ist_standard: boolean
+        }[]
+      }
+      aktuelle_verkaufspreise: {
+        Args: never
+        Returns: {
+          artikel_id: string
+          preis_cent: number
+        }[]
+      }
       artikel_loeschen: { Args: { p_artikel_id: string }; Returns: Json }
       artikel_speichern: {
         Args: {
