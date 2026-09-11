@@ -96,7 +96,7 @@ async function baueMitListe() {
 describe('Einkauf', () => {
   it('zeigt die Lieferungen mit Lieferant, Datum, Positionen und Summe', async () => {
     await baueMitListe()
-    // Auf die TABELLE eingeschraenkt, wie Bestand.dom.test.tsx:148-156 es tut:
+    // Auf die TABELLE eingeschraenkt, wie Bestand.dom.test.tsx:161-169 es tut:
     // derselbe Name steht auch im <option> des Lieferantenfilters, und ein
     // blosses getByText faende zwei Elemente und wuerfe.
     const tabelle = within(screen.getByRole('table'))
@@ -224,7 +224,7 @@ describe('Einkauf', () => {
     // als 'dauerhaft' und ERSETZT seinen Satz durch den Ersatztext dieser
     // Klasse (src/lib/errors.ts:144-147). Der Satz des Datenmoduls kaeme dann
     // nie an der Seite an. Ein fertiger AppError geht seit Ruling R25
-    // unveraendert hindurch — dieselbe Form wie Bestand.dom.test.tsx:492.
+    // unveraendert hindurch — dieselbe Form wie Bestand.dom.test.tsx:504.
     vi.mocked(ladeLieferungen).mockRejectedValue(
       new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),
     )

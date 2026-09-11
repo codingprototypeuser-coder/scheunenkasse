@@ -81,7 +81,7 @@ function fuelleEineZeile() {
   fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
 
   // Das Preisfeld wird ausdruecklich VERLASSEN. <Geldfeld> parst erst beim
-  // Verlassen (Geldfeld.tsx:68-77, `function verlassen()`) und gibt erst dann
+  // Verlassen (`function verlassen()` in Geldfeld.tsx) und gibt erst dann
   // Cent nach oben; ohne blur bliebe der Preis null und der Knopf gesperrt.
   // fireEvent.click auf einen anderen Knopf verschiebt den Fokus NICHT und
   // loest es also nicht mit aus. Hausform: Abschlussdetail.dom.test.tsx:206-208.

@@ -156,14 +156,14 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
   // Zustand eines Bons kann sich auf jeder Seite geaendert haben, und eine
   // halb aktuelle Liste waere schlimmer als eine kurze.
   // `durchlaeufe` zaehlt BEENDETE Durchlaeufe, auch GESCHEITERTE
-  // (src/lib/useAsync.ts:99-112). Die angehaengten Seiten fallen deshalb auch
+  // (src/lib/useAsync.ts, Absatz zu `durchlaeufe`). Die angehaengten Seiten fallen deshalb auch
   // nach einem fehlgeschlagenen Nachladen weg — richtig so: Sie gehoeren zu
   // einem Stand, den niemand mehr bestaetigen kann.
   const durchlaeufe = zustand.durchlaeufe
   // DER STAND VON `durchlaeufe` FUER DIE FORTSETZUNG VON `haengeAn` (Befund W1).
   // Geschrieben beim Rendern, GELESEN allein im Mikrotask der Ankunft — nie
   // waehrend des Renderns. Das ist dieselbe Form und dieselbe Begruendung wie
-  // `ladenRef` in useAsync.ts:153-169: react(refs) warnt vor Referenzen, die
+  // `ladenRef` in src/lib/useAsync.ts (der Kommentar an dessen Zuweisung): react(refs) warnt vor Referenzen, die
   // beim Rendern GELESEN werden, weil die Anzeige dann einen alten Wert zeigen
   // koennte. Und es muss eine Referenz sein und nicht der Wert aus dem
   // Abschluss: Die Fortsetzung will den Stand von JETZT wissen, nicht den vom

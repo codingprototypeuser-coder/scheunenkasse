@@ -682,7 +682,7 @@ describe('Bestellvorschlag (F-24)', () => {
   })
 
   // Der Fall, der den Leersatz an laedtNach bindet: useAsync laesst die Phase
-  // beim Abhaengigkeitswechsel auf 'bereit' stehen (useAsync.ts:207), der
+  // beim Abhaengigkeitswechsel auf 'bereit' stehen (useAsync.ts:226), der
   // Startdurchlauf mit Promise.resolve([]) hat also schon aufgeloest. Hinge
   // der Leersatz allein an der Phase, laese der Verwalter waehrend des
   // GANZEN Abrufs "Es ist nichts nachzubestellen." — bei langsamer Verbindung
@@ -704,12 +704,12 @@ describe('Bestellvorschlag (F-24)', () => {
   })
 
   it('zeigt einen Ladefehler als Fehler und NICHT als "nichts nachzubestellen"', async () => {
-    // Ein AppError und KEIN nacktes Error: useAsync.ts:292 schickt jeden
+    // Ein AppError und KEIN nacktes Error: useAsync.ts:311 schickt jeden
     // Fehlschlag durch zuAppError, und das klassifiziert ein blankes Error als
     // 'dauerhaft' und ERSETZT die Meldung durch "Der Vorgang wurde vom Server
     // abgelehnt." — der eigene Satz kaeme nie an. Seit Ruling R25 reicht
     // zuAppError einen fertigen AppError unveraendert durch. Hausform:
-    // src/pages/Bestand.dom.test.tsx:492-497, `AppError` steht dort bei :10
+    // src/pages/Bestand.dom.test.tsx:501-509, `AppError` steht dort bei :11
     // schon im Import.
     vi.mocked(ladeBestellvorschlag).mockRejectedValue(
       new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }))

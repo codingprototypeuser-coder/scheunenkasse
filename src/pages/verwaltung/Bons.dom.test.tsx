@@ -603,7 +603,7 @@ describe('Bons — Suche', () => {
     fireEvent.change(suchfeld(), { target: { value: '47' } })
     fireEvent.click(knopf('Suchen'))
     // WARTEN, BIS DIE SUCHE UEBERHAUPT LOSGEGANGEN IST: useAsync ruft `laden()`
-    // erst in einem Mikrotask (`Promise.resolve().then(...)`, useAsync.ts:230).
+    // erst in einem Mikrotask (`Promise.resolve().then(...)` in src/lib/useAsync.ts).
     // Vor dieser Zeile ist `treffer` noch die leere Vorgabe, und ein Aufruf
     // darauf ginge ins Leere.
     await waitFor(() => expect(sucheBonNachNummer).toHaveBeenCalledTimes(1))

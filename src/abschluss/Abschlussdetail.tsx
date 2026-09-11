@@ -484,7 +484,8 @@ export function Abschlussdetail({
 
           {/* Die idempotente Antwort (N-04): angesagt, aber ohne den
               Screenreader zu unterbrechen — und ausdruecklich KEIN Fehler.
-              Dieselbe Hausform wie src/pages/Bestand.tsx:206. */}
+              Dieselbe Hausform wie die Nachlade-Ansage in
+              src/pages/Bestand.tsx (role="status", kein "alert"). */}
           {hinweis !== null && (
             <p role="status" className="text-text-schwach">
               {hinweis}

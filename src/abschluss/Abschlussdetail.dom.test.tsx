@@ -183,7 +183,7 @@ describe('Abschlussdetail', () => {
     // ZUM blur, GENAU: Es bildet den echten Weg nach — ein Mensch verlaesst
     // das Feld, bevor er speichert, und `verlassen()` schreibt den Text dabei
     // normalisiert zurueck. TRAGEND IST ES HIER NICHT: Geldfeld meldet den
-    // Text schon bei jedem `onChange` zurueck (Geldfeld.tsx:100), und geparst
+    // Text schon bei jedem `onChange` zurueck (Geldfeld.tsx:147), und geparst
     // wird er erst beim Absenden — der Cent-Wert stuende also auch ohne diese
     // Zeile. Nachgemessen, nicht vermutet; der urspruengliche Kommentar
     // behauptete das Gegenteil.

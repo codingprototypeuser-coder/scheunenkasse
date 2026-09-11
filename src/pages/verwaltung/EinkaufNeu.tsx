@@ -351,12 +351,14 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
      * aria-describedby an ihm.
      *
      * HIER HAENGT AUCH DER LEERE LIEFERANT (Befund der Durchsicht zu Aufgabe 4):
-     * `p_lieferant_id` ist der einzige blanke uuid-Parameter der RPC. Eine leere
-     * Zeichenkette aus einem <select> ohne Auswahl ergaebe ein englisches 22P02
-     * aus dem Cast von PostgREST, BEVOR der SK044-Guard laeuft. `lieferantId === ''`
-     * ist deshalb ein Sperrgrund (SATZ_LIEFERANT) und steckt damit in
-     * `gesperrt`; die leere Zeichenkette erreicht bucheWareneingang nie. Der
-     * Rest — unbekannt, deaktiviert — ist Sache von SK044 und antwortet deutsch.
+     * `p_lieferant_id` ist der einzige blanke uuid-Parameter, der aus einem
+     * Eingabefeld kommt; `p_wareneingang_id` stammt immer aus `neueKennung()`
+     * und nie aus einem Feld. Eine leere Zeichenkette aus einem <select> ohne
+     * Auswahl ergaebe ein englisches 22P02 aus dem Cast von PostgREST, BEVOR
+     * der SK044-Guard laeuft. `lieferantId === ''` ist deshalb ein Sperrgrund
+     * (SATZ_LIEFERANT) und steckt damit in `gesperrt`; die leere Zeichenkette
+     * erreicht bucheWareneingang nie. Der Rest — unbekannt, deaktiviert — ist
+     * Sache von SK044 und antwortet deutsch.
      */
     if (gesperrt || laeuft) return
 

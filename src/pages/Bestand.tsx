@@ -189,7 +189,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
    *
    * Dies ist das erste useAsync des Hauses mit einer ECHTEN Abhaengigkeit.
    * Wechselt sie, bleibt die Phase auf 'bereit' stehen und allein `laedtNach`
-   * wird wahr (useAsync.ts:207) — der Startdurchlauf mit dem leeren Ergebnis
+   * wird wahr (useAsync.ts:226) — der Startdurchlauf mit dem leeren Ergebnis
    * hat ja bereits aufgeloest, und 'laedt' tritt nach dem Umschalten nie mehr
    * ein. Haenge der Satz allein an der Phase, laese der Verwalter waehrend des
    * GANZEN Abrufs "Es ist nichts nachzubestellen.", bei langsamer Verbindung
@@ -390,7 +390,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   ersetzt wird. Bei der ersten Quelle faellt das mit der Phase
                   zusammen: 'laedt' heisst dort "nichts steht". Hier nicht —
                   beim ersten Umschalten bleibt die Phase auf 'bereit' und nur
-                  `laedtNach` wird wahr (useAsync.ts:207, siehe der Absatz an
+                  `laedtNach` wird wahr (useAsync.ts:226, siehe der Absatz an
                   `leerSatzSteht`). An die Phase gehaengt, laese der Verwalter
                   bei seinem ALLERERSTEN Abruf "wird neu geladen" — ueber
                   etwas, das nie geladen war. Deshalb `vorschlagZeilen.length`:

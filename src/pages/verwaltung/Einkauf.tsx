@@ -74,7 +74,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
    * umgeschaltet wird ueber `neuLaden()`.
    *
    * WAS useAsync WIRKLICH TUT — nachgerechnet, damit hier keine Begruendung
-   * steht, die es nicht gibt: useAsync.ts:207 behaelt die stehende Liste bei
+   * steht, die es nicht gibt: useAsync.ts:226 behaelt die stehende Liste bei
    * JEDEM Durchlauf, auch bei einem Wechsel der ABHAENGIGKEITEN. Die Phase
    * bleibt 'bereit', nur `laedtNach` wird wahr. Mit [client, angewandt] fiele
    * die Liste also NICHT in den Ladezustand; die beiden Formen sind am
@@ -84,10 +84,11 @@ export function Einkauf({ client }: { client: Kassenclient }) {
    *
    * WARUM TROTZDEM [client]:
    * 1. useAsync.ts:38-48 sagt ausdruecklich, dass diese Breite NICHT
-   *    stillschweigend zu erben ist — sie geht ueber Ruling R61 hinaus, und
-   *    der erste Aufrufer mit einer ECHTEN Abhaengigkeit soll entscheiden
-   *    statt uebernehmen. Diese Seite ist dieser erste Aufrufer; die
-   *    uebrigen fuenf uebergeben alle nur [client].
+   *    stillschweigend zu erben ist — sie geht ueber Ruling R61 hinaus.
+   *    src/pages/Bestand.tsx ist der erste Aufrufer mit einer ECHTEN
+   *    Abhaengigkeit und schreibt seine eigene Entscheidung dort aus; diese
+   *    Seite erbt sie nicht stillschweigend, sondern entscheidet fuer sich:
+   *    [client] bleibt richtig, weil hier eine HANDLUNG laedt (Punkt 2).
    * 2. So haengt der Durchlauf an einer HANDLUNG („Filtern“) und nicht an
    *    einer Zustandsaenderung. Es gibt genau eine Stelle, an der geladen
    *    wird, und damit genau eine, an der die Wache gegen den zweiten Klick
@@ -95,7 +96,6 @@ export function Einkauf({ client }: { client: Kassenclient }) {
    *    einen Durchlauf — `angewandt` muesste seine Identitaet dann hueten,
    *    und wer die beiden Zustaende spaeter zu einem zusammenzoege, feuerte
    *    mit jedem Tastendruck im Datumsfeld eine Abfrage.
-   * 3. Alle sechs Aufrufer von useAsync lesen sich dann gleich.
    *
    * DIE BEIDEN AUSWAHLFELDER LADEN IM SELBEN DURCHLAUF. Ein zweites useAsync
    * daneben haette einen eigenen Lade-, Fehler- und Nachladezustand, den die
@@ -135,7 +135,8 @@ export function Einkauf({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Die Wache gegen den zweiten Klick (Ruling R85, Vorbild Bestand.tsx:161).
+   * Die Wache gegen den zweiten Klick (Ruling R85, Vorbild `beiNeuLaden` in
+   * Bestand.tsx).
    * Sie ist der Gurt und nicht die Sperre — dass kein zweiter gleichzeitiger
    * Durchlauf hinausgeht, sichert useAsync selbst zu. Und sie steht HIER und
    * nicht als `disabled` am Knopf (Ruling R46): Sperrt der Browser den gerade
