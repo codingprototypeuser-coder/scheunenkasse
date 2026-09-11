@@ -2912,10 +2912,12 @@ npm run db:abgleich -- /tmp/abbild-dev.txt | tail -3
 ```
 
 Erwartet: rc=0, lint 0, `test:tools` 29/0, Vitest **1101 in 59** (1044 plus
-12 + 16 + 7 + 10 + 12 aus den Aufgaben 3 bis 7, vier neue Dateien), pgTAP **1113**
-(1052 plus 46 aus `210` und 15 aus `211`), „Keine Abweichung". Alle Zahlen sind
-am Plan nachgezählt; wer beim Bauen eine Zusicherung ergänzt, zieht sie hier
-nach, statt sie zu verschweigen. **Rollen vorher zurücknehmen** — Anna muss
+12 + 16 + 7 + 10 + 12 aus den Aufgaben 3 bis 7, vier neue Dateien), pgTAP
+**1124** (1052 plus 55 aus `210` und 17 aus `211` — die Schlussdurchsicht
+schliesst B4/B5/B6/K4 in einem eigenen pgTAP-Commit nach Task 8 und hebt die
+Zahl von 1113 auf 1124), „Keine Abweichung". Alle Zahlen sind am Plan
+nachgezählt; wer beim Bauen eine Zusicherung ergänzt, zieht sie hier nach,
+statt sie zu verschweigen. **Rollen vorher zurücknehmen** — Anna muss
 `benutzer` sein, sonst drückt der Lauf auf rund 34 rote Zusicherungen und lässt
 weitere gar nicht erst laufen (gemessen 09.09.2026 bei einer Messlatte von
 818).

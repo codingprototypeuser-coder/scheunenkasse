@@ -44,7 +44,12 @@ values
    '11111111-1111-4111-8111-000000000911', 24, 50, 100),
   -- genau AUF dem Mindestbestand: faellt aus der Sicht, die Bedingung ist <
   ('22222222-2222-4222-8222-000000000917', 'zzz-test-V-Genau',
-   '11111111-1111-4111-8111-000000000911', 24, 20, 100);
+   '11111111-1111-4111-8111-000000000911', 24, 20, 100),
+  -- mindestbestand UND zielbestand beide 0, Bestand NEGATIV (B5): ohne die
+  -- zweite Bedingung `zielbestand > 0` erschiene der Artikel als gepflegt mit
+  -- einer Bestellmenge, die allein aus dem negativen Bestand entsteht.
+  ('22222222-2222-4222-8222-000000000918', 'zzz-test-V-BeideNull',
+   '11111111-1111-4111-8111-000000000911', 24, 0, 0);
 
 update public.artikel set aktiv = false
  where id = '22222222-2222-4222-8222-000000000916';
@@ -76,7 +81,10 @@ select a.id, m.menge, 'korrektur', '55555555-5555-4555-8555-000000000911',
                ('22222222-2222-4222-8222-000000000914'::uuid, 10),
                ('22222222-2222-4222-8222-000000000915'::uuid, 25),
                ('22222222-2222-4222-8222-000000000916'::uuid,  5),
-               ('22222222-2222-4222-8222-000000000917'::uuid, 20)) as m(id, menge)
+               ('22222222-2222-4222-8222-000000000917'::uuid, 20),
+               -- Negativ und ohne weiteren Wareneingang: der Fall, den B5
+               -- misst.
+               ('22222222-2222-4222-8222-000000000918'::uuid, -5)) as m(id, menge)
   join public.artikel a on a.id = m.id;
 
 -- ---------------------------------------------------------------------------
@@ -148,6 +156,16 @@ insert into tap (zeile) select is(
   (select count(*) from public.v_bestellvorschlag v
     where v.artikel_id = '22222222-2222-4222-8222-000000000917'), 0::bigint,
   'ein Artikel GENAU auf dem Mindestbestand fehlt — die Bedingung ist <, nicht <=');
+
+insert into tap (zeile) select is(
+  (select v.stammdaten_gepflegt from public.v_bestellvorschlag v
+    where v.artikel_id = '22222222-2222-4222-8222-000000000918'), false,
+  'mindestbestand UND zielbestand beide 0 gilt NICHT als gepflegt (B5) — sonst erschiene eine erfundene Bestellmenge aus dem negativen Bestand allein');
+
+insert into tap (zeile) select is(
+  (select v.bestellmenge_gebinde from public.v_bestellvorschlag v
+    where v.artikel_id = '22222222-2222-4222-8222-000000000918'), null,
+  'und die Bestellmenge bleibt leer, obwohl der Bestand negativ ist');
 
 -- Jeder Angemeldete darf lesen; die Sicht zeigt keine Preise.
 select set_config('request.jwt.claims',

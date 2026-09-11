@@ -204,6 +204,23 @@ insert into tap (zeile) select is(
     where wareneingang_id = '99999999-9999-4999-8999-000000000910'), 2::bigint,
   'zwei Positionszeilen stehen');
 
+-- K4: Am Belegkopf faengt bislang nur summe_cent eine Zusicherung.
+-- lieferant_id ist die Spalte, nach der die Lieferungsliste (F-23) filtert;
+-- nutzer_id ist die einzige Auskunft darueber, wer gebucht hat, und geht mit
+-- derselben Quelle in jede bestand_bewegung. Vertauscht bliebe der Lauf sonst
+-- gruen.
+insert into tap (zeile) select is(
+  (select w.lieferant_id from public.wareneingang w
+    where w.id = '99999999-9999-4999-8999-000000000910'),
+  '33333333-3333-4333-8333-000000000901'::uuid,
+  'lieferant_id steht am Beleg');
+
+insert into tap (zeile) select is(
+  (select w.nutzer_id from public.wareneingang w
+    where w.id = '99999999-9999-4999-8999-000000000910'),
+  private.aktuelles_profil_id(),
+  'nutzer_id nennt, wer gebucht hat');
+
 insert into tap (zeile) select is(
   (select wp.gebinde_groesse from public.wareneingang_position wp
     where wp.wareneingang_id = '99999999-9999-4999-8999-000000000910'
@@ -294,6 +311,12 @@ $andere$;
 insert into tap (zeile) select is(
   (select (wert ->> 'summe_cent')::integer from ergebnis where schluessel = 'andere'),
   5600, 'dieselbe Kennung mit anderer Nutzlast antwortet mit den Werten des ERSTEN Belegs');
+
+-- B4: Die Wiederholung zaehlt die Positionen des GESPEICHERTEN Belegs (2), nicht
+-- die der neuen Nutzlast (1) — nur dieser Fall unterscheidet die beiden Quellen.
+insert into tap (zeile) select is(
+  (select (wert ->> 'positionen')::integer from ergebnis where schluessel = 'andere'), 2,
+  'die Wiederholung zaehlt die Positionen des GESPEICHERTEN Belegs, nicht die der neuen Nutzlast');
 
 -- Dritter Fall, und nur er misst den schnellen Weg: Der Lieferant wird nach
 -- dem Buchen deaktiviert. Ohne den schnellen Weg (Entwurf Schritt 6) liefe der
@@ -403,6 +426,70 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select lives_ok(
   'set constraints all immediate',
   'auch der nachgetragene Beleg besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
+-- B6: Die zentrale Regel von F-21 selbst — eine SPAETERE Lieferung schreibt
+-- den Preis tatsaechlich fort. Jede Zusicherung auf einkaufspreis_cent oben
+-- traegt bislang die 42 aus dem ERSTEN Beleg; kein Fall hatte ein
+-- Lieferdatum, das nicht aelter ist als ein schon gebuchter Beleg.
+do $fortschreibung$
+begin
+  set local role authenticated;
+  insert into ergebnis values ('fortschreibung', public.wareneingang_buchen(
+    '99999999-9999-4999-8999-000000000913'::uuid,
+    '33333333-3333-4333-8333-000000000901'::uuid,
+    (now() at time zone 'Europe/Berlin')::date,
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":1200}]'::jsonb));
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('fortschreibung', sqlstate || ' ' || sqlerrm);
+end;
+$fortschreibung$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'fortschreibung'), null,
+  'eine spaetere Lieferung wird gebucht');
+
+insert into tap (zeile) select is(
+  (select a.einkaufspreis_cent from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000901'), 50,
+  'eine spaetere Lieferung schreibt den Preis fort (F-21)');
+
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'auch der fortschreibende Beleg besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
+-- Ein zweiter Lieferschein DESSELBEN Tages schreibt ebenfalls fort — gesperrt
+-- ist nur das echte Zurueckgehen in der Zeit, nicht der Gleichstand.
+do $fortschreibung_zwei$
+begin
+  set local role authenticated;
+  insert into ergebnis values ('fortschreibung_zwei', public.wareneingang_buchen(
+    '99999999-9999-4999-8999-000000000914'::uuid,
+    '33333333-3333-4333-8333-000000000901'::uuid,
+    (now() at time zone 'Europe/Berlin')::date,
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":1440}]'::jsonb));
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('fortschreibung_zwei', sqlstate || ' ' || sqlerrm);
+end;
+$fortschreibung_zwei$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'fortschreibung_zwei'), null,
+  'ein zweiter Lieferschein desselben Tages wird ebenfalls gebucht');
+
+insert into tap (zeile) select is(
+  (select a.einkaufspreis_cent from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000901'), 60,
+  'auch ein zweiter Lieferschein DESSELBEN Tages schreibt fort — gesperrt ist nur das Zurueckgehen');
+
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'auch dieser Beleg besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
 set constraints all deferred;
 
 -- ---------------------------------------------------------------------------
