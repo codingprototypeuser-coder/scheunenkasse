@@ -170,27 +170,20 @@ Die Reihenfolge der Anweisungen ist nicht frei, sondern folgt der Präzedenz aus
    Mehrzeilen-Insert scheidet aus: die Reihenfolge, in der Zeilentrigger feuern,
    ist dort Konvention und keine Zusage. Je Position, in dieser Folge:
 
-   - **Eine Anweisung für Existenz, Aktivität, Schnappschuss und Sperre:**
+   - **Existenz, Aktivität, Schnappschuss und Sperre in einer Anweisung:**
 
      ```
-     update public.artikel a
-        set einkaufspreis_cent = round(v_preis_je_gebinde::numeric / a.gebinde_groesse)
+     select a.gebinde_groesse into v_gebinde_groesse
+       from public.artikel a
       where a.id = v_artikel_id and a.aktiv
-     returning a.gebinde_groesse into v_gebinde_groesse;
+        for no key update;
      if not found then raise … SK043; end if;
      ```
 
-     Das ist die Fortschreibung aus F-21 und zugleich die Existenzprüfung. Der
-     Alternativweg wäre `perform … for key share` mit anschliessendem `update`
-     — zwei Anweisungen, zwei Sperrstufen auf derselben Zeile und die Ordnung
-     Artikel → Bestand → Artikel. Eine Anweisung ist die klarere Fassung
-     derselben Sache, und `for no key update` lässt jeden gleichzeitigen
-     Verkauf durch, weil `kassieren` auf `artikel` gar keine Sperre nimmt. Die
-     Sperrfolge des Hauses — Artikelzeile zuerst, Bestandszeile danach — bleibt
-     damit gewahrt. `gebinde_groesse` im `set`-Ausdruck ist der **alte** Wert
-     der Zeile, wie `returning` ihn zurückgibt; `artikel` steht nicht auf der
-     Unveränderlichkeitsliste, und `artikel_geaendert_am` schreibt
-     `geaendert_am` von selbst fort.
+     `for no key update` ist die Sperrstufe, die das anschliessende `update`
+     ohnehin nähme; sie lässt jeden gleichzeitigen Verkauf durch, weil
+     `kassieren` auf `artikel` gar keine Sperre nimmt. Die Sperrfolge des
+     Hauses — Artikelzeile zuerst, Bestandszeile danach — bleibt gewahrt.
    - `insert into public.wareneingang_position (…, gebinde_groesse, …)` mit
      `v_gebinde_groesse` als **Schnappschuss** (F-21).
    - `insert into public.bestand_bewegung (artikel_id, menge, typ,
@@ -199,6 +192,40 @@ Die Reihenfolge der Anweisungen ist nicht frei, sondern folgt der Präzedenz aus
      RPC nie an — `public.artikel_bestand` schreibt ausschliesslich der Trigger
      `private.fuehre_artikel_bestand_fort()`, und genau dieser Trigger nimmt die
      Zeilensperre.
+   - **Die Fortschreibung aus F-21, und sie ist an zwei Bedingungen geknüpft**
+     — deshalb steht sie als eigene Anweisung und nicht im `set` der Sperre:
+
+     ```
+     v_preis_je_einheit := round(v_preis_je_gebinde::numeric / v_gebinde_groesse);
+     if v_preis_je_einheit > 0 and not exists (
+          select 1 from public.wareneingang w
+            join public.wareneingang_position wp on wp.wareneingang_id = w.id
+           where wp.artikel_id = v_artikel_id and w.lieferdatum > p_lieferdatum)
+     then
+       update public.artikel set einkaufspreis_cent = v_preis_je_einheit
+        where id = v_artikel_id;
+     end if;
+     ```
+
+     **Erste Bedingung, `> 0`:** Eine Gutschrift- oder Naturalrabattzeile über
+     0,00 € schriebe sonst `einkaufspreis_cent = 0`, und genau das verbietet der
+     Spaltenkommentar wörtlich: „NULL bedeutet unbekannt, nicht null — eine 0
+     ergäbe im Rohertrag einen Gewinn in Höhe des vollen Umsatzes (F-62)"
+     (`20260903010000_stammdaten.sql:148-151`). Der Schaden wäre **unheilbar**:
+     `kassieren` friert den Wert als `einstandspreis_cent` in `bon_position`
+     ein, und diese Tabelle steht auf der Unveränderlichkeitsliste. Jeder Bon
+     bis zur nächsten bezahlten Lieferung meldete dauerhaft 100 % Rohertrag.
+     Derselbe Weg in die 0 führt über `round(11::numeric / 24)` — ein billiges
+     Gebinde mit vielen Einheiten. In beiden Fällen bleibt der zuletzt bekannte
+     Preis stehen; `null` wäre falsch, weil es einen bekannten Preis mit
+     „unbekannt" überschriebe.
+
+     **Zweite Bedingung, keine neuere Lieferung:** F-21 sagt, der
+     fortgeschriebene Preis gelte „ab jetzt". Wird ein älterer Lieferschein
+     nachgetragen, darf er den Preis nicht rückwärts überschreiben — sonst
+     fröre `kassieren` ab sofort den alten Wert in jeden neuen Bon ein. Die
+     Prüfung steht bewusst hier und nicht in der `where`-Klausel der Sperre:
+     dort bekäme eine ältere Lieferung fälschlich SK043 „Artikel unbekannt".
 10. **Rückgabe**, ein einziges `jsonb_build_object` mit vier Schlüsseln:
    `'wareneingang_id'` (uuid), `'bereits_gebucht'` (boolean), `'summe_cent'`
    (integer) und `'positionen'` — die **Anzahl** gebuchter Positionen als
@@ -242,8 +269,8 @@ Text, weil die Formatierung von Geld in die Oberfläche gehört.
 create view public.v_bestellvorschlag with (security_invoker = true) as
   select a.id as artikel_id, …, ab.menge as bestand,
          a.mindestbestand, a.zielbestand, a.gebinde_groesse,
-         (a.zielbestand > a.mindestbestand) as stammdaten_gepflegt,
-         case when a.zielbestand > a.mindestbestand
+         (a.zielbestand >= a.mindestbestand and a.zielbestand > 0) as stammdaten_gepflegt,
+         case when a.zielbestand >= a.mindestbestand and a.zielbestand > 0
               then ceil((a.zielbestand - ab.menge)::numeric / a.gebinde_groesse)::integer
          end as bestellmenge_gebinde
     from public.artikel a
@@ -256,7 +283,13 @@ ihres Eigentümers und umginge RLS still. Sie liest ausschliesslich Spalten, die
 `authenticated` ohnehin lesen darf; `einkaufspreis_cent` kommt nicht vor, und
 ein Bestellwert wird bewusst nicht ausgewiesen (F-24 verlangt Mengen).
 `bestellmenge_gebinde` ist `null`, wenn die Stammdaten nicht taugen — die
-Oberfläche zeigt dort den Hinweis statt einer Zahl.
+Oberfläche zeigt dort den Hinweis statt einer Zahl. **`zielbestand =
+mindestbestand` gilt als gepflegt** und bekommt eine Zahl: Wer beides auf 24
+setzt, sagt „halte vierundzwanzig vorrätig", und der Zähler bleibt strikt
+positiv, weil `menge < mindestbestand <= zielbestand` gilt. Ungepflegt ist nur
+`zielbestand < mindestbestand`; die zweite Bedingung `zielbestand > 0` fängt den
+Artikel ab, bei dem beide 0 sind und der Bestand negativ ist — er erschiene sonst
+als gepflegt mit der Bestellmenge 1.
 
 **Eine Sicht erbt keine Rechte**, deshalb ausdrücklich
 `grant select on public.v_bestellvorschlag to authenticated;` — dieselbe Zeile
@@ -306,6 +339,13 @@ nötigen Bauteile zugleich zeigt. Der Client wird übergeben, nie importiert.
   Auswertungszeiträume, und ein vom Nutzer eingegebener Kalendertag ist keiner.
 - **`ladeBestellvorschlag(client)`** liest die Sicht.
 
+**Leere Datumsfelder werden zu `null` normalisiert**, im Datenmodul, für
+`p_lieferdatum` wie für beide Zeitraumgrenzen (eine leere Grenze wird
+weggelassen, nicht leer übergeben). Ein `<input type="date">` liefert bei leerem
+Feld die leere Zeichenkette, und PostgREST castet das Argument gegen den
+deklarierten Parametertyp, **bevor** der Funktionsrumpf läuft — heraus käme ein
+englisches 22007 statt der zugesagten SK045-Ablehnung.
+
 Die Liste zeigt den Namen der buchenden Person **nicht**: eine Einbettung
 `nutzer_profil(anzeigename)` liefert für fremde Zeilen still `null` statt eines
 Fehlers, der ehrliche Weg wäre eine eigene RPC, und F-23 verlangt den Namen
@@ -314,7 +354,26 @@ nicht.
 Postgres-Codes werden pro Aufrufstelle übersetzt, nie global; `zuAppError(error,
 status)` bekommt den Status immer mit, weil er der Träger der Klassifikation ist.
 
+**Ein bewusst offener Konflikt:** `wareneingang_buchen` wird der zweite
+Schreiber auf `artikel.einkaufspreis_cent`; `public.artikel_speichern` schreibt
+die Spalte heute schon (`20260905010000_rpc_artikel_speichern_pflichtmodus.sql:163`).
+Öffnet jemand das Artikelformular vor einer Lieferung und speichert danach,
+überschreibt sein veraltetes Formularfeld die frische Fortschreibung. Es bleibt
+bei „wer zuletzt schreibt, gewinnt" — am 11.09.2026 so entschieden, weil
+Entscheidung 2 den Heilweg über `artikel_speichern` ausdrücklich braucht. Der
+Konflikt steht hier, damit die nächste Hand ihn kennt und nicht für einen Fehler
+hält.
+
 ### Seiten
+
+Beide neuen Adressen kommen in den vorhandenen Block
+`<Route element={<RequireRolle mindestens="verwalter" />}>` in `src/App.tsx:79-88`,
+wie artikel, kategorien, lieferanten, zaehlung und bons. Keine neue Komponente,
+keine zweite Rollenprüfung — und keine Ausnahme: Ohne die Wache erschiene einem
+Benutzer die vollständige Erfassungsmaske mit still leerem Lieferantenfeld, und
+er erführe erst beim Buchen aus SK002, dass er es nicht darf. Die Datenbank hielte
+zwar, aber das Abnahmekriterium der Etappe verlangt beides — die ausgeblendete
+Maske **und** den abgewiesenen Direktzugriff (`src/auth/RequireRolle.tsx:10-12`).
 
 **`/verwaltung/einkauf`** — die gefilterte Lieferungsliste, gebaut nach
 `Bons.tsx`: Der Filterzustand steht **neben** `useAsync` und nicht in dessen
@@ -327,27 +386,71 @@ Tabelle schreibt ihre ARIA-Rollen aus, wie jede Liste des Hauses, und trägt
 
 **`/verwaltung/einkauf/neu`** — die Erfassung, formal nach `Zaehlung.tsx`:
 
-- Die Vorgangskennung entsteht aus `neueKennung()` beim **Öffnen** der Maske und
-  bleibt danach unverändert. Die Zählmaske erneuert sie nach einem Fehler mit
-  geänderter Eingabe, weil `bestand_korrigieren` eine Differenz bucht; der
-  Wareneingang bucht absolut wie die Kasse, und dort bleibt sie.
-- Keine Vorprüfung der Positionen im Client. Leere Liste, unzulässige Menge,
-  doppelter oder unbekannter Artikel prüft die RPC und antwortet mit deutschem
-  Satz; eine zweite Prüfung wäre eine zweite Umsetzung derselben Regel.
+- **Die Vorgangskennung entsteht beim Öffnen und wird nach jedem
+  abgeschlossenen Vorgang erneuert.** Sie bleibt über Fehler und geänderte
+  Eingaben hinweg stehen — der Wareneingang bucht absolut, eine Erneuerung nach
+  einem Fehler könnte doppelt buchen. Nach einer Antwort der RPC, gleich ob
+  `bereits_gebucht` true oder false ist, zieht die Maske eine neue Kennung und
+  leert die Positionsliste, wörtlich wie `kennungswechsel()` in
+  `src/pages/Kasse.tsx:352`.
+
+  Das ist die vollständige Kassenregel, und die zweite Hälfte ist die wichtige:
+  `src/kasse/bonReducer.ts:15-17` behält die Kennung über Wiederholungen
+  **desselben** Bons und zieht bei `neuerBon` und `verwerfen` eine neue. Ohne
+  die Erneuerung geschähe Folgendes: Eine Verwalterin bucht Lieferschein 1,
+  bleibt auf der Seite, erfasst Lieferschein 2 und bucht — der schnelle
+  Idempotenzweg fände die Kopfzeile, kehrte mit `bereits_gebucht = true` und den
+  Werten des **ersten** Belegs zurück, ohne die neue Nutzlast anzusehen. Kein
+  Beleg, keine Bestandsbewegung, kein Fehler; sichtbar erst bei der Inventur.
+- **`bereits_gebucht = true` bekommt einen eigenen Satz**, der die
+  zurückgegebene Positionsanzahl und Summe nennt — nicht dieselbe Erfolgsmeldung
+  wie das Erstbuchen. Sonst quittiert die Maske eine nachträglich ergänzte
+  Position als gebucht, die nie gebucht wurde: Der Commit gelang, die Verbindung
+  riss danach, die Verwalterin hielt den Beleg für ungebucht, trug eine sechste
+  Position nach und sendete erneut. Der Satz muss ihr sagen, was wirklich in der
+  Datenbank steht.
+- Keine Vorprüfung der **Fachregeln** im Client. Unzulässige Menge, doppelter
+  oder unbekannter Artikel prüft die RPC und antwortet mit deutschem Satz; eine
+  zweite Prüfung wäre eine zweite Umsetzung derselben Regel.
+- **Vollständigkeit ist keine Fachregel, sondern Zuordnung.** SK042 ist ein
+  Sammelcode für sechs Ursachen und kann bei vierzig Positionen keine Zeile
+  benennen. Deshalb trägt die Maske Sperrgrund-Sätze für „Position ohne Artikel"
+  und „Position ohne Anzahl" sowie für die leere Liste; die unvollständige
+  Position bekommt `aria-invalid` und zeigt über `aria-describedby` auf den Satz,
+  wie `Zaehlung.tsx` es je Feld tut.
 - Der Sperrgrund steht als eigener Absatz mit `role="status"` und hängt über
   `aria-describedby` am Knopf — nicht als `disabled`, das im selben Zug den
   Fokus verlöre.
 - Beträge kommen über `<Geldfeld>` herein und über `<Betrag cent={} />` heraus.
-- Das Auswahlfeld für den Lieferanten zeigt **alle** Einträge, auch inaktive,
-  mit Rücklage der zuletzt geladenen Auswahl — sonst hat das Feld nach einem
-  Ladefehler null Optionen.
+- **Beide Auswahlfelder zeigen nur `aktiv`-Zeilen**, plus die bereits gewählte
+  Zeile, falls sie inzwischen deaktiviert wurde. Alles andere böte Werte an, die
+  die eigene RPC anschliessend mit SK043 oder SK044 abweist. Die zuletzt
+  geladene Liste wird zurückgelegt, sonst hat das Feld nach einem Ladefehler
+  null Optionen. Die Artikelquelle ist `ladeArtikel` aus `src/data/artikel.ts`,
+  die Lieferantenquelle `ladeLieferanten` aus `src/data/lieferant.ts`; beide
+  laufen in einem `Promise.all` im selben `useAsync`-Durchlauf beim Öffnen der
+  Maske, weil die Maske ohne beide nicht bedienbar ist.
+- **Zwei Leerzustände statt eines leeren Auswahlfelds:** „Es ist kein aktiver
+  Artikel angelegt" und „Es ist kein aktiver Lieferant angelegt", je mit Verweis
+  auf `/verwaltung/artikel` bzw. `/verwaltung/lieferanten`. Ein ausfüllbares
+  Formular mit leerer Auswahl ist eine leere Fläche mit Rahmen.
 
 **`Bestand.tsx`** bekommt den vierten Filter „Bestellvorschlag" neben
 `alle / knapp / negativ`, mit eigener Bestellmengen-Spalte, eigenem Leersatz und
-`aria-pressed` wie die drei vorhandenen. Er ist der einzige Filter, der eine
-zweite Quelle liest; sichtbar ist er nur für Verwalter und Admin, hergeleitet
-über `hatMindestensRolle` — Bequemlichkeit, keine Sicherheitsgrenze, denn die
-Mengen sind für jeden Angemeldeten ohnehin lesbar.
+`aria-pressed` wie die drei vorhandenen. Sichtbar ist er nur für Verwalter und
+Admin, hergeleitet über `hatMindestensRolle` — Bequemlichkeit, keine
+Sicherheitsgrenze, denn die Mengen sind für jeden Angemeldeten ohnehin lesbar.
+
+Er ist der einzige Filter, der eine **zweite Quelle** liest, und das kostet drei
+Dinge. Die Sicht bekommt ein **eigenes `useAsync`** neben dem vorhandenen
+(Vorbild `Abschluss.tsx:167-170`), nicht ein gemeinsames `Promise.all` — sonst
+lüde jede Tresenkraft die Sicht mit, und ein Fehler der Sicht nähme die ganze
+Bestandsseite mit. Es wird **erst beim ersten Umschalten** auf den Filter
+angestossen. Der Filter trägt deshalb einen **eigenen Lade- und Fehlerzustand**;
+`beiNeuLaden` stösst beide Quellen an. Und der Leersatz „Nichts nachzubestellen"
+erscheint **nur nach einem erfolgreichen Abruf** — sonst sähe eine Störung
+genau so aus wie ein voller Bestand, was `Bestand.tsx:219-225` für die erste
+Quelle ausdrücklich verbietet.
 
 ## Teil 3 — Tests, zuerst geschrieben
 
@@ -356,11 +459,23 @@ Mengen sind für jeden Angemeldeten ohnehin lesbar.
 `210_rpc_wareneingang_buchen.sql` und `211_v_bestellvorschlag.sql`, nach dem
 Zehnerschritt je RPC mit Unternummer, wie 191 bis 196 es vormachen.
 
-Beide brauchen die Leer-Präambel **je Triggername** für `wareneingang` und
-`wareneingang_position`. `disable trigger user` scheidet aus: An `wareneingang`
-hängen neben dem Unveränderlichkeitstrigger **zwei aufgeschobene
-Bedingungstrigger**, und die Datei prüfte danach gegen eine schwächere Datenbank
-als die echte.
+**Keine der beiden Dateien bekommt eine Leer-Präambel** — und das ist eine
+Korrektur am ersten Entwurf, der sie noch verlangte. Sie wäre in dieser Nacht
+zum zweiten Mal dieselbe Falle gewesen: `delete from public.wareneingang`
+scheitert, sobald in dev **ein einziger** Wareneingang gebucht ist, denn
+`bestand_bewegung.wareneingang_id` und `wareneingang_position.wareneingang_id`
+hängen beide auf `on delete restrict`. Die Transaktion der ganzen Datei bräche
+ab, und alle Zusicherungen verschwänden auf einmal — genau das, was am
+10.09.2026 in `100_rpc_kassieren.sql` passiert ist.
+
+Gebraucht wird sie auch nicht: Jede Zusicherung hier ist über literale Kennungen
+eingegrenzt, und die Testartikel entstehen in der Transaktion, ihre
+`artikel_bestand`-Zeile startet also über den Trigger aus `bestand.sql:213-215`
+bei 0. Was der Entwurf dafür braucht, ist die andere Regel aus
+`supabase/tests/README.md`: **alle Lieferdaten relativ zu `now()`**
+(`v_heute`, `v_heute - interval '1 day'`), nie als Literal — die RPC zieht ihr
+Plausibilitätsfenster gegen `now()`, und ein `'2026-09-01'` liefe im September
+2027 in SK045 und färbte jeden Erfolgsfall rot.
 
 Jeder RPC-Aufruf steht im `DO`-Block mit `exception`-Zweig, auch die
 Erfolgsfälle. Ein nackter Aufruf risse die Transaktion der ganzen Datei mit
@@ -377,16 +492,39 @@ Gemessen wird:
   SK001. Bernd wird dafür in dieser Datei auf `verwalter` **und** inaktiv
   gesetzt; jede pgTAP-Datei ist ihre eigene Transaktion, die Beförderung aus 150
   ist mit deren `rollback` verschwunden.
-- Jeder Auftragsfehler einzeln: fehlende Kennung, kein Array, leer, Obergrenze,
-  unzulässige Anzahl, unzulässiger Preis, doppelter Artikel — je mit dem
-  erwarteten Code.
-- Idempotenz am echten zweiten Aufruf: **genau ein** Beleg, **genau eine**
-  Bestandsbewegung, `bereits_gebucht = true`, und die Antwort trägt die
-  gespeicherten Werte.
+
+- Idempotenz in **drei** Fällen. Erstens der echte zweite Aufruf mit gleicher
+  Nutzlast: genau ein Beleg, genau eine Bestandsbewegung, `bereits_gebucht =
+  true`, gespeicherte Werte. Zweitens derselbe Aufruf mit **anderer** Nutzlast —
+  die Antwort trägt die Werte des ersten Belegs, nicht die der zweiten Nutzlast.
+  Drittens, und das ist der einzige Fall, der den schnellen Weg aus Schritt 6
+  überhaupt misst: erster Aufruf erfolgreich, dann
+  `update public.lieferant set aktiv = false`, dann zweiter Aufruf mit derselben
+  Belegkennung → weiterhin `bereits_gebucht = true`. Ohne Schritt 6 käme hier
+  SK044. Der Lieferant ist der einzige Prüfstein, der das leistet: Ein
+  deaktivierter Artikel würde in Schritt 9 ohnehin abgefangen und bewiese
+  nichts.
+- **SK040 und SK041 müssen feuern.** Sie hängen an aufgeschobenen
+  Bedingungstriggern und fallen erst beim Commit, den es in der Testtransaktion
+  nicht gibt — `throws_ok` sieht sie nie. Nach jedem Erfolgs-DO-Block steht
+  deshalb die Hausform aus `040_einkauf.sql:118-121`:
+  `lives_ok('set constraints all immediate')` und unmittelbar danach wieder
+  `set constraints all deferred`. Das `immediate` gilt für den Rest der
+  Transaktion; bliebe es stehen, liefe der Kopf-Insert des nächsten
+  Erfolgsfalls sofort in SK040.
+- **Jeder der sechs Fehlercodes einzeln**, je im DO-Block mit `exception`-Zweig:
+  SK042 in seinen sechs Ursachen, SK043 für den deaktivierten und den unbekannten
+  Artikel, SK044 für den deaktivierten Lieferanten, SK045 für ein Datum von
+  morgen und eines von vor über einem Jahr, SK046 für eine Summe über
+  100 000 000. Ein Code in der Tabelle ohne Zusicherung ist eine Behauptung.
 - Die Bestandsfortschreibung über `artikel_bestand.menge` — der Zähler ist die
   Zusicherung, nicht die Bewegung.
 - Die Rundung an einem Fall **mit Rest** (24 Flaschen zu 1000 Cent → 42) und
-  einem ohne.
+  einem ohne — und an einem, der ohne `::numeric` anders ausginge
+  (`round(2.5)` ist 3 als `numeric`, aber 2 als `double precision`).
+- Die beiden Sperren der Fortschreibung: Eine Position über 0,00 € lässt
+  `einkaufspreis_cent` unverändert, und ein nachgetragener älterer Lieferschein
+  ebenfalls.
 - Der Schnappschuss: Gebindegrösse am Beleg bleibt stehen, wenn der Artikel
   später eine andere bekommt.
 - Verneinend, und das ist die tragende Zusicherung: `authenticated` hat auf
@@ -408,6 +546,9 @@ denn die Bedingung ist `<`), und `security_invoker` über `reloptions`.
   Filters über ein leeres `eqAufrufe` misst. Ein `select('*')` fällt so sofort
   auf, ein vertauschter Argumentname ebenso.
 - `src/einkauf/positionenReducer.test.ts`.
+- In `EinkaufNeu.dom.test.tsx` ausdrücklich: **zweimal buchen ergibt zwei
+  verschiedene `p_wareneingang_id`** — die Zusicherung, die den Kennungsfehler
+  gefangen hätte.
 - `src/pages/verwaltung/Einkauf.dom.test.tsx` und
   `EinkaufNeu.dom.test.tsx`. Der Rahmen (MemoryRouter, SitzungKontext) wird nur
   gebaut, wo die Seite ihn wirklich braucht; ein Rahmen zu viel ist eine
@@ -430,8 +571,15 @@ include-Muster passt, läuft ohne jede Meldung nie.
 2. **Abschnitt 4.3** bekommt einen Satz dazu, dass ein Wareneingang nach dem
    Buchen unveränderlich ist und eine Fehlbuchung über Bestandskorrektur und
    Artikelpflege geheilt wird, nicht über einen Gegenbeleg.
-3. **Abschnitt 7.2** bekommt die sechs neuen Fehlercodes SK042 bis SK047.
-4. **F-21** bekommt die Rundungsregel: kaufmännisch, auf ganze Cent je Einheit.
+3. **Abschnitt 4.3** bekommt ausserdem den Satz, dass ein Wareneingang nur auf
+   **aktive** Artikel und **aktive** Lieferanten gebucht wird — die Oberfläche
+   bietet nichts anderes an, und die RPC weist es ab.
+4. **Abschnitt 7.2** bekommt die sechs neuen Fehlercodes SK042 bis SK047.
+5. **F-21** bekommt zwei Regeln: die Rundung (kaufmännisch, auf ganze Cent je
+   Einheit) und die beiden Sperren der Fortschreibung — eine Position über
+   0,00 € und ein nachgetragener älterer Lieferschein lassen
+   `einkaufspreis_cent` unverändert. „Gilt ab jetzt" heisst nicht „gilt
+   rückwärts", und 0 heisst am Artikel nicht „unbekannt".
 
 ## Was nicht gebaut wird
 
