@@ -79,7 +79,8 @@ Diese gelten für **jede** Aufgabe, ohne dass sie dort wiederholt werden.
 - **Rollenfalle in dev:** Anna ist `benutzer`/aktiv, Bernd `benutzer`/**inaktiv**,
   `coding.prototype.user@gmail.com` ist `admin`/aktiv. Rollen werden
   **ausschliesslich in der pgTAP-Testtransaktion** verändert. Anna dauerhaft
-  anzuheben drückt den Lauf auf 778 mit 34 roten.
+  anzuheben drückt den Lauf auf rund 34 rote Zusicherungen und lässt weitere
+  gar nicht erst laufen (gemessen 09.09.2026 bei einer Messlatte von 818).
 - **Token je Bash-Aufruf:**
   `export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"` — die
   Existenz prüfen, **nie** den Wert ausgeben.
@@ -97,14 +98,18 @@ Diese gelten für **jede** Aufgabe, ohne dass sie dort wiederholt werden.
 | `src/einkauf/positionenReducer.test.ts` | Vitest dazu |
 | `src/data/wareneingang.ts` | Schreibweg, Lieferungsliste, Bestellvorschlag |
 | `src/data/wareneingang.test.ts` | Vitest dazu |
+| `src/lib/database.types.ts` | `npm run types` schreibt sie neu (Aufgabe 4) |
 | `src/pages/verwaltung/Einkauf.tsx` | Lieferungsliste mit drei Filtern (F-23) |
 | `src/pages/verwaltung/Einkauf.dom.test.tsx` | Vitest dazu |
 | `src/pages/verwaltung/EinkaufNeu.tsx` | Erfassungsmaske (F-20, F-21) |
 | `src/pages/verwaltung/EinkaufNeu.dom.test.tsx` | Vitest dazu |
 | `src/pages/Bestand.tsx` | vierter Filter „Bestellvorschlag" (F-24) |
+| `src/pages/Bestand.dom.test.tsx` | Vitest dazu, angehängt (Aufgabe 7) |
 | `src/App.tsx` | zwei Routen im vorhandenen `RequireRolle`-Block |
 | `src/components/Shell.tsx` | ein Navigationspunkt |
 | `spezifikation_scheunenkasse.md` | fünf Nachzüge |
+| `docs/runbook.md` | nur, falls etwas mitzunehmen bleibt (Aufgabe 8) |
+| `docs/superpowers/specs/2026-09-11-etappe-9-einkauf-design.md` | der Absatz „Gemessen am …" (Aufgabe 8) |
 | `CLAUDE.md` | `einkauf/` in der Schichtungsregel |
 
 **Abweichung vom Entwurf, bewusst:** Der Entwurf nennt „eine Datei" für Teil 1.
@@ -513,6 +518,15 @@ insert into tap (zeile) select is(
     where ab.artikel_id = '22222222-2222-4222-8222-000000000901'), 72,
   'der Bestand steigt trotzdem: 48 + 1 x 24');
 
+-- Die Klammer steht nach JEDEM Erfolgs-DO-Block, nicht nur nach dem ersten.
+-- Sonst liefe Beleg ...911 mit offenen Triggerereignissen bis zum rollback und
+-- wuerde nie gegen SK040/SK041 geprueft — ausgerechnet die Nutzlast mit einer
+-- Position ueber 0 Cent, bei der eine Summenpruefung gegen 0 unangenehm wird.
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'auch der Gutschriftbeleg besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
 -- Nachgetragener AELTERER Lieferschein: der Preis bleibt der der juengeren
 -- Lieferung. F-21 sagt "gilt ab jetzt", nicht "gilt rueckwaerts".
 do $alt$
@@ -539,6 +553,13 @@ insert into tap (zeile) select is(
     where a.id = '22222222-2222-4222-8222-000000000901'), 42,
   'aber er schreibt den Preis NICHT rueckwaerts (F-21: gilt ab jetzt)');
 
+-- Und ein drittes Mal, nach dem letzten gebuchten Beleg. Beleg ...912 traegt
+-- eine EINZELposition; auch sie wird damit gegen SK040/SK041 gehalten.
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'auch der nachgetragene Beleg besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
 -- ---------------------------------------------------------------------------
 -- Die Fehlerfaelle, jeder einzeln. Ein Code in der Tabelle ohne Zusicherung
 -- ist eine Behauptung.
@@ -553,7 +574,11 @@ declare
     ['anzahl_null',   'ok', 'ok', '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":0,"preis_je_gebinde_cent":100}]'],
     ['preis_negativ', 'ok', 'ok', '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":-5}]'],
     ['doppelt',       'ok', 'ok', '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100},
-                                    {"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":2,"preis_je_gebinde_cent":200}]']
+                                    {"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":2,"preis_je_gebinde_cent":200}]'],
+    -- Die sechste der sechs SK042-Ursachen: die unzulaessige Artikelkennung.
+    -- kein_array bleibt an jsonb_typeof haengen und erreicht die
+    -- UUID-Musterpruefung nie; nur dieser Fall misst sie.
+    ['artikelkennung','ok', 'ok', '[{"artikel_id":"nicht-uuid","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]']
   ];
   f text[];
   code text;
@@ -601,6 +626,10 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select code from befund where schluessel = 'doppelt'), 'SK042',
   'derselbe Artikel zweimal ergibt SK042 und kein 23505 aus dem eindeutigen Index');
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'artikelkennung'), 'SK042',
+  'eine unzulaessige Artikelkennung ergibt SK042 und kein englisches 22P02');
 
 do $rest$
 declare code text;
@@ -712,6 +741,26 @@ insert into tap (zeile) select is(
                  '99999999-9999-4999-8999-000000000935')), 0::bigint,
   'kein gescheiterter Aufruf hinterlaesst einen halben Beleg');
 
+-- ---------------------------------------------------------------------------
+-- Der Schnappschuss, als Schnappschuss gemessen. Hausform: 040_einkauf.sql
+-- :123-133 aendert erst die Gebindegroesse am Artikel und prueft dann, dass
+-- der Beleg stehen bleibt.
+--
+-- DIESE ZWEI ANWEISUNGEN GEHOEREN ANS DATEIENDE UND NIRGENDWO SONST. Weiter
+-- oben rechnet die Gutschrift-Zusicherung mit 48 + 1 x 24 = 72, und der
+-- nachgetragene Lieferschein bucht ein zweites Mal auf denselben Artikel
+-- ...901. Eine frueher gesetzte Gebindegroesse faerbt beide rot. Wer die
+-- Datei umsortiert, laesst diesen Block hinten stehen.
+-- ---------------------------------------------------------------------------
+update public.artikel set gebinde_groesse = 6
+ where id = '22222222-2222-4222-8222-000000000901';
+
+insert into tap (zeile) select is(
+  (select wp.gebinde_groesse from public.wareneingang_position wp
+    where wp.wareneingang_id = '99999999-9999-4999-8999-000000000910'
+      and wp.artikel_id = '22222222-2222-4222-8222-000000000901'), 24,
+  'und er bleibt stehen, wenn der Artikel spaeter eine andere Gebindegroesse bekommt (F-21)');
+
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 rollback;
@@ -726,7 +775,7 @@ npm run test:db 2>&1 | grep -A3 '210_rpc_wareneingang'
 
 Erwartet: rot mit
 `function public.wareneingang_buchen(uuid, uuid, date, jsonb) does not exist`.
-Die übrigen 25 Dateien bleiben grün — steht dort etwas anderes, ist das ein
+Die übrigen 26 Dateien bleiben grün — steht dort etwas anderes, ist das ein
 Befund.
 
 - [ ] **Schritt 4: Die Migration schreiben**
@@ -1007,7 +1056,7 @@ npm run db:push
 npm run test:db 2>&1 | tail -2
 ```
 
-Erwartet: **1094** Zusicherungen, alle grün — 1052 plus die **42**, die die
+Erwartet: **1098** Zusicherungen, alle grün — 1052 plus die **46**, die die
 Datei oben trägt (nachgezählt am Plan; `no_plan()` und `finish()` zählen nicht
 mit). Weicht die Zahl ab, die Datei `210` einzeln lesen — **nicht** die
 Zusicherung anpassen, bis sie passt.
@@ -1105,8 +1154,22 @@ update public.artikel set aktiv = false
 
 -- Bestand setzen. artikel_bestand entsteht ueber den Trigger bei 0 und wird
 -- ausschliesslich aus bestand_bewegung fortgeschrieben — also buchen wir.
-insert into public.bestand_bewegung (artikel_id, menge, typ, kommentar, nutzer_id)
-select a.id, m.menge, 'korrektur', 'zzz-test-E9V',
+--
+-- JEDE KORREKTUR BRAUCHT IHREN BELEG. bestand_bewegung_beleg_passt_zum_typ
+-- verlangt fuer 'korrektur' ausdruecklich bestandskorrektur_id is not null
+-- (20260904020000_bestandskorrektur.sql:83-84); ein blosser kommentar ergaebe
+-- 23514 auf oberster Ebene und risse die Transaktion der ganzen Datei mit —
+-- keine einzige TAP-Zeile kaeme heraus. Hausform: 150_rpc_bestand_korrigieren
+-- .sql:108-121, erst der Kopfsatz, dann die Bewegungen.
+insert into public.bestandskorrektur (id, nutzer_id, kommentar)
+values ('55555555-5555-4555-8555-000000000911',
+        (select np.id from public.nutzer_profil np
+           join auth.users u on u.id = np.auth_user_id
+          where u.email = 'anna.tresen@example.org'),
+        'zzz-test-Startbestaende fuer den Bestellvorschlag');
+
+insert into public.bestand_bewegung (artikel_id, menge, typ, bestandskorrektur_id, nutzer_id)
+select a.id, m.menge, 'korrektur', '55555555-5555-4555-8555-000000000911',
        (select np.id from public.nutzer_profil np
           join auth.users u on u.id = np.auth_user_id
          where u.email = 'anna.tresen@example.org')
@@ -1286,7 +1349,7 @@ npm run db:abbild > /tmp/abbild-dev.txt && wc -l < /tmp/abbild-dev.txt
 npm run db:abgleich -- /tmp/abbild-dev.txt | tail -3
 ```
 
-Erwartet: **1109** Zusicherungen, alle grün — 1094 plus die **15** dieser Datei
+Erwartet: **1113** Zusicherungen, alle grün — 1098 plus die **15** dieser Datei
 —, und „Keine Abweichung".
 
 - [ ] **Schritt 5: Commit**
@@ -1335,6 +1398,18 @@ export interface Lieferung {
   /** Kalendertag als '2026-09-11'. Ein date, kein Zeitstempel. */
   lieferdatum: string
   summeCent: number
+  /**
+   * Die Zahl der Positionen des Belegs — ABER unter gesetztem Artikelfilter
+   * nur die Positionen MIT DIESEM ARTIKEL. Dieselbe Einbettung filtert und
+   * zaehlt: `!inner` macht aus ihr einen Join, und `.eq()` auf
+   * `wareneingang_position.artikel_id` schliesst die uebrigen Positionszeilen
+   * mit aus (siehe src/data/artikel.ts:203-221). Ein Lieferschein mit fuenf
+   * Positionen steht dann mit "1" neben seiner VOLLEN Summe. Die Spalte sagt
+   * das deshalb hin: unter Artikelfilter heisst ihr Kopf "Positionen mit
+   * diesem Artikel", damit niemand Positionszahl und Belegsumme miteinander
+   * verrechnet. Getrennt gezaehlt wird bewusst nicht — zwei Aliasse auf
+   * dieselbe Beziehung sind im Haus ohne Vorbild und riskieren PGRST201.
+   */
   positionen: number
 }
 
@@ -1610,6 +1685,9 @@ interface Protokoll {
   eqAufrufe: [string, unknown][]
   gteAufrufe: [string, unknown][]
   lteAufrufe: [string, unknown][]
+  // Die Ordnung wird MITGESCHRIEBEN. Der Zweitschluessel ist genau die Sorte
+  // Zeile, die beim naechsten Umbau kommentarlos wegfaellt.
+  orderAufrufe: [string, unknown][]
   rpcName?: string
   rpcArgs?: Record<string, unknown>
 }
@@ -1617,13 +1695,15 @@ interface Protokoll {
 // as unknown as Kassenclient ist die einzige Zusicherung: ein strukturell
 // passender Ersatztyp triebe TypeScript in TS2589.
 function fakeClient(antwort: { data: unknown; error: unknown; status?: number }) {
-  const protokoll: Protokoll = { eqAufrufe: [], gteAufrufe: [], lteAufrufe: [] }
+  const protokoll: Protokoll = {
+    eqAufrufe: [], gteAufrufe: [], lteAufrufe: [], orderAufrufe: [],
+  }
   const kette = {
     select(spalten: string) { protokoll.selectSpalten = spalten; return kette },
     eq(spalte: string, wert: unknown) { protokoll.eqAufrufe.push([spalte, wert]); return kette },
     gte(spalte: string, wert: unknown) { protokoll.gteAufrufe.push([spalte, wert]); return kette },
     lte(spalte: string, wert: unknown) { protokoll.lteAufrufe.push([spalte, wert]); return kette },
-    order() { return kette },
+    order(spalte: string, opts: unknown) { protokoll.orderAufrufe.push([spalte, opts]); return kette },
     then(aufloesen: (a: unknown) => void) { aufloesen(antwort) },
   }
   const client = {
@@ -1754,6 +1834,15 @@ describe('ladeLieferungen', () => {
     expect(zeile?.lieferantName).toBe('Unbekannter Lieferant')
   })
 
+  it('ordnet ZWEISTUFIG — ohne Zweitschluessel keine totale Ordnung', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null })
+    await ladeLieferungen(client, {})
+    expect(protokoll.orderAufrufe).toEqual([
+      ['lieferdatum', { ascending: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
   it('eine leere Antwort ist ein gueltiger Zustand, kein Fehler', async () => {
     const { client } = fakeClient({ data: [], error: null })
     await expect(ladeLieferungen(client, {})).resolves.toEqual([])
@@ -1824,6 +1913,42 @@ const LIEFERUNG_SPALTEN =
 const VORSCHLAG_SPALTEN =
   'artikel_id,bezeichnung,groesse,bestand,mindestbestand,zielbestand,' +
   'gebinde_groesse,stammdaten_gepflegt,bestellmenge_gebinde'
+
+/**
+ * Die beiden Rohzeilen von Hand, wie in src/data/kassenabschluss.ts:220-224 —
+ * aus zwei unabhaengigen Gruenden:
+ *
+ *   1. Keine der beiden Spaltenketten ist ein Literal. LIEFERUNG_SPALTEN wird
+ *      unten per .replace() zur Laufzeit umgebaut, VORSCHLAG_SPALTEN per + aus
+ *      zwei Stuecken. Aus einem select(string) leitet supabase-js keinen
+ *      Zeilentyp mit diesen Feldern ab — das gaebe TS2339.
+ *   2. Spalten einer SICHT sind im Generator durchweg `| null`
+ *      (src/lib/database.types.ts:1014-1032 zeigt es fuer die beiden
+ *      vorhandenen Sichten), die Zieltypen dagegen nicht — das gaebe TS2322.
+ *
+ * `as unknown as` ist dafuer die Hauspraezedenz: bargeld, artikel, bestand,
+ * kasse, bon und kassenabschluss machen es genauso.
+ */
+interface LieferungRohzeile {
+  id: string
+  lieferant_id: string
+  lieferdatum: string
+  summe_cent: number
+  lieferant: { name: string } | null
+  wareneingang_position: { id: string }[] | null
+}
+
+interface VorschlagRohzeile {
+  artikel_id: string
+  bezeichnung: string
+  groesse: string | null
+  bestand: number
+  mindestbestand: number
+  zielbestand: number
+  gebinde_groesse: number
+  stammdaten_gepflegt: boolean
+  bestellmenge_gebinde: number | null
+}
 
 /** Leere Zeichenkette heisst "nicht angegeben", nicht "leerer Tag". */
 function datumOderNull(wert: string | undefined): string | null {
@@ -1915,7 +2040,7 @@ export async function ladeLieferungen(
 
   if (error !== null && error !== undefined) throw zuAppError(error, status)
 
-  return (data ?? []).map((z) => ({
+  return ((data ?? []) as unknown as LieferungRohzeile[]).map((z) => ({
     id: z.id,
     lieferantId: z.lieferant_id,
     // Ein fehlender Name ist kein Absturz und keine leere Zelle: der
@@ -1936,7 +2061,7 @@ export async function ladeBestellvorschlag(client: Kassenclient): Promise<Bestel
 
   if (error !== null && error !== undefined) throw zuAppError(error, status)
 
-  return (data ?? []).map((z) => ({
+  return ((data ?? []) as unknown as VorschlagRohzeile[]).map((z) => ({
     artikelId: z.artikel_id,
     bezeichnung: z.bezeichnung,
     groesse: z.groesse,
@@ -1961,7 +2086,7 @@ npx vitest run src/data/wareneingang.test.ts
 npm run typecheck; echo "rc=$?"
 ```
 
-Erwartet: 12 Tests grün, rc=0. `npm run types` schreibt
+Erwartet: 14 Tests grün, rc=0. `npm run types` schreibt
 `src/lib/database.types.ts` neu — die Datei muss danach
 `wareneingang_buchen` und `v_bestellvorschlag` kennen; steht dort nichts, ist
 die Migration nicht eingespielt.
@@ -1995,12 +2120,15 @@ Seite ihn braucht: `MemoryRouter` ja (der Leerzustand rendert einen `<Link>`),
 `SitzungKontext` nein (die Seite liest die Sitzung nicht).
 
 ```tsx
-import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+// fireEvent und NICHT userEvent: @testing-library/user-event ist in diesem
+// Projekt nicht installiert; ein Import davon liesse die ganze Datei nicht
+// aufloesen. Das Haus haelt es in jeder Maskendatei so
+// (Abschlussdetail.dom.test.tsx:40, Lieferanten.dom.test.tsx:519).
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../../lib/supabase'
-import Einkauf from './Einkauf'
+import { Einkauf } from './Einkauf'
 
 vi.mock('../../data/wareneingang')
 vi.mock('../../data/lieferant')
@@ -2037,7 +2165,10 @@ async function baueMitListe() {
 describe('Einkauf', () => {
   it('zeigt die Lieferungen mit Lieferant, Datum, Positionen und Summe', async () => {
     await baueMitListe()
-    expect(screen.getByText('Getränke Müller')).toBeInTheDocument()
+    // Auf die TABELLE eingeschraenkt, wie Bestand.dom.test.tsx:148-156 es tut:
+    // derselbe Name steht auch im <option> des Lieferantenfilters, und ein
+    // blosses getByText faende zwei Elemente und wuerfe.
+    expect(within(screen.getByRole('table')).getByText('Getränke Müller')).toBeInTheDocument()
     expect(screen.getByText('24,00 €')).toBeInTheDocument()
   })
 
@@ -2057,20 +2188,20 @@ describe('Einkauf', () => {
   it('zeigt einen ANDEREN Leerzustand, wenn der Filter nichts uebriglaesst', async () => {
     await baueMitListe()
     vi.mocked(ladeLieferungen).mockResolvedValue([])
-    await userEvent.type(screen.getByLabelText(/von/i), '2026-01-01')
-    await userEvent.click(screen.getByRole('button', { name: /filtern/i }))
+    fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
     expect(await screen.findByText(/kein Wareneingang im gewählten Zeitraum/i)).toBeInTheDocument()
   })
 
   it('gibt die drei Filter aus F-23 an die Datenschicht weiter', async () => {
     await baueMitListe()
-    await userEvent.type(screen.getByLabelText(/von/i), '2026-09-01')
-    await userEvent.type(screen.getByLabelText(/bis/i), '2026-09-30')
-    await userEvent.selectOptions(screen.getByLabelText(/lieferant/i), 'l1')
-    await userEvent.click(screen.getByRole('button', { name: /filtern/i }))
+    fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-09-01' } })
+    fireEvent.change(screen.getByLabelText(/bis/i), { target: { value: '2026-09-30' } })
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
     await waitFor(() => {
       expect(ladeLieferungen).toHaveBeenLastCalledWith(CLIENT, {
-        vonDatum: '2026-09-01', bisDatum: '2026-09-30', lieferantId: 'l1', artikelId: '',
+        vonDatum: '2026-09-01', bisDatum: '2026-09-30', lieferantId: 'l1',
       })
     })
   })
@@ -2080,9 +2211,9 @@ describe('Einkauf', () => {
     let aufloesen: (w: unknown) => void = () => {}
     vi.mocked(ladeLieferungen).mockReturnValue(
       new Promise((r) => { aufloesen = r as (w: unknown) => void }) as never)
-    await userEvent.click(screen.getByRole('button', { name: /filtern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByText('Getränke Müller')).toBeInTheDocument()
+    expect(within(screen.getByRole('table')).getByText('Getränke Müller')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(/wird neu geladen/i)
     aufloesen([EINE_LIEFERUNG])
   })
@@ -2108,7 +2239,10 @@ Erwartet: FAIL, `Cannot find module './Einkauf'`.
 - [ ] **Schritt 3: Die Seite schreiben**
 
 `src/pages/verwaltung/Einkauf.tsx`, gebaut nach `src/pages/verwaltung/Bons.tsx`.
-Die drei tragenden Entscheidungen wörtlich:
+Die Seite wird **benannt** exportiert — `export function Einkauf({ client }: { client: Kassenclient })`
+—, wie jede Seite des Hauses: unter `src/pages/` und `src/components/` gibt es
+heute keinen einzigen Default-Export, und `src/App.tsx` importiert jede Seite
+benannt. Die drei tragenden Entscheidungen wörtlich:
 
 ```tsx
 // Der Filterzustand steht NEBEN useAsync und NICHT in dessen
@@ -2138,6 +2272,14 @@ Dazu, wie in jeder Liste des Hauses:
   trägt `data-label` je Zelle; unter 48rem verliert `display:block` sonst die
   Tabellensemantik. `data-label="Aktionen"` steht im **Plural** — das ist ein
   Vertrag mit `src/index.css:208`.
+- **Die Positionsspalte wird unter gesetztem Artikelfilter ehrlich beschriftet.**
+  Ist `angewandt.artikelId` gesetzt, heissen Spaltenkopf und `data-label`
+  „Positionen mit diesem Artikel", sonst „Positionen". Grund: Dieselbe
+  Einbettung filtert und zählt — unter dem Filter zeigt die Spalte nur noch die
+  Positionen *dieses* Artikels, **neben der vollen Belegsumme**. Der Kopf sagt
+  dem Verwalter damit, dass er die beiden Zahlen nicht miteinander verrechnen
+  darf. Nicht getrennt gezählt: zwei Aliasse auf dieselbe Beziehung, einer
+  davon `!inner`, sind im Haus ohne Vorbild und riskieren PGRST201.
 - Beträge ausschliesslich als `<Betrag cent={zeile.summeCent} />`.
 - Die beiden Auswahlfelder (Lieferant, Artikel) laden über `Promise.all` im
   selben `useAsync`-Durchlauf wie die Liste und zeigen **alle** Einträge — in
@@ -2158,10 +2300,18 @@ artikel, kategorien, lieferanten, zaehlung und bons:
 Die zweite Route zeigt bis Aufgabe 6 auf eine Datei, die es noch nicht gibt —
 deshalb wird sie **erst in Aufgabe 6 eingetragen**. Hier nur die erste.
 
+Dazu der Import am Kopf von `src/App.tsx`, **benannt** wie alle anderen
+Seitenimporte dort (`App.tsx:8-17`):
+
+```tsx
+import { Einkauf } from './pages/verwaltung/Einkauf'
+```
+
 In `src/components/Shell.tsx`, in `VERWALTUNGSPUNKTE` (Zeilen 61-67), ein
-Eintrag `{ pfad: '/verwaltung/einkauf', name: 'Einkauf' }`. Die Leiste trägt
-damit neun Punkte und schiebt am Handy weiter seitlich — das ist bekannt und
-hingenommen (`Shell.tsx:153-192`).
+Eintrag `{ zu: '/verwaltung/einkauf', text: 'Einkauf' }` — die Liste führt
+`{ zu, text }` und wird bei `Shell.tsx:164-190` als `punkt.zu` / `punkt.text`
+gelesen. Die Leiste trägt damit neun Punkte und schiebt am Handy weiter
+seitlich — das ist bekannt und hingenommen (`Shell.tsx:153-192`).
 
 - [ ] **Schritt 5: Test grün sehen**
 
@@ -2202,12 +2352,13 @@ git commit -m "feat(einkauf): list deliveries, filtered by period, supplier and 
 je einen schweren Befund der Durchsicht fangen, stehen zuerst:
 
 ```tsx
-import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+// fireEvent und NICHT userEvent, wie in Einkauf.dom.test.tsx und im ganzen
+// Haus: @testing-library/user-event ist nicht installiert.
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../../lib/supabase'
-import EinkaufNeu from './EinkaufNeu'
+import { EinkaufNeu } from './EinkaufNeu'
 
 vi.mock('../../data/wareneingang')
 vi.mock('../../data/lieferant')
@@ -2225,10 +2376,14 @@ beforeEach(() => {
     { id: 'l1', name: 'Getränke Müller', kontakt: null, aktiv: true },
     { id: 'l9', name: 'Stillgelegt', kontakt: null, aktiv: false },
   ])
+  // Alle NEUN Pflichtfelder aus src/data/artikel.ts:43-53 — ohne
+  // kategorieName TS2739/TS2345 und Schritt 5 rot.
   vi.mocked(ladeArtikel).mockResolvedValue([
     { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1',
+      kategorieName: 'Bier',
       gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true },
     { id: 'a9', bezeichnung: 'Ausgelistet', groesse: null, kategorieId: 'k1',
+      kategorieName: 'Bier',
       gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: false },
   ])
   vi.mocked(bucheWareneingang).mockResolvedValue({
@@ -2242,22 +2397,30 @@ async function baue() {
   return ergebnis
 }
 
-async function fuelleEineZeile() {
-  await userEvent.selectOptions(screen.getByLabelText(/lieferant/i), 'l1')
-  await userEvent.selectOptions(screen.getAllByLabelText(/artikel/i)[0]!, 'a1')
-  await userEvent.type(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, '2')
-  await userEvent.type(screen.getAllByLabelText(/preis je gebinde/i)[0]!, '10,00')
+function fuelleEineZeile() {
+  fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+  fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
+  fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+
+  // Das Preisfeld wird ausdruecklich VERLASSEN. <Geldfeld> parst erst beim
+  // Verlassen (Geldfeld.tsx:68-77, `function verlassen()`) und gibt erst dann
+  // Cent nach oben; ohne blur bliebe der Preis null und der Knopf gesperrt.
+  // fireEvent.click auf einen anderen Knopf verschiebt den Fokus NICHT und
+  // loest es also nicht mit aus. Hausform: Abschlussdetail.dom.test.tsx:206-208.
+  const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+  fireEvent.change(preis, { target: { value: '10,00' } })
+  fireEvent.blur(preis)
 }
 
 describe('EinkaufNeu', () => {
   it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
     await baue()
-    await fuelleEineZeile()
-    await userEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(1))
 
-    await fuelleEineZeile()
-    await userEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
 
     const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
@@ -2269,14 +2432,14 @@ describe('EinkaufNeu', () => {
     await baue()
     vi.mocked(bucheWareneingang).mockRejectedValueOnce(
       new Error('Bitte die Netzverbindung prüfen.'))
-    await fuelleEineZeile()
-    await userEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
     await screen.findByRole('alert')
 
     vi.mocked(bucheWareneingang).mockResolvedValue({
       wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
     })
-    await userEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
 
     const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
@@ -2289,10 +2452,14 @@ describe('EinkaufNeu', () => {
     vi.mocked(bucheWareneingang).mockResolvedValue({
       wareneingangId: 'w1', bereitsGebucht: true, summeCent: 5600, positionen: 3,
     })
-    await fuelleEineZeile()
-    await userEvent.click(screen.getByRole('button', { name: /buchen/i }))
-    const satz = await screen.findByRole('status')
-    expect(satz).toHaveTextContent(/war bereits gebucht/i)
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    // Gegriffen wird ueber den TEXT, nie ueber findByRole('status'): Der
+    // Sperrgrund traegt dieselbe Rolle (Entwurf:421-423), und nach dem Buchen
+    // ist die Positionsliste wieder leer — beide stehen also GLEICHZEITIG da,
+    // getByRole('status') faende zwei Elemente und wuerfe. Das Haus hat den
+    // Fall schon gemessen: Zaehlung.dom.test.tsx:35-41 und :749-762.
+    const satz = await screen.findByText(/war bereits gebucht/i)
     expect(satz).toHaveTextContent('3')
     expect(satz).toHaveTextContent('56,00 €')
   })
@@ -2308,24 +2475,28 @@ describe('EinkaufNeu', () => {
     const knopf = screen.getByRole('button', { name: /buchen/i })
     expect(knopf).toHaveAttribute('aria-disabled', 'true')
     expect(knopf).toHaveAccessibleDescription(/Artikel/i)
-    await userEvent.click(knopf)
+    fireEvent.click(knopf)
     expect(bucheWareneingang).not.toHaveBeenCalled()
   })
 
   it('markiert die unvollstaendige Zeile, nicht nur das Formular', async () => {
     await baue()
-    await userEvent.selectOptions(screen.getByLabelText(/lieferant/i), 'l1')
-    await userEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
-    await userEvent.selectOptions(screen.getAllByLabelText(/artikel/i)[0]!, 'a1')
-    await userEvent.type(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, '2')
-    await userEvent.type(screen.getAllByLabelText(/preis je gebinde/i)[0]!, '10,00')
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
+    fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+    // Auch hier das Preisfeld ausdruecklich verlassen — sonst bleibt der Preis
+    // der ERSTEN Zeile null, und die Zeile waere aus zwei Gruenden unfertig.
+    const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+    fireEvent.change(preis, { target: { value: '10,00' } })
+    fireEvent.blur(preis)
     expect(screen.getAllByLabelText(/artikel/i)[1]!).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('uebergibt Cent als Ganzzahl, nicht Euro', async () => {
     await baue()
-    await fuelleEineZeile()
-    await userEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
         positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000 }],
@@ -2353,8 +2524,9 @@ Erwartet: FAIL, `Cannot find module './EinkaufNeu'`.
 - [ ] **Schritt 3: Die Maske schreiben**
 
 `src/pages/verwaltung/EinkaufNeu.tsx`, formal nach
-`src/pages/verwaltung/Zaehlung.tsx`. Die Kennungsregel ist der Kern und steht
-wörtlich so:
+`src/pages/verwaltung/Zaehlung.tsx`. Auch sie wird **benannt** exportiert —
+`export function EinkaufNeu({ client }: { client: Kassenclient })` —, wie jede
+Seite des Hauses. Die Kennungsregel ist der Kern und steht wörtlich so:
 
 ```tsx
 // DIE KENNUNG ENTSTEHT BEIM OEFFNEN UND WIRD NACH JEDEM ABGESCHLOSSENEN
@@ -2385,9 +2557,15 @@ async function buchen() {
     // Ein eigener Satz je Zweig. Dieselbe Erfolgsmeldung fuer beide liesse
     // eine nachtraeglich ergaenzte Position als gebucht quittieren, die nie
     // gebucht wurde.
+    //
+    // Beide Saetze enden auf "Summe:" und tragen KEIN Euro-Zeichen: Der Betrag
+    // steht als <Betrag cent={gebuchteSumme} /> INNERHALB des
+    // Meldungsabsatzes. Als Zeichenkette duerfte die Meldung kein € tragen
+    // (CLAUDE.md: kein € ausserhalb src/lib/money.ts), und der Test verlangt
+    // '56,00 €' im SELBEN Element wie "war bereits gebucht".
     setMeldung(antwort.bereitsGebucht
-      ? `Dieser Beleg war bereits gebucht: ${antwort.positionen} Positionen, Summe wird unten genannt.`
-      : `Wareneingang gebucht: ${antwort.positionen} Positionen.`)
+      ? `Dieser Beleg war bereits gebucht: ${antwort.positionen} Positionen, Summe:`
+      : `Wareneingang gebucht: ${antwort.positionen} Positionen, Summe:`)
     setGebuchteSumme(antwort.summeCent)
     setVorgangId(neueKennung())            // <- die zweite Haelfte
     verteile({ art: 'leeren' })
@@ -2423,6 +2601,13 @@ Dazu:
 - Preise kommen über `<Geldfeld>` herein (Text hinein, Cent hinaus), Summen
   über `<Betrag cent={} />` heraus. Kein `toFixed`, kein `/ 100`, kein `€` im
   JSX.
+- **Die Meldung rendert ihren Betrag selbst.** Der Meldungsabsatz ist
+  `<p role="status">{meldung} <Betrag cent={gebuchteSumme} /></p>` — der Betrag
+  steht damit im **selben Element** wie der Satz, und `formatCent` liefert das
+  geschützte Leerzeichen, das Testing Library beim Vergleich normalisiert;
+  `toHaveTextContent('56,00 €')` trifft also. Den Betrag daneben zu setzen
+  wäre nicht dasselbe, und ihn in die Zeichenkette zu schreiben, verbietet
+  CLAUDE.md.
 - Beim Verlassen mit ungebuchten Positionen greift die Navigationssperre der
   Shell über `navigationssperreKontext`.
 
@@ -2432,6 +2617,12 @@ In `src/App.tsx`, im selben `RequireRolle`-Block wie in Aufgabe 5:
 
 ```tsx
 <Route path="/verwaltung/einkauf/neu" element={<EinkaufNeu client={supabase} />} />
+```
+
+Dazu der zweite Import am Kopf, **benannt** wie der erste:
+
+```tsx
+import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
 ```
 
 - [ ] **Schritt 5: Test grün sehen**
@@ -2465,20 +2656,45 @@ git commit -m "feat(einkauf): capture a delivery note and book it once"
 
 - [ ] **Schritt 1: Die scheiternden Fälle an `Bestand.dom.test.tsx` anhängen**
 
+Zuerst **drei Ergänzungen am Kopf der vorhandenen Datei** — ohne sie ist der
+Block nicht anhängbar:
+
+1. Neben `vi.mock('../data/bestand')` (`:31`) ein zweites
+   `vi.mock('../data/wareneingang')`, dazu
+   `import { ladeBestellvorschlag } from '../data/wareneingang'`.
+2. In den **vorhandenen** `beforeEach` (`:106-109`), hinter
+   `vi.mocked(ladeBestand).mockResolvedValue([])`, die Zeile
+   `vi.mocked(ladeBestellvorschlag).mockResolvedValue([])`. Ohne sie liefert
+   die Attrappe `undefined` statt eines Promise.
+3. Sonst nichts. Die Datei bringt alles mit, was der Block braucht:
+   `fireEvent`, `waitFor` und `within` stehen im Import (`:2`), `KAFFEE` bei
+   `:42` und `baueMitBestand(zeilen, rolle)` bei `:142`.
+
+Der Block benutzt ausschliesslich diese Bauteile — **keinen Aufbauhelfer, den
+die Datei nicht kennt**, **kein `userEvent`** (die Datei kennt nur `fireEvent`,
+fünfzehnmal) und **keinen `cleanup`-Import** (der Rollenvergleich steht deshalb
+in **zwei** `it`-Blöcken; jeder bekommt über `setupDom.ts` ohnehin einen
+frischen Baum, und ein `cleanup` mitten im Testkörper ist im ganzen Haus ohne
+Vorbild). Gebaut wird immer **mit** einer Bestandszeile: die Knopfgruppe hängt
+an `Bestand.tsx:254` — `zustand.phase === 'bereit' && alle.length > 0` — und
+erscheint bei leerer Liste gar nicht erst (`Bestand.tsx:70-71`).
+
 ```tsx
 describe('Bestellvorschlag (F-24)', () => {
-  it('zeigt den vierten Filter nur Verwaltern', async () => {
-    await baueAls('benutzer')
-    expect(screen.queryByRole('button', { name: /bestellvorschlag/i })).toBeNull()
-    cleanup()
-    await baueAls('verwalter')
+  it('zeigt den vierten Filter dem Verwalter', async () => {
+    await baueMitBestand([KAFFEE], 'verwalter')
     expect(screen.getByRole('button', { name: /bestellvorschlag/i })).toBeInTheDocument()
   })
 
+  it('zeigt ihn der Tresenkraft NICHT', async () => {
+    await baueMitBestand([KAFFEE], 'benutzer')
+    expect(screen.queryByRole('button', { name: /bestellvorschlag/i })).toBeNull()
+  })
+
   it('laedt die Sicht ERST beim Umschalten, nicht beim Seitenaufbau', async () => {
-    await baueAls('verwalter')
+    await baueMitBestand([KAFFEE], 'verwalter')
     expect(ladeBestellvorschlag).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
     await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledWith(CLIENT))
   })
 
@@ -2488,8 +2704,8 @@ describe('Bestellvorschlag (F-24)', () => {
       mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
       stammdatenGepflegt: true, bestellmengeGebinde: 4,
     }])
-    await baueAls('verwalter')
-    await userEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
     expect(await screen.findByText('4')).toBeInTheDocument()
   })
 
@@ -2499,26 +2715,40 @@ describe('Bestellvorschlag (F-24)', () => {
       mindestbestand: 50, zielbestand: 0, gebindeGroesse: 24,
       stammdatenGepflegt: false, bestellmengeGebinde: null,
     }])
-    await baueAls('verwalter')
-    await userEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
     expect(await screen.findByText(/Zielbestand fehlt/i)).toBeInTheDocument()
+  })
+
+  // Der Fall, der den Leersatz an laedtNach bindet: useAsync laesst die Phase
+  // beim Abhaengigkeitswechsel auf 'bereit' stehen (useAsync.ts:207), der
+  // Startdurchlauf mit Promise.resolve([]) hat also schon aufgeloest. Hinge
+  // der Leersatz allein an der Phase, laese der Verwalter waehrend des
+  // GANZEN Abrufs "Es ist nichts nachzubestellen." — bei langsamer Verbindung
+  // sekundenlang.
+  it('zeigt waehrend des Abrufs NICHT "nichts nachzubestellen"', async () => {
+    vi.mocked(ladeBestellvorschlag).mockReturnValue(new Promise(() => {}) as never)
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalled())
+    expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
   })
 
   it('zeigt einen Ladefehler als Fehler und NICHT als "nichts nachzubestellen"', async () => {
     vi.mocked(ladeBestellvorschlag).mockRejectedValue(
       new Error('Bitte die Netzverbindung prüfen.'))
-    await baueAls('verwalter')
-    await userEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Bitte die Netzverbindung prüfen.')
     expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
   })
 
   it('laesst den Bestand stehen, wenn nur die Sicht scheitert', async () => {
     vi.mocked(ladeBestellvorschlag).mockRejectedValue(new Error('kaputt'))
-    await baueAls('verwalter')
-    await userEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
     await screen.findByRole('alert')
-    await userEvent.click(screen.getByRole('button', { name: /^alle$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^alle$/i }))
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 })
@@ -2541,7 +2771,12 @@ In `src/pages/Bestand.tsx`:
 // Abschluss.tsx:167-170), kein gemeinsames Promise.all: Sonst luede jede
 // Tresenkraft die Sicht mit, und ein Fehler der Sicht naehme die ganze
 // Bestandsseite mit. Angestossen wird es erst beim ersten Umschalten.
-const darfVerwalten = hatMindestensRolle(rolle, 'verwalter')
+//
+// darfVerwalten wird NICHT neu angelegt: Bestand.tsx:119-120 traegt es seit
+// Etappe 5 (`const { profil } = useSession()`,
+// `const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')`) und
+// benutzt es bei :236 und :247. Eine zweite Zeile gaebe TS2451, und `rolle`
+// gibt es dort gar nicht (TS2304).
 const [vorschlagGefragt, setVorschlagGefragt] = useState(false)
 const vorschlag = useAsync(
   () => (vorschlagGefragt ? ladeBestellvorschlag(client) : Promise.resolve([])),
@@ -2554,18 +2789,27 @@ Dazu:
   Knopfliste und `LEERER_FILTER` um je einen Eintrag. Der Kommentar bei
   `LEERER_FILTER` (`Bestand.tsx:70-73`) verlangt einen vierten Schlüssel
   ausdrücklich.
-- Der Leersatz „Es ist nichts nachzubestellen." erscheint **nur**, wenn
-  `vorschlag.phase === 'bereit'` ist. Bei `'fehler'` steht der Fehlerkasten,
-  bei `'laedt'` der Wartezustand. `Bestand.tsx:219-225` verbietet für die erste
-  Quelle wörtlich, dass eine Störung wie „noch nichts angelegt" aussieht; für
-  die zweite gilt dasselbe.
+- Der Leersatz „Es ist nichts nachzubestellen." erscheint nur bei
+  `vorschlag.phase === 'bereit' && !vorschlag.laedtNach`. Der Wartezustand
+  hängt an `vorschlag.phase === 'laedt' || vorschlag.laedtNach`, der
+  Fehlerkasten an `'fehler'`. **Beide Bedingungen werden ausgeschrieben und
+  nicht an die Phase allein gehängt:** Dies ist das erste `useAsync` des Hauses
+  mit einer **echten** Abhängigkeit, und bei einem Abhängigkeitswechsel bleibt
+  die Phase auf `'bereit'` stehen — `useAsync.ts:207` setzt nur `laedtNach`
+  (und `useAsync.ts:38-48` warnt wörtlich davor, dieses Verhalten
+  stillschweigend zu erben). Der Startdurchlauf mit `Promise.resolve([])` hat
+  bereits aufgelöst; ohne `laedtNach` läse der Verwalter während des gesamten
+  Abrufs „Es ist nichts nachzubestellen." `Bestand.tsx:219-225` verbietet für
+  die erste Quelle wörtlich, dass eine Störung wie „noch nichts angelegt"
+  aussieht; für die zweite gilt dasselbe, und für das Warten ebenso.
 - `beiNeuLaden` stösst **beide** Quellen an.
 - Die Bestellmengen-Spalte zeigt bei `stammdatenGepflegt === false` den Satz
   „Zielbestand fehlt" statt einer Zahl, mit `data-label="Bestellmenge"`.
 - Der Knopf steht in derselben `role="group"` wie die drei vorhandenen und
-  trägt `aria-pressed`; sichtbar nur bei `darfVerwalten`, hergeleitet über
-  `hatMindestensRolle` — nie über ein eigenes `rolle === 'verwalter' || …`
-  (Ruling R19).
+  trägt `aria-pressed`; sichtbar nur beim **vorhandenen** `darfVerwalten`
+  (`Bestand.tsx:119-120`), das schon die beiden anderen verwaltereigenen
+  Stellen bei `:236` und `:247` steuert. Es wird weder neu hergeleitet noch
+  über ein eigenes `rolle === 'verwalter' || …` ersetzt (Ruling R19).
 
 - [ ] **Schritt 4: Test grün sehen**
 
@@ -2625,12 +2869,14 @@ npm run db:abbild > /tmp/abbild-dev.txt && wc -l < /tmp/abbild-dev.txt
 npm run db:abgleich -- /tmp/abbild-dev.txt | tail -3
 ```
 
-Erwartet: rc=0, lint 0, `test:tools` 29/0, Vitest **1087 in 59** (1044 plus
-9 + 13 + 7 + 8 + 6 aus den Aufgaben 3 bis 7, vier neue Dateien), pgTAP **1109**,
-„Keine Abweichung". Alle Zahlen sind am Plan nachgezählt; wer beim Bauen eine
-Zusicherung ergänzt, zieht sie hier nach, statt sie zu verschweigen. **Rollen
-vorher zurücknehmen** — Anna muss `benutzer` sein, sonst meldet der Lauf 778 mit
-34 roten.
+Erwartet: rc=0, lint 0, `test:tools` 29/0, Vitest **1090 in 59** (1044 plus
+9 + 14 + 7 + 8 + 8 aus den Aufgaben 3 bis 7, vier neue Dateien), pgTAP **1113**
+(1052 plus 46 aus `210` und 15 aus `211`), „Keine Abweichung". Alle Zahlen sind
+am Plan nachgezählt; wer beim Bauen eine Zusicherung ergänzt, zieht sie hier
+nach, statt sie zu verschweigen. **Rollen vorher zurücknehmen** — Anna muss
+`benutzer` sein, sonst drückt der Lauf auf rund 34 rote Zusicherungen und lässt
+weitere gar nicht erst laufen (gemessen 09.09.2026 bei einer Messlatte von
+818).
 
 - [ ] **Schritt 3: Die Zahlen im Entwurf und im Handoff festhalten**
 
