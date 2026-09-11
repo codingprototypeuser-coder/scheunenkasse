@@ -1437,10 +1437,10 @@ EOF
 
 ---
 
-## Task 4: `src/kasse/typen.ts` rename + `src/data/artikel.ts` switch
+## Task 4: `src/kasse/typen.ts` cleanup + `src/data/artikel.ts` switch
 
 **Files:**
-- Modify: `src/kasse/typen.ts:26-36`, `src/data/artikel.ts:301-323`
+- Modify: `src/kasse/typen.ts` (remove `Standardpreisliste`, retype `Kassendaten.preisliste` — see Step 3 for why this is no longer a rename), `src/data/artikel.ts:301-323`
 - Test: `src/data/artikel.test.ts` (extend, and replace the now-obsolete `describe('ladeVerkaufspreise', ...)` block), `src/pages/Kasse.dom.test.tsx` (extend — its `DATEN` fixture and two override spots need the new `istStandard` field)
 
 (`src/data/kasse.ts` and `src/data/kasse.test.ts` are NOT touched here — Task 3
@@ -1448,8 +1448,8 @@ Step 5 already moved that work one commit earlier, because `kasse.ts`'s
 import break couldn't wait for this task.)
 
 **Interfaces:**
-- Consumes: `public.aktuelle_verkaufspreise()` (Task 2).
-- Produces: `AktivePreisliste` type (renamed from `Standardpreisliste`) in `src/kasse/typen.ts`, consumed by Task 3's `ladeAktivePreisliste` and by `Kasse.tsx` (Task 9).
+- Consumes: `public.aktuelle_verkaufspreise()` (Task 2); `AktivePreisliste`, already declared in `src/kasse/typen.ts` by Task 3 (not produced here — see Step 3).
+- Produces: `Kassendaten.preisliste` retyped to the already-existing `AktivePreisliste`; `Standardpreisliste` removed. Consumed by `Kasse.tsx` (Task 9).
 
 - [ ] **Step 1: Replace the now-obsolete failing tests**
 
@@ -1560,17 +1560,40 @@ reading `preis_cent`/size still pass by coincidence against old fixture
 data shaped differently, so don't rely on those two staying red — the RPC
 assertion in the first test is the one that must fail here.
 
-- [ ] **Step 3: Rename the type in `src/kasse/typen.ts`**
+- [ ] **Step 3: Remove `Standardpreisliste` and retype `Kassendaten.preisliste`**
 
-Replace lines 26-36:
+**Corrected during execution** (SDD ledger, Task 3): `AktivePreisliste`
+already exists in `src/kasse/typen.ts` — Task 3's implementer had to add it
+there ahead of schedule (`src/data/preisliste.ts`'s `ladeAktivePreisliste`
+needed it before this task could run), because the plan originally had this
+task *rename* `Standardpreisliste` into it. Declaring `AktivePreisliste`
+again here would be a duplicate identifier (TS2300). The file currently
+looks like this (`Standardpreisliste` at lines 26-29, `AktivePreisliste`
+already fully declared at lines 40-44, `Kassendaten` still typed against
+`Standardpreisliste` at line 50):
 
 ```ts
-export interface AktivePreisliste {
+export interface Standardpreisliste {
   id: string
   bezeichnung: string
-  istStandard: boolean
 }
 
+// ... AktivePreisliste already here, unchanged, do not redeclare it ...
+
+export interface Kassendaten {
+  artikel: Kassenartikel[]
+  preise: Map<string, number>
+  preisliste: Standardpreisliste
+}
+```
+
+Do this instead: delete the `Standardpreisliste` interface entirely, retype
+`Kassendaten.preisliste` to `AktivePreisliste`, and update `Kassendaten`'s
+own doc comment on `preise` to match the "gerade aktive Liste" wording
+already used on `AktivePreisliste`'s comment (it currently still says
+"aus der Standardliste"):
+
+```ts
 export interface Kassendaten {
   artikel: Kassenartikel[]
   /** Verkaufspreis je Artikelkennung in der GERADE AKTIVEN Liste; fehlt: kein Preis. */
@@ -1578,6 +1601,13 @@ export interface Kassendaten {
   preisliste: AktivePreisliste
 }
 ```
+
+Also drop the "VORGEZOGEN aus Task 4" doc comment above `AktivePreisliste`
+(lines 31-39) — it explained why the type existed ahead of this task; once
+this task has run, that explanation is stale. A short one-line comment
+("Die gerade aktive Preisliste (F-15, Etappe 10) — Standardliste ODER eine
+gerade wirksame Sonderliste, wie public.aktuelle_preisliste() sie
+aufloest.") is enough.
 
 - [ ] **Step 4: Rewrite `ladeVerkaufspreise` in `src/data/artikel.ts`**
 
@@ -3000,7 +3030,7 @@ EOF
 
 **Placeholder scan:** no "TBD"/"TODO" remain. Task 6's component is explicitly flagged as needing the `Lieferanten.tsx` race-condition comments ported in full during review, not omitted.
 
-**Type consistency:** `AktivePreisliste { id, bezeichnung, istStandard }` (Task 4) matches its use in Task 3 (`ladeAktivePreisliste`'s return, and `kasse.test.ts`'s fixtures per Task 3 Step 5), Task 6 (not used directly — Sonderliste type instead), and Task 9 (`daten.preisliste.istStandard`). `Wiederholungsregel { wochentage, start, dauerMinuten }` (Task 3) matches Task 5's component props and Task 6's `Entwurf.wiederholungsregel`. `Sonderliste`/`PreislistePosition`/`Uebersteuerung` (Task 3) match their consumers in Tasks 6-7 field-for-field. `setzeUebersteuerung`'s signature (`{preislisteId, nutzerId, giltBis}`) matches its one call site in Task 6 and its test in Task 3.
+**Type consistency:** `AktivePreisliste { id, bezeichnung, istStandard }` (declared in Task 3, not Task 4 — see Task 4 Step 3's execution note) matches its use in Task 3 (`ladeAktivePreisliste`'s return, and `kasse.test.ts`'s fixtures per Task 3 Step 5), Task 4 (`Kassendaten.preisliste`'s new type), Task 6 (not used directly — Sonderliste type instead), and Task 9 (`daten.preisliste.istStandard`). `Wiederholungsregel { wochentage, start, dauerMinuten }` (Task 3) matches Task 5's component props and Task 6's `Entwurf.wiederholungsregel`. `Sonderliste`/`PreislistePosition`/`Uebersteuerung` (Task 3) match their consumers in Tasks 6-7 field-for-field. `setzeUebersteuerung`'s signature (`{preislisteId, nutzerId, giltBis}`) matches its one call site in Task 6 and its test in Task 3.
 
 ---
 
