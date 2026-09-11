@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest'
+import type { Kassenclient } from '../lib/supabase'
+import { bucheWareneingang, ladeBestellvorschlag, ladeLieferungen } from './wareneingang'
+
+// Die Spaltenliste als Kopie, damit ein select('*') im Modul sofort auffaellt.
+const LIEFERUNG_SPALTEN =
+  'id,lieferant_id,lieferdatum,summe_cent,lieferant(name),wareneingang_position(id)'
+
+interface Protokoll {
+  tabelle?: string
+  selectSpalten?: string
+  eqAufrufe: [string, unknown][]
+  gteAufrufe: [string, unknown][]
+  lteAufrufe: [string, unknown][]
+  // Die Ordnung wird MITGESCHRIEBEN. Der Zweitschluessel ist genau die Sorte
+  // Zeile, die beim naechsten Umbau kommentarlos wegfaellt.
+  orderAufrufe: [string, unknown][]
+  rpcName?: string
+  rpcArgs?: Record<string, unknown>
+}
+
+// as unknown as Kassenclient ist die einzige Zusicherung: ein strukturell
+// passender Ersatztyp triebe TypeScript in TS2589.
+function fakeClient(antwort: { data: unknown; error: unknown; status?: number }) {
+  const protokoll: Protokoll = {
+    eqAufrufe: [], gteAufrufe: [], lteAufrufe: [], orderAufrufe: [],
+  }
+  const kette = {
+    select(spalten: string) { protokoll.selectSpalten = spalten; return kette },
+    eq(spalte: string, wert: unknown) { protokoll.eqAufrufe.push([spalte, wert]); return kette },
+    gte(spalte: string, wert: unknown) { protokoll.gteAufrufe.push([spalte, wert]); return kette },
+    lte(spalte: string, wert: unknown) { protokoll.lteAufrufe.push([spalte, wert]); return kette },
+    order(spalte: string, opts: unknown) { protokoll.orderAufrufe.push([spalte, opts]); return kette },
+    then(aufloesen: (a: unknown) => void) { aufloesen(antwort) },
+  }
+  const client = {
+    from(tabelle: string) { protokoll.tabelle = tabelle; return kette },
+    rpc(name: string, args: Record<string, unknown>) {
+      protokoll.rpcName = name
+      protokoll.rpcArgs = args
+      return { then(aufloesen: (a: unknown) => void) { aufloesen(antwort) } }
+    },
+  }
+  return { client: client as unknown as Kassenclient, protokoll }
+}
+
+describe('bucheWareneingang', () => {
+  const auftrag = {
+    wareneingangId: 'w1',
+    lieferantId: 'l1',
+    lieferdatum: '2026-09-10',
+    positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000 }],
+  }
+
+  it('ruft die RPC mit snake_case — auch INNERHALB des Positions-Arrays', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { wareneingang_id: 'w1', bereits_gebucht: false, summe_cent: 2000, positionen: 1 },
+      error: null,
+    })
+    await bucheWareneingang(client, auftrag)
+    expect(protokoll.rpcName).toBe('wareneingang_buchen')
+    expect(protokoll.rpcArgs).toEqual({
+      p_wareneingang_id: 'w1',
+      p_lieferant_id: 'l1',
+      p_lieferdatum: '2026-09-10',
+      p_positionen: [{ artikel_id: 'a1', anzahl_gebinde: 2, preis_je_gebinde_cent: 1000 }],
+    })
+  })
+
+  it('faltet die Antwort nach camelCase', async () => {
+    const { client } = fakeClient({
+      data: { wareneingang_id: 'w1', bereits_gebucht: true, summe_cent: 2000, positionen: 3 },
+      error: null,
+    })
+    await expect(bucheWareneingang(client, auftrag)).resolves.toEqual({
+      wareneingangId: 'w1', bereitsGebucht: true, summeCent: 2000, positionen: 3,
+    })
+  })
+
+  it('macht aus einem leeren Lieferdatum null — sonst kaeme ein englisches 22007', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { wareneingang_id: 'w1', bereits_gebucht: false, summe_cent: 0, positionen: 1 },
+      error: null,
+    })
+    await bucheWareneingang(client, { ...auftrag, lieferdatum: '' })
+    expect(protokoll.rpcArgs?.p_lieferdatum).toBeNull()
+  })
+
+  it('reicht den deutschen Satz der Datenbank unveraendert durch', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: 'SK044', message: 'Der Lieferant ist unbekannt oder nicht mehr aktiv. Bitte einen anderen wählen.' },
+      status: 400,
+    })
+    await expect(bucheWareneingang(client, auftrag)).rejects.toThrow(
+      'Der Lieferant ist unbekannt oder nicht mehr aktiv. Bitte einen anderen wählen.')
+  })
+})
+
+describe('ladeLieferungen', () => {
+  it('fragt die ausgeschriebene Spaltenliste ab, nie select(*)', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null })
+    await ladeLieferungen(client, {})
+    expect(protokoll.tabelle).toBe('wareneingang')
+    expect(protokoll.selectSpalten).toBe(LIEFERUNG_SPALTEN)
+  })
+
+  it('setzt ohne Filter KEINEN Filter — die Abwesenheit ist die Zusicherung', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null })
+    await ladeLieferungen(client, {})
+    expect(protokoll.eqAufrufe).toEqual([])
+    expect(protokoll.gteAufrufe).toEqual([])
+    expect(protokoll.lteAufrufe).toEqual([])
+  })
+
+  it('setzt Zeitraum, Lieferant und Artikel je einzeln (F-23)', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null })
+    await ladeLieferungen(client, {
+      vonDatum: '2026-09-01', bisDatum: '2026-09-30',
+      lieferantId: 'l1', artikelId: 'a1',
+    })
+    expect(protokoll.gteAufrufe).toEqual([['lieferdatum', '2026-09-01']])
+    expect(protokoll.lteAufrufe).toEqual([['lieferdatum', '2026-09-30']])
+    expect(protokoll.eqAufrufe).toEqual([
+      ['lieferant_id', 'l1'],
+      ['wareneingang_position.artikel_id', 'a1'],
+    ])
+  })
+
+  it('laesst eine leere Grenze WEG statt sie leer zu uebergeben', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null })
+    await ladeLieferungen(client, { vonDatum: '', bisDatum: '2026-09-30' })
+    expect(protokoll.gteAufrufe).toEqual([])
+    expect(protokoll.lteAufrufe).toEqual([['lieferdatum', '2026-09-30']])
+  })
+
+  it('faltet die Rohzeile und zaehlt die Positionen', async () => {
+    const { client } = fakeClient({
+      data: [{
+        id: 'w1', lieferant_id: 'l1', lieferdatum: '2026-09-10', summe_cent: 2400,
+        lieferant: { name: 'Getränke Müller' },
+        wareneingang_position: [{ id: 'p1' }, { id: 'p2' }],
+      }],
+      error: null,
+    })
+    await expect(ladeLieferungen(client, {})).resolves.toEqual([{
+      id: 'w1', lieferantId: 'l1', lieferantName: 'Getränke Müller',
+      lieferdatum: '2026-09-10', summeCent: 2400, positionen: 2,
+    }])
+  })
+
+  it('nennt einen fehlenden Lieferantennamen beim Namen statt abzustuerzen', async () => {
+    const { client } = fakeClient({
+      data: [{
+        id: 'w1', lieferant_id: 'l1', lieferdatum: '2026-09-10', summe_cent: 2400,
+        lieferant: null, wareneingang_position: [],
+      }],
+      error: null,
+    })
+    const [zeile] = await ladeLieferungen(client, {})
+    expect(zeile?.lieferantName).toBe('Unbekannter Lieferant')
+  })
+
+  it('ordnet ZWEISTUFIG — ohne Zweitschluessel keine totale Ordnung', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null })
+    await ladeLieferungen(client, {})
+    expect(protokoll.orderAufrufe).toEqual([
+      ['lieferdatum', { ascending: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  it('eine leere Antwort ist ein gueltiger Zustand, kein Fehler', async () => {
+    const { client } = fakeClient({ data: [], error: null })
+    await expect(ladeLieferungen(client, {})).resolves.toEqual([])
+  })
+})
+
+describe('ladeBestellvorschlag', () => {
+  it('liest die Sicht mit ausgeschriebener Spaltenliste', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null })
+    await ladeBestellvorschlag(client)
+    expect(protokoll.tabelle).toBe('v_bestellvorschlag')
+    expect(protokoll.selectSpalten).not.toContain('*')
+    expect(protokoll.selectSpalten).not.toContain('einkaufspreis')
+  })
+
+  it('reicht die fehlende Bestellmenge als null durch, nicht als 0', async () => {
+    const { client } = fakeClient({
+      data: [{
+        artikel_id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 10,
+        mindestbestand: 50, zielbestand: 0, gebinde_groesse: 24,
+        stammdaten_gepflegt: false, bestellmenge_gebinde: null,
+      }],
+      error: null,
+    })
+    const [zeile] = await ladeBestellvorschlag(client)
+    expect(zeile?.bestellmengeGebinde).toBeNull()
+    expect(zeile?.stammdatenGepflegt).toBe(false)
+  })
+})
