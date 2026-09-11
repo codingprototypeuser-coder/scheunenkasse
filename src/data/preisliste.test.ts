@@ -109,6 +109,53 @@ describe('speicherePreisliste', () => {
         gueltigBis: '2025-01-01T00:00:00Z', wiederholungsregel: null, aktiv: true }),
     ).rejects.toThrow(/Zeitfenster|Wiederholungsregel/)
   })
+
+  it('uebersetzt PGRST116 auf dem Aendern-Pfad (mit id) in einen deutschen Satz', async () => {
+    // Nur auf dem Aendern-Pfad: ein UPDATE ohne getroffene Zeile meldet ueber
+    // das angehaengte .single() PGRST116 — dieselbe Stelle, die
+    // src/data/lieferant.ts fuer speichereLieferant begruendet.
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }, status: 406,
+    })
+    const eq = vi.fn(() => ({ select: vi.fn(() => ({ single })) }))
+    const client = {
+      from: vi.fn(() => ({ update: vi.fn(() => ({ eq })) })),
+    } as unknown as Kassenclient
+
+    await expect(
+      speicherePreisliste(client, { id: 's-geloescht', bezeichnung: 'x', gueltigVon: null, gueltigBis: null,
+        wiederholungsregel: null, aktiv: true }),
+    ).rejects.toThrow('Diese Sonderliste gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.')
+  })
+
+  it('mappt eine gesetzte Wiederholungsregel in Spalten-Schreibweise (dauer_minuten, nicht dauerMinuten)', async () => {
+    // Dieselbe camelCase/snake_case-Falle, die diese Aufgabe schon einmal in
+    // genau dieser Funktion gefunden hat (Rest-Spread statt Feld-Mapping) —
+    // die drei anderen Tests dieses describe-Blocks pruefen nur
+    // wiederholungsregel: null und haetten einen Rueckfall nicht bemerkt.
+    const single = vi.fn().mockResolvedValue({
+      data: { id: 's3', bezeichnung: 'Feiertag', gueltig_von: null, gueltig_bis: null,
+              wiederholungsregel: { wochentage: [6], start: '10:00', dauer_minuten: 180 }, aktiv: true },
+      error: null,
+      status: 201,
+    })
+    const select = vi.fn(() => ({ single }))
+    const insert = vi.fn(() => ({ select }))
+    const client = { from: vi.fn(() => ({ insert })) } as unknown as Kassenclient
+
+    const ergebnis = await speicherePreisliste(client, {
+      bezeichnung: 'Feiertag', gueltigVon: null, gueltigBis: null,
+      wiederholungsregel: { wochentage: [6], start: '10:00', dauerMinuten: 180 },
+      aktiv: true,
+    })
+
+    expect(insert).toHaveBeenCalledWith({
+      bezeichnung: 'Feiertag', gueltig_von: null, gueltig_bis: null,
+      wiederholungsregel: { wochentage: [6], start: '10:00', dauer_minuten: 180 },
+      aktiv: true,
+    })
+    expect(ergebnis.wiederholungsregel).toEqual({ wochentage: [6], start: '10:00', dauerMinuten: 180 })
+  })
 })
 
 describe('fuegePreislistePositionHinzu', () => {
@@ -124,6 +171,19 @@ describe('fuegePreislistePositionHinzu', () => {
       fuegePreislistePositionHinzu(client, { preislisteId: 's1', artikelId: 'a1', preisCent: 500 }),
     ).rejects.toThrow('Dieser Artikel ist unbekannt oder deaktiviert.')
   })
+
+  it('uebersetzt 23514 in einen deutschen Satz', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: '23514', message: 'check violation' }, status: 400,
+    })
+    const client = {
+      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
+    } as unknown as Kassenclient
+
+    await expect(
+      fuegePreislistePositionHinzu(client, { preislisteId: 's1', artikelId: 'a1', preisCent: -5 }),
+    ).rejects.toThrow('Der Preis ist unzulässig. Bitte einen Wert ab 0 eintragen.')
+  })
 })
 
 describe('setzeUebersteuerung', () => {
@@ -138,6 +198,48 @@ describe('setzeUebersteuerung', () => {
     await expect(
       setzeUebersteuerung(client, { preislisteId: 's1', nutzerId: 'p1', giltBis: '2020-01-01T00:00:00Z' }),
     ).rejects.toThrow('Das Ende muss nach dem Beginn liegen.')
+  })
+
+  it('uebersetzt 23503 in einen deutschen Satz', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: '23503', message: 'fk violation' }, status: 409,
+    })
+    const client = {
+      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
+    } as unknown as Kassenclient
+
+    await expect(
+      setzeUebersteuerung(client, { preislisteId: 's-geloescht', nutzerId: 'p1', giltBis: '2026-01-01T00:00:00Z' }),
+    ).rejects.toThrow('Diese Preisliste gibt es nicht mehr.')
+  })
+})
+
+describe('ladePreislistePositionen', () => {
+  it('nimmt je Artikel den ERSTEN Treffer der absteigend sortierten Zeilen', async () => {
+    // Die Zeilen kommen bereits absteigend nach gueltig_ab sortiert an (das
+    // besorgt .order() in der Abfrage) — hier zwei Staende fuer a1 (400 nach
+    // 350) und ein einzelner fuer a2, um sowohl das Verwerfen des aelteren
+    // Standes als auch die korrekte Behandlung eines zweiten Artikels zu
+    // pruefen.
+    const order = vi.fn().mockResolvedValue({
+      data: [
+        { artikel_id: 'a1', preis_cent: 400, gueltig_ab: '2026-03-01T00:00:00Z' },
+        { artikel_id: 'a1', preis_cent: 350, gueltig_ab: '2026-01-01T00:00:00Z' },
+        { artikel_id: 'a2', preis_cent: 200, gueltig_ab: '2026-02-01T00:00:00Z' },
+      ],
+      error: null,
+      status: 200,
+    })
+    const client = {
+      from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(() => ({ order })) })) })),
+    } as unknown as Kassenclient
+
+    const ergebnis = await ladePreislistePositionen(client, 's1')
+
+    expect(ergebnis).toEqual([
+      { artikelId: 'a1', preisCent: 400, gueltigAb: '2026-03-01T00:00:00Z' },
+      { artikelId: 'a2', preisCent: 200, gueltigAb: '2026-02-01T00:00:00Z' },
+    ])
   })
 })
 
