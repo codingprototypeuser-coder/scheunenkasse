@@ -71,10 +71,31 @@ export function Einkauf({ client }: { client: Kassenclient }) {
   /*
    * ABHAENGIGKEITSLISTE [client], NICHT [client, angewandt] (Ruling R186,
    * Vorbild Bons.tsx:146-153). Der Filterzustand steht NEBEN useAsync;
-   * umgeschaltet wird ueber `neuLaden()`. Stuende `angewandt` in der Liste,
-   * fiele die stehende Liste beim Umschalten in den Ladezustand — der
-   * Verwalter saehe statt seiner Daten einen Wartesatz. src/lib/useAsync.ts:38-48
-   * warnt woertlich davor, dieses Verhalten stillschweigend zu erben.
+   * umgeschaltet wird ueber `neuLaden()`.
+   *
+   * WAS useAsync WIRKLICH TUT — nachgerechnet, damit hier keine Begruendung
+   * steht, die es nicht gibt: useAsync.ts:207 behaelt die stehende Liste bei
+   * JEDEM Durchlauf, auch bei einem Wechsel der ABHAENGIGKEITEN. Die Phase
+   * bleibt 'bereit', nur `laedtNach` wird wahr. Mit [client, angewandt] fiele
+   * die Liste also NICHT in den Ladezustand; die beiden Formen sind am
+   * Bildschirm nicht unterscheidbar, und kein Test dieser Seite koennte sie
+   * auseinanderhalten. Wer hier „sonst faellt die Liste in den Ladezustand“
+   * liest, liest eine Behauptung, die useAsync widerlegt.
+   *
+   * WARUM TROTZDEM [client]:
+   * 1. useAsync.ts:38-48 sagt ausdruecklich, dass diese Breite NICHT
+   *    stillschweigend zu erben ist — sie geht ueber Ruling R61 hinaus, und
+   *    der erste Aufrufer mit einer ECHTEN Abhaengigkeit soll entscheiden
+   *    statt uebernehmen. Diese Seite ist dieser erste Aufrufer; die
+   *    uebrigen fuenf uebergeben alle nur [client].
+   * 2. So haengt der Durchlauf an einer HANDLUNG („Filtern“) und nicht an
+   *    einer Zustandsaenderung. Es gibt genau eine Stelle, an der geladen
+   *    wird, und damit genau eine, an der die Wache gegen den zweiten Klick
+   *    steht. Mit [client, angewandt] startete jede neue OBJEKTIDENTITAET
+   *    einen Durchlauf — `angewandt` muesste seine Identitaet dann hueten,
+   *    und wer die beiden Zustaende spaeter zu einem zusammenzoege, feuerte
+   *    mit jedem Tastendruck im Datumsfeld eine Abfrage.
+   * 3. Alle sechs Aufrufer von useAsync lesen sich dann gleich.
    *
    * DIE BEIDEN AUSWAHLFELDER LADEN IM SELBEN DURCHLAUF. Ein zweites useAsync
    * daneben haette einen eigenen Lade-, Fehler- und Nachladezustand, den die
@@ -155,7 +176,32 @@ export function Einkauf({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Einkauf</h2>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-xl font-semibold tracking-tight">Einkauf</h2>
+        {/* DAUERHAFT und nicht nur im Leerzustand (Befund B24). Stuende der
+            Weg zur Erfassungsmaske allein im Leerzustand, waere die
+            Haupthandlung dieser Etappe ab dem ERSTEN gebuchten Wareneingang
+            nur noch ueber die Adresszeile erreichbar. Form und Beschriftung
+            wie src/pages/verwaltung/Lieferanten.tsx:228-236: ein „Neu“ neben
+            der Ueberschrift, dazu die ausfuehrliche Handlung im Leerzustand.
+
+            EIN <Link> UND KEIN <Knopf>: Hier wird navigiert und nicht ein
+            Dialog geoeffnet — ein Knopf nimmt dem Verweis das mittlere
+            Mausrad, das Kontextmenue und die Vorschau der Adresse. Die
+            Knopfoptik traegt die Klasse, wie am Leerzustandsverweis in
+            src/pages/Bestand.tsx.
+
+            „Neu“ UND NICHT „Wareneingang erfassen“: Der Leerzustand traegt
+            den ausfuehrlichen Wortlaut. Hiesse dieser Verweis genauso, gaebe
+            es im Leerzustand zwei Verweise desselben Namens — mehrdeutig fuer
+            jede Hilfstechnik und fuer jede Abfrage danach. */}
+        <Link
+          to={ERFASSEN_PFAD}
+          className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+        >
+          Neu
+        </Link>
+      </div>
 
       {zustand.phase === 'laedt' && <Warten text="Die Lieferungen werden geladen …" />}
 

@@ -45,13 +45,38 @@ const EINE_LIEFERUNG = {
   positionen: 2,
 }
 
+/**
+ * EIN Artikel und nicht die leere Liste (Befund W1). Mit `[]` hat das
+ * Artikel-Auswahlfeld nie etwas zu waehlen — dann laeuft `artikelName()` nie,
+ * der dritte Filter aus F-23 wird nie weitergereicht, und der ehrliche
+ * Spaltenkopf unter Artikelfilter, also das Ruling, das den Verwalter davor
+ * bewahrt, eine „1“ neben einer vollen Summe zu verrechnen, bleibt ungemessen.
+ *
+ * Mit `groesse`, damit `artikelName()` seinen nichttrivialen Zweig geht:
+ * „Pils 0,5 l“ und nicht bloss „Pils“.
+ */
+const EIN_ARTIKEL = {
+  id: 'a1',
+  bezeichnung: 'Pils',
+  groesse: '0,5 l',
+  kategorieId: 'k1',
+  kategorieName: 'Bier',
+  gebindeGroesse: 20,
+  mindestbestand: 5,
+  zielbestand: 40,
+  aktiv: true,
+}
+
+/** Der zweite Zweig von `artikelName()`: ohne Groesse bleibt es bei „Kaffee“. */
+const ARTIKEL_OHNE_GROESSE = { ...EIN_ARTIKEL, id: 'a2', bezeichnung: 'Kaffee', groesse: null }
+
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(ladeLieferungen).mockResolvedValue([EINE_LIEFERUNG])
   vi.mocked(ladeLieferanten).mockResolvedValue([
     { id: 'l1', name: 'Getränke Müller', kontakt: null, aktiv: true },
   ])
-  vi.mocked(ladeArtikel).mockResolvedValue([])
+  vi.mocked(ladeArtikel).mockResolvedValue([EIN_ARTIKEL, ARTIKEL_OHNE_GROESSE])
 })
 
 function baue() {
@@ -82,6 +107,15 @@ describe('Einkauf', () => {
     // Regulaeres Leerzeichen, obwohl Intl ein geschuetztes setzt: Die Testing
     // Library normalisiert \s vor dem Vergleich (Betrag.dom.test.tsx:8).
     expect(screen.getByText('24,00 €')).toBeDefined()
+
+    // Befund B24: Der Weg zur Erfassungsmaske steht auch dann da, wenn die
+    // Liste VOLL ist. Er nur im Leerzustand waere ab dem ersten gebuchten
+    // Wareneingang weg — die Haupthandlung der Etappe nur noch ueber die
+    // Adresszeile erreichbar. Geprueft wird das ZIEL und nicht bloss die
+    // Anwesenheit; ein Verweis ins Leere sieht sonst richtig aus.
+    expect(screen.getByRole('link', { name: 'Neu' }).getAttribute('href')).toBe(
+      '/verwaltung/einkauf/neu',
+    )
   })
 
   it('laedt beim ersten Durchlauf ohne Filter', async () => {
@@ -95,7 +129,11 @@ describe('Einkauf', () => {
     vi.mocked(ladeLieferungen).mockResolvedValue([])
     baue()
     expect(await screen.findByText(/noch kein Wareneingang/i)).toBeDefined()
-    expect(screen.getByRole('link', { name: /erfassen/i })).toBeDefined()
+    // Das ZIEL und nicht nur die Anwesenheit (Befund K3): Ein Verweis, der
+    // nirgendwohin fuehrt, sieht in einer blossen Existenzpruefung richtig aus.
+    expect(screen.getByRole('link', { name: /erfassen/i }).getAttribute('href')).toBe(
+      '/verwaltung/einkauf/neu',
+    )
     expect(screen.queryByRole('table')).toBeNull()
   })
 
@@ -110,17 +148,52 @@ describe('Einkauf', () => {
     expect(screen.queryByText(/noch kein Wareneingang/i)).toBeNull()
   })
 
-  it('gibt die drei Filter aus F-23 an die Datenschicht weiter', async () => {
+  it('gibt die drei Filter aus F-23 weiter und beschriftet die Positionsspalte ehrlich', async () => {
     await baueMitListe()
+
+    // BEIDE Zweige von `artikelName()`: mit Groesse zusammengesetzt, ohne
+    // Groesse blank — und kein haengendes Leerzeichen hinter „Kaffee“, das
+    // die Normalisierung der Testing Library sonst wegrechnete. Deshalb der
+    // Vergleich ueber `textContent`, der sie nicht wegrechnet.
+    expect(screen.getByRole('option', { name: 'Pils 0,5 l' })).toBeDefined()
+    expect(screen.getByRole('option', { name: 'Kaffee' }).textContent).toBe('Kaffee')
+    // Vor dem Artikelfilter heisst die Spalte schlicht „Positionen“.
+    expect(screen.getByRole('columnheader', { name: 'Positionen' })).toBeDefined()
+
     fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-09-01' } })
     fireEvent.change(screen.getByLabelText(/bis/i), { target: { value: '2026-09-30' } })
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/artikel/i), { target: { value: 'a1' } })
     fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
+
+    /*
+     * DER EHRLICHE SPALTENKOPF (Befund W1). Dieselbe Einbettung filtert und
+     * zaehlt: Unter gesetztem Artikelfilter enthaelt `positionen` nur noch die
+     * Zeilen DIESES Artikels — ein Lieferschein mit fuenf Positionen stuende
+     * mit „1“ neben seiner VOLLEN Summe. Der Kopf sagt das hin.
+     *
+     * Geprueft SYNCHRON nach dem Klick und nicht erst nach der Antwort: Der
+     * Kopf haengt an `angewandt`, das der Klickhandler setzt, und wechselt
+     * deshalb schon mit dem Klick. Die Gegenprobe steht daneben — ohne sie
+     * bliebe unbemerkt, wenn beide Koepfe zugleich erschienen.
+     */
+    expect(screen.getByRole('columnheader', { name: 'Positionen mit diesem Artikel' })).toBeDefined()
+    expect(screen.queryByRole('columnheader', { name: 'Positionen' })).toBeNull()
+    // Und dasselbe am `data-label` der Zelle: Unter 48rem macht index.css aus
+    // der Tabelle eine Kartenliste, und DANN traegt allein dieses Attribut die
+    // Beschriftung. Ein Spaltenkopf, der wechselt, waehrend das data-label
+    // stehen bliebe, waere am Handy genau der Irrtum, den das Ruling verhindern
+    // soll — dort saehe der Verwalter weiterhin „Positionen 1“.
+    expect(
+      within(screen.getByRole('table')).getAllByRole('cell')[2]?.getAttribute('data-label'),
+    ).toBe('Positionen mit diesem Artikel')
+
     await waitFor(() => {
       expect(ladeLieferungen).toHaveBeenLastCalledWith(CLIENT, {
         vonDatum: '2026-09-01',
         bisDatum: '2026-09-30',
         lieferantId: 'l1',
+        artikelId: 'a1',
       })
     })
   })

@@ -135,7 +135,7 @@ describe('Navigation der Shell', () => {
     expect(screen.queryByRole('link', { name: 'Bons' })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin alle vier Verwaltungspunkte', () => {
+  it('zeigt einer Verwalterin alle sechs Verwaltungspunkte', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
@@ -145,7 +145,7 @@ describe('Navigation der Shell', () => {
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
   // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
   // darueber blieben trotzdem gruen.
-  it('zeigt einer Adminin ebenfalls alle vier Verwaltungspunkte', () => {
+  it('zeigt einer Adminin ebenfalls alle sechs Verwaltungspunkte', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
