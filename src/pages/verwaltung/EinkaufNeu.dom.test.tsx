@@ -1,0 +1,177 @@
+// fireEvent und NICHT userEvent, wie in Einkauf.dom.test.tsx und im ganzen
+// Haus: @testing-library/user-event ist nicht installiert.
+//
+// Aus demselben Grund stehen hier keine DOM-Matcher: @testing-library/jest-dom
+// ist ebenfalls nicht installiert, src/test/setupDom.ts laedt nichts
+// dergleichen, und keine Testdatei des Hauses benutzt seine Matcher. Geprueft
+// wird mit toBeDefined(), .getAttribute() und .textContent — Vorbild
+// src/pages/Bestand.dom.test.tsx:177-178, :242 und :271.
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Kassenclient } from '../../lib/supabase'
+import { EinkaufNeu } from './EinkaufNeu'
+
+vi.mock('../../data/wareneingang')
+vi.mock('../../data/lieferant')
+vi.mock('../../data/artikel')
+
+import { bucheWareneingang } from '../../data/wareneingang'
+import { ladeLieferanten } from '../../data/lieferant'
+import { ladeArtikel } from '../../data/artikel'
+
+const CLIENT = {} as Kassenclient
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(ladeLieferanten).mockResolvedValue([
+    { id: 'l1', name: 'Getränke Müller', kontakt: null, aktiv: true },
+    { id: 'l9', name: 'Stillgelegt', kontakt: null, aktiv: false },
+  ])
+  // Alle NEUN Pflichtfelder aus src/data/artikel.ts:43-53 — ohne
+  // kategorieName TS2739/TS2345 und Schritt 5 rot.
+  vi.mocked(ladeArtikel).mockResolvedValue([
+    { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1',
+      kategorieName: 'Bier',
+      gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true },
+    { id: 'a9', bezeichnung: 'Ausgelistet', groesse: null, kategorieId: 'k1',
+      kategorieName: 'Bier',
+      gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: false },
+  ])
+  vi.mocked(bucheWareneingang).mockResolvedValue({
+    wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
+  })
+})
+
+async function baue() {
+  const ergebnis = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
+  await screen.findByLabelText(/lieferant/i)
+  return ergebnis
+}
+
+function fuelleEineZeile() {
+  fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+  fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
+  fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+
+  // Das Preisfeld wird ausdruecklich VERLASSEN. <Geldfeld> parst erst beim
+  // Verlassen (Geldfeld.tsx:68-77, `function verlassen()`) und gibt erst dann
+  // Cent nach oben; ohne blur bliebe der Preis null und der Knopf gesperrt.
+  // fireEvent.click auf einen anderen Knopf verschiebt den Fokus NICHT und
+  // loest es also nicht mit aus. Hausform: Abschlussdetail.dom.test.tsx:206-208.
+  const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+  fireEvent.change(preis, { target: { value: '10,00' } })
+  fireEvent.blur(preis)
+}
+
+describe('EinkaufNeu', () => {
+  it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
+    await baue()
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(1))
+
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
+
+    const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
+    const zweite = vi.mocked(bucheWareneingang).mock.calls[1]![1].wareneingangId
+    expect(zweite).not.toBe(erste)
+  })
+
+  it('behaelt die Kennung nach einem FEHLER — der Wareneingang bucht absolut', async () => {
+    await baue()
+    vi.mocked(bucheWareneingang).mockRejectedValueOnce(
+      new Error('Bitte die Netzverbindung prüfen.'))
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    await screen.findByRole('alert')
+
+    vi.mocked(bucheWareneingang).mockResolvedValue({
+      wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
+    })
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
+
+    const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
+    const zweite = vi.mocked(bucheWareneingang).mock.calls[1]![1].wareneingangId
+    expect(zweite).toBe(erste)
+  })
+
+  it('quittiert bereits_gebucht mit einem EIGENEN Satz, der Anzahl und Summe nennt', async () => {
+    await baue()
+    vi.mocked(bucheWareneingang).mockResolvedValue({
+      wareneingangId: 'w1', bereitsGebucht: true, summeCent: 5600, positionen: 3,
+    })
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    // Gegriffen wird ueber den TEXT, nie ueber findByRole('status'): Der
+    // Sperrgrund traegt dieselbe Rolle (Entwurf:421-423), und nach dem Buchen
+    // ist die Positionsliste wieder leer — beide stehen also GLEICHZEITIG da,
+    // getByRole('status') faende zwei Elemente und wuerfe. Das Haus hat den
+    // Fall schon gemessen: Zaehlung.dom.test.tsx:35-41 und :749-762.
+    const satz = await screen.findByText(/war bereits gebucht/i)
+    expect(satz.textContent).toContain('3')
+    // Der Betrag wird mit \s verglichen, weil Intl vor das Eurozeichen ein
+    // geschuetztes Leerzeichen (U+00A0) setzt (money.ts) und .textContent den
+    // Leerraum NICHT normalisiert. Ein Vergleich mit gewoehnlichem Leerzeichen
+    // schluege fehl. Hausform: src/kasse/Bezahlen.dom.test.tsx:143 und der
+    // Kopfkommentar von src/abschluss/Abschlussdetail.dom.test.tsx:42-43.
+    expect(satz.textContent).toMatch(/56,00\s€/)
+  })
+
+  it('bietet keinen inaktiven Lieferanten und keinen inaktiven Artikel an', async () => {
+    await baue()
+    expect(screen.queryByRole('option', { name: /Stillgelegt/ })).toBeNull()
+    expect(screen.queryByRole('option', { name: /Ausgelistet/ })).toBeNull()
+  })
+
+  it('nennt den Sperrgrund, statt den Knopf stumm zu sperren', async () => {
+    await baue()
+    const knopf = screen.getByRole('button', { name: /buchen/i })
+    expect(knopf.getAttribute('aria-disabled')).toBe('true')
+    // toHaveAccessibleDescription stammt ebenfalls aus jest-dom. Der Verweis
+    // wird deshalb von Hand aufgeloest, genau wie in
+    // src/kasse/Bezahlen.dom.test.tsx:139-143. Die eigene Zusicherung auf die
+    // Kennung steht davor, damit ein fehlendes aria-describedby als solches
+    // scheitert und nicht als "undefined passt nicht".
+    const grundId = knopf.getAttribute('aria-describedby')
+    expect(grundId).not.toBeNull()
+    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Artikel/i)
+    fireEvent.click(knopf)
+    expect(bucheWareneingang).not.toHaveBeenCalled()
+  })
+
+  it('markiert die unvollstaendige Zeile, nicht nur das Formular', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
+    fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+    // Auch hier das Preisfeld ausdruecklich verlassen — sonst bleibt der Preis
+    // der ERSTEN Zeile null, und die Zeile waere aus zwei Gruenden unfertig.
+    const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+    fireEvent.change(preis, { target: { value: '10,00' } })
+    fireEvent.blur(preis)
+    expect(screen.getAllByLabelText(/artikel/i)[1]!.getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('uebergibt Cent als Ganzzahl, nicht Euro', async () => {
+    await baue()
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
+        positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000 }],
+      }))
+    })
+  })
+
+  it('zeigt einen Leerzustand statt eines leeren Auswahlfeldes', async () => {
+    vi.mocked(ladeArtikel).mockResolvedValue([])
+    render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
+    expect(await screen.findByText(/kein aktiver Artikel angelegt/i)).toBeDefined()
+    expect(screen.getByRole('link', { name: /Artikel/i })).toBeDefined()
+  })
+})

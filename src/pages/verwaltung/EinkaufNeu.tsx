@@ -1,0 +1,782 @@
+import { useContext, useEffect, useId, useReducer, useState } from 'react'
+import { Link } from 'react-router'
+
+import { Betrag } from '../../components/Betrag'
+import { Geldfeld } from '../../components/Geldfeld'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Warten } from '../../components/Warten'
+import { leseGeldfeld } from '../../components/geldwert'
+import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
+import { ladeArtikel } from '../../data/artikel'
+import type { Artikel } from '../../data/artikel'
+import { ladeLieferanten } from '../../data/lieferant'
+import type { Lieferant } from '../../data/lieferant'
+import { bucheWareneingang } from '../../data/wareneingang'
+import type { BuchenAuftrag } from '../../data/wareneingang'
+import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
+import type { ErfassungsPosition } from '../../einkauf/typen'
+import { heuteBerlin } from '../../lib/datetime'
+import { zuAppError } from '../../lib/errors'
+import { leseGanzzahl } from '../../lib/ganzzahl'
+import { neueKennung } from '../../lib/kennung'
+import type { Kassenclient } from '../../lib/supabase'
+import { useAsync } from '../../lib/useAsync'
+
+/**
+ * Die Erfassungsmaske des Wareneingangs (Etappe 9, F-20 und F-21): ein
+ * Lieferschein mit Lieferant, Lieferdatum und beliebig vielen Positionen,
+ * gebucht ueber public.wareneingang_buchen.
+ *
+ * Der Client kommt als Prop und wird nicht importiert (Ruling R17):
+ * src/lib/supabase.ts wirft beim Auswerten des Moduls ohne Umgebung, und ein
+ * `import { supabase }` hier zoege den Wurf in jeden Test, der die Seite
+ * rendert. Die Datenbank kennt allein src/data/*.
+ *
+ * DIESE MASKE IST KEINE GRENZE, und sie prueft bewusst KEINE FACHREGEL.
+ * Unzulaessige Menge, doppelter Artikel, unbekannter oder deaktivierter
+ * Artikel, unplausibles Datum und unplausible Belegsumme prueft
+ * wareneingang_buchen selbst und antwortet mit einem deutschen Satz, der hier
+ * unveraendert angezeigt wird (Ruling R25). Eine zweite Pruefung waere eine
+ * zweite Umsetzung derselben Regel, die garantiert driftet — deshalb geht
+ * etwa eine getippte 0 als Anzahl regulaer hinaus und kommt als SK042 zurueck.
+ *
+ * WAS DIE MASKE TROTZDEM SPERRT, IST ZUORDNUNG UND KEINE FACHREGEL: SK042 ist
+ * ein Sammelcode fuer sechs Ursachen und kann bei vierzig Positionen keine
+ * Zeile benennen. Eine unvollstaendige Position — ohne Artikel, ohne lesbare
+ * Anzahl, ohne lesbaren Preis — und ein fehlender Lieferant stehen deshalb als
+ * Sperrgrund neben dem Knopf, und die schuldige Zeile traegt aria-invalid.
+ */
+
+/**
+ * Der Stand vor dem ersten Ladevorgang. Auf Modulebene, weil er an keinem
+ * Zustand haengt — und ausgeschrieben getypt, damit die Ausbreitung unten zwei
+ * benannte Listen ergibt und nicht zweimal `never[]`.
+ */
+const NICHTS: [Lieferant[], Artikel[]] = [[], []]
+
+/** Eine Position, wie sie in den Auftrag geht — ohne die Zeilenkennung. */
+type Buchposition = BuchenAuftrag['positionen'][number]
+
+/**
+ * Was in den beiden Zahlenfeldern einer Zeile WIRKLICH steht.
+ *
+ * Zwei Ablagen und nicht eine, und das ist Absicht: Der Reducer aus Aufgabe 3
+ * haelt die GEPARSTEN Werte (`anzahlGebinde: number | null`,
+ * `preisJeGebindeCent: number | null`) — das ist der Auftrag, wie er hinausgeht.
+ * Ein Eingabefeld liefert aber Zeichen, und eine unlesbare Eingabe muss STEHEN
+ * BLEIBEN, statt beim Tippen zu verschwinden (dieselbe Begruendung wie am
+ * Entwurf der Artikelmaske, Artikel.tsx:55-60). Der Rohtext wohnt deshalb hier,
+ * je Zeile unter ihrer Zeilenkennung, und wird bei jeder Aenderung durch
+ * leseGanzzahl bzw. leseGeldfeld in den Reducer gespiegelt.
+ *
+ * `preisFehler` gehoert dazu, weil <Geldfeld> seinen Satz nicht selbst haelt
+ * (Geldfeld.tsx: `fehler` und `onFehler` sind Props).
+ */
+interface Zeilentext {
+  anzahl: string
+  preis: string
+  preisFehler: string | null
+}
+
+const LEERER_TEXT: Zeilentext = { anzahl: '', preis: '', preisFehler: null }
+
+/**
+ * Welche Angabe einer Zeile fehlt — die ERSTE in Leserichtung und nicht alle.
+ *
+ * Sonst stuenden beim Oeffnen drei Saetze und drei rote Raender an einer Zeile,
+ * die niemand angefasst hat. Wer den Artikel waehlt, sieht danach den Satz zur
+ * Anzahl; das ist die Reihenfolge, in der auch gearbeitet wird.
+ */
+type Luecke = 'artikel' | 'anzahl' | 'preis'
+
+/**
+ * Die Sperrgruende. Jeder ist ein vollstaendiger Satz und nennt die Handlung,
+ * nicht den Mangel — ein gesperrter Knopf ohne Satz waere stilles Scheitern:
+ * Man sieht, dass es nicht geht, und nicht, was zu tun ist.
+ *
+ * KEINE GRENZEN IN DEN SAETZEN (1 bis 9999 Gebinde, hoechstens hundert
+ * Positionen): Das sind Fachregeln der RPC, und ein Satz hier waere ihre
+ * zweite Umsetzung. Die Saetze sprechen nur von VOLLSTAENDIGKEIT.
+ */
+const SATZ_LIEFERANT = 'Bitte einen Lieferanten wählen.'
+const SATZ_DATUM = 'Bitte das Lieferdatum eintragen.'
+const SATZ_ARTIKEL = 'Bitte in jeder Position einen Artikel wählen.'
+const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl Gebinde als ganze Zahl eintragen.'
+const SATZ_PREIS = 'Bitte in jeder Position den Preis je Gebinde eintragen.'
+
+/**
+ * Der Satz der Navigationssperre. Er steht in der Rueckfrage der Shell
+ * (Shell.tsx:236) und muss deshalb von sich aus verstaendlich sein — wer ihn
+ * liest, sieht die Maske im Moment gar nicht mehr.
+ */
+const UNGEBUCHT_SATZ =
+  'Auf dieser Seite steht ein Lieferschein, der noch nicht gebucht ist. Beim Verlassen ist er weg.'
+
+/**
+ * Der Name, unter dem ein Artikel in der Auswahl steht: „Pils 0,5 l“. Ohne
+ * Groesse nur die Bezeichnung — „Pils “ mit haengendem Leerzeichen faellt in
+ * der Auswahl auf. Gleiche Regel und gleiche Schreibweise wie in
+ * src/pages/Bestand.tsx, src/pages/verwaltung/Artikel.tsx und
+ * src/pages/verwaltung/Einkauf.tsx.
+ */
+function artikelName(eintrag: Artikel): string {
+  return eintrag.groesse === null ? eintrag.bezeichnung : `${eintrag.bezeichnung} ${eintrag.groesse}`
+}
+
+/**
+ * Die Anzahl Gebinde aus dem Rohtext. `null` heisst „keine ganze Zahl“ und
+ * damit „Zeile unvollstaendig“ — nicht „unzulaessig“: Ob 0 oder 12000 erlaubt
+ * sind, entscheidet die RPC und nicht diese Maske.
+ *
+ * Getrimmt VOR dem Aufruf, weil leseGanzzahl bewusst nicht trimmt (Ruling
+ * R114) und jedes Feld des Hauses es selbst tut.
+ */
+function leseAnzahl(text: string): number | null {
+  return leseGanzzahl(text.trim())
+}
+
+/** Der Preis in Cent aus dem Rohtext; `null` bei leerem oder unlesbarem Feld. */
+function lesePreis(text: string): number | null {
+  const gelesen = leseGeldfeld(text)
+  return gelesen.ok ? gelesen.cent : null
+}
+
+/** Die erste fehlende Angabe einer Zeile, oder `null` fuer „vollstaendig“. */
+function luecke(position: ErfassungsPosition): Luecke | null {
+  if (position.artikelId === null) return 'artikel'
+  if (position.anzahlGebinde === null) return 'anzahl'
+  if (position.preisJeGebindeCent === null) return 'preis'
+  return null
+}
+
+/**
+ * Die Auswahl eines Feldes: alle AKTIVEN Eintraege, plus den bereits
+ * gewaehlten, falls der inzwischen deaktiviert wurde.
+ *
+ * Ohne den Zusatz verschwaende die Auswahl still den gewaehlten Wert: Das
+ * <select> faende seinen `value` unter den Optionen nicht und stellte sich auf
+ * die erste — der Beleg ginge mit einem Lieferanten hinaus, den niemand
+ * gewaehlt hat. Gezeigt wird sonst nur, was buchbar ist; im FILTER der
+ * Lieferungsliste ist eine stillgelegte Zeile dagegen eine gueltige Suche
+ * (Einkauf.tsx), hier nicht.
+ */
+function auswahl<T extends { id: string; aktiv: boolean }>(alle: T[], gewaehlt: string | null): T[] {
+  const aktive = alle.filter((eintrag) => eintrag.aktiv)
+  if (gewaehlt === null || gewaehlt === '') return aktive
+  if (aktive.some((eintrag) => eintrag.id === gewaehlt)) return aktive
+
+  const zusatz = alle.find((eintrag) => eintrag.id === gewaehlt)
+  return zusatz === undefined ? aktive : [...aktive, zusatz]
+}
+
+export function EinkaufNeu({ client }: { client: Kassenclient }) {
+  /*
+   * BEIDE QUELLEN IN EINEM Promise.all UND EINEM useAsync-DURCHLAUF: Ohne
+   * Lieferanten und ohne Artikel ist die Maske nicht bedienbar, es gibt also
+   * keinen Zustand, in dem die eine Liste ohne die andere etwas nuetzte. Ein
+   * zweites useAsync daneben haette einen eigenen Lade-, Fehler- und
+   * Nachladezustand, den die Seite dann gegen diesen abwaegen muesste.
+   *
+   * Abhaengigkeitsliste [client] wie alle anderen Aufrufer im Haus; der Client
+   * wechselt waehrend einer Sitzung nicht.
+   */
+  const zustand = useAsync(() => Promise.all([ladeLieferanten(client), ladeArtikel(client)]), [
+    client,
+  ])
+
+  const [lieferanten, artikel] = zustand.daten ?? NICHTS
+
+  const [lieferantId, setLieferantId] = useState('')
+  // Vorbelegt mit heuteBerlin() und NIE mit new Date().toISOString().slice(0, 10):
+  // Letzteres liefert zwischen 0:00 und 2:00 Uhr Sommerzeit den Vortag, und ein
+  // Wareneingang, der um 0:30 Uhr auf den Vortag gebucht wird, faellt in den
+  // falschen Auswertungszeitraum (CLAUDE.md, „Geld und Zeit“).
+  const [lieferdatum, setLieferdatum] = useState(() => heuteBerlin())
+
+  const [liste, verteile] = useReducer(positionenReducer, LEERE_POSITIONEN)
+  const [texte, setTexte] = useState<Record<string, Zeilentext>>({})
+
+  const [laeuft, setLaeuft] = useState(false)
+  const [meldung, setMeldung] = useState<string | null>(null)
+  const [gebuchteSumme, setGebuchteSumme] = useState<number | null>(null)
+  const [fehler, setFehler] = useState<string | null>(null)
+
+  /**
+   * DIE KENNUNG ENTSTEHT BEIM OEFFNEN UND WIRD NACH JEDEM ABGESCHLOSSENEN
+   * VORGANG ERNEUERT. Beide Haelften sind noetig:
+   *
+   *   Sie bleibt ueber FEHLER stehen, weil der Wareneingang absolut bucht. Eine
+   *   Erneuerung nach einem Fehler koennte denselben Beleg zweimal buchen.
+   *
+   *   Sie wird nach ERFOLG erneuert — und das ist die Haelfte, die leicht
+   *   vergessen wird. Ohne sie traefe der zweite Lieferschein in derselben
+   *   offenen Maske auf den schnellen Idempotenzweg der RPC: bereits_gebucht =
+   *   true mit den Werten des ERSTEN Belegs, kein Beleg, keine Bewegung, kein
+   *   Fehler. Sichtbar erst bei der Inventur. Genau so macht es die Kasse:
+   *   src/kasse/bonReducer.ts:15-17 behaelt die Kennung ueber Wiederholungen
+   *   DESSELBEN Bons und zieht bei neuerBon eine neue.
+   *
+   * ERNEUERT WIRD NACH JEDER ANTWORT, gleich ob `bereitsGebucht` true oder
+   * false ist: Auch die Antwort „war bereits gebucht“ ist eine ANTWORT — der
+   * Beleg steht danach in der Datenbank, und der naechste Lieferschein ist ein
+   * anderer Vorgang.
+   *
+   * UND AUSDRUECKLICH NICHT NACH EINER GEAENDERTEN EINGABE, anders als in der
+   * Zaehlmaske (Zaehlung.tsx, `nachEingabe`, Rulings R38/R43). Dort ist die
+   * Erneuerung richtig, weil bestand_korrigieren die DIFFERENZ zum laufenden
+   * Bestand bucht: Dieselben Zahlen unter neuer Kennung ergeben dann 0 und
+   * buchen nichts. wareneingang_buchen bucht ABSOLUT; hier wuerde genau
+   * dieselbe Erneuerung den Beleg ein zweites Mal in den Bestand legen, wenn
+   * der erste Versuch in Wahrheit gebucht wurde und nur die Antwort verloren
+   * ging. Das Argument dreht sich mit der Rechenart, und die Form der
+   * Zaehlmaske ist hier deshalb bewusst NICHT geerbt.
+   */
+  const [vorgangId, setVorgangId] = useState(() => neueKennung())
+
+  /**
+   * Ruling R33/R40 (analog zur Zaehlmaske): Der Sperrgrund braucht eine
+   * Kennung, damit der gesperrte Knopf UND die schuldige Zeile ueber
+   * aria-describedby auf IHN zeigen koennen. Ohne das hoert eine Verwalterin am
+   * Screenreader nur „Wareneingang buchen, abgeblendet“ und muesste jedes Feld
+   * einzeln abhoeren.
+   */
+  const sperrgrundId = useId()
+
+  const zeilen = liste.positionen.map((position) => ({
+    position,
+    text: texte[position.zeilenId] ?? LEERER_TEXT,
+    luecke: luecke(position),
+  }))
+
+  /*
+   * DIE SPERRGRUENDE, ALLE ZUTREFFENDEN IN EINEM ABSATZ und in Leserichtung:
+   * Lieferant, Datum, dann die Positionen. Nur den ersten zu nennen liesse eine
+   * Verwalterin beim Oeffnen zwei Mal einen gesperrten Knopf mit wechselndem
+   * Satz anklicken; und je Zeile nur die erste Luecke, damit an einer leeren
+   * Zeile nicht drei Saetze stehen (siehe `Luecke`).
+   *
+   * DIE LEERE LISTE STEHT ABSICHTLICH NICHT DARIN, weil es sie nicht gibt:
+   * LEERE_POSITIONEN traegt eine Zeile, `entfernen` laesst die letzte stehen
+   * und `leeren` legt eine frische an (positionenReducer.ts). Eine Liste ohne
+   * Position zeigt sich hier als die EINE leere Zeile und damit als
+   * SATZ_ARTIKEL — der Satz, der auch sagt, was zu tun ist. Das Netz dahinter
+   * ist SK042 („Der Wareneingang hat keine Positionen.“).
+   */
+  const gruende: string[] = []
+  if (lieferantId === '') gruende.push(SATZ_LIEFERANT)
+  if (lieferdatum === '') gruende.push(SATZ_DATUM)
+  if (zeilen.some((zeile) => zeile.luecke === 'artikel')) gruende.push(SATZ_ARTIKEL)
+  if (zeilen.some((zeile) => zeile.luecke === 'anzahl')) gruende.push(SATZ_ANZAHL)
+  if (zeilen.some((zeile) => zeile.luecke === 'preis')) gruende.push(SATZ_PREIS)
+
+  const gesperrt = gruende.length > 0
+
+  /*
+   * Die fertigen Positionen, ohne die Zeilenkennung: Sie ist ein React-Schluessel
+   * und die Datenbank sieht sie nie (src/einkauf/typen.ts). Die drei Pruefungen
+   * stehen ausgeschrieben da, damit der Uebersetzer die drei `| null` verengt —
+   * ein `as` waere hier eine Behauptung, die `gesperrt` ohnehin schon traegt.
+   */
+  const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position }) =>
+    position.artikelId === null ||
+    position.anzahlGebinde === null ||
+    position.preisJeGebindeCent === null
+      ? []
+      : [
+          {
+            artikelId: position.artikelId,
+            anzahlGebinde: position.anzahlGebinde,
+            preisJeGebindeCent: position.preisJeGebindeCent,
+          },
+        ],
+  )
+
+  /*
+   * DIE NAVIGATIONSSPERRE WIRD UEBER DEN KONTEXT GELESEN UND NICHT UEBER
+   * useNavigationssperre(): Der Hook wirft ohne Provider (navigationssperreKontext.ts),
+   * und diese Seite wird auch ALLEIN gerendert — im Maskentest steht sie unter
+   * einem blossen MemoryRouter. In der Anwendung gibt es den Provider immer,
+   * App.tsx haengt ihn um alle Routen; ohne ihn bleibt die Sperre schlicht aus,
+   * und das ist eine dokumentierte Abwesenheit und kein verschluckter Fehler.
+   *
+   * Gelesen wird der SETTER und nicht das Kontextobjekt: Der Provider baut
+   * seinen Wert bei jeder Aenderung von `sperrsatz` neu (Navigationssperre.tsx),
+   * ein Effekt an der Objektidentitaet raeumte seinen eigenen Satz also gleich
+   * wieder ab und setzte ihn erneut — endlos. Der Setter aus useState ist
+   * stabil. Dieselbe Form wie in src/pages/Kasse.tsx:323-329.
+   */
+  const sperre = useContext(NavigationssperreKontext)
+  const setzeSperrsatz = sperre === null ? null : sperre.setzeSperrsatz
+
+  // Etwas erfasst heisst: In einer Zeile steht ein Artikel oder ein Zeichen in
+  // einem der beiden Zahlenfelder. Lieferant und Datum allein sind kein
+  // Lieferschein — das Datum ist sogar vorbelegt.
+  const etwasErfasst = zeilen.some(
+    (zeile) =>
+      zeile.position.artikelId !== null || zeile.text.anzahl !== '' || zeile.text.preis !== '',
+  )
+
+  // Eine abgeleitete Marke und nicht zwei Abhaengigkeiten: Waehrend eines
+  // laufenden Versuchs ist ohnehin etwas erfasst, und getrennt gefuehrt
+  // raeumte jedes Umschalten von `laeuft` den Satz kurz ab und setzte ihn
+  // wieder.
+  const haeltFest = etwasErfasst || laeuft
+
+  // Wachenform wie in Kasse.tsx und nicht Ternaerform: So ergibt ein
+  // Lieferschein genau zwei Aufrufe — [Satz] beim Sperren, [null] beim
+  // Entsperren oder beim Abhaengen.
+  useEffect(() => {
+    if (setzeSperrsatz === null || !haeltFest) return
+    setzeSperrsatz(UNGEBUCHT_SATZ)
+    return () => {
+      setzeSperrsatz(null)
+    }
+  }, [setzeSperrsatz, haeltFest])
+
+  function setzeText(zeilenId: string, teil: Partial<Zeilentext>) {
+    setTexte((bisher) => ({
+      ...bisher,
+      [zeilenId]: { ...(bisher[zeilenId] ?? LEERER_TEXT), ...teil },
+    }))
+  }
+
+  async function buchen() {
+    /*
+     * WACHE STATT `disabled` (Ruling R84): Der Knopf nimmt den Klick entgegen —
+     * mit `disabled` naehme der Browser ihm im selben Zug den Fokus und truege
+     * ihn aus der Tabreihenfolge aus. Was danach passiert, entscheidet allein
+     * diese Zeile, und ein stiller Rueckweg ist sie nicht: Jeder Fall, den sie
+     * abfaengt, steht als Satz neben dem Knopf und haengt ueber
+     * aria-describedby an ihm.
+     *
+     * HIER HAENGT AUCH DER LEERE LIEFERANT (Befund der Durchsicht zu Aufgabe 4):
+     * `p_lieferant_id` ist der einzige blanke uuid-Parameter der RPC. Eine leere
+     * Zeichenkette aus einem <select> ohne Auswahl ergaebe ein englisches 22P02
+     * aus dem Cast von PostgREST, BEVOR der SK044-Guard laeuft. `lieferantId === ''`
+     * ist deshalb ein Sperrgrund (SATZ_LIEFERANT) und steckt damit in
+     * `gesperrt`; die leere Zeichenkette erreicht bucheWareneingang nie. Der
+     * Rest — unbekannt, deaktiviert — ist Sache von SK044 und antwortet deutsch.
+     */
+    if (gesperrt || laeuft) return
+
+    setFehler(null)
+    setMeldung(null)
+    setLaeuft(true)
+    try {
+      const antwort = await bucheWareneingang(client, {
+        wareneingangId: vorgangId,
+        lieferantId,
+        lieferdatum,
+        positionen: fertigePositionen,
+      })
+
+      /*
+       * EIN EIGENER SATZ JE ZWEIG. Dieselbe Erfolgsmeldung fuer beide liesse
+       * eine nachtraeglich ergaenzte Position als gebucht quittieren, die nie
+       * gebucht wurde: Der Commit gelang, die Verbindung riss danach ab, die
+       * Verwalterin hielt den Beleg fuer ungebucht, trug eine sechste Position
+       * nach und sendete erneut — der schnelle Idempotenzweg antwortet dann
+       * „bereits gebucht“, ohne die neue Nutzlast anzusehen.
+       *
+       * DESHALB KOMMEN ANZAHL UND SUMME AUS DER ANTWORT und nicht aus der
+       * Eingabe: Der Satz muss sagen, was WIRKLICH in der Datenbank steht.
+       *
+       * Beide Saetze enden auf „Summe:“ und tragen KEIN Euro-Zeichen: Der
+       * Betrag steht als <Betrag cent={gebuchteSumme} /> INNERHALB des
+       * Meldungsabsatzes (CLAUDE.md: kein € ausserhalb src/lib/money.ts).
+       */
+      setMeldung(
+        antwort.bereitsGebucht
+          ? `Dieser Beleg war bereits gebucht: ${String(antwort.positionen)} Positionen, Summe:`
+          : `Wareneingang gebucht: ${String(antwort.positionen)} Positionen, Summe:`,
+      )
+      setGebuchteSumme(antwort.summeCent)
+      setVorgangId(neueKennung()) // <- die zweite Haelfte der Kennungsregel
+      verteile({ art: 'leeren' })
+      // Die Rohtexte gehen mit: `leeren` legt eine Zeile mit FRISCHER
+      // Zeilenkennung an, die alten Eintraege waeren also unerreichbarer
+      // Ballast — und bliebe eine alte Kennung doch einmal stehen, stuende im
+      // Feld ein Preis, den niemand fuer diesen Beleg getippt hat.
+      setTexte({})
+    } catch (unbekannt) {
+      /*
+       * Der Satz des Datenmoduls unveraendert (Ruling R25): bucheWareneingang
+       * wirft ausschliesslich AppError, und zuAppError gibt einen AppError
+       * unberuehrt zurueck — der deutsche SK-Satz kommt also am Tresen an. Ein
+       * `fehler.message` von Hand truege bei einem abgerissenen fetch das
+       * englische „TypeError: Failed to fetch“ auf den Bildschirm.
+       *
+       * NACH EINEM FEHLER BLEIBT ALLES STEHEN: dieselbe Kennung (der
+       * Wiederholungsklick trifft denselben Vorgang), dieselben Positionen
+       * (sonst muesste der Beleg noch einmal abgetippt werden).
+       */
+      setFehler(zuAppError(unbekannt).message)
+    } finally {
+      setLaeuft(false)
+    }
+  }
+
+  const lieferantenAuswahl = auswahl(lieferanten, lieferantId)
+  const keineLieferanten = lieferanten.filter((eintrag) => eintrag.aktiv).length === 0
+  const keineArtikel = artikel.filter((eintrag) => eintrag.aktiv).length === 0
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h2 className="text-xl font-semibold tracking-tight">Wareneingang erfassen</h2>
+
+      {meldung !== null && (
+        /* DIE MELDUNG RENDERT IHREN BETRAG SELBST. Der Betrag steht im SELBEN
+           Element wie der Satz und kommt damit in dessen textContent mit; ihn
+           daneben zu setzen waere nicht dasselbe, und ihn in die Zeichenkette zu
+           schreiben verbietet CLAUDE.md (kein € ausserhalb money.ts).
+
+           role="status" und NICHT "alert" (Rulings R37/R40): Es ist nichts
+           schiefgegangen, und ein alert unterbraeche den Screenreader mitten im
+           Satz. Der Sperrgrund unten traegt dieselbe Rolle, und nach dem Buchen
+           stehen beide GLEICHZEITIG da — die Positionsliste ist wieder leer.
+           Wer hier greift, greift deshalb ueber den TEXT. */
+        <p role="status" className="rounded-kachel border border-rand bg-flaeche-2 p-4">
+          {meldung} <Betrag cent={gebuchteSumme} />
+        </p>
+      )}
+
+      {fehler !== null && (
+        <Hinweis art="fehler" titel="Der Wareneingang wurde nicht gebucht">
+          {/* Der Satz bleibt stehen, bis der naechste Versuch ihn abraeumt: Die
+              Positionen stehen weiter darunter, der Knopf ist wieder frei, und
+              der Wiederholungsversuch ist ein Klick — unter DERSELBEN Kennung. */}
+          <p>{fehler}</p>
+        </Hinweis>
+      )}
+
+      {zustand.phase === 'laedt' && <Warten text="Lieferanten und Artikel werden geladen …" />}
+
+      {zustand.phase === 'fehler' && (
+        <Hinweis
+          art="fehler"
+          titel="Die Stammdaten konnten nicht geladen werden"
+          // Ein Fehlerkasten, dessen Satz etwas verlangt, bietet die Handlung
+          // daneben an (Review 14, Vorbild Bestand.tsx und Einkauf.tsx).
+          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        >
+          {/* Der Satz des Datenmoduls unveraendert (Ruling R25). Und
+              ausdruecklich KEIN Formular daneben: Eine Stoerung darf nicht
+              aussehen wie „es ist nichts angelegt“, und ein Auswahlfeld mit
+              null Optionen waere eine leere Flaeche mit Rahmen. */}
+          <p>{zustand.fehler.message}</p>
+        </Hinweis>
+      )}
+
+      {/* ZWEI LEERZUSTAENDE STATT EINES LEEREN AUSWAHLFELDES, und jeder mit dem
+          Weg, den sein Satz verlangt (Ruling R36). Ein ausfuellbares Formular
+          ueber zwei leeren Auswahlfeldern ist eine leere Flaeche mit Rahmen, und
+          die ist laut CLAUDE.md ein Fehler. Beide koennen zugleich dastehen —
+          dann fehlt beides. Die Titel tragen keinen Punkt (Ruling R26), der
+          vollstaendige Satz steht darunter. */}
+      {zustand.phase === 'bereit' && keineLieferanten && (
+        <Hinweis
+          titel="Kein aktiver Lieferant"
+          aktionen={
+            <Link
+              to="/verwaltung/lieferanten"
+              className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+            >
+              Zur Lieferantenpflege
+            </Link>
+          }
+        >
+          <p>
+            Es ist kein aktiver Lieferant angelegt. Ein Wareneingang gehört immer zu einem
+            Lieferanten — sobald einer angelegt und aktiv ist, steht er hier zur Wahl.
+          </p>
+        </Hinweis>
+      )}
+
+      {zustand.phase === 'bereit' && keineArtikel && (
+        <Hinweis
+          titel="Kein aktiver Artikel"
+          aktionen={
+            <Link
+              to="/verwaltung/artikel"
+              className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+            >
+              Zur Artikelpflege
+            </Link>
+          }
+        >
+          <p>
+            Es ist kein aktiver Artikel angelegt. Gebucht wird auf Artikel — sobald einer angelegt
+            und aktiv ist, steht er hier zur Wahl.
+          </p>
+        </Hinweis>
+      )}
+
+      {/* KEIN <form>: Die Eingabetaste in einem Textfeld schickte sonst am
+          gesperrten Knopf vorbei ab, und der Schutz dagegen waere ein Pfad, den
+          kein Test erreicht (dieselbe Entscheidung wie Zaehlung.tsx:712-716).
+
+          Und erst in der Phase 'bereit': Nur dort sind die beiden Listen
+          wirklich geladen (useAsync.ts — daten ist in jeder anderen Phase null).
+          Damit kann keines der Auswahlfelder je mit null Optionen dastehen; ein
+          gescheiterter Ladevorgang zeigt seinen Kasten statt eines Formulars,
+          das nichts anzubieten hat. */}
+      {zustand.phase === 'bereit' && !keineLieferanten && !keineArtikel && (
+        <>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1">
+              <span>Lieferant</span>
+              <select
+                // Eingabefelder bleiben `disabled`, waehrend gebucht wird
+                // (Rulings R48/R86) — anders als der Knopf. Ein Feld, das
+                // Eingaben entgegennimmt, die gleich wortlos verschwinden, waere
+                // schlimmer als ein gesperrtes.
+                disabled={laeuft}
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={lieferantId}
+                onChange={(e) => {
+                  setLieferantId(e.target.value)
+                }}
+              >
+                {/* Die leere Wahl steht ausdruecklich da und ist vorbelegt: Ein
+                    vorgewaehlter erster Lieferant buchte den Beleg still auf
+                    den falschen. Dass sie leer ist, sperrt den Knopf mit Satz. */}
+                <option value="">bitte wählen</option>
+                {lieferantenAuswahl.map((eintrag) => (
+                  <option key={eintrag.id} value={eintrag.id}>
+                    {eintrag.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span>Lieferdatum</span>
+              <input
+                type="date"
+                disabled={laeuft}
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={lieferdatum}
+                onChange={(e) => {
+                  setLieferdatum(e.target.value)
+                }}
+              />
+            </label>
+          </div>
+
+          <ul className="flex flex-col gap-4">
+            {zeilen.map((zeile, nummer) => {
+              const { zeilenId } = zeile.position
+              const artikelAuswahl = auswahl(artikel, zeile.position.artikelId)
+              return (
+                <li key={zeilenId} className="border-b border-rand pb-4">
+                  {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit
+                      role="group" ist kein listitem mehr, und die Liste stuende
+                      mit fremden Kindern da. Ein Name je Zeile muss es
+                      trotzdem geben — sonst hoert ein Screenreader bei zwanzig
+                      Positionen sechzig gleich heissende Felder ohne
+                      Zuordnung. */}
+                  <div
+                    role="group"
+                    aria-label={`Position ${String(nummer + 1)}`}
+                    className="flex flex-wrap items-end gap-3"
+                  >
+                    <label className="flex flex-col gap-1">
+                      <span>Artikel</span>
+                      <select
+                        // Ruling R33 (analog): Ohne diese beiden bliebe der
+                        // gesperrte Knopf fuer eine Verwalterin am Screenreader
+                        // eine Sackgasse — sie muesste jede Zeile abhoeren, um die
+                        // eine unfertige zu finden. Gezeigt wird die Luecke nur
+                        // an dem Feld, das sie schliesst.
+                        aria-invalid={zeile.luecke === 'artikel'}
+                        aria-describedby={zeile.luecke === 'artikel' ? sperrgrundId : undefined}
+                        disabled={laeuft}
+                        className={`min-h-touch rounded-kachel border bg-flaeche px-3 ${
+                          zeile.luecke === 'artikel' ? 'border-gefahr' : 'border-rand'
+                        }`}
+                        value={zeile.position.artikelId ?? ''}
+                        onChange={(e) => {
+                          verteile({
+                            art: 'artikelSetzen',
+                            zeilenId,
+                            // '' ist die leere Wahl und heisst „kein Artikel“,
+                            // nicht „Artikel mit leerer Kennung“.
+                            artikelId: e.target.value === '' ? null : e.target.value,
+                          })
+                        }}
+                      >
+                        <option value="">bitte wählen</option>
+                        {artikelAuswahl.map((eintrag) => (
+                          <option key={eintrag.id} value={eintrag.id}>
+                            {artikelName(eintrag)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span>Anzahl Gebinde</span>
+                      <input
+                        // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
+                        // Zahlenfeld machte aus einer Zwischeneingabe wie „2.“ als
+                        // WERT die leere Zeichenkette, waehrend im Feld weiter
+                        // „2.“ stand — hier waere das eine gesperrte Zeile ohne
+                        // erkennbaren Grund. Die Komponente Ganzzahlfeld benutzt
+                        // diese Maske nicht, aus demselben Grund wie die
+                        // Zaehlmaske: kein <form> und ein anderes Fehlermuster
+                        // (ein Sperrgrund am Knopf statt ein Satz je Feld).
+                        type="text"
+                        inputMode="numeric"
+                        // Zwanzig gleichartige Felder untereinander: Ohne dies
+                        // schlaege ein Browser in jedem davon Mengen aus frueheren
+                        // Lieferscheinen vor.
+                        autoComplete="off"
+                        aria-invalid={zeile.luecke === 'anzahl'}
+                        aria-describedby={zeile.luecke === 'anzahl' ? sperrgrundId : undefined}
+                        disabled={laeuft}
+                        className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
+                          zeile.luecke === 'anzahl' ? 'border-gefahr' : 'border-rand'
+                        }`}
+                        value={zeile.text.anzahl}
+                        onChange={(e) => {
+                          const roh = e.target.value
+                          setzeText(zeilenId, { anzahl: roh })
+                          verteile({ art: 'anzahlSetzen', zeilenId, anzahl: leseAnzahl(roh) })
+                        }}
+                      />
+                    </label>
+
+                    {/* <Geldfeld>: Text hinein, Cent hinaus. Es haelt seinen
+                        Rohtext, schreibt beim Verlassen den geparsten Wert
+                        zurueck (aus „3,456“ wird sichtbar „3.456,00“) und traegt
+                        aria-invalid und aria-describedby an seinem EIGENEN Satz.
+                        Die Zeilenmarke sitzt deshalb an Artikel und Anzahl; ein
+                        leeres Preisfeld nennt der Sperrgrund. */}
+                    <Geldfeld
+                      beschriftung="Preis je Gebinde"
+                      wert={zeile.text.preis}
+                      fehler={zeile.text.preisFehler}
+                      disabled={laeuft}
+                      onWert={(neu) => {
+                        setzeText(zeilenId, { preis: neu })
+                        // Bei JEDEM Tastendruck geparst und nicht erst beim
+                        // Verlassen: Der Knopf soll aufgehen, sobald die Eingabe
+                        // stimmt, und nicht erst, wenn jemand aus dem Feld
+                        // herausklickt. Das Verlassen bleibt die Stelle, an der
+                        // Geldfeld normalisiert und seinen Satz setzt.
+                        verteile({ art: 'preisSetzen', zeilenId, preisCent: lesePreis(neu) })
+                      }}
+                      onFehler={(satz) => {
+                        setzeText(zeilenId, { preisFehler: satz })
+                      }}
+                    />
+
+                    <Knopf
+                      type="button"
+                      // Ein Name mit Nummer, sonst heissen zwanzig Knoepfe gleich.
+                      aria-label={`Position ${String(nummer + 1)} entfernen`}
+                      // Die letzte Zeile bleibt stehen (positionenReducer): Ein
+                      // Formular ohne Eingabefeld ist eine leere Flaeche. Der
+                      // Knopf verschwindet dann, statt folgenlos zu klicken.
+                      hidden={zeilen.length <= 1}
+                      disabled={laeuft}
+                      onClick={() => {
+                        verteile({ art: 'entfernen', zeilenId })
+                      }}
+                    >
+                      Entfernen
+                    </Knopf>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          <div className="flex flex-col gap-2">
+            <div>
+              <Knopf
+                type="button"
+                disabled={laeuft}
+                onClick={() => {
+                  verteile({ art: 'hinzufuegen' })
+                }}
+              >
+                Position hinzufügen
+              </Knopf>
+            </div>
+
+            {/* Die Summe der erfassten Zeilen, damit sie sich mit dem
+                Lieferschein in der Hand vergleichen laesst, BEVOR gebucht wird.
+                Nur ueber <Betrag>: kein €, kein toFixed, kein / 100 ausserhalb
+                von src/lib/money.ts (CLAUDE.md). Die Multiplikation bleibt
+                ganzzahlig — Cent mal Gebinde. */}
+            <p className="text-text-schwach">
+              Summe der erfassten Positionen:{' '}
+              <Betrag
+                cent={fertigePositionen.reduce(
+                  (summe, position) => summe + position.anzahlGebinde * position.preisJeGebindeCent,
+                  0,
+                )}
+              />
+            </p>
+
+            {laeuft && (
+              // Eine Handlung ohne sichtbare Folge ist aus Nutzersicht stilles
+              // Scheitern: Bei langsamer Verbindung saehe die Maske sonst aus
+              // wie ein Haenger, und der naechste Griff waere der zweite Klick.
+              // role="status" und nicht "alert" — es ist nichts schiefgegangen.
+              <p role="status" className="text-text-schwach">
+                Der Wareneingang wird gebucht …
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Knopf
+                type="button"
+                betonung="haupt"
+                // GESPERRT, ABER NICHT `disabled` (Ruling R84): Der Knopf ist
+                // nach JEDEM erfolgreichen Buchen gesperrt — die geleerte Liste
+                // traegt wieder eine leere Zeile. Mit `disabled` naehme der
+                // Browser ihm im selben Zug den Fokus (Focus-Fixup) und truege
+                // ihn aus der Tabreihenfolge aus: Wer mit der Tastatur erfasst,
+                // staende nach jedem Beleg wieder am Seitenanfang. aria-disabled
+                // sagt denselben Zustand an und laesst ihn fokussierbar;
+                // gesperrt wird er durch die Wache in buchen().
+                //
+                // Zwei Attribute und nicht eines, weil es zwei Auskuenfte sind:
+                // aria-disabled heisst „hier fehlt noch etwas“ (der Sperrgrund
+                // daneben nennt es), aria-busy heisst „es laeuft gerade“.
+                // `|| undefined` bei beiden, damit nicht dauerhaft
+                // aria-…="false" im Baum der Barrierefreiheit steht.
+                aria-disabled={gesperrt || undefined}
+                aria-busy={laeuft || undefined}
+                aria-describedby={gesperrt ? sperrgrundId : undefined}
+                onClick={() => void buchen()}
+              >
+                Wareneingang buchen
+              </Knopf>
+
+              {/* KEIN Hinweis-Kasten: Der Satz gehoert neben seinen Knopf und
+                  nicht in einen Rahmen weiter oben.
+
+                  role="status" und NICHT "alert" (Ruling R40): Dieser Satz
+                  entsteht nicht erst durch eine Handlung, die sonst stumm
+                  endete — er steht schon im Ruhezustand da, und ein alert wuerde
+                  beim blossen Oeffnen der Maske vorgelesen. Das entwertete
+                  genau die Meldungen, auf die es ankommt. Den Screenreader
+                  erreicht der Grund trotzdem, und zwar ueber die FELDER und
+                  ueber den Knopf: Alle drei zeigen mit aria-describedby hierher
+                  und sind fokussierbar. */}
+              {gesperrt && (
+                <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
+                  {gruende.join(' ')}
+                </p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

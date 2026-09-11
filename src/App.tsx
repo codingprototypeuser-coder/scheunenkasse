@@ -13,6 +13,7 @@ import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
 import { Bons } from './pages/verwaltung/Bons'
 import { Einkauf } from './pages/verwaltung/Einkauf'
+import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
 import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
@@ -84,10 +85,17 @@ export default function App() {
                     path="/verwaltung/lieferanten"
                     element={<Lieferanten client={supabase} />}
                   />
-                  {/* Etappe 9, F-23. Die Erfassungsmaske unter
-                      '/verwaltung/einkauf/neu' traegt Aufgabe 6 nach; der
-                      Leerzustand der Liste verweist schon dorthin. */}
+                  {/* Etappe 9: die Lieferungsliste (F-23) und die
+                      Erfassungsmaske (F-20/F-21). Die laengere Adresse steht
+                      DANACH und nicht als Kind — react-router waehlt die
+                      spezifischere Route unabhaengig von der Reihenfolge, und
+                      geschachtelt braeuchte die Liste ein <Outlet>, das sie
+                      nicht hat. */}
                   <Route path="/verwaltung/einkauf" element={<Einkauf client={supabase} />} />
+                  <Route
+                    path="/verwaltung/einkauf/neu"
+                    element={<EinkaufNeu client={supabase} />}
+                  />
                   <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
                   <Route path="/verwaltung/bons" element={<Bons client={supabase} />} />
                 </Route>
