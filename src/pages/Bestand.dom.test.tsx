@@ -7,6 +7,7 @@ import type { Sitzung } from '../auth/sitzungKontext'
 import { ladeBestand } from '../data/bestand'
 import type { BestandZeile } from '../data/bestand'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
+import { ladeBestellvorschlag } from '../data/wareneingang'
 import { AppError } from '../lib/errors'
 import type { Kassenclient } from '../lib/supabase'
 
@@ -29,6 +30,13 @@ import type { Kassenclient } from '../lib/supabase'
  * sondern genau die, die es gibt.
  */
 vi.mock('../data/bestand')
+
+/**
+ * Die ZWEITE Quelle der Seite (F-24, Etappe 9). Sie hat ihr eigenes useAsync
+ * und wird erst beim Umschalten auf den vierten Filter angestossen — deshalb
+ * steht sie hier als eigene Attrappe und nicht als Teil von '../data/bestand'.
+ */
+vi.mock('../data/wareneingang')
 
 const CLIENT = {} as Kassenclient
 
@@ -106,6 +114,10 @@ const FUSSNOTE =
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(ladeBestand).mockResolvedValue([])
+  // Ohne diese Zeile liefert die Attrappe `undefined` statt eines Promise, und
+  // jeder Fall, der auf den vierten Filter umschaltet, faellt an etwas anderem
+  // als der geprueften Sache.
+  vi.mocked(ladeBestellvorschlag).mockResolvedValue([])
 })
 
 function sitzungMit(profil: NutzerProfil | null): Sitzung {
@@ -626,5 +638,86 @@ describe('Bestand — die Rueckmeldung beim Nachladen (Ruling R85)', () => {
     expect(neuLaden.getAttribute('aria-busy')).not.toBe('true')
     fireEvent.click(neuLaden)
     await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(3))
+  })
+})
+
+describe('Bestellvorschlag (F-24)', () => {
+  it('zeigt den vierten Filter dem Verwalter', async () => {
+    await baueMitBestand([KAFFEE], 'verwalter')
+    expect(screen.getByRole('button', { name: /bestellvorschlag/i })).toBeDefined()
+  })
+
+  it('zeigt ihn der Tresenkraft NICHT', async () => {
+    await baueMitBestand([KAFFEE], 'benutzer')
+    expect(screen.queryByRole('button', { name: /bestellvorschlag/i })).toBeNull()
+  })
+
+  it('laedt die Sicht ERST beim Umschalten, nicht beim Seitenaufbau', async () => {
+    await baueMitBestand([KAFFEE], 'verwalter')
+    expect(ladeBestellvorschlag).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledWith(CLIENT))
+  })
+
+  it('zeigt die Bestellmenge in Gebinden', async () => {
+    vi.mocked(ladeBestellvorschlag).mockResolvedValue([{
+      artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 13,
+      mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
+      stammdatenGepflegt: true, bestellmengeGebinde: 4,
+    }])
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    expect(await screen.findByText('4')).toBeDefined()
+  })
+
+  it('nennt fehlende Stammdaten beim Namen statt eine Zahl zu erfinden', async () => {
+    vi.mocked(ladeBestellvorschlag).mockResolvedValue([{
+      artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 10,
+      mindestbestand: 50, zielbestand: 0, gebindeGroesse: 24,
+      stammdatenGepflegt: false, bestellmengeGebinde: null,
+    }])
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    expect(await screen.findByText(/Zielbestand fehlt/i)).toBeDefined()
+  })
+
+  // Der Fall, der den Leersatz an laedtNach bindet: useAsync laesst die Phase
+  // beim Abhaengigkeitswechsel auf 'bereit' stehen (useAsync.ts:207), der
+  // Startdurchlauf mit Promise.resolve([]) hat also schon aufgeloest. Hinge
+  // der Leersatz allein an der Phase, laese der Verwalter waehrend des
+  // GANZEN Abrufs "Es ist nichts nachzubestellen." — bei langsamer Verbindung
+  // sekundenlang.
+  it('zeigt waehrend des Abrufs NICHT "nichts nachzubestellen"', async () => {
+    vi.mocked(ladeBestellvorschlag).mockReturnValue(new Promise(() => {}) as never)
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalled())
+    expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
+  })
+
+  it('zeigt einen Ladefehler als Fehler und NICHT als "nichts nachzubestellen"', async () => {
+    // Ein AppError und KEIN nacktes Error: useAsync.ts:292 schickt jeden
+    // Fehlschlag durch zuAppError, und das klassifiziert ein blankes Error als
+    // 'dauerhaft' und ERSETZT die Meldung durch "Der Vorgang wurde vom Server
+    // abgelehnt." — der eigene Satz kaeme nie an. Seit Ruling R25 reicht
+    // zuAppError einen fertigen AppError unveraendert durch. Hausform:
+    // src/pages/Bestand.dom.test.tsx:492-497, `AppError` steht dort bei :10
+    // schon im Import.
+    vi.mocked(ladeBestellvorschlag).mockRejectedValue(
+      new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }))
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Bitte die Netzverbindung prüfen.')
+    expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
+  })
+
+  it('laesst den Bestand stehen, wenn nur die Sicht scheitert', async () => {
+    vi.mocked(ladeBestellvorschlag).mockRejectedValue(new Error('kaputt'))
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: /^alle$/i }))
+    expect(screen.getByRole('table')).toBeDefined()
   })
 })

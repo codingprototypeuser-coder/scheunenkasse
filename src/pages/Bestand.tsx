@@ -7,6 +7,7 @@ import { Knopf } from '../components/Knopf'
 import { Warten } from '../components/Warten'
 import { ladeBestand } from '../data/bestand'
 import type { BestandZeile } from '../data/bestand'
+import { ladeBestellvorschlag } from '../data/wareneingang'
 import { useAsync } from '../lib/useAsync'
 import type { Kassenclient } from '../lib/supabase'
 
@@ -32,19 +33,38 @@ import type { Kassenclient } from '../lib/supabase'
  * Felder aus src/data/bestand.ts. Diese Datei entscheidet nur, WELCHE der
  * beiden sie zeigt, wenn beide zutreffen — genau die Frage, die der
  * Kopfkommentar dort an Aufgabe 16 weiterreicht.
+ *
+ * ZWEI QUELLEN, ZWEI LADEZUSTAENDE (Etappe 9, F-24). Der vierte Filter
+ * "Bestellvorschlag" liest eine EIGENE Quelle — v_bestellvorschlag ueber
+ * ladeBestellvorschlag — mit eigenem useAsync daneben. Ausdruecklich KEIN
+ * gemeinsames Promise.all mit dem Bestand: Sonst luede jede Tresenkraft eine
+ * Sicht mit, die sie nie zu sehen bekommt, und ein Fehler dieser Sicht naehme
+ * die ganze Bestandsansicht mit — die einzige, die eine Tresenkraft erreicht.
+ * Vorbild sind die vier getrennten Quellen von src/pages/Abschluss.tsx.
  */
 
 /** Der Wortlaut aus F-35, unter der Tabelle. */
 const FUSSNOTE =
   'Ein negativer Bestand ist kein Fehler des Systems, sondern ein Hinweis auf eine fehlende Wareneingangsbuchung oder eine überfällige Inventur.'
 
-type Filter = 'alle' | 'knapp' | 'negativ'
+type Filter = 'alle' | 'knapp' | 'negativ' | 'vorschlag'
 
-/** Die Knopfgruppe ueber der Tabelle, in dieser Reihenfolge. */
-const FILTER: { wert: Filter; text: string }[] = [
+/**
+ * Die Knopfgruppe ueber der Tabelle, in dieser Reihenfolge.
+ *
+ * `nurVerwalter` am vierten Eintrag ist BEQUEMLICHKEIT UND KEINE
+ * SICHERHEITSGRENZE. Die Mengen, aus denen der Bestellvorschlag entsteht,
+ * darf jeder Angemeldete ohnehin lesen — diese Seite zeigt sie eine Spalte
+ * weiter selbst. Ausgeblendet ist der Knopf, weil das Nachbestellen Sache der
+ * Verwaltung ist und ein vierter Filter am Tresen nur den Weg zu den drei
+ * anderen verlaengert. Wer Rechte durchsetzen will, tut das in der Datenbank
+ * und nie in der Oberflaeche (CLAUDE.md).
+ */
+const FILTER: { wert: Filter; text: string; nurVerwalter?: boolean }[] = [
   { wert: 'alle', text: 'Alle' },
   { wert: 'knapp', text: 'Unter Mindestbestand' },
   { wert: 'negativ', text: 'Negativ' },
+  { wert: 'vorschlag', text: 'Bestellvorschlag', nurVerwalter: true },
 ]
 
 /**
@@ -58,6 +78,10 @@ const FILTER: { wert: Filter; text: string }[] = [
 function passt(zeile: BestandZeile, filter: Filter): boolean {
   if (filter === 'knapp') return zeile.unterMindestbestand
   if (filter === 'negativ') return zeile.negativ
+  // 'vorschlag' fragt hier nie nach: Er zeigt eine EIGENE Tabelle aus einer
+  // eigenen Quelle und filtert nicht die geladenen Bestandszeilen. Die
+  // Bestellmenge rechnet Postgres in v_bestellvorschlag; im Browser waere sie
+  // eine zweite Umsetzung derselben Rundungsregel, die garantiert driftet.
   return true
 }
 
@@ -69,13 +93,20 @@ function passt(zeile: BestandZeile, filter: Filter): boolean {
  *
  * `alle` ist unerreichbar, solange ueberhaupt ein Artikel geladen wurde — die
  * Knopfgruppe erscheint gar nicht erst bei leerer Liste. Der Schluessel steht
- * trotzdem, damit ein vierter Filter hier einen Uebersetzungsfehler ausloest
+ * trotzdem, damit ein weiterer Filter hier einen Uebersetzungsfehler ausloest
  * statt einer leeren Flaeche am Tresen.
+ *
+ * GENAU DAS IST EINGETRETEN, als F-24 den vierten Filter dazustellte: `Record`
+ * verlangte den Schluessel, und `vorschlag` traegt ihn seither mit dem Satz,
+ * den der Bestellvorschlag statt seiner Tabelle zeigt. Er steht damit in
+ * derselben Zeile wie die drei anderen und nicht als vierter Sonderfall
+ * daneben — der Satz zu einem leeren Filter entsteht an einer Stelle.
  */
 const LEERER_FILTER: Record<Filter, string> = {
   alle: 'Kein Artikel vorhanden.',
   knapp: 'Kein Artikel unter Mindestbestand.',
   negativ: 'Kein Artikel mit negativem Bestand.',
+  vorschlag: 'Es ist nichts nachzubestellen.',
 }
 
 /**
@@ -103,14 +134,35 @@ function markierung(zeile: BestandZeile): { wort: string; klasse: string } | nul
  * Groesse nur die Bezeichnung — "Pils " mit haengendem Leerzeichen faellt in
  * der Spalte auf. Gleiche Regel und gleiche Schreibweise wie in
  * src/pages/verwaltung/Artikel.tsx.
+ *
+ * Der Parameter ist STRUKTURELL und nicht `BestandZeile`: Beide Tabellen
+ * dieser Seite nennen denselben Artikel, und `BestandZeile` wie
+ * `Bestellzeile` tragen `bezeichnung` und `groesse` gleich. Zwei Fassungen
+ * derselben Regel wuerden auseinanderlaufen, und dann hiesse eine Zeile in der
+ * einen Tabelle "Pils 0,5 l" und in der anderen "Pils".
  */
-function artikelName(zeile: BestandZeile): string {
+function artikelName(zeile: { bezeichnung: string; groesse: string | null }): string {
   return zeile.groesse === null ? zeile.bezeichnung : `${zeile.bezeichnung} ${zeile.groesse}`
 }
 
 export function Bestand({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeBestand(client), [client])
   const [filter, setFilter] = useState<Filter>('alle')
+
+  /**
+   * DIE ZWEITE QUELLE WIRD ERST BEIM ERSTEN UMSCHALTEN ANGESTOSSEN. Bis dahin
+   * liefert der Lader ein leeres Ergebnis, ohne die Datenbank zu fragen — eine
+   * Tresenkraft, die den Knopf gar nicht sieht, holt die Sicht also nie.
+   *
+   * `vorschlagGefragt` bleibt wahr, sobald es einmal wahr war: Zurueck auf
+   * "Alle" und wieder her soll keinen zweiten Abruf ausloesen, und die
+   * Abhaengigkeit wechselt deshalb genau einmal je Sitzung.
+   */
+  const [vorschlagGefragt, setVorschlagGefragt] = useState(false)
+  const vorschlag = useAsync(
+    () => (vorschlagGefragt ? ladeBestellvorschlag(client) : Promise.resolve([])),
+    [client, vorschlagGefragt],
+  )
 
   // Die Rollenfrage stellt hatMindestensRolle aus src/auth/rollen.ts, nicht
   // ein eigenes `rolle === 'verwalter' || ...`: Das waere eine zweite Fassung
@@ -121,6 +173,44 @@ export function Bestand({ client }: { client: Kassenclient }) {
 
   const alle = zustand.phase === 'bereit' ? zustand.daten : []
   const gezeigt = alle.filter((zeile) => passt(zeile, filter))
+  const vorschlagZeilen = vorschlag.phase === 'bereit' ? vorschlag.daten : []
+
+  // Der vierte Knopf haengt am VORHANDENEN darfVerwalten und leitet die Rolle
+  // nicht zum zweiten Mal her (Ruling R19). Warum das Ausblenden hier
+  // Bequemlichkeit und keine Grenze ist, steht am Absatz von FILTER.
+  const gezeigteFilter = FILTER.filter(
+    (eintrag) => darfVerwalten || eintrag.nurVerwalter !== true,
+  )
+
+  /**
+   * DER LEERSATZ DES VIERTEN FILTERS HAENGT AN ZWEI BEDINGUNGEN UND NICHT AN
+   * EINER — ausgeschrieben und nicht stillschweigend von useAsync geerbt, wovor
+   * useAsync.ts:38-48 woertlich warnt.
+   *
+   * Dies ist das erste useAsync des Hauses mit einer ECHTEN Abhaengigkeit.
+   * Wechselt sie, bleibt die Phase auf 'bereit' stehen und allein `laedtNach`
+   * wird wahr (useAsync.ts:207) — der Startdurchlauf mit dem leeren Ergebnis
+   * hat ja bereits aufgeloest, und 'laedt' tritt nach dem Umschalten nie mehr
+   * ein. Haenge der Satz allein an der Phase, laese der Verwalter waehrend des
+   * GANZEN Abrufs "Es ist nichts nachzubestellen.", bei langsamer Verbindung
+   * sekundenlang. Das ist dieselbe Verwechslung von Warten mit "nichts da",
+   * die der Fehlerkasten unten fuer die erste Quelle ausdruecklich verbietet.
+   *
+   * Deshalb drei getrennte Lagen: gewartet wird bei 'laedt' ODER `laedtNach`,
+   * gemeldet wird bei 'fehler', und der Leersatz steht nur nach einem
+   * ANGEKOMMENEN Abruf ohne Zeile.
+   */
+  const vorschlagWartet = vorschlag.phase === 'laedt' || vorschlag.laedtNach
+  const leerSatzSteht =
+    filter === 'vorschlag'
+      ? vorschlag.phase === 'bereit' && !vorschlag.laedtNach && vorschlagZeilen.length === 0
+      : gezeigt.length === 0
+
+  /** Der Klick auf einen Filterknopf — und beim vierten der erste Abruf. */
+  function beiFilterWahl(wert: Filter) {
+    setFilter(wert)
+    if (wert === 'vorschlag') setVorschlagGefragt(true)
+  }
 
   // Die Fussnote haengt an den GEZEIGTEN Zeilen, nicht an allen geladenen: Sie
   // erklaert eine Markierung, die man gerade sieht. Staende sie immer, erklaerte
@@ -134,7 +224,14 @@ export function Bestand({ client }: { client: Kassenclient }) {
   // drei Filter jede negative Zeile durch, und beide Lesarten fallen zusammen.
   // Die Bindung an `gezeigt` ist trotzdem die richtige: Sie bleibt richtig,
   // wenn ein vierter Filter dazukommt, der negative Zeilen ausblendet.
-  const zeigtNegative = gezeigt.some((zeile) => zeile.negativ)
+  //
+  // DER VIERTE FILTER IST GEKOMMEN UND BLENDET NICHT AUS, SONDERN TAUSCHT DIE
+  // TABELLE: Unter 'vorschlag' steht die Bestandstabelle gar nicht am
+  // Bildschirm, und `gezeigt` sagt dann nichts mehr darueber, was jemand
+  // sieht — es filtert ja nichts weg (siehe `passt`). Ohne die erste Bedingung
+  // stuende die Fussnote zu einer Markierung unter einer Tabelle, die diese
+  // Markierung nicht traegt.
+  const zeigtNegative = filter !== 'vorschlag' && gezeigt.some((zeile) => zeile.negativ)
 
   /**
    * Ruling R85. Ein zweiter Klick, waehrend schon nachgeladen wird, bleibt
@@ -161,6 +258,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
   function beiNeuLaden() {
     if (zustand.laedtNach) return
     zustand.neuLaden()
+    // BEIDE QUELLEN, nicht nur die erste: Wer "Neu laden" drueckt, erwartet
+    // einen frischen Bildschirm und nicht eine frische Haelfte — ein
+    // Bestellvorschlag von vor zwanzig Minuten neben einem Bestand von jetzt
+    // waere eine Zahl, die man abschreibt und die nicht mehr stimmt. Ohne
+    // eigene Wache: Ein Durchlauf, der noch laeuft, bekommt keinen zweiten
+    // hinterher, das sichert useAsync.neuLaden selbst zu (Ruling R127). Ist
+    // der Filter noch nie umgeschaltet worden, laeuft dieser Durchlauf gegen
+    // das leere Ergebnis und fragt die Datenbank nicht.
+    vorschlag.neuLaden()
   }
 
   return (
@@ -254,23 +360,139 @@ export function Bestand({ client }: { client: Kassenclient }) {
       {zustand.phase === 'bereit' && alle.length > 0 && (
         <>
           {/* aria-pressed statt einer blossen Farbe: Ein Screenreader liest
-              sonst dreimal denselben Knopf ohne Zustand vor. */}
+              sonst viermal denselben Knopf ohne Zustand vor. Die Beschriftung
+              wechselt dabei NICHT — wechselnder Name XOR aria-pressed, nie
+              beides, sonst widersprechen sich Name und Zustand. */}
           <div role="group" aria-label="Bestand filtern" className="flex flex-wrap gap-2">
-            {FILTER.map((eintrag) => (
+            {gezeigteFilter.map((eintrag) => (
               <Knopf
                 key={eintrag.wert}
                 betonung={filter === eintrag.wert ? 'haupt' : 'zweit'}
                 aria-pressed={filter === eintrag.wert}
-                onClick={() => setFilter(eintrag.wert)}
+                onClick={() => beiFilterWahl(eintrag.wert)}
               >
                 {eintrag.text}
               </Knopf>
             ))}
           </div>
 
-          {gezeigt.length === 0 && <p className="text-text-schwach">{LEERER_FILTER[filter]}</p>}
+          {leerSatzSteht && <p className="text-text-schwach">{LEERER_FILTER[filter]}</p>}
 
-          {gezeigt.length > 0 && (
+          {filter === 'vorschlag' && (
+            <>
+              {/* Gewartet wird bei 'laedt' ODER `laedtNach` — siehe den Absatz
+                  an `vorschlagWartet`, warum beides und nicht die Phase
+                  allein. Der Satz statt eines blossen Kringels: Eine Flaeche
+                  ohne Text sagt nicht, worauf gewartet wird. */}
+              {vorschlagWartet && <Warten text="Der Bestellvorschlag wird geladen …" />}
+
+              {vorschlag.phase === 'fehler' && (
+                <Hinweis
+                  art="fehler"
+                  // Ohne Punkt (Ruling R26), wie der Kasten der ersten Quelle.
+                  titel="Der Bestellvorschlag konnte nicht geladen werden"
+                  // Die Handlung steht neben dem Satz, der sie verlangt
+                  // (Review 14). Sie erneuert NUR die Sicht; "Neu laden" in der
+                  // Kopfzeile bleibt daneben stehen, weil es beide Quellen
+                  // anstoesst und der Bestand ja gerade nicht gestoert ist.
+                  aktionen={<Knopf onClick={vorschlag.neuLaden}>Erneut versuchen</Knopf>}
+                >
+                  {/* Der Satz des Datenmoduls unveraendert, kein eigener
+                      Wortlaut und kein zweites Einwickeln (Ruling R25). Und
+                      ausdruecklich KEIN Leersatz daneben: Eine Stoerung darf
+                      nicht aussehen wie "es ist nichts nachzubestellen". */}
+                  <p>{vorschlag.fehler.message}</p>
+                </Hinweis>
+              )}
+
+              {vorschlagZeilen.length > 0 && (
+                <table
+                  // Ruling R85, wie an der Bestandstabelle: Beim Nachladen
+                  // steht die Tabelle weiter da und ist als beschaeftigt
+                  // gemeldet. `|| undefined`, siehe der Knopf oben.
+                  aria-busy={vorschlag.laedtNach || undefined}
+                  role="table"
+                  className="kartenliste w-full border-collapse text-left"
+                >
+                  <thead>
+                    <tr role="row" className="border-b border-rand">
+                      <th scope="col" role="columnheader" className="py-2">
+                        Artikel
+                      </th>
+                      <th scope="col" role="columnheader" className="py-2">
+                        Bestand
+                      </th>
+                      {/* Weiches Trennzeichen wie am gleichnamigen Kopf der
+                          Bestandstabelle, und aus demselben gemessenen Grund. */}
+                      <th scope="col" role="columnheader" className="py-2">
+                        {'Mindest\u00ADbestand'}
+                      </th>
+                      <th scope="col" role="columnheader" className="py-2">
+                        Zielbestand
+                      </th>
+                      {/* Die Gebindegroesse steht MIT in der Tabelle, obwohl
+                          F-24 nur die Bestellmenge verlangt: "4" allein ist am
+                          Telefon keine Bestellung — vier Kisten zu 24 ist eine.
+                          Sie erklaert ausserdem die Rundung, die Postgres
+                          gerechnet hat. */}
+                      <th scope="col" role="columnheader" className="py-2">
+                        Gebindegröße
+                      </th>
+                      <th scope="col" role="columnheader" className="py-2">
+                        Bestellmenge in Gebinden
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vorschlagZeilen.map((zeile) => (
+                      <tr role="row" key={zeile.artikelId} className="border-b border-rand">
+                        {/* Je Zelle ein data-label: Unter 48rem blendet
+                            src/index.css die Tabellenkoepfe aus und zieht die
+                            Beschriftung der Karte aus diesem Attribut. Eine
+                            Spalte ohne data-label steht am Telefon ohne ihren
+                            Namen da. */}
+                        <td role="cell" data-label="Artikel" className="py-2">
+                          {artikelName(zeile)}
+                        </td>
+                        <td role="cell" data-label="Bestand" className="py-2">
+                          {zeile.bestand}
+                        </td>
+                        <td role="cell" data-label="Mindestbestand" className="py-2">
+                          {zeile.mindestbestand}
+                        </td>
+                        <td role="cell" data-label="Zielbestand" className="py-2">
+                          {zeile.zielbestand}
+                        </td>
+                        <td role="cell" data-label="Gebindegröße" className="py-2">
+                          {zeile.gebindeGroesse}
+                        </td>
+                        <td role="cell" data-label="Bestellmenge" className="py-2">
+                          {/* `null` HEISST "NICHT BERECHENBAR" UND WIRD BEIM
+                              NAMEN GENANNT. Eine 0 waere die bequeme Fuellung
+                              und eine andere Aussage: Sie hiesse "nichts
+                              bestellen", waehrend hier der Zielbestand fehlt
+                              (`stammdatenGepflegt === false`, die Verengung
+                              steht in src/einkauf/typen.ts). Geprueft wird am
+                              Wert und nicht am Flag, damit der Uebersetzer die
+                              Zahl im anderen Zweig als Zahl kennt — sonst
+                              stuende dort still eine leere Zelle.
+                              Kein Farbtoken: Es ist eine Auskunft an die
+                              Verwaltung, keine Markierung am Tresen. */}
+                          {zeile.bestellmengeGebinde === null ? (
+                            <span className="text-sm text-text-schwach">Zielbestand fehlt</span>
+                          ) : (
+                            zeile.bestellmengeGebinde
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+
+          {filter !== 'vorschlag' && gezeigt.length > 0 && (
             <table
               // Ruling R85: Waehrend nachgeladen wird, ist die Tabelle als
               // beschaeftigt gemeldet — sie steht ja weiter da, und ohne diese
