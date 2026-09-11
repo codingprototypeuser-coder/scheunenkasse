@@ -33,3 +33,6 @@ test-results/
 supabase/.temp/
 supabase/.branches/
 .DS_Store
+
+# Isolierte Arbeitsverzeichnisse je Etappe (superpowers:using-git-worktrees)
+.worktrees/
