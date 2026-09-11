@@ -22,13 +22,12 @@ import { ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speichereP
  * eigene Profilkennung ueber useSession, fuer setzeUebersteuerung — dasselbe
  * Muster wie Bons.dom.test.tsx:61-71 fuer darfStornieren.
  *
- * MIT MemoryRouter, WIE Bestand.dom.test.tsx UND Zaehlung.dom.test.tsx: Seit
- * Ruling R36 traegt jede Sonderlisten-Zeile einen <Link> auf die
- * Detailseite (Task 7); ohne Router wirft react-router beim Rendern. Nur
- * "zeigt einen Leerzustand ohne Sonderlisten" kommt ohne aus — bei einer
- * leeren Liste entsteht gar kein <Link>, und ein Rahmen, den die
- * Komponente in diesem Fall nicht braucht, waere eine Behauptung ins
- * Blaue.
+ * MIT MemoryRouter, WIE Bestand.dom.test.tsx UND Zaehlung.dom.test.tsx: Jede
+ * Sonderlisten-Zeile traegt einen <Link> auf die Detailseite (Task 7); ohne
+ * Router wirft react-router beim Rendern. Nur "zeigt einen Leerzustand ohne
+ * Sonderlisten" kommt ohne aus — bei einer leeren Liste entsteht gar kein
+ * <Link>, und ein Rahmen, den die Komponente in diesem Fall nicht braucht,
+ * waere eine Behauptung ins Blaue.
  */
 vi.mock('../../data/preisliste')
 
