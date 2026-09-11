@@ -594,3 +594,22 @@ include-Muster passt, läuft ohne jede Meldung nie.
   gehört zu den Auswertungen der späteren Etappen.
 - Nichts aus Option B (Offlinepuffer, Verbindungsanzeige, Realtime) und nichts
   aus den Etappen 10 bis 13.
+
+## Gemessen am 11.09.2026
+
+Alle sechs Werte auf **einem** Stand erhoben, nacheinander und ohne Änderung
+dazwischen: Commit `10a6020`, Zweig `etappe-9-einkauf`, Arbeitsbaum sauber.
+
+| Mass | Vor der Etappe | Gemessen | Sollwert des Plans |
+| --- | --- | --- | --- |
+| Vitest | 1044 in 55 Dateien | **1101 in 59 Dateien**, alle grün | 1101 in 59 |
+| pgTAP | 1052 | **1113**, alle grün | 1113 |
+| `npm run typecheck` | rc=0 | **rc=0**, keine Ausgabe | rc=0 |
+| `npm run lint \| grep -c '^src/'` | 0 | **0** | 0 |
+| `npm run test:tools` | 29 pass / 0 fail | **29 pass / 0 fail** | 29/0 |
+| `npm run db:abgleich` | ohne Abweichung | **„Keine Abweichung"**, 333 benannte Objekte im Abbild (803 Zeilen) | ohne Abweichung |
+
+Die Etappe bringt damit **57 Vitest-Zusicherungen in vier neuen Dateien** und
+**61 pgTAP-Zusicherungen** (46 aus `210`, 15 aus `211`). Jede Zahl trifft den
+Sollwert des Plans, der während der Etappe fünfmal nachgezogen wurde, weil die
+Durchsichten der Aufgaben 3 bis 7 Lücken gefunden und geschlossen haben.
