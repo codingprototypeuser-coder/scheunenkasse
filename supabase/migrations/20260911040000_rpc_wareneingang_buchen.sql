@@ -202,8 +202,10 @@ begin
   loop
     -- Existenz, Aktivitaet, Schnappschuss und Sperre in einer Anweisung.
     -- for no key update ist die Stufe, die das spaetere update ohnehin naehme;
-    -- sie laesst jeden gleichzeitigen Verkauf durch, weil kassieren auf
-    -- artikel gar keine Sperre nimmt.
+    -- sie laesst jeden gleichzeitigen Verkauf durch, weil dessen insert in
+    -- bon_position auf artikel nur for key share nimmt und for no key update
+    -- damit nicht konfligiert (siehe
+    -- 20260904070000_rpc_artikel_loeschen_sperre.sql:15-19).
     select a.gebinde_groesse into v_gebinde_groesse
       from public.artikel a
      where a.id = v_pos.artikel_id and a.aktiv

@@ -19,8 +19,8 @@ grant insert, select on sicht to authenticated;
 insert into public.kategorie (id, bezeichnung)
 values ('11111111-1111-4111-8111-000000000911', 'zzz-test-E9V');
 
--- Fuenf Faelle, einer je Zusicherung. gebinde_groesse und die beiden
--- Bestandsgrenzen sind NICHT nullbar (Vorgaben 1 / 0 / 0).
+-- Mehrere Faelle, jeder mit mindestens einer Zusicherung. gebinde_groesse und
+-- die beiden Bestandsgrenzen sind NICHT nullbar (Vorgaben 1 / 0 / 0).
 insert into public.artikel
   (id, bezeichnung, kategorie_id, gebinde_groesse, mindestbestand, zielbestand)
 values

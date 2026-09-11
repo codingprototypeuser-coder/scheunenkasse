@@ -11,7 +11,8 @@
 -- KLEINER als mindestbestand; der Zaehler bleibt dann strikt positiv, weil
 -- menge < mindestbestand <= zielbestand gilt. Die zweite Bedingung
 -- zielbestand > 0 faengt den Artikel ab, bei dem beide 0 sind und der Bestand
--- negativ ist — er erschiene sonst als gepflegt mit der Bestellmenge 1.
+-- negativ ist — er erschiene sonst als gepflegt mit einer Bestellmenge, die
+-- allein aus dem negativen Bestand entsteht.
 --
 -- KEIN BESTELLWERT IN GELD. F-24 verlangt Mengen, und einkaufspreis_cent
 -- traegt fuer niemanden ein Leserecht (20260903010000_stammdaten.sql:198-221).

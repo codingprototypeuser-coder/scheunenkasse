@@ -420,9 +420,9 @@ declare
     ['preis_negativ', 'ok', 'ok', '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":-5}]'],
     ['doppelt',       'ok', 'ok', '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100},
                                     {"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":2,"preis_je_gebinde_cent":200}]'],
-    -- Die siebte der sieben SK042-Ursachen: die unzulaessige Artikelkennung.
-    -- kein_array bleibt an jsonb_typeof haengen und erreicht die
-    -- UUID-Musterpruefung nie; nur dieser Fall misst sie.
+    -- Der siebte der sieben FAELLE und der einzige, der die
+    -- UUID-Musterpruefung erreicht. kein_array bleibt an jsonb_typeof
+    -- haengen und erreicht sie nie; nur dieser Fall misst sie.
     ['artikelkennung','ok', 'ok', '[{"artikel_id":"nicht-uuid","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]']
   ];
   f text[];
