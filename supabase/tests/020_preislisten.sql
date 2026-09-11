@@ -14,6 +14,11 @@
 --   ueberschriebener Preis nimmt einem um 19:00 gebuchten, um 21:00
 --   uebertragenen Bon seinen historischen Preis.
 --
+-- Seit Etappe 10 ist preisliste vollstaendig schreibbar und
+-- preisliste_position/preisliste_uebersteuerung bekommen ein insert-Privileg
+-- (append-only bleibt bestehen) — die positive Form und die Rollenpruefung
+-- stehen in 221_sonderlisten_rechte.sql.
+--
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
 
@@ -66,29 +71,39 @@ insert into tap (zeile) select hasnt_column(
 
 -- ---------------------------------------------------------------------------
 -- Privilegienschicht. Unabhaengig von jeder Policy.
+--
+-- Seit Etappe 10 ist preisliste vollstaendig schreibbar (insert, update,
+-- delete); preisliste_position und preisliste_uebersteuerung bleiben
+-- APPEND-ONLY (F-43, F-44): nur insert, nie update oder delete. Die positive
+-- Form und die Rollenpruefung stehen in 221_sonderlisten_rechte.sql.
 -- ---------------------------------------------------------------------------
 
 do $rechte$
 declare
   t text;
-  r text;
 begin
   foreach t in array array['preisliste', 'preisliste_position', 'preisliste_uebersteuerung'] loop
     insert into tap (zeile) select ok(
       has_any_column_privilege('authenticated', 'public.' || t, 'SELECT'),
       format('authenticated darf %s lesen — ohne Preis keine Kasse', t));
 
-    foreach r in array array['INSERT', 'UPDATE'] loop
+    if t <> 'preisliste' then
+      -- preisliste_position und preisliste_uebersteuerung bleiben append-only,
+      -- auch nach Etappe 10: kein update, kein delete.
       insert into tap (zeile) select ok(
-        not has_any_column_privilege('authenticated', 'public.' || t, r),
-        format('authenticated darf %s NICHT %s — Schreibrechte kommen erst mit Etappe 10',
-               t, lower(r)));
-    end loop;
-    foreach r in array array['DELETE', 'TRUNCATE'] loop
+        not has_any_column_privilege('authenticated', 'public.' || t, 'UPDATE'),
+        format('authenticated darf %s NICHT update — append-only (F-43, F-44)', t));
       insert into tap (zeile) select ok(
-        not has_table_privilege('authenticated', 'public.' || t, r),
-        format('authenticated darf %s NICHT %s', t, lower(r)));
-    end loop;
+        not has_table_privilege('authenticated', 'public.' || t, 'DELETE'),
+        format('authenticated darf %s NICHT delete — append-only (F-43, F-44)', t));
+    end if;
+    -- preisliste selbst ist seit Etappe 10 voll schreibbar (insert, update,
+    -- delete); die positive Form und die Rollenpruefung stehen in
+    -- 221_sonderlisten_rechte.sql.
+
+    insert into tap (zeile) select ok(
+      not has_table_privilege('authenticated', 'public.' || t, 'TRUNCATE'),
+      format('authenticated darf %s NICHT truncate — truncate geht an RLS vorbei', t));
 
     insert into tap (zeile) select ok(
       not has_any_column_privilege('anon', 'public.' || t, 'SELECT'),
