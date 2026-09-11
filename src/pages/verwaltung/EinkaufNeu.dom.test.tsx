@@ -80,11 +80,14 @@ function fuelleEineZeile() {
   fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
   fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
 
-  // Das Preisfeld wird ausdruecklich VERLASSEN. <Geldfeld> parst erst beim
-  // Verlassen (`function verlassen()` in Geldfeld.tsx) und gibt erst dann
-  // Cent nach oben; ohne blur bliebe der Preis null und der Knopf gesperrt.
-  // fireEvent.click auf einen anderen Knopf verschiebt den Fokus NICHT und
-  // loest es also nicht mit aus. Hausform: Abschlussdetail.dom.test.tsx:206-208.
+  // Das Preisfeld wird zusaetzlich VERLASSEN, obwohl der Knopf schon vorher
+  // entsperrt ist: <Geldfeld> ruft onWert bei JEDEM Tastendruck auf
+  // (Geldfeld.tsx:onChange) und EinkaufNeu.tsx:onWert parst den Rohtext
+  // sofort ueber lesePreis() — eigener Testfall weiter unten
+  // ("entsperrt den Knopf schon beim Tippen"). Das blur hier bildet nur das
+  // UEBLICHE Verhalten nach (wer ein Feld ausfuellt, verlaesst es danach) und
+  // loest die Normalisierung der Anzeige aus (`function verlassen()` in
+  // Geldfeld.tsx, aus "10" wird sichtbar "10,00").
   const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
   fireEvent.change(preis, { target: { value: '10,00' } })
   fireEvent.blur(preis)
@@ -104,6 +107,23 @@ describe('EinkaufNeu', () => {
     const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
     const zweite = vi.mocked(bucheWareneingang).mock.calls[1]![1].wareneingangId
     expect(zweite).not.toBe(erste)
+  })
+
+  it('entsperrt den Knopf schon beim Tippen — ohne das Preisfeld zu verlassen (Befund K5)', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+    fireEvent.change(screen.getAllByLabelText(/preis je gebinde/i)[0]!, { target: { value: '10,00' } })
+    // Bewusst KEIN blur: Geldfeld.tsx:onChange ruft onWert bei JEDEM
+    // Tastendruck auf, und EinkaufNeu.tsx:onWert parst den Rohtext sofort
+    // ueber lesePreis() in Cent — der Knopf muss also schon jetzt entsperrt
+    // sein und nicht erst nach dem Verlassen des Feldes.
+    const knopf = screen.getByRole('button', { name: /buchen/i })
+    expect(knopf.getAttribute('aria-disabled')).toBeNull()
+
+    fireEvent.click(knopf)
+    await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(1))
   })
 
   it('behaelt die Kennung nach einem FEHLER — der Wareneingang bucht absolut', async () => {
@@ -187,8 +207,11 @@ describe('EinkaufNeu', () => {
     fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
     fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
-    // Auch hier das Preisfeld ausdruecklich verlassen — sonst bleibt der Preis
-    // der ERSTEN Zeile null, und die Zeile waere aus zwei Gruenden unfertig.
+    // Preis der ERSTEN Zeile ebenfalls gesetzt — nicht weil es noetig waere
+    // (EinkaufNeu.tsx:onWert parst schon beim Tippen, siehe fuelleEineZeile()
+    // oben), sondern damit diese Zeile bis auf den fehlenden Artikel
+    // vollstaendig aussieht: Die Pruefung unten gilt NUR der zweiten, echten
+    // Luecke.
     const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
     fireEvent.change(preis, { target: { value: '10,00' } })
     fireEvent.blur(preis)
