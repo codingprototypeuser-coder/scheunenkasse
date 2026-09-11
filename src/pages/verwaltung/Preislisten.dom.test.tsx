@@ -1,0 +1,139 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router'
+import type { Kassenclient } from '../../lib/supabase'
+import { SitzungKontext } from '../../auth/sitzungKontext'
+import type { Sitzung } from '../../auth/sitzungKontext'
+import { Preislisten } from './Preislisten'
+
+import { ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speicherePreisliste } from '../../data/preisliste'
+
+/**
+ * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt: seine
+ * eigenen Faelle stehen in src/data/preisliste.test.ts.
+ *
+ * Der Client ist ein beliebiges Objekt (Ruling R17). Die Seite bekommt ihn
+ * als Prop und importiert ihn nicht — src/lib/supabase.ts wirft beim
+ * Auswerten des Moduls ohne Umgebung, und ein Import zoege diesen Wurf
+ * hierher.
+ *
+ * SitzungKontext.Provider IST NOETIG und keine Behauptung ueber
+ * Abhaengigkeiten, die es nicht gibt (Ruling R26): Die Seite liest die
+ * eigene Profilkennung ueber useSession, fuer setzeUebersteuerung — dasselbe
+ * Muster wie Bons.dom.test.tsx:61-71 fuer darfStornieren.
+ *
+ * MIT MemoryRouter, WIE Bestand.dom.test.tsx UND Zaehlung.dom.test.tsx: Seit
+ * Ruling R36 traegt jede Sonderlisten-Zeile einen <Link> auf die
+ * Detailseite (Task 7); ohne Router wirft react-router beim Rendern. Nur
+ * "zeigt einen Leerzustand ohne Sonderlisten" kommt ohne aus — bei einer
+ * leeren Liste entsteht gar kein <Link>, und ein Rahmen, den die
+ * Komponente in diesem Fall nicht braucht, waere eine Behauptung ins
+ * Blaue.
+ */
+vi.mock('../../data/preisliste')
+
+const CLIENT = {} as Kassenclient
+
+const SITZUNG: Sitzung = {
+  phase: 'bereit',
+  profil: { id: 'p1', anzeigename: 'Anna', rolle: 'verwalter', aktiv: true },
+  email: 'anna.tresen@example.org',
+  profilFehler: null,
+  anmelden: () => Promise.resolve(),
+  abmelden: () => Promise.resolve(),
+  profilNeuLaden: () => {},
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(ladeSonderlisten).mockResolvedValue([
+    { id: 's1', bezeichnung: 'Sommerfest', gueltigVon: '2026-08-01T00:00:00Z', gueltigBis: '2026-08-02T00:00:00Z',
+      wiederholungsregel: null, aktiv: true },
+  ])
+  vi.mocked(ladeUebersteuerungen).mockResolvedValue([])
+})
+
+async function baue() {
+  const ergebnis = render(
+    <SitzungKontext.Provider value={SITZUNG}>
+      <MemoryRouter>
+        <Preislisten client={CLIENT} />
+      </MemoryRouter>
+    </SitzungKontext.Provider>,
+  )
+  await screen.findByText(/Sommerfest/)
+  return ergebnis
+}
+
+describe('Preislisten', () => {
+  it('zeigt die Standardliste und alle Sonderlisten', async () => {
+    await baue()
+    expect(screen.getByText(/Standardpreise|Standardliste/)).toBeDefined()
+    expect(screen.getByText(/Sommerfest/)).toBeDefined()
+  })
+
+  it('legt ueber den Dialog eine neue Sonderliste mit Zeitfenster an', async () => {
+    vi.mocked(speicherePreisliste).mockResolvedValue({
+      id: 's2', bezeichnung: 'Weihnachtsmarkt', gueltigVon: '2026-12-01T00:00:00Z',
+      gueltigBis: '2026-12-24T00:00:00Z', wiederholungsregel: null, aktiv: true,
+    })
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: /neu/i }))
+    fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Weihnachtsmarkt' } })
+    fireEvent.click(screen.getByRole('button', { name: /speichern/i }))
+
+    await waitFor(() => expect(speicherePreisliste).toHaveBeenCalledTimes(1))
+    // EIGENER waitFor UND KEIN BLOSSER expect DANACH (Befund, gemessen beim
+    // ersten Lauf dieses Tests): Zwischen der Ankunft von speicherePreisliste
+    // und dem Aufruf von listen.neuLaden() liegen zwei eigene Renderzyklen
+    // (der Erfolgszweig von speichern(), dann der Effekt in useAsync, der
+    // ladeSonderlisten ueber eine eigene Promise.resolve().then()-Kette
+    // erneut anstoesst) — derselbe Grund, aus dem Lieferanten.dom.test.tsx:166
+    // und Kategorien.dom.test.tsx:175 diese Zusicherung ebenfalls in einem
+    // eigenen waitFor fuehren und nicht direkt hinter dem vorigen.
+    await waitFor(() => expect(ladeSonderlisten).toHaveBeenCalledTimes(2))
+  })
+
+  it('loest ueber "Jetzt aktivieren bis" eine Uebersteuerung aus', async () => {
+    vi.mocked(setzeUebersteuerung).mockResolvedValue({
+      id: 'u1', preislisteId: 's1', giltAb: '2026-09-11T20:00:00Z', giltBis: '2026-09-11T23:00:00Z',
+      erstelltAm: '2026-09-11T20:00:00Z',
+    })
+    await baue()
+
+    const knoepfe = screen.getAllByRole('button', { name: /jetzt aktivieren bis/i })
+    fireEvent.click(knoepfe[0]!)
+
+    // Gescoped auf den offenen Dialog (dasselbe Muster wie Kasse.dom.test.tsx
+    // und Bons.dom.test.tsx): UNgescoped faende /aktivieren/i sowohl den
+    // Bestaetigen-Knopf im Dialog als auch JEDEN der "Jetzt aktivieren
+    // bis ..."-Knoepfe darunter — jsdom baut die Sperre ausserhalb eines
+    // <dialog> nicht nach (src/test/setupDom.ts), die Zeilen bleiben also im
+    // Baum erreichbar, waehrend ein echter Browser sie hinter dem Backdrop
+    // inert schaltet.
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText(/gilt bis/i), { target: { value: '2026-09-11T23:00' } })
+    fireEvent.click(dialog.getByRole('button', { name: /aktivieren/i }))
+
+    await waitFor(() => expect(setzeUebersteuerung).toHaveBeenCalledTimes(1))
+    // nutzerId kommt aus der Sitzung, nicht aus einem Formularfeld — ohne
+    // diese Zusicherung koennte die Seite fremde oder leere Werte schicken
+    // und die RLS-Policy (Task 2) wiese jede Uebersteuerung mit 42501 ab,
+    // ohne dass ein Test das je gesehen haette.
+    expect(setzeUebersteuerung).toHaveBeenCalledWith(
+      CLIENT,
+      expect.objectContaining({ nutzerId: 'p1' }),
+    )
+  })
+
+  it('zeigt einen Leerzustand ohne Sonderlisten', async () => {
+    vi.mocked(ladeSonderlisten).mockResolvedValue([])
+    render(
+      <SitzungKontext.Provider value={SITZUNG}>
+        <Preislisten client={CLIENT} />
+      </SitzungKontext.Provider>,
+    )
+    expect(await screen.findByText(/keine Sonderliste angelegt/i)).toBeDefined()
+  })
+})

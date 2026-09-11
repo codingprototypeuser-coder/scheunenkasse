@@ -1,0 +1,553 @@
+import { useId, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link } from 'react-router'
+import { useSession } from '../../auth/useSession'
+import { Dialog } from '../../components/Dialog'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Warten } from '../../components/Warten'
+import {
+  ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speicherePreisliste,
+} from '../../data/preisliste'
+import type { Sonderliste } from '../../data/preisliste'
+import type { Wiederholungsregel } from '../../preisliste/typen'
+import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
+import { formatiereZeitpunkt } from '../../lib/datetime'
+import { zuAppError } from '../../lib/errors'
+import { useAsync } from '../../lib/useAsync'
+import type { Kassenclient } from '../../lib/supabase'
+
+/**
+ * Pflege der Preislisten (Etappe 10, F-40 bis F-43): die Standardliste (fest,
+ * ueber diese Maske nicht anlegbar), alle Sonderlisten mit einem Dialog zum
+ * Anlegen (Zeitfenster ODER Wiederholungsregel, Task 5), ein zweiter Dialog
+ * je Zeile fuer "Jetzt aktivieren bis ..." (F-43, Entscheidung 3) und darunter
+ * das Uebersteuerungs-Protokoll.
+ *
+ * DERSELBE AUFBAU WIE src/pages/verwaltung/Lieferanten.tsx — Dialog-CRUD ueber
+ * useAsync, `oeffnungRef`/`gehoertNochZumFormular` gegen die Rennen um ein
+ * geschlossenes Formular, `arbeitet` als Wache auf jedem Aktionsknopf
+ * (Rulings R63/R72/R79/R89/R100, dort ausgeschrieben). ZWEI STELLEN WEICHEN
+ * AB, weil diese Maske ZWEI unabhaengige Dialoge fuehrt statt einem —
+ * ausgeschrieben an den beiden Oeffnungskennungen unten und an `arbeitet`.
+ *
+ * Diese Maske ist KEINE Sicherheitsgrenze. Wer eine Sonderliste anlegen oder
+ * eine Uebersteuerung setzen darf, entscheiden die Policies auf
+ * public.preisliste bzw. public.preisliste_uebersteuerung (Task 2);
+ * RequireRolle (Task 8) blendet sie nur aus.
+ *
+ * Der Client kommt als Prop und nicht als Import (Ruling R17): src/lib/supabase.ts
+ * wirft beim Auswerten des Moduls ohne Umgebung, und ein Import zoege den
+ * Wurf in jeden Test, der diese Seite rendert. Die Datenbank kennt allein
+ * src/data/preisliste.ts.
+ */
+
+/** Die feste Kennung der Standardliste (Migration 20260903020000_preislisten.sql:338). */
+const STANDARDLISTE_ID = '44444444-4444-4444-8444-000000000001'
+const STANDARDLISTE_BEZEICHNUNG = 'Standardpreise'
+
+/**
+ * Kein Treffer in listen.daten und auch nicht die Standardliste — etwa waehrend
+ * listen noch laedt, oder wenn der Verlauf einen Eintrag zu einer
+ * inzwischen entfernten Liste zeigt. Ein Gedankenstrich statt der rohen
+ * Kennung, dieselbe Regel wie ein fehlender Kontakt in Lieferanten.tsx:341:
+ * eine nackte UUID am Tresen waere fuer niemanden lesbar.
+ */
+const UNBEKANNTE_LISTE = '—'
+
+/**
+ * Das Formular im Anlegen-Dialog, waehrend getippt wird. KEIN `id`-Feld: Diese
+ * Maske legt ausschliesslich NEUE Sonderlisten an (Aufgabentitel "Neue
+ * Sonderliste"); das Bearbeiten einer bestehenden Liste liegt auf der
+ * Detailseite (Task 7, ueber /verwaltung/preislisten/:id).
+ */
+interface Entwurf {
+  bezeichnung: string
+  art: 'fenster' | 'regel'
+  gueltigVon: string
+  gueltigBis: string
+  wiederholungsregel: Wiederholungsregel | null
+}
+
+const NEUER_ENTWURF: Entwurf = {
+  bezeichnung: '', art: 'fenster', gueltigVon: '', gueltigBis: '', wiederholungsregel: null,
+}
+
+export function Preislisten({ client }: { client: Kassenclient }) {
+  // Nur fuer aktiviere() unten — dieselbe Herkunft wie darfStornieren in
+  // Bons.tsx: die Seite liest die eigene Profilkennung ueber useSession und
+  // nicht aus einem Formularfeld, das ein fremder Wert treffen koennte.
+  const { profil } = useSession()
+  const listen = useAsync(() => ladeSonderlisten(client), [client])
+  const verlauf = useAsync(() => ladeUebersteuerungen(client), [client])
+
+  const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
+  const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
+  const [speichert, setSpeichert] = useState(false)
+
+  const [aktivierungsZiel, setAktivierungsZiel] = useState<{ id: string; bezeichnung: string } | null>(null)
+  const [giltBis, setGiltBis] = useState('')
+  const [aktivierungsFehler, setAktivierungsFehler] = useState<string | null>(null)
+  const [aktiviert, setAktiviert] = useState(false)
+
+  /**
+   * Laeuft gerade ein Schreibvorgang? Wie Lieferanten.tsx (Rulings R63/R72):
+   * `speichert` fuer den Anlegen-Dialog, `aktiviert` fuer den
+   * Aktivieren-Dialog — beide zaehlen gleich mit, weil ein Browser das Veto
+   * GEGEN JEDEN der beiden Dialoge uebergehen kann (Close-Watcher,
+   * Dialog.tsx) und die Seite waehrenddessen offen daliegt, waehrend der
+   * jeweilige Aufruf noch laeuft. Gesperrt wird dafuer NICHTS: Die
+   * Aktionsknoepfe tragen `aria-busy`, ihre Handler eine Wache — sonst
+   * verloere ein `disabled`-Knopf im selben Zug den Fokus, den ihm der Dialog
+   * beim Schliessen gerade erst zurueckgegeben hat (Ruling R14).
+   */
+  const beschaeftigt = speichert || aktiviert
+
+  /**
+   * Laeuft gerade etwas, das ein zweites Formular nicht vertraegt? Ruling
+   * R100 wie in Lieferanten.tsx: `listen.laedtNach` zaehlt mit, weil sowohl
+   * "Neu" als auch jedes "Jetzt aktivieren bis ..." aus einer Zeile heraus
+   * geoeffnet wird, deren Inhalt waehrend eines Nachladevorgangs der von
+   * VORHIN ist — fuer eine Sonderlisten-Zeile die Bezeichnung, die im
+   * Dialogtitel des Aktivieren-Dialogs erscheint.
+   *
+   * `verlauf.laedtNach` ZAEHLT HIER BEWUSST NICHT MIT, anders als `listen`:
+   * Der Verlauf ist ein reines Protokoll (F-43) ohne eigenen
+   * Formular-Knopf, der eine seiner Zeilen in einen Dialog uebernaehme. Kein
+   * Dialog dieser Maske liest aus `verlauf.daten` — ein Nachladevorgang dort
+   * kann also keine Zeile eines offenen oder neu geoeffneten Formulars
+   * veralten lassen. Angesagt ist dieser Zustand trotzdem: als eigener Satz
+   * unter der Verlauf-Ueberschrift (Ruling R85).
+   */
+  const arbeitet = beschaeftigt || listen.laedtNach
+
+  /**
+   * ZWEI OEFFNUNGSKENNUNGEN STATT EINER (Ruling R79 fuer beide, aber
+   * getrennt gefuehrt) — der Unterschied zu Lieferanten.tsx, das nur EIN
+   * Formular kennt. `oeffnungRef` zaehlt jedes Oeffnen von oeffneAnlegen,
+   * `zielOeffnungRef` jedes von oeffneAktivierung; jede Einreichung haelt
+   * beim Absenden IHREN EIGENEN Stand fest (in speichern() bzw. aktiviere())
+   * und vergleicht ihr Ergebnis auch nur gegen ihn.
+   *
+   * NICHT EIN GEMEINSAMER ZAEHLER: entwurf/speicherFehler und
+   * aktivierungsZiel/aktivierungsFehler sind zwei getrennte Zustandspaare,
+   * die sich nie gegenseitig ueberschreiben — ein Ergebnis von speichern()
+   * ruehrt aktivierungsZiel nie an und umgekehrt. Ein gemeinsamer Zaehler
+   * wuerde deshalb MEHR verwerfen als noetig: Kaeme der Erfolg eines
+   * Anlegens zurueck, WAEHREND inzwischen (nach dessen eigenem Abschluss —
+   * beide Dialoge bleiben ja durch `beschaeftigt` gegenseitig verriegelt,
+   * solange der jeweils andere Aufruf laeuft) der Aktivieren-Dialog fuer eine
+   * andere Zeile geoeffnet wurde, soll listen.neuLaden() trotzdem laufen: die
+   * Liste UNTER dem offenen Aktivieren-Dialog zeigt dann den neuen Stand.
+   * Ein gemeinsamer Zaehler verwuerfe das faelschlich als "ueberholt". Die
+   * Ueberlegung ist dieselbe wie hinter frageVorLoeschen() in
+   * Lieferanten.tsx ("KEINE neue Oeffnungskennung: Die Rueckfrage ist kein
+   * Formular"), nur andersherum angewandt: ZWEI Formulare, aber KEINE
+   * gemeinsame Kennung, weil beide eigenstaendig sind und sich nie
+   * ueberschreiben koennen.
+   */
+  const oeffnungRef = useRef(0)
+  const zielOeffnungRef = useRef(0)
+
+  /**
+   * Gehoert das Ergebnis von speichern() noch zu dem Anlegen-Dialog, aus dem
+   * es abgeschickt wurde? DAS NETZ HINTER DER WACHE (Ruling R89), wie in
+   * Lieferanten.tsx: oeffneAnlegen ist synchron, es gibt also gar kein
+   * Fenster zwischen Klick und fertigem Entwurf, und die Wache oben (ueber
+   * `arbeitet`) haelt bis ins finally von speichern(), wo `speichert`
+   * zurueckfaellt — der Weg ist damit auch hier konstruktiv unerreichbar und
+   * traegt keinen eigenen Testfall, aus demselben Grund wie dort.
+   */
+  function gehoertNochZumFormular(oeffnung: number): boolean {
+    return oeffnung === oeffnungRef.current
+  }
+
+  /**
+   * Dieselbe Wache wie gehoertNochZumFormular, fuer den Aktivieren-Dialog.
+   * NICHT WEGZULASSEN wie bei Lieferanten.tsx' loeschen(): Anders als die
+   * Rueckfrage dort fasst aktiviere() bei Erfolg `aktivierungsZiel` selbst
+   * an (setAktivierungsZiel(null)) — genau das raeumt bei Erfolg frische
+   * Eingaben eines inzwischen NEU geoeffneten Aktivieren-Dialogs weg, wenn
+   * das Ergebnis ungeprueft durchginge (dieselbe Gefahr wie beim `setEntwurf(null)`
+   * in Lieferanten.tsx' speichern(), Ruling R63: "bei Erfolg raeumt
+   * setEntwurf(null) die frischen Eingaben weg").
+   */
+  function gehoertNochZumZiel(oeffnung: number): boolean {
+    return oeffnung === zielOeffnungRef.current
+  }
+
+  const verlaufGruppenId = useId()
+
+  /**
+   * Die Wache aus Ruling R63, wie in Lieferanten.tsx: Der Zustand, den sie
+   * abfaengt, ist auf dem Bildschirm angesagt (aria-busy an beiden
+   * Aktionsknopfarten, dazu der Satz "Die Liste wird neu geladen ..." unten,
+   * Ruling R85).
+   */
+  function oeffneAnlegen() {
+    if (arbeitet) return
+    setSpeicherFehler(null)
+    oeffnungRef.current += 1
+    setEntwurf(NEUER_ENTWURF)
+  }
+
+  function oeffneAktivierung(id: string, bezeichnung: string) {
+    // Hier traegt die Wache aus Ruling R100 die eigentliche Last:
+    // `bezeichnung` ist die Zeile, die der Klick getroffen hat, und waehrend
+    // eines Nachladevorgangs ist ihr Inhalt der von vorhin — der Dialogtitel
+    // zeigte sonst einen Namen, der gerade schon geaendert wurde.
+    if (arbeitet) return
+    setAktivierungsFehler(null)
+    setGiltBis('')
+    zielOeffnungRef.current += 1
+    setAktivierungsZiel({ id, bezeichnung })
+  }
+
+  async function speichern(ereignis: FormEvent) {
+    ereignis.preventDefault()
+    if (entwurf === null) return
+
+    const bezeichnung = entwurf.bezeichnung.trim()
+    // Dieselbe Bedingung sperrt unten die Schaltflaeche. Hier noch einmal,
+    // weil die Eingabetaste im Feld ebenfalls abschickt.
+    if (bezeichnung === '') return
+
+    setSpeicherFehler(null)
+    setSpeichert(true)
+    // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN.
+    const oeffnung = oeffnungRef.current
+    try {
+      await speicherePreisliste(client, {
+        bezeichnung,
+        // Leer heisst "kein Zeitfenster" und damit null — dieselbe Regel wie
+        // bei einem optionalen Textfeld (vgl. `kontakt` in Lieferanten.tsx).
+        // Bei art === 'regel' gilt kein Zeitfenster, unabhaengig davon, was
+        // vorher im anderen Reiter stand.
+        gueltigVon: entwurf.art === 'fenster' && entwurf.gueltigVon !== '' ? entwurf.gueltigVon : null,
+        gueltigBis: entwurf.art === 'fenster' && entwurf.gueltigBis !== '' ? entwurf.gueltigBis : null,
+        wiederholungsregel: entwurf.art === 'regel' ? entwurf.wiederholungsregel : null,
+        aktiv: true,
+      })
+      if (!gehoertNochZumFormular(oeffnung)) return
+      setEntwurf(null)
+      // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
+      // hier von Hand nachgepflegt zu werden.
+      listen.neuLaden()
+    } catch (fehler) {
+      if (!gehoertNochZumFormular(oeffnung)) {
+        // Kein stilles Scheitern (CLAUDE.md): Das Ergebnis gehoert zu einem
+        // Formular, das nicht mehr offen ist (Ruling R79). Der Fehler wird
+        // verworfen, weil kein Element mehr da ist, das ihn zeigen koennte —
+        // aber nicht verschwiegen. `warn` und nicht `error` (Ruling R101):
+        // Das Ergebnis war nicht falsch, es war nur zu spaet.
+        console.warn(
+          'Speichern einer inzwischen geschlossenen Sonderliste ist gescheitert; Ergebnis verworfen.',
+          fehler,
+        )
+        return
+      }
+      // Der Dialog bleibt offen und behaelt die Eingabe — sonst muesste
+      // alles noch einmal getippt werden.
+      setSpeicherFehler(zuAppError(fehler).message)
+    } finally {
+      // Ausserhalb des Vergleichs: `speichert` gehoert zum AUFRUF und nicht
+      // zum Formular. Bliebe die Marke stehen, waere die Maske dauerhaft als
+      // beschaeftigt gemeldet und ihre Wachen sperrten sie fuer immer aus.
+      setSpeichert(false)
+    }
+  }
+
+  async function aktiviere() {
+    // profil ist ausserhalb der Ladephase nie null — die Route liegt hinter
+    // RequireRolle (Task 8), das erst nach geladenem Profil rendert. Die
+    // Wache steht trotzdem da: eine Uebersteuerung ohne eigenes Profil waere
+    // ein Fehler, kein Sonderfall zum Stillschweigen (CLAUDE.md, „Fehler").
+    // SICHTBAR und nicht nur intern abgefangen: der Aktivieren-Knopf unten
+    // traegt `profil === null` in seinem `disabled` — ein Klick, den niemand
+    // scheitern sieht, waere stilles Scheitern durch die Hintertuer.
+    if (aktivierungsZiel === null || giltBis === '' || profil === null) return
+
+    setAktivierungsFehler(null)
+    setAktiviert(true)
+    // Ruling R79, fuer den Aktivieren-Dialog: der Stand SEINER Oeffnungskennung
+    // beim Absenden — siehe gehoertNochZumZiel oben.
+    const oeffnung = zielOeffnungRef.current
+    try {
+      await setzeUebersteuerung(client, {
+        preislisteId: aktivierungsZiel.id,
+        nutzerId: profil.id,
+        giltBis,
+      })
+      if (!gehoertNochZumZiel(oeffnung)) return
+      setAktivierungsZiel(null)
+      verlauf.neuLaden()
+    } catch (fehler) {
+      if (!gehoertNochZumZiel(oeffnung)) {
+        console.warn(
+          'Aktivieren einer inzwischen geschlossenen Uebersteuerung ist gescheitert; Ergebnis verworfen.',
+          fehler,
+        )
+        return
+      }
+      setAktivierungsFehler(zuAppError(fehler).message)
+    } finally {
+      setAktiviert(false)
+    }
+  }
+
+  /** Die Bezeichnung zu einer Preislisten-Kennung, fuer den Verlauf unten. */
+  function bezeichnungFuerListe(preislisteId: string): string {
+    if (preislisteId === STANDARDLISTE_ID) return STANDARDLISTE_BEZEICHNUNG
+    return listen.daten?.find((s) => s.id === preislisteId)?.bezeichnung ?? UNBEKANNTE_LISTE
+  }
+
+  function beschreibung(s: Sonderliste): string {
+    if (s.wiederholungsregel !== null) {
+      // `start` ist bereits eine reine Uhrzeit ("18:00") und kein
+      // Zeitstempel — formatiereZeitpunkt erwartet einen Zeitpunkt und
+      // waere hier die falsche Uebersetzung.
+      return `Wiederholt: ${s.wiederholungsregel.start} Uhr, ${String(s.wiederholungsregel.dauerMinuten)} Minuten`
+    }
+    if (s.gueltigVon !== null && s.gueltigBis !== null) {
+      return `Zeitfenster: ${formatiereZeitpunkt(s.gueltigVon)} bis ${formatiereZeitpunkt(s.gueltigBis)}`
+    }
+    return 'Kein Zeitfenster hinterlegt'
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-xl font-semibold tracking-tight">Preislisten</h2>
+        <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
+          Neu
+        </Knopf>
+      </div>
+
+      {speicherFehler !== null && entwurf === null && (
+        // Der Dialog ist weg, der Satz nicht — derselbe Pfad wie in
+        // Lieferanten.tsx: ein Browser hat das Veto uebergangen, waehrend das
+        // Speichern noch lief.
+        <Hinweis art="fehler" titel="Die Sonderliste wurde nicht gespeichert">
+          <p>{speicherFehler}</p>
+        </Hinweis>
+      )}
+      {aktivierungsFehler !== null && aktivierungsZiel === null && (
+        <Hinweis art="fehler" titel="Die Übersteuerung wurde nicht angelegt">
+          <p>{aktivierungsFehler}</p>
+        </Hinweis>
+      )}
+
+      {listen.phase === 'laedt' && <Warten text="Die Preislisten werden geladen …" />}
+
+      {listen.laedtNach && (
+        <p role="status" className="text-text-schwach">Die Liste wird neu geladen …</p>
+      )}
+
+      {listen.phase === 'fehler' && (
+        <Hinweis art="fehler" titel="Die Preislisten konnten nicht geladen werden"
+          aktionen={<Knopf onClick={listen.neuLaden}>Erneut versuchen</Knopf>}>
+          <p>{listen.fehler.message}</p>
+        </Hinweis>
+      )}
+
+      {listen.phase === 'bereit' && (
+        <table aria-busy={listen.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
+          <thead>
+            <tr role="row" className="border-b border-rand">
+              <th scope="col" role="columnheader" className="py-2">Bezeichnung</th>
+              <th scope="col" role="columnheader" className="py-2">Gültigkeit</th>
+              <th scope="col" role="columnheader" className="py-2">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr role="row" className="border-b border-rand">
+              <td role="cell" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
+              <td role="cell" className="py-2">Immer gültig, wenn keine Sonderliste aktiv ist</td>
+              <td role="cell" className="py-2">
+                <Knopf
+                  aria-label={`${STANDARDLISTE_BEZEICHNUNG}: Jetzt aktivieren bis …`}
+                  aria-busy={arbeitet || undefined}
+                  onClick={() => oeffneAktivierung(STANDARDLISTE_ID, STANDARDLISTE_BEZEICHNUNG)}
+                >
+                  Jetzt aktivieren bis …
+                </Knopf>
+              </td>
+            </tr>
+            {listen.daten.map((s) => (
+              <tr role="row" key={s.id} className="border-b border-rand">
+                <td role="cell" className="py-2">
+                  <Link to={`/verwaltung/preislisten/${s.id}`}>{s.bezeichnung}</Link>
+                </td>
+                <td role="cell" className="py-2">{beschreibung(s)}</td>
+                <td role="cell" className="py-2">
+                  {/* Der Name steht im aria-label, wie in Lieferanten.tsx:
+                      sonst haette jede Zeile denselben Knopf "Jetzt
+                      aktivieren bis ..." — am Bildschirm unterscheidet die
+                      Zeile sie, fuer einen Screenreader nichts. */}
+                  <Knopf
+                    aria-label={`${s.bezeichnung}: Jetzt aktivieren bis …`}
+                    aria-busy={arbeitet || undefined}
+                    onClick={() => oeffneAktivierung(s.id, s.bezeichnung)}
+                  >
+                    Jetzt aktivieren bis …
+                  </Knopf>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {listen.phase === 'bereit' && listen.daten.length === 0 && (
+        <Hinweis
+          titel="Noch keine Sonderliste angelegt"
+          aktionen={
+            <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
+              Sonderliste anlegen
+            </Knopf>
+          }
+        >
+          <p>Sonderlisten legen Sie für Feste und Aktionen an.</p>
+        </Hinweis>
+      )}
+
+      <section aria-labelledby={verlaufGruppenId} className="flex flex-col gap-2">
+        <h3 id={verlaufGruppenId} className="text-lg font-medium">Übersteuerungs-Verlauf</h3>
+
+        {verlauf.phase === 'laedt' && <Warten text="Der Verlauf wird geladen …" />}
+
+        {verlauf.laedtNach && (
+          <p role="status" className="text-text-schwach">Der Verlauf wird neu geladen …</p>
+        )}
+
+        {verlauf.phase === 'fehler' && (
+          <Hinweis art="fehler" titel="Der Verlauf konnte nicht geladen werden"
+            aktionen={<Knopf onClick={verlauf.neuLaden}>Erneut versuchen</Knopf>}>
+            <p>{verlauf.fehler.message}</p>
+          </Hinweis>
+        )}
+
+        {verlauf.phase === 'bereit' && verlauf.daten.length === 0 && (
+          <p className="text-text-schwach">Noch keine Übersteuerung angelegt.</p>
+        )}
+        {verlauf.phase === 'bereit' && verlauf.daten.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {verlauf.daten.map((u) => (
+              <li key={u.id} className="text-sm text-text-schwach">
+                {bezeichnungFuerListe(u.preislisteId)}: {formatiereZeitpunkt(u.giltAb)} bis {formatiereZeitpunkt(u.giltBis)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <Dialog
+        offen={entwurf !== null}
+        titel="Sonderliste anlegen"
+        // Solange gespeichert wird, legt der Dialog gegen Escape sein Veto
+        // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
+        // Element mehr, das ihn zeigt.
+        schliessbar={!speichert}
+        onSchliessen={() => { setSpeicherFehler(null); setEntwurf(null) }}
+      >
+        {entwurf !== null && (
+          <form onSubmit={(e) => void speichern(e)} className="flex flex-col gap-4">
+            {speicherFehler !== null && (
+              <Hinweis art="fehler" titel="Die Sonderliste wurde nicht gespeichert"><p>{speicherFehler}</p></Hinweis>
+            )}
+            <label className="flex flex-col gap-1">
+              <span>Bezeichnung</span>
+              <input
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={entwurf.bezeichnung}
+                onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}
+              />
+            </label>
+            <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex gap-4">
+              <label className="flex items-center gap-1">
+                <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'fenster'}
+                  onChange={() => setEntwurf({ ...entwurf, art: 'fenster' })} />
+                <span>Zeitfenster</span>
+              </label>
+              <label className="flex items-center gap-1">
+                <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'regel'}
+                  onChange={() => setEntwurf({ ...entwurf, art: 'regel' })} />
+                <span>Wiederholt sich</span>
+              </label>
+            </div>
+            {entwurf.art === 'fenster' ? (
+              <>
+                <label className="flex flex-col gap-1">
+                  <span>Von</span>
+                  <input type="datetime-local"
+                    className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                    value={entwurf.gueltigVon}
+                    onChange={(e) => setEntwurf({ ...entwurf, gueltigVon: e.target.value })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span>Bis</span>
+                  <input type="datetime-local"
+                    className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                    value={entwurf.gueltigBis}
+                    onChange={(e) => setEntwurf({ ...entwurf, gueltigBis: e.target.value })} />
+                </label>
+              </>
+            ) : (
+              <Wiederholungsregelfeld
+                regel={entwurf.wiederholungsregel}
+                onRegel={(regel) => setEntwurf({ ...entwurf, wiederholungsregel: regel })}
+              />
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Knopf type="submit" betonung="haupt" disabled={entwurf.bezeichnung.trim() === '' || speichert}>
+                Speichern
+              </Knopf>
+              {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
+              <Knopf type="button" disabled={speichert} onClick={() => { setSpeicherFehler(null); setEntwurf(null) }}>
+                Abbrechen
+              </Knopf>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        offen={aktivierungsZiel !== null}
+        // „…“ (deutsche Anfuehrungszeichen, beide Enden) — CLAUDE.md verlangt
+        // das richtige Schlusszeichen ueberall dort, wo jemand am Bildschirm
+        // liest; dieselbe Form wie in Lieferanten.tsx:459.
+        titel={aktivierungsZiel === null ? '' : `„${aktivierungsZiel.bezeichnung}“ jetzt aktivieren`}
+        schliessbar={!aktiviert}
+        onSchliessen={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}
+      >
+        {aktivierungsZiel !== null && (
+          <div className="flex flex-col gap-4">
+            {aktivierungsFehler !== null && (
+              <Hinweis art="fehler" titel="Die Übersteuerung wurde nicht angelegt"><p>{aktivierungsFehler}</p></Hinweis>
+            )}
+            <label className="flex flex-col gap-1">
+              <span>Gilt bis</span>
+              <input type="datetime-local"
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={giltBis}
+                onChange={(e) => setGiltBis(e.target.value)} />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Knopf
+                type="button"
+                betonung="haupt"
+                disabled={giltBis === '' || aktiviert || profil === null}
+                onClick={() => void aktiviere()}
+              >
+                Aktivieren
+              </Knopf>
+              <Knopf type="button" disabled={aktiviert} onClick={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}>
+                Abbrechen
+              </Knopf>
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </div>
+  )
+}
