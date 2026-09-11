@@ -12,6 +12,7 @@ import { Bestand } from './pages/Bestand'
 import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
 import { Bons } from './pages/verwaltung/Bons'
+import { Einkauf } from './pages/verwaltung/Einkauf'
 import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
@@ -83,6 +84,10 @@ export default function App() {
                     path="/verwaltung/lieferanten"
                     element={<Lieferanten client={supabase} />}
                   />
+                  {/* Etappe 9, F-23. Die Erfassungsmaske unter
+                      '/verwaltung/einkauf/neu' traegt Aufgabe 6 nach; der
+                      Leerzustand der Liste verweist schon dorthin. */}
+                  <Route path="/verwaltung/einkauf" element={<Einkauf client={supabase} />} />
                   <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
                   <Route path="/verwaltung/bons" element={<Bons client={supabase} />} />
                 </Route>

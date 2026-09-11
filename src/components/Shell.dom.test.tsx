@@ -83,10 +83,13 @@ function baue(
 }
 
 /**
- * Die fuenf Punkte, die laut Auftrag erst ab Verwalter sichtbar sind.
+ * Die sechs Punkte, die laut Auftrag erst ab Verwalter sichtbar sind — in
+ * ihrer Reihenfolge: `sichtbareVerwaltungspunkte` vergleicht mit toEqual.
  * "Bestand" steht bewusst NICHT darin — den sieht jede Rolle.
+ *
+ * "Einkauf" kam mit Etappe 9 (F-23) dazu und steht neben "Lieferanten".
  */
-const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Zählung', 'Bons']
+const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Einkauf', 'Zählung', 'Bons']
 
 /**
  * Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit.

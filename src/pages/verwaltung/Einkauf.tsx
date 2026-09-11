@@ -1,0 +1,372 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+
+import { Betrag } from '../../components/Betrag'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Warten } from '../../components/Warten'
+import { ladeArtikel } from '../../data/artikel'
+import type { Artikel } from '../../data/artikel'
+import { ladeLieferanten } from '../../data/lieferant'
+import type { Lieferant } from '../../data/lieferant'
+import { ladeLieferungen } from '../../data/wareneingang'
+import type { Lieferung, LieferungsFilter } from '../../einkauf/typen'
+import { formatiereDatum } from '../../lib/datetime'
+import type { Kassenclient } from '../../lib/supabase'
+import { useAsync } from '../../lib/useAsync'
+
+/**
+ * Die Lieferungsliste (Etappe 9, F-23) — gefiltert nach Zeitraum, Lieferant
+ * und Artikel.
+ *
+ * Der Client kommt als Prop — Komponenten kennen die Datenbank nicht
+ * (CLAUDE.md, Schichtung); die Abfragen stehen in src/data/wareneingang.ts.
+ *
+ * Diese Seite ist KEINE Sicherheitsgrenze. Wer Wareneingaenge sehen darf,
+ * entscheiden RLS und die Guards der Datenbank; RequireRolle blendet die Seite
+ * nur aus.
+ *
+ * LESEND, ohne Aktionsspalte: F-23 zeigt Lieferscheine an, es gibt nichts zu
+ * bearbeiten oder zu stornieren. Deshalb traegt die Tabelle auch kein
+ * `data-label="Aktionen"` — der Vertrag mit src/index.css:208 gilt nur dort,
+ * wo es Handlungen in der Zeile gibt.
+ */
+
+/** Wohin der Leerzustand fuehrt. Die Route legt Aufgabe 6 an (F-22). */
+const ERFASSEN_PFAD = '/verwaltung/einkauf/neu'
+
+/**
+ * Der Stand vor dem ersten Ladevorgang und nach einem Fehler. Auf Modulebene,
+ * weil er an keinem Zustand haengt — und ausgeschrieben getypt, damit die
+ * Ausbreitung unten drei benannte Listen ergibt und nicht dreimal `never[]`.
+ */
+const NICHTS: [Lieferung[], Lieferant[], Artikel[]] = [[], [], []]
+
+/**
+ * Der Name, unter dem ein Artikel im Filter steht: „Pils 0,5 l“. Ohne Groesse
+ * nur die Bezeichnung — „Pils “ mit haengendem Leerzeichen faellt in der
+ * Auswahl auf. Gleiche Regel und gleiche Schreibweise wie in
+ * src/pages/Bestand.tsx und src/pages/verwaltung/Artikel.tsx.
+ */
+function artikelName(eintrag: Artikel): string {
+  return eintrag.groesse === null ? eintrag.bezeichnung : `${eintrag.bezeichnung} ${eintrag.groesse}`
+}
+
+/** Ob ueberhaupt gefiltert wird. Eine leere Angabe heisst „nicht filtern“. */
+function istGesetzt(filter: LieferungsFilter): boolean {
+  return Object.values(filter).some((wert) => wert !== undefined && wert !== '')
+}
+
+export function Einkauf({ client }: { client: Kassenclient }) {
+  /*
+   * ZWEI ZUSTAENDE UND NICHT EINER: `filter` ist, was in den Feldern steht,
+   * `angewandt` ist, wonach die stehende Liste geladen wurde. Ohne die
+   * Trennung liefe bei jedem Tastendruck im Datumsfeld eine Abfrage hinaus,
+   * und der Spaltenkopf der Positionsspalte (unten) spraeche von einem
+   * Artikelfilter, der die Zahlen darunter noch gar nicht betrifft.
+   */
+  const [filter, setFilter] = useState<LieferungsFilter>({})
+  const [angewandt, setAngewandt] = useState<LieferungsFilter>({})
+
+  /*
+   * ABHAENGIGKEITSLISTE [client], NICHT [client, angewandt] (Ruling R186,
+   * Vorbild Bons.tsx:146-153). Der Filterzustand steht NEBEN useAsync;
+   * umgeschaltet wird ueber `neuLaden()`. Stuende `angewandt` in der Liste,
+   * fiele die stehende Liste beim Umschalten in den Ladezustand — der
+   * Verwalter saehe statt seiner Daten einen Wartesatz. src/lib/useAsync.ts:38-48
+   * warnt woertlich davor, dieses Verhalten stillschweigend zu erben.
+   *
+   * DIE BEIDEN AUSWAHLFELDER LADEN IM SELBEN DURCHLAUF. Ein zweites useAsync
+   * daneben haette einen eigenen Lade-, Fehler- und Nachladezustand, den die
+   * Seite dann gegen diesen abwaegen muesste; so gibt es genau eine Wahrheit
+   * darueber, ob die Ansicht steht. Gezeigt werden ALLE Eintraege, auch
+   * stillgelegte: In einem FILTER ist eine inaktive Zeile eine gueltige Suche
+   * — anders als in der Erfassungsmaske, die nur buchbare Stammdaten anbietet.
+   */
+  const zustand = useAsync(
+    () =>
+      Promise.all([
+        ladeLieferungen(client, angewandt),
+        ladeLieferanten(client),
+        ladeArtikel(client),
+      ]),
+    [client],
+  )
+
+  const [lieferungen, lieferanten, artikel] = zustand.daten ?? NICHTS
+
+  /**
+   * Ein GELEERTES Feld loescht seinen Schluessel, statt '' stehen zu lassen.
+   *
+   * `ladeLieferungen` behandelt beides gleich (src/data/wareneingang.ts:131-146),
+   * die Unterscheidung traegt trotzdem: `{}` ist die ehrliche Aussage „es wird
+   * nicht gefiltert“, und `istGesetzt` weiter unten entscheidet daran, WELCHEN
+   * der beiden Leerzustaende die Seite zeigt. Ein zurueckgelassenes '' liesse
+   * sie „Der Filter laesst nichts uebrig“ sagen, wo gar nichts gefiltert wird.
+   */
+  function setzeFilter(feld: keyof LieferungsFilter, wert: string) {
+    setFilter((bisher) => {
+      const neu = { ...bisher }
+      if (wert === '') delete neu[feld]
+      else neu[feld] = wert
+      return neu
+    })
+  }
+
+  /**
+   * Die Wache gegen den zweiten Klick (Ruling R85, Vorbild Bestand.tsx:161).
+   * Sie ist der Gurt und nicht die Sperre — dass kein zweiter gleichzeitiger
+   * Durchlauf hinausgeht, sichert useAsync selbst zu. Und sie steht HIER und
+   * nicht als `disabled` am Knopf (Ruling R46): Sperrt der Browser den gerade
+   * geklickten Knopf, nimmt er ihm im selben Zug den Fokus.
+   */
+  function filtern() {
+    if (zustand.laedtNach) return
+    setAngewandt(filter)
+    zustand.neuLaden()
+  }
+
+  /** Der Weg zurueck aus dem zu engen Filter — beide Zustaende auf einmal. */
+  function alleZeigen() {
+    if (zustand.laedtNach) return
+    setFilter({})
+    setAngewandt({})
+    zustand.neuLaden()
+  }
+
+  const gefiltert = istGesetzt(angewandt)
+
+  /*
+   * DER EHRLICHE SPALTENKOPF (siehe src/einkauf/typen.ts an `positionen`).
+   *
+   * Dieselbe Einbettung filtert und zaehlt: Ist der Artikelfilter gesetzt,
+   * enthaelt `positionen` nur noch die Zeilen DIESES Artikels — ein
+   * Lieferschein mit fuenf Positionen stuende dann mit „1“ neben seiner VOLLEN
+   * Summe. Der Kopf sagt das hin, damit niemand Positionszahl und Belegsumme
+   * gegeneinander rechnet.
+   *
+   * Er haengt an `angewandt` und NICHT an `filter`: Massgeblich ist, wonach
+   * die Zahlen darunter geladen wurden, nicht, was gerade im Feld steht.
+   */
+  const positionenKopf =
+    angewandt.artikelId !== undefined && angewandt.artikelId !== ''
+      ? 'Positionen mit diesem Artikel'
+      : 'Positionen'
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h2 className="text-xl font-semibold tracking-tight">Einkauf</h2>
+
+      {zustand.phase === 'laedt' && <Warten text="Die Lieferungen werden geladen …" />}
+
+      {/* RULING R85 — DIE RUECKMELDUNG BEIM NACHLADEN. Seit Ruling R61 baut
+          ein Nachladevorgang die Liste nicht mehr ab; ohne diesen Satz
+          quittierte „Filtern“ den Klick also mit NICHTS, und der naechste
+          Griff waere der zweite Klick. role="status" und nicht "alert": Es ist
+          nichts schiefgegangen (Ruling R37/R40). */}
+      {zustand.laedtNach && (
+        <p role="status" className="text-text-schwach">
+          Die Lieferungen werden neu geladen …
+        </p>
+      )}
+
+      {zustand.phase === 'fehler' && (
+        <Hinweis
+          art="fehler"
+          titel="Die Lieferungen konnten nicht geladen werden"
+          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        >
+          {/* Der Satz des Datenmoduls unveraendert, kein eigener Wortlaut und
+              kein zweites Einwickeln (Ruling R25). Und ausdruecklich KEINE
+              leere Liste daneben: Eine Stoerung darf nicht aussehen wie
+              „noch nichts gebucht“. */}
+          <p>{zustand.fehler.message}</p>
+        </Hinweis>
+      )}
+
+      {zustand.phase === 'bereit' && (
+        <>
+          {/* Die Filterleiste erscheint nicht, solange ueberhaupt nichts
+              gebucht ist: Ein Filter ueber einer leeren Datenbank hat nichts
+              einzugrenzen. Sobald gefiltert WURDE, bleibt sie stehen — sonst
+              gaebe es keinen Weg zurueck aus einem zu engen Filter. Gleiche
+              Ueberlegung wie an der Knopfgruppe in src/pages/Bestand.tsx. */}
+          {(lieferungen.length > 0 || gefiltert) && (
+            <div
+              role="group"
+              aria-label="Einkauf filtern"
+              className="flex flex-wrap items-end gap-3"
+            >
+              <label className="flex flex-col gap-1">
+                <span>Von</span>
+                <input
+                  type="date"
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  value={filter.vonDatum ?? ''}
+                  onChange={(e) => {
+                    setzeFilter('vonDatum', e.target.value)
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span>Bis</span>
+                <input
+                  type="date"
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  value={filter.bisDatum ?? ''}
+                  onChange={(e) => {
+                    setzeFilter('bisDatum', e.target.value)
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span>Lieferant</span>
+                <select
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  value={filter.lieferantId ?? ''}
+                  onChange={(e) => {
+                    setzeFilter('lieferantId', e.target.value)
+                  }}
+                >
+                  <option value="">alle</option>
+                  {lieferanten.map((eintrag) => (
+                    <option key={eintrag.id} value={eintrag.id}>
+                      {eintrag.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span>Artikel</span>
+                <select
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  value={filter.artikelId ?? ''}
+                  onChange={(e) => {
+                    setzeFilter('artikelId', e.target.value)
+                  }}
+                >
+                  <option value="">alle</option>
+                  {artikel.map((eintrag) => (
+                    <option key={eintrag.id} value={eintrag.id}>
+                      {artikelName(eintrag)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <Knopf
+                betonung="haupt"
+                // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
+                // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum
+                // der Barrierefreiheit.
+                aria-busy={zustand.laedtNach || undefined}
+                onClick={filtern}
+              >
+                Filtern
+              </Knopf>
+            </div>
+          )}
+
+          {/* ZWEI LEERZUSTAENDE UND NICHT EINER. Sie verlangen verschiedene
+              naechste Handgriffe: Der eine schickt in die Erfassungsmaske, der
+              andere weitet den Filter. Ein gemeinsamer Satz waere an einer der
+              beiden Stellen falsch — und eine leere Flaeche ohne Satz ist
+              laut CLAUDE.md ein Fehler.
+
+              Die Titel tragen keinen Punkt (Ruling R26); der vollstaendige
+              Satz steht darunter. */}
+          {lieferungen.length === 0 && !gefiltert && (
+            <Hinweis
+              titel="Noch nichts gebucht"
+              aktionen={
+                <Link
+                  to={ERFASSEN_PFAD}
+                  className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+                >
+                  Wareneingang erfassen
+                </Link>
+              }
+            >
+              <p>
+                Es ist noch kein Wareneingang gebucht. Sobald die erste Lieferung erfasst ist, steht
+                sie hier.
+              </p>
+            </Hinweis>
+          )}
+
+          {lieferungen.length === 0 && gefiltert && (
+            // `hoeflich` (Ruling R37): Der Leerzustand ist die Antwort auf
+            // „Filtern“. Ohne die Ansage faende eine Verwalterin am
+            // Screenreader nur heraus, dass die Tabelle verschwunden ist.
+            <Hinweis
+              hoeflich
+              titel="Der Filter lässt nichts übrig"
+              aktionen={<Knopf onClick={alleZeigen}>Alle zeigen</Knopf>}
+            >
+              <p>
+                Kein Wareneingang im gewählten Zeitraum und mit der gewählten Auswahl. Mit „Alle
+                zeigen“ steht die vollständige Liste wieder da.
+              </p>
+            </Hinweis>
+          )}
+
+          {lieferungen.length > 0 && (
+            <table
+              // Ruling R85: Waehrend nachgeladen wird, ist die Tabelle als
+              // beschaeftigt gemeldet — sie steht ja weiter da, und ohne diese
+              // Marke saehe eine Hilfstechnik nicht, dass ihr Inhalt gerade
+              // ersetzt wird.
+              aria-busy={zustand.laedtNach || undefined}
+              role="table"
+              className="kartenliste w-full border-collapse text-left"
+            >
+              <thead>
+                <tr role="row" className="border-b border-rand">
+                  <th scope="col" role="columnheader" className="py-2">
+                    Lieferant
+                  </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Lieferdatum
+                  </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    {positionenKopf}
+                  </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Summe
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {lieferungen.map((zeile) => (
+                  <tr role="row" key={zeile.id} className="border-b border-rand">
+                    {/* Die Rollen stehen ausgeschrieben und je Zelle ein
+                        data-label: Unter 48rem macht `display: block` aus der
+                        Tabelle eine Kartenliste (src/index.css) und nimmt ihr
+                        sonst die Semantik samt der Spaltenzuordnung. */}
+                    <td role="cell" data-label="Lieferant" className="py-2">
+                      {zeile.lieferantName}
+                    </td>
+                    <td role="cell" data-label="Lieferdatum" className="py-2">
+                      {formatiereDatum(zeile.lieferdatum)}
+                    </td>
+                    <td role="cell" data-label={positionenKopf} className="py-2">
+                      {zeile.positionen}
+                    </td>
+                    <td role="cell" data-label="Summe" className="py-2">
+                      {/* Nur ueber <Betrag>: kein €, kein toFixed, kein / 100
+                          ausserhalb von src/lib/money.ts (CLAUDE.md). */}
+                      <Betrag cent={zeile.summeCent} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
