@@ -1152,6 +1152,15 @@ export type Database = {
         Returns: Json
       }
       ping: { Args: never; Returns: string }
+      wareneingang_buchen: {
+        Args: {
+          p_lieferant_id: string
+          p_lieferdatum: string
+          p_positionen: Json
+          p_wareneingang_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       bargeld_typ: "einlage" | "entnahme" | "trinkgeld"
