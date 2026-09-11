@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
-import type { Auftrag, Standardpreisliste } from '../kasse/typen'
+import type { Auftrag, AktivePreisliste } from '../kasse/typen'
 import { kassiereBon, ladeKasse, ladeKassenartikel } from './kasse'
 import { ladeVerkaufspreise } from './artikel'
-import { ladeStandardpreisliste } from './preisliste'
+import { ladeAktivePreisliste } from './preisliste'
 import { AppError } from '../lib/errors'
 
 vi.mock('./artikel')
@@ -330,16 +330,19 @@ describe('ladeKasse', () => {
   it('buendelt Artikel, Verkaufspreise und Standardliste in einem Zug', async () => {
     const preise = new Map([['a-pils', 350]])
     vi.mocked(ladeVerkaufspreise).mockResolvedValue(preise)
-    vi.mocked(ladeStandardpreisliste).mockResolvedValue({
+    vi.mocked(ladeAktivePreisliste).mockResolvedValue({
       id: 'pl-standard',
       bezeichnung: 'Standardpreise',
+      istStandard: true,
     })
     const { client, protokoll } = fakeClient({ data: [ZEILE], error: null, status: 200 })
 
     const ergebnis = await ladeKasse(client)
 
     expect(ergebnis.preise).toBe(preise)
-    expect(ergebnis.preisliste).toEqual({ id: 'pl-standard', bezeichnung: 'Standardpreise' })
+    expect(ergebnis.preisliste).toEqual({
+      id: 'pl-standard', bezeichnung: 'Standardpreise', istStandard: true,
+    })
     expect(ergebnis.artikel).toHaveLength(1)
     expect(ergebnis.artikel[0]?.id).toBe('a-pils')
 
@@ -347,8 +350,8 @@ describe('ladeKasse', () => {
     // seinen eigenen, liefe die Kasse im Test gegen das Netz.
     expect(vi.mocked(ladeVerkaufspreise)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(ladeVerkaufspreise)).toHaveBeenCalledWith(client)
-    expect(vi.mocked(ladeStandardpreisliste)).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(ladeStandardpreisliste)).toHaveBeenCalledWith(client)
+    expect(vi.mocked(ladeAktivePreisliste)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(ladeAktivePreisliste)).toHaveBeenCalledWith(client)
 
     // Fuer den dritten Leser gibt es keinen Spion — er wohnt im selben Modul.
     // Ihn misst das Protokoll: genau EINE Abfrage, auf artikel, mit SPALTEN.
@@ -362,7 +365,7 @@ describe('ladeKasse', () => {
       { klasse: 'dauerhaft' },
     )
     vi.mocked(ladeVerkaufspreise).mockResolvedValue(new Map())
-    vi.mocked(ladeStandardpreisliste).mockRejectedValue(fehler)
+    vi.mocked(ladeAktivePreisliste).mockRejectedValue(fehler)
     const { client } = fakeClient({ data: [ZEILE], error: null, status: 200 })
 
     // toBe und nicht toThrow: DERSELBE Fehler, nicht ein gleich aussehender.
@@ -390,9 +393,9 @@ describe('ladeKasse', () => {
       klasse: 'dauerhaft',
     })
     const preise = ablehnungAufZuruf<Map<string, number>>(preisFehler)
-    const preisliste = ablehnungAufZuruf<Standardpreisliste>(preislisteFehler)
+    const preisliste = ablehnungAufZuruf<AktivePreisliste>(preislisteFehler)
     vi.mocked(ladeVerkaufspreise).mockReturnValue(preise.versprechen)
-    vi.mocked(ladeStandardpreisliste).mockReturnValue(preisliste.versprechen)
+    vi.mocked(ladeAktivePreisliste).mockReturnValue(preisliste.versprechen)
     const { client } = fakeClient({ data: [ZEILE], error: null, status: 200 })
 
     const lauf = ladeKasse(client)

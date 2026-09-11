@@ -2,7 +2,7 @@ import type { Kassenclient } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import { AppError, zuAppError } from '../lib/errors'
 import { ladeVerkaufspreise } from './artikel'
-import { ladeStandardpreisliste } from './preisliste'
+import { ladeAktivePreisliste } from './preisliste'
 import type { Auftrag, Kassenantwort, Kassenartikel, Kassendaten } from '../kasse/typen'
 
 /**
@@ -78,7 +78,7 @@ export async function ladeKasse(client: Kassenclient): Promise<Kassendaten> {
   const [artikel, preise, preisliste] = await Promise.all([
     ladeKassenartikel(client),
     ladeVerkaufspreise(client),
-    ladeStandardpreisliste(client),
+    ladeAktivePreisliste(client),
   ])
   return { artikel, preise, preisliste }
 }

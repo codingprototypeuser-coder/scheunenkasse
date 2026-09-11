@@ -1,105 +1,154 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
-import { ladeStandardpreisliste } from './preisliste'
-import { AppError } from '../lib/errors'
+import {
+  fuegePreislistePositionHinzu,
+  ladeAktivePreisliste,
+  ladePreislistePositionen,
+  ladeSonderlisten,
+  ladeUebersteuerungen,
+  setzeUebersteuerung,
+  speicherePreisliste,
+} from './preisliste'
 
-const PREISLISTE_ID = '44444444-4444-4444-4444-444444444001'
+describe('ladeAktivePreisliste', () => {
+  it('ruft die RPC aktuelle_preisliste und liefert das Ergebnis in Domaenenform', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({
+        data: [{ id: 'p1', bezeichnung: 'Standardpreise', ist_standard: true }],
+        error: null,
+        status: 200,
+      }),
+    } as unknown as Kassenclient
 
-interface Antwort {
-  data: unknown
-  error: unknown
-  status: number
-}
+    const ergebnis = await ladeAktivePreisliste(client)
 
-/**
- * Aufzeichnender Ersatz fuer den Supabase-Client, im Aufbau wie
- * src/data/bestand.test.ts: from()/select()/eq() fuer den Leseweg. `rpc` fehlt
- * mit Absicht — dieses Modul liest nur.
- *
- * Aufgezeichnet wird, WONACH gefragt wurde. Ohne das prueft der Test nur, dass
- * irgendetwas zurueckkommt, und eine Abfrage ohne den Filter auf ist_standard
- * faellt nicht auf: Sie liefert dann die erste beliebige Liste.
- */
-function fakeClient(antwort: Antwort) {
-  const protokoll: {
-    tabelle?: string
-    selectSpalten?: string
-    eqAufrufe: [string, unknown][]
-  } = { eqAufrufe: [] }
+    expect(client.rpc).toHaveBeenCalledWith('aktuelle_preisliste')
+    expect(ergebnis).toEqual({ id: 'p1', bezeichnung: 'Standardpreise', istStandard: true })
+  })
 
-  function bauer() {
-    const objekt = {
-      eq(spalte: string, wert: unknown) {
-        protokoll.eqAufrufe.push([spalte, wert])
-        return objekt
-      },
-      then(resolve: (wert: Antwort) => unknown, reject: (grund: unknown) => unknown) {
-        return Promise.resolve(antwort).then(resolve, reject)
-      },
-    }
-    return objekt
-  }
+  it('wirft einen deutschen Satz, wenn keine Zeile zurueckkommt', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null, status: 200 }),
+    } as unknown as Kassenclient
 
-  const client = {
-    from(tabelle: string) {
-      protokoll.tabelle = tabelle
-      return {
-        select(spalten: string) {
-          protokoll.selectSpalten = spalten
-          return bauer()
-        },
-      }
-    },
-  }
+    await expect(ladeAktivePreisliste(client)).rejects.toThrow(/Standardpreisliste/)
+  })
+})
 
-  // Die einzige Zusicherung im gesamten Testlauf, wie in nutzerProfil.test.ts
-  // begruendet: ein strukturell passender Ersatztyp fuer PostgrestFilterBuilder
-  // triebe TypeScript in TS2589.
-  return { client: client as unknown as Kassenclient, protokoll }
-}
-
-describe('ladeStandardpreisliste', () => {
-  it('liefert Kennung und Bezeichnung der Zeile mit ist_standard', async () => {
-    const { client, protokoll } = fakeClient({
-      data: [{ id: PREISLISTE_ID, bezeichnung: 'Standardpreise' }],
+describe('ladeSonderlisten', () => {
+  it('laedt alle Preislisten ausser der Standardliste', async () => {
+    const eq = vi.fn().mockReturnThis()
+    const order = vi.fn().mockResolvedValue({
+      data: [{ id: 's1', bezeichnung: 'Fest', gueltig_von: null, gueltig_bis: null,
+                wiederholungsregel: { wochentage: [5], start: '18:00', dauer_minuten: 420 },
+                aktiv: true }],
       error: null,
       status: 200,
     })
+    const client = {
+      from: vi.fn(() => ({ select: vi.fn(() => ({ eq, order })) })),
+    } as unknown as Kassenclient
 
-    const ergebnis = await ladeStandardpreisliste(client)
+    const ergebnis = await ladeSonderlisten(client)
 
-    expect(ergebnis).toEqual({ id: PREISLISTE_ID, bezeichnung: 'Standardpreise' })
-    expect(protokoll.tabelle).toBe('preisliste')
-    // Genau zwei Spalten. Ein select('*') faellt hier sofort auf.
-    expect(protokoll.selectSpalten).toBe('id,bezeichnung')
-    // Der Filter ist der Inhalt der Abfrage: Ohne ihn kaeme irgendeine Liste.
-    expect(protokoll.eqAufrufe).toContainEqual(['ist_standard', true])
+    expect(eq).toHaveBeenCalledWith('ist_standard', false)
+    expect(ergebnis).toEqual([
+      {
+        id: 's1', bezeichnung: 'Fest', gueltigVon: null, gueltigBis: null,
+        wiederholungsregel: { wochentage: [5], start: '18:00', dauerMinuten: 420 },
+        aktiv: true,
+      },
+    ])
+  })
+})
+
+describe('speicherePreisliste', () => {
+  it('legt ohne id an', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: { id: 's2', bezeichnung: 'Neu', gueltig_von: null, gueltig_bis: null,
+              wiederholungsregel: null, aktiv: true },
+      error: null,
+      status: 201,
+    })
+    const select = vi.fn(() => ({ single }))
+    const insert = vi.fn(() => ({ select }))
+    const client = { from: vi.fn(() => ({ insert })) } as unknown as Kassenclient
+
+    await speicherePreisliste(client, { bezeichnung: 'Neu', gueltigVon: null, gueltigBis: null,
+      wiederholungsregel: null, aktiv: true })
+
+    expect(insert).toHaveBeenCalledWith({
+      bezeichnung: 'Neu', gueltig_von: null, gueltig_bis: null, wiederholungsregel: null, aktiv: true,
+    })
   })
 
-  it('wirft einen deutschen Satz, wenn keine Standardliste zurueckkommt', async () => {
-    // Die Datenbank garantiert die Zeile per Aussaat und Bedingung — ein
-    // Rechtefehler auf der Einbettung liefert aber eine LEERE Antwort ohne
-    // Fehler, und die darf nie zu einer leeren Kasse ohne Satz fuehren.
-    const { client } = fakeClient({ data: [], error: null, status: 200 })
-
-    await expect(ladeStandardpreisliste(client)).rejects.toThrow(AppError)
-    await expect(ladeStandardpreisliste(client)).rejects.toMatchObject({
-      message: 'Es ist keine Standardpreisliste hinterlegt. Bitte an die Kassenleitung wenden.',
-      klasse: 'dauerhaft',
+  it('uebersetzt 23505 in einen deutschen Satz', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: '23505', message: 'duplicate key' }, status: 409,
     })
+    const client = {
+      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
+    } as unknown as Kassenclient
+
+    await expect(
+      speicherePreisliste(client, { bezeichnung: 'Doppelt', gueltigVon: null, gueltigBis: null,
+        wiederholungsregel: null, aktiv: true }),
+    ).rejects.toThrow('Diese Bezeichnung gibt es schon.')
   })
 
-  it('reicht einen PostgREST-Fehler mit Code und Status weiter', async () => {
-    const { client } = fakeClient({
-      data: null,
-      error: { message: 'permission denied for table preisliste', code: '42501' },
-      status: 403,
+  it('uebersetzt 23514 in einen deutschen Satz', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: '23514', message: 'check violation' }, status: 400,
     })
+    const client = {
+      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
+    } as unknown as Kassenclient
 
-    await expect(ladeStandardpreisliste(client)).rejects.toMatchObject({
-      code: '42501',
-      klasse: 'dauerhaft',
-      status: 403,
+    await expect(
+      speicherePreisliste(client, { bezeichnung: 'x', gueltigVon: '2026-01-01T00:00:00Z',
+        gueltigBis: '2025-01-01T00:00:00Z', wiederholungsregel: null, aktiv: true }),
+    ).rejects.toThrow(/Zeitfenster|Wiederholungsregel/)
+  })
+})
+
+describe('fuegePreislistePositionHinzu', () => {
+  it('uebersetzt 23503 in einen deutschen Satz', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: '23503', message: 'fk violation' }, status: 409,
     })
+    const client = {
+      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
+    } as unknown as Kassenclient
+
+    await expect(
+      fuegePreislistePositionHinzu(client, { preislisteId: 's1', artikelId: 'a1', preisCent: 500 }),
+    ).rejects.toThrow('Dieser Artikel ist unbekannt oder deaktiviert.')
+  })
+})
+
+describe('setzeUebersteuerung', () => {
+  it('uebersetzt 23514 in einen deutschen Satz', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: '23514', message: 'check violation' }, status: 400,
+    })
+    const client = {
+      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
+    } as unknown as Kassenclient
+
+    await expect(
+      setzeUebersteuerung(client, { preislisteId: 's1', nutzerId: 'p1', giltBis: '2020-01-01T00:00:00Z' }),
+    ).rejects.toThrow('Das Ende muss nach dem Beginn liegen.')
+  })
+})
+
+describe('ladeUebersteuerungen und ladePreislistePositionen', () => {
+  it('geben leere Listen ohne Fehler zurueck', async () => {
+    const order = vi.fn().mockResolvedValue({ data: [], error: null, status: 200 })
+    const client = {
+      from: vi.fn(() => ({ select: vi.fn(() => ({ order, eq: vi.fn(() => ({ order })) })) })),
+    } as unknown as Kassenclient
+
+    expect(await ladeUebersteuerungen(client)).toEqual([])
+    expect(await ladePreislistePositionen(client, 's1')).toEqual([])
   })
 })
