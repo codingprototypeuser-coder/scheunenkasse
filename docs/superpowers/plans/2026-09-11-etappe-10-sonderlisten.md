@@ -2649,7 +2649,7 @@ EOF
 
 ---
 
-## Task 8: Routes, navigation, and CLAUDE.md wiring
+## Task 8: Routes and navigation wiring
 
 **Files:**
 - Modify: `src/App.tsx`, `src/components/Shell.tsx:61-71`
