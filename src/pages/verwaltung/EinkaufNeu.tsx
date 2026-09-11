@@ -387,11 +387,17 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
        * Beide Saetze enden auf „Summe:“ und tragen KEIN Euro-Zeichen: Der
        * Betrag steht als <Betrag cent={gebuchteSumme} /> INNERHALB des
        * Meldungsabsatzes (CLAUDE.md: kein € ausserhalb src/lib/money.ts).
+       *
+       * EINE POSITION UND NICHT „1 Positionen“ (Befund K1): Ein Lieferschein
+       * mit genau einer Position ist der Normalfall bei einer Nachlieferung.
+       * Gleiche Beugung wie src/kasse/saetze.ts und Zaehlung.tsx.
        */
+      const positionenText =
+        antwort.positionen === 1 ? '1 Position' : `${String(antwort.positionen)} Positionen`
       setMeldung(
         antwort.bereitsGebucht
-          ? `Dieser Beleg war bereits gebucht: ${String(antwort.positionen)} Positionen, Summe:`
-          : `Wareneingang gebucht: ${String(antwort.positionen)} Positionen, Summe:`,
+          ? `Dieser Beleg war bereits gebucht: ${positionenText}, Summe:`
+          : `Wareneingang gebucht: ${positionenText}, Summe:`,
       )
       setGebuchteSumme(antwort.summeCent)
       setVorgangId(neueKennung()) // <- die zweite Haelfte der Kennungsregel

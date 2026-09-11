@@ -148,6 +148,37 @@ describe('Einkauf', () => {
     expect(screen.queryByText(/noch kein Wareneingang/i)).toBeNull()
   })
 
+  it('behaelt die Filterleiste und unterdrueckt "noch nichts gebucht" waehrend "Alle zeigen" nachlaedt (Befund B2)', async () => {
+    await baueMitListe()
+    vi.mocked(ladeLieferungen).mockResolvedValue([])
+    fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
+    await screen.findByText(/kein Wareneingang im gewählten Zeitraum/i)
+
+    let aufloesen: (w: unknown) => void = () => {}
+    vi.mocked(ladeLieferungen).mockReturnValue(
+      new Promise((r) => {
+        aufloesen = r as (w: unknown) => void
+      }) as never,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /alle zeigen/i }))
+
+    // `alleZeigen()` setzt `angewandt` synchron auf {} — `gefiltert` wird also
+    // SOFORT false, waehrend `lieferungen` noch die leere Trefferliste des zu
+    // engen Filters traegt. Ohne den Fix behauptete der Satz hier, es sei
+    // ueberhaupt noch nichts gebucht, und bietet die Erfassungsmaske gleich
+    // daneben an — waehrend gerade nachgeladen wird.
+    expect(screen.queryByText(/noch kein Wareneingang/i)).toBeNull()
+    // Und die Filterleiste bleibt stehen, statt mit beiden Leerzustaenden
+    // zugleich zu verschwinden (`lieferungen.length > 0 || gefiltert` wurden
+    // beide false).
+    expect(screen.getByRole('group', { name: /einkauf filtern/i })).toBeDefined()
+    expect(screen.getByRole('status').textContent).toMatch(/neu geladen/i)
+
+    aufloesen([EINE_LIEFERUNG])
+    await screen.findByRole('table')
+  })
+
   it('gibt die drei Filter aus F-23 weiter und beschriftet die Positionsspalte ehrlich', async () => {
     await baueMitListe()
 

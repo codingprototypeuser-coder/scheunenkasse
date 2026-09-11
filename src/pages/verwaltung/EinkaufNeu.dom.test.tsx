@@ -147,6 +147,18 @@ describe('EinkaufNeu', () => {
     expect(satz.textContent).toMatch(/56,00\s€/)
   })
 
+  it('beugt die Positionszahl richtig: „1 Position“ und nicht „1 Positionen“ (Befund K1)', async () => {
+    await baue()
+    vi.mocked(bucheWareneingang).mockResolvedValue({
+      wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
+    })
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    const satz = await screen.findByText(/gebucht:/i)
+    expect(satz.textContent).toMatch(/1 Position\b/)
+    expect(satz.textContent).not.toMatch(/1 Positionen/)
+  })
+
   it('bietet keinen inaktiven Lieferanten und keinen inaktiven Artikel an', async () => {
     await baue()
     expect(screen.queryByRole('option', { name: /Stillgelegt/ })).toBeNull()

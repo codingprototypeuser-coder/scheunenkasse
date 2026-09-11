@@ -237,8 +237,14 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               gebucht ist: Ein Filter ueber einer leeren Datenbank hat nichts
               einzugrenzen. Sobald gefiltert WURDE, bleibt sie stehen — sonst
               gaebe es keinen Weg zurueck aus einem zu engen Filter. Gleiche
-              Ueberlegung wie an der Knopfgruppe in src/pages/Bestand.tsx. */}
-          {(lieferungen.length > 0 || gefiltert) && (
+              Ueberlegung wie an der Knopfgruppe in src/pages/Bestand.tsx.
+
+              ODER zustand.laedtNach (Befund B2): `alleZeigen()` setzt
+              `angewandt` synchron auf `{}`, `gefiltert` wird also SOFORT
+              false, waehrend `zustand.daten` noch die leere Trefferliste des
+              zu engen Filters traegt. Ohne diesen dritten Zweig verschwaende
+              die Leiste fuer das ganze Nachlade-Fenster. */}
+          {(lieferungen.length > 0 || gefiltert || zustand.laedtNach) && (
             <div
               role="group"
               aria-label="Einkauf filtern"
@@ -324,8 +330,15 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               laut CLAUDE.md ein Fehler.
 
               Die Titel tragen keinen Punkt (Ruling R26); der vollstaendige
-              Satz steht darunter. */}
-          {lieferungen.length === 0 && !gefiltert && (
+              Satz steht darunter.
+
+              UND NICHT zustand.laedtNach (Befund B2): Waehrend des Umlaufs
+              nach „Alle zeigen“ traegt `lieferungen` noch die leere
+              Trefferliste des zu engen Filters, und `gefiltert` ist schon
+              false — ohne diese Bedingung behauptete der Satz „Es ist noch
+              kein Wareneingang gebucht“, waehrend gerade nachgeladen wird.
+              Die stehende Ansage weiter unten traegt das Fenster bereits. */}
+          {lieferungen.length === 0 && !gefiltert && !zustand.laedtNach && (
             <Hinweis
               titel="Noch nichts gebucht"
               aktionen={
@@ -344,10 +357,14 @@ export function Einkauf({ client }: { client: Kassenclient }) {
             </Hinweis>
           )}
 
-          {lieferungen.length === 0 && gefiltert && (
+          {lieferungen.length === 0 && gefiltert && !zustand.laedtNach && (
             // `hoeflich` (Ruling R37): Der Leerzustand ist die Antwort auf
             // „Filtern“. Ohne die Ansage faende eine Verwalterin am
             // Screenreader nur heraus, dass die Tabelle verschwunden ist.
+            // Und NICHT waehrend zustand.laedtNach (Befund B2): Klickt
+            // jemand aus DIESEM Leerzustand auf „Filtern“ ein zweites Mal
+            // mit einer noch immer zu engen Auswahl, soll der Satz nicht
+            // schon waehrend des Nachladens den alten Treffer behaupten.
             <Hinweis
               hoeflich
               titel="Der Filter lässt nichts übrig"
