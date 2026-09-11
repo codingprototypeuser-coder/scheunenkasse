@@ -120,6 +120,13 @@ export type Database = {
             referencedRelation: "v_bestand_kontrolle"
             referencedColumns: ["artikel_id"]
           },
+          {
+            foreignKeyName: "artikel_bestand_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: true
+            referencedRelation: "v_bestellvorschlag"
+            referencedColumns: ["artikel_id"]
+          },
         ]
       }
       bargeld_bewegung: {
@@ -210,6 +217,13 @@ export type Database = {
             columns: ["artikel_id"]
             isOneToOne: false
             referencedRelation: "v_bestand_kontrolle"
+            referencedColumns: ["artikel_id"]
+          },
+          {
+            foreignKeyName: "bestand_bewegung_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "v_bestellvorschlag"
             referencedColumns: ["artikel_id"]
           },
           {
@@ -389,6 +403,13 @@ export type Database = {
             referencedColumns: ["artikel_id"]
           },
           {
+            foreignKeyName: "bon_position_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "v_bestellvorschlag"
+            referencedColumns: ["artikel_id"]
+          },
+          {
             foreignKeyName: "bon_position_bon_id_fkey"
             columns: ["bon_id"]
             isOneToOne: false
@@ -470,6 +491,13 @@ export type Database = {
             columns: ["artikel_id"]
             isOneToOne: false
             referencedRelation: "v_bestand_kontrolle"
+            referencedColumns: ["artikel_id"]
+          },
+          {
+            foreignKeyName: "inventur_position_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "v_bestellvorschlag"
             referencedColumns: ["artikel_id"]
           },
           {
@@ -863,6 +891,13 @@ export type Database = {
             referencedColumns: ["artikel_id"]
           },
           {
+            foreignKeyName: "preisliste_position_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "v_bestellvorschlag"
+            referencedColumns: ["artikel_id"]
+          },
+          {
             foreignKeyName: "preisliste_position_preisliste_id_fkey"
             columns: ["preisliste_id"]
             isOneToOne: false
@@ -1002,6 +1037,13 @@ export type Database = {
             referencedColumns: ["artikel_id"]
           },
           {
+            foreignKeyName: "wareneingang_position_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "v_bestellvorschlag"
+            referencedColumns: ["artikel_id"]
+          },
+          {
             foreignKeyName: "wareneingang_position_wareneingang_id_fkey"
             columns: ["wareneingang_id"]
             isOneToOne: false
@@ -1020,6 +1062,20 @@ export type Database = {
           bezeichnung: string | null
           groesse: string | null
           zaehler_menge: number | null
+        }
+        Relationships: []
+      }
+      v_bestellvorschlag: {
+        Row: {
+          artikel_id: string | null
+          bestand: number | null
+          bestellmenge_gebinde: number | null
+          bezeichnung: string | null
+          gebinde_groesse: number | null
+          groesse: string | null
+          mindestbestand: number | null
+          stammdaten_gepflegt: boolean | null
+          zielbestand: number | null
         }
         Relationships: []
       }
