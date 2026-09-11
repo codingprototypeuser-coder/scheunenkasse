@@ -401,9 +401,12 @@ zum nächsten manuellen Laden.
   schlägt Standard), der Mitternacht-Fall (Freitagsregel trifft Samstag
   00:30), zwei überschneidende Sonderlisten (jüngere gewinnt, Entscheidung
   4), eine deaktivierte Ziel-Sonderliste einer Übersteuerung (fällt durch),
-  die neue `check`-Bedingung Zeitfenster-oder-Regel. Nutzt die bereits
-  reservierte Testkennung `sonderliste`
-  (`supabase/tests/020_preislisten.sql:32`).
+  die neue `check`-Bedingung Zeitfenster-oder-Regel. Jede Testdatei läuft in
+  ihrem eigenen `begin … rollback` (`supabase/tests/README.md`), daher legt
+  diese Datei ihre eigenen Sonderlisten-Zeilen selbst an — sie verlässt sich
+  nicht auf die Zeile, die `020_preislisten.sql:32` innerhalb ihrer eigenen,
+  längst zurückgerollten Transaktion anlegt, sondern nur auf denselben
+  Kennungs-Stil.
 - **pgTAP** `supabase/tests/221_sonderlisten_rechte.sql`: `benutzer` liest,
   schreibt nicht; `verwalter`/`admin` legen an, ändern, aktivieren die
   Übersteuerung; niemand schreibt auf die Standardliste über

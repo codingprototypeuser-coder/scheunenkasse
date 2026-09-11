@@ -2362,7 +2362,7 @@ EOF
 - Test: `src/pages/verwaltung/PreislisteDetail.dom.test.tsx`
 
 **Interfaces:**
-- Consumes: `ladePreislistePositionen`, `fuegePreislistePositionHinzu` (Task 3), `ladeArtikel` (existing `src/data/artikel.ts`), `react-router`'s `useParams`.
+- Consumes: `ladePreislistePositionen`, `fuegePreislistePositionHinzu`, `ladeSonderlisten` (all Task 3), `ladeArtikel` (existing `src/data/artikel.ts`), `react-router`'s `useParams`.
 - Produces: `PreislisteDetail` component, wired into `App.tsx` in Task 8.
 
 - [ ] **Step 1: Write the failing test**
@@ -2379,7 +2379,7 @@ import { PreislisteDetail } from './PreislisteDetail'
 vi.mock('../../data/preisliste')
 vi.mock('../../data/artikel')
 
-import { fuegePreislistePositionHinzu, ladePreislistePositionen } from '../../data/preisliste'
+import { fuegePreislistePositionHinzu, ladePreislistePositionen, ladeSonderlisten } from '../../data/preisliste'
 import { ladeArtikel } from '../../data/artikel'
 
 const CLIENT = {} as Kassenclient
@@ -2391,6 +2391,9 @@ beforeEach(() => {
       gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true },
   ])
   vi.mocked(ladePreislistePositionen).mockResolvedValue([])
+  vi.mocked(ladeSonderlisten).mockResolvedValue([
+    { id: 's1', bezeichnung: 'Abendpreise', gueltigVon: null, gueltigBis: null, wiederholungsregel: null, aktiv: true },
+  ])
 })
 
 function baue() {
@@ -2410,6 +2413,7 @@ describe('PreislisteDetail', () => {
     })
     baue()
     await screen.findByLabelText(/artikel/i)
+    expect(screen.getByRole('heading', { name: /abendpreise/i })).toBeDefined()
 
     fireEvent.change(screen.getByLabelText(/artikel/i), { target: { value: 'a1' } })
     fireEvent.change(screen.getByLabelText(/preis/i), { target: { value: '2,50' } })
@@ -2427,6 +2431,13 @@ describe('PreislisteDetail', () => {
   it('zeigt einen Leerzustand ohne Sonderpreise', async () => {
     baue()
     expect(await screen.findByText(/noch kein sonderpreis/i)).toBeDefined()
+  })
+
+  it('zeigt einen Hinweis statt des Formulars fuer eine unbekannte oder die Standardliste', async () => {
+    vi.mocked(ladeSonderlisten).mockResolvedValue([])
+    baue()
+    expect(await screen.findByText(/nicht gefunden/i)).toBeDefined()
+    expect(screen.queryByLabelText(/artikel/i)).toBeNull()
   })
 })
 ```
@@ -2448,7 +2459,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeArtikel } from '../../data/artikel'
-import { fuegePreislistePositionHinzu, ladePreislistePositionen } from '../../data/preisliste'
+import { fuegePreislistePositionHinzu, ladePreislistePositionen, ladeSonderlisten } from '../../data/preisliste'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -2462,6 +2473,13 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
   const { id } = useParams<{ id: string }>()
   const preislisteId = id ?? ''
 
+  // Woher der Name in der Ueberschrift kommt, UND der Wegweiser fuer den
+  // Fall einer haendisch eingetippten Adresse: die Route ist laut Entwurf
+  // "nur fuer Sonderlisten erreichbar", aber niemand hindert jemanden daran,
+  // die id der Standardliste oder eine geloeschte Sonderliste einzutippen.
+  // ladeSonderlisten() liefert nie die Standardliste (Task 3), also faellt
+  // beides gleich auf denselben "nicht gefunden"-Zweig unten.
+  const sonderlisten = useAsync(() => ladeSonderlisten(client), [client])
   const positionen = useAsync(() => ladePreislistePositionen(client, preislisteId), [client, preislisteId])
   const artikel = useAsync(() => ladeArtikel(client), [client])
 
@@ -2495,77 +2513,105 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
     ? artikel.daten.find((a) => a.id === aid)
     : undefined
 
+  const sonderliste = sonderlisten.phase === 'bereit'
+    ? sonderlisten.daten.find((s) => s.id === preislisteId)
+    : undefined
+  const nichtGefunden = sonderlisten.phase === 'bereit' && sonderliste === undefined
+
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Sonderpreise</h2>
+      <h2 className="text-xl font-semibold tracking-tight">
+        {sonderliste === undefined ? 'Sonderpreise' : `Sonderpreise: ${sonderliste.bezeichnung}`}
+      </h2>
 
-      {positionen.phase === 'laedt' && <Warten text="Die Sonderpreise werden geladen …" />}
-      {positionen.phase === 'fehler' && (
-        <Hinweis art="fehler" titel="Die Sonderpreise konnten nicht geladen werden"
-          aktionen={<Knopf onClick={positionen.neuLaden}>Erneut versuchen</Knopf>}>
-          <p>{positionen.fehler.message}</p>
+      {sonderlisten.phase === 'laedt' && <Warten text="Die Liste wird geladen …" />}
+      {sonderlisten.phase === 'fehler' && (
+        <Hinweis art="fehler" titel="Die Sonderliste konnte nicht geladen werden"
+          aktionen={<Knopf onClick={sonderlisten.neuLaden}>Erneut versuchen</Knopf>}>
+          <p>{sonderlisten.fehler.message}</p>
         </Hinweis>
       )}
-      {positionen.phase === 'bereit' && positionen.daten.length === 0 && (
-        <Hinweis titel="Noch kein Sonderpreis erfasst">
-          <p>Ohne eigenen Preis gilt für einen Artikel der Preis der Standardliste (F-42).</p>
+      {nichtGefunden && (
+        <Hinweis art="fehler" titel="Diese Sonderliste wurde nicht gefunden">
+          <p>
+            Entweder gibt es sie nicht mehr, oder die Adresse zeigt auf die
+            Standardliste — für sie gibt es hier keine Sonderpreise, ihre Preise
+            pflegt die Artikelverwaltung.
+          </p>
         </Hinweis>
       )}
-      {positionen.phase === 'bereit' && positionen.daten.length > 0 && (
-        <table role="table" className="kartenliste w-full border-collapse text-left">
-          <thead>
-            <tr role="row" className="border-b border-rand">
-              <th scope="col" role="columnheader" className="py-2">Artikel</th>
-              <th scope="col" role="columnheader" className="py-2">Preis</th>
-            </tr>
-          </thead>
-          <tbody>
-            {positionen.daten.map((p) => {
-              const gefunden = artikelNameFuer(p.artikelId)
-              return (
-                <tr role="row" key={p.artikelId} className="border-b border-rand">
-                  <td role="cell" className="py-2">{gefunden === undefined ? p.artikelId : artikelName(gefunden)}</td>
-                  <td role="cell" className="py-2"><Betrag cent={p.preisCent} /></td>
+
+      {sonderliste !== undefined && (
+        <>
+          {positionen.phase === 'laedt' && <Warten text="Die Sonderpreise werden geladen …" />}
+          {positionen.phase === 'fehler' && (
+            <Hinweis art="fehler" titel="Die Sonderpreise konnten nicht geladen werden"
+              aktionen={<Knopf onClick={positionen.neuLaden}>Erneut versuchen</Knopf>}>
+              <p>{positionen.fehler.message}</p>
+            </Hinweis>
+          )}
+          {positionen.phase === 'bereit' && positionen.daten.length === 0 && (
+            <Hinweis titel="Noch kein Sonderpreis erfasst">
+              <p>Ohne eigenen Preis gilt für einen Artikel der Preis der Standardliste (F-42).</p>
+            </Hinweis>
+          )}
+          {positionen.phase === 'bereit' && positionen.daten.length > 0 && (
+            <table role="table" className="kartenliste w-full border-collapse text-left">
+              <thead>
+                <tr role="row" className="border-b border-rand">
+                  <th scope="col" role="columnheader" className="py-2">Artikel</th>
+                  <th scope="col" role="columnheader" className="py-2">Preis</th>
                 </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      )}
+              </thead>
+              <tbody>
+                {positionen.daten.map((p) => {
+                  const gefunden = artikelNameFuer(p.artikelId)
+                  return (
+                    <tr role="row" key={p.artikelId} className="border-b border-rand">
+                      <td role="cell" className="py-2">{gefunden === undefined ? p.artikelId : artikelName(gefunden)}</td>
+                      <td role="cell" className="py-2"><Betrag cent={p.preisCent} /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
 
-      <div className="flex flex-col gap-3 border-t border-rand pt-4">
-        <h3 className="text-lg font-medium">Sonderpreis hinzufügen</h3>
-        {absendeFehler !== null && (
-          <Hinweis art="fehler" titel="Die Position wurde nicht hinzugefügt"><p>{absendeFehler}</p></Hinweis>
-        )}
-        <label className="flex flex-col gap-1">
-          <span>Artikel</span>
-          <select
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-            value={artikelId}
-            onChange={(e) => setArtikelId(e.target.value)}
-          >
-            <option value="">Bitte wählen</option>
-            {aktiveArtikel.map((a) => (
-              <option key={a.id} value={a.id}>{artikelName(a)}</option>
-            ))}
-          </select>
-        </label>
-        <Geldfeld
-          beschriftung="Preis"
-          wert={preisText}
-          fehler={preisFehler}
-          ungueltig={false}
-          disabled={sendet}
-          onWert={setPreisText}
-          onFehler={setPreisFehler}
-        />
-        <div>
-          <Knopf type="button" betonung="haupt" disabled={gesperrt || sendet} onClick={() => void hinzufuegen()}>
-            Hinzufügen
-          </Knopf>
-        </div>
-      </div>
+          <div className="flex flex-col gap-3 border-t border-rand pt-4">
+            <h3 className="text-lg font-medium">Sonderpreis hinzufügen</h3>
+            {absendeFehler !== null && (
+              <Hinweis art="fehler" titel="Die Position wurde nicht hinzugefügt"><p>{absendeFehler}</p></Hinweis>
+            )}
+            <label className="flex flex-col gap-1">
+              <span>Artikel</span>
+              <select
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={artikelId}
+                onChange={(e) => setArtikelId(e.target.value)}
+              >
+                <option value="">Bitte wählen</option>
+                {aktiveArtikel.map((a) => (
+                  <option key={a.id} value={a.id}>{artikelName(a)}</option>
+                ))}
+              </select>
+            </label>
+            <Geldfeld
+              beschriftung="Preis"
+              wert={preisText}
+              fehler={preisFehler}
+              ungueltig={false}
+              disabled={sendet}
+              onWert={setPreisText}
+              onFehler={setPreisFehler}
+            />
+            <div>
+              <Knopf type="button" betonung="haupt" disabled={gesperrt || sendet} onClick={() => void hinzufuegen()}>
+                Hinzufügen
+              </Knopf>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -2591,6 +2637,9 @@ feat(preisliste): PreislisteDetail page for Sonderpreis positions
 Shows a Sonderliste's current per-article prices and a form to append
 one — one immediate insert per submission (Entscheidung 2), no batched
 transaction like Wareneingang, since each position is independent.
+Looks the :id up against ladeSonderlisten so the heading names the
+list and a hand-typed URL for the standard list or a deleted
+Sonderliste gets a Hinweis instead of a silently empty page.
 
 Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01NsibxjqyXCaUr62DaxaDeA
@@ -2741,7 +2790,11 @@ EOF
 - Test: `src/pages/Kasse.dom.test.tsx` (extend)
 
 **Interfaces:**
-- Consumes: `AktivePreisliste.istStandard` (Task 4).
+- Consumes: `AktivePreisliste.istStandard` (Task 4), specifically the
+  `istStandard: false` fixture value that Task 4 Step 5 adds to
+  `Kasse.dom.test.tsx`'s `'Preisliste: Abendpreise'` fixtures — this task
+  must run after Task 4, not before; Step 1 below relies on that fixture
+  already carrying the field.
 - Produces: nothing new consumed elsewhere — this is the terminal task.
 
 - [ ] **Step 1: Fix three pre-existing assertions, then write the two new failing tests**
@@ -2892,6 +2945,13 @@ EOF
 
 - **Task 8** originally invented a standalone `it()` against a nonexistent `renderShell({rolle: 'verwalter'})` helper. The real `Shell.dom.test.tsx` has no per-point tests at all — it holds one shared `VERWALTUNGSPUNKTE` array (line 92) that two `toEqual` tests compare against by name ("alle sechs Verwaltungspunkte"). Task 8 now extends that array and renames both tests to "sieben" instead of adding an isolated assertion that would have compiled and passed while leaving the real regression tests silently unchanged.
 - **Task 4's rename cascades further than the fork's plan accounted for.** Removing `ladeStandardpreisliste` breaks `src/data/kasse.ts` (its only caller) and `src/data/kasse.test.ts` (which mocks it by name) immediately — not in Task 4, but as soon as Task 3's own `npm run typecheck` step runs, one commit earlier than the fork's plan touched either file. Task 3 now updates both in the same commit as the rename. Separately, `Kassendaten.preisliste` gaining a required `istStandard` field breaks four fixture literals in `Kasse.dom.test.tsx` that predate it; Task 4 now fixes all four, and Task 9 additionally fixes three pre-existing assertions that hardcoded the OLD `'Preisliste: {name}'` text (one now-wrong assertion for the standard-list case, two synchronization points waiting on text that only exists after Task 9's own Step 3) — including recognizing that the pre-existing "Fall 33" SK013 test, once its fixture carries `istStandard: false`, already *is* the Entscheidung-9 proof, making the fork's originally-invented fourth test redundant.
+
+**One more gap found during a third coordinator pass, verified against `supabase/tests/README.md` and the schema, and closed:**
+
+- **Task 7's `PreislisteDetail.tsx` never identified which Sonderliste it was showing**, and had no guard for a hand-typed `:id` naming the standard list or a deleted Sonderliste — `ladePreislistePositionen` would happily return the standard list's own article prices (`preisliste_position` rows exist for it too, written by `artikel_speichern`) under a page still labelled just "Sonderpreise", and the "Hinzufügen" form would let a verwalter fill it out only to hit a raw RLS rejection from `preisliste_position_anlegen`'s `not p.ist_standard` check. Task 7 now loads `ladeSonderlisten` (Task 3, already scoped to non-standard lists) in the same component, looks the route's `:id` up in it, shows the match's `bezeichnung` in the heading, and renders a "nicht gefunden" `Hinweis` instead of the positions/form block when no match exists — one lookup that both names the page and closes the dead-end, covered by a new test that asserts the Hinweis appears and the Artikel field does not.
+- Spec-only correction, no plan/code change needed: the design doc's Tests section read as if `220_preisaufloesung_sonderlisten.sql` could reuse the Sonderliste row `020_preislisten.sql` inserts. `supabase/tests/README.md` states every test file runs in its own `begin … rollback` — confirmed against `020_preislisten.sql` itself, which never persists that row past its own file. Task 1's actual pgTAP file already does the correct thing (it inserts its own fixture rows with fresh ids); only the spec sentence was imprecise, now corrected to say so.
+
+**Verified, no change needed:** Task 1's DST assertions (`220_preisaufloesung_sonderlisten.sql`) pass only literal `timestamptz` values to `private.aktive_preisliste`, and the function itself never calls `now()` — the resolution is a pure function of `p_zeitpunkt`, so the fixed 2026-10-25 date will not go stale. The two `preisliste_uebersteuerung` fixture rows in that file set `gilt_ab`/`gilt_bis` explicitly rather than relying on the column's `now()` default. Both new schema constraints named in the spec's Teil 1 (`preisliste_zeitfenster_oder_regel`, `preisliste_zeitfenster_beide_oder_keins`) are present in Task 1 Step 3's migration SQL. Tasks 5-7 have no `istStandard`/`Kassendaten` literals to go stale against Task 4's rename — that field belongs to `AktivePreisliste` (the Kasse-side read path), which Tasks 5-7's maintenance-side `Sonderliste` type never touches, as the Type Consistency paragraph below already notes.
 
 **Placeholder scan:** no "TBD"/"TODO" remain. Task 6's component is explicitly flagged as needing the `Lieferanten.tsx` race-condition comments ported in full during review, not omitted.
 
