@@ -66,7 +66,7 @@ const DATEN: Kassendaten = {
     ['a-cola', 100],
     ['a-altbier', 200],
   ]),
-  preisliste: { id: 'pl-standard', bezeichnung: 'Standardpreise' },
+  preisliste: { id: 'pl-standard', bezeichnung: 'Standardpreise', istStandard: true },
 }
 
 const OHNE_ANTWORT_SATZ =
@@ -1009,7 +1009,10 @@ describe('Kasse', () => {
 
     // Die Standardliste wechselt, waehrend die Seite offen steht.
     vi.mocked(ladeKasse).mockImplementation(() =>
-      Promise.resolve({ ...DATEN, preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise' } }),
+      Promise.resolve({
+        ...DATEN,
+        preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false },
+      }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
     // Ueber das Banner warten und nicht ueber ein blankes waitFor: Der Bon
@@ -1045,7 +1048,10 @@ describe('Kasse', () => {
     // eine ANDERE Liste mit: Nur so unterscheidet dieser Fall den Rueckfall von
     // einem Datenstand, der zufaellig dieselbe Kennung traegt.
     vi.mocked(ladeKasse).mockImplementation(() =>
-      Promise.resolve({ ...DATEN, preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise' } }),
+      Promise.resolve({
+        ...DATEN,
+        preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false },
+      }),
     )
     vi.mocked(ladeKasse).mockRejectedValueOnce(
       new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
@@ -1538,7 +1544,7 @@ describe('Kasse', () => {
       Promise.resolve({
         ...DATEN,
         preise: NEUE_PREISE,
-        preisliste: { id: 'pl-neu', bezeichnung: 'Neue Preise' },
+        preisliste: { id: 'pl-neu', bezeichnung: 'Neue Preise', istStandard: false },
       }),
     )
     await buche(1)

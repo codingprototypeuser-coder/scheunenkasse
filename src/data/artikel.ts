@@ -239,85 +239,34 @@ export async function ladePreishistorie(
   return (data ?? []).map((zeile) => zuPreisstand(zeile as unknown as PreisstandZeile))
 }
 
-/**
- * Wie PreisstandZeile, nur mit artikel_id — ladeVerkaufspreise geht ueber
- * alle Artikel und muss die Zeilen deshalb selbst zuordnen.
- */
-interface VerkaufspreisZeile extends PreisstandZeile {
+interface VerkaufspreisZeile {
   artikel_id: string
+  preis_cent: number
 }
 
 /**
- * Der aktuell gueltige Verkaufspreis JE ARTIKEL aus der Standardliste, in
- * EINER Anfrage — fuer die Artikelliste, die dreissig Zeilen auf einmal
- * zeigt.
+ * Der aktuell gueltige Verkaufspreis JE ARTIKEL — Etappe 10: ueber
+ * public.aktuelle_verkaufspreise(), die serverseitig in der gerade aktiven
+ * Liste sucht und auf die Standardliste zurueckfaellt (F-42, F-45).
  *
- * DIE AUTORITAET FUER "WELCHER PREIS GILT" IST private.preis_fuer
- * (20260903090000_preisaufloesung.sql). Sie ist es, die die Kasse beim
- * Kassieren benutzt (ueber public.kassieren), und sie ist vollstaendig: Sie
- * nimmt den letzten Stand VOR einem uebergebenen Zeitpunkt und faellt fuer
- * eine Sonderliste ohne eigenen Stand auf die Standardliste zurueck (F-42).
- * Sie liegt im privaten Schema und ist vom Client NICHT aufrufbar; diese
- * Funktion ist deshalb eine ZWEITE, kleinere Umsetzung derselben Frage — und
- * das ist nur unter einer Annahme richtig, die hier ausgeschrieben steht:
+ * VORHER (bis Etappe 9) fragte diese Funktion preisliste_position direkt ab,
+ * hart gefiltert auf preisliste.ist_standard = true (Ruling R16) — richtig,
+ * solange es nur eine Liste gab, aber waehrend einer aktiven Sonderliste
+ * haette das Kacheln mit dem falschen Preis gezeigt und jede Buchung waere
+ * mit SK012 gescheitert. Die RPC loest das serverseitig, EINMAL, statt einer
+ * zweiten Nachbildung der Aufloesungsregel im Client.
  *
- *   ES GIBT KEINE VORDATIERTEN STAENDE. artikel_speichern haengt jeden neuen
- *   Preisstand ohne eigenes gueltig_ab an, der Spaltenvorgabe now() folgend
- *   (20260904040000_rpc_stammdaten.sql:122-124), und es gibt in Etappe 4
- *   keinen anderen Schreibweg auf preisliste_position. Unter dieser Annahme
- *   — und nur unter ihr — ist "der juengste Stand" dasselbe wie "der jetzt
- *   gueltige".
- *
- * DIE ZWEITE GRENZE IST DIE ZEILENZAHL, und sie ist stiller als die erste:
- * Diese Abfrage laedt die GANZE Historie der Standardliste, nicht je Artikel
- * den juengsten Stand — die Auswahl "erster Treffer je Artikel" trifft erst
- * die Schleife unten. PostgREST kappt eine Antwort aber bei `max_rows`
- * (Vorgabe 1000; der bei Supabase gehostete Wert ist von hier aus nicht
- * lesbar). Ist die Historie laenger, faellt der abgeschnittene Rest weg — und
- * weil absteigend nach gueltig_ab sortiert wird, ist das genau der ALTE Rand:
- * Ein Artikel, dessen juengster Stand aelter ist als die 1000 juengsten Staende
- * ueberhaupt, fehlt dann in der Map und zeigt in der Liste "—", obwohl er
- * einen Preis hat. Nichts scheitert dabei; die Anzeige ist einfach falsch.
- * Bei dreissig Artikeln und einer Preisaenderung im Monat ist das Jahrzehnte
- * entfernt, aber es ist eine Grenze und keine Annahme ueber die Zukunft.
- *
- * Faellt eine der beiden Grenzen, faellt diese Funktion: Etappe 10 bringt
- * Sonderpreise und Uebersteuerungen (F-41, F-43, F-45), und spaetestens ein
- * vordatierter Stand liesse diese Liste einen Preis zeigen, der heute noch
- * nicht gilt. Dann ersetzt eine RPC ueber private.preis_fuer diese Funktion —
- * sie loest beides zugleich, weil sie je Artikel EINE Zeile liefert statt der
- * Historie. Ein zweiter Nachbau der Aufloesungsregel im Client waere der
- * falsche Weg.
- *
- * Warum kein Sammelaufruf von ladePreishistorie: Die laedt je Artikel — bei
- * dreissig Artikeln dreissig Anfragen. Der Filter auf die Standardliste und
- * die Begruendung fuer `preisliste!inner(...)` sind dieselben wie dort, siehe
- * deren Kopfkommentar; hier fehlt nur das `.eq('artikel_id', ...)`.
- *
- * Ein Artikel OHNE Stand fehlt in der Map. Das ist die richtige Aussage: Er
- * hat keinen Preis, und die Liste zeigt dafuer "—" ueber <Betrag>. Eine 0
- * waere ein Preis (das Freigetraenk fuer Helfer), wie bei ladeEinkaufspreise.
+ * Ein Artikel OHNE Stand fehlt in der Map — das ist die richtige Aussage
+ * (siehe F-10, gesperrte Kachel). Eine 0 ist ein Preis (das Freigetraenk).
  */
 export async function ladeVerkaufspreise(client: Kassenclient): Promise<Map<string, number>> {
-  const { data, error, status } = await client
-    .from('preisliste_position')
-    .select('artikel_id, preis_cent, gueltig_ab, preisliste!inner(ist_standard)')
-    .eq('preisliste.ist_standard', true)
-    .order('gueltig_ab', { ascending: false })
+  const { data, error, status } = await client.rpc('aktuelle_verkaufspreise')
 
   if (error !== null && error !== undefined) throw zuAppError(error, status)
 
   const ergebnis = new Map<string, number>()
-  const zeilen = (data ?? []) as unknown as VerkaufspreisZeile[]
-  for (const zeile of zeilen) {
-    // Der ERSTE Treffer je Artikel gewinnt — die Abfrage liefert absteigend
-    // nach gueltig_ab, also ist er der juengste. Ein blosses `set` in dieser
-    // Schleife behielte den ZULETZT gesehenen und damit den AELTESTEN Stand:
-    // die Liste zeigte dann den Preis von vorletztem Jahr, ohne dass irgendwo
-    // etwas scheitern wuerde.
-    if (!ergebnis.has(zeile.artikel_id)) {
-      ergebnis.set(zeile.artikel_id, zeile.preis_cent)
-    }
+  for (const zeile of (data ?? []) as unknown as VerkaufspreisZeile[]) {
+    ergebnis.set(zeile.artikel_id, zeile.preis_cent)
   }
   return ergebnis
 }

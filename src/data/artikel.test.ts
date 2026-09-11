@@ -373,32 +373,11 @@ describe('ladePreishistorie', () => {
 })
 
 describe('ladeVerkaufspreise', () => {
-  it('nimmt je Artikel den ERSTEN (juengsten) Stand und ueberschreibt ihn nicht mit dem aelteren', async () => {
+  it('ruft die RPC aktuelle_verkaufspreise auf, nicht mehr die Standardlisten-Abfrage', async () => {
     const { client, protokoll } = fakeClient({
-      // Zwei Staende DESSELBEN Artikels, in der Reihenfolge, in der die
-      // Datenbank sie liefert (absteigend nach gueltig_ab). Ohne diese zweite
-      // Zeile waere die Reduktion mutantenblind (M6): Eine Schleife, die
-      // stumpf `set` aufruft, behaelt den ZULETZT gesehenen — also den
-      // aeltesten — Stand und faellt bei nur einer Zeile je Artikel nicht auf.
       data: [
-        {
-          artikel_id: 'a1',
-          preis_cent: 350,
-          gueltig_ab: '2026-09-01T18:00:00+02:00',
-          preisliste: { ist_standard: true },
-        },
-        {
-          artikel_id: 'a1',
-          preis_cent: 300,
-          gueltig_ab: '2026-01-01T00:00:00+01:00',
-          preisliste: { ist_standard: true },
-        },
-        {
-          artikel_id: 'a2',
-          preis_cent: 120,
-          gueltig_ab: '2026-05-01T00:00:00+02:00',
-          preisliste: { ist_standard: true },
-        },
+        { artikel_id: 'a1', preis_cent: 350 },
+        { artikel_id: 'a2', preis_cent: 120 },
       ],
       error: null,
       status: 200,
@@ -406,34 +385,15 @@ describe('ladeVerkaufspreise', () => {
 
     const ergebnis = await ladeVerkaufspreise(client)
 
+    expect(protokoll.rpcName).toBe('aktuelle_verkaufspreise')
     expect(ergebnis.get('a1')).toBe(350)
     expect(ergebnis.get('a2')).toBe(120)
     expect(ergebnis.size).toBe(2)
-
-    expect(protokoll.tabelle).toBe('preisliste_position')
-    // Exakte Spaltenliste: artikel_id kommt hinzu, weil diese Funktion ueber
-    // ALLE Artikel geht und die Zeilen selbst zuordnen muss.
-    expect(protokoll.selectSpalten).toBe(
-      'artikel_id, preis_cent, gueltig_ab, preisliste!inner(ist_standard)',
-    )
-    // Nur der Filter auf die Standardliste — KEIN eq auf artikel_id, sonst
-    // waere es wieder eine Anfrage je Artikel (Ruling R22).
-    expect(protokoll.eqAufrufe).toEqual([['preisliste.ist_standard', true]])
-    // Absteigend: Die Reihenfolge ist hier keine Anzeigefrage, sondern die
-    // Voraussetzung dafuer, dass "der erste Stand je Artikel" der juengste ist.
-    expect(protokoll.orderAufrufe).toEqual([['gueltig_ab', { ascending: false }]])
   })
 
   it('laesst Artikel ohne Stand aus der Map, statt sie auf 0 zu setzen', async () => {
     const { client } = fakeClient({
-      data: [
-        {
-          artikel_id: 'a1',
-          preis_cent: 350,
-          gueltig_ab: '2026-09-01T18:00:00+02:00',
-          preisliste: { ist_standard: true },
-        },
-      ],
+      data: [{ artikel_id: 'a1', preis_cent: 350 }],
       error: null,
       status: 200,
     })
@@ -447,20 +407,10 @@ describe('ladeVerkaufspreise', () => {
   })
 
   it('nimmt einen Stand mit preis_cent 0 in die Map auf — eine 0 IST ein Preis', async () => {
-    // Der Fall, den der Kommentar in artikel.ts nennt und den bisher kein
-    // Test hielt: das Freigetraenk fuer Helfer. Wer die Zeile mit `if
-    // (zeile.preis_cent)` oder ueber ein `??` vorbeilaufen liesse, machte aus
-    // "kostet nichts" ein "hat keinen Preis" — die Liste zeigte "—" statt
-    // den Betrag null, und in Etappe 5 wiese die Kasse die Kachel ab.
+    // Das Freigetraenk fuer Helfer: `if (zeile.preis_cent)` oder ein `??`
+    // liesse die Zeile aus, und die Liste zeigte "—" statt des Betrags null.
     const { client } = fakeClient({
-      data: [
-        {
-          artikel_id: 'a1',
-          preis_cent: 0,
-          gueltig_ab: '2026-09-01T18:00:00+02:00',
-          preisliste: { ist_standard: true },
-        },
-      ],
+      data: [{ artikel_id: 'a1', preis_cent: 0 }],
       error: null,
       status: 200,
     })
@@ -469,40 +419,9 @@ describe('ladeVerkaufspreise', () => {
 
     expect(ergebnis.has('a1')).toBe(true)
     expect(ergebnis.get('a1')).toBe(0)
-    expect(ergebnis.size).toBe(1)
   })
 
-  it('behaelt auch bei preis_cent 0 den juengsten Stand, statt ihn fuer fehlend zu halten', async () => {
-    // Die Zuspitzung: Der juengste Stand ist 0, ein aelterer nicht. Eine
-    // Schleife mit `if (!ergebnis.get(...))` statt `if (!ergebnis.has(...))`
-    // saehe die 0 als "noch nichts eingetragen" und ueberschriebe sie mit dem
-    // ALTEN Preis — die Liste zeigte 3,50 fuer etwas, das heute nichts
-    // kostet.
-    const { client } = fakeClient({
-      data: [
-        {
-          artikel_id: 'a1',
-          preis_cent: 0,
-          gueltig_ab: '2026-09-01T18:00:00+02:00',
-          preisliste: { ist_standard: true },
-        },
-        {
-          artikel_id: 'a1',
-          preis_cent: 350,
-          gueltig_ab: '2026-01-01T00:00:00+01:00',
-          preisliste: { ist_standard: true },
-        },
-      ],
-      error: null,
-      status: 200,
-    })
-
-    const ergebnis = await ladeVerkaufspreise(client)
-
-    expect(ergebnis.get('a1')).toBe(0)
-  })
-
-  it('liefert eine leere Map ohne zu werfen, wenn kein Preisstand existiert', async () => {
+  it('liefert eine leere Map ohne zu werfen, wenn die RPC keine Zeilen liefert', async () => {
     const { client } = fakeClient({ data: [], error: null, status: 200 })
 
     const ergebnis = await ladeVerkaufspreise(client)
@@ -513,7 +432,7 @@ describe('ladeVerkaufspreise', () => {
   it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
     const { client } = fakeClient({
       data: null,
-      error: { message: 'permission denied for table preisliste_position', code: '42501' },
+      error: { message: 'permission denied for function aktuelle_verkaufspreise', code: '42501' },
       status: 403,
     })
 

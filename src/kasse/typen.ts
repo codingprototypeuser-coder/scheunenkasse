@@ -23,19 +23,10 @@ export interface Kassenartikel {
   angeboten: boolean
 }
 
-export interface Standardpreisliste {
-  id: string
-  bezeichnung: string
-}
-
 /**
  * Die gerade aktive Preisliste (F-15, Etappe 10) — Standardliste ODER eine
  * gerade wirksame Sonderliste, wie public.aktuelle_preisliste() sie
- * aufloest. VORGEZOGEN aus Task 4 (dessen Schritt „Standardpreisliste
- * umbenennen" diese Definition sonst erst liefert): src/data/preisliste.ts
- * braucht den Typ schon hier, additiv neben Standardpreisliste — Task 4
- * ersetzt dort NICHT mehr per Umbenennung, sondern entfernt
- * Standardpreisliste und haengt Kassendaten.preisliste um.
+ * aufloest.
  */
 export interface AktivePreisliste {
   id: string
@@ -45,9 +36,9 @@ export interface AktivePreisliste {
 
 export interface Kassendaten {
   artikel: Kassenartikel[]
-  /** Verkaufspreis je Artikelkennung aus der Standardliste; fehlt: kein Preis. */
+  /** Verkaufspreis je Artikelkennung in der GERADE AKTIVEN Liste; fehlt: kein Preis. */
   preise: Map<string, number>
-  preisliste: Standardpreisliste
+  preisliste: AktivePreisliste
 }
 
 /** Eine Bonposition mit den beim Antippen EINGEFRORENEN Angaben (F-11). */
