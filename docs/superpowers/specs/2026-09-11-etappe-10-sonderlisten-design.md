@@ -35,9 +35,10 @@ Sonderpreise je Artikel.
 
 ## Die Entscheidungen, die diesem Entwurf vorausgehen
 
-Alle sieben am 11.09.2026 vom Nutzer entschieden oder (letzte drei) aus
+Die ersten vier am 11.09.2026 vom Nutzer entschieden, die übrigen sechs aus
 bestehenden Mustern im Repository abgeleitet und hier zur Durchsicht
-festgehalten.
+festgehalten — die letzten drei (8 bis 10) erst in der Durchsicht dieses
+Entwurfs gefunden, nicht im ersten Durchgang.
 
 1. **F-15 gehört in diese Etappe**, nicht in eine spätere. Ohne den
    Kassen-Hinweis wäre eine aktive Sonderliste am Tresen unsichtbar — genau
@@ -81,7 +82,37 @@ festgehalten.
    (`preisliste_standard_bleibt_aktiv` und `preisliste_standard_gilt_immer`
    sichern nur `update`-Fälle). Ohne Ausschluss könnte jede Verwalterin die
    Standardliste löschen und jeder Verkauf schlüge mit SK020 fehl. Die
-   `delete`-Policy bekommt deshalb zusätzlich `and not ist_standard`.
+   `delete`-Policy bekommt deshalb zusätzlich `and not ist_standard`. Für
+   jede andere Sonderliste ist `delete` dagegen gefahrlos wie bei
+   `lieferant`/`kategorie`: `bon.preisliste_id` steht `on delete restrict`
+   (`20260903030000_bon.sql:234`, wie `preisliste_position`/
+   `preisliste_uebersteuerung`) — eine bereits verwendete Sonderliste lässt
+   sich also ohnehin nicht löschen, der Fehler kommt als `23503`.
+8. **Die Kassen-Kachelpreise brauchen einen neuen serverseitigen
+   Auflösungsweg, nicht nur die Anzeige.** `ladeVerkaufspreise()`
+   (`src/data/artikel.ts:301-305`) ist heute mit Absicht hart auf
+   `preisliste.ist_standard = true` gefiltert (Ruling R16, Kommentar ab
+   Zeile 190 nennt Etappe 10 ausdrücklich als den Zeitpunkt, an dem das
+   nicht mehr reicht). Ohne Änderung zeigte jede Kachel während einer
+   aktiven Sonderliste weiter den Standardpreis, die Bonsumme stimmte nicht
+   mit dem, was `kassieren` serverseitig ermittelt, überein, und **jede**
+   Buchung schlüge mit SK012 fehl — kein Rand-, sondern der Regelfall einer
+   aktiven Sonderliste. Der bestehende Rückweg dafür (unten) ist nicht das
+   Problem; die Quelle der Kachelpreise ist es.
+9. **Der Rückweg bei einer veralteten Behauptung (F-11, SK012/SK013) wird
+   nicht neu gebaut — er existiert bereits.** `Kasse.tsx:409-467` fängt
+   SK012/SK013/SK021 ab, setzt die Marke `neubepreisen`, ruft `neuLaden()`
+   und verlangt eine erneute Bestätigung — vollständig seit Etappe 5 gebaut
+   und getestet (`Kasse.dom.test.tsx`, Fall 32 und 33 u. a.). Er wurde nur
+   nie mit einer echten Sonderliste ausgelöst, weil es bisher keine geben
+   konnte. Etappe 10 fügt **einen** Testfall hinzu, der ihn mit einem
+   Sonderlisten-Wechsel statt einer blossen Preisänderung auslöst — neuer
+   Code ist dafür nicht nötig, sobald Entscheidung 8 steht.
+10. **Die Hauptnavigation bekommt einen zehnten Punkt.** Der Kommentar zu
+    `VERWALTUNGSPUNKTE` in `src/components/Shell.tsx:65-67` hat den Sprung
+    von acht auf neun (mit „Einkauf") bereits bewusst hingenommen: „schiebt
+    am Handy weiter seitlich — bekannt und hingenommen". „Preislisten" folgt
+    demselben, bereits akzeptierten Muster; keine neue Abwägung nötig.
 
 ## Teil 1 — Die Migration
 
@@ -99,10 +130,17 @@ Bedingung an `public.preisliste`:
 constraint preisliste_zeitfenster_oder_regel
   check (gueltig_von is null and gueltig_bis is null
          or wiederholungsregel is null)
+
+constraint preisliste_zeitfenster_beide_oder_keins
+  check ((gueltig_von is null) = (gueltig_bis is null))
 ```
 
-(Formuliert als „bei gesetztem Zeitfenster keine Regel", symmetrisch zum
-bestehenden `preisliste_standard_gilt_immer`.)
+(Erste Bedingung formuliert als „bei gesetztem Zeitfenster keine Regel",
+symmetrisch zum bestehenden `preisliste_standard_gilt_immer`. Zweite
+Bedingung neu erkannt: Ohne sie liesse sich ein halbes Zeitfenster anlegen
+— `gueltig_von` gesetzt, `gueltig_bis` `null` —, das Stufe 2 der Auflösung
+nie träfe. Eine Sonderliste, die niemals greift, fiele niemandem auf, weil
+sie ja existiert.)
 
 ### `private.aktive_preisliste(p_zeitpunkt)` — die drei fehlenden Stufen
 
@@ -125,7 +163,12 @@ Rückfall auf die Standardliste, in dieser Reihenfolge:
    `p_zeitpunkt` liegt in `[tag + start, tag + start + dauer_minuten)`. Der
    Blick auf genau einen Vortag genügt, weil `dauer_minuten <= 1440` das an
    der Formprüfung bereits erzwingt. Rangfolge bei mehreren Treffern wie
-   Entscheidung 4.
+   Entscheidung 4. **Für den Bauplan vorzumerken, nicht hier zu entscheiden:**
+   `tag + start + dauer_minuten` in lokaler Zeit ist an einem
+   DST-Umstellungstag keine reine Minutenaddition. Der Plan muss festlegen,
+   ob mit `timestamp` (naiv, dann einmalig nach `Europe/Berlin` konvertiert)
+   oder mit `timestamptz`-Arithmetik gerechnet wird, und einen pgTAP-Fall
+   für eine Regel ergänzen, deren Fenster über eine Umstellungsnacht läuft.
 4. **Standardliste** — unverändert.
 
 `stable`, `set search_path = ''`, weiterhin `revoke all … from public, anon,
@@ -150,6 +193,41 @@ gesperrtes Profil trotzdem die aktive Liste läse). Ruft
 `public.preisliste`. `revoke all … from public, anon`, `grant execute … to
 authenticated` — dieselbe Sichtbarkeit wie `preisliste_lesen` (auch die
 Rolle `benutzer`, die Kasse bedient alle Rollen).
+
+### `public.aktuelle_verkaufspreise()` — neu, ersetzt den hart gefilterten Zugriff der Kasse
+
+Grund: Entscheidung 8. `ladeVerkaufspreise()` darf nicht mehr `eq('preisliste
+.ist_standard', true)` fest verdrahten — sie muss den Preis je Artikel **in
+der gerade aktiven Liste, mit Rückfall auf die Standardliste** liefern (F-42,
+F-45), genau die Logik von `private.preis_fuer`, aber mengenweise über alle
+Artikel und **ohne** deren Wurfverhalten: `preis_fuer` wirft SK021 bei einem
+fehlenden Preis, weil eine Buchung ohne Preis falsch wäre — die Kasse dagegen
+zeigt einen Artikel ohne Preis nur gesperrt an (F-10), sie darf deswegen
+nicht insgesamt scheitern.
+
+```
+public.aktuelle_verkaufspreise() returns table (artikel_id uuid, preis_cent integer)
+```
+
+`language plpgsql`, `stable`, `security definer`, `set search_path = ''`,
+eigener Guard (SK001, wie `aktuelle_preisliste()`). Ermittelt
+`private.aktive_preisliste(now())`, dann je Artikel den jüngsten
+`preisliste_position`-Stand **zu dieser Liste**, und wo keiner existiert, den
+jüngsten Stand **der Standardliste** (`full outer join` zweier
+„jüngste Position je Artikel, `gueltig_ab <= now()`"-Unterabfragen,
+`coalesce` bevorzugt die aktive Liste — dieselbe Rückfallrichtung wie
+`preis_fuer`, nur satzweise statt für einen einzelnen Artikel). Ist die
+aktive Liste bereits die Standardliste (Normalfall ohne Sonderliste), liefert
+das dieselben Zeilen wie heute. `revoke all … from public, anon`, `grant
+execute … to authenticated`.
+
+`src/data/artikel.ts:ladeVerkaufspreise` ruft künftig `rpc('aktuelle_verkaufspreise')`
+statt der direkten `preisliste_position`-Abfrage; die Karte
+(`Map<artikelId, preisCent>`) entsteht unverändert aus den Zeilen.
+`ladePreishistorie` **bleibt unverändert** — ihr Vertrag ist ausdrücklich
+„Geschichte in der Standardliste" für die Artikelpflege (Kommentar ab Zeile
+186), nicht „aktueller Verkaufspreis für die Kasse"; beide Funktionen lesen
+dieselbe Tabelle mit unterschiedlichem Zweck.
 
 ### Schreibpolicies
 
@@ -209,7 +287,10 @@ create policy preisliste_position_anlegen on public.preisliste_position
 **`preisliste_uebersteuerung`** — ebenfalls nur `insert` (F-43: „hat ein
 ausdrückliches Ende", eine bestehende Anordnung wird nie geändert, nur durch
 eine neue gestochen). `nutzer_id` kommt vom Client, aber `with check`
-erzwingt das eigene Profil — kein neuer Trigger nötig:
+erzwingt das eigene Profil — kein neuer Trigger nötig, und kein neuer Grant:
+`private.aktuelles_profil_id()` trägt `grant execute … to authenticated`
+bereits seit `20260903030000_bon.sql:90`, eine RLS-Policy (die als
+`authenticated` und nicht als Eigentümer läuft) kann sie also direkt rufen:
 
 ```
 grant insert (preisliste_id, nutzer_id, gilt_ab, gilt_bis)
@@ -229,7 +310,13 @@ create policy preisliste_uebersteuerung_anlegen on public.preisliste_uebersteuer
 Nur **SK001** (wiederverwendet, in `aktuelle_preisliste()`). Keine neuen
 SK-Nummern — Entscheidung 6.
 
-## Teil 2 — Die Datenschicht (`src/data/preisliste.ts`)
+## Teil 2 — Die Datenschicht
+
+`src/data/artikel.ts:ladeVerkaufspreise` wechselt auf
+`rpc('aktuelle_verkaufspreise')` (Entscheidung 8, Details in Teil 1) — das ist
+die einzige Änderung ausserhalb von `preisliste.ts` in dieser Etappe.
+
+### `src/data/preisliste.ts`
 
 - `ladeStandardpreisliste` → `ladeAktivePreisliste`, ruft `rpc('aktuelle_preisliste')`
   statt `eq('ist_standard', true)`. Rückgabetyp `AktivePreisliste { id,
@@ -295,9 +382,17 @@ Standardliste bleibt die Zeile weg wie bisher — dieselbe
 Platzersparnis-Begründung, jetzt tatsächlich zutreffend.
 
 **Aktualität:** Der Hinweis stimmt zum Zeitpunkt des letzten Ladens der
-Kassenseite, wie der Rest der Kassendaten — kein Hintergrund-Polling. Der
-**Preis** selbst ist davon nicht betroffen (serverseitig immer korrekt,
-F-45); nur die Anzeige kann bis zum nächsten Laden nachhinken.
+Kassenseite, wie der Rest der Kassendaten — kein Hintergrund-Polling. Das
+ist keine folgenlose Ungenauigkeit: Kippt die aktive Liste, während die
+Kassenseite schon offen ist, trägt der offene Bon (F-11) noch die alte
+`preislisteId` als Behauptung, `kassieren` lehnt mit SK013 ab, und die
+**bereits bestehende** Neubepreisungs-Marke (`Kasse.tsx:440-467`, seit
+Etappe 5 gebaut und getestet, Entscheidung 9) übernimmt — neu laden, Preise
+und Liste auffrischen (jetzt über `aktuelle_verkaufspreise()` und
+`aktuelle_preisliste()`, Entscheidung 8), erneut bestätigen. Der **Preis**
+selbst ist dabei nie falsch (serverseitig immer korrekt, F-45); was
+nachhinkt, ist ausschliesslich die Anzeige bis zur nächsten Ablehnung oder
+zum nächsten manuellen Laden.
 
 ## Tests
 
@@ -316,20 +411,31 @@ F-45); nur die Anzeige kann bis zum nächsten Laden nachhinken.
 - **pgTAP** `supabase/tests/222_aktuelle_preisliste.sql`: SK001 ohne Profil,
   liefert die aktive Liste korrekt für alle vier Stufen.
 - **Vitest**: `src/data/preisliste.test.ts` erweitert (neue Funktionen,
-  Fehlerübersetzung 23505/23514/23503), `Preislisten.dom.test.tsx`,
+  Fehlerübersetzung 23505/23514/23503), `src/data/artikel.test.ts` für den
+  Wechsel auf `aktuelle_verkaufspreise()`, `Preislisten.dom.test.tsx`,
   `PreislisteDetail.dom.test.tsx` neu, `Kasse.dom.test.tsx` um den bedingten
-  Hinweis (aktiv/inaktiv, Standardliste/Sonderliste).
+  Hinweis (aktiv/inaktiv, Standardliste/Sonderliste) **und** einen Fall, der
+  die bestehende Neubepreisungs-Marke mit einem Sonderlisten-Wechsel statt
+  einer blossen Preisänderung auslöst (Entscheidung 9 — schliesst die
+  Lücke, dass der Weg bisher nie mit einer echten Sonderliste geprüft
+  wurde).
 
 ## Was die Spezifikation nachzieht
 
 1. **Neuer Absatz in Abschnitt 4.5** (nach F-45): die Rangfolge bei
    überschneidenden Sonderlisten derselben Stufe (Entscheidung 4) — bisher
    nirgends festgehalten, keine Lesart der bestehenden Sätze.
-2. **F-15** bekommt ihren Wortlaut aus Fassung 1.4 zurück, jetzt tatsächlich
-   umgesetzt: farblicher Hinweis bei aktiver Sonderliste, auf allen Breiten.
-3. **Abschnitt 7.1/7.2**: keine neuen Fehlercodes (Entscheidung 6) — ein
+2. **Abschnitt 7.1/7.2**: keine neuen Fehlercodes (Entscheidung 6) — ein
    Satz, der das ausdrücklich festhält, schont die nächste Lesende vor der
    Suche nach nicht vorhandenen SK1xx.
+
+F-15 selbst bekommt **keine** Textänderung: Ihr Wortlaut aus Fassung 1.4
+(Zeile 77) beschreibt exakt das Verhalten, das dieser Entwurf umsetzt —
+farblicher Hinweis bei aktiver Sonderliste, und für den offenen Bon gilt
+ausdrücklich F-11, dessen Reihenfolge (Preise vom Antippen zeigen, zum
+Verkaufszeitpunkt buchen, bei Abweichung bestätigen lassen) bereits seit
+Etappe 5 gebaut ist (Entscheidung 9). Etappe 10 erfüllt den Satz, sie
+ändert ihn nicht.
 
 ## Was nicht gebaut wird
 
