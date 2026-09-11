@@ -2086,7 +2086,7 @@ npx vitest run src/data/wareneingang.test.ts
 npm run typecheck; echo "rc=$?"
 ```
 
-Erwartet: 14 Tests grün, rc=0. `npm run types` schreibt
+Erwartet: 16 Tests grün, rc=0. `npm run types` schreibt
 `src/lib/database.types.ts` neu — die Datei muss danach
 `wareneingang_buchen` und `v_bestellvorschlag` kennen; steht dort nichts, ist
 die Migration nicht eingespielt.
@@ -2869,8 +2869,8 @@ npm run db:abbild > /tmp/abbild-dev.txt && wc -l < /tmp/abbild-dev.txt
 npm run db:abgleich -- /tmp/abbild-dev.txt | tail -3
 ```
 
-Erwartet: rc=0, lint 0, `test:tools` 29/0, Vitest **1093 in 59** (1044 plus
-12 + 14 + 7 + 8 + 8 aus den Aufgaben 3 bis 7, vier neue Dateien), pgTAP **1113**
+Erwartet: rc=0, lint 0, `test:tools` 29/0, Vitest **1095 in 59** (1044 plus
+12 + 16 + 7 + 8 + 8 aus den Aufgaben 3 bis 7, vier neue Dateien), pgTAP **1113**
 (1052 plus 46 aus `210` und 15 aus `211`), „Keine Abweichung". Alle Zahlen sind
 am Plan nachgezählt; wer beim Bauen eine Zusicherung ergänzt, zieht sie hier
 nach, statt sie zu verschweigen. **Rollen vorher zurücknehmen** — Anna muss
