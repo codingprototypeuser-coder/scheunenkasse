@@ -85,7 +85,7 @@ importieren `components/` und `lib/`, nie `pages/`, `data/` oder `auth/`, und
 geht diesen Weg **nicht** — die Erlaubnis beruht darauf, dass der Übersetzer
 den Typimport restlos entfernt.
 
-`src/preisliste/` haelt es genauso: Es importiert `components/` und `lib/`,
+`src/preisliste/` hält es genauso: Es importiert `components/` und `lib/`,
 nie `pages/`, `data/` oder `auth/`, und `src/data/preisliste.ts` bezieht
 seine Typen (`Wiederholungsregel`) per `import type` daraus.
 
