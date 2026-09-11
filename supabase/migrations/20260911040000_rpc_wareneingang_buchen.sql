@@ -93,7 +93,7 @@ begin
       using errcode = 'SK042';
   end if;
   if jsonb_array_length(p_positionen) > 100 then
-    raise exception 'Der Beleg hat zu viele Positionen. Bitte auf hundert Positionen aufteilen.'
+    raise exception 'Der Beleg hat zu viele Positionen. Bitte ihn auf mehrere Lieferscheine mit höchstens hundert Positionen aufteilen.'
       using errcode = 'SK042';
   end if;
 
