@@ -2354,6 +2354,12 @@ je einen schweren Befund der Durchsicht fangen, stehen zuerst:
 ```tsx
 // fireEvent und NICHT userEvent, wie in Einkauf.dom.test.tsx und im ganzen
 // Haus: @testing-library/user-event ist nicht installiert.
+//
+// Aus demselben Grund stehen hier keine DOM-Matcher: @testing-library/jest-dom
+// ist ebenfalls nicht installiert, src/test/setupDom.ts laedt nichts
+// dergleichen, und keine Testdatei des Hauses benutzt seine Matcher. Geprueft
+// wird mit toBeDefined(), .getAttribute() und .textContent — Vorbild
+// src/pages/Bestand.dom.test.tsx:177-178, :242 und :271.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -2460,8 +2466,13 @@ describe('EinkaufNeu', () => {
     // getByRole('status') faende zwei Elemente und wuerfe. Das Haus hat den
     // Fall schon gemessen: Zaehlung.dom.test.tsx:35-41 und :749-762.
     const satz = await screen.findByText(/war bereits gebucht/i)
-    expect(satz).toHaveTextContent('3')
-    expect(satz).toHaveTextContent('56,00 €')
+    expect(satz.textContent).toContain('3')
+    // Der Betrag wird mit \s verglichen, weil Intl vor das Eurozeichen ein
+    // geschuetztes Leerzeichen (U+00A0) setzt (money.ts) und .textContent den
+    // Leerraum NICHT normalisiert. Ein Vergleich mit gewoehnlichem Leerzeichen
+    // schluege fehl. Hausform: src/kasse/Bezahlen.dom.test.tsx:143 und der
+    // Kopfkommentar von src/abschluss/Abschlussdetail.dom.test.tsx:42-43.
+    expect(satz.textContent).toMatch(/56,00\s€/)
   })
 
   it('bietet keinen inaktiven Lieferanten und keinen inaktiven Artikel an', async () => {
@@ -2473,8 +2484,15 @@ describe('EinkaufNeu', () => {
   it('nennt den Sperrgrund, statt den Knopf stumm zu sperren', async () => {
     await baue()
     const knopf = screen.getByRole('button', { name: /buchen/i })
-    expect(knopf).toHaveAttribute('aria-disabled', 'true')
-    expect(knopf).toHaveAccessibleDescription(/Artikel/i)
+    expect(knopf.getAttribute('aria-disabled')).toBe('true')
+    // toHaveAccessibleDescription stammt ebenfalls aus jest-dom. Der Verweis
+    // wird deshalb von Hand aufgeloest, genau wie in
+    // src/kasse/Bezahlen.dom.test.tsx:139-143. Die eigene Zusicherung auf die
+    // Kennung steht davor, damit ein fehlendes aria-describedby als solches
+    // scheitert und nicht als "undefined passt nicht".
+    const grundId = knopf.getAttribute('aria-describedby')
+    expect(grundId).not.toBeNull()
+    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Artikel/i)
     fireEvent.click(knopf)
     expect(bucheWareneingang).not.toHaveBeenCalled()
   })
@@ -2490,7 +2508,7 @@ describe('EinkaufNeu', () => {
     const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
     fireEvent.change(preis, { target: { value: '10,00' } })
     fireEvent.blur(preis)
-    expect(screen.getAllByLabelText(/artikel/i)[1]!).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getAllByLabelText(/artikel/i)[1]!.getAttribute('aria-invalid')).toBe('true')
   })
 
   it('uebergibt Cent als Ganzzahl, nicht Euro', async () => {
@@ -2507,8 +2525,8 @@ describe('EinkaufNeu', () => {
   it('zeigt einen Leerzustand statt eines leeren Auswahlfeldes', async () => {
     vi.mocked(ladeArtikel).mockResolvedValue([])
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
-    expect(await screen.findByText(/kein aktiver Artikel angelegt/i)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Artikel/i })).toBeInTheDocument()
+    expect(await screen.findByText(/kein aktiver Artikel angelegt/i)).toBeDefined()
+    expect(screen.getByRole('link', { name: /Artikel/i })).toBeDefined()
   })
 })
 ```
@@ -2603,13 +2621,24 @@ Dazu:
   JSX.
 - **Die Meldung rendert ihren Betrag selbst.** Der Meldungsabsatz ist
   `<p role="status">{meldung} <Betrag cent={gebuchteSumme} /></p>` — der Betrag
-  steht damit im **selben Element** wie der Satz, und `formatCent` liefert das
-  geschützte Leerzeichen, das Testing Library beim Vergleich normalisiert;
-  `toHaveTextContent('56,00 €')` trifft also. Den Betrag daneben zu setzen
-  wäre nicht dasselbe, und ihn in die Zeichenkette zu schreiben, verbietet
-  CLAUDE.md.
+  steht damit im **selben Element** wie der Satz und kommt in dessen
+  `textContent` mit. `formatCent` setzt vor das Eurozeichen ein geschütztes
+  Leerzeichen, und `.textContent` normalisiert den Leerraum **nicht**; der Test
+  vergleicht deshalb mit `toMatch(/56,00\s€/)` und nicht mit einer
+  Zeichenkette. Den Betrag daneben zu setzen wäre nicht dasselbe, und ihn in
+  die Zeichenkette zu schreiben, verbietet CLAUDE.md.
 - Beim Verlassen mit ungebuchten Positionen greift die Navigationssperre der
   Shell über `navigationssperreKontext`.
+- **Diese Aufgabe fasst `src/pages/verwaltung/Einkauf.tsx` nicht an, und es
+  bleibt bei genau einem Verweis „Wareneingang erfassen".** Er steht dort im
+  Leerzustand (`Einkauf.tsx:285-290`). Der fertige Test der Aufgabe 5 greift
+  ihn bei `src/pages/verwaltung/Einkauf.dom.test.tsx:98` mit
+  `getByRole('link', { name: /erfassen/i })` **ohne** `within` — ein zweiter,
+  dauerhafter Verweis auf derselben Seite machte diesen Zugriff mehrdeutig und
+  liesse den fertigen Test umfallen. Wer später doch einen dauerhaften Verweis
+  will, grenzt in derselben Etappe `Einkauf.dom.test.tsx:98` auf den
+  Leerzustand ein (`within(...)`); ohne diesen Nachzug wird der Verweis nicht
+  gelegt.
 
 - [ ] **Schritt 4: Die zweite Route eintragen**
 
@@ -2667,12 +2696,15 @@ Block nicht anhängbar:
    `vi.mocked(ladeBestellvorschlag).mockResolvedValue([])`. Ohne sie liefert
    die Attrappe `undefined` statt eines Promise.
 3. Sonst nichts. Die Datei bringt alles mit, was der Block braucht:
-   `fireEvent`, `waitFor` und `within` stehen im Import (`:2`), `KAFFEE` bei
-   `:42` und `baueMitBestand(zeilen, rolle)` bei `:142`.
+   `fireEvent`, `waitFor` und `within` stehen im Import (`:2`), `AppError` bei
+   `:10`, `KAFFEE` bei `:42` und `baueMitBestand(zeilen, rolle)` bei `:142`.
 
 Der Block benutzt ausschliesslich diese Bauteile — **keinen Aufbauhelfer, den
 die Datei nicht kennt**, **kein `userEvent`** (die Datei kennt nur `fireEvent`,
-fünfzehnmal) und **keinen `cleanup`-Import** (der Rollenvergleich steht deshalb
+fünfzehnmal), **keine Matcher aus `@testing-library/jest-dom`** (nicht
+installiert — geprüft wird mit `toBeDefined()`, `.getAttribute()` und
+`.textContent`, wie die Datei es bei `:177-178`, `:242` und `:271` schon tut)
+und **keinen `cleanup`-Import** (der Rollenvergleich steht deshalb
 in **zwei** `it`-Blöcken; jeder bekommt über `setupDom.ts` ohnehin einen
 frischen Baum, und ein `cleanup` mitten im Testkörper ist im ganzen Haus ohne
 Vorbild). Gebaut wird immer **mit** einer Bestandszeile: die Knopfgruppe hängt
@@ -2683,7 +2715,7 @@ erscheint bei leerer Liste gar nicht erst (`Bestand.tsx:70-71`).
 describe('Bestellvorschlag (F-24)', () => {
   it('zeigt den vierten Filter dem Verwalter', async () => {
     await baueMitBestand([KAFFEE], 'verwalter')
-    expect(screen.getByRole('button', { name: /bestellvorschlag/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /bestellvorschlag/i })).toBeDefined()
   })
 
   it('zeigt ihn der Tresenkraft NICHT', async () => {
@@ -2706,7 +2738,7 @@ describe('Bestellvorschlag (F-24)', () => {
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
-    expect(await screen.findByText('4')).toBeInTheDocument()
+    expect(await screen.findByText('4')).toBeDefined()
   })
 
   it('nennt fehlende Stammdaten beim Namen statt eine Zahl zu erfinden', async () => {
@@ -2717,7 +2749,7 @@ describe('Bestellvorschlag (F-24)', () => {
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
-    expect(await screen.findByText(/Zielbestand fehlt/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Zielbestand fehlt/i)).toBeDefined()
   })
 
   // Der Fall, der den Leersatz an laedtNach bindet: useAsync laesst die Phase
@@ -2735,11 +2767,19 @@ describe('Bestellvorschlag (F-24)', () => {
   })
 
   it('zeigt einen Ladefehler als Fehler und NICHT als "nichts nachzubestellen"', async () => {
+    // Ein AppError und KEIN nacktes Error: useAsync.ts:292 schickt jeden
+    // Fehlschlag durch zuAppError, und das klassifiziert ein blankes Error als
+    // 'dauerhaft' und ERSETZT die Meldung durch "Der Vorgang wurde vom Server
+    // abgelehnt." — der eigene Satz kaeme nie an. Seit Ruling R25 reicht
+    // zuAppError einen fertigen AppError unveraendert durch. Hausform:
+    // src/pages/Bestand.dom.test.tsx:492-497, `AppError` steht dort bei :10
+    // schon im Import.
     vi.mocked(ladeBestellvorschlag).mockRejectedValue(
-      new Error('Bitte die Netzverbindung prüfen.'))
+      new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }))
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Bitte die Netzverbindung prüfen.')
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Bitte die Netzverbindung prüfen.')
     expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
   })
 
@@ -2749,7 +2789,7 @@ describe('Bestellvorschlag (F-24)', () => {
     fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
     await screen.findByRole('alert')
     fireEvent.click(screen.getByRole('button', { name: /^alle$/i }))
-    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toBeDefined()
   })
 })
 ```
