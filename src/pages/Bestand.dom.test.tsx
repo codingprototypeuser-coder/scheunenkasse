@@ -697,6 +697,10 @@ describe('Bestellvorschlag (F-24)', () => {
     // wenn der Wartezustand ersatzlos verschwaende — eine leere Flaeche ist
     // nach CLAUDE.md derselbe Fehler wie ein falscher Satz.
     expect(await screen.findByText(/Der Bestellvorschlag wird geladen/)).toBeDefined()
+    // Und NUR dieser Satz: Die beiden Wartelagen schliessen einander aus.
+    // Stuenden sie gleichzeitig da, laese jemand "wird geladen" und "wird neu
+    // geladen" untereinander — zwei Saetze, die sich widersprechen.
+    expect(screen.queryByText('Der Bestellvorschlag wird neu geladen …')).toBeNull()
   })
 
   it('zeigt einen Ladefehler als Fehler und NICHT als "nichts nachzubestellen"', async () => {
@@ -755,6 +759,40 @@ describe('Bestellvorschlag (F-24)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
 
     await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledTimes(2))
+  })
+
+  it('sagt das Auffrischen der STEHENDEN Vorschlagstabelle hoeflich an', async () => {
+    // Der Fall, um den es bei der Trennung der zwei Wartelagen ueberhaupt
+    // ging. Ohne ihn faellt `vorschlagZeilen.length > 0` bei der naechsten
+    // Umarbeitung weg, und "Neu laden" sagt unter dem vierten Filter wieder
+    // nur die BESTANDStabelle an — die der Verwalter gerade nicht ansieht.
+    vi.mocked(ladeBestellvorschlag).mockResolvedValue([{
+      artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 13,
+      mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
+      stammdatenGepflegt: true, bestellmengeGebinde: 4,
+    }])
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    await screen.findByText('Pils 0,5 l')
+
+    // Der ZWEITE Abruf haengt — nur so bleibt der Zwischenzustand messbar.
+    vi.mocked(ladeBestellvorschlag).mockReturnValue(new Promise(() => {}) as never)
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+
+    const satz = await screen.findByText('Der Bestellvorschlag wird neu geladen …')
+    // UEBER DEN TEXT GEGRIFFEN UND DIE ROLLE ERST DANACH GEPRUEFT: Der
+    // Nachladesatz des Bestands traegt dieselbe Rolle und kann gleichzeitig
+    // dastehen; `getByRole('status')` faende zwei und wuerfe. Hausform:
+    // Zaehlung.dom.test.tsx:35-41.
+    //
+    // Die Rolle IST die Zusicherung: <Warten> zeigt denselben Wortlaut ohne
+    // Live-Region, und dann bleibt die Auffrischung unangesagt.
+    expect(satz.closest('[role="status"]')).not.toBeNull()
+
+    // Und die Tabelle steht weiter da, als beschaeftigt gemeldet (Ruling
+    // R61/R85) — genau der Unterschied zum Erstabruf, bei dem nichts steht.
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByText('Pils 0,5 l')).toBeDefined()
   })
 
   it('laesst den Bestand stehen, wenn nur die Sicht scheitert', async () => {
