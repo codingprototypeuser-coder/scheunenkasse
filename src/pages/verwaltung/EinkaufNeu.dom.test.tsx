@@ -9,6 +9,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
+import type { Navigationssperre } from '../../components/navigationssperreKontext'
 import type { Kassenclient } from '../../lib/supabase'
 import { EinkaufNeu } from './EinkaufNeu'
 
@@ -47,6 +49,30 @@ async function baue() {
   const ergebnis = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
   await screen.findByLabelText(/lieferant/i)
   return ergebnis
+}
+
+/**
+ * Derselbe Aufbau MIT Navigationssperre. Die uebrigen Faelle bauen sie
+ * bewusst nicht: Die Seite liest den Kontext und nicht den werfenden Hook
+ * (EinkaufNeu.tsx, `useContext(NavigationssperreKontext)`), laeuft also auch
+ * ohne Provider — und ein Rahmen, den ein Fall nicht braucht, waere eine
+ * Behauptung ueber seine Abhaengigkeiten (Ruling R26).
+ *
+ * EIN Objekt fuer die ganze Lebensdauer der Seite und NICHT `value={{ … }}`
+ * im JSX: Der Sperrsatz-Effekt haengt an `setzeSperrsatz`, und ein frisches
+ * Objekt je Rendern liesse ihn bei jedem Durchlauf neu laufen — die Folge der
+ * Aufrufe waere dann Rauschen statt Nachweis. Hausform:
+ * src/pages/Kasse.dom.test.tsx:174-181.
+ */
+async function baueMitSperre() {
+  const sperre: Navigationssperre = { sperrsatz: null, setzeSperrsatz: vi.fn() }
+  const ergebnis = render(
+    <NavigationssperreKontext.Provider value={sperre}>
+      <MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>
+    </NavigationssperreKontext.Provider>,
+  )
+  await screen.findByLabelText(/lieferant/i)
+  return { ...ergebnis, sperre }
 }
 
 function fuelleEineZeile() {
@@ -155,6 +181,58 @@ describe('EinkaufNeu', () => {
     fireEvent.change(preis, { target: { value: '10,00' } })
     fireEvent.blur(preis)
     expect(screen.getAllByLabelText(/artikel/i)[1]!.getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('markiert auch die Zeile, der NUR der Preis fehlt', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+
+    // Das LEERE Preisfeld ausdruecklich verlassen, und genau darin steckt der
+    // Fall: leseGeldfeld('') ist { ok: true, cent: null }, verlassen() ruft
+    // also onFehler(null) — Geldfelds EIGENER Fehlerzustand bleibt leer, und
+    // ohne das Prop `ungueltig` truege das Feld aria-invalid="false", waehrend
+    // der Sperrgrund am Knopf vom Preis spricht. Bei vierzig Positionen waere
+    // die schuldige Zeile dann nur durch Abhoeren aller vierzig Preisfelder zu
+    // finden.
+    const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+    fireEvent.blur(preis)
+
+    expect(preis.getAttribute('aria-invalid')).toBe('true')
+    // Der Verweis von Hand aufgeloest, wie am Knopf weiter oben:
+    // toHaveAccessibleDescription stammt aus jest-dom und gibt es hier nicht.
+    const grundId = preis.getAttribute('aria-describedby')
+    expect(grundId).not.toBeNull()
+    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Preis je Gebinde/)
+  })
+
+  it('sperrt die Navigation, solange ein ungebuchter Lieferschein steht', async () => {
+    const { sperre } = await baueMitSperre()
+    // Beim Oeffnen steht kein Lieferschein da: Das Datum ist vorbelegt, aber
+    // eine leere Zeile ist nichts, was beim Verlassen verloren gehen koennte.
+    expect(sperre.setzeSperrsatz).not.toHaveBeenCalled()
+
+    fuelleEineZeile()
+    // Der Wortlaut wird NICHT aus der Seite importiert — ein Test, der die
+    // Konstante holt, prueft nur, dass sie sich selbst gleich ist. Gemessen
+    // wird die Aussage des Satzes.
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(
+      expect.stringContaining('noch nicht gebucht'),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    // Nach dem Buchen ist die Liste geleert — es gibt nichts mehr zu
+    // verlieren, und eine Rueckfrage vor dem Verlassen waere ein Hindernis
+    // ohne Anlass.
+    //
+    // In waitFor und nicht danach: Das Loesen haengt am Aufraeumen eines
+    // Effekts, und der laeuft erst in dem Commit, den die Antwort der RPC
+    // ausloest. Ein Griff unmittelbar nach dem Klick sah gemessen noch den
+    // Sperrsatz — er misst dann das Zeitfenster und nicht die Regel.
+    await waitFor(() => {
+      expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
+    })
   })
 
   it('uebergibt Cent als Ganzzahl, nicht Euro', async () => {

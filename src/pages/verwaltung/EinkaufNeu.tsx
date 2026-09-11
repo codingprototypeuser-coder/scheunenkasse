@@ -402,10 +402,17 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     } catch (unbekannt) {
       /*
        * Der Satz des Datenmoduls unveraendert (Ruling R25): bucheWareneingang
-       * wirft ausschliesslich AppError, und zuAppError gibt einen AppError
-       * unberuehrt zurueck — der deutsche SK-Satz kommt also am Tresen an. Ein
-       * `fehler.message` von Hand truege bei einem abgerissenen fetch das
-       * englische „TypeError: Failed to fetch“ auf den Bildschirm.
+       * wirft im Regelfall AppError, und zuAppError gibt einen AppError
+       * unberuehrt zurueck — der deutsche SK-Satz kommt also am Tresen an.
+       *
+       * EIN ROHER WURF IST TROTZDEM ERREICHBAR, nur nicht ueber das Netz:
+       * postgrest-js wirft bei fehlgeschlagenem fetch NICHT, sondern liefert
+       * status 0, und src/data/wareneingang.ts macht daraus die Klasse `netz`
+       * mit deutschem Satz. Kommt dagegen `data` als null ohne `error`
+       * zurueck, wirft dasselbe Modul beim Lesen der Antwort einen echten
+       * TypeError. Ein `fehler.message` von Hand truege dessen englischen
+       * Wortlaut auf den Bildschirm; zuAppError klassifiziert ihn als
+       * `dauerhaft` und antwortet mit dem deutschen Ersatztext.
        *
        * NACH EINEM FEHLER BLEIBT ALLES STEHEN: dieselbe Kennung (der
        * Wiederholungsklick trifft denselben Vorgang), dieselben Positionen
@@ -648,15 +655,27 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                     </label>
 
                     {/* <Geldfeld>: Text hinein, Cent hinaus. Es haelt seinen
-                        Rohtext, schreibt beim Verlassen den geparsten Wert
-                        zurueck (aus „3,456“ wird sichtbar „3.456,00“) und traegt
-                        aria-invalid und aria-describedby an seinem EIGENEN Satz.
-                        Die Zeilenmarke sitzt deshalb an Artikel und Anzahl; ein
-                        leeres Preisfeld nennt der Sperrgrund. */}
+                        Rohtext und schreibt beim Verlassen den geparsten Wert
+                        zurueck (aus „3,456“ wird sichtbar „3.456,00“).
+
+                        DIE ZEILENMARKE GEHT UEBER `ungueltig` UND
+                        `beschriebenVon` HINEIN, und ohne die beiden fehlte sie
+                        hier: Ein LEERES Preisfeld ist fuer Geldfeld in Ordnung
+                        (`leseGeldfeld('')` ist `{ ok: true, cent: null }`,
+                        `verlassen()` ruft also `onFehler(null)`), fuer DIESE
+                        Maske heisst es aber „Zeile unfertig“. Ohne die Marke
+                        stuende der Sperrgrund am Knopf und die schuldige Zeile
+                        waere nicht auffindbar — bei vierzig Positionen haette
+                        eine Verwalterin am Screenreader vierzig Preisfelder
+                        abzuhoeren. Geldfeld verODERt die Marke mit seinem
+                        eigenen Fehlersatz; der gewinnt beim Verweis, weil er
+                        der genauere ist. */}
                     <Geldfeld
                       beschriftung="Preis je Gebinde"
                       wert={zeile.text.preis}
                       fehler={zeile.text.preisFehler}
+                      ungueltig={zeile.luecke === 'preis'}
+                      beschriebenVon={zeile.luecke === 'preis' ? sperrgrundId : undefined}
                       disabled={laeuft}
                       onWert={(neu) => {
                         setzeText(zeilenId, { preis: neu })

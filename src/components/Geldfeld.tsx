@@ -33,6 +33,8 @@ export function Geldfeld({
   onWert,
   onFehler,
   disabled,
+  ungueltig = false,
+  beschriebenVon,
   className = '',
   children,
 }: {
@@ -42,6 +44,36 @@ export function Geldfeld({
   onWert: (wert: string) => void
   onFehler: (fehler: string | null) => void
   disabled?: boolean
+  /**
+   * Das Feld ist aus einem Grund unbrauchbar, den der AUFRUFER kennt — etwa
+   * „diese Position ist unvollstaendig“ in der Wareneingangsmaske.
+   *
+   * WARUM ES DAS PROP GIBT (Befund der Durchsicht zu Aufgabe 6, Etappe 9): Ein
+   * LEERES Geldfeld ist fuer diese Komponente in Ordnung — `leseGeldfeld('')`
+   * ist `{ ok: true, cent: null }`, `verlassen()` ruft also `onFehler(null)`,
+   * und „leer“ heisst je nach Aufrufer „kein Preisstand“ (Artikelmaske) oder
+   * „Einstandspreis unbekannt“. Fuer die Wareneingangsmaske heisst es dagegen
+   * „Zeile unfertig“: Der Sperrgrund am Knopf nennt den Preis, aber die
+   * schuldige Zeile trug ohne dieses Prop KEINE Marke — bei vierzig Positionen
+   * haette eine Verwalterin am Screenreader alle vierzig Preisfelder abhoeren
+   * muessen, um die eine zu finden. Ob ein leeres Feld ein Mangel ist, weiss
+   * nur der Aufrufer; deshalb entscheidet er es und nicht diese Komponente.
+   *
+   * VERODERT mit dem eigenen Fehlerzustand und ersetzt ihn nicht: Ein
+   * unlesbarer Betrag bleibt unlesbar, auch wenn der Aufrufer nichts meldet.
+   * Weggelassen aendert es nichts — die vier uebrigen Aufrufer bleiben
+   * unberuehrt.
+   */
+  ungueltig?: boolean
+  /**
+   * Die Kennung des Satzes, der die fremde Ungueltigkeit erklaert. Der EIGENE
+   * Fehlersatz gewinnt: Er steht direkt unter dem Feld und ist der genauere
+   * („Bitte einen Betrag wie 3,50 eingeben."), waehrend der fremde Satz
+   * typischerweise ein Sperrgrund neben dem Knopf ist und von allen Zeilen
+   * spricht. Ohne diesen Verweis waere `ungueltig` ein rotes Feld ohne
+   * Begruendung — sichtbar, aber stumm.
+   */
+  beschriebenVon?: string
   /**
    * Zusaetzliche Klassen fuer das Eingabefeld, ANGEHAENGT und nicht ersetzend —
    * dasselbe Muster wie in Knopf.tsx. Die Kasse hebt damit ihr Beruehrungsziel
@@ -65,6 +97,15 @@ export function Geldfeld({
    */
   const fehlerId = useId()
 
+  /**
+   * Ob das Feld als unbrauchbar dasteht — aus eigenem Fehlersatz ODER weil der
+   * Aufrufer es meldet. Eine Marke und nicht zwei: Fuer Auge und Screenreader
+   * ist „hier stimmt etwas nicht“ eine Auskunft, und zwei Stufen von Rot waeren
+   * eine Unterscheidung, die niemand deuten kann. Der UNTERSCHIED steht im
+   * Satz, auf den aria-describedby zeigt.
+   */
+  const markiert = fehler !== null || ungueltig
+
   function verlassen() {
     const gelesen = leseGeldfeld(wert)
     if (!gelesen.ok) {
@@ -86,12 +127,22 @@ export function Geldfeld({
           // Gebietsschema des Browsers stillschweigend.
           inputMode="decimal"
           disabled={disabled}
-          className={`min-h-touch rounded-kachel border border-rand bg-flaeche px-3 ${className}`}
+          // Dieselbe Auskunft fuer das Auge: aria-invalid ist unsichtbar, und
+          // ohne Rand saehe eine sehende Kraft nur einen gesperrten Knopf und
+          // einen Satz, der von „jeder Position“ spricht. Die Farbe traegt den
+          // Unterschied nicht allein — der Satz nennt ihn, hier steht nur, WO.
+          // Gleiche Schreibweise wie in Zaehlung.tsx und EinkaufNeu.tsx.
+          className={`min-h-touch rounded-kachel border bg-flaeche px-3 ${
+            markiert ? 'border-gefahr' : 'border-rand'
+          } ${className}`}
           // Ruling R33: Ohne diese beiden endet "Speichern" fuer eine
           // Verwalterin am Screenreader an einem still gesperrten Knopf, und
           // der Grund steht zwar am Bildschirm, wird aber nie vorgelesen.
-          aria-invalid={fehler !== null}
-          aria-describedby={fehler === null ? undefined : fehlerId}
+          //
+          // Der EIGENE Satz gewinnt beim Verweis (siehe `beschriebenVon`);
+          // `markiert` deckt dagegen beide Gruende ab.
+          aria-invalid={markiert}
+          aria-describedby={fehler === null ? beschriebenVon : fehlerId}
           value={wert}
           onChange={(e) => {
             // Der Satz verschwindet beim Tippen, sonst bliebe die
