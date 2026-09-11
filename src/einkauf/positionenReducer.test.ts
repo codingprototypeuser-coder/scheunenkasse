@@ -80,4 +80,16 @@ describe('positionenReducer', () => {
     const kennungen = new Set(wiederHinzugefuegt.positionen.map((p) => p.zeilenId))
     expect(kennungen.size).toBe(2)
   })
+
+  it('legt anzahlGebinde und preisJeGebindeCent leer an, frisch wie nach dem Leeren — sonst liefe eine Menge oder ein Preis unbemerkt mit', () => {
+    expect(LEERE_POSITIONEN.positionen[0]?.anzahlGebinde).toBeNull()
+    expect(LEERE_POSITIONEN.positionen[0]?.preisJeGebindeCent).toBeNull()
+
+    const zeilenId = LEERE_POSITIONEN.positionen[0]!.zeilenId
+    let z = positionenReducer(LEERE_POSITIONEN, { art: 'anzahlSetzen', zeilenId, anzahl: 5 })
+    z = positionenReducer(z, { art: 'preisSetzen', zeilenId, preisCent: 500 })
+    const geleert = positionenReducer(z, { art: 'leeren' })
+    expect(geleert.positionen[0]?.anzahlGebinde).toBeNull()
+    expect(geleert.positionen[0]?.preisJeGebindeCent).toBeNull()
+  })
 })
