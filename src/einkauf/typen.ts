@@ -1,0 +1,75 @@
+// Domaenentypen des Einkaufs (F-20 bis F-24).
+//
+// Eigener Ordner wie src/kasse/, src/bons/ und src/abschluss/: Die
+// Erfassungsmaske traegt Zustandslogik (eine wachsende Positionsliste), und
+// die gehoert neben die Typen und nicht in die Seite. src/data/wareneingang.ts
+// bezieht sie per `import type` — ein seitlicher Import, den der Uebersetzer
+// restlos entfernt.
+
+/** Eine Zeile der Lieferungsliste (F-23). */
+export interface Lieferung {
+  id: string
+  lieferantId: string
+  lieferantName: string
+  /** Kalendertag als '2026-09-11'. Ein date, kein Zeitstempel. */
+  lieferdatum: string
+  summeCent: number
+  /**
+   * Die Zahl der Positionen des Belegs — ABER unter gesetztem Artikelfilter
+   * nur die Positionen MIT DIESEM ARTIKEL. Dieselbe Einbettung filtert und
+   * zaehlt: `!inner` macht aus ihr einen Join, und `.eq()` auf
+   * `wareneingang_position.artikel_id` schliesst die uebrigen Positionszeilen
+   * mit aus (siehe src/data/artikel.ts:203-221). Ein Lieferschein mit fuenf
+   * Positionen steht dann mit "1" neben seiner VOLLEN Summe. Die Spalte sagt
+   * das deshalb hin: unter Artikelfilter heisst ihr Kopf "Positionen mit
+   * diesem Artikel", damit niemand Positionszahl und Belegsumme miteinander
+   * verrechnet. Getrennt gezaehlt wird bewusst nicht — zwei Aliasse auf
+   * dieselbe Beziehung sind im Haus ohne Vorbild und riskieren PGRST201.
+   */
+  positionen: number
+}
+
+/** Die drei Filter aus F-23. Eine leere Angabe heisst "nicht filtern". */
+export interface LieferungsFilter {
+  vonDatum?: string
+  bisDatum?: string
+  lieferantId?: string
+  artikelId?: string
+}
+
+/** Eine Zeile des Bestellvorschlags (F-24). */
+export interface Bestellzeile {
+  artikelId: string
+  bezeichnung: string
+  groesse: string | null
+  bestand: number
+  mindestbestand: number
+  zielbestand: number
+  gebindeGroesse: number
+  /** false heisst: Zielbestand nicht gepflegt, bestellmengeGebinde ist null. */
+  stammdatenGepflegt: boolean
+  bestellmengeGebinde: number | null
+}
+
+/** Eine Position in der Erfassungsmaske, noch nicht gebucht. */
+export interface ErfassungsPosition {
+  /** Nur fuer den React-Schluessel; die Datenbank sieht ihn nie. */
+  zeilenId: string
+  artikelId: string | null
+  anzahlGebinde: number | null
+  preisJeGebindeCent: number | null
+}
+
+export interface PositionenZustand {
+  positionen: ErfassungsPosition[]
+  /** Laeuft hoch und vergibt zeilenId — kein crypto.randomUUID je Zeile. */
+  naechsteZeile: number
+}
+
+export type PositionenAktion =
+  | { art: 'hinzufuegen' }
+  | { art: 'entfernen'; zeilenId: string }
+  | { art: 'artikelSetzen'; zeilenId: string; artikelId: string | null }
+  | { art: 'anzahlSetzen'; zeilenId: string; anzahl: number | null }
+  | { art: 'preisSetzen'; zeilenId: string; preisCent: number | null }
+  | { art: 'leeren' }
