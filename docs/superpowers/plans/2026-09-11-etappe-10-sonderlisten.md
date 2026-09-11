@@ -965,7 +965,7 @@ describe('setzeUebersteuerung', () => {
     } as unknown as Kassenclient
 
     await expect(
-      setzeUebersteuerung(client, { preislisteId: 's1', giltBis: '2020-01-01T00:00:00Z' }),
+      setzeUebersteuerung(client, { preislisteId: 's1', nutzerId: 'p1', giltBis: '2020-01-01T00:00:00Z' }),
     ).rejects.toThrow('Das Ende muss nach dem Beginn liegen.')
   })
 })
@@ -1251,19 +1251,28 @@ export async function ladeUebersteuerungen(client: Kassenclient): Promise<Uebers
 }
 
 /**
- * „Jetzt aktivieren bis …" (F-43, Entscheidung 3). nutzer_id kommt vom
- * Client nicht mit — RLS erzwingt private.aktuelles_profil_id() selbst
- * (die Policy hat kein Feld dafuer, das der Client setzen koennte, siehe
- * die Migration); hier wird nur giltBis uebergeben, gilt_ab bleibt bei
- * ihrer Spaltenvorgabe now().
+ * „Jetzt aktivieren bis …" (F-43, Entscheidung 3). `nutzerId` kommt vom
+ * AUFRUFER (die Seite liest es ueber useSession/SitzungKontext, wie
+ * Bons.tsx es fuer `darfStornieren` bereits tut) und nicht aus dieser
+ * Funktion — sie kennt keine Sitzung, nur den Client (Schichtung,
+ * CLAUDE.md). Die RLS-Policy `preisliste_uebersteuerung_anlegen` (Task 2)
+ * verlangt `nutzer_id = private.aktuelles_profil_id()`; ein falscher oder
+ * fremder Wert faellt als 42501 durch, bevor irgendeine Zeile entsteht —
+ * ein Konflikt, der am Tresen ohnehin nie sichtbar wird, weil die
+ * aufrufende Seite immer die eigene, gerade geladene Sitzung uebergibt.
+ * `gilt_ab` bleibt bei ihrer Spaltenvorgabe now().
  */
 export async function setzeUebersteuerung(
   client: Kassenclient,
-  eingabe: { preislisteId: string; giltBis: string },
+  eingabe: { preislisteId: string; nutzerId: string; giltBis: string },
 ): Promise<Uebersteuerung> {
   const { data, error, status } = await client
     .from('preisliste_uebersteuerung')
-    .insert({ preisliste_id: eingabe.preislisteId, gilt_bis: eingabe.giltBis })
+    .insert({
+      preisliste_id: eingabe.preislisteId,
+      nutzer_id: eingabe.nutzerId,
+      gilt_bis: eingabe.giltBis,
+    })
     .select('id,preisliste_id,gilt_ab,gilt_bis,erstellt_am')
     .single()
 
@@ -1279,22 +1288,90 @@ export async function setzeUebersteuerung(
 }
 ```
 
-*(Note: `client.from('preisliste_uebersteuerung').insert({ preisliste_id, gilt_bis })` omits `nutzer_id` — the column has no default, so PostgREST/Postgres would raise `23502 not_null_violation` unless the migration also gives it a default. **Before this step is considered done**, either add `alter column nutzer_id set default private.aktuelles_profil_id()` to Task 2's migration and grant `authenticated` execute on that helper for column-default evaluation — already granted per Task 2 Step 3 — or send `nutzer_id: (await client.auth.getUser()).data.user?.id` translated to a profile id client-side. Resolve this during Task 2 Step 3 by adding the column default there, then drop `nutzer_id` from the `grant insert (...)` column list in that migration since the client will never supply it. Update this task's code and Task 2's migration together before running Step 4 below.)*
-
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run src/data/preisliste.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Typecheck and lint**
+- [ ] **Step 5: Update the one existing caller — `ladeStandardpreisliste` has no callers left in `preisliste.ts` itself, but `src/data/kasse.ts` still imports it by its old name**
+
+This is not optional cleanup: `npm run typecheck` in Step 6 below checks the
+whole repository, and `src/data/kasse.ts` (unmodified so far) would fail to
+compile the moment `ladeStandardpreisliste` stops being exported — renaming
+inside `preisliste.ts` alone would leave the tree red between this commit
+and Task 4's. Change `src/data/kasse.ts:5` and `:81`:
+
+```ts
+import { ladeAktivePreisliste } from './preisliste'
+```
+
+```ts
+    ladeAktivePreisliste(client),
+```
+
+(`ladeKasse`'s destructured local variable name `preisliste` stays as-is —
+only the imported function name changes. This is the same edit Task 4 used
+to describe as its own "Step 5"; it has to happen here instead, one commit
+earlier than the type rename, because the import break doesn't wait for
+Task 4.)
+
+`src/data/kasse.test.ts` mocks `./preisliste` wholesale (`vi.mock('./preisliste')`
+at its top) and references the old name directly in its `describe('ladeKasse', ...)`
+block (lines 329-406) — three spots need the rename, and the two spots that
+build a full `preisliste` object need the new required `istStandard` field
+(added by Task 4's type change, but the fixtures need to already carry it
+now so this file doesn't need touching again in Task 4). Change:
+
+```ts
+import type { Auftrag, AktivePreisliste } from '../kasse/typen'
+```
+
+```ts
+import { ladeAktivePreisliste } from './preisliste'
+```
+
+```ts
+vi.mocked(ladeAktivePreisliste).mockResolvedValue({
+  id: 'pl-standard',
+  bezeichnung: 'Standardpreise',
+  istStandard: true,
+})
+```
+
+```ts
+    expect(ergebnis.preisliste).toEqual({
+      id: 'pl-standard', bezeichnung: 'Standardpreise', istStandard: true,
+    })
+```
+
+```ts
+    expect(vi.mocked(ladeAktivePreisliste)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(ladeAktivePreisliste)).toHaveBeenCalledWith(client)
+```
+
+And in the third test (`'laesst bei zwei scheiternden Lesern...'`):
+
+```ts
+    const preisliste = ablehnungAufZuruf<AktivePreisliste>(preislisteFehler)
+    vi.mocked(ladeVerkaufspreise).mockReturnValue(preise.versprechen)
+    vi.mocked(ladeAktivePreisliste).mockReturnValue(preisliste.versprechen)
+```
+
+- [ ] **Step 6: Typecheck and lint**
 
 Run: `npm run typecheck && npm run lint`
-Expected: both clean (`typecheck` rc=0, `lint` no `src/` findings).
+Expected: both clean (`typecheck` rc=0, `lint` no `src/` findings) — this is
+the step that would have failed without Step 5 above.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Run the full suite to confirm no regression**
+
+Run: `npm run test`
+Expected: PASS, including `src/data/kasse.test.ts`.
+
+- [ ] **Step 8: Commit**
 
 ```bash
-git add src/data/preisliste.ts src/data/preisliste.test.ts
+git add src/data/preisliste.ts src/data/preisliste.test.ts src/data/kasse.ts src/data/kasse.test.ts
 git commit -m "$(cat <<'EOF'
 feat(preisliste): data layer for Sonderlisten CRUD and Uebersteuerung
 
@@ -1304,6 +1381,9 @@ adds the write functions the maintenance pages need: create/edit a
 Sonderliste, append a Sonderpreis position, read and trigger an
 Uebersteuerung. Error translation mirrors lieferant.ts/kategorie.ts.
 
+kasse.ts and its test follow the rename in the same commit — the old
+export is gone, not deprecated, so its one caller can't lag behind.
+
 Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01NsibxjqyXCaUr62DaxaDeA
 EOF
@@ -1312,47 +1392,128 @@ EOF
 
 ---
 
-## Task 4: `src/kasse/typen.ts` rename + `src/data/artikel.ts` + `src/data/kasse.ts` switch
+## Task 4: `src/kasse/typen.ts` rename + `src/data/artikel.ts` switch
 
 **Files:**
-- Modify: `src/kasse/typen.ts:26-36`, `src/data/artikel.ts:301-323`, `src/data/kasse.ts:78-84`
-- Test: `src/data/artikel.test.ts` (extend), `src/data/kasse.test.ts` (extend, if it exists — otherwise create following the pattern of `src/data/artikel.test.ts`)
+- Modify: `src/kasse/typen.ts:26-36`, `src/data/artikel.ts:301-323`
+- Test: `src/data/artikel.test.ts` (extend, and replace the now-obsolete `describe('ladeVerkaufspreise', ...)` block), `src/pages/Kasse.dom.test.tsx` (extend — its `DATEN` fixture and two override spots need the new `istStandard` field)
+
+(`src/data/kasse.ts` and `src/data/kasse.test.ts` are NOT touched here — Task 3
+Step 5 already moved that work one commit earlier, because `kasse.ts`'s
+import break couldn't wait for this task.)
 
 **Interfaces:**
 - Consumes: `public.aktuelle_verkaufspreise()` (Task 2).
 - Produces: `AktivePreisliste` type (renamed from `Standardpreisliste`) in `src/kasse/typen.ts`, consumed by Task 3's `ladeAktivePreisliste` and by `Kasse.tsx` (Task 9).
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Replace the now-obsolete failing tests**
 
-Add to `src/data/artikel.test.ts` (create the file with this content if it does not already exist; otherwise append):
+`src/data/artikel.test.ts` already has a `describe('ladeVerkaufspreise', ...)`
+block (lines 375-538) — seven tests against the OLD direct-query
+implementation (dedup-by-`gueltig_ab` client-side, `preisliste!inner(...)`
+embedding). The new implementation delegates all of that to the SQL
+function, so those seven tests no longer describe real behavior — they
+must be REPLACED, not left next to a new one, or the suite keeps asserting
+a code path that no longer exists. Replace lines 375-538 entirely with:
 
 ```ts
 describe('ladeVerkaufspreise', () => {
-  it('ruft die RPC aktuelle_verkaufspreise statt der Standardlisten-Abfrage', async () => {
-    const client = {
-      rpc: vi.fn().mockResolvedValue({
-        data: [{ artikel_id: 'a1', preis_cent: 350 }, { artikel_id: 'a2', preis_cent: 0 }],
-        error: null,
-        status: 200,
-      }),
-    } as unknown as Kassenclient
+  it('ruft die RPC aktuelle_verkaufspreise auf, nicht mehr die Standardlisten-Abfrage', async () => {
+    const { client, protokoll } = fakeClient({
+      data: [
+        { artikel_id: 'a1', preis_cent: 350 },
+        { artikel_id: 'a2', preis_cent: 120 },
+      ],
+      error: null,
+      status: 200,
+    })
 
     const ergebnis = await ladeVerkaufspreise(client)
 
-    expect(client.rpc).toHaveBeenCalledWith('aktuelle_verkaufspreise')
+    expect(protokoll.rpcName).toBe('aktuelle_verkaufspreise')
     expect(ergebnis.get('a1')).toBe(350)
-    expect(ergebnis.get('a2')).toBe(0)
-    expect(ergebnis.has('a3')).toBe(false)
+    expect(ergebnis.get('a2')).toBe(120)
+    expect(ergebnis.size).toBe(2)
+  })
+
+  it('laesst Artikel ohne Stand aus der Map, statt sie auf 0 zu setzen', async () => {
+    const { client } = fakeClient({
+      data: [{ artikel_id: 'a1', preis_cent: 350 }],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    // Kein Eintrag heisst "kein Preis" und wird in der Liste zu "—". Eine 0
+    // waere ein Preis (das Freigetraenk), siehe Betrag.tsx.
+    expect(ergebnis.has('a2')).toBe(false)
+    expect(ergebnis.get('a2')).toBeUndefined()
+  })
+
+  it('nimmt einen Stand mit preis_cent 0 in die Map auf — eine 0 IST ein Preis', async () => {
+    // Das Freigetraenk fuer Helfer: `if (zeile.preis_cent)` oder ein `??`
+    // liesse die Zeile aus, und die Liste zeigte "—" statt des Betrags null.
+    const { client } = fakeClient({
+      data: [{ artikel_id: 'a1', preis_cent: 0 }],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    expect(ergebnis.has('a1')).toBe(true)
+    expect(ergebnis.get('a1')).toBe(0)
+  })
+
+  it('liefert eine leere Map ohne zu werfen, wenn die RPC keine Zeilen liefert', async () => {
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    const ergebnis = await ladeVerkaufspreise(client)
+
+    expect(ergebnis.size).toBe(0)
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for function aktuelle_verkaufspreise', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladeVerkaufspreise(client).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeVerkaufspreise(client).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
   })
 })
 ```
 
-(Add the matching `import { ladeVerkaufspreise } from './artikel'` and `import type { Kassenclient } from '../lib/supabase'` and `import { describe, expect, it, vi } from 'vitest'` at the top if creating the file fresh; if the file already exists, only add the `describe` block and any missing imports.)
+No new imports needed — `fakeClient`, `AppError`, `ladeVerkaufspreise` are
+already imported at the top of this file for the other `describe` blocks.
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `npx vitest run src/data/artikel.test.ts -t "aktuelle_verkaufspreise"`
-Expected: FAIL — `ladeVerkaufspreise` still queries `preisliste_position` directly with `.eq('preisliste.ist_standard', true)`, so `client.rpc` is never called.
+Run: `npx vitest run src/data/artikel.test.ts -t "ladeVerkaufspreise"`
+Expected: FAIL — `ladeVerkaufspreise` still queries `preisliste_position`
+directly with `.eq('preisliste.ist_standard', true)`, so `protokoll.rpcName`
+stays `undefined` and the first test's assertion on it fails; the tests
+reading `preis_cent`/size still pass by coincidence against old fixture
+data shaped differently, so don't rely on those two staying red — the RPC
+assertion in the first test is the one that must fail here.
 
 - [ ] **Step 3: Rename the type in `src/kasse/typen.ts`**
 
@@ -1413,27 +1574,56 @@ export async function ladeVerkaufspreise(client: Kassenclient): Promise<Map<stri
 
 `ladePreishistorie` (lines 172-240) stays untouched — its contract is explicitly "Geschichte in der Standardliste" for the Artikelpflege price-history view, unrelated to the Kasse's current-price lookup.
 
-- [ ] **Step 5: Update `src/data/kasse.ts`**
+- [ ] **Step 5: Fix `src/pages/Kasse.dom.test.tsx`'s fixtures for the now-required `istStandard`**
 
-Change line 5 and line 81:
+`Kassendaten.preisliste` is now `AktivePreisliste`, which requires
+`istStandard`. Four literal `preisliste:` objects in this file predate that
+field (`grep -n "preisliste:" src/pages/Kasse.dom.test.tsx` finds exactly
+these four) — all four need it added, or the file fails to typecheck in
+Step 7 below. Change:
 
 ```ts
-import { ladeAktivePreisliste } from './preisliste'
+const DATEN: Kassendaten = {
+  artikel: [PILS, COLA, ALTBIER],
+  preise: new Map([
+    ['a-pils', 250],
+    ['a-cola', 100],
+    ['a-altbier', 200],
+  ]),
+  preisliste: { id: 'pl-standard', bezeichnung: 'Standardpreise', istStandard: true },
+}
+```
+
+And the two spots that override it with `{ id: 'pl-abend', bezeichnung: 'Abendpreise' }`
+(both inside the same test, around line 1012 and 1048) and the one at
+`{ id: 'pl-neu', bezeichnung: 'Neue Preise' }` (around line 1541) each get
+`istStandard: false` added — none of those three represent the standard
+list, so `false` is the correct value, not a placeholder default:
+
+```ts
+      Promise.resolve({ ...DATEN, preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false } }),
 ```
 
 ```ts
-    ladeAktivePreisliste(client),
+        preisliste: { id: 'pl-neu', bezeichnung: 'Neue Preise', istStandard: false },
 ```
 
-(`ladeKasse`'s destructured local variable name `preisliste` at line 78/83 stays as-is — only the imported function name changes.)
+This task does not add Task 9's F-15-hint tests or reprice-with-a-real-Sonderliste
+test — those belong to Task 9, which touches `Kasse.tsx` itself. This step
+only keeps the existing suite compiling and green against the new type.
 
 - [ ] **Step 6: Run tests to verify they pass**
 
-Run: `npx vitest run src/data/artikel.test.ts src/data/kasse.test.ts src/kasse/`
-Expected: PASS. If `src/kasse/bonReducer.test.ts` or `Bezahlen.dom.test.tsx` reference `Standardpreisliste` by name (grep confirmed no direct import of the type name in those files, only `preislisteId: string` fields, so this should be unaffected) — run the full `src/kasse/` and `src/pages/verwaltung/` suites too to be safe:
+Run: `npx vitest run src/data/artikel.test.ts src/pages/Kasse.dom.test.tsx src/kasse/`
+Expected: PASS. `src/data/kasse.test.ts` was already fixed and stays green
+in Task 3 — no further change here. `grep -rn "Standardpreisliste" src/kasse/
+src/pages/verwaltung/` confirmed no direct reference to the old type name in
+`bonReducer.test.ts`/`Bezahlen.dom.test.tsx` (only `preislisteId: string`
+fields), so those two files need no change.
 
 Run: `npm run test`
-Expected: PASS, no references to `Standardpreisliste` remain (`grep -rn "Standardpreisliste" src/` returns nothing).
+Expected: PASS, no references to `Standardpreisliste` remain anywhere
+(`grep -rn "Standardpreisliste" src/` returns nothing).
 
 - [ ] **Step 7: Typecheck**
 
@@ -1443,7 +1633,7 @@ Expected: rc=0 — this is the step that catches any remaining `Standardpreislis
 - [ ] **Step 8: Commit**
 
 ```bash
-git add src/kasse/typen.ts src/data/artikel.ts src/data/kasse.ts src/data/artikel.test.ts
+git add src/kasse/typen.ts src/data/artikel.ts src/data/artikel.test.ts src/pages/Kasse.dom.test.tsx
 git commit -m "$(cat <<'EOF'
 fix(kasse): resolve tile prices against the active list, not the standard one
 
@@ -1453,7 +1643,8 @@ here on: an active Sonderliste would leave every tile showing the
 standard price while kassieren books at the real one, rejecting with
 SK012. Switches to the new aktuelle_verkaufspreise() RPC, which
 resolves server-side with the same override/window/rule/standard order
-as booking. Standardpreisliste renamed to AktivePreisliste to match.
+as booking. Standardpreisliste renamed to AktivePreisliste to match
+(kasse.ts's own switch to the renamed loader already landed in Task 3).
 
 Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01NsibxjqyXCaUr62DaxaDeA
@@ -1685,7 +1876,7 @@ EOF
 - Test: `src/pages/verwaltung/Preislisten.dom.test.tsx`
 
 **Interfaces:**
-- Consumes: `ladeSonderlisten`, `speicherePreisliste`, `ladeUebersteuerungen`, `setzeUebersteuerung` (Task 3); `Wiederholungsregelfeld` (Task 5); `Dialog`/`Hinweis`/`Knopf`/`Warten` (existing `src/components/*`); `useAsync` (existing `src/lib/useAsync.ts`).
+- Consumes: `ladeSonderlisten`, `speicherePreisliste`, `ladeUebersteuerungen`, `setzeUebersteuerung` (Task 3, `setzeUebersteuerung` now takes `nutzerId`); `Wiederholungsregelfeld` (Task 5); `Dialog`/`Hinweis`/`Knopf`/`Warten` (existing `src/components/*`); `useAsync` (existing `src/lib/useAsync.ts`); `useSession` (existing `src/auth/useSession.ts`) for the acting profile's id, same source as `Bons.tsx`'s `darfStornieren`.
 - Produces: `Preislisten` component, wired into `App.tsx`/`Shell.tsx` in Task 8.
 
 - [ ] **Step 1: Write the failing test**
@@ -1696,6 +1887,8 @@ Create `src/pages/verwaltung/Preislisten.dom.test.tsx`:
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../../lib/supabase'
+import { SitzungKontext } from '../../auth/sitzungKontext'
+import type { Sitzung } from '../../auth/sitzungKontext'
 import { Preislisten } from './Preislisten'
 
 vi.mock('../../data/preisliste')
@@ -1703,6 +1896,20 @@ vi.mock('../../data/preisliste')
 import { ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speicherePreisliste } from '../../data/preisliste'
 
 const CLIENT = {} as Kassenclient
+
+// Muster wie Bons.dom.test.tsx:61-71 — dieselbe Sitzung, dieselbe
+// Begruendung: die Seite liest die eigene Profilkennung ueber useSession
+// (fuer setzeUebersteuerung), ein SitzungKontext.Provider ist deshalb noetig
+// und keine Behauptung ueber eine Abhaengigkeit, die es nicht gibt (Ruling R26).
+const SITZUNG: Sitzung = {
+  phase: 'bereit',
+  profil: { id: 'p1', anzeigename: 'Anna', rolle: 'verwalter', aktiv: true },
+  email: 'anna.tresen@example.org',
+  profilFehler: null,
+  anmelden: () => Promise.resolve(),
+  abmelden: () => Promise.resolve(),
+  profilNeuLaden: () => {},
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -1714,7 +1921,11 @@ beforeEach(() => {
 })
 
 async function baue() {
-  const ergebnis = render(<Preislisten client={CLIENT} />)
+  const ergebnis = render(
+    <SitzungKontext.Provider value={SITZUNG}>
+      <Preislisten client={CLIENT} />
+    </SitzungKontext.Provider>,
+  )
   await screen.findByText(/Sommerfest/)
   return ergebnis
 }
@@ -1754,11 +1965,23 @@ describe('Preislisten', () => {
     fireEvent.click(screen.getByRole('button', { name: /aktivieren/i }))
 
     await waitFor(() => expect(setzeUebersteuerung).toHaveBeenCalledTimes(1))
+    // nutzerId kommt aus der Sitzung, nicht aus einem Formularfeld — ohne
+    // diese Zusicherung koennte die Seite fremde oder leere Werte schicken
+    // und die RLS-Policy (Task 2) wiese jede Uebersteuerung mit 42501 ab,
+    // ohne dass ein Test das je gesehen haette.
+    expect(setzeUebersteuerung).toHaveBeenCalledWith(
+      CLIENT,
+      expect.objectContaining({ nutzerId: 'p1' }),
+    )
   })
 
   it('zeigt einen Leerzustand ohne Sonderlisten', async () => {
     vi.mocked(ladeSonderlisten).mockResolvedValue([])
-    render(<Preislisten client={CLIENT} />)
+    render(
+      <SitzungKontext.Provider value={SITZUNG}>
+        <Preislisten client={CLIENT} />
+      </SitzungKontext.Provider>,
+    )
     expect(await screen.findByText(/keine Sonderliste angelegt/i)).toBeDefined()
   })
 })
@@ -1789,6 +2012,7 @@ import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
+import { useSession } from '../../auth/useSession'
 
 /** Die feste Kennung der Standardliste (Migration 20260903020000_preislisten.sql). */
 const STANDARDLISTE_ID = '44444444-4444-4444-8444-000000000001'
@@ -1806,6 +2030,9 @@ const NEUER_ENTWURF: Entwurf = {
 }
 
 export function Preislisten({ client }: { client: Kassenclient }) {
+  // Nur fuer das eigene Profil bei der Uebersteuerung (siehe aktiviere()
+  // unten) — dieselbe Herkunft wie darfStornieren in Bons.tsx.
+  const { profil } = useSession()
   const listen = useAsync(() => ladeSonderlisten(client), [client])
   const verlauf = useAsync(() => ladeUebersteuerungen(client), [client])
 
@@ -1874,11 +2101,19 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   }
 
   async function aktiviere() {
-    if (aktivierungsZiel === null || giltBis === '') return
+    // profil ist ausserhalb der Ladephase nie null — die Route steckt hinter
+    // RequireRolle (Task 8), das erst nach geladenem Profil rendert. Die
+    // Wache steht trotzdem da: eine Uebersteuerung ohne eigenes Profil waere
+    // ein Fehler, kein Sonderfall zum Stillschweigen (CLAUDE.md, „Fehler").
+    if (aktivierungsZiel === null || giltBis === '' || profil === null) return
     setAktivierungsFehler(null)
     setAktiviert(true)
     try {
-      await setzeUebersteuerung(client, { preislisteId: aktivierungsZiel.id, giltBis })
+      await setzeUebersteuerung(client, {
+        preislisteId: aktivierungsZiel.id,
+        nutzerId: profil.id,
+        giltBis,
+      })
       setAktivierungsZiel(null)
       verlauf.neuLaden()
     } catch (fehler) {
@@ -2377,23 +2612,62 @@ EOF
 
 - [ ] **Step 1: Write the failing test**
 
-Add to `src/components/Shell.dom.test.tsx` (append a test in the existing `describe` block covering verwaltung nav points — check the file's existing pattern for how e.g. "Einkauf" is asserted and mirror it exactly):
+`Shell.dom.test.tsx` does not assert nav points one at a time — it holds a
+shared `VERWALTUNGSPUNKTE` constant (line 92) that two existing tests
+compare against with `toEqual` (`'zeigt einer Verwalterin alle sechs
+Verwaltungspunkte'`, `'zeigt einer Adminin ebenfalls alle sechs
+Verwaltungspunkte'`, lines 138-152). Adding a point means extending that
+constant, in the same position as `Shell.tsx`'s own list — not adding an
+isolated `it()`. Change lines 90-92:
 
 ```tsx
-it('zeigt den Navigationspunkt Preislisten für Verwalter', async () => {
-  // Setup mirrors the existing "Einkauf"/"Zählung" assertions in this file —
-  // render Shell with a verwalter session, then assert the link.
-  // (Port the existing setup block for a verwalter-rendered Shell here.)
-  expect(screen.getByRole('link', { name: 'Preislisten' })).toBeDefined()
+/**
+ * Die sechs Punkte, die laut Auftrag erst ab Verwalter sichtbar sind — in
+ * ihrer Reihenfolge: `sichtbareVerwaltungspunkte` vergleicht mit toEqual.
+ * "Bestand" steht bewusst NICHT darin — den sieht jede Rolle.
+ *
+ * "Einkauf" kam mit Etappe 9 (F-23) dazu und steht neben "Lieferanten".
+ * "Preislisten" kam mit Etappe 10 dazu und steht neben "Zählung", vor "Bons".
+ */
+const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Einkauf', 'Zählung', 'Preislisten', 'Bons']
+```
+
+And rename both `toEqual(VERWALTUNGSPUNKTE)` tests from "sechs" to "sieben"
+(lines 138 and 148 — the docblock comment above already dropped "sechs" from
+its own wording rather than repeat a number that goes stale again next
+Etappe):
+
+```tsx
+it('zeigt einer Verwalterin alle sieben Verwaltungspunkte', () => {
+  baue(ANNA)
+
+  expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
+  expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
+})
+
+it('zeigt einer Adminin ebenfalls alle sieben Verwaltungspunkte', () => {
+  baue({ ...ANNA, rolle: 'admin' })
+
+  expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
 })
 ```
 
-*(This step is intentionally a sketch: `Shell.dom.test.tsx` was not read in full during planning. Before writing this test for real, read `Shell.dom.test.tsx`'s existing setup for a verwalter-rendered `Shell` — likely a `renderShell({ rolle: 'verwalter' })`-style helper — and copy that exact setup, changing only the asserted link name to `Preislisten`.)*
+Also extend `'fuehrt die Punkte auf ihre Routen'` (lines 184-200) with the
+new href, next to the `Zählung` assertion it already has:
+
+```tsx
+    expect(screen.getByRole('link', { name: 'Zählung' }).getAttribute('href')).toBe(
+      '/verwaltung/zaehlung',
+    )
+    expect(screen.getByRole('link', { name: 'Preislisten' }).getAttribute('href')).toBe(
+      '/verwaltung/preislisten',
+    )
+```
 
 - [ ] **Step 2: Run to verify it fails**
 
 Run: `npx vitest run src/components/Shell.dom.test.tsx`
-Expected: FAIL — no "Preislisten" link exists yet.
+Expected: FAIL — "Preislisten" is in the expected array but `Shell.tsx` does not render it yet, so `sichtbareVerwaltungspunkte()` comes back one short and the href assertion finds no matching link.
 
 - [ ] **Step 3: Add the routes in `src/App.tsx`**
 
@@ -2470,61 +2744,85 @@ EOF
 - Consumes: `AktivePreisliste.istStandard` (Task 4).
 - Produces: nothing new consumed elsewhere — this is the terminal task.
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] **Step 1: Fix three pre-existing assertions, then write the two new failing tests**
 
-Add to `src/pages/Kasse.dom.test.tsx`, near the other display-block tests (locate the existing test asserting the `Preisliste: {name}` line — grep the file for `preisliste.bezeichnung` or `'Preisliste:'` to find the exact existing assertion to replace/extend rather than duplicate):
+Three existing tests assert the OLD, unconditional `'Preisliste: {name}'` line
+and will not survive Step 3's change unmodified — fixing them is part of
+this step, not incidental cleanup:
+
+1. Line 348, inside `'zeigt den Ladesatz, danach Banner, Kacheln und den
+   leeren Bon'`: `expect(screen.getByText('Preisliste: Standardpreise')).toBeTruthy()`
+   asserted the line shows for the STANDARD list — the opposite of the new
+   rule. Delete this one line; the dedicated new test below covers the
+   standard-list case precisely, so this general "everything loaded" test
+   doesn't need to also carry the F-15 rule.
+2. Line 1018 (`'gibt dem neuen Bon die Listenkennung aus dem frischen
+   Datenstand'`) and line 1062 (`'faellt ohne Datenstand auf die
+   Listenkennung des gebuchten Auftrags zurueck'`) both do
+   `await screen.findByText('Preisliste: Abendpreise')` as their
+   synchronization point after a reload. Change both to
+   `await screen.findByText('Sonderliste aktiv: Abendpreise')` — the new
+   copy text (Step 3 below), not just a different sentence but the actual
+   post-change wait condition; leaving the old string would make these
+   `findByText` calls hang until timeout instead of failing fast.
+   (Their `preisliste:` fixture literals at lines 1012/1048 already gained
+   `istStandard: false` in Task 4 Step 5, which is what makes the new line
+   render there at all.)
+
+`'uebernimmt nach SK013 auch die neue Listenkennung (Fall 33)'` (around line
+1532) needs no code change, only a comment — once Task 4 Step 5 added
+`istStandard: false` to its `preisliste: { id: 'pl-neu', bezeichnung: 'Neue
+Preise' }` fixture (line 1541), this pre-existing test already drives the
+SK013 reprice path with a genuine Sonderliste, not just a differently-named
+standard-style list. Add a note above it instead of writing a fourth,
+less-precise reprice test from scratch:
+
+```tsx
+  // Etappe 10, Entscheidung 9: seit preisliste hier istStandard: false
+  // traegt (Task 4), ist dies zugleich der Nachweis, dass der bestehende
+  // SK013-Neubepreisungsweg (Kasse.tsx:409-467, aus Etappe 5) einen echten
+  // Sonderlisten-Wechsel unveraendert bedient — kein neuer Test noetig.
+  it('uebernimmt nach SK013 auch die neue Listenkennung (Fall 33)', async () => {
+```
+
+Now add the two new tests, right after the fixed test at line 348 (inside
+the same `describe('Kasse', ...)` block, using the same non-async `baue()`
+and `warteAufKacheln()` helpers every other test in this file uses — not an
+invented `await baue()` or invented fixture names):
 
 ```tsx
 it('zeigt keinen Preislisten-Hinweis, solange die Standardliste gilt', async () => {
-  // reuse the existing baue()-style helper with the default mock:
-  // preisliste: { id: 'p1', bezeichnung: 'Standardpreise', istStandard: true }
-  await baue()
-  expect(screen.queryByText(/Standardpreise/)).toBeNull()
+  baue()
+  await warteAufKacheln()
+
+  expect(screen.queryByText(/Sonderliste aktiv/)).toBeNull()
 })
 
-it('zeigt einen farblichen Hinweis, solange eine Sonderliste gilt', async () => {
-  vi.mocked(ladeKasse).mockResolvedValue({
-    artikel: ARTIKEL_STANDARD, // reuse whatever fixture the surrounding tests already use
-    preise: PREISE_STANDARD,
-    preisliste: { id: 's1', bezeichnung: 'Sommerfest', istStandard: false },
-  })
-  await baue()
-  const hinweis = await screen.findByText(/Sommerfest/)
-  expect(hinweis.closest('[role="status"]')).not.toBeNull()
-})
+it('zeigt einen farblichen Hinweis mit Namen, solange eine Sonderliste gilt', async () => {
+  vi.mocked(ladeKasse).mockImplementation(() =>
+    Promise.resolve({ ...DATEN, preisliste: { id: 's1', bezeichnung: 'Sommerfest', istStandard: false } }),
+  )
+  baue()
+  await warteAufKacheln()
 
-it('bepreist den Bon neu, wenn eine Sonderliste zwischen Laden und Buchen wechselt (Entscheidung 9)', async () => {
-  await baue()
-  // Tap one Artikel onto the bon, exactly like the existing Fall-32/33 setup.
-  fireEvent.click(screen.getByRole('button', { name: /Pils/i }))
-
-  vi.mocked(kassiereBon).mockRejectedValueOnce(new AppError('Die Preisliste stimmt nicht mehr.', {
-    klasse: 'dauerhaft', code: 'SK013',
-  }))
-  fireEvent.click(screen.getByRole('button', { name: /kassieren/i }))
-  await screen.findByRole('status') // "wird gebucht" -> rejected
-
-  // The existing neuLaden()/Ankunftseffekt path picks up a fresh
-  // aktive Preisliste via the SAME ladeKasse mock, now returning a
-  // Sonderliste — this asserts that path (already built in Etappe 5,
-  // Entscheidung 9) still fires correctly once triggered by a real
-  // Sonderliste change and not just a price edit.
-  vi.mocked(ladeKasse).mockResolvedValue({
-    artikel: ARTIKEL_STANDARD,
-    preise: new Map([['a1', 400]]), // changed from the original mock's price
-    preisliste: { id: 's1', bezeichnung: 'Sommerfest', istStandard: false },
-  })
-
-  await waitFor(() => expect(screen.getByText(/Preise haben sich geändert/i)).toBeDefined())
+  const hinweis = await screen.findByText('Sonderliste aktiv: Sommerfest')
+  expect(hinweis.getAttribute('role')).toBe('status')
 })
 ```
 
-*(As with Task 8, these three tests are written against the shape of the existing suite as described in the design doc and this plan's own research — before running Step 2, locate `Kasse.dom.test.tsx`'s `baue()` helper, its `ARTIKEL_STANDARD`/`PREISE_STANDARD`-equivalent fixtures, and the exact button/role names the file already uses for "Kasse laden", "Kassieren", and the "Preise haben sich geändert" warning (`PREISE_GEAENDERT_TITEL`, confirmed present in that file), and align the three tests above to those exact names rather than guessing.)*
-
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `npx vitest run src/pages/Kasse.dom.test.tsx -t "Preislisten-Hinweis|farblichen Hinweis|Entscheidung 9"`
-Expected: FAIL — the first two because the display block is still `hidden md:block` and unconditional; the third should already PASS once the mocks are wired correctly (it exercises pre-existing code), confirming Entscheidung 9's claim that no new production code is needed there. If the third test fails, that is a real finding to fix, not a mock-shape issue — re-check against `Kasse.tsx:409-467`.
+Run: `npx vitest run src/pages/Kasse.dom.test.tsx`
+Expected: FAIL in four places, all for the same reason (the display block
+is still `hidden md:block`, unconditional, and says `'Preisliste: …'`) — the
+two brand-new tests, and the two edited tests at (former) lines 1018/1062,
+which now wait for `'Sonderliste aktiv: Abendpreise'`, a string the old
+production code never renders. The edited test at (former) line 348 already
+passes trivially (its wrong assertion was deleted, not replaced). Fall 33
+already PASSES unchanged — it exercises pre-existing code, confirming
+Entscheidung 9's claim that no new production code is needed there. If Fall
+33 fails, that is a real finding to fix, not a mock-shape issue — re-check
+against `Kasse.tsx:409-467`.
 
 - [ ] **Step 3: Change the display block**
 
@@ -2536,13 +2834,17 @@ Replace `Kasse.tsx:844-853`:
   // Zeile sagt jetzt nicht mehr jedes Mal dasselbe, und genau dann, wenn sie
   // etwas Besonderes meldet, muss sie auch am Handy sichtbar sein. role="status"
   // traegt den Hinweis auch zum Screenreader (F-15: "farblicher Hinweis").
-  <p role="status" className="rounded-kachel border border-warnung bg-warnung-flaeche px-3 py-1 text-sm">
+  //
+  // Tokens wie in Hinweis.tsx (RAND.warnung/MARKE.warnung, nicht neu
+  // erfunden): border-warnung fuer den Rand, text-warnung fuer die Aussage,
+  // bg-flaeche-2 als neutrale, erhabene Flaeche — es gibt kein eigenes
+  // "warnung"-Hintergrundtoken, <Hinweis> haelt Rand/Text und Flaeche
+  // bewusst getrennt (Hinweis.tsx:75).
+  <p role="status" className="rounded-kachel border border-warnung bg-flaeche-2 px-3 py-1 text-sm text-warnung">
     Sonderliste aktiv: {daten.preisliste.bezeichnung}
   </p>
 )}
 ```
-
-*(Verify the exact warn-tone utility classes against `src/index.css`/Tailwind config — `border-warnung`/`bg-warnung-flaeche` are placeholders for whatever this project's existing warn-tone token pair is called; grep `src/index.css` for the color tokens already used by `Hinweis` component's `art="fehler"`/warn variants and reuse that naming, since CLAUDE.md requires German UI text but not a new color token — reuse what exists.)*
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -2563,10 +2865,11 @@ feat(kasse): show F-15's coloured hint only while a Sonderliste is active
 
 The Preisliste line no longer hides on mobile (hidden md:block) and no
 longer renders while the standard list is active — F-15 only asks for
-a hint when something is actually different. Also adds a test that
-drives the existing SK012/SK013 reprice path (Kasse.tsx:409-467, built
-in Etappe 5) with a real Sonderliste transition instead of a plain
-price edit, confirming it needed no new code (Entscheidung 9).
+a hint when something is actually different. The pre-existing SK013
+reprice test ("Fall 33", Kasse.tsx:409-467, built in Etappe 5) now
+carries istStandard: false on its fixture, turning it into the proof
+that a real Sonderliste transition needs no new production code there
+(Entscheidung 9) — annotated in place rather than duplicated.
 
 Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01NsibxjqyXCaUr62DaxaDeA
@@ -2579,15 +2882,20 @@ EOF
 ## Self-Review
 
 **Spec coverage** — every "Teil" and Entscheidung of the design doc maps to a task:
-- Entscheidung 1 (F-15 in scope) → Task 9. Entscheidung 2 (positionsweise) → Task 7. Entscheidung 3 (Übersteuerungs-Knopf inkl. Standardliste) → Task 6. Entscheidung 4 (Rangfolge bei Überschneidung) → Task 1 (both window and rule stages) + spec-amendment note below. Entscheidung 5 (nie auf Standardliste schreiben) → Task 2's `preisliste_position_anlegen` policy + Task 6's page copy. Entscheidung 6 (RLS statt RPC, keine neuen SK-Codes) → Task 2. Entscheidung 7 (kein delete auf Standardliste) → Task 2's `preisliste_loeschen` policy. Entscheidung 8 (Kachelpreise) → Task 4. Entscheidung 9 (Rückweg existiert schon) → Task 9's third test. Entscheidung 10 (zehnter Navpunkt) → Task 8.
+- Entscheidung 1 (F-15 in scope) → Task 9. Entscheidung 2 (positionsweise) → Task 7. Entscheidung 3 (Übersteuerungs-Knopf inkl. Standardliste) → Task 6. Entscheidung 4 (Rangfolge bei Überschneidung) → Task 1 (both window and rule stages) + spec-amendment note below. Entscheidung 5 (nie auf Standardliste schreiben) → Task 2's `preisliste_position_anlegen` policy + Task 6's page copy. Entscheidung 6 (RLS statt RPC, keine neuen SK-Codes) → Task 2. Entscheidung 7 (kein delete auf Standardliste) → Task 2's `preisliste_loeschen` policy. Entscheidung 8 (Kachelpreise) → Task 4. Entscheidung 9 (Rückweg existiert schon) → the pre-existing "Fall 33" test in `Kasse.dom.test.tsx`, annotated (not duplicated) in Task 9 Step 1. Entscheidung 10 (zehnter Navpunkt) → Task 8.
 - Teil 1 (Migration) → Tasks 1-2. Teil 2 (Datenschicht) → Tasks 3-4. Teil 3 (Pflegemaske) → Tasks 5-8. Teil 4 (Kasse) → Task 9. Tests section → distributed across all nine tasks' own Test/Step blocks.
 - The DST arithmetic question the spec left open is resolved in Task 1 Step 3 (wall-clock, naive-then-convert) with a dedicated pgTAP case.
 
-**Gap found and flagged inline, not silently left:** the spec's `preisliste_uebersteuerung` write policy (design doc, "Schreibpolicies" section) has the client supply `nutzer_id` directly, checked by `with check (nutzer_id = (select private.aktuelles_profil_id()))` — but never specifies how the client *obtains* its own profile id to send. Task 3's code comment flags this and requires resolving it (a column default via `private.aktuelles_profil_id()`, dropping `nutzer_id` from the client-facing insert grant) before that task's tests can pass for real — this is the one place this plan asks the executing engineer to close a loop between Task 2 and Task 3 rather than pinning a single answer, because it changes a migration already drafted in Task 2 Step 3.
+**Gap found during a post-draft coordinator review and closed, not left open:** the spec's `preisliste_uebersteuerung` write policy (design doc, "Schreibpolicies" section) has the client supply `nutzer_id` directly, checked by `with check (nutzer_id = (select private.aktuelles_profil_id()))` — but never specified how the client *obtains* its own profile id to send. Resolved without touching Task 2's migration: `setzeUebersteuerung` (Task 3) now takes `nutzerId` as an explicit parameter, and `Preislisten.tsx` (Task 6) sources it from `useSession()` — the same, already-established pattern `Bons.tsx` uses for `darfStornieren` (`const { profil } = useSession()`). Task 6's test wraps `<Preislisten>` in `SitzungKontext.Provider` (mirroring `Bons.dom.test.tsx:61-71`) and asserts `setzeUebersteuerung` is called with the session's own `nutzerId`, closing the coverage gap that let this slip through the first self-review.
 
-**Placeholder scan:** no "TBD"/"TODO" remain. Two spots are deliberately marked as sketches needing the executor to read one more file first (Task 8 Step 1's `Shell.dom.test.tsx` setup, Task 9 Step 1's `Kasse.dom.test.tsx` fixture names) rather than guessed at — both name the exact file and exact thing to look for, per this plan's own research showing those files were only partially read during planning. Task 6's component is explicitly flagged as needing the `Lieferanten.tsx` race-condition comments ported in full during review, not omitted.
+**Two more gaps found during a second coordinator pass (after the fork's own self-review had already marked its work done) and closed, not left as sketches:**
 
-**Type consistency:** `AktivePreisliste { id, bezeichnung, istStandard }` (Task 4) matches its use in Task 3 (`ladeAktivePreisliste`'s return), Task 6 (not used directly — Sonderliste type instead), and Task 9 (`daten.preisliste.istStandard`). `Wiederholungsregel { wochentage, start, dauerMinuten }` (Task 3) matches Task 5's component props and Task 6's `Entwurf.wiederholungsregel`. `Sonderliste`/`PreislistePosition`/`Uebersteuerung` (Task 3) match their consumers in Tasks 6-7 field-for-field.
+- **Task 8** originally invented a standalone `it()` against a nonexistent `renderShell({rolle: 'verwalter'})` helper. The real `Shell.dom.test.tsx` has no per-point tests at all — it holds one shared `VERWALTUNGSPUNKTE` array (line 92) that two `toEqual` tests compare against by name ("alle sechs Verwaltungspunkte"). Task 8 now extends that array and renames both tests to "sieben" instead of adding an isolated assertion that would have compiled and passed while leaving the real regression tests silently unchanged.
+- **Task 4's rename cascades further than the fork's plan accounted for.** Removing `ladeStandardpreisliste` breaks `src/data/kasse.ts` (its only caller) and `src/data/kasse.test.ts` (which mocks it by name) immediately — not in Task 4, but as soon as Task 3's own `npm run typecheck` step runs, one commit earlier than the fork's plan touched either file. Task 3 now updates both in the same commit as the rename. Separately, `Kassendaten.preisliste` gaining a required `istStandard` field breaks four fixture literals in `Kasse.dom.test.tsx` that predate it; Task 4 now fixes all four, and Task 9 additionally fixes three pre-existing assertions that hardcoded the OLD `'Preisliste: {name}'` text (one now-wrong assertion for the standard-list case, two synchronization points waiting on text that only exists after Task 9's own Step 3) — including recognizing that the pre-existing "Fall 33" SK013 test, once its fixture carries `istStandard: false`, already *is* the Entscheidung-9 proof, making the fork's originally-invented fourth test redundant.
+
+**Placeholder scan:** no "TBD"/"TODO" remain. Task 6's component is explicitly flagged as needing the `Lieferanten.tsx` race-condition comments ported in full during review, not omitted.
+
+**Type consistency:** `AktivePreisliste { id, bezeichnung, istStandard }` (Task 4) matches its use in Task 3 (`ladeAktivePreisliste`'s return, and `kasse.test.ts`'s fixtures per Task 3 Step 5), Task 6 (not used directly — Sonderliste type instead), and Task 9 (`daten.preisliste.istStandard`). `Wiederholungsregel { wochentage, start, dauerMinuten }` (Task 3) matches Task 5's component props and Task 6's `Entwurf.wiederholungsregel`. `Sonderliste`/`PreislistePosition`/`Uebersteuerung` (Task 3) match their consumers in Tasks 6-7 field-for-field. `setzeUebersteuerung`'s signature (`{preislisteId, nutzerId, giltBis}`) matches its one call site in Task 6 and its test in Task 3.
 
 ---
 
