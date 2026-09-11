@@ -33,8 +33,9 @@ const VORSCHLAG_SPALTEN =
  *      zwei Stuecken. Aus einem select(string) leitet supabase-js keinen
  *      Zeilentyp mit diesen Feldern ab — das gaebe TS2339.
  *   2. Spalten einer SICHT sind im Generator durchweg `| null`
- *      (src/lib/database.types.ts:1014-1032 zeigt es fuer die beiden
- *      vorhandenen Sichten), die Zieltypen dagegen nicht — das gaebe TS2322.
+ *      (src/lib/database.types.ts:1056-1081 — der Views-Block; alle neun
+ *      Spalten von v_bestellvorschlag stehen dort ab 1068 nullbar), die
+ *      Zieltypen dagegen nicht — das gaebe TS2322.
  *
  * `as unknown as` ist dafuer die Hauspraezedenz: bargeld, artikel, bestand,
  * kasse, bon und kassenabschluss machen es genauso.

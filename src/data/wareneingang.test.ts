@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import { bucheWareneingang, ladeBestellvorschlag, ladeLieferungen } from './wareneingang'
+import { AppError } from '../lib/errors'
 
 // Die Spaltenliste als Kopie, damit ein select('*') im Modul sofort auffaellt.
 const LIEFERUNG_SPALTEN =
   'id,lieferant_id,lieferdatum,summe_cent,lieferant(name),wareneingang_position(id)'
+
+// Die Kette UNTER Artikelfilter, ebenfalls als Kopie und BEWUSST ausgeschrieben
+// statt per .replace() aus der Zeile darueber abgeleitet: Eine Ableitung wuerde
+// den Umbau des Moduls nachbauen und mit ihm gemeinsam brechen.
+const LIEFERUNG_SPALTEN_GEFILTERT =
+  'id,lieferant_id,lieferdatum,summe_cent,lieferant(name),' +
+  'wareneingang_position!inner(id,artikel_id)'
+
+// Die neun Spalten der Sicht als Kopie. einkaufspreis_cent steht bewusst nicht
+// darin — die Rolle benutzer darf die Spalte nicht lesen.
+const VORSCHLAG_SPALTEN =
+  'artikel_id,bezeichnung,groesse,bestand,mindestbestand,zielbestand,' +
+  'gebinde_groesse,stammdaten_gepflegt,bestellmenge_gebinde'
 
 interface Protokoll {
   tabelle?: string
@@ -125,6 +139,13 @@ describe('ladeLieferungen', () => {
       ['lieferant_id', 'l1'],
       ['wareneingang_position.artikel_id', 'a1'],
     ])
+    // DER UMBAU AUF !inner, und er ist die stillste Stelle des Moduls: Ohne
+    // !inner filtert die Einbettung nichts weg — PostgREST liefert dann jede
+    // Lieferung des Zeitraums, nur mit leerem Positions-Array. Die Liste saehe
+    // vollstaendig aus und zeigte ueberall "0 Positionen". Kein Fehler, keine
+    // Meldung, nur falsche Zahlen. Bricht die Zielzeichenkette des .replace(),
+    // faellt genau diese Zusicherung.
+    expect(protokoll.selectSpalten).toBe(LIEFERUNG_SPALTEN_GEFILTERT)
   })
 
   it('laesst eine leere Grenze WEG statt sie leer zu uebergeben', async () => {
@@ -132,6 +153,15 @@ describe('ladeLieferungen', () => {
     await ladeLieferungen(client, { vonDatum: '', bisDatum: '2026-09-30' })
     expect(protokoll.gteAufrufe).toEqual([])
     expect(protokoll.lteAufrufe).toEqual([['lieferdatum', '2026-09-30']])
+
+    // Die andere Grenze einzeln, mit EIGENEM Ersatz: das Protokoll sammelt
+    // ueber Aufrufe hinweg, ein zweiter Aufruf auf demselben Client haengte
+    // seine Eintraege an die vorhandenen. Beide Grenzen normalisieren, aber
+    // nur eine davon gemessen — das ist die Haelfte der Zusicherung.
+    const { client: clientBis, protokoll: protokollBis } = fakeClient({ data: [], error: null })
+    await ladeLieferungen(clientBis, { vonDatum: '2026-09-01', bisDatum: '' })
+    expect(protokollBis.gteAufrufe).toEqual([['lieferdatum', '2026-09-01']])
+    expect(protokollBis.lteAufrufe).toEqual([])
   })
 
   it('faltet die Rohzeile und zaehlt die Positionen', async () => {
@@ -174,6 +204,37 @@ describe('ladeLieferungen', () => {
     const { client } = fakeClient({ data: [], error: null })
     await expect(ladeLieferungen(client, {})).resolves.toEqual([])
   })
+
+  /**
+   * DAS GEGENSTUECK ZUM TEST DARUEBER, und ohne es ist jener gefaehrlich:
+   * Entfiele der Wurf, machte `(data ?? [])` aus einem Serverfehler eine leere
+   * Liste — der Leerzustand zeigte "keine Lieferungen" statt einer Stoerung.
+   *
+   * DER STATUS IST DER TRAEGER DER KLASSIFIKATION. 57014 ist ein
+   * Nicht-SK-Code, also der einzige unterscheidende Fall: MIT Status 503 greift
+   * istStoerung() und die Klasse ist 'netz'; OHNE zweites Argument schaltet der
+   * gesetzte code die Wortlautpruefung ab (src/lib/errors.ts:78-95) und die
+   * Klasse fiele auf 'dauerhaft'. 'netz' wird wiederholt, 'dauerhaft' geht in
+   * den Totbrief — die Verwechslung ist N-05, nicht Kosmetik.
+   */
+  it('wirft bei einem Serverfehler und reicht den Status an zuAppError weiter', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: '57014', message: 'canceling statement due to statement timeout' },
+      status: 503,
+    })
+
+    const fehler = await ladeLieferungen(client, {}).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('netz')
+    expect((fehler as AppError).status).toBe(503)
+    // Positiv statt "nicht der andere Satz": TEXT.netz aus src/lib/errors.ts.
+    // Ein 57014 traegt kein SK-Praefix, sein englischer Wortlaut wird deshalb
+    // nicht angezeigt.
+    expect((fehler as AppError).message).toBe(
+      'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.')
+  })
 })
 
 describe('ladeBestellvorschlag', () => {
@@ -181,11 +242,14 @@ describe('ladeBestellvorschlag', () => {
     const { client, protokoll } = fakeClient({ data: [], error: null })
     await ladeBestellvorschlag(client)
     expect(protokoll.tabelle).toBe('v_bestellvorschlag')
-    expect(protokoll.selectSpalten).not.toContain('*')
-    expect(protokoll.selectSpalten).not.toContain('einkaufspreis')
+    // toBe statt zweier not.toContain: Eine Zusicherung, die nur ZWEI falsche
+    // Werte ausschliesst, laesst unendlich viele andere zu — eine entfallene
+    // Spalte kaeme am Tresen als undefined an und bliebe hier gruen.
+    expect(protokoll.selectSpalten).toBe(VORSCHLAG_SPALTEN)
+    expect(protokoll.orderAufrufe).toEqual([['bezeichnung', { ascending: true }]])
   })
 
-  it('reicht die fehlende Bestellmenge als null durch, nicht als 0', async () => {
+  it('faltet alle neun Spalten und laesst die fehlende Bestellmenge null', async () => {
     const { client } = fakeClient({
       data: [{
         artikel_id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 10,
@@ -194,8 +258,37 @@ describe('ladeBestellvorschlag', () => {
       }],
       error: null,
     })
-    const [zeile] = await ladeBestellvorschlag(client)
-    expect(zeile?.bestellmengeGebinde).toBeNull()
-    expect(zeile?.stammdatenGepflegt).toBe(false)
+    // toEqual ueber das VOLLE Objekt: Neun Felder werden von snake_case nach
+    // camelCase umgehaengt, und eine vertauschte Zuordnung (bestand <->
+    // mindestbestand) waere an zwei Einzelpruefungen vorbeigelaufen. Die
+    // Werte sind deshalb paarweise verschieden gewaehlt.
+    await expect(ladeBestellvorschlag(client)).resolves.toEqual([{
+      artikelId: 'a1',
+      bezeichnung: 'Pils',
+      groesse: '0,5 l',
+      bestand: 10,
+      mindestbestand: 50,
+      zielbestand: 0,
+      gebindeGroesse: 24,
+      stammdatenGepflegt: false,
+      // null heisst "nicht berechenbar" und darf nicht zu 0 werden — 0 hiesse
+      // "nichts bestellen".
+      bestellmengeGebinde: null,
+    }])
+  })
+
+  /** Wie bei ladeLieferungen: ohne Wurf wuerde ein Fehler zur leeren Liste. */
+  it('wirft bei einem Serverfehler und reicht den Status an zuAppError weiter', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: '57014', message: 'canceling statement due to statement timeout' },
+      status: 503,
+    })
+
+    const fehler = await ladeBestellvorschlag(client).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('netz')
+    expect((fehler as AppError).status).toBe(503)
   })
 })
