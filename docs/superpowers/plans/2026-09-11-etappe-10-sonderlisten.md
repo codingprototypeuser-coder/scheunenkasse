@@ -40,7 +40,19 @@
 
 - [ ] **Step 1: Write the failing pgTAP file**
 
-Create `supabase/tests/220_preisaufloesung_sonderlisten.sql`:
+Create `supabase/tests/220_preisaufloesung_sonderlisten.sql`. **Corrected
+during execution** (SDD ledger, Task 1): the block below is the as-built,
+verified version — the version originally drafted here anchored the DST
+fixture on a Saturday and claimed `2026-10-25 01:00 UTC` was "the last
+second before the changeover"; both were factually wrong for the real EU
+DST transition (always the last Sunday of October; that UTC instant is
+already the first second of winter time), and the Saturday anchor also
+silently collided with the unrelated Sept 5 weekend fixture below. The
+implementer diagnosed this empirically against the linked dev database,
+fixed it via `advisor()`-checked reasoning, and a task reviewer
+independently re-verified the weekday/offset arithmetic by hand before
+approving. Sixteen assertions, not eighteen — a miscount in the original
+draft, not missing coverage.
 
 ```sql
 -- ---------------------------------------------------------------------------
@@ -67,10 +79,14 @@ insert into kennung values
   ('regel_dst',     '55555555-5555-4555-8555-000000000005'),
   ('inaktiv',       '55555555-5555-4555-8555-000000000006');
 
--- Absolutes Zeitfenster: 05.09.2026 18:00 bis 06.09.2026 02:00 (Samstag Fest).
+-- Absolutes Zeitfenster: 05.09.2026 18:00 bis 23:00 (Samstag Fest), bewusst
+-- INNERHALB des Samstags. Ein absolutes Fenster braucht — anders als die
+-- Wiederholungsregel — keine Wochentagslogik; ein Ueberschneiden mit dem
+-- DST-Sonntag weiter unten (regel_dst gilt jeden Sonntag 01:00-04:00) waere
+-- hier nur ein vermeidbares Risiko.
 insert into public.preisliste (id, bezeichnung, gueltig_von, gueltig_bis)
 values ((select id from kennung where name = 'fenster'), 'zzz-test-Fenster',
-        '2026-09-05 18:00+02', '2026-09-06 02:00+02');
+        '2026-09-05 18:00+02', '2026-09-05 23:00+02');
 
 -- Ueberschneidendes zweites Fenster, JUENGER angelegt und mit spaeterem
 -- gueltig_von — muss das erste stechen (Entscheidung 4).
@@ -89,11 +105,18 @@ insert into public.preisliste (id, bezeichnung, wiederholungsregel)
 values ((select id from kennung where name = 'regel2'), 'zzz-test-Freitagsregel2',
         '{"wochentage":[5],"start":"20:00","dauer_minuten":60}');
 
--- DST-Fall: samstags ab 01:00 fuer 180 Minuten, ueber die Umstellungsnacht
--- vom 24. auf den 25.10.2026 (Sommerzeit endet 25.10.2026 03:00 -> 02:00).
+-- DST-Fall: sonntags ab 01:00 fuer 180 Minuten. Die Umstellung faellt IMMER
+-- auf den letzten Sonntag im Oktober und liegt damit lokal auch auf dessen
+-- Kalendertag, nicht auf dem Samstag davor — 25.10.2026 01:00 UTC ist
+-- bereits 02:00 MEZ (Winterzeit), nicht mehr 03:00 MESZ. wochentage:[7] ist
+-- deshalb keine freie Wahl, sondern die Konsequenz aus extract(isodow from
+-- ...): 7 = Sonntag. Mit [6] (Samstag) wuerde die Regel nur ueber den
+-- "Gestern"-Blick der Aufloesung erreicht — und ein Fenster, das taeglich um
+-- 04:00 endet, ueberschreitet nie Mitternacht und erreicht den Sonntag damit
+-- gar nicht.
 insert into public.preisliste (id, bezeichnung, wiederholungsregel)
 values ((select id from kennung where name = 'regel_dst'), 'zzz-test-DST-Regel',
-        '{"wochentage":[6],"start":"01:00","dauer_minuten":180}');
+        '{"wochentage":[7],"start":"01:00","dauer_minuten":180}');
 
 -- Deaktivierte Sonderliste mit Zeitfenster — darf NIE gewinnen.
 insert into public.preisliste (id, bezeichnung, gueltig_von, gueltig_bis, aktiv)
@@ -122,12 +145,12 @@ insert into tap (zeile) select is(
   'in der Ueberschneidung gewinnt das juengere Fenster (Entscheidung 4)');
 
 insert into tap (zeile) select is(
-  private.aktive_preisliste('2026-09-06 01:00+02'),
+  private.aktive_preisliste('2026-09-05 22:00+02'),
   (select id from kennung where name = 'fenster'),
   'nach Ende des zweiten Fensters gilt wieder das erste');
 
 insert into tap (zeile) select is(
-  private.aktive_preisliste('2026-09-06 02:00+02'),
+  private.aktive_preisliste('2026-09-05 23:00+02'),
   (select id from kennung where name = 'standardliste'),
   'das Fenster ist halboffen — am Ende selbst gilt es nicht mehr');
 
@@ -187,27 +210,37 @@ insert into tap (zeile) select is(
   'eine Uebersteuerung auf eine deaktivierte Sonderliste faellt durch — Standardliste gilt');
 
 -- ---------------------------------------------------------------------------
--- DST: Umstellung Sommerzeit -> Winterzeit, 25.10.2026 03:00 -> 02:00.
--- Das Fenster "samstags 01:00 + 180 Minuten" bedeutet wall-clock bis 04:00,
--- unabhaengig von der Umstellung in der Nacht.
+-- DST: Umstellung Sommerzeit -> Winterzeit, 25.10.2026 03:00 MESZ -> 02:00
+-- MEZ. Das Fenster "sonntags 01:00 + 180 Minuten" bedeutet wall-clock bis
+-- 04:00 lokal, unabhaengig davon, wie viele Realsekunden das in der
+-- Umstellungsnacht sind.
+--
+-- Die eigentliche Unterscheidung traegt Zusicherung 'd', nicht 'c': Unter
+-- einer (falschen) VERSTRICHENE-ZEIT-Rechnung begaenne das Fenster um
+-- 2026-10-24 23:00 UTC (01:00 MESZ) und endete 180 Realminuten spaeter, also
+-- 2026-10-25 02:00 UTC — 'd' (02:30 UTC) laege danach und faende die
+-- Standardliste. Nur die wall-clock-Rechnung (Ende immer 04:00 lokal, egal
+-- wie viele Realsekunden das sind — hier wegen der Umstellung 210 statt 180)
+-- laesst 'd' noch in der Regel liegen. 'c' allein wuerde beide Rechnungen
+-- nicht auseinanderhalten.
 -- ---------------------------------------------------------------------------
 insert into tap (zeile) select is(
-  private.aktive_preisliste('2026-10-24 22:00 UTC'),  -- 25.10., 00:00 Sommerzeit (+02)
+  private.aktive_preisliste('2026-10-24 22:00 UTC'),  -- 25.10., 00:00 MESZ (+02)
   (select id from kennung where name = 'standardliste'),
   'DST: vor 01:00 lokal gilt noch die Standardliste');
 
 insert into tap (zeile) select is(
-  private.aktive_preisliste('2026-10-25 05:30 UTC'),  -- 25.10., 06:30 Winterzeit (+01) - klar VOR 01:00-04:00 lokal des naechsten Zyklus, aber INNERHALB des Fensters, das um 01:00 begann
+  private.aktive_preisliste('2026-10-25 05:30 UTC'),  -- 25.10., 06:30 MEZ (+01) — weit nach dem wall-clock-Ende 04:00
   (select id from kennung where name = 'standardliste'),
   'DST: weit nach 04:00 lokal gilt wieder die Standardliste');
 
 insert into tap (zeile) select is(
-  private.aktive_preisliste('2026-10-25 01:00 UTC'),  -- 25.10., 03:00 Sommerzeit = letzte Sekunde vor der Umstellung
+  private.aktive_preisliste('2026-10-25 01:00 UTC'),  -- 25.10., 02:00 MEZ — die ERSTE Sekunde der Winterzeit, nicht die letzte der Sommerzeit
   (select id from kennung where name = 'regel_dst'),
-  'DST: kurz vor der Umstellung liegt der Zeitpunkt noch im wall-clock-Fenster 01:00-04:00');
+  'DST: kurz nach der Umstellung liegt der Zeitpunkt im wall-clock-Fenster 01:00-04:00');
 
 insert into tap (zeile) select is(
-  private.aktive_preisliste('2026-10-25 02:30 UTC'),  -- 25.10., 03:30 Winterzeit, nach der Umstellung, noch < 04:00 lokal
+  private.aktive_preisliste('2026-10-25 02:30 UTC'),  -- 25.10., 03:30 MEZ — noch innerhalb des wall-clock-Endes 04:00 lokal (Begruendung im Abschnittskopf oben)
   (select id from kennung where name = 'regel_dst'),
   'DST: nach der Umstellung, aber vor dem wall-clock-Ende 04:00, gilt die Regel weiter');
 
@@ -228,7 +261,16 @@ Expected: FAIL — `private.aktive_preisliste` still only implements the standar
 
 - [ ] **Step 3: Write the migration**
 
-Create `supabase/migrations/<ts>_aktive_preisliste_sonderlisten.sql`:
+Create `supabase/migrations/<ts>_aktive_preisliste_sonderlisten.sql`. **One
+mechanical correction during execution** (SDD ledger, Task 1): the two `add
+constraint` clauses below must be two separate `alter table` statements, not
+one comma-chained statement as an earlier draft had it — `scripts/db-abgleich.mjs`'s
+drift-detection regex only recognizes `add constraint NAME` immediately after
+`alter table schema.tabelle`, and a comma-appended second clause in the same
+statement is invisible to it (confirmed by the repo's own precedent in
+`20260904020000_bestandskorrektur.sql`, which already splits multi-constraint
+migrations this way). No behavioral difference — same two named constraints,
+same conditions, same comments.
 
 ```sql
 -- ---------------------------------------------------------------------------
@@ -238,7 +280,9 @@ Create `supabase/migrations/<ts>_aktive_preisliste_sonderlisten.sql`:
 
 alter table public.preisliste
   add constraint preisliste_zeitfenster_oder_regel
-    check (gueltig_von is null and gueltig_bis is null or wiederholungsregel is null),
+    check (gueltig_von is null and gueltig_bis is null or wiederholungsregel is null);
+
+alter table public.preisliste
   add constraint preisliste_zeitfenster_beide_oder_keins
     check ((gueltig_von is null) = (gueltig_bis is null));
 
