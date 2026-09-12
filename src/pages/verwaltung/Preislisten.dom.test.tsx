@@ -7,6 +7,7 @@ import type { Sitzung } from '../../auth/sitzungKontext'
 import { Preislisten } from './Preislisten'
 
 import { ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speicherePreisliste } from '../../data/preisliste'
+import { geraetezeitJetzt } from '../../lib/datetime'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt: seine
@@ -60,7 +61,13 @@ async function baue() {
       </MemoryRouter>
     </SitzungKontext.Provider>,
   )
-  await screen.findByText(/Sommerfest/)
+  // ALS LINK und nicht als blosser Text: Seit Teil 4 der
+  // Schlussdurchsicht-Fixrunde kann der Uebersteuerungs-Verlauf "Sommerfest"
+  // ebenfalls zeigen (als reinen Text, kein Link) — ein Test, der
+  // ladeUebersteuerungen mit einem Eintrag zu 's1' fuellt, faende
+  // /Sommerfest/ dann zweimal. Der Link in der Sonderlisten-Tabelle bleibt
+  // eindeutig.
+  await screen.findByRole('link', { name: /Sommerfest/ })
   return ergebnis
 }
 
@@ -161,6 +168,45 @@ describe('Preislisten', () => {
 
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('zeigt im Aktivieren-Dialog, welche Uebersteuerung gerade aktiv ist (Teil 4)', async () => {
+    // Entscheidung 3: "Jetzt aktivieren bis ..." existiert, damit ein
+    // Verwalter eine laufende Uebersteuerung vorzeitig beenden kann — ohne
+    // diesen Hinweis saehe er nicht, dass ein zu frueh gewaehltes "Gilt bis"
+    // die ALTE Uebersteuerung danach stillschweigend wieder aufleben liesse.
+    //
+    // Relativ zu Date.now() gebildet (geraetezeitJetzt statt eines fixen
+    // Literals oder gefaelschter Systemzeit) — dieselbe Zeitbasis, die
+    // aktuellAktiv beim Oeffnen des Dialogs selbst ansetzt.
+    const jetzt = Date.now()
+    vi.mocked(ladeUebersteuerungen).mockResolvedValue([
+      {
+        id: 'u1', preislisteId: 's1',
+        giltAb: geraetezeitJetzt(new Date(jetzt - 3600_000)),
+        giltBis: geraetezeitJetzt(new Date(jetzt + 3600_000)),
+        erstelltAm: geraetezeitJetzt(new Date(jetzt - 3600_000)),
+      },
+    ])
+    await baue()
+
+    const knoepfe = screen.getAllByRole('button', { name: /jetzt aktivieren bis/i })
+    fireEvent.click(knoepfe[0]!)
+
+    // Gescoped auf den Dialog: Der Verlauf darunter zeigt "Sommerfest: ... bis
+    // ..." ebenfalls, ungescoped faende getByText also zwei Treffer.
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByText(/Gerade aktiv über eine Übersteuerung: Sommerfest/)).toBeTruthy()
+  })
+
+  it('zeigt im Aktivieren-Dialog keinen Hinweis, wenn gerade keine Uebersteuerung aktiv ist', async () => {
+    await baue()
+
+    const knoepfe = screen.getAllByRole('button', { name: /jetzt aktivieren bis/i })
+    fireEvent.click(knoepfe[0]!)
+
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.queryByText(/Gerade aktiv über eine Übersteuerung/)).toBeNull()
   })
 
   it('zeigt einen Leerzustand ohne Sonderlisten', async () => {

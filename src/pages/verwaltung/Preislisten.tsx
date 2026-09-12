@@ -9,7 +9,7 @@ import { Warten } from '../../components/Warten'
 import {
   ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speicherePreisliste,
 } from '../../data/preisliste'
-import type { Sonderliste } from '../../data/preisliste'
+import type { Sonderliste, Uebersteuerung } from '../../data/preisliste'
 import type { Wiederholungsregel } from '../../preisliste/typen'
 import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
 import { formatiereZeitpunkt } from '../../lib/datetime'
@@ -110,7 +110,17 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
 
-  const [aktivierungsZiel, setAktivierungsZiel] = useState<{ id: string; bezeichnung: string } | null>(null)
+  /**
+   * `geoeffnetUm` (Teil 4 der Schlussdurchsicht-Fixrunde): der Zeitanker fuer
+   * `aktuellAktiv` unten — EINMAL beim Oeffnen erhoben (`Date.now()` steht in
+   * oeffneAktivierung, einer Ereignisbehandlung, nicht beim Rendern; ein
+   * Aufruf dort waere unrein und fiele der react(refs)-Verwandten Regel
+   * gegen Seiteneffekte im Rendern zum Opfer). Der Dialog zeigt damit
+   * durchgehend denselben Stand, solange er offen bleibt, statt bei jedem
+   * Rendern einen neuen Augenblick zu erheben.
+   */
+  const [aktivierungsZiel, setAktivierungsZiel] =
+    useState<{ id: string; bezeichnung: string; geoeffnetUm: number } | null>(null)
   const [giltBis, setGiltBis] = useState('')
   const [aktivierungsFehler, setAktivierungsFehler] = useState<string | null>(null)
   const [aktiviert, setAktiviert] = useState(false)
@@ -138,11 +148,18 @@ export function Preislisten({ client }: { client: Kassenclient }) {
    *
    * `verlauf.laedtNach` ZAEHLT HIER BEWUSST NICHT MIT, anders als `listen`:
    * Der Verlauf ist ein reines Protokoll (F-43) ohne eigenen
-   * Formular-Knopf, der eine seiner Zeilen in einen Dialog uebernaehme. Kein
-   * Dialog dieser Maske liest aus `verlauf.daten` — ein Nachladevorgang dort
-   * kann also keine Zeile eines offenen oder neu geoeffneten Formulars
-   * veralten lassen. Angesagt ist dieser Zustand trotzdem: als eigener Satz
-   * unter der Verlauf-Ueberschrift (Ruling R85).
+   * Formular-Knopf, der eine seiner Zeilen in einen Dialog uebernaehme.
+   *
+   * SEIT TEIL 4 DER SCHLUSSDURCHSICHT-FIXRUNDE zeigt der Aktivieren-Dialog
+   * zwar eine Information AUS `verlauf.daten` (`aktuellAktiv` unten, die
+   * gerade aktive Uebersteuerung, falls es eine gibt) — das aendert an dieser
+   * Abwaegung aber nichts: `aktuellAktiv` wird bei JEDEM Rendern frisch aus
+   * `verlauf.daten` abgeleitet und dabei nirgends in den Zustand des
+   * Formulars KOPIERT — nur der Zeitanker `geoeffnetUm` liegt in
+   * `aktivierungsZiel`, gesetzt beim Oeffnen. Ein Nachladevorgang kann also
+   * keine „eingefrorene" Zeile veralten lassen; er zeigt beim naechsten
+   * Rendern schlicht den neuesten Stand. Angesagt ist der Ladezustand
+   * trotzdem: als eigener Satz unter der Verlauf-Ueberschrift (Ruling R85).
    */
   const arbeitet = beschaeftigt || listen.laedtNach
 
@@ -225,7 +242,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     setAktivierungsFehler(null)
     setGiltBis('')
     zielOeffnungRef.current += 1
-    setAktivierungsZiel({ id, bezeichnung })
+    setAktivierungsZiel({ id, bezeichnung, geoeffnetUm: Date.now() })
   }
 
   async function speichern(ereignis: FormEvent) {
@@ -326,6 +343,28 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     return listen.daten?.find((s) => s.id === preislisteId)?.bezeichnung ?? UNBEKANNTE_LISTE
   }
 
+  /**
+   * Welche Uebersteuerung gilt GENAU ZUM ZEITPUNKT `jetzt`? Teil 4 der
+   * Schlussdurchsicht-Fixrunde: Entscheidung 3 begruendet "Jetzt aktivieren
+   * bis ..." unter anderem damit, eine laufende Uebersteuerung vorzeitig zu
+   * beenden — ohne diesen Hinweis saehe niemand, dass ein zu frueh gewaehltes
+   * "Gilt bis" die ALTE Uebersteuerung danach stillschweigend wieder
+   * aufleben liesse.
+   *
+   * `daten` kommt bereits absteigend nach `giltAb` sortiert
+   * (ladeUebersteuerungen ordnet `order('gilt_ab', {ascending: false})`) —
+   * der ERSTE Treffer ist damit automatisch der mit dem spaetesten `giltAb`,
+   * dieselbe Rangfolge, die private.aktive_preisliste selbst zieht (`order by
+   * u.gilt_ab desc`, Migration
+   * 20260911233255_aktive_preisliste_sonderlisten.sql). Ein erneutes
+   * Sortieren hier waere eine zweite Umsetzung derselben Regel.
+   */
+  function aktuellAktiveUebersteuerung(daten: Uebersteuerung[], jetzt: number): Uebersteuerung | null {
+    return (
+      daten.find((u) => new Date(u.giltAb).getTime() <= jetzt && new Date(u.giltBis).getTime() > jetzt) ?? null
+    )
+  }
+
   function beschreibung(s: Sonderliste): string {
     if (s.wiederholungsregel !== null) {
       // `start` ist bereits eine reine Uhrzeit ("18:00") und kein
@@ -338,6 +377,16 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     }
     return 'Kein Zeitfenster hinterlegt'
   }
+
+  /**
+   * Fuer die Infozeile im Aktivieren-Dialog (Teil 4). `null`, solange der
+   * Dialog zu ist (kein `geoeffnetUm`) oder der Verlauf noch nicht geladen
+   * hat — ein Hinweis auf Verdacht waere schlimmer als gar keiner.
+   */
+  const aktuellAktiv =
+    aktivierungsZiel === null || verlauf.phase !== 'bereit'
+      ? null
+      : aktuellAktiveUebersteuerung(verlauf.daten, aktivierungsZiel.geoeffnetUm)
 
   return (
     <div className="flex flex-col gap-6">
@@ -549,6 +598,15 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           <div className="flex flex-col gap-4">
             {aktivierungsFehler !== null && (
               <Hinweis art="fehler" titel="Die Übersteuerung wurde nicht angelegt"><p>{aktivierungsFehler}</p></Hinweis>
+            )}
+            {aktuellAktiv !== null && (
+              // Rein informativ (Teil 4): kein Vorbelegen von giltBis damit —
+              // wer ein frueheres Ende tippt, tut es wissentlich, nicht
+              // blind. Kein <Hinweis>: Es ist keine Fehlermeldung, sondern
+              // ein Sachstand, wie die Zeile im Verlauf darunter.
+              <p className="text-sm text-text-schwach">
+                Gerade aktiv über eine Übersteuerung: {bezeichnungFuerListe(aktuellAktiv.preislisteId)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
+              </p>
             )}
             <label className="flex flex-col gap-1">
               <span>Gilt bis</span>
