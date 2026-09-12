@@ -1,0 +1,271 @@
+// fireEvent und KEINE jest-dom-Matcher — dieselbe Begruendung wie in
+// Einkauf.dom.test.tsx:1-10: @testing-library/user-event und
+// @testing-library/jest-dom sind in diesem Projekt nicht installiert.
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppError } from '../../lib/errors'
+import type { Kassenclient } from '../../lib/supabase'
+import { Auswertungen } from './Auswertungen'
+
+/**
+ * Geprueft wird die SEITE, nicht PostgREST: src/data/auswertung.ts ist
+ * ersetzt und antwortet kontrolliert (Ruling R40, Vorbild
+ * Einkauf.dom.test.tsx:29-33,78) — `vi.mock` plus `vi.mocked`, kein
+ * `vi.spyOn` auf den Modul-Namensraum.
+ */
+vi.mock('../../data/auswertung')
+
+import { ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons } from '../../data/auswertung'
+
+const CLIENT = {} as Kassenclient
+
+/**
+ * PILS STEHT IN ZWEI PREISLISTEN, Cola nur in einer — genau der Fall, den die
+ * F-42-Fussnote und die Verdichtung in der Artikelrangliste auseinanderhalten
+ * muessen. Sommerfest ist die Sonderliste (preislisteIstStandard false) und
+ * traegt deshalb die Fussnote; Standardpreise nicht.
+ */
+const PILS_STANDARD = {
+  artikelId: 'a1',
+  artikelBezeichnung: 'Pils',
+  artikelGroesse: '0,5 l',
+  preislisteId: 'p-standard',
+  preislisteBezeichnung: 'Standardpreise',
+  preislisteIstStandard: true,
+  menge: 3,
+  umsatzCent: 1050,
+  rohertragCent: 810,
+  rohertragUnvollstaendig: false,
+}
+const COLA_STANDARD = {
+  artikelId: 'a2',
+  artikelBezeichnung: 'Cola',
+  artikelGroesse: '0,33 l',
+  preislisteId: 'p-standard',
+  preislisteBezeichnung: 'Standardpreise',
+  preislisteIstStandard: true,
+  menge: 5,
+  umsatzCent: 1650,
+  rohertragCent: null,
+  rohertragUnvollstaendig: true,
+}
+const PILS_SOMMERFEST = {
+  artikelId: 'a1',
+  artikelBezeichnung: 'Pils',
+  artikelGroesse: '0,5 l',
+  preislisteId: 'p-sommer',
+  preislisteBezeichnung: 'Sommerfest',
+  preislisteIstStandard: false,
+  menge: 2,
+  umsatzCent: 700,
+  rohertragCent: 540,
+  rohertragUnvollstaendig: false,
+}
+
+/**
+ * Die verdichtete Rangliste bekommt eine EIGENE Menge/Umsatz/Rohertrag-Folge
+ * und einen dritten Artikel (Aperol), damit "nach Menge" und "nach Rohertrag"
+ * zwei WIRKLICH verschiedene Reihenfolgen ergeben (Ruling-Testliste, Punkt
+ * "sort by rohertrag ... order changes accordingly").
+ */
+const PILS_GESAMT = {
+  artikelId: 'a1',
+  artikelBezeichnung: 'Pils',
+  artikelGroesse: '0,5 l',
+  menge: 5,
+  umsatzCent: 1750,
+  rohertragCent: 1350,
+  rohertragUnvollstaendig: false,
+}
+const COLA_GESAMT = {
+  artikelId: 'a2',
+  artikelBezeichnung: 'Cola',
+  artikelGroesse: '0,33 l',
+  menge: 4,
+  umsatzCent: 1650,
+  rohertragCent: null,
+  rohertragUnvollstaendig: true,
+}
+const APEROL_GESAMT = {
+  artikelId: 'a3',
+  artikelBezeichnung: 'Aperol',
+  artikelGroesse: null,
+  menge: 1,
+  umsatzCent: 500,
+  rohertragCent: 2000,
+  rohertragUnvollstaendig: false,
+}
+
+const BON_VERSPAETET = {
+  bonId: 'b1',
+  nummer: 42,
+  jahr: 2026,
+  kassiertAm: '2026-09-05T20:00:00.000Z',
+  empfangenAm: '2026-09-05T20:47:00.000Z',
+  verzugMinuten: 47,
+  nachtraeglich: true,
+  nutzerId: 'n1',
+  anzeigename: 'Anna',
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+})
+
+function stelleDatenBereit() {
+  vi.mocked(ladeAuswertungArtikel).mockResolvedValue({
+    jePreisliste: [PILS_STANDARD, COLA_STANDARD, PILS_SOMMERFEST],
+    jeArtikel: [PILS_GESAMT, COLA_GESAMT, APEROL_GESAMT],
+  })
+  vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 2, anzahlGegengezeichnet: 1 })
+  vi.mocked(ladeVerspaeteteBons).mockResolvedValue([BON_VERSPAETET])
+}
+
+function setzeGueltigenZeitraum() {
+  fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-05T00:00' } })
+  fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-06T00:00' } })
+}
+
+/** Nur die "Artikel"-Zellen des Tabellenkoerpers, ohne die tfoot-Summenzeile. */
+function artikelZellenTexte(tabelle: HTMLElement): (string | null)[] {
+  const tbody = tabelle.querySelector('tbody')
+  if (tbody === null) return []
+  return within(tbody)
+    .getAllByRole('cell')
+    .filter((zelle) => zelle.getAttribute('data-label') === 'Artikel')
+    .map((zelle) => zelle.textContent)
+}
+
+describe('Auswertungen', () => {
+  it('zeigt vor der Zeitraumwahl einen Hinweis statt einer leeren Flaeche und ruft nichts ab', () => {
+    render(<Auswertungen client={CLIENT} />)
+    expect(screen.getByText('Bitte einen Zeitraum wählen')).toBeDefined()
+    expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
+  })
+
+  it('zeigt bei vertauschtem Zeitraum eine Warnung statt eines Ladevorgangs', () => {
+    render(<Auswertungen client={CLIENT} />)
+    fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-06T00:00' } })
+    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-05T00:00' } })
+    expect(screen.getByText('Der Anfang muss vor dem Ende liegen')).toBeDefined()
+    expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
+  })
+
+  it('laedt die Zeilen je Preisliste, gruppiert mit Summe und der F-42-Fussnote nur an der Sonderliste', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    setzeGueltigenZeitraum()
+
+    await waitFor(() => expect(screen.getAllByText('Pils 0,5 l').length).toBeGreaterThan(0))
+    expect(screen.getByText('Cola 0,33 l')).toBeDefined()
+    // Zweimal: die Zeile von Cola und die tfoot-Gesamtzeile, beide mit
+    // unbekanntem Rohertrag.
+    expect(screen.getAllByText('Einstandspreis unbekannt').length).toBeGreaterThan(0)
+
+    // Genau EINE Fussnote — und sie steht bei der Sonderliste (Sommerfest),
+    // nicht bei der Standardliste: die Fussnotenzeile folgt unmittelbar auf
+    // die Gruppenkopfzeile, deren Text die Preisliste nennt. Eine blosse
+    // Existenzpruefung waere blind fuer eine vertauschte Bedingung
+    // (preislisteIstStandard statt !preislisteIstStandard), die still an der
+    // Standardliste haengen bliebe statt an der Sonderliste.
+    const fussnotenzeile = screen.getByText(/mangels eigenem Sonderpreis/).closest('tr')
+    expect(fussnotenzeile?.previousElementSibling?.textContent).toBe('Sommerfest')
+
+    // Betrag.tsx setzt vor "€" ein GESCHUETZTES Leerzeichen (money.ts:29-32);
+    // \s in einem RegExp trifft auch das, ein Vergleich mit einem
+    // gewoehnlichen String-toContain nicht.
+    const summenzeile = screen.getByText('Summe Standardpreise').closest('tr')
+    expect(summenzeile?.textContent).toMatch(/27,00\s€/)
+
+    const gesamtzeile = screen.getByText('Gesamt').closest('tr')
+    expect(gesamtzeile?.textContent).toMatch(/34,00\s€/)
+    expect(screen.getByText(/Rohertragssumme ist unvollständig/)).toBeDefined()
+  })
+
+  it('wechselt in die artikelweise Rangliste ohne Preislisten-Aufspaltung, standardmaessig nach Menge sortiert', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    setzeGueltigenZeitraum()
+    // "Cola 0,33 l" steht in der Ansicht je Preisliste nur einmal (nur in der
+    // Standardliste) — anders als "Pils 0,5 l", das dort zweimal steht.
+    await waitFor(() => screen.getByText('Cola 0,33 l'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+
+    // In der verdichteten Ansicht steht "Pils 0,5 l" genau EINMAL, nicht je Preisliste.
+    expect(screen.getAllByText('Pils 0,5 l')).toHaveLength(1)
+
+    const tabelle = screen.getByRole('table')
+    expect(artikelZellenTexte(tabelle)).toEqual(['Pils 0,5 l', 'Cola 0,33 l', 'Aperol'])
+
+    const mengeKopf = within(tabelle).getByRole('columnheader', { name: 'Menge' })
+    expect(mengeKopf.getAttribute('aria-sort')).toBe('descending')
+  })
+
+  it('sortiert die Rangliste nach Rohertrag um; ein unbekannter Rohertrag faellt ans Ende', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    setzeGueltigenZeitraum()
+    await waitFor(() => screen.getByText('Cola 0,33 l'))
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+    await waitFor(() => screen.getByText('Aperol'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rohertrag' }))
+
+    const tabelle = screen.getByRole('table')
+    // Aperol hat den hoechsten Rohertrag, Cola keinen bekannten — der faellt ans Ende.
+    expect(artikelZellenTexte(tabelle)).toEqual(['Aperol', 'Pils 0,5 l', 'Cola 0,33 l'])
+
+    const rohertragKopf = within(tabelle).getByRole('columnheader', { name: 'Rohertrag' })
+    const mengeKopf = within(tabelle).getByRole('columnheader', { name: 'Menge' })
+    expect(rohertragKopf.getAttribute('aria-sort')).toBe('descending')
+    expect(mengeKopf.getAttribute('aria-sort')).toBeNull()
+  })
+
+  it('zeigt den Gegenzeichnungsanteil mit Prozentsatz', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    setzeGueltigenZeitraum()
+    await waitFor(() => screen.getByText('1 von 2 Kassenabschlüssen gegengezeichnet (50 %)'))
+  })
+
+  it('zeigt Bonnummer, Name, Verzugsminuten und den Nachtragshinweis bei einem verspaeteten Bon', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    setzeGueltigenZeitraum()
+
+    const eintrag = await screen.findByText(/Bon 42\/2026/)
+    expect(eintrag.textContent).toContain('Anna')
+    expect(eintrag.textContent).toContain('47 Minuten Verzug')
+    expect(eintrag.textContent).toContain('(nachträglich gebucht)')
+  })
+
+  it('zeigt bei keinem Treffer einen Satz statt eines Bruchs in allen drei Bereichen', async () => {
+    vi.mocked(ladeAuswertungArtikel).mockResolvedValue({ jePreisliste: [], jeArtikel: [] })
+    vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
+    vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
+
+    render(<Auswertungen client={CLIENT} />)
+    setzeGueltigenZeitraum()
+
+    await waitFor(() => screen.getByText('Keine Verkäufe im gewählten Zeitraum'))
+    expect(screen.getByText('Keine Kassenabschlüsse im gewählten Zeitraum')).toBeDefined()
+    expect(screen.getByText('Keine verspäteten Bons im gewählten Zeitraum')).toBeDefined()
+  })
+
+  it('zeigt einen Fehler mit "Erneut versuchen" und behaelt die Zeitraumfelder bedienbar', async () => {
+    vi.mocked(ladeAuswertungArtikel).mockRejectedValue(
+      new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),
+    )
+    vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
+    vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
+
+    render(<Auswertungen client={CLIENT} />)
+    setzeGueltigenZeitraum()
+
+    const kasten = await screen.findByRole('alert')
+    expect(kasten.textContent).toContain('Bitte die Netzverbindung prüfen.')
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined()
+    expect(screen.getByLabelText('Von')).toBeDefined()
+  })
+})
