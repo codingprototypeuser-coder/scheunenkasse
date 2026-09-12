@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  alsBerlinerZeitpunkt,
   formatiereDatum,
   formatiereUhrzeit,
   formatiereZeitpunkt,
@@ -102,5 +103,11 @@ describe('geraetezeitJetzt', () => {
     const wert = geraetezeitJetzt()
     expect(Math.abs(new Date(wert).getTime() - vorher)).toBeLessThan(1000)
     expect(wert).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  })
+})
+
+describe('alsBerlinerZeitpunkt', () => {
+  it('haengt die Zeitzone an einen zonenlosen datetime-local-Wert an', () => {
+    expect(alsBerlinerZeitpunkt('2026-09-11T23:00')).toBe('2026-09-11T23:00 Europe/Berlin')
   })
 })

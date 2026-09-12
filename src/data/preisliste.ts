@@ -1,5 +1,6 @@
 import type { Kassenclient } from '../lib/supabase'
 import { AppError, zuAppError } from '../lib/errors'
+import { alsBerlinerZeitpunkt } from '../lib/datetime'
 import type { AktivePreisliste } from '../kasse/typen'
 import type { Wiederholungsregel } from '../preisliste/typen'
 
@@ -29,29 +30,6 @@ import type { Wiederholungsregel } from '../preisliste/typen'
 
 export const STANDARDLISTE_FEHLT_SATZ =
   'Es ist keine Standardpreisliste hinterlegt. Bitte an die Kassenleitung wenden.'
-
-/**
- * Ein Datum/Uhrzeit-Wert aus einem <input type="datetime-local">-Feld traegt
- * keinen Zeitzonen-Offset — der Browser gibt reinen Text wie "2026-09-11T23:00".
- * Ohne Zusatz wuerde Postgres das gegen die Sitzungsvorgabe lesen (seit
- * Migration 20260912021819_datenbank_zeitzone.sql zwar Europe/Berlin per
- * Datenbank-Standard, aber das ist eine zweite, unabhaengige Absicherung,
- * keine Voraussetzung fuer diese hier): der angehaengte Zonenname macht den
- * Wert unabhaengig von jeder Sitzungsvorgabe richtig, auf genau die Art, wie
- * Intl.DateTimeFormat({timeZone: 'Europe/Berlin'}) es beim Anzeigen schon tut
- * (src/lib/datetime.ts) — keine Zeitrechnung im Browser, nur ein benannter
- * Zeitpunkt, den Postgres selbst gegen seine tzdata aufloest.
- *
- * DER VERTRAG: `wert` ist die zonenlose Wanduhr-Zeichenkette, die ein
- * datetime-local-Feld liefert — nichts anderes. Ein bereits vollstaendiger
- * Zeitstempel (etwa mit Z-Suffix, wie ihn Sonderliste/Uebersteuerung beim
- * LESEN aus der Datenbank tragen) darf hier NIE hindurchlaufen — er kaeme
- * sonst als doppelte Zonenangabe an. Alle Aufrufstellen unten uebergeben
- * ausschliesslich den rohen Feldwert aus der Oberflaeche.
- */
-function alsBerlinerZeitpunkt(wert: string): string {
-  return `${wert} Europe/Berlin`
-}
 
 interface AktivePreislisteZeile {
   id: string

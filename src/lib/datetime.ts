@@ -1,5 +1,6 @@
 /**
- * Datum und Uhrzeit — fuer die Anzeige, und genau EINE Erzeugung:
+ * Datum und Uhrzeit — fuer die Anzeige, fuer das Benennen der Zone an
+ * datetime-local-Werten (alsBerlinerZeitpunkt), und genau EINE Erzeugung:
  * geraetezeitJetzt.
  *
  * N-07 verlangt Europe/Berlin in der Anzeige und UTC in der Speicherung. Was
@@ -102,6 +103,27 @@ export function monatBerlin(jetzt: Date = new Date()): string {
   const teile = berlinerTeile(jetzt)
   if (teile === null) return LEER
   return `${teile.jahr}-${teile.monat}`
+}
+
+/**
+ * Ein Datum/Uhrzeit-Wert aus einem <input type="datetime-local">-Feld traegt
+ * keinen Zeitzonen-Offset — der Browser gibt reinen Text wie "2026-09-11T23:00".
+ * Ohne Zusatz wuerde Postgres das gegen die Sitzungsvorgabe lesen (seit
+ * Migration 20260912021819_datenbank_zeitzone.sql zwar Europe/Berlin per
+ * Datenbank-Standard, aber das ist eine zweite, unabhaengige Absicherung,
+ * keine Voraussetzung fuer diese hier): der angehaengte Zonenname macht den
+ * Wert unabhaengig von jeder Sitzungsvorgabe richtig, auf genau die Art, wie
+ * Intl.DateTimeFormat({timeZone: 'Europe/Berlin'}) es beim Anzeigen schon tut
+ * (diese Datei) — keine Zeitrechnung im Browser, nur ein benannter Zeitpunkt,
+ * den Postgres selbst gegen seine tzdata aufloest.
+ *
+ * DER VERTRAG: `wert` ist die zonenlose Wanduhr-Zeichenkette, die ein
+ * datetime-local-Feld liefert — nichts anderes. Ein bereits vollstaendiger
+ * Zeitstempel darf hier NIE hindurchlaufen — er kaeme sonst als doppelte
+ * Zonenangabe an.
+ */
+export function alsBerlinerZeitpunkt(wert: string): string {
+  return `${wert} Europe/Berlin`
 }
 
 /** Datum zur Anzeige, z. B. '01.10.2026'. */
