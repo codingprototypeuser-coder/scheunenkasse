@@ -67,6 +67,10 @@ const VERWALTUNGSPUNKTE = [
   // weiter seitlich — bekannt und hingenommen (siehe die Begruendung am <nav>).
   { zu: '/verwaltung/einkauf', text: 'Einkauf' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
+  // Zehnter Punkt (Etappe 10): der Sprung von acht auf neun mit "Einkauf"
+  // war bereits bewusst hingenommen (Kommentar oben) — derselbe Kompromiss
+  // gilt hier ohne neue Abwaegung.
+  { zu: '/verwaltung/preislisten', text: 'Preislisten' },
   { zu: '/verwaltung/bons', text: 'Bons' },
 ]
 

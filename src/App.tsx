@@ -16,6 +16,8 @@ import { Einkauf } from './pages/verwaltung/Einkauf'
 import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
 import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
+import { PreislisteDetail } from './pages/verwaltung/PreislisteDetail'
+import { Preislisten } from './pages/verwaltung/Preislisten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
 
 /**
@@ -97,6 +99,14 @@ export default function App() {
                     element={<EinkaufNeu client={supabase} />}
                   />
                   <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
+                  <Route
+                    path="/verwaltung/preislisten"
+                    element={<Preislisten client={supabase} />}
+                  />
+                  <Route
+                    path="/verwaltung/preislisten/:id"
+                    element={<PreislisteDetail client={supabase} />}
+                  />
                   <Route path="/verwaltung/bons" element={<Bons client={supabase} />} />
                 </Route>
 

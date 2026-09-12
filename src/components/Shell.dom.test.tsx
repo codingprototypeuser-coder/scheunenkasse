@@ -83,13 +83,14 @@ function baue(
 }
 
 /**
- * Die sechs Punkte, die laut Auftrag erst ab Verwalter sichtbar sind — in
- * ihrer Reihenfolge: `sichtbareVerwaltungspunkte` vergleicht mit toEqual.
+ * Die Punkte, die laut Auftrag erst ab Verwalter sichtbar sind — in ihrer
+ * Reihenfolge: `sichtbareVerwaltungspunkte` vergleicht mit toEqual.
  * "Bestand" steht bewusst NICHT darin — den sieht jede Rolle.
  *
  * "Einkauf" kam mit Etappe 9 (F-23) dazu und steht neben "Lieferanten".
+ * "Preislisten" kam mit Etappe 10 dazu und steht neben "Zählung", vor "Bons".
  */
-const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Einkauf', 'Zählung', 'Bons']
+const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Einkauf', 'Zählung', 'Preislisten', 'Bons']
 
 /**
  * Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit.
@@ -135,7 +136,7 @@ describe('Navigation der Shell', () => {
     expect(screen.queryByRole('link', { name: 'Bons' })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin alle sechs Verwaltungspunkte', () => {
+  it('zeigt einer Verwalterin alle sieben Verwaltungspunkte', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
@@ -145,7 +146,7 @@ describe('Navigation der Shell', () => {
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
   // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
   // darueber blieben trotzdem gruen.
-  it('zeigt einer Adminin ebenfalls alle sechs Verwaltungspunkte', () => {
+  it('zeigt einer Adminin ebenfalls alle sieben Verwaltungspunkte', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
@@ -196,6 +197,9 @@ describe('Navigation der Shell', () => {
     )
     expect(screen.getByRole('link', { name: 'Zählung' }).getAttribute('href')).toBe(
       '/verwaltung/zaehlung',
+    )
+    expect(screen.getByRole('link', { name: 'Preislisten' }).getAttribute('href')).toBe(
+      '/verwaltung/preislisten',
     )
   })
 
