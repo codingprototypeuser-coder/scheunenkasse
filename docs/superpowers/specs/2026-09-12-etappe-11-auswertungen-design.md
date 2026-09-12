@@ -396,12 +396,15 @@ und vor jedem Nachschlag. Ablauf:
     Abweichung bei Wareneingang und Storno macht Schritt 14 sichtbar.
 14. Erkennt die drei in Entscheidung 10 benannten Monatsgrenzen-Fälle und
     trägt für jeden eingetretenen Fall einen fertigen deutschen Satz in
-    `hinweise` ein: (a) ein Kassenabschluss mit `zeitraum_bis` ausserhalb
-    `[v_von, v_bis)`, (b) ein Wareneingang mit `erstellt_am` ausserhalb des
-    Kalendermonats seines `lieferdatum`, (c) ein Gegenbon im Bereich, dessen
-    Original (`storniert_bon_id`) ausserhalb `[v_von, v_bis)` liegt (oder
-    umgekehrt). Bleibt keiner der drei Fälle zutreffend, bleibt `hinweise`
-    ein leeres Array.
+    `hinweise` ein: (a) ein Kassenabschluss, dessen `zeitraum_von` und
+    `zeitraum_bis` nicht beide in `[v_von, v_bis)` liegen — symmetrisch
+    geprüft, damit sowohl ein Abschluss, der erst im Folgemonat endet, als
+    auch einer, der bereits im Vormonat begann und nur noch mit seinem Ende
+    hereinragt, erkannt wird —, (b) ein Wareneingang mit `erstellt_am`
+    ausserhalb des Kalendermonats seines `lieferdatum`, (c) ein Gegenbon im
+    Bereich, dessen Original (`storniert_bon_id`) ausserhalb
+    `[v_von, v_bis)` liegt (oder umgekehrt). Bleibt keiner der drei Fälle
+    zutreffend, bleibt `hinweise` ein leeres Array.
 15. Baut `bericht_daten` **selbsttragend** — mit eingebetteten Namen
     (Artikel, Preisliste, Lieferant), nicht nur IDs, weil F-67 verlangt,
     dass die spätere Druckansicht ausschliesslich aus dem gespeicherten
@@ -419,13 +422,15 @@ und vor jedem Nachschlag. Ablauf:
       "rohertrag_gesamt_cent": 0,
       "rohertrag_gesamt_unvollstaendig": false,
       "umsatz_artikel": [
-        {"artikel_id": "…", "artikel_bezeichnung": "…", "preisliste_id": "…",
-         "preisliste_bezeichnung": "…", "menge": 0, "umsatz_cent": 0,
+        {"artikel_id": "…", "artikel_bezeichnung": "…", "artikel_groesse": "…",
+         "preisliste_id": "…", "preisliste_bezeichnung": "…",
+         "preisliste_ist_standard": false, "menge": 0, "umsatz_cent": 0,
          "rohertrag_cent": 0, "rohertrag_unvollstaendig": false}
       ],
       "rangliste_artikel": [
-        {"artikel_id": "…", "artikel_bezeichnung": "…", "menge": 0,
-         "umsatz_cent": 0, "rohertrag_cent": 0, "rohertrag_unvollstaendig": false}
+        {"artikel_id": "…", "artikel_bezeichnung": "…", "artikel_groesse": "…",
+         "menge": 0, "umsatz_cent": 0, "rohertrag_cent": 0,
+         "rohertrag_unvollstaendig": false}
       ],
       "wareneingaenge": [
         {"wareneingang_id": "…", "lieferant_bezeichnung": "…",
