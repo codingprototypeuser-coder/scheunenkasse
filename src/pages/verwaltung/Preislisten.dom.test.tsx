@@ -197,6 +197,34 @@ describe('Preislisten', () => {
     expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(true)
   })
 
+  it('legt ueber "Nur manuell" eine Sonderliste ohne Zeitfenster und ohne Regel an', async () => {
+    // Die dritte, legitime Art (F-41: "optional" - weder Zeitfenster noch
+    // Regel sind Pflicht): eine Sonderliste, die ausschliesslich ueber "Jetzt
+    // aktivieren bis ..." (Entscheidung 3) wirksam wird. Anders als die
+    // beiden Faelle oben ist ein voellig leeres drittes Formular hier
+    // KORREKT vollstaendig, nicht ein Bug, den entwurfVollstaendig() faengt.
+    vi.mocked(speicherePreisliste).mockResolvedValue({
+      id: 's3', bezeichnung: 'Nur-manuell-Liste', gueltigVon: null, gueltigBis: null,
+      wiederholungsregel: null, aktiv: true,
+    })
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: /neu/i }))
+    fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Nur-manuell-Liste' } })
+    fireEvent.click(screen.getByLabelText(/nur manuell/i))
+
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(false)
+
+    fireEvent.click(dialog.getByRole('button', { name: /speichern/i }))
+
+    await waitFor(() => expect(speicherePreisliste).toHaveBeenCalledTimes(1))
+    expect(speicherePreisliste).toHaveBeenCalledWith(
+      CLIENT,
+      expect.objectContaining({ gueltigVon: null, gueltigBis: null, wiederholungsregel: null }),
+    )
+  })
+
   it('zeigt im Aktivieren-Dialog, welche Uebersteuerung gerade aktiv ist (Teil 4)', async () => {
     // Entscheidung 3: "Jetzt aktivieren bis ..." existiert, damit ein
     // Verwalter eine laufende Uebersteuerung vorzeitig beenden kann — ohne

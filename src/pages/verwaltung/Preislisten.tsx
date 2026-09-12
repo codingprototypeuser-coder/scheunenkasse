@@ -20,7 +20,7 @@ import type { Kassenclient } from '../../lib/supabase'
 /**
  * Pflege der Preislisten (Etappe 10, F-40 bis F-43): die Standardliste (fest,
  * ueber diese Maske nicht anlegbar), alle Sonderlisten mit einem Dialog zum
- * Anlegen (Zeitfenster ODER Wiederholungsregel, Task 5), ein zweiter Dialog
+ * Anlegen (Zeitfenster, Wiederholungsregel ODER nur manuell, Task 5), ein zweiter Dialog
  * je Zeile fuer "Jetzt aktivieren bis ..." (F-43, Entscheidung 3) und darunter
  * das Uebersteuerungs-Protokoll.
  *
@@ -72,7 +72,7 @@ const UNBEKANNTE_LISTE = '—'
  */
 interface Entwurf {
   bezeichnung: string
-  art: 'fenster' | 'regel'
+  art: 'fenster' | 'regel' | 'manuell'
   gueltigVon: string
   gueltigBis: string
   wiederholungsregel: Wiederholungsregel | null
@@ -100,11 +100,21 @@ const NEUER_ENTWURF: Entwurf = {
  * sind genau die Sonderliste, "die niemals greift" — der Migrationskommentar
  * zu preisliste_zeitfenster_beide_oder_keins nennt sie woertlich, und
  * niemandem fiele sie auf, weil sie anstandslos gespeichert wird.
+ *
+ * art === 'manuell' IST DAVON AUSDRUECKLICH AUSGENOMMEN: Eine Sonderliste
+ * ohne Zeitfenster UND ohne Regel ist hier kein uebersehener Bug, sondern die
+ * ABSICHTLICHE dritte Art aus F-41 ("... optional einen absoluten
+ * Gueltigkeitszeitraum ... oder eine Wiederholungsregel"). Sie greift nie von
+ * selbst — das ist der Punkt: Sie wirkt ausschliesslich, solange sie ueber
+ * "Jetzt aktivieren bis ..." (Entscheidung 3) uebersteuert wird. Fuer sie
+ * bleibt die Bezeichnung-Pruefung oben am Anfang der Funktion die einzige
+ * Bedingung.
  */
 function entwurfVollstaendig(entwurf: Entwurf): boolean {
   if (entwurf.bezeichnung.trim() === '') return false
   if (entwurf.art === 'fenster') return entwurf.gueltigVon !== '' && entwurf.gueltigBis !== ''
-  return entwurf.wiederholungsregel !== null
+  if (entwurf.art === 'regel') return entwurf.wiederholungsregel !== null
+  return true
 }
 
 export function Preislisten({ client }: { client: Kassenclient }) {
@@ -273,7 +283,9 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         // Leer heisst "kein Zeitfenster" und damit null — dieselbe Regel wie
         // bei einem optionalen Textfeld (vgl. `kontakt` in Lieferanten.tsx).
         // Bei art === 'regel' gilt kein Zeitfenster, unabhaengig davon, was
-        // vorher im anderen Reiter stand.
+        // vorher im anderen Reiter stand. Bei art === 'manuell' fallen alle
+        // drei Felder unten schon durch die jeweilige === 'fenster'/'regel'-
+        // Pruefung auf null — genau das will F-41 ("optional").
         gueltigVon: entwurf.art === 'fenster' && entwurf.gueltigVon !== '' ? entwurf.gueltigVon : null,
         gueltigBis: entwurf.art === 'fenster' && entwurf.gueltigBis !== '' ? entwurf.gueltigBis : null,
         wiederholungsregel: entwurf.art === 'regel' ? entwurf.wiederholungsregel : null,
@@ -546,7 +558,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}
               />
             </label>
-            <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex gap-4">
+            <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex flex-wrap gap-4">
               <label className="flex items-center gap-1">
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'fenster'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'fenster' })} />
@@ -557,8 +569,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                   onChange={() => setEntwurf({ ...entwurf, art: 'regel' })} />
                 <span>Wiederholt sich</span>
               </label>
+              <label className="flex items-center gap-1">
+                <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'manuell'}
+                  onChange={() => setEntwurf({ ...entwurf, art: 'manuell' })} />
+                <span>Nur manuell</span>
+              </label>
             </div>
-            {entwurf.art === 'fenster' ? (
+            {entwurf.art === 'fenster' && (
               <>
                 <label className="flex flex-col gap-1">
                   <span>Von</span>
@@ -575,11 +592,20 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                     onChange={(e) => setEntwurf({ ...entwurf, gueltigBis: e.target.value })} />
                 </label>
               </>
-            ) : (
+            )}
+            {entwurf.art === 'regel' && (
               <Wiederholungsregelfeld
                 regel={entwurf.wiederholungsregel}
                 onRegel={(regel) => setEntwurf({ ...entwurf, wiederholungsregel: regel })}
               />
+            )}
+            {entwurf.art === 'manuell' && (
+              // Kein <Hinweis>: kein Fehler, sondern ein Sachstand — dieselbe
+              // Ueberlegung wie bei der Infozeile im Aktivieren-Dialog unten
+              // (Teil 4, Zeile ~616).
+              <p className="text-sm text-text-schwach">
+                Diese Sonderliste hat kein Zeitfenster und keine Wiederholungsregel — sie gilt ausschließlich, solange sie über „Jetzt aktivieren bis …“ übersteuert wird.
+              </p>
             )}
             <div className="flex flex-wrap gap-2">
               <Knopf type="submit" betonung="haupt" disabled={!entwurfVollstaendig(entwurf) || speichert}>
