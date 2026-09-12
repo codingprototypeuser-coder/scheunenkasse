@@ -68,6 +68,12 @@ async function baue() {
   // /Sommerfest/ dann zweimal. Der Link in der Sonderlisten-Tabelle bleibt
   // eindeutig.
   await screen.findByRole('link', { name: /Sommerfest/ })
+  // UND `verlauf` fertig geladen — sonst raest ein Test, der sofort danach
+  // "Jetzt aktivieren bis ..." klickt (Teil 4), gegen die noch offene
+  // ladeUebersteuerungen-Promise: aktuellAktiv braucht `verlauf.phase ===
+  // 'bereit'`. Funktioniert unabhaengig davon, ob der Verlauf am Ende leer
+  // ist oder nicht — beide Faelle raeumen den Ladehinweis weg.
+  await waitFor(() => expect(screen.queryByText(/Der Verlauf wird geladen/)).toBeNull())
   return ergebnis
 }
 
@@ -153,6 +159,27 @@ describe('Preislisten', () => {
 
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('speichert auch dann nicht, wenn das Formular per Eingabetaste abgeschickt wird (Regel ohne Wochentag)', async () => {
+    // Der gesperrte Knopf (Test oben) verhindert nur einen KLICK. Die
+    // Eingabetaste in einem Textfeld schickt ein <form> unabhaengig vom
+    // Knopfzustand ab — genau der zweite Weg, den die Pruefung in
+    // speichern() selbst kommentiert ("Dieselbe Bedingung sperrt unten die
+    // Schaltflaeche. Hier noch einmal, weil die Eingabetaste im Feld
+    // ebenfalls abschickt."). fireEvent.submit bildet das nach, ohne den
+    // (gesperrten) Knopf anzufassen.
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: /neu/i }))
+    fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Testliste' } })
+    fireEvent.click(screen.getByLabelText(/wiederholt sich/i))
+
+    const form = screen.getByRole('dialog').querySelector('form')
+    expect(form).not.toBeNull()
+    fireEvent.submit(form!)
+
+    expect(speicherePreisliste).not.toHaveBeenCalled()
   })
 
   it('haelt Speichern gesperrt, wenn beim Zeitfenster nur ein Datum gefuellt ist', async () => {
