@@ -402,6 +402,32 @@ insert into tap (zeile) select is(
   '0,5 l', 'umsatz_artikel traegt artikel_groesse');
 
 insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'umsatz_artikel' -> 0 ->> 'preisliste_ist_standard'),
+  'true', 'umsatz_artikel traegt preisliste_ist_standard');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'rangliste_artikel' -> 0 ->> 'artikel_groesse'),
+  '0,5 l', 'rangliste_artikel traegt ebenfalls artikel_groesse');
+
+-- weg_august hat lieferdatum 2025-07-28 (Juli), aber erstellt_am 2025-08-02
+-- (August) -- genau der Fall, den R27 (v_von_tag/v_bis_tag aus p_monat statt
+-- v_von::date/v_bis::date) trennen muss: der Bericht fuer 2025-08 filtert
+-- wareneingaenge nach LIEFERDATUM, nicht nach erstellt_am, und muss die Zeile
+-- deshalb HERAUSHALTEN -- waere ungefiltert v_von/v_bis (timestamptz)
+-- verwendet worden, bliebe dieser Unterschied unbemerkt.
+insert into tap (zeile) select is(
+  jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'wareneingaenge'),
+  0, 'wareneingaenge bleibt leer -- das Lieferdatum von weg_august liegt im Juli, ausserhalb des August-Fensters');
+
+insert into tap (zeile) select is(
+  jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'bestandsveraenderung'),
+  1, 'genau eine Bestandsveraenderung -- die Wareneingangsbuchung selbst faellt nach erstellt_am in den August');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'bestandsveraenderung' -> 0 ->> 'menge_veraendert')::integer,
+  20, 'die Bestandsveraenderung zeigt +20 Einheiten aus dem Wareneingang');
+
+insert into tap (zeile) select is(
   jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'kassenabschluesse'),
   1, 'genau ein Kassenabschluss im Bericht -- ka_grenze faellt ueber zeitraum_von aus dem Fenster');
 
@@ -436,6 +462,16 @@ insert into tap (zeile) select ok(
 -- ---------------------------------------------------------------------------
 -- Wiederholung MIT DERSELBEN Kennung (verlorene Antwort simuliert): liefert
 -- bereits_gebucht = true, verlangt KEINE Begruendung, legt KEINE Fassung 2 an.
+--
+-- DER FASSUNG-1-WETTLAUF SELBST (Fix-Runde 1: zwei GLEICHZEITIGE Sendungen
+-- derselben Kennung, eine wartet auf den Advisory-Lock der anderen) laesst
+-- sich in einer einzelnen, mit rollback endenden Transaktion NICHT
+-- nachstellen -- derselbe Grund, aus dem SK055 (kassenabschluss_korrigieren)
+-- und der SK103-Pfad weiter unten ohne eigenen Fall bleiben: pgTAP haette
+-- dafuer eine ZWEITE Sitzung gebraucht, die zwischen dem Lock-Erwerb und dem
+-- Commit dieser einen Sendung dazwischenfunkt. Was hier PRUEFBAR bleibt, ist
+-- die sequentielle Wiederholung -- derselbe Nachschlag, der den Wettlauf
+-- schliesst, traegt auch diesen Fall.
 -- ---------------------------------------------------------------------------
 
 do $wiederholung$
@@ -458,6 +494,10 @@ begin
   end if;
 end
 $wiederholung$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'wiederholung'), 'ok',
+  'die Wiederholung selbst wirft keinen Fehler, wie $m1$ zuvor');
 
 insert into tap (zeile) select ok(
   ((select wert from antwort where schluessel = 'wiederholung') ->> 'bereits_gebucht')::boolean,
