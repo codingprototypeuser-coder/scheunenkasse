@@ -106,6 +106,18 @@ insert into tap (zeile) select ok(
 
 -- Anna (aktiv, Rolle benutzer) bekommt eine Zeile zurueck: die Standardliste,
 -- solange keine Sonderliste ueberschneidet.
+--
+-- DETERMINISTISCH GEMACHT (Schlussdurchsicht-Fixrunde, Teil 5): Die folgende
+-- Zusicherung war bisher nur gruen, weil dev zufaellig keine Sonderliste
+-- traegt, die sich mit now() ueberschneidet — sie wuerde beim ersten echten
+-- Ueberschneidungsfall rot, ohne dass sich am Code etwas geaendert haette.
+-- Die beiden Anweisungen unten raeumen INNERHALB der schon zurueckgerollten
+-- Transaktion dieser Datei jede aktive Sonderliste und jede Uebersteuerung
+-- weg — nur fuer diese eine Zusicherung, nicht am Dateianfang, damit keine
+-- fruehere Zusicherung ihre eigenen Fixtures verliert.
+update public.preisliste set aktiv = false where not ist_standard;
+delete from public.preisliste_uebersteuerung;
+
 create temporary table sicht as select null::uuid as id, null::text as bezeichnung, null::boolean as ist_standard where false;
 grant insert, select on sicht to authenticated;
 
