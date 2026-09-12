@@ -1152,6 +1152,54 @@ export type Database = {
         }
         Returns: Json
       }
+      auswertung_artikel_je_artikel: {
+        Args: { p_bis: string; p_von: string }
+        Returns: {
+          artikel_bezeichnung: string
+          artikel_groesse: string
+          artikel_id: string
+          menge: number
+          rohertrag_cent: number
+          rohertrag_unvollstaendig: boolean
+          umsatz_cent: number
+        }[]
+      }
+      auswertung_artikel_je_preisliste: {
+        Args: { p_bis: string; p_von: string }
+        Returns: {
+          artikel_bezeichnung: string
+          artikel_groesse: string
+          artikel_id: string
+          menge: number
+          preisliste_bezeichnung: string
+          preisliste_id: string
+          preisliste_ist_standard: boolean
+          rohertrag_cent: number
+          rohertrag_unvollstaendig: boolean
+          umsatz_cent: number
+        }[]
+      }
+      auswertung_gegenzeichnung: {
+        Args: { p_bis: string; p_von: string }
+        Returns: {
+          anzahl_gegengezeichnet: number
+          anzahl_gesamt: number
+        }[]
+      }
+      auswertung_verspaetete_bons: {
+        Args: { p_bis: string; p_von: string }
+        Returns: {
+          anzeigename: string
+          bon_id: string
+          empfangen_am: string
+          jahr: number
+          kassiert_am: string
+          nachtraeglich: boolean
+          nummer: number
+          nutzer_id: string
+          verzug: string
+        }[]
+      }
       bargeld_buchen: {
         Args: {
           p_betrag_cent: number
@@ -1219,6 +1267,14 @@ export type Database = {
           p_kassiert_am: string
           p_positionen: Json
           p_preisliste_id?: string
+        }
+        Returns: Json
+      }
+      monatsabschluss_buchen: {
+        Args: {
+          p_begruendung?: string
+          p_monat: string
+          p_monatsabschluss_id: string
         }
         Returns: Json
       }

@@ -1,0 +1,308 @@
+// Auswertungen und Monatsabschluss (F-60 bis F-62, F-64, F-68, F-69).
+//
+// DER CLIENT WIRD UEBERGEBEN, NIE IMPORTIERT — wie jedes andere Modul in
+// src/data/ (Ruling R17).
+import type { Kassenclient } from '../lib/supabase'
+import type { Database } from '../lib/database.types'
+import type {
+  AuswertungArtikelZeile, AuswertungArtikelGesamt, Gegenzeichnungsanteil, VerspaeteterBon,
+  Monatsabschluss, MonatsberichtDaten, MonatsabschlussAuftrag,
+} from '../auswertung/typen'
+import { alsBerlinerZeitpunkt } from '../lib/datetime'
+import { zuAppError } from '../lib/errors'
+
+export interface AuswertungZeitraum {
+  /** Roher datetime-local-Wert, z.B. "2026-09-05T18:00". */
+  von: string
+  bis: string
+}
+
+function zeitraumArgs(zeitraum: AuswertungZeitraum) {
+  return {
+    p_von: alsBerlinerZeitpunkt(zeitraum.von),
+    p_bis: alsBerlinerZeitpunkt(zeitraum.bis),
+  }
+}
+
+interface ArtikelJePreislisteRoh {
+  artikel_id: string
+  artikel_bezeichnung: string
+  artikel_groesse: string | null
+  preisliste_id: string
+  preisliste_bezeichnung: string
+  preisliste_ist_standard: boolean
+  menge: number
+  umsatz_cent: number
+  rohertrag_cent: number | null
+  rohertrag_unvollstaendig: boolean
+}
+
+interface ArtikelJeArtikelRoh {
+  artikel_id: string
+  artikel_bezeichnung: string
+  artikel_groesse: string | null
+  menge: number
+  umsatz_cent: number
+  rohertrag_cent: number | null
+  rohertrag_unvollstaendig: boolean
+}
+
+function jePreislisteAusRoh(z: ArtikelJePreislisteRoh): AuswertungArtikelZeile {
+  return {
+    artikelId: z.artikel_id, artikelBezeichnung: z.artikel_bezeichnung, artikelGroesse: z.artikel_groesse,
+    preislisteId: z.preisliste_id, preislisteBezeichnung: z.preisliste_bezeichnung,
+    preislisteIstStandard: z.preisliste_ist_standard,
+    menge: z.menge, umsatzCent: z.umsatz_cent, rohertragCent: z.rohertrag_cent,
+    rohertragUnvollstaendig: z.rohertrag_unvollstaendig,
+  }
+}
+
+function jeArtikelAusRoh(z: ArtikelJeArtikelRoh): AuswertungArtikelGesamt {
+  return {
+    artikelId: z.artikel_id, artikelBezeichnung: z.artikel_bezeichnung, artikelGroesse: z.artikel_groesse,
+    menge: z.menge, umsatzCent: z.umsatz_cent, rohertragCent: z.rohertrag_cent,
+    rohertragUnvollstaendig: z.rohertrag_unvollstaendig,
+  }
+}
+
+export async function ladeAuswertungArtikel(client: Kassenclient, zeitraum: AuswertungZeitraum) {
+  const args = zeitraumArgs(zeitraum)
+
+  const [jePreisliste, jeArtikel] = await Promise.all([
+    client.rpc('auswertung_artikel_je_preisliste', args),
+    client.rpc('auswertung_artikel_je_artikel', args),
+  ])
+
+  if (jePreisliste.error !== null && jePreisliste.error !== undefined) {
+    throw zuAppError(jePreisliste.error, jePreisliste.status)
+  }
+  if (jeArtikel.error !== null && jeArtikel.error !== undefined) {
+    throw zuAppError(jeArtikel.error, jeArtikel.status)
+  }
+
+  return {
+    jePreisliste: ((jePreisliste.data ?? []) as unknown as ArtikelJePreislisteRoh[]).map(jePreislisteAusRoh),
+    jeArtikel: ((jeArtikel.data ?? []) as unknown as ArtikelJeArtikelRoh[]).map(jeArtikelAusRoh),
+  }
+}
+
+interface GegenzeichnungRoh {
+  anzahl_gesamt: number
+  anzahl_gegengezeichnet: number
+}
+
+export async function ladeGegenzeichnungsanteil(
+  client: Kassenclient, zeitraum: AuswertungZeitraum,
+): Promise<Gegenzeichnungsanteil> {
+  const { data, error, status } = await client.rpc('auswertung_gegenzeichnung', zeitraumArgs(zeitraum))
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const roh = ((data ?? []) as unknown as GegenzeichnungRoh[])[0]
+  return {
+    anzahlGesamt: roh?.anzahl_gesamt ?? 0,
+    anzahlGegengezeichnet: roh?.anzahl_gegengezeichnet ?? 0,
+  }
+}
+
+interface VerspaeteterBonRoh {
+  bon_id: string
+  nummer: number
+  jahr: number
+  kassiert_am: string
+  empfangen_am: string
+  /** Postgres interval kommt ueber PostgREST als Text, z.B. "00:45:00". */
+  verzug: string
+  nachtraeglich: boolean
+  nutzer_id: string
+  anzeigename: string
+}
+
+/**
+ * Ein interval-Text von PostgREST in ganze Minuten. Die Funktion
+ * auswertung_verspaetete_bons liefert die rohe Differenz
+ * empfangen_am - kassiert_am ohne jede Rundung (Migration
+ * 20260912220222_auswertung_gegenzeichnung_verspaetung.sql:82), Postgres
+ * rendert sie darum je nach Groesse als z.B. "00:45:00", "1 day 00:45:00"
+ * oder "2 days" — und fast immer mit einem Sekundenbruchteil, weil
+ * kassiert_am vom Geraet kommt (toISOString(), Millisekunden) und
+ * empfangen_am von now() (Mikrosekunden): eine exakte Deckung auf die
+ * Sekunde waere der Zufall, nicht der Regelfall.
+ */
+function intervalZuMinuten(wert: string): number {
+  const treffer = /^(?:(\d+) days? ?)?(?:(\d+):(\d{2}):(\d{2})(?:\.\d+)?)?$/.exec(wert)
+  if (treffer === null) {
+    // Unbekanntes Format: die Zeile wird trotzdem angezeigt, nur ohne
+    // verwertbaren Minutenwert — ein Absturz waere hier die schlechtere Wahl,
+    // weil dieselbe Antwort auch die anderen, gueltigen Zeilen traegt.
+    console.warn('auswertung_verspaetete_bons: unbekanntes interval-Format', wert)
+    return 0
+  }
+  const [, tage, stunden, minuten] = treffer
+  return Number(tage ?? 0) * 1440 + Number(stunden ?? 0) * 60 + Number(minuten ?? 0)
+}
+
+export async function ladeVerspaeteteBons(
+  client: Kassenclient, zeitraum: AuswertungZeitraum,
+): Promise<VerspaeteterBon[]> {
+  const { data, error, status } = await client.rpc('auswertung_verspaetete_bons', zeitraumArgs(zeitraum))
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return ((data ?? []) as unknown as VerspaeteterBonRoh[]).map((z) => ({
+    bonId: z.bon_id,
+    nummer: z.nummer,
+    jahr: z.jahr,
+    kassiertAm: z.kassiert_am,
+    empfangenAm: z.empfangen_am,
+    verzugMinuten: intervalZuMinuten(z.verzug),
+    nachtraeglich: z.nachtraeglich,
+    nutzerId: z.nutzer_id,
+    anzeigename: z.anzeigename,
+  }))
+}
+
+interface BerichtDatenRoh {
+  schema_version: number
+  monat: string
+  zeitraum_von: string
+  zeitraum_bis: string
+  umsatz_gesamt_cent: number
+  rohertrag_gesamt_cent: number | null
+  rohertrag_gesamt_unvollstaendig: boolean
+  umsatz_artikel: ArtikelJePreislisteRoh[]
+  rangliste_artikel: ArtikelJeArtikelRoh[]
+  wareneingaenge: { wareneingang_id: string; lieferant_bezeichnung: string; lieferdatum: string; summe_cent: number }[]
+  kassenabschluesse: {
+    kassenabschluss_id: string
+    zeitraum_von: string
+    zeitraum_bis: string
+    soll_cent: number
+    ist_cent: number
+    differenz_cent: number
+    uebergabe_cent: number
+    korrigiert: boolean
+    gegengezeichnet: boolean
+  }[]
+  uebergabe_summe_cent: number
+  bestandsveraenderung: { artikel_id: string; artikel_bezeichnung: string; menge_veraendert: number }[]
+  hinweise: string[]
+}
+
+function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
+  return {
+    schemaVersion: roh.schema_version,
+    monat: roh.monat,
+    zeitraumVon: roh.zeitraum_von,
+    zeitraumBis: roh.zeitraum_bis,
+    umsatzGesamtCent: roh.umsatz_gesamt_cent,
+    rohertragGesamtCent: roh.rohertrag_gesamt_cent,
+    rohertragGesamtUnvollstaendig: roh.rohertrag_gesamt_unvollstaendig,
+    umsatzArtikel: roh.umsatz_artikel.map(jePreislisteAusRoh),
+    ranglisteArtikel: roh.rangliste_artikel.map(jeArtikelAusRoh),
+    wareneingaenge: roh.wareneingaenge.map((w) => ({
+      wareneingangId: w.wareneingang_id,
+      lieferantBezeichnung: w.lieferant_bezeichnung,
+      lieferdatum: w.lieferdatum,
+      summeCent: w.summe_cent,
+    })),
+    kassenabschluesse: roh.kassenabschluesse.map((k) => ({
+      kassenabschlussId: k.kassenabschluss_id,
+      zeitraumVon: k.zeitraum_von,
+      zeitraumBis: k.zeitraum_bis,
+      sollCent: k.soll_cent,
+      istCent: k.ist_cent,
+      differenzCent: k.differenz_cent,
+      uebergabeCent: k.uebergabe_cent,
+      korrigiert: k.korrigiert,
+      gegengezeichnet: k.gegengezeichnet,
+    })),
+    uebergabeSummeCent: roh.uebergabe_summe_cent,
+    bestandsveraenderung: roh.bestandsveraenderung.map((b) => ({
+      artikelId: b.artikel_id,
+      artikelBezeichnung: b.artikel_bezeichnung,
+      mengeVeraendert: b.menge_veraendert,
+    })),
+    hinweise: roh.hinweise,
+  }
+}
+
+interface MonatsabschlussRoh {
+  id: string
+  monat: string
+  version: number
+  nutzer_id: string
+  bericht_daten: unknown
+  begruendung: string | null
+  erstellt_am: string
+}
+
+function monatsabschlussAusRoh(z: MonatsabschlussRoh): Monatsabschluss {
+  return {
+    id: z.id,
+    monat: z.monat,
+    version: z.version,
+    nutzerId: z.nutzer_id,
+    berichtDaten: berichtDatenAusRoh(z.bericht_daten as BerichtDatenRoh),
+    begruendung: z.begruendung,
+    erstelltAm: z.erstellt_am,
+  }
+}
+
+export async function ladeMonatsabschluesse(client: Kassenclient): Promise<Monatsabschluss[]> {
+  const { data, error, status } = await client
+    .from('monatsabschluss')
+    .select('id,monat,version,nutzer_id,bericht_daten,begruendung,erstellt_am')
+    .order('monat', { ascending: false })
+    .order('version', { ascending: false })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return ((data ?? []) as unknown as MonatsabschlussRoh[]).map(monatsabschlussAusRoh)
+}
+
+export async function ladeMonatsabschluss(client: Kassenclient, id: string): Promise<Monatsabschluss | null> {
+  const { data, error, status } = await client
+    .from('monatsabschluss')
+    .select('id,monat,version,nutzer_id,bericht_daten,begruendung,erstellt_am')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  if (data === null || data === undefined) return null
+
+  return monatsabschlussAusRoh(data as unknown as MonatsabschlussRoh)
+}
+
+type BuchenArgs = Database['public']['Functions']['monatsabschluss_buchen']['Args']
+
+/**
+ * Erzeugt (oder wiederholt) einen Monatsabschluss ueber monatsabschluss_buchen.
+ *
+ * MINTET SELBST NIE EINE KENNUNG: auftrag.id ist die vom Aufrufer vergebene
+ * Vorgangskennung (neueKennung()) und bleibt ueber Wiederholungen desselben
+ * Versuchs unveraendert — genau wie bucheWareneingang es vormacht. Eine neue
+ * Kennung hier wuerde bei einer Wiederholung eine zweite, unerwuenschte
+ * Fassung anlegen statt die bestehende zu erkennen.
+ */
+export async function erzeugeMonatsabschluss(
+  client: Kassenclient, auftrag: MonatsabschlussAuftrag,
+): Promise<{ berichtDaten: MonatsberichtDaten; bereitsGebucht: boolean }> {
+  // satisfies haelt die Schluesselmenge fest, der Cast ueberbrueckt nur die
+  // Nullbarkeit von p_begruendung (optional in Database[...]['Args'], siehe
+  // src/data/wareneingang.ts:91-106 fuer dieselbe Hauspraezedenz).
+  const args = {
+    p_monatsabschluss_id: auftrag.id,
+    p_monat: auftrag.monat,
+    p_begruendung: auftrag.begruendung ?? null,
+  } satisfies Record<keyof BuchenArgs, unknown>
+
+  const { data, error, status } = await client.rpc(
+    'monatsabschluss_buchen', args as unknown as BuchenArgs)
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const roh = data as unknown as BerichtDatenRoh & { bereits_gebucht: boolean }
+  return {
+    berichtDaten: berichtDatenAusRoh(roh),
+    bereitsGebucht: roh.bereits_gebucht,
+  }
+}

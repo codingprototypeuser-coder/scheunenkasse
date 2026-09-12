@@ -525,6 +525,12 @@ Domäntypen: `AuswertungArtikelZeile` (je Preisliste, für F-60),
 Bezieht seine Domäntypen aus `src/auswertung/typen.ts` nur per `import type` —
 dieselbe Regel wie bei `src/preisliste/`.
 
+Bauentscheidung (Task 5): Die drei Zeitraum-Funktionen nehmen `von`/`bis`
+gebündelt als ein `{ von, bis }`-Objekt (`AuswertungZeitraum`) statt zweier
+Einzelparameter entgegen, und `ladeMonatsabschluesse(client)` bleibt ohne
+Monatsfilter — die Seite filtert die geladene Liste selbst, ein
+serverseitiger Filter war fürs erste Etappenziel nicht nötig.
+
 ## Teil 3 — Die Oberfläche
 
 Eine Seite statt drei für F-60/61/62: eine sortierbare Tabelle (Artikel,
