@@ -1,0 +1,281 @@
+import { useParams } from 'react-router'
+import { Betrag } from '../../components/Betrag'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Warten } from '../../components/Warten'
+import { ladeMonatsabschluss } from '../../data/auswertung'
+import { formatiereZeitpunkt } from '../../lib/datetime'
+import type { Kassenclient } from '../../lib/supabase'
+import { useAsync } from '../../lib/useAsync'
+
+/**
+ * Der Bericht EINES Monatsabschlusses (Etappe 11, F-64). Route
+ * /verwaltung/monatsabschluss/:id (Task 8).
+ *
+ * RENDERT AUSSCHLIESSLICH bericht_daten (F-67-Vorgriff: die spaetere
+ * Druckansicht rendert genauso aus dem gespeicherten Bericht, nie aus einer
+ * Live-Berechnung) — inklusive der hinweise-Saetze, falls vorhanden. Eine
+ * neu erzeugte Fassung aendert diesen eingefrorenen Stand nicht; wer den
+ * aktuellen Stand sehen will, geht auf Auswertungen.tsx.
+ *
+ * ZEITRAUM UND KASSENABSCHLUSS-ZEITRAEUME WERDEN NIE GESCHNITTEN (Ruling
+ * R51): Die timestamptz-Zeichenketten aus bericht_daten tragen den Offset der
+ * Sitzung, die sie geschrieben hat — formatiereZeitpunkt parst den Zeitpunkt
+ * und nicht den Text.
+ *
+ * Der Client kommt als Prop und nicht als Import, aus demselben Grund wie in
+ * jeder anderen Seite (Ruling R17).
+ */
+
+/** „Pils 0,5 l“ — dieselbe Form wie in Einkauf.tsx, EinkaufNeu.tsx, Auswertungen.tsx. */
+function artikelName(zeile: { artikelBezeichnung: string; artikelGroesse: string | null }): string {
+  return zeile.artikelGroesse === null
+    ? zeile.artikelBezeichnung
+    : `${zeile.artikelBezeichnung} ${zeile.artikelGroesse}`
+}
+
+export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
+  const { id } = useParams<{ id: string }>()
+  const zustand = useAsync(
+    () => (id === undefined ? Promise.resolve(null) : ladeMonatsabschluss(client, id)),
+    [client, id],
+  )
+
+  if (zustand.phase === 'laedt') return <Warten text="Monatsabschluss wird geladen …" />
+  if (zustand.phase === 'fehler') {
+    return (
+      <Hinweis
+        art="fehler"
+        titel="Der Monatsabschluss konnte nicht geladen werden"
+        aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+      >
+        <p>{zustand.fehler.message}</p>
+      </Hinweis>
+    )
+  }
+
+  const abschluss = zustand.daten
+  if (abschluss === null) {
+    return (
+      <Hinweis art="info" titel="Diesen Monatsabschluss gibt es nicht">
+        <p>Entweder wurde er nie erzeugt, oder die Adresse ist nicht mehr gültig.</p>
+      </Hinweis>
+    )
+  }
+
+  const bericht = abschluss.berichtDaten
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">
+          Monatsabschluss {bericht.monat}, Fassung {abschluss.version}
+        </h2>
+        <p className="text-text-schwach">
+          Zeitraum: {formatiereZeitpunkt(bericht.zeitraumVon)} bis {formatiereZeitpunkt(bericht.zeitraumBis)}
+        </p>
+      </div>
+
+      {abschluss.begruendung !== null && <p>Begründung der Neuerzeugung: {abschluss.begruendung}</p>}
+
+      {bericht.hinweise.length > 0 && (
+        <section aria-label="Hinweise" className="flex flex-col gap-2">
+          <h3 className="text-lg font-medium">Hinweise</h3>
+          <ul className="flex flex-col gap-1">
+            {bericht.hinweise.map((satz) => (
+              <li key={satz}>{satz}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-lg font-medium">Umsatz gesamt</h3>
+        <p>
+          <Betrag cent={bericht.umsatzGesamtCent} />
+        </p>
+        <p>
+          Rohertrag gesamt: <Betrag cent={bericht.rohertragGesamtCent} unbekannt="unbekannt" />
+          {bericht.rohertragGesamtUnvollstaendig && ' (unvollständig)'}
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-lg font-medium">Rangliste je Artikel</h3>
+        {bericht.ranglisteArtikel.length === 0 ? (
+          <Hinweis art="info" titel="Keine Verkäufe in diesem Monat">
+            <p>In diesem Monat wurde nichts verkauft.</p>
+          </Hinweis>
+        ) : (
+          <table role="table" className="kartenliste w-full border-collapse text-left">
+            <thead>
+              <tr role="row" className="border-b border-rand">
+                <th scope="col" role="columnheader" className="py-2">
+                  Artikel
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Menge
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Umsatz
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Rohertrag
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {bericht.ranglisteArtikel.map((z) => (
+                <tr role="row" key={z.artikelId} className="border-b border-rand">
+                  <td role="cell" data-label="Artikel" className="py-2">
+                    {artikelName(z)}
+                  </td>
+                  <td role="cell" data-label="Menge" className="py-2">
+                    {z.menge}
+                  </td>
+                  <td role="cell" data-label="Umsatz" className="py-2">
+                    <Betrag cent={z.umsatzCent} />
+                  </td>
+                  <td role="cell" data-label="Rohertrag" className="py-2">
+                    <Betrag cent={z.rohertragCent} unbekannt="unbekannt" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-lg font-medium">Wareneingänge</h3>
+        {bericht.wareneingaenge.length === 0 ? (
+          <Hinweis art="info" titel="Keine Wareneingänge in diesem Monat">
+            <p>In diesem Monat wurde kein Wareneingang gebucht.</p>
+          </Hinweis>
+        ) : (
+          <table role="table" className="kartenliste w-full border-collapse text-left">
+            <thead>
+              <tr role="row" className="border-b border-rand">
+                <th scope="col" role="columnheader" className="py-2">
+                  Lieferant
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Lieferdatum
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Summe
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {bericht.wareneingaenge.map((w) => (
+                <tr role="row" key={w.wareneingangId} className="border-b border-rand">
+                  <td role="cell" data-label="Lieferant" className="py-2">
+                    {w.lieferantBezeichnung}
+                  </td>
+                  <td role="cell" data-label="Lieferdatum" className="py-2">
+                    {w.lieferdatum}
+                  </td>
+                  <td role="cell" data-label="Summe" className="py-2">
+                    <Betrag cent={w.summeCent} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-lg font-medium">Kassenabschlüsse</h3>
+        {bericht.kassenabschluesse.length === 0 ? (
+          <Hinweis art="info" titel="Keine Kassenabschlüsse in diesem Monat">
+            <p>In diesem Monat wurde kein Kassenabschluss gebucht.</p>
+          </Hinweis>
+        ) : (
+          <>
+            <table role="table" className="kartenliste w-full border-collapse text-left">
+              <thead>
+                <tr role="row" className="border-b border-rand">
+                  <th scope="col" role="columnheader" className="py-2">
+                    Zeitraum
+                  </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Soll
+                  </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Ist
+                  </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Differenz
+                  </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Übergabe
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {bericht.kassenabschluesse.map((k) => (
+                  <tr role="row" key={k.kassenabschlussId} className="border-b border-rand">
+                    <td role="cell" data-label="Zeitraum" className="py-2">
+                      {formatiereZeitpunkt(k.zeitraumVon)} – {formatiereZeitpunkt(k.zeitraumBis)}
+                    </td>
+                    <td role="cell" data-label="Soll" className="py-2">
+                      <Betrag cent={k.sollCent} />
+                    </td>
+                    <td role="cell" data-label="Ist" className="py-2">
+                      <Betrag cent={k.istCent} />
+                    </td>
+                    <td role="cell" data-label="Differenz" className="py-2">
+                      <Betrag cent={k.differenzCent} />
+                    </td>
+                    <td role="cell" data-label="Übergabe" className="py-2">
+                      <Betrag cent={k.uebergabeCent} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p>
+              Summe der Tresorübergaben: <Betrag cent={bericht.uebergabeSummeCent} />
+            </p>
+          </>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-lg font-medium">Bestandsveränderung</h3>
+        {bericht.bestandsveraenderung.length === 0 ? (
+          <Hinweis art="info" titel="Keine Bestandsveränderung in diesem Monat">
+            <p>In diesem Monat hat sich der Bestand nicht verändert.</p>
+          </Hinweis>
+        ) : (
+          <table role="table" className="kartenliste w-full border-collapse text-left">
+            <thead>
+              <tr role="row" className="border-b border-rand">
+                <th scope="col" role="columnheader" className="py-2">
+                  Artikel
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Veränderung
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {bericht.bestandsveraenderung.map((b) => (
+                <tr role="row" key={b.artikelId} className="border-b border-rand">
+                  <td role="cell" data-label="Artikel" className="py-2">
+                    {b.artikelBezeichnung}
+                  </td>
+                  <td role="cell" data-label="Veränderung" className="py-2">
+                    {b.mengeVeraendert}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  )
+}

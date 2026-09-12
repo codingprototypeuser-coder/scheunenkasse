@@ -1,0 +1,225 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { Betrag } from '../../components/Betrag'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Warten } from '../../components/Warten'
+import { erzeugeMonatsabschluss, ladeMonatsabschluesse } from '../../data/auswertung'
+import { monatBerlin, vormonat } from '../../lib/datetime'
+import { zuAppError } from '../../lib/errors'
+import { neueKennung } from '../../lib/kennung'
+import type { Kassenclient } from '../../lib/supabase'
+import { useAsync } from '../../lib/useAsync'
+
+/**
+ * Liste der Monatsabschluesse und das Formular "Neu erzeugen" (Etappe 11, F-64).
+ *
+ * DAS BEGRUENDUNGSFELD ERSCHEINT ERST, WENN FUER DEN GEWAEHLTEN MONAT SCHON
+ * EINE FASSUNG EXISTIERT — die Datenbank verlangt sie ohnehin erst ab Fassung
+ * 2 (SK102); das Feld hier auszublenden ist Bequemlichkeit, keine
+ * Sicherheitsgrenze.
+ *
+ * DAS FELD IST MIT DEM VORMONAT VORBELEGT UND NICHT MIT DEM LAUFENDEN MONAT
+ * (Ruling R52/SK104): Ein vollstaendig vergangener Monat ist die einzige
+ * Eingabe, die beim ersten Klick durchgeht — der laufende Monat wird von der
+ * Datenbank IMMER abgelehnt. vormonat() rechnet rein auf der Kennung
+ * ('2026-09' -> '2026-08'), keine Zeitrechnung (src/lib/datetime.ts). Das
+ * `max` am Feld ist nur ein Hinweis fuer die Eingabe; die Guard bleibt SK104
+ * auf dem Server.
+ *
+ * DIE VORGANGSKENNUNG LEBT WIE bei EinkaufNeu.tsx: bleibt ueber einen
+ * Fehlversuch stehen (derselbe Vorgang wird wiederholt), erneuert sich nach
+ * jeder ANTWORT — Erfolg oder "bereits gebucht" — weil danach ein neuer
+ * Erzeugungsversuch beginnt. Eine neue Kennung nach einem Fehler koennte eine
+ * zweite, unerwuenschte Fassung anlegen, falls der erste Versuch in
+ * Wahrheit schon durchging und nur die Antwort verloren ging.
+ *
+ * Diese Maske ist KEINE Sicherheitsgrenze und prueft KEINE Fachregel: Ob ein
+ * Monat vollstaendig vergangen ist, ob schon eine Fassung existiert und ob
+ * eine Begruendung noetig ist, entscheidet monatsabschluss_buchen selbst und
+ * antwortet mit einem deutschen Satz, der hier unveraendert angezeigt wird.
+ *
+ * Der Client kommt als Prop und nicht als Import (Ruling R17): src/lib/supabase.ts
+ * wirft beim Auswerten des Moduls ohne Umgebung, und diese Seite wird auch
+ * ALLEIN gerendert — im Maskentest steht sie unter einem blossen MemoryRouter.
+ */
+export function Monatsabschluss({ client }: { client: Kassenclient }) {
+  const zustand = useAsync(() => ladeMonatsabschluesse(client), [client])
+
+  const [monat, setMonat] = useState(() => vormonat(monatBerlin()))
+  const [begruendung, setBegruendung] = useState('')
+  const [vorgangId, setVorgangId] = useState(() => neueKennung())
+  const [arbeitet, setArbeitet] = useState(false)
+  const [meldung, setMeldung] = useState<string | null>(null)
+  const [fehler, setFehler] = useState<string | null>(null)
+
+  if (zustand.phase === 'laedt') return <Warten text="Monatsabschlüsse werden geladen …" />
+  if (zustand.phase === 'fehler') {
+    return (
+      <Hinweis
+        art="fehler"
+        titel="Die Monatsabschlüsse konnten nicht geladen werden"
+        aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+      >
+        <p>{zustand.fehler.message}</p>
+      </Hinweis>
+    )
+  }
+
+  const fassungen = zustand.daten
+  const bestehtSchon = fassungen.some((f) => f.monat === monat)
+
+  async function erzeugen() {
+    // Wache statt `disabled` (Ruling R9/R84): Der Knopf behaelt seinen Fokus
+    // und bleibt in der Tabreihenfolge; gesperrt wird ausschliesslich durch
+    // diese Zeile.
+    if (arbeitet) return
+
+    setArbeitet(true)
+    setFehler(null)
+    setMeldung(null)
+    try {
+      const antwort = await erzeugeMonatsabschluss(client, {
+        id: vorgangId,
+        monat,
+        begruendung: bestehtSchon ? begruendung : undefined,
+      })
+      setMeldung(
+        antwort.bereitsGebucht
+          ? 'Dieser Monatsabschluss war bereits gebucht.'
+          : 'Monatsabschluss erzeugt.',
+      )
+      // Zweite Haelfte der Kennungsregel: nach JEDER Antwort erneuert, auch
+      // nach "bereits gebucht" — die Fassung steht danach in der Datenbank,
+      // und der naechste Versuch ist ein anderer Vorgang.
+      setVorgangId(neueKennung())
+      setBegruendung('')
+      zustand.neuLaden()
+    } catch (unbekannt) {
+      // Die Kennung bleibt stehen: Ein Wiederholungsklick trifft denselben
+      // Vorgang und legt keine zweite Fassung an.
+      setFehler(zuAppError(unbekannt).message)
+    } finally {
+      setArbeitet(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h2 className="text-xl font-semibold tracking-tight">Monatsabschluss</h2>
+
+      {/* Ruling R8/Punkt 5 (Vorbild Auswertungen.tsx): DREI GETRENNTE
+          &&-BLOECKE statt einer Ternary, und die laedtNach-Zeile ZUERST. Ein
+          Nachladevorgang, der von einer leeren Liste aus startet (die erste
+          erfolgreich erzeugte Fassung stoesst zustand.neuLaden() an), bleibt
+          bei einer Ternary auf `fassungen.length === 0` sitzen: Der
+          Leersatz und die Erfolgsmeldung staenden dann gleichzeitig da, und
+          kein Nachlade-Hinweis waere sichtbar — genau der Widerspruch, den
+          diese Aufteilung verhindert. */}
+      {zustand.laedtNach && (
+        <p role="status" className="text-text-schwach">
+          Die Liste wird neu geladen …
+        </p>
+      )}
+
+      {fassungen.length === 0 && !zustand.laedtNach && (
+        <Hinweis art="info" titel="Es liegen noch keine Monatsabschlüsse vor">
+          <p>
+            Der erste Abschluss entsteht unten über „Neu erzeugen“ für einen vollständig
+            vergangenen Monat.
+          </p>
+        </Hinweis>
+      )}
+
+      {fassungen.length > 0 && (
+        <table
+          aria-busy={zustand.laedtNach || undefined}
+          role="table"
+          className="kartenliste w-full border-collapse text-left"
+        >
+          <thead>
+            <tr role="row" className="border-b border-rand">
+              <th scope="col" role="columnheader" className="py-2">
+                Monat
+              </th>
+              <th scope="col" role="columnheader" className="py-2">
+                Fassung
+              </th>
+              <th scope="col" role="columnheader" className="py-2">
+                Umsatz gesamt
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {fassungen.map((f) => (
+              <tr role="row" key={f.id} className="border-b border-rand">
+                <td role="cell" data-label="Monat" className="py-2">
+                  {f.monat}
+                </td>
+                <td role="cell" data-label="Fassung" className="py-2">
+                  <Link to={`/verwaltung/monatsabschluss/${f.id}`}>Fassung {f.version}</Link>
+                </td>
+                <td role="cell" data-label="Umsatz gesamt" className="py-2">
+                  <Betrag cent={f.berichtDaten.umsatzGesamtCent} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <div className="flex flex-col gap-3 border-t border-rand pt-4">
+        <h3 className="text-lg font-medium">Neu erzeugen</h3>
+
+        {fehler !== null && (
+          <Hinweis art="fehler" titel="Der Monatsabschluss wurde nicht gespeichert">
+            <p>{fehler}</p>
+          </Hinweis>
+        )}
+
+        <label className="flex flex-col gap-1">
+          <span>Monat</span>
+          <input
+            type="month"
+            max={vormonat(monatBerlin())}
+            disabled={arbeitet}
+            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+            value={monat}
+            onChange={(ereignis) => setMonat(ereignis.target.value)}
+          />
+        </label>
+
+        {bestehtSchon && (
+          <label className="flex flex-col gap-1">
+            <span>Begründung</span>
+            <textarea
+              disabled={arbeitet}
+              className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
+              value={begruendung}
+              onChange={(ereignis) => setBegruendung(ereignis.target.value)}
+            />
+          </label>
+        )}
+
+        {arbeitet && (
+          <p role="status" className="text-text-schwach">
+            Der Monatsabschluss wird erzeugt …
+          </p>
+        )}
+
+        <div>
+          <Knopf
+            type="button"
+            betonung="haupt"
+            aria-busy={arbeitet || undefined}
+            onClick={() => void erzeugen()}
+          >
+            Neu erzeugen
+          </Knopf>
+        </div>
+
+        {meldung !== null && <p role="status">{meldung}</p>}
+      </div>
+    </div>
+  )
+}
