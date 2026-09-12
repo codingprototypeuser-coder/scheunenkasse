@@ -106,6 +106,24 @@ export function monatBerlin(jetzt: Date = new Date()): string {
 }
 
 /**
+ * Der Monat vor einer Monatskennung: '2026-09' -> '2026-08', '2026-01' -> '2025-12'.
+ *
+ * Reine Rechnung auf der Kennung, keine Zeitrechnung: kein Date, keine Zone,
+ * kein Umstellungstag. Welche Bons in den Monat fallen, rechnet weiterhin
+ * Postgres. Gebraucht fuer die Vorbelegung des Monatsabschluss-Formulars:
+ * SK104 laesst nur vollstaendig vergangene Monate zu, der laufende ist es nie.
+ */
+export function vormonat(monat: string): string {
+  const treffer = /^(\d{4})-(\d{2})$/.exec(monat)
+  if (treffer === null) return LEER
+  const jahr = Number(treffer[1])
+  const monatsnummer = Number(treffer[2])
+  if (monatsnummer < 1 || monatsnummer > 12) return LEER
+  if (monatsnummer === 1) return `${jahr - 1}-12`
+  return `${jahr}-${String(monatsnummer - 1).padStart(2, '0')}`
+}
+
+/**
  * Ein Datum/Uhrzeit-Wert aus einem <input type="datetime-local">-Feld traegt
  * keinen Zeitzonen-Offset — der Browser gibt reinen Text wie "2026-09-11T23:00".
  * Ohne Zusatz wuerde Postgres das gegen die Sitzungsvorgabe lesen (seit

@@ -8,6 +8,7 @@ import {
   heuteBerlin,
   monatBerlin,
   monatName,
+  vormonat,
 } from './datetime'
 
 describe('heuteBerlin', () => {
@@ -40,6 +41,26 @@ describe('monatBerlin', () => {
 
   it('faellt am Jahreswechsel nicht ins Vorjahr', () => {
     expect(monatBerlin(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01')
+  })
+})
+
+describe('vormonat', () => {
+  it('geht einen Monat zurueck', () => {
+    expect(vormonat('2026-09')).toBe('2026-08')
+  })
+
+  it('faellt am Jahresanfang ins Vorjahr', () => {
+    expect(vormonat('2026-01')).toBe('2025-12')
+  })
+
+  it('behaelt die zweistellige Schreibweise', () => {
+    expect(vormonat('2026-10')).toBe('2026-09')
+  })
+
+  it('zeigt einen Gedankenstrich bei unbrauchbarer Eingabe', () => {
+    expect(vormonat('—')).toBe('—')
+    expect(vormonat('2026-13')).toBe('—')
+    expect(vormonat('')).toBe('—')
   })
 })
 
