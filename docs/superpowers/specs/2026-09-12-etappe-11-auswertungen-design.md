@@ -204,14 +204,18 @@ jeder Fund einzeln gegengeprüft) und keine davon im ersten Durchgang.
 
 ## Teil 1 — Die Migration
 
-Eine Datei (Zeitstempel beim tatsächlichen Bau vergeben), etwa
-`supabase/migrations/<ts>_auswertungen.sql`.
+Eine Migrationsdatei je Aufgabe (Zeitstempel jeweils beim tatsächlichen Bau
+vergeben), etwa `supabase/migrations/<ts>_auswertung_artikel.sql` für
+Aufgabe 1.
 
 ### `private.auswertung_artikel(p_von timestamptz, p_bis timestamptz)`
 
-`stable`, `security definer`, `set search_path = ''`, **kein Rollen-Guard** —
-sie ist in `private` und damit nie über PostgREST erreichbar; das `revoke all
-… from public, anon, authenticated` steht trotzdem da, aus Konsistenz mit
+`stable`, `security invoker` (kein `security definer` — wie
+`private.aktive_preisliste` und `private.naechste_bonnummer` läuft sie nur im
+Rumpf der beiden `security definer`-Hüllen unten und braucht dafür keine
+eigenen erhöhten Rechte), `set search_path = ''`, **kein Rollen-Guard** — sie
+ist in `private` und damit nie über PostgREST erreichbar; das `revoke all …
+from public, anon, authenticated` steht trotzdem da, aus Konsistenz mit
 `private.pruefe_inventur_vollstaendig` und weil ein künftiger `grant … to
 public` in `private` sofort auffiele.
 
@@ -226,6 +230,10 @@ returns table (
   artikel_groesse        text,
   preisliste_id          uuid,
   preisliste_bezeichnung text,
+  preisliste_ist_standard boolean, -- unveraendert aus preisliste.ist_standard;
+                                    -- traegt public.auswertung_artikel_je_preisliste
+                                    -- fuer die Kopfzeilen-Bildung im Client, nicht
+                                    -- die artikelweise verdichtete Huelle
   menge                  bigint,   -- sum(bon_position.menge); Storno traegt
                                     -- negative Menge, netzt sich also von
                                     -- selbst heraus, kein Sonderfall noetig,
@@ -259,10 +267,13 @@ SK100 unten), nicht dieser Funktion — sie ist reiner Rechenkern.
 `stable`, `security definer`, `set search_path = ''`. Guard: SK001 (kein oder
 gesperrtes Profil), SK002 (Rolle reicht nicht — `< 'verwalter'`), SK100
 (`p_von is null or p_bis is null or p_von >= p_bis`). Ruft
-`private.auswertung_artikel` und liefert **zwei** Ergebnismengen zurück
-(`returns table` mit zwei benannten `setof`-Ausgaben, oder zwei getrennte
-Funktionen `auswertung_artikel_je_preisliste`/`auswertung_artikel_gesamt` —
-Bauentscheidung, keine Design-Frage):
+`private.auswertung_artikel` und liefert die beiden Sichten aus F-60/F-61/F-62
+als **zwei getrennte Funktionen** — `auswertung_artikel_je_preisliste` und
+`auswertung_artikel_je_artikel` — statt einer gemeinsamen Funktion mit zwei
+benannten `setof`-Ausgaben: PostgREST/`supabase-js` liefert je `.rpc()`-Aufruf
+genau ein Ergebnis, zwei fokussierte Funktionen sind also einfacher zu tippen,
+zu berechtigen und zu testen. Damit trägt diese Etappe **fünf** öffentliche
+Funktionen (dazu die interne `private.auswertung_artikel`) statt vier:
 
 - **je Zeile** die unveränderten `(artikel_id, preisliste_id)`-Zeilen aus
   `private.auswertung_artikel` — trägt F-60 (dazu eine Kopfzeile je
@@ -488,7 +499,8 @@ Domäntypen: `AuswertungArtikelZeile` (je Preisliste, für F-60),
 
 ### `src/data/auswertung.ts`
 
-- `ladeAuswertungArtikel(client, von, bis)` — ruft `auswertung_artikel`,
+- `ladeAuswertungArtikel(client, von, bis)` — ruft die beiden Funktionen
+  `auswertung_artikel_je_preisliste` und `auswertung_artikel_je_artikel`,
   wandelt Von/Bis mit `alsBerlinerZeitpunkt` (aus `src/lib/datetime.ts`),
   gibt beide Ergebnismengen (je Preisliste, je Artikel verdichtet) zurück.
 - `ladeGegenzeichnungsanteil(client, von, bis)`.
@@ -626,8 +638,10 @@ gerufen wird.
    Einkäufer: ja, Admin: ja, Benutzer: nein — Entscheidung 15), damit die
    Rollen-Schwelle von `monatsabschluss_buchen` einen Anker in der
    verbindlichen Anforderungsquelle hat, nicht nur im Entwurf.
-5. **Abschnitt 6**: die vier neuen `public.`-Funktionen (und die interne
-   `private.auswertung_artikel`) in die bestehende Aufzählung der
+5. **Abschnitt 6**: die fünf neuen `public.`-Funktionen — inklusive der
+   beiden getrennten Hüllen `auswertung_artikel_je_preisliste` und
+   `auswertung_artikel_je_artikel` (und die interne
+   `private.auswertung_artikel`) — in die bestehende Aufzählung der
    Datenbankfunktionen je Etappe aufnehmen.
 6. **Abschnitt 7.2**: die SK10x-Tabelle (SK100 bis SK105) und die
    Legende-Zeile („SK10x Auswertungen und Berichte").
