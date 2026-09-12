@@ -60,8 +60,9 @@ jeder Fund einzeln gegengeprüft) und keine davon im ersten Durchgang.
    F-60 bis F-62: reine Lesefunktionen ohne neue Tabelle.
 4. **Architektur: eine geteilte Berechnung, mehrere dünne öffentliche
    Hüllen.** `private.auswertung_artikel(p_von, p_bis)` trägt die eigentliche
-   Rechnung; `public.auswertung_artikel` (Live-Seite) und
-   `public.monatsabschluss_buchen` (F-64) rufen sie beide auf. Eine rohe
+   Rechnung; `public.auswertung_artikel_je_preisliste`,
+   `public.auswertung_artikel_je_artikel` (beide Live-Seite) und
+   `public.monatsabschluss_buchen` (F-64) rufen sie alle auf. Eine rohe
    Sicht mit Gruppierung im Client kam nicht infrage — sie würde die
    Rohertragsrechnung ein zweites Mal im Monatsabschluss nachbauen, und sie
    könnte `einstandspreis_cent` für `authenticated` gar nicht lesen (siehe
@@ -138,8 +139,9 @@ jeder Fund einzeln gegengeprüft) und keine davon im ersten Durchgang.
     Rechenweg.** `private.auswertung_artikel` liefert weiterhin eine Zeile
     je `(artikel_id, preisliste_id)` (nötig für F-60). F-61/F-62 verlangen
     dagegen wörtlich „je Artikel", ohne Preislisten-Aufspaltung —
-    `public.auswertung_artikel` liefert deshalb zusätzlich eine zweite,
-    artikelweise verdichtete Ergebnismenge (`menge`/`umsatz_cent`/
+    `public.auswertung_artikel_je_artikel` liefert deshalb neben
+    `public.auswertung_artikel_je_preisliste` eine zweite, artikelweise
+    verdichtete Ergebnismenge (`menge`/`umsatz_cent`/
     `rohertrag_cent` über alle Preislisten des Artikels summiert,
     `rohertrag_unvollstaendig` als OR über seine Zeilen) — eine reine Summe
     bereits korrekter Zahlen, kein zweiter Rechenweg. Der Bericht bekommt
@@ -262,7 +264,7 @@ returns table (
 `p_von`/`p_bis` sind `not null`-Voraussetzung der aufrufenden Hüllen (siehe
 SK100 unten), nicht dieser Funktion — sie ist reiner Rechenkern.
 
-### `public.auswertung_artikel(p_von timestamptz, p_bis timestamptz)`
+### `public.auswertung_artikel_je_preisliste` / `_je_artikel` (p_von, p_bis)
 
 `stable`, `security definer`, `set search_path = ''`. Guard: SK001 (kein oder
 gesperrtes Profil), SK002 (Rolle reicht nicht — `< 'verwalter'`), SK100
@@ -550,8 +552,10 @@ mit demselben Zeitraum — die F-69-Liste zeigt ein Merkmal für `nachtraeglich`
 - `src/pages/verwaltung/Auswertungen.tsx` — Route `/verwaltung/auswertungen`,
   hinter `RequireRolle mindestens="verwalter"`.
 - `src/pages/verwaltung/Monatsabschluss.tsx` — Liste (`monat` + `version`),
-  „Neu erzeugen"-Formular mit Monatsauswahl vorbelegt via `monatBerlin()`,
-  serverseitig auf vollständig vergangene Monate begrenzt (SK104); das
+  „Neu erzeugen"-Formular mit Monatsauswahl vorbelegt mit dem Vormonat
+  (`vormonat(monatBerlin())`, `src/lib/datetime.ts`), weil SK104 den
+  laufenden Monat immer ablehnt, serverseitig auf vollständig vergangene
+  Monate begrenzt (SK104); das
   Begründungsfeld erscheint erst, wenn für den gewählten Monat bereits eine
   Fassung existiert. Hält die Vorgangskennung als State über die gesamte
   Dauer eines Erzeugungsversuchs (siehe `erzeugeMonatsabschluss` oben).
@@ -586,7 +590,8 @@ gerufen wird.
   ein Storno, dessen Original ausserhalb des Abfragefensters liegt, netzt
   sich **nicht** heraus (dokumentiertes, nicht verstecktes Verhalten), SK100
   bei `von >= bis` und bei fehlendem Von/Bis, SK001/SK002 für
-  `anon`/`benutzer` auf allen vier `public.`-Funktionen. Feste literale
+  `anon`/`benutzer` auf beiden Hüllen (`auswertung_artikel_je_preisliste`,
+  `auswertung_artikel_je_artikel`). Feste literale
   Zeitstempel, keine `now()`-relative Fensterberechnung — dieselbe Lehre wie
   bei der pgTAP-Determinismus-Arbeit früherer Etappen.
 - **pgTAP** `supabase/tests/231_auswertung_gegenzeichnung_verspaetung.sql`:

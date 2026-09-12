@@ -89,6 +89,10 @@ den Typimport restlos entfernt.
 nie `pages/`, `data/` oder `auth/`, und `src/data/preisliste.ts` bezieht
 seine Typen (`Wiederholungsregel`) per `import type` daraus.
 
+`src/auswertung/` hält es genauso: Es importiert `components/` und `lib/`,
+nie `pages/`, `data/` oder `auth/`, und `src/data/auswertung.ts` bezieht
+seine Typen per `import type` daraus.
+
 ## Fehler
 
 Nie stilles Scheitern. Kein `catch {}` ohne Reaktion — wo ein Fehler wirklich
