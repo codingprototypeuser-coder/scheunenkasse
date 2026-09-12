@@ -394,10 +394,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
     setBestaetigung({ antwort, gegebenCent })
     kennungswechsel()
     // Die Listenkennung des NEUEN Bons kommt aus der Datenlast (Entwurf, „Der
-    // Bon-Kern“), nicht aus dem gerade gebuchten Bon: Wechselt die Standardliste
-    // zwischen zwei Bons, buchte der Folgebon sonst gegen eine veraltete
-    // Behauptung und finge sich ein vermeidbares SK013. Der Rueckfall greift
-    // nur, wenn gerade kein Datenstand vorliegt (gescheitertes Nachladen).
+    // Bon-Kern“), nicht aus dem gerade gebuchten Bon: Wechselt die gerade
+    // aktive Liste zwischen zwei Bons, buchte der Folgebon sonst gegen eine
+    // veraltete Behauptung und finge sich ein vermeidbares SK013. Der
+    // Rueckfall greift nur, wenn gerade kein Datenstand vorliegt
+    // (gescheitertes Nachladen).
     dispatch({
       typ: 'neuerBon',
       preislisteId: datenRef.current?.preisliste.id ?? auftrag.preislisteId,

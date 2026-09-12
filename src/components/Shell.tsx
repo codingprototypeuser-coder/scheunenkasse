@@ -62,8 +62,8 @@ const VERWALTUNGSPUNKTE = [
   { zu: '/verwaltung/artikel', text: 'Artikel' },
   { zu: '/verwaltung/kategorien', text: 'Kategorien' },
   { zu: '/verwaltung/lieferanten', text: 'Lieferanten' },
-  // Neben „Lieferanten“ und nicht am Ende: Wer Ware bucht, kommt vom
-  // Lieferanten her. Die Leiste traegt damit neun Punkte und schiebt am Handy
+  // Neben „Lieferanten” und nicht am Ende: Wer Ware bucht, kommt vom
+  // Lieferanten her. Die Leiste traegt damit zehn Punkte und schiebt am Handy
   // weiter seitlich — bekannt und hingenommen (siehe die Begruendung am <nav>).
   { zu: '/verwaltung/einkauf', text: 'Einkauf' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
@@ -160,9 +160,11 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
       <nav
         aria-label="Hauptnavigation"
-        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Sieben Punkte brechen
-        // am Handy auf zwei Zeilen und kosten damit 101 statt 53 px — und die
-        // fehlen der Kasse unten beim Antippen (gemessen am 08.09.2026). Die
+        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Zehn Punkte brechen
+        // am Handy auf zwei Zeilen und kosten damit Hoehe, die der Kasse
+        // unten beim Antippen fehlt (mit damals sieben Punkten gemessen:
+        // 101 statt 53 px, Messung vom 08.09.2026 — mit zehn Punkten seither
+        // nicht erneut nachgemessen, aber der Umbruch bleibt derselbe). Die
         // hinteren Punkte sind dann durch Wischen erreichbar; `shrink-0` an
         // den Punkten verhindert, dass sie stattdessen zusammengequetscht
         // werden. Ab Tablet passt ohnehin alles nebeneinander.

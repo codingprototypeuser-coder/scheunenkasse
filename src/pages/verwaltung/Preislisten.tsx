@@ -58,8 +58,17 @@ const UNBEKANNTE_LISTE = '—'
 /**
  * Das Formular im Anlegen-Dialog, waehrend getippt wird. KEIN `id`-Feld: Diese
  * Maske legt ausschliesslich NEUE Sonderlisten an (Aufgabentitel "Neue
- * Sonderliste"); das Bearbeiten einer bestehenden Liste liegt auf der
- * Detailseite (Task 7, ueber /verwaltung/preislisten/:id).
+ * Sonderliste").
+ *
+ * DAS BEARBEITEN EINER BESTEHENDEN LISTE LIEGT NICHT AUF DER DETAILSEITE —
+ * eine fruehere Fassung dieses Kommentars behauptete das faelschlich.
+ * PreislisteDetail.tsx (Task 7, /verwaltung/preislisten/:id) verwaltet
+ * ausschliesslich Sonderpreis-Positionen JE ARTIKEL; sie hat keinen Weg, die
+ * Bezeichnung, das Zeitfenster oder die Wiederholungsregel einer Sonderliste
+ * selbst zu aendern. Der Aendern-Zweig von speicherePreisliste (mit `id`) ist
+ * damit eine absichtlich vorbereitete, aber noch unerreichte Faehigkeit —
+ * keine Oberflaeche verdrahtet ihn: Bearbeiten/Deaktivieren/Loeschen einer
+ * Sonderliste liegt ausserhalb des Umfangs dieser Etappe.
  */
 interface Entwurf {
   bezeichnung: string

@@ -1030,7 +1030,7 @@ describe('Kasse', () => {
     baue()
     await warteAufKacheln()
 
-    // Die Standardliste wechselt, waehrend die Seite offen steht.
+    // Die gerade aktive Liste wechselt, waehrend die Seite offen steht.
     vi.mocked(ladeKasse).mockImplementation(() =>
       Promise.resolve({
         ...DATEN,
@@ -1560,8 +1560,10 @@ describe('Kasse', () => {
 
   // Etappe 10, Entscheidung 9: seit preisliste hier istStandard: false
   // traegt (Task 4), ist dies zugleich der Nachweis, dass der bestehende
-  // SK013-Neubepreisungsweg (Kasse.tsx:409-467, aus Etappe 5) einen echten
-  // Sonderlisten-Wechsel unveraendert bedient — kein neuer Test noetig.
+  // SK013-Neubepreisungsweg (der Ankunftseffekt um Kasse.tsx:242 und der
+  // neubepreisen(...)-Aufruf um Kasse.tsx:264-265, aus Etappe 5) einen
+  // echten Sonderlisten-Wechsel unveraendert bedient — kein neuer Test
+  // noetig.
   it('uebernimmt nach SK013 auch die neue Listenkennung (Fall 33)', async () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(SK013)
     baue()

@@ -163,7 +163,9 @@ insert into tap (zeile) select is(
 -- 2026-10-24 23:00 UTC (01:00 MESZ) und endete 180 Realminuten spaeter, also
 -- 2026-10-25 02:00 UTC — 'd' (02:30 UTC) laege danach und faende die
 -- Standardliste. Nur die wall-clock-Rechnung (Ende immer 04:00 lokal, egal
--- wie viele Realsekunden das sind — hier wegen der Umstellung 210 statt 180)
+-- wie viele Realsekunden das sind — hier wegen der Umstellung 240 statt 180,
+-- vier reale Stunden ueber die Umstellung hinweg: die Stunde von 02:00 bis
+-- 03:00 laeuft beim Zurueckstellen ein zweites Mal)
 -- laesst 'd' noch in der Regel liegen. 'c' allein wuerde beide Rechnungen
 -- nicht auseinanderhalten.
 -- ---------------------------------------------------------------------------
