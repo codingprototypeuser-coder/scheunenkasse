@@ -4,6 +4,7 @@ import {
   ladeArtikel,
   ladeEinkaufspreise,
   ladePreishistorie,
+  ladeStandardverkaufspreise,
   ladeVerkaufspreise,
   loescheArtikel,
   speichereArtikel,
@@ -450,6 +451,86 @@ describe('ladeVerkaufspreise', () => {
     })
 
     const fehler = await ladeVerkaufspreise(client).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
+  })
+})
+
+describe('ladeStandardverkaufspreise', () => {
+  it('ruft die RPC standardlisten_verkaufspreise auf', async () => {
+    const { client, protokoll } = fakeClient({
+      data: [
+        { artikel_id: 'a1', preis_cent: 350 },
+        { artikel_id: 'a2', preis_cent: 120 },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeStandardverkaufspreise(client)
+
+    expect(protokoll.rpcName).toBe('standardlisten_verkaufspreise')
+    expect(ergebnis.get('a1')).toBe(350)
+    expect(ergebnis.get('a2')).toBe(120)
+    expect(ergebnis.size).toBe(2)
+  })
+
+  it('laesst Artikel ohne Stand aus der Map, statt sie auf 0 zu setzen', async () => {
+    const { client } = fakeClient({
+      data: [{ artikel_id: 'a1', preis_cent: 350 }],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeStandardverkaufspreise(client)
+
+    expect(ergebnis.has('a2')).toBe(false)
+    expect(ergebnis.get('a2')).toBeUndefined()
+  })
+
+  it('nimmt einen Stand mit preis_cent 0 in die Map auf — eine 0 IST ein Preis', async () => {
+    const { client } = fakeClient({
+      data: [{ artikel_id: 'a1', preis_cent: 0 }],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeStandardverkaufspreise(client)
+
+    expect(ergebnis.has('a1')).toBe(true)
+    expect(ergebnis.get('a1')).toBe(0)
+  })
+
+  it('liefert eine leere Map ohne zu werfen, wenn die RPC keine Zeilen liefert', async () => {
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    const ergebnis = await ladeStandardverkaufspreise(client)
+
+    expect(ergebnis.size).toBe(0)
+  })
+
+  it('wirft einen AppError bei einem unerwarteten Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for function standardlisten_verkaufspreise', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladeStandardverkaufspreise(client).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeStandardverkaufspreise(client).catch((f: unknown) => f)
 
     expect((fehler as AppError).klasse).toBe('auth')
     expect((fehler as AppError).status).toBe(401)

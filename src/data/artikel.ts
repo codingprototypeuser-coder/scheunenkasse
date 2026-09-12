@@ -272,6 +272,39 @@ export async function ladeVerkaufspreise(client: Kassenclient): Promise<Map<stri
 }
 
 /**
+ * Der Verkaufspreis je Artikel IMMER AUS DER STANDARDLISTE — Etappe 10
+ * Nachtrag (Schlussdurchsicht-Fixrunde, Teil 2), fuer src/pages/verwaltung/Artikel.tsx.
+ *
+ * WARUM NICHT ladeVerkaufspreise: Seit Etappe 10 loest jene Funktion gegen die
+ * GERADE AKTIVE Liste auf (richtig fuer die Kasse). Artikel.tsx ist aber die
+ * Artikelverwaltung — ihr Bearbeiten-Dialog (ladePreishistorie) und ihr
+ * Speichern (artikel_speichern) sind beide ABSICHTLICH standardlisten-gebunden
+ * (Entscheidung 5 des Etappe-10-Entwurfs). Ohne diese eigene Funktion zeigte
+ * die Preisliste-Spalte waehrend einer aktiven Sonderliste einen anderen Preis
+ * als der Bearbeiten-Dialog fuer denselben Artikel — mit dem Risiko, dass eine
+ * Verwalterin den vermeintlich falschen Preis "korrigiert" und den
+ * Sonderlisten-Preis dauerhaft in die Standardliste schreibt.
+ *
+ * Ruft public.standardlisten_verkaufspreise() — dieselbe Aufloesung wie der
+ * "standard"-CTE in aktuelle_verkaufspreise(), aber ohne deren Ruckfall von
+ * einer Sonderliste: diese Funktion IST schon die Standardliste.
+ *
+ * Ein Artikel OHNE Stand fehlt in der Map, eine 0 ist ein Preis — dieselbe
+ * Regel wie bei ladeVerkaufspreise.
+ */
+export async function ladeStandardverkaufspreise(client: Kassenclient): Promise<Map<string, number>> {
+  const { data, error, status } = await client.rpc('standardlisten_verkaufspreise')
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const ergebnis = new Map<string, number>()
+  for (const zeile of (data ?? []) as unknown as VerkaufspreisZeile[]) {
+    ergebnis.set(zeile.artikel_id, zeile.preis_cent)
+  }
+  return ergebnis
+}
+
+/**
  * Der erzeugte Args-Typ von artikel_speichern (ArtikelSpeichernArgsGeneriert
  * unten) kennt bei p_groesse, p_einkaufspreis_cent und p_preis_cent nur
  * `T | undefined` — obwohl alle drei in 20260904040000_rpc_stammdaten.sql

@@ -6,7 +6,7 @@ import {
   ladeArtikel,
   ladeEinkaufspreise,
   ladePreishistorie,
-  ladeVerkaufspreise,
+  ladeStandardverkaufspreise,
   loescheArtikel,
   speichereArtikel,
 } from '../../data/artikel'
@@ -106,7 +106,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(ladeArtikel).mockResolvedValue([])
   vi.mocked(ladeEinkaufspreise).mockResolvedValue(new Map())
-  vi.mocked(ladeVerkaufspreise).mockResolvedValue(new Map())
+  vi.mocked(ladeStandardverkaufspreise).mockResolvedValue(new Map())
   vi.mocked(ladeKategorien).mockResolvedValue([KAT_BIER, KAT_WEIN])
   vi.mocked(ladePreishistorie).mockResolvedValue([])
   vi.mocked(speichereArtikel).mockResolvedValue({ preisAngehaengt: false })
@@ -128,7 +128,7 @@ async function baueMitListe(
   einkaufspreise: Map<string, number | null> = new Map(),
 ) {
   vi.mocked(ladeArtikel).mockResolvedValue(artikel)
-  vi.mocked(ladeVerkaufspreise).mockResolvedValue(verkaufspreise)
+  vi.mocked(ladeStandardverkaufspreise).mockResolvedValue(verkaufspreise)
   vi.mocked(ladeEinkaufspreise).mockResolvedValue(einkaufspreise)
   baue()
   await screen.findByRole('table')

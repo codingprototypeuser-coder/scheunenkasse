@@ -13,7 +13,7 @@ import {
   ladeArtikel,
   ladeEinkaufspreise,
   ladePreishistorie,
-  ladeVerkaufspreise,
+  ladeStandardverkaufspreise,
   loescheArtikel,
   speichereArtikel,
 } from '../../data/artikel'
@@ -177,7 +177,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const zustand = useAsync(async () => {
     const [artikel, verkaufspreise, einkaufspreise, kategorien] = await Promise.all([
       ladeArtikel(client),
-      ladeVerkaufspreise(client),
+      // ladeStandardverkaufspreise und NICHT ladeVerkaufspreise
+      // (Schlussdurchsicht-Fixrunde, Teil 2): Diese Seite ist die
+      // Artikelverwaltung, deren Bearbeiten-Dialog (ladePreishistorie, unten)
+      // und deren Speichern (artikel_speichern) beide ABSICHTLICH
+      // standardlisten-gebunden sind (Entscheidung 5 des Etappe-10-Entwurfs).
+      // ladeVerkaufspreise loest seit Etappe 10 gegen die GERADE AKTIVE Liste
+      // auf (richtig fuer die Kasse) — hier zeigte die Preisliste-Spalte
+      // waehrend einer aktiven Sonderliste sonst einen anderen Preis als der
+      // Bearbeiten-Dialog fuer denselben Artikel, mit dem Risiko, dass eine
+      // Verwalterin den vermeintlich falschen Preis "korrigiert" und den
+      // Sonderlisten-Preis dauerhaft in die Standardliste schreibt.
+      ladeStandardverkaufspreise(client),
       ladeEinkaufspreise(client),
       ladeKategorien(client),
     ])
@@ -445,8 +456,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * Beim Bearbeiten wird die Preishistorie nachgeladen — sie haengt am
    * einzelnen Artikel und gehoert deshalb nicht in den Sammelladevorgang der
    * Liste. Der aktuelle Preis zum Vorbelegen kommt aus ihrem ersten Eintrag;
-   * die Liste daneben nimmt ihn aus ladeVerkaufspreise, aber der Dialog hat
-   * die Historie ohnehin schon.
+   * die Liste daneben nimmt ihn aus ladeStandardverkaufspreise, aber der
+   * Dialog hat die Historie ohnehin schon.
    *
    * Der EINSTANDSPREIS wird ebenfalls vorbelegt, und das ist kein Komfort:
    * speichereArtikel schickt immer den vollstaendigen Satz, und
