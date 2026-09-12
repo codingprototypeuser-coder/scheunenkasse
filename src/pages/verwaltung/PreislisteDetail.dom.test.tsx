@@ -1,6 +1,7 @@
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import { PreislisteDetail } from './PreislisteDetail'
 
@@ -55,14 +56,22 @@ describe('PreislisteDetail', () => {
     )
     // EIGENER waitFor UND KEIN BLOSSER expect DANACH (Befund, gemessen beim
     // ersten Lauf dieses Tests): Zwischen der Ankunft von
-    // fuegePreislistePositionHinzu und dem Aufruf von positionen.neuLaden()
+    // fuegePreislistePositionHinzu und dem Aufruf von inhalt.neuLaden()
     // liegen zwei eigene Renderzyklen (der Erfolgszweig von hinzufuegen(),
-    // dann der Effekt in useAsync, der ladePreislistePositionen ueber eine
-    // eigene Promise.resolve().then()-Kette erneut anstoesst) — derselbe
-    // Grund, aus dem Preislisten.dom.test.tsx:94, Lieferanten.dom.test.tsx:130
-    // und Kategorien.dom.test.tsx:175 diese Zusicherung ebenfalls in einem
-    // eigenen waitFor fuehren und nicht direkt hinter dem vorigen.
+    // dann der Effekt in useAsync, der ladePreislistePositionen UND
+    // ladeArtikel gemeinsam ueber eine eigene Promise.resolve().then()-Kette
+    // erneut anstoesst — positionen und artikel teilen sich EIN useAsync,
+    // siehe PreislisteDetail.tsx) — derselbe Grund, aus dem
+    // Preislisten.dom.test.tsx:94,
+    // Lieferanten.dom.test.tsx:130 und Kategorien.dom.test.tsx:175 diese
+    // Zusicherung ebenfalls in einem eigenen waitFor fuehren und nicht
+    // direkt hinter dem vorigen.
     await waitFor(() => expect(ladePreislistePositionen).toHaveBeenCalledTimes(2))
+    // Derselbe Durchlauf laedt auch artikel neu mit — ein akzeptierter
+    // Nebeneffekt des gemeinsamen useAsync (Vorbild Einkauf.tsx:100-115),
+    // kein eigener Fall zum Testen: es gibt keinen Zustand, in dem
+    // ladePreislistePositionen zum zweiten Mal liefe, ohne dass ladeArtikel
+    // es auch taete — beide haengen an DEMSELBEN Effekt.
   })
 
   it('zeigt einen Leerzustand ohne Sonderpreise', async () => {
@@ -75,5 +84,23 @@ describe('PreislisteDetail', () => {
     baue()
     expect(await screen.findByText(/nicht gefunden/i)).toBeDefined()
     expect(screen.queryByLabelText(/artikel/i)).toBeNull()
+  })
+
+  // Ohne das gemeinsame useAsync in PreislisteDetail.tsx (positionen +
+  // artikel, Vorbild Einkauf.tsx:100-115) bliebe ein gescheitertes
+  // ladeArtikel unbemerkt: Das Formular staende trotzdem da, mit einer
+  // leeren, unerklaerten Artikelauswahl — stilles Scheitern (CLAUDE.md,
+  // Abschnitt Fehler). Mit dem gemeinsamen useAsync faellt ein gescheitertes
+  // ladeArtikel auf denselben Fehlerzweig wie ein gescheitertes
+  // ladePreislistePositionen, und das Formular erscheint gar nicht erst.
+  it('zeigt einen Fehler statt eines stumm leeren Formulars, wenn ladeArtikel scheitert', async () => {
+    vi.mocked(ladeArtikel).mockRejectedValue(
+      new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),
+    )
+    baue()
+    const kasten = await screen.findByRole('alert')
+    expect(kasten.textContent).toContain('Bitte die Netzverbindung prüfen.')
+    expect(screen.queryByLabelText(/artikel/i)).toBeNull()
+    expect(screen.queryByText(/noch kein sonderpreis/i)).toBeNull()
   })
 })
