@@ -1,5 +1,8 @@
 -- ---------------------------------------------------------------------------
--- public.aktuelle_preisliste() und public.aktuelle_verkaufspreise() (Etappe 10).
+-- public.aktuelle_preisliste(), public.aktuelle_verkaufspreise() (Etappe 10)
+-- und public.standardlisten_verkaufspreise() (Etappe 10 Nachtrag,
+-- Schlussdurchsicht-Fixrunde Teil 2 — siehe deren eigene Migration
+-- 20260912040522_standardlisten_verkaufspreise.sql).
 -- ---------------------------------------------------------------------------
 
 begin;
@@ -10,6 +13,8 @@ insert into tap (zeile) select has_function(
   'public', 'aktuelle_preisliste', array[]::text[], 'aktuelle_preisliste existiert');
 insert into tap (zeile) select has_function(
   'public', 'aktuelle_verkaufspreise', array[]::text[], 'aktuelle_verkaufspreise existiert');
+insert into tap (zeile) select has_function(
+  'public', 'standardlisten_verkaufspreise', array[]::text[], 'standardlisten_verkaufspreise existiert');
 
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated', 'public.aktuelle_preisliste()', 'EXECUTE'),
@@ -20,6 +25,12 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated', 'public.aktuelle_verkaufspreise()', 'EXECUTE'),
   'authenticated darf aktuelle_verkaufspreise ausfuehren');
+insert into tap (zeile) select ok(
+  has_function_privilege('authenticated', 'public.standardlisten_verkaufspreise()', 'EXECUTE'),
+  'authenticated darf standardlisten_verkaufspreise ausfuehren');
+insert into tap (zeile) select ok(
+  not has_function_privilege('anon', 'public.standardlisten_verkaufspreise()', 'EXECUTE'),
+  'anon darf standardlisten_verkaufspreise NICHT ausfuehren');
 
 -- SK001 ohne Profil: ueber einen Login mit gueltigem auth.users-Eintrag, aber
 -- OHNE nutzer_profil-Zeile laesst sich in diesem Haus nicht einfach simulieren
@@ -81,6 +92,32 @@ $bernd_preise$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'bernd_aktuelle_verkaufspreise'), 'SK001',
   'aktuelle_verkaufspreise weist ein gesperrtes Profil ebenso mit SK001 ab');
+
+-- Derselbe Guard, fuer die DRITTE Funktion aus der Schlussdurchsicht-Fixrunde
+-- (Teil 2): standardlisten_verkaufspreise() traegt denselben Wortlaut wie die
+-- beiden anderen, aus demselben Grund (PL/pgSQL loest ihren Rumpf erst beim
+-- ersten tatsaechlichen Aufruf auf).
+do $bernd_standardpreise$
+declare code text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform * from public.standardlisten_verkaufspreise();
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('bernd_standardlisten_verkaufspreise', code);
+end
+$bernd_standardpreise$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bernd_standardlisten_verkaufspreise'), 'SK001',
+  'standardlisten_verkaufspreise weist ein gesperrtes Profil ebenso mit SK001 ab');
 
 do $bernd2$
 declare msg text;
@@ -164,6 +201,79 @@ $anna_preise$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'anna_aktuelle_verkaufspreise'), 'kein Fehler',
   'Anna ruft aktuelle_verkaufspreise() fehlerfrei auf — die satzweise Aufloesung laeuft durch');
+
+-- ---------------------------------------------------------------------------
+-- Der substantielle Fall aus der Schlussdurchsicht-Fixrunde (Teil 2):
+-- standardlisten_verkaufspreise() bleibt beim Standardpreis, WAEHREND eine
+-- aktive Uebersteuerung aktuelle_verkaufspreise() einen anderen Preis fuer
+-- denselben Artikel liefert. Ohne diese Zusicherung koennte die neue
+-- Funktion zufaellig dieselbe (falsche) Zeile liefern wie die alte, ohne dass
+-- ein Test das je bemerkt haette.
+--
+-- Ein ECHTER Artikel mit echtem Standardpreis aus dev (Etappe 4 traegt
+-- Stammdaten), keine erfundene Kennung — ohne einen bekannten
+-- Standard-Artikel liesse sich das Auseinanderlaufen der beiden Funktionen
+-- nicht zeigen.
+-- ---------------------------------------------------------------------------
+create temporary table standardpreis as
+  select pp.artikel_id, pp.preis_cent
+    from public.preisliste_position pp
+    join public.preisliste p on p.id = pp.preisliste_id and p.ist_standard
+   where pp.gueltig_ab <= now()
+   order by pp.gueltig_ab desc
+   limit 1;
+grant select on standardpreis to authenticated;
+
+insert into public.preisliste (bezeichnung, aktiv)
+values ('zzz-test-Sonderpreis-222', true);
+
+-- Ein Sonderpreis fuer GENAU DEN Artikel aus standardpreis, deutlich
+-- verschieden vom Standardpreis (+100000 Cent), damit ein Auseinanderlaufen
+-- nicht zufaellig unbemerkt bliebe.
+insert into public.preisliste_position (preisliste_id, artikel_id, preis_cent)
+select (select id from public.preisliste where bezeichnung = 'zzz-test-Sonderpreis-222'),
+       artikel_id, preis_cent + 100000
+  from standardpreis;
+
+-- Die Uebersteuerung macht die Sonderliste JETZT aktiv — relativ zu now(),
+-- nicht absolut (supabase/tests/README.md, "Zeitangaben in Testdaten").
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis)
+values (
+  (select id from public.preisliste where bezeichnung = 'zzz-test-Sonderpreis-222'),
+  (select id from public.nutzer_profil
+    where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org')),
+  now() - interval '1 minute', now() + interval '1 hour'
+);
+
+create temporary table sonder_preis (artikel_id uuid, preis_cent integer);
+grant insert, select on sonder_preis to authenticated;
+create temporary table standard_preis_trotz_uebersteuerung (artikel_id uuid, preis_cent integer);
+grant insert, select on standard_preis_trotz_uebersteuerung to authenticated;
+
+do $vergleich$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into sonder_preis
+    select * from public.aktuelle_verkaufspreise() v
+     where v.artikel_id = (select artikel_id from standardpreis);
+  insert into standard_preis_trotz_uebersteuerung
+    select * from public.standardlisten_verkaufspreise() v
+     where v.artikel_id = (select artikel_id from standardpreis);
+  reset role;
+end
+$vergleich$;
+
+insert into tap (zeile) select is(
+  (select preis_cent from sonder_preis limit 1),
+  (select preis_cent from standardpreis limit 1) + 100000,
+  'Gegenprobe: aktuelle_verkaufspreise() sieht waehrend der Uebersteuerung tatsaechlich den Sonderlisten-Preis');
+insert into tap (zeile) select is(
+  (select preis_cent from standard_preis_trotz_uebersteuerung limit 1),
+  (select preis_cent from standardpreis limit 1),
+  'standardlisten_verkaufspreise() bleibt beim Standardpreis, unbeeinflusst von der aktiven Uebersteuerung');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;

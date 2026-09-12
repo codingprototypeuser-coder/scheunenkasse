@@ -1223,6 +1223,13 @@ export type Database = {
         Returns: Json
       }
       ping: { Args: never; Returns: string }
+      standardlisten_verkaufspreise: {
+        Args: never
+        Returns: {
+          artikel_id: string
+          preis_cent: number
+        }[]
+      }
       wareneingang_buchen: {
         Args: {
           p_lieferant_id: string
