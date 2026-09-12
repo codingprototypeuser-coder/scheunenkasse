@@ -156,6 +156,37 @@ describe('speicherePreisliste', () => {
     })
     expect(ergebnis.wiederholungsregel).toEqual({ wochentage: [6], start: '10:00', dauerMinuten: 180 })
   })
+
+  it('haengt " Europe/Berlin" an gesetzte gueltigVon/gueltigBis-Werte an, bevor sie gesendet werden', async () => {
+    // Schlussdurchsicht-Fixrunde, Teil 3b: ein datetime-local-Feld liefert
+    // eine zonenlose Wanduhr-Zeichenkette ("2026-09-11T23:00"). Ohne den
+    // angehaengten Zonennamen laese Postgres sie gegen die Sitzungsvorgabe —
+    // dieser Test sichert den Client-seitigen Teil der Absicherung zu,
+    // unabhaengig von der Datenbank-Vorgabe aus
+    // 20260912021819_datenbank_zeitzone.sql.
+    const single = vi.fn().mockResolvedValue({
+      data: { id: 's4', bezeichnung: 'Fest', gueltig_von: '2026-09-11T21:00:00+00:00',
+              gueltig_bis: '2026-09-12T00:00:00+00:00', wiederholungsregel: null, aktiv: true },
+      error: null,
+      status: 201,
+    })
+    const select = vi.fn(() => ({ single }))
+    const insert = vi.fn(() => ({ select }))
+    const client = { from: vi.fn(() => ({ insert })) } as unknown as Kassenclient
+
+    await speicherePreisliste(client, {
+      bezeichnung: 'Fest', gueltigVon: '2026-09-11T23:00', gueltigBis: '2026-09-12T02:00',
+      wiederholungsregel: null, aktiv: true,
+    })
+
+    expect(insert).toHaveBeenCalledWith({
+      bezeichnung: 'Fest',
+      gueltig_von: '2026-09-11T23:00 Europe/Berlin',
+      gueltig_bis: '2026-09-12T02:00 Europe/Berlin',
+      wiederholungsregel: null,
+      aktiv: true,
+    })
+  })
 })
 
 describe('fuegePreislistePositionHinzu', () => {
@@ -211,6 +242,28 @@ describe('setzeUebersteuerung', () => {
     await expect(
       setzeUebersteuerung(client, { preislisteId: 's-geloescht', nutzerId: 'p1', giltBis: '2026-01-01T00:00:00Z' }),
     ).rejects.toThrow('Diese Preisliste gibt es nicht mehr.')
+  })
+
+  it('haengt " Europe/Berlin" an giltBis an, bevor es gesendet wird', async () => {
+    // Derselbe Grund wie bei speicherePreisliste oben: "Gilt bis" im
+    // Aktivieren-Dialog ist ebenfalls ein datetime-local-Feld.
+    const single = vi.fn().mockResolvedValue({
+      data: { id: 'u2', preisliste_id: 's1', gilt_ab: '2026-09-11T20:00:00+00:00',
+              gilt_bis: '2026-09-11T21:00:00+00:00', erstellt_am: '2026-09-11T20:00:00+00:00' },
+      error: null,
+      status: 201,
+    })
+    const select = vi.fn(() => ({ single }))
+    const insert = vi.fn(() => ({ select }))
+    const client = { from: vi.fn(() => ({ insert })) } as unknown as Kassenclient
+
+    await setzeUebersteuerung(client, { preislisteId: 's1', nutzerId: 'p1', giltBis: '2026-09-11T23:00' })
+
+    expect(insert).toHaveBeenCalledWith({
+      preisliste_id: 's1',
+      nutzer_id: 'p1',
+      gilt_bis: '2026-09-11T23:00 Europe/Berlin',
+    })
   })
 })
 

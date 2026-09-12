@@ -30,6 +30,29 @@ import type { Wiederholungsregel } from '../preisliste/typen'
 export const STANDARDLISTE_FEHLT_SATZ =
   'Es ist keine Standardpreisliste hinterlegt. Bitte an die Kassenleitung wenden.'
 
+/**
+ * Ein Datum/Uhrzeit-Wert aus einem <input type="datetime-local">-Feld traegt
+ * keinen Zeitzonen-Offset — der Browser gibt reinen Text wie "2026-09-11T23:00".
+ * Ohne Zusatz wuerde Postgres das gegen die Sitzungsvorgabe lesen (seit
+ * Migration 20260912021819_datenbank_zeitzone.sql zwar Europe/Berlin per
+ * Datenbank-Standard, aber das ist eine zweite, unabhaengige Absicherung,
+ * keine Voraussetzung fuer diese hier): der angehaengte Zonenname macht den
+ * Wert unabhaengig von jeder Sitzungsvorgabe richtig, auf genau die Art, wie
+ * Intl.DateTimeFormat({timeZone: 'Europe/Berlin'}) es beim Anzeigen schon tut
+ * (src/lib/datetime.ts) — keine Zeitrechnung im Browser, nur ein benannter
+ * Zeitpunkt, den Postgres selbst gegen seine tzdata aufloest.
+ *
+ * DER VERTRAG: `wert` ist die zonenlose Wanduhr-Zeichenkette, die ein
+ * datetime-local-Feld liefert — nichts anderes. Ein bereits vollstaendiger
+ * Zeitstempel (etwa mit Z-Suffix, wie ihn Sonderliste/Uebersteuerung beim
+ * LESEN aus der Datenbank tragen) darf hier NIE hindurchlaufen — er kaeme
+ * sonst als doppelte Zonenangabe an. Alle Aufrufstellen unten uebergeben
+ * ausschliesslich den rohen Feldwert aus der Oberflaeche.
+ */
+function alsBerlinerZeitpunkt(wert: string): string {
+  return `${wert} Europe/Berlin`
+}
+
 interface AktivePreislisteZeile {
   id: string
   bezeichnung: string
@@ -129,8 +152,11 @@ export async function speicherePreisliste(
 ): Promise<Sonderliste> {
   const werte = {
     bezeichnung: s.bezeichnung,
-    gueltig_von: s.gueltigVon,
-    gueltig_bis: s.gueltigBis,
+    // alsBerlinerZeitpunkt NUR fuer einen tatsaechlich gesetzten Wert — leer
+    // bzw. null bleibt unveraendert "kein Zeitfenster" (siehe Kommentar am
+    // Aufruf in Preislisten.tsx).
+    gueltig_von: s.gueltigVon === null || s.gueltigVon === '' ? s.gueltigVon : alsBerlinerZeitpunkt(s.gueltigVon),
+    gueltig_bis: s.gueltigBis === null || s.gueltigBis === '' ? s.gueltigBis : alsBerlinerZeitpunkt(s.gueltigBis),
     wiederholungsregel: s.wiederholungsregel === null ? null : {
       wochentage: s.wiederholungsregel.wochentage,
       start: s.wiederholungsregel.start,
@@ -279,7 +305,11 @@ export async function setzeUebersteuerung(
     .insert({
       preisliste_id: eingabe.preislisteId,
       nutzer_id: eingabe.nutzerId,
-      gilt_bis: eingabe.giltBis,
+      // alsBerlinerZeitpunkt nur fuer einen tatsaechlich gesetzten Wert — der
+      // Aktivieren-Dialog laesst den Aktivieren-Knopf ohnehin nur bei
+      // giltBis !== '' zu (Preislisten.tsx), diese Zeile schuetzt trotzdem
+      // gegen einen leeren Aufruf von anderswo.
+      gilt_bis: eingabe.giltBis === '' ? eingabe.giltBis : alsBerlinerZeitpunkt(eingabe.giltBis),
     })
     .select('id,preisliste_id,gilt_ab,gilt_bis,erstellt_am')
     .single()
