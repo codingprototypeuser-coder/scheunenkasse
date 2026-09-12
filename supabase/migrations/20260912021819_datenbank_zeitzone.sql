@@ -24,8 +24,21 @@
 -- Anmeldung als diese Rolle.
 --
 -- DIE DATENBANKWEITE VORGABE GREIFT DAGEGEN BEI JEDER NEUEN VERBINDUNG,
--- unabhaengig von der Rolle, mit der sie sich anmeldet — genau das, was auch
--- Supabases Dashboard-Einstellung "Database timezone" umsetzt.
+-- unabhaengig von der Rolle, mit der sie sich anmeldet. `alter database ...
+-- set timezone` ist der von Postgres selbst dafuer vorgesehene Weg (siehe die
+-- Postgres-Dokumentation zu `ALTER DATABASE ... SET`).
+--
+-- KEIN NACHTRAG NOETIG: Etappe 10 ist noch nicht auf prod ausgeliefert, prod
+-- traegt also keine einzige von einer Bedienerin eingetragene
+-- gueltig_von/gueltig_bis/gilt_bis-Zeile unter der falschen (UTC-)Auslegung.
+--
+-- EIN KURZES FENSTER BLEIBT AUF PROD TROTZDEM: Supavisor haelt gepoolte
+-- Verbindungen offen und gibt ihnen die neue Vorgabe erst beim naechsten
+-- Verbindungsaufbau mit — bis der Pool durchgetauscht ist, sehen manche
+-- Anfragen noch UTC, andere schon Europe/Berlin. Fuer diese Migration
+-- unschaedlich, weil sie an keiner bestehenden Zeile etwas aendert; wer nach
+-- einem Deploy sofort Gewissheit ueber ALLE Verbindungen braucht, muesste den
+-- Pool neu starten.
 -- ---------------------------------------------------------------------------
 
 alter database postgres set timezone = 'Europe/Berlin';
