@@ -841,14 +841,19 @@ export function Kasse({ client }: { client: Kassenclient }) {
           {!kachelnStehen && neuLadenKnopf}
         </div>
 
-        {/* Am Handy verborgen, nicht entfernt: Solange es nur die Standardliste
-            gibt (Sonderlisten kommen laut Spezifikation mit Etappe 10), sagt
-            diese Zeile jedes Mal dasselbe — und kostet 20 px, die dem Raster
-            fehlen. Ab Tablet steht sie wieder da, und fuer Screenreader bleibt
-            sie ueberall lesbar. */}
-        {daten !== null && (
-          <p className="hidden text-sm text-text-schwach md:block">
-            Preisliste: {daten.preisliste.bezeichnung}
+        {daten !== null && !daten.preisliste.istStandard && (
+          // Nur bei aktiver SONDERLISTE, auf ALLEN Breiten (Etappe 10, F-15): die
+          // Zeile sagt jetzt nicht mehr jedes Mal dasselbe, und genau dann, wenn sie
+          // etwas Besonderes meldet, muss sie auch am Handy sichtbar sein. role="status"
+          // traegt den Hinweis auch zum Screenreader (F-15: "farblicher Hinweis").
+          //
+          // Tokens wie in Hinweis.tsx (RAND.warnung/MARKE.warnung, nicht neu
+          // erfunden): border-warnung fuer den Rand, text-warnung fuer die Aussage,
+          // bg-flaeche-2 als neutrale, erhabene Flaeche — es gibt kein eigenes
+          // "warnung"-Hintergrundtoken, <Hinweis> haelt Rand/Text und Flaeche
+          // bewusst getrennt (Hinweis.tsx:75).
+          <p role="status" className="rounded-kachel border border-warnung bg-flaeche-2 px-3 py-1 text-sm text-warnung">
+            Sonderliste aktiv: {daten.preisliste.bezeichnung}
           </p>
         )}
 

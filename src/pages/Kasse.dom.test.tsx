@@ -345,13 +345,30 @@ describe('Kasse', () => {
       expect(screen.getByRole('region', { name: 'Offener Bon' })).toBeTruthy()
     })
 
-    expect(screen.getByText('Preisliste: Standardpreise')).toBeTruthy()
     expect(kacheln().getByRole('button', { name: /^Pils/ })).toBeTruthy()
     expect(kacheln().getByRole('tab', { name: 'Alkoholfrei' })).toBeTruthy()
     expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
     expect(screen.queryByText('Die Kasse wird geladen …')).toBeNull()
     expect(ladeKasse).toHaveBeenCalledTimes(1)
     expect(ladeKasse).toHaveBeenCalledWith(CLIENT)
+  })
+
+  it('zeigt keinen Preislisten-Hinweis, solange die Standardliste gilt', async () => {
+    baue()
+    await warteAufKacheln()
+
+    expect(screen.queryByText(/Sonderliste aktiv/)).toBeNull()
+  })
+
+  it('zeigt einen farblichen Hinweis mit Namen, solange eine Sonderliste gilt', async () => {
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, preisliste: { id: 's1', bezeichnung: 'Sommerfest', istStandard: false } }),
+    )
+    baue()
+    await warteAufKacheln()
+
+    const hinweis = await screen.findByText('Sonderliste aktiv: Sommerfest')
+    expect(hinweis.getAttribute('role')).toBe('status')
   })
 
   it('zeigt den Ladefehler mit „Erneut versuchen“ und ohne Bon-Bereich', async () => {
@@ -472,7 +489,13 @@ describe('Kasse', () => {
     )
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
-    expect(ladeKasse).toHaveBeenCalledTimes(2)
+    // EIGENER waitFor UND KEIN BLOSSER expect DANACH (Befund aus Etappe 10,
+    // beim Anlegen des F-15-Hinweises: dieser Test flackerte einmal im
+    // Gesamtlauf): neuLaden() aus dem Erfolgszweig loest ladeKasse erst im
+    // naechsten Durchlauf von useAsync aus — derselbe Grund, aus dem
+    // Preislisten.dom.test.tsx:94 und PreislisteDetail.dom.test.tsx:69 diese
+    // Zusicherung ebenfalls in einem eigenen waitFor fuehren.
+    await waitFor(() => expect(ladeKasse).toHaveBeenCalledTimes(2))
     // Die Kacheln bleiben waehrend des Nachladens stehen (R85).
     expect(screen.queryByText('Die Kasse wird geladen …')).toBeNull()
     expect(kacheln().getByRole('button', { name: /^Cola/ })).toBeTruthy()
@@ -1018,7 +1041,7 @@ describe('Kasse', () => {
     // Ueber das Banner warten und nicht ueber ein blankes waitFor: Der Bon
     // entsteht einen Durchlauf nach der Ankunft, und ein Rennen mit dem
     // Ankunftseffekt hat diese Datei schon einmal flackern lassen.
-    await screen.findByText('Preisliste: Abendpreise')
+    await screen.findByText('Sonderliste aktiv: Abendpreise')
 
     // Der OFFENE Bon behaelt seine eingefrorene Kennung (Fall 17) …
     fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
@@ -1065,7 +1088,7 @@ describe('Kasse', () => {
     await screen.findByText(/Bon 17\/2026 gebucht/)
     // Der Datenstand ist inzwischen die Abendliste — der neue Bon traegt sie
     // trotzdem nicht, weil er im Augenblick des Erfolgs ohne Datenstand entstand.
-    await screen.findByText('Preisliste: Abendpreise')
+    await screen.findByText('Sonderliste aktiv: Abendpreise')
 
     fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
     await oeffneBezahlen()
@@ -1535,6 +1558,10 @@ describe('Kasse', () => {
     expect(auftragNr(1).erwarteteSummeCent).toBe(1000)
   })
 
+  // Etappe 10, Entscheidung 9: seit preisliste hier istStandard: false
+  // traegt (Task 4), ist dies zugleich der Nachweis, dass der bestehende
+  // SK013-Neubepreisungsweg (Kasse.tsx:409-467, aus Etappe 5) einen echten
+  // Sonderlisten-Wechsel unveraendert bedient — kein neuer Test noetig.
   it('uebernimmt nach SK013 auch die neue Listenkennung (Fall 33)', async () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(SK013)
     baue()
