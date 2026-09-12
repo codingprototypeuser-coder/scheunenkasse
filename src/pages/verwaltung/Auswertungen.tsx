@@ -22,12 +22,14 @@ import { useAsync } from '../../lib/useAsync'
  * nicht importieren).
  *
  * TITEL, FELDER UND VALIDIERUNG STEHEN AUSSERHALB DES PHASEN-SWITCH und
- * werden immer gerendert (Ruling R8/Punkt 1) — nur der Ergebnisbereich haengt
- * an `zeitraumGueltig` und an der Phase von `useAsync`. Ohne diese Trennung
- * zeigte die Seite beim allerersten Rendern (Phase 'laedt', synchron vor
- * jedem Effekt) nur <Warten> und gar keine Von/Bis-Felder — genau der Fehler,
- * den die Kontroll-Rulings an der urspruenglichen Bauanleitung gefunden
- * haben.
+ * werden immer gerendert (Ruling R8/Punkt 1). Ohne diese Trennung zeigte die
+ * Seite beim allerersten Rendern (Phase 'laedt', synchron vor jedem Effekt)
+ * nur <Warten> und gar keine Von/Bis-Felder — genau der Fehler, den die
+ * Kontroll-Rulings an der urspruenglichen Bauanleitung gefunden haben. Von
+ * dort an haengt Warten/Fehler an `zeitraumGueltig`, der Ergebnisbereich
+ * (Tabellen, Gegenzeichnung, verspaetete Bons) dagegen an `daten !== null` —
+ * warum das zweite NICHT dieselbe Bedingung ist, steht im naechsten Absatz
+ * (Ruling R53).
  *
  * DER LADER LIEFERT NULL, SOLANGE DER ZEITRAUM UNGUELTIG IST, statt gar nicht
  * erst zu laden — SK100 (die Guard der Datenbankfunktionen) bleibt die
@@ -36,17 +38,27 @@ import { useAsync } from '../../lib/useAsync'
  * neuen Durchlauf an, der beim ungueltigen Zeitraum sofort mit `null`
  * aufloest.
  *
- * DIE LAEDTNACH-FALLE (Vorbild Bestand.tsx:186-210, Ruling R8/Punkt 5): Weil
- * `von`/`bis` ECHTE Abhaengigkeiten sind, bleibt `useAsync` nach dem ERSTEN
- * Aufloesen dauerhaft in der Phase 'bereit' stehen (Ruling R61 in
- * useAsync.ts) — auch dann, wenn diese erste Aufloesung nur das `null` des
- * noch ungueltigen Zeitraums war. Wird der Zeitraum danach gueltig, bleibt
- * `daten` also fuer einen Augenblick `null`, waehrend `laedtNach` schon wahr
- * ist: 'laedt' tritt nach diesem Punkt nie wieder ein. Der Ergebnisbereich
- * zeigt <Warten> deshalb nur beim ALLERERSTEN Durchlauf (Phase 'laedt'); den
- * beschriebenen Zwischenstand traegt allein der Nachlade-Satz unten — eine
- * leere Flaeche entsteht dabei nicht, weil der Satz sichtbar bleibt, bis die
- * echten Daten da sind.
+ * DIE LAEDTNACH-FALLE (Vorbild Bestand.tsx:186-210, Ruling R53 — ersetzt
+ * die fruehere, falsche Fassung dieses Absatzes): Weil `von`/`bis` ECHTE
+ * Abhaengigkeiten sind, bleibt `useAsync` nach dem ERSTEN Aufloesen
+ * dauerhaft in der Phase 'bereit' stehen (Ruling R61 in useAsync.ts) — auch
+ * dann, wenn diese erste Aufloesung nur das `null` des noch ungueltigen
+ * Zeitraums war. DAMIT TRITT 'laedt' NACH DIESEM PUNKT NIE WIEDER EIN, auch
+ * nicht beim allerersten ECHTEN Abruf: Der Wechsel von ungueltigem zu
+ * gueltigem Zeitraum ist selbst schon ein Abhaengigkeitswechsel aus der
+ * Phase 'bereit' heraus. Ein Warten-Zweig, der an `phase === 'laedt'` haengt
+ * (die fruehere Fassung dieser Seite, vom Review verworfen), waere ab genau
+ * diesem Punkt unerreichbar — die Seite zeigte ueber einer leeren Flaeche
+ * nur den Nachlade-Satz, nie den Wartetext.
+ *
+ * Die Grenze zieht deshalb NICHT die Phase, sondern ob schon Daten anstehen
+ * — dieselbe Unterscheidung wie an `vorschlagZeilen.length` in Bestand.tsx:
+ * <Warten> erscheint, solange `daten === null` ist (und kein Fehler
+ * vorliegt); der Nachlade-Satz und `aria-busy` an den Tabellen erscheinen,
+ * sobald `daten !== null` UND `laedtNach` wahr ist; die Leersaetze
+ * erscheinen, sobald `daten !== null` UND `laedtNach` falsch ist. Die
+ * Hinweise zum leeren bzw. ungueltigen Zeitraum bleiben davon unberuehrt
+ * zustandsabgeleitet (siehe oben).
  */
 type Spalte = 'menge' | 'umsatz' | 'rohertrag'
 
@@ -171,10 +183,17 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
   const daten = zustand.daten
 
-  /** Ruling R33: der Wechsel in die Rangliste setzt ihre Sortierung zurueck. */
+  /**
+   * Ruling R33: der WECHSEL in die Rangliste setzt ihre Sortierung zurueck.
+   * Nur beim Wechsel und nicht bei jedem Klick (Ruling R49-Praezedenz,
+   * Fix-Runde 1/Punkt 6): Steht die Ansicht schon auf 'artikel', hat ein
+   * erneuter Klick auf denselben Knopf keine Wirkung mehr — sonst risse ein
+   * versehentlicher Doppelklick eine bewusst gewaehlte Sortierung wieder auf
+   * 'menge' zurueck.
+   */
   function zeigeArtikelAnsicht() {
+    if (ansicht !== 'artikel') setSortArtikel('menge')
     setAnsicht('artikel')
-    setSortArtikel('menge')
   }
 
   return (
@@ -214,14 +233,10 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
-      {zeitraumGueltig && zustand.phase === 'laedt' && <Warten text="Die Auswertungen werden geladen …" />}
-
-      {/* Ruling R8/Punkt 5, Vorbild Ruling R85 (Einkauf.tsx, Bestand.tsx):
-          role="status" und nicht "alert" — es ist nichts schiefgegangen. */}
-      {zeitraumGueltig && zustand.laedtNach && (
-        <p role="status" className="text-text-schwach">
-          Die Auswertungen werden neu geladen …
-        </p>
+      {/* Ruling R53: die Grenze ist `daten === null`, nicht `phase === 'laedt'`
+          — siehe den Kopfkommentar oben. */}
+      {zeitraumGueltig && daten === null && zustand.phase !== 'fehler' && (
+        <Warten text="Die Auswertungen werden geladen …" />
       )}
 
       {zeitraumGueltig && zustand.phase === 'fehler' && (
@@ -234,7 +249,17 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
-      {zeitraumGueltig && zustand.phase === 'bereit' && daten !== null && (
+      {/* Ruling R8/Punkt 5, Vorbild Ruling R85 (Einkauf.tsx, Bestand.tsx):
+          role="status" und nicht "alert" — es ist nichts schiefgegangen. Ruling
+          R53: an `daten !== null` und nicht an `zeitraumGueltig` gebunden, wie
+          im Kopfkommentar begruendet. */}
+      {daten !== null && zustand.laedtNach && (
+        <p role="status" className="text-text-schwach">
+          Die Auswertungen werden neu geladen …
+        </p>
+      )}
+
+      {daten !== null && (
         <>
           <div role="group" aria-label="Ansicht" className="flex flex-wrap gap-2">
             <Knopf
@@ -331,6 +356,78 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   )
 }
 
+/**
+ * Ruling R55: die Kopfzelle einer sortierbaren Spalte, gemeinsam fuer beide
+ * Tabellen — Beschriftung, `Knopf` und `aria-sort` entstehen an EINER Stelle
+ * statt dreimal je Tabelle wiederholt zu werden.
+ *
+ * Die aktive Spalte bekommt zusaetzlich `betonung="haupt"` am Knopf: ein
+ * sichtbarer Marker fuer sehende Nutzer, waehrend `aria-sort` das Signal fuer
+ * Hilfstechnik bleibt. KEIN `aria-pressed` an diesem Knopf (Ruling R32) — der
+ * Zustand ist bereits durch `aria-sort` angesagt, ein zweites Attribut fuer
+ * dieselbe Information waere doppelt gesagt.
+ */
+function SortierSpalte({
+  spalte,
+  beschriftung,
+  sortierung,
+  aufSortierung,
+}: {
+  spalte: Spalte
+  beschriftung: string
+  sortierung: Spalte
+  aufSortierung: (wert: Spalte) => void
+}) {
+  const aktiv = sortierung === spalte
+  return (
+    <th scope="col" role="columnheader" className="py-2" aria-sort={aktiv ? 'descending' : undefined}>
+      <Knopf betonung={aktiv ? 'haupt' : 'zweit'} onClick={() => aufSortierung(spalte)}>
+        {beschriftung}
+      </Knopf>
+    </th>
+  )
+}
+
+/**
+ * Ruling R55: die `<tfoot>`-Gesamtzeile samt der Unvollstaendigkeits-Zeile,
+ * gemeinsam fuer beide Tabellen. `mitPreislistenSpalte` haelt die
+ * Preisliste-Leerzelle nur in der Tabelle je Preisliste vor, damit die
+ * Spaltenzahl in beiden Tabellen zur jeweiligen Kopfzeile passt.
+ *
+ * Ruling R54: die Satzzeile traegt `satz` zusaetzlich zu den bisherigen
+ * Tailwind-Klassen — die mobile Kartenansicht (src/index.css) macht daraus
+ * eine ganze Zeile ohne Spaltenbeschriftung und ohne Fettung, weder Kartentitel
+ * noch beschriftetes Feld.
+ */
+function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreislistenSpalte: boolean }) {
+  return (
+    <tfoot>
+      <tr role="row" className="border-t-2 border-rand font-semibold">
+        <td role="cell" data-label="Artikel" className="py-2">
+          Gesamt
+        </td>
+        {mitPreislistenSpalte && <td role="cell" data-label="Preisliste" className="py-2" />}
+        <td role="cell" data-label="Menge" className="py-2">
+          {gesamt.menge}
+        </td>
+        <td role="cell" data-label="Umsatz" className="py-2">
+          <Betrag cent={gesamt.umsatzCent} />
+        </td>
+        <td role="cell" data-label="Rohertrag" className="py-2">
+          <Betrag cent={gesamt.rohertragCent} unbekannt="Einstandspreis unbekannt" />
+        </td>
+      </tr>
+      {gesamt.unvollstaendig && (
+        <tr role="row">
+          <td colSpan={mitPreislistenSpalte ? 5 : 4} className="satz py-1 text-sm text-text-schwach">
+            {ROHERTRAG_UNVOLLSTAENDIG_SATZ}
+          </td>
+        </tr>
+      )}
+    </tfoot>
+  )
+}
+
 function TabelleJePreisliste({
   zeilen,
   sortierung,
@@ -360,30 +457,14 @@ function TabelleJePreisliste({
           <th scope="col" role="columnheader" className="py-2">
             Preisliste
           </th>
-          <th
-            scope="col"
-            role="columnheader"
-            className="py-2"
-            aria-sort={sortierung === 'menge' ? 'descending' : undefined}
-          >
-            <Knopf onClick={() => setSortierung('menge')}>Menge</Knopf>
-          </th>
-          <th
-            scope="col"
-            role="columnheader"
-            className="py-2"
-            aria-sort={sortierung === 'umsatz' ? 'descending' : undefined}
-          >
-            <Knopf onClick={() => setSortierung('umsatz')}>Umsatz</Knopf>
-          </th>
-          <th
-            scope="col"
-            role="columnheader"
-            className="py-2"
-            aria-sort={sortierung === 'rohertrag' ? 'descending' : undefined}
-          >
-            <Knopf onClick={() => setSortierung('rohertrag')}>Rohertrag</Knopf>
-          </th>
+          <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} aufSortierung={setSortierung} />
+          <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} aufSortierung={setSortierung} />
+          <SortierSpalte
+            spalte="rohertrag"
+            beschriftung="Rohertrag"
+            sortierung={sortierung}
+            aufSortierung={setSortierung}
+          />
         </tr>
       </thead>
       <tbody>
@@ -391,16 +472,27 @@ function TabelleJePreisliste({
           const summe = summiere(gruppe.zeilen)
           return (
             <Fragment key={gruppe.preislisteId}>
-              <tr role="row" className="border-b border-rand">
-                <th colSpan={5} className="bg-flaeche-2 py-2 text-left font-semibold">
+              {/* Ruling R54: eigene Klasse `gruppenkopf` statt der bisherigen
+                  Rand/Abstand-Klassen — die mobile Kartenansicht setzt Rand
+                  und Abstand fuer diese Zeile selbst. `role="rowheader"` und
+                  `scope="rowgroup"`: die Zelle ist die Ueberschrift der
+                  folgenden Zeilen, keine gewoehnliche Spaltenkopfzelle. */}
+              <tr role="row" className="gruppenkopf border-b border-rand">
+                <th
+                  role="rowheader"
+                  scope="rowgroup"
+                  colSpan={5}
+                  className="bg-flaeche-2 py-2 text-left font-semibold"
+                >
                   {gruppe.preislisteBezeichnung}
                 </th>
               </tr>
               {/* Ruling R35: die F-42-Fussnote steht nur bei einer Sonderliste
-                  und nicht als seitenweiter Absatz. */}
+                  und nicht als seitenweiter Absatz. Ruling R54: `satz` markiert
+                  die Zelle als Ganzzeilen-Satz fuer die mobile Kartenansicht. */}
               {!gruppe.preislisteIstStandard && (
                 <tr role="row">
-                  <td colSpan={5} className="py-1 text-sm text-text-schwach">
+                  <td colSpan={5} className="satz py-1 text-sm text-text-schwach">
                     {F42_FUSSNOTE}
                   </td>
                 </tr>
@@ -443,30 +535,7 @@ function TabelleJePreisliste({
           )
         })}
       </tbody>
-      <tfoot>
-        <tr role="row" className="border-t-2 border-rand font-semibold">
-          <td role="cell" data-label="Artikel" className="py-2">
-            Gesamt
-          </td>
-          <td role="cell" data-label="Preisliste" className="py-2" />
-          <td role="cell" data-label="Menge" className="py-2">
-            {gesamt.menge}
-          </td>
-          <td role="cell" data-label="Umsatz" className="py-2">
-            <Betrag cent={gesamt.umsatzCent} />
-          </td>
-          <td role="cell" data-label="Rohertrag" className="py-2">
-            <Betrag cent={gesamt.rohertragCent} unbekannt="Einstandspreis unbekannt" />
-          </td>
-        </tr>
-        {gesamt.unvollstaendig && (
-          <tr role="row">
-            <td colSpan={5} className="py-1 text-sm text-text-schwach">
-              {ROHERTRAG_UNVOLLSTAENDIG_SATZ}
-            </td>
-          </tr>
-        )}
-      </tfoot>
+      <GesamtZeile gesamt={gesamt} mitPreislistenSpalte />
     </table>
   )
 }
@@ -496,30 +565,14 @@ function TabelleJeArtikel({
           <th scope="col" role="columnheader" className="py-2">
             Artikel
           </th>
-          <th
-            scope="col"
-            role="columnheader"
-            className="py-2"
-            aria-sort={sortierung === 'menge' ? 'descending' : undefined}
-          >
-            <Knopf onClick={() => setSortierung('menge')}>Menge</Knopf>
-          </th>
-          <th
-            scope="col"
-            role="columnheader"
-            className="py-2"
-            aria-sort={sortierung === 'umsatz' ? 'descending' : undefined}
-          >
-            <Knopf onClick={() => setSortierung('umsatz')}>Umsatz</Knopf>
-          </th>
-          <th
-            scope="col"
-            role="columnheader"
-            className="py-2"
-            aria-sort={sortierung === 'rohertrag' ? 'descending' : undefined}
-          >
-            <Knopf onClick={() => setSortierung('rohertrag')}>Rohertrag</Knopf>
-          </th>
+          <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} aufSortierung={setSortierung} />
+          <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} aufSortierung={setSortierung} />
+          <SortierSpalte
+            spalte="rohertrag"
+            beschriftung="Rohertrag"
+            sortierung={sortierung}
+            aufSortierung={setSortierung}
+          />
         </tr>
       </thead>
       <tbody>
@@ -540,29 +593,7 @@ function TabelleJeArtikel({
           </tr>
         ))}
       </tbody>
-      <tfoot>
-        <tr role="row" className="border-t-2 border-rand font-semibold">
-          <td role="cell" data-label="Artikel" className="py-2">
-            Gesamt
-          </td>
-          <td role="cell" data-label="Menge" className="py-2">
-            {gesamt.menge}
-          </td>
-          <td role="cell" data-label="Umsatz" className="py-2">
-            <Betrag cent={gesamt.umsatzCent} />
-          </td>
-          <td role="cell" data-label="Rohertrag" className="py-2">
-            <Betrag cent={gesamt.rohertragCent} unbekannt="Einstandspreis unbekannt" />
-          </td>
-        </tr>
-        {gesamt.unvollstaendig && (
-          <tr role="row">
-            <td colSpan={4} className="py-1 text-sm text-text-schwach">
-              {ROHERTRAG_UNVOLLSTAENDIG_SATZ}
-            </td>
-          </tr>
-        )}
-      </tfoot>
+      <GesamtZeile gesamt={gesamt} mitPreislistenSpalte={false} />
     </table>
   )
 }

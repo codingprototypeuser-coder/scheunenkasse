@@ -1,7 +1,7 @@
 // fireEvent und KEINE jest-dom-Matcher — dieselbe Begruendung wie in
 // Einkauf.dom.test.tsx:1-10: @testing-library/user-event und
 // @testing-library/jest-dom sind in diesem Projekt nicht installiert.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
@@ -112,18 +112,39 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 
-function stelleDatenBereit() {
-  vi.mocked(ladeAuswertungArtikel).mockResolvedValue({
+function artikelFixture() {
+  return {
     jePreisliste: [PILS_STANDARD, COLA_STANDARD, PILS_SOMMERFEST],
     jeArtikel: [PILS_GESAMT, COLA_GESAMT, APEROL_GESAMT],
-  })
+  }
+}
+
+function stelleDatenBereit() {
+  vi.mocked(ladeAuswertungArtikel).mockResolvedValue(artikelFixture())
   vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 2, anzahlGegengezeichnet: 1 })
   vi.mocked(ladeVerspaeteteBons).mockResolvedValue([BON_VERSPAETET])
 }
 
-function setzeGueltigenZeitraum() {
+/**
+ * Fix-Runde 1/Punkt 2 und 3: der Lader laeuft in einem Mikrotask
+ * (useAsync.ts:249-250) — ohne den Flush nach den beiden Aenderungen waere
+ * jede synchrone "kein RPC"-Behauptung unmittelbar danach wirkungslos, weil
+ * sie so oder so durchginge. `await act(async () => {})` treibt anstehende
+ * Mikrotasks und den daraus folgenden Commit an.
+ */
+async function setzeGueltigenZeitraum() {
   fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-05T00:00' } })
   fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-06T00:00' } })
+  await act(async () => {})
+}
+
+/** Ein noch nicht aufgeloestes Promise plus seine Aufloese-Funktion. */
+function ausstehendesVersprechen<T>() {
+  let aufloesen: (wert: T) => void = () => {}
+  const versprechen = new Promise<T>((r) => {
+    aufloesen = r
+  })
+  return { versprechen, aufloesen }
 }
 
 /** Nur die "Artikel"-Zellen des Tabellenkoerpers, ohne die tfoot-Summenzeile. */
@@ -137,30 +158,122 @@ function artikelZellenTexte(tabelle: HTMLElement): (string | null)[] {
 }
 
 describe('Auswertungen', () => {
-  it('zeigt vor der Zeitraumwahl einen Hinweis statt einer leeren Flaeche und ruft nichts ab', () => {
+  it('zeigt vor der Zeitraumwahl einen Hinweis statt einer leeren Flaeche und ruft nichts ab', async () => {
     render(<Auswertungen client={CLIENT} />)
+    // Fix-Runde 1/Punkt 2: der Mount-Durchlauf selbst laeuft in einem
+    // Mikrotask — ohne diesen Flush waere die Behauptung unten wirkungslos,
+    // weil sie so oder so durchgeht, bevor der Durchlauf ueberhaupt starten
+    // konnte.
+    await act(async () => {})
     expect(screen.getByText('Bitte einen Zeitraum wählen')).toBeDefined()
     expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
   })
 
-  it('zeigt bei vertauschtem Zeitraum eine Warnung statt eines Ladevorgangs', () => {
+  it('zeigt bei vertauschtem Zeitraum eine Warnung statt eines Ladevorgangs', async () => {
     render(<Auswertungen client={CLIENT} />)
     fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-06T00:00' } })
     fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-05T00:00' } })
+    await act(async () => {})
     expect(screen.getByText('Der Anfang muss vor dem Ende liegen')).toBeDefined()
     expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
+  })
+
+  it('zeigt beim ersten echten Abruf das Warten und nicht den Nachladesatz (Fix-Runde 1, Ruling R53)', async () => {
+    // Die zwei fireEvent.change-Aufrufe von setzeGueltigenZeitraum laufen
+    // sonst ruecken-an-ruecken, ohne dass der Browser je den Zustand
+    // "bereit mit daten null, laedtNach wahr" durchlaeuft, den useAsync nach
+    // dem Mount-Durchlauf (leerer Zeitraum -> null) tatsaechlich einnimmt.
+    // Hier werden Von und Bis EINZELN gesetzt und je einmal geflusht, damit
+    // dieser Zwischenstand wirklich erreicht wird.
+    render(<Auswertungen client={CLIENT} />)
+    // Der Mount-Durchlauf (Zeitraum leer -> Lader liefert null) loest auf.
+    await act(async () => {})
+
+    fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-05T00:00' } })
+    // Noch immer ungueltig (Bis fehlt) -> wieder ein aufloesender Durchlauf.
+    await act(async () => {})
+
+    // Erst JETZT haengen die drei Lader an unaufgeloesten Versprechen — der
+    // naechste (gueltige) Durchlauf bleibt haengen, bis sie aufgeloest werden.
+    const artikelVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeAuswertungArtikel>>>()
+    const gegenzeichnungVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeGegenzeichnungsanteil>>>()
+    const verspaetetVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeVerspaeteteBons>>>()
+    vi.mocked(ladeAuswertungArtikel).mockReturnValue(artikelVersprechen.versprechen)
+    vi.mocked(ladeGegenzeichnungsanteil).mockReturnValue(gegenzeichnungVersprechen.versprechen)
+    vi.mocked(ladeVerspaeteteBons).mockReturnValue(verspaetetVersprechen.versprechen)
+
+    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-06T00:00' } })
+    await act(async () => {})
+
+    // Ruling R53: <Warten>, nicht der Nachladesatz — es stehen noch nie
+    // Daten an, obwohl `phase` laengst nicht mehr 'laedt' ist.
+    expect(screen.getByText('Die Auswertungen werden geladen …')).toBeDefined()
+    expect(screen.queryByText(/neu geladen/)).toBeNull()
+
+    artikelVersprechen.aufloesen(artikelFixture())
+    gegenzeichnungVersprechen.aufloesen({ anzahlGesamt: 2, anzahlGegengezeichnet: 1 })
+    verspaetetVersprechen.aufloesen([BON_VERSPAETET])
+
+    // "Cola" statt "Pils": Pils steht in dieser Ansicht zweimal (siehe oben).
+    await screen.findByText(/Cola/)
+  })
+
+  it('laedt beim Zeitraumwechsel nach, ohne die stehende Tabelle wegzunehmen (Fix-Runde 1, Ruling R53)', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+    // "Cola 0,33 l" und nicht "Pils 0,5 l": Pils steht in der Ansicht je
+    // Preisliste zweimal (Standard- und Sommerfestgruppe), ein `findByText`
+    // (singular) faende zwei Treffer und wuerfe.
+    await screen.findByText('Cola 0,33 l')
+
+    const artikelVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeAuswertungArtikel>>>()
+    const gegenzeichnungVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeGegenzeichnungsanteil>>>()
+    const verspaetetVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeVerspaeteteBons>>>()
+    vi.mocked(ladeAuswertungArtikel).mockReturnValue(artikelVersprechen.versprechen)
+    vi.mocked(ladeGegenzeichnungsanteil).mockReturnValue(gegenzeichnungVersprechen.versprechen)
+    vi.mocked(ladeVerspaeteteBons).mockReturnValue(verspaetetVersprechen.versprechen)
+
+    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-07T00:00' } })
+    await act(async () => {})
+
+    // Ruling R61 (useAsync.ts): ein Nachladevorgang baut die stehende Tabelle
+    // nicht ab — sie bleibt unter aria-busy stehen, bis die Antwort da ist.
+    expect(screen.getByText('Cola 0,33 l')).toBeDefined()
+    expect(screen.getByText('Die Auswertungen werden neu geladen …')).toBeDefined()
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
+
+    // "Beide Tabellen" (Fix-Runde 1, Punkt 3) heisst wirklich beide: der
+    // Umschalter setzt nur lokalen Zustand, keine Abhaengigkeit von
+    // useAsync, also traegt auch die Artikeltabelle dasselbe `laedtNach`.
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
+
+    artikelVersprechen.aufloesen(artikelFixture())
+    gegenzeichnungVersprechen.aufloesen({ anzahlGesamt: 2, anzahlGegengezeichnet: 1 })
+    verspaetetVersprechen.aufloesen([BON_VERSPAETET])
+
+    await waitFor(() => expect(screen.getByRole('table').getAttribute('aria-busy')).toBeNull())
   })
 
   it('laedt die Zeilen je Preisliste, gruppiert mit Summe und der F-42-Fussnote nur an der Sonderliste', async () => {
     stelleDatenBereit()
     render(<Auswertungen client={CLIENT} />)
-    setzeGueltigenZeitraum()
+    await setzeGueltigenZeitraum()
 
-    await waitFor(() => expect(screen.getAllByText('Pils 0,5 l').length).toBeGreaterThan(0))
+    // Genau zweimal: einmal in der Standardliste, einmal in der Sonderliste.
+    await waitFor(() => expect(screen.getAllByText('Pils 0,5 l')).toHaveLength(2))
     expect(screen.getByText('Cola 0,33 l')).toBeDefined()
-    // Zweimal: die Zeile von Cola und die tfoot-Gesamtzeile, beide mit
-    // unbekanntem Rohertrag.
-    expect(screen.getAllByText('Einstandspreis unbekannt').length).toBeGreaterThan(0)
+    // Dreimal: die Zeile von Cola, die Summenzeile der Standardliste (Cola
+    // steckt in dieser Gruppe und macht ihre Summe unvollstaendig) und die
+    // tfoot-Gesamtzeile.
+    expect(screen.getAllByText('Einstandspreis unbekannt')).toHaveLength(3)
+
+    // Fix-Runde 1/Punkt 6: der Vorgabewert der Preislisten-Ansicht ist
+    // "Umsatz" (R33) — noch bevor irgendwohin geklickt wurde.
+    const tabelleVorKlick = screen.getByRole('table')
+    const umsatzKopf = within(tabelleVorKlick).getByRole('columnheader', { name: 'Umsatz' })
+    expect(umsatzKopf.getAttribute('aria-sort')).toBe('descending')
 
     // Genau EINE Fussnote — und sie steht bei der Sonderliste (Sommerfest),
     // nicht bei der Standardliste: die Fussnotenzeile folgt unmittelbar auf
@@ -185,7 +298,7 @@ describe('Auswertungen', () => {
   it('wechselt in die artikelweise Rangliste ohne Preislisten-Aufspaltung, standardmaessig nach Menge sortiert', async () => {
     stelleDatenBereit()
     render(<Auswertungen client={CLIENT} />)
-    setzeGueltigenZeitraum()
+    await setzeGueltigenZeitraum()
     // "Cola 0,33 l" steht in der Ansicht je Preisliste nur einmal (nur in der
     // Standardliste) — anders als "Pils 0,5 l", das dort zweimal steht.
     await waitFor(() => screen.getByText('Cola 0,33 l'))
@@ -205,7 +318,7 @@ describe('Auswertungen', () => {
   it('sortiert die Rangliste nach Rohertrag um; ein unbekannter Rohertrag faellt ans Ende', async () => {
     stelleDatenBereit()
     render(<Auswertungen client={CLIENT} />)
-    setzeGueltigenZeitraum()
+    await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('Cola 0,33 l'))
     fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
     await waitFor(() => screen.getByText('Aperol'))
@@ -225,14 +338,14 @@ describe('Auswertungen', () => {
   it('zeigt den Gegenzeichnungsanteil mit Prozentsatz', async () => {
     stelleDatenBereit()
     render(<Auswertungen client={CLIENT} />)
-    setzeGueltigenZeitraum()
+    await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('1 von 2 Kassenabschlüssen gegengezeichnet (50 %)'))
   })
 
   it('zeigt Bonnummer, Name, Verzugsminuten und den Nachtragshinweis bei einem verspaeteten Bon', async () => {
     stelleDatenBereit()
     render(<Auswertungen client={CLIENT} />)
-    setzeGueltigenZeitraum()
+    await setzeGueltigenZeitraum()
 
     const eintrag = await screen.findByText(/Bon 42\/2026/)
     expect(eintrag.textContent).toContain('Anna')
@@ -246,7 +359,7 @@ describe('Auswertungen', () => {
     vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
 
     render(<Auswertungen client={CLIENT} />)
-    setzeGueltigenZeitraum()
+    await setzeGueltigenZeitraum()
 
     await waitFor(() => screen.getByText('Keine Verkäufe im gewählten Zeitraum'))
     expect(screen.getByText('Keine Kassenabschlüsse im gewählten Zeitraum')).toBeDefined()
@@ -261,7 +374,7 @@ describe('Auswertungen', () => {
     vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
 
     render(<Auswertungen client={CLIENT} />)
-    setzeGueltigenZeitraum()
+    await setzeGueltigenZeitraum()
 
     const kasten = await screen.findByRole('alert')
     expect(kasten.textContent).toContain('Bitte die Netzverbindung prüfen.')

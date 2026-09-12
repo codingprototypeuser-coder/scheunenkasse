@@ -201,6 +201,34 @@ td:not(:last-child) {
     content: none;
   }
 
+  /* Etappe 11 (Auswertungen.tsx): Gruppenkoepfe, Fusszeilen und Satzzeilen.
+     tfoot und ein th im tbody werden wie tbody/td zu Bloecken; eine Zelle,
+     die als ganze Zeile einen Satz traegt (.satz), ist weder Kartentitel
+     noch beschriftetes Feld. */
+  .kartenliste tfoot,
+  .kartenliste tbody th {
+    display: block;
+  }
+
+  .kartenliste tr.gruppenkopf {
+    border: 0;
+    padding: 0.75rem 0 0;
+    margin-bottom: 0.25rem;
+  }
+
+  .kartenliste td.satz {
+    display: block;
+    font-weight: 400;
+    font-size: inherit;
+    border-bottom: 0;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+
+  .kartenliste td.satz::before {
+    content: none;
+  }
+
   /* Die Handlungen stehen unten rechts. AN `data-label` GEBUNDEN und nicht an
      `:last-child`: Die Bestandstabelle hat gar keine Aktionsspalte, dort ist
      die letzte Zelle „Mindestbestand“ — die bekam so als einzige Zeile eine
