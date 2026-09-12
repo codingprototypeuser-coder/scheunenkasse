@@ -1,0 +1,31 @@
+-- ---------------------------------------------------------------------------
+-- Etappe 10, Task 6 Fix-Runde: Berlin als Standard-Zeitzone der Datenbank.
+--
+-- Die datetime-local-Felder in Preislisten.tsx (gueltig_von, gueltig_bis,
+-- gilt_bis) schicken eine zonenlose Wanduhr-Zeichenkette direkt an eine
+-- timestamptz-Spalte. Ohne diese Migration liest Postgres diese Zeichenkette
+-- gegen die Sitzungsvorgabe (UTC) — eine Bedienerin, die "23:00" tippt und
+-- Berliner Zeit meint, bekommt den Wert also 1-2 Stunden verschoben
+-- gespeichert. Still falsch, jedes Mal, das ganze Jahr, fuer F-41 und F-43.
+--
+-- EIN ROLLENWEITES `alter role ... set timezone` TRAEGT HIER NICHT:
+-- PostgREST meldet sich als `authenticator` an und fuehrt danach je Anfrage
+-- ein `set local role <jwt-rolle>` aus. Eine rollenweite GUC-Einstellung
+-- greift aber nur beim SITZUNGSSTART einer Anmeldung, nicht bei einem
+-- spaeteren `set role` INNERHALB einer laufenden Sitzung — selbst
+-- nachgemessen bei dieser Aufgabe: `pg_roles.rolconfig` traegt fuer
+-- `authenticated` bereits `statement_timeout=8s` (ausserhalb der
+-- Migrationen gesetzt), aber `set session role authenticated` in einer
+-- schon laufenden Sitzung uebernimmt diesen Wert NICHT — `current_setting
+-- ('statement_timeout')` blieb davor wie danach unveraendert. Genau
+-- dasselbe Verhalten traefe eine rollenweite Zeitzonen-Einstellung auf
+-- `authenticated`, denn PostgREST verbindet sich als `authenticator` und
+-- fuehrt je Anfrage nur `set local role <jwt-rolle>` aus — nie eine neue
+-- Anmeldung als diese Rolle.
+--
+-- DIE DATENBANKWEITE VORGABE GREIFT DAGEGEN BEI JEDER NEUEN VERBINDUNG,
+-- unabhaengig von der Rolle, mit der sie sich anmeldet — genau das, was auch
+-- Supabases Dashboard-Einstellung "Database timezone" umsetzt.
+-- ---------------------------------------------------------------------------
+
+alter database postgres set timezone = 'Europe/Berlin';
