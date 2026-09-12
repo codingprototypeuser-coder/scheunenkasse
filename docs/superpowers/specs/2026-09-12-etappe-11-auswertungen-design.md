@@ -315,7 +315,7 @@ SK100. Filter `empfangen_am - kassiert_am > interval '30 minutes'` und
 ```
 returns table (
   bon_id       uuid,
-  nummer       integer,
+  nummer       bigint,
   jahr         integer,
   kassiert_am  timestamptz,
   empfangen_am timestamptz,
