@@ -32,13 +32,27 @@
 -- traegt also keine einzige von einer Bedienerin eingetragene
 -- gueltig_von/gueltig_bis/gilt_bis-Zeile unter der falschen (UTC-)Auslegung.
 --
--- EIN KURZES FENSTER BLEIBT AUF PROD TROTZDEM: Supavisor haelt gepoolte
--- Verbindungen offen und gibt ihnen die neue Vorgabe erst beim naechsten
--- Verbindungsaufbau mit — bis der Pool durchgetauscht ist, sehen manche
--- Anfragen noch UTC, andere schon Europe/Berlin. Fuer diese Migration
--- unschaedlich, weil sie an keiner bestehenden Zeile etwas aendert; wer nach
--- einem Deploy sofort Gewissheit ueber ALLE Verbindungen braucht, muesste den
--- Pool neu starten.
+-- EIN KURZES FENSTER BLEIBT AUF PROD TROTZDEM (korrigiert in der
+-- Schlussdurchsicht-Fixrunde, Teil 3a — zwei Fehler in der vorigen Fassung
+-- dieses Absatzes): PostgREST haelt einen EIGENEN, DIREKTEN Verbindungspool
+-- zu Supabase, nicht ueber Supavisor geroutet — dieser Pool ist gemeint, nicht
+-- Supavisor. Eine schon offene Verbindung darin behaelt ihre Sitzungsvorgabe
+-- (UTC) bis sie neu aufgebaut wird; erst eine NEUE Verbindung sieht die
+-- geaenderte Datenbank-Vorgabe.
+--
+-- Die Migration selbst aendert zwar keine bestehende Zeile — das macht sie
+-- aber NICHT harmlos, wie eine fruehere Fassung dieses Kommentars behauptete:
+-- Das eigentliche Risiko liegt bei NEUEN Zeilen, die durch eine Verbindung
+-- geschrieben werden, die diese Migration noch nicht gesehen hat (jede
+-- Verbindung, die VOR dem Deploy dieser Migration geoeffnet wurde, bis sie
+-- turnusmaessig erneuert wird) — sie legen einen offset-losen Literalwert
+-- waehrend dieses Fensters weiterhin gegen UTC aus, mit demselben
+-- Fehler, den diese Migration eigentlich schliessen soll. Die durable
+-- Absicherung dagegen ist nicht ein Neustart des Pools, sondern der
+-- Client-seitige Zonen-Suffix aus src/data/preisliste.ts
+-- (alsBerlinerZeitpunkt, Schlussdurchsicht-Fixrunde Teil 3b): Er macht jeden
+-- gesendeten Zeitpunkt unabhaengig von der Sitzungsvorgabe der Verbindung
+-- richtig, unabhaengig davon, wie lange diese Verbindung schon offen ist.
 -- ---------------------------------------------------------------------------
 
 alter database postgres set timezone = 'Europe/Berlin';
