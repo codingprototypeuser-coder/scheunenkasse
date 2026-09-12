@@ -528,8 +528,7 @@ dieselbe Regel wie bei `src/preisliste/`.
 Bauentscheidung (Task 5): Die drei Zeitraum-Funktionen nehmen `von`/`bis`
 gebündelt als ein `{ von, bis }`-Objekt (`AuswertungZeitraum`) statt zweier
 Einzelparameter entgegen, und `ladeMonatsabschluesse(client)` bleibt ohne
-Monatsfilter — die Seite filtert die geladene Liste selbst, ein
-serverseitiger Filter war fürs erste Etappenziel nicht nötig.
+Monatsfilter.
 
 ## Teil 3 — Die Oberfläche
 

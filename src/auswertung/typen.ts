@@ -9,7 +9,7 @@ export interface AuswertungArtikelZeile {
   artikelGroesse: string | null
   preislisteId: string
   preislisteBezeichnung: string
-  /** Diese Zeile floss ueber den Standardpreis-Rueckfall ein, nicht ueber einen eigenen Sonderpreis. */
+  /** true, wenn die Preisliste dieser Zeile die Standardliste ist (unveraenderter Wert aus preisliste.ist_standard, fuer die Kopfzeilen-Bildung). */
   preislisteIstStandard: boolean
   menge: number
   umsatzCent: number
