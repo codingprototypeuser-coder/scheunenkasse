@@ -73,6 +73,31 @@ const NEUER_ENTWURF: Entwurf = {
   bezeichnung: '', art: 'fenster', gueltigVon: '', gueltigBis: '', wiederholungsregel: null,
 }
 
+/**
+ * Ist der Entwurf so weit ausgefuellt, dass speicherePreisliste ihn annehmen
+ * kann? Dieselbe Bedingung sperrt unten den Speichern-Knopf UND den fruehen
+ * Rueckweg in speichern() — die Eingabetaste im Feld schickt ebenfalls ab,
+ * ohne den Knopf zu treffen.
+ *
+ * SCHLUSSDURCHSICHT-FIXRUNDE: Vor dieser Funktion pruefte beide Stellen nur
+ * `bezeichnung.trim() === ''`. Bei art === 'regel' meldet
+ * Wiederholungsregelfeld aber `null`, solange kein Wochentag gewaehlt ist
+ * (siehe dessen Kopfkommentar) — der Knopf blieb trotzdem bedienbar, und
+ * speicherePreisliste legte eine Sonderliste OHNE Zeitfenster UND ohne Regel
+ * an. Dieselbe Luecke bestand bei art === 'fenster' mit nur einem gesetzten
+ * Datum: Migration 20260911233255_aktive_preisliste_sonderlisten.sql
+ * (preisliste_zeitfenster_beide_oder_keins) weist das serverseitig zwar mit
+ * 23514 ab, aber ohne einen vorherigen, klaren Satz am Tresen. Beide Faelle
+ * sind genau die Sonderliste, "die niemals greift" — der Migrationskommentar
+ * zu preisliste_zeitfenster_beide_oder_keins nennt sie woertlich, und
+ * niemandem fiele sie auf, weil sie anstandslos gespeichert wird.
+ */
+function entwurfVollstaendig(entwurf: Entwurf): boolean {
+  if (entwurf.bezeichnung.trim() === '') return false
+  if (entwurf.art === 'fenster') return entwurf.gueltigVon !== '' && entwurf.gueltigBis !== ''
+  return entwurf.wiederholungsregel !== null
+}
+
 export function Preislisten({ client }: { client: Kassenclient }) {
   // Nur fuer aktiviere() unten — dieselbe Herkunft wie darfStornieren in
   // Bons.tsx: die Seite liest die eigene Profilkennung ueber useSession und
@@ -210,7 +235,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     const bezeichnung = entwurf.bezeichnung.trim()
     // Dieselbe Bedingung sperrt unten die Schaltflaeche. Hier noch einmal,
     // weil die Eingabetaste im Feld ebenfalls abschickt.
-    if (bezeichnung === '') return
+    if (!entwurfVollstaendig(entwurf)) return
 
     setSpeicherFehler(null)
     setSpeichert(true)
@@ -499,7 +524,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               />
             )}
             <div className="flex flex-wrap gap-2">
-              <Knopf type="submit" betonung="haupt" disabled={entwurf.bezeichnung.trim() === '' || speichert}>
+              <Knopf type="submit" betonung="haupt" disabled={!entwurfVollstaendig(entwurf) || speichert}>
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}

@@ -80,6 +80,11 @@ describe('Preislisten', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /neu/i }))
     fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Weihnachtsmarkt' } })
+    // BEIDE Daten, seit der Speichern-Knopf ein Zeitfenster mit nur einer
+    // gesetzten Grenze sperrt (Teil 1 der Schlussdurchsicht-Fixrunde): ohne
+    // "Bis" bliebe der Knopf hier gesperrt und speicherePreisliste liefe nie.
+    fireEvent.change(screen.getByLabelText(/^von$/i), { target: { value: '2026-12-01T00:00' } })
+    fireEvent.change(screen.getByLabelText(/^bis$/i), { target: { value: '2026-12-24T00:00' } })
     fireEvent.click(screen.getByRole('button', { name: /speichern/i }))
 
     await waitFor(() => expect(speicherePreisliste).toHaveBeenCalledTimes(1))
@@ -124,6 +129,38 @@ describe('Preislisten', () => {
       CLIENT,
       expect.objectContaining({ nutzerId: 'p1' }),
     )
+  })
+
+  it('haelt Speichern gesperrt, wenn „Wiederholt sich" ohne Wochentag gewaehlt ist', async () => {
+    // Teil 1 der Schlussdurchsicht-Fixrunde: Wiederholungsregelfeld meldet
+    // null, solange kein Wochentag gewaehlt ist (siehe dessen
+    // Kopfkommentar) — ohne diese Sperre liesse sich eine Sonderliste
+    // anlegen, die nie greift (Migrationskommentar zu
+    // preisliste_zeitfenster_beide_oder_keins: "eine Sonderliste, die
+    // niemals greift, faellt sonst niemandem auf").
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: /neu/i }))
+    fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Testliste' } })
+    fireEvent.click(screen.getByLabelText(/wiederholt sich/i))
+
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('haelt Speichern gesperrt, wenn beim Zeitfenster nur ein Datum gefuellt ist', async () => {
+    // Der zweite Fall aus Teil 1: EIN Datum gesetzt, das andere leer — der
+    // Server wiese das nur mit einem rohen 23514 ab (preisliste_zeitfenster_
+    // beide_oder_keins), ohne klaren Satz am Tresen.
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: /neu/i }))
+    fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Testliste' } })
+    fireEvent.change(screen.getByLabelText(/^von$/i), { target: { value: '2026-09-11T18:00' } })
+    // "Bis" bleibt bewusst leer.
+
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(true)
   })
 
   it('zeigt einen Leerzustand ohne Sonderlisten', async () => {
