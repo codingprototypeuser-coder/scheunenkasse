@@ -89,8 +89,20 @@ function baue(
  *
  * "Einkauf" kam mit Etappe 9 (F-23) dazu und steht neben "Lieferanten".
  * "Preislisten" kam mit Etappe 10 dazu und steht neben "Zählung", vor "Bons".
+ * "Auswertungen" und "Monatsabschluss" kamen mit Etappe 11 dazu und stehen
+ * neben "Preislisten", vor "Bons".
  */
-const VERWALTUNGSPUNKTE = ['Artikel', 'Kategorien', 'Lieferanten', 'Einkauf', 'Zählung', 'Preislisten', 'Bons']
+const VERWALTUNGSPUNKTE = [
+  'Artikel',
+  'Kategorien',
+  'Lieferanten',
+  'Einkauf',
+  'Zählung',
+  'Preislisten',
+  'Auswertungen',
+  'Monatsabschluss',
+  'Bons',
+]
 
 /**
  * Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit.
@@ -136,7 +148,16 @@ describe('Navigation der Shell', () => {
     expect(screen.queryByRole('link', { name: 'Bons' })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin alle sieben Verwaltungspunkte', () => {
+  // Dieselbe Gegenprobe fuer die beiden Etappe-11-Punkte: Ohne sie koennte
+  // eine fehlende Rollenwache an "Auswertungen"/"Monatsabschluss" unbemerkt
+  // bleiben, obwohl der Fall oben fuer "Bons" laengst gruen ist.
+  it('zeigt „Auswertungen" und „Monatsabschluss" der Rolle benutzer nicht', () => {
+    baue({ ...ANNA, rolle: 'benutzer' })
+    expect(screen.queryByRole('link', { name: 'Auswertungen' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Monatsabschluss' })).toBeNull()
+  })
+
+  it('zeigt einer Verwalterin alle neun Verwaltungspunkte', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
@@ -146,7 +167,7 @@ describe('Navigation der Shell', () => {
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
   // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
   // darueber blieben trotzdem gruen.
-  it('zeigt einer Adminin ebenfalls alle sieben Verwaltungspunkte', () => {
+  it('zeigt einer Adminin ebenfalls alle neun Verwaltungspunkte', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
@@ -200,6 +221,12 @@ describe('Navigation der Shell', () => {
     )
     expect(screen.getByRole('link', { name: 'Preislisten' }).getAttribute('href')).toBe(
       '/verwaltung/preislisten',
+    )
+    expect(screen.getByRole('link', { name: 'Auswertungen' }).getAttribute('href')).toBe(
+      '/verwaltung/auswertungen',
+    )
+    expect(screen.getByRole('link', { name: 'Monatsabschluss' }).getAttribute('href')).toBe(
+      '/verwaltung/monatsabschluss',
     )
   })
 

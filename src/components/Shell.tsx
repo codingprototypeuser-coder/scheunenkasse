@@ -63,7 +63,7 @@ const VERWALTUNGSPUNKTE = [
   { zu: '/verwaltung/kategorien', text: 'Kategorien' },
   { zu: '/verwaltung/lieferanten', text: 'Lieferanten' },
   // Neben „Lieferanten” und nicht am Ende: Wer Ware bucht, kommt vom
-  // Lieferanten her. Die Leiste traegt damit zehn Punkte und schiebt am Handy
+  // Lieferanten her. Die Leiste traegt damit zwoelf Punkte und schiebt am Handy
   // weiter seitlich — bekannt und hingenommen (siehe die Begruendung am <nav>).
   { zu: '/verwaltung/einkauf', text: 'Einkauf' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
@@ -71,6 +71,11 @@ const VERWALTUNGSPUNKTE = [
   // war bereits bewusst hingenommen (Kommentar oben) — derselbe Kompromiss
   // gilt hier ohne neue Abwaegung.
   { zu: '/verwaltung/preislisten', text: 'Preislisten' },
+  // Elfter und zwoelfter Punkt (Etappe 11): der Sprung von zehn auf zwoelf
+  // Punkten wird ohne neue Abwaegung hingenommen — derselbe Kompromiss wie
+  // bei "Einkauf" (acht -> neun) und "Preislisten" (neun -> zehn) oben.
+  { zu: '/verwaltung/auswertungen', text: 'Auswertungen' },
+  { zu: '/verwaltung/monatsabschluss', text: 'Monatsabschluss' },
   { zu: '/verwaltung/bons', text: 'Bons' },
 ]
 
@@ -160,10 +165,10 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
       <nav
         aria-label="Hauptnavigation"
-        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Zehn Punkte brechen
+        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Zwoelf Punkte brechen
         // am Handy auf zwei Zeilen und kosten damit Hoehe, die der Kasse
         // unten beim Antippen fehlt (mit damals sieben Punkten gemessen:
-        // 101 statt 53 px, Messung vom 08.09.2026 — mit zehn Punkten seither
+        // 101 statt 53 px, Messung vom 08.09.2026 — mit zwoelf Punkten seither
         // nicht erneut nachgemessen, aber der Umbruch bleibt derselbe). Die
         // hinteren Punkte sind dann durch Wischen erreichbar; `shrink-0` an
         // den Punkten verhindert, dass sie stattdessen zusammengequetscht

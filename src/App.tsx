@@ -11,11 +11,14 @@ import { Abschluss } from './pages/Abschluss'
 import { Bestand } from './pages/Bestand'
 import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
+import { Auswertungen } from './pages/verwaltung/Auswertungen'
 import { Bons } from './pages/verwaltung/Bons'
 import { Einkauf } from './pages/verwaltung/Einkauf'
 import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
 import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
+import { Monatsabschluss } from './pages/verwaltung/Monatsabschluss'
+import { MonatsabschlussDetail } from './pages/verwaltung/MonatsabschlussDetail'
 import { PreislisteDetail } from './pages/verwaltung/PreislisteDetail'
 import { Preislisten } from './pages/verwaltung/Preislisten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
@@ -106,6 +109,18 @@ export default function App() {
                   <Route
                     path="/verwaltung/preislisten/:id"
                     element={<PreislisteDetail client={supabase} />}
+                  />
+                  <Route
+                    path="/verwaltung/auswertungen"
+                    element={<Auswertungen client={supabase} />}
+                  />
+                  <Route
+                    path="/verwaltung/monatsabschluss"
+                    element={<Monatsabschluss client={supabase} />}
+                  />
+                  <Route
+                    path="/verwaltung/monatsabschluss/:id"
+                    element={<MonatsabschlussDetail client={supabase} />}
                   />
                   <Route path="/verwaltung/bons" element={<Bons client={supabase} />} />
                 </Route>
