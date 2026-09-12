@@ -993,7 +993,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 {'Kate\u00ADgorie'}
               </th>
               <th scope="col" role="columnheader" className="py-2">
-                {'Verkaufs\u00ADpreis'}
+                {'Standard\u00ADpreis'}
               </th>
               <th scope="col" role="columnheader" className="py-2">
                 {'Einstands\u00ADpreis'}
@@ -1015,7 +1015,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 <td role="cell" data-label="Bezeichnung" className="py-2">{a.bezeichnung}</td>
                 <td role="cell" data-label="Größe" className="py-2">{a.groesse ?? '—'}</td>
                 <td role="cell" data-label="Kategorie" className="py-2">{a.kategorieName}</td>
-                <td role="cell" data-label="Verkaufspreis" className="py-2">
+                <td role="cell" data-label="Standardpreis" className="py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand" — <Betrag>
                       macht daraus "—". Ein `?? 0` waere die falsche Aussage:
                       die 0 ist ein Preis. */}
