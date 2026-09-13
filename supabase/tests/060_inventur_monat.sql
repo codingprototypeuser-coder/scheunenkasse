@@ -175,32 +175,40 @@ insert into tap (zeile) select throws_ok(
 
 -- ---------------------------------------------------------------------------
 -- Monatsabschluss (F-64)
+--
+-- Der Fixture-Monat ist 2024-08, ein Monat VOR dem Projektbeginn, den nie ein
+-- echter Abschluss erreicht: Am 13.09.2026 hat die Handabnahme von Etappe 11
+-- in dev die Fassungen 1 und 2 fuer 2026-08 erzeugt -- unloeschbar (SK090) --
+-- und der bis dahin hier fest eingetragene Monat 2026-08 lief auf
+-- monatsabschluss_monat_version_eindeutig (23505). Ein Monat, der in keiner
+-- Umgebung je gebucht werden kann, macht die Datei gegen echte Daten immun
+-- (dieselbe Haltung wie die 2025-Fixturen in 232).
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select lives_ok(
   format($$insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten)
-           values (%L, '2026-08', 1, %L, '{"umsatz_cent": 123400}')$$,
+           values (%L, '2024-08', 1, %L, '{"umsatz_cent": 123400}')$$,
          (select id from kennung where name = 'monat_v1'),
          (select id from profil where name = 'anna')),
   'ein Monatsabschluss laesst sich erzeugen (F-64)');
 
 insert into tap (zeile) select throws_ok(
   format($$insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten)
-           values (gen_random_uuid(), '2026-08', 1, %L, '{}')$$,
+           values (gen_random_uuid(), '2024-08', 1, %L, '{}')$$,
          (select id from profil where name = 'anna')),
   '23505', null,
   'dieselbe Fassung desselben Monats ein zweites Mal wird abgewiesen');
 
 insert into tap (zeile) select throws_ok(
   format($$insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten)
-           values (gen_random_uuid(), '2026-08', 2, %L, '{}')$$,
+           values (gen_random_uuid(), '2024-08', 2, %L, '{}')$$,
          (select id from profil where name = 'anna')),
   '23514', null,
   'eine zweite Fassung ohne Begruendung wird abgewiesen (F-64)');
 
 insert into tap (zeile) select lives_ok(
   format($$insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten, begruendung)
-           values (%L, '2026-08', 2, %L, '{"umsatz_cent": 125900}',
+           values (%L, '2024-08', 2, %L, '{"umsatz_cent": 125900}',
                    'Ein nachtraeglich eingetroffener Bon war in Fassung 1 nicht enthalten.')$$,
          (select id from kennung where name = 'monat_v2'),
          (select id from profil where name = 'anna')),

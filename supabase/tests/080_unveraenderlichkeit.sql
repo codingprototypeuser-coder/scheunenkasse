@@ -266,7 +266,9 @@ insert into tap (zeile) select throws_ok(
 -- Auch der Monatsabschluss: F-64 will, dass die Fassung von gestern die von
 -- gestern bleibt.
 insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten)
-values ('ffffffff-ffff-4fff-8fff-000000000001', '2026-08', 1,
+-- 2024-09: ein Monat vor dem Projektbeginn, den nie ein echter Abschluss
+-- erreicht (siehe 060 -- die Handabnahme vom 13.09.2026 hat 2026-08 in dev belegt).
+values ('ffffffff-ffff-4fff-8fff-000000000001', '2024-09', 1,
         (select id from profil where name = 'anna'), '{"umsatz_cent": 1}');
 
 insert into tap (zeile) select throws_ok(
