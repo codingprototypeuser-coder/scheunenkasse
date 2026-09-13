@@ -145,7 +145,7 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select is_definer('public', 'auswertung_gegenzeichnung',
   array['timestamptz', 'timestamptz'],
-  'sie ist security definer — kassenabschluss ist authenticated sonst nicht zeilenweise ueber fremde Abschluesse zugaenglich');
+  'sie ist security definer — die Hausform legt den Guard (SK001/SK002 ueber private.aktuelle_rolle) in die Funktion und nicht in die Oberflaeche; die Policy kassenabschluss_lesen oeffnet verwalter+ ohnehin alle Zeilen');
 
 insert into tap (zeile) select ok(
   (select p.proconfig @> array['search_path=""'] from pg_proc p
@@ -437,6 +437,9 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select anzahl_gesamt from gegenzeichnung_ergebnis where von_bis = 'leer'),
   0::bigint, 'ein Zeitraum ohne Abschluesse liefert 0, keinen Fehler');
+insert into tap (zeile) select is(
+  (select anzahl_gegengezeichnet from gegenzeichnung_ergebnis where von_bis = 'leer'),
+  0::bigint, 'und zwar in BEIDEN Spalten — ein count(*) filter (...) ohne Zeilen ist 0 und nicht NULL');
 
 insert into tap (zeile) select is(
   (select count(*)::integer from verspaetet_ergebnis where bon_id in (select id from kennung)), 2,
@@ -445,6 +448,17 @@ insert into tap (zeile) select ok(
   not exists (select 1 from verspaetet_ergebnis
     where bon_id = (select id from kennung where name = 'bon_puenktlich')),
   'der Grenzfall bei GENAU 30 Minuten zaehlt nicht mit');
+-- DIE EINZIGE DB-SEITIGE BINDUNG DER interval-SPALTE. src/data/auswertung.ts
+-- parst den PostgREST-Text mit einer eigenen Regex; welchen WERT die Funktion
+-- ueberhaupt liefert, sagt sonst nichts zu. 31 Minuten ist der Bon direkt
+-- ueber der Schwelle, und `verzug` ist empfangen_am - kassiert_am ohne jede
+-- Rundung.
+insert into tap (zeile) select is(
+  (select verzug from verspaetet_ergebnis
+    where bon_id = (select id from kennung where name = 'bon_verspaetet')),
+  interval '31 minutes',
+  'verzug ist die rohe Differenz empfangen_am - kassiert_am, hier genau 31 Minuten');
+
 insert into tap (zeile) select is(
   (select anzeigename from verspaetet_ergebnis
     where bon_id = (select id from kennung where name = 'bon_verspaetet')),

@@ -29,9 +29,43 @@
 -- kassenabschluesse-Array der Fassung 1 heraushaelt: genau ein Kassenabschluss
 -- steht darin, nicht zwei.
 --
--- BEIDE KASSENABSCHLUSS-FIXTUREN ERFUELLEN uebergabe_cent = ist_cent -
+-- ALLE KASSENABSCHLUSS-FIXTUREN ERFUELLEN uebergabe_cent = ist_cent -
 -- wechselgeld_rest_cent (kasse.sql:122-123) UND ueberlappen sich nicht (die
 -- exclude-Bedingung auf tstzrange nimmt sonst jede zweite Buchung ab).
+--
+-- DER UMSCHLIESSENDE KASSENABSCHLUSS STEHT IM MAERZ 2025, NICHT IM AUGUST.
+-- Fassung 3 des Rumpfs laesst Hinweis (a) auch fuer einen Abschluss feuern,
+-- der VOR dem Berichtsmonat beginnt und NACH ihm endet -- das fruehere
+-- Entweder-oder ueber die beiden Grenzen schwieg dort, weil BEIDE Grenzen
+-- draussen liegen. Ein solcher Abschluss RUND UM DEN AUGUST waere hier
+-- unmoeglich: kassenabschluss_zeitraeume_ueberlappen_nicht naehme jeden
+-- Zeitraum ab, der ka_august oder ka_grenze schneidet. Der Fall bekommt
+-- deshalb einen eigenen, sonst leeren Monat (2025-03) -- und zeigt dort
+-- zugleich, dass die Zuordnung nach zeitraum_von ihn aus dem
+-- kassenabschluesse-Array heraushaelt: genau ein Hinweissatz, keine Zeile.
+--
+-- VIER STORNO-BONS (ZWEI PAARE) UEBER DIE MONATSGRENZE, IN BEIDEN RICHTUNGEN.
+-- Die (c)-Erkennung ist symmetrisch: Sie feuert fuer einen Gegenbon IM
+-- Berichtsmonat, dessen Original davor liegt, EBENSO wie fuer einen Verkauf
+-- im Berichtsmonat, der erst danach storniert wurde. Beide Richtungen stehen
+-- deshalb hier (Original 30.07. / Gegenbon 01.08. und Original 30.08. /
+-- Gegenbon 01.09.), und beide Paare buchen DENSELBEN Artikel mit DERSELBEN
+-- Menge zum selben Preis: Der August sieht genau eine negative und eine
+-- positive Zeile, die sich restlos aufheben. Die Storno-Fixture veraendert
+-- damit keine einzige Summe dieser Datei und ist trotzdem nicht folgenlos --
+-- ohne sie stuende die Hinweiszahl bei zwei statt bei drei, und die
+-- Regex-Zusicherung auf den Storno-Satz faende nichts.
+--
+-- SK103 HAT EINEN EIGENEN FALL (frueher ein select pass()). Die alte
+-- Begruendung -- eine (monat, version)-Kollision am RPC vorbei sei nur
+-- ausserhalb dieser Transaktion herstellbar -- war unzutreffend: Ein in
+-- dieser Transaktion angelegter before-insert-Zeilentrigger pflanzt
+-- unmittelbar vor dem Insert der Funktion eine Zeile mit gleichem
+-- (monat, version) und anderer id; der Funktions-Insert laeuft dann auf
+-- monatsabschluss_monat_version_eindeutig, und der Handler uebersetzt ihn in
+-- SK103. Eine zweite Sitzung braucht allein der GLEICHZEITIGE
+-- Fassung-1-Wettlauf, fuer den weiter unten die sequentielle Wiederholung
+-- steht.
 --
 -- GUARD ZUERST, WAEHREND ANNA NOCH ROLLE benutzer TRAEGT (Seed) — siehe
 -- scheunenkasse-rolle-anheben-macht-pgtap-rot: eine Anhebung vor diesem Test
@@ -57,19 +91,28 @@ insert into tap (zeile) select no_plan();
 
 create temporary table kennung (name text primary key, id uuid);
 insert into kennung values
-  ('standard',       '44444444-4444-4444-8444-000000000001'),
-  ('lieferant',      '33333333-3333-4333-8333-000000000001'),
-  ('artikel',        '22222222-2222-4222-8222-000000000030'),
-  ('kategorie',      '11111111-1111-4111-8111-000000000030'),
-  ('m1',             'aaaaaaaa-aaaa-4aaa-8aaa-000000000001'),
-  ('m1_wieder',      'aaaaaaaa-aaaa-4aaa-8aaa-000000000002'),
-  ('m1_v2',          'aaaaaaaa-aaaa-4aaa-8aaa-000000000003'),
-  ('m_leer',         'aaaaaaaa-aaaa-4aaa-8aaa-000000000004'),
-  ('ka_august',      '99999999-9999-4999-8999-000000000030'),
-  ('ka_grenze',      '99999999-9999-4999-8999-000000000031'),
-  ('korrektur_soll', '77777777-7777-4777-8777-000000000030'),
-  ('bon_august',     '88888888-8888-4888-8888-000000000030'),
-  ('weg_august',     '66666666-6666-4666-8666-000000000030');
+  ('standard',        '44444444-4444-4444-8444-000000000001'),
+  ('lieferant',       '33333333-3333-4333-8333-000000000001'),
+  ('artikel',         '22222222-2222-4222-8222-000000000030'),
+  ('artikel2',        '22222222-2222-4222-8222-000000000031'),
+  ('kategorie',       '11111111-1111-4111-8111-000000000030'),
+  ('m1',              'aaaaaaaa-aaaa-4aaa-8aaa-000000000001'),
+  ('m1_wieder',       'aaaaaaaa-aaaa-4aaa-8aaa-000000000002'),
+  ('m1_v2',           'aaaaaaaa-aaaa-4aaa-8aaa-000000000003'),
+  ('m1_v3',           'aaaaaaaa-aaaa-4aaa-8aaa-000000000006'),
+  ('m_leer',          'aaaaaaaa-aaaa-4aaa-8aaa-000000000004'),
+  ('m_umschliessend', 'aaaaaaaa-aaaa-4aaa-8aaa-000000000005'),
+  ('ka_august',       '99999999-9999-4999-8999-000000000030'),
+  ('ka_grenze',       '99999999-9999-4999-8999-000000000031'),
+  ('ka_umschliessend','99999999-9999-4999-8999-000000000032'),
+  ('korrektur_soll',  '77777777-7777-4777-8777-000000000030'),
+  ('bon_august',      '88888888-8888-4888-8888-000000000030'),
+  ('storno_o1',       '88888888-8888-4888-8888-000000000031'),
+  ('storno_g1',       '88888888-8888-4888-8888-000000000032'),
+  ('storno_o2',       '88888888-8888-4888-8888-000000000033'),
+  ('storno_g2',       '88888888-8888-4888-8888-000000000034'),
+  ('weg_august',      '66666666-6666-4666-8666-000000000030'),
+  ('weg_august2',     '66666666-6666-4666-8666-000000000031');
 
 create temporary table profil (name text primary key, id uuid);
 insert into profil
@@ -78,20 +121,24 @@ select 'anna', np.id from public.nutzer_profil np
  where u.email = 'anna.tresen@example.org';
 
 -- ---------------------------------------------------------------------------
--- Praeambel: monatsabschluss fuer die drei betroffenen Monate leeren, damit
+-- Praeambel: monatsabschluss fuer die vier betroffenen Monate leeren, damit
 -- die Versionszaehlung dieser Datei nicht auf liegengebliebenen Zeilen eines
 -- frueheren Laufs aufsetzt (Technik 1 -- kein Fremdschluessel zeigt auf
 -- monatsabschluss, der Trigger kommt mit dem abschliessenden rollback zurueck).
 -- ---------------------------------------------------------------------------
 
 alter table public.monatsabschluss disable trigger monatsabschluss_unveraenderlich;
-delete from public.monatsabschluss where monat in ('2025-06', '2025-07', '2025-08');
+delete from public.monatsabschluss where monat in ('2025-03', '2025-06', '2025-07', '2025-08');
 
 insert into public.kategorie (id, bezeichnung)
 values ((select id from kennung where name = 'kategorie'), 'zzz-test-August-Kategorie');
+-- ZWEI ARTIKEL, damit die Rangliste eine Reihenfolge hat: mit einem einzigen
+-- waere `order by rang.menge desc` unbeobachtbar.
 insert into public.artikel (id, bezeichnung, groesse, kategorie_id, gebinde_groesse)
 values ((select id from kennung where name = 'artikel'), 'zzz-test-August-Artikel', '0,5 l',
-        (select id from kennung where name = 'kategorie'), 20);
+        (select id from kennung where name = 'kategorie'), 20),
+       ((select id from kennung where name = 'artikel2'), 'zzz-test-August-Artikel-2', '0,33 l',
+        (select id from kennung where name = 'kategorie'), 12);
 insert into public.lieferant (id, name)
 values ((select id from kennung where name = 'lieferant'), 'zzz-test-August-Lieferant');
 
@@ -103,10 +150,53 @@ insert into public.bon (id, nummer, nutzer_id, preisliste_id, summe_cent, kassie
 values ((select id from kennung where name = 'bon_august'),
         private.naechste_bonnummer(private.bon_jahr(timestamptz '2025-08-15 20:00:00+02')),
         (select id from profil where name = 'anna'), (select id from kennung where name = 'standard'),
-        700, '2025-08-15 20:00:00+02');
+        900, '2025-08-15 20:00:00+02');
 insert into public.bon_position (bon_id, artikel_id, menge, einzelpreis_cent, einstandspreis_cent)
 values ((select id from kennung where name = 'bon_august'), (select id from kennung where name = 'artikel'),
-        2, 350, 100);
+        2, 350, 100),
+       ((select id from kennung where name = 'bon_august'), (select id from kennung where name = 'artikel2'),
+        1, 200, 50);
+
+-- ZWEI STORNO-PAARE UEBER DIE MONATSGRENZE, in beiden Richtungen (siehe
+-- Kopfkommentar). Sie buchen denselben Artikel mit derselben Menge zum selben
+-- Preis: Der Gegenbon vom 01.08. zieht im August eine Zeile ab, die das
+-- Original vom 30.08. wieder hinzufuegt -- die Fixture veraendert also weder
+-- umsatz_gesamt_cent noch rohertrag_gesamt_cent noch die Rangliste, loest aber
+-- den (c)-Hinweis aus. Die Tabelle bon erzwingt keinen Abstand zwischen
+-- Gegenbon und Original; die Sieben-Tage-Regel lebt allein in bon_stornieren,
+-- und direkte Inserts tragen wie das Wasser-Paar in 230.
+insert into public.bon (id, nummer, nutzer_id, preisliste_id, summe_cent, kassiert_am)
+values ((select id from kennung where name = 'storno_o1'),
+        private.naechste_bonnummer(private.bon_jahr(timestamptz '2025-07-30 20:00:00+02')),
+        (select id from profil where name = 'anna'), (select id from kennung where name = 'standard'),
+        350, '2025-07-30 20:00:00+02'),
+       ((select id from kennung where name = 'storno_o2'),
+        private.naechste_bonnummer(private.bon_jahr(timestamptz '2025-08-30 20:00:00+02')),
+        (select id from profil where name = 'anna'), (select id from kennung where name = 'standard'),
+        350, '2025-08-30 20:00:00+02');
+insert into public.bon_position (bon_id, artikel_id, menge, einzelpreis_cent, einstandspreis_cent)
+values ((select id from kennung where name = 'storno_o1'), (select id from kennung where name = 'artikel'),
+        1, 350, 100),
+       ((select id from kennung where name = 'storno_o2'), (select id from kennung where name = 'artikel'),
+        1, 350, 100);
+
+insert into public.bon (id, nummer, nutzer_id, preisliste_id, summe_cent, kassiert_am,
+                        storniert_bon_id, bargeld_zurueck)
+values ((select id from kennung where name = 'storno_g1'),
+        private.naechste_bonnummer(private.bon_jahr(timestamptz '2025-08-01 10:00:00+02')),
+        (select id from profil where name = 'anna'), (select id from kennung where name = 'standard'),
+        -350, '2025-08-01 10:00:00+02',
+        (select id from kennung where name = 'storno_o1'), true),
+       ((select id from kennung where name = 'storno_g2'),
+        private.naechste_bonnummer(private.bon_jahr(timestamptz '2025-09-01 10:00:00+02')),
+        (select id from profil where name = 'anna'), (select id from kennung where name = 'standard'),
+        -350, '2025-09-01 10:00:00+02',
+        (select id from kennung where name = 'storno_o2'), true);
+insert into public.bon_position (bon_id, artikel_id, menge, einzelpreis_cent, einstandspreis_cent)
+values ((select id from kennung where name = 'storno_g1'), (select id from kennung where name = 'artikel'),
+        -1, 350, 100),
+       ((select id from kennung where name = 'storno_g2'), (select id from kennung where name = 'artikel'),
+        -1, 350, 100);
 
 -- ka_august: vollstaendig im August, uebergabe = ist - rest = 5700 - 5000 = 700.
 insert into public.kassenabschluss
@@ -137,6 +227,17 @@ values ((select id from kennung where name = 'ka_grenze'),
         '2025-07-31 22:00+02', '2025-08-01 02:00+02',
         5100, 5100, 5000, 5000, 100, '2025-08-01 02:05+02');
 
+-- ka_umschliessend: beginnt VOR dem Maerz und endet NACH ihm -- beide Grenzen
+-- liegen ausserhalb des Fensters, und genau daran schwieg das fruehere
+-- Entweder-oder von Hinweis (a). uebergabe = 5300 - 5000 = 300.
+insert into public.kassenabschluss
+  (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
+   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am)
+values ((select id from kennung where name = 'ka_umschliessend'),
+        (select id from profil where name = 'anna'),
+        '2025-02-28 22:00+01', '2025-04-01 02:00+02',
+        5300, 5300, 5000, 5000, 300, '2025-04-01 02:05+02');
+
 -- Ein Wareneingang mit Lieferdatum im Juli, aber erst im August erfasst
 -- (F-21 erlaubt bis zu ein Jahr rueckwirkend) -- loest den (b)-Hinweissatz aus.
 insert into public.wareneingang (id, lieferant_id, nutzer_id, lieferdatum, summe_cent, erstellt_am)
@@ -151,6 +252,24 @@ insert into public.bestand_bewegung (artikel_id, menge, typ, wareneingang_id, nu
 values ((select id from kennung where name = 'artikel'), 20, 'wareneingang',
         (select id from kennung where name = 'weg_august'), (select id from profil where name = 'anna'),
         '2025-08-02 09:00+02');
+
+-- Der zweite Wareneingang liegt mit Lieferdatum UND Erfassung im August: Er
+-- loest keinen Hinweis aus und ist der einzige, der im wareneingaenge-Array
+-- des August-Berichts steht -- das Gegenstueck zu weg_august, dessen
+-- Lieferdatum im Juli liegt. Erst mit ihm tragen lieferant_bezeichnung,
+-- lieferdatum und summe_cent ueberhaupt jemals Daten.
+insert into public.wareneingang (id, lieferant_id, nutzer_id, lieferdatum, summe_cent, erstellt_am)
+values ((select id from kennung where name = 'weg_august2'),
+        (select id from kennung where name = 'lieferant'),
+        (select id from profil where name = 'anna'),
+        '2025-08-10', 1200, '2025-08-10 09:00+02');
+insert into public.wareneingang_position (wareneingang_id, artikel_id, anzahl_gebinde, gebinde_groesse, preis_je_gebinde_cent)
+values ((select id from kennung where name = 'weg_august2'), (select id from kennung where name = 'artikel2'),
+        1, 12, 1200);
+insert into public.bestand_bewegung (artikel_id, menge, typ, wareneingang_id, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'artikel2'), 12, 'wareneingang',
+        (select id from kennung where name = 'weg_august2'), (select id from profil where name = 'anna'),
+        '2025-08-10 09:00+02');
 
 -- ---------------------------------------------------------------------------
 -- Form und Rechte der Funktion.
@@ -389,43 +508,101 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   ((select wert from antwort where schluessel = 'm1') ->> 'umsatz_gesamt_cent')::integer,
-  700, 'umsatz_gesamt_cent stimmt mit dem einzigen August-Bon ueberein');
+  900, 'umsatz_gesamt_cent stimmt mit dem August-Bon ueberein (2*350 + 1*200); die beiden Storno-Zeilen heben sich auf');
 
 insert into tap (zeile) select is(
   (select sum((e ->> 'umsatz_cent')::bigint) from jsonb_array_elements(
      (select wert from antwort where schluessel = 'm1') -> 'umsatz_artikel') e)::bigint,
-  700::bigint,
+  900::bigint,
   'die Summe von umsatz_artikel[].umsatz_cent stimmt mit umsatz_gesamt_cent ueberein');
 
 insert into tap (zeile) select is(
-  ((select wert from antwort where schluessel = 'm1') -> 'umsatz_artikel' -> 0 ->> 'artikel_groesse'),
+  ((select wert from antwort where schluessel = 'm1') ->> 'rohertrag_gesamt_cent')::integer,
+  650, 'rohertrag_gesamt_cent = 2*(350-100) + 1*(200-50); die Storno-Zeilen heben sich auch hier auf');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') ->> 'rohertrag_gesamt_unvollstaendig'),
+  'false', 'rohertrag_gesamt_unvollstaendig ist false -- jede Position dieses Monats kennt ihren Einstandspreis');
+
+-- Der Zugriff geht ueber die artikel_id und NICHT ueber den Index 0:
+-- umsatz_artikel entsteht aus jsonb_agg OHNE order by, seine Reihenfolge ist
+-- also nicht zugesichert, und seit dem zweiten Artikel waere ein Indexzugriff
+-- eine Wette auf den Ausfuehrungsplan.
+insert into tap (zeile) select is(
+  (select e ->> 'artikel_groesse' from jsonb_array_elements(
+     (select wert from antwort where schluessel = 'm1') -> 'umsatz_artikel') e
+    where e ->> 'artikel_id' = (select id::text from kennung where name = 'artikel')),
   '0,5 l', 'umsatz_artikel traegt artikel_groesse');
 
 insert into tap (zeile) select is(
-  ((select wert from antwort where schluessel = 'm1') -> 'umsatz_artikel' -> 0 ->> 'preisliste_ist_standard'),
+  (select e ->> 'preisliste_ist_standard' from jsonb_array_elements(
+     (select wert from antwort where schluessel = 'm1') -> 'umsatz_artikel') e
+    where e ->> 'artikel_id' = (select id::text from kennung where name = 'artikel')),
   'true', 'umsatz_artikel traegt preisliste_ist_standard');
 
 insert into tap (zeile) select is(
   ((select wert from antwort where schluessel = 'm1') -> 'rangliste_artikel' -> 0 ->> 'artikel_groesse'),
   '0,5 l', 'rangliste_artikel traegt ebenfalls artikel_groesse');
 
+-- Hier IST der Index die Zusicherung: rangliste_artikel entsteht mit
+-- `order by rang.menge desc`, und mit zwei Artikeln (Menge 2 und 1) wird die
+-- Reihenfolge ueberhaupt erst beobachtbar.
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'rangliste_artikel' -> 0 ->> 'artikel_id'),
+  (select id::text from kennung where name = 'artikel'),
+  'die Rangliste beginnt mit dem Artikel der groesseren Menge (2)');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'rangliste_artikel' -> 1 ->> 'artikel_id'),
+  (select id::text from kennung where name = 'artikel2'),
+  'und der Artikel mit Menge 1 folgt dahinter -- order by menge desc, nicht die Einfuegereihenfolge');
+
 -- weg_august hat lieferdatum 2025-07-28 (Juli), aber erstellt_am 2025-08-02
 -- (August) -- genau der Fall, den R27 (v_von_tag/v_bis_tag aus p_monat statt
 -- v_von::date/v_bis::date) trennen muss: der Bericht fuer 2025-08 filtert
 -- wareneingaenge nach LIEFERDATUM, nicht nach erstellt_am, und muss die Zeile
 -- deshalb HERAUSHALTEN -- waere ungefiltert v_von/v_bis (timestamptz)
--- verwendet worden, bliebe dieser Unterschied unbemerkt.
+-- verwendet worden, bliebe dieser Unterschied unbemerkt. Uebrig bleibt
+-- weg_august2, das mit beiden Daten im August liegt.
 insert into tap (zeile) select is(
   jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'wareneingaenge'),
-  0, 'wareneingaenge bleibt leer -- das Lieferdatum von weg_august liegt im Juli, ausserhalb des August-Fensters');
+  1, 'genau ein Wareneingang -- weg_august2 (Lieferdatum im August), nicht weg_august (Lieferdatum im Juli)');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'wareneingaenge' -> 0 ->> 'wareneingang_id'),
+  (select id::text from kennung where name = 'weg_august2'),
+  'und es ist wirklich weg_august2 -- die Zeile mit dem Juli-Lieferdatum fehlt, nicht irgendeine');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'wareneingaenge' -> 0 ->> 'lieferant_bezeichnung'),
+  'zzz-test-August-Lieferant',
+  'die Wareneingangszeile traegt den eingebetteten Lieferantennamen aus dem join (F-67, selbsttragend)');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'wareneingaenge' -> 0 ->> 'lieferdatum'),
+  '2025-08-10', 'sie traegt das Lieferdatum als Kalendertag');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') -> 'wareneingaenge' -> 0 ->> 'summe_cent')::integer,
+  1200, 'und die Summe des Wareneingangs');
 
 insert into tap (zeile) select is(
   jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'bestandsveraenderung'),
-  1, 'genau eine Bestandsveraenderung -- die Wareneingangsbuchung selbst faellt nach erstellt_am in den August');
+  2, 'zwei Bestandsveraenderungen -- beide Wareneingangsbuchungen fallen nach erstellt_am in den August');
+
+-- Wieder ueber die artikel_id statt ueber den Index: bestandsveraenderung
+-- entsteht ebenfalls ohne `order by`.
+insert into tap (zeile) select is(
+  (select (e ->> 'menge_veraendert')::integer from jsonb_array_elements(
+     (select wert from antwort where schluessel = 'm1') -> 'bestandsveraenderung') e
+    where e ->> 'artikel_id' = (select id::text from kennung where name = 'artikel')),
+  20, 'die Bestandsveraenderung zeigt +20 Einheiten aus dem Juli-Wareneingang');
 
 insert into tap (zeile) select is(
-  ((select wert from antwort where schluessel = 'm1') -> 'bestandsveraenderung' -> 0 ->> 'menge_veraendert')::integer,
-  20, 'die Bestandsveraenderung zeigt +20 Einheiten aus dem Wareneingang');
+  (select (e ->> 'menge_veraendert')::integer from jsonb_array_elements(
+     (select wert from antwort where schluessel = 'm1') -> 'bestandsveraenderung') e
+    where e ->> 'artikel_id' = (select id::text from kennung where name = 'artikel2')),
+  12, 'und +12 Einheiten aus dem August-Wareneingang');
 
 insert into tap (zeile) select is(
   jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'kassenabschluesse'),
@@ -445,7 +622,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'hinweise'),
-  2, 'zwei Hinweissaetze: Wareneingang UND die Kassenabschluss-Monatsgrenze von ka_grenze');
+  3, 'drei Hinweissaetze: Wareneingang, die Kassenabschluss-Monatsgrenze von ka_grenze UND die beiden Storno-Paare');
 
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
@@ -459,6 +636,16 @@ insert into tap (zeile) select ok(
            where h ~ 'Kassenabschluss'),
   'ein Hinweissatz nennt den grenzueberschreitenden Kassenabschluss -- die Reihenfolge der union all darf hier keine Rolle spielen');
 
+-- Der Satz muss RICHTUNGSNEUTRAL sein: Beide Paare loesen ihn aus, einmal mit
+-- dem Gegenbon im August und einmal mit dem Verkauf im August. Ein Satz, der
+-- von einem "Storno dieses Zeitraums" spraeche, waere fuer das zweite Paar
+-- falsch -- die Regex bindet deshalb an den neuen Wortlaut.
+insert into tap (zeile) select ok(
+  exists (select 1 from jsonb_array_elements_text(
+            (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
+           where h ~ 'Storno und der Verkauf, den er zurücknimmt, liegen in verschiedenen Kalendermonaten'),
+  'ein Hinweissatz nennt das Storno-Paar ohne eine Richtung zu behaupten');
+
 -- ---------------------------------------------------------------------------
 -- Wiederholung MIT DERSELBEN Kennung (verlorene Antwort simuliert): liefert
 -- bereits_gebucht = true, verlangt KEINE Begruendung, legt KEINE Fassung 2 an.
@@ -466,12 +653,14 @@ insert into tap (zeile) select ok(
 -- DER FASSUNG-1-WETTLAUF SELBST (Fix-Runde 1: zwei GLEICHZEITIGE Sendungen
 -- derselben Kennung, eine wartet auf den Advisory-Lock der anderen) laesst
 -- sich in einer einzelnen, mit rollback endenden Transaktion NICHT
--- nachstellen -- derselbe Grund, aus dem SK055 (kassenabschluss_korrigieren)
--- und der SK103-Pfad weiter unten ohne eigenen Fall bleiben: pgTAP haette
--- dafuer eine ZWEITE Sitzung gebraucht, die zwischen dem Lock-Erwerb und dem
--- Commit dieser einen Sendung dazwischenfunkt. Was hier PRUEFBAR bleibt, ist
--- die sequentielle Wiederholung -- derselbe Nachschlag, der den Wettlauf
--- schliesst, traegt auch diesen Fall.
+-- nachstellen -- derselbe Grund, aus dem SK055
+-- (kassenabschluss_korrigieren) ohne eigenen Fall bleibt: pgTAP braeuchte
+-- dafuer eine ZWEITE Sitzung, die zwischen dem Lock-Erwerb und dem Commit
+-- dieser einen Sendung dazwischenfunkt. Was hier PRUEFBAR bleibt, ist die
+-- sequentielle Wiederholung -- derselbe Nachschlag, der den Wettlauf
+-- schliesst, traegt auch diesen Fall. Der SK103-PFAD gehoert NICHT in diese
+-- Aufzaehlung: Er braucht keine zweite Sitzung und hat weiter unten einen
+-- eigenen Fall (siehe Kopfkommentar).
 -- ---------------------------------------------------------------------------
 
 do $wiederholung$
@@ -607,6 +796,36 @@ insert into tap (zeile) select is(
   (select count(*)::integer from public.monatsabschluss where monat = '2025-08'),
   2, 'zwei Fassungen stehen nebeneinander, keine ersetzt die andere');
 
+-- Fassung 3 des Rumpfs: DIE OBERGRENZE MISST DEN GETRIMMTEN WERT, wie die
+-- Untergrenze es schon immer tat. Tausend Zeichen plus drei Leerzeichen sind
+-- getrimmt genau tausend und damit gueltig; in Fassung 1 und 2 mass die
+-- Obergrenze p_begruendung und wies dieselbe Begruendung mit SK102 ab,
+-- obwohl der gespeicherte Wert gueltig gewesen waere.
+do $fassung3_rand$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.monatsabschluss_buchen(
+      (select id from kennung where name = 'm1_v3'), '2025-08', repeat('x', 1000) || '   ');
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('fassung3_rand', code);
+end
+$fassung3_rand$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'fassung3_rand'), 'ok',
+  'tausend Zeichen plus Leerraum sind getrimmt genau tausend und gehen durch');
+
+insert into tap (zeile) select is(
+  (select pg_catalog.length(begruendung) from public.monatsabschluss
+    where id = (select id from kennung where name = 'm1_v3')),
+  1000, 'gespeichert wird der getrimmte Wert — Pruefung und Speicherung messen dasselbe');
+
 -- ---------------------------------------------------------------------------
 -- Ein Monat ohne jede Buchung: leere Arrays, keine NULL-Summen.
 -- ---------------------------------------------------------------------------
@@ -644,11 +863,108 @@ insert into tap (zeile) select is(
   jsonb_array_length((select wert from antwort where schluessel = 'leerer_monat') -> 'kassenabschluesse'),
   0, 'kassenabschluesse ist ein leeres Array, kein NULL');
 
-insert into tap (zeile) select pass(
-  'SK103-Pfad bleibt ohne eigenen pgTAP-Fall (dieselbe Begruendung wie SK055 '
-  'bei kassenabschluss_korrigieren): eine (monat, version)-Kollision am RPC '
-  'vorbei ist nur ausserhalb dieser Transaktion herstellbar, durch einen '
-  'zweiten Schreiber, der zwischen Schnappschuss und insert festschreibt.');
+-- ---------------------------------------------------------------------------
+-- Der umschliessende Kassenabschluss (Fassung 3 des Rumpfs): Maerz 2025 hat
+-- keinen eigenen Abschluss und keine Buchung, wird aber von ka_umschliessend
+-- ueberspannt. Genau hier schwieg das fruehere Entweder-oder.
+-- ---------------------------------------------------------------------------
+
+do $umschliessend$
+declare
+  code text;
+  v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    select public.monatsabschluss_buchen((select id from kennung where name = 'm_umschliessend'), '2025-03')
+      into v_antwort;
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('umschliessend', code);
+  if code = 'ok' then
+    insert into antwort values ('umschliessend', v_antwort);
+  end if;
+end
+$umschliessend$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'umschliessend'), 'ok',
+  'der Maerz-Bericht wird erzeugt, obwohl kein Abschluss in ihm beginnt');
+
+insert into tap (zeile) select is(
+  jsonb_array_length((select wert from antwort where schluessel = 'umschliessend') -> 'kassenabschluesse'),
+  0, 'ka_umschliessend steht NICHT im Array -- zugeordnet wird nach zeitraum_von, und der liegt im Februar');
+
+insert into tap (zeile) select is(
+  jsonb_array_length((select wert from antwort where schluessel = 'umschliessend') -> 'hinweise'),
+  1, 'genau ein Hinweissatz im Maerz -- der umschliessende Abschluss, sonst nichts');
+
+insert into tap (zeile) select ok(
+  exists (select 1 from jsonb_array_elements_text(
+            (select wert from antwort where schluessel = 'umschliessend') -> 'hinweise') h
+           where h ~ 'Kassenabschluss überschreitet die Monatsgrenze'),
+  'und es ist der (a)-Satz: ein Abschluss, der VOR dem Monat beginnt und NACH ihm endet, wird jetzt benannt statt verschwiegen');
+
+-- ---------------------------------------------------------------------------
+-- SK103: die (monat, version)-Kollision am RPC vorbei. Ein before-insert-
+-- Zeilentrigger pflanzt unmittelbar vor dem Insert der Funktion eine Zeile mit
+-- gleichem (monat, version) und ANDERER id -- der Funktions-Insert laeuft dann
+-- nicht in den id-Arbiter (on conflict (id) do nothing), sondern in den
+-- eindeutigen Index monatsabschluss_monat_version_eindeutig, und der Handler
+-- uebersetzt ihn in SK103. Die Wache pg_trigger_depth() > 1 verhindert, dass
+-- die gepflanzte Zeile den Trigger erneut ausloest.
+--
+-- Trigger und Funktion entstehen und verschwinden INNERHALB dieser
+-- Transaktion (der abschliessende rollback naehme sie ohnehin mit); der
+-- Aufruf selbst laeuft als Anna, wie jeder andere in dieser Datei. 2025-07 ist
+-- nach der Praeambel leer, die gepflanzte Zeile traegt also version 1 und
+-- braucht keine Begruendung.
+-- ---------------------------------------------------------------------------
+
+create function public.zzz_test_kollision() returns trigger
+language plpgsql
+as $zzz$
+begin
+  if pg_trigger_depth() > 1 then
+    return new;
+  end if;
+  insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten)
+  values (gen_random_uuid(), new.monat, new.version, new.nutzer_id, '{}'::jsonb);
+  return new;
+end
+$zzz$;
+
+create trigger zzz_test_kollision before insert on public.monatsabschluss
+  for each row execute function public.zzz_test_kollision();
+
+do $sk103$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.monatsabschluss_buchen(gen_random_uuid(), '2025-07');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('sk103', code);
+end
+$sk103$;
+
+drop trigger zzz_test_kollision on public.monatsabschluss;
+drop function public.zzz_test_kollision();
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'sk103'), 'SK103',
+  'eine (monat, version)-Kollision am RPC vorbei wird zu SK103 und nicht zu einem rohen englischen 23505');
+
+insert into tap (zeile) select is(
+  (select count(*)::integer from public.monatsabschluss where monat = '2025-07'),
+  0, 'und die gepflanzte Zeile ist mit dem Re-Raise aus dem Handler-Block zurueckgenommen -- kein halber Schreibvorgang bleibt stehen');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
