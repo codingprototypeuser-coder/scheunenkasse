@@ -6,6 +6,7 @@ import { anmeldeFehler } from '../auth/anmeldeFehler'
 import { AppError } from '../lib/errors'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { ScheunenkasseLogo } from '../components/ScheunenkasseLogo'
 import { Warten } from '../components/Warten'
 
 /**
@@ -87,6 +88,13 @@ export function Login() {
   return (
     <main className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 p-6">
       <div>
+        {/* aria-hidden, OBWOHL die Komponente role="img" und eine
+            Beschriftung mitbringt: Unmittelbar ueber einer h1, die dasselbe
+            Wort sagt, laese eine Sprachausgabe "Scheunenkasse, Ueberschrift
+            Scheunenkasse". Hier ist das Zeichen Schmuck und keine
+            Information. An einer Stelle ohne die Ueberschrift daneben bliebe
+            die Beschriftung stehen. */}
+        <ScheunenkasseLogo size={72} aria-hidden className="mb-4" />
         <h1 className="text-2xl font-semibold tracking-tight">Scheunenkasse</h1>
         <p className="mt-1 text-text-schwach">Bitte anmelden, um die Kasse zu öffnen.</p>
       </div>

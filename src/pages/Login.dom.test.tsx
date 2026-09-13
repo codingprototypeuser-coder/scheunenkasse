@@ -56,6 +56,15 @@ describe('Aufbau der Maske', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Scheunenkasse')
   })
 
+  it('zeigt das Hauszeichen, haelt es aber aus der Sprachausgabe heraus', () => {
+    // Das Zeichen steht unmittelbar ueber der h1 mit demselben Wort. Ohne
+    // aria-hidden kaeme "Scheunenkasse, Ueberschrift Scheunenkasse" an.
+    baue()
+
+    expect(document.querySelector('svg[aria-hidden]')).not.toBeNull()
+    expect(screen.queryAllByRole('img', { name: 'Scheunenkasse' })).toHaveLength(0)
+  })
+
   it('bietet ein E-Mail- und ein Passwortfeld mit Beschriftung', () => {
     baue()
 
