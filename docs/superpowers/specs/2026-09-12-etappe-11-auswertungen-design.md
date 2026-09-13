@@ -210,6 +210,15 @@ Eine Migrationsdatei je Aufgabe (Zeitstempel jeweils beim tatsächlichen Bau
 vergeben), etwa `supabase/migrations/<ts>_auswertung_artikel.sql` für
 Aufgabe 1.
 
+`public.monatsabschluss_buchen` trägt am Ende **drei** Dateien, nicht eine: Ein
+nach dev gepushter Zeitstempel ist eingefroren, jede Korrektur am Rumpf ist
+deshalb eine neue Datei mit einem vollständigen `create or replace function`.
+Fassung 1 (`…223005_rpc_monatsabschluss_buchen.sql`) ist der Bau, Fassung 2
+(`…225521_…_wettlauf.sql`) schliesst den Fassung-1-Wettlauf und teilt die
+Berechnung, Fassung 3 (`…_hinweise.sql`) zieht die Hinweissätze und die
+SK102-Obergrenze nach (Schritt 8 und 14 unten). Alle drei sind hier
+beschrieben, weil sie dieselbe Funktion sind.
+
 ### `private.auswertung_artikel(p_von timestamptz, p_bis timestamptz)`
 
 `stable`, `security invoker` (kein `security definer` — wie
@@ -289,7 +298,7 @@ Funktionen (dazu die interne `private.auswertung_artikel`) statt vier:
   Entscheidung 11: „je Artikel" heisst laut Spezifikation ausdrücklich ohne
   Preislisten-Aufspaltung, anders als F-60).
 
-Beide Ergebnismengen aus einer Abfrage, keine zweite Rechnung.
+Beide Sichten aus demselben Rechenkern, keine zweite Rechnung.
 
 ### `public.auswertung_gegenzeichnung(p_von timestamptz, p_bis timestamptz)`
 
@@ -363,11 +372,26 @@ und vor jedem Nachschlag. Ablauf:
 6. `pg_advisory_xact_lock(hashtext('monatsabschluss:' || p_monat))` —
    serialisiert zwei gleichzeitige Aufrufe für denselben Monat, damit nicht
    beide `max(version) + 1 = 1` errechnen.
+
+   **6a.** **Zweiter Nachschlag** `select bericht_daten … where id =
+   p_monatsabschluss_id`, unmittelbar nach dem Lock und **vor** der
+   Versionszählung (Fassung 2, `…225521`). Zwei Sendungen **derselben**
+   Kennung ohne Begründung können beide Schritt 2 bestehen, bevor eine von
+   ihnen festgeschrieben hat; die zweite wartet dann auf diesen Lock. Gibt die
+   erste frei, sieht der nächste Schnappschuss dieser Transaktion ihre bereits
+   gespeicherte Zeile, und die wartende Sendung liefert sie mit
+   `"bereits_gebucht": true` zurück. Ohne diesen Nachschlag errechnete sie
+   `max(version) + 1 = 2` und verlangte mit **SK102** eine Begründung für eine
+   „Fassung 2", die es aus Sicht des Aufrufers gar nicht gibt. Der **erste**
+   Nachschlag bleibt an seinem Platz: Er muss antworten können, ohne `p_monat`
+   zu prüfen, damit eine Wiederholung mit kaputtem Monat trotzdem den
+   gespeicherten Bericht bekommt.
+
 7. `v_naechste_version := coalesce(max(version), 0) + 1 from
    public.monatsabschluss where monat = p_monat`.
 8. **SK102**: `v_begruendung := btrim(coalesce(p_begruendung, ''))`. Wenn
    `v_naechste_version > 1` und (`v_begruendung = ''` oder
-   `length(v_begruendung) < 10` oder `length(p_begruendung) > 1000`) →
+   `length(v_begruendung) < 10` oder `length(v_begruendung) > 1000`) →
    raise. Geprüft **und** später gespeichert wird ausschliesslich
    `v_begruendung` — derselbe getrimmte Wert, wie `kassenabschluss_korrigieren`
    es für SK053 vormacht, damit Prüfung und Tabellenbedingung nie
@@ -398,15 +422,27 @@ und vor jedem Nachschlag. Ablauf:
     Abweichung bei Wareneingang und Storno macht Schritt 14 sichtbar.
 14. Erkennt die drei in Entscheidung 10 benannten Monatsgrenzen-Fälle und
     trägt für jeden eingetretenen Fall einen fertigen deutschen Satz in
-    `hinweise` ein: (a) ein Kassenabschluss, dessen `zeitraum_von` und
-    `zeitraum_bis` nicht beide in `[v_von, v_bis)` liegen — symmetrisch
-    geprüft, damit sowohl ein Abschluss, der erst im Folgemonat endet, als
-    auch einer, der bereits im Vormonat begann und nur noch mit seinem Ende
-    hereinragt, erkannt wird —, (b) ein Wareneingang mit `erstellt_am`
+    `hinweise` ein: (a) ein Kassenabschluss, von dessen Grenzen
+    `zeitraum_von` und `zeitraum_bis` mindestens eine ausserhalb
+    `[v_von, v_bis)` liegt, obwohl der Abschluss das Fenster berührt —
+    symmetrisch geprüft, damit ein Abschluss, der erst im Folgemonat endet,
+    einer, der bereits im Vormonat begann und nur noch mit seinem Ende
+    hereinragt, **und** einer, der den ganzen Berichtsmonat umschliesst,
+    gleichermassen erkannt werden (Fassung 3: das frühere Entweder-oder über
+    die beiden Grenzen schwieg beim umschliessenden Fall, weil dort beide
+    Grenzen draussen liegen), (b) ein Wareneingang mit `erstellt_am`
     ausserhalb des Kalendermonats seines `lieferdatum`, (c) ein Gegenbon im
     Bereich, dessen Original (`storniert_bon_id`) ausserhalb
     `[v_von, v_bis)` liegt (oder umgekehrt). Bleibt keiner der drei Fälle
     zutreffend, bleibt `hinweise` ein leeres Array.
+
+    Die drei Sätze sind **richtungsneutral** formuliert: Sie benennen die
+    Abweichung, ohne zu behaupten, auf welcher Seite der Monatsgrenze der
+    Abschluss begann oder der Storno gebucht wurde. Der (c)-Satz sagt deshalb
+    seit Fassung 3 „Mindestens ein Storno und der Verkauf, den er zurücknimmt,
+    liegen in verschiedenen Kalendermonaten …" statt „Mindestens ein Storno
+    dieses Zeitraums …" — die Erkennung feuert in beiden Richtungen, und
+    `bericht_daten` ist unveränderlich (SK090).
 15. Baut `bericht_daten` **selbsttragend** — mit eingebetteten Namen
     (Artikel, Preisliste, Lieferant), nicht nur IDs, weil F-67 verlangt,
     dass die spätere Druckansicht ausschliesslich aus dem gespeicherten
@@ -452,7 +488,7 @@ und vor jedem Nachschlag. Ablauf:
     ```
 16. Fängt eine verbleibende Unique-Verletzung ab (Wettlaufrest ausserhalb der
     Transaktion, etwa ein manueller Eingriff über das Dashboard — nicht der
-    Regelfall einer Wiederholung, den Schritt 2 bereits abfängt) und meldet
+    Regelfall einer Wiederholung, den Schritt 2 und 6a bereits abfangen) und meldet
     **SK103** statt eines rohen `23505` — derselbe Grundgedanke wie
     SK017/SK047/SK055.
 17. Schreibt die Zeile (`id = p_monatsabschluss_id`, vom Client vergeben —
@@ -478,9 +514,9 @@ Guard-Fälle laufen über die vorhandenen SK001/SK002, keine neuen Codes dafür.
 ### Privilegien
 
 Wie bei jeder Funktion einzeln: `revoke all … from public, anon` auf jede der
-vier `public.`-Funktionen, dann `grant execute … to authenticated` gezielt.
+fünf `public.`-Funktionen, dann `grant execute … to authenticated` gezielt.
 `private.auswertung_artikel` bekommt `revoke all … from public, anon,
-authenticated` und **kein** `grant` — sie wird ausschliesslich von den vier
+authenticated` und **kein** `grant` — sie wird ausschliesslich von den
 `security definer`-Funktionen ihres eigenen Schemas aufgerufen.
 
 ## Teil 2 — Die Datenschicht
@@ -631,10 +667,11 @@ gerufen wird.
   beiden Ansichten, „unbekannt"-Marker, Sonderlisten-Fussnote,
   Monatsvorbelegung, bedingtes Begründungsfeld, **eine Wiederholung
   desselben Erzeugungsversuchs — z. B. nach einem simulierten
-  Netzwerkfehler — sendet dieselbe Kennung erneut**, ausgeblendete
-  Navigationspunkte für `benutzer`), `MonatsabschlussDetail.dom.test.tsx`
-  neu (rendert die `hinweise`-Sätze, wenn vorhanden, zeigt nichts, wenn die
-  Liste leer ist).
+  Netzwerkfehler — sendet dieselbe Kennung erneut**),
+  `MonatsabschlussDetail.dom.test.tsx` neu (rendert die `hinweise`-Sätze, wenn
+  vorhanden, zeigt nichts, wenn die Liste leer ist), `Shell.dom.test.tsx`
+  (ausgeblendete Navigationspunkte für `benutzer` — der Test liegt dort und
+  nicht bei den Seiten, weil die Navigation der Shell gehört).
 
 ## Was die Spezifikation nachzieht
 
