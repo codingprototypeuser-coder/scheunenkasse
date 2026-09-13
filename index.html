@@ -2,8 +2,29 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
+    <!-- Reihenfolge ist Absicht: Wer SVG kann, nimmt SVG; die ICO ist der
+         Rueckfall fuer aeltere Browser und fuer Windows, das aus ihr die
+         Groessen fuer Adressleiste (16), Verknuepfung (32) und Dateiliste
+         (48) zieht. Alle drei liegen wirklich darin — `file public/favicon.ico`
+         zeigt sie. Erzeugt werden beide aus scripts/icons.mjs. -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- public/manifest.webmanifest LIEGT, IST ABER ABSICHTLICH NICHT
+         VERLINKT. Es ist kein vergessener Handgriff: Das Manifest setzt
+         `display: standalone` und machte die Kasse damit zu einer App ohne
+         Adressleiste und ohne die Zurueck-Geste des Browsers. Am Tresen mag
+         das richtig sein, aber es ist eine Bedienentscheidung und keine
+         Folge eines neuen Favicons. Unverlinkt holt es kein Browser ab.
+         Wer sie trifft, ergaenzt hier:
+         <link rel="manifest" href="/manifest.webmanifest" />
+         UND SIEHT DANN EINMAL IN DIE BROWSER-KONSOLE. netlify.toml setzt
+         `default-src 'self'` ohne eigenes `manifest-src`; der Rueckfall
+         deckt das Manifest ab, ist aber unverlinkt nie geprueft worden, weil
+         es niemand abholt. Ein CSP-Verstoss erzeugt keine Meldung in der
+         Anwendung — nur ein Manifest, das still nicht gilt. -->
+
+
     <!-- viewport-fit=cover: Auf Geraeten mit Aussparung reicht die klebende
          Kopfleiste sonst nicht bis unter die Statusleiste.
          user-scalable bleibt erlaubt — eine Kasse, in der man nicht zoomen
@@ -11,7 +32,11 @@
          Doppeltipp-Zoomen hilft touch-action: manipulation an den Kacheln,
          nicht das Verbot fuer die ganze Seite. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" />
+    <!-- Der Verlaufsanfang des Hauszeichens (--color-primaer nach sRGB
+         gerechnet, siehe scripts/icons.mjs). Vorher stand hier #ffffff — ein
+         Wert aus der Zeit des blauen Platzhalter-Favicons, der die Leiste des
+         Browsers weiss liess, waehrend das Icon daneben rostrot ist. -->
+    <meta name="theme-color" content="#8f2b11" />
     <title>Scheunenkasse</title>
   </head>
   <body>
