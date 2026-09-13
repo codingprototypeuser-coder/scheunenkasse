@@ -1,12 +1,99 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons,
-  ladeMonatsabschluesse, erzeugeMonatsabschluss,
+  ladeMonatsabschluesse, ladeMonatsabschluss, erzeugeMonatsabschluss,
 } from './auswertung'
+import type { MonatsberichtDaten } from '../auswertung/typen'
 import type { Kassenclient } from '../lib/supabase'
 
 function clientMitRpc(antwort: { data: unknown; error: unknown; status: number }) {
   return { rpc: vi.fn().mockResolvedValue(antwort) } as unknown as Kassenclient
+}
+
+/**
+ * EINE GEFUELLTE ZEILE JE UNTERLISTE. Die drei eingebetteten Mapper in
+ * berichtDatenAusRoh (wareneingaenge, kassenabschluesse, bestandsveraenderung)
+ * bilden zusammen sechzehn Felder ab und liefen bis hierher in keinem einzigen
+ * Test ueber eine gefuellte Zeile — ein vertauschtes soll_cent/ist_cent oder
+ * ein falscher Schluessel gegenueber dem SQL waere unsichtbar geblieben,
+ * obwohl genau diese Felder MonatsabschlussDetail rendert. Die beiden null-
+ * Werte (artikel_groesse in umsatz_artikel, rohertrag_cent in
+ * rangliste_artikel) pinnen ausserdem die Durchreichung von NULL: An beiden
+ * Stellen liefert das SQL wirklich NULL, und ein `?? 0` waere eine erfundene
+ * Zahl.
+ */
+const BERICHT_ROH = {
+  schema_version: 1,
+  monat: '2026-08',
+  zeitraum_von: '2026-08-01T00:00:00+02:00',
+  zeitraum_bis: '2026-09-01T00:00:00+02:00',
+  umsatz_gesamt_cent: 700,
+  rohertrag_gesamt_cent: 400,
+  rohertrag_gesamt_unvollstaendig: false,
+  umsatz_artikel: [{
+    artikel_id: 'a1', artikel_bezeichnung: 'Pils', artikel_groesse: null,
+    preisliste_id: 'p1', preisliste_bezeichnung: 'Standardpreise', preisliste_ist_standard: true,
+    menge: 2, umsatz_cent: 700, rohertrag_cent: 400, rohertrag_unvollstaendig: false,
+  }],
+  rangliste_artikel: [{
+    artikel_id: 'a1', artikel_bezeichnung: 'Pils', artikel_groesse: '0,5 l',
+    menge: 2, umsatz_cent: 700, rohertrag_cent: null, rohertrag_unvollstaendig: true,
+  }],
+  wareneingaenge: [{
+    wareneingang_id: 'w1', lieferant_bezeichnung: 'Getränke Meier',
+    lieferdatum: '2026-08-15', summe_cent: 2000,
+  }],
+  kassenabschluesse: [{
+    kassenabschluss_id: 'k1',
+    zeitraum_von: '2026-08-15T18:00:00+02:00',
+    zeitraum_bis: '2026-08-15T23:00:00+02:00',
+    soll_cent: 5750, ist_cent: 5700, differenz_cent: -50, uebergabe_cent: 700,
+    korrigiert: true, gegengezeichnet: false,
+  }],
+  uebergabe_summe_cent: 700,
+  bestandsveraenderung: [{ artikel_id: 'a1', artikel_bezeichnung: 'Pils', menge_veraendert: 20 }],
+  hinweise: ['Ein Hinweis.'],
+}
+
+/** Dasselbe in der Domaenenform — Schluessel fuer Schluessel gegen das
+ *  jsonb_build_object der Migration geprueft. */
+const BERICHT_DOMAENE: MonatsberichtDaten = {
+  schemaVersion: 1,
+  monat: '2026-08',
+  zeitraumVon: '2026-08-01T00:00:00+02:00',
+  zeitraumBis: '2026-09-01T00:00:00+02:00',
+  umsatzGesamtCent: 700,
+  rohertragGesamtCent: 400,
+  rohertragGesamtUnvollstaendig: false,
+  umsatzArtikel: [{
+    artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: null,
+    preislisteId: 'p1', preislisteBezeichnung: 'Standardpreise', preislisteIstStandard: true,
+    menge: 2, umsatzCent: 700, rohertragCent: 400, rohertragUnvollstaendig: false,
+  }],
+  ranglisteArtikel: [{
+    artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l',
+    menge: 2, umsatzCent: 700, rohertragCent: null, rohertragUnvollstaendig: true,
+  }],
+  wareneingaenge: [{
+    wareneingangId: 'w1', lieferantBezeichnung: 'Getränke Meier',
+    lieferdatum: '2026-08-15', summeCent: 2000,
+  }],
+  kassenabschluesse: [{
+    kassenabschlussId: 'k1',
+    zeitraumVon: '2026-08-15T18:00:00+02:00',
+    zeitraumBis: '2026-08-15T23:00:00+02:00',
+    sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700,
+    korrigiert: true, gegengezeichnet: false,
+  }],
+  uebergabeSummeCent: 700,
+  bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: 20 }],
+  hinweise: ['Ein Hinweis.'],
+}
+
+const ZEILE_ROH = {
+  id: 'm1', monat: '2026-08', version: 1, nutzer_id: 'n1', begruendung: null,
+  erstellt_am: '2026-09-01T08:00:00+02:00',
+  bericht_daten: BERICHT_ROH,
 }
 
 describe('ladeAuswertungArtikel', () => {
@@ -63,10 +150,39 @@ describe('ladeGegenzeichnungsanteil', () => {
     const ergebnis = await ladeGegenzeichnungsanteil(client, { von: '2026-09-05T00:00', bis: '2026-09-06T00:00' })
     expect(ergebnis).toEqual({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
   })
+
+  it('ordnet gesamt und gegengezeichnet der richtigen Spalte zu', async () => {
+    // Der Cast laeuft ueber `unknown`: Ein vertauschtes Paar besteht den
+    // 0/0-Test oben und kehrte den F-68-Anteil am Bildschirm still um (aus
+    // "1 von 2" wuerde "2 von 1"). Zwei verschiedene Zahlen sind deshalb
+    // Bedingung, nicht Ausschmueckung.
+    const client = clientMitRpc({
+      data: [{ anzahl_gesamt: 2, anzahl_gegengezeichnet: 1 }], error: null, status: 200,
+    })
+    const ergebnis = await ladeGegenzeichnungsanteil(client, { von: '2026-09-05T00:00', bis: '2026-09-06T00:00' })
+    expect(ergebnis).toEqual({ anzahlGesamt: 2, anzahlGegengezeichnet: 1 })
+  })
+
+  it('macht aus einem leeren Zeitraumfeld null statt " Europe/Berlin"', async () => {
+    // Ohne diese Umsetzung castet PostgREST ' Europe/Berlin' gegen timestamptz
+    // und antwortet mit einem englischen 22007 — statt des deutschen
+    // SK100-Satzes, den die Funktion fuer NULL bereithaelt.
+    const rpc = vi.fn().mockResolvedValue({ data: [], error: null, status: 200 })
+    const client = { rpc } as unknown as Kassenclient
+
+    await ladeGegenzeichnungsanteil(client, { von: '', bis: '2026-09-06T00:00' })
+
+    expect(rpc).toHaveBeenCalledWith('auswertung_gegenzeichnung', {
+      p_von: null, p_bis: '2026-09-06T00:00 Europe/Berlin',
+    })
+  })
 })
 
 describe('ladeVerspaeteteBons', () => {
-  it('wandelt das interval-Feld in Minuten und reicht nachtraeglich durch', async () => {
+  it('bildet alle neun Felder der Zeile ab und wandelt das interval-Feld in Minuten', async () => {
+    // Die ganze Zeile mit toEqual und nicht zwei Einzelzugriffe: Der Cast
+    // laeuft ueber `unknown`, ein vertauschtes kassiert_am/empfangen_am (oder
+    // nummer/jahr) liefe sonst unbemerkt durch und stuende am Bildschirm.
     const client = clientMitRpc({
       data: [{
         bon_id: 'b1', nummer: 9001, jahr: 2026, kassiert_am: '2026-09-05T20:00:00+02:00',
@@ -76,8 +192,33 @@ describe('ladeVerspaeteteBons', () => {
       error: null, status: 200,
     })
     const ergebnis = await ladeVerspaeteteBons(client, { von: '2026-09-05T00:00', bis: '2026-09-06T00:00' })
-    expect(ergebnis[0]?.verzugMinuten).toBe(45)
-    expect(ergebnis[0]?.nachtraeglich).toBe(true)
+    expect(ergebnis[0]).toEqual({
+      bonId: 'b1',
+      nummer: 9001,
+      jahr: 2026,
+      kassiertAm: '2026-09-05T20:00:00+02:00',
+      empfangenAm: '2026-09-05T20:45:00+02:00',
+      verzugMinuten: 45,
+      nachtraeglich: true,
+      nutzerId: 'n1',
+      anzeigename: 'Anna Tresen',
+    })
+  })
+
+  it('schneidet Sekunden ab, statt zu runden', async () => {
+    // 30:20 steht als "30 Minuten Verzug" in einer Liste, die nur Bons mit
+    // MEHR als 30 Minuten zeigt — richtig, aber nur, solange die Regel
+    // irgendwo steht. Hier steht sie.
+    const client = clientMitRpc({
+      data: [{
+        bon_id: 'b1', nummer: 9001, jahr: 2026, kassiert_am: '2026-09-05T20:00:00+02:00',
+        empfangen_am: '2026-09-05T20:30:20+02:00', verzug: '00:30:20', nachtraeglich: false,
+        nutzer_id: 'n1', anzeigename: 'Anna Tresen',
+      }],
+      error: null, status: 200,
+    })
+    const ergebnis = await ladeVerspaeteteBons(client, { von: '2026-09-05T00:00', bis: '2026-09-06T00:00' })
+    expect(ergebnis[0]?.verzugMinuten).toBe(30)
   })
 
   it('rechnet einen Tagesanteil im interval-Text in Minuten um', async () => {
@@ -141,25 +282,11 @@ describe('ladeVerspaeteteBons', () => {
 })
 
 describe('ladeMonatsabschluesse', () => {
-  it('wandelt bericht_daten samt seiner Unterlisten in camelCase', async () => {
+  it('wandelt bericht_daten samt aller fuenf Unterlisten in camelCase', async () => {
     const from = vi.fn().mockReturnValue({
       select: vi.fn().mockReturnValue({
         order: vi.fn().mockReturnValue({
-          order: vi.fn().mockResolvedValue({
-            data: [{
-              id: 'm1', monat: '2026-08', version: 1, nutzer_id: 'n1', begruendung: null,
-              erstellt_am: '2026-09-01T08:00:00+02:00',
-              bericht_daten: {
-                schema_version: 1, monat: '2026-08',
-                zeitraum_von: '2026-08-01T00:00:00+02:00', zeitraum_bis: '2026-09-01T00:00:00+02:00',
-                umsatz_gesamt_cent: 700, rohertrag_gesamt_cent: 400, rohertrag_gesamt_unvollstaendig: false,
-                umsatz_artikel: [], rangliste_artikel: [], wareneingaenge: [],
-                kassenabschluesse: [], uebergabe_summe_cent: 700, bestandsveraenderung: [],
-                hinweise: ['Ein Hinweis.'],
-              },
-            }],
-            error: null, status: 200,
-          }),
+          order: vi.fn().mockResolvedValue({ data: [ZEILE_ROH], error: null, status: 200 }),
         }),
       }),
     })
@@ -167,9 +294,39 @@ describe('ladeMonatsabschluesse', () => {
 
     const ergebnis = await ladeMonatsabschluesse(client)
 
-    expect(ergebnis[0]?.berichtDaten.umsatzGesamtCent).toBe(700)
-    expect(ergebnis[0]?.berichtDaten.hinweise).toEqual(['Ein Hinweis.'])
-    expect(ergebnis[0]?.berichtDaten.uebergabeSummeCent).toBe(700)
+    // toEqual auf den GANZEN Bericht: Ein fehlender oder zusaetzlicher
+    // Schluessel faellt damit auf, ein Einzelzugriff je Feld liesse ihn durch.
+    expect(ergebnis[0]?.berichtDaten).toEqual(BERICHT_DOMAENE)
+    expect(ergebnis[0]?.begruendung).toBeNull()
+    expect(ergebnis[0]?.erstelltAm).toBe('2026-09-01T08:00:00+02:00')
+  })
+})
+
+describe('ladeMonatsabschluss', () => {
+  function clientMitEiner(antwort: { data: unknown; error: unknown; status: number }) {
+    const maybeSingle = vi.fn().mockResolvedValue(antwort)
+    const eq = vi.fn().mockReturnValue({ maybeSingle })
+    const select = vi.fn().mockReturnValue({ eq })
+    const from = vi.fn().mockReturnValue({ select })
+    return { client: { from } as unknown as Kassenclient, eq }
+  }
+
+  it('bildet die gefundene Zeile auf die Domaenenform ab', async () => {
+    const { client, eq } = clientMitEiner({ data: ZEILE_ROH, error: null, status: 200 })
+
+    const ergebnis = await ladeMonatsabschluss(client, 'm1')
+
+    expect(eq).toHaveBeenCalledWith('id', 'm1')
+    expect(ergebnis?.version).toBe(1)
+    expect(ergebnis?.berichtDaten).toEqual(BERICHT_DOMAENE)
+  })
+
+  it('liefert null, wenn maybeSingle nichts findet — an diesem Zweig haengt der Satz „Diesen Monatsabschluss gibt es nicht“', async () => {
+    const { client } = clientMitEiner({ data: null, error: null, status: 200 })
+
+    const ergebnis = await ladeMonatsabschluss(client, 'unbekannt')
+
+    expect(ergebnis).toBeNull()
   })
 })
 

@@ -17,11 +17,33 @@ export interface AuswertungZeitraum {
   bis: string
 }
 
-function zeitraumArgs(zeitraum: AuswertungZeitraum) {
-  return {
-    p_von: alsBerlinerZeitpunkt(zeitraum.von),
-    p_bis: alsBerlinerZeitpunkt(zeitraum.bis),
-  }
+type ZeitraumArgs = Database['public']['Functions']['auswertung_gegenzeichnung']['Args']
+
+/**
+ * Leere Zeichenkette heisst "nicht angegeben", nicht "Mitternacht".
+ *
+ * Ein leeres <input type="datetime-local"> liefert '', und ohne diese Zeile
+ * ginge daraus ' Europe/Berlin' an PostgREST. PostgREST castet das Argument
+ * gegen timestamptz, BEVOR der Funktionsrumpf laeuft — heraus kaeme ein
+ * englisches 22007 statt des deutschen SK100-Satzes, den die Funktion fuer
+ * NULL bereithaelt. Dieselbe Vorsorge wie datumOderNull in
+ * src/data/wareneingang.ts: Die Datenschicht verlaesst sich nicht darauf,
+ * dass die Seite leere Felder schon abfaengt.
+ */
+function zeitpunktOderNull(wert: string): string | null {
+  return wert === '' ? null : alsBerlinerZeitpunkt(wert)
+}
+
+function zeitraumArgs(zeitraum: AuswertungZeitraum): ZeitraumArgs {
+  // satisfies haelt die Schluesselmenge fest, der Cast ueberbrueckt nur die
+  // Nullbarkeit — im Generator sind beide Parameter nicht-nullbar (Konvention
+  // bei returns-table), die Funktion selbst prueft NULL mit SK100. Dieselbe
+  // Hauspraezedenz wie bucheWareneingang (src/data/wareneingang.ts).
+  const args = {
+    p_von: zeitpunktOderNull(zeitraum.von),
+    p_bis: zeitpunktOderNull(zeitraum.bis),
+  } satisfies Record<keyof ZeitraumArgs, unknown>
+  return args as unknown as ZeitraumArgs
 }
 
 interface ArtikelJePreislisteRoh {
@@ -127,9 +149,16 @@ interface VerspaeteterBonRoh {
  * kassiert_am vom Geraet kommt (toISOString(), Millisekunden) und
  * empfangen_am von now() (Mikrosekunden): eine exakte Deckung auf die
  * Sekunde waere der Zufall, nicht der Regelfall.
+ *
+ * Sekunden werden abgeschnitten, nicht gerundet: 30:20 steht als 30 Minuten
+ * in der Liste. Die Liste zeigt nur Bons mit MEHR als 30 Minuten Verzug
+ * (Filter in der Funktion), eine Zeile "30 Minuten Verzug" darin ist also
+ * richtig und nicht widerspruechlich. Diese Zeilen sind der einzige Ort, an
+ * dem die Regel steht — die Sekundengruppe der Regex faengt deshalb
+ * ausdruecklich nicht ein.
  */
 function intervalZuMinuten(wert: string): number {
-  const treffer = /^(?:(\d+) days? ?)?(?:(\d+):(\d{2}):(\d{2})(?:\.\d+)?)?$/.exec(wert)
+  const treffer = /^(?:(\d+) days? ?)?(?:(\d+):(\d{2}):(?:\d{2})(?:\.\d+)?)?$/.exec(wert)
   if (treffer === null) {
     // Unbekanntes Format: die Zeile wird trotzdem angezeigt, nur ohne
     // verwertbaren Minutenwert — ein Absturz waere hier die schlechtere Wahl,
