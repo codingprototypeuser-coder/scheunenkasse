@@ -245,6 +245,35 @@ describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
     expect(schalter().getAttribute('aria-label')).toBe('Passwort anzeigen')
   })
 
+  it('traegt ein Symbol statt Text und behaelt trotzdem seinen Namen', () => {
+    // Der haeufigste Fehler beim Umstieg von Text auf Symbol ist ein
+    // NAMENLOSER Knopf: Der zugaengliche Name kam vorher aus dem Textinhalt,
+    // und mit dem Symbol faellt er ersatzlos weg. Hier traegt ihn schon immer
+    // aria-label, und dieser Fall haelt fest, dass das so bleibt — samt der
+    // Bedingung, dass das SVG selbst KEINEN zweiten Namen beisteuert.
+    baue()
+
+    expect(schalter().textContent).toBe('')
+    expect(schalter().querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(schalter().getAttribute('aria-label')).toBe('Passwort anzeigen')
+  })
+
+  it('wechselt das Symbol mit dem Zustand', () => {
+    // Verborgen steht das offene Auge ("klicken, um zu zeigen"), sichtbar das
+    // durchgestrichene. Der Strich ist die Linie von 2,2 nach 22,22 — an ihr
+    // laesst sich die Fassung unterscheiden, ohne das ganze Pfadwerk
+    // abzuschreiben.
+    baue()
+
+    const strich = () => schalter().querySelector('path[d="M2 2 22 22"]')
+
+    expect(strich()).toBeNull()
+    fireEvent.click(schalter())
+    expect(strich()).not.toBeNull()
+    fireEvent.click(schalter())
+    expect(strich()).toBeNull()
+  })
+
   it('traegt KEIN aria-pressed, weil der Name selbst wechselt', () => {
     // Beides zusammen widerspricht sich: Der Name benennt die naechste
     // Handlung, aria-pressed den aktuellen Stand. Bei sichtbarem Passwort
