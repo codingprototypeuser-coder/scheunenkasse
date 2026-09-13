@@ -5,7 +5,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { erzeugeMonatsabschluss, ladeMonatsabschluesse } from '../../data/auswertung'
-import { monatBerlin, vormonat } from '../../lib/datetime'
+import { monatBerlin, monatName, vormonat } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
@@ -96,9 +96,23 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
       setBegruendung('')
       zustand.neuLaden()
     } catch (unbekannt) {
-      // Die Kennung bleibt stehen: Ein Wiederholungsklick trifft denselben
-      // Vorgang und legt keine zweite Fassung an.
-      setFehler(zuAppError(unbekannt).message)
+      // Die Kennung bleibt stehen (Ruling R51): Ein Wiederholungsklick trifft
+      // denselben Vorgang und legt keine zweite Fassung an.
+      const fehler = zuAppError(unbekannt)
+      setFehler(fehler.message)
+      // Ruling R62: NACH EINER BEANTWORTETEN ANFRAGE DIE LISTE NACHLADEN.
+      // `bestehtSchon` entsteht aus dem letzten Ladeergebnis. Hat inzwischen
+      // jemand anderes Fassung 1 desselben Monats erzeugt, sendet die Maske
+      // `begruendung: undefined`, die Datenbank antwortet mit SK102 — und der
+      // Fehlerkasten verlangte eine Begruendung, fuer die kein Feld sichtbar
+      // ist, weil die Liste unveraendert bleibt. Aus dieser Sackgasse fuehrte
+      // nur ein Neuladen der ganzen Seite.
+      //
+      // BEI 'netz' AUSDRUECKLICH NICHT: Ein ebenfalls scheiternder
+      // Nachladelauf hat `daten null` (useAsync, Ruling R61) und ersetzte die
+      // ganze Seite durch den Ladefehler-Kasten — samt des Fehlersatzes, den
+      // der Nutzer gerade lesen soll.
+      if (fehler.klasse !== 'netz') zustand.neuLaden()
     } finally {
       setArbeitet(false)
     }
@@ -153,8 +167,12 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
           <tbody>
             {fassungen.map((f) => (
               <tr role="row" key={f.id} className="border-b border-rand">
-                <td role="cell" data-label="Monat" className="py-2">
-                  {f.monat}
+                {/* Ruling R60: der Monatsname statt der Datenbankkennung —
+                    „August 2026“ und nicht „2026-08“. Der rohe Schluessel
+                    bleibt als `title` erreichbar, weil er in der Adresse und
+                    im Monatsfeld weiterhin die Kennung ist. */}
+                <td role="cell" data-label="Monat" className="py-2" title={f.monat}>
+                  {monatName(f.monat)}
                 </td>
                 <td role="cell" data-label="Fassung" className="py-2">
                   <Link to={`/verwaltung/monatsabschluss/${f.id}`}>Fassung {f.version}</Link>

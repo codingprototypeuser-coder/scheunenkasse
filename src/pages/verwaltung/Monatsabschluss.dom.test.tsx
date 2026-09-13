@@ -1,11 +1,12 @@
 // fireEvent und keine jest-dom-Matcher — dieselbe Begruendung wie in
 // EinkaufNeu.dom.test.tsx:1-10: @testing-library/user-event und
 // @testing-library/jest-dom sind in diesem Projekt nicht installiert.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
-import { monatBerlin, vormonat } from '../../lib/datetime'
+import { monatBerlin, monatName, vormonat } from '../../lib/datetime'
 import { Monatsabschluss } from './Monatsabschluss'
 import type { Monatsabschluss as MonatsabschlussEintrag, MonatsberichtDaten } from '../../auswertung/typen'
 
@@ -32,7 +33,7 @@ const ANDERER_MONAT = VORBELEGTER_MONAT === '2000-01' ? '2000-02' : '2000-01'
 function berichtDaten(teil: Partial<MonatsberichtDaten> = {}): MonatsberichtDaten {
   return {
     schemaVersion: 1,
-    monat: '2026-08',
+    monat: ANDERER_MONAT,
     zeitraumVon: '',
     zeitraumBis: '',
     umsatzGesamtCent: 700,
@@ -52,12 +53,12 @@ function berichtDaten(teil: Partial<MonatsberichtDaten> = {}): MonatsberichtDate
 function fassung(teil: Partial<MonatsabschlussEintrag> = {}): MonatsabschlussEintrag {
   return {
     id: 'm1',
-    monat: '2026-08',
+    monat: ANDERER_MONAT,
     version: 1,
     nutzerId: 'n1',
     begruendung: null,
     erstelltAm: '2026-09-01T08:00:00+02:00',
-    berichtDaten: berichtDaten({ monat: teil.monat ?? '2026-08' }),
+    berichtDaten: berichtDaten({ monat: teil.monat ?? ANDERER_MONAT }),
     ...teil,
   }
 }
@@ -84,42 +85,86 @@ function baue() {
 }
 
 describe('Monatsabschluss', () => {
-  it('zeigt die vorhandenen Fassungen mit Monat und Version', async () => {
+  it('zeigt die vorhandenen Fassungen mit dem Monatsnamen und der Version', async () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([
-      fassung({ id: 'm2', monat: '2026-08', version: 2, begruendung: 'Nachtrag' }),
+      fassung({ id: 'm2', monat: ANDERER_MONAT, version: 2, begruendung: 'Nachtrag' }),
     ])
     baue()
 
-    await waitFor(() => screen.getByText('2026-08'))
+    // Ruling R60: „Januar 2000“ statt „2000-01“ — die Datenbankkennung bleibt
+    // als title an der Zelle, damit sie auffindbar bleibt.
+    const zelle = await screen.findByText(monatName(ANDERER_MONAT))
+    expect(zelle.getAttribute('title')).toBe(ANDERER_MONAT)
     expect(screen.getByText('Fassung 2')).toBeDefined()
   })
 
   it('zeigt das Begruendungsfeld erst, wenn fuer den gewaehlten Monat bereits eine Fassung existiert', async () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([fassung({ monat: ANDERER_MONAT })])
     baue()
-    await waitFor(() => screen.getByText(ANDERER_MONAT))
+    await waitFor(() => screen.getByText(monatName(ANDERER_MONAT)))
 
     expect(screen.queryByLabelText('Begründung')).toBeNull()
     fireEvent.change(screen.getByLabelText('Monat'), { target: { value: ANDERER_MONAT } })
     expect(screen.getByLabelText('Begründung')).toBeDefined()
   })
 
-  it('erzeugt eine neue Fassung mit einer stabilen Kennung und zeigt den Erfolg', async () => {
-    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+  it('sendet die eingegebene Begruendung mit dem Auftrag', async () => {
+    // Ohne diesen Fall waere `begruendung: bestehtSchon ? begruendung :
+    // undefined` unbewacht: Wuerde die Zeile immer '' senden oder nie den
+    // Text, fiele das erst am Tresen als SK102 auf.
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([fassung({ monat: ANDERER_MONAT })])
     vi.mocked(erzeugeMonatsabschluss).mockResolvedValue({
       bereitsGebucht: false,
-      berichtDaten: berichtDaten({ monat: '2026-07' }),
+      berichtDaten: berichtDaten(),
     })
     baue()
-    await waitFor(() => screen.getByLabelText('Monat'))
+    await waitFor(() => screen.getByText(monatName(ANDERER_MONAT)))
 
-    fireEvent.change(screen.getByLabelText('Monat'), { target: { value: '2026-07' } })
+    fireEvent.change(screen.getByLabelText('Monat'), { target: { value: ANDERER_MONAT } })
+    fireEvent.change(screen.getByLabelText('Begründung'), {
+      target: { value: 'Nachtrag nach Korrektur' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
 
     await waitFor(() => {
       expect(erzeugeMonatsabschluss).toHaveBeenCalledWith(
         CLIENT,
-        expect.objectContaining({ monat: '2026-07' }),
+        expect.objectContaining({ monat: ANDERER_MONAT, begruendung: 'Nachtrag nach Korrektur' }),
+      )
+    })
+  })
+
+  it('sendet bei Fassung 1 gar keine Begruendung', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(erzeugeMonatsabschluss).mockResolvedValue({
+      bereitsGebucht: false,
+      berichtDaten: berichtDaten(),
+    })
+    baue()
+    await waitFor(() => screen.getByLabelText('Monat'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+    await waitFor(() => expect(erzeugeMonatsabschluss).toHaveBeenCalledTimes(1))
+
+    expect(vi.mocked(erzeugeMonatsabschluss).mock.calls[0]![1].begruendung).toBeUndefined()
+  })
+
+  it('erzeugt eine neue Fassung mit einer stabilen Kennung und zeigt den Erfolg', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(erzeugeMonatsabschluss).mockResolvedValue({
+      bereitsGebucht: false,
+      berichtDaten: berichtDaten({ monat: ANDERER_MONAT }),
+    })
+    baue()
+    await waitFor(() => screen.getByLabelText('Monat'))
+
+    fireEvent.change(screen.getByLabelText('Monat'), { target: { value: ANDERER_MONAT } })
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+
+    await waitFor(() => {
+      expect(erzeugeMonatsabschluss).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ monat: ANDERER_MONAT }),
       )
     })
     expect(screen.getByText('Monatsabschluss erzeugt.')).toBeDefined()
@@ -143,8 +188,11 @@ describe('Monatsabschluss', () => {
 
   it('behaelt die Kennung nach einem Fehler — ein Wiederholungsklick trifft denselben Vorgang', async () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    // AppError mit klasse 'netz' und nicht ein nackter Error: Nur so ist der
+    // Fall wirklich der, den der Testname behauptet — und nur so bleibt der
+    // Nachlade-Zweig aus dem catch (Ruling R62) hier aussen vor.
     vi.mocked(erzeugeMonatsabschluss)
-      .mockRejectedValueOnce(new Error('Netz weg'))
+      .mockRejectedValueOnce(new AppError('Keine Verbindung zum Server.', { klasse: 'netz', status: 0 }))
       .mockResolvedValueOnce({ bereitsGebucht: false, berichtDaten: berichtDaten() })
     baue()
     await waitFor(() => screen.getByLabelText('Monat'))
@@ -202,6 +250,61 @@ describe('Monatsabschluss', () => {
 
     nachladeVersprechen.aufloesen([fassung()])
     await waitFor(() => expect(screen.queryByText(/wird neu geladen/)).toBeNull())
+  })
+
+  it('laedt die Liste nach einer BEANTWORTETEN Ablehnung neu (Ruling R62)', async () => {
+    // Die Sackgasse ohne diesen Zweig: Hat inzwischen jemand anderes Fassung 1
+    // desselben Monats erzeugt, sendet die Maske keine Begruendung, die
+    // Datenbank antwortet mit SK102 — und der Fehlerkasten verlangt eine
+    // Begruendung, fuer die kein Feld sichtbar ist, weil die Liste aus dem
+    // alten Ladeergebnis stammt.
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(erzeugeMonatsabschluss).mockRejectedValue(
+      new AppError('Die Begründung der Neuerzeugung ist zu kurz. Bitte mindestens zehn Zeichen schreiben.', {
+        klasse: 'dauerhaft', code: 'SK102', status: 400,
+      }),
+    )
+    baue()
+    await waitFor(() => screen.getByLabelText('Monat'))
+    expect(ladeMonatsabschluesse).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+    await screen.findByRole('alert')
+
+    await waitFor(() => expect(ladeMonatsabschluesse).toHaveBeenCalledTimes(2))
+  })
+
+  it('laedt nach einem NETZFEHLER ausdruecklich nicht neu — sonst ersetzte ein zweiter Fehlschlag die Seite samt Fehlersatz', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(erzeugeMonatsabschluss).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz', status: 0,
+      }),
+    )
+    baue()
+    await waitFor(() => screen.getByLabelText('Monat'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+    await screen.findByRole('alert')
+    await act(async () => {})
+
+    expect(ladeMonatsabschluesse).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/Netzverbindung/)).toBeDefined()
+  })
+
+  it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockRejectedValue(
+      new AppError('Die Monatsabschlüsse konnten nicht gelesen werden.', { klasse: 'netz', status: 0 }),
+    )
+    baue()
+    await screen.findByRole('alert')
+
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([fassung()])
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    expect(await screen.findByRole('table')).toBeDefined()
+    expect(ladeMonatsabschluesse).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('quittiert "bereits gebucht" mit einem eigenen Satz', async () => {

@@ -72,7 +72,7 @@ const VERWALTUNGSPUNKTE = [
   // gilt hier ohne neue Abwaegung.
   { zu: '/verwaltung/preislisten', text: 'Preislisten' },
   // Elfter und zwoelfter Punkt (Etappe 11): der Sprung von zehn auf zwoelf
-  // Punkten wird ohne neue Abwaegung hingenommen — derselbe Kompromiss wie
+  // Punkte wird ohne neue Abwaegung hingenommen — derselbe Kompromiss wie
   // bei "Einkauf" (acht -> neun) und "Preislisten" (neun -> zehn) oben.
   { zu: '/verwaltung/auswertungen', text: 'Auswertungen' },
   { zu: '/verwaltung/monatsabschluss', text: 'Monatsabschluss' },

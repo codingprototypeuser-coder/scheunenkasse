@@ -4,7 +4,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
-import { formatiereZeitpunkt } from '../../lib/datetime'
+import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 
@@ -23,6 +23,12 @@ import { useAsync } from '../../lib/useAsync'
  * Sitzung, die sie geschrieben hat — formatiereZeitpunkt parst den Zeitpunkt
  * und nicht den Text.
  *
+ * `umsatzArtikel` (der Umsatz je Artikel UND Preisliste) BLEIBT BEWUSST
+ * UNGEZEIGT (Ruling R57): F-64 verlangt „Umsatz gesamt und je Artikel", und
+ * das leistet die Rangliste. Eine zweite Tabelle „je Preisliste" kommt mit der
+ * Etappe fuer Export und Druck; gespeichert ist das Feld laengst, der Bericht
+ * muss dafuer nicht neu erzeugt werden.
+ *
  * Der Client kommt als Prop und nicht als Import, aus demselben Grund wie in
  * jeder anderen Seite (Ruling R17).
  */
@@ -32,6 +38,24 @@ function artikelName(zeile: { artikelBezeichnung: string; artikelGroesse: string
   return zeile.artikelGroesse === null
     ? zeile.artikelBezeichnung
     : `${zeile.artikelBezeichnung} ${zeile.artikelGroesse}`
+}
+
+/**
+ * Ruling R61: Die gespeicherten Merkmale eines Kassenabschlusses als
+ * lesbarer Text, leer wenn keines zutrifft.
+ *
+ * Der Bericht rechnet mit dem KORRIGIERTEN Stand (Entscheidung 12) — ohne
+ * dieses Merkmal liesse sich eine korrigierte Zeile nicht von einer bloss
+ * gezaehlten unterscheiden, obwohl der Verlauf nach F-54 genau darauf zeigt.
+ * Eine leere Zelle wird in der Kartenansicht ausgeblendet (src/index.css,
+ * `td[data-label='Merkmale']:empty`), damit dort keine beschriftete Zeile
+ * ohne Inhalt entsteht.
+ */
+function merkmaleText(k: { korrigiert: boolean; gegengezeichnet: boolean }): string {
+  const teile: string[] = []
+  if (k.korrigiert) teile.push('korrigiert')
+  if (k.gegengezeichnet) teile.push('gegengezeichnet')
+  return teile.join(', ')
 }
 
 export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
@@ -68,8 +92,10 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
+        {/* Ruling R60: „Monatsabschluss August 2026, Fassung 1“ — der
+            Monatsname, nicht die Datenbankkennung. */}
         <h2 className="text-xl font-semibold tracking-tight">
-          Monatsabschluss {bericht.monat}, Fassung {abschluss.version}
+          Monatsabschluss {monatName(bericht.monat)}, Fassung {abschluss.version}
         </h2>
         <p className="text-text-schwach">
           Zeitraum: {formatiereZeitpunkt(bericht.zeitraumVon)} bis {formatiereZeitpunkt(bericht.zeitraumBis)}
@@ -173,8 +199,12 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                   <td role="cell" data-label="Lieferant" className="py-2">
                     {w.lieferantBezeichnung}
                   </td>
+                  {/* formatiereDatum wie in Einkauf.tsx: `lieferdatum` ist ein
+                      date-Text ('2026-08-15'); roh gezeigt stuende ein
+                      englisch geschriebenes Datum in einem deutschen Bericht,
+                      der spaeter auch gedruckt wird (F-67). */}
                   <td role="cell" data-label="Lieferdatum" className="py-2">
-                    {w.lieferdatum}
+                    {formatiereDatum(w.lieferdatum)}
                   </td>
                   <td role="cell" data-label="Summe" className="py-2">
                     <Betrag cent={w.summeCent} />
@@ -212,6 +242,9 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                   <th scope="col" role="columnheader" className="py-2">
                     Übergabe
                   </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Merkmale
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -231,6 +264,9 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                     </td>
                     <td role="cell" data-label="Übergabe" className="py-2">
                       <Betrag cent={k.uebergabeCent} />
+                    </td>
+                    <td role="cell" data-label="Merkmale" className="py-2">
+                      {merkmaleText(k) === '' ? null : merkmaleText(k)}
                     </td>
                   </tr>
                 ))}

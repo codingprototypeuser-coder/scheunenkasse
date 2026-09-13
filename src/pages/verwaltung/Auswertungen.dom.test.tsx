@@ -274,6 +274,7 @@ describe('Auswertungen', () => {
     const tabelleVorKlick = screen.getByRole('table')
     const umsatzKopf = within(tabelleVorKlick).getByRole('columnheader', { name: 'Umsatz' })
     expect(umsatzKopf.getAttribute('aria-sort')).toBe('descending')
+    expect(screen.getByRole('button', { name: 'Umsatz' }).getAttribute('aria-pressed')).toBe('true')
 
     // Genau EINE Fussnote — und sie steht bei der Sonderliste (Sommerfest),
     // nicht bei der Standardliste: die Fussnotenzeile folgt unmittelbar auf
@@ -323,16 +324,81 @@ describe('Auswertungen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
     await waitFor(() => screen.getByText('Aperol'))
 
+    expect(screen.getByRole('button', { name: 'Rohertrag' }).getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(screen.getByRole('button', { name: 'Rohertrag' }))
 
     const tabelle = screen.getByRole('table')
     // Aperol hat den hoechsten Rohertrag, Cola keinen bekannten — der faellt ans Ende.
     expect(artikelZellenTexte(tabelle)).toEqual(['Aperol', 'Pils 0,5 l', 'Cola 0,33 l'])
 
+    // Ruling R58: BEIDE Signale wandern — aria-pressed am Knopf (der steht
+    // ausserhalb der Tabelle und traegt seinen Zustand selbst) und aria-sort
+    // an der Kopfzelle (die beschreibt die Tabelle).
+    expect(screen.getByRole('button', { name: 'Rohertrag' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Menge' }).getAttribute('aria-pressed')).toBe('false')
+
     const rohertragKopf = within(tabelle).getByRole('columnheader', { name: 'Rohertrag' })
     const mengeKopf = within(tabelle).getByRole('columnheader', { name: 'Menge' })
     expect(rohertragKopf.getAttribute('aria-sort')).toBe('descending')
     expect(mengeKopf.getAttribute('aria-sort')).toBeNull()
+  })
+
+  it('haelt die Sortierknoepfe AUSSERHALB der Tabelle — im thead waeren sie am Telefon ausgeblendet', async () => {
+    // Ruling R58, der eigentliche Befund: `.kartenliste thead` traegt unter
+    // 48rem `display: none`. Standen die Knoepfe darin, war am Telefon keine
+    // Tabelle umsortierbar und F-62 dort nicht herstellbar. CSS ist fuer
+    // jsdom unsichtbar — pruefbar bleibt die LAGE im Baum, und die ist die
+    // Ursache.
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+    await waitFor(() => screen.getByText('Cola 0,33 l'))
+
+    const gruppe = screen.getByRole('group', { name: 'Sortierung' })
+    expect(gruppe.closest('table')).toBeNull()
+    expect(within(gruppe).getAllByRole('button').map((k) => k.textContent)).toEqual([
+      'Menge',
+      'Umsatz',
+      'Rohertrag',
+    ])
+
+    // Die Beschriftung wechselt NICHT (Umschalter-Regel: wechselnder Name XOR
+    // aria-pressed) — der Zustand steht ausschliesslich in aria-pressed.
+    fireEvent.click(within(gruppe).getByRole('button', { name: 'Menge' }))
+    expect(within(gruppe).getAllByRole('button').map((k) => k.textContent)).toEqual([
+      'Menge',
+      'Umsatz',
+      'Rohertrag',
+    ])
+  })
+
+  it('laedt nach einem Ladefehler auf Knopfdruck erneut und zeigt dabei den Wartetext', async () => {
+    vi.mocked(ladeAuswertungArtikel).mockRejectedValueOnce(
+      new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),
+    )
+    vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
+    vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
+
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+    await screen.findByRole('alert')
+
+    const artikelVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeAuswertungArtikel>>>()
+    vi.mocked(ladeAuswertungArtikel).mockReturnValue(artikelVersprechen.versprechen)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await act(async () => {})
+
+    // Ruling R53 aus der Phase 'fehler' heraus: neuLaden setzt auf 'laedt'
+    // zurueck, `daten` ist null — also der Wartetext und nicht der
+    // Nachladesatz.
+    expect(screen.getByText('Die Auswertungen werden geladen …')).toBeDefined()
+    expect(screen.queryByText(/neu geladen/)).toBeNull()
+    expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(2)
+
+    artikelVersprechen.aufloesen(artikelFixture())
+    await screen.findByText('Cola 0,33 l')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('zeigt den Gegenzeichnungsanteil mit Prozentsatz', async () => {

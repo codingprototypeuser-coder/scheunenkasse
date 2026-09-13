@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import { MonatsabschlussDetail } from './MonatsabschlussDetail'
 import type { Monatsabschluss, MonatsberichtDaten } from '../../auswertung/typen'
@@ -82,11 +83,88 @@ describe('MonatsabschlussDetail', () => {
     baue('m2')
 
     // R42: die Ueberschrift traegt den Monat eingebettet in einem laengeren
-    // Satz ("Monatsabschluss 2026-08, Fassung 1") — ein Stringabgleich per
-    // getByText('2026-08') faende keinen Treffer, ein Regex auf die Rolle
-    // 'heading' schon.
-    await screen.findByRole('heading', { name: /2026-08/ })
+    // Satz ("Monatsabschluss August 2026, Fassung 1") — ein Stringabgleich per
+    // getByText faende keinen Treffer, ein Regex auf die Rolle 'heading'
+    // schon. Ruling R60: der Monatsname, nicht die Kennung '2026-08'.
+    await screen.findByRole('heading', { name: /August 2026/ })
     expect(screen.queryByRole('heading', { name: 'Hinweise' })).toBeNull()
+  })
+
+  it('schreibt das Lieferdatum deutsch und nicht in ISO-Form', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm4',
+        berichtDaten: berichtDaten({
+          wareneingaenge: [{
+            wareneingangId: 'w1',
+            lieferantBezeichnung: 'Getränke Meier',
+            lieferdatum: '2025-08-15',
+            summeCent: 2000,
+          }],
+        }),
+      }),
+    )
+    baue('m4')
+
+    await screen.findByText('Getränke Meier')
+    expect(screen.getByText('15.08.2025')).toBeDefined()
+    expect(screen.queryByText('2025-08-15')).toBeNull()
+  })
+
+  it('zeigt die gespeicherten Merkmale eines Kassenabschlusses', async () => {
+    // Ruling R61: Der Bericht rechnet mit dem KORRIGIERTEN Stand — ohne das
+    // Merkmal liesse sich eine korrigierte Zeile nicht von einer bloss
+    // gezaehlten unterscheiden.
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm5',
+        berichtDaten: berichtDaten({
+          kassenabschluesse: [
+            {
+              kassenabschlussId: 'k1',
+              zeitraumVon: '2025-08-15T18:00:00+02:00',
+              zeitraumBis: '2025-08-15T23:00:00+02:00',
+              sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700,
+              korrigiert: true, gegengezeichnet: true,
+            },
+            {
+              kassenabschlussId: 'k2',
+              zeitraumVon: '2025-08-16T18:00:00+02:00',
+              zeitraumBis: '2025-08-16T23:00:00+02:00',
+              sollCent: 100, istCent: 100, differenzCent: 0, uebergabeCent: 100,
+              korrigiert: false, gegengezeichnet: false,
+            },
+          ],
+        }),
+      }),
+    )
+    baue('m5')
+
+    await screen.findByText('korrigiert, gegengezeichnet')
+
+    // Die zweite Zeile traegt gar kein Merkmal — die Zelle bleibt leer, damit
+    // die Kartenansicht sie ausblenden kann (src/index.css).
+    const tabelle = screen.getByRole('table')
+    const leere = within(tabelle)
+      .getAllByRole('cell')
+      .filter((zelle) => zelle.getAttribute('data-label') === 'Merkmale')
+      .map((zelle) => zelle.textContent)
+    expect(leere).toEqual(['korrigiert, gegengezeichnet', ''])
+  })
+
+  it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
+    vi.mocked(ladeMonatsabschluss).mockRejectedValue(
+      new AppError('Der Monatsabschluss konnte nicht gelesen werden.', { klasse: 'netz', status: 0 }),
+    )
+    baue('m6')
+    await screen.findByRole('alert')
+
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm6' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    expect(await screen.findByRole('heading', { name: /August 2026/ })).toBeDefined()
+    expect(ladeMonatsabschluss).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('zeigt einen Satz statt einer leeren Flaeche, wenn die Kennung unbekannt ist', async () => {

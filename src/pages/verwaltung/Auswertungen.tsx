@@ -356,34 +356,80 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   )
 }
 
+const SORTIERSPALTEN: { spalte: Spalte; beschriftung: string }[] = [
+  { spalte: 'menge', beschriftung: 'Menge' },
+  { spalte: 'umsatz', beschriftung: 'Umsatz' },
+  { spalte: 'rohertrag', beschriftung: 'Rohertrag' },
+]
+
 /**
- * Ruling R55: die Kopfzelle einer sortierbaren Spalte, gemeinsam fuer beide
- * Tabellen — Beschriftung, `Knopf` und `aria-sort` entstehen an EINER Stelle
- * statt dreimal je Tabelle wiederholt zu werden.
+ * Ruling R58 (ersetzt R32): DIE SORTIERKNOEPFE STEHEN UEBER DER TABELLE UND
+ * NICHT IM TABELLENKOPF.
  *
- * Die aktive Spalte bekommt zusaetzlich `betonung="haupt"` am Knopf: ein
- * sichtbarer Marker fuer sehende Nutzer, waehrend `aria-sort` das Signal fuer
- * Hilfstechnik bleibt. KEIN `aria-pressed` an diesem Knopf (Ruling R32) — der
- * Zustand ist bereits durch `aria-sort` angesagt, ein zweites Attribut fuer
- * dieselbe Information waere doppelt gesagt.
+ * Der Grund ist gemessen und nicht aesthetisch: `.kartenliste thead` traegt
+ * unterhalb von 48rem `display: none` (src/index.css) — die Kartenansicht
+ * schiebt den Kopf in die Zellen. `display: none` nimmt den Teilbaum aus der
+ * Darstellung UND aus dem Zugaenglichkeitsbaum. Solange die Knoepfe im
+ * `<thead>` standen, war am Telefon (390 px, die Messbreite des Hauses) KEINE
+ * der beiden Tabellen umsortierbar; die Rohertrags-Rangliste aus F-62 war dort
+ * gar nicht herstellbar. Kein anderer Tabellenkopf des Hauses traegt
+ * Bedienelemente — der Fall war der Hausregel unbekannt.
+ *
+ * DAMIT FAELLT AUCH DIE BEGRUENDUNG GEGEN `aria-pressed` (Ruling R32): Die
+ * lautete, der Zustand sei am Knopf bereits durch das `aria-sort` seiner
+ * Kopfzelle angesagt. Ausserhalb des `<th>` sagt `aria-sort` ueber den Knopf
+ * nichts mehr. Die Knoepfe folgen deshalb der Umschalter-Regel wie die
+ * Ansicht-Gruppe direkt darueber (Praezedenz Bestand.tsx): FESTE
+ * Beschriftung plus `aria-pressed` — wechselnder Name XOR aria-pressed, nie
+ * beides. `aria-sort="descending"` bleibt an der aktiven Kopfzelle, die
+ * jetzt nur noch Text traegt: Es beschreibt die TABELLE und gehoert dorthin,
+ * wo es auch gilt.
+ */
+function Sortierung({
+  sortierung,
+  aufSortierung,
+}: {
+  sortierung: Spalte
+  aufSortierung: (wert: Spalte) => void
+}) {
+  return (
+    <div role="group" aria-label="Sortierung" className="flex flex-wrap gap-2">
+      {SORTIERSPALTEN.map(({ spalte, beschriftung }) => (
+        <Knopf
+          key={spalte}
+          betonung={sortierung === spalte ? 'haupt' : 'zweit'}
+          aria-pressed={sortierung === spalte}
+          onClick={() => aufSortierung(spalte)}
+        >
+          {beschriftung}
+        </Knopf>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Ruling R55/R58: die Kopfzelle einer sortierbaren Spalte, gemeinsam fuer
+ * beide Tabellen. Seit R58 reiner Text plus `aria-sort` — der Knopf steht in
+ * der Sortier-Gruppe ueber der Tabelle (siehe dort).
  */
 function SortierSpalte({
   spalte,
   beschriftung,
   sortierung,
-  aufSortierung,
 }: {
   spalte: Spalte
   beschriftung: string
   sortierung: Spalte
-  aufSortierung: (wert: Spalte) => void
 }) {
-  const aktiv = sortierung === spalte
   return (
-    <th scope="col" role="columnheader" className="py-2" aria-sort={aktiv ? 'descending' : undefined}>
-      <Knopf betonung={aktiv ? 'haupt' : 'zweit'} onClick={() => aufSortierung(spalte)}>
-        {beschriftung}
-      </Knopf>
+    <th
+      scope="col"
+      role="columnheader"
+      className="py-2"
+      aria-sort={sortierung === spalte ? 'descending' : undefined}
+    >
+      {beschriftung}
     </th>
   )
 }
@@ -419,7 +465,11 @@ function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreis
       </tr>
       {gesamt.unvollstaendig && (
         <tr role="row">
-          <td colSpan={mitPreislistenSpalte ? 5 : 4} className="satz py-1 text-sm text-text-schwach">
+          <td
+            role="cell"
+            colSpan={mitPreislistenSpalte ? 5 : 4}
+            className="satz py-1 text-sm text-text-schwach"
+          >
             {ROHERTRAG_UNVOLLSTAENDIG_SATZ}
           </td>
         </tr>
@@ -444,11 +494,13 @@ function TabelleJePreisliste({
   const gesamt = summiere(zeilen)
 
   return (
-    <table
-      aria-busy={laedtNach || undefined}
-      role="table"
-      className="kartenliste w-full border-collapse text-left"
-    >
+    <div className="flex flex-col gap-3">
+      <Sortierung sortierung={sortierung} aufSortierung={setSortierung} />
+      <table
+        aria-busy={laedtNach || undefined}
+        role="table"
+        className="kartenliste w-full border-collapse text-left"
+      >
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="py-2">
@@ -457,14 +509,9 @@ function TabelleJePreisliste({
           <th scope="col" role="columnheader" className="py-2">
             Preisliste
           </th>
-          <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} aufSortierung={setSortierung} />
-          <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} aufSortierung={setSortierung} />
-          <SortierSpalte
-            spalte="rohertrag"
-            beschriftung="Rohertrag"
-            sortierung={sortierung}
-            aufSortierung={setSortierung}
-          />
+          <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} />
+          <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} />
+          <SortierSpalte spalte="rohertrag" beschriftung="Rohertrag" sortierung={sortierung} />
         </tr>
       </thead>
       <tbody>
@@ -472,9 +519,10 @@ function TabelleJePreisliste({
           const summe = summiere(gruppe.zeilen)
           return (
             <Fragment key={gruppe.preislisteId}>
-              {/* Ruling R54: eigene Klasse `gruppenkopf` statt der bisherigen
-                  Rand/Abstand-Klassen — die mobile Kartenansicht setzt Rand
-                  und Abstand fuer diese Zeile selbst. `role="rowheader"` und
+              {/* Ruling R54: eigene Klasse `gruppenkopf` zusaetzlich zu den
+                  Rand/Abstand-Klassen — die Utilities gelten oberhalb von
+                  48rem unveraendert weiter, das Karten-CSS ueberschreibt Rand
+                  und Abstand nur darunter. `role="rowheader"` und
                   `scope="rowgroup"`: die Zelle ist die Ueberschrift der
                   folgenden Zeilen, keine gewoehnliche Spaltenkopfzelle. */}
               <tr role="row" className="gruppenkopf border-b border-rand">
@@ -492,7 +540,7 @@ function TabelleJePreisliste({
                   die Zelle als Ganzzeilen-Satz fuer die mobile Kartenansicht. */}
               {!gruppe.preislisteIstStandard && (
                 <tr role="row">
-                  <td colSpan={5} className="satz py-1 text-sm text-text-schwach">
+                  <td role="cell" colSpan={5} className="satz py-1 text-sm text-text-schwach">
                     {F42_FUSSNOTE}
                   </td>
                 </tr>
@@ -535,8 +583,9 @@ function TabelleJePreisliste({
           )
         })}
       </tbody>
-      <GesamtZeile gesamt={gesamt} mitPreislistenSpalte />
-    </table>
+        <GesamtZeile gesamt={gesamt} mitPreislistenSpalte />
+      </table>
+    </div>
   )
 }
 
@@ -555,24 +604,21 @@ function TabelleJeArtikel({
   const gesamt = summiere(zeilen)
 
   return (
-    <table
-      aria-busy={laedtNach || undefined}
-      role="table"
-      className="kartenliste w-full border-collapse text-left"
-    >
+    <div className="flex flex-col gap-3">
+      <Sortierung sortierung={sortierung} aufSortierung={setSortierung} />
+      <table
+        aria-busy={laedtNach || undefined}
+        role="table"
+        className="kartenliste w-full border-collapse text-left"
+      >
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="py-2">
             Artikel
           </th>
-          <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} aufSortierung={setSortierung} />
-          <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} aufSortierung={setSortierung} />
-          <SortierSpalte
-            spalte="rohertrag"
-            beschriftung="Rohertrag"
-            sortierung={sortierung}
-            aufSortierung={setSortierung}
-          />
+          <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} />
+          <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} />
+          <SortierSpalte spalte="rohertrag" beschriftung="Rohertrag" sortierung={sortierung} />
         </tr>
       </thead>
       <tbody>
@@ -593,7 +639,8 @@ function TabelleJeArtikel({
           </tr>
         ))}
       </tbody>
-      <GesamtZeile gesamt={gesamt} mitPreislistenSpalte={false} />
-    </table>
+        <GesamtZeile gesamt={gesamt} mitPreislistenSpalte={false} />
+      </table>
+    </div>
   )
 }

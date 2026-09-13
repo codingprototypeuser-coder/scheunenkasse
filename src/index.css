@@ -219,7 +219,12 @@ td:not(:last-child) {
   .kartenliste td.satz {
     display: block;
     font-weight: 400;
-    font-size: inherit;
+    /* `inherit` holte die Grundgroesse der Karte zurueck: Diese Regel ist
+       ungelayert und schlaegt damit die Utility `text-sm` aus
+       @layer utilities, unabhaengig von der Spezifitaet. Der Satz stuende
+       unter 48rem also groesser als darueber. Derselbe Token, den `text-sm`
+       selbst benutzt. */
+    font-size: var(--text-sm);
     border-bottom: 0;
     padding-bottom: 0;
     margin-bottom: 0;
@@ -227,6 +232,20 @@ td:not(:last-child) {
 
   .kartenliste td.satz::before {
     content: none;
+  }
+
+  /* EINE LEERE PLATZHALTERZELLE IST IN DER KARTE KEINE ZEILE. Die Summen- und
+     Gesamtzeilen der Auswertung tragen eine leere Preisliste-Zelle, damit die
+     Spaltenzahl zur Kopfzeile passt; der Bericht traegt eine leere
+     Merkmale-Zelle, wenn ein Kassenabschluss weder korrigiert noch
+     gegengezeichnet ist. Am Bildschirm ergaebe `content: attr(data-label)`
+     daraus eine Zeile mit der Beschriftung links und nichts rechts.
+     AUSDRUECKLICH NICHT `td:empty` allgemein: In Kategorien und Lieferanten
+     nimmt das leeren Zellen die Beschriftungszeile weg, die dort etwas sagt
+     ("keine Angabe"). */
+  .kartenliste td[data-label='Preisliste']:empty,
+  .kartenliste td[data-label='Merkmale']:empty {
+    display: none;
   }
 
   /* Die Handlungen stehen unten rechts. AN `data-label` GEBUNDEN und nicht an
