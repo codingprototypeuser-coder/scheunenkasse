@@ -202,4 +202,19 @@ describe('MonatsabschlussDetail', () => {
     await waitFor(() => screen.getByText(/Rohertrag gesamt/))
     expect(screen.getByText('unbekannt')).toBeDefined()
   })
+
+  it('zeigt einen Satz, wenn der Download scheitert (F3)', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1' }))
+    vi.mocked(dateiHerunterladen).mockImplementation(() => {
+      throw new Error('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.')
+    })
+    baue('m1')
+
+    await waitFor(() => screen.getByRole('button', { name: 'Als CSV' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Als CSV' }))
+
+    expect(
+      await screen.findByText('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.'),
+    ).toBeDefined()
+  })
 })

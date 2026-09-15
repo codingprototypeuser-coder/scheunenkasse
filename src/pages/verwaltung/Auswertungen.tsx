@@ -185,6 +185,21 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
   const daten = zustand.daten
 
+  // Der Fehlersatz eines Downloads (F3): dateiHerunterladen wirft, und der
+  // Aufruf steht in onClick, das keine React-Fehlergrenze faengt. Ohne dieses
+  // Fangen und den Satz darunter schweigt die Seite, wenn der Browser die
+  // Datei nicht speichern kann.
+  const [dateiFehler, setDateiFehler] = useState<string | null>(null)
+
+  function herunterladen(aktion: () => void) {
+    try {
+      aktion()
+      setDateiFehler(null)
+    } catch (fehler) {
+      setDateiFehler(fehler instanceof Error ? fehler.message : 'Unbekannter Fehler.')
+    }
+  }
+
   /**
    * Ein Knopf fuer die gezeigte Tabelle (Umschalter oben), nicht zwei: Was
    * man sieht, bekommt man als Datei. Dateiname mit dem Tag des Exports in
@@ -192,11 +207,13 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
    */
   function umsatzAlsCsv() {
     if (daten === null) return
-    if (ansicht === 'preisliste') {
-      dateiHerunterladen(dateiname('umsatz-je-preisliste', heuteBerlin()), umsatzJePreislisteCsv(daten.artikel.jePreisliste))
-    } else {
-      dateiHerunterladen(dateiname('rangliste-je-artikel', heuteBerlin()), ranglisteCsv(daten.artikel.jeArtikel))
-    }
+    herunterladen(() => {
+      if (ansicht === 'preisliste') {
+        dateiHerunterladen(dateiname('umsatz-je-preisliste', heuteBerlin()), umsatzJePreislisteCsv(daten.artikel.jePreisliste))
+      } else {
+        dateiHerunterladen(dateiname('rangliste-je-artikel', heuteBerlin()), ranglisteCsv(daten.artikel.jeArtikel))
+      }
+    })
   }
 
   /**
@@ -277,6 +294,12 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
       {daten !== null && (
         <>
+          {dateiFehler !== null && (
+            <Hinweis art="fehler" titel="Die Datei konnte nicht gespeichert werden">
+              <p>{dateiFehler}</p>
+            </Hinweis>
+          )}
+
           <div role="group" aria-label="Ansicht" className="flex flex-wrap gap-2">
             <Knopf
               betonung={ansicht === 'preisliste' ? 'haupt' : 'zweit'}
@@ -328,7 +351,11 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
           )}
 
           <h3 className="text-lg font-semibold">Gegenzeichnung</h3>
-          <Knopf onClick={() => dateiHerunterladen(dateiname('gegenzeichnung', heuteBerlin()), gegenzeichnungCsv(daten.gegenzeichnung))}>
+          <Knopf
+            onClick={() =>
+              herunterladen(() => dateiHerunterladen(dateiname('gegenzeichnung', heuteBerlin()), gegenzeichnungCsv(daten.gegenzeichnung)))
+            }
+          >
             Gegenzeichnung als CSV
           </Knopf>
           {/* Ruling R8/Punkt 5, wie an den beiden Tabellen oben: der Leersatz
@@ -354,7 +381,11 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
           )}
 
           <h3 className="text-lg font-semibold">Verspätete Bons</h3>
-          <Knopf onClick={() => dateiHerunterladen(dateiname('verspaetete-bons', heuteBerlin()), verspaeteteBonsCsv(daten.verspaetet))}>
+          <Knopf
+            onClick={() =>
+              herunterladen(() => dateiHerunterladen(dateiname('verspaetete-bons', heuteBerlin()), verspaeteteBonsCsv(daten.verspaetet)))
+            }
+          >
             Verspätete Bons als CSV
           </Knopf>
           {daten.verspaetet.length === 0 && !zustand.laedtNach && (

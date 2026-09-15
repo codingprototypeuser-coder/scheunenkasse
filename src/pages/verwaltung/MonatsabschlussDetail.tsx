@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { monatsabschlussCsv } from '../../auswertung/csv'
 import { Betrag } from '../../components/Betrag'
@@ -68,6 +69,9 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
     () => (id === undefined ? Promise.resolve(null) : ladeMonatsabschluss(client, id)),
     [client, id],
   )
+  // Der Fehlersatz eines Downloads (F3): dateiHerunterladen wirft, und der
+  // Aufruf steht in onClick, das keine React-Fehlergrenze faengt.
+  const [dateiFehler, setDateiFehler] = useState<string | null>(null)
 
   if (zustand.phase === 'laedt') return <Warten text="Monatsabschluss wird geladen …" />
   if (zustand.phase === 'fehler') {
@@ -93,6 +97,19 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
 
   const bericht = abschluss.berichtDaten
 
+  function alsCsv() {
+    if (abschluss === null) return
+    try {
+      dateiHerunterladen(
+        dateiname('monatsabschluss', abschluss.monat, `fassung-${abschluss.version}`),
+        monatsabschlussCsv(abschluss),
+      )
+      setDateiFehler(null)
+    } catch (fehler) {
+      setDateiFehler(fehler instanceof Error ? fehler.message : 'Unbekannter Fehler.')
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -107,16 +124,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Knopf
-            onClick={() =>
-              dateiHerunterladen(
-                dateiname('monatsabschluss', abschluss.monat, `fassung-${abschluss.version}`),
-                monatsabschlussCsv(abschluss),
-              )
-            }
-          >
-            Als CSV
-          </Knopf>
+          <Knopf onClick={alsCsv}>Als CSV</Knopf>
           <Link
             to={`/druck/monatsabschluss/${abschluss.id}`}
             className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium"
@@ -125,6 +133,12 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
           </Link>
         </div>
       </div>
+
+      {dateiFehler !== null && (
+        <Hinweis art="fehler" titel="Die Datei konnte nicht gespeichert werden">
+          <p>{dateiFehler}</p>
+        </Hinweis>
+      )}
 
       {abschluss.begruendung !== null && <p>Begründung der Neuerzeugung: {abschluss.begruendung}</p>}
 

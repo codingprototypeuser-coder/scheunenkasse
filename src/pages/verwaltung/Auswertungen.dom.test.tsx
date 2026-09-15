@@ -467,6 +467,21 @@ describe('Auswertungen', () => {
     expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Bon;Jahr;Person;')
   })
 
+  it('zeigt einen Satz, wenn der Download scheitert (F3)', async () => {
+    stelleDatenBereit()
+    vi.mocked(dateiHerunterladen).mockImplementation(() => {
+      throw new Error('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.')
+    })
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Umsatz als CSV' })))
+
+    expect(
+      await screen.findByText('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.'),
+    ).toBeDefined()
+  })
+
   it('zeigt einen Fehler mit "Erneut versuchen" und behaelt die Zeitraumfelder bedienbar', async () => {
     vi.mocked(ladeAuswertungArtikel).mockRejectedValue(
       new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),

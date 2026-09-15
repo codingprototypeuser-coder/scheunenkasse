@@ -64,4 +64,19 @@ describe('InventurDetail', () => {
     baue('fremd')
     await waitFor(() => screen.getByText('Diese Inventur gibt es nicht'))
   })
+
+  it('zeigt einen Satz, wenn der Download scheitert (F3)', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    vi.mocked(dateiHerunterladen).mockImplementation(() => {
+      throw new Error('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.')
+    })
+    baue('i1')
+
+    await waitFor(() => screen.getByRole('heading', { name: 'Inventur vom 15.09.2026, 18:00' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Als CSV' }))
+
+    expect(
+      await screen.findByText('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.'),
+    ).toBeDefined()
+  })
 })

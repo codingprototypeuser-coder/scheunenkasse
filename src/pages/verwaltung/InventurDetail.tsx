@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
@@ -25,6 +26,9 @@ export function InventurDetail({ client }: { client: Kassenclient }) {
     () => (id === undefined ? Promise.resolve(null) : ladeInventurBericht(client, id)),
     [client, id],
   )
+  // Der Fehlersatz eines Downloads (F3): dateiHerunterladen wirft, und der
+  // Aufruf steht in onClick, das keine React-Fehlergrenze faengt.
+  const [dateiFehler, setDateiFehler] = useState<string | null>(null)
 
   if (zustand.phase === 'laedt') return <Warten text="Inventurbericht wird geladen …" />
   if (zustand.phase === 'fehler') {
@@ -50,7 +54,12 @@ export function InventurDetail({ client }: { client: Kassenclient }) {
 
   function alsCsv() {
     if (bericht === null) return
-    dateiHerunterladen(dateiname('inventur', heuteBerlin(new Date(bericht.gezaehltAm))), inventurBerichtCsv(bericht))
+    try {
+      dateiHerunterladen(dateiname('inventur', heuteBerlin(new Date(bericht.gezaehltAm))), inventurBerichtCsv(bericht))
+      setDateiFehler(null)
+    } catch (fehler) {
+      setDateiFehler(fehler instanceof Error ? fehler.message : 'Unbekannter Fehler.')
+    }
   }
 
   return (
@@ -68,6 +77,12 @@ export function InventurDetail({ client }: { client: Kassenclient }) {
           </Link>
         </div>
       </div>
+
+      {dateiFehler !== null && (
+        <Hinweis art="fehler" titel="Die Datei konnte nicht gespeichert werden">
+          <p>{dateiFehler}</p>
+        </Hinweis>
+      )}
 
       <Differenzanzeige bericht={bericht} />
 
