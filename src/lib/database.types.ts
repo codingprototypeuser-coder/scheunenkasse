@@ -789,6 +789,7 @@ export type Database = {
           aktiv: boolean
           anzeigename: string
           auth_user_id: string | null
+          email: string | null
           erstellt_am: string
           geaendert_am: string
           id: string
@@ -798,6 +799,7 @@ export type Database = {
           aktiv?: boolean
           anzeigename: string
           auth_user_id?: string | null
+          email?: string | null
           erstellt_am?: string
           geaendert_am?: string
           id?: string
@@ -807,6 +809,7 @@ export type Database = {
           aktiv?: boolean
           anzeigename?: string
           auth_user_id?: string | null
+          email?: string | null
           erstellt_am?: string
           geaendert_am?: string
           id?: string
@@ -1286,6 +1289,19 @@ export type Database = {
           p_monat: string
           p_monatsabschluss_id: string
         }
+        Returns: Json
+      }
+      nutzer_aktiv_setzen: {
+        Args: { p_aktiv: boolean; p_profil_id: string }
+        Returns: Json
+      }
+      nutzer_kontakt_setzen: {
+        Args: { p_anzeigename: string; p_email: string; p_profil_id: string }
+        Returns: Json
+      }
+      nutzer_liste: { Args: never; Returns: Json }
+      nutzer_rolle_setzen: {
+        Args: { p_profil_id: string; p_rolle: string }
         Returns: Json
       }
       ping: { Args: never; Returns: string }
