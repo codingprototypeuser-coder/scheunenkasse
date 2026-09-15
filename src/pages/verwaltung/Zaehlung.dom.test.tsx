@@ -1364,10 +1364,10 @@ describe('Zaehlung — der gesperrte Knopf sagt seinen Grund an (Ruling R33 anal
   })
 })
 
-describe('Zaehlung — die Warnung fuer Etappe 12', () => {
+describe('Zaehlung — der Hinweis an die Inventurmaske', () => {
   /**
    * Der einzige Test dieser Datei, der den QUELLTEXT liest statt die
-   * gerenderte Seite. Er steht hier, weil der Auftrag die Warnung ausdruecklich
+   * gerenderte Seite. Er steht hier, weil der Auftrag den Hinweis ausdruecklich
    * als Kommentar verlangt: Sie ist die wichtigste Zeile der Datei fuer alle,
    * die spaeter danebenbauen, und ein Kommentar ohne Zusicherung ist beim
    * naechsten Aufraeumen weg.
