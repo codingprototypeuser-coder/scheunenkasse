@@ -1,0 +1,132 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppError } from '../../lib/errors'
+import type { Kassenclient } from '../../lib/supabase'
+import { NEU_ZU_ZAEHLEN_SATZ } from '../../inventur/Zaehlvorlage'
+import { InventurNeu } from './InventurNeu'
+
+vi.mock('../../data/inventur')
+import { bucheInventur, ladeZaehlvorlage } from '../../data/inventur'
+
+const CLIENT = {} as Kassenclient
+
+const VORLAGE = [
+  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
+  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30 },
+]
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(ladeZaehlvorlage).mockResolvedValue(VORLAGE)
+})
+
+function baue() {
+  return render(
+    <MemoryRouter>
+      <InventurNeu client={CLIENT} />
+    </MemoryRouter>,
+  )
+}
+
+describe('InventurNeu', () => {
+  it('bucht nur die gefuellten Zeilen mit dem gesehenen Soll und zeigt danach den Weg zum Bericht', async () => {
+    vi.mocked(bucheInventur).mockResolvedValue({ bereitsGebucht: false, positionen: 1, bewegungen: 1 })
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '46' } })
+    fireEvent.change(screen.getByLabelText('Bemerkung (freiwillig)'), { target: { value: 'Sommer' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    expect(vi.mocked(bucheInventur).mock.calls[0]?.[1]).toMatchObject({
+      zaehlungen: [{ artikelId: 'a1', istMenge: 46, sollErwartet: 48 }],
+      bemerkung: 'Sommer',
+    })
+    const kennung = vi.mocked(bucheInventur).mock.calls[0]?.[1].id
+    expect(kennung).toMatch(/^[0-9a-f-]{36}$/)
+    expect(screen.getByRole('link', { name: 'Zum Inventurbericht' }).getAttribute('href')).toBe(`/verwaltung/inventur/${kennung}`)
+    expect(screen.getByText('Inventur gebucht: 1 Position, 1 Bewegung.')).toBeDefined()
+  })
+
+  it('sperrt den Knopf mit Satz, solange eine gefuellte Zeile unlesbar ist', async () => {
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '2.5' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    expect(bucheInventur).not.toHaveBeenCalled()
+    expect(screen.getByText('Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füllen.')).toBeDefined()
+  })
+
+  it('nach SK061: zeigt den Satz, laedt den Soll nach, leert und markiert nur die geaenderten Zeilen, behaelt die Kennung', async () => {
+    const satz = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    vi.mocked(bucheInventur).mockRejectedValueOnce(new AppError(satz, { klasse: 'dauerhaft', code: 'SK061' }))
+    vi.mocked(ladeZaehlvorlage)
+      .mockResolvedValueOnce(VORLAGE)
+      .mockResolvedValueOnce([VORLAGE[0]!, { ...VORLAGE[1]!, sollMenge: 28 }])
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    const [pils, radler] = screen.getAllByRole('textbox')
+    fireEvent.change(pils!, { target: { value: '48' } })
+    fireEvent.change(radler!, { target: { value: '27' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    await waitFor(() => screen.getByText(satz))
+    await waitFor(() => screen.getByText('Soll 28'))
+
+    const zeileRadler = screen.getByRole('listitem', { name: 'Radler 0,5 l' })
+    expect((within(zeileRadler).getByRole('textbox') as HTMLInputElement).value).toBe('')
+    expect(within(zeileRadler).getByText(NEU_ZU_ZAEHLEN_SATZ)).toBeDefined()
+    const zeilePils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
+    expect((within(zeilePils).getByRole('textbox') as HTMLInputElement).value).toBe('48')
+
+    // Zweiter Versuch: dieselbe Kennung, Radler mit neuem Soll.
+    vi.mocked(bucheInventur).mockResolvedValueOnce({ bereitsGebucht: false, positionen: 2, bewegungen: 0 })
+    fireEvent.change(within(zeileRadler).getByRole('textbox'), { target: { value: '28' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+    const [erster, zweiter] = vi.mocked(bucheInventur).mock.calls
+    expect(zweiter?.[1].id).toBe(erster?.[1].id)
+    expect(zweiter?.[1].zaehlungen).toEqual([
+      { artikelId: 'a1', istMenge: 48, sollErwartet: 48 },
+      { artikelId: 'a2', istMenge: 28, sollErwartet: 28 },
+    ])
+  })
+
+  it('zeigt jeden anderen Fehler mit dem Satz des Servers und laesst alles stehen', async () => {
+    vi.mocked(bucheInventur).mockRejectedValueOnce(
+      new AppError('Ein Artikel steht zweimal in der Zählung. Bitte die Liste neu laden.', { klasse: 'dauerhaft', code: 'SK062' }),
+    )
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '48' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    await waitFor(() => screen.getByText('Ein Artikel steht zweimal in der Zählung. Bitte die Liste neu laden.'))
+    expect((screen.getAllByRole('textbox')[0] as HTMLInputElement).value).toBe('48')
+    expect(ladeZaehlvorlage).toHaveBeenCalledTimes(1)
+  })
+
+  it('meldet „bereits gebucht" als Erfolg', async () => {
+    vi.mocked(bucheInventur).mockResolvedValue({ bereitsGebucht: true, positionen: 1, bewegungen: 0 })
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '48' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+    expect(screen.getByText('Diese Inventur war bereits gebucht.')).toBeDefined()
+  })
+})

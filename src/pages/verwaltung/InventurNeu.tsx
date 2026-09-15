@@ -1,0 +1,230 @@
+import { useEffect, useId, useState } from 'react'
+import { Link } from 'react-router'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Warten } from '../../components/Warten'
+import { bucheInventur, ladeZaehlvorlage } from '../../data/inventur'
+import { Zaehlvorlage } from '../../inventur/Zaehlvorlage'
+import { zaehlungenAus } from '../../inventur/zaehlwerk'
+import type { InventurArtikel } from '../../inventur/typen'
+import { zuAppError } from '../../lib/errors'
+import { neueKennung } from '../../lib/kennung'
+import type { Kassenclient } from '../../lib/supabase'
+import { useAsync } from '../../lib/useAsync'
+
+/**
+ * Die Erfassungsmaske der Inventur (Etappe 12, F-33; R1, R2, R4), Route
+ * /verwaltung/inventur/neu.
+ *
+ * DIE KENNUNG LEBT WIE IN Zaehlung.tsx UND Monatsabschluss.tsx: bleibt ueber
+ * jeden Fehler stehen (ein Wiederholungsversuch trifft denselben Vorgang —
+ * nach SK061 wurde nichts gebucht, die Kennung ist also frei) und erneuert
+ * sich nach JEDER Antwort, auch nach „bereits gebucht".
+ *
+ * NACH SK061 (R2, Plan-Entscheidung 7): Der Satz des Servers nennt die
+ * Artikel; die Maske parst ihn nie. Sie merkt sich die Soll-Werte, die sie
+ * geschickt hat, laedt die Vorlage nach und behandelt jede Zeile, deren
+ * Soll sich geaendert hat, als „neu zu zaehlen": Feld leeren, Zeile
+ * markieren. Alle anderen Eingaben bleiben stehen. Das Leeren ist kein
+ * Komfortverzicht, sondern die Sperre gegen eine Buchung mit einer Zahl,
+ * die gegen einen alten Bestand gezaehlt wurde.
+ *
+ * Diese Maske ist KEINE Grenze: leere Liste, doppelter Artikel, veraenderter
+ * Bestand prueft inventur_buchen. Gesperrt wird hier nur eine unlesbare
+ * Eingabe, mit Satz und aria-describedby (Ruling R33).
+ */
+
+const SATZ_FELD = 'Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füllen.'
+const BEREITS_GEBUCHT = 'Diese Inventur war bereits gebucht.'
+
+function erfolgssatz(positionen: number, bewegungen: number): string {
+  const p = positionen === 1 ? '1 Position' : `${positionen} Positionen`
+  const b = bewegungen === 1 ? '1 Bewegung' : `${bewegungen} Bewegungen`
+  return `Inventur gebucht: ${p}, ${b}.`
+}
+
+export function InventurNeu({ client }: { client: Kassenclient }) {
+  const zustand = useAsync(() => ladeZaehlvorlage(client), [client])
+
+  const [eingaben, setEingaben] = useState<Record<string, string>>({})
+  const [bemerkung, setBemerkung] = useState('')
+  const [vorgangId, setVorgangId] = useState(() => neueKennung())
+  const [bucht, setBucht] = useState(false)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [sperrgrund, setSperrgrund] = useState<string | null>(null)
+  const [erfolg, setErfolg] = useState<{ satz: string; id: string } | null>(null)
+  /** Die Soll-Werte des letzten SK061-Versuchs, je Artikel — bis die Vorlage nachgeladen ist. */
+  const [sollVorVeto, setSollVorVeto] = useState<Map<string, number> | null>(null)
+  const [neuZuZaehlen, setNeuZuZaehlen] = useState<ReadonlySet<string>>(new Set())
+  const sperrgrundId = useId()
+
+  const zeilen: InventurArtikel[] = zustand.phase === 'bereit' ? zustand.daten : []
+
+  // Nach dem Nachladen, das SK061 angestossen hat: geaenderte Zeilen leeren
+  // und markieren. Der Effekt laeuft genau einmal je Veto, weil sollVorVeto
+  // danach auf null faellt.
+  useEffect(() => {
+    if (sollVorVeto === null || zustand.phase !== 'bereit' || zustand.laedtNach) return
+    const geaendert = new Set<string>()
+    for (const z of zustand.daten) {
+      const vorher = sollVorVeto.get(z.artikelId)
+      if (vorher !== undefined && vorher !== z.sollMenge) geaendert.add(z.artikelId)
+    }
+    // Der Anlass ist die ANKUNFT der nachgeladenen Vorlage, kein Wert, aus dem
+    // sich waehrend des Renderns ableiten liesse — sollVorVeto haelt den
+    // Stand VOR dem Nachladen fest, zustand.daten den Stand DANACH, und erst
+    // ihr Vergleich in diesem Effekt ergibt, welche Zeilen zu leeren sind
+    // (dieselbe Lage wie in useAsync.ts beschrieben). oxlint meldet je Effekt
+    // nur die erste Stelle dieser Regel; die zwei folgenden setState-Aufrufe
+    // bleiben deshalb ohne eigene Zeile.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setEingaben((e) => {
+      const rest = { ...e }
+      for (const id of geaendert) delete rest[id]
+      return rest
+    })
+    setNeuZuZaehlen(geaendert)
+    setSollVorVeto(null)
+  }, [sollVorVeto, zustand])
+
+  if (zustand.phase === 'laedt') return <Warten text="Zählvorlage wird geladen …" />
+  if (zustand.phase === 'fehler') {
+    return (
+      <Hinweis
+        art="fehler"
+        titel="Die Zählvorlage konnte nicht geladen werden"
+        aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+      >
+        <p>{zustand.fehler.message}</p>
+      </Hinweis>
+    )
+  }
+
+  function eingabe(artikelId: string, text: string) {
+    setEingaben((e) => ({ ...e, [artikelId]: text }))
+    setNeuZuZaehlen((n) => {
+      if (!n.has(artikelId)) return n
+      const rest = new Set(n)
+      rest.delete(artikelId)
+      return rest
+    })
+  }
+
+  function stimmt(artikelId: string) {
+    const zeile = zeilen.find((z) => z.artikelId === artikelId)
+    if (zeile === undefined) return
+    eingabe(artikelId, String(zeile.sollMenge))
+  }
+
+  async function buchen() {
+    if (bucht || zustand.laedtNach) return
+    const zaehlungen = zaehlungenAus(zeilen, eingaben)
+    if (zaehlungen === null) {
+      setSperrgrund(SATZ_FELD)
+      return
+    }
+    setSperrgrund(null)
+    setFehler(null)
+    setErfolg(null)
+    setBucht(true)
+    try {
+      const antwort = await bucheInventur(client, {
+        id: vorgangId,
+        zaehlungen,
+        bemerkung: bemerkung.trim() === '' ? undefined : bemerkung.trim(),
+      })
+      setErfolg({
+        satz: antwort.bereitsGebucht ? BEREITS_GEBUCHT : erfolgssatz(antwort.positionen, antwort.bewegungen),
+        id: vorgangId,
+      })
+      setVorgangId(neueKennung())
+      setEingaben({})
+      setBemerkung('')
+      setNeuZuZaehlen(new Set())
+      zustand.neuLaden()
+    } catch (unbekannt) {
+      const f = zuAppError(unbekannt)
+      setFehler(f.message)
+      if (f.code === 'SK061') {
+        setSollVorVeto(new Map(zaehlungen.map((z) => [z.artikelId, z.sollErwartet])))
+        zustand.neuLaden()
+      }
+      // Alles andere bleibt stehen: dieselbe Kennung, dieselben Eingaben,
+      // kein Nachladen von selbst (Begruendung in Zaehlung.tsx).
+    } finally {
+      setBucht(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Neue Inventur</h2>
+        <p className="text-text-schwach">
+          Nur gefüllte Zeilen werden übertragen. Eine leere Zeile heißt „nicht gezählt".
+        </p>
+      </div>
+
+      {erfolg !== null && (
+        <Hinweis art="info" hoeflich titel="Gebucht">
+          <p>{erfolg.satz}</p>
+          <p>
+            <Link to={`/verwaltung/inventur/${erfolg.id}`}>Zum Inventurbericht</Link>
+          </p>
+        </Hinweis>
+      )}
+
+      {fehler !== null && (
+        <Hinweis art="fehler" titel="Die Inventur wurde nicht gebucht">
+          <p>{fehler}</p>
+        </Hinweis>
+      )}
+
+      {zeilen.length === 0 && !zustand.laedtNach ? (
+        <Hinweis art="info" titel="Keine aktiven Artikel">
+          <p>Ohne aktive Artikel gibt es nichts zu zählen.</p>
+        </Hinweis>
+      ) : (
+        <Zaehlvorlage
+          zeilen={zeilen}
+          eingaben={eingaben}
+          onEingabe={eingabe}
+          onStimmt={stimmt}
+          gesperrt={bucht || zustand.laedtNach}
+          neuZuZaehlen={neuZuZaehlen}
+          sperrgrundId={sperrgrundId}
+        />
+      )}
+
+      <label className="flex flex-col gap-1">
+        <span>Bemerkung (freiwillig)</span>
+        <input
+          type="text"
+          maxLength={1000}
+          value={bemerkung}
+          disabled={bucht}
+          onChange={(e) => setBemerkung(e.target.value)}
+          className="rounded-kachel border border-rand px-3 py-2"
+        />
+      </label>
+
+      <div className="flex flex-col gap-2">
+        <Knopf
+          betonung="haupt"
+          aria-busy={bucht}
+          aria-describedby={sperrgrund === null ? undefined : sperrgrundId}
+          onClick={() => {
+            void buchen()
+          }}
+        >
+          Inventur buchen
+        </Knopf>
+        {sperrgrund !== null && (
+          <p id={sperrgrundId} role="status" className="text-gefahr">
+            {sperrgrund}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
