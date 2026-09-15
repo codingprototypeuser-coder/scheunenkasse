@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import {
+  gegenzeichnungCsv, monatsabschlussCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv,
+} from './csv'
+import type { AuswertungArtikelGesamt, AuswertungArtikelZeile, Monatsabschluss, VerspaeteterBon } from './typen'
+
+const BOM = '﻿'
+
+/** Zeilen der Datei ohne BOM und ohne das abschliessende Zeilenende. */
+function zeilen(csv: string): string[] {
+  expect(csv.startsWith(BOM)).toBe(true)
+  return csv.slice(1).split('\r\n').filter((z) => z !== '')
+}
+
+const PILS: AuswertungArtikelZeile = {
+  artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l',
+  preislisteId: 'p1', preislisteBezeichnung: 'Standard', preislisteIstStandard: true,
+  menge: 12, umsatzCent: 3600, rohertragCent: 1200, rohertragUnvollstaendig: false,
+}
+
+describe('umsatzJePreislisteCsv', () => {
+  it('schreibt Kopf und eine Zeile je Artikel und Preisliste, Betraege als Dezimalzahl', () => {
+    const z = zeilen(umsatzJePreislisteCsv([PILS]))
+    expect(z[0]).toBe('Artikel;Größe;Preisliste;Menge;Umsatz;Rohertrag;Rohertrag unvollständig')
+    expect(z[1]).toBe('Pils;0,5 l;Standard;12;36,00;12,00;nein')
+  })
+
+  it('laesst einen unbekannten Rohertrag leer und kennzeichnet die Unvollstaendigkeit', () => {
+    const z = zeilen(umsatzJePreislisteCsv([{ ...PILS, rohertragCent: null, rohertragUnvollstaendig: true }]))
+    expect(z[1]).toBe('Pils;0,5 l;Standard;12;36,00;;ja')
+  })
+
+  it('entschaerft einen Artikelnamen, der wie eine Formel beginnt', () => {
+    const z = zeilen(umsatzJePreislisteCsv([{ ...PILS, artikelBezeichnung: '=1+1', artikelGroesse: null }]))
+    expect(z[1]?.startsWith("'=1+1;;")).toBe(true)
+  })
+})
+
+describe('ranglisteCsv', () => {
+  it('schreibt die Rangliste ohne Preislistenspalte', () => {
+    const gesamt: AuswertungArtikelGesamt = {
+      artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l',
+      menge: 12, umsatzCent: 3600, rohertragCent: -50, rohertragUnvollstaendig: false,
+    }
+    const z = zeilen(ranglisteCsv([gesamt]))
+    expect(z[0]).toBe('Artikel;Größe;Menge;Umsatz;Rohertrag;Rohertrag unvollständig')
+    expect(z[1]).toBe('Pils;0,5 l;12;36,00;-0,50;nein')
+  })
+})
+
+describe('gegenzeichnungCsv', () => {
+  it('schreibt eine Zeile mit Anzahl, Gegengezeichnet und Anteil in Prozent (ganzzahlig)', () => {
+    const z = zeilen(gegenzeichnungCsv({ anzahlGesamt: 3, anzahlGegengezeichnet: 2 }))
+    expect(z[0]).toBe('Kassenabschlüsse;Gegengezeichnet;Anteil in Prozent')
+    expect(z[1]).toBe('3;2;67')
+  })
+
+  it('schreibt bei null Abschluessen 0 Prozent statt NaN', () => {
+    expect(zeilen(gegenzeichnungCsv({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 }))[1]).toBe('0;0;0')
+  })
+})
+
+describe('verspaeteteBonsCsv', () => {
+  it('schreibt Bonnummer, Person, Zeitpunkte, Verzug und das nachtraeglich-Merkmal', () => {
+    const bon: VerspaeteterBon = {
+      bonId: 'b1', nummer: 25, jahr: 2026, kassiertAm: '2026-09-05T18:00:00+02:00',
+      empfangenAm: '2026-09-05T18:45:00+02:00', verzugMinuten: 45, nachtraeglich: true,
+      nutzerId: 'n1', anzeigename: 'anna.tresen',
+    }
+    const z = zeilen(verspaeteteBonsCsv([bon]))
+    expect(z[0]).toBe('Bon;Jahr;Person;Kassiert;Empfangen;Verzug in Minuten;Nachträglich')
+    expect(z[1]).toBe('25;2026;anna.tresen;05.09.2026, 18:00;05.09.2026, 18:45;45;ja')
+  })
+})
+
+describe('monatsabschlussCsv', () => {
+  const abschluss: Monatsabschluss = {
+    id: 'm1', monat: '2026-08', version: 2, nutzerId: 'n1', begruendung: 'Nachtrag', erstelltAm: '2026-09-01T08:00:00+02:00',
+    berichtDaten: {
+      schemaVersion: 1, monat: '2026-08', zeitraumVon: '2026-07-31T22:00:00+00:00', zeitraumBis: '2026-08-31T22:00:00+00:00',
+      umsatzGesamtCent: 3600, rohertragGesamtCent: 1200, rohertragGesamtUnvollstaendig: true,
+      umsatzArtikel: [PILS],
+      ranglisteArtikel: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', menge: 12,
+                           umsatzCent: 3600, rohertragCent: 1200, rohertragUnvollstaendig: false }],
+      wareneingaenge: [{ wareneingangId: 'w1', lieferantBezeichnung: 'Brauerei', lieferdatum: '2026-08-15', summeCent: 24000 }],
+      kassenabschluesse: [{ kassenabschlussId: 'k1', zeitraumVon: '2026-08-15T16:00:00+00:00', zeitraumBis: '2026-08-15T22:00:00+00:00',
+                            sollCent: 10000, istCent: 9950, differenzCent: -50, uebergabeCent: 7950,
+                            korrigiert: true, gegengezeichnet: false }],
+      uebergabeSummeCent: 7950,
+      bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: -12 }],
+      hinweise: ['Ein Wareneingang wurde in einem anderen Monat erfasst.'],
+    },
+  }
+
+  it('schreibt alle Abschnitte in eine Tabelle mit sieben Spalten', () => {
+    const z = zeilen(monatsabschlussCsv(abschluss))
+    expect(z[0]).toBe('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Rohertrag;Merkmale')
+    expect(z).toContain('Gesamt;Umsatz gesamt;;;36,00;12,00;Rohertrag unvollständig')
+    expect(z).toContain('Umsatz je Preisliste;Pils 0,5 l;Standard;12;36,00;12,00;')
+    expect(z).toContain('Rangliste je Artikel;Pils 0,5 l;;12;36,00;12,00;')
+    expect(z).toContain('Wareneingänge;Brauerei;15.08.2026;;240,00;;')
+    expect(z).toContain('Kassenabschlüsse;15.08.2026, 18:00 – 16.08.2026, 00:00;Soll;;100,00;;korrigiert')
+    expect(z).toContain('Kassenabschlüsse;15.08.2026, 18:00 – 16.08.2026, 00:00;Übergabe;;79,50;;korrigiert')
+    expect(z).toContain('Gesamt;Summe der Tresorübergaben;;;79,50;;')
+    expect(z).toContain('Bestandsveränderung;Pils;;-12;;;')
+    expect(z).toContain('Hinweise;Ein Wareneingang wurde in einem anderen Monat erfasst.;;;;;')
+  })
+
+  it('haelt jede Zeile auf der Spaltenzahl des Kopfes — csvErzeugen wirft sonst', () => {
+    expect(() => monatsabschlussCsv(abschluss)).not.toThrow()
+  })
+})
