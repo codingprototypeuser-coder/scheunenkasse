@@ -715,6 +715,18 @@ select tgname from pg_trigger
 **Einmal jaehrlich tatsaechlich durchspielen**, gegen ein Wegwerfprojekt. Ein
 Rueckweg, den niemand gegangen ist, ist keiner.
 
+**Stand 15.09.2026: noch nie durchgespielt.** Etappe 13 sah die Uebung vor und
+hat sie verschoben (Design-Spec R7): Der Free Tier erlaubt zwei aktive
+Projekte je Organisation, dev und prod belegen sie, und Docker fuer einen
+lokalen Stack ist auf dem Entwicklungsrechner nicht vorhanden. Naechster
+Anlauf **vor der ersten echten Veranstaltung**, auf einem der beiden Wege:
+dev im Dashboard pausieren, Wegwerfprojekt anlegen, einspielen, Nachweis
+oben fuehren, Projekt loeschen, dev wecken — oder Docker Desktop installieren,
+`npx supabase start`, `psql` gegen Port 54322, Nachweis oben fuehren.
+
+Zur Einordnung: dev ist KEIN Backup von prod. Beide teilen nur das Schema;
+die Daten sind verschieden.
+
 ## 6. Offene Betriebsentscheidungen
 
 - **Genau eine Geldkassette**, unabhaengig von der Zahl der Geraete. Mehrere
@@ -729,7 +741,9 @@ Rueckweg, den niemand gegangen ist, ist keiner.
 
 ## 7. Mitzunehmen bei der naechsten Migration
 
-**Zurzeit steht hier nichts offen.**
+- **Backup-Rueckspielung nie geuebt** (eingetragen 15.09.2026, Etappe 13 R7).
+  Siehe Abschnitt 5, letzter Absatz. Kein Migrationsthema, aber die Liste
+  hier ist die, die beim Abschluss jeder Etappe gelesen wird.
 
 ### Erledigt: der SK021-Satz (eingetragen 08.09.2026, geschlossen 11.09.2026)
 
