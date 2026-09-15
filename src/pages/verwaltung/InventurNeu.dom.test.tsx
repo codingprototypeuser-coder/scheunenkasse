@@ -88,10 +88,12 @@ describe('InventurNeu', () => {
     expect(within(zeileRadler).getByText(NEU_ZU_ZAEHLEN_SATZ)).toBeDefined()
     const zeilePils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
     expect((within(zeilePils).getByRole('textbox') as HTMLInputElement).value).toBe('48')
+    expect(ladeZaehlvorlage).toHaveBeenCalledTimes(2)
 
     // Zweiter Versuch: dieselbe Kennung, Radler mit neuem Soll.
     vi.mocked(bucheInventur).mockResolvedValueOnce({ bereitsGebucht: false, positionen: 2, bewegungen: 0 })
     fireEvent.change(within(zeileRadler).getByRole('textbox'), { target: { value: '28' } })
+    expect(within(zeileRadler).queryByText(NEU_ZU_ZAEHLEN_SATZ)).toBeNull()
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
     })
@@ -101,6 +103,48 @@ describe('InventurNeu', () => {
       { artikelId: 'a1', istMenge: 48, sollErwartet: 48 },
       { artikelId: 'a2', istMenge: 28, sollErwartet: 28 },
     ])
+  })
+
+  it('nach einem zweiten SK061 bleibt die Marke einer weiterhin leeren Zeile aus dem ersten Veto stehen', async () => {
+    const satzRadler = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    const satzPils = 'Bei Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    vi.mocked(bucheInventur)
+      .mockRejectedValueOnce(new AppError(satzRadler, { klasse: 'dauerhaft', code: 'SK061' }))
+      .mockRejectedValueOnce(new AppError(satzPils, { klasse: 'dauerhaft', code: 'SK061' }))
+    vi.mocked(ladeZaehlvorlage)
+      .mockResolvedValueOnce(VORLAGE)
+      .mockResolvedValueOnce([VORLAGE[0]!, { ...VORLAGE[1]!, sollMenge: 28 }])
+      .mockResolvedValueOnce([{ ...VORLAGE[0]!, sollMenge: 50 }, { ...VORLAGE[1]!, sollMenge: 28 }])
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    // Erstes Veto: Radler weicht ab, wird geleert und markiert; Pils bleibt stehen.
+    const [pils] = screen.getAllByRole('textbox')
+    fireEvent.change(pils!, { target: { value: '48' } })
+    fireEvent.change(screen.getAllByRole('textbox')[1]!, { target: { value: '27' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+    await waitFor(() => screen.getByText(satzRadler))
+    const zeileRadler = screen.getByRole('listitem', { name: 'Radler 0,5 l' })
+    await waitFor(() => within(zeileRadler).getByText(NEU_ZU_ZAEHLEN_SATZ))
+    expect((within(zeileRadler).getByRole('textbox') as HTMLInputElement).value).toBe('')
+
+    // Zweites Veto: nur Pils ist noch gefuellt und wird diesmal abgelehnt.
+    // Radler ist seit dem ersten Veto unveraendert leer — kein neuer Vergleich
+    // erfasst es, die Marke aus dem ERSTEN Veto muss trotzdem stehen bleiben.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+    await waitFor(() => screen.getByText(satzPils))
+    await waitFor(() => screen.getByText('Soll 50'))
+
+    const zeilePils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
+    expect((within(zeilePils).getByRole('textbox') as HTMLInputElement).value).toBe('')
+    expect(within(zeilePils).getByText(NEU_ZU_ZAEHLEN_SATZ)).toBeDefined()
+    expect((within(zeileRadler).getByRole('textbox') as HTMLInputElement).value).toBe('')
+    expect(within(zeileRadler).getByText(NEU_ZU_ZAEHLEN_SATZ)).toBeDefined()
+    expect(ladeZaehlvorlage).toHaveBeenCalledTimes(3)
   })
 
   it('zeigt jeden anderen Fehler mit dem Satz des Servers und laesst alles stehen', async () => {

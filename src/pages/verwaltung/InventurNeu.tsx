@@ -83,7 +83,12 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
       for (const id of geaendert) delete rest[id]
       return rest
     })
-    setNeuZuZaehlen(geaendert)
+    // Vorhandene Marken bleiben stehen: Eine Zeile, die ein FRUEHERES Veto
+    // schon geleert und markiert hat und seither leer blieb, steht nicht in
+    // `eingaben` und damit auch nicht mehr in `geaendert` — ein Ersetzen
+    // statt eines Vereinigens loeschte ihre Marke, obwohl ihr Feld weiterhin
+    // leer und ihr Soll weiterhin veraendert ist (Controller-Ruling).
+    setNeuZuZaehlen((n) => new Set([...n, ...geaendert]))
     setSollVorVeto(null)
   }, [sollVorVeto, zustand])
 
@@ -161,7 +166,7 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Neue Inventur</h2>
         <p className="text-text-schwach">
-          Nur gefüllte Zeilen werden übertragen. Eine leere Zeile heißt „nicht gezählt".
+          Nur gefüllte Zeilen werden übertragen. Eine leere Zeile heißt „nicht gezählt“.
         </p>
       </div>
 
