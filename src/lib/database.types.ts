@@ -1231,6 +1231,7 @@ export type Database = {
         }[]
       }
       gegenzeichner_auswahl: { Args: never; Returns: Json }
+      inventur_bericht: { Args: { p_inventur_id: string }; Returns: Json }
       inventur_buchen: {
         Args: {
           p_bemerkung?: string
@@ -1239,6 +1240,7 @@ export type Database = {
         }
         Returns: Json
       }
+      inventuren: { Args: never; Returns: Json }
       kassenabschluss_buchen: {
         Args: {
           p_abschluss_id: string
