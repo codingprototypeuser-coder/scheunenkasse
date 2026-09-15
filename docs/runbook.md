@@ -484,13 +484,49 @@ Repository-**Secrets**:
 | Name | Wert |
 | --- | --- |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable-Key des Prod-Projekts (`sb_publishable_...`) |
-| `SUPABASE_DB_URL` | Verbindungszeichenkette des Prod-Projekts (fuer die Sicherung) |
+| `SUPABASE_DB_URL` | Verbindungszeichenkette des Prod-Projekts (fuer die Sicherung) — **Session-Pooler**, siehe unten |
 | `SUPABASE_ACCESS_TOKEN` | Personal Access Token (`sbp_...`) fuer den Workflow „Datenbanktests" |
 
 Die Projektkennung ist kein Geheimnis — sie steht in jeder API-URL — und gehoert
 deshalb in eine Variable. Der Personal Access Token dagegen oeffnet das ganze
 Supabase-Konto und ist das wertvollste Geheimnis dieses Repositorys; er
 gehoert in kein Log und in keine Kommandozeile.
+
+**`SUPABASE_DB_URL` muss auf den Session-Pooler zeigen, nicht auf den direkten
+Host.** Die Zeichenkette, die das Dashboard als erste anbietet, lautet
+`postgresql://postgres:<PASSWORT>@db.<ref>.supabase.co:5432/postgres` — und die
+kann im CI nicht funktionieren: Der direkte Host ist auf dem Free Tier nur ueber
+IPv6 erreichbar, und GitHub-Actions-Laeufer haben kein IPv6. Richtig ist
+
+```
+postgresql://postgres.<ref>:<PASSWORT>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres
+```
+
+Zwei Feinheiten, an denen es sonst scheitert:
+
+- **Port 5432, nicht 6543.** Die Management-API gibt unter
+  `/v1/projects/{ref}/config/database/pooler` den Port 6543 zurueck, weil sie
+  den Transaktionsmodus beschreibt. `pg_dump` braucht sitzungsweite Zustaende,
+  die es dort nicht gibt; der Session-Modus liegt auf 5432.
+- **Der Benutzer heisst `postgres.<ref>`, nicht `postgres`.** Der Pooler
+  entscheidet am Benutzernamen, zu welchem Projekt er verbindet.
+- Das Passwort muss prozentkodiert sein — die CLI verlangt es ausdruecklich.
+  Am einfachsten ist ein rein alphanumerisches Passwort; dann stellt sich die
+  Frage nicht.
+
+Das Datenbankpasswort zeigt Supabase nur bei der Projektanlage. Danach hilft
+nur zuruecksetzen — im Dashboard unter *Project Settings > Database*, oder ueber
+`PATCH /v1/projects/{ref}/database/password`. Das ist ungefaehrlich: Die
+Oberflaeche spricht ueber den Publishable-Key mit PostgREST, die CLI ueber den
+Personal Access Token. Das Postgres-Rollenpasswort benutzt im laufenden Betrieb
+niemand — genau deshalb faellt sein Verlust auch nicht auf.
+
+**Stand 16.09.2026:** Dieses Secret hat vom 01.09. bis zum 16.09.2026 gefehlt,
+obwohl es hier schon aufgefuehrt war. Der Sicherungsjob ist in dieser Zeit
+zweimal gescheitert, ohne dass es jemand bemerkt hat. Seit
+`fix(ci): make the backup job fail loudly instead of silently` bricht der Job
+mit benannter Ursache ab, wenn das Secret leer ist, und legt bei jedem
+Fehlschlag ein Issue an.
 
 Der Publishable-Key ist zwar oeffentlich — er steht ohnehin im ausgelieferten Bundle —,
 aber als Secret gefuehrt bleibt er aus Kommando-Echos heraus und laesst sich
@@ -672,7 +708,10 @@ keine Nutzeranlage und keine Reaktivierung nach einer Pause.
   Abschliessen als eigener Kassenabschluss mit Kommentar „Probelauf" — **nicht**
   per Massenstorno, N-09 verbietet das Wegraeumen.
 - Sicherungsjob einmal manuell ausloesen, Artefakt herunterladen und
-  **tatsaechlich oeffnen**.
+  **tatsaechlich oeffnen**. Dazu pruefen, dass kein offenes Issue mit Label
+  `sicherung` steht: Der Job meldet seit dem 16.09.2026 jeden Fehlschlag dort.
+  Bis dahin stand dieser Punkt schon im Runbook und ist trotzdem zweimal
+  uebersehen worden — deshalb jetzt zusaetzlich eine maschinelle Meldung.
 
 **T-1**
 
@@ -771,14 +810,61 @@ select tgname from pg_trigger
 **Einmal jaehrlich tatsaechlich durchspielen**, gegen ein Wegwerfprojekt. Ein
 Rueckweg, den niemand gegangen ist, ist keiner.
 
-**Stand 15.09.2026: noch nie durchgespielt.** Etappe 13 sah die Uebung vor und
-hat sie verschoben (Design-Spec R7): Der Free Tier erlaubt zwei aktive
-Projekte je Organisation, dev und prod belegen sie, und Docker fuer einen
-lokalen Stack ist auf dem Entwicklungsrechner nicht vorhanden. Naechster
+### Stand 16.09.2026
+
+**Bis zum 16.09.2026 gab es ueberhaupt keine Sicherung.** Der Anlauf, die
+Rueckspielung endlich zu ueben, hat zuerst etwas anderes gefunden: Der Job
+`Datenbanksicherung` war seit dem 01.09.2026 zweimal gelaufen und **beide Male
+gescheitert**, weil das Secret `SUPABASE_DB_URL` nie angelegt worden war
+(Abschnitt 1.3). Ohne `--db-url` faellt `pg_dump` auf den lokalen Unix-Socket
+des Containers zurueck; die Meldung liest sich wie ein Netzproblem. Gemerkt hat
+es niemand, weil der Job seinen Fehlschlag an niemanden meldete.
+
+Zur Einordnung, wie ernst das war: Die Management-API meldet fuer prod
+`walg_enabled: true`, `pitr_enabled: false` und **0 Backups**. Es gab also
+weder eine eigene noch eine fremde Kopie der Daten — nur die laufende
+Datenbank.
+
+Behoben am 16.09.2026:
+
+- Datenbankpasswort von prod zurueckgesetzt, `SUPABASE_DB_URL` als Secret
+  gesetzt (Session-Pooler, Port 5432).
+- Lauf `35031305544` hat als **erster ueberhaupt** ein Artefakt erzeugt.
+- Der Job bricht jetzt mit benannter Ursache ab, wenn das Secret leer ist oder
+  der Dump zu klein zum Brauchbarsein waere, und legt bei Fehlschlag ein Issue
+  mit Label `sicherung` an. Der Meldeweg ist selbst geprueft: zwei absichtliche
+  Fehlschlaege auf einem Zweig, der erste legte Issue #23 an, der zweite
+  kommentierte es.
+
+**Was am Artefakt schon geprueft ist** (ohne Einspielen, allein am Dump):
+
+| Pruefung | Ergebnis |
+| --- | --- |
+| Trigger im Schema-Dump | 46 |
+| davon auf `auth.users` | **0** — die Falle oben ist bestaetigt |
+| `private.nutzer_profil_aus_auth_user()` im Dump | ja, aber von niemandem gerufen |
+| Daten aller Schemata inkl. `auth.users` | ja (als `INSERT`, nicht `COPY`) |
+| Verwaltungstabellen `auth.instances`, `auth.schema_migrations`, `storage.*` | leer bzw. nicht enthalten — beim Einspielen kollidiert nichts |
+| Zeilen im Dump gegen Zeilen in prod | 113 zu 113, jede Tabelle deckungsgleich |
+
+Der Dump enthaelt Namen und E-Mail-Adressen (N-08) und wird nach jeder solchen
+Pruefung geloescht.
+
+**Die Rueckspielung selbst ist weiterhin nicht geuebt.** Etappe 13 hatte sie
+verschoben (Design-Spec R7), und der Grund besteht fort: Der Free Tier erlaubt
+zwei aktive Projekte je Organisation, dev und prod belegen sie, und auf dem
+Entwicklungsrechner gibt es weder Docker noch `psql` noch `pg_dump`. Naechster
 Anlauf **vor der ersten echten Veranstaltung**, auf einem der beiden Wege:
-dev im Dashboard pausieren, Wegwerfprojekt anlegen, einspielen, Nachweis
-oben fuehren, Projekt loeschen, dev wecken — oder Docker Desktop installieren,
-`npx supabase start`, `psql` gegen Port 54322, Nachweis oben fuehren.
+
+- dev im Dashboard pausieren, Wegwerfprojekt anlegen, einspielen, Nachweis oben
+  fuehren, Projekt loeschen, dev wecken. Solange dev pausiert ist, kann
+  `db-tests.yml` nicht laufen.
+- oder Docker Desktop installieren. Achtung: `npx supabase start` wendet die
+  Migrationen aus `supabase/migrations` automatisch an. Dann trifft der Dump auf
+  ein bereits migriertes Schema, und der Abbruch in Schritt 3 kaeme aus dem
+  falschen Grund. Der Stack muss deshalb aus einem leeren Verzeichnis kommen.
+
+Beide Wege brauchen eine Installation und damit den Nutzer.
 
 Zur Einordnung: dev ist KEIN Backup von prod. Beide teilen nur das Schema;
 die Daten sind verschieden.
@@ -798,8 +884,16 @@ die Daten sind verschieden.
 ## 7. Mitzunehmen bei der naechsten Migration
 
 - **Backup-Rueckspielung nie geuebt** (eingetragen 15.09.2026, Etappe 13 R7).
-  Siehe Abschnitt 5, letzter Absatz. Kein Migrationsthema, aber die Liste
-  hier ist die, die beim Abschluss jeder Etappe gelesen wird.
+  Siehe Abschnitt 5. Kein Migrationsthema, aber die Liste hier ist die, die beim
+  Abschluss jeder Etappe gelesen wird. Steht weiter offen und braucht Docker
+  Desktop oder ein Wegwerfprojekt.
+- **Nur `backup.yml` meldet seinen Fehlschlag** (eingetragen 16.09.2026).
+  `supabase-ping.yml` und `smoke.yml` verlassen sich weiter auf die
+  GitHub-Fehlermail an den Repository-Inhaber, und genau die hat den
+  Sicherungsausfall vierzehn Tage lang verschluckt. Beim Ping waere die Folge
+  schwerer als beim Backup: Sieben Tage ohne Datenbankaktivitaet, und das
+  Produktivprojekt ist pausiert. Der Meldeschritt aus `backup.yml` laesst sich
+  uebernehmen.
 
 ### Erledigt: der SK021-Satz (eingetragen 08.09.2026, geschlossen 11.09.2026)
 
