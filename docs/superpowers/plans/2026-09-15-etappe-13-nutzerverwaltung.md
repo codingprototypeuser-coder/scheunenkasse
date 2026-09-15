@@ -2439,7 +2439,7 @@ Fill the „Gemessen“ column with the actual bodies (code only).
 
 - [ ] **Step 3: Runbook Abschnitt 5 and 7 (R7)**
 
-In `docs/runbook.md`, after the paragraph ending „Ein Rueckweg, den niemand gegangen ist, ist keiner.“ (Abschnitt 5, before `## 6.`), add:
+In `docs/runbook.md`, after the paragraph ending „… Rueckweg, den niemand gegangen ist, ist keiner.“ (`docs/runbook.md:716`, before `## 6.`), add:
 
 ```markdown
 **Stand 15.09.2026: noch nie durchgespielt.** Etappe 13 sah die Uebung vor und
@@ -2547,7 +2547,7 @@ After line 446 (§9 point 4) add:
 
 - [ ] **Step 4: Runbook 1.4 and 1.5**
 
-In 1.4, after the sentence „Nutzer im Dashboard anlegen (ein Trigger legt dazu automatisch ein Profil mit Rolle `benutzer` an), dann **einmalig** im SQL-Editor die Rolle setzen.“ add a paragraph:
+In 1.4, after the first paragraph (it ends with „… dann **einmalig** im SQL-Editor die Rolle setzen.“, wrapped over two lines at `docs/runbook.md:459-462`) add a paragraph:
 
 ```markdown
 **Seit Etappe 13 (15.09.2026) ist der SQL-Handgriff nur noch fuer den ERSTEN
