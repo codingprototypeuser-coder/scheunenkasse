@@ -14,8 +14,15 @@ import type { Kassenclient } from '../../lib/supabase'
  */
 vi.mock('../../data/nutzerVerwaltung')
 // Anfordern laeuft ueber einen Auth-Endpunkt, nicht ueber eine RPC — deshalb
-// ein zweites Modul. src/lib/supabase.ts wirft ohne Umgebung beim Auswerten.
-vi.mock('../../auth/passwort')
+// ein zweites Modul.
+//
+// MIT FABRIK, NICHT ALS AUTOMOCK: Ein vi.mock ohne Fabrik importiert das
+// Original, um dessen Form zu lesen — und src/auth/passwort.ts zieht den
+// supabase-Einzelclient nach, der ohne Umgebungsvariablen beim Auswerten
+// WIRFT. Lokal deckt .env.local das zu, in der CI nicht.
+vi.mock('../../auth/passwort', () => ({
+  fordereRuecksetzungAn: vi.fn(),
+}))
 
 const CLIENT = {} as Kassenclient
 

@@ -10,10 +10,17 @@ import type { AuthPhase } from '../auth/authZustand'
 import { AppError } from '../lib/errors'
 
 /**
- * Das Auth-Modul wird ersetzt: Diese Seite soll ohne Netz pruefbar sein, und
- * src/lib/supabase.ts wirft ohne Umgebungsvariablen beim Auswerten.
+ * MIT FABRIK, NICHT ALS AUTOMOCK. Ein `vi.mock(pfad)` ohne Fabrik importiert
+ * das Originalmodul, um die Form des Ersatzes daraus abzuleiten — und
+ * src/auth/passwort.ts zieht den supabase-Einzelclient nach, der beim
+ * Auswerten WIRFT, wenn die Umgebung fehlt (Absicht, siehe lib/supabase.ts).
+ * Lokal faellt das nicht auf, weil .env.local existiert; in der CI gibt es
+ * keine, und die Datei scheiterte dort beim Laden.
  */
-vi.mock('../auth/passwort')
+vi.mock('../auth/passwort', () => ({
+  loeseCodeEin: vi.fn(),
+  setzeNeuesPasswort: vi.fn(),
+}))
 
 /** Zeigt an, wohin weitergeleitet wurde UND welchen Satz die Seite mitgab. */
 function Anmeldeprobe() {
