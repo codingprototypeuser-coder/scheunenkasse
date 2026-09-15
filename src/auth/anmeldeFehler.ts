@@ -42,6 +42,19 @@ const SAETZE: Record<string, string> = {
   signup_disabled:
     'Selbstregistrierung ist abgeschaltet. Neue Konten legt ein Admin an (F-02). ' +
     'Bitte an einen Admin wenden.',
+
+  // Etappe 14, die Passwort-Ruecksetzung. GoTrue nennt einen falschen Code und
+  // einen abgelaufenen gleichlautend `otp_expired` — das ist richtig so und
+  // wird hier nicht auseinandergezogen: Die Unterscheidung waere eine Auskunft
+  // darueber, ob der Code je gestimmt hat.
+  otp_expired:
+    'Der Rücksetzcode stimmt nicht oder ist abgelaufen. Bitte einen neuen anfordern lassen.',
+  // Deckt beide Drosseln ab: die Sperrfrist je Adresse (smtp_max_frequency, 60
+  // Sekunden) und das Stundenlimit des Projekts (rate_limit_email_sent).
+  over_email_send_rate_limit:
+    'Zu viele Anforderungen in kurzer Zeit. Bitte eine Minute warten und es dann erneut versuchen.',
+  weak_password: 'Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.',
+  same_password: 'Das neue Passwort ist dasselbe wie das bisherige. Bitte ein anderes wählen.',
 }
 
 function alsObjekt(fehler: unknown): RoherAuthFehler {
@@ -52,7 +65,12 @@ function text(wert: unknown): string {
   return typeof wert === 'string' ? wert : ''
 }
 
-export function anmeldeFehler(fehler: unknown): AppError {
+/**
+ * @param auffangsatz Der Satz fuer einen Code, den diese Datei nicht kennt.
+ *   Die Vorgabe spricht von der Anmeldung; die Ruecksetzseite uebergibt ihren
+ *   eigenen, weil "Die Anmeldung ist fehlgeschlagen" dort in die Irre fuehrte.
+ */
+export function anmeldeFehler(fehler: unknown, auffangsatz: string = ALLGEMEIN): AppError {
   const roh = alsObjekt(fehler)
   const code = text(roh.code) || null
   const rohtext = text(roh.message)
@@ -76,7 +94,7 @@ export function anmeldeFehler(fehler: unknown): AppError {
     ? 'Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.'
     : // Ein Code, den diese Datei nicht kennt, faellt auf den allgemeinen Satz
       // zurueck — niemals auf GoTrues englischen Text.
-      (code !== null ? SAETZE[code] : undefined) ?? ALLGEMEIN
+      (code !== null ? SAETZE[code] : undefined) ?? auffangsatz
 
   return new AppError(anzeige, {
     klasse,

@@ -37,3 +37,18 @@ export const ROLLEN_TITEL: Record<Rolle, string> = {
   verwalter: 'Verwalter',
   admin: 'Admin',
 }
+
+/**
+ * Der abgefangene Einmalcode eines Kontos (Etappe 14, F-03).
+ *
+ * `code === null` ist kein Fehler, sondern der Normalfall vor der ersten
+ * Anforderung — und ebenso, nachdem ein Code abgelaufen ist. Die Oberflaeche
+ * erkennt daran, dass sie eine Ruecksetzung anfordern muss.
+ */
+export interface Ruecksetzcode {
+  code: string | null
+  /** ISO-Zeitstempel; null, wenn kein Code vorliegt. */
+  angefordertAm: string | null
+  /** ISO-Zeitstempel des Gueltigkeitsendes; null, wenn kein Code vorliegt. */
+  gueltigBis: string | null
+}

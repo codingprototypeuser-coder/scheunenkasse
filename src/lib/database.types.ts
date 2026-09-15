@@ -817,6 +817,33 @@ export type Database = {
         }
         Relationships: []
       }
+      passwort_ruecksetzung: {
+        Row: {
+          aktionstyp: string
+          angefordert_am: string
+          auth_user_id: string
+          code: string
+          gueltig_bis: string
+          id: string
+        }
+        Insert: {
+          aktionstyp: string
+          angefordert_am?: string
+          auth_user_id: string
+          code: string
+          gueltig_bis: string
+          id?: string
+        }
+        Update: {
+          aktionstyp?: string
+          angefordert_am?: string
+          auth_user_id?: string
+          code?: string
+          gueltig_bis?: string
+          id?: string
+        }
+        Relationships: []
+      }
       preisliste: {
         Row: {
           aktiv: boolean
@@ -1304,6 +1331,7 @@ export type Database = {
         Args: { p_profil_id: string; p_rolle: string }
         Returns: Json
       }
+      nutzer_ruecksetzcode: { Args: { p_profil_id: string }; Returns: Json }
       ping: { Args: never; Returns: string }
       standardlisten_verkaufspreise: {
         Args: never

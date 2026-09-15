@@ -6,6 +6,7 @@ import { NavigationssperreProvider } from './components/Navigationssperre'
 import { Shell } from './components/Shell'
 import { supabase } from './lib/supabase'
 import { Login } from './pages/Login'
+import { PasswortNeu } from './pages/PasswortNeu'
 import { Kasse } from './pages/Kasse'
 import { Abschluss } from './pages/Abschluss'
 import { Bestand } from './pages/Bestand'
@@ -75,6 +76,9 @@ export default function App() {
         <NavigationssperreProvider>
           <Routes>
             <Route path="/anmelden" element={<Login />} />
+            {/* AUSSERHALB von RequireAuth, wie /anmelden: Wer sein Passwort
+                vergessen hat, kann sich nicht erst anmelden (Etappe 14). */}
+            <Route path="/passwort-neu" element={<PasswortNeu />} />
 
             <Route element={<RequireAuth />}>
               <Route element={<Shell breit />}>

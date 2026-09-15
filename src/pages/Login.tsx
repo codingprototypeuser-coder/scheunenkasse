@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { useSession } from '../auth/useSession'
 import { anmeldeFehler } from '../auth/anmeldeFehler'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../auth/anmeldename'
@@ -9,6 +9,7 @@ import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { ScheunenkasseLogo } from '../components/ScheunenkasseLogo'
 import { Warten } from '../components/Warten'
+import { Augensymbol } from '../components/Augensymbol'
 
 /**
  * Anmeldung mit Anmeldename und Passwort (F-01).
@@ -43,8 +44,11 @@ export function Login() {
 
   // Wohin nach der Anmeldung: zurueck auf die Seite, die den Nutzer
   // hergeschickt hat (RequireAuth legt sie in den Verlaufszustand).
-  const zustand = ort.state as { von?: string } | null
+  const zustand = ort.state as { von?: string; hinweis?: string } | null
   const ziel = zustand?.von ?? '/'
+  // Die Ruecksetzseite schickt ihre Erfolgsmeldung hierher: Sie meldet ab und
+  // leitet weiter, und der Satz muss die Weiterleitung ueberleben.
+  const hinweis = typeof zustand?.hinweis === 'string' ? zustand.hinweis : null
 
   if (phase === 'laedt') return <Warten text="Anmeldung wird geprüft …" />
 
@@ -113,6 +117,12 @@ export function Login() {
         <h1 className="text-2xl font-semibold tracking-tight">Scheunenkasse</h1>
         <p className="mt-1 text-text-schwach">Bitte anmelden, um die Kasse zu öffnen.</p>
       </div>
+
+      {hinweis !== null && fehler === null && (
+        <Hinweis art="info" titel="Passwort geändert">
+          <p>{hinweis}</p>
+        </Hinweis>
+      )}
 
       {fehler !== null && (
         <Hinweis art="fehler" titel="Anmeldung nicht möglich">
@@ -221,58 +231,20 @@ export function Login() {
         </Knopf>
       </form>
 
+      {/* Bewusst UNTER der Maske und unaufdringlich: Der Regelfall ist die
+          Anmeldung. Der Satz nennt den Weg vollstaendig, weil ein Nutzer sonst
+          auf der Ruecksetzseite steht und nicht weiss, woher der Code kommt. */}
+      <p className="text-center text-sm text-text-schwach">
+        Passwort vergessen?{' '}
+        <Link to="/passwort-neu" className="underline underline-offset-2">
+          Mit Rücksetzcode neu setzen
+        </Link>{' '}
+        — den Code gibt ein Admin heraus.
+      </p>
+
       <p className="text-sm text-text-schwach">
         Neue Zugänge legt ein Admin an. Wer sich nicht anmelden kann, wendet sich an ihn.
       </p>
     </main>
-  )
-}
-
-/**
- * Das Auge am Passwortschalter.
- *
- * Gleiche Bauform wie der Papierkorb in src/kasse/Bonbereich.tsx: 20 px auf
- * einem 24er Raster, `currentColor`, Strichstaerke 2, runde Enden. Eine
- * Symbolbibliothek hat das Haus nicht, und fuer zwei Symbole lohnt sie nicht.
- *
- * `aria-hidden`, UND DAS IST HIER KEINE FORMALIE: Der Knopf traegt seinen
- * ganzen zugaenglichen Namen in `aria-label`. Bekaeme das SVG eine eigene
- * Beschriftung, stuenden zwei Namen an einem Bedienelement; bekaeme der Knopf
- * kein `aria-label`, waere er nach dem Wegfall des Textes NAMENLOS — der
- * haeufigste Fehler beim Umstieg von Text auf Symbol.
- *
- * RICHTUNG: Das offene Auge steht am VERBORGENEN Passwort und meint „hier
- * klicken, um zu zeigen". Es benennt damit dieselbe naechste Handlung wie das
- * `aria-label` daneben, statt den aktuellen Zustand zu beschreiben. Wer beides
- * mischt, baut den Widerspruch, den der Kommentar am Knopf fuer `aria-pressed`
- * schon einmal ausgeschlossen hat.
- */
-function Augensymbol({ durchgestrichen }: { durchgestrichen: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {durchgestrichen ? (
-        <>
-          <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-          <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19" />
-          <path d="M6.61 6.61A18.45 18.45 0 0 0 1 12s4 7 11 7a9.74 9.74 0 0 0 5.39-1.61" />
-          <path d="M2 2 22 22" />
-        </>
-      ) : (
-        <>
-          <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z" />
-          <circle cx="12" cy="12" r="3" />
-        </>
-      )}
-    </svg>
   )
 }

@@ -1,7 +1,7 @@
 import type { Kassenclient } from '../lib/supabase'
 import { zuAppError } from '../lib/errors'
 import type { Rolle } from './nutzerProfil'
-import type { NutzerZeile } from '../nutzer/typen'
+import type { NutzerZeile, Ruecksetzcode } from '../nutzer/typen'
 
 /**
  * Die Nutzerverwaltung (F-03, Etappe 13) — vier RPCs, je eine Handlung (R1).
@@ -76,4 +76,29 @@ export async function setzeKontakt(
   )
   if (error !== null && error !== undefined) throw zuAppError(error, status)
   return zuZeile(data as unknown as NutzerZeileRoh)
+}
+
+interface RuecksetzcodeRoh {
+  code: string | null
+  angefordert_am: string | null
+  gueltig_bis: string | null
+}
+
+/**
+ * Der Einmalcode eines Kontos, sofern einer gueltig ist (Etappe 14).
+ *
+ * Nur fuer Admins — sonst SK002; SK114 fuer ein deaktiviertes Konto. Angefordert
+ * wird die Ruecksetzung nicht hier, sondern ueber src/auth/passwort.ts: Das ist
+ * ein Auth-Endpunkt, keine RPC. Die Grenze, auf die es ankommt, ist diese hier —
+ * den Code LESEN darf nur ein Admin.
+ */
+export async function ladeRuecksetzcode(client: Kassenclient, id: string): Promise<Ruecksetzcode> {
+  const { data, error, status } = await client.rpc('nutzer_ruecksetzcode', { p_profil_id: id })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  const roh = data as unknown as RuecksetzcodeRoh
+  return {
+    code: roh.code,
+    angefordertAm: roh.angefordert_am,
+    gueltigBis: roh.gueltig_bis,
+  }
 }
