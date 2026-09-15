@@ -375,6 +375,11 @@ insert into tap (zeile) select ok(
     where n.nspname = 'public' and p.proname = 'nutzer_rolle_setzen'),
   'nutzer_rolle_setzen traegt den SK108-Zweig');
 
+insert into tap (zeile) select ok(
+  (select p.prosrc like '%pg_advisory_xact_lock%' from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = 'nutzer_ziel_sperren'),
+  'nutzer_ziel_sperren nimmt die Transaktionssperre VOR der Zeilensperre — sonst Deadlock statt SK108');
+
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 rollback;
