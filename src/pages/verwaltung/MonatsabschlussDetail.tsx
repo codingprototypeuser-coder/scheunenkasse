@@ -28,8 +28,8 @@ import { useAsync } from '../../lib/useAsync'
  * und nicht den Text.
  *
  * `umsatzArtikel` (der Umsatz je Artikel UND Preisliste) BLEIBT BEWUSST
- * UNGEZEIGT (Ruling R57): F-64 verlangt „Umsatz gesamt und je Artikel”, und
- * das leistet die Rangliste. Eine zweite Tabelle „je Preisliste” kommt mit der
+ * UNGEZEIGT (Ruling R57): F-64 verlangt „Umsatz gesamt und je Artikel", und
+ * das leistet die Rangliste. Eine zweite Tabelle „je Preisliste" kommt mit der
  * Etappe fuer Export und Druck; gespeichert ist das Feld laengst, der Bericht
  * muss dafuer nicht neu erzeugt werden — seit Etappe 12 zeigt die Druckansicht
  * (`/druck/monatsabschluss/:id`) und die CSV-Datei das Feld; diese

@@ -43,7 +43,7 @@ const ERFASSEN_PFAD = '/verwaltung/einkauf/neu'
  */
 const NICHTS: [Lieferung[], Lieferant[], Artikel[]] = [[], [], []]
 
-/** Ob ueberhaupt gefiltert wird. Eine leere Angabe heisst „nicht filtern”. */
+/** Ob ueberhaupt gefiltert wird. Eine leere Angabe heisst „nicht filtern“. */
 function istGesetzt(filter: LieferungsFilter): boolean {
   return Object.values(filter).some((wert) => wert !== undefined && wert !== '')
 }

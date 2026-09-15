@@ -1276,7 +1276,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         titel={
           loeschKandidat === null
             ? ''
-            : `Artikel „${artikelName(loeschKandidat.bezeichnung, loeschKandidat.groesse)}” wirklich löschen?`
+            : `Artikel „${artikelName(loeschKandidat.bezeichnung, loeschKandidat.groesse)}“ wirklich löschen?`
         }
         schliessbar={!beschaeftigt}
         onSchliessen={() => setLoeschKandidat(null)}
