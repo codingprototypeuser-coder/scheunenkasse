@@ -26,7 +26,7 @@ export function NutzerZeile({
   onBearbeiten,
 }: {
   zeile: Zeile
-  /** Laeuft gerade ein Aufruf fuer diese Zeile? Dann sind ihre Handlungen gesperrt. */
+  /** Laeuft gerade ein Aufruf — fuer irgendeine Zeile? Dann sind die Handlungen aller Zeilen gesperrt, sichtbar, statt still zu schlucken. */
   gesperrt: boolean
   onRolle: (rolle: Rolle) => void
   onDeaktivieren: () => void

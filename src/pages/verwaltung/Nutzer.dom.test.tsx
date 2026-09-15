@@ -159,7 +159,9 @@ describe('Nutzer — Status', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('wartet bei der Bestaetigung auf das Ergebnis und sperrt die Knopfe', async () => {
+  it('wartet bei der Bestaetigung auf das Ergebnis und sperrt die Knopfe aller Zeilen sichtbar', async () => {
+    const CARLA: NutzerZeile = { ...BERND, id: 'p-carla', anzeigename: 'Carla' }
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND, CARLA])
     vi.mocked(setzeAktiv).mockImplementation(() => new Promise(() => {}))
     await baue()
 
@@ -169,6 +171,9 @@ describe('Nutzer — Status', () => {
     await waitFor(() => expect(setzeAktiv).toHaveBeenCalledWith(CLIENT, 'p-bernd', false))
     expect(setzeAktiv).toHaveBeenCalledTimes(1)
     expect((screen.getByRole('combobox', { name: 'Rolle von Bernd' }) as HTMLSelectElement).hasAttribute('disabled')).toBe(true)
+    // Der Guard sperrt ALLE Zeilen, nicht nur die laufende — sonst wirkt
+    // Carlas Zeile bedienbar, tut aber nichts (stilles Scheitern).
+    expect(screen.getByRole('combobox', { name: 'Rolle von Carla' }).hasAttribute('disabled')).toBe(true)
   })
 })
 

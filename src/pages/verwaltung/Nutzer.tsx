@@ -24,8 +24,13 @@ import type { Kassenclient } from '../../lib/supabase'
  * geaendert hat, und die Liste soll das zeigen (Plan-Entscheidung 8).
  *
  * Kein Oeffnungszaehler wie in Lieferanten.tsx: Solange ein Aufruf fuer eine
- * Zeile laeuft (`arbeitetId`), oeffnet keine Handlung ein zweites Formular,
- * und die Handlungen der Zeile sind gesperrt.
+ * Zeile laeuft (`arbeitetId`), oeffnet keine Handlung ein zweites Formular.
+ * Laeuft irgendein Aufruf, sind die Handlungen ALLER Zeilen sichtbar
+ * gesperrt (`gesperrt={arbeitetId !== null}`) — nicht nur der Zeile, deren
+ * Aufruf laeuft. Die Guards `if (arbeitetId !== null) return` in den
+ * Handlern greifen bei jeder Zeile, also muss auch die Anzeige jeder Zeile
+ * das zeigen, sonst wirkt ein Steuerelement bedienbar, tut aber nichts —
+ * stilles Scheitern am Knopf.
  */
 
 interface Kontaktentwurf {
@@ -185,7 +190,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
               <NutzerZeile
                 key={zeile.id}
                 zeile={zeile}
-                gesperrt={arbeitetId === zeile.id}
+                gesperrt={arbeitetId !== null}
                 onRolle={(rolle) => rolleAendern(zeile, rolle)}
                 onDeaktivieren={() => {
                   if (arbeitetId !== null) return
