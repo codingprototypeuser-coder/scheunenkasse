@@ -1,0 +1,143 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Kassenclient } from '../../lib/supabase'
+import type { Monatsabschluss } from '../../auswertung/typen'
+import type { InventurBericht } from '../../inventur/typen'
+import { DruckInventur } from './DruckInventur'
+import { DruckMonatsabschluss } from './DruckMonatsabschluss'
+import { Zaehlliste } from './Zaehlliste'
+
+vi.mock('../../data/inventur')
+vi.mock('../../data/auswertung')
+import { ladeInventurBericht, ladeZaehlvorlage } from '../../data/inventur'
+import { ladeMonatsabschluss } from '../../data/auswertung'
+
+const CLIENT = {} as Kassenclient
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  document.title = 'Scheunenkasse'
+})
+
+describe('Zaehlliste', () => {
+  it('ist BLIND (R4): Artikel, Kategorie und eine leere Ist-Spalte — keine Soll-Spalte, kein Wert', async () => {
+    vi.mocked(ladeZaehlvorlage).mockResolvedValue([
+      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
+    ])
+    render(
+      <MemoryRouter>
+        <Zaehlliste client={CLIENT} />
+      </MemoryRouter>,
+    )
+    const tabelle = await waitFor(() => screen.getByRole('table'))
+    expect(within(tabelle).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Artikel', 'Kategorie', 'Ist-Menge'])
+    expect(tabelle.textContent).not.toContain('48')
+    expect(tabelle.className).not.toContain('kartenliste')
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(document.title).toMatch(/^Zählliste \d{4}-\d{2}-\d{2}$/)
+    expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
+  })
+
+  it('hat einen Leersatz ohne aktive Artikel', async () => {
+    vi.mocked(ladeZaehlvorlage).mockResolvedValue([])
+    render(
+      <MemoryRouter>
+        <Zaehlliste client={CLIENT} />
+      </MemoryRouter>,
+    )
+    await waitFor(() => screen.getByText('Keine aktiven Artikel'))
+  })
+})
+
+describe('DruckInventur', () => {
+  const BERICHT: InventurBericht = {
+    id: 'i1', gezaehltAm: '2026-09-15T16:00:00+00:00', person: 'anna.tresen', bemerkung: null,
+    anzahlGezaehlt: 1, anzahlNichtGezaehlt: 1, anzahlAbweichungen: 0,
+    bewerteteDifferenzCent: 0, bewertungUnvollstaendig: false,
+    positionen: [
+      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', gezaehlt: true,
+        sollMenge: 48, istMenge: 48, differenz: 0, einkaufspreisCent: 80, differenzCent: 0 },
+      { artikelId: 'a2', bezeichnung: 'Wasser', groesse: null, kategorieName: 'Alkoholfrei', gezaehlt: false,
+        sollMenge: null, istMenge: null, differenz: null, einkaufspreisCent: null, differenzCent: null },
+    ],
+  }
+
+  it('rendert Kopf, Kennzahlen und die Tabelle im Druckmodus', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    render(
+      <MemoryRouter initialEntries={['/druck/inventur/i1']}>
+        <Routes>
+          <Route path="/druck/inventur/:id" element={<DruckInventur client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Inventurbericht' }))
+    expect(screen.getByText('Gezählt am 15.09.2026, 18:00 von anna.tresen')).toBeDefined()
+    expect(screen.getByText('1 von 2 Artikeln gezählt · keine Abweichung · 1 nicht gezählt')).toBeDefined()
+    expect(screen.getByRole('table').className).not.toContain('kartenliste')
+    expect(within(screen.getByRole('row', { name: 'Wasser' })).getByText('nicht gezählt')).toBeDefined()
+    expect(document.title).toBe('Inventurbericht 2026-09-15')
+    expect(screen.getByRole('link', { name: 'Zurück zum Bericht' }).getAttribute('href')).toBe('/verwaltung/inventur/i1')
+  })
+
+  it('sagt „gibt es nicht“ fuer eine unbekannte Kennung', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(null)
+    render(
+      <MemoryRouter initialEntries={['/druck/inventur/x']}>
+        <Routes>
+          <Route path="/druck/inventur/:id" element={<DruckInventur client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => screen.getByText('Diese Inventur gibt es nicht'))
+  })
+})
+
+describe('DruckMonatsabschluss', () => {
+  const ABSCHLUSS: Monatsabschluss = {
+    id: 'm1', monat: '2026-08', version: 2, nutzerId: 'n1', begruendung: 'Nachtrag', erstelltAm: '2026-09-01T08:00:00+02:00',
+    berichtDaten: {
+      schemaVersion: 1, monat: '2026-08', zeitraumVon: '2026-07-31T22:00:00+00:00', zeitraumBis: '2026-08-31T22:00:00+00:00',
+      umsatzGesamtCent: 3600, rohertragGesamtCent: null, rohertragGesamtUnvollstaendig: true,
+      umsatzArtikel: [
+        { artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', preislisteId: 'p1',
+          preislisteBezeichnung: 'Standard', preislisteIstStandard: true, menge: 10, umsatzCent: 3000,
+          rohertragCent: 1000, rohertragUnvollstaendig: false },
+        { artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', preislisteId: 'p2',
+          preislisteBezeichnung: 'Dorffest', preislisteIstStandard: false, menge: 2, umsatzCent: 600,
+          rohertragCent: null, rohertragUnvollstaendig: true },
+      ],
+      ranglisteArtikel: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', menge: 12,
+                           umsatzCent: 3600, rohertragCent: null, rohertragUnvollstaendig: true }],
+      wareneingaenge: [], kassenabschluesse: [], uebergabeSummeCent: 0, bestandsveraenderung: [],
+      hinweise: ['Ein Wareneingang wurde in einem anderen Monat erfasst.'],
+    },
+  }
+
+  it('rendert ausschliesslich aus bericht_daten — samt Umsatz je Preisliste (R57) und Hinweisen', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(ABSCHLUSS)
+    render(
+      <MemoryRouter initialEntries={['/druck/monatsabschluss/m1']}>
+        <Routes>
+          <Route path="/druck/monatsabschluss/:id" element={<DruckMonatsabschluss client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Monatsabschluss August 2026, Fassung 2' }))
+    expect(screen.getByText('Zeitraum: 01.08.2026, 00:00 bis 01.09.2026, 00:00')).toBeDefined()
+    expect(screen.getByText('Begründung der Neuerzeugung: Nachtrag')).toBeDefined()
+
+    const jePreisliste = screen.getByRole('table', { name: 'Umsatz je Artikel und Preisliste' })
+    expect(within(jePreisliste).getAllByRole('row')).toHaveLength(3)
+    expect(within(jePreisliste).getByRole('row', { name: /Dorffest/ }).textContent).toContain('unbekannt')
+
+    expect(screen.getByRole('table', { name: 'Rangliste je Artikel' })).toBeDefined()
+    expect(screen.getByText('Ein Wareneingang wurde in einem anderen Monat erfasst.')).toBeDefined()
+    expect(screen.getByText('Keine Wareneingänge in diesem Monat')).toBeDefined()
+    expect(document.title).toBe('Monatsabschluss 2026-08 Fassung 2')
+    expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Zurück zum Monatsabschluss' }).getAttribute('href')).toBe('/verwaltung/monatsabschluss/m1')
+    expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
+  })
+})

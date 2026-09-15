@@ -1,0 +1,46 @@
+import { useEffect } from 'react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import { Knopf } from '../components/Knopf'
+
+/**
+ * Die Huelle jeder Druckseite (F-67, R7). Sie liegt als eigene Route NEBEN
+ * der Shell und rendert deshalb keine Navigation — nichts, was per
+ * print:hidden zu verstecken waere. Was nur am Bildschirm gehoert (Knopf,
+ * Rueckweg), steht in .nur-bildschirm; print.css blendet es aus.
+ *
+ * DER DOKUMENTTITEL ist der Dateiname bei „Als PDF speichern": Ohne ihn
+ * hiesse jede gespeicherte Datei „Scheunenkasse". Beim Verlassen faellt er
+ * zurueck.
+ */
+const APP_TITEL = 'Scheunenkasse'
+
+export function Druckseite({
+  titel, zurueck, children,
+}: {
+  titel: string
+  zurueck: { zu: string; text: string }
+  children: ReactNode
+}) {
+  useEffect(() => {
+    document.title = titel
+    return () => {
+      document.title = APP_TITEL
+    }
+  }, [titel])
+
+  return (
+    <div className="druckseite mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+      <div className="nur-bildschirm flex flex-wrap items-center gap-3">
+        <Knopf betonung="haupt" onClick={() => window.print()}>
+          Drucken
+        </Knopf>
+        <Link to={zurueck.zu} className="flex min-h-touch items-center px-2 underline">
+          {zurueck.text}
+        </Link>
+        <span className="text-sm text-text-schwach">Für eine PDF-Datei im Druckdialog „Als PDF speichern“ wählen.</span>
+      </div>
+      {children}
+    </div>
+  )
+}
