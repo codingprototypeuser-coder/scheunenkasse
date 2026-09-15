@@ -1,0 +1,71 @@
+import { Betrag } from '../components/Betrag'
+import { artikelName } from './zaehlwerk'
+import type { InventurBerichtZeile } from './typen'
+
+/**
+ * Die Tabelle des Inventurberichts (F-65), fuer Bildschirm UND Druck.
+ *
+ * `druck` schaltet die Kartenliste ab: src/index.css klappt `.kartenliste`
+ * unter 48rem in Karten um, und ein A4-Blatt ist im Druck schmaler als das.
+ * print.css wiederholt den <thead> je Seite — dafuer muss er ein echter
+ * Tabellenkopf bleiben.
+ *
+ * Eine nicht gezaehlte Zeile sagt „nicht gezaehlt" und zeigt keine 0: Der
+ * Unterschied zwischen „gezaehlt, stimmt" und „nicht gezaehlt" ist der Zweck
+ * einer Inventur (F-33, F-65). Ein unbekannter Preis ist „unbekannt", nie 0
+ * (R6).
+ *
+ * Eine Abweichung traegt `.farbe-drucken`: Die Flaeche TRAEGT Information,
+ * der Browser muss sie drucken (print.css).
+ */
+
+const KOPF = ['Artikel', 'Kategorie', 'Soll', 'Ist', 'Differenz', 'Einkaufspreis', 'Differenz bewertet']
+
+export function Berichtstabelle({ positionen, druck = false }: { positionen: InventurBerichtZeile[]; druck?: boolean }) {
+  return (
+    <table role="table" className={`${druck ? '' : 'kartenliste '}w-full border-collapse text-left`}>
+      <thead>
+        <tr role="row" className="border-b border-rand">
+          {KOPF.map((k) => (
+            <th key={k} scope="col" role="columnheader" className="py-2">
+              {k}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {positionen.map((p) => {
+          const abweichung = p.gezaehlt && p.differenz !== null && p.differenz !== 0
+          return (
+            <tr
+              key={p.artikelId}
+              role="row"
+              aria-label={artikelName(p)}
+              className={`border-b border-rand ${abweichung ? 'farbe-drucken bg-flaeche-2' : ''}`}
+            >
+              <td role="cell" data-label="Artikel" className="py-2">{artikelName(p)}</td>
+              <td role="cell" data-label="Kategorie" className="py-2">{p.kategorieName}</td>
+              {p.gezaehlt ? (
+                <>
+                  <td role="cell" data-label="Soll" className="py-2 font-zahl tabular-nums">{p.sollMenge}</td>
+                  <td role="cell" data-label="Ist" className="py-2 font-zahl tabular-nums">{p.istMenge}</td>
+                  <td role="cell" data-label="Differenz" className="py-2 font-zahl tabular-nums">{p.differenz}</td>
+                  <td role="cell" data-label="Einkaufspreis" className="py-2">
+                    <Betrag cent={p.einkaufspreisCent} unbekannt="unbekannt" />
+                  </td>
+                  <td role="cell" data-label="Differenz bewertet" className="py-2">
+                    <Betrag cent={p.differenzCent} unbekannt="unbekannt" />
+                  </td>
+                </>
+              ) : (
+                <td role="cell" data-label="Soll" colSpan={5} className="py-2 text-text-schwach">
+                  nicht gezählt
+                </td>
+              )}
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}

@@ -1,0 +1,101 @@
+import { Knopf } from '../components/Knopf'
+import { leseGanzzahl } from '../lib/ganzzahl'
+import { artikelName, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
+import type { InventurArtikel } from './typen'
+
+/**
+ * Die Erfassungsmaske der Inventur (F-33, R1/R4). Sie ist GESTEUERT: Die
+ * Seite haelt Eingaben, Sperre und die Menge der neu zu zaehlenden Zeilen;
+ * dieser Baustein rendert und meldet.
+ *
+ * SIE STARTET LEER (R1). Nichts sieht nach gezaehlt aus; „Stimmt" traegt den
+ * Soll ein, ohne die Zahl vorzugeben. Das ist die Aufloesung der Warnung in
+ * src/pages/verwaltung/Zaehlung.tsx — diese Maske erbt die Vorbefuellung
+ * NICHT.
+ *
+ * DER SOLL STEHT SICHTBAR DANEBEN (R4): Am Schreibtisch wird abgetippt, was
+ * auf dem blinden Zaehlzettel steht; das Soll beeinflusst hier nur noch das
+ * Abtippen, nicht die Zaehlung.
+ *
+ * SIE IST KEINE GRENZE. Leere Liste, doppelter Artikel, veraenderter
+ * Bestand prueft inventur_buchen selbst. Was hier gesperrt wird (unlesbare
+ * Eingabe), ist Bequemlichkeit — und haengt per aria-describedby am
+ * Sperrgrund der Seite, damit niemand am Screenreader in einer Sackgasse
+ * steht (Ruling R33 in Zaehlung.tsx).
+ *
+ * Ein <input type="text" inputMode="numeric"> und nicht Ganzzahlfeld — aus
+ * demselben Grund wie in Zaehlung.tsx (Ruling R99): kein <form>, ein
+ * Sperrgrund am Knopf statt ein Satz je Feld.
+ */
+
+export const NEU_ZU_ZAEHLEN_SATZ = 'Der Bestand hat sich seit dem Zählen geändert. Bitte erneut zählen.'
+
+function unlesbar(text: string | undefined): boolean {
+  if (text === undefined || text.trim() === '') return false
+  const wert = leseGanzzahl(text)
+  return wert === null || wert < 0
+}
+
+export function Zaehlvorlage({
+  zeilen, eingaben, onEingabe, onStimmt, gesperrt, neuZuZaehlen, sperrgrundId,
+}: {
+  zeilen: InventurArtikel[]
+  eingaben: Record<string, string>
+  onEingabe: (artikelId: string, text: string) => void
+  onStimmt: (artikelId: string) => void
+  gesperrt: boolean
+  neuZuZaehlen: ReadonlySet<string>
+  sperrgrundId: string
+}) {
+  const werk = zaehlwerk(zeilen, eingaben)
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* role="status", nicht "alert": Das Zaehlwerk aendert sich bei jedem
+          Tastendruck; laut angesagt waere es Laerm (Rulings R37/R40). */}
+      <p role="status" className="text-text-schwach">
+        {zaehlwerkSatz(werk)}
+      </p>
+
+      <ul aria-label="Zählung" className="flex flex-col gap-2">
+        {zeilen.map((z) => {
+          const name = artikelName(z)
+          const text = eingaben[z.artikelId] ?? ''
+          const istUnlesbar = unlesbar(text)
+          const geaendert = neuZuZaehlen.has(z.artikelId)
+          return (
+            <li key={z.artikelId} aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="flex-1">
+                  {name}
+                  <span className="ml-2 text-sm text-text-schwach">{z.kategorieName}</span>
+                </span>
+                <span className="text-text-schwach">Soll {z.sollMenge}</span>
+                <label className="flex items-center gap-2">
+                  <span className="sr-only">Ist-Menge {name}</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={text}
+                    disabled={gesperrt}
+                    aria-invalid={istUnlesbar}
+                    aria-describedby={istUnlesbar ? sperrgrundId : undefined}
+                    onChange={(e) => onEingabe(z.artikelId, e.target.value)}
+                    className={`w-24 rounded-kachel border px-3 py-2 font-zahl tabular-nums ${
+                      istUnlesbar ? 'border-gefahr' : 'border-rand'
+                    }`}
+                  />
+                </label>
+                <Knopf type="button" disabled={gesperrt} onClick={() => onStimmt(z.artikelId)}>
+                  Stimmt
+                </Knopf>
+              </div>
+              {geaendert && <p className="text-sm text-warnung">{NEU_ZU_ZAEHLEN_SATZ}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}

@@ -1,0 +1,74 @@
+import { useState } from 'react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { NEU_ZU_ZAEHLEN_SATZ, Zaehlvorlage } from './Zaehlvorlage'
+import type { InventurArtikel } from './typen'
+
+const ZEILEN: InventurArtikel[] = [
+  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
+  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30 },
+]
+
+/** Die Seite haelt den Zustand; hier steht ihr kleinster Ersatz. */
+function Harness({ neuZuZaehlen = new Set<string>(), gesperrt = false }: { neuZuZaehlen?: Set<string>; gesperrt?: boolean }) {
+  const [eingaben, setEingaben] = useState<Record<string, string>>({})
+  return (
+    <Zaehlvorlage
+      zeilen={ZEILEN}
+      eingaben={eingaben}
+      onEingabe={(id, text) => setEingaben((e) => ({ ...e, [id]: text }))}
+      onStimmt={(id) => setEingaben((e) => ({ ...e, [id]: String(ZEILEN.find((z) => z.artikelId === id)?.sollMenge) }))}
+      gesperrt={gesperrt}
+      neuZuZaehlen={neuZuZaehlen}
+      sperrgrundId="sperrgrund"
+    />
+  )
+}
+
+describe('Zaehlvorlage', () => {
+  it('startet LEER — kein Feld sieht nach gezaehlt aus (R1)', () => {
+    render(<Harness />)
+    const felder = screen.getAllByRole('textbox')
+    expect(felder).toHaveLength(2)
+    expect(felder.map((f) => (f as HTMLInputElement).value)).toEqual(['', ''])
+    expect(screen.getByRole('status').textContent).toBe('0 von 2 gezählt · keine Abweichung')
+  })
+
+  it('zeigt den Soll je Zeile und traegt ihn mit „Stimmt" ein (R1/R4)', () => {
+    render(<Harness />)
+    const zeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
+    expect(within(zeile).getByText('Soll 48')).toBeDefined()
+
+    fireEvent.click(within(zeile).getByRole('button', { name: 'Stimmt' }))
+
+    expect((within(zeile).getByRole('textbox') as HTMLInputElement).value).toBe('48')
+    expect(screen.getByRole('status').textContent).toBe('1 von 2 gezählt · keine Abweichung')
+  })
+
+  it('zaehlt eine getippte Abweichung und markiert eine unlesbare Eingabe', () => {
+    render(<Harness />)
+    const [pils, radler] = screen.getAllByRole('textbox')
+
+    fireEvent.change(pils!, { target: { value: '46' } })
+    expect(screen.getByRole('status').textContent).toBe('1 von 2 gezählt · 1 Abweichung')
+    expect(pils!.getAttribute('aria-invalid')).toBe('false')
+
+    fireEvent.change(radler!, { target: { value: '2.5' } })
+    expect(radler!.getAttribute('aria-invalid')).toBe('true')
+    expect(radler!.getAttribute('aria-describedby')).toBe('sperrgrund')
+  })
+
+  it('markiert eine Zeile, deren Bestand sich geaendert hat, mit dem Satz (R2)', () => {
+    render(<Harness neuZuZaehlen={new Set(['a2'])} />)
+    const radler = screen.getByRole('listitem', { name: 'Radler 0,5 l' })
+    expect(within(radler).getByText(NEU_ZU_ZAEHLEN_SATZ)).toBeDefined()
+    const pils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
+    expect(within(pils).queryByText(NEU_ZU_ZAEHLEN_SATZ)).toBeNull()
+  })
+
+  it('sperrt Felder und Knoepfe waehrend des Buchens', () => {
+    render(<Harness gesperrt />)
+    expect(screen.getAllByRole('textbox').every((f) => (f as HTMLInputElement).disabled)).toBe(true)
+    expect(screen.getAllByRole('button', { name: 'Stimmt' }).every((k) => (k as HTMLButtonElement).disabled)).toBe(true)
+  })
+})

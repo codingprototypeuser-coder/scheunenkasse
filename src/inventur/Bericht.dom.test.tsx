@@ -1,0 +1,67 @@
+import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { Berichtstabelle } from './Berichtstabelle'
+import { Differenzanzeige } from './Differenzanzeige'
+import type { InventurBericht } from './typen'
+
+const BERICHT: InventurBericht = {
+  id: 'i1', gezaehltAm: '2026-09-15T16:00:00+00:00', person: 'anna.tresen', bemerkung: null,
+  anzahlGezaehlt: 2, anzahlNichtGezaehlt: 1, anzahlAbweichungen: 1,
+  bewerteteDifferenzCent: -225, bewertungUnvollstaendig: true,
+  positionen: [
+    { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', gezaehlt: true,
+      sollMenge: 48, istMenge: 48, differenz: 0, einkaufspreisCent: 80, differenzCent: 0 },
+    { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', gezaehlt: true,
+      sollMenge: 30, istMenge: 27, differenz: -3, einkaufspreisCent: null, differenzCent: null },
+    { artikelId: 'a3', bezeichnung: 'Wasser', groesse: null, kategorieName: 'Alkoholfrei', gezaehlt: false,
+      sollMenge: null, istMenge: null, differenz: null, einkaufspreisCent: null, differenzCent: null },
+  ],
+}
+
+describe('Berichtstabelle', () => {
+  it('zeigt eine nicht gezaehlte Zeile als „nicht gezählt" — nicht als 0 und nicht als Luecke (F-65)', () => {
+    render(<Berichtstabelle positionen={BERICHT.positionen} />)
+    const wasser = screen.getByRole('row', { name: /Wasser/ })
+    expect(within(wasser).getByText('nicht gezählt')).toBeDefined()
+    expect(within(wasser).queryByText('0')).toBeNull()
+  })
+
+  it('zeigt Soll, Ist und Differenz einer gezaehlten Zeile und „unbekannt" fuer einen fehlenden Preis (R6)', () => {
+    render(<Berichtstabelle positionen={BERICHT.positionen} />)
+    const radler = screen.getByRole('row', { name: /Radler/ })
+    const zellen = within(radler).getAllByRole('cell').map((c) => c.textContent)
+    expect(zellen).toEqual(['Radler 0,5 l', 'Bier', '30', '27', '-3', 'unbekannt', 'unbekannt'])
+  })
+
+  it('markiert eine Abweichung fuer den Druck mit .farbe-drucken', () => {
+    render(<Berichtstabelle positionen={BERICHT.positionen} druck />)
+    expect(screen.getByRole('row', { name: /Radler/ }).className).toContain('farbe-drucken')
+    expect(screen.getByRole('row', { name: /Pils/ }).className).not.toContain('farbe-drucken')
+  })
+
+  it('nutzt auf dem Bildschirm die Kartenliste, im Druck nicht', () => {
+    const { unmount } = render(<Berichtstabelle positionen={BERICHT.positionen} />)
+    expect(screen.getByRole('table').className).toContain('kartenliste')
+    unmount()
+    render(<Berichtstabelle positionen={BERICHT.positionen} druck />)
+    expect(screen.getByRole('table').className).not.toContain('kartenliste')
+  })
+})
+
+describe('Differenzanzeige', () => {
+  it('nennt Zaehlstand, Abweichungen, bewertete Differenz und den Satz zur unvollstaendigen Bewertung (R6)', () => {
+    render(<Differenzanzeige bericht={BERICHT} />)
+    expect(screen.getByText('2 von 3 Artikeln gezählt · 1 Abweichung · 1 nicht gezählt')).toBeDefined()
+    // formatCent rendert ueber Intl: Bindestrich-Minus und ein GESCHUETZTES
+    // Leerzeichen vor dem Euro — deshalb \s und kein Literal (money.ts).
+    expect(screen.getByText(/Bewertete Differenz:/).textContent).toMatch(/-2,25\s€/)
+    expect(
+      screen.getByText('Die Bewertung ist unvollständig: Mindestens ein abweichender Artikel hat keinen Einkaufspreis.'),
+    ).toBeDefined()
+  })
+
+  it('schweigt ueber die Vollstaendigkeit, wenn alle Preise bekannt sind', () => {
+    render(<Differenzanzeige bericht={{ ...BERICHT, bewertungUnvollstaendig: false }} />)
+    expect(screen.queryByText(/unvollständig/)).toBeNull()
+  })
+})
