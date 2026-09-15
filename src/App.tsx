@@ -22,6 +22,7 @@ import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
 import { Monatsabschluss } from './pages/verwaltung/Monatsabschluss'
 import { MonatsabschlussDetail } from './pages/verwaltung/MonatsabschlussDetail'
+import { Nutzer } from './pages/verwaltung/Nutzer'
 import { PreislisteDetail } from './pages/verwaltung/PreislisteDetail'
 import { Preislisten } from './pages/verwaltung/Preislisten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
@@ -132,6 +133,14 @@ export default function App() {
                     element={<MonatsabschlussDetail client={supabase} />}
                   />
                   <Route path="/verwaltung/bons" element={<Bons client={supabase} />} />
+
+                  {/* Etappe 13: die Nutzerverwaltung nur fuer Admins (F-03,
+                      Abschnitt 3). Verschachtelt IM Verwalter-Block, damit ein
+                      Verwalter, der die Adresse von Hand eingibt, "Nur fuer
+                      Admins" liest — die Grenze ziehen die Guards der RPCs. */}
+                  <Route element={<RequireRolle mindestens="admin" />}>
+                    <Route path="/verwaltung/nutzer" element={<Nutzer client={supabase} />} />
+                  </Route>
                 </Route>
 
                 <Route path="*" element={<NichtGefunden />} />

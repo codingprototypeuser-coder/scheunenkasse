@@ -1,0 +1,92 @@
+import { Knopf } from '../components/Knopf'
+import { formatiereZeitpunkt } from '../lib/datetime'
+import { ROLLEN, ROLLEN_TITEL } from './typen'
+import type { NutzerZeile as Zeile, Rolle } from './typen'
+
+/**
+ * Eine Zeile der Nutzerliste (F-03, Etappe 13).
+ *
+ * Drei Handlungen: Rolle (select, speichert sofort), Status (Knopf mit
+ * WECHSELNDEM Namen und ohne aria-pressed — Regel Umschaltknoepfe, Praezedenz
+ * Bestand.tsx), Kontaktdaten (oeffnet den Dialog der Seite).
+ *
+ * Die eigene Zeile und Zeilen ohne Anmeldekonto tragen KEINE Handlungen.
+ * Das ist Bequemlichkeit; die Grenze ziehen SK107 und SK109 in der
+ * Datenbank (R2, R6).
+ *
+ * Jede Handlung nennt den Namen im zugaenglichen Namen, weil sonst jede
+ * Zeile denselben Knopf "Deaktivieren" haette.
+ */
+export function NutzerZeile({
+  zeile,
+  gesperrt,
+  onRolle,
+  onDeaktivieren,
+  onAktivieren,
+  onBearbeiten,
+}: {
+  zeile: Zeile
+  /** Laeuft gerade ein Aufruf fuer diese Zeile? Dann sind ihre Handlungen gesperrt. */
+  gesperrt: boolean
+  onRolle: (rolle: Rolle) => void
+  onDeaktivieren: () => void
+  onAktivieren: () => void
+  onBearbeiten: () => void
+}) {
+  const ohneHandlung = zeile.istIch || !zeile.kontoVorhanden
+  const gedaempft = !zeile.kontoVorhanden ? 'text-text-schwach' : ''
+
+  return (
+    <tr role="row" aria-label={zeile.anzeigename} className={`border-b border-rand ${gedaempft}`}>
+      <td role="cell" data-label="Anzeigename" className="py-2">{zeile.anzeigename}</td>
+      {/* Ein Gedankenstrich statt einer leeren Zelle: leer laesst offen, ob
+          nichts hinterlegt ist oder etwas fehlt. */}
+      <td role="cell" data-label="Anmeldename" className="py-2">
+        {zeile.kontoVorhanden ? (zeile.anmeldename ?? '—') : 'kein Anmeldekonto'}
+      </td>
+      <td role="cell" data-label="E-Mail" className="py-2">{zeile.email ?? '—'}</td>
+      <td role="cell" data-label="Rolle" className="py-2">
+        {ohneHandlung ? (
+          ROLLEN_TITEL[zeile.rolle]
+        ) : (
+          <select
+            aria-label={`Rolle von ${zeile.anzeigename}`}
+            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-2"
+            value={zeile.rolle}
+            disabled={gesperrt}
+            onChange={(e) => onRolle(e.target.value as Rolle)}
+          >
+            {ROLLEN.map((rolle) => (
+              <option key={rolle} value={rolle}>
+                {ROLLEN_TITEL[rolle]}
+              </option>
+            ))}
+          </select>
+        )}
+      </td>
+      <td role="cell" data-label="Status" className="py-2">{zeile.aktiv ? 'Aktiv' : 'Deaktiviert'}</td>
+      <td role="cell" data-label="Letzte Anmeldung" className="py-2">
+        {zeile.letzteAnmeldung === null ? 'nie' : formatiereZeitpunkt(zeile.letzteAnmeldung)}
+      </td>
+      <td role="cell" data-label="Aktionen" className="py-2">
+        {zeile.istIch && <span className="text-text-schwach">Das eigene Konto ändert ein anderer Admin.</span>}
+        {!ohneHandlung && (
+          <div className="flex flex-wrap gap-2">
+            {zeile.aktiv ? (
+              <Knopf aria-label={`${zeile.anzeigename} deaktivieren`} disabled={gesperrt} onClick={onDeaktivieren}>
+                Deaktivieren
+              </Knopf>
+            ) : (
+              <Knopf aria-label={`${zeile.anzeigename} aktivieren`} disabled={gesperrt} onClick={onAktivieren}>
+                Aktivieren
+              </Knopf>
+            )}
+            <Knopf aria-label={`${zeile.anzeigename} bearbeiten`} disabled={gesperrt} onClick={onBearbeiten}>
+              Bearbeiten
+            </Knopf>
+          </div>
+        )}
+      </td>
+    </tr>
+  )
+}
