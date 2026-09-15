@@ -64,7 +64,8 @@ export async function setzeKontakt(
   anzeigename: string,
   email: string | null,
 ): Promise<NutzerZeile> {
-  // PostgREST reports p_email: string; runtime accepts null.
+  // Die erzeugten Typen melden p_email als string; zur Laufzeit nimmt die
+  // Funktion null. Einmaliger Cast, hier begruendet.
   const { data, error, status } = await client.rpc(
     'nutzer_kontakt_setzen',
     {

@@ -68,29 +68,31 @@ const VERWALTUNGSPUNKTE: { zu: string; text: string; ab?: Rolle }[] = [
   { zu: '/verwaltung/kategorien', text: 'Kategorien' },
   { zu: '/verwaltung/lieferanten', text: 'Lieferanten' },
   // Neben „Lieferanten” und nicht am Ende: Wer Ware bucht, kommt vom
-  // Lieferanten her. Die Leiste traegt (Stand Etappe 12) elf Verwaltungspunkte fuer Admins,
-  // gesamt 3 + 11 = 14, und schiebt am Handy weiter seitlich — bekannt und
+  // Lieferanten her. Die Leiste traegt (Stand Etappe 12) zehn Verwaltungspunkte,
+  // gesamt 3 + 10 = 13, und schiebt am Handy weiter seitlich — bekannt und
   // hingenommen (siehe die Begruendung am <nav>).
   { zu: '/verwaltung/einkauf', text: 'Einkauf' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
-  // Dreizehnter Punkt (Etappe 12): neben „Zaehlung”, weil Inventur und
+  // Dreizehnter Punkt (Etappe 12): neben „Zaehlung", weil Inventur und
   // Bestandskorrektur dieselbe Handlung im Lager sind — derselbe Kompromiss
-  // an der Leiste wie bei jedem Punkt seit „Einkauf”.
+  // an der Leiste wie bei jedem Punkt seit „Einkauf".
   { zu: '/verwaltung/inventur', text: 'Inventur' },
-  // Zehnter Punkt (Etappe 10): der Sprung von acht auf neun mit “Einkauf”
+  // Zehnter Punkt (Etappe 10): der Sprung von acht auf neun mit "Einkauf"
   // war bereits bewusst hingenommen (Kommentar oben) — derselbe Kompromiss
   // gilt hier ohne neue Abwaegung.
   { zu: '/verwaltung/preislisten', text: 'Preislisten' },
   // Elfter und zwoelfter Punkt (Etappe 11): der Sprung von zehn auf zwoelf
   // Punkte wird ohne neue Abwaegung hingenommen — derselbe Kompromiss wie
-  // bei “Einkauf” (acht -> neun) und “Preislisten” (neun -> zehn) oben.
+  // bei "Einkauf" (acht -> neun) und "Preislisten" (neun -> zehn) oben.
   { zu: '/verwaltung/auswertungen', text: 'Auswertungen' },
   { zu: '/verwaltung/monatsabschluss', text: 'Monatsabschluss' },
   { zu: '/verwaltung/bons', text: 'Bons' },
   // Elfter Punkt (Etappe 13): die Nutzerverwaltung, nur fuer Admins (F-03,
   // Abschnitt 3). Am Ende der Leiste — derselbe hingenommene Kompromiss an
-  // der Breite wie bei jedem Punkt seit “Einkauf”. `ab` je Eintrag statt
-  // einer zweiten Liste, damit die Reihenfolge an einer Stelle steht.
+  // der Breite wie bei jedem Punkt seit "Einkauf". `ab` je Eintrag statt
+  // einer zweiten Liste, damit die Reihenfolge an einer Stelle steht. Die
+  // Leiste traegt (Stand Etappe 13) elf Verwaltungspunkte fuer Admins,
+  // gesamt 3 + 11 = 14.
   { zu: '/verwaltung/nutzer', text: 'Nutzer', ab: 'admin' },
 ]
 

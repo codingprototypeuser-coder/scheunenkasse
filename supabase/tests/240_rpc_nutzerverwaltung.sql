@@ -76,8 +76,9 @@ insert into tap (zeile) select ok(
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where (n.nspname, p.proname) in (('public','nutzer_liste'), ('public','nutzer_rolle_setzen'),
           ('public','nutzer_aktiv_setzen'), ('public','nutzer_kontakt_setzen'),
-          ('private','nutzer_ziel_sperren'), ('private','nutzer_zeile'))),
-  'alle sechs Funktionen sind security definer mit search_path = ''''');
+          ('private','nutzer_ziel_sperren'), ('private','nutzer_zeile'),
+          ('private','aktive_admins_mit_konto_sperren'))),
+  'alle sieben Funktionen sind security definer mit search_path = ''''');
 
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated', 'public.nutzer_liste()', 'EXECUTE')
@@ -96,6 +97,14 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select ok(
   not has_function_privilege('authenticated', 'private.nutzer_ziel_sperren(uuid)', 'EXECUTE'),
   'der Helfer ist fuer authenticated nicht aufrufbar');
+
+insert into tap (zeile) select ok(
+  not has_function_privilege('authenticated', 'private.nutzer_zeile(public.nutzer_profil,uuid)', 'EXECUTE'),
+  'der Zeilen-Helfer ist fuer authenticated nicht aufrufbar');
+
+insert into tap (zeile) select ok(
+  not has_function_privilege('authenticated', 'private.aktive_admins_mit_konto_sperren()', 'EXECUTE'),
+  'der Zaehl-Helfer ist fuer authenticated nicht aufrufbar');
 
 -- Ein Aufruf als der gerade gesetzte Nutzer; Fehlercode oder Antwort landen
 -- in befund/ergebnis. p_aufruf ist ein vollstaendiger Funktionsaufruf als Text.

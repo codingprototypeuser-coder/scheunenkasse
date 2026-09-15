@@ -234,8 +234,10 @@ Der SK001-Satz ist der aus `kassenabschluss_korrigieren`, unverändert.
 ### Die Zeilenform, die alle vier Funktionen liefern
 
 Ein `jsonb`-Objekt je Profil, gebaut von einem zweiten Helfer
-`private.nutzer_zeile(p public.nutzer_profil) returns jsonb`, damit Liste und
-Schreibantworten nicht driften:
+`private.nutzer_zeile(p public.nutzer_profil, p_ich uuid) returns jsonb`,
+damit Liste und Schreibantworten nicht driften. `p_ich` ist die
+Profilkennung des Aufrufers, einmal ermittelt statt je Zeile
+(Plan-Entscheidung 4):
 
 | Feld | Quelle |
 | --- | --- |
@@ -430,8 +432,11 @@ Beides ist Bequemlichkeit; SK107 und SK109 bleiben die Grenze.
 art="fehler"` über der Liste. Nach einem Fehler wird die Liste **neu
 geladen**, weil ein SK108 oder SK106 bedeutet, dass ein anderer Admin gerade
 etwas geändert hat. Nach Erfolg ersetzt die zurückgegebene Zeile die alte,
-ohne Neuladen. Während eines Aufrufs sind die Handlungen der betroffenen
-Zeile gesperrt (`disabled`), nicht die ganze Seite.
+ohne Neuladen. Während eines Aufrufs sind die Handlungen **aller** Zeilen
+sichtbar gesperrt (`disabled`), bis die Antwort da ist; die Seite selbst
+(Laden, Hinweise) bleibt bedienbar. Präzisiert nach dem Schlussreview am
+15.09.2026: Ein Guard, der still verschluckt, während der Knopf frei
+aussieht, wäre stilles Scheitern.
 
 ## Tests
 

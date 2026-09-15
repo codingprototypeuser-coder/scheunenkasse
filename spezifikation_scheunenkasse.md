@@ -346,7 +346,7 @@ Jede Ausnahme der Datenbank trägt einen deutschen, am Tresen verständlichen Sa
 | SK112 | Die E-Mail-Adresse ist nicht gültig |
 | SK113 | Der Vorgang ist unvollständig (`p_aktiv` fehlt) |
 
-Freie Nummern innerhalb einer Zehnergruppe sind für dieselbe Sachgruppe reserviert: SK00x Guards, SK01x Bon, SK02x Preise, SK03x Zeit, SK04x Einkauf, SK05x Kassenabschluss, SK06x Inventur, SK07x Stammdaten und Zählung, SK09x Unveränderlichkeit, SK10x Auswertungen und Berichte.
+Freie Nummern innerhalb einer Zehnergruppe sind für dieselbe Sachgruppe reserviert: SK00x Guards, SK01x Bon, SK02x Preise, SK03x Zeit, SK04x Einkauf, SK05x Kassenabschluss, SK06x Inventur, SK07x Stammdaten und Zählung, SK09x Unveränderlichkeit, SK10x Auswertungen und Berichte. Ab SK106 belegt die Nutzerverwaltung (Etappe 13) SK106 bis SK113; die Reservierung nach Zehnerblöcken ist damit bewusst verlassen — Codes sind eindeutig, nicht gruppiert.
 
 ### 7.3 Der Buchungsvertrag `kassieren`
 
