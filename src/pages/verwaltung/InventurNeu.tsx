@@ -95,13 +95,24 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
   if (zustand.phase === 'laedt') return <Warten text="Zählvorlage wird geladen …" />
   if (zustand.phase === 'fehler') {
     return (
-      <Hinweis
-        art="fehler"
-        titel="Die Zählvorlage konnte nicht geladen werden"
-        aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
-      >
-        <p>{zustand.fehler.message}</p>
-      </Hinweis>
+      <div className="flex flex-col gap-6">
+        {/* Der Buchungsfehler bleibt sichtbar: Nach SK061 ist der Ladefehler
+            des Nachladens nur die zweite Nachricht — die erste ist, dass
+            nicht gebucht wurde. Die Eingaben stehen weiter im State und
+            kommen mit der Vorlage zurueck. */}
+        {fehler !== null && (
+          <Hinweis art="fehler" titel="Die Inventur wurde nicht gebucht">
+            <p>{fehler}</p>
+          </Hinweis>
+        )}
+        <Hinweis
+          art="fehler"
+          titel="Die Zählvorlage konnte nicht geladen werden"
+          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        >
+          <p>{zustand.fehler.message}</p>
+        </Hinweis>
+      </div>
     )
   }
 
@@ -126,6 +137,8 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
     const zaehlungen = zaehlungenAus(zeilen, eingaben)
     if (zaehlungen === null) {
       setSperrgrund(SATZ_FELD)
+      setErfolg(null)
+      setFehler(null)
       return
     }
     setSperrgrund(null)

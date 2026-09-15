@@ -173,4 +173,46 @@ describe('InventurNeu', () => {
     })
     expect(screen.getByText('Diese Inventur war bereits gebucht.')).toBeDefined()
   })
+
+  it('zeigt den SK061-Satz weiter, wenn das Nachladen der Vorlage scheitert', async () => {
+    const satz = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    vi.mocked(bucheInventur).mockRejectedValueOnce(new AppError(satz, { klasse: 'dauerhaft', code: 'SK061' }))
+    vi.mocked(ladeZaehlvorlage)
+      .mockResolvedValueOnce(VORLAGE)
+      .mockRejectedValueOnce(new AppError('Netzwerkfehler. Bitte erneut versuchen.', { klasse: 'netz' }))
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '48' } })
+    fireEvent.change(screen.getAllByRole('textbox')[1]!, { target: { value: '27' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    await waitFor(() => screen.getByText(satz))
+    expect(screen.getByText('Die Inventur wurde nicht gebucht')).toBeDefined()
+    expect(screen.getByText('Die Zählvorlage konnte nicht geladen werden')).toBeDefined()
+    expect(screen.getByText('Netzwerkfehler. Bitte erneut versuchen.')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined()
+  })
+
+  it('raeumt Erfolgskasten und alten Fehler ab, wenn eine unlesbare Eingabe das Buchen sperrt', async () => {
+    vi.mocked(bucheInventur).mockResolvedValueOnce({ bereitsGebucht: false, positionen: 1, bewegungen: 1 })
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '46' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+    expect(screen.getByText('Gebucht')).toBeDefined()
+
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: 'abc' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    expect(screen.getByText('Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füllen.')).toBeDefined()
+    expect(screen.queryByText('Gebucht')).toBeNull()
+  })
 })
