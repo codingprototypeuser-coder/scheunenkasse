@@ -480,6 +480,15 @@ update public.nutzer_profil
 Bewusst keine Migration: Eine Migration liefe in jeder Umgebung und in jedem
 kuenftigen Klon und erzeugte dort still einen Admin, den niemand erwartet.
 
+**Seit Etappe 13 (15.09.2026) ist der SQL-Handgriff nur noch fuer den ERSTEN
+Admin noetig.** Jeden weiteren ernennt ein Admin unter „Nutzer" in der
+Anwendung (F-03). Konten mit Nutzernamen werden im Dashboard mit der
+Kunstadresse `<name>@konto.scheunenkasse.invalid` angelegt (F-01, R4); der
+Name wird klein geschrieben, an die Adresse geht nie Post, das Passwort
+setzt bei Verlust der Admin im Dashboard zurueck. Ein Nutzer meldet sich
+danach mit `name` an — oder, bei einem Konto mit echter Adresse, weiterhin
+mit der Adresse.
+
 **Mindestens zwei Nutzer mit Rolle `admin`, in verschiedenen Haenden.**
 
 #### Stand in prod (09.09.2026)
@@ -533,17 +542,15 @@ Dashboard mit „Auto Confirm User". Die Passwoerter stehen in
 | --- | --- | --- | --- |
 | `anna.tresen@example.org` | benutzer | ja | Normalfall |
 | `bernd.gesperrt@example.org` | benutzer | **nein** | Fixture fuer die Auth-Phase `deaktiviert` |
+| `zzz-test-anmeldename@konto.scheunenkasse.invalid` | benutzer | ja | Handabnahme Etappe 13 (Nutzername); danach loeschbar |
 
 `example.org` ist nach RFC 2606 fuer Beispiele reserviert; an diese Adressen
 geht nie Post hinaus.
 
-**Bernd wird von Hand deaktiviert, und das ist die einzige Stelle, an der das
-steht.** Der Trigger legt jedes Profil mit `aktiv = true` an, `authenticated`
-hat kein `update`-Recht, und die Rollen-RPC kommt erst in E13 — die Fixture
-entsteht also durch nichts von allein. Wer dev neu aufbaut und die beiden
-Konten nach der Tabelle oben wiederherstellt, bekommt einen aktiven Bernd und
-prueft die Auth-Phase `deaktiviert` fortan gegen nichts, ohne dass etwas
-rotleuchtet. Deshalb im SQL-Editor:
+**Bernd ist deaktiviert, und seit Etappe 13 kann ein Admin das in der
+Anwendung tun** (unter „Nutzer", oder per `nutzer_aktiv_setzen`). Der Trigger
+legt jedes Profil mit `aktiv = true` an; wer dev neu aufbaut, deaktiviert
+Bernd danach in der Anwendung oder im SQL-Editor:
 
 ```sql
 update public.nutzer_profil
@@ -551,6 +558,10 @@ update public.nutzer_profil
  where auth_user_id = (select id from auth.users
                         where email = 'bernd.gesperrt@example.org');
 ```
+
+**Die pgTAP-Dateien 240 und 241 setzen voraus, dass Anna `benutzer` und
+Bernd inaktiv ist** und der dev-Admin aktiv; alles andere aendern sie nur
+innerhalb ihrer Transaktion.
 
 Beide Profile sind vom Trigger auf `auth.users` automatisch entstanden, mit
 Rolle `benutzer` und dem lokalen Teil der Adresse als Anzeigename. Das ist

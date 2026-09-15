@@ -63,6 +63,13 @@ ohne Anmeldekonto (R6) kann sich nicht anmelden und darf deshalb nicht als
 Deckung für die Herabstufung des letzten **anmeldbaren** Admins zählen.
 Entschieden am 15.09.2026.
 
+**Präzisiert im Plan (Entscheidung 11):** Seriell ist SK108 unerreichbar,
+weil der Aufrufer selbst mitzählt; der Zweig fängt den Wettlauf zweier
+Admins, die sich gleichzeitig entfernen. Die Zählung liegt in einem
+dritten Helfer `private.aktive_admins_mit_konto_sperren()`; pgTAP sichert
+Zählung, Invariante und Existenz des Zweigs, der Wettlauf selbst wird in
+der Handabnahme (Punkt 6) mit zwei Tabs gemessen.
+
 ### R3 — Der Anzeigename und die E-Mail-Adresse werden nur vom Admin gepflegt
 
 Kein Selbstbedienungsfeld „Mein Name". Der Anzeigename kommt aus dem Dashboard
@@ -101,6 +108,10 @@ in dev, mit einem Wegwerfkonto. Ausweich ist eine Subdomain einer Domain, die
 der Verein besitzt; die Abbildung kennt die Domain an genau einer Stelle
 (`src/auth/anmeldename.ts`), und `nutzer_liste` kennt sie an genau einer
 zweiten (siehe Teil 1), beide mit Verweis aufeinander.
+
+**Gemessen am 15.09.2026 (Task 1):** Dashboard und GoTrue nehmen
+`konto.scheunenkasse.invalid` an (Profil-Trigger gefeuert, Passwort-Login
+HTTP 200); keine Ersatzdomain nötig.
 
 Entschieden am 15.09.2026.
 
@@ -191,6 +202,18 @@ und gibt die Zielzeile **mit `for update` gesperrt** zurück:
 
 `revoke all ... from public, anon, authenticated`. Schema `private`, kein
 REST-Endpunkt; die öffentlichen Funktionen rufen ihn als Eigentümer.
+`nutzer_ziel_sperren` nimmt zuerst eine Transaktionssperre
+(`pg_advisory_xact_lock`), damit zwei Admins, die sich gleichzeitig
+treffen, sich nicht verschränken (40P01), sondern der zweite SK108
+bekommt.
+
+### Der Helfer `private.aktive_admins_mit_konto_sperren() returns integer`
+
+Sperrt `for update` alle Zeilen mit `rolle = 'admin' and aktiv and
+auth_user_id is not null` und zählt sie. Schema `private`, `revoke all ...
+from public, anon, authenticated`; die öffentlichen Funktionen rufen ihn
+als Eigentümer, bevor sie den letzten aktiven Admin herabstufen oder
+deaktivieren wollen (R2, SK108).
 
 ### Der Admin-Guard, wörtlich in jeder der vier öffentlichen Funktionen
 
@@ -426,16 +449,20 @@ JWT-Claims (Muster 233):
   Adresse (voll), `ist_ich` genau einmal wahr, Sortierung (inaktiv und
   kontolos hinten), `email` aus dem Profil
 - Schreibantwort hat dieselbe Form wie die Listenzeile (Schlüsselmenge)
-- **Der letzte Admin**: Der Test setzt innerhalb der Transaktion alle
-  anderen aktiven Admin-Zeilen auf `aktiv = false`; Annas Herabstufung und
-  Deaktivierung durch ein zweites Testkonto (Bernd, in der Transaktion
-  aktiviert und auf `admin` gehoben) müssen SK108 ergeben; Reaktivieren und
-  Wechsel auf `admin` bleiben erlaubt. Ein zusätzlich angelegter
-  `zzz-test`-Admin **ohne Konto** ändert daran nichts — SK108 kommt trotzdem
-  (R2, Kontobedingung). Nach dem `rollback` ist der echte dev-Admin
-  unberührt. **Das ist die eine Stelle, an der ein Test eine echte
-  Zeile anfasst**; sie steht mit Begründung im Kopfkommentar. Die Zählung ist
-  relativ, nie absolut.
+- **Der letzte Admin** — drei Teile: **Zählung** (`private.aktive_admins_mit_konto_sperren()`
+  liefert die erwartete Zahl aktiver Admins mit Konto), **Invariante** (der
+  Test setzt innerhalb der Transaktion alle anderen aktiven Admin-Zeilen auf
+  `aktiv = false`; Annas Herabstufung und Deaktivierung durch ein zweites
+  Testkonto (Bernd, in der Transaktion aktiviert und auf `admin` gehoben)
+  müssen SK108 ergeben; Reaktivieren und Wechsel auf `admin` bleiben erlaubt;
+  ein zusätzlich angelegter `zzz-test`-Admin **ohne Konto** ändert daran
+  nichts — SK108 kommt trotzdem, R2, Kontobedingung) und **Existenz des
+  Zweigs** (der Guard wird tatsächlich durchlaufen). Nach dem `rollback` ist
+  der echte dev-Admin unberührt. **Das ist die eine Stelle, an der ein Test
+  eine echte Zeile anfasst**; sie steht mit Begründung im Kopfkommentar. Die
+  Zählung ist relativ, nie absolut. Der Wettlauf zweier gleichzeitiger Admins
+  wird pgTAP nicht gemessen, sondern in der Handabnahme (Punkt 6) mit zwei
+  Tabs.
 
 **pgTAP, `241_deaktivierung_wirkt_sofort.sql`** — das Abnahmekriterium des
 Plans: Bernd wird in der Transaktion aktiviert und kassiert erfolgreich (ein
@@ -525,9 +552,10 @@ Deploy, Live-Seite rendern. `test:db` nie, während prod verknüpft ist.
 - **Abschnitt 3**: die letzte Zeile wird „Nutzer anlegen (Dashboard), Rollen
   ändern, Nutzer deaktivieren und reaktivieren, Kontaktdaten pflegen".
 - **Abschnitt 6**: `nutzer_liste`, `nutzer_rolle_setzen`,
-  `nutzer_aktiv_setzen`, `nutzer_kontakt_setzen` und die beiden Helfer
-  `private.nutzer_ziel_sperren` und `private.nutzer_zeile`, mit dem Grund
-  für `security definer` (`auth.users`) und der Sperre (R2).
+  `nutzer_aktiv_setzen`, `nutzer_kontakt_setzen` und drei Helfer
+  `private.nutzer_ziel_sperren`, `private.nutzer_zeile` und
+  `private.aktive_admins_mit_konto_sperren`, mit dem Grund für
+  `security definer` (`auth.users`) und der Sperre (R2).
 - **Abschnitt 7**: `nutzer_profil` bekommt `email (nullbar, Kontaktadresse,
   nicht Anmeldeadresse)`.
 - **Abschnitt 7.2**: SK106 bis SK113.

@@ -97,6 +97,10 @@ seine Typen per `import type` daraus.
 nie `pages/`, `data/` oder `auth/`, und `src/data/inventur.ts` bezieht
 seine Typen per `import type` daraus.
 
+`src/nutzer/` hält es genauso: Es importiert `components/` und `lib/`,
+nie `pages/`, `data/` oder `auth/`, und `src/data/nutzerVerwaltung.ts` bezieht
+seine Typen per `import type` daraus.
+
 `src/druck/` ist die Hülle der Druckseiten und importiert nur `components/`
 und `lib/`. Die Druckseiten selbst liegen unter `src/pages/druck/`; sie
 liegen als Routen **neben** `Shell`, aber innerhalb von `RequireAuth` und
