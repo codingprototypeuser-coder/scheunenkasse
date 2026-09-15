@@ -89,6 +89,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   }
 
   async function deaktivieren() {
+    if (arbeitetId !== null) return
     if (deaktivierKandidat === null) return
     const zeile = deaktivierKandidat
     setDeaktivierKandidat(null)
@@ -207,10 +208,10 @@ export function Nutzer({ client }: { client: Kassenclient }) {
           <div className="flex flex-col gap-4">
             <p>Der nächste Schreibversuch wird abgewiesen.</p>
             <div className="flex flex-wrap gap-2">
-              <Knopf type="button" betonung="haupt" onClick={() => void deaktivieren()}>
+              <Knopf type="button" betonung="haupt" disabled={arbeitetId !== null} onClick={() => void deaktivieren()}>
                 Deaktivieren
               </Knopf>
-              <Knopf type="button" onClick={() => setDeaktivierKandidat(null)}>
+              <Knopf type="button" disabled={arbeitetId !== null} onClick={() => setDeaktivierKandidat(null)}>
                 Abbrechen
               </Knopf>
             </div>

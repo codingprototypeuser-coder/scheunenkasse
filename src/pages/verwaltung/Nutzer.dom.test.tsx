@@ -158,6 +158,18 @@ describe('Nutzer — Status', () => {
     await waitFor(() => expect(setzeAktiv).toHaveBeenCalledWith(CLIENT, 'p-bernd', true))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+
+  it('wartet bei der Bestaetigung auf das Ergebnis und sperrt die Knopfe', async () => {
+    vi.mocked(setzeAktiv).mockImplementation(() => new Promise(() => {}))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd deaktivieren' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Deaktivieren' }))
+
+    await waitFor(() => expect(setzeAktiv).toHaveBeenCalledWith(CLIENT, 'p-bernd', false))
+    expect(setzeAktiv).toHaveBeenCalledTimes(1)
+    expect((screen.getByRole('combobox', { name: 'Rolle von Bernd' }) as HTMLSelectElement).hasAttribute('disabled')).toBe(true)
+  })
 })
 
 describe('Nutzer — Kontaktdaten', () => {
