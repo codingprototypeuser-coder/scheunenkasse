@@ -32,6 +32,9 @@
 --     06 Veto-vier  07 Veto-sechs 08 Leer     09 Doppelt      0a Unbekannt
 --     0b Inaktiv    0c Form-Menge 0d Form-Soll 0e Wiederholung 0f Zeitstempel-1
 --     10 Zeitstempel-2  11 Ohne Kennung (null)  12 Bemerkung
+--     13 Veto-zwei  14 Veto-drei  15 Form-500  16 Form-Array  17 Form-Element
+--   Vorbereitung (bestandskorrektur) 55555555-5555-4555-8555-0000000000e2
+--     Zwischenbewegung (Wiederholung) — vor dem zweiten Lauf von 0e
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
@@ -400,6 +403,31 @@ insert into tap (zeile) select is(
   'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l und 3 weiteren Artikeln hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
   'sechs Abweichungen: drei Namen und "3 weiteren Artikeln"');
 
+-- Zwei Abweichungen: "A und B", kein Zusatz. Reihenfolge nach bezeichnung: Pils, Radler.
+select pg_temp.rufe('veto_zwei', '66666666-6666-4666-8666-000000000013',
+  '[{"artikel_id":"22222222-2222-4222-8222-0000000000e1","ist_menge":1,"soll_erwartet":99},
+    {"artikel_id":"22222222-2222-4222-8222-0000000000e2","ist_menge":1,"soll_erwartet":99}]'::jsonb);
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veto_zwei'), 'SK061',
+  'zwei Abweichungen legen das Veto ein');
+
+insert into tap (zeile) select is(
+  (select wert from meldung where schluessel = 'veto_zwei'),
+  'Bei zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
+  'zwei Abweichungen: "A und B", ohne "weiteren"');
+
+-- Drei Abweichungen: "A, B und C", kein Zusatz. Reihenfolge: Cola, Pils, Radler.
+select pg_temp.rufe('veto_drei', '66666666-6666-4666-8666-000000000014',
+  '[{"artikel_id":"22222222-2222-4222-8222-0000000000e1","ist_menge":1,"soll_erwartet":99},
+    {"artikel_id":"22222222-2222-4222-8222-0000000000e2","ist_menge":1,"soll_erwartet":99},
+    {"artikel_id":"22222222-2222-4222-8222-0000000000e3","ist_menge":1,"soll_erwartet":99}]'::jsonb);
+
+insert into tap (zeile) select is(
+  (select wert from meldung where schluessel = 'veto_drei'),
+  'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
+  'drei Abweichungen: "A, B und C", ohne "weiteren"');
+
 -- ---------------------------------------------------------------------------
 -- Leere Zaehlung (SK060), doppelter Artikel (SK062), unbekannt/inaktiv (SK063),
 -- Form (SK064)
@@ -440,6 +468,26 @@ select pg_temp.rufe('form_soll', '66666666-6666-4666-8666-00000000000d',
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'form_soll'), 'SK064',
   'eine Zeile ohne soll_erwartet ist SK064 — ohne Behauptung kein Veto, ohne Veto keine Buchung');
+
+-- Mehr als 500 Zeilen sind kein Zaehlauftrag, sondern ein Fehler im Client (SK064) —
+-- geprueft VOR der Doppelt-Pruefung, deshalb darf hier derselbe Artikel 501-mal stehen.
+select pg_temp.rufe('form_500', '66666666-6666-4666-8666-000000000015',
+  (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+     'artikel_id', '22222222-2222-4222-8222-0000000000e1', 'ist_menge', 48, 'soll_erwartet', 48))
+     from pg_catalog.generate_series(1, 501)));
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'form_500'), 'SK064',
+  '501 Zeilen sind SK064 — die Obergrenze greift vor jeder Zeilenpruefung');
+
+select pg_temp.rufe('form_array', '66666666-6666-4666-8666-000000000016', '{"artikel_id":"x"}'::jsonb);
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'form_array'), 'SK064',
+  'ein Objekt statt eines Feldes ist SK064');
+
+select pg_temp.rufe('form_element', '66666666-6666-4666-8666-000000000017', '[1, 2]'::jsonb);
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'form_element'), 'SK064',
+  'ein Element, das kein Objekt ist, ist SK064');
 
 select pg_temp.rufe('ohne_kennung', null,
   '[{"artikel_id":"22222222-2222-4222-8222-0000000000e1","ist_menge":48,"soll_erwartet":48}]'::jsonb);
@@ -486,6 +534,10 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select (wert ->> 'positionen')::integer from ergebnis where schluessel = 'wiederholung_2'), 1,
   'mit den echten Zaehlern der gebuchten Inventur');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'bewegungen')::integer from ergebnis where schluessel = 'wiederholung_2'), 1,
+  'und dem echten Bewegungszaehler — nicht 0, nicht der des zweiten Aufrufs');
 
 insert into tap (zeile) select is(
   (select count(*) from public.bestand_bewegung

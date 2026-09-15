@@ -204,7 +204,17 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select p ->> 'soll_menge' from ergebnis, pg_catalog.jsonb_array_elements(wert -> 'positionen') p
     where schluessel = 'bericht' and p ->> 'artikel_id' = '22222222-2222-4222-8222-0000000000f4'), null::text,
-  'und traegt kein Soll, kein Ist, keine Differenz — nicht 0');
+  'und traegt kein Soll');
+
+insert into tap (zeile) select is(
+  (select p ->> 'ist_menge' from ergebnis, pg_catalog.jsonb_array_elements(wert -> 'positionen') p
+    where schluessel = 'bericht' and p ->> 'artikel_id' = '22222222-2222-4222-8222-0000000000f4'), null::text,
+  '... kein Ist');
+
+insert into tap (zeile) select is(
+  (select p ->> 'differenz' from ergebnis, pg_catalog.jsonb_array_elements(wert -> 'positionen') p
+    where schluessel = 'bericht' and p ->> 'artikel_id' = '22222222-2222-4222-8222-0000000000f4'), null::text,
+  '... keine Differenz — nicht 0');
 
 insert into tap (zeile) select is(
   (select count(*) from ergebnis, pg_catalog.jsonb_array_elements(wert -> 'positionen') p
