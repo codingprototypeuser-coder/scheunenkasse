@@ -1,0 +1,39 @@
+// Domaenentypen der Nutzerverwaltung (F-03, Etappe 13). src/data/nutzerVerwaltung.ts
+// bezieht diese Typen per `import type` — ein seitlicher Import, den der
+// Uebersetzer restlos entfernt (CLAUDE.md, Schichtung).
+
+import type { Database } from '../lib/database.types'
+
+/**
+ * Dieselbe Ableitung wie in src/data/nutzerProfil.ts — aus dem Schema, nicht
+ * abgeschrieben. Hier noch einmal statt importiert, weil src/nutzer/ nichts
+ * aus data/ bezieht (Schichtung); beide Aliasse zeigen auf dasselbe Enum.
+ */
+export type Rolle = Database['public']['Enums']['rolle']
+
+/** Eine Zeile der Nutzerliste, wie nutzer_liste sie liefert und die Schreib-RPCs sie zurueckgeben. */
+export interface NutzerZeile {
+  id: string
+  anzeigename: string
+  /** Lokalteil der Kunstadresse, sonst die volle Adresse; null ohne Anmeldekonto (R4, N-09). */
+  anmeldename: string | null
+  /** Kontaktadresse aus dem Profil (R5), nicht die Anmeldeadresse. */
+  email: string | null
+  rolle: Rolle
+  aktiv: boolean
+  kontoVorhanden: boolean
+  /** ISO-Zeitstempel der letzten Anmeldung; null heisst: nie (Runbook 1.4). */
+  letzteAnmeldung: string | null
+  /** Die Zeile des Aufrufers — ohne Handlungen (R2). */
+  istIch: boolean
+}
+
+/** Die drei Rollen in aufsteigender Befugnis — dieselbe Ordnung wie das Enum public.rolle. */
+export const ROLLEN: readonly Rolle[] = ['benutzer', 'verwalter', 'admin']
+
+/** Anzeigeform der Rollen; `Record<Rolle, …>` bricht beim Build, sobald eine vierte Rolle kommt (wie RANG in src/auth/rollen.ts). */
+export const ROLLEN_TITEL: Record<Rolle, string> = {
+  benutzer: 'Benutzer',
+  verwalter: 'Verwalter',
+  admin: 'Admin',
+}

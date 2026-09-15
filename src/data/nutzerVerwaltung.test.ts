@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import type { Kassenclient } from '../lib/supabase'
+import { AppError } from '../lib/errors'
+import { ladeNutzer, setzeAktiv, setzeKontakt, setzeRolle } from './nutzerVerwaltung'
+
+interface Antwort { data: unknown; error: unknown; status: number }
+
+/** Aufzeichnender Ersatz fuer client.rpc(name, args). */
+function fakeClient(antwort: Antwort) {
+  const protokoll: { rpcName?: string; rpcArgs?: unknown } = {}
+  const client = {
+    rpc(name: string, args?: unknown) {
+      protokoll.rpcName = name
+      protokoll.rpcArgs = args
+      return Promise.resolve(antwort)
+    },
+  } as unknown as Kassenclient
+  return { client, protokoll }
+}
+
+const ROH = {
+  id: 'p-bernd',
+  anzeigename: 'Bernd',
+  anmeldename: 'bernd123',
+  email: null,
+  rolle: 'verwalter',
+  aktiv: true,
+  konto_vorhanden: true,
+  letzte_anmeldung: '2026-09-14T18:00:00+00:00',
+  ist_ich: false,
+}
+
+const ZEILE = {
+  id: 'p-bernd',
+  anzeigename: 'Bernd',
+  anmeldename: 'bernd123',
+  email: null,
+  rolle: 'verwalter',
+  aktiv: true,
+  kontoVorhanden: true,
+  letzteAnmeldung: '2026-09-14T18:00:00+00:00',
+  istIch: false,
+}
+
+describe('ladeNutzer', () => {
+  it('ruft nutzer_liste und uebersetzt snake_case in die Domaenenform', async () => {
+    const { client, protokoll } = fakeClient({ data: [ROH], error: null, status: 200 })
+
+    expect(await ladeNutzer(client)).toEqual([ZEILE])
+    expect(protokoll.rpcName).toBe('nutzer_liste')
+  })
+
+  it('liefert eine leere Liste fuer null — nie undefined, damit .map nicht faellt', async () => {
+    const { client } = fakeClient({ data: null, error: null, status: 200 })
+    expect(await ladeNutzer(client)).toEqual([])
+  })
+
+  it('wirft den Satz des Servers als AppError', async () => {
+    const { client } = fakeClient({
+      data: null, status: 400,
+      error: { code: 'SK002', message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.' },
+    })
+
+    await expect(ladeNutzer(client)).rejects.toMatchObject({
+      name: 'AppError', code: 'SK002',
+      message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.',
+    })
+  })
+})
+
+describe('setzeRolle', () => {
+  it('ruft nutzer_rolle_setzen mit p_profil_id und p_rolle und gibt die Zeile zurueck', async () => {
+    const { client, protokoll } = fakeClient({ data: ROH, error: null, status: 200 })
+
+    expect(await setzeRolle(client, 'p-bernd', 'verwalter')).toEqual(ZEILE)
+    expect(protokoll.rpcName).toBe('nutzer_rolle_setzen')
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd', p_rolle: 'verwalter' })
+  })
+})
+
+describe('setzeAktiv', () => {
+  it('ruft nutzer_aktiv_setzen mit p_profil_id und p_aktiv', async () => {
+    const { client, protokoll } = fakeClient({ data: { ...ROH, aktiv: false }, error: null, status: 200 })
+
+    expect((await setzeAktiv(client, 'p-bernd', false)).aktiv).toBe(false)
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd', p_aktiv: false })
+  })
+
+  it('reicht SK108 als AppError durch', async () => {
+    const { client } = fakeClient({
+      data: null, status: 400,
+      error: { code: 'SK108', message: 'Der letzte aktive Admin kann nicht herabgestuft oder deaktiviert werden.' },
+    })
+    await expect(setzeAktiv(client, 'p-x', false)).rejects.toBeInstanceOf(AppError)
+  })
+})
+
+describe('setzeKontakt', () => {
+  it('ruft nutzer_kontakt_setzen mit allen drei Parametern, E-Mail null erlaubt', async () => {
+    const { client, protokoll } = fakeClient({ data: ROH, error: null, status: 200 })
+
+    await setzeKontakt(client, 'p-bernd', 'Bernd', null)
+    expect(protokoll.rpcName).toBe('nutzer_kontakt_setzen')
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd', p_anzeigename: 'Bernd', p_email: null })
+  })
+})

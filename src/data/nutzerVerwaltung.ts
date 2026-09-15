@@ -1,0 +1,78 @@
+import type { Kassenclient } from '../lib/supabase'
+import { zuAppError } from '../lib/errors'
+import type { Rolle } from './nutzerProfil'
+import type { NutzerZeile } from '../nutzer/typen'
+
+/**
+ * Die Nutzerverwaltung (F-03, Etappe 13) — vier RPCs, je eine Handlung (R1).
+ * Alle vier tragen den Admin-Guard in der Datenbank; dieses Modul uebersetzt
+ * nur die Zeilenform und die Fehler. Die Domaenentypen kommen per
+ * `import type` aus src/nutzer/typen.ts (CLAUDE.md, Schichtung).
+ *
+ * Die RPC-Namen sind nach `npm run types` in database.types.ts typisiert;
+ * ein Tippfehler faellt beim Uebersetzen auf.
+ */
+
+interface NutzerZeileRoh {
+  id: string
+  anzeigename: string
+  anmeldename: string | null
+  email: string | null
+  rolle: Rolle
+  aktiv: boolean
+  konto_vorhanden: boolean
+  letzte_anmeldung: string | null
+  ist_ich: boolean
+}
+
+function zuZeile(roh: NutzerZeileRoh): NutzerZeile {
+  return {
+    id: roh.id,
+    anzeigename: roh.anzeigename,
+    anmeldename: roh.anmeldename,
+    email: roh.email,
+    rolle: roh.rolle,
+    aktiv: roh.aktiv,
+    kontoVorhanden: roh.konto_vorhanden,
+    letzteAnmeldung: roh.letzte_anmeldung,
+    istIch: roh.ist_ich,
+  }
+}
+
+/** Alle Profile, sortiert vom Server (aktiv, mit Konto, Name). Nur fuer Admins — sonst SK002. */
+export async function ladeNutzer(client: Kassenclient): Promise<NutzerZeile[]> {
+  const { data, error, status } = await client.rpc('nutzer_liste')
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return ((data ?? []) as unknown as NutzerZeileRoh[]).map(zuZeile)
+}
+
+export async function setzeRolle(client: Kassenclient, id: string, rolle: Rolle): Promise<NutzerZeile> {
+  const { data, error, status } = await client.rpc('nutzer_rolle_setzen', { p_profil_id: id, p_rolle: rolle })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return zuZeile(data as unknown as NutzerZeileRoh)
+}
+
+export async function setzeAktiv(client: Kassenclient, id: string, aktiv: boolean): Promise<NutzerZeile> {
+  const { data, error, status } = await client.rpc('nutzer_aktiv_setzen', { p_profil_id: id, p_aktiv: aktiv })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return zuZeile(data as unknown as NutzerZeileRoh)
+}
+
+export async function setzeKontakt(
+  client: Kassenclient,
+  id: string,
+  anzeigename: string,
+  email: string | null,
+): Promise<NutzerZeile> {
+  // PostgREST reports p_email: string; runtime accepts null.
+  const { data, error, status } = await client.rpc(
+    'nutzer_kontakt_setzen',
+    {
+      p_profil_id: id,
+      p_anzeigename: anzeigename,
+      p_email: email,
+    } as never,
+  )
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return zuZeile(data as unknown as NutzerZeileRoh)
+}
