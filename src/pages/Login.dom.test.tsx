@@ -40,8 +40,8 @@ function tippe(feld: HTMLElement, wert: string) {
   feld.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-function ausfuellenUndSenden(email: string, passwort: string) {
-  tippe(screen.getByLabelText('E-Mail-Adresse'), email)
+function ausfuellenUndSenden(anmeldename: string, passwort: string) {
+  tippe(screen.getByLabelText('Anmeldename'), anmeldename)
   tippe(screen.getByLabelText('Passwort'), passwort)
   screen.getByRole('button', { name: 'Anmelden' }).click()
 }
@@ -65,16 +65,19 @@ describe('Aufbau der Maske', () => {
     expect(screen.queryAllByRole('img', { name: 'Scheunenkasse' })).toHaveLength(0)
   })
 
-  it('bietet ein E-Mail- und ein Passwortfeld mit Beschriftung', () => {
+  it('bietet ein Anmeldename- und ein Passwortfeld mit Beschriftung', () => {
     baue()
 
-    const email = screen.getByLabelText('E-Mail-Adresse')
+    const name = screen.getByLabelText('Anmeldename')
     const passwort = screen.getByLabelText('Passwort')
 
-    // type=email bringt am Tresen die richtige Tastatur aufs Handy,
-    // type=password verbirgt die Eingabe vor den Umstehenden.
-    expect(email.getAttribute('type')).toBe('email')
+    // type=text: Ein Nutzername ist keine Adresse; type=email wuerde
+    // „Bernd123" schon im Browser abweisen. type=password verbirgt die
+    // Eingabe vor den Umstehenden.
+    expect(name.getAttribute('type')).toBe('text')
+    expect(name.getAttribute('autocomplete')).toBe('username')
     expect(passwort.getAttribute('type')).toBe('password')
+    expect(screen.getByText('Nutzername oder E-Mail-Adresse')).toBeDefined()
   })
 })
 
@@ -88,6 +91,33 @@ describe('Absenden', () => {
     await waitFor(() =>
       expect(anmelden).toHaveBeenCalledWith('anna.tresen@example.org', 'geheim'),
     )
+  })
+
+  it('macht aus einem Nutzernamen die Kunstadresse, bevor anmelden gerufen wird (R4)', async () => {
+    const anmelden = vi.fn(() => Promise.resolve())
+    baue(anmelden)
+
+    ausfuellenUndSenden('Bernd123', 'geheim')
+
+    await waitFor(() =>
+      expect(anmelden).toHaveBeenCalledWith('bernd123@konto.scheunenkasse.invalid', 'geheim'),
+    )
+  })
+
+  it('zeigt bei einem unzulaessigen Anmeldenamen den Satz und ruft anmelden nicht', async () => {
+    const anmelden = vi.fn(() => Promise.resolve())
+    baue(anmelden)
+
+    ausfuellenUndSenden('an dy', 'geheim')
+
+    expect(
+      await screen.findByText(
+        'Der Anmeldename besteht aus 3 bis 32 Buchstaben, Ziffern, Punkten oder Bindestrichen.',
+      ),
+    ).toBeDefined()
+    expect(anmelden).not.toHaveBeenCalled()
+    // Die Maske bleibt frei: Der Nutzer korrigiert und schickt erneut.
+    expect(screen.getByRole('button', { name: 'Anmelden' }).hasAttribute('disabled')).toBe(false)
   })
 
   it('sperrt die Schaltflaeche waehrend des Sendens', async () => {
@@ -342,7 +372,7 @@ describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
     const anmelden = vi.fn(() => Promise.resolve())
     baue(anmelden)
 
-    tippe(screen.getByLabelText('E-Mail-Adresse'), 'anna.tresen@example.org')
+    tippe(screen.getByLabelText('Anmeldename'), 'anna.tresen@example.org')
     tippe(screen.getByLabelText('Passwort'), 'geheim')
     fireEvent.click(schalter())
 

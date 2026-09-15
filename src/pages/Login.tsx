@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useSession } from '../auth/useSession'
 import { anmeldeFehler } from '../auth/anmeldeFehler'
+import { pruefeAnmeldename, zuAnmeldeadresse } from '../auth/anmeldename'
 import { AppError } from '../lib/errors'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
@@ -10,7 +11,10 @@ import { ScheunenkasseLogo } from '../components/ScheunenkasseLogo'
 import { Warten } from '../components/Warten'
 
 /**
- * Anmeldung mit E-Mail und Passwort (F-01).
+ * Anmeldung mit Anmeldename und Passwort (F-01).
+ *
+ * Ein Name ohne @ wird zur Kunstadresse (src/auth/anmeldename.ts, R4);
+ * eine Adresse geht unveraendert durch.
  *
  * Magic Link nennt F-01 als OPTION und ist in v1 nicht gebaut; entsprechend
  * steht detectSessionInUrl in lib/supabase.ts auf false. Wer ihn nachruestet,
@@ -26,13 +30,14 @@ export function Login() {
   const { phase, anmelden } = useSession()
   const ort = useLocation()
 
-  const [email, setEmail] = useState('')
+  const [anmeldename, setAnmeldename] = useState('')
   const [passwort, setPasswort] = useState('')
   // Befund D4: Ohne diesen Schalter tippt am Telefon jeder blind. Der Stand
   // ist bewusst NICHT gespeichert — er faengt bei jedem Aufruf der Maske
   // wieder verborgen an, damit ein liegengelassenes Geraet nichts verraet.
   const [passwortSichtbar, setPasswortSichtbar] = useState(false)
   const passwortId = useId()
+  const hinweisId = useId()
   const [sendet, setSendet] = useState(false)
   const [fehler, setFehler] = useState<AppError | null>(null)
 
@@ -56,10 +61,20 @@ export function Login() {
     // einer laufenden Anmeldung ist die widerspruechlichste Ansicht, die eine
     // Maske haben kann.
     setFehler(null)
+
+    const satz = pruefeAnmeldename(anmeldename)
+    if (satz !== null) {
+      // Kein Server-Aufruf fuer eine Eingabe, die keine Adresse werden kann.
+      // Dieselbe Kiste wie fuer Serverfehler, damit die Maske eine Stelle
+      // fuer Saetze hat und nicht zwei.
+      setFehler(new AppError(satz, { klasse: 'dauerhaft', code: 'ANMELDENAME' }))
+      return
+    }
+
     setSendet(true)
 
     try {
-      await anmelden(email, passwort)
+      await anmelden(zuAnmeldeadresse(anmeldename), passwort)
       // Kein setSendet(false) im Erfolgsfall: Die Sitzung steht, diese
       // Komponente wird gleich durch die Weiterleitung oben ersetzt. Die
       // Schaltflaeche bis dahin gesperrt zu lassen ist richtig.
@@ -108,23 +123,36 @@ export function Login() {
       )}
 
       <form onSubmit={(e) => void absenden(e)} className="flex flex-col gap-4" noValidate>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm font-medium">E-Mail-Adresse</span>
-          <input
-            type="email"
-            // Beides fuer das Handy am Tresen: die richtige Tastatur, keine
-            // Grossschreibung am Wortanfang, keine Autokorrektur in der
-            // Adresse.
-            inputMode="email"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-          />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            <span className="text-sm font-medium">Anmeldename</span>
+            <input
+              type="text"
+              // Ein Nutzername ist keine Adresse (R4): type=email wuerde
+              // „Bernd123" schon im Browser abweisen. Trotzdem keine
+              // Grossschreibung am Wortanfang und keine Autokorrektur — beides
+              // macht aus „andy" am Telefon „Andy.".
+              inputMode="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              aria-describedby={hinweisId}
+              value={anmeldename}
+              onChange={(e) => setAnmeldename(e.target.value)}
+              className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+            />
+          </label>
+          {/* Der Hinweis sitzt AUSSERHALB der Beschriftung, um den
+              zugaenglichen Namen des Feldes nicht zu aendern. Ein
+              Screenreader sagt das Feld mit "Anmeldename" an, nicht
+              "Anmeldename, Nutzername oder E-Mail-Adresse", und
+              aria-describedby macht ihn auf Wunsch erreichbar. */}
+          <span id={hinweisId} className="text-sm text-text-schwach">
+            Nutzername oder E-Mail-Adresse
+          </span>
+        </div>
 
         {/* Anders als beim Feld darueber umschliesst die Beschriftung das
             Eingabefeld hier NICHT, und der Grund ist nicht Geschmack: Ein

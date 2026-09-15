@@ -44,7 +44,7 @@ test('Anwendung rendert ohne Laufzeitfehler und zeigt die Anmeldung', async ({ p
   // ist die Anmeldung oder die Profilabfrage, und beides tut dieser Test
   // bewusst nie. Wer das abdecken will, braucht einen angemeldeten Test gegen
   // die Vorschau — nicht gegen Produktion.
-  await expect(page.getByLabel('E-Mail-Adresse')).toBeVisible()
+  await expect(page.getByLabel('Anmeldename')).toBeVisible()
 
   expect(seitenfehler, `Laufzeitfehler im Browser: ${seitenfehler.join(' | ')}`).toEqual([])
 })
@@ -58,5 +58,5 @@ test('Deep-Link auf eine geschuetzte Seite fuehrt zur Anmeldung statt auf 404', 
   expect(antwort?.status()).toBe(200)
 
   await expect(page).toHaveURL(/\/anmelden$/)
-  await expect(page.getByLabel('E-Mail-Adresse')).toBeVisible()
+  await expect(page.getByLabel('Anmeldename')).toBeVisible()
 })
