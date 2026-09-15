@@ -63,8 +63,9 @@ const VERWALTUNGSPUNKTE = [
   { zu: '/verwaltung/kategorien', text: 'Kategorien' },
   { zu: '/verwaltung/lieferanten', text: 'Lieferanten' },
   // Neben „Lieferanten” und nicht am Ende: Wer Ware bucht, kommt vom
-  // Lieferanten her. Die Leiste traegt damit zwoelf Punkte und schiebt am Handy
-  // weiter seitlich — bekannt und hingenommen (siehe die Begruendung am <nav>).
+  // Lieferanten her. Die Leiste traegt (Stand Etappe 12) zehn Verwaltungspunkte,
+  // gesamt 3 + 10 = 13, und schiebt am Handy weiter seitlich — bekannt und
+  // hingenommen (siehe die Begruendung am <nav>).
   { zu: '/verwaltung/einkauf', text: 'Einkauf' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
   // Dreizehnter Punkt (Etappe 12): neben „Zaehlung", weil Inventur und
