@@ -58,6 +58,11 @@
 -- Aufbewahrungsfrist — das gehoert in die Verfahrensdokumentation (Spez. 9.7),
 -- nicht hierher.
 --
+-- VERBRAUCHT IST NICHT VORHANDEN (R6). GoTrue leert beim Einloesen
+-- auth.users.recovery_token und ruehrt unsere Tabelle nicht an. Wer das nicht
+-- prueft, zeigt dem Admin nach der ersten Ruecksetzung fuer immer denselben,
+-- toten Code — die Oberflaeche fordert ja nur an, wenn keiner vorliegt (R4).
+--
 -- Fehlercodes: SK001, SK002, SK106 (Kennung), SK107 (eigenes Konto),
 -- SK109 (ohne Konto), SK114 (deaktiviertes Konto).
 -- ---------------------------------------------------------------------------
@@ -195,6 +200,7 @@ declare
   v_zeile public.passwort_ruecksetzung;
   v_zuvor    text;
   v_zuvor_am timestamptz;
+  v_offen    boolean;
 begin
   v_rolle := private.aktuelle_rolle();
 
@@ -217,6 +223,22 @@ begin
       using errcode = 'SK114';
   end if;
 
+  -- IST DER CODE UEBERHAUPT NOCH OFFEN? (R6)
+  --
+  -- Unsere Zeile weiss nicht, ob jemand den Code inzwischen eingeloest hat —
+  -- GoTrue leert dabei auth.users.recovery_token, ruehrt unsere Tabelle aber
+  -- nicht an. Am 15.09.2026 gegen dev gemessen: nach erfolgreichem /verify ist
+  -- das Feld leer, bei einem offenen Code 56 Zeichen lang.
+  --
+  -- Ohne diese Pruefung waere die Ruecksetzung nach dem ersten Gebrauch in
+  -- einer Sackgasse: Die Oberflaeche fordert nur an, wenn kein Code vorliegt
+  -- (R4) — sie saehe also fuer immer den verbrauchten, und der Admin liese
+  -- eine tote Ziffernfolge vor. Ein Fehler, der erst beim ZWEITEN Einsatz
+  -- auftritt, also im Betrieb.
+  select pg_catalog.coalesce(u.recovery_token, '') <> '' into v_offen
+    from auth.users u
+   where u.id = v_ziel.auth_user_id;
+
   -- limit 1 ist durch die Eindeutigkeit von auth_user_id bereits gesichert und
   -- steht hier nur, damit die Absicht am Lesen erkennbar bleibt.
   select * into v_zeile
@@ -224,6 +246,7 @@ begin
    where pr.auth_user_id = v_ziel.auth_user_id
      and pr.aktionstyp = 'recovery'
      and pr.gueltig_bis > pg_catalog.clock_timestamp()
+     and pg_catalog.coalesce(v_offen, false)
    order by pr.angefordert_am desc
    limit 1;
 

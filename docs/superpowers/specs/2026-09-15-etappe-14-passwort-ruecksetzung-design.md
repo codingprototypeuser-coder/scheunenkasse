@@ -130,6 +130,28 @@ eine Zeile je Konto (R3), und ein neuer Code löscht den Stempel. Ein
 vollständiges Journal wäre eine eigene Tabelle mit eigener Aufbewahrungsfrist —
 das gehört in die Verfahrensdokumentation (§9.7), nicht hierher.
 
+### R6 — Verbraucht ist nicht vorhanden
+
+`nutzer_ruecksetzcode` liefert einen Code nur, solange
+`auth.users.recovery_token` **nicht leer** ist.
+
+**Gemessen (15.09.2026, gegen dev):** Nach erfolgreichem `/verify` ist das Feld
+leer; bei einem offenen Code trägt es 56 Zeichen. GoTrue leert es also beim
+Einlösen — und rührt unsere Tabelle nicht an.
+
+Ohne diese Prüfung hätte R4 eine Sackgasse gebaut: Die Oberfläche fordert nur
+an, wenn kein Code vorliegt. Nach der ersten erfolgreichen Rücksetzung sähe sie
+also **für immer** den verbrauchten Code, forderte nie einen neuen an, und der
+Admin läse eine tote Ziffernfolge vor. Ein Fehler, der erst beim **zweiten**
+Einsatz auftritt — also nicht in der Abnahme, sondern im Betrieb.
+
+Die Zeile wird nicht gelöscht, nur nicht mehr geliefert; die nächste
+Anforderung überschreibt sie ohnehin (R3).
+
+Gefunden wurde das nicht beim Nachdenken, sondern bei einem Ende-zu-Ende-Lauf
+gegen dev: `/recover` → Zeile lesen → `/verify` mit genau diesem Code → 200.
+Der Nachweis, den pgTAP nicht führen kann, weil es den Hook synthetisch ruft.
+
 ## Teil 1 — Die Migration `20260915205725_passwort_ruecksetzung.sql`
 
 ### Die Tabelle `public.passwort_ruecksetzung`
@@ -186,7 +208,8 @@ Muster wörtlich wie `nutzer_kontakt_setzen`:
 1. `private.aktuelle_rolle()` → `null` ⇒ SK001, `< 'admin'` ⇒ SK002, **vor** allem anderen
 2. `private.nutzer_ziel_sperren` — bringt SK106, SK107, SK109 mit
 3. Ziel nicht aktiv ⇒ **SK114**
-4. jüngste gültige Zeile mit `aktionstyp = 'recovery'`
+4. jüngste gültige Zeile mit `aktionstyp = 'recovery'`, **und nur wenn
+   `auth.users.recovery_token` noch gefüllt ist** (R6)
 5. vorherigen Leser holen, eigenen Stempel setzen (R5)
 6. Rückgabe `{ code, angefordert_am, gueltig_bis, zuvor_gelesen_von, zuvor_gelesen_am }`
 
@@ -269,7 +292,8 @@ das Dashboard trage die richtigen Werte, stimmt nicht.
 - **pgTAP `242_passwort_ruecksetzung.sql`** — 30 Zusicherungen: keine Rechte für
   `anon`/`authenticated`, der Schema-Grant öffnet nichts (0 von 24), der Hook
   schreibt und überschreibt (R3), der Guard samt SK114, abgelaufen liefert
-  `code = null` statt eines Fehlers, ein fremder `aktionstyp` zählt nicht.
+  `code = null` statt eines Fehlers, ein **verbrauchter** ebenso (R6), ein
+  fremder `aktionstyp` zählt nicht.
 - **Vitest** — `src/auth/passwort.test.ts`, `src/pages/PasswortNeu.dom.test.tsx`
   (inklusive der nachgestellten Phasenbewegung),
   `src/pages/verwaltung/Nutzer.dom.test.tsx`, `src/data/nutzerVerwaltung.test.ts`.
@@ -280,8 +304,8 @@ das Dashboard trage die richtigen Werte, stimmt nicht.
 2. ✅ Migration und pgTAP 242
 3. ✅ `src/auth/passwort.ts`, Fehlersätze, `/passwort-neu`, Route, Verweis
 4. ✅ `ladeRuecksetzcode`, Knopf und Dialog in `/verwaltung/nutzer`
-5. ⬜ R5 nachziehen (Migration korrigieren, dev neu einspielen, Tests)
-6. ⬜ Dokumente: Spezifikation 1.9, Runbook 1.1, `CLAUDE.md`
+5. ✅ R5 und R6 nachziehen (Migration korrigiert, dev neu eingespielt)
+6. ✅ Dokumente: Spezifikation 1.9, Runbook 1.1, `CLAUDE.md`
 7. ⬜ Schlussdurchsicht, Fixwelle
 8. ⬜ Handabnahme gegen die Vorschau
 9. ⬜ Prod: Migration, **dann beide Konfigurationsschritte**, dann Merge

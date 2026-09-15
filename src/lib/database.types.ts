@@ -823,6 +823,8 @@ export type Database = {
           angefordert_am: string
           auth_user_id: string
           code: string
+          gelesen_am: string | null
+          gelesen_von: string | null
           gueltig_bis: string
           id: string
         }
@@ -831,6 +833,8 @@ export type Database = {
           angefordert_am?: string
           auth_user_id: string
           code: string
+          gelesen_am?: string | null
+          gelesen_von?: string | null
           gueltig_bis: string
           id?: string
         }
@@ -839,10 +843,20 @@ export type Database = {
           angefordert_am?: string
           auth_user_id?: string
           code?: string
+          gelesen_am?: string | null
+          gelesen_von?: string | null
           gueltig_bis?: string
           id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "passwort_ruecksetzung_gelesen_von_fkey"
+            columns: ["gelesen_von"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       preisliste: {
         Row: {

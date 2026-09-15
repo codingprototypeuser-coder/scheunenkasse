@@ -20,6 +20,10 @@
 --       und SK114 fuer ein deaktiviertes Ziel.
 --   (5) ABGELAUFEN IST NICHT VORHANDEN. Ein Code jenseits von gueltig_bis
 --       wird nicht geliefert — und zwar als code = null, nicht als Fehler.
+--   (6) VERBRAUCHT EBENSO WENIG (R6). GoTrue leert beim Einloesen
+--       auth.users.recovery_token; unsere Tabelle merkt davon nichts. Ohne
+--       diese Pruefung zeigte der Dialog nach der ersten Ruecksetzung fuer
+--       immer denselben, toten Code.
 --
 -- DIESE DATEI FASST ECHTE ZEILEN AN — NUR INNERHALB DER TRANSAKTION: Sie
 -- raeumt zu Beginn die Ruecksetzzeilen von Anna und Bernd weg und hebt Anna
@@ -50,6 +54,12 @@ values ('77777777-7777-4777-8777-000000000242', 'zzz-test-Ehemalige-242', 'benut
 -- echte Ruecksetzzeilen liegen. Das rollback stellt sie wieder her.
 delete from public.passwort_ruecksetzung
  where auth_user_id in (select auth_id from profil);
+
+-- nutzer_ruecksetzcode liefert nur, solange GoTrues recovery_token NICHT leer
+-- ist (R6). In der Testtransaktion wird er deshalb von Hand gesetzt — echte
+-- Token entstehen nur ueber /recover, und das ist kein Datenbankvorgang.
+update auth.users set recovery_token = 'zzz-test-offener-token'
+ where id in (select auth_id from profil);
 
 grant select on profil to authenticated;
 
@@ -358,6 +368,44 @@ insert into tap (zeile) select ok(
      from public.passwort_ruecksetzung pr
     where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
   'ein neuer Code setzt die Spur zurueck — sie gehoert zum Code, nicht zum Konto (R5)');
+
+-- ---------------------------------------------------------------------------
+-- (7) Verbraucht ist nicht vorhanden (R6)
+--
+-- GoTrue leert beim Einloesen auth.users.recovery_token und ruehrt unsere
+-- Tabelle nicht an. Ohne diese Pruefung zeigte der Dialog nach der ersten
+-- Ruecksetzung fuer immer denselben, toten Code — die Oberflaeche fordert nur
+-- an, wenn keiner vorliegt (R4). Ein Fehler, der erst beim ZWEITEN Einsatz
+-- auftritt.
+-- ---------------------------------------------------------------------------
+
+update auth.users set recovery_token = ''
+ where id = (select auth_id from profil where name = 'bernd');
+
+do $verbraucht$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('verbraucht', format('public.nutzer_ruecksetzcode(%L)', (select id from profil where name = 'bernd')));
+  reset role;
+end
+$verbraucht$;
+
+insert into tap (zeile) select is((select wert from befund where schluessel = 'verbraucht'), 'kein Fehler',
+  'ein eingeloester Code ist kein Fehler (R6)');
+
+insert into tap (zeile) select ok(
+  (select wert ->> 'code' is null from ergebnis where schluessel = 'verbraucht'),
+  'sondern liefert code = null — die Oberflaeche fordert daraufhin einen neuen an (R6)');
+
+-- Die Zeile steht noch da; nur geliefert wird sie nicht mehr.
+insert into tap (zeile) select ok(
+  (select pg_catalog.count(*) = 1 from public.passwort_ruecksetzung pr
+    where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
+  '… die Zeile bleibt, sie taugt nur nicht mehr als Auskunft (R6)');
+
+-- Fuer die folgenden Faelle wieder einen offenen Token.
+update auth.users set recovery_token = 'zzz-test-offener-token'
+ where id = (select auth_id from profil where name = 'bernd');
 
 -- Denselben Code in die Vergangenheit schieben.
 update public.passwort_ruecksetzung
