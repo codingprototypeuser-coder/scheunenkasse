@@ -113,7 +113,7 @@ jobs:
             # Dutzend gleichlautender Eintraege da.
             gh issue comment "$vorhanden" --body "Erneut fehlgeschlagen: $LAUF"
           else
-            koerper="Der woechentliche Sicherungslauf ist fehlgeschlagen. Solange er rot ist, existiert von der Produktionsdatenbank genau eine Kopie, und die liegt bei Supabase.
+            koerper="Der wöchentliche Sicherungslauf ist fehlgeschlagen. Solange er rot ist, existiert von der Produktionsdatenbank genau eine Kopie, und die liegt bei Supabase.
 
           Lauf: $LAUF
 
