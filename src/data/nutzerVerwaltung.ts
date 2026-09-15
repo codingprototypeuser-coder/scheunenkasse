@@ -82,10 +82,16 @@ interface RuecksetzcodeRoh {
   code: string | null
   angefordert_am: string | null
   gueltig_bis: string | null
+  zuvor_gelesen_von: string | null
+  zuvor_gelesen_am: string | null
 }
 
 /**
  * Der Einmalcode eines Kontos, sofern einer gueltig ist (Etappe 14).
+ *
+ * SCHREIBT MIT (R5): Jeder Aufruf stempelt gelesen_von/gelesen_am und meldet
+ * den VORHERIGEN Leser zurueck. Diese Funktion ist damit nicht nur lesend —
+ * der Name sagt das nicht, der Kommentar muss es tun.
  *
  * Nur fuer Admins — sonst SK002; SK114 fuer ein deaktiviertes Konto. Angefordert
  * wird die Ruecksetzung nicht hier, sondern ueber src/auth/passwort.ts: Das ist
@@ -100,5 +106,7 @@ export async function ladeRuecksetzcode(client: Kassenclient, id: string): Promi
     code: roh.code,
     angefordertAm: roh.angefordert_am,
     gueltigBis: roh.gueltig_bis,
+    zuvorGelesenVon: roh.zuvor_gelesen_von,
+    zuvorGelesenAm: roh.zuvor_gelesen_am,
   }
 }

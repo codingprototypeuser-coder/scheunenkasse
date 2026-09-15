@@ -268,6 +268,18 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 <p className="rounded-kachel border border-rand bg-flaeche px-3 py-4 text-center font-mono text-3xl tracking-[0.3em]">
                   {ruecksetzung.code.code}
                 </p>
+                {ruecksetzung.code.zuvorGelesenVon !== null && (
+                  <Hinweis art="warnung" titel="Dieser Code wurde schon einmal angesehen">
+                    <p>
+                      {ruecksetzung.code.zuvorGelesenVon} hat ihn
+                      {ruecksetzung.code.zuvorGelesenAm === null
+                        ? ' bereits'
+                        : ` am ${formatiereZeitpunkt(ruecksetzung.code.zuvorGelesenAm)}`}{' '}
+                      gelesen. Im Zweifel den Dialog schliessen, das Konto kurz deaktivieren und
+                      erst danach einen neuen Code anfordern.
+                    </p>
+                  </Hinweis>
+                )}
                 <p className="text-text-schwach">
                   Gültig bis{' '}
                   {ruecksetzung.code.gueltigBis === null

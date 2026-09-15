@@ -51,4 +51,13 @@ export interface Ruecksetzcode {
   angefordertAm: string | null
   /** ISO-Zeitstempel des Gueltigkeitsendes; null, wenn kein Code vorliegt. */
   gueltigBis: string | null
+  /**
+   * Anzeigename des Admins, der DIESEN Code vor dem laufenden Aufruf schon
+   * einmal gelesen hat (R5) — null beim ersten Mal. Die Auskunft warnt einen
+   * zweiten Admin: Ein Code, den jemand anderes bereits gesehen hat, ist kein
+   * Geheimnis mehr zwischen zweien.
+   */
+  zuvorGelesenVon: string | null
+  /** ISO-Zeitstempel zu `zuvorGelesenVon`. */
+  zuvorGelesenAm: string | null
 }

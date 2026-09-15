@@ -109,7 +109,13 @@ describe('setzeKontakt', () => {
 describe('ladeRuecksetzcode', () => {
   it('ruft nutzer_ruecksetzcode und uebersetzt die Schluessel', async () => {
     const { client, protokoll } = fakeClient({
-      data: { code: '24681357', angefordert_am: '2026-09-15T21:00:00+00:00', gueltig_bis: '2026-09-15T22:00:00+00:00' },
+      data: {
+        code: '24681357',
+        angefordert_am: '2026-09-15T21:00:00+00:00',
+        gueltig_bis: '2026-09-15T22:00:00+00:00',
+        zuvor_gelesen_von: 'Bernd',
+        zuvor_gelesen_am: '2026-09-15T21:05:00+00:00',
+      },
       error: null,
       status: 200,
     })
@@ -121,12 +127,14 @@ describe('ladeRuecksetzcode', () => {
       code: '24681357',
       angefordertAm: '2026-09-15T21:00:00+00:00',
       gueltigBis: '2026-09-15T22:00:00+00:00',
+      zuvorGelesenVon: 'Bernd',
+      zuvorGelesenAm: '2026-09-15T21:05:00+00:00',
     })
   })
 
   it('reicht code = null durch, statt daraus einen Fehler zu machen', async () => {
     const { client } = fakeClient({
-      data: { code: null, angefordert_am: null, gueltig_bis: null },
+      data: { code: null, angefordert_am: null, gueltig_bis: null, zuvor_gelesen_von: null, zuvor_gelesen_am: null },
       error: null,
       status: 200,
     })
@@ -134,7 +142,7 @@ describe('ladeRuecksetzcode', () => {
     // Vor der ersten Anforderung liegt nichts vor — das ist der Normalfall,
     // an dem die Oberflaeche erkennt, dass sie anfordern muss.
     await expect(ladeRuecksetzcode(client, 'p-bernd')).resolves.toEqual({
-      code: null, angefordertAm: null, gueltigBis: null,
+      code: null, angefordertAm: null, gueltigBis: null, zuvorGelesenVon: null, zuvorGelesenAm: null,
     })
   })
 

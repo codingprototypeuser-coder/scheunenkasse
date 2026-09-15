@@ -67,6 +67,11 @@ insert into tap (zeile) select has_table('public', 'passwort_ruecksetzung', 'die
 insert into tap (zeile) select col_is_unique('public', 'passwort_ruecksetzung', array['auth_user_id'],
   'auth_user_id ist eindeutig — hoechstens ein Code je Konto (R3)');
 
+insert into tap (zeile) select has_column('public', 'passwort_ruecksetzung', 'gelesen_von',
+  'gelesen_von existiert — wer einen Code liest, wird mitgeschrieben (R5)');
+insert into tap (zeile) select has_column('public', 'passwort_ruecksetzung', 'gelesen_am',
+  'gelesen_am ebenso (R5)');
+
 insert into tap (zeile) select ok(
   not has_any_column_privilege('authenticated', 'public.passwort_ruecksetzung', 'SELECT')
   and not has_any_column_privilege('authenticated', 'public.passwort_ruecksetzung', 'INSERT')
@@ -275,6 +280,55 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select ok(
   (select wert ->> 'gueltig_bis' is not null from ergebnis where schluessel = 'gueltig'),
   'und bekommt das Gueltigkeitsende mitgeliefert — er muss es vorlesen koennen');
+
+-- ---------------------------------------------------------------------------
+-- (6) Die Spur (R5): wer liest, wird mitgeschrieben
+--
+-- Das ist die Gegenleistung dafuer, dass ein Admin JEDES fremde Konto
+-- zuruecksetzen kann — auch das eines zweiten Admins; nutzer_ziel_sperren
+-- schuetzt nur vor dem eigenen (SK107).
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  (select pr.gelesen_von from public.passwort_ruecksetzung pr
+    where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
+  (select id from profil where name = 'anna'),
+  'das Lesen hat den Admin eingetragen, der gelesen hat (R5)');
+
+insert into tap (zeile) select ok(
+  (select pr.gelesen_am is not null from public.passwort_ruecksetzung pr
+    where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
+  'mit Zeitpunkt (R5)');
+
+-- Der ZWEITE Aufruf muss den ERSTEN Leser melden — vor dem eigenen Stempel.
+do $zweitesLesen$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('zweitesLesen', format('public.nutzer_ruecksetzcode(%L)', (select id from profil where name = 'bernd')));
+  reset role;
+end
+$zweitesLesen$;
+
+insert into tap (zeile) select is(
+  (select wert ->> 'zuvor_gelesen_von' from ergebnis where schluessel = 'zweitesLesen'),
+  (select np.anzeigename from public.nutzer_profil np where np.id = (select id from profil where name = 'anna')),
+  'der zweite Aufruf nennt den vorherigen Leser — damit ein zweiter Admin sieht, dass der Code nicht mehr unter zweien ist (R5)');
+
+insert into tap (zeile) select ok(
+  (select wert ->> 'zuvor_gelesen_am' is not null from ergebnis where schluessel = 'zweitesLesen'),
+  '… samt Zeitpunkt (R5)');
+
+-- Ein NEUER Code ist ungelesen: Der alte Stempel darf nicht stehenbleiben,
+-- sonst behauptete er, jemand haette diesen hier schon gesehen.
+select private.auth_mail_abfangen(jsonb_build_object(
+  'user', jsonb_build_object('id', (select auth_id from profil where name = 'bernd')),
+  'email_data', jsonb_build_object('email_action_type', 'recovery', 'token', '77778888')));
+
+insert into tap (zeile) select ok(
+  (select pr.gelesen_von is null and pr.gelesen_am is null
+     from public.passwort_ruecksetzung pr
+    where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
+  'ein neuer Code setzt die Spur zurueck — sie gehoert zum Code, nicht zum Konto (R5)');
 
 -- Denselben Code in die Vergangenheit schieben.
 update public.passwort_ruecksetzung

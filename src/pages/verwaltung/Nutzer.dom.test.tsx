@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Nutzer } from './Nutzer'
 import { ladeNutzer, ladeRuecksetzcode, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
-import type { NutzerZeile } from '../../nutzer/typen'
+import type { NutzerZeile, Ruecksetzcode } from '../../nutzer/typen'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -40,14 +40,20 @@ beforeEach(() => {
   vi.mocked(setzeKontakt).mockImplementation((_c, id, anzeigename, email) =>
     Promise.resolve({ ...BERND, id, anzeigename, email }),
   )
-  vi.mocked(ladeRuecksetzcode).mockResolvedValue({ code: null, angefordertAm: null, gueltigBis: null })
+  vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
   vi.mocked(fordereRuecksetzungAn).mockResolvedValue(undefined)
 })
 
-const CODE = {
+const KEIN_CODE: Ruecksetzcode = {
+  code: null, angefordertAm: null, gueltigBis: null, zuvorGelesenVon: null, zuvorGelesenAm: null,
+}
+
+const CODE: Ruecksetzcode = {
   code: '24681357',
   angefordertAm: '2026-09-15T21:00:00+00:00',
   gueltigBis: '2026-09-15T22:00:00+00:00',
+  zuvorGelesenVon: null,
+  zuvorGelesenAm: null,
 }
 
 async function baue() {
@@ -240,7 +246,7 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
 
   it('fordert an, wenn kein Code vorliegt, und zeigt danach den geholten Code', async () => {
     vi.mocked(ladeRuecksetzcode)
-      .mockResolvedValueOnce({ code: null, angefordertAm: null, gueltigBis: null })
+      .mockResolvedValueOnce(KEIN_CODE)
       .mockResolvedValueOnce(CODE)
     await baue()
     screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
@@ -268,7 +274,7 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
   })
 
   it('nennt den vergessenen Hook beim Namen, statt eine leere Flaeche zu zeigen', async () => {
-    vi.mocked(ladeRuecksetzcode).mockResolvedValue({ code: null, angefordertAm: null, gueltigBis: null })
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
     await baue()
     screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
 
@@ -291,7 +297,7 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
   })
 
   it('sperrt waehrend des Holens die Knoepfe aller Zeilen sichtbar', async () => {
-    let loese: (w: typeof CODE) => void = () => {}
+    let loese: (w: Ruecksetzcode) => void = () => {}
     vi.mocked(ladeRuecksetzcode).mockReturnValue(new Promise((r) => { loese = r }))
     await baue()
     screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
@@ -301,5 +307,32 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
     })
     loese(CODE)
     await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
+  })
+})
+
+
+describe('Nutzer — Passwort zuruecksetzen, die Spur (R5)', () => {
+  it('warnt, wenn dieser Code schon einmal von jemandem gelesen wurde', async () => {
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue({
+      ...CODE,
+      zuvorGelesenVon: 'Bernd',
+      zuvorGelesenAm: '2026-09-15T21:05:00+00:00',
+    })
+    await baue()
+    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+
+    await waitFor(() => expect(screen.getByText('Dieser Code wurde schon einmal angesehen')).toBeTruthy())
+    expect(screen.getByText(/Bernd hat ihn am/)).toBeTruthy()
+    // Der Code steht trotzdem da — die Warnung ersetzt ihn nicht, sie begleitet ihn.
+    expect(screen.getByText('24681357')).toBeTruthy()
+  })
+
+  it('warnt NICHT beim ersten Lesen', async () => {
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue(CODE)
+    await baue()
+    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+
+    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
+    expect(screen.queryByText('Dieser Code wurde schon einmal angesehen')).toBeNull()
   })
 })
