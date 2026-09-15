@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { useState } from 'react'
 import { PasswortNeu } from './PasswortNeu'
-import { loeseCodeEin, setzeNeuesPasswort, verwirfSitzung } from '../auth/passwort'
+import { loeseCodeEin, setzeNeuesPasswort } from '../auth/passwort'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { AuthPhase } from '../auth/authZustand'
@@ -62,7 +62,6 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(loeseCodeEin).mockResolvedValue(undefined)
   vi.mocked(setzeNeuesPasswort).mockResolvedValue(undefined)
-  vi.mocked(verwirfSitzung).mockResolvedValue(undefined)
 })
 
 describe('PasswortNeu — Zugang', () => {
@@ -113,14 +112,17 @@ describe('PasswortNeu — Eingabe', () => {
 
 describe('PasswortNeu — der Ablauf', () => {
   it('loest ein, setzt das Passwort, meldet ab und leitet mit dem Satz weiter', async () => {
-    baue()
+    const abmelden = vi.fn(() => Promise.resolve())
+    baue('abgemeldet', abmelden)
     ausfuellenUndSenden('andy', '12345678', 'ein-langes-passwort')
 
     await waitFor(() => {
       expect(screen.getByText(/Anmeldeseite:/)).toBeTruthy()
     })
     expect(setzeNeuesPasswort).toHaveBeenCalledWith('ein-langes-passwort')
-    expect(verwirfSitzung).toHaveBeenCalled()
+    // Abgemeldet wird ueber den Sitzungskontext, nicht mit einem eigenen
+    // signOut — das Geraet am Tresen gehoert oft einem anderen.
+    expect(abmelden).toHaveBeenCalled()
     expect(screen.getByText(/Das Passwort wurde geändert/)).toBeTruthy()
   })
 
@@ -149,13 +151,14 @@ describe('PasswortNeu — der Ablauf', () => {
       new AppError('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.', { klasse: 'dauerhaft' }),
     )
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    baue()
+    const abmelden = vi.fn(() => Promise.resolve())
+    baue('abgemeldet', abmelden)
     ausfuellenUndSenden('andy', '12345678', 'kurz')
 
     await waitFor(() => {
       expect(screen.getByText(/mindestens 12 Zeichen/)).toBeTruthy()
     })
-    expect(verwirfSitzung).toHaveBeenCalledTimes(1)
+    expect(abmelden).toHaveBeenCalledTimes(1)
     // Und gerade NICHT weitergeleitet: Der Nutzer soll den Satz lesen.
     expect(screen.queryByText(/Anmeldeseite:/)).toBeNull()
     warn.mockRestore()
@@ -207,15 +210,10 @@ describe('PasswortNeu — die Sitzung entsteht mitten im Absenden', () => {
         return Promise.resolve()
       })
       vi.mocked(setzeNeuesPasswort).mockImplementation(setzePasswort)
-      vi.mocked(verwirfSitzung).mockImplementation(() => {
-        setPhase('abgemeldet')
-        return Promise.resolve()
-      })
-
       const sitzung: Sitzung = {
         phase, profil: null, email: null, profilFehler: null,
         anmelden: () => Promise.resolve(),
-        abmelden: () => Promise.resolve(),
+        abmelden: () => { setPhase('abgemeldet'); return Promise.resolve() },
         profilNeuLaden: vi.fn(),
       }
       return (

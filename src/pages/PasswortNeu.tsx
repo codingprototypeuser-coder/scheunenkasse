@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router'
 import { useSession } from '../auth/useSession'
 import { anmeldeFehler } from '../auth/anmeldeFehler'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../auth/anmeldename'
-import { loeseCodeEin, setzeNeuesPasswort, verwirfSitzung } from '../auth/passwort'
+import { loeseCodeEin, setzeNeuesPasswort } from '../auth/passwort'
 import { AppError } from '../lib/errors'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
@@ -102,14 +102,14 @@ export function PasswortNeu() {
         await setzeNeuesPasswort(passwort)
       } catch (unbekannt) {
         // Das Passwort steht nicht, also darf die Sitzung nicht bleiben.
-        await verwirfSitzung()
+        await abmelden()
         throw unbekannt
       }
 
       // Abmelden nach dem Erfolg: Das Geraet am Tresen gehoert oft einem
       // anderen, und die naechste Anmeldung ist zugleich die Probe, dass das
       // neue Passwort wirklich sitzt.
-      await verwirfSitzung()
+      await abmelden()
       void navigate('/anmelden', {
         replace: true,
         state: { hinweis: 'Das Passwort wurde geändert. Bitte mit dem neuen Passwort anmelden.' },

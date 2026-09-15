@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fordereRuecksetzungAn, loeseCodeEin, setzeNeuesPasswort, verwirfSitzung } from './passwort'
+import { fordereRuecksetzungAn, loeseCodeEin, setzeNeuesPasswort } from './passwort'
 import { supabase } from '../lib/supabase'
 import { AppError } from '../lib/errors'
 
@@ -13,7 +13,6 @@ vi.mock('../lib/supabase', () => ({
       resetPasswordForEmail: vi.fn(),
       verifyOtp: vi.fn(),
       updateUser: vi.fn(),
-      signOut: vi.fn(),
     },
   },
 }))
@@ -30,7 +29,6 @@ beforeEach(() => {
   auth.resetPasswordForEmail.mockResolvedValue({ data: null, error: null } as never)
   auth.verifyOtp.mockResolvedValue({ data: null, error: null } as never)
   auth.updateUser.mockResolvedValue({ data: null, error: null } as never)
-  auth.signOut.mockResolvedValue({ error: null } as never)
 })
 
 describe('fordereRuecksetzungAn', () => {
@@ -90,20 +88,5 @@ describe('setzeNeuesPasswort', () => {
     const fehler = await setzeNeuesPasswort('x').catch((f: unknown) => f)
     expect((fehler as AppError).message).toContain('Passwort konnte nicht geändert werden')
     expect((fehler as AppError).message).not.toContain('Anmeldung')
-  })
-})
-
-describe('verwirfSitzung', () => {
-  it('meldet ab', async () => {
-    await verwirfSitzung()
-    expect(auth.signOut).toHaveBeenCalledTimes(1)
-  })
-
-  it('wirft nicht, wenn das Abmelden scheitert — der eigentliche Fehler hat Vorrang', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    auth.signOut.mockResolvedValue({ error: { message: 'kaputt' } } as never)
-    await expect(verwirfSitzung()).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalled()
-    warn.mockRestore()
   })
 })

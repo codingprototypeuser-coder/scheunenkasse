@@ -46,6 +46,11 @@ export async function fordereRuecksetzungAn(adresse: string): Promise<void> {
  * deshalb ruft der einzige Aufrufer unmittelbar danach `setzeNeuesPasswort`
  * und meldet bei einem Fehlschlag ab. Wer hier stehenbliebe, waere angemeldet,
  * waehrend das alte Passwort weiter gilt.
+ *
+ * Abgemeldet wird mit `abmelden` aus dem Sitzungskontext, nicht mit einem
+ * eigenen signOut: Der dortige Kommentar haelt fest, warum ein Fehler beim
+ * Abmelden keine Anzeige bekommt — das zweimal zu erklaeren hiesse, es
+ * zweimal zu pflegen.
  */
 export async function loeseCodeEin(adresse: string, code: string): Promise<void> {
   const { error } = await supabase.auth.verifyOtp({
@@ -60,14 +65,6 @@ export async function loeseCodeEin(adresse: string, code: string): Promise<void>
 export async function setzeNeuesPasswort(passwort: string): Promise<void> {
   const { error } = await supabase.auth.updateUser({ password: passwort })
   if (error !== null) throw anmeldeFehler(error, AUFFANGSATZ)
-}
-
-/** Nur fuer den Fehlerpfad der Ruecksetzseite: die halbfertige Sitzung wieder loswerden. */
-export async function verwirfSitzung(): Promise<void> {
-  // Scheitert das Abmelden, ist der Nutzer im schlimmsten Fall noch angemeldet
-  // — die Meldung ueber den eigentlichen Fehler darf das nicht verdraengen.
-  const { error } = await supabase.auth.signOut()
-  if (error !== null) console.warn('Abmelden nach fehlgeschlagener Ruecksetzung schlug fehl', error)
 }
 
 export type { AppError }
