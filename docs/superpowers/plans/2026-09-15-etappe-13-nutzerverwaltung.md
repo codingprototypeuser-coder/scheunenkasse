@@ -29,6 +29,13 @@
   ```
   Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
   ```
+- **DB queries:** `scripts/db-query.mjs` is a library, not a CLI: it exports `frageAb(datei)` which runs a SQL **file** through `supabase db query --linked` and returns `{ rows, fehler }`. Query pattern used throughout this plan (SQL in the scratchpad, never inline on argv):
+  
+```bash
+S=/private/tmp/claude-501/-Users-danielagawes-dev-Scheunenkasse/ef4a217c-f1de-45ec-9195-72acd34b7689/scratchpad
+printf '%s\n' "<SQL>" > $S/q.sql
+node -e "import('./scripts/db-query.mjs').then(m => console.log(JSON.stringify(m.frageAb('$S/q.sql').rows)))"
+```
 - **Runs:** Vitest single file `npx vitest run <path>`; DB suite `npm run test:db` (whole suite, ~4 min, **only while dev is linked** — `cat supabase/.temp/project-ref` must print `swgzdjwxedstqaednphx`); drift check `npm run db:abgleich`; types `npm run types` after the migration; `npm run typecheck`, `npm run lint`.
 
 **Baseline before Task 1:** 1286 Vitest, 1395 pgTAP assertions, 29 test:tools (measured 15.09.2026 at `dfb8dfc`). Record the exact numbers again in the PR description.
@@ -69,28 +76,29 @@ Expected: `swgzdjwxedstqaednphx` (dev). If not, stop — do not continue against
 The Dashboard needs a human (no service key in this repo). Ask the user to create, in project `scheunenkasse-dev` → Authentication → Users → Add user:
 
 - E-Mail: `zzz-test-anmeldename@konto.scheunenkasse.invalid`
-- Password: any 12+ characters, noted in `ae_localdocs/testnutzer-dev.md`
+- Password: any 12+ characters, noted in `ae_localdocs/Zugangsinfos.md` (section dev, the line after the address)
 - **Auto Confirm User: checked**
 
 Ask them to report whether the Dashboard accepted the address.
 
 - [ ] **Step 3: Verify the profile trigger fired and GoTrue accepts the address**
 
-Run:
+Run (`S` as in Global Constraints):
 ```bash
-node scripts/db-query.mjs "select u.email, np.anzeigename, np.rolle, np.aktiv from auth.users u join public.nutzer_profil np on np.auth_user_id = u.id where u.email like 'zzz-test-anmeldename@%'"
+printf '%s\n' "select u.email, np.anzeigename, np.rolle::text, np.aktiv from auth.users u join public.nutzer_profil np on np.auth_user_id = u.id where u.email like 'zzz-test-anmeldename@%'" > $S/q.sql
+node -e "import('./scripts/db-query.mjs').then(m => console.log(JSON.stringify(m.frageAb('$S/q.sql').rows)))"
 ```
 Expected: one row, `anzeigename = zzz-test-anmeldename`, `rolle = benutzer`, `aktiv = true`.
 
-Then test a real password login against dev. **No secret on a command line** (CLAUDE.md): write `ae_localdocs/anmeldung-probe.mjs` (git-ignored folder), which reads URL and key from `.env.local` and the password from `ae_localdocs/testnutzer-dev.md` (the line following the account's address), and prints only the HTTP status and, on failure, the error code:
+Then test a real password login against dev. **No secret on a command line** (CLAUDE.md): write `ae_localdocs/anmeldung-probe.mjs` (git-ignored folder), which reads URL and key from `.env.local` and the password from `ae_localdocs/Zugangsinfos.md` (the line following the account's address), and prints only the HTTP status and, on failure, the error code:
 
 ```js
 import { readFileSync } from 'node:fs'
 const env = Object.fromEntries(readFileSync('.env.local', 'utf8').split('\n')
   .filter((z) => z.includes('=') && !z.startsWith('#')).map((z) => z.split('=', 2).map((t) => t.trim())))
 const adresse = process.argv[2]
-const zeilen = readFileSync('ae_localdocs/testnutzer-dev.md', 'utf8').split('\n')
-const passwort = zeilen[zeilen.findIndex((z) => z.includes(adresse)) + 1].trim()
+const zeilen = readFileSync('ae_localdocs/Zugangsinfos.md', 'utf8').split('\n')
+const passwort = zeilen[zeilen.findIndex((z) => z.trim() === adresse) + 1].trim()
 const antwort = await fetch(`${env.VITE_SUPABASE_URL}/auth/v1/token?grant_type=password`, {
   method: 'POST',
   headers: { apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
@@ -100,7 +108,7 @@ const json = await antwort.json()
 console.log(antwort.status, antwort.ok ? 'angemeldet' : json.error_code ?? json.msg ?? '')
 ```
 
-Adjust the password lookup to the actual layout of `testnutzer-dev.md` (read the file first; never print it). Run:
+The script already exists from the measurement on 15.09.2026 (`ae_localdocs/anmeldung-probe.mjs`); Task 1 is **done** — outcome in `ae_localdocs/handabnahme-etappe-13.md`, domain confirmed. Run:
 
 ```bash
 node ae_localdocs/anmeldung-probe.mjs zzz-test-anmeldename@konto.scheunenkasse.invalid
@@ -1101,7 +1109,7 @@ rollback;
 - [ ] **Step 2: Run the suite**
 
 Run: `cat supabase/.temp/project-ref && npm run test:db`
-Expected: all green; 241 adds 6 assertions. A `kassiert_am` two hours ago that falls into an already closed Kassenabschluss period is **not** rejected — `kassieren` marks the bon `nachtraeglich` (F-19, `20260903100000_rpc_kassieren.sql:317`); the preamble of test 100 that clears the Kassen tables exists only because 100 creates its own overlapping Abschluss, which 241 does not. If step 1 fails with SK030 the clock is off; with a price-related code, check the Standardliste id via `node scripts/db-query.mjs "select id, bezeichnung from public.preisliste order by erstellt_am limit 3"` — do not weaken the assertion.
+Expected: all green; 241 adds 6 assertions. A `kassiert_am` two hours ago that falls into an already closed Kassenabschluss period is **not** rejected — `kassieren` marks the bon `nachtraeglich` (F-19, `20260903100000_rpc_kassieren.sql:317`); the preamble of test 100 that clears the Kassen tables exists only because 100 creates its own overlapping Abschluss, which 241 does not. If step 1 fails with SK030 the clock is off; with a price-related code, check the Standardliste id via `frageAb` with `select id, bezeichnung from public.preisliste order by erstellt_am limit 3` — do not weaken the assertion.
 
 - [ ] **Step 3: Commit**
 
@@ -2394,7 +2402,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run the three REST measurements against dev and record them**
 
-No secret on a command line and no token in a shell variable (CLAUDE.md). Write `ae_localdocs/rest-nachweis.mjs` (git-ignored), which reads URL and key from `.env.local`, Anna's password from `ae_localdocs/testnutzer-dev.md` (same lookup as `anmeldung-probe.mjs` in Task 1), logs in, and prints one line per measurement with only the code:
+No secret on a command line and no token in a shell variable (CLAUDE.md). Write `ae_localdocs/rest-nachweis.mjs` (git-ignored), which reads URL and key from `.env.local`, Anna's password from `ae_localdocs/testnutzer-dev.md` (read the file layout first; adjust the lookup; never print it), logs in, and prints one line per measurement with only the code:
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -2430,10 +2438,12 @@ await messe('(3) Anna rpc nutzer_rolle_setzen', { pfad: 'rpc/nutzer_rolle_setzen
 Run:
 
 ```bash
-ANNA_ID=$(node scripts/db-query.mjs "select np.id from public.nutzer_profil np join auth.users u on u.id = np.auth_user_id where u.email = 'anna.tresen@example.org'" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].id))')
+printf '%s\n' "select np.id from public.nutzer_profil np join auth.users u on u.id = np.auth_user_id where u.email = 'anna.tresen@example.org'" > $S/q.sql
+ANNA_ID=$(node -e "import('./scripts/db-query.mjs').then(m => console.log(m.frageAb('$S/q.sql').rows[0].id))")
 node ae_localdocs/rest-nachweis.mjs "$ANNA_ID"
 # Kontrolle: Annas Rolle ist unveraendert benutzer
-node scripts/db-query.mjs "select rolle, aktiv from public.nutzer_profil where id = '$ANNA_ID'"
+printf '%s\n' "select rolle::text, aktiv from public.nutzer_profil where id = '$ANNA_ID'" > $S/q.sql
+node -e "import('./scripts/db-query.mjs').then(m => console.log(JSON.stringify(m.frageAb('$S/q.sql').rows)))"
 cat supabase/.temp/rest-version
 ```
 
@@ -2468,7 +2478,7 @@ Append to `ae_localdocs/handabnahme-etappe-13.md`:
 
 ## 3. Abschlusskontrolle vor test:db
 
-`node scripts/db-query.mjs "select u.email, np.rolle, np.aktiv from public.nutzer_profil np join auth.users u on u.id = np.auth_user_id order by u.email"`
+`frageAb` mit `select u.email, np.rolle::text, np.aktiv from public.nutzer_profil np join auth.users u on u.id = np.auth_user_id order by u.email`
 Erwartet: Anna benutzer/aktiv, Bernd benutzer/inaktiv, eigenes Konto admin/aktiv, Zielkonto wie zuletzt gesetzt (vor dem Löschen im Dashboard wieder benutzer/aktiv).
 ```
 
