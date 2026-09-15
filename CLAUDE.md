@@ -39,7 +39,13 @@ Guard — nie durch die Oberflaeche.
 - Jede neue Datenbankfunktion: **Wo steht der Guard?** Das ist die erste Frage
   im Review, nicht die letzte.
 - `security definer` immer mit `set search_path = ''` und vollqualifizierten
-  Objektnamen.
+  Objektnamen. **Ausgenommen sind Konstrukte der SQL-Grammatik** — `coalesce`,
+  `nullif`, `case`, `cast`: Der Parser loest sie auf, der Katalog kennt sie
+  nicht. `pg_catalog.coalesce(...)` gibt es nicht, und mit leerem `search_path`
+  faellt das erst zur LAUFZEIT auf (42883), nicht beim Anlegen der Funktion.
+  Das Haus schreibt sie deshalb unqualifiziert, direkt neben
+  `pg_catalog.btrim(...)` — am 16.09.2026 einmal falsch gemacht und von pgTAP
+  gefangen.
 - Jede Funktion einzeln: `revoke all ... from public, anon` und dann gezieltes
   `grant execute`. Postgres vergibt `execute` per Vorgabe an `PUBLIC`.
 - Buchungstabellen bekommen **nie** Schreibprivilegien fuer `authenticated`.
