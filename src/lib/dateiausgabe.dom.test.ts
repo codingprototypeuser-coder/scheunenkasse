@@ -17,8 +17,8 @@ describe('dateiHerunterladen', () => {
   // jsdom kennt weder URL.createObjectURL noch einen echten Klick auf <a download>.
   // Beides wird ersetzt; geprueft wird, dass der Weg vollstaendig ist —
   // Blob, Objekt-URL, Anker mit download-Attribut, Klick, Aufraeumen.
-  const createObjectURL = vi.fn(() => 'blob:scheunenkasse/1')
-  const revokeObjectURL = vi.fn()
+  const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:scheunenkasse/1')
+  const revokeObjectURL = vi.fn<(url: string) => void>()
   let klick: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
@@ -39,8 +39,7 @@ describe('dateiHerunterladen', () => {
     dateiHerunterladen('scheunenkasse-test.csv', '﻿A;B\r\n1;2\r\n')
 
     expect(createObjectURL).toHaveBeenCalledTimes(1)
-    const calls = createObjectURL.mock.calls as never
-    const blob = (calls[0][0] as unknown) as Blob
+    const blob = createObjectURL.mock.calls[0]?.[0] as Blob
     expect(blob).toBeInstanceOf(Blob)
     expect(blob.type).toBe('text/csv;charset=utf-8')
 
