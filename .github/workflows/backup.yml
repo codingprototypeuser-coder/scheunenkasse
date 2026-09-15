@@ -10,6 +10,13 @@ name: Datenbanksicherung
 #
 # Ein Backup, das nie zurueckgespielt wurde, ist eine Vermutung. Einmal jaehrlich
 # tatsaechlich einspielen — Ablauf steht in docs/runbook.md.
+#
+# WARUM DER SESSION-POOLER UND NICHT DER DIREKTE WEG (gelernt am 16.09.2026):
+# Der direkte Host db.<ref>.supabase.co ist auf dem Free Tier nur ueber IPv6
+# erreichbar; GitHub-Actions-Laeufer haben kein IPv6. SUPABASE_DB_URL muss
+# deshalb auf aws-0-eu-central-1.pooler.supabase.com zeigen, und zwar auf
+# Port 5432 (Session-Modus), nicht 6543 (Transaktionsmodus): pg_dump braucht
+# sitzungsweite Zustaende, die der Transaktionsmodus nicht fuehrt.
 
 on:
   schedule:
@@ -18,6 +25,16 @@ on:
 
 permissions:
   contents: read
+  # Fuer die Fehlermeldung unten. Der Job hat vom 01.09. bis zum 16.09.2026
+  # zweimal fehlgeschlagen, ohne dass es jemand bemerkt hat: GitHub schickt die
+  # Fehlermail an den Repository-Inhaber, und das ist ein Konto, in das niemand
+  # sieht. Ein Sicherungsjob, der seinen eigenen Ausfall verschweigt, ist so
+  # wertlos wie gar keiner.
+  issues: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
 
 jobs:
   dump:
@@ -34,10 +51,36 @@ jobs:
         with:
           node-version: '24'
 
+      # Ein leeres Secret ist genau der Fehler, der diesen Job zweimal hat
+      # scheitern lassen — und er sah aus wie ein Netzproblem: pg_dump faellt
+      # ohne --db-url auf den lokalen Unix-Socket zurueck und meldet "No such
+      # file or directory". Hier abzubrechen kostet eine Sekunde und benennt
+      # die Ursache beim Namen.
+      - name: Secret vorhanden?
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Das Repository-Secret SUPABASE_DB_URL ist leer oder fehlt. Ohne Verbindungszeichenkette kann nicht gesichert werden. Siehe docs/runbook.md Abschnitt 1.3."
+            exit 1
+          fi
+
       - name: Dump erzeugen
         run: |
           npx --yes supabase db dump --db-url "$SUPABASE_DB_URL" -f dump-daten.sql --data-only
           npx --yes supabase db dump --db-url "$SUPABASE_DB_URL" -f dump-schema.sql
+
+      # Ein Dump, der nur aus dem Vorspann besteht, ist kein Dump. pg_dump gibt
+      # in einigen Fehlerfaellen 0 zurueck und schreibt trotzdem fast nichts;
+      # das faellt sonst erst auf, wenn man die Sicherung braucht.
+      - name: Dump ist nicht leer
+        run: |
+          for f in dump-schema.sql dump-daten.sql; do
+            groesse=$(wc -c < "$f")
+            echo "$f: $groesse Bytes"
+            if [ "$groesse" -lt 2048 ]; then
+              echo "::error::$f ist mit $groesse Bytes zu klein, um eine brauchbare Sicherung zu sein."
+              exit 1
+            fi
+          done
 
       - name: Sicherung ablegen
         uses: actions/upload-artifact@v7
@@ -45,3 +88,38 @@ jobs:
           name: scheunenkasse-dump
           path: dump-*.sql
           retention-days: 90
+
+      # Die Meldung geht in ein Issue, nicht in eine Mail: Ein Issue steht im
+      # Repository, das ohnehin jeder oeffnet, der hier arbeitet, und es bleibt
+      # sichtbar, bis es jemand schliesst. Bestehende offene Meldung bekommt
+      # einen Kommentar statt eines zweiten Issues — sonst steht nach einem
+      # halben Jahr Sommerpause ein Dutzend gleichlautender Eintraege da.
+      - name: Fehlschlag melden
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Das Label muss VOR der Suche existieren: `gh issue list --label` und
+          # `gh issue create --label` scheitern beide an einem unbekannten
+          # Label. Beim ersten Fehlschlag ueberhaupt gibt es es noch nicht.
+          gh label create sicherung --description "Datenbanksicherung" --color B60205 >/dev/null 2>&1 || true
+
+          vorhanden=$(gh issue list --label sicherung --state open --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null || true)
+
+          if [ -n "$vorhanden" ]; then
+            # Bestehende offene Meldung bekommt einen Kommentar statt eines
+            # zweiten Issues — sonst steht nach einer halben Saison Pause ein
+            # Dutzend gleichlautender Eintraege da.
+            gh issue comment "$vorhanden" --body "Erneut fehlgeschlagen: $LAUF"
+          else
+            koerper="Der woechentliche Sicherungslauf ist fehlgeschlagen. Solange er rot ist, existiert von der Produktionsdatenbank genau eine Kopie, und die liegt bei Supabase.
+
+          Lauf: $LAUF
+
+          Behebung: docs/runbook.md, Abschnitt 1.3 (Secret SUPABASE_DB_URL) und Abschnitt 5 (Wiederherstellung)."
+            # Ohne Label anlegen, falls das Label doch nicht angelegt werden
+            # konnte: Lieber eine Meldung ohne Etikett als gar keine.
+            gh issue create --label sicherung --title "Datenbanksicherung fehlgeschlagen" --body "$koerper" \
+              || gh issue create --title "Datenbanksicherung fehlgeschlagen" --body "$koerper"
+          fi
