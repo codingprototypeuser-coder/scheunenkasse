@@ -193,7 +193,8 @@ declare
   v_ich   uuid;
   v_ziel  public.nutzer_profil;
   v_zeile public.passwort_ruecksetzung;
-  v_zuvor text;
+  v_zuvor    text;
+  v_zuvor_am timestamptz;
 begin
   v_rolle := private.aktuelle_rolle();
 
@@ -227,13 +228,23 @@ begin
    limit 1;
 
   if v_zeile.id is not null then
-    -- Den VORHERIGEN Leser holen, BEVOR der eigene Stempel ihn ueberschreibt.
-    -- Genau das ist die Auskunft, die einen zweiten Admin warnt.
-    select np.anzeigename into v_zuvor
-      from public.nutzer_profil np
-     where np.id = v_zeile.gelesen_von;
-
     v_ich := private.aktuelles_profil_id();
+
+    -- Den VORHERIGEN Leser holen, BEVOR der eigene Stempel ihn ueberschreibt —
+    -- aber NUR, wenn es ein anderer war.
+    --
+    -- Die Auskunft beantwortet die Frage "ist dieser Code noch ein Geheimnis
+    -- zwischen zwei Leuten?". Wer ihn selbst schon einmal angesehen hat, hat
+    -- sie nicht verneint. Meldete die Funktion auch den eigenen Blick, staende
+    -- beim zweiten Oeffnen desselben Dialogs eine Warnung ueber die eigene
+    -- Person — und eine Warnung, die im Regelfall erscheint, liest bald
+    -- niemand mehr.
+    if v_zeile.gelesen_von is not null and v_zeile.gelesen_von <> v_ich then
+      select np.anzeigename into v_zuvor
+        from public.nutzer_profil np
+       where np.id = v_zeile.gelesen_von;
+      v_zuvor_am := v_zeile.gelesen_am;
+    end if;
 
     update public.passwort_ruecksetzung
        set gelesen_von = v_ich,
@@ -248,7 +259,7 @@ begin
     'angefordert_am',   v_zeile.angefordert_am,
     'gueltig_bis',      v_zeile.gueltig_bis,
     'zuvor_gelesen_von', v_zuvor,
-    'zuvor_gelesen_am',  v_zeile.gelesen_am
+    'zuvor_gelesen_am',  v_zuvor_am
   );
 end;
 $$;

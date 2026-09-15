@@ -300,7 +300,9 @@ insert into tap (zeile) select ok(
     where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
   'mit Zeitpunkt (R5)');
 
--- Der ZWEITE Aufruf muss den ERSTEN Leser melden — vor dem eigenen Stempel.
+-- DER EIGENE zweite Blick ist keine Meldung wert. Waere er es, staende beim
+-- zweiten Oeffnen desselben Dialogs eine Warnung ueber die eigene Person, und
+-- eine Warnung im Regelfall liest bald niemand mehr.
 do $zweitesLesen$
 begin
   set local role authenticated;
@@ -309,14 +311,41 @@ begin
 end
 $zweitesLesen$;
 
+insert into tap (zeile) select ok(
+  (select wert ->> 'zuvor_gelesen_von' is null from ergebnis where schluessel = 'zweitesLesen'),
+  'derselbe Admin liest ein zweites Mal: KEINE Meldung — er hat den Code nicht aus der Hand gegeben (R5)');
+
+-- Ein FREMDER Blick dagegen muss gemeldet werden. Statt eines dritten
+-- Anmeldekontos (dev hat nur Anna, Bernd und den echten Admin) wird der
+-- Stempel direkt auf ein anderes Profil gesetzt — geprueft wird die
+-- Entscheidung der Funktion, nicht die Mechanik des Stempelns.
+update public.passwort_ruecksetzung
+   set gelesen_von = '77777777-7777-4777-8777-000000000242',
+       gelesen_am  = clock_timestamp() - interval '5 minutes'
+ where auth_user_id = (select auth_id from profil where name = 'bernd');
+
+do $fremdesLesen$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('fremdesLesen', format('public.nutzer_ruecksetzcode(%L)', (select id from profil where name = 'bernd')));
+  reset role;
+end
+$fremdesLesen$;
+
 insert into tap (zeile) select is(
-  (select wert ->> 'zuvor_gelesen_von' from ergebnis where schluessel = 'zweitesLesen'),
-  (select np.anzeigename from public.nutzer_profil np where np.id = (select id from profil where name = 'anna')),
-  'der zweite Aufruf nennt den vorherigen Leser — damit ein zweiter Admin sieht, dass der Code nicht mehr unter zweien ist (R5)');
+  (select wert ->> 'zuvor_gelesen_von' from ergebnis where schluessel = 'fremdesLesen'),
+  'zzz-test-Ehemalige-242',
+  'ein FREMDER vorheriger Leser wird gemeldet — der Code ist kein Geheimnis zwischen zweien mehr (R5)');
 
 insert into tap (zeile) select ok(
-  (select wert ->> 'zuvor_gelesen_am' is not null from ergebnis where schluessel = 'zweitesLesen'),
+  (select wert ->> 'zuvor_gelesen_am' is not null from ergebnis where schluessel = 'fremdesLesen'),
   '… samt Zeitpunkt (R5)');
+
+insert into tap (zeile) select is(
+  (select pr.gelesen_von from public.passwort_ruecksetzung pr
+    where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
+  (select id from profil where name = 'anna'),
+  '… und der Stempel steht danach auf dem, der zuletzt gelesen hat (R5)');
 
 -- Ein NEUER Code ist ungelesen: Der alte Stempel darf nicht stehenbleiben,
 -- sonst behauptete er, jemand haette diesen hier schon gesehen.

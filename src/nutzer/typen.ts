@@ -52,10 +52,13 @@ export interface Ruecksetzcode {
   /** ISO-Zeitstempel des Gueltigkeitsendes; null, wenn kein Code vorliegt. */
   gueltigBis: string | null
   /**
-   * Anzeigename des Admins, der DIESEN Code vor dem laufenden Aufruf schon
-   * einmal gelesen hat (R5) — null beim ersten Mal. Die Auskunft warnt einen
-   * zweiten Admin: Ein Code, den jemand anderes bereits gesehen hat, ist kein
-   * Geheimnis mehr zwischen zweien.
+   * Anzeigename eines ANDEREN Admins, der diesen Code vor dem laufenden Aufruf
+   * schon einmal gelesen hat (R5) — null beim ersten Mal.
+   *
+   * Den EIGENEN vorherigen Blick filtert bereits der Server heraus: Die Frage
+   * ist, ob der Code noch ein Geheimnis zwischen zweien ist, und wer ihn selbst
+   * angesehen hat, hat sie nicht verneint. Die Oberflaeche muss deshalb nicht
+   * vergleichen — sie zeigt die Warnung, sobald hier etwas steht.
    */
   zuvorGelesenVon: string | null
   /** ISO-Zeitstempel zu `zuvorGelesenVon`. */
