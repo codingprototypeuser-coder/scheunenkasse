@@ -10,14 +10,22 @@ const ZEILEN: InventurArtikel[] = [
 ]
 
 /** Die Seite haelt den Zustand; hier steht ihr kleinster Ersatz. */
-function Harness({ neuZuZaehlen = new Set<string>(), gesperrt = false }: { neuZuZaehlen?: Set<string>; gesperrt?: boolean }) {
+function Harness({
+  neuZuZaehlen = new Set<string>(),
+  gesperrt = false,
+  zeilen = ZEILEN,
+}: {
+  neuZuZaehlen?: Set<string>
+  gesperrt?: boolean
+  zeilen?: InventurArtikel[]
+}) {
   const [eingaben, setEingaben] = useState<Record<string, string>>({})
   return (
     <Zaehlvorlage
-      zeilen={ZEILEN}
+      zeilen={zeilen}
       eingaben={eingaben}
       onEingabe={(id, text) => setEingaben((e) => ({ ...e, [id]: text }))}
-      onStimmt={(id) => setEingaben((e) => ({ ...e, [id]: String(ZEILEN.find((z) => z.artikelId === id)?.sollMenge) }))}
+      onStimmt={(id) => setEingaben((e) => ({ ...e, [id]: String(zeilen.find((z) => z.artikelId === id)?.sollMenge) }))}
       gesperrt={gesperrt}
       neuZuZaehlen={neuZuZaehlen}
       sperrgrundId="sperrgrund"
@@ -70,5 +78,18 @@ describe('Zaehlvorlage', () => {
     render(<Harness gesperrt />)
     expect(screen.getAllByRole('textbox').every((f) => (f as HTMLInputElement).disabled)).toBe(true)
     expect(screen.getAllByRole('button', { name: 'Stimmt' }).every((k) => (k as HTMLButtonElement).disabled)).toBe(true)
+  })
+
+  it('sperrt „Stimmt" bei negativem Soll, laesst es bei positivem Soll aktiv (M6)', () => {
+    const zeilen: InventurArtikel[] = [
+      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: -3 },
+      { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 4 },
+    ]
+    render(<Harness zeilen={zeilen} />)
+
+    const pils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
+    const radler = screen.getByRole('listitem', { name: 'Radler 0,5 l' })
+    expect((within(pils).getByRole('button', { name: 'Stimmt' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(radler).getByRole('button', { name: 'Stimmt' }) as HTMLButtonElement).disabled).toBe(false)
   })
 })

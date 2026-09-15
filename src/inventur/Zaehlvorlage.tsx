@@ -80,7 +80,10 @@ export function Zaehlvorlage({
                     }`}
                   />
                 </label>
-                <Knopf type="button" disabled={gesperrt} onClick={() => onStimmt(z.artikelId)}>
+                {/* Bei negativem Soll (ein korrigierter Bestand kann das) schriebe
+                    String(z.sollMenge) einen unlesbaren Wert ins Feld — der Knopf
+                    bleibt deshalb gesperrt, kein Klick-Handler-Trick (M6). */}
+                <Knopf type="button" disabled={gesperrt || z.sollMenge < 0} onClick={() => onStimmt(z.artikelId)}>
                   Stimmt
                 </Knopf>
               </div>
