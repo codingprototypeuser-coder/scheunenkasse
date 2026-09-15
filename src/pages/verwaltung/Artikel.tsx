@@ -20,6 +20,7 @@ import {
 import type { Artikel as Artikelsatz, Preisstand } from '../../data/artikel'
 import { ladeKategorien } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
+import { artikelName } from '../../lib/artikelname'
 import { formatiereDatum } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { GANZZAHL_SATZ, ganzzahlAbSatz, leseGanzzahl } from '../../lib/ganzzahl'
@@ -82,15 +83,6 @@ interface Entwurf {
   einstandspreis: string
   /** Bereits absteigend sortiert (ladePreishistorie), der aktuelle zuoberst. */
   historie: Preisstand[]
-}
-
-/**
- * Der Name, unter dem ein Artikel angesprochen wird: "Pils 0,5 l". Ohne
- * Groesse nur die Bezeichnung — "Pils " mit haengendem Leerzeichen waere in
- * der Rueckfrage sichtbar.
- */
-function artikelName(a: Artikelsatz): string {
-  return a.groesse === null ? a.bezeichnung : `${a.bezeichnung} ${a.groesse}`
 }
 
 /**
@@ -1035,7 +1027,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                       hier kein Listenhandgriff, sondern die Ausnahme fuer
                       einen Artikel, aus dem nie verkauft wurde. */}
                   <Knopf
-                    aria-label={`${artikelName(a)} bearbeiten`}
+                    aria-label={`${artikelName(a.bezeichnung, a.groesse)} bearbeiten`}
                     // BESCHAEFTIGT, NICHT GESPERRT (Ruling R46). Der Schutz
                     // aus Ruling R35 bleibt — zwei schnelle Klicks auf
                     // verschiedene Zeilen duerfen nicht zwei Ladevorgaenge
@@ -1284,7 +1276,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         titel={
           loeschKandidat === null
             ? ''
-            : `Artikel „${artikelName(loeschKandidat)}“ wirklich löschen?`
+            : `Artikel „${artikelName(loeschKandidat.bezeichnung, loeschKandidat.groesse)}” wirklich löschen?`
         }
         schliessbar={!beschaeftigt}
         onSchliessen={() => setLoeschKandidat(null)}

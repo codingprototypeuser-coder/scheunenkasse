@@ -16,6 +16,7 @@ import { bucheWareneingang } from '../../data/wareneingang'
 import type { BuchenAuftrag } from '../../data/wareneingang'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
 import type { ErfassungsPosition } from '../../einkauf/typen'
+import { artikelName } from '../../lib/artikelname'
 import { heuteBerlin } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
@@ -112,17 +113,6 @@ const SATZ_PREIS = 'Bitte in jeder Position den Preis je Gebinde eintragen.'
  */
 const UNGEBUCHT_SATZ =
   'Auf dieser Seite steht ein Lieferschein, der noch nicht gebucht ist. Beim Verlassen ist er weg.'
-
-/**
- * Der Name, unter dem ein Artikel in der Auswahl steht: „Pils 0,5 l“. Ohne
- * Groesse nur die Bezeichnung — „Pils “ mit haengendem Leerzeichen faellt in
- * der Auswahl auf. Gleiche Regel und gleiche Schreibweise wie in
- * src/pages/Bestand.tsx, src/pages/verwaltung/Artikel.tsx und
- * src/pages/verwaltung/Einkauf.tsx.
- */
-function artikelName(eintrag: Artikel): string {
-  return eintrag.groesse === null ? eintrag.bezeichnung : `${eintrag.bezeichnung} ${eintrag.groesse}`
-}
 
 /**
  * Die Anzahl Gebinde aus dem Rohtext. `null` heisst „keine ganze Zahl“ und
@@ -624,7 +614,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         <option value="">bitte wählen</option>
                         {artikelAuswahl.map((eintrag) => (
                           <option key={eintrag.id} value={eintrag.id}>
-                            {artikelName(eintrag)}
+                            {artikelName(eintrag.bezeichnung, eintrag.groesse)}
                           </option>
                         ))}
                       </select>

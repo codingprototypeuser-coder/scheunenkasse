@@ -10,6 +10,7 @@ import { csvErzeugen, zahl } from '../lib/csv'
 import type { CsvZelle } from '../lib/csv'
 import { centAlsDezimal } from '../lib/money'
 import { formatiereDatum, formatiereZeitpunkt } from '../lib/datetime'
+import { artikelName, merkmaleText } from '../lib/artikelname'
 import type {
   AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss, VerspaeteterBon,
 } from './typen'
@@ -20,11 +21,6 @@ function betrag(cent: number | null): CsvZelle {
 
 function jaNein(wert: boolean): string {
   return wert ? 'ja' : 'nein'
-}
-
-/** „Pils 0,5 l" — dieselbe Form wie auf den Seiten. */
-function artikelName(z: { artikelBezeichnung: string; artikelGroesse: string | null }): string {
-  return z.artikelGroesse === null ? z.artikelBezeichnung : `${z.artikelBezeichnung} ${z.artikelGroesse}`
 }
 
 export function umsatzJePreislisteCsv(zeilen: AuswertungArtikelZeile[]): string {
@@ -82,11 +78,11 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
                b.rohertragGesamtUnvollstaendig ? 'Rohertrag unvollständig' : null])
 
   for (const z of b.umsatzArtikel) {
-    zeilen.push(['Umsatz je Preisliste', artikelName(z), z.preislisteBezeichnung, z.menge,
+    zeilen.push(['Umsatz je Preisliste', artikelName(z.artikelBezeichnung, z.artikelGroesse), z.preislisteBezeichnung, z.menge,
                  betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Rohertrag unvollständig' : null])
   }
   for (const z of b.ranglisteArtikel) {
-    zeilen.push(['Rangliste je Artikel', artikelName(z), null, z.menge,
+    zeilen.push(['Rangliste je Artikel', artikelName(z.artikelBezeichnung, z.artikelGroesse), null, z.menge,
                  betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Rohertrag unvollständig' : null])
   }
   for (const w of b.wareneingaenge) {
@@ -94,8 +90,7 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
   }
   for (const k of b.kassenabschluesse) {
     const zeitraum = `${formatiereZeitpunkt(k.zeitraumVon)} – ${formatiereZeitpunkt(k.zeitraumBis)}`
-    const merkmale = [k.korrigiert ? 'korrigiert' : null, k.gegengezeichnet ? 'gegengezeichnet' : null]
-      .filter((m) => m !== null).join(', ')
+    const merkmale = merkmaleText(k)
     for (const [zusatz, cent] of [['Soll', k.sollCent], ['Ist', k.istCent], ['Differenz', k.differenzCent], ['Übergabe', k.uebergabeCent]] as const) {
       zeilen.push(['Kassenabschlüsse', zeitraum, zusatz, null, betrag(cent), null, merkmale === '' ? null : merkmale])
     }

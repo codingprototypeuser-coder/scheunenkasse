@@ -6,6 +6,7 @@ import { Warten } from '../../components/Warten'
 import { gegenzeichnungCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv } from '../../auswertung/csv'
 import { ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons } from '../../data/auswertung'
 import type { AuswertungArtikelGesamt, AuswertungArtikelZeile } from '../../auswertung/typen'
+import { artikelName } from '../../lib/artikelname'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
@@ -91,15 +92,6 @@ function vergleicheNachSpalte(spalte: Spalte) {
     if (b.rohertragCent === null) return -1
     return b.rohertragCent - a.rohertragCent
   }
-}
-
-/**
- * Der Name, unter dem ein Artikel angesprochen wird: „Pils 0,5 l“. Ohne
- * Groesse nur die Bezeichnung. Gleiche Regel wie in Einkauf.tsx:51-52 und
- * Bestand.tsx:144-146 (Ruling R38).
- */
-function artikelName(zeile: { artikelBezeichnung: string; artikelGroesse: string | null }): string {
-  return zeile.artikelGroesse === null ? zeile.artikelBezeichnung : `${zeile.artikelBezeichnung} ${zeile.artikelGroesse}`
 }
 
 interface Summe {
@@ -602,7 +594,7 @@ function TabelleJePreisliste({
               {gruppe.zeilen.map((zeile) => (
                 <tr role="row" key={`${zeile.artikelId}-${zeile.preislisteId}`} className="border-b border-rand">
                   <td role="cell" data-label="Artikel" className="py-2">
-                    {artikelName(zeile)}
+                    {artikelName(zeile.artikelBezeichnung, zeile.artikelGroesse)}
                   </td>
                   <td role="cell" data-label="Preisliste" className="py-2">
                     {zeile.preislisteBezeichnung}
@@ -679,7 +671,7 @@ function TabelleJeArtikel({
         {sortiert.map((zeile) => (
           <tr role="row" key={zeile.artikelId} className="border-b border-rand">
             <td role="cell" data-label="Artikel" className="py-2">
-              {artikelName(zeile)}
+              {artikelName(zeile.artikelBezeichnung, zeile.artikelGroesse)}
             </td>
             <td role="cell" data-label="Menge" className="py-2">
               {zeile.menge}

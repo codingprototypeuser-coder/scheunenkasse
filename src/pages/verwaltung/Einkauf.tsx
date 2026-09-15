@@ -11,6 +11,7 @@ import { ladeLieferanten } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
 import { ladeLieferungen } from '../../data/wareneingang'
 import type { Lieferung, LieferungsFilter } from '../../einkauf/typen'
+import { artikelName } from '../../lib/artikelname'
 import { formatiereDatum } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -42,17 +43,7 @@ const ERFASSEN_PFAD = '/verwaltung/einkauf/neu'
  */
 const NICHTS: [Lieferung[], Lieferant[], Artikel[]] = [[], [], []]
 
-/**
- * Der Name, unter dem ein Artikel im Filter steht: „Pils 0,5 l“. Ohne Groesse
- * nur die Bezeichnung — „Pils “ mit haengendem Leerzeichen faellt in der
- * Auswahl auf. Gleiche Regel und gleiche Schreibweise wie in
- * src/pages/Bestand.tsx und src/pages/verwaltung/Artikel.tsx.
- */
-function artikelName(eintrag: Artikel): string {
-  return eintrag.groesse === null ? eintrag.bezeichnung : `${eintrag.bezeichnung} ${eintrag.groesse}`
-}
-
-/** Ob ueberhaupt gefiltert wird. Eine leere Angabe heisst „nicht filtern“. */
+/** Ob ueberhaupt gefiltert wird. Eine leere Angabe heisst „nicht filtern”. */
 function istGesetzt(filter: LieferungsFilter): boolean {
   return Object.values(filter).some((wert) => wert !== undefined && wert !== '')
 }
@@ -304,7 +295,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                   <option value="">alle</option>
                   {artikel.map((eintrag) => (
                     <option key={eintrag.id} value={eintrag.id}>
-                      {artikelName(eintrag)}
+                      {artikelName(eintrag.bezeichnung, eintrag.groesse)}
                     </option>
                   ))}
                 </select>

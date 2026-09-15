@@ -1,5 +1,6 @@
 import { Knopf } from '../components/Knopf'
-import { artikelName, istUnlesbar, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
+import { artikelName } from '../lib/artikelname'
+import { istUnlesbar, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
 import type { InventurArtikel } from './typen'
 
 /**
@@ -52,7 +53,7 @@ export function Zaehlvorlage({
 
       <ul aria-label="Zählung" className="flex flex-col gap-2">
         {zeilen.map((z) => {
-          const name = artikelName(z)
+          const name = artikelName(z.bezeichnung, z.groesse)
           const text = eingaben[z.artikelId] ?? ''
           const unlesbar = istUnlesbar(text)
           const geaendert = neuZuZaehlen.has(z.artikelId)

@@ -10,6 +10,7 @@ import { ladeArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
 import { fuegePreislistePositionHinzu, ladePreislistePositionen, ladeSonderlisten } from '../../data/preisliste'
 import type { PreislistePosition } from '../../data/preisliste'
+import { artikelName } from '../../lib/artikelname'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -27,11 +28,6 @@ import type { Kassenclient } from '../../lib/supabase'
  * Der Client kommt als Prop und nicht als Import, aus demselben Grund wie in
  * jeder anderen Seite (Ruling R17, siehe Preislisten.tsx).
  */
-
-/** „Pils 0,5 l" — dieselbe Form wie in EinkaufNeu.tsx, Artikel.tsx, Bestand.tsx. */
-function artikelName(eintrag: { bezeichnung: string; groesse: string | null }): string {
-  return eintrag.groesse === null ? eintrag.bezeichnung : `${eintrag.bezeichnung} ${eintrag.groesse}`
-}
 
 /**
  * Der Stand vor dem ersten Ladevorgang und nach einem Fehler — auf
@@ -181,7 +177,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
                       const gefunden = artikelNameFuer(p.artikelId)
                       return (
                         <tr role="row" key={p.artikelId} className="border-b border-rand">
-                          <td role="cell" className="py-2">{gefunden === undefined ? p.artikelId : artikelName(gefunden)}</td>
+                          <td role="cell" className="py-2">{gefunden === undefined ? p.artikelId : artikelName(gefunden.bezeichnung, gefunden.groesse)}</td>
                           <td role="cell" className="py-2"><Betrag cent={p.preisCent} /></td>
                         </tr>
                       )
@@ -204,7 +200,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
                   >
                     <option value="">Bitte wählen</option>
                     {aktiveArtikel.map((a) => (
-                      <option key={a.id} value={a.id}>{artikelName(a)}</option>
+                      <option key={a.id} value={a.id}>{artikelName(a.bezeichnung, a.groesse)}</option>
                     ))}
                   </select>
                 </label>

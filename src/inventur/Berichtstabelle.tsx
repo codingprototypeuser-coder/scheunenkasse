@@ -1,5 +1,5 @@
 import { Betrag } from '../components/Betrag'
-import { artikelName } from './zaehlwerk'
+import { artikelName } from '../lib/artikelname'
 import type { InventurBerichtZeile } from './typen'
 
 /**
@@ -42,10 +42,10 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
             <tr
               key={p.artikelId}
               role="row"
-              aria-label={artikelName(p)}
+              aria-label={artikelName(p.bezeichnung, p.groesse)}
               className={`border-b border-rand ${abweichung ? 'font-semibold border-l-4 border-text' : ''}`}
             >
-              <td role="cell" data-label="Artikel" className="py-2">{artikelName(p)}</td>
+              <td role="cell" data-label="Artikel" className="py-2">{artikelName(p.bezeichnung, p.groesse)}</td>
               <td role="cell" data-label="Kategorie" className="py-2">{p.kategorieName}</td>
               {p.gezaehlt ? (
                 <>

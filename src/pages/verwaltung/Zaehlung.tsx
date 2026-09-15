@@ -5,6 +5,7 @@ import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile } from '../../data/bestand'
+import { artikelName } from '../../lib/artikelname'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
 import { neueKennung } from '../../lib/kennung'
@@ -76,16 +77,6 @@ const SATZ_KOMMENTAR = 'Bitte angeben, womit die Zählung zusammenhängt (mindes
  * nach einem Fehler, den es nicht gibt, und verleitete zum dritten Versuch.
  */
 const BEREITS_GEBUCHT = 'Diese Zählung war bereits gebucht.'
-
-/**
- * Der Name, unter dem ein Artikel angesprochen wird: "Pils 0,5 l". Ohne
- * Groesse nur die Bezeichnung — "Pils " mit haengendem Leerzeichen faellt als
- * Beschriftung auf. Gleiche Regel und gleiche Schreibweise wie in
- * src/pages/Bestand.tsx und src/pages/verwaltung/Artikel.tsx.
- */
-function artikelName(zeile: BestandZeile): string {
-  return zeile.groesse === null ? zeile.bezeichnung : `${zeile.bezeichnung} ${zeile.groesse}`
-}
 
 /**
  * Was in einem Mengenfeld steht, als Zahl — oder null, wenn dort keine
@@ -609,7 +600,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                   {/* Beschriftung je Zeile, sonst hat ein Screenreader
                       zwanzig namenlose Zahlenfelder. */}
                   <label className="flex flex-1 items-center justify-between gap-3">
-                    <span>{artikelName(z.zeile)}</span>
+                    <span>{artikelName(z.zeile.bezeichnung, z.zeile.groesse)}</span>
                     <input
                       // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
                       // Zahlenfeld machte aus einer Zwischeneingabe wie "2."

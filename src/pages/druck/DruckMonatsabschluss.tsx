@@ -5,6 +5,7 @@ import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
 import { Druckkopf } from '../../druck/Druckkopf'
 import { Druckseite } from '../../druck/Druckseite'
+import { artikelName, merkmaleText } from '../../lib/artikelname'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -21,15 +22,6 @@ import type { Monatsabschluss } from '../../auswertung/typen'
  * Plain <table> ohne .kartenliste (A4 < 48rem), <thead> je Seite wiederholt
  * print.css.
  */
-
-function artikelName(z: { artikelBezeichnung: string; artikelGroesse: string | null }): string {
-  return z.artikelGroesse === null ? z.artikelBezeichnung : `${z.artikelBezeichnung} ${z.artikelGroesse}`
-}
-
-function merkmale(k: { korrigiert: boolean; gegengezeichnet: boolean }): string {
-  return [k.korrigiert ? 'korrigiert' : null, k.gegengezeichnet ? 'gegengezeichnet' : null]
-    .filter((m) => m !== null).join(', ')
-}
 
 const TH = 'py-2'
 const TD = 'py-1'
@@ -73,8 +65,8 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
             </tr></thead>
             <tbody>
               {b.umsatzArtikel.map((z) => (
-                <tr key={`${z.artikelId}-${z.preislisteId}`} aria-label={`${artikelName(z)} ${z.preislisteBezeichnung}`} className="border-b border-rand">
-                  <td className={TD}>{artikelName(z)}</td><td className={TD}>{z.preislisteBezeichnung}</td>
+                <tr key={`${z.artikelId}-${z.preislisteId}`} aria-label={`${artikelName(z.artikelBezeichnung, z.artikelGroesse)} ${z.preislisteBezeichnung}`} className="border-b border-rand">
+                  <td className={TD}>{artikelName(z.artikelBezeichnung, z.artikelGroesse)}</td><td className={TD}>{z.preislisteBezeichnung}</td>
                   <td className={TD}>{z.menge}</td><td className={TD}><Betrag cent={z.umsatzCent} /></td>
                   <td className={TD}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
                 </tr>
@@ -97,7 +89,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
             <tbody>
               {b.ranglisteArtikel.map((z) => (
                 <tr key={z.artikelId} className="border-b border-rand">
-                  <td className={TD}>{artikelName(z)}</td><td className={TD}>{z.menge}</td>
+                  <td className={TD}>{artikelName(z.artikelBezeichnung, z.artikelGroesse)}</td><td className={TD}>{z.menge}</td>
                   <td className={TD}><Betrag cent={z.umsatzCent} /></td>
                   <td className={TD}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
                 </tr>
@@ -145,7 +137,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
                     <td className={TD}>{formatiereZeitpunkt(k.zeitraumVon)} – {formatiereZeitpunkt(k.zeitraumBis)}</td>
                     <td className={TD}><Betrag cent={k.sollCent} /></td><td className={TD}><Betrag cent={k.istCent} /></td>
                     <td className={TD}><Betrag cent={k.differenzCent} /></td><td className={TD}><Betrag cent={k.uebergabeCent} /></td>
-                    <td className={TD}>{merkmale(k)}</td>
+                    <td className={TD}>{merkmaleText(k)}</td>
                   </tr>
                 ))}
               </tbody>

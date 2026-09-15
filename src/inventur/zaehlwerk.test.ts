@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { artikelName, istUnlesbar, zaehlungenAus, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
+import { artikelName } from '../lib/artikelname'
+import { istUnlesbar, zaehlungenAus, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
 import type { InventurArtikel } from './typen'
 
 const ZEILEN: InventurArtikel[] = [
@@ -70,7 +71,7 @@ describe('istUnlesbar', () => {
 
 describe('artikelName', () => {
   it('haengt die Groesse mit Leerzeichen an, ohne Groesse nur die Bezeichnung', () => {
-    expect(artikelName({ bezeichnung: 'Pils', groesse: '0,5 l' })).toBe('Pils 0,5 l')
-    expect(artikelName({ bezeichnung: 'Sekt', groesse: null })).toBe('Sekt')
+    expect(artikelName('Pils', '0,5 l')).toBe('Pils 0,5 l')
+    expect(artikelName('Sekt', null)).toBe('Sekt')
   })
 })

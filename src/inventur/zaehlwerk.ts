@@ -11,11 +11,6 @@ export interface Zaehlwerk {
   unlesbar: number
 }
 
-/** „Pils 0,5 l" — dieselbe Form wie in Bestand.tsx, Artikel.tsx, Auswertungen.tsx. */
-export function artikelName(z: { bezeichnung: string; groesse: string | null }): string {
-  return z.groesse === null ? z.bezeichnung : `${z.bezeichnung} ${z.groesse}`
-}
-
 /** Leer oder nur Leerraum heisst: nicht gezaehlt (R1). */
 function istGefuellt(text: string | undefined): text is string {
   return text !== undefined && text.trim() !== ''

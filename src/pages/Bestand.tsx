@@ -8,6 +8,7 @@ import { Warten } from '../components/Warten'
 import { ladeBestand } from '../data/bestand'
 import type { BestandZeile } from '../data/bestand'
 import { ladeBestellvorschlag } from '../data/wareneingang'
+import { artikelName } from '../lib/artikelname'
 import { useAsync } from '../lib/useAsync'
 import type { Kassenclient } from '../lib/supabase'
 
@@ -127,22 +128,6 @@ function markierung(zeile: BestandZeile): { wort: string; klasse: string } | nul
     return { wort: 'unter Mindestbestand', klasse: 'text-mindestbestand' }
   }
   return null
-}
-
-/**
- * Der Name, unter dem ein Artikel angesprochen wird: "Pils 0,5 l". Ohne
- * Groesse nur die Bezeichnung — "Pils " mit haengendem Leerzeichen faellt in
- * der Spalte auf. Gleiche Regel und gleiche Schreibweise wie in
- * src/pages/verwaltung/Artikel.tsx.
- *
- * Der Parameter ist STRUKTURELL und nicht `BestandZeile`: Beide Tabellen
- * dieser Seite nennen denselben Artikel, und `BestandZeile` wie
- * `Bestellzeile` tragen `bezeichnung` und `groesse` gleich. Zwei Fassungen
- * derselben Regel wuerden auseinanderlaufen, und dann hiesse eine Zeile in der
- * einen Tabelle "Pils 0,5 l" und in der anderen "Pils".
- */
-function artikelName(zeile: { bezeichnung: string; groesse: string | null }): string {
-  return zeile.groesse === null ? zeile.bezeichnung : `${zeile.bezeichnung} ${zeile.groesse}`
 }
 
 export function Bestand({ client }: { client: Kassenclient }) {
@@ -485,7 +470,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                             Spalte ohne data-label steht am Telefon ohne ihren
                             Namen da. */}
                         <td role="cell" data-label="Artikel" className="py-2">
-                          {artikelName(zeile)}
+                          {artikelName(zeile.bezeichnung, zeile.groesse)}
                         </td>
                         <td role="cell" data-label="Bestand" className="py-2">
                           {zeile.bestand}
@@ -566,7 +551,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   return (
                     <tr role="row" key={zeile.artikelId} className="border-b border-rand">
                       <td role="cell" data-label="Artikel" className="py-2">
-                        {artikelName(zeile)}
+                        {artikelName(zeile.bezeichnung, zeile.groesse)}
                         {/* Ruling R49: Ein stillgelegter Artikel steht sonst
                             unterschiedslos zwischen den anderen — man sieht
                             seinen Bestand, meldet ihn zur Nachbestellung und

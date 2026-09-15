@@ -6,6 +6,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
+import { artikelName, merkmaleText } from '../../lib/artikelname'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
@@ -27,8 +28,8 @@ import { useAsync } from '../../lib/useAsync'
  * und nicht den Text.
  *
  * `umsatzArtikel` (der Umsatz je Artikel UND Preisliste) BLEIBT BEWUSST
- * UNGEZEIGT (Ruling R57): F-64 verlangt „Umsatz gesamt und je Artikel", und
- * das leistet die Rangliste. Eine zweite Tabelle „je Preisliste" kommt mit der
+ * UNGEZEIGT (Ruling R57): F-64 verlangt „Umsatz gesamt und je Artikel”, und
+ * das leistet die Rangliste. Eine zweite Tabelle „je Preisliste” kommt mit der
  * Etappe fuer Export und Druck; gespeichert ist das Feld laengst, der Bericht
  * muss dafuer nicht neu erzeugt werden — seit Etappe 12 zeigt die Druckansicht
  * (`/druck/monatsabschluss/:id`) und die CSV-Datei das Feld; diese
@@ -37,31 +38,6 @@ import { useAsync } from '../../lib/useAsync'
  * Der Client kommt als Prop und nicht als Import, aus demselben Grund wie in
  * jeder anderen Seite (Ruling R17).
  */
-
-/** „Pils 0,5 l“ — dieselbe Form wie in Einkauf.tsx, EinkaufNeu.tsx, Auswertungen.tsx. */
-function artikelName(zeile: { artikelBezeichnung: string; artikelGroesse: string | null }): string {
-  return zeile.artikelGroesse === null
-    ? zeile.artikelBezeichnung
-    : `${zeile.artikelBezeichnung} ${zeile.artikelGroesse}`
-}
-
-/**
- * Ruling R61: Die gespeicherten Merkmale eines Kassenabschlusses als
- * lesbarer Text, leer wenn keines zutrifft.
- *
- * Der Bericht rechnet mit dem KORRIGIERTEN Stand (Entscheidung 12) — ohne
- * dieses Merkmal liesse sich eine korrigierte Zeile nicht von einer bloss
- * gezaehlten unterscheiden, obwohl der Verlauf nach F-54 genau darauf zeigt.
- * Eine leere Zelle wird in der Kartenansicht ausgeblendet (src/index.css,
- * `td[data-label='Merkmale']:empty`), damit dort keine beschriftete Zeile
- * ohne Inhalt entsteht.
- */
-function merkmaleText(k: { korrigiert: boolean; gegengezeichnet: boolean }): string {
-  const teile: string[] = []
-  if (k.korrigiert) teile.push('korrigiert')
-  if (k.gegengezeichnet) teile.push('gegengezeichnet')
-  return teile.join(', ')
-}
 
 export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   const { id } = useParams<{ id: string }>()
@@ -192,7 +168,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
               {bericht.ranglisteArtikel.map((z) => (
                 <tr role="row" key={z.artikelId} className="border-b border-rand">
                   <td role="cell" data-label="Artikel" className="py-2">
-                    {artikelName(z)}
+                    {artikelName(z.artikelBezeichnung, z.artikelGroesse)}
                   </td>
                   <td role="cell" data-label="Menge" className="py-2">
                     {z.menge}
