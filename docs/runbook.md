@@ -542,7 +542,10 @@ Dashboard mit „Auto Confirm User". Die Passwoerter stehen in
 | --- | --- | --- | --- |
 | `anna.tresen@example.org` | benutzer | ja | Normalfall |
 | `bernd.gesperrt@example.org` | benutzer | **nein** | Fixture fuer die Auth-Phase `deaktiviert` |
-| `zzz-test-anmeldename@konto.scheunenkasse.invalid` | benutzer | ja | Handabnahme Etappe 13 (Nutzername); danach loeschbar |
+
+Das Wegwerfkonto der Handabnahme von Etappe 13 (`zzz-test-anmeldename@konto.scheunenkasse.invalid`)
+ist am 15.09.2026 im Dashboard geloescht; sein Profil „zzz-test Umbenannt“ bleibt ohne Konto als
+Namenstraeger von Bon 27/2026 stehen und zaehlt nicht als Konto.
 
 `example.org` ist nach RFC 2606 fuer Beispiele reserviert; an diese Adressen
 geht nie Post hinaus.
