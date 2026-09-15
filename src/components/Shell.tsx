@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import type { Database } from '../lib/database.types'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Dialog } from './Dialog'
 import { Knopf } from './Knopf'
 import { useNavigationssperre } from './navigationssperreKontext'
+
+// Aus dem Schema abgeleitet wie in src/data/nutzerProfil.ts; components/ bezieht nichts aus data/.
+type Rolle = Database['public']['Enums']['rolle']
 
 /**
  * Rahmen der angemeldeten Anwendung: Kopfzeile mit Namen und Abmelden,
@@ -24,6 +28,7 @@ import { useNavigationssperre } from './navigationssperreKontext'
  * eigenes `rolle === 'verwalter' || rolle === 'admin'`: Das waere eine zweite
  * Fassung der Ordnung, die von der ersten wegdriften kann (Ruling R19). Fehlt
  * das Profil, liefert sie false — kein Profil ist keine ausreichende Rolle.
+ * Ab Verwalter, fuer „Nutzer" ab Admin.
  *
  * Diese Sichtbarkeit ist Bequemlichkeit und keine Grenze. Wer die Adresse von
  * Hand eingibt, trifft auf RequireRolle, und wer die REST-Schnittstelle
@@ -57,31 +62,36 @@ const ALLE_PUNKTE = [
   { zu: '/abschluss', text: 'Abschluss' },
 ]
 
-/** Was erst ab Verwalter erscheint. */
-const VERWALTUNGSPUNKTE = [
+/** Was erst ab Verwalter erscheint — und mit `ab: 'admin'` erst ab Admin. */
+const VERWALTUNGSPUNKTE: { zu: string; text: string; ab?: Rolle }[] = [
   { zu: '/verwaltung/artikel', text: 'Artikel' },
   { zu: '/verwaltung/kategorien', text: 'Kategorien' },
   { zu: '/verwaltung/lieferanten', text: 'Lieferanten' },
   // Neben „Lieferanten” und nicht am Ende: Wer Ware bucht, kommt vom
-  // Lieferanten her. Die Leiste traegt (Stand Etappe 12) zehn Verwaltungspunkte,
-  // gesamt 3 + 10 = 13, und schiebt am Handy weiter seitlich — bekannt und
+  // Lieferanten her. Die Leiste traegt (Stand Etappe 12) elf Verwaltungspunkte fuer Admins,
+  // gesamt 3 + 11 = 14, und schiebt am Handy weiter seitlich — bekannt und
   // hingenommen (siehe die Begruendung am <nav>).
   { zu: '/verwaltung/einkauf', text: 'Einkauf' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
-  // Dreizehnter Punkt (Etappe 12): neben „Zaehlung", weil Inventur und
+  // Dreizehnter Punkt (Etappe 12): neben „Zaehlung”, weil Inventur und
   // Bestandskorrektur dieselbe Handlung im Lager sind — derselbe Kompromiss
-  // an der Leiste wie bei jedem Punkt seit „Einkauf".
+  // an der Leiste wie bei jedem Punkt seit „Einkauf”.
   { zu: '/verwaltung/inventur', text: 'Inventur' },
-  // Zehnter Punkt (Etappe 10): der Sprung von acht auf neun mit "Einkauf"
+  // Zehnter Punkt (Etappe 10): der Sprung von acht auf neun mit “Einkauf”
   // war bereits bewusst hingenommen (Kommentar oben) — derselbe Kompromiss
   // gilt hier ohne neue Abwaegung.
   { zu: '/verwaltung/preislisten', text: 'Preislisten' },
   // Elfter und zwoelfter Punkt (Etappe 11): der Sprung von zehn auf zwoelf
   // Punkte wird ohne neue Abwaegung hingenommen — derselbe Kompromiss wie
-  // bei "Einkauf" (acht -> neun) und "Preislisten" (neun -> zehn) oben.
+  // bei “Einkauf” (acht -> neun) und “Preislisten” (neun -> zehn) oben.
   { zu: '/verwaltung/auswertungen', text: 'Auswertungen' },
   { zu: '/verwaltung/monatsabschluss', text: 'Monatsabschluss' },
   { zu: '/verwaltung/bons', text: 'Bons' },
+  // Elfter Punkt (Etappe 13): die Nutzerverwaltung, nur fuer Admins (F-03,
+  // Abschnitt 3). Am Ende der Leiste — derselbe hingenommene Kompromiss an
+  // der Breite wie bei jedem Punkt seit “Einkauf”. `ab` je Eintrag statt
+  // einer zweiten Liste, damit die Reihenfolge an einer Stelle steht.
+  { zu: '/verwaltung/nutzer', text: 'Nutzer', ab: 'admin' },
 ]
 
 const KASSE_VERLASSEN_TITEL = 'Kasse verlassen?'
@@ -95,8 +105,13 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [ziel, setZiel] = useState<Ziel | null>(null)
-  const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')
-  const punkte = darfVerwalten ? [...ALLE_PUNKTE, ...VERWALTUNGSPUNKTE] : ALLE_PUNKTE
+  // Je Punkt gefiltert, nicht die Liste als Ganzes: Ein Punkt ohne `ab`
+  // verlangt Verwalter, „Nutzer" verlangt Admin. hatMindestensRolle ist
+  // fail-closed bei fehlendem Profil.
+  const punkte = [
+    ...ALLE_PUNKTE,
+    ...VERWALTUNGSPUNKTE.filter((punkt) => hatMindestensRolle(profil?.rolle, punkt.ab ?? 'verwalter')),
+  ]
 
   // RULING R144: Steht ein Sperrsatz, wechselt kein Punkt und meldet sich
   // niemand ab, ohne dass die Rueckfrage bejaht wurde.

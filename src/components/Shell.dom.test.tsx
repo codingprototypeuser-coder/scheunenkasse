@@ -105,6 +105,9 @@ const VERWALTUNGSPUNKTE = [
   'Bons',
 ]
 
+/** Der elfte Punkt (Etappe 13): nur fuer Admins — die Nutzerverwaltung (F-03). */
+const ADMINPUNKTE = ['Nutzer']
+
 /**
  * Die Punkte, die JEDE angemeldete Rolle sieht — sie zaehlen hier nicht mit.
  *
@@ -158,20 +161,22 @@ describe('Navigation der Shell', () => {
     expect(screen.queryByRole('link', { name: 'Monatsabschluss' })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin alle zehn Verwaltungspunkte', () => {
+  it('zeigt einer Verwalterin alle zehn Verwaltungspunkte, aber nicht „Nutzer"', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
     expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
+    expect(screen.queryByRole('link', { name: 'Nutzer' })).toBeNull()
   })
 
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
   // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
-  // darueber blieben trotzdem gruen.
-  it('zeigt einer Adminin ebenfalls alle zehn Verwaltungspunkte', () => {
+  // darueber blieben trotzdem gruen. Seit Etappe 13 kommt „Nutzer" dazu.
+  it('zeigt einer Adminin alle zehn Verwaltungspunkte und dazu „Nutzer"', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
-    expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
+    expect(sichtbareVerwaltungspunkte()).toEqual([...VERWALTUNGSPUNKTE, ...ADMINPUNKTE])
+    expect(screen.getByRole('link', { name: 'Nutzer' }).getAttribute('href')).toBe('/verwaltung/nutzer')
   })
 
   it('zeigt ohne Profil keinen Verwaltungspunkt — kein Profil ist keine ausreichende Rolle', () => {
