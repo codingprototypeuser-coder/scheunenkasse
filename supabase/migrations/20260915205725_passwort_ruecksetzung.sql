@@ -235,7 +235,11 @@ begin
   -- (R4) — sie saehe also fuer immer den verbrauchten, und der Admin liese
   -- eine tote Ziffernfolge vor. Ein Fehler, der erst beim ZWEITEN Einsatz
   -- auftritt, also im Betrieb.
-  select pg_catalog.coalesce(u.recovery_token, '') <> '' into v_offen
+  -- coalesce steht UNQUALIFIZIERT, obwohl search_path leer ist: Es ist ein
+  -- Konstrukt der SQL-Grammatik und keine Funktion im Katalog.
+  -- pg_catalog.coalesce(...) gibt es nicht und endet in 42883 — hier einmal
+  -- gebaut und von pgTAP gefangen.
+  select coalesce(u.recovery_token, '') <> '' into v_offen
     from auth.users u
    where u.id = v_ziel.auth_user_id;
 
@@ -246,7 +250,7 @@ begin
    where pr.auth_user_id = v_ziel.auth_user_id
      and pr.aktionstyp = 'recovery'
      and pr.gueltig_bis > pg_catalog.clock_timestamp()
-     and pg_catalog.coalesce(v_offen, false)
+     and coalesce(v_offen, false)
    order by pr.angefordert_am desc
    limit 1;
 

@@ -58,7 +58,11 @@ delete from public.passwort_ruecksetzung
 -- nutzer_ruecksetzcode liefert nur, solange GoTrues recovery_token NICHT leer
 -- ist (R6). In der Testtransaktion wird er deshalb von Hand gesetzt — echte
 -- Token entstehen nur ueber /recover, und das ist kein Datenbankvorgang.
-update auth.users set recovery_token = 'zzz-test-offener-token'
+--
+-- Der Wert muss je Konto verschieden sein: auth.users.recovery_token traegt
+-- einen EINDEUTIGEN Index (recovery_token_idx). Derselbe Text fuer zwei Konten
+-- bricht mit 23505.
+update auth.users set recovery_token = 'zzz-test-offen-' || id::text
  where id in (select auth_id from profil);
 
 grant select on profil to authenticated;
@@ -403,8 +407,8 @@ insert into tap (zeile) select ok(
     where pr.auth_user_id = (select auth_id from profil where name = 'bernd')),
   '… die Zeile bleibt, sie taugt nur nicht mehr als Auskunft (R6)');
 
--- Fuer die folgenden Faelle wieder einen offenen Token.
-update auth.users set recovery_token = 'zzz-test-offener-token'
+-- Fuer die folgenden Faelle wieder einen offenen Token (eindeutig, siehe oben).
+update auth.users set recovery_token = 'zzz-test-offen-wieder-' || id::text
  where id = (select auth_id from profil where name = 'bernd');
 
 -- Denselben Code in die Vergangenheit schieben.
