@@ -37,17 +37,12 @@ import type { Kassenclient } from '../../lib/supabase'
  */
 
 /**
- * WARNUNG FUER ETAPPE 12 — DIE INVENTURMASKE ERBT DIESE HIER NICHT.
- *
- * Die Inventurmaske aus F-65 darf diese nicht erben. F-65 lebt vom Unterschied
- * zwischen "gezaehlt, stimmt" und "nicht gezaehlt", und mit Vorbefuellung
- * sieht jede Zeile aus wie gezaehlt. Sie startet leer oder fuehrt je Zeile ein
- * ausdrueckliches Kennzeichen.
- *
- * Umlautfrei wie jeder Codekommentar im Haus; CLAUDE.md macht fuer Zitate
- * keine Ausnahme (dieselbe Entscheidung wie in src/data/bestand.ts). Am
- * Bildschirm steht kein Wort davon — die Warnung richtet sich an den, der
- * spaeter daneben baut.
+ * DIE INVENTURMASKE ERBT DIESE VORBEFUELLUNG NICHT — und tut es seit Etappe
+ * 12 auch nicht: src/inventur/Zaehlvorlage.tsx startet leer, mit einem
+ * „Stimmt"-Knopf je Zeile (R1). F-65 lebt vom Unterschied zwischen "gezaehlt,
+ * stimmt" und "nicht gezaehlt", und mit Vorbefuellung saehe jede Zeile aus
+ * wie gezaehlt. Diese Maske hier ist F-31, die Bestandskorrektur; dort ist
+ * der Systemwert der richtige Ausgangspunkt.
  */
 
 /** Woertlich aus dem Auftrag, und er steht UEBER der Liste. */

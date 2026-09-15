@@ -1385,14 +1385,14 @@ describe('Zaehlung — die Warnung fuer Etappe 12', () => {
     const bloecke = zaehlungQuelltext.slice(0, ersteDeklaration).match(/\/\*\*[\s\S]*?\*\//g) ?? []
     const warnung = bloecke
       .map((block) => block.replace(/\n\s*\*/g, '').replace(/\s+/g, ' '))
-      .find((block) => block.includes('Die Inventurmaske aus F-65 darf diese nicht erben.'))
+      .find((block) => block.includes('DIE INVENTURMASKE ERBT DIESE VORBEFUELLUNG NICHT'))
 
     expect(warnung).toBeDefined()
     expect(warnung).toContain(
-      'F-65 lebt vom Unterschied zwischen "gezaehlt, stimmt" und "nicht gezaehlt", und mit Vorbefuellung sieht jede Zeile aus wie gezaehlt.',
+      'und tut es seit Etappe 12 auch nicht: src/inventur/Zaehlvorlage.tsx startet leer',
     )
     expect(warnung).toContain(
-      'Sie startet leer oder fuehrt je Zeile ein ausdrueckliches Kennzeichen.',
+      'Diese Maske hier ist F-31, die Bestandskorrektur; dort ist der Systemwert der richtige Ausgangspunkt.',
     )
   })
 })

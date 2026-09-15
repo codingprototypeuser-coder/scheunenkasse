@@ -109,7 +109,7 @@ F-65 wird entsprechend nachgezogen (siehe „Was die Spezifikation nachzieht").
 
 ### R5 — `gezaehlt_am` ist der Buchungsmoment, und das ist kein Zugeständnis
 
-`inventur.gezaehlt_am` setzt die Funktion selbst auf `now()`. Es gibt **keinen**
+`inventur.gezaehlt_am` setzt die Funktion selbst mit `clock_timestamp()` **nach** den Sperren und dem Veto — `now()` stünde fest, bevor die Sperre versucht wird, und R5s Begründung gilt nur für einen Stempel unter der Sperre. Es gibt **keinen**
 Parameter dafür.
 
 Der Grund ist R2, und er ist nicht offensichtlich: Wer den Bericht später liest,
@@ -224,8 +224,9 @@ Tabellenbedingung `inventur_position_ist_nicht_negativ` sagt dasselbe.
 | SK061 | **neu** — Bestand hat sich seit dem Zählen geändert (R2) |
 | SK062 | **neu** — Artikel doppelt in der Zählung |
 | SK063 | **neu** — Artikel unbekannt oder nicht aktiv |
+| SK064 | **neu** — Auftrag unbrauchbar: Kennung, Form, Menge, mehr als 500 Zeilen (analog SK070) |
 
-SK061–SK069 waren frei; SK060 gehört bereits zur Inventur.
+SK061–SK069 waren frei; vier davon sind jetzt belegt.
 
 ### Privilegien
 
@@ -297,7 +298,9 @@ sichtbar, „Stimmt"-Knopf je Zeile, darunter die Zählung „14 von 38 gezählt
 Abweichungen". Sie ist **keine Grenze**: Leere Liste, unzulässige Menge,
 doppelter Artikel prüft die Datenbank selbst.
 
-`Berichtszeile.tsx`, `Differenzanzeige.tsx` — geteilte Bausteine für Bericht
+Nach SK061 lädt die Maske den Soll nach, leert die Felder der Zeilen, deren Soll sich geändert hat, und markiert sie; alle anderen Eingaben bleiben stehen. Sie parst den Satz nie.
+
+`Berichtstabelle.tsx`, `Differenzanzeige.tsx` — geteilte Bausteine für Bericht
 und Druckansicht.
 
 ### `src/druck/` (neu)
@@ -337,7 +340,7 @@ CSV", daneben auf den drei Berichtsseiten „Drucken".
 
 ## Tests
 
-**pgTAP** — neue Datei `230_rpc_inventur_buchen.sql`:
+**pgTAP** — neue Datei `233_rpc_inventur_buchen.sql`:
 
 - Guard: `anon` und `benutzer` kommen nicht durch (SK001/SK002)
 - Idempotenz: zweiter Aufruf mit derselben Kennung meldet `bereits_gebucht`,
@@ -347,6 +350,11 @@ CSV", daneben auf den drei Berichtsseiten „Drucken".
 - Gleiche Zeile erzeugt eine Position und **keine** Bewegung
 - Abweichende Zeile erzeugt eine Position **und** eine Bewegung mit
   `typ = 'inventur'` und gesetztem `inventur_id`
+
+Neue Datei `234_rpc_inventur_lesen.sql`:
+
+- `inventur_bericht` liefert einen Left Join über alle aktiven Artikel
+- `inventuren` listet Kopf, Person und Zählwerk
 - Left Join: Ein nicht gezählter Artikel erscheint im Bericht als „nicht
   gezählt", nicht als fehlende Zeile
 - R6: unbekannter Einkaufspreis setzt `bewertung_unvollstaendig`
@@ -369,7 +377,7 @@ Druckseiten (kein Navigationsbaum, Kopf vollständig).
   unvollständigen Bewertung (R6).
 - **Abschnitt 6**: `inventur_buchen`, `inventur_bericht` und `inventuren`
   aufnehmen, samt dem Grund für den mitgelieferten Anzeigenamen.
-- **Abschnitt 7.2**: SK061, SK062, SK063.
+- **Abschnitt 7.2**: SK061, SK062, SK063, **SK064**.
 - **F-63**: Der Satz, dass die Auswertungen als CSV exportierbar sind und die
   Bewegungsdaten einer späteren Etappe vorbehalten bleiben (R3).
 - **Kopfzeile**: Version 1.7.

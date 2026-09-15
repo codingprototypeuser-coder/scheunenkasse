@@ -93,6 +93,16 @@ seine Typen (`Wiederholungsregel`) per `import type` daraus.
 nie `pages/`, `data/` oder `auth/`, und `src/data/auswertung.ts` bezieht
 seine Typen per `import type` daraus.
 
+`src/inventur/` hält es genauso: Es importiert `components/` und `lib/`,
+nie `pages/`, `data/` oder `auth/`, und `src/data/inventur.ts` bezieht
+seine Typen per `import type` daraus.
+
+`src/druck/` ist die Hülle der Druckseiten und importiert nur `components/`
+und `lib/`. Die Druckseiten selbst liegen unter `src/pages/druck/`; sie
+liegen als Routen **neben** `Shell`, aber innerhalb von `RequireAuth` und
+`RequireRolle`. Drucktabellen tragen nie `kartenliste` — `index.css` klappt
+die Klasse unter 48rem in Karten, und ein A4-Blatt ist schmaler.
+
 ## Fehler
 
 Nie stilles Scheitern. Kein `catch {}` ohne Reaktion — wo ein Fehler wirklich
