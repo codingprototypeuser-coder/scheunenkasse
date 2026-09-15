@@ -197,7 +197,7 @@ Tabellenbedingung `inventur_position_ist_nicht_negativ` sagt dasselbe.
    ersten drei Artikelnamen und der Zahl der übrigen. Kein Teilbuchen: Die
    ganze Transaktion fällt, die Maske behält ihre Zahlen.
 8. **Kopf schreiben.** `inventur (id, nutzer_id, gezaehlt_am, bemerkung)` mit
-   `gezaehlt_am := now()` (R5).
+   `gezaehlt_am := clock_timestamp()` (R5).
 9. **Positionen schreiben.** Je Zeile `soll_menge`, `ist_menge` und
    `einkaufspreis_cent` — eingefroren aus dem Artikel, nullbar (R6). **Auch
    Zeilen ohne Differenz**; das ist der Zweck der eigenen Tabelle.
