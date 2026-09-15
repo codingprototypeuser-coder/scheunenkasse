@@ -30,7 +30,11 @@
 -- Drift und bekaeme SK061 statt bereits_gebucht.
 --
 -- SPERRREIHENFOLGE: Artikel, dann Bestandszeile, aufsteigend nach artikel_id —
--- wie kassieren, artikel_loeschen und bestand_korrigieren. Die Sperre auf
+-- wie kassieren, artikel_loeschen und bestand_korrigieren. Die Artikelzeile
+-- nimmt for no key update (schuetzt gegen Loeschen und Deaktivieren, aber
+-- nicht gegen das for key share jedes Fremdschluessel-Inserts beim
+-- Kassieren) statt for update, sonst staende die Kasse fuer die Dauer der
+-- Buchung (Praezedenz: wareneingang_buchen, 20260904080000). Die Sperre auf
 -- artikel_bestand steht hier beim LESEN (for update), denn gebucht wird die
 -- DIFFERENZ aus einem gelesenen Wert (Read-Modify-Write; Begruendung
 -- ausfuehrlich in 20260904060000_rpc_bestand_korrigieren.sql).
@@ -163,12 +167,16 @@ begin
      order by 1
   loop
     -- Artikel zuerst (Hausreihenfolge), gesperrt gegen Loeschen und
-    -- Deaktivieren waehrend der Buchung.
+    -- Deaktivieren waehrend der Buchung. for no key update statt for update:
+    -- eine Inventur sperrt sonst so gut wie jeden aktiven Artikel und
+    -- kollidiert mit dem for key share, das jedes Fremdschluessel-Insert beim
+    -- Kassieren nimmt — die Kasse stuende fuer die Dauer der Buchung
+    -- (Praezedenz: wareneingang_buchen, 20260904080000, Zeile 41-47).
     select a.bezeichnung, a.groesse, a.aktiv, a.einkaufspreis_cent
       into v_artikel
       from public.artikel a
      where a.id = v_pos.artikel_id
-       for update;
+       for no key update;
 
     if not found or not v_artikel.aktiv then
       raise exception 'Die Zählung nennt einen Artikel, der unbekannt oder nicht mehr aktiv ist. Bitte die Liste neu laden.'
