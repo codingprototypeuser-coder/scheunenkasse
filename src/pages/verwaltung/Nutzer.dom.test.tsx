@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Nutzer } from './Nutzer'
-import { ladeNutzer, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import { ladeNutzer, ladeRuecksetzcode, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import { fordereRuecksetzungAn } from '../../auth/passwort'
 import type { NutzerZeile } from '../../nutzer/typen'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
@@ -12,6 +13,9 @@ import type { Kassenclient } from '../../lib/supabase'
  * die Datenbank nicht und die Sitzung nur ueber ist_ich aus der Zeile.
  */
 vi.mock('../../data/nutzerVerwaltung')
+// Anfordern laeuft ueber einen Auth-Endpunkt, nicht ueber eine RPC — deshalb
+// ein zweites Modul. src/lib/supabase.ts wirft ohne Umgebung beim Auswerten.
+vi.mock('../../auth/passwort')
 
 const CLIENT = {} as Kassenclient
 
@@ -36,7 +40,15 @@ beforeEach(() => {
   vi.mocked(setzeKontakt).mockImplementation((_c, id, anzeigename, email) =>
     Promise.resolve({ ...BERND, id, anzeigename, email }),
   )
+  vi.mocked(ladeRuecksetzcode).mockResolvedValue({ code: null, angefordertAm: null, gueltigBis: null })
+  vi.mocked(fordereRuecksetzungAn).mockResolvedValue(undefined)
 })
+
+const CODE = {
+  code: '24681357',
+  angefordertAm: '2026-09-15T21:00:00+00:00',
+  gueltigBis: '2026-09-15T22:00:00+00:00',
+}
 
 async function baue() {
   render(<Nutzer client={CLIENT} />)
@@ -207,5 +219,87 @@ describe('Nutzer — Kontaktdaten', () => {
 
     expect(await screen.findByText('Die E-Mail-Adresse ist nicht gültig.')).toBeDefined()
     expect(screen.getByRole('dialog')).toBeDefined()
+  })
+})
+
+
+describe('Nutzer — Passwort zuruecksetzen', () => {
+  it('bietet die Ruecksetzung nur bei aktiven Konten mit Anmeldekonto an', async () => {
+    const INAKTIV: NutzerZeile = { ...BERND, id: 'p-inaktiv', anzeigename: 'Carla', aktiv: false }
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND, EHEMALIGE, INAKTIV])
+    await baue()
+
+    expect(screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' })).toBeTruthy()
+    // Das eigene Konto (SK107), ein Profil ohne Konto (SK109) und ein
+    // deaktiviertes (SK114) tragen den Knopf nicht — ein Knopf, der
+    // verlaesslich in einen Fehler laeuft, ist keiner.
+    expect(screen.queryByRole('button', { name: 'Passwort von Daniela zurücksetzen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Passwort von Ehemalige zurücksetzen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Passwort von Carla zurücksetzen' })).toBeNull()
+  })
+
+  it('fordert an, wenn kein Code vorliegt, und zeigt danach den geholten Code', async () => {
+    vi.mocked(ladeRuecksetzcode)
+      .mockResolvedValueOnce({ code: null, angefordertAm: null, gueltigBis: null })
+      .mockResolvedValueOnce(CODE)
+    await baue()
+    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+
+    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
+    expect(fordereRuecksetzungAn).toHaveBeenCalledWith('bernd123@konto.scheunenkasse.invalid')
+    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(2)
+  })
+
+  /**
+   * DIE ZUSICHERUNG, WEGEN DER DIE SEITE ERST LIEST.
+   *
+   * GoTrue haelt einen Token je Konto und drosselt /recover je Adresse auf 60
+   * Sekunden. Unbesehen anzufordern entwertete also den Code, den der Admin
+   * gerade vorgelesen hat, und liefe beim zweiten Klick in die Drossel.
+   */
+  it('fordert NICHT erneut an, wenn schon ein gueltiger Code vorliegt', async () => {
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue(CODE)
+    await baue()
+    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+
+    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
+    expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
+    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
+  })
+
+  it('nennt den vergessenen Hook beim Namen, statt eine leere Flaeche zu zeigen', async () => {
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue({ code: null, angefordertAm: null, gueltigBis: null })
+    await baue()
+    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+
+    await waitFor(() => expect(screen.getByText('Kein Rücksetzcode angekommen')).toBeTruthy())
+    expect(screen.getByText(/Send-E-Mail-Hook/)).toBeTruthy()
+  })
+
+  it('zeigt den Satz des Servers, wenn das Lesen abgewiesen wird', async () => {
+    vi.mocked(ladeRuecksetzcode).mockRejectedValue(
+      new AppError('Für ein deaktiviertes Konto lässt sich kein Rücksetzcode erzeugen.', { klasse: 'dauerhaft' }),
+    )
+    await baue()
+    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+
+    await waitFor(() => {
+      expect(screen.getByText('Für ein deaktiviertes Konto lässt sich kein Rücksetzcode erzeugen.')).toBeTruthy()
+    })
+    // Kein Dialog mit halber Auskunft daneben.
+    expect(screen.queryByText('24681357')).toBeNull()
+  })
+
+  it('sperrt waehrend des Holens die Knoepfe aller Zeilen sichtbar', async () => {
+    let loese: (w: typeof CODE) => void = () => {}
+    vi.mocked(ladeRuecksetzcode).mockReturnValue(new Promise((r) => { loese = r }))
+    await baue()
+    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Bernd bearbeiten' }).hasAttribute('disabled')).toBe(true)
+    })
+    loese(CODE)
+    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
   })
 })

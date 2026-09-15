@@ -6,9 +6,10 @@ import type { NutzerZeile as Zeile, Rolle } from './typen'
 /**
  * Eine Zeile der Nutzerliste (F-03, Etappe 13).
  *
- * Drei Handlungen: Rolle (select, speichert sofort), Status (Knopf mit
+ * Vier Handlungen: Rolle (select, speichert sofort), Status (Knopf mit
  * WECHSELNDEM Namen und ohne aria-pressed — Regel Umschaltknoepfe, Praezedenz
- * Bestand.tsx), Kontaktdaten (oeffnet den Dialog der Seite).
+ * Bestand.tsx), Kontaktdaten und Passwort-Ruecksetzung (beide oeffnen einen
+ * Dialog der Seite).
  *
  * Die eigene Zeile und Zeilen ohne Anmeldekonto tragen KEINE Handlungen.
  * Das ist Bequemlichkeit; die Grenze ziehen SK107 und SK109 in der
@@ -24,6 +25,7 @@ export function NutzerZeile({
   onDeaktivieren,
   onAktivieren,
   onBearbeiten,
+  onZuruecksetzen,
 }: {
   zeile: Zeile
   /** Laeuft gerade ein Aufruf — fuer irgendeine Zeile? Dann sind die Handlungen aller Zeilen gesperrt, sichtbar, statt still zu schlucken. */
@@ -32,6 +34,7 @@ export function NutzerZeile({
   onDeaktivieren: () => void
   onAktivieren: () => void
   onBearbeiten: () => void
+  onZuruecksetzen: () => void
 }) {
   const ohneHandlung = zeile.istIch || !zeile.kontoVorhanden
   const gedaempft = !zeile.kontoVorhanden ? 'text-text-schwach' : ''
@@ -84,6 +87,18 @@ export function NutzerZeile({
             <Knopf aria-label={`${zeile.anzeigename} bearbeiten`} disabled={gesperrt} onClick={onBearbeiten}>
               Bearbeiten
             </Knopf>
+            {/* Nur bei aktiven Konten: Fuer ein deaktiviertes weist SK114 ab,
+                und ein Knopf, der verlaesslich in einen Fehler laeuft, ist
+                keiner. Wer wieder hereinsoll, wird erst aktiviert. */}
+            {zeile.aktiv && (
+              <Knopf
+                aria-label={`Passwort von ${zeile.anzeigename} zurücksetzen`}
+                disabled={gesperrt}
+                onClick={onZuruecksetzen}
+              >
+                Passwort zurücksetzen
+              </Knopf>
+            )}
           </div>
         )}
       </td>

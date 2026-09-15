@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import { AppError } from '../lib/errors'
-import { ladeNutzer, setzeAktiv, setzeKontakt, setzeRolle } from './nutzerVerwaltung'
+import { ladeNutzer, ladeRuecksetzcode, setzeAktiv, setzeKontakt, setzeRolle } from './nutzerVerwaltung'
 
 interface Antwort { data: unknown; error: unknown; status: number }
 
@@ -102,5 +102,47 @@ describe('setzeKontakt', () => {
     await setzeKontakt(client, 'p-bernd', 'Bernd', null)
     expect(protokoll.rpcName).toBe('nutzer_kontakt_setzen')
     expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd', p_anzeigename: 'Bernd', p_email: null })
+  })
+})
+
+
+describe('ladeRuecksetzcode', () => {
+  it('ruft nutzer_ruecksetzcode und uebersetzt die Schluessel', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { code: '24681357', angefordert_am: '2026-09-15T21:00:00+00:00', gueltig_bis: '2026-09-15T22:00:00+00:00' },
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeRuecksetzcode(client, 'p-bernd')
+    expect(protokoll.rpcName).toBe('nutzer_ruecksetzcode')
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd' })
+    expect(ergebnis).toEqual({
+      code: '24681357',
+      angefordertAm: '2026-09-15T21:00:00+00:00',
+      gueltigBis: '2026-09-15T22:00:00+00:00',
+    })
+  })
+
+  it('reicht code = null durch, statt daraus einen Fehler zu machen', async () => {
+    const { client } = fakeClient({
+      data: { code: null, angefordert_am: null, gueltig_bis: null },
+      error: null,
+      status: 200,
+    })
+
+    // Vor der ersten Anforderung liegt nichts vor — das ist der Normalfall,
+    // an dem die Oberflaeche erkennt, dass sie anfordern muss.
+    await expect(ladeRuecksetzcode(client, 'p-bernd')).resolves.toEqual({
+      code: null, angefordertAm: null, gueltigBis: null,
+    })
+  })
+
+  it('reicht SK114 als AppError durch', async () => {
+    const { client } = fakeClient({
+      data: null, status: 400,
+      error: { code: 'SK114', message: 'Für ein deaktiviertes Konto lässt sich kein Rücksetzcode erzeugen.' },
+    })
+    await expect(ladeRuecksetzcode(client, 'p-x')).rejects.toBeInstanceOf(AppError)
   })
 })

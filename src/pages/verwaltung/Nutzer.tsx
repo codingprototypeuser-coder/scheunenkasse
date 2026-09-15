@@ -4,10 +4,13 @@ import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
-import { ladeNutzer, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import { ladeNutzer, ladeRuecksetzcode, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import { fordereRuecksetzungAn } from '../../auth/passwort'
+import { zuAnmeldeadresse } from '../../auth/anmeldename'
+import { formatiereZeitpunkt } from '../../lib/datetime'
 import { NutzerZeile } from '../../nutzer/NutzerZeile'
 import { ROLLEN_TITEL } from '../../nutzer/typen'
-import type { NutzerZeile as Zeile, Rolle } from '../../nutzer/typen'
+import type { NutzerZeile as Zeile, Rolle, Ruecksetzcode } from '../../nutzer/typen'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -53,6 +56,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   const [deaktivierKandidat, setDeaktivierKandidat] = useState<Zeile | null>(null)
   const [entwurf, setEntwurf] = useState<Kontaktentwurf | null>(null)
   const [entwurfFehler, setEntwurfFehler] = useState<string | null>(null)
+  const [ruecksetzung, setRuecksetzung] = useState<{ zeile: Zeile; code: Ruecksetzcode } | null>(null)
 
   const ersetzt = ersatz.durchlauf === zustand.durchlaeufe ? ersatz.zeilen : {}
   const zeilen = zustand.phase === 'bereit' ? zustand.daten.map((z) => ersetzt[z.id] ?? z) : []
@@ -99,6 +103,36 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     const zeile = deaktivierKandidat
     setDeaktivierKandidat(null)
     await fuehreAus(zeile.id, () => setzeAktiv(client, zeile.id, false), (z) => `${z.anzeigename} ist deaktiviert.`)
+  }
+
+  /**
+   * Erst LESEN, dann erst anfordern — und das ist keine Sparsamkeit.
+   *
+   * GoTrue haelt genau einen Ruecksetztoken je Konto und drosselt /recover je
+   * Adresse auf 60 Sekunden (smtp_max_frequency, am 15.09.2026 gemessen). Wer
+   * unbesehen anfordert, entwertet also den Code, den er womoeglich gerade
+   * vorgelesen hat, und laeuft beim zweiten Klick in
+   * over_email_send_rate_limit. Liegt ein gueltiger Code vor, wird er gezeigt.
+   */
+  async function zuruecksetzen(zeile: Zeile) {
+    if (arbeitetId !== null) return
+    if (zeile.anmeldename === null) return
+
+    setFehler(null)
+    setStatus(null)
+    setArbeitetId(zeile.id)
+    try {
+      let code = await ladeRuecksetzcode(client, zeile.id)
+      if (code.code === null) {
+        await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
+        code = await ladeRuecksetzcode(client, zeile.id)
+      }
+      setRuecksetzung({ zeile, code })
+    } catch (unbekannt) {
+      setFehler(zuAppError(unbekannt).message)
+    } finally {
+      setArbeitetId(null)
+    }
   }
 
   function oeffneBearbeiten(zeile: Zeile) {
@@ -198,11 +232,59 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 }}
                 onAktivieren={() => aktivieren(zeile)}
                 onBearbeiten={() => oeffneBearbeiten(zeile)}
+                onZuruecksetzen={() => void zuruecksetzen(zeile)}
               />
             ))}
           </tbody>
         </table>
       )}
+
+      <Dialog
+        offen={ruecksetzung !== null}
+        titel={ruecksetzung === null ? '' : `Passwort von ${ruecksetzung.zeile.anzeigename} zurücksetzen`}
+        onSchliessen={() => setRuecksetzung(null)}
+      >
+        {ruecksetzung !== null && (
+          <div className="flex flex-col gap-4">
+            {ruecksetzung.code.code === null ? (
+              // Der sichtbare Fehlerfall, wenn der Send-Email-Hook im Projekt
+              // nicht geschaltet ist (Runbook 1.1): GoTrue erzeugt den Code,
+              // aber niemand faengt ihn ab. Lieber dieser Satz als eine leere
+              // Flaeche, an der niemand erkennt, was fehlt.
+              <Hinweis art="fehler" titel="Kein Rücksetzcode angekommen">
+                <p>
+                  Die Rücksetzung wurde ausgelöst, aber es liegt kein Code vor. Bitte prüfen, ob
+                  der Send-E-Mail-Hook für dieses Projekt geschaltet ist (Runbook 1.1).
+                </p>
+              </Hinweis>
+            ) : (
+              <>
+                <p>
+                  Diesen Code an {ruecksetzung.zeile.anzeigename} weitergeben. Damit lässt sich
+                  unter „Passwort vergessen“ auf der Anmeldeseite ein neues Passwort setzen.
+                </p>
+                {/* Gross, einzeln und in Festbreite: Der Code wird vorgelesen
+                    oder abgeschrieben, oft vom Telefon aus. */}
+                <p className="rounded-kachel border border-rand bg-flaeche px-3 py-4 text-center font-mono text-3xl tracking-[0.3em]">
+                  {ruecksetzung.code.code}
+                </p>
+                <p className="text-text-schwach">
+                  Gültig bis{' '}
+                  {ruecksetzung.code.gueltigBis === null
+                    ? 'unbekannt'
+                    : formatiereZeitpunkt(ruecksetzung.code.gueltigBis)}
+                  . Eine erneute Anforderung macht diesen Code ungültig.
+                </p>
+              </>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Knopf type="button" betonung="haupt" onClick={() => setRuecksetzung(null)}>
+                Fertig
+              </Knopf>
+            </div>
+          </div>
+        )}
+      </Dialog>
 
       <Dialog
         offen={deaktivierKandidat !== null}
