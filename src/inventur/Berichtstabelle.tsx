@@ -15,8 +15,10 @@ import type { InventurBerichtZeile } from './typen'
  * einer Inventur (F-33, F-65). Ein unbekannter Preis ist „unbekannt", nie 0
  * (R6).
  *
- * Eine Abweichung traegt `.farbe-drucken`: Die Flaeche TRAEGT Information,
- * der Browser muss sie drucken (print.css).
+ * Eine Abweichung traegt Fettung und einen linken Rand statt einer Flaeche:
+ * print.css setzt --color-flaeche-2 im Druck auf Weiss, `farbe-drucken
+ * bg-flaeche-2` waere auf Papier unsichtbar. Fettung und Rand ueberleben
+ * Schwarz-Weiss-Druck.
  */
 
 const KOPF = ['Artikel', 'Kategorie', 'Soll', 'Ist', 'Differenz', 'Einkaufspreis', 'Differenz bewertet']
@@ -41,7 +43,7 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
               key={p.artikelId}
               role="row"
               aria-label={artikelName(p)}
-              className={`border-b border-rand ${abweichung ? 'farbe-drucken bg-flaeche-2' : ''}`}
+              className={`border-b border-rand ${abweichung ? 'font-semibold border-l-4 border-text' : ''}`}
             >
               <td role="cell" data-label="Artikel" className="py-2">{artikelName(p)}</td>
               <td role="cell" data-label="Kategorie" className="py-2">{p.kategorieName}</td>
@@ -58,7 +60,7 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
                   </td>
                 </>
               ) : (
-                <td role="cell" data-label="Soll" colSpan={5} className="py-2 text-text-schwach">
+                <td role="cell" data-label="Zählung" colSpan={5} className="py-2 text-text-schwach">
                   nicht gezählt
                 </td>
               )}

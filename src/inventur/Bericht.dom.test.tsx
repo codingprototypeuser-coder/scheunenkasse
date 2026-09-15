@@ -33,10 +33,20 @@ describe('Berichtstabelle', () => {
     expect(zellen).toEqual(['Radler 0,5 l', 'Bier', '30', '27', '-3', 'unbekannt', 'unbekannt'])
   })
 
-  it('markiert eine Abweichung fuer den Druck mit .farbe-drucken', () => {
+  it('markiert eine Abweichung drucksicher mit Fettung und linkem Rand, nie nur mit Farbe', () => {
     render(<Berichtstabelle positionen={BERICHT.positionen} druck />)
-    expect(screen.getByRole('row', { name: /Radler/ }).className).toContain('farbe-drucken')
-    expect(screen.getByRole('row', { name: /Pils/ }).className).not.toContain('farbe-drucken')
+    const abweichung = screen.getByRole('row', { name: /Radler/ }).className
+    expect(abweichung).toContain('font-semibold')
+    expect(abweichung).toContain('border-l-4')
+    const normal = screen.getByRole('row', { name: /Pils/ }).className
+    expect(normal).not.toContain('font-semibold')
+    expect(normal).not.toContain('border-l-4')
+  })
+
+  it('beschriftet die nicht gezaehlte Zelle mit „Zählung", nicht mit „Soll"', () => {
+    render(<Berichtstabelle positionen={BERICHT.positionen} />)
+    const wasser = screen.getByRole('row', { name: /Wasser/ })
+    expect(within(wasser).getByText('nicht gezählt').getAttribute('data-label')).toBe('Zählung')
   })
 
   it('nutzt auf dem Bildschirm die Kartenliste, im Druck nicht', () => {
