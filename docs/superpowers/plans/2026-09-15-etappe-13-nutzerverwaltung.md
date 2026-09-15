@@ -18,7 +18,7 @@
 - **Error sentences:** every `raise exception` is a German, tresen-verständlich sentence with curly quotes „…“ where a sentence quotes something; the client shows `message` unchanged for `SK\d{3}` codes and branches only on `code`. Sentences in this plan are **verbatim** — copy them.
 - **Quotation marks:** curly `„…“` in every screen-facing string (labels, Hinweis titles, sentences, React text, `raise exception`). Straight quotes are fine in code comments and in this plan. Reviewers run `git diff | grep '^+.*”'` — the closing mark is `“` (U+201C), never `”` (U+201D).
 - **Umlaute:** real Umlaute in everything a person reads on screen. None in identifiers, file names, SQL identifiers and code comments.
-- **Layering (CLAUDE.md):** `pages/` → `nutzer/`, `components/`, `data/` → `lib/`. `supabase.` only in `src/lib/supabase.ts`, `src/data/*`, `src/auth/*`; `src/App.tsx` passes the client as a prop. **`src/nutzer/` imports only `components/` and `lib/`** — never `pages/`, `data/` or `auth/`. `src/data/nutzerVerwaltung.ts` imports `src/nutzer/typen.ts` via `import type` only. `Rolle` comes from `src/data/nutzerProfil.ts` via `import type` (precedent `src/auth/rollen.ts`).
+- **Layering (CLAUDE.md):** `pages/` → `nutzer/`, `components/`, `data/` → `lib/`. `supabase.` only in `src/lib/supabase.ts`, `src/data/*`, `src/auth/*`; `src/App.tsx` passes the client as a prop. **`src/nutzer/` imports only `components/` and `lib/`** — never `pages/`, `data/` or `auth/`. `src/data/nutzerVerwaltung.ts` imports `src/nutzer/typen.ts` via `import type` only. `Rolle` inside `src/nutzer/` is `Database['public']['Enums']['rolle']` from `src/lib/database.types.ts` — the same alias `src/data/nutzerProfil.ts` exports, without importing `data/`.
 - **Errors:** no silent failure; no `catch {}` without reaction. Every list has an empty state with a sentence. `Hinweis.titel` is required and never ends with a period.
 - **Umschalter rule:** a toggle button has a changing label **or** `aria-pressed`, never both (precedent `Bestand.tsx`, `Login.tsx` eye button).
 - **Tables on screen** use `className="kartenliste …"` with `role`/`data-label` attributes (precedent `Lieferanten.tsx`).
@@ -37,8 +37,8 @@
 
 ## Decisions made in this plan (not in the design spec)
 
-1. **The synthetic domain is verified first (Task 1) and lives in exactly two places:** `KONTO_DOMAIN` in `src/auth/anmeldename.ts` and the literal in `private.nutzer_zeile`. If Task 1 finds that the Dashboard refuses `.invalid`, the replacement domain is written into both places by the tasks that create them; Task 1 records the outcome in `ae_localdocs/handabnahme-etappe-13.md` and in the spec (R4).
-2. **`nutzer_liste` returns `setof jsonb`** (one row per profile) — the data layer maps each element; an empty set is `[]`.
+1. **The synthetic domain is verified first (Task 1) and lives in exactly two places:** `KONTO_DOMAIN` in `src/auth/anmeldename.ts` and the literal in `private.nutzer_zeile`. If Task 1 finds that the Dashboard refuses `.invalid`, the replacement domain is written into both places by the tasks that create them; Task 1 records the outcome in `ae_localdocs/handabnahme-etappe-13.md`; Task 9 carries it into the spec (R4).
+2. **`nutzer_liste` returns `jsonb`** — one JSON array, `'[]'` when empty, exactly like `public.inventuren` (`20260915121044_rpc_inventur_lesen.sql:118`, the in-repo precedent for a list RPC); the data layer maps `(data ?? []) as …[]`.
 3. **Write RPCs return the updated row via `private.nutzer_zeile`** after the `update`, read back with a fresh `select` so `geaendert_am` and `ist_ich` are current.
 4. **`private.nutzer_zeile` takes the profile row and the caller's profile id** (`p_ich uuid`) so `nutzer_liste` computes `private.aktuelles_profil_id()` once, not per row.
 5. **Login validation happens on submit, not on keystroke:** `pruefeAnmeldename` runs in `absenden` before `anmelden`; the sentence goes into the existing „Anmeldung nicht möglich“ Hinweis as an `AppError` with `klasse: 'dauerhaft'`, `code: 'ANMELDENAME'`.
@@ -82,14 +82,30 @@ node scripts/db-query.mjs "select u.email, np.anzeigename, np.rolle, np.aktiv fr
 ```
 Expected: one row, `anzeigename = zzz-test-anmeldename`, `rolle = benutzer`, `aktiv = true`.
 
-Then test a real password login against dev with the anon key (values from `.env.local`, never printed):
-```bash
-set -a; source .env.local; set +a
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "$VITE_SUPABASE_URL/auth/v1/token?grant_type=password" \
-  -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" \
-  -d '{"email":"zzz-test-anmeldename@konto.scheunenkasse.invalid","password":"<the password>"}'
+Then test a real password login against dev. **No secret on a command line** (CLAUDE.md): write `ae_localdocs/anmeldung-probe.mjs` (git-ignored folder), which reads URL and key from `.env.local` and the password from `ae_localdocs/testnutzer-dev.md` (the line following the account's address), and prints only the HTTP status and, on failure, the error code:
+
+```js
+import { readFileSync } from 'node:fs'
+const env = Object.fromEntries(readFileSync('.env.local', 'utf8').split('\n')
+  .filter((z) => z.includes('=') && !z.startsWith('#')).map((z) => z.split('=', 2).map((t) => t.trim())))
+const adresse = process.argv[2]
+const zeilen = readFileSync('ae_localdocs/testnutzer-dev.md', 'utf8').split('\n')
+const passwort = zeilen[zeilen.findIndex((z) => z.includes(adresse)) + 1].trim()
+const antwort = await fetch(`${env.VITE_SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+  method: 'POST',
+  headers: { apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: adresse, password: passwort }),
+})
+const json = await antwort.json()
+console.log(antwort.status, antwort.ok ? 'angemeldet' : json.error_code ?? json.msg ?? '')
 ```
-Expected: `200`. A `400` with `email_address_invalid` means GoTrue rejects the TLD → choose the replacement domain (a subdomain of a domain the Verein owns, e.g. `konto.<vereinsdomain>`), ask the user to recreate the account with it, repeat.
+
+Adjust the password lookup to the actual layout of `testnutzer-dev.md` (read the file first; never print it). Run:
+
+```bash
+node ae_localdocs/anmeldung-probe.mjs zzz-test-anmeldename@konto.scheunenkasse.invalid
+```
+Expected: `200 angemeldet`. A `400` with `email_address_invalid` means GoTrue rejects the TLD → choose the replacement domain (a subdomain of a domain the Verein owns, e.g. `konto.<vereinsdomain>`), ask the user to recreate the account with it, repeat.
 
 - [ ] **Step 4: Record the outcome**
 
@@ -120,7 +136,7 @@ No commit (the folder is git-ignored). Tell the orchestrator the decided domain;
 **Interfaces:**
 - Consumes: `private.aktuelle_rolle()`, `private.aktuelles_profil_id()`, `public.nutzer_profil`, `auth.users` (`email`, `last_sign_in_at`), trigger `nutzer_profil_geaendert_am`.
 - Produces:
-  - `public.nutzer_liste() returns setof jsonb`
+  - `public.nutzer_liste() returns jsonb` (a JSON array of rows)
   - `public.nutzer_rolle_setzen(p_profil_id uuid, p_rolle text) returns jsonb`
   - `public.nutzer_aktiv_setzen(p_profil_id uuid, p_aktiv boolean) returns jsonb`
   - `public.nutzer_kontakt_setzen(p_profil_id uuid, p_anzeigename text, p_email text) returns jsonb`
@@ -313,7 +329,7 @@ update public.nutzer_profil set rolle = 'admin' where id = (select id from profi
 do $liste$
 begin
   set local role authenticated;
-  perform pg_temp.rufe('liste', '(select pg_catalog.jsonb_agg(z) from public.nutzer_liste() z)');
+  perform pg_temp.rufe('liste', 'public.nutzer_liste()');
   reset role;
 end
 $liste$;
@@ -675,7 +691,7 @@ revoke all on function private.aktive_admins_mit_konto_sperren() from public, an
 -- ---------------------------------------------------------------------------
 
 create or replace function public.nutzer_liste()
-returns setof jsonb
+returns jsonb
 language plpgsql
 stable
 security definer
@@ -699,10 +715,13 @@ begin
 
   v_ich := private.aktuelles_profil_id();
 
-  return query
-    select private.nutzer_zeile(np, v_ich)
-      from public.nutzer_profil np
-     order by np.aktiv desc, (np.auth_user_id is not null) desc, np.anzeigename, np.id;
+  -- EIN Array, nie null: wie public.inventuren (Etappe 12). Die Reihenfolge
+  -- steht im jsonb_agg, damit der Client nicht sortiert.
+  return coalesce(
+    (select pg_catalog.jsonb_agg(private.nutzer_zeile(np, v_ich)
+              order by np.aktiv desc, (np.auth_user_id is not null) desc, np.anzeigename, np.id)
+       from public.nutzer_profil np),
+    '[]'::jsonb);
 end;
 $$;
 
@@ -1082,7 +1101,7 @@ rollback;
 - [ ] **Step 2: Run the suite**
 
 Run: `cat supabase/.temp/project-ref && npm run test:db`
-Expected: all green; 241 adds 6 assertions. If step 1 fails with a bon-related SK code (e.g. a Standardliste id mismatch), read the actual id via `node scripts/db-query.mjs "select id, bezeichnung from public.preisliste order by erstellt_am limit 3"` and adjust the `standardliste` kennung — do not weaken the assertion.
+Expected: all green; 241 adds 6 assertions. A `kassiert_am` two hours ago that falls into an already closed Kassenabschluss period is **not** rejected — `kassieren` marks the bon `nachtraeglich` (F-19, `20260903100000_rpc_kassieren.sql:317`); the preamble of test 100 that clears the Kassen tables exists only because 100 creates its own overlapping Abschluss, which 241 does not. If step 1 fails with SK030 the clock is off; with a price-related code, check the Standardliste id via `node scripts/db-query.mjs "select id, bezeichnung from public.preisliste order by erstellt_am limit 3"` — do not weaken the assertion.
 
 - [ ] **Step 3: Commit**
 
@@ -1359,6 +1378,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 - Produces:
   ```ts
   // src/nutzer/typen.ts
+  export type Rolle = Database['public']['Enums']['rolle']   // from src/lib/database.types
   export interface NutzerZeile { id: string; anzeigename: string; anmeldename: string | null; email: string | null; rolle: Rolle; aktiv: boolean; kontoVorhanden: boolean; letzteAnmeldung: string | null; istIch: boolean }
   export const ROLLEN: readonly Rolle[]           // ['benutzer', 'verwalter', 'admin']
   export const ROLLEN_TITEL: Record<Rolle, string> // Benutzer | Verwalter | Admin
@@ -1378,7 +1398,14 @@ Create `src/nutzer/typen.ts`:
 // bezieht diese Typen per `import type` — ein seitlicher Import, den der
 // Uebersetzer restlos entfernt (CLAUDE.md, Schichtung).
 
-import type { Rolle } from '../data/nutzerProfil'
+import type { Database } from '../lib/database.types'
+
+/**
+ * Dieselbe Ableitung wie in src/data/nutzerProfil.ts — aus dem Schema, nicht
+ * abgeschrieben. Hier noch einmal statt importiert, weil src/nutzer/ nichts
+ * aus data/ bezieht (Schichtung); beide Aliasse zeigen auf dasselbe Enum.
+ */
+export type Rolle = Database['public']['Enums']['rolle']
 
 /** Eine Zeile der Nutzerliste, wie nutzer_liste sie liefert und die Schreib-RPCs sie zurueckgeben. */
 export interface NutzerZeile {
@@ -1407,8 +1434,6 @@ export const ROLLEN_TITEL: Record<Rolle, string> = {
   admin: 'Admin',
 }
 ```
-
-Note: `src/nutzer/typen.ts` imports `Rolle` from `../data/nutzerProfil` via `import type` — this is the one permitted sideways type import (CLAUDE.md: "ein seitlicher Import, den der Übersetzer restlos entfernt"); `src/auth/rollen.ts` does the same.
 
 - [ ] **Step 2: Write the failing data test**
 
@@ -1679,7 +1704,7 @@ Expected: FAIL — „Nutzer“ link missing for admin.
 
 In `src/components/Shell.tsx`:
 
-1. Add `import type { Rolle } from '../data/nutzerProfil'` next to the existing imports (Shell already imports from `../auth/rollen`; a type import from `data/` is the same sideways type import `rollen.ts` uses).
+1. Add `import type { Database } from '../lib/database.types'` and, below the imports, `type Rolle = Database['public']['Enums']['rolle']` with the comment "Aus dem Schema abgeleitet wie in src/data/nutzerProfil.ts; components/ bezieht nichts aus data/." (`components/` imports only `lib/`; `hatMindestensRolle` takes `Rolle | null | undefined`, and the two aliases are the same type).
 2. Give the list a type and the new entry:
 
 ```ts
@@ -1949,8 +1974,7 @@ Create `src/nutzer/NutzerZeile.tsx`:
 import { Knopf } from '../components/Knopf'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { ROLLEN, ROLLEN_TITEL } from './typen'
-import type { NutzerZeile as Zeile } from './typen'
-import type { Rolle } from '../data/nutzerProfil'
+import type { NutzerZeile as Zeile, Rolle } from './typen'
 
 /**
  * Eine Zeile der Nutzerliste (F-03, Etappe 13).
@@ -2041,8 +2065,6 @@ export function NutzerZeile({
 }
 ```
 
-Note on layering: `src/nutzer/` imports `components/` and `lib/` plus the **type** `Rolle` from `data/nutzerProfil` — allowed as `import type` (same as `src/auth/rollen.ts`). No runtime import from `data/`.
-
 - [ ] **Step 4: Write the page**
 
 Create `src/pages/verwaltung/Nutzer.tsx`:
@@ -2057,8 +2079,7 @@ import { Warten } from '../../components/Warten'
 import { ladeNutzer, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
 import { NutzerZeile } from '../../nutzer/NutzerZeile'
 import { ROLLEN_TITEL } from '../../nutzer/typen'
-import type { NutzerZeile as Zeile } from '../../nutzer/typen'
-import type { Rolle } from '../../data/nutzerProfil'
+import type { NutzerZeile as Zeile, Rolle } from '../../nutzer/typen'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -2348,7 +2369,7 @@ In `src/App.tsx`: add `import { Nutzer } from './pages/verwaltung/Nutzer'` (alph
 - [ ] **Step 6: Run tests, typecheck, lint**
 
 Run: `npx vitest run src/pages/verwaltung/Nutzer.dom.test.tsx src/nutzer/ && npm run typecheck && npm run lint`
-Expected: PASS (13 tests), clean. If oxlint objects to the `aria-label` on `<tr>` (no rule known), keep it: the test addresses rows by name.
+Expected: PASS (12 tests), clean. If oxlint objects to the `aria-label` on `<tr>` (no rule known), keep it: the test addresses rows by name.
 
 - [ ] **Step 7: Commit**
 
@@ -2373,34 +2394,50 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run the three REST measurements against dev and record them**
 
-Never print the key or a token. Get Anna's token into a shell variable:
+No secret on a command line and no token in a shell variable (CLAUDE.md). Write `ae_localdocs/rest-nachweis.mjs` (git-ignored), which reads URL and key from `.env.local`, Anna's password from `ae_localdocs/testnutzer-dev.md` (same lookup as `anmeldung-probe.mjs` in Task 1), logs in, and prints one line per measurement with only the code:
+
+```js
+import { readFileSync } from 'node:fs'
+const env = Object.fromEntries(readFileSync('.env.local', 'utf8').split('\n')
+  .filter((z) => z.includes('=') && !z.startsWith('#')).map((z) => z.split('=', 2).map((t) => t.trim())))
+const URL = env.VITE_SUPABASE_URL, KEY = env.VITE_SUPABASE_PUBLISHABLE_KEY
+const ANNA = 'anna.tresen@example.org'
+const zeilen = readFileSync('ae_localdocs/testnutzer-dev.md', 'utf8').split('\n')
+const passwort = zeilen[zeilen.findIndex((z) => z.includes(ANNA)) + 1].trim()
+const annaId = process.argv[2]   // Annas Profilkennung, per db-query ermittelt (keine Geheimnis)
+
+const login = await (await fetch(`${URL}/auth/v1/token?grant_type=password`, {
+  method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: ANNA, password: passwort }),
+})).json()
+const token = login.access_token
+if (!token) { console.log('Anmeldung gescheitert:', login.error_code ?? login.msg); process.exit(1) }
+
+async function messe(name, init) {
+  const r = await fetch(`${URL}/rest/v1/${init.pfad}`, {
+    method: init.methode, body: init.body,
+    headers: { apikey: KEY, 'Content-Type': 'application/json', ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}) },
+  })
+  const json = await r.json().catch(() => ({}))
+  console.log(name, r.status, json.code ?? '', json.message ?? '')
+}
+
+await messe('(1) anon PATCH nutzer_profil    ', { pfad: `nutzer_profil?id=eq.${annaId}`, methode: 'PATCH', body: JSON.stringify({ rolle: 'admin' }) })
+await messe('(2) Anna PATCH nutzer_profil    ', { pfad: `nutzer_profil?id=eq.${annaId}`, methode: 'PATCH', body: JSON.stringify({ rolle: 'admin' }), token })
+await messe('(3) Anna rpc nutzer_rolle_setzen', { pfad: 'rpc/nutzer_rolle_setzen', methode: 'POST', body: JSON.stringify({ p_profil_id: annaId, p_rolle: 'admin' }), token })
+```
+
+Run:
 
 ```bash
-set -a; source .env.local; set +a
-ANNA_TOKEN=$(curl -s -X POST "$VITE_SUPABASE_URL/auth/v1/token?grant_type=password" \
-  -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" \
-  -d "{\"email\":\"anna.tresen@example.org\",\"password\":\"$ANNA_PW\"}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).access_token))')
-test -n "$ANNA_TOKEN" && echo "Token vorhanden"
 ANNA_ID=$(node scripts/db-query.mjs "select np.id from public.nutzer_profil np join auth.users u on u.id = np.auth_user_id where u.email = 'anna.tresen@example.org'" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].id))')
-
-# (1) anon: PATCH nutzer_profil → 42501
-curl -s -X PATCH "$VITE_SUPABASE_URL/rest/v1/nutzer_profil?id=eq.$ANNA_ID" \
-  -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" \
-  -d '{"rolle":"admin"}'
-# (2) Anna (benutzer): PATCH nutzer_profil → 42501 (kein update-Grant)
-curl -s -X PATCH "$VITE_SUPABASE_URL/rest/v1/nutzer_profil?id=eq.$ANNA_ID" \
-  -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $ANNA_TOKEN" \
-  -H "Content-Type: application/json" -d '{"rolle":"admin"}'
-# (3) Anna (benutzer): rpc nutzer_rolle_setzen → SK002
-curl -s -X POST "$VITE_SUPABASE_URL/rest/v1/rpc/nutzer_rolle_setzen" \
-  -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $ANNA_TOKEN" \
-  -H "Content-Type: application/json" -d "{\"p_profil_id\":\"$ANNA_ID\",\"p_rolle\":\"admin\"}"
+node ae_localdocs/rest-nachweis.mjs "$ANNA_ID"
 # Kontrolle: Annas Rolle ist unveraendert benutzer
 node scripts/db-query.mjs "select rolle, aktiv from public.nutzer_profil where id = '$ANNA_ID'"
 cat supabase/.temp/rest-version
 ```
 
-`ANNA_PW` is exported by the person running this from the local secrets file, never written into a script. Expected JSON bodies: (1) and (2) contain `"code":"42501"`; (3) contains `"code":"SK002"` and the sentence „Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.“; the control shows `benutzer, true`.
+Expected: (1) and (2) print `401`/`403` with code `42501`; (3) prints `400` with code `SK002` and the sentence „Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.“; the control shows `benutzer, true`. (A profile id is not a secret; it appears in every list response.)
 
 - [ ] **Step 2: Write the protocol**
 
@@ -2423,7 +2460,7 @@ Append to `ae_localdocs/handabnahme-etappe-13.md`:
 - [ ] 3. Deaktivierung → im zweiten Tab OHNE Neuladen: Kassieren scheitert mit dem SK001-Satz; nach Neuladen „Dieses Konto ist gesperrt“
 - [ ] 4. Reaktivierung → Kassieren wieder möglich
 - [ ] 5. Kontaktdaten: neuer Anzeigename sofort in Kopfzeile (zweiter Tab nach Neuladen) und Liste
-- [ ] 6. Eigene Zeile ohne Handlungen; letzter Admin: zwei Tabs (eigenes Konto + Zielkonto als Admin) entfernen sich per storage-Ereignis gleichzeitig → genau einer bleibt Admin, der andere sieht SK108 oder SK001 (Memory „Nebenläufigkeit messen“: Versatz mitmessen)
+- [ ] 6. Eigene Zeile ohne Handlungen; letzter Admin: zwei Tabs (eigenes Konto + Zielkonto als Admin) entfernen sich per storage-Ereignis gleichzeitig → genau einer bleibt Admin, der andere sieht SK108 oder SK001 (Memory „Nebenläufigkeit messen“: Versatz mitmessen). **Der Gewinner ist nicht vorhersagbar** — verliert das eigene Konto, ist es deaktiviert oder herabgestuft und die Anwendung kann das nicht rückgängig machen. Wiederherstellung im SQL-Editor (Runbook 1.4): `update public.nutzer_profil set rolle = 'admin', aktiv = true where auth_user_id = (select id from auth.users where email = '<eigene Adresse>');`
 - [ ] 7. Zielkonto als Benutzer/Verwalter: kein Punkt „Nutzer“, Direktaufruf zeigt „Nur für Admins“
 - [ ] 8. Die drei REST-Messungen (Abschnitt 1)
 - [ ] 9. Aus Etappe 12: CSV-Download am Telefon, Druckdialog der drei Druckseiten
@@ -2589,9 +2626,7 @@ After the `src/inventur/` paragraph add:
 ```markdown
 `src/nutzer/` hält es genauso: Es importiert `components/` und `lib/`,
 nie `pages/`, `data/` oder `auth/`, und `src/data/nutzerVerwaltung.ts` bezieht
-seine Typen per `import type` daraus. `src/nutzer/typen.ts` bezieht `Rolle`
-per `import type` aus `src/data/nutzerProfil.ts` — derselbe seitliche
-Typimport, den `src/auth/rollen.ts` schon geht.
+seine Typen per `import type` daraus.
 ```
 
 - [ ] **Step 6: Design spec**
@@ -2622,7 +2657,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 1. **Counts.** Before Task 1: `npm run test` (1286), `npm run test:db` (1395), `npm run test:tools` (29). After Task 9: Vitest ≥ 1286 + ~35, pgTAP ≥ 1395 + ~70, test:tools 29, `npm run build` clean, `npm run db:abgleich` no drift, `git diff --stat main..HEAD` touches only files named in this plan.
 2. **Closing quote sweep:** `git diff main..HEAD | grep '^+.*”'` prints nothing.
-3. **Layering:** `grep -rn "from '../data\|from '../../data\|from '../auth\|from '../pages" src/nutzer/` shows only `import type` lines.
+3. **Layering:** `grep -rn "from '../data\|from '../../data\|from '../auth\|from '../pages" src/nutzer/` prints nothing.
 4. **Handabnahme** per `ae_localdocs/handabnahme-etappe-13.md` against the Netlify deploy preview (built against dev). Target account: the Task-1 account only. End with the three-profile control query before any further `test:db`.
 5. **Production:** link prod, `npx supabase db push --linked --dry-run` shows exactly one new migration, push, `npm run db:abbild` diff against dev shows only the expected objects (`email`, six functions) plus `erweiterung pgtap`, then relink dev **in the same shell invocation** (trap; memory „Prod-Ausflug atomar“). Never `test:db` while prod is linked. Merge = deploy; verify by rendering `/verwaltung/nutzer` on the live site as admin, and one login with the real address.
 6. **Runbook 1.4 afterwards:** the Live-Site admin list shows both prod admins with their last login; record R9 as open.
