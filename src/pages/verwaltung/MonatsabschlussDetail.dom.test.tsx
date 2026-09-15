@@ -12,7 +12,15 @@ import type { Monatsabschluss, MonatsberichtDaten } from '../../auswertung/typen
  */
 vi.mock('../../data/auswertung')
 
+// Nur dateiHerunterladen ist ersetzt, dateiname bleibt echt (Praezedenz
+// InventurDetail.dom.test.tsx) — der Test prueft den ECHTEN Dateinamen.
+vi.mock('../../lib/dateiausgabe', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/dateiausgabe')>()),
+  dateiHerunterladen: vi.fn(),
+}))
+
 import { ladeMonatsabschluss } from '../../data/auswertung'
+import { dateiHerunterladen } from '../../lib/dateiausgabe'
 
 const CLIENT = {} as Kassenclient
 
@@ -172,6 +180,17 @@ describe('MonatsabschlussDetail', () => {
     baue('unbekannt')
 
     await waitFor(() => screen.getByText('Diesen Monatsabschluss gibt es nicht'))
+  })
+
+  it('exportiert den Bericht als CSV und verlinkt die Druckansicht', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1', version: 2 }))
+    baue('m1')
+    await waitFor(() => screen.getByRole('button', { name: 'Als CSV' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Als CSV' }))
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[0]).toBe('scheunenkasse-monatsabschluss-2026-08-fassung-2.csv')
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Rohertrag;Merkmale')
+    expect(screen.getByRole('link', { name: 'Drucken' }).getAttribute('href')).toBe('/druck/monatsabschluss/m1')
   })
 
   it('zeigt "unbekannt" statt einer erfundenen Zahl, wenn der Rohertrag null ist', async () => {

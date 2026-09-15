@@ -1,9 +1,11 @@
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
+import { monatsabschlussCsv } from '../../auswertung/csv'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
+import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -27,7 +29,9 @@ import { useAsync } from '../../lib/useAsync'
  * UNGEZEIGT (Ruling R57): F-64 verlangt „Umsatz gesamt und je Artikel", und
  * das leistet die Rangliste. Eine zweite Tabelle „je Preisliste" kommt mit der
  * Etappe fuer Export und Druck; gespeichert ist das Feld laengst, der Bericht
- * muss dafuer nicht neu erzeugt werden.
+ * muss dafuer nicht neu erzeugt werden — seit Etappe 12 zeigt die Druckansicht
+ * (`/druck/monatsabschluss/:id`) und die CSV-Datei das Feld; diese
+ * Bildschirmseite bleibt bei der Rangliste.
  *
  * Der Client kommt als Prop und nicht als Import, aus demselben Grund wie in
  * jeder anderen Seite (Ruling R17).
@@ -91,15 +95,35 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        {/* Ruling R60: „Monatsabschluss August 2026, Fassung 1“ — der
-            Monatsname, nicht die Datenbankkennung. */}
-        <h2 className="text-xl font-semibold tracking-tight">
-          Monatsabschluss {monatName(bericht.monat)}, Fassung {abschluss.version}
-        </h2>
-        <p className="text-text-schwach">
-          Zeitraum: {formatiereZeitpunkt(bericht.zeitraumVon)} bis {formatiereZeitpunkt(bericht.zeitraumBis)}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          {/* Ruling R60: „Monatsabschluss August 2026, Fassung 1“ — der
+              Monatsname, nicht die Datenbankkennung. */}
+          <h2 className="text-xl font-semibold tracking-tight">
+            Monatsabschluss {monatName(bericht.monat)}, Fassung {abschluss.version}
+          </h2>
+          <p className="text-text-schwach">
+            Zeitraum: {formatiereZeitpunkt(bericht.zeitraumVon)} bis {formatiereZeitpunkt(bericht.zeitraumBis)}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Knopf
+            onClick={() =>
+              dateiHerunterladen(
+                dateiname('monatsabschluss', abschluss.monat, `fassung-${abschluss.version}`),
+                monatsabschlussCsv(abschluss),
+              )
+            }
+          >
+            Als CSV
+          </Knopf>
+          <Link
+            to={`/druck/monatsabschluss/${abschluss.id}`}
+            className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium"
+          >
+            Drucken
+          </Link>
+        </div>
       </div>
 
       {abschluss.begruendung !== null && <p>Begründung der Neuerzeugung: {abschluss.begruendung}</p>}

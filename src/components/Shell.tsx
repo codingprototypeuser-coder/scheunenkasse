@@ -67,6 +67,10 @@ const VERWALTUNGSPUNKTE = [
   // weiter seitlich — bekannt und hingenommen (siehe die Begruendung am <nav>).
   { zu: '/verwaltung/einkauf', text: 'Einkauf' },
   { zu: '/verwaltung/zaehlung', text: 'Zählung' },
+  // Dreizehnter Punkt (Etappe 12): neben „Zaehlung", weil Inventur und
+  // Bestandskorrektur dieselbe Handlung im Lager sind — derselbe Kompromiss
+  // an der Leiste wie bei jedem Punkt seit „Einkauf".
+  { zu: '/verwaltung/inventur', text: 'Inventur' },
   // Zehnter Punkt (Etappe 10): der Sprung von acht auf neun mit "Einkauf"
   // war bereits bewusst hingenommen (Kommentar oben) — derselbe Kompromiss
   // gilt hier ohne neue Abwaegung.

@@ -15,6 +15,9 @@ import { Auswertungen } from './pages/verwaltung/Auswertungen'
 import { Bons } from './pages/verwaltung/Bons'
 import { Einkauf } from './pages/verwaltung/Einkauf'
 import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
+import { Inventur } from './pages/verwaltung/Inventur'
+import { InventurDetail } from './pages/verwaltung/InventurDetail'
+import { InventurNeu } from './pages/verwaltung/InventurNeu'
 import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
 import { Monatsabschluss } from './pages/verwaltung/Monatsabschluss'
@@ -22,6 +25,9 @@ import { MonatsabschlussDetail } from './pages/verwaltung/MonatsabschlussDetail'
 import { PreislisteDetail } from './pages/verwaltung/PreislisteDetail'
 import { Preislisten } from './pages/verwaltung/Preislisten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
+import { DruckInventur } from './pages/druck/DruckInventur'
+import { DruckMonatsabschluss } from './pages/druck/DruckMonatsabschluss'
+import { Zaehlliste } from './pages/druck/Zaehlliste'
 
 /**
  * Etappe 5 — die Kasse ist die Startseite.
@@ -34,9 +40,9 @@ import { Zaehlung } from './pages/verwaltung/Zaehlung'
  *    der Anmeldung und nicht auf "Seite nicht gefunden" — er soll erfahren,
  *    dass er sich anmelden muss, nicht dass er sich vertippt hat.
  *
- * 2. Die Druckansichten aus Etappe 12 kommen als eigene Routen NEBEN Shell,
- *    nicht darunter. Eine Navigation, die per print:hidden verschwindet,
- *    vergisst man; eine, die gar nicht erst gerendert wird, nicht.
+ * 2. Die Druckansichten (Etappe 12) sind eigene Routen NEBEN Shell, nicht
+ *    darunter — eine Navigation, die gar nicht erst gerendert wird, vergisst
+ *    man nicht. Sie bleiben innerhalb von RequireAuth und RequireRolle (R7).
  *
  * 3. Der Verwaltungszweig liegt zusaetzlich hinter RequireRolle. Das ist
  *    Bequemlichkeit und keine Grenze — durchgesetzt wird der Zugriff von RLS
@@ -102,6 +108,9 @@ export default function App() {
                     element={<EinkaufNeu client={supabase} />}
                   />
                   <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
+                  <Route path="/verwaltung/inventur" element={<Inventur client={supabase} />} />
+                  <Route path="/verwaltung/inventur/neu" element={<InventurNeu client={supabase} />} />
+                  <Route path="/verwaltung/inventur/:id" element={<InventurDetail client={supabase} />} />
                   <Route
                     path="/verwaltung/preislisten"
                     element={<Preislisten client={supabase} />}
@@ -126,6 +135,17 @@ export default function App() {
                 </Route>
 
                 <Route path="*" element={<NichtGefunden />} />
+              </Route>
+
+              {/* Etappe 12 (R7): die Druckansichten liegen NEBEN Shell — keine
+                  Navigation, die man per print:hidden verstecken muesste —,
+                  aber INNERHALB von RequireAuth und RequireRolle: Ein
+                  Abgemeldeter sieht die Anmeldung, kein Benutzer eine leere
+                  Seite. */}
+              <Route element={<RequireRolle mindestens="verwalter" />}>
+                <Route path="/druck/zaehlliste" element={<Zaehlliste client={supabase} />} />
+                <Route path="/druck/inventur/:id" element={<DruckInventur client={supabase} />} />
+                <Route path="/druck/monatsabschluss/:id" element={<DruckMonatsabschluss client={supabase} />} />
               </Route>
             </Route>
           </Routes>

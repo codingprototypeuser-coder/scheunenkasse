@@ -15,7 +15,15 @@ import { Auswertungen } from './Auswertungen'
  */
 vi.mock('../../data/auswertung')
 
+// Nur dateiHerunterladen ist ersetzt, dateiname bleibt echt (Praezedenz
+// InventurDetail.dom.test.tsx) — der Test prueft den ECHTEN Dateinamen.
+vi.mock('../../lib/dateiausgabe', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/dateiausgabe')>()),
+  dateiHerunterladen: vi.fn(),
+}))
+
 import { ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons } from '../../data/auswertung'
+import { dateiHerunterladen } from '../../lib/dateiausgabe'
 
 const CLIENT = {} as Kassenclient
 
@@ -430,6 +438,33 @@ describe('Auswertungen', () => {
     await waitFor(() => screen.getByText('Keine Verkäufe im gewählten Zeitraum'))
     expect(screen.getByText('Keine Kassenabschlüsse im gewählten Zeitraum')).toBeDefined()
     expect(screen.getByText('Keine verspäteten Bons im gewählten Zeitraum')).toBeDefined()
+  })
+
+  it('exportiert die gezeigte Tabelle als CSV — je Preisliste, dann die Rangliste', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+
+    await waitFor(() => screen.getByRole('button', { name: 'Umsatz je Preisliste' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Umsatz als CSV' }))
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[0]).toMatch(/^scheunenkasse-umsatz-je-preisliste-\d{4}-\d{2}-\d{2}\.csv$/)
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Artikel;Größe;Preisliste;')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Umsatz als CSV' }))
+    expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[0]).toMatch(/^scheunenkasse-rangliste-je-artikel-/)
+    expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Artikel;Größe;Menge;')
+  })
+
+  it('exportiert Gegenzeichnung und verspaetete Bons als CSV', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Gegenzeichnung als CSV' })))
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Kassenabschlüsse;Gegengezeichnet;Anteil in Prozent')
+    fireEvent.click(screen.getByRole('button', { name: 'Verspätete Bons als CSV' }))
+    expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Bon;Jahr;Person;')
   })
 
   it('zeigt einen Fehler mit "Erneut versuchen" und behaelt die Zeitraumfelder bedienbar', async () => {

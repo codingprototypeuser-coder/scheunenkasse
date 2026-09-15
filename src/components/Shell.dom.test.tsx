@@ -98,6 +98,7 @@ const VERWALTUNGSPUNKTE = [
   'Lieferanten',
   'Einkauf',
   'Zählung',
+  'Inventur',
   'Preislisten',
   'Auswertungen',
   'Monatsabschluss',
@@ -157,7 +158,7 @@ describe('Navigation der Shell', () => {
     expect(screen.queryByRole('link', { name: 'Monatsabschluss' })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin alle neun Verwaltungspunkte', () => {
+  it('zeigt einer Verwalterin alle zehn Verwaltungspunkte', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
@@ -167,7 +168,7 @@ describe('Navigation der Shell', () => {
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
   // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
   // darueber blieben trotzdem gruen.
-  it('zeigt einer Adminin ebenfalls alle neun Verwaltungspunkte', () => {
+  it('zeigt einer Adminin ebenfalls alle zehn Verwaltungspunkte', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
@@ -218,6 +219,9 @@ describe('Navigation der Shell', () => {
     )
     expect(screen.getByRole('link', { name: 'Zählung' }).getAttribute('href')).toBe(
       '/verwaltung/zaehlung',
+    )
+    expect(screen.getByRole('link', { name: 'Inventur' }).getAttribute('href')).toBe(
+      '/verwaltung/inventur',
     )
     expect(screen.getByRole('link', { name: 'Preislisten' }).getAttribute('href')).toBe(
       '/verwaltung/preislisten',

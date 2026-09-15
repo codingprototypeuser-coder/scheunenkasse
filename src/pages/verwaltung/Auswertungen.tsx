@@ -3,9 +3,11 @@ import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
+import { gegenzeichnungCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv } from '../../auswertung/csv'
 import { ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons } from '../../data/auswertung'
 import type { AuswertungArtikelGesamt, AuswertungArtikelZeile } from '../../auswertung/typen'
-import { formatiereZeitpunkt } from '../../lib/datetime'
+import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
+import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 
@@ -184,6 +186,20 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   const daten = zustand.daten
 
   /**
+   * Ein Knopf fuer die gezeigte Tabelle (Umschalter oben), nicht zwei: Was
+   * man sieht, bekommt man als Datei. Dateiname mit dem Tag des Exports in
+   * Berliner Zeit (heuteBerlin), nie toISOString().slice.
+   */
+  function umsatzAlsCsv() {
+    if (daten === null) return
+    if (ansicht === 'preisliste') {
+      dateiHerunterladen(dateiname('umsatz-je-preisliste', heuteBerlin()), umsatzJePreislisteCsv(daten.artikel.jePreisliste))
+    } else {
+      dateiHerunterladen(dateiname('rangliste-je-artikel', heuteBerlin()), ranglisteCsv(daten.artikel.jeArtikel))
+    }
+  }
+
+  /**
    * Ruling R33: der WECHSEL in die Rangliste setzt ihre Sortierung zurueck.
    * Nur beim Wechsel und nicht bei jedem Klick (Ruling R49-Praezedenz,
    * Fix-Runde 1/Punkt 6): Steht die Ansicht schon auf 'artikel', hat ein
@@ -276,6 +292,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
             >
               Rangliste je Artikel
             </Knopf>
+            <Knopf onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
           </div>
 
           {/* Ruling R8/Punkt 5: der Leersatz erscheint nur, wenn wirklich
@@ -311,6 +328,9 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
           )}
 
           <h3 className="text-lg font-semibold">Gegenzeichnung</h3>
+          <Knopf onClick={() => dateiHerunterladen(dateiname('gegenzeichnung', heuteBerlin()), gegenzeichnungCsv(daten.gegenzeichnung))}>
+            Gegenzeichnung als CSV
+          </Knopf>
           {/* Ruling R8/Punkt 5, wie an den beiden Tabellen oben: der Leersatz
               erscheint nur, wenn wirklich nichts nachgeladen wird — sonst
               behauptete er waehrend eines Nachladevorgangs mit vorher leerem
@@ -334,6 +354,9 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
           )}
 
           <h3 className="text-lg font-semibold">Verspätete Bons</h3>
+          <Knopf onClick={() => dateiHerunterladen(dateiname('verspaetete-bons', heuteBerlin()), verspaeteteBonsCsv(daten.verspaetet))}>
+            Verspätete Bons als CSV
+          </Knopf>
           {daten.verspaetet.length === 0 && !zustand.laedtNach && (
             <Hinweis art="info" titel="Keine verspäteten Bons im gewählten Zeitraum">
               <p>Alle Bons des gewählten Zeitraums wurden rechtzeitig empfangen.</p>
