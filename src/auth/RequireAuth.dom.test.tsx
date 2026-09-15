@@ -115,6 +115,14 @@ describe('die drei unbequemen Phasen', () => {
     expect(sitzung.abmelden).toHaveBeenCalled()
   })
 
+  it('zeigt auf der Sperrseite den Nutzernamen statt der Kunstadresse (R4)', () => {
+    baue('deaktiviert', { email: 'bernd123@konto.scheunenkasse.invalid' })
+
+    const meldung = screen.getByRole('alert').textContent ?? ''
+    expect(meldung).toMatch(/Angemeldet als bernd123/)
+    expect(meldung).not.toMatch(/konto\.scheunenkasse\.invalid/)
+  })
+
   it('zeigt bei einem Profilfehler den Satz des Servers und laesst es erneut versuchen', () => {
     const fehler = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
       klasse: 'netz',

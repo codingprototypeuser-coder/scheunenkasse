@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Warten } from '../components/Warten'
+import { zuAnzeigeAnmeldename } from './anmeldename'
 import { useSession } from './useSession'
 
 /**
@@ -62,7 +63,7 @@ export function RequireAuth() {
               Die Anmeldung hat geklappt, aber in der Kasse ist noch kein Profil hinterlegt. Bitte
               einen Admin bitten, das Konto freizuschalten.
             </p>
-            <p className="mt-2 text-text-schwach">Angemeldet als {email ?? 'unbekannt'}</p>
+            <p className="mt-2 text-text-schwach">Angemeldet als {email === null ? 'unbekannt' : zuAnzeigeAnmeldename(email)}</p>
           </Hinweis>
         </Zustandsseite>
       )
@@ -81,7 +82,7 @@ export function RequireAuth() {
             </p>
             {/* Die Adresse gehoert dazu: Sonst weiss der Admin am Telefon
                 nicht, welches Konto gemeint ist. */}
-            <p className="mt-2 text-text-schwach">Angemeldet als {email ?? 'unbekannt'}</p>
+            <p className="mt-2 text-text-schwach">Angemeldet als {email === null ? 'unbekannt' : zuAnzeigeAnmeldename(email)}</p>
           </Hinweis>
         </Zustandsseite>
       )

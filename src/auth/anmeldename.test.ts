@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { KONTO_DOMAIN, pruefeAnmeldename, zuAnmeldeadresse } from './anmeldename'
+import { KONTO_DOMAIN, pruefeAnmeldename, zuAnmeldeadresse, zuAnzeigeAnmeldename } from './anmeldename'
 
 describe('zuAnmeldeadresse', () => {
   it('haengt die Kunstdomain an einen Nutzernamen ohne @', () => {
@@ -48,5 +48,19 @@ describe('pruefeAnmeldename', () => {
 
   it('prueft eine Eingabe mit @ NICHT — das beantwortet Supabase selbst', () => {
     expect(pruefeAnmeldename('x@y')).toBeNull()
+  })
+})
+
+describe('zuAnzeigeAnmeldename', () => {
+  it('rechnet eine Kunstadresse auf den Nutzernamen zurueck', () => {
+    expect(zuAnzeigeAnmeldename(`bernd123@${KONTO_DOMAIN}`)).toBe('bernd123')
+  })
+
+  it('laesst eine echte Adresse stehen', () => {
+    expect(zuAnzeigeAnmeldename('anna.tresen@example.org')).toBe('anna.tresen@example.org')
+  })
+
+  it('ist die Umkehrung von zuAnmeldeadresse', () => {
+    expect(zuAnzeigeAnmeldename(zuAnmeldeadresse('Andy'))).toBe('andy')
   })
 })

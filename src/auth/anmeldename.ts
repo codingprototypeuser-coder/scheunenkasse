@@ -38,3 +38,16 @@ export function zuAnmeldeadresse(eingabe: string): string {
   if (wert.includes('@')) return wert
   return `${wert.toLowerCase()}@${KONTO_DOMAIN}`
 }
+
+/**
+ * Der Anmeldename, wie er am Bildschirm steht: fuer eine Kunstadresse der
+ * Lokalteil, fuer eine echte Adresse die Adresse selbst. Das Gegenstueck zu
+ * `zuAnmeldeadresse` — dieselbe Rueckrechnung wie in private.nutzer_zeile.
+ * Gemessen in der Handabnahme vom 15.09.2026: Die Sperrseite zeigte
+ * "zzz-test-anmeldename@konto.scheunenkasse.invalid", eine Adresse, die
+ * niemand je getippt hat.
+ */
+export function zuAnzeigeAnmeldename(adresse: string): string {
+  const endung = `@${KONTO_DOMAIN}`
+  return adresse.endsWith(endung) ? adresse.slice(0, -endung.length) : adresse
+}
