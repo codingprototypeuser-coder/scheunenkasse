@@ -41,7 +41,18 @@ export function PasswortNeu() {
   const passwortId = useId()
   const hinweisId = useId()
 
-  if (phase === 'laedt') return <Warten text="Anmeldung wird geprüft …" />
+  // `&& !sendet` IST DER GANZE PUNKT DIESER BEIDEN ZEILEN.
+  //
+  // loeseCodeEin erzeugt eine Sitzung, und verifyOtp meldet SIGNED_IN, BEVOR
+  // der Aufruf zurueckkehrt. Ohne den Zusatz verliesse die Phase mitten im
+  // Absenden `abgemeldet`, die Maske wuerde durch die Warnung unten ersetzt —
+  // und der Nutzer saehe waehrend seines eigenen Vorgangs den Satz, es sei
+  // jemand anderes angemeldet, mitsamt einem Abmeldeknopf, den er anklicken
+  // koennte, waehrend updateUser noch laeuft.
+  //
+  // Waehrend `sendet` gehoert die Maske dem laufenden Absenden. Danach ist die
+  // Sitzung ohnehin wieder verworfen.
+  if (phase === 'laedt' && !sendet) return <Warten text="Anmeldung wird geprüft …" />
 
   // KEINE Weiterleitung wie in Login.tsx, sondern ein Abbruch mit Ausweg.
   //
@@ -49,7 +60,7 @@ export function PasswortNeu() {
   // ersetzte das Einloesen des Codes die Sitzung des Admins — er waere
   // abgemeldet, ohne es veranlasst zu haben. Wer hier landet, soll das
   // ausdruecklich entscheiden.
-  if (phase !== 'abgemeldet') {
+  if (phase !== 'abgemeldet' && !sendet) {
     return (
       <main className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 p-6">
         <h1 className="text-2xl font-semibold tracking-tight">Passwort neu setzen</h1>

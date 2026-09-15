@@ -57,6 +57,48 @@ per Werkzeug in das Feld zu schreiben genuegt nicht — das Formular merkt die
 Aenderung nicht und der Schalter *Save* bleibt ausgegraut. Erkennbar ist das
 genau daran. Es braucht echte Tastatureingaben, dann wird *Save* gruen.
 
+#### Der Send-E-Mail-Hook und das Stundenlimit (Etappe 14)
+
+**Zwei Einstellungen je Projekt, und beide sind noetig.** Sie reisen NICHT mit
+einer Migration mit — wie der erste Admin (Abschnitt 1.4) sind sie
+Projektkonfiguration. Nach jedem Prod-Deploy einer Etappe, die sie beruehrt,
+gehoeren sie geprueft.
+
+```sh
+node scripts/auth-konfig.mjs prod            # nur lesen, Rueckgabewert 1 wenn unvollstaendig
+node scripts/auth-konfig.mjs prod --setzen   # setzen und gegenlesen
+```
+
+| Einstellung | Wert | Ohne sie |
+| --- | --- | --- |
+| `hook_send_email_uri` | `pg-functions://postgres/private/auth_mail_abfangen` | Niemand faengt den Einmalcode ab; der Admin sieht „Kein Rücksetzcode angekommen" |
+| `rate_limit_email_sent` | `30` | Vorgabe ist **2 je Stunde** — die dritte Ruecksetzung eines Abends scheitert |
+
+Das Stundenlimit ist die Falle. Es greift auch auf dem Hook-Pfad, obwohl gar
+keine Mail hinausgeht (am 15.09.2026 gegen dev gemessen). Wer nur den Hook
+schaltet, baut ein Projekt, das den ersten Probelauf besteht und beim dritten
+Mal versagt — mit einer englischen 429-Meldung, die nach einem Netzproblem
+aussieht.
+
+**WICHTIG, UND LEICHT ZU UEBERSEHEN: Ist der Hook aktiv, verlaesst GAR KEINE
+Auth-Mail mehr das Projekt** — auch keine Bestaetigungs- und keine
+Adressaenderungsmail. Hier ist das folgenlos: Anmeldeadressen sind
+Kunstadressen (F-01), Konten werden mit „Auto Confirm User" angelegt (F-02),
+und Magic Link ist nicht gebaut. Wer spaeter einen Mailweg nachruestet, faengt
+bei dieser Zeile an.
+
+Eine zweite Kleinigkeit derselben Art: `double_confirm_changes` steht auf
+`true`. Aendert jemand im Dashboard die Anmeldeadresse eines Kontos, feuert der
+Hook zweimal und ueberschreibt dabei eine offene Ruecksetzzeile. Der Admin
+sieht dann „kein Code" und fordert neu an — unschoen, aber harmlos.
+
+**Nebenbefund vom 15.09.2026:** In **prod** steht `site_url` auf
+`http://localhost:3000`, `uri_allow_list` ist leer. Fuer den Code-Weg
+belanglos, weil er ohne Weiterleitung auskommt. Die Annahme im Kopf von
+`supabase/config.toml`, das Dashboard trage die richtigen Werte, stimmt aber
+nicht — wer je einen Link-Ablauf nachruestet (Magic Link, Bestaetigungsmail),
+setzt diese beiden Werte zuerst.
+
 Verknuepfen und Migrationen anwenden:
 
 ```sh

@@ -42,6 +42,22 @@
 -- (die Sperrfrist je Adresse, wegen der die Oberflaeche erst liest und nur
 -- dann anfordert, wenn noch kein Code vorliegt).
 --
+-- WER LIEST, WIRD MITGESCHRIEBEN (R5). Die Ruecksetzung macht jeden Admin
+-- faehig, das Konto JEDES anderen zu uebernehmen — auch das eines zweiten
+-- Admins; nutzer_ziel_sperren schuetzt nur vor dem eigenen (SK107). Vor dieser
+-- Etappe lag diese Macht beim kleineren Kreis derer, die im Supabase-Dashboard
+-- ein Konto haben. Der Vorgang bleibt erlaubt — wer deaktivieren kann, haelt
+-- ohnehin die meisten Karten —, aber er hinterlaesst eine Spur: gelesen_von
+-- und gelesen_am. nutzer_ruecksetzcode gibt zugleich den VORHERIGEN Leser
+-- zurueck, damit ein zweiter Admin am Bildschirm sieht, dass der Code schon
+-- einmal jemand angesehen hat.
+--
+-- Die Spur ist bewusst nur der LETZTE Leser, kein Journal: Es gibt hoechstens
+-- eine Zeile je Konto (R3), und ein neuer Code loescht den Stempel wieder.
+-- Ein vollstaendiges Journal waere eine eigene Tabelle und eine eigene
+-- Aufbewahrungsfrist — das gehoert in die Verfahrensdokumentation (Spez. 9.7),
+-- nicht hierher.
+--
 -- Fehlercodes: SK001, SK002, SK106 (Kennung), SK107 (eigenes Konto),
 -- SK109 (ohne Konto), SK114 (deaktiviertes Konto).
 -- ---------------------------------------------------------------------------
@@ -52,8 +68,14 @@ create table public.passwort_ruecksetzung (
   aktionstyp     text not null,
   code           text not null,
   angefordert_am timestamptz not null default clock_timestamp(),
-  gueltig_bis    timestamptz not null
+  gueltig_bis    timestamptz not null,
+  gelesen_von    uuid null references public.nutzer_profil(id) on delete set null,
+  gelesen_am     timestamptz null
 );
+
+comment on column public.passwort_ruecksetzung.gelesen_von is
+  'Der Admin, der diesen Code zuletzt gelesen hat (R5). Ein neuer Code setzt '
+  'den Stempel zurueck — er gehoert zum Code, nicht zum Konto.';
 
 comment on table public.passwort_ruecksetzung is
   'Der zuletzt von GoTrue erzeugte Einmalcode je Konto, abgefangen von '
@@ -120,7 +142,11 @@ begin
     set aktionstyp     = excluded.aktionstyp,
         code           = excluded.code,
         angefordert_am = excluded.angefordert_am,
-        gueltig_bis    = excluded.gueltig_bis;
+        gueltig_bis    = excluded.gueltig_bis,
+        -- Ein neuer Code ist ungelesen. Den alten Stempel stehen zu lassen
+        -- behauptete, jemand haette diesen hier schon gesehen.
+        gelesen_von    = null,
+        gelesen_am     = null;
 
   -- Ein leeres Objekt heisst GoTrue: erledigt, nichts weiter zu versenden.
   return '{}'::jsonb;
@@ -164,8 +190,10 @@ set search_path = ''
 as $$
 declare
   v_rolle public.rolle;
+  v_ich   uuid;
   v_ziel  public.nutzer_profil;
   v_zeile public.passwort_ruecksetzung;
+  v_zuvor text;
 begin
   v_rolle := private.aktuelle_rolle();
 
@@ -198,19 +226,37 @@ begin
    order by pr.angefordert_am desc
    limit 1;
 
+  if v_zeile.id is not null then
+    -- Den VORHERIGEN Leser holen, BEVOR der eigene Stempel ihn ueberschreibt.
+    -- Genau das ist die Auskunft, die einen zweiten Admin warnt.
+    select np.anzeigename into v_zuvor
+      from public.nutzer_profil np
+     where np.id = v_zeile.gelesen_von;
+
+    v_ich := private.aktuelles_profil_id();
+
+    update public.passwort_ruecksetzung
+       set gelesen_von = v_ich,
+           gelesen_am  = pg_catalog.clock_timestamp()
+     where id = v_zeile.id;
+  end if;
+
   -- Kein Code ist kein Fehler, sondern der Normalfall vor der ersten
   -- Anforderung. Die Oberflaeche unterscheidet daran, ob sie anfordern muss.
   return pg_catalog.jsonb_build_object(
-    'code',           v_zeile.code,
-    'angefordert_am', v_zeile.angefordert_am,
-    'gueltig_bis',    v_zeile.gueltig_bis
+    'code',             v_zeile.code,
+    'angefordert_am',   v_zeile.angefordert_am,
+    'gueltig_bis',      v_zeile.gueltig_bis,
+    'zuvor_gelesen_von', v_zuvor,
+    'zuvor_gelesen_am',  v_zeile.gelesen_am
   );
 end;
 $$;
 
 comment on function public.nutzer_ruecksetzcode(uuid) is
   'Liefert dem Admin den gueltigen Einmalcode eines Kontos, oder code = null, '
-  'wenn keiner vorliegt (Etappe 14, F-03).';
+  'wenn keiner vorliegt (Etappe 14, F-03). Schreibt dabei mit, WER gelesen hat, '
+  'und meldet den vorherigen Leser zurueck (R5).';
 
 revoke all on function public.nutzer_ruecksetzcode(uuid) from public, anon;
 grant execute on function public.nutzer_ruecksetzcode(uuid) to authenticated;

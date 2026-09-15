@@ -50,6 +50,23 @@ Guard — nie durch die Oberflaeche.
   mit 42P17 lahmlegen.
 - Niemals Secrets in Shell-Kommandos oder Werkzeugausgaben interpolieren. Die
   Existenz einer Variable pruefen, nie ihren Wert ausgeben.
+- **Der Send-E-Mail-Hook dreht die Aufrufrichtung um.** Seit Etappe 14 gibt es
+  eine Funktion, die nicht die Anwendung ruft, sondern **GoTrue** — als Rolle
+  `supabase_auth_admin`, vor jedem Mailversand
+  (`private.auth_mail_abfangen`). Fuer sie gelten dieselben Regeln wie fuer
+  jede andere: `security definer`, `set search_path = ''`, `revoke all ... from
+  public, anon, authenticated` und ein einzelnes `grant execute` — hier an
+  `supabase_auth_admin` und an sonst niemanden. Sie liegt in `private`, nicht
+  in `public`: In `public` waere sie zusaetzlich ein PostgREST-Endpunkt.
+  `supabase_auth_admin` braucht dafuer `usage` auf `private`; das ist
+  unbedenklich, weil jede dortige Funktion `revoke all ... from public` traegt
+  und `public` diese Rolle einschliesst — `242_passwort_ruecksetzung.sql` haelt
+  die Zahl fest.
+- **Der Hook und `rate_limit_email_sent` sind Projekteinstellungen, keine
+  Migration.** Sie reisen mit `db push` nicht mit. Nach jedem Prod-Deploy, der
+  sie beruehrt: `node scripts/auth-konfig.mjs prod` (Runbook 1.1). Wer nur den
+  Hook schaltet, baut ein Projekt, das beim dritten Ruecksetzversuch eines
+  Abends versagt.
 
 ## Geld und Zeit
 

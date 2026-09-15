@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { useState } from 'react'
 import { PasswortNeu } from './PasswortNeu'
 import { loeseCodeEin, setzeNeuesPasswort, verwirfSitzung } from '../auth/passwort'
 import { SitzungKontext } from '../auth/sitzungKontext'
@@ -182,6 +183,84 @@ describe('PasswortNeu — der Ablauf', () => {
     const ausgabe = warn.mock.calls.flat().join(' ')
     expect(ausgabe).not.toContain('87654321')
     expect(ausgabe).not.toContain('geheimes-passwort')
+    warn.mockRestore()
+  })
+})
+
+
+/**
+ * DER FALL, DEN EIN GEMOCKTES AUTH-MODUL NICHT VON SELBST ZEIGT.
+ *
+ * verifyOtp meldet SIGNED_IN, BEVOR loeseCodeEin zurueckkehrt — die Phase
+ * verlaesst also mitten im Absenden `abgemeldet`. Hier wird genau das
+ * nachgestellt: Ein Provider, dessen Phase der Aufruf selbst umschaltet.
+ */
+describe('PasswortNeu — die Sitzung entsteht mitten im Absenden', () => {
+  function baueMitWechsel(setzePasswort: () => Promise<void>) {
+    function Huelle() {
+      const [phase, setPhase] = useState<AuthPhase>('abgemeldet')
+
+      // Genau die Reihenfolge des echten Ablaufs: erst die Sitzung, dann das
+      // Setzen des Passworts.
+      vi.mocked(loeseCodeEin).mockImplementation(() => {
+        setPhase('bereit')
+        return Promise.resolve()
+      })
+      vi.mocked(setzeNeuesPasswort).mockImplementation(setzePasswort)
+      vi.mocked(verwirfSitzung).mockImplementation(() => {
+        setPhase('abgemeldet')
+        return Promise.resolve()
+      })
+
+      const sitzung: Sitzung = {
+        phase, profil: null, email: null, profilFehler: null,
+        anmelden: () => Promise.resolve(),
+        abmelden: () => Promise.resolve(),
+        profilNeuLaden: vi.fn(),
+      }
+      return (
+        <SitzungKontext.Provider value={sitzung}>
+          <MemoryRouter initialEntries={['/passwort-neu']}>
+            <Routes>
+              <Route path="/passwort-neu" element={<PasswortNeu />} />
+              <Route path="/anmelden" element={<Anmeldeprobe />} />
+            </Routes>
+          </MemoryRouter>
+        </SitzungKontext.Provider>
+      )
+    }
+    render(<Huelle />)
+  }
+
+  it('zeigt NICHT die Warnung „Es ist noch jemand angemeldet", waehrend abgesendet wird', async () => {
+    let loeseSetzen: () => void = () => {}
+    baueMitWechsel(() => new Promise<void>((r) => { loeseSetzen = () => r() }))
+
+    ausfuellenUndSenden('andy', '12345678', 'ein-langes-passwort')
+
+    // Die Sitzung steht jetzt, das Passwort noch nicht. Genau hier stand vor
+    // der Korrektur die Warnung samt Abmeldeknopf.
+    await waitFor(() => expect(setzeNeuesPasswort).toHaveBeenCalled())
+    expect(screen.queryByText('Es ist noch jemand angemeldet')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Abmelden und fortfahren' })).toBeNull()
+    expect(screen.getByLabelText('Rücksetzcode')).toBeTruthy()
+
+    await act(async () => { loeseSetzen() })
+    await waitFor(() => expect(screen.getByText(/Anmeldeseite:/)).toBeTruthy())
+  })
+
+  it('zeigt den Fehlersatz, wenn das Setzen scheitert — und nicht die Warnung', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    baueMitWechsel(() =>
+      Promise.reject(new AppError('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.', { klasse: 'dauerhaft' })),
+    )
+
+    ausfuellenUndSenden('andy', '12345678', 'kurz')
+
+    await waitFor(() => expect(screen.getByText(/mindestens 12 Zeichen/)).toBeTruthy())
+    expect(screen.queryByText('Es ist noch jemand angemeldet')).toBeNull()
+    // Die Sitzung wurde verworfen, die Maske steht wieder bereit.
+    expect(screen.getByLabelText('Rücksetzcode')).toBeTruthy()
     warn.mockRestore()
   })
 })
