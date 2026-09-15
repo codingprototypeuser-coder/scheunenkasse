@@ -30,6 +30,15 @@ function gelesen(text: string): number | null {
   return wert === null || wert < 0 ? null : wert
 }
 
+/**
+ * Ob ein Feldinhalt gefuellt, aber nicht lesbar ist (Ruling R88). Genutzt von
+ * der Maske fuer aria-invalid — dieselbe Untergrenze wie in zaehlwerk/
+ * zaehlungenAus, an einer einzigen Stelle statt zweimal.
+ */
+export function istUnlesbar(text: string | undefined): boolean {
+  return istGefuellt(text) && gelesen(text) === null
+}
+
 export function zaehlwerk(zeilen: InventurArtikel[], eingaben: Record<string, string>): Zaehlwerk {
   let gezaehlt = 0
   let abweichungen = 0

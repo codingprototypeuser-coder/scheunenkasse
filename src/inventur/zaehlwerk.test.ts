@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { artikelName, zaehlungenAus, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
+import { artikelName, istUnlesbar, zaehlungenAus, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
 import type { InventurArtikel } from './typen'
 
 const ZEILEN: InventurArtikel[] = [
@@ -49,6 +49,22 @@ describe('zaehlungenAus', () => {
 
   it('ist eine leere Liste, wenn nichts gefuellt ist — die Datenbank sagt dann SK060', () => {
     expect(zaehlungenAus(ZEILEN, {})).toEqual([])
+  })
+})
+
+describe('istUnlesbar', () => {
+  it('leer oder Leerraum ist nicht unlesbar — es ist ungefuellt', () => {
+    expect(istUnlesbar('')).toBe(false)
+    expect(istUnlesbar('  ')).toBe(false)
+  })
+
+  it('eine lesbare Zahl ist nicht unlesbar', () => {
+    expect(istUnlesbar('12')).toBe(false)
+  })
+
+  it('ein Dezimalbruch oder ein negativer Wert ist unlesbar', () => {
+    expect(istUnlesbar('2.5')).toBe(true)
+    expect(istUnlesbar('-1')).toBe(true)
   })
 })
 

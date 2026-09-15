@@ -1,6 +1,5 @@
 import { Knopf } from '../components/Knopf'
-import { leseGanzzahl } from '../lib/ganzzahl'
-import { artikelName, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
+import { artikelName, istUnlesbar, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
 import type { InventurArtikel } from './typen'
 
 /**
@@ -30,12 +29,6 @@ import type { InventurArtikel } from './typen'
 
 export const NEU_ZU_ZAEHLEN_SATZ = 'Der Bestand hat sich seit dem Zählen geändert. Bitte erneut zählen.'
 
-function unlesbar(text: string | undefined): boolean {
-  if (text === undefined || text.trim() === '') return false
-  const wert = leseGanzzahl(text)
-  return wert === null || wert < 0
-}
-
 export function Zaehlvorlage({
   zeilen, eingaben, onEingabe, onStimmt, gesperrt, neuZuZaehlen, sperrgrundId,
 }: {
@@ -61,7 +54,7 @@ export function Zaehlvorlage({
         {zeilen.map((z) => {
           const name = artikelName(z)
           const text = eingaben[z.artikelId] ?? ''
-          const istUnlesbar = unlesbar(text)
+          const unlesbar = istUnlesbar(text)
           const geaendert = neuZuZaehlen.has(z.artikelId)
           return (
             <li key={z.artikelId} aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
@@ -79,11 +72,11 @@ export function Zaehlvorlage({
                     autoComplete="off"
                     value={text}
                     disabled={gesperrt}
-                    aria-invalid={istUnlesbar}
-                    aria-describedby={istUnlesbar ? sperrgrundId : undefined}
+                    aria-invalid={unlesbar}
+                    aria-describedby={unlesbar ? sperrgrundId : undefined}
                     onChange={(e) => onEingabe(z.artikelId, e.target.value)}
                     className={`w-24 rounded-kachel border px-3 py-2 font-zahl tabular-nums ${
-                      istUnlesbar ? 'border-gefahr' : 'border-rand'
+                      unlesbar ? 'border-gefahr' : 'border-rand'
                     }`}
                   />
                 </label>
