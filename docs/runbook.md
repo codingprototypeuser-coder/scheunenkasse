@@ -817,8 +817,14 @@ der **naechste** im Dashboard angelegte Nutzer bekommt kein Profil, laeuft in
 Dashboard alles richtig aussieht. Genau dieses Fehlerbild soll der Trigger
 verhindern.
 
-Ablauf — **am 16.09.2026 einmal ganz gegangen**, die Schritte stehen in der
-Reihenfolge, in der sie gemessen wurden:
+Ablauf — **am 16.09.2026 einmal ganz gegangen.** Die Schritte stehen hier
+**nicht** in der Reihenfolge der Übung: Gemessen wurde Schema → Daten →
+Trigger → Einstellungen → Nachweis → Rechte-Reparatur, hier stehen die Rechte
+vor den Einstellungen und dem Nachweis. Sie greifen nicht ineinander — die
+Reparatur fasst nur Katalogrechte an, die Einstellungen nur die
+Management-API —, und der Endzustand nach allen Schritten ist der geprüfte.
+Die Umstellung steht hier, weil ein Projekt mit offenen Rechten keine Minute
+länger offen sein soll als nötig.
 
 1. **Neues Supabase-Projekt in Frankfurt anlegen** (Abschnitt 1.1). Auf dem
    Free Tier sind zwei aktive Projekte erlaubt; dev vorher pausieren, pausierte
@@ -918,7 +924,10 @@ jeder, der die Projektadresse und den öffentlichen Schlüssel kennt — beide
 stehen im ausgelieferten Bundle —, **jeden Rücksetzcode im Klartext** und
 übernimmt damit jedes Konto, das Kassenleitungskonto eingeschlossen.
 
-Die Reparatur, in dieser Reihenfolge und so geprüft:
+Die Reparatur. **Gemessen wurde in der Reihenfolge 2 → 3 → 1**; hier steht 1
+zuerst, weil es die Ursache ist und die drei Befehle voneinander unabhängig
+sind — `alter default privileges` fasst vorhandene Objekte nicht an. Geprüft
+ist der Endzustand nach allen dreien.
 
 ```sh
 # 1. Die Vorgaberechte zurechtruecken. Diese eine Migration laesst sich
@@ -950,53 +959,53 @@ select attacl      from pg_attribute where attacl is not null;
 select defaclacl   from pg_default_acl;
 ```
 
-**Einmal jaehrlich tatsaechlich durchspielen**, gegen ein Wegwerfprojekt. Ein
-Rueckweg, den niemand gegangen ist, ist keiner. Zuletzt: **16.09.2026**,
-naechste Faelligkeit **September 2027**.
+**Einmal jährlich tatsächlich durchspielen**, gegen ein Wegwerfprojekt. Ein
+Rückweg, den niemand gegangen ist, ist keiner. Zuletzt: **16.09.2026**,
+nächste Fälligkeit **September 2027**.
 
 ### Stand 16.09.2026 — durchgespielt
 
-**Bis zum 16.09.2026 gab es ueberhaupt keine Sicherung.** Der Job
+**Bis zum 16.09.2026 gab es überhaupt keine Sicherung.** Der Job
 `Datenbanksicherung` war seit dem 01.09.2026 zweimal gelaufen und **beide Male
 gescheitert**, weil das Secret `SUPABASE_DB_URL` nie angelegt worden war
-(Abschnitt 1.3). Ohne `--db-url` faellt `pg_dump` auf den lokalen Unix-Socket
-des Containers zurueck; die Meldung liest sich wie ein Netzproblem. Gemerkt hat
+(Abschnitt 1.3). Ohne `--db-url` fällt `pg_dump` auf den lokalen Unix-Socket
+des Containers zurück; die Meldung liest sich wie ein Netzproblem. Gemerkt hat
 es niemand, weil der Job seinen Fehlschlag an niemanden meldete. Die
-Management-API meldete fuer prod `pitr_enabled: false` und **0 Backups** — es
+Management-API meldete für prod `pitr_enabled: false` und **0 Backups** — es
 gab weder eine eigene noch eine fremde Kopie, nur die laufende Datenbank.
 
-Behoben am selben Tag: Datenbankpasswort von prod zurueckgesetzt,
+Behoben am selben Tag: Datenbankpasswort von prod zurückgesetzt,
 `SUPABASE_DB_URL` als Secret gesetzt (Session-Pooler, Port 5432), Lauf
 `35031305544` als erster mit Artefakt. Der Job bricht jetzt mit benannter
 Ursache ab bei leerem Secret oder zu kleinem Abzug und legt bei Fehlschlag ein
-Issue mit Label `sicherung` an; der Meldeweg ist selbst geprueft.
+Issue mit Label `sicherung` an; der Meldeweg ist selbst geprüft.
 
-**Und am Abend desselben Tages die Rueckspielung selbst**, gegen das
+**Und am Abend desselben Tages die Rückspielung selbst**, gegen das
 Wegwerfprojekt `pvzeaytpfhoezfioprbw` in `eu-central-1`. Dauer 2 Stunden
-45 Minuten, gut die Haelfte davon Warten auf Supabase. Gemessen:
+45 Minuten, gut die Hälfte davon Warten auf Supabase. Gemessen:
 
-| Pruefung | Ergebnis |
+| Prüfung | Ergebnis |
 | --- | --- |
-| Postgres-Fassung: neues Projekt gegen prod | `17.6.1.166` zu `17.6.1.166` — **gleich**; nicht waehlbar, bei der naechsten Uebung erneut zu messen |
+| Postgres-Fassung: neues Projekt gegen prod | `17.6.1.166` zu `17.6.1.166` — **gleich**; nicht wählbar, bei der nächsten Übung erneut zu messen |
 | Schema einspielen | 0 Fehler, 24 Tabellen, 3 Views, 58 Funktionen, 46 Trigger, 33 Policies |
 | Daten einspielen | 0 Fehler |
 | Zeilen: Dump gegen wiederhergestelltes Projekt | 23 Tabellen, **113 zu 113**, keine Abweichung |
-| Trigger auf `auth.users` vor dem Nachziehen | keiner — die Falle oben ist bestaetigt |
+| Trigger auf `auth.users` vor dem Nachziehen | keiner — die Falle oben ist bestätigt |
 | nachgezogener Trigger gegen prod | zeichengleich |
 | Konten ohne Profil nach dem Laden | 0 |
 | **neues Konto anlegen → Profil entsteht** | **ja**, Rolle `benutzer`, aktiv, Anzeigename aus `raw_user_meta_data` |
-| Anmeldung und drei RPCs mit dem Nutzertoken | 200 — Verkaufspreise, Gegenzeichner, ein Abschlusszeitraum mit fuenf Bons |
+| Anmeldung und drei RPCs mit dem Nutzertoken | 200 — Verkaufspreise, Gegenzeichner, ein Abschlusszeitraum mit fünf Bons |
 | Rechte gegen prod, nach der Reparatur | Tabellen 27/27, Funktionen 58/58, Spalten 154/154, Vorgaben 24/24 |
-| `netlify.toml` nennt die neue Kennung | nein — die CSP-Falle ist bestaetigt |
-| dev nach dem Wecken | `npm run test:db` → 1507 Zusicherungen gruen |
+| `netlify.toml` nennt die neue Kennung | nein — die CSP-Falle ist bestätigt |
+| dev nach dem Wecken | `npm run test:db` → 1507 Zusicherungen grün |
 
-Der Dump enthaelt Namen und E-Mail-Adressen (N-08) und wurde nach der Uebung
-samt Zugangsdatei geloescht. Das Wegwerfprojekt ist geloescht, dev laeuft.
+Der Dump enthält Namen und E-Mail-Adressen (N-08) und wurde nach der Übung
+samt Zugangsdatei gelöscht. Das Wegwerfprojekt ist gelöscht, dev läuft.
 
-**Der Ertrag der Uebung ist der Rechte-Schritt oben.** Ohne sie waere eine
-Wiederherstellung technisch gelungen und haette eine Kasse hinterlassen, aus
-der jeder mit dem oeffentlichen Schluessel Ruecksetzcodes liest. Kein Test
-haette das gemeldet, kein Dashboard es gezeigt. Das vollstaendige Protokoll
+**Der Ertrag der Übung ist der Rechte-Schritt oben.** Ohne sie wäre eine
+Wiederherstellung technisch gelungen und hätte eine Kasse hinterlassen, aus
+der jeder mit dem öffentlichen Schlüssel Rücksetzcodes liest. Kein Test
+hätte das gemeldet, kein Dashboard es gezeigt. Das vollständige Protokoll
 liegt ausserhalb des Repositorys in `ae_localdocs/rueckspielung-16-09-2026.md`.
 
 Zur Einordnung: dev ist KEIN Backup von prod. Beide teilen nur das Schema;
@@ -1018,39 +1027,39 @@ die Daten sind verschieden.
 
 _(Derzeit nichts offen.)_
 
-### Erledigt: die Backup-Rueckspielung (eingetragen 15.09.2026, geschlossen 16.09.2026)
+### Erledigt: die Backup-Rückspielung (eingetragen 15.09.2026, geschlossen 16.09.2026)
 
-Der Eintrag lautete: Die Rueckspielung ist nie geuebt worden; sie braucht Docker
+Der Eintrag lautete: Die Rückspielung ist nie geübt worden; sie braucht Docker
 Desktop oder ein Wegwerfprojekt.
 
 Geschlossen am 16.09.2026, auf dem zweiten Weg: `scheunenkasse-dev` pausiert,
 Wegwerfprojekt `pvzeaytpfhoezfioprbw` in `eu-central-1` angelegt, das Artefakt
-aus Lauf `35032878625` eingespielt, Nachweis gefuehrt, Projekt geloescht, dev
-geweckt (`npm run test:db` → 1507 gruen). Docker wurde nicht gebraucht; `libpq`
+aus Lauf `35032878625` eingespielt, Nachweis geführt, Projekt gelöscht, dev
+geweckt (`npm run test:db` → 1507 grün). Docker wurde nicht gebraucht; `libpq`
 liegt per Homebrew bereit, nur keg-only unter `/opt/homebrew/opt/libpq/bin`.
 Zahlen und Ablauf stehen in Abschnitt 5.
 
-**Die Uebung hat zwei Dinge gefunden, die niemand erwartet hatte.**
+**Die Übung hat zwei Dinge gefunden, die niemand erwartet hatte.**
 
 Das erste war ein Fehler in Abschnitt 5 selbst: Schritt 3 forderte, die
 Migration `20260902150200_nutzer_profil_policies.sql` erneut anzuwenden. Das
 geht nicht — sie bricht vorher an `create policy nutzer_profil_eigenes_lesen`
 ab und erreicht den Trigger nie. Der Satz stand seit dem 02.09.2026 da und war
-nie ausgefuehrt worden. **Das ist der Grund, warum Abschnitt 5 jetzt jaehrlich
+nie ausgeführt worden. **Das ist der Grund, warum Abschnitt 5 jetzt jährlich
 durchgespielt werden muss und nicht nur dasteht.**
 
-Das zweite wiegt schwerer und stand in keinem Runbook: **Eine Rueckspielung
+Das zweite wiegt schwerer und stand in keinem Runbook: **Eine Rückspielung
 verschenkt `anon` und `authenticated` volle Rechte auf alles in `public`**,
 weil pg_dump nur aufschreibt, was da ist, und nicht, was fehlt. RLS und die
-Guards halten fast ueberall — aber `public.passwort_ruecksetzung` traegt
+Guards halten fast überall — aber `public.passwort_ruecksetzung` trägt
 konstruktionsbedingt keine RLS, und in einem so wiederhergestellten Projekt
-liest jeder mit dem oeffentlichen Schluessel die Ruecksetzcodes im Klartext.
-Abschnitt 5 hat dafuer einen eigenen, geprueften Reparaturschritt bekommen,
-und `scripts/dump-rechte-ziehen.mjs` traegt den fragilen Teil davon.
+liest jeder mit dem öffentlichen Schlüssel die Rücksetzcodes im Klartext.
+Abschnitt 5 hat dafür einen eigenen, geprüften Reparaturschritt bekommen,
+und `scripts/dump-rechte-ziehen.mjs` trägt den fragilen Teil davon.
 
-**Fuer die naechste Etappe, nicht fuer das Runbook:** Der Reparaturschritt
+**Für die nächste Etappe, nicht für das Runbook:** Der Reparaturschritt
 behandelt ein Symptom. Ob der Entwurf die Vorgaberechte so setzen kann, dass
-der Dump sie mitbringt, gehoert ueber `superpowers:brainstorming` besprochen.
+der Dump sie mitbringt, gehört ueber `superpowers:brainstorming` besprochen.
 
 ### Erledigt: die stummen Workflows (eingetragen und geschlossen am 16.09.2026)
 
