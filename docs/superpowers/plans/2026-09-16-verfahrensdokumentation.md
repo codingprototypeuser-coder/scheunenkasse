@@ -534,10 +534,14 @@ davon unberührt — er wird nicht rückwirkend geglättet.
 cd /Users/danielagawes/dev/Scheunenkasse
 grep -n 'Probebuchungen stehen im echten Buch' docs/verfahrensdokumentation.md
 grep -n 'Massenstorno\|Sammelstorno' docs/verfahrensdokumentation.md
+grep -n 'ausserhalb\|groesser\|schliesslich\|heisst\|weiss' docs/verfahrensdokumentation.md
 ```
 
-Erwartet: je ein Treffer. Der zweite Satz muss dastehen — dass ein Sammelstorno
-**nicht** gefahren wird, ist die Aussage, die der Prüfer sucht.
+Erwartet: die ersten beiden je ein Treffer, der dritte **keinen**. Der zweite
+Satz muss dastehen — dass ein Sammelstorno **nicht** gefahren wird, ist die
+Aussage, die der Prüfer sucht. Der dritte Griff sucht die falschen
+Schreibungen selbst; nach `ss` allgemein zu suchen träfe „lassen", „wissen"
+und „Kassen" und wäre eine Prüfung, die man nach dem zweiten Mal ignoriert.
 
 - [ ] **Schritt 4: Commit**
 
@@ -1081,10 +1085,12 @@ Erwartet: alle Proben grün; `vd:abgleich` meldet „Verfahrensdokumentation und
 Migrationen stimmen überein." und endet mit 0; `test:tools` grün mit **vier**
 Dateien statt drei.
 
-Meldet `vd:abgleich` bei der Regel `fragen` etwas, ist das **richtig** —
-Kapitel 6 nennt sechs Lücken, und die Kapitel 4 und 5 sind noch nicht
-geschrieben. Die Regel `luecken` prüft nur die Gegenrichtung (Verweis ohne
-Registereintrag) und darf schweigen.
+**Der Wächter ist ab hier restlos grün, und das bleibt er.** Er prüft
+Text → Register und Register → Katalog, nie Register → Text. Der Katalog ist
+seit Task 1 vollständig, also schweigt die Regel `fragen`; die Regel `luecken`
+schlägt nur an, wenn ein Textblock eine Nummer nennt, die das Register nicht
+kennt. Ein roter Wächter ist an dieser Stelle **ein Befund und kein
+Zwischenstand** — nicht weiterarbeiten, sondern die Ursache suchen.
 
 - [ ] **Schritt 7: Commit**
 
@@ -1229,8 +1235,8 @@ grep -n 'keine Prüfsummenkette' docs/verfahrensdokumentation.md
 grep -n 'sieben Tage' docs/verfahrensdokumentation.md
 ```
 
-Erwartet: `vd:abgleich` meldet höchstens noch offene `fragen`-Befunde zu L2 und
-L3; die beiden Sätze stehen je einmal.
+Erwartet: `vd:abgleich` endet mit 0 und ohne Befund; die beiden Sätze stehen je
+einmal.
 
 - [ ] **Schritt 4: Commit**
 
