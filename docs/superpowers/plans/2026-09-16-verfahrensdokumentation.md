@@ -1734,7 +1734,7 @@ haben — berührt wurden nur Markdown, `scripts/` und ein Eintrag in
 Punkt 7 in `spezifikation_scheunenkasse.md` ersetzen:
 
 ```markdown
-7. Verfahrensdokumentation nach GoBD (`docs/verfahrensdokumentation.md`) — **Fassung 0.1 liegt seit dem 16.09.2026 vor.** Sie beschreibt das System vollständig und lässt sechs Stellen offen, die eine steuerliche Einschätzung brauchen (L1 bis L6, gesammelt in ihrem Kapitel 6); `docs/fragen-steuerberater.md` stellt sie als Fragen. Die Antworten auf Punkt 2 ergeben Fassung 1.0. Die Verantwortlichen stehen als Rollen im Dokument und namentlich in einer Anlage auÃerhalb des Repositories. Ein Griff (`npm run vd:abgleich`) hÃ¤lt die Tabellenliste in Kapitel 3.3 gegen die Migrationen, damit das Dokument nicht still veraltet.
+7. Verfahrensdokumentation nach GoBD (`docs/verfahrensdokumentation.md`) — **Fassung 0.1 liegt seit dem 16.09.2026 vor.** Sie beschreibt das System vollständig und lässt sechs Stellen offen, die eine steuerliche Einschätzung brauchen (L1 bis L6, gesammelt in ihrem Kapitel 6); `docs/fragen-steuerberater.md` stellt sie als Fragen. Die Antworten auf Punkt 2 ergeben Fassung 1.0. Die Verantwortlichen stehen als Rollen im Dokument und namentlich in einer Anlage außerhalb des Repositories. Ein Griff (`npm run vd:abgleich`) hält die Tabellenliste in Kapitel 3.3 gegen die Migrationen, damit das Dokument nicht still veraltet.
 ```
 
 - [ ] **Schritt 5: Commit und Zusammenführung**
