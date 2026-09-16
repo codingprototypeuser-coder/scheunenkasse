@@ -34,7 +34,12 @@ inputs:
     description: Wo der Ablauf zur Behebung steht.
     required: true
   token:
-    description: Token mit Schreibrecht auf Issues, ueblicherweise ${{ github.token }}.
+    # OHNE Ausdrucksklammern beschreiben: GitHub wertet auch eine
+    # Eingangsbeschreibung als Ausdruck aus, und im Kontext einer Aktion
+    # gibt es kein `github`. Es scheitert erst beim LADEN der Aktion im
+    # Lauf, nicht beim Schreiben — am 16.09.2026 einmal so erlebt
+    # (Lauf 35093901980, "Unrecognized named-value: 'github'").
+    description: Token mit Schreibrecht auf Issues; der aufrufende Workflow reicht sein github.token durch.
     required: true
 
 runs:
