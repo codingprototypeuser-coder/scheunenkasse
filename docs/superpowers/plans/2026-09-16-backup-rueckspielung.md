@@ -1,9 +1,22 @@
 # Backup-Rückspielung — Ausführungsplan (§9.6)
 
-> **Für agentische Ausführung:** Dieser Plan läuft **inline**, nicht über
-> Subagenten. Er greift in ein fremdes Supabase-Konto ein; jede Aufgabe endet
-> an einem Prüfpunkt, an dem der Nutzer den Stand sieht. Schritte tragen
-> Kästchen (`- [ ]`).
+> **Für agentische Ausführung:** ERFORDERLICHE UNTER-SKILL:
+> `superpowers:executing-plans`. Schritte tragen Kästchen (`- [ ]`).
+>
+> **Nicht im Plan-Modus starten.** Der Plan ist bereits geschrieben und
+> abgenommen; ihn neu zu planen hiesse, ihn ohne seine Begründungen neu zu
+> erfinden. Und die Übung besteht fast nur aus verändernden Handlungen, die
+> der Plan-Modus ohnehin nicht zulässt.
+>
+> **Nicht über Subagenten**, sondern inline: Der Plan greift in ein fremdes
+> Supabase-Konto ein, und jede Aufgabe endet an einem Prüfpunkt, an dem der
+> Nutzer den Stand sieht. Ein Subagent, der zwischen zwei Aufgaben seinen
+> Kontext verliert, könnte ein Wegwerfprojekt stehen lassen oder dev schlafen
+> lassen.
+>
+> **Aufgabe 1 ist rein lesend** und darf sofort laufen. Vor Aufgabe 2 wird die
+> ausdrückliche Zustimmung des Nutzers eingeholt (dev pausieren, Projekt
+> anlegen, Projekt löschen).
 
 **Ziel:** Den dokumentierten Wiederherstellungsweg einmal tatsächlich gehen und
 beweisen, dass aus dem GitHub-Artefakt eine benutzbare Kasse wird — nicht nur
