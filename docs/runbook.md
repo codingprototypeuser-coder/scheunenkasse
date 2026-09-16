@@ -733,8 +733,18 @@ keine Nutzeranlage und keine Reaktivierung nach einer Pause.
 
 - Probelauf gegen Produktion mit den echten Artikeln, denselben Geraeten und
   demselben WLAN. Mindestens 30 Bons in 20 Minuten von zwei Personen.
-  Abschliessen als eigener Kassenabschluss mit Kommentar „Probelauf" — **nicht**
-  per Massenstorno, N-09 verbietet das Wegraeumen.
+  Abschliessen als **eigener Kassenabschluss**, der den Probelauf vom Betrieb
+  trennt — **nicht** per Massenstorno, N-09 verbietet das Wegraeumen.
+
+  **Ein Kommentarfeld gibt es am Kassenabschluss nicht.** Bis zum 17.09.2026
+  stand hier „mit Kommentar ‚Probelauf'" — ein Handgriff, den niemand ausführen
+  kann: `public.kassenabschluss` hat keine solche Spalte, Kommentare liegen auf
+  `bargeld_bewegung` und `bestand_bewegung`. Der Probelauf ist deshalb allein an
+  seinem eigenen Abschluss sieben Tage vor einer Veranstaltung erkennbar und an
+  der Bondichte, nicht an einem Feld. Die Verfahrensdokumentation sagt das in
+  ihrem Kapitel 2.3 ausdrücklich, weil ein Prüfer sonst nach dem Kommentar
+  suchte und ihn nicht fände. Ob der Abschluss ein Feld für den Anlass bekommen
+  sollte, ist eine offene Frage und keine Voraussetzung.
 - Sicherungsjob einmal manuell ausloesen, Artefakt herunterladen und
   **tatsaechlich oeffnen**. Dazu pruefen, dass kein offenes Issue mit Label
   `sicherung` steht: Der Job meldet seit dem 16.09.2026 jeden Fehlschlag dort.
