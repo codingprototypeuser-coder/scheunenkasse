@@ -910,9 +910,30 @@ die **fehlen**. Es kann eine Vorgabe des Zielprojekts nicht zurücknehmen, von
 der es nichts weiss. Jedes `create table` aus dem Dump sammelt die Rechte also
 frisch ein.
 
-Nur `public.nutzer_profil` kommt richtig an, weil sie **Spaltenrechte** trägt:
-Dann schreibt `pg_dump` ein ausdrückliches `REVOKE ALL` davor. Ein Zufall der
-Dump-Mechanik, kein Entwurf.
+**Keine Tabelle kommt richtig an** — auch `public.nutzer_profil` nicht. Bis zum
+16.09.2026 stand hier, sie sei die Ausnahme, weil ihre **Spaltenrechte**
+`pg_dump` zu einem ausdrücklichen `REVOKE ALL` zwängen. Das ist am Abend
+desselben Tages doppelt widerlegt worden:
+
+- Im Sicherungsartefakt steht **kein einziges** `REVOKE ... ON TABLE`. Alle 58
+  `REVOKE`-Zeilen lauten `REVOKE ALL ON FUNCTION ... FROM PUBLIC`.
+- Zwei im Wegwerfprojekt nachgebaute Probetabellen — eine mit Spaltenrecht, eine
+  ohne, beide nach dem Muster des Dumps — bekamen **beide** `anon=arwdDxtm`.
+  Ein Spaltenrecht trägt die Tabelle nicht aus der Vorgabe heraus.
+
+**Ein Widerspruch bleibt offen, und er steht hier, statt geglättet zu werden.**
+Die Übung mass `anonym GET nutzer_profil -> 401 42501`. Mit vollen Rechten wäre
+`200 []` zu erwarten gewesen: Auf der Tabelle liegt genau eine Policy,
+`nutzer_profil_eigenes_lesen`, und sie gilt `to authenticated` — für `anon`
+greift also keine, und das liefert null Zeilen statt eines Rechtefehlers. Die
+naheliegende Erklärung, die Policy rufe etwas in `private`, trägt nicht; ihr
+Ausdruck ist schlicht `auth_user_id = (select auth.uid())`. Am plausibelsten
+ist, dass diese eine Zeile nach dem Pauschal-`revoke` gemessen wurde. Wer die
+Sache abschliessen will, misst sie bei der nächsten Übung nach.
+
+**Am Schaden ändert das nichts.** Auch mit vollen Rechten liest `anon` aus
+`nutzer_profil` keine Zeile und schreibt keine: RLS ist an, und für `anon` gibt
+es keine Policy. Die Tabelle stand im Katalog offen, nicht am Tresen.
 
 **Was das bedeutet.** RLS und die Guards in den Funktionen halten fast überall
 — gemessen mit dem öffentlichen Schlüssel: anonyme Lesezugriffe auf `bon` und
