@@ -817,14 +817,11 @@ der **naechste** im Dashboard angelegte Nutzer bekommt kein Profil, laeuft in
 Dashboard alles richtig aussieht. Genau dieses Fehlerbild soll der Trigger
 verhindern.
 
-Ablauf — **am 16.09.2026 einmal ganz gegangen.** Die Schritte stehen hier
-**nicht** in der Reihenfolge der Übung: Gemessen wurde Schema → Daten →
-Trigger → Einstellungen → Nachweis → Rechte-Reparatur, hier stehen die Rechte
-vor den Einstellungen und dem Nachweis. Sie greifen nicht ineinander — die
-Reparatur fasst nur Katalogrechte an, die Einstellungen nur die
-Management-API —, und der Endzustand nach allen Schritten ist der geprüfte.
-Die Umstellung steht hier, weil ein Projekt mit offenen Rechten keine Minute
-länger offen sein soll als nötig.
+Ablauf — **am 16.09.2026 einmal ganz gegangen**, und die Reihenfolge unten ist
+seit dem Abend desselben Tages die gemessene. Die Übung hatte die Rechte noch
+hinterher repariert; Schritt 2 stellt sie stattdessen vorher richtig, und
+gemessen ist, dass das trägt (eigener Abschnitt unten). Ein Projekt mit offenen
+Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
 
 1. **Neues Supabase-Projekt in Frankfurt anlegen** (Abschnitt 1.1). Auf dem
    Free Tier sind zwei aktive Projekte erlaubt; dev vorher pausieren, pausierte
@@ -833,7 +830,25 @@ länger offen sein soll als nötig.
    `GET /v1/projects/{ref}/config/database/pooler` lesen und dort auf 5432
    ändern (die API nennt 6543, den Transaktionsmodus; `pg_dump` und `psql -f`
    brauchen sitzungsweite Zustände).
-2. **`dump-schema.sql`, dann `dump-daten.sql` einspielen.** Beide vertragen
+2. **Die Vorgaberechte setzen, bevor irgendein `create table` läuft.**
+
+   ```sh
+   psql "$ZIEL" -v ON_ERROR_STOP=1 -f supabase/migrations/20260902150300_grundrechte.sql
+   ```
+
+   **Dieser eine Befehl ist der Unterschied zwischen einer sicheren und einer
+   offenen Wiederherstellung**, und er muss *vor* Schritt 3 stehen:
+   `alter default privileges` wirkt ausschliesslich auf künftige Objekte. Läuft
+   er danach, haben die 24 Tabellen aus dem Dump ihre Rechte längst
+   eingesammelt und müssen einzeln geheilt werden — das ist der Rückfallweg
+   weiter unten. Warum das hier überhaupt nötig ist und was der Dump nicht
+   mitbringen kann, steht im Abschnitt „Der Rechte-Schritt".
+
+   Der Eintrag überlebt Schritt 3: Der Schema-Dump legt `public` weder an noch
+   löscht er es (er enthält nur `CREATE SCHEMA IF NOT EXISTS "private"`).
+   Ausgerechnet diese Migration lässt sich gefahrlos erneut anwenden — im
+   Gegensatz zu `20260902150200`, an der Schritt 4 scheitert.
+3. **`dump-schema.sql`, dann `dump-daten.sql` einspielen.** Beide vertragen
    `ON_ERROR_STOP=1`: Der Schema-Dump lief gegen ein frisches Projekt mit
    **0 Fehlern** durch, entgegen der Erwartung, es gäbe „already exists"-Rauschen
    zu Supabase-eigenen Objekten. Jede Meldung ist deshalb ein echter Fund.
@@ -841,7 +856,7 @@ länger offen sein soll als nötig.
    setzt die Supabase-CLI selbst, nacktes `pg_dump --data-only` täte es nicht.
    Ohne diese Zeile hielten `verweigere_aenderung` und die Bestandsfortschreibung
    dagegen.
-3. **Den Trigger auf `auth.users` nachziehen.** Nur den Trigger — die Funktion
+4. **Den Trigger auf `auth.users` nachziehen.** Nur den Trigger — die Funktion
    `private.nutzer_profil_aus_auth_user()` und die Policies kommen aus dem
    Schema-Dump mit.
 
@@ -860,10 +875,12 @@ länger offen sein soll als nötig.
    hält, hört auf, ohne den Trigger angelegt zu haben. Schlimmer noch: Der Lauf
    ist dabei **halb angewendet**, weil psql ohne Transaktionsklammer Anweisung
    für Anweisung arbeitet.
-4. **Die Rechte zurechtrücken. Ohne diesen Schritt ist das Projekt offen.**
-   Siehe den eigenen Abschnitt darunter — es ist der Schritt, den bis zum
-   16.09.2026 niemand kannte.
-5. **Die vier Projekteinstellungen setzen**, die keine Migration sind und mit
+5. **Die Rechte gegenlesen.** Nach Schritt 2 ist hier nichts mehr zu tun —
+   die Vorgabe steht, und sie gilt auch für alles, was zwischen Schritt 2 und
+   hier noch angelegt wird —, sondern nur noch zu prüfen: die vier Katalogabfragen aus dem Abschnitt
+   „Der Rechte-Schritt", gegen prod. Weicht etwas ab — typischerweise, weil
+   Schritt 2 vergessen wurde —, steht dort der Rückfallweg.
+6. **Die vier Projekteinstellungen setzen**, die keine Migration sind und mit
    `db push` nicht mitreisen. Ein frisches Projekt liegt bei allen falsch:
 
    | Feld | Sollwert | Vorgabe eines frischen Projekts |
@@ -878,12 +895,12 @@ länger offen sein soll als nötig.
    kennt nur `dev` und `prod` und hilft hier nicht. Die Rechte, an denen der
    Hook hängt (`usage` auf `private` für `supabase_auth_admin`, `execute` auf
    `private.auth_mail_abfangen`), kommen dagegen mit dem Schema-Dump.
-6. **`netlify.toml` nachziehen und neu bauen.** Die CSP nennt in `connect-src`
+7. **`netlify.toml` nachziehen und neu bauen.** Die CSP nennt in `connect-src`
    **zwei feste Projektkennungen**. Ein wiederhergestelltes Projekt hat eine
    neue; ohne die Änderung lädt die Kasse, meldet nichts und zeigt leere Listen
    mit stehenden Ladeanzeigen. Die Datei sagt das in ihrem eigenen Kommentar
    voraus.
-7. **Nachweis, und zwar nicht durch Hinsehen:** einen Testnutzer anlegen und
+8. **Nachweis, und zwar nicht durch Hinsehen:** einen Testnutzer anlegen und
    prüfen, dass ein Profil entsteht.
 
 ```sql
@@ -909,6 +926,17 @@ prod zurück — aber `pg_dump` schreibt nur Rechte auf, die **da sind**, nie di
 die **fehlen**. Es kann eine Vorgabe des Zielprojekts nicht zurücknehmen, von
 der es nichts weiss. Jedes `create table` aus dem Dump sammelt die Rechte also
 frisch ein.
+
+**Den Dump die Vorgabe mitbringen zu lassen geht nicht**, und das ist am
+16.09.2026 abends nachgemessen worden, damit es niemand ein zweites Mal
+versucht: Das Artefakt enthält genau sechs `ALTER DEFAULT PRIVILEGES`-Zeilen,
+und alle sechs sind additiv (`GRANT ALL ON TABLES TO "postgres"` beziehungsweise
+`TO "service_role"`, dasselbe für Sequenzen und Funktionen). `pg_dump` schreibt
+ACLs als Differenz zu `acldefault()`; nach `grundrechte.sql` kommt `anon` in
+prods `pg_default_acl` gar nicht mehr vor, also gibt es nichts zu
+differenzieren und kein `REVOKE` zu schreiben. Einen leeren ACL-Eintrag, der
+eines erzwänge, kennt Postgres nicht. Deshalb steht der Vorspann im Ablauf und
+nicht im Dump.
 
 **Keine Tabelle kommt richtig an** — auch `public.nutzer_profil` nicht. Bis zum
 16.09.2026 stand hier, sie sei die Ausnahme, weil ihre **Spaltenrechte**
@@ -945,15 +973,59 @@ jeder, der die Projektadresse und den öffentlichen Schlüssel kennt — beide
 stehen im ausgelieferten Bundle —, **jeden Rücksetzcode im Klartext** und
 übernimmt damit jedes Konto, das Kassenleitungskonto eingeschlossen.
 
-Die Reparatur. **Gemessen wurde in der Reihenfolge 2 → 3 → 1**; hier steht 1
-zuerst, weil es die Ursache ist und die drei Befehle voneinander unabhängig
-sind — `alter default privileges` fasst vorhandene Objekte nicht an. Geprüft
-ist der Endzustand nach allen dreien.
+#### Der Hauptweg: die Vorgabe vorher setzen
+
+Das ist Schritt 2 des Ablaufs oben, und es ist ein einziger Befehl:
 
 ```sh
-# 1. Die Vorgaberechte zurechtruecken. Diese eine Migration laesst sich
-#    erneut anwenden — im Gegensatz zu 20260902150200. Ohne sie reisst
-#    jede spaeter angelegte Tabelle die Luecke erneut auf.
+psql "$ZIEL" -v ON_ERROR_STOP=1 -f supabase/migrations/20260902150300_grundrechte.sql
+```
+
+Danach sammelt kein `create table` aus dem Dump mehr etwas ein, und die Rechte
+sind zu **keinem Zeitpunkt** falsch. Gemessen am 16.09.2026 abends gegen das
+Wegwerfprojekt `lkshgpaejrckqadypedw`, nach `grundrechte.sql` und
+`dump-schema.sql` (beide fehlerfrei), verglichen mit prod:
+
+| Ebene | prod | Ziel | abweichende Zeilen |
+| --- | --- | --- | --- |
+| Tabellen/Views/Sequenzen (`relacl`) | 27 | 27 | **1**, bedeutungsgleich |
+| Funktionen (`proacl`) | 58 | 58 | **0** |
+| Spaltenrechte (`attacl`) | 154 | 154 | **0** |
+| Vorgaberechte (`defaclacl`) | 24 | 24 | **0** |
+
+Die eine Abweichung ist keine: `private.bon_nummer_zaehler` steht im Ziel auf
+`(default)`, in prod auf `postgres=arwdDxtm/postgres` — ein leeres `relacl`
+heisst „nur der Eigentümer hat Rechte", also dasselbe. In `public` trug danach
+**keine** Tabelle `anon` und genau **eine** Funktion, nämlich `ping()`; die
+trägt es in prod ebenso und soll es — der Wachhund
+`.github/workflows/supabase-ping.yml` ruft sie unangemeldet auf, damit ein
+pausiertes Projekt auffällt (Abschnitt 3).
+
+Dieselbe Probe am Tresen statt im Katalog, mit dem öffentlichen Schlüssel des
+Projekts:
+
+    GET  passwort_ruecksetzung -> 401 42501
+    GET  bon / artikel / nutzer_profil -> 401 42501
+    RPC  nutzer_liste -> 401 42501 "permission denied for function nutzer_liste"
+
+**Was der Hauptweg nicht löst.** `pg_default_acl` führt für `public` einen
+zweiten Eintrag, gesetzt von `supabase_admin`, und der enthält `anon=arwdDxtm`
+— in prod genauso wie in einem frischen Projekt. `postgres` ist nicht Mitglied
+dieser Rolle und kann ihn nicht anfassen; er greift nur für Objekte, die
+`supabase_admin` selbst anlegt, also für Tabellen aus dem Table-Editor des
+Dashboards. Das steht seit dem 02.09.2026 so im Kommentar von
+`20260902150300_grundrechte.sql` und bleibt, wie es ist.
+
+#### Der Rückfallweg: falls Schritt 2 vergessen wurde
+
+Wer den Vorspann übersieht und es erst am Rechte-Diff merkt, heilt die schon
+verschenkten Rechte einzeln nach. **Das ist der Weg, der am 16.09.2026
+nachmittags gemessen wurde** — er funktioniert, er ist nur umständlicher und
+lässt das Projekt bis zu seinem Ende offen.
+
+```sh
+# 1. Die Vorgaberechte zurechtruecken — dasselbe wie Schritt 2 oben, nur zu
+#    spaet. Ohne das reisst jede spaeter angelegte Tabelle die Luecke erneut auf.
 psql "$ZIEL" -v ON_ERROR_STOP=1 -f supabase/migrations/20260902150300_grundrechte.sql
 
 # 2. Die bereits verschenkten Rechte zuruecknehmen.
@@ -967,6 +1039,13 @@ psql "$ZIEL" -v ON_ERROR_STOP=1 -c "
 node scripts/dump-rechte-ziehen.mjs dump-schema.sql > rechte.sql
 psql "$ZIEL" -v ON_ERROR_STOP=1 -f rechte.sql
 ```
+
+Dieser Weg endete in der Messung mit **zwei** bedeutungsgleichen Abweichungen
+statt einer — das Pauschal-`revoke` in seinem Schritt 2 nimmt die Spaltenrechte
+mit, und sie kommen erst über die 322 wiederangewandten Anweisungen zurück.
+Genau deshalb ist er der Rückfallweg und nicht der Hauptweg.
+
+#### Die Abnahme — für beide Wege dieselbe
 
 Gegengelesen wird auf **drei** Ebenen, nicht auf einer — Spaltenrechte stehen
 in `pg_attribute.attacl` und nicht in `pg_class.relacl`, ein Diff über
@@ -1020,6 +1099,18 @@ Wegwerfprojekt `pvzeaytpfhoezfioprbw` in `eu-central-1`. Dauer 2 Stunden
 | `netlify.toml` nennt die neue Kennung | nein — die CSP-Falle ist bestätigt |
 | dev nach dem Wecken | `npm run test:db` → 1507 Zusicherungen grün |
 
+**Und am selben Abend eine zweite, kleine Messung** gegen das Wegwerfprojekt
+`lkshgpaejrckqadypedw`: die Frage, ob sich die Rechtelücke an der Wurzel
+schliessen lässt, statt sie zu reparieren. Sie lässt sich — der Vorspann oben
+ist das Ergebnis. Sieben Minuten reine Messzeit.
+
+Diese zweite Messung hat **nur die Rechte** geprüft: `grundrechte.sql`, dann
+`dump-schema.sql`, dann die vier Katalogebenen gegen prod und die anonyme Probe
+über PostgREST. Kein Datendump, kein Trigger, keine Auth-Einstellungen, keine
+Anmeldung — das alles deckt die grosse Übung vom Nachmittag ab und ist hier
+nicht wiederholt worden. Nebenbei fiel dabei die falsche
+`nutzer_profil`-Erklärung auf (Abschnitt oben).
+
 Der Dump enthält Namen und E-Mail-Adressen (N-08) und wurde nach der Übung
 samt Zugangsdatei gelöscht. Das Wegwerfprojekt ist gelöscht, dev läuft.
 
@@ -1062,8 +1153,9 @@ Zahlen und Ablauf stehen in Abschnitt 5.
 
 **Die Übung hat zwei Dinge gefunden, die niemand erwartet hatte.**
 
-Das erste war ein Fehler in Abschnitt 5 selbst: Schritt 3 forderte, die
-Migration `20260902150200_nutzer_profil_policies.sql` erneut anzuwenden. Das
+Das erste war ein Fehler in Abschnitt 5 selbst: der Trigger-Schritt (heute
+Schritt 4) forderte, die Migration
+`20260902150200_nutzer_profil_policies.sql` erneut anzuwenden. Das
 geht nicht — sie bricht vorher an `create policy nutzer_profil_eigenes_lesen`
 ab und erreicht den Trigger nie. Der Satz stand seit dem 02.09.2026 da und war
 nie ausgeführt worden. **Das ist der Grund, warum Abschnitt 5 jetzt jährlich

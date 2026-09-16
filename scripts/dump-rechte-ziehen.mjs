@@ -1,9 +1,15 @@
 /**
  * Alle GRANT- und REVOKE-Anweisungen aus einem Schema-Dump herausloesen
- * (Runbook 5, Schritt 3 der Rechte-Reparatur).
+ * (Runbook 5, Schritt 3 des Rueckfallwegs im Abschnitt "Der Rechte-Schritt").
+ *
+ * RUECKFALLWEG SEIT DEM 16.09.2026 (abends). Der Hauptweg spielt die Migration
+ * 20260902150300_grundrechte.sql ein, BEVOR das Schema geladen wird — dann
+ * sammelt kein create table die Vorgaberechte ein und es gibt nichts zu heilen.
+ * Dieses Skript braucht nur noch, wer den Vorspann vergessen hat und es am
+ * Rechte-Diff merkt. Siehe Runbook 5, Abschnitt "Der Rechte-Schritt".
  *
  * WARUM ES DIESES SKRIPT GIBT UND NICHT EINEN EINZEILER IM RUNBOOK: Genau das
- * war der Fund vom 16.09.2026. Runbook 5 Schritt 3 stand jahrelang als Satz da,
+ * war der Fund vom 16.09.2026. Der Trigger-Schritt in Runbook 5 stand als Satz da,
  * den niemand ausgefuehrt hatte, und er war falsch. Ein grep-Einzeiler, den
  * jemand unter Zeitdruck zum ersten Mal tippt, ist dieselbe Wette noch einmal:
  * Die Spaltenrechte auf nutzer_profil stehen im Dump ueber MEHRERE Zeilen
