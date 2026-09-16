@@ -1644,6 +1644,66 @@ Erwartet: **dreimal keine Treffer**. Der erste Griff sucht Umschreibungen, wo
 richtiges Deutsch stehen muss; der zweite gerade Anführungszeichen; der dritte
 die eine Behauptung, die das Dokument nie aufstellt.
 
+- [ ] **Schritt 1b: Drei Befunde aus den Task-Reviews nachziehen**
+
+Die Reviews der Tasks 6 und 7 haben drei Stellen gefunden, die keiner Task
+allein gehören, weil sie zwei Kapitel zugleich betreffen.
+
+**(a) Wer hat den Verwaltungszugang — eine Rolle oder mehrere?** Kapitel 3.6
+schreibt „Den Verwaltungszugang haben die Rollen aus Kapitel 5.1" (Mehrzahl),
+Kapitel 5.1 nennt den Systembetreuer (Einzahl). Für ein Dokument, dessen
+Lücke L4 genau an dieser Person hängt, dürfen die beiden Kapitel nicht
+auseinandergehen. In Kapitel 3.6 ersetzen:
+
+```
+Den Verwaltungszugang haben die Rollen aus Kapitel 5.1.
+```
+
+durch:
+
+```
+Den Verwaltungszugang hat der Systembetreuer (Kapitel 5.1).
+```
+
+**(b) Kapitel 5.1 behauptet vollendete Tatsachen, wo Regeln gelten.** Der Satz
+über Kontoinhaberschaft, Zwei-Faktor-Anmeldung und Wiederherstellungscodes
+steht im Dokument als erfüllter Zustand („ist eingerichtet", „sind offline
+hinterlegt"). Runbook §2 formuliert sie als **Regeln** — und beantwortet die
+Frage, wer sonst noch Zugang hat, ausdrücklich noch nicht. Ein Kapitel, das
+zwei Abschnitte später „ohne Beschönigung" verspricht, darf das nicht als
+erledigt ausgeben. Ersetzen:
+
+```
+Der **Systembetreuer hat den Verwaltungszugang** zur Datenbank und damit die
+Möglichkeit aus Kapitel 3.6. Die Inhaberschaft der Anbieterkonten liegt bei
+einer Vereinsadresse und **nicht** bei einem privaten Postfach; für alle Zugänge
+ist eine Zwei-Faktor-Anmeldung eingerichtet und die Wiederherstellungscodes sind
+offline hinterlegt.
+```
+
+durch:
+
+```
+Der **Systembetreuer hat den Verwaltungszugang** zur Datenbank und damit die
+Möglichkeit aus Kapitel 3.6.
+
+Für die Anbieterkonten gelten drei Regeln: Inhaber ist eine **Vereinsadresse**
+und kein privates Postfach; jeder Zugang trägt eine **Zwei-Faktor-Anmeldung**;
+die Wiederherstellungscodes liegen **offline** und nicht in demselben
+Passwortspeicher, den die Zwei-Faktor-Anmeldung schützt. Ob sie für jeden
+einzelnen Zugang erfüllt sind, hält die Anlage fest — nicht dieses Dokument.
+Sie ist damit auch die schriftliche Antwort auf die Frage, wer ausser den
+genannten Rollen hineinkommt.
+```
+
+**(c) Die CSV-Liste in 5.4 ist geprüft und bleibt.** Der Review konnte sie nicht
+belegen; nachgemessen am 16.09.2026 gibt es genau sechs Exportfunktionen
+(`umsatzJePreislisteCsv`, `ranglisteCsv`, `gegenzeichnungCsv`,
+`verspaeteteBonsCsv`, `monatsabschlussCsv`, `inventurBerichtCsv`), und sie
+decken sich mit der Liste. **Keine Änderung.**
+
+Danach `npm run vd:abgleich` — muss weiter mit 0 enden.
+
 - [ ] **Schritt 2: Randziffern gegenprüfen**
 
 ```bash
