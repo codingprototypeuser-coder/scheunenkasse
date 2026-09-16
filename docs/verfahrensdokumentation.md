@@ -533,7 +533,93 @@ behoben. Nächste Übung im September 2027.
 
 ## 5. Betriebsdokumentation
 
-*(Task 7)*
+### 5.1 Verantwortliche
+
+Dieses Dokument nennt **Rollen, keine Namen**. Die Zuordnung von Personen zu
+Rollen, jeweils mit Zeitraum und Unterschrift, wird in einer Anlage außerhalb
+dieses Dokuments geführt und ist auf Verlangen vorzulegen. Der Grund ist
+schlicht: Ein Dokument, das im Quellcode-Repository liegt, wandert in jede Kopie
+und jede Sicherung, und personenbezogene Daten haben dort nichts verloren.
+
+| Rolle | Verantwortet |
+| --- | --- |
+| **Vorstand** | die Ordnungsmäßigkeit der Aufzeichnungen; Freigabe dieses Dokuments |
+| **Kassenwart** | Kassenführung, Wechselgeld, Übergabe an den Tresor, Abstimmung mit der Buchführung |
+| **Systembetreuer** | Betrieb der Anwendung, Nutzerverwaltung, Sicherungen, Wiederherstellung |
+
+Der **Systembetreuer hat den Verwaltungszugang** zur Datenbank und damit die
+Möglichkeit aus Kapitel 3.6. Die Inhaberschaft der Anbieterkonten liegt bei
+einer Vereinsadresse und **nicht** bei einem privaten Postfach; für alle Zugänge
+ist eine Zwei-Faktor-Anmeldung eingerichtet und die Wiederherstellungscodes sind
+offline hinterlegt.
+
+Nutzer der Kasse werden ausschließlich durch einen Admin angelegt; eine
+Selbstregistrierung gibt es nicht. Rollenwechsel und Deaktivierungen wirken
+sofort, weil die Rolle bei jedem Aufruf neu gelesen wird (Kapitel 3.6).
+
+### 5.2 Sicherung und Wiederherstellung
+
+Ein automatischer Lauf zieht **wöchentlich** einen vollständigen Abzug der
+Datenbank und legt ihn als Artefakt beim Anbieter der Quellcodeverwaltung ab.
+Der Lauf bricht mit benannter Ursache ab, wenn der Zugang fehlt oder der Abzug
+zu klein ausfällt, und legt bei jedem Fehlschlag einen Vorgang an, der jemanden
+erreicht.
+
+Das ist ausdrücklich eine Lehre aus einem Schaden: Der Lauf war zwischen dem
+01.09. und dem 16.09.2026 zweimal gescheitert, weil ein Zugang nie hinterlegt
+worden war, und **meldete seinen Ausfall an niemanden**. In dieser Zeit gab es
+keine Sicherung. Seit dem 16.09.2026 ist der Ausfall nicht mehr stumm.
+
+Der Rückweg ist beschrieben und einmal vollständig durchgespielt worden
+(Kapitel 4.6). Er wird jährlich geübt, weil eine Sicherung, deren Rückweg nie
+gegangen wurde, keine Sicherung ist, sondern eine Datei.
+
+### 5.3 Aufbewahrung
+
+**Heutiger Stand, ohne Beschönigung:**
+
+| Was | Wie lange | Wo |
+| --- | --- | --- |
+| Automatischer Wochenabzug | 400 Tage | beim Anbieter der Quellcodeverwaltung |
+| Abzug nach jeder Veranstaltung | unbefristet | außerhalb beider Anbieter — **Ablageort nicht festgelegt** |
+| Laufende Daten | solange das Projekt besteht | Datenbank in Frankfurt |
+| Abgelöste Fassungen dieses Dokuments | — | **nicht geregelt** |
+
+**Die 400 Tage sind eine Betriebssicherung und kein steuerliches Archiv.** Sie
+beantworten die Frage „uns ist letzten Monat die Datenbank abgestürzt“. Sie
+beantworten keine Aufbewahrungsfrist. Die Zahl ist zugleich die Obergrenze, die
+der Anbieter für dieses Repository zulässt.
+
+Der Abzug nach jeder Veranstaltung ist als Handgriff festgelegt, sein
+**Ablageort aber nicht** — und damit ist auch nicht festgelegt, wer ihn nach
+fünf Jahren noch finden kann.
+
+> **L2 — offen, steuerliche Einschätzung.** Welche Aufbewahrungsfrist und
+> welches Format für die Buchungsdaten gelten, und wie lange abgelöste Fassungen
+> dieses Dokuments vorzuhalten sind, ist nicht eingeschätzt. Aus der Antwort
+> folgt ein festzulegender Ablageort. Siehe Frage 2 im Katalog.
+
+### 5.4 Datenzugriff und maschinelle Auswertbarkeit
+
+**Was heute ausgegeben werden kann:**
+
+- **Auswertungen als CSV** — Umsatz je Artikel und je Preisliste, Rangliste,
+  Monatsabschluss, Inventur, Gegenzeichnungsanteil, verspätete Buchungen. Das
+  Format ist auf deutsche Tabellenkalkulationen ausgelegt: Semikolon als
+  Trenner, UTF-8 mit Kennung, Beträge als Zahl in deutscher Schreibweise.
+- **Ausdrucke** — Zählliste, Inventur und Monatsabschluss als druckbare Seiten.
+- **Der vollständige Datenbankabzug** — er enthält **jede Einzelaufzeichnung**,
+  im Format des Datenbanksystems.
+
+**Was heute nicht ausgegeben werden kann:** eine flache Tabelle je
+Einzelaufzeichnung — eine Zeile je Bonposition mit Datum, Bonnummer, Artikel,
+Menge, Einzelpreis und Bediener. Die Daten sind vorhanden und die Technik für
+die Ausgabe ebenfalls; es fehlt allein diese Zusammenstellung.
+
+> **L3 — offen, steuerliche Einschätzung.** Ob der vollständige Abzug für eine
+> Datenträgerüberlassung genügt oder eine flache Einzelaufzeichnungstabelle
+> erwartet wird, ist nicht eingeschätzt. Wird sie erwartet, wird sie gebaut.
+> Siehe Frage 3 im Katalog.
 
 ## 6. Die offenen Punkte im Überblick
 
