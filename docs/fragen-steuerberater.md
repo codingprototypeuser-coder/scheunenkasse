@@ -26,6 +26,10 @@ Falls nein: Verschlechtert der Einsatz eines elektronischen
 Aufzeichnungssystems die Lage gegenüber einem sauber geführten Kassenbuch auf
 Papier — und wäre Papier die sicherere Wahl?
 
+Falls ja, zwei Anschlussfragen, weil sie unmittelbar folgen: Gilt dann auch die
+Belegausgabepflicht nach § 146a Abs. 2 AO — die Kasse hat keinen Bondrucker —,
+und ist die Mitteilung nach § 146a Abs. 4 AO abzugeben?
+
 ## Frage 2 — Aufbewahrung (Kapitel 5.3, L2)
 
 Welche Aufbewahrungsfrist gilt für die Buchungsdaten dieser Kasse, und in
@@ -66,13 +70,18 @@ wöchentliche Sicherung außerhalb des Systems, Gegenzeichnung durch eine zweite
 Person, Korrekturen nur als neuer Eintrag mit Pflichtbegründung? Oder ist eine
 Prüfsummenkette erforderlich?
 
+Ein Sonderfall gehört dazu: Die Tabelle der manuellen Preisübersteuerungen
+trägt als einzige keinen solchen Trigger. Die Anwendung kann dort nur anlegen,
+nie ändern; gegenüber dem Verwaltungszugang und künftigen Schemaänderungen
+steht sie aber offen. Genügt das Anlagerecht als Schutz, oder gehört auch diese
+Tabelle unter den Trigger?
+
 ## Frage 5 — Ort der Bücher (Kapitel 3.1, L5)
 
 Die Datenbank liegt in Frankfurt am Main. Das Frontend ist eine reine
 Anzeigeschicht ohne eigene Datenhaltung und wird über ein weltweites
-Auslieferungsnetz bereitgestellt. Die automatischen Sicherungen liegen beim
-Anbieter der Quellcodeverwaltung; wo dieser sie physisch speichert, ist uns
-nicht bekannt.
+Auslieferungsnetz bereitgestellt. Die automatischen Sicherungen liegen bei
+GitHub; wo GitHub sie physisch speichert, ist uns nicht bekannt.
 
 Genügt das den Anforderungen des § 146 Abs. 2 und 2a AO an den Ort der
 Buchführung? Ist insbesondere eine Sicherungskopie außerhalb Deutschlands
@@ -87,3 +96,7 @@ Papierbeleg und Buchung finden über Lieferant und Lieferdatum zusammen.
 
 Genügt das dem Belegprinzip, oder muss die Belegnummer mitgeführt werden? Falls
 ja, wird ein Feld ergänzt.
+
+Dieselbe Frage für den **Schwund**: Er ist die einzige Bestandsbewegung ohne
+Beleg und dafür einzeln begründungspflichtig. Genügt eine Begründung am
+Vorgang, oder verlangt das Belegprinzip auch hier einen Beleg?

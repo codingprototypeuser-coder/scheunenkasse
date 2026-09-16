@@ -131,8 +131,8 @@ folgenden Umsätze des Abends wirkt und damit eine Preisentscheidung ist.
 
 **Sieben Tage vorher** findet ein Probelauf gegen die echte Datenbank statt:
 mindestens dreißig Bons in zwanzig Minuten von zwei Personen, mit den echten
-Artikeln und denselben Geräten. Er wird als eigener Kassenabschluss mit dem
-Kommentar „Probelauf“ beendet.
+Artikeln und denselben Geräten. Er wird mit einem eigenen Kassenabschluss
+beendet, der ihn vom Betrieb trennt.
 
 **Einen Tag vorher** werden Bestand erfasst, die Preisliste von einer zweiten
 Person bestätigt, das Wechselgeld gezählt und als Anfangsbestand hinterlegt und
@@ -147,13 +147,21 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 
 > **Probebuchungen stehen im echten Buch und bleiben dort.** Der Probelauf und
 > die Ein-Cent-Bons werden **nicht** nachträglich entfernt. Sie sind an ihren
-> Merkmalen erkennbar: Der Probelauf trägt einen eigenen Kassenabschluss mit dem
-> Kommentar „Probelauf“, die Ein-Cent-Bons tragen jeweils einen Gegenbon.
+> Merkmalen erkennbar — allerdings verschieden gut. Die Ein-Cent-Bons tragen
+> jeweils einen Gegenbon, also einen gespeicherten Beleg. Der Probelauf trägt
+> **kein gespeichertes Merkmal**: Er ist an seinem eigenen Kassenabschluss
+> sieben Tage vor einer Veranstaltung erkennbar und an der Bondichte, nicht an
+> einem Feld in der Datenbank. Ein solches Feld gibt es heute nicht, und dieses
+> Dokument behauptet keines.
 >
 > Das ist Absicht und keine Nachlässigkeit. Sie wegzuräumen hieße, eine
 > Aufzeichnung zu löschen; sie per Sammelstorno zu neutralisieren hieße, eine
 > Aufzeichnung anzulegen, die etwas anderes behauptet als das, was geschehen
 > ist. Beides wäre schlechter als ein erkennbarer Probelauf, der stehen bleibt.
+>
+> Ob der Kassenabschluss ein Feld für den Anlass bekommen sollte, damit ein
+> Probelauf auch in den Daten benannt ist, bleibt offen — es wäre eine
+> Verbesserung und ist keine Voraussetzung dieser Fassung.
 
 ### 2.3 Die Handgriffe am Tresen
 
@@ -222,7 +230,7 @@ gewährt.
 | --- | --- |
 | Datenbank (führend) | Frankfurt am Main, EU |
 | Frontend-Auslieferung | weltweites Netz des Anbieters Netlify; keine Datenhaltung |
-| Automatische Sicherungen | beim Anbieter der Quellcodeverwaltung; Speicherort nicht bekannt |
+| Automatische Sicherungen | bei GitHub; Speicherort nicht bekannt |
 | Abzug nach der Veranstaltung | außerhalb beider Anbieter, Ablageort nicht festgelegt (**L2**) |
 
 > **L5 — offen, steuerliche Einschätzung.** Ob § 146 Abs. 2 und 2a AO damit
@@ -231,7 +239,8 @@ gewährt.
 
 ### 3.2 Die Belegkette
 
-Jede Bestandsbewegung trägt **genau einen** Beleg, und er passt zu ihrer Art:
+Jede Bestandsbewegung außer dem Schwund trägt **genau einen** Beleg, und er
+passt zu ihrer Art:
 
 | Bewegung | Beleg | Richtung |
 | --- | --- | --- |
@@ -331,9 +340,14 @@ macht keinen historischen Beleg unnachvollziehbar.
 Der **Preisstand selbst** (`preisliste_position`) ist dagegen gesperrt — ein
 Preis wird angehängt und nie überschrieben. Bei den Preisübersteuerungen hat die
 Anwendung **kein Änderungsrecht**, nur ein Anlagerecht; eine laufende Anordnung
-wird beendet, indem eine neue danebengesetzt wird. Gegenüber der
-Verwaltungsoberfläche des Anbieters ist diese eine Tabelle allerdings nicht
-durch einen Trigger geschützt — siehe **L4**.
+wird beendet, indem eine neue danebengesetzt wird.
+
+Diese eine Tabelle trägt allerdings **gar keinen** Unveränderlichkeitstrigger.
+Sie steht damit nicht nur der Verwaltungsoberfläche offen, sondern auch den
+schreibenden Funktionen der Anwendung und jeder künftigen Änderung am Schema —
+also allen drei Gruppen, die dieser Abschnitt oben aufzählt. Die Anwendung
+selbst kann sie nicht ändern; sie hat auf diese Tabelle nur ein Anlagerecht.
+Siehe **L4**.
 
 ### 3.4 Nummernvergabe und Vollständigkeit
 
@@ -341,8 +355,8 @@ Jeder Bon bekommt beim Buchen eine Nummer aus einem Zähler, der **je Jahr**
 geführt wird. Ein Gegenbon zieht seine Nummer aus **demselben** Zähler wie ein
 Verkauf — ein Storno ist ein Geschäftsvorfall und kein Vermerk an einem anderen.
 
-**Zur Lückenlosigkeit.** Die Anforderung verlangt sie nicht; abgebrochene
-Buchungen dürften Lücken hinterlassen. Tatsächlich entstehen im Regelbetrieb
+**Zur Lückenlosigkeit.** Die Spezifikation dieses Systems verlangt sie nicht;
+abgebrochene Buchungen dürften Lücken hinterlassen. Tatsächlich entstehen im Regelbetrieb
 aber **keine**: Der Zähler ist keine Datenbanksequenz, sondern eine gewöhnliche
 Tabellenzeile und damit Teil der Transaktion. Bricht eine Buchung ab, wird die
 Nummer mit zurückgerollt, und die nächste Buchung bekommt dieselbe.
@@ -380,10 +394,25 @@ für falsch gestellte Uhren und ausdrücklich **keine Sperre gegen absichtliches
 Rückdatieren**.
 
 Fällt eine Buchung in einen bereits abgeschlossenen Zeitraum, wird sie
-angenommen und als **nachträglich** gekennzeichnet. Der abgeschlossene
-Kassenabschluss bleibt unberührt; die Buchung zählt in die laufende Periode. Ein
-Abschluss ist die Aufzeichnung dessen, was beim Zählen bekannt war, und wird
-nicht rückwirkend geglättet. Wie oft das vorkommt, ist auswertbar.
+angenommen und trägt dauerhaft das Merkmal **nachträglich**. Der abgeschlossene
+Kassenabschluss bleibt unberührt — er ist die Aufzeichnung dessen, was beim
+Zählen bekannt war, und wird nicht rückwirkend geglättet.
+
+Daraus folgt eine Eigenschaft, die beim Kassensturz sichtbar wird und deshalb
+hier steht: Eine solche Buchung geht in **keinen** Sollbestand ein. Der
+Sollbestand einer Periode zählt die Bons nach ihrer Gerätezeit, und die liegt
+hier vor dem Beginn der laufenden Periode. War das Geld vor dem Zählen im
+Kasten, enthält der gezählte Ist-Bestand der abgeschlossenen Periode es
+bereits, ihr Sollbestand nicht — es erscheint dort als Kassendifferenz. Der
+Umsatz selbst erscheint im Monatsbericht des Monats, zu dem seine Gerätezeit
+gehört. Verloren geht also nichts; die Differenz steht an der Stelle, an der
+das Geld tatsächlich lag.
+
+Wer nachrechnen will: Der gespeicherte Sollbestand eines geschlossenen
+Abschlusses und eine heutige Nachrechnung desselben Zeitraums können
+auseinandergehen, sobald eine nachträgliche Buchung hinzugekommen ist. Das ist
+gewollt und folgt aus demselben Satz wie oben — der Abschluss hält fest, was
+beim Zählen bekannt war.
 
 ### 3.6 Zugriffsschutz — und wo er endet
 
@@ -392,8 +421,10 @@ Sicherheitsregeln, dann eine Rollenprüfung im Rumpf jeder schreibenden
 Funktion. Die Rolle wird bei **jedem** Aufruf aus dem Nutzerprofil gelesen und
 nicht aus dem Anmeldetoken — sonst wirkte eine Rücknahme von Rechten erst nach
 Ablauf des Tokens, bei einer Bargeldkasse bis zu einer Stunde später. Die
-Buchungstabellen tragen für angemeldete Nutzer **überhaupt kein Schreibrecht**;
-geschrieben wird ausschließlich durch geprüfte Funktionen.
+Buchungstabellen tragen für angemeldete Nutzer **kein Änderungs- und kein
+Löschrecht**; geschrieben wird durch geprüfte Funktionen. Die einzige Ausnahme
+ist das Anhängen eines Preisstands, das eine Zeilenregel erlaubt — angehängt
+wird, geändert nie (Kapitel 3.3).
 
 **Hier endet der Schutz, und das ist die wichtigste Aussage dieses Kapitels.**
 Wer den Verwaltungszugang zur Datenbank besitzt, kann die Sperre aus Kapitel 3.3
@@ -565,7 +596,7 @@ sofort, weil die Rolle bei jedem Aufruf neu gelesen wird (Kapitel 3.6).
 ### 5.2 Sicherung und Wiederherstellung
 
 Ein automatischer Lauf zieht **wöchentlich** einen vollständigen Abzug der
-Datenbank und legt ihn als Artefakt beim Anbieter der Quellcodeverwaltung ab.
+Datenbank und legt ihn als Artefakt bei GitHub ab.
 Der Lauf bricht mit benannter Ursache ab, wenn der Zugang fehlt oder der Abzug
 zu klein ausfällt, und legt bei jedem Fehlschlag einen Vorgang an, der jemanden
 erreicht.
@@ -585,7 +616,7 @@ gegangen wurde, keine Sicherung ist, sondern eine Datei.
 
 | Was | Wie lange | Wo |
 | --- | --- | --- |
-| Automatischer Wochenabzug | 400 Tage | beim Anbieter der Quellcodeverwaltung |
+| Automatischer Wochenabzug | 400 Tage | bei GitHub |
 | Abzug nach jeder Veranstaltung | unbefristet | außerhalb beider Anbieter — **Ablageort nicht festgelegt** |
 | Laufende Daten | solange das Projekt besteht | Datenbank in Frankfurt |
 | Abgelöste Fassungen dieses Dokuments | — | **nicht geregelt** |
