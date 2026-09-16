@@ -47,7 +47,59 @@ verbindliche Anforderungsquelle) und `docs/runbook.md` (der Betrieb).
 
 ## 1. Allgemeine Beschreibung
 
-*(Task 2)*
+### 1.1 Was betrieben wird und wozu
+
+Der Verein verkauft bei seinen Veranstaltungen Getränke und Speisen gegen
+Bargeld. Die Scheunenkasse erfasst diese Verkäufe, führt den Warenbestand mit
+und rechnet am Ende eines Abends die Kasse ab.
+
+Sie besteht aus zwei Teilen:
+
+- **Die Oberfläche** läuft im Browser auf den Geräten am Tresen — Tablets und
+  Telefone. Sie hält keine eigenen Daten und trifft keine Entscheidungen über
+  Berechtigungen; sie zeigt an und sendet.
+- **Die Datenbank** hält alle Daten und alle Regeln. Jede Buchung durchläuft
+  dort eine Funktion, die Rechte, Plausibilität und Vollständigkeit prüft,
+  bevor sie schreibt.
+
+Bezahlt wird ausschließlich bar. Es gibt keine Kartenzahlung, keinen
+Bondrucker und keine Anschreibefunktion. Es gibt genau **eine Geldkassette**,
+unabhängig davon, wie viele Geräte kassieren — mehrere Kassetten machen eine
+Differenz niemandem zurechenbar.
+
+### 1.2 Was aufgezeichnet wird
+
+| Aufzeichnung | Entsteht wann | Enthält |
+| --- | --- | --- |
+| **Bon** | bei jedem Verkauf | Nummer, Zeitpunkt, Bediener, Preisliste, Positionen mit Menge und Einzelpreis, Summe |
+| **Gegenbon** | bei jedem Storno | eigene Nummer aus demselben Zähler, gespiegelte Positionen, Verweis auf den zurückgenommenen Bon, Vermerk ob Geld zurückfloss |
+| **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener; eine Entnahme zusätzlich mit Pflichtkommentar |
+| **Kasseneröffnung** | vor dem ersten Verkauf | Zeitpunkt vom Server, gezähltes Wechselgeld |
+| **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Gegenzeichnung |
+| **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Gebinde, Preise |
+| **Inventur** | bei jeder Zählung | gezählte Mengen gegen Sollbestand, bewertete Differenz |
+| **Monatsabschluss** | auf Anforderung | Auswertung eines Monats, als Fassung geführt |
+
+Alle Beträge werden als ganze Cent geführt. Es gibt keine Gleitkommarechnung
+auf Geld, an keiner Stelle.
+
+### 1.3 Abgrenzung zur Kassensicherungsverordnung
+
+Die Scheunenkasse ist **kein zertifiziertes Kassensystem** im Sinne der
+Kassensicherungsverordnung. Sie hat keine technische Sicherheitseinrichtung
+(TSE) und erzeugt keine signierten Transaktionen. Sie ist als Vereins- und
+Veranstaltungskasse gebaut.
+
+Der Verein hält diese Abgrenzung ausdrücklich **nicht für einen Freibrief**.
+Die Aufzeichnungspflichten hängen am eingesetzten System und nicht an der
+Rechtsform, und die Freigrenze des § 64 Abs. 3 AO befreit von Körperschaft- und
+Gewerbesteuer, nicht von Aufzeichnungspflichten. Der Einsatz eines
+elektronischen Aufzeichnungssystems kann die Lage gegenüber einem sauber
+geführten Kassenbuch auf Papier sogar verschlechtern.
+
+> **L1 — offen, steuerliche Einschätzung.** Ob diese Kasse der
+> Kassensicherungsverordnung unterliegt, ist nicht eingeschätzt. Siehe Frage 1
+> im Katalog.
 
 ## 2. Anwenderdokumentation
 
