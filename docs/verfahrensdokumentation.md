@@ -103,7 +103,97 @@ geführten Kassenbuch auf Papier sogar verschlechtern.
 
 ## 2. Anwenderdokumentation
 
-*(Task 3)*
+### 2.1 Rollen und Berechtigungen
+
+Es gibt drei Rollen; jeder Nutzer hat genau eine. Die Rechte werden in der
+Datenbank durchgesetzt, nicht in der Oberfläche — eine ausgeblendete
+Schaltfläche ist Bequemlichkeit und belegt keine Berechtigung.
+
+| Handlung | Benutzer | Verwalter | Admin |
+| --- | --- | --- | --- |
+| Verkauf buchen | ja | ja | ja |
+| Bargeldvorgang buchen | ja | ja | ja |
+| Kassenabschluss durchführen | ja | ja | ja |
+| Bon stornieren | nein | ja | ja |
+| Wareneingang, Inventur, Bestandskorrektur | nein | ja | ja |
+| Artikel und Preislisten pflegen | nein | ja | ja |
+| Auswertungen und Monatsabschluss | nein | ja | ja |
+| Kassenabschluss korrigieren | nein | nein | ja |
+| Nutzer anlegen, Rollen ändern, deaktivieren | nein | nein | ja |
+
+Dass ein **Benutzer den Kassenabschluss durchführen darf**, ist eine bewusste
+Entscheidung: Wer den Abend über kassiert hat, zählt am Ende auch das Geld.
+Alles andere ließe den Abschluss regelmäßig an der Verfügbarkeit einer Person
+scheitern. Den **Preislistenwechsel** darf er dagegen nicht, weil er auf alle
+folgenden Umsätze des Abends wirkt und damit eine Preisentscheidung ist.
+
+### 2.2 Der Ablauf einer Veranstaltung
+
+**Sieben Tage vorher** findet ein Probelauf gegen die echte Datenbank statt:
+mindestens dreißig Bons in zwanzig Minuten von zwei Personen, mit den echten
+Artikeln und denselben Geräten. Er wird als eigener Kassenabschluss mit dem
+Kommentar „Probelauf“ beendet.
+
+**Einen Tag vorher** werden Bestand erfasst, die Preisliste von einer zweiten
+Person bestätigt, das Wechselgeld gezählt und als Anfangsbestand hinterlegt und
+die Zählliste gedruckt.
+
+**Am Tag, mindestens zwei Stunden vorher** wird auf jedem Gerät angemeldet, ein
+Bon über einen Cent gebucht und sofort storniert. Gedruckte Preisliste und
+Strichliste auf Papier liegen als Notfallplan bereit.
+
+**Nach der Veranstaltung** werden Kassenabschluss und Übergabe gebucht, der
+Ausdruck unterschrieben und ein Datenbankabzug gezogen.
+
+> **Probebuchungen stehen im echten Buch und bleiben dort.** Der Probelauf und
+> die Ein-Cent-Bons werden **nicht** nachträglich entfernt. Sie sind an ihren
+> Merkmalen erkennbar: Der Probelauf trägt einen eigenen Kassenabschluss mit dem
+> Kommentar „Probelauf“, die Ein-Cent-Bons tragen jeweils einen Gegenbon.
+>
+> Das ist Absicht und keine Nachlässigkeit. Sie wegzuräumen hieße, eine
+> Aufzeichnung zu löschen; sie per Sammelstorno zu neutralisieren hieße, eine
+> Aufzeichnung anzulegen, die etwas anderes behauptet als das, was geschehen
+> ist. Beides wäre schlechter als ein erkennbarer Probelauf, der stehen bleibt.
+
+### 2.3 Die Handgriffe am Tresen
+
+**Kassieren.** Artikel antippen, Menge ergibt sich aus wiederholtem Antippen,
+Bon buchen. Der Bon bekommt eine Nummer, den Zeitpunkt des Geräts und den
+Bediener. Gebucht wird gegen die Preisliste, die zu diesem Zeitpunkt gilt; der
+Preis wird am Bon **eingefroren** und ändert sich nie mehr.
+
+**Stornieren** darf nur Verwalter oder Admin. Ein Storno **ändert den Bon
+nicht** und löscht ihn nicht: Es entsteht ein **Gegenbon** mit eigener Nummer
+aus demselben Zähler, mit gespiegelten Positionen und einem Verweis auf das
+Original. Beim Buchen wird angegeben, ob Bargeld zurückfloss oder ob es eine
+reine Fehlbuchung war — diese Angabe entscheidet, in welcher Periode der
+Sollbestand sinkt. Ein Teilstorno ist nicht vorgesehen; ein Gegenbon lässt sich
+nicht seinerseits stornieren.
+
+**Bargeldvorgänge** sind Einlage, Entnahme und Trinkgeld. Eine **Entnahme
+verlangt einen Kommentar** — sie ist der einzige Vorgang, bei dem Geld die
+Kassette verlässt, ohne dass eine Ware dagegensteht.
+
+**Kassenabschluss.** Gezählt wird nach Stückelung, und zwar **bevor** das
+System einen Sollbestand nennt (Kapitel 4). Danach zeigt es Soll, Ist und
+Differenz. Angegeben wird außerdem, wie viel Wechselgeld für die nächste
+Periode in der Kassette bleibt; der Rest ist der Übergabebetrag an den Tresor.
+Eine Gegenzeichnung durch eine zweite Person ist möglich und erwünscht, aber
+nicht erzwungen — ein fehlender zweiter Mensch soll den Abschluss nicht
+blockieren.
+
+Ein **nicht übertragener Bon blockiert den Abschluss auf diesem Gerät**:
+Solange der Zwischenspeicher eines Geräts Einträge hält, zählte der Abschluss
+Umsatz, der noch gar nicht gebucht ist.
+
+### 2.4 Störungen
+
+Bei Verbindungsabbruch puffert das Gerät kurzzeitig und sendet nach. Bei
+längeren Störungen gilt der Notfallplan: **gedruckte Preisliste und Strichliste
+auf Papier**, Nacherfassung danach. Eine nacherfasste Buchung wird angenommen,
+solange sie höchstens sieben Tage zurückliegt, und als **nachträglich**
+gekennzeichnet (Kapitel 3.5). Ein bereits gebuchter Kassenabschluss bleibt
+davon unberührt — er wird nicht rückwirkend geglättet.
 
 ## 3. Technische Systemdokumentation
 
