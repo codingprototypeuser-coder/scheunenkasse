@@ -51,9 +51,19 @@ export function tabellenAusMigrationen(verzeichnis) {
       gefunden.add(treffer[1])
     }
 
-    // Schleifenform: foreach t in array array['a', 'b', ...] loop ... _unveraenderlich
-    for (const block of sql.matchAll(/foreach\s+\w+\s+in\s+array\s+array\[([^\]]*)\]/gi)) {
-      if (!/_unveraenderlich/i.test(sql)) continue
+    // Schleifenform: foreach t in array array['a', 'b', ...] loop ... end loop
+    //
+    // Das ganze Konstrukt wird gematcht und DAS Konstrukt auf _unveraenderlich
+    // geprueft — nicht die Datei. Der Unterschied ist kein Feinschliff: Eine
+    // kuenftige Migration mit einer unbeteiligten array-Schleife und dem Wort
+    // _unveraenderlich irgendwo sonst (ein Kommentar genuegt) haette sonst
+    // jeden Namen der fremden Liste still als geschuetzte Tabelle aufgenommen.
+    // Das waere ein falsches GRUEN, und ein Waechter, der falsch gruen faerbt,
+    // ist schaedlicher als gar keiner.
+    for (const block of sql.matchAll(
+      /foreach\s+\w+\s+in\s+array\s+array\[([^\]]*)\][\s\S]*?end\s+loop/gi,
+    )) {
+      if (!/_unveraenderlich/i.test(block[0])) continue
       for (const name of block[1].matchAll(/'([a-z_]+)'/g)) gefunden.add(name[1])
     }
   }

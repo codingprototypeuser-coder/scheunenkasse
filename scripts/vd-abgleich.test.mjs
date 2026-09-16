@@ -89,6 +89,29 @@ test('(a3) die Schleifenform und die Einzelform werden beide gelesen', () => {
   assert.deepEqual(ausEinzelform, ['gamma'])
 })
 
+test('(a3b) eine unbeteiligte Schleife in derselben Datei zaehlt NICHT mit', () => {
+  // Der Fall, der den Waechter falsch gruen faerben wuerde: eine fremde
+  // array-Schleife, und irgendwo sonst in derselben Datei das Wort
+  // _unveraenderlich. Nur delta traegt einen Trigger; alpha und beta nicht.
+  const gefunden = mitTempMigration(
+    `-- Diese Datei erwaehnt _unveraenderlich in einem Kommentar.
+     do $x$
+     declare t text;
+     begin
+       foreach t in array array['alpha', 'beta'] loop
+         execute format('comment on table public.%I is %L', t, 'nur ein Kommentar');
+       end loop;
+     end
+     $x$;
+
+     create trigger delta_unveraenderlich
+       before update or delete on public.delta
+       for each row execute function private.verweigere_aenderung();`,
+    tabellenAusMigrationen,
+  )
+  assert.deepEqual(gefunden, ['delta'])
+})
+
 test('(b) eine Tabelle in den Migrationen, die im Dokument fehlt', () => {
   const dokument = '<!-- geschuetzte-tabellen -->\n```\nalpha\n```\n'
   const befunde = mitTempMigration(
@@ -150,5 +173,22 @@ test('(g) der Kommandozeilenteil traegt die Rueckgabewerte', () => {
     assert.match(befund.stdout.toString(), /alpha/)
   } finally {
     rmSync(kaputt, { recursive: true, force: true })
+  }
+
+  // Vorbedingung: ein Dokument ohne die Marke. Exit 2, nicht 1 — der
+  // Unterschied ist die Aussage "ich konnte nicht pruefen" gegen "ich habe
+  // geprueft und etwas gefunden". Ohne diesen Fall waere ein Drittel des
+  // dokumentierten Vertrags unbelegt.
+  const ohneMarke = mkdtempSync(join(tmpdir(), 'vd-cli-'))
+  try {
+    mkdirSync(join(ohneMarke, 'docs'), { recursive: true })
+    mkdirSync(join(ohneMarke, 'supabase', 'migrations'), { recursive: true })
+    writeFileSync(join(ohneMarke, 'docs', 'verfahrensdokumentation.md'), 'kein Marker hier\n')
+    writeFileSync(join(ohneMarke, 'docs', 'fragen-steuerberater.md'), '')
+    const vorbedingung = spawnSync(process.execPath, [join(HIER, 'vd-abgleich.mjs')], { cwd: ohneMarke })
+    assert.equal(vorbedingung.status, 2)
+    assert.match(vorbedingung.stderr.toString(), /geschuetzte-tabellen/)
+  } finally {
+    rmSync(ohneMarke, { recursive: true, force: true })
   }
 })
