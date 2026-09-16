@@ -597,32 +597,47 @@ mit der Adresse.
 
 **Mindestens zwei Nutzer mit Rolle `admin`, in verschiedenen Haenden.**
 
-#### Stand in prod (09.09.2026)
+#### Stand in prod (17.09.2026) — die Regel ist erfuellt
 
-Zwei Konten mit Rolle `admin`, beide bestaetigt, keines gesperrt, beide
-mindestens einmal angemeldet:
+Drei Konten mit Rolle `admin`, alle aktiv, keines gesperrt, **alle mindestens
+einmal angemeldet**:
 
-| | angelegt | Anbieter der Adresse |
+| | angelegt | in wessen Hand |
 | --- | --- | --- |
-| Konto 1 | 08.09.2026 | Google |
-| Konto 2 | 09.09.2026 | iCloud — **bewusst ein anderer** |
+| Konto 1 | 08.09.2026 | Betreiber (Adresse bei Google) |
+| Konto 2 | 09.09.2026 | Betreiber (Adresse bei iCloud — **bewusst ein anderer Anbieter**) |
+| Konto 3 | 14.09.2026 | **eine zweite Person** |
 
-*(Ohne Adressen: Diese Datei ist versioniert, und fuer prod haelt sie es sonst
-ebenso — der Handgriff oben schreibt `DEINE@ADRESSE.de`. Wer wissen muss, WER
-Admin ist, fragt die Datenbank; die Abfrage steht unten.)*
+*(Ohne Adressen und ohne Namen: Diese Datei ist versioniert, und fuer prod haelt
+sie es sonst ebenso — der Handgriff oben schreibt `DEINE@ADRESSE.de`. Wer wissen
+muss, WER Admin ist, fragt die Datenbank; die Abfrage steht unten. Die
+Zuordnung von Personen zu Rollen fuehrt die Anlage zur Verfahrensdokumentation,
+ausserhalb des Repositories.)*
 
-**Die Regel ist damit halb erfuellt, und das ist bewusst so vermerkt.** Beide
-Adressen liegen in denselben Haenden. Das schuetzt gegen den **verlorenen
-Zugang** — dafuer haengen die beiden an verschiedenen Anbietern und
-verschiedenen Wiederherstellungswegen, was die Bedingung ist, unter der ein
-zweites eigenes Konto ueberhaupt zaehlt. Es schuetzt **nicht** gegen die
-**Nichterreichbarkeit der Person**: Wer die Kasse uebernehmen muesste, waehrend
-niemand an die Konten kommt, koennte es weiterhin nicht, denn nur ein `admin`
-darf Rollen vergeben (F-03) — ein Verwalter kann sich nicht selbst befoerdern.
+**Was die drei Konten je einzeln leisten.** Konto 1 und 2 liegen in denselben
+Haenden und schuetzen gegen den **verlorenen Zugang**: Sie haengen an
+verschiedenen Anbietern und verschiedenen Wiederherstellungswegen, was die
+Bedingung ist, unter der ein zweites eigenes Konto ueberhaupt zaehlt. Konto 3
+schuetzt gegen die **Nichterreichbarkeit der Person** — den Fall, den zwei
+eigene Konten nicht abdecken: Wer die Kasse uebernehmen muesste, waehrend
+niemand an die Konten des Betreibers kommt, konnte es bis zum 14.09.2026 nicht,
+denn nur ein `admin` darf Rollen vergeben (F-03), und ein Verwalter kann sich
+nicht selbst befoerdern.
 
-Offen bleibt deshalb: **ein dritter Admin in fremder Hand**, sobald es jemanden
-gibt, der den Tresen mitverantwortet. Erst der macht aus „zwei Zugaenge" zwei
-Haende.
+**Damit sind aus zwei Zugaengen zwei Haende geworden** (eingetragen am
+17.09.2026, nachgemessen an prod). Bis dahin stand hier „die Regel ist halb
+erfuellt".
+
+Was die Zahl NICHT kleiner macht: Jeder Admin kann ueber den Ruecksetzcode
+jedes andere Konto uebernehmen (F-03). Der Vorgang bleibt erlaubt und
+hinterlaesst eine Spur, aber drei Admins sind drei Personenkreise mit dieser
+Moeglichkeit — die Anlage zur Verfahrensdokumentation fuehrt sie deshalb als
+Zugang, nicht nur als Rolle.
+
+**Noch offen:** Die Warnung „Dieser Code wurde schon einmal angesehen" ist fuer
+einen **fremden** Admin bisher nur von pgTAP gedeckt, nicht von Hand
+abgenommen. Sie braucht zwei Menschen an zwei Geraeten und gehoert in die
+naechste Handabnahme.
 
 **Ein Konto zaehlt erst, wenn es sich einmal angemeldet hat.** `last_sign_in_at`
 in `auth.users` ist der Nachweis; solange es `null` ist, ist unbewiesen, ob das

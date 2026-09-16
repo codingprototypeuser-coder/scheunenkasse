@@ -2474,7 +2474,7 @@ Append to `ae_localdocs/handabnahme-etappe-13.md`:
 - [ ] 7. Zielkonto als Benutzer/Verwalter: kein Punkt „Nutzer“, Direktaufruf zeigt „Nur für Admins“
 - [ ] 8. Die drei REST-Messungen (Abschnitt 1)
 - [ ] 9. Aus Etappe 12: CSV-Download am Telefon, Druckdialog der drei Druckseiten
-- [ ] 10. R9: dritter Admin in fremder Hand — offen bis es die Person gibt
+- [x] 10. R9: dritter Admin in fremder Hand — **angelegt am 14.09.2026, am 17.09.2026 an prod nachgemessen** (drei Admins, alle aktiv, alle mindestens einmal angemeldet; Runbook 1.4 trägt den Stand). **Die Warnung „Dieser Code wurde schon einmal angesehen" für einen fremden Admin ist damit noch nicht abgenommen** — sie braucht zwei Menschen an zwei Geräten und bleibt für die nächste Handabnahme offen.
 
 ## 3. Abschlusskontrolle vor test:db
 
