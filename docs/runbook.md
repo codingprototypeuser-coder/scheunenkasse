@@ -549,7 +549,50 @@ Oberflaeche spricht ueber den Publishable-Key mit PostgREST, die CLI ueber den
 Personal Access Token. Das Postgres-Rollenpasswort benutzt im laufenden Betrieb
 niemand — genau deshalb faellt sein Verlust auch nicht auf.
 
-**Stand 16.09.2026:** Dieses Secret hat vom 01.09. bis zum 16.09.2026 gefehlt,
+**Nach dem Zuruecksetzen: vier Handgriffe, und der dritte wird vergessen.**
+Gemessen am 17.09.2026, als das Passwort turnusmaessig getauscht wurde.
+
+1. Im Dashboard zuruecksetzen. **Ein rein alphanumerisches Passwort waehlen** —
+   die Zeichenkette verlangt sonst Prozentkodierung.
+2. `ae_localdocs/prod-db-zugang` neu schreiben. **Das Passwort steht dort an
+   ZWEI Stellen:** in der Zeile `PASSWORT=` und noch einmal ausgeschrieben
+   mitten in `SUPABASE_DB_URL=`, zwischen dem Doppelpunkt nach der
+   Projektkennung und dem `@`. Wer nur die erste aendert, hat eine Datei, die
+   richtig aussieht und weiter falsch ist — Sicherung und Messungen benutzen
+   die URL, die Zeile `PASSWORT=` ist nur zum Nachschlagen.
+3. **GitHub-Secret `SUPABASE_DB_URL` mitziehen** (`gh secret set`, den Wert
+   ueber die Standardeingabe, nie als Argument). Das ist der Schritt, der
+   vergessen wird, und sein Ausfall ist genau der vom 01. bis 16.09.2026.
+4. Sicherungsjob von Hand ausloesen, Artefakt herunterladen und **oeffnen**.
+   Ein gruener Haken steht auch fuer einen Lauf, der sauber abbricht.
+
+**Der erste Verbindungsversuch nach dem Zuruecksetzen scheitert — und die
+Fehlermeldung legt zwei falsche Faehrten.** Das neue Passwort braucht einen
+Moment, bis der Pooler es kennt; zwanzig Sekunden spaeter geht es. Die Meldung
+lautet
+
+```
+FATAL:  password authentication failed for user "postgres"
+```
+
+Sie sieht erstens nach einem Tippfehler aus, obwohl nichts falsch getippt ist.
+Und sie nennt zweitens den Benutzer **`postgres`**, obwohl die Zeichenkette
+`postgres.<ref>` verwendet — der Pooler meldet den Basisnamen zurueck. Wer das
+unmittelbar nach dem Tippen an dieser Datei liest, vermutet sofort den Fehler,
+vor dem der Abschnitt oben warnt, und „repariert" eine Zeile, die richtig war.
+**Also: warten und wiederholen, bevor irgendetwas geaendert wird.**
+
+**Zaehlen, nicht gruen lesen.** Zum Nachweis, dass ein Artefakt prod deckt,
+taugt weder die Dateigroesse noch die Zahl der `INSERT`-Anweisungen: Der Abzug
+schreibt **eine** Anweisung je Tabelle und danach je Datensatz eine Zeile, die
+mit Tabulator und `(` beginnt. Wer Anweisungen zaehlt, bekommt 1 je Tabelle.
+Am 17.09.2026 so gezaehlt und gegen `count(*)` in prod gehalten: 17 Tabellen,
+keine Abweichung. Der Schemaabzug trug dabei 15 Unveraenderlichkeits-Trigger
+und 15 Truncate-Sperren — dieselbe Menge, die `npm run vd:abgleich` bewacht.
+Der Trigger auf `auth.users` fehlt weiterhin (Abschnitt 5); ein Suchmuster auf
+`auth.users` allein belegt das **nicht**, es findet die zwei Fremdschluessel.
+
+**Stand 17.09.2026:** Das Passwort ist an diesem Tag getauscht und die Kette einmal ganz durchgespielt worden (Schritte 1 bis 4 oben, Sicherungslauf gruen, Artefakt gegen prod nachgezaehlt). Zuvor: Dieses Secret hat vom 01.09. bis zum 16.09.2026 gefehlt,
 obwohl es hier schon aufgefuehrt war. Der Sicherungsjob ist in dieser Zeit
 zweimal gescheitert, ohne dass es jemand bemerkt hat. Seit
 `fix(ci): make the backup job fail loudly instead of silently` bricht der Job
