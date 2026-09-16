@@ -335,6 +335,100 @@ wird beendet, indem eine neue danebengesetzt wird. Gegenüber der
 Verwaltungsoberfläche des Anbieters ist diese eine Tabelle allerdings nicht
 durch einen Trigger geschützt — siehe **L4**.
 
+### 3.4 Nummernvergabe und Vollständigkeit
+
+Jeder Bon bekommt beim Buchen eine Nummer aus einem Zähler, der **je Jahr**
+geführt wird. Ein Gegenbon zieht seine Nummer aus **demselben** Zähler wie ein
+Verkauf — ein Storno ist ein Geschäftsvorfall und kein Vermerk an einem anderen.
+
+**Zur Lückenlosigkeit.** Die Anforderung verlangt sie nicht; abgebrochene
+Buchungen dürften Lücken hinterlassen. Tatsächlich entstehen im Regelbetrieb
+aber **keine**: Der Zähler ist keine Datenbanksequenz, sondern eine gewöhnliche
+Tabellenzeile und damit Teil der Transaktion. Bricht eine Buchung ab, wird die
+Nummer mit zurückgerollt, und die nächste Buchung bekommt dieselbe.
+
+Diese Aussage steht hier als Beschreibung des Verhaltens, **nicht als
+Zusicherung**. Sie wird nicht garantiert, weil eine Garantie im Betrieb mit
+mehreren Geräten deutlich teurer zu halten wäre. Wer eine Nummernlücke findet,
+soll wissen, dass sie ungewöhnlich ist und einen Blick verdient — nicht, dass
+sie unmöglich war.
+
+### 3.5 Zeitstempel
+
+Jeder Bon trägt **zwei** Zeitpunkte, und sie beantworten verschiedene Fragen:
+
+- **die Gerätezeit** — wann am Tresen kassiert wurde. Sie wird vom Gerät
+  gemeldet.
+- **die Serverzeit** — wann die Buchung in der Datenbank ankam. Sie wird von
+  der Datenbank gesetzt und ist vom Gerät nicht beeinflussbar.
+
+Alles, was einen Zeitraum abgrenzt, richtet sich nach der **Serverzeit**:
+Kasseneröffnung, Bargeldvorgänge und Kassenabschluss nehmen dieselbe Sperre und
+nehmen ihren Zeitpunkt jeweils erst, **nachdem** sie die Sperre haben. Sonst
+fiele ein wartender Vorgang in einen Zeitraum, der ihn bei seiner Berechnung
+noch nicht sehen konnte — Geld in keiner Periode, beide Abschlüsse einzeln
+plausibel.
+
+**Der Bon ist die benannte Ausnahme**, und das ist ein bewusster Nachteil: Seine
+Gerätezeit entscheidet, in welchen Zeitraum er fällt. Eine Kasse mit falsch
+gestellter Uhr bucht damit in den falschen Zeitraum.
+
+**Rückdatierung ist begrenzt, aber nicht ausgeschlossen.** Angenommen wird eine
+Buchung, deren Gerätezeit höchstens fünf Minuten in der Zukunft und höchstens
+**sieben Tage** in der Vergangenheit liegt. Das ist eine Plausibilitätsschranke
+für falsch gestellte Uhren und ausdrücklich **keine Sperre gegen absichtliches
+Rückdatieren**.
+
+Fällt eine Buchung in einen bereits abgeschlossenen Zeitraum, wird sie
+angenommen und als **nachträglich** gekennzeichnet. Der abgeschlossene
+Kassenabschluss bleibt unberührt; die Buchung zählt in die laufende Periode. Ein
+Abschluss ist die Aufzeichnung dessen, was beim Zählen bekannt war, und wird
+nicht rückwirkend geglättet. Wie oft das vorkommt, ist auswertbar.
+
+### 3.6 Zugriffsschutz — und wo er endet
+
+Der Zugriff ist dreifach abgesichert: Tabellenprivilegien, dann zeilenweise
+Sicherheitsregeln, dann eine Rollenprüfung im Rumpf jeder schreibenden
+Funktion. Die Rolle wird bei **jedem** Aufruf aus dem Nutzerprofil gelesen und
+nicht aus dem Anmeldetoken — sonst wirkte eine Rücknahme von Rechten erst nach
+Ablauf des Tokens, bei einer Bargeldkasse bis zu einer Stunde später. Die
+Buchungstabellen tragen für angemeldete Nutzer **überhaupt kein Schreibrecht**;
+geschrieben wird ausschließlich durch geprüfte Funktionen.
+
+**Hier endet der Schutz, und das ist die wichtigste Aussage dieses Kapitels.**
+Wer den Verwaltungszugang zur Datenbank besitzt, kann die Sperre aus Kapitel 3.3
+entfernen und danach jede Zeile ändern oder löschen. Das ist technisch nicht
+verhindert. Es gibt **keine Prüfsummenkette** und damit keine Möglichkeit, eine
+solche Änderung im Datenbestand selbst nachzuweisen.
+
+Den Verwaltungszugang haben die Rollen aus Kapitel 5.1. Dagegen stehen die
+Kontrollen aus Kapitel 4 — insbesondere die wöchentliche Sicherung **außerhalb
+des Systems**, gegen die sich ein geänderter Bestand vergleichen lässt.
+
+> **L4 — offen, steuerliche Einschätzung.** Ob eine Unveränderbarkeit, die
+> gegenüber dem Betreiber endet, mit diesen kompensierenden Kontrollen genügt,
+> ist nicht eingeschätzt. Siehe Frage 4 im Katalog.
+
+### 3.7 Änderungen am System
+
+Jede Änderung an der Datenbank ist eine nummerierte, in der Reihenfolge
+angewandte Migrationsdatei im Quellcode-Repository; der Stand vom 16.09.2026
+umfasst 57 solcher Dateien. Änderungen an der Oberfläche gehen denselben Weg.
+
+Der Ablauf ist in allen Fällen gleich: eigener Zweig, Prüfung durch einen
+automatischen Lauf, Zusammenführung. **Die Zusammenführung ist zugleich die
+Veröffentlichung.** Datenbankänderungen gehen der Veröffentlichung voraus, nie
+umgekehrt.
+
+Geprüft wird automatisch bei jeder Änderung: Prüfungen der Oberfläche und der
+Rechenwege sowie Prüfungen in der Datenbank selbst, die die Zusicherungen aus
+Kapitel 3.2 und 3.3 nachmessen — darunter die Menge der gesperrten Tabellen. Der
+Stand vom 16.09.2026 umfasst 40 solcher Prüfdateien. Zusätzlich gleicht ein
+eigener Griff (`npm run vd:abgleich`) die Tabellenliste in Kapitel 3.3 gegen die
+Migrationen ab, damit dieses Dokument nicht still veraltet.
+
+Wer die Änderungen vorgenommen hat, ist im Repository nachvollziehbar.
+
 ## 4. Internes Kontrollsystem
 
 *(Task 6)*
