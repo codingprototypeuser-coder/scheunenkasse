@@ -80,8 +80,27 @@ describe('Nutzer — Liste', () => {
     vi.mocked(ladeNutzer).mockResolvedValue([])
     render(<Nutzer client={CLIENT} />)
 
-    expect(await screen.findByText(/Konten werden im Supabase-Dashboard angelegt/)).toBeDefined()
+    // Auf den Dashboard-Satz zu pruefen taugt hier NICHT mehr: Er steht seit
+    // dem 17.09.2026 dauerhaft ueber der Tabelle, diese Probe faende ihn also
+    // auch dann, wenn der Leerzustand ganz fehlte. Geprueft wird der Satz, den
+    // nur der Leerzustand traegt.
+    expect(await screen.findByText(/Sobald ein Konto angelegt ist/)).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  // Der Satz stand bis zum 17.09.2026 NUR am Leerzustand — und "noch keine
+  // Nutzer" tritt nie ein, weil immer mindestens der Admin dasteht, der gerade
+  // hinsieht. Er war damit ab dem ersten Tag unsichtbar, und ein Admin, der
+  // "Nutzer anlegen" suchte, fand weder den Knopf noch den Grund.
+  //
+  // Dieselbe Lehre steht seit Ergaenzung 1.4 in F-23 fuer die Lieferungsliste:
+  // Ein Weg, der allein am Leerzustand haengt, ist ab dem ersten Datensatz
+  // fort. Diese Probe haelt sie fuer die Nutzerseite fest.
+  it('nennt auch bei gefuellter Liste, wo Konten entstehen und dass nicht geloescht wird', async () => {
+    await baue()
+
+    expect(screen.getByText(/Konten werden im Supabase-Dashboard angelegt/)).toBeDefined()
+    expect(screen.getByText(/Gelöscht wird nicht/)).toBeDefined()
   })
 
   it('zeigt je Zeile Anzeigename, Anmeldename, E-Mail, Rolle, Status und letzte Anmeldung', async () => {

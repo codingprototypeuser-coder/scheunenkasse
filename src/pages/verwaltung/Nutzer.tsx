@@ -167,6 +167,25 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       <h2 className="text-xl font-semibold tracking-tight">Nutzer</h2>
 
+      {/* DAUERHAFT, nicht nur am Leerzustand. Bis zum 17.09.2026 stand der
+          Satz allein im Zweig fuer die leere Liste — und "noch keine Nutzer"
+          tritt nie ein, weil immer mindestens der Admin dasteht, der gerade
+          hinsieht. Ein Admin, der "Nutzer anlegen" suchte, fand also weder
+          einen Knopf noch eine Begruendung.
+
+          Dieselbe Lehre steht seit Ergaenzung 1.4 in F-23 fuer die
+          Lieferungsliste: Ein Weg, der allein am Leerzustand haengt, ist ab
+          dem ersten Datensatz fort.
+
+          Beide Saetze zusammen, weil beide Fragen zusammen gestellt werden:
+          Wo entstehen Konten (F-02), und wie wird man eines los (F-03, N-09). */}
+      <p className="text-text-schwach">
+        Konten werden im Supabase-Dashboard angelegt (Runbook 1.4); ein
+        Einladungsweg aus der Anwendung bräuchte einen Administratorschlüssel im
+        Browser. Gelöscht wird nicht — wer gebucht hat, bleibt als Beleg
+        stehen; <strong>Deaktivieren</strong> nimmt den Zugang sofort.
+      </p>
+
       {fehler !== null && (
         <Hinweis art="fehler" titel="Die Änderung wurde nicht gespeichert">
           <p>{fehler}</p>
@@ -200,9 +219,12 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
+      {/* Der Leerzustand wiederholt den Satz von oben NICHT — er stuende sonst
+          zweimal auf demselben Bildschirm. Er tritt ohnehin praktisch nie ein:
+          Wer diese Seite sieht, ist Admin und damit selbst eine Zeile. */}
       {zustand.phase === 'bereit' && zeilen.length === 0 && (
         <Hinweis titel="Noch keine Nutzer">
-          <p>Konten werden im Supabase-Dashboard angelegt (Runbook 1.4).</p>
+          <p>Sobald ein Konto angelegt ist, erscheint es hier.</p>
         </Hinweis>
       )}
 
