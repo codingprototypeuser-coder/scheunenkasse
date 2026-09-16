@@ -356,10 +356,11 @@ geführt wird. Ein Gegenbon zieht seine Nummer aus **demselben** Zähler wie ein
 Verkauf — ein Storno ist ein Geschäftsvorfall und kein Vermerk an einem anderen.
 
 **Zur Lückenlosigkeit.** Die Spezifikation dieses Systems verlangt sie nicht;
-abgebrochene Buchungen dürften Lücken hinterlassen. Tatsächlich entstehen im Regelbetrieb
-aber **keine**: Der Zähler ist keine Datenbanksequenz, sondern eine gewöhnliche
-Tabellenzeile und damit Teil der Transaktion. Bricht eine Buchung ab, wird die
-Nummer mit zurückgerollt, und die nächste Buchung bekommt dieselbe.
+abgebrochene Buchungen dürften Lücken hinterlassen. Tatsächlich entstehen im
+Regelbetrieb aber **keine**: Der Zähler ist keine Datenbanksequenz, sondern
+eine gewöhnliche Tabellenzeile und damit Teil der Transaktion. Bricht eine
+Buchung ab, wird die Nummer mit zurückgerollt, und die nächste Buchung bekommt
+dieselbe.
 
 Diese Aussage steht hier als Beschreibung des Verhaltens, **nicht als
 Zusicherung**. Sie wird nicht garantiert, weil eine Garantie im Betrieb mit
@@ -404,9 +405,10 @@ Sollbestand einer Periode zählt die Bons nach ihrer Gerätezeit, und die liegt
 hier vor dem Beginn der laufenden Periode. War das Geld vor dem Zählen im
 Kasten, enthält der gezählte Ist-Bestand der abgeschlossenen Periode es
 bereits, ihr Sollbestand nicht — es erscheint dort als Kassendifferenz. Der
-Umsatz selbst erscheint im Monatsbericht des Monats, zu dem seine Gerätezeit
-gehört. Verloren geht also nichts; die Differenz steht an der Stelle, an der
-das Geld tatsächlich lag.
+Umsatz selbst gehört in den Monat seiner Gerätezeit — sofern der Monatsbericht
+danach erzeugt oder neu erzeugt wird. Ein bereits gebuchter Bericht bleibt, wie
+er war; das ist dieselbe Regel wie beim Sollbestand. Verloren geht also nichts;
+die Differenz steht an der Stelle, an der das Geld tatsächlich lag.
 
 Wer nachrechnen will: Der gespeicherte Sollbestand eines geschlossenen
 Abschlusses und eine heutige Nachrechnung desselben Zeitraums können
