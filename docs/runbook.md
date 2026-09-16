@@ -679,8 +679,23 @@ Zugang, nicht nur als Rolle.
 
 **Noch offen:** Die Warnung „Dieser Code wurde schon einmal angesehen" ist fuer
 einen **fremden** Admin bisher nur von pgTAP gedeckt, nicht von Hand
-abgenommen. Sie braucht zwei Menschen an zwei Geraeten und gehoert in die
-naechste Handabnahme.
+abgenommen.
+
+Sie braucht dafuer aber **kein zweites Paar Haende**, sondern nur ein zweites
+Admin-**Profil** — der Server vergleicht Profilkennungen
+(`20260915205725_passwort_ruecksetzung.sql:269`: `gelesen_von <> v_ich`). Zwei
+Admin-Konten gibt es seit dem 09.09.2026; der Punkt war also schon bei der
+Handabnahme zu Etappe 14 durchfuehrbar und ist nur deshalb liegen geblieben,
+weil der Abnahmezettel ihn mit „nur mit zweitem Admin-Konto (Runbook 1.4)" an
+den dritten Admin in fremder Hand gekettet hat — eine organisatorische
+Bedingung fuer eine technische Frage. Am 17.09.2026 nachgemessen und im Zettel
+berichtigt.
+
+Durchfuehrung: zweites Fenster (privat oder anderer Browser), dort als Konto 2
+anmelden. Konto 1 sieht den Ruecksetzcode eines **dritten** Kontos an und
+schliesst den Dialog; Konto 2 oeffnet denselben Code — Warnung mit Name und
+Zeitpunkt. Gegenprobe: Konto 1 oeffnet erneut und sieht **keine** Warnung. In
+beiden Faellen nur ansehen, nie erneut anfordern (R4).
 
 **Ein Konto zaehlt erst, wenn es sich einmal angemeldet hat.** `last_sign_in_at`
 in `auth.users` ist der Nachweis; solange es `null` ist, ist unbewiesen, ob das
