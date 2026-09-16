@@ -4,6 +4,17 @@ Stand: 16.09.2026 · Grundlage: `spezifikation_scheunenkasse.md` §9.7 (Lieferge
 §9.2 (Steuerberater, offen), §8 (Abgrenzung TSE) · Voraussetzung: keine; das Dokument
 beschreibt den gebauten Stand.
 
+> **Nachtrag vom 17.09.2026.** Die Schlussdurchsicht des Zweigs hat zwei
+> Tatsachenbehauptungen widerlegt, die hier noch im zitierten Kapiteltext
+> stehen. Erstens: Ein nachtraeglicher Bon zaehlt **nicht** in die laufende
+> Periode, sondern in gar keine — der Sollbestand fenstert auf die Geraetezeit,
+> und die liegt vor dem Beginn der laufenden Periode. Zweitens: Der Probelauf
+> traegt **keinen** Kommentar „Probelauf"; `public.kassenabschluss` hat keine
+> Kommentarspalte. Beide Fehler stammten aus Spezifikation und Runbook, nicht
+> aus diesem Dokument; beide sind dort berichtigt. Das ausgelieferte Kapitel
+> sagt heute das Richtige — dieser Text hier ist die Aufzeichnung dessen, was
+> geplant war.
+
 ## Zweck
 
 §9.7 der Spezifikation fordert eine Verfahrensdokumentation nach GoBD als
