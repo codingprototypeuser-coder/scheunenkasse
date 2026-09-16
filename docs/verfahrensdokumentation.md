@@ -401,7 +401,7 @@ entfernen und danach jede Zeile ändern oder löschen. Das ist technisch nicht
 verhindert. Es gibt **keine Prüfsummenkette** und damit keine Möglichkeit, eine
 solche Änderung im Datenbestand selbst nachzuweisen.
 
-Den Verwaltungszugang haben die Rollen aus Kapitel 5.1. Dagegen stehen die
+Den Verwaltungszugang hat der Systembetreuer (Kapitel 5.1). Dagegen stehen die
 Kontrollen aus Kapitel 4 — insbesondere die wöchentliche Sicherung **außerhalb
 des Systems**, gegen die sich ein geänderter Bestand vergleichen lässt.
 
@@ -548,10 +548,15 @@ und jede Sicherung, und personenbezogene Daten haben dort nichts verloren.
 | **Systembetreuer** | Betrieb der Anwendung, Nutzerverwaltung, Sicherungen, Wiederherstellung |
 
 Der **Systembetreuer hat den Verwaltungszugang** zur Datenbank und damit die
-Möglichkeit aus Kapitel 3.6. Die Inhaberschaft der Anbieterkonten liegt bei
-einer Vereinsadresse und **nicht** bei einem privaten Postfach; für alle Zugänge
-ist eine Zwei-Faktor-Anmeldung eingerichtet und die Wiederherstellungscodes sind
-offline hinterlegt.
+Möglichkeit aus Kapitel 3.6.
+
+Für die Anbieterkonten gelten drei Regeln: Inhaber ist eine **Vereinsadresse**
+und kein privates Postfach; jeder Zugang trägt eine **Zwei-Faktor-Anmeldung**;
+die Wiederherstellungscodes liegen **offline** und nicht in demselben
+Passwortspeicher, den die Zwei-Faktor-Anmeldung schützt. Ob sie für jeden
+einzelnen Zugang erfüllt sind, hält die Anlage fest — nicht dieses Dokument.
+Sie ist damit auch die schriftliche Antwort auf die Frage, wer außer den
+genannten Rollen hineinkommt.
 
 Nutzer der Kasse werden ausschließlich durch einen Admin angelegt; eine
 Selbstregistrierung gibt es nicht. Rollenwechsel und Deaktivierungen wirken
