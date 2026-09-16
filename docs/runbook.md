@@ -492,6 +492,34 @@ deshalb in eine Variable. Der Personal Access Token dagegen oeffnet das ganze
 Supabase-Konto und ist das wertvollste Geheimnis dieses Repositorys; er
 gehoert in kein Log und in keine Kommandozeile.
 
+**Aufbewahrung der Artefakte: 400 Tage, und die Zahl steht an zwei Stellen.**
+Unter *Settings > Actions > General > „Artifact and log retention"* steht die
+**Obergrenze** des Repositorys; `retention-days:` in `backup.yml` fordert an und
+wird davon gedeckelt. Fordert der Workflow mehr, als das Repository erlaubt,
+bekommt er die Obergrenze — **ohne Fehlermeldung**. Wer die Aufbewahrung aendert,
+aendert deshalb beides, und zwar die Einstellung zuerst.
+
+- Maximum fuer **private** Repositories: 400 Tage. Oeffentliche koennen nur 90 —
+  einer von mehreren Gruenden, warum dieses Repository privat bleiben muss.
+- Auslesen: `gh api repos/:owner/:repo/actions/permissions/artifact-and-log-retention`
+  liefert `{"days": 400, "maximum_allowed_days": 400}`. Setzen geht **nur** in der
+  Weboberflaeche.
+- **Nicht rueckwirkend.** Bestehende Artefakte behalten ihr altes Ablaufdatum.
+- Nachgemessen am 16.09.2026 (Lauf `35087324511`): angelegt am 16.09.2026,
+  laeuft ab am 21.10.2027 — 400 Tage. Die Artefakte davor laufen weiter nach 90
+  Tagen ab. Die Zahl wird gemessen, nicht angenommen: Weder die Doku von
+  `upload-artifact` noch die von GitHub sagt, was beim Deckeln geschieht.
+
+Warum 400 und nicht 90: Zwischen zwei Saisons passiert monatelang nichts. Faellt
+eine stille Beschaedigung erst nach der Winterpause auf, ist die letzte gute
+Kopie bei 90 Tagen verfallen. Der Platz spielt keine Rolle — rund 3,7 MB im
+Dauerbetrieb gegen ein Freikontingent von 500 MB.
+
+**Das ist eine Betriebssicherung, kein GoBD-Archiv.** 400 Tage beantworten „uns
+ist letzten Monat die Datenbank abgeraucht". Die steuerlichen Fristen beantwortet
+der Abzug nach jeder Veranstaltung, der nach Abschnitt 3 **ausserhalb von
+Supabase und GitHub** abgelegt wird.
+
 **`SUPABASE_DB_URL` muss auf den Session-Pooler zeigen, nicht auf den direkten
 Host.** Die Zeichenkette, die das Dashboard als erste anbietet, lautet
 `postgresql://postgres:<PASSWORT>@db.<ref>.supabase.co:5432/postgres` — und die
