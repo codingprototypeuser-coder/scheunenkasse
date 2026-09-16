@@ -19,6 +19,13 @@
 --                      erklaeren koennen.
 --   zwischendurch    — ein Abbild gegen ein aelteres, um eine unbeabsichtigte
 --                      Aenderung von Hand am Dashboard zu finden.
+--   nach einer        — Abbild des wiederhergestellten Projekts gegen prod.
+--   Rueckspielung       Eine Rueckspielung verschenkt sonst anon und
+--                      authenticated volle Rechte auf alles in public
+--                      (Runbook 5); hier faellt das als Dutzende neuer
+--                      "an anon"-Zeilen auf. In prod sind es genau zwei.
+--                      Die Datei laeuft dafuer auch ohne Verknuepfung:
+--                      psql "$ZIEL" -tAf supabase/abbild.sql
 --
 -- ERWARTETE UNTERSCHIEDE zwischen dev und prod, die kein Fehler sind:
 --   erweiterung  pgtap    — steht ausdruecklich nur in dev
@@ -191,6 +198,13 @@ select string_agg(regexp_replace(zeile, '\s+', ' ', 'g'), E'\n'
   -- Die Vorgaberechte. 20260902150300_grundrechte.sql haengt daran, und ein
   -- Unterschied hier heisst: In prod bekommt die naechste Tabelle andere Rechte
   -- als in dev.
+  --
+  -- Als EINZIGE Rechtezeile gibt diese die ACL als Ganzes aus statt sie mit
+  -- aclexplode zu zerlegen. Eine blosse Reihenfolgeaenderung im Array kann hier
+  -- also als Abweichung erscheinen, wo keine ist. Das bleibt so, weil die
+  -- Testfixture scripts/fixtures/abbild-dev.txt das Format festnagelt und die
+  -- Zerlegung sie umschreiben wuerde — fuer ein Problem, das in beiden
+  -- Messungen vom 16.09.2026 nicht aufgetreten ist.
   union all
   select 'vorgaberecht  ' || coalesce(n.nspname, '(alle)')
          || ' von ' || d.defaclrole::regrole::text

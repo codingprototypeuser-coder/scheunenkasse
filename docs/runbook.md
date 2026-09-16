@@ -877,8 +877,8 @@ Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
    für Anweisung arbeitet.
 5. **Die Rechte gegenlesen.** Nach Schritt 2 ist hier nichts mehr zu tun —
    die Vorgabe steht, und sie gilt auch für alles, was zwischen Schritt 2 und
-   hier noch angelegt wird —, sondern nur noch zu prüfen: die vier Katalogabfragen aus dem Abschnitt
-   „Der Rechte-Schritt", gegen prod. Weicht etwas ab — typischerweise, weil
+   hier noch angelegt wird —, sondern nur noch zu prüfen: das Rechteabbild aus
+   dem Abschnitt „Der Rechte-Schritt", gegen prod. Weicht etwas ab — typischerweise, weil
    Schritt 2 vergessen wurde —, steht dort der Rückfallweg.
 6. **Die vier Projekteinstellungen setzen**, die keine Migration sind und mit
    `db push` nicht mitreisen. Ein frisches Projekt liegt bei allen falsch:
@@ -1047,17 +1047,43 @@ Genau deshalb ist er der Rückfallweg und nicht der Hauptweg.
 
 #### Die Abnahme — für beide Wege dieselbe
 
-Gegengelesen wird auf **drei** Ebenen, nicht auf einer — Spaltenrechte stehen
-in `pg_attribute.attacl` und nicht in `pg_class.relacl`, ein Diff über
-Tabellenrechte allein sieht ihren Verlust nicht:
+**Dafür gibt es ein Werkzeug im Repository, und zwar seit dem 03.09.2026:**
+`supabase/abbild.sql`. Bis zum 16.09.2026 standen hier vier von Hand getippte
+Katalogabfragen, obwohl die Datei das längst besser kann. Sie läuft ohne
+Verknüpfung direkt unter `psql`:
 
-```sql
--- gegen prod vergleichen: Tabellen/Views, Funktionen, Spalten, Vorgaben
-select relacl      from pg_class     where relnamespace = 'public'::regnamespace;
-select proacl      from pg_proc      where pronamespace = 'public'::regnamespace;
-select attacl      from pg_attribute where attacl is not null;
-select defaclacl   from pg_default_acl;
+```sh
+psql "$PROD" -v ON_ERROR_STOP=1 -tAf supabase/abbild.sql > abbild-prod.txt
+psql "$ZIEL" -v ON_ERROR_STOP=1 -tAf supabase/abbild.sql > abbild-ziel.txt
+diff abbild-prod.txt abbild-ziel.txt
 ```
+
+Warum sie den handgetippten Abfragen überlegen ist:
+
+- Sie liest **alle vier** Katalogstellen, an denen Rechte liegen, und dazu die
+  Schemarechte: `relacl`, `proacl`, **`attacl`** (Spaltenrechte — sie stehen
+  nicht in `relacl`, ein Diff über Tabellenrechte allein sieht ihren Verlust
+  nicht), `defaclacl` und `nspacl`.
+- Sie zerlegt jede ACL mit `aclexplode` in einzelne Privilegien. Damit zählt
+  die **Reihenfolge** innerhalb eines Arrays nie als Unterschied — genau das
+  erzeugte am 16.09. die scheinbare Abweichung bei `public.ping()`.
+- Sie filtert auf `anon`, `authenticated` und `PUBLIC`. Was `postgres` und
+  `service_role` tragen, ist für diese Frage Rauschen.
+
+**Der schnelle Blick, der genügt hätte:**
+
+```sh
+grep "an anon" abbild-ziel.txt
+```
+
+In prod sind das **genau zwei Zeilen** — `recht-funktion public.ping() an anon
+= EXECUTE` und `recht-schema public an anon = USAGE`, beide gewollt. Ein
+frisch zurückgespieltes Projekt ohne Schritt 2 liefert hier Dutzende. Der Fund
+vom 16.09.2026 wäre mit diesem einen Befehl sofort sichtbar gewesen.
+
+Nur die Zeilen mit `vorgaberecht` geben die ACL als Ganzes aus statt zerlegt;
+dort kann eine blosse Reihenfolgeänderung im Array als Abweichung erscheinen.
+In beiden Messungen des 16.09.2026 tat sie es nicht.
 
 **Einmal jährlich tatsächlich durchspielen**, gegen ein Wegwerfprojekt. Ein
 Rückweg, den niemand gegangen ist, ist keiner. Zuletzt: **16.09.2026**,
