@@ -817,17 +817,68 @@ der **naechste** im Dashboard angelegte Nutzer bekommt kein Profil, laeuft in
 Dashboard alles richtig aussieht. Genau dieses Fehlerbild soll der Trigger
 verhindern.
 
-Ablauf:
+Ablauf — **am 16.09.2026 einmal ganz gegangen**, die Schritte stehen in der
+Reihenfolge, in der sie gemessen wurden:
 
-1. Neues Supabase-Projekt in Frankfurt anlegen, Selbstregistrierung
-   ausschalten, Mindestpasswortlaenge auf 12 (Abschnitt 1.1).
-2. `dump-schema.sql`, dann `dump-daten.sql` einspielen.
-3. **Die Migrationen mit Objekten in `auth` erneut anwenden.** Derzeit ist das
-   `20260902150200_nutzer_profil_policies.sql`. Sein `create trigger` ist nicht
-   idempotent und bricht ab, wenn der Trigger wider Erwarten doch da ist — das
-   ist die gewollte Antwort, nicht der Fehlerfall.
-4. Nachweis, und zwar nicht durch Hinsehen: einen Testnutzer im Dashboard
-   anlegen und pruefen, dass ein Profil entsteht.
+1. **Neues Supabase-Projekt in Frankfurt anlegen** (Abschnitt 1.1). Auf dem
+   Free Tier sind zwei aktive Projekte erlaubt; dev vorher pausieren, pausierte
+   Projekte zählen nicht mit. Der Zugang läuft über den **Session-Pooler,
+   Port 5432**, Benutzer `postgres.<ref>` — den Host über
+   `GET /v1/projects/{ref}/config/database/pooler` lesen und dort auf 5432
+   ändern (die API nennt 6543, den Transaktionsmodus; `pg_dump` und `psql -f`
+   brauchen sitzungsweite Zustände).
+2. **`dump-schema.sql`, dann `dump-daten.sql` einspielen.** Beide vertragen
+   `ON_ERROR_STOP=1`: Der Schema-Dump lief gegen ein frisches Projekt mit
+   **0 Fehlern** durch, entgegen der Erwartung, es gäbe „already exists"-Rauschen
+   zu Supabase-eigenen Objekten. Jede Meldung ist deshalb ein echter Fund.
+   Der Datendump beginnt mit `SET session_replication_role = replica;` — das
+   setzt die Supabase-CLI selbst, nacktes `pg_dump --data-only` täte es nicht.
+   Ohne diese Zeile hielten `verweigere_aenderung` und die Bestandsfortschreibung
+   dagegen.
+3. **Den Trigger auf `auth.users` nachziehen.** Nur den Trigger — die Funktion
+   `private.nutzer_profil_aus_auth_user()` und die Policies kommen aus dem
+   Schema-Dump mit.
+
+   ```sql
+   create trigger nutzer_profil_anlegen
+     after insert on auth.users
+     for each row
+     execute function private.nutzer_profil_aus_auth_user();
+   ```
+
+   **Die ganze Migration `20260902150200_nutzer_profil_policies.sql` erneut
+   anzuwenden geht nicht**, auch wenn es bis zum 16.09.2026 hier so stand.
+   Sie bricht vorher an `create policy nutzer_profil_eigenes_lesen` ab
+   (`policy … already exists`), lange bevor sie den Trigger erreicht — und der
+   Abbruch käme damit aus dem **falschen** Grund. Wer ihn für den beschriebenen
+   hält, hört auf, ohne den Trigger angelegt zu haben. Schlimmer noch: Der Lauf
+   ist dabei **halb angewendet**, weil psql ohne Transaktionsklammer Anweisung
+   für Anweisung arbeitet.
+4. **Die Rechte zurechtrücken. Ohne diesen Schritt ist das Projekt offen.**
+   Siehe den eigenen Abschnitt darunter — es ist der Schritt, den bis zum
+   16.09.2026 niemand kannte.
+5. **Die vier Projekteinstellungen setzen**, die keine Migration sind und mit
+   `db push` nicht mitreisen. Ein frisches Projekt liegt bei allen falsch:
+
+   | Feld | Sollwert | Vorgabe eines frischen Projekts |
+   | --- | --- | --- |
+   | `disable_signup` | `true` | `false` |
+   | `password_min_length` | `12` | `6` |
+   | `hook_send_email_enabled` | `true` | `false` |
+   | `hook_send_email_uri` | `pg-functions://postgres/private/auth_mail_abfangen` | `null` |
+   | `rate_limit_email_sent` | `30` | `2` |
+
+   Zu setzen über `PATCH /v1/projects/{ref}/config/auth`. `scripts/auth-konfig.mjs`
+   kennt nur `dev` und `prod` und hilft hier nicht. Die Rechte, an denen der
+   Hook hängt (`usage` auf `private` für `supabase_auth_admin`, `execute` auf
+   `private.auth_mail_abfangen`), kommen dagegen mit dem Schema-Dump.
+6. **`netlify.toml` nachziehen und neu bauen.** Die CSP nennt in `connect-src`
+   **zwei feste Projektkennungen**. Ein wiederhergestelltes Projekt hat eine
+   neue; ohne die Änderung lädt die Kasse, meldet nichts und zeigt leere Listen
+   mit stehenden Ladeanzeigen. Die Datei sagt das in ihrem eigenen Kommentar
+   voraus.
+7. **Nachweis, und zwar nicht durch Hinsehen:** einen Testnutzer anlegen und
+   prüfen, dass ein Profil entsteht.
 
 ```sql
 -- Muss eine Zeile liefern. Liefert sie keine, fehlt der Trigger.
@@ -835,64 +886,118 @@ select tgname from pg_trigger
  where tgrelid = 'auth.users'::regclass and not tgisinternal;
 ```
 
+**Das jüngste Artefakt liegt nicht immer auf `main`.** Jeder Lauf sichert
+dieselbe Produktionsdatenbank, gleich von welchem Zweig er ausgelöst wurde —
+ein `--branch main`-Filter bei `gh run list` überspringt im Ernstfall also
+womöglich eine frischere Kopie.
+
+### Der Rechte-Schritt: was eine Rückspielung still verschenkt
+
+**Eine Rückspielung gibt `anon` und `authenticated` volle Rechte auf alles in
+`public`.** Gemessen am 16.09.2026 in einem Wegwerfprojekt, nicht vermutet.
+
+Warum: Ein frisches Supabase-Projekt trägt in `pg_default_acl` einen Eintrag
+`postgres | public`, der `anon` und `authenticated` alles auf neuen Tabellen,
+Sequenzen und Funktionen zuteilt. `20260902150300_grundrechte.sql` nimmt ihn in
+prod zurück — aber `pg_dump` schreibt nur Rechte auf, die **da sind**, nie die,
+die **fehlen**. Es kann eine Vorgabe des Zielprojekts nicht zurücknehmen, von
+der es nichts weiss. Jedes `create table` aus dem Dump sammelt die Rechte also
+frisch ein.
+
+Nur `public.nutzer_profil` kommt richtig an, weil sie **Spaltenrechte** trägt:
+Dann schreibt `pg_dump` ein ausdrückliches `REVOKE ALL` davor. Ein Zufall der
+Dump-Mechanik, kein Entwurf.
+
+**Was das bedeutet.** RLS und die Guards in den Funktionen halten fast überall
+— gemessen mit dem öffentlichen Schlüssel: anonyme Lesezugriffe auf `bon` und
+`artikel` liefern `[]`, anonyme Schreibversuche `42501`, alle 32 RPCs den
+Guard-Satz `SK001`. **Eine Stelle hält nicht:**
+`public.passwort_ruecksetzung` trägt konstruktionsbedingt keine RLS, ihr
+einziger Schutz ist `revoke all`. In einem so wiederhergestellten Projekt liest
+jeder, der die Projektadresse und den öffentlichen Schlüssel kennt — beide
+stehen im ausgelieferten Bundle —, **jeden Rücksetzcode im Klartext** und
+übernimmt damit jedes Konto, das Kassenleitungskonto eingeschlossen.
+
+Die Reparatur, in dieser Reihenfolge und so geprüft:
+
+```sh
+# 1. Die Vorgaberechte zurechtruecken. Diese eine Migration laesst sich
+#    erneut anwenden — im Gegensatz zu 20260902150200. Ohne sie reisst
+#    jede spaeter angelegte Tabelle die Luecke erneut auf.
+psql "$ZIEL" -v ON_ERROR_STOP=1 -f supabase/migrations/20260902150300_grundrechte.sql
+
+# 2. Die bereits verschenkten Rechte zuruecknehmen.
+psql "$ZIEL" -v ON_ERROR_STOP=1 -c "
+  revoke all on all tables    in schema public from anon, authenticated;
+  revoke all on all routines  in schema public from anon, authenticated;
+  revoke all on all sequences in schema public from anon, authenticated;"
+
+# 3. Die richtigen Rechte aus dem Dump erneut anwenden. Schritt 2 nimmt auch
+#    die Spaltenrechte auf nutzer_profil mit; der Dump bringt sie zurueck.
+node scripts/dump-rechte-ziehen.mjs dump-schema.sql > rechte.sql
+psql "$ZIEL" -v ON_ERROR_STOP=1 -f rechte.sql
+```
+
+Gegengelesen wird auf **drei** Ebenen, nicht auf einer — Spaltenrechte stehen
+in `pg_attribute.attacl` und nicht in `pg_class.relacl`, ein Diff über
+Tabellenrechte allein sieht ihren Verlust nicht:
+
+```sql
+-- gegen prod vergleichen: Tabellen/Views, Funktionen, Spalten, Vorgaben
+select relacl      from pg_class     where relnamespace = 'public'::regnamespace;
+select proacl      from pg_proc      where pronamespace = 'public'::regnamespace;
+select attacl      from pg_attribute where attacl is not null;
+select defaclacl   from pg_default_acl;
+```
+
 **Einmal jaehrlich tatsaechlich durchspielen**, gegen ein Wegwerfprojekt. Ein
-Rueckweg, den niemand gegangen ist, ist keiner.
+Rueckweg, den niemand gegangen ist, ist keiner. Zuletzt: **16.09.2026**,
+naechste Faelligkeit **September 2027**.
 
-### Stand 16.09.2026
+### Stand 16.09.2026 — durchgespielt
 
-**Bis zum 16.09.2026 gab es ueberhaupt keine Sicherung.** Der Anlauf, die
-Rueckspielung endlich zu ueben, hat zuerst etwas anderes gefunden: Der Job
+**Bis zum 16.09.2026 gab es ueberhaupt keine Sicherung.** Der Job
 `Datenbanksicherung` war seit dem 01.09.2026 zweimal gelaufen und **beide Male
 gescheitert**, weil das Secret `SUPABASE_DB_URL` nie angelegt worden war
 (Abschnitt 1.3). Ohne `--db-url` faellt `pg_dump` auf den lokalen Unix-Socket
 des Containers zurueck; die Meldung liest sich wie ein Netzproblem. Gemerkt hat
-es niemand, weil der Job seinen Fehlschlag an niemanden meldete.
+es niemand, weil der Job seinen Fehlschlag an niemanden meldete. Die
+Management-API meldete fuer prod `pitr_enabled: false` und **0 Backups** — es
+gab weder eine eigene noch eine fremde Kopie, nur die laufende Datenbank.
 
-Zur Einordnung, wie ernst das war: Die Management-API meldet fuer prod
-`walg_enabled: true`, `pitr_enabled: false` und **0 Backups**. Es gab also
-weder eine eigene noch eine fremde Kopie der Daten — nur die laufende
-Datenbank.
+Behoben am selben Tag: Datenbankpasswort von prod zurueckgesetzt,
+`SUPABASE_DB_URL` als Secret gesetzt (Session-Pooler, Port 5432), Lauf
+`35031305544` als erster mit Artefakt. Der Job bricht jetzt mit benannter
+Ursache ab bei leerem Secret oder zu kleinem Abzug und legt bei Fehlschlag ein
+Issue mit Label `sicherung` an; der Meldeweg ist selbst geprueft.
 
-Behoben am 16.09.2026:
-
-- Datenbankpasswort von prod zurueckgesetzt, `SUPABASE_DB_URL` als Secret
-  gesetzt (Session-Pooler, Port 5432).
-- Lauf `35031305544` hat als **erster ueberhaupt** ein Artefakt erzeugt.
-- Der Job bricht jetzt mit benannter Ursache ab, wenn das Secret leer ist oder
-  der Dump zu klein zum Brauchbarsein waere, und legt bei Fehlschlag ein Issue
-  mit Label `sicherung` an. Der Meldeweg ist selbst geprueft: zwei absichtliche
-  Fehlschlaege auf einem Zweig, der erste legte Issue #23 an, der zweite
-  kommentierte es.
-
-**Was am Artefakt schon geprueft ist** (ohne Einspielen, allein am Dump):
+**Und am Abend desselben Tages die Rueckspielung selbst**, gegen das
+Wegwerfprojekt `pvzeaytpfhoezfioprbw` in `eu-central-1`. Dauer 2 Stunden
+45 Minuten, gut die Haelfte davon Warten auf Supabase. Gemessen:
 
 | Pruefung | Ergebnis |
 | --- | --- |
-| Trigger im Schema-Dump | 46 |
-| davon auf `auth.users` | **0** — die Falle oben ist bestaetigt |
-| `private.nutzer_profil_aus_auth_user()` im Dump | ja, aber von niemandem gerufen |
-| Daten aller Schemata inkl. `auth.users` | ja (als `INSERT`, nicht `COPY`) |
-| Verwaltungstabellen `auth.instances`, `auth.schema_migrations`, `storage.*` | leer bzw. nicht enthalten — beim Einspielen kollidiert nichts |
-| Zeilen im Dump gegen Zeilen in prod | 113 zu 113, jede Tabelle deckungsgleich |
+| Postgres-Fassung: neues Projekt gegen prod | `17.6.1.166` zu `17.6.1.166` — **gleich**; nicht waehlbar, bei der naechsten Uebung erneut zu messen |
+| Schema einspielen | 0 Fehler, 24 Tabellen, 3 Views, 58 Funktionen, 46 Trigger, 33 Policies |
+| Daten einspielen | 0 Fehler |
+| Zeilen: Dump gegen wiederhergestelltes Projekt | 23 Tabellen, **113 zu 113**, keine Abweichung |
+| Trigger auf `auth.users` vor dem Nachziehen | keiner — die Falle oben ist bestaetigt |
+| nachgezogener Trigger gegen prod | zeichengleich |
+| Konten ohne Profil nach dem Laden | 0 |
+| **neues Konto anlegen → Profil entsteht** | **ja**, Rolle `benutzer`, aktiv, Anzeigename aus `raw_user_meta_data` |
+| Anmeldung und drei RPCs mit dem Nutzertoken | 200 — Verkaufspreise, Gegenzeichner, ein Abschlusszeitraum mit fuenf Bons |
+| Rechte gegen prod, nach der Reparatur | Tabellen 27/27, Funktionen 58/58, Spalten 154/154, Vorgaben 24/24 |
+| `netlify.toml` nennt die neue Kennung | nein — die CSP-Falle ist bestaetigt |
+| dev nach dem Wecken | `npm run test:db` → 1507 Zusicherungen gruen |
 
-Der Dump enthaelt Namen und E-Mail-Adressen (N-08) und wird nach jeder solchen
-Pruefung geloescht.
+Der Dump enthaelt Namen und E-Mail-Adressen (N-08) und wurde nach der Uebung
+samt Zugangsdatei geloescht. Das Wegwerfprojekt ist geloescht, dev laeuft.
 
-**Die Rueckspielung selbst ist weiterhin nicht geuebt.** Etappe 13 hatte sie
-verschoben (Design-Spec R7), und der Grund besteht fort: Der Free Tier erlaubt
-zwei aktive Projekte je Organisation, dev und prod belegen sie, und auf dem
-Entwicklungsrechner gibt es weder Docker noch `psql` noch `pg_dump`. Naechster
-Anlauf **vor der ersten echten Veranstaltung**, auf einem der beiden Wege:
-
-- dev im Dashboard pausieren, Wegwerfprojekt anlegen, einspielen, Nachweis oben
-  fuehren, Projekt loeschen, dev wecken. Solange dev pausiert ist, kann
-  `db-tests.yml` nicht laufen.
-- oder Docker Desktop installieren. Achtung: `npx supabase start` wendet die
-  Migrationen aus `supabase/migrations` automatisch an. Dann trifft der Dump auf
-  ein bereits migriertes Schema, und der Abbruch in Schritt 3 kaeme aus dem
-  falschen Grund. Der Stack muss deshalb aus einem leeren Verzeichnis kommen.
-
-Beide Wege brauchen eine Installation und damit den Nutzer.
+**Der Ertrag der Uebung ist der Rechte-Schritt oben.** Ohne sie waere eine
+Wiederherstellung technisch gelungen und haette eine Kasse hinterlassen, aus
+der jeder mit dem oeffentlichen Schluessel Ruecksetzcodes liest. Kein Test
+haette das gemeldet, kein Dashboard es gezeigt. Das vollstaendige Protokoll
+liegt ausserhalb des Repositorys in `ae_localdocs/rueckspielung-16-09-2026.md`.
 
 Zur Einordnung: dev ist KEIN Backup von prod. Beide teilen nur das Schema;
 die Daten sind verschieden.
@@ -911,10 +1016,41 @@ die Daten sind verschieden.
 
 ## 7. Mitzunehmen bei der naechsten Migration
 
-- **Backup-Rueckspielung nie geuebt** (eingetragen 15.09.2026, Etappe 13 R7).
-  Siehe Abschnitt 5. Kein Migrationsthema, aber die Liste hier ist die, die beim
-  Abschluss jeder Etappe gelesen wird. Steht weiter offen und braucht Docker
-  Desktop oder ein Wegwerfprojekt.
+_(Derzeit nichts offen.)_
+
+### Erledigt: die Backup-Rueckspielung (eingetragen 15.09.2026, geschlossen 16.09.2026)
+
+Der Eintrag lautete: Die Rueckspielung ist nie geuebt worden; sie braucht Docker
+Desktop oder ein Wegwerfprojekt.
+
+Geschlossen am 16.09.2026, auf dem zweiten Weg: `scheunenkasse-dev` pausiert,
+Wegwerfprojekt `pvzeaytpfhoezfioprbw` in `eu-central-1` angelegt, das Artefakt
+aus Lauf `35032878625` eingespielt, Nachweis gefuehrt, Projekt geloescht, dev
+geweckt (`npm run test:db` → 1507 gruen). Docker wurde nicht gebraucht; `libpq`
+liegt per Homebrew bereit, nur keg-only unter `/opt/homebrew/opt/libpq/bin`.
+Zahlen und Ablauf stehen in Abschnitt 5.
+
+**Die Uebung hat zwei Dinge gefunden, die niemand erwartet hatte.**
+
+Das erste war ein Fehler in Abschnitt 5 selbst: Schritt 3 forderte, die
+Migration `20260902150200_nutzer_profil_policies.sql` erneut anzuwenden. Das
+geht nicht — sie bricht vorher an `create policy nutzer_profil_eigenes_lesen`
+ab und erreicht den Trigger nie. Der Satz stand seit dem 02.09.2026 da und war
+nie ausgefuehrt worden. **Das ist der Grund, warum Abschnitt 5 jetzt jaehrlich
+durchgespielt werden muss und nicht nur dasteht.**
+
+Das zweite wiegt schwerer und stand in keinem Runbook: **Eine Rueckspielung
+verschenkt `anon` und `authenticated` volle Rechte auf alles in `public`**,
+weil pg_dump nur aufschreibt, was da ist, und nicht, was fehlt. RLS und die
+Guards halten fast ueberall — aber `public.passwort_ruecksetzung` traegt
+konstruktionsbedingt keine RLS, und in einem so wiederhergestellten Projekt
+liest jeder mit dem oeffentlichen Schluessel die Ruecksetzcodes im Klartext.
+Abschnitt 5 hat dafuer einen eigenen, geprueften Reparaturschritt bekommen,
+und `scripts/dump-rechte-ziehen.mjs` traegt den fragilen Teil davon.
+
+**Fuer die naechste Etappe, nicht fuer das Runbook:** Der Reparaturschritt
+behandelt ein Symptom. Ob der Entwurf die Vorgaberechte so setzen kann, dass
+der Dump sie mitbringt, gehoert ueber `superpowers:brainstorming` besprochen.
 
 ### Erledigt: die stummen Workflows (eingetragen und geschlossen am 16.09.2026)
 
