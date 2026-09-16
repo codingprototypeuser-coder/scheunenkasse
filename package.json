@@ -15,6 +15,7 @@
     "types": "npx supabase gen types typescript --linked > src/lib/database.types.ts",
     "test:db": "node scripts/db-test.mjs",
     "test:tools": "node --test scripts/*.test.mjs",
+    "vd:abgleich": "node scripts/vd-abgleich.mjs",
     "css:touchziele": "node scripts/css-touchziele.mjs",
     "db:push": "npx supabase db push --linked",
     "db:abbild": "node scripts/db-abbild.mjs",

@@ -197,7 +197,143 @@ davon unberührt — er wird nicht rückwirkend geglättet.
 
 ## 3. Technische Systemdokumentation
 
-*(Tasks 4 und 5)*
+Dieses Kapitel nennt das Wesentliche vollständig. Für die Einzelheiten verweist
+es auf zwei Dateien des Entwicklungsstands: `spezifikation_scheunenkasse.md`
+(die verbindliche Anforderungsquelle) und `docs/runbook.md` (der Betrieb).
+
+### 3.1 Aufbau und Ort der Verarbeitung
+
+Die Anwendung besteht aus einem statischen Bündel aus HTML, CSS und JavaScript,
+das im Browser läuft, und einer Postgres-Datenbank beim Anbieter Supabase. Es
+gibt **keinen eigenen Anwendungsserver** dazwischen.
+
+Daraus folgt der Grundsatz, an dem die Sicherheit dieser Anwendung hängt: **Es
+gibt keinen vertrauenswürdigen Programmcode außerhalb der Datenbank.** Das
+Bündel im Browser ist öffentlich einsehbar, und der Zugangsschlüssel, mit dem es
+die Datenbank anspricht, ist es ebenfalls. Rechte werden deshalb ausschließlich
+in der Datenbank durchgesetzt — über Tabellenprivilegien, zeilenweise
+Sicherheitsregeln und Prüfungen im Rumpf jeder schreibenden Funktion. Die
+Oberfläche kann keine Berechtigung verleihen, die die Datenbank nicht ohnehin
+gewährt.
+
+**Der Ort der Verarbeitung:**
+
+| Was | Wo |
+| --- | --- |
+| Datenbank (führend) | Frankfurt am Main, EU |
+| Frontend-Auslieferung | weltweites Netz des Anbieters Netlify; keine Datenhaltung |
+| Automatische Sicherungen | beim Anbieter der Quellcodeverwaltung; Speicherort nicht bekannt |
+| Abzug nach der Veranstaltung | außerhalb beider Anbieter, Ablageort nicht festgelegt (**L2**) |
+
+> **L5 — offen, steuerliche Einschätzung.** Ob § 146 Abs. 2 und 2a AO damit
+> erfüllt sind — führende Datenbank im Inland, Sicherungskopien womöglich nicht
+> —, ist nicht eingeschätzt. Siehe Frage 5 im Katalog.
+
+### 3.2 Die Belegkette
+
+Jede Bestandsbewegung trägt **genau einen** Beleg, und er passt zu ihrer Art:
+
+| Bewegung | Beleg | Richtung |
+| --- | --- | --- |
+| Verkauf | der Bon | senkt |
+| Storno | der Gegenbon | hebt |
+| Wareneingang | der Einkaufsbeleg | hebt |
+| Inventur | die Inventur | beides |
+| Korrektur | der Zählvorgang, mit Kommentar | beides |
+| Schwund | **kein Beleg**, dafür einzeln begründungspflichtig | senkt |
+
+Derselbe Beleg kann einen Artikel nur einmal bebuchen; ein zweiter Versuch
+scheitert an der Datenbank. Bon, Positionen und Bestandsbewegungen entstehen
+**gemeinsam oder gar nicht** — geprüft beim Abschluss der Transaktion, nicht
+durch die Zusage der Funktion. Dasselbe gilt für Wareneingang, Inventur und für
+das Zählprotokoll eines Kassenabschlusses.
+
+**Der Einkaufsbeleg trägt keine Belegnummer.** Ein Wareneingang wird mit
+Lieferant, Lieferdatum, Artikeln, Mengen und Preisen erfasst; die Nummer der
+Lieferantenrechnung wird nicht mitgeführt. Papierbeleg und Buchung finden über
+Lieferant und Lieferdatum zusammen.
+
+Auch der Einkaufsbeleg ist nach dem Buchen unveränderlich. Eine Fehlbuchung
+wird deshalb **nicht** durch einen Gegenbeleg geheilt, sondern über die
+Bestandskorrektur für die Menge und über die Artikelpflege für den
+Einkaufspreis. Der falsche Beleg bleibt stehen. Der Preis dafür wird
+ausdrücklich hingenommen und hier benannt: Er steht ungekennzeichnet in der
+Lieferungsliste, und wer Belege summiert, zählt ihn mit.
+
+> **L6 — offen, steuerliche Einschätzung.** Ob die Zuordnung über Lieferant und
+> Lieferdatum dem Belegprinzip genügt, ist nicht eingeschätzt. Siehe Frage 6 im
+> Katalog.
+
+### 3.3 Unveränderbarkeit
+
+**Gebuchte Daten lassen sich nicht ändern und nicht löschen.** Das ist keine
+Regel der Oberfläche, sondern eine Sperre in der Datenbank: Fünfzehn Tabellen
+tragen je zwei Trigger — einen gegen Änderung und Löschung einzelner Zeilen,
+einen gegen das Leeren der ganzen Tabelle. Der zweite ist nicht überflüssig: Das
+Leeren einer Tabelle geht an zeilenweisen Sperren und an den
+Sicherheitsregeln vorbei.
+
+<!-- geschuetzte-tabellen -->
+```
+bargeld_bewegung
+bestand_bewegung
+bestandskorrektur
+bon
+bon_position
+inventur
+inventur_position
+kasseneroeffnung
+kassenabschluss
+kassenabschluss_korrektur
+kassenabschluss_zaehlung
+monatsabschluss
+preisliste_position
+wareneingang
+wareneingang_position
+```
+
+Entscheidend ist, **gegen wen** diese Sperre wirkt. Fehlende Schreibrechte
+sperren nur die Oberfläche aus. Der Trigger sperrt zusätzlich aus:
+
+- die schreibenden Funktionen der Anwendung selbst — sie laufen mit den Rechten
+  ihres Eigentümers und hätten sonst jedes Recht;
+- jede künftige Änderung am Datenbankschema, die versehentlich eine
+  Buchungszeile anfasst;
+- die Verwaltungsoberfläche des Datenbankanbieters — ein „schnell korrigiert“
+  im Abfragefenster.
+
+Es gibt **keinen Schalter, der die Sperre vorübergehend aufhebt**. Ein solcher
+Schalter wäre von jeder anderen Funktion und aus der Verwaltungsoberfläche
+setzbar — also genau die Umgehung, die er verhindern soll.
+
+**Zwei Ausnahmen, und nur zwei:**
+
+1. **Die nachträgliche Gegenzeichnung eines Kassenabschlusses.** Erlaubt ist
+   ausschließlich, Gegenzeichner und Zeitpunkt **gemeinsam und nur von leer
+   aus** zu setzen. Die Prüfung ist so gebaut, dass sie verlangt, dass **alles
+   Übrige unverändert bleibt** — nicht, dass eine Liste bekannter Felder
+   unverändert bleibt. Der Unterschied ist wesentlich: Eine später ergänzte
+   Spalte ist damit automatisch mitgeschützt, statt still änderbar zu werden.
+   Ein zweites Gegenzeichnen und ein Zurücknehmen sind ausgeschlossen.
+2. **Das Löschen eines Preisstands zu einem nie gebuchten Artikel.** Wird ein
+   Artikel gelöscht, der in keinem Bon, keiner Bestandsbewegung, keinem
+   Wareneingang und keiner Inventur vorkommt, darf sein Preisstand mitgehen. Die
+   Bedingung fragt die Daten, nicht den Aufrufer, und sie fragt alle vier
+   Tabellen. Ein Preis, der nie zu einer Buchung geführt hat, ist keine Buchung.
+
+**Was änderbar bleibt — und warum das keine Buchung berührt.** Artikel,
+Preislisten und manuelle Preisübersteuerungen sind Stammdaten und änderbar. Das
+wirkt nicht rückwirkend, weil jede Buchung ihren Preis **mitschreibt**: Am Bon
+steht der Einzelpreis, der beim Kassieren galt, und am Einkaufsbeleg die
+Gebindegröße, die bei der Lieferung galt. Eine spätere Änderung am Artikel
+macht keinen historischen Beleg unnachvollziehbar.
+
+Der **Preisstand selbst** (`preisliste_position`) ist dagegen gesperrt — ein
+Preis wird angehängt und nie überschrieben. Bei den Preisübersteuerungen hat die
+Anwendung **kein Änderungsrecht**, nur ein Anlagerecht; eine laufende Anordnung
+wird beendet, indem eine neue danebengesetzt wird. Gegenüber der
+Verwaltungsoberfläche des Anbieters ist diese eine Tabelle allerdings nicht
+durch einen Trigger geschützt — siehe **L4**.
 
 ## 4. Internes Kontrollsystem
 
