@@ -21,6 +21,11 @@ on:
 
 permissions:
   contents: read
+  # Fuer die Meldung unten. Bis zum 16.09.2026 verliess sich dieser Job auf die
+  # GitHub-Fehlermail — und genau die hat den Ausfall der Datenbanksicherung
+  # vierzehn Tage lang verschluckt. Hier waere die Folge schwerer: Sieben Tage
+  # ohne Datenbankaktivitaet, und das Produktivprojekt ist pausiert.
+  issues: write
 
 concurrency:
   group: supabase-ping
@@ -50,3 +55,26 @@ jobs:
             -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
             -H "Content-Type: application/json" \
             -d '{}'
+
+      # Erst im Fehlerfall auschecken: Der gruene Alltagslauf dieses Jobs soll
+      # ein curl bleiben und sonst nichts. Die gemeinsame Aktion liegt aber im
+      # Repository und braucht einen Arbeitsbaum.
+      - name: Fuer die Meldung auschecken
+        if: failure()
+        uses: actions/checkout@v6
+
+      - name: Fehlschlag melden
+        if: failure()
+        uses: ./.github/actions/fehlschlag-melden
+        with:
+          label: ping
+          titel: Supabase-Ping fehlgeschlagen
+          # Bewusst nicht ueberdiagnostiziert: Der Job weiss, dass er die
+          # Datenbank nicht erreicht hat, nicht warum. Ein pausiertes Projekt
+          # sieht hier genauso aus wie eine Netzstoerung.
+          satz: >-
+            Die Produktionsdatenbank war über die Ping-Funktion nicht
+            erreichbar. Bleibt das sieben Tage so, pausiert Supabase das
+            Projekt, und die Kasse steht bei der nächsten Veranstaltung still.
+          behebung: docs/runbook.md, Abschnitt 4 (Störungen). Der Ping selbst ist in N-12 begründet.
+          token: ${{ github.token }}

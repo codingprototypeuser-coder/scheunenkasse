@@ -1,0 +1,75 @@
+name: Fehlschlag melden
+description: Legt bei einem fehlgeschlagenen Lauf ein Issue an oder kommentiert das bestehende.
+
+# WARUM ES DIESE AKTION GIBT. Bis zum 16.09.2026 meldete kein Workflow dieses
+# Repositorys seinen eigenen Fehlschlag. Alle verliessen sich auf die
+# Fehlermail, die GitHub an den Repository-Inhaber schickt — ein Konto, in das
+# niemand sieht. Die woechentliche Datenbanksicherung ist dadurch zweimal
+# gescheitert, ohne dass es auffiel; vierzehn Tage lang existierte von der
+# Produktionsdatenbank genau eine Kopie.
+#
+# Ein Issue ist der richtige Ort dafuer: Es steht im Repository, das ohnehin
+# jeder oeffnet, der hier arbeitet, und es bleibt sichtbar, bis es jemand
+# schliesst. Eine Mail ist gelesen oder nicht.
+#
+# JE WORKFLOW EIN EIGENES LABEL. Ein ausgefallener Ping und eine ausgefallene
+# Sicherung sind verschiedene Notfaelle mit verschiedenen Ablaeufen im Runbook.
+# Die Entdoppelung greift deshalb je Label und nicht ueber alle Workflows.
+#
+# Der aufrufende Workflow braucht `permissions: issues: write` und muss
+# ausgecheckt haben — bei einem Workflow ohne Checkout genuegt ein
+# `actions/checkout` mit `if: failure()` unmittelbar davor.
+
+inputs:
+  label:
+    description: Label, unter dem gleichartige Meldungen zusammengefasst werden.
+    required: true
+  titel:
+    description: Titel des Issues.
+    required: true
+  satz:
+    description: Ein Satz, der sagt, was auf dem Spiel steht — er wird am Bildschirm gelesen.
+    required: true
+  behebung:
+    description: Wo der Ablauf zur Behebung steht.
+    required: true
+  token:
+    description: Token mit Schreibrecht auf Issues, ueblicherweise ${{ github.token }}.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Issue anlegen oder kommentieren
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        LABEL: ${{ inputs.label }}
+        TITEL: ${{ inputs.titel }}
+        SATZ: ${{ inputs.satz }}
+        BEHEBUNG: ${{ inputs.behebung }}
+        LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        # Das Label muss VOR der Suche existieren: `gh issue list --label` und
+        # `gh issue create --label` scheitern beide an einem unbekannten Label.
+        # Beim allerersten Fehlschlag gibt es es noch nicht.
+        gh label create "$LABEL" --description "Automatische Meldung" --color B60205 >/dev/null 2>&1 || true
+
+        vorhanden=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null || true)
+
+        if [ -n "$vorhanden" ]; then
+          # Bestehende offene Meldung bekommt einen Kommentar statt eines
+          # zweiten Issues — sonst steht nach einer halben Saison Pause ein
+          # Dutzend gleichlautender Eintraege da.
+          gh issue comment "$vorhanden" --body "Erneut fehlgeschlagen: $LAUF"
+        else
+          koerper="$SATZ
+
+        Lauf: $LAUF
+
+        Behebung: $BEHEBUNG"
+          # Ohne Label anlegen, falls es doch nicht angelegt werden konnte:
+          # Lieber eine Meldung ohne Etikett als gar keine.
+          gh issue create --label "$LABEL" --title "$TITEL" --body "$koerper" \
+            || gh issue create --title "$TITEL" --body "$koerper"
+        fi

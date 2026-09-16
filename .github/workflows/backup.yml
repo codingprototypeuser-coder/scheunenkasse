@@ -105,37 +105,15 @@ jobs:
           path: dump-*.sql
           retention-days: 400
 
-      # Die Meldung geht in ein Issue, nicht in eine Mail: Ein Issue steht im
-      # Repository, das ohnehin jeder oeffnet, der hier arbeitet, und es bleibt
-      # sichtbar, bis es jemand schliesst. Bestehende offene Meldung bekommt
-      # einen Kommentar statt eines zweiten Issues — sonst steht nach einem
-      # halben Jahr Sommerpause ein Dutzend gleichlautender Eintraege da.
       - name: Fehlschlag melden
         if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          # Das Label muss VOR der Suche existieren: `gh issue list --label` und
-          # `gh issue create --label` scheitern beide an einem unbekannten
-          # Label. Beim ersten Fehlschlag ueberhaupt gibt es es noch nicht.
-          gh label create sicherung --description "Datenbanksicherung" --color B60205 >/dev/null 2>&1 || true
-
-          vorhanden=$(gh issue list --label sicherung --state open --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null || true)
-
-          if [ -n "$vorhanden" ]; then
-            # Bestehende offene Meldung bekommt einen Kommentar statt eines
-            # zweiten Issues — sonst steht nach einer halben Saison Pause ein
-            # Dutzend gleichlautender Eintraege da.
-            gh issue comment "$vorhanden" --body "Erneut fehlgeschlagen: $LAUF"
-          else
-            koerper="Der wöchentliche Sicherungslauf ist fehlgeschlagen. Solange er rot ist, existiert von der Produktionsdatenbank genau eine Kopie, und die liegt bei Supabase.
-
-          Lauf: $LAUF
-
-          Behebung: docs/runbook.md, Abschnitt 1.3 (Secret SUPABASE_DB_URL) und Abschnitt 5 (Wiederherstellung)."
-            # Ohne Label anlegen, falls das Label doch nicht angelegt werden
-            # konnte: Lieber eine Meldung ohne Etikett als gar keine.
-            gh issue create --label sicherung --title "Datenbanksicherung fehlgeschlagen" --body "$koerper" \
-              || gh issue create --title "Datenbanksicherung fehlgeschlagen" --body "$koerper"
-          fi
+        uses: ./.github/actions/fehlschlag-melden
+        with:
+          label: sicherung
+          titel: Datenbanksicherung fehlgeschlagen
+          satz: >-
+            Der wöchentliche Sicherungslauf ist fehlgeschlagen. Solange er rot
+            ist, existiert von der Produktionsdatenbank genau eine Kopie, und
+            die liegt bei Supabase.
+          behebung: docs/runbook.md, Abschnitt 1.3 (Secret SUPABASE_DB_URL) und Abschnitt 5 (Wiederherstellung).
+          token: ${{ github.token }}

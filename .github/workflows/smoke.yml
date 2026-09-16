@@ -15,6 +15,9 @@ on:
 
 permissions:
   contents: read
+  # Fuer die Meldung unten — die hier absichtlich NUR am geplanten Lauf haengt,
+  # siehe die Begruendung am Schritt selbst.
+  issues: write
 
 concurrency:
   group: smoke
@@ -67,3 +70,27 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+      # NUR BEIM GEPLANTEN LAUF, und das ist eine Entscheidung, keine
+      # Nachlaessigkeit. Nach einem Push steht ein Mensch am Rechner, der gerade
+      # gemergt hat und das rote Kreuz sieht — und der haeufigste Fehlschlag
+      # dort ist gar keiner: Netlify baut noch. Die Wartezeit oben faengt den
+      # Normalfall ab, aber nicht jeden langsamen Build. Ein Issue dafuer waere
+      # ein Fehlalarm, und ein Melder, der Fehlalarme gibt, wird ignoriert —
+      # womit er auch den echten Fall nicht mehr meldet.
+      #
+      # Der taegliche Lauf um 5:43 UTC ist der, den niemand sieht. Er ist es,
+      # der eine Stimme braucht.
+      - name: Fehlschlag melden
+        if: failure() && github.event_name == 'schedule'
+        uses: ./.github/actions/fehlschlag-melden
+        with:
+          label: smoke
+          titel: Rauchtest fehlgeschlagen
+          satz: >-
+            Der tägliche Rauchtest gegen die Live-Site ist fehlgeschlagen. Die
+            Kasse ist damit möglicherweise gerade nicht benutzbar — geprüft
+            wird ohne vorangegangenen Deploy, es kann also auch ein pausiertes
+            Supabase-Projekt oder ein Ausfall dahinterstehen.
+          behebung: docs/runbook.md, Abschnitt 4 (Störungen). Der Bericht des Laufs liegt als Artefakt „playwright-report" bei.
+          token: ${{ github.token }}
