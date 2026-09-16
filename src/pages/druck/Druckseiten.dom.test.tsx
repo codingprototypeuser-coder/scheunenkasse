@@ -13,6 +13,24 @@ vi.mock('../../data/auswertung')
 import { ladeInventurBericht, ladeZaehlvorlage } from '../../data/inventur'
 import { ladeMonatsabschluss } from '../../data/auswertung'
 
+/**
+ * WARUM DIE TITEL-ZUSICHERUNGEN MITWARTEN (`await waitFor`), die anderen nicht:
+ * `Druckseite` setzt `document.title` in einem useEffect — einem PASSIVEN
+ * Effekt. Ein `waitFor` auf ein DOM-Element wartet auf die DOM-Aenderung, nicht
+ * darauf, dass React die passiven Effekte dazu nachgezogen hat. Auf einem
+ * schnellen Rechner ist beides praktisch gleichzeitig durch; auf einem
+ * langsamen, geteilten CI-Laeufer nicht immer.
+ *
+ * Am 16.09.2026 hat genau das die CI rot gemacht (Lauf 35087604605): Das DOM
+ * war fertig geladen — die Zusicherungen davor liefen durch —, aber
+ * `document.title` stand noch auf dem Titel des LADEZUSTANDS. Der Neulauf
+ * derselben Commits war gruen. Nachgestellt wurde es, indem `Druckseite` den
+ * Titel versuchsweise per setTimeout setzte: Dann scheitern die nackten
+ * Zusicherungen zuverlaessig, die wartenden nicht.
+ *
+ * Das `await` hier ist also kein Zierrat. Wer es als ueberfluessig entfernt,
+ * baut das Flackern zurueck.
+ */
 const CLIENT = {} as Kassenclient
 
 beforeEach(() => {
@@ -35,7 +53,7 @@ describe('Zaehlliste', () => {
     expect(tabelle.textContent).not.toContain('48')
     expect(tabelle.className).not.toContain('kartenliste')
     expect(screen.queryByRole('navigation')).toBeNull()
-    expect(document.title).toMatch(/^Zählliste \d{4}-\d{2}-\d{2}$/)
+    await waitFor(() => expect(document.title).toMatch(/^Zählliste \d{4}-\d{2}-\d{2}$/))
     expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
   })
 
@@ -77,7 +95,7 @@ describe('DruckInventur', () => {
     expect(screen.getByText('1 von 2 Artikeln gezählt · keine Abweichung · 1 nicht gezählt')).toBeDefined()
     expect(screen.getByRole('table').className).not.toContain('kartenliste')
     expect(within(screen.getByRole('row', { name: 'Wasser' })).getByText('nicht gezählt')).toBeDefined()
-    expect(document.title).toBe('Inventurbericht 2026-09-15')
+    await waitFor(() => expect(document.title).toBe('Inventurbericht 2026-09-15'))
     expect(screen.getByRole('link', { name: 'Zurück zum Bericht' }).getAttribute('href')).toBe('/verwaltung/inventur/i1')
   })
 
@@ -135,7 +153,7 @@ describe('DruckMonatsabschluss', () => {
     expect(screen.getByRole('table', { name: 'Rangliste je Artikel' })).toBeDefined()
     expect(screen.getByText('Ein Wareneingang wurde in einem anderen Monat erfasst.')).toBeDefined()
     expect(screen.getByText('Keine Wareneingänge in diesem Monat')).toBeDefined()
-    expect(document.title).toBe('Monatsabschluss 2026-08 Fassung 2')
+    await waitFor(() => expect(document.title).toBe('Monatsabschluss 2026-08 Fassung 2'))
     expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
     expect(screen.getByRole('link', { name: 'Zurück zum Monatsabschluss' }).getAttribute('href')).toBe('/verwaltung/monatsabschluss/m1')
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
