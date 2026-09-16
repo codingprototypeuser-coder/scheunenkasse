@@ -27,12 +27,12 @@ steuerliche Einschätzung brauchen, tragen einen einheitlichen Lückenblock
 - **Zweig:** `docs/verfahrensdokumentation`, bereits angelegt. Conventional
   Commits, Commit-Nachrichten **englisch**, Fast-Forward-Merge auf `main`.
 - **Sprache im Dokument:** Deutsch mit richtigen Umlauten und richtigen
-  Anführungszeichen („…"). Das Dokument geht an einen Externen und schreibt
-  deshalb **durchgehend ß** — „außerhalb", „größer", „schließlich". Das gilt
+  Anführungszeichen („…“). Das Dokument geht an einen Externen und schreibt
+  deshalb **durchgehend ß** — „außerhalb“, „größer“, „schließlich“. Das gilt
   nur für die drei neuen Dateien, nicht für bestehende Prosa im Repository.
 - **Keine Namen** in `docs/`. Nur Rollen: Vorstand, Kassenwart, Systembetreuer.
   Die Namensanlage entsteht unter `ae_localdocs/` und ist nicht versioniert.
-- **Das Dokument behauptet nie „GoBD-konform".** Es beschreibt Maßnahmen und
+- **Das Dokument behauptet nie „GoBD-konform“.** Es beschreibt Maßnahmen und
   benennt, was nicht eingeschätzt ist.
 - **Randziffern nur, wo geprüft:** Rz. 151–155 (Gliederung) und Rz. 154
   (Versionierung, einschließlich Aufbewahrung alter Stände) sind am
@@ -112,7 +112,7 @@ der wahrscheinlichste Fehler dieses Auftrags.
 
 ### 0.1 Geltungsbereich
 
-Beschrieben wird die Anwendung „Scheunenkasse" — eine Kasse für die
+Beschrieben wird die Anwendung „Scheunenkasse“ — eine Kasse für die
 Veranstaltungen des Vereins, bestehend aus einer Weboberfläche auf den Geräten
 am Tresen und einer Datenbank. Nicht beschrieben werden die übrige Buchführung
 des Vereins und alles, was außerhalb dieser Anwendung geschieht.
@@ -309,7 +309,7 @@ Claude-Session: https://claude.ai/code/session_011hWR98e5tSD4KTUzqAZciz"
 
 **Schnittstellen:**
 - Verbraucht: Kapitelnummerierung und Lückenblockform aus Task 1
-- Liefert: die Begriffe „Bon", „Gegenbon", „Kassenabschluss", „Übergabe", auf
+- Liefert: die Begriffe „Bon“, „Gegenbon“, „Kassenabschluss“, „Übergabe“, auf
   denen die Kapitel 2 bis 5 aufbauen
 
 - [ ] **Schritt 1: Belege prüfen, bevor geschrieben wird**
@@ -389,12 +389,12 @@ geführten Kassenbuch auf Papier sogar verschlechtern.
 cd /Users/danielagawes/dev/Scheunenkasse
 grep -n 'GoBD-konform' docs/verfahrensdokumentation.md   # erwartet: keine Treffer
 grep -n 'L1 — offen' docs/verfahrensdokumentation.md     # erwartet: genau ein Treffer
-grep -nc 'ss[e]\?n\b' docs/verfahrensdokumentation.md || true
+grep -n 'ausserhalb\|groesser\|schliesslich\|heisst\|weiss' docs/verfahrensdokumentation.md
 ```
 
-Der dritte Griff ist ein Hinweis, keine Zusicherung: Er sucht nach `ausserhalb`
-und Verwandten. Jeder Treffer wird angesehen und auf ß gezogen, wo er ein Wort
-mit ß ist.
+Erwartet: beim dritten Griff **keine Treffer**. Er sucht die falschen
+Schreibungen selbst; nach `ss` allgemein zu suchen träfe „lassen", „wissen"
+und „Kassen" und wäre eine Prüfung, die man nach dem zweiten Mal ignoriert.
 
 - [ ] **Schritt 4: Commit**
 
@@ -464,7 +464,7 @@ folgenden Umsätze des Abends wirkt und damit eine Preisentscheidung ist.
 **Sieben Tage vorher** findet ein Probelauf gegen die echte Datenbank statt:
 mindestens dreißig Bons in zwanzig Minuten von zwei Personen, mit den echten
 Artikeln und denselben Geräten. Er wird als eigener Kassenabschluss mit dem
-Kommentar „Probelauf" beendet.
+Kommentar „Probelauf“ beendet.
 
 **Einen Tag vorher** werden Bestand erfasst, die Preisliste von einer zweiten
 Person bestätigt, das Wechselgeld gezählt und als Anfangsbestand hinterlegt und
@@ -480,7 +480,7 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 > **Probebuchungen stehen im echten Buch und bleiben dort.** Der Probelauf und
 > die Ein-Cent-Bons werden **nicht** nachträglich entfernt. Sie sind an ihren
 > Merkmalen erkennbar: Der Probelauf trägt einen eigenen Kassenabschluss mit dem
-> Kommentar „Probelauf", die Ein-Cent-Bons tragen jeweils einen Gegenbon.
+> Kommentar „Probelauf“, die Ein-Cent-Bons tragen jeweils einen Gegenbon.
 >
 > Das ist Absicht und keine Nachlässigkeit. Sie wegzuräumen hieße, eine
 > Aufzeichnung zu löschen; sie per Sammelstorno zu neutralisieren hieße, eine
@@ -540,8 +540,8 @@ grep -n 'ausserhalb\|groesser\|schliesslich\|heisst\|weiss' docs/verfahrensdokum
 Erwartet: die ersten beiden je ein Treffer, der dritte **keinen**. Der zweite
 Satz muss dastehen — dass ein Sammelstorno **nicht** gefahren wird, ist die
 Aussage, die der Prüfer sucht. Der dritte Griff sucht die falschen
-Schreibungen selbst; nach `ss` allgemein zu suchen träfe „lassen", „wissen"
-und „Kassen" und wäre eine Prüfung, die man nach dem zweiten Mal ignoriert.
+Schreibungen selbst; nach `ss` allgemein zu suchen träfe „lassen“, „wissen“
+und „Kassen“ und wäre eine Prüfung, die man nach dem zweiten Mal ignoriert.
 
 - [ ] **Schritt 4: Commit**
 
@@ -1027,7 +1027,7 @@ sperren nur die Oberfläche aus. Der Trigger sperrt zusätzlich aus:
   ihres Eigentümers und hätten sonst jedes Recht;
 - jede künftige Änderung am Datenbankschema, die versehentlich eine
   Buchungszeile anfasst;
-- die Verwaltungsoberfläche des Datenbankanbieters — ein „schnell korrigiert"
+- die Verwaltungsoberfläche des Datenbankanbieters — ein „schnell korrigiert“
   im Abfragefenster.
 
 Es gibt **keinen Schalter, der die Sperre vorübergehend aufhebt**. Ein solcher
@@ -1117,7 +1117,7 @@ Claude-Session: https://claude.ai/code/session_011hWR98e5tSD4KTUzqAZciz"
 
 **Schnittstellen:**
 - Verbraucht: die Lückennummer **L4** aus dem Register
-- Liefert: den Begriff „nachträglich", auf den Kapitel 4 zurückgreift
+- Liefert: den Begriff „nachträglich“, auf den Kapitel 4 zurückgreift
 
 - [ ] **Schritt 1: Belege prüfen**
 
@@ -1262,7 +1262,7 @@ Claude-Session: https://claude.ai/code/session_011hWR98e5tSD4KTUzqAZciz"
 - Ändern: `docs/verfahrensdokumentation.md` — ersetzt `## 4. Internes Kontrollsystem`
 
 **Schnittstellen:**
-- Verbraucht: „nachträglich" aus 3.5, die Sperrgrenze aus 3.6
+- Verbraucht: „nachträglich“ aus 3.5, die Sperrgrenze aus 3.6
 - Liefert: den Verweis, auf den 3.6 bereits zeigt
 
 - [ ] **Schritt 1: Belege prüfen**
@@ -1309,8 +1309,8 @@ den Sollbestand kennt, zählt auf ihn hin. Die Differenz zwischen Soll und Ist
 wäre dann keine Messung mehr, sondern eine Bestätigung.
 
 Gezählt wird nach Stückelung, und die Datenbank kennt nur die tatsächlichen
-Euro-Stückelungen. Eine bloße Prüfung „größer als null" ließe den Wert 250
-durch — jemand hätte „2,50" als Stückelung verstanden, und die Zählung ergäbe
+Euro-Stückelungen. Eine bloße Prüfung „größer als null“ ließe den Wert 250
+durch — jemand hätte „2,50“ als Stückelung verstanden, und die Zählung ergäbe
 eine plausible, falsche Summe.
 
 ### 4.3 Vier Augen
@@ -1469,7 +1469,7 @@ gegangen wurde, keine Sicherung ist, sondern eine Datei.
 | Abgelöste Fassungen dieses Dokuments | — | **nicht geregelt** |
 
 **Die 400 Tage sind eine Betriebssicherung und kein steuerliches Archiv.** Sie
-beantworten die Frage „uns ist letzten Monat die Datenbank abgestürzt". Sie
+beantworten die Frage „uns ist letzten Monat die Datenbank abgestürzt“. Sie
 beantworten keine Aufbewahrungsfrist. Die Zahl ist zugleich die Obergrenze, die
 der Anbieter für dieses Repository zulässt.
 
@@ -1594,7 +1594,18 @@ for F in docs/verfahrensdokumentation.md docs/fragen-steuerberater.md; do
   grep -n '"' "$F"
   grep -n 'GoBD-konform\|konform nach GoBD\|erfüllt die GoBD' "$F"
 done
+echo "=== Lückenblöcke im Text (erwartet: 6) ==="
+grep -c '\*\*L[1-6] — offen' docs/verfahrensdokumentation.md
 ```
+
+**Der letzte Griff schliesst die eine Lücke, die der Wächter bewusst nicht
+prüft.** `vd:abgleich` prüft Text → Register und Register → Katalog, nie
+Register → Text: Eine solche Regel wäre von Task 1 bis Task 7 berechtigt rot
+gewesen und hätte beigebracht, ein rotes Werkzeug zu übersehen. Ein
+Registereintrag ohne Textblock fällt deshalb **hier** auf und sonst nirgends.
+Der Griff prüft nebenbei den Geviertstrich: Steht im Block ein Bindestrich
+statt `—`, zählt er nicht mit — und dieselbe Abweichung machte den Block auch
+für den Wächter unsichtbar.
 
 Erwartet: **dreimal keine Treffer**. Der erste Griff sucht Umschreibungen, wo
 richtiges Deutsch stehen muss; der zweite gerade Anführungszeichen; der dritte
@@ -1630,7 +1641,7 @@ haben — berührt wurden nur Markdown, `scripts/` und ein Eintrag in
 Punkt 7 in `spezifikation_scheunenkasse.md` ersetzen:
 
 ```markdown
-7. Verfahrensdokumentation nach GoBD (`docs/verfahrensdokumentation.md`) — **Fassung 0.1 liegt seit dem 16.09.2026 vor.** Sie beschreibt das System vollständig und lässt sechs Stellen offen, die eine steuerliche Einschätzung brauchen (L1 bis L6, gesammelt in ihrem Kapitel 6); `docs/fragen-steuerberater.md` stellt sie als Fragen. Die Antworten auf Punkt 2 ergeben Fassung 1.0. Die Verantwortlichen stehen als Rollen im Dokument und namentlich in einer Anlage ausserhalb des Repositories. Ein Griff (`npm run vd:abgleich`) haelt die Tabellenliste in Kapitel 3.3 gegen die Migrationen, damit das Dokument nicht still veraltet.
+7. Verfahrensdokumentation nach GoBD (`docs/verfahrensdokumentation.md`) — **Fassung 0.1 liegt seit dem 16.09.2026 vor.** Sie beschreibt das System vollständig und lässt sechs Stellen offen, die eine steuerliche Einschätzung brauchen (L1 bis L6, gesammelt in ihrem Kapitel 6); `docs/fragen-steuerberater.md` stellt sie als Fragen. Die Antworten auf Punkt 2 ergeben Fassung 1.0. Die Verantwortlichen stehen als Rollen im Dokument und namentlich in einer Anlage auÃerhalb des Repositories. Ein Griff (`npm run vd:abgleich`) hÃ¤lt die Tabellenliste in Kapitel 3.3 gegen die Migrationen, damit das Dokument nicht still veraltet.
 ```
 
 - [ ] **Schritt 5: Commit und Zusammenführung**
