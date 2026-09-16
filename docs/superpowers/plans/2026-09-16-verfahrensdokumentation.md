@@ -393,8 +393,8 @@ grep -n 'ausserhalb\|groesser\|schliesslich\|heisst\|weiss' docs/verfahrensdokum
 ```
 
 Erwartet: beim dritten Griff **keine Treffer**. Er sucht die falschen
-Schreibungen selbst; nach `ss` allgemein zu suchen träfe „lassen", „wissen"
-und „Kassen" und wäre eine Prüfung, die man nach dem zweiten Mal ignoriert.
+Schreibungen selbst; nach `ss` allgemein zu suchen träfe „lassen“, „wissen“
+und „Kassen“ und wäre eine Prüfung, die man nach dem zweiten Mal ignoriert.
 
 - [ ] **Schritt 4: Commit**
 
