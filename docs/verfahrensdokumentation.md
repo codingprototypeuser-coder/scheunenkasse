@@ -431,7 +431,92 @@ Wer die Änderungen vorgenommen hat, ist im Repository nachvollziehbar.
 
 ## 4. Internes Kontrollsystem
 
-*(Task 6)*
+### 4.1 Kassensturzfähigkeit
+
+Der Sollbestand der Kassette lässt sich für jeden Zeitpunkt herleiten:
+
+```
+Soll = Wechselgeld zu Periodenbeginn
+     + Summe der Bons der Periode        (Gegenbons zählen negativ)
+     + Korrektur für Gegenbons, deren Original außerhalb der Periode liegt
+       und bei denen kein Bargeld zurückfloss
+     + Einlagen + Trinkgeld − Entnahmen
+```
+
+Die Korrektur in der dritten Zeile ist nicht kosmetisch. Ohne sie zeigte ein
+Abend, an dem eine ältere Fehlbuchung storniert wurde, einen Überschuss in Höhe
+dieser Fehlbuchung — Geld, das niemand erklären kann. Der Fehlbetrag der
+früheren Periode **bleibt dort stehen**.
+
+### 4.2 Die Blindzählung
+
+**Der Sollbestand wird vor dem Zählen nicht angezeigt.** Die Funktion, die die
+Abschlussmaske füllt, nennt ihn nicht; gerechnet wird beim Buchen, angezeigt
+danach.
+
+Das ist die wichtigste Kontrolle dieses Systems und ihr Zweck ist einfach: Wer
+den Sollbestand kennt, zählt auf ihn hin. Die Differenz zwischen Soll und Ist
+wäre dann keine Messung mehr, sondern eine Bestätigung.
+
+Gezählt wird nach Stückelung, und die Datenbank kennt nur die tatsächlichen
+Euro-Stückelungen. Eine bloße Prüfung „größer als null“ ließe den Wert 250
+durch — jemand hätte „2,50“ als Stückelung verstanden, und die Zählung ergäbe
+eine plausible, falsche Summe.
+
+### 4.3 Vier Augen
+
+Ein Kassenabschluss kann von einer zweiten Person gegengezeichnet werden, sofort
+oder nachträglich. **Niemand gegenzeichnet den eigenen Abschluss** — das ist
+eine Bedingung in der Datenbank und keine Frage der Oberfläche; eine ausgegraute
+Auswahl belegt nichts.
+
+Die Gegenzeichnung ist **nicht erzwungen**: Ein fehlender zweiter Mensch soll
+den Abschluss nicht blockieren. Stattdessen wird ausgewertet, **wie oft** sie
+tatsächlich stattfindet. So wird sichtbar, ob das Vier-Augen-Prinzip gelebt
+wird, statt dass es auf dem Papier steht.
+
+### 4.4 Korrekturen sind Einträge, keine Änderungen
+
+Nur ein Admin kann einen abgeschlossenen Kassenabschluss korrigieren, und zwar
+**nicht durch Ändern**, sondern durch einen zusätzlichen Korrektureintrag mit
+Pflichtbegründung. Die Begründung umfasst mindestens zehn Zeichen und benennt
+das betroffene Feld aus einer festen Auswahl statt als Freitext. Der
+ursprüngliche Abschluss bleibt daneben lesbar; die Auswertung zeigt den
+korrigierten Stand. Mehrere Korrekturen zum selben Feld sind zulässig, die
+jüngste gilt — auch eine Korrektur muss korrigierbar bleiben.
+
+Dasselbe Muster überall: Ein Storno erzeugt einen Gegenbon. Eine
+Bestandsdifferenz erzeugt eine Korrekturbuchung mit Kommentar. Ein
+Monatsbericht in zweiter Fassung entsteht **neben** der ersten, die unverändert
+lesbar bleibt, und verlangt eine Begründung. Nichts verschwindet.
+
+### 4.5 Bestandskontrolle und Inventur
+
+Der laufende Bestand wird als Zähler geführt, damit die Kasse schnell ist. Eine
+eigene Sicht rechnet ihn jederzeit aus der Summe aller Bestandsbewegungen nach —
+der Zähler ist also prüfbar und nicht die einzige Wahrheit.
+
+Eine Inventur zählt gegen den Sollbestand und schreibt je Abweichung eine
+Bewegung. Eine Inventur ohne eine einzige gezählte Position ist keine Inventur.
+Der Sollbestand darf dabei negativ sein: Verkauf bei rechnerischem Nullbestand
+ist erlaubt, weil ein leerer Zähler am Tresen niemanden aufhalten soll — und
+genau diese Inventur räumt das auf.
+
+### 4.6 Kontrollen im Betrieb
+
+| Kontrolle | Wann | Belegt |
+| --- | --- | --- |
+| Probelauf mit mindestens dreißig Bons | sieben Tage vor jeder Veranstaltung | dass die Kasse unter Last arbeitet |
+| Preisliste von einer zweiten Person bestätigt | einen Tag vorher | dass kein Preis unbemerkt falsch steht |
+| Ein-Cent-Bon auf jedem Gerät, sofort storniert | am Tag, zwei Stunden vorher | dass jedes Gerät bucht und die Datenbank wach ist |
+| Sicherungslauf geprüft, Artefakt geöffnet | sieben Tage vorher | dass es eine lesbare Sicherung gibt |
+| Rückspielung in ein leeres Projekt | jährlich | dass aus der Sicherung eine benutzbare Kasse entsteht |
+
+Die letzte Kontrolle ist am 16.09.2026 erstmals durchgeführt worden: 113 von 113
+Zeilen wiederhergestellt, Anmeldung und Abfragen mit echten Daten erfolgreich.
+Die Übung fand dabei zwei Fehler im beschriebenen Rückweg, darunter einen
+sicherheitsrelevanten — was der Grund ist, sie zu üben und nicht nur zu
+beschreiben. Nächste Übung im September 2027.
 
 ## 5. Betriebsdokumentation
 
