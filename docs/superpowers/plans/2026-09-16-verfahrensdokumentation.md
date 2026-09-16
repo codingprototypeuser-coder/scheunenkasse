@@ -320,8 +320,17 @@ sed -n '24,44p' spezifikation_scheunenkasse.md   # §1 Ziel und Zweck, §2 Begri
 sed -n '442,451p' spezifikation_scheunenkasse.md # §8 Abgrenzung, TSE-Satz
 ```
 
-Die Abgrenzung zur TSE wird **wörtlich aus §8 übernommen**, einschließlich des
-Satzes, dass sie kein Freibrief ist — sie ist die Grundlage von L1.
+Die Abgrenzung zur TSE steht in §8 und ist die Grundlage von L1. Übernommen
+wird sie **inhaltlich, nicht wörtlich**: Der Spezifikationssatz ist ein
+Stichpunkt in einem Anforderungsregister, das Kapitel ist Fließtext für einen
+Externen. Zwei Sätze stehen trotzdem wörtlich da, weil sie die tragenden sind —
+dass die Aufzeichnungspflichten am System und nicht an der Rechtsform hängen,
+und dass § 64 Abs. 3 AO von Körperschaft- und Gewerbesteuer befreit, nicht von
+Aufzeichnungspflichten.
+
+Eine Abweichung ist Absicht: §8 behauptet objektiv „Diese Abgrenzung ist kein
+Freibrief"; das Kapitel schreibt sie dem Verein zu. Das Dokument behauptet
+nirgends eine Rechtslage — es beschreibt und fragt.
 
 - [ ] **Schritt 2: Kapitel 1 schreiben**
 
