@@ -15,7 +15,7 @@
 
 ### 0.1 Geltungsbereich
 
-Beschrieben wird die Anwendung „Scheunenkasse" — eine Kasse für die
+Beschrieben wird die Anwendung „Scheunenkasse“ — eine Kasse für die
 Veranstaltungen des Vereins, bestehend aus einer Weboberfläche auf den Geräten
 am Tresen und einer Datenbank. Nicht beschrieben werden die übrige Buchführung
 des Vereins und alles, was außerhalb dieser Anwendung geschieht.
