@@ -82,12 +82,28 @@ jobs:
             fi
           done
 
+      # 400 Tage ist das Maximum fuer private Repositories (oeffentliche
+      # koennen nur 90). Die 90 davor waren nicht gewaehlt, sondern die
+      # abgeschriebene Vorgabe — und sie reichen fuer das Nutzungsprofil dieser
+      # Anwendung nicht: Zwischen zwei Saisons passiert monatelang nichts. Faellt
+      # eine stille Beschaedigung erst nach der Winterpause auf, ist die letzte
+      # gute Kopie bei 90 Tagen laengst verfallen; bei 400 liegt eine volle
+      # Saison zurueck.
+      #
+      # DIE ZAHL STEHT AN ZWEI STELLEN. Diese hier fordert an, die Einstellung
+      # unter Settings > Actions > General ("Artifact and log retention") ist die
+      # Obergrenze und deckelt sie. Steht dort 90, bleibt es bei 90 — ohne
+      # Fehlermeldung. Auslesen laesst sie sich ueber
+      # `gh api repos/:owner/:repo/actions/permissions/artifact-and-log-retention`;
+      # gesetzt werden kann sie nur in der Oberflaeche.
+      #
+      # Nicht rueckwirkend: Aeltere Artefakte behalten ihr altes Ablaufdatum.
       - name: Sicherung ablegen
         uses: actions/upload-artifact@v7
         with:
           name: scheunenkasse-dump
           path: dump-*.sql
-          retention-days: 90
+          retention-days: 400
 
       # Die Meldung geht in ein Issue, nicht in eine Mail: Ein Issue steht im
       # Repository, das ohnehin jeder oeffnet, der hier arbeitet, und es bleibt
