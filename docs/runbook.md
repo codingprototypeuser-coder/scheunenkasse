@@ -915,13 +915,41 @@ die Daten sind verschieden.
   Siehe Abschnitt 5. Kein Migrationsthema, aber die Liste hier ist die, die beim
   Abschluss jeder Etappe gelesen wird. Steht weiter offen und braucht Docker
   Desktop oder ein Wegwerfprojekt.
-- **Nur `backup.yml` meldet seinen Fehlschlag** (eingetragen 16.09.2026).
-  `supabase-ping.yml` und `smoke.yml` verlassen sich weiter auf die
-  GitHub-Fehlermail an den Repository-Inhaber, und genau die hat den
-  Sicherungsausfall vierzehn Tage lang verschluckt. Beim Ping waere die Folge
-  schwerer als beim Backup: Sieben Tage ohne Datenbankaktivitaet, und das
-  Produktivprojekt ist pausiert. Der Meldeschritt aus `backup.yml` laesst sich
-  uebernehmen.
+
+### Erledigt: die stummen Workflows (eingetragen und geschlossen am 16.09.2026)
+
+Der Eintrag lautete: Nur `backup.yml` meldet seinen Fehlschlag, `supabase-ping.yml`
+und `smoke.yml` verlassen sich weiter auf die GitHub-Fehlermail an ein Konto,
+in das niemand sieht.
+
+Geschlossen am selben Tag. Das Skript liegt jetzt in der gemeinsamen Aktion
+`.github/actions/fehlschlag-melden`; alle drei Workflows rufen sie mit
+`if: failure()` auf, jeder unter **eigenem Label** (`sicherung`, `ping`,
+`smoke`) — ein toter Ping und eine tote Sicherung sind verschiedene Notfaelle
+mit verschiedenen Abschnitten hier. Entdoppelt wird je Label: bestehende offene
+Meldung bekommt einen Kommentar, kein zweites Issue.
+
+Zwei Entscheidungen, die im YAML mit Begruendung stehen:
+
+- **`smoke` meldet nur beim geplanten Lauf.** Nach einem Push steht ein Mensch
+  am Rechner, der gerade gemergt hat, und der haeufigste rote Smoke dort ist gar
+  keiner — Netlify baut noch. Ein Melder, der Fehlalarme gibt, wird ignoriert
+  und meldet dann auch den echten Fall nicht mehr.
+- **`ping` diagnostiziert nicht.** Der Job weiss, dass er die Datenbank nicht
+  erreicht hat, nicht warum; ein pausiertes Projekt sieht von dort aus wie eine
+  Netzstoerung. Der Satz im Issue sagt deshalb genau das.
+
+Geprueft, nicht angenommen: zwei absichtliche Fehlschlaege auf einem Zweig
+(Laeufe `35093982792` und `35094036178`) — der erste legte Issue #26 an, der
+zweite kommentierte es. Danach alle drei Workflows gruen auf demselben Zweig
+(`35094166561`, `35094173141`, `35094179867`) mit uebersprungenem Meldeschritt.
+Die Probe-Commits sind entfernt und haben `main` nie erreicht.
+
+**Eine Falle dabei:** `${{ github.token }}` in der **Beschreibung** eines
+Aktionseingangs laesst die ganze Aktion nicht mehr laden — GitHub wertet auch
+Beschreibungen als Ausdruck aus, und im Manifest einer Aktion gibt es keinen
+`github`-Kontext. Es faellt erst zur Laufzeit auf, beim ersten Fehlschlag, den
+die Aktion melden sollte (Lauf `35093901980`).
 
 ### Erledigt: der SK021-Satz (eingetragen 08.09.2026, geschlossen 11.09.2026)
 
