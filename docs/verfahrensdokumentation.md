@@ -506,6 +506,7 @@ genau diese Inventur räumt das auf.
 
 | Kontrolle | Wann | Belegt |
 | --- | --- | --- |
+| Automatischer Abzug der Datenbank | wöchentlich | dass überhaupt eine aktuelle Kopie außerhalb des Systems liegt |
 | Probelauf mit mindestens dreißig Bons | sieben Tage vor jeder Veranstaltung | dass die Kasse unter Last arbeitet |
 | Preisliste von einer zweiten Person bestätigt | einen Tag vorher | dass kein Preis unbemerkt falsch steht |
 | Ein-Cent-Bon auf jedem Gerät, sofort storniert | am Tag, zwei Stunden vorher | dass jedes Gerät bucht und die Datenbank wach ist |
@@ -514,9 +515,21 @@ genau diese Inventur räumt das auf.
 
 Die letzte Kontrolle ist am 16.09.2026 erstmals durchgeführt worden: 113 von 113
 Zeilen wiederhergestellt, Anmeldung und Abfragen mit echten Daten erfolgreich.
-Die Übung fand dabei zwei Fehler im beschriebenen Rückweg, darunter einen
-sicherheitsrelevanten — was der Grund ist, sie zu üben und nicht nur zu
-beschreiben. Nächste Übung im September 2027.
+
+Sie fand dabei zwei Fehler im beschriebenen Rückweg selbst. Der erste: Ein
+Schritt des Wiederherstellungsverfahrens war so, wie er aufgeschrieben war,
+nicht ausführbar — er brach mitten im Lauf ab und hinterließ einen halb
+hergestellten Stand. Der zweite ist sicherheitsrelevant und war der eigentliche
+Ertrag der Übung: Eine Rückspielung gab dem öffentlichen Zugang Rechte auf alle
+Daten, weil ein Datenbankabzug festhält, welche Rechte bestehen, und nicht,
+welche fehlen.
+
+Der zweite Fund ist der Grund, eine Wiederherstellung zu üben statt sie nur zu
+beschreiben. Ohne die Übung wäre sie technisch gelungen und hätte eine Kasse
+hinterlassen, aus der jeder mit dem öffentlichen Schlüssel die Rücksetzcodes
+für Kennwörter lesen und damit jedes Konto übernehmen kann. Kein Test hätte das
+gemeldet, keine Anzeige hätte es gezeigt. Beide Fehler sind im Verfahren
+behoben. Nächste Übung im September 2027.
 
 ## 5. Betriebsdokumentation
 
