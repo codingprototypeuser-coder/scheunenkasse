@@ -278,6 +278,17 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     const anzeigename = entwurf.anzeigename.trim()
     const email = entwurf.email.trim()
     setEntwurfFehler(null)
+    // Aufraeumen am Beginn einer SCHREIBHANDLUNG, wie in fuehreAus,
+    // zuruecksetzen und anlegenSpeichern (Nachlese 17.09.2026). Gelingt das
+    // Speichern, stuende sein Erfolgssatz sonst unter der Fehlerueberschrift
+    // eines gescheiterten Rollenwechsels von vorhin — am Tresen derselbe
+    // Widerspruch, den R3 beim Anlegen mit einem eigenen Kasten ausgeraeumt
+    // hat. Reisst es, bliebe umgekehrt der Erfolgssatz der vorigen Handlung
+    // ueber einem Dialog stehen, der von etwas ganz anderem spricht. Nicht zu
+    // verwechseln mit oeffneBearbeiten: Das ist eine Dialogoeffnung, keine
+    // Handlung, und laesst beide Saetze bewusst stehen.
+    setFehler(null)
+    setStatus(null)
     // Derselbe Grund wie in oeffneBearbeiten: Dieser Aufruf laesst sich nur
     // erreichen, nachdem der Dialog geoeffnet wurde — dort ist der Hinweis
     // schon geloescht. Diese Zeile ist trotzdem keine leere Vorsicht: Sie

@@ -261,6 +261,53 @@ describe('Nutzer — Kontaktdaten', () => {
     expect(await screen.findByText('Die E-Mail-Adresse ist nicht gültig.')).toBeDefined()
     expect(screen.getByRole('dialog')).toBeDefined()
   })
+
+  it('nimmt den Fehlerkasten einer fremden Handlung zurueck, sobald gespeichert wird', async () => {
+    vi.mocked(setzeRolle).mockRejectedValue(
+      new AppError('Der letzte aktive Admin kann nicht herabgestuft oder deaktiviert werden.', {
+        klasse: 'dauerhaft', code: 'SK108',
+      }),
+    )
+    await baue()
+
+    // Erst ein gescheiterter Rollenwechsel — der Kasten oben spricht von
+    // GENAU dieser Handlung.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rolle von Bernd' }), { target: { value: 'verwalter' } })
+    expect(await screen.findByText('Die Änderung wurde nicht gespeichert')).toBeTruthy()
+
+    // Danach eine andere Handlung, die gelingt. Stuenden beide Saetze
+    // nebeneinander, laese der Tresen den Erfolgssatz der Kontaktdaten unter
+    // der Fehlerueberschrift des gescheiterten Rollenwechsels — derselbe
+    // Widerspruch, den R3 beim Anlegen mit einem eigenen Kasten ausgeraeumt
+    // hat.
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('sind gespeichert.'))
+    expect(screen.queryByText('Die Änderung wurde nicht gespeichert')).toBeNull()
+  })
+
+  it('nimmt den Erfolgssatz einer fremden Handlung zurueck, auch wenn das Speichern reisst', async () => {
+    vi.mocked(setzeKontakt).mockRejectedValue(
+      new AppError('Die E-Mail-Adresse ist nicht gültig.', { klasse: 'dauerhaft', code: 'SK112' }),
+    )
+    await baue()
+
+    // Erst ein gelungener Rollenwechsel — sein Satz gehoert zu dieser
+    // abgeschlossenen Handlung.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rolle von Bernd' }), { target: { value: 'verwalter' } })
+    expect((await screen.findByRole('status')).textContent).toContain('Bernd ist jetzt Verwalter.')
+
+    // Die naechste Handlung beginnt und reisst. Der alte Satz bleibt zwar
+    // wahr, spricht aber von etwas anderem als dem, was der Tresen gerade
+    // vor sich hat — dieselbe Regel wie in fuehreAus, das beide Saetze am
+    // Aufrufbeginn raeumt.
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByText('Die E-Mail-Adresse ist nicht gültig.')).toBeDefined()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
 })
 
 
