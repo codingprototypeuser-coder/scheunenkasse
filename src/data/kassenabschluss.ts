@@ -34,16 +34,18 @@ import type {
  */
 
 /**
- * Der erzeugte Args-Typ von kassenabschluss_buchen kennt p_gegenzeichner_id nur
- * als `string`, obwohl die Gegenzeichnung optional ist und NULL fachlich
- * ausgewertet wird (F-52). Derselbe Mangel wie bei artikel_speichern — der
- * Typgenerator leitet Nullbarkeit aus SQL-Parameterdeklarationen nicht ab.
+ * Der erzeugte Args-Typ von kassenabschluss_buchen kennt p_gegenzeichner_id und
+ * p_anlass_notiz nur als `string`, obwohl die Gegenzeichnung optional ist und
+ * NULL fachlich ausgewertet wird (F-52) und eine fehlende Anlassnotiz ebenso
+ * NULL ist. Derselbe Mangel wie bei artikel_speichern — der Typgenerator
+ * leitet Nullbarkeit aus SQL-Parameterdeklarationen nicht ab.
  *
  * Zwei getrennte Pruefungen, wie in src/data/artikel.ts begruendet:
  * `satisfies Record<keyof …, unknown>` haelt die Schluesselmenge fest, der
- * Cast ueberbrueckt danach nur noch die Nullbarkeit. Ein `?? undefined` schiede
- * aus: PostgREST sucht die Funktion ueber die Namen der uebergebenen Argumente,
- * ein weggelassenes p_gegenzeichner_id traefe gar keine Funktion (42883).
+ * Cast ueberbrueckt danach nur noch die Nullbarkeit dieser beiden Argumente.
+ * Ein `?? undefined` schiede aus: PostgREST sucht die Funktion ueber die
+ * Namen der uebergebenen Argumente, ein weggelassenes p_gegenzeichner_id oder
+ * p_anlass_notiz traefe gar keine Funktion (42883).
  */
 type AbschlussBuchenArgsGeneriert = Database['public']['Functions']['kassenabschluss_buchen']['Args']
 
@@ -195,7 +197,8 @@ export async function bucheAbschluss(
 
   const { data, error, status } = await client.rpc(
     'kassenabschluss_buchen',
-    // Nur noch die Nullbarkeit von p_gegenzeichner_id ueberbrueckt.
+    // Nur noch die Nullbarkeit von p_gegenzeichner_id und p_anlass_notiz
+    // ueberbrueckt.
     argumente as unknown as AbschlussBuchenArgsGeneriert,
   )
 

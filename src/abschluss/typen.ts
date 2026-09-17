@@ -60,6 +60,12 @@ export interface Abschlussergebnis {
 }
 
 /**
+ * Wozu ein Abschluss gehoert. `unbekannt` traegt nur der Altbestand — die RPC
+ * weist ihn fuer neue Buchungen mit SK056 ab.
+ */
+export type Anlassart = 'betrieb' | 'probelauf' | 'schulung' | 'unbekannt'
+
+/**
  * Eine Zeile des Verlaufs (F-54) — gelesen aus public.v_kassenabschluss_stand.
  *
  * `differenzCent` KOMMT AUS DER DATENBANK und wird hier nicht mehr gebildet.
@@ -72,13 +78,6 @@ export interface Abschlussergebnis {
  * Die Felder mit `korrigiert` im Namen tragen OHNE Korrektur den
  * Ursprungswert. `korrigiert` sagt, ob ueberhaupt eine vorliegt.
  */
-
-/**
- * Wozu ein Abschluss gehoert. `unbekannt` traegt nur der Altbestand — die RPC
- * weist ihn fuer neue Buchungen mit SK056 ab.
- */
-export type Anlassart = 'betrieb' | 'probelauf' | 'schulung' | 'unbekannt'
-
 export interface Abschlusszeile {
   id: string
   nutzerId: string
