@@ -470,4 +470,29 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     expect(screen.getByText('Konto angelegt, Startcode fehlt noch')).toBeTruthy()
     expect(screen.queryByText('Die Änderung wurde nicht gespeichert')).toBeNull()
   })
+
+  it('nimmt den Startcode-Hinweis zurueck, sobald eine andere Zeile eine neue Handlung beginnt', async () => {
+    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
+
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+
+    await waitFor(() =>
+      expect(screen.getByText('Konto angelegt, Startcode fehlt noch')).toBeTruthy(),
+    )
+
+    // Eine voellig unbeteiligte Handlung an einer ANDEREN Zeile: ein
+    // Rollenwechsel bei Bernd hat mit dem neuen Konto nichts zu tun. Der
+    // Hinweis oben beschreibt trotzdem etwas, das nicht mehr aktuell ist,
+    // sobald diese Handlung beginnt — er muss verschwinden.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rolle von Bernd' }), { target: { value: 'verwalter' } })
+
+    await waitFor(() => expect(setzeRolle).toHaveBeenCalledWith(CLIENT, 'p-bernd', 'verwalter'))
+    expect(screen.queryByText('Konto angelegt, Startcode fehlt noch')).toBeNull()
+  })
 })

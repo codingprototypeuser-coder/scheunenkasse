@@ -88,10 +88,22 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     }))
   }
 
-  /** Ein Aufruf je Zeile; Erfolg ersetzt die Zeile und setzt den Satz, Fehler zeigt den Satz und laedt neu. */
+  /**
+   * Ein Aufruf je Zeile; Erfolg ersetzt die Zeile und setzt den Satz, Fehler
+   * zeigt den Satz und laedt neu.
+   *
+   * `setAnlegenTeilerfolg(null)` gehoert HIER dazu (Nachpruefung 17.09.2026,
+   * Fund von Fix-Runde 2): Der Startcode-Hinweis aus `anlegenSpeichern`
+   * beschreibt ein bestimmtes, gerade angelegtes Konto. Rollenwechsel,
+   * Aktivieren und Deaktivieren einer BELIEBIGEN Zeile laufen alle ueber
+   * `fuehreAus` und haben mit diesem Konto nichts zu tun — ohne diese Zeile
+   * bliebe der Hinweis stehen, waehrend er von einer laengst ueberholten
+   * Handlung spricht.
+   */
   async function fuehreAus(id: string, aufruf: () => Promise<Zeile>, satz: (z: Zeile) => string): Promise<boolean> {
     setFehler(null)
     setStatus(null)
+    setAnlegenTeilerfolg(null)
     setArbeitetId(id)
     try {
       const zeile = await aufruf()
