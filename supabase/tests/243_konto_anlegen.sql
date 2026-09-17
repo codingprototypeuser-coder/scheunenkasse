@@ -261,6 +261,10 @@ begin
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'a@b@c', 'Zwei At', 'benutzer'));
   perform pg_temp.rufe('anmeldeadresse_ohne_punkt',
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test@ungueltig', 'Ohne Punkt', 'benutzer'));
+  perform pg_temp.rufe('kunstdomain_kurz',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'ab@konto.scheunenkasse.invalid', 'Sackgasse', 'benutzer'));
+  perform pg_temp.rufe('kunstdomain_erfolg',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'ZZZ-Test-Kunst@konto.scheunenkasse.invalid', 'Kunstadresse getippt', 'benutzer'));
   perform pg_temp.rufe('dublette',
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'ANNA.TRESEN@EXAMPLE.ORG', 'Zwilling', 'benutzer'));
   perform pg_temp.rufe('erfolg',
@@ -283,6 +287,21 @@ insert into tap (zeile) select is((select wert from befund where schluessel = 'a
   'SK116', 'zwei @ in der Anmeldeadresse → SK116 (Finding 4: laenge allein haette das durchgelassen)');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'anmeldeadresse_ohne_punkt'),
   'SK116', 'eine Anmeldeadresse ohne Punkt im Domainteil → SK116');
+-- Die Kunstdomain ist kein Schlupfloch um die Namensform (Nachlese Etappe 15).
+-- Eine Adresse besteht die Adresspruefung, ihr Lokalteil aber nicht die
+-- 3-32-Regel: Das entstehende Konto stuende als 'ab' in der Liste, und genau
+-- 'ab' weisen die Anmeldeseite UND der Startcode-Weg ab (pruefeAnmeldename in
+-- Login.tsx und PasswortNeu.tsx). Ein Konto ohne Passwort, ohne Anmeldung und
+-- ohne Loeschweg.
+insert into tap (zeile) select is((select wert from befund where schluessel = 'kunstdomain_kurz'),
+  'SK116', 'Kunstadresse mit zu kurzem Lokalteil → SK116, kein Sackgassenkonto');
+-- Die Gegenrichtung: Zurueckgefuehrt wird, nicht abgewiesen. Ohne diese beiden
+-- Zusicherungen waere auch ein pauschales "jede Kunstadresse → SK116" gruen.
+insert into tap (zeile) select is((select wert from befund where schluessel = 'kunstdomain_erfolg'),
+  'kein Fehler', 'eine getippte Kunstadresse mit gueltigem Lokalteil legt an');
+insert into tap (zeile) select is(
+  (select wert ->> 'anmeldename' from ergebnis where schluessel = 'kunstdomain_erfolg'),
+  'zzz-test-kunst', 'und die Zeile traegt den zurueckgerechneten Namen, nicht die Adresse');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'dublette'),
   'SK115', 'Annas Adresse in GROSSBUCHSTABEN → SK115 (R5: der Index faengt das nicht)');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'erfolg'),
