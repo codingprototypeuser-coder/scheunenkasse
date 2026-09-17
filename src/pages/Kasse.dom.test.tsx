@@ -1606,7 +1606,20 @@ describe('Kasse', () => {
     expect(bonbereich().getAllByText(/7,50\s€/)).toHaveLength(2)
   })
 
-  it('haengt ab der zweiten Ablehnung nach angewandter Neubepreisung den Uhrzeit-Satz an (Fall 35)', async () => {
+  // EIGENE FRIST, und zwar gemessen statt geraten (18.09.2026): Diese Probe
+  // faehrt FUENF Buchungsvorgaenge nacheinander durch und ist mit 1898 ms die
+  // langsamste des ganzen Baums — die zweitlangsamste liegt bei 1292 ms. Bei
+  // der Vorgabe von 5000 ms hat sie damit die kleinste Luft ueberhaupt, und
+  // unter Last reisst genau sie: 8 von 12 vollen Laeufen rot, jedes Mal diese
+  // eine, mit 5115 bis 5314 ms. In 100 CI-Laeufen ist sie nie gerissen — der
+  // Schaden liegt beim Entwicklungsrechner, nicht in der Pipeline.
+  //
+  // 15 Sekunden statt einer runden Zahl: Faktor 8 auf die gemessene Laufzeit
+  // ohne Last, Faktor 3 auf den Lastfall. Weit genug, um Rechenlast zu
+  // ueberstehen, und eng genug, dass ein echter Haenger weiterhin auffaellt —
+  // das ist der Grund, warum die Frist HIER steht und nicht als testTimeout
+  // fuer alle 1377 Proben.
+  it('haengt ab der zweiten Ablehnung nach angewandter Neubepreisung den Uhrzeit-Satz an (Fall 35)', { timeout: 15_000 }, async () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(SK012)
     baue()
     await fuelleBon()
