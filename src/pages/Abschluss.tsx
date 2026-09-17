@@ -331,6 +331,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setZaehlung({})
     setRest('')
     setGegenzeichnerId('')
+    // Der Anlass gehoert zum Abschluss, nicht zur Sitzung: Ohne dieses
+    // Zuruecksetzen buchte der zweite Abschluss eines Abends den Anlass des
+    // ersten — und er ist danach unveraenderlich.
+    setAnlassArt('betrieb')
+    setAnlassNotiz('')
     // Die Kennung entsteht beim OEFFNEN und bleibt ueber jeden
     // Wiederholungsversuch dieselbe: Genau daran haengt die Idempotenz (N-04).
     setZaehlkennung(neueKennung())

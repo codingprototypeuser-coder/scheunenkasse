@@ -700,6 +700,32 @@ describe('Anlass', () => {
     expect(aufruf[6]).toBe('probelauf')
     expect(aufruf[7]).toBe('Sommerfest 2026')
   })
+
+  it('setzt Anlass und Bezeichnung zurueck, wenn nach einem Abschluss erneut gezaehlt wird', async () => {
+    // Befund der Schlussdurchsicht: oeffneZaehlung setzte zaehlung, rest und
+    // gegenzeichnerId zurueck, aber nicht den Anlass. Der zweite Abschluss
+    // eines Abends stand dadurch weiter auf dem Anlass des ersten — und der
+    // Anlass ist nach dem Buchen unveraenderlich.
+    await bisZumDialog(() => {
+      fireEvent.click(screen.getByRole('radio', { name: 'Schulung' }))
+      fireEvent.change(screen.getByLabelText('Bezeichnung (optional)'), {
+        target: { value: 'Kassenschulung' },
+      })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, abschließen' }))
+    await waitFor(() => expect(vi.mocked(bucheAbschluss)).toHaveBeenCalled())
+    // Der Abschluss stoesst periode.neuLaden() an (R61: die Anzeige bleibt
+    // stehen, waehrend nachgeladen wird) — erst wenn das durch ist, ist
+    // "arbeitet" wieder falsch und oeffneZaehlung tut etwas.
+    await waitFor(() => expect(vi.mocked(ladePeriode)).toHaveBeenCalledTimes(2))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse abschließen' }))
+
+    const betrieb = screen.getByRole('radio', { name: 'Betrieb' }) as HTMLInputElement
+    expect(betrieb.checked).toBe(true)
+    const bezeichnung = screen.getByLabelText('Bezeichnung (optional)') as HTMLInputElement
+    expect(bezeichnung.value).toBe('')
+  })
 })
 
 describe('Gegenzeichnung', () => {
