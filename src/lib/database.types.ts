@@ -1346,6 +1346,15 @@ export type Database = {
         Args: { p_aktiv: boolean; p_profil_id: string }
         Returns: Json
       }
+      nutzer_anlegen: {
+        Args: {
+          p_anmeldename: string
+          p_anzeigename: string
+          p_email: string
+          p_rolle: string
+        }
+        Returns: Json
+      }
       nutzer_kontakt_setzen: {
         Args: { p_anzeigename: string; p_email: string; p_profil_id: string }
         Returns: Json

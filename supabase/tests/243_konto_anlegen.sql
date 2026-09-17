@@ -98,6 +98,227 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select has_trigger('auth', 'users', 'nutzer_profil_anlegen',
   'der F-02-Trigger auf auth.users steht — nutzer_anlegen baut darauf');
 
+-- ---------------------------------------------------------------------------
+-- (2) Der Guard — die erste Reviewfrage, also die erste Probe
+--
+-- DIESE DATEI FASST ECHTE ZEILEN AN, NUR INNERHALB DER TRANSAKTION: Anna wird
+-- fuer Teil 3 admin. Das rollback am Ende ist deshalb nicht Hoeflichkeit —
+-- bliebe Anna admin, faellt 240_rpc_nutzerverwaltung.sql (Memory: "Rolle
+-- anheben macht pgTAP rot").
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select has_function('public', 'nutzer_anlegen',
+  array['text', 'text', 'text', 'text'], 'nutzer_anlegen existiert');
+
+insert into tap (zeile) select ok(
+  not has_function_privilege('anon', 'public.nutzer_anlegen(text,text,text,text)', 'EXECUTE'),
+  'anon darf nutzer_anlegen NICHT aufrufen');
+
+insert into tap (zeile) select ok(
+  has_function_privilege('authenticated', 'public.nutzer_anlegen(text,text,text,text)', 'EXECUTE'),
+  'authenticated darf aufrufen — die Grenze zieht der Guard, nicht das Recht');
+
+insert into tap (zeile) select ok(
+  not has_table_privilege('authenticated', 'auth.users', 'INSERT'),
+  'authenticated hat kein insert auf auth.users');
+
+insert into tap (zeile) select ok(
+  not has_table_privilege('authenticated', 'auth.identities', 'INSERT'),
+  'authenticated hat kein insert auf auth.identities');
+
+-- Die Kennungen wie in 240_rpc_nutzerverwaltung.sql, nicht per join im
+-- do-Block: dieselbe Hilfstabelle, damit beide Dateien gleich zu lesen sind.
+create temporary table profil (name text primary key, id uuid);
+insert into profil
+select 'anna', np.id from public.nutzer_profil np
+  join auth.users u on u.id = np.auth_user_id
+ where u.email = 'anna.tresen@example.org';
+
+create temporary table ergebnis (schluessel text primary key, wert jsonb);
+grant insert, select on ergebnis to authenticated;
+create temporary table befund (schluessel text primary key, wert text);
+grant insert, select on befund to authenticated;
+
+-- Ein Aufruf als der gerade gesetzte Nutzer; Fehlercode oder Antwort landen
+-- in befund/ergebnis. Wortgleich mit 240_rpc_nutzerverwaltung.sql.
+create or replace function pg_temp.rufe(p_schluessel text, p_aufruf text)
+returns void language plpgsql as $f$
+declare code text; antwort jsonb;
+begin
+  begin
+    execute 'select ' || p_aufruf into antwort;
+    insert into ergebnis values (p_schluessel, antwort);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+  end;
+  insert into befund values (p_schluessel, code);
+end
+$f$;
+grant execute on function pg_temp.rufe(text, text) to authenticated;
+
+-- Bernd ist inaktiv → SK001. Anna ist benutzer → SK002. Beides VOR jeder
+-- Anhebung, sonst misst die Probe den angehobenen Zustand.
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'bernd.gesperrt@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $bernd$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('bernd_anlegen',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', 'Neu', 'benutzer'));
+  reset role;
+end
+$bernd$;
+
+insert into tap (zeile) select is((select wert from befund where schluessel = 'bernd_anlegen'),
+  'SK001', 'Bernd (inaktiv): nutzer_anlegen → SK001');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $anna_benutzer$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('benutzer_anlegen',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', 'Neu', 'benutzer'));
+  reset role;
+end
+$anna_benutzer$;
+
+insert into tap (zeile) select is((select wert from befund where schluessel = 'benutzer_anlegen'),
+  'SK002', 'Anna als Benutzerin: nutzer_anlegen → SK002');
+
+-- Verwalter reicht ebenfalls nicht (Abschnitt 3: nur Admin). Das update steht
+-- AUSSERHALB des do-Blocks, wie im Vorbild — innerhalb liefe es zwar auch als
+-- postgres, aber zwei Dateien, die dasselbe verschieden schreiben, laden zum
+-- Fehllesen ein.
+update public.nutzer_profil set rolle = 'verwalter' where id = (select id from profil where name = 'anna');
+
+do $anna_verwalter$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('verwalter_anlegen',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', 'Neu', 'benutzer'));
+  reset role;
+end
+$anna_verwalter$;
+
+insert into tap (zeile) select is((select wert from befund where schluessel = 'verwalter_anlegen'),
+  'SK002', 'Anna als Verwalterin: nutzer_anlegen → SK002 — Verwalter ist nicht Admin');
+
+-- ---------------------------------------------------------------------------
+-- (3) Als Admin: die Pruefungen und der geglueckte Fall
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'admin' where id = (select id from profil where name = 'anna');
+
+do $anna_admin$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('form_kurz',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'ab', 'Zu kurz', 'benutzer'));
+  perform pg_temp.rufe('form_zeichen',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'mit leer', 'Leerzeichen', 'benutzer'));
+  perform pg_temp.rufe('name_leer',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', '   ', 'benutzer'));
+  perform pg_temp.rufe('rolle_falsch',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', 'Neu', 'chef'));
+  perform pg_temp.rufe('email_falsch',
+    format('public.nutzer_anlegen(%L, %L, %L, %L)', 'zzz-test-neu', 'Neu', 'benutzer', 'ohne-at'));
+  perform pg_temp.rufe('dublette',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'ANNA.TRESEN@EXAMPLE.ORG', 'Zwilling', 'benutzer'));
+  perform pg_temp.rufe('erfolg',
+    format('public.nutzer_anlegen(%L, %L, %L, %L)', 'ZZZ-Test-Neu', 'Neu am Tresen', 'verwalter', 'neu@example.org'));
+  reset role;
+end
+$anna_admin$;
+
+insert into tap (zeile) select is((select wert from befund where schluessel = 'form_kurz'),
+  'SK116', 'zwei Zeichen sind kein Anmeldename → SK116');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'form_zeichen'),
+  'SK116', 'ein Leerzeichen im Anmeldenamen → SK116');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'name_leer'),
+  'SK110', 'leerer Anzeigename → SK110');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'rolle_falsch'),
+  'SK111', 'unbekannte Rolle → SK111, kein englisches 22P02 aus dem Cast');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'email_falsch'),
+  'SK112', 'Kontaktadresse ohne @ → SK112');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'dublette'),
+  'SK115', 'Annas Adresse in GROSSBUCHSTABEN → SK115 (R5: der Index faengt das nicht)');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'erfolg'),
+  'kein Fehler', 'der geglueckte Fall wirft nicht');
+
+-- Die Zeilenform der Antwort: dieselben neun Schluessel wie nutzer_liste.
+insert into tap (zeile) select is(
+  (select string_agg(s.k, ',' order by s.k collate "C")
+     from ergebnis e, jsonb_object_keys(e.wert) as s(k)
+    where e.schluessel = 'erfolg'),
+  'aktiv,anmeldename,anzeigename,email,id,ist_ich,konto_vorhanden,letzte_anmeldung,rolle',
+  'die Antwort traegt die neun Schluessel der Nutzerliste');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'anmeldename' from ergebnis where schluessel = 'erfolg'),
+  'zzz-test-neu',
+  'der Anmeldename kommt klein zurueck — die Eingabe war gemischt (R5)');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'rolle' from ergebnis where schluessel = 'erfolg'),
+  'verwalter',
+  'die Rolle setzt die Funktion, nicht der Trigger (R7)');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'anzeigename' from ergebnis where schluessel = 'erfolg'),
+  'Neu am Tresen',
+  'der Anzeigename kommt aus raw_user_meta_data durch den Trigger');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'email' from ergebnis where schluessel = 'erfolg'),
+  'neu@example.org',
+  'die Kontaktadresse steht im Profil (R5 aus Etappe 13)');
+
+insert into tap (zeile) select ok(
+  (select (wert ->> 'konto_vorhanden')::boolean from ergebnis where schluessel = 'erfolg'),
+  'das Konto ist vorhanden');
+
+insert into tap (zeile) select ok(
+  (select wert ->> 'letzte_anmeldung' is null from ergebnis where schluessel = 'erfolg'),
+  'noch nie angemeldet — users.last_sign_in_at bleibt NULL (R4)');
+
+-- Die geschriebene Zeile selbst.
+insert into tap (zeile) select ok(
+  (select encrypted_password is null from auth.users
+    where email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'das Konto hat KEIN Passwort — das ist der Kern von R2');
+
+insert into tap (zeile) select ok(
+  (select email_confirmed_at is not null from auth.users
+    where email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'das Konto ist bestaetigt — das "Auto Confirm User" aus F-02');
+
+-- ALLE ACHT, nicht nur die vier mit Vorgabe.
+insert into tap (zeile) select ok(
+  (select confirmation_token = '' and recovery_token = '' and email_change = ''
+      and email_change_token_new = '' and email_change_token_current = ''
+      and phone_change = '' and phone_change_token = '' and reauthentication_token = ''
+     from auth.users where email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'alle acht Token-Spalten tragen '''' und nicht NULL — sonst 500 beim Anmelden');
+
+insert into tap (zeile) select is(
+  (select i.provider from auth.identities i
+     join auth.users u on u.id = i.user_id
+    where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'email', 'die Identitaet steht und traegt provider = email');
+
+insert into tap (zeile) select is(
+  (select i.identity_data ->> 'sub' from auth.identities i
+     join auth.users u on u.id = i.user_id
+    where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  (select u.id::text from auth.users u where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'identity_data.sub ist die Kennung des Kontos');
+
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 rollback;
