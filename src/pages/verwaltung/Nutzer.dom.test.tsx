@@ -412,6 +412,10 @@ describe('Anlegen (Etappe 15, F-02)', () => {
       anmeldename: 'neu.tresen', anzeigename: 'Neu am Tresen', rolle: 'benutzer', email: null,
     })
     expect(vi.mocked(fordereRuecksetzungAn)).toHaveBeenCalledWith('neu.tresen@konto.scheunenkasse.invalid')
+    // Der Titel unterscheidet den frisch angelegten Fall von einer
+    // gewoehnlichen Ruecksetzung ("Passwort von … zurücksetzen") — bisher nur
+    // benannt, nie geprueft.
+    expect(screen.getByRole('dialog', { name: 'Startcode für Neu am Tresen' })).toBeTruthy()
   })
 
   it('meldet "X ist angelegt.", statt den Satz vor der Anzeige zu loeschen (Fix-Runde 3)', async () => {
@@ -475,7 +479,14 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   })
 
   it('nennt den Rueckweg, wenn das Konto steht, der Code aber nicht kommt (R3)', async () => {
-    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
+    // Zwei UNTERSCHIEDLICHE Ursachen (Ratenlimit vs. Netzfehler): Die
+    // Bildschirm-Ueberschrift ist fuer beide identisch, console.warn
+    // muss die beiden trotzdem auseinanderhalten — sonst waere die Ursache
+    // stillschweigend verloren (CLAUDE.md: kein catch{} ohne Reaktion).
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(ladeRuecksetzcode).mockRejectedValue(
+      new AppError('Zu viele Anfragen. Bitte kurz warten.', { klasse: 'dauerhaft', code: 'over_email_send_rate_limit' }),
+    )
 
     render(<Nutzer client={CLIENT} />)
     await screen.findByText('Bernd')
@@ -493,6 +504,14 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     // gewesen — die Zusicherung oben prueft nur den Satz, nicht den Rahmen.
     expect(screen.getByText('Konto angelegt, Startcode fehlt noch')).toBeTruthy()
     expect(screen.queryByText('Die Änderung wurde nicht gespeichert')).toBeNull()
+    // Die Ursache MUSS irgendwo ankommen, sonst sind ein Ratenlimit, eine
+    // ungueltige Adresse und ein totes Netz vom Bildschirm aus nicht mehr zu
+    // unterscheiden. Ohne diese Zusicherung waere ein catch{}, das die
+    // Ursache stillschweigend wegwirft, ebenso gruen gewesen.
+    expect(warnung).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ code: 'over_email_send_rate_limit' }),
+    )
   })
 
   it('nimmt den Startcode-Hinweis zurueck, sobald eine andere Zeile eine neue Handlung beginnt', async () => {
@@ -517,6 +536,30 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Rolle von Bernd' }), { target: { value: 'verwalter' } })
 
     await waitFor(() => expect(setzeRolle).toHaveBeenCalledWith(CLIENT, 'p-bernd', 'verwalter'))
+    expect(screen.queryByText('Konto angelegt, Startcode fehlt noch')).toBeNull()
+  })
+
+  it('nimmt den Startcode-Hinweis zurueck, wenn eine Kontaktbearbeitung beginnt (Fix-Runde 4)', async () => {
+    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
+
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+
+    await waitFor(() =>
+      expect(screen.getByText('Konto angelegt, Startcode fehlt noch')).toBeTruthy(),
+    )
+
+    // Eine voellig unbeteiligte Handlung: Kontaktdaten einer ANDEREN Zeile zu
+    // bearbeiten hat mit dem neuen Konto nichts zu tun. Der Hinweis oben
+    // beschreibt trotzdem etwas, das nicht mehr aktuell ist, sobald diese
+    // Handlung beginnt — er muss verschwinden (oeffneBearbeiten).
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+
     expect(screen.queryByText('Konto angelegt, Startcode fehlt noch')).toBeNull()
   })
 })

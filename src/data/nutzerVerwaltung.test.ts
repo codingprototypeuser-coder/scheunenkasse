@@ -190,4 +190,19 @@ describe('legeNutzerAn', () => {
       legeNutzerAn(client, { anmeldename: 'bernd123', anzeigename: 'Bernd', rolle: 'benutzer', email: null }),
     ).rejects.toThrow('Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.')
   })
+
+  it('reicht SK002 durch, wenn der Aufrufer kein Admin ist', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: 'SK002', message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.' },
+      status: 400,
+    })
+
+    await expect(
+      legeNutzerAn(client, { anmeldename: 'bernd123', anzeigename: 'Bernd', rolle: 'benutzer', email: null }),
+    ).rejects.toMatchObject({
+      name: 'AppError', code: 'SK002',
+      message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.',
+    })
+  })
 })

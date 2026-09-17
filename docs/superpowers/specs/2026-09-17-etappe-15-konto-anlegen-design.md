@@ -49,6 +49,22 @@ entfernt wurde (`test:db` anschliessend 1520 grün, dev-Zustand unverändert).
 Damit ist bewiesen, was der Entwurf braucht: **kein Dienstschlüssel, keine Edge
 Function, keine `create extension`, kein `crypt()`.**
 
+**Nachmessung am 17.09.2026, 20:56,** ebenfalls in dev, mit einem echten, über
+`nutzer_anlegen` angelegten Konto — diesmal **nicht** in einer
+zurückgerollten Transaktion. Nötig war das, weil die Probe von 17:45 ein im
+**Dashboard** angelegtes Konto verwendet hatte, dessen `raw_user_meta_data`
+`email_verified: true` trug — eine andere Zeilenform als die, die diese
+Funktion tatsächlich schreibt (sie lässt das Feld bewusst weg, siehe R4/R7
+unten). Ohne die Nachmessung wäre der Beleg für „GoTrue akzeptiert das" ein
+Beleg für die falsche Zeile gewesen.
+
+Ablauf, viermal HTTP 200: `POST /auth/v1/recover` → Code in
+`public.passwort_ruecksetzung` (über den Hook) → `POST /auth/v1/verify`
+(recovery) → `PUT /auth/v1/user` (Passwort) → Anmeldung. Anschliessend
+antwortete `rpc/nutzer_liste`, mit dem Zugriffstoken dieser Sitzung aufgerufen,
+mit SK002. Das Konto wurde danach vollständig entfernt und dev neu ausgezählt:
+3 Konten, 4 Profile, keine Waise.
+
 Drei Nebenbefunde derselben Messung, die in die Umsetzung eingehen:
 
 - `auth.users.confirmed_at` und `auth.identities.email` sind **erzeugte**
@@ -202,10 +218,18 @@ Danach, in dieser Reihenfolge:
 1. **Anmeldename prüfen.** Ohne `@`: Form `^[a-z0-9.-]{3,32}$`, ohne Rücksicht
    auf Gross-/Kleinschreibung — dieselbe Form wie `NAMENSFORM` in
    `src/auth/anmeldename.ts`, mit gegenseitigem Verweis im Kommentar, wie ihn
-   `KONTO_DOMAIN` schon trägt. Verstoss → **SK116**. Mit `@`: die Adresse geht
-   durch, geprüft wird nur die Form aus dem Check-Constraint.
-   Die Adresse entsteht als `lower(name) || '@' || 'konto.scheunenkasse.invalid'`
-   bzw. `lower(eingabe)` (R5).
+   `KONTO_DOMAIN` schon trägt. Verstoss → **SK116**. Mit `@`: geprüft werden
+   die Länge (höchstens 254 Zeichen) und eine grobe Form,
+   `^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$` — kein RFC-Prüfer, nur
+   genug, um „a@b@c" abzuweisen, das GoTrue zwar anlegt, für das es aber jede
+   Rücksetzung verweigert. **Es gibt keinen Check-Constraint auf
+   `auth.users.email`, der das täte** — die frühere Fassung dieses Satzes
+   behauptete das fälschlich; geprüft wird ausschliesslich in dieser Funktion.
+   Beide Verstösse → **SK116**, derselbe Code wie bei der Namensform: derselbe
+   Sachverhalt („die Anmeldeadresse hat keine zulässige Form") bekommt keinen
+   zweiten Code. Die Adresse entsteht als
+   `lower(name) || '@' || 'konto.scheunenkasse.invalid'` bzw. `lower(eingabe)`
+   (R5).
 2. **Anzeigename und Kontaktadresse** wie `nutzer_kontakt_setzen` (Zeile 312 der
    Etappe-13-Migration, sie trägt beide Prüfungen) → SK110 und SK112.
    **Rolle** einer der drei Werte → SK111. Die Kontaktadresse ist optional.
@@ -234,7 +258,10 @@ Danach, in dieser Reihenfolge:
    Vorlage NULL), `phone*`, `banned_until`, `deleted_at`, die `*_sent_at`.
    Die Vorlage trug in `raw_user_meta_data` zusätzlich `email_verified: true`;
    das lässt diese Etappe weg, weil an eine Kunstadresse nie Post geht und die
-   Behauptung damit unwahr wäre. Der Spike ist ohne sie durchgelaufen.
+   Behauptung damit unwahr wäre. **Der Spike von 17:45 ist damit KEIN Beleg
+   dafür** — er lief mit der Dashboard-Zeile, die das Feld trug; erst die
+   Nachmessung von 20:56 (oben, „Die Messung") ist ohne das Feld
+   durchgelaufen.
 5. `insert into auth.identities` — `provider = 'email'`,
    `provider_id = <id>`, `identity_data` mit `sub`, `email`, `email_verified`,
    `phone_verified`; ohne die erzeugte Spalte `email`.
@@ -261,6 +288,7 @@ Neu:
 | SK115 | „Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen." |
 | SK116 | „Der Anmeldename besteht aus 3 bis 32 Buchstaben, Ziffern, Punkten oder Bindestrichen." |
 | SK116 | „Die Anmeldeadresse ist länger als 254 Zeichen." |
+| SK116 | „Die Anmeldeadresse hat nicht die Form einer E-Mail-Adresse." |
 | SK117 | „Das Konto wurde angelegt, aber es entstand kein Profil dazu. Bitte die Kassenleitung informieren." |
 
 Nächster freier Code nach dieser Etappe: **SK118**.

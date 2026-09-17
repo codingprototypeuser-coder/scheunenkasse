@@ -102,6 +102,16 @@ begin
       raise exception 'Die Anmeldeadresse ist länger als 254 Zeichen.'
         using errcode = 'SK116';
     end if;
+    -- Kein RFC-Pruefer, nur eine grobe Form (SK116, derselbe Code wie oben —
+    -- derselbe Sachverhalt "Namensform unzulaessig" bekommt keinen zweiten
+    -- Code). Ohne diese Zeile kam 'a@b@c' durch: genau ein '@', ein Punkt im
+    -- Teil danach, sonst kein Leerzeichen und kein zweites '@'. GoTrue nimmt
+    -- eine solche Adresse zwar an, weist aber jede Ruecksetzung dafuer ab —
+    -- ein Konto, das am Tresen weder benutzt noch geloescht werden kann.
+    if v_adresse !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+      raise exception 'Die Anmeldeadresse hat nicht die Form einer E-Mail-Adresse.'
+        using errcode = 'SK116';
+    end if;
   else
     if v_eingabe !~* '^[a-z0-9.-]{3,32}$' then
       raise exception 'Der Anmeldename besteht aus 3 bis 32 Buchstaben, Ziffern, Punkten oder Bindestrichen.'

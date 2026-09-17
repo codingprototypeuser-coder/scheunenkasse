@@ -136,6 +136,25 @@ insert into tap (zeile) select ok(
   not has_table_privilege('authenticated', 'auth.identities', 'INSERT'),
   'authenticated hat kein insert auf auth.identities');
 
+-- Die tragende Zeile, bisher nirgends zugesichert: DIESE Funktion schreibt
+-- nur, weil ihr EIGENTUEMER (nicht authenticated) insert auf beide Tabellen
+-- hat — security definer laeuft mit den Rechten des Eigentuemers. Ohne diese
+-- Probe bliebe die Datei gruen, waehrend die Funktion mit 42501 stuerbe, wenn
+-- Supabase die Rechte am Eigentuemer eines Tages verschaerft. pg_proc.proowner
+-- statt eines hartcodierten 'postgres': die Aussage bleibt wahr, auch wenn der
+-- Eigentuemer sich einmal aendert.
+insert into tap (zeile) select ok(
+  (select has_table_privilege(p.proowner, 'auth.users', 'INSERT')
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'nutzer_anlegen'),
+  'der Eigentuemer von nutzer_anlegen darf in auth.users schreiben — die tragende Zeile des Entwurfs');
+
+insert into tap (zeile) select ok(
+  (select has_table_privilege(p.proowner, 'auth.identities', 'INSERT')
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'nutzer_anlegen'),
+  'der Eigentuemer von nutzer_anlegen darf in auth.identities schreiben');
+
 -- Die Kennungen wie in 240_rpc_nutzerverwaltung.sql, nicht per join im
 -- do-Block: dieselbe Hilfstabelle, damit beide Dateien gleich zu lesen sind.
 create temporary table profil (name text primary key, id uuid);
@@ -238,6 +257,10 @@ begin
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', 'Neu', 'chef'));
   perform pg_temp.rufe('email_falsch',
     format('public.nutzer_anlegen(%L, %L, %L, %L)', 'zzz-test-neu', 'Neu', 'benutzer', 'ohne-at'));
+  perform pg_temp.rufe('anmeldeadresse_zwei_at',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'a@b@c', 'Zwei At', 'benutzer'));
+  perform pg_temp.rufe('anmeldeadresse_ohne_punkt',
+    format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test@ungueltig', 'Ohne Punkt', 'benutzer'));
   perform pg_temp.rufe('dublette',
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'ANNA.TRESEN@EXAMPLE.ORG', 'Zwilling', 'benutzer'));
   perform pg_temp.rufe('erfolg',
@@ -256,6 +279,10 @@ insert into tap (zeile) select is((select wert from befund where schluessel = 'r
   'SK111', 'unbekannte Rolle → SK111, kein englisches 22P02 aus dem Cast');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'email_falsch'),
   'SK112', 'Kontaktadresse ohne @ → SK112');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'anmeldeadresse_zwei_at'),
+  'SK116', 'zwei @ in der Anmeldeadresse → SK116 (Finding 4: laenge allein haette das durchgelassen)');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'anmeldeadresse_ohne_punkt'),
+  'SK116', 'eine Anmeldeadresse ohne Punkt im Domainteil → SK116');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'dublette'),
   'SK115', 'Annas Adresse in GROSSBUCHSTABEN → SK115 (R5: der Index faengt das nicht)');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'erfolg'),
@@ -289,9 +316,25 @@ insert into tap (zeile) select is(
   'neu@example.org',
   'die Kontaktadresse steht im Profil (R5 aus Etappe 13)');
 
-insert into tap (zeile) select ok(
-  (select (wert ->> 'konto_vorhanden')::boolean from ergebnis where schluessel = 'erfolg'),
-  'das Konto ist vorhanden');
+-- `konto_vorhanden` LAESST SICH HIER NICHT SINNVOLL PRUEFEN (Nachpruefung
+-- 17.09.2026): private.nutzer_zeile berechnet ihn als
+-- "p.auth_user_id is not null", aber v_profil wird in nutzer_anlegen ueber
+-- "select * into v_profil ... where auth_user_id = v_id" geholt — die Zeile
+-- kann ueberhaupt nur gefunden werden, wenn dieses Feld gesetzt ist. Eine
+-- Zusicherung auf den Wert waere nie rot geworden ("ok(true, …)" mit Umweg).
+-- Stattdessen wird hier geprueft, was tatsaechlich scheitern kann: genau EIN
+-- Profil haengt am neuen Konto (kein doppeltes Anlegen durch den Trigger,
+-- keine zweite verwaiste Zeile).
+insert into tap (zeile) select is(
+  (select count(*) from public.nutzer_profil np
+    where np.auth_user_id = (select id from auth.users where email = 'zzz-test-neu@konto.scheunenkasse.invalid'))::int,
+  1,
+  'genau ein Profil haengt am neuen Konto');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'aktiv')::boolean from ergebnis where schluessel = 'erfolg'),
+  true,
+  'das neue Konto ist aktiv');
 
 insert into tap (zeile) select ok(
   (select wert ->> 'letzte_anmeldung' is null from ergebnis where schluessel = 'erfolg'),
@@ -328,6 +371,43 @@ insert into tap (zeile) select is(
     where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
   (select u.id::text from auth.users u where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
   'identity_data.sub ist die Kennung des Kontos');
+
+-- Die drei Felder, in denen sich identity_data von der Dashboard-Vorlage
+-- unterscheidet — genau deshalb sind sie es wert, gepinnt zu werden.
+insert into tap (zeile) select is(
+  (select i.identity_data ->> 'email' from auth.identities i
+     join auth.users u on u.id = i.user_id
+    where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'zzz-test-neu@konto.scheunenkasse.invalid',
+  'identity_data.email steht auf derselben Adresse wie auth.users.email');
+
+insert into tap (zeile) select is(
+  (select i.identity_data ->> 'email_verified' from auth.identities i
+     join auth.users u on u.id = i.user_id
+    where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'false',
+  'identity_data.email_verified steht auf false — die Kunstadresse bekommt nie Post');
+
+insert into tap (zeile) select is(
+  (select i.identity_data ->> 'phone_verified' from auth.identities i
+     join auth.users u on u.id = i.user_id
+    where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'false',
+  'identity_data.phone_verified steht auf false');
+
+-- DIE ABSICHTLICHE LUECKE (Nachpruefung 17.09.2026): Die Dashboard-Vorlage
+-- traegt in raw_user_meta_data zusaetzlich "email_verified": true. Diese
+-- Funktion laesst das Feld WEG, weil an eine Kunstadresse nie Post geht und
+-- die Behauptung damit unwahr waere. Am 17.09.2026, 20:56, ist genau diese
+-- Zeilenform Ende-zu-Ende gemessen worden (/auth/v1/recover -> Code aus dem
+-- Hook -> /auth/v1/verify -> PUT /auth/v1/user -> Anmeldung, viermal HTTP
+-- 200) — die Luecke ist also keine Unvollstaendigkeit, sondern eine gemessene
+-- Entscheidung. Diese Zusicherung haelt sie fest, damit niemand das Feld
+-- spaeter unbesehen "wiederherstellt".
+insert into tap (zeile) select ok(
+  (select not (u.raw_user_meta_data ? 'email_verified') from auth.users u
+    where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
+  'raw_user_meta_data traegt KEIN email_verified — absichtlich, siehe Kommentar');
 
 -- SK117 (fehlendes Profil nach dem Trigger) laesst sich ohne Abschalten des
 -- F-02-Triggers nicht provozieren — dieselbe Grenze wie beim SK108-Wettlauf in

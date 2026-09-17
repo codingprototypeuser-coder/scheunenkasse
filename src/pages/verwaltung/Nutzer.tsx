@@ -171,6 +171,14 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       // Ueberschrift. Der gewoehnliche Ruecksetzungsaufruf aus der Zeile
       // kennt keinen Teilerfolg — dort bleibt es beim `fehler`-Kasten.
       if (zusatz.teilerfolgSatz !== undefined) {
+        // Die Ursache geht hier NICHT verloren (CLAUDE.md: kein catch{} ohne
+        // Reaktion) — sie geht nur nicht an den Bildschirm: Ein Ratenlimit
+        // (over_email_send_rate_limit), eine ungueltige Adresse und ein totes
+        // Netz sollen am Tresen alle denselben Rueckweg-Satz zeigen, weil das
+        // Konto in jedem Fall schon steht. console.warn haelt die wirkliche
+        // Ursache trotzdem fest, statt sie im festen Satz verschwinden zu
+        // lassen.
+        console.warn('Ruecksetzung nach dem Anlegen fehlgeschlagen:', zuAppError(unbekannt))
         setAnlegenTeilerfolg(zusatz.teilerfolgSatz)
       } else {
         setFehler(zuAppError(unbekannt).message)
@@ -183,6 +191,13 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   function oeffneBearbeiten(zeile: Zeile) {
     if (arbeitetId !== null) return
     setEntwurfFehler(null)
+    // Wie in oeffneAnlegen (Nachpruefung 17.09.2026, Fix-Runde 4): Der
+    // Startcode-Hinweis beschreibt ein bestimmtes, gerade angelegtes Konto.
+    // Kontaktdaten EINER BELIEBIGEN Zeile zu bearbeiten hat damit nichts zu
+    // tun — `fehler` bleibt hier bewusst unberuehrt (fruehere Ruling), aber
+    // dieser Zustand ist neu in dieser Etappe entstanden und wird hier mit
+    // aufgeraeumt.
+    setAnlegenTeilerfolg(null)
     setEntwurf({ id: zeile.id, name: zeile.anzeigename, anzeigename: zeile.anzeigename, email: zeile.email ?? '' })
   }
 
@@ -263,6 +278,12 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     const anzeigename = entwurf.anzeigename.trim()
     const email = entwurf.email.trim()
     setEntwurfFehler(null)
+    // Derselbe Grund wie in oeffneBearbeiten: Dieser Aufruf laesst sich nur
+    // erreichen, nachdem der Dialog geoeffnet wurde — dort ist der Hinweis
+    // schon geloescht. Diese Zeile ist trotzdem keine leere Vorsicht: Sie
+    // haelt die Regel an derselben Stelle wie fuehreAus (Aufrufbeginn statt
+    // Erfolgsfall), damit ein spaeterer Umbau des Dialogs sie nicht verliert.
+    setAnlegenTeilerfolg(null)
     setArbeitetId(entwurf.id)
     try {
       const zeile = await setzeKontakt(client, entwurf.id, anzeigename, email === '' ? null : email)
