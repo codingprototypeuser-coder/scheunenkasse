@@ -39,6 +39,10 @@
 //       dazwischen nicht (R112, Nachweis per Mutation)
 //   (u) eine Entfernung in einem GROSS geschriebenen String-Literal wird
 //       gesehen (Nachlese 2, R124, Nachweis per Mutation)
+//   (v) eine Bedingung, die mit ihrer Spalte entsteht, gilt als angelegt
+//       (Befund T1-R1, Aufgabe 7)
+//   (w) ein `drop constraint` in derselben Anweisung gilt NICHT als Anlage
+//       (die Wache gegen ein zu weites Muster fuer Probe (v), Aufgabe 7)
 //   (c) Kontrolle: das aktuelle dev-Abbild bleibt "keine Abweichung"
 //
 // Der `import` dieser Datei fuehrt den Kommandozeilenteil von db-abgleich.mjs
@@ -583,4 +587,36 @@ test('Probe (c): Kontrolle — das aktuelle dev-Abbild bleibt "keine Abweichung"
     0,
     `unerwartete Abweichung(en): ${ergebnis.offen?.map((o) => `${o.art} ${o.schema}.${o.name}`).join(', ')}`,
   )
+})
+
+test('Probe (v): eine Bedingung, die mit ihrer Spalte entsteht, gilt als angelegt', () => {
+  // Die dritte gueltige Anlageform, die bedingungErzeugtIn bis zum 17.09.2026
+  // nicht kannte: `add column ... constraint NAME check (...)`. Gemessen an
+  // 20260917120000_kassenabschluss_anlass.sql, wo beide Bedingungen so
+  // entstehen — db:abgleich meldete sie als "keine Migration nennt".
+  const anlage =
+    'alter table public.artikel\n'
+    + "  add column zzz_art text not null default 'x'\n"
+    + '    constraint zzz_art_bekannt check (zzz_art in (\'x\', \'y\'));\n'
+  const abbildzeile =
+    "bedingung public.artikel.zzz_art_bekannt CHECK ((zzz_art = ANY (ARRAY['x'::text, 'y'::text]))) deferrable=false deferred=false"
+
+  const { offen } = pruefeAbbild(abbildzeile, `${quelle}\n${anlage}`)
+
+  assert.equal(offen.length, 0, 'die Migration nennt die Bedingung — sie ist keine Abweichung')
+})
+
+test('Probe (w): ein `drop constraint` in derselben Anweisung gilt NICHT als Anlage', () => {
+  // Die Falle des neuen Musters. `alter table t add column x int, drop
+  // constraint NAME;` enthaelt `add column` UND den Namen — ein Muster mit
+  // einer Bruecke, die das `drop constraint` ueberspringt, hielte die
+  // ENTFERNUNG fuer eine ANLAGE. Das waere falsches Gruen: eine von Hand
+  // wiederhergestellte Bedingung ginge als erklaert durch.
+  const anlage = 'alter table public.artikel add constraint zzz_bed check (true);\n'
+  const entfernung = 'alter table public.artikel add column zzz_y integer, drop constraint zzz_bed;\n'
+  const abbildzeile = 'bedingung public.artikel.zzz_bed CHECK (true) deferrable=false deferred=false'
+
+  const { offen } = pruefeAbbild(abbildzeile, `${quelle}\n${anlage}${entfernung}`)
+
+  assert.equal(offen.length, 1, 'die Bedingung ist entfernt — ein Fund gilt als Abweichung')
 })

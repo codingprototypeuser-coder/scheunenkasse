@@ -229,6 +229,19 @@ function bedingungErzeugtIn(schema, tabelle, name) {
     `create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${tabelle}\\s*\\(` +
       `${BLOCK_ZEICHEN}*?constraint\\s+${name}${NACH}${BLOCK_ZEICHEN}*?\\n\\);`,
     `alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?${schema}\\.${tabelle}\\s+add\\s+constraint\\s+${name}${NACH}`,
+    // Die dritte Form: die Bedingung entsteht MIT ihrer Spalte,
+    // `add column ... constraint NAME check (...)`. Ohne sie meldete der
+    // Abgleich am 17.09.2026 zwei Bedingungen als unbelegt, die woertlich in
+    // einer Migration stehen — falsches Rot, und ein Waechter, der ohne
+    // Anlass anschlaegt, wird weggeklickt.
+    //
+    // Die Bruecke ueberspringt KEIN `drop constraint`: In
+    // `add column x int, drop constraint NAME;` steht der Name zwar hinter
+    // einem `add column`, aber die Anweisung ENTFERNT ihn. Eine weite
+    // Bruecke machte daraus falsches Gruen. Probe (w) haelt das fest.
+    `alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?${schema}\\.${tabelle}${NACH}` +
+      `(?:(?!;|drop\\s+constraint)[\\s\\S])*?add\\s+column` +
+      `(?:(?!;|drop\\s+constraint)[\\s\\S])*?constraint\\s+${name}${NACH}`,
   ]
 }
 
