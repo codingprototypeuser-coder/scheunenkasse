@@ -74,11 +74,11 @@ grant insert, select on meldung to authenticated;
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_function('public', 'kassenabschluss_buchen',
-  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid', 'text', 'text'],
   'public.kassenabschluss_buchen existiert mit der geplanten Signatur');
 
 insert into tap (zeile) select is_definer('public', 'kassenabschluss_buchen',
-  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid', 'text', 'text'],
   'sie laeuft als security definer — kassenabschluss hat fuer authenticated kein insert');
 
 insert into tap (zeile) select ok(
@@ -88,11 +88,11 @@ insert into tap (zeile) select ok(
   'und setzt search_path = '''' — bei security definer ist das nicht optional');
 
 insert into tap (zeile) select function_privs_are('public', 'kassenabschluss_buchen',
-  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'], 'anon', array[]::text[],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid', 'text', 'text'], 'anon', array[]::text[],
   'anon darf sie nicht aufrufen');
 
 insert into tap (zeile) select function_privs_are('public', 'kassenabschluss_buchen',
-  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid'], 'authenticated', array['EXECUTE'],
+  array['uuid', 'timestamp with time zone', 'jsonb', 'integer', 'uuid', 'text', 'text'], 'authenticated', array['EXECUTE'],
   'authenticated darf sie aufrufen — abschliessen duerfen laut Abschnitt 3 auch Benutzer');
 
 -- ---------------------------------------------------------------------------
@@ -122,7 +122,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-00000000019f'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -148,7 +148,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       null::uuid,
-      now() - interval '1 microsecond', '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+      now() - interval '1 microsecond', '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -157,7 +157,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a0'::uuid,
-      now() - interval '1 microsecond', '[]'::jsonb, 0, null);
+      now() - interval '1 microsecond', '[]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -166,7 +166,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a1'::uuid,
-      now() - interval '1 microsecond', '{"a": 1}'::jsonb, 0, null);
+      now() - interval '1 microsecond', '{"a": 1}'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -176,7 +176,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a2'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 250, "anzahl": 1}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 250, "anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -189,7 +189,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a3'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": "abc", "anzahl": 1}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": "abc", "anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -199,7 +199,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a4'::uuid,
       now() - interval '1 microsecond',
-      '[{"anzahl": 1}]'::jsonb, 0, null);
+      '[{"anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -210,7 +210,7 @@ begin
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a5'::uuid,
       now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}, {"stueckelung_cent": 5000, "anzahl": 2}]'::jsonb,
-      0, null);
+      0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -220,7 +220,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a6'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 5000, "anzahl": "zwei"}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 5000, "anzahl": "zwei"}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -230,7 +230,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a7'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, null::integer, null);
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, null::integer, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -240,7 +240,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a8'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, -1, null);
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, -1, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -250,7 +250,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001a9'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 50000, "anzahl": 999999}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 50000, "anzahl": 999999}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -378,7 +378,7 @@ begin
       'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'::uuid,
       now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb,
-      4000, '77777777-7777-4777-8777-000000000192'::uuid);
+      4000, '77777777-7777-4777-8777-000000000192'::uuid, 'betrieb', null);
     insert into ergebnis values ('gegengezeichnet', v_antwort);
   exception when others then
     insert into befund values ('gegengezeichnet', sqlstate || ' ' || sqlerrm);
@@ -423,7 +423,7 @@ begin
       'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'::uuid,
       now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}, {"stueckelung_cent": 2000, "anzahl": 0}]'::jsonb,
-      4000, null);
+      4000, null, 'probelauf', 'Sommerfest 2026');
     insert into ergebnis values ('abschluss', v_antwort);
   exception when others then
     insert into befund values ('abschluss', sqlstate || ' ' || sqlerrm);
@@ -445,7 +445,7 @@ begin
     v_antwort := public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 10000, "anzahl": 7}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 10000, "anzahl": 7}]'::jsonb, 0, null, 'betrieb', null);
     insert into ergebnis values ('wiederholt', v_antwort);
   exception when others then
     insert into befund values ('wiederholt', sqlstate || ' ' || sqlerrm);
@@ -575,7 +575,7 @@ begin
       -- authenticated ist auth.users nicht mehr lesbar (42501). Der Helfer ist
       -- fuer authenticated freigegeben und liefert genau das eigene Profil —
       -- also genau das, was "sich selbst nennen" heisst.
-      private.aktuelles_profil_id());
+      private.aktuelles_profil_id(), 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -586,7 +586,7 @@ begin
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001b1'::uuid,
       now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0,
-      '77777777-7777-4777-8777-000000000192'::uuid);
+      '77777777-7777-4777-8777-000000000192'::uuid, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -597,7 +597,7 @@ begin
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001b2'::uuid,
       now() - interval '1 microsecond',
       '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0,
-      '77777777-7777-4777-8777-0000000000ff'::uuid);
+      '77777777-7777-4777-8777-0000000000ff'::uuid, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -639,7 +639,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c0'::uuid,
       now() - interval '3 hours',
-      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -649,7 +649,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c1'::uuid,
       null::timestamptz,
-      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -686,7 +686,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c2'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 2147483647, null);
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 2147483647, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -699,7 +699,7 @@ begin
   begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001c3'::uuid,
-      now() - interval '1 microsecond', v_lang, 0, null);
+      now() - interval '1 microsecond', v_lang, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -736,7 +736,7 @@ begin
     perform public.kassenabschluss_buchen(
       'bbbbbbbb-bbbb-4bbb-8bbb-0000000001b3'::uuid,
       now() - interval '1 microsecond',
-      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null);
+      '[{"stueckelung_cent": 5000, "anzahl": 1}]'::jsonb, 0, null, 'betrieb', null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -748,6 +748,114 @@ $bernd$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'bernd'), 'SK001',
   'der gesperrte Verwalter bekommt SK001 (F-03)');
+
+-- ---------------------------------------------------------------------------
+-- SK056 — der Anlass
+--
+-- Zurueck auf Anna: der Bernd-Block davor hat die JWT-Claims auf den
+-- gesperrten Verwalter gesetzt und dort belassen (set_config mit is_local).
+-- Ohne diesen Rueckwechsel liefen die folgenden Aufrufe unter Bernd und
+-- scheiterten an SK001, bevor der neue Guard ueberhaupt erreicht wird.
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $anlass$
+declare code text;
+begin
+  set local role authenticated;
+
+  -- 'unbekannt' gehoert dem Altbestand und darf nicht neu vergeben werden.
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000196'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'unbekannt', null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_unbekannt', code);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000197'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'fasching', null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_fremd', code);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000198'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'betrieb', repeat('x', 121));
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_lang', code);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000199'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'betrieb', '   ');
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_leerraum', code);
+
+  reset role;
+end
+$anlass$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_unbekannt'), 'SK056',
+  'unbekannt ist ein Wert fuer die Vergangenheit und keiner fuer eine neue Buchung');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_fremd'), 'SK056',
+  'eine unbekannte Anlassart wird abgewiesen — die Werteliste ist die der Spalte');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_lang'), 'SK056',
+  'eine Bezeichnung ueber 120 Zeichen wird abgewiesen');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_leerraum'), 'SK056',
+  'und eine Bezeichnung aus lauter Leerzeichen ebenso — der Client schickt dafuer null');
+
+-- Die alte Fuenfer-Signatur ist weg. Bliebe sie stehen, riefe ein alter
+-- Client weiter sie und buchte stumm ohne Anlass. db:abgleich saehe das
+-- nicht — er vergleicht ueber Name und Parameterzahl.
+insert into tap (zeile) select is(
+  (select pg_catalog.count(*)::integer
+     from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'kassenabschluss_buchen'),
+  1,
+  'es gibt GENAU EINE kassenabschluss_buchen — keine Ueberladung');
+
+-- Der Anlass des Erfolgsfalls steht wirklich in der Zeile. Der Aufruf in
+-- Step 4 uebergibt dafuer 'probelauf' und 'Sommerfest 2026'.
+insert into tap (zeile) select is(
+  (select anlass_art from public.kassenabschluss
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'),
+  'probelauf',
+  'der gebuchte Anlass steht in der Zeile');
+
+insert into tap (zeile) select is(
+  (select anlass_notiz from public.kassenabschluss
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'),
+  'Sommerfest 2026',
+  'und die Bezeichnung dazu');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
