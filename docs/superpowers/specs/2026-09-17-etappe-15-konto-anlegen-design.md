@@ -298,6 +298,11 @@ wandert per `import type` in die Datenschicht — der seitliche Import, den
   ein Änderungseintrag.
 - **`docs/runbook.md` 1.4:** Der Handgriff „Nutzer im Dashboard anlegen"
   entfällt für alle ausser dem ersten Admin.
+- **Der Absatz auf der Nutzerseite selbst** (`src/pages/verwaltung/Nutzer.tsx:181–187`):
+  „Konten werden im Supabase-Dashboard angelegt (Runbook 1.4); ein
+  Einladungsweg aus der Anwendung bräuchte einen Administratorschlüssel im
+  Browser." Das ist kein Kommentar, sondern ein **Satz am Gerät**, und er wird
+  mit dieser Etappe unwahr. Der zweite Halbsatz über das Nichtlöschen bleibt.
 - **Drei Kommentare, die den alten Grund erklären** und sonst still falsch
   würden: `src/pages/Login.tsx:24–27`, `src/auth/passwort.ts:10–12`, der Satz
   in `src/auth/anmeldeFehler.ts:43` (er bleibt wahr — Selbstregistrierung ist
