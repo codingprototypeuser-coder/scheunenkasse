@@ -57,6 +57,10 @@ Drei Nebenbefunde derselben Messung, die in die Umsetzung eingehen:
   `email_change`, `email_change_token_new`, `email_change_token_current`,
   `phone_change`, `phone_change_token`, `reauthentication_token`. GoTrue liest
   sie in Go als `string`; NULL fällt erst zur Laufzeit auf, beim Anmelden.
+  **Nur vier davon tragen eine Vorgabe** (`phone_change`, `phone_change_token`,
+  `email_change_token_current`, `reauthentication_token`); bei den anderen vier
+  steht `''` nur deshalb, weil das Dashboard es hineinschreibt. Wer sich auf
+  die Vorgabe verlässt, schreibt vier NULL.
 - `users_email_partial_key` ist `unique (email) where is_sso_user = false` —
   **auf `email`, nicht auf `lower(email)`.** Der Index verhindert also keine
   Dublette in anderer Schreibweise.
@@ -221,7 +225,7 @@ Danach, in dieser Reihenfolge:
    | `email_confirmed_at` | `now()` — das „Auto Confirm User" aus F-02 |
    | `raw_app_meta_data` | `'{"provider":"email","providers":["email"]}'` |
    | `raw_user_meta_data` | `jsonb_build_object('anzeigename', …)` |
-   | die acht Token-Spalten | `''` |
+   | die acht Token-Spalten | `''` — **alle acht ausdrücklich**, denn nur vier haben eine Vorgabe |
    | `email_change_confirm_status` | `0` |
    | `is_sso_user`, `is_anonymous` | `false` |
    | `created_at`, `updated_at` | `now()` |
@@ -335,7 +339,8 @@ und Fragenkatalog — keine davon ist betroffen. Das ist wichtig, weil Fassung
 | Aufruf ohne Profil → SK001 | dieselbe Kette wie `nutzer_liste` |
 | Spaltenmenge `auth.users` / `auth.identities` unverändert | GoTrue-Upgrade (R6) |
 | `attgenerated = 's'` bei `users.confirmed_at`, `identities.email` | jemand nimmt erzeugte Spalten ins `insert` auf |
-| `''`-Vorgabe der acht Token-Spalten | die NULL-Falle, die erst beim Anmelden auffällt |
+| Vorgabe `''` bei den **vier** Spalten, die eine haben | dass die Vorgabe sich nicht heimlich ändert |
+| die angelegte Zeile trägt `''` in **allen acht** | die NULL-Falle, die erst beim Anmelden auffällt — die vier ohne Vorgabe fängt nur diese Zusicherung |
 | Dublette in anderer Schreibweise → SK115 | `users_email_partial_key` ist nicht case-insensitiv (R5) |
 | Namensform, Anzeigename, Rolle, Kontaktadresse → SK116/110/111/112 | die vier Prüfungen |
 | nach dem Anlegen: Profil da, Rolle gesetzt, `encrypted_password is null`, Adresse klein, Identität da | dass die Schritte 4–6 zusammen wirken |
