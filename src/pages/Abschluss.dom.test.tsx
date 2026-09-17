@@ -582,6 +582,27 @@ describe('Zählformular', () => {
 })
 
 describe('Ergebnis des Abschlusses', () => {
+  it('der Abschlussknopf zeigt, dass er gerade nicht annimmt', async () => {
+    // Nach dem Buchen laedt die Periode nach, und `oeffneZaehlung` trifft auf
+    // `if (arbeitet) return`. Bis zum 17.09.2026 sah der Knopf dabei voll
+    // bedienbar aus und schluckte den Klick still — derselbe Fall wie Ruling
+    // R87 am Buchen-Knopf, nur eine Maske weiter. Ruling R100 (die stille
+    // Rueckkehr) bleibt; sie stuetzt sich auf die Ansage am Bildschirm, und
+    // DIESE Zeile ist die zweite Haelfte davon: der Knopf selbst.
+    await baueMitPeriode()
+    // Jeder weitere Ladevorgang haengt. Nur so bleibt `laedtNach` stehen und
+    // der Zustand ist ueberhaupt messbar.
+    vi.mocked(ladePeriode).mockReturnValue(new Promise<Periode>(() => {}))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+
+    const knopf = await screen.findByRole('button', { name: 'Kasse abschließen' })
+    expect(knopf.getAttribute('aria-busy')).toBe('true')
+  })
+
   async function schliesseAb() {
     await baueMitPeriode()
     fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))

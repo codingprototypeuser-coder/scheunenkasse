@@ -263,7 +263,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
   function oeffneEroeffnung(erneut: boolean) {
     // Still, weil der Zustand am Bildschirm ueber aria-busy und den
-    // role="status"-Satz bereits angesagt ist (Ruling R100).
+    // role="status"-Satz bereits angesagt ist (Ruling R100). Die zweite
+    // Haelfte davon steht am KNOPF: Er traegt `aria-busy` und dimmt dadurch
+    // (Knopf.tsx, Ruling R87). Ohne das sah er voll bedienbar aus und
+    // schluckte den Klick still — am 17.09.2026 beim Abschlussknopf gefunden.
+    // Ein `disabled` waere falsch: Es naehme dem Knopf den Fokus mitten im
+    // Vorgang (Ruling R84).
     if (arbeitet) return
     setEroeffnungFehler(null)
     setWarnung(null)
@@ -662,7 +667,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             Abschlusses erfunden — es gäbe keinen Anfangsbestand, gegen den gerechnet werden könnte.
           </p>
           <div>
-            <Knopf betonung="haupt" className="min-h-touch-kasse" onClick={() => oeffneEroeffnung(false)}>
+            <Knopf
+              betonung="haupt"
+              className="min-h-touch-kasse"
+              aria-busy={arbeitet || undefined}
+              onClick={() => oeffneEroeffnung(false)}
+            >
               Kasse eröffnen
             </Knopf>
           </div>
@@ -687,7 +697,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             diesem Zeitraum
           </p>
           <div className="pt-2">
-            <Knopf onClick={() => oeffneEroeffnung(true)}>Kasse erneut eröffnen</Knopf>
+            <Knopf aria-busy={arbeitet || undefined} onClick={() => oeffneEroeffnung(true)}>
+              Kasse erneut eröffnen
+            </Knopf>
           </div>
         </section>
       )}
@@ -696,7 +708,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Bargeld in diesem Zeitraum</h2>
-            <Knopf onClick={oeffneBargeld}>Bargeldvorgang buchen</Knopf>
+            <Knopf aria-busy={arbeitet || undefined} onClick={oeffneBargeld}>
+              Bargeldvorgang buchen
+            </Knopf>
           </div>
 
           {bargeld.phase === 'laedt' && <Warten text="Die Bargeldvorgänge werden geladen …" />}
@@ -790,7 +804,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           {/* Zwei bewusste Schritte: erst das Formular oeffnen, dann die
               Rueckfrage bestaetigen. Wer die Seite fuer ein Trinkgeld
               oeffnet, soll den Abend nicht versehentlich beenden. */}
-          <Knopf betonung="haupt" className="min-h-touch-kasse" onClick={oeffneZaehlung}>
+          <Knopf
+            betonung="haupt"
+            className="min-h-touch-kasse"
+            aria-busy={arbeitet || undefined}
+            onClick={oeffneZaehlung}
+          >
             Kasse abschließen
           </Knopf>
         </div>
