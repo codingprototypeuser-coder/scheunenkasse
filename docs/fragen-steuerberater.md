@@ -1,6 +1,6 @@
 # Fragen an die steuerliche Beratung
 
-**Stand 16.09.2026 · Bezug: `verfahrensdokumentation.md`, Fassung 0.1.1**
+**Stand 16.09.2026 · Bezug: `verfahrensdokumentation.md`, Fassung 0.1.2**
 
 Der Verein betreibt für seine Veranstaltungen eine selbst gebaute Kasse. Die
 beiliegende Verfahrensdokumentation beschreibt sie vollständig; was sie **nicht**
