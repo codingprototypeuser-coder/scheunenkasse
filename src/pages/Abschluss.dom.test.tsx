@@ -469,8 +469,9 @@ describe('Zählformular', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
 
     const felder = await screen.findAllByRole('textbox')
-    // Die fuenfzehn Zaehlfelder plus das Feld fuer das Restwechselgeld.
-    expect(felder.length).toBe(16)
+    // Die fuenfzehn Zaehlfelder, das Feld fuer das Restwechselgeld und die
+    // Bezeichnung des Anlasses.
+    expect(felder.length).toBe(17)
     expect(screen.getByLabelText('500,00 €')).toBeDefined()
     expect(screen.getByLabelText('0,01 €')).toBeDefined()
   })
@@ -549,6 +550,8 @@ describe('Zählformular', () => {
         [{ stueckelungCent: 5000, anzahl: 1 }],
         0,
         null,
+        'betrieb',
+        null,
       ),
     )
   })
@@ -570,6 +573,8 @@ describe('Zählformular', () => {
         LAUFENDE_PERIODE.zeitraumVon,
         [{ stueckelungCent: 5000, anzahl: 2 }],
         4000,
+        null,
+        'betrieb',
         null,
       ),
     )
@@ -651,6 +656,52 @@ describe('Ergebnis des Abschlusses', () => {
   })
 })
 
+describe('Anlass', () => {
+  /** Wie schliesseAb(), aber mit Halt vor dem Bestaetigen. */
+  async function bisZumDialog(vorbereiten?: () => void) {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    vorbereiten?.()
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    await screen.findByRole('button', { name: 'Ja, abschließen' })
+  }
+
+  it('bucht ohne Zutun als Betrieb', async () => {
+    await bisZumDialog()
+
+    // Keine jest-dom-Matcher im Haus (siehe Einkauf.dom.test.tsx:6) — geprueft
+    // wird ueber .checked wie in Artikel.dom.test.tsx:1044.
+    const betrieb = screen.getByRole('radio', { name: 'Betrieb' }) as HTMLInputElement
+    expect(betrieb.checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, abschließen' }))
+
+    await waitFor(() => expect(vi.mocked(bucheAbschluss)).toHaveBeenCalled())
+    const aufruf = vi.mocked(bucheAbschluss).mock.calls[0] ?? []
+    expect(aufruf[6]).toBe('betrieb')
+    expect(aufruf[7]).toBeNull()
+  })
+
+  it('bucht einen Probelauf als solchen und nennt ihn im Dialog', async () => {
+    await bisZumDialog(() => {
+      fireEvent.click(screen.getByRole('radio', { name: 'Probelauf' }))
+      fireEvent.change(screen.getByLabelText('Bezeichnung (optional)'),
+        { target: { value: 'Sommerfest 2026' } })
+    })
+
+    // Der Dialog liest den Anlass vor. Das ist der einzige Schutz gegen den
+    // stillen Falscheintrag, denn nach dem Buchen ist er unveraenderlich.
+    expect(screen.getByText('Probelauf — Sommerfest 2026')).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, abschließen' }))
+
+    await waitFor(() => expect(vi.mocked(bucheAbschluss)).toHaveBeenCalled())
+    const aufruf = vi.mocked(bucheAbschluss).mock.calls[0] ?? []
+    expect(aufruf[6]).toBe('probelauf')
+    expect(aufruf[7]).toBe('Sommerfest 2026')
+  })
+})
+
 describe('Gegenzeichnung', () => {
   it('bietet die aktiven Personen ausser einem selbst an', async () => {
     vi.mocked(ladeGegenzeichner).mockResolvedValue([{ id: 'p-bernd', anzeigename: 'Bernd' }])
@@ -682,6 +733,8 @@ describe('Gegenzeichnung', () => {
         [{ stueckelungCent: 5000, anzahl: 1 }],
         0,
         'p-bernd',
+        'betrieb',
+        null,
       ),
     )
   })
@@ -732,6 +785,8 @@ describe('Verlauf (F-54)', () => {
     gegengezeichnet: false,
     gegenzeichnerId: null,
     gegengezeichnetAm: null,
+    anlassArt: 'betrieb',
+    anlassNotiz: null,
   }
 
   const GEGENGEZEICHNET: Abschlusszeile = {
@@ -754,6 +809,8 @@ describe('Verlauf (F-54)', () => {
     gegengezeichnet: true,
     gegenzeichnerId: 'p-anna',
     gegengezeichnetAm: '2026-09-07T21:30:00+00:00',
+    anlassArt: 'betrieb',
+    anlassNotiz: null,
   }
 
   /** Dieselbe Zeile, nachdem jemand sie gegengezeichnet hat. */

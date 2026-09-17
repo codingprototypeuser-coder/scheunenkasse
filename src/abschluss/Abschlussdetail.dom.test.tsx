@@ -64,6 +64,8 @@ const ZEILE: Abschlusszeile = {
   gegengezeichnet: false,
   gegenzeichnerId: null,
   gegengezeichnetAm: null,
+  anlassArt: 'betrieb',
+  anlassNotiz: null,
 }
 
 const LEERES_DETAIL: Detaildaten = { zaehlung: [], korrekturen: [] }

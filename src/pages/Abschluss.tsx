@@ -34,6 +34,7 @@ import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
 import type {
   Abschlussergebnis,
   Abschlusszeile,
+  Anlassart,
   Bargeldtyp,
   Beteiligter,
   Detaildaten,
@@ -89,6 +90,14 @@ const TYPTEXT: Record<Bargeldtyp, string> = {
   einlage: 'Einlage',
   entnahme: 'Entnahme',
   trinkgeld: 'Trinkgeld',
+}
+
+/** Die Anlassarten in der Sprache des Tresens. */
+const ANLASS_NAME: Record<Anlassart, string> = {
+  betrieb: 'Betrieb',
+  probelauf: 'Probelauf',
+  schulung: 'Schulung',
+  unbekannt: 'nicht festgehalten',
 }
 
 const ENTNAHME_OHNE_GRUND =
@@ -184,6 +193,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const [rest, setRest] = useState('')
   const [restFehler, setRestFehler] = useState<string | null>(null)
   const [gegenzeichnerId, setGegenzeichnerId] = useState('')
+  const [anlassArt, setAnlassArt] = useState<Exclude<Anlassart, 'unbekannt'>>('betrieb')
+  const [anlassNotiz, setAnlassNotiz] = useState('')
   const [zaehlFehler, setZaehlFehler] = useState<string | null>(null)
   const [frageAbschluss, setFrageAbschluss] = useState(false)
   const [schliesst, setSchliesst] = useState(false)
@@ -370,6 +381,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         gezaehlte,
         restCent,
         gegenzeichnerId === '' ? null : gegenzeichnerId,
+        anlassArt,
+        anlassNotiz.trim() === '' ? null : anlassNotiz.trim(),
       )
       setErgebnis(antwort)
       setFrageAbschluss(false)
@@ -891,6 +904,32 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             </label>
           )}
 
+          <fieldset className="flex flex-col gap-2">
+            <legend className="font-medium">Anlass</legend>
+            {(['betrieb', 'probelauf', 'schulung'] as const).map((art) => (
+              <label key={art} className="flex min-h-touch items-center gap-2">
+                <input
+                  type="radio"
+                  name="anlass"
+                  value={art}
+                  checked={anlassArt === art}
+                  onChange={() => setAnlassArt(art)}
+                />
+                {ANLASS_NAME[art]}
+              </label>
+            ))}
+            <label className="flex flex-col gap-1">
+              Bezeichnung (optional)
+              <input
+                type="text"
+                maxLength={120}
+                value={anlassNotiz}
+                onChange={(e) => setAnlassNotiz(e.target.value)}
+                className="min-h-touch rounded-kachel border border-rand px-3"
+              />
+            </label>
+          </fieldset>
+
           <div className="flex flex-wrap gap-2">
             <Knopf
               betonung="haupt"
@@ -932,6 +971,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               Sollbestand erst recht nicht — ihn sieht der Zaehlende erst
               danach. */}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+            <dt>Anlass</dt>
+            <dd className="text-right">
+              {anlassNotiz.trim() === ''
+                ? ANLASS_NAME[anlassArt]
+                : `${ANLASS_NAME[anlassArt]} — ${anlassNotiz.trim()}`}
+            </dd>
             <dt>Gezählt</dt>
             <dd className="text-right">
               <Betrag cent={istCent} />
