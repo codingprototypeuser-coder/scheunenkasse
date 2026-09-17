@@ -305,6 +305,14 @@ insert into tap (zeile) select ok(
   not has_table_privilege('authenticated', 'auth.identities', 'INSERT'),
   'authenticated hat kein insert auf auth.identities');
 
+-- Die Kennungen wie in 240_rpc_nutzerverwaltung.sql, nicht per join im
+-- do-Block: dieselbe Hilfstabelle, damit beide Dateien gleich zu lesen sind.
+create temporary table profil (name text primary key, id uuid);
+insert into profil
+select 'anna', np.id from public.nutzer_profil np
+  join auth.users u on u.id = np.auth_user_id
+ where u.email = 'anna.tresen@example.org';
+
 create temporary table ergebnis (schluessel text primary key, wert jsonb);
 grant insert, select on ergebnis to authenticated;
 create temporary table befund (schluessel text primary key, wert text);
@@ -362,10 +370,14 @@ $anna_benutzer$;
 insert into tap (zeile) select is((select wert from befund where schluessel = 'benutzer_anlegen'),
   'SK002', 'Anna als Benutzerin: nutzer_anlegen → SK002');
 
+-- Verwalter reicht ebenfalls nicht (Abschnitt 3: nur Admin). Das update steht
+-- AUSSERHALB des do-Blocks, wie im Vorbild — innerhalb liefe es zwar auch als
+-- postgres, aber zwei Dateien, die dasselbe verschieden schreiben, laden zum
+-- Fehllesen ein.
+update public.nutzer_profil set rolle = 'verwalter' where id = (select id from profil where name = 'anna');
+
 do $anna_verwalter$
 begin
-  update public.nutzer_profil np set rolle = 'verwalter'
-    from auth.users u where u.id = np.auth_user_id and u.email = 'anna.tresen@example.org';
   set local role authenticated;
   perform pg_temp.rufe('verwalter_anlegen',
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', 'Neu', 'benutzer'));
@@ -380,8 +392,7 @@ insert into tap (zeile) select is((select wert from befund where schluessel = 'v
 -- (3) Als Admin: die Pruefungen und der geglueckte Fall
 -- ---------------------------------------------------------------------------
 
-update public.nutzer_profil np set rolle = 'admin'
-  from auth.users u where u.id = np.auth_user_id and u.email = 'anna.tresen@example.org';
+update public.nutzer_profil set rolle = 'admin' where id = (select id from profil where name = 'anna');
 
 do $anna_admin$
 begin
@@ -960,6 +971,9 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     await screen.findByText('Bernd')
 
     expect(screen.queryByText(/Supabase-Dashboard/)).toBeNull()
+    // Die Abwesenheit allein waere auch bei einem LEEREN Absatz gruen. Erst
+    // der zweite Satz macht daraus eine Aussage.
+    expect(screen.getByText(/Startcode zum Vorlesen/)).toBeTruthy()
   })
 
   it('legt an und zeigt danach den Startcode aus demselben Dialog', async () => {
@@ -1398,16 +1412,45 @@ Admin erzeugte.
 
 - [ ] **Step 4: Die zwei Kommentare und die reservierte Codenummer**
 
-- `src/pages/Login.tsx:24–27`: Der Kommentar erklärt den Dashboard-Grund. Neu:
-  Selbstregistrierung gibt es weiterhin nicht, Konten legt ein Admin **in der
-  Anwendung** an.
-- `src/auth/passwort.ts:10–12`: derselbe Grund, dieselbe Korrektur — der
-  Verweis auf F-02 bleibt, seine Begründung ändert sich.
-- `docs/superpowers/specs/2026-09-15-etappe-14-…-design.md:226`: „Nächster
-  freier Code: **SK115**" wird zu „Nächster freier Code: **SK117** (SK115 und
-  SK116 vergeben in Etappe 15)". Das ist die **eine** Ausnahme von der Regel,
-  dass frühere Spezifikationen Geschichte sind: Eine überholte Reservierung
-  liest sich beim `grep` wie eine Belegung.
+`src/pages/Login.tsx`, Zeilen 24–28 — der Absatz lautet heute
+„Selbstregistrierung gibt es bewusst nicht (F-02): Neue Konten legt ein Admin
+im Supabase-Dashboard an. …" und wird zu:
+
+```
+ * Selbstregistrierung gibt es bewusst nicht (F-02): Neue Konten legt ein Admin
+ * in der Anwendung an, unter /verwaltung/nutzer (Etappe 15). Deshalb steht
+ * hier auch kein "Konto anlegen" — wer keines hat, bekommt es von jemandem,
+ * der schon eines hat, samt Startcode zum Vorlesen.
+```
+
+`src/auth/passwort.ts`, Zeilen 8–12 — der Satz über den Dienstschlüssel bleibt
+richtig, seine Schlussfolgerung nicht. Neu:
+
+```
+ * auth.users.email — bei Nutzernamen die Kunstadresse aus F-01, an die nie
+ * Post geht. Ein Dienstschluessel, mit dem die Anwendung selbst ein Passwort
+ * setzen koennte, laege in einer statischen Anwendung im Browser und waere
+ * dort fuer jeden lesbar. Genau deshalb setzt auch das ANLEGEN eines Kontos
+ * kein Passwort (Etappe 15, F-02), sondern laesst den Weg hier unten laufen.
+```
+
+`docs/superpowers/specs/2026-09-15-etappe-14-passwort-ruecksetzung-design.md`,
+Zeile 226 — aus
+
+```
+Übernommen: SK001, SK002, SK106, SK107, SK109. Nächster freier Code: **SK115**.
+```
+
+wird
+
+```
+Übernommen: SK001, SK002, SK106, SK107, SK109. Nächster freier Code: **SK117**
+(SK115 und SK116 sind in Etappe 15 vergeben worden).
+```
+
+Das ist die **eine** Ausnahme von der Regel, dass frühere Spezifikationen
+Geschichte bleiben: Eine überholte Reservierung liest sich beim `grep` wie eine
+Belegung — am 17.09.2026 einmal genau so passiert.
 - `src/auth/anmeldeFehler.ts:43` **gegenlesen**: Der Satz bleibt wahr
   (Selbstregistrierung ist weiterhin abgeschaltet) — prüfen, nicht ändern.
 
@@ -1479,16 +1522,39 @@ aktiv ist und Bernd inaktiv** — sonst zählt `test:db` falsch.
 
 - [ ] **Step 4: Nach prod**
 
+**Es sind zwei Ausflüge, nicht einer**, und jeder ist genau **ein**
+Bash-Aufruf — in Claude Code startet jeder Werkzeugaufruf eine frische Shell,
+ein `trap ... EXIT` feuert also am Ende *dieses* Aufrufs und schützt den
+nächsten nicht. Wer `link prod` und `db push` auf zwei Aufrufe verteilt, hat
+kein Sicherheitsnetz, sondern den Eindruck eines solchen — und bleibt am Ende
+womöglich mit prod verknüpft, während der nächste `npm run test:db` schreibend
+gegen Produktion liefe.
+
+Die Form, genau so und nicht anders:
+
 ```sh
-npx supabase link --project-ref cvyvclvxoiozyskdlgxg
-npm run db:push
-npx supabase link --project-ref swgzdjwxedstqaednphx
+export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+[ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1          # Existenz pruefen, nie den Wert
+trap 'npx supabase link --project-ref swgzdjwxedstqaednphx >/dev/null 2>&1; \
+      echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
+npx supabase link --project-ref cvyvclvxoiozyskdlgxg </dev/null
+[ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
+… die Arbeit …
 ```
 
-Der Ausflug nach prod ist **atomar zu halten**: hin, schieben, zurück — in
-**einem** Bash-Aufruf, weil ein `trap` keinen zweiten überlebt. Bricht der
-Push ab, bleibt die Verknüpfung womöglich auf prod stehen; das ist die
-Bedingung, an der abzubrechen und zu prüfen ist.
+**Ausflug A** ist nur der Trockenlauf plus `npx supabase migration list --linked`
+— danach wird **angesehen**, nicht gepusht. **Ausflug B** ist der echte
+`npm run db:push` plus `npm run db:abbild`. Beide zusammenzuziehen nimmt dem
+„erst ansehen" den Sinn.
+
+**Abbruchbedingungen:**
+- Der Trockenlauf listet **genau** die eine neue Version, nichts Älteres.
+- `migration list --linked` zeigt für jede ältere Zeile `local == remote`. Eine
+  ferne Version ohne lokale Datei heisst: die `apply_migration`-Drift ist
+  zurück, und `db push` spielte Dateien erneut ein. **Nicht pushen.**
+- Nach dem Push: `diff` der Abbilder von dev und prod steht auf der **einen**
+  erwarteten Zeile (`erweiterung pgtap`). Der `diff` ist die Abnahme, nicht
+  `db:abgleich` — der sieht eine Überladung mit gleicher Parameterzahl nicht.
 
 - [ ] **Step 5: Pull Request und Merge**
 
