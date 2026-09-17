@@ -9,7 +9,10 @@
  * Name, und dort nur in gerade geoeffneten Dateien. Eine Abkuendigung, die
  * niemand zufaellig aufschlaegt, bleibt damit beliebig lange liegen: Am
  * 17.09.2026 standen 21 Fundstellen von `FormEvent` in zehn Dateien, und der
- * Uebergabezettel wusste von dreien.
+ * Uebergabezettel kannte davon fuenf — die zwei Dateien, die zuletzt jemand
+ * offen hatte. Er hatte sie sogar richtig gezaehlt; die anderen acht Dateien
+ * hat schlicht niemand aufgeschlagen. Das ist der Normalfall, nicht das
+ * Versehen: Was der Editor zeigt, haengt daran, was offen ist.
  *
  * Der Griff fragt denselben Sprachserver, den der Editor fragt
  * (`getSuggestionDiagnostics`), und macht aus dem Vorschlag einen Exit-Code.
