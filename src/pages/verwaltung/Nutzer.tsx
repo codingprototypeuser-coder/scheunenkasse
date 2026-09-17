@@ -4,13 +4,13 @@ import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
-import { ladeNutzer, ladeRuecksetzcode, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
-import { zuAnmeldeadresse } from '../../auth/anmeldename'
+import { pruefeAnmeldename, zuAnmeldeadresse } from '../../auth/anmeldename'
 import { formatiereZeitpunkt } from '../../lib/datetime'
 import { NutzerZeile } from '../../nutzer/NutzerZeile'
-import { ROLLEN_TITEL } from '../../nutzer/typen'
-import type { NutzerZeile as Zeile, Rolle, Ruecksetzcode } from '../../nutzer/typen'
+import { ROLLEN, ROLLEN_TITEL } from '../../nutzer/typen'
+import type { NutzerEntwurf, NutzerZeile as Zeile, Rolle, Ruecksetzcode } from '../../nutzer/typen'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -43,6 +43,13 @@ interface Kontaktentwurf {
   email: string
 }
 
+const LEERER_ENTWURF: NutzerEntwurf = {
+  anmeldename: '',
+  anzeigename: '',
+  rolle: 'benutzer',
+  email: null,
+}
+
 export function Nutzer({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeNutzer(client), [client])
 
@@ -56,7 +63,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   const [deaktivierKandidat, setDeaktivierKandidat] = useState<Zeile | null>(null)
   const [entwurf, setEntwurf] = useState<Kontaktentwurf | null>(null)
   const [entwurfFehler, setEntwurfFehler] = useState<string | null>(null)
-  const [ruecksetzung, setRuecksetzung] = useState<{ zeile: Zeile; code: Ruecksetzcode } | null>(null)
+  const [ruecksetzung, setRuecksetzung] = useState<{ zeile: Zeile; code: Ruecksetzcode; neu: boolean } | null>(null)
+  const [anlegen, setAnlegen] = useState<NutzerEntwurf | null>(null)
+  const [anlegenFehler, setAnlegenFehler] = useState<string | null>(null)
 
   const ersetzt = ersatz.durchlauf === zustand.durchlaeufe ? ersatz.zeilen : {}
   const zeilen = zustand.phase === 'bereit' ? zustand.daten.map((z) => ersetzt[z.id] ?? z) : []
@@ -114,7 +123,10 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * vorgelesen hat, und laeuft beim zweiten Klick in
    * over_email_send_rate_limit. Liegt ein gueltiger Code vor, wird er gezeigt.
    */
-  async function zuruecksetzen(zeile: Zeile) {
+  async function zuruecksetzen(
+    zeile: Zeile,
+    zusatz: { neu?: boolean; fehlersatz?: string } = {},
+  ) {
     if (arbeitetId !== null) return
     if (zeile.anmeldename === null) return
 
@@ -127,9 +139,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
         code = await ladeRuecksetzcode(client, zeile.id)
       }
-      setRuecksetzung({ zeile, code })
+      setRuecksetzung({ zeile, code, neu: zusatz.neu === true })
     } catch (unbekannt) {
-      setFehler(zuAppError(unbekannt).message)
+      setFehler(zusatz.fehlersatz ?? zuAppError(unbekannt).message)
     } finally {
       setArbeitetId(null)
     }
@@ -139,6 +151,61 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     if (arbeitetId !== null) return
     setEntwurfFehler(null)
     setEntwurf({ id: zeile.id, name: zeile.anzeigename, anzeigename: zeile.anzeigename, email: zeile.email ?? '' })
+  }
+
+  function oeffneAnlegen() {
+    if (arbeitetId !== null) return
+    setAnlegenFehler(null)
+    setAnlegen(LEERER_ENTWURF)
+  }
+
+  /**
+   * Ein Zug bis zum Code (R3): anlegen, dann denselben Weg gehen wie eine
+   * Ruecksetzung. Reisst er nach dem Anlegen, existiert das Konto bereits —
+   * zuruecknehmen liesse sich das nur mit einem Loeschweg, den es nicht gibt.
+   * Deshalb nennt der Satz den Knopf in der Zeile, und die Liste wird neu
+   * geladen, damit das neue Konto dort auch steht.
+   */
+  async function anlegenSpeichern(ereignis: SubmitEvent) {
+    ereignis.preventDefault()
+    if (arbeitetId !== null) return
+    if (anlegen === null) return
+
+    const formfehler = pruefeAnmeldename(anlegen.anmeldename)
+    if (formfehler !== null) {
+      setAnlegenFehler(formfehler)
+      return
+    }
+
+    setAnlegenFehler(null)
+    setFehler(null)
+    setStatus(null)
+    // 'anlegen' statt einer Zeilenkennung: Es gehoert zu keiner Zeile, und
+    // gesperrt={arbeitetId !== null} sperrt trotzdem sichtbar die ganze Liste.
+    setArbeitetId('anlegen')
+
+    // `let zeile: Zeile | null = null` statt `let zeile: Zeile`: Ueber ein
+    // try/catch hinweg erkennt TypeScript die Zuweisung nicht als sicher, auch
+    // wenn der catch-Zweig zurueckkehrt — sonst TS2454 beim Uebersetzen.
+    let zeile: Zeile | null = null
+    try {
+      zeile = await legeNutzerAn(client, anlegen)
+    } catch (unbekannt) {
+      setAnlegenFehler(zuAppError(unbekannt).message)
+    } finally {
+      setArbeitetId(null)
+    }
+    if (zeile === null) return
+
+    setAnlegen(null)
+    zustand.neuLaden()
+    setStatus(`${zeile.anzeigename} ist angelegt.`)
+    await zuruecksetzen(zeile, {
+      neu: true,
+      fehlersatz:
+        'Das Konto ist angelegt, aber es liegt noch kein Startcode vor. ' +
+        'Bitte in der Zeile „Passwort zurücksetzen“ wählen.',
+    })
   }
 
   async function kontaktSpeichern(ereignis: SubmitEvent) {
@@ -165,24 +232,31 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Nutzer</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold tracking-tight">Nutzer</h2>
+        {/* DAUERHAFT, nicht nur am Leerzustand (N-15, Praezedenz
+            Preislisten.tsx). "Noch keine Nutzer" tritt nie ein, weil immer
+            mindestens der Admin dasteht, der gerade hinsieht — ein Weg, der
+            allein dort haengt, ist ab dem ersten Datensatz fort. */}
+        <Knopf
+          type="button"
+          betonung="haupt"
+          disabled={arbeitetId !== null}
+          onClick={oeffneAnlegen}
+        >
+          Anlegen
+        </Knopf>
+      </div>
 
-      {/* DAUERHAFT, nicht nur am Leerzustand. Bis zum 17.09.2026 stand der
-          Satz allein im Zweig fuer die leere Liste — und "noch keine Nutzer"
-          tritt nie ein, weil immer mindestens der Admin dasteht, der gerade
-          hinsieht. Ein Admin, der "Nutzer anlegen" suchte, fand also weder
-          einen Knopf noch eine Begruendung.
-
-          Dieselbe Lehre steht seit Ergaenzung 1.4 in F-23 fuer die
-          Lieferungsliste: Ein Weg, der allein am Leerzustand haengt, ist ab
-          dem ersten Datensatz fort.
-
-          Beide Saetze zusammen, weil beide Fragen zusammen gestellt werden:
-          Wo entstehen Konten (F-02), und wie wird man eines los (F-03, N-09). */}
+      {/* Bis zum 17.09.2026 stand hier, Konten entstuenden im
+          Supabase-Dashboard, weil ein Einladungsweg einen
+          Administratorschluessel im Browser braeuchte. Seit Etappe 15 legt die
+          Anwendung sie selbst an — ohne Schluessel, weil ein Konto ohne
+          Passwort entsteht und das erste Passwort ueber den Ruecksetzcode
+          kommt. Der zweite Halbsatz bleibt: Geloescht wird nicht. */}
       <p className="text-text-schwach">
-        Konten werden im Supabase-Dashboard angelegt (Runbook 1.4); ein
-        Einladungsweg aus der Anwendung bräuchte einen Administratorschlüssel im
-        Browser. Gelöscht wird nicht — wer gebucht hat, bleibt als Beleg
+        Ein neues Konto bekommt kein Passwort, sondern einen Startcode zum
+        Vorlesen. Gelöscht wird nicht — wer gebucht hat, bleibt als Beleg
         stehen; <strong>Deaktivieren</strong> nimmt den Zugang sofort.
       </p>
 
@@ -263,7 +337,13 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={ruecksetzung !== null}
-        titel={ruecksetzung === null ? '' : `Passwort von ${ruecksetzung.zeile.anzeigename} zurücksetzen`}
+        titel={
+          ruecksetzung === null
+            ? ''
+            : ruecksetzung.neu
+              ? `Startcode für ${ruecksetzung.zeile.anzeigename}`
+              : `Passwort von ${ruecksetzung.zeile.anzeigename} zurücksetzen`
+        }
         onSchliessen={() => setRuecksetzung(null)}
       >
         {ruecksetzung !== null && (
@@ -387,6 +467,109 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 onClick={() => {
                   setEntwurfFehler(null)
                   setEntwurf(null)
+                }}
+              >
+                Abbrechen
+              </Knopf>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        offen={anlegen !== null}
+        titel="Neues Konto anlegen"
+        schliessbar={arbeitetId === null}
+        onSchliessen={() => {
+          setAnlegenFehler(null)
+          setAnlegen(null)
+        }}
+      >
+        {anlegen !== null && (
+          <form onSubmit={(e) => void anlegenSpeichern(e)} className="flex flex-col gap-4">
+            {anlegenFehler !== null && (
+              <Hinweis art="fehler" titel="Das Konto wurde nicht angelegt">
+                <p>{anlegenFehler}</p>
+              </Hinweis>
+            )}
+            {/* Der Hinweis steht ALS GESCHWISTER unter dem Feld, nicht im
+                <label> selbst — sonst wuerde getByLabelText('Anmeldename')
+                den ganzen Hinweistext mitlesen und die Zeile nie treffen,
+                wie Preislisten.tsx (Zeile ~606) es schon vormacht. */}
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>Anmeldename</span>
+                <input
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  value={anlegen.anmeldename}
+                  onChange={(e) => setAnlegen({ ...anlegen, anmeldename: e.target.value })}
+                />
+              </label>
+              <span className="text-sm text-text-schwach">
+                Ein Name wie „bernd123“ genügt. Wer eine E-Mail-Adresse einträgt,
+                meldet sich damit an.
+              </span>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span>Anzeigename</span>
+              <input
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={anlegen.anzeigename}
+                maxLength={80}
+                onChange={(e) => setAnlegen({ ...anlegen, anzeigename: e.target.value })}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span>Rolle</span>
+              <select
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                value={anlegen.rolle}
+                onChange={(e) => setAnlegen({ ...anlegen, rolle: e.target.value as Rolle })}
+              >
+                {ROLLEN.map((r) => (
+                  <option key={r} value={r}>{ROLLEN_TITEL[r]}</option>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>E-Mail-Adresse (freiwillig)</span>
+                <input
+                  type="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  value={anlegen.email ?? ''}
+                  onChange={(e) =>
+                    setAnlegen({ ...anlegen, email: e.target.value.trim() === '' ? null : e.target.value })
+                  }
+                />
+              </label>
+              <span className="text-sm text-text-schwach">
+                Nur als Kontaktadresse. Die Anmeldung läuft darüber nicht.
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                disabled={
+                  anlegen.anmeldename.trim() === '' ||
+                  anlegen.anzeigename.trim() === '' ||
+                  arbeitetId !== null
+                }
+              >
+                Anlegen und Code zeigen
+              </Knopf>
+              <Knopf
+                type="button"
+                disabled={arbeitetId !== null}
+                onClick={() => {
+                  setAnlegenFehler(null)
+                  setAnlegen(null)
                 }}
               >
                 Abbrechen

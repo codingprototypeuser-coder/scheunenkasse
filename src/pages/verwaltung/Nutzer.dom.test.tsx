@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Nutzer } from './Nutzer'
-import { ladeNutzer, ladeRuecksetzcode, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
 import type { NutzerZeile, Ruecksetzcode } from '../../nutzer/typen'
 import { AppError } from '../../lib/errors'
@@ -49,6 +49,11 @@ beforeEach(() => {
   )
   vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
   vi.mocked(fordereRuecksetzungAn).mockResolvedValue(undefined)
+  // anmeldename mitgeben: Die Zusicherung unten spricht ueber genau diese
+  // Adresse, und ein geerbtes 'bernd123' liesse sie wie einen Zufall aussehen.
+  vi.mocked(legeNutzerAn).mockResolvedValue({
+    ...BERND, id: 'p-neu', anzeigename: 'Neu am Tresen', anmeldename: 'neu.tresen',
+  })
 })
 
 const KEIN_CODE: Ruecksetzcode = {
@@ -96,10 +101,14 @@ describe('Nutzer — Liste', () => {
   // Dieselbe Lehre steht seit Ergaenzung 1.4 in F-23 fuer die Lieferungsliste:
   // Ein Weg, der allein am Leerzustand haengt, ist ab dem ersten Datensatz
   // fort. Diese Probe haelt sie fuer die Nutzerseite fest.
-  it('nennt auch bei gefuellter Liste, wo Konten entstehen und dass nicht geloescht wird', async () => {
+  //
+  // Seit Etappe 15 legt die Anwendung Konten selbst an (ueber den
+  // Anlegen-Knopf, siehe unten) statt im Supabase-Dashboard — der Satz dazu
+  // steht nicht mehr hier, sondern im eigenen describe-Block.
+  it('nennt auch bei gefuellter Liste den Startcode statt eines Passworts und dass nicht geloescht wird', async () => {
     await baue()
 
-    expect(screen.getByText(/Konten werden im Supabase-Dashboard angelegt/)).toBeDefined()
+    expect(screen.getByText(/Startcode zum Vorlesen/)).toBeDefined()
     expect(screen.getByText(/Gelöscht wird nicht/)).toBeDefined()
   })
 
@@ -360,5 +369,100 @@ describe('Nutzer — Passwort zuruecksetzen, die Spur (R5)', () => {
 
     await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
     expect(screen.queryByText('Dieser Code wurde schon einmal angesehen')).toBeNull()
+  })
+})
+
+describe('Anlegen (Etappe 15, F-02)', () => {
+  it('bietet den Weg dauerhaft in der Kopfzeile an, nicht nur am Leerzustand (N-15)', async () => {
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    // Die Liste ist NICHT leer — der Knopf steht trotzdem da.
+    expect(screen.getByRole('button', { name: 'Anlegen' })).toBeTruthy()
+  })
+
+  it('nennt das Dashboard nicht mehr — der Satz waere unwahr', async () => {
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    expect(screen.queryByText(/Supabase-Dashboard/)).toBeNull()
+    // Die Abwesenheit allein waere auch bei einem LEEREN Absatz gruen. Erst
+    // der zweite Satz macht daraus eine Aussage.
+    expect(screen.getByText(/Startcode zum Vorlesen/)).toBeTruthy()
+  })
+
+  it('legt an und zeigt danach den Startcode aus demselben Dialog', async () => {
+    vi.mocked(ladeRuecksetzcode)
+      .mockResolvedValueOnce(KEIN_CODE)
+      .mockResolvedValueOnce({
+        code: '32569766', angefordertAm: '2026-09-17T16:00:00+00:00',
+        gueltigBis: '2026-09-17T17:00:00+00:00', zuvorGelesenVon: null, zuvorGelesenAm: null,
+      })
+
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+
+    await waitFor(() => expect(screen.getByText('32569766')).toBeTruthy())
+    expect(vi.mocked(legeNutzerAn).mock.calls[0]?.[1]).toEqual({
+      anmeldename: 'neu.tresen', anzeigename: 'Neu am Tresen', rolle: 'benutzer', email: null,
+    })
+    expect(vi.mocked(fordereRuecksetzungAn)).toHaveBeenCalledWith('neu.tresen@konto.scheunenkasse.invalid')
+  })
+
+  it('weist eine unzulaessige Namensform ab, bevor sie den Server erreicht', async () => {
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'ab' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Zu kurz' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+
+    await waitFor(() =>
+      expect(screen.getByText(/besteht aus 3 bis 32 Buchstaben/)).toBeTruthy(),
+    )
+    expect(vi.mocked(legeNutzerAn)).not.toHaveBeenCalled()
+  })
+
+  it('zeigt den Satz der Datenbank, wenn der Name vergeben ist', async () => {
+    vi.mocked(legeNutzerAn).mockRejectedValue(
+      new AppError('Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.', {
+        klasse: 'dauerhaft',
+        code: 'SK115',
+      }),
+    )
+
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'bernd123' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Zwilling' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+
+    await waitFor(() =>
+      expect(screen.getByText('Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.')).toBeTruthy(),
+    )
+  })
+
+  it('nennt den Rueckweg, wenn das Konto steht, der Code aber nicht kommt (R3)', async () => {
+    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
+
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+
+    await waitFor(() =>
+      expect(screen.getByText(/Das Konto ist angelegt, aber es liegt noch kein Startcode vor/)).toBeTruthy(),
+    )
   })
 })
