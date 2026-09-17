@@ -794,8 +794,8 @@ der Handabnahme meldet sich der Nutzer selbst im gesteuerten Tab an.
 
 Die eigentliche Wurzel ist nicht die App-Rolle, sondern wem die Supabase-,
 GitHub- und Netlify-Konten gehoeren. Haengen sie am privaten Konto einer Person,
-ist der Verein bei deren Ausscheiden ausgesperrt — ohne Dashboard gibt es in v1
-keine Nutzeranlage und keine Reaktivierung nach einer Pause.
+ist der Verein bei deren Ausscheiden ausgesperrt — ohne Dashboard gibt es keine
+Reaktivierung nach einer Pause.
 
 - Kontoinhaber ist eine **Vereins-E-Mail-Adresse**, kein privates Postfach.
 - Zwei-Faktor-Authentisierung ueberall, **Wiederherstellungscodes offline

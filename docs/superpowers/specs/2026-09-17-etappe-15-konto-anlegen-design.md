@@ -260,8 +260,10 @@ Neu:
 | --- | --- |
 | SK115 | „Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen." |
 | SK116 | „Der Anmeldename besteht aus 3 bis 32 Buchstaben, Ziffern, Punkten oder Bindestrichen." |
+| SK116 | „Die Anmeldeadresse ist länger als 254 Zeichen." |
+| SK117 | „Das Konto wurde angelegt, aber es entstand kein Profil dazu. Bitte die Kassenleitung informieren." |
 
-Nächster freier Code nach dieser Etappe: **SK117**.
+Nächster freier Code nach dieser Etappe: **SK118**.
 
 ## Teil 2 — Oberfläche
 
@@ -298,7 +300,7 @@ wandert per `import type` in die Datenschicht — der seitliche Import, den
 - **`spezifikation_scheunenkasse.md`:** F-02 kehrt sich um — Konten legt der
   Admin **in der Anwendung** an; der **erste** Admin bleibt die Ausnahme
   (Runbook 1.4), weil ihn niemand ernennen kann, solange es keinen gibt.
-  Abschnitt 6 nimmt `nutzer_anlegen` auf, 7.2 die Codes SK115 und SK116, dazu
+  Abschnitt 6 nimmt `nutzer_anlegen` auf, 7.2 die Codes SK115 bis SK117, dazu
   ein Änderungseintrag.
 - **`docs/runbook.md` 1.4:** Der Handgriff „Nutzer im Dashboard anlegen"
   entfällt für alle ausser dem ersten Admin.
