@@ -460,8 +460,9 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     })
     expect(vi.mocked(fordereRuecksetzungAn)).toHaveBeenCalledWith('neu.tresen@konto.scheunenkasse.invalid')
     // Der Titel unterscheidet den frisch angelegten Fall von einer
-    // gewoehnlichen Ruecksetzung ("Passwort von … zurücksetzen") — bisher nur
-    // benannt, nie geprueft.
+    // gewoehnlichen Ruecksetzung, deren Titel den Namen der Zeile traegt —
+    // bisher nur benannt, nie geprueft. Den genauen Wortlaut pinnt die
+    // Zusicherung darunter, hier braucht es ihn nicht.
     expect(screen.getByRole('dialog', { name: 'Startcode für Neu am Tresen' })).toBeTruthy()
   })
 
