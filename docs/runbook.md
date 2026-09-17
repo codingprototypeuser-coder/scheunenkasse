@@ -809,15 +809,15 @@ keine Nutzeranlage und keine Reaktivierung nach einer Pause.
   Abschliessen als **eigener Kassenabschluss**, der den Probelauf vom Betrieb
   trennt — **nicht** per Massenstorno, N-09 verbietet das Wegraeumen.
 
-  **Ein Kommentarfeld gibt es am Kassenabschluss nicht.** Bis zum 17.09.2026
-  stand hier „mit Kommentar ‚Probelauf'" — ein Handgriff, den niemand ausführen
-  kann: `public.kassenabschluss` hat keine solche Spalte, Kommentare liegen auf
-  `bargeld_bewegung` und `bestand_bewegung`. Der Probelauf ist deshalb allein an
-  seinem eigenen Abschluss sieben Tage vor einer Veranstaltung erkennbar und an
-  der Bondichte, nicht an einem Feld. Die Verfahrensdokumentation sagt das in
-  ihrem Kapitel 2.3 ausdrücklich, weil ein Prüfer sonst nach dem Kommentar
-  suchte und ihn nicht fände. Ob der Abschluss ein Feld für den Anlass bekommen
-  sollte, ist eine offene Frage und keine Voraussetzung.
+  **Der Abschluss trägt seit dem 17.09.2026 ein Anlassfeld.** Beim
+  Abschliessen des Probelaufs wird als Anlass **Probelauf** gewählt
+  (`anlass_art`, optional dazu eine Bezeichnung in `anlass_notiz`); die Angabe
+  ist Teil der Buchung und danach unveränderlich — sie lässt sich nicht
+  nachträglich auf Betrieb umstellen. Bis zu diesem Datum stand hier „mit
+  Kommentar ‚Probelauf'" — ein Handgriff, den niemand ausführen konnte:
+  `public.kassenabschluss` hatte keine solche Spalte, Kommentare lagen auf
+  `bargeld_bewegung` und `bestand_bewegung`. Die Verfahrensdokumentation
+  beschreibt das in ihrem Kapitel 2.2.
 - Sicherungsjob einmal manuell ausloesen, Artefakt herunterladen und
   **tatsaechlich oeffnen**. Dazu pruefen, dass kein offenes Issue mit Label
   `sicherung` steht: Der Job meldet seit dem 16.09.2026 jeden Fehlschlag dort.
