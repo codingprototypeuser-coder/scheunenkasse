@@ -65,7 +65,7 @@ values
   ('22222222-2222-4222-8222-0000000000e8', 'zzz-test-Ohne Preis', null,     '11111111-1111-4111-8111-0000000000e1', null, true);
 
 -- Startbestaende ueber EINEN vorbereitenden Zaehlvorgang (Hausform aus
--- 150_rpc_bestand_korrigieren.sql), nicht ueber die geprüfte Funktion selbst.
+-- 150_rpc_bestand_korrigieren.sql), nicht ueber die gepruefte Funktion selbst.
 insert into public.bestandskorrektur (id, nutzer_id, kommentar)
 values ('55555555-5555-4555-8555-0000000000e1',
         (select id from profil where name = 'anna'),

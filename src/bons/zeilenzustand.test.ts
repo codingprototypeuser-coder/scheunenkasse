@@ -49,7 +49,7 @@ describe('zeilenzustand', () => {
 
   it('nennt einen Gegenbon auch dann so, wenn die Karte ihn selbst als storniert führt', () => {
     // Kann nicht vorkommen (bon_kein_selbststorno), aber die Reihenfolge der
-    // Prüfungen soll nicht vom Zufall abhängen: Der eigene Verweis sticht.
+    // Pruefungen soll nicht vom Zufall abhaengen: Der eigene Verweis sticht.
     const karte = new Map([['bon-48', gegenbon]])
     expect(zeilenzustand(zeile({ id: 'bon-48', storniertBonId: 'bon-47' }), karte)).toEqual({
       art: 'gegenbon',

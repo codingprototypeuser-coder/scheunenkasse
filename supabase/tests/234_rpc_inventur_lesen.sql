@@ -28,7 +28,7 @@
 --             ...f5 Sekt (gezaehlt 3/3, danach deaktiviert)
 --             ...f6 Inaktiv (inaktiv, nicht gezaehlt -> fehlt im Bericht)
 --   Profil    77777777-7777-4777-8777-0000000000f1 zzz-test-Zaehlerin
---   Inventur  66666666-6666-4666-8666-0000000000f1 (die geprüfte)
+--   Inventur  66666666-6666-4666-8666-0000000000f1 (die gepruefte)
 --             66666666-6666-4666-8666-0000000000f2 (aeltere, fuer die Liste)
 --             66666666-6666-4666-8666-0000000000ff existiert NICHT
 -- ---------------------------------------------------------------------------

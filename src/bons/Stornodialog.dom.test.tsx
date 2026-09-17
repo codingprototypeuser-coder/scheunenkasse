@@ -143,9 +143,9 @@ describe('Stornodialog', () => {
   })
 
   it('wählt keinen der beiden Knöpfe vor', () => {
-    // UI-Fall 23 — der Kern der Entscheidung „keine Vorauswahl". Geprüft
+    // UI-Fall 23 — der Kern der Entscheidung „keine Vorauswahl". Geprueft
     // wird das FEHLEN von aria-pressed, checked und einem dritten
-    // Bestätigen-Knopf — nur die Anwesenheit beider Knöpfe zu belegen liesse
+    // Bestaetigen-Knopf — nur die Anwesenheit beider Knoepfe zu belegen liesse
     // eine Vorauswahl durch.
     baue()
     const ja = screen.getByRole('button', { name: JA_KNOPF_NAME })
@@ -159,19 +159,19 @@ describe('Stornodialog', () => {
   })
 
   it('gibt Ja und Nein dieselbe Betonung — keine Vorauswahl fürs Auge (Fix-Runde 1)', () => {
-    // UI-Fall 23a, gehört sachlich zu UI-Fall 23: Der DORT geprüfte fehlende
+    // UI-Fall 23a, gehoert sachlich zu UI-Fall 23: Der DORT gepruefte fehlende
     // aria-pressed/checked verhindert nur eine Vorauswahl im DOM. Ein
-    // gefüllter Ja-Knopf neben einem weissen Nein-Knopf WÄRE eine
-    // Vorauswahl fürs Auge, nur unsichtbar für den Baum der
+    // gefuellter Ja-Knopf neben einem weissen Nein-Knopf WAeRE eine
+    // Vorauswahl fuers Auge, nur unsichtbar fuer den Baum der
     // Barrierefreiheit — das Auge geht zum farbigen Knopf, der Daumen
-    // folgt. Genau der Fehler entstünde dadurch, gegen den der ganze
+    // folgt. Genau der Fehler entstuende dadurch, gegen den der ganze
     // Dialog gebaut ist: „Rückgabe" auf eine Fehlbuchung erzeugt einen
-    // Schein-Fehlbetrag, der erst beim Zählen auffällt, wenn niemand mehr
-    // weiss, welcher Bon es war. Das ist eine ausdrückliche
-    // Nutzerentscheidung (nicht die des Entwurfsautors): Beide Knöpfe
+    // Schein-Fehlbetrag, der erst beim Zaehlen auffaellt, wenn niemand mehr
+    // weiss, welcher Bon es war. Das ist eine ausdrueckliche
+    // Nutzerentscheidung (nicht die des Entwurfsautors): Beide Knoepfe
     // tragen deshalb `betonung="haupt"` — gleichwertig untereinander, und
     // beide bleiben vom „Zurück"-Knopf abgehoben, die Hierarchie zwischen
-    // Bestätigen und Abbrechen bleibt also erhalten.
+    // Bestaetigen und Abbrechen bleibt also erhalten.
     baue()
     const ja = screen.getByRole('button', { name: JA_KNOPF_NAME })
     const nein = screen.getByRole('button', { name: NEIN_KNOPF_NAME })
@@ -180,7 +180,7 @@ describe('Stornodialog', () => {
   })
 
   it('ruft beim Tipp auf Ja beiBestaetigen(true)', () => {
-    // UI-Fall 24 — der Tipp IST die Bestätigung.
+    // UI-Fall 24 — der Tipp IST die Bestaetigung.
     const { beiBestaetigen } = baue()
     fireEvent.click(screen.getByRole('button', { name: JA_KNOPF_NAME }))
     expect(beiBestaetigen).toHaveBeenCalledWith(true)
@@ -206,10 +206,10 @@ describe('Stornodialog', () => {
   })
 
   it('ruft beiBestaetigen NICHT ein zweites Mal, wenn Ja waehrend laeuft angetippt wird', () => {
-    // UI-Fall 26a (R213 im Dialog) — UI-Fall 26 prüft nur aria-busy und das
+    // UI-Fall 26a (R213 im Dialog) — UI-Fall 26 prueft nur aria-busy und das
     // Fehlen von disabled, und ein Knopf mit aria-busy bleibt anklickbar.
     // Gemessen wird HIER die Wache `if (laeuft) return` — und zwar nur die
-    // am Ja-Knopf; die drei übrigen (Nein, Erneut senden, Zurück) bleiben
+    // am Ja-Knopf; die drei uebrigen (Nein, Erneut senden, Zurueck) bleiben
     // ungemessen, damit kein Lauf aus dem falschen Grund rot wird (R160).
     const { beiBestaetigen } = baue({ versuch: { status: 'laeuft', bargeldZurueck: true } })
     fireEvent.click(screen.getByRole('button', { name: JA_KNOPF_NAME }))
@@ -217,8 +217,8 @@ describe('Stornodialog', () => {
   })
 
   it('ist in laeuft nicht schliessbar', () => {
-    // UI-Fall 27 — schliessbar={!laeuft}, wie Dialog.dom.test.tsx es für
-    // schliessbar={false} prüft: das Veto zeigt sich an defaultPrevented.
+    // UI-Fall 27 — schliessbar={!laeuft}, wie Dialog.dom.test.tsx es fuer
+    // schliessbar={false} prueft: das Veto zeigt sich an defaultPrevented.
     const { beiSchliessen, container } = baue({
       versuch: { status: 'laeuft', bargeldZurueck: true },
     })
@@ -268,9 +268,9 @@ describe('Stornodialog', () => {
   })
 
   it('hält „Storno erneut senden" während der Wiederholung im Baum (Endabnahme F8, R154)', () => {
-    // Der Ternär tauschte die Bedienelemente aus, sobald der Versuch von
+    // Der Ternaer tauschte die Bedienelemente aus, sobald der Versuch von
     // `ohneAntwort` nach `laeuft` sprang: Der eben getippte Knopf wurde
-    // ausgehängt, die Ja/Nein-Reihe trat an seine Stelle, und der Fokus fiel.
+    // ausgehaengt, die Ja/Nein-Reihe trat an seine Stelle, und der Fokus fiel.
     // Gegen genau das hat das Haus schon einmal entschieden — Ruling R154,
     // umgesetzt in src/kasse/Bezahlen.tsx:204-207.
     const { neuRendern } = baue({
@@ -292,8 +292,8 @@ describe('Stornodialog', () => {
   })
 
   it('zeigt in abgelehnt den Kasten „Storno abgelehnt" mit dem Serversatz unverändert', () => {
-    // UI-Fall 30 (Ruling R25) — verzweigt wird über den Code, der Satz bleibt
-    // unverändert stehen.
+    // UI-Fall 30 (Ruling R25) — verzweigt wird ueber den Code, der Satz bleibt
+    // unveraendert stehen.
     const SERVER_SATZ = 'Der Bon wurde bereits von einer anderen Sitzung storniert.'
     baue({ versuch: { status: 'abgelehnt', satz: SERVER_SATZ } })
     // Ueberschrift statt getByText(Titel): Der Dialog traegt selbst einen

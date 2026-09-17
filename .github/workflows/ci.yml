@@ -58,6 +58,15 @@ jobs:
       - name: Veraltete Schnittstellen
         run: npm run ts:veraltet
 
+      # Umlaute im Fliesstext von Codekommentaren (CLAUDE.md). Auch das sieht
+      # kein anderer Schritt: Fuer den Uebersetzer ist ein Umlaut im Kommentar
+      # nichts, und ein blosses grep ueber die Datei waere nutzlos, weil jeder
+      # Bildschirmsatz zu Recht welche traegt. Am 18.09.2026 lagen so 35
+      # Fundstellen in sieben Dateien — unbemerkt, weil die Regel bis dahin
+      # niemand gemessen hat. Braucht weder Datenbank noch Build.
+      - name: Umlaute in Kommentaren
+        run: npm run text:umlaute
+
       - name: Lint
         run: npx oxlint
 

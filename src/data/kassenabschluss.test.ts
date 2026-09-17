@@ -325,7 +325,7 @@ describe('bucheAbschluss', () => {
 
   it('schickt den behaupteten Zeitraum unveraendert mit — nie ueber ein Date', async () => {
     // Er muss mikrosekundengenau derselbe bleiben; ein Umweg ueber new Date()
-    // verlöre die Mikrosekunden, und die Datenbank lehnte jeden Abschluss mit
+    // verloere die Mikrosekunden, und die Datenbank lehnte jeden Abschluss mit
     // SK051 ab.
     const genau = '2026-09-09T17:00:00.123456+00:00'
     const { client, protokoll } = fakeClient({

@@ -981,7 +981,7 @@ describe('Abschlussdetail', () => {
     )
 
     // Beides in EINEM Satz: Die Bezeichnung allein sagte nicht, was sie
-    // bezeichnet, und die Art allein verlöre den Namen der Veranstaltung.
+    // bezeichnet, und die Art allein verloere den Namen der Veranstaltung.
     expect(await screen.findByText(/Anlass: Probelauf — Sommerfest 2026/)).toBeDefined()
   })
 
@@ -995,7 +995,7 @@ describe('Abschlussdetail', () => {
     )
 
     // 'betrieb' bekommt im VERLAUF kein Merkmal, im DETAIL aber sehr wohl
-    // eine Zeile: Dort schlägt man Tatsachen nach, und „Betrieb" ist eine.
+    // eine Zeile: Dort schlaegt man Tatsachen nach, und „Betrieb" ist eine.
     const anlass = await screen.findByText(/^Anlass: Betrieb$/)
     expect(anlass).toBeDefined()
   })
