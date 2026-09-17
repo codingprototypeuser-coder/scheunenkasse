@@ -1117,6 +1117,17 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 {zeile.korrigiert && (
                   <span className="text-text-schwach">{MERKMAL_KORRIGIERT}</span>
                 )}
+                {/* 'betrieb' bekommt KEIN Merkmal: Ein Merkmal, das jede
+                    Zeile traegt, unterscheidet nichts. Der Verlauf soll auf
+                    einen Blick zeigen, welche Zeile aus der Reihe faellt. */}
+                {zeile.anlassArt !== 'betrieb' && (
+                  <span
+                    className="rounded-kachel bg-flaeche-2 px-2 py-0.5 text-sm"
+                    title={zeile.anlassNotiz ?? undefined}
+                  >
+                    {ANLASS_NAME[zeile.anlassArt]}
+                  </span>
+                )}
                 {/* Zaehlprotokoll, Korrekturen und Namen kommen erst BEIM
                     OEFFNEN und nicht fuer zwanzig Zeilen im Voraus. */}
                 <Knopf type="button" onClick={() => oeffneDetail(zeile)}>

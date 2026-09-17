@@ -956,6 +956,18 @@ describe('Verlauf (F-54)', () => {
     expect(screen.queryByText(MERKMAL_KORRIGIERT)).toBeNull()
   })
 
+  it('eine Zeile, die kein Betrieb war, traegt ihr Merkmal', async () => {
+    await baueMitVerlauf([
+      { ...MIT_FEHLBETRAG, id: 'v-1', anlassArt: 'probelauf', anlassNotiz: 'Sommerfest 2026' },
+      { ...MIT_FEHLBETRAG, id: 'v-2', anlassArt: 'betrieb', anlassNotiz: null },
+    ])
+
+    expect(await screen.findByText('Probelauf')).toBeDefined()
+    // Betrieb traegt KEIN Merkmal: Ein Merkmal, das jede Zeile traegt,
+    // unterscheidet nichts.
+    expect(screen.queryByText('Betrieb')).toBeNull()
+  })
+
   it('oeffnet den Dialog ueber den Knopf der Zeile', async () => {
     await baueMitVerlauf([MIT_FEHLBETRAG])
 
