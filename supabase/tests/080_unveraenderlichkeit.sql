@@ -234,6 +234,15 @@ insert into tap (zeile) select throws_ok(
   'SK090', null,
   'ein zweites Mal gegenzeichnen geht nicht — die Ausnahme gilt nur von NULL aus');
 
+-- Der Anlass gehoert NICHT auf die Weisse Liste. Er wird beim Buchen gesetzt
+-- und danach nie wieder — sonst waere ein Probelauf nachtraeglich zu Betrieb
+-- zu erklaeren.
+insert into tap (zeile) select throws_ok(
+  format($$update public.kassenabschluss set anlass_art = 'betrieb' where id = %L$$,
+         (select id from kennung where name = 'abschluss')),
+  'SK090', null,
+  'der Anlass laesst sich nicht nachtraeglich aendern — ein Probelauf bleibt einer');
+
 insert into tap (zeile) select throws_ok(
   format($$update public.kassenabschluss
               set gegenzeichner_id = null, gegengezeichnet_am = null

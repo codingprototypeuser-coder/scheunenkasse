@@ -140,6 +140,25 @@ insert into tap (zeile) select function_privs_are('public', 'gegenzeichner_auswa
   array[]::text[], 'authenticated', array['EXECUTE'],
   'authenticated darf sie aufrufen');
 
+-- Die Anlassspalten sind lesbar (sonst liefe v_kassenabschluss_stand unter
+-- security_invoker in 42501) und NICHT schreibbar.
+insert into tap (zeile) select is(
+  (select pg_catalog.count(*)::integer
+     from information_schema.column_privileges
+    where table_schema = 'public' and table_name = 'kassenabschluss'
+      and grantee = 'authenticated' and privilege_type = 'SELECT'
+      and column_name in ('anlass_art', 'anlass_notiz')),
+  2,
+  'authenticated darf beide Anlassspalten lesen — sonst faellt die Sicht in 42501');
+
+insert into tap (zeile) select is(
+  (select pg_catalog.count(*)::integer
+     from information_schema.column_privileges
+    where table_schema = 'public' and table_name = 'kassenabschluss'
+      and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE')),
+  0,
+  'und auf keine Spalte schreiben — geschrieben wird nur ueber die RPC');
+
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 

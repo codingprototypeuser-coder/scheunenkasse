@@ -287,6 +287,11 @@ insert into tap (zeile) select is(
   (select n from sicht where wer = 'anna' and was = 'fremder'), 0::bigint,
   'den fremden sieht sie NICHT — security_invoker laesst kassenabschluss_lesen wirken (F-54)');
 
+insert into tap (zeile) select has_column('public', 'v_kassenabschluss_stand', 'anlass_art',
+  'die Sicht fuehrt anlass_art — der Verlauf liest die Sicht, nicht die Tabelle');
+insert into tap (zeile) select has_column('public', 'v_kassenabschluss_stand', 'anlass_notiz',
+  'und anlass_notiz dazu');
+
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 
