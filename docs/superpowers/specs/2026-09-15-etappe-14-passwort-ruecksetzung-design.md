@@ -223,7 +223,8 @@ verschliessen lässt. Ein RPC-Guard davor wäre Zierde.
 | --- | --- |
 | SK114 | Für ein deaktiviertes Konto lässt sich kein Rücksetzcode erzeugen |
 
-Übernommen: SK001, SK002, SK106, SK107, SK109. Nächster freier Code: **SK115**.
+Übernommen: SK001, SK002, SK106, SK107, SK109. Nächster freier Code: **SK118**
+(SK115 bis SK117 sind in Etappe 15 vergeben worden).
 
 ## Teil 2 — Oberfläche
 

@@ -9,7 +9,8 @@ import type { AppError } from '../lib/errors'
  * auth.users.email — bei Nutzernamen die Kunstadresse aus F-01, an die nie
  * Post geht. Ein Dienstschluessel, mit dem die Anwendung selbst ein Passwort
  * setzen koennte, laege in einer statischen Anwendung im Browser und waere
- * dort fuer jeden lesbar (F-02).
+ * dort fuer jeden lesbar. Genau deshalb setzt auch das ANLEGEN eines Kontos
+ * kein Passwort (Etappe 15, F-02), sondern laesst den Weg hier unten laufen.
  *
  * Deshalb: `fordereRuecksetzungAn` laesst GoTrue den Code erzeugen wie immer,
  * aber der Send-Email-Hook `private.auth_mail_abfangen` faengt ihn in der

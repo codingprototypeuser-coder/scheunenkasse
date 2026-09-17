@@ -22,10 +22,9 @@ import { Augensymbol } from '../components/Augensymbol'
  * schaltet dort wieder ein.
  *
  * Selbstregistrierung gibt es bewusst nicht (F-02): Neue Konten legt ein Admin
- * im Supabase-Dashboard an. Ein Einladungsablauf aus der Anwendung heraus
- * braeuchte einen Dienstschluessel im Browser, und dort waere er fuer jeden
- * lesbar. Deshalb steht hier auch kein "Konto anlegen" — ein Link, der ins
- * Leere fuehrt, ist schlimmer als keiner.
+ * in der Anwendung an, unter /verwaltung/nutzer (Etappe 15). Deshalb steht
+ * hier auch kein "Konto anlegen" — wer keines hat, bekommt es von jemandem,
+ * der schon eines hat, samt Startcode zum Vorlesen.
  */
 export function Login() {
   const { phase, anmelden } = useSession()

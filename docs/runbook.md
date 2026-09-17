@@ -630,13 +630,15 @@ Bewusst keine Migration: Eine Migration liefe in jeder Umgebung und in jedem
 kuenftigen Klon und erzeugte dort still einen Admin, den niemand erwartet.
 
 **Seit Etappe 13 (15.09.2026) ist der SQL-Handgriff nur noch fuer den ERSTEN
-Admin noetig.** Jeden weiteren ernennt ein Admin unter „Nutzer" in der
-Anwendung (F-03). Konten mit Nutzernamen werden im Dashboard mit der
-Kunstadresse `<name>@konto.scheunenkasse.invalid` angelegt (F-01, R4); der
-Name wird klein geschrieben, an die Adresse geht nie Post, das Passwort
-setzt bei Verlust der Admin im Dashboard zurueck. Ein Nutzer meldet sich
-danach mit `name` an — oder, bei einem Konto mit echter Adresse, weiterhin
-mit der Adresse.
+Admin noetig — der Dashboard-Weg oben gilt nur noch fuer ihn.** Jedes weitere
+Konto legt ein Admin seit Etappe 15 selbst **in der Anwendung** an
+(`nutzer_anlegen`, unter „Nutzer"), samt Kunstadresse
+`<name>@konto.scheunenkasse.invalid` (F-01, R4, Name klein geschrieben, nie
+Post an diese Adresse) und Rolle (F-03) in einem Zug. Das Konto entsteht dabei
+ohne Passwort; das erste holt sich der neue Nutzer ueber den Ruecksetzcode aus
+Etappe 14, den der Admin sofort im Anschluss vorliest. Ein Nutzer meldet sich
+danach mit `name` an — oder, bei einem Konto mit echter Adresse, mit der
+Adresse.
 
 **Mindestens zwei Nutzer mit Rolle `admin`, in verschiedenen Haenden.**
 
