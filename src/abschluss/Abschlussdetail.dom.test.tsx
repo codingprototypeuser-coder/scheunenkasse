@@ -970,4 +970,33 @@ describe('Abschlussdetail', () => {
     expect(screen.getByText(GEGENZEICHNEN_SCHON).closest('[role="status"]')).not.toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+
+  it('nennt den Anlass samt Bezeichnung', async () => {
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={{ ...ZEILE, anlassArt: 'probelauf', anlassNotiz: 'Sommerfest 2026' }}
+        detail={LEERES_DETAIL}
+      />,
+    )
+
+    // Beides in EINEM Satz: Die Bezeichnung allein sagte nicht, was sie
+    // bezeichnet, und die Art allein verlöre den Namen der Veranstaltung.
+    expect(await screen.findByText(/Anlass: Probelauf — Sommerfest 2026/)).toBeDefined()
+  })
+
+  it('nennt den Anlass auch ohne Bezeichnung, und ohne Gedankenstrich', async () => {
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={{ ...ZEILE, anlassArt: 'betrieb', anlassNotiz: null }}
+        detail={LEERES_DETAIL}
+      />,
+    )
+
+    // 'betrieb' bekommt im VERLAUF kein Merkmal, im DETAIL aber sehr wohl
+    // eine Zeile: Dort schlägt man Tatsachen nach, und „Betrieb" ist eine.
+    const anlass = await screen.findByText(/^Anlass: Betrieb$/)
+    expect(anlass).toBeDefined()
+  })
 })

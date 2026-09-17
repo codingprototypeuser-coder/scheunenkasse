@@ -22,6 +22,7 @@ import {
   ladePeriode,
 } from '../data/kassenabschluss'
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
+import { ANLASS_NAME } from '../abschluss/anlass'
 import {
   DETAIL_OEFFNEN,
   GEGENZEICHNEN_FERTIG,
@@ -90,14 +91,6 @@ const TYPTEXT: Record<Bargeldtyp, string> = {
   einlage: 'Einlage',
   entnahme: 'Entnahme',
   trinkgeld: 'Trinkgeld',
-}
-
-/** Die Anlassarten in der Sprache des Tresens. */
-const ANLASS_NAME: Record<Anlassart, string> = {
-  betrieb: 'Betrieb',
-  probelauf: 'Probelauf',
-  schulung: 'Schulung',
-  unbekannt: 'nicht festgehalten',
 }
 
 const ENTNAHME_OHNE_GRUND =
@@ -1121,12 +1114,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                     Zeile traegt, unterscheidet nichts. Der Verlauf soll auf
                     einen Blick zeigen, welche Zeile aus der Reihe faellt. */}
                 {zeile.anlassArt !== 'betrieb' && (
-                  <span
-                    className="rounded-kachel bg-flaeche-2 px-2 py-0.5 text-sm"
-                    title={zeile.anlassNotiz ?? undefined}
-                  >
-                    {ANLASS_NAME[zeile.anlassArt]}
-                  </span>
+                  <span className="font-medium">{ANLASS_NAME[zeile.anlassArt]}</span>
                 )}
                 {/* Zaehlprotokoll, Korrekturen und Namen kommen erst BEIM
                     OEFFNEN und nicht fuer zwanzig Zeilen im Voraus. */}

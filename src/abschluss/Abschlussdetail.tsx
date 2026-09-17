@@ -9,6 +9,7 @@ import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Warten } from '../components/Warten'
 import { formatiereZeitpunkt } from '../lib/datetime'
+import { ANLASS_NAME } from './anlass'
 import {
   DETAIL_ERNEUT,
   DETAIL_LADEFEHLER_TITEL,
@@ -480,6 +481,10 @@ export function Abschlussdetail({
               {formatiereZeitpunkt(zeile.zeitraumVon)} bis {formatiereZeitpunkt(zeile.zeitraumBis)}
             </p>
             <p>Abgeschlossen am {formatiereZeitpunkt(zeile.abgeschlossenAm)}</p>
+            <p>
+              Anlass: {ANLASS_NAME[zeile.anlassArt]}
+              {zeile.anlassNotiz === null ? '' : ` — ${zeile.anlassNotiz}`}
+            </p>
           </div>
 
           {/* Die idempotente Antwort (N-04): angesagt, aber ohne den

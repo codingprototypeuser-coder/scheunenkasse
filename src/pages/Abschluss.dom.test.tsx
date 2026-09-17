@@ -966,6 +966,9 @@ describe('Verlauf (F-54)', () => {
     // Betrieb traegt KEIN Merkmal: Ein Merkmal, das jede Zeile traegt,
     // unterscheidet nichts.
     expect(screen.queryByText('Betrieb')).toBeNull()
+    // Der title ist entfallen: Am Tablet gibt es kein Hover, die Bezeichnung
+    // waere dort unerreichbar gewesen. Sie steht jetzt im Detail.
+    expect(screen.getByText('Probelauf').getAttribute('title')).toBeNull()
   })
 
   it('oeffnet den Dialog ueber den Knopf der Zeile', async () => {
