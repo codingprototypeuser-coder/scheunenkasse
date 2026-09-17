@@ -1016,7 +1016,10 @@ describe('Anlegen (Etappe 15, F-02)', () => {
 
   it('zeigt den Satz der Datenbank, wenn der Name vergeben ist', async () => {
     vi.mocked(legeNutzerAn).mockRejectedValue(
-      new AppError('Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.'),
+      new AppError('Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.', {
+        klasse: 'dauerhaft',
+        code: 'SK115',
+      }),
     )
 
     render(<Nutzer client={CLIENT} />)
@@ -1033,7 +1036,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   })
 
   it('nennt den Rueckweg, wenn das Konto steht, der Code aber nicht kommt (R3)', async () => {
-    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg'))
+    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
 
     render(<Nutzer client={CLIENT} />)
     await screen.findByText('Bernd')
