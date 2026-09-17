@@ -1210,3 +1210,147 @@ Lauf zeigt den Fall.
 git add scripts/db-abgleich.mjs scripts/db-abgleich.test.mjs
 git commit -m "fix(tools): let the drift check see constraints born with their column"
 ```
+
+---
+
+### Task 8: Die Bezeichnung wird wieder lesbar
+
+> Diese Aufgabe stand nicht im ursprünglichen Plan. Sie folgt aus zwei Befunden
+> der Prüfung von Aufgabe 5 (Rulings T5-R1 und T5-R2 im Ledger).
+
+**Files:**
+- Create: `src/abschluss/anlass.ts`
+- Modify: `src/pages/Abschluss.tsx` (Konstante auslagern, Merkmalsform, `title` entfernen)
+- Modify: `src/abschluss/Abschlussdetail.tsx` (Abschnitt 1)
+- Test: `src/abschluss/Abschlussdetail.dom.test.tsx`, `src/pages/Abschluss.dom.test.tsx`
+
+**Interfaces:**
+- Produces: `export const ANLASS_NAME: Record<Anlassart, string>` in `src/abschluss/anlass.ts`.
+
+**Der Befund.** Der Entwurf sagt: „Der volle Anlass samt Bezeichnung steht im
+Detail." Der Plan hat das nie umgesetzt. Gemessen am 17.09.2026:
+`src/abschluss/Abschlussdetail.tsx` nennt `anlass` **null Mal**. Die Bezeichnung
+hängt allein als `title` am Verlaufsmerkmal — und ein `title` ist am Tresen-Tablet
+tot, weil es dort kein Hover gibt. Damit wäre `anlass_notiz` ein Feld, das man
+schreiben, aber nie wieder lesen kann.
+
+**Der zweite Befund.** Die Verlaufszeile trägt jetzt zwei Formsprachen: die
+vorhandenen Merkmale sind schlichte `span`, das neue ist eine Pille. Der Plan
+hatte „dieselbe Bauform wie das vorhandene korrigiert-Merkmal" verlangt und dann
+Pillen-Markup vorgeschrieben — er widersprach sich selbst.
+
+- [ ] **Step 1: Die Proben schreiben**
+
+In `src/abschluss/Abschlussdetail.dom.test.tsx`:
+
+```tsx
+  it('nennt den Anlass samt Bezeichnung', async () => {
+    await oeffneDetailMit({ ...ZEILE, anlassArt: 'probelauf', anlassNotiz: 'Sommerfest 2026' })
+
+    // Beides in EINEM Satz: Die Bezeichnung allein sagte nicht, was sie
+    // bezeichnet, und die Art allein verlöre den Namen der Veranstaltung.
+    expect(await screen.findByText(/Anlass: Probelauf — Sommerfest 2026/)).toBeDefined()
+  })
+
+  it('nennt den Anlass auch ohne Bezeichnung, und ohne Gedankenstrich', async () => {
+    await oeffneDetailMit({ ...ZEILE, anlassArt: 'betrieb', anlassNotiz: null })
+
+    // 'betrieb' bekommt im VERLAUF kein Merkmal, im DETAIL aber sehr wohl
+    // eine Zeile: Dort schlägt man Tatsachen nach, und „Betrieb" ist eine.
+    const anlass = await screen.findByText(/^Anlass: Betrieb$/)
+    expect(anlass).toBeDefined()
+  })
+```
+
+`oeffneDetailMit` und `ZEILE` sind die in der Datei vorhandenen Handgriffe
+beziehungsweise Vorlagen; heissen sie dort anders, die dortigen Namen verwenden.
+
+In `src/pages/Abschluss.dom.test.tsx`, an der bestehenden Verlaufsprobe:
+
+```tsx
+    // Der title ist entfallen: Am Tablet gibt es kein Hover, die Bezeichnung
+    // waere dort unerreichbar gewesen. Sie steht jetzt im Detail.
+    expect(screen.getByText('Probelauf').getAttribute('title')).toBeNull()
+```
+
+- [ ] **Step 2: Rot sehen**
+
+```bash
+npx vitest run src/abschluss/Abschlussdetail.dom.test.tsx src/pages/Abschluss.dom.test.tsx
+```
+
+Expected: die beiden Detailproben FAIL („Unable to find an element with the
+text: /Anlass: Probelauf — Sommerfest 2026/"), die `title`-Probe FAIL (sie
+findet noch `Sommerfest 2026`).
+
+- [ ] **Step 3: Die Konstante auslagern**
+
+Create `src/abschluss/anlass.ts`:
+
+```ts
+import type { Anlassart } from './typen'
+
+/**
+ * Die Anlassarten in der Sprache des Tresens.
+ *
+ * Liegt in src/abschluss/ und nicht in src/pages/, weil beide Seiten sie
+ * brauchen: der Verlauf auf der Abschlussseite und der Detaildialog. Ein
+ * Import aus pages/ waere der Schichtung nach verboten (src/abschluss/
+ * importiert nur components/ und lib/).
+ */
+export const ANLASS_NAME: Record<Anlassart, string> = {
+  betrieb: 'Betrieb',
+  probelauf: 'Probelauf',
+  schulung: 'Schulung',
+  unbekannt: 'nicht festgehalten',
+}
+```
+
+In `src/pages/Abschluss.tsx` die dortige Definition **entfernen** und durch
+`import { ANLASS_NAME } from '../abschluss/anlass'` ersetzen.
+
+- [ ] **Step 4: Das Detail nennt den Anlass**
+
+In `src/abschluss/Abschlussdetail.tsx`, in Abschnitt 1 („Zeitraum und
+Abschlusszeitpunkt"), als dritte Zeile des `text-text-schwach`-Blocks:
+
+```tsx
+            <p>
+              Anlass: {ANLASS_NAME[zeile.anlassArt]}
+              {zeile.anlassNotiz === null ? '' : ` — ${zeile.anlassNotiz}`}
+            </p>
+```
+
+- [ ] **Step 5: Eine Formsprache in der Zeile**
+
+In `src/pages/Abschluss.tsx` das neue Merkmal auf die Form der beiden
+vorhandenen bringen — schlichter `span`, kein Pillenhintergrund — und den
+`title` **entfernen**:
+
+```tsx
+                {zeile.anlassArt !== 'betrieb' && (
+                  <span className="font-medium">{ANLASS_NAME[zeile.anlassArt]}</span>
+                )}
+```
+
+`font-medium` statt `text-text-schwach`: Der Anlass ist wichtiger als
+„korrigiert", nicht unwichtiger — er soll auffallen, aber in derselben Sprache
+sprechen. Der `title` entfällt ersatzlos; die Bezeichnung steht jetzt im Detail,
+wo sie jeder erreicht.
+
+- [ ] **Step 6: Grün sehen**
+
+```bash
+npx vitest run
+npx tsc -b --noEmit
+npx oxlint
+```
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/abschluss/anlass.ts src/abschluss/Abschlussdetail.tsx \
+        src/abschluss/Abschlussdetail.dom.test.tsx \
+        src/pages/Abschluss.tsx src/pages/Abschluss.dom.test.tsx
+git commit -m "feat(abschluss): make the occasion readable again after booking"
+```
