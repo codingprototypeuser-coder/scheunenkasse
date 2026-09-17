@@ -160,6 +160,12 @@ const STAND_ROH = {
   korrigiert: false,
   gegenzeichner_id: null,
   gegengezeichnet_am: null,
+  // Absichtlich UNGLEICH geformte Werte, keine zwei Zeichenketten derselben
+  // Gestalt: Eine Vertauschung von anlassArt und anlassNotiz in der Abbildung
+  // (etwa anlassNotiz: zeile.anlass_art) faellt so auf. Waeren beide z.B. 'x',
+  // bliebe die Probe gegen genau diesen Fehler blind.
+  anlass_art: 'probelauf',
+  anlass_notiz: 'Sommerfest 2026',
 }
 
 describe('ladePeriode', () => {
@@ -498,7 +504,26 @@ describe('ladeAbschluesse', () => {
       gegengezeichnet: true,
       gegenzeichnerId: ZEICHNER_ID,
       gegengezeichnetAm: '2026-09-11T09:00:00+00:00',
+      anlassArt: 'probelauf',
+      anlassNotiz: 'Sommerfest 2026',
     })
+  })
+
+  it('traegt eine leere Anlassnotiz als null, nicht als undefined oder leere Zeichenkette', async () => {
+    // Der Normalfall am Tresen: Die meisten Abschluesse tragen keine
+    // Anlassnotiz. null muss durchkommen — undefined liesse toEqual gegen
+    // eine falsche Abbildung blind werden, und '' waere eine stille
+    // Verfaelschung des gespeicherten Werts.
+    const { client } = fakeClient({
+      data: [{ ...STAND_ROH, anlass_art: 'schulung', anlass_notiz: null }],
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = await ladeAbschluesse(client, 20)
+
+    expect(zeilen[0]?.anlassArt).toBe('schulung')
+    expect(zeilen[0]?.anlassNotiz).toBeNull()
   })
 })
 
