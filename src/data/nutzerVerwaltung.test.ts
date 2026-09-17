@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import { AppError } from '../lib/errors'
-import { ladeNutzer, ladeRuecksetzcode, setzeAktiv, setzeKontakt, setzeRolle } from './nutzerVerwaltung'
+import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from './nutzerVerwaltung'
 
 interface Antwort { data: unknown; error: unknown; status: number }
 
@@ -152,5 +152,42 @@ describe('ladeRuecksetzcode', () => {
       error: { code: 'SK114', message: 'Für ein deaktiviertes Konto lässt sich kein Rücksetzcode erzeugen.' },
     })
     await expect(ladeRuecksetzcode(client, 'p-x')).rejects.toBeInstanceOf(AppError)
+  })
+})
+
+describe('legeNutzerAn', () => {
+  it('ruft nutzer_anlegen mit den vier Feldern und uebersetzt die Antwort', async () => {
+    const { client, protokoll } = fakeClient({ data: ROH, error: null, status: 200 })
+
+    const zeile = await legeNutzerAn(client, {
+      anmeldename: 'bernd123',
+      anzeigename: 'Bernd',
+      rolle: 'verwalter',
+      email: null,
+    })
+
+    expect(zeile).toEqual(ZEILE)
+    expect(protokoll.rpcName).toBe('nutzer_anlegen')
+    expect(protokoll.rpcArgs).toEqual({
+      p_anmeldename: 'bernd123',
+      p_anzeigename: 'Bernd',
+      p_rolle: 'verwalter',
+      p_email: null,
+    })
+  })
+
+  it('reicht den Satz der Datenbank unveraendert durch — SK115 ist am Tresen lesbar', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: 'SK115', message: 'Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.' },
+      status: 400,
+    })
+
+    await expect(
+      legeNutzerAn(client, { anmeldename: 'bernd123', anzeigename: 'Bernd', rolle: 'benutzer', email: null }),
+    ).rejects.toThrow(AppError)
+    await expect(
+      legeNutzerAn(client, { anmeldename: 'bernd123', anzeigename: 'Bernd', rolle: 'benutzer', email: null }),
+    ).rejects.toThrow('Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.')
   })
 })

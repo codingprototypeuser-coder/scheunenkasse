@@ -28,6 +28,22 @@ export interface NutzerZeile {
   istIch: boolean
 }
 
+/**
+ * Die vier Felder des Anlegen-Formulars (Etappe 15, F-02).
+ *
+ * `anmeldename` ist die Eingabe, NICHT die fertige Adresse: Ohne @ macht die
+ * Datenbank daraus die Kunstadresse, mit @ gilt sie als E-Mail-Adresse — die
+ * Rechnung steht in public.nutzer_anlegen und in src/auth/anmeldename.ts,
+ * nicht ein drittes Mal hier.
+ */
+export interface NutzerEntwurf {
+  anmeldename: string
+  anzeigename: string
+  rolle: Rolle
+  /** Kontaktadresse des Profils; null heisst "keine". Nicht die Anmeldeadresse. */
+  email: string | null
+}
+
 /** Die drei Rollen in aufsteigender Befugnis — dieselbe Ordnung wie das Enum public.rolle. */
 export const ROLLEN: readonly Rolle[] = ['benutzer', 'verwalter', 'admin']
 

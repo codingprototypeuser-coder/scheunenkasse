@@ -1,7 +1,7 @@
 import type { Kassenclient } from '../lib/supabase'
 import { zuAppError } from '../lib/errors'
 import type { Rolle } from './nutzerProfil'
-import type { NutzerZeile, Ruecksetzcode } from '../nutzer/typen'
+import type { NutzerEntwurf, NutzerZeile, Ruecksetzcode } from '../nutzer/typen'
 
 /**
  * Die Nutzerverwaltung (F-03, Etappe 13) — vier RPCs, je eine Handlung (R1).
@@ -72,6 +72,34 @@ export async function setzeKontakt(
       p_profil_id: id,
       p_anzeigename: anzeigename,
       p_email: email,
+    } as never,
+  )
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return zuZeile(data as unknown as NutzerZeileRoh)
+}
+
+/**
+ * Legt ein Anmeldekonto an (Etappe 15, F-02) und gibt die fertige Listenzeile
+ * zurueck.
+ *
+ * DAS KONTO ENTSTEHT OHNE PASSWORT. Der Aufrufer holt den Startcode danach
+ * ueber denselben Weg wie eine Ruecksetzung — src/auth/passwort.ts und
+ * ladeRuecksetzcode. Das ist Absicht und keine Unvollstaendigkeit: Ein
+ * Passwort zu setzen braeuchte einen Dienstschluessel, ein Code nicht.
+ *
+ * Nur fuer Admins — sonst SK002; SK115 fuer einen vergebenen Anmeldenamen,
+ * SK116 fuer eine unzulaessige Namensform.
+ */
+export async function legeNutzerAn(client: Kassenclient, entwurf: NutzerEntwurf): Promise<NutzerZeile> {
+  // Wie bei setzeKontakt: Die erzeugten Typen melden p_email als string; zur
+  // Laufzeit nimmt die Funktion null. Einmaliger Cast, hier begruendet.
+  const { data, error, status } = await client.rpc(
+    'nutzer_anlegen',
+    {
+      p_anmeldename: entwurf.anmeldename,
+      p_anzeigename: entwurf.anzeigename,
+      p_rolle: entwurf.rolle,
+      p_email: entwurf.email,
     } as never,
   )
   if (error !== null && error !== undefined) throw zuAppError(error, status)
