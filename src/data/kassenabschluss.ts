@@ -4,6 +4,7 @@ import { zuAppError } from '../lib/errors'
 import type {
   Abschlussergebnis,
   Abschlusszeile,
+  Anlassart,
   Beteiligter,
   Detaildaten,
   Gegenzeichner,
@@ -66,7 +67,8 @@ const VERLAUF_SPALTEN =
   'id,nutzer_id,zeitraum_von,zeitraum_bis,abgeschlossen_am,soll_cent,ist_cent,' +
   'differenz_cent,uebergabe_cent,wechselgeld_start_cent,wechselgeld_rest_cent,' +
   'soll_korrigiert_cent,ist_korrigiert_cent,uebergabe_korrigiert_cent,' +
-  'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am'
+  'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am,' +
+  'anlass_art,anlass_notiz'
 
 interface PeriodeRoh {
   hat_vorgaenger: boolean
@@ -107,6 +109,8 @@ interface VerlaufRohzeile {
   korrigiert: boolean
   gegenzeichner_id: string | null
   gegengezeichnet_am: string | null
+  anlass_art: Anlassart
+  anlass_notiz: string | null
 }
 
 /** Eine Zeile, wie public.kassenabschluss_zaehlung sie liefert. */
@@ -167,6 +171,8 @@ export async function bucheAbschluss(
   zeilen: Zaehlzeile[],
   wechselgeldRestCent: number,
   gegenzeichnerId: string | null,
+  anlassArt: Exclude<Anlassart, 'unbekannt'>,
+  anlassNotiz: string | null,
 ): Promise<Abschlussergebnis> {
   const argumente = {
     p_abschluss_id: abschlussId,
@@ -180,6 +186,11 @@ export async function bucheAbschluss(
     })),
     p_wechselgeld_rest_cent: wechselgeldRestCent,
     p_gegenzeichner_id: gegenzeichnerId,
+    p_anlass_art: anlassArt,
+    // Leerraum wird hier zu null, damit ein versehentliches Leerzeichen keinen
+    // Abschluss verweigert. Die RPC prueft es trotzdem (SK056) — es gibt
+    // keinen vertrauenswuerdigen Client.
+    p_anlass_notiz: anlassNotiz === null ? null : (anlassNotiz.trim() || null),
   } satisfies Record<keyof AbschlussBuchenArgsGeneriert, unknown>
 
   const { data, error, status } = await client.rpc(
@@ -248,6 +259,8 @@ export async function ladeAbschluesse(
     gegengezeichnet: zeile.gegengezeichnet_am !== null,
     gegenzeichnerId: zeile.gegenzeichner_id,
     gegengezeichnetAm: zeile.gegengezeichnet_am,
+    anlassArt: zeile.anlass_art,
+    anlassNotiz: zeile.anlass_notiz,
   }))
 }
 

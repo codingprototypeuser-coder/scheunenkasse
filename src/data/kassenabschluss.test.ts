@@ -21,7 +21,8 @@ const VERLAUF_SPALTEN =
   'id,nutzer_id,zeitraum_von,zeitraum_bis,abgeschlossen_am,soll_cent,ist_cent,' +
   'differenz_cent,uebergabe_cent,wechselgeld_start_cent,wechselgeld_rest_cent,' +
   'soll_korrigiert_cent,ist_korrigiert_cent,uebergabe_korrigiert_cent,' +
-  'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am'
+  'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am,' +
+  'anlass_art,anlass_notiz'
 
 interface Antwort {
   data: unknown
@@ -228,6 +229,8 @@ describe('bucheAbschluss', () => {
       [{ stueckelungCent: 5000, anzahl: 1 }],
       4000,
       null,
+      'betrieb',
+      null,
     )
 
     expect(ergebnis.differenzCent).toBe(1000)
@@ -253,7 +256,7 @@ describe('bucheAbschluss', () => {
       status: 200,
     })
 
-    await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [{ stueckelungCent: 5000, anzahl: 1 }], 0, ZEICHNER_ID)
+    await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [{ stueckelungCent: 5000, anzahl: 1 }], 0, ZEICHNER_ID, 'betrieb', null)
 
     expect(protokoll.rpcName).toBe('kassenabschluss_buchen')
     expect(protokoll.rpcArgs).toEqual({
@@ -262,6 +265,8 @@ describe('bucheAbschluss', () => {
       p_zaehlung: [{ stueckelung_cent: 5000, anzahl: 1 }],
       p_wechselgeld_rest_cent: 0,
       p_gegenzeichner_id: ZEICHNER_ID,
+      p_anlass_art: 'betrieb',
+      p_anlass_notiz: null,
     })
   })
 
@@ -283,7 +288,7 @@ describe('bucheAbschluss', () => {
       status: 200,
     })
 
-    await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [{ stueckelungCent: 1, anzahl: 1 }], 0, null)
+    await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [{ stueckelungCent: 1, anzahl: 1 }], 0, null, 'betrieb', null)
 
     expect((protokoll.rpcArgs as Record<string, unknown>).p_gegenzeichner_id).toBeNull()
     expect('p_gegenzeichner_id' in (protokoll.rpcArgs as object)).toBe(true)
@@ -305,7 +310,7 @@ describe('bucheAbschluss', () => {
       status: 200,
     })
 
-    const ergebnis = await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null)
+    const ergebnis = await bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null, 'betrieb', null)
 
     expect(ergebnis.bereitsGebucht).toBe(true)
     // Und die GESPEICHERTEN Zahlen, nicht neu gerechnete.
@@ -332,7 +337,7 @@ describe('bucheAbschluss', () => {
       status: 200,
     })
 
-    await bucheAbschluss(client, ABSCHLUSS_ID, genau, [{ stueckelungCent: 1, anzahl: 1 }], 0, null)
+    await bucheAbschluss(client, ABSCHLUSS_ID, genau, [{ stueckelungCent: 1, anzahl: 1 }], 0, null, 'betrieb', null)
 
     expect((protokoll.rpcArgs as Record<string, unknown>).p_zeitraum_von).toBe(genau)
   })
@@ -345,8 +350,44 @@ describe('bucheAbschluss', () => {
       status: 400,
     })
 
-    await expect(bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null)).rejects.toThrow(satz)
-    await expect(bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null)).rejects.toBeInstanceOf(AppError)
+    await expect(bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null, 'betrieb', null)).rejects.toThrow(satz)
+    await expect(bucheAbschluss(client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00', [], 0, null, 'betrieb', null)).rejects.toBeInstanceOf(AppError)
+  })
+
+  it('reicht den Anlass durch und macht aus Leerraum null', async () => {
+    const { client, protokoll } = fakeClient({
+      data: {
+        abschluss_id: ABSCHLUSS_ID,
+        bereits_gebucht: false,
+        soll_cent: 0,
+        ist_cent: 0,
+        differenz_cent: 0,
+        uebergabe_cent: 0,
+        zeitraum_von: '2026-09-09T17:00:00+00:00',
+        zeitraum_bis: '2026-09-09T23:00:00+00:00',
+      },
+      error: null,
+      status: 200,
+    })
+
+    await bucheAbschluss(
+      client, ABSCHLUSS_ID, '2026-09-09T17:00:00+00:00',
+      [{ stueckelungCent: 5000, anzahl: 1 }], 0, null, 'probelauf', '   ',
+    )
+
+    expect(protokoll.rpcArgs).toEqual({
+      p_abschluss_id: ABSCHLUSS_ID,
+      p_zeitraum_von: '2026-09-09T17:00:00+00:00',
+      p_zaehlung: [{ stueckelung_cent: 5000, anzahl: 1 }],
+      p_wechselgeld_rest_cent: 0,
+      p_gegenzeichner_id: null,
+      p_anlass_art: 'probelauf',
+      // Leerraum wird zu null: Die Datenbank wiese ihn mit SK056 ab, und ein
+      // versehentliches Leerzeichen ist kein Grund, einen Abschluss zu
+      // verweigern. Die RPC prueft trotzdem — es gibt keinen vertrauens-
+      // wuerdigen Client (N-13).
+      p_anlass_notiz: null,
+    })
   })
 })
 

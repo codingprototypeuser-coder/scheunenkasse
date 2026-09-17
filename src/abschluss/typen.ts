@@ -72,6 +72,13 @@ export interface Abschlussergebnis {
  * Die Felder mit `korrigiert` im Namen tragen OHNE Korrektur den
  * Ursprungswert. `korrigiert` sagt, ob ueberhaupt eine vorliegt.
  */
+
+/**
+ * Wozu ein Abschluss gehoert. `unbekannt` traegt nur der Altbestand — die RPC
+ * weist ihn fuer neue Buchungen mit SK056 ab.
+ */
+export type Anlassart = 'betrieb' | 'probelauf' | 'schulung' | 'unbekannt'
+
 export interface Abschlusszeile {
   id: string
   nutzerId: string
@@ -92,6 +99,8 @@ export interface Abschlusszeile {
   gegengezeichnet: boolean
   gegenzeichnerId: string | null
   gegengezeichnetAm: string | null
+  anlassArt: Anlassart
+  anlassNotiz: string | null
 }
 
 /** Eine waehlbare gegenzeichnende Person (F-52). */

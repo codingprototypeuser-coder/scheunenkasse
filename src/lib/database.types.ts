@@ -512,6 +512,8 @@ export type Database = {
       kassenabschluss: {
         Row: {
           abgeschlossen_am: string
+          anlass_art: string
+          anlass_notiz: string | null
           gegengezeichnet_am: string | null
           gegenzeichner_id: string | null
           id: string
@@ -526,6 +528,8 @@ export type Database = {
         }
         Insert: {
           abgeschlossen_am?: string
+          anlass_art?: string
+          anlass_notiz?: string | null
           gegengezeichnet_am?: string | null
           gegenzeichner_id?: string | null
           id: string
@@ -540,6 +544,8 @@ export type Database = {
         }
         Update: {
           abgeschlossen_am?: string
+          anlass_art?: string
+          anlass_notiz?: string | null
           gegengezeichnet_am?: string | null
           gegenzeichner_id?: string | null
           id?: string
@@ -1126,6 +1132,8 @@ export type Database = {
       v_kassenabschluss_stand: {
         Row: {
           abgeschlossen_am: string | null
+          anlass_art: string | null
+          anlass_notiz: string | null
           differenz_cent: number | null
           differenz_korrigiert_cent: number | null
           gegengezeichnet_am: string | null
@@ -1288,6 +1296,8 @@ export type Database = {
       kassenabschluss_buchen: {
         Args: {
           p_abschluss_id: string
+          p_anlass_art: string
+          p_anlass_notiz: string
           p_gegenzeichner_id: string
           p_wechselgeld_rest_cent: number
           p_zaehlung: Json
