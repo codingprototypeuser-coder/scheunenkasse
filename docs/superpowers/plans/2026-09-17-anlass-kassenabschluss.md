@@ -1065,3 +1065,148 @@ aufgefallen sind — beide hätten sonst erst in prod zugeschlagen:
 2. Die Rechte auf `public.kassenabschluss` sind **spaltenweise** vergeben. Ohne
    ein zusätzliches `grant select (anlass_art, anlass_notiz)` bekäme die
    Anwendung 42501, weil die Sicht unter `security_invoker` läuft (Task 1).
+
+---
+
+### Task 7: Der Driftwächter erkennt die Inline-Spaltenbedingung
+
+> Diese Aufgabe stand nicht im ursprünglichen Plan. Sie folgt aus einem Befund
+> von Aufgabe 1 (Ruling T1-R1 im Ledger) und läuft **vor** Aufgabe 2, weil ein
+> falsch rot leuchtender Driftwächter jede spätere Messung unlesbar macht.
+
+**Files:**
+- Modify: `scripts/db-abgleich.mjs:227-233` (`bedingungErzeugtIn`)
+- Test: `scripts/db-abgleich.test.mjs`
+
+**Interfaces:**
+- Consumes: nichts.
+- Produces: nichts für spätere Aufgaben. `npm run db:abgleich` ist danach wieder grün.
+
+**Der Befund.** `bedingungErzeugtIn` kennt genau zwei Formen, in denen eine
+Migration eine benannte Bedingung anlegt: den `create table (… constraint NAME
+…)`-Block und `alter table … add constraint NAME`. Die dritte gültige Form —
+`alter table … add column … constraint NAME check (…)` — kennt sie nicht.
+Gemessen am 17.09.2026: Nach der Migration aus Aufgabe 1 meldet
+`npm run db:abgleich` **zwei Objekte, die keine Migration nennt**
+(`kassenabschluss_anlass_art_bekannt`, `kassenabschluss_anlass_notiz_brauchbar`),
+obwohl beide Namen wörtlich in dieser einen Migration stehen.
+
+Das ist falsches **Rot**. Es ist weniger gefährlich als falsches Grün, aber
+nicht harmlos: Ein Wächter, der ohne Anlass anschlägt, wird weggeklickt — und
+dann schützt er nichts mehr.
+
+**Die Falle, die diese Aufgabe schwer macht.** Probe (s) der Testdatei enthält
+die Variante `alter table public.artikel add column zzz_x integer, drop
+constraint zzz_bed;` und verlangt, dass sie als **Entfernung** gilt. Ein
+naives neues Muster (`add column` … irgendwo später … `constraint NAME`)
+läse dieses `drop constraint zzz_bed` als Anlage und machte Probe (s) rot —
+oder, schlimmer, liesse eine echte Entfernung als belegt durchgehen. Die
+Brücke im neuen Muster darf ein `drop constraint` deshalb **nicht
+überspringen**.
+
+- [ ] **Step 1: Die beiden Proben schreiben**
+
+In `scripts/db-abgleich.test.mjs`, ans Ende der Datei, und die
+Inhaltsübersicht im Kopf um zwei Zeilen ergänzen:
+
+```js
+test('Probe (v): eine Bedingung, die mit ihrer Spalte entsteht, gilt als angelegt', () => {
+  // Die dritte gueltige Anlageform, die bedingungErzeugtIn bis zum 17.09.2026
+  // nicht kannte: `add column ... constraint NAME check (...)`. Gemessen an
+  // 20260917120000_kassenabschluss_anlass.sql, wo beide Bedingungen so
+  // entstehen — db:abgleich meldete sie als "keine Migration nennt".
+  const anlage =
+    'alter table public.artikel\n'
+    + "  add column zzz_art text not null default 'x'\n"
+    + '    constraint zzz_art_bekannt check (zzz_art in (\'x\', \'y\'));\n'
+  const abbildzeile =
+    "bedingung public.artikel.zzz_art_bekannt CHECK ((zzz_art = ANY (ARRAY['x'::text, 'y'::text]))) deferrable=false deferred=false"
+
+  const { offen } = pruefeAbbild(abbildzeile, `${quelle}\n${anlage}`)
+
+  assert.equal(offen.length, 0, 'die Migration nennt die Bedingung — sie ist keine Abweichung')
+})
+
+test('Probe (w): ein `drop constraint` in derselben Anweisung gilt NICHT als Anlage', () => {
+  // Die Falle des neuen Musters. `alter table t add column x int, drop
+  // constraint NAME;` enthaelt `add column` UND den Namen — ein Muster mit
+  // einer Bruecke, die das `drop constraint` ueberspringt, hielte die
+  // ENTFERNUNG fuer eine ANLAGE. Das waere falsches Gruen: eine von Hand
+  // wiederhergestellte Bedingung ginge als erklaert durch.
+  const anlage = 'alter table public.artikel add constraint zzz_bed check (true);\n'
+  const entfernung = 'alter table public.artikel add column zzz_y integer, drop constraint zzz_bed;\n'
+  const abbildzeile = 'bedingung public.artikel.zzz_bed CHECK (true) deferrable=false deferred=false'
+
+  const { offen } = pruefeAbbild(abbildzeile, `${quelle}\n${anlage}${entfernung}`)
+
+  assert.equal(offen.length, 1, 'die Bedingung ist entfernt — ein Fund gilt als Abweichung')
+})
+```
+
+- [ ] **Step 2: Rot sehen — und zwar nur Probe (v)**
+
+Run: `node --test scripts/db-abgleich.test.mjs`
+Expected: Probe (v) **FAIL** (`offen.length` ist 1 statt 0 — die Form wird
+nicht erkannt). Probe (w) ist **grün**, weil das heutige Muster die Form gar
+nicht erst kennt. Probe (s) ist grün.
+
+Probe (w) ist damit heute noch keine Rot-Evidenz, sondern die Wache, die in
+Step 3 rot würde, wenn das neue Muster zu weit greift. Genau dafür steht sie
+da. Notiere beide Ausgaben im Bericht.
+
+- [ ] **Step 3: Die dritte Form aufnehmen**
+
+In `scripts/db-abgleich.mjs`, `bedingungErzeugtIn` bekommt einen dritten
+Eintrag und einen Kommentar, der sagt, warum die Brücke eng ist:
+
+```js
+function bedingungErzeugtIn(schema, tabelle, name) {
+  return [
+    `create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?${schema}\\.${tabelle}\\s*\\(` +
+      `${BLOCK_ZEICHEN}*?constraint\\s+${name}${NACH}${BLOCK_ZEICHEN}*?\\n\\);`,
+    `alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?${schema}\\.${tabelle}\\s+add\\s+constraint\\s+${name}${NACH}`,
+    // Die dritte Form: die Bedingung entsteht MIT ihrer Spalte,
+    // `add column ... constraint NAME check (...)`. Ohne sie meldete der
+    // Abgleich am 17.09.2026 zwei Bedingungen als unbelegt, die woertlich in
+    // einer Migration stehen — falsches Rot, und ein Waechter, der ohne
+    // Anlass anschlaegt, wird weggeklickt.
+    //
+    // Die Bruecke ueberspringt KEIN `drop constraint`: In
+    // `add column x int, drop constraint NAME;` steht der Name zwar hinter
+    // einem `add column`, aber die Anweisung ENTFERNT ihn. Eine weite
+    // Bruecke machte daraus falsches Gruen. Probe (w) haelt das fest.
+    `alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?${schema}\\.${tabelle}${NACH}` +
+      `(?:(?!;|drop\\s+constraint)[\\s\\S])*?add\\s+column` +
+      `(?:(?!;|drop\\s+constraint)[\\s\\S])*?constraint\\s+${name}${NACH}`,
+  ]
+}
+```
+
+- [ ] **Step 4: Grün sehen — alle Proben, nicht nur die neuen**
+
+```bash
+node --test scripts/db-abgleich.test.mjs
+npm run test:tools
+```
+
+Expected: alle grün. **Probe (s) muss grün bleiben** — sie ist die Wache
+gegen das zu weite Muster. Wird sie rot, greift die Brücke zu weit; dann ist
+das Muster falsch, nicht die Probe.
+
+- [ ] **Step 5: Am echten Fall messen**
+
+```bash
+SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)" npm run db:abbild --silent > /tmp/abbild-dev.txt
+SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)" npm run db:abgleich --silent -- /tmp/abbild-dev.txt
+```
+
+Expected: keine Abweichung mehr; die beiden Bedingungen aus Aufgabe 1 sind
+erklärt. Das ist der eigentliche Beleg — die Proben zeigen die Form, dieser
+Lauf zeigt den Fall.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add scripts/db-abgleich.mjs scripts/db-abgleich.test.mjs
+git commit -m "fix(tools): let the drift check see constraints born with their column"
+```
