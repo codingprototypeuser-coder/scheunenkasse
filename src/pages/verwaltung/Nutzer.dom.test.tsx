@@ -464,5 +464,10 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     await waitFor(() =>
       expect(screen.getByText(/Das Konto ist angelegt, aber es liegt noch kein Startcode vor/)).toBeTruthy(),
     )
+    // Die Ueberschrift muss wahr sein: Das Konto STEHT, nur der Code fehlt.
+    // Ohne diese Probe waere eine falsche Ueberschrift daneben schon gruen
+    // gewesen — die Zusicherung oben prueft nur den Satz, nicht den Rahmen.
+    expect(screen.getByText('Konto angelegt, Startcode fehlt noch')).toBeTruthy()
+    expect(screen.queryByText('Die Änderung wurde nicht gespeichert')).toBeNull()
   })
 })

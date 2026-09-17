@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -66,6 +66,17 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   const [ruecksetzung, setRuecksetzung] = useState<{ zeile: Zeile; code: Ruecksetzcode; neu: boolean } | null>(null)
   const [anlegen, setAnlegen] = useState<NutzerEntwurf | null>(null)
   const [anlegenFehler, setAnlegenFehler] = useState<string | null>(null)
+  /**
+   * R3, Fund der Nachpruefung vom 17.09.2026: Reisst der Ruecksetzungsschritt
+   * NACH dem Anlegen, ist das Konto trotzdem gespeichert — der generische
+   * `fehler`-Kasten mit der Ueberschrift "Die Änderung wurde nicht
+   * gespeichert" waere hier eine Luege neben einem wahren Satz. Ein EIGENER
+   * Zustand mit eigener, wahrer Ueberschrift statt einer Wiederverwendung von
+   * `fehler`.
+   */
+  const [anlegenTeilerfolg, setAnlegenTeilerfolg] = useState<string | null>(null)
+  const anmeldenameHinweisId = useId()
+  const anlegenEmailHinweisId = useId()
 
   const ersetzt = ersatz.durchlauf === zustand.durchlaeufe ? ersatz.zeilen : {}
   const zeilen = zustand.phase === 'bereit' ? zustand.daten.map((z) => ersetzt[z.id] ?? z) : []
@@ -125,13 +136,14 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    */
   async function zuruecksetzen(
     zeile: Zeile,
-    zusatz: { neu?: boolean; fehlersatz?: string } = {},
+    zusatz: { neu?: boolean; teilerfolgSatz?: string } = {},
   ) {
     if (arbeitetId !== null) return
     if (zeile.anmeldename === null) return
 
     setFehler(null)
     setStatus(null)
+    setAnlegenTeilerfolg(null)
     setArbeitetId(zeile.id)
     try {
       let code = await ladeRuecksetzcode(client, zeile.id)
@@ -141,7 +153,16 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       }
       setRuecksetzung({ zeile, code, neu: zusatz.neu === true })
     } catch (unbekannt) {
-      setFehler(zusatz.fehlersatz ?? zuAppError(unbekannt).message)
+      // `teilerfolgSatz` kommt AUSSCHLIESSLICH aus anlegenSpeichern (R3): Nur
+      // dort ist das Konto zu diesem Zeitpunkt schon gespeichert, und der
+      // generische `fehler`-Kasten waere neben diesem Satz eine falsche
+      // Ueberschrift. Der gewoehnliche Ruecksetzungsaufruf aus der Zeile
+      // kennt keinen Teilerfolg — dort bleibt es beim `fehler`-Kasten.
+      if (zusatz.teilerfolgSatz !== undefined) {
+        setAnlegenTeilerfolg(zusatz.teilerfolgSatz)
+      } else {
+        setFehler(zuAppError(unbekannt).message)
+      }
     } finally {
       setArbeitetId(null)
     }
@@ -156,6 +177,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   function oeffneAnlegen() {
     if (arbeitetId !== null) return
     setAnlegenFehler(null)
+    setAnlegenTeilerfolg(null)
     setAnlegen(LEERER_ENTWURF)
   }
 
@@ -165,6 +187,12 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * zuruecknehmen liesse sich das nur mit einem Loeschweg, den es nicht gibt.
    * Deshalb nennt der Satz den Knopf in der Zeile, und die Liste wird neu
    * geladen, damit das neue Konto dort auch steht.
+   *
+   * DER TEILERFOLG BEKOMMT EINE EIGENE UEBERSCHRIFT (Nachpruefung
+   * 17.09.2026): `zuruecksetzen` zeigt diesen Fall ueber `anlegenTeilerfolg`
+   * an, NICHT ueber den generischen `fehler`-Kasten — dessen Ueberschrift
+   * "Die Änderung wurde nicht gespeichert" waere hier schlicht falsch, das
+   * Konto steht ja schon.
    */
   async function anlegenSpeichern(ereignis: SubmitEvent) {
     ereignis.preventDefault()
@@ -202,7 +230,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setStatus(`${zeile.anzeigename} ist angelegt.`)
     await zuruecksetzen(zeile, {
       neu: true,
-      fehlersatz:
+      teilerfolgSatz:
         'Das Konto ist angelegt, aber es liegt noch kein Startcode vor. ' +
         'Bitte in der Zeile „Passwort zurücksetzen“ wählen.',
     })
@@ -263,6 +291,18 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       {fehler !== null && (
         <Hinweis art="fehler" titel="Die Änderung wurde nicht gespeichert">
           <p>{fehler}</p>
+        </Hinweis>
+      )}
+
+      {/* EIGENER Kasten statt des `fehler`-Kastens oben (R3, Nachpruefung
+          17.09.2026): In diesem Fall STEHT das Konto schon — "Die Änderung
+          wurde nicht gespeichert" waere hier falsch, und zwei Saetze, die sich
+          widersprechen, sind am Tresen nicht verstaendlich. `warnung` statt
+          `fehler`, weil nichts verloren ist und der naechste Schritt genannt
+          ist. */}
+      {anlegenTeilerfolg !== null && (
+        <Hinweis art="warnung" hoeflich titel="Konto angelegt, Startcode fehlt noch">
+          <p>{anlegenTeilerfolg}</p>
         </Hinweis>
       )}
 
@@ -494,20 +534,25 @@ export function Nutzer({ client }: { client: Kassenclient }) {
             )}
             {/* Der Hinweis steht ALS GESCHWISTER unter dem Feld, nicht im
                 <label> selbst — sonst wuerde getByLabelText('Anmeldename')
-                den ganzen Hinweistext mitlesen und die Zeile nie treffen,
-                wie Preislisten.tsx (Zeile ~606) es schon vormacht. */}
+                den ganzen Hinweistext mitlesen und die Zeile nie treffen
+                (empirisch geprueft, Nachpruefung 17.09.2026 — die zuerst
+                genannte Stelle Preislisten.tsx:606 ist dort ein alleinstehender
+                Sachstand ohne Feld und kein Beleg fuer dieses Muster).
+                aria-describedby verbindet Feld und Hinweis trotzdem wieder,
+                genau wie in Geldfeld.tsx/Ganzzahlfeld.tsx. */}
             <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">
                 <span>Anmeldename</span>
                 <input
                   autoCapitalize="none"
                   autoCorrect="off"
+                  aria-describedby={anmeldenameHinweisId}
                   className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                   value={anlegen.anmeldename}
                   onChange={(e) => setAnlegen({ ...anlegen, anmeldename: e.target.value })}
                 />
               </label>
-              <span className="text-sm text-text-schwach">
+              <span id={anmeldenameHinweisId} className="text-sm text-text-schwach">
                 Ein Name wie „bernd123“ genügt. Wer eine E-Mail-Adresse einträgt,
                 meldet sich damit an.
               </span>
@@ -541,6 +586,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   inputMode="email"
                   autoCapitalize="none"
                   autoCorrect="off"
+                  aria-describedby={anlegenEmailHinweisId}
                   className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                   value={anlegen.email ?? ''}
                   onChange={(e) =>
@@ -548,7 +594,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   }
                 />
               </label>
-              <span className="text-sm text-text-schwach">
+              <span id={anlegenEmailHinweisId} className="text-sm text-text-schwach">
                 Nur als Kontaktadresse. Die Anmeldung läuft darüber nicht.
               </span>
             </div>
