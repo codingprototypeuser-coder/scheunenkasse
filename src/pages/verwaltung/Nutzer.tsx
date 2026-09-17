@@ -239,13 +239,22 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
     setAnlegen(null)
     zustand.neuLaden()
-    setStatus(`${zeile.anzeigename} ist angelegt.`)
     await zuruecksetzen(zeile, {
       neu: true,
       teilerfolgSatz:
         'Das Konto ist angelegt, aber es liegt noch kein Startcode vor. ' +
         'Bitte in der Zeile „Passwort zurücksetzen“ wählen.',
     })
+    // ERST NACH `zuruecksetzen` setzen (Fund von Fix-Runde 3, Nachpruefung
+    // 17.09.2026): `zuruecksetzen` loescht `status` selbst als eine seiner
+    // ersten Zeilen (setStatus(null)), synchron, bevor sein erstes `await`
+    // greift — stand dieser Aufruf davor, batchte React beide Aufrufe in
+    // denselben Durchlauf, und der Satz erreichte den Bildschirm nie, in
+    // KEINEM der beiden Ausgaenge. Der Satz bleibt in BEIDEN Ausgaengen wahr
+    // (das Konto ist so oder so angelegt) und widerspricht dem
+    // Teilerfolg-Hinweis im Fehlerfall nicht — er wiederholt denselben
+    // Fakt nur knapper.
+    setStatus(`${zeile.anzeigename} ist angelegt.`)
   }
 
   async function kontaktSpeichern(ereignis: SubmitEvent) {

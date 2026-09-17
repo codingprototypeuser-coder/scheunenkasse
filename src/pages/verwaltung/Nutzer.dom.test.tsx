@@ -414,6 +414,30 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     expect(vi.mocked(fordereRuecksetzungAn)).toHaveBeenCalledWith('neu.tresen@konto.scheunenkasse.invalid')
   })
 
+  it('meldet "X ist angelegt.", statt den Satz vor der Anzeige zu loeschen (Fix-Runde 3)', async () => {
+    vi.mocked(ladeRuecksetzcode)
+      .mockResolvedValueOnce(KEIN_CODE)
+      .mockResolvedValueOnce({
+        code: '32569766', angefordertAm: '2026-09-17T16:00:00+00:00',
+        gueltigBis: '2026-09-17T17:00:00+00:00', zuvorGelesenVon: null, zuvorGelesenAm: null,
+      })
+
+    render(<Nutzer client={CLIENT} />)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+
+    await waitFor(() => expect(screen.getByText('32569766')).toBeTruthy())
+    // VORHER (Fund von Fix-Runde 3): `setStatus(text)` in anlegenSpeichern
+    // stand vor `await zuruecksetzen(...)`, dessen erste synchrone Zeile
+    // selbst `setStatus(null)` ist — React batcht beides in denselben
+    // Durchlauf, der Satz kam nie am Bildschirm an, unabhaengig vom Ausgang.
+    expect(screen.getByText('Neu am Tresen ist angelegt.')).toBeTruthy()
+  })
+
   it('weist eine unzulaessige Namensform ab, bevor sie den Server erreicht', async () => {
     render(<Nutzer client={CLIENT} />)
     await screen.findByText('Bernd')
