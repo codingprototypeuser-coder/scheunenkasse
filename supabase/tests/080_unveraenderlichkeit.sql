@@ -234,15 +234,6 @@ insert into tap (zeile) select throws_ok(
   'SK090', null,
   'ein zweites Mal gegenzeichnen geht nicht — die Ausnahme gilt nur von NULL aus');
 
--- Der Anlass gehoert NICHT auf die Weisse Liste. Er wird beim Buchen gesetzt
--- und danach nie wieder — sonst waere ein Probelauf nachtraeglich zu Betrieb
--- zu erklaeren.
-insert into tap (zeile) select throws_ok(
-  format($$update public.kassenabschluss set anlass_art = 'betrieb' where id = %L$$,
-         (select id from kennung where name = 'abschluss')),
-  'SK090', null,
-  'der Anlass laesst sich nicht nachtraeglich aendern — ein Probelauf bleibt einer');
-
 insert into tap (zeile) select throws_ok(
   format($$update public.kassenabschluss
               set gegenzeichner_id = null, gegengezeichnet_am = null
@@ -269,6 +260,29 @@ insert into tap (zeile) select throws_ok(
          (select id from kennung where name = 'profil_fremd')),
   'SK090', null,
   'Gegenzeichnung zusammen mit einer Betragsaenderung wird abgewiesen — die Weisse Liste vergleicht ALLE uebrigen Spalten');
+
+-- Der Anlass gehoert NICHT auf die Weisse Liste — und DAS muss an einer noch
+-- nicht gegengezeichneten Zeile gemessen werden. An einer bereits
+-- gegengezeichneten scheitert JEDES update am allgemeinen Ast, weil die
+-- Ausnahme `old.gegenzeichner_id is null` verlangt; die Probe waere dann
+-- gruen, ohne ueber den Differenzvergleich etwas auszusagen.
+insert into tap (zeile) select throws_ok(
+  $$update public.kassenabschluss set anlass_art = 'probelauf'
+     where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000002'$$,
+  'SK090', null,
+  'der Anlass laesst sich nicht nachtraeglich aendern — ein Probelauf bleibt einer');
+
+-- Der schaerfste Fall fuer die neue Spalte: eine ERLAUBTE Gegenzeichnung und
+-- eine Anlassaenderung in derselben Anweisung. Nur der Differenzvergleich
+-- faengt das; eine Spaltenliste haette die neue Spalte nicht gekannt.
+insert into tap (zeile) select throws_ok(
+  format($$update public.kassenabschluss
+              set gegenzeichner_id = %L, gegengezeichnet_am = now(),
+                  anlass_art = 'probelauf'
+            where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000002'$$,
+         (select id from kennung where name = 'profil_fremd')),
+  'SK090', null,
+  'Gegenzeichnung zusammen mit einer Anlassaenderung wird abgewiesen — der Differenzvergleich deckt auch die neue Spalte');
 
 insert into tap (zeile) select throws_ok(
   $$update public.kassenabschluss set gegengezeichnet_am = now()
