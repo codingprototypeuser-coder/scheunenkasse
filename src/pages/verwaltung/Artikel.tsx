@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { ReactNode, SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Dialog } from '../../components/Dialog'
@@ -698,7 +698,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     return oeffnung === oeffnungRef.current
   }
 
-  async function speichern(ereignis: FormEvent) {
+  async function speichern(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
 

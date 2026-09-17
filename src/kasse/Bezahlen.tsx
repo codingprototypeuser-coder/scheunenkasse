@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
 import { Geldfeld } from '../components/Geldfeld'
@@ -129,7 +129,7 @@ export function Bezahlen({
     gegebenCent !== null && gegebenCent >= summeCent ? rueckgeldCent(gegebenCent, summeCent) : null
   const buchenGesperrt = gesperrt || fehltCent > 0
 
-  function absenden(ereignis: FormEvent<HTMLFormElement>) {
+  function absenden(ereignis: SubmitEvent<HTMLFormElement>) {
     ereignis.preventDefault()
     // Dieselbe Wache wie am Knopf: Enter im Feld schickt das Formular ab.
     if (buchenGesperrt) return

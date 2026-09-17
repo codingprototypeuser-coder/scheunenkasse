@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
 import { useSession } from '../auth/useSession'
 import { anmeldeFehler } from '../auth/anmeldeFehler'
@@ -59,7 +59,7 @@ export function Login() {
   // es geklappt hat.
   if (phase !== 'abgemeldet') return <Navigate to={ziel} replace />
 
-  async function absenden(ereignis: FormEvent<HTMLFormElement>) {
+  async function absenden(ereignis: SubmitEvent<HTMLFormElement>) {
     ereignis.preventDefault()
     // Der alte Fehler geht ZUERST weg. Ein stehengebliebener Fehler neben
     // einer laufenden Anmeldung ist die widerspruechlichste Ansicht, die eine

@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { useSession } from '../../auth/useSession'
 import { Dialog } from '../../components/Dialog'
@@ -264,7 +264,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     setAktivierungsZiel({ id, bezeichnung, geoeffnetUm: Date.now() })
   }
 
-  async function speichern(ereignis: FormEvent) {
+  async function speichern(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
 

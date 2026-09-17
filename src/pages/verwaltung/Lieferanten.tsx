@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
@@ -135,7 +135,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
     setLoeschKandidat(l)
   }
 
-  async function speichern(ereignis: FormEvent) {
+  async function speichern(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
 

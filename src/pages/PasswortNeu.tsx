@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useSession } from '../auth/useSession'
 import { anmeldeFehler } from '../auth/anmeldeFehler'
@@ -77,7 +77,7 @@ export function PasswortNeu() {
     )
   }
 
-  async function absenden(ereignis: FormEvent<HTMLFormElement>) {
+  async function absenden(ereignis: SubmitEvent<HTMLFormElement>) {
     ereignis.preventDefault()
     setFehler(null)
 

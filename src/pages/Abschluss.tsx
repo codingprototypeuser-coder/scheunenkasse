@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Betrag } from '../components/Betrag'
@@ -283,7 +283,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setEntwurf(neuerBargeldentwurf())
   }
 
-  async function eroeffnen(ereignis: FormEvent) {
+  async function eroeffnen(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (eroeffnung === null) return
 
@@ -413,7 +413,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     }
   }
 
-  async function bargeldBuchen(ereignis: FormEvent) {
+  async function bargeldBuchen(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
 

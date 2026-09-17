@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Hinweis } from '../../components/Hinweis'
@@ -255,7 +255,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
     setLoeschKandidat(k)
   }
 
-  async function speichern(ereignis: FormEvent) {
+  async function speichern(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
 

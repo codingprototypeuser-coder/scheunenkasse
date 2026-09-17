@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, ReactElement, RefObject } from 'react'
+import type { ReactElement, RefObject, SubmitEvent } from 'react'
 
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
@@ -111,7 +111,7 @@ function Korrekturformular({
   const [begruendung, setBegruendung] = useState('')
   const begruendungHinweisId = useId()
 
-  function senden(ereignis: FormEvent) {
+  function senden(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (laeuft) return
 

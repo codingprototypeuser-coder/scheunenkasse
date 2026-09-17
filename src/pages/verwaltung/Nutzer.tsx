@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
@@ -141,7 +141,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setEntwurf({ id: zeile.id, name: zeile.anzeigename, anzeigename: zeile.anzeigename, email: zeile.email ?? '' })
   }
 
-  async function kontaktSpeichern(ereignis: FormEvent) {
+  async function kontaktSpeichern(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
     const anzeigename = entwurf.anzeigename.trim()
