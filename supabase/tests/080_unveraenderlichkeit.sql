@@ -49,6 +49,15 @@ select 'anna', np.id from public.nutzer_profil np
 -- Wer traegt den Trigger — und wer ausdruecklich nicht
 -- ---------------------------------------------------------------------------
 
+-- Dieser Block ist seit dem 17.09.2026 zugleich die QUELLE von
+-- scripts/vd-abgleich.mjs: Der Waechter liest ihn und haelt die Tabellenliste
+-- in Kapitel 3.3 der Verfahrensdokumentation dagegen. Er greift ihn ueber
+-- `insert into erwartet values ... ;` heraus und liest nur die Literale
+-- DARIN. Ein dateiweiter Scan dieser Datei liefert 26 Namen statt 15: elf
+-- davon sind Kennungen, Profilnamen, Rollen und Bewegungstypen.
+-- Wer die Form aendert (anderer Tabellenname, Werte ueber mehrere
+-- insert-Anweisungen verteilt), nimmt dem Waechter die Quelle. Er endet dann
+-- mit 2 und sagt es; still wird er nicht.
 create temporary table erwartet (name text primary key);
 insert into erwartet values
   ('bargeld_bewegung'), ('bestand_bewegung'), ('bestandskorrektur'), ('bon'),

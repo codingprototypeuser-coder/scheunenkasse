@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1 · Stand 16.09.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.1 · Stand 17.09.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -31,6 +31,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | Fassung | Stand | Gilt ab | Änderung |
 | --- | --- | --- | --- |
 | 0.1 | 16.09.2026 | — (Entwurf) | Erstfassung. Systembeschreibung vollständig, steuerliche Einschätzung offen. |
+| 0.1.1 | 17.09.2026 | — (Entwurf) | Kapitel 3.7 präzisiert, woran der Abgleich der Tabellenliste misst: gegen dieselbe Prüfdatei, die die Sperren in der Datenbank nachmisst, statt gegen die Änderungsskripte. Keine Änderung an der Systembeschreibung. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -456,9 +457,10 @@ umgekehrt.
 Geprüft wird automatisch bei jeder Änderung: Prüfungen der Oberfläche und der
 Rechenwege sowie Prüfungen in der Datenbank selbst, die die Zusicherungen aus
 Kapitel 3.2 und 3.3 nachmessen — darunter die Menge der gesperrten Tabellen. Der
-Stand vom 16.09.2026 umfasst 40 solcher Prüfdateien. Zusätzlich gleicht ein
-eigener Griff (`npm run vd:abgleich`) die Tabellenliste in Kapitel 3.3 gegen die
-Migrationen ab, damit dieses Dokument nicht still veraltet.
+Stand vom 16.09.2026 umfasst 40 solcher Prüfdateien. Zusätzlich hält ein
+eigener Griff (`npm run vd:abgleich`) die Tabellenliste in Kapitel 3.3 gegen
+dieselbe Prüfdatei, die die Sperren in der Datenbank nachmisst, damit dieses
+Dokument nicht still veraltet.
 
 Wer die Änderungen vorgenommen hat, ist im Repository nachvollziehbar.
 
