@@ -49,7 +49,8 @@
 -- damals galt, und ist Geschichte, keine Behauptung.
 --
 -- Fehlercodes: SK001, SK002, SK110 (Anzeigename), SK111 (Rolle),
--- SK112 (Kontaktadresse), SK115 (Anmeldename vergeben), SK116 (Namensform).
+-- SK112 (Kontaktadresse), SK115 (Anmeldename vergeben), SK116 (Namensform),
+-- SK117 (Profil fehlt nach dem Trigger — sollte nie eintreten).
 -- ---------------------------------------------------------------------------
 
 create or replace function public.nutzer_anlegen(
@@ -134,20 +135,25 @@ begin
 
   v_ich := private.aktuelles_profil_id();
 
-  -- Die Dublette in ANDERER Schreibweise faengt der Index nicht (R5), deshalb
-  -- diese Pruefung. Die gefundene Zeile wird gesperrt, damit ein zweiter
-  -- Aufrufer nicht dieselbe Luecke sieht.
-  perform 1 from auth.users u where pg_catalog.lower(u.email) = v_adresse for update;
+  -- Die Dublette in ANDERER Schreibweise faengt der Index nicht (R5): Er steht
+  -- auf email, nicht auf lower(email). Diese Pruefung faengt genau diesen
+  -- Fall vorab mit einem deutschen Satz ab. Kein for update: Ein Treffer fuehrt
+  -- sofort zum raise (die Transaktion bricht, eine Sperre haette nichts mehr
+  -- zu bewachen), und ohne Treffer gibt es nichts zu sperren. Den Wettlauf
+  -- zweier gleichzeitiger Aufrufer faengt stattdessen der unique_violation
+  -- weiter unten. Ein for update haette ausserdem UPDATE auf auth.users
+  -- verlangt, das diese Funktion sonst nicht braucht.
+  perform 1 from auth.users u where pg_catalog.lower(u.email) = v_adresse;
   if found then
     raise exception 'Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.'
       using errcode = 'SK115';
   end if;
 
   -- Der Wettlauf zweier Admins, die im selben Augenblick denselben Namen
-  -- anlegen: Die Pruefung oben sperrt nichts, wenn es nichts gibt. Was dann
-  -- greift, ist users_email_partial_key — und sein 23505 bekommt denselben
-  -- deutschen Satz wie der serielle Fall, statt als englischer Datenbankfehler
-  -- am Tresen zu landen.
+  -- anlegen: Die Pruefung oben sieht bei beiden noch nichts. Was dann greift,
+  -- ist users_email_partial_key — und sein 23505 bekommt denselben deutschen
+  -- Satz wie der serielle Fall, statt als englischer Datenbankfehler am
+  -- Tresen zu landen.
   begin
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -189,6 +195,16 @@ begin
   -- Kennung reicht, bekommt 42883 — und mit leerem search_path erst zur
   -- Laufzeit.
   select * into v_profil from public.nutzer_profil np where np.auth_user_id = v_id;
+
+  -- Nie stilles Scheitern (CLAUDE.md): Ohne den Trigger aus Etappe 13 gaebe es
+  -- kein Profil, und ohne diese Pruefung liefe die Funktion mit v_profil voller
+  -- NULL-Werte weiter — private.nutzer_zeile haette lauter null-Felder
+  -- zurueckgegeben, statt zu sagen, dass etwas fehlt.
+  if not found then
+    raise exception 'Das Konto wurde angelegt, aber es entstand kein Profil dazu. Bitte die Kassenleitung informieren.'
+      using errcode = 'SK117';
+  end if;
+
   return private.nutzer_zeile(v_profil, v_ich);
 end;
 $$;

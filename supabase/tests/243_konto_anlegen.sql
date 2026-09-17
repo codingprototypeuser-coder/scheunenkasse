@@ -110,6 +110,16 @@ insert into tap (zeile) select has_trigger('auth', 'users', 'nutzer_profil_anleg
 insert into tap (zeile) select has_function('public', 'nutzer_anlegen',
   array['text', 'text', 'text', 'text'], 'nutzer_anlegen existiert');
 
+-- Wie in 240_rpc_nutzerverwaltung.sql und 242_passwort_ruecksetzung.sql: ohne
+-- diese Zusicherung faellt ein spaeteres create or replace, das security
+-- definer oder search_path = '' stillschweigend fallen laesst, niemandem auf
+-- — und diese Funktion schreibt in auth.users.
+insert into tap (zeile) select ok(
+  (select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where (n.nspname, p.proname) in (('public','nutzer_anlegen'))),
+  'nutzer_anlegen ist security definer mit search_path = ''''');
+
 insert into tap (zeile) select ok(
   not has_function_privilege('anon', 'public.nutzer_anlegen(text,text,text,text)', 'EXECUTE'),
   'anon darf nutzer_anlegen NICHT aufrufen');
@@ -318,6 +328,15 @@ insert into tap (zeile) select is(
     where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
   (select u.id::text from auth.users u where u.email = 'zzz-test-neu@konto.scheunenkasse.invalid'),
   'identity_data.sub ist die Kennung des Kontos');
+
+-- SK117 (fehlendes Profil nach dem Trigger) laesst sich ohne Abschalten des
+-- F-02-Triggers nicht provozieren — dieselbe Grenze wie beim SK108-Wettlauf in
+-- 240_rpc_nutzerverwaltung.sql. Wie dort: der Zweig existiert, gepruft ueber
+-- prosrc statt ausgeloest.
+insert into tap (zeile) select ok(
+  (select p.prosrc like '%SK117%' from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'nutzer_anlegen'),
+  'nutzer_anlegen traegt den SK117-Zweig fuer ein fehlendes Profil nach dem Trigger');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
