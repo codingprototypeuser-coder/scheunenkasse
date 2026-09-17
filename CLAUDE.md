@@ -138,6 +138,14 @@ hat einen Leerzustand mit Satz; eine leere Flaeche ist ein Fehler. Jede
 `raise exception` in Postgres formuliert einen deutschen, am Tresen
 verstaendlichen Satz, den der Client unveraendert anzeigen kann.
 
+**Der Leerzustand ist ein Gast, kein Eigentuemer** (N-15). Ein Weg, den eine
+Liste anbietet, steht dauerhaft — in der Kopfzeile oder in der Navigation; der
+Leerzustand darf ihn wiederholen, nie allein tragen. Und ein Leerzweig, der nie
+eintritt, ist kein Ort fuer Information: Bevor ein Satz nur dort landet, wird
+gefragt, ob dieser Zweig ueberhaupt erreichbar ist. Praezedenz fuer beides:
+`src/pages/verwaltung/Preislisten.tsx` — „Neu" in der Kopfzeile, im Leerzustand
+noch einmal als „Sonderliste anlegen".
+
 ## Ablauf
 
 Feature-Branch je Etappe, Conventional Commits, Fast-Forward-Merge auf `main`.
