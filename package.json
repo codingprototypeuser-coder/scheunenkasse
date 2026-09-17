@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "oxlint",
     "typecheck": "tsc -b --noEmit",
+    "ts:veraltet": "node scripts/ts-veraltet.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",

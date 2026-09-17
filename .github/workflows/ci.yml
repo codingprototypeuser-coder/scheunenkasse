@@ -48,6 +48,16 @@ jobs:
       - name: Typen pruefen
         run: npx tsc -b --noEmit
 
+      # Was tsc NICHT sieht: Eine `@deprecated`-Markierung ist fuer TypeScript
+      # kein Fehler, sondern ein Vorschlag — sichtbar nur im Editor, und dort
+      # nur in gerade geoeffneten Dateien. Am 17.09.2026 lagen so 21
+      # Fundstellen von FormEvent in zehn Dateien. Der Schritt gehoert in die
+      # CI und nicht zu den Waechtern von Hand: Er braucht weder Datenbank noch
+      # Build, und rot werden kann er nur durch Code oder eine bewegte
+      # Lockdatei — beides ist ein Pull Request.
+      - name: Veraltete Schnittstellen
+        run: npm run ts:veraltet
+
       - name: Lint
         run: npx oxlint
 
