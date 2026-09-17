@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.1 · Stand 17.09.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.2 · Stand 17.09.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -32,6 +32,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | --- | --- | --- | --- |
 | 0.1 | 16.09.2026 | — (Entwurf) | Erstfassung. Systembeschreibung vollständig, steuerliche Einschätzung offen. |
 | 0.1.1 | 17.09.2026 | — (Entwurf) | Kapitel 3.7 präzisiert, woran der Abgleich der Tabellenliste misst: gegen dieselbe Prüfdatei, die die Sperren in der Datenbank nachmisst, statt gegen die Änderungsskripte. Keine Änderung an der Systembeschreibung. |
+| 0.1.2 | 17.09.2026 | — (Entwurf) | Kapitel 2.2: Der Probelauf trägt jetzt ein gespeichertes Merkmal. Die dort offengelassene Frage nach einem Anlassfeld ist mit Ja beantwortet und umgesetzt. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -149,20 +150,20 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 > **Probebuchungen stehen im echten Buch und bleiben dort.** Der Probelauf und
 > die Ein-Cent-Bons werden **nicht** nachträglich entfernt. Sie sind an ihren
 > Merkmalen erkennbar — allerdings verschieden gut. Die Ein-Cent-Bons tragen
-> jeweils einen Gegenbon, also einen gespeicherten Beleg. Der Probelauf trägt
-> **kein gespeichertes Merkmal**: Er ist an seinem eigenen Kassenabschluss
-> sieben Tage vor einer Veranstaltung erkennbar und an der Bondichte, nicht an
-> einem Feld in der Datenbank. Ein solches Feld gibt es heute nicht, und dieses
-> Dokument behauptet keines.
+> jeweils einen Gegenbon, also einen gespeicherten Beleg. Seit dem 17.09.2026
+> trägt auch der Probelauf ein **gespeichertes Merkmal**: Der Kassenabschluss
+> hält fest, wozu er gehört — Betrieb, Probelauf oder Schulung, dazu eine
+> optionale Bezeichnung. Die Angabe entsteht beim Buchen und ist danach
+> unveränderlich wie der Abschluss selbst.
 >
 > Das ist Absicht und keine Nachlässigkeit. Sie wegzuräumen hieße, eine
 > Aufzeichnung zu löschen; sie per Sammelstorno zu neutralisieren hieße, eine
 > Aufzeichnung anzulegen, die etwas anderes behauptet als das, was geschehen
 > ist. Beides wäre schlechter als ein erkennbarer Probelauf, der stehen bleibt.
 >
-> Ob der Kassenabschluss ein Feld für den Anlass bekommen sollte, damit ein
-> Probelauf auch in den Daten benannt ist, bleibt offen — es wäre eine
-> Verbesserung und ist keine Voraussetzung dieser Fassung.
+> Abschlüsse aus der Zeit davor tragen den Wert „nicht festgehalten". Das ist
+> keine Lücke, sondern die einzige wahre Aussage über sie: Es hat sie damals
+> niemand festgehalten.
 
 ### 2.3 Die Handgriffe am Tresen
 
