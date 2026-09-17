@@ -265,68 +265,122 @@ git commit -m "feat(db): give the cash closing an occasion, readable through the
 
 - [ ] **Step 1: Die Proben schreiben**
 
-In `supabase/tests/192_rpc_kassenabschluss_buchen.sql`, vor `finish()` — die vorhandenen Aufrufe der Datei werden in Step 3 auf sieben Argumente erweitert, diese hier sind neu:
+**Die Hausform dieser Datei ist NICHT `throws_ok`.** 192 ruft die RPC in
+`do $name$`-Blöcken auf, die `set local role authenticated` setzen, den
+`sqlstate` im Fehlerfall abfangen und ihn in `befund` ablegen; die Zusicherung
+liest danach aus `befund`. Am Ende jedes Blocks steht `reset role`. Gemessen am
+17.09.2026: sechzehn solcher Rollenwechsel in der Datei, kein einziges
+`throws_ok`. Eine Probe als Eigentümer bewiese ausserdem nichts über den Weg,
+den die Anwendung nimmt.
+
+Die Datei führt **keine** Tabelle `kennung`; der Erfolgsfall bucht auf die feste
+Kennung `bbbbbbbb-bbbb-4bbb-8bbb-000000000193`.
+
+Vor `finish()`:
 
 ```sql
+-- ---------------------------------------------------------------------------
+-- SK056 — der Anlass
+-- ---------------------------------------------------------------------------
+
+do $anlass$
+declare code text;
+begin
+  set local role authenticated;
+
+  -- 'unbekannt' gehoert dem Altbestand und darf nicht neu vergeben werden.
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000196'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'unbekannt', null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_unbekannt', code);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000197'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'fasching', null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_fremd', code);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000198'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'betrieb', repeat('x', 121));
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_lang', code);
+
+  begin
+    perform public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000199'::uuid,
+      now() - interval '1 microsecond',
+      '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb,
+      0, null, 'betrieb', '   ');
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('anlass_leerraum', code);
+
+  reset role;
+end
+$anlass$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_unbekannt'), 'SK056',
+  'unbekannt ist ein Wert fuer die Vergangenheit und keiner fuer eine neue Buchung');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_fremd'), 'SK056',
+  'eine unbekannte Anlassart wird abgewiesen — die Werteliste ist die der Spalte');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_lang'), 'SK056',
+  'eine Bezeichnung ueber 120 Zeichen wird abgewiesen');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlass_leerraum'), 'SK056',
+  'und eine Bezeichnung aus lauter Leerzeichen ebenso — der Client schickt dafuer null');
+
 -- Die alte Fuenfer-Signatur ist weg. Bliebe sie stehen, riefe ein alter
--- Client weiter sie und buchte stumm ohne Anlass.
+-- Client weiter sie und buchte stumm ohne Anlass. db:abgleich saehe das
+-- nicht — er vergleicht ueber Name und Parameterzahl.
 insert into tap (zeile) select is(
   (select pg_catalog.count(*)::integer
      from pg_proc p
      join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'kassenabschluss_buchen'),
   1,
-  'es gibt GENAU EINE kassenabschluss_buchen — keine Ueberladung, die db:abgleich nicht sieht');
+  'es gibt GENAU EINE kassenabschluss_buchen — keine Ueberladung');
 
-insert into tap (zeile) select throws_ok(
-  format($$select public.kassenabschluss_buchen(
-             %L, %L, '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb, 0, null,
-             'unbekannt', null)$$,
-         gen_random_uuid(), (select von from private.abschluss_periode())),
-  'SK056', null,
-  'unbekannt ist ein Wert fuer die Vergangenheit und keiner fuer eine neue Buchung');
-
-insert into tap (zeile) select throws_ok(
-  format($$select public.kassenabschluss_buchen(
-             %L, %L, '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb, 0, null,
-             'fasching', null)$$,
-         gen_random_uuid(), (select von from private.abschluss_periode())),
-  'SK056', null,
-  'eine unbekannte Anlassart wird abgewiesen — die Werteliste ist die der Spalte');
-
-insert into tap (zeile) select throws_ok(
-  format($$select public.kassenabschluss_buchen(
-             %L, %L, '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb, 0, null,
-             'betrieb', %L)$$,
-         gen_random_uuid(), (select von from private.abschluss_periode()),
-         pg_catalog.repeat('x', 121)),
-  'SK056', null,
-  'eine Bezeichnung ueber 120 Zeichen wird abgewiesen');
-
-insert into tap (zeile) select throws_ok(
-  format($$select public.kassenabschluss_buchen(
-             %L, %L, '[{"stueckelung_cent": 500, "anzahl": 1}]'::jsonb, 0, null,
-             'betrieb', '   ')$$,
-         gen_random_uuid(), (select von from private.abschluss_periode())),
-  'SK056', null,
-  'und eine Bezeichnung aus lauter Leerzeichen ebenso — der Client schickt dafuer null');
-```
-
-Und die Probe, dass der Anlass wirklich ankommt — sie braucht eine echte Buchung. Nach dem bestehenden Erfolgsfall der Datei, dessen Abschlusskennung in `kennung` unter `'abschluss'` liegt:
-
-```sql
+-- Der Anlass des Erfolgsfalls steht wirklich in der Zeile. Der Aufruf in
+-- Step 4 uebergibt dafuer 'probelauf' und 'Sommerfest 2026'.
 insert into tap (zeile) select is(
   (select anlass_art from public.kassenabschluss
-    where id = (select id from kennung where name = 'abschluss')),
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'),
   'probelauf',
   'der gebuchte Anlass steht in der Zeile');
 
 insert into tap (zeile) select is(
   (select anlass_notiz from public.kassenabschluss
-    where id = (select id from kennung where name = 'abschluss')),
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000193'),
   'Sommerfest 2026',
   'und die Bezeichnung dazu');
 ```
+
+Die vier Kennungen `…196` bis `…199` sind frei: Die Datei vergibt heute `…192`,
+`…193` und `…194`.
 
 - [ ] **Step 2: Die Proben rot sehen**
 
