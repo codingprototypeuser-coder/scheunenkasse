@@ -65,6 +65,17 @@ describe('Hilfeseite', () => {
     expect(abschnitte()[0]).toBe('Erste Schritte')
   })
 
+  it('nennt im Einstieg die drei Rollen', () => {
+    // Die eine Inhaltszusicherung dieser Datei, und sie steht hier, weil der
+    // Einstieg das einzige Stueck Hilfetext ist, das KEINEN Menuepunkt hat:
+    // Faellt er weg, faellt es sonst nirgends auf.
+    baue('benutzer')
+
+    for (const rolle of ['Benutzer', 'Verwalter', 'Admin']) {
+      expect(abschnitt('einstieg').getAllByText(new RegExp(rolle)).length).toBeGreaterThan(0)
+    }
+  })
+
   it('zeigt einem Benutzer nur die Abschnitte Kasse, Bestand und Abschluss', () => {
     baue('benutzer')
 
