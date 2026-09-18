@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.2 · Stand 17.09.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.3 · Stand 18.09.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -33,6 +33,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1 | 16.09.2026 | — (Entwurf) | Erstfassung. Systembeschreibung vollständig, steuerliche Einschätzung offen. |
 | 0.1.1 | 17.09.2026 | — (Entwurf) | Kapitel 3.7 präzisiert, woran der Abgleich der Tabellenliste misst: gegen dieselbe Prüfdatei, die die Sperren in der Datenbank nachmisst, statt gegen die Änderungsskripte. Keine Änderung an der Systembeschreibung. |
 | 0.1.2 | 17.09.2026 | — (Entwurf) | Kapitel 2.2: Der Probelauf trägt jetzt ein gespeichertes Merkmal. Die dort offengelassene Frage nach einem Anlassfeld ist mit Ja beantwortet und umgesetzt. |
+| 0.1.3 | 18.09.2026 | — (Entwurf) | Kapitel 2: Hinweis auf die Anleitung in der Anwendung („Hilfe"), die mit Etappe 16 entstanden ist. Keine Änderung an der Systembeschreibung und keine an den Verfahren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -104,6 +105,14 @@ geführten Kassenbuch auf Papier sogar verschlechtern.
 > im Katalog.
 
 ## 2. Anwenderdokumentation
+
+Seit dem 18.09.2026 führt die Anwendung selbst unter „Hilfe" eine Anleitung je
+Funktion: gegliedert wie die Navigation, gefiltert nach der Rolle der
+angemeldeten Person, mit je einem Abschnitt aus Wozu, Wer darf, So geht es und
+Worauf achten, dazu einem Begriffsverzeichnis. Dieses Kapitel beschreibt das
+Verfahren für die steuerliche Durchsicht; die Anleitung in der Anwendung
+richtet sich an die Personen am Tresen. Beide beschreiben denselben Stand, und
+keine ersetzt die andere.
 
 ### 2.1 Rollen und Berechtigungen
 

@@ -134,6 +134,15 @@ seine Typen per `import type` daraus.
 nie `pages/`, `data/` oder `auth/`, und `src/data/nutzerVerwaltung.ts` bezieht
 seine Typen per `import type` daraus.
 
+`src/hilfe/` hält es genauso: Es importiert `components/` und `lib/`, nie
+`pages/`, `data/` oder `auth/`. Es hat keinen Gegenpart in `src/data/` — die
+Hilfe liest keine Daten, sie hält Text. Die Rollenfilterung liegt in
+`src/pages/Hilfe.tsx`; die Menüliste, an der sie hängt, in
+`src/lib/navigation.ts`. Dort, weil Shell und Hilfe dieselbe brauchen und
+`lib/` von beiden erreichbar ist — und weil `lib/` `auth/` nicht importieren
+darf, kommt die Rollenfrage als Prädikat herein (`sichtbareNavigation(darf)`),
+nicht als Rollenwert.
+
 `src/druck/` ist die Hülle der Druckseiten und importiert nur `components/`
 und `lib/`. Die Druckseiten selbst liegen unter `src/pages/druck/`; sie
 liegen als Routen **neben** `Shell`, aber innerhalb von `RequireAuth` und
