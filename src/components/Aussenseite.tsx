@@ -108,7 +108,7 @@ export function Aussenseite({
               dem Rost genau die Reserve, die die Zeile unter dem Schein
               braucht. */}
           <p className="max-w-md text-lg text-pretty">
-            Getränkeverkauf am Tresen — Bestand, Abschluss, Übergabe.
+            Getränkeverkauf am Tresen: Bestand, Abschluss, Übergabe.
           </p>
         </div>
       </header>
