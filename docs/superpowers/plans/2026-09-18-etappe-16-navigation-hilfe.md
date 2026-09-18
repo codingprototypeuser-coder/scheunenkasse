@@ -167,7 +167,7 @@ erlaubt, entscheiden RLS und die Guards der Datenbank (Abschnitt 3).
   auf Tipp auf und zeigt ihre Punkte; es ist höchstens eine Gruppe zugleich
   offen. Unter 48rem liegt die Navigation hinter einem Knopf mit konstanter
   Beschriftung, ab 48rem steht sie als eine Zeile. Die Rückfrage vor dem
-  Verlassen der Kasse (F-15, Etappe 5) gilt an jedem Punkt; das Öffnen von
+  Verlassen der Kasse (N-04, Etappe 5) gilt an jedem Punkt; das Öffnen von
   Menü oder Gruppe ist keine Navigation und löst keine Rückfrage aus. Die
   Sichtbarkeit bleibt Bequemlichkeit und keine Grenze (Abschnitt 3).
 - F-71: Hilfeseite. Unter `/hilfe` steht für jede angemeldete Rolle eine
