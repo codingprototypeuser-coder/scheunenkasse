@@ -87,6 +87,41 @@
      wie es ist — der Treffer ist ohnehin das, was jemand gerade getippt hat. */
   --color-treffer:        oklch(0.92 0.100 85);
 
+  /* DIE AUSSENSEITE — Anmeldung und Ruecksetzung (src/components/Aussenseite.tsx).
+     Abgeleitet, der Canvas zeigt die Anmeldung auf blossem Papier; die Buehne
+     hier ist das Hauszeichen in Raumgroesse. Der Verlauf nimmt dessen zwei
+     Stopps (scripts/icons.mjs: primaer oben links, `glut` unten rechts) und
+     laeuft in `buehne` aus — dunkler und weniger satt als primaer, damit das
+     Papier der Schrift auch dort 7:1 haelt, wo der Schein am hellsten steht.
+     `schein` ist der Krug-Amber der Sonderpreisliste, halb durchsichtig:
+     Aendert sich der Krug, wandert das Licht mit. */
+  --color-buehne:  oklch(0.30 0.100 35);
+  --color-glut:    oklch(0.50 0.140 45);   /* Verlaufsende des Hauszeichens */
+  --color-schein:  color-mix(in oklch, var(--color-sonderliste) 50%, transparent);
+
+  /* 45deg: dunkel unten links, Licht oben rechts. Die Schrift steht am
+     Telefon links und am Tablet unten links — beide Male im Dunkeln, das
+     Licht beide Male in der freien Ecke. KEIN Winkel als Variable, und das
+     ist gemessen, nicht Geschmack: Ein var() in einem Token wird auf :root
+     aufgeloest, wo das Token steht, nicht am Element, das es traegt — eine
+     Vorgabe per md:[--winkel:…] am Header griff nie (18.09.2026). */
+  --background-image-abendlicht: linear-gradient(45deg, var(--color-buehne) 0%, var(--color-primaer) 55%, var(--color-glut) 100%);
+  --background-image-lichtschein: radial-gradient(closest-side, var(--color-schein), transparent);
+
+  /* Eine Schleife von 60 s hin und 60 s zurueck — langsam genug, dass niemand
+     hinsieht, und nur transform (src/index.css.test.ts). Bewegt wird sie
+     ausschliesslich unter motion-safe:, siehe Aussenseite.tsx. */
+  --animate-schein: schein 60s ease-in-out infinite alternate;
+
+  @keyframes schein {
+    from {
+      transform: translate3d(-8%, -6%, 0) scale(1);
+    }
+    to {
+      transform: translate3d(10%, 12%, 0) scale(1.25);
+    }
+  }
+
   /* N-01: Mindestgroesse fuer Beruehrungsziele. Als Token statt als Zahl im
      Code, damit min-h-touch / min-w-touch / p-touch ueberall dasselbe meinen
      und eine spaetere Anhebung an einer Stelle passiert. */

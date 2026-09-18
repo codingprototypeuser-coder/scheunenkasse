@@ -25,3 +25,23 @@ describe('Wurzelhoehe (index.css)', () => {
     expect(zeilen).toEqual(['height: 100dvh'])
   })
 })
+
+// Die Scheine der Aussenseite (src/components/Aussenseite.tsx) bewegen sich
+// ausschliesslich per transform. jsdom rechnet keine Animation, und ein
+// Bildschirmfoto zeigt nicht, WAS animiert wird — nur dass es sich bewegt.
+// Geprueft werden deshalb die Keyframes selbst: Wer dort `filter`,
+// `background-position` oder `opacity` nachruestet, laesst ein Telefon am
+// Tresen jede Sekunde neu malen; die Zusage steht am Token in index.css.
+describe('Schein der Aussenseite (index.css)', () => {
+  it('animiert in den Keyframes schein ausschliesslich transform', () => {
+    const keyframes = css.match(/@keyframes\s+schein\s*\{([\s\S]*?)\}\s*\}/)
+    expect(keyframes).not.toBeNull()
+    const eigenschaften = [...(keyframes?.[1] ?? '').matchAll(/([a-z-]+)\s*:/g)].map((t) => t[1])
+    expect(eigenschaften.length).toBeGreaterThan(0)
+    expect(new Set(eigenschaften)).toEqual(new Set(['transform']))
+  })
+
+  it('bindet die Animation als Token, damit motion-safe:animate-schein entsteht', () => {
+    expect(css).toMatch(/--animate-schein:\s*schein\s/)
+  })
+})
