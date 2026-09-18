@@ -575,6 +575,13 @@ Klick-ausserhalb genau einmal existieren und nicht zweimal halb.
   `<Aufklappknopf offen steuert symbol …>`, `<Menuesymbol offen />`,
   `<Pfeilsymbol offen />`.
 
+**Jeder Aufrufer destrukturiert das Ergebnis** (`const { feldId, bereichRef,
+knopfRef, beiTaste } = useAufklapper(…)`) und hält es nicht als Objekt. Grund,
+am 18.09.2026 gemessen: oxlint `react(refs)` hält ein Objekt, aus dem eine
+Referenz an ein `ref=`-Prop geht, selbst für eine Referenz und warnt dann bei
+jedem Eigenschaftszugriff beim Rendern — fünf Warnungen aus einer
+Probekomponente. Die Warnung ist falsch, das Vermeiden kostet nichts.
+
 - [ ] **Step 1: Die Proben schreiben (rot)**
 
 `src/components/Aufklapper.dom.test.tsx`:
