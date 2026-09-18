@@ -57,7 +57,7 @@ export const EINSTIEG: ReactNode = (
     <p>
       Die Scheunenkasse ist die Kasse des Vereins: Sie nimmt Verkäufe auf, führt
       den Warenbestand mit, hält die Bargeldvorgänge eines Abends fest und
-      rechnet den Kassenabschluss. Alles, was gebucht ist, bleibt stehen — auch
+      rechnet den Kassenabschluss. Alles, was gebucht ist, bleibt stehen: Auch
       ein Storno löscht nichts, sondern bucht dagegen.
     </p>
     <p>
@@ -89,7 +89,7 @@ export const EINSTIEG: ReactNode = (
     <p>
       Was die Oberfläche einer Rolle nicht zeigt, ist nicht nur ausgeblendet:
       Die Datenbank weist es ebenso ab. Eine fehlende Schaltfläche ist eine
-      Bequemlichkeit, keine Grenze — die Grenze liegt darunter.
+      Bequemlichkeit, keine Grenze. Die Grenze liegt darunter.
     </p>
   </>
 )
@@ -110,8 +110,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Die Spanne zwischen zwei Kassenabschlüssen. Sie ist die Berichtseinheit
-        für einen Abend — nicht der Kalendertag, weil ein Ausschank über
-        Mitternacht sonst in zwei Hälften zerfiele.
+        für einen Abend, nicht der Kalendertag: Ein Ausschank über
+        Mitternacht zerfiele sonst in zwei Hälften.
       </>
     ),
   },
@@ -210,7 +210,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Ein erzeugter Monatsabschluss. Eine neue Fassung entsteht neben der
-        alten und ändert sie nicht — deshalb verlangt sie ab der zweiten eine
+        alten und ändert sie nicht. Deshalb verlangt sie ab der zweiten eine
         Begründung.
       </>
     ),
@@ -220,7 +220,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Der Einstandspreis ist der Einkaufspreis, der am Bon eingefroren wird.
-        Der Rohertrag ist Verkaufspreis minus diesem eingefrorenen Wert — er
+        Der Rohertrag ist Verkaufspreis minus diesem eingefrorenen Wert. Er
         ändert sich deshalb nicht mehr, wenn später teurer eingekauft wird.
       </>
     ),
@@ -253,7 +253,7 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>Kategorie wählen oder oben über „Artikel suchen“ tippen.</li>
-        <li>Kachel antippen — der Artikel steht im Bon rechts (am Handy unten).</li>
+        <li>Kachel antippen: Der Artikel steht im Bon rechts (am Handy unten).</li>
         <li>Menge mit „−“ und „+“ ändern; der Papierkorb entfernt die Zeile.</li>
         <li>„Kassieren“ öffnet den Schritt „Bezahlen“.</li>
         <li>
@@ -267,7 +267,7 @@ export const HILFE = {
       <ul>
         <li>
           Kommt keine Antwort vom Server, steht der Bon mit „Keine Antwort vom
-          Server“ da. Dann „Bon erneut senden“ wählen — derselbe Bon wird nie
+          Server“ da. Dann „Bon erneut senden“ wählen: Derselbe Bon wird nie
           doppelt gebucht. „Bon verwerfen“ nur, wenn sicher ist, dass kein Geld
           geflossen ist.
         </li>
@@ -277,7 +277,7 @@ export const HILFE = {
           schützt die Bonkennung, mit der eine Wiederholung gefahrlos ist.
         </li>
         <li>
-          Eine gesperrte Kachel trägt „Kein Preis hinterlegt“ — der Artikel ist
+          Eine gesperrte Kachel trägt „Kein Preis hinterlegt“: Der Artikel ist
           da, aber ohne Verkaufspreis nicht verkaufbar.
         </li>
         <li>
@@ -290,8 +290,8 @@ export const HILFE = {
           Gewechselt wird sie unter Preislisten, nicht an der Kasse.
         </li>
         <li>
-          „Kasse neu laden“ neben dem Suchfeld holt Artikel und Preise frisch —
-          nötig, wenn jemand anders gerade etwas geändert hat.
+          „Kasse neu laden“ neben dem Suchfeld holt Artikel und Preise frisch.
+          Das ist nötig, wenn jemand anders gerade etwas geändert hat.
         </li>
       </ul>
     ),
@@ -318,7 +318,7 @@ export const HILFE = {
       <ul>
         <li>
           Die Markierungen stehen als Wort in der Zeile: „negativ“, „unter
-          Mindestbestand“, „inaktiv“ — nicht nur als Farbe.
+          Mindestbestand“, „inaktiv“, nicht nur als Farbe.
         </li>
         <li>
           Ein negativer Bestand heisst fast immer: ein Wareneingang wurde nicht
@@ -387,7 +387,7 @@ export const HILFE = {
           öffnet einen davon.
         </li>
         <li>
-          Den eigenen Abschluss zeichnet niemand gegen — dafür braucht es eine
+          Den eigenen Abschluss zeichnet niemand gegen. Dafür braucht es eine
           zweite Person.
         </li>
         <li>
@@ -428,7 +428,7 @@ export const HILFE = {
         </li>
         <li>
           Löschen geht nur, solange es keine Verkäufe gibt. Danach ist der Weg,
-          den Haken „Aktiv“ wegzunehmen — der Artikel verschwindet aus der Kasse
+          den Haken „Aktiv“ wegzunehmen: Der Artikel verschwindet aus der Kasse
           und bleibt in den Berichten.
         </li>
         <li>Ohne Kategorie lässt sich kein Artikel anlegen.</li>
@@ -462,7 +462,7 @@ export const HILFE = {
         </li>
         <li>
           Eine deaktivierte Kategorie verschwindet samt ihren Artikeln aus der
-          Kasse. Für einen ganzen Reiter auf einmal ist das der schnellste Weg —
+          Kasse. Für einen ganzen Reiter auf einmal ist das der schnellste Weg,
           und der, den man am leichtesten vergisst.
         </li>
       </ul>
@@ -482,7 +482,7 @@ export const HILFE = {
       <ul>
         <li>
           Nur aktive Lieferanten stehen im Einkauf zur Wahl. Wer nicht mehr
-          liefert, wird deaktiviert, nicht gelöscht — alte Lieferscheine
+          liefert, wird deaktiviert, nicht gelöscht: Alte Lieferscheine
           behalten ihren Namen.
         </li>
       </ul>
@@ -518,8 +518,8 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
-          Ein Artikel ohne eigenen Sonderpreis wird zum Standardpreis verkauft —
-          eine Sonderliste ist kein vollständiger zweiter Katalog.
+          Ein Artikel ohne eigenen Sonderpreis wird zum Standardpreis verkauft.
+          Eine Sonderliste ist kein vollständiger zweiter Katalog.
         </li>
         <li>
           Zurück zur Standardliste geht es über deren eigene Zeile „Jetzt
@@ -530,7 +530,7 @@ export const HILFE = {
           löschen. Wer sich vertan hat, legt eine neue an.
         </li>
         <li>
-          Gebucht wird immer zu dem Preis, der zum Verkaufszeitpunkt galt — auch
+          Gebucht wird immer zu dem Preis, der zum Verkaufszeitpunkt galt, auch
           wenn die Liste wechselt, während ein Bon offen ist.
         </li>
       </ul>
@@ -547,7 +547,7 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>
-          Die Liste oben filtert über „Von“, „Bis“, „Lieferant“ und „Artikel“ —
+          Die Liste oben filtert über „Von“, „Bis“, „Lieferant“ und „Artikel“,
           dann „Filtern“.
         </li>
         <li>„Neu“ öffnet „Wareneingang erfassen“.</li>
@@ -571,7 +571,7 @@ export const HILFE = {
           Verlassen der Seite eine Rückfrage aus.
         </li>
         <li>
-          Lässt sich nicht buchen, steht der Grund als Satz neben dem Knopf —
+          Lässt sich nicht buchen, steht der Grund als Satz neben dem Knopf,
           etwa ein inaktiver Artikel oder ein inaktiver Lieferant.
         </li>
       </ul>
@@ -592,7 +592,7 @@ export const HILFE = {
           abweicht.
         </li>
         <li>
-          „Womit hängt die Zählung zusammen?“ ausfüllen — Pflicht, mindestens
+          „Womit hängt die Zählung zusammen?“ ausfüllen: Pflicht, mindestens
           drei Zeichen.
         </li>
         <li>„Zählung buchen“.</li>
@@ -617,13 +617,13 @@ export const HILFE = {
     wozu: (
       <p>
         Den ganzen Bestand zählen und den Unterschied zwischen Soll und Ist
-        festhalten — mit einem Bericht, der stehen bleibt.
+        festhalten, mit einem Bericht, der stehen bleibt.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>
-          „Zählliste drucken“ — sie nennt Artikel und Kategorie und lässt die
+          „Zählliste drucken“: Sie nennt Artikel und Kategorie und lässt die
           Menge frei, ohne Sollbestand.
         </li>
         <li>Im Lager zählen und auf dem Papier eintragen.</li>
@@ -686,7 +686,7 @@ export const HILFE = {
       <ul>
         <li>
           Der Rohertrag ist unvollständig, solange ein Artikel keinen
-          Einstandspreis trägt — die Auswertung sagt das.
+          Einstandspreis trägt. Die Auswertung sagt das.
         </li>
         <li>
           Eine Zeile nach Preisliste sagt, mit welcher Liste kassiert wurde,
@@ -712,7 +712,7 @@ export const HILFE = {
     ),
     soGehtEs: (
       <ol>
-        <li>„Monat“ wählen — der Vormonat ist vorbelegt.</li>
+        <li>„Monat“ wählen: Der Vormonat ist vorbelegt.</li>
         <li>
           Ab der zweiten Fassung eines Monats eine „Begründung“ eintragen; sie
           ist dann Pflicht.
@@ -763,7 +763,7 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
-          Der Klick auf eine der beiden Antworten IST die Bestätigung — es folgt
+          Der Klick auf eine der beiden Antworten IST die Bestätigung. Es folgt
           keine weitere Rückfrage.
         </li>
         <li>
@@ -809,7 +809,7 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
-          Ein neues Konto hat kein Passwort — nur den Startcode zum Vorlesen. Er
+          Ein neues Konto hat kein Passwort, nur den Startcode zum Vorlesen. Er
           gilt eine Stunde, und das Passwort setzt die Person selbst.
         </li>
         <li>
@@ -817,7 +817,7 @@ export const HILFE = {
           bleibt lesbar.
         </li>
         <li>
-          Das eigene Konto ändert ein Admin nicht — dafür braucht es einen
+          Das eigene Konto ändert ein Admin nicht. Dafür braucht es einen
           zweiten.
         </li>
         <li>
@@ -826,7 +826,7 @@ export const HILFE = {
         </li>
         <li>
           Ein neu angeforderter Code macht den alten ungültig. Wer einen Code
-          liest, wird dabei mitgeschrieben — mit ihm lässt sich ein fremdes
+          liest, wird dabei mitgeschrieben, denn mit ihm lässt sich ein fremdes
           Konto übernehmen.
         </li>
       </ul>
