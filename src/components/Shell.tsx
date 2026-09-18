@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import type { Database } from '../lib/database.types'
+import { Outlet, useLocation, useNavigate } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
+import { istUnter, sichtbareNavigation } from '../lib/navigation'
+import type { Gruppenkennung } from '../lib/navigation'
 import { Dialog } from './Dialog'
 import { Knopf } from './Knopf'
+import { Navigationsgruppe } from './Navigationsgruppe'
+import { Navigationspunkt } from './Navigationspunkt'
 import { useNavigationssperre } from './navigationssperreKontext'
-
-// Aus dem Schema abgeleitet wie in src/data/nutzerProfil.ts; components/ bezieht nichts aus data/.
-type Rolle = Database['public']['Enums']['rolle']
 
 /**
  * Rahmen der angemeldeten Anwendung: Kopfzeile mit Namen und Abmelden,
@@ -19,16 +19,27 @@ type Rolle = Database['public']['Enums']['rolle']
  * sondern als eigene Routen daneben. Eine Kopfzeile, die per print:hidden
  * verschwindet, vergisst man; eine, die gar nicht erst gerendert wird, nicht.
  *
+ * DIE NAVIGATION IST GRUPPIERT (Etappe 16, F-70). Drei Punkte stehen direkt —
+ * Kasse, Bestand, Abschluss —, dann die Gruppen Stammdaten, Lager und
+ * Berichte, dann Nutzer (Admin) und Hilfe. Bis Etappe 15 war es eine einzige
+ * waagerechte Zeile mit vierzehn Punkten, die am Handy seitlich hinausschob;
+ * jede Etappe seit „Einkauf" hatte den Zuwachs mit demselben Satz hingenommen,
+ * und die Kommentare an der Liste widersprachen sich zuletzt. Die Liste selbst
+ * steht jetzt in src/lib/navigation.ts — dort, weil die Hilfeseite (F-71) ihre
+ * Abschnitte aus derselben Ordnung baut.
+ *
  * Die Navigation traegt KEINE eigene Ueberschrift. `<nav aria-label>` benennt
  * den Bereich fuer Screenreader ohne sichtbares Element, und ein <h2> vor dem
  * <Outlet /> waere fuer jede Abfrage nach "der ersten Ueberschrift der Seite"
- * die falsche — Shell.dom.test.tsx greift genau so zu.
+ * die falsche — Shell.dom.test.tsx greift genau so zu. Das gilt auch fuer die
+ * Gruppen: Ihre Beschriftung sitzt am Knopf, nicht in einer Ueberschrift.
  *
  * Die Rollenfrage stellt hatMindestensRolle aus src/auth/rollen.ts, nicht ein
  * eigenes `rolle === 'verwalter' || rolle === 'admin'`: Das waere eine zweite
  * Fassung der Ordnung, die von der ersten wegdriften kann (Ruling R19). Fehlt
  * das Profil, liefert sie false — kein Profil ist keine ausreichende Rolle.
- * Ab Verwalter, fuer „Nutzer" ab Admin.
+ * Sie reist als PRAEDIKAT in sichtbareNavigation, weil src/lib/ nicht nach
+ * src/auth/ greifen darf.
  *
  * Diese Sichtbarkeit ist Bequemlichkeit und keine Grenze. Wer die Adresse von
  * Hand eingibt, trifft auf RequireRolle, und wer die REST-Schnittstelle
@@ -39,7 +50,8 @@ type Rolle = Database['public']['Enums']['rolle']
  * Wechsel zu „Bestand“ oder ein Abmelden verloere die Kennung und damit die
  * einzige Moeglichkeit, gefahrlos zu wiederholen. Deshalb fragt die Shell an
  * jedem Navigationspunkt und am Abmelden zurueck, solange ein Sperrsatz
- * steht.
+ * steht. Das OEFFNEN einer Gruppe ist davon nicht betroffen — es wechselt
+ * nichts, es gibt also nichts zu schuetzen.
  *
  * - Warum ein Kontext und kein useBlocker: useBlocker verlangt einen
  *   Data-Router, und App.tsx bleibt bewusst beim BrowserRouter.
@@ -55,47 +67,6 @@ type Rolle = Database['public']['Enums']['rolle']
  * - Warum der BEREITS AKTIVE Punkt uebersprungen wird: siehe beiPunkt.
  */
 
-/** Was jede angemeldete Rolle sieht. „Kasse“ zuerst: Sie ist die Startseite (Etappe 5). */
-const ALLE_PUNKTE = [
-  { zu: '/', text: 'Kasse' },
-  { zu: '/bestand', text: 'Bestand' },
-  { zu: '/abschluss', text: 'Abschluss' },
-]
-
-/** Was erst ab Verwalter erscheint — und mit `ab: 'admin'` erst ab Admin. */
-const VERWALTUNGSPUNKTE: { zu: string; text: string; ab?: Rolle }[] = [
-  { zu: '/verwaltung/artikel', text: 'Artikel' },
-  { zu: '/verwaltung/kategorien', text: 'Kategorien' },
-  { zu: '/verwaltung/lieferanten', text: 'Lieferanten' },
-  // Neben „Lieferanten” und nicht am Ende: Wer Ware bucht, kommt vom
-  // Lieferanten her. Die Leiste traegt (Stand Etappe 12) zehn Verwaltungspunkte,
-  // gesamt 3 + 10 = 13, und schiebt am Handy weiter seitlich — bekannt und
-  // hingenommen (siehe die Begruendung am <nav>).
-  { zu: '/verwaltung/einkauf', text: 'Einkauf' },
-  { zu: '/verwaltung/zaehlung', text: 'Zählung' },
-  // Dreizehnter Punkt (Etappe 12): neben „Zaehlung", weil Inventur und
-  // Bestandskorrektur dieselbe Handlung im Lager sind — derselbe Kompromiss
-  // an der Leiste wie bei jedem Punkt seit „Einkauf".
-  { zu: '/verwaltung/inventur', text: 'Inventur' },
-  // Zehnter Punkt (Etappe 10): der Sprung von acht auf neun mit "Einkauf"
-  // war bereits bewusst hingenommen (Kommentar oben) — derselbe Kompromiss
-  // gilt hier ohne neue Abwaegung.
-  { zu: '/verwaltung/preislisten', text: 'Preislisten' },
-  // Elfter und zwoelfter Punkt (Etappe 11): der Sprung von zehn auf zwoelf
-  // Punkte wird ohne neue Abwaegung hingenommen — derselbe Kompromiss wie
-  // bei "Einkauf" (acht -> neun) und "Preislisten" (neun -> zehn) oben.
-  { zu: '/verwaltung/auswertungen', text: 'Auswertungen' },
-  { zu: '/verwaltung/monatsabschluss', text: 'Monatsabschluss' },
-  { zu: '/verwaltung/bons', text: 'Bons' },
-  // Elfter Punkt (Etappe 13): die Nutzerverwaltung, nur fuer Admins (F-03,
-  // Abschnitt 3). Am Ende der Leiste — derselbe hingenommene Kompromiss an
-  // der Breite wie bei jedem Punkt seit "Einkauf". `ab` je Eintrag statt
-  // einer zweiten Liste, damit die Reihenfolge an einer Stelle steht. Die
-  // Leiste traegt (Stand Etappe 13) elf Verwaltungspunkte fuer Admins,
-  // gesamt 3 + 11 = 14.
-  { zu: '/verwaltung/nutzer', text: 'Nutzer', ab: 'admin' },
-]
-
 const KASSE_VERLASSEN_TITEL = 'Kasse verlassen?'
 
 /** Wohin die Rueckfrage fuehren wuerde: ein Pfad oder das Abmelden. */
@@ -107,13 +78,19 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [ziel, setZiel] = useState<Ziel | null>(null)
-  // Je Punkt gefiltert, nicht die Liste als Ganzes: Ein Punkt ohne `ab`
-  // verlangt Verwalter, „Nutzer" verlangt Admin. hatMindestensRolle ist
-  // fail-closed bei fehlendem Profil.
-  const punkte = [
-    ...ALLE_PUNKTE,
-    ...VERWALTUNGSPUNKTE.filter((punkt) => hatMindestensRolle(profil?.rolle, punkt.ab ?? 'verwalter')),
-  ]
+  // Akkordeon: hoechstens EINE Gruppe offen. Eine Kennung und kein Feld von
+  // Flaggen — am Handy haelt das das Menue kurz, am Desktop verhindert es
+  // uebereinanderliegende Popover.
+  const [offeneGruppe, setOffeneGruppe] = useState<Gruppenkennung | null>(null)
+
+  // Eine Liste fuer Navigation und Hilfe (F-70/F-71). Gefiltert wird je Punkt
+  // nach seiner ausdruecklichen Mindestrolle; eine Gruppe ohne sichtbaren
+  // Punkt faellt weg.
+  const eintraege = sichtbareNavigation((ab) => hatMindestensRolle(profil?.rolle, ab))
+
+  function schliesseNavigation() {
+    setOffeneGruppe(null)
+  }
 
   // RULING R144: Steht ein Sperrsatz, wechselt kein Punkt und meldet sich
   // niemand ab, ohne dass die Rueckfrage bejaht wurde.
@@ -132,10 +109,18 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   // Genauer Vergleich mit dem Standort: Uebersprungen wird nur, was den Ort
   // gar nicht aendern kann.
   function beiPunkt(ereignis: MouseEvent<HTMLAnchorElement>, zu: string) {
-    if (sperrsatz === null) return
-    if (zu === pathname) return
-    ereignis.preventDefault()
-    setZiel({ art: 'pfad', zu })
+    if (sperrsatz !== null && zu !== pathname) {
+      ereignis.preventDefault()
+      setZiel({ art: 'pfad', zu })
+      // MENUE UND GRUPPE BLEIBEN OFFEN. Der Dialog liegt darueber, und „Auf
+      // der Kasse bleiben“ gibt den Fokus per Ruling R14 an genau diesen Link
+      // zurueck — der also sichtbar bleiben muss.
+      return
+    }
+    // Auch beim bereits aktiven Punkt: Navigiert wird dann nicht, aber die
+    // Person hat gewaehlt, und eine offene Gruppe verdeckte am Handy die
+    // Seite, die sie sehen wollte.
+    schliesseNavigation()
   }
 
   function beiAbmelden() {
@@ -166,6 +151,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   function trotzdemVerlassen() {
     const gewaehlt = ziel
     setZiel(null)
+    schliesseNavigation()
     if (gewaehlt === null) return
     if (gewaehlt.art === 'abmelden') void abmelden()
     else void navigate(gewaehlt.zu)
@@ -187,46 +173,27 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
       <nav
         aria-label="Hauptnavigation"
-        // EINE ZEILE, seitlich schiebbar, statt Umbruch: Zwoelf Punkte brechen
-        // am Handy auf zwei Zeilen und kosten damit Hoehe, die der Kasse
-        // unten beim Antippen fehlt (mit damals sieben Punkten gemessen:
-        // 101 statt 53 px, Messung vom 08.09.2026 — mit zwoelf Punkten seither
-        // nicht erneut nachgemessen, aber der Umbruch bleibt derselbe). Die
-        // hinteren Punkte sind dann durch Wischen erreichbar; `shrink-0` an
-        // den Punkten verhindert, dass sie stattdessen zusammengequetscht
-        // werden. Ab Tablet passt ohnehin alles nebeneinander.
-        className="flex gap-1 overflow-x-auto border-b border-rand bg-flaeche-2 px-2 py-1"
+        // Am Handy eine Spalte, ab Tablet eine Zeile. Kein overflow-x-auto
+        // mehr: Es schnitte die Popover der Gruppen ab, die ab md:absolute aus
+        // dem <nav> herausragen.
+        className="flex flex-col gap-1 border-b border-rand bg-flaeche-2 px-2 py-1 md:flex-row md:items-center"
       >
-        {punkte.map((punkt) => (
-          <NavLink
-            key={punkt.zu}
-            to={punkt.zu}
-            // `end` nur am Wurzelpfad — hier ABSICHT, nicht Wirkung:
-            // react-router 8.3.1 verlangt im Zweig ohne `end` zusaetzlich,
-            // dass hinter dem Ziel eine Pfadgrenze steht
-            // (`endSlashPosition`, gemessen in
-            // node_modules/react-router/dist/development/lib/dom/lib.js).
-            // Fuer das Ziel `/` ist das Zeichen 1 des Standorts gemeint, und
-            // in `/bestand` steht dort ein `b` — „Kasse“ waere also auch
-            // ohne `end` nicht auf jeder Seite aktiv. Gesetzt bleibt es, weil
-            // es korrekt per Konstruktion ist und traegt, sobald ein Punkt
-            // ein echtes Praefix eines anderen ist (`/verwaltung` vor
-            // `/verwaltung/artikel`) oder die Kasse vom Wurzelpfad wegzieht.
-            end={punkt.zu === '/'}
-            onClick={(ereignis) => {
-              beiPunkt(ereignis, punkt.zu)
-            }}
-            // aria-current setzt NavLink selbst; die Klasse macht denselben
-            // Zustand sichtbar, weil Farbe allein am Tresen nicht reicht.
-            className={({ isActive }) =>
-              `flex min-h-touch shrink-0 items-center rounded-kachel px-3 font-medium ${
-                isActive ? 'bg-primaer text-primaer-text' : 'text-text-schwach'
-              }`
-            }
-          >
-            {punkt.text}
-          </NavLink>
-        ))}
+        {eintraege.map((eintrag) =>
+          eintrag.art === 'punkt' ? (
+            <Navigationspunkt key={eintrag.kennung} punkt={eintrag} beiPunkt={beiPunkt} />
+          ) : (
+            <Navigationsgruppe
+              key={eintrag.kennung}
+              gruppe={eintrag}
+              offen={offeneGruppe === eintrag.kennung}
+              onWechsel={setOffeneGruppe}
+              // istUnter und nicht ===: /verwaltung/einkauf/neu gehoert zu
+              // „Lager", damit die Gruppe auf einer Unterseite markiert bleibt.
+              aktiv={eintrag.punkte.some((punkt) => istUnter(pathname, punkt.zu))}
+              beiPunkt={beiPunkt}
+            />
+          ),
+        )}
       </nav>
 
       {/* `breit` (Etappe 5): die Kasse braucht eigene Scrollflaechen — kein

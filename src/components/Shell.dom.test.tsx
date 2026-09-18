@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Shell } from './Shell'
 import { NavigationssperreKontext } from './navigationssperreKontext'
@@ -60,6 +60,12 @@ function baue(
             <Route element={<Shell breit={breit} />}>
               <Route path="/" element={<p>Startseite</p>} />
               <Route path="/bestand" element={<p>Bestandsseite</p>} />
+            {/* Platzhalter fuer die Gruppen (Etappe 16): einer aus den
+                Stammdaten, einer als Unterseite unter „Lager" — daran misst
+                sich istUnter — und die Hilfe. */}
+            <Route path="/verwaltung/artikel" element={<p>Artikelseite</p>} />
+            <Route path="/verwaltung/einkauf/neu" element={<p>Lieferschein</p>} />
+            <Route path="/hilfe" element={<p>Hilfeseite</p>} />
               <Route path="*" element={<NichtGefunden />} />
             </Route>
           </Routes>
@@ -83,29 +89,23 @@ function baue(
 }
 
 /**
- * Die Punkte, die laut Auftrag erst ab Verwalter sichtbar sind — in ihrer
- * Reihenfolge: `sichtbareVerwaltungspunkte` vergleicht mit toEqual.
+ * Die Gruppen der Navigation (Etappe 16, F-70) mit ihren Punkten in der
+ * Reihenfolge, in der sie im Menue stehen: sichtbareVerwaltungspunkte
+ * vergleicht mit toEqual.
+ *
  * "Bestand" steht bewusst NICHT darin — den sieht jede Rolle.
  *
- * "Einkauf" kam mit Etappe 9 (F-23) dazu und steht neben "Lieferanten".
- * "Preislisten" kam mit Etappe 10 dazu und steht neben "Zählung", vor "Bons".
- * "Auswertungen" und "Monatsabschluss" kamen mit Etappe 11 dazu und stehen
- * neben "Preislisten", vor "Bons".
+ * Bis Etappe 15 war das eine flache Liste von zehn Punkten. Die Zuordnung
+ * hier ist die aus F-70 und keine Geschmacksfrage: Stammdaten sind, was
+ * gepflegt wird, Lager, was sich bewegt, Berichte, was gelesen wird.
  */
-const VERWALTUNGSPUNKTE = [
-  'Artikel',
-  'Kategorien',
-  'Lieferanten',
-  'Einkauf',
-  'Zählung',
-  'Inventur',
-  'Preislisten',
-  'Auswertungen',
-  'Monatsabschluss',
-  'Bons',
-]
+const GRUPPEN: Record<string, string[]> = {
+  Stammdaten: ['Artikel', 'Kategorien', 'Lieferanten', 'Preislisten'],
+  Lager: ['Einkauf', 'Zählung', 'Inventur'],
+  Berichte: ['Auswertungen', 'Monatsabschluss', 'Bons'],
+}
 
-/** Der elfte Punkt (Etappe 13): nur fuer Admins — die Nutzerverwaltung (F-03). */
+/** Nur fuer Admins (Etappe 13): die Nutzerverwaltung (F-03), als direkter Punkt. */
 const ADMINPUNKTE = ['Nutzer']
 
 /**
@@ -114,16 +114,59 @@ const ADMINPUNKTE = ['Nutzer']
  * "Abschluss" steht seit Etappe 7 dabei und ist kein Versehen: Abschnitt 3 der
  * Spezifikation stellt Bargeldvorgaenge und Kassenabschluss fuer jede Rolle auf
  * ja. Wer den Abend ueber kassiert hat, zaehlt am Ende auch das Geld.
+ *
+ * "Hilfe" kam mit Etappe 16 dazu und ist ebenfalls rollenfrei: Die Seite
+ * filtert ihre Abschnitte selbst (F-71).
  */
-const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand', 'Abschluss']
+const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand', 'Abschluss', 'Hilfe']
+
+/**
+ * Alle Gruppenknoepfe: alles, was ein Knopf IST, minus der zwei festen.
+ * Derselbe Vertrag wie bei den Punkten — einen unerwarteten Knopf saehe ein
+ * Filter ueber die erwartete Liste nie.
+ */
+function sichtbareGruppen() {
+  return screen
+    .getAllByRole('button')
+    .filter((knopf) => !['Abmelden', 'Menü'].includes(knopf.textContent ?? ''))
+}
+
+/** Das Feld, auf das ein Aufklappknopf zeigt. */
+function feldVon(knopf: HTMLElement) {
+  const feld = document.getElementById(knopf.getAttribute('aria-controls') ?? '')
+  if (feld === null) throw new Error(`Kein Feld zu "${knopf.textContent ?? ''}"`)
+  return feld
+}
+
+function oeffneGruppe(name: string) {
+  const knopf = screen.getByRole('button', { name })
+  fireEvent.click(knopf)
+  return feldVon(knopf)
+}
 
 function sichtbareVerwaltungspunkte() {
-  // Alles, was DA IST, minus der rollenfreien Punkte — nicht ein Filter ueber
-  // die erwartete Liste: Der saehe einen unerwarteten Link nie.
-  return screen
+  // ZUERST die direkten Links, solange jede Gruppe zu ist: Eine offene Gruppe
+  // laege sonst mit in dieser Liste.
+  const direkt = screen
     .getAllByRole('link')
     .map((punkt) => punkt.textContent ?? '')
     .filter((name) => !ROLLENFREIE_PUNKTE.includes(name))
+
+  // Je Gruppe oeffnen, lesen, wieder schliessen. Das Akkordeon laesst nur EINE
+  // Gruppe zugleich offen — wer erst alle Knoepfe klickt und dann liest, saehe
+  // nur die letzte.
+  const ausGruppen = sichtbareGruppen().flatMap((knopf) => {
+    fireEvent.click(knopf)
+    const namen = within(feldVon(knopf))
+      .getAllByRole('link')
+      .map((punkt) => punkt.textContent ?? '')
+    fireEvent.click(knopf)
+    return namen
+  })
+
+  // Alles, was DA IST, minus der rollenfreien Punkte — nicht ein Filter ueber
+  // die erwartete Liste: Der saehe einen unerwarteten Link nie.
+  return [...ausGruppen, ...direkt]
 }
 
 describe('Navigation der Shell', () => {
@@ -132,6 +175,9 @@ describe('Navigation der Shell', () => {
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
     expect(sichtbareVerwaltungspunkte()).toEqual([])
+    // Und keine leere Gruppe: Ein Knopf „Stammdaten", der ein leeres Feld
+    // aufklappt, ist schlimmer als kein Knopf.
+    expect(sichtbareGruppen()).toEqual([])
   })
 
   it('zeigt „Abschluss" auch der Rolle benutzer', () => {
@@ -149,7 +195,11 @@ describe('Navigation der Shell', () => {
   // Berechtigung, darum wird sie hier geprueft.
   it('zeigt „Bons" der Rolle benutzer nicht', () => {
     baue({ ...ANNA, rolle: 'benutzer' })
-    expect(screen.queryByRole('link', { name: 'Bons' })).toBeNull()
+    // `hidden: true` fragt nach dem DOM und nicht nach dem Aufklappzustand:
+    // Seit Etappe 16 liegt „Bons" in einer Gruppe, und eine zugeklappte Gruppe
+    // ist ohnehin unsichtbar. Ohne das Flag waere dieser Fall auch fuer eine
+    // Verwalterin gruen, deren Rollenwache jemand entfernt hat.
+    expect(screen.queryByRole('link', { name: 'Bons', hidden: true })).toBeNull()
   })
 
   // Dieselbe Gegenprobe fuer die beiden Etappe-11-Punkte: Ohne sie koennte
@@ -157,16 +207,17 @@ describe('Navigation der Shell', () => {
   // bleiben, obwohl der Fall oben fuer "Bons" laengst gruen ist.
   it('zeigt „Auswertungen" und „Monatsabschluss" der Rolle benutzer nicht', () => {
     baue({ ...ANNA, rolle: 'benutzer' })
-    expect(screen.queryByRole('link', { name: 'Auswertungen' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Monatsabschluss' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Auswertungen', hidden: true })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Monatsabschluss', hidden: true })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin alle zehn Verwaltungspunkte, aber nicht „Nutzer"', () => {
+  it('zeigt einer Verwalterin die drei Gruppen mit ihren zehn Punkten, aber nicht „Nutzer"', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
-    expect(sichtbareVerwaltungspunkte()).toEqual(VERWALTUNGSPUNKTE)
-    expect(screen.queryByRole('link', { name: 'Nutzer' })).toBeNull()
+    expect(sichtbareGruppen().map((knopf) => knopf.textContent)).toEqual(Object.keys(GRUPPEN))
+    expect(sichtbareVerwaltungspunkte()).toEqual(Object.values(GRUPPEN).flat())
+    expect(screen.queryByRole('link', { name: 'Nutzer', hidden: true })).toBeNull()
   })
 
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
@@ -175,7 +226,10 @@ describe('Navigation der Shell', () => {
   it('zeigt einer Adminin alle zehn Verwaltungspunkte und dazu „Nutzer"', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
-    expect(sichtbareVerwaltungspunkte()).toEqual([...VERWALTUNGSPUNKTE, ...ADMINPUNKTE])
+    expect(sichtbareVerwaltungspunkte()).toEqual([
+      ...Object.values(GRUPPEN).flat(),
+      ...ADMINPUNKTE,
+    ])
     expect(screen.getByRole('link', { name: 'Nutzer' }).getAttribute('href')).toBe('/verwaltung/nutzer')
   })
 
@@ -183,6 +237,9 @@ describe('Navigation der Shell', () => {
     baue(null)
 
     expect(sichtbareVerwaltungspunkte()).toEqual([])
+    expect(sichtbareGruppen()).toEqual([])
+    // Die Hilfe bleibt: Sie ist rollenfrei und filtert selbst (F-71).
+    expect(screen.getByRole('link', { name: 'Hilfe' }).getAttribute('href')).toBe('/hilfe')
   })
 
   // Die Kasse ist ab Etappe 5 die Startseite und steht deshalb fuer JEDE
@@ -210,9 +267,17 @@ describe('Navigation der Shell', () => {
   })
 
   it('fuehrt die Punkte auf ihre Routen', () => {
-    baue(ANNA)
+    baue({ ...ANNA, rolle: 'admin' })
 
     expect(screen.getByRole('link', { name: 'Bestand' }).getAttribute('href')).toBe('/bestand')
+    expect(screen.getByRole('link', { name: 'Hilfe' }).getAttribute('href')).toBe('/hilfe')
+    expect(screen.getByRole('link', { name: 'Nutzer' }).getAttribute('href')).toBe(
+      '/verwaltung/nutzer',
+    )
+
+    // Die Punkte der Gruppen erst nach dem Aufklappen: Vorher traegt die
+    // Liste das Attribut hidden und ist ehrlich unsichtbar.
+    oeffneGruppe('Stammdaten')
     expect(screen.getByRole('link', { name: 'Artikel' }).getAttribute('href')).toBe(
       '/verwaltung/artikel',
     )
@@ -222,20 +287,28 @@ describe('Navigation der Shell', () => {
     expect(screen.getByRole('link', { name: 'Lieferanten' }).getAttribute('href')).toBe(
       '/verwaltung/lieferanten',
     )
+    expect(screen.getByRole('link', { name: 'Preislisten' }).getAttribute('href')).toBe(
+      '/verwaltung/preislisten',
+    )
+    oeffneGruppe('Lager')
+    expect(screen.getByRole('link', { name: 'Einkauf' }).getAttribute('href')).toBe(
+      '/verwaltung/einkauf',
+    )
     expect(screen.getByRole('link', { name: 'Zählung' }).getAttribute('href')).toBe(
       '/verwaltung/zaehlung',
     )
     expect(screen.getByRole('link', { name: 'Inventur' }).getAttribute('href')).toBe(
       '/verwaltung/inventur',
     )
-    expect(screen.getByRole('link', { name: 'Preislisten' }).getAttribute('href')).toBe(
-      '/verwaltung/preislisten',
-    )
+    oeffneGruppe('Berichte')
     expect(screen.getByRole('link', { name: 'Auswertungen' }).getAttribute('href')).toBe(
       '/verwaltung/auswertungen',
     )
     expect(screen.getByRole('link', { name: 'Monatsabschluss' }).getAttribute('href')).toBe(
       '/verwaltung/monatsabschluss',
+    )
+    expect(screen.getByRole('link', { name: 'Bons' }).getAttribute('href')).toBe(
+      '/verwaltung/bons',
     )
   })
 
@@ -247,6 +320,132 @@ describe('Navigation der Shell', () => {
     baue(ANNA)
 
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+})
+
+describe('Gruppen der Navigation', () => {
+  it('traegt am Gruppenknopf aria-expanded und eine konstante Beschriftung', () => {
+    baue(ANNA)
+    const knopf = screen.getByRole('button', { name: 'Stammdaten' })
+
+    expect(knopf.getAttribute('aria-expanded')).toBe('false')
+    // Kein aria-pressed daneben und kein wechselnder Name: Die Hausregel
+    // laesst eines von beiden zu, dieser Knopf braucht keines.
+    expect(knopf.getAttribute('aria-pressed')).toBeNull()
+
+    fireEvent.click(knopf)
+
+    expect(knopf.getAttribute('aria-expanded')).toBe('true')
+    expect(knopf.textContent).toBe('Stammdaten')
+  })
+
+  it('haelt die Punkte einer Gruppe verborgen, bis der Knopf sie aufklappt', () => {
+    baue(ANNA)
+
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+
+    const feld = oeffneGruppe('Stammdaten')
+
+    expect(within(feld).getByRole('link', { name: 'Artikel' })).toBeDefined()
+  })
+
+  it('oeffnet nur eine Gruppe zugleich', () => {
+    baue(ANNA)
+
+    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Lager')
+
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Einkauf' })).toBeDefined()
+  })
+
+  it('schliesst die Gruppe mit Escape und gibt den Fokus an den Knopf zurueck', () => {
+    baue(ANNA)
+    oeffneGruppe('Stammdaten')
+
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Artikel' }), { key: 'Escape' })
+
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stammdaten' }))
+  })
+
+  it('schliesst die Gruppe bei einem Klick ausserhalb', () => {
+    baue(ANNA)
+    oeffneGruppe('Stammdaten')
+
+    fireEvent.pointerDown(document.body)
+
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+  })
+
+  it('markiert die Gruppe der aktuellen Seite auch in der Form', () => {
+    // Form UND Gewicht, nicht nur Farbe: Das Geraet liegt am Tresen flach auf
+    // dem Tisch, und eine Farbe allein traegt dort nicht.
+    baue(ANNA, '/verwaltung/artikel')
+
+    expect(screen.getByRole('button', { name: 'Stammdaten' }).className).toMatch(
+      /(^|\s)border-b-2(\s|$)/,
+    )
+    // Die Gegenprobe im selben Baum: Ohne sie blieb der Fall gruen, wenn
+    // jemand die Markierung an jede Gruppe zoege.
+    expect(screen.getByRole('button', { name: 'Lager' }).className).not.toMatch(
+      /(^|\s)border-b-2(\s|$)/,
+    )
+  })
+
+  it('markiert die Gruppe auch auf einer Unterseite', () => {
+    // istUnter und nicht ===: /verwaltung/einkauf/neu gehoert zu „Lager".
+    baue(ANNA, '/verwaltung/einkauf/neu')
+
+    expect(screen.getByRole('button', { name: 'Lager' }).className).toMatch(
+      /(^|\s)border-b-2(\s|$)/,
+    )
+  })
+
+  it('oeffnet eine Gruppe ohne Rueckfrage, obwohl ein Sperrsatz steht', () => {
+    // Oeffnen ist keine Navigation — es wechselt nichts, es gibt also nichts
+    // zu schuetzen. Eine Rueckfrage hier waere ein Fehlalarm an genau dem
+    // Dialog, der eine Doppelbuchung verhindern soll.
+    baue(ANNA, '/', SPERRSATZ)
+
+    oeffneGruppe('Stammdaten')
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Artikel' })).toBeDefined()
+  })
+
+  it('fragt beim Punkt einer Gruppe zurueck und laesst die Gruppe offen', () => {
+    baue(ANNA, '/', SPERRSATZ)
+    oeffneGruppe('Stammdaten')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Artikel' }))
+
+    expect(screen.getByRole('dialog')).toBeDefined()
+    // Die Gruppe BLEIBT OFFEN: „Auf der Kasse bleiben" gibt den Fokus per
+    // Ruling R14 an genau diesen Link zurueck, der also sichtbar bleiben muss.
+    expect(screen.getByRole('link', { name: 'Artikel' })).toBeDefined()
+    expect(screen.getByText('Startseite')).toBeDefined()
+  })
+
+  it('schliesst die Gruppe nach „Trotzdem verlassen"', async () => {
+    baue(ANNA, '/', SPERRSATZ)
+    oeffneGruppe('Stammdaten')
+    fireEvent.click(screen.getByRole('link', { name: 'Artikel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem verlassen' }))
+
+    expect(await screen.findByText('Artikelseite')).toBeDefined()
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+  })
+
+  it('schliesst die Gruppe nach einer Navigation ohne Sperrsatz', async () => {
+    baue(ANNA)
+    oeffneGruppe('Stammdaten')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Artikel' }))
+
+    expect(await screen.findByText('Artikelseite')).toBeDefined()
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
   })
 })
 
