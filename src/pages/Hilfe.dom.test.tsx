@@ -302,6 +302,15 @@ describe('Hilfeseite', () => {
     expect(karte('einstieg').open).toBe(true)
   })
 
+  it('haelt beim Sprung Abstand zum oberen Rand', () => {
+    // scrollIntoView legt das Ziel sonst buendig an die Kante (gemessen am
+    // 18.09.2026: Karte bei 0 px). Nur die Klasse — jsdom rechnet kein Layout.
+    baue('benutzer')
+
+    expect(karte('kasse').className).toContain('scroll-mt-4')
+    expect(karte('einstieg').className).toContain('scroll-mt-4')
+  })
+
   it('oeffnet die Karte bei hashchange', async () => {
     baue('admin')
     expect(karte('inventur').open).toBe(false)

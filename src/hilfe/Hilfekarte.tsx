@@ -31,6 +31,11 @@ import { Pfeilsymbol } from '../components/Pfeilsymbol'
  * DER PFEIL HAENGT AM DOM (`group-open:`), nicht am React-Zustand: Genau in
  * der Luecke oben zeigt er sonst in die falsche Richtung.
  *
+ * `scroll-mt-4`: Der Sprung (/hilfe#artikel, scrollIntoView in Hilfe.tsx)
+ * legte die Karte sonst buendig an die obere Kante (Handabnahme 18.09.2026:
+ * 0 px). 1rem wie das p-4 der Seite, damit oben derselbe Rand steht wie an
+ * den Seiten.
+ *
  * KEIN <Hinweis> UND KEIN <Dialog> IM RUMPF: Beide rendern ein h2, und die
  * Proben der Seite zaehlen jedes h2 als Karte.
  *
@@ -72,7 +77,7 @@ export function Hilfekarte({
       open={offen}
       hidden={verborgen}
       onToggle={beiToggle}
-      className="hilfekarte group rounded-kachel border border-rand bg-flaeche"
+      className="hilfekarte group scroll-mt-4 rounded-kachel border border-rand bg-flaeche"
     >
       <summary
         className={
