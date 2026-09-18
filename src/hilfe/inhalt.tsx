@@ -30,6 +30,13 @@ import type { Punktkennung } from '../lib/navigation'
  */
 export type Hilfekennung = Exclude<Punktkennung, 'hilfe'>
 
+/**
+ * Die Kennung jeder Karte der Hilfeseite: die Menuepunkte plus die zwei
+ * Karten ohne Menuepunkt. Sie ist die id der Karte, der Sprunganker
+ * (/hilfe#einstieg) und der Schluessel des Suchindex.
+ */
+export type Kartenkennung = Hilfekennung | 'einstieg' | 'begriffe'
+
 export interface Hilfeabschnitt {
   /** Wozu der Punkt da ist — ein bis zwei Saetze. */
   wozu: ReactNode

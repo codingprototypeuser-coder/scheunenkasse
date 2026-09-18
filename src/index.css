@@ -264,6 +264,43 @@ td:not(:last-child) {
   }
 }
 
+/* LISTENZEICHEN FUER FLIESSTEXT (Hilfeseite, Spezifikation 2.4). Tailwinds
+   Preflight setzt list-style: none auf ol und ul (preflight.css:203-206,
+   gemessen am 18.09.2026), und nichts im Haus stellte es wieder her: Die
+   Handgriffe der Hilfe standen ohne Ziffern, die Hinweise ohne
+   Aufzaehlungszeichen — als zusammengelaufene Absaetze, so am Geraet
+   beanstandet. Als benannte Klasse an EINEM Behaelter statt als Utility-Kette
+   an jeder Liste: Der Inhalt in src/hilfe/inhalt.tsx bleibt ohne className.
+   Ungelayert und damit vor der Basisschicht, wie .kartenliste. */
+.fliesstext ol {
+  list-style: decimal;
+}
+
+.fliesstext ul {
+  list-style: disc;
+}
+
+.fliesstext ol,
+.fliesstext ul {
+  padding-inline-start: 1.5rem;
+}
+
+.fliesstext li + li {
+  margin-top: 0.25rem;
+}
+
+/* DIE HILFEKARTE (src/hilfe/Hilfekarte.tsx). Der Browser malt an summary sein
+   eigenes Dreieck; die Karte traegt stattdessen das Pfeilsymbol des Hauses.
+   Chrome und Firefox lassen das Dreieck mit list-style: none weg, Safari
+   braucht dazu das Pseudoelement. */
+.hilfekarte > summary {
+  list-style: none;
+}
+
+.hilfekarte > summary::-webkit-details-marker {
+  display: none;
+}
+
 /* Ueberschriften in der Zweitschrift — im Entwurf stehen Titel und Zahlen
    durchweg in Bitter. Als BASISREGEL und nicht als Klasse an jeder Stelle:
    Sonst muesste jede neue Ueberschrift daran denken, und eine vergessene

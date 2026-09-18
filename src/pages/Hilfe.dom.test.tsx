@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Hilfe } from './Hilfe'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
+import { alleMenuepunkte } from '../lib/navigation'
 
 /**
  * Die Hilfeseite ohne Shell: Sie braucht nur die Sitzung (fuer die Rolle) und
@@ -13,6 +14,11 @@ import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
  * Gemessen wird der ROLLENFILTER und die GLIEDERUNG, nicht der Wortlaut. Der
  * Wortlaut steht in src/hilfe/inhalt.tsx und aendert sich, ohne dass eine
  * Zusicherung rot werden soll; die Gliederung ist die Zusage aus F-71.
+ *
+ * JEDE ZUSICHERUNG ZUM AUF- UND ZUKLAPPEN LIEST DAS ATTRIBUT `open`, NIE DIE
+ * SICHTBARKEIT: jsdom hat kein UA-Stylesheet fuer <details>, der Inhalt einer
+ * geschlossenen Karte ist fuer getByRole sichtbar. `toggle` und `hashchange`
+ * kommen in jsdom per setTimeout(0), deshalb `await waitFor` dahinter.
  */
 const ANNA: NutzerProfil = {
   id: 'p-anna',
@@ -51,7 +57,31 @@ function abschnitt(kennung: string) {
   return within(bereich)
 }
 
+/** Die Karte selbst — fuer `open` und `hidden`. */
+function karte(kennung: string): HTMLDetailsElement {
+  const element = document.getElementById(kennung)
+  if (!(element instanceof HTMLDetailsElement)) throw new Error(`Keine Karte "${kennung}"`)
+  return element
+}
+
+/** Die Kopfzeile der Karte: Titel, Rollenmarken, Pfeil. */
+function kopfzeile(kennung: string): HTMLElement {
+  const summary = karte(kennung).querySelector('summary')
+  if (summary === null) throw new Error(`Keine Kopfzeile an "${kennung}"`)
+  return summary
+}
+
+/** Alle Karten der Seite in Dokumentreihenfolge. */
+function karten(): HTMLDetailsElement[] {
+  return Array.from(document.querySelectorAll('details'))
+}
+
 describe('Hilfeseite', () => {
+  // Der Hash leakt zwischen den Tests: jsdom teilt EIN window ueber die Datei.
+  afterEach(() => {
+    window.location.hash = ''
+  })
+
   it('traegt die Ueberschrift Hilfe', () => {
     baue('benutzer')
 
@@ -137,36 +167,44 @@ describe('Hilfeseite', () => {
     ])
   })
 
-  it('fuehrt in der Inhaltsliste zu jedem sichtbaren Abschnitt einen Anker, dessen Ziel es gibt', () => {
+  it('fuehrt keine gesonderte Inhaltsliste; jede Karte traegt ihre Kennung als id', () => {
+    // Die Karten in Navigationsreihenfolge SIND die Uebersicht (F-71, 2.4).
+    // Die Kennung bleibt die id — und damit der Sprunganker /hilfe#artikel.
     baue('admin')
-    const inhalt = screen.getByRole('navigation', { name: 'Inhalt' })
-    const anker = within(inhalt).getAllByRole('link')
 
-    expect(anker.length).toBeGreaterThan(0)
-    for (const link of anker) {
-      const kennung = (link.getAttribute('href') ?? '').replace('#', '')
-      expect(document.getElementById(kennung), `kein Ziel zu #${kennung}`).not.toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Inhalt' })).toBeNull()
+    const kennungen = alleMenuepunkte()
+      .map((punkt) => punkt.kennung)
+      .filter((kennung) => kennung !== 'hilfe')
+    for (const kennung of ['einstieg', ...kennungen, 'begriffe']) {
+      expect(document.getElementById(kennung)?.tagName, `Karte "${kennung}"`).toBe('DETAILS')
     }
   })
 
-  it('nennt in der Inhaltsliste die Gruppen, aber nicht als Ueberschrift', () => {
-    // Nicht als <h2>: Die Ueberschriften der Ebene 2 sind die Abschnitte, und
+  it('nennt die Gruppen als Zwischenzeile vor ihren Karten, nicht als Ueberschrift', () => {
+    // Nicht als <h2>: Die Ueberschriften der Ebene 2 sind die Karten, und
     // eine Gruppenzeile dazwischen zaehlte in jeder Abfrage mit.
     baue('verwalter')
-    const inhalt = screen.getByRole('navigation', { name: 'Inhalt' })
+    const stammdaten = screen.getByText('Stammdaten')
 
-    expect(within(inhalt).getByText('Stammdaten')).toBeDefined()
-    expect(within(inhalt).queryByRole('heading')).toBeNull()
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).not.toContain('Stammdaten')
+    const lage = stammdaten.compareDocumentPosition(karte('artikel'))
+    expect(lage & Node.DOCUMENT_POSITION_FOLLOWING, 'Stammdaten steht vor #artikel').not.toBe(0)
+    const davor = stammdaten.compareDocumentPosition(karte('abschluss'))
+    expect(davor & Node.DOCUMENT_POSITION_PRECEDING, 'Stammdaten steht nach #abschluss').not.toBe(0)
   })
 
-  it('gliedert jeden Abschnitt in Wozu, Wer darf, So geht es und Worauf achten', () => {
+  it('gliedert den Inhalt in Wozu, So geht es und Worauf achten; „Wer darf" nur mit Zusatz', () => {
+    // „Wer darf" wandert in die Kopfzeile (Rollenmarken). Im Rumpf steht der
+    // Block nur noch dort, wo die Mindestrolle nicht die ganze Wahrheit ist.
     baue('benutzer')
 
-    expect(
-      abschnitt('kasse')
+    const ueberschriften = (kennung: string) =>
+      abschnitt(kennung)
         .getAllByRole('heading', { level: 3 })
-        .map((ueberschrift) => ueberschrift.textContent),
-    ).toEqual(['Wozu', 'Wer darf', 'So geht es', 'Worauf achten'])
+        .map((ueberschrift) => ueberschrift.textContent)
+    expect(ueberschriften('kasse')).toEqual(['Wozu', 'So geht es', 'Worauf achten'])
+    expect(ueberschriften('abschluss')).toEqual(['Wozu', 'Wer darf', 'So geht es', 'Worauf achten'])
   })
 
   it('leitet „Wer darf" aus der Navigation ab', () => {
@@ -177,6 +215,108 @@ describe('Hilfeseite', () => {
     expect(abschnitt('kasse').getByText(/Jede angemeldete Person/)).toBeDefined()
     expect(abschnitt('artikel').getByText(/Verwalter und Admin/)).toBeDefined()
     expect(abschnitt('nutzer').getByText(/Nur Admin/)).toBeDefined()
+  })
+
+  it('haelt den Satz zu „Wer darf" fuer Hilfstechnik und verbirgt die Marken vor ihr', () => {
+    // Die Marken tragen Wort UND Form, aber als Bild fuer Sehende; ein
+    // Screenreader liest den Satz, nicht drei lose Woerter.
+    baue('admin')
+    const kopf = within(kopfzeile('artikel'))
+
+    expect(kopf.getByText('Wer darf: Verwalter und Admin.').className).toContain('sr-only')
+    expect(kopf.getByText('Benutzer').parentElement?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('fuellt die zutreffenden Rollenmarken und umrandet die uebrigen', () => {
+    // Form statt Farbe allein: gefuellt heisst „darf", umrandet „darf nicht".
+    baue('admin')
+    const marke = (kennung: string, rolle: string) => within(kopfzeile(kennung)).getByText(rolle).className
+
+    for (const rolle of ['Benutzer', 'Verwalter', 'Admin']) {
+      expect(marke('kasse', rolle), `${rolle} an Kasse`).toContain('bg-primaer')
+    }
+    expect(marke('artikel', 'Benutzer')).toContain('border-rand')
+    expect(marke('artikel', 'Benutzer')).not.toContain('bg-primaer')
+    expect(marke('artikel', 'Verwalter')).toContain('bg-primaer')
+    expect(marke('artikel', 'Admin')).toContain('bg-primaer')
+    expect(marke('nutzer', 'Benutzer')).not.toContain('bg-primaer')
+    expect(marke('nutzer', 'Verwalter')).not.toContain('bg-primaer')
+    expect(marke('nutzer', 'Admin')).toContain('bg-primaer')
+  })
+
+  it('klappt beim Laden nur den Einstieg auf', () => {
+    baue('admin')
+
+    const offene = karten().filter((k) => k.open).map((k) => k.id)
+    expect(offene).toEqual(['einstieg'])
+  })
+
+  it('oeffnet und schliesst eine Karte per Klick auf die Kopfzeile', async () => {
+    baue('benutzer')
+    const kasse = karte('kasse')
+    expect(kasse.open).toBe(false)
+
+    fireEvent.click(kopfzeile('kasse'))
+    await waitFor(() => expect(kasse.open).toBe(true))
+
+    fireEvent.click(kopfzeile('kasse'))
+    await waitFor(() => expect(kasse.open).toBe(false))
+  })
+
+  it('haelt mehrere Karten zugleich offen', async () => {
+    // Keine Exklusivitaet (Entscheidung 18.09.2026): Wer Kasse und Abschluss
+    // nebeneinander lesen will, darf das.
+    baue('benutzer')
+
+    fireEvent.click(kopfzeile('kasse'))
+    fireEvent.click(kopfzeile('abschluss'))
+    await waitFor(() => {
+      expect(karten().filter((k) => k.open).map((k) => k.id)).toEqual(['einstieg', 'kasse', 'abschluss'])
+    })
+  })
+
+  it('traegt die Kopfzeile als Beruehrungsziel', () => {
+    // N-01: Nur die Klasse — jsdom rechnet kein Layout.
+    baue('benutzer')
+
+    expect(kopfzeile('kasse').className).toContain('min-h-touch')
+  })
+
+  it('traegt am Inhalt die Klasse fliesstext', () => {
+    // Die Klasse stellt die Listenzeichen wieder her, die Preflight nimmt
+    // (index.css). Nur die Klasse — ob Ziffern erscheinen, sieht das Auge.
+    baue('benutzer')
+    const inhalt = karte('kasse').querySelector('.fliesstext')
+
+    expect(inhalt).not.toBeNull()
+    expect(within(inhalt as HTMLElement).getAllByRole('heading', { level: 3 }).length).toBe(3)
+  })
+
+  it('oeffnet die Karte zum Sprunganker beim Laden', async () => {
+    window.location.hash = '#artikel'
+    baue('admin')
+
+    await waitFor(() => expect(karte('artikel').open).toBe(true))
+    // Der Einstieg bleibt offen: Der Sprung ergaenzt den Handzustand, er
+    // ersetzt ihn nicht.
+    expect(karte('einstieg').open).toBe(true)
+  })
+
+  it('oeffnet die Karte bei hashchange', async () => {
+    baue('admin')
+    expect(karte('inventur').open).toBe(false)
+
+    window.location.hash = '#inventur'
+    await waitFor(() => expect(karte('inventur').open).toBe(true))
+  })
+
+  it('ignoriert einen Sprunganker auf eine Karte, die die Rolle nicht sieht', async () => {
+    // Eingabe aus der Adresszeile: nichts passiert, keine Warnung noetig.
+    window.location.hash = '#nutzer'
+    baue('benutzer')
+
+    expect(document.getElementById('nutzer')).toBeNull()
+    await waitFor(() => expect(karten().filter((k) => k.open).map((k) => k.id)).toEqual(['einstieg']))
   })
 
   it('fuehrt das Begriffsverzeichnis fuer jede Rolle', () => {
