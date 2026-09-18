@@ -186,16 +186,18 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   }
 
   return (
-    // Mit `breit` (Kasse): `min-h-full hoch:h-full` — bei genug Hoehe fuellt
-    // die Kasse genau das Fenster und ihre Flaechen scrollen innen; UNTER der
-    // Hoehenschwelle (Variante `hoch`, index.css) darf die Seite laenger
-    // werden und das DOKUMENT scrollt (Nutzerentscheidung vom 18.09.2026).
-    // Der Grund ist Safari am iPhone quer: Die Adressleiste klappt nur ein,
-    // wenn das Dokument scrollt. Solange <main> scrollte, blieb sie stehen
-    // und dem Layout blieben rund 338 statt 393 px. Der Preis: Kopfzeile und
-    // Navigation scrollen dort mit aus dem Bild — wie auf jeder
-    // Verwalterseite, die schon immer `min-h-full` traegt.
-    <div className={`flex flex-col ${breit ? 'min-h-full hoch:h-full' : 'min-h-full'}`}>
+    // Mit `breit` (Kasse): `min-h-full md:hoch:h-full` — ab Tablet-Breite
+    // UND genug Hoehe (Variante `hoch`, index.css) fuellt die Kasse genau
+    // das Fenster und ihre Flaechen scrollen innen. AUF JEDEM TELEFON,
+    // hochkant wie quer, darf die Seite laenger werden und das DOKUMENT
+    // scrollt (Nutzerentscheidung vom 18.09.2026, in zwei Runden: erst quer,
+    // dann auch hochkant). Der Grund ist Safari am iPhone: Die Adressleiste
+    // klappt nur ein, wenn das Dokument scrollt. Solange <main> scrollte,
+    // blieb sie stehen und dem Layout blieben quer rund 338 statt 393 px.
+    // Der Preis: Kopfzeile und Navigation scrollen am Telefon mit aus dem
+    // Bild — wie auf jeder Verwalterseite, die schon immer `min-h-full`
+    // traegt.
+    <div className={`flex flex-col ${breit ? 'min-h-full md:hoch:h-full' : 'min-h-full'}`}>
       {/* Der Kopfbereich umschliesst Kopfzeile UND Feld: Er ist die Grenze,
           an der useAufklapper „innerhalb“ von „ausserhalb“ unterscheidet — fuer
           Escape wie fuer den Zeiger. Ein Escape auf einer Seite oder im
@@ -266,27 +268,24 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           // die immer steht. Kein overflow-x-auto mehr: Es schnitte die Popover
           // der Gruppen ab, die ab md:absolute aus dem <nav> herausragen.
           //
-          // max-h und overflow-y NUR im breiten Fall: Dort ist der aeussere
-          // Rahmen bei genug Hoehe h-full und die Seite scrollt nicht selbst;
-          // ein offenes Menue mit aufgeklappter Gruppe waere auf einem
-          // 375x667-Geraet sonst unten unerreichbar. Unter der Hoehenschwelle
-          // scrollt seit dem 18.09.2026 das Dokument, dort schadet die Grenze
-          // nicht. Ab md faellt sie weg, sonst schnitte sie die Popover ab.
+          // KEINE HOEHENGRENZE MEHR (seit dem 18.09.2026 abends): Bis dahin
+          // trug das Feld mit `breit` ein max-h von 100dvh minus 4.5rem samt
+          // overflow-y-auto, weil der Rahmen der Kasse das Fenster fuellte
+          // und die Seite nicht selbst scrollte — ein offenes Menue mit
+          // aufgeklappter Gruppe (576 px, gemessen) waere auf 375x667 sonst
+          // unten unerreichbar gewesen. Seit der feste Rahmen erst ab md UND
+          // genug Hoehe gilt (md:hoch:h-full am Rahmen oben), scrollt unter
+          // md immer das Dokument, und das offene Menue ist erreichbar wie
+          // jeder andere Inhalt. Die Grenze hatte keinen Grund mehr.
           //
-          // DIE GRENZE HAENGT AM PLATZ UNTER DER KOPFZEILE, nicht am ganzen
-          // Fenster (Messung vom 18.09.2026): Das offene Menue mit
-          // aufgeklappter Gruppe braucht 576 px. 60vh gab nur 506 px (390x844)
-          // und 400 px (375x667) und liess es scrollen, obwohl unter der
-          // Kopfzeile 775 bzw. 598 px frei waren. 100dvh minus 4.5rem gibt 772
-          // bzw. 595 px — beides reicht, und das Menue bleibt im Fenster.
-          // `dvh` statt `vh`, weil die Adressleiste auf iOS sonst mitgerechnet
-          // wird; die Kopfzeile misst 68,5 px, 4.5rem deckt sie mit Reserve.
+          // `shrink-0` bleibt im breiten Fall: Im festen Rahmen verteilt sich
+          // fehlender Platz auf die Kinder mit eigener Grundgroesse, und die
+          // Navigationszeile darf nicht zugunsten von main zusammengedrueckt
+          // werden.
           className={
             `${menueOffen ? 'flex' : 'hidden'} flex-col gap-1 border-b border-rand ` +
             `bg-flaeche-2 px-2 py-1 md:flex md:flex-row md:items-center ` +
-            (breit
-              ? 'shrink-0 max-h-[calc(100dvh-4.5rem)] overflow-y-auto md:max-h-none md:overflow-visible'
-              : '')
+            (breit ? 'shrink-0' : '')
           }
         >
           {eintraege.map((eintrag) =>
@@ -324,8 +323,8 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           Inhalt zu vererben — ohne diese Zeile gaebe es nichts, das
           ueberlaufen und also scrollen koennte.
 
-          BEIDES NUR BEI GENUG HOEHE (`hoch:`, seit dem 18.09.2026): Unter
-          der Hoehenschwelle traegt main weder min-h-0 noch overflow-y-auto,
+          BEIDES NUR AB md UND GENUG HOEHE (`md:hoch:`, seit dem 18.09.2026):
+          Auf jedem Telefon traegt main weder min-h-0 noch overflow-y-auto,
           wird so hoch wie sein Inhalt, und das Dokument scrollt — die
           Begruendung steht am aeusseren Rahmen oben. Mit dem overflow-y
           faellt dort auch das stille overflow-x mit: Ein waagerechter
@@ -334,7 +333,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
       <main
         className={
           breit
-            ? 'flex flex-1 flex-col hoch:min-h-0 hoch:overflow-y-auto'
+            ? 'flex flex-1 flex-col md:hoch:min-h-0 md:hoch:overflow-y-auto'
             : 'mx-auto w-full max-w-3xl flex-1 p-4'
         }
       >

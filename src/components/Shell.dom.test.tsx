@@ -526,18 +526,6 @@ describe('Menü am Handy', () => {
     expect(beschriftung?.className ?? '').toMatch(/(^|\s)sm:inline(\s|$)/)
   })
 
-  it('haelt die Hoehengrenze am Platz unter der Kopfzeile statt am ganzen Fenster', () => {
-    // Messung vom 18.09.2026: Das offene Menue mit aufgeklappter Gruppe
-    // braucht 576 px. 60vh gab nur 506 px (390x844) bzw. 400 px (375x667) und
-    // liess es scrollen, obwohl unter der Kopfzeile 775 bzw. 598 px frei
-    // waren. Die Kopfzeile misst 68,5 px; 4.5rem deckt sie mit Reserve.
-    const breiter = baue(ANNA, '/', null, true)
-    const feldKlassen = breiter.container.querySelector('nav')?.className ?? ''
-
-    expect(feldKlassen).toMatch(/max-h-\[calc\(100dvh-4\.5rem\)\]/)
-    expect(feldKlassen).toMatch(/(^|\s)md:max-h-none(\s|$)/)
-  })
-
   it('verbirgt das Feld per Klasse, solange das Menue zu ist, und zeigt es ab Tablet immer', () => {
     // Die KLASSE und nicht das Attribut: Ab 48rem muss das Feld sichtbar sein,
     // ohne dass jemand es oeffnet — mit dem Attribut waere es dort tot, weil
@@ -659,21 +647,25 @@ describe('Menü am Handy', () => {
     expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
   })
 
-  it('traegt im breiten Fall eine Hoehengrenze, im schmalen nicht', () => {
-    // Die Kasse fuellt bei genug Hoehe genau das Fenster (hoch:h-full) und
-    // die Seite scrollt dann nicht selbst — ein offenes Menue mit
-    // aufgeklappter Gruppe waere auf einem 375x667-Geraet sonst unten
-    // unerreichbar. Unter der Hoehenschwelle scrollt seit dem 18.09.2026
-    // das Dokument; dort schadet die Grenze nicht. Ab md faellt sie weg,
-    // sonst schnitte sie die Popover ab.
+  it('traegt auch im breiten Fall keine Hoehengrenze mehr, nur shrink-0', () => {
+    // Bis zum 18.09.2026 trug das Feld mit `breit` eine Grenze von
+    // 100dvh minus Kopfzeile, weil der Rahmen der Kasse das Fenster fuellte
+    // und die Seite nicht selbst scrollte — ein offenes Menue mit
+    // aufgeklappter Gruppe (576 px) waere auf 375x667 sonst unten
+    // unerreichbar gewesen. Seit der feste Rahmen erst ab md UND genug
+    // Hoehe gilt (md:hoch:h-full), scrollt unter md immer das Dokument, und
+    // das offene Menue ist wie jeder andere Inhalt erreichbar. Die Grenze
+    // hatte keinen Grund mehr und ist weg. `shrink-0` bleibt: Im festen
+    // Rahmen darf die Zeile nicht zugunsten von main zusammengedrueckt werden.
     const breiter = baue(ANNA, '/', null, true)
     const schmaler = baue(ANNA)
 
     const breitesFeld = breiter.container.querySelector('nav')?.className ?? ''
     const schmalesFeld = schmaler.container.querySelector('nav')?.className ?? ''
 
-    expect(breitesFeld).toMatch(/(^|\s)max-h-\[/)
-    expect(breitesFeld).toMatch(/(^|\s)overflow-y-auto(\s|$)/)
+    expect(breitesFeld).not.toMatch(/max-h-/)
+    expect(breitesFeld).not.toMatch(/overflow-y-auto/)
+    expect(breitesFeld).toMatch(/(^|\s)shrink-0(\s|$)/)
     expect(schmalesFeld).not.toMatch(/max-h-/)
   })
 })
@@ -695,12 +687,13 @@ describe('Shell', () => {
 })
 
 describe('Breites Layout', () => {
-  it('nimmt dem Hauptbereich mit breit die Breitengrenze und gibt ihm min-h-0 nur bei genug Hoehe', () => {
-    // NUTZERENTSCHEIDUNG VOM 18.09.2026: Unter der Hoehenschwelle (Variante
-    // `hoch`, index.css) scrollt das DOKUMENT und nicht <main> — nur dann
-    // klappt Safari am iPhone quer die Adressleiste ein, und die Kasse
-    // bekommt die volle Bildhoehe statt rund 338 px. Deshalb `hoch:min-h-0`
-    // statt `min-h-0`: Darunter darf <main> so hoch werden wie sein Inhalt.
+  it('nimmt dem Hauptbereich mit breit die Breitengrenze und gibt ihm min-h-0 nur ab md und genug Hoehe', () => {
+    // NUTZERENTSCHEIDUNG VOM 18.09.2026: Auf dem Telefon, hochkant wie
+    // quer, scrollt das DOKUMENT und nicht <main> — nur dann klappt Safari
+    // die Adressleiste ein, und die Kasse bekommt die volle Bildhoehe statt
+    // quer rund 338 px. Deshalb `md:hoch:min-h-0` statt `min-h-0`: Nur ab
+    // Tablet-Breite und -Hoehe (Variante `hoch`, index.css) haelt <main>
+    // die zugewiesene Hoehe, sonst darf es so hoch werden wie sein Inhalt.
     const breiter = baue(ANNA, '/', null, true)
     const schmaler = baue(ANNA)
 
@@ -708,8 +701,10 @@ describe('Breites Layout', () => {
     const schmalesHaupt = schmaler.container.querySelector('main')?.className ?? ''
 
     expect(breitesHaupt).not.toMatch(/max-w-3xl/)
-    expect(breitesHaupt).toMatch(/(^|\s)hoch:min-h-0(\s|$)/)
-    expect(breitesHaupt).not.toMatch(/(^|\s)min-h-0(\s|$)/)
+    // AB md UND hoch (18.09.2026, zweite Runde): Auch hochkant scrollt das
+    // Dokument — der feste Rahmen gilt nur noch ab Tablet-Breite und -Hoehe.
+    expect(breitesHaupt).toMatch(/(^|\s)md:hoch:min-h-0(\s|$)/)
+    expect(breitesHaupt).not.toMatch(/(^|\s)(hoch:)?min-h-0(\s|$)/)
     expect(schmalesHaupt).toMatch(/max-w-3xl/)
   })
 
@@ -719,15 +714,15 @@ describe('Breites Layout', () => {
   // Was dadurch nicht mehr in die Flaeche passt, muss trotzdem erreichbar
   // bleiben — deshalb scrollt jetzt `<main>` selbst, als Auffangnetz hinter
   // den eigenen Scrollflaechen der Kasse (Kachelraster, Bonliste).
-  it('laesst den breiten Hauptbereich nur bei genug Hoehe selbst scrollen', () => {
-    // Seit dem 18.09.2026 `hoch:overflow-y-auto`: Bei genug Hoehe bleibt
-    // <main> das Auffangnetz hinter den Scrollflaechen der Kasse; darunter
-    // scrollt das Dokument (Begruendung im Fall davor).
+  it('laesst den breiten Hauptbereich nur ab md und genug Hoehe selbst scrollen', () => {
+    // Seit dem 18.09.2026 `md:hoch:overflow-y-auto`: Ab Tablet-Breite und
+    // -Hoehe bleibt <main> das Auffangnetz hinter den Scrollflaechen der
+    // Kasse; auf dem Telefon scrollt das Dokument (Begruendung im Fall davor).
     const breiter = baue(ANNA, '/', null, true)
     const breitesHaupt = breiter.container.querySelector('main')?.className ?? ''
 
-    expect(breitesHaupt).toMatch(/(^|\s)hoch:overflow-y-auto(\s|$)/)
-    expect(breitesHaupt).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/)
+    expect(breitesHaupt).toMatch(/(^|\s)md:hoch:overflow-y-auto(\s|$)/)
+    expect(breitesHaupt).not.toMatch(/(^|\s)(hoch:)?overflow-y-auto(\s|$)/)
   })
 
   // Die Hoehenkette endet nicht am <main>: `min-h-0` dort begrenzt nur etwas,
@@ -736,20 +731,21 @@ describe('Breites Layout', () => {
   // auch in `<main>` selbst, zusaetzlich zu ihren eigenen Flaechen), ohne
   // `breit` `min-h-full` (die Seite darf laenger werden). Ohne diesen Fall
   // waere die Kette nur an ihrem Ende zugesichert.
-  it('setzt am aeusseren Rahmen mit breit hoch:h-full ueber min-h-full, ohne breit nur min-h-full', () => {
-    // Mit breit: `min-h-full hoch:h-full` — bei genug Hoehe fuellt die Kasse
-    // genau das Fenster, darunter darf die Seite laenger werden und das
-    // Dokument scrollt (18.09.2026). Ohne breit wie immer `min-h-full`.
+  it('setzt am aeusseren Rahmen mit breit md:hoch:h-full ueber min-h-full, ohne breit nur min-h-full', () => {
+    // Mit breit: `min-h-full md:hoch:h-full` — ab Tablet-Breite und -Hoehe
+    // fuellt die Kasse genau das Fenster, auf dem Telefon darf die Seite
+    // laenger werden und das Dokument scrollt (18.09.2026). Ohne breit wie
+    // immer `min-h-full`.
     const breiter = baue(ANNA, '/', null, true)
     const schmaler = baue(ANNA)
 
     // firstElementChild ist der aeussere <div> der Shell. Die Wortgrenzen um
     // `h-full` sind noetig: `\b` griffe auch mitten in `min-h-full`, und ein
-    // blosses `h-full` auch in `hoch:h-full`.
+    // blosses `h-full` auch in `md:hoch:h-full`.
     const breitKlasse = breiter.container.firstElementChild?.className ?? ''
-    expect(breitKlasse).toMatch(/(^|\s)hoch:h-full(\s|$)/)
+    expect(breitKlasse).toMatch(/(^|\s)md:hoch:h-full(\s|$)/)
     expect(breitKlasse).toMatch(/(^|\s)min-h-full(\s|$)/)
-    expect(breitKlasse).not.toMatch(/(^|\s)h-full(\s|$)/)
+    expect(breitKlasse).not.toMatch(/(^|\s)(hoch:)?h-full(\s|$)/)
     const schmalKlasse = schmaler.container.firstElementChild?.className ?? ''
     expect(schmalKlasse).toMatch(/(^|\s)min-h-full(\s|$)/)
     expect(schmalKlasse).not.toMatch(/hoch:/)
