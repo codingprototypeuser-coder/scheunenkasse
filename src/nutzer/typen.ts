@@ -44,15 +44,13 @@ export interface NutzerEntwurf {
   email: string | null
 }
 
-/** Die drei Rollen in aufsteigender Befugnis — dieselbe Ordnung wie das Enum public.rolle. */
-export const ROLLEN: readonly Rolle[] = ['benutzer', 'verwalter', 'admin']
-
-/** Anzeigeform der Rollen; `Record<Rolle, …>` bricht beim Build, sobald eine vierte Rolle kommt (wie RANG in src/auth/rollen.ts). */
-export const ROLLEN_TITEL: Record<Rolle, string> = {
-  benutzer: 'Benutzer',
-  verwalter: 'Verwalter',
-  admin: 'Admin',
-}
+/**
+ * Liste und Titel der Rollen liegen seit dem 18.09.2026 in src/lib/rollenliste.ts,
+ * weil die Hilfeseite sie fuer ihre Rollenmarken braucht und src/hilfe/ nicht
+ * nach src/nutzer/ greifen darf (Schichtung). Hier weitergereicht, damit die
+ * Nutzerverwaltung ihre Importe behaelt.
+ */
+export { ROLLEN, ROLLEN_TITEL } from '../lib/rollenliste'
 
 /**
  * Der abgefangene Einmalcode eines Kontos (Etappe 14, F-03).
