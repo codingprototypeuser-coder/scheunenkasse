@@ -21,6 +21,15 @@ export default defineConfig({
           // Absicherung, die es nicht gibt.
           include: ['src/**/*.test.{ts,tsx}'],
           exclude: ['src/**/*.dom.test.{ts,tsx}'],
+          // Vitest ersetzt JEDE .css-Datei still durch eine leere
+          // Zeichenkette — auch hinter `?raw`. Gemessen am 18.09.2026: Der
+          // Import in index.css.test.ts kam mit Laenge 0 an, und der Fall
+          // meldete „Regel nicht gefunden“ statt „Regel falsch“. Durchgelassen
+          // wird genau der Rohtext-Import von index.css, der einzige, den ein
+          // Fall als Quelltext liest. Das Muster endet auf `?raw`, nicht auf
+          // `.css`: Die Modulkennung traegt die Abfrage, und ein Muster mit
+          // `\.css$` griff deshalb nie (ebenfalls gemessen).
+          css: { include: [/src\/index\.css\?raw$/] },
         },
       },
       {

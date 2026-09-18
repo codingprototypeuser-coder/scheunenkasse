@@ -129,10 +129,30 @@
    Kommt, sobald die Palette feststeht — der Platz ist hier vorgesehen:
    @media (prefers-color-scheme: dark) { :root { ... } } */
 
+/* DIE WURZEL FOLGT DEM SICHTFELD, NICHT DEM ANFANGSBLOCK. `height: 100%`
+   an html misst sich am Anfangsblock (initial containing block), und der
+   ist nach Beschluss der CSS-Arbeitsgruppe vom 01.11.2023 das KLEINE
+   Sichtfeld — das mit sichtbarer Adressleiste (csswg-drafts, Issue 6453).
+   Klappt Safari die Leiste ein, waechst das Sichtfeld, der Anfangsblock
+   aber nicht: Unter der Kasse blieb ein hintergrundfarbener Streifen, den
+   niemand nutzen konnte (Handabnahme am iPhone quer, 18.09.2026; als
+   Home-Bildschirm-App ohne Leiste und in Chrome, das als App die Einsaetze
+   selbst steuert, war er weg). `100dvh` folgt dem JEWEILIGEN Sichtfeld und
+   springt beim Einklappen mit.
+
+   OHNE `height: 100%` ALS RUECKFALL, und das ist gemessen, nicht vergessen:
+   Eine Prozentzeile davor ueberlebt den Build nicht — der Optimierer hinter
+   Tailwind liess im gebauten CSS nur `height:100dvh` stehen (18.09.2026).
+   Sie stuende also nur in der Quelle und behauptete einen Schutz, den kein
+   Browser bekommt. N-02 verlangt aktuelle Browser, und dvh gibt es seit
+   Safari 15.4, Chrome 108 und Firefox 101; die Navigation in Shell.tsx
+   verlaesst sich mit `100dvh` ohnehin schon darauf. Dass die Zeile bleibt,
+   prueft src/index.css.test.ts an dieser Quelldatei — jsdom rechnet kein
+   Layout, und Playwright kennt keine einklappende Leiste. */
 html,
 body,
 #root {
-  height: 100%;
+  height: 100dvh;
 }
 
 /* Tabellenzellen brauchen Abstand ZWISCHEN den Spalten, nicht nur ueber und
