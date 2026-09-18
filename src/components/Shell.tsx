@@ -5,10 +5,13 @@ import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { istUnter, sichtbareNavigation } from '../lib/navigation'
 import type { Gruppenkennung } from '../lib/navigation'
+import { Aufklappknopf } from './Aufklappknopf'
 import { Dialog } from './Dialog'
 import { Knopf } from './Knopf'
+import { Menuesymbol } from './Menuesymbol'
 import { Navigationsgruppe } from './Navigationsgruppe'
 import { Navigationspunkt } from './Navigationspunkt'
+import { useAufklapper } from './useAufklapper'
 import { useNavigationssperre } from './navigationssperreKontext'
 
 /**
@@ -27,6 +30,20 @@ import { useNavigationssperre } from './navigationssperreKontext'
  * und die Kommentare an der Liste widersprachen sich zuletzt. Die Liste selbst
  * steht jetzt in src/lib/navigation.ts — dort, weil die Hilfeseite (F-71) ihre
  * Abschnitte aus derselben Ordnung baut.
+ *
+ * ZWEI BREITEN, EIN BAUM. Unter 48rem liegt die ganze Leiste hinter dem Knopf
+ * „Menü" in der Kopfzeile; ab 48rem steht sie als eine Zeile, und der Knopf
+ * ist weg (md:hidden). Die einzige Weiche sind md:-Klassen — kein matchMedia,
+ * kein zweiter Baum. Ein zweiter Baum hiesse jeden Link zweimal im DOM: zwei
+ * Tabstationen je Ziel, zweimal aria-current, zwei Wege durch beiPunkt.
+ *
+ * DAS MENUEFELD SCHALTET UEBER KLASSEN, die Gruppenlisten ueber das ATTRIBUT
+ * hidden. Der Unterschied ist gemessen und nicht Geschmack: Tailwinds
+ * Preflight setzt [hidden] { display: none !important } in @layer base
+ * (preflight.css:396), und keine Utility mit md: hebt das auf. Fuer eine
+ * Gruppe ist das richtig — zu ist auf jeder Breite zu —, fuer das Menuefeld
+ * waere es toedlich: Es muss ab 48rem sichtbar sein, ohne dass jemand es
+ * oeffnet.
  *
  * Die Navigation traegt KEINE eigene Ueberschrift. `<nav aria-label>` benennt
  * den Bereich fuer Screenreader ohne sichtbares Element, und ein <h2> vor dem
@@ -88,9 +105,20 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   // Punkt faellt weg.
   const eintraege = sichtbareNavigation((ab) => hatMindestensRolle(profil?.rolle, ab))
 
+  const [menueOffen, setMenueOffen] = useState(false)
+
   function schliesseNavigation() {
+    setMenueOffen(false)
     setOffeneGruppe(null)
   }
+
+  // Destrukturiert und nicht als Objekt gehalten: oxlint react(refs) haelt ein
+  // Objekt, aus dem eine Referenz an ein ref-Prop geht, selbst fuer eine
+  // Referenz und warnt dann bei jedem Eigenschaftszugriff beim Rendern.
+  const { feldId, bereichRef, knopfRef, beiTaste } = useAufklapper(
+    menueOffen,
+    schliesseNavigation,
+  )
 
   // RULING R144: Steht ein Sperrsatz, wechselt kein Punkt und meldet sich
   // niemand ab, ohne dass die Rueckfrage bejaht wurde.
@@ -159,42 +187,81 @@ export function Shell({ breit = false }: { breit?: boolean }) {
 
   return (
     <div className={`flex flex-col ${breit ? 'h-full' : 'min-h-full'}`}>
-      <header className="flex items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3">
-        <h1 className="text-lg font-semibold tracking-tight">Scheunenkasse</h1>
-        <div className="flex items-center gap-3">
-          {/* Der Name ist auf schmalen Geraeten weg, die Schaltflaeche nie —
-              Abmelden muss laut F-04 jederzeit moeglich sein. */}
-          <span className="hidden text-sm text-text-schwach sm:inline">
-            {profil?.anzeigename ?? ''}
-          </span>
-          <Knopf onClick={beiAbmelden}>Abmelden</Knopf>
-        </div>
-      </header>
+      {/* Der Kopfbereich umschliesst Kopfzeile UND Feld: Er ist die Grenze,
+          an der useAufklapper „innerhalb“ von „ausserhalb“ unterscheidet — fuer
+          Escape wie fuer den Zeiger. Ein Escape auf einer Seite oder im
+          Rueckfrage-Dialog trifft ihn nicht. */}
+      <div ref={bereichRef} onKeyDown={beiTaste}>
+        <header className="flex items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3">
+          <h1 className="text-lg font-semibold tracking-tight">Scheunenkasse</h1>
+          <div className="flex items-center gap-3">
+            {/* Der Name ist auf schmalen Geraeten weg, die Schaltflaeche nie —
+                Abmelden muss laut F-04 jederzeit moeglich sein. */}
+            <span className="hidden text-sm text-text-schwach sm:inline">
+              {profil?.anzeigename ?? ''}
+            </span>
+            <Knopf onClick={beiAbmelden}>Abmelden</Knopf>
+            {/* RECHTS und nicht links: Von hier fliesst der Fokus beim Tabben
+                direkt in das Feld darunter, das dieser Knopf oeffnet; links
+                laege die ganze Kopfzeile dazwischen.
+                „Abmelden“ wandert NICHT ins Menue — F-04 verlangt es jederzeit,
+                und hinter einem Aufklappknopf ist es das nicht mehr.
+                Die Display-Utility steht hier und nicht im Baustein: `hidden` und
+                `inline-flex` liegen in derselben Schicht, und welche gewinnt,
+                entscheidet die Reihenfolge im Stylesheet. */}
+            <Aufklappknopf
+              ref={knopfRef}
+              offen={menueOffen}
+              steuert={feldId}
+              symbol={<Menuesymbol offen={menueOffen} />}
+              onClick={() => {
+                if (menueOffen) schliesseNavigation()
+                else setMenueOffen(true)
+              }}
+              className="inline-flex border border-rand bg-flaeche md:hidden"
+            >
+              Menü
+            </Aufklappknopf>
+          </div>
+        </header>
 
-      <nav
-        aria-label="Hauptnavigation"
-        // Am Handy eine Spalte, ab Tablet eine Zeile. Kein overflow-x-auto
-        // mehr: Es schnitte die Popover der Gruppen ab, die ab md:absolute aus
-        // dem <nav> herausragen.
-        className="flex flex-col gap-1 border-b border-rand bg-flaeche-2 px-2 py-1 md:flex-row md:items-center"
-      >
-        {eintraege.map((eintrag) =>
-          eintrag.art === 'punkt' ? (
-            <Navigationspunkt key={eintrag.kennung} punkt={eintrag} beiPunkt={beiPunkt} />
-          ) : (
-            <Navigationsgruppe
-              key={eintrag.kennung}
-              gruppe={eintrag}
-              offen={offeneGruppe === eintrag.kennung}
-              onWechsel={setOffeneGruppe}
-              // istUnter und nicht ===: /verwaltung/einkauf/neu gehoert zu
-              // „Lager", damit die Gruppe auf einer Unterseite markiert bleibt.
-              aktiv={eintrag.punkte.some((punkt) => istUnter(pathname, punkt.zu))}
-              beiPunkt={beiPunkt}
-            />
-          ),
-        )}
-      </nav>
+        <nav
+          id={feldId}
+          aria-label="Hauptnavigation"
+          // Am Handy eine Spalte hinter dem Menue-Knopf, ab Tablet eine Zeile,
+          // die immer steht. Kein overflow-x-auto mehr: Es schnitte die Popover
+          // der Gruppen ab, die ab md:absolute aus dem <nav> herausragen.
+          //
+          // max-h und overflow-y NUR im breiten Fall: Dort ist der aeussere
+          // Rahmen h-full und die Seite scrollt nicht selbst; ein offenes Menue
+          // mit aufgeklappter Gruppe (bis zu zwoelf Eintraege a 44 px) waere auf
+          // einem 375x667-Geraet sonst unten unerreichbar. Ab md faellt die
+          // Grenze weg, sonst schnitte sie die Popover ab. Ob 60vh der richtige
+          // Wert ist, sagt die Messung dieser Etappe.
+          className={
+            `${menueOffen ? 'flex' : 'hidden'} flex-col gap-1 border-b border-rand ` +
+            `bg-flaeche-2 px-2 py-1 md:flex md:flex-row md:items-center ` +
+            (breit ? 'shrink-0 max-h-[60vh] overflow-y-auto md:max-h-none md:overflow-visible' : '')
+          }
+        >
+          {eintraege.map((eintrag) =>
+            eintrag.art === 'punkt' ? (
+              <Navigationspunkt key={eintrag.kennung} punkt={eintrag} beiPunkt={beiPunkt} />
+            ) : (
+              <Navigationsgruppe
+                key={eintrag.kennung}
+                gruppe={eintrag}
+                offen={offeneGruppe === eintrag.kennung}
+                onWechsel={setOffeneGruppe}
+                // istUnter und nicht ===: /verwaltung/einkauf/neu gehoert zu
+                // „Lager", damit die Gruppe auf einer Unterseite markiert bleibt.
+                aktiv={eintrag.punkte.some((punkt) => istUnter(pathname, punkt.zu))}
+                beiPunkt={beiPunkt}
+              />
+            ),
+          )}
+        </nav>
+      </div>
 
       {/* `breit` (Etappe 5): die Kasse braucht eigene Scrollflaechen — kein
           Innenabstand, keine Breitenbegrenzung, und die min-h-0-Kette, damit

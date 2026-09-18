@@ -449,6 +449,171 @@ describe('Gruppen der Navigation', () => {
   })
 })
 
+describe('Menü am Handy', () => {
+  function menue() {
+    return screen.getByRole('button', { name: 'Menü' })
+  }
+
+  function feld() {
+    return screen.getByRole('navigation')
+  }
+
+  // Zugesichert wird die KLASSE, nicht die Sichtbarkeit: jsdom rechnet kein
+  // Layout und kennt Tailwind nicht. Die Wortgrenzen sind noetig — /hidden/
+  // allein traefe auch md:hidden.
+  const ZU = /(^|\s)hidden(\s|$)/
+
+  it('traegt am Menue-Knopf aria-expanded und eine konstante Beschriftung', () => {
+    baue(ANNA)
+
+    expect(menue().getAttribute('aria-expanded')).toBe('false')
+    expect(menue().getAttribute('aria-pressed')).toBeNull()
+    expect(menue().textContent).toBe('Menü')
+    expect(menue().getAttribute('aria-controls')).toBe(feld().getAttribute('id'))
+  })
+
+  it('verbirgt das Feld per Klasse, solange das Menue zu ist, und zeigt es ab Tablet immer', () => {
+    // Die KLASSE und nicht das Attribut: Ab 48rem muss das Feld sichtbar sein,
+    // ohne dass jemand es oeffnet — mit dem Attribut waere es dort tot, weil
+    // Tailwinds Preflight display:none !important setzt.
+    baue(ANNA)
+
+    expect(feld().className).toMatch(ZU)
+    expect(feld().className).toMatch(/(^|\s)md:flex(\s|$)/)
+    expect(menue().className).toMatch(/(^|\s)md:hidden(\s|$)/)
+
+    fireEvent.click(menue())
+
+    expect(feld().className).toMatch(/(^|\s)flex(\s|$)/)
+    expect(feld().className).not.toMatch(ZU)
+    expect(menue().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('schliesst das Menue mit Escape und gibt den Fokus an den Knopf zurueck', () => {
+    baue(ANNA)
+    fireEvent.click(menue())
+
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Bestand' }), { key: 'Escape' })
+
+    expect(feld().className).toMatch(ZU)
+    expect(document.activeElement).toBe(menue())
+  })
+
+  it('schliesst mit einem Escape nur die Gruppe, mit dem zweiten das Menue', () => {
+    // Der Hook laesst das Ereignis durch, solange seine Stelle zu ist. Ohne
+    // diesen Zweig schloesse ein einziger Tastendruck Gruppe UND Menue.
+    baue(ANNA)
+    fireEvent.click(menue())
+    oeffneGruppe('Stammdaten')
+
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Artikel' }), { key: 'Escape' })
+
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(feld().className).not.toMatch(ZU)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stammdaten' }))
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Stammdaten' }), { key: 'Escape' })
+
+    expect(feld().className).toMatch(ZU)
+    expect(document.activeElement).toBe(menue())
+  })
+
+  it('schliesst das Menue nach einer Navigation', async () => {
+    baue(ANNA)
+    fireEvent.click(menue())
+
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    expect(await screen.findByText('Bestandsseite')).toBeDefined()
+    expect(feld().className).toMatch(ZU)
+  })
+
+  it('laesst das Menue bei der Rueckfrage offen', () => {
+    baue(ANNA, '/', SPERRSATZ)
+    fireEvent.click(menue())
+
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(feld().className).not.toMatch(ZU)
+  })
+
+  it('laesst einen Zeiger im Rueckfrage-Dialog das Menue nicht schliessen', () => {
+    // Sonst landete der Fokus, den Ruling R14 an „Bestand" zurueckgibt, auf
+    // einem Element mit display:none.
+    baue(ANNA, '/', SPERRSATZ)
+    fireEvent.click(menue())
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Auf der Kasse bleiben' }))
+
+    expect(feld().className).not.toMatch(ZU)
+  })
+
+  it('schliesst das Menue nach „Trotzdem verlassen"', async () => {
+    baue(ANNA, '/', SPERRSATZ)
+    fireEvent.click(menue())
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem verlassen' }))
+
+    expect(await screen.findByText('Bestandsseite')).toBeDefined()
+    expect(feld().className).toMatch(ZU)
+  })
+
+  it('schliesst das Menue bei einem Zeiger im Seiteninhalt', () => {
+    baue(ANNA)
+    fireEvent.click(menue())
+
+    fireEvent.pointerDown(screen.getByText('Startseite'))
+
+    expect(feld().className).toMatch(ZU)
+  })
+
+  it('oeffnet das Menue ohne Rueckfrage, obwohl ein Sperrsatz steht', () => {
+    baue(ANNA, '/', SPERRSATZ)
+
+    fireEvent.click(menue())
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(feld().className).not.toMatch(ZU)
+  })
+
+  it('schliesst mit dem Menue auch die offene Gruppe', () => {
+    // Sonst stuende das Menue beim naechsten Oeffnen mitten in einer Gruppe,
+    // die niemand mehr wollte.
+    baue(ANNA)
+    fireEvent.click(menue())
+    oeffneGruppe('Stammdaten')
+
+    fireEvent.click(menue())
+    fireEvent.click(menue())
+
+    expect(feld().className).not.toMatch(ZU)
+    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+  })
+
+  it('traegt im breiten Fall eine Hoehengrenze, im schmalen nicht', () => {
+    // Die Kasse fuellt genau das Fenster (h-full) und die Seite scrollt nicht
+    // selbst — ein offenes Menue mit aufgeklappter Gruppe waere auf einem
+    // 375x667-Geraet sonst unten unerreichbar. Ab md faellt die Grenze weg,
+    // sonst schnitte sie die Popover ab.
+    const breiter = baue(ANNA, '/', null, true)
+    const schmaler = baue(ANNA)
+
+    const breitesFeld = breiter.container.querySelector('nav')?.className ?? ''
+    const schmalesFeld = schmaler.container.querySelector('nav')?.className ?? ''
+
+    // Die Zahl steht ausdruecklich NICHT in der Zusicherung: Ob 60vh der
+    // richtige Wert ist, sagt die Messung dieser Etappe. Gemessen wird hier,
+    // DASS es eine Grenze gibt — sonst muesste eine Messung zwei Stellen
+    // nachziehen und die zweite waere die, die jemand vergisst.
+    expect(breitesFeld).toMatch(/max-h-\[\d+vh\]/)
+    expect(breitesFeld).toMatch(/md:max-h-none/)
+    expect(schmalesFeld).not.toMatch(/max-h-/)
+  })
+})
+
 describe('Shell', () => {
   it('bietet das Abmelden an — daran haengt F-04', () => {
     const { sitzung } = baue(ANNA)
