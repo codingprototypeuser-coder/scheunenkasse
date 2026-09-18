@@ -291,3 +291,12 @@ describe('PasswortNeu auf der Buehne (Aussenseite)', () => {
     expect(screen.getByText('Scheunenkasse')).toBeDefined()
   })
 })
+
+describe('Passwort setzen (Betonung)', () => {
+  it('ist der Hauptknopf der Seite, wie „Anmelden“ auf der Anmeldung', () => {
+    baue()
+    // Nur die Klasse, nicht die Farbe: jsdom rechnet kein Stylesheet. Dass
+    // bg-primaer der Hauptknopf ist, sagt Knopf.tsx.
+    expect(screen.getByRole('button', { name: 'Passwort setzen' }).className).toContain('bg-primaer')
+  })
+})

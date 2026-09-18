@@ -238,7 +238,7 @@ export function PasswortNeu() {
           <span className="text-sm text-text-schwach">Mindestens 12 Zeichen</span>
         </div>
 
-        <Knopf type="submit" disabled={sendet} className="min-h-touch-kasse">
+        <Knopf type="submit" betonung="haupt" disabled={sendet} className="min-h-touch-kasse">
           {sendet ? 'Wird gesetzt …' : 'Passwort setzen'}
         </Knopf>
       </form>
