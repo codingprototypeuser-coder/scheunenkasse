@@ -10,6 +10,7 @@ import { PasswortNeu } from './pages/PasswortNeu'
 import { Kasse } from './pages/Kasse'
 import { Abschluss } from './pages/Abschluss'
 import { Bestand } from './pages/Bestand'
+import { Hilfe } from './pages/Hilfe'
 import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
 import { Auswertungen } from './pages/verwaltung/Auswertungen'
@@ -93,6 +94,13 @@ export default function App() {
                     auch das Geld — ein Abschluss, der an der Verfuegbarkeit
                     einer Verwalterin scheitert, bleibt liegen. */}
                 <Route path="/abschluss" element={<Abschluss client={supabase} />} />
+
+                {/* Etappe 16 (F-71): die Hilfe. AUSSERHALB von RequireRolle,
+                    wie /abschluss — sie gehoert jeder angemeldeten Rolle und
+                    filtert ihre Abschnitte selbst aus derselben Liste, aus der
+                    die Navigation entsteht. Ein RequireRolle davor waere eine
+                    zweite Rollenwache fuer dieselbe Frage. */}
+                <Route path="/hilfe" element={<Hilfe />} />
 
                 <Route element={<RequireRolle mindestens="verwalter" />}>
                   <Route path="/verwaltung/artikel" element={<Artikel client={supabase} />} />
