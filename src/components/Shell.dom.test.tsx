@@ -660,9 +660,11 @@ describe('Menü am Handy', () => {
   })
 
   it('traegt im breiten Fall eine Hoehengrenze, im schmalen nicht', () => {
-    // Die Kasse fuellt genau das Fenster (h-full) und die Seite scrollt nicht
-    // selbst — ein offenes Menue mit aufgeklappter Gruppe waere auf einem
-    // 375x667-Geraet sonst unten unerreichbar. Ab md faellt die Grenze weg,
+    // Die Kasse fuellt bei genug Hoehe genau das Fenster (hoch:h-full) und
+    // die Seite scrollt dann nicht selbst — ein offenes Menue mit
+    // aufgeklappter Gruppe waere auf einem 375x667-Geraet sonst unten
+    // unerreichbar. Unter der Hoehenschwelle scrollt seit dem 18.09.2026
+    // das Dokument; dort schadet die Grenze nicht. Ab md faellt sie weg,
     // sonst schnitte sie die Popover ab.
     const breiter = baue(ANNA, '/', null, true)
     const schmaler = baue(ANNA)
