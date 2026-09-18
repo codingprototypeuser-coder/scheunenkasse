@@ -611,3 +611,14 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     expect(screen.queryByText('Konto angelegt, Startcode fehlt noch')).toBeNull()
   })
 })
+
+describe('Beschreibung (Wortlaut)', () => {
+  it('erklaert das Nichtloeschen mit Doppelpunkt, ohne Gedankenstrich', async () => {
+    await baue()
+    const absatz = screen.getByText(/Gelöscht wird nicht/).closest('p')
+    expect(absatz?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Ein neues Konto bekommt kein Passwort, sondern einen Startcode zum Vorlesen. ' +
+        'Gelöscht wird nicht: Wer gebucht hat, bleibt als Beleg stehen; Deaktivieren nimmt den Zugang sofort.',
+    )
+  })
+})

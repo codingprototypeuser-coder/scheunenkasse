@@ -337,7 +337,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
           kommt. Der zweite Halbsatz bleibt: Geloescht wird nicht. */}
       <p className="text-text-schwach">
         Ein neues Konto bekommt kein Passwort, sondern einen Startcode zum
-        Vorlesen. Gelöscht wird nicht — wer gebucht hat, bleibt als Beleg
+        Vorlesen. Gelöscht wird nicht: Wer gebucht hat, bleibt als Beleg
         stehen; <strong>Deaktivieren</strong> nimmt den Zugang sofort.
       </p>
 
