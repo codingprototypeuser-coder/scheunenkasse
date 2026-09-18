@@ -729,3 +729,26 @@ test:db` bleibt bei 1567 — keine Datenbankänderung, und Anna bleibt
 5. **Viel deutsche Prosa in einer `.tsx`.** `text:umlaute` liest nur
    Kommentare; die Anführungszeichen-Regel gilt für jeden Bildschirmsatz.
    Aufgabe 10 prüft das ausdrücklich.
+
+## Nachtrag 18.09.2026: Karten statt Spalte
+
+Nach der Auslieferung hat der Nutzer die Hilfeseite am Gerät gesehen und
+beanstandet, sie sei nicht optimal dargestellt und könne interaktiver und
+schöner sein. Zwei Befunde standen dahinter: Tailwinds Preflight setzt
+`list-style: none` auf `ol` und `ul`, und `index.css` stellte es nirgends
+wieder her — die Handgriffe unter „So geht es" standen ohne Ziffern, die
+Punkte unter „Worauf achten" ohne Aufzählungszeichen. Und die Seite war eine
+einzige lange Spalte ohne Rahmen, Karte oder Abzeichen; `<details>` kam im
+Repository nicht vor.
+
+Die Entscheidung (18.09.2026, 13:55): Je Menüpunkt eine aufklappbare Karte
+auf nativem `<details>/<summary>`, standardmässig zu; „Wer darf" als drei
+Rollenmarken in der Kopfzeile statt als Satz im Rumpf; eine wortweise Suche
+über alle Karten nach der Regel der Kassensuche (R145); die Listenzeichen
+zurück über eine benannte Klasse `.fliesstext`. Das gesonderte
+Inhaltsverzeichnis entfällt — die Karten in Navigationsreihenfolge mit den
+Gruppennamen als Zwischenzeile sind die Übersicht. Verbindlich ist der neue
+Wortlaut von **F-71 in Spezifikation 2.4**; der Abschnitt „Aufbau der Seite"
+in Teil 2 oben bleibt als Stand von damals stehen. Der Plan liegt unter
+`~/.claude/plans/die-hilfe-seite-bzw-giggly-wand.md`, die Umsetzung auf dem
+Zweig `hilfe-karten-suche`.
