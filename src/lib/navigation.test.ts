@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest'
+import {
+  alleMenuepunkte,
+  istUnter,
+  NAVIGATION,
+  sichtbareNavigation,
+  type Rolle,
+} from './navigation'
+
+/**
+ * Das Praedikat, das Shell und Hilfeseite uebergeben — hier als Testdoppel:
+ * dieselbe Ordnung wie hatMindestensRolle, ohne src/auth/ zu importieren.
+ * src/lib/ darf das nicht, und gemessen wird hier lib.
+ */
+const RANG: Record<Rolle, number> = { benutzer: 0, verwalter: 1, admin: 2 }
+
+function darfAls(rolle: Rolle | null) {
+  return (ab: Rolle) => rolle !== null && RANG[rolle] >= RANG[ab]
+}
+
+describe('sichtbareNavigation', () => {
+  it('zeigt Punkte ohne Mindestrolle jedem, auch ohne Profil', () => {
+    const ohneProfil = sichtbareNavigation(darfAls(null))
+
+    expect(ohneProfil.map((eintrag) => eintrag.kennung)).toEqual([
+      'kasse',
+      'bestand',
+      'abschluss',
+      'hilfe',
+    ])
+  })
+
+  it('streicht eine Gruppe, deren Punkte alle wegfallen', () => {
+    const alsBenutzer = sichtbareNavigation(darfAls('benutzer'))
+
+    expect(alsBenutzer.some((eintrag) => eintrag.art === 'gruppe')).toBe(false)
+  })
+
+  it('behaelt eine Gruppe mit ihren Punkten, sobald die Rolle reicht', () => {
+    // Die Gegenprobe zum Fall darueber: Ohne sie waere "streicht Gruppen"
+    // auch dann gruen, wenn der Filter JEDE Gruppe striche.
+    const alsVerwalterin = sichtbareNavigation(darfAls('verwalter'))
+    const gruppen = alsVerwalterin.filter((eintrag) => eintrag.art === 'gruppe')
+
+    expect(gruppen.map((gruppe) => gruppe.kennung)).toEqual(['stammdaten', 'lager', 'berichte'])
+    expect(gruppen[0]?.punkte.map((punkt) => punkt.kennung)).toEqual([
+      'artikel',
+      'kategorien',
+      'lieferanten',
+      'preislisten',
+    ])
+  })
+
+  it('zeigt „Nutzer" erst der Adminin, und dann vor der Hilfe', () => {
+    const alsVerwalterin = alleMenuepunkte(sichtbareNavigation(darfAls('verwalter')))
+    const alsAdminin = alleMenuepunkte(sichtbareNavigation(darfAls('admin')))
+
+    expect(alsVerwalterin.some((punkt) => punkt.kennung === 'nutzer')).toBe(false)
+    expect(alsAdminin.map((punkt) => punkt.kennung).slice(-2)).toEqual(['nutzer', 'hilfe'])
+  })
+
+  it('gibt die Punkte einer Gruppe als Kopie heraus und laesst NAVIGATION unberuehrt', () => {
+    // Filterte jemand `gruppe.punkte` an Ort und Stelle, verloere die naechste
+    // Benutzerin am selben Geraet die Punkte fuer immer — das Modul lebt so
+    // lange wie der Tab.
+    const vorher = alleMenuepunkte().map((punkt) => punkt.kennung)
+
+    sichtbareNavigation(darfAls('benutzer'))
+
+    expect(alleMenuepunkte().map((punkt) => punkt.kennung)).toEqual(vorher)
+  })
+})
+
+describe('NAVIGATION', () => {
+  it('fuehrt jeden Pfad und jede Kennung genau einmal', () => {
+    const punkte = alleMenuepunkte()
+    const pfade = punkte.map((punkt) => punkt.zu)
+    const kennungen = punkte.map((punkt) => punkt.kennung)
+
+    // Die Kennung ist zugleich der Sprunganker der Hilfe: Zwei gleiche waeren
+    // zwei Elemente mit derselben id.
+    expect(new Set(pfade).size).toBe(pfade.length)
+    expect(new Set(kennungen).size).toBe(kennungen.length)
+    expect(punkte).toHaveLength(15)
+  })
+
+  it('traegt an jedem Verwaltungspunkt eine ausdrueckliche Mindestrolle', () => {
+    // Ausdruecklich und nicht implizit: In einer gemeinsamen Liste muss ein
+    // fehlendes `ab` "fuer alle" heissen. Ohne diesen Fall stellte ein
+    // vergessenes `ab` einen Verwaltungspunkt an den Tresen.
+    const ohneRolle = alleMenuepunkte()
+      .filter((punkt) => punkt.ab === undefined)
+      .map((punkt) => punkt.kennung)
+
+    expect(ohneRolle).toEqual(['kasse', 'bestand', 'abschluss', 'hilfe'])
+  })
+
+  it('fuehrt jeden Pfad als absolute Adresse ohne Schlussschraegstrich', () => {
+    for (const punkt of alleMenuepunkte()) {
+      expect(punkt.zu.startsWith('/')).toBe(true)
+      expect(punkt.zu.endsWith('/')).toBe(punkt.zu === '/')
+      expect(punkt.text).not.toBe('')
+    }
+  })
+
+  it('gibt jede Gruppe mit mindestens einem Punkt heraus', () => {
+    for (const eintrag of NAVIGATION) {
+      if (eintrag.art === 'gruppe') expect(eintrag.punkte.length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('istUnter', () => {
+  it('greift nur an einer Pfadgrenze', () => {
+    expect(istUnter('/verwaltung/einkauf', '/verwaltung/einkauf')).toBe(true)
+    expect(istUnter('/verwaltung/einkauf/neu', '/verwaltung/einkauf')).toBe(true)
+    expect(istUnter('/verwaltung/einkaufx', '/verwaltung/einkauf')).toBe(false)
+  })
+
+  it('macht aus dem Wurzelpfad keine Klammer um alles', () => {
+    // Dieselbe Regel, die react-router mit `end` am Wurzelpfad zieht: Ohne
+    // diesen Zweig waere „Kasse" auf jeder Seite aktiv und damit jede Gruppe.
+    expect(istUnter('/', '/')).toBe(true)
+    expect(istUnter('/bestand', '/')).toBe(false)
+  })
+})

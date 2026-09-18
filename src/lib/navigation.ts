@@ -1,0 +1,184 @@
+import type { Database } from './database.types'
+
+/**
+ * Die Ordnung der Hauptnavigation — EINE Liste fuer die Shell und fuer die
+ * Hilfe (F-70, F-71, Etappe 16).
+ *
+ * WARUM SIE IN lib/ LIEGT UND NICHT BEI DER SHELL: Die Hilfeseite baut ihre
+ * Abschnitte aus derselben Liste, aus der die Shell ihre Punkte baut — Rolle,
+ * Reihenfolge und Beschriftung stehen dadurch genau einmal. Laege die Liste
+ * in components/, muesste src/hilfe/ dorthin greifen, und die Schichtung des
+ * Hauses laesst das nicht zu. In lib/ erreicht sie jede Schicht.
+ *
+ * DER PREIS DIESER LAGE, und deshalb steht er hier: lib/ darf src/auth/ NICHT
+ * importieren. Die Rollenfrage kommt deshalb als Praedikat herein (siehe
+ * sichtbareNavigation), und `Rolle` wird aus dem erzeugten Schema gezogen
+ * statt aus src/data/nutzerProfil.ts. Es ist dieselbe Union; nur der Weg
+ * dorthin ist der erlaubte.
+ */
+export type Rolle = Database['public']['Enums']['rolle']
+
+/**
+ * Die Kennung ist zugleich der Sprunganker der Hilfeseite (/hilfe#artikel)
+ * und der Schluessel in HILFE. Zwei gleiche waeren zwei Elemente mit
+ * derselben id — navigation.test.ts misst die Eindeutigkeit.
+ */
+export type Punktkennung =
+  | 'kasse'
+  | 'bestand'
+  | 'abschluss'
+  | 'artikel'
+  | 'kategorien'
+  | 'lieferanten'
+  | 'preislisten'
+  | 'einkauf'
+  | 'zaehlung'
+  | 'inventur'
+  | 'auswertungen'
+  | 'monatsabschluss'
+  | 'bons'
+  | 'nutzer'
+  | 'hilfe'
+
+export type Gruppenkennung = 'stammdaten' | 'lager' | 'berichte'
+
+export interface Menuepunkt {
+  art: 'punkt'
+  kennung: Punktkennung
+  zu: string
+  text: string
+  /**
+   * Mindestrolle. FEHLT sie, sieht den Punkt jede angemeldete Person, auch
+   * eine ohne Profil — das heutige Verhalten von Kasse, Bestand und
+   * Abschluss.
+   *
+   * Jeder Verwaltungspunkt traegt sie deshalb AUSDRUECKLICH. Bis Etappe 15
+   * stand in der Shell `punkt.ab ?? 'verwalter'`; in einer Liste, die nur
+   * Verwaltungspunkte enthielt, war das richtig. In dieser gemeinsamen Liste
+   * waere es das Gegenteil — ein vergessenes `ab` stellte einen
+   * Verwaltungspunkt an den Tresen.
+   */
+  ab?: Rolle
+}
+
+export interface Menuegruppe {
+  art: 'gruppe'
+  kennung: Gruppenkennung
+  text: string
+  punkte: Menuepunkt[]
+}
+
+export type Navigationseintrag = Menuepunkt | Menuegruppe
+
+/** Kurzschreibweise fuer die zehn Punkte, die ab Verwalter erscheinen. */
+const AB_VERWALTER = 'verwalter' as const
+
+export const NAVIGATION: readonly Navigationseintrag[] = [
+  // „Kasse" zuerst: Sie ist die Startseite (Etappe 5), auch fuer die Rolle,
+  // die sonst wenig sieht.
+  { art: 'punkt', kennung: 'kasse', zu: '/', text: 'Kasse' },
+  { art: 'punkt', kennung: 'bestand', zu: '/bestand', text: 'Bestand' },
+  // „Abschluss" steht rollenfrei, und das ist kein Versehen: Abschnitt 3 der
+  // Spezifikation stellt Bargeldvorgaenge und Kassenabschluss fuer jede Rolle
+  // auf ja. Wer den Abend ueber kassiert hat, zaehlt am Ende auch das Geld.
+  { art: 'punkt', kennung: 'abschluss', zu: '/abschluss', text: 'Abschluss' },
+  {
+    art: 'gruppe',
+    kennung: 'stammdaten',
+    text: 'Stammdaten',
+    punkte: [
+      { art: 'punkt', kennung: 'artikel', zu: '/verwaltung/artikel', text: 'Artikel', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'kategorien', zu: '/verwaltung/kategorien', text: 'Kategorien', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'lieferanten', zu: '/verwaltung/lieferanten', text: 'Lieferanten', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'preislisten', zu: '/verwaltung/preislisten', text: 'Preislisten', ab: AB_VERWALTER },
+    ],
+  },
+  {
+    art: 'gruppe',
+    kennung: 'lager',
+    text: 'Lager',
+    punkte: [
+      { art: 'punkt', kennung: 'einkauf', zu: '/verwaltung/einkauf', text: 'Einkauf', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'zaehlung', zu: '/verwaltung/zaehlung', text: 'Zählung', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'inventur', zu: '/verwaltung/inventur', text: 'Inventur', ab: AB_VERWALTER },
+    ],
+  },
+  {
+    art: 'gruppe',
+    kennung: 'berichte',
+    text: 'Berichte',
+    punkte: [
+      { art: 'punkt', kennung: 'auswertungen', zu: '/verwaltung/auswertungen', text: 'Auswertungen', ab: AB_VERWALTER },
+      {
+        art: 'punkt',
+        kennung: 'monatsabschluss',
+        zu: '/verwaltung/monatsabschluss',
+        text: 'Monatsabschluss',
+        ab: AB_VERWALTER,
+      },
+      { art: 'punkt', kennung: 'bons', zu: '/verwaltung/bons', text: 'Bons', ab: AB_VERWALTER },
+    ],
+  },
+  { art: 'punkt', kennung: 'nutzer', zu: '/verwaltung/nutzer', text: 'Nutzer', ab: 'admin' },
+  // „Hilfe" rollenfrei und am Ende: Die Seite filtert ihre Abschnitte selbst
+  // und gehoert jeder Rolle (F-71).
+  { art: 'punkt', kennung: 'hilfe', zu: '/hilfe', text: 'Hilfe' },
+]
+
+/**
+ * Erst die Punkte filtern, dann die Gruppen ohne verbleibenden Punkt
+ * streichen: Ein Gruppenknopf, der ein leeres Feld aufklappt, ist schlimmer
+ * als kein Knopf.
+ *
+ * `darf` ist ein Praedikat und kein Rollenwert, weil src/lib/ nicht nach
+ * src/auth/ greifen darf. Beide Aufrufer uebergeben
+ * `(ab) => hatMindestensRolle(profil?.rolle, ab)` — fail-closed bei fehlendem
+ * Profil.
+ *
+ * Die gefilterte Gruppe ist eine KOPIE (`{ ...eintrag, punkte }`). `readonly`
+ * schuetzt nur die aeussere Liste; wer `eintrag.punkte` an Ort und Stelle
+ * filterte, aenderte das Modul fuer die ganze Sitzung — und der naechsten
+ * Person am selben Geraet fehlten die Punkte.
+ */
+export function sichtbareNavigation(darf: (ab: Rolle) => boolean): Navigationseintrag[] {
+  const sichtbar: Navigationseintrag[] = []
+
+  for (const eintrag of NAVIGATION) {
+    if (eintrag.art === 'punkt') {
+      if (eintrag.ab === undefined || darf(eintrag.ab)) sichtbar.push(eintrag)
+      continue
+    }
+
+    const punkte = eintrag.punkte.filter((punkt) => punkt.ab === undefined || darf(punkt.ab))
+    if (punkte.length > 0) sichtbar.push({ ...eintrag, punkte })
+  }
+
+  return sichtbar
+}
+
+/**
+ * Liegt `pathname` auf oder unter `zu`?
+ *
+ * Dieselbe Regel, die react-router fuer einen NavLink OHNE `end` zieht: Hinter
+ * dem Ziel muss eine Pfadgrenze stehen (`endSlashPosition`, gemessen in
+ * node_modules/react-router/dist/development/lib/dom/lib.js). Ohne sie laege
+ * `/verwaltung/einkaufx` unter `/verwaltung/einkauf`.
+ *
+ * Der Wurzelpfad ist ausgenommen, sonst laege JEDE Seite unter der Kasse und
+ * jede Gruppe waere immer markiert.
+ */
+export function istUnter(pathname: string, zu: string): boolean {
+  if (pathname === zu) return true
+  if (zu === '/') return false
+  return pathname.startsWith(zu) && pathname.charAt(zu.length) === '/'
+}
+
+/**
+ * Flach, in Menuereihenfolge — fuer die Hilfeseite (Abschnitte und
+ * Inhaltsliste) und fuer die Tests.
+ */
+export function alleMenuepunkte(
+  eintraege: readonly Navigationseintrag[] = NAVIGATION,
+): Menuepunkt[] {
+  return eintraege.flatMap((eintrag) => (eintrag.art === 'punkt' ? [eintrag] : eintrag.punkte))
+}
