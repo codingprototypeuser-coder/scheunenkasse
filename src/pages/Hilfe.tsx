@@ -6,7 +6,9 @@ import type { Kartenzustand } from '../hilfe/Hilfeabschnitt'
 import { Hilfekarte } from '../hilfe/Hilfekarte'
 import { EINSTIEG, GLOSSAR, HILFE } from '../hilfe/inhalt'
 import type { Hilfekennung, Kartenkennung } from '../hilfe/inhalt'
-import { sichtbareNavigation } from '../lib/navigation'
+import { SUCHTEXT } from '../hilfe/suchindex'
+import { alleMenuepunkte, sichtbareNavigation } from '../lib/navigation'
+import { enthaeltAlle, suchwoerter } from '../lib/suche'
 
 /**
  * Die Kennungen, die eine Karte sein koennen — fuer den Sprunganker aus der
@@ -34,8 +36,17 @@ function istKartenkennung(kennung: string): kennung is Kartenkennung {
  *
  * EIN ZUSTAND, KEIN SCHNAPPSCHUSS: `hand` ist, was die Person von Hand
  * geoeffnet hat (Start: der Einstieg). Ob eine Karte offen ist, wird daraus
- * je Render ABGELEITET; die Suche (naechste Aufgabe) legt sich darueber und
- * stellt beim Leeren den Handzustand von selbst wieder her.
+ * je Render ABGELEITET, und die Suche legt sich als Filter darueber: Eine
+ * Karte mit Treffer ist offen, eine ohne Treffer verborgen (Attribut
+ * hidden), und beim Leeren der Suche gilt von selbst wieder der Handzustand.
+ * Kein Effekt schreibt `hand` um — sonst muesste ein zweiter es beim Leeren
+ * zurueckschreiben, und der wuesste nicht mehr, was vorher galt.
+ *
+ * DIE SUCHE ist die der Kasse (R145, src/lib/suche.ts): wortweise, jedes
+ * Wort muss vorkommen, Gross- und Kleinschreibung egal. Sie liest den Index
+ * aus src/hilfe/suchindex.ts, nicht das DOM. Die Statuszeile nennt die Zahl
+ * der Treffer oder den Suchtext in seiner Schreibweise — wie
+ * „Keine Artikel zu …“ in der Kasse.
  *
  * DER SPRUNG. main.tsx laedt App dynamisch; versucht der Browser seinen
  * eigenen Sprung auf #artikel, gibt es das Element noch nicht. Also hier:
@@ -58,6 +69,18 @@ export function Hilfe() {
   )
   const [hand, setHand] = useState<ReadonlySet<Kartenkennung>>(() => new Set(['einstieg']))
   const [sprung, setSprung] = useState<Kartenkennung | null>(null)
+  const [suche, setSuche] = useState('')
+
+  const woerter = suchwoerter(suche)
+  const sucht = woerter.length > 0
+  const trifft = (kennung: Kartenkennung) => !sucht || enthaeltAlle(SUCHTEXT[kennung], woerter)
+  // Die Karten dieser Rolle, in Seitenreihenfolge — fuer die Statuszeile.
+  const karten: Kartenkennung[] = [
+    'einstieg',
+    ...alleMenuepunkte(eintraege).map((punkt) => punkt.kennung as Hilfekennung),
+    'begriffe',
+  ]
+  const treffer = sucht ? karten.filter(trifft).length : 0
 
   function wechsle(kennung: Kartenkennung, offen: boolean) {
     setHand((vorher) => {
@@ -71,9 +94,10 @@ export function Hilfe() {
   }
 
   function karte(kennung: Kartenkennung): Kartenzustand {
+    const passt = trifft(kennung)
     return {
-      offen: hand.has(kennung),
-      verborgen: false,
+      offen: sucht && passt ? true : hand.has(kennung),
+      verborgen: sucht && !passt,
       onWechsel: (offen) => wechsle(kennung, offen),
     }
   }
@@ -84,6 +108,9 @@ export function Hilfe() {
     function folgeAnker() {
       const kennung = window.location.hash.replace('#', '')
       if (!istKartenkennung(kennung)) return
+      // Wer einem Anker folgt, will die Karte sehen — nicht eine Suche, die
+      // sie gerade verbirgt.
+      setSuche('')
       setHand((vorher) => (vorher.has(kennung) ? vorher : new Set(vorher).add(kennung)))
       setSprung(kennung)
     }
@@ -102,6 +129,33 @@ export function Hilfe() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">Hilfe</h1>
+
+      {/* Wie das Suchfeld der Kasse (Kacheln.tsx): Beschriftung nur fuer
+          Screenreader, am Bildschirm sagt der Platzhalter alles. min-h-touch
+          und nicht -kasse — das ist keine Tresenseite. */}
+      <label className="flex flex-col gap-1">
+        <span className="sr-only">Hilfe durchsuchen</span>
+        <input
+          type="search"
+          autoComplete="off"
+          placeholder="Hilfe durchsuchen"
+          value={suche}
+          onChange={(e) => setSuche(e.target.value)}
+          className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
+        />
+      </label>
+
+      {/* Der Satz entsteht mit seinem Text, role="status" statt alert (R37);
+          ohne Suche gibt es ihn nicht. */}
+      {sucht && (
+        <p role="status" className="text-text-schwach">
+          {treffer === 0
+            ? `Kein Abschnitt zu „${suche.trim()}“.`
+            : treffer === 1
+              ? '1 Abschnitt passt.'
+              : `${treffer} Abschnitte passen.`}
+        </p>
+      )}
 
       <div className="flex flex-col gap-2">
         <Hilfekarte kennung="einstieg" titel="Erste Schritte" {...karte('einstieg')}>
@@ -122,7 +176,14 @@ export function Hilfe() {
             />
           ) : (
             <Fragment key={eintrag.kennung}>
-              <p className="mt-2 text-text-schwach">{eintrag.text}</p>
+              {/* Verborgen, sobald keine Karte der Gruppe passt: Ein
+                  Gruppenname ueber nichts waere eine leere Zusage. */}
+              <p
+                hidden={!eintrag.punkte.some((punkt) => trifft(punkt.kennung as Hilfekennung))}
+                className="mt-2 text-text-schwach"
+              >
+                {eintrag.text}
+              </p>
               {eintrag.punkte.map((punkt) => (
                 <Hilfeabschnitt
                   key={punkt.kennung}

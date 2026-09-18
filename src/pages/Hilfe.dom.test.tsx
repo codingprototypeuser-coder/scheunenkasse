@@ -325,4 +325,96 @@ describe('Hilfeseite', () => {
     expect(document.getElementById('begriffe')).not.toBeNull()
     expect(abschnitt('begriffe').getByText('Gegenbon')).toBeDefined()
   })
+
+  // DIE SUCHE. Die Suchwoerter sind gegen den Inhalt gewaehlt (grep -in am
+  // 18.09.2026): „Rücksetzcode" steht im Einstieg und in den Begriffen,
+  // „kassieren" nur an der Kasse, „Zählliste" bei Zaehlung und Inventur.
+  // Faellt eines davon aus dem Text, wird hier eine Probe rot — dann das Wort
+  // tauschen, nicht die Regel.
+  function suche(text: string) {
+    fireEvent.change(screen.getByLabelText('Hilfe durchsuchen'), { target: { value: text } })
+  }
+
+  it('zeigt ohne Suche keine Statuszeile', () => {
+    baue('benutzer')
+
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('filtert auf Karten, in denen jedes Wort vorkommt, und oeffnet sie', () => {
+    baue('benutzer')
+    suche('rücksetzcode')
+
+    // Verborgene Karten (Attribut hidden) fallen aus getAllByRole heraus.
+    expect(abschnitte()).toEqual(['Erste Schritte', 'Begriffe'])
+    expect(karte('einstieg').open).toBe(true)
+    expect(karte('begriffe').open).toBe(true)
+    expect(karte('kasse').hidden).toBe(true)
+  })
+
+  it('verlangt jedes Wort und nennt sonst den Suchtext in seiner Schreibweise', () => {
+    baue('benutzer')
+    suche('  Rücksetzcode xyz ')
+
+    expect(screen.getByRole('status').textContent).toBe('Kein Abschnitt zu „Rücksetzcode xyz“.')
+    expect(karten().every((k) => k.hidden)).toBe(true)
+  })
+
+  it('zaehlt die passenden Abschnitte', () => {
+    baue('benutzer')
+
+    suche('rücksetzcode')
+    expect(screen.getByRole('status').textContent).toBe('2 Abschnitte passen.')
+
+    suche('kassieren')
+    expect(screen.getByRole('status').textContent).toBe('1 Abschnitt passt.')
+    expect(abschnitte()).toEqual(['Kasse'])
+  })
+
+  it('ignoriert Gross- und Kleinschreibung', () => {
+    baue('benutzer')
+    suche('RÜCKSETZCODE')
+
+    expect(abschnitte()).toEqual(['Erste Schritte', 'Begriffe'])
+  })
+
+  it('blendet die Gruppenzeile aus, wenn keine Karte der Gruppe passt', () => {
+    baue('verwalter')
+    suche('zählliste')
+
+    expect(abschnitte()).toEqual(['Zählung', 'Inventur'])
+    expect(screen.getByText('Lager').hidden).toBe(false)
+    expect(screen.getByText('Stammdaten').hidden).toBe(true)
+    expect(screen.getByText('Berichte').hidden).toBe(true)
+  })
+
+  it('stellt beim Leeren den Handzustand wieder her', async () => {
+    // Die Suche ist ein Filter ueber dem Handzustand, kein Ersatz: Was vorher
+    // von Hand offen war, ist es danach wieder — und nur das.
+    baue('benutzer')
+    fireEvent.click(kopfzeile('kasse'))
+    await waitFor(() => expect(karte('kasse').open).toBe(true))
+
+    suche('rücksetzcode')
+    expect(karte('kasse').hidden).toBe(true)
+    expect(karte('begriffe').open).toBe(true)
+
+    suche('')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(karten().some((k) => k.hidden)).toBe(false)
+    expect(karten().filter((k) => k.open).map((k) => k.id)).toEqual(['einstieg', 'kasse'])
+  })
+
+  it('leert die Suche beim Sprung auf einen Anker', async () => {
+    // Wer /hilfe#abschluss aufruft, will den Abschluss sehen — nicht eine
+    // Suche, die ihn gerade verbirgt.
+    baue('benutzer')
+    suche('rücksetzcode')
+    expect(karte('abschluss').hidden).toBe(true)
+
+    window.location.hash = '#abschluss'
+    await waitFor(() => expect(karte('abschluss').open).toBe(true))
+    expect((screen.getByLabelText('Hilfe durchsuchen') as HTMLInputElement).value).toBe('')
+    expect(karten().some((k) => k.hidden)).toBe(false)
+  })
 })
