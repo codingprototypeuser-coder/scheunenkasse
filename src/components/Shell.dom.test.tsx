@@ -488,6 +488,31 @@ describe('Menü am Handy', () => {
     expect(menue().getAttribute('aria-controls')).toBe(feld().getAttribute('id'))
   })
 
+  it('stellt den Menue-Knopf links vor die Ueberschrift', () => {
+    // Links, weil dort seit Jahren jeder ein Menue sucht (Nutzerentscheidung
+    // vom 18.09.2026, kehrt R7 des Entwurfs um). Zugesichert wird die
+    // DOM-Reihenfolge und nicht die Optik: jsdom rechnet kein Layout, und die
+    // Reihenfolge im Baum ist ohnehin das, woran Tabben und Screenreader
+    // haengen.
+    //
+    // DER PREIS, und er steht hier, damit ihn niemand fuer einen Fehler haelt:
+    // Zwischen dem Knopf und dem Feld, das er oeffnet, liegt jetzt „Abmelden".
+    // Wer das Menue mit der Tastatur oeffnet, braucht eine Tabstation mehr bis
+    // zum ersten Punkt. aria-controls verbindet beide weiterhin.
+    baue(ANNA)
+    const kopf = screen.getByRole('heading', { level: 1 }).parentElement
+    const reihenfolge = [...(kopf?.children ?? [])].map((kind) =>
+      kind.tagName === 'H1' ? 'h1' : (kind.textContent ?? '').slice(0, 8),
+    )
+
+    expect(reihenfolge[0]).toBe('Menü')
+    expect(reihenfolge[1]).toBe('h1')
+    expect(
+      menue().compareDocumentPosition(screen.getByRole('heading', { level: 1 })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('behaelt den Namen „Menü", wenn der Text unter sm weicht', () => {
     // Messung vom 18.09.2026: Bei 360 px brauchte die Kopfzeile 371,4 px und
     // lief 11,4 px ueber. Ohne den Text sind es 344 px. Der Name bleibt

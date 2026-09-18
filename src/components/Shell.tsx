@@ -193,30 +193,33 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           Rueckfrage-Dialog trifft ihn nicht. */}
       <div ref={bereichRef} onKeyDown={beiTaste}>
         <header className="flex items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3">
-          <h1 className="text-lg font-semibold tracking-tight">Scheunenkasse</h1>
-          <div className="flex items-center gap-3">
-            {/* Der Name ist auf schmalen Geraeten weg, die Schaltflaeche nie —
-                Abmelden muss laut F-04 jederzeit moeglich sein. */}
-            <span className="hidden text-sm text-text-schwach sm:inline">
-              {profil?.anzeigename ?? ''}
-            </span>
-            <Knopf onClick={beiAbmelden}>Abmelden</Knopf>
-            {/* RECHTS und nicht links: Von hier fliesst der Fokus beim Tabben
-                direkt in das Feld darunter, das dieser Knopf oeffnet; links
-                laege die ganze Kopfzeile dazwischen.
-                „Abmelden“ wandert NICHT ins Menue — F-04 verlangt es jederzeit,
-                und hinter einem Aufklappknopf ist es das nicht mehr.
-                Die Display-Utility steht hier und nicht im Baustein: `hidden` und
-                `inline-flex` liegen in derselben Schicht, und welche gewinnt,
-                entscheidet die Reihenfolge im Stylesheet.
+          {/* LINKS und nicht rechts (Nutzerentscheidung vom 18.09.2026, kehrt
+              R7 des Entwurfs um): Oben links ist die Stelle, an der Leute ein
+              Menue suchen — Konvention schlaegt hier die Fokusordnung.
 
-                DER TEXT WEICHT UNTER sm, DER NAME NICHT (Messung vom
-                18.09.2026): Bei 360 px brauchte die Kopfzeile 371,4 px bei
-                360 px Platz und lief 11,4 px ueber — das Geraet scrollte
-                waagerecht. Ohne den Text sind es 344 px. Der zugaengliche Name
-                bleibt „Menü“, weil er dann aus aria-label kommt; beide lauten
-                gleich, es entsteht also kein zweiter Name neben dem
-                sichtbaren. */}
+              DER PREIS, ausgeschrieben, damit ihn niemand fuer ein Versehen
+              haelt: Zwischen dem Knopf und dem Feld, das er oeffnet, liegt
+              jetzt „Abmelden“. Wer mit der Tastatur oeffnet, braucht eine
+              Tabstation mehr bis zum ersten Punkt. aria-controls verbindet
+              beide weiterhin, Screenreader springen also direkt.
+
+              Der Knopf und die Ueberschrift stehen in EINER Gruppe. Ab 48rem
+              ist der Knopf display:none, und ohne die Gruppe ruecke die
+              Ueberschrift dort an eine andere Stelle als darunter — ein
+              Sprung genau am Haltepunkt.
+
+              Die Display-Utility steht hier und nicht im Baustein: `hidden` und
+              `inline-flex` liegen in derselben Schicht, und welche gewinnt,
+              entscheidet die Reihenfolge im Stylesheet.
+
+              DER TEXT WEICHT UNTER sm, DER NAME NICHT (Messung vom
+              18.09.2026): Bei 360 px brauchte die Kopfzeile 371,4 px bei
+              360 px Platz und lief 11,4 px ueber — das Geraet scrollte
+              waagerecht. Ohne den Text sind es 344 px. Der zugaengliche Name
+              bleibt „Menü“, weil er dann aus aria-label kommt; beide lauten
+              gleich, es entsteht also kein zweiter Name neben dem
+              sichtbaren. */}
+          <div className="flex items-center gap-3">
             <Aufklappknopf
               ref={knopfRef}
               offen={menueOffen}
@@ -231,6 +234,19 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             >
               <span className="hidden sm:inline">Menü</span>
             </Aufklappknopf>
+            <h1 className="text-lg font-semibold tracking-tight">Scheunenkasse</h1>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {/* Der Name ist auf schmalen Geraeten weg, die Schaltflaeche nie —
+                Abmelden muss laut F-04 jederzeit moeglich sein. Und sie bleibt
+                ein Knopf MIT WORT: Sie ist der eine Weg, den F-04 jederzeit
+                verlangt, und ein Tuer-Pfeil-Symbol lesen Leute ebenso oft als
+                „zurueck“ (erwogen und verworfen am 18.09.2026). */}
+            <span className="hidden text-sm text-text-schwach sm:inline">
+              {profil?.anzeigename ?? ''}
+            </span>
+            <Knopf onClick={beiAbmelden}>Abmelden</Knopf>
           </div>
         </header>
 

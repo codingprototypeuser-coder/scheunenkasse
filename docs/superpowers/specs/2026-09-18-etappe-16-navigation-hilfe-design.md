@@ -222,15 +222,34 @@ Die aktive Gruppe wird in **Form und Gewicht** markiert, nicht nur in Farbe:
 `istUnter(pathname, punkt.zu)` für einen ihrer Punkte gilt. `aria-current`
 bleibt am Link, wo NavLink es setzt.
 
-### R7 — Der Menü-Knopf steht rechts, neben „Abmelden"
+### R7 — Der Menü-Knopf steht links vor der Überschrift
 
-In der Kopfzeile, nach „Abmelden", nicht links vor der Überschrift. Der Grund
-ist die Tabreihenfolge: Von dort fliesst der Fokus vom Knopf direkt in das Feld
-darunter, das er öffnet. Links stünde zwischen Knopf und Feld die ganze
-Kopfzeile.
+**Korrigiert am 18.09.2026, nach der Auslieferung.** Die erste Fassung dieser
+Entscheidung setzte den Knopf nach rechts, neben „Abmelden", mit der
+Tabreihenfolge als Grund: Von dort fliesst der Fokus direkt in das Feld
+darunter, das er öffnet. Der Nutzer hat sie umgekehrt, und zu Recht — oben
+links ist die Stelle, an der Leute seit fünfzehn Jahren ein Menü suchen.
+Konvention schlägt hier die Fokusordnung.
+
+**Der Preis, ausgeschrieben:** Zwischen dem Knopf und dem Feld, das er öffnet,
+liegt jetzt „Abmelden". Wer mit der Tastatur öffnet, braucht eine Tabstation
+mehr bis zum ersten Punkt. `aria-controls` verbindet beide weiterhin, ein
+Screenreader springt also direkt.
+
+Knopf und Überschrift stehen in **einer** Gruppe. Ab 48rem ist der Knopf
+`display:none`; ohne die Gruppe rückte die Überschrift dort an eine andere
+Stelle als darunter — ein Sprung genau am Haltepunkt. Nachgemessen: Die
+Überschrift steht bei 768 px an `left: 16`, wie vor der Änderung, und die
+Kopfzeile misst unverändert 68,5 px ohne Umbruch (360, 390, 768 px).
 
 „Abmelden" bleibt an seinem Platz und wandert nicht ins Menü — F-04 verlangt
-es jederzeit, und hinter einem Aufklappknopf ist es das nicht mehr.
+es jederzeit, und hinter einem Aufklappknopf ist es das nicht mehr. Es bleibt
+auch ein Knopf **mit Wort**: Am 18.09.2026 wurde erwogen, es als Symbol ganz
+nach rechts zu setzen, und verworfen. Es ist der eine Weg, den F-04 jederzeit
+verlangt; ein Tür-Pfeil-Symbol lesen Leute ebenso oft als „zurück", und der
+Gewinn wäre Breite, die seit der Messung nicht mehr fehlt. Ebenfalls erwogen
+und verworfen: die Überschrift zwischen zwei Symbolen zu zentrieren — ab 48rem
+ist links nichts mehr, und der Anzeigename hätte dann keinen Platz.
 
 ## Teil 1 — Die Navigation
 
@@ -682,8 +701,13 @@ test:db` bleibt bei 1567 — keine Datenbankänderung, und Anna bleibt
 
 ## Ausserhalb des Umfangs
 
-- **Ein „?"-Link je Seite** auf `/hilfe#kennung`. Die Anker entstehen mit
-  dieser Etappe, der Link je Seite ist eine kleine Folgeaufgabe.
+- **Ein „?"-Link je Seite** auf `/hilfe#kennung` — **am 18.09.2026 verworfen**,
+  nicht vertagt. Er löst das Problem an der Kasse nicht (er ist eine
+  Navigation wie jede andere, die Rückfrage kommt trotzdem), er kostet ein
+  Element auf vierzehn Seiten, und die Hilfe war zum Zeitpunkt der
+  Entscheidung von niemandem benutzt worden. Die Anker stehen; wieder
+  aufgegriffen wird er erst, wenn jemand am Tresen die Hilfe vermisst hat —
+  dann auf Inventur und Monatsabschluss, nicht überall.
 - **`matchMedia`** und ein zweiter Baum je Breite (R1).
 - **Ein Icon-Pack.** Zwei Symbole rechtfertigen keine Abhängigkeit; Bauform
   wie `Augensymbol.tsx`.
