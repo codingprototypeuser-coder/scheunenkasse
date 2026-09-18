@@ -771,6 +771,17 @@ describe('Rueckfrage vor dem Verlassen der Kasse', () => {
     expect(screen.getByRole('button', { name: 'Trotzdem verlassen' }).className).toContain(
       'min-h-touch-kasse',
     )
+    // Und gleich breit wie jedes Knopfpaar der Kasse (Nutzerentscheidung vom
+    // 18.09.2026): ein Raster, damit nicht das laengere Wort den breiteren
+    // Knopf bekommt (Begruendung in Bonbereich.tsx). Zwei Spalten ERST AB
+    // sm — die zwei laengsten Beschriftungen der Kasse braechen bei 390 px
+    // sonst auf zwei Zeilen um (Begruendung in Shell.tsx); darunter stehen
+    // sie untereinander in voller Breite.
+    const paarzeile = screen.getByRole('button', { name: 'Auf der Kasse bleiben' }).parentElement
+    expect(paarzeile).toBe(screen.getByRole('button', { name: 'Trotzdem verlassen' }).parentElement)
+    expect(paarzeile?.className).toMatch(/(^|\s)grid(\s|$)/)
+    expect(paarzeile?.className).toMatch(/(^|\s)sm:grid-cols-2(\s|$)/)
+    expect(paarzeile?.className).not.toMatch(/(^|\s)grid-cols-2(\s|$)/)
     // Die Gegenprobe im selben Baum: Der Navigationspunkt daneben bleibt bei
     // 44 px. Ohne sie hiesse ein gruener Fall auch dann noch gruen, wenn jemand
     // das Token pauschal ueber die ganze Shell zoege.

@@ -240,7 +240,9 @@ export function Bezahlen({
           </Hinweis>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
+            (Begruendung am ersten Paar in Bonbereich.tsx). */}
+        <div className="grid grid-cols-2 gap-2">
           {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
               traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
               „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
@@ -254,7 +256,7 @@ export function Bezahlen({
             aria-busy={laeuft || undefined}
             aria-disabled={buchenGesperrt || undefined}
             aria-describedby={fehltCent > 0 ? sperrgrundId : undefined}
-            className="min-h-touch-kasse flex-1"
+            className="min-h-touch-kasse"
           >
             Buchen
           </Knopf>

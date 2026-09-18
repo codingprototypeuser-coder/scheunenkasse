@@ -295,6 +295,21 @@ describe('Bezahlen', () => {
     expect(knopf('Buchen').className).toContain('min-h-touch-kasse')
   })
 
+  it('stellt „Zurueck“ und „Buchen“ in ein Raster mit zwei gleichen Spalten', () => {
+    // Dasselbe Paar wie „Verwerfen“/„Kassieren“ im Bonbereich, dieselbe
+    // Nutzerentscheidung vom 18.09.2026 (Begruendung dort): zwei
+    // Rasterspalten statt flex-1. Die Betragsvorschlaege darueber sind kein
+    // Paar und bleiben eine umbrechende Flexzeile, so breit wie ihre Zahl.
+    baue()
+    const zeile = knopf('Zurück').parentElement
+    expect(zeile).not.toBeNull()
+    expect(zeile).toBe(knopf('Buchen').parentElement)
+    expect(zeile?.className).toMatch(/(^|\s)grid(\s|$)/)
+    expect(zeile?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
+    expect(knopf('Buchen').className).not.toContain('flex-1')
+    expect(knopf(/10,00\s€/).parentElement?.className).toMatch(/(^|\s)flex-wrap(\s|$)/)
+  })
+
   it('traegt am Eingabefeld „Gegeben“ das Kassen-Beruehrungsziel', () => {
     // Das Feld ist keine Schaltflaeche und faellt deshalb nicht unter den Fall
     // darueber — ein Beruehrungsziel ist es trotzdem, und der Entwurf verlangt

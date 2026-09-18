@@ -1005,6 +1005,12 @@ describe('Kasse', () => {
     expect(rueckfrage.getByRole('button', { name: 'Zurück' }).className).toContain(
       'min-h-touch-kasse',
     )
+    // Und gleich breit (Nutzerentscheidung vom 18.09.2026): das Paar steht in
+    // einem Raster mit zwei Spalten, wie das derselben Rueckfrage im
+    // Bonbereich (Begruendung dort).
+    const paarzeile = rueckfrage.getByRole('button', { name: 'Ja, verwerfen' }).parentElement
+    expect(paarzeile).toBe(rueckfrage.getByRole('button', { name: 'Zurück' }).parentElement)
+    expect(paarzeile?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
     gutgegangen.unmount()
 
     // Der zweite Durchgang MUSS der letzte sein: mockRejectedValue gilt fuer

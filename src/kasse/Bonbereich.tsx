@@ -319,7 +319,23 @@ export function Bonbereich({
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      {/* EIN KNOPFPAAR STEHT IN ZWEI GLEICHEN RASTERSPALTEN (Handabnahme am
+          iPhone, 18.09.2026): Vorher teilte nur „Kassieren“ die Zeile mit
+          flex-1, „Verwerfen“ war so breit wie sein Wort — am Geraet sah das
+          Paar schief aus, und der Nutzer will es symmetrisch.
+
+          NICHT flex-1 an beiden, und das ist gemessen: Bei Basis 0 verteilt
+          Flexbox den Freiraum auf den INHALTSKASTEN, und der 1-px-Rand des
+          Nebenknopfes kommt an beiden Seiten obendrauf — 150,9 gegen 148,9 px,
+          der Nebenknopf 2 px breiter als der Hauptknopf. Zwei Rasterspalten
+          teilen die Aussenbreite: 140/140 px am Pruefstand.
+
+          Dasselbe Raster traegt jedes Knopfpaar der Kasse: die Rueckfrage
+          unten, „Zurueck“/„Buchen“ im Bezahlen-Dialog, die zweite Rueckfrage
+          in Kasse.tsx und der Sperr-Dialog in Shell.tsx (dort erst ab sm,
+          Begruendung dort). Die Betragsvorschlaege im Bezahlen-Dialog sind
+          kein Paar und bleiben eine umbrechende Flexzeile. */}
+      <div className="grid grid-cols-2 gap-2">
         <Knopf
           aria-disabled={knoepfeGesperrt || undefined}
           className="min-h-touch-kasse"
@@ -335,7 +351,7 @@ export function Bonbereich({
           betonung="haupt"
           aria-disabled={kassierenGesperrt || undefined}
           aria-describedby={kassierenSperrgrund === null ? undefined : sperrgrundId}
-          className="min-h-touch-kasse flex-1"
+          className="min-h-touch-kasse"
           onClick={() => {
             if (kassierenGesperrt) return
             onKassieren()
@@ -353,7 +369,7 @@ export function Bonbereich({
         }}
       >
         <p>{verwerfenRueckfrageSatz(bon.positionen.length)}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2">
           {/* „Ja, verwerfen“ wie „Endgueltig loeschen“ in der Artikelmaske:
               jeder Knopfname steht im Baum genau einmal. */}
           <Knopf

@@ -79,6 +79,17 @@ function zeile(name: string): HTMLElement {
   return li
 }
 
+// Ein Knopfpaar steht in einem Raster mit zwei gleichen Spalten. Wortgrenze,
+// nicht Teilstring: `grid` darf nicht an `md:grid` haengen bleiben.
+const RASTER = /(^|\s)grid(\s|$)/
+const ZWEI_SPALTEN = /(^|\s)grid-cols-2(\s|$)/
+
+function paar(a: string, b: string): HTMLElement {
+  const zeile = knopf(a).parentElement
+  if (zeile === null || zeile !== knopf(b).parentElement) throw new Error(`${a} und ${b} stehen nicht in einer Zeile`)
+  return zeile
+}
+
 function knopf(name: string): HTMLButtonElement {
   const element = screen.getByRole('button', { name })
   if (!(element instanceof HTMLButtonElement)) throw new Error(`kein Knopf ${name}`)
@@ -465,6 +476,29 @@ describe('Bonbereich', () => {
     fireEvent.click(knopf('Verwerfen'))
     expect(knopf('Ja, verwerfen').className).toContain('min-h-touch-kasse')
     expect(knopf('Zurück').className).toContain('min-h-touch-kasse')
+  })
+
+  it('stellt jedes Knopfpaar in ein Raster mit zwei gleichen Spalten', () => {
+    // HANDABNAHME AM iPHONE (18.09.2026): „Verwerfen“ stand schmal neben einem
+    // breiten „Kassieren“, „Ja, verwerfen“ und „Zurueck“ waren so breit wie
+    // ihr Wort. Der Nutzer will die Paare symmetrisch. NICHT flex-1 an
+    // beiden: Bei Basis 0 wird der Freiraum auf den Inhaltskasten verteilt,
+    // und der Rand des Nebenknopfes kommt obendrauf — gemessen 150,9 gegen
+    // 148,9 px, der Nebenknopf 2 px breiter als der Hauptknopf. Zwei
+    // Rasterspalten teilen die AUSSENBREITE, gemessen 140/140 px. Nur die
+    // Klasse ist hier messbar (jsdom rechnet kein Layout).
+    baue(bonMit([PILS_POS]))
+    const zeile = paar('Verwerfen', 'Kassieren')
+    expect(zeile.className).toMatch(RASTER)
+    expect(zeile.className).toMatch(ZWEI_SPALTEN)
+    // Kein flex-1 mehr an den Knoepfen: In einem Raster waere es wirkungslos
+    // und behauptete eine Regel, die nicht gilt.
+    expect(knopf('Kassieren').className).not.toContain('flex-1')
+
+    fireEvent.click(knopf('Verwerfen'))
+    const rueckfrage = paar('Ja, verwerfen', 'Zurück')
+    expect(rueckfrage.className).toMatch(RASTER)
+    expect(rueckfrage.className).toMatch(ZWEI_SPALTEN)
   })
 
   it('traegt am Mengenfeld dieselben beiden Klassen wie an den Zeilenknoepfen', () => {

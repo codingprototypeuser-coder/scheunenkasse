@@ -343,7 +343,15 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             der, der eine Doppelbuchung verhindern soll. index.css fuehrt das
             groessere Token ausdruecklich fuer den Tresen und nicht fuer die
             Verwalterseiten; das bleibt so. */}
-        <div className="mt-4 flex flex-wrap gap-2">
+        {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
+            (Begruendung am ersten Paar in Bonbereich.tsx) — hier ERST AB sm.
+            Die zwei Beschriftungen sind die laengsten der Kasse; bei 390 px
+            Bildbreite bekaeme jede Spalte 166 px, und beide Woerter braechen
+            auf zwei Zeilen um (am Pruefstand gesehen, in den 52 px versteckt).
+            Darunter stehen die Knoepfe deshalb untereinander in voller
+            Breite — ebenso symmetrisch, und jedes Wort in einer Zeile. Ab
+            640 px, also auch am Telefon quer, reicht die halbe Zeile. */}
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <Knopf
             betonung="haupt"
             className="min-h-touch-kasse"

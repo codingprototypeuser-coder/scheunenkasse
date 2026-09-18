@@ -1073,7 +1073,9 @@ export function Kasse({ client }: { client: Kassenclient }) {
         }}
       >
         <p>{VERWERFEN_GEBUCHT_SATZ}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
+        {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
+            (Begruendung am ersten Paar in Bonbereich.tsx). */}
+        <div className="mt-4 grid grid-cols-2 gap-2">
           <Knopf betonung="haupt" className="min-h-touch-kasse" onClick={beiBonVerwerfenBestaetigt}>
             Ja, verwerfen
           </Knopf>
