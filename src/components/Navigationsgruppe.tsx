@@ -63,7 +63,8 @@ export function Navigationsgruppe({
           onWechsel(offen ? null : gruppe.kennung)
         }}
         className={
-          'inline-flex w-full justify-between md:w-auto md:justify-start ' +
+          // md:px-2 wie am Navigationspunkt — dieselbe Messung vom 18.09.2026.
+          'inline-flex w-full justify-between md:w-auto md:justify-start md:px-2 ' +
           // Form UND Gewicht, nicht nur Farbe: Das Geraet liegt am Tresen flach
           // auf dem Tisch.
           (aktiv ? 'border-b-2 border-primaer font-semibold text-text' : 'text-text-schwach')

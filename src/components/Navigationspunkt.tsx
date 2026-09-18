@@ -36,8 +36,13 @@ export function Navigationspunkt({
       }}
       // aria-current setzt NavLink selbst; die Klasse macht denselben Zustand
       // sichtbar, weil Farbe allein am Tresen nicht reicht.
+      // md:px-2 (Messung vom 18.09.2026): Bei 768 px brauchte die Admin-Zeile
+      // 782,7 px bei 768 px Platz. Der schmalere Innenabstand bringt sie auf
+      // 718,6 px. Nicht md:text-sm (723,3 px) — der Innenabstand trifft die
+      // Breite, die Schriftgroesse traefe die Lesbarkeit auf jedem Bildschirm
+      // ab 768 px, auch dort, wo 1150 px frei sind.
       className={({ isActive }) =>
-        `flex min-h-touch shrink-0 items-center rounded-kachel px-3 font-medium ${
+        `flex min-h-touch shrink-0 items-center rounded-kachel px-3 font-medium md:px-2 ${
           isActive ? 'bg-primaer text-primaer-text' : 'text-text-schwach'
         }`
       }

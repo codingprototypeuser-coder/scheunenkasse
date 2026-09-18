@@ -208,7 +208,15 @@ export function Shell({ breit = false }: { breit?: boolean }) {
                 und hinter einem Aufklappknopf ist es das nicht mehr.
                 Die Display-Utility steht hier und nicht im Baustein: `hidden` und
                 `inline-flex` liegen in derselben Schicht, und welche gewinnt,
-                entscheidet die Reihenfolge im Stylesheet. */}
+                entscheidet die Reihenfolge im Stylesheet.
+
+                DER TEXT WEICHT UNTER sm, DER NAME NICHT (Messung vom
+                18.09.2026): Bei 360 px brauchte die Kopfzeile 371,4 px bei
+                360 px Platz und lief 11,4 px ueber — das Geraet scrollte
+                waagerecht. Ohne den Text sind es 344 px. Der zugaengliche Name
+                bleibt „Menü“, weil er dann aus aria-label kommt; beide lauten
+                gleich, es entsteht also kein zweiter Name neben dem
+                sichtbaren. */}
             <Aufklappknopf
               ref={knopfRef}
               offen={menueOffen}
@@ -218,9 +226,10 @@ export function Shell({ breit = false }: { breit?: boolean }) {
                 if (menueOffen) schliesseNavigation()
                 else setMenueOffen(true)
               }}
+              aria-label="Menü"
               className="inline-flex border border-rand bg-flaeche md:hidden"
             >
-              Menü
+              <span className="hidden sm:inline">Menü</span>
             </Aufklappknopf>
           </div>
         </header>
@@ -234,14 +243,24 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           //
           // max-h und overflow-y NUR im breiten Fall: Dort ist der aeussere
           // Rahmen h-full und die Seite scrollt nicht selbst; ein offenes Menue
-          // mit aufgeklappter Gruppe (bis zu zwoelf Eintraege a 44 px) waere auf
-          // einem 375x667-Geraet sonst unten unerreichbar. Ab md faellt die
-          // Grenze weg, sonst schnitte sie die Popover ab. Ob 60vh der richtige
-          // Wert ist, sagt die Messung dieser Etappe.
+          // mit aufgeklappter Gruppe waere auf einem 375x667-Geraet sonst unten
+          // unerreichbar. Ab md faellt die Grenze weg, sonst schnitte sie die
+          // Popover ab.
+          //
+          // DIE GRENZE HAENGT AM PLATZ UNTER DER KOPFZEILE, nicht am ganzen
+          // Fenster (Messung vom 18.09.2026): Das offene Menue mit
+          // aufgeklappter Gruppe braucht 576 px. 60vh gab nur 506 px (390x844)
+          // und 400 px (375x667) und liess es scrollen, obwohl unter der
+          // Kopfzeile 775 bzw. 598 px frei waren. 100dvh minus 4.5rem gibt 772
+          // bzw. 595 px — beides reicht, und das Menue bleibt im Fenster.
+          // `dvh` statt `vh`, weil die Adressleiste auf iOS sonst mitgerechnet
+          // wird; die Kopfzeile misst 68,5 px, 4.5rem deckt sie mit Reserve.
           className={
             `${menueOffen ? 'flex' : 'hidden'} flex-col gap-1 border-b border-rand ` +
             `bg-flaeche-2 px-2 py-1 md:flex md:flex-row md:items-center ` +
-            (breit ? 'shrink-0 max-h-[60vh] overflow-y-auto md:max-h-none md:overflow-visible' : '')
+            (breit
+              ? 'shrink-0 max-h-[calc(100dvh-4.5rem)] overflow-y-auto md:max-h-none md:overflow-visible'
+              : '')
           }
         >
           {eintraege.map((eintrag) =>

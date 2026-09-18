@@ -570,7 +570,60 @@ Rolle.
 
 **`e2e/smoke.spec.ts`** bleibt unberührt — er meldet sich nie an.
 
-## Messung
+## Messung — durchgeführt am 18.09.2026, Ergebnis
+
+Gemessen in Chrome gegen dev, angemeldet als Admin, in einem `<iframe>` mit
+exakt gesetzter CSS-Breite. Protokoll:
+`ae_localdocs/handabnahme-etappe-16.md`.
+
+**Die Kalibrierung war der erste Befund.** Das Elternfenster stand auf 90 %
+Zoom; bei gesetzter iframe-Breite 768 px meldete `innerWidth` zwar 768, aber
+`matchMedia('(min-width: 768px)')` war **false**. Erst ab gesetzter Breite
+768,2 px lag die Layoutbreite bei 768 und `md:` griff. Ohne diese Kalibrierung
+hätte die Messung gemeldet, der Haltepunkt greife nicht — ein Befund über den
+Messaufbau, der wie einer über die Anwendung ausgesehen hätte.
+
+**Drei Befunde, drei Änderungen:**
+
+| Befund | gemessen | Änderung | nachgemessen |
+| --- | --- | --- | --- |
+| 768 px, Admin: die Zeile passt nicht | Bedarf **782,7 px** bei 768 px Platz, Dokument scrollte waagerecht | **`md:px-2`** an Punkten und Gruppenknöpfen | **718,6 px**, eine Zeile, kein Scrollen |
+| `max-h-[60vh]` zu knapp | offenes Menü mit Gruppe braucht **576 px**; 60vh gab 506 px (390×844) und 400 px (375×667), obwohl unter der Kopfzeile 775 bzw. 598 px frei waren | **`max-h-[calc(100dvh-4.5rem)]`** | 771,9 bzw. 595,2 px — **scrollt nicht mehr**, bleibt im Fenster |
+| 360 px: Kopfzeile lief über | Bedarf **371,4 px** bei 360 px Platz | Rückfall aus „Messung" unten: Menü-Knopf unter `sm` nur Symbol, `aria-label="Menü"` | **344,0 px**, kein Scrollen |
+
+Bei der 768-px-Frage standen im Entwurf `md:flex-wrap` und `md:text-sm`; beide
+wurden gemessen (723,3 px bzw. zwei Zeilen mit 100,5 statt 52,5 px Höhe) und
+zugunsten des Innenabstands verworfen — er trifft allein die Breite, während
+`md:text-sm` die Schrift auf **jedem** Bildschirm ab 768 px verkleinert hätte
+und `md:flex-wrap` der Entscheidung 2 genau an der Breite 768 widerspräche.
+Betroffen war ausschliesslich die Rolle Admin und nur zwischen 768 und rund
+783 px (Verwalterin: 703,7 px). Entschieden vom Nutzer am 18.09.2026.
+
+**Bestätigt ohne Änderung:**
+
+- **Die Kasse gewinnt 52,5 px.** `<nav>` ist am Handy `display:none`, und
+  `<main>` misst exakt Fensterhöhe minus Kopfzeile (775,3 px bei 390×844,
+  598,7 px bei 375×667). Die Leiste misst ab Tablet 52,5 px.
+- **Die Escape-Kette trägt im echten Browser:** erstes Escape schliesst die
+  Gruppe und setzt den Fokus auf „Stammdaten", das Menü bleibt offen; zweites
+  schliesst das Menü, Fokus auf „Menü".
+- **Die Hilfeseite bei 390 px:** 16 Abschnitte, 15 Anker, **kein Anker ohne
+  Ziel**, der Sprung auf `#artikel` landet am oberen Rand, Gruppennamen in der
+  Inhaltsliste sind keine Überschriften, jeder Abschnitt trägt seine vier
+  `<h3>`, kein waagerechtes Scrollen.
+
+**Offen geblieben und ehrlich benannt:**
+
+- **320 px** scrollt weiter waagerecht (Bedarf 325,5 px). Der Plan misst 360 px
+  als schmalste Breite; 320 px ist kein Zielgerät.
+- Der Rückfall am Menü-Knopf greift unter `sm` (640 px), also auch bei 390 px,
+  wo der Text mit 374 px noch gepasst hätte. Bewusst: `sm` ist in der
+  Kopfzeile schon der Haltepunkt, an dem der Anzeigename weicht.
+- **Die Navigationssperre am Gerät** wurde nicht gemessen — sie wäre ein
+  verändernder Test gegen dev. Fünf Vitest-Fälle decken sie ab.
+- **WebKit** (`pointerdown` ausserhalb) steht noch aus.
+
+## Messung — der Auftrag, wie er vor der Messung stand
 
 Die Messung ist Teil der Etappe und steht vor dem PR. Ergebnis kommt in dieses
 Dokument zurück und ins Protokoll `ae_localdocs/handabnahme-etappe-16.md`.

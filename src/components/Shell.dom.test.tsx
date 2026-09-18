@@ -378,6 +378,22 @@ describe('Gruppen der Navigation', () => {
     expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
   })
 
+  it('nimmt den Punkten und Gruppen ab Tablet Innenabstand', () => {
+    // Messung vom 18.09.2026: Bei 768 px brauchte die Admin-Zeile 782,7 px bei
+    // 768 px Platz und lief 14,7 px ueber — das Dokument scrollte waagerecht.
+    // Mit md:px-2 sind es 718,6 px. Nicht md:text-sm (723,3 px): Der
+    // Innenabstand trifft nur die Breite, die Schriftgroesse traefe die
+    // Lesbarkeit auf jedem Bildschirm ab 768 px.
+    baue({ ...ANNA, rolle: 'admin' })
+
+    expect(screen.getByRole('link', { name: 'Kasse' }).className).toMatch(
+      /(^|\s)md:px-2(\s|$)/,
+    )
+    expect(screen.getByRole('button', { name: 'Stammdaten' }).className).toMatch(
+      /(^|\s)md:px-2(\s|$)/,
+    )
+  })
+
   it('markiert die Gruppe der aktuellen Seite auch in der Form', () => {
     // Form UND Gewicht, nicht nur Farbe: Das Geraet liegt am Tresen flach auf
     // dem Tisch, und eine Farbe allein traegt dort nicht.
@@ -470,6 +486,31 @@ describe('Menü am Handy', () => {
     expect(menue().getAttribute('aria-pressed')).toBeNull()
     expect(menue().textContent).toBe('Menü')
     expect(menue().getAttribute('aria-controls')).toBe(feld().getAttribute('id'))
+  })
+
+  it('behaelt den Namen „Menü", wenn der Text unter sm weicht', () => {
+    // Messung vom 18.09.2026: Bei 360 px brauchte die Kopfzeile 371,4 px und
+    // lief 11,4 px ueber. Ohne den Text sind es 344 px. Der Name bleibt
+    // trotzdem konstant — er steht dann im aria-label, nicht im Text, und
+    // beide lauten gleich.
+    baue(ANNA)
+    const beschriftung = menue().querySelector('span')
+
+    expect(menue().getAttribute('aria-label')).toBe('Menü')
+    expect(beschriftung?.className ?? '').toMatch(/(^|\s)hidden(\s|$)/)
+    expect(beschriftung?.className ?? '').toMatch(/(^|\s)sm:inline(\s|$)/)
+  })
+
+  it('haelt die Hoehengrenze am Platz unter der Kopfzeile statt am ganzen Fenster', () => {
+    // Messung vom 18.09.2026: Das offene Menue mit aufgeklappter Gruppe
+    // braucht 576 px. 60vh gab nur 506 px (390x844) bzw. 400 px (375x667) und
+    // liess es scrollen, obwohl unter der Kopfzeile 775 bzw. 598 px frei
+    // waren. Die Kopfzeile misst 68,5 px; 4.5rem deckt sie mit Reserve.
+    const breiter = baue(ANNA, '/', null, true)
+    const feldKlassen = breiter.container.querySelector('nav')?.className ?? ''
+
+    expect(feldKlassen).toMatch(/max-h-\[calc\(100dvh-4\.5rem\)\]/)
+    expect(feldKlassen).toMatch(/(^|\s)md:max-h-none(\s|$)/)
   })
 
   it('verbirgt das Feld per Klasse, solange das Menue zu ist, und zeigt es ab Tablet immer', () => {
@@ -604,12 +645,8 @@ describe('Menü am Handy', () => {
     const breitesFeld = breiter.container.querySelector('nav')?.className ?? ''
     const schmalesFeld = schmaler.container.querySelector('nav')?.className ?? ''
 
-    // Die Zahl steht ausdruecklich NICHT in der Zusicherung: Ob 60vh der
-    // richtige Wert ist, sagt die Messung dieser Etappe. Gemessen wird hier,
-    // DASS es eine Grenze gibt — sonst muesste eine Messung zwei Stellen
-    // nachziehen und die zweite waere die, die jemand vergisst.
-    expect(breitesFeld).toMatch(/max-h-\[\d+vh\]/)
-    expect(breitesFeld).toMatch(/md:max-h-none/)
+    expect(breitesFeld).toMatch(/(^|\s)max-h-\[/)
+    expect(breitesFeld).toMatch(/(^|\s)overflow-y-auto(\s|$)/)
     expect(schmalesFeld).not.toMatch(/max-h-/)
   })
 })
