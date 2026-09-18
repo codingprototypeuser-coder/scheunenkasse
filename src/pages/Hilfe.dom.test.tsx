@@ -427,3 +427,14 @@ describe('Hilfeseite', () => {
     expect(karten().some((k) => k.hidden)).toBe(false)
   })
 })
+
+describe('Erste Schritte (Umfang)', () => {
+  it('endet mit den drei Rollen; der Absatz ueber die Grenze in der Datenbank ist entfernt', () => {
+    // Auf Wunsch entfernt (19.09.2026): Der Satz erklaerte die Sicherheitsregel
+    // des Hauses, nicht die Bedienung. Diese Probe haelt fest, dass er nicht
+    // stillschweigend zurueckkommt.
+    baue('admin')
+    expect(screen.getByText(/Die drei Rollen\./)).toBeDefined()
+    expect(screen.queryByText(/nicht nur ausgeblendet/)).toBeNull()
+  })
+})

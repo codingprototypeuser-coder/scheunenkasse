@@ -86,11 +86,6 @@ export const EINSTIEG: ReactNode = (
       abgeschlossenen Kassenabschluss korrigieren. Welche Rolle jemand hat,
       steht in der Nutzerverwaltung.
     </p>
-    <p>
-      Was die Oberfläche einer Rolle nicht zeigt, ist nicht nur ausgeblendet:
-      Die Datenbank weist es ebenso ab. Eine fehlende Schaltfläche ist eine
-      Bequemlichkeit, keine Grenze. Die Grenze liegt darunter.
-    </p>
   </>
 )
 
