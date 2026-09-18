@@ -251,8 +251,8 @@ export function Login() {
         Passwort vergessen?{' '}
         <Link to="/passwort-neu" className="underline underline-offset-2">
           Mit Rücksetzcode neu setzen
-        </Link>{' '}
-        — den Code gibt ein Admin heraus.
+        </Link>
+        . Den Code gibt ein Admin heraus.
       </p>
 
       <p className="text-sm text-text-schwach">

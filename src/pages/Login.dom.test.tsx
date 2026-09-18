@@ -407,3 +407,12 @@ describe('Login auf der Buehne (Aussenseite)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Anmelden' })).toBeDefined()
   })
 })
+
+describe('Passwort vergessen (Wortlaut)', () => {
+  it('nennt den Weg als zwei Saetze, ohne Gedankenstrich', () => {
+    baue()
+    const link = screen.getByRole('link', { name: 'Mit Rücksetzcode neu setzen' })
+    const satz = link.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()
+    expect(satz).toBe('Passwort vergessen? Mit Rücksetzcode neu setzen. Den Code gibt ein Admin heraus.')
+  })
+})
