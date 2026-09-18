@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { Betrag } from '../components/Betrag'
+import { enthaeltAlle, suchwoerter } from '../lib/suche'
 import { anzeigename } from './bonReducer'
 import { KEIN_PREIS_SATZ, NACHLADEN_SATZ, keineTrefferSatz } from './saetze'
 import type { Kassenartikel } from './typen'
@@ -17,7 +18,8 @@ import type { Kassenartikel } from './typen'
  * sondern kommen aus saetze.ts.
  *
  * Ruling R145: Suche wortweise im Anzeigenamen, Reiterwahl abgeleitet statt
- * per Effekt zurueckgesetzt.
+ * per Effekt zurueckgesetzt. Die Wortregel selbst liegt in src/lib/suche.ts,
+ * seit die Hilfeseite dieselbe braucht.
  */
 
 interface Kategorie {
@@ -42,9 +44,8 @@ function kategorienAus(artikel: Kassenartikel[]): Kategorie[] {
   )
 }
 
-function passt(artikel: Kassenartikel, woerter: string[]): boolean {
-  const name = anzeigename(artikel).toLocaleLowerCase('de-DE')
-  return woerter.every((wort) => name.includes(wort))
+function passt(artikel: Kassenartikel, woerter: readonly string[]): boolean {
+  return enthaeltAlle(anzeigename(artikel), woerter)
 }
 
 /** „Bestand −2“ mit echtem Minuszeichen — die Zahl steht als Text, nie nur als Farbe. */
@@ -145,11 +146,7 @@ export function Kacheln({
   // Abgeleitet, nicht per Effekt (Ruling R145): Fehlt die gewaehlte Kategorie
   // nach einem Nachladen, gilt von selbst wieder die erste.
   const aktive = kategorien.find((k) => k.id === gewaehlt) ?? kategorien[0]
-  const woerter = suche
-    .trim()
-    .toLocaleLowerCase('de-DE')
-    .split(/\s+/)
-    .filter((w) => w !== '')
+  const woerter = suchwoerter(suche)
   const sucht = woerter.length > 0
   const treffer = sucht ? artikel.filter((a) => passt(a, woerter)) : []
   const imRaster = aktive === undefined ? [] : artikel.filter((a) => a.kategorieId === aktive.id)
