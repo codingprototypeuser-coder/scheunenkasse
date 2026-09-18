@@ -814,9 +814,9 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // wegzulassen behob das gestapelte Problem, fuehrte aber nebeneinander
     // eine neue Regression ein (93–177 px Scrollweg zu „Kassieren“, je nach
     // Breite). Deshalb jetzt `md:min-h-0` statt `min-h-0`: Unter dem
-    // Haltepunkt gilt GAR KEIN min-h-0 (main scrollt, das Raster erscheint),
-    // ab dem Haltepunkt gilt die alte Deckelung unveraendert weiter. Der Rest
-    // der Begruendung steht am aside weiter unten.
+    // Haltepunkt gilt GAR KEIN min-h-0 (die Seite scrollt, das Raster
+    // erscheint), ab dem Haltepunkt gilt die alte Deckelung unveraendert
+    // weiter. Der Rest der Begruendung steht am aside weiter unten.
     //
     // DRITTE RUNDE, TELEFON QUER (Nutzerentscheidung vom 18.09.2026; sie
     // kehrt die Vertagung vom 09.09. um, nach der ein Telefon im Querformat
@@ -829,18 +829,19 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // haengt die Deckelung jetzt an Breite UND Hoehe: `md:hoch:min-h-0`,
     // mit `hoch` als eigener Variante aus index.css (Hoehe ab 30rem, also
     // 480 px; das hoechste Telefon quer misst 440). Darunter gilt dasselbe
-    // wie unter md: kein min-h-0, main scrollt, das Raster steht ganz da
-    // (310 px), und die Titelzeile weicht wie am Handy (siehe unten). Bei
-    // 393 px Sichthoehe steht damit eine volle Kachelreihe ueber der Kante.
-    // Safari am iPhone gibt weniger: Die Adressleiste klappt nur ein, wenn
-    // das DOKUMENT scrollt, und hier scrollt main — das Layout-Sichtfeld
-    // bleibt also bei rund 338 px (so am 09.09.2026 an demselben Geraet
-    // gemessen), und ueber der Kante steht ein Teil der ersten Reihe; der
-    // Rest kommt mit dem Scrollen. Der Preis, gemessen und in Kauf
-    // genommen: Wer zur dritten Kachelreihe wischt, schiebt „Kassieren“ mit
-    // aus dem Bild — es kommt mit dem Zurueckwischen wieder. Ob die Variante
-    // wirklich Regeln erzeugt, prueft scripts/css-telefon-quer.mjs am
-    // gebauten CSS.
+    // wie unter md: kein min-h-0, das Raster steht ganz da (310 px), und die
+    // Titelzeile weicht wie am Handy (siehe unten). Bei 393 px Sichthoehe
+    // steht damit eine volle Kachelreihe ueber der Kante.
+    //
+    // WER DORT SCROLLT, IST DAS DOKUMENT und nicht main (Shell.tsx, seit dem
+    // 18.09.2026 abends): Safari am iPhone klappt die Adressleiste nur ein,
+    // wenn das Dokument scrollt. Solange main scrollte, blieb sie stehen und
+    // dem Layout blieben rund 338 statt 393 px (so am 09.09.2026 an demselben
+    // Geraet gemessen). Der Preis, gemessen und in Kauf genommen: Wer zur
+    // dritten Kachelreihe wischt, schiebt Kopfzeile, Navigation und
+    // „Kassieren“ mit aus dem Bild — alles kommt mit dem Zurueckwischen
+    // wieder. Ob die Variante wirklich Regeln erzeugt, prueft
+    // scripts/css-telefon-quer.mjs am gebauten CSS.
     <div className="flex flex-1 flex-col md:hoch:min-h-0 md:flex-row">
       <section aria-label="Artikel" className="flex flex-1 flex-col gap-3 p-4 md:hoch:min-h-0">
         {/* DIE TITELZEILE WEICHT AM HANDY, sobald das Kachelraster steht: Sie
@@ -973,7 +974,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
 
           Deshalb jetzt `md:min-h-0` statt `min-h-0`: Der Deckel max-h-[55%]
           bleibt unveraendert; unter dem Haltepunkt greift GAR KEIN min-h-0
-          mehr (Erlaubnis zum Schrumpfen faellt, main scrollt in Shell.tsx),
+          mehr (Erlaubnis zum Schrumpfen faellt, die Seite scrollt, Shell.tsx),
           ab dem Haltepunkt gilt die Deckelung wie vor dieser ganzen
           Aufgabe.
 

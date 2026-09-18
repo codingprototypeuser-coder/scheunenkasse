@@ -11,10 +11,13 @@
 //
 //   (a) das echte gebaute Stylesheet, sofern vorhanden — keine Befunde
 //   (b) DER FALL, um den es geht: die Variante fehlt, keine Regel entsteht
-//   (c) die Regeln stehen nur unter der Breite, nicht unter der Hoehe
+//   (c) die Paar-Regeln stehen nur unter der Breite, nicht unter der Hoehe
 //   (d) die Hoehenschwelle ist eine andere
-//   (e) die Regeln stehen nur unter der Hoehe, nicht unter der Breite
+//   (e) die Paar-Regeln stehen nur unter der Hoehe, nicht unter der Breite
 //   (f) der Kommandozeilenteil laeuft und traegt die Rueckgabewerte
+//   (g) die Shell-Regeln (nur `hoch:`) stehen faelschlich auch unter der Breite
+//   (h) die Shell-Regeln fehlen, obwohl die Paar-Regeln da sind — der Punkt
+//       vor `hoch` trennt `.hoch\:min-h-0{` von `.md\:hoch\:min-h-0{`
 //
 // Pfade sind ueber `import.meta.url` aufgeloest, nicht cwd-relativ.
 
@@ -38,7 +41,10 @@ const SKRIPT = join(HIER, 'css-telefon-quer.mjs')
 // der Rueckwaertslauf ueber eine fremde Klammer hinwegkommt.
 const VORSPANN = '.flex{display:flex}.min-h-0{min-height:calc(var(--spacing)*0)}'
 const REGELN = '.md\\:hoch\\:flex{display:flex}.md\\:hoch\\:min-h-0{min-height:calc(var(--spacing)*0)}'
-const GUT = `${VORSPANN}@media (width>=48rem){@media (height>=30rem){${REGELN}}}`
+// Die Shell-Regeln haengen nur an der Hoehe (Shell.tsx, 18.09.2026).
+const SHELL = '.hoch\\:h-full{height:100%}.hoch\\:min-h-0{min-height:0}.hoch\\:overflow-y-auto{overflow-y:auto}'
+const PAAR_BLOCK = `@media (width>=48rem){@media (height>=30rem){${REGELN}}}`
+const GUT = `${VORSPANN}@media (height>=30rem){${SHELL}}${PAAR_BLOCK}`
 
 test('(a) das echte gebaute Stylesheet traegt keine Befunde', (t) => {
   const verzeichnis = join(WURZEL, 'dist/assets')
@@ -52,30 +58,48 @@ test('(a) das echte gebaute Stylesheet traegt keine Befunde', (t) => {
 test('(b) eine fehlende Variante faerbt nicht gruen', () => {
   // Genau das erzeugt Tailwind, wenn `hoch` nicht definiert ist: nichts.
   const befunde = pruefe(VORSPANN)
-  assert.equal(befunde.length, 2)
+  assert.equal(befunde.length, 5)
   for (const satz of befunde) assert.match(satz, /hoch/)
   // Die Gegenprobe zur Gegenprobe: mit den Regeln ist der Text sauber.
   assert.deepEqual(pruefe(GUT), [])
 })
 
 test('(c) Regeln nur unter der Breite sind ein Befund', () => {
-  const nurBreite = `${VORSPANN}@media (width>=48rem){${REGELN}}`
+  const nurBreite = `${VORSPANN}@media (height>=30rem){${SHELL}}@media (width>=48rem){${REGELN}}`
   const befunde = pruefe(nurBreite)
   assert.equal(befunde.length, 2)
   for (const satz of befunde) assert.match(satz, /Höhe/)
 })
 
 test('(d) eine andere Hoehenschwelle ist ein Befund', () => {
-  const befunde = pruefe(GUT.replace('(height>=30rem)', '(height>=20rem)'))
-  assert.equal(befunde.length, 2)
+  const befunde = pruefe(GUT.replaceAll('(height>=30rem)', '(height>=20rem)'))
+  assert.equal(befunde.length, 5)
   for (const satz of befunde) assert.match(satz, /30rem/)
 })
 
 test('(e) Regeln nur unter der Hoehe sind ein Befund', () => {
-  const nurHoehe = `${VORSPANN}@media (height>=30rem){${REGELN}}`
+  const nurHoehe = `${VORSPANN}@media (height>=30rem){${SHELL}${REGELN}}`
   const befunde = pruefe(nurHoehe)
   assert.equal(befunde.length, 2)
   for (const satz of befunde) assert.match(satz, /Breite/)
+})
+
+test('(g) Shell-Regeln auch unter der Breite sind ein Befund', () => {
+  // `hoch:h-full` unter der Breite hiesse: am Handy hochkant kein h-full —
+  // die Kasse wuerde dort laenger als das Fenster, ohne dass es jemand will.
+  const auchBreite = `${VORSPANN}@media (width>=48rem){@media (height>=30rem){${SHELL}${REGELN}}}`
+  const befunde = pruefe(auchBreite)
+  assert.equal(befunde.length, 3)
+  for (const satz of befunde) assert.match(satz, /auch unter der Breite/)
+})
+
+test('(h) fehlende Shell-Regeln faerben nicht gruen, obwohl die Paar-Regeln da sind', () => {
+  // `.md\:hoch\:min-h-0{` enthaelt `hoch\:min-h-0{`, aber nicht
+  // `.hoch\:min-h-0{` — der Punkt am Anfang der Suche haelt die zwei
+  // auseinander. Ohne ihn saehe der Griff die Shell-Regel im Paar-Block.
+  const befunde = pruefe(`${VORSPANN}${PAAR_BLOCK}`)
+  assert.equal(befunde.length, 3)
+  for (const satz of befunde) assert.match(satz, /steht nicht im gebauten CSS/)
 })
 
 test('(f) der Kommandozeilenteil traegt die Rueckgabewerte 0, 1 und 2', () => {

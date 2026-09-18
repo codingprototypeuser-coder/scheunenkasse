@@ -693,7 +693,12 @@ describe('Shell', () => {
 })
 
 describe('Breites Layout', () => {
-  it('nimmt dem Hauptbereich mit breit die Breitengrenze und gibt ihm min-h-0', () => {
+  it('nimmt dem Hauptbereich mit breit die Breitengrenze und gibt ihm min-h-0 nur bei genug Hoehe', () => {
+    // NUTZERENTSCHEIDUNG VOM 18.09.2026: Unter der Hoehenschwelle (Variante
+    // `hoch`, index.css) scrollt das DOKUMENT und nicht <main> — nur dann
+    // klappt Safari am iPhone quer die Adressleiste ein, und die Kasse
+    // bekommt die volle Bildhoehe statt rund 338 px. Deshalb `hoch:min-h-0`
+    // statt `min-h-0`: Darunter darf <main> so hoch werden wie sein Inhalt.
     const breiter = baue(ANNA, '/', null, true)
     const schmaler = baue(ANNA)
 
@@ -701,7 +706,8 @@ describe('Breites Layout', () => {
     const schmalesHaupt = schmaler.container.querySelector('main')?.className ?? ''
 
     expect(breitesHaupt).not.toMatch(/max-w-3xl/)
-    expect(breitesHaupt).toMatch(/min-h-0/)
+    expect(breitesHaupt).toMatch(/(^|\s)hoch:min-h-0(\s|$)/)
+    expect(breitesHaupt).not.toMatch(/(^|\s)min-h-0(\s|$)/)
     expect(schmalesHaupt).toMatch(/max-w-3xl/)
   })
 
@@ -711,11 +717,15 @@ describe('Breites Layout', () => {
   // Was dadurch nicht mehr in die Flaeche passt, muss trotzdem erreichbar
   // bleiben — deshalb scrollt jetzt `<main>` selbst, als Auffangnetz hinter
   // den eigenen Scrollflaechen der Kasse (Kachelraster, Bonliste).
-  it('laesst den breiten Hauptbereich scrollen, statt Inhalt verschwinden zu lassen', () => {
+  it('laesst den breiten Hauptbereich nur bei genug Hoehe selbst scrollen', () => {
+    // Seit dem 18.09.2026 `hoch:overflow-y-auto`: Bei genug Hoehe bleibt
+    // <main> das Auffangnetz hinter den Scrollflaechen der Kasse; darunter
+    // scrollt das Dokument (Begruendung im Fall davor).
     const breiter = baue(ANNA, '/', null, true)
     const breitesHaupt = breiter.container.querySelector('main')?.className ?? ''
 
-    expect(breitesHaupt).toMatch(/overflow-y-auto/)
+    expect(breitesHaupt).toMatch(/(^|\s)hoch:overflow-y-auto(\s|$)/)
+    expect(breitesHaupt).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/)
   })
 
   // Die Hoehenkette endet nicht am <main>: `min-h-0` dort begrenzt nur etwas,
@@ -724,14 +734,23 @@ describe('Breites Layout', () => {
   // auch in `<main>` selbst, zusaetzlich zu ihren eigenen Flaechen), ohne
   // `breit` `min-h-full` (die Seite darf laenger werden). Ohne diesen Fall
   // waere die Kette nur an ihrem Ende zugesichert.
-  it('setzt am aeusseren Rahmen mit breit h-full und ohne breit min-h-full', () => {
+  it('setzt am aeusseren Rahmen mit breit hoch:h-full ueber min-h-full, ohne breit nur min-h-full', () => {
+    // Mit breit: `min-h-full hoch:h-full` — bei genug Hoehe fuellt die Kasse
+    // genau das Fenster, darunter darf die Seite laenger werden und das
+    // Dokument scrollt (18.09.2026). Ohne breit wie immer `min-h-full`.
     const breiter = baue(ANNA, '/', null, true)
     const schmaler = baue(ANNA)
 
     // firstElementChild ist der aeussere <div> der Shell. Die Wortgrenzen um
-    // `h-full` sind noetig: `\b` griffe auch mitten in `min-h-full`.
-    expect(breiter.container.firstElementChild?.className ?? '').toMatch(/(^|\s)h-full(\s|$)/)
-    expect(schmaler.container.firstElementChild?.className ?? '').toMatch(/min-h-full/)
+    // `h-full` sind noetig: `\b` griffe auch mitten in `min-h-full`, und ein
+    // blosses `h-full` auch in `hoch:h-full`.
+    const breitKlasse = breiter.container.firstElementChild?.className ?? ''
+    expect(breitKlasse).toMatch(/(^|\s)hoch:h-full(\s|$)/)
+    expect(breitKlasse).toMatch(/(^|\s)min-h-full(\s|$)/)
+    expect(breitKlasse).not.toMatch(/(^|\s)h-full(\s|$)/)
+    const schmalKlasse = schmaler.container.firstElementChild?.className ?? ''
+    expect(schmalKlasse).toMatch(/(^|\s)min-h-full(\s|$)/)
+    expect(schmalKlasse).not.toMatch(/hoch:/)
   })
 })
 

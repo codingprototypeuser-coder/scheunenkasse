@@ -115,8 +115,10 @@
    min-h-0-Kette der Kasse deckelte dort das Kachelraster auf 71 px fuer
    96 px hohe Kacheln (gemessen am 18.09.2026 in WebKit und Chromium am
    gebauten Stylesheet). Gestapelt mit md (`md:hoch:min-h-0`) gilt die
-   Deckelung nur noch, wenn Breite UND Hoehe reichen; darunter scrollt main
-   wie unter md.
+   Deckelung nur noch, wenn Breite UND Hoehe reichen. Dieselbe Variante
+   traegt in Shell.tsx den festen Rahmen der Kasse (`hoch:h-full`,
+   `hoch:min-h-0`, `hoch:overflow-y-auto`): Darunter scrollt das DOKUMENT —
+   nur dann klappt Safari am iPhone quer die Adressleiste ein.
 
    30rem sind 480 px, und die Schwelle liegt zwischen den Geraeten, nicht am
    Rand: Das hoechste Telefon quer misst 440 (iPhone 16 Pro Max), das
