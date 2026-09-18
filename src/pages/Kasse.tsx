@@ -830,11 +830,17 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // mit `hoch` als eigener Variante aus index.css (Hoehe ab 30rem, also
     // 480 px; das hoechste Telefon quer misst 440). Darunter gilt dasselbe
     // wie unter md: kein min-h-0, main scrollt, das Raster steht ganz da
-    // (310 px), und die Titelzeile weicht wie am Handy (siehe unten). Der
-    // Preis, gemessen und in Kauf genommen: Wer zur dritten Kachelreihe
-    // wischt, schiebt „Kassieren“ mit aus dem Bild — es kommt mit dem
-    // Zurueckwischen wieder. Ob die Variante wirklich Regeln erzeugt, prueft
-    // scripts/css-telefon-quer.mjs am gebauten CSS.
+    // (310 px), und die Titelzeile weicht wie am Handy (siehe unten). Bei
+    // 393 px Sichthoehe steht damit eine volle Kachelreihe ueber der Kante.
+    // Safari am iPhone gibt weniger: Die Adressleiste klappt nur ein, wenn
+    // das DOKUMENT scrollt, und hier scrollt main — das Layout-Sichtfeld
+    // bleibt also bei rund 338 px (so am 09.09.2026 an demselben Geraet
+    // gemessen), und ueber der Kante steht ein Teil der ersten Reihe; der
+    // Rest kommt mit dem Scrollen. Der Preis, gemessen und in Kauf
+    // genommen: Wer zur dritten Kachelreihe wischt, schiebt „Kassieren“ mit
+    // aus dem Bild — es kommt mit dem Zurueckwischen wieder. Ob die Variante
+    // wirklich Regeln erzeugt, prueft scripts/css-telefon-quer.mjs am
+    // gebauten CSS.
     <div className="flex flex-1 flex-col md:hoch:min-h-0 md:flex-row">
       <section aria-label="Artikel" className="flex flex-1 flex-col gap-3 p-4 md:hoch:min-h-0">
         {/* DIE TITELZEILE WEICHT AM HANDY, sobald das Kachelraster steht: Sie
