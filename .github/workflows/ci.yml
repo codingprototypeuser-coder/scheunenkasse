@@ -75,3 +75,11 @@ jobs:
       # faerben.
       - name: Build
         run: npx vite build
+
+      # Was jsdom NICHT sieht: Tailwind laesst eine unbekannte Variante still
+      # weg. Faellt `@custom-variant hoch` aus index.css, erzeugen
+      # `md:hoch:min-h-0` und `md:hoch:flex` keine Regel, alle Faelle bleiben
+      # gruen, und die Kasse verliert am Tablet ihre Deckelung. Der Griff
+      # braucht das gebaute Stylesheet, deshalb steht er hinter dem Build.
+      - name: Variante hoch im gebauten CSS
+        run: npm run css:telefon-quer

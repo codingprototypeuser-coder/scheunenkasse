@@ -19,6 +19,7 @@
     "test:tools": "node --test scripts/*.test.mjs",
     "vd:abgleich": "node scripts/vd-abgleich.mjs",
     "css:touchziele": "node scripts/css-touchziele.mjs",
+    "css:telefon-quer": "node scripts/css-telefon-quer.mjs",
     "db:push": "npx supabase db push --linked",
     "db:abbild": "node scripts/db-abbild.mjs",
     "db:abgleich": "node scripts/db-abgleich.mjs",
