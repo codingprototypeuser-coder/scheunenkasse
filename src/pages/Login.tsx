@@ -7,7 +7,7 @@ import { pruefeAnmeldename, zuAnmeldeadresse } from '../auth/anmeldename'
 import { AppError } from '../lib/errors'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
-import { ScheunenkasseLogo } from '../components/ScheunenkasseLogo'
+import { Aussenseite } from '../components/Aussenseite'
 import { Warten } from '../components/Warten'
 import { Augensymbol } from '../components/Augensymbol'
 
@@ -49,7 +49,15 @@ export function Login() {
   // leitet weiter, und der Satz muss die Weiterleitung ueberleben.
   const hinweis = typeof zustand?.hinweis === 'string' ? zustand.hinweis : null
 
-  if (phase === 'laedt') return <Warten text="Anmeldung wird geprüft …" />
+  if (phase === 'laedt') {
+    // Auf der Buehne und nicht nackt: Sonst blitzte beim Laden erst blosses
+    // Papier auf und dann die Buehne — ein Wechsel, den niemand veranlasst hat.
+    return (
+      <Aussenseite ueberschrift="schriftzug">
+        <Warten text="Anmeldung wird geprüft …" />
+      </Aussenseite>
+    )
+  }
 
   // Jede Phase ausser 'abgemeldet' bedeutet: Es gibt eine Sitzung. Was daraus
   // folgt — Kasse, kein Profil, gesperrt, Fehler — entscheidet RequireAuth an
@@ -103,19 +111,21 @@ export function Login() {
     }
   }
 
+  // 52 px wie im Canvas-Entwurf (Anmeldung.dc.html), und der Fokusring des
+  // Knopfs: Ohne ihn zeichnete jeder Browser seinen eigenen, und auf dem
+  // Papier der Aussenseite saehe der blaue Ring von Chrome wie ein Fremdkoerper aus.
+  const feld =
+    'min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3 ' +
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
+
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 p-6">
-      <div>
-        {/* aria-hidden, OBWOHL die Komponente role="img" und eine
-            Beschriftung mitbringt: Unmittelbar ueber einer h1, die dasselbe
-            Wort sagt, laese eine Sprachausgabe "Scheunenkasse, Ueberschrift
-            Scheunenkasse". Hier ist das Zeichen Schmuck und keine
-            Information. An einer Stelle ohne die Ueberschrift daneben bliebe
-            die Beschriftung stehen. */}
-        <ScheunenkasseLogo size={72} aria-hidden className="mb-4" />
-        <h1 className="text-2xl font-semibold tracking-tight">Scheunenkasse</h1>
-        <p className="mt-1 text-text-schwach">Bitte anmelden, um die Kasse zu öffnen.</p>
-      </div>
+    <Aussenseite ueberschrift="schriftzug">
+      {/* Der Schriftzug auf der Buehne ist die h1 der Seite; die Spalte hier
+          traegt die Handlung als Titel. Der fruehere Satz darunter (bitte
+          anmelden, um die Kasse zu oeffnen) sagte beides noch einmal: Was die
+          Kasse ist, steht jetzt in der Zeile auf der Buehne, was hier zu tun
+          ist, im Titel. */}
+      <h2 className="text-2xl font-semibold tracking-tight">Anmelden</h2>
 
       {hinweis !== null && fehler === null && (
         <Hinweis art="info" titel="Passwort geändert">
@@ -150,7 +160,7 @@ export function Login() {
               aria-describedby={hinweisId}
               value={anmeldename}
               onChange={(e) => setAnmeldename(e.target.value)}
-              className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+              className={feld}
             />
           </label>
           {/* Der Hinweis sitzt AUSSERHALB der Beschriftung, um den
@@ -192,7 +202,7 @@ export function Login() {
               required
               value={passwort}
               onChange={(e) => setPasswort(e.target.value)}
-              className="min-h-touch w-full min-w-0 rounded-kachel border border-rand bg-flaeche px-3"
+              className={`${feld} w-full min-w-0`}
             />
             <Knopf
               type="button"
@@ -225,7 +235,11 @@ export function Login() {
           </div>
         </div>
 
-        <Knopf type="submit" betonung="haupt" disabled={sendet}>
+        {/* 52 px wie die Felder: Auf der Aussenseite gilt das Mass der
+            Kasse, nicht das der Verwaltungsseiten. Dass min-h-touch-kasse
+            gegen das min-h-touch aus Knopf.tsx gewinnt, sichert
+            scripts/css-touchziele.mjs am gebauten CSS. */}
+        <Knopf type="submit" betonung="haupt" disabled={sendet} className="min-h-touch-kasse">
           {sendet ? 'Anmeldung läuft …' : 'Anmelden'}
         </Knopf>
       </form>
@@ -233,7 +247,7 @@ export function Login() {
       {/* Bewusst UNTER der Maske und unaufdringlich: Der Regelfall ist die
           Anmeldung. Der Satz nennt den Weg vollstaendig, weil ein Nutzer sonst
           auf der Ruecksetzseite steht und nicht weiss, woher der Code kommt. */}
-      <p className="text-center text-sm text-text-schwach">
+      <p className="text-sm text-text-schwach">
         Passwort vergessen?{' '}
         <Link to="/passwort-neu" className="underline underline-offset-2">
           Mit Rücksetzcode neu setzen
@@ -244,6 +258,6 @@ export function Login() {
       <p className="text-sm text-text-schwach">
         Neue Zugänge legt ein Admin an. Wer sich nicht anmelden kann, wendet sich an ihn.
       </p>
-    </main>
+    </Aussenseite>
   )
 }

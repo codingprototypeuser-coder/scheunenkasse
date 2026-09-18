@@ -269,3 +269,25 @@ describe('PasswortNeu — die Sitzung entsteht mitten im Absenden', () => {
     warn.mockRestore()
   })
 })
+
+describe('PasswortNeu auf der Buehne (Aussenseite)', () => {
+  it('bleibt die Ueberschrift der Seite; der Schriftzug steht daneben, ohne Ueberschrift zu sein', () => {
+    baue()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Passwort neu setzen')
+    expect(screen.getByText('Scheunenkasse')).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'Scheunenkasse' })).toBeNull()
+  })
+
+  it('stellt auch die Rueckfrage an eine bestehende Sitzung auf die Buehne', () => {
+    baue('bereit')
+    expect(screen.getByText('Es ist noch jemand angemeldet')).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Passwort neu setzen')
+    expect(screen.getByText('Scheunenkasse')).toBeDefined()
+  })
+
+  it('zeigt den Wartezustand schon auf der Buehne', () => {
+    baue('laedt')
+    expect(screen.getByText('Anmeldung wird geprüft …')).toBeDefined()
+    expect(screen.getByText('Scheunenkasse')).toBeDefined()
+  })
+})

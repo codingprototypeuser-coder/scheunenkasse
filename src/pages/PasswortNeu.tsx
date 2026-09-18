@@ -8,7 +8,7 @@ import { loeseCodeEin, setzeNeuesPasswort } from '../auth/passwort'
 import { AppError } from '../lib/errors'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
-import { ScheunenkasseLogo } from '../components/ScheunenkasseLogo'
+import { Aussenseite } from '../components/Aussenseite'
 import { Augensymbol } from '../components/Augensymbol'
 import { Warten } from '../components/Warten'
 
@@ -52,7 +52,16 @@ export function PasswortNeu() {
   //
   // Waehrend `sendet` gehoert die Maske dem laufenden Absenden. Danach ist die
   // Sitzung ohnehin wieder verworfen.
-  if (phase === 'laedt' && !sendet) return <Warten text="Anmeldung wird geprüft …" />
+  if (phase === 'laedt' && !sendet) {
+    // Auf der Buehne, mit Titel: Sonst blitzte erst blosses Papier auf und
+    // dann die Buehne (wie in Login.tsx).
+    return (
+      <Aussenseite ueberschrift="seite">
+        <h1 className="text-2xl font-semibold tracking-tight">Passwort neu setzen</h1>
+        <Warten text="Anmeldung wird geprüft …" />
+      </Aussenseite>
+    )
+  }
 
   // KEINE Weiterleitung wie in Login.tsx, sondern ein Abbruch mit Ausweg.
   //
@@ -62,7 +71,7 @@ export function PasswortNeu() {
   // ausdruecklich entscheiden.
   if (phase !== 'abgemeldet' && !sendet) {
     return (
-      <main className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 p-6">
+      <Aussenseite ueberschrift="seite">
         <h1 className="text-2xl font-semibold tracking-tight">Passwort neu setzen</h1>
         <Hinweis art="warnung" titel="Es ist noch jemand angemeldet">
           <p>
@@ -73,7 +82,7 @@ export function PasswortNeu() {
         <Knopf type="button" onClick={() => void abmelden()}>
           Abmelden und fortfahren
         </Knopf>
-      </main>
+      </Aussenseite>
     )
   }
 
@@ -131,10 +140,14 @@ export function PasswortNeu() {
     }
   }
 
+  // Wie in Login.tsx: 52 px und der Fokusring des Knopfs.
+  const feld =
+    'min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3 ' +
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
+
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 p-6">
+    <Aussenseite ueberschrift="seite">
       <div>
-        <ScheunenkasseLogo size={72} aria-hidden className="mb-4" />
         <h1 className="text-2xl font-semibold tracking-tight">Passwort neu setzen</h1>
         <p className="mt-1 text-text-schwach">
           Den Rücksetzcode gibt ein Admin heraus. Er gilt eine Stunde.
@@ -162,7 +175,7 @@ export function PasswortNeu() {
               aria-describedby={hinweisId}
               value={anmeldename}
               onChange={(e) => setAnmeldename(e.target.value)}
-              className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+              className={feld}
             />
           </label>
           <span id={hinweisId} className="text-sm text-text-schwach">
@@ -190,7 +203,7 @@ export function PasswortNeu() {
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3 font-mono text-lg tracking-widest"
+            className={`${feld} font-mono text-lg tracking-widest`}
           />
         </div>
 
@@ -209,7 +222,7 @@ export function PasswortNeu() {
               required
               value={passwort}
               onChange={(e) => setPasswort(e.target.value)}
-              className="min-h-touch w-full min-w-0 rounded-kachel border border-rand bg-flaeche px-3"
+              className={`${feld} w-full min-w-0`}
             />
             <Knopf
               type="button"
@@ -225,10 +238,10 @@ export function PasswortNeu() {
           <span className="text-sm text-text-schwach">Mindestens 12 Zeichen</span>
         </div>
 
-        <Knopf type="submit" disabled={sendet}>
+        <Knopf type="submit" disabled={sendet} className="min-h-touch-kasse">
           {sendet ? 'Wird gesetzt …' : 'Passwort setzen'}
         </Knopf>
       </form>
-    </main>
+    </Aussenseite>
   )
 }

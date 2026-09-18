@@ -393,3 +393,17 @@ describe('Sichtbar-Schalter fuers Passwort (Befund D4)', () => {
     expect(schalter().className).toMatch(/\bmin-w-touch\b/)
   })
 })
+
+describe('Login auf der Buehne (Aussenseite)', () => {
+  it('zeigt den Wartezustand schon auf der Buehne, damit beim Laden nichts aufblitzt', () => {
+    baue(undefined, 'laedt')
+    expect(screen.getByText('Anmeldung wird geprüft …')).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Scheunenkasse')
+  })
+
+  it('betitelt die Formularspalte mit „Anmelden“ unterhalb des Schriftzugs', () => {
+    baue()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Scheunenkasse')
+    expect(screen.getByRole('heading', { level: 2, name: 'Anmelden' })).toBeDefined()
+  })
+})
