@@ -109,6 +109,22 @@
   --text-bon: 1.125rem;
 }
 
+/* EIGENE VARIANTE `hoch`: genug Hoehe fuer die feste Tablet-Aufteilung der
+   Kasse. `md:` fragt nur die Breite, und ein Telefon quer (852x393, iPhone
+   15 Pro) hat die Breite eines Tablets bei der Hoehe eines Telefons: Die
+   min-h-0-Kette der Kasse deckelte dort das Kachelraster auf 71 px fuer
+   96 px hohe Kacheln (gemessen am 18.09.2026 in WebKit und Chromium am
+   gebauten Stylesheet). Gestapelt mit md (`md:hoch:min-h-0`) gilt die
+   Deckelung nur noch, wenn Breite UND Hoehe reichen; darunter scrollt main
+   wie unter md.
+
+   30rem sind 480 px, und die Schwelle liegt zwischen den Geraeten, nicht am
+   Rand: Das hoechste Telefon quer misst 440 (iPhone 16 Pro Max), das
+   flachste Tablet quer 744 (iPad mini). Ob die Variante wirklich Regeln
+   erzeugt, prueft scripts/css-telefon-quer.mjs am gebauten CSS — Tailwind
+   laesst eine unbekannte Variante still weg, und jsdom saehe es nicht. */
+@custom-variant hoch (@media (height >= 30rem));
+
 /* Dunkles Thema: Nur die Tokens werden umdefiniert, nie einzelne Komponenten.
    Kommt, sobald die Palette feststeht — der Platz ist hier vorgesehen:
    @media (prefers-color-scheme: dark) { :root { ... } } */

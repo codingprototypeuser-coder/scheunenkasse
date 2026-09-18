@@ -684,7 +684,7 @@ describe('Kasse', () => {
     expect(bereich?.className).not.toContain('gap-')
   })
 
-  it('traegt an Rahmen, Artikelbereich und Bon-Rahmen md:min-h-0 statt min-h-0 (T2 Fehler 1)', async () => {
+  it('traegt an Rahmen, Artikelbereich und Bon-Rahmen md:hoch:min-h-0 statt md:min-h-0 (T2, Telefon quer)', async () => {
     // Messbericht vom 10.09.2026: Bei 667×375 (Telefon quer, gestapelt)
     // deckelt max-h-[55%] den Bon auf 139,1 px, dem Artikelbereich bleiben
     // 113,9 px — weniger als seine eigene, nicht schrumpfbare Grundausstattung
@@ -704,6 +704,15 @@ describe('Kasse', () => {
     // dieser ganzen Aufgabe. jsdom rechnet kein Layout — geprueft wird hier
     // nur, welche Klasse steht; ob der Platz dadurch wirklich reicht,
     // entscheidet die Playwright-Messung im Bericht.
+    //
+    // DRITTE RUNDE, TELEFON QUER (Nutzerentscheidung vom 18.09.2026, kehrt
+    // die Vertagung vom 09.09. um): `md:min-h-0` griff auch bei 852x393,
+    // dem iPhone quer — Breite wie ein Tablet, Hoehe wie ein Telefon. Das
+    // Kachelraster bekam dort 71 px Fenster fuer 96 px hohe Kacheln (gemessen
+    // in WebKit und Chromium am gebauten Stylesheet). Deshalb haengt die
+    // Deckelung jetzt an Breite UND Hoehe: `md:hoch:min-h-0`, wobei `hoch`
+    // die eigene Variante aus index.css ist (Hoehe ab 30rem). Darunter
+    // scrollt <main> wie im gestapelten Fall.
     baue()
     await warteAufKacheln()
 
@@ -715,12 +724,31 @@ describe('Kasse', () => {
       const klasse = element?.className ?? ''
       // UNBEDINGT weg: min-h-0 ohne Praefix gaelte in JEDER Breite.
       expect(klasse).not.toMatch(/(^|\s)min-h-0(\s|$)/)
-      // BEDINGT da: md:min-h-0 gilt nur ab dem Haltepunkt.
-      expect(klasse).toMatch(/(^|\s)md:min-h-0(\s|$)/)
+      // AUCH weg: md:min-h-0 gaelte am Telefon quer.
+      expect(klasse).not.toMatch(/(^|\s)md:min-h-0(\s|$)/)
+      // BEDINGT da: nur ab dem Haltepunkt UND bei genug Hoehe.
+      expect(klasse).toMatch(/(^|\s)md:hoch:min-h-0(\s|$)/)
     }
     // Der Deckel selbst bleibt — nur die Schrumpferlaubnis faellt (Weg D des
     // Messberichts, nicht die Prozentzahl selbst).
     expect(bonRahmen?.className ?? '').toMatch(/max-h-\[55%\]/)
+  })
+
+  it('zeigt die Titelzeile ueber dem Raster nur ab md UND bei genug Hoehe (md:hoch:flex)', async () => {
+    // Sobald das Kachelraster steht, weicht die Titelzeile „Kasse“ am Handy
+    // (hidden), weil ihre 52 px unten beim Antippen fehlen. Bis zum
+    // 18.09.2026 kam sie ab md zurueck (md:flex) — also auch am Telefon
+    // quer, wo sie genauso fehlt: Bei 852x393 blieben mit ihr 87 px ueber
+    // der Kante fuer 96 px hohe Kacheln, ohne sie 127 px, eine volle Reihe.
+    // Deshalb dieselbe Variante wie an der min-h-0-Kette: `md:hoch:flex`.
+    baue()
+    await warteAufKacheln()
+
+    const titelzeile = screen.getByRole('heading', { level: 2, name: 'Kasse' }).parentElement
+    const klasse = titelzeile?.className ?? ''
+    expect(klasse).toMatch(/(^|\s)hidden(\s|$)/)
+    expect(klasse).not.toMatch(/(^|\s)md:flex(\s|$)/)
+    expect(klasse).toMatch(/(^|\s)md:hoch:flex(\s|$)/)
   })
 
   it('gibt dem Bon-Rahmen md:w-2/5 statt md:w-1/3 (T2 Fehler 2, Breitenrest)', async () => {

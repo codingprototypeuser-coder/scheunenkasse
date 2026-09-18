@@ -817,17 +817,40 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // Haltepunkt gilt GAR KEIN min-h-0 (main scrollt, das Raster erscheint),
     // ab dem Haltepunkt gilt die alte Deckelung unveraendert weiter. Der Rest
     // der Begruendung steht am aside weiter unten.
-    <div className="flex flex-1 flex-col md:min-h-0 md:flex-row">
-      <section aria-label="Artikel" className="flex flex-1 flex-col gap-3 p-4 md:min-h-0">
+    //
+    // DRITTE RUNDE, TELEFON QUER (Nutzerentscheidung vom 18.09.2026; sie
+    // kehrt die Vertagung vom 09.09. um, nach der ein Telefon im Querformat
+    // kein Tresengeraet war): `md:min-h-0` griff auch bei 852x393, dem
+    // iPhone quer, das die Breite eines Tablets hat und die Hoehe eines
+    // Telefons. Gemessen am gebauten Stylesheet in WebKit und Chromium:
+    // Kopfzeile 69, Navigation 53, Innenabstand 32, Titelzeile 40, Suchzeile
+    // 64 und Reiter 64 px liessen dem Kachelraster 71 px Fenster fuer 96 px
+    // hohe Kacheln — sichtbar war der obere Rand der ersten Reihe. Deshalb
+    // haengt die Deckelung jetzt an Breite UND Hoehe: `md:hoch:min-h-0`,
+    // mit `hoch` als eigener Variante aus index.css (Hoehe ab 30rem, also
+    // 480 px; das hoechste Telefon quer misst 440). Darunter gilt dasselbe
+    // wie unter md: kein min-h-0, main scrollt, das Raster steht ganz da
+    // (310 px), und die Titelzeile weicht wie am Handy (siehe unten). Der
+    // Preis, gemessen und in Kauf genommen: Wer zur dritten Kachelreihe
+    // wischt, schiebt „Kassieren“ mit aus dem Bild — es kommt mit dem
+    // Zurueckwischen wieder. Ob die Variante wirklich Regeln erzeugt, prueft
+    // scripts/css-telefon-quer.mjs am gebauten CSS.
+    <div className="flex flex-1 flex-col md:hoch:min-h-0 md:flex-row">
+      <section aria-label="Artikel" className="flex flex-1 flex-col gap-3 p-4 md:hoch:min-h-0">
         {/* DIE TITELZEILE WEICHT AM HANDY, sobald das Kachelraster steht: Sie
             kostet 52 px, und die fehlen unten beim Antippen. Was sie sagt,
             sagt die Navigation ohnehin — der Punkt „Kasse“ ist dort markiert.
             Steht KEIN Raster da (Laden, Leerzustand), bleibt sie sichtbar,
-            denn dann traegt sie den Knopf, und Platz ist dann reichlich. */}
+            denn dann traegt sie den Knopf, und Platz ist dann reichlich.
+
+            UND SIE WEICHT AM TELEFON QUER (18.09.2026): `md:hoch:flex` statt
+            `md:flex`, dieselbe Variante wie an der min-h-0-Kette darueber.
+            Bei 852x393 bleiben mit ihr 87 px ueber der Kante fuer 96 px hohe
+            Kacheln, ohne sie 127 px — eine volle Reihe statt keiner. */}
         <div
           className={
             kachelnStehen
-              ? 'hidden items-center justify-between gap-4 md:flex'
+              ? 'hidden items-center justify-between gap-4 md:hoch:flex'
               : 'flex items-center justify-between gap-4'
           }
         >
@@ -948,6 +971,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
           ab dem Haltepunkt gilt die Deckelung wie vor dieser ganzen
           Aufgabe.
 
+          SEIT DEM 18.09.2026 `md:hoch:min-h-0`: ab dem Haltepunkt nur noch
+          bei genug Hoehe (Variante `hoch` aus index.css). Am Telefon quer
+          scrollt sonst main — die Begruendung samt Zahlen steht am Rahmen
+          oben.
+
           T2, ZWEITE RUNDE — DIE BREITE (Handabnahme vom 10.09.2026, im
           echten Browser gemessen): `md:w-1/3` liess einen Rest offen, den
           der Symbolknopf nur verkleinert hatte. Bei 825 px Fensterbreite
@@ -982,7 +1010,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
           Fensterbreite ein- oder zweizeilig aussehen. Die Zahlen stehen im
           Bericht zur Handabnahme-Nacharbeit. */}
       {bon !== null && (
-        <aside className="flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:min-h-0 md:w-2/5 md:border-t-0 md:border-l md:p-4">
+        <aside className="flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:hoch:min-h-0 md:w-2/5 md:border-t-0 md:border-l md:p-4">
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
               ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
               verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und

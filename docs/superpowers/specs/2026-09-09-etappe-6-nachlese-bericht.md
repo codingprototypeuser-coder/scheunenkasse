@@ -368,6 +368,13 @@ Tresen steht ein Tablet, und das liegt im Querformat weit über dem Haltepunkt,
 dort greift die zweispaltige Form. Ein Telefon im Querformat ist kein
 Tresengerät.
 
+> **Nachtrag 18.09.2026:** Die Vertagung ist aufgehoben. Der Nutzer hat das
+> Telefon im Querformat zum unterstützten Gerät erklärt (Spezifikation 2.5,
+> N-01). Die feste zweispaltige Form hängt seitdem an Breite **und** Höhe
+> (`md:hoch:*`, Variante `hoch` in `src/index.css`); darunter scrollt die
+> Seite, und die Titelzeile weicht. Der gestapelte Fall unter `md` war
+> schon am 10.09.2026 mit T2 der Etappe 8 repariert.
+
 Die Reparatur ist ausserdem **keine Zeile, sondern eine Entwurfsfrage**. Die
 Rechnung, die sie erzwingt: Bei 693 × 290 bleiben unter Kopfzeile und
 Navigation **179 px**. Der Artikelbereich braucht als Untergrenze 148 px
