@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Hilfeabschnitt } from '../hilfe/Hilfeabschnitt'
@@ -7,6 +7,7 @@ import { Hilfekarte } from '../hilfe/Hilfekarte'
 import { EINSTIEG, GLOSSAR, HILFE } from '../hilfe/inhalt'
 import type { Hilfekennung, Kartenkennung } from '../hilfe/inhalt'
 import { SUCHTEXT } from '../hilfe/suchindex'
+import { useTrefferHervorhebung } from '../hilfe/useTrefferHervorhebung'
 import { alleMenuepunkte, sichtbareNavigation } from '../lib/navigation'
 import { enthaeltAlle, suchwoerter } from '../lib/suche'
 
@@ -46,7 +47,10 @@ function istKartenkennung(kennung: string): kennung is Kartenkennung {
  * Wort muss vorkommen, Gross- und Kleinschreibung egal. Sie liest den Index
  * aus src/hilfe/suchindex.ts, nicht das DOM. Die Statuszeile nennt die Zahl
  * der Treffer oder den Suchtext in seiner Schreibweise — wie
- * „Keine Artikel zu …“ in der Kasse.
+ * „Keine Artikel zu …“ in der Kasse. Die Treffer im Text hebt
+ * useTrefferHervorhebung hervor, wo der Browser die Highlight-API hat; der
+ * Behaelter der Karten ist ihre Wurzel, damit Suchfeld und Statuszeile
+ * aussen vor bleiben.
  *
  * DER SPRUNG. main.tsx laedt App dynamisch; versucht der Browser seinen
  * eigenen Sprung auf #artikel, gibt es das Element noch nicht. Also hier:
@@ -81,6 +85,8 @@ export function Hilfe() {
     'begriffe',
   ]
   const treffer = sucht ? karten.filter(trifft).length : 0
+  const kartenBehaelter = useRef<HTMLDivElement>(null)
+  useTrefferHervorhebung(woerter, kartenBehaelter)
 
   function wechsle(kennung: Kartenkennung, offen: boolean) {
     setHand((vorher) => {
@@ -157,7 +163,7 @@ export function Hilfe() {
         </p>
       )}
 
-      <div className="flex flex-col gap-2">
+      <div ref={kartenBehaelter} className="flex flex-col gap-2">
         <Hilfekarte kennung="einstieg" titel="Erste Schritte" {...karte('einstieg')}>
           {EINSTIEG}
         </Hilfekarte>

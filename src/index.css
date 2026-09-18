@@ -80,6 +80,13 @@
      dafuer ausreichend. */
   --color-mindestbestand: oklch(0.48 0.130 42);
 
+  /* Suchtreffer der Hilfe (Spezifikation 2.4). Abgeleitet aus `sonderliste`
+     (0.78 0.120 70), deutlich heller und etwas gelber: ein Marker HINTER
+     Text muss den Text lesbar lassen, und `text` (0.26) bleibt darauf
+     dunkel genug. Nur die Flaeche traegt die Farbe; das Wort selbst bleibt,
+     wie es ist — der Treffer ist ohnehin das, was jemand gerade getippt hat. */
+  --color-treffer:        oklch(0.92 0.100 85);
+
   /* N-01: Mindestgroesse fuer Beruehrungsziele. Als Token statt als Zahl im
      Code, damit min-h-touch / min-w-touch / p-touch ueberall dasselbe meinen
      und eine spaetere Anhebung an einer Stelle passiert. */
@@ -299,6 +306,15 @@ td:not(:last-child) {
 
 .hilfekarte > summary::-webkit-details-marker {
   display: none;
+}
+
+/* Die Suchtreffer der Hilfe (src/hilfe/useTrefferHervorhebung.ts). Die
+   Custom Highlight API laesst in ::highlight() nur Farbe, Hintergrund und
+   Textdekoration zu — mehr braucht ein Marker nicht. Browser ohne die API
+   ueberlesen die Regel; dort filtert die Suche nur. */
+::highlight(hilfe-treffer) {
+  background-color: var(--color-treffer);
+  color: var(--color-text);
 }
 
 /* Ueberschriften in der Zweitschrift — im Entwurf stehen Titel und Zahlen
