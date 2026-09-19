@@ -314,7 +314,13 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 // der Barrierefreiheit.
                 aria-busy={zustand.laedtNach || undefined}
                 onClick={filtern}
-                className="min-w-touch shrink-0"
+                // `ml-auto` statt sich auf das Wachstum von Artikel zu
+                // verlassen: Das traegt nur, solange Artikel `flex-1`
+                // hat (< sm). Ab sm waechst nichts mehr in der Zeile, der
+                // Knopf sass dann direkt hinter Artikel statt am Rand —
+                // `ml-auto` schiebt ihn an das Ende JEDER Zeile, in der er
+                // steht, unabhaengig von der Breite.
+                className="ml-auto min-w-touch shrink-0"
               >
                 <Filtersymbol />
               </Knopf>
