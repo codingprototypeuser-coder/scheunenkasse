@@ -1,3 +1,4 @@
+import { Hakensymbol } from '../components/Hakensymbol'
 import { Knopf } from '../components/Knopf'
 import { artikelName } from '../lib/artikelname'
 import { istUnlesbar, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
@@ -67,6 +68,12 @@ export function Zaehlvorlage({
                 <span className="text-text-schwach">Soll {z.sollMenge}</span>
                 <label className="flex items-center gap-2">
                   <span className="sr-only">Ist-Menge {name}</span>
+                  {/* w-16 statt w-24 (Nutzerentscheidung vom 19.09.2026):
+                      Ein Soll ist eine Gebindezahl, nie ein Geldbetrag —
+                      drei bis vier Ziffern reichen, und die Zeile brach bei
+                      einem langen Artikelnamen ("Becks Alkoholfrei") in
+                      zwei Zeilen um, weil "Stimmt" als Wortknopf keinen
+                      Platz mehr fand. */}
                   <input
                     type="text"
                     inputMode="numeric"
@@ -76,16 +83,26 @@ export function Zaehlvorlage({
                     aria-invalid={unlesbar}
                     aria-describedby={unlesbar ? sperrgrundId : undefined}
                     onChange={(e) => onEingabe(z.artikelId, e.target.value)}
-                    className={`w-24 rounded-kachel border px-3 py-2 font-zahl tabular-nums ${
+                    className={`w-16 rounded-kachel border px-3 py-2 font-zahl tabular-nums ${
                       unlesbar ? 'border-gefahr' : 'border-rand'
                     }`}
                   />
                 </label>
                 {/* Bei negativem Soll (ein korrigierter Bestand kann das) schriebe
                     String(z.sollMenge) einen unlesbaren Wert ins Feld — der Knopf
-                    bleibt deshalb gesperrt, kein Klick-Handler-Trick (M6). */}
-                <Knopf type="button" disabled={gesperrt || z.sollMenge < 0} onClick={() => onStimmt(z.artikelId)}>
-                  Stimmt
+                    bleibt deshalb gesperrt, kein Klick-Handler-Trick (M6).
+
+                    ICON STATT WORT (Nutzerentscheidung vom 19.09.2026, aus
+                    demselben Anlass wie das schmalere Feld oben): "Stimmt"
+                    traegt seinen Namen jetzt nur noch im aria-label. */}
+                <Knopf
+                  type="button"
+                  aria-label="Stimmt"
+                  disabled={gesperrt || z.sollMenge < 0}
+                  onClick={() => onStimmt(z.artikelId)}
+                  className="min-w-touch shrink-0"
+                >
+                  <Hakensymbol />
                 </Knopf>
               </div>
               {geaendert && <p className="text-sm text-warnung">{NEU_ZU_ZAEHLEN_SATZ}</p>}
