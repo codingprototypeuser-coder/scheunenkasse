@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { Betrag } from '../../components/Betrag'
+import { Filtersymbol } from '../../components/Filtersymbol'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
@@ -241,11 +242,11 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               aria-label="Einkauf filtern"
               className="flex flex-wrap items-end gap-3"
             >
-              <label className="flex flex-col gap-1">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Von</span>
                 <input
                   type="date"
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
                   value={filter.vonDatum ?? ''}
                   onChange={(e) => {
                     setzeFilter('vonDatum', e.target.value)
@@ -253,11 +254,11 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 />
               </label>
 
-              <label className="flex flex-col gap-1">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Bis</span>
                 <input
                   type="date"
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
                   value={filter.bisDatum ?? ''}
                   onChange={(e) => {
                     setzeFilter('bisDatum', e.target.value)
@@ -265,10 +266,10 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 />
               </label>
 
-              <label className="flex flex-col gap-1">
+              <label className="flex basis-full flex-col gap-1 sm:basis-auto">
                 <span>Lieferant</span>
                 <select
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
                   value={filter.lieferantId ?? ''}
                   onChange={(e) => {
                     setzeFilter('lieferantId', e.target.value)
@@ -283,10 +284,10 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 </select>
               </label>
 
-              <label className="flex flex-col gap-1">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Artikel</span>
                 <select
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
                   value={filter.artikelId ?? ''}
                   onChange={(e) => {
                     setzeFilter('artikelId', e.target.value)
@@ -303,13 +304,15 @@ export function Einkauf({ client }: { client: Kassenclient }) {
 
               <Knopf
                 betonung="haupt"
+                aria-label="Filtern"
                 // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
                 // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum
                 // der Barrierefreiheit.
                 aria-busy={zustand.laedtNach || undefined}
                 onClick={filtern}
+                className="min-w-touch shrink-0"
               >
-                Filtern
+                <Filtersymbol />
               </Knopf>
             </div>
           )}
