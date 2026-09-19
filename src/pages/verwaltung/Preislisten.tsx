@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { useSession } from '../../auth/useSession'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
+import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import {
@@ -579,17 +580,30 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               <>
                 <label className="flex flex-col gap-1">
                   <span>Von</span>
-                  <input type="datetime-local"
-                    className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                    value={entwurf.gueltigVon}
-                    onChange={(e) => setEntwurf({ ...entwurf, gueltigVon: e.target.value })} />
+                  {/* `appearance-none`: iOS Safari nimmt dabei das
+                      eingebaute Kalendersymbol mit (gemessen an
+                      Einkauf.tsx, 19.09.2026), deshalb das eigene daneben. */}
+                  <div className="relative">
+                    <input type="datetime-local"
+                      className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                      value={entwurf.gueltigVon}
+                      onChange={(e) => setEntwurf({ ...entwurf, gueltigVon: e.target.value })} />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                      <Kalendersymbol />
+                    </span>
+                  </div>
                 </label>
                 <label className="flex flex-col gap-1">
                   <span>Bis</span>
-                  <input type="datetime-local"
-                    className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                    value={entwurf.gueltigBis}
-                    onChange={(e) => setEntwurf({ ...entwurf, gueltigBis: e.target.value })} />
+                  <div className="relative">
+                    <input type="datetime-local"
+                      className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                      value={entwurf.gueltigBis}
+                      onChange={(e) => setEntwurf({ ...entwurf, gueltigBis: e.target.value })} />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                      <Kalendersymbol />
+                    </span>
+                  </div>
                 </label>
               </>
             )}
@@ -645,10 +659,18 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             )}
             <label className="flex flex-col gap-1">
               <span>Gilt bis</span>
-              <input type="datetime-local"
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={giltBis}
-                onChange={(e) => setGiltBis(e.target.value)} />
+              {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
+                  Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
+                  deshalb das eigene daneben. */}
+              <div className="relative">
+                <input type="datetime-local"
+                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  value={giltBis}
+                  onChange={(e) => setGiltBis(e.target.value)} />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                  <Kalendersymbol />
+                </span>
+              </div>
             </label>
             <div className="flex flex-wrap gap-2">
               <Knopf

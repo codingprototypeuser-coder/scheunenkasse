@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
+import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { gegenzeichnungCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv } from '../../auswertung/csv'
@@ -228,21 +229,34 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
       <div role="group" aria-label="Zeitraum" className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">
           <span>Von</span>
-          <input
-            type="datetime-local"
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-            value={von}
-            onChange={(ereignis) => setVon(ereignis.target.value)}
-          />
+          {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
+              Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
+              deshalb das eigene daneben. */}
+          <div className="relative">
+            <input
+              type="datetime-local"
+              className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+              value={von}
+              onChange={(ereignis) => setVon(ereignis.target.value)}
+            />
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+              <Kalendersymbol />
+            </span>
+          </div>
         </label>
         <label className="flex flex-col gap-1">
           <span>Bis</span>
-          <input
-            type="datetime-local"
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-            value={bis}
-            onChange={(ereignis) => setBis(ereignis.target.value)}
-          />
+          <div className="relative">
+            <input
+              type="datetime-local"
+              className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+              value={bis}
+              onChange={(ereignis) => setBis(ereignis.target.value)}
+            />
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+              <Kalendersymbol />
+            </span>
+          </div>
         </label>
       </div>
 

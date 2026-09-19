@@ -214,14 +214,16 @@ td:not(:last-child) {
   padding-right: 0.5rem;
 }
 
-/* Chrome behaelt sein eigenes Kalendersymbol an input[type=date] auch mit
-   `appearance-none` (Einkauf.tsx) — anders als iOS Safari, das es dabei
+/* Chrome behaelt sein eigenes Kalendersymbol an input[type=date] UND
+   input[type=datetime-local] auch mit `appearance-none` (Einkauf.tsx,
+   Auswertungen.tsx, Preislisten.tsx) — anders als iOS Safari, das es dabei
    verliert und den eigenen Ersatz (Kalendersymbol.tsx) braucht. Ohne diese
    Regel zeigte Chrome beide nebeneinander. `opacity: 0` und nicht
    `display: none`, damit die native Klickflaeche zum Oeffnen des Kalenders
    erhalten bleibt — nur sichtbar ist sie nicht mehr noetig, das eigene Symbol
    liegt sichtbar darueber. */
-input[type="date"]::-webkit-calendar-picker-indicator {
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   opacity: 0;
 }
 
