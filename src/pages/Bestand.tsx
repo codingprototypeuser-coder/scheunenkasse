@@ -4,6 +4,7 @@ import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { Neuladensymbol } from '../components/Neuladensymbol'
 import { Warten } from '../components/Warten'
 import { ladeBestand } from '../data/bestand'
 import type { BestandZeile } from '../data/bestand'
@@ -264,15 +265,20 @@ export function Bestand({ client }: { client: Kassenclient }) {
             Fehlerkasten, und zwei Knoepfe fuer dieselbe Handlung nebeneinander
             laden zum Raten ein, welcher der richtige ist. */}
         {zustand.phase !== 'fehler' && (
+          // Symbolknopf wie „Kasse neu laden" (Kasse.tsx) — der Name bleibt
+          // unveraendert im aria-label stehen, nur sichtbar wird er zum
+          // Zeichen (Nutzerentscheidung vom 19.09.2026).
           <Knopf
+            aria-label="Neu laden"
             // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
             // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum der
             // Barrierefreiheit. Dieselbe Schreibweise wie an den
             // Bearbeiten-Knoepfen der Artikelmaske.
             aria-busy={zustand.laedtNach || undefined}
             onClick={beiNeuLaden}
+            className="shrink-0"
           >
-            Neu laden
+            <Neuladensymbol />
           </Knopf>
         )}
       </div>
