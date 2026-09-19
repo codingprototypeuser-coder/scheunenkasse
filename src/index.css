@@ -214,6 +214,18 @@ td:not(:last-child) {
   padding-right: 0.5rem;
 }
 
+/* `appearance-none` an einem input[type=date] (Einkauf.tsx, Filterleiste) ist
+   noetig, weil iOS Safari sonst `width: 100%` ignoriert und sich an seine
+   eigene Breite haelt — "Bis" ruecke dann zu eng an "Von" heran. Das
+   Kalender-Icon ist ein eigenes Pseudo-Element und bleibt davon unberuehrt,
+   diese Regel erzwingt es aber ausdruecklich, falls eine WebKit-Version
+   appearance-none doch mit hineinzieht. Ohne echtes iOS-Geraet ungeprueft:
+   die lokale Pruefumgebung (Playwright-WebKit) zeigt das Icon nie, mit oder
+   ohne appearance-none. */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  display: block;
+}
+
 /* KARTEN STATT TABELLE unterhalb von 48rem, der Grenze, ab der `md:` greift.
    Acht Spalten brauchen 733 px; ein Handy hat nach dem p-4 der Shell 358 px.
    Statt seitlich zu schieben wird jede Zeile ein Kasten und jede Zelle eine

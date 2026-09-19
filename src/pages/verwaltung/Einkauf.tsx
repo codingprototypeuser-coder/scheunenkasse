@@ -246,7 +246,11 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 <span>Von</span>
                 <input
                   type="date"
-                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
+                  // `appearance-none`: iOS Safari ignoriert `width: 100%` bei
+                  // input[type=date], solange die native Erscheinung steht —
+                  // das Feld haelt sich dann an seine eigene Breite statt an
+                  // den ihm zugeteilten Platz, und "Bis" ruecke zu eng heran.
+                  className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3"
                   value={filter.vonDatum ?? ''}
                   onChange={(e) => {
                     setzeFilter('vonDatum', e.target.value)
@@ -258,7 +262,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 <span>Bis</span>
                 <input
                   type="date"
-                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3"
                   value={filter.bisDatum ?? ''}
                   onChange={(e) => {
                     setzeFilter('bisDatum', e.target.value)
