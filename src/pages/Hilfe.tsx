@@ -4,7 +4,7 @@ import { useSession } from '../auth/useSession'
 import { Hilfeabschnitt } from '../hilfe/Hilfeabschnitt'
 import type { Kartenzustand } from '../hilfe/Hilfeabschnitt'
 import { Hilfekarte } from '../hilfe/Hilfekarte'
-import { EINSTIEG, GLOSSAR, HILFE } from '../hilfe/inhalt'
+import { ARCHITEKTUR, EINSTIEG, GLOSSAR, HILFE } from '../hilfe/inhalt'
 import type { Hilfekennung, Kartenkennung } from '../hilfe/inhalt'
 import { SUCHTEXT } from '../hilfe/suchindex'
 import { useTrefferHervorhebung } from '../hilfe/useTrefferHervorhebung'
@@ -16,7 +16,7 @@ import { enthaeltAlle, suchwoerter } from '../lib/suche'
  * Adresszeile, der jede Zeichenkette tragen kann. Aus HILFE abgeleitet, nicht
  * abgeschrieben: Faellt ein Punkt weg, faellt er hier mit.
  */
-const KARTEN: ReadonlySet<string> = new Set(['einstieg', 'begriffe', ...Object.keys(HILFE)])
+const KARTEN: ReadonlySet<string> = new Set(['einstieg', 'begriffe', 'architektur', ...Object.keys(HILFE)])
 
 function istKartenkennung(kennung: string): kennung is Kartenkennung {
   return KARTEN.has(kennung)
@@ -75,13 +75,16 @@ export function Hilfe() {
   const [sprung, setSprung] = useState<Kartenkennung | null>(null)
   const [suche, setSuche] = useState('')
 
+  const istAdmin = hatMindestensRolle(profil?.rolle, 'admin')
   const woerter = suchwoerter(suche)
   const sucht = woerter.length > 0
   const trifft = (kennung: Kartenkennung) => !sucht || enthaeltAlle(SUCHTEXT[kennung], woerter)
   // Die Karten dieser Rolle, in Seitenreihenfolge — fuer die Statuszeile.
+  // 'architektur' nur fuer Admin, wie die Karte selbst weiter unten.
   const karten: Kartenkennung[] = [
     'einstieg',
     ...alleMenuepunkte(eintraege).map((punkt) => punkt.kennung as Hilfekennung),
+    ...(istAdmin ? (['architektur'] as const) : []),
     'begriffe',
   ]
   const treffer = sucht ? karten.filter(trifft).length : 0
@@ -201,6 +204,15 @@ export function Hilfe() {
               ))}
             </Fragment>
           ),
+        )}
+
+        {/* Nur Admin — kein Menuepunkt, wie Einstieg und Begriffe, aber anders
+            als diese rollengebunden: Sie zeigt Sicherheits- und
+            Deployment-Interna, keinen Bedienweg. */}
+        {istAdmin && (
+          <Hilfekarte kennung="architektur" titel="Architektur" {...karte('architektur')}>
+            {ARCHITEKTUR}
+          </Hilfekarte>
         )}
 
         {/* Rollenneutral: Die Begriffe erklaeren, was die Spezifikation in

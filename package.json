@@ -23,7 +23,8 @@
     "db:push": "npx supabase db push --linked",
     "db:abbild": "node scripts/db-abbild.mjs",
     "db:abgleich": "node scripts/db-abgleich.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "architektur-diagramm": "node scripts/architektur-diagramm.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bitter": "^5.3.0",

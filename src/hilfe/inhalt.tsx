@@ -31,11 +31,11 @@ import type { Punktkennung } from '../lib/navigation'
 export type Hilfekennung = Exclude<Punktkennung, 'hilfe'>
 
 /**
- * Die Kennung jeder Karte der Hilfeseite: die Menuepunkte plus die zwei
+ * Die Kennung jeder Karte der Hilfeseite: die Menuepunkte plus die drei
  * Karten ohne Menuepunkt. Sie ist die id der Karte, der Sprunganker
  * (/hilfe#einstieg) und der Schluessel des Suchindex.
  */
-export type Kartenkennung = Hilfekennung | 'einstieg' | 'begriffe'
+export type Kartenkennung = Hilfekennung | 'einstieg' | 'begriffe' | 'architektur'
 
 export interface Hilfeabschnitt {
   /** Wozu der Punkt da ist — ein bis zwei Saetze. */
@@ -231,6 +231,36 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
 ]
+
+/**
+ * Nur fuer Admin — kein Menuepunkt, wie EINSTIEG und GLOSSAR, und deshalb in
+ * Hilfe.tsx von Hand hinter die Rolle gestellt (die Rollenmarken der
+ * Hilfeabschnitt-Karten gibt es hier nicht). ANDERS ALS DIE UEBRIGEN KARTEN
+ * beschreibt sie keinen Bedienweg, sondern verweist auf das interaktive
+ * Architektur-Diagramm (public/architektur/, scripts/architektur-diagramm.mjs)
+ * — ein technisches Dokument fuer den Betrieb, kein Wozu/So-geht-es.
+ */
+export const ARCHITEKTUR: ReactNode = (
+  <>
+    <p>
+      Eine technische Übersicht für Admins: wie GitHub, Netlify und Supabase
+      beim Deployment zusammenspielen, wo Rechte durchgesetzt werden (RLS,
+      security-definer-Funktionen) und wie der Mailversand beim
+      Passwort-Rücksetzen abläuft. Kein Bedienweg — den halten die übrigen
+      Karten dieser Hilfe.
+    </p>
+    <p>
+      <a
+        href="/architektur/"
+        target="_blank"
+        rel="noopener"
+        className="inline-flex min-h-touch items-center rounded-kachel border border-rand bg-flaeche px-4 font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer"
+      >
+        Architektur-Diagramm öffnen (neuer Tab)
+      </a>
+    </p>
+  </>
+)
 
 /**
  * `satisfies` und nicht `:` — so behaelt jeder Abschnitt seinen genauen Typ,

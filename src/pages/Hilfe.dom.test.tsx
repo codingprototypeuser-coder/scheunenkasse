@@ -126,6 +126,27 @@ describe('Hilfeseite', () => {
     expect(abschnitte()).toContain('Nutzer')
   })
 
+  it('zeigt „Architektur" nicht einem Benutzer', () => {
+    baue('benutzer')
+    expect(abschnitte()).not.toContain('Architektur')
+  })
+
+  it('zeigt „Architektur" nicht einer Verwalterin', () => {
+    baue('verwalter')
+    expect(abschnitte()).not.toContain('Architektur')
+  })
+
+  it('zeigt „Architektur" einer Adminin, mit Verweis auf das Diagramm im neuen Tab', () => {
+    baue('admin')
+
+    expect(abschnitte()).toContain('Architektur')
+    expect(
+      abschnitt('architektur')
+        .getByRole('link', { name: /Architektur-Diagramm öffnen/ })
+        .getAttribute('target'),
+    ).toBe('_blank')
+  })
+
   it('zeigt ohne Profil nur die rollenfreien Abschnitte', () => {
     // Der Fall, den authZustand.ts kennt: angemeldet, aber ohne Profil. Kein
     // Profil ist keine ausreichende Rolle — und die Seite bricht trotzdem nicht.
@@ -163,6 +184,7 @@ describe('Hilfeseite', () => {
       'Monatsabschluss',
       'Bons',
       'Nutzer',
+      'Architektur',
       'Begriffe',
     ])
   })
