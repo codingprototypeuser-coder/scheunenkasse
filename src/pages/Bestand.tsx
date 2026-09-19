@@ -257,30 +257,39 @@ export function Bestand({ client }: { client: Kassenclient }) {
     vorschlag.neuLaden()
   }
 
+  // Zeigt die Filterzeile schon (bereit, mindestens eine Zeile), steht der
+  // Knopf dort rechtsbuendig neben "Bestellvorschlag" (Nutzerentscheidung
+  // vom 19.09.2026) statt in der Kopfzeile — sonst bliebe er, wo er stand:
+  // In der Phase 'fehler' gar nicht (dort steht "Erneut versuchen" im
+  // Fehlerkasten, zwei Knoepfe fuer dieselbe Handlung nebeneinander laden
+  // zum Raten ein), waehrend des ersten Ladens und im Leerzustand in der
+  // Kopfzeile, weil dort keine Filterzeile steht, die ihn tragen koennte.
+  const mitFilterzeile = zustand.phase === 'bereit' && alle.length > 0
+  const neuLadenKnopf = zustand.phase !== 'fehler' && (
+    // Symbolknopf wie „Kasse neu laden" (Kasse.tsx) — der Name bleibt
+    // unveraendert im aria-label stehen, nur sichtbar wird er zum Zeichen
+    // (Nutzerentscheidung vom 19.09.2026). `ml-auto` wirkt nur in der
+    // Filterzeile (kein `justify-between` dort); in der Kopfzeile ist der
+    // Knopf durch `justify-between` ohnehin schon am rechten Rand.
+    <Knopf
+      aria-label="Neu laden"
+      // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
+      // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum der
+      // Barrierefreiheit. Dieselbe Schreibweise wie an den
+      // Bearbeiten-Knoepfen der Artikelmaske.
+      aria-busy={zustand.laedtNach || undefined}
+      onClick={beiNeuLaden}
+      className="ml-auto shrink-0"
+    >
+      <Neuladensymbol />
+    </Knopf>
+  )
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Bestand</h2>
-        {/* In der Phase 'fehler' nicht: dort steht "Erneut versuchen" im
-            Fehlerkasten, und zwei Knoepfe fuer dieselbe Handlung nebeneinander
-            laden zum Raten ein, welcher der richtige ist. */}
-        {zustand.phase !== 'fehler' && (
-          // Symbolknopf wie „Kasse neu laden" (Kasse.tsx) — der Name bleibt
-          // unveraendert im aria-label stehen, nur sichtbar wird er zum
-          // Zeichen (Nutzerentscheidung vom 19.09.2026).
-          <Knopf
-            aria-label="Neu laden"
-            // `|| undefined` statt schlicht laedtNach: Sonst stuende hier
-            // dauerhaft aria-busy="false" — gueltig, aber Laerm im Baum der
-            // Barrierefreiheit. Dieselbe Schreibweise wie an den
-            // Bearbeiten-Knoepfen der Artikelmaske.
-            aria-busy={zustand.laedtNach || undefined}
-            onClick={beiNeuLaden}
-            className="shrink-0"
-          >
-            <Neuladensymbol />
-          </Knopf>
-        )}
+        {!mitFilterzeile && neuLadenKnopf}
       </div>
 
       {zustand.phase === 'laedt' && <Warten text="Der Bestand wird geladen …" />}
@@ -356,7 +365,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
               sonst viermal denselben Knopf ohne Zustand vor. Die Beschriftung
               wechselt dabei NICHT — wechselnder Name XOR aria-pressed, nie
               beides, sonst widersprechen sich Name und Zustand. */}
-          <div role="group" aria-label="Bestand filtern" className="flex flex-wrap gap-2">
+          {/* Der Neu-laden-Knopf steht MIT in der Gruppe (nicht rein
+              semantisch getrennt): Nur so teilt er sich die Zeile mit
+              "Bestellvorschlag" statt in eine eigene Zeile darunter zu
+              rutschen — ein separater Nachbar-Container waere selbst ein
+              Flex-Item und braeche als Ganzes um, sobald seine breiteste
+              eigene Zeile keinen Platz mehr fuer den Knopf daneben liesse.
+              Das eigene aria-label "Neu laden" haelt den Knopf trotzdem
+              unterscheidbar von den Filtern darin. */}
+          <div role="group" aria-label="Bestand filtern" className="flex flex-wrap items-center gap-2">
             {gezeigteFilter.map((eintrag) => (
               <Knopf
                 key={eintrag.wert}
@@ -367,6 +384,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                 {eintrag.text}
               </Knopf>
             ))}
+            {neuLadenKnopf}
           </div>
 
           {leerSatzSteht && <p className="text-text-schwach">{LEERER_FILTER[filter]}</p>}
