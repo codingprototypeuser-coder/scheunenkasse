@@ -214,16 +214,15 @@ td:not(:last-child) {
   padding-right: 0.5rem;
 }
 
-/* `appearance-none` an einem input[type=date] (Einkauf.tsx, Filterleiste) ist
-   noetig, weil iOS Safari sonst `width: 100%` ignoriert und sich an seine
-   eigene Breite haelt — "Bis" ruecke dann zu eng an "Von" heran. Das
-   Kalender-Icon ist ein eigenes Pseudo-Element und bleibt davon unberuehrt,
-   diese Regel erzwingt es aber ausdruecklich, falls eine WebKit-Version
-   appearance-none doch mit hineinzieht. Ohne echtes iOS-Geraet ungeprueft:
-   die lokale Pruefumgebung (Playwright-WebKit) zeigt das Icon nie, mit oder
-   ohne appearance-none. */
+/* Chrome behaelt sein eigenes Kalendersymbol an input[type=date] auch mit
+   `appearance-none` (Einkauf.tsx) — anders als iOS Safari, das es dabei
+   verliert und den eigenen Ersatz (Kalendersymbol.tsx) braucht. Ohne diese
+   Regel zeigte Chrome beide nebeneinander. `opacity: 0` und nicht
+   `display: none`, damit die native Klickflaeche zum Oeffnen des Kalenders
+   erhalten bleibt — nur sichtbar ist sie nicht mehr noetig, das eigene Symbol
+   liegt sichtbar darueber. */
 input[type="date"]::-webkit-calendar-picker-indicator {
-  display: block;
+  opacity: 0;
 }
 
 /* KARTEN STATT TABELLE unterhalb von 48rem, der Grenze, ab der `md:` greift.

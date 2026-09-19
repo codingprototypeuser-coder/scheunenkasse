@@ -4,7 +4,9 @@ import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Filtersymbol } from '../../components/Filtersymbol'
 import { Hinweis } from '../../components/Hinweis'
+import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
+import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Warten } from '../../components/Warten'
 import { ladeArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
@@ -244,66 +246,94 @@ export function Einkauf({ client }: { client: Kassenclient }) {
             >
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Von</span>
-                <input
-                  type="date"
-                  // `appearance-none`: iOS Safari ignoriert `width: 100%` bei
-                  // input[type=date], solange die native Erscheinung steht —
-                  // das Feld haelt sich dann an seine eigene Breite statt an
-                  // den ihm zugeteilten Platz, und "Bis" ruecke zu eng heran.
-                  className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3"
-                  value={filter.vonDatum ?? ''}
-                  onChange={(e) => {
-                    setzeFilter('vonDatum', e.target.value)
-                  }}
-                />
+                <div className="relative">
+                  <input
+                    type="date"
+                    // `appearance-none`: iOS Safari ignoriert `width: 100%`
+                    // bei input[type=date], solange die native Erscheinung
+                    // steht — das Feld haelt sich dann an seine eigene
+                    // Breite statt an den ihm zugeteilten Platz, und "Bis"
+                    // ruecke zu eng heran. Nimmt das eingebaute
+                    // Kalendersymbol mit, deshalb das eigene daneben.
+                    className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    value={filter.vonDatum ?? ''}
+                    onChange={(e) => {
+                      setzeFilter('vonDatum', e.target.value)
+                    }}
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                    <Kalendersymbol />
+                  </span>
+                </div>
               </label>
 
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Bis</span>
-                <input
-                  type="date"
-                  className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3"
-                  value={filter.bisDatum ?? ''}
-                  onChange={(e) => {
-                    setzeFilter('bisDatum', e.target.value)
-                  }}
-                />
+                <div className="relative">
+                  <input
+                    type="date"
+                    className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    value={filter.bisDatum ?? ''}
+                    onChange={(e) => {
+                      setzeFilter('bisDatum', e.target.value)
+                    }}
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                    <Kalendersymbol />
+                  </span>
+                </div>
               </label>
 
               <label className="flex basis-full flex-col gap-1 sm:basis-auto">
                 <span>Lieferant</span>
-                <select
-                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
-                  value={filter.lieferantId ?? ''}
-                  onChange={(e) => {
-                    setzeFilter('lieferantId', e.target.value)
-                  }}
-                >
-                  <option value="">alle</option>
-                  {lieferanten.map((eintrag) => (
-                    <option key={eintrag.id} value={eintrag.id}>
-                      {eintrag.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    // `appearance-none`: iOS Safari haelt sich bei select
+                    // sonst an eine eigene, kleinere Hoehe und ignoriert
+                    // `min-h-touch` (gemessen am Geraet: ~29px statt 44px,
+                    // 19.09.2026) — dieselbe Familie von Fehlern wie beim
+                    // Datumsfeld. Nimmt den nativen Pfeil mit, deshalb der
+                    // eigene daneben.
+                    className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    value={filter.lieferantId ?? ''}
+                    onChange={(e) => {
+                      setzeFilter('lieferantId', e.target.value)
+                    }}
+                  >
+                    <option value="">alle</option>
+                    {lieferanten.map((eintrag) => (
+                      <option key={eintrag.id} value={eintrag.id}>
+                        {eintrag.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                    <Pfeilsymbol offen={false} />
+                  </span>
+                </div>
               </label>
 
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Artikel</span>
-                <select
-                  className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
-                  value={filter.artikelId ?? ''}
-                  onChange={(e) => {
-                    setzeFilter('artikelId', e.target.value)
-                  }}
-                >
-                  <option value="">alle</option>
-                  {artikel.map((eintrag) => (
-                    <option key={eintrag.id} value={eintrag.id}>
-                      {artikelName(eintrag.bezeichnung, eintrag.groesse)}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    value={filter.artikelId ?? ''}
+                    onChange={(e) => {
+                      setzeFilter('artikelId', e.target.value)
+                    }}
+                  >
+                    <option value="">alle</option>
+                    {artikel.map((eintrag) => (
+                      <option key={eintrag.id} value={eintrag.id}>
+                        {artikelName(eintrag.bezeichnung, eintrag.groesse)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                    <Pfeilsymbol offen={false} />
+                  </span>
+                </div>
               </label>
 
               <Knopf
