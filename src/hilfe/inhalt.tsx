@@ -246,7 +246,7 @@ export const ARCHITEKTUR: ReactNode = (
       Eine technische Übersicht für Admins: wie GitHub, Netlify und Supabase
       beim Deployment zusammenspielen, wo Rechte durchgesetzt werden (RLS,
       security-definer-Funktionen) und wie der Mailversand beim
-      Passwort-Rücksetzen abläuft. Kein Bedienweg — den halten die übrigen
+      Passwort-Rücksetzen abläuft. Kein Bedienweg. Den halten die übrigen
       Karten dieser Hilfe.
     </p>
     <p>
