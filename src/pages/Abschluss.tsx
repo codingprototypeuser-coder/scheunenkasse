@@ -7,6 +7,7 @@ import { Dialog } from '../components/Dialog'
 import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Warten } from '../components/Warten'
 import { ladeBargeld, bucheBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
@@ -905,19 +906,27 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           {zeichner.phase === 'bereit' && zeichner.daten.length > 0 && (
             <label className="flex flex-col gap-1">
               <span>Gegenzeichnung (freiwillig)</span>
-              <select
-                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
-                disabled={schliesst}
-                value={gegenzeichnerId}
-                onChange={(e) => setGegenzeichnerId(e.target.value)}
-              >
-                <option value="">niemand</option>
-                {zeichner.daten.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.anzeigename}
-                  </option>
-                ))}
-              </select>
+              {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
+                  sich bei select sonst an eine eigene, kleinere Hoehe als
+                  `min-h-touch-kasse` (gemessen an Einkauf.tsx, 19.09.2026). */}
+              <div className="relative">
+                <select
+                  className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  disabled={schliesst}
+                  value={gegenzeichnerId}
+                  onChange={(e) => setGegenzeichnerId(e.target.value)}
+                >
+                  <option value="">niemand</option>
+                  {zeichner.daten.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.anzeigename}
+                    </option>
+                  ))}
+                </select>
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                  <Pfeilsymbol offen={false} />
+                </span>
+              </div>
             </label>
           )}
 

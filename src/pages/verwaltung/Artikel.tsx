@@ -8,6 +8,7 @@ import { Geldfeld } from '../../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
+import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Warten } from '../../components/Warten'
 import {
   ladeArtikel,
@@ -1117,33 +1118,41 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
             <label className="flex flex-col gap-1">
               <span>Kategorie</span>
-              <select
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={entwurf.kategorieId}
-                onChange={(e) => setEntwurf({ ...entwurf, kategorieId: e.target.value })}
-              >
-                {/* ALLE Kategorien, auch inaktive: Ein Artikel kann in einer
-                    stillgelegten Kategorie stehen, und ein Filter liesse
-                    seine eigene Kategorie beim Bearbeiten aus der Auswahl
-                    fallen — das Feld zeigte dann stumm eine andere.
+              {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
+                  sich bei select sonst an eine eigene, kleinere Hoehe als
+                  `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
+              <div className="relative">
+                <select
+                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  value={entwurf.kategorieId}
+                  onChange={(e) => setEntwurf({ ...entwurf, kategorieId: e.target.value })}
+                >
+                  {/* ALLE Kategorien, auch inaktive: Ein Artikel kann in einer
+                      stillgelegten Kategorie stehen, und ein Filter liesse
+                      seine eigene Kategorie beim Bearbeiten aus der Auswahl
+                      fallen — das Feld zeigte dann stumm eine andere.
 
-                    Leer steht die Liste nie: Waehrend eines Nachladevorgangs
-                    behaelt useAsync die alten Daten (Ruling R61), nach einem
-                    Ladefehler springt letzteKategorien ein (siehe dort).
-                    EIN Fall bleibt trotzdem: Hat ein zweites Geraet die
-                    Kategorie dieses Entwurfs inzwischen geloescht, fehlt sie
-                    nach dem Reload, und das Feld zeigt stumm die erste. Das
-                    faengt die Datenbank ab — artikel_kategorie_id_fkey
-                    antwortet mit 23503, und speichereArtikel uebersetzt das
-                    in den Satz, der genau dazu auffordert: "Diese Kategorie
-                    gibt es nicht mehr. Bitte die Liste neu laden und eine
-                    andere waehlen." */}
-                {kategorien.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.bezeichnung}
-                  </option>
-                ))}
-              </select>
+                      Leer steht die Liste nie: Waehrend eines Nachladevorgangs
+                      behaelt useAsync die alten Daten (Ruling R61), nach einem
+                      Ladefehler springt letzteKategorien ein (siehe dort).
+                      EIN Fall bleibt trotzdem: Hat ein zweites Geraet die
+                      Kategorie dieses Entwurfs inzwischen geloescht, fehlt sie
+                      nach dem Reload, und das Feld zeigt stumm die erste. Das
+                      faengt die Datenbank ab — artikel_kategorie_id_fkey
+                      antwortet mit 23503, und speichereArtikel uebersetzt das
+                      in den Satz, der genau dazu auffordert: "Diese Kategorie
+                      gibt es nicht mehr. Bitte die Liste neu laden und eine
+                      andere waehlen." */}
+                  {kategorien.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.bezeichnung}
+                    </option>
+                  ))}
+                </select>
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                  <Pfeilsymbol offen={false} />
+                </span>
+              </div>
             </label>
 
             {/* Keine Grenze am FELD, aber eine im LESER (Rulings R99 und

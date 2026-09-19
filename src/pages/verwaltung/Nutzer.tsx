@@ -3,6 +3,7 @@ import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
+import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Warten } from '../../components/Warten'
 import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
@@ -621,15 +622,23 @@ export function Nutzer({ client }: { client: Kassenclient }) {
             </label>
             <label className="flex flex-col gap-1">
               <span>Rolle</span>
-              <select
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={anlegen.rolle}
-                onChange={(e) => setAnlegen({ ...anlegen, rolle: e.target.value as Rolle })}
-              >
-                {ROLLEN.map((r) => (
-                  <option key={r} value={r}>{ROLLEN_TITEL[r]}</option>
-                ))}
-              </select>
+              {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
+                  sich bei select sonst an eine eigene, kleinere Hoehe als
+                  `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
+              <div className="relative">
+                <select
+                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  value={anlegen.rolle}
+                  onChange={(e) => setAnlegen({ ...anlegen, rolle: e.target.value as Rolle })}
+                >
+                  {ROLLEN.map((r) => (
+                    <option key={r} value={r}>{ROLLEN_TITEL[r]}</option>
+                  ))}
+                </select>
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                  <Pfeilsymbol offen={false} />
+                </span>
+              </div>
             </label>
             <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">

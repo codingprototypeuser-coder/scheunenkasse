@@ -5,6 +5,7 @@ import { Geldfeld } from '../../components/Geldfeld'
 import { leseGeldfeld } from '../../components/geldwert'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
+import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Warten } from '../../components/Warten'
 import { ladeArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
@@ -193,16 +194,25 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
                 )}
                 <label className="flex flex-col gap-1">
                   <span>Artikel</span>
-                  <select
-                    className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                    value={artikelId}
-                    onChange={(e) => setArtikelId(e.target.value)}
-                  >
-                    <option value="">Bitte wählen</option>
-                    {aktiveArtikel.map((a) => (
-                      <option key={a.id} value={a.id}>{artikelName(a.bezeichnung, a.groesse)}</option>
-                    ))}
-                  </select>
+                  {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari
+                      haelt sich bei select sonst an eine eigene, kleinere
+                      Hoehe als `min-h-touch` (gemessen an Einkauf.tsx,
+                      19.09.2026). */}
+                  <div className="relative">
+                    <select
+                      className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                      value={artikelId}
+                      onChange={(e) => setArtikelId(e.target.value)}
+                    >
+                      <option value="">Bitte wählen</option>
+                      {aktiveArtikel.map((a) => (
+                        <option key={a.id} value={a.id}>{artikelName(a.bezeichnung, a.groesse)}</option>
+                      ))}
+                    </select>
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                      <Pfeilsymbol offen={false} />
+                    </span>
+                  </div>
                 </label>
                 <Geldfeld
                   beschriftung="Preis"

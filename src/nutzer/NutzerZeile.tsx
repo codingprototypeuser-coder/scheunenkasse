@@ -1,4 +1,5 @@
 import { Knopf } from '../components/Knopf'
+import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { ROLLEN, ROLLEN_TITEL } from './typen'
 import type { NutzerZeile as Zeile, Rolle } from './typen'
@@ -52,19 +53,30 @@ export function NutzerZeile({
         {ohneHandlung ? (
           ROLLEN_TITEL[zeile.rolle]
         ) : (
-          <select
-            aria-label={`Rolle von ${zeile.anzeigename}`}
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-2"
-            value={zeile.rolle}
-            disabled={gesperrt}
-            onChange={(e) => onRolle(e.target.value as Rolle)}
-          >
-            {ROLLEN.map((rolle) => (
-              <option key={rolle} value={rolle}>
-                {ROLLEN_TITEL[rolle]}
-              </option>
-            ))}
-          </select>
+          // `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt sich
+          // bei select sonst an eine eigene, kleinere Hoehe als
+          // `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). Der Wrapper
+          // ist `inline-block` und nicht `w-full`: Die Zelle ist keine
+          // Flex-Spalte, die den Wert stretcht, das Feld soll seine
+          // inhaltsbestimmte Breite behalten.
+          <div className="relative inline-block">
+            <select
+              aria-label={`Rolle von ${zeile.anzeigename}`}
+              className="min-h-touch appearance-none rounded-kachel border border-rand bg-flaeche px-2 pr-8"
+              value={zeile.rolle}
+              disabled={gesperrt}
+              onChange={(e) => onRolle(e.target.value as Rolle)}
+            >
+              {ROLLEN.map((rolle) => (
+                <option key={rolle} value={rolle}>
+                  {ROLLEN_TITEL[rolle]}
+                </option>
+              ))}
+            </select>
+            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-text-schwach">
+              <Pfeilsymbol offen={false} />
+            </span>
+          </div>
         )}
       </td>
       <td role="cell" data-label="Status" className="py-2">{zeile.aktiv ? 'Aktiv' : 'Deaktiviert'}</td>

@@ -7,6 +7,7 @@ import { Geldfeld } from '../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Warten } from '../components/Warten'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { ANLASS_NAME } from './anlass'
@@ -141,19 +142,28 @@ function Korrekturformular({
         {/* KORREKTUR_FELDER ist ueber Record<Korrekturfeld, string> an den Typ
             gebunden — ein Tippfehler im Schluessel waere ein
             Uebersetzungsfehler und kein stilles undefined. */}
-        <select
-          ref={feldRef}
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-          disabled={laeuft}
-          value={feld}
-          onChange={(e) => setFeld(e.target.value as Korrekturfeld)}
-        >
-          {KORREKTUR_FELDER.map((wert) => (
-            <option key={wert} value={wert}>
-              {feldname(wert)}
-            </option>
-          ))}
-        </select>
+        {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt sich bei
+            select sonst an eine eigene, kleinere Hoehe als `min-h-touch`
+            (gemessen an Einkauf.tsx, 19.09.2026) und nimmt den nativen Pfeil
+            mit appearance-none ohnehin mit. */}
+        <div className="relative">
+          <select
+            ref={feldRef}
+            className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+            disabled={laeuft}
+            value={feld}
+            onChange={(e) => setFeld(e.target.value as Korrekturfeld)}
+          >
+            {KORREKTUR_FELDER.map((wert) => (
+              <option key={wert} value={wert}>
+                {feldname(wert)}
+              </option>
+            ))}
+          </select>
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+            <Pfeilsymbol offen={false} />
+          </span>
+        </div>
       </label>
 
       <div className="flex flex-wrap items-end gap-3">

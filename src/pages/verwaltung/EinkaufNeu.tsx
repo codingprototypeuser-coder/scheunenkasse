@@ -4,7 +4,9 @@ import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Geldfeld } from '../../components/Geldfeld'
 import { Hinweis } from '../../components/Hinweis'
+import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
+import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Warten } from '../../components/Warten'
 import { leseGeldfeld } from '../../components/geldwert'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
@@ -531,41 +533,57 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
               <span>Lieferant</span>
-              <select
-                // Eingabefelder bleiben `disabled`, waehrend gebucht wird
-                // (Rulings R48/R86) — anders als der Knopf. Ein Feld, das
-                // Eingaben entgegennimmt, die gleich wortlos verschwinden, waere
-                // schlimmer als ein gesperrtes.
-                disabled={laeuft}
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={lieferantId}
-                onChange={(e) => {
-                  setLieferantId(e.target.value)
-                }}
-              >
-                {/* Die leere Wahl steht ausdruecklich da und ist vorbelegt: Ein
-                    vorgewaehlter erster Lieferant buchte den Beleg still auf
-                    den falschen. Dass sie leer ist, sperrt den Knopf mit Satz. */}
-                <option value="">bitte wählen</option>
-                {lieferantenAuswahl.map((eintrag) => (
-                  <option key={eintrag.id} value={eintrag.id}>
-                    {eintrag.name}
-                  </option>
-                ))}
-              </select>
+              {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
+                  sich bei select sonst an eine eigene, kleinere Hoehe als
+                  `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
+              <div className="relative">
+                <select
+                  // Eingabefelder bleiben `disabled`, waehrend gebucht wird
+                  // (Rulings R48/R86) — anders als der Knopf. Ein Feld, das
+                  // Eingaben entgegennimmt, die gleich wortlos verschwinden, waere
+                  // schlimmer als ein gesperrtes.
+                  disabled={laeuft}
+                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  value={lieferantId}
+                  onChange={(e) => {
+                    setLieferantId(e.target.value)
+                  }}
+                >
+                  {/* Die leere Wahl steht ausdruecklich da und ist vorbelegt: Ein
+                      vorgewaehlter erster Lieferant buchte den Beleg still auf
+                      den falschen. Dass sie leer ist, sperrt den Knopf mit Satz. */}
+                  <option value="">bitte wählen</option>
+                  {lieferantenAuswahl.map((eintrag) => (
+                    <option key={eintrag.id} value={eintrag.id}>
+                      {eintrag.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                  <Pfeilsymbol offen={false} />
+                </span>
+              </div>
             </label>
 
             <label className="flex flex-col gap-1">
               <span>Lieferdatum</span>
-              <input
-                type="date"
-                disabled={laeuft}
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={lieferdatum}
-                onChange={(e) => {
-                  setLieferdatum(e.target.value)
-                }}
-              />
+              {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
+                  Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
+                  deshalb das eigene daneben. */}
+              <div className="relative">
+                <input
+                  type="date"
+                  disabled={laeuft}
+                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  value={lieferdatum}
+                  onChange={(e) => {
+                    setLieferdatum(e.target.value)
+                  }}
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                  <Kalendersymbol />
+                </span>
+              </div>
             </label>
           </div>
 
@@ -588,36 +606,45 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                   >
                     <label className="flex flex-col gap-1">
                       <span>Artikel</span>
-                      <select
-                        // Ruling R33 (analog): Ohne diese beiden bliebe der
-                        // gesperrte Knopf fuer eine Verwalterin am Screenreader
-                        // eine Sackgasse — sie muesste jede Zeile abhoeren, um die
-                        // eine unfertige zu finden. Gezeigt wird die Luecke nur
-                        // an dem Feld, das sie schliesst.
-                        aria-invalid={zeile.luecke === 'artikel'}
-                        aria-describedby={zeile.luecke === 'artikel' ? sperrgrundId : undefined}
-                        disabled={laeuft}
-                        className={`min-h-touch rounded-kachel border bg-flaeche px-3 ${
-                          zeile.luecke === 'artikel' ? 'border-gefahr' : 'border-rand'
-                        }`}
-                        value={zeile.position.artikelId ?? ''}
-                        onChange={(e) => {
-                          verteile({
-                            art: 'artikelSetzen',
-                            zeilenId,
-                            // '' ist die leere Wahl und heisst „kein Artikel“,
-                            // nicht „Artikel mit leerer Kennung“.
-                            artikelId: e.target.value === '' ? null : e.target.value,
-                          })
-                        }}
-                      >
-                        <option value="">bitte wählen</option>
-                        {artikelAuswahl.map((eintrag) => (
-                          <option key={eintrag.id} value={eintrag.id}>
-                            {artikelName(eintrag.bezeichnung, eintrag.groesse)}
-                          </option>
-                        ))}
-                      </select>
+                      {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari
+                          haelt sich bei select sonst an eine eigene,
+                          kleinere Hoehe als `min-h-touch` (gemessen an
+                          Einkauf.tsx, 19.09.2026). */}
+                      <div className="relative">
+                        <select
+                          // Ruling R33 (analog): Ohne diese beiden bliebe der
+                          // gesperrte Knopf fuer eine Verwalterin am Screenreader
+                          // eine Sackgasse — sie muesste jede Zeile abhoeren, um die
+                          // eine unfertige zu finden. Gezeigt wird die Luecke nur
+                          // an dem Feld, das sie schliesst.
+                          aria-invalid={zeile.luecke === 'artikel'}
+                          aria-describedby={zeile.luecke === 'artikel' ? sperrgrundId : undefined}
+                          disabled={laeuft}
+                          className={`min-h-touch w-full appearance-none rounded-kachel border bg-flaeche px-3 pr-9 ${
+                            zeile.luecke === 'artikel' ? 'border-gefahr' : 'border-rand'
+                          }`}
+                          value={zeile.position.artikelId ?? ''}
+                          onChange={(e) => {
+                            verteile({
+                              art: 'artikelSetzen',
+                              zeilenId,
+                              // '' ist die leere Wahl und heisst „kein Artikel“,
+                              // nicht „Artikel mit leerer Kennung“.
+                              artikelId: e.target.value === '' ? null : e.target.value,
+                            })
+                          }}
+                        >
+                          <option value="">bitte wählen</option>
+                          {artikelAuswahl.map((eintrag) => (
+                            <option key={eintrag.id} value={eintrag.id}>
+                              {artikelName(eintrag.bezeichnung, eintrag.groesse)}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                          <Pfeilsymbol offen={false} />
+                        </span>
+                      </div>
                     </label>
 
                     <label className="flex flex-col gap-1">
