@@ -141,11 +141,22 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
   {
-    begriff: 'Übersteuerung',
+    begriff: 'Sonderpreis',
     erklaerung: (
       <>
         Ein Preis in einer Sonderliste, der den Standardpreis eines Artikels für
         die Dauer dieser Liste ersetzt.
+      </>
+    ),
+  },
+  {
+    begriff: 'Aktivierung',
+    erklaerung: (
+      <>
+        Eine Preisliste sofort gültig machen, unabhängig von Zeitfenster und
+        Wiederholungsregel. Sie wirkt auf allen Geräten und hat immer ein
+        ausdrückliches Ende. Der Verlauf unter „Preislisten“ hält jede
+        Aktivierung fest.
       </>
     ),
   },

@@ -23,7 +23,11 @@ import type { Kassenclient } from '../../lib/supabase'
  * ueber diese Maske nicht anlegbar), alle Sonderlisten mit einem Dialog zum
  * Anlegen (Zeitfenster, Wiederholungsregel ODER nur manuell, Task 5), ein zweiter Dialog
  * je Zeile fuer "Jetzt aktivieren bis ..." (F-43, Entscheidung 3) und darunter
- * das Uebersteuerungs-Protokoll.
+ * der "Aktivierungs-Verlauf" — das Protokoll aus F-43. Die Spezifikation nennt
+ * die Sache "manuelle Uebersteuerung"; am Bildschirm heisst sie seit
+ * Aenderung 2.7 "Aktivierung", weil der Knopf daneben "Jetzt aktivieren bis ..."
+ * sagt und niemand ein Hauptwort lesen soll, zu dem er die Taetigkeit nie
+ * gesehen hat. Die Bezeichner unten tragen den inneren Namen weiter.
  *
  * DERSELBE AUFBAU WIE src/pages/verwaltung/Lieferanten.tsx — Dialog-CRUD ueber
  * useAsync, `oeffnungRef`/`gehoertNochZumFormular` gegen die Rennen um ein
@@ -428,7 +432,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
       {aktivierungsFehler !== null && aktivierungsZiel === null && (
-        <Hinweis art="fehler" titel="Die Übersteuerung wurde nicht angelegt">
+        <Hinweis art="fehler" titel="Die Liste wurde nicht aktiviert">
           <p>{aktivierungsFehler}</p>
         </Hinweis>
       )}
@@ -508,7 +512,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       )}
 
       <section aria-labelledby={verlaufGruppenId} className="flex flex-col gap-2">
-        <h3 id={verlaufGruppenId} className="text-lg font-medium">Übersteuerungs-Verlauf</h3>
+        <h3 id={verlaufGruppenId} className="text-lg font-medium">Aktivierungs-Verlauf</h3>
 
         {verlauf.phase === 'laedt' && <Warten text="Der Verlauf wird geladen …" />}
 
@@ -524,7 +528,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         )}
 
         {verlauf.phase === 'bereit' && verlauf.daten.length === 0 && (
-          <p className="text-text-schwach">Noch keine Übersteuerung angelegt.</p>
+          <p className="text-text-schwach">Noch keine Aktivierung erfolgt.</p>
         )}
         {verlauf.phase === 'bereit' && verlauf.daten.length > 0 && (
           <ul className="flex flex-col gap-1">
@@ -618,7 +622,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               // Ueberlegung wie bei der Infozeile im Aktivieren-Dialog unten
               // (Teil 4, Zeile ~616).
               <p className="text-sm text-text-schwach">
-                Diese Sonderliste hat kein Zeitfenster und keine Wiederholungsregel — sie gilt ausschließlich, solange sie über „Jetzt aktivieren bis …“ übersteuert wird.
+                Diese Sonderliste hat kein Zeitfenster und keine Wiederholungsregel. Sie gilt ausschließlich, solange sie über „Jetzt aktivieren bis …“ aktiviert ist.
               </p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -646,7 +650,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         {aktivierungsZiel !== null && (
           <div className="flex flex-col gap-4">
             {aktivierungsFehler !== null && (
-              <Hinweis art="fehler" titel="Die Übersteuerung wurde nicht angelegt"><p>{aktivierungsFehler}</p></Hinweis>
+              <Hinweis art="fehler" titel="Die Liste wurde nicht aktiviert"><p>{aktivierungsFehler}</p></Hinweis>
             )}
             {aktuellAktiv !== null && (
               // Rein informativ (Teil 4): kein Vorbelegen von giltBis damit —
@@ -654,7 +658,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               // blind. Kein <Hinweis>: Es ist keine Fehlermeldung, sondern
               // ein Sachstand, wie die Zeile im Verlauf darunter.
               <p className="text-sm text-text-schwach">
-                Gerade aktiv über eine Übersteuerung: {bezeichnungFuerListe(aktuellAktiv.preislisteId)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
+                Gerade aktiv: {bezeichnungFuerListe(aktuellAktiv.preislisteId)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
               </p>
             )}
             <label className="flex flex-col gap-1">

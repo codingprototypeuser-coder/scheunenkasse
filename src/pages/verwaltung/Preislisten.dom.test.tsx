@@ -62,7 +62,7 @@ async function baue() {
     </SitzungKontext.Provider>,
   )
   // ALS LINK und nicht als blosser Text: Seit Teil 4 der
-  // Schlussdurchsicht-Fixrunde kann der Uebersteuerungs-Verlauf "Sommerfest"
+  // Schlussdurchsicht-Fixrunde kann der "Aktivierungs-Verlauf" "Sommerfest"
   // ebenfalls zeigen (als reinen Text, kein Link) — ein Test, der
   // ladeUebersteuerungen mit einem Eintrag zu 's1' fuellt, faende
   // /Sommerfest/ dann zweimal. Der Link in der Sonderlisten-Tabelle bleibt
@@ -251,7 +251,7 @@ describe('Preislisten', () => {
     // Gescoped auf den Dialog: Der Verlauf darunter zeigt "Sommerfest: ... bis
     // ..." ebenfalls, ungescoped faende getByText also zwei Treffer.
     const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.getByText(/Gerade aktiv über eine Übersteuerung: Sommerfest/)).toBeTruthy()
+    expect(dialog.getByText(/Gerade aktiv: Sommerfest/)).toBeTruthy()
   })
 
   it('zeigt im Aktivieren-Dialog keinen Hinweis, wenn gerade keine Uebersteuerung aktiv ist', async () => {
@@ -261,7 +261,7 @@ describe('Preislisten', () => {
     fireEvent.click(knoepfe[0]!)
 
     const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.queryByText(/Gerade aktiv über eine Übersteuerung/)).toBeNull()
+    expect(dialog.queryByText(/Gerade aktiv:/)).toBeNull()
   })
 
   it('zeigt einen Leerzustand ohne Sonderlisten', async () => {
