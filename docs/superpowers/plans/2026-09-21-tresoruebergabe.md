@@ -578,3 +578,57 @@ hinterlassen hat. Dieselbe Bauform wie in `193`, dazu ein geleerter und neu
 gesetzter `monatsabschluss`, damit der Auslöser der Warnung ein **fester** Monat
 (2020-01) ist und kein gleitendes Fenster, das in der ersten Nachtstunde eines
 Monatsersten anders ausfiele.
+
+## 14. Handabnahme
+
+Stand 20.09.2026, 23:17: **Teil A ist durch, Teil B steht aus.**
+
+### Der Zustand von prod, an dem die Erwartungen hängen
+
+Rein lesend gemessen am 20.09.2026, 22:54:
+
+| | |
+| --- | --- |
+| Laufender Zeitraum | seit **10.09.2026 22:53**, Anfangswechselgeld **13,00 €** |
+| Bargeldvorgänge | **0** |
+| Kassenabschlüsse | 1 — 10.09. 22:50–22:53, Soll 25,20 €, Ist 12,00 € |
+| Monatsberichte | 1 — **2026-08, Fassung 1**, Summe der Tresorübergaben 0,00 €, **kein** Kassenabschluss darin |
+
+Der Bericht 2026-08 ist der reale Prüffall für die Versionsweiche: Fassung 1,
+und ohne Kassenabschluss im Monat — also genau der Zweig, in dem die alte
+Fassung die Übergabesumme **gar nicht** zeigte.
+
+### Teil A — nur lesen (erledigt, am iPhone gegen live)
+
+In den Edge-Logs von prod zwischen 22:54 und 23:07 nachvollziehbar: fünf
+erfolgreiche `rpc/abschluss_bargeld` und neun `rpc/bargeld_periode`, alle 200.
+
+1. Hart neu laden.
+2. Hilfe → Begriffe: „Zwischenübergabe" hinter „Übergabebetrag".
+3. Hilfe → Karte „Abschluss": neuer Schritt, zwei neue Punkte unter „Worauf achten".
+4. Abschluss-Seite: Knopf „Geld in den Tresor geben" neben „Bargeldvorgang buchen".
+5. Dialog öffnen, **nicht buchen**: „Jetzt" vorgewählt; „Früher übergeben" zeigt das
+   Feld „Übergeben am"; ein Zeitpunkt **vor** dem 10.09. 22:53 löst den Warnkasten
+   aus, einer danach nicht (er hängt am Zeitpunkt, nicht am Umschalter). Abbrechen.
+6. Verlauf → Abschluss vom 10.09. „Ansehen": neuer Abschnitt „Bargeld in diesem
+   Zeitraum" mit Leersatz (prod hat null Vorgänge).
+7. Monatsabschluss 2026-08 öffnen: Abschnitt „Tresorübergaben" mit 0,00 € / 0,00 €
+   / 0,00 € und Leersatz; „Drucken" rendert; „Als CSV" enthält die zwei neuen
+   `Gesamt`-Zeilen.
+
+### Teil B — schreibend, und das bleibt stehen
+
+**Gehört auf dev, nicht nach prod.** `bargeld_bewegung` ist eine der fünfzehn
+unveränderlichen Tabellen (SK090): Ein Testvorgang lässt sich nicht löschen, auch
+nicht als Admin. Und anders als der Kassenabschluss kennt ein Bargeldvorgang **kein
+Anlassfeld** — das einzige dauerhafte Etikett wäre die Bemerkung.
+
+1. Betrag eintragen, **Bemerkung leer lassen**, „Jetzt", buchen → geht durch (die
+   gelockerte Kommentarpflicht). Liste: „An den Tresor", **keine** zweite Uhrzeit.
+2. Abschliessen, das verbliebene Geld zählen → **Differenz 0,00 €**. Der Prüfstein.
+3. Nachtrag mit Zeitpunkt vor dem Periodenbeginn → Warnkasten → buchen. Liste zeigt
+   „übergeben am …" und die Marke „nachgetragen". Danach erneut abschliessen: Der
+   Soll darf sich durch den Nachtrag **nicht** verändert haben.
+4. Nachtrag in einen Monat mit Bericht → Hinweiskasten **nach** dem Buchen.
+   **Nie in prod:** Er legte dort dauerhaft eine Übergabe an, die der unveränderliche
+   Bericht jenes Monats nie enthält — genau der Zustand, vor dem die Warnung warnt.
