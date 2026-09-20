@@ -1290,7 +1290,7 @@ die Daten sind verschieden.
 
 ## 7. Mitzunehmen bei der naechsten Migration
 
-### Offen: der scharfe Schnitt der Tresorübergabe (eingetragen 20.09.2026)
+### Erledigt: der scharfe Schnitt der Tresorübergabe (eingetragen und geschlossen 20.09.2026)
 
 **Die Migration `20260921090000_tresoruebergabe.sql` löscht die alte Signatur
 von `bargeld_buchen`.** Sie hatte vier Parameter, die neue hat sechs, und in
@@ -1328,8 +1328,19 @@ Daraus drei Regeln für diesen Deploy:
   gebaut. Gemessen wurde **am Inhalt, nicht am Hash**: Der ausgelieferte
   App-Chunk trägt `p_an_tresor`, „Geld in den Tresor geben", `abschluss_bargeld`
   und `uebergabe_zwischen_cent`.
-- ⬜ **Geräte neu laden.** Offen. Jedes Gerät, das die Kasse vor dem Deploy
-  geöffnet hatte, ruft die Vier-Parameter-Fassung weiter, bis es neu lädt.
+- ✅ **Geräte neu laden.** Vom Kassenwart bestätigt, 23:09.
+
+  **Unabhängig belegt ist davon eines, und das gehört auseinandergehalten:** Die
+  Edge-Logs von prod zeigen zwischen 22:54 und 23:07 fünf erfolgreiche Aufrufe
+  von `rpc/abschluss_bargeld` (Status 200, iPhone Safari) und neun von
+  `rpc/bargeld_periode`. `abschluss_bargeld` gibt es im alten Bündel überhaupt
+  nicht — **mindestens ein Gerät läuft also nachweislich auf dem neuen Stand.**
+
+  Nicht belegt ist die Umkehrung: Im selben Fenster wurde **kein einziges**
+  `bargeld_buchen` versucht, weder erfolgreich noch mit PGRST202. Die Logs
+  können daher nicht zeigen, dass **kein** Gerät mehr auf dem alten Bündel
+  steht — dafür bräuchte es einen Versuch, den es nicht gab. Das Fehlen von
+  Fehlern ist hier kein Nachweis, sondern nur das Fehlen von Verkehr.
 
 **Zwei Messfallen, die dabei aufgefallen sind und hier stehen bleiben:**
 
@@ -1344,7 +1355,25 @@ Daraus drei Regeln für diesen Deploy:
    live", obwohl längst deployt ist. Der CSS-Hash stimmte in beiden Umgebungen
    überein und taugt als Signal; der JS-Hash nicht.
 
-Geschlossen wird dieser Eintrag, sobald auch die Geräte neu geladen wurden.
+**Geschlossen am 20.09.2026, 23:09.** Alle drei Schritte sind durch; Datenbank
+und ausgeliefertes Bündel passen zusammen.
+
+**Fürs nächste Mal, als Messhinweis:** Ob noch ein altes Bündel unterwegs ist,
+lässt sich an den Edge-Logs ablesen — aber nur, wenn jemand den betroffenen Weg
+auch benutzt. Die Abfrage (Feldnamen sind `request.path` und
+`response.status_code`, **nicht** `path`/`status_code`; ein falscher Schlüssel
+liefert eine leere Menge, die wie „keine Fehler" aussieht):
+
+```sql
+select log_attributes['request.path'] as pfad,
+       log_attributes['response.status_code'] as status, count() as n
+  from logs
+ where source = 'edge_logs'
+ group by pfad, status order by n desc
+```
+
+Vor jeder Aussage aus einem leeren Ergebnis erst eine Gegenprobe fahren, die
+Zeilen liefern **muss** (`select source, count() from logs group by source`).
 
 ### Erledigt: die Backup-Rückspielung (eingetragen 15.09.2026, geschlossen 16.09.2026)
 
