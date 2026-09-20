@@ -109,6 +109,43 @@ describe('monatsabschlussCsv', () => {
     expect(z).toContain('Hinweise;Ein Wareneingang wurde in einem anderen Monat erfasst.;;;;;')
   })
 
+  it('zerlegt die Tresorübergaben in beide Teile — auch bei einem Bericht der Fassung 1', () => {
+    // Fassung 1 kannte nur eine Summe. Sie steht seither auf dem
+    // Abschlussanteil, weil sie zu ihrer Zeit restlos daraus bestand.
+    const z = zeilen(monatsabschlussCsv(abschluss))
+    expect(z).toContain('Gesamt;Übergaben beim Abschluss;;;79,50;;')
+    expect(z).toContain('Gesamt;Übergaben zwischendurch;;;0,00;;')
+  })
+
+  it('schreibt jede Zwischenübergabe als eigene Zeile, mit Marke und Bemerkung', () => {
+    const mitUebergaben = {
+      ...abschluss,
+      berichtDaten: {
+        ...abschluss.berichtDaten,
+        schemaVersion: 2,
+        uebergabeAbschlussCent: 7950,
+        uebergabeZwischenCent: 30000,
+        uebergabeSummeCent: 37950,
+        zwischenuebergaben: [
+          {
+            bargeldBewegungId: 'g-1',
+            uebergebenAm: '2026-08-15T21:00:00+02:00',
+            gebuchtAm: '2026-08-15T21:05:00+02:00',
+            betragCent: 30000,
+            person: 'Anna',
+            kommentar: 'Kassette war voll',
+            nachtraeglich: true,
+          },
+        ],
+      },
+    }
+
+    const z = zeilen(monatsabschlussCsv(mitUebergaben))
+    expect(z).toContain('Tresorübergaben;15.08.2026, 21:00;Anna;;300,00;;nachgetragen, Kassette war voll')
+    expect(z).toContain('Gesamt;Übergaben zwischendurch;;;300,00;;')
+    expect(z).toContain('Gesamt;Summe der Tresorübergaben;;;379,50;;')
+  })
+
   it('haelt jede Zeile auf der Spaltenzahl des Kopfes — csvErzeugen wirft sonst', () => {
     expect(() => monatsabschlussCsv(abschluss)).not.toThrow()
   })

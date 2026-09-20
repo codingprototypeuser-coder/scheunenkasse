@@ -331,6 +331,71 @@ describe('ladeMonatsabschluss', () => {
 
     expect(ergebnis).toBeNull()
   })
+
+  // ---------------------------------------------------------------------
+  // Die Versionsweiche (F-57). BEIDE FASSUNGEN, und das ist der Punkt: Der
+  // Monatsbericht ist unveraenderlich (SK090). Eine gespeicherte Fassung 1
+  // bleibt bitgleich, wie sie ist, und muss weiter rendern — die Faelle oben
+  // messen genau das, denn BERICHT_ROH traegt schema_version 1.
+  // ---------------------------------------------------------------------
+
+  it('legt bei Fassung 1 die volle Summe auf den Abschlussanteil', async () => {
+    // Keine Notloesung, sondern die Wahrheit ueber jene Zahl: Zu ihrer Zeit gab
+    // es keine Zwischenuebergabe, die Summe bestand restlos aus dem Abschluss.
+    const { client } = clientMitEiner({ data: ZEILE_ROH, error: null, status: 200 })
+
+    const bericht = (await ladeMonatsabschluss(client, 'm1'))?.berichtDaten
+
+    expect(bericht?.uebergabeSummeCent).toBe(700)
+    expect(bericht?.uebergabeAbschlussCent).toBe(700)
+    expect(bericht?.uebergabeZwischenCent).toBe(0)
+    expect(bericht?.zwischenuebergaben).toEqual([])
+  })
+
+  it('liest bei Fassung 2 beide Teilsummen und die Liste', async () => {
+    const { client } = clientMitEiner({
+      data: {
+        ...ZEILE_ROH,
+        bericht_daten: {
+          ...BERICHT_ROH,
+          schema_version: 2,
+          uebergabe_abschluss_cent: 700,
+          uebergabe_zwischen_cent: 5500,
+          uebergabe_summe_cent: 6200,
+          zwischenuebergaben: [
+            {
+              bargeld_bewegung_id: 'g-1',
+              uebergeben_am: '2026-08-10T21:00:00+02:00',
+              gebucht_am: '2026-08-10T21:05:00+02:00',
+              betrag_cent: 5500,
+              person: 'Anna',
+              kommentar: null,
+              nachtraeglich: false,
+            },
+          ],
+        },
+      },
+      error: null,
+      status: 200,
+    })
+
+    const bericht = (await ladeMonatsabschluss(client, 'm1'))?.berichtDaten
+
+    expect(bericht?.uebergabeAbschlussCent).toBe(700)
+    expect(bericht?.uebergabeZwischenCent).toBe(5500)
+    expect(bericht?.uebergabeSummeCent).toBe(6200)
+    expect(bericht?.zwischenuebergaben).toEqual([
+      {
+        bargeldBewegungId: 'g-1',
+        uebergebenAm: '2026-08-10T21:00:00+02:00',
+        gebuchtAm: '2026-08-10T21:05:00+02:00',
+        betragCent: 5500,
+        person: 'Anna',
+        kommentar: null,
+        nachtraeglich: false,
+      },
+    ])
+  })
 })
 
 describe('erzeugeMonatsabschluss', () => {

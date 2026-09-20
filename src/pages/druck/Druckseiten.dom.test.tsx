@@ -160,4 +160,43 @@ describe('DruckMonatsabschluss', () => {
     expect(screen.getByRole('link', { name: 'Zurück zum Monatsabschluss' }).getAttribute('href')).toBe('/verwaltung/monatsabschluss/m1')
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
   })
+
+  it('druckt die Tresorübergaben als eigenen Abschnitt, ohne kartenliste (F-57)', async () => {
+    // Die Klasse klappt unter 48rem in Karten, und ein A4-Blatt ist schmaler —
+    // die Druckseite traegt sie deshalb nirgends.
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue({
+      ...ABSCHLUSS,
+      berichtDaten: {
+        ...ABSCHLUSS.berichtDaten,
+        schemaVersion: 2,
+        uebergabeAbschlussCent: 700,
+        uebergabeZwischenCent: 30000,
+        uebergabeSummeCent: 30700,
+        zwischenuebergaben: [
+          {
+            bargeldBewegungId: 'g-1',
+            uebergebenAm: '2026-08-15T21:00:00+02:00',
+            gebuchtAm: '2026-08-15T21:05:00+02:00',
+            betragCent: 30000,
+            person: 'Anna',
+            kommentar: null,
+            nachtraeglich: true,
+          },
+        ],
+      },
+    })
+    render(
+      <MemoryRouter initialEntries={['/druck/monatsabschluss/m1']}>
+        <Routes>
+          <Route path="/druck/monatsabschluss/:id" element={<DruckMonatsabschluss client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const tabelle = await screen.findByRole('table', { name: 'Tresorübergaben' })
+    expect(within(tabelle).getByText(/nachgetragen/)).toBeDefined()
+    expect(within(tabelle).getByText('Anna')).toBeDefined()
+    expect(screen.getByText(/Summe der Tresorübergaben/)).toBeDefined()
+    expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
+  })
 })

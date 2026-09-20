@@ -163,6 +163,51 @@ describe('MonatsabschlussDetail', () => {
     expect(leere).toEqual(['korrigiert, gegengezeichnet', ''])
   })
 
+  it('zeigt die Tresorübergaben auch ohne einen einzigen Kassenabschluss (F-57)', async () => {
+    // DIE LUECKE, DIE DIESER ABSCHNITT SCHLIESST: Die Summe hing frueher im
+    // Zweig „es gibt Abschluesse" und verschwand ohne sie ganz. Seit es
+    // Zwischenuebergaben gibt, kann ein Monat Geld im Tresor haben, ohne dass
+    // ein Abschluss in ihm beginnt.
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm6',
+        berichtDaten: berichtDaten({
+          schemaVersion: 2,
+          kassenabschluesse: [],
+          uebergabeAbschlussCent: 0,
+          uebergabeZwischenCent: 30000,
+          uebergabeSummeCent: 30000,
+          zwischenuebergaben: [
+            {
+              bargeldBewegungId: 'g-1',
+              uebergebenAm: '2025-08-15T21:00:00+02:00',
+              gebuchtAm: '2025-08-15T21:05:00+02:00',
+              betragCent: 30000,
+              person: 'Anna',
+              kommentar: 'Kassette war voll',
+              nachtraeglich: false,
+            },
+          ],
+        }),
+      }),
+    )
+    baue('m6')
+
+    expect(await screen.findByText('In diesem Monat wurde kein Kassenabschluss gebucht.')).toBeDefined()
+    expect(screen.getByText(/Summe der Tresorübergaben/)).toBeDefined()
+    expect(screen.getByText('Kassette war voll')).toBeDefined()
+    expect(screen.getByText('Anna')).toBeDefined()
+  })
+
+  it('nennt einen Satz, wenn zwischendurch nichts in den Tresor ging', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm7' }))
+    baue('m7')
+
+    expect(
+      await screen.findByText('In diesem Monat wurde zwischendurch kein Geld in den Tresor gegeben.'),
+    ).toBeDefined()
+  })
+
   it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
     vi.mocked(ladeMonatsabschluss).mockRejectedValue(
       new AppError('Der Monatsabschluss konnte nicht gelesen werden.', { klasse: 'netz', status: 0 }),

@@ -57,4 +57,16 @@ describe('HILFE', () => {
 
     expect(new Set(begriffe).size).toBe(begriffe.length)
   })
+
+  it('erklaert die Zwischenuebergabe neben dem Uebergabebetrag (F-57)', () => {
+    // Die Liste ist thematisch gruppiert, nicht alphabetisch. Der Kontrast zum
+    // Uebergabebetrag („beim Kassenabschluss") ist genau die Abgrenzung, die
+    // der Leser braucht — deshalb stehen die beiden nebeneinander.
+    const begriffe = GLOSSAR.map((eintrag) => eintrag.begriff)
+    const uebergabe = begriffe.indexOf('Übergabebetrag')
+    const zwischen = begriffe.indexOf('Zwischenübergabe')
+
+    expect(uebergabe).toBeGreaterThanOrEqual(0)
+    expect(zwischen).toBe(uebergabe + 1)
+  })
 })

@@ -1552,7 +1552,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             {tresor.frueher && (
               <label className="flex flex-col gap-1">
-                <span>Zeitpunkt der Übergabe</span>
+                <span>Übergeben am</span>
                 {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
                     Kalendersymbol mit, deshalb das eigene daneben. Hausform aus
                     Auswertungen.tsx. */}

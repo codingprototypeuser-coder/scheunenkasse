@@ -1000,4 +1000,68 @@ describe('Abschlussdetail', () => {
     const anlass = await screen.findByText(/^Anlass: Betrieb$/)
     expect(anlass).toBeDefined()
   })
+
+  describe('Bargeld des Zeitraums (F-57)', () => {
+    it('nennt einen Leerzustand mit Satz und nicht eine leere Flaeche', async () => {
+      rendere(<Abschlussdetail {...vorgaben} bargeld={[]} />)
+
+      expect(
+        await screen.findByText('In diesem Zeitraum wurde kein Bargeldvorgang gebucht.'),
+      ).toBeDefined()
+    })
+
+    it('nennt eine Tresoruebergabe „An den Tresor" samt Uebergabezeitpunkt', async () => {
+      // Die Liste erklaert den Sollbestand darueber: Sie fenstert auf denselben
+      // Zeitpunkt, mit dem der Soll rechnet.
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          bargeld={[
+            {
+              id: 'g-1',
+              typ: 'entnahme',
+              betragCent: 30000,
+              gebuchtAm: '2026-09-09T19:00:00+00:00',
+              uebergebenAm: '2026-09-09T17:30:00+00:00',
+              nachtraeglich: false,
+              person: 'Anna',
+              kommentar: null,
+            },
+          ]}
+        />,
+      )
+
+      const zeile = (await screen.findByText('An den Tresor')).closest('li')
+      expect(zeile).not.toBeNull()
+      const drin = within(zeile as HTMLElement)
+      expect(drin.getByText('300,00 €')).toBeDefined()
+      expect(drin.getByText(/übergeben am/)).toBeDefined()
+      expect(drin.getByText('Anna')).toBeDefined()
+    })
+
+    it('nennt einen gewoehnlichen Vorgang bei seinem Typ und ohne Zeitpunkt', async () => {
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          bargeld={[
+            {
+              id: 'g-2',
+              typ: 'einlage',
+              betragCent: 2000,
+              gebuchtAm: '2026-09-09T17:00:00+00:00',
+              uebergebenAm: null,
+              nachtraeglich: false,
+              person: 'Bernd',
+              kommentar: 'Wechselgeld geholt',
+            },
+          ]}
+        />,
+      )
+
+      const zeile = (await screen.findByText('Einlage')).closest('li')
+      const drin = within(zeile as HTMLElement)
+      expect(drin.getByText('Wechselgeld geholt')).toBeDefined()
+      expect(drin.queryByText(/übergeben am/)).toBeNull()
+    })
+  })
 })

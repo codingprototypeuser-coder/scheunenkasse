@@ -453,6 +453,178 @@ describe('Bargeldvorgänge', () => {
   })
 })
 
+describe('Tresorübergabe (F-57)', () => {
+  /** Eine Uebergabe, die sofort gebucht wurde: beide Zeitpunkte sind gleich. */
+  const SOFORT: Bargeldzeile = {
+    id: 'g-3',
+    typ: 'entnahme',
+    betragCent: 30000,
+    gebuchtAm: '2026-09-09T17:00:00+00:00',
+    uebergebenAm: '2026-09-09T17:00:00+00:00',
+    nachtraeglich: false,
+    person: 'Anna',
+    kommentar: null,
+  }
+
+  const NACHGETRAGEN: Bargeldzeile = {
+    id: 'g-4',
+    typ: 'entnahme',
+    betragCent: 20000,
+    gebuchtAm: '2026-09-09T17:30:00+00:00',
+    uebergebenAm: '2026-09-08T19:00:00+00:00',
+    nachtraeglich: true,
+    person: 'Anna',
+    kommentar: null,
+  }
+
+  it('heisst in der Liste „An den Tresor" und nicht „Entnahme"', async () => {
+    // Eine Uebergabe IST eine Entnahme, aber „Entnahme" waere am Tresen die
+    // schwaechere Auskunft: Wo das Geld hinging, steht bei ihr fest.
+    await baueMitPeriode(LAUFENDE_PERIODE, [SOFORT])
+
+    expect(await screen.findByText('An den Tresor')).toBeDefined()
+    expect(screen.queryByText('Entnahme')).toBeNull()
+  })
+
+  it('nennt bei einer Sofortübergabe NICHT zweimal dieselbe Uhrzeit', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [SOFORT])
+
+    const zeile = (await screen.findByText('An den Tresor')).closest('li')
+    expect(within(zeile as HTMLElement).queryByText(/übergeben am/)).toBeNull()
+  })
+
+  it('zeigt bei einem Nachtrag den Übergabezeitpunkt und die Marke', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [NACHGETRAGEN])
+
+    const zeile = (await screen.findByText('An den Tresor')).closest('li')
+    const drin = within(zeile as HTMLElement)
+    expect(drin.getByText(/übergeben am/)).toBeDefined()
+    expect(drin.getByText('nachgetragen')).toBeDefined()
+  })
+
+  it('bucht „Jetzt" ohne Zeitpunkt — der Server stempelt unter der Sperre', async () => {
+    // Ein Geraetezeitstempel fuer den Normalfall waere ein Hebel auf den
+    // Sollbestand.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
+        kennung: expect.any(String),
+        typ: 'entnahme',
+        betragCent: 30000,
+        kommentar: null,
+        anTresor: true,
+        uebergebenAm: null,
+      }),
+    )
+  })
+
+  it('geht ohne Bemerkung durch — die Kommentarpflicht hat eine Ausnahme', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+    await waitFor(() => expect(bucheBargeld).toHaveBeenCalled())
+    // KEIN Fehlerkasten: Bei einer gewoehnlichen Entnahme stuende hier der
+    // Satz aus SK088.
+    expect(screen.queryByText(/Eine Entnahme wird erklärt/)).toBeNull()
+  })
+
+  it('reicht bei „Früher übergeben" die Wanduhrzeit durch', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Früher übergeben' }))
+    fireEvent.change(screen.getByLabelText('Übergeben am'), {
+      target: { value: '2026-09-09T20:00' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ anTresor: true, uebergebenAm: '2026-09-09T20:00' }),
+      ),
+    )
+  })
+
+  it('traegt den Umschalter als aria-pressed und nicht im Namen', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    const jetzt = screen.getByRole('button', { name: 'Jetzt' })
+    const frueher = screen.getByRole('button', { name: 'Früher übergeben' })
+
+    expect(jetzt.getAttribute('aria-pressed')).toBe('true')
+    expect(frueher.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(frueher)
+    expect(screen.getByRole('button', { name: 'Jetzt' }).getAttribute('aria-pressed')).toBe('false')
+    expect(
+      screen.getByRole('button', { name: 'Früher übergeben' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('warnt erst, wenn der Zeitpunkt VOR dem laufenden Zeitraum liegt', async () => {
+    // Der Kasten haengt am gewaehlten Zeitpunkt und nicht am Umschalter: Wer
+    // eine Uhrzeit von vor zehn Minuten eintraegt, traegt nichts nach.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Früher übergeben' }))
+
+    const feld = screen.getByLabelText('Übergeben am')
+    const titel = 'Diese Übergabe liegt vor dem laufenden Zeitraum'
+
+    // Der Zeitraum beginnt am 09.09. um 17:00 Berliner Zeit.
+    expect(screen.queryByText(titel)).toBeNull()
+
+    fireEvent.change(feld, { target: { value: '2026-09-09T19:00' } })
+    expect(screen.queryByText(titel)).toBeNull()
+
+    fireEvent.change(feld, { target: { value: '2026-09-08T19:00' } })
+    expect(screen.getByText(titel)).toBeDefined()
+  })
+
+  it('sagt nach dem Buchen, wenn der Monat schon berichtet ist', async () => {
+    // Nach dem Buchen und nicht davor: Nur die Datenbank weiss, ob es den
+    // Bericht gibt, und buchen darf jedes aktive Konto.
+    vi.mocked(bucheBargeld).mockResolvedValue({
+      bereitsGebucht: false,
+      uebergebenAm: '2026-08-31T20:00:00+00:00',
+      nachtraeglich: true,
+      warnung: 'monat_bereits_abgeschlossen',
+    })
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+    expect(
+      await screen.findByText('Für diesen Monat liegt schon ein Monatsabschluss vor'),
+    ).toBeDefined()
+  })
+
+  it('laesst den Bargeld-Dialog unberuehrt — er kennt keinen Tresor', async () => {
+    // Die Uebergabe hat eine eigene Pflichtlage und ein Feld mehr. Beides in
+    // denselben Dialog zu falten hiesse, dort Felder je nach Typ ein- und
+    // auszublenden.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    expect(screen.queryByRole('button', { name: 'Früher übergeben' })).toBeNull()
+    expect(screen.queryByLabelText('Übergeben am')).toBeNull()
+  })
+})
+
 describe('Ladefehler', () => {
   it('zeigt einen Fehlerkasten mit erneutem Versuch statt einer leeren Seite', async () => {
     vi.mocked(ladePeriode).mockRejectedValue(
