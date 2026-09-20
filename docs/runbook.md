@@ -1315,8 +1315,36 @@ Daraus drei Regeln für diesen Deploy:
    Code), und danach **jedes Gerät einmal neu laden**, bevor die nächste
    Veranstaltung beginnt.
 
-Geschlossen wird dieser Eintrag, sobald die Migration in prod liegt, der Merge
-durch ist und die Geräte neu geladen wurden.
+**Stand 20.09.2026, 22:48 — zwei von drei erledigt:**
+
+- ✅ **Migration in prod.** Beide Dateien eingespielt. Der Trockenlauf listete
+  genau die zwei erwarteten Versionen; die Abnahmekriterien wurden über alle 63
+  Einträge von `migration list --linked` maschinell geprüft (keine ferne Version
+  ohne lokale Datei, nirgends `local != remote`). Die Abnahme ist der
+  Abbild-`diff`, und er stand auf der einen erwarteten Zeile
+  (`erweiterung pgtap`). In prod liegt **genau eine** `bargeld_buchen` — die
+  Sechs-Parameter-Fassung, keine Waise.
+- ✅ **Merge und Deploy.** Fast-Forward auf `main` (`1615616`), Netlify hat
+  gebaut. Gemessen wurde **am Inhalt, nicht am Hash**: Der ausgelieferte
+  App-Chunk trägt `p_an_tresor`, „Geld in den Tresor geben", `abschluss_bargeld`
+  und `uebergabe_zwischen_cent`.
+- ⬜ **Geräte neu laden.** Offen. Jedes Gerät, das die Kasse vor dem Deploy
+  geöffnet hatte, ruft die Vier-Parameter-Fassung weiter, bis es neu lädt.
+
+**Zwei Messfallen, die dabei aufgefallen sind und hier stehen bleiben:**
+
+1. **Ein HTTP 200 auf einen Asset-Pfad beweist nichts.** Die SPA-Umleitung
+   liefert für jeden unbekannten Pfad die `index.html` zurück — mit Status 200
+   und rund 2,7 kB. Wer den erwarteten Chunknamen so „prüft", misst den
+   Fallback. Gemessen wird am **Inhalt** des Chunks, den die ausgelieferte
+   `index.html` wirklich referenziert.
+2. **Der Chunkname von Netlify weicht vom lokalen Bau ab**, bei identischem
+   Inhalt: lokal `App-DZFWs4QZ.js`, live `App-B7yl7a-z.js`, beide 541 507 Bytes.
+   Ein Hash-Vergleich gegen den eigenen `dist`-Ordner meldet deshalb „noch nicht
+   live", obwohl längst deployt ist. Der CSS-Hash stimmte in beiden Umgebungen
+   überein und taugt als Signal; der JS-Hash nicht.
+
+Geschlossen wird dieser Eintrag, sobald auch die Geräte neu geladen wurden.
 
 ### Erledigt: die Backup-Rückspielung (eingetragen 15.09.2026, geschlossen 16.09.2026)
 
