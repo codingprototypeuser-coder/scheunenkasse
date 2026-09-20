@@ -1290,7 +1290,33 @@ die Daten sind verschieden.
 
 ## 7. Mitzunehmen bei der naechsten Migration
 
-_(Derzeit nichts offen.)_
+### Offen: der scharfe Schnitt der Tresorübergabe (eingetragen 20.09.2026)
+
+**Die Migration `20260921090000_tresoruebergabe.sql` löscht die alte Signatur
+von `bargeld_buchen`.** Sie hatte vier Parameter, die neue hat sechs, und in
+Postgres ist das eine andere Funktion. Ein `drop` musste sein: Bliebe die alte
+mitsamt ihrem `grant execute` stehen, sähe PostgREST zwei Kandidaten (42725),
+und ein alter Client buchte weiter an `p_an_tresor` vorbei. Ein Wrapper schiede
+aus demselben Grund aus.
+
+**Die Folge ist breiter, als der Anlass vermuten lässt:** Nach der Migration
+scheitert **jeder** Bargeldvorgang des alten Bündels — Einlage, Entnahme und
+Trinkgeld — mit 42883 beziehungsweise PGRST202, nicht nur die Tresorübergabe.
+
+Daraus drei Regeln für diesen Deploy:
+
+1. **Migration und Merge unmittelbar hintereinander.** Zwischen beiden ist die
+   Kasse für Bargeldvorgänge blind.
+2. **Niemals während einer Veranstaltung.**
+3. **Der Schnitt endet nicht mit dem Merge.** Ein Tab, der das alte Bündel
+   geladen hat, ruft die Vier-Parameter-Fassung weiter, bis er neu lädt. Nach
+   dem Merge am **App-Chunk** der Live-Site messen, dass die neue Fassung
+   ausgeliefert wird (nie am Index-Chunk — der ändert sich auch ohne neuen
+   Code), und danach **jedes Gerät einmal neu laden**, bevor die nächste
+   Veranstaltung beginnt.
+
+Geschlossen wird dieser Eintrag, sobald die Migration in prod liegt, der Merge
+durch ist und die Geräte neu geladen wurden.
 
 ### Erledigt: die Backup-Rückspielung (eingetragen 15.09.2026, geschlossen 16.09.2026)
 

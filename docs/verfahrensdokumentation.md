@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.3 · Stand 18.09.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.4 · Stand 20.09.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -34,6 +34,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.1 | 17.09.2026 | — (Entwurf) | Kapitel 3.7 präzisiert, woran der Abgleich der Tabellenliste misst: gegen dieselbe Prüfdatei, die die Sperren in der Datenbank nachmisst, statt gegen die Änderungsskripte. Keine Änderung an der Systembeschreibung. |
 | 0.1.2 | 17.09.2026 | — (Entwurf) | Kapitel 2.2: Der Probelauf trägt jetzt ein gespeichertes Merkmal. Die dort offengelassene Frage nach einem Anlassfeld ist mit Ja beantwortet und umgesetzt. |
 | 0.1.3 | 18.09.2026 | — (Entwurf) | Kapitel 2: Hinweis auf die Anleitung in der Anwendung („Hilfe"), die mit Etappe 16 entstanden ist. Keine Änderung an der Systembeschreibung und keine an den Verfahren. |
+| 0.1.4 | 20.09.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Geld kann jederzeit in den Tresor gegeben werden, ohne den Zeitraum zu schliessen. Kapitel 4.1 hält fest, dass der Sollbestand einen Bargeldvorgang seither über den Zeitpunkt zuordnet, an dem das Geld den Kasten verließ; Kapitel 3.5 beschreibt den zweiten Zeitstempel und den Nachtrag ohne Frist; Kapitel 2.3 die Handgriffe dazu; Kapitel 4.3, warum keine empfangende Person erfasst wird. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -192,6 +193,22 @@ nicht seinerseits stornieren.
 **Bargeldvorgänge** sind Einlage, Entnahme und Trinkgeld. Eine **Entnahme
 verlangt einen Kommentar** — sie ist der einzige Vorgang, bei dem Geld die
 Kassette verlässt, ohne dass eine Ware dagegensteht.
+
+**Geld in den Tresor geben.** Wird die Kassette im laufenden Betrieb zu voll,
+lässt sich Geld jederzeit in den Tresor bringen, ohne den Abend zu beenden. Ein
+eigener Knopf neben „Bargeldvorgang buchen" öffnet dafür einen eigenen Dialog:
+Betrag eintragen, bei Bedarf eine Bemerkung — sie ist hier **freiwillig** —,
+„Jetzt" bestätigen, fertig. Gezählt wird dabei nichts nach Stückelung; der
+Betrag genügt, weil das Geld ohnehin weggeschlossen wird. In der Liste darunter
+heißt der Vorgang **„An den Tresor"**.
+
+Eine **vergessene Übergabe lässt sich nachtragen**: Statt „Jetzt" wird „Früher
+übergeben" gewählt und der Zeitpunkt eingetragen. Liegt er vor dem Beginn des
+laufenden Zeitraums, sagt die Maske das vor dem Buchen — der bereits gebuchte
+Abschluss bleibt dann unverändert, und der Sollbestand des laufenden Zeitraums
+ändert sich nicht (Kapitel 4.1). Eine Frist gibt es nicht; liegt der Zeitpunkt
+in einem Monat, für den schon ein Bericht erzeugt wurde, meldet die Anwendung
+das nach dem Buchen.
 
 **Kassenabschluss.** Gezählt wird nach Stückelung, und zwar **bevor** das
 System einen Sollbestand nennt (Kapitel 4). Danach zeigt es Soll, Ist und
@@ -427,6 +444,24 @@ auseinandergehen, sobald eine nachträgliche Buchung hinzugekommen ist. Das ist
 gewollt und folgt aus demselben Satz wie oben — der Abschluss hält fest, was
 beim Zählen bekannt war.
 
+**Ein Bargeldvorgang trägt seit dem 20.09.2026 unter Umständen zwei
+Zeitstempel**, und beide kommen vom Server. `gebucht_am` ist der Moment der
+Eintragung; `uebergeben_am` steht nur bei einer Übergabe an den Tresor und sagt,
+wann das Geld den Kasten verließ. Im Regelfall sind beide **derselbe Wert** —
+die Funktion zieht die Serverzeit einmal unter der Sperre und setzt daraus
+beide Spalten. Nur wenn jemand eine vergessene Übergabe ausdrücklich nachträgt,
+nennt er den früheren Zeitpunkt selbst; er darf dann nicht in der Zukunft
+liegen und nicht nach der Eintragung (beides eine Bedingung in der Datenbank).
+
+Für den Nachtrag gibt es **keine Frist nach hinten** — anders als beim Bon, wo
+sieben Tage gelten. Das ist eine bewusste Entscheidung und keine Auslassung:
+Eine Übergabe, die vor drei Wochen geschah, ist vor drei Wochen geschehen, und
+sie später zu verschweigen wäre die schlechtere Aufzeichnung. Der Nachtrag
+verschiebt keine bereits gebuchte Zahl (siehe 4.1); fällt er in einen Monat,
+für den schon ein Bericht vorliegt, **warnt** die Anwendung nach dem Buchen,
+weil dieser Bericht unveränderlich ist und die Übergabe dauerhaft nicht
+enthält.
+
 ### 3.6 Zugriffsschutz — und wo er endet
 
 Der Zugriff ist dreifach abgesichert: Tabellenprivilegien, dann zeilenweise
@@ -493,6 +528,38 @@ Abend, an dem eine ältere Fehlbuchung storniert wurde, einen Überschuss in Hö
 dieser Fehlbuchung — Geld, das niemand erklären kann. Der Fehlbetrag der
 früheren Periode **bleibt dort stehen**.
 
+**Zugehörig ist ein Bargeldvorgang über den Zeitpunkt, an dem das Geld den
+Kasten verließ** (seit dem 20.09.2026). Die vierte Zeile fenstert deshalb nicht
+auf den Buchungszeitpunkt, sondern auf `coalesce(uebergeben_am, gebucht_am)`.
+Für jeden gewöhnlichen Bargeldvorgang ist das derselbe Wert — er trägt keinen
+Übergabezeitpunkt. Für eine **Übergabe an den Tresor im laufenden Betrieb**
+fallen beide auseinander, und genau darauf kommt es an:
+
+- Wird sie spät gebucht, zählt sie trotzdem zu dem Zeitraum, in dem das Geld
+  ging. Der Kasten war damals schon leichter; ohne diese Zuordnung entstünde
+  dort ein Fehlbetrag in Höhe der Übergabe.
+- Wird sie **nachgetragen**, nachdem der betroffene Zeitraum bereits
+  abgeschlossen ist, senkt sie den Sollbestand des **laufenden** Zeitraums
+  nicht. Ihr Geld fehlte beim letzten Zählen bereits; ein zweiter Abzug wäre
+  eine Doppelzählung und erschiene am Abend als unerklärter Überschuss.
+
+Ein Nachtrag **erklärt also, er verrechnet nicht**. Der bereits gebuchte
+Abschluss bleibt unverändert — er ist die Aufzeichnung dessen, was beim Zählen
+bekannt war (siehe 4.4). Der Kassensturz bleibt damit zu jedem Zeitpunkt
+durchführbar: Was in der Kassette liegen müsste, ist aus den Aufzeichnungen
+herleitbar, ohne dass eine spätere Eintragung eine frühere Zahl verschiebt.
+
+**Die Übergabe selbst ist kein eigener Vorgangstyp.** Sie ist eine Entnahme mit
+festgehaltenem Übergabezeitpunkt. Das ist keine Sparsamkeit, sondern eine
+Vorsichtsmaßnahme: Die Vorzeichenregel der Sollformel unterscheidet Entnahme
+von allem übrigen; ein vierter Vorgangstyp liefe an ihr vorbei und **erhöhte**
+den Sollbestand, ohne dass irgendwo ein Fehler erschiene.
+
+**Eine Übergabe verlangt keine Begründung**, anders als jede andere Entnahme.
+Der Grund ist derselbe, aus dem die übrigen eine verlangen: Eine gewöhnliche
+Entnahme sagt nicht, wohin das Geld ging; eine Übergabe an den Tresor sagt es
+selbst. Nicht erfasst wird eine **empfangende Person** — siehe 4.3.
+
 ### 4.2 Die Blindzählung
 
 **Der Sollbestand wird vor dem Zählen nicht angezeigt.** Die Funktion, die die
@@ -519,6 +586,15 @@ Die Gegenzeichnung ist **nicht erzwungen**: Ein fehlender zweiter Mensch soll
 den Abschluss nicht blockieren. Stattdessen wird ausgewertet, **wie oft** sie
 tatsächlich stattfindet. So wird sichtbar, ob das Vier-Augen-Prinzip gelebt
 wird, statt dass es auf dem Papier steht.
+
+**Bei der Übergabe an den Tresor im laufenden Betrieb wird bewusst keine
+empfangende Person erfasst** (seit dem 20.09.2026). Der Tresor ist ein Ort, und
+ein Name, den die gebende Person selbst einträgt, belegt nichts — er hätte die
+Form einer Quittung ohne deren Inhalt. Wer übergeben hat, steht fest; wer
+entgegengenommen hat, steht nicht in der Anwendung. Ordnet der Verein den
+Tresor künftig einer benannten Person zu, gehört das als eigener Vorgang mit
+eigener Anmeldung nachgeholt, nicht als Textfeld im Übergabedialog. Der Punkt
+ist in der Spezifikation als offener Punkt 8 vermerkt.
 
 ### 4.4 Korrekturen sind Einträge, keine Änderungen
 
