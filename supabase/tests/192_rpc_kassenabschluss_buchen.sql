@@ -857,6 +857,128 @@ insert into tap (zeile) select is(
   'Sommerfest 2026',
   'und die Bezeichnung dazu');
 
+-- ---------------------------------------------------------------------------
+-- DER RUNDLAUF MIT EINER ZWISCHENUEBERGABE (F-57). Das ist der Pruefstein der
+-- Etappe, und er steht am Ende, weil er die Tabellen noch einmal leert.
+--
+-- Eroeffnung mit 50,00 EUR, davon wandern 30,00 EUR zwischendurch in den
+-- Tresor, gezaehlt werden die verbliebenen 20,00 EUR. Die Differenz muss NULL
+-- sein: Die Uebergabe hat den Soll gesenkt, und der Kasten ist wirklich
+-- leichter. Waere sie nicht in die Sollrechnung eingegangen, staende hier ein
+-- Fehlbetrag von 30,00 EUR — genau die unerklaerte Differenz, die diese Etappe
+-- beseitigt.
+--
+-- DIE NEUE PERIODE BEGINNT AUF clock_timestamp() UND DAMIT HINTER ALLEM, was
+-- diese Datei vorher gebucht hat: Die Bons oben liegen auf now() - 1
+-- Mikrosekunde, der vorige Abschluss endete unter der Sperre. Kein alter
+-- Vorgang faellt in dieses Fenster, und die erwartete Zahl haengt an nichts,
+-- was in dev liegt.
+-- ---------------------------------------------------------------------------
+
+delete from public.kassenabschluss_zaehlung;
+delete from public.kassenabschluss;
+delete from public.kasseneroeffnung;
+
+-- Das Leserecht nicht vergessen: Der Aufruf unten laeuft unter
+-- `set local role authenticated` und liest den behaupteten Zeitraum von hier.
+create temporary table zeitpunkt (name text primary key, wert timestamptz);
+grant select on zeitpunkt to authenticated;
+
+insert into public.kasseneroeffnung (id, nutzer_id, eroeffnet_am, wechselgeld_cent)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-000000000197',
+        (select id from profil where name = 'anna'),
+        clock_timestamp(), 5000);
+
+insert into zeitpunkt
+select 'periode', eroeffnet_am from public.kasseneroeffnung
+ where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000197';
+
+-- ZURUECK AUF deferred. Der Block oben hat die beiden Bedingungstrigger auf
+-- immediate gestellt, um zu messen, dass Kopf und Protokoll zusammenpassen —
+-- und diese Einstellung gilt fuer die ganze Transaktion. Immediate feuerte
+-- kassenabschluss_ist_stimmt schon nach der Kopfzeile, also bevor das
+-- Zaehlprotokoll ueberhaupt geschrieben ist, und ein voellig gesunder
+-- Abschluss scheiterte an SK050. Genau dafuer sind sie aufgeschoben.
+set constraints public.kassenabschluss_ist_stimmt,
+                public.kassenabschluss_zaehlung_ist_stimmt deferred;
+
+do $rundlauf$
+declare v_antwort jsonb;
+        code      text;
+begin
+  set local role authenticated;
+
+  begin
+    v_antwort := public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001c1'::uuid, 'entnahme', 3000, null, true, null);
+    insert into ergebnis values ('rundlauf_tresor', v_antwort);
+  exception when others then
+    insert into befund values ('rundlauf_tresor', sqlstate || ' ' || sqlerrm);
+  end;
+
+  begin
+    v_antwort := public.kassenabschluss_buchen(
+      'bbbbbbbb-bbbb-4bbb-8bbb-000000000197'::uuid,
+      (select wert from zeitpunkt where name = 'periode'),
+      '[{"stueckelung_cent": 2000, "anzahl": 1}]'::jsonb,
+      2000, null, 'betrieb', null);
+    insert into ergebnis values ('rundlauf', v_antwort);
+  exception when others then
+    insert into befund values ('rundlauf', sqlstate || ' ' || sqlerrm);
+  end;
+
+  -- Und jetzt doch noch pruefen, dass Kopf und Protokoll zusammenpassen: Der
+  -- rollback am Dateiende erreichte die aufgeschobenen Trigger sonst nie.
+  begin
+    set constraints public.kassenabschluss_ist_stimmt,
+                    public.kassenabschluss_zaehlung_ist_stimmt immediate;
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('rundlauf_aufgeschoben', code);
+
+  reset role;
+end
+$rundlauf$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'rundlauf_aufgeschoben'), 'kein Fehler',
+  'Kopf und Zaehlprotokoll des Rundlaufs passen zusammen — die aufgeschobenen Trigger sind zufrieden');
+
+-- Zuerst, dass ueberhaupt nichts geworfen hat: Ohne diese Zeile meldeten die
+-- folgenden vier nur "undef" und verschwiegen den Grund.
+insert into tap (zeile) select is(
+  coalesce((select wert from befund where schluessel = 'rundlauf_tresor'), 'kein Fehler'),
+  'kein Fehler',
+  'die Zwischenuebergabe laeuft ohne Fehler durch');
+
+insert into tap (zeile) select is(
+  coalesce((select wert from befund where schluessel = 'rundlauf'), 'kein Fehler'),
+  'kein Fehler',
+  'und der Abschluss danach ebenso');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'soll_cent')::integer from ergebnis where schluessel = 'rundlauf'), 2000,
+  'der Soll nach einer Zwischenuebergabe: 50,00 Anfangswechselgeld minus 30,00 in den Tresor');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'ist_cent')::integer from ergebnis where schluessel = 'rundlauf'), 2000,
+  'gezaehlt wird, was noch da ist');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'differenz_cent')::integer from ergebnis where schluessel = 'rundlauf'), 0,
+  'DIE DIFFERENZ IST NULL — die Zwischenuebergabe geht in den Sollbestand ein (F-57)');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'uebergabe_cent')::integer from ergebnis where schluessel = 'rundlauf'), 0,
+  'und der Abschluss selbst uebergibt nichts mehr — das Geld ist schon im Tresor');
+
+insert into tap (zeile) select ok(
+  (select uebergeben_am is not null and not nachtraeglich
+     from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-0000000001c1'),
+  'die Uebergabe liegt als Entnahme mit Zeitpunkt in der Periode, nicht als Nachtrag');
+
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
 

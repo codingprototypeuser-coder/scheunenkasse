@@ -31,9 +31,27 @@
 --   Fall 5  [+6 h, +7 h)   leer
 --   Fall 6  [+7 h, +8 h)   nur Bargeldvorgaenge
 --   Fall 7  [+8 h, +9 h)   ein gewoehnlicher Verkauf
+--   Fall 8  [+10 h, +11 h) Tresoruebergabe, GEBUCHT danach
+--   Fall 9  [+11 h, +12 h) Tresoruebergabe, UEBERGEBEN davor
 --
 -- Die Originale der Faelle 3 und 4 liegen auf now() und damit vor jedem
 -- Fenster.
+--
+-- FALL 8 UND FALL 9 MESSEN DIE FENSTERUNG AUF coalesce(uebergeben_am,
+-- gebucht_am). Sie ist die ganze Datenbankseite der Tresoruebergabe: Eine
+-- Uebergabe IST eine Entnahme und senkt den Soll ueber das bestehende case
+-- schon richtig, nur zaehlt sie zu dem Zeitpunkt, an dem das Geld den Kasten
+-- verliess, und nicht zu dem, an dem jemand es eintrug.
+--
+-- Die beiden Zeilen liegen in den Luecken der Fenstertabelle, damit keine
+-- die andere stoert: Fall 8 wird bei +12 h 30 gebucht, Fall 9 bei +9 h 30
+-- uebergeben — beides ausserhalb JEDES Fensters dieser Datei, auch unter
+-- einer falschen Lesart.
+--
+-- BEIDE ZEILEN TRAGEN KEINEN KOMMENTAR, und das ist Absicht: Damit misst die
+-- Datei nebenbei die gelockerte Kommentarpflicht. Faehrt jemand
+-- bargeld_bewegung_entnahme_begruendet ohne die Tresor-Ausnahme zurueck,
+-- scheitert schon der insert (23514) und die ganze Datei faellt.
 --
 -- GEMESSEN AM 09.09.2026, dass jeder der vier Faelle etwas misst. Vier
 -- Mutanten der Formel, jeder gegen alle vier Faelle gehalten:
@@ -47,6 +65,23 @@
 -- Jeder Mutant faellt an einem ANDEREN Fall; keiner der vier ist entbehrlich.
 -- Und der erste bestaetigt die Warnung des Umsetzungsplans woertlich: Die
 -- falsche Lesart besteht die Faelle 1 bis 3 klaglos.
+--
+-- GEMESSEN AM 20.09.2026 fuer die Fensterung, zwei weitere Mutanten. Beide
+-- wurden wirklich gefahren: die Mutation stand als create or replace in der
+-- Testtransaktion, der rollback nahm sie zurueck.
+--
+--   Mutant                                 stirbt an       ueberlebt
+--   Fenster weiter auf gebucht_am          Fall 8, Fall 9  1 bis 7
+--   Fenster nur auf uebergeben_am          Fall 6          alle uebrigen
+--
+-- DIE ERWARTUNG WAR FALSCH, und das ist der Ertrag der Messung: Fall 8 sollte
+-- den ersten Mutanten ueberleben. Er tut es nicht — mit gebucht_am faellt die
+-- Uebergabe aus dem Fenster heraus, statt darin zu bleiben. Beide neuen Faelle
+-- messen also etwas, keiner ist entbehrlich.
+--
+-- Der zweite Mutant faellt allein an Fall 6, weil ein gewoehnlicher
+-- Bargeldvorgang gar kein uebergeben_am hat und ohne coalesce vollstaendig aus
+-- der Rechnung fiele.
 --
 -- ALLE ZEITPUNKTE SIND RELATIV ZU now(). Siehe README.md.
 -- ---------------------------------------------------------------------------
@@ -179,6 +214,22 @@ values ('88888888-8888-4888-8888-00000000019e',
         (select id from public.preisliste where ist_standard),
         1500, now() + interval '500 minutes', now());
 
+-- Fall 8: uebergeben um +10 h 30, gebucht erst um +12 h 30. Das Geld verliess
+-- den Kasten IM Fenster, eingetragen wurde es lange danach.
+--
+-- Fall 9: uebergeben um +9 h 30 — vor dem Fenster und in der Luecke zwischen
+-- Fall 7 und Fall 8 —, gebucht um +11 h 30 und damit mitten im Fenster. Das
+-- ist der Nachtrag: Beim Zaehlen der frueheren Periode fehlte das Geld
+-- bereits, ein zweiter Abzug waere eine Doppelzaehlung.
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
+                                     gebucht_am, uebergeben_am, nachtraeglich)
+values ('dddddddd-dddd-4ddd-8ddd-000000000198', 'entnahme', 400,
+        (select id from profil where name = 'anna'), null,
+        now() + interval '750 minutes', now() + interval '630 minutes', false),
+       ('dddddddd-dddd-4ddd-8ddd-000000000199', 'entnahme', 700,
+        (select id from profil where name = 'anna'), null,
+        now() + interval '690 minutes', now() + interval '570 minutes', true);
+
 -- ---------------------------------------------------------------------------
 -- FALL 4 ZUERST: der einzige, der die Korrektur ueberhaupt braucht.
 -- ---------------------------------------------------------------------------
@@ -238,6 +289,27 @@ insert into tap (zeile) select is(
   private.abschluss_soll(now() + interval '500 minutes', now() + interval '9 hours', 5000),
   6500,
   'und faellt dort auf die untere Grenze, die mitzaehlt');
+
+-- ---------------------------------------------------------------------------
+-- Die Fensterung auf den Uebergabezeitpunkt. FALL 9 ZUERST, hier aber aus einem
+-- anderen Grund als oben bei Fall 4: Beide Faelle unterscheiden die Lesarten
+-- (gemessen, siehe Kopf). Fall 9 steht zuerst, weil er den GEFAEHRLICHEN Teil
+-- misst. Unter der alten Lesart zaehlt Fall 8 die Uebergabe nur im falschen
+-- Zeitraum — einmal und irgendwo. Fall 9 dagegen zieht dasselbe Geld ein
+-- ZWEITES Mal ab: Es fehlte beim Zaehlen der frueheren Periode bereits und
+-- erschiene nun auch im laufenden Soll. Der Abend zeigte einen Ueberschuss,
+-- den niemand erklaeren kann.
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  private.abschluss_soll(now() + interval '11 hours', now() + interval '12 hours', 5000),
+  5000,
+  'Fall 9: eine nachgetragene Uebergabe senkt den laufenden Soll NICHT — das Geld fehlte schon beim letzten Zaehlen');
+
+insert into tap (zeile) select is(
+  private.abschluss_soll(now() + interval '10 hours', now() + interval '11 hours', 5000),
+  4600,
+  'Fall 8: eine spaet gebuchte Uebergabe zaehlt zu dem Zeitraum, in dem das Geld den Kasten verliess');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;

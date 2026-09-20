@@ -57,6 +57,18 @@ $form$;
 
 insert into tap (zeile) select has_type('public', 'bargeld_typ',
   'die Aufzaehlung bargeld_typ existiert (F-17)');
+
+-- NAMENTLICH UND NICHT NUR AUF EXISTENZ. has_type allein bewiese nichts
+-- darueber, ob jemand spaeter einen vierten Wert angehaengt hat — und genau das
+-- war bei der Tresoruebergabe (F-57) die naheliegende und falsche Loesung:
+-- private.abschluss_soll rechnet
+--   case when typ = 'entnahme' then -betrag else +betrag end,
+-- ein neuer Wert landete also stumm auf der Plus-Seite und ERHOEHTE den Soll.
+-- Ein Enum-Wert ist zudem nicht zuruecknehmbar. Diese Zeile haelt die
+-- Entscheidung fest, statt sie nur im Plan stehen zu lassen.
+insert into tap (zeile) select enum_has_labels('public', 'bargeld_typ',
+  array['einlage', 'entnahme', 'trinkgeld'],
+  'und traegt genau drei Werte — eine Tresoruebergabe ist eine Entnahme mit Zeitpunkt, kein vierter Typ');
 insert into tap (zeile) select has_type('public', 'korrektur_feld',
   'die Aufzaehlung korrektur_feld existiert — ein Freitextfeld liesse Tippfehler zu (F-53)');
 
@@ -336,6 +348,50 @@ insert into tap (zeile) select throws_ok(
          (select id from profil where name = 'anna')),
   '23514', null,
   'ein Betrag von 0 wird abgewiesen — die Richtung traegt der Typ, nicht das Vorzeichen');
+
+-- ---------------------------------------------------------------------------
+-- Die Tresoruebergabe als Spalte, nicht als Typ (F-57)
+--
+-- DIESE DREI BEDINGUNGEN SIND DIE GANZE MODELLSEITE. Eine Uebergabe IST eine
+-- Entnahme; sie traegt nur einen Zeitpunkt mehr. Die Kommentarpflicht bekommt
+-- dafuer eine Ausnahme: Eine gewoehnliche Entnahme sagt nicht, wohin das Geld
+-- ging, deshalb muss sie es erklaeren — eine Uebergabe sagt es selbst.
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select has_column('public', 'bargeld_bewegung', 'uebergeben_am',
+  'bargeld_bewegung traegt uebergeben_am (F-57)');
+
+insert into tap (zeile) select has_column('public', 'bargeld_bewegung', 'nachtraeglich',
+  'und nachtraeglich');
+
+insert into tap (zeile) select lives_ok(
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, uebergeben_am)
+           values (gen_random_uuid(), 'entnahme', 5000, %L,
+                   '2026-09-01 22:00+02', '2026-09-01 21:00+02')$$,
+         (select id from profil where name = 'anna')),
+  'eine Tresoruebergabe OHNE Kommentar geht durch — die Ausnahme von der Erklaerungspflicht');
+
+insert into tap (zeile) select throws_ok(
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, uebergeben_am)
+           values (gen_random_uuid(), 'einlage', 5000, %L, '2026-09-01 21:00+02')$$,
+         (select id from profil where name = 'anna')),
+  '23514', null,
+  'nur eine Entnahme kann in den Tresor gehen — eine Einlage mit uebergeben_am wird abgewiesen');
+
+insert into tap (zeile) select throws_ok(
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, nachtraeglich)
+           values (gen_random_uuid(), 'entnahme', 5000, %L, 'Wechselgeld geholt', true)$$,
+         (select id from profil where name = 'anna')),
+  '23514', null,
+  'die Marke nachtraeglich haengt an einer Uebergabe — ohne uebergeben_am wird sie abgewiesen');
+
+insert into tap (zeile) select throws_ok(
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, uebergeben_am)
+           values (gen_random_uuid(), 'entnahme', 5000, %L,
+                   '2026-09-01 21:00+02', '2026-09-01 22:00+02')$$,
+         (select id from profil where name = 'anna')),
+  '23514', null,
+  'und sie kann nicht spaeter geschehen sein, als sie eingetragen wurde');
 
 -- ---------------------------------------------------------------------------
 -- Wer was sieht

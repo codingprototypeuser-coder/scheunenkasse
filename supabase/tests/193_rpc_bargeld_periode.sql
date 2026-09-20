@@ -109,6 +109,16 @@ values ('dddddddd-dddd-4ddd-8ddd-000000000194', 'einlage', 2000,
        ('dddddddd-dddd-4ddd-8ddd-000000000196', 'entnahme', 900,
         (select id from profil where name = 'anna'), 'vor der Periode', now() - interval '2 hours');
 
+-- Eine NACHGETRAGENE Tresoruebergabe: gebucht in dieser Periode, uebergeben
+-- davor. Sie gehoert in die Liste, obwohl sie den Soll dieser Periode nicht
+-- senkt — sonst waere der Nachtrag ein unsichtbarer Vorgang, und am Tresen
+-- stuende eine Zahl ohne Erklaerung daneben (F-57).
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
+                                     gebucht_am, uebergeben_am, nachtraeglich)
+values ('dddddddd-dddd-4ddd-8ddd-000000000197', 'entnahme', 4000,
+        (select id from profil where name = 'anna'), null,
+        now(), now() - interval '3 hours', true);
+
 do $liste$
 declare v_antwort jsonb;
 begin
@@ -131,29 +141,59 @@ end
 $liste$;
 
 insert into tap (zeile) select is(
-  (select jsonb_array_length(wert) from ergebnis where schluessel = 'liste'), 2,
-  'die Liste zeigt die beiden Vorgaenge der Periode und nicht den davor');
+  (select jsonb_array_length(wert) from ergebnis where schluessel = 'liste'), 3,
+  'die Liste zeigt die drei Vorgaenge der Periode und nicht den davor');
+
+-- NACH KENNUNG UND NICHT NACH STELLUNG. Zwei der Zeilen tragen denselben
+-- gebucht_am; unter "order by gebucht_am desc" ist ihre Reihenfolge damit
+-- offen, und eine Zusicherung auf wert -> 0 haenge daran, wie Postgres gerade
+-- sortiert. Mit der dritten Zeile waere das zur Falle geworden.
+create temporary view liste as
+  select z from ergebnis e, jsonb_array_elements(e.wert) z where e.schluessel = 'liste';
 
 insert into tap (zeile) select is(
-  (select wert -> 0 ->> 'person' from ergebnis where schluessel = 'liste'),
+  (select z ->> 'person' from liste where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000194'),
   'zzz-test-Kollegin Aktiv',
   'und den Namen einer FREMDEN Person — genau das, was eine Einbettung still zu null machte');
 
 insert into tap (zeile) select is(
-  (select wert -> 0 ->> 'typ' from ergebnis where schluessel = 'liste'), 'einlage',
+  (select z ->> 'typ' from liste where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000194'),
+  'einlage',
   'mit Typ');
 
 insert into tap (zeile) select is(
-  (select (wert -> 0 ->> 'betrag_cent')::integer from ergebnis where schluessel = 'liste'), 2000,
+  (select (z ->> 'betrag_cent')::integer from liste
+    where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000194'), 2000,
   'Betrag in Cent');
 
 insert into tap (zeile) select is(
-  (select wert -> 0 ->> 'kommentar' from ergebnis where schluessel = 'liste'), 'Wechselgeld geholt',
+  (select z ->> 'kommentar' from liste where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000194'),
+  'Wechselgeld geholt',
   'und Kommentar');
 
 insert into tap (zeile) select ok(
-  (select wert -> 1 -> 'kommentar' = 'null'::jsonb from ergebnis where schluessel = 'liste'),
+  (select z -> 'kommentar' = 'null'::jsonb from liste
+    where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000195'),
   'ein Vorgang ohne Kommentar traegt null');
+
+-- ---------------------------------------------------------------------------
+-- Die Tresoruebergabe in der Liste (F-57)
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select ok(
+  (select (z ->> 'nachtraeglich')::boolean from liste
+    where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000197'),
+  'die nachgetragene Uebergabe steht in der Liste — sie fenstert auf gebucht_am, nicht auf coalesce');
+
+insert into tap (zeile) select ok(
+  (select (z ->> 'uebergeben_am')::timestamptz < (z ->> 'gebucht_am')::timestamptz from liste
+    where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000197'),
+  'und traegt beide Zeitpunkte, damit die Maske "uebergeben am" schreiben kann');
+
+insert into tap (zeile) select ok(
+  (select z -> 'uebergeben_am' = 'null'::jsonb and (z ->> 'nachtraeglich')::boolean = false
+     from liste where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000195'),
+  'ein gewoehnlicher Bargeldvorgang traegt null und false — die Schluessel fehlen nie');
 
 -- ---------------------------------------------------------------------------
 -- Die Gegenzeichner-Auswahl

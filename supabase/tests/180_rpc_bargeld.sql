@@ -17,6 +17,19 @@
 -- auch die Erfolgsfaelle. Kein throws_ok, kein lives_ok: Unter
 -- `set local role authenticated` scheiterte ein `insert into tap` mit 42501.
 --
+-- DIE TRESORUEBERGABE IST EINE ENTNAHME MIT ZEITPUNKT (F-57, Etappe 17). Sie
+-- bekam keinen vierten Wert in bargeld_typ, sondern p_an_tresor und
+-- p_uebergeben_am. Die Faelle unten halten drei Dinge fest: dass eine
+-- Sofortuebergabe uebergeben_am = gebucht_am traegt (EIN clock_timestamp()
+-- unter der Sperre, sonst braeche bargeld_bewegung_uebergabe_vor_buchung), dass
+-- eine Uebergabe OHNE Bemerkung durchgeht (die gelockerte Kommentarpflicht) und
+-- dass ein Zeitpunkt in der Zukunft SK057 bekommt.
+--
+-- DIESE DATEI SETZT SEITHER IHRE EIGENE PERIODE. Ohne das haenge nachtraeglich
+-- daran, was eine Handabnahme in dev zuletzt hinterlassen hat: Das Merkmal
+-- entsteht aus dem Vergleich mit private.abschluss_periode(), und ohne
+-- Eroeffnung gaebe es ueberhaupt keine. Dieselbe Bauform wie in 193.
+--
 -- DIE KENNUNGEN AUF EINEN BLICK (sie stehen unten literal in den DO-Bloecken):
 --
 --   Bargeldbewegung  dddddddd-dddd-4ddd-8ddd-0000000001..
@@ -26,6 +39,11 @@
 --     86 Betrag negativ                      87 Betrag leer
 --     88 Typ leer                            89 Kommentar zu lang
 --     8a Berndts Versuch (gesperrt)
+--
+--   Tresoruebergabe  dddddddd-dddd-4ddd-8ddd-0000000001a.
+--     a0 sofort, ohne Bemerkung              a1 nachgetragen (vor der Periode)
+--     a2 Zeitpunkt in der Zukunft            a3 Tresor bei einer Einlage
+--     a4 p_an_tresor fehlt                   a5 Zeitpunkt ohne Tresor
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
@@ -55,11 +73,19 @@ grant insert, select on meldung to authenticated;
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_function('public', 'bargeld_buchen',
-  array['uuid', 'bargeld_typ', 'integer', 'text'],
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
   'public.bargeld_buchen existiert mit der geplanten Signatur');
 
-insert into tap (zeile) select is_definer('public', 'bargeld_buchen',
+-- Die alte Vier-Parameter-Fassung MUSS fort sein. Bliebe sie mitsamt ihrem
+-- grant execute stehen, saehe PostgREST zwei Kandidaten (42725), und ein alter
+-- Client buchte weiter an p_an_tresor vorbei. db:abgleich faende die Waise
+-- nicht — er vergleicht ueber Name und Parameterzahl.
+insert into tap (zeile) select hasnt_function('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text'],
+  'und die alte Vier-Parameter-Fassung ist fort — kein zweiter PostgREST-Kandidat');
+
+insert into tap (zeile) select is_definer('public', 'bargeld_buchen',
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
   'sie laeuft als security definer — bargeld_bewegung hat fuer authenticated kein insert');
 
 insert into tap (zeile) select ok(
@@ -69,12 +95,51 @@ insert into tap (zeile) select ok(
   'und setzt search_path = '''' — bei security definer ist das nicht optional');
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
-  array['uuid', 'bargeld_typ', 'integer', 'text'], 'anon', array[]::text[],
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
+  'anon', array[]::text[],
   'anon darf sie nicht aufrufen');
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
-  array['uuid', 'bargeld_typ', 'integer', 'text'], 'authenticated', array['EXECUTE'],
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
+  'authenticated', array['EXECUTE'],
   'authenticated darf sie aufrufen — Bargeldvorgaenge sind laut Abschnitt 3 "Benutzer: ja"');
+
+-- ---------------------------------------------------------------------------
+-- Eine zugesicherte Periode. Ohne Leeren haenge das Ergebnis daran, was eine
+-- Handabnahme in dev hinterlassen hat, und der Unveraenderlichkeitstrigger
+-- laesst kein Aufraeumen hinterher zu (dieselbe Begruendung wie in 193). Der
+-- rollback am Ende stellt alles wieder her; ein enable trigger braucht es
+-- deshalb nicht.
+-- ---------------------------------------------------------------------------
+
+alter table public.kassenabschluss_korrektur disable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
+alter table public.kasseneroeffnung          disable trigger kasseneroeffnung_unveraenderlich;
+
+delete from public.kassenabschluss_korrektur;
+delete from public.kassenabschluss_zaehlung;
+delete from public.kassenabschluss;
+delete from public.kasseneroeffnung;
+
+-- Die Periode beginnt vor einer Stunde. Damit liegt "jetzt" sicher darin und
+-- ein Nachtrag von vor drei Stunden sicher davor — beides zugesichert und
+-- nicht bloss wahrscheinlich.
+insert into public.kasseneroeffnung (id, nutzer_id, eroeffnet_am, wechselgeld_cent)
+values ('eeeeeeee-eeee-4eee-8eee-000000000180',
+        (select id from profil where name = 'anna'),
+        now() - interval '1 hour', 5000);
+
+-- Und ein zugesicherter Monatsstand fuer die Warnung. Ohne das Leeren haenge
+-- sie an dem, was in dev liegt; mit einem Bericht fuer 2020-01 ist ihr
+-- Ausloeser ein FESTER Monat und kein gleitendes Fenster, das in der ersten
+-- Nachtstunde eines Monatsersten ploetzlich anders ausfiele.
+alter table public.monatsabschluss disable trigger monatsabschluss_unveraenderlich;
+delete from public.monatsabschluss;
+
+insert into public.monatsabschluss (id, monat, nutzer_id, bericht_daten)
+values ('eeeeeeee-eeee-4eee-8eee-000000000181', '2020-01',
+        (select id from profil where name = 'anna'), '{}'::jsonb);
 
 -- ---------------------------------------------------------------------------
 -- Die drei Typen, die Idempotenz und der getrimmte Kommentar
@@ -90,7 +155,7 @@ begin
   set local role authenticated;
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000180'::uuid, 'trinkgeld', 250, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000180'::uuid, 'trinkgeld', 250, null, false, null);
     insert into ergebnis values ('trinkgeld', v_antwort);
   exception when others then
     insert into befund values ('trinkgeld', sqlstate);
@@ -98,7 +163,7 @@ begin
 
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000180'::uuid, 'trinkgeld', 250, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000180'::uuid, 'trinkgeld', 250, null, false, null);
     insert into ergebnis values ('wiederholt', v_antwort);
   exception when others then
     insert into befund values ('wiederholt', sqlstate);
@@ -107,7 +172,7 @@ begin
   begin
     v_antwort := public.bargeld_buchen(
       'dddddddd-dddd-4ddd-8ddd-000000000181'::uuid, 'einlage', 10000,
-      '  Wechselgeld nachgelegt  ');
+      '  Wechselgeld nachgelegt  ', false, null);
     insert into ergebnis values ('einlage', v_antwort);
   exception when others then
     insert into befund values ('einlage', sqlstate);
@@ -116,7 +181,7 @@ begin
   begin
     v_antwort := public.bargeld_buchen(
       'dddddddd-dddd-4ddd-8ddd-000000000182'::uuid, 'entnahme', 5000,
-      'Zwischenabschoepfung in den Tresor');
+      'Zwischenabschoepfung in den Tresor', false, null);
     insert into ergebnis values ('entnahme', v_antwort);
   exception when others then
     insert into befund values ('entnahme', sqlstate);
@@ -209,7 +274,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000183'::uuid, 'entnahme', 1000, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000183'::uuid, 'entnahme', 1000, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -217,7 +282,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000184'::uuid, 'entnahme', 1000, '  ab  ');
+      'dddddddd-dddd-4ddd-8ddd-000000000184'::uuid, 'entnahme', 1000, '  ab  ', false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -225,7 +290,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000185'::uuid, 'einlage', 0, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000185'::uuid, 'einlage', 0, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -233,7 +298,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000186'::uuid, 'einlage', -500, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000186'::uuid, 'einlage', -500, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -241,7 +306,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000187'::uuid, 'einlage', null::integer, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000187'::uuid, 'einlage', null::integer, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -249,7 +314,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      null::uuid, 'trinkgeld', 250, null);
+      null::uuid, 'trinkgeld', 250, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -257,7 +322,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000188'::uuid, null::public.bargeld_typ, 250, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000188'::uuid, null::public.bargeld_typ, 250, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -265,7 +330,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000189'::uuid, 'einlage', 250, repeat('x', 501));
+      'dddddddd-dddd-4ddd-8ddd-000000000189'::uuid, 'einlage', 250, repeat('x', 501), false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -273,7 +338,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-00000000018b'::uuid, 'einlage', 2147483647, null);
+      'dddddddd-dddd-4ddd-8ddd-00000000018b'::uuid, 'einlage', 2147483647, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -285,7 +350,7 @@ begin
   -- Tresen (Ruling R25).
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-00000000018c'::uuid, 'einlage', 0, null);
+      'dddddddd-dddd-4ddd-8ddd-00000000018c'::uuid, 'einlage', 0, null, false, null);
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -345,6 +410,155 @@ insert into tap (zeile) select is(
   'und keiner der abgelehnten Versuche hat eine Zeile hinterlassen');
 
 -- ---------------------------------------------------------------------------
+-- Die Tresoruebergabe (F-57)
+-- ---------------------------------------------------------------------------
+
+do $tresor$
+declare
+  v_antwort jsonb;
+  code      text;
+begin
+  set local role authenticated;
+
+  -- a0: sofort und OHNE Bemerkung. Beides zusammen ist der Kern dieser Etappe.
+  begin
+    v_antwort := public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001a0'::uuid, 'entnahme', 5000, null, true, null);
+    insert into ergebnis values ('tresor_sofort', v_antwort);
+  exception when others then
+    insert into befund values ('tresor_sofort', sqlstate);
+  end;
+
+  -- a1: nachgetragen. Die Periode beginnt vor einer Stunde, dieser Zeitpunkt
+  -- liegt drei Stunden zurueck und damit sicher davor.
+  begin
+    v_antwort := public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001a1'::uuid, 'entnahme', 3000, null, true,
+      now() - interval '3 hours');
+    insert into ergebnis values ('tresor_nachtrag', v_antwort);
+  exception when others then
+    insert into befund values ('tresor_nachtrag', sqlstate);
+  end;
+
+  -- a6: in einen Monat, fuer den schon ein Bericht vorliegt. Gebucht wird
+  -- trotzdem — sperren waere falsch, das Geld ist wirklich gegangen.
+  begin
+    v_antwort := public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001a6'::uuid, 'entnahme', 1500, null, true,
+      '2020-01-15 12:00 Europe/Berlin'::timestamptz);
+    insert into ergebnis values ('tresor_alter_monat', v_antwort);
+  exception when others then
+    insert into befund values ('tresor_alter_monat', sqlstate);
+  end;
+
+  begin
+    perform public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001a2'::uuid, 'entnahme', 1000, null, true,
+      now() + interval '1 hour');
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('tresor_zukunft', code);
+
+  begin
+    perform public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001a3'::uuid, 'einlage', 1000, null, true, null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('tresor_einlage', code);
+
+  begin
+    perform public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001a4'::uuid, 'entnahme', 1000, 'Begruendung',
+      null::boolean, null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('tresor_fehlt', code);
+
+  begin
+    perform public.bargeld_buchen(
+      'dddddddd-dddd-4ddd-8ddd-0000000001a5'::uuid, 'entnahme', 1000, 'Begruendung', false,
+      now() - interval '1 minute');
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('zeitpunkt_ohne_tresor', code);
+
+  reset role;
+end
+$tresor$;
+
+insert into tap (zeile) select is(
+  (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'tresor_sofort'), 'false',
+  'eine Tresoruebergabe OHNE Bemerkung geht durch — die Kommentarpflicht hat eine Ausnahme (F-57)');
+
+insert into tap (zeile) select ok(
+  (select kommentar is null and typ = 'entnahme' from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-0000000001a0'),
+  'und liegt als Entnahme ohne Kommentar in der Tabelle — kein vierter Wert in bargeld_typ');
+
+-- DER FALL, DER DIE EINE VARIABLE MISST. bargeld_buchen zieht clock_timestamp()
+-- seit dieser Etappe genau EINMAL und setzt beide Spalten daraus. Zwei Aufrufe
+-- lieferten zwei Werte; uebergeben_am waere dann kleiner als gebucht_am, und
+-- dieser Fall waere rot — oder, in der anderen Reihenfolge, die Bedingung
+-- bargeld_bewegung_uebergabe_vor_buchung braeche und die Buchung scheiterte.
+insert into tap (zeile) select ok(
+  (select uebergeben_am = gebucht_am from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-0000000001a0'),
+  'eine Sofortuebergabe traegt uebergeben_am = gebucht_am — EIN clock_timestamp() unter der Sperre');
+
+insert into tap (zeile) select ok(
+  (select not nachtraeglich from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-0000000001a0'),
+  'und ist nicht nachgetragen — sie liegt in der laufenden Periode');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'nachtraeglich' from ergebnis where schluessel = 'tresor_nachtrag'), 'true',
+  'ein Zeitpunkt vor dem Periodenbeginn macht die Uebergabe nachtraeglich');
+
+insert into tap (zeile) select ok(
+  (select nachtraeglich and uebergeben_am < gebucht_am
+     from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-0000000001a1'),
+  'und die Marke steht auch in der Tabelle, mit uebergeben_am vor gebucht_am');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'warnung' from ergebnis where schluessel = 'tresor_nachtrag'), null,
+  'ein Nachtrag in einen offenen Monat warnt nicht');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'warnung' from ergebnis where schluessel = 'tresor_alter_monat'),
+  'monat_bereits_abgeschlossen',
+  'ein Nachtrag in einen bereits berichteten Monat warnt — der Bericht ist unveraenderlich (F-64)');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'tresor_alter_monat'), 'false',
+  'und wird trotzdem gebucht — sperren waere falsch, das Geld ist wirklich gegangen');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'tresor_zukunft'), 'SK057',
+  'ein Uebergabezeitpunkt in der Zukunft gibt SK057');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'tresor_einlage'), 'SK089',
+  'nur eine Entnahme kann in den Tresor gehen — eine Einlage gibt SK089');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'tresor_fehlt'), 'SK089',
+  'p_an_tresor ist Pflicht ohne Vorgabe — null gibt SK089 statt still false zu buchen');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'zeitpunkt_ohne_tresor'), 'SK089',
+  'ein Uebergabezeitpunkt ohne Tresor gibt SK089 — er haette keine Bedeutung');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.bargeld_bewegung
+    where id::text like 'dddddddd-dddd-4ddd-8ddd-0000000001a%'), 3::bigint,
+  'und keiner der vier abgelehnten Tresorversuche hat eine Zeile hinterlassen');
+
+-- ---------------------------------------------------------------------------
 -- Bernd ist deaktiviert und traegt den SK001-Fall. Er wird danach NICHT
 -- aktiviert.
 -- ---------------------------------------------------------------------------
@@ -362,7 +576,7 @@ begin
   set local role authenticated;
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-00000000018a'::uuid, 'trinkgeld', 250, null);
+      'dddddddd-dddd-4ddd-8ddd-00000000018a'::uuid, 'trinkgeld', 250, null, false, null);
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
