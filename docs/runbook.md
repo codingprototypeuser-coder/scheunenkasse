@@ -663,11 +663,32 @@ ausserhalb des Repositories.)*
 Haenden und schuetzen gegen den **verlorenen Zugang**: Sie haengen an
 verschiedenen Anbietern und verschiedenen Wiederherstellungswegen, was die
 Bedingung ist, unter der ein zweites eigenes Konto ueberhaupt zaehlt. Konto 3
-schuetzt gegen die **Nichterreichbarkeit der Person** — den Fall, den zwei
-eigene Konten nicht abdecken: Wer die Kasse uebernehmen muesste, waehrend
-niemand an die Konten des Betreibers kommt, konnte es bis zum 14.09.2026 nicht,
-denn nur ein `admin` darf Rollen vergeben (F-03), und ein Verwalter kann sich
-nicht selbst befoerdern.
+schuetzt gegen die **Nichterreichbarkeit der Person**, solange es sein Passwort
+hat — den Fall, den zwei eigene Konten nicht abdecken: Wer die Kasse
+uebernehmen muesste, waehrend niemand an die Konten des Betreibers kommt,
+konnte es bis zum 14.09.2026 nicht, denn nur ein `admin` darf Rollen vergeben
+(F-03), und ein Verwalter kann sich nicht selbst befoerdern.
+
+**Wo dieser Schutz endet** (eingetragen am 20.09.2026). Verliert Konto 3 sein
+Passwort, endet seine Unabhängigkeit: Die Rücksetzung läuft über einen Code,
+den ein **anderer** Admin ansieht und vorliest, denn `SK107` sperrt das eigene
+Konto. Dann hängt Konto 3 wieder an genau der Person, gegen deren Ausfall es
+aufgestellt wurde. Der Schutz gilt also dem **laufenden Betrieb** bei
+Abwesenheit, nicht dem Wiedereinstieg nach einem verlorenen Passwort.
+
+Die Adresse des Kontos spielt dabei keine Rolle, obwohl sie danach aussieht:
+Sie ist eine Platzhalteradresse (`@example.com`, nach RFC 2606 reserviert,
+bewusst so belassen am 20.09.2026), aber Post geht an **kein** Konto dieser
+Anwendung hinaus, auch nicht an die echten Adressen von Konto 1 und 2 — der
+Send-E-Mail-Hook fängt jede Nachricht ab (Abschnitt 1.1). Eine echte Adresse
+ist hier kein Wiederherstellungsweg, sondern eine Kontaktangabe.
+
+Was Konto 1 und 2 wirklich voraushaben, ist der Weg **an der Anwendung
+vorbei**: An ihren Anbieterkonten hängt der Zugang zum Supabase-Dashboard und
+damit der SQL-Handgriff vom Anfang dieses Abschnitts. Diese Tür steht Konto 3
+nicht offen. Sie ihm zu öffnen wäre eine Entscheidung über Anbieterkonten,
+nicht über Rollen in der Kasse, und gehörte in die Anlage zur
+Verfahrensdokumentation.
 
 **Damit sind aus zwei Zugaengen zwei Haende geworden** (eingetragen am
 17.09.2026, nachgemessen an prod). Bis dahin stand hier „die Regel ist halb
