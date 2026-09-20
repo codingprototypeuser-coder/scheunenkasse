@@ -272,6 +272,34 @@ values ((select id from kennung where name = 'artikel2'), 12, 'wareneingang',
         '2025-08-10 09:00+02');
 
 -- ---------------------------------------------------------------------------
+-- Die Zwischenuebergaben des August (F-57, schema_version 2). Vier Zeilen,
+-- jede mit einer eigenen Aufgabe:
+--
+--   b1  ganz im August, gewoehnlich           zaehlt
+--   b2  uebergeben 31.08., gebucht 01.09.     zaehlt, und loest Hinweis (d) aus
+--   b3  nachgetragen, ganz im August          zaehlt, und loest Hinweis (e) aus
+--   b4  Einlage OHNE uebergeben_am            zaehlt NICHT
+--
+-- b4 ist die Gegenprobe: Ohne sie bewiese die Summe nicht, dass sie wirklich
+-- nur Uebergaben zaehlt und nicht jeden Bargeldvorgang des Monats.
+-- ---------------------------------------------------------------------------
+
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
+                                     gebucht_am, uebergeben_am, nachtraeglich)
+values ('dddddddd-dddd-4ddd-8ddd-000000000232', 'entnahme', 4000,
+        (select id from profil where name = 'anna'), null,
+        '2025-08-10 21:05+02', '2025-08-10 21:00+02', false),
+       ('dddddddd-dddd-4ddd-8ddd-000000000233', 'entnahme', 1000,
+        (select id from profil where name = 'anna'), null,
+        '2025-09-01 08:00+02', '2025-08-31 23:00+02', false),
+       ('dddddddd-dddd-4ddd-8ddd-000000000234', 'entnahme', 500,
+        (select id from profil where name = 'anna'), 'spaet bemerkt',
+        '2025-08-25 10:00+02', '2025-08-20 19:00+02', true),
+       ('dddddddd-dddd-4ddd-8ddd-000000000235', 'einlage', 9999,
+        (select id from profil where name = 'anna'), null,
+        '2025-08-12 18:00+02', null, false);
+
+-- ---------------------------------------------------------------------------
 -- Form und Rechte der Funktion.
 -- ---------------------------------------------------------------------------
 
@@ -617,12 +645,54 @@ insert into tap (zeile) select ok(
   'die Kassenabschluss-Zeile meldet korrigiert = true');
 
 insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') ->> 'schema_version')::integer,
+  2, 'der Bericht traegt schema_version 2 -- er fuehrt seit F-57 zwei Teilsummen');
+
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') ->> 'uebergabe_abschluss_cent')::integer,
+  700, 'uebergabe_abschluss_cent zaehlt nur ka_august -- die Korrektur betraf soll_cent, nicht uebergabe_cent');
+
+-- 40,00 + 10,00 + 5,00. Die Einlage ueber 99,99 EUR ist NICHT dabei: Gezaehlt
+-- wird, was in den Tresor ging, nicht was durch den Kasten lief.
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1') ->> 'uebergabe_zwischen_cent')::integer,
+  5500, 'uebergabe_zwischen_cent zaehlt die drei Zwischenuebergaben und nicht die Einlage');
+
+insert into tap (zeile) select is(
   ((select wert from antwort where schluessel = 'm1') ->> 'uebergabe_summe_cent')::integer,
-  700, 'uebergabe_summe_cent zaehlt nur ka_august -- die Korrektur betraf soll_cent, nicht uebergabe_cent');
+  6200, 'und uebergabe_summe_cent ist beides zusammen -- der Monat meldet jetzt ALLES, was in den Tresor ging (F-64)');
+
+insert into tap (zeile) select is(
+  jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'zwischenuebergaben'),
+  3, 'die Liste dazu nennt dieselben drei Vorgaenge');
+
+-- Gegen die Profilzeile und nicht gegen einen literalen Namen: Der Testnutzer
+-- heisst in dev, wie er heisst, und ein literaler Name waere eine zweite
+-- Quelle, die beim ersten Umbenennen auseinanderliefe. Gemessen wird, dass
+-- ueberhaupt ein Name mitkommt -- der Bericht ist selbsttragend (F-67), er
+-- wird spaeter aus bericht_daten gedruckt und kann dann nicht mehr joinen.
+insert into tap (zeile) select is(
+  ((select wert from antwort where schluessel = 'm1')
+     -> 'zwischenuebergaben' -> 0 ->> 'person'),
+  (select anzeigename from public.nutzer_profil
+    where id = (select id from profil where name = 'anna')),
+  'mit dem Namen der uebergebenden Person');
 
 insert into tap (zeile) select is(
   jsonb_array_length((select wert from antwort where schluessel = 'm1') -> 'hinweise'),
-  3, 'drei Hinweissaetze: Wareneingang, die Kassenabschluss-Monatsgrenze von ka_grenze UND die beiden Storno-Paare');
+  5, 'fuenf Hinweissaetze: Wareneingang, Kassenabschluss-Monatsgrenze, Storno-Paare und die beiden zur Zwischenuebergabe');
+
+insert into tap (zeile) select ok(
+  exists (select 1 from jsonb_array_elements_text(
+            (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
+           where h ~ 'Zwischenübergabe wurde in einem anderen Kalendermonat gebucht'),
+  'ein Hinweissatz nennt die Uebergabe vom 31.08., die erst am 01.09. gebucht wurde');
+
+insert into tap (zeile) select ok(
+  exists (select 1 from jsonb_array_elements_text(
+            (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
+           where h ~ 'Zwischenübergabe wurde nachgetragen'),
+  'und einer den Nachtrag, der in keinem Kassenabschluss dieses Monats steckt');
 
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(

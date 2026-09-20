@@ -135,24 +135,30 @@ export type Database = {
           gebucht_am: string
           id: string
           kommentar: string | null
+          nachtraeglich: boolean
           nutzer_id: string
           typ: Database["public"]["Enums"]["bargeld_typ"]
+          uebergeben_am: string | null
         }
         Insert: {
           betrag_cent: number
           gebucht_am?: string
           id: string
           kommentar?: string | null
+          nachtraeglich?: boolean
           nutzer_id: string
           typ: Database["public"]["Enums"]["bargeld_typ"]
+          uebergeben_am?: string | null
         }
         Update: {
           betrag_cent?: number
           gebucht_am?: string
           id?: string
           kommentar?: string | null
+          nachtraeglich?: boolean
           nutzer_id?: string
           typ?: Database["public"]["Enums"]["bargeld_typ"]
+          uebergeben_am?: string | null
         }
         Relationships: [
           {
@@ -1171,6 +1177,7 @@ export type Database = {
       }
     }
     Functions: {
+      abschluss_bargeld: { Args: { p_abschluss_id: string }; Returns: Json }
       abschluss_beteiligte: { Args: { p_abschluss_id: string }; Returns: Json }
       aktuelle_preisliste: {
         Args: never
@@ -1254,10 +1261,12 @@ export type Database = {
       }
       bargeld_buchen: {
         Args: {
+          p_an_tresor: boolean
           p_betrag_cent: number
           p_bewegung_id: string
           p_kommentar: string
           p_typ: Database["public"]["Enums"]["bargeld_typ"]
+          p_uebergeben_am: string
         }
         Returns: Json
       }
