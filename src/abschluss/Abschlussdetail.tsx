@@ -293,8 +293,15 @@ export function Abschlussdetail({
    * Sollbestand rechnet einen Bargeldvorgang zu dem Zeitraum, in dem das Geld
    * den Kasten verliess. Die Liste fenstert genauso; eine spaet gebuchte
    * Tresoruebergabe steht darin, eine nachgetragene nicht.
+   *
+   * NULL HEISST "NOCH NICHT GELADEN" UND IST NICHT DASSELBE WIE []. Scheitert
+   * der Ladevorgang, bleibt der Wert null, und der Abschnitt schweigt. Mit
+   * einer leeren Liste als einzigem Ruhezustand stuende neben dem Ladefehler
+   * der Satz "In diesem Zeitraum wurde kein Bargeldvorgang gebucht" — eine
+   * Behauptung ueber Zeilen, die gar nicht angekommen sind. Dieselbe
+   * Unterscheidung, die `detail: Detaildaten | null` schon trifft.
    */
-  bargeld: Bargeldzeile[]
+  bargeld: Bargeldzeile[] | null
   /** Anzeige, nicht Durchsetzung: der Guard steht in der Datenbank (N-13). */
   darfGegenzeichnen: boolean
   /**
@@ -610,7 +617,7 @@ export function Abschlussdetail({
                  ihrem Uebergabezeitpunkt, auch wenn sie erst nach dem
                  Abschluss gebucht wurde; eine NACHGETRAGENE erscheint nicht,
                  weil ihr Geld schon in einer frueheren Periode fehlte. */}
-          {!laedt && (
+          {bargeld !== null && (
             <section aria-labelledby={bargeldId} className="flex flex-col gap-2">
               <h3 id={bargeldId} className="font-semibold">
                 {BARGELD_TITEL}

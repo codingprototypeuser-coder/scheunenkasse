@@ -1010,6 +1010,26 @@ describe('Abschlussdetail', () => {
       ).toBeDefined()
     })
 
+    it('schweigt nach einem Ladefehler, statt eine leere Liste zu behaupten', async () => {
+      // null heisst "noch nicht geladen" und ist nicht dasselbe wie []. Ohne
+      // die Unterscheidung stuende der Leersatz NEBEN dem Fehlerkasten — eine
+      // Behauptung ueber Zeilen, die gar nicht angekommen sind.
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          detail={null}
+          bargeld={null}
+          ladefehler="Die Verbindung wurde unterbrochen."
+        />,
+      )
+
+      expect(await screen.findByText('Die Verbindung wurde unterbrochen.')).toBeDefined()
+      expect(
+        screen.queryByText('In diesem Zeitraum wurde kein Bargeldvorgang gebucht.'),
+      ).toBeNull()
+      expect(screen.queryByText('Bargeld in diesem Zeitraum')).toBeNull()
+    })
+
     it('nennt eine Tresoruebergabe „An den Tresor" samt Uebergabezeitpunkt', async () => {
       // Die Liste erklaert den Sollbestand darueber: Sie fenstert auf denselben
       // Zeitpunkt, mit dem der Soll rechnet.

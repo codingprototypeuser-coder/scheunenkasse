@@ -270,7 +270,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    * fremder Namen ohnehin jedem aktiven Konto, und die Kassenkraft, die das
    * Geld in den Tresor gebracht hat, soll es danach wiederfinden.
    */
-  const [abschlussBargeld, setAbschlussBargeld] = useState<Bargeldzeile[]>([])
+  const [abschlussBargeld, setAbschlussBargeld] = useState<Bargeldzeile[] | null>(null)
   const [nachtragLaeuft, setNachtragLaeuft] = useState(false)
   const [nachtragFehler, setNachtragFehler] = useState<string | null>(null)
   /**
@@ -362,6 +362,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   function oeffneBargeld() {
     if (arbeitet) return
     setBargeldFehler(null)
+    setTresorWarnung(null)
     setSchonGebucht(null)
     setEntwurf(neuerBargeldentwurf())
   }
@@ -673,7 +674,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setDetail(null)
     setDetailLadefehler(null)
     setBeteiligte([])
-    setAbschlussBargeld([])
+    setAbschlussBargeld(null)
     setNachtragFehler(null)
     setNachtragHinweis(null)
     // Beim OEFFNEN und nicht beim Absenden — siehe den Absatz an
@@ -695,7 +696,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setDetail(null)
     setDetailLadefehler(null)
     setBeteiligte([])
-    setAbschlussBargeld([])
+    setAbschlussBargeld(null)
     setNachtragFehler(null)
     setNachtragHinweis(null)
     setKorrekturKennung(null)
