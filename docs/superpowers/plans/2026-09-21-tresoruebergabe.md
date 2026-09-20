@@ -545,3 +545,36 @@ Veranstaltung beginnt.
   `private.abschluss_soll` und `public.abschluss_bargeld`. Wer später eine dritte
   Auswertung über `bargeld_bewegung` schreibt, fenstert naheliegend auf `gebucht_am`.
   Gegengewicht ist Fall 9 in `191` — deshalb wird dieser Test **zuerst** geschrieben
+
+## 13. Nachtrag: wo die Umsetzung vom Plan abweicht
+
+Drei Stellen, alle beim Bauen aufgefallen und hier festgehalten, damit Plan und
+Wirklichkeit nicht auseinanderlaufen.
+
+**Die Monatswarnung kommt nach dem Buchen, nicht als Rückfrage davor.** Abschnitt 6
+sah vor: „Bei `warnung === 'monat_bereits_abgeschlossen'` eine Rückfrage vor dem
+Buchen … Trotzdem buchen?" Das lässt sich nicht bauen, ohne zu raten. Ob für den
+gewählten Monat ein Bericht vorliegt, weiss nur die Datenbank — die Policy
+`monatsabschluss_lesen` (`20260903060000_inventur_monat.sql:224-226`) zeigt
+`monatsabschluss` erst ab **Verwalter**, und buchen darf laut Entscheidung **jedes
+aktive Konto**. Eine Rückfrage vorher müsste also entweder eine Leseberechtigung
+verlangen, die der buchenden Person fehlt, oder auf Verdacht fragen. Umgesetzt ist
+deshalb: Die Buchung geht durch (sperren wäre ohnehin falsch — das Geld ist wirklich
+gegangen), und die Antwort trägt die Warnung, die die Seite als Hinweiskasten zeigt.
+Der Warnkasten **vor** dem Buchen bleibt wie geplant, denn der hängt an
+`periode.daten.zeitraumVon` und braucht keine fremde Leseberechtigung. F-57 und
+Kapitel 3.5 der Verfahrensdokumentation sind entsprechend formuliert.
+
+**Der Monatsbericht bekommt einen eigenen Abschnitt statt einer Zeile unter der
+Abschlusstabelle.** Dort hing die Summe bisher im Zweig „es gibt Kassenabschlüsse"
+(`MonatsabschlussDetail.tsx`, `DruckMonatsabschluss.tsx`) und verschwand ohne sie
+ganz. Seit es Zwischenübergaben gibt, kann ein Monat Geld im Tresor haben, ohne dass
+ein einziger Abschluss in ihm beginnt — die Zahl wäre dann unsichtbar gewesen.
+
+**`180_rpc_bargeld.sql` setzt seither seine eigene Periode.** Die Marke
+`nachtraeglich` entsteht aus dem Vergleich mit `private.abschluss_periode()`; ohne
+eine gesetzte Eröffnung hinge der Fall daran, was eine Handabnahme in dev zuletzt
+hinterlassen hat. Dieselbe Bauform wie in `193`, dazu ein geleerter und neu
+gesetzter `monatsabschluss`, damit der Auslöser der Warnung ein **fester** Monat
+(2020-01) ist und kein gleitendes Fenster, das in der ersten Nachtstunde eines
+Monatsersten anders ausfiele.
