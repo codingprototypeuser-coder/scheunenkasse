@@ -231,7 +231,7 @@ export async function fuegePreislistePositionHinzu(
   return { artikelId: zeile.artikel_id, preisCent: zeile.preis_cent, gueltigAb: zeile.gueltig_ab }
 }
 
-/** Ein Eintrag aus dem Uebersteuerungs-Verlauf (F-43, das Protokoll). */
+/** Ein Eintrag aus dem "Aktivierungs-Verlauf" (F-43, das Protokoll). */
 export interface Uebersteuerung {
   id: string
   preislisteId: string
@@ -248,7 +248,7 @@ interface UebersteuerungZeile {
   erstellt_am: string
 }
 
-/** Der Uebersteuerungs-Verlauf, neueste zuerst — das Protokoll aus F-43. */
+/** Der "Aktivierungs-Verlauf", neueste zuerst — das Protokoll aus F-43. */
 export async function ladeUebersteuerungen(client: Kassenclient): Promise<Uebersteuerung[]> {
   const { data, error, status } = await client
     .from('preisliste_uebersteuerung')
