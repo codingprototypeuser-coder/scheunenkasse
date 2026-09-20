@@ -128,7 +128,9 @@ describe('DruckMonatsabschluss', () => {
       ],
       ranglisteArtikel: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', menge: 12,
                            umsatzCent: 3600, rohertragCent: null, rohertragUnvollstaendig: true }],
-      wareneingaenge: [], kassenabschluesse: [], uebergabeSummeCent: 0, bestandsveraenderung: [],
+      wareneingaenge: [], kassenabschluesse: [], uebergabeSummeCent: 0,
+      uebergabeAbschlussCent: 0, uebergabeZwischenCent: 0, zwischenuebergaben: [],
+      bestandsveraenderung: [],
       hinweise: ['Ein Wareneingang wurde in einem anderen Monat erfasst.'],
     },
   }

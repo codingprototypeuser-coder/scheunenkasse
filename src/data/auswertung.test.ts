@@ -86,6 +86,9 @@ const BERICHT_DOMAENE: MonatsberichtDaten = {
     korrigiert: true, gegengezeichnet: false,
   }],
   uebergabeSummeCent: 700,
+  uebergabeAbschlussCent: 700,
+  uebergabeZwischenCent: 0,
+  zwischenuebergaben: [],
   bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: 20 }],
   hinweise: ['Ein Hinweis.'],
 }

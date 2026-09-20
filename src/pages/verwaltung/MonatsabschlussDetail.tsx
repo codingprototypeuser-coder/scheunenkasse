@@ -286,10 +286,70 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                 ))}
               </tbody>
             </table>
-            <p>
-              Summe der Tresorübergaben: <Betrag cent={bericht.uebergabeSummeCent} />
-            </p>
           </>
+        )}
+      </section>
+
+      {/* EIN EIGENER ABSCHNITT, und nicht mehr ein Satz unter der
+          Abschlusstabelle. Die Summe hing dort im Zweig „es gibt Abschlüsse"
+          und verschwand ohne sie ganz — seit es Zwischenuebergaben gibt (F-57),
+          kann ein Monat Geld im Tresor haben, ohne dass ein einziger
+          Kassenabschluss in ihm beginnt. */}
+      <section className="flex flex-col gap-2">
+        <h3 className="text-lg font-medium">Tresorübergaben</h3>
+        <p>
+          Beim Abschluss übergeben: <Betrag cent={bericht.uebergabeAbschlussCent} />
+        </p>
+        <p>
+          Zwischendurch übergeben: <Betrag cent={bericht.uebergabeZwischenCent} />
+        </p>
+        <p>
+          <strong>
+            Summe der Tresorübergaben: <Betrag cent={bericht.uebergabeSummeCent} />
+          </strong>
+        </p>
+        {bericht.zwischenuebergaben.length === 0 ? (
+          <p className="text-text-schwach">
+            In diesem Monat wurde zwischendurch kein Geld in den Tresor gegeben.
+          </p>
+        ) : (
+          <table role="table" className="kartenliste w-full border-collapse text-left">
+            <thead>
+              <tr role="row" className="border-b border-rand">
+                <th scope="col" role="columnheader" className="py-2">
+                  Übergeben am
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Betrag
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Person
+                </th>
+                <th scope="col" role="columnheader" className="py-2">
+                  Bemerkung
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {bericht.zwischenuebergaben.map((u) => (
+                <tr role="row" key={u.bargeldBewegungId} className="border-b border-rand">
+                  <td role="cell" data-label="Übergeben am" className="py-2">
+                    {formatiereZeitpunkt(u.uebergebenAm)}
+                    {u.nachtraeglich && <span className="text-text-schwach"> (nachgetragen)</span>}
+                  </td>
+                  <td role="cell" data-label="Betrag" className="py-2">
+                    <Betrag cent={u.betragCent} />
+                  </td>
+                  <td role="cell" data-label="Person" className="py-2">
+                    {u.person}
+                  </td>
+                  <td role="cell" data-label="Bemerkung" className="py-2 text-text-schwach">
+                    {u.kommentar}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
 

@@ -38,12 +38,22 @@ import {
   KORREKTUR_STAND_TITEL,
   KORREKTUR_TITEL,
   KORREKTUR_WERT_BESCHRIFTUNG,
+  BARGELD_LEER,
+  BARGELD_TITEL,
+  TRESOR_MARKE,
   UEBERGABE_LAEUFT_AUSEINANDER,
   ZAEHLUNG_LEER,
   ZAEHLUNG_TITEL,
+  bargeldbeschriftung,
   feldname,
 } from './saetze'
-import type { Abschlusszeile, Beteiligter, Detaildaten, Korrekturfeld } from './typen'
+import type {
+  Abschlusszeile,
+  Bargeldzeile,
+  Beteiligter,
+  Detaildaten,
+  Korrekturfeld,
+} from './typen'
 
 /**
  * Eine Zahlenzeile des Dialogs: Beschriftung links, Betrag rechts.
@@ -256,6 +266,7 @@ export function Abschlussdetail({
   laedt,
   ladefehler,
   beteiligte,
+  bargeld,
   darfGegenzeichnen,
   istEigenerAbschluss,
   darfKorrigieren,
@@ -275,6 +286,15 @@ export function Abschlussdetail({
   ladefehler: string | null
   /** Leer, solange die Rolle keine Namen bekommt — das ist kein Fehler. */
   beteiligte: Beteiligter[]
+  /**
+   * Die Bargeldvorgaenge im Zeitraum dieses Abschlusses (F-57).
+   *
+   * SIE ERKLAEREN DIE ZAHLEN DARUEBER, und deshalb stehen sie hier: Der
+   * Sollbestand rechnet einen Bargeldvorgang zu dem Zeitraum, in dem das Geld
+   * den Kasten verliess. Die Liste fenstert genauso; eine spaet gebuchte
+   * Tresoruebergabe steht darin, eine nachgetragene nicht.
+   */
+  bargeld: Bargeldzeile[]
   /** Anzeige, nicht Durchsetzung: der Guard steht in der Datenbank (N-13). */
   darfGegenzeichnen: boolean
   /**
@@ -335,6 +355,7 @@ export function Abschlussdetail({
   )
 
   const zaehlungId = useId()
+  const bargeldId = useId()
   const gegenzeichnungId = useId()
   const korrekturId = useId()
   const standId = useId()
@@ -574,6 +595,46 @@ export function Abschlussdetail({
                       {/* Die einzige Multiplikation des Dialogs — dieselbe
                           Teilsumme, die die Zaehlmaske schon zeigt. */}
                       <Betrag cent={posten.stueckelungCent * posten.anzahl} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {/* 3a. Das Bargeld des Zeitraums (F-57).
+                 ES STEHT UNTER DEN ZAHLEN UND NICHT DARUEBER, weil es sie
+                 erklaert: Die Einlagen und Entnahmen dieses Zeitraums sind
+                 genau die Posten, die den Sollbestand vom Anfangswechselgeld
+                 weggetragen haben. Eine Tresoruebergabe erscheint hier mit
+                 ihrem Uebergabezeitpunkt, auch wenn sie erst nach dem
+                 Abschluss gebucht wurde; eine NACHGETRAGENE erscheint nicht,
+                 weil ihr Geld schon in einer frueheren Periode fehlte. */}
+          {!laedt && (
+            <section aria-labelledby={bargeldId} className="flex flex-col gap-2">
+              <h3 id={bargeldId} className="font-semibold">
+                {BARGELD_TITEL}
+              </h3>
+              {bargeld.length === 0 ? (
+                <p className="text-text-schwach">{BARGELD_LEER}</p>
+              ) : (
+                <ul className="flex flex-col">
+                  {bargeld.map((vorgang) => (
+                    <li
+                      key={vorgang.id}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rand py-1"
+                    >
+                      <span className="min-w-24">{bargeldbeschriftung(vorgang)}</span>
+                      <Betrag cent={vorgang.betragCent} />
+                      {vorgang.uebergebenAm !== null && (
+                        <span className="text-sm text-text-schwach">
+                          {TRESOR_MARKE} {formatiereZeitpunkt(vorgang.uebergebenAm)}
+                        </span>
+                      )}
+                      <span className="text-sm text-text-schwach">{vorgang.person}</span>
+                      {vorgang.kommentar !== null && (
+                        <span className="text-sm text-text-schwach">{vorgang.kommentar}</span>
+                      )}
                     </li>
                   ))}
                 </ul>

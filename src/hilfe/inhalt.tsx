@@ -130,6 +130,17 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
   {
+    begriff: 'Zwischenübergabe',
+    erklaerung: (
+      <>
+        Geld, das mitten im Betrieb in den Tresor gebracht wird, weil die
+        Kassette zu voll wird. Sie ist eine Entnahme mit festgehaltenem
+        Zeitpunkt: Der Sollbestand rechnet sie dem Zeitraum zu, in dem das Geld
+        den Kasten verlassen hat, nicht dem, in dem sie jemand eingetragen hat.
+      </>
+    ),
+  },
+  {
     begriff: 'Sonderliste',
     erklaerung: (
       <>
@@ -394,6 +405,12 @@ export const HILFE = {
           „Kommentar“ ausfüllen, dann „Buchen“.
         </li>
         <li>
+          <strong>Geld in den Tresor geben:</strong> unter „Geld in den Tresor
+          geben“ den „Betrag“ eintragen, bei Bedarf eine „Bemerkung“, dann
+          „Jetzt“ oder „Früher übergeben“ wählen und auf „In den Tresor geben“
+          tippen.
+        </li>
+        <li>
           <strong>Abschliessen:</strong> unter „Kasse abschließen“ die fünfzehn
           Stückelungsfelder zählen, „Wechselgeld, das im Kasten bleibt“
           eintragen, bei Bedarf „Gegenzeichnung (freiwillig)“ und den „Anlass“
@@ -409,7 +426,17 @@ export const HILFE = {
           der Abschluss gebucht ist. Wer vorher wüsste, was herauskommen soll,
           zählte anders.
         </li>
-        <li>Eine Entnahme braucht einen Kommentar von mindestens drei Zeichen.</li>
+        <li>
+          Eine Entnahme braucht einen Kommentar von mindestens drei Zeichen.
+          Eine Übergabe an den Tresor nicht: Sie sagt schon selbst, wohin das
+          Geld ging.
+        </li>
+        <li>
+          <strong>Eine vergessene Übergabe lässt sich nachtragen</strong>, ohne
+          Frist. Sie erklärt dann nur, sie verrechnet nicht: Der Fehlbetrag des
+          alten Abends bleibt stehen, und der Sollbestand des laufenden
+          Zeitraums sinkt nicht. Die Maske sagt das, bevor gebucht wird.
+        </li>
         <li>
           Ein gebuchter Abschluss ist unveränderlich. Eine Korrektur durch einen
           Admin überschreibt ihn nicht, sondern wird daneben festgehalten.

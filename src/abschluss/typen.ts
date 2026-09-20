@@ -18,15 +18,60 @@ export interface Zaehlzeile {
 /** Die Art eines Bargeldvorgangs. Die Richtung steckt im Typ (F-17). */
 export type Bargeldtyp = 'einlage' | 'entnahme' | 'trinkgeld'
 
-/** Ein Bargeldvorgang, wie ihn die Liste der laufenden Periode zeigt. */
+/**
+ * Ein Bargeldvorgang, wie ihn die Liste der laufenden Periode zeigt.
+ *
+ * uebergebenAm IST das Kennzeichen "ging in den Tresor" (F-57). Eine zweite
+ * Marke `anTresor` waere dieselbe Aussage doppelt; die Datenbank fuehrt sie
+ * aus demselben Grund nicht. nachtraeglich sagt, dass der Zeitpunkt vor dem
+ * Beginn der laufenden Periode lag — die Buchung erklaert dann, sie verrechnet
+ * nicht.
+ */
 export interface Bargeldzeile {
   id: string
   typ: Bargeldtyp
   betragCent: number
   gebuchtAm: string
+  uebergebenAm: string | null
+  nachtraeglich: boolean
   person: string
   kommentar: string | null
 }
+
+/**
+ * Der Auftrag an public.bargeld_buchen.
+ *
+ * ALS OBJEKT UND NICHT ALS SECHS STELLUNGSPARAMETER: Zwei benachbarte
+ * nullbare Felder (kommentar, uebergebenAm) und zwei Wahrheitswerte in Folge
+ * sind genau die Stelle, an der eine vertauschte Reihenfolge stumm durchgeht.
+ *
+ * uebergebenAm = null heisst "jetzt": Den Zeitpunkt nimmt dann der Server
+ * unter der Sperre. Ein Geraetezeitstempel fuer den Normalfall waere ein Hebel
+ * auf den Sollbestand.
+ */
+export interface Bargeldauftrag {
+  kennung: string
+  typ: Bargeldtyp
+  betragCent: number
+  kommentar: string | null
+  anTresor: boolean
+  uebergebenAm: string | null
+}
+
+/** Was public.bargeld_buchen zurueckgibt. */
+export interface Bargeldergebnis {
+  bereitsGebucht: boolean
+  uebergebenAm: string | null
+  nachtraeglich: boolean | null
+  warnung: Bargeldwarnung | null
+}
+
+/**
+ * Die eine Warnung, die ein Bargeldvorgang tragen kann: Der Zeitpunkt der
+ * Uebergabe faellt in einen Monat, fuer den schon ein Bericht vorliegt. Der
+ * Bericht ist unveraenderlich und enthaelt diese Uebergabe dauerhaft nicht.
+ */
+export type Bargeldwarnung = 'monat_bereits_abgeschlossen'
 
 /**
  * Der Kopf der Abschlussmaske.

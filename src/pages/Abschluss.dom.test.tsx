@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Abschluss } from './Abschluss'
-import { bucheBargeld, ladeBargeld } from '../data/bargeld'
+import { bucheBargeld, ladeAbschlussBargeld, ladeBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
 import {
   bucheAbschluss,
@@ -81,6 +81,8 @@ const TRINKGELD: Bargeldzeile = {
   typ: 'trinkgeld',
   betragCent: 350,
   gebuchtAm: '2026-09-09T16:20:00+00:00',
+  uebergebenAm: null,
+  nachtraeglich: false,
   person: 'Anna',
   kommentar: null,
 }
@@ -90,6 +92,8 @@ const ENTNAHME: Bargeldzeile = {
   typ: 'entnahme',
   betragCent: 10000,
   gebuchtAm: '2026-09-09T16:40:00+00:00',
+  uebergebenAm: null,
+  nachtraeglich: false,
   person: 'Bernd',
   kommentar: 'in den Tresor',
 }
@@ -98,10 +102,16 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(ladePeriode).mockResolvedValue(LAUFENDE_PERIODE)
   vi.mocked(ladeBargeld).mockResolvedValue([])
+  vi.mocked(ladeAbschlussBargeld).mockResolvedValue([])
   vi.mocked(ladeAbschluesse).mockResolvedValue([])
   vi.mocked(ladeGegenzeichner).mockResolvedValue([])
   vi.mocked(bucheEroeffnung).mockResolvedValue({ bereitsGebucht: false, warnung: null })
-  vi.mocked(bucheBargeld).mockResolvedValue({ bereitsGebucht: false })
+  vi.mocked(bucheBargeld).mockResolvedValue({
+    bereitsGebucht: false,
+    uebergebenAm: null,
+    nachtraeglich: false,
+    warnung: null,
+  })
   vi.mocked(bucheAbschluss).mockResolvedValue({
     abschlussId: 'a-1',
     bereitsGebucht: false,
@@ -328,7 +338,14 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     await waitFor(() =>
-      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, expect.any(String), 'trinkgeld', 350, null),
+      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
+        kennung: expect.any(String),
+        typ: 'trinkgeld',
+        betragCent: 350,
+        kommentar: null,
+        anTresor: false,
+        uebergebenAm: null,
+      }),
     )
   })
 
@@ -385,13 +402,14 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     await waitFor(() =>
-      expect(bucheBargeld).toHaveBeenCalledWith(
-        CLIENT,
-        expect.any(String),
-        'entnahme',
-        10000,
-        'in den Tresor',
-      ),
+      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
+        kennung: expect.any(String),
+        typ: 'entnahme',
+        betragCent: 10000,
+        kommentar: 'in den Tresor',
+        anTresor: false,
+        uebergebenAm: null,
+      }),
     )
   })
 
@@ -1383,7 +1401,12 @@ describe('Nachlese zu Etappe 7', () => {
     // N-04: Der Wiederholungsversuch nach verlorener Antwort ist kein Fehler,
     // sieht aber ohne Hinweis genau wie eine frische Buchung aus — und wer
     // zweimal 20 € Entnahme in der Liste sieht, sucht den zweiten Vorgang.
-    vi.mocked(bucheBargeld).mockResolvedValue({ bereitsGebucht: true })
+    vi.mocked(bucheBargeld).mockResolvedValue({
+      bereitsGebucht: true,
+      uebergebenAm: null,
+      nachtraeglich: null,
+      warnung: null,
+    })
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))

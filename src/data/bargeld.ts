@@ -1,7 +1,14 @@
 import type { Kassenclient } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import { zuAppError } from '../lib/errors'
-import type { Bargeldtyp, Bargeldzeile } from '../abschluss/typen'
+import { alsBerlinerZeitpunkt } from '../lib/datetime'
+import type {
+  Bargeldauftrag,
+  Bargeldergebnis,
+  Bargeldtyp,
+  Bargeldwarnung,
+  Bargeldzeile,
+} from '../abschluss/typen'
 
 /**
  * Der Zugriff auf die Bargeldvorgaenge (F-17) — die einzige Stelle der
@@ -47,6 +54,8 @@ interface BargeldRohzeile {
   typ: Bargeldtyp
   betrag_cent: number
   gebucht_am: string
+  uebergeben_am: string | null
+  nachtraeglich: boolean
   person: string
   kommentar: string | null
 }
@@ -57,9 +66,22 @@ function zuBargeldzeile(zeile: BargeldRohzeile): Bargeldzeile {
     typ: zeile.typ,
     betragCent: zeile.betrag_cent,
     gebuchtAm: zeile.gebucht_am,
+    uebergebenAm: zeile.uebergeben_am,
+    nachtraeglich: zeile.nachtraeglich,
     person: zeile.person,
     kommentar: zeile.kommentar,
   }
+}
+
+/**
+ * Ein leeres <input type="datetime-local"> liefert '', und ohne diese Zeile
+ * ginge daraus ' Europe/Berlin' an PostgREST. PostgREST castet das Argument
+ * gegen timestamptz, BEVOR der Funktionsrumpf laeuft — heraus kaeme ein
+ * englisches 22007 statt des deutschen SK057-Satzes. Dieselbe Wache wie
+ * zeitpunktOderNull in src/data/auswertung.ts.
+ */
+function uebergabezeitpunkt(wert: string | null): string | null {
+  return wert === null || wert === '' ? null : alsBerlinerZeitpunkt(wert)
 }
 
 /** Die Bargeldvorgaenge der laufenden Kassenperiode, neueste zuerst. */
@@ -74,21 +96,44 @@ export async function ladeBargeld(client: Kassenclient): Promise<Bargeldzeile[]>
 }
 
 /**
+ * Die Bargeldvorgaenge im Zeitraum eines bereits gebuchten Abschlusses (F-57).
+ *
+ * SIE FENSTERT AUF DEN UEBERGABEZEITPUNKT, nicht auf die Buchung — dieselbe
+ * Rechnung wie der Sollbestand. Dadurch erklaert die Liste die Zahlen, die die
+ * Detailansicht darueber nennt: Eine spaet gebuchte Uebergabe steht hier, eine
+ * nachgetragene nicht. Letztere steht dafuer in der Liste der LAUFENDEN
+ * Periode, und die Marke "nachgetragen" sagt dort, warum.
+ */
+export async function ladeAbschlussBargeld(
+  client: Kassenclient,
+  abschlussId: string,
+): Promise<Bargeldzeile[]> {
+  const { data, error, status } = await client.rpc('abschluss_bargeld', {
+    p_abschluss_id: abschlussId,
+  })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  // Eine unbekannte Kennung antwortet mit [] und nicht mit null — null saehe
+  // aus wie ein Fehlschlag.
+  return ((data ?? []) as unknown as BargeldRohzeile[]).map(zuBargeldzeile)
+}
+
+/**
  * Einen Bargeldvorgang buchen. Idempotent ueber die vom Aufrufer vergebene
  * Kennung (N-04); der zweite Aufruf meldet `bereitsGebucht`.
  */
 export async function bucheBargeld(
   client: Kassenclient,
-  bewegungId: string,
-  typ: Bargeldtyp,
-  betragCent: number,
-  kommentar: string | null,
-): Promise<{ bereitsGebucht: boolean }> {
+  auftrag: Bargeldauftrag,
+): Promise<Bargeldergebnis> {
   const argumente = {
-    p_bewegung_id: bewegungId,
-    p_typ: typ,
-    p_betrag_cent: betragCent,
-    p_kommentar: kommentar,
+    p_bewegung_id: auftrag.kennung,
+    p_typ: auftrag.typ,
+    p_betrag_cent: auftrag.betragCent,
+    p_kommentar: auftrag.kommentar,
+    p_an_tresor: auftrag.anTresor,
+    p_uebergeben_am: uebergabezeitpunkt(auftrag.uebergebenAm),
   } satisfies Record<keyof BargeldBuchenArgsGeneriert, unknown>
 
   const { data, error, status } = await client.rpc(
@@ -99,14 +144,25 @@ export async function bucheBargeld(
   )
 
   if (error !== null && error !== undefined) {
-    // SK001, SK086, SK087, SK088 und SK089 formulieren bereits deutsche Saetze
-    // fuer den Tresen; zuAppError reicht sie unveraendert durch (Ruling R25).
-    // Uebersetzt wird hier nichts — es gibt keinen PostgREST-Code, den ein
-    // Bediener ausloesen koennte und den die Funktion nicht schon abfaengt
-    // (Ruling R23).
+    // SK001, SK057, SK086, SK087, SK088 und SK089 formulieren bereits deutsche
+    // Saetze fuer den Tresen; zuAppError reicht sie unveraendert durch
+    // (Ruling R25). Uebersetzt wird hier nichts — es gibt keinen
+    // PostgREST-Code, den ein Bediener ausloesen koennte und den die Funktion
+    // nicht schon abfaengt (Ruling R23).
     throw zuAppError(error, status)
   }
 
-  const antwort = data as unknown as { bereits_gebucht: boolean }
-  return { bereitsGebucht: antwort.bereits_gebucht }
+  const antwort = data as unknown as {
+    bereits_gebucht: boolean
+    uebergeben_am: string | null
+    nachtraeglich: boolean | null
+    warnung: Bargeldwarnung | null
+  }
+
+  return {
+    bereitsGebucht: antwort.bereits_gebucht,
+    uebergebenAm: antwort.uebergeben_am,
+    nachtraeglich: antwort.nachtraeglich,
+    warnung: antwort.warnung,
+  }
 }

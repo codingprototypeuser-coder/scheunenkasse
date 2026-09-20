@@ -7,7 +7,7 @@
  * Betrag ausschliesslich ueber <Betrag cent={} />.
  */
 
-import type { Korrekturfeld } from './typen'
+import type { Bargeldzeile, Korrekturfeld } from './typen'
 
 export const DETAIL_OEFFNEN = 'Ansehen'
 export const DETAIL_TITEL = 'Kassenabschluss'
@@ -20,6 +20,24 @@ export const MERKMAL_KORRIGIERT = 'korrigiert'
 
 export const ZAEHLUNG_TITEL = 'Zählprotokoll'
 export const ZAEHLUNG_LEER = 'Zu diesem Abschluss ist kein Zählprotokoll gespeichert.'
+
+export const BARGELD_TITEL = 'Bargeld in diesem Zeitraum'
+export const BARGELD_LEER = 'In diesem Zeitraum wurde kein Bargeldvorgang gebucht.'
+export const TRESOR_MARKE = 'übergeben am'
+
+/**
+ * Die Beschriftung einer Zeile der Bargeldliste.
+ *
+ * Eine Tresoruebergabe IST eine Entnahme, aber „Entnahme" waere hier die
+ * schwaechere Auskunft: Wo das Geld hinging, steht bei ihr fest, und genau das
+ * unterscheidet sie von jeder anderen.
+ */
+export function bargeldbeschriftung(zeile: Bargeldzeile): string {
+  if (zeile.uebergebenAm !== null) return 'An den Tresor'
+  if (zeile.typ === 'einlage') return 'Einlage'
+  if (zeile.typ === 'entnahme') return 'Entnahme'
+  return 'Trinkgeld'
+}
 
 export const GEGENZEICHNUNG_TITEL = 'Gegenzeichnung'
 export const GEGENZEICHNUNG_FEHLT = 'Dieser Abschluss ist nicht gegengezeichnet.'

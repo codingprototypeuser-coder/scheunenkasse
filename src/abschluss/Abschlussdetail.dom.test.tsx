@@ -120,6 +120,7 @@ const vorgaben: ComponentProps<typeof Abschlussdetail> = {
   laedt: false,
   ladefehler: null,
   beteiligte: [],
+  bargeld: [],
   darfGegenzeichnen: false,
   istEigenerAbschluss: false,
   darfKorrigieren: false,

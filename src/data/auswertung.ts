@@ -212,11 +212,43 @@ interface BerichtDatenRoh {
     gegengezeichnet: boolean
   }[]
   uebergabe_summe_cent: number
+  /**
+   * ERST AB schema_version 2 (F-57). Eine gespeicherte Fassung 1 kennt diese
+   * Schluessel nicht, und der Monatsbericht ist unveraenderlich: Sie bleibt
+   * bitgleich, wie sie ist, und muss weiter rendern.
+   */
+  uebergabe_abschluss_cent?: number
+  uebergabe_zwischen_cent?: number
+  zwischenuebergaben?: {
+    bargeld_bewegung_id: string
+    uebergeben_am: string
+    gebucht_am: string
+    betrag_cent: number
+    person: string
+    kommentar: string | null
+    nachtraeglich: boolean
+  }[]
   bestandsveraenderung: { artikel_id: string; artikel_bezeichnung: string; menge_veraendert: number }[]
   hinweise: string[]
 }
 
+/**
+ * DIE VERSIONSWEICHE (F-57). Bis Fassung 1 kannte der Bericht genau eine
+ * Uebergabesumme, und die stammte ausschliesslich aus den Kassenabschluessen.
+ * Fassung 2 zerlegt sie in zwei Teile.
+ *
+ * FUER EINE ALTE FASSUNG IST uebergabeAbschlussCent = uebergabeSummeCent, und
+ * das ist keine Notloesung, sondern die Wahrheit ueber jene Zahl: Zu ihrer
+ * Zeit gab es keine Zwischenuebergabe, also bestand die Summe restlos aus dem
+ * Abschlussanteil. Die Liste bleibt leer und der Zwischenanteil null.
+ *
+ * ALTE BERICHTE WERDEN DABEI NICHT RUECKWIRKEND RICHTIG. War eine fruehere
+ * Entnahme in Wahrheit eine Uebergabe, bleibt sie es nur im Kommentartext —
+ * nicht heilbar und nicht erkennbar. Wer Monate vergleicht, muss das wissen.
+ */
 function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
+  const alt = roh.schema_version < 2
+
   return {
     schemaVersion: roh.schema_version,
     monat: roh.monat,
@@ -245,6 +277,21 @@ function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
       gegengezeichnet: k.gegengezeichnet,
     })),
     uebergabeSummeCent: roh.uebergabe_summe_cent,
+    uebergabeAbschlussCent: alt
+      ? roh.uebergabe_summe_cent
+      : (roh.uebergabe_abschluss_cent ?? 0),
+    uebergabeZwischenCent: alt ? 0 : (roh.uebergabe_zwischen_cent ?? 0),
+    zwischenuebergaben: alt
+      ? []
+      : (roh.zwischenuebergaben ?? []).map((u) => ({
+          bargeldBewegungId: u.bargeld_bewegung_id,
+          uebergebenAm: u.uebergeben_am,
+          gebuchtAm: u.gebucht_am,
+          betragCent: u.betrag_cent,
+          person: u.person,
+          kommentar: u.kommentar,
+          nachtraeglich: u.nachtraeglich,
+        })),
     bestandsveraenderung: roh.bestandsveraenderung.map((b) => ({
       artikelId: b.artikel_id,
       artikelBezeichnung: b.artikel_bezeichnung,

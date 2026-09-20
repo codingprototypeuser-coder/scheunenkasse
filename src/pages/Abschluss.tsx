@@ -6,10 +6,11 @@ import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
 import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
+import { Kalendersymbol } from '../components/Kalendersymbol'
 import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Warten } from '../components/Warten'
-import { ladeBargeld, bucheBargeld } from '../data/bargeld'
+import { ladeBargeld, ladeAbschlussBargeld, bucheBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
 import type { Eroeffnungswarnung } from '../data/kasseneroeffnung'
 import {
@@ -25,6 +26,7 @@ import {
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import { ANLASS_NAME } from '../abschluss/anlass'
 import {
+  bargeldbeschriftung,
   DETAIL_OEFFNEN,
   GEGENZEICHNEN_FERTIG,
   GEGENZEICHNEN_SCHON,
@@ -38,6 +40,7 @@ import type {
   Abschlusszeile,
   Anlassart,
   Bargeldtyp,
+  Bargeldzeile,
   Beteiligter,
   Detaildaten,
   Korrekturfeld,
@@ -88,16 +91,15 @@ const BARGELDTYPEN: { wert: Bargeldtyp; text: string }[] = [
   { wert: 'trinkgeld', text: 'Trinkgeld' },
 ]
 
-const TYPTEXT: Record<Bargeldtyp, string> = {
-  einlage: 'Einlage',
-  entnahme: 'Entnahme',
-  trinkgeld: 'Trinkgeld',
-}
-
 const ENTNAHME_OHNE_GRUND =
   'Eine Entnahme wird erklärt. Bitte mindestens drei Zeichen angeben.'
 
 const BARGELD_LEER = 'In dieser Periode wurde noch kein Bargeldvorgang gebucht.'
+
+const MONAT_SCHON_BERICHTET =
+  'Für diesen Monat liegt bereits ein Monatsabschluss vor. Der Bericht ist ' +
+  'unveränderlich und enthält diese Übergabe nicht. Die Buchung selbst ist in Ordnung.'
+
 
 /** Wie viele Abschluesse der Verlauf zeigt (F-54). */
 const VERLAUF_GRENZE = 20
@@ -136,6 +138,28 @@ interface Bargeldentwurf {
   kommentar: string
 }
 
+/**
+ * Der Entwurf einer Tresoruebergabe (F-57) — ein EIGENER Dialog und kein
+ * vierter Knopf im Bargeldformular.
+ *
+ * Der Grund ist nicht Kosmetik: Die Uebergabe hat eine andere Pflichtlage
+ * (die Bemerkung ist freiwillig) und ein Feld mehr (den Zeitpunkt). Beides in
+ * denselben Dialog zu fuellen hiesse, dort drei Felder je nach Typ ein- und
+ * auszublenden — die Stelle, an der am Tresen jemand die falsche Art bucht.
+ *
+ * `frueher` ist der Umschalter. Bei false schickt der Client `uebergebenAm:
+ * null`, und der Server nimmt seinen eigenen Zeitpunkt unter der Sperre; ein
+ * Geraetezeitstempel fuer den Normalfall waere ein Hebel auf den Sollbestand.
+ */
+interface Tresorentwurf {
+  kennung: string
+  betrag: string
+  betragFehler: string | null
+  bemerkung: string
+  frueher: boolean
+  uebergebenAm: string
+}
+
 interface Eroeffnungsentwurf {
   kennung: string
   wechselgeld: string
@@ -146,6 +170,17 @@ interface Eroeffnungsentwurf {
 
 function neuerBargeldentwurf(): Bargeldentwurf {
   return { kennung: neueKennung(), typ: 'einlage', betrag: '', betragFehler: null, kommentar: '' }
+}
+
+function neuerTresorentwurf(): Tresorentwurf {
+  return {
+    kennung: neueKennung(),
+    betrag: '',
+    betragFehler: null,
+    bemerkung: '',
+    frueher: false,
+    uebergebenAm: '',
+  }
 }
 
 function neuerEroeffnungsentwurf(erneut: boolean): Eroeffnungsentwurf {
@@ -181,6 +216,22 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const [bargeldFehler, setBargeldFehler] = useState<string | null>(null)
   const [bucht, setBucht] = useState(false)
 
+  const [tresor, setTresor] = useState<Tresorentwurf | null>(null)
+  const [tresorFehler, setTresorFehler] = useState<string | null>(null)
+  /**
+   * Die Antwort des Servers auf eine gebuchte Uebergabe in einen Monat, fuer
+   * den schon ein Bericht vorliegt.
+   *
+   * SIE KOMMT NACH DEM BUCHEN UND NICHT DAVOR, und das ist keine Nachlaessigkeit:
+   * Nur die Datenbank weiss, ob es den Bericht gibt — die Policy
+   * monatsabschluss_lesen zeigt ihn erst ab Verwalter, und buchen darf jedes
+   * aktive Konto. Eine Rueckfrage vorher muesste also raten. Sperren waere
+   * ohnehin falsch (das Geld ist wirklich in den Tresor gegangen);
+   * stillschweigend durchlassen auch, weil der Bericht unveraenderlich ist und
+   * diese Uebergabe dauerhaft nicht enthaelt.
+   */
+  const [tresorWarnung, setTresorWarnung] = useState<string | null>(null)
+
   // Das Zaehlformular ist eingeklappt, bis jemand es ausdruecklich oeffnet.
   const [zaehlkennung, setZaehlkennung] = useState<string | null>(null)
   const [zaehlung, setZaehlung] = useState<Record<number, string>>({})
@@ -211,6 +262,15 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const [detailLaedt, setDetailLaedt] = useState(false)
   const [detailLadefehler, setDetailLadefehler] = useState<string | null>(null)
   const [beteiligte, setBeteiligte] = useState<Beteiligter[]>([])
+  /**
+   * Die Bargeldvorgaenge im Zeitraum des geoeffneten Abschlusses (F-57).
+   *
+   * OHNE ROLLENSCHRANKE, anders als `beteiligte`: public.abschluss_bargeld
+   * traegt nur den SK001-Guard. bargeld_periode liefert dieselben Zeilen samt
+   * fremder Namen ohnehin jedem aktiven Konto, und die Kassenkraft, die das
+   * Geld in den Tresor gebracht hat, soll es danach wiederfinden.
+   */
+  const [abschlussBargeld, setAbschlussBargeld] = useState<Bargeldzeile[]>([])
   const [nachtragLaeuft, setNachtragLaeuft] = useState(false)
   const [nachtragFehler, setNachtragFehler] = useState<string | null>(null)
   /**
@@ -262,6 +322,28 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
   const hatPeriode = periode.phase === 'bereit' && periode.daten.hatVorgaenger
 
+  /**
+   * Liegt der gewaehlte Uebergabezeitpunkt vor dem Beginn des laufenden
+   * Zeitraums? Dann wird die Uebergabe nachgetragen, und der Kasten im Dialog
+   * sagt es, bevor jemand bucht.
+   *
+   * EIN HINWEIS UND KEINE WACHE (N-13). Verglichen wird hier mit der
+   * GERAETEZONE: Ein datetime-local-Feld liefert eine zonenlose Wanduhrzeit,
+   * und `new Date` liest sie als Ortszeit des Geraets. Am Tresen ist das
+   * Berlin, anderswo koennte es daneben liegen. Massgeblich ist ohnehin allein
+   * die Datenbank — sie rechnet den Vergleich unter der Sperre noch einmal und
+   * setzt die Marke `nachtraeglich`, die die Liste danach zeigt. Eine eigene
+   * Zonenrechnung im Browser waere eine zweite Umsetzung derselben Regel, die
+   * garantiert driftet (CLAUDE.md).
+   */
+  const liegtVorDerPeriode =
+    tresor !== null &&
+    tresor.frueher &&
+    tresor.uebergebenAm !== '' &&
+    periode.phase === 'bereit' &&
+    periode.daten.zeitraumVon !== null &&
+    new Date(tresor.uebergebenAm).getTime() < new Date(periode.daten.zeitraumVon).getTime()
+
   function oeffneEroeffnung(erneut: boolean) {
     // Still, weil der Zustand am Bildschirm ueber aria-busy und den
     // role="status"-Satz bereits angesagt ist (Ruling R100). Die zweite
@@ -282,6 +364,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setBargeldFehler(null)
     setSchonGebucht(null)
     setEntwurf(neuerBargeldentwurf())
+  }
+
+  function oeffneTresor() {
+    if (arbeitet) return
+    setTresorFehler(null)
+    setTresorWarnung(null)
+    setSchonGebucht(null)
+    setTresor(neuerTresorentwurf())
   }
 
   async function eroeffnen(ereignis: SubmitEvent) {
@@ -437,13 +527,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setBargeldFehler(null)
     setBucht(true)
     try {
-      const antwort = await bucheBargeld(
-        client,
-        entwurf.kennung,
-        entwurf.typ,
-        cent,
-        kommentar === '' ? null : kommentar,
-      )
+      const antwort = await bucheBargeld(client, {
+        kennung: entwurf.kennung,
+        typ: entwurf.typ,
+        betragCent: cent,
+        kommentar: kommentar === '' ? null : kommentar,
+        anTresor: false,
+        uebergebenAm: null,
+      })
       setSchonGebucht(
         antwort.bereitsGebucht
           ? 'Dieser Bargeldvorgang war bereits gebucht. Der erste Versuch ist angekommen.'
@@ -455,6 +546,56 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       periode.neuLaden()
     } catch (fehler) {
       setBargeldFehler(zuAppError(fehler).message)
+    } finally {
+      setBucht(false)
+    }
+  }
+
+  async function tresorBuchen(ereignis: SubmitEvent) {
+    ereignis.preventDefault()
+    if (tresor === null) return
+
+    const cent = parseEuroZuCent(tresor.betrag)
+    if (cent === null) {
+      setTresor({ ...tresor, betragFehler: 'Bitte einen Betrag eintragen, zum Beispiel 300,00.' })
+      return
+    }
+
+    // Bei „Früher übergeben" ohne Zeitpunkt fragt der Client, statt PostgREST
+    // einen leeren Cast rechnen zu lassen — der antwortete mit einem
+    // englischen 22007 statt des deutschen SK057-Satzes. Bequemlichkeit und
+    // KEINE Wache (N-13): Die Datenbank prueft dasselbe noch einmal.
+    if (tresor.frueher && tresor.uebergebenAm === '') {
+      setTresorFehler('Bitte den Zeitpunkt der Übergabe eintragen.')
+      return
+    }
+
+    const bemerkung = tresor.bemerkung.trim()
+
+    setTresorFehler(null)
+    setBucht(true)
+    try {
+      const antwort = await bucheBargeld(client, {
+        kennung: tresor.kennung,
+        typ: 'entnahme',
+        betragCent: cent,
+        kommentar: bemerkung === '' ? null : bemerkung,
+        anTresor: true,
+        uebergebenAm: tresor.frueher ? tresor.uebergebenAm : null,
+      })
+      setSchonGebucht(
+        antwort.bereitsGebucht
+          ? 'Diese Übergabe war bereits gebucht. Der erste Versuch ist angekommen.'
+          : null,
+      )
+      setTresorWarnung(
+        antwort.warnung === 'monat_bereits_abgeschlossen' ? MONAT_SCHON_BERICHTET : null,
+      )
+      setTresor(null)
+      bargeld.neuLaden()
+      periode.neuLaden()
+    } catch (fehler) {
+      setTresorFehler(zuAppError(fehler).message)
     } finally {
       setBucht(false)
     }
@@ -503,6 +644,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       if (offeneDetailId.current !== abschlussId) return
       setDetail(daten)
 
+      const vorgaenge = await ladeAbschlussBargeld(client, abschlussId)
+      if (offeneDetailId.current !== abschlussId) return
+      setAbschlussBargeld(vorgaenge)
+
       // public.abschluss_beteiligte verlangt mindestens Verwalter (N-09);
       // darunter liefe der Aufruf sicher in den Guard. Das ist eine
       // ANZEIGE-Entscheidung — durchgesetzt wird sie in der Datenbank.
@@ -528,6 +673,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setDetail(null)
     setDetailLadefehler(null)
     setBeteiligte([])
+    setAbschlussBargeld([])
     setNachtragFehler(null)
     setNachtragHinweis(null)
     // Beim OEFFNEN und nicht beim Absenden — siehe den Absatz an
@@ -549,6 +695,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setDetail(null)
     setDetailLadefehler(null)
     setBeteiligte([])
+    setAbschlussBargeld([])
     setNachtragFehler(null)
     setNachtragHinweis(null)
     setKorrekturKennung(null)
@@ -709,10 +856,27 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Bargeld in diesem Zeitraum</h2>
-            <Knopf aria-busy={arbeitet || undefined} onClick={oeffneBargeld}>
-              Bargeldvorgang buchen
-            </Knopf>
+            <div className="flex flex-wrap gap-2">
+              <Knopf aria-busy={arbeitet || undefined} onClick={oeffneBargeld}>
+                Bargeldvorgang buchen
+              </Knopf>
+              {/* Ein EIGENER Weg neben dem Bargeldvorgang, weil die Uebergabe
+                  eine eigene Pflichtlage hat (die Bemerkung ist freiwillig)
+                  und einen Zeitpunkt kennt. */}
+              <Knopf aria-busy={arbeitet || undefined} onClick={oeffneTresor}>
+                Geld in den Tresor geben
+              </Knopf>
+            </div>
           </div>
+
+          {/* Nach dem Buchen und nicht davor — siehe den Absatz an
+              tresorWarnung. Der Kasten bleibt stehen, bis der naechste Vorgang
+              beginnt. */}
+          {tresorWarnung !== null && (
+            <Hinweis art="warnung" titel="Für diesen Monat liegt schon ein Monatsabschluss vor">
+              <p>{tresorWarnung}</p>
+            </Hinweis>
+          )}
 
           {bargeld.phase === 'laedt' && <Warten text="Die Bargeldvorgänge werden geladen …" />}
 
@@ -739,9 +903,20 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   key={zeile.id}
                   className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rand py-2"
                 >
-                  <span className="min-w-24 font-medium">{TYPTEXT[zeile.typ]}</span>
+                  <span className="min-w-24 font-medium">{bargeldbeschriftung(zeile)}</span>
                   <Betrag cent={zeile.betragCent} />
                   <span className="text-text-schwach">{formatiereUhrzeit(zeile.gebuchtAm)}</span>
+                  {/* Der Uebergabezeitpunkt nur, wenn er ein anderer ist als die
+                      Buchung: Bei einer Sofortuebergabe stuende sonst zweimal
+                      dieselbe Uhrzeit. */}
+                  {zeile.uebergebenAm !== null && zeile.uebergebenAm !== zeile.gebuchtAm && (
+                    <span className="text-text-schwach">
+                      übergeben am {formatiereZeitpunkt(zeile.uebergebenAm)}
+                    </span>
+                  )}
+                  {zeile.nachtraeglich && (
+                    <span className="text-text-schwach">nachgetragen</span>
+                  )}
                   <span className="text-text-schwach">{zeile.person}</span>
                   {/* Nie eine leere Zelle: ein fehlender Kommentar ist ein
                       Gedankenstrich und kein Loch. */}
@@ -1306,7 +1481,128 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         )}
       </Dialog>
 
-      {/* Der vierte Dialog dieser Seite: die Detailansicht eines gebuchten
+      {/* Die Uebergabe an den Tresor (F-57). Ein eigener Dialog; der Bargeld-
+          dialog darueber bleibt Zeichen fuer Zeichen, wie er war. */}
+      <Dialog
+        offen={tresor !== null}
+        titel="Geld in den Tresor geben"
+        schliessbar={!bucht}
+        onSchliessen={() => {
+          setTresorFehler(null)
+          setTresor(null)
+        }}
+      >
+        {tresor !== null && (
+          <form
+            className="flex w-full max-w-sm flex-col gap-4"
+            noValidate
+            onSubmit={(ereignis) => void tresorBuchen(ereignis)}
+          >
+            {tresorFehler !== null && (
+              <Hinweis art="fehler" titel="Die Übergabe wurde nicht gebucht">
+                <p>{tresorFehler}</p>
+              </Hinweis>
+            )}
+
+            <Geldfeld
+              beschriftung="Betrag"
+              wert={tresor.betrag}
+              fehler={tresor.betragFehler}
+              disabled={bucht}
+              onWert={(wert) => setTresor({ ...tresor, betrag: wert })}
+              onFehler={(fehler) => setTresor({ ...tresor, betragFehler: fehler })}
+            />
+
+            <label className="flex flex-col gap-1">
+              {/* Freiwillig, anders als bei der gewoehnlichen Entnahme: Eine
+                  Entnahme sagt nicht, wohin das Geld ging, deshalb muss sie es
+                  erklaeren. Eine Uebergabe sagt es selbst. */}
+              <span>Bemerkung (freiwillig)</span>
+              <input
+                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+                autoComplete="off"
+                disabled={bucht}
+                value={tresor.bemerkung}
+                onChange={(e) => setTresor({ ...tresor, bemerkung: e.target.value })}
+              />
+            </label>
+
+            {/* Derselbe Umschalter wie oben: fester Name je Knopf plus
+                aria-pressed, nie ein wechselnder Name. */}
+            <div role="group" aria-label="Zeitpunkt der Übergabe" className="flex flex-wrap gap-2">
+              <Knopf
+                type="button"
+                betonung={tresor.frueher ? 'zweit' : 'haupt'}
+                aria-pressed={!tresor.frueher}
+                disabled={bucht}
+                onClick={() => setTresor({ ...tresor, frueher: false })}
+              >
+                Jetzt
+              </Knopf>
+              <Knopf
+                type="button"
+                betonung={tresor.frueher ? 'haupt' : 'zweit'}
+                aria-pressed={tresor.frueher}
+                disabled={bucht}
+                onClick={() => setTresor({ ...tresor, frueher: true })}
+              >
+                Früher übergeben
+              </Knopf>
+            </div>
+
+            {tresor.frueher && (
+              <label className="flex flex-col gap-1">
+                <span>Zeitpunkt der Übergabe</span>
+                {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
+                    Kalendersymbol mit, deshalb das eigene daneben. Hausform aus
+                    Auswertungen.tsx. */}
+                <div className="relative">
+                  <input
+                    type="datetime-local"
+                    className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    disabled={bucht}
+                    value={tresor.uebergebenAm}
+                    onChange={(e) => setTresor({ ...tresor, uebergebenAm: e.target.value })}
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                    <Kalendersymbol />
+                  </span>
+                </div>
+              </label>
+            )}
+
+            {/* Der Warnkasten haengt am gewaehlten Zeitpunkt und nicht am
+                Umschalter: Wer „Frueher uebergeben" waehlt und eine Uhrzeit von
+                vor zehn Minuten eintraegt, traegt nichts nach. */}
+            {liegtVorDerPeriode && (
+              <Hinweis art="warnung" titel="Diese Übergabe liegt vor dem laufenden Zeitraum">
+                <p>
+                  Sie wird nachgetragen. Der bereits gebuchte Abschluss bleibt unverändert, und der
+                  Sollbestand dieses Zeitraums ändert sich nicht.
+                </p>
+              </Hinweis>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <Knopf type="submit" betonung="haupt" disabled={bucht}>
+                In den Tresor geben
+              </Knopf>
+              <Knopf
+                type="button"
+                disabled={bucht}
+                onClick={() => {
+                  setTresorFehler(null)
+                  setTresor(null)
+                }}
+              >
+                Abbrechen
+              </Knopf>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
+      {/* Der fuenfte Dialog dieser Seite: die Detailansicht eines gebuchten
           Abschlusses (F-52, F-53).
 
           BEIDE PRUEFUNGEN GEHOEREN ZUSAMMEN und sind kein zweiter Schalter:
@@ -1321,6 +1617,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           laedt={detailLaedt}
           ladefehler={detailLadefehler}
           beteiligte={beteiligte}
+          bargeld={abschlussBargeld}
           /* ANZEIGE, NICHT DURCHSETZUNG (N-13): Wer wirklich zeichnen darf,
              entscheidet der Guard von SK084, und er antwortet mit einem
              deutschen Satz. Dieselbe Frage wie bei `siehtAlle` — „ab

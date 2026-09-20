@@ -79,6 +79,24 @@ export interface MonatsberichtBestandsZeile {
   mengeVeraendert: number
 }
 
+/**
+ * Eine Tresoruebergabe waehrend des Monats (F-57) — Geld, das den Kasten
+ * verlassen hat, ohne dass ein Kassenabschluss dazwischenlag.
+ *
+ * Sie traegt BEIDE Zeitpunkte, weil sie auseinanderfallen duerfen: Gezaehlt wird
+ * sie zu dem Monat, in dem sie GESCHAH (uebergebenAm), eingetragen kann sie
+ * spaeter worden sein.
+ */
+export interface MonatsberichtZwischenuebergabe {
+  bargeldBewegungId: string
+  uebergebenAm: string
+  gebuchtAm: string
+  betragCent: number
+  person: string
+  kommentar: string | null
+  nachtraeglich: boolean
+}
+
 /** Spiegelbild des jsonb-Schemas aus dem Entwurf, Teil 1. */
 export interface MonatsberichtDaten {
   schemaVersion: number
@@ -98,7 +116,28 @@ export interface MonatsberichtDaten {
   ranglisteArtikel: AuswertungArtikelGesamt[]
   wareneingaenge: MonatsberichtWareneingangZeile[]
   kassenabschluesse: MonatsberichtKassenabschlussZeile[]
+  /**
+   * Alles, was in diesem Monat in den Tresor ging: die Summe der beiden
+   * Teile darunter. Der Schluessel behaelt seinen Namen und seine Bedeutung
+   * ueber den Schemawechsel hinweg (F-64).
+   */
   uebergabeSummeCent: number
+  /**
+   * Der Anteil, der beim Zaehlen aus dem Kasten ging — die Zahl, die F-64 bis
+   * Fassung 1 allein kannte.
+   *
+   * DIE BEIDEN TEILE SIND DISJUNKT, und das ist beweisbar: Der Abschlussanteil
+   * ist `istCent − wechselgeldRestCent`, und eine Zwischenuebergabe hat den
+   * Kasten vor dem Zaehlen verlassen, steckt also nicht in `istCent`.
+   *
+   * Fuer einen Bericht der Fassung 1 steht hier die volle Summe: Zu seiner Zeit
+   * gab es keine Zwischenuebergabe.
+   */
+  uebergabeAbschlussCent: number
+  /** Der Anteil, der zwischendurch in den Tresor ging. Fassung 1: null. */
+  uebergabeZwischenCent: number
+  /** Leer bei einem Bericht der Fassung 1. */
+  zwischenuebergaben: MonatsberichtZwischenuebergabe[]
   bestandsveraenderung: MonatsberichtBestandsZeile[]
   hinweise: string[]
 }

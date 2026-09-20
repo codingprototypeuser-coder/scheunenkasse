@@ -142,8 +142,38 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
                 ))}
               </tbody>
             </table>
-            <p>Summe der Tresorübergaben: <Betrag cent={b.uebergabeSummeCent} /></p>
           </>
+        )}
+      </section>
+
+      {/* Eigener Abschnitt wie in der Bildschirmansicht: Seit F-57 kann ein
+          Monat Geld im Tresor haben, ohne dass ein Kassenabschluss in ihm
+          beginnt — unter der Abschlusstabelle verschwaende die Summe dann. */}
+      <section>
+        <h2 className="text-lg font-medium">Tresorübergaben</h2>
+        <p>Beim Abschluss übergeben: <Betrag cent={b.uebergabeAbschlussCent} /></p>
+        <p>Zwischendurch übergeben: <Betrag cent={b.uebergabeZwischenCent} /></p>
+        <p><strong>Summe der Tresorübergaben: <Betrag cent={b.uebergabeSummeCent} /></strong></p>
+        {b.zwischenuebergaben.length === 0 ? (
+          <p>Zwischendurch wurde kein Geld in den Tresor gegeben</p>
+        ) : (
+          <table aria-label="Tresorübergaben" className="w-full border-collapse text-left">
+            <thead><tr className="border-b border-rand">
+              <th scope="col" className={TH}>Übergeben am</th><th scope="col" className={TH}>Betrag</th>
+              <th scope="col" className={TH}>Person</th><th scope="col" className={TH}>Bemerkung</th>
+            </tr></thead>
+            <tbody>
+              {b.zwischenuebergaben.map((u) => (
+                <tr key={u.bargeldBewegungId} className="border-b border-rand">
+                  <td className={TD}>
+                    {formatiereZeitpunkt(u.uebergebenAm)}{u.nachtraeglich ? ' (nachgetragen)' : ''}
+                  </td>
+                  <td className={TD}><Betrag cent={u.betragCent} /></td>
+                  <td className={TD}>{u.person}</td><td className={TD}>{u.kommentar}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
 

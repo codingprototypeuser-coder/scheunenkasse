@@ -41,7 +41,14 @@ describe('bucheBargeld', () => {
       status: 200,
     })
 
-    await bucheBargeld(client, KENNUNG, 'trinkgeld', 250, null)
+    await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'trinkgeld',
+      betragCent: 250,
+      kommentar: null,
+      anTresor: false,
+      uebergebenAm: null,
+    })
 
     expect(protokoll.rpcName).toBe('bargeld_buchen')
     expect(protokoll.rpcArgs).toEqual({
@@ -49,6 +56,8 @@ describe('bucheBargeld', () => {
       p_typ: 'trinkgeld',
       p_betrag_cent: 250,
       p_kommentar: null,
+      p_an_tresor: false,
+      p_uebergeben_am: null,
     })
   })
 
@@ -56,15 +65,31 @@ describe('bucheBargeld', () => {
     // N-04: Der zweite Aufruf mit derselben Kennung ist kein Fehler. Wer das
     // hier verschluckte, koennte "schon gebucht" nicht von "gescheitert"
     // unterscheiden.
+    // Auf dem Wiederholungsweg nennt die Funktion Zeitpunkt und Marke
+    // ausdruecklich nicht: Die gespeicherte Zeile koennte andere Werte tragen
+    // als dieser Aufruf, und sie hier zu behaupten waere eine Falschaussage.
     const { client } = fakeClient({
-      data: { bewegung_id: KENNUNG, bereits_gebucht: true },
+      data: {
+        bewegung_id: KENNUNG,
+        bereits_gebucht: true,
+        uebergeben_am: null,
+        nachtraeglich: null,
+        warnung: null,
+      },
       error: null,
       status: 200,
     })
 
-    expect(await bucheBargeld(client, KENNUNG, 'trinkgeld', 250, null)).toEqual({
-      bereitsGebucht: true,
-    })
+    expect(
+      await bucheBargeld(client, {
+        kennung: KENNUNG,
+        typ: 'trinkgeld',
+        betragCent: 250,
+        kommentar: null,
+        anTresor: false,
+        uebergebenAm: null,
+      }),
+    ).toEqual({ bereitsGebucht: true, uebergebenAm: null, nachtraeglich: null, warnung: null })
   })
 
   it('reicht den deutschen Satz der Datenbank unveraendert durch', async () => {
@@ -77,7 +102,105 @@ describe('bucheBargeld', () => {
       status: 400,
     })
 
-    await expect(bucheBargeld(client, KENNUNG, 'entnahme', 1000, null)).rejects.toThrow(satz)
+    await expect(bucheBargeld(client, {
+        kennung: KENNUNG,
+        typ: 'entnahme',
+        betragCent: 1000,
+        kommentar: null,
+        anTresor: false,
+        uebergebenAm: null,
+      })).rejects.toThrow(satz)
+  })
+
+  it('haengt bei einer Tresoruebergabe die Zone an den Zeitpunkt', async () => {
+    // Ein datetime-local-Feld liefert eine zonenlose Wanduhrzeit. Ohne die
+    // Zone rechnete Postgres sie in der Sitzungszone des Servers — das ist
+    // UTC, und aus 22:00 wuerde Mitternacht.
+    const { client, protokoll } = fakeClient({
+      data: {
+        bewegung_id: KENNUNG,
+        bereits_gebucht: false,
+        uebergeben_am: '2026-09-20T20:00:00+02:00',
+        nachtraeglich: true,
+        warnung: null,
+      },
+      error: null,
+      status: 200,
+    })
+
+    await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'entnahme',
+      betragCent: 30000,
+      kommentar: null,
+      anTresor: true,
+      uebergebenAm: '2026-09-20T20:00',
+    })
+
+    expect(protokoll.rpcArgs).toEqual({
+      p_bewegung_id: KENNUNG,
+      p_typ: 'entnahme',
+      p_betrag_cent: 30000,
+      p_kommentar: null,
+      p_an_tresor: true,
+      p_uebergeben_am: '2026-09-20T20:00 Europe/Berlin',
+    })
+  })
+
+  it('macht aus einem leeren Zeitpunkt null und keine halbe Zeichenkette', async () => {
+    // Ohne diese Wache ginge ' Europe/Berlin' an PostgREST. Der Cast gegen
+    // timestamptz laeuft VOR dem Funktionsrumpf — heraus kaeme ein englisches
+    // 22007 statt des deutschen SK057-Satzes.
+    const { client, protokoll } = fakeClient({
+      data: {
+        bewegung_id: KENNUNG,
+        bereits_gebucht: false,
+        uebergeben_am: '2026-09-20T20:00:00+02:00',
+        nachtraeglich: false,
+        warnung: null,
+      },
+      error: null,
+      status: 200,
+    })
+
+    await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'entnahme',
+      betragCent: 30000,
+      kommentar: null,
+      anTresor: true,
+      uebergebenAm: '',
+    })
+
+    expect((protokoll.rpcArgs as { p_uebergeben_am: unknown }).p_uebergeben_am).toBeNull()
+  })
+
+  it('reicht die Monatswarnung durch, statt sie zu verschlucken', async () => {
+    // Der Bericht ist unveraenderlich und enthaelt diese Uebergabe dann
+    // dauerhaft nicht. Sperren waere falsch, stillschweigend durchlassen auch.
+    const { client } = fakeClient({
+      data: {
+        bewegung_id: KENNUNG,
+        bereits_gebucht: false,
+        uebergeben_am: '2026-08-31T22:00:00+02:00',
+        nachtraeglich: true,
+        warnung: 'monat_bereits_abgeschlossen',
+      },
+      error: null,
+      status: 200,
+    })
+
+    const antwort = await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'entnahme',
+      betragCent: 30000,
+      kommentar: null,
+      anTresor: true,
+      uebergebenAm: '2026-08-31T22:00',
+    })
+
+    expect(antwort.warnung).toBe('monat_bereits_abgeschlossen')
+    expect(antwort.nachtraeglich).toBe(true)
   })
 
   it('wirft einen AppError und keinen rohen PostgREST-Fehler', async () => {
@@ -87,7 +210,14 @@ describe('bucheBargeld', () => {
       status: 400,
     })
 
-    await expect(bucheBargeld(client, KENNUNG, 'einlage', 0, null)).rejects.toBeInstanceOf(AppError)
+    await expect(bucheBargeld(client, {
+        kennung: KENNUNG,
+        typ: 'einlage',
+        betragCent: 0,
+        kommentar: null,
+        anTresor: false,
+        uebergebenAm: null,
+      })).rejects.toBeInstanceOf(AppError)
   })
 })
 
@@ -111,6 +241,8 @@ describe('ladeBargeld', () => {
           typ: 'einlage',
           betrag_cent: 2000,
           gebucht_am: '2026-09-09T17:00:00+00:00',
+          uebergeben_am: null,
+          nachtraeglich: false,
           person: 'Anna',
           kommentar: 'Wechselgeld geholt',
         },
@@ -125,10 +257,38 @@ describe('ladeBargeld', () => {
         typ: 'einlage',
         betragCent: 2000,
         gebuchtAm: '2026-09-09T17:00:00+00:00',
+        uebergebenAm: null,
+        nachtraeglich: false,
         person: 'Anna',
         kommentar: 'Wechselgeld geholt',
       },
     ])
+  })
+
+  it('traegt den Uebergabezeitpunkt und die Marke einer Tresoruebergabe', async () => {
+    // Die Liste fenstert auf gebucht_am: Eine nachgetragene Uebergabe steht
+    // darin, obwohl sie den Soll dieser Periode nicht senkt. Ohne die Marke
+    // waere das am Tresen eine Zahl ohne Erklaerung.
+    const { client } = fakeClient({
+      data: [
+        {
+          id: 'g-3',
+          typ: 'entnahme',
+          betrag_cent: 30000,
+          gebucht_am: '2026-09-09T17:10:00+00:00',
+          uebergeben_am: '2026-09-08T19:00:00+00:00',
+          nachtraeglich: true,
+          person: 'Anna',
+          kommentar: null,
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const zeile = (await ladeBargeld(client))[0]
+    expect(zeile?.uebergebenAm).toBe('2026-09-08T19:00:00+00:00')
+    expect(zeile?.nachtraeglich).toBe(true)
   })
 
   it('haelt einen fehlenden Kommentar als null fest', async () => {
@@ -139,6 +299,8 @@ describe('ladeBargeld', () => {
           typ: 'trinkgeld',
           betrag_cent: 350,
           gebucht_am: '2026-09-09T17:05:00+00:00',
+          uebergeben_am: null,
+          nachtraeglich: false,
           person: 'Anna',
           kommentar: null,
         },

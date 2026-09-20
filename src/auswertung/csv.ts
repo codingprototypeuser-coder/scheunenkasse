@@ -95,6 +95,24 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
       zeilen.push(['Kassenabschlüsse', zeitraum, zusatz, null, betrag(cent), null, merkmale === '' ? null : merkmale])
     }
   }
+  // Die Zwischenuebergaben je Zeile, bevor die Summen kommen. Ein Bericht der
+  // Fassung 1 fuehrt keine — die Schleife laeuft dann gar nicht, und die beiden
+  // Teilsummen darunter bleiben trotzdem richtig (siehe die Versionsweiche in
+  // src/data/auswertung.ts).
+  for (const u of b.zwischenuebergaben) {
+    zeilen.push([
+      'Tresorübergaben',
+      formatiereZeitpunkt(u.uebergebenAm),
+      u.person,
+      null,
+      betrag(u.betragCent),
+      null,
+      [u.nachtraeglich ? 'nachgetragen' : null, u.kommentar].filter((s) => s !== null).join(', ') ||
+        null,
+    ])
+  }
+  zeilen.push(['Gesamt', 'Übergaben beim Abschluss', null, null, betrag(b.uebergabeAbschlussCent), null, null])
+  zeilen.push(['Gesamt', 'Übergaben zwischendurch', null, null, betrag(b.uebergabeZwischenCent), null, null])
   zeilen.push(['Gesamt', 'Summe der Tresorübergaben', null, null, betrag(b.uebergabeSummeCent), null, null])
   for (const v of b.bestandsveraenderung) {
     zeilen.push(['Bestandsveränderung', v.artikelBezeichnung, null, v.mengeVeraendert, null, null, null])
