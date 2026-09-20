@@ -679,25 +679,46 @@ hinterlaesst eine Spur, aber drei Admins sind drei Personenkreise mit dieser
 Moeglichkeit — die Anlage zur Verfahrensdokumentation fuehrt sie deshalb als
 Zugang, nicht nur als Rolle.
 
-**Noch offen:** Die Warnung „Dieser Code wurde schon einmal angesehen" ist fuer
-einen **fremden** Admin bisher nur von pgTAP gedeckt, nicht von Hand
-abgenommen.
-
-Sie braucht dafuer aber **kein zweites Paar Haende**, sondern nur ein zweites
-Admin-**Profil** — der Server vergleicht Profilkennungen
+**Abgenommen am 20.09.2026.** Die Warnung „Dieser Code wurde schon einmal
+angesehen" war bis dahin nur von pgTAP gedeckt, nicht von Hand. Sie braucht
+**kein zweites Paar Hände**, sondern nur ein zweites Admin-**Profil** — der
+Server vergleicht Profilkennungen
 (`20260915205725_passwort_ruecksetzung.sql:269`: `gelesen_von <> v_ich`). Zwei
 Admin-Konten gibt es seit dem 09.09.2026; der Punkt war also schon bei der
-Handabnahme zu Etappe 14 durchfuehrbar und ist nur deshalb liegen geblieben,
+Handabnahme zu Etappe 14 durchführbar und ist nur deshalb liegen geblieben,
 weil der Abnahmezettel ihn mit „nur mit zweitem Admin-Konto (Runbook 1.4)" an
 den dritten Admin in fremder Hand gekettet hat — eine organisatorische
-Bedingung fuer eine technische Frage. Am 17.09.2026 nachgemessen und im Zettel
+Bedingung für eine technische Frage. Am 17.09.2026 nachgemessen und im Zettel
 berichtigt.
 
-Durchfuehrung: zweites Fenster (privat oder anderer Browser), dort als Konto 2
-anmelden. Konto 1 sieht den Ruecksetzcode eines **dritten** Kontos an und
-schliesst den Dialog; Konto 2 oeffnet denselben Code — Warnung mit Name und
-Zeitpunkt. Gegenprobe: Konto 1 oeffnet erneut und sieht **keine** Warnung. In
-beiden Faellen nur ansehen, nie erneut anfordern (R4).
+**Was gemessen wurde** (Live-Site, Ziel war das dritte Konto, gelesen haben die
+beiden Konten des Betreibers):
+
+| | Leser | Zeit | Befund |
+| --- | --- | --- | --- |
+| Erster Blick | Konto 1 | 14:14 | Code erscheint, **keine** Warnung |
+| Zweiter Blick, gleiches Profil | Konto 1 | 14:15 | **keine** Warnung — der eigene Blick zählt nicht |
+| Blick des anderen Profils | Konto 2 | 14:26 | **Warnung** mit Name und Zeitpunkt des ersten Lesers |
+
+In der Datenbank steht danach genau **eine** Zeile (`angefordert_am` 14:13:49,
+`gueltig_bis` 15:13), `gelesen_von` trägt Konto 2: der letzte Leser gewinnt.
+Nur einmal angefordert, dreimal angesehen — R4 eingehalten.
+
+**Warum das Ziel zwingend ein drittes Konto ist:** `SK107` sperrt das eigene
+Konto. Wer den Code ansieht, darf nicht dessen Besitzer sein, also fallen beide
+Leser als Ziel aus. Bei drei Konten gibt es genau eine mögliche Aufstellung.
+Der Eingriff bleibt klein: Das Passwort des Ziels ändert sich nicht, der Code
+wird nie eingelöst und verfällt nach einer Stunde; eine Mail geht ohnehin nicht
+hinaus, weil `private.auth_mail_abfangen` sie abfängt.
+
+**Wiederholung** (falls je nötig): zweites Fenster (privat oder anderer
+Browser) oder Abmelden und als Konto 2 neu anmelden. Konto 1 sieht den
+Rücksetzcode eines **dritten** Kontos an und schliesst den Dialog; Konto 2
+öffnet denselben Code. Die Gegenprobe gehört **vor** den Wechsel: Konto 1
+öffnet ein zweites Mal und sieht keine Warnung. Danach ist Konto 2 der letzte
+Leser, und ein erneuter Blick von Konto 1 zeigte die Warnung über Konto 2 —
+richtig, aber als Gegenprobe wertlos. In allen Fällen nur ansehen, nie erneut
+anfordern (R4).
 
 **Ein Konto zaehlt erst, wenn es sich einmal angemeldet hat.** `last_sign_in_at`
 in `auth.users` ist der Nachweis; solange es `null` ist, ist unbewiesen, ob das
