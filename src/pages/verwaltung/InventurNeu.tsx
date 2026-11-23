@@ -199,8 +199,8 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
       )}
 
       {zeilen.length === 0 && !zustand.laedtNach ? (
-        <Hinweis art="info" titel="Keine aktiven Artikel">
-          <p>Ohne aktive Artikel gibt es nichts zu zählen.</p>
+        <Hinweis art="info" titel="Keine aktiven Getränke">
+          <p>Ohne aktive Getränke gibt es nichts zu zählen.</p>
         </Hinweis>
       ) : (
         <Zaehlvorlage

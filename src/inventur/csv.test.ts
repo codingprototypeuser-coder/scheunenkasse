@@ -19,9 +19,9 @@ const BERICHT: InventurBericht = {
 }
 
 describe('inventurBerichtCsv', () => {
-  it('schreibt je Artikel Kategorie, Gezaehlt, Soll, Ist, Differenz, Einkaufspreis und bewertete Differenz', () => {
+  it('schreibt je Getraenk Gruppe, Wurde gezaehlt, Erwartet, Gezaehlt, Unterschied (vorzeichenbehaftet), Einkaufspreis und Unterschied in Euro', () => {
     const z = inventurBerichtCsv(BERICHT).slice(BOM.length).split('\r\n').filter((x) => x !== '')
-    expect(z[0]).toBe('Artikel;Größe;Kategorie;Gezählt;Soll;Ist;Differenz;Einkaufspreis;Differenz bewertet')
+    expect(z[0]).toBe('Getränk;Größe;Gruppe;Wurde gezählt;Erwartet;Gezählt;Unterschied;Einkaufspreis je Flasche;Unterschied in Euro')
     expect(z[1]).toBe('Pils;0,5 l;Bier;ja;48;48;0;0,80;0,00')
     expect(z[2]).toBe('Radler;0,5 l;Bier;ja;30;27;-3;0,75;-2,25')
   })

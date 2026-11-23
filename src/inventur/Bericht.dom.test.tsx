@@ -26,11 +26,18 @@ describe('Berichtstabelle', () => {
     expect(within(wasser).queryByText('0')).toBeNull()
   })
 
-  it('zeigt Soll, Ist und Differenz einer gezaehlten Zeile und „unbekannt" fuer einen fehlenden Preis (R6)', () => {
+  it('zeigt Erwartet, Gezaehlt und Unterschied einer gezaehlten Zeile und „unbekannt" fuer einen fehlenden Preis (R6)', () => {
     render(<Berichtstabelle positionen={BERICHT.positionen} />)
     const radler = screen.getByRole('row', { name: /Radler/ })
     const zellen = within(radler).getAllByRole('cell').map((c) => c.textContent)
-    expect(zellen).toEqual(['Radler 0,5 l', 'Bier', '30', '27', '-3', 'unbekannt', 'unbekannt'])
+    expect(zellen).toEqual(['Radler 0,5 l', 'Bier', '30 Stück', '27 Stück', '-3 Stück', 'unbekannt', 'unbekannt'])
+  })
+
+  it('nennt die Spalten in einfachen Woertern', () => {
+    render(<Berichtstabelle positionen={BERICHT.positionen} />)
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Getränk', 'Gruppe', 'Erwartet', 'Gezählt', 'Unterschied', 'Einkaufspreis je Flasche', 'Unterschied in Euro',
+    ])
   })
 
   it('markiert eine Abweichung drucksicher mit Fettung und linkem Rand, nie nur mit Farbe', () => {
@@ -43,7 +50,7 @@ describe('Berichtstabelle', () => {
     expect(normal).not.toContain('border-l-4')
   })
 
-  it('beschriftet die nicht gezaehlte Zelle mit „Zählung", nicht mit „Soll"', () => {
+  it('beschriftet die nicht gezaehlte Zelle mit „Zählung", nicht mit „Erwartet"', () => {
     render(<Berichtstabelle positionen={BERICHT.positionen} />)
     const wasser = screen.getByRole('row', { name: /Wasser/ })
     expect(within(wasser).getByText('nicht gezählt').getAttribute('data-label')).toBe('Zählung')
@@ -61,12 +68,12 @@ describe('Berichtstabelle', () => {
 describe('Differenzanzeige', () => {
   it('nennt Zaehlstand, Abweichungen, bewertete Differenz und den Satz zur unvollstaendigen Bewertung (R6)', () => {
     render(<Differenzanzeige bericht={BERICHT} />)
-    expect(screen.getByText('2 von 3 Artikeln gezählt · 1 Abweichung · 1 nicht gezählt')).toBeDefined()
+    expect(screen.getByText('2 von 3 Getränken gezählt · 1 Abweichung · 1 nicht gezählt')).toBeDefined()
     // formatCent rendert ueber Intl: Bindestrich-Minus und ein GESCHUETZTES
     // Leerzeichen vor dem Euro — deshalb \s und kein Literal (money.ts).
-    expect(screen.getByText(/Bewertete Differenz:/).textContent).toMatch(/-2,25\s€/)
+    expect(screen.getByText(/Unterschied in Euro:/).textContent).toMatch(/-2,25\s€/)
     expect(
-      screen.getByText('Die Bewertung ist unvollständig: Mindestens ein abweichender Artikel hat keinen Einkaufspreis.'),
+      screen.getByText('Die Bewertung ist unvollständig: Mindestens ein abweichendes Getränk hat keinen Einkaufspreis.'),
     ).toBeDefined()
   })
 

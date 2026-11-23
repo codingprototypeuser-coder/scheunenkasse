@@ -34,6 +34,16 @@ function Harness({
 }
 
 describe('Zaehlvorlage', () => {
+  it('erklaert das Zaehlfeld einmal ueber der Liste und verbindet es mit jedem Feld', () => {
+    render(<Harness />)
+    const erklaerung = screen.getAllByText('Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.')
+    expect(erklaerung).toHaveLength(1)
+    for (const feld of screen.getAllByRole('textbox')) {
+      expect(feld.getAttribute('aria-describedby') ?? '').toContain(erklaerung[0]!.id)
+    }
+    expect(screen.getByLabelText('Gezählt (Stück) Pils 0,5 l')).toBeDefined()
+  })
+
   it('startet LEER — kein Feld sieht nach gezaehlt aus (R1)', () => {
     render(<Harness />)
     const felder = screen.getAllByRole('textbox')
@@ -42,10 +52,10 @@ describe('Zaehlvorlage', () => {
     expect(screen.getByRole('status').textContent).toBe('0 von 2 gezählt · keine Abweichung')
   })
 
-  it('zeigt den Soll je Zeile und traegt ihn mit „Stimmt" ein (R1/R4)', () => {
+  it('zeigt das Erwartete je Zeile und traegt ihn mit „Stimmt" ein (R1/R4)', () => {
     render(<Harness />)
     const zeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
-    expect(within(zeile).getByText('Soll 48')).toBeDefined()
+    expect(within(zeile).getByText('Erwartet 48 Stück')).toBeDefined()
 
     fireEvent.click(within(zeile).getByRole('button', { name: 'Stimmt' }))
 
@@ -63,7 +73,7 @@ describe('Zaehlvorlage', () => {
 
     fireEvent.change(radler!, { target: { value: '2.5' } })
     expect(radler!.getAttribute('aria-invalid')).toBe('true')
-    expect(radler!.getAttribute('aria-describedby')).toBe('sperrgrund')
+    expect(radler!.getAttribute('aria-describedby')?.split(' ')).toContain('sperrgrund')
   })
 
   it('markiert eine Zeile, deren Bestand sich geaendert hat, mit dem Satz (R2)', () => {

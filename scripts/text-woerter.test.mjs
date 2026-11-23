@@ -41,6 +41,7 @@ test('ignoriert Zeichenketten ohne Grossbuchstaben', () => {
 
 test('erlaubt Kasten nur als Getränkekasten', () => {
   assert.deepEqual(befundeImQuelltext("const a = 'Flaschen je Kasten oder Karton'\nconst b = 'Anzahl Kästen oder Kartons'\n", 'a.ts'), [])
+  assert.deepEqual(befundeImQuelltext("const a = 'Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.'\n", 'a.ts'), [])
   const b = befundeImQuelltext("const a = 'Wechselgeld im Kasten'\n", 'a.ts')
   assert.equal(b.length, 1)
   assert.equal(b[0].wort, 'Kasten')

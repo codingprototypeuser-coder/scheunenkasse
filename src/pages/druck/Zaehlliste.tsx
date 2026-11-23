@@ -3,6 +3,7 @@ import { Warten } from '../../components/Warten'
 import { ladeZaehlvorlage } from '../../data/inventur'
 import { Druckkopf } from '../../druck/Druckkopf'
 import { Druckseite } from '../../druck/Druckseite'
+import { ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
 import { artikelName } from '../../lib/artikelname'
 import { heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
@@ -28,7 +29,7 @@ export function Zaehlliste({ client }: { client: Kassenclient }) {
 
   return (
     <Druckseite titel={`Zählliste ${heute}`} zurueck={{ zu: '/verwaltung/inventur', text: 'Zurück zur Inventur' }}>
-      <Druckkopf titel="Zählliste" untertitel="Alle aktiven Artikel" unterschrift />
+      <Druckkopf titel="Zählliste" untertitel="Alle aktiven Getränke" unterschrift />
 
       {zustand.phase === 'laedt' && <Warten text="Zählliste wird geladen …" />}
       {zustand.phase === 'fehler' && (
@@ -37,17 +38,19 @@ export function Zaehlliste({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
       {zustand.phase === 'bereit' && zustand.daten.length === 0 && (
-        <Hinweis art="info" titel="Keine aktiven Artikel">
-          <p>Ohne aktive Artikel gibt es nichts zu zählen.</p>
+        <Hinweis art="info" titel="Keine aktiven Getränke">
+          <p>Ohne aktive Getränke gibt es nichts zu zählen.</p>
         </Hinweis>
       )}
       {zustand.phase === 'bereit' && zustand.daten.length > 0 && (
+        <>
+        <p>{ZAEHL_ERKLAERUNG}</p>
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-rand">
-              <th scope="col" className="py-2">Artikel</th>
-              <th scope="col" className="py-2">Kategorie</th>
-              <th scope="col" className="w-32 py-2">Ist-Menge</th>
+              <th scope="col" className="py-2">Getränk</th>
+              <th scope="col" className="py-2">Gruppe</th>
+              <th scope="col" className="w-32 py-2">Gezählt (Stück)</th>
             </tr>
           </thead>
           <tbody>
@@ -60,6 +63,7 @@ export function Zaehlliste({ client }: { client: Kassenclient }) {
             ))}
           </tbody>
         </table>
+        </>
       )}
     </Druckseite>
   )

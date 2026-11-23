@@ -477,7 +477,7 @@ describe('korrigiereBestand', () => {
     // hier nie verzweigt, ausschliesslich ueber `code`. Gleicher Wortlaut wie
     // der Kommentar in bestand.ts.
     expect((fehler as AppError).message).toBe(
-      'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
+      'Bitte angeben, womit das Nachzählen zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
     )
     // code bleibt erhalten — verzweigt wird ueber ihn, nicht ueber den Text.
     expect((fehler as AppError).code).toBe('23514')

@@ -65,7 +65,7 @@ describe('InventurNeu', () => {
   })
 
   it('nach SK061: zeigt den Satz, laedt den Soll nach, leert und markiert nur die geaenderten Zeilen, behaelt die Kennung', async () => {
-    const satz = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    const satz = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'
     vi.mocked(bucheInventur).mockRejectedValueOnce(new AppError(satz, { klasse: 'dauerhaft', code: 'SK061' }))
     vi.mocked(ladeZaehlvorlage)
       .mockResolvedValueOnce(VORLAGE)
@@ -81,7 +81,7 @@ describe('InventurNeu', () => {
     })
 
     await waitFor(() => screen.getByText(satz))
-    await waitFor(() => screen.getByText('Soll 28'))
+    await waitFor(() => screen.getByText('Erwartet 28 Stück'))
 
     const zeileRadler = screen.getByRole('listitem', { name: 'Radler 0,5 l' })
     expect((within(zeileRadler).getByRole('textbox') as HTMLInputElement).value).toBe('')
@@ -106,8 +106,8 @@ describe('InventurNeu', () => {
   })
 
   it('nach einem zweiten SK061 bleibt die Marke einer weiterhin leeren Zeile aus dem ersten Veto stehen', async () => {
-    const satzRadler = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
-    const satzPils = 'Bei Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    const satzRadler = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'
+    const satzPils = 'Bei Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'
     vi.mocked(bucheInventur)
       .mockRejectedValueOnce(new AppError(satzRadler, { klasse: 'dauerhaft', code: 'SK061' }))
       .mockRejectedValueOnce(new AppError(satzPils, { klasse: 'dauerhaft', code: 'SK061' }))
@@ -137,7 +137,7 @@ describe('InventurNeu', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
     })
     await waitFor(() => screen.getByText(satzPils))
-    await waitFor(() => screen.getByText('Soll 50'))
+    await waitFor(() => screen.getByText('Erwartet 50 Stück'))
 
     const zeilePils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
     expect((within(zeilePils).getByRole('textbox') as HTMLInputElement).value).toBe('')
@@ -149,7 +149,7 @@ describe('InventurNeu', () => {
 
   it('zeigt jeden anderen Fehler mit dem Satz des Servers und laesst alles stehen', async () => {
     vi.mocked(bucheInventur).mockRejectedValueOnce(
-      new AppError('Ein Artikel steht zweimal in der Zählung. Bitte die Liste neu laden.', { klasse: 'dauerhaft', code: 'SK062' }),
+      new AppError('Ein Getränk steht zweimal in der Zählung. Bitte die Liste neu laden.', { klasse: 'dauerhaft', code: 'SK062' }),
     )
     baue()
     await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
@@ -158,7 +158,7 @@ describe('InventurNeu', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
     })
 
-    await waitFor(() => screen.getByText('Ein Artikel steht zweimal in der Zählung. Bitte die Liste neu laden.'))
+    await waitFor(() => screen.getByText('Ein Getränk steht zweimal in der Zählung. Bitte die Liste neu laden.'))
     expect((screen.getAllByRole('textbox')[0] as HTMLInputElement).value).toBe('48')
     expect(ladeZaehlvorlage).toHaveBeenCalledTimes(1)
   })
@@ -175,7 +175,7 @@ describe('InventurNeu', () => {
   })
 
   it('zeigt den SK061-Satz weiter, wenn das Nachladen der Vorlage scheitert', async () => {
-    const satz = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    const satz = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'
     vi.mocked(bucheInventur).mockRejectedValueOnce(new AppError(satz, { klasse: 'dauerhaft', code: 'SK061' }))
     vi.mocked(ladeZaehlvorlage)
       .mockResolvedValueOnce(VORLAGE)

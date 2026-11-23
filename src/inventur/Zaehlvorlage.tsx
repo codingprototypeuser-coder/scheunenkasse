@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Hakensymbol } from '../components/Hakensymbol'
 import { Knopf } from '../components/Knopf'
 import { artikelName } from '../lib/artikelname'
@@ -29,6 +30,8 @@ import type { InventurArtikel } from './typen'
  * Sperrgrund am Knopf statt ein Satz je Feld.
  */
 
+export const ZAEHL_ERKLAERUNG = 'Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.'
+
 export const NEU_ZU_ZAEHLEN_SATZ = 'Der Bestand hat sich seit dem Zählen geändert. Bitte erneut zählen.'
 
 export function Zaehlvorlage({
@@ -43,6 +46,7 @@ export function Zaehlvorlage({
   sperrgrundId: string
 }) {
   const werk = zaehlwerk(zeilen, eingaben)
+  const erklaerungId = useId()
 
   return (
     <div className="flex flex-col gap-3">
@@ -50,6 +54,10 @@ export function Zaehlvorlage({
           Tastendruck; laut angesagt waere es Laerm (Rulings R37/R40). */}
       <p role="status" className="text-text-schwach">
         {zaehlwerkSatz(werk)}
+      </p>
+
+      <p id={erklaerungId} className="text-sm text-text-schwach">
+        {ZAEHL_ERKLAERUNG}
       </p>
 
       <ul aria-label="Zählung" className="flex flex-col gap-2">
@@ -65,9 +73,9 @@ export function Zaehlvorlage({
                   {name}
                   <span className="ml-2 text-sm text-text-schwach">{z.kategorieName}</span>
                 </span>
-                <span className="text-text-schwach">Soll {z.sollMenge}</span>
+                <span className="text-text-schwach">Erwartet {z.sollMenge} Stück</span>
                 <label className="flex items-center gap-2">
-                  <span className="sr-only">Ist-Menge {name}</span>
+                  <span className="sr-only">Gezählt (Stück) {name}</span>
                   {/* w-16 statt w-24 (Nutzerentscheidung vom 19.09.2026):
                       Ein Soll ist eine Gebindezahl, nie ein Geldbetrag —
                       drei bis vier Ziffern reichen, und die Zeile brach bei
@@ -81,7 +89,7 @@ export function Zaehlvorlage({
                     value={text}
                     disabled={gesperrt}
                     aria-invalid={unlesbar}
-                    aria-describedby={unlesbar ? sperrgrundId : undefined}
+                    aria-describedby={unlesbar ? `${erklaerungId} ${sperrgrundId}` : erklaerungId}
                     onChange={(e) => onEingabe(z.artikelId, e.target.value)}
                     className={`w-16 rounded-kachel border px-3 py-2 font-zahl tabular-nums ${
                       unlesbar ? 'border-gefahr' : 'border-rand'

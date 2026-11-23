@@ -39,7 +39,7 @@ beforeEach(() => {
 })
 
 describe('Zaehlliste', () => {
-  it('ist BLIND (R4): Artikel, Kategorie und eine leere Ist-Spalte — keine Soll-Spalte, kein Wert', async () => {
+  it('ist BLIND (R4): Getränk, Gruppe und eine leere Spalte „Gezählt (Stück)“ — keine Soll-Spalte, kein Wert', async () => {
     vi.mocked(ladeZaehlvorlage).mockResolvedValue([
       { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
     ])
@@ -49,22 +49,23 @@ describe('Zaehlliste', () => {
       </MemoryRouter>,
     )
     const tabelle = await waitFor(() => screen.getByRole('table'))
-    expect(within(tabelle).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Artikel', 'Kategorie', 'Ist-Menge'])
+    expect(within(tabelle).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Getränk', 'Gruppe', 'Gezählt (Stück)'])
     expect(tabelle.textContent).not.toContain('48')
+    expect(screen.getByText('Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.')).toBeDefined()
     expect(tabelle.className).not.toContain('kartenliste')
     expect(screen.queryByRole('navigation')).toBeNull()
     await waitFor(() => expect(document.title).toMatch(/^Zählliste \d{4}-\d{2}-\d{2}$/))
     expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
   })
 
-  it('hat einen Leersatz ohne aktive Artikel', async () => {
+  it('hat einen Leersatz ohne aktive Getraenke', async () => {
     vi.mocked(ladeZaehlvorlage).mockResolvedValue([])
     render(
       <MemoryRouter>
         <Zaehlliste client={CLIENT} />
       </MemoryRouter>,
     )
-    await waitFor(() => screen.getByText('Keine aktiven Artikel'))
+    await waitFor(() => screen.getByText('Keine aktiven Getränke'))
   })
 })
 
@@ -92,7 +93,7 @@ describe('DruckInventur', () => {
     )
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Inventurbericht' }))
     expect(screen.getByText('Gezählt am 15.09.2026, 18:00 von anna.tresen')).toBeDefined()
-    expect(screen.getByText('1 von 2 Artikeln gezählt · keine Abweichung · 1 nicht gezählt')).toBeDefined()
+    expect(screen.getByText('1 von 2 Getränken gezählt · keine Abweichung · 1 nicht gezählt')).toBeDefined()
     expect(screen.getByRole('table').className).not.toContain('kartenliste')
     expect(within(screen.getByRole('row', { name: 'Wasser' })).getByText('nicht gezählt')).toBeDefined()
     await waitFor(() => expect(document.title).toBe('Inventurbericht 2026-09-15'))

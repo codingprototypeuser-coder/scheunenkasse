@@ -34,7 +34,10 @@ export function Inventur({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold tracking-tight">Inventur</h2>
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Inventur</h2>
+          <p className="text-text-schwach">Lager komplett zählen</p>
+        </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/druck/zaehlliste" className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium">
             Zählliste drucken

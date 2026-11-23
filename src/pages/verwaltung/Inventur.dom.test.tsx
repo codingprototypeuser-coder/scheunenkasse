@@ -32,6 +32,14 @@ describe('Inventur (Liste)', () => {
     expect(screen.getByRole('link', { name: 'Zählliste drucken' }).getAttribute('href')).toBe('/druck/zaehlliste')
   })
 
+  it('traegt den Untertitel „Lager komplett zählen“', async () => {
+    vi.mocked(ladeInventuren).mockResolvedValue([])
+    baue()
+
+    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Inventur' }))
+    expect(screen.getByText('Lager komplett zählen')).toBeDefined()
+  })
+
   it('listet Inventuren mit Zeitpunkt, Person, Positionen und Abweichungen und verlinkt den Bericht', async () => {
     vi.mocked(ladeInventuren).mockResolvedValue([
       { id: 'i1', gezaehltAm: '2026-09-15T16:00:00+00:00', person: 'anna.tresen', bemerkung: 'Sommer',

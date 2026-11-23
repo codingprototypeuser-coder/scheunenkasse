@@ -308,7 +308,7 @@ export async function korrigiereBestand(
     if (error.code === '23514') {
       throw fehlerMitSatz(
         basis,
-        'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
+        'Bitte angeben, womit das Nachzählen zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
       )
     }
     // Alles andere unveraendert — SK001, SK002, SK061, SK070 und SK071 formulieren

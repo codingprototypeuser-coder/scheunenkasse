@@ -9,7 +9,7 @@ import type { InventurBericht } from './typen'
  */
 
 export const BEWERTUNG_UNVOLLSTAENDIG_SATZ =
-  'Die Bewertung ist unvollständig: Mindestens ein abweichender Artikel hat keinen Einkaufspreis.'
+  'Die Bewertung ist unvollständig: Mindestens ein abweichendes Getränk hat keinen Einkaufspreis.'
 
 function abweichungen(n: number): string {
   return n === 0 ? 'keine Abweichung' : n === 1 ? '1 Abweichung' : `${n} Abweichungen`
@@ -20,11 +20,11 @@ export function Differenzanzeige({ bericht }: { bericht: InventurBericht }) {
   return (
     <div className="flex flex-col gap-1">
       <p>
-        {bericht.anzahlGezaehlt} von {gesamt} Artikeln gezählt · {abweichungen(bericht.anzahlAbweichungen)} ·{' '}
+        {bericht.anzahlGezaehlt} von {gesamt} Getränken gezählt · {abweichungen(bericht.anzahlAbweichungen)} ·{' '}
         {bericht.anzahlNichtGezaehlt} nicht gezählt
       </p>
       <p>
-        Bewertete Differenz: <Betrag cent={bericht.bewerteteDifferenzCent} />
+        Unterschied in Euro: <Betrag cent={bericht.bewerteteDifferenzCent} />
       </p>
       {bericht.bewertungUnvollstaendig && <p className="text-text-schwach">{BEWERTUNG_UNVOLLSTAENDIG_SATZ}</p>}
     </div>

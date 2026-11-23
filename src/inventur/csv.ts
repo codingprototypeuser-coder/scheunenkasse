@@ -11,7 +11,7 @@ function betrag(cent: number | null): CsvZelle {
 
 export function inventurBerichtCsv(bericht: InventurBericht): string {
   return csvErzeugen(
-    ['Artikel', 'Größe', 'Kategorie', 'Gezählt', 'Soll', 'Ist', 'Differenz', 'Einkaufspreis', 'Differenz bewertet'],
+    ['Getränk', 'Größe', 'Gruppe', 'Wurde gezählt', 'Erwartet', 'Gezählt', 'Unterschied', 'Einkaufspreis je Flasche', 'Unterschied in Euro'],
     bericht.positionen.map((p) => [
       p.bezeichnung, p.groesse, p.kategorieName, p.gezaehlt ? 'ja' : 'nein',
       p.sollMenge, p.istMenge, p.differenz, betrag(p.einkaufspreisCent), betrag(p.differenzCent),

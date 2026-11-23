@@ -5,6 +5,7 @@ import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile, Bestandszaehlung } from '../../data/bestand'
+import { ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
 import { artikelName } from '../../lib/artikelname'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
@@ -51,7 +52,7 @@ const VORBEFUELLT_SATZ =
   'Die Felder zeigen den Bestand, den das System führt. Ändern Sie nur, was Sie anders gezählt haben.'
 
 /** Das Pflichtfeld unter der Liste. Der Text ist zugleich die Beschriftung. */
-const KOMMENTAR_LABEL = 'Womit hängt die Zählung zusammen?'
+const KOMMENTAR_LABEL = 'Womit hängt das Nachzählen zusammen?'
 
 /**
  * Die drei Gruende, aus denen der Knopf "Zaehlung buchen" gesperrt sein kann.
@@ -68,7 +69,7 @@ const KOMMENTAR_LABEL = 'Womit hängt die Zählung zusammen?'
 const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl ab 0 füllen.'
 const SATZ_KEINE_ABWEICHUNG =
   'Gebucht wird nur, was abweicht — im Moment weicht keine einzige Zeile ab.'
-const SATZ_KOMMENTAR = 'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).'
+const SATZ_KOMMENTAR = 'Bitte angeben, womit das Nachzählen zusammenhängt (mindestens drei Zeichen).'
 
 /**
  * Woertlich aus dem Auftrag. Antwortet die Datenbank mit
@@ -76,7 +77,7 @@ const SATZ_KOMMENTAR = 'Bitte angeben, womit die Zählung zusammenhängt (mindes
  * keine Stoerung. Ein Fehlerkasten hier schickte die Verwalterin auf die Suche
  * nach einem Fehler, den es nicht gibt, und verleitete zum dritten Versuch.
  */
-const BEREITS_GEBUCHT = 'Diese Zählung war bereits gebucht.'
+const BEREITS_GEBUCHT = 'Dieses Nachzählen war bereits gebucht.'
 
 /**
  * Was in einem Mengenfeld steht, als Zahl — oder null, wenn dort keine
@@ -313,6 +314,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    * (Ruling R40) — sie ist damit nicht Beiwerk, sondern der Weg.
    */
   const sperrgrundId = useId()
+  const erklaerungId = useId()
 
   const zeilen: Zaehlzeile[] = (zustand.phase === 'bereit' ? zustand.daten : [])
     .filter((zeile) => zeile.aktiv)
@@ -474,14 +476,14 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Zählung</h2>
+      <h2 className="text-xl font-semibold tracking-tight">Nachzählen</h2>
 
       {erfolg !== null && (
         // art="info", nicht "fehler": Auch "bereits gebucht" ist ein Erfolg.
         // `hoeflich` (Ruling R37) macht daraus ein role="status": angesagt,
         // aber ohne den Screenreader zu unterbrechen. Ohne das erschiene die
         // Meldung fuer eine blinde Verwalterin gar nicht.
-        <Hinweis hoeflich titel="Die Zählung ist gebucht">
+        <Hinweis hoeflich titel="Das Nachzählen ist gebucht">
           <p>{erfolg}</p>
         </Hinweis>
       )}
@@ -489,7 +491,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
       {fehler !== null && (
         <Hinweis
           art="fehler"
-          titel="Die Zählung wurde nicht gebucht"
+          titel="Das Nachzählen wurde nicht gebucht"
           /**
            * RULING R64 (Befund N10): Der Kasten bekommt die Handlung, die
            * sein Satz verlangt. Einer der Saetze, die hier ankommen koennen,
@@ -576,7 +578,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
           ohne je zugleich mit ihm dazustehen". */}
       {bucht && (
         <p role="status" className="text-text-schwach">
-          Die Zählung wird gebucht …
+          Das Nachzählen wird gebucht …
         </p>
       )}
 
@@ -609,7 +611,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'bereit' && zeilen.length === 0 && (
         <Hinweis
-          titel="Kein aktiver Artikel zum Zählen"
+          titel="Kein aktives Getränk zum Zählen"
           // Ruling R36: Ein Leerzustand bekommt die Handlung daneben, die sein
           // Satz verlangt — sonst endet die Maske in einer Sackgasse. Anders
           // als in src/pages/Bestand.tsx braucht der Verweis hier KEINE
@@ -621,13 +623,13 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               to="/verwaltung/artikel"
               className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
             >
-              Zur Artikelpflege
+              Zu den Getränken
             </Link>
           }
         >
           <p>
-            Gezählt wird, was verkauft werden kann. Sobald ein Artikel angelegt und aktiv
-            ist, steht er hier mit seinem Bestand.
+            Gezählt wird, was verkauft werden kann. Sobald ein Getränk angelegt und aktiv
+            ist, steht es hier mit seinem Bestand.
           </p>
         </Hinweis>
       )}
@@ -637,6 +639,9 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
           {/* UEBER der Liste, nicht darunter: Er ist die Gegenleistung dafuer,
               dass die Felder vorbefuellt sind. */}
           <p className="text-text-schwach">{VORBEFUELLT_SATZ}</p>
+          <p id={erklaerungId} className="text-sm text-text-schwach">
+            {ZAEHL_ERKLAERUNG}
+          </p>
 
           <ul
             // Ruling R85: waehrend des Nachladens als beschaeftigt gemeldet —
@@ -676,7 +681,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       // eine Sackgasse — sie muesste jedes Feld einzeln
                       // abhoeren, um das eine unlesbare zu finden.
                       aria-invalid={z.wert === null}
-                      aria-describedby={z.wert === null ? sperrgrundId : undefined}
+                      aria-describedby={z.wert === null ? `${erklaerungId} ${sperrgrundId}` : erklaerungId}
                       // Ruling R48: Waehrend gebucht wird, ist das Feld
                       // gesperrt — wie `beschaeftigt` in den Dialogmasken.
                       // Sonst waere im Flug Getipptes bei Erfolg wortlos weg:
@@ -728,7 +733,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                     <span className="w-28 text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</span>
                   ) : (
                     <span className="w-28 text-sm text-text-schwach">
-                      {abweicht ? `geführt: ${z.zeile.menge}` : ''}
+                      {abweicht ? `geführt: ${z.zeile.menge} Stück` : ''}
                     </span>
                   )}
                 </li>
@@ -800,7 +805,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                 aria-describedby={grund === null ? undefined : sperrgrundId}
                 onClick={() => void buchen()}
               >
-                Zählung buchen
+                Nachzählen buchen
               </Knopf>
               {/* KEIN Hinweis-Kasten: Der Satz gehoert neben seinen Knopf und
                   nicht in einen Rahmen weiter oben.

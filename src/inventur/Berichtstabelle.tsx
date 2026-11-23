@@ -21,7 +21,7 @@ import type { InventurBerichtZeile } from './typen'
  * Schwarz-Weiss-Druck.
  */
 
-const KOPF = ['Artikel', 'Kategorie', 'Soll', 'Ist', 'Differenz', 'Einkaufspreis', 'Differenz bewertet']
+const KOPF = ['Getränk', 'Gruppe', 'Erwartet', 'Gezählt', 'Unterschied', 'Einkaufspreis je Flasche', 'Unterschied in Euro']
 
 export function Berichtstabelle({ positionen, druck = false }: { positionen: InventurBerichtZeile[]; druck?: boolean }) {
   return (
@@ -45,17 +45,17 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
               aria-label={artikelName(p.bezeichnung, p.groesse)}
               className={`border-b border-rand ${abweichung ? 'font-semibold border-l-4 border-text' : ''}`}
             >
-              <td role="cell" data-label="Artikel" className="py-2">{artikelName(p.bezeichnung, p.groesse)}</td>
-              <td role="cell" data-label="Kategorie" className="py-2">{p.kategorieName}</td>
+              <td role="cell" data-label="Getränk" className="py-2">{artikelName(p.bezeichnung, p.groesse)}</td>
+              <td role="cell" data-label="Gruppe" className="py-2">{p.kategorieName}</td>
               {p.gezaehlt ? (
                 <>
-                  <td role="cell" data-label="Soll" className="py-2 font-zahl tabular-nums">{p.sollMenge}</td>
-                  <td role="cell" data-label="Ist" className="py-2 font-zahl tabular-nums">{p.istMenge}</td>
-                  <td role="cell" data-label="Differenz" className="py-2 font-zahl tabular-nums">{p.differenz}</td>
-                  <td role="cell" data-label="Einkaufspreis" className="py-2">
+                  <td role="cell" data-label="Erwartet" className="py-2 font-zahl tabular-nums">{p.sollMenge} Stück</td>
+                  <td role="cell" data-label="Gezählt" className="py-2 font-zahl tabular-nums">{p.istMenge} Stück</td>
+                  <td role="cell" data-label="Unterschied" className="py-2 font-zahl tabular-nums">{p.differenz} Stück</td>
+                  <td role="cell" data-label="Einkaufspreis je Flasche" className="py-2">
                     <Betrag cent={p.einkaufspreisCent} unbekannt="unbekannt" />
                   </td>
-                  <td role="cell" data-label="Differenz bewertet" className="py-2">
+                  <td role="cell" data-label="Unterschied in Euro" className="py-2">
                     <Betrag cent={p.differenzCent} unbekannt="unbekannt" />
                   </td>
                 </>

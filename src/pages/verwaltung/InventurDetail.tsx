@@ -87,8 +87,8 @@ export function InventurDetail({ client }: { client: Kassenclient }) {
       <Differenzanzeige bericht={bericht} />
 
       {bericht.positionen.length === 0 ? (
-        <Hinweis art="info" titel="Keine Artikel im Bericht">
-          <p>Zu dieser Inventur gibt es weder gezählte noch aktive Artikel.</p>
+        <Hinweis art="info" titel="Keine Getränke im Bericht">
+          <p>Zu dieser Inventur gibt es weder gezählte noch aktive Getränke.</p>
         </Hinweis>
       ) : (
         <Berichtstabelle positionen={bericht.positionen} />

@@ -146,20 +146,20 @@ const MIT_NEGATIVEM = [KAFFEE, PILS, SPEZI, ROTWEIN, GLUEHWEIN]
 const VORBEFUELLT_SATZ =
   'Die Felder zeigen den Bestand, den das System führt. Ändern Sie nur, was Sie anders gezählt haben.'
 
-const KOMMENTAR_LABEL = 'Womit hängt die Zählung zusammen?'
+const KOMMENTAR_LABEL = 'Womit hängt das Nachzählen zusammen?'
 const KOMMENTAR = 'Lieferung nachgezählt'
 
 const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl ab 0 füllen.'
 const SATZ_KEINE_ABWEICHUNG =
   'Gebucht wird nur, was abweicht — im Moment weicht keine einzige Zeile ab.'
 const SATZ_KOMMENTAR =
-  'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei Zeichen).'
+  'Bitte angeben, womit das Nachzählen zusammenhängt (mindestens drei Zeichen).'
 
-const BEREITS_GEBUCHT = 'Diese Zählung war bereits gebucht.'
+const BEREITS_GEBUCHT = 'Dieses Nachzählen war bereits gebucht.'
 
 /** Die Titel der beiden Fehlerkaesten — an ihnen wird "Stoerung" gemessen. */
 const LADEFEHLER_TITEL = 'Der Bestand konnte nicht geladen werden'
-const BUCHFEHLER_TITEL = 'Die Zählung wurde nicht gebucht'
+const BUCHFEHLER_TITEL = 'Das Nachzählen wurde nicht gebucht'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -199,7 +199,7 @@ function tippe(name: string, wert: string) {
 }
 
 function knopf(): HTMLButtonElement {
-  return screen.getByRole('button', { name: 'Zählung buchen' }) as HTMLButtonElement
+  return screen.getByRole('button', { name: 'Nachzählen buchen' }) as HTMLButtonElement
 }
 
 /**
@@ -265,7 +265,7 @@ describe('Zaehlung — Laden, Ladefehler und der Leerzustand', () => {
 
     expect(await screen.findByText('Der Bestand wird geladen …')).toBeDefined()
     expect(screen.queryByRole('list')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Zählung buchen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Nachzählen buchen' })).toBeNull()
   })
 
   it('zeigt bei einem Ladefehler den Satz des Servers und KEINE leere Liste', async () => {
@@ -309,9 +309,9 @@ describe('Zaehlung — Laden, Ladefehler und der Leerzustand', () => {
     vi.mocked(ladeBestand).mockResolvedValue([GLUEHWEIN])
     zeichne()
 
-    expect(await screen.findByText(/Kein aktiver Artikel/)).toBeDefined()
+    expect(await screen.findByText(/Kein aktives Getränk/)).toBeDefined()
     expect(screen.queryByRole('list')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Zählung buchen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Nachzählen buchen' })).toBeNull()
     expect(screen.queryByText(/Zeilen weichen ab\./)).toBeNull()
   })
 
@@ -322,7 +322,7 @@ describe('Zaehlung — Laden, Ladefehler und der Leerzustand', () => {
     vi.mocked(ladeBestand).mockResolvedValue([GLUEHWEIN])
     zeichne()
 
-    const verweis = await screen.findByRole('link', { name: 'Zur Artikelpflege' })
+    const verweis = await screen.findByRole('link', { name: 'Zu den Getränken' })
     // Das konkrete Ziel, nicht bloss die Existenz eines Links.
     expect(verweis.getAttribute('href')).toBe('/verwaltung/artikel')
   })
@@ -335,6 +335,17 @@ describe('Zaehlung — die vorbefuellte Liste', () => {
     expect(feld('Kaffee').value).toBe('10')
     expect(feld('Pils 0,5 l').value).toBe('2')
     expect(feld('Spezi 0,33 l').value).toBe('0')
+  })
+
+  it('heisst „Nachzählen" und erklaert das Zaehlfeld EINMAL ueber der Liste, verbunden per aria-describedby', async () => {
+    await baue()
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Nachzählen' })).toBeDefined()
+    const erklaerung = screen.getAllByText('Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.')
+    expect(erklaerung).toHaveLength(1)
+    for (const name of ['Kaffee', 'Pils 0,5 l', 'Spezi 0,33 l']) {
+      expect(feld(name).getAttribute('aria-describedby') ?? '').toContain(erklaerung[0]!.id)
+    }
   })
 
   it('zeigt nur die aktiven Artikel', async () => {
@@ -438,8 +449,8 @@ describe('Zaehlung — wie viele Zeilen abweichen', () => {
 
     tippe('Pils 0,5 l', '7')
 
-    expect(screen.getByText('geführt: 2')).toBeDefined()
-    expect(screen.queryByText('geführt: 10')).toBeNull()
+    expect(screen.getByText('geführt: 2 Stück')).toBeDefined()
+    expect(screen.queryByText('geführt: 10 Stück')).toBeNull()
   })
 })
 
@@ -889,7 +900,7 @@ describe('Zaehlung — die Rueckmeldung beim Nachladen (Rulings R85 und R86)', (
 })
 
 describe('Zaehlung — die Rueckmeldung waehrend des Buchens (Ruling R92)', () => {
-  const BUCHT_SATZ = 'Die Zählung wird gebucht …'
+  const BUCHT_SATZ = 'Das Nachzählen wird gebucht …'
   const NACHLADE_SATZ = 'Der Bestand wird neu geladen …'
 
   it('sagt hoeflich, dass gebucht wird, und nimmt den Satz mit der Antwort zurueck', async () => {
@@ -994,7 +1005,7 @@ describe('Zaehlung — Fehler', () => {
 
 describe('Zaehlung — das Veto (SK061)', () => {
   const VETO_SATZ =
-    'Bei Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+    'Bei Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'
 
   function vetoNachVerkauf() {
     // Zwischen Laden und Buchen ging ein Pils weg: geladen 2, laufend 1.
@@ -1055,7 +1066,7 @@ describe('Zaehlung — das Veto (SK061)', () => {
   it('laedt bei jedem ANDEREN Fehler weiterhin nicht von selbst nach', async () => {
     // Die Grenze der Ausnahme: nur SK061.
     vi.mocked(korrigiereBestand).mockRejectedValue(
-      new AppError('Die Zählung nennt einen Artikel, den es nicht gibt. Bitte die Liste neu laden.', {
+      new AppError('Das Nachzählen nennt ein Getränk, das es nicht gibt. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
         code: 'SK071',
       }),
@@ -1397,11 +1408,11 @@ describe('Zaehlung — der gesperrte Knopf sagt seinen Grund an (Ruling R33 anal
 
     const id = screen.getByText(SATZ_FELD).getAttribute('id')
     expect(feld('Kaffee').getAttribute('aria-invalid')).toBe('true')
-    expect(feld('Kaffee').getAttribute('aria-describedby')).toBe(id)
+    expect(feld('Kaffee').getAttribute('aria-describedby')?.split(' ')).toContain(id)
     // Die uebrigen Felder bleiben unbeanstandet — eine Maske, die alle 28
     // Zeilen als fehlerhaft meldet, hilft niemandem.
     expect(feld('Pils 0,5 l').getAttribute('aria-invalid')).toBe('false')
-    expect(feld('Pils 0,5 l').getAttribute('aria-describedby')).toBeNull()
+    expect(feld('Pils 0,5 l').getAttribute('aria-describedby')?.split(' ')).not.toContain(id)
 
     // Und dasselbe fuers Auge: aria-invalid ist unsichtbar. Geprueft wird das
     // semantische Token aus index.css, nie eine konkrete Farbe.
@@ -1465,13 +1476,13 @@ describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ru
   /**
    * DER BEFUND: Der Buchfehler-Kasten trug keine Aktion. Einer der Saetze, die
    * dort ankommen koennen, verlangt aber ausdruecklich eine — der zu SK071:
-   * "Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden." Bis F5 war
+   * "Das Nachzählen nennt ein Getränk, das es nicht gibt. Bitte die Liste neu laden." Bis F5 war
    * die Maske damit unbuchbar, und F5 warf die ganze Zaehlung weg. Ruling R64:
    * Der Kasten bekommt den Knopf, die Eingaben bleiben stehen.
    */
   async function bucheUndScheitere() {
     vi.mocked(korrigiereBestand).mockRejectedValue(
-      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+      new AppError('Das Nachzählen nennt ein Getränk, das es nicht gibt. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
         code: 'SK071',
       }),
@@ -1506,7 +1517,7 @@ describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ru
     expect(feld('Pils 0,5 l').value).toBe('7')
     expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe(KOMMENTAR)
     // Und die Zeile weicht jetzt vom NEUEN Stand ab: 7 statt 3.
-    expect(screen.getByText('geführt: 3')).toBeDefined()
+    expect(screen.getByText('geführt: 3 Stück')).toBeDefined()
   })
 
   it('sperrt die Felder waehrend des Nachladens und gibt sie danach frei (Ruling R86)', async () => {
@@ -1668,7 +1679,7 @@ describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ru
     expect(meldungen.some((text) => text.includes(BUCHFEHLER_TITEL))).toBe(true)
     expect(
       meldungen.some((text) =>
-        text.includes('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.'),
+        text.includes('Das Nachzählen nennt ein Getränk, das es nicht gibt. Bitte die Liste neu laden.'),
       ),
     ).toBe(true)
   })
