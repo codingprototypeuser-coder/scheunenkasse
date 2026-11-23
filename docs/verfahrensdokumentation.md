@@ -341,7 +341,7 @@ Lieferungsliste, und wer Belege summiert, zählt ihn mit.
 ### 3.3 Unveränderbarkeit
 
 **Gebuchte Daten lassen sich nicht ändern und nicht löschen.** Das ist keine
-Regel der Oberfläche, sondern eine Sperre in der Datenbank: Fünfzehn Tabellen
+Regel der Oberfläche, sondern eine Sperre in der Datenbank: Sechzehn Tabellen
 tragen je zwei Trigger — einen gegen Änderung und Löschung einzelner Zeilen,
 einen gegen das Leeren der ganzen Tabelle. Der zweite ist nicht überflüssig: Das
 Leeren einer Tabelle geht an zeilenweisen Sperren und an den
@@ -361,6 +361,7 @@ kassenabschluss
 kassenabschluss_korrektur
 kassenabschluss_zaehlung
 monatsabschluss
+preisliste_beendung
 preisliste_position
 wareneingang
 wareneingang_position

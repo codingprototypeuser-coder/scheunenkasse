@@ -4,7 +4,7 @@
  *
  * Wozu: docs/verfahrensdokumentation.md nennt in Kapitel 3.3 die
  * Buchungstabellen namentlich, die gegen Aenderung und Loeschung gesperrt sind.
- * Kommt eine sechzehnte hinzu, faellt das NIRGENDS auf — kein Test liest
+ * Kommt eine siebzehnte hinzu, faellt das NIRGENDS auf — kein Test liest
  * Markdown, und das Dokument liegt fuer einen Steuerberater bereit, der die
  * Migrationen nicht kennt. Genau diese Luecke schliesst dieser Griff.
  *
@@ -33,7 +33,7 @@
  * DIE GRENZE, EHRLICH BENANNT: Das dritte Glied misst nur, wenn pgTAP laeuft,
  * und `npm run test:db` laeuft von Hand (db-tests.yml, workflow_dispatch —
  * ausdruecklich kein Cron, weil das Dev-Projekt pausieren darf, N-12). Legt
- * eine neue Migration eine sechzehnte Tabelle an, ohne dass jemand 080
+ * eine neue Migration eine siebzehnte Tabelle an, ohne dass jemand 080
  * anfasst, bleibt dieser Griff beim Pull Request gruen; rot wird erst der
  * Datenbanklauf. Getragen wird das von der Pflicht, die docs/runbook.md im
  * Abschnitt "Der Workflow Datenbanktests" festhaelt: auszuloesen vor jedem
