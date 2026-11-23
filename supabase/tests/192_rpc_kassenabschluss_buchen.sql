@@ -404,6 +404,18 @@ insert into tap (zeile) select is(
     where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'),
   'und den Zeitpunkt dazu — kassenabschluss_gegenzeichnung_vollstaendig verlangt beide gemeinsam');
 
+-- Die Detailansicht unterscheidet „Mitgezählt von X" (beim Abrechnen
+-- gewaehlt) von „Bestätigt von X" (nachtraeglich) allein an dieser
+-- Gleichheit (Abschlussdetail.tsx, `mitgezaehlt`). Stempelte die Funktion den
+-- Zeitpunkt der zweiten Person je anders als den der Abrechnung, hiesse jede
+-- Wahl beim Abrechnen still „Bestätigt".
+insert into tap (zeile) select is(
+  (select gegengezeichnet_am from public.kassenabschluss
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'),
+  (select abgeschlossen_am from public.kassenabschluss
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000192'),
+  'die zweite Person beim Abrechnen traegt den Zeitpunkt der Abrechnung selbst (gegengezeichnet_am = abgeschlossen_am)');
+
 -- Aufraeumen, damit ein zweiter Abschluss moeglich wird.
 delete from public.kassenabschluss_zaehlung
  where kassenabschluss_id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000192';
