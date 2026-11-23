@@ -41,7 +41,7 @@ const alt = (muster) => ({ wort: muster, muster: new RegExp(muster) })
 export const VERBOTEN = Object.freeze([
   'Abschluss|abschluss|Abschlüss|abschlüss',
   'abschließ|Abschließ',
-  'Bargeldvorgang',
+  'Bargeldvorgang|Bargeldvorgäng',
   'Sollbestand',
   'Differenz',
   'Wechselgeldrest',
@@ -55,7 +55,7 @@ export const VERBOTEN = Object.freeze([
   'Stammdaten',
   'Artikel',
   'Kategorie',
-  'Wareneingang',
+  'Wareneingang|Wareneingäng',
   'Standardpreis|Standardliste',
   'Storn|storn',
   'Gegenbon',

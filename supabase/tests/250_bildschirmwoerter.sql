@@ -58,7 +58,7 @@ create temporary table muster (nr serial primary key, wort text, muster text);
 insert into muster (wort, muster) values
   ('Abschluss',          'Abschluss|abschluss|Abschlüss|abschlüss'),
   ('abschließen',        'abschließ|Abschließ'),
-  ('Bargeldvorgang',     'Bargeldvorgang'),
+  ('Bargeldvorgang',     'Bargeldvorgang|Bargeldvorgäng'),
   ('Sollbestand',        'Sollbestand'),
   ('Differenz',          'Differenz'),
   ('Wechselgeldrest',    'Wechselgeldrest'),
@@ -72,7 +72,7 @@ insert into muster (wort, muster) values
   ('Stammdaten',         'Stammdaten'),
   ('Artikel',            'Artikel'),
   ('Kategorie',          'Kategorie'),
-  ('Wareneingang',       'Wareneingang'),
+  ('Wareneingang',       'Wareneingang|Wareneingäng'),
   ('Standardpreis',      'Standardpreis|Standardliste'),
   ('Storno',             'Storn|storn'),
   ('Gegenbon',           'Gegenbon'),

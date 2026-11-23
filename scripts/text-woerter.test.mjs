@@ -84,3 +84,8 @@ test('Fixture alt.tsx hat Befunde, neu.tsx keine', () => {
   assert.equal(lauf(fix('neu.tsx')).code, 0)
   assert.equal(lauf(fix('gibt-es-nicht.tsx')).code, 2)
 })
+
+test('meldet die Mehrzahl mit Umlaut', () => {
+  const b = befundeImQuelltext("const a = 'Aus den Wareneingängen'\nconst b = 'Alle Bargeldvorgänge'\n", 'a.ts')
+  assert.deepEqual(b.map((x) => x.wort), ['Wareneingäng', 'Bargeldvorgäng'])
+})
