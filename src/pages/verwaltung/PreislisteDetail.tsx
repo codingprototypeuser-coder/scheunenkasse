@@ -144,7 +144,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
           <p>
             Entweder gibt es sie nicht mehr, oder die Adresse zeigt auf die
             Liste mit den normalen Preisen. Für sie gibt es hier keine Festpreise,
-            ihre Preise pflegst du bei den Getränken.
+            ihre Preise werden bei den Getränken gepflegt.
           </p>
         </Hinweis>
       )}

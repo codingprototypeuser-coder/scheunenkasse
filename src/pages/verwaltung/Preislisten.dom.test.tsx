@@ -272,5 +272,6 @@ describe('Preislisten', () => {
       </SitzungKontext.Provider>,
     )
     expect(await screen.findByText(/keine Festpreise angelegt/i)).toBeDefined()
+    expect(screen.getByText('Festpreise werden für Feste und Feiern angelegt.')).toBeDefined()
   })
 })

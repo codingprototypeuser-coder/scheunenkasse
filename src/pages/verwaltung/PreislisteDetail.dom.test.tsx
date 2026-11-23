@@ -83,6 +83,7 @@ describe('PreislisteDetail', () => {
     vi.mocked(ladeSonderlisten).mockResolvedValue([])
     baue()
     expect(await screen.findByText(/nicht gefunden/i)).toBeDefined()
+    expect(screen.getByText(/ihre Preise werden bei den Getränken gepflegt\./)).toBeDefined()
     expect(screen.queryByLabelText(/getränk/i)).toBeNull()
   })
 

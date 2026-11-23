@@ -507,7 +507,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             </Knopf>
           }
         >
-          <p>Festpreise legst du für Feste und Feiern an.</p>
+          <p>Festpreise werden für Feste und Feiern angelegt.</p>
         </Hinweis>
       )}
 
