@@ -73,7 +73,7 @@ export function Bonliste({
           <th scope="col" role="columnheader" className="py-2">Nummer</th>
           <th scope="col" role="columnheader" className="py-2">Zeit</th>
           <th scope="col" role="columnheader" className="py-2">Summe</th>
-          <th scope="col" role="columnheader" className="py-2">Artikel</th>
+          <th scope="col" role="columnheader" className="py-2">Getränke</th>
           <th scope="col" role="columnheader" className="py-2">Zustand</th>
           <th scope="col" role="columnheader" className="py-2">Aktionen</th>
         </tr>
@@ -95,7 +95,7 @@ export function Bonliste({
               <td role="cell" data-label="Summe" className="py-2">
                 <Betrag cent={zeile.summeCent} />
               </td>
-              <td role="cell" data-label="Artikel" className="py-2">
+              <td role="cell" data-label="Getränke" className="py-2">
                 {/* EIN Text, keine Liste von Elementen: Unter 48 rem wird die
                     Zelle eine Flexzeile mit space-between. */}
                 {artikelZelle(zeile.positionen)}
@@ -112,7 +112,7 @@ export function Bonliste({
                   <Knopf
                     // Der Name traegt die Bonnummer, sonst heissen fuenfzig
                     // Knoepfe gleich (Ruling R184).
-                    aria-label={`Bon ${zeile.nummer} stornieren`}
+                    aria-label={`Bon ${zeile.nummer} zurücknehmen`}
                     // BESCHAEFTIGT, NICHT GESPERRT (R46/R84/R87). Der Fokus
                     // muss bleiben, wo er ist.
                     aria-busy={gesperrt || undefined}

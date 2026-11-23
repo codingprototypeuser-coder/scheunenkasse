@@ -47,7 +47,7 @@ const VORGANG: Stornovorgang = { bon: BON_47, gegenbonId: 'gegenbon-1' }
 // Regex und nicht Literal (Ruling R185): Intl setzt vor das Eurozeichen ein
 // geschuetztes Leerzeichen, das die Namensberechnung stehen laesst.
 const JA_KNOPF_NAME = /^Ja,\s6,50\s€\szurückgegeben$/
-const NEIN_KNOPF_NAME = 'Nein, es lag nie Geld dafür im Kasten'
+const NEIN_KNOPF_NAME = 'Nein, es lag nie Geld dafür in der Kasse'
 
 /**
  * Nur die Farbklasse eines Knopfes, fuer UI-Fall 23a — nicht die volle
@@ -103,10 +103,10 @@ describe('Stornodialog', () => {
     expect(container.firstChild).toBeNull()
   })
 
-  it('zeigt den Titel „Bon stornieren?"', () => {
+  it('zeigt den Titel „Bon zurücknehmen?"', () => {
     // UI-Fall 18.
     baue()
-    expect(screen.getByText('Bon stornieren?')).toBeDefined()
+    expect(screen.getByText('Bon zurücknehmen?')).toBeDefined()
   })
 
   it('zeigt Nummer, Positionen und Summe des Bons', () => {
@@ -136,7 +136,7 @@ describe('Stornodialog', () => {
     expect(screen.getByRole('button', { name: JA_KNOPF_NAME })).toBeDefined()
   })
 
-  it('heisst der Nein-Knopf „Nein, es lag nie Geld dafür im Kasten"', () => {
+  it('heisst der Nein-Knopf „Nein, es lag nie Geld dafür in der Kasse"', () => {
     // UI-Fall 22.
     baue()
     expect(screen.getByRole('button', { name: NEIN_KNOPF_NAME })).toBeDefined()
@@ -258,16 +258,16 @@ describe('Stornodialog', () => {
     expect(within(kasten).getByRole('heading', { name: 'Keine Antwort vom Server' })).toBeDefined()
   })
 
-  it('ruft beim Klick auf „Storno erneut senden" beiErneutSenden', () => {
+  it('ruft beim Klick auf „Rücknahme erneut senden" beiErneutSenden', () => {
     // UI-Fall 29.
     const { beiErneutSenden } = baue({
       versuch: { status: 'ohneAntwort', bargeldZurueck: true, satz: 'ungenutzt' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Storno erneut senden' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rücknahme erneut senden' }))
     expect(beiErneutSenden).toHaveBeenCalled()
   })
 
-  it('hält „Storno erneut senden" während der Wiederholung im Baum (Endabnahme F8, R154)', () => {
+  it('hält „Rücknahme erneut senden" während der Wiederholung im Baum (Endabnahme F8, R154)', () => {
     // Der Ternaer tauschte die Bedienelemente aus, sobald der Versuch von
     // `ohneAntwort` nach `laeuft` sprang: Der eben getippte Knopf wurde
     // ausgehaengt, die Ja/Nein-Reihe trat an seine Stelle, und der Fokus fiel.
@@ -276,7 +276,7 @@ describe('Stornodialog', () => {
     const { neuRendern } = baue({
       versuch: { status: 'ohneAntwort', bargeldZurueck: true, satz: 'ungenutzt' },
     })
-    const erneut = screen.getByRole('button', { name: 'Storno erneut senden' })
+    const erneut = screen.getByRole('button', { name: 'Rücknahme erneut senden' })
     // fireEvent.click bewegt den Fokus in jsdom nicht; gesetzt wird er hier
     // so, wie ein Browser ihn nach dem Tipp setzt.
     erneut.focus()
@@ -285,32 +285,32 @@ describe('Stornodialog', () => {
 
     // DASSELBE Element und nicht bloss eines mit demselben Namen — nur so
     // misst der Fall das Montiertbleiben und nicht die Beschriftung.
-    expect(screen.getByRole('button', { name: 'Storno erneut senden' })).toBe(erneut)
+    expect(screen.getByRole('button', { name: 'Rücknahme erneut senden' })).toBe(erneut)
     expect(document.activeElement).toBe(erneut)
     // Und er meldet seinen eigenen Lauf, wie jeder Knopf dieser Etappe.
     expect(erneut.getAttribute('aria-busy')).toBe('true')
   })
 
-  it('zeigt in abgelehnt den Kasten „Storno abgelehnt" mit dem Serversatz unverändert', () => {
+  it('zeigt in abgelehnt den Kasten „Rücknahme abgelehnt" mit dem Serversatz unverändert', () => {
     // UI-Fall 30 (Ruling R25) — verzweigt wird ueber den Code, der Satz bleibt
     // unveraendert stehen.
-    const SERVER_SATZ = 'Der Bon wurde bereits von einer anderen Sitzung storniert.'
+    const SERVER_SATZ = 'Der Bon wurde bereits von einer anderen Sitzung zurückgenommen.'
     baue({ versuch: { status: 'abgelehnt', satz: SERVER_SATZ } })
     // Ueberschrift statt getByText(Titel): Der Dialog traegt selbst einen
-    // <h2> „Bon stornieren?", und der Hinweiskasten seinen Titel ebenfalls
+    // <h2> „Bon zurücknehmen?", und der Hinweiskasten seinen Titel ebenfalls
     // als <h2> — beide bleiben eindeutig ueber die Rolle "heading".
-    expect(screen.getByRole('heading', { name: 'Storno abgelehnt' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Rücknahme abgelehnt' })).toBeDefined()
     expect(screen.getByText(SERVER_SATZ)).toBeDefined()
   })
 
-  it('sagt den Kasten „Storno abgelehnt" an (Endabnahme F1)', () => {
+  it('sagt den Kasten „Rücknahme abgelehnt" an (Endabnahme F1)', () => {
     // Weg 4, dieselbe Begruendung wie beim Kasten zu Weg 2. Hier wiegt sie
     // schwerer: Auf diesem Weg bleibt der Fokus auf dem eben getippten
     // Ja-Knopf stehen, es gibt also ausser der Ansage KEIN Signal, dass
     // ueberhaupt etwas geschehen ist.
-    baue({ versuch: { status: 'abgelehnt', satz: 'Der Storno wurde vom Server abgelehnt.' } })
+    baue({ versuch: { status: 'abgelehnt', satz: 'Die Rücknahme wurde vom Server abgelehnt.' } })
 
     const kasten = screen.getByRole('alert')
-    expect(within(kasten).getByRole('heading', { name: 'Storno abgelehnt' })).toBeDefined()
+    expect(within(kasten).getByRole('heading', { name: 'Rücknahme abgelehnt' })).toBeDefined()
   })
 })

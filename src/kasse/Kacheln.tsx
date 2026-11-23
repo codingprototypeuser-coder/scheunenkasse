@@ -64,7 +64,7 @@ function Bestandsmarke({ artikel }: { artikel: Kassenartikel }) {
       <span aria-hidden="true">{artikel.negativ ? '⚠' : '▼'}</span>
       <span>{bestandText(artikel.menge)}</span>
       {/* Flaeche, Symbol und Zahl — und fuer den Screenreader das Wort dazu. */}
-      <span className="sr-only">{artikel.negativ ? 'negativ' : 'unter Mindestbestand'}</span>
+      <span className="sr-only">{artikel.negativ ? 'unter null' : 'knapp'}</span>
     </span>
   )
 }
@@ -180,11 +180,11 @@ export function Kacheln({
           Barrierefreiheit waere es ohne Namen ein namenloses Feld. */}
       <div className="flex items-end gap-2">
         <label className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="sr-only">Artikel suchen</span>
+          <span className="sr-only">Getränk suchen</span>
           <input
             type="search"
             autoComplete="off"
-            placeholder="Artikel suchen"
+            placeholder="Getränk suchen"
             value={suche}
             onChange={(e) => setSuche(e.target.value)}
             className="min-h-touch-kasse w-full rounded-kachel border border-rand bg-flaeche px-3"
@@ -224,7 +224,7 @@ export function Kacheln({
         )
       ) : (
         <>
-          <div role="tablist" aria-label="Kategorien" className="flex flex-wrap gap-1">
+          <div role="tablist" aria-label="Gruppen" className="flex flex-wrap gap-1">
             {kategorien.map((k, index) => {
               const gewaehltJetzt = aktive?.id === k.id
               return (

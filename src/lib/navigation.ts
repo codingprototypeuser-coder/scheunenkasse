@@ -81,14 +81,14 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
   // „Abschluss" steht rollenfrei, und das ist kein Versehen: Abschnitt 3 der
   // Spezifikation stellt Bargeldvorgaenge und Kassenabschluss fuer jede Rolle
   // auf ja. Wer den Abend ueber kassiert hat, zaehlt am Ende auch das Geld.
-  { art: 'punkt', kennung: 'abschluss', zu: '/abschluss', text: 'Abschluss' },
+  { art: 'punkt', kennung: 'abschluss', zu: '/abschluss', text: 'Abrechnung' },
   {
     art: 'gruppe',
     kennung: 'stammdaten',
-    text: 'Stammdaten',
+    text: 'Getränke und Preise',
     punkte: [
-      { art: 'punkt', kennung: 'artikel', zu: '/verwaltung/artikel', text: 'Artikel', ab: AB_VERWALTER },
-      { art: 'punkt', kennung: 'kategorien', zu: '/verwaltung/kategorien', text: 'Kategorien', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'artikel', zu: '/verwaltung/artikel', text: 'Getränke', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'kategorien', zu: '/verwaltung/kategorien', text: 'Gruppen', ab: AB_VERWALTER },
       { art: 'punkt', kennung: 'lieferanten', zu: '/verwaltung/lieferanten', text: 'Lieferanten', ab: AB_VERWALTER },
       { art: 'punkt', kennung: 'preislisten', zu: '/verwaltung/preislisten', text: 'Preislisten', ab: AB_VERWALTER },
     ],
@@ -99,7 +99,7 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
     text: 'Lager',
     punkte: [
       { art: 'punkt', kennung: 'einkauf', zu: '/verwaltung/einkauf', text: 'Einkauf', ab: AB_VERWALTER },
-      { art: 'punkt', kennung: 'zaehlung', zu: '/verwaltung/zaehlung', text: 'Zählung', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'zaehlung', zu: '/verwaltung/zaehlung', text: 'Nachzählen', ab: AB_VERWALTER },
       { art: 'punkt', kennung: 'inventur', zu: '/verwaltung/inventur', text: 'Inventur', ab: AB_VERWALTER },
     ],
   },
@@ -108,12 +108,12 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
     kennung: 'berichte',
     text: 'Berichte',
     punkte: [
-      { art: 'punkt', kennung: 'auswertungen', zu: '/verwaltung/auswertungen', text: 'Auswertungen', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'auswertungen', zu: '/verwaltung/auswertungen', text: 'Umsätze', ab: AB_VERWALTER },
       {
         art: 'punkt',
         kennung: 'monatsabschluss',
         zu: '/verwaltung/monatsabschluss',
-        text: 'Monatsabschluss',
+        text: 'Monatsabrechnung',
         ab: AB_VERWALTER,
       },
       { art: 'punkt', kennung: 'bons', zu: '/verwaltung/bons', text: 'Bons', ab: AB_VERWALTER },

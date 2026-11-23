@@ -6,15 +6,15 @@
 export const LADEN_SATZ = 'Die Kasse wird geladen …'
 export const LADEFEHLER_TITEL = 'Die Kasse konnte nicht geladen werden'
 export const NACHLADEN_SATZ = 'Die Kasse wird neu geladen …'
-export const KEINE_KACHEL_TITEL = 'Keine Artikel im Angebot'
-export const KEINE_KACHEL_SATZ = 'Es gibt keine aktiven Artikel in einer aktiven Kategorie.'
+export const KEINE_KACHEL_TITEL = 'Keine Getränke im Angebot'
+export const KEINE_KACHEL_SATZ = 'Es gibt keine aktiven Getränke in einer aktiven Gruppe.'
 export const KEIN_PREIS_SATZ = 'Kein Preis hinterlegt'
-export const LEERER_BON_SATZ = 'Noch keine Position. Artikel antippen.'
+export const LEERER_BON_SATZ = 'Noch keine Position. Getränk antippen.'
 export const BUCHT_SATZ = 'Der Bon wird gebucht …'
 export const NACHTRAEGLICH_SATZ =
   'Der Verkaufszeitpunkt liegt in einem abgeschlossenen Zeitraum; der Bon ist als nachträglich gekennzeichnet.'
 export const SPERRGRUND_PREISE_SATZ = 'Die Preise werden neu geladen …'
-export const SPERRGRUND_ARTIKEL_SATZ = 'Die Artikel werden neu geladen …'
+export const SPERRGRUND_ARTIKEL_SATZ = 'Die Getränke werden neu geladen …'
 export const OHNE_ANTWORT_TITEL = 'Keine Antwort vom Server'
 export const OHNE_ANTWORT_SATZ =
   'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts doppelt gebucht.'
@@ -26,7 +26,7 @@ export const PREISE_GEAENDERT_TITEL = 'Preise haben sich geändert'
 export const PREISE_GEAENDERT_SATZ =
   'Die Preise haben sich geändert, während der Bon offen war. Bitte den Bon prüfen und erneut kassieren.'
 export const UHRZEIT_SATZ = 'Bleibt die Meldung, bitte die Uhrzeit des Geräts prüfen.'
-export const ARTIKEL_WEG_TITEL = 'Artikel nicht mehr vorhanden'
+export const ARTIKEL_WEG_TITEL = 'Getränk nicht mehr vorhanden'
 export const ABGELEHNT_TITEL = 'Buchung abgelehnt'
 
 /** „Pils 0,33 l“ hat keinen Preis mehr und wurde entfernt. */
@@ -39,9 +39,9 @@ export function artikelWegEntferntSatz(name: string): string {
   return `„${name}“ gibt es nicht mehr und wurde aus dem Bon entfernt.`
 }
 
-/** Keine Artikel zu „xyz“. */
+/** Keine Getraenke zu xyz. */
 export function keineTrefferSatz(suche: string): string {
-  return `Keine Artikel zu „${suche}“.`
+  return `Keine Getränke zu „${suche}“.`
 }
 
 /** Bon mit 3 Positionen verwerfen? */

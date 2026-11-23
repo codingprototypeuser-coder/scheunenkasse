@@ -99,30 +99,30 @@ describe('Bonliste', () => {
     ).toBeDefined()
   })
 
-  it('zeigt bei einem offenen Bon den Knopf „Bon 47 stornieren"', () => {
+  it('zeigt bei einem offenen Bon den Knopf „Bon 47 zurücknehmen"', () => {
     baue()
-    expect(screen.getByRole('button', { name: 'Bon 47 stornieren' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Bon 47 zurücknehmen' })).toBeDefined()
   })
 
-  it('zeigt bei einem stornierten Bon „Storniert mit Bon 48 · Geld zurückgegeben"', () => {
+  it('zeigt bei einem stornierten Bon „Zurückgenommen mit Bon 48 · Geld zurückgegeben"', () => {
     baue({ gegenbons: new Map([[BON_47.id, GEGENBON_48]]) })
-    expect(screen.getByText('Storniert mit Bon 48 · Geld zurückgegeben')).toBeDefined()
+    expect(screen.getByText('Zurückgenommen mit Bon 48 · Geld zurückgegeben')).toBeDefined()
   })
 
   it('zeigt bei bargeldZurueck: false „· Fehlbuchung"', () => {
     baue({ gegenbons: new Map([[BON_47.id, { ...GEGENBON_48, bargeldZurueck: false }]]) })
-    expect(screen.getByText('Storniert mit Bon 48 · Fehlbuchung')).toBeDefined()
+    expect(screen.getByText('Zurückgenommen mit Bon 48 · Fehlbuchung')).toBeDefined()
   })
 
-  it('zeigt bei einem stornierten Bon keinen Storno-Knopf', () => {
+  it('zeigt bei einem stornierten Bon keinen Rücknahme-Knopf', () => {
     baue({ gegenbons: new Map([[BON_47.id, GEGENBON_48]]) })
-    expect(screen.queryByRole('button', { name: 'Bon 47 stornieren' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Bon 47 zurücknehmen' })).toBeNull()
   })
 
-  it('zeigt bei einem Gegenbon das Merkmal „Gegenbon" und keinen Knopf', () => {
+  it('zeigt bei einem Gegenbon das Merkmal „Rücknahme-Bon" und keinen Knopf', () => {
     baue({ zeilen: [BON_GEGENBON] })
-    expect(screen.getByText('Gegenbon')).toBeDefined()
-    expect(screen.queryByRole('button', { name: /stornieren/i })).toBeNull()
+    expect(screen.getByText('Rücknahme-Bon')).toBeDefined()
+    expect(screen.queryByRole('button', { name: /zurücknehmen/i })).toBeNull()
   })
 
   it('zeigt die Summe über <Betrag>; ein Gegenbon zeigt sie negativ', () => {
@@ -138,7 +138,7 @@ describe('Bonliste', () => {
 
   it('zeigt die Artikelzelle als EINEN Textknoten mit „ · " zwischen den Positionen', () => {
     const { container } = baue()
-    const zelle = container.querySelector('td[data-label="Artikel"]')
+    const zelle = container.querySelector('td[data-label="Getränke"]')
     if (zelle === null) throw new Error('keine Artikelzelle gefunden')
 
     // Ein einziger Textknoten und nicht mehrere Geschwisterelemente: Unter
@@ -170,7 +170,7 @@ describe('Bonliste', () => {
       'Nummer',
       'Zeit',
       'Summe',
-      'Artikel',
+      'Getränke',
       'Zustand',
       'Aktionen',
     ])
@@ -190,7 +190,7 @@ describe('Bonliste', () => {
   it('setzt bei gesperrt aria-busy an jedem Zeilenknopf, nicht disabled', () => {
     baue({ zeilen: [BON_47, BON_49], gesperrt: true })
 
-    for (const name of ['Bon 47 stornieren', 'Bon 49 stornieren']) {
+    for (const name of ['Bon 47 zurücknehmen', 'Bon 49 zurücknehmen']) {
       const knopf = screen.getByRole('button', { name })
       expect(knopf.getAttribute('aria-busy')).toBe('true')
       expect(knopf.hasAttribute('disabled')).toBe(false)
@@ -201,31 +201,31 @@ describe('Bonliste', () => {
     const { beiStorno } = baue({ gesperrt: true })
     // aria-busy ja, disabled nein (UI-Fall 14) — der Klick kommt also an, und
     // nur die Wache im Handler haelt ihn auf (Ruling R213).
-    fireEvent.click(screen.getByRole('button', { name: 'Bon 47 stornieren' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bon 47 zurücknehmen' }))
     expect(beiStorno).not.toHaveBeenCalled()
   })
 
   it('blendet bei darfStornieren: false alle Knöpfe aus', () => {
     baue({ zeilen: [BON_47, BON_49], darfStornieren: false })
-    expect(screen.queryByRole('button', { name: /stornieren/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /zurücknehmen/i })).toBeNull()
   })
 
   it('ruft bei zwei offenen Zeilen beiStorno der ZWEITEN Zeile auf', () => {
     // Bei einer einzigen Zeile waere zeilen[0] genau diese Zeile — die
     // Mutation (l) waere die Identitaet und bliebe gruen (Ruling R214).
     const { beiStorno } = baue({ zeilen: [BON_47, BON_49] })
-    fireEvent.click(screen.getByRole('button', { name: 'Bon 49 stornieren' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bon 49 zurücknehmen' }))
     expect(beiStorno).toHaveBeenCalledWith(BON_49)
   })
 
-  it('trägt am Zeilenknopf sichtbar die Beschriftung „Stornieren"', () => {
+  it('trägt am Zeilenknopf sichtbar die Beschriftung „Bon zurücknehmen"', () => {
     // aria-label ueberschreibt den Kindtext im Baum der Barrierefreiheit —
     // UI-Fall 3 sichert nur den zusammengesetzten Namen zu, nicht den
     // sichtbaren Text. Das Literal und nicht STORNIEREN: Der Test kennt den
     // Wortlaut, die Komponente die Konstante.
     baue()
-    expect(screen.getByRole('button', { name: 'Bon 47 stornieren' }).textContent).toBe(
-      'Stornieren',
+    expect(screen.getByRole('button', { name: 'Bon 47 zurücknehmen' }).textContent).toBe(
+      'Bon zurücknehmen',
     )
   })
 })

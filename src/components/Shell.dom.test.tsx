@@ -100,9 +100,9 @@ function baue(
  * gepflegt wird, Lager, was sich bewegt, Berichte, was gelesen wird.
  */
 const GRUPPEN: Record<string, string[]> = {
-  Stammdaten: ['Artikel', 'Kategorien', 'Lieferanten', 'Preislisten'],
-  Lager: ['Einkauf', 'Zählung', 'Inventur'],
-  Berichte: ['Auswertungen', 'Monatsabschluss', 'Bons'],
+  'Getränke und Preise': ['Getränke', 'Gruppen', 'Lieferanten', 'Preislisten'],
+  Lager: ['Einkauf', 'Nachzählen', 'Inventur'],
+  Berichte: ['Umsätze', 'Monatsabrechnung', 'Bons'],
 }
 
 /** Nur fuer Admins (Etappe 13): die Nutzerverwaltung (F-03), als direkter Punkt. */
@@ -118,7 +118,7 @@ const ADMINPUNKTE = ['Nutzer']
  * "Hilfe" kam mit Etappe 16 dazu und ist ebenfalls rollenfrei: Die Seite
  * filtert ihre Abschnitte selbst (F-71).
  */
-const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand', 'Abschluss', 'Hilfe']
+const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand', 'Abrechnung', 'Hilfe']
 
 /**
  * Alle Gruppenknoepfe: alles, was ein Knopf IST, minus der zwei festen.
@@ -175,19 +175,19 @@ describe('Navigation der Shell', () => {
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
     expect(sichtbareVerwaltungspunkte()).toEqual([])
-    // Und keine leere Gruppe: Ein Knopf „Stammdaten", der ein leeres Feld
+    // Und keine leere Gruppe: Ein Knopf „Getränke und Preise", der ein leeres Feld
     // aufklappt, ist schlimmer als kein Knopf.
     expect(sichtbareGruppen()).toEqual([])
   })
 
-  it('zeigt „Abschluss" auch der Rolle benutzer', () => {
+  it('zeigt „Abrechnung" auch der Rolle benutzer', () => {
     // Die Gegenprobe zum Fall darueber: Der Punkt ist rollenfrei, nicht
     // vergessen. Ohne diesen Fall koennte er in die Verwaltungspunkte
     // rutschen, ohne dass etwas rot wuerde — der Abschluss bliebe dann am
     // Abend genau dann liegen, wenn keine Verwalterin da ist.
     baue({ ...ANNA, rolle: 'benutzer' })
 
-    expect(screen.getByRole('link', { name: 'Abschluss' }).getAttribute('href')).toBe('/abschluss')
+    expect(screen.getByRole('link', { name: 'Abrechnung' }).getAttribute('href')).toBe('/abschluss')
   })
 
   // Die Rollenwache ist Bequemlichkeit, keine Grenze — die Grenze zieht der
@@ -205,10 +205,10 @@ describe('Navigation der Shell', () => {
   // Dieselbe Gegenprobe fuer die beiden Etappe-11-Punkte: Ohne sie koennte
   // eine fehlende Rollenwache an "Auswertungen"/"Monatsabschluss" unbemerkt
   // bleiben, obwohl der Fall oben fuer "Bons" laengst gruen ist.
-  it('zeigt „Auswertungen" und „Monatsabschluss" der Rolle benutzer nicht', () => {
+  it('zeigt „Umsätze" und „Monatsabrechnung" der Rolle benutzer nicht', () => {
     baue({ ...ANNA, rolle: 'benutzer' })
-    expect(screen.queryByRole('link', { name: 'Auswertungen', hidden: true })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Monatsabschluss', hidden: true })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Umsätze', hidden: true })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Monatsabrechnung', hidden: true })).toBeNull()
   })
 
   it('zeigt einer Verwalterin die drei Gruppen mit ihren zehn Punkten, aber nicht „Nutzer"', () => {
@@ -277,11 +277,11 @@ describe('Navigation der Shell', () => {
 
     // Die Punkte der Gruppen erst nach dem Aufklappen: Vorher traegt die
     // Liste das Attribut hidden und ist ehrlich unsichtbar.
-    oeffneGruppe('Stammdaten')
-    expect(screen.getByRole('link', { name: 'Artikel' }).getAttribute('href')).toBe(
+    oeffneGruppe('Getränke und Preise')
+    expect(screen.getByRole('link', { name: 'Getränke' }).getAttribute('href')).toBe(
       '/verwaltung/artikel',
     )
-    expect(screen.getByRole('link', { name: 'Kategorien' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Gruppen' }).getAttribute('href')).toBe(
       '/verwaltung/kategorien',
     )
     expect(screen.getByRole('link', { name: 'Lieferanten' }).getAttribute('href')).toBe(
@@ -294,17 +294,17 @@ describe('Navigation der Shell', () => {
     expect(screen.getByRole('link', { name: 'Einkauf' }).getAttribute('href')).toBe(
       '/verwaltung/einkauf',
     )
-    expect(screen.getByRole('link', { name: 'Zählung' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Nachzählen' }).getAttribute('href')).toBe(
       '/verwaltung/zaehlung',
     )
     expect(screen.getByRole('link', { name: 'Inventur' }).getAttribute('href')).toBe(
       '/verwaltung/inventur',
     )
     oeffneGruppe('Berichte')
-    expect(screen.getByRole('link', { name: 'Auswertungen' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Umsätze' }).getAttribute('href')).toBe(
       '/verwaltung/auswertungen',
     )
-    expect(screen.getByRole('link', { name: 'Monatsabschluss' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Monatsabrechnung' }).getAttribute('href')).toBe(
       '/verwaltung/monatsabschluss',
     )
     expect(screen.getByRole('link', { name: 'Bons' }).getAttribute('href')).toBe(
@@ -326,7 +326,7 @@ describe('Navigation der Shell', () => {
 describe('Gruppen der Navigation', () => {
   it('traegt am Gruppenknopf aria-expanded und eine konstante Beschriftung', () => {
     baue(ANNA)
-    const knopf = screen.getByRole('button', { name: 'Stammdaten' })
+    const knopf = screen.getByRole('button', { name: 'Getränke und Preise' })
 
     expect(knopf.getAttribute('aria-expanded')).toBe('false')
     // Kein aria-pressed daneben und kein wechselnder Name: Die Hausregel
@@ -336,46 +336,46 @@ describe('Gruppen der Navigation', () => {
     fireEvent.click(knopf)
 
     expect(knopf.getAttribute('aria-expanded')).toBe('true')
-    expect(knopf.textContent).toBe('Stammdaten')
+    expect(knopf.textContent).toBe('Getränke und Preise')
   })
 
   it('haelt die Punkte einer Gruppe verborgen, bis der Knopf sie aufklappt', () => {
     baue(ANNA)
 
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
 
-    const feld = oeffneGruppe('Stammdaten')
+    const feld = oeffneGruppe('Getränke und Preise')
 
-    expect(within(feld).getByRole('link', { name: 'Artikel' })).toBeDefined()
+    expect(within(feld).getByRole('link', { name: 'Getränke' })).toBeDefined()
   })
 
   it('oeffnet nur eine Gruppe zugleich', () => {
     baue(ANNA)
 
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
     oeffneGruppe('Lager')
 
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Einkauf' })).toBeDefined()
   })
 
   it('schliesst die Gruppe mit Escape und gibt den Fokus an den Knopf zurueck', () => {
     baue(ANNA)
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
 
-    fireEvent.keyDown(screen.getByRole('link', { name: 'Artikel' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Getränke' }), { key: 'Escape' })
 
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stammdaten' }))
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Getränke und Preise' }))
   })
 
   it('schliesst die Gruppe bei einem Klick ausserhalb', () => {
     baue(ANNA)
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
 
     fireEvent.pointerDown(document.body)
 
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
   })
 
   it('nimmt den Punkten und Gruppen ab Tablet Innenabstand', () => {
@@ -389,7 +389,7 @@ describe('Gruppen der Navigation', () => {
     expect(screen.getByRole('link', { name: 'Kasse' }).className).toMatch(
       /(^|\s)md:px-2(\s|$)/,
     )
-    expect(screen.getByRole('button', { name: 'Stammdaten' }).className).toMatch(
+    expect(screen.getByRole('button', { name: 'Getränke und Preise' }).className).toMatch(
       /(^|\s)md:px-2(\s|$)/,
     )
   })
@@ -399,7 +399,7 @@ describe('Gruppen der Navigation', () => {
     // dem Tisch, und eine Farbe allein traegt dort nicht.
     baue(ANNA, '/verwaltung/artikel')
 
-    expect(screen.getByRole('button', { name: 'Stammdaten' }).className).toMatch(
+    expect(screen.getByRole('button', { name: 'Getränke und Preise' }).className).toMatch(
       /(^|\s)border-b-2(\s|$)/,
     )
     // Die Gegenprobe im selben Baum: Ohne sie blieb der Fall gruen, wenn
@@ -424,44 +424,44 @@ describe('Gruppen der Navigation', () => {
     // Dialog, der eine Doppelbuchung verhindern soll.
     baue(ANNA, '/', SPERRSATZ)
 
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
 
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Artikel' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Getränke' })).toBeDefined()
   })
 
   it('fragt beim Punkt einer Gruppe zurueck und laesst die Gruppe offen', () => {
     baue(ANNA, '/', SPERRSATZ)
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
 
-    fireEvent.click(screen.getByRole('link', { name: 'Artikel' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Getränke' }))
 
     expect(screen.getByRole('dialog')).toBeDefined()
     // Die Gruppe BLEIBT OFFEN: „Auf der Kasse bleiben" gibt den Fokus per
     // Ruling R14 an genau diesen Link zurueck, der also sichtbar bleiben muss.
-    expect(screen.getByRole('link', { name: 'Artikel' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Getränke' })).toBeDefined()
     expect(screen.getByText('Startseite')).toBeDefined()
   })
 
   it('schliesst die Gruppe nach „Trotzdem verlassen"', async () => {
     baue(ANNA, '/', SPERRSATZ)
-    oeffneGruppe('Stammdaten')
-    fireEvent.click(screen.getByRole('link', { name: 'Artikel' }))
+    oeffneGruppe('Getränke und Preise')
+    fireEvent.click(screen.getByRole('link', { name: 'Getränke' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Trotzdem verlassen' }))
 
     expect(await screen.findByText('Artikelseite')).toBeDefined()
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
   })
 
   it('schliesst die Gruppe nach einer Navigation ohne Sperrsatz', async () => {
     baue(ANNA)
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
 
-    fireEvent.click(screen.getByRole('link', { name: 'Artikel' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Getränke' }))
 
     expect(await screen.findByText('Artikelseite')).toBeDefined()
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
   })
 })
 
@@ -558,15 +558,15 @@ describe('Menü am Handy', () => {
     // diesen Zweig schloesse ein einziger Tastendruck Gruppe UND Menue.
     baue(ANNA)
     fireEvent.click(menue())
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
 
-    fireEvent.keyDown(screen.getByRole('link', { name: 'Artikel' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Getränke' }), { key: 'Escape' })
 
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
     expect(feld().className).not.toMatch(ZU)
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stammdaten' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Getränke und Preise' }))
 
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Stammdaten' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Getränke und Preise' }), { key: 'Escape' })
 
     expect(feld().className).toMatch(ZU)
     expect(document.activeElement).toBe(menue())
@@ -638,13 +638,13 @@ describe('Menü am Handy', () => {
     // die niemand mehr wollte.
     baue(ANNA)
     fireEvent.click(menue())
-    oeffneGruppe('Stammdaten')
+    oeffneGruppe('Getränke und Preise')
 
     fireEvent.click(menue())
     fireEvent.click(menue())
 
     expect(feld().className).not.toMatch(ZU)
-    expect(screen.queryByRole('link', { name: 'Artikel' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
   })
 
   it('traegt auch im breiten Fall keine Hoehengrenze mehr, nur shrink-0', () => {

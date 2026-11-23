@@ -177,19 +177,19 @@ describe('Kacheln', () => {
     fireEvent.click(reiter('Alkoholfrei'))
     const cola = screen.getByRole('button', { name: /^Cola/ })
     expect(cola.textContent).toContain('Bestand 3')
-    expect(within(cola).getByText('unter Mindestbestand')).toBeDefined()
+    expect(within(cola).getByText('knapp')).toBeDefined()
     expect(within(cola).getByText('▼').getAttribute('aria-hidden')).toBe('true')
 
     const wasser = screen.getByRole('button', { name: /^Wasser/ })
     expect(wasser.textContent).toContain('Bestand −2')
-    expect(within(wasser).getByText('negativ')).toBeDefined()
+    expect(within(wasser).getByText('unter null')).toBeDefined()
     expect(within(wasser).getByText('⚠').getAttribute('aria-hidden')).toBe('true')
 
     // N-03 will den Absolutwert als Datenherkunft, nicht als Anzeige an jeder Kachel.
     fireEvent.click(reiter('Bier'))
     const pils = screen.getByRole('button', { name: /^Pils/ })
     expect(pils.textContent).not.toContain('Bestand')
-    expect(pils.textContent).not.toContain('unter Mindestbestand')
+    expect(pils.textContent).not.toContain('knapp')
   })
 
   it('sperrt bei gesperrt jede Kachel des Reiterfelds, auch die mit Preis', () => {
@@ -208,7 +208,7 @@ describe('Kacheln', () => {
 
   it('ersetzt bei Suchtext das Raster durch eine flache Trefferliste', () => {
     const { onAntippen } = baue()
-    fireEvent.change(screen.getByLabelText('Artikel suchen'), { target: { value: 'pils 0,5' } })
+    fireEvent.change(screen.getByLabelText('Getränk suchen'), { target: { value: 'pils 0,5' } })
     expect(screen.queryByRole('tablist')).toBeNull()
     const liste = screen.getByRole('list')
     expect(within(liste).getAllByRole('listitem')).toHaveLength(1)
@@ -222,7 +222,7 @@ describe('Kacheln', () => {
     // waere die Sperre unsichtbar, denn der fehlende Preis sperrt schon selbst.
     // Ohne diesen Fall duerfte die Trefferzeile ungesperrt bleiben, waehrend
     // dieselbe Kachel im Raster richtig sperrt — und niemand merkte es.
-    fireEvent.change(screen.getByLabelText('Artikel suchen'), { target: { value: 'pils' } })
+    fireEvent.change(screen.getByLabelText('Getränk suchen'), { target: { value: 'pils' } })
     const zeile = within(screen.getByRole('list')).getByRole('button', { name: /^Pils/ })
     expect(zeile.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(zeile)
@@ -231,9 +231,9 @@ describe('Kacheln', () => {
 
   it('nennt bei erfolgloser Suche den Suchtext in seiner Schreibweise und kehrt beim Leeren zurueck', () => {
     baue()
-    const feld = screen.getByLabelText('Artikel suchen')
+    const feld = screen.getByLabelText('Getränk suchen')
     fireEvent.change(feld, { target: { value: 'xyz' } })
-    expect(screen.getByText('Keine Artikel zu „xyz“.')).toBeDefined()
+    expect(screen.getByText('Keine Getränke zu „xyz“.')).toBeDefined()
     expect(screen.queryByRole('tablist')).toBeNull()
 
     // Grossbuchstaben UND Randleerzeichen: Der Satz zeigt den getippten Text,
@@ -241,7 +241,7 @@ describe('Kacheln', () => {
     // waeren Originalschreibung, Kleinschreibung und die Wortliste der Suche
     // ununterscheidbar — wer „Pils XYZ“ tippt, saehe sonst „pils xyz“.
     fireEvent.change(feld, { target: { value: '  Pils XYZ  ' } })
-    expect(screen.getByText('Keine Artikel zu „Pils XYZ“.')).toBeDefined()
+    expect(screen.getByText('Keine Getränke zu „Pils XYZ“.')).toBeDefined()
 
     fireEvent.change(feld, { target: { value: '' } })
     expect(screen.getByRole('tablist')).toBeDefined()
@@ -250,18 +250,18 @@ describe('Kacheln', () => {
 
   it('sucht im Anzeigenamen und nicht in der Kategorie und verlangt jedes Wort', () => {
     baue()
-    const feld = screen.getByLabelText('Artikel suchen')
+    const feld = screen.getByLabelText('Getränk suchen')
     fireEvent.change(feld, { target: { value: 'cola' } })
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(1)
     expect(screen.getByRole('button', { name: /^Cola/ })).toBeDefined()
 
     // Die Regel ist enger, als sie aussieht: Die Kategorie steht nicht im Namen.
     fireEvent.change(feld, { target: { value: 'alkoholfrei' } })
-    expect(screen.getByText('Keine Artikel zu „alkoholfrei“.')).toBeDefined()
+    expect(screen.getByText('Keine Getränke zu „alkoholfrei“.')).toBeDefined()
 
     // Jedes Wort muss passen: „pils cola“ trifft keinen einzigen Anzeigenamen.
     fireEvent.change(feld, { target: { value: 'pils cola' } })
-    expect(screen.getByText('Keine Artikel zu „pils cola“.')).toBeDefined()
+    expect(screen.getByText('Keine Getränke zu „pils cola“.')).toBeDefined()
   })
 
   it('meldet das Nachladen als Statussatz und setzt aria-busy am Reiterfeld', () => {
@@ -286,9 +286,9 @@ describe('Kacheln', () => {
 
   it('setzt aria-busy beim Nachladen auch an der Trefferliste', () => {
     baue({ laedtNach: true })
-    // Der Suchtext muss TREFFEN: Ohne Treffer steht der Satz „Keine Artikel zu
+    // Der Suchtext muss TREFFEN: Ohne Treffer steht der Satz „Keine Getränke zu
     // …“ da und es gibt gar keine Liste, die das Attribut tragen koennte.
-    fireEvent.change(screen.getByLabelText('Artikel suchen'), { target: { value: 'pils' } })
+    fireEvent.change(screen.getByLabelText('Getränk suchen'), { target: { value: 'pils' } })
     expect(screen.getByRole('list').getAttribute('aria-busy')).toBe('true')
   })
 
@@ -336,7 +336,7 @@ describe('Kacheln', () => {
 
     // Die flache Zeile ist niedriger als die Kachel und traegt deshalb das
     // Token der Kasse statt der 96 px.
-    fireEvent.change(screen.getByLabelText('Artikel suchen'), { target: { value: 'pils' } })
+    fireEvent.change(screen.getByLabelText('Getränk suchen'), { target: { value: 'pils' } })
     const zeile = within(screen.getByRole('list')).getByRole('button', { name: /^Pils/ })
     expect(zeile.className).toContain('min-h-touch-kasse')
     expect(zeile.className).toContain('touch-manipulation')

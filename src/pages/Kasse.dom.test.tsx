@@ -66,7 +66,7 @@ const DATEN: Kassendaten = {
     ['a-cola', 100],
     ['a-altbier', 200],
   ]),
-  preisliste: { id: 'pl-standard', bezeichnung: 'Standardpreise', istStandard: true },
+  preisliste: { id: 'pl-standard', bezeichnung: 'Normale Preise', istStandard: true },
 }
 
 const OHNE_ANTWORT_SATZ =
@@ -89,17 +89,17 @@ const NETZ = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung
  * nicht, und der Fehler stuende in keiner Ausgabe.
  */
 const SPERRGRUND_PREISE_SATZ = 'Die Preise werden neu geladen …'
-const SPERRGRUND_ARTIKEL_SATZ = 'Die Artikel werden neu geladen …'
+const SPERRGRUND_ARTIKEL_SATZ = 'Die Getränke werden neu geladen …'
 const PREISE_GEAENDERT_TITEL = 'Preise haben sich geändert'
 const PREISE_GEAENDERT_SATZ =
   'Die Preise haben sich geändert, während der Bon offen war. Bitte den Bon prüfen und erneut kassieren.'
 const UHRZEIT_SATZ = 'Bleibt die Meldung, bitte die Uhrzeit des Geräts prüfen.'
-const ARTIKEL_WEG_TITEL = 'Artikel nicht mehr vorhanden'
+const ARTIKEL_WEG_TITEL = 'Getränk nicht mehr vorhanden'
 const COLA_OHNE_PREIS_SATZ = '„Cola 0,33 l“ hat keinen Preis mehr und wurde entfernt.'
 const PILS_WEG_SATZ = '„Pils 0,5 l“ gibt es nicht mehr und wurde aus dem Bon entfernt.'
 const COLA_WEG_SATZ = '„Cola 0,33 l“ gibt es nicht mehr und wurde aus dem Bon entfernt.'
 /** Der Satz, den src/data/kasse.ts den beiden Postgres-Codes gibt. */
-const ARTIKEL_GELOESCHT_SATZ = 'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.'
+const ARTIKEL_GELOESCHT_SATZ = 'Ein Getränk des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.'
 /** SK021 nennt die Position selbst — der Satz kommt vom Server, nicht aus saetze.ts. */
 const SK021_SATZ = 'Für „Cola 0,33 l“ ist kein Preis hinterlegt.'
 
@@ -198,7 +198,7 @@ function baue(rolle: Rolle | null = 'benutzer') {
  * vierdeutig. Ebenso stehen mehrere Live-Regionen nebeneinander (die zwei der
  * Seite, der Nachladesatz der Kacheln, der Sperrgrund im Bon-Bereich).
  */
-const kacheln = () => within(screen.getByRole('region', { name: 'Artikel' }))
+const kacheln = () => within(screen.getByRole('region', { name: 'Getränke' }))
 const bonbereich = () => within(screen.getByRole('region', { name: 'Offener Bon' }))
 const meldung = () => screen.getByRole('status', { name: 'Kassenmeldung' })
 /**
@@ -347,7 +347,7 @@ describe('Kasse', () => {
 
     expect(kacheln().getByRole('button', { name: /^Pils/ })).toBeTruthy()
     expect(kacheln().getByRole('tab', { name: 'Alkoholfrei' })).toBeTruthy()
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
     expect(screen.queryByText('Die Kasse wird geladen …')).toBeNull()
     expect(ladeKasse).toHaveBeenCalledTimes(1)
     expect(ladeKasse).toHaveBeenCalledWith(CLIENT)
@@ -357,7 +357,7 @@ describe('Kasse', () => {
     baue()
     await warteAufKacheln()
 
-    expect(screen.queryByText(/Sonderliste aktiv/)).toBeNull()
+    expect(screen.queryByText(/Festpreise aktiv/)).toBeNull()
   })
 
   it('zeigt einen farblichen Hinweis mit Namen, solange eine Sonderliste gilt', async () => {
@@ -367,7 +367,7 @@ describe('Kasse', () => {
     baue()
     await warteAufKacheln()
 
-    const hinweis = await screen.findByText('Sonderliste aktiv: Sommerfest')
+    const hinweis = await screen.findByText('Festpreise aktiv: Sommerfest')
     expect(hinweis.getAttribute('role')).toBe('status')
   })
 
@@ -399,7 +399,7 @@ describe('Kasse', () => {
     vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, artikel: [ALTBIER] }))
 
     baue('verwalter')
-    await screen.findByText('Keine Artikel im Angebot')
+    await screen.findByText('Keine Getränke im Angebot')
 
     expect(screen.getByRole('button', { name: 'Kasse neu laden' })).toBeTruthy()
   })
@@ -408,9 +408,9 @@ describe('Kasse', () => {
     vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, artikel: [ALTBIER] }))
 
     const alsVerwalter = baue('verwalter')
-    await screen.findByText('Keine Artikel im Angebot')
-    expect(screen.getByText('Es gibt keine aktiven Artikel in einer aktiven Kategorie.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Zur Artikelmaske' }).getAttribute('href')).toBe(
+    await screen.findByText('Keine Getränke im Angebot')
+    expect(screen.getByText('Es gibt keine aktiven Getränke in einer aktiven Gruppe.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Zu den Getränken' }).getAttribute('href')).toBe(
       '/verwaltung/artikel',
     )
     // Der Bon steht trotzdem — buchen braucht die Kacheln nicht. Ueber
@@ -421,8 +421,8 @@ describe('Kasse', () => {
     alsVerwalter.unmount()
 
     baue('benutzer')
-    await screen.findByText('Keine Artikel im Angebot')
-    expect(screen.queryByRole('link', { name: 'Zur Artikelmaske' })).toBeNull()
+    await screen.findByText('Keine Getränke im Angebot')
+    expect(screen.queryByRole('link', { name: 'Zu den Getränken' })).toBeNull()
   })
 
   it('raubt beim ersten Bon den Fokus nicht', async () => {
@@ -488,7 +488,7 @@ describe('Kasse', () => {
       /Bon 17\/2026 gebucht: 8,50 €\. Gegeben 10,00 €, Rückgeld 1,50 €\./,
     )
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
     // EIGENER waitFor UND KEIN BLOSSER expect DANACH (Befund aus Etappe 10,
     // beim Anlegen des F-15-Hinweises: dieser Test flackerte einmal im
     // Gesamtlauf): neuLaden() aus dem Erfolgszweig loest ladeKasse erst im
@@ -527,7 +527,7 @@ describe('Kasse', () => {
 
     await screen.findByText(/Bon 16\/2026 gebucht/)
     expect(within(meldung()).getByText(/7,00\s€/)).toBeTruthy()
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
   })
 
   it('haengt bei „nachtraeglich“ den zweiten Satz an', async () => {
@@ -631,7 +631,7 @@ describe('Kasse', () => {
     })
 
     await screen.findByText(/Bon 17\/2026 gebucht/)
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
     })
@@ -716,7 +716,7 @@ describe('Kasse', () => {
     baue()
     await warteAufKacheln()
 
-    const artikelbereich = screen.getByRole('region', { name: 'Artikel' })
+    const artikelbereich = screen.getByRole('region', { name: 'Getränke' })
     const rahmen = artikelbereich.parentElement
     const bonRahmen = screen.getByRole('region', { name: 'Offener Bon' }).closest('aside')
 
@@ -1057,7 +1057,7 @@ describe('Kasse', () => {
     // derselbe Nachweis wert.
     fireEvent.click(bonbereich().getByRole('button', { name: 'Verwerfen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Ja, verwerfen' }))
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
   })
 
   it('gibt dem neuen Bon die Listenkennung aus dem frischen Datenstand', async () => {
@@ -1075,7 +1075,7 @@ describe('Kasse', () => {
     // Ueber das Banner warten und nicht ueber ein blankes waitFor: Der Bon
     // entsteht einen Durchlauf nach der Ankunft, und ein Rennen mit dem
     // Ankunftseffekt hat diese Datei schon einmal flackern lassen.
-    await screen.findByText('Sonderliste aktiv: Abendpreise')
+    await screen.findByText('Festpreise aktiv: Abendpreise')
 
     // Der OFFENE Bon behaelt seine eingefrorene Kennung (Fall 17) …
     fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
@@ -1122,7 +1122,7 @@ describe('Kasse', () => {
     await screen.findByText(/Bon 17\/2026 gebucht/)
     // Der Datenstand ist inzwischen die Abendliste — der neue Bon traegt sie
     // trotzdem nicht, weil er im Augenblick des Erfolgs ohne Datenstand entstand.
-    await screen.findByText('Sonderliste aktiv: Abendpreise')
+    await screen.findByText('Festpreise aktiv: Abendpreise')
 
     fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
     await oeffneBezahlen()
@@ -1248,7 +1248,7 @@ describe('Kasse', () => {
     // Das Gegeben steht im eingefrorenen Versuch und nicht im Dialogfeld — das
     // ist beim Schliessen aus dem Baum gegangen.
     expect(satzVon(meldung())).toMatch(/Gegeben 10,00 €, Rückgeld 1,50 €\./)
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Bon erneut senden' })).toBeNull()
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
@@ -1337,7 +1337,7 @@ describe('Kasse', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Ja, verwerfen' }))
 
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
     expect(within(meldung()).queryByText('Keine Antwort vom Server')).toBeNull()
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassieren' }))
@@ -1751,7 +1751,7 @@ describe('Kasse', () => {
     })
 
     expect(screen.queryByText(PREISE_GEAENDERT_TITEL)).toBeNull()
-    expect(bonbereich().getByText('Noch keine Position. Artikel antippen.')).toBeTruthy()
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
     // KEIN aria-disabled-Vergleich: Der leere Bon sperrt „Kassieren“ ohnehin.
     // Der Sperrgrund ist der Unterschied, den die Marke machte.
     expect(kassierenGrund()).toBeNull()
@@ -1938,7 +1938,7 @@ describe('Kasse', () => {
     vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN, artikel: [ALTBIER] }))
     baue('verwalter')
 
-    const verweis = await screen.findByRole('link', { name: 'Zur Artikelmaske' })
+    const verweis = await screen.findByRole('link', { name: 'Zu den Getränken' })
     expect(verweis.className).toContain('min-h-touch-kasse')
     // Ohne `flex items-center` waere die Mindesthoehe eine Kastenhoehe, in der
     // die Schrift oben klebt — die Klassenreihe des Zwillings gehoert zusammen.

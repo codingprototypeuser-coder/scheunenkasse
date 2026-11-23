@@ -48,7 +48,7 @@ describe('Aussenseite', () => {
       </Aussenseite>,
     )
     expect(
-      screen.getByText('Getränkeverkauf am Tresen: Bestand, Abschluss, Übergabe.'),
+      screen.getByText('Getränkeverkauf am Tresen: Bestand, Abrechnung, Tresor.'),
     ).toBeDefined()
   })
 

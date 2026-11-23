@@ -913,12 +913,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             </Hinweis>
           )}
 
-          {bargeld.phase === 'laedt' && <Warten text="Die Bargeldvorgänge werden geladen …" />}
+          {bargeld.phase === 'laedt' && <Warten text="Die Geldeinträge werden geladen …" />}
 
           {bargeld.phase === 'fehler' && (
             <Hinweis
               art="fehler"
-              titel="Die Bargeldvorgänge konnten nicht geladen werden"
+              titel="Die Geldeinträge konnten nicht geladen werden"
               aktionen={<Knopf onClick={bargeld.neuLaden}>Erneut versuchen</Knopf>}
             >
               <p>{bargeld.fehler.message}</p>

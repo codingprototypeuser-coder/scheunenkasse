@@ -23,7 +23,7 @@ import { useNavigationssperre } from './navigationssperreKontext'
  * verschwindet, vergisst man; eine, die gar nicht erst gerendert wird, nicht.
  *
  * DIE NAVIGATION IST GRUPPIERT (Etappe 16, F-70). Drei Punkte stehen direkt —
- * Kasse, Bestand, Abschluss —, dann die Gruppen Stammdaten, Lager und
+ * Kasse, Bestand, Abrechnung —, dann die Gruppen Getraenke und Preise, Lager und
  * Berichte, dann Nutzer (Admin) und Hilfe. Bis Etappe 15 war es eine einzige
  * waagerechte Zeile mit vierzehn Punkten, die am Handy seitlich hinausschob;
  * jede Etappe seit „Einkauf" hatte den Zuwachs mit demselben Satz hingenommen,

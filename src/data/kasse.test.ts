@@ -332,7 +332,7 @@ describe('ladeKasse', () => {
     vi.mocked(ladeVerkaufspreise).mockResolvedValue(preise)
     vi.mocked(ladeAktivePreisliste).mockResolvedValue({
       id: 'pl-standard',
-      bezeichnung: 'Standardpreise',
+      bezeichnung: 'Normale Preise',
       istStandard: true,
     })
     const { client, protokoll } = fakeClient({ data: [ZEILE], error: null, status: 200 })
@@ -341,7 +341,7 @@ describe('ladeKasse', () => {
 
     expect(ergebnis.preise).toBe(preise)
     expect(ergebnis.preisliste).toEqual({
-      id: 'pl-standard', bezeichnung: 'Standardpreise', istStandard: true,
+      id: 'pl-standard', bezeichnung: 'Normale Preise', istStandard: true,
     })
     expect(ergebnis.artikel).toHaveLength(1)
     expect(ergebnis.artikel[0]?.id).toBe('a-pils')
@@ -516,7 +516,7 @@ describe('kassiereBon', () => {
     // wie in bestand.test.ts.
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
+      'Ein Getränk des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
     )
     expect((fehler as AppError).klasse).toBe('dauerhaft')
     // code und status bleiben erhalten — verzweigt wird ueber den Code, nicht
@@ -539,7 +539,7 @@ describe('kassiereBon', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
+      'Ein Getränk des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.',
     )
     expect((fehler as AppError).klasse).toBe('dauerhaft')
     expect((fehler as AppError).code).toBe('23502')

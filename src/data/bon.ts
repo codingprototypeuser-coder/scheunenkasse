@@ -66,7 +66,7 @@ function zuBonposition(roh: BonzeileRoh['bon_position'][number]): Bonposition {
     einzelpreisCent: roh.einzelpreis_cent,
     // Der Artikel kann fehlen, wenn die Einbettung ihn nicht mitbringt; ein
     // Bericht ohne Artikelnamen waere unbrauchbar, ein Absturz waere schlimmer.
-    artikelBezeichnung: roh.artikel?.bezeichnung ?? 'Unbekannter Artikel',
+    artikelBezeichnung: roh.artikel?.bezeichnung ?? 'Unbekanntes Getränk',
     artikelGroesse: roh.artikel?.groesse ?? null,
   }
 }

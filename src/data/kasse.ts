@@ -102,7 +102,7 @@ interface KassierenAntwort {
 }
 
 export const ARTIKEL_GELOESCHT_SATZ =
-  'Ein Artikel des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.'
+  'Ein Getränk des Bons wurde inzwischen gelöscht. Die Kasse lädt neu.'
 
 /**
  * Nimmt einen bereits klassifizierten AppError (aus zuAppError) und ersetzt

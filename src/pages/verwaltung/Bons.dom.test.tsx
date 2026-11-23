@@ -104,13 +104,13 @@ function skFehler(code: string, satz: string): AppError {
   return new AppError(satz, { klasse: 'dauerhaft', code, status: 400 })
 }
 
-/** Die Saetze stehen woertlich so in rpc_bon_stornieren.sql. */
+/** Die Saetze stehen woertlich so in der Migration woerter_berichte (bon_stornieren). */
 const SK017_SATZ =
-  'Der Storno konnte nicht eindeutig zugeordnet werden. Bitte den Vorgang wiederholen.'
-const SK018_SATZ = 'Dieser Bon wurde bereits storniert. Bitte die Liste neu laden.'
-const SK019_SATZ = 'Dieser Bon lässt sich nicht stornieren. Bitte die Liste neu laden.'
+  'Die Rücknahme konnte nicht eindeutig zugeordnet werden. Bitte den Vorgang wiederholen.'
+const SK018_SATZ = 'Dieser Bon wurde bereits zurückgenommen. Bitte die Liste neu laden.'
+const SK019_SATZ = 'Dieser Bon lässt sich nicht zurücknehmen. Bitte die Liste neu laden.'
 const SK030_SATZ =
-  'Die Uhr dieses Geräts geht vor. Bitte die Uhrzeit prüfen; der Storno wurde nicht gebucht.'
+  'Die Uhr dieses Geräts geht vor. Bitte die Uhrzeit prüfen; die Rücknahme wurde nicht gebucht.'
 /** Der Ersatzsatz aus errors.ts:55 — was ein Code traegt, den niemand kennt. */
 const ERSATZSATZ = 'Der Vorgang wurde vom Server abgelehnt.'
 
@@ -242,7 +242,7 @@ async function baueMitListe() {
   await screen.findByRole('table')
 }
 
-const stornoKnopf = (nummer: number) => knopf(`Bon ${nummer} stornieren`)
+const stornoKnopf = (nummer: number) => knopf(`Bon ${nummer} zurücknehmen`)
 const dialog = () => screen.getByRole('dialog')
 /** Der Ja-Knopf traegt einen <Betrag> in der Mitte — deshalb ueber ein Muster. */
 const jaKnopf = () => within(dialog()).getByRole('button', { name: /^Ja,/ })
@@ -401,18 +401,18 @@ describe('Bons — Nachladen', () => {
     expect(ladeBonseite).toHaveBeenNthCalledWith(3, CLIENT, 2)
   })
 
-  it('fuehrt die Gegenbon-Karten beider Seiten zusammen', async () => {
+  it('fuehrt die Rücknahme-Bon-Karten beider Seiten zusammen', async () => {
     seitenweise([SEITE_0, SEITE_1])
     await baueMitListe()
-    expect(screen.getByText('Storniert mit Bon 60 · Geld zurückgegeben')).toBeDefined()
+    expect(screen.getByText('Zurückgenommen mit Bon 60 · Geld zurückgegeben')).toBeDefined()
 
     fireEvent.click(knopf('Weitere laden'))
     await screen.findByText('100/2026')
 
     // Der Zustand der angehaengten Zeile steht in der Karte der ZWEITEN
     // Seite. Wer nur die erste liest, zeigt Bon 100 als offen an.
-    expect(screen.getByText('Storniert mit Bon 60 · Geld zurückgegeben')).toBeDefined()
-    expect(screen.getByText('Storniert mit Bon 160 · Fehlbuchung')).toBeDefined()
+    expect(screen.getByText('Zurückgenommen mit Bon 60 · Geld zurückgegeben')).toBeDefined()
+    expect(screen.getByText('Zurückgenommen mit Bon 160 · Fehlbuchung')).toBeDefined()
   })
 
   it('meldet waehrend des Anhaengens den KNOPF beschaeftigt, nicht die Tabelle', async () => {
@@ -663,7 +663,7 @@ describe('Bons — Suche', () => {
 })
 
 describe('Bons — Storno', () => {
-  it('oeffnet mit „Bon 47 stornieren" den Dialog zu genau diesem Bon', async () => {
+  it('oeffnet mit „Bon 47 zurücknehmen" den Dialog zu genau diesem Bon', async () => {
     await baueMitStorno()
     expect(screen.queryByRole('dialog')).toBeNull()
 
@@ -772,12 +772,12 @@ describe('Bons — Storno', () => {
 
     // Ueber den TEXT warten, nie ueber die Rolle (Ruling R215): Ein
     // findByRole endete sofort an der dauerhaft leeren Region.
-    await screen.findByText('Bon storniert')
-    expect(within(meldung()).getByText('Bon storniert')).toBeDefined()
+    await screen.findByText('Bon zurückgenommen')
+    expect(within(meldung()).getByText('Bon zurückgenommen')).toBeDefined()
     // BEIDE Nummern — die des Originals und die des Gegenbons. Ohne die
     // zweite muesste der Verwalter die Liste absuchen, um sie zu finden.
     expect(
-      within(meldung()).getByText('Bon 47 storniert. Der Gegenbon hat die Nummer 63.'),
+      within(meldung()).getByText('Bon 47 zurückgenommen. Der Rücknahme-Bon hat die Nummer 63.'),
     ).toBeDefined()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -787,7 +787,7 @@ describe('Bons — Storno', () => {
     fireEvent.click(stornoKnopf(47))
 
     fireEvent.click(jaKnopf())
-    await screen.findByText('Bon storniert')
+    await screen.findByText('Bon zurückgenommen')
 
     // Ueber waitFor und nicht synchron: useAsync merkt ein neuLaden()
     // waehrend eines laufenden Durchlaufs vor, statt es zu verwerfen (R127).
@@ -795,7 +795,7 @@ describe('Bons — Storno', () => {
     expect(ladeBonseite).toHaveBeenNthCalledWith(2, CLIENT, 0)
     // Und die Wirkung, nicht nur der Aufruf: Die Zeile sagt jetzt selbst, dass
     // sie storniert ist.
-    expect(await screen.findByText('Storniert mit Bon 63 · Geld zurückgegeben')).toBeDefined()
+    expect(await screen.findByText('Zurückgenommen mit Bon 63 · Geld zurückgegeben')).toBeDefined()
   })
 
   it('legt den Fokus danach auf die Statusregion und nicht auf <body>', async () => {
@@ -809,11 +809,11 @@ describe('Bons — Storno', () => {
 
     fireEvent.click(jaKnopf())
 
-    await screen.findByText('Storniert mit Bon 63 · Geld zurückgegeben')
+    await screen.findByText('Zurückgenommen mit Bon 63 · Geld zurückgegeben')
     // Der ausloesende Knopf ist mit der Nachladung aus dem Baum gefallen: Die
     // Zeile ist jetzt storniert. Ohne den Fokusanker IM EFFEKT (Ruling R217)
     // gaebe der Dialog den Fokus an ihn zurueck, und er fiele auf <body>.
-    expect(screen.queryByRole('button', { name: 'Bon 47 stornieren' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Bon 47 zurücknehmen' })).toBeNull()
     expect(document.activeElement).toBe(meldung())
   })
 
@@ -827,7 +827,7 @@ describe('Bons — Storno', () => {
     // Fuer den Verwalter ist das KEIN eigener Fall, und genau das ist der
     // Zweck der Idempotenz: Der Gegenbon steht, egal welcher der beiden
     // Versuche ihn gebucht hat.
-    await screen.findByText('Bon 47 storniert. Der Gegenbon hat die Nummer 63.')
+    await screen.findByText('Bon 47 zurückgenommen. Der Rücknahme-Bon hat die Nummer 63.')
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(ladeBonseite).toHaveBeenCalledTimes(2))
   })
@@ -869,10 +869,10 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     await screen.findByText('Keine Antwort vom Server')
     expect(
       within(dialog()).getByText(
-        'Der Storno wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon.',
+        'Die Rücknahme wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Rücknahme-Bon.',
       ),
     ).toBeDefined()
-    expect(dialogKnopf('Storno erneut senden')).toBeDefined()
+    expect(dialogKnopf('Rücknahme erneut senden')).toBeDefined()
     // DER KASTEN STEHT IM DIALOG UND NICHT IN DER SEITE: Hier ist die Liste
     // nicht das Problem, der Verwalter steht noch vor seiner Frage.
     expect(alarm().textContent).toBe('')
@@ -880,14 +880,14 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     expect(stornoKnopf(48).getAttribute('aria-busy')).toBeNull()
   })
 
-  it('schickt mit „Storno erneut senden" DIESELBE Kennung ein zweites Mal', async () => {
+  it('schickt mit „Rücknahme erneut senden" DIESELBE Kennung ein zweites Mal', async () => {
     vi.mocked(storniereBon).mockRejectedValue(zeitgrenzenfehler())
     await baueMitStorno()
     fireEvent.click(stornoKnopf(47))
     fireEvent.click(jaKnopf())
     await screen.findByText('Keine Antwort vom Server')
 
-    fireEvent.click(dialogKnopf('Storno erneut senden'))
+    fireEvent.click(dialogKnopf('Rücknahme erneut senden'))
 
     await waitFor(() => {
       expect(storniereBon).toHaveBeenCalledTimes(2)
@@ -915,7 +915,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     await act(async () => {
       zusagen[0]?.scheitere(zeitgrenzenfehler())
     })
-    const erneut = dialogKnopf('Storno erneut senden')
+    const erneut = dialogKnopf('Rücknahme erneut senden')
     // fireEvent.click bewegt den Fokus in jsdom nicht; gesetzt wird er hier
     // so, wie ein Browser ihn nach dem Tipp setzt.
     erneut.focus()
@@ -925,7 +925,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     expect(storniereBon).toHaveBeenCalledTimes(2)
     // DASSELBE Element, mitten im zweiten Lauf: Der Knopf bleibt montiert,
     // statt gegen die Ja/Nein-Reihe getauscht zu werden.
-    expect(dialogKnopf('Storno erneut senden')).toBe(erneut)
+    expect(dialogKnopf('Rücknahme erneut senden')).toBe(erneut)
     expect(document.activeElement).toBe(erneut)
   })
 
@@ -939,8 +939,8 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     // SK017 heisst „noch einmal", nicht „nein": Der Bon ist gleichzeitig
     // entstanden, war danach aber nicht lesbar (rpc_bon_stornieren.sql:243).
     await screen.findByText('Keine Antwort vom Server')
-    expect(dialogKnopf('Storno erneut senden')).toBeDefined()
-    expect(screen.queryByText('Storno abgelehnt')).toBeNull()
+    expect(dialogKnopf('Rücknahme erneut senden')).toBeDefined()
+    expect(screen.queryByText('Rücknahme abgelehnt')).toBeNull()
   })
 
   it('schliesst bei SK018 den Dialog, meldet den Serversatz in der Seite und laedt nach', async () => {
@@ -951,7 +951,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     fireEvent.click(jaKnopf())
 
     // Ueber den TEXT warten, nie ueber die Rolle (Ruling R215).
-    await screen.findByText('Der Storno kam zu spät')
+    await screen.findByText('Die Rücknahme kam zu spät')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(within(alarm()).getByText(SK018_SATZ)).toBeDefined()
 
@@ -959,7 +959,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     await waitFor(() => {
       expect(ladeBonseite).toHaveBeenCalledTimes(2)
     })
-    expect(await screen.findByText('Storniert mit Bon 63 · Geld zurückgegeben')).toBeDefined()
+    expect(await screen.findByText('Zurückgenommen mit Bon 63 · Geld zurückgegeben')).toBeDefined()
     // UND DIE MELDUNG STEHT NOCH, WENN DIE LISTE ANGEKOMMEN IST (Ruling R216).
     // Sie faellt bei der naechsten HANDLUNG, nicht bei einer Ankunft — ein
     // Loeschen an der Ankunft naehme sie dem Verwalter nach einem Anstrich
@@ -974,7 +974,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
 
     fireEvent.click(jaKnopf())
 
-    await screen.findByText('Der Storno kam zu spät')
+    await screen.findByText('Die Rücknahme kam zu spät')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(within(alarm()).getByText(SK019_SATZ)).toBeDefined()
     await waitFor(() => {
@@ -989,7 +989,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
 
     fireEvent.click(jaKnopf())
 
-    await screen.findByText('Storno abgelehnt')
+    await screen.findByText('Rücknahme abgelehnt')
     // UNVERAENDERT (Ruling R25) und IM DIALOG: Eine unplausible Geraetezeit ist
     // kein Grund, die Liste neu zu holen.
     expect(within(dialog()).getByText(SK030_SATZ)).toBeDefined()
@@ -1021,8 +1021,8 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
 
     // Ohne die Wache meldete die Seite den Erfolg am falschen Bon und danach
     // eine Ablehnung fuer einen Storno, den niemand geschickt hat.
-    expect(screen.queryByText('Bon storniert')).toBeNull()
-    expect(screen.queryByText('Storno abgelehnt')).toBeNull()
+    expect(screen.queryByText('Bon zurückgenommen')).toBeNull()
+    expect(screen.queryByText('Rücknahme abgelehnt')).toBeNull()
     expect(within(dialog()).getByText('Bon 47/2026')).toBeDefined()
     expect(jaKnopf().getAttribute('aria-busy')).toBe('true')
     // Ein durchgelassener Erfolg zoege ausserdem ein Nachladen nach sich.
@@ -1041,7 +1041,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     await act(async () => {
       zusagen[0]?.erfuelle(ANTWORT)
     })
-    expect(screen.queryByText('Bon storniert')).toBeNull()
+    expect(screen.queryByText('Bon zurückgenommen')).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(ladeBonseite).toHaveBeenCalledTimes(1)
 
@@ -1054,9 +1054,9 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     await act(async () => {
       zusagen[1]?.scheitere(skFehler('SK018', SK018_SATZ))
     })
-    expect(screen.queryByText('Der Storno kam zu spät')).toBeNull()
+    expect(screen.queryByText('Die Rücknahme kam zu spät')).toBeNull()
     // Was stehenbleibt, ist die Meldung des Abbruchs — und nur sie.
-    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(within(alarm()).getByText('Rücknahme unterbrochen')).toBeDefined()
   })
 
   it('laesst einen Code, den keine Zeile nennt, als Ablehnung enden statt im Schweigen', async () => {
@@ -1068,7 +1068,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
 
     // DIE AUFFANGZEILE. Ohne sie bliebe der Versuch bei einem unbenannten Code
     // in `laeuft` stehen — genau das stille Scheitern, das CLAUDE.md verbietet.
-    await screen.findByText('Storno abgelehnt')
+    await screen.findByText('Rücknahme abgelehnt')
     expect(within(dialog()).getByText(ERSATZSATZ)).toBeDefined()
     // Und der Versuch steht nicht mehr in `laeuft`: Der Ja-Knopf ist wieder frei.
     expect(jaKnopf().getAttribute('aria-busy')).toBeNull()
@@ -1091,7 +1091,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     await baueMitStorno()
     fireEvent.click(stornoKnopf(47))
     fireEvent.click(jaKnopf())
-    await screen.findByText('Storno abgelehnt')
+    await screen.findByText('Rücknahme abgelehnt')
 
     fireEvent.click(dialogKnopf('Zurück'))
 
@@ -1100,7 +1100,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     expect(alarm().textContent).toBe('')
   })
 
-  it('haelt ein erzwungenes Schliessen aus dem Lauf als „Storno unterbrochen" fest', async () => {
+  it('haelt ein erzwungenes Schliessen aus dem Lauf als „Rücknahme unterbrochen" fest', async () => {
     stornoAufAbruf()
     await baueMitStorno()
     fireEvent.click(stornoKnopf(47))
@@ -1112,13 +1112,13 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     })
 
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(within(alarm()).getByText('Rücknahme unterbrochen')).toBeDefined()
     // Nicht „nochmal senden", sondern „nachsehen": Die richtige Frage nach
     // einem erzwungenen Schliessen ist, ob er angekommen ist — und die
     // beantwortet die Liste selbst.
     expect(
       within(alarm()).getByText(
-        'Der Storno wurde vielleicht schon gebucht. Bitte die Liste neu laden — die Zeile sagt, ob er angekommen ist.',
+        'Die Rücknahme wurde vielleicht schon gebucht. Bitte die Liste neu laden, die Zeile zeigt, ob sie angekommen ist.',
       ),
     ).toBeDefined()
     // Der Versuch steht auf `ruht`: Die Liste ist wieder bedienbar.
@@ -1137,10 +1137,10 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     fireEvent.click(dialogKnopf('Zurück'))
 
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(within(alarm()).getByText('Rücknahme unterbrochen')).toBeDefined()
   })
 
-  it('bietet im Kasten „Storno unterbrochen" den Knopf „Liste neu laden" an (Endabnahme F10)', async () => {
+  it('bietet im Kasten „Rücknahme unterbrochen" den Knopf „Liste neu laden" an (Endabnahme F10)', async () => {
     // Der Satz im Kasten BITTET um eine Handlung („Bitte die Liste neu laden
     // — die Zeile sagt, ob er angekommen ist"), und der Kasten bot sie nicht
     // an. Auf diesem Weg ist nichts nachgeladen worden: Der Storno kann
@@ -1156,7 +1156,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     act(() => {
       offen.close()
     })
-    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(within(alarm()).getByText('Rücknahme unterbrochen')).toBeDefined()
     expect(ladeBonseite).toHaveBeenCalledTimes(1)
 
     fireEvent.click(within(alarm()).getByRole('button', { name: 'Liste neu laden' }))
@@ -1180,7 +1180,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     act(() => {
       offen.close()
     })
-    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(within(alarm()).getByText('Rücknahme unterbrochen')).toBeDefined()
 
     fireEvent.click(within(alarm()).getByRole('button', { name: 'Liste neu laden' }))
 
@@ -1207,7 +1207,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     expect(within(alarm()).getByRole('button', { name: 'Liste neu laden' })).toBeDefined()
   })
 
-  it('bietet im Kasten „Der Storno kam zu spät" KEINEN Knopf an (Endabnahme F10)', async () => {
+  it('bietet im Kasten „Die Rücknahme kam zu spät" KEINEN Knopf an (Endabnahme F10)', async () => {
     // DIE UNTERSCHEIDENDE ZUSICHERUNG. Ohne sie bliebe ein `aktionen` an
     // ALLEN drei Arten gruen — und auf Weg 3 waere der Knopf kein
     // unschaedliches Mehr, sondern ein zweiter Knopf fuer eine Ladung, die
@@ -1218,7 +1218,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
 
     fireEvent.click(jaKnopf())
 
-    await screen.findByText('Der Storno kam zu spät')
+    await screen.findByText('Die Rücknahme kam zu spät')
     expect(within(alarm()).queryByRole('button')).toBeNull()
   })
 
@@ -1229,7 +1229,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     fireEvent.click(jaKnopf())
     await screen.findByText('Keine Antwort vom Server')
     fireEvent.click(dialogKnopf('Zurück'))
-    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(within(alarm()).getByText('Rücknahme unterbrochen')).toBeDefined()
 
     fireEvent.click(stornoKnopf(48))
 
@@ -1247,7 +1247,7 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
     act(() => {
       offen.close()
     })
-    expect(within(alarm()).getByText('Storno unterbrochen')).toBeDefined()
+    expect(within(alarm()).getByText('Rücknahme unterbrochen')).toBeDefined()
 
     // „Suchen" und nicht „Alle zeigen": Der zweite Knopf erscheint erst bei
     // aktiver Suche, der erste steht immer da.

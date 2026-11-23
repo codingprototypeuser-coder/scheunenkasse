@@ -832,7 +832,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // wirklich Regeln erzeugt, prueft scripts/css-telefon-quer.mjs am
     // gebauten CSS.
     <div className="flex flex-1 flex-col md:hoch:min-h-0 md:flex-row">
-      <section aria-label="Artikel" className="flex flex-1 flex-col gap-3 p-4 md:hoch:min-h-0">
+      <section aria-label="Getränke" className="flex flex-1 flex-col gap-3 p-4 md:hoch:min-h-0">
         {/* DIE TITELZEILE WEICHT AM HANDY, sobald das Kachelraster steht: Sie
             kostet 52 px, und die fehlen unten beim Antippen. Was sie sagt,
             sagt die Navigation ohnehin — der Punkt „Kasse“ ist dort markiert.
@@ -873,7 +873,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
           // "warnung"-Hintergrundtoken, <Hinweis> haelt Rand/Text und Flaeche
           // bewusst getrennt (Hinweis.tsx:75).
           <p role="status" className="rounded-kachel border border-warnung bg-flaeche-2 px-3 py-1 text-sm text-warnung">
-            Sonderliste aktiv: {daten.preisliste.bezeichnung}
+            Festpreise aktiv: {daten.preisliste.bezeichnung}
           </p>
         )}
 
@@ -910,7 +910,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
                 to="/verwaltung/artikel"
                 className="flex min-h-touch-kasse items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
               >
-                Zur Artikelmaske
+                Zu den Getränken
               </Link>
             )}
           </Hinweis>

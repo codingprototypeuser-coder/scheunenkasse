@@ -111,7 +111,7 @@ function summenzeile(): HTMLElement {
 describe('Bonbereich', () => {
   it('haelt bei leerem Bon Kassieren und Verwerfen im Baum, gesperrt ohne disabled', () => {
     const { onKassieren, onVerwerfen, kassierenRef } = baue(bonMit([]))
-    expect(screen.getByText('Noch keine Position. Artikel antippen.')).toBeDefined()
+    expect(screen.getByText('Noch keine Position. Getränk antippen.')).toBeDefined()
 
     const kassieren = knopf('Kassieren')
     const verwerfen = knopf('Verwerfen')

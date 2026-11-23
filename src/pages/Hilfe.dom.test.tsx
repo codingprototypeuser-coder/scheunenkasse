@@ -106,16 +106,16 @@ describe('Hilfeseite', () => {
     }
   })
 
-  it('zeigt einem Benutzer nur die Abschnitte Kasse, Bestand und Abschluss', () => {
+  it('zeigt einem Benutzer nur die Abschnitte Kasse, Bestand und Abrechnung', () => {
     baue('benutzer')
 
-    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abschluss', 'Begriffe'])
+    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abrechnung', 'Begriffe'])
   })
 
-  it('zeigt einer Verwalterin die Stammdaten, aber nicht „Nutzer"', () => {
+  it('zeigt einer Verwalterin Getränke und Preise, aber nicht „Nutzer"', () => {
     baue('verwalter')
 
-    expect(abschnitte()).toContain('Artikel')
+    expect(abschnitte()).toContain('Getränke')
     expect(abschnitte()).toContain('Bons')
     expect(abschnitte()).not.toContain('Nutzer')
   })
@@ -152,7 +152,7 @@ describe('Hilfeseite', () => {
     // Profil ist keine ausreichende Rolle — und die Seite bricht trotzdem nicht.
     baue(null)
 
-    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abschluss', 'Begriffe'])
+    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abrechnung', 'Begriffe'])
   })
 
   it('laesst die Hilfe selbst aus den Abschnitten heraus', () => {
@@ -172,16 +172,16 @@ describe('Hilfeseite', () => {
       'Erste Schritte',
       'Kasse',
       'Bestand',
-      'Abschluss',
-      'Artikel',
-      'Kategorien',
+      'Abrechnung',
+      'Getränke',
+      'Gruppen',
       'Lieferanten',
       'Preislisten',
       'Einkauf',
-      'Zählung',
+      'Nachzählen',
       'Inventur',
-      'Auswertungen',
-      'Monatsabschluss',
+      'Umsätze',
+      'Monatsabrechnung',
       'Bons',
       'Nutzer',
       'Architektur',
@@ -207,13 +207,13 @@ describe('Hilfeseite', () => {
     // Nicht als <h2>: Die Ueberschriften der Ebene 2 sind die Karten, und
     // eine Gruppenzeile dazwischen zaehlte in jeder Abfrage mit.
     baue('verwalter')
-    const stammdaten = screen.getByText('Stammdaten')
+    const stammdaten = screen.getByText('Getränke und Preise')
 
-    expect(screen.getAllByRole('heading').map((h) => h.textContent)).not.toContain('Stammdaten')
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).not.toContain('Getränke und Preise')
     const lage = stammdaten.compareDocumentPosition(karte('artikel'))
-    expect(lage & Node.DOCUMENT_POSITION_FOLLOWING, 'Stammdaten steht vor #artikel').not.toBe(0)
+    expect(lage & Node.DOCUMENT_POSITION_FOLLOWING, 'Getränke und Preise steht vor #artikel').not.toBe(0)
     const davor = stammdaten.compareDocumentPosition(karte('abschluss'))
-    expect(davor & Node.DOCUMENT_POSITION_PRECEDING, 'Stammdaten steht nach #abschluss').not.toBe(0)
+    expect(davor & Node.DOCUMENT_POSITION_PRECEDING, 'Getränke und Preise steht nach #abschluss').not.toBe(0)
   })
 
   it('gliedert den Inhalt in Wozu, So geht es und Worauf achten; „Wer darf" nur mit Zusatz', () => {
@@ -413,9 +413,9 @@ describe('Hilfeseite', () => {
     baue('verwalter')
     suche('zählliste')
 
-    expect(abschnitte()).toEqual(['Zählung', 'Inventur'])
+    expect(abschnitte()).toEqual(['Nachzählen', 'Inventur'])
     expect(screen.getByText('Lager').hidden).toBe(false)
-    expect(screen.getByText('Stammdaten').hidden).toBe(true)
+    expect(screen.getByText('Getränke und Preise').hidden).toBe(true)
     expect(screen.getByText('Berichte').hidden).toBe(true)
   })
 

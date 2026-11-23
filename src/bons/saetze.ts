@@ -27,34 +27,34 @@ export const SUCHEN = 'Suchen'
 export const ALLE_ZEIGEN = 'Alle zeigen'
 export const WEITERE_LADEN = 'Weitere laden'
 
-export const STORNIEREN = 'Stornieren'
-export const DIALOG_TITEL = 'Bon stornieren?'
+export const STORNIEREN = 'Bon zurücknehmen'
+export const DIALOG_TITEL = 'Bon zurücknehmen?'
 export const BARGELD_FRAGE = 'Ist das Geld zurückgegeben worden?'
 // Zwei Stuecke, weil der Betrag dazwischen als <Betrag> steht.
 export const JA_VORNE = 'Ja, '
 export const JA_HINTEN = ' zurückgegeben'
-export const NEIN = 'Nein, es lag nie Geld dafür im Kasten'
+export const NEIN = 'Nein, es lag nie Geld dafür in der Kasse'
 export const ZURUECK = 'Zurück'
 
 export const OHNE_ANTWORT_TITEL = 'Keine Antwort vom Server'
 export const OHNE_ANTWORT_SATZ =
-  'Der Storno wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Gegenbon.'
-export const ERNEUT_SENDEN = 'Storno erneut senden'
+  'Die Rücknahme wurde vielleicht schon gebucht. Ein zweiter Versuch erzeugt keinen zweiten Rücknahme-Bon.'
+export const ERNEUT_SENDEN = 'Rücknahme erneut senden'
 
-export const ABGEBROCHEN_TITEL = 'Storno unterbrochen'
+export const ABGEBROCHEN_TITEL = 'Rücknahme unterbrochen'
 export const ABGEBROCHEN_SATZ =
-  'Der Storno wurde vielleicht schon gebucht. Bitte die Liste neu laden — die Zeile sagt, ob er angekommen ist.'
+  'Die Rücknahme wurde vielleicht schon gebucht. Bitte die Liste neu laden, die Zeile zeigt, ob sie angekommen ist.'
 
 export const NACHLADEFEHLER_TITEL = 'Weitere Bons konnten nicht geladen werden'
-export const UEBERHOLT_TITEL = 'Der Storno kam zu spät'
-export const ABGELEHNT_TITEL = 'Storno abgelehnt'
+export const UEBERHOLT_TITEL = 'Die Rücknahme kam zu spät'
+export const ABGELEHNT_TITEL = 'Rücknahme abgelehnt'
 
-export const ERFOLG_TITEL = 'Bon storniert'
+export const ERFOLG_TITEL = 'Bon zurückgenommen'
 export function erfolgSatz(originalNummer: number, gegenbonNummer: number): string {
-  return `Bon ${originalNummer} storniert. Der Gegenbon hat die Nummer ${gegenbonNummer}.`
+  return `Bon ${originalNummer} zurückgenommen. Der Rücknahme-Bon hat die Nummer ${gegenbonNummer}.`
 }
 
-export const MERKMAL_GEGENBON = 'Gegenbon'
+export const MERKMAL_GEGENBON = 'Rücknahme-Bon'
 export function merkmalStorniert(gegenbonNummer: number, bargeldZurueck: boolean): string {
-  return `Storniert mit Bon ${gegenbonNummer} · ${bargeldZurueck ? 'Geld zurückgegeben' : 'Fehlbuchung'}`
+  return `Zurückgenommen mit Bon ${gegenbonNummer} · ${bargeldZurueck ? 'Geld zurückgegeben' : 'Fehlbuchung'}`
 }
