@@ -11,6 +11,7 @@
     "typecheck": "tsc -b --noEmit",
     "ts:veraltet": "node scripts/ts-veraltet.mjs",
     "text:umlaute": "node scripts/text-umlaute.mjs",
+    "text:woerter": "node scripts/text-woerter.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
