@@ -70,7 +70,7 @@ const DATEN: Kassendaten = {
 }
 
 const OHNE_ANTWORT_SATZ =
-  'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts doppelt gebucht.'
+  'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden, es wird nichts doppelt gebucht.'
 const FREMDE_KENNUNG_SATZ = 'Die Antwort des Servers gehört zu einem anderen Bon.'
 const VERWERFEN_GEBUCHT_SATZ =
   'Der Bon ist möglicherweise schon gebucht. Verwerfen heißt: nicht noch einmal erfassen.'

@@ -31,7 +31,7 @@ describe('ladeAktivePreisliste', () => {
       rpc: vi.fn().mockResolvedValue({ data: [], error: null, status: 200 }),
     } as unknown as Kassenclient
 
-    await expect(ladeAktivePreisliste(client)).rejects.toThrow(/normalen Preisen/)
+    await expect(ladeAktivePreisliste(client)).rejects.toThrow(/Normale Preise/)
   })
 })
 

@@ -162,7 +162,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
             <>
               {positionenListe.length === 0 && (
                 <Hinweis titel="Noch kein Festpreis erfasst">
-                  <p>Ohne eigenen Preis gilt für ein Getränk der normale Preis (F-42).</p>
+                  <p>Ohne eigenen Preis gilt für ein Getränk der normale Preis.</p>
                 </Hinweis>
               )}
               {positionenListe.length > 0 && (

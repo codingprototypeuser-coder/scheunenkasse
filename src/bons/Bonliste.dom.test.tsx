@@ -99,9 +99,9 @@ describe('Bonliste', () => {
     ).toBeDefined()
   })
 
-  it('zeigt bei einem offenen Bon den Knopf „Bon 47 zurücknehmen"', () => {
+  it('zeigt bei einem offenen Bon den Knopf „Bon zurücknehmen (Nr. 47)"', () => {
     baue()
-    expect(screen.getByRole('button', { name: 'Bon 47 zurücknehmen' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Bon zurücknehmen (Nr. 47)' })).toBeDefined()
   })
 
   it('zeigt bei einem stornierten Bon „Zurückgenommen mit Bon 48 · Geld zurückgegeben"', () => {
@@ -116,7 +116,7 @@ describe('Bonliste', () => {
 
   it('zeigt bei einem stornierten Bon keinen Rücknahme-Knopf', () => {
     baue({ gegenbons: new Map([[BON_47.id, GEGENBON_48]]) })
-    expect(screen.queryByRole('button', { name: 'Bon 47 zurücknehmen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Bon zurücknehmen (Nr. 47)' })).toBeNull()
   })
 
   it('zeigt bei einem Gegenbon das Merkmal „Rücknahme-Bon" und keinen Knopf', () => {
@@ -190,7 +190,7 @@ describe('Bonliste', () => {
   it('setzt bei gesperrt aria-busy an jedem Zeilenknopf, nicht disabled', () => {
     baue({ zeilen: [BON_47, BON_49], gesperrt: true })
 
-    for (const name of ['Bon 47 zurücknehmen', 'Bon 49 zurücknehmen']) {
+    for (const name of ['Bon zurücknehmen (Nr. 47)', 'Bon zurücknehmen (Nr. 49)']) {
       const knopf = screen.getByRole('button', { name })
       expect(knopf.getAttribute('aria-busy')).toBe('true')
       expect(knopf.hasAttribute('disabled')).toBe(false)
@@ -201,7 +201,7 @@ describe('Bonliste', () => {
     const { beiStorno } = baue({ gesperrt: true })
     // aria-busy ja, disabled nein (UI-Fall 14) — der Klick kommt also an, und
     // nur die Wache im Handler haelt ihn auf (Ruling R213).
-    fireEvent.click(screen.getByRole('button', { name: 'Bon 47 zurücknehmen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bon zurücknehmen (Nr. 47)' }))
     expect(beiStorno).not.toHaveBeenCalled()
   })
 
@@ -214,7 +214,7 @@ describe('Bonliste', () => {
     // Bei einer einzigen Zeile waere zeilen[0] genau diese Zeile — die
     // Mutation (l) waere die Identitaet und bliebe gruen (Ruling R214).
     const { beiStorno } = baue({ zeilen: [BON_47, BON_49] })
-    fireEvent.click(screen.getByRole('button', { name: 'Bon 49 zurücknehmen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bon zurücknehmen (Nr. 49)' }))
     expect(beiStorno).toHaveBeenCalledWith(BON_49)
   })
 
@@ -224,7 +224,7 @@ describe('Bonliste', () => {
     // sichtbaren Text. Das Literal und nicht STORNIEREN: Der Test kennt den
     // Wortlaut, die Komponente die Konstante.
     baue()
-    expect(screen.getByRole('button', { name: 'Bon 47 zurücknehmen' }).textContent).toBe(
+    expect(screen.getByRole('button', { name: 'Bon zurücknehmen (Nr. 47)' }).textContent).toBe(
       'Bon zurücknehmen',
     )
   })

@@ -151,7 +151,7 @@ const KOMMENTAR = 'Lieferung nachgezählt'
 
 const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl ab 0 füllen.'
 const SATZ_KEINE_ABWEICHUNG =
-  'Gebucht wird nur, was abweicht — im Moment weicht keine einzige Zeile ab.'
+  'Gebucht wird nur, was abweicht. Im Moment weicht keine einzige Zeile ab.'
 const SATZ_KOMMENTAR =
   'Bitte angeben, womit das Nachzählen zusammenhängt (mindestens drei Zeichen).'
 
@@ -449,8 +449,8 @@ describe('Zaehlung — wie viele Zeilen abweichen', () => {
 
     tippe('Pils 0,5 l', '7')
 
-    expect(screen.getByText('geführt: 2 Stück')).toBeDefined()
-    expect(screen.queryByText('geführt: 10 Stück')).toBeNull()
+    expect(screen.getByText('Erwartet: 2 Stück')).toBeDefined()
+    expect(screen.queryByText('Erwartet: 10 Stück')).toBeNull()
   })
 })
 
@@ -1517,7 +1517,7 @@ describe('Zaehlung — Nachladen nach einem gescheiterten Buchen (Befund N10, Ru
     expect(feld('Pils 0,5 l').value).toBe('7')
     expect((screen.getByLabelText(KOMMENTAR_LABEL) as HTMLTextAreaElement).value).toBe(KOMMENTAR)
     // Und die Zeile weicht jetzt vom NEUEN Stand ab: 7 statt 3.
-    expect(screen.getByText('geführt: 3 Stück')).toBeDefined()
+    expect(screen.getByText('Erwartet: 3 Stück')).toBeDefined()
   })
 
   it('sperrt die Felder waehrend des Nachladens und gibt sie danach frei (Ruling R86)', async () => {

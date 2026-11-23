@@ -29,7 +29,7 @@ import type { Wiederholungsregel } from '../preisliste/typen'
  */
 
 export const STANDARDLISTE_FEHLT_SATZ =
-  'Es ist keine Liste mit den normalen Preisen hinterlegt. Bitte an die Kassenleitung wenden.'
+  'Es ist keine Liste „Normale Preise“ hinterlegt. Bitte an die Kassenleitung wenden.'
 
 interface AktivePreislisteZeile {
   id: string

@@ -81,7 +81,7 @@ describe('InventurNeu', () => {
     })
 
     await waitFor(() => screen.getByText(satz))
-    await waitFor(() => screen.getByText('Erwartet 28 Stück'))
+    await waitFor(() => screen.getByText('Erwartet: 28 Stück'))
 
     const zeileRadler = screen.getByRole('listitem', { name: 'Radler 0,5 l' })
     expect((within(zeileRadler).getByRole('textbox') as HTMLInputElement).value).toBe('')
@@ -137,7 +137,7 @@ describe('InventurNeu', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
     })
     await waitFor(() => screen.getByText(satzPils))
-    await waitFor(() => screen.getByText('Erwartet 50 Stück'))
+    await waitFor(() => screen.getByText('Erwartet: 50 Stück'))
 
     const zeilePils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
     expect((within(zeilePils).getByRole('textbox') as HTMLInputElement).value).toBe('')

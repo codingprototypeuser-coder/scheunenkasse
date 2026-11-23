@@ -284,6 +284,8 @@ describe('zweite Eröffnung', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld neu eintragen' }))
 
     expect(await screen.findByText(/Es gibt schon Anfangsgeld ohne Abrechnung/)).toBeDefined()
+    expect(screen.getByText(/wenn die Kasse zwischendurch geleert wurde/)).toBeDefined()
+    expect(screen.queryByText(/Kassette/)).toBeNull()
   })
 
   it('meldet die Warnung der Datenbank, wenn sie kommt', async () => {
@@ -639,6 +641,16 @@ describe('Ladefehler', () => {
       await screen.findByText('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.'),
     ).toBeDefined()
     expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined()
+    expect(screen.getByText('Der Zeitraum konnte nicht geladen werden')).toBeDefined()
+    expect(screen.queryByText(/Kassenzeitraum/)).toBeNull()
+  })
+
+  it('nennt beim Laden den Zeitraum, nicht den Kassenzeitraum', () => {
+    vi.mocked(ladePeriode).mockReturnValue(new Promise(() => {}))
+    baue()
+
+    expect(screen.getByText('Der Zeitraum wird geladen …')).toBeDefined()
+    expect(screen.queryByText(/Kassenzeitraum/)).toBeNull()
   })
 })
 
@@ -695,7 +707,9 @@ describe('Zählformular', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
 
-    expect(await screen.findByText(/Bitte nur ganze Zahlen eintragen/)).toBeDefined()
+    expect(
+      await screen.findByText('Bitte nur ganze Zahlen eintragen. Eine Zeile ist nicht lesbar.'),
+    ).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Ja, abrechnen' })).toBeNull()
   })
 

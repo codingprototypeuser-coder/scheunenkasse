@@ -55,7 +55,7 @@ describe('Zaehlvorlage', () => {
   it('zeigt das Erwartete je Zeile und traegt ihn mit „Stimmt" ein (R1/R4)', () => {
     render(<Harness />)
     const zeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
-    expect(within(zeile).getByText('Erwartet 48 Stück')).toBeDefined()
+    expect(within(zeile).getByText('Erwartet: 48 Stück')).toBeDefined()
 
     fireEvent.click(within(zeile).getByRole('button', { name: 'Stimmt' }))
 

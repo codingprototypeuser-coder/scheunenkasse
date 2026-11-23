@@ -107,7 +107,7 @@ const MONAT_SCHON_BERICHTET =
 const VERLAUF_GRENZE = 20
 
 const ZAEHLUNG_UNLESBAR =
-  'Bitte nur ganze Zahlen eintragen — eine Zeile ist nicht lesbar.'
+  'Bitte nur ganze Zahlen eintragen. Eine Zeile ist nicht lesbar.'
 
 const ZAEHLUNG_LEER = 'Bitte mindestens eine Stückelung eintragen.'
 
@@ -796,7 +796,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4" aria-busy={arbeitet || undefined}>
       <h1 className="text-xl font-semibold">Abrechnung</h1>
 
-      {periode.phase === 'laedt' && <Warten text="Der Kassenzeitraum wird geladen …" />}
+      {periode.phase === 'laedt' && <Warten text="Der Zeitraum wird geladen …" />}
 
       {(periode.laedtNach || bargeld.laedtNach) && (
         <p role="status" className="text-text-schwach">
@@ -807,7 +807,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       {periode.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Der Kassenzeitraum konnte nicht geladen werden"
+          titel="Der Zeitraum konnte nicht geladen werden"
           aktionen={<Knopf onClick={periode.neuLaden}>Erneut versuchen</Knopf>}
         >
           <p>{periode.fehler.message}</p>
@@ -1422,7 +1422,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <Hinweis art="warnung" titel="Es läuft schon ein Zeitraum">
                 <p>
                   Es gibt schon Anfangsgeld ohne Abrechnung. Neues Anfangsgeld verschiebt den
-                  Beginn dieses Zeitraums; richtig ist das nur, wenn die Kassette zwischendurch
+                  Beginn dieses Zeitraums; richtig ist das nur, wenn die Kasse zwischendurch
                   geleert wurde.
                 </p>
               </Hinweis>

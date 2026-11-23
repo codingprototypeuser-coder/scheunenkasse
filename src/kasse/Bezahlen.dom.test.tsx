@@ -203,7 +203,7 @@ describe('Bezahlen', () => {
     expect(screen.getByText('Keine Antwort vom Server')).toBeDefined()
     expect(
       screen.getByText(
-        'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts doppelt gebucht.',
+        'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden, es wird nichts doppelt gebucht.',
       ),
     ).toBeDefined()
 

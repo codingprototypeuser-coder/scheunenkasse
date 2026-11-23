@@ -193,6 +193,9 @@ describe('Auswertungen', () => {
     fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-05T00:00' } })
     await act(async () => {})
     expect(screen.getByText('Der Anfang muss vor dem Ende liegen')).toBeDefined()
+    expect(
+      screen.getByText('Das Ende des Zeitraums liegt vor seinem Anfang. Bitte die beiden Felder tauschen.'),
+    ).toBeDefined()
     expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
   })
 
@@ -302,6 +305,7 @@ describe('Auswertungen', () => {
     // Standardliste haengen bliebe statt an der Sonderliste.
     const fussnotenzeile = screen.getByText(/ohne eigenen Festpreis/).closest('tr')
     expect(fussnotenzeile?.previousElementSibling?.textContent).toBe('Sommerfest')
+    expect(fussnotenzeile?.textContent).not.toContain('F-42')
 
     // Betrag.tsx setzt vor "€" ein GESCHUETZTES Leerzeichen (money.ts:29-32);
     // \s in einem RegExp trifft auch das, ein Vergleich mit einem
@@ -452,6 +456,8 @@ describe('Auswertungen', () => {
 
     const eintrag = await screen.findByText(/Bon 42\/2026/)
     expect(eintrag.textContent).toContain('Anna')
+    expect(eintrag.textContent).toContain('Anna: kassiert')
+    expect(eintrag.textContent).not.toMatch(/[–—]/)
     expect(eintrag.textContent).toContain('47 Minuten Verzug')
     expect(eintrag.textContent).toContain('(nachträglich gebucht)')
   })

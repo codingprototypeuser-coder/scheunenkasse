@@ -73,7 +73,7 @@ export function Zaehlvorlage({
                   {name}
                   <span className="ml-2 text-sm text-text-schwach">{z.kategorieName}</span>
                 </span>
-                <span className="text-text-schwach">Erwartet {z.sollMenge} Stück</span>
+                <span className="text-text-schwach">Erwartet: {z.sollMenge} Stück</span>
                 <label className="flex items-center gap-2">
                   <span className="sr-only">Gezählt (Stück) {name}</span>
                   {/* w-16 statt w-24 (Nutzerentscheidung vom 19.09.2026):

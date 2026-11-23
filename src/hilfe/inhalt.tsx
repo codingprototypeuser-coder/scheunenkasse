@@ -864,7 +864,7 @@ export const HILFE = {
         <li>
           Gebucht wird nur der Unterschied, nicht die eingetragene Zahl. Wer
           nichts ändert, bucht nichts. Neben einer geänderten Zeile steht, was
-          die App bisher geführt hat („geführt: … Stück“).
+          die App bisher geführt hat („Erwartet: … Stück“).
         </li>
         <li>
           Wird zwischen dem Öffnen der Seite und dem Buchen verkauft, nimmt die
@@ -916,7 +916,7 @@ export const HILFE = {
       <ul>
         <li>
           Blind gezählt: Die gedruckte Liste zeigt die erwartete Menge nicht. In
-          der Erfassung am Schreibtisch steht sie („Erwartet … Stück“), weil dort
+          der Erfassung am Schreibtisch steht sie („Erwartet: … Stück“), weil dort
           nur noch abgetippt wird.
         </li>
         <li>Eine leere Zeile heisst „nicht gezählt“ und ist keine Null.</li>

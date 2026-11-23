@@ -76,7 +76,7 @@ const VERDIENST = 'Verdienst (Verkauf minus Einkauf)'
 const VERDIENST_KARTE = 'Verdienst'
 
 const F42_FUSSNOTE =
-  'Enthält auch Getränke, die ohne eigenen Festpreis zu den normalen Preisen verkauft wurden (F-42).'
+  'Enthält auch Getränke, die ohne eigenen Festpreis zu den normalen Preisen verkauft wurden.'
 const ROHERTRAG_UNVOLLSTAENDIG_SATZ =
   'Die Verdienstsumme ist unvollständig. Für mindestens ein Getränk ist der Einkaufspreis unbekannt.'
 
@@ -277,7 +277,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
       {zeitraumUngueltig && (
         <Hinweis art="warnung" titel="Der Anfang muss vor dem Ende liegen">
-          <p>Das Ende des Zeitraums liegt vor seinem Anfang — bitte die beiden Felder tauschen.</p>
+          <p>Das Ende des Zeitraums liegt vor seinem Anfang. Bitte die beiden Felder tauschen.</p>
         </Hinweis>
       )}
 
@@ -412,7 +412,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
             <ul className="flex flex-col gap-1">
               {daten.verspaetet.map((bon) => (
                 <li key={bon.bonId}>
-                  Bon {bon.nummer}/{bon.jahr}, {bon.anzeigename} — kassiert {formatiereZeitpunkt(bon.kassiertAm)},
+                  Bon {bon.nummer}/{bon.jahr}, {bon.anzeigename}: kassiert {formatiereZeitpunkt(bon.kassiertAm)},
                   empfangen {formatiereZeitpunkt(bon.empfangenAm)}, {bon.verzugMinuten} Minuten Verzug
                   {bon.nachtraeglich && ' (nachträglich gebucht)'}
                 </li>

@@ -242,7 +242,7 @@ async function baueMitListe() {
   await screen.findByRole('table')
 }
 
-const stornoKnopf = (nummer: number) => knopf(`Bon ${nummer} zurücknehmen`)
+const stornoKnopf = (nummer: number) => knopf(`Bon zurücknehmen (Nr. ${nummer})`)
 const dialog = () => screen.getByRole('dialog')
 /** Der Ja-Knopf traegt einen <Betrag> in der Mitte — deshalb ueber ein Muster. */
 const jaKnopf = () => within(dialog()).getByRole('button', { name: /^Ja,/ })
@@ -663,7 +663,7 @@ describe('Bons — Suche', () => {
 })
 
 describe('Bons — Storno', () => {
-  it('oeffnet mit „Bon 47 zurücknehmen" den Dialog zu genau diesem Bon', async () => {
+  it('oeffnet mit „Bon zurücknehmen (Nr. 47)" den Dialog zu genau diesem Bon', async () => {
     await baueMitStorno()
     expect(screen.queryByRole('dialog')).toBeNull()
 
@@ -813,7 +813,7 @@ describe('Bons — Storno', () => {
     // Der ausloesende Knopf ist mit der Nachladung aus dem Baum gefallen: Die
     // Zeile ist jetzt storniert. Ohne den Fokusanker IM EFFEKT (Ruling R217)
     // gaebe der Dialog den Fokus an ihn zurueck, und er fiele auf <body>.
-    expect(screen.queryByRole('button', { name: 'Bon 47 zurücknehmen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Bon zurücknehmen (Nr. 47)' })).toBeNull()
     expect(document.activeElement).toBe(meldung())
   })
 

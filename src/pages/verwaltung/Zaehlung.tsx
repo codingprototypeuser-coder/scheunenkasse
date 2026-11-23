@@ -68,7 +68,7 @@ const KOMMENTAR_LABEL = 'Womit hängt das Nachzählen zusammen?'
  */
 const SATZ_FELD = 'Bitte alle Felder mit einer ganzen Zahl ab 0 füllen.'
 const SATZ_KEINE_ABWEICHUNG =
-  'Gebucht wird nur, was abweicht — im Moment weicht keine einzige Zeile ab.'
+  'Gebucht wird nur, was abweicht. Im Moment weicht keine einzige Zeile ab.'
 const SATZ_KOMMENTAR = 'Bitte angeben, womit das Nachzählen zusammenhängt (mindestens drei Zeichen).'
 
 /**
@@ -733,7 +733,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                     <span className="w-28 text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</span>
                   ) : (
                     <span className="w-28 text-sm text-text-schwach">
-                      {abweicht ? `geführt: ${z.zeile.menge} Stück` : ''}
+                      {abweicht ? `Erwartet: ${z.zeile.menge} Stück` : ''}
                     </span>
                   )}
                 </li>

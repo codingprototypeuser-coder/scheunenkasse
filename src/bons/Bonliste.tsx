@@ -112,7 +112,7 @@ export function Bonliste({
                   <Knopf
                     // Der Name traegt die Bonnummer, sonst heissen fuenfzig
                     // Knoepfe gleich (Ruling R184).
-                    aria-label={`Bon ${zeile.nummer} zurücknehmen`}
+                    aria-label={`${STORNIEREN} (Nr. ${zeile.nummer})`}
                     // BESCHAEFTIGT, NICHT GESPERRT (R46/R84/R87). Der Fokus
                     // muss bleiben, wo er ist.
                     aria-busy={gesperrt || undefined}

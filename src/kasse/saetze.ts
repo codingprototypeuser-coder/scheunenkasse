@@ -17,7 +17,7 @@ export const SPERRGRUND_PREISE_SATZ = 'Die Preise werden neu geladen …'
 export const SPERRGRUND_ARTIKEL_SATZ = 'Die Getränke werden neu geladen …'
 export const OHNE_ANTWORT_TITEL = 'Keine Antwort vom Server'
 export const OHNE_ANTWORT_SATZ =
-  'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden — es wird nichts doppelt gebucht.'
+  'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden, es wird nichts doppelt gebucht.'
 export const FREMDE_KENNUNG_SATZ = 'Die Antwort des Servers gehört zu einem anderen Bon.'
 export const VERWERFEN_TITEL = 'Bon verwerfen?'
 export const VERWERFEN_GEBUCHT_SATZ =
