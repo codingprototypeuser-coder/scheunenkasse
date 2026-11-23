@@ -461,11 +461,11 @@ export async function speichereArtikel(
     if (error.code === '23503') {
       throw fehlerMitSatz(
         basis,
-        'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+        'Diese Gruppe gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
       )
     }
     if (error.code === '23505') {
-      throw fehlerMitSatz(basis, 'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.')
+      throw fehlerMitSatz(basis, 'Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.')
     }
     if (error.code === '23514') {
       throw fehlerMitSatz(basis, 'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.')

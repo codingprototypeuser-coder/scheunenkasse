@@ -159,7 +159,7 @@ export async function loescheLieferant(client: Kassenclient, id: string): Promis
     if (error.code === '23503') {
       throw fehlerMitSatz(
         basis,
-        'Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden.',
+        'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
       )
     }
     throw basis

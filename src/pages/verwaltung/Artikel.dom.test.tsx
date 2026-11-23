@@ -32,7 +32,7 @@ import type { Kassenclient } from '../../lib/supabase'
  * Abhaengigkeiten, die nicht stimmt.
  *
  * MIT MemoryRouter dagegen, wie Zaehlung.dom.test.tsx: Seit Ruling R36 traegt
- * der Kasten "Ohne Kategorie kein Artikel" einen <Link> zur
+ * der Kasten "Ohne Gruppe kein Getränk" einen <Link> zur
  * Kategorienpflege, und ohne Router wirft react-router beim Rendern — und
  * zwar auch in den Faellen, die den Kasten gar nicht zeigen, denn geworfen
  * wird beim Rendern des Elements. Der Rahmen ist damit keine Behauptung ins
@@ -86,7 +86,7 @@ const RIESLING: Artikelsatz = {
   aktiv: false,
 }
 
-const LEERZUSTAND = /Noch kein Artikel angelegt/
+const LEERZUSTAND = /Noch kein Getränk angelegt/
 const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
 /** Ruling R78 — ein Satz fuer alle Ganzzahlfelder, nach dem Muster des Geldsatzes. */
 const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
@@ -99,8 +99,8 @@ const AB_1_SATZ = 'Bitte eine ganze Zahl ab 1 eingeben.'
 const AB_0_SATZ = 'Bitte eine ganze Zahl ab 0 eingeben.'
 const HISTORIE_SATZ = 'Preisänderungen werden angehängt; frühere Stände bleiben erhalten.'
 const SK072 =
-  'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.'
-const SK071 = 'Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.'
+  'Von diesem Getränk wurde bereits verkauft oder gebucht. Es kann nicht gelöscht, aber deaktiviert werden.'
+const SK071 = 'Dieses Getränk gibt es nicht mehr. Bitte die Liste neu laden.'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -154,7 +154,7 @@ async function oeffneBearbeiten(name: string) {
 
 /** Oeffnet das leere Formular und wartet darauf. */
 async function oeffneAnlegen() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Artikel anlegen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Getränk anlegen' }))
   await warteAufFormular()
 }
 
@@ -179,10 +179,54 @@ async function warteAufFormular() {
   await screen.findByRole('dialog')
 }
 
+/**
+ * Die erste Kennung hinter aria-describedby. Seit den Erklaerungen an den
+ * Feldern steht dort mehr als der Fehlersatz: Der Fehler kommt zuerst, die
+ * Erklaerung danach.
+ */
+function erstesBeschreibendes(feld: HTMLElement): string | undefined {
+  return feld.getAttribute('aria-describedby')?.split(' ')[0]
+}
+
 /** Die Werte, die beim n-ten Aufruf an speichereArtikel gingen. */
 function gespeicherteWerte(n = 0) {
   return vi.mocked(speichereArtikel).mock.calls[n]?.[1]
 }
+
+describe('Artikel — die Erklärungen an den Feldern', () => {
+  /** Der Text hinter aria-describedby, Kennung fuer Kennung aufgeloest. */
+  function beschreibung(feld: HTMLElement): string {
+    return (feld.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+  }
+
+  it.each([
+    [
+      'Nachbestellen ab (Stück)',
+      'Ab dieser Menge steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons.',
+    ],
+    [
+      'Auffüllen auf (Stück)',
+      'So viel soll nach dem Einkauf da sein. Die Einkaufsliste rechnet die Kästen oder Kartons aus.',
+    ],
+    [
+      'Flaschen je Kasten oder Karton',
+      'Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24.',
+    ],
+    [
+      'Einkaufspreis je Flasche',
+      'Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst.',
+    ],
+  ])('beschreibt das Feld „%s“ mit seiner Erklärung', async (feld, satz) => {
+    baue()
+    await oeffneAnlegen()
+
+    expect(beschreibung(screen.getByLabelText(feld))).toContain(satz)
+  })
+})
 
 describe('Artikel — Leerzustand', () => {
   it('zeigt den Satz und den Knopf zum Anlegen, statt einer leeren Flaeche', async () => {
@@ -190,11 +234,11 @@ describe('Artikel — Leerzustand', () => {
 
     expect(
       await screen.findByText(
-        'Artikel sind die Kacheln an der Kasse: Preis, Bestand und Auswertung hängen an ihnen.',
+        'Getränke sind die Kacheln an der Kasse: Preis, Bestand und Umsätze hängen an ihnen.',
       ),
     ).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Noch kein Artikel angelegt' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Artikel anlegen' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Noch kein Getränk angelegt' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Getränk anlegen' })).toBeDefined()
     // Keine Tabelle mit null Zeilen daneben — der Leerzustand ersetzt sie.
     expect(screen.queryByRole('table')).toBeNull()
   })
@@ -203,23 +247,23 @@ describe('Artikel — Leerzustand', () => {
     vi.mocked(ladeKategorien).mockResolvedValue([])
     baue()
 
-    expect(await screen.findByRole('heading', { name: 'Ohne Kategorie kein Artikel' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Ohne Gruppe kein Getränk' })).toBeDefined()
     expect(
       screen.getByText(
-        'Jeder Artikel gehört zu genau einer Kategorie. Bitte zuerst eine Kategorie anlegen.',
+        'Jedes Getränk gehört zu genau einer Gruppe. Bitte zuerst eine Gruppe anlegen.',
       ),
     ).toBeDefined()
     // Ein leeres Auswahlfeld waere die schlechtere Antwort: Das Formular
     // liesse sich ausfuellen und scheiterte erst beim Speichern.
     expect(
-      screen.getByRole('button', { name: 'Artikel anlegen' }).hasAttribute('disabled'),
+      screen.getByRole('button', { name: 'Getränk anlegen' }).hasAttribute('disabled'),
     ).toBe(true)
   })
 
   it('bietet den Weg zur Kategorienpflege gleich daneben an', async () => {
     // Ruling R36 (dieselbe Regel wie im Leerzustand der Zaehlmaske): Ein
     // Kasten, dessen Satz eine Handlung verlangt ("Bitte zuerst eine
-    // Kategorie anlegen"), traegt die Handlung daneben. Ohne den Verweis endet
+    // Gruppe anlegen"), traegt die Handlung daneben. Ohne den Verweis endet
     // die Maske in einer Sackgasse — der Knopf "Neu" ist gesperrt, und wohin
     // man stattdessen soll, muesste man raten. Eine Rollenfrage braucht der
     // Verweis hier nicht: Diese Seite liegt hinter RequireRolle('verwalter'),
@@ -227,7 +271,7 @@ describe('Artikel — Leerzustand', () => {
     vi.mocked(ladeKategorien).mockResolvedValue([])
     baue()
 
-    const verweis = await screen.findByRole('link', { name: 'Zur Kategorienpflege' })
+    const verweis = await screen.findByRole('link', { name: 'Zur Gruppenpflege' })
     expect(verweis.getAttribute('href')).toBe('/verwaltung/kategorien')
   })
 })
@@ -251,10 +295,10 @@ describe('Artikel — Liste', () => {
     expect(screen.getAllByRole('columnheader').map((k) => k.textContent)).toEqual([
       'Bezeich\u00ADnung',
       'Größe',
-      'Kate\u00ADgorie',
-      'Standard\u00ADpreis',
-      'Einstands\u00ADpreis',
-      'Mindest\u00ADbestand',
+      'Gruppe',
+      'Normaler Preis',
+      'Einkaufs\u00ADpreis',
+      'Nachbe\u00ADstellen ab (Stück)',
       'Aktiv',
       'Aktionen',
     ])
@@ -268,10 +312,10 @@ describe('Artikel — Liste', () => {
     expect(screen.getAllByRole('cell').map((z) => z.getAttribute('data-label'))).toEqual([
       'Bezeichnung',
       'Größe',
-      'Kategorie',
-      'Standardpreis',
-      'Einstandspreis',
-      'Mindestbestand',
+      'Gruppe',
+      'Normaler Preis',
+      'Einkaufspreis',
+      'Nachbestellen ab (Stück)',
       'Aktiv',
       'Aktionen',
     ])
@@ -325,7 +369,7 @@ describe('Artikel — Ladefehler', () => {
     // ist damit genau das, was die Seite leistet: fehler.message und kein
     // eigener Wortlaut.
     vi.mocked(ladeArtikel).mockRejectedValue(
-      new AppError('Die Artikel konnten nicht gelesen werden.', {
+      new AppError('Die Getränke konnten nicht gelesen werden.', {
         klasse: 'dauerhaft',
         code: '42501',
       }),
@@ -333,7 +377,7 @@ describe('Artikel — Ladefehler', () => {
     baue()
 
     const meldung = await screen.findByRole('alert')
-    expect(meldung.textContent).toMatch(/Die Artikel konnten nicht gelesen werden\./)
+    expect(meldung.textContent).toMatch(/Die Getränke konnten nicht gelesen werden\./)
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
     expect(screen.queryByRole('table')).toBeNull()
   })
@@ -388,7 +432,7 @@ describe('Artikel — das Geldfeld', () => {
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
     fireEvent.change(screen.getByLabelText('Verkaufspreis'), { target: { value: 'viel' } })
-    fireEvent.change(screen.getByLabelText('Einstandspreis'), { target: { value: 'wenig' } })
+    fireEvent.change(screen.getByLabelText('Einkaufspreis je Flasche'), { target: { value: 'wenig' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     // Zwei wortgleiche Saetze — ohne eigene Kennung je Feld waeren sie am
@@ -397,9 +441,9 @@ describe('Artikel — das Geldfeld', () => {
     expect(meldungen).toHaveLength(2)
 
     const verkauf = screen.getByLabelText('Verkaufspreis')
-    const einstand = screen.getByLabelText('Einstandspreis')
-    const verkaufsId = verkauf.getAttribute('aria-describedby')
-    const einstandsId = einstand.getAttribute('aria-describedby')
+    const einstand = screen.getByLabelText('Einkaufspreis je Flasche')
+    const verkaufsId = erstesBeschreibendes(verkauf)
+    const einstandsId = erstesBeschreibendes(einstand)
     expect(verkaufsId).not.toBeNull()
     expect(einstandsId).not.toBe(verkaufsId)
     expect(document.getElementById(verkaufsId ?? '')?.textContent).toBe(GELD_SATZ)
@@ -446,7 +490,7 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '1e2' } })
     // ABSICHTLICH OHNE blur, wie beim Geldfeld: Ein Klick auf Speichern loest
     // in jsdom kein Verlassen des Feldes aus, und die Eingabetaste im Feld
     // erst recht nicht. Wer nur beim Verlassen pruefte, schickte hier
@@ -459,14 +503,14 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(true)
     // Und die Eingabe bleibt stehen — wer sich vertippt hat, soll sehen, was
     // er getippt hat.
-    expect((screen.getByLabelText('Mindestbestand') as HTMLInputElement).value).toBe('1e2')
+    expect((screen.getByLabelText('Nachbestellen ab (Stück)') as HTMLInputElement).value).toBe('1e2')
   })
 
   it('meldet den Satz an seinem Feld und nimmt ihn nach der Korrektur zurueck', async () => {
     baue()
     await oeffneAnlegen()
 
-    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    const feld = screen.getByLabelText('Flaschen je Kasten oder Karton') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '2.5' } })
     fireEvent.blur(feld)
 
@@ -476,13 +520,14 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     expect(meldung.textContent).toBe(GANZZAHL_SATZ)
     expect(feld.getAttribute('aria-invalid')).toBe('true')
     expect(meldung.getAttribute('id')).not.toBeNull()
-    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+    expect(erstesBeschreibendes(feld)).toBe(meldung.getAttribute('id'))
 
     fireEvent.change(feld, { target: { value: '20' } })
 
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(feld.getAttribute('aria-invalid')).toBe('false')
-    expect(feld.getAttribute('aria-describedby')).toBeNull()
+    // Die Erklaerung bleibt als Beschreibung stehen, der Fehler geht.
+    expect(feld.getAttribute('aria-describedby')).not.toContain(meldung.getAttribute('id') ?? '?')
   })
 
   it('gibt jedem der drei Zahlenfelder seinen eigenen Satz', async () => {
@@ -496,9 +541,9 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     // ein Textfeld und reicht jeden Text durch; "2.5" taete es hier also
     // ebenfalls, und der Weg ueber blur (Fall darueber) zeigt den Satz dafuer.
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '1e2' } })
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '1e2' } })
-    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByLabelText('Flaschen je Kasten oder Karton'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByLabelText('Auffüllen auf (Stück)'), { target: { value: '1e2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     // Drei wortgleiche Saetze — ohne eigene Kennung je Feld waeren sie am
@@ -506,8 +551,8 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     const meldungen = await screen.findAllByRole('alert')
     expect(meldungen).toHaveLength(3)
 
-    const ids = ['Gebindegröße', 'Mindestbestand', 'Zielbestand'].map((name) =>
-      screen.getByLabelText(name).getAttribute('aria-describedby'),
+    const ids = ['Flaschen je Kasten oder Karton', 'Nachbestellen ab (Stück)', 'Auffüllen auf (Stück)'].map((name) =>
+      erstesBeschreibendes(screen.getByLabelText(name)),
     )
     expect(new Set(ids).size).toBe(3)
     for (const id of ids) {
@@ -521,8 +566,8 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '007' } })
-    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '40' } })
+    fireEvent.change(screen.getByLabelText('Flaschen je Kasten oder Karton'), { target: { value: '007' } })
+    fireEvent.change(screen.getByLabelText('Auffüllen auf (Stück)'), { target: { value: '40' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
@@ -545,7 +590,7 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    const feld = screen.getByLabelText('Flaschen je Kasten oder Karton') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '2.' } })
     fireEvent.blur(feld)
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
@@ -579,7 +624,7 @@ describe('Artikel — die Zahlenfelder (Befund N6, Rulings R62 und R78)', () => 
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    const feld = screen.getByLabelText('Flaschen je Kasten oder Karton') as HTMLInputElement
     fireEvent.change(feld, { target: { value: ' 12 ' } })
     fireEvent.blur(feld)
 
@@ -613,7 +658,7 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    const feld = screen.getByLabelText('Flaschen je Kasten oder Karton') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '0' } })
     fireEvent.blur(feld)
 
@@ -622,7 +667,7 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toBe(AB_1_SATZ)
     expect(feld.getAttribute('aria-invalid')).toBe('true')
-    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+    expect(erstesBeschreibendes(feld)).toBe(meldung.getAttribute('id'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
@@ -640,7 +685,7 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    const feld = screen.getByLabelText('Mindestbestand') as HTMLInputElement
+    const feld = screen.getByLabelText('Nachbestellen ab (Stück)') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '-1' } })
     fireEvent.blur(feld)
 
@@ -674,14 +719,14 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    const feld = screen.getByLabelText('Zielbestand') as HTMLInputElement
+    const feld = screen.getByLabelText('Auffüllen auf (Stück)') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '-1' } })
     fireEvent.blur(feld)
 
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toBe(AB_0_SATZ)
     expect(feld.getAttribute('aria-invalid')).toBe('true')
-    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+    expect(erstesBeschreibendes(feld)).toBe(meldung.getAttribute('id'))
 
     // Weitergetippt: Der Satz verschwindet, der Knopf ist wieder frei — und
     // der Wert ist immer noch negativ.
@@ -721,7 +766,7 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    const feld = screen.getByLabelText('Gebindegröße') as HTMLInputElement
+    const feld = screen.getByLabelText('Flaschen je Kasten oder Karton') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '0' } })
     fireEvent.blur(feld)
 
@@ -746,7 +791,7 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    const feld = screen.getByLabelText('Mindestbestand') as HTMLInputElement
+    const feld = screen.getByLabelText('Nachbestellen ab (Stück)') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '-1' } })
     fireEvent.blur(feld)
 
@@ -769,9 +814,9 @@ describe('Artikel — die Untergrenze der Zahlenfelder (Ruling R122)', () => {
     await oeffneAnlegen()
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
-    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '1' } })
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '0' } })
-    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Flaschen je Kasten oder Karton'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Auffüllen auf (Stück)'), { target: { value: '0' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
@@ -845,12 +890,12 @@ describe('Artikel — Anlegen und Aendern', () => {
     // NICHT 'k-bier': Das ist kategorien[0] und damit die Vorbelegung — die
     // Zusicherung waere auch dann gruen, wenn die Seite das onChange des
     // Auswahlfeldes gar nicht verarbeitete (M6).
-    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'k-wein' } })
-    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '20' } })
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText('Zielbestand'), { target: { value: '40' } })
+    fireEvent.change(screen.getByLabelText('Gruppe'), { target: { value: 'k-wein' } })
+    fireEvent.change(screen.getByLabelText('Flaschen je Kasten oder Karton'), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText('Auffüllen auf (Stück)'), { target: { value: '40' } })
     fireEvent.change(screen.getByLabelText('Verkaufspreis'), { target: { value: '3,50' } })
-    fireEvent.change(screen.getByLabelText('Einstandspreis'), { target: { value: '0,80' } })
+    fireEvent.change(screen.getByLabelText('Einkaufspreis je Flasche'), { target: { value: '0,80' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
@@ -871,7 +916,7 @@ describe('Artikel — Anlegen und Aendern', () => {
       aktiv: true,
       // Der Modus haengt am Entwurf und nicht an einem eigenen Zustand:
       // entwurf.original === null heisst Anlegen. Hier ist das Formular ueber
-      // "Artikel anlegen" geoeffnet, also false.
+      // "Getränk anlegen" geoeffnet, also false.
       bearbeitung: false,
       preisCent: 350,
     })
@@ -883,8 +928,8 @@ describe('Artikel — Anlegen und Aendern', () => {
     await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
     await oeffneBearbeiten('Pils 0,5 l')
 
-    fireEvent.change(screen.getByLabelText('Gebindegröße'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Flaschen je Kasten oder Karton'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
@@ -923,9 +968,9 @@ describe('Artikel — Anlegen und Aendern', () => {
     // Vorbelegung mit centAlsDezimal — ohne Eurozeichen, damit das Feld
     // wieder parsbar ist.
     expect((screen.getByLabelText('Verkaufspreis') as HTMLInputElement).value).toBe('3,50')
-    expect((screen.getByLabelText('Einstandspreis') as HTMLInputElement).value).toBe('0,80')
+    expect((screen.getByLabelText('Einkaufspreis je Flasche') as HTMLInputElement).value).toBe('0,80')
 
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '12' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
@@ -954,7 +999,7 @@ describe('Artikel — Anlegen und Aendern', () => {
 
   it('zeigt den Satz des Datenmoduls und laesst die Eingabe stehen, wenn das Speichern scheitert', async () => {
     vi.mocked(speichereArtikel).mockRejectedValue(
-      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+      new AppError('Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.', {
         klasse: 'dauerhaft',
         code: '23505',
       }),
@@ -967,7 +1012,7 @@ describe('Artikel — Anlegen und Aendern', () => {
 
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(
-      /Einen Artikel mit dieser Bezeichnung und Größe gibt es schon\./,
+      /Ein Getränk mit dieser Bezeichnung und Größe gibt es schon\./,
     )
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
   })
@@ -1091,7 +1136,7 @@ describe('Artikel — Anlegen und Aendern', () => {
 
   it('laesst nach einem Speicherfehler Entwurf und Kennung stehen, statt Neuladen anzubieten', async () => {
     vi.mocked(speichereArtikel).mockRejectedValueOnce(
-      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+      new AppError('Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.', {
         klasse: 'dauerhaft',
         code: '23505',
       }),
@@ -1121,7 +1166,7 @@ describe('Artikel — Anlegen und Aendern', () => {
     // auch wieder auf true gehen. Bliebe es stehen, waere das Formular nach
     // einem Fehler nur noch ueber "Abbrechen" zu verlassen.
     vi.mocked(speichereArtikel).mockRejectedValue(
-      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+      new AppError('Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.', {
         klasse: 'dauerhaft',
         code: '23505',
       }),
@@ -1180,7 +1225,7 @@ describe('Artikel — Anlegen und Aendern', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     ablehnen?.(
-      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+      new AppError('Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.', {
         klasse: 'dauerhaft',
         code: '23505',
       }),
@@ -1188,7 +1233,7 @@ describe('Artikel — Anlegen und Aendern', () => {
 
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(
-      /Einen Artikel mit dieser Bezeichnung und Größe gibt es schon\./,
+      /Ein Getränk mit dieser Bezeichnung und Größe gibt es schon\./,
     )
   })
 })
@@ -1450,7 +1495,7 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
     vi.mocked(ladeArtikel).mockReturnValue(new Promise(() => undefined))
     baue()
 
-    expect(await screen.findByText('Die Artikel werden geladen …')).toBeDefined()
+    expect(await screen.findByText('Die Getränke werden geladen …')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
@@ -1554,7 +1599,7 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
 
   it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
     vi.mocked(ladeArtikel).mockRejectedValue(
-      new AppError('Die Artikel konnten nicht gelesen werden.', { klasse: 'netz' }),
+      new AppError('Die Getränke konnten nicht gelesen werden.', { klasse: 'netz' }),
     )
     baue()
     await screen.findByRole('alert')
@@ -1573,7 +1618,7 @@ describe('Artikel — Ladezustand und Wiederholen', () => {
 describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
   it('bietet den Knopf am Loeschfehler an und raeumt den Kasten damit weg', async () => {
     vi.mocked(loescheArtikel).mockRejectedValue(
-      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+      new AppError('Dieses Getränk gibt es nicht mehr. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
         code: 'SK071',
       }),
@@ -1589,7 +1634,7 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 
     const meldung = await screen.findByRole('alert')
@@ -1640,7 +1685,7 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     // null wird und das "Erneut versuchen" der Seite hinter dem modalen
     // Dialog liegt.
     vi.mocked(loescheArtikel).mockRejectedValue(
-      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+      new AppError('Dieses Getränk gibt es nicht mehr. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
         code: 'SK071',
       }),
@@ -1649,7 +1694,7 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
     await screen.findByRole('alert')
 
@@ -1660,7 +1705,7 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
 
-    const auswahl = screen.getByLabelText('Kategorie') as HTMLSelectElement
+    const auswahl = screen.getByLabelText('Gruppe') as HTMLSelectElement
     expect(auswahl.options).toHaveLength(2)
     expect(auswahl.value).toBe('k-bier')
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
@@ -1679,7 +1724,7 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     // Ein Formular mit leerem Pflichtfeld, das man nicht mehr fuellen kann,
     // waere genau die Sackgasse, die CLAUDE.md verbietet.
     vi.mocked(loescheArtikel).mockRejectedValue(
-      new AppError('Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.', {
+      new AppError('Dieses Getränk gibt es nicht mehr. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
         code: 'SK071',
       }),
@@ -1688,18 +1733,18 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
     await screen.findByRole('alert')
 
     // Diesmal scheitert der zweite Ladevorgang.
     vi.mocked(ladeArtikel).mockRejectedValue(
-      new AppError('Die Artikel konnten nicht gelesen werden.', { klasse: 'netz' }),
+      new AppError('Die Getränke konnten nicht gelesen werden.', { klasse: 'netz' }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
 
-    const auswahl = screen.getByLabelText('Kategorie') as HTMLSelectElement
+    const auswahl = screen.getByLabelText('Gruppe') as HTMLSelectElement
     await waitFor(() => expect(auswahl.options).toHaveLength(2))
     expect(auswahl.value).toBe('k-bier')
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Pils')
@@ -1727,7 +1772,7 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
     await screen.findByRole('alert')
 
@@ -1791,7 +1836,7 @@ describe('Artikel — die Fehlerkaesten mit „Liste neu laden“', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 
     // Von hinten nach vorn: erst die Rueckfrage, dann das Formular. Andersrum
@@ -1878,7 +1923,7 @@ describe('Artikel — Loeschen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
-    expect(await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')).toBeDefined()
+    expect(await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')).toBeDefined()
     expect(screen.getByText('Das geht nur, solange nie daraus verkauft wurde.')).toBeDefined()
     expect(loescheArtikel).not.toHaveBeenCalled()
   })
@@ -1889,7 +1934,7 @@ describe('Artikel — Loeschen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
-    expect(await screen.findByText('Artikel „Pils“ wirklich löschen?')).toBeDefined()
+    expect(await screen.findByText('Getränk „Pils“ wirklich löschen?')).toBeDefined()
   })
 
   // Ohne diesen Fall waere "vor der Rueckfrage wird nichts geloescht" auch
@@ -1899,7 +1944,7 @@ describe('Artikel — Loeschen', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 
     await waitFor(() => expect(loescheArtikel).toHaveBeenCalledWith(CLIENT, 'a-pils'))
@@ -1914,7 +1959,7 @@ describe('Artikel — Loeschen', () => {
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 
     // Unveraendert: Der Satz nennt die Alternative bereits selbst.
@@ -2026,7 +2071,7 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
     await oeffneBearbeiten('Pils 0,5 l')
 
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
-    await screen.findByText('Artikel „Pils 0,5 l“ wirklich löschen?')
+    await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
     await waitFor(() => expect(loescheArtikel).toHaveBeenCalled())
 
@@ -2177,7 +2222,7 @@ describe('Artikel — Sperren waehrend laufender Arbeit (Befund N4, Rulings R63,
     // Zeile ohne Inhalt, und niemand koennte aus der Konsole ablesen, WAS
     // gescheitert ist (Ruling R101 verlangt Satz UND Fehlerobjekt).
     const fehlerVonA = new AppError(
-      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
+      'Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.',
       { klasse: 'dauerhaft', code: '23505' },
     )
     ablehnen(fehlerVonA)
@@ -2243,7 +2288,7 @@ describe('Artikel — ein neues Formular kommt ohne die Fehler des alten (Fixrun
     // also sicher zwischen Klick und Ankunft — ohne jedes Zeitspiel.
     const { loeseHistorieB } = await bsHistorieHaengt()
 
-    fireEvent.change(screen.getByLabelText('Mindestbestand'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '1e2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     expect(await screen.findByText(GANZZAHL_SATZ)).toBeDefined()
     expect(speichereArtikel).not.toHaveBeenCalled()
@@ -2255,7 +2300,7 @@ describe('Artikel — ein neues Formular kommt ohne die Fehler des alten (Fixrun
     // truege er den Satz und die Markierung von As Tippfehler, und „Speichern"
     // waere fuer einen gueltigen Entwurf gesperrt.
     expect(screen.queryByText(GANZZAHL_SATZ)).toBeNull()
-    expect(screen.getByLabelText('Mindestbestand').getAttribute('aria-invalid')).toBe('false')
+    expect(screen.getByLabelText('Nachbestellen ab (Stück)').getAttribute('aria-invalid')).toBe('false')
     expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(false)
   })
 
@@ -2268,7 +2313,7 @@ describe('Artikel — ein neues Formular kommt ohne die Fehler des alten (Fixrun
     const { loeseHistorieB } = await bsHistorieHaengt()
 
     vi.mocked(speichereArtikel).mockRejectedValueOnce(
-      new AppError('Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.', {
+      new AppError('Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.', {
         klasse: 'dauerhaft',
         code: '23505',
       }),

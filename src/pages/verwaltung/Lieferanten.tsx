@@ -304,7 +304,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
             </Knopf>
           }
         >
-          <p>Lieferanten brauchen Sie erst beim Wareneingang.</p>
+          <p>Lieferanten brauchen Sie erst bei der Lieferung.</p>
         </Hinweis>
       )}
 

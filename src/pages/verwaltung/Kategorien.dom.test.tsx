@@ -27,7 +27,7 @@ const CLIENT = {} as Kassenclient
 const BIER: Kategorie = { id: 'k-bier', bezeichnung: 'Bier', sortierung: 10, aktiv: true }
 const WEIN: Kategorie = { id: 'k-wein', bezeichnung: 'Wein', sortierung: 20, aktiv: false }
 
-const LEERZUSTAND = /Noch keine Kategorie angelegt/
+const LEERZUSTAND = /Noch keine Gruppe angelegt/
 /** Ruling R78 — derselbe Satz wie in der Artikelmaske. */
 const GANZZAHL_SATZ = 'Bitte eine ganze Zahl wie 12 eingeben.'
 
@@ -53,9 +53,9 @@ describe('Kategorien — Leerzustand', () => {
   it('zeigt den Satz und den Knopf zum Anlegen, statt einer leeren Flaeche', async () => {
     baue()
 
-    expect(await screen.findByText('Kategorien gruppieren die Kacheln an der Kasse.')).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Noch keine Kategorie angelegt' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Kategorie anlegen' })).toBeDefined()
+    expect(await screen.findByText('Gruppen ordnen die Kacheln an der Kasse.')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Noch keine Gruppe angelegt' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Gruppe anlegen' })).toBeDefined()
     // Keine Tabelle mit null Zeilen daneben — der Leerzustand ersetzt sie.
     expect(screen.queryByRole('table')).toBeNull()
   })
@@ -105,7 +105,7 @@ describe('Kategorien — Loeschen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
 
-    expect(await screen.findByText('Kategorie „Bier“ wirklich löschen?')).toBeDefined()
+    expect(await screen.findByText('Gruppe „Bier“ wirklich löschen?')).toBeDefined()
     expect(loescheKategorie).not.toHaveBeenCalled()
   })
 
@@ -113,11 +113,11 @@ describe('Kategorien — Loeschen', () => {
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    await screen.findByText('Gruppe „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
 
     await waitFor(() =>
-      expect(screen.queryByText('Kategorie „Bier“ wirklich löschen?')).toBeNull(),
+      expect(screen.queryByText('Gruppe „Bier“ wirklich löschen?')).toBeNull(),
     )
     expect(loescheKategorie).not.toHaveBeenCalled()
     expect(screen.getByText('Bier')).toBeDefined()
@@ -129,7 +129,7 @@ describe('Kategorien — Loeschen', () => {
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    await screen.findByText('Gruppe „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     await waitFor(() => expect(loescheKategorie).toHaveBeenCalledWith(CLIENT, 'k-bier'))
@@ -138,7 +138,7 @@ describe('Kategorien — Loeschen', () => {
 
   it('zeigt den Satz des Datenmoduls unveraendert, wenn das Loeschen scheitert', async () => {
     vi.mocked(loescheKategorie).mockRejectedValue(
-      new AppError('Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um.', {
+      new AppError('Zu dieser Gruppe gehören noch Getränke. Ordnen Sie sie zuerst um.', {
         klasse: 'dauerhaft',
         code: '23503',
       }),
@@ -146,12 +146,12 @@ describe('Kategorien — Loeschen', () => {
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    await screen.findByText('Gruppe „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(
-      /Zu dieser Kategorie gehören noch Artikel\. Ordnen Sie sie zuerst um\./,
+      /Zu dieser Gruppe gehören noch Getränke\. Ordnen Sie sie zuerst um\./,
     )
     // Die Zeile bleibt stehen — geloescht wurde ja nichts.
     expect(screen.getByText('Bier')).toBeDefined()
@@ -163,7 +163,7 @@ describe('Kategorien — Anlegen und Aendern', () => {
     // Ruling R5: Die Kennung vergibt die Datenbank. Schickt die Maske eine
     // mit, antwortet Postgres mit 42501 — auch fuer eine Verwalterin.
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
@@ -196,7 +196,7 @@ describe('Kategorien — Anlegen und Aendern', () => {
 
   it('laesst ein leeres Pflichtfeld nicht abschicken', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     const speichern = screen.getByRole('button', { name: 'Speichern' })
     expect(speichern.hasAttribute('disabled')).toBe(true)
@@ -214,7 +214,7 @@ describe('Kategorien — Anlegen und Aendern', () => {
       new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Bier' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
@@ -234,14 +234,14 @@ describe('Kategorien — Ladezustand und Wiederholen', () => {
     vi.mocked(ladeKategorien).mockReturnValue(new Promise(() => {}))
     baue()
 
-    expect(await screen.findByText('Die Kategorien werden geladen …')).toBeDefined()
+    expect(await screen.findByText('Die Gruppen werden geladen …')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
 
   it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
     vi.mocked(ladeKategorien).mockRejectedValue(
-      new AppError('Die Kategorien konnten nicht gelesen werden.', { klasse: 'netz' }),
+      new AppError('Die Gruppen konnten nicht gelesen werden.', { klasse: 'netz' }),
     )
     baue()
     await screen.findByRole('alert')
@@ -268,7 +268,7 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
       }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
@@ -302,7 +302,7 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
       new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await screen.findByRole('alert')
@@ -336,7 +336,7 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
       new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await screen.findByRole('alert')
@@ -360,7 +360,7 @@ describe('Kategorien — der Dialog waehrend des Speicherns', () => {
       }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
@@ -427,7 +427,7 @@ describe('Kategorien — Anlegen aus der gefuellten Liste, Schalter und Sortieru
 
   it('schickt die Sortierung als Zahl, nicht als Zeichenkette', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '12' } })
@@ -447,7 +447,7 @@ describe('Kategorien — Anlegen aus der gefuellten Liste, Schalter und Sortieru
     // die Spalte ist not null, das ergaebe ein 23502 mit Ersatztext statt
     // einer brauchbaren Zahl.
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '' } })
@@ -467,7 +467,7 @@ describe('Kategorien — Anlegen aus der gefuellten Liste, Schalter und Sortieru
     // 20260903010000_stammdaten.sql:34 KEINE Bedingung; ein Minus ist dort
     // erlaubt und bleibt es.
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '-5' } })
@@ -492,7 +492,7 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
    */
   it('blockiert das Speichern bei „1e2" in der Sortierung und zeigt den Satz', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: '1e2' } })
@@ -509,7 +509,7 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
 
   it('meldet den Satz an seinem Feld und nimmt ihn nach der Korrektur zurueck', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '2.5' } })
@@ -541,7 +541,7 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
     // vom vorigen, und "Speichern" ist nicht ueber einen unsichtbaren
     // Sortierfehler gesperrt.
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
     fireEvent.change(feld, { target: { value: '1e2' } })
@@ -551,7 +551,7 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
     fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gruppe anlegen' }))
     await screen.findByLabelText('Sortierung')
 
     expect(screen.queryByRole('alert')).toBeNull()
@@ -574,7 +574,7 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
    */
   it('blockiert das Speichern bei „2.“ in der Sortierung und zeigt den Satz', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
@@ -608,7 +608,7 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
     // " 12 " seit Ruling R99 ein Haussatz fuer eine Eingabe, die jeder als 12
     // liest.
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     const feld = screen.getByLabelText('Sortierung') as HTMLInputElement
@@ -633,7 +633,7 @@ describe('Kategorien — das Sortierfeld (Befund N6, Rulings R62 und R78)', () =
 describe('Kategorien — was nach dem Erfolg passiert', () => {
   it('schliesst den Dialog nach erfolgreichem Anlegen', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kategorie anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gruppe anlegen' }))
     fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Limonade' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
@@ -766,7 +766,7 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     const neu = screen.getByRole('button', { name: 'Neu' })
 
     fireEvent.click(loeschen)
-    expect(screen.queryByText('Kategorie „Bier“ wirklich löschen?')).toBeNull()
+    expect(screen.queryByText('Gruppe „Bier“ wirklich löschen?')).toBeNull()
     fireEvent.click(neu)
     expect(screen.queryByRole('dialog')).toBeNull()
 
@@ -774,7 +774,7 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     expect(loeschen.getAttribute('aria-busy')).toBe('true')
     expect(neu.getAttribute('aria-busy')).toBe('true')
 
-    // Der vierte Knopf mit derselben Marke — „Kategorie anlegen" im
+    // Der vierte Knopf mit derselben Marke — „Gruppe anlegen" im
     // Leerzustand — kommt in DIESEM Fall nicht vor: Die Liste ist gefuellt,
     // er ist gar nicht gerendert. Einen eigenen Fall hat er auch sonst
     // nirgends, und der Grund ist nicht, dass er unbaubar waere: Mit einer
@@ -811,7 +811,7 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
       }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    await screen.findByText('Gruppe „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
     await waitFor(() => expect(ladeKategorien).toHaveBeenCalledTimes(2))
 
@@ -846,7 +846,7 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    await screen.findByText('Gruppe „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     const abbrechen = screen.getByRole('button', { name: 'Abbrechen' })
@@ -861,7 +861,7 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     expect(screen.getByRole('dialog')).toBeDefined()
 
     ablehnen?.(
-      new AppError('Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um.', {
+      new AppError('Zu dieser Gruppe gehören noch Getränke. Ordnen Sie sie zuerst um.', {
         klasse: 'dauerhaft',
       }),
     )
@@ -875,14 +875,14 @@ describe('Kategorien — was nach dem Erfolg passiert', () => {
     // laden."). Ohne einen Knopf dafuer bliebe am Tresen nur, die ganze Seite
     // neu zu laden — worauf niemand kommt.
     vi.mocked(loescheKategorie).mockRejectedValue(
-      new AppError('Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.', {
+      new AppError('Diese Gruppe gibt es nicht mehr. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
       }),
     )
     await baueMitListe([BIER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    await screen.findByText('Gruppe „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
     await screen.findByRole('alert')
 
@@ -949,7 +949,7 @@ describe('Kategorien — Sperren waehrend laufender Arbeit (Befund N4, Rulings R
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bier')
 
     fireEvent.click(screen.getByRole('button', { name: 'Wein löschen' }))
-    expect(screen.queryByText('Kategorie „Wein“ wirklich löschen?')).toBeNull()
+    expect(screen.queryByText('Gruppe „Wein“ wirklich löschen?')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
     expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Bier')
@@ -1021,7 +1021,7 @@ describe('Kategorien — Sperren waehrend laufender Arbeit (Befund N4, Rulings R
     await baueMitListe([BIER, WEIN])
 
     fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
-    await screen.findByText('Kategorie „Bier“ wirklich löschen?')
+    await screen.findByText('Gruppe „Bier“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
     await waitFor(() => expect(loescheKategorie).toHaveBeenCalled())
 

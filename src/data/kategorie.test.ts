@@ -266,7 +266,7 @@ describe('speichereKategorie ohne Kennung (anlegen)', () => {
   it('uebersetzt PGRST116 beim ANLEGEN nicht — dort heisst es nicht "gibt es nicht mehr"', async () => {
     // Die Grenze des Zweigs von oben: Beim insert kann PGRST116 nur bedeuten,
     // dass die Zeile geschrieben, aber vom .select() nicht zurueckgelesen
-    // wurde (Policy). "Diese Kategorie gibt es nicht mehr" waere dort die
+    // wurde (Policy). "Diese Gruppe gibt es nicht mehr" waere dort die
     // falsche Aussage — es gibt sie gerade erst.
     const { client } = fakeClient({
       data: null,
@@ -377,7 +377,7 @@ describe('speichereKategorie mit Kennung (aendern)', () => {
     expect((fehler as AppError).ursache).toMatch(/check constraint/)
   })
 
-  it('uebersetzt PGRST116 in "Diese Kategorie gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden."', async () => {
+  it('uebersetzt PGRST116 in "Diese Gruppe gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden."', async () => {
     // Die Zeile ist zwischen dem Oeffnen des Formulars und dem Speichern
     // verschwunden — von einem zweiten Geraet geloescht, oder von der Policy
     // weggefiltert. Das UPDATE trifft dann null Zeilen, und das angehaengte
@@ -405,7 +405,7 @@ describe('speichereKategorie mit Kennung (aendern)', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Diese Kategorie gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
+      'Diese Gruppe gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
     )
     // fehlerMitSatz und kein blankes new AppError: Klasse, Code und Status
     // bleiben erhalten, der technische Text wandert nach ursache.
@@ -442,11 +442,11 @@ describe('loescheKategorie', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.',
+      'Diese Gruppe gibt es nicht mehr. Bitte die Liste neu laden.',
     )
   })
 
-  it('uebersetzt 23503 in "Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um."', async () => {
+  it('uebersetzt 23503 in "Zu dieser Gruppe gehören noch Getränke. Ordnen Sie sie zuerst um."', async () => {
     const { client } = fakeClient({
       data: null,
       error: {
@@ -461,7 +461,7 @@ describe('loescheKategorie', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um.',
+      'Zu dieser Gruppe gehören noch Getränke. Ordnen Sie sie zuerst um.',
     )
     expect((fehler as AppError).ursache).toMatch(/artikel/)
   })

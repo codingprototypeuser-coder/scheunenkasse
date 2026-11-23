@@ -254,14 +254,14 @@ describe('ladeEinkaufspreise', () => {
   it('reicht SK002 unveraendert weiter, statt sie fuer einen Benutzer zu verschlucken', async () => {
     const { client } = fakeClient({
       data: null,
-      error: { message: 'Einstandspreise sind Verwaltersache.', code: 'SK002' },
+      error: { message: 'Einkaufspreise sind Verwaltersache.', code: 'SK002' },
       status: 400,
     })
 
     const fehler = await ladeEinkaufspreise(client).catch((f: unknown) => f)
 
     expect(fehler).toBeInstanceOf(AppError)
-    expect((fehler as AppError).message).toBe('Einstandspreise sind Verwaltersache.')
+    expect((fehler as AppError).message).toBe('Einkaufspreise sind Verwaltersache.')
     expect((fehler as AppError).code).toBe('SK002')
   })
 
@@ -685,7 +685,7 @@ describe('speichereArtikel', () => {
     }
   })
 
-  it('uebersetzt 23503 in "Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen." (Ruling R15)', async () => {
+  it('uebersetzt 23503 in "Diese Gruppe gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen." (Ruling R15)', async () => {
     const { client } = fakeClient({
       data: null,
       error: {
@@ -701,7 +701,7 @@ describe('speichereArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
+      'Diese Gruppe gibt es nicht mehr. Bitte die Liste neu laden und eine andere wählen.',
     )
     // Der technische Text geht nicht verloren, siehe kategorie.test.ts.
     expect((fehler as AppError).ursache).toMatch(/kategorie/)
@@ -710,7 +710,7 @@ describe('speichereArtikel', () => {
     // falsche Werte benennt, laesst unendlich viele andere zu.
   })
 
-  it('uebersetzt 23505 in "Einen Artikel mit dieser Bezeichnung und Größe gibt es schon." (Ruling R15)', async () => {
+  it('uebersetzt 23505 in "Ein Getränk mit dieser Bezeichnung und Größe gibt es schon." (Ruling R15)', async () => {
     const { client } = fakeClient({
       data: null,
       error: {
@@ -726,7 +726,7 @@ describe('speichereArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Einen Artikel mit dieser Bezeichnung und Größe gibt es schon.',
+      'Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.',
     )
   })
 
@@ -757,7 +757,7 @@ describe('speichereArtikel', () => {
       data: null,
       error: {
         message:
-          'Es ist keine Standardpreisliste hinterlegt. Ohne sie kann kein Preis gesetzt werden.',
+          'Es ist keine Liste „Normale Preise“ hinterlegt. Ohne sie kann kein Preis gesetzt werden.',
         code: 'SK020',
       },
       status: 400,
@@ -767,7 +767,7 @@ describe('speichereArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Es ist keine Standardpreisliste hinterlegt. Ohne sie kann kein Preis gesetzt werden.',
+      'Es ist keine Liste „Normale Preise“ hinterlegt. Ohne sie kann kein Preis gesetzt werden.',
     )
     expect((fehler as AppError).code).toBe('SK020')
   })
@@ -823,7 +823,7 @@ describe('loescheArtikel', () => {
       data: null,
       error: {
         message:
-          'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.',
+          'Von diesem Getränk wurde bereits verkauft oder gebucht. Es kann nicht gelöscht, aber deaktiviert werden.',
         code: 'SK072',
       },
       status: 400,
@@ -833,7 +833,7 @@ describe('loescheArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Aus diesem Artikel wurde bereits verkauft oder gebucht. Er kann nicht gelöscht, aber deaktiviert werden.',
+      'Von diesem Getränk wurde bereits verkauft oder gebucht. Es kann nicht gelöscht, aber deaktiviert werden.',
     )
     expect((fehler as AppError).code).toBe('SK072')
   })
@@ -842,7 +842,7 @@ describe('loescheArtikel', () => {
     const { client } = fakeClient({
       data: null,
       error: {
-        message: 'Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.',
+        message: 'Dieses Getränk gibt es nicht mehr. Bitte die Liste neu laden.',
         code: 'SK071',
       },
       status: 400,
@@ -852,7 +852,7 @@ describe('loescheArtikel', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.',
+      'Dieses Getränk gibt es nicht mehr. Bitte die Liste neu laden.',
     )
     expect((fehler as AppError).code).toBe('SK071')
   })

@@ -53,7 +53,7 @@ describe('Lieferanten — Leerzustand', () => {
   it('zeigt den Satz und den Knopf zum Anlegen, statt einer leeren Flaeche', async () => {
     baue()
 
-    expect(await screen.findByText('Lieferanten brauchen Sie erst beim Wareneingang.')).toBeDefined()
+    expect(await screen.findByText('Lieferanten brauchen Sie erst bei der Lieferung.')).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Noch kein Lieferant angelegt' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Lieferant anlegen' })).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
@@ -133,7 +133,7 @@ describe('Lieferanten — Loeschen', () => {
   it('zeigt den Satz des Datenmoduls unveraendert, wenn das Loeschen scheitert', async () => {
     vi.mocked(loescheLieferant).mockRejectedValue(
       new AppError(
-        'Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden.',
+        'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
         { klasse: 'dauerhaft', code: '23503' },
       ),
     )
@@ -145,7 +145,7 @@ describe('Lieferanten — Loeschen', () => {
 
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(
-      /Zu diesem Lieferanten gehören noch Wareneingänge\. Er kann nicht gelöscht werden\./,
+      /Zu diesem Lieferanten gehören noch Lieferungen\. Er kann nicht gelöscht werden\./,
     )
     expect(screen.getByText('Getränke Huber')).toBeDefined()
   })
@@ -647,7 +647,7 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
 
     ablehnen?.(
       new AppError(
-        'Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden.',
+        'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
         { klasse: 'dauerhaft' },
       ),
     )

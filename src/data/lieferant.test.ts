@@ -428,7 +428,7 @@ describe('loescheLieferant', () => {
     )
   })
 
-  it('uebersetzt 23503 in "Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden."', async () => {
+  it('uebersetzt 23503 in "Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden."', async () => {
     const { client } = fakeClient({
       data: null,
       error: {
@@ -443,7 +443,7 @@ describe('loescheLieferant', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Zu diesem Lieferanten gehören noch Wareneingänge. Er kann nicht gelöscht werden.',
+      'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
     )
     expect((fehler as AppError).ursache).toMatch(/wareneingang/)
   })

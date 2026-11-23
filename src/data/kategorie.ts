@@ -96,7 +96,7 @@ export async function ladeKategorien(client: Kassenclient): Promise<Kategorie[]>
 }
 
 /**
- * Kategorie anlegen (ohne id) oder aendern (mit id im Filter, siehe
+ * Gruppe anlegen (ohne id) oder aendern (mit id im Filter, siehe
  * Kopfkommentar). Das `.select().single()` danach durchlaeuft dieselben
  * Policies wie ein eigenstaendiges select — fuer eine Verwalterin geht
  * beides, siehe die Begruendung im Nachtrag des Koordinators.
@@ -139,7 +139,7 @@ export async function speichereKategorie(
     if (id !== undefined && error.code === 'PGRST116') {
       throw fehlerMitSatz(
         basis,
-        'Diese Kategorie gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
+        'Diese Gruppe gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
       )
     }
     if (error.code === '23505') throw fehlerMitSatz(basis, 'Diesen Namen gibt es schon.')
@@ -176,14 +176,14 @@ export async function loescheKategorie(client: Kassenclient, id: string): Promis
     if (error.code === '23503') {
       throw fehlerMitSatz(
         basis,
-        'Zu dieser Kategorie gehören noch Artikel. Ordnen Sie sie zuerst um.',
+        'Zu dieser Gruppe gehören noch Getränke. Ordnen Sie sie zuerst um.',
       )
     }
     throw basis
   }
 
   if (data === null || data.length === 0) {
-    throw new AppError('Diese Kategorie gibt es nicht mehr. Bitte die Liste neu laden.', {
+    throw new AppError('Diese Gruppe gibt es nicht mehr. Bitte die Liste neu laden.', {
       klasse: 'dauerhaft',
       code: null,
       status,

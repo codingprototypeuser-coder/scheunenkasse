@@ -356,7 +356,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Kategorien</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Gruppen</h2>
         {/* Ruling R63/R72: beschaeftigt statt gesperrt. `|| undefined`, damit
             nicht dauerhaft aria-busy="false" im Baum steht. `arbeitet` und
             nicht `beschaeftigt` seit Ruling R100 — das Nachladen zaehlt mit,
@@ -370,7 +370,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         // Der Dialog ist weg, der Satz nicht: Genau dieser Kasten macht den
         // Pfad aus Ruling R30 sichtbar, auf dem ein Browser das Veto
         // uebergangen hat, waehrend das Speichern noch lief.
-        <Hinweis art="fehler" titel="Die Kategorie wurde nicht gespeichert">
+        <Hinweis art="fehler" titel="Die Gruppe wurde nicht gespeichert">
           <p>{speicherFehler}</p>
         </Hinweis>
       )}
@@ -378,7 +378,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
       {loeschFehler !== null && (
         <Hinweis
           art="fehler"
-          titel="Die Kategorie wurde nicht gelöscht"
+          titel="Die Gruppe wurde nicht gelöscht"
           // Einer der drei moeglichen Saetze lautet "Diese Kategorie gibt es
           // nicht mehr. Bitte die Liste neu laden." — er
           // verlangt eine Handlung, die es ohne diesen Knopf am
@@ -398,7 +398,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
-      {zustand.phase === 'laedt' && <Warten text="Die Kategorien werden geladen …" />}
+      {zustand.phase === 'laedt' && <Warten text="Die Gruppen werden geladen …" />}
 
       {/* Ruling R85, ausgeschrieben in src/pages/Bestand.tsx: Seit R61 baut
           ein Nachladevorgang die Liste nicht mehr ab — ohne diesen Satz saehe
@@ -414,7 +414,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Die Kategorien konnten nicht geladen werden"
+          titel="Die Gruppen konnten nicht geladen werden"
           aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           {/* Der Satz des Servers unveraendert, kein eigener Wortlaut. Und
@@ -426,18 +426,18 @@ export function Kategorien({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'bereit' && zustand.daten.length === 0 && (
         <Hinweis
-          titel="Noch keine Kategorie angelegt"
+          titel="Noch keine Gruppe angelegt"
           aktionen={
             <Knopf
               betonung="haupt"
               aria-busy={arbeitet || undefined}
               onClick={oeffneAnlegen}
             >
-              Kategorie anlegen
+              Gruppe anlegen
             </Knopf>
           }
         >
-          <p>Kategorien gruppieren die Kacheln an der Kasse.</p>
+          <p>Gruppen ordnen die Kacheln an der Kasse.</p>
         </Hinweis>
       )}
 
@@ -508,7 +508,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={entwurf !== null}
-        titel={entwurf?.id === undefined ? 'Kategorie anlegen' : 'Kategorie bearbeiten'}
+        titel={entwurf?.id === undefined ? 'Gruppe anlegen' : 'Gruppe bearbeiten'}
         // Solange gespeichert wird, legt der Dialog gegen Escape sein Veto
         // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
         // Element mehr, das ihn zeigt. Hier NICHT selbst blockieren: Setzt
@@ -533,7 +533,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
             noValidate
           >
             {speicherFehler !== null && (
-              <Hinweis art="fehler" titel="Die Kategorie wurde nicht gespeichert">
+              <Hinweis art="fehler" titel="Die Gruppe wurde nicht gespeichert">
                 <p>{speicherFehler}</p>
               </Hinweis>
             )}
@@ -595,7 +595,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
         titel={
           loeschKandidat === null
             ? ''
-            : `Kategorie „${loeschKandidat.bezeichnung}“ wirklich löschen?`
+            : `Gruppe „${loeschKandidat.bezeichnung}“ wirklich löschen?`
         }
         // Ruling R30, wie bei der Artikelmaske: Solange geloescht wird, legt
         // der Dialog gegen Escape sein Veto ein. Ohne das schloesse ein

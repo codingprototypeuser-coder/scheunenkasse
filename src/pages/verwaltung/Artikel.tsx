@@ -559,7 +559,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
   /**
    * Ein Fehlersatz, der etwas verlangt, braucht die Aktion daneben. Zwei
    * Saetze aus src/data/artikel.ts tun das ausdruecklich: der zu SK071
-   * ("Diesen Artikel gibt es nicht mehr. Bitte die Liste neu laden.") und
+   * ("Dieses Getränk gibt es nicht mehr. Bitte die Liste neu laden.") und
    * der zu 23503, der ausser dem Neuladen auch das Waehlen einer anderen
    * Kategorie verlangt.
    *
@@ -636,7 +636,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const speicherKasten =
     speicherFehler === null ? null : (
       // OHNE "Liste neu laden" — Ruling R29, siehe listeNeuLaden oben.
-      <Hinweis art="fehler" titel="Der Artikel wurde nicht gespeichert">
+      <Hinweis art="fehler" titel="Das Getränk wurde nicht gespeichert">
         <p>{speicherFehler}</p>
       </Hinweis>
     )
@@ -649,7 +649,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
   function loeschKasten(aktion: ReactNode) {
     if (loeschFehler === null) return null
     return (
-      <Hinweis art="fehler" titel="Der Artikel wurde nicht gelöscht" aktionen={aktion}>
+      <Hinweis art="fehler" titel="Das Getränk wurde nicht gelöscht" aktionen={aktion}>
         <p>{loeschFehler}</p>
       </Hinweis>
     )
@@ -859,7 +859,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Artikel</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Getränke</h2>
         {/* Ruling R72: `disabled` NUR aus strukturellen Gruenden (siehe
             kannAnlegen), fuer die voruebergehenden Zustaende dagegen
             aria-busy und die Wache in oeffneAnlegen. `|| undefined`, damit
@@ -877,7 +877,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
       {oeffnenFehler !== null && (
         <Hinweis
           art="fehler"
-          titel="Der Artikel konnte nicht geöffnet werden"
+          titel="Das Getränk konnte nicht geöffnet werden"
           aktionen={listeNeuLaden}
         >
           <p>{oeffnenFehler}</p>
@@ -891,7 +891,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
       {ohneKategorie && (
         <Hinweis
           art="warnung"
-          titel="Ohne Kategorie kein Artikel"
+          titel="Ohne Gruppe kein Getränk"
           // Ruling R36: Ein Kasten, dessen Satz eine Handlung verlangt,
           // traegt sie daneben — sonst endet die Maske in einer Sackgasse.
           // "Neu" ist in genau diesem Zustand gesperrt, und wohin man
@@ -904,17 +904,17 @@ export function Artikel({ client }: { client: Kassenclient }) {
               to="/verwaltung/kategorien"
               className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
             >
-              Zur Kategorienpflege
+              Zur Gruppenpflege
             </Link>
           }
         >
           {/* Kein Formular mit leerem Auswahlfeld: Es liesse sich ausfuellen
               und scheiterte erst beim Speichern an einem Fremdschluessel. */}
-          <p>Jeder Artikel gehört zu genau einer Kategorie. Bitte zuerst eine Kategorie anlegen.</p>
+          <p>Jedes Getränk gehört zu genau einer Gruppe. Bitte zuerst eine Gruppe anlegen.</p>
         </Hinweis>
       )}
 
-      {zustand.phase === 'laedt' && <Warten text="Die Artikel werden geladen …" />}
+      {zustand.phase === 'laedt' && <Warten text="Die Getränke werden geladen …" />}
 
       {/* Ruling R85, ausgeschrieben in src/pages/Bestand.tsx: Seit R61 baut
           ein Nachladevorgang die Liste nicht mehr ab — ohne diesen Satz saehe
@@ -930,7 +930,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Die Artikel konnten nicht geladen werden"
+          titel="Die Getränke konnten nicht geladen werden"
           aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           {/* Der Satz des Servers unveraendert, kein eigener Wortlaut. Und
@@ -942,7 +942,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'bereit' && zustand.daten.artikel.length === 0 && (
         <Hinweis
-          titel="Noch kein Artikel angelegt"
+          titel="Noch kein Getränk angelegt"
           aktionen={
             <Knopf
               betonung="haupt"
@@ -950,11 +950,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
               aria-busy={arbeitet || undefined}
               onClick={oeffneAnlegen}
             >
-              Artikel anlegen
+              Getränk anlegen
             </Knopf>
           }
         >
-          <p>Artikel sind die Kacheln an der Kasse: Preis, Bestand und Auswertung hängen an ihnen.</p>
+          <p>Getränke sind die Kacheln an der Kasse: Preis, Bestand und Umsätze hängen an ihnen.</p>
         </Hinweis>
       )}
 
@@ -983,16 +983,16 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 Größe
               </th>
               <th scope="col" role="columnheader" className="py-2">
-                {'Kate\u00ADgorie'}
+                Gruppe
               </th>
               <th scope="col" role="columnheader" className="py-2">
-                {'Standard\u00ADpreis'}
+                Normaler Preis
               </th>
               <th scope="col" role="columnheader" className="py-2">
-                {'Einstands\u00ADpreis'}
+                {'Einkaufs\u00ADpreis'}
               </th>
               <th scope="col" role="columnheader" className="py-2">
-                {'Mindest\u00ADbestand'}
+                {'Nachbe\u00ADstellen ab (Stück)'}
               </th>
               <th scope="col" role="columnheader" className="py-2">
                 Aktiv
@@ -1007,18 +1007,18 @@ export function Artikel({ client }: { client: Kassenclient }) {
               <tr role="row" key={a.id} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">{a.bezeichnung}</td>
                 <td role="cell" data-label="Größe" className="py-2">{a.groesse ?? '—'}</td>
-                <td role="cell" data-label="Kategorie" className="py-2">{a.kategorieName}</td>
-                <td role="cell" data-label="Standardpreis" className="py-2">
+                <td role="cell" data-label="Gruppe" className="py-2">{a.kategorieName}</td>
+                <td role="cell" data-label="Normaler Preis" className="py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand" — <Betrag>
                       macht daraus "—". Ein `?? 0` waere die falsche Aussage:
                       die 0 ist ein Preis. */}
                   <Betrag cent={zustand.daten.verkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td role="cell" data-label="Einstandspreis" className="py-2">
+                <td role="cell" data-label="Einkaufspreis" className="py-2">
                   {/* null heisst hier UNBEKANNT (F-62), 0 heisst kostenlos. */}
                   <Betrag cent={zustand.daten.einkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td role="cell" data-label="Mindestbestand" className="py-2">{a.mindestbestand}</td>
+                <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">{a.mindestbestand}</td>
                 <td role="cell" data-label="Aktiv" className="py-2">{a.aktiv ? 'Ja' : 'Nein'}</td>
                 <td role="cell" data-label="Aktionen" className="py-2">
                   {/* Der Name im aria-label, weil sonst jede Zeile denselben
@@ -1069,7 +1069,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={entwurf !== null}
-        titel={entwurf?.original === null ? 'Artikel anlegen' : 'Artikel bearbeiten'}
+        titel={entwurf?.original === null ? 'Getränk anlegen' : 'Getränk bearbeiten'}
         // Solange geschrieben wird, legt der Dialog gegen Escape sein Veto
         // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
         // Element mehr, das ihn zeigt. Hier NICHT zusaetzlich selbst
@@ -1117,7 +1117,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             </label>
 
             <label className="flex flex-col gap-1">
-              <span>Kategorie</span>
+              <span>Gruppe</span>
               {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
                   sich bei select sonst an eine eigene, kleinere Hoehe als
                   `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
@@ -1168,7 +1168,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 zeigte das Feld beim Verlassen einen anderen Befund als der
                 Klick auf Speichern. */}
             <Ganzzahlfeld
-              beschriftung="Gebindegröße"
+              beschriftung="Flaschen je Kasten oder Karton"
+              erklaerung="Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24."
               wert={entwurf.gebindeGroesse}
               fehler={gebindeFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, gebindeGroesse: wert })}
@@ -1177,7 +1178,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
             />
 
             <Ganzzahlfeld
-              beschriftung="Mindestbestand"
+              beschriftung="Nachbestellen ab (Stück)"
+              erklaerung="Ab dieser Menge steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons."
               wert={entwurf.mindestbestand}
               fehler={mindestFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, mindestbestand: wert })}
@@ -1186,7 +1188,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
             />
 
             <Ganzzahlfeld
-              beschriftung="Zielbestand"
+              beschriftung="Auffüllen auf (Stück)"
+              erklaerung="So viel soll nach dem Einkauf da sein. Die Einkaufsliste rechnet die Kästen oder Kartons aus."
               wert={entwurf.zielbestand}
               fehler={zielFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, zielbestand: wert })}
@@ -1240,7 +1243,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
             </Geldfeld>
 
             <Geldfeld
-              beschriftung="Einstandspreis"
+              beschriftung="Einkaufspreis je Flasche"
+              erklaerung="Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst."
               wert={entwurf.einstandspreis}
               fehler={einstandFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, einstandspreis: wert })}
@@ -1285,7 +1289,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         titel={
           loeschKandidat === null
             ? ''
-            : `Artikel „${artikelName(loeschKandidat.bezeichnung, loeschKandidat.groesse)}“ wirklich löschen?`
+            : `Getränk „${artikelName(loeschKandidat.bezeichnung, loeschKandidat.groesse)}“ wirklich löschen?`
         }
         schliessbar={!beschaeftigt}
         onSchliessen={() => setLoeschKandidat(null)}
