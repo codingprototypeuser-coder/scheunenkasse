@@ -120,7 +120,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Das gezählte Wechselgeld, mit dem die Kasse beginnt. Es wird einmal am
         Anfang mit „Anfangsgeld eintragen“ festgehalten. Danach beginnt jeder
         Zeitraum mit dem Geld, das bei der letzten Abrechnung als Wechselgeld in
-        der Kasse geblieben ist. Früher: Kasseneröffnung, Wechselgeld zu Beginn.
+        der Kasse geblieben ist. Früher: Kasseneröffnung, Kasse eröffnen,
+        Wechselgeld zu Beginn.
       </>
     ),
   },
@@ -132,6 +133,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Geld, das ohne Verkauf in die Kasse kommt, zum Beispiel Wechselgeld; nie
         die Einnahmen, die rechnet die App selbst. „Geld entnommen“ ist Geld,
         das ohne Verkauf hinausgeht, und braucht einen Kommentar, wofür.
+        „Trinkgeld“ ist Geld, das Gäste über den Preis hinaus gegeben haben.
         Früher: Bargeldvorgang, Einlage, Entnahme.
       </>
     ),
@@ -213,7 +215,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Ein Reiter an der Kasse. Jedes Getränk gehört zu genau einer Gruppe.
-        Früher: Kategorie.
+        Früher: Kategorien, Kategorie.
       </>
     ),
   },
@@ -630,9 +632,9 @@ export const HILFE = {
           geleert wurde; die App weist vorher darauf hin.
         </li>
         <li>
-          „Frühere Abrechnungen“ darunter zeigt die letzten zwanzig; „Ansehen“
-          öffnet eine davon. Dort steht „Abrechnung bestätigen“ für die zweite
-          Person.
+          Die Liste der früheren Abrechnungen darunter zeigt die letzten
+          zwanzig; „Ansehen“ öffnet eine davon. Dort steht „Abrechnung
+          bestätigen“ für die zweite Person.
         </li>
         <li>
           Die eigene Abrechnung bestätigt niemand selbst. Dafür braucht es eine

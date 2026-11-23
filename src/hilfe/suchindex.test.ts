@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { enthaeltAlle } from '../lib/suche'
+import { enthaeltAlle, suchwoerter } from '../lib/suche'
 import { HILFE } from './inhalt'
 import { SUCHTEXT } from './suchindex'
 
@@ -37,6 +37,15 @@ describe('SUCHTEXT', () => {
     expect(enthaeltAlle(SUCHTEXT.begriffe, ['storno'])).toBe(true)
     expect(enthaeltAlle(SUCHTEXT.begriffe, ['bon', 'zurücknehmen'])).toBe(true)
   })
+
+  it.each(['Abschluss', 'Stammdaten', 'Artikel', 'Kategorien', 'Zählung', 'Auswertungen', 'Monatsabschluss', 'Kasse eröffnen'])(
+    'findet mit dem alten Menue- oder Knopfnamen „%s" die Begriffe-Karte',
+    (alt) => {
+      // Gemessen wird die SUCHE, nicht das Muster: Die Suche vergleicht
+      // Teilwoerter, und „kategorien" steht nicht in „kategorie".
+      expect(enthaeltAlle(SUCHTEXT.begriffe, suchwoerter(alt))).toBe(true)
+    },
+  )
 
   it('nimmt die Beschriftungen der Bloecke nicht mit', () => {
     // „Wozu", „So geht es", „Worauf achten" stehen an JEDER Karte — im Index
