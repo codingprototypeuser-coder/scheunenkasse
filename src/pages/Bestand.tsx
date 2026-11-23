@@ -47,7 +47,7 @@ import type { Kassenclient } from '../lib/supabase'
 
 /** Der Wortlaut aus F-35, unter der Tabelle. */
 const FUSSNOTE =
-  'Ein negativer Bestand ist kein Fehler des Systems, sondern ein Hinweis auf eine fehlende Wareneingangsbuchung oder eine überfällige Inventur.'
+  'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf eine nicht eingetragene Lieferung oder eine überfällige Inventur.'
 
 type Filter = 'alle' | 'knapp' | 'negativ' | 'vorschlag'
 
@@ -64,9 +64,9 @@ type Filter = 'alle' | 'knapp' | 'negativ' | 'vorschlag'
  */
 const FILTER: { wert: Filter; text: string; nurVerwalter?: boolean }[] = [
   { wert: 'alle', text: 'Alle' },
-  { wert: 'knapp', text: 'Unter Mindestbestand' },
-  { wert: 'negativ', text: 'Negativ' },
-  { wert: 'vorschlag', text: 'Bestellvorschlag', nurVerwalter: true },
+  { wert: 'knapp', text: 'Knapp' },
+  { wert: 'negativ', text: 'Unter null' },
+  { wert: 'vorschlag', text: 'Einkaufsliste', nurVerwalter: true },
 ]
 
 /**
@@ -105,9 +105,9 @@ function passt(zeile: BestandZeile, filter: Filter): boolean {
  * daneben — der Satz zu einem leeren Filter entsteht an einer Stelle.
  */
 const LEERER_FILTER: Record<Filter, string> = {
-  alle: 'Kein Artikel vorhanden.',
-  knapp: 'Kein Artikel unter Mindestbestand.',
-  negativ: 'Kein Artikel mit negativem Bestand.',
+  alle: 'Kein Getränk vorhanden.',
+  knapp: 'Kein Getränk ist knapp.',
+  negativ: 'Kein Getränk hat einen Bestand unter null.',
   vorschlag: 'Es ist nichts nachzubestellen.',
 }
 
@@ -124,9 +124,9 @@ const LEERER_FILTER: Record<Filter, string> = {
  * semantisches Token aus index.css, nie eine konkrete Farbe.
  */
 function markierung(zeile: BestandZeile): { wort: string; klasse: string } | null {
-  if (zeile.negativ) return { wort: 'negativ', klasse: 'text-gefahr' }
+  if (zeile.negativ) return { wort: 'unter null', klasse: 'text-gefahr' }
   if (zeile.unterMindestbestand) {
-    return { wort: 'unter Mindestbestand', klasse: 'text-mindestbestand' }
+    return { wort: 'knapp', klasse: 'text-mindestbestand' }
   }
   return null
 }
@@ -337,7 +337,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
           // Ohne Punkt: Ein Titel traegt im Haus keinen (Ruling R26,
           // RequireAuth, NichtGefunden, RequireRolle — alle ohne). Der
           // vollstaendige Satz steht darunter.
-          titel="Noch kein Artikel angelegt"
+          titel="Noch kein Getränk angelegt"
           aktionen={
             // Nur ab Verwalter. Eine Tresenkraft kaeme dort an RequireRolle
             // nicht vorbei — ein Verweis waere eine Einladung ins Leere.
@@ -346,15 +346,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
                 to="/verwaltung/artikel"
                 className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
               >
-                Zur Artikelpflege
+                Zu den Getränken
               </Link>
             ) : undefined
           }
         >
           <p>
             {darfVerwalten
-              ? 'Sobald der erste Artikel angelegt ist, steht hier sein Bestand.'
-              : 'Sobald die Verwaltung Artikel angelegt hat, steht hier ihr Bestand.'}
+              ? 'Sobald das erste Getränk angelegt ist, steht hier sein Bestand.'
+              : 'Sobald die Verwaltung Getränke angelegt hat, steht hier ihr Bestand.'}
           </p>
         </Hinweis>
       )}
@@ -419,12 +419,12 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   (Ruling R37/R40): Es ist ja nichts schiefgegangen. */}
               {(vorschlag.phase === 'laedt' ||
                 (vorschlag.laedtNach && vorschlagZeilen.length === 0)) && (
-                <Warten text="Der Bestellvorschlag wird geladen …" />
+                <Warten text="Die Einkaufsliste wird geladen …" />
               )}
 
               {vorschlag.laedtNach && vorschlagZeilen.length > 0 && (
                 <p role="status" className="text-text-schwach">
-                  Der Bestellvorschlag wird neu geladen …
+                  Die Einkaufsliste wird neu geladen …
                 </p>
               )}
 
@@ -432,7 +432,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                 <Hinweis
                   art="fehler"
                   // Ohne Punkt (Ruling R26), wie der Kasten der ersten Quelle.
-                  titel="Der Bestellvorschlag konnte nicht geladen werden"
+                  titel="Die Einkaufsliste konnte nicht geladen werden"
                   // Die Handlung steht neben dem Satz, der sie verlangt
                   // (Review 14). Sie erneuert NUR die Sicht; "Neu laden" in der
                   // Kopfzeile bleibt daneben stehen, weil es beide Quellen
@@ -459,7 +459,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   <thead>
                     <tr role="row" className="border-b border-rand">
                       <th scope="col" role="columnheader" className="py-2">
-                        Artikel
+                        Getränk
                       </th>
                       <th scope="col" role="columnheader" className="py-2">
                         Bestand
@@ -467,10 +467,10 @@ export function Bestand({ client }: { client: Kassenclient }) {
                       {/* Weiches Trennzeichen wie am gleichnamigen Kopf der
                           Bestandstabelle, und aus demselben gemessenen Grund. */}
                       <th scope="col" role="columnheader" className="py-2">
-                        {'Mindest\u00ADbestand'}
+                        {'Nachbe\u00ADstellen ab (Stück)'}
                       </th>
                       <th scope="col" role="columnheader" className="py-2">
-                        Zielbestand
+                        Auffüllen auf (Stück)
                       </th>
                       {/* Die Gebindegroesse steht MIT in der Tabelle, obwohl
                           F-24 nur die Bestellmenge verlangt: "4" allein ist am
@@ -478,10 +478,10 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           Sie erklaert ausserdem die Rundung, die Postgres
                           gerechnet hat. */}
                       <th scope="col" role="columnheader" className="py-2">
-                        Gebindegröße
+                        Flaschen je Kasten oder Karton
                       </th>
                       <th scope="col" role="columnheader" className="py-2">
-                        Bestellmenge in Gebinden
+                        Kaufen (Kästen oder Kartons)
                       </th>
                     </tr>
                   </thead>
@@ -493,22 +493,22 @@ export function Bestand({ client }: { client: Kassenclient }) {
                             Beschriftung der Karte aus diesem Attribut. Eine
                             Spalte ohne data-label steht am Telefon ohne ihren
                             Namen da. */}
-                        <td role="cell" data-label="Artikel" className="py-2">
+                        <td role="cell" data-label="Getränk" className="py-2">
                           {artikelName(zeile.bezeichnung, zeile.groesse)}
                         </td>
                         <td role="cell" data-label="Bestand" className="py-2">
-                          {zeile.bestand}
+                          {zeile.bestand} Stück
                         </td>
-                        <td role="cell" data-label="Mindestbestand" className="py-2">
+                        <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">
                           {zeile.mindestbestand}
                         </td>
-                        <td role="cell" data-label="Zielbestand" className="py-2">
+                        <td role="cell" data-label="Auffüllen auf (Stück)" className="py-2">
                           {zeile.zielbestand}
                         </td>
-                        <td role="cell" data-label="Gebindegröße" className="py-2">
+                        <td role="cell" data-label="Flaschen je Kasten oder Karton" className="py-2">
                           {zeile.gebindeGroesse}
                         </td>
-                        <td role="cell" data-label="Bestellmenge" className="py-2">
+                        <td role="cell" data-label="Kaufen (Kästen oder Kartons)" className="py-2">
                           {/* `null` HEISST "NICHT BERECHENBAR" UND WIRD BEIM
                               NAMEN GENANNT. Eine 0 waere die bequeme Fuellung
                               und eine andere Aussage: Sie hiesse "nichts
@@ -521,7 +521,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                               Kein Farbtoken: Es ist eine Auskunft an die
                               Verwaltung, keine Markierung am Tresen. */}
                           {zeile.bestellmengeGebinde === null ? (
-                            <span className="text-sm text-text-schwach">Zielbestand fehlt</span>
+                            <span className="text-sm text-text-schwach">Auffüllen auf fehlt</span>
                           ) : (
                             zeile.bestellmengeGebinde
                           )}
@@ -547,10 +547,10 @@ export function Bestand({ client }: { client: Kassenclient }) {
               <thead>
                 <tr role="row" className="border-b border-rand">
                   <th scope="col" role="columnheader" className="py-2">
-                    Artikel
+                    Getränk
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
-                    Kategorie
+                    Gruppe
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
                     Bestand
@@ -565,7 +565,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                       Wortlaut bleibt unveraendert; ein Test zieht das Zeichen
                       vor dem Vergleich ab. */}
                   <th scope="col" role="columnheader" className="py-2">
-                    {'Mindest\u00ADbestand'}
+                    {'Nachbe\u00ADstellen ab (Stück)'}
                   </th>
                 </tr>
               </thead>
@@ -574,7 +574,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   const marke = markierung(zeile)
                   return (
                     <tr role="row" key={zeile.artikelId} className="border-b border-rand">
-                      <td role="cell" data-label="Artikel" className="py-2">
+                      <td role="cell" data-label="Getränk" className="py-2">
                         {artikelName(zeile.bezeichnung, zeile.groesse)}
                         {/* Ruling R49: Ein stillgelegter Artikel steht sonst
                             unterschiedslos zwischen den anderen — man sieht
@@ -593,9 +593,9 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           </>
                         )}
                       </td>
-                      <td role="cell" data-label="Kategorie" className="py-2">{zeile.kategorieName}</td>
+                      <td role="cell" data-label="Gruppe" className="py-2">{zeile.kategorieName}</td>
                       <td role="cell" data-label="Bestand" className="py-2">
-                        {zeile.menge}
+                        {zeile.menge} Stück
                         {marke !== null && (
                           <>
                             {' '}
@@ -603,7 +603,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           </>
                         )}
                       </td>
-                      <td role="cell" data-label="Mindestbestand" className="py-2">{zeile.mindestbestand}</td>
+                      <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">{zeile.mindestbestand}</td>
                     </tr>
                   )
                 })}

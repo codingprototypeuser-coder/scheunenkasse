@@ -166,7 +166,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
    */
   const positionenKopf =
     angewandt.artikelId !== undefined && angewandt.artikelId !== ''
-      ? 'Positionen mit diesem Artikel'
+      ? 'Positionen mit diesem Getränk'
       : 'Positionen'
 
   return (
@@ -314,7 +314,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               </label>
 
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
-                <span>Artikel</span>
+                <span>Getränk</span>
                 <div className="relative">
                   <select
                     className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
@@ -374,18 +374,18 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               Die stehende Ansage weiter oben traegt das Fenster bereits. */}
           {lieferungen.length === 0 && !gefiltert && !zustand.laedtNach && (
             <Hinweis
-              titel="Noch nichts gebucht"
+              titel="Noch nichts gespeichert"
               aktionen={
                 <Link
                   to={ERFASSEN_PFAD}
                   className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
                 >
-                  Wareneingang erfassen
+                  Lieferung erfassen
                 </Link>
               }
             >
               <p>
-                Es ist noch kein Wareneingang gebucht. Sobald die erste Lieferung erfasst ist, steht
+                Es ist noch keine Lieferung gespeichert. Sobald die erste Lieferung erfasst ist, steht
                 sie hier.
               </p>
             </Hinweis>
@@ -405,7 +405,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               aktionen={<Knopf onClick={alleZeigen}>Alle zeigen</Knopf>}
             >
               <p>
-                Kein Wareneingang im gewählten Zeitraum und mit der gewählten Auswahl. Mit „Alle
+                Keine Lieferung im gewählten Zeitraum und mit der gewählten Auswahl. Mit „Alle
                 zeigen“ steht die vollständige Liste wieder da.
               </p>
             </Hinweis>

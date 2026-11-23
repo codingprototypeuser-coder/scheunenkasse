@@ -104,9 +104,9 @@ type Luecke = 'artikel' | 'anzahl' | 'preis'
  */
 const SATZ_LIEFERANT = 'Bitte einen Lieferanten wählen.'
 const SATZ_DATUM = 'Bitte das Lieferdatum eintragen.'
-const SATZ_ARTIKEL = 'Bitte in jeder Position einen Artikel wählen.'
-const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl Gebinde als ganze Zahl eintragen.'
-const SATZ_PREIS = 'Bitte in jeder Position den Preis je Gebinde eintragen.'
+const SATZ_ARTIKEL = 'Bitte in jeder Position ein Getränk wählen.'
+const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl Kästen oder Kartons als ganze Zahl eintragen.'
+const SATZ_PREIS = 'Bitte in jeder Position den Preis je Kasten oder Karton eintragen.'
 
 /**
  * Der Satz der Navigationssperre. Er steht in der Rueckfrage der Shell
@@ -114,7 +114,7 @@ const SATZ_PREIS = 'Bitte in jeder Position den Preis je Gebinde eintragen.'
  * liest, sieht die Maske im Moment gar nicht mehr.
  */
 const UNGEBUCHT_SATZ =
-  'Auf dieser Seite steht ein Lieferschein, der noch nicht gebucht ist. Beim Verlassen ist er weg.'
+  'Auf dieser Seite steht ein Lieferschein, der noch nicht gespeichert ist. Beim Verlassen ist er weg.'
 
 /**
  * Die Anzahl Gebinde aus dem Rohtext. `null` heisst „keine ganze Zahl“ und
@@ -388,8 +388,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         antwort.positionen === 1 ? '1 Position' : `${String(antwort.positionen)} Positionen`
       setMeldung(
         antwort.bereitsGebucht
-          ? `Dieser Beleg war bereits gebucht: ${positionenText}, Summe:`
-          : `Wareneingang gebucht: ${positionenText}, Summe:`,
+          ? `Dieser Beleg war bereits gespeichert: ${positionenText}, Summe:`
+          : `Lieferung gespeichert: ${positionenText}, Summe:`,
       )
       setGebuchteSumme(antwort.summeCent)
       setVorgangId(neueKennung()) // <- die zweite Haelfte der Kennungsregel
@@ -430,7 +430,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Wareneingang erfassen</h2>
+      <h2 className="text-xl font-semibold tracking-tight">Lieferung erfassen</h2>
 
       {meldung !== null && (
         /* DIE MELDUNG RENDERT IHREN BETRAG SELBST. Der Betrag steht im SELBEN
@@ -449,7 +449,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       )}
 
       {fehler !== null && (
-        <Hinweis art="fehler" titel="Der Wareneingang wurde nicht gebucht">
+        <Hinweis art="fehler" titel="Die Lieferung wurde nicht gespeichert">
           {/* Der Satz bleibt stehen, bis der naechste Versuch ihn abraeumt: Die
               Positionen stehen weiter darunter, der Knopf ist wieder frei, und
               der Wiederholungsversuch ist ein Klick — unter DERSELBEN Kennung. */}
@@ -457,12 +457,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
-      {zustand.phase === 'laedt' && <Warten text="Lieferanten und Artikel werden geladen …" />}
+      {zustand.phase === 'laedt' && <Warten text="Lieferanten und Getränke werden geladen …" />}
 
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Die Stammdaten konnten nicht geladen werden"
+          titel="Lieferanten und Getränke konnten nicht geladen werden"
           // Ein Fehlerkasten, dessen Satz etwas verlangt, bietet die Handlung
           // daneben an (Review 14, Vorbild Bestand.tsx und Einkauf.tsx).
           aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
@@ -494,7 +494,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           }
         >
           <p>
-            Es ist kein aktiver Lieferant angelegt. Ein Wareneingang gehört immer zu einem
+            Es ist kein aktiver Lieferant angelegt. Eine Lieferung gehört immer zu einem
             Lieferanten — sobald einer angelegt und aktiv ist, steht er hier zur Wahl.
           </p>
         </Hinweis>
@@ -502,18 +502,18 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'bereit' && keineArtikel && (
         <Hinweis
-          titel="Kein aktiver Artikel"
+          titel="Kein aktives Getränk"
           aktionen={
             <Link
               to="/verwaltung/artikel"
               className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
             >
-              Zur Artikelpflege
+              Zu den Getränken
             </Link>
           }
         >
           <p>
-            Es ist kein aktiver Artikel angelegt. Gebucht wird auf Artikel — sobald einer angelegt
+            Es ist kein aktives Getränk angelegt. Eine Lieferung geht immer auf Getränke, sobald eines angelegt
             und aktiv ist, steht er hier zur Wahl.
           </p>
         </Hinweis>
@@ -605,7 +605,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                     className="flex flex-wrap items-end gap-3"
                   >
                     <label className="flex flex-col gap-1">
-                      <span>Artikel</span>
+                      <span>Getränk</span>
                       {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari
                           haelt sich bei select sonst an eine eigene,
                           kleinere Hoehe als `min-h-touch` (gemessen an
@@ -648,7 +648,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                     </label>
 
                     <label className="flex flex-col gap-1">
-                      <span>Anzahl Gebinde</span>
+                      <span>Anzahl Kästen oder Kartons</span>
                       <input
                         // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
                         // Zahlenfeld machte aus einer Zwischeneingabe wie „2.“ als
@@ -696,7 +696,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         eigenen Fehlersatz; der gewinnt beim Verweis, weil er
                         der genauere ist. */}
                     <Geldfeld
-                      beschriftung="Preis je Gebinde"
+                      beschriftung="Preis je Kasten oder Karton"
                       wert={zeile.text.preis}
                       fehler={zeile.text.preisFehler}
                       ungueltig={zeile.luecke === 'preis'}
@@ -771,7 +771,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               // wie ein Haenger, und der naechste Griff waere der zweite Klick.
               // role="status" und nicht "alert" — es ist nichts schiefgegangen.
               <p role="status" className="text-text-schwach">
-                Der Wareneingang wird gebucht …
+                Die Lieferung wird gespeichert …
               </p>
             )}
 
@@ -798,7 +798,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 aria-describedby={gesperrt ? sperrgrundId : undefined}
                 onClick={() => void buchen()}
               >
-                Wareneingang buchen
+                Lieferung speichern
               </Knopf>
 
               {/* KEIN Hinweis-Kasten: Der Satz gehoert neben seinen Knopf und

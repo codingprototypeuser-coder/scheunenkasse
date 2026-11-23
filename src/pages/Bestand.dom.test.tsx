@@ -102,14 +102,14 @@ const ALTBIER: BestandZeile = {
   aktiv: false,
 }
 
-const LEERZUSTAND = /Noch kein Artikel angelegt/
+const LEERZUSTAND = /Noch kein Getränk angelegt/
 
 /** Die beiden Saetze unter dem Leerzustandstitel, je nach Rolle. */
-const LEER_SATZ_VERWALTER = 'Sobald der erste Artikel angelegt ist, steht hier sein Bestand.'
-const LEER_SATZ_BENUTZER = 'Sobald die Verwaltung Artikel angelegt hat, steht hier ihr Bestand.'
+const LEER_SATZ_VERWALTER = 'Sobald das erste Getränk angelegt ist, steht hier sein Bestand.'
+const LEER_SATZ_BENUTZER = 'Sobald die Verwaltung Getränke angelegt hat, steht hier ihr Bestand.'
 
 const FUSSNOTE =
-  'Ein negativer Bestand ist kein Fehler des Systems, sondern ein Hinweis auf eine fehlende Wareneingangsbuchung oder eine überfällige Inventur.'
+  'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf eine nicht eingetragene Lieferung oder eine überfällige Inventur.'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -186,12 +186,12 @@ describe('Bestand — die beiden Markierungen', () => {
     // Farbsehschwaeche und in greller Sonne am Tresen ist sie unsichtbar.
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
-    expect(within(zeileVon('Pils 0,5 l')).getByText('unter Mindestbestand')).toBeDefined()
-    expect(within(zeileVon('Rotwein 0,2 l')).getByText('negativ')).toBeDefined()
+    expect(within(zeileVon('Pils 0,5 l')).getByText('knapp')).toBeDefined()
+    expect(within(zeileVon('Rotwein 0,2 l')).getByText('unter null')).toBeDefined()
 
     const kaffee = within(zeileVon('Kaffee'))
-    expect(kaffee.queryByText('unter Mindestbestand')).toBeNull()
-    expect(kaffee.queryByText('negativ')).toBeNull()
+    expect(kaffee.queryByText('knapp')).toBeNull()
+    expect(kaffee.queryByText('unter null')).toBeNull()
   })
 
   it('nimmt fuer jede Markierung ihr eigenes Token — die schaerfere fuer negativ', async () => {
@@ -205,11 +205,11 @@ describe('Bestand — die beiden Markierungen', () => {
     // Fehlergrenze.dom.test.tsx).
     await baueMitBestand([PILS, ROTWEIN])
 
-    const knapp = within(zeileVon('Pils 0,5 l')).getByText('unter Mindestbestand')
+    const knapp = within(zeileVon('Pils 0,5 l')).getByText('knapp')
     expect(knapp.classList.contains('text-mindestbestand')).toBe(true)
     expect(knapp.classList.contains('text-gefahr')).toBe(false)
 
-    const negativ = within(zeileVon('Rotwein 0,2 l')).getByText('negativ')
+    const negativ = within(zeileVon('Rotwein 0,2 l')).getByText('unter null')
     expect(negativ.classList.contains('text-gefahr')).toBe(true)
     expect(negativ.classList.contains('text-mindestbestand')).toBe(false)
   })
@@ -220,8 +220,8 @@ describe('Bestand — die beiden Markierungen', () => {
     await baueMitBestand([ROTWEIN])
 
     const zeile = within(zeileVon('Rotwein 0,2 l'))
-    expect(zeile.getByText('negativ')).toBeDefined()
-    expect(zeile.queryByText('unter Mindestbestand')).toBeNull()
+    expect(zeile.getByText('unter null')).toBeDefined()
+    expect(zeile.queryByText('knapp')).toBeNull()
   })
 })
 
@@ -235,10 +235,10 @@ describe('Bestand — die Tabelle', () => {
     expect(
       screen.getAllByRole('columnheader').map((k) => k.textContent?.replace(/\u00AD/g, '')),
     ).toEqual([
-      'Artikel',
-      'Kategorie',
+      'Getränk',
+      'Gruppe',
       'Bestand',
-      'Mindestbestand',
+      'Nachbestellen ab (Stück)',
     ])
   })
 
@@ -251,7 +251,7 @@ describe('Bestand — die Tabelle', () => {
     await baueMitBestand([KAFFEE])
 
     const koepfe = screen.getAllByRole('columnheader')
-    expect(koepfe[3]?.textContent).toBe('Mindest\u00ADbestand')
+    expect(koepfe[3]?.textContent).toBe('Nachbe\u00ADstellen ab (Stück)')
 
     // Dazu die Kartenansicht: Unter 48rem wird jede Zeile ein Kasten, und die
     // Beschriftung kommt aus `data-label`. Ohne Klasse bliebe am Handy die
@@ -260,10 +260,10 @@ describe('Bestand — die Tabelle', () => {
     // gemessen wurde am gebauten CSS in echten iframes.
     expect(screen.getByRole('table').classList.contains('kartenliste')).toBe(true)
     expect(screen.getAllByRole('cell').map((z) => z.getAttribute('data-label'))).toEqual([
-      'Artikel',
-      'Kategorie',
+      'Getränk',
+      'Gruppe',
       'Bestand',
-      'Mindestbestand',
+      'Nachbestellen ab (Stück)',
     ])
   })
 
@@ -283,7 +283,7 @@ describe('Bestand — die Tabelle', () => {
       .map((zelle) => zelle.textContent)
     // Die ganze Zeile auf einmal: eine Vertauschung von Bestand und
     // Mindestbestand saehe einzeln gesucht genau richtig aus.
-    expect(zellen).toEqual(['Pils 0,5 l', 'Bier', '2 unter Mindestbestand', '5'])
+    expect(zellen).toEqual(['Pils 0,5 l', 'Bier', '2 Stück knapp', '5'])
   })
 
   it('zeigt keinen Leerzustand, solange Zeilen da sind', async () => {
@@ -350,7 +350,7 @@ describe('Bestand — die Filter', () => {
     // rot — und ohne die dritte Testzeile gar nicht messbar.
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter Mindestbestand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
 
     expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Rotwein 0,2 l'])
   })
@@ -358,7 +358,7 @@ describe('Bestand — die Filter', () => {
   it('laesst unter "Negativ" nur die negativen Zeilen stehen', async () => {
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
 
     expect(gezeigteArtikel()).toEqual(['Rotwein 0,2 l'])
   })
@@ -367,14 +367,14 @@ describe('Bestand — die Filter', () => {
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
     expect(screen.getByRole('button', { name: 'Alle', pressed: true })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Negativ', pressed: false })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Unter null', pressed: false })).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
 
-    expect(screen.getByRole('button', { name: 'Negativ', pressed: true })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Unter null', pressed: true })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Alle', pressed: false })).toBeDefined()
     expect(
-      screen.getByRole('button', { name: 'Unter Mindestbestand', pressed: false }),
+      screen.getByRole('button', { name: 'Knapp', pressed: false }),
     ).toBeDefined()
   })
 })
@@ -383,9 +383,9 @@ describe('Bestand — ein Filter ohne Treffer', () => {
   it('sagt mit eigenem Satz, dass kein Artikel unter Mindestbestand liegt', async () => {
     await baueMitBestand([KAFFEE])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter Mindestbestand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
 
-    expect(screen.getByText('Kein Artikel unter Mindestbestand.')).toBeDefined()
+    expect(screen.getByText('Kein Getränk ist knapp.')).toBeDefined()
     // Eine Tabelle mit null Zeilen waere die leere Flaeche, die CLAUDE.md
     // verbietet.
     expect(screen.queryByRole('table')).toBeNull()
@@ -399,9 +399,9 @@ describe('Bestand — ein Filter ohne Treffer', () => {
   it('sagt mit eigenem Satz, dass kein Artikel negativ ist', async () => {
     await baueMitBestand([KAFFEE, PILS])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
 
-    expect(screen.getByText('Kein Artikel mit negativem Bestand.')).toBeDefined()
+    expect(screen.getByText('Kein Getränk hat einen Bestand unter null.')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
@@ -411,7 +411,7 @@ describe('Bestand — ein Filter ohne Treffer', () => {
     // haette es gemerkt.
     await baueMitBestand([KAFFEE])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Negativ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
     fireEvent.click(screen.getByRole('button', { name: 'Alle' }))
 
     expect(gezeigteArtikel()).toEqual(['Kaffee'])
@@ -442,7 +442,7 @@ describe('Bestand — der Leerzustand, je nach Rolle', () => {
     baue('benutzer')
 
     expect(await screen.findByText(LEERZUSTAND)).toBeDefined()
-    expect(screen.queryByRole('link', { name: 'Zur Artikelpflege' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Zu den Getränken' })).toBeNull()
     expect(screen.queryByRole('table')).toBeNull()
     // Der Satz spricht ueber die Verwaltung und fordert sie zu nichts auf, was
     // ihr verwehrt ist. "Sobald der erste Artikel angelegt ist" waere hier eine
@@ -454,7 +454,7 @@ describe('Bestand — der Leerzustand, je nach Rolle', () => {
   it('fuehrt eine Verwalterin von dort zur Artikelmaske', async () => {
     baue('verwalter')
 
-    const verweis = await screen.findByRole('link', { name: 'Zur Artikelpflege' })
+    const verweis = await screen.findByRole('link', { name: 'Zu den Getränken' })
     expect(verweis.getAttribute('href')).toBe('/verwaltung/artikel')
     expect(screen.getByText(LEERZUSTAND)).toBeDefined()
     expect(screen.getByText(LEER_SATZ_VERWALTER)).toBeDefined()
@@ -467,14 +467,14 @@ describe('Bestand — der Leerzustand, je nach Rolle', () => {
   it('fuehrt auch eine Adminin dorthin', async () => {
     baue('admin')
 
-    expect(await screen.findByRole('link', { name: 'Zur Artikelpflege' })).toBeDefined()
+    expect(await screen.findByRole('link', { name: 'Zu den Getränken' })).toBeDefined()
   })
 
   it('zeigt ohne Profil keinen Verweis — kein Profil ist keine ausreichende Rolle', async () => {
     baue(null)
 
     expect(await screen.findByText(LEERZUSTAND)).toBeDefined()
-    expect(screen.queryByRole('link', { name: 'Zur Artikelpflege' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Zu den Getränken' })).toBeNull()
   })
 
   it('blendet die Filter aus, solange es keinen einzigen Artikel gibt', async () => {
@@ -482,7 +482,7 @@ describe('Bestand — der Leerzustand, je nach Rolle', () => {
     baue('verwalter')
     await screen.findByText(LEERZUSTAND)
 
-    expect(screen.queryByRole('button', { name: 'Unter Mindestbestand' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Knapp' })).toBeNull()
   })
 })
 
@@ -644,30 +644,40 @@ describe('Bestand — die Rueckmeldung beim Nachladen (Ruling R85)', () => {
 describe('Bestellvorschlag (F-24)', () => {
   it('zeigt den vierten Filter dem Verwalter', async () => {
     await baueMitBestand([KAFFEE], 'verwalter')
-    expect(screen.getByRole('button', { name: /bestellvorschlag/i })).toBeDefined()
+    expect(screen.getByRole('button', { name: /einkaufsliste/i })).toBeDefined()
   })
 
   it('zeigt ihn der Tresenkraft NICHT', async () => {
     await baueMitBestand([KAFFEE], 'benutzer')
-    expect(screen.queryByRole('button', { name: /bestellvorschlag/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /einkaufsliste/i })).toBeNull()
   })
 
   it('laedt die Sicht ERST beim Umschalten, nicht beim Seitenaufbau', async () => {
     await baueMitBestand([KAFFEE], 'verwalter')
     expect(ladeBestellvorschlag).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledWith(CLIENT))
   })
 
-  it('zeigt die Bestellmenge in Gebinden', async () => {
+  it('zeigt die Kaufmenge in Kästen oder Kartons mit den neuen Spaltenköpfen', async () => {
     vi.mocked(ladeBestellvorschlag).mockResolvedValue([{
       artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 13,
       mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
       stammdatenGepflegt: true, bestellmengeGebinde: 4,
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     expect(await screen.findByText('4')).toBeDefined()
+    expect(screen.getAllByRole('columnheader').map((k) => k.textContent?.replace(/\u00AD/g, ''))).toEqual([
+      'Getränk',
+      'Bestand',
+      'Nachbestellen ab (Stück)',
+      'Auffüllen auf (Stück)',
+      'Flaschen je Kasten oder Karton',
+      'Kaufen (Kästen oder Kartons)',
+    ])
+    // Jede Menge in Einzelflaschen sagt "Stück"; die Kaesten stehen ohne.
+    expect(screen.getByText('13 Stück')).toBeDefined()
   })
 
   it('nennt fehlende Stammdaten beim Namen statt eine Zahl zu erfinden', async () => {
@@ -677,8 +687,8 @@ describe('Bestellvorschlag (F-24)', () => {
       stammdatenGepflegt: false, bestellmengeGebinde: null,
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
-    expect(await screen.findByText(/Zielbestand fehlt/i)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
+    expect(await screen.findByText(/Auffüllen auf fehlt/i)).toBeDefined()
   })
 
   // Der Fall, der den Leersatz an laedtNach bindet: useAsync laesst die Phase
@@ -690,17 +700,17 @@ describe('Bestellvorschlag (F-24)', () => {
   it('zeigt waehrend des Abrufs NICHT "nichts nachzubestellen"', async () => {
     vi.mocked(ladeBestellvorschlag).mockReturnValue(new Promise(() => {}) as never)
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalled())
     expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
     // Derselbe Fall positiv UND negativ: Ohne diese Zeile bliebe er gruen,
     // wenn der Wartezustand ersatzlos verschwaende — eine leere Flaeche ist
     // nach CLAUDE.md derselbe Fehler wie ein falscher Satz.
-    expect(await screen.findByText(/Der Bestellvorschlag wird geladen/)).toBeDefined()
+    expect(await screen.findByText(/Die Einkaufsliste wird geladen/)).toBeDefined()
     // Und NUR dieser Satz: Die beiden Wartelagen schliessen einander aus.
     // Stuenden sie gleichzeitig da, laese jemand "wird geladen" und "wird neu
     // geladen" untereinander — zwei Saetze, die sich widersprechen.
-    expect(screen.queryByText('Der Bestellvorschlag wird neu geladen …')).toBeNull()
+    expect(screen.queryByText('Die Einkaufsliste wird neu geladen …')).toBeNull()
   })
 
   it('zeigt einen Ladefehler als Fehler und NICHT als "nichts nachzubestellen"', async () => {
@@ -714,7 +724,7 @@ describe('Bestellvorschlag (F-24)', () => {
     vi.mocked(ladeBestellvorschlag).mockRejectedValue(
       new AppError('Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }))
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Bitte die Netzverbindung prüfen.')
     expect(screen.queryByText(/nichts nachzubestellen/i)).toBeNull()
@@ -727,7 +737,7 @@ describe('Bestellvorschlag (F-24)', () => {
     // Tausch der Tabelle (`filter !== 'vorschlag'` vor der Bestandstabelle)
     // ebenso. `queryByRole('table')` misst beides in einer Zeile.
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
 
     expect(await screen.findByText('Es ist nichts nachzubestellen.')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
@@ -744,7 +754,7 @@ describe('Bestellvorschlag (F-24)', () => {
     await baueMitBestand([KAFFEE, ROTWEIN], 'verwalter')
     expect(screen.getByText(FUSSNOTE)).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
 
     expect(screen.queryByText(FUSSNOTE)).toBeNull()
   })
@@ -753,7 +763,7 @@ describe('Bestellvorschlag (F-24)', () => {
     // Ein frischer Bestand neben einem Vorschlag von vorhin waere eine Zahl,
     // die jemand abschreibt und die nicht mehr stimmt.
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledTimes(1))
 
     fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
@@ -772,14 +782,14 @@ describe('Bestellvorschlag (F-24)', () => {
       stammdatenGepflegt: true, bestellmengeGebinde: 4,
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     await screen.findByText('Pils 0,5 l')
 
     // Der ZWEITE Abruf haengt — nur so bleibt der Zwischenzustand messbar.
     vi.mocked(ladeBestellvorschlag).mockReturnValue(new Promise(() => {}) as never)
     fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
 
-    const satz = await screen.findByText('Der Bestellvorschlag wird neu geladen …')
+    const satz = await screen.findByText('Die Einkaufsliste wird neu geladen …')
     // UEBER DEN TEXT GEGRIFFEN UND DIE ROLLE ERST DANACH GEPRUEFT: Der
     // Nachladesatz des Bestands traegt dieselbe Rolle und kann gleichzeitig
     // dastehen; `getByRole('status')` faende zwei und wuerfe. Hausform:
@@ -798,7 +808,7 @@ describe('Bestellvorschlag (F-24)', () => {
   it('laesst den Bestand stehen, wenn nur die Sicht scheitert', async () => {
     vi.mocked(ladeBestellvorschlag).mockRejectedValue(new Error('kaputt'))
     await baueMitBestand([KAFFEE], 'verwalter')
-    fireEvent.click(screen.getByRole('button', { name: /bestellvorschlag/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     await screen.findByRole('alert')
     fireEvent.click(screen.getByRole('button', { name: /^alle$/i }))
     expect(screen.getByRole('table')).toBeDefined()

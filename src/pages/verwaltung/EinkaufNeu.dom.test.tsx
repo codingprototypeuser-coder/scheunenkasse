@@ -77,8 +77,8 @@ async function baueMitSperre() {
 
 function fuelleEineZeile() {
   fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
-  fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
-  fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+  fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+  fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
 
   // Das Preisfeld wird zusaetzlich VERLASSEN, obwohl der Knopf schon vorher
   // entsperrt ist: <Geldfeld> ruft onWert bei JEDEM Tastendruck auf
@@ -88,7 +88,7 @@ function fuelleEineZeile() {
   // UEBLICHE Verhalten nach (wer ein Feld ausfuellt, verlaesst es danach) und
   // loest die Normalisierung der Anzeige aus (`function verlassen()` in
   // Geldfeld.tsx, aus "10" wird sichtbar "10,00").
-  const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+  const preis = screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!
   fireEvent.change(preis, { target: { value: '10,00' } })
   fireEvent.blur(preis)
 }
@@ -97,11 +97,11 @@ describe('EinkaufNeu', () => {
   it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
     await baue()
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(1))
 
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
 
     const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
@@ -112,14 +112,14 @@ describe('EinkaufNeu', () => {
   it('entsperrt den Knopf schon beim Tippen — ohne das Preisfeld zu verlassen (Befund K5)', async () => {
     await baue()
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
-    fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
-    fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
-    fireEvent.change(screen.getAllByLabelText(/preis je gebinde/i)[0]!, { target: { value: '10,00' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
+    fireEvent.change(screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!, { target: { value: '10,00' } })
     // Bewusst KEIN blur: Geldfeld.tsx:onChange ruft onWert bei JEDEM
     // Tastendruck auf, und EinkaufNeu.tsx:onWert parst den Rohtext sofort
     // ueber lesePreis() in Cent — der Knopf muss also schon jetzt entsperrt
     // sein und nicht erst nach dem Verlassen des Feldes.
-    const knopf = screen.getByRole('button', { name: /buchen/i })
+    const knopf = screen.getByRole('button', { name: /lieferung speichern/i })
     expect(knopf.getAttribute('aria-disabled')).toBeNull()
 
     fireEvent.click(knopf)
@@ -131,13 +131,13 @@ describe('EinkaufNeu', () => {
     vi.mocked(bucheWareneingang).mockRejectedValueOnce(
       new Error('Bitte die Netzverbindung prüfen.'))
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     await screen.findByRole('alert')
 
     vi.mocked(bucheWareneingang).mockResolvedValue({
       wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
     })
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
 
     const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
@@ -151,13 +151,13 @@ describe('EinkaufNeu', () => {
       wareneingangId: 'w1', bereitsGebucht: true, summeCent: 5600, positionen: 3,
     })
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     // Gegriffen wird ueber den TEXT, nie ueber findByRole('status'): Der
     // Sperrgrund traegt dieselbe Rolle (Entwurf:421-423), und nach dem Buchen
     // ist die Positionsliste wieder leer — beide stehen also GLEICHZEITIG da,
     // getByRole('status') faende zwei Elemente und wuerfe. Das Haus hat den
     // Fall schon gemessen: Zaehlung.dom.test.tsx:35-41 und :749-762.
-    const satz = await screen.findByText(/war bereits gebucht/i)
+    const satz = await screen.findByText(/war bereits gespeichert/i)
     expect(satz.textContent).toContain('3')
     // Der Betrag wird mit \s verglichen, weil Intl vor das Eurozeichen ein
     // geschuetztes Leerzeichen (U+00A0) setzt (money.ts) und .textContent den
@@ -173,8 +173,8 @@ describe('EinkaufNeu', () => {
       wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
     })
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
-    const satz = await screen.findByText(/gebucht:/i)
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    const satz = await screen.findByText(/lieferung gespeichert:/i)
     expect(satz.textContent).toMatch(/1 Position\b/)
     expect(satz.textContent).not.toMatch(/1 Positionen/)
   })
@@ -187,7 +187,7 @@ describe('EinkaufNeu', () => {
 
   it('nennt den Sperrgrund, statt den Knopf stumm zu sperren', async () => {
     await baue()
-    const knopf = screen.getByRole('button', { name: /buchen/i })
+    const knopf = screen.getByRole('button', { name: /lieferung speichern/i })
     expect(knopf.getAttribute('aria-disabled')).toBe('true')
     // toHaveAccessibleDescription stammt ebenfalls aus jest-dom. Der Verweis
     // wird deshalb von Hand aufgeloest, genau wie in
@@ -196,7 +196,7 @@ describe('EinkaufNeu', () => {
     // scheitert und nicht als "undefined passt nicht".
     const grundId = knopf.getAttribute('aria-describedby')
     expect(grundId).not.toBeNull()
-    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Artikel/i)
+    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Getränk/i)
     fireEvent.click(knopf)
     expect(bucheWareneingang).not.toHaveBeenCalled()
   })
@@ -205,24 +205,24 @@ describe('EinkaufNeu', () => {
     await baue()
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
     fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
-    fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
-    fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
     // Preis der ERSTEN Zeile ebenfalls gesetzt — nicht weil es noetig waere
     // (EinkaufNeu.tsx:onWert parst schon beim Tippen, siehe fuelleEineZeile()
     // oben), sondern damit diese Zeile bis auf den fehlenden Artikel
     // vollstaendig aussieht: Die Pruefung unten gilt NUR der zweiten, echten
     // Luecke.
-    const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+    const preis = screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!
     fireEvent.change(preis, { target: { value: '10,00' } })
     fireEvent.blur(preis)
-    expect(screen.getAllByLabelText(/artikel/i)[1]!.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getAllByLabelText(/getränk/i)[1]!.getAttribute('aria-invalid')).toBe('true')
   })
 
   it('markiert auch die Zeile, der NUR der Preis fehlt', async () => {
     await baue()
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
-    fireEvent.change(screen.getAllByLabelText(/artikel/i)[0]!, { target: { value: 'a1' } })
-    fireEvent.change(screen.getAllByLabelText(/anzahl gebinde/i)[0]!, { target: { value: '2' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
 
     // Das LEERE Preisfeld ausdruecklich verlassen, und genau darin steckt der
     // Fall: leseGeldfeld('') ist { ok: true, cent: null }, verlassen() ruft
@@ -231,7 +231,7 @@ describe('EinkaufNeu', () => {
     // der Sperrgrund am Knopf vom Preis spricht. Bei vierzig Positionen waere
     // die schuldige Zeile dann nur durch Abhoeren aller vierzig Preisfelder zu
     // finden.
-    const preis = screen.getAllByLabelText(/preis je gebinde/i)[0]!
+    const preis = screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!
     fireEvent.blur(preis)
 
     expect(preis.getAttribute('aria-invalid')).toBe('true')
@@ -239,7 +239,7 @@ describe('EinkaufNeu', () => {
     // toHaveAccessibleDescription stammt aus jest-dom und gibt es hier nicht.
     const grundId = preis.getAttribute('aria-describedby')
     expect(grundId).not.toBeNull()
-    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Preis je Gebinde/)
+    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Preis je Kasten oder Karton/)
   })
 
   it('sperrt die Navigation, solange ein ungebuchter Lieferschein steht', async () => {
@@ -253,10 +253,10 @@ describe('EinkaufNeu', () => {
     // Konstante holt, prueft nur, dass sie sich selbst gleich ist. Gemessen
     // wird die Aussage des Satzes.
     expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(
-      expect.stringContaining('noch nicht gebucht'),
+      expect.stringContaining('noch nicht gespeichert'),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     // Nach dem Buchen ist die Liste geleert — es gibt nichts mehr zu
     // verlieren, und eine Rueckfrage vor dem Verlassen waere ein Hindernis
     // ohne Anlass.
@@ -273,7 +273,7 @@ describe('EinkaufNeu', () => {
   it('uebergibt Cent als Ganzzahl, nicht Euro', async () => {
     await baue()
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /buchen/i }))
+    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
         positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000 }],
@@ -284,7 +284,7 @@ describe('EinkaufNeu', () => {
   it('zeigt einen Leerzustand statt eines leeren Auswahlfeldes', async () => {
     vi.mocked(ladeArtikel).mockResolvedValue([])
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
-    expect(await screen.findByText(/kein aktiver Artikel angelegt/i)).toBeDefined()
-    expect(screen.getByRole('link', { name: /Artikel/i })).toBeDefined()
+    expect(await screen.findByText(/kein aktives Getränk angelegt/i)).toBeDefined()
+    expect(screen.getByRole('link', { name: /Getränke/i })).toBeDefined()
   })
 })
