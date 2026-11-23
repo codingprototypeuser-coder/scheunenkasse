@@ -206,7 +206,7 @@ describe('Artikel — die Erklärungen an den Feldern', () => {
   it.each([
     [
       'Nachbestellen ab (Stück)',
-      'Ab dieser Menge steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons.',
+      'Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons.',
     ],
     [
       'Auffüllen auf (Stück)',

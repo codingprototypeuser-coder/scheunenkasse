@@ -1179,7 +1179,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
             <Ganzzahlfeld
               beschriftung="Nachbestellen ab (Stück)"
-              erklaerung="Ab dieser Menge steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons."
+              erklaerung="Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons."
               wert={entwurf.mindestbestand}
               fehler={mindestFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, mindestbestand: wert })}

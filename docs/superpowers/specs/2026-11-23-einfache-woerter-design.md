@@ -153,7 +153,7 @@ Wortlaut ist Vorschlag des Bauenden, Inhalt verbindlich:
 
 | Feld | Inhalt der Erklärung |
 | --- | --- |
-| Nachbestellen ab (Stück) | Ab dieser Menge steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen. |
+| Nachbestellen ab (Stück) | Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons. (Bis Task 12 hieß es „Ab dieser Menge …“; das widersprach `v_bestellvorschlag`, das `menge < mindestbestand` rechnet.) |
 | Auffüllen auf (Stück) | So viel soll nach dem Einkauf da sein. Die Einkaufsliste rechnet die Kästen aus. |
 | Flaschen je Kasten oder Karton | Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24. |
 | Einkaufspreis je Flasche | Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst. |
