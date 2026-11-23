@@ -183,12 +183,31 @@ interface BestandKorrigierenAntwort {
 }
 
 /**
+ * Eine Zeile der Zaehlung: was gezaehlt wurde und welchen Bestand die Maske
+ * dabei gezeigt hat.
+ *
+ * `sollErwartet` IST DAS VETO (Nachlese zur Nutzerrueckmeldung vom
+ * 19.11.2026, 20261123120000_rpc_bestand_korrigieren_veto.sql). Weicht der
+ * laufende Bestand unter der Sperre davon ab, weil zwischen Laden und Buchen
+ * verkauft wurde, lehnt die RPC die ganze Buchung mit SK061 ab und nennt die
+ * Artikel — statt den Verkauf wegzurechnen. Fehlt der Schluessel, antwortet
+ * sie SK070 ("Die Zaehlliste ist veraltet. Bitte die Seite neu laden.");
+ * deshalb ist er hier Pflicht und nicht optional.
+ */
+export interface Bestandszaehlung {
+  artikelId: string
+  menge: number
+  sollErwartet: number
+}
+
+/**
  * Eine gezaehlte Menge korrigieren (F-31), ueber die RPC bestand_korrigieren.
  * Deckt Startbestand und spaetere Korrektur gleichermassen ab — fachlich ist
  * der Startbestand eine Korrektur von 0 auf N.
  *
  * DIE SCHLUESSEL INNERHALB VON p_zaehlungen SIND snake_case. Die RPC liest
- * `e ->> 'artikel_id'` und `e ->> 'menge'`; ein durchgereichtes `artikelId`
+ * `e ->> 'artikel_id'`, `e ->> 'menge'` und `e ->> 'soll_erwartet'`; ein
+ * durchgereichtes `artikelId`
  * faende sie nicht und antwortete mit SK070 ("Eine Zeile der Zaehlung ist
  * unvollstaendig oder hat eine unzulaessige Menge.", hier umlautfrei
  * transliteriert wie in artikel.ts — Codekommentare bleiben umlautfrei,
@@ -271,7 +290,7 @@ interface BestandKorrigierenAntwort {
 export async function korrigiereBestand(
   client: Kassenclient,
   vorgangId: string,
-  zaehlungen: { artikelId: string; menge: number }[],
+  zaehlungen: Bestandszaehlung[],
   kommentar: string,
 ): Promise<{ gebucht: number; bereitsGebucht: boolean }> {
   const { data, error, status } = await client.rpc('bestand_korrigieren', {
@@ -279,6 +298,7 @@ export async function korrigiereBestand(
     p_zaehlungen: zaehlungen.map((zaehlung) => ({
       artikel_id: zaehlung.artikelId,
       menge: zaehlung.menge,
+      soll_erwartet: zaehlung.sollErwartet,
     })),
     p_kommentar: kommentar,
   })
@@ -291,7 +311,7 @@ export async function korrigiereBestand(
         'Bitte angeben, womit die Zählung zusammenhängt (mindestens drei, höchstens 500 Zeichen).',
       )
     }
-    // Alles andere unveraendert — SK001, SK002, SK070 und SK071 formulieren
+    // Alles andere unveraendert — SK001, SK002, SK061, SK070 und SK071 formulieren
     // bereits deutsche, am Tresen verstaendliche Saetze, die zuAppError
     // durchreicht (SK-Praefix, siehe EIGENE_FEHLERKLASSE in src/lib/errors.ts).
     // Eine zweite Uebersetzung waere ein zweiter Wortlaut, der beim ersten

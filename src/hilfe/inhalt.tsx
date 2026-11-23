@@ -667,6 +667,12 @@ export const HILFE = {
           Gebucht wird nur die Differenz, nicht die eingetragene Zahl. Wer
           nichts ändert, bucht nichts.
         </li>
+        <li>
+          Wird zwischen dem Öffnen der Seite und dem Buchen verkauft, nimmt die
+          App die Zählung nicht an und nennt die betroffenen Artikel. Diese
+          Zeilen sind dann markiert und neu zu zählen; alle anderen Eingaben
+          bleiben stehen.
+        </li>
         <li>Eine Zählung, die den Bestand negativ machen würde, wird abgewiesen.</li>
         <li>
           Die Zählliste zum Ausdrucken liegt nicht hier, sondern bei der

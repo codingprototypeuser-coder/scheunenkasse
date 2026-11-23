@@ -572,9 +572,11 @@ describe('Zaehlung — was gebucht wird', () => {
     expect(korrigiereBestand).toHaveBeenCalledWith(
       CLIENT,
       expect.any(String),
+      // sollErwartet ist der GELADENE Bestand der Zeile (Pils 2, Spezi 0) —
+      // die Behauptung, gegen die bestand_korrigieren sein Veto prueft.
       [
-        { artikelId: 'a-pils', menge: 7 },
-        { artikelId: 'a-spezi', menge: 4 },
+        { artikelId: 'a-pils', menge: 7, sollErwartet: 2 },
+        { artikelId: 'a-spezi', menge: 4, sollErwartet: 0 },
       ],
       KOMMENTAR,
     )
@@ -673,33 +675,19 @@ describe('Zaehlung — Erfolg', () => {
     expect(await screen.findByText('1 Zeile korrigiert.')).toBeDefined()
   })
 
-  it('sagt bei null gebuchten Zeilen, dass nichts zu korrigieren war (Ruling R47)', async () => {
-    // Erreichbar seit Ruling R38: dieselben Zahlen unter einer NEUEN Kennung.
-    // Die RPC bucht `gezaehlt - v_bestand`; steht der Bestand schon auf dem
-    // gezaehlten Wert, ist die Differenz 0 und es wird nichts gebucht — ohne
-    // dass der Vorgang wiedererkannt waere (bereits_gebucht bleibt false).
-    // "0 Zeilen korrigiert." laese sich am Tresen wie ein Fehlschlag; der Satz
-    // sagt stattdessen, was der Fall ist.
-    vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 0, bereitsGebucht: false })
-    await zaehleUndBuche()
+  // Der eigene Satz fuer null gebuchte Zeilen (Ruling R47) ist mit dem Veto
+  // entfallen: Der einzige Weg dorthin endet seit 23.11.2026 in SK061
+  // (Begruendung an erfolgssatz in Zaehlung.tsx).
 
-    const satz = 'Nichts zu korrigieren — der Bestand stimmt bereits.'
-    await screen.findByText(satz)
-    expect(hoeflichAngesagt(satz)).not.toBeNull()
-    expect(screen.queryByText('0 Zeilen korrigiert.')).toBeNull()
-    expect(screen.queryByText(BUCHFEHLER_TITEL)).toBeNull()
-  })
-
-  it('behaelt "bereits gebucht" auch bei null Zeilen — das ist die andere Aussage', async () => {
-    // Die Grenze des Falls darueber: bereits_gebucht=true heisst "diesen
-    // Vorgang kenne ich schon", nicht "es gab nichts zu tun". Wer nur auf
-    // gebucht === 0 pruefte, verloere die Unterscheidung genau dort, wo sie
-    // am haeufigsten auftritt — beim Wiederholungsklick.
+  it('behaelt "bereits gebucht" auch bei null Zeilen — die Antwort auf den Wiederholungsklick', async () => {
+    // bereits_gebucht=true heisst "diesen Vorgang kenne ich schon". Die RPC
+    // liefert dabei gebucht = 0; wer daraus "0 Zeilen korrigiert." machte,
+    // meldete einen Fehlschlag, wo einer gelungen ist.
     vi.mocked(korrigiereBestand).mockResolvedValue({ gebucht: 0, bereitsGebucht: true })
     await zaehleUndBuche()
 
     expect(await screen.findByText(BEREITS_GEBUCHT)).toBeDefined()
-    expect(screen.queryByText('Nichts zu korrigieren — der Bestand stimmt bereits.')).toBeNull()
+    expect(screen.queryByText('0 Zeilen korrigiert.')).toBeNull()
   })
 
   it('zeigt "bereits gebucht" als ERFOLG, nicht als Stoerung', async () => {
@@ -1004,6 +992,82 @@ describe('Zaehlung — Fehler', () => {
   })
 })
 
+describe('Zaehlung — das Veto (SK061)', () => {
+  const VETO_SATZ =
+    'Bei Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.'
+
+  function vetoNachVerkauf() {
+    // Zwischen Laden und Buchen ging ein Pils weg: geladen 2, laufend 1.
+    vi.mocked(korrigiereBestand).mockRejectedValueOnce(
+      new AppError(VETO_SATZ, { klasse: 'dauerhaft', code: 'SK061' }),
+    )
+  }
+
+  it('laedt nach, leert NUR die ueberholte Zeile und markiert sie', async () => {
+    vetoNachVerkauf()
+    vi.mocked(ladeBestand)
+      .mockResolvedValueOnce(ALLE)
+      .mockResolvedValueOnce([KAFFEE, { ...PILS, menge: 1 }, SPEZI, GLUEHWEIN])
+    zeichne()
+    await screen.findByText(VORBEFUELLT_SATZ)
+    tippe('Pils 0,5 l', '7')
+    tippe('Spezi 0,33 l', '4')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+    fireEvent.click(knopf())
+
+    // Der Satz des Servers unveraendert, als Buchungsfehler.
+    expect((await screen.findByRole('alert')).textContent).toContain(VETO_SATZ)
+    await screen.findByText('Bitte neu zählen')
+
+    // Anders als bei jedem anderen Fehler laedt die Maske von selbst nach —
+    // der gezeigte Bestand gilt nicht mehr.
+    expect(ladeBestand).toHaveBeenCalledTimes(2)
+    // Pils zeigt jetzt den neuen gefuehrten Bestand, die alte Zahl ist weg.
+    expect(feld('Pils 0,5 l').value).toBe('1')
+    // Spezi hat sich nicht bewegt: Die Eingabe bleibt stehen.
+    expect(feld('Spezi 0,33 l').value).toBe('4')
+    // Genau eine Marke.
+    expect(screen.getAllByText('Bitte neu zählen')).toHaveLength(1)
+  })
+
+  it('bucht danach mit dem NEUEN Bestand als soll_erwartet, und die Marke faellt beim Tippen', async () => {
+    vetoNachVerkauf()
+    vi.mocked(ladeBestand)
+      .mockResolvedValueOnce(ALLE)
+      .mockResolvedValueOnce([KAFFEE, { ...PILS, menge: 1 }, SPEZI, GLUEHWEIN])
+    zeichne()
+    await screen.findByText(VORBEFUELLT_SATZ)
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+    fireEvent.click(knopf())
+    await screen.findByText('Bitte neu zählen')
+
+    tippe('Pils 0,5 l', '6')
+    expect(screen.queryByText('Bitte neu zählen')).toBeNull()
+
+    fireEvent.click(knopf())
+    await waitFor(() => expect(korrigiereBestand).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(korrigiereBestand).mock.calls[1]?.[2]).toEqual([
+      { artikelId: 'a-pils', menge: 6, sollErwartet: 1 },
+    ])
+  })
+
+  it('laedt bei jedem ANDEREN Fehler weiterhin nicht von selbst nach', async () => {
+    // Die Grenze der Ausnahme: nur SK061.
+    vi.mocked(korrigiereBestand).mockRejectedValue(
+      new AppError('Die Zählung nennt einen Artikel, den es nicht gibt. Bitte die Liste neu laden.', {
+        klasse: 'dauerhaft',
+        code: 'SK071',
+      }),
+    )
+    await zaehleUndBuche()
+    await screen.findByRole('alert')
+
+    expect(ladeBestand).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Bitte neu zählen')).toBeNull()
+  })
+})
+
 describe('Zaehlung — die Vorgangskennung', () => {
   it('erzeugt sie beim OEFFNEN, sodass zwei Versuche denselben Vorgang treffen', async () => {
     // Kein mockReturnValue: Ein fester Rueckgabewert machte diesen Test
@@ -1125,7 +1189,7 @@ describe('Zaehlung — ein negativ gefuehrter Bestand (Ruling R42)', () => {
 
     await waitFor(() => expect(korrigiereBestand).toHaveBeenCalled())
     expect(vi.mocked(korrigiereBestand).mock.calls[0]?.[2]).toEqual([
-      { artikelId: 'a-rotwein', menge: 0 },
+      { artikelId: 'a-rotwein', menge: 0, sollErwartet: -3 },
     ])
   })
 })

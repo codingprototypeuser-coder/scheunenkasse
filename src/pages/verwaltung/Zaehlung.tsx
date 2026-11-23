@@ -1,10 +1,10 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { korrigiereBestand, ladeBestand } from '../../data/bestand'
-import type { BestandZeile } from '../../data/bestand'
+import type { BestandZeile, Bestandszaehlung } from '../../data/bestand'
 import { artikelName } from '../../lib/artikelname'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
@@ -159,11 +159,19 @@ interface Zaehlzeile {
  * Eine Stelle fuer beides: Sie entscheidet, was an die Datenschicht geht, und
  * sie entscheidet, welche Zeile den gefuehrten Wert daneben zeigt. Zwei
  * Bedingungen koennten auseinanderlaufen.
+ *
+ * `sollErwartet` ist derselbe Ausgangswert, als Behauptung an die Datenbank:
+ * "diesen Bestand habe ich gezeigt, als gezaehlt wurde". Hat ein Verkauf ihn
+ * inzwischen bewegt, lehnt bestand_korrigieren mit SK061 ab, statt den Verkauf
+ * wegzurechnen (Nutzerrueckmeldung vom 19.11.2026).
  */
-function abweichung(z: Zaehlzeile): { artikelId: string; menge: number } | null {
+function abweichung(z: Zaehlzeile): Bestandszaehlung | null {
   if (z.wert === null || z.wert === z.zeile.menge) return null
-  return { artikelId: z.zeile.artikelId, menge: z.wert }
+  return { artikelId: z.zeile.artikelId, menge: z.wert, sollErwartet: z.zeile.menge }
 }
+
+/** Neben einer Zeile, deren Bestand sich seit dem Zaehlen bewegt hat (SK061). */
+const SATZ_NEU_ZAEHLEN = 'Bitte neu zählen'
 
 /**
  * Warum der Knopf "Zaehlung buchen" gesperrt ist — in dieser Reihenfolge, weil
@@ -194,24 +202,19 @@ function abweichungssatz(abweichungen: number, gesamt: number): string {
 }
 
 /**
- * "3 Zeilen korrigiert." bzw. "1 Zeile korrigiert." — und bei null Zeilen ein
- * eigener Satz (Ruling R47).
+ * "3 Zeilen korrigiert." bzw. "1 Zeile korrigiert."
  *
- * NULL IST ERREICHBAR, und zwar ohne dass etwas schiefgegangen waere: Seit
- * Ruling R38 gehen dieselben Zahlen nach einer geaenderten Eingabe unter einer
- * NEUEN Kennung hinaus. bestand_korrigieren bucht `gezaehlt - v_bestand`;
- * steht der Bestand bereits auf dem gezaehlten Wert — weil der erste Versuch
- * in Wahrheit gebucht wurde und nur die Antwort verlorenging —, ist jede
- * Differenz 0. Der Vorgang ist dabei NICHT wiedererkannt (bereits_gebucht
- * bleibt false), die Antwort ist also weder "schon erledigt" noch ein
- * Fehlschlag.
- *
- * "0 Zeilen korrigiert." waere hier die formal richtige und am Tresen falsche
- * Auskunft: Sie klingt nach einem Versuch, der nichts bewirkt hat, und
- * verleitet zum naechsten Klick. Der Satz sagt stattdessen, was der Fall ist.
+ * DER EIGENE SATZ FUER NULL ZEILEN (Ruling R47) IST MIT DEM VETO ENTFALLEN.
+ * Erreichbar war null nur ueber Ruling R38: dieselben Zahlen unter neuer
+ * Kennung, nachdem der erste Versuch in Wahrheit gebucht hatte und nur die
+ * Antwort verlorenging — die Differenzen waren dann 0. Seit
+ * 20261123120000_rpc_bestand_korrigieren_veto.sql endet genau dieser Weg in
+ * SK061: Der Bestand steht nicht mehr auf dem gezeigten Wert. Und sonst
+ * schickt die Maske nur Zeilen, deren Zahl vom gezeigten Wert abweicht; ohne
+ * Veto bucht also jede davon. Ein Zweig, der nie eintritt, ist kein Ort fuer
+ * einen Satz (CLAUDE.md, N-15).
  */
 function erfolgssatz(gebucht: number): string {
-  if (gebucht === 0) return 'Nichts zu korrigieren — der Bestand stimmt bereits.'
   return gebucht === 1 ? '1 Zeile korrigiert.' : `${gebucht} Zeilen korrigiert.`
 }
 
@@ -262,6 +265,46 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   const [kennungErneuert, setKennungErneuert] = useState(false)
 
   /**
+   * NACH SK061 (das Veto, Vorbild InventurNeu.tsx): Die Maske merkt sich, welche
+   * Bestaende sie beim gescheiterten Versuch als gezeigt behauptet hat, laedt
+   * nach und vergleicht. Jede Zeile, deren Bestand sich bewegt hat, verliert
+   * ihre Eingabe und wird markiert — alle anderen Eingaben bleiben stehen. Den
+   * Satz des Servers parst sie dafuer nie; er nennt die Artikel fuer das Auge.
+   *
+   * Das Leeren ist die Sperre, nicht Bequemlichkeit: Die alte Zahl wurde gegen
+   * einen Bestand gezaehlt, den es nicht mehr gibt. Ob der Verkauf vor oder
+   * nach dem Zaehlen im Regal lag, weiss nur ein neues Zaehlen. Ein geleertes
+   * Feld zeigt hier — anders als in der Inventur — wieder den gefuehrten
+   * Bestand und ist damit KEINE Abweichung; wer die Marke uebergeht, bucht
+   * fuer diese Zeile also nichts, statt etwas Falsches.
+   */
+  const [sollVorVeto, setSollVorVeto] = useState<Map<string, number> | null>(null)
+  const [neuZuZaehlen, setNeuZuZaehlen] = useState<ReadonlySet<string>>(new Set())
+
+  useEffect(() => {
+    if (sollVorVeto === null || zustand.phase !== 'bereit' || zustand.laedtNach) return
+    const geaendert = new Set<string>()
+    for (const zeile of zustand.daten) {
+      const vorher = sollVorVeto.get(zeile.artikelId)
+      if (vorher !== undefined && vorher !== zeile.menge) geaendert.add(zeile.artikelId)
+    }
+    // Der Anlass ist die ANKUNFT des nachgeladenen Bestands, kein Wert, aus
+    // dem sich waehrend des Renderns ableiten liesse — dieselbe Lage und
+    // dieselbe Begruendung wie in InventurNeu.tsx. oxlint meldet je Effekt nur
+    // die erste Stelle dieser Regel.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setEingaben((e) => {
+      const rest = { ...e }
+      for (const id of geaendert) delete rest[id]
+      return rest
+    })
+    // Vereinigen statt ersetzen: Eine Zeile, die ein FRUEHERES Veto schon
+    // markiert hat und seither niemand angefasst hat, behaelt ihre Marke.
+    setNeuZuZaehlen((n) => new Set([...n, ...geaendert]))
+    setSollVorVeto(null)
+  }, [sollVorVeto, zustand])
+
+  /**
    * Ruling R33 (analog): Der Sperrgrund braucht eine Kennung, damit der Knopf
    * und das schuldige Feld ueber aria-describedby auf IHN zeigen koennen. Ohne
    * das hoert eine Verwalterin am Screenreader nur "Zaehlung buchen,
@@ -298,13 +341,15 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    * Datenbank erkennt den Vorgang wieder und antwortet "bereits gebucht", ohne
    * die neue Zahl anzusehen. Die Korrektur ginge lautlos verloren.
    *
-   * WARUM DAS NICHT DOPPELT BUCHT — die Frage, an der es haengt:
-   * bestand_korrigieren bucht `gezaehlt - v_bestand`, also die Differenz zum
-   * LAUFENDEN Bestand, nicht die uebergebene Zahl. Wurde der erste Versuch in
-   * Wahrheit gebucht und ging nur die Antwort verloren, steht der Bestand
-   * bereits auf dem gezaehlten Wert; dieselben Zahlen unter neuer Kennung
-   * ergeben dann Differenz 0 und buchen nichts. Die Kennung schuetzt den
-   * reinen Wiederholungsklick, die Rechenart schuetzt den Rest.
+   * WARUM DAS NICHT DOPPELT BUCHT — die Frage, an der es haengt: Jede Zeile
+   * traegt den Bestand mit, den die Maske gezeigt hat (`sollErwartet`). Wurde
+   * der erste Versuch in Wahrheit gebucht und ging nur die Antwort verloren,
+   * steht der Bestand nicht mehr auf diesem Wert, und bestand_korrigieren
+   * lehnt unter der neuen Kennung mit SK061 ab, statt ein zweites Mal zu
+   * buchen. Die Kennung schuetzt den reinen Wiederholungsklick, das Veto
+   * schuetzt den Rest. (Bis zum 23.11.2026 trug das die Rechenart
+   * `gezaehlt - laufender Bestand`; dieselbe Rechenart rechnete aber jeden
+   * Verkauf zwischen Zaehlen und Buchen weg.)
    *
    * WARUM AUCH `bucht` (Ruling R43): Wer tippt, waehrend der Aufruf noch
    * laeuft, hat noch keinen Fehler gesehen — `fehler` ist null. Scheitert der
@@ -373,10 +418,20 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
       setVorgangId(neueKennung())
       setEingaben({})
       setKommentar('')
+      setNeuZuZaehlen(new Set())
       // Eine Wahrheit, nicht zwei: Der neue Bestand kommt vom Server zurueck,
       // statt hier von Hand nachgerechnet zu werden.
       zustand.neuLaden()
     } catch (unbekannt) {
+      const f = zuAppError(unbekannt)
+      // SK061 IST DIE AUSNAHME von "kein Nachladen von selbst" (unten): Das
+      // Veto sagt, dass der gezeigte Bestand nicht mehr gilt. Ohne den neuen
+      // Stand liefe jeder weitere Versuch in dasselbe Veto. Nichts wurde
+      // gebucht; die Kennung ist frei und bleibt stehen.
+      if (f.code === 'SK061') {
+        setSollVorVeto(new Map(abweichende.map((z) => [z.artikelId, z.sollErwartet])))
+        zustand.neuLaden()
+      }
       // Nach einem Fehler bleibt ALLES stehen: dieselbe Kennung (der
       // Wiederholungsversuch trifft denselben Vorgang), dieselben Eingaben
       // (sonst muesste alles noch einmal gezaehlt werden) und kein neuLaden
@@ -386,7 +441,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
       // gescheitert ist). Seit Ruling R64 steht das Nachladen als KNOPF im
       // Fehlerkasten unten: angeboten, nicht verhaengt. Der Satz des Servers
       // unveraendert (Ruling R25), kein eigener Wortlaut.
-      setFehler(zuAppError(unbekannt).message)
+      setFehler(f.message)
     } finally {
       setBucht(false)
     }
@@ -652,17 +707,30 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       }`}
                       value={z.text}
                       onChange={(e) => {
-                        setEingaben({ ...eingaben, [z.zeile.artikelId]: e.target.value })
+                        const id = z.zeile.artikelId
+                        setEingaben({ ...eingaben, [id]: e.target.value })
+                        // Wer tippt, hat neu gezaehlt: Die Marke faellt.
+                        if (neuZuZaehlen.has(id)) {
+                          const rest = new Set(neuZuZaehlen)
+                          rest.delete(id)
+                          setNeuZuZaehlen(rest)
+                        }
                         nachEingabe()
                       }}
                     />
                   </label>
                   {/* Nur an der abweichenden Zeile: Wer die Zahl ueberschrieben
                       hat, sieht sonst nicht mehr, wovon sie abweicht — die
-                      Zahl im Satz unten haette dann keinen Bezug mehr. */}
-                  <span className="w-28 text-sm text-text-schwach">
-                    {abweicht ? `geführt: ${z.zeile.menge}` : ''}
-                  </span>
+                      Zahl im Satz unten haette dann keinen Bezug mehr. Nach
+                      einem Veto steht hier stattdessen die Marke; die Farbe
+                      traegt sie nicht allein, der Satz nennt sie. */}
+                  {neuZuZaehlen.has(z.zeile.artikelId) ? (
+                    <span className="w-28 text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</span>
+                  ) : (
+                    <span className="w-28 text-sm text-text-schwach">
+                      {abweicht ? `geführt: ${z.zeile.menge}` : ''}
+                    </span>
+                  )}
                 </li>
               )
             })}

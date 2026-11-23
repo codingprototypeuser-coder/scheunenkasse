@@ -71,6 +71,13 @@ export function frageAb(datei) {
       datei,
       '--output-format',
       'json',
+      // Seit CLI 3.3.0 (gemessen am 23.11.2026) verlangt `db query` gegen ein
+      // gehostetes Projekt eine ausdrueckliche Bestaetigung, sobald die Datei
+      // schreiben koennte, und bricht im Agentenmodus sonst mit "Confirmation
+      // required" ab. pgTAP-Laeufe schreiben in der Testtransaktion und rollen
+      // zurueck; die CLI unterscheidet das nicht. Freigegeben vom
+      // Projektinhaber am 23.11.2026.
+      '--yes',
     ],
     {
       env: { ...process.env, SUPABASE_ACCESS_TOKEN: token() },

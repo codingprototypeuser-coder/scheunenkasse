@@ -56,7 +56,15 @@
 --     01 Fall (a)   02 Fall (b)   03 Abweichung   04 Mehrere   05 Leerer Kasten
 --     06 Ohne Bestandszeile       07 Benutzer     08 Bernd     09 Unbekannt
 --     0a Admin      0b Fall (c)   10/11/12 Kommentar kurz/lang/null
---     21..2d die Formfehler (siehe Tabelle formfall)
+--     21..2f die Formfehler (siehe Tabelle formfall)
+--     30..34 das Veto (SK061) und der Satz fuer die veraltete Zaehlliste
+--
+-- SEIT 23.11.2026 traegt jede Zeile `soll_erwartet`, den Bestand, den die
+-- Maske beim Laden gezeigt hat (20261123120000_rpc_bestand_korrigieren_veto.sql).
+-- In den Wiederholungsfaellen (Abweichung, Fall (a), Fall (c)) steht dort mit
+-- Absicht der Stand des ERSTEN Laufs: Der Bestand hat sich seither bewegt, und
+-- dass die Wiederholung trotzdem bereits_gebucht meldet und nicht SK061, belegt,
+-- dass der Anker vor dem Veto steht.
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
@@ -183,7 +191,7 @@ begin
   begin
     perform public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000007',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":99}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":99,"soll_erwartet":40}]'::jsonb,
       'zzz-test-Heimliche Zaehlung');
     code := 'kein Fehler';
   exception when others then
@@ -244,7 +252,7 @@ begin
   begin
     perform public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000008',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":99}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":99,"soll_erwartet":40}]'::jsonb,
       'zzz-test-Zaehlung des Gesperrten');
     code := 'kein Fehler';
   exception when others then
@@ -291,7 +299,7 @@ begin
   begin
     insert into ergebnis values ('abweichung', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000003',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":42}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":42,"soll_erwartet":40}]'::jsonb,
       'zzz-test-Zaehlung am Montag'));
     code := 'ok';
   exception when others then
@@ -392,7 +400,7 @@ begin
   begin
     insert into ergebnis values ('wiederholung', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000003',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":45}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":45,"soll_erwartet":40}]'::jsonb,
       'zzz-test-Zaehlung am Montag'));
     code := 'ok';
   exception when others then
@@ -438,9 +446,9 @@ begin
   begin
     insert into ergebnis values ('mehrere', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000004',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000074","menge":4},
-        {"artikel_id":"22222222-2222-4222-8222-000000000072","menge":10},
-        {"artikel_id":"22222222-2222-4222-8222-000000000073","menge":8}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000074","menge":4,"soll_erwartet":7},
+        {"artikel_id":"22222222-2222-4222-8222-000000000072","menge":10,"soll_erwartet":10},
+        {"artikel_id":"22222222-2222-4222-8222-000000000073","menge":8,"soll_erwartet":5}]'::jsonb,
       'zzz-test-Zaehlung des ganzen Regals'));
     code := 'ok';
   exception when others then
@@ -501,7 +509,7 @@ begin
   begin
     insert into ergebnis values ('leerer_kasten', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000005',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000075","menge":0}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000075","menge":0,"soll_erwartet":5}]'::jsonb,
       'zzz-test-Kasten war leer'));
     code := 'ok';
   exception when others then
@@ -551,7 +559,7 @@ begin
   begin
     insert into ergebnis values ('fall_a_erst', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000001',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000076","menge":40}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000076","menge":40,"soll_erwartet":40}]'::jsonb,
       'zzz-test-Zaehlung mit Zeitueberschreitung'));
     code := 'ok';
   exception when others then
@@ -605,7 +613,7 @@ begin
   begin
     insert into ergebnis values ('fall_a_zweit', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000001',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000076","menge":40}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000076","menge":40,"soll_erwartet":40}]'::jsonb,
       'zzz-test-Zaehlung mit Zeitueberschreitung'));
     code := 'ok';
   exception when others then
@@ -654,7 +662,7 @@ begin
   begin
     insert into ergebnis values ('fall_b_erst', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000002',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000077","menge":12}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000077","menge":12,"soll_erwartet":12}]'::jsonb,
       'zzz-test-Alles stimmte'));
     code := 'ok';
   exception when others then
@@ -681,7 +689,7 @@ begin
   begin
     insert into ergebnis values ('fall_b_zweit', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000002',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000077","menge":12}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000077","menge":12,"soll_erwartet":12}]'::jsonb,
       'zzz-test-Alles stimmte'));
     code := 'ok';
   exception when others then
@@ -748,8 +756,8 @@ begin
   begin
     insert into ergebnis values ('fall_c_erst', public.bestand_korrigieren(
       '66666666-6666-4666-8666-00000000000b',
-      '[{"artikel_id":"22222222-2222-4222-8222-00000000007c","menge":25},
-        {"artikel_id":"22222222-2222-4222-8222-00000000007d","menge":0}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-00000000007c","menge":25,"soll_erwartet":20},
+        {"artikel_id":"22222222-2222-4222-8222-00000000007d","menge":0,"soll_erwartet":0}]'::jsonb,
       'zzz-test-Zaehlung mit einem nie gebuchten Artikel'));
     code := 'ok';
   exception when others then
@@ -811,8 +819,8 @@ begin
   begin
     insert into ergebnis values ('fall_c_zweit', public.bestand_korrigieren(
       '66666666-6666-4666-8666-00000000000b',
-      '[{"artikel_id":"22222222-2222-4222-8222-00000000007c","menge":25},
-        {"artikel_id":"22222222-2222-4222-8222-00000000007d","menge":0}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-00000000007c","menge":25,"soll_erwartet":20},
+        {"artikel_id":"22222222-2222-4222-8222-00000000007d","menge":0,"soll_erwartet":0}]'::jsonb,
       'zzz-test-Zaehlung mit einem nie gebuchten Artikel'));
     code := 'ok';
   exception when others then
@@ -922,7 +930,7 @@ begin
   begin
     insert into ergebnis values ('ohne_zeile', public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000006',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000078","menge":7}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000078","menge":7,"soll_erwartet":0}]'::jsonb,
       'zzz-test-Zaehlung ohne Bestandszeile'));
     code := 'ok';
   exception when others then
@@ -1007,12 +1015,12 @@ grant select on formfall to authenticated;
 
 insert into formfall values
   (1, 'ohne_kennung', null,
-   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4}]'::jsonb,
+   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4,"soll_erwartet":0}]'::jsonb,
    'ein Aufruf ohne Vorgangskennung meldet SK070 und nicht ein rohes 23502 — sie traegt die ganze Idempotenz'),
   (2, 'kein_feld', '66666666-6666-4666-8666-000000000021', null,
    'p_zaehlungen = NULL meldet SK070 — sonst entstuende ein verwaister Kopfsatz, der jede Wiederholung blockiert'),
   (3, 'objekt_statt_feld', '66666666-6666-4666-8666-000000000022',
-   '{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4}'::jsonb,
+   '{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4,"soll_erwartet":0}'::jsonb,
    'ein Objekt statt eines Feldes meldet SK070 — jsonb_array_length darauf braeche mit 22023 ab'),
   (4, 'leeres_feld', '66666666-6666-4666-8666-000000000023', '[]'::jsonb,
    'ein leeres Feld meldet SK070 — es wurde nichts gezaehlt'),
@@ -1033,20 +1041,26 @@ insert into formfall values
    '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":-3}]'::jsonb,
    'eine negative Menge meldet SK070 — man zaehlt keine minus drei Flaschen'),
   (11, 'doppelt', '66666666-6666-4666-8666-00000000002a',
-   '[{"artikel_id":"22222222-2222-4222-8222-000000000079","menge":3},
-     {"artikel_id":"22222222-2222-4222-8222-000000000079","menge":3}]'::jsonb,
+   '[{"artikel_id":"22222222-2222-4222-8222-000000000079","menge":3,"soll_erwartet":3},
+     {"artikel_id":"22222222-2222-4222-8222-000000000079","menge":3,"soll_erwartet":3}]'::jsonb,
    'ein Artikel zweimal im selben Vorgang meldet SK070 — abgewiesen, nicht zusammengefasst'),
   (12, 'zu_viele', '66666666-6666-4666-8666-00000000002b',
    (select jsonb_agg(jsonb_build_object('artikel_id', gen_random_uuid(), 'menge', 1))
       from generate_series(1, 501)),
    'eine Zaehlung ueber 501 Artikel meldet SK070 und nicht SK071 — die Laengenschranke spricht vor der Artikelpruefung'),
   (13, 'doppelt_schreibweise', '66666666-6666-4666-8666-00000000002c',
-   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4},
-     {"artikel_id":"22222222-2222-4222-8222-00000000007A","menge":4}]'::jsonb,
+   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4,"soll_erwartet":0},
+     {"artikel_id":"22222222-2222-4222-8222-00000000007A","menge":4,"soll_erwartet":0}]'::jsonb,
    'derselbe Artikel in ZWEI SCHREIBWEISEN meldet ebenso SK070 — gezaehlt wird auf dem gecasteten Wert, nicht auf dem Rohtext'),
   (14, 'element_kein_objekt_gemischt', '66666666-6666-4666-8666-00000000002d',
-   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4}, 42]'::jsonb,
-   'eine gueltige Zeile mit einem Nichtobjekt daneben meldet SK070 — eine halb brauchbare Liste ist unbrauchbar');
+   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4,"soll_erwartet":0}, 42]'::jsonb,
+   'eine gueltige Zeile mit einem Nichtobjekt daneben meldet SK070 — eine halb brauchbare Liste ist unbrauchbar'),
+  (15, 'erwartet_fehlt', '66666666-6666-4666-8666-00000000002e',
+   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4}]'::jsonb,
+   'eine Zeile ohne soll_erwartet meldet SK070 — so ruft ein Geraet mit altem Bundle, und optional hiesse: Veto abschaltbar'),
+  (16, 'erwartet_wort', '66666666-6666-4666-8666-00000000002f',
+   '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4,"soll_erwartet":"viele"}]'::jsonb,
+   'ein soll_erwartet, das keine ganze Zahl ist, meldet ebenso SK070');
 
 do $formfehler$
 declare
@@ -1097,8 +1111,8 @@ begin
   begin
     perform public.bestand_korrigieren(
       '66666666-6666-4666-8666-000000000009',
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":42},
-        {"artikel_id":"22222222-2222-4222-8222-0000000000ff","menge":4}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000071","menge":42,"soll_erwartet":42},
+        {"artikel_id":"22222222-2222-4222-8222-0000000000ff","menge":4,"soll_erwartet":0}]'::jsonb,
       'zzz-test-Zaehlung mit einem Geist');
     code := 'kein Fehler';
   exception when others then
@@ -1161,7 +1175,7 @@ begin
     begin
       perform public.bestand_korrigieren(
         v_fall.vorgang,
-        '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4}]'::jsonb,
+        '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4,"soll_erwartet":0}]'::jsonb,
         v_fall.kommentar);
       code := 'kein Fehler';
     exception when others then
@@ -1184,6 +1198,218 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'kommentar_null'), '23502',
   'ein fehlender Kommentar ergibt heute 23502 — festgehalten, wie es ist, nicht wie es sein sollte');
+
+-- ---------------------------------------------------------------------------
+-- DAS VETO (SK061) — die Nachlese zur Nutzerrueckmeldung vom 19.11.2026
+--
+-- Der Befund: Die Maske zeigt beim Laden einen Bestand, im Regal wird gezaehlt,
+-- dazwischen oder danach wird verkauft. Bisher buchte die Funktion
+-- `gezaehlt - laufender Bestand` und rechnete den Verkauf damit weg. Jetzt
+-- schickt die Maske je Zeile den gezeigten Stand mit, und weicht der laufende
+-- davon ab, faellt die ganze Buchung.
+--
+-- Die Bestaende an dieser Stelle der Datei: 71 = 42, 72 = 10, 73 = 8, 74 = 4,
+-- 75 = 0. Der Schwund unten steht fuer einen Verkauf — er macht denselben Punkt
+-- ohne Bonaufbau (wie in Fall (a)).
+-- ---------------------------------------------------------------------------
+
+-- DIE TRAGENDE ZUSICHERUNG: Maske bei 10 geladen, 10 gezaehlt, eine Flasche
+-- geht weg. Ohne Veto stuende der Bestand danach wieder auf 10.
+insert into public.bestand_bewegung (artikel_id, menge, typ, nutzer_id, kommentar)
+values ('22222222-2222-4222-8222-000000000072', -1, 'schwund',
+        (select id from profil where name = 'anna'),
+        'zzz-test-Flasche ging weg, waehrend gezaehlt wurde');
+
+do $veto_verkauf$
+declare code text; satz text;
+begin
+  set local role authenticated;
+  begin
+    perform public.bestand_korrigieren(
+      '66666666-6666-4666-8666-000000000030',
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000072","menge":10,"soll_erwartet":10}]'::jsonb,
+      'zzz-test-Zaehlung waehrend des Ausschanks');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+    satz := sqlerrm;
+  end;
+  reset role;
+  insert into befund values ('veto_verkauf', code);
+  insert into befund values ('veto_verkauf_satz', satz);
+end
+$veto_verkauf$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veto_verkauf'), 'SK061',
+  'eine Zaehlung, die ein Verkauf ueberholt hat, wird mit SK061 abgewiesen');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000072'), 9,
+  'DER BESTAND BLEIBT BEI 9 UND STEHT NICHT WIEDER AUF 10 — der Verkauf ist nicht weggerechnet');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veto_verkauf_satz'),
+  'Bei zzz-test-Korrektur gleich hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.',
+  'der Satz nennt den Artikel und sagt, was zu tun ist — wortgleich mit inventur_buchen');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.bestandskorrektur
+    where id = '66666666-6666-4666-8666-000000000030'), 0::bigint,
+  'und es bleibt kein Kopfsatz stehen — die Kennung ist fuer den Neuversuch frei');
+
+-- Das Veto ist ALLES ODER NICHTS: Eine richtige Zeile neben einer ueberholten
+-- wird nicht gebucht. 74 stimmt (4), 73 ist ueberholt (gezeigt 5, laufend 8).
+do $veto_teil$
+declare code text; satz text;
+begin
+  set local role authenticated;
+  begin
+    perform public.bestand_korrigieren(
+      '66666666-6666-4666-8666-000000000031',
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000074","menge":6,"soll_erwartet":4},
+        {"artikel_id":"22222222-2222-4222-8222-000000000073","menge":9,"soll_erwartet":5}]'::jsonb,
+      'zzz-test-Zaehlung mit einer ueberholten Zeile');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+    satz := sqlerrm;
+  end;
+  reset role;
+  insert into befund values ('veto_teil', code);
+  insert into befund values ('veto_teil_satz', satz);
+end
+$veto_teil$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veto_teil'), 'SK061',
+  'eine Zaehlung mit einer ueberholten Zeile faellt ganz');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000074'), 4,
+  'auch die stimmige Zeile daneben ist NICHT gebucht — kein Teilbuchen');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.bestand_bewegung
+    where bestandskorrektur_id = '66666666-6666-4666-8666-000000000031'), 0::bigint,
+  'am Vorgang haengt keine Bewegung');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veto_teil_satz'),
+  'Bei zzz-test-Korrektur mehr hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.',
+  'der Satz nennt nur den ueberholten Artikel, nicht den stimmigen');
+
+-- Vier ueberholte Zeilen: drei Namen nach Bezeichnung, der vierte gezaehlt.
+do $veto_viele$
+declare code text; satz text;
+begin
+  set local role authenticated;
+  begin
+    perform public.bestand_korrigieren(
+      '66666666-6666-4666-8666-000000000032',
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000074","menge":1,"soll_erwartet":99},
+        {"artikel_id":"22222222-2222-4222-8222-000000000073","menge":1,"soll_erwartet":99},
+        {"artikel_id":"22222222-2222-4222-8222-000000000072","menge":1,"soll_erwartet":99},
+        {"artikel_id":"22222222-2222-4222-8222-000000000071","menge":1,"soll_erwartet":99}]'::jsonb,
+      'zzz-test-Zaehlung aus einer alten Maske');
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+    satz := sqlerrm;
+  end;
+  reset role;
+  insert into befund values ('veto_viele', code);
+  insert into befund values ('veto_viele_satz', satz);
+end
+$veto_viele$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veto_viele_satz'),
+  'Bei zzz-test-Korrektur abweichung, zzz-test-Korrektur gleich und zzz-test-Korrektur mehr und einem weiteren Artikel hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
+  'bei vier ueberholten Artikeln nennt der Satz drei nach Bezeichnung und zaehlt den vierten');
+
+-- Ein NEGATIVER gefuehrter Bestand ist regulaer (F-35) und muss als
+-- soll_erwartet durchgehen — sonst liesse sich ausgerechnet ein negativer
+-- Bestand nicht geradeziehen. 75 steht auf 0, drei Flaschen Schwund: -3.
+insert into public.bestand_bewegung (artikel_id, menge, typ, nutzer_id, kommentar)
+values ('22222222-2222-4222-8222-000000000075', -3, 'schwund',
+        (select id from profil where name = 'anna'),
+        'zzz-test-Verkauft ohne gebuchte Lieferung');
+
+do $veto_negativ$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    insert into ergebnis values ('veto_negativ', public.bestand_korrigieren(
+      '66666666-6666-4666-8666-000000000033',
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000075","menge":6,"soll_erwartet":-3}]'::jsonb,
+      'zzz-test-Negativen Bestand geradeziehen'));
+    code := 'ok';
+  exception when others then
+    code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('veto_negativ', code);
+end
+$veto_negativ$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veto_negativ'), 'ok',
+  'ein negativer gezeigter Bestand geht als soll_erwartet durch');
+
+insert into tap (zeile) select is(
+  (select bb.menge from public.bestand_bewegung bb
+    where bb.bestandskorrektur_id = '66666666-6666-4666-8666-000000000033'), 9,
+  'gebucht wird die Differenz zum gemessenen Bestand: 6 - (-3) = 9');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000075'), 6,
+  'und der Bestand steht auf dem gezaehlten Wert');
+
+-- Der Satz fuer ein Geraet mit altem Bundle (Fall erwartet_fehlt oben) — der
+-- Code allein unterschiede ihn nicht von jeder anderen Formmeldung.
+do $veraltet$
+declare satz text;
+begin
+  set local role authenticated;
+  begin
+    perform public.bestand_korrigieren(
+      '66666666-6666-4666-8666-000000000034',
+      '[{"artikel_id":"22222222-2222-4222-8222-00000000007a","menge":4}]'::jsonb,
+      'zzz-test-Zaehlung vom alten Bundle');
+    satz := 'kein Fehler';
+  exception when others then
+    satz := sqlerrm;
+  end;
+  reset role;
+  insert into befund values ('veraltet_satz', satz);
+end
+$veraltet$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'veraltet_satz'),
+  'Die Zählliste ist veraltet. Bitte die Seite neu laden.',
+  'ohne soll_erwartet sagt der Satz, was hilft: neu laden');
+
+-- WORTGLEICH MIT inventur_buchen, am Rumpf beider Funktionen gemessen. Der
+-- Satz ist in beiden abgeschrieben statt geteilt (Begruendung in der
+-- Migration); wer einen aendert, wird hier rot.
+insert into tap (zeile) select ok(
+  (select bool_and(strpos(pg_get_functiondef(p.oid),
+            ' hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.') > 0
+           and strpos(pg_get_functiondef(p.oid),
+            ' hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.') > 0
+           and strpos(pg_get_functiondef(p.oid), ' und einem weiteren Artikel') > 0
+           and strpos(pg_get_functiondef(p.oid), ' weiteren Artikeln') > 0)
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('bestand_korrigieren', 'inventur_buchen'))
+  and (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname in ('bestand_korrigieren', 'inventur_buchen')) = 2,
+  'bestand_korrigieren und inventur_buchen tragen denselben Veto-Satz');
 
 -- ---------------------------------------------------------------------------
 -- Die Rolle ADMIN (M7) — warum ueberall >= und < steht und nicht Gleichheit
@@ -1209,7 +1435,7 @@ begin
   begin
     insert into ergebnis values ('admin', public.bestand_korrigieren(
       '66666666-6666-4666-8666-00000000000a',
-      '[{"artikel_id":"22222222-2222-4222-8222-00000000007b","menge":9}]'::jsonb,
+      '[{"artikel_id":"22222222-2222-4222-8222-00000000007b","menge":9,"soll_erwartet":2}]'::jsonb,
       'zzz-test-Zaehlung der Administratorin'));
     code := 'ok';
   exception when others then

@@ -348,8 +348,8 @@ describe('ladeBestand', () => {
 
 describe('korrigiereBestand', () => {
   const ZAEHLUNGEN = [
-    { artikelId: ARTIKEL_ID, menge: 12 },
-    { artikelId: ZWEITE_ARTIKEL_ID, menge: 0 },
+    { artikelId: ARTIKEL_ID, menge: 12, sollErwartet: 10 },
+    { artikelId: ZWEITE_ARTIKEL_ID, menge: 0, sollErwartet: -2 },
   ]
 
   it('uebersetzt jede Zaehlung in die snake_case-Form der RPC', async () => {
@@ -371,8 +371,8 @@ describe('korrigiereBestand', () => {
     expect(protokoll.rpcArgs).toEqual({
       p_vorgang_id: VORGANG_ID,
       p_zaehlungen: [
-        { artikel_id: ARTIKEL_ID, menge: 12 },
-        { artikel_id: ZWEITE_ARTIKEL_ID, menge: 0 },
+        { artikel_id: ARTIKEL_ID, menge: 12, soll_erwartet: 10 },
+        { artikel_id: ZWEITE_ARTIKEL_ID, menge: 0, soll_erwartet: -2 },
       ],
       p_kommentar: 'Inventur Samstag',
     })
