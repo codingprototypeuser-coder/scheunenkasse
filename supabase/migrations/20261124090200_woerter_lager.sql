@@ -13,11 +13,16 @@
 -- Der Veto-Satz bleibt in bestand_korrigieren und inventur_buchen
 -- WORTGLEICH (Test "wortgleich" in 150_rpc_bestand_korrigieren.sql).
 --
--- "Zaehlung" bleibt in den Saetzen: Das Wort meint dort den Vorgang, den
--- jemand gerade abgeschickt hat, nicht den Menuepunkt, und ist kein
--- Fachwort. Die Spezifikation fuehrt es bei den Allerweltswoertern, die der
--- Waechter bewusst nicht prueft. private.pruefe_inventur_vollstaendig traegt
--- deshalb kein altes Wort und wird nicht neu angelegt.
+-- bestand_korrigieren ist die Funktion hinter der Seite "Nachzaehlen". Ihre
+-- Saetze sagen deshalb "Nachzaehlen" statt "Zaehlung"; sonst spraeche die
+-- Seite zwei Sprachen. "Zaehlliste" bleibt: So heisst auch das gedruckte
+-- Blatt.
+--
+-- inventur_buchen und private.pruefe_inventur_vollstaendig gehoeren zur Seite
+-- "Inventur" (Untertitel "Lager komplett zaehlen"). Dort meint "Zaehlung" den
+-- Vorgang, den jemand gerade abgeschickt hat, und bleibt stehen.
+-- pruefe_inventur_vollstaendig traegt damit kein altes Wort und wird nicht
+-- neu angelegt (Abweichung von der Dateiliste des Plans).
 -- ---------------------------------------------------------------------------
 
 -- public.bestand_korrigieren: juengste Fassung 20261123120000_rpc_bestand_korrigieren_veto.sql.
@@ -66,7 +71,7 @@ begin
   v_profil := private.aktuelles_profil_id();
 
   if p_vorgang_id is null then
-    raise exception 'Die Zählung hat keine Kennung. Bitte den Vorgang wiederholen.'
+    raise exception 'Das Nachzählen hat keine Kennung. Bitte den Vorgang wiederholen.'
       using errcode = 'SK070';
   end if;
 
@@ -74,7 +79,7 @@ begin
   -- keine Auswertungsreihenfolge, jsonb_array_length auf einem Objekt braeche
   -- mit 22023 ab.
   if p_zaehlungen is null or jsonb_typeof(p_zaehlungen) <> 'array' then
-    raise exception 'Die Zählung konnte nicht gelesen werden. Bitte den Vorgang wiederholen.'
+    raise exception 'Das Nachzählen konnte nicht gelesen werden. Bitte den Vorgang wiederholen.'
       using errcode = 'SK070';
   end if;
 
@@ -84,7 +89,7 @@ begin
   end if;
 
   if jsonb_array_length(p_zaehlungen) > 500 then
-    raise exception 'Die Zählung umfasst zu viele Getränke. Bitte in mehreren Schritten zählen.'
+    raise exception 'Das Nachzählen umfasst zu viele Getränke. Bitte in mehreren Schritten nachzählen.'
       using errcode = 'SK070';
   end if;
 
@@ -98,7 +103,7 @@ begin
         or e ->> 'menge' is null
         or e ->> 'menge' !~ '^[0-9]{1,6}$'
   ) then
-    raise exception 'Eine Zeile der Zählung ist unvollständig oder hat eine unzulässige Menge.'
+    raise exception 'Eine Zeile beim Nachzählen ist unvollständig oder hat eine unzulässige Menge.'
       using errcode = 'SK070';
   end if;
 
@@ -118,7 +123,7 @@ begin
   -- 20260904080000_rpc_bestand_korrigieren_anker.sql).
   if (select count(distinct (e ->> 'artikel_id')::uuid) from jsonb_array_elements(p_zaehlungen) e)
      <> jsonb_array_length(p_zaehlungen) then
-    raise exception 'Ein Getränk steht zweimal in der Zählung.'
+    raise exception 'Ein Getränk steht beim Nachzählen zweimal in der Liste.'
       using errcode = 'SK070';
   end if;
 
@@ -153,7 +158,7 @@ begin
        for key share;
 
     if not found then
-      raise exception 'Die Zählung nennt ein Getränk, das es nicht gibt. Bitte die Liste neu laden.'
+      raise exception 'Das Nachzählen nennt ein Getränk, das es nicht gibt. Bitte die Liste neu laden.'
         using errcode = 'SK071';
     end if;
 

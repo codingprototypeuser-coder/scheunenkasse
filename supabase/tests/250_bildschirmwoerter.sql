@@ -118,6 +118,25 @@ select is(
   from muster m
  order by m.nr;
 
+-- "Zaehlung" prueft der Waechter nicht (zu allgemein, siehe text-woerter.mjs).
+-- bestand_korrigieren ist aber die Funktion hinter der Seite "Nachzaehlen";
+-- dort spraeche "Die Zählung ..." eine zweite Sprache. Inventur behaelt das
+-- Wort (siehe 20261124090200_woerter_lager.sql).
+insert into tap (zeile) select is(
+  coalesce((select array_agg(f.satz order by f.satz collate "C")
+              from funktionssatz f
+             where f.funktion = 'public.bestand_korrigieren'
+               and f.bereinigt ~ 'Zählung'),
+           '{}'::text[]),
+  '{}'::text[],
+  'kein „Zählung“ in den Sätzen von bestand_korrigieren');
+
+insert into tap (zeile) select ok(
+  exists (select 1 from funktionssatz
+           where funktion = 'public.bestand_korrigieren'
+             and satz = 'Das Nachzählen hat keine Kennung. Bitte den Vorgang wiederholen.'),
+  'bestand_korrigieren spricht vom „Nachzählen“');
+
 -- Die Standardpreisliste ist eine Einstellung und traegt ihren Namen als
 -- Zeile; am Bildschirm steht er unveraendert.
 insert into tap (zeile) select is(
