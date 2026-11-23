@@ -67,6 +67,17 @@ jobs:
       - name: Umlaute in Kommentaren
         run: npm run text:umlaute
 
+      # Alte Fachwoerter in Bildschirmtexten (Spezifikation 3.0). Liest
+      # Zeichenketten und JSX-Text in src/ ohne Tests, Kommentare und
+      # Bezeichner; ausgenommen sind nur die „Früher: …"-Saetze der Hilfe und
+      # der Getraenkekasten. Ohne den Schritt kaeme „Abschluss" mit der
+      # naechsten Seite still zurueck — kein Test sucht nach einem Wort, das
+      # fehlen soll. Das Gegenstueck fuer die Saetze der Datenbank ist die
+      # pgTAP-Probe 250_bildschirmwoerter.sql. Braucht weder Datenbank noch
+      # Build.
+      - name: Alte Woerter in Bildschirmtexten
+        run: npm run text:woerter
+
       - name: Lint
         run: npx oxlint
 

@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.4 · Stand 20.09.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.5 · Stand 23.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -35,6 +35,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.2 | 17.09.2026 | — (Entwurf) | Kapitel 2.2: Der Probelauf trägt jetzt ein gespeichertes Merkmal. Die dort offengelassene Frage nach einem Anlassfeld ist mit Ja beantwortet und umgesetzt. |
 | 0.1.3 | 18.09.2026 | — (Entwurf) | Kapitel 2: Hinweis auf die Anleitung in der Anwendung („Hilfe"), die mit Etappe 16 entstanden ist. Keine Änderung an der Systembeschreibung und keine an den Verfahren. |
 | 0.1.4 | 20.09.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Geld kann jederzeit in den Tresor gegeben werden, ohne den Zeitraum zu schliessen. Kapitel 4.1 hält fest, dass der Sollbestand einen Bargeldvorgang seither über den Zeitpunkt zuordnet, an dem das Geld den Kasten verließ; Kapitel 3.5 beschreibt den zweiten Zeitstempel und den Nachtrag ohne Frist; Kapitel 2.3 die Handgriffe dazu; Kapitel 4.3, warum keine empfangende Person erfasst wird. |
+| 0.1.5 | 23.11.2026 | — (Entwurf) | Kapitel 2 und 5.4: Die Anwendung zeigt seit diesem Tag einfache Wörter statt der Fachbegriffe (Spezifikation 3.0). Kapitel 2 nennt die Bildschirmwörter neben den Fachbegriffen, mit denen dieses Dokument weiter beschreibt; Kapitel 2.3 nennt die Knöpfe so, wie sie am Bildschirm heißen; Kapitel 5.4 hält fest, dass die CSV-Köpfe mitgezogen sind. Die Standardpreisliste heißt in den Daten „Normale Preise“. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -115,6 +116,34 @@ Verfahren für die steuerliche Durchsicht; die Anleitung in der Anwendung
 richtet sich an die Personen am Tresen. Beide beschreiben denselben Stand, und
 keine ersetzt die andere.
 
+**Fachbegriff und Bildschirmwort.** Seit dem 23.11.2026 zeigt die Anwendung
+einfache Wörter statt der Fachbegriffe, in Oberfläche, Hilfe, Ausdruck,
+CSV-Kopf und den Fehlermeldungen der Datenbank. Dieses Dokument beschreibt
+weiter in den Fachbegriffen; die wichtigsten Paare:
+
+| Fachbegriff in diesem Dokument | am Bildschirm |
+| --- | --- |
+| Kassenabschluss | Abrechnung („Kasse abrechnen“) |
+| Kasseneröffnung, Anfangswechselgeld | Anfangsgeld |
+| Bargeldvorgang (Einlage, Entnahme, Trinkgeld) | Geldeintrag („Geld eingelegt“, „Geld entnommen“, „Trinkgeld“) |
+| Sollbestand, Ist, Differenz | Erwartet, Gezählt, Unterschied |
+| Übergabebetrag | In den Tresor |
+| Gegenzeichnung | zweite Person („Mitgezählt von …“, „Bestätigt von …“) |
+| Anlass Betrieb, Probelauf, Schulung | „Wofür?“: Echter Abend, Test, Übung |
+| Storno, Gegenbon | Rücknahme, Rücknahme-Bon |
+| Artikel, Kategorie | Getränk, Gruppe |
+| Wareneingang | Lieferung |
+| Bestandskorrektur | Nachzählen |
+| Standardpreisliste, Sonderliste | Normale Preise, Festpreise |
+| Monatsabschluss, Fassung | Monatsabrechnung, „Stand vom …“ |
+| Auswertungen | Umsätze |
+
+Die vollständige Liste steht in Abschnitt 2 der Spezifikation. Die Hilfe nennt
+zu jedem neuen Wort das alte („Früher: …“), damit Ausdrucke aus der Zeit davor
+lesbar bleiben. Gespeicherte Monatsberichte sind unverändert; sie zeigen ihre
+Zahlen mit den neuen Beschriftungen und behalten ihre damals erzeugten
+Hinweissätze.
+
 ### 2.1 Rollen und Berechtigungen
 
 Es gibt drei Rollen; jeder Nutzer hat genau eine. Die Rechte werden in der
@@ -182,21 +211,25 @@ Bon buchen. Der Bon bekommt eine Nummer, den Zeitpunkt des Geräts und den
 Bediener. Gebucht wird gegen die Preisliste, die zu diesem Zeitpunkt gilt; der
 Preis wird am Bon **eingefroren** und ändert sich nie mehr.
 
-**Stornieren** darf nur Verwalter oder Admin. Ein Storno **ändert den Bon
-nicht** und löscht ihn nicht: Es entsteht ein **Gegenbon** mit eigener Nummer
+**Stornieren** darf nur Verwalter oder Admin; am Bildschirm heißt es „Bon
+zurücknehmen“ unter „Berichte“ → „Bons“. Ein Storno **ändert den Bon
+nicht** und löscht ihn nicht: Es entsteht ein **Gegenbon** („Rücknahme-Bon“) mit eigener Nummer
 aus demselben Zähler, mit gespiegelten Positionen und einem Verweis auf das
-Original. Beim Buchen wird angegeben, ob Bargeld zurückfloss oder ob es eine
-reine Fehlbuchung war — diese Angabe entscheidet, in welcher Periode der
+Original. Beim Buchen wird angegeben, ob Bargeld zurückfloss („Ist das Geld
+zurückgegeben worden?“) oder ob es eine reine Fehlbuchung war — diese Angabe entscheidet, in welcher Periode der
 Sollbestand sinkt. Ein Teilstorno ist nicht vorgesehen; ein Gegenbon lässt sich
 nicht seinerseits stornieren.
 
-**Bargeldvorgänge** sind Einlage, Entnahme und Trinkgeld. Eine **Entnahme
+**Bargeldvorgänge** sind Einlage, Entnahme und Trinkgeld; gebucht werden sie
+auf der Seite „Abrechnung“ über „Geld ein- oder austragen“ und heißen dort
+„Geld eingelegt“, „Geld entnommen“ und „Trinkgeld“. Eine **Entnahme
 verlangt einen Kommentar** — sie ist der einzige Vorgang, bei dem Geld die
 Kassette verlässt, ohne dass eine Ware dagegensteht.
 
 **Geld in den Tresor geben.** Wird die Kassette im laufenden Betrieb zu voll,
 lässt sich Geld jederzeit in den Tresor bringen, ohne den Abend zu beenden. Ein
-eigener Knopf neben „Bargeldvorgang buchen" öffnet dafür einen eigenen Dialog:
+eigener Knopf („Geld in den Tresor geben“) neben „Geld ein- oder austragen“
+öffnet dafür einen eigenen Dialog:
 Betrag eintragen, bei Bedarf eine Bemerkung — sie ist hier **freiwillig** —,
 „Jetzt" bestätigen, fertig. Gezählt wird dabei nichts nach Stückelung; der
 Betrag genügt, weil das Geld ohnehin weggeschlossen wird. In der Liste darunter
@@ -210,12 +243,16 @@ Abschluss bleibt dann unverändert, und der Sollbestand des laufenden Zeitraums
 in einem Monat, für den schon ein Bericht erzeugt wurde, meldet die Anwendung
 das nach dem Buchen.
 
-**Kassenabschluss.** Gezählt wird nach Stückelung, und zwar **bevor** das
-System einen Sollbestand nennt (Kapitel 4). Danach zeigt es Soll, Ist und
-Differenz. Angegeben wird außerdem, wie viel Wechselgeld für die nächste
-Periode in der Kassette bleibt; der Rest ist der Übergabebetrag an den Tresor.
-Eine Gegenzeichnung durch eine zweite Person ist möglich und erwünscht, aber
-nicht erzwungen — ein fehlender zweiter Mensch soll den Abschluss nicht
+**Kassenabschluss** (am Bildschirm „Abrechnung“, Knopf „Kasse abrechnen“).
+Gezählt wird nach Stückelung, und zwar **bevor** das System einen Sollbestand
+nennt (Kapitel 4). Danach zeigt es Soll, Ist und Differenz („Erwartet“,
+„Gezählt“ und einen Satz wie „Es fehlen 13,20 €“). Angegeben wird außerdem, wie
+viel Wechselgeld für die nächste Periode in der Kassette bleibt („Bleibt als
+Wechselgeld in der Kasse“); der Rest ist der Übergabebetrag an den Tresor („In
+den Tresor“). Soll mehr Wechselgeld bleiben, als gezählt wurde, weist die Maske
+darauf hin, ohne das Buchen zu sperren. Eine Gegenzeichnung durch eine zweite
+Person („Zweite Person hat mitgezählt (freiwillig)“) ist möglich und erwünscht,
+aber nicht erzwungen — ein fehlender zweiter Mensch soll den Abschluss nicht
 blockieren.
 
 Ein **nicht übertragener Bon blockiert den Abschluss auf diesem Gerät**:
@@ -733,6 +770,9 @@ fünf Jahren noch finden kann.
   Monatsabschluss, Inventur, Gegenzeichnungsanteil, verspätete Buchungen. Das
   Format ist auf deutsche Tabellenkalkulationen ausgelegt: Semikolon als
   Trenner, UTF-8 mit Kennung, Beträge als Zahl in deutscher Schreibweise.
+  Seit dem 23.11.2026 tragen die Spaltenköpfe die Bildschirmwörter
+  („Erwartet“, „Gezählt“, „Unterschied“, „In den Tresor“, „Verdienst (Verkauf
+  minus Einkauf)“); der Unterschied bleibt eine Zahl mit Vorzeichen.
 - **Ausdrucke** — Zählliste, Inventur und Monatsabschluss als druckbare Seiten.
 - **Der vollständige Datenbankabzug** — er enthält **jede Einzelaufzeichnung**,
   im Format des Datenbanksystems.
