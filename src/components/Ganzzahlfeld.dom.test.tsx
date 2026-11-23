@@ -25,11 +25,13 @@ function Huelle({
   beschriftung = 'Gebindegröße',
   disabled,
   className,
+  erklaerung,
 }: {
   pruefe: (text: string) => string | null
   beschriftung?: string
   disabled?: boolean
   className?: string
+  erklaerung?: string
 }) {
   const [wert, setWert] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
@@ -44,8 +46,15 @@ function Huelle({
       pruefe={pruefe}
       disabled={disabled}
       className={className}
+      erklaerung={erklaerung}
     />
   )
+}
+
+/** Der Text hinter aria-describedby, Kennung fuer Kennung aufgeloest (ohne jest-dom). */
+function beschreibung(feld: HTMLElement): string {
+  const ids = (feld.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+  return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
 }
 
 describe('Ganzzahlfeld — ein Textfeld mit Ziffern-Tastatur (Ruling R99)', () => {
@@ -161,5 +170,40 @@ describe('Ganzzahlfeld — ein Textfeld mit Ziffern-Tastatur (Ruling R99)', () =
     render(<Huelle pruefe={() => null} disabled />)
 
     expect((screen.getByLabelText('Gebindegröße') as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('zeigt die Erklärung und verweist darauf', () => {
+    render(<Huelle pruefe={() => null} erklaerung="Ab dieser Menge gilt der Gebindepreis." />)
+
+    const feld = screen.getByLabelText('Gebindegröße')
+    expect(beschreibung(feld)).toBe('Ab dieser Menge gilt der Gebindepreis.')
+    const absatz = screen.getByText('Ab dieser Menge gilt der Gebindepreis.')
+    expect(absatz.tagName).toBe('P')
+    expect(absatz.className).toContain('text-text-schwach')
+  })
+
+  it('nennt bei Fehler Fehler und Erklärung', async () => {
+    render(<Huelle pruefe={() => GANZZAHL_SATZ} erklaerung="Ab dieser Menge gilt der Gebindepreis." />)
+
+    const feld = screen.getByLabelText('Gebindegröße')
+    fireEvent.blur(feld)
+
+    await screen.findByRole('alert')
+    const text = beschreibung(feld)
+    expect(text.startsWith(GANZZAHL_SATZ)).toBe(true)
+    expect(text.endsWith('Ab dieser Menge gilt der Gebindepreis.')).toBe(true)
+  })
+
+  it('ohne Erklärung kein zusätzliches Element', async () => {
+    const { container } = render(<Huelle pruefe={() => GANZZAHL_SATZ} />)
+
+    const feld = screen.getByLabelText('Gebindegröße')
+    expect(feld.getAttribute('aria-describedby')).toBeNull()
+    expect(container.querySelectorAll('p')).toHaveLength(0)
+
+    fireEvent.blur(feld)
+    const satz = await screen.findByRole('alert')
+    expect(feld.getAttribute('aria-describedby')).toBe(satz.getAttribute('id'))
+    expect(container.querySelectorAll('p')).toHaveLength(1)
   })
 })

@@ -19,7 +19,17 @@ import { Geldfeld } from './Geldfeld'
  */
 const GELD_SATZ = 'Bitte einen Betrag wie 3,50 eingeben.'
 
-function Huelle({ disabled, className }: { disabled?: boolean; className?: string }) {
+function Huelle({
+  disabled,
+  className,
+  erklaerung,
+  beschriebenVon,
+}: {
+  disabled?: boolean
+  className?: string
+  erklaerung?: string
+  beschriebenVon?: string
+}) {
   const [wert, setWert] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
 
@@ -32,8 +42,16 @@ function Huelle({ disabled, className }: { disabled?: boolean; className?: strin
       onFehler={setFehler}
       disabled={disabled}
       className={className}
+      erklaerung={erklaerung}
+      beschriebenVon={beschriebenVon}
     />
   )
+}
+
+/** Der Text hinter aria-describedby, Kennung fuer Kennung aufgeloest (ohne jest-dom). */
+function beschreibung(feld: HTMLElement): string {
+  const ids = (feld.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+  return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
 }
 
 describe('Geldfeld — Text hinein, Cent hinaus', () => {
@@ -134,5 +152,53 @@ describe('Geldfeld — Text hinein, Cent hinaus', () => {
     // Browsers stillschweigend. Bewusst `not.toBe('number')` und nicht
     // `toBe('text')` — das Feld setzt heute gar kein type-Attribut.
     expect(feld.getAttribute('type')).not.toBe('number')
+  })
+
+  it('zeigt die Erklärung und verweist darauf', () => {
+    render(<Huelle erklaerung="Ab dieser Menge gilt der Gebindepreis." />)
+
+    const feld = screen.getByLabelText('Gegeben')
+    expect(beschreibung(feld)).toBe('Ab dieser Menge gilt der Gebindepreis.')
+    const absatz = screen.getByText('Ab dieser Menge gilt der Gebindepreis.')
+    expect(absatz.tagName).toBe('P')
+    expect(absatz.className).toContain('text-text-schwach')
+  })
+
+  it('nennt ein vorhandenes beschriebenVon vor der Erklärung', () => {
+    render(
+      <>
+        <p id="fremd">Sperrgrund</p>
+        <Huelle erklaerung="Ab dieser Menge gilt der Gebindepreis." beschriebenVon="fremd" />
+      </>,
+    )
+
+    const feld = screen.getByLabelText('Gegeben')
+    expect(beschreibung(feld)).toBe('Sperrgrund Ab dieser Menge gilt der Gebindepreis.')
+  })
+
+  it('nennt bei Fehler Fehler und Erklärung', () => {
+    render(<Huelle erklaerung="Ab dieser Menge gilt der Gebindepreis." />)
+
+    const feld = screen.getByLabelText('Gegeben')
+    fireEvent.change(feld, { target: { value: 'drei fuffzig' } })
+    fireEvent.blur(feld)
+
+    const text = beschreibung(feld)
+    expect(text.startsWith(GELD_SATZ)).toBe(true)
+    expect(text.endsWith('Ab dieser Menge gilt der Gebindepreis.')).toBe(true)
+  })
+
+  it('ohne Erklärung kein zusätzliches Element', () => {
+    const { container } = render(<Huelle beschriebenVon="fremd" />)
+
+    const feld = screen.getByLabelText('Gegeben')
+    expect(feld.getAttribute('aria-describedby')).toBe('fremd')
+    expect(container.querySelectorAll('p')).toHaveLength(0)
+
+    fireEvent.change(feld, { target: { value: 'drei fuffzig' } })
+    fireEvent.blur(feld)
+    const meldung = screen.getByRole('alert')
+    expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
+    expect(container.querySelectorAll('p')).toHaveLength(1)
   })
 })

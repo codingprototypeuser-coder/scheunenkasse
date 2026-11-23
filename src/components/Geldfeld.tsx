@@ -36,6 +36,7 @@ export function Geldfeld({
   ungueltig = false,
   beschriebenVon,
   className = '',
+  erklaerung,
   children,
 }: {
   beschriftung: string
@@ -87,6 +88,13 @@ export function Geldfeld({
    * kein Layout.
    */
   className?: string
+  /**
+   * Eine Zeile Klartext unter dem Feld, die sagt, was der Betrag bedeutet. Der
+   * Input verweist per aria-describedby darauf: ohne eigenen Fehler nach einem
+   * vorhandenen `beschriebenVon`, mit Fehler nach dem Fehlersatz. Ohne das Prop
+   * aendert sich nichts.
+   */
+  erklaerung?: ReactNode
   children?: ReactNode
 }) {
   /**
@@ -96,6 +104,12 @@ export function Geldfeld({
    * zu welchem Feld welcher gehoert.
    */
   const fehlerId = useId()
+  const erklaerungId = useId()
+  const hatErklaerung = erklaerung !== undefined && erklaerung !== null && erklaerung !== false
+  const verweise =
+    [fehler === null ? beschriebenVon : fehlerId, hatErklaerung ? erklaerungId : undefined]
+      .filter((id) => id !== undefined)
+      .join(' ') || undefined
 
   /**
    * Ob das Feld als unbrauchbar dasteht — aus eigenem Fehlersatz ODER weil der
@@ -142,7 +156,7 @@ export function Geldfeld({
           // Der EIGENE Satz gewinnt beim Verweis (siehe `beschriebenVon`);
           // `markiert` deckt dagegen beide Gruende ab.
           aria-invalid={markiert}
-          aria-describedby={fehler === null ? beschriebenVon : fehlerId}
+          aria-describedby={verweise}
           value={wert}
           onChange={(e) => {
             // Der Satz verschwindet beim Tippen, sonst bliebe die
@@ -153,6 +167,11 @@ export function Geldfeld({
           onBlur={verlassen}
         />
       </label>
+      {hatErklaerung && (
+        <p id={erklaerungId} className="text-sm text-text-schwach">
+          {erklaerung}
+        </p>
+      )}
       {fehler !== null && (
         // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter sein
         // Feld, nicht in einen zweiten Rahmen daneben — ein Kasten je Feld

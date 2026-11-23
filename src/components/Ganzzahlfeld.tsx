@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import type { ReactNode } from 'react'
 
 /**
  * Ein Ganzzahlfeld als TEXTFELD mit Ziffern-Tastatur (Ruling R99).
@@ -52,6 +53,7 @@ export function Ganzzahlfeld({
   pruefe,
   disabled,
   className = '',
+  erklaerung,
 }: {
   beschriftung: string
   /**
@@ -86,8 +88,20 @@ export function Ganzzahlfeld({
    * kein Layout.
    */
   className?: string
+  /**
+   * Eine Zeile Klartext unter dem Feld, die sagt, was die Zahl bedeutet. Der
+   * Input verweist per aria-describedby darauf, nach dem Fehlersatz, falls einer
+   * steht. Ohne das Prop aendert sich nichts.
+   */
+  erklaerung?: ReactNode
 }) {
   const fehlerId = useId()
+  const erklaerungId = useId()
+  const hatErklaerung = erklaerung !== undefined && erklaerung !== null && erklaerung !== false
+  const beschriebenVon =
+    [fehler === null ? null : fehlerId, hatErklaerung ? erklaerungId : null]
+      .filter((id) => id !== null)
+      .join(' ') || undefined
 
   return (
     <div className="flex flex-col gap-1">
@@ -104,7 +118,7 @@ export function Ganzzahlfeld({
           disabled={disabled}
           className={`min-h-touch rounded-kachel border border-rand bg-flaeche px-3 ${className}`}
           aria-invalid={fehler !== null}
-          aria-describedby={fehler === null ? undefined : fehlerId}
+          aria-describedby={beschriebenVon}
           value={wert}
           onChange={(e) => {
             onFehler(null)
@@ -113,6 +127,11 @@ export function Ganzzahlfeld({
           onBlur={() => onFehler(pruefe(wert))}
         />
       </label>
+      {hatErklaerung && (
+        <p id={erklaerungId} className="text-sm text-text-schwach">
+          {erklaerung}
+        </p>
+      )}
       {fehler !== null && (
         // role="alert" und KEIN Hinweis-Kasten: Der Satz gehoert unter sein
         // Feld — ein Kasten je Feld machte aus einem Tippfehler eine
