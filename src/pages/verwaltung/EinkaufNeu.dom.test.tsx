@@ -94,6 +94,12 @@ function fuelleEineZeile() {
 }
 
 describe('EinkaufNeu', () => {
+  it('nennt Titel und Knopf mit den neuen Wörtern', async () => {
+    await baue()
+    expect(screen.getByRole('heading', { name: 'Lieferung erfassen' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Lieferung speichern' })).toBeDefined()
+  })
+
   it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
     await baue()
     fuelleEineZeile()
@@ -284,7 +290,11 @@ describe('EinkaufNeu', () => {
   it('zeigt einen Leerzustand statt eines leeren Auswahlfeldes', async () => {
     vi.mocked(ladeArtikel).mockResolvedValue([])
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
-    expect(await screen.findByText(/kein aktives Getränk angelegt/i)).toBeDefined()
+    expect(
+      await screen.findByText(
+        'Es ist kein aktives Getränk angelegt. Eine Lieferung geht immer auf ein Getränk. Sobald eines angelegt und aktiv ist, steht es hier zur Wahl.',
+      ),
+    ).toBeDefined()
     expect(screen.getByRole('link', { name: /Getränke/i })).toBeDefined()
   })
 })

@@ -495,7 +495,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         >
           <p>
             Es ist kein aktiver Lieferant angelegt. Eine Lieferung gehört immer zu einem
-            Lieferanten — sobald einer angelegt und aktiv ist, steht er hier zur Wahl.
+            Lieferanten. Sobald einer angelegt und aktiv ist, steht er hier zur Wahl.
           </p>
         </Hinweis>
       )}
@@ -513,8 +513,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           }
         >
           <p>
-            Es ist kein aktives Getränk angelegt. Eine Lieferung geht immer auf Getränke, sobald eines angelegt
-            und aktiv ist, steht er hier zur Wahl.
+            Es ist kein aktives Getränk angelegt. Eine Lieferung geht immer auf ein Getränk.
+            Sobald eines angelegt und aktiv ist, steht es hier zur Wahl.
           </p>
         </Hinweis>
       )}
