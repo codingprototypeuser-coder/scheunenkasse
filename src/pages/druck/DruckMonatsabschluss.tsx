@@ -31,7 +31,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
   return (
     <>
       <Druckkopf
-        titel={`Monatsabschluss ${monatName(b.monat)}, Fassung ${abschluss.version}`}
+        titel={`Monatsabrechnung ${monatName(b.monat)}, Stand vom ${formatiereDatum(abschluss.erstelltAm)}`}
         untertitel={`Zeitraum: ${formatiereZeitpunkt(b.zeitraumVon)} bis ${formatiereZeitpunkt(b.zeitraumBis)}`}
         unterschrift
       />
@@ -48,20 +48,20 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         <h2 className="text-lg font-medium">Umsatz gesamt</h2>
         <p><Betrag cent={b.umsatzGesamtCent} /></p>
         <p>
-          Rohertrag gesamt: <Betrag cent={b.rohertragGesamtCent} unbekannt="unbekannt" />
+          Verdienst gesamt: <Betrag cent={b.rohertragGesamtCent} unbekannt="unbekannt" />
           {b.rohertragGesamtUnvollstaendig && ' (unvollständig)'}
         </p>
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Umsatz je Artikel und Preisliste</h2>
+        <h2 className="text-lg font-medium">Umsatz je Getränk und Preisliste</h2>
         {b.umsatzArtikel.length === 0 ? (
           <p>In diesem Monat wurde nichts verkauft.</p>
         ) : (
-          <table aria-label="Umsatz je Artikel und Preisliste" className="w-full border-collapse text-left">
+          <table aria-label="Umsatz je Getränk und Preisliste" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              <th scope="col" className={TH}>Artikel</th><th scope="col" className={TH}>Preisliste</th>
-              <th scope="col" className={TH}>Menge</th><th scope="col" className={TH}>Umsatz</th><th scope="col" className={TH}>Rohertrag</th>
+              <th scope="col" className={TH}>Getränk</th><th scope="col" className={TH}>Preisliste</th>
+              <th scope="col" className={TH}>Menge</th><th scope="col" className={TH}>Umsatz</th><th scope="col" className={TH}>Verdienst (Verkauf minus Einkauf)</th>
             </tr></thead>
             <tbody>
               {b.umsatzArtikel.map((z) => (
@@ -77,14 +77,14 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Rangliste je Artikel</h2>
+        <h2 className="text-lg font-medium">Rangliste je Getränk</h2>
         {b.ranglisteArtikel.length === 0 ? (
           <p>In diesem Monat wurde nichts verkauft.</p>
         ) : (
-          <table aria-label="Rangliste je Artikel" className="w-full border-collapse text-left">
+          <table aria-label="Rangliste je Getränk" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              <th scope="col" className={TH}>Artikel</th><th scope="col" className={TH}>Menge</th>
-              <th scope="col" className={TH}>Umsatz</th><th scope="col" className={TH}>Rohertrag</th>
+              <th scope="col" className={TH}>Getränk</th><th scope="col" className={TH}>Menge</th>
+              <th scope="col" className={TH}>Umsatz</th><th scope="col" className={TH}>Verdienst (Verkauf minus Einkauf)</th>
             </tr></thead>
             <tbody>
               {b.ranglisteArtikel.map((z) => (
@@ -100,11 +100,11 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Wareneingänge</h2>
+        <h2 className="text-lg font-medium">Lieferungen</h2>
         {b.wareneingaenge.length === 0 ? (
-          <p>Keine Wareneingänge in diesem Monat</p>
+          <p>Keine Lieferungen in diesem Monat</p>
         ) : (
-          <table aria-label="Wareneingänge" className="w-full border-collapse text-left">
+          <table aria-label="Lieferungen" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
               <th scope="col" className={TH}>Lieferant</th><th scope="col" className={TH}>Lieferdatum</th><th scope="col" className={TH}>Summe</th>
             </tr></thead>
@@ -121,15 +121,15 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Kassenabschlüsse</h2>
+        <h2 className="text-lg font-medium">Abrechnungen</h2>
         {b.kassenabschluesse.length === 0 ? (
-          <p>Keine Kassenabschlüsse in diesem Monat</p>
+          <p>Keine Abrechnungen in diesem Monat</p>
         ) : (
           <>
-            <table aria-label="Kassenabschlüsse" className="w-full border-collapse text-left">
+            <table aria-label="Abrechnungen" className="w-full border-collapse text-left">
               <thead><tr className="border-b border-rand">
-                <th scope="col" className={TH}>Zeitraum</th><th scope="col" className={TH}>Soll</th><th scope="col" className={TH}>Ist</th>
-                <th scope="col" className={TH}>Differenz</th><th scope="col" className={TH}>Übergabe</th><th scope="col" className={TH}>Merkmale</th>
+                <th scope="col" className={TH}>Zeitraum</th><th scope="col" className={TH}>Erwartet</th><th scope="col" className={TH}>Gezählt</th>
+                <th scope="col" className={TH}>Unterschied</th><th scope="col" className={TH}>In den Tresor</th><th scope="col" className={TH}>Merkmale</th>
               </tr></thead>
               <tbody>
                 {b.kassenabschluesse.map((k) => (
@@ -150,14 +150,14 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
           Monat Geld im Tresor haben, ohne dass ein Kassenabschluss in ihm
           beginnt — unter der Abschlusstabelle verschwaende die Summe dann. */}
       <section>
-        <h2 className="text-lg font-medium">Tresorübergaben</h2>
-        <p>Beim Abschluss übergeben: <Betrag cent={b.uebergabeAbschlussCent} /></p>
-        <p>Zwischendurch übergeben: <Betrag cent={b.uebergabeZwischenCent} /></p>
-        <p><strong>Summe der Tresorübergaben: <Betrag cent={b.uebergabeSummeCent} /></strong></p>
+        <h2 className="text-lg font-medium">In den Tresor</h2>
+        <p>Bei der Abrechnung in den Tresor: <Betrag cent={b.uebergabeAbschlussCent} /></p>
+        <p>Zwischendurch in den Tresor: <Betrag cent={b.uebergabeZwischenCent} /></p>
+        <p><strong>Insgesamt in den Tresor: <Betrag cent={b.uebergabeSummeCent} /></strong></p>
         {b.zwischenuebergaben.length === 0 ? (
           <p>Zwischendurch wurde kein Geld in den Tresor gegeben</p>
         ) : (
-          <table aria-label="Tresorübergaben" className="w-full border-collapse text-left">
+          <table aria-label="Zwischendurch in den Tresor" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
               <th scope="col" className={TH}>Übergeben am</th><th scope="col" className={TH}>Betrag</th>
               <th scope="col" className={TH}>Person</th><th scope="col" className={TH}>Bemerkung</th>
@@ -184,7 +184,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         ) : (
           <table aria-label="Bestandsveränderung" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              <th scope="col" className={TH}>Artikel</th><th scope="col" className={TH}>Veränderung</th>
+              <th scope="col" className={TH}>Getränk</th><th scope="col" className={TH}>Veränderung</th>
             </tr></thead>
             <tbody>
               {b.bestandsveraenderung.map((v) => (
@@ -207,19 +207,19 @@ export function DruckMonatsabschluss({ client }: { client: Kassenclient }) {
     [client, id],
   )
   const abschluss = zustand.phase === 'bereit' ? zustand.daten : null
-  const titel = abschluss === null ? 'Monatsabschluss' : `Monatsabschluss ${abschluss.monat} Fassung ${abschluss.version}`
+  const titel = abschluss === null ? 'Monatsabrechnung' : `Monatsabrechnung ${abschluss.monat}, Stand vom ${formatiereDatum(abschluss.erstelltAm)}`
 
   return (
-    <Druckseite titel={titel} zurueck={{ zu: `/verwaltung/monatsabschluss/${id ?? ''}`, text: 'Zurück zum Monatsabschluss' }}>
-      {zustand.phase === 'laedt' && <Warten text="Monatsabschluss wird geladen …" />}
+    <Druckseite titel={titel} zurueck={{ zu: `/verwaltung/monatsabschluss/${id ?? ''}`, text: 'Zurück zur Monatsabrechnung' }}>
+      {zustand.phase === 'laedt' && <Warten text="Monatsabrechnung wird geladen …" />}
       {zustand.phase === 'fehler' && (
-        <Hinweis art="fehler" titel="Der Monatsabschluss konnte nicht geladen werden">
+        <Hinweis art="fehler" titel="Die Monatsabrechnung konnte nicht geladen werden">
           <p>{zustand.fehler.message}</p>
         </Hinweis>
       )}
       {zustand.phase === 'bereit' && abschluss === null && (
-        <Hinweis art="info" titel="Diesen Monatsabschluss gibt es nicht">
-          <p>Entweder wurde er nie erzeugt, oder die Adresse ist nicht mehr gültig.</p>
+        <Hinweis art="info" titel="Diese Monatsabrechnung gibt es nicht">
+          <p>Entweder wurde sie nie erzeugt, oder die Adresse ist nicht mehr gültig.</p>
         </Hinweis>
       )}
       {abschluss !== null && <Berichtsteile abschluss={abschluss} />}

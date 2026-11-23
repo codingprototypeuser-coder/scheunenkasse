@@ -98,7 +98,8 @@ describe('Monatsabschluss', () => {
     // als title an der Zelle, damit sie auffindbar bleibt.
     const zelle = await screen.findByText(monatName(ANDERER_MONAT))
     expect(zelle.getAttribute('title')).toBe(ANDERER_MONAT)
-    expect(screen.getByText('Fassung 2')).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Stand vom 01.09.2026' })).toBeDefined()
+    expect(screen.queryByText(/Fassung/)).toBeNull()
   })
 
   it('zeigt das Begruendungsfeld erst, wenn fuer den gewaehlten Monat bereits eine Fassung existiert', async () => {
@@ -170,7 +171,7 @@ describe('Monatsabschluss', () => {
         expect.objectContaining({ monat: ANDERER_MONAT }),
       )
     })
-    expect(screen.getByText('Monatsabschluss erzeugt.')).toBeDefined()
+    expect(screen.getByText('Monatsabrechnung erzeugt.')).toBeDefined()
   })
 
   it('ist mit dem Vormonat vorbelegt und nicht mit dem laufenden Monat (Ruling R52)', async () => {
@@ -185,8 +186,8 @@ describe('Monatsabschluss', () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
     baue()
 
-    await waitFor(() => screen.getByText('Es liegen noch keine Monatsabschlüsse vor'))
-    expect(screen.getByText(/Der erste Abschluss entsteht unten/)).toBeDefined()
+    await waitFor(() => screen.getByText('Es liegen noch keine Monatsabrechnungen vor'))
+    expect(screen.getByText(/Die erste Monatsabrechnung entsteht unten/)).toBeDefined()
   })
 
   it('behaelt die Kennung nach einem Fehler — ein Wiederholungsklick trifft denselben Vorgang', async () => {
@@ -249,7 +250,7 @@ describe('Monatsabschluss', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
     await waitFor(() => screen.getByText('Die Liste wird neu geladen …'))
-    expect(screen.queryByText('Es liegen noch keine Monatsabschlüsse vor')).toBeNull()
+    expect(screen.queryByText('Es liegen noch keine Monatsabrechnungen vor')).toBeNull()
 
     nachladeVersprechen.aufloesen([fassung()])
     await waitFor(() => expect(screen.queryByText(/wird neu geladen/)).toBeNull())
@@ -321,6 +322,6 @@ describe('Monatsabschluss', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
 
-    await waitFor(() => screen.getByText('Dieser Monatsabschluss war bereits gebucht.'))
+    await waitFor(() => screen.getByText('Diese Monatsabrechnung war bereits gebucht.'))
   })
 })

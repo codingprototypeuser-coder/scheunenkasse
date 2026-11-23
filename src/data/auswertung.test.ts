@@ -32,7 +32,7 @@ const BERICHT_ROH = {
   rohertrag_gesamt_unvollstaendig: false,
   umsatz_artikel: [{
     artikel_id: 'a1', artikel_bezeichnung: 'Pils', artikel_groesse: null,
-    preisliste_id: 'p1', preisliste_bezeichnung: 'Standardpreise', preisliste_ist_standard: true,
+    preisliste_id: 'p1', preisliste_bezeichnung: 'Normale Preise', preisliste_ist_standard: true,
     menge: 2, umsatz_cent: 700, rohertrag_cent: 400, rohertrag_unvollstaendig: false,
   }],
   rangliste_artikel: [{
@@ -67,7 +67,7 @@ const BERICHT_DOMAENE: MonatsberichtDaten = {
   rohertragGesamtUnvollstaendig: false,
   umsatzArtikel: [{
     artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: null,
-    preislisteId: 'p1', preislisteBezeichnung: 'Standardpreise', preislisteIstStandard: true,
+    preislisteId: 'p1', preislisteBezeichnung: 'Normale Preise', preislisteIstStandard: true,
     menge: 2, umsatzCent: 700, rohertragCent: 400, rohertragUnvollstaendig: false,
   }],
   ranglisteArtikel: [{
@@ -105,7 +105,7 @@ describe('ladeAuswertungArtikel', () => {
       .mockResolvedValueOnce({
         data: [{
           artikel_id: 'a1', artikel_bezeichnung: 'Pils', artikel_groesse: '0,5 l',
-          preisliste_id: 'p1', preisliste_bezeichnung: 'Standardpreise', preisliste_ist_standard: true,
+          preisliste_id: 'p1', preisliste_bezeichnung: 'Normale Preise', preisliste_ist_standard: true,
           menge: 4, umsatz_cent: 1250, rohertrag_cent: 930, rohertrag_unvollstaendig: false,
         }],
         error: null, status: 200,
@@ -126,7 +126,7 @@ describe('ladeAuswertungArtikel', () => {
     })
     expect(ergebnis.jePreisliste).toEqual([{
       artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l',
-      preislisteId: 'p1', preislisteBezeichnung: 'Standardpreise', preislisteIstStandard: true,
+      preislisteId: 'p1', preislisteBezeichnung: 'Normale Preise', preislisteIstStandard: true,
       menge: 4, umsatzCent: 1250, rohertragCent: 930, rohertragUnvollstaendig: false,
     }])
     expect(ergebnis.jeArtikel).toEqual([{

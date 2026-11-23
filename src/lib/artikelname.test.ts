@@ -12,8 +12,8 @@ describe('artikelName', () => {
 
 describe('merkmaleText', () => {
   it('zaehlt die gesetzten Merkmale in fester Reihenfolge auf', () => {
-    expect(merkmaleText({ korrigiert: true, gegengezeichnet: true })).toBe('korrigiert, gegengezeichnet')
-    expect(merkmaleText({ korrigiert: false, gegengezeichnet: true })).toBe('gegengezeichnet')
+    expect(merkmaleText({ korrigiert: true, gegengezeichnet: true })).toBe('korrigiert, mit zweiter Person')
+    expect(merkmaleText({ korrigiert: false, gegengezeichnet: true })).toBe('mit zweiter Person')
   })
   it('ist leer, wenn kein Merkmal gesetzt ist', () => {
     expect(merkmaleText({ korrigiert: false, gegengezeichnet: false })).toBe('')

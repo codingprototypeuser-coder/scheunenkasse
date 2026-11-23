@@ -66,10 +66,13 @@ import { useAsync } from '../../lib/useAsync'
  */
 type Spalte = 'menge' | 'umsatz' | 'rohertrag'
 
+// Spaltenkopf der Verdienstspalte (sichtbar und als data-label am Telefon).
+const VERDIENST = 'Verdienst (Verkauf minus Einkauf)'
+
 const F42_FUSSNOTE =
-  'Enthält auch Artikel, die mangels eigenem Sonderpreis zum Standardpreis fielen (F-42).'
+  'Enthält auch Getränke, die ohne eigenen Festpreis zu den normalen Preisen verkauft wurden (F-42).'
 const ROHERTRAG_UNVOLLSTAENDIG_SATZ =
-  'Die Rohertragssumme ist unvollständig — mindestens ein Artikel hat keinen bekannten Einstandspreis.'
+  'Die Verdienstsumme ist unvollständig. Für mindestens ein Getränk ist der Einkaufspreis unbekannt.'
 
 interface SortierbareZeile {
   menge: number
@@ -224,7 +227,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Auswertungen</h2>
+      <h2 className="text-xl font-semibold tracking-tight">Umsätze</h2>
 
       <div role="group" aria-label="Zeitraum" className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">
@@ -275,13 +278,13 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
       {/* Ruling R53: die Grenze ist `daten === null`, nicht `phase === 'laedt'`
           — siehe den Kopfkommentar oben. */}
       {zeitraumGueltig && daten === null && zustand.phase !== 'fehler' && (
-        <Warten text="Die Auswertungen werden geladen …" />
+        <Warten text="Die Umsätze werden geladen …" />
       )}
 
       {zeitraumGueltig && zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Die Auswertungen konnten nicht geladen werden"
+          titel="Die Umsätze konnten nicht geladen werden"
           aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           <p>{zustand.fehler.message}</p>
@@ -294,7 +297,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
           im Kopfkommentar begruendet. */}
       {daten !== null && zustand.laedtNach && (
         <p role="status" className="text-text-schwach">
-          Die Auswertungen werden neu geladen …
+          Die Umsätze werden neu geladen …
         </p>
       )}
 
@@ -319,7 +322,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
               aria-pressed={ansicht === 'artikel'}
               onClick={zeigeArtikelAnsicht}
             >
-              Rangliste je Artikel
+              Rangliste je Getränk
             </Knopf>
             <Knopf onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
           </div>
@@ -356,13 +359,13 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
             />
           )}
 
-          <h3 className="text-lg font-semibold">Gegenzeichnung</h3>
+          <h3 className="text-lg font-semibold">Anteil mit zweiter Person</h3>
           <Knopf
             onClick={() =>
               herunterladen(() => dateiHerunterladen(dateiname('gegenzeichnung', heuteBerlin()), gegenzeichnungCsv(daten.gegenzeichnung)))
             }
           >
-            Gegenzeichnung als CSV
+            Zweite Person als CSV
           </Knopf>
           {/* Ruling R8/Punkt 5, wie an den beiden Tabellen oben: der Leersatz
               erscheint nur, wenn wirklich nichts nachgeladen wird — sonst
@@ -373,29 +376,29 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
               beiden Zweige zwaengen — entweder zeigte sie dann faelschlich
               den Leersatz, oder sie rechnete "0 von 0 (NaN %)" aus. */}
           {daten.gegenzeichnung.anzahlGesamt === 0 && !zustand.laedtNach && (
-            <Hinweis art="info" titel="Keine Kassenabschlüsse im gewählten Zeitraum">
-              <p>Im gewählten Zeitraum wurde kein Kassenabschluss gebucht.</p>
+            <Hinweis art="info" titel="Keine Abrechnungen im gewählten Zeitraum">
+              <p>Im gewählten Zeitraum wurde keine Abrechnung gebucht.</p>
             </Hinweis>
           )}
           {daten.gegenzeichnung.anzahlGesamt > 0 && (
             <p>
-              {daten.gegenzeichnung.anzahlGegengezeichnet} von {daten.gegenzeichnung.anzahlGesamt} Kassenabschlüssen
-              gegengezeichnet (
+              {daten.gegenzeichnung.anzahlGegengezeichnet} von {daten.gegenzeichnung.anzahlGesamt} Abrechnungen
+              mit zweiter Person (
               {/* Ganzzahlige Rechnung, kein toFixed (CLAUDE.md) — Ruling R37. */}
               {Math.round((daten.gegenzeichnung.anzahlGegengezeichnet * 100) / daten.gegenzeichnung.anzahlGesamt)} %)
             </p>
           )}
 
-          <h3 className="text-lg font-semibold">Verspätete Bons</h3>
+          <h3 className="text-lg font-semibold">Spät übertragene Bons</h3>
           <Knopf
             onClick={() =>
               herunterladen(() => dateiHerunterladen(dateiname('verspaetete-bons', heuteBerlin()), verspaeteteBonsCsv(daten.verspaetet)))
             }
           >
-            Verspätete Bons als CSV
+            Spät übertragene Bons als CSV
           </Knopf>
           {daten.verspaetet.length === 0 && !zustand.laedtNach && (
-            <Hinweis art="info" titel="Keine verspäteten Bons im gewählten Zeitraum">
+            <Hinweis art="info" titel="Keine spät übertragenen Bons im gewählten Zeitraum">
               <p>Alle Bons des gewählten Zeitraums wurden rechtzeitig empfangen.</p>
             </Hinweis>
           )}
@@ -419,7 +422,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 const SORTIERSPALTEN: { spalte: Spalte; beschriftung: string }[] = [
   { spalte: 'menge', beschriftung: 'Menge' },
   { spalte: 'umsatz', beschriftung: 'Umsatz' },
-  { spalte: 'rohertrag', beschriftung: 'Rohertrag' },
+  { spalte: 'rohertrag', beschriftung: VERDIENST },
 ]
 
 /**
@@ -509,7 +512,7 @@ function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreis
   return (
     <tfoot>
       <tr role="row" className="border-t-2 border-rand font-semibold">
-        <td role="cell" data-label="Artikel" className="py-2">
+        <td role="cell" data-label="Getränk" className="py-2">
           Gesamt
         </td>
         {mitPreislistenSpalte && <td role="cell" data-label="Preisliste" className="py-2" />}
@@ -519,8 +522,8 @@ function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreis
         <td role="cell" data-label="Umsatz" className="py-2">
           <Betrag cent={gesamt.umsatzCent} />
         </td>
-        <td role="cell" data-label="Rohertrag" className="py-2">
-          <Betrag cent={gesamt.rohertragCent} unbekannt="Einstandspreis unbekannt" />
+        <td role="cell" data-label={VERDIENST} className="py-2">
+          <Betrag cent={gesamt.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
         </td>
       </tr>
       {gesamt.unvollstaendig && (
@@ -564,14 +567,14 @@ function TabelleJePreisliste({
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="py-2">
-            Artikel
+            Getränk
           </th>
           <th scope="col" role="columnheader" className="py-2">
             Preisliste
           </th>
           <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} />
           <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} />
-          <SortierSpalte spalte="rohertrag" beschriftung="Rohertrag" sortierung={sortierung} />
+          <SortierSpalte spalte="rohertrag" beschriftung={VERDIENST} sortierung={sortierung} />
         </tr>
       </thead>
       <tbody>
@@ -607,7 +610,7 @@ function TabelleJePreisliste({
               )}
               {gruppe.zeilen.map((zeile) => (
                 <tr role="row" key={`${zeile.artikelId}-${zeile.preislisteId}`} className="border-b border-rand">
-                  <td role="cell" data-label="Artikel" className="py-2">
+                  <td role="cell" data-label="Getränk" className="py-2">
                     {artikelName(zeile.artikelBezeichnung, zeile.artikelGroesse)}
                   </td>
                   <td role="cell" data-label="Preisliste" className="py-2">
@@ -619,13 +622,13 @@ function TabelleJePreisliste({
                   <td role="cell" data-label="Umsatz" className="py-2">
                     <Betrag cent={zeile.umsatzCent} />
                   </td>
-                  <td role="cell" data-label="Rohertrag" className="py-2">
-                    <Betrag cent={zeile.rohertragCent} unbekannt="Einstandspreis unbekannt" />
+                  <td role="cell" data-label={VERDIENST} className="py-2">
+                    <Betrag cent={zeile.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
                   </td>
                 </tr>
               ))}
               <tr role="row" className="border-b border-rand font-semibold">
-                <td role="cell" data-label="Artikel" className="py-2">
+                <td role="cell" data-label="Getränk" className="py-2">
                   {`Summe ${gruppe.preislisteBezeichnung}`}
                 </td>
                 <td role="cell" data-label="Preisliste" className="py-2" />
@@ -635,8 +638,8 @@ function TabelleJePreisliste({
                 <td role="cell" data-label="Umsatz" className="py-2">
                   <Betrag cent={summe.umsatzCent} />
                 </td>
-                <td role="cell" data-label="Rohertrag" className="py-2">
-                  <Betrag cent={summe.rohertragCent} unbekannt="Einstandspreis unbekannt" />
+                <td role="cell" data-label={VERDIENST} className="py-2">
+                  <Betrag cent={summe.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
                 </td>
               </tr>
             </Fragment>
@@ -674,17 +677,17 @@ function TabelleJeArtikel({
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="py-2">
-            Artikel
+            Getränk
           </th>
           <SortierSpalte spalte="menge" beschriftung="Menge" sortierung={sortierung} />
           <SortierSpalte spalte="umsatz" beschriftung="Umsatz" sortierung={sortierung} />
-          <SortierSpalte spalte="rohertrag" beschriftung="Rohertrag" sortierung={sortierung} />
+          <SortierSpalte spalte="rohertrag" beschriftung={VERDIENST} sortierung={sortierung} />
         </tr>
       </thead>
       <tbody>
         {sortiert.map((zeile) => (
           <tr role="row" key={zeile.artikelId} className="border-b border-rand">
-            <td role="cell" data-label="Artikel" className="py-2">
+            <td role="cell" data-label="Getränk" className="py-2">
               {artikelName(zeile.artikelBezeichnung, zeile.artikelGroesse)}
             </td>
             <td role="cell" data-label="Menge" className="py-2">
@@ -693,8 +696,8 @@ function TabelleJeArtikel({
             <td role="cell" data-label="Umsatz" className="py-2">
               <Betrag cent={zeile.umsatzCent} />
             </td>
-            <td role="cell" data-label="Rohertrag" className="py-2">
-              <Betrag cent={zeile.rohertragCent} unbekannt="Einstandspreis unbekannt" />
+            <td role="cell" data-label={VERDIENST} className="py-2">
+              <Betrag cent={zeile.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
             </td>
           </tr>
         ))}

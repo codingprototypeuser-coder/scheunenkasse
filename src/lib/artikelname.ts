@@ -11,9 +11,9 @@ export function artikelName(bezeichnung: string, groesse: string | null): string
   return groesse === null ? bezeichnung : `${bezeichnung} ${groesse}`
 }
 
-/** Merkmale eines Kassenabschlusses als Aufzaehlung: "korrigiert, gegengezeichnet", sonst leer. */
+/** Merkmale eines Kassenabschlusses als Aufzaehlung: "korrigiert, mit zweiter Person", sonst leer. */
 export function merkmaleText(k: { korrigiert: boolean; gegengezeichnet: boolean }): string {
-  return [k.korrigiert ? 'korrigiert' : null, k.gegengezeichnet ? 'gegengezeichnet' : null]
+  return [k.korrigiert ? 'korrigiert' : null, k.gegengezeichnet ? 'mit zweiter Person' : null]
     .filter((m) => m !== null)
     .join(', ')
 }

@@ -49,12 +49,12 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   // Aufruf steht in onClick, das keine React-Fehlergrenze faengt.
   const [dateiFehler, setDateiFehler] = useState<string | null>(null)
 
-  if (zustand.phase === 'laedt') return <Warten text="Monatsabschluss wird geladen …" />
+  if (zustand.phase === 'laedt') return <Warten text="Monatsabrechnung wird geladen …" />
   if (zustand.phase === 'fehler') {
     return (
       <Hinweis
         art="fehler"
-        titel="Der Monatsabschluss konnte nicht geladen werden"
+        titel="Die Monatsabrechnung konnte nicht geladen werden"
         aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
       >
         <p>{zustand.fehler.message}</p>
@@ -65,8 +65,8 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   const abschluss = zustand.daten
   if (abschluss === null) {
     return (
-      <Hinweis art="info" titel="Diesen Monatsabschluss gibt es nicht">
-        <p>Entweder wurde er nie erzeugt, oder die Adresse ist nicht mehr gültig.</p>
+      <Hinweis art="info" titel="Diese Monatsabrechnung gibt es nicht">
+        <p>Entweder wurde sie nie erzeugt, oder die Adresse ist nicht mehr gültig.</p>
       </Hinweis>
     )
   }
@@ -93,7 +93,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
           {/* Ruling R60: „Monatsabschluss August 2026, Fassung 1“ — der
               Monatsname, nicht die Datenbankkennung. */}
           <h2 className="text-xl font-semibold tracking-tight">
-            Monatsabschluss {monatName(bericht.monat)}, Fassung {abschluss.version}
+            Monatsabrechnung {monatName(bericht.monat)}, Stand vom {formatiereDatum(abschluss.erstelltAm)}
           </h2>
           <p className="text-text-schwach">
             Zeitraum: {formatiereZeitpunkt(bericht.zeitraumVon)} bis {formatiereZeitpunkt(bericht.zeitraumBis)}
@@ -135,13 +135,13 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
           <Betrag cent={bericht.umsatzGesamtCent} />
         </p>
         <p>
-          Rohertrag gesamt: <Betrag cent={bericht.rohertragGesamtCent} unbekannt="unbekannt" />
+          Verdienst gesamt: <Betrag cent={bericht.rohertragGesamtCent} unbekannt="unbekannt" />
           {bericht.rohertragGesamtUnvollstaendig && ' (unvollständig)'}
         </p>
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-lg font-medium">Rangliste je Artikel</h3>
+        <h3 className="text-lg font-medium">Rangliste je Getränk</h3>
         {bericht.ranglisteArtikel.length === 0 ? (
           <Hinweis art="info" titel="Keine Verkäufe in diesem Monat">
             <p>In diesem Monat wurde nichts verkauft.</p>
@@ -151,7 +151,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
             <thead>
               <tr role="row" className="border-b border-rand">
                 <th scope="col" role="columnheader" className="py-2">
-                  Artikel
+                  Getränk
                 </th>
                 <th scope="col" role="columnheader" className="py-2">
                   Menge
@@ -160,14 +160,14 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                   Umsatz
                 </th>
                 <th scope="col" role="columnheader" className="py-2">
-                  Rohertrag
+                  Verdienst (Verkauf minus Einkauf)
                 </th>
               </tr>
             </thead>
             <tbody>
               {bericht.ranglisteArtikel.map((z) => (
                 <tr role="row" key={z.artikelId} className="border-b border-rand">
-                  <td role="cell" data-label="Artikel" className="py-2">
+                  <td role="cell" data-label="Getränk" className="py-2">
                     {artikelName(z.artikelBezeichnung, z.artikelGroesse)}
                   </td>
                   <td role="cell" data-label="Menge" className="py-2">
@@ -176,7 +176,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                   <td role="cell" data-label="Umsatz" className="py-2">
                     <Betrag cent={z.umsatzCent} />
                   </td>
-                  <td role="cell" data-label="Rohertrag" className="py-2">
+                  <td role="cell" data-label="Verdienst (Verkauf minus Einkauf)" className="py-2">
                     <Betrag cent={z.rohertragCent} unbekannt="unbekannt" />
                   </td>
                 </tr>
@@ -187,10 +187,10 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-lg font-medium">Wareneingänge</h3>
+        <h3 className="text-lg font-medium">Lieferungen</h3>
         {bericht.wareneingaenge.length === 0 ? (
-          <Hinweis art="info" titel="Keine Wareneingänge in diesem Monat">
-            <p>In diesem Monat wurde kein Wareneingang gebucht.</p>
+          <Hinweis art="info" titel="Keine Lieferungen in diesem Monat">
+            <p>In diesem Monat wurde keine Lieferung gespeichert.</p>
           </Hinweis>
         ) : (
           <table role="table" className="kartenliste w-full border-collapse text-left">
@@ -231,10 +231,10 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-lg font-medium">Kassenabschlüsse</h3>
+        <h3 className="text-lg font-medium">Abrechnungen</h3>
         {bericht.kassenabschluesse.length === 0 ? (
-          <Hinweis art="info" titel="Keine Kassenabschlüsse in diesem Monat">
-            <p>In diesem Monat wurde kein Kassenabschluss gebucht.</p>
+          <Hinweis art="info" titel="Keine Abrechnungen in diesem Monat">
+            <p>In diesem Monat wurde keine Abrechnung gebucht.</p>
           </Hinweis>
         ) : (
           <>
@@ -245,16 +245,16 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                     Zeitraum
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
-                    Soll
+                    Erwartet
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
-                    Ist
+                    Gezählt
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
-                    Differenz
+                    Unterschied
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
-                    Übergabe
+                    In den Tresor
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
                     Merkmale
@@ -267,16 +267,16 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                     <td role="cell" data-label="Zeitraum" className="py-2">
                       {formatiereZeitpunkt(k.zeitraumVon)} – {formatiereZeitpunkt(k.zeitraumBis)}
                     </td>
-                    <td role="cell" data-label="Soll" className="py-2">
+                    <td role="cell" data-label="Erwartet" className="py-2">
                       <Betrag cent={k.sollCent} />
                     </td>
-                    <td role="cell" data-label="Ist" className="py-2">
+                    <td role="cell" data-label="Gezählt" className="py-2">
                       <Betrag cent={k.istCent} />
                     </td>
-                    <td role="cell" data-label="Differenz" className="py-2">
+                    <td role="cell" data-label="Unterschied" className="py-2">
                       <Betrag cent={k.differenzCent} />
                     </td>
-                    <td role="cell" data-label="Übergabe" className="py-2">
+                    <td role="cell" data-label="In den Tresor" className="py-2">
                       <Betrag cent={k.uebergabeCent} />
                     </td>
                     <td role="cell" data-label="Merkmale" className="py-2">
@@ -296,16 +296,16 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
           kann ein Monat Geld im Tresor haben, ohne dass ein einziger
           Kassenabschluss in ihm beginnt. */}
       <section className="flex flex-col gap-2">
-        <h3 className="text-lg font-medium">Tresorübergaben</h3>
+        <h3 className="text-lg font-medium">In den Tresor</h3>
         <p>
-          Beim Abschluss übergeben: <Betrag cent={bericht.uebergabeAbschlussCent} />
+          Bei der Abrechnung in den Tresor: <Betrag cent={bericht.uebergabeAbschlussCent} />
         </p>
         <p>
-          Zwischendurch übergeben: <Betrag cent={bericht.uebergabeZwischenCent} />
+          Zwischendurch in den Tresor: <Betrag cent={bericht.uebergabeZwischenCent} />
         </p>
         <p>
           <strong>
-            Summe der Tresorübergaben: <Betrag cent={bericht.uebergabeSummeCent} />
+            Insgesamt in den Tresor: <Betrag cent={bericht.uebergabeSummeCent} />
           </strong>
         </p>
         {bericht.zwischenuebergaben.length === 0 ? (
@@ -364,7 +364,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
             <thead>
               <tr role="row" className="border-b border-rand">
                 <th scope="col" role="columnheader" className="py-2">
-                  Artikel
+                  Getränk
                 </th>
                 <th scope="col" role="columnheader" className="py-2">
                   Veränderung
@@ -374,7 +374,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
             <tbody>
               {bericht.bestandsveraenderung.map((b) => (
                 <tr role="row" key={b.artikelId} className="border-b border-rand">
-                  <td role="cell" data-label="Artikel" className="py-2">
+                  <td role="cell" data-label="Getränk" className="py-2">
                     {b.artikelBezeichnung}
                   </td>
                   <td role="cell" data-label="Veränderung" className="py-2">

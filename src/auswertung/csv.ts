@@ -15,6 +15,9 @@ import type {
   AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss, VerspaeteterBon,
 } from './typen'
 
+// Spaltenkopf der Verdienstspalte in allen Tabellen dieser Datei.
+const VERDIENST = 'Verdienst (Verkauf minus Einkauf)'
+
 function betrag(cent: number | null): CsvZelle {
   return cent === null ? null : zahl(centAlsDezimal(cent))
 }
@@ -25,7 +28,7 @@ function jaNein(wert: boolean): string {
 
 export function umsatzJePreislisteCsv(zeilen: AuswertungArtikelZeile[]): string {
   return csvErzeugen(
-    ['Artikel', 'Größe', 'Preisliste', 'Menge', 'Umsatz', 'Rohertrag', 'Rohertrag unvollständig'],
+    ['Getränk', 'Größe', 'Preisliste', 'Menge', 'Umsatz', VERDIENST, 'Verdienst unvollständig'],
     zeilen.map((z) => [
       z.artikelBezeichnung, z.artikelGroesse, z.preislisteBezeichnung, z.menge,
       betrag(z.umsatzCent), betrag(z.rohertragCent), jaNein(z.rohertragUnvollstaendig),
@@ -35,7 +38,7 @@ export function umsatzJePreislisteCsv(zeilen: AuswertungArtikelZeile[]): string 
 
 export function ranglisteCsv(zeilen: AuswertungArtikelGesamt[]): string {
   return csvErzeugen(
-    ['Artikel', 'Größe', 'Menge', 'Umsatz', 'Rohertrag', 'Rohertrag unvollständig'],
+    ['Getränk', 'Größe', 'Menge', 'Umsatz', VERDIENST, 'Verdienst unvollständig'],
     zeilen.map((z) => [
       z.artikelBezeichnung, z.artikelGroesse, z.menge,
       betrag(z.umsatzCent), betrag(z.rohertragCent), jaNein(z.rohertragUnvollstaendig),
@@ -48,7 +51,7 @@ export function gegenzeichnungCsv(anteil: Gegenzeichnungsanteil): string {
   const prozent =
     anteil.anzahlGesamt === 0 ? 0 : Math.round((anteil.anzahlGegengezeichnet * 100) / anteil.anzahlGesamt)
   return csvErzeugen(
-    ['Kassenabschlüsse', 'Gegengezeichnet', 'Anteil in Prozent'],
+    ['Abrechnungen', 'Mit zweiter Person', 'Anteil in Prozent'],
     [[anteil.anzahlGesamt, anteil.anzahlGegengezeichnet, prozent]],
   )
 }
@@ -75,24 +78,24 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
   const zeilen: CsvZelle[][] = []
 
   zeilen.push(['Gesamt', 'Umsatz gesamt', null, null, betrag(b.umsatzGesamtCent), betrag(b.rohertragGesamtCent),
-               b.rohertragGesamtUnvollstaendig ? 'Rohertrag unvollständig' : null])
+               b.rohertragGesamtUnvollstaendig ? 'Verdienst unvollständig' : null])
 
   for (const z of b.umsatzArtikel) {
     zeilen.push(['Umsatz je Preisliste', artikelName(z.artikelBezeichnung, z.artikelGroesse), z.preislisteBezeichnung, z.menge,
-                 betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Rohertrag unvollständig' : null])
+                 betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Verdienst unvollständig' : null])
   }
   for (const z of b.ranglisteArtikel) {
-    zeilen.push(['Rangliste je Artikel', artikelName(z.artikelBezeichnung, z.artikelGroesse), null, z.menge,
-                 betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Rohertrag unvollständig' : null])
+    zeilen.push(['Rangliste je Getränk', artikelName(z.artikelBezeichnung, z.artikelGroesse), null, z.menge,
+                 betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Verdienst unvollständig' : null])
   }
   for (const w of b.wareneingaenge) {
-    zeilen.push(['Wareneingänge', w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), null, betrag(w.summeCent), null, null])
+    zeilen.push(['Lieferungen', w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), null, betrag(w.summeCent), null, null])
   }
   for (const k of b.kassenabschluesse) {
     const zeitraum = `${formatiereZeitpunkt(k.zeitraumVon)} – ${formatiereZeitpunkt(k.zeitraumBis)}`
     const merkmale = merkmaleText(k)
-    for (const [zusatz, cent] of [['Soll', k.sollCent], ['Ist', k.istCent], ['Differenz', k.differenzCent], ['Übergabe', k.uebergabeCent]] as const) {
-      zeilen.push(['Kassenabschlüsse', zeitraum, zusatz, null, betrag(cent), null, merkmale === '' ? null : merkmale])
+    for (const [zusatz, cent] of [['Erwartet', k.sollCent], ['Gezählt', k.istCent], ['Unterschied', k.differenzCent], ['In den Tresor', k.uebergabeCent]] as const) {
+      zeilen.push(['Abrechnungen', zeitraum, zusatz, null, betrag(cent), null, merkmale === '' ? null : merkmale])
     }
   }
   // Die Zwischenuebergaben je Zeile, bevor die Summen kommen. Ein Bericht der
@@ -101,7 +104,7 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
   // src/data/auswertung.ts).
   for (const u of b.zwischenuebergaben) {
     zeilen.push([
-      'Tresorübergaben',
+      'Zwischendurch in den Tresor',
       formatiereZeitpunkt(u.uebergebenAm),
       u.person,
       null,
@@ -111,9 +114,9 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
         null,
     ])
   }
-  zeilen.push(['Gesamt', 'Übergaben beim Abschluss', null, null, betrag(b.uebergabeAbschlussCent), null, null])
-  zeilen.push(['Gesamt', 'Übergaben zwischendurch', null, null, betrag(b.uebergabeZwischenCent), null, null])
-  zeilen.push(['Gesamt', 'Summe der Tresorübergaben', null, null, betrag(b.uebergabeSummeCent), null, null])
+  zeilen.push(['Gesamt', 'In den Tresor bei der Abrechnung', null, null, betrag(b.uebergabeAbschlussCent), null, null])
+  zeilen.push(['Gesamt', 'In den Tresor zwischendurch', null, null, betrag(b.uebergabeZwischenCent), null, null])
+  zeilen.push(['Gesamt', 'In den Tresor insgesamt', null, null, betrag(b.uebergabeSummeCent), null, null])
   for (const v of b.bestandsveraenderung) {
     zeilen.push(['Bestandsveränderung', v.artikelBezeichnung, null, v.mengeVeraendert, null, null, null])
   }
@@ -121,5 +124,5 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
     zeilen.push(['Hinweise', satz, null, null, null, null, null])
   }
 
-  return csvErzeugen(['Abschnitt', 'Bezeichnung', 'Zusatz', 'Menge', 'Betrag', 'Rohertrag', 'Merkmale'], zeilen)
+  return csvErzeugen(['Abschnitt', 'Bezeichnung', 'Zusatz', 'Menge', 'Betrag', VERDIENST, 'Merkmale'], zeilen)
 }

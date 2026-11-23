@@ -151,7 +151,7 @@ describe('MonatsabschlussDetail', () => {
     )
     baue('m5')
 
-    await screen.findByText('korrigiert, gegengezeichnet')
+    await screen.findByText('korrigiert, mit zweiter Person')
 
     // Die zweite Zeile traegt gar kein Merkmal — die Zelle bleibt leer, damit
     // die Kartenansicht sie ausblenden kann (src/index.css).
@@ -160,7 +160,37 @@ describe('MonatsabschlussDetail', () => {
       .getAllByRole('cell')
       .filter((zelle) => zelle.getAttribute('data-label') === 'Merkmale')
       .map((zelle) => zelle.textContent)
-    expect(leere).toEqual(['korrigiert, gegengezeichnet', ''])
+    expect(leere).toEqual(['korrigiert, mit zweiter Person', ''])
+  })
+
+  it('spricht die einfachen Wörter: Stand vom statt Fassung, Erwartet, Gezählt, Unterschied, In den Tresor', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm8',
+        berichtDaten: berichtDaten({
+          kassenabschluesse: [
+            {
+              kassenabschlussId: 'k1',
+              zeitraumVon: '2025-08-15T18:00:00+02:00',
+              zeitraumBis: '2025-08-15T23:00:00+02:00',
+              sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700,
+              korrigiert: false, gegengezeichnet: false,
+            },
+          ],
+        }),
+      }),
+    )
+    baue('m8')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Monatsabrechnung August 2026, Stand vom 01.09.2026' }),
+    ).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Abrechnungen' })).toBeDefined()
+    const koepfe = screen.getAllByRole('columnheader').map((k) => k.textContent)
+    for (const wort of ['Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor']) {
+      expect(koepfe).toContain(wort)
+    }
+    expect(screen.queryByText(/Fassung|Rohertrag|Wareneingang|Differenz/)).toBeNull()
   })
 
   it('zeigt die Tresorübergaben auch ohne einen einzigen Kassenabschluss (F-57)', async () => {
@@ -193,8 +223,8 @@ describe('MonatsabschlussDetail', () => {
     )
     baue('m6')
 
-    expect(await screen.findByText('In diesem Monat wurde kein Kassenabschluss gebucht.')).toBeDefined()
-    expect(screen.getByText(/Summe der Tresorübergaben/)).toBeDefined()
+    expect(await screen.findByText('In diesem Monat wurde keine Abrechnung gebucht.')).toBeDefined()
+    expect(screen.getByText(/Insgesamt in den Tresor/)).toBeDefined()
     expect(screen.getByText('Kassette war voll')).toBeDefined()
     expect(screen.getByText('Anna')).toBeDefined()
   })
@@ -210,7 +240,7 @@ describe('MonatsabschlussDetail', () => {
 
   it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {
     vi.mocked(ladeMonatsabschluss).mockRejectedValue(
-      new AppError('Der Monatsabschluss konnte nicht gelesen werden.', { klasse: 'netz', status: 0 }),
+      new AppError('Die Monatsabrechnung konnte nicht gelesen werden.', { klasse: 'netz', status: 0 }),
     )
     baue('m6')
     await screen.findByRole('alert')
@@ -227,7 +257,7 @@ describe('MonatsabschlussDetail', () => {
     vi.mocked(ladeMonatsabschluss).mockResolvedValue(null)
     baue('unbekannt')
 
-    await waitFor(() => screen.getByText('Diesen Monatsabschluss gibt es nicht'))
+    await waitFor(() => screen.getByText('Diese Monatsabrechnung gibt es nicht'))
   })
 
   it('exportiert den Bericht als CSV und verlinkt die Druckansicht', async () => {
@@ -237,17 +267,17 @@ describe('MonatsabschlussDetail', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Als CSV' }))
     expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[0]).toBe('scheunenkasse-monatsabschluss-2026-08-fassung-2.csv')
-    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Rohertrag;Merkmale')
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Verdienst (Verkauf minus Einkauf);Merkmale')
     expect(screen.getByRole('link', { name: 'Drucken' }).getAttribute('href')).toBe('/druck/monatsabschluss/m1')
   })
 
-  it('zeigt "unbekannt" statt einer erfundenen Zahl, wenn der Rohertrag null ist', async () => {
+  it('zeigt "unbekannt" statt einer erfundenen Zahl, wenn der Verdienst null ist', async () => {
     vi.mocked(ladeMonatsabschluss).mockResolvedValue(
       abschluss({ id: 'm3', berichtDaten: berichtDaten({ rohertragGesamtCent: null }) }),
     )
     baue('m3')
 
-    await waitFor(() => screen.getByText(/Rohertrag gesamt/))
+    await waitFor(() => screen.getByText(/Verdienst gesamt/))
     expect(screen.getByText('unbekannt')).toBeDefined()
   })
 

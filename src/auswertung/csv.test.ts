@@ -14,20 +14,20 @@ function zeilen(csv: string): string[] {
 
 const PILS: AuswertungArtikelZeile = {
   artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l',
-  preislisteId: 'p1', preislisteBezeichnung: 'Standard', preislisteIstStandard: true,
+  preislisteId: 'p1', preislisteBezeichnung: 'Normale Preise', preislisteIstStandard: true,
   menge: 12, umsatzCent: 3600, rohertragCent: 1200, rohertragUnvollstaendig: false,
 }
 
 describe('umsatzJePreislisteCsv', () => {
   it('schreibt Kopf und eine Zeile je Artikel und Preisliste, Betraege als Dezimalzahl', () => {
     const z = zeilen(umsatzJePreislisteCsv([PILS]))
-    expect(z[0]).toBe('Artikel;Größe;Preisliste;Menge;Umsatz;Rohertrag;Rohertrag unvollständig')
-    expect(z[1]).toBe('Pils;0,5 l;Standard;12;36,00;12,00;nein')
+    expect(z[0]).toBe('Getränk;Größe;Preisliste;Menge;Umsatz;Verdienst (Verkauf minus Einkauf);Verdienst unvollständig')
+    expect(z[1]).toBe('Pils;0,5 l;Normale Preise;12;36,00;12,00;nein')
   })
 
-  it('laesst einen unbekannten Rohertrag leer und kennzeichnet die Unvollstaendigkeit', () => {
+  it('laesst einen unbekannten Verdienst leer und kennzeichnet die Unvollstaendigkeit', () => {
     const z = zeilen(umsatzJePreislisteCsv([{ ...PILS, rohertragCent: null, rohertragUnvollstaendig: true }]))
-    expect(z[1]).toBe('Pils;0,5 l;Standard;12;36,00;;ja')
+    expect(z[1]).toBe('Pils;0,5 l;Normale Preise;12;36,00;;ja')
   })
 
   it('entschaerft einen Artikelnamen, der wie eine Formel beginnt', () => {
@@ -43,7 +43,7 @@ describe('ranglisteCsv', () => {
       menge: 12, umsatzCent: 3600, rohertragCent: -50, rohertragUnvollstaendig: false,
     }
     const z = zeilen(ranglisteCsv([gesamt]))
-    expect(z[0]).toBe('Artikel;Größe;Menge;Umsatz;Rohertrag;Rohertrag unvollständig')
+    expect(z[0]).toBe('Getränk;Größe;Menge;Umsatz;Verdienst (Verkauf minus Einkauf);Verdienst unvollständig')
     expect(z[1]).toBe('Pils;0,5 l;12;36,00;-0,50;nein')
   })
 })
@@ -51,7 +51,7 @@ describe('ranglisteCsv', () => {
 describe('gegenzeichnungCsv', () => {
   it('schreibt eine Zeile mit Anzahl, Gegengezeichnet und Anteil in Prozent (ganzzahlig)', () => {
     const z = zeilen(gegenzeichnungCsv({ anzahlGesamt: 3, anzahlGegengezeichnet: 2 }))
-    expect(z[0]).toBe('Kassenabschlüsse;Gegengezeichnet;Anteil in Prozent')
+    expect(z[0]).toBe('Abrechnungen;Mit zweiter Person;Anteil in Prozent')
     expect(z[1]).toBe('3;2;67')
   })
 
@@ -97,14 +97,16 @@ describe('monatsabschlussCsv', () => {
 
   it('schreibt alle Abschnitte in eine Tabelle mit sieben Spalten', () => {
     const z = zeilen(monatsabschlussCsv(abschluss))
-    expect(z[0]).toBe('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Rohertrag;Merkmale')
-    expect(z).toContain('Gesamt;Umsatz gesamt;;;36,00;12,00;Rohertrag unvollständig')
-    expect(z).toContain('Umsatz je Preisliste;Pils 0,5 l;Standard;12;36,00;12,00;')
-    expect(z).toContain('Rangliste je Artikel;Pils 0,5 l;;12;36,00;12,00;')
-    expect(z).toContain('Wareneingänge;Brauerei;15.08.2026;;240,00;;')
-    expect(z).toContain('Kassenabschlüsse;15.08.2026, 18:00 – 16.08.2026, 00:00;Soll;;100,00;;korrigiert')
-    expect(z).toContain('Kassenabschlüsse;15.08.2026, 18:00 – 16.08.2026, 00:00;Übergabe;;79,50;;korrigiert')
-    expect(z).toContain('Gesamt;Summe der Tresorübergaben;;;79,50;;')
+    expect(z[0]).toBe('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Verdienst (Verkauf minus Einkauf);Merkmale')
+    expect(z).toContain('Gesamt;Umsatz gesamt;;;36,00;12,00;Verdienst unvollständig')
+    expect(z).toContain('Umsatz je Preisliste;Pils 0,5 l;Normale Preise;12;36,00;12,00;')
+    expect(z).toContain('Rangliste je Getränk;Pils 0,5 l;;12;36,00;12,00;')
+    expect(z).toContain('Lieferungen;Brauerei;15.08.2026;;240,00;;')
+    expect(z).toContain('Abrechnungen;15.08.2026, 18:00 – 16.08.2026, 00:00;Erwartet;;100,00;;korrigiert')
+    expect(z).toContain('Abrechnungen;15.08.2026, 18:00 – 16.08.2026, 00:00;In den Tresor;;79,50;;korrigiert')
+    expect(z).toContain('Abrechnungen;15.08.2026, 18:00 – 16.08.2026, 00:00;Gezählt;;99,50;;korrigiert')
+    expect(z).toContain('Abrechnungen;15.08.2026, 18:00 – 16.08.2026, 00:00;Unterschied;;-0,50;;korrigiert')
+    expect(z).toContain('Gesamt;In den Tresor insgesamt;;;79,50;;')
     expect(z).toContain('Bestandsveränderung;Pils;;-12;;;')
     expect(z).toContain('Hinweise;Ein Wareneingang wurde in einem anderen Monat erfasst.;;;;;')
   })
@@ -113,8 +115,8 @@ describe('monatsabschlussCsv', () => {
     // Fassung 1 kannte nur eine Summe. Sie steht seither auf dem
     // Abschlussanteil, weil sie zu ihrer Zeit restlos daraus bestand.
     const z = zeilen(monatsabschlussCsv(abschluss))
-    expect(z).toContain('Gesamt;Übergaben beim Abschluss;;;79,50;;')
-    expect(z).toContain('Gesamt;Übergaben zwischendurch;;;0,00;;')
+    expect(z).toContain('Gesamt;In den Tresor bei der Abrechnung;;;79,50;;')
+    expect(z).toContain('Gesamt;In den Tresor zwischendurch;;;0,00;;')
   })
 
   it('schreibt jede Zwischenübergabe als eigene Zeile, mit Marke und Bemerkung', () => {
@@ -141,9 +143,9 @@ describe('monatsabschlussCsv', () => {
     }
 
     const z = zeilen(monatsabschlussCsv(mitUebergaben))
-    expect(z).toContain('Tresorübergaben;15.08.2026, 21:00;Anna;;300,00;;nachgetragen, Kassette war voll')
-    expect(z).toContain('Gesamt;Übergaben zwischendurch;;;300,00;;')
-    expect(z).toContain('Gesamt;Summe der Tresorübergaben;;;379,50;;')
+    expect(z).toContain('Zwischendurch in den Tresor;15.08.2026, 21:00;Anna;;300,00;;nachgetragen, Kassette war voll')
+    expect(z).toContain('Gesamt;In den Tresor zwischendurch;;;300,00;;')
+    expect(z).toContain('Gesamt;In den Tresor insgesamt;;;379,50;;')
   })
 
   it('haelt jede Zeile auf der Spaltenzahl des Kopfes — csvErzeugen wirft sonst', () => {

@@ -38,7 +38,7 @@ const PILS_STANDARD = {
   artikelBezeichnung: 'Pils',
   artikelGroesse: '0,5 l',
   preislisteId: 'p-standard',
-  preislisteBezeichnung: 'Standardpreise',
+  preislisteBezeichnung: 'Normale Preise',
   preislisteIstStandard: true,
   menge: 3,
   umsatzCent: 1050,
@@ -50,7 +50,7 @@ const COLA_STANDARD = {
   artikelBezeichnung: 'Cola',
   artikelGroesse: '0,33 l',
   preislisteId: 'p-standard',
-  preislisteBezeichnung: 'Standardpreise',
+  preislisteBezeichnung: 'Normale Preise',
   preislisteIstStandard: true,
   menge: 5,
   umsatzCent: 1650,
@@ -161,11 +161,21 @@ function artikelZellenTexte(tabelle: HTMLElement): (string | null)[] {
   if (tbody === null) return []
   return within(tbody)
     .getAllByRole('cell')
-    .filter((zelle) => zelle.getAttribute('data-label') === 'Artikel')
+    .filter((zelle) => zelle.getAttribute('data-label') === 'Getränk')
     .map((zelle) => zelle.textContent)
 }
 
 describe('Auswertungen', () => {
+  it('nennt die Seite Umsätze und die Abschnitte mit den einfachen Wörtern', async () => {
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    expect(screen.getByRole('heading', { name: 'Umsätze' })).toBeDefined()
+    await setzeGueltigenZeitraum()
+    await waitFor(() => screen.getByRole('heading', { name: 'Anteil mit zweiter Person' }))
+    expect(screen.getByRole('heading', { name: 'Spät übertragene Bons' })).toBeDefined()
+    expect(screen.queryByText(/Auswertung|Gegenzeichnung|Rohertrag|Verspätete/)).toBeNull()
+  })
+
   it('zeigt vor der Zeitraumwahl einen Hinweis statt einer leeren Flaeche und ruft nichts ab', async () => {
     render(<Auswertungen client={CLIENT} />)
     // Fix-Runde 1/Punkt 2: der Mount-Durchlauf selbst laeuft in einem
@@ -215,7 +225,7 @@ describe('Auswertungen', () => {
 
     // Ruling R53: <Warten>, nicht der Nachladesatz — es stehen noch nie
     // Daten an, obwohl `phase` laengst nicht mehr 'laedt' ist.
-    expect(screen.getByText('Die Auswertungen werden geladen …')).toBeDefined()
+    expect(screen.getByText('Die Umsätze werden geladen …')).toBeDefined()
     expect(screen.queryByText(/neu geladen/)).toBeNull()
 
     artikelVersprechen.aufloesen(artikelFixture())
@@ -248,13 +258,13 @@ describe('Auswertungen', () => {
     // Ruling R61 (useAsync.ts): ein Nachladevorgang baut die stehende Tabelle
     // nicht ab — sie bleibt unter aria-busy stehen, bis die Antwort da ist.
     expect(screen.getByText('Cola 0,33 l')).toBeDefined()
-    expect(screen.getByText('Die Auswertungen werden neu geladen …')).toBeDefined()
+    expect(screen.getByText('Die Umsätze werden neu geladen …')).toBeDefined()
     expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
 
     // "Beide Tabellen" (Fix-Runde 1, Punkt 3) heisst wirklich beide: der
     // Umschalter setzt nur lokalen Zustand, keine Abhaengigkeit von
     // useAsync, also traegt auch die Artikeltabelle dasselbe `laedtNach`.
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
     expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
 
     artikelVersprechen.aufloesen(artikelFixture())
@@ -275,7 +285,7 @@ describe('Auswertungen', () => {
     // Dreimal: die Zeile von Cola, die Summenzeile der Standardliste (Cola
     // steckt in dieser Gruppe und macht ihre Summe unvollstaendig) und die
     // tfoot-Gesamtzeile.
-    expect(screen.getAllByText('Einstandspreis unbekannt')).toHaveLength(3)
+    expect(screen.getAllByText('Einkaufspreis unbekannt')).toHaveLength(3)
 
     // Fix-Runde 1/Punkt 6: der Vorgabewert der Preislisten-Ansicht ist
     // "Umsatz" (R33) — noch bevor irgendwohin geklickt wurde.
@@ -290,18 +300,18 @@ describe('Auswertungen', () => {
     // Existenzpruefung waere blind fuer eine vertauschte Bedingung
     // (preislisteIstStandard statt !preislisteIstStandard), die still an der
     // Standardliste haengen bliebe statt an der Sonderliste.
-    const fussnotenzeile = screen.getByText(/mangels eigenem Sonderpreis/).closest('tr')
+    const fussnotenzeile = screen.getByText(/ohne eigenen Festpreis/).closest('tr')
     expect(fussnotenzeile?.previousElementSibling?.textContent).toBe('Sommerfest')
 
     // Betrag.tsx setzt vor "€" ein GESCHUETZTES Leerzeichen (money.ts:29-32);
     // \s in einem RegExp trifft auch das, ein Vergleich mit einem
     // gewoehnlichen String-toContain nicht.
-    const summenzeile = screen.getByText('Summe Standardpreise').closest('tr')
+    const summenzeile = screen.getByText('Summe Normale Preise').closest('tr')
     expect(summenzeile?.textContent).toMatch(/27,00\s€/)
 
     const gesamtzeile = screen.getByText('Gesamt').closest('tr')
     expect(gesamtzeile?.textContent).toMatch(/34,00\s€/)
-    expect(screen.getByText(/Rohertragssumme ist unvollständig/)).toBeDefined()
+    expect(screen.getByText(/Verdienstsumme ist unvollständig/)).toBeDefined()
   })
 
   it('wechselt in die artikelweise Rangliste ohne Preislisten-Aufspaltung, standardmaessig nach Menge sortiert', async () => {
@@ -312,7 +322,7 @@ describe('Auswertungen', () => {
     // Standardliste) — anders als "Pils 0,5 l", das dort zweimal steht.
     await waitFor(() => screen.getByText('Cola 0,33 l'))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
 
     // In der verdichteten Ansicht steht "Pils 0,5 l" genau EINMAL, nicht je Preisliste.
     expect(screen.getAllByText('Pils 0,5 l')).toHaveLength(1)
@@ -329,11 +339,11 @@ describe('Auswertungen', () => {
     render(<Auswertungen client={CLIENT} />)
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('Cola 0,33 l'))
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
     await waitFor(() => screen.getByText('Aperol'))
 
-    expect(screen.getByRole('button', { name: 'Rohertrag' }).getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: 'Rohertrag' }))
+    expect(screen.getByRole('button', { name: 'Verdienst (Verkauf minus Einkauf)' }).getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: 'Verdienst (Verkauf minus Einkauf)' }))
 
     const tabelle = screen.getByRole('table')
     // Aperol hat den hoechsten Rohertrag, Cola keinen bekannten — der faellt ans Ende.
@@ -342,10 +352,10 @@ describe('Auswertungen', () => {
     // Ruling R58: BEIDE Signale wandern — aria-pressed am Knopf (der steht
     // ausserhalb der Tabelle und traegt seinen Zustand selbst) und aria-sort
     // an der Kopfzelle (die beschreibt die Tabelle).
-    expect(screen.getByRole('button', { name: 'Rohertrag' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Verdienst (Verkauf minus Einkauf)' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Menge' }).getAttribute('aria-pressed')).toBe('false')
 
-    const rohertragKopf = within(tabelle).getByRole('columnheader', { name: 'Rohertrag' })
+    const rohertragKopf = within(tabelle).getByRole('columnheader', { name: 'Verdienst (Verkauf minus Einkauf)' })
     const mengeKopf = within(tabelle).getByRole('columnheader', { name: 'Menge' })
     expect(rohertragKopf.getAttribute('aria-sort')).toBe('descending')
     expect(mengeKopf.getAttribute('aria-sort')).toBeNull()
@@ -367,7 +377,7 @@ describe('Auswertungen', () => {
     expect(within(gruppe).getAllByRole('button').map((k) => k.textContent)).toEqual([
       'Menge',
       'Umsatz',
-      'Rohertrag',
+      'Verdienst (Verkauf minus Einkauf)',
     ])
 
     // Die Beschriftung wechselt NICHT (Umschalter-Regel: wechselnder Name XOR
@@ -376,7 +386,7 @@ describe('Auswertungen', () => {
     expect(within(gruppe).getAllByRole('button').map((k) => k.textContent)).toEqual([
       'Menge',
       'Umsatz',
-      'Rohertrag',
+      'Verdienst (Verkauf minus Einkauf)',
     ])
   })
 
@@ -400,7 +410,7 @@ describe('Auswertungen', () => {
     // Ruling R53 aus der Phase 'fehler' heraus: neuLaden setzt auf 'laedt'
     // zurueck, `daten` ist null — also der Wartetext und nicht der
     // Nachladesatz.
-    expect(screen.getByText('Die Auswertungen werden geladen …')).toBeDefined()
+    expect(screen.getByText('Die Umsätze werden geladen …')).toBeDefined()
     expect(screen.queryByText(/neu geladen/)).toBeNull()
     expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(2)
 
@@ -413,7 +423,7 @@ describe('Auswertungen', () => {
     stelleDatenBereit()
     render(<Auswertungen client={CLIENT} />)
     await setzeGueltigenZeitraum()
-    await waitFor(() => screen.getByText('1 von 2 Kassenabschlüssen gegengezeichnet (50 %)'))
+    await waitFor(() => screen.getByText('1 von 2 Abrechnungen mit zweiter Person (50 %)'))
   })
 
   it('zeigt Bonnummer, Name, Verzugsminuten und den Nachtragshinweis bei einem verspaeteten Bon', async () => {
@@ -436,8 +446,8 @@ describe('Auswertungen', () => {
     await setzeGueltigenZeitraum()
 
     await waitFor(() => screen.getByText('Keine Verkäufe im gewählten Zeitraum'))
-    expect(screen.getByText('Keine Kassenabschlüsse im gewählten Zeitraum')).toBeDefined()
-    expect(screen.getByText('Keine verspäteten Bons im gewählten Zeitraum')).toBeDefined()
+    expect(screen.getByText('Keine Abrechnungen im gewählten Zeitraum')).toBeDefined()
+    expect(screen.getByText('Keine spät übertragenen Bons im gewählten Zeitraum')).toBeDefined()
   })
 
   it('exportiert die gezeigte Tabelle als CSV — je Preisliste, dann die Rangliste', async () => {
@@ -448,12 +458,12 @@ describe('Auswertungen', () => {
     await waitFor(() => screen.getByRole('button', { name: 'Umsatz je Preisliste' }))
     fireEvent.click(screen.getByRole('button', { name: 'Umsatz als CSV' }))
     expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[0]).toMatch(/^scheunenkasse-umsatz-je-preisliste-\d{4}-\d{2}-\d{2}\.csv$/)
-    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Artikel;Größe;Preisliste;')
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Getränk;Größe;Preisliste;')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Artikel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
     fireEvent.click(screen.getByRole('button', { name: 'Umsatz als CSV' }))
     expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[0]).toMatch(/^scheunenkasse-rangliste-je-artikel-/)
-    expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Artikel;Größe;Menge;')
+    expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Getränk;Größe;Menge;')
   })
 
   it('exportiert Gegenzeichnung und verspaetete Bons als CSV', async () => {
@@ -461,9 +471,9 @@ describe('Auswertungen', () => {
     render(<Auswertungen client={CLIENT} />)
     await setzeGueltigenZeitraum()
 
-    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Gegenzeichnung als CSV' })))
-    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Kassenabschlüsse;Gegengezeichnet;Anteil in Prozent')
-    fireEvent.click(screen.getByRole('button', { name: 'Verspätete Bons als CSV' }))
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Zweite Person als CSV' })))
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Abrechnungen;Mit zweiter Person;Anteil in Prozent')
+    fireEvent.click(screen.getByRole('button', { name: 'Spät übertragene Bons als CSV' }))
     expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Bon;Jahr;Person;')
   })
 

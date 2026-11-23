@@ -5,7 +5,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { erzeugeMonatsabschluss, ladeMonatsabschluesse } from '../../data/auswertung'
-import { monatBerlin, monatName, vormonat } from '../../lib/datetime'
+import { formatiereDatum, monatBerlin, monatName, vormonat } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
@@ -53,12 +53,12 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
   const [meldung, setMeldung] = useState<string | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
 
-  if (zustand.phase === 'laedt') return <Warten text="Monatsabschlüsse werden geladen …" />
+  if (zustand.phase === 'laedt') return <Warten text="Monatsabrechnungen werden geladen …" />
   if (zustand.phase === 'fehler') {
     return (
       <Hinweis
         art="fehler"
-        titel="Die Monatsabschlüsse konnten nicht geladen werden"
+        titel="Die Monatsabrechnungen konnten nicht geladen werden"
         aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
       >
         <p>{zustand.fehler.message}</p>
@@ -86,8 +86,8 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
       })
       setMeldung(
         antwort.bereitsGebucht
-          ? 'Dieser Monatsabschluss war bereits gebucht.'
-          : 'Monatsabschluss erzeugt.',
+          ? 'Diese Monatsabrechnung war bereits gebucht.'
+          : 'Monatsabrechnung erzeugt.',
       )
       // Zweite Haelfte der Kennungsregel: nach JEDER Antwort erneuert, auch
       // nach "bereits gebucht" — die Fassung steht danach in der Datenbank,
@@ -120,7 +120,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Monatsabschluss</h2>
+      <h2 className="text-xl font-semibold tracking-tight">Monatsabrechnung</h2>
 
       {/* Ruling R8/Punkt 5 (Vorbild Auswertungen.tsx): DREI GETRENNTE
           &&-BLOECKE statt einer Ternary, und die laedtNach-Zeile ZUERST. Ein
@@ -137,9 +137,9 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
       )}
 
       {fassungen.length === 0 && !zustand.laedtNach && (
-        <Hinweis art="info" titel="Es liegen noch keine Monatsabschlüsse vor">
+        <Hinweis art="info" titel="Es liegen noch keine Monatsabrechnungen vor">
           <p>
-            Der erste Abschluss entsteht unten über „Neu erzeugen“ für einen vollständig
+            Die erste Monatsabrechnung entsteht unten über „Neu erzeugen“ für einen vollständig
             vergangenen Monat.
           </p>
         </Hinweis>
@@ -157,7 +157,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
                 Monat
               </th>
               <th scope="col" role="columnheader" className="py-2">
-                Fassung
+                Stand
               </th>
               <th scope="col" role="columnheader" className="py-2">
                 Umsatz gesamt
@@ -174,8 +174,8 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
                 <td role="cell" data-label="Monat" className="py-2" title={f.monat}>
                   {monatName(f.monat)}
                 </td>
-                <td role="cell" data-label="Fassung" className="py-2">
-                  <Link to={`/verwaltung/monatsabschluss/${f.id}`}>Fassung {f.version}</Link>
+                <td role="cell" data-label="Stand" className="py-2">
+                  <Link to={`/verwaltung/monatsabschluss/${f.id}`}>Stand vom {formatiereDatum(f.erstelltAm)}</Link>
                 </td>
                 <td role="cell" data-label="Umsatz gesamt" className="py-2">
                   <Betrag cent={f.berichtDaten.umsatzGesamtCent} />
@@ -190,7 +190,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
         <h3 className="text-lg font-medium">Neu erzeugen</h3>
 
         {fehler !== null && (
-          <Hinweis art="fehler" titel="Der Monatsabschluss wurde nicht gespeichert">
+          <Hinweis art="fehler" titel="Die Monatsabrechnung wurde nicht gespeichert">
             <p>{fehler}</p>
           </Hinweis>
         )}
@@ -221,7 +221,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
 
         {arbeitet && (
           <p role="status" className="text-text-schwach">
-            Der Monatsabschluss wird erzeugt …
+            Die Monatsabrechnung wird erzeugt …
           </p>
         )}
 

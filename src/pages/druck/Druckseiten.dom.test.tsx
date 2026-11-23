@@ -121,7 +121,7 @@ describe('DruckMonatsabschluss', () => {
       umsatzGesamtCent: 3600, rohertragGesamtCent: null, rohertragGesamtUnvollstaendig: true,
       umsatzArtikel: [
         { artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', preislisteId: 'p1',
-          preislisteBezeichnung: 'Standard', preislisteIstStandard: true, menge: 10, umsatzCent: 3000,
+          preislisteBezeichnung: 'Normale Preise', preislisteIstStandard: true, menge: 10, umsatzCent: 3000,
           rohertragCent: 1000, rohertragUnvollstaendig: false },
         { artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', preislisteId: 'p2',
           preislisteBezeichnung: 'Dorffest', preislisteIstStandard: false, menge: 2, umsatzCent: 600,
@@ -145,20 +145,20 @@ describe('DruckMonatsabschluss', () => {
         </Routes>
       </MemoryRouter>,
     )
-    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Monatsabschluss August 2026, Fassung 2' }))
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Monatsabrechnung August 2026, Stand vom 01.09.2026' }))
     expect(screen.getByText('Zeitraum: 01.08.2026, 00:00 bis 01.09.2026, 00:00')).toBeDefined()
     expect(screen.getByText('Begründung der Neuerzeugung: Nachtrag')).toBeDefined()
 
-    const jePreisliste = screen.getByRole('table', { name: 'Umsatz je Artikel und Preisliste' })
+    const jePreisliste = screen.getByRole('table', { name: 'Umsatz je Getränk und Preisliste' })
     expect(within(jePreisliste).getAllByRole('row')).toHaveLength(3)
     expect(within(jePreisliste).getByRole('row', { name: /Dorffest/ }).textContent).toContain('unbekannt')
 
-    expect(screen.getByRole('table', { name: 'Rangliste je Artikel' })).toBeDefined()
+    expect(screen.getByRole('table', { name: 'Rangliste je Getränk' })).toBeDefined()
     expect(screen.getByText('Ein Wareneingang wurde in einem anderen Monat erfasst.')).toBeDefined()
-    expect(screen.getByText('Keine Wareneingänge in diesem Monat')).toBeDefined()
-    await waitFor(() => expect(document.title).toBe('Monatsabschluss 2026-08 Fassung 2'))
+    expect(screen.getByText('Keine Lieferungen in diesem Monat')).toBeDefined()
+    await waitFor(() => expect(document.title).toBe('Monatsabrechnung 2026-08, Stand vom 01.09.2026'))
     expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
-    expect(screen.getByRole('link', { name: 'Zurück zum Monatsabschluss' }).getAttribute('href')).toBe('/verwaltung/monatsabschluss/m1')
+    expect(screen.getByRole('link', { name: 'Zurück zur Monatsabrechnung' }).getAttribute('href')).toBe('/verwaltung/monatsabschluss/m1')
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
   })
 
@@ -194,10 +194,10 @@ describe('DruckMonatsabschluss', () => {
       </MemoryRouter>,
     )
 
-    const tabelle = await screen.findByRole('table', { name: 'Tresorübergaben' })
+    const tabelle = await screen.findByRole('table', { name: 'Zwischendurch in den Tresor' })
     expect(within(tabelle).getByText(/nachgetragen/)).toBeDefined()
     expect(within(tabelle).getByText('Anna')).toBeDefined()
-    expect(screen.getByText(/Summe der Tresorübergaben/)).toBeDefined()
+    expect(screen.getByText(/Insgesamt in den Tresor/)).toBeDefined()
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
   })
 })
