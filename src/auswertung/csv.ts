@@ -114,9 +114,9 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
         null,
     ])
   }
-  zeilen.push(['Gesamt', 'In den Tresor bei der Abrechnung', null, null, betrag(b.uebergabeAbschlussCent), null, null])
-  zeilen.push(['Gesamt', 'In den Tresor zwischendurch', null, null, betrag(b.uebergabeZwischenCent), null, null])
-  zeilen.push(['Gesamt', 'In den Tresor insgesamt', null, null, betrag(b.uebergabeSummeCent), null, null])
+  zeilen.push(['Gesamt', 'Bei der Abrechnung in den Tresor', null, null, betrag(b.uebergabeAbschlussCent), null, null])
+  zeilen.push(['Gesamt', 'Zwischendurch in den Tresor', null, null, betrag(b.uebergabeZwischenCent), null, null])
+  zeilen.push(['Gesamt', 'Insgesamt in den Tresor', null, null, betrag(b.uebergabeSummeCent), null, null])
   for (const v of b.bestandsveraenderung) {
     zeilen.push(['Bestandsveränderung', v.artikelBezeichnung, null, v.mengeVeraendert, null, null, null])
   }

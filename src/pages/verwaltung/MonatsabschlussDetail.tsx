@@ -93,7 +93,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
           {/* Ruling R60: „Monatsabschluss August 2026, Fassung 1“ — der
               Monatsname, nicht die Datenbankkennung. */}
           <h2 className="text-xl font-semibold tracking-tight">
-            Monatsabrechnung {monatName(bericht.monat)}, Stand vom {formatiereDatum(abschluss.erstelltAm)}
+            Monatsabrechnung {monatName(bericht.monat)}, Stand vom {formatiereZeitpunkt(abschluss.erstelltAm)}
           </h2>
           <p className="text-text-schwach">
             Zeitraum: {formatiereZeitpunkt(bericht.zeitraumVon)} bis {formatiereZeitpunkt(bericht.zeitraumBis)}

@@ -31,7 +31,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
   return (
     <>
       <Druckkopf
-        titel={`Monatsabrechnung ${monatName(b.monat)}, Stand vom ${formatiereDatum(abschluss.erstelltAm)}`}
+        titel={`Monatsabrechnung ${monatName(b.monat)}, Stand vom ${formatiereZeitpunkt(abschluss.erstelltAm)}`}
         untertitel={`Zeitraum: ${formatiereZeitpunkt(b.zeitraumVon)} bis ${formatiereZeitpunkt(b.zeitraumBis)}`}
         unterschrift
       />
@@ -207,7 +207,7 @@ export function DruckMonatsabschluss({ client }: { client: Kassenclient }) {
     [client, id],
   )
   const abschluss = zustand.phase === 'bereit' ? zustand.daten : null
-  const titel = abschluss === null ? 'Monatsabrechnung' : `Monatsabrechnung ${abschluss.monat}, Stand vom ${formatiereDatum(abschluss.erstelltAm)}`
+  const titel = abschluss === null ? 'Monatsabrechnung' : `Monatsabrechnung ${abschluss.monat}, Stand vom ${formatiereZeitpunkt(abschluss.erstelltAm)}`
 
   return (
     <Druckseite titel={titel} zurueck={{ zu: `/verwaltung/monatsabschluss/${id ?? ''}`, text: 'Zurück zur Monatsabrechnung' }}>

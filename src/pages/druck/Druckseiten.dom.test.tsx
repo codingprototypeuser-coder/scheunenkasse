@@ -145,7 +145,7 @@ describe('DruckMonatsabschluss', () => {
         </Routes>
       </MemoryRouter>,
     )
-    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Monatsabrechnung August 2026, Stand vom 01.09.2026' }))
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Monatsabrechnung August 2026, Stand vom 01.09.2026, 08:00' }))
     expect(screen.getByText('Zeitraum: 01.08.2026, 00:00 bis 01.09.2026, 00:00')).toBeDefined()
     expect(screen.getByText('Begründung der Neuerzeugung: Nachtrag')).toBeDefined()
 
@@ -156,7 +156,7 @@ describe('DruckMonatsabschluss', () => {
     expect(screen.getByRole('table', { name: 'Rangliste je Getränk' })).toBeDefined()
     expect(screen.getByText('Ein Wareneingang wurde in einem anderen Monat erfasst.')).toBeDefined()
     expect(screen.getByText('Keine Lieferungen in diesem Monat')).toBeDefined()
-    await waitFor(() => expect(document.title).toBe('Monatsabrechnung 2026-08, Stand vom 01.09.2026'))
+    await waitFor(() => expect(document.title).toBe('Monatsabrechnung 2026-08, Stand vom 01.09.2026, 08:00'))
     expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
     expect(screen.getByRole('link', { name: 'Zurück zur Monatsabrechnung' }).getAttribute('href')).toBe('/verwaltung/monatsabschluss/m1')
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)

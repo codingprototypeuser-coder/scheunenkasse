@@ -98,7 +98,7 @@ describe('Monatsabschluss', () => {
     // als title an der Zelle, damit sie auffindbar bleibt.
     const zelle = await screen.findByText(monatName(ANDERER_MONAT))
     expect(zelle.getAttribute('title')).toBe(ANDERER_MONAT)
-    expect(screen.getByRole('link', { name: 'Stand vom 01.09.2026' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Stand vom 01.09.2026, 08:00' })).toBeDefined()
     expect(screen.queryByText(/Fassung/)).toBeNull()
   })
 
@@ -180,6 +180,18 @@ describe('Monatsabschluss', () => {
     await waitFor(() => screen.getByLabelText('Monat'))
 
     expect((screen.getByLabelText('Monat') as HTMLInputElement).value).toBe(VORBELEGTER_MONAT)
+  })
+
+  it('unterscheidet zwei Stände desselben Tages an der Uhrzeit', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([
+      fassung({ id: 'a', monat: ANDERER_MONAT, version: 2, erstelltAm: '2026-09-01T14:30:00+02:00' }),
+      fassung({ id: 'b', monat: ANDERER_MONAT, version: 1, erstelltAm: '2026-09-01T08:00:00+02:00' }),
+    ])
+    baue()
+
+    const spaet = await screen.findByRole('link', { name: 'Stand vom 01.09.2026, 14:30' })
+    const frueh = screen.getByRole('link', { name: 'Stand vom 01.09.2026, 08:00' })
+    expect(spaet.textContent).not.toBe(frueh.textContent)
   })
 
   it('zeigt einen Leerzustand-Satz, wenn noch keine Fassung vorliegt', async () => {

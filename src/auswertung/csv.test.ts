@@ -106,7 +106,7 @@ describe('monatsabschlussCsv', () => {
     expect(z).toContain('Abrechnungen;15.08.2026, 18:00 – 16.08.2026, 00:00;In den Tresor;;79,50;;korrigiert')
     expect(z).toContain('Abrechnungen;15.08.2026, 18:00 – 16.08.2026, 00:00;Gezählt;;99,50;;korrigiert')
     expect(z).toContain('Abrechnungen;15.08.2026, 18:00 – 16.08.2026, 00:00;Unterschied;;-0,50;;korrigiert')
-    expect(z).toContain('Gesamt;In den Tresor insgesamt;;;79,50;;')
+    expect(z).toContain('Gesamt;Insgesamt in den Tresor;;;79,50;;')
     expect(z).toContain('Bestandsveränderung;Pils;;-12;;;')
     expect(z).toContain('Hinweise;Ein Wareneingang wurde in einem anderen Monat erfasst.;;;;;')
   })
@@ -115,8 +115,8 @@ describe('monatsabschlussCsv', () => {
     // Fassung 1 kannte nur eine Summe. Sie steht seither auf dem
     // Abschlussanteil, weil sie zu ihrer Zeit restlos daraus bestand.
     const z = zeilen(monatsabschlussCsv(abschluss))
-    expect(z).toContain('Gesamt;In den Tresor bei der Abrechnung;;;79,50;;')
-    expect(z).toContain('Gesamt;In den Tresor zwischendurch;;;0,00;;')
+    expect(z).toContain('Gesamt;Bei der Abrechnung in den Tresor;;;79,50;;')
+    expect(z).toContain('Gesamt;Zwischendurch in den Tresor;;;0,00;;')
   })
 
   it('schreibt jede Zwischenübergabe als eigene Zeile, mit Marke und Bemerkung', () => {
@@ -144,8 +144,8 @@ describe('monatsabschlussCsv', () => {
 
     const z = zeilen(monatsabschlussCsv(mitUebergaben))
     expect(z).toContain('Zwischendurch in den Tresor;15.08.2026, 21:00;Anna;;300,00;;nachgetragen, Kassette war voll')
-    expect(z).toContain('Gesamt;In den Tresor zwischendurch;;;300,00;;')
-    expect(z).toContain('Gesamt;In den Tresor insgesamt;;;379,50;;')
+    expect(z).toContain('Gesamt;Zwischendurch in den Tresor;;;300,00;;')
+    expect(z).toContain('Gesamt;Insgesamt in den Tresor;;;379,50;;')
   })
 
   it('haelt jede Zeile auf der Spaltenzahl des Kopfes — csvErzeugen wirft sonst', () => {

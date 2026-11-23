@@ -183,7 +183,7 @@ describe('MonatsabschlussDetail', () => {
     baue('m8')
 
     expect(
-      await screen.findByRole('heading', { name: 'Monatsabrechnung August 2026, Stand vom 01.09.2026' }),
+      await screen.findByRole('heading', { name: 'Monatsabrechnung August 2026, Stand vom 01.09.2026, 08:00' }),
     ).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Abrechnungen' })).toBeDefined()
     const koepfe = screen.getAllByRole('columnheader').map((k) => k.textContent)

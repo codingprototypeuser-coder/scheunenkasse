@@ -5,7 +5,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { erzeugeMonatsabschluss, ladeMonatsabschluesse } from '../../data/auswertung'
-import { formatiereDatum, monatBerlin, monatName, vormonat } from '../../lib/datetime'
+import { formatiereZeitpunkt, monatBerlin, monatName, vormonat } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
@@ -175,7 +175,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
                   {monatName(f.monat)}
                 </td>
                 <td role="cell" data-label="Stand" className="py-2">
-                  <Link to={`/verwaltung/monatsabschluss/${f.id}`}>Stand vom {formatiereDatum(f.erstelltAm)}</Link>
+                  <Link to={`/verwaltung/monatsabschluss/${f.id}`}>Stand vom {formatiereZeitpunkt(f.erstelltAm)}</Link>
                 </td>
                 <td role="cell" data-label="Umsatz gesamt" className="py-2">
                   <Betrag cent={f.berichtDaten.umsatzGesamtCent} />
