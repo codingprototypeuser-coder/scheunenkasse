@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { alleMenuepunkte } from '../lib/navigation'
 import { EINSTIEG, GLOSSAR, HILFE } from './inhalt'
+import type { Hilfeabschnitt } from './inhalt'
+import { textAus } from './suchtext'
 
 /**
  * Gemessen wird die KONSISTENZ, nicht die Formulierung: Zu jedem Menuepunkt
@@ -58,15 +60,122 @@ describe('HILFE', () => {
     expect(new Set(begriffe).size).toBe(begriffe.length)
   })
 
-  it('erklaert die Zwischenuebergabe neben dem Uebergabebetrag (F-57)', () => {
+  it('erklaert „Zwischendurch in den Tresor" neben „In den Tresor" (F-57)', () => {
     // Die Liste ist thematisch gruppiert, nicht alphabetisch. Der Kontrast zum
-    // Uebergabebetrag („beim Kassenabschluss") ist genau die Abgrenzung, die
-    // der Leser braucht — deshalb stehen die beiden nebeneinander.
+    // Betrag „In den Tresor" (bei der Abrechnung) ist genau die Abgrenzung,
+    // die der Leser braucht — deshalb stehen die beiden nebeneinander.
     const begriffe = GLOSSAR.map((eintrag) => eintrag.begriff)
-    const uebergabe = begriffe.indexOf('Übergabebetrag')
-    const zwischen = begriffe.indexOf('Zwischenübergabe')
+    const tresor = begriffe.indexOf('In den Tresor')
+    const zwischen = begriffe.indexOf('Zwischendurch in den Tresor')
 
-    expect(uebergabe).toBeGreaterThanOrEqual(0)
-    expect(zwischen).toBe(uebergabe + 1)
+    expect(tresor).toBeGreaterThanOrEqual(0)
+    expect(zwischen).toBe(tresor + 1)
+  })
+})
+
+/**
+ * Spezifikation 3.0 (einfache Woerter): Das Glossar fuehrt das NEUE Wort als
+ * Eintrag und nennt das alte als „Früher: …", damit gedruckte alte Berichte
+ * und Gewohnheit weiter auffindbar sind. Gemessen wird am Eintrag selbst: Der
+ * Eintrag mit dem neuen Begriff traegt das alte Wort — nicht irgendein
+ * Eintrag irgendwo.
+ */
+describe('GLOSSAR in einfachen Woertern', () => {
+  const text = (begriff: string) => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === begriff)
+    if (eintrag === undefined) throw new Error(`Kein Glossareintrag "${begriff}"`)
+    return textAus(eintrag.erklaerung)
+  }
+
+  // [neuer Begriff, altes Wort, das im „Früher: …" des Eintrags steht]
+  const PAARE: [string, string][] = [
+    ['Abrechnung', 'Kassenabschluss'],
+    ['Zeitraum', 'Periode'],
+    ['Anfangsgeld', 'Kasseneröffnung'],
+    ['Geld eingelegt, Geld entnommen, Trinkgeld', 'Bargeldvorgang'],
+    ['Geld eingelegt, Geld entnommen, Trinkgeld', 'Einlage'],
+    ['Geld eingelegt, Geld entnommen, Trinkgeld', 'Entnahme'],
+    ['Erwartet, Gezählt, Unterschied', 'Sollbestand'],
+    ['Erwartet, Gezählt, Unterschied', 'Differenz'],
+    ['In den Tresor', 'Übergabebetrag'],
+    ['In den Tresor', 'Wechselgeldrest'],
+    ['Zwischendurch in den Tresor', 'Zwischenübergabe'],
+    ['Wofür?', 'Anlass'],
+    ['Zweite Person', 'Gegenzeichnung'],
+    ['Getränke', 'Artikel'],
+    ['Gruppe', 'Kategorie'],
+    ['Flaschen je Kasten oder Karton', 'Gebindegröße'],
+    ['Nachbestellen ab (Stück)', 'Mindestbestand'],
+    ['Auffüllen auf (Stück)', 'Zielbestand'],
+    ['Einkaufsliste', 'Bestellvorschlag'],
+    ['Unter null', 'Negativ'],
+    ['Lieferung', 'Wareneingang'],
+    ['Nachzählen', 'Zählung'],
+    ['Normale Preise', 'Standardpreise'],
+    ['Festpreise', 'Sonderliste'],
+    ['Einschalten', 'Aktivierung'],
+    ['Rücknahme', 'Storno'],
+    ['Rücknahme-Bon', 'Gegenbon'],
+    ['Verdienst und Einkaufspreis', 'Rohertrag'],
+    ['Verdienst und Einkaufspreis', 'Einstandspreis'],
+    ['Umsätze', 'Auswertungen'],
+    ['Monatsabrechnung', 'Monatsabschluss'],
+    ['Stand vom …', 'Fassung'],
+    ['Spät übertragene Bons', 'Verspätete Bons'],
+  ]
+
+  it.each(PAARE)('fuehrt „%s" und nennt darin „Früher: … %s …"', (neu, alt) => {
+    const frueher = /Früher: ([^.]*)\./.exec(text(neu))
+
+    expect(frueher, `kein „Früher: …." bei "${neu}"`).not.toBeNull()
+    expect(frueher?.[1]).toContain(alt)
+  })
+
+  it('fuehrt kein altes Wort mehr als eigenen Begriff', () => {
+    const begriffe = GLOSSAR.map((eintrag) => eintrag.begriff)
+
+    for (const alt of ['Gegenbon', 'Sollbestand', 'Übergabebetrag', 'Sonderliste', 'Mindestbestand', 'Fassung']) {
+      expect(begriffe).not.toContain(alt)
+    }
+  })
+
+  it('nennt bei der Rücknahme den Knopf „Bon zurücknehmen"', () => {
+    expect(text('Rücknahme')).toContain('„Bon zurücknehmen“')
+  })
+})
+
+describe('HILFE in einfachen Woertern', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('stellt beim Nachzählen richtig, was abgewiesen wird: die negative eingetippte Zahl', () => {
+    const nachzaehlen = karte(HILFE.zaehlung)
+
+    expect(nachzaehlen).toContain('Eine negative Zahl nimmt das Feld nicht an')
+    expect(nachzaehlen).toContain('„Bitte alle Felder mit einer ganzen Zahl ab 0 füllen.“')
+    expect(nachzaehlen).not.toContain('den Bestand negativ machen würde')
+  })
+
+  it('sagt bei der Abrechnung, dass alles Geld gezählt wird, auch das Wechselgeld', () => {
+    expect(karte(HILFE.abschluss)).toContain(
+      '„Bitte alles Geld zählen, das in der Kasse liegt, auch das Wechselgeld.“',
+    )
+  })
+
+  it('nennt bei der Abrechnung den Hinweis, wenn mehr Wechselgeld bleiben soll als gezählt', () => {
+    const abrechnung = karte(HILFE.abschluss)
+
+    expect(abrechnung).toContain('„Bitte die Beträge prüfen“')
+    expect(abrechnung).toContain('Abrechnen bleibt trotzdem möglich')
+  })
+
+  it('nennt die Wege mit den neuen Menünamen', () => {
+    expect(karte(HILFE.kasse)).toContain('„Getränk suchen“')
+    expect(karte(HILFE.bestand)).toContain('„Einkaufsliste“')
+    expect(karte(HILFE.einkauf)).toContain('„Lieferung speichern“')
+    expect(karte(HILFE.zaehlung)).toContain('„Nachzählen buchen“')
+    expect(karte(HILFE.bons)).toContain('„Bon zurücknehmen“')
+    expect(karte(HILFE.preislisten)).toContain('„Einschalten bis …“')
+    expect(karte(HILFE.monatsabschluss)).toContain('„Stand vom …“')
   })
 })

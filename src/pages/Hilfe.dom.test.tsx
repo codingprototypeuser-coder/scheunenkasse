@@ -354,7 +354,7 @@ describe('Hilfeseite', () => {
     baue('benutzer')
 
     expect(document.getElementById('begriffe')).not.toBeNull()
-    expect(abschnitt('begriffe').getByText('Gegenbon')).toBeDefined()
+    expect(abschnitt('begriffe').getByText('Rücknahme-Bon')).toBeDefined()
   })
 
   // DIE SUCHE. Die Suchwoerter sind gegen den Inhalt gewaehlt (grep -in am
@@ -417,6 +417,26 @@ describe('Hilfeseite', () => {
     expect(screen.getByText('Lager').hidden).toBe(false)
     expect(screen.getByText('Getränke und Preise').hidden).toBe(true)
     expect(screen.getByText('Berichte').hidden).toBe(true)
+  })
+
+  it('findet mit „Mindestbestand" den Begriff „Nachbestellen ab (Stück)"', () => {
+    // Das alte Wort steht nur noch im „Früher: …" des Glossars
+    // (Spezifikation 3.0). Als Benutzer, damit die Begriffe-Karte der
+    // einzige sichere Treffer ist.
+    baue('benutzer')
+    suche('Mindestbestand')
+
+    expect(abschnitte()).toEqual(['Begriffe'])
+    expect(abschnitt('begriffe').getByText('Nachbestellen ab (Stück)')).toBeDefined()
+  })
+
+  it('findet mit „Storno" den Begriff „Rücknahme" samt „Bon zurücknehmen"', () => {
+    baue('benutzer')
+    suche('Storno')
+
+    expect(abschnitte()).toEqual(['Begriffe'])
+    expect(abschnitt('begriffe').getByText('Rücknahme')).toBeDefined()
+    expect(abschnitt('begriffe').getAllByText(/„Bon zurücknehmen“/).length).toBeGreaterThan(0)
   })
 
   it('stellt beim Leeren den Handzustand wieder her', async () => {

@@ -56,9 +56,10 @@ export const EINSTIEG: ReactNode = (
   <>
     <p>
       Die Scheunenkasse ist die Kasse des Vereins: Sie nimmt Verkäufe auf, führt
-      den Warenbestand mit, hält die Bargeldvorgänge eines Abends fest und
-      rechnet den Kassenabschluss. Alles, was gebucht ist, bleibt stehen: Auch
-      ein Storno löscht nichts, sondern bucht dagegen.
+      den Bestand der Getränke mit, hält fest, was an einem Abend an Geld ein-
+      und ausgetragen wird, und rechnet am Ende die Abrechnung. Alles, was
+      gebucht ist, bleibt stehen: Auch eine Rücknahme löscht nichts, sondern
+      bucht dagegen.
     </p>
     <p>
       <strong>Anmelden:</strong> „Anmeldename“ und „Passwort“. Der Anmeldename
@@ -79,114 +80,327 @@ export const EINSTIEG: ReactNode = (
     </p>
     <p>
       <strong>Die drei Rollen.</strong> Ein <strong>Benutzer</strong> kassiert,
-      bucht Bargeldvorgänge und schliesst die Kasse ab. Ein{' '}
-      <strong>Verwalter</strong> darf dazu Stammdaten, Lager und Berichte, kann
-      Bons stornieren und Kassenabschlüsse gegenzeichnen. Ein{' '}
-      <strong>Admin</strong> darf dazu Konten anlegen und ändern und einen
-      abgeschlossenen Kassenabschluss korrigieren. Welche Rolle jemand hat,
-      steht in der Nutzerverwaltung.
+      trägt Geld ein oder aus und rechnet die Kasse ab. Ein{' '}
+      <strong>Verwalter</strong> darf dazu „Getränke und Preise“, „Lager“ und
+      „Berichte“, kann Bons zurücknehmen und Abrechnungen bestätigen. Ein{' '}
+      <strong>Admin</strong> darf dazu Konten anlegen und ändern und eine
+      gebuchte Abrechnung korrigieren. Welche Rolle jemand hat, steht unter
+      „Nutzer“.
     </p>
   </>
 )
 
 export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
   {
-    begriff: 'Gegenbon',
+    begriff: 'Abrechnung',
     erklaerung: (
       <>
-        Der Bon, den ein Storno erzeugt. Er trägt dieselben Positionen mit
+        Am Ende des Abends das Geld zählen und die Kasse abrechnen, unter
+        „Abrechnung“ mit „Kasse abrechnen“. Eine gebuchte Abrechnung lässt sich
+        nicht mehr ändern; danach beginnt ein neuer Zeitraum. Früher: Abschluss,
+        Kassenabschluss, Kasse abschließen.
+      </>
+    ),
+  },
+  {
+    begriff: 'Zeitraum',
+    erklaerung: (
+      <>
+        Die Spanne seit der letzten Abrechnung. Die Abrechnungsseite zeigt sie
+        als „Seit der letzten Abrechnung“. Sie ist die Einheit für einen Abend,
+        nicht der Kalendertag: Ein Ausschank über Mitternacht zerfiele sonst in
+        zwei Hälften. Früher: Periode, laufender Zeitraum.
+      </>
+    ),
+  },
+  {
+    begriff: 'Anfangsgeld',
+    erklaerung: (
+      <>
+        Das gezählte Wechselgeld, mit dem die Kasse beginnt. Es wird einmal am
+        Anfang mit „Anfangsgeld eintragen“ festgehalten. Danach beginnt jeder
+        Zeitraum mit dem Geld, das bei der letzten Abrechnung als Wechselgeld in
+        der Kasse geblieben ist. Früher: Kasseneröffnung, Wechselgeld zu Beginn.
+      </>
+    ),
+  },
+  {
+    begriff: 'Geld eingelegt, Geld entnommen, Trinkgeld',
+    erklaerung: (
+      <>
+        Die drei Arten unter „Geld ein- oder austragen“. „Geld eingelegt“ ist
+        Geld, das ohne Verkauf in die Kasse kommt, zum Beispiel Wechselgeld; nie
+        die Einnahmen, die rechnet die App selbst. „Geld entnommen“ ist Geld,
+        das ohne Verkauf hinausgeht, und braucht einen Kommentar, wofür.
+        Früher: Bargeldvorgang, Einlage, Entnahme.
+      </>
+    ),
+  },
+  {
+    begriff: 'Erwartet, Gezählt, Unterschied',
+    erklaerung: (
+      <>
+        Beim Geld ist „Erwartet“, was nach den gebuchten Verkäufen und
+        Geldeinträgen in der Kasse liegen müsste, und „Gezählt“, was beim
+        Abrechnen tatsächlich gezählt wurde. Der „Unterschied“ steht als Satz
+        da: „Es fehlen …“, „Stimmt genau“ oder „Es sind … zu viel“. Bei den
+        Getränken ist „Erwartet“ der Bestand, den die App führt, im Unterschied
+        zur gezählten Menge. Früher: Soll, Sollbestand, Ist, Ist-Menge,
+        Differenz.
+      </>
+    ),
+  },
+  {
+    begriff: 'In den Tresor',
+    erklaerung: (
+      <>
+        Was bei der Abrechnung aus der Kasse in den Tresor kommt: „Gezählt“
+        minus dem, was als Wechselgeld in der Kasse bleibt („Bleibt als
+        Wechselgeld in der Kasse“). Früher: Übergabe, Übergabebetrag,
+        Wechselgeldrest.
+      </>
+    ),
+  },
+  {
+    begriff: 'Zwischendurch in den Tresor',
+    erklaerung: (
+      <>
+        Geld, das mitten am Abend mit „Geld in den Tresor geben“ in den Tresor
+        gebracht wird, weil die Kasse zu voll wird. Es zählt wie entnommenes
+        Geld mit festgehaltenem Zeitpunkt: Der erwartete Betrag rechnet es dem
+        Zeitraum zu, in dem das Geld die Kasse verlassen hat, nicht dem, in dem
+        es jemand eingetragen hat. Früher: Zwischenübergabe.
+      </>
+    ),
+  },
+  {
+    begriff: 'Wofür?',
+    erklaerung: (
+      <>
+        Wozu eine Abrechnung gehört: „Echter Abend“, „Test“ oder „Übung“, dazu
+        eine freiwillige Bezeichnung. Nur bei Tests umstellen; auch Tests zählen
+        in der Monatsabrechnung mit. Die Angabe ist Teil der Buchung und danach
+        unveränderlich; ältere Abrechnungen tragen „nicht festgehalten“.
+        Früher: Anlass (Betrieb, Probelauf, Schulung).
+      </>
+    ),
+  },
+  {
+    begriff: 'Zweite Person',
+    erklaerung: (
+      <>
+        Eine zweite Person bestätigt die Abrechnung: entweder gleich beim
+        Abrechnen über „Zweite Person hat mitgezählt (freiwillig)“ oder später
+        in der Ansicht der Abrechnung mit „Abrechnung bestätigen“. Beides ist
+        freiwillig, und niemand bestätigt die eigene Abrechnung. Später
+        bestätigen dürfen nur Verwalter und Admin. Früher: Gegenzeichnung,
+        gegenzeichnen.
+      </>
+    ),
+  },
+  {
+    begriff: 'Getränke',
+    erklaerung: (
+      <>
+        Alles, was an der Kasse verkauft wird, mit Preis und Bestand. Gepflegt
+        werden sie unter „Getränke und Preise“ → „Getränke“. Früher: Artikel,
+        Stammdaten.
+      </>
+    ),
+  },
+  {
+    begriff: 'Gruppe',
+    erklaerung: (
+      <>
+        Ein Reiter an der Kasse. Jedes Getränk gehört zu genau einer Gruppe.
+        Früher: Kategorie.
+      </>
+    ),
+  },
+  {
+    begriff: 'Flaschen je Kasten oder Karton',
+    erklaerung: (
+      <>
+        Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24.
+        Lieferung und Einkaufsliste rechnen damit in Kästen oder Kartons.
+        Früher: Gebinde, Gebindegröße.
+      </>
+    ),
+  },
+  {
+    begriff: 'Nachbestellen ab (Stück)',
+    erklaerung: (
+      <>
+        Eine Menge in Flaschen, nicht in Kästen oder Kartons. Liegt der Bestand
+        darunter, ist das Getränk „knapp“ und steht auf der Einkaufsliste.
+        Früher: Mindestbestand, unter Mindestbestand.
+      </>
+    ),
+  },
+  {
+    begriff: 'Auffüllen auf (Stück)',
+    erklaerung: (
+      <>
+        So viele Flaschen sollen nach dem Einkauf da sein. Die Einkaufsliste
+        rechnet daraus aus, wie viele Kästen oder Kartons zu kaufen sind. Fehlt
+        die Menge, steht das Getränk trotzdem auf der Liste, nur ohne Zahl bei
+        „Kaufen“. Früher: Zielbestand.
+      </>
+    ),
+  },
+  {
+    begriff: 'Einkaufsliste',
+    erklaerung: (
+      <>
+        Ab Verwalter im Bestand unter „Einkaufsliste“: alle knappen Getränke,
+        mit „Auffüllen auf (Stück)“ und der Zahl der Kästen oder Kartons, die zu
+        kaufen sind. Früher: Bestellvorschlag.
+      </>
+    ),
+  },
+  {
+    begriff: 'Unter null',
+    erklaerung: (
+      <>
+        Ein Bestand unter null: Es wurde mehr verkauft, als die App im Bestand
+        führt. Das ist erlaubt, damit am Tresen nichts aufgehalten wird; meist
+        ist eine Lieferung nicht eingetragen oder eine Inventur überfällig.
+        Früher: Negativ.
+      </>
+    ),
+  },
+  {
+    begriff: 'Lieferung',
+    erklaerung: (
+      <>
+        Was ein Lieferant gebracht hat, erfasst unter „Lager“ → „Einkauf“. Eine
+        gespeicherte Lieferung erhöht den Bestand und schreibt den
+        Einkaufspreis fort. Früher: Wareneingang.
+      </>
+    ),
+  },
+  {
+    begriff: 'Nachzählen',
+    erklaerung: (
+      <>
+        Den Bestand einzelner Getränke richtigstellen, unter „Lager“ →
+        „Nachzählen“. Wer das ganze Lager zählt, nimmt die Inventur.
+        Früher: Zählung.
+      </>
+    ),
+  },
+  {
+    begriff: 'Normale Preise',
+    erklaerung: (
+      <>
+        Die Preisliste, die immer gilt, wenn keine Festpreise eingeschaltet
+        sind. Ihre Preise werden bei den Getränken gepflegt.
+        Früher: Standardpreise, Standardliste.
+      </>
+    ),
+  },
+  {
+    begriff: 'Festpreise',
+    erklaerung: (
+      <>
+        Eine Preisliste für Feste und Feiern, neben den normalen Preisen. Sie
+        gilt in einem Zeitfenster, nach einer Wiederholungsregel oder nur, wenn
+        jemand sie von Hand einschaltet. Ein Getränk ohne eigenen Festpreis
+        behält dabei den normalen Preis. Früher: Sonderliste, Sonderpreis.
+      </>
+    ),
+  },
+  {
+    begriff: 'Einschalten',
+    erklaerung: (
+      <>
+        Eine Preisliste mit „Einschalten bis …“ sofort gültig machen,
+        unabhängig von Zeitfenster und Wiederholungsregel. Das wirkt auf allen
+        Geräten und hat immer ein ausdrückliches Ende. Unter „Preislisten“ hält
+        „Eingeschaltet“ jedes Einschalten fest. Früher: Aktivierung, Jetzt
+        aktivieren.
+      </>
+    ),
+  },
+  {
+    begriff: 'Rücknahme',
+    erklaerung: (
+      <>
+        Einen gebuchten Bon zurücknehmen, unter „Berichte“ → „Bons“ mit „Bon
+        zurücknehmen“. Zurückgenommen wird immer der ganze Bon. Gelöscht wird
+        dabei nichts: Die App bucht einen Rücknahme-Bon dagegen. Früher: Storno,
+        stornieren.
+      </>
+    ),
+  },
+  {
+    begriff: 'Rücknahme-Bon',
+    erklaerung: (
+      <>
+        Der Bon, den eine Rücknahme erzeugt. Er trägt dieselben Positionen mit
         negativer Menge und zieht seine Nummer aus demselben Jahreszähler wie
-        ein gewöhnlicher Bon. Ein Gegenbon lässt sich selbst nicht stornieren.
+        ein gewöhnlicher Bon. Ein Rücknahme-Bon lässt sich selbst nicht
+        zurücknehmen. Früher: Gegenbon.
       </>
     ),
   },
   {
-    begriff: 'Zeitraum (Periode)',
+    begriff: 'Verdienst und Einkaufspreis',
     erklaerung: (
       <>
-        Die Spanne zwischen zwei Kassenabschlüssen. Sie ist die Berichtseinheit
-        für einen Abend, nicht der Kalendertag: Ein Ausschank über
-        Mitternacht zerfiele sonst in zwei Hälften.
+        Der Einkaufspreis je Flasche wird am Bon eingefroren. Der Verdienst ist
+        der Verkaufspreis minus diesem eingefrorenen Wert, also Verkauf minus
+        Einkauf. Er ändert sich deshalb nicht mehr, wenn später teurer
+        eingekauft wird. Früher: Rohertrag, Einstandspreis.
       </>
     ),
   },
   {
-    begriff: 'Sollbestand',
+    begriff: 'Umsätze',
     erklaerung: (
       <>
-        Beim Geld: was nach den gebuchten Verkäufen und Bargeldvorgängen im
-        Kasten liegen müsste. Bei der Ware: der Bestand, den die Anwendung
-        führt, im Unterschied zur gezählten Ist-Menge.
+        Die Zahlen für einen frei gewählten Zeitraum, unter „Berichte“ →
+        „Umsätze“. Früher: Auswertungen.
       </>
     ),
   },
   {
-    begriff: 'Übergabebetrag',
+    begriff: 'Monatsabrechnung',
     erklaerung: (
       <>
-        Was beim Kassenabschluss aus dem Kasten genommen und weitergegeben wird:
-        das gezählte Ist minus dem Wechselgeld, das im Kasten bleibt.
+        Der eingefrorene Bericht je Kalendermonat, unter „Berichte“ →
+        „Monatsabrechnung“. Früher: Monatsabschluss.
       </>
     ),
   },
   {
-    begriff: 'Zwischenübergabe',
+    begriff: 'Stand vom …',
     erklaerung: (
       <>
-        Geld, das mitten im Betrieb in den Tresor gebracht wird, weil die
-        Kassette zu voll wird. Sie ist eine Entnahme mit festgehaltenem
-        Zeitpunkt: Der Sollbestand rechnet sie dem Zeitraum zu, in dem das Geld
-        den Kasten verlassen hat, nicht dem, in dem sie jemand eingetragen hat.
+        Eine erzeugte Monatsabrechnung, benannt nach dem Zeitpunkt, an dem sie
+        erzeugt wurde. Ein neuer Stand entsteht neben dem alten und ändert ihn
+        nicht. Deshalb verlangt die App ab dem zweiten Stand eines Monats eine
+        Begründung. Früher: Fassung.
       </>
     ),
   },
   {
-    begriff: 'Sonderliste',
+    begriff: 'Spät übertragene Bons',
     erklaerung: (
       <>
-        Eine Preisliste neben der Standardliste, etwa für ein Fest. Sie gilt
-        entweder in einem Zeitfenster, nach einer Wiederholungsregel oder nur,
-        wenn jemand sie von Hand aktiviert. Artikel ohne eigenen Sonderpreis
-        behalten den Standardpreis.
+        Bons, deren Verkaufszeitpunkt mehr als 30 Minuten vor dem Eingang beim
+        Server liegt. Das deutet auf eine falsch gestellte Geräteuhr. Sie stehen
+        unter „Umsätze“. Früher: Verspätete Bons.
       </>
     ),
   },
   {
-    begriff: 'Sonderpreis',
+    begriff: 'Nachträglicher Bon',
     erklaerung: (
       <>
-        Ein Preis in einer Sonderliste, der den Standardpreis eines Artikels für
-        die Dauer dieser Liste ersetzt.
-      </>
-    ),
-  },
-  {
-    begriff: 'Aktivierung',
-    erklaerung: (
-      <>
-        Eine Preisliste sofort gültig machen, unabhängig von Zeitfenster und
-        Wiederholungsregel. Sie wirkt auf allen Geräten und hat immer ein
-        ausdrückliches Ende. Der Verlauf unter „Preislisten“ hält jede
-        Aktivierung fest.
-      </>
-    ),
-  },
-  {
-    begriff: 'Mindestbestand',
-    erklaerung: (
-      <>
-        Die Menge, unter der ein Artikel im Bestand markiert wird und in den
-        Bestellvorschlag rutscht.
-      </>
-    ),
-  },
-  {
-    begriff: 'Zielbestand',
-    erklaerung: (
-      <>
-        Die Menge, auf die der Bestellvorschlag auffüllt. Fehlt sie, erscheint
-        der Artikel im Vorschlag ohne Bestellmenge, statt aus der Liste zu
-        fallen.
+        Ein Bon, dessen Verkaufszeitpunkt in einen Zeitraum fällt, der schon
+        abgerechnet ist. Er wird angenommen und als nachträglich gekennzeichnet;
+        die gebuchte Abrechnung bleibt unberührt.
       </>
     ),
   },
@@ -198,57 +412,6 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Admin vorliest und die eine Stunde gilt. „Startcode“ heisst sie beim
         neuen Konto, „Rücksetzcode“ beim vergessenen Passwort. Ein Passwort
         setzt immer die Person selbst.
-      </>
-    ),
-  },
-  {
-    begriff: 'Gegenzeichnung',
-    erklaerung: (
-      <>
-        Die zweite Person, die einen Kassenabschluss bestätigt. Sie ist
-        freiwillig, und niemand zeichnet den eigenen Abschluss gegen.
-        Nachträglich gegenzeichnen dürfen nur Verwalter und Admin.
-      </>
-    ),
-  },
-  {
-    begriff: 'Anlass',
-    erklaerung: (
-      <>
-        Wozu ein Kassenabschluss gehört: Betrieb, Probelauf oder Schulung, dazu
-        eine freiwillige Bezeichnung. Die Angabe ist Teil der Buchung und danach
-        unveränderlich; Abschlüsse aus der Zeit davor tragen „nicht
-        festgehalten“.
-      </>
-    ),
-  },
-  {
-    begriff: 'Fassung',
-    erklaerung: (
-      <>
-        Ein erzeugter Monatsabschluss. Eine neue Fassung entsteht neben der
-        alten und ändert sie nicht. Deshalb verlangt sie ab der zweiten eine
-        Begründung.
-      </>
-    ),
-  },
-  {
-    begriff: 'Rohertrag und Einstandspreis',
-    erklaerung: (
-      <>
-        Der Einstandspreis ist der Einkaufspreis, der am Bon eingefroren wird.
-        Der Rohertrag ist Verkaufspreis minus diesem eingefrorenen Wert. Er
-        ändert sich deshalb nicht mehr, wenn später teurer eingekauft wird.
-      </>
-    ),
-  },
-  {
-    begriff: 'Nachträglicher Bon',
-    erklaerung: (
-      <>
-        Ein Bon, dessen Verkaufszeitpunkt in einen bereits abgeschlossenen
-        Zeitraum fällt. Er wird angenommen und als nachträglich gekennzeichnet;
-        der abgeschlossene Kassenabschluss bleibt unberührt.
       </>
     ),
   },
@@ -293,14 +456,14 @@ export const HILFE = {
   kasse: {
     wozu: (
       <p>
-        Der Tresen: Artikel antippen, Mengen ändern, kassieren. Jeder gebuchte
-        Bon zieht den Bestand ab und geht in den Kassenabschluss ein.
+        Der Tresen: Getränke antippen, Mengen ändern, kassieren. Jeder gebuchte
+        Bon zieht den Bestand ab und geht in die Abrechnung ein.
       </p>
     ),
     soGehtEs: (
       <ol>
-        <li>Kategorie wählen oder oben über „Artikel suchen“ tippen.</li>
-        <li>Kachel antippen: Der Artikel steht im Bon rechts (am Handy unten).</li>
+        <li>Gruppe wählen oder oben über „Getränk suchen“ tippen.</li>
+        <li>Kachel antippen: Das Getränk steht im Bon rechts (am Handy unten).</li>
         <li>Menge mit „−“ und „+“ ändern; der Papierkorb entfernt die Zeile.</li>
         <li>„Kassieren“ öffnet den Schritt „Bezahlen“.</li>
         <li>
@@ -324,20 +487,21 @@ export const HILFE = {
           schützt die Bonkennung, mit der eine Wiederholung gefahrlos ist.
         </li>
         <li>
-          Eine gesperrte Kachel trägt „Kein Preis hinterlegt“: Der Artikel ist
+          Eine gesperrte Kachel trägt „Kein Preis hinterlegt“: Das Getränk ist
           da, aber ohne Verkaufspreis nicht verkaufbar.
         </li>
         <li>
-          Verkauf bei Nullbestand ist erlaubt; der Bestand wird negativ und
-          später markiert. Das ist Absicht: Eine Sperre hielte am Tresen einen
-          tatsächlich stattfindenden Verkauf auf.
+          Verkauf bei leerem Bestand ist erlaubt; der Bestand fällt dann unter
+          null und wird im Bestand markiert. Das ist Absicht: Eine Sperre hielte
+          am Tresen einen tatsächlich stattfindenden Verkauf auf.
         </li>
         <li>
-          Läuft eine Sonderliste, steht darüber die Zeile „Sonderliste aktiv: …“.
-          Gewechselt wird sie unter Preislisten, nicht an der Kasse.
+          Sind Festpreise eingeschaltet, steht darüber die Zeile „Festpreise
+          aktiv: …“. Eingeschaltet werden sie unter „Preislisten“, nicht an der
+          Kasse.
         </li>
         <li>
-          „Kasse neu laden“ neben dem Suchfeld holt Artikel und Preise frisch.
+          „Kasse neu laden“ neben dem Suchfeld holt Getränke und Preise frisch.
           Das ist nötig, wenn jemand anders gerade etwas geändert hat.
         </li>
       </ul>
@@ -347,34 +511,38 @@ export const HILFE = {
   bestand: {
     wozu: (
       <p>
-        Zeigt für jeden Artikel, was die Anwendung führt, und macht sichtbar,
-        wo etwas fehlt.
+        Zeigt für jedes Getränk den Bestand, den die App führt, und macht
+        sichtbar, wo etwas fehlt.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>
-          Oben den Filter wählen: „Alle“, „Unter Mindestbestand“, „Negativ“ oder
-          — ab Verwalter — „Bestellvorschlag“.
+          Oben den Filter wählen: „Alle“, „Knapp“ oder „Unter null“. Ab
+          Verwalter gibt es dazu „Einkaufsliste“.
         </li>
-        <li>Die Tabelle darunter zeigt die passenden Artikel.</li>
+        <li>Die Tabelle darunter zeigt die passenden Getränke.</li>
         <li>„Neu laden“ holt den Stand frisch.</li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          Die Markierungen stehen als Wort in der Zeile: „negativ“, „unter
-          Mindestbestand“, „inaktiv“, nicht nur als Farbe.
+          Die Markierungen stehen als Wort in der Zeile: „unter null“, „knapp“,
+          „inaktiv“, nicht nur als Farbe.
         </li>
         <li>
-          Ein negativer Bestand heisst fast immer: ein Wareneingang wurde nicht
-          gebucht, oder eine Inventur ist überfällig.
+          „Knapp“ ist ein Getränk, dessen Bestand unter „Nachbestellen ab
+          (Stück)“ liegt. Ein Bestand unter null heisst fast immer: Eine
+          Lieferung wurde nicht eingetragen, oder eine Inventur ist überfällig.
         </li>
         <li>
-          Der Bestellvorschlag ist eine eigene Tabelle mit Zielbestand und
-          Gebindegrösse. Ein Artikel unter Mindestbestand ohne brauchbaren
-          Zielbestand steht darin ohne Bestellmenge.
+          Die Einkaufsliste nennt je knappem Getränk „Auffüllen auf (Stück)“,
+          „Flaschen je Kasten oder Karton“ und unter
+          „Kaufen (Kästen oder Kartons)“, wie viel zu kaufen ist. Fehlt
+          „Auffüllen auf“ oder ist es
+          kleiner als „Nachbestellen ab“, steht das Getränk ohne Zahl darin:
+          „Auffüllen auf fehlt“.
         </li>
       </ul>
     ),
@@ -383,79 +551,96 @@ export const HILFE = {
   abschluss: {
     wozu: (
       <p>
-        Bargeld: die Kasse eröffnen, Einlagen, Entnahmen und Trinkgeld buchen
-        und am Ende des Abends zählen und abschliessen.
+        Das Bargeld des Abends: Anfangsgeld eintragen, Geld ein- oder
+        austragen, Geld in den Tresor geben und am Ende das Geld zählen und die
+        Kasse abrechnen.
       </p>
     ),
     werZusatz: (
       <>
-        Nachträglich gegenzeichnen dürfen nur Verwalter und Admin; einen
-        abgeschlossenen Kassenabschluss korrigieren darf nur ein Admin.
+        Eine Abrechnung später bestätigen dürfen nur Verwalter und Admin; eine
+        gebuchte Abrechnung korrigieren darf nur ein Admin.
       </>
     ),
     soGehtEs: (
       <ol>
         <li>
-          <strong>Eröffnen (freiwillig):</strong> „Kasse eröffnen“ →
-          „Gezähltes Wechselgeld“ eintragen → „Eröffnen“.
+          <strong>Anfangsgeld (nur beim ersten Mal):</strong> „Anfangsgeld
+          eintragen“ → das Wechselgeld zählen und bei „Anfangsgeld (gezählt)“
+          eintragen → „Eintragen“. Solange es kein Anfangsgeld gibt, lässt sich
+          weder Geld eintragen noch abrechnen.
         </li>
         <li>
-          <strong>Bargeld buchen:</strong> unter „Bargeldvorgang buchen“ die Art
-          wählen — „Einlage“, „Entnahme“ oder „Trinkgeld“ —, „Betrag“ und
-          „Kommentar“ ausfüllen, dann „Buchen“.
+          <strong>Geld ein- oder austragen:</strong> „Geld ein- oder austragen“
+          → „Geld eingelegt“, „Geld entnommen“ oder „Trinkgeld“ wählen, „Betrag“
+          und „Kommentar“ ausfüllen → „Buchen“.
         </li>
         <li>
-          <strong>Geld in den Tresor geben:</strong> unter „Geld in den Tresor
-          geben“ den „Betrag“ eintragen, bei Bedarf eine „Bemerkung“, dann
-          „Jetzt“ oder „Früher übergeben“ wählen und auf „In den Tresor geben“
-          tippen.
+          <strong>Geld in den Tresor geben:</strong> „Geld in den Tresor geben“
+          → den „Betrag“ eintragen, bei Bedarf eine „Bemerkung (freiwillig)“,
+          dann „Jetzt“ oder „Früher übergeben“ wählen und auf „In den Tresor
+          geben“ tippen.
         </li>
         <li>
-          <strong>Abschliessen:</strong> unter „Kasse abschließen“ die fünfzehn
-          Stückelungsfelder zählen, „Wechselgeld, das im Kasten bleibt“
-          eintragen, bei Bedarf „Gegenzeichnung (freiwillig)“ und den „Anlass“
-          wählen.
+          <strong>Kasse abrechnen:</strong> „Kasse abrechnen“ → unter „Geld
+          zählen“ alles Geld in der Kasse nach Scheinen und Münzen eintragen,
+          auch das Wechselgeld. Dann „Bleibt als Wechselgeld in der Kasse“
+          eintragen, bei Bedarf „Zweite Person hat mitgezählt (freiwillig)“ und
+          „Wofür?“ wählen.
         </li>
-        <li>„Abschließen“ und die Rückfrage mit „Ja, abschließen“ bestätigen.</li>
+        <li>„Abrechnen“ und die Rückfrage mit „Ja, abrechnen“ bestätigen.</li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          <strong>Blind gezählt.</strong> Der Sollbestand erscheint erst, nachdem
-          der Abschluss gebucht ist. Wer vorher wüsste, was herauskommen soll,
-          zählte anders.
+          <strong>Alles Geld zählen.</strong> „Bitte alles Geld zählen, das in
+          der Kasse liegt, auch das Wechselgeld.“ Was in den Tresor kommt,
+          rechnet die App selbst: „Gezählt“ minus „Bleibt als Wechselgeld in der
+          Kasse“.
         </li>
         <li>
-          Eine Entnahme braucht einen Kommentar von mindestens drei Zeichen.
-          Eine Übergabe an den Tresor nicht: Sie sagt schon selbst, wohin das
-          Geld ging.
+          Soll mehr Wechselgeld in der Kasse bleiben, als gezählt wurde, zeigt
+          die App vor der Rückfrage „Bitte die Beträge prüfen“. Oft wurde dann
+          das Wechselgeld nicht mitgezählt. Abrechnen bleibt trotzdem möglich.
         </li>
         <li>
-          <strong>Eine vergessene Übergabe lässt sich nachtragen</strong>, ohne
-          Frist. Sie erklärt dann nur, sie verrechnet nicht: Der Fehlbetrag des
-          alten Abends bleibt stehen, und der Sollbestand des laufenden
-          Zeitraums sinkt nicht. Die Maske sagt das, bevor gebucht wird.
+          <strong>Blind gezählt.</strong> Was erwartet wird, erscheint erst,
+          nachdem die Abrechnung gebucht ist, zusammen mit dem Unterschied. Wer
+          vorher wüsste, was herauskommen soll, zählte anders.
         </li>
         <li>
-          Ein gebuchter Abschluss ist unveränderlich. Eine Korrektur durch einen
-          Admin überschreibt ihn nicht, sondern wird daneben festgehalten.
+          Bei „Geld entnommen“ ist ein Kommentar Pflicht, mindestens drei
+          Zeichen. „Geld in den Tresor geben“ braucht keinen: Es sagt schon
+          selbst, wohin das Geld ging.
         </li>
         <li>
-          Die Eröffnung ist jederzeit möglich und nie nötig. Eine zweite
-          Eröffnung im selben Zeitraum ist nur ein Hinweis, kein Fehler.
+          <strong>Vergessenes Geld im Tresor lässt sich nachtragen</strong>,
+          ohne Frist. Es erklärt dann nur, es verrechnet nicht: Der Fehlbetrag
+          des alten Abends bleibt stehen, und der erwartete Betrag des jetzigen
+          Zeitraums sinkt nicht. Das Formular sagt das, bevor gebucht wird.
         </li>
         <li>
-          Der Verlauf darunter zeigt die letzten zwanzig Abschlüsse; „Ansehen“
-          öffnet einen davon.
+          Eine gebuchte Abrechnung ist unveränderlich. Eine Korrektur durch
+          einen Admin überschreibt sie nicht, sondern wird daneben festgehalten.
         </li>
         <li>
-          Den eigenen Abschluss zeichnet niemand gegen. Dafür braucht es eine
+          „Anfangsgeld neu eintragen“ ist jederzeit möglich, verschiebt aber den
+          Beginn des Zeitraums. Richtig ist das nur, wenn die Kasse zwischendurch
+          geleert wurde; die App weist vorher darauf hin.
+        </li>
+        <li>
+          „Frühere Abrechnungen“ darunter zeigt die letzten zwanzig; „Ansehen“
+          öffnet eine davon. Dort steht „Abrechnung bestätigen“ für die zweite
+          Person.
+        </li>
+        <li>
+          Die eigene Abrechnung bestätigt niemand selbst. Dafür braucht es eine
           zweite Person.
         </li>
         <li>
-          Bricht beim Abschliessen die Verbindung ab, ist ein zweiter Versuch
-          sicher: Er erzeugt keinen zweiten Abschluss.
+          Bricht beim Abrechnen die Verbindung ab, ist ein zweiter Versuch
+          sicher: Er erzeugt keine zweite Abrechnung.
         </li>
       </ul>
     ),
@@ -464,18 +649,19 @@ export const HILFE = {
   artikel: {
     wozu: (
       <p>
-        Die Artikel des Sortiments mit Preisen, Gebindegrösse und den Mengen,
-        an denen Bestandswarnung und Bestellvorschlag hängen.
+        Die Getränke mit Preisen, Flaschen je Kasten oder Karton und den Mengen,
+        an denen „Knapp“ und die Einkaufsliste hängen.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>„Neu“ in der Kopfzeile oder „Bearbeiten“ in einer Zeile.</li>
         <li>
-          „Bezeichnung“ ist Pflicht, dazu „Größe“, „Kategorie“, „Gebindegröße“,
-          „Mindestbestand“, „Zielbestand“ und der Haken „Aktiv“.
+          „Bezeichnung“ ist Pflicht, dazu „Größe“, „Gruppe“,
+          „Flaschen je Kasten oder Karton“, „Nachbestellen ab (Stück)“,
+          „Auffüllen auf (Stück)“ und der Haken „Aktiv“.
         </li>
-        <li>„Verkaufspreis“ und „Einstandspreis“ in Euro eintragen.</li>
+        <li>„Verkaufspreis“ und „Einkaufspreis je Flasche“ in Euro eintragen.</li>
         <li>„Speichern“.</li>
         <li>
           Löschen geht über „Löschen“ in der Zeile und die Rückfrage „Endgültig
@@ -486,18 +672,22 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
+          „Nachbestellen ab“ und „Auffüllen auf“ zählen einzelne Flaschen, nicht
+          Kästen oder Kartons.
+        </li>
+        <li>
           Preisänderungen werden angehängt, nicht überschrieben: Alte Bons
           behalten den Preis, zu dem sie kassiert wurden.
         </li>
         <li>
           Löschen geht nur, solange es keine Verkäufe gibt. Danach ist der Weg,
-          den Haken „Aktiv“ wegzunehmen: Der Artikel verschwindet aus der Kasse
+          den Haken „Aktiv“ wegzunehmen: Das Getränk verschwindet aus der Kasse
           und bleibt in den Berichten.
         </li>
-        <li>Ohne Kategorie lässt sich kein Artikel anlegen.</li>
+        <li>Ohne Gruppe lässt sich kein Getränk anlegen.</li>
         <li>
-          Die Preisspalte der Liste zeigt den Standardpreis, nicht den Preis
-          einer gerade laufenden Sonderliste.
+          Die Spalte „Normaler Preis“ zeigt den normalen Preis, nicht den
+          Festpreis einer gerade eingeschalteten Festpreisliste.
         </li>
       </ul>
     ),
@@ -506,7 +696,7 @@ export const HILFE = {
   kategorien: {
     wozu: (
       <p>
-        Die Reiter der Kasse. Jeder Artikel gehört zu genau einer Kategorie, und
+        Die Reiter der Kasse. Jedes Getränk gehört zu genau einer Gruppe, und
         die Sortierung bestimmt die Reihenfolge am Tresen.
       </p>
     ),
@@ -514,17 +704,17 @@ export const HILFE = {
       <ol>
         <li>„Neu“ in der Kopfzeile.</li>
         <li>„Bezeichnung“, „Sortierung“ und den Haken „Aktiv“ setzen.</li>
-        <li>„Speichern“. „Löschen“ entfernt eine Kategorie.</li>
+        <li>„Speichern“. „Löschen“ entfernt eine Gruppe.</li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          „Sortierung“ ist eine ganze Zahl; negative Werte sind erlaubt und
-          ziehen eine Kategorie nach vorn.
+          „Sortierung“ ist eine ganze Zahl; Werte unter null sind erlaubt und
+          ziehen eine Gruppe nach vorn.
         </li>
         <li>
-          Eine deaktivierte Kategorie verschwindet samt ihren Artikeln aus der
+          Eine deaktivierte Gruppe verschwindet samt ihren Getränken aus der
           Kasse. Für einen ganzen Reiter auf einmal ist das der schnellste Weg,
           und der, den man am leichtesten vergisst.
         </li>
@@ -533,7 +723,7 @@ export const HILFE = {
   },
 
   lieferanten: {
-    wozu: <p>Wer Ware liefert. Die Liste steht im Einkauf zur Auswahl.</p>,
+    wozu: <p>Wer Getränke liefert. Die Liste steht beim Erfassen einer Lieferung zur Auswahl.</p>,
     soGehtEs: (
       <ol>
         <li>„Neu“ in der Kopfzeile.</li>
@@ -544,9 +734,9 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
-          Nur aktive Lieferanten stehen im Einkauf zur Wahl. Wer nicht mehr
-          liefert, wird deaktiviert, nicht gelöscht: Alte Lieferscheine
-          behalten ihren Namen.
+          Nur aktive Lieferanten stehen bei einer neuen Lieferung zur Wahl. Wer
+          nicht mehr liefert, wird deaktiviert, nicht gelöscht: Alte
+          Lieferscheine behalten ihren Namen.
         </li>
       </ul>
     ),
@@ -555,46 +745,51 @@ export const HILFE = {
   preislisten: {
     wozu: (
       <p>
-        Die Standardliste und die Sonderlisten. Eine Sonderliste ersetzt für
-        ihre Dauer die Preise der Artikel, für die sie einen eigenen Preis
-        führt.
+        Die normalen Preise und die Festpreise für Feste und Feiern. Eine
+        Festpreisliste ersetzt für ihre Dauer die Preise der Getränke, für die
+        sie einen eigenen Festpreis führt.
       </p>
     ),
-    werZusatz: <>Ein Benutzer kann die Preisliste nicht wechseln.</>,
+    werZusatz: <>Ein Benutzer kann keine Preisliste einschalten.</>,
     soGehtEs: (
       <ol>
         <li>
-          „Neu“ öffnet „Sonderliste anlegen“: „Bezeichnung“ eintragen und
+          „Neu“ öffnet „Festpreise anlegen“: „Bezeichnung“ eintragen und
           zwischen „Zeitfenster“, „Wiederholt sich“ und „Nur manuell“ wählen.
         </li>
         <li>„Speichern“.</li>
         <li>
-          Die Bezeichnung anklicken öffnet „Sonderpreise: …“. Dort „Artikel“ und
-          „Preis“ wählen und „Hinzufügen“.
+          Die Bezeichnung anklicken öffnet „Festpreise: …“. Dort unter
+          „Festpreis hinzufügen“ das „Getränk“ und den „Preis“ wählen und
+          „Hinzufügen“.
         </li>
         <li>
-          In der Zeile der Liste „Jetzt aktivieren bis …“ wählen, „Gilt bis“
-          setzen und „Aktivieren“.
+          In der Zeile der Liste „Einschalten bis …“ wählen, „Gilt bis“ setzen
+          und „Einschalten“.
         </li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          Ein Artikel ohne eigenen Sonderpreis wird zum Standardpreis verkauft.
-          Eine Sonderliste ist kein vollständiger zweiter Katalog.
+          Ein Getränk ohne eigenen Festpreis wird zum normalen Preis verkauft.
+          Eine Festpreisliste ist kein vollständiger zweiter Katalog.
         </li>
         <li>
-          Zurück zur Standardliste geht es über deren eigene Zeile „Jetzt
-          aktivieren bis …“.
+          Zurück zu den normalen Preisen geht es über deren eigene Zeile
+          „Einschalten bis …“.
         </li>
         <li>
-          Eine angelegte Sonderliste lässt sich nachträglich weder ändern noch
-          löschen. Wer sich vertan hat, legt eine neue an.
+          Eine angelegte Festpreisliste lässt sich nachträglich weder ändern
+          noch löschen. Wer sich vertan hat, legt eine neue an.
         </li>
         <li>
           Gebucht wird immer zu dem Preis, der zum Verkaufszeitpunkt galt, auch
           wenn die Liste wechselt, während ein Bon offen ist.
+        </li>
+        <li>
+          „Eingeschaltet“ unten auf der Seite hält fest, welche Liste wann
+          eingeschaltet war.
         </li>
       </ul>
     ),
@@ -603,39 +798,39 @@ export const HILFE = {
   einkauf: {
     wozu: (
       <p>
-        Wareneingänge erfassen. Ein gebuchter Wareneingang erhöht den Bestand
-        und schreibt den Einkaufspreis des Artikels fort.
+        Lieferungen erfassen. Eine gespeicherte Lieferung erhöht den Bestand
+        und schreibt den Einkaufspreis des Getränks fort.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>
-          Die Liste oben filtert über „Von“, „Bis“, „Lieferant“ und „Artikel“,
+          Die Liste oben filtert über „Von“, „Bis“, „Lieferant“ und „Getränk“,
           dann „Filtern“.
         </li>
-        <li>„Neu“ öffnet „Wareneingang erfassen“.</li>
+        <li>„Neu“ öffnet „Lieferung erfassen“.</li>
         <li>„Lieferant“ und „Lieferdatum“ wählen.</li>
         <li>
-          Je Position „Artikel“, „Anzahl Gebinde“ und „Preis je Gebinde“
-          eintragen und „Position hinzufügen“.
+          Je Position „Getränk“, „Anzahl Kästen oder Kartons“ und „Preis je
+          Kasten oder Karton“ eintragen und „Position hinzufügen“.
         </li>
-        <li>„Wareneingang buchen“.</li>
+        <li>„Lieferung speichern“.</li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          Ein gebuchter Wareneingang ist unveränderlich. Was falsch ist, wird
-          über eine Zählung und die Artikelpflege geheilt, nicht über einen
-          Gegenbeleg.
+          Eine gespeicherte Lieferung ist unveränderlich. Was falsch ist, wird
+          über „Nachzählen“ und die Pflege des Getränks richtiggestellt, nicht
+          über einen Gegenbeleg.
         </li>
         <li>
-          Ein erfasster, aber noch nicht gebuchter Lieferschein löst beim
+          Ein erfasster, aber noch nicht gespeicherter Lieferschein löst beim
           Verlassen der Seite eine Rückfrage aus.
         </li>
         <li>
-          Lässt sich nicht buchen, steht der Grund als Satz neben dem Knopf,
-          etwa ein inaktiver Artikel oder ein inaktiver Lieferant.
+          Lässt sich nicht speichern, steht der Grund als Satz neben dem Knopf,
+          etwa ein inaktives Getränk oder ein inaktiver Lieferant.
         </li>
       </ul>
     ),
@@ -644,36 +839,43 @@ export const HILFE = {
   zaehlung: {
     wozu: (
       <p>
-        Den Bestand einzelner Artikel richtigstellen, ohne eine ganze Inventur
-        zu fahren.
+        Den Bestand einzelner Getränke richtigstellen, ohne das ganze Lager zu
+        zählen. Für das ganze Lager gibt es die Inventur.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>
-          Die Felder sind mit dem geführten Bestand vorbelegt. Nur ändern, was
-          abweicht.
+          Die Felder zeigen den Bestand, den die App führt. Nur ändern, was
+          anders gezählt wurde. Einzelne Flaschen zählen: 3 volle Kästen zu 24
+          und 5 lose sind 77.
         </li>
         <li>
-          „Womit hängt die Zählung zusammen?“ ausfüllen: Pflicht, mindestens
+          „Womit hängt das Nachzählen zusammen?“ ausfüllen: Pflicht, mindestens
           drei Zeichen.
         </li>
-        <li>„Zählung buchen“.</li>
+        <li>„Nachzählen buchen“.</li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          Gebucht wird nur die Differenz, nicht die eingetragene Zahl. Wer
-          nichts ändert, bucht nichts.
+          Gebucht wird nur der Unterschied, nicht die eingetragene Zahl. Wer
+          nichts ändert, bucht nichts. Neben einer geänderten Zeile steht, was
+          die App bisher geführt hat („geführt: … Stück“).
         </li>
         <li>
           Wird zwischen dem Öffnen der Seite und dem Buchen verkauft, nimmt die
-          App die Zählung nicht an und nennt die betroffenen Artikel. Diese
-          Zeilen sind dann markiert und neu zu zählen; alle anderen Eingaben
-          bleiben stehen.
+          App das Nachzählen nicht an und nennt die betroffenen Getränke. Diese
+          Zeilen sind dann mit „Bitte neu zählen“ markiert; alle anderen
+          Eingaben bleiben stehen.
         </li>
-        <li>Eine Zählung, die den Bestand negativ machen würde, wird abgewiesen.</li>
+        <li>
+          Eine negative Zahl nimmt das Feld nicht an: Die Zeile wird markiert,
+          und „Nachzählen buchen“ bleibt mit „Bitte alle Felder mit einer ganzen
+          Zahl ab 0 füllen.“ gesperrt. Ein Bestand unter null darf dagegen im
+          Feld stehen; genau den stellt das Nachzählen richtig.
+        </li>
         <li>
           Die Zählliste zum Ausdrucken liegt nicht hier, sondern bei der
           Inventur.
@@ -685,21 +887,24 @@ export const HILFE = {
   inventur: {
     wozu: (
       <p>
-        Den ganzen Bestand zählen und den Unterschied zwischen Soll und Ist
-        festhalten, mit einem Bericht, der stehen bleibt.
+        Das ganze Lager zählen und den Unterschied zwischen erwarteter und
+        gezählter Menge festhalten, mit einem Bericht, der stehen bleibt.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>
-          „Zählliste drucken“: Sie nennt Artikel und Kategorie und lässt die
-          Menge frei, ohne Sollbestand.
+          „Zählliste drucken“: Sie nennt Getränk und Gruppe und lässt die Menge
+          frei, ohne die erwartete Menge.
         </li>
-        <li>Im Lager zählen und auf dem Papier eintragen.</li>
-        <li>„Neue Inventur“ öffnet die Erfassungsmaske.</li>
         <li>
-          Je Zeile die „Ist-Menge“ eintragen oder „Stimmt“ drücken, wenn der Soll
-          passt. „Bemerkung (freiwillig)“ ergänzen.
+          Im Lager einzelne Flaschen zählen und auf dem Papier eintragen: 3
+          volle Kästen zu 24 und 5 lose sind 77.
+        </li>
+        <li>„Neue Inventur“ öffnet die Erfassung.</li>
+        <li>
+          Je Zeile „Gezählt (Stück)“ eintragen oder „Stimmt“ drücken, wenn die
+          erwartete Menge passt. „Bemerkung (freiwillig)“ ergänzen.
         </li>
         <li>„Inventur buchen“, dann „Zum Inventurbericht“.</li>
         <li>Der Bericht bietet „Als CSV“ und „Drucken“.</li>
@@ -708,19 +913,19 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
-          Blind gezählt: Die gedruckte Liste zeigt den Sollbestand nicht. In der
-          Erfassungsmaske am Schreibtisch steht er, weil dort nur noch abgetippt
-          wird.
+          Blind gezählt: Die gedruckte Liste zeigt die erwartete Menge nicht. In
+          der Erfassung am Schreibtisch steht sie („Erwartet … Stück“), weil dort
+          nur noch abgetippt wird.
         </li>
         <li>Eine leere Zeile heisst „nicht gezählt“ und ist keine Null.</li>
         <li>
-          Ändert sich der Bestand eines gezählten Artikels, während die Maske
-          offen ist, lehnt der Server die ganze Buchung ab und nennt die
-          betroffenen Artikel. Die Zahlen bleiben stehen; nur die genannten
+          Ändert sich der Bestand eines gezählten Getränks, während die
+          Erfassung offen ist, lehnt der Server die ganze Buchung ab und nennt
+          die betroffenen Getränke. Die Zahlen bleiben stehen; nur die genannten
           Zeilen werden neu gezählt.
         </li>
         <li>
-          Die bewertete Gesamtdifferenz summiert nur Artikel mit bekanntem
+          Der „Unterschied in Euro“ summiert nur Getränke mit bekanntem
           Einkaufspreis und sagt es, wenn einer fehlt. Unbekanntes wird nie als
           null verrechnet.
         </li>
@@ -731,41 +936,46 @@ export const HILFE = {
   auswertungen: {
     wozu: (
       <p>
-        Der aktuelle Stand: Umsatz, Rangliste, Gegenzeichnungsanteil und
-        verspätete Bons für einen frei gewählten Zeitraum.
+        Der aktuelle Stand: Umsatz, Rangliste, Anteil mit zweiter Person und
+        spät übertragene Bons für einen frei gewählten Zeitraum.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>„Von“ und „Bis“ wählen.</li>
         <li>
-          Zwischen „Umsatz je Preisliste“ und „Rangliste je Artikel“
+          Zwischen „Umsatz je Preisliste“ und „Rangliste je Getränk“
           umschalten.
         </li>
         <li>
-          Die Rangliste nach „Menge“, „Umsatz“ oder „Rohertrag“ sortieren.
+          Die Rangliste nach „Menge“, „Umsatz“ oder „Verdienst (Verkauf minus
+          Einkauf)“ sortieren.
         </li>
         <li>
-          „Umsatz als CSV“ lädt die Tabelle herunter; darunter stehen
-          „Gegenzeichnung als CSV“ und „Verspätete Bons als CSV“.
+          „Umsatz als CSV“ lädt die Tabelle herunter; darunter stehen „Zweite
+          Person als CSV“ und „Spät übertragene Bons als CSV“.
         </li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          Der Rohertrag ist unvollständig, solange ein Artikel keinen
-          Einstandspreis trägt. Die Auswertung sagt das.
+          Der Verdienst ist unvollständig, solange ein Getränk keinen
+          Einkaufspreis trägt. Die Seite sagt das.
         </li>
         <li>
           Eine Zeile nach Preisliste sagt, mit welcher Liste kassiert wurde,
-          nicht notwendig zu welchem Preis: Ein Artikel ohne Sonderpreis ging
-          zum Standardpreis über den Tresen.
+          nicht unbedingt zu welchem Preis: Ein Getränk ohne eigenen Festpreis
+          ging zum normalen Preis über den Tresen.
         </li>
         <li>
-          „Verspätet“ heisst: Der Verkaufszeitpunkt liegt mehr als 30 Minuten vor
-          dem Eingang beim Server. Das deutet auf eine falsch gestellte
-          Gerätuhr.
+          „Anteil mit zweiter Person“ zählt die Abrechnungen, bei denen jemand
+          mitgezählt oder sie später bestätigt hat.
+        </li>
+        <li>
+          „Spät übertragen“ heisst: Der Verkaufszeitpunkt liegt mehr als 30
+          Minuten vor dem Eingang beim Server. Das deutet auf eine falsch
+          gestellte Geräteuhr.
         </li>
       </ul>
     ),
@@ -775,20 +985,20 @@ export const HILFE = {
     wozu: (
       <p>
         Ein Bericht je Kalendermonat, der eingefroren wird: Umsatz,
-        Wareneingänge, Kassenabschlüsse, Tresorübergaben und die
-        Bestandsveränderung.
+        Lieferungen, Abrechnungen, Geld im Tresor und die Bestandsveränderung.
       </p>
     ),
     soGehtEs: (
       <ol>
         <li>„Monat“ wählen: Der Vormonat ist vorbelegt.</li>
         <li>
-          Ab der zweiten Fassung eines Monats eine „Begründung“ eintragen; sie
-          ist dann Pflicht.
+          Gibt es für den Monat schon einen Stand, eine „Begründung“ eintragen;
+          sie ist dann Pflicht.
         </li>
         <li>„Neu erzeugen“.</li>
         <li>
-          „Fassung N“ anklicken öffnet den Bericht mit „Als CSV“ und „Drucken“.
+          „Stand vom …“ anklicken öffnet den Bericht mit „Als CSV“ und
+          „Drucken“.
         </li>
       </ol>
     ),
@@ -796,12 +1006,11 @@ export const HILFE = {
       <ul>
         <li>Der laufende Monat wird abgelehnt; der Monat muss vorbei sein.</li>
         <li>
-          Ein erzeugter Bericht ändert sich nie mehr. Eine neue Fassung entsteht
-          daneben, die alte bleibt lesbar.
+          Ein erzeugter Bericht ändert sich nie mehr. Ein neuer Stand entsteht
+          daneben, der alte bleibt lesbar.
         </li>
         <li>
-          Wer den aktuellen Stand sehen will, nimmt die Auswertungen, nicht
-          diesen Bericht.
+          Für die Zahlen bis heute gibt es „Umsätze“, nicht diesen Bericht.
         </li>
         <li>
           Der Bericht benennt Vorgänge, die über eine Monatsgrenze reichen, mit
@@ -812,7 +1021,7 @@ export const HILFE = {
   },
 
   bons: {
-    wozu: <p>Einzelne Bons suchen, ansehen und stornieren.</p>,
+    wozu: <p>Einzelne Bons suchen, ansehen und zurücknehmen.</p>,
     soGehtEs: (
       <ol>
         <li>
@@ -821,11 +1030,12 @@ export const HILFE = {
         </li>
         <li>„Weitere laden“ holt ältere nach.</li>
         <li>
-          „Stornieren“ in der Zeile öffnet die Rückfrage „Bon stornieren?“.
+          „Bon zurücknehmen“ in der Zeile öffnet die Rückfrage „Bon
+          zurücknehmen?“.
         </li>
         <li>
-          Dort beantworten, ob Bargeld zurückgeflossen ist: „Ja, … zurückgegeben“
-          oder „Nein, es lag nie Geld dafür im Kasten“.
+          Dort die Frage „Ist das Geld zurückgegeben worden?“ beantworten: „Ja,
+          … zurückgegeben“ oder „Nein, es lag nie Geld dafür in der Kasse“.
         </li>
       </ol>
     ),
@@ -836,16 +1046,16 @@ export const HILFE = {
           keine weitere Rückfrage.
         </li>
         <li>
-          Storniert wird immer der ganze Bon. Einzelne Positionen
+          Zurückgenommen wird immer der ganze Bon. Einzelne Positionen
           zurückzunehmen gibt es nicht.
         </li>
         <li>
-          Der Storno erzeugt einen Gegenbon aus demselben Jahreszähler. Der
-          Gegenbon selbst ist nicht stornierbar.
+          Die Rücknahme erzeugt einen Rücknahme-Bon aus demselben Jahreszähler.
+          Der Rücknahme-Bon selbst lässt sich nicht zurücknehmen.
         </li>
         <li>
-          Die Antwort zur Bargeldfrage entscheidet, ob im Kassenabschluss Ist und
-          Soll sinken oder nur der Soll.
+          Die Antwort auf die Geldfrage entscheidet, ob bei der Abrechnung das
+          gezählte und das erwartete Geld weniger werden oder nur das erwartete.
         </li>
       </ul>
     ),
@@ -861,8 +1071,8 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>
-          „Anlegen“ in der Kopfzeile: „Anmeldename“, „Anzeigename“, „Rolle“ und
-          — freiwillig — „E-Mail-Adresse (freiwillig)“.
+          „Anlegen“ in der Kopfzeile: „Anmeldename“, „Anzeigename“, „Rolle“ und,
+          wenn gewünscht, „E-Mail-Adresse (freiwillig)“.
         </li>
         <li>
           „Anlegen und Code zeigen“ öffnet „Startcode für …“. Den Code vorlesen,

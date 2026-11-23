@@ -20,13 +20,22 @@ describe('SUCHTEXT', () => {
 
   it('enthaelt den Titel der Karte', () => {
     expect(enthaeltAlle(SUCHTEXT.einstieg, ['erste', 'schritte'])).toBe(true)
-    expect(enthaeltAlle(SUCHTEXT.zaehlung, ['zählung'])).toBe(true)
+    expect(enthaeltAlle(SUCHTEXT.zaehlung, ['nachzählen'])).toBe(true)
     expect(enthaeltAlle(SUCHTEXT.begriffe, ['begriffe'])).toBe(true)
   })
 
   it('enthaelt den Inhalt der Karte', () => {
     expect(enthaeltAlle(SUCHTEXT.kasse, ['kassieren'])).toBe(true)
-    expect(enthaeltAlle(SUCHTEXT.begriffe, ['gegenbon'])).toBe(true)
+    expect(enthaeltAlle(SUCHTEXT.begriffe, ['rücknahme-bon'])).toBe(true)
+  })
+
+  it('nimmt das „Früher: …" der Begriffe mit, damit alte Wörter finden', () => {
+    // Spezifikation 3.0: Wer „Mindestbestand" oder „Storno" gewohnt ist,
+    // findet die Begriffe-Karte, und dort steht das neue Wort.
+    expect(enthaeltAlle(SUCHTEXT.begriffe, ['mindestbestand'])).toBe(true)
+    expect(enthaeltAlle(SUCHTEXT.begriffe, ['nachbestellen', 'ab'])).toBe(true)
+    expect(enthaeltAlle(SUCHTEXT.begriffe, ['storno'])).toBe(true)
+    expect(enthaeltAlle(SUCHTEXT.begriffe, ['bon', 'zurücknehmen'])).toBe(true)
   })
 
   it('nimmt die Beschriftungen der Bloecke nicht mit', () => {
