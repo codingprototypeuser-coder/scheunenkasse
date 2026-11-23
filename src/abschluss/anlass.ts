@@ -9,8 +9,8 @@ import type { Anlassart } from './typen'
  * importiert nur components/ und lib/).
  */
 export const ANLASS_NAME: Record<Anlassart, string> = {
-  betrieb: 'Betrieb',
-  probelauf: 'Probelauf',
-  schulung: 'Schulung',
+  betrieb: 'Echter Abend',
+  probelauf: 'Test',
+  schulung: 'Übung',
   unbekannt: 'nicht festgehalten',
 }

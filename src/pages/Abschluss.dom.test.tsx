@@ -186,7 +186,7 @@ async function baueMitPeriode(
   vi.mocked(ladePeriode).mockResolvedValue(periode)
   vi.mocked(ladeBargeld).mockResolvedValue(bargeld)
   baue(rolle)
-  await screen.findByRole('heading', { level: 1, name: 'Kassenabschluss' })
+  await screen.findByRole('heading', { level: 1, name: 'Abrechnung' })
   // Der Kopf steht erst, wenn der erste Ladevorgang durch ist.
   await waitFor(() => expect(ladePeriode).toHaveBeenCalled())
 }
@@ -198,7 +198,7 @@ describe('Kopf der Periode', () => {
     await baueMitPeriode()
 
     expect(await screen.findByText(/12 Bons/)).toBeDefined()
-    expect(screen.getByText(/2 Bargeldvorgänge/)).toBeDefined()
+    expect(screen.getByText(/2 Geldeinträge/)).toBeDefined()
     expect(screen.getByText('50,00 €')).toBeDefined()
     expect(screen.queryByText(/Sollbestand/)).toBeNull()
   })
@@ -215,15 +215,15 @@ describe('Kasse wurde nie eröffnet', () => {
     // SK080 ist kein Fehlerkasten, sondern ein eigener Zustand der Seite.
     await baueMitPeriode(OHNE_PERIODE)
 
-    expect(await screen.findByRole('button', { name: 'Kasse eröffnen' })).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Kasse abschließen' })).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Kasse abrechnen' })).toBeNull()
   })
 
   it('erklaert mit einem Satz, warum die Eroeffnung zuerst kommt', async () => {
     await baueMitPeriode(OHNE_PERIODE)
 
     expect(
-      await screen.findByText(/Ohne sie wäre der Sollbestand des ersten Abschlusses erfunden/),
+      await screen.findByText(/Ohne Anfangsgeld wäre\s+der erwartete Betrag der ersten Abrechnung erfunden/),
     ).toBeDefined()
   })
 
@@ -233,17 +233,17 @@ describe('Kasse wurde nie eröffnet', () => {
     // ihn je. Lieber gar nicht anbieten als still verlieren.
     await baueMitPeriode(OHNE_PERIODE)
 
-    expect(screen.queryByRole('button', { name: 'Bargeldvorgang buchen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Geld ein- oder austragen' })).toBeNull()
   })
 
   it('bucht die Eroeffnung mit dem gezaehlten Wechselgeld', async () => {
     await baueMitPeriode(OHNE_PERIODE)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
-    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))
+    fireEvent.change(screen.getByLabelText('Anfangsgeld (gezählt)'), {
       target: { value: '50,00' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }))
 
     await waitFor(() =>
       expect(bucheEroeffnung).toHaveBeenCalledWith(CLIENT, expect.any(String), 5000),
@@ -254,9 +254,9 @@ describe('Kasse wurde nie eröffnet', () => {
     // Eine Wahrheit, nicht zwei: Der neue Zeitraum kommt vom Server zurueck.
     await baueMitPeriode(OHNE_PERIODE)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
-    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '50,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))
+    fireEvent.change(screen.getByLabelText('Anfangsgeld (gezählt)'), { target: { value: '50,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }))
 
     await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
   })
@@ -267,9 +267,9 @@ describe('Kasse wurde nie eröffnet', () => {
     )
     await baueMitPeriode(OHNE_PERIODE)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
-    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '50,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))
+    fireEvent.change(screen.getByLabelText('Anfangsgeld (gezählt)'), { target: { value: '50,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }))
 
     expect(await screen.findByText('Das Wechselgeld kann nicht negativ sein.')).toBeDefined()
   })
@@ -281,9 +281,9 @@ describe('zweite Eröffnung', () => {
     // durchlassen auch: Ein Versehen verschoebe den Periodenbeginn.
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse erneut eröffnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld neu eintragen' }))
 
-    expect(await screen.findByText(/Es läuft bereits eine Kassenperiode/)).toBeDefined()
+    expect(await screen.findByText(/Es gibt schon Anfangsgeld ohne Abrechnung/)).toBeDefined()
   })
 
   it('meldet die Warnung der Datenbank, wenn sie kommt', async () => {
@@ -293,11 +293,11 @@ describe('zweite Eröffnung', () => {
     })
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse erneut eröffnen' }))
-    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '20,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld neu eintragen' }))
+    fireEvent.change(screen.getByLabelText('Anfangsgeld (gezählt)'), { target: { value: '20,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }))
 
-    expect(await screen.findByText(/Die vorige Eröffnung war noch nicht abgeschlossen/)).toBeDefined()
+    expect(await screen.findByText(/Das vorige Anfangsgeld war noch nicht abgerechnet/)).toBeDefined()
   })
 })
 
@@ -306,7 +306,7 @@ describe('Bargeldvorgänge', () => {
     await baueMitPeriode(LAUFENDE_PERIODE, [])
 
     expect(
-      await screen.findByText('In dieser Periode wurde noch kein Bargeldvorgang gebucht.'),
+      await screen.findByText('Seit der letzten Abrechnung wurde noch kein Geld ein- oder ausgetragen.'),
     ).toBeDefined()
   })
 
@@ -316,7 +316,7 @@ describe('Bargeldvorgänge', () => {
     const zeile = (await screen.findByText('in den Tresor')).closest('li')
     expect(zeile).not.toBeNull()
     const drin = within(zeile as HTMLElement)
-    expect(drin.getByText('Entnahme')).toBeDefined()
+    expect(drin.getByText('Geld entnommen')).toBeDefined()
     expect(drin.getByText('100,00 €')).toBeDefined()
     expect(drin.getByText(/18:40/)).toBeDefined()
     expect(drin.getByText('Bernd')).toBeDefined()
@@ -332,7 +332,7 @@ describe('Bargeldvorgänge', () => {
   it('bucht ein Trinkgeld ohne Kommentar', async () => {
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '3,50' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
@@ -355,12 +355,12 @@ describe('Bargeldvorgänge', () => {
     // das ist Bequemlichkeit und keine Wache.
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Entnahme' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
-    expect(await screen.findByText(/Eine Entnahme wird erklärt/)).toBeDefined()
+    expect(await screen.findByText(/Bitte angeben, wofür das Geld entnommen wurde/)).toBeDefined()
     expect(bucheBargeld).not.toHaveBeenCalled()
   })
 
@@ -372,12 +372,12 @@ describe('Bargeldvorgänge', () => {
     // die Pflicht erst aus SK088, also nach dem Druck auf „Buchen".
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
 
     // Einlage und Trinkgeld: ausdruecklich freiwillig.
     expect(screen.getByLabelText('Kommentar (freiwillig)')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Entnahme' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
 
     const pflicht = screen.getByLabelText('Kommentar (Pflicht)')
     expect(pflicht).toBeDefined()
@@ -393,8 +393,8 @@ describe('Bargeldvorgänge', () => {
   it('bucht eine begruendete Entnahme', async () => {
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Entnahme' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
     fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), {
       target: { value: 'in den Tresor' },
@@ -418,19 +418,19 @@ describe('Bargeldvorgänge', () => {
     // aria-pressed, nie beides.
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
-    const entnahme = screen.getByRole('button', { name: 'Entnahme' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    const entnahme = screen.getByRole('button', { name: 'Geld entnommen' })
     expect(entnahme.getAttribute('aria-pressed')).toBe('false')
 
     fireEvent.click(entnahme)
-    expect(screen.getByRole('button', { name: 'Entnahme' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('laedt Kopf und Liste nach dem Buchen neu', async () => {
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Einlage' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
@@ -444,8 +444,8 @@ describe('Bargeldvorgänge', () => {
     )
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Einlage' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
@@ -533,7 +533,7 @@ describe('Tresorübergabe (F-57)', () => {
     await waitFor(() => expect(bucheBargeld).toHaveBeenCalled())
     // KEIN Fehlerkasten: Bei einer gewoehnlichen Entnahme stuende hier der
     // Satz aus SK088.
-    expect(screen.queryByText(/Eine Entnahme wird erklärt/)).toBeNull()
+    expect(screen.queryByText(/Bitte angeben, wofür das Geld entnommen wurde/)).toBeNull()
   })
 
   it('reicht bei „Früher übergeben" die Wanduhrzeit durch', async () => {
@@ -581,7 +581,7 @@ describe('Tresorübergabe (F-57)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Früher übergeben' }))
 
     const feld = screen.getByLabelText('Übergeben am')
-    const titel = 'Diese Übergabe liegt vor dem laufenden Zeitraum'
+    const titel = 'Dieser Zeitpunkt liegt vor der letzten Abrechnung'
 
     // Der Zeitraum beginnt am 09.09. um 17:00 Berliner Zeit.
     expect(screen.queryByText(titel)).toBeNull()
@@ -609,7 +609,7 @@ describe('Tresorübergabe (F-57)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
     expect(
-      await screen.findByText('Für diesen Monat liegt schon ein Monatsabschluss vor'),
+      await screen.findByText('Für diesen Monat liegt schon eine Monatsabrechnung vor'),
     ).toBeDefined()
   })
 
@@ -619,7 +619,7 @@ describe('Tresorübergabe (F-57)', () => {
     // auszublenden.
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     expect(screen.queryByRole('button', { name: 'Früher übergeben' })).toBeNull()
     expect(screen.queryByLabelText('Übergeben am')).toBeNull()
   })
@@ -650,13 +650,13 @@ describe('Zählformular', () => {
     await baueMitPeriode()
 
     expect(screen.queryByLabelText('50,00 €')).toBeNull()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     expect(await screen.findByLabelText('50,00 €')).toBeDefined()
   })
 
   it('fuehrt genau fuenfzehn Zeilen, absteigend von 500 Euro bis 1 Cent', async () => {
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
 
     const felder = await screen.findAllByRole('textbox')
     // Die fuenfzehn Zaehlfelder, das Feld fuer das Restwechselgeld und die
@@ -669,12 +669,12 @@ describe('Zählformular', () => {
   it('rechnet die Ist-Summe waehrend des Tippens mit', async () => {
     // Der Ist DARF sichtbar sein — er ist das Gezaehlte, nicht das Erwartete.
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
 
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('2,00 €'), { target: { value: '3' } })
 
-    const summe = (await screen.findByText('Gezählt insgesamt')).closest('div')
+    const summe = (await screen.findByText('Gezählt')).closest('div')
     expect(text(summe)).toContain('106,00 €')
   })
 
@@ -682,7 +682,7 @@ describe('Zählformular', () => {
     // Der Waechter der Blindzaehlung: Waere er hier zu sehen, zaehlte man auf
     // ihn hin.
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
 
     expect(screen.queryByText(/Sollbestand/)).toBeNull()
     expect(screen.queryByText(/Soll:/)).toBeNull()
@@ -690,21 +690,21 @@ describe('Zählformular', () => {
 
   it('sperrt das Abschliessen, solange eine Zeile unlesbar ist', async () => {
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: 'zwei' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
 
     expect(await screen.findByText(/Bitte nur ganze Zahlen eintragen/)).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Ja, abschließen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ja, abrechnen' })).toBeNull()
   })
 
   it('sperrt das Abschliessen, solange gar nichts gezaehlt wurde', async () => {
     // SK081 weist ein leeres Protokoll ohnehin ab; die Maske fragt vorher.
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
 
     expect(await screen.findByText(/Bitte mindestens eine Stückelung eintragen/)).toBeDefined()
     expect(bucheAbschluss).not.toHaveBeenCalled()
@@ -715,9 +715,9 @@ describe('Zählformular', () => {
     // uebergabe_cent = ist_cent − wechselgeld_rest_cent). Stuende sie hier
     // schon, waere sie eine zweite Umsetzung derselben Regel.
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('50,00 €')).toBeDefined()
@@ -726,11 +726,11 @@ describe('Zählformular', () => {
 
   it('schickt nur die gezaehlten Stueckelungen an die Datenbank', async () => {
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
     fireEvent.change(screen.getByLabelText('20,00 €'), { target: { value: '0' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
     await waitFor(() =>
       expect(bucheAbschluss).toHaveBeenCalledWith(
@@ -748,13 +748,13 @@ describe('Zählformular', () => {
 
   it('uebergibt das eingetragene Restwechselgeld', async () => {
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '2' } })
-    fireEvent.change(screen.getByLabelText('Wechselgeld, das im Kasten bleibt'), {
+    fireEvent.change(screen.getByLabelText('Bleibt als Wechselgeld in der Kasse'), {
       target: { value: '40,00' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
     await waitFor(() =>
       expect(bucheAbschluss).toHaveBeenCalledWith(
@@ -784,31 +784,31 @@ describe('Ergebnis des Abschlusses', () => {
     // der Zustand ist ueberhaupt messbar.
     vi.mocked(ladePeriode).mockReturnValue(new Promise<Periode>(() => {}))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
-    const knopf = await screen.findByRole('button', { name: 'Kasse abschließen' })
+    const knopf = await screen.findByRole('button', { name: 'Kasse abrechnen' })
     expect(knopf.getAttribute('aria-busy')).toBe('true')
   })
 
   async function schliesseAb() {
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
   }
 
-  it('zeigt Soll, Ist, Differenz und Uebergabe — erst jetzt', async () => {
+  it('zeigt Erwartet, Gezählt, Unterschied und In den Tresor — erst jetzt', async () => {
     await schliesseAb()
 
     // Ueber den Textinhalt der Region und nicht ueber einzelne Treffer:
     // Differenz und Uebergabe koennen denselben Betrag tragen, und getByText
     // faende dann zwei Knoten.
-    const ergebnis = await screen.findByRole('status', { name: /Der Abschluss ist gebucht/ })
-    expect(text(ergebnis)).toContain('Sollbestand')
+    const ergebnis = await screen.findByRole('status', { name: /Die Abrechnung ist gebucht/ })
+    expect(text(ergebnis)).toContain('Erwartet')
     expect(text(ergebnis)).toContain('40,00 €')
     expect(text(ergebnis)).toContain('50,00 €')
     expect(text(ergebnis)).toContain('10,00 €')
@@ -836,7 +836,7 @@ describe('Ergebnis des Abschlusses', () => {
   it('klappt das Zaehlformular nach dem Buchen wieder ein', async () => {
     await schliesseAb()
 
-    await screen.findByRole('status', { name: /Der Abschluss ist gebucht/ })
+    await screen.findByRole('status', { name: /Die Abrechnung ist gebucht/ })
     expect(screen.queryByLabelText('50,00 €')).toBeNull()
   })
 
@@ -852,7 +852,7 @@ describe('Ergebnis des Abschlusses', () => {
 
   it('zeigt den Satz der Datenbank, wenn das Buchen scheitert', async () => {
     vi.mocked(bucheAbschluss).mockRejectedValue(
-      new AppError('Die Kasse wurde nie eröffnet. Bitte zuerst das gezählte Wechselgeld buchen.', {
+      new AppError('Für die Kasse ist noch kein Anfangsgeld eingetragen. Bitte zuerst das Anfangsgeld eintragen.', {
         klasse: 'dauerhaft',
         status: 400,
       }),
@@ -861,7 +861,7 @@ describe('Ergebnis des Abschlusses', () => {
 
     expect(
       await screen.findByText(
-        'Die Kasse wurde nie eröffnet. Bitte zuerst das gezählte Wechselgeld buchen.',
+        'Für die Kasse ist noch kein Anfangsgeld eingetragen. Bitte zuerst das Anfangsgeld eintragen.',
       ),
     ).toBeDefined()
   })
@@ -871,11 +871,11 @@ describe('Anlass', () => {
   /** Wie schliesseAb(), aber mit Halt vor dem Bestaetigen. */
   async function bisZumDialog(vorbereiten?: () => void) {
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     vorbereiten?.()
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    await screen.findByRole('button', { name: 'Ja, abschließen' })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    await screen.findByRole('button', { name: 'Ja, abrechnen' })
   }
 
   it('bucht ohne Zutun als Betrieb', async () => {
@@ -883,9 +883,9 @@ describe('Anlass', () => {
 
     // Keine jest-dom-Matcher im Haus (siehe Einkauf.dom.test.tsx:6) — geprueft
     // wird ueber .checked wie in Artikel.dom.test.tsx:1044.
-    const betrieb = screen.getByRole('radio', { name: 'Betrieb' }) as HTMLInputElement
+    const betrieb = screen.getByRole('radio', { name: 'Echter Abend' }) as HTMLInputElement
     expect(betrieb.checked).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, abrechnen' }))
 
     await waitFor(() => expect(vi.mocked(bucheAbschluss)).toHaveBeenCalled())
     const aufruf = vi.mocked(bucheAbschluss).mock.calls[0] ?? []
@@ -895,16 +895,16 @@ describe('Anlass', () => {
 
   it('bucht einen Probelauf als solchen und nennt ihn im Dialog', async () => {
     await bisZumDialog(() => {
-      fireEvent.click(screen.getByRole('radio', { name: 'Probelauf' }))
+      fireEvent.click(screen.getByRole('radio', { name: 'Test' }))
       fireEvent.change(screen.getByLabelText('Bezeichnung (optional)'),
         { target: { value: 'Sommerfest 2026' } })
     })
 
     // Der Dialog liest den Anlass vor. Das ist der einzige Schutz gegen den
     // stillen Falscheintrag, denn nach dem Buchen ist er unveraenderlich.
-    expect(screen.getByText('Probelauf — Sommerfest 2026')).toBeDefined()
+    expect(screen.getByText('Test — Sommerfest 2026')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, abrechnen' }))
 
     await waitFor(() => expect(vi.mocked(bucheAbschluss)).toHaveBeenCalled())
     const aufruf = vi.mocked(bucheAbschluss).mock.calls[0] ?? []
@@ -918,21 +918,21 @@ describe('Anlass', () => {
     // eines Abends stand dadurch weiter auf dem Anlass des ersten — und der
     // Anlass ist nach dem Buchen unveraenderlich.
     await bisZumDialog(() => {
-      fireEvent.click(screen.getByRole('radio', { name: 'Schulung' }))
+      fireEvent.click(screen.getByRole('radio', { name: 'Übung' }))
       fireEvent.change(screen.getByLabelText('Bezeichnung (optional)'), {
         target: { value: 'Kassenschulung' },
       })
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, abrechnen' }))
     await waitFor(() => expect(vi.mocked(bucheAbschluss)).toHaveBeenCalled())
     // Der Abschluss stoesst periode.neuLaden() an (R61: die Anzeige bleibt
     // stehen, waehrend nachgeladen wird) — erst wenn das durch ist, ist
     // "arbeitet" wieder falsch und oeffneZaehlung tut etwas.
     await waitFor(() => expect(vi.mocked(ladePeriode)).toHaveBeenCalledTimes(2))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse abrechnen' }))
 
-    const betrieb = screen.getByRole('radio', { name: 'Betrieb' }) as HTMLInputElement
+    const betrieb = screen.getByRole('radio', { name: 'Echter Abend' }) as HTMLInputElement
     expect(betrieb.checked).toBe(true)
     const bezeichnung = screen.getByLabelText('Bezeichnung (optional)') as HTMLInputElement
     expect(bezeichnung.value).toBe('')
@@ -943,10 +943,10 @@ describe('Gegenzeichnung', () => {
   it('bietet die aktiven Personen ausser einem selbst an', async () => {
     vi.mocked(ladeGegenzeichner).mockResolvedValue([{ id: 'p-bernd', anzeigename: 'Bernd' }])
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
 
     const auswahl = (await screen.findByLabelText(
-      'Gegenzeichnung (freiwillig)',
+      'Zweite Person hat mitgezählt (freiwillig)',
     )) as HTMLSelectElement
     expect(within(auswahl).getByText('Bernd')).toBeDefined()
   })
@@ -954,13 +954,13 @@ describe('Gegenzeichnung', () => {
   it('uebergibt die gewaehlte Person', async () => {
     vi.mocked(ladeGegenzeichner).mockResolvedValue([{ id: 'p-bernd', anzeigename: 'Bernd' }])
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
-    fireEvent.change(await screen.findByLabelText('Gegenzeichnung (freiwillig)'), {
+    fireEvent.change(await screen.findByLabelText('Zweite Person hat mitgezählt (freiwillig)'), {
       target: { value: 'p-bernd' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
     await waitFor(() =>
       expect(bucheAbschluss).toHaveBeenCalledWith(
@@ -984,10 +984,10 @@ describe('Gegenzeichnung', () => {
     // etwas sagen.
     vi.mocked(ladeGegenzeichner).mockResolvedValue([])
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
 
     expect(await screen.findByText(/Es gibt sonst kein aktives Konto/)).toBeDefined()
-    expect(screen.queryByLabelText('Gegenzeichnung (freiwillig)')).toBeNull()
+    expect(screen.queryByLabelText('Zweite Person hat mitgezählt (freiwillig)')).toBeNull()
   })
 })
 
@@ -1104,7 +1104,7 @@ describe('Verlauf (F-54)', () => {
     return vi.mocked(bucheKorrektur).mock.calls[aufruf]?.[1]
   }
 
-  it('zeigt Zeitraum, Soll, Ist, Differenz und Uebergabe', async () => {
+  it('zeigt Zeitraum, Erwartet, Gezählt, Unterschied und In den Tresor', async () => {
     await baueMitVerlauf([MIT_FEHLBETRAG])
 
     const zeile = (await screen.findByText(/08\.09\.2026/)).closest('li')
@@ -1114,20 +1114,23 @@ describe('Verlauf (F-54)', () => {
     expect(inhalt).toContain('39,50 €')
     // Ein Fehlbetrag von 50 Cent — mit gewoehnlichem Bindestrich, so wie
     // Intl.NumberFormat('de-DE') ihn setzt.
-    expect(inhalt).toContain('-0,50 €')
+    expect(inhalt).toContain('Erwartet 40,00 €')
+    expect(inhalt).toContain('Gezählt 39,50 €')
+    expect(inhalt).toContain('Unterschied -0,50 €')
+    expect(inhalt).toContain('In den Tresor')
   })
 
   it('sagt, ob gegengezeichnet wurde', async () => {
     await baueMitVerlauf([MIT_FEHLBETRAG, GEGENGEZEICHNET])
 
-    expect(await screen.findByText('nicht gegengezeichnet')).toBeDefined()
-    expect(screen.getByText('gegengezeichnet')).toBeDefined()
+    expect(await screen.findByText('ohne zweite Person')).toBeDefined()
+    expect(screen.getByText('mit zweiter Person')).toBeDefined()
   })
 
   it('nennt einem Verwalter den Verlauf aller Abschluesse', async () => {
     await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
 
-    expect(await screen.findByRole('heading', { name: 'Verlauf der Abschlüsse' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Frühere Abrechnungen' })).toBeDefined()
   })
 
   it('nennt einem Benutzer ausdruecklich nur die eigenen', async () => {
@@ -1136,15 +1139,15 @@ describe('Verlauf (F-54)', () => {
     // Abschluesse" waere ueber dieser Teilliste unwahr.
     await baueMitVerlauf([MIT_FEHLBETRAG], 'benutzer')
 
-    expect(await screen.findByRole('heading', { name: 'Ihre Abschlüsse' })).toBeDefined()
-    expect(screen.queryByRole('heading', { name: 'Verlauf der Abschlüsse' })).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Ihre früheren Abrechnungen' })).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'Frühere Abrechnungen' })).toBeNull()
   })
 
   it('nennt einem Verwalter den Leerzustand als Aussage ueber alle', async () => {
     await baueMitVerlauf([], 'verwalter')
 
     expect(
-      await screen.findByText('Es gibt noch keinen abgeschlossenen Kassenabschluss.'),
+      await screen.findByText('Es gibt noch keine Abrechnung.'),
     ).toBeDefined()
   })
 
@@ -1155,7 +1158,7 @@ describe('Verlauf (F-54)', () => {
 
     expect(
       await screen.findByText(
-        'Sie haben noch keinen Kassenabschluss gebucht oder gegengezeichnet.',
+        'Sie haben noch keine Abrechnung gebucht, mitgezählt oder bestätigt.',
       ),
     ).toBeDefined()
   })
@@ -1199,13 +1202,13 @@ describe('Verlauf (F-54)', () => {
       { ...MIT_FEHLBETRAG, id: 'v-2', anlassArt: 'betrieb', anlassNotiz: null },
     ])
 
-    expect(await screen.findByText('Probelauf')).toBeDefined()
+    expect(await screen.findByText('Test')).toBeDefined()
     // Betrieb traegt KEIN Merkmal: Ein Merkmal, das jede Zeile traegt,
     // unterscheidet nichts.
-    expect(screen.queryByText('Betrieb')).toBeNull()
+    expect(screen.queryByText('Echter Abend')).toBeNull()
     // Der title ist entfallen: Am Tablet gibt es kein Hover, die Bezeichnung
     // waere dort unerreichbar gewesen. Sie steht jetzt im Detail.
-    expect(screen.getByText('Probelauf').getAttribute('title')).toBeNull()
+    expect(screen.getByText('Test').getAttribute('title')).toBeNull()
   })
 
   it('oeffnet den Dialog ueber den Knopf der Zeile', async () => {
@@ -1313,7 +1316,7 @@ describe('Verlauf (F-54)', () => {
 
     await waitFor(() => expect(gegenzeichneNachtraeglich).toHaveBeenCalledWith(CLIENT, 'a-1'))
     await waitFor(() => expect(ladeAbschluesse).toHaveBeenCalledTimes(2))
-    expect(await within(dialog).findByText(/Gegengezeichnet am/)).toBeDefined()
+    expect(await within(dialog).findByText(/Bestätigt am/)).toBeDefined()
     expect(within(dialog).queryByText(GEGENZEICHNUNG_FEHLT)).toBeNull()
     await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
   })
@@ -1360,7 +1363,7 @@ describe('Verlauf (F-54)', () => {
 
   it('haelt den Dialog offen und zeigt den Satz der Datenbank, wenn das Gegenzeichnen scheitert', async () => {
     vi.mocked(gegenzeichneNachtraeglich).mockRejectedValue(
-      new AppError('Diesen Abschluss hat bereits jemand anderes gegengezeichnet.', {
+      new AppError('Diese Abrechnung lässt sich nicht bestätigen.', {
         klasse: 'dauerhaft',
         status: 400,
         code: 'SK084',
@@ -1373,7 +1376,7 @@ describe('Verlauf (F-54)', () => {
     fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
 
     expect(
-      await within(dialog).findByText('Diesen Abschluss hat bereits jemand anderes gegengezeichnet.'),
+      await within(dialog).findByText('Diese Abrechnung lässt sich nicht bestätigen.'),
     ).toBeDefined()
     expect(screen.getByRole('dialog', { name: DETAIL_TITEL })).toBeDefined()
     // Nichts ist geschrieben worden, also wird auch nichts nachgeladen.
@@ -1502,7 +1505,7 @@ describe('Verlauf (F-54)', () => {
 
     ablehnen(NETZ_WEG)
 
-    expect(await screen.findByText('Am Abschluss wurde nichts geändert')).toBeDefined()
+    expect(await screen.findByText('An der Abrechnung wurde nichts geändert')).toBeDefined()
     expect(screen.getByText(/Keine Verbindung zum Server/)).toBeDefined()
   })
 
@@ -1537,7 +1540,7 @@ describe('Verlauf (F-54)', () => {
     // Ein ruhiger Kasten, der sich ansagt — kein Fehlerkasten, der
     // unterbricht.
     expect(satz.closest('section')?.getAttribute('role')).toBe('status')
-    expect(screen.queryByText('Am Abschluss wurde nichts geändert')).toBeNull()
+    expect(screen.queryByText('An der Abrechnung wurde nichts geändert')).toBeNull()
   })
 
   it('traegt am Knopf der Zeile ausdruecklich type="button"', async () => {
@@ -1581,8 +1584,8 @@ describe('Nachlese zu Etappe 7', () => {
     })
     await baueMitPeriode()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Bargeldvorgang buchen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Einlage' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
@@ -1593,11 +1596,11 @@ describe('Nachlese zu Etappe 7', () => {
     vi.mocked(bucheEroeffnung).mockResolvedValue({ bereitsGebucht: true, warnung: null })
     await baueMitPeriode(OHNE_PERIODE)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse eröffnen' }))
-    fireEvent.change(screen.getByLabelText('Gezähltes Wechselgeld'), { target: { value: '50,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Eröffnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))
+    fireEvent.change(screen.getByLabelText('Anfangsgeld (gezählt)'), { target: { value: '50,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }))
 
-    expect(await screen.findByText(/war bereits gebucht/)).toBeDefined()
+    expect(await screen.findByText(/Dieses Anfangsgeld war bereits eingetragen/)).toBeDefined()
   })
 
   it('sagt das Ergebnis an und nimmt den Fokus mit', async () => {
@@ -1605,15 +1608,15 @@ describe('Nachlese zu Etappe 7', () => {
     // der Fokus faellt auf <body>, weil der ausloesende Knopf mit dem Dialog
     // verschwindet.
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
     const ergebnis = await screen.findByRole('status')
-    expect(text(ergebnis)).toContain('Sollbestand')
+    expect(text(ergebnis)).toContain('Erwartet')
     await waitFor(() =>
-      expect(document.activeElement?.textContent).toContain('Der Abschluss ist gebucht'),
+      expect(document.activeElement?.textContent).toContain('Die Abrechnung ist gebucht'),
     )
   })
 
@@ -1621,17 +1624,147 @@ describe('Nachlese zu Etappe 7', () => {
     // Verzweigt wird ueber den Code, nie ueber den Text.
     vi.mocked(bucheAbschluss).mockRejectedValue(
       new AppError(
-        'Die Kasse wurde inzwischen abgeschlossen oder neu eröffnet. Bitte die Seite neu laden und erneut zählen.',
+        'Die Kasse wurde inzwischen abgerechnet oder hat neues Anfangsgeld bekommen. Bitte die Seite neu laden und erneut zählen.',
         { klasse: 'dauerhaft', status: 400, code: 'SK051' },
       ),
     )
     await baueMitPeriode()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abschließen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
     fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abschließen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
-    expect(await screen.findByText(/inzwischen abgeschlossen oder neu eröffnet/)).toBeDefined()
+    expect(await screen.findByText(/inzwischen abgerechnet oder hat neues Anfangsgeld bekommen/)).toBeDefined()
     await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('Einfache Wörter, Kassengröße und Erklärungen', () => {
+  /** Oeffnet das Zaehlformular und traegt „Gezählt“ und den Rest ein. */
+  async function zaehleMit(gezaehlt50er: string, rest: string) {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    if (gezaehlt50er !== '') {
+      fireEvent.change(screen.getByLabelText('1,00 €'), { target: { value: gezaehlt50er } })
+    }
+    if (rest !== '') {
+      fireEvent.change(screen.getByLabelText('Bleibt als Wechselgeld in der Kasse'), {
+        target: { value: rest },
+      })
+    }
+  }
+
+  const HINWEIS_WECHSELGELD =
+    'Es soll mehr Wechselgeld in der Kasse bleiben, als gezählt wurde. Bitte beide Beträge prüfen.'
+
+  it('zeigt den Hinweis, wenn mehr Wechselgeld bleiben soll als gezählt', async () => {
+    await zaehleMit('12', '13,00')
+
+    expect(await screen.findByText(HINWEIS_WECHSELGELD)).toBeDefined()
+    // Nicht blockierend: Die Rueckfrage geht weiter auf.
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    expect(await screen.findByRole('button', { name: 'Ja, abrechnen' })).toBeDefined()
+  })
+
+  it('zeigt keinen Hinweis bei gleichem Betrag', async () => {
+    await zaehleMit('12', '12,00')
+    expect(screen.queryByText(HINWEIS_WECHSELGELD)).toBeNull()
+  })
+
+  it('zeigt keinen Hinweis bei leerem Rest', async () => {
+    await zaehleMit('12', '')
+    expect(screen.queryByText(HINWEIS_WECHSELGELD)).toBeNull()
+  })
+
+  it('zeigt keinen Hinweis bei unlesbarem Feld', async () => {
+    // Unlesbarer Rest: nichts zu vergleichen.
+    await zaehleMit('12', 'viel')
+    expect(screen.queryByText(HINWEIS_WECHSELGELD)).toBeNull()
+
+    // Unlesbare Zaehlzeile: „Gezählt“ ist unbekannt, auch dann kein Vergleich.
+    fireEvent.change(screen.getByLabelText('Bleibt als Wechselgeld in der Kasse'), {
+      target: { value: '13,00' },
+    })
+    fireEvent.change(screen.getByLabelText('2,00 €'), { target: { value: 'zwei' } })
+    expect(screen.queryByText(HINWEIS_WECHSELGELD)).toBeNull()
+  })
+
+  it('Geldknöpfe haben Kassengröße', async () => {
+    await baueMitPeriode()
+    for (const name of ['Geld ein- oder austragen', 'Geld in den Tresor geben', 'Kasse abrechnen']) {
+      expect(screen.getByRole('button', { name }).className).toContain('min-h-touch-kasse')
+    }
+  })
+
+  it('Anfangsgeld eintragen hat Kassengröße', async () => {
+    await baueMitPeriode(OHNE_PERIODE)
+    const knopf = await screen.findByRole('button', { name: 'Anfangsgeld eintragen' })
+    expect(knopf.className).toContain('min-h-touch-kasse')
+  })
+
+  it('erklärt Gezählt und den Rest als Beschreibung', async () => {
+    await zaehleMit('', '')
+
+    expect(
+      screen.getByRole('group', {
+        name: 'Gezählt',
+        description: 'Bitte alles Geld zählen, das in der Kasse liegt, auch das Wechselgeld.',
+      }),
+    ).toBeDefined()
+    expect(
+      screen
+        .getByLabelText('Bleibt als Wechselgeld in der Kasse')
+        .getAttribute('aria-describedby'),
+    ).not.toBeNull()
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Bleibt als Wechselgeld in der Kasse',
+        description: 'Der Rest kommt in den Tresor.',
+      }),
+    ).toBeDefined()
+  })
+
+  it('erklärt „Wofür?“ als Beschreibung der Auswahl', async () => {
+    await zaehleMit('', '')
+
+    const gruppe = screen.getByRole('group', {
+      name: 'Wofür?',
+      description: 'Nur bei Tests umstellen. Auch Tests zählen in der Monatsabrechnung mit.',
+    })
+    expect(within(gruppe).getByLabelText('Echter Abend')).toBeDefined()
+    expect(within(gruppe).getByLabelText('Test')).toBeDefined()
+    expect(within(gruppe).getByLabelText('Übung')).toBeDefined()
+  })
+
+  it('erklärt „Geld eingelegt“ am Betrag und den Kommentar bei „Geld entnommen“', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Betrag',
+        description:
+          'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Nie die Einnahmen, die rechnet die App selbst.',
+      }),
+    ).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Kommentar (Pflicht)',
+        description: 'Wofür das Geld rausging, zum Beispiel Einkauf oder Feier.',
+      }),
+    ).toBeDefined()
+  })
+
+  it('zeigt im Ergebnis den Unterschied als Satz', async () => {
+    await zaehleMit('1', '')
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
+
+    const ergebnis = await screen.findByRole('status', { name: /Die Abrechnung ist gebucht/ })
+    expect(text(ergebnis)).toContain('Es sind 10,00 € zu viel')
+    expect(text(ergebnis)).toContain('Erwartet')
+    expect(text(ergebnis)).toContain('In den Tresor')
   })
 })

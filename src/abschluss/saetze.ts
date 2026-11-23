@@ -10,60 +10,68 @@
 import type { Bargeldzeile, Korrekturfeld } from './typen'
 
 export const DETAIL_OEFFNEN = 'Ansehen'
-export const DETAIL_TITEL = 'Kassenabschluss'
+export const DETAIL_TITEL = 'Abrechnung'
 export const DETAIL_SCHLIESSEN = 'Schließen'
-export const DETAIL_LADEN = 'Der Abschluss wird geladen …'
-export const DETAIL_LADEFEHLER_TITEL = 'Der Abschluss konnte nicht vollständig geladen werden'
+export const DETAIL_LADEN = 'Die Abrechnung wird geladen …'
+export const DETAIL_LADEFEHLER_TITEL = 'Die Abrechnung konnte nicht vollständig geladen werden'
 export const DETAIL_ERNEUT = 'Erneut versuchen'
 
 export const MERKMAL_KORRIGIERT = 'korrigiert'
 
 export const ZAEHLUNG_TITEL = 'Zählprotokoll'
-export const ZAEHLUNG_LEER = 'Zu diesem Abschluss ist kein Zählprotokoll gespeichert.'
+export const ZAEHLUNG_LEER = 'Zu dieser Abrechnung ist kein Zählprotokoll gespeichert.'
 
 export const BARGELD_TITEL = 'Bargeld in diesem Zeitraum'
-export const BARGELD_LEER = 'In diesem Zeitraum wurde kein Bargeldvorgang gebucht.'
+export const BARGELD_LEER = 'In diesem Zeitraum wurde noch kein Geld ein- oder ausgetragen.'
 export const TRESOR_MARKE = 'übergeben am'
 
 /**
  * Die Beschriftung einer Zeile der Bargeldliste.
  *
- * Eine Tresoruebergabe IST eine Entnahme, aber „Entnahme" waere hier die
- * schwaechere Auskunft: Wo das Geld hinging, steht bei ihr fest, und genau das
- * unterscheidet sie von jeder anderen.
+ * Eine Tresoruebergabe IST entnommenes Geld, aber „Geld entnommen" waere hier
+ * die schwaechere Auskunft: Wo das Geld hinging, steht bei ihr fest, und genau
+ * das unterscheidet sie von jeder anderen.
  */
 export function bargeldbeschriftung(zeile: Bargeldzeile): string {
   if (zeile.uebergebenAm !== null) return 'An den Tresor'
-  if (zeile.typ === 'einlage') return 'Einlage'
-  if (zeile.typ === 'entnahme') return 'Entnahme'
+  if (zeile.typ === 'einlage') return 'Geld eingelegt'
+  if (zeile.typ === 'entnahme') return 'Geld entnommen'
   return 'Trinkgeld'
 }
 
-export const GEGENZEICHNUNG_TITEL = 'Gegenzeichnung'
-export const GEGENZEICHNUNG_FEHLT = 'Dieser Abschluss ist nicht gegengezeichnet.'
-export const GEGENZEICHNEN = 'Gegenzeichnen'
-export const GEGENZEICHNEN_FRAGE_TITEL = 'Diesen Abschluss gegenzeichnen?'
-export const GEGENZEICHNEN_JA = 'Ja, gegenzeichnen'
+export const GEGENZEICHNUNG_TITEL = 'Zweite Person'
+export const GEGENZEICHNUNG_FEHLT = 'Diese Abrechnung ist noch von keiner zweiten Person bestätigt.'
+/**
+ * Die zwei Wege zu einer zweiten Person an einer Abrechnung. Beim Abrechnen
+ * gewaehlt heisst sie „mitgezaehlt", nachtraeglich im Detail heisst sie
+ * „bestaetigt" (Spezifikation 3.0, entschieden 23.11.2026).
+ */
+export const ZWEITE_PERSON_MITGEZAEHLT = 'Mitgezählt'
+export const ZWEITE_PERSON_BESTAETIGT = 'Bestätigt'
+
+export const GEGENZEICHNEN = 'Abrechnung bestätigen'
+export const GEGENZEICHNEN_FRAGE_TITEL = 'Diese Abrechnung bestätigen?'
+export const GEGENZEICHNEN_JA = 'Ja, bestätigen'
 export const GEGENZEICHNEN_NEIN = 'Abbrechen'
-export const GEGENZEICHNEN_FEHLER_TITEL = 'Der Abschluss wurde nicht gegengezeichnet'
+export const GEGENZEICHNEN_FEHLER_TITEL = 'Die Abrechnung wurde nicht bestätigt'
 /**
  * Die beiden Ausgaenge eines geglueckten Schreibvorgangs, nebeneinander.
  *
  * _FERTIG ist die Ansage des REGELFALLS und keine Zugabe: Am Bildschirm
- * wechselt darunter der Satz von „ist nicht gegengezeichnet" zu
- * „Gegengezeichnet am …", aber dieser Wechsel steht in keiner Live-Region —
+ * wechselt darunter der Satz von „noch von keiner zweiten Person bestätigt" zu
+ * „Bestätigt am …", aber dieser Wechsel steht in keiner Live-Region —
  * wer die Seite hoert, erfuehre vom Gelingen gar nichts. Stilles Gelingen ist
  * so wenig zugelassen wie stilles Scheitern. _SCHON ist die idempotente
  * Antwort derselben Funktion (N-04) und sagt ausdruecklich etwas anderes:
  * nicht „jetzt", sondern „schon vorher".
  */
-export const GEGENZEICHNEN_SCHON = 'Dieser Abschluss war bereits von Ihnen gegengezeichnet.'
-export const GEGENZEICHNEN_FERTIG = 'Der Abschluss ist jetzt gegengezeichnet.'
+export const GEGENZEICHNEN_SCHON = 'Diese Abrechnung war bereits von Ihnen bestätigt.'
+export const GEGENZEICHNEN_FERTIG = 'Die Abrechnung ist jetzt bestätigt.'
 export const GEGENZEICHNEN_EIGENER =
-  'Den eigenen Abschluss zeichnet niemand gegen — dafür braucht es eine zweite Person.'
+  'Die eigene Abrechnung bestätigt niemand selbst. Dafür braucht es eine zweite Person.'
 
 export const KORREKTUR_TITEL = 'Korrekturen'
-export const KORREKTUR_LEER = 'Zu diesem Abschluss gibt es keine Korrektur.'
+export const KORREKTUR_LEER = 'Zu dieser Abrechnung gibt es keine Korrektur.'
 export const KORREKTUR_STAND_TITEL = 'Korrigierter Stand'
 export const KORREKTUR_EINTRAGEN = 'Korrektur eintragen'
 export const KORREKTUR_FELD_BESCHRIFTUNG = 'Betroffenes Feld'
@@ -87,7 +95,7 @@ export const KORREKTUR_FERTIG = 'Die Korrektur ist gespeichert.'
  * das nicht — gezeigt schon.
  */
 export const UEBERGABE_LAEUFT_AUSEINANDER =
-  'Der korrigierte Übergabebetrag passt nicht mehr zu Ist minus Wechselgeldrest. ' +
+  'Der korrigierte Betrag „In den Tresor“ passt nicht mehr zu „Gezählt“ minus „Bleibt als Wechselgeld in der Kasse“. ' +
   'Das ist erlaubt, wird aber nicht stillschweigend geglättet.'
 
 /**
@@ -96,12 +104,12 @@ export const UEBERGABE_LAEUFT_AUSEINANDER =
  * gerade, WEIL das Protokoll nicht stimmte.
  */
 export const IST_WIDERSPRICHT_PROTOKOLL =
-  'Das Zählprotokoll zeigt weiter, was gezählt wurde. Der korrigierte Ist-Bestand weicht davon ab.'
+  'Das Zählprotokoll zeigt weiter, was gezählt wurde. Der korrigierte Betrag „Gezählt“ weicht davon ab.'
 
 const FELDNAME: Record<Korrekturfeld, string> = {
-  soll_cent: 'Sollbestand',
-  ist_cent: 'Ist-Bestand',
-  uebergabe_cent: 'Übergabe',
+  soll_cent: 'Erwartet',
+  ist_cent: 'Gezählt',
+  uebergabe_cent: 'In den Tresor',
 }
 
 /** Der Anzeigename eines Korrekturfeldes. */

@@ -43,6 +43,8 @@ import {
   TRESOR_MARKE,
   UEBERGABE_LAEUFT_AUSEINANDER,
   ZAEHLUNG_LEER,
+  ZWEITE_PERSON_BESTAETIGT,
+  ZWEITE_PERSON_MITGEZAEHLT,
   ZAEHLUNG_TITEL,
   bargeldbeschriftung,
   feldname,
@@ -376,6 +378,17 @@ export function Abschlussdetail({
 
   const gegenzeichner = nameVon(zeile.gegenzeichnerId)
 
+  /**
+   * Beim Abrechnen gewaehlt oder nachtraeglich bestaetigt? Die Datenbank
+   * stempelt die Wahl beim Abrechnen auf den Abrechnungszeitpunkt selbst
+   * (kassenabschluss_buchen: gegengezeichnet_am = abgeschlossen_am), die
+   * nachtraegliche Bestaetigung auf die Uhr der Bestaetigung. Gleiche Zeit
+   * heisst also „mitgezaehlt". Das ist Anzeige und keine Durchsetzung (N-13).
+   */
+  const mitgezaehlt =
+    zeile.gegengezeichnetAm !== null &&
+    new Date(zeile.gegengezeichnetAm).getTime() === new Date(zeile.abgeschlossenAm).getTime()
+
   // uebergabe = ist − wechselgeldrest ist eine Bedingung auf der TABELLENZEILE
   // und sieht keine Korrekturzeile. Wer Ist korrigiert, ohne die Uebergabe
   // mitzukorrigieren, laesst beide auseinanderlaufen — gezeigt wird das,
@@ -518,9 +531,9 @@ export function Abschlussdetail({
             <p>
               {formatiereZeitpunkt(zeile.zeitraumVon)} bis {formatiereZeitpunkt(zeile.zeitraumBis)}
             </p>
-            <p>Abgeschlossen am {formatiereZeitpunkt(zeile.abgeschlossenAm)}</p>
+            <p>Abgerechnet am {formatiereZeitpunkt(zeile.abgeschlossenAm)}</p>
             <p>
-              Anlass: {ANLASS_NAME[zeile.anlassArt]}
+              Wofür: {ANLASS_NAME[zeile.anlassArt]}
               {zeile.anlassNotiz === null ? '' : ` — ${zeile.anlassNotiz}`}
             </p>
           </div>
@@ -553,16 +566,16 @@ export function Abschlussdetail({
           {/* 2. Die GEZAEHLTEN Zahlen. Sie kommen fertig aus der Sicht — diese
               Datei rechnet nichts nach, auch keine Subtraktion. */}
           <div className="flex flex-col gap-1">
-            <Zahlenzeile name="Soll" cent={zeile.sollCent} />
-            <Zahlenzeile name="Ist" cent={zeile.istCent} />
+            <Zahlenzeile name="Erwartet" cent={zeile.sollCent} />
+            <Zahlenzeile name="Gezählt" cent={zeile.istCent} />
             <Zahlenzeile
-              name="Differenz"
+              name="Unterschied"
               cent={zeile.differenzCent}
               betont
               warnend={zeile.differenzCent !== 0}
             />
-            <Zahlenzeile name="Wechselgeldrest" cent={zeile.wechselgeldRestCent} />
-            <Zahlenzeile name="Übergabe" cent={zeile.uebergabeCent} />
+            <Zahlenzeile name="Bleibt als Wechselgeld in der Kasse" cent={zeile.wechselgeldRestCent} />
+            <Zahlenzeile name="In den Tresor" cent={zeile.uebergabeCent} />
           </div>
 
           {detail === null && laedt && <Warten text={DETAIL_LADEN} />}
@@ -656,8 +669,9 @@ export function Abschlussdetail({
             </h3>
             {zeile.gegengezeichnet ? (
               <p>
-                Gegengezeichnet am {formatiereZeitpunkt(zeile.gegengezeichnetAm)}
-                {gegenzeichner !== null && <> von {gegenzeichner}</>}
+                {mitgezaehlt ? ZWEITE_PERSON_MITGEZAEHLT : ZWEITE_PERSON_BESTAETIGT}
+                {gegenzeichner !== null && <> von {gegenzeichner}</>} am{' '}
+                {formatiereZeitpunkt(zeile.gegengezeichnetAm)}
               </p>
             ) : (
               <p className="text-text-schwach">{GEGENZEICHNUNG_FEHLT}</p>
@@ -738,15 +752,15 @@ export function Abschlussdetail({
                   <h4 id={standId} className="font-semibold">
                     {KORREKTUR_STAND_TITEL}
                   </h4>
-                  <Zahlenzeile name="Soll" cent={zeile.sollKorrigiertCent} />
-                  <Zahlenzeile name="Ist" cent={zeile.istKorrigiertCent} />
+                  <Zahlenzeile name="Erwartet" cent={zeile.sollKorrigiertCent} />
+                  <Zahlenzeile name="Gezählt" cent={zeile.istKorrigiertCent} />
                   <Zahlenzeile
-                    name="Differenz"
+                    name="Unterschied"
                     cent={zeile.differenzKorrigiertCent}
                     betont
                     warnend={zeile.differenzKorrigiertCent !== 0}
                   />
-                  <Zahlenzeile name="Übergabe" cent={zeile.uebergabeKorrigiertCent} />
+                  <Zahlenzeile name="In den Tresor" cent={zeile.uebergabeKorrigiertCent} />
 
                   {uebergabeLaeuftAuseinander && (
                     <p className="text-sm text-warnung">{UEBERGABE_LAEUFT_AUSEINANDER}</p>
@@ -824,10 +838,10 @@ export function Abschlussdetail({
       >
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <Zahlenzeile name="Soll (gezählt)" cent={zeile.sollCent} />
-            <Zahlenzeile name="Ist (gezählt)" cent={zeile.istCent} />
+            <Zahlenzeile name="Erwartet (beim Abrechnen)" cent={zeile.sollCent} />
+            <Zahlenzeile name="Gezählt (beim Abrechnen)" cent={zeile.istCent} />
             <Zahlenzeile
-              name="Differenz (gezählt)"
+              name="Unterschied (beim Abrechnen)"
               cent={zeile.differenzCent}
               betont
               warnend={zeile.differenzCent !== 0}

@@ -95,7 +95,7 @@ describe('bucheBargeld', () => {
   it('reicht den deutschen Satz der Datenbank unveraendert durch', async () => {
     // SK088 formuliert bereits einen Satz fuer den Tresen. Ein eigener
     // Wortlaut hier waere die zweite Fassung derselben Regel (Ruling R25).
-    const satz = 'Eine Entnahme wird erklärt. Bitte mindestens drei Zeichen angeben.'
+    const satz = 'Bitte angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.'
     const { client } = fakeClient({
       data: null,
       error: { message: satz, code: 'SK088' },

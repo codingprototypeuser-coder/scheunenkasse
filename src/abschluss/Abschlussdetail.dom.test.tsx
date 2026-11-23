@@ -317,11 +317,13 @@ describe('Abschlussdetail', () => {
       />,
     )
 
-    expect(screen.getByText('Soll').textContent).toMatch(/^Soll\s100,00\s€$/)
-    expect(screen.getByText('Ist').textContent).toMatch(/^Ist\s95,00\s€$/)
-    expect(screen.getByText('Differenz').textContent).toMatch(/^Differenz\s-5,00\s€$/)
-    expect(screen.getByText('Wechselgeldrest').textContent).toMatch(/^Wechselgeldrest\s20,00\s€$/)
-    expect(screen.getByText('Übergabe').textContent).toMatch(/^Übergabe\s75,00\s€$/)
+    expect(screen.getByText('Erwartet').textContent).toMatch(/^Erwartet\s100,00\s€$/)
+    expect(screen.getByText('Gezählt').textContent).toMatch(/^Gezählt\s95,00\s€$/)
+    expect(screen.getByText('Unterschied').textContent).toMatch(/^Unterschied\s-5,00\s€$/)
+    expect(screen.getByText('Bleibt als Wechselgeld in der Kasse').textContent).toMatch(
+      /^Bleibt als Wechselgeld in der Kasse\s20,00\s€$/,
+    )
+    expect(screen.getByText('In den Tresor').textContent).toMatch(/^In den Tresor\s75,00\s€$/)
 
     const protokoll = screen.getByRole('region', { name: ZAEHLUNG_TITEL })
     const zeilen = within(protokoll).getAllByRole('listitem')
@@ -359,14 +361,17 @@ describe('Abschlussdetail', () => {
     )
 
     const stand = screen.getByRole('region', { name: KORREKTUR_STAND_TITEL })
-    expect(within(stand).getByText('Ist').textContent).toMatch(/^Ist\s96,00\s€$/)
-    expect(within(stand).getByText('Differenz').textContent).toMatch(/^Differenz\s-4,00\s€$/)
+    expect(within(stand).getByText('Gezählt').textContent).toMatch(/^Gezählt\s96,00\s€$/)
+    expect(within(stand).getByText('Unterschied').textContent).toMatch(/^Unterschied\s-4,00\s€$/)
 
     // Daneben — ausserhalb des korrigierten Blocks — steht weiter das
     // Gezaehlte. Genau EINE solche Zeile, sonst stuende die Zahl doppelt da.
-    const gezaehlt = screen.getAllByText('Ist').filter((element) => !stand.contains(element))
+    const gezaehlt = screen
+      .getAllByText('Gezählt')
+      // Die Korrekturzeile traegt denselben Feldnamen und steht in einer Liste.
+      .filter((element) => !stand.contains(element) && element.closest('li') === null)
     expect(gezaehlt).toHaveLength(1)
-    expect(gezaehlt[0]?.textContent).toMatch(/^Ist\s95,00\s€$/)
+    expect(gezaehlt[0]?.textContent).toMatch(/^Gezählt\s95,00\s€$/)
   })
 
   it('zeigt IST_WIDERSPRICHT_PROTOKOLL, wenn istKorrigiertCent von istCent abweicht', () => {
@@ -443,7 +448,7 @@ describe('Abschlussdetail', () => {
     expect(screen.queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
   })
 
-  it('fragt vor dem Gegenzeichnen zurück und nennt Soll, Ist und Differenz', () => {
+  it('fragt vor dem Bestätigen zurück und nennt Erwartet, Gezählt und Unterschied', () => {
     // F-52 meint mit Gegenzeichnung eine Unterschrift unter Zahlen, die der
     // Unterzeichnende GESEHEN hat. Genannt wird der GEZAEHLTE Stand, denn
     // gegengezeichnet wird der Zaehlvorgang — die Beschriftung sagt es
@@ -467,10 +472,14 @@ describe('Abschlussdetail', () => {
     expect(beiGegenzeichnen).not.toHaveBeenCalled()
 
     const frage = within(screen.getByRole('dialog', { name: GEGENZEICHNEN_FRAGE_TITEL }))
-    expect(frage.getByText('Soll (gezählt)').textContent).toMatch(/^Soll \(gezählt\)\s100,00\s€$/)
-    expect(frage.getByText('Ist (gezählt)').textContent).toMatch(/^Ist \(gezählt\)\s95,00\s€$/)
-    expect(frage.getByText('Differenz (gezählt)').textContent).toMatch(
-      /^Differenz \(gezählt\)\s-5,00\s€$/,
+    expect(frage.getByText('Erwartet (beim Abrechnen)').textContent).toMatch(
+      /^Erwartet \(beim Abrechnen\)\s100,00\s€$/,
+    )
+    expect(frage.getByText('Gezählt (beim Abrechnen)').textContent).toMatch(
+      /^Gezählt \(beim Abrechnen\)\s95,00\s€$/,
+    )
+    expect(frage.getByText('Unterschied (beim Abrechnen)').textContent).toMatch(
+      /^Unterschied \(beim Abrechnen\)\s-5,00\s€$/,
     )
 
     fireEvent.click(frage.getByRole('button', { name: GEGENZEICHNEN_JA }))
@@ -515,9 +524,26 @@ describe('Abschlussdetail', () => {
       />,
     )
 
-    expect(screen.getByText(/^Gegengezeichnet am/).textContent).toBe(
-      'Gegengezeichnet am 10.09.2026, 23:30 von Bernd Beispiel',
+    expect(screen.getByText(/^Bestätigt von/).textContent).toBe(
+      'Bestätigt von Bernd Beispiel am 10.09.2026, 23:30',
     )
+  })
+
+  it('nennt eine beim Abrechnen gewählte zweite Person „mitgezählt“ und nicht „bestätigt“', () => {
+    // Die Datenbank stempelt die Wahl beim Abrechnen auf den Abrechnungszeitpunkt.
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={{ ...GEZEICHNETE_ZEILE, gegengezeichnetAm: GEZEICHNETE_ZEILE.abgeschlossenAm }}
+        detail={LEERES_DETAIL}
+        beteiligte={[{ id: ZEICHNER_ID, anzeigename: 'Bernd Beispiel' }]}
+      />,
+    )
+
+    expect(screen.getByText(/^Mitgezählt von/).textContent).toBe(
+      'Mitgezählt von Bernd Beispiel am 10.09.2026, 23:00',
+    )
+    expect(screen.queryByText(/Bestätigt/)).toBeNull()
   })
 
   it('kommt ohne Namen aus, wenn beteiligte leer ist', () => {
@@ -528,9 +554,7 @@ describe('Abschlussdetail', () => {
       <Abschlussdetail {...vorgaben} zeile={GEZEICHNETE_ZEILE} detail={LEERES_DETAIL} />,
     )
 
-    expect(screen.getByText(/^Gegengezeichnet am/).textContent).toBe(
-      'Gegengezeichnet am 10.09.2026, 23:30',
-    )
+    expect(screen.getByText(/^Bestätigt am/).textContent).toBe('Bestätigt am 10.09.2026, 23:30')
   })
 
   it('sperrt bei laeuft die Eingabefelder, nicht die Knöpfe', () => {
@@ -675,7 +699,7 @@ describe('Abschlussdetail', () => {
       <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfGegenzeichnen />,
     )
 
-    const istZeile = screen.getByText('Ist')
+    const istZeile = screen.getByText('Gezählt')
     const knopf = screen.getByRole('button', { name: GEGENZEICHNEN })
 
     // DOCUMENT_POSITION_FOLLOWING: Der Knopf steht im Dokument NACH der
@@ -983,7 +1007,7 @@ describe('Abschlussdetail', () => {
 
     // Beides in EINEM Satz: Die Bezeichnung allein sagte nicht, was sie
     // bezeichnet, und die Art allein verloere den Namen der Veranstaltung.
-    expect(await screen.findByText(/Anlass: Probelauf — Sommerfest 2026/)).toBeDefined()
+    expect(await screen.findByText(/Wofür: Test — Sommerfest 2026/)).toBeDefined()
   })
 
   it('nennt den Anlass auch ohne Bezeichnung, und ohne Gedankenstrich', async () => {
@@ -997,7 +1021,7 @@ describe('Abschlussdetail', () => {
 
     // 'betrieb' bekommt im VERLAUF kein Merkmal, im DETAIL aber sehr wohl
     // eine Zeile: Dort schlaegt man Tatsachen nach, und „Betrieb" ist eine.
-    const anlass = await screen.findByText(/^Anlass: Betrieb$/)
+    const anlass = await screen.findByText(/^Wofür: Echter Abend$/)
     expect(anlass).toBeDefined()
   })
 
@@ -1006,7 +1030,7 @@ describe('Abschlussdetail', () => {
       rendere(<Abschlussdetail {...vorgaben} bargeld={[]} />)
 
       expect(
-        await screen.findByText('In diesem Zeitraum wurde kein Bargeldvorgang gebucht.'),
+        await screen.findByText('In diesem Zeitraum wurde noch kein Geld ein- oder ausgetragen.'),
       ).toBeDefined()
     })
 
@@ -1025,7 +1049,7 @@ describe('Abschlussdetail', () => {
 
       expect(await screen.findByText('Die Verbindung wurde unterbrochen.')).toBeDefined()
       expect(
-        screen.queryByText('In diesem Zeitraum wurde kein Bargeldvorgang gebucht.'),
+        screen.queryByText('In diesem Zeitraum wurde noch kein Geld ein- oder ausgetragen.'),
       ).toBeNull()
       expect(screen.queryByText('Bargeld in diesem Zeitraum')).toBeNull()
     })
@@ -1078,7 +1102,7 @@ describe('Abschlussdetail', () => {
         />,
       )
 
-      const zeile = (await screen.findByText('Einlage')).closest('li')
+      const zeile = (await screen.findByText('Geld eingelegt')).closest('li')
       const drin = within(zeile as HTMLElement)
       expect(drin.getByText('Wechselgeld geholt')).toBeDefined()
       expect(drin.queryByText(/übergeben am/)).toBeNull()

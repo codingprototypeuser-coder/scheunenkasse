@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
@@ -25,6 +25,7 @@ import {
 } from '../data/kassenabschluss'
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import { ANLASS_NAME } from '../abschluss/anlass'
+import { Unterschiedsatz } from '../abschluss/Unterschiedsatz'
 import {
   bargeldbeschriftung,
   DETAIL_OEFFNEN,
@@ -86,19 +87,20 @@ import type { Kassenclient } from '../lib/supabase'
 
 /** Die drei Arten eines Bargeldvorgangs, in der Reihenfolge der Knopfgruppe. */
 const BARGELDTYPEN: { wert: Bargeldtyp; text: string }[] = [
-  { wert: 'einlage', text: 'Einlage' },
-  { wert: 'entnahme', text: 'Entnahme' },
+  { wert: 'einlage', text: 'Geld eingelegt' },
+  { wert: 'entnahme', text: 'Geld entnommen' },
   { wert: 'trinkgeld', text: 'Trinkgeld' },
 ]
 
+// Spiegel von SK088; der Wortlaut folgt dem Satz der Datenbank.
 const ENTNAHME_OHNE_GRUND =
-  'Eine Entnahme wird erklärt. Bitte mindestens drei Zeichen angeben.'
+  'Bitte angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.'
 
-const BARGELD_LEER = 'In dieser Periode wurde noch kein Bargeldvorgang gebucht.'
+const BARGELD_LEER = 'Seit der letzten Abrechnung wurde noch kein Geld ein- oder ausgetragen.'
 
 const MONAT_SCHON_BERICHTET =
-  'Für diesen Monat liegt bereits ein Monatsabschluss vor. Der Bericht ist ' +
-  'unveränderlich und enthält diese Übergabe nicht. Die Buchung selbst ist in Ordnung.'
+  'Für diesen Monat liegt bereits eine Monatsabrechnung vor. Der Bericht ist ' +
+  'unveränderlich und enthält dieses Geld im Tresor nicht. Die Buchung selbst ist in Ordnung.'
 
 
 /** Wie viele Abschluesse der Verlauf zeigt (F-54). */
@@ -201,6 +203,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    */
   const { profil } = useSession()
   const siehtAlle = hatMindestensRolle(profil?.rolle, 'verwalter')
+
+  // Erklaerungszeilen fuer Felder, die kein Geldfeld sind (Spezifikation 3.0).
+  const gezaehltHilfeId = useId()
+  const anlassHilfeId = useId()
+  const kommentarHilfeId = useId()
 
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
@@ -320,6 +327,20 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   }))
   const restCent = rest.trim() === '' ? 0 : parseEuroZuCent(rest)
 
+  /**
+   * Ein Hinweis und keine Wache (N-13): Soll mehr Wechselgeld bleiben, als
+   * gezaehlt wurde, stimmt vermutlich eine der beiden Zahlen nicht. Verglichen
+   * werden nur die zwei eingegebenen Werte, und nur wenn beide lesbar und
+   * ausgefuellt sind. Die Uebergabe selbst rechnet allein die Datenbank
+   * (F-51); sie darf negativ werden, deshalb sperrt das hier nichts.
+   */
+  const wechselgeldUeberGezaehlt =
+    alleLesbar &&
+    gezaehlte.length > 0 &&
+    rest.trim() !== '' &&
+    restCent !== null &&
+    restCent > istCent
+
   const hatPeriode = periode.phase === 'bereit' && periode.daten.hatVorgaenger
 
   /**
@@ -395,7 +416,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       setWarnung(antwort.warnung)
       setSchonGebucht(
         antwort.bereitsGebucht
-          ? 'Diese Kasseneröffnung war bereits gebucht. Der erste Versuch ist angekommen.'
+          ? 'Dieses Anfangsgeld war bereits eingetragen. Der erste Versuch ist angekommen.'
           : null,
       )
       setEroeffnung(null)
@@ -538,7 +559,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       })
       setSchonGebucht(
         antwort.bereitsGebucht
-          ? 'Dieser Bargeldvorgang war bereits gebucht. Der erste Versuch ist angekommen.'
+          ? 'Dieser Geldeintrag war bereits gebucht. Der erste Versuch ist angekommen.'
           : null,
       )
       setEntwurf(null)
@@ -567,7 +588,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     // englischen 22007 statt des deutschen SK057-Satzes. Bequemlichkeit und
     // KEINE Wache (N-13): Die Datenbank prueft dasselbe noch einmal.
     if (tresor.frueher && tresor.uebergebenAm === '') {
-      setTresorFehler('Bitte den Zeitpunkt der Übergabe eintragen.')
+      setTresorFehler('Bitte eintragen, wann das Geld in den Tresor kam.')
       return
     }
 
@@ -586,7 +607,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       })
       setSchonGebucht(
         antwort.bereitsGebucht
-          ? 'Diese Übergabe war bereits gebucht. Der erste Versuch ist angekommen.'
+          ? 'Dieses Geld im Tresor war bereits gebucht. Der erste Versuch ist angekommen.'
           : null,
       )
       setTresorWarnung(
@@ -773,7 +794,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4" aria-busy={arbeitet || undefined}>
-      <h1 className="text-xl font-semibold">Kassenabschluss</h1>
+      <h1 className="text-xl font-semibold">Abrechnung</h1>
 
       {periode.phase === 'laedt' && <Warten text="Der Kassenzeitraum wird geladen …" />}
 
@@ -800,20 +821,21 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       )}
 
       {warnung === 'zweite_eroeffnung' && (
-        <Hinweis art="warnung" titel="Die Kasse war schon eröffnet">
+        <Hinweis art="warnung" titel="Es gab schon Anfangsgeld">
           <p>
-            Die vorige Eröffnung war noch nicht abgeschlossen. Der Zeitraum beginnt ab jetzt neu;
-            was davor verkauft wurde, gehört in einen eigenen Abschluss.
+            Das vorige Anfangsgeld war noch nicht abgerechnet. Der Zeitraum beginnt ab jetzt neu;
+            was davor verkauft wurde, gehört in eine eigene Abrechnung.
           </p>
         </Hinweis>
       )}
 
       {periode.phase === 'bereit' && !periode.daten.hatVorgaenger && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Die Kasse ist noch nicht eröffnet</h2>
+          <h2 className="text-lg font-semibold">Es ist noch kein Anfangsgeld eingetragen</h2>
           <p>
-            Bitte zuerst das Wechselgeld zählen und buchen. Ohne sie wäre der Sollbestand des ersten
-            Abschlusses erfunden — es gäbe keinen Anfangsbestand, gegen den gerechnet werden könnte.
+            Bitte zuerst das Wechselgeld zählen und als Anfangsgeld eintragen. Ohne Anfangsgeld wäre
+            der erwartete Betrag der ersten Abrechnung erfunden, weil es nichts gäbe, wovon aus
+            gerechnet werden könnte.
           </p>
           <div>
             <Knopf
@@ -822,7 +844,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               aria-busy={arbeitet || undefined}
               onClick={() => oeffneEroeffnung(false)}
             >
-              Kasse eröffnen
+              Anfangsgeld eintragen
             </Knopf>
           </div>
         </section>
@@ -830,24 +852,28 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
       {periode.phase === 'bereit' && periode.daten.hatVorgaenger && (
         <section className="flex flex-col gap-2 rounded-kachel border border-rand p-4">
-          <h2 className="text-lg font-semibold">Laufender Zeitraum</h2>
+          <h2 className="text-lg font-semibold">Seit der letzten Abrechnung</h2>
           <p>
             seit <strong>{formatiereZeitpunkt(periode.daten.zeitraumVon ?? '')}</strong>
           </p>
           <p>
-            Wechselgeld zu Beginn: <Betrag cent={periode.daten.wechselgeldStartCent} />
+            Anfangsgeld: <Betrag cent={periode.daten.wechselgeldStartCent} />
           </p>
           {/* Anzahlen statt Summen: ein schwacher Hinweis auf die
               Groessenordnung, aus dem sich der Sollbestand nicht
               zurueckrechnen laesst. Ohne sie wuesste der Zaehlende nicht, ob es
               ueberhaupt etwas zu zaehlen gibt. */}
           <p>
-            {periode.daten.anzahlBons} Bons und {periode.daten.anzahlBargeld} Bargeldvorgänge in
+            {periode.daten.anzahlBons} Bons und {periode.daten.anzahlBargeld} Geldeinträge in
             diesem Zeitraum
           </p>
           <div className="pt-2">
-            <Knopf aria-busy={arbeitet || undefined} onClick={() => oeffneEroeffnung(true)}>
-              Kasse erneut eröffnen
+            <Knopf
+              className="min-h-touch-kasse"
+              aria-busy={arbeitet || undefined}
+              onClick={() => oeffneEroeffnung(true)}
+            >
+              Anfangsgeld neu eintragen
             </Knopf>
           </div>
         </section>
@@ -858,13 +884,21 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Bargeld in diesem Zeitraum</h2>
             <div className="flex flex-wrap gap-2">
-              <Knopf aria-busy={arbeitet || undefined} onClick={oeffneBargeld}>
-                Bargeldvorgang buchen
+              <Knopf
+                className="min-h-touch-kasse"
+                aria-busy={arbeitet || undefined}
+                onClick={oeffneBargeld}
+              >
+                Geld ein- oder austragen
               </Knopf>
               {/* Ein EIGENER Weg neben dem Bargeldvorgang, weil die Uebergabe
                   eine eigene Pflichtlage hat (die Bemerkung ist freiwillig)
                   und einen Zeitpunkt kennt. */}
-              <Knopf aria-busy={arbeitet || undefined} onClick={oeffneTresor}>
+              <Knopf
+                className="min-h-touch-kasse"
+                aria-busy={arbeitet || undefined}
+                onClick={oeffneTresor}
+              >
                 Geld in den Tresor geben
               </Knopf>
             </div>
@@ -874,7 +908,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               tresorWarnung. Der Kasten bleibt stehen, bis der naechste Vorgang
               beginnt. */}
           {tresorWarnung !== null && (
-            <Hinweis art="warnung" titel="Für diesen Monat liegt schon ein Monatsabschluss vor">
+            <Hinweis art="warnung" titel="Für diesen Monat liegt schon eine Monatsabrechnung vor">
               <p>{tresorWarnung}</p>
             </Hinweis>
           )}
@@ -892,7 +926,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           )}
 
           {bargeld.phase === 'bereit' && bargeld.daten.length === 0 && (
-            <Hinweis titel="Noch kein Bargeldvorgang">
+            <Hinweis titel="Noch nichts ein- oder ausgetragen">
               <p>{BARGELD_LEER}</p>
             </Hinweis>
           )}
@@ -939,18 +973,18 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               anspringbar. Der Fokus landet hier, weil der ausloesende Knopf
               mit dem Dialog verschwunden ist. */}
           <h2 id="ergebnis-titel" ref={ergebnisRef} tabIndex={-1} className="text-lg font-semibold">
-            Der Abschluss ist gebucht
+            Die Abrechnung ist gebucht
           </h2>
           {ergebnis.bereitsGebucht && (
             <Hinweis titel="Schon vorhanden">
               <p>
-                Dieser Abschluss war bereits gebucht. Der erste Versuch ist angekommen; die Zahlen
+                Diese Abrechnung war bereits gebucht. Der erste Versuch ist angekommen; die Zahlen
                 unten sind die gespeicherten.
               </p>
             </Hinweis>
           )}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-            <dt>Sollbestand</dt>
+            <dt>Erwartet</dt>
             <dd className="text-right">
               <Betrag cent={ergebnis.sollCent} />
             </dd>
@@ -958,17 +992,18 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <dd className="text-right">
               <Betrag cent={ergebnis.istCent} />
             </dd>
-            {/* Farblich abgesetzt: Die Differenz ist die Zahl, wegen der
-                ueberhaupt gezaehlt wurde. */}
-            <dt className="font-semibold">Differenz</dt>
+            {/* Farblich abgesetzt: Der Unterschied ist die Zahl, wegen der
+                ueberhaupt gezaehlt wurde. Als Satz, nicht als Zahl mit
+                Vorzeichen (Spezifikation 3.0). */}
+            <dt className="font-semibold">Unterschied</dt>
             <dd
               className={`text-right font-semibold ${
                 ergebnis.differenzCent === 0 ? '' : 'text-gefahr'
               }`}
             >
-              <Betrag cent={ergebnis.differenzCent} />
+              <Unterschiedsatz cent={ergebnis.differenzCent} />
             </dd>
-            <dt>Übergabe an den Tresor</dt>
+            <dt>In den Tresor</dt>
             <dd className="text-right">
               <Betrag cent={ergebnis.uebergabeCent} />
             </dd>
@@ -987,7 +1022,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             aria-busy={arbeitet || undefined}
             onClick={oeffneZaehlung}
           >
-            Kasse abschließen
+            Kasse abrechnen
           </Knopf>
         </div>
       )}
@@ -997,7 +1032,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <h2 className="text-lg font-semibold">Geld zählen</h2>
 
           {zaehlFehler !== null && (
-            <Hinweis art="fehler" titel="Der Abschluss wurde nicht gebucht">
+            <Hinweis art="fehler" titel="Die Abrechnung wurde nicht gebucht">
               <p>{zaehlFehler}</p>
             </Hinweis>
           )}
@@ -1041,13 +1076,27 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             ))}
           </ul>
 
-          <div className="flex items-center justify-between gap-3 border-b border-rand py-2 text-lg font-semibold">
-            <span>Gezählt insgesamt</span>
-            <Betrag cent={istCent} />
+          {/* Die Erklaerung haengt als Beschreibung an der Gruppe: Die Summe
+              ist kein Eingabefeld, aber die Frage „Was soll ich zaehlen?"
+              gehoert zu den fuenfzehn Feldern darueber. */}
+          <div
+            role="group"
+            aria-labelledby={`${gezaehltHilfeId}-name`}
+            aria-describedby={gezaehltHilfeId}
+            className="flex flex-col gap-1 border-b border-rand py-2"
+          >
+            <div className="flex items-center justify-between gap-3 text-lg font-semibold">
+              <span id={`${gezaehltHilfeId}-name`}>Gezählt</span>
+              <Betrag cent={istCent} />
+            </div>
+            <p id={gezaehltHilfeId} className="text-sm text-text-schwach">
+              Bitte alles Geld zählen, das in der Kasse liegt, auch das Wechselgeld.
+            </p>
           </div>
 
           <Geldfeld
-            beschriftung="Wechselgeld, das im Kasten bleibt"
+            beschriftung="Bleibt als Wechselgeld in der Kasse"
+            erklaerung="Der Rest kommt in den Tresor."
             wert={rest}
             fehler={restFehler}
             disabled={schliesst}
@@ -1055,15 +1104,24 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             onFehler={setRestFehler}
           />
 
+          {wechselgeldUeberGezaehlt && (
+            <Hinweis art="warnung" titel="Bitte die Beträge prüfen">
+              <p>
+                Es soll mehr Wechselgeld in der Kasse bleiben, als gezählt wurde. Bitte beide
+                Beträge prüfen.
+              </p>
+            </Hinweis>
+          )}
+
           {zeichner.phase === 'fehler' && (
             <Hinweis
               art="warnung"
-              titel="Die Auswahl für die Gegenzeichnung fehlt"
+              titel="Die Auswahl für die zweite Person fehlt"
               aktionen={<Knopf onClick={zeichner.neuLaden}>Erneut versuchen</Knopf>}
             >
               <p>
-                {zeichner.fehler.message} Ohne sie lässt sich der Abschluss buchen, aber nicht
-                gegenzeichnen.
+                {zeichner.fehler.message} Ohne die Auswahl lässt sich abrechnen, aber keine zweite
+                Person angeben.
               </p>
             </Hinweis>
           )}
@@ -1074,14 +1132,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   ist — das weiss niemand, schon gar nicht bei geteilten Geraeten
                   am Tresen. gegenzeichner_auswahl kennt AKTIVE KONTEN, und nur
                   das darf hier stehen. */}
-              Es gibt sonst kein aktives Konto, das gegenzeichnen könnte. Der Abschluss geht auch
-              ohne — die Gegenzeichnung ist freiwillig.
+              Es gibt sonst kein aktives Konto, das mitzählen könnte. Die Abrechnung geht auch
+              ohne, die zweite Person ist freiwillig.
             </p>
           )}
 
           {zeichner.phase === 'bereit' && zeichner.daten.length > 0 && (
             <label className="flex flex-col gap-1">
-              <span>Gegenzeichnung (freiwillig)</span>
+              <span>Zweite Person hat mitgezählt (freiwillig)</span>
               {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
                   sich bei select sonst an eine eigene, kleinere Hoehe als
                   `min-h-touch-kasse` (gemessen an Einkauf.tsx, 19.09.2026). */}
@@ -1106,8 +1164,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             </label>
           )}
 
-          <fieldset className="flex flex-col gap-2">
-            <legend className="font-medium">Anlass</legend>
+          <fieldset className="flex flex-col gap-2" aria-describedby={anlassHilfeId}>
+            <legend className="font-medium">Wofür?</legend>
+            <p id={anlassHilfeId} className="text-sm text-text-schwach">
+              Nur bei Tests umstellen. Auch Tests zählen in der Monatsabrechnung mit.
+            </p>
             {(['betrieb', 'probelauf', 'schulung'] as const).map((art) => (
               <label key={art} className="flex min-h-touch items-center gap-2">
                 <input
@@ -1139,7 +1200,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               disabled={schliesst}
               onClick={fragenVorAbschluss}
             >
-              Abschließen
+              Abrechnen
             </Knopf>
             <Knopf
               className="min-h-touch-kasse"
@@ -1157,13 +1218,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={frageAbschluss}
-        titel="Kasse wirklich abschließen?"
+        titel="Kasse wirklich abrechnen?"
         schliessbar={!schliesst}
         onSchliessen={() => setFrageAbschluss(false)}
       >
         <div className="flex flex-col gap-4">
           <p>
-            Ein gebuchter Abschluss lässt sich nicht mehr ändern. Danach beginnt ein neuer
+            Eine gebuchte Abrechnung lässt sich nicht mehr ändern. Danach beginnt ein neuer
             Zeitraum.
           </p>
           {/* NUR das Gezaehlte und das Restwechselgeld. Der Uebergabebetrag
@@ -1173,7 +1234,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               Sollbestand erst recht nicht — ihn sieht der Zaehlende erst
               danach. */}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-            <dt>Anlass</dt>
+            <dt>Wofür?</dt>
             <dd className="text-right">
               {anlassNotiz.trim() === ''
                 ? ANLASS_NAME[anlassArt]
@@ -1183,7 +1244,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <dd className="text-right">
               <Betrag cent={istCent} />
             </dd>
-            <dt>Wechselgeld, das im Kasten bleibt</dt>
+            <dt>Bleibt als Wechselgeld in der Kasse</dt>
             <dd className="text-right">
               <Betrag cent={restCent} />
             </dd>
@@ -1195,7 +1256,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               disabled={schliesst}
               onClick={() => void abschliessen()}
             >
-              Ja, abschließen
+              Ja, abrechnen
             </Knopf>
             <Knopf
               className="min-h-touch-kasse"
@@ -1211,13 +1272,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       {/* Auffangkasten fuer den Fall, dass ein Browser das Dialog-Veto
           uebergangen hat und der Dialog trotz Fehler zu ist. */}
       {bargeldFehler !== null && entwurf === null && (
-        <Hinweis art="fehler" titel="Der Bargeldvorgang wurde nicht gebucht">
+        <Hinweis art="fehler" titel="Der Geldeintrag wurde nicht gebucht">
           <p>{bargeldFehler}</p>
         </Hinweis>
       )}
 
       {eroeffnungFehler !== null && eroeffnung === null && (
-        <Hinweis art="fehler" titel="Die Kasse wurde nicht eröffnet">
+        <Hinweis art="fehler" titel="Das Anfangsgeld wurde nicht eingetragen">
           <p>{eroeffnungFehler}</p>
         </Hinweis>
       )}
@@ -1232,7 +1293,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           der beiden es war, weiss der Dialog ueber `letzterVersuch` — der ist
           hier gerade weg. */}
       {nachtragFehler !== null && detailZeile === null && (
-        <Hinweis art="fehler" titel="Am Abschluss wurde nichts geändert">
+        <Hinweis art="fehler" titel="An der Abrechnung wurde nichts geändert">
           <p>{nachtragFehler}</p>
         </Hinweis>
       )}
@@ -1249,14 +1310,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           Titel, der einen davon ausspraeche, waere fuer die anderen falsch;
           welcher Fall es ist, sagt der Satz darunter. */}
       {nachtragHinweis !== null && detailZeile === null && (
-        <Hinweis titel="Stand des Abschlusses" hoeflich>
+        <Hinweis titel="Stand der Abrechnung" hoeflich>
           <p>{nachtragHinweis}</p>
         </Hinweis>
       )}
 
       <section aria-labelledby="verlauf-titel" className="flex flex-col gap-3">
         <h2 id="verlauf-titel" className="text-lg font-semibold">
-          {siehtAlle ? 'Verlauf der Abschlüsse' : 'Ihre Abschlüsse'}
+          {siehtAlle ? 'Frühere Abrechnungen' : 'Ihre früheren Abrechnungen'}
         </h2>
 
         {verlauf.phase === 'laedt' && <Warten text="Der Verlauf wird geladen …" />}
@@ -1272,11 +1333,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         )}
 
         {verlauf.phase === 'bereit' && verlauf.daten.length === 0 && (
-          <Hinweis titel="Noch kein Abschluss">
+          <Hinweis titel="Noch keine Abrechnung">
             <p>
               {siehtAlle
-                ? 'Es gibt noch keinen abgeschlossenen Kassenabschluss.'
-                : 'Sie haben noch keinen Kassenabschluss gebucht oder gegengezeichnet.'}
+                ? 'Es gibt noch keine Abrechnung.'
+                : 'Sie haben noch keine Abrechnung gebucht, mitgezählt oder bestätigt.'}
             </p>
           </Hinweis>
         )}
@@ -1293,23 +1354,23 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   {formatiereUhrzeit(zeile.zeitraumBis)}
                 </span>
                 <span className="text-text-schwach">
-                  Soll <Betrag cent={zeile.sollCent} />
+                  Erwartet <Betrag cent={zeile.sollCent} />
                 </span>
                 <span className="text-text-schwach">
-                  Ist <Betrag cent={zeile.istCent} />
+                  Gezählt <Betrag cent={zeile.istCent} />
                 </span>
                 {/* Die Differenz kommt fertig aus src/data/kassenabschluss.ts.
                     Diese Datei rechnet nichts — auch keine Subtraktion. */}
                 <span
                   className={`font-semibold ${zeile.differenzCent === 0 ? '' : 'text-gefahr'}`}
                 >
-                  <Betrag cent={zeile.differenzCent} />
+                  Unterschied <Betrag cent={zeile.differenzCent} />
                 </span>
                 <span className="text-text-schwach">
-                  Übergabe <Betrag cent={zeile.uebergabeCent} />
+                  In den Tresor <Betrag cent={zeile.uebergabeCent} />
                 </span>
                 <span className="text-text-schwach">
-                  {zeile.gegengezeichnet ? 'gegengezeichnet' : 'nicht gegengezeichnet'}
+                  {zeile.gegengezeichnet ? 'mit zweiter Person' : 'ohne zweite Person'}
                 </span>
                 {/* NUR DAS MERKMAL, KEINE KORRIGIERTEN ZAHLEN. Der Verlauf ist
                     F-54 — die Rechenschaft ueber je einen Zaehlvorgang — und
@@ -1338,7 +1399,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={eroeffnung !== null}
-        titel="Kasse eröffnen"
+        titel="Anfangsgeld eintragen"
         schliessbar={!eroeffnet}
         onSchliessen={() => {
           setEroeffnungFehler(null)
@@ -1352,23 +1413,23 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             className="flex flex-col gap-4"
           >
             {eroeffnungFehler !== null && (
-              <Hinweis art="fehler" titel="Die Kasse wurde nicht eröffnet">
+              <Hinweis art="fehler" titel="Das Anfangsgeld wurde nicht eingetragen">
                 <p>{eroeffnungFehler}</p>
               </Hinweis>
             )}
 
             {eroeffnung.erneut && (
-              <Hinweis art="warnung" titel="Es läuft bereits ein Zeitraum">
+              <Hinweis art="warnung" titel="Es läuft schon ein Zeitraum">
                 <p>
-                  Es läuft bereits eine Kassenperiode ohne Abschluss. Eine zweite Eröffnung
-                  verschiebt deren Beginn — richtig ist sie nur, wenn die Kassette zwischendurch
+                  Es gibt schon Anfangsgeld ohne Abrechnung. Neues Anfangsgeld verschiebt den
+                  Beginn dieses Zeitraums; richtig ist das nur, wenn die Kassette zwischendurch
                   geleert wurde.
                 </p>
               </Hinweis>
             )}
 
             <Geldfeld
-              beschriftung="Gezähltes Wechselgeld"
+              beschriftung="Anfangsgeld (gezählt)"
               wert={eroeffnung.wechselgeld}
               fehler={eroeffnung.wechselgeldFehler}
               disabled={eroeffnet}
@@ -1378,7 +1439,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             <div className="flex flex-wrap gap-2">
               <Knopf type="submit" betonung="haupt" disabled={eroeffnet}>
-                Eröffnen
+                Eintragen
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf
@@ -1398,7 +1459,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={entwurf !== null}
-        titel="Bargeldvorgang buchen"
+        titel="Geld ein- oder austragen"
         schliessbar={!bucht}
         onSchliessen={() => {
           setBargeldFehler(null)
@@ -1412,7 +1473,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             className="flex flex-col gap-4"
           >
             {bargeldFehler !== null && (
-              <Hinweis art="fehler" titel="Der Bargeldvorgang wurde nicht gebucht">
+              <Hinweis art="fehler" titel="Der Geldeintrag wurde nicht gebucht">
                 <p>{bargeldFehler}</p>
               </Hinweis>
             )}
@@ -1438,6 +1499,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             <Geldfeld
               beschriftung="Betrag"
+              erklaerung={
+                entwurf.typ === 'einlage'
+                  ? 'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Nie die Einnahmen, die rechnet die App selbst.'
+                  : undefined
+              }
               wert={entwurf.betrag}
               fehler={entwurf.betragFehler}
               disabled={bucht}
@@ -1445,23 +1511,31 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               onFehler={(fehler) => setEntwurf({ ...entwurf, betragFehler: fehler })}
             />
 
-            <label className="flex flex-col gap-1">
-              <span>
-                {/* Die Pflicht wird BENANNT und nicht durch das Weglassen von
-                    „(freiwillig)" angedeutet. Wer die Zeile nur hoert, hoerte
-                    sonst zweimal fast dasselbe und erfuehre die Pflicht erst
-                    aus SK088, also nach dem Druck auf „Buchen". */}
-                Kommentar{entwurf.typ === 'entnahme' ? ' (Pflicht)' : ' (freiwillig)'}
-              </span>
-              <input
-                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
-                autoComplete="off"
-                aria-required={entwurf.typ === 'entnahme'}
-                disabled={bucht}
-                value={entwurf.kommentar}
-                onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
-              />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>
+                  {/* Die Pflicht wird BENANNT und nicht durch das Weglassen von
+                      „(freiwillig)" angedeutet. Wer die Zeile nur hoert, hoerte
+                      sonst zweimal fast dasselbe und erfuehre die Pflicht erst
+                      aus SK088, also nach dem Druck auf „Buchen". */}
+                  Kommentar{entwurf.typ === 'entnahme' ? ' (Pflicht)' : ' (freiwillig)'}
+                </span>
+                <input
+                  className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+                  autoComplete="off"
+                  aria-required={entwurf.typ === 'entnahme'}
+                  aria-describedby={entwurf.typ === 'entnahme' ? kommentarHilfeId : undefined}
+                  disabled={bucht}
+                  value={entwurf.kommentar}
+                  onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
+                />
+              </label>
+              {entwurf.typ === 'entnahme' && (
+                <p id={kommentarHilfeId} className="text-sm text-text-schwach">
+                  Wofür das Geld rausging, zum Beispiel Einkauf oder Feier.
+                </p>
+              )}
+            </div>
 
             <div className="flex flex-wrap gap-2">
               <Knopf type="submit" betonung="haupt" disabled={bucht}>
@@ -1500,7 +1574,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             onSubmit={(ereignis) => void tresorBuchen(ereignis)}
           >
             {tresorFehler !== null && (
-              <Hinweis art="fehler" titel="Die Übergabe wurde nicht gebucht">
+              <Hinweis art="fehler" titel="Das Geld wurde nicht in den Tresor gebucht">
                 <p>{tresorFehler}</p>
               </Hinweis>
             )}
@@ -1530,7 +1604,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             {/* Derselbe Umschalter wie oben: fester Name je Knopf plus
                 aria-pressed, nie ein wechselnder Name. */}
-            <div role="group" aria-label="Zeitpunkt der Übergabe" className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Wann das Geld in den Tresor kam" className="flex flex-wrap gap-2">
               <Knopf
                 type="button"
                 betonung={tresor.frueher ? 'zweit' : 'haupt'}
@@ -1576,10 +1650,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 Umschalter: Wer „Frueher uebergeben" waehlt und eine Uhrzeit von
                 vor zehn Minuten eintraegt, traegt nichts nach. */}
             {liegtVorDerPeriode && (
-              <Hinweis art="warnung" titel="Diese Übergabe liegt vor dem laufenden Zeitraum">
+              <Hinweis art="warnung" titel="Dieser Zeitpunkt liegt vor der letzten Abrechnung">
                 <p>
-                  Sie wird nachgetragen. Der bereits gebuchte Abschluss bleibt unverändert, und der
-                  Sollbestand dieses Zeitraums ändert sich nicht.
+                  Das Geld wird nachgetragen. Die bereits gebuchte Abrechnung bleibt unverändert, und
+                  der erwartete Betrag dieses Zeitraums ändert sich nicht.
                 </p>
               </Hinweis>
             )}
