@@ -14,7 +14,7 @@ describe('ladeAktivePreisliste', () => {
   it('ruft die RPC aktuelle_preisliste und liefert das Ergebnis in Domaenenform', async () => {
     const client = {
       rpc: vi.fn().mockResolvedValue({
-        data: [{ id: 'p1', bezeichnung: 'Standardpreise', ist_standard: true }],
+        data: [{ id: 'p1', bezeichnung: 'Normale Preise', ist_standard: true }],
         error: null,
         status: 200,
       }),
@@ -23,7 +23,7 @@ describe('ladeAktivePreisliste', () => {
     const ergebnis = await ladeAktivePreisliste(client)
 
     expect(client.rpc).toHaveBeenCalledWith('aktuelle_preisliste')
-    expect(ergebnis).toEqual({ id: 'p1', bezeichnung: 'Standardpreise', istStandard: true })
+    expect(ergebnis).toEqual({ id: 'p1', bezeichnung: 'Normale Preise', istStandard: true })
   })
 
   it('wirft einen deutschen Satz, wenn keine Zeile zurueckkommt', async () => {
@@ -31,7 +31,7 @@ describe('ladeAktivePreisliste', () => {
       rpc: vi.fn().mockResolvedValue({ data: [], error: null, status: 200 }),
     } as unknown as Kassenclient
 
-    await expect(ladeAktivePreisliste(client)).rejects.toThrow(/Standardpreisliste/)
+    await expect(ladeAktivePreisliste(client)).rejects.toThrow(/normalen Preisen/)
   })
 })
 
@@ -125,7 +125,7 @@ describe('speicherePreisliste', () => {
     await expect(
       speicherePreisliste(client, { id: 's-geloescht', bezeichnung: 'x', gueltigVon: null, gueltigBis: null,
         wiederholungsregel: null, aktiv: true }),
-    ).rejects.toThrow('Diese Sonderliste gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.')
+    ).rejects.toThrow('Diese Festpreisliste gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.')
   })
 
   it('mappt eine gesetzte Wiederholungsregel in Spalten-Schreibweise (dauer_minuten, nicht dauerMinuten)', async () => {
@@ -200,7 +200,7 @@ describe('fuegePreislistePositionHinzu', () => {
 
     await expect(
       fuegePreislistePositionHinzu(client, { preislisteId: 's1', artikelId: 'a1', preisCent: 500 }),
-    ).rejects.toThrow('Dieser Artikel ist unbekannt oder deaktiviert.')
+    ).rejects.toThrow('Dieses Getränk ist unbekannt oder deaktiviert.')
   })
 
   it('uebersetzt 23514 in einen deutschen Satz', async () => {

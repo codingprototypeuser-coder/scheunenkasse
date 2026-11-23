@@ -80,7 +80,7 @@ async function baue() {
 describe('Preislisten', () => {
   it('zeigt die Standardliste und alle Sonderlisten', async () => {
     await baue()
-    expect(screen.getByText(/Standardpreise|Standardliste/)).toBeDefined()
+    expect(screen.getByText('Normale Preise')).toBeDefined()
     expect(screen.getByText(/Sommerfest/)).toBeDefined()
   })
 
@@ -119,7 +119,7 @@ describe('Preislisten', () => {
     })
     await baue()
 
-    const knoepfe = screen.getAllByRole('button', { name: /jetzt aktivieren bis/i })
+    const knoepfe = screen.getAllByRole('button', { name: /einschalten bis/i })
     fireEvent.click(knoepfe[0]!)
 
     // Gescoped auf den offenen Dialog (dasselbe Muster wie Kasse.dom.test.tsx
@@ -131,7 +131,7 @@ describe('Preislisten', () => {
     // inert schaltet.
     const dialog = within(screen.getByRole('dialog'))
     fireEvent.change(dialog.getByLabelText(/gilt bis/i), { target: { value: '2026-09-11T23:00' } })
-    fireEvent.click(dialog.getByRole('button', { name: /aktivieren/i }))
+    fireEvent.click(dialog.getByRole('button', { name: /^einschalten$/i }))
 
     await waitFor(() => expect(setzeUebersteuerung).toHaveBeenCalledTimes(1))
     // nutzerId kommt aus der Sitzung, nicht aus einem Formularfeld — ohne
@@ -245,23 +245,23 @@ describe('Preislisten', () => {
     ])
     await baue()
 
-    const knoepfe = screen.getAllByRole('button', { name: /jetzt aktivieren bis/i })
+    const knoepfe = screen.getAllByRole('button', { name: /einschalten bis/i })
     fireEvent.click(knoepfe[0]!)
 
     // Gescoped auf den Dialog: Der Verlauf darunter zeigt "Sommerfest: ... bis
     // ..." ebenfalls, ungescoped faende getByText also zwei Treffer.
     const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.getByText(/Gerade aktiv: Sommerfest/)).toBeTruthy()
+    expect(dialog.getByText(/Gerade eingeschaltet: Sommerfest/)).toBeTruthy()
   })
 
   it('zeigt im Aktivieren-Dialog keinen Hinweis, wenn gerade keine Uebersteuerung aktiv ist', async () => {
     await baue()
 
-    const knoepfe = screen.getAllByRole('button', { name: /jetzt aktivieren bis/i })
+    const knoepfe = screen.getAllByRole('button', { name: /einschalten bis/i })
     fireEvent.click(knoepfe[0]!)
 
     const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.queryByText(/Gerade aktiv:/)).toBeNull()
+    expect(dialog.queryByText(/Gerade eingeschaltet:/)).toBeNull()
   })
 
   it('zeigt einen Leerzustand ohne Sonderlisten', async () => {
@@ -271,6 +271,6 @@ describe('Preislisten', () => {
         <Preislisten client={CLIENT} />
       </SitzungKontext.Provider>,
     )
-    expect(await screen.findByText(/keine Sonderliste angelegt/i)).toBeDefined()
+    expect(await screen.findByText(/keine Festpreise angelegt/i)).toBeDefined()
   })
 })

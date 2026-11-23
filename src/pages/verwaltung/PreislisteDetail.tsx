@@ -129,31 +129,31 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <h2 className="text-xl font-semibold tracking-tight">
-        {sonderliste === undefined ? 'Sonderpreise' : `Sonderpreise: ${sonderliste.bezeichnung}`}
+        {sonderliste === undefined ? 'Festpreise' : `Festpreise: ${sonderliste.bezeichnung}`}
       </h2>
 
       {sonderlisten.phase === 'laedt' && <Warten text="Die Liste wird geladen …" />}
       {sonderlisten.phase === 'fehler' && (
-        <Hinweis art="fehler" titel="Die Sonderliste konnte nicht geladen werden"
+        <Hinweis art="fehler" titel="Die Festpreisliste konnte nicht geladen werden"
           aktionen={<Knopf onClick={sonderlisten.neuLaden}>Erneut versuchen</Knopf>}>
           <p>{sonderlisten.fehler.message}</p>
         </Hinweis>
       )}
       {nichtGefunden && (
-        <Hinweis art="fehler" titel="Diese Sonderliste wurde nicht gefunden">
+        <Hinweis art="fehler" titel="Diese Festpreisliste wurde nicht gefunden">
           <p>
             Entweder gibt es sie nicht mehr, oder die Adresse zeigt auf die
-            Standardliste — für sie gibt es hier keine Sonderpreise, ihre Preise
-            pflegt die Artikelverwaltung.
+            Liste mit den normalen Preisen. Für sie gibt es hier keine Festpreise,
+            ihre Preise pflegst du bei den Getränken.
           </p>
         </Hinweis>
       )}
 
       {sonderliste !== undefined && (
         <>
-          {inhalt.phase === 'laedt' && <Warten text="Die Sonderpreise werden geladen …" />}
+          {inhalt.phase === 'laedt' && <Warten text="Die Festpreise werden geladen …" />}
           {inhalt.phase === 'fehler' && (
-            <Hinweis art="fehler" titel="Die Sonderpreise konnten nicht geladen werden"
+            <Hinweis art="fehler" titel="Die Festpreise konnten nicht geladen werden"
               aktionen={<Knopf onClick={inhalt.neuLaden}>Erneut versuchen</Knopf>}>
               <p>{inhalt.fehler.message}</p>
             </Hinweis>
@@ -161,15 +161,15 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
           {inhalt.phase === 'bereit' && (
             <>
               {positionenListe.length === 0 && (
-                <Hinweis titel="Noch kein Sonderpreis erfasst">
-                  <p>Ohne eigenen Preis gilt für einen Artikel der Preis der Standardliste (F-42).</p>
+                <Hinweis titel="Noch kein Festpreis erfasst">
+                  <p>Ohne eigenen Preis gilt für ein Getränk der normale Preis (F-42).</p>
                 </Hinweis>
               )}
               {positionenListe.length > 0 && (
                 <table role="table" className="kartenliste w-full border-collapse text-left">
                   <thead>
                     <tr role="row" className="border-b border-rand">
-                      <th scope="col" role="columnheader" className="py-2">Artikel</th>
+                      <th scope="col" role="columnheader" className="py-2">Getränk</th>
                       <th scope="col" role="columnheader" className="py-2">Preis</th>
                     </tr>
                   </thead>
@@ -188,12 +188,12 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
               )}
 
               <div className="flex flex-col gap-3 border-t border-rand pt-4">
-                <h3 className="text-lg font-medium">Sonderpreis hinzufügen</h3>
+                <h3 className="text-lg font-medium">Festpreis hinzufügen</h3>
                 {absendeFehler !== null && (
                   <Hinweis art="fehler" titel="Die Position wurde nicht hinzugefügt"><p>{absendeFehler}</p></Hinweis>
                 )}
                 <label className="flex flex-col gap-1">
-                  <span>Artikel</span>
+                  <span>Getränk</span>
                   {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari
                       haelt sich bei select sonst an eine eigene, kleinere
                       Hoehe als `min-h-touch` (gemessen an Einkauf.tsx,

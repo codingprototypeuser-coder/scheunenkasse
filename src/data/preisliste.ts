@@ -29,7 +29,7 @@ import type { Wiederholungsregel } from '../preisliste/typen'
  */
 
 export const STANDARDLISTE_FEHLT_SATZ =
-  'Es ist keine Standardpreisliste hinterlegt. Bitte an die Kassenleitung wenden.'
+  'Es ist keine Liste mit den normalen Preisen hinterlegt. Bitte an die Kassenleitung wenden.'
 
 interface AktivePreislisteZeile {
   id: string
@@ -151,7 +151,7 @@ export async function speicherePreisliste(
   if (error !== null && error !== undefined) {
     const basis = zuAppError(error, status)
     if (s.id !== undefined && error.code === 'PGRST116') {
-      throw fehlerMitSatz(basis, 'Diese Sonderliste gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.')
+      throw fehlerMitSatz(basis, 'Diese Festpreisliste gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.')
     }
     if (error.code === '23505') throw fehlerMitSatz(basis, 'Diese Bezeichnung gibt es schon.')
     if (error.code === '23514') {
@@ -222,7 +222,7 @@ export async function fuegePreislistePositionHinzu(
 
   if (error !== null && error !== undefined) {
     const basis = zuAppError(error, status)
-    if (error.code === '23503') throw fehlerMitSatz(basis, 'Dieser Artikel ist unbekannt oder deaktiviert.')
+    if (error.code === '23503') throw fehlerMitSatz(basis, 'Dieses Getränk ist unbekannt oder deaktiviert.')
     if (error.code === '23514') throw fehlerMitSatz(basis, 'Der Preis ist unzulässig. Bitte einen Wert ab 0 eintragen.')
     throw basis
   }

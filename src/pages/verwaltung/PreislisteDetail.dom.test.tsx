@@ -41,10 +41,10 @@ describe('PreislisteDetail', () => {
       artikelId: 'a1', preisCent: 250, gueltigAb: '2026-09-11T20:00:00Z',
     })
     baue()
-    await screen.findByLabelText(/artikel/i)
-    expect(screen.getByRole('heading', { name: /abendpreise/i })).toBeDefined()
+    await screen.findByLabelText(/getränk/i)
+    expect(screen.getByRole('heading', { name: /festpreise: abendpreise/i })).toBeDefined()
 
-    fireEvent.change(screen.getByLabelText(/artikel/i), { target: { value: 'a1' } })
+    fireEvent.change(screen.getByLabelText(/getränk/i), { target: { value: 'a1' } })
     fireEvent.change(screen.getByLabelText(/preis/i), { target: { value: '2,50' } })
     fireEvent.blur(screen.getByLabelText(/preis/i))
     fireEvent.click(screen.getByRole('button', { name: /hinzuf.gen/i }))
@@ -76,14 +76,14 @@ describe('PreislisteDetail', () => {
 
   it('zeigt einen Leerzustand ohne Sonderpreise', async () => {
     baue()
-    expect(await screen.findByText(/noch kein sonderpreis/i)).toBeDefined()
+    expect(await screen.findByText(/noch kein festpreis/i)).toBeDefined()
   })
 
   it('zeigt einen Hinweis statt des Formulars fuer eine unbekannte oder die Standardliste', async () => {
     vi.mocked(ladeSonderlisten).mockResolvedValue([])
     baue()
     expect(await screen.findByText(/nicht gefunden/i)).toBeDefined()
-    expect(screen.queryByLabelText(/artikel/i)).toBeNull()
+    expect(screen.queryByLabelText(/getränk/i)).toBeNull()
   })
 
   // Ohne das gemeinsame useAsync in PreislisteDetail.tsx (positionen +
@@ -100,7 +100,7 @@ describe('PreislisteDetail', () => {
     baue()
     const kasten = await screen.findByRole('alert')
     expect(kasten.textContent).toContain('Bitte die Netzverbindung prüfen.')
-    expect(screen.queryByLabelText(/artikel/i)).toBeNull()
-    expect(screen.queryByText(/noch kein sonderpreis/i)).toBeNull()
+    expect(screen.queryByLabelText(/getränk/i)).toBeNull()
+    expect(screen.queryByText(/noch kein festpreis/i)).toBeNull()
   })
 })

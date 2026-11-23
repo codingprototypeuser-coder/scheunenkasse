@@ -49,7 +49,7 @@ import type { Kassenclient } from '../../lib/supabase'
 
 /** Die feste Kennung der Standardliste (Migration 20260903020000_preislisten.sql:338). */
 const STANDARDLISTE_ID = '44444444-4444-4444-8444-000000000001'
-const STANDARDLISTE_BEZEICHNUNG = 'Standardpreise'
+const STANDARDLISTE_BEZEICHNUNG = 'Normale Preise'
 
 /**
  * Kein Treffer in listen.daten und auch nicht die Standardliste — etwa waehrend
@@ -309,7 +309,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         // aber nicht verschwiegen. `warn` und nicht `error` (Ruling R101):
         // Das Ergebnis war nicht falsch, es war nur zu spaet.
         console.warn(
-          'Speichern einer inzwischen geschlossenen Sonderliste ist gescheitert; Ergebnis verworfen.',
+          'Speichern einer inzwischen geschlossenen Festpreisliste ist gescheitert; Ergebnis verworfen.',
           fehler,
         )
         return
@@ -427,12 +427,12 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         // Der Dialog ist weg, der Satz nicht — derselbe Pfad wie in
         // Lieferanten.tsx: ein Browser hat das Veto uebergangen, waehrend das
         // Speichern noch lief.
-        <Hinweis art="fehler" titel="Die Sonderliste wurde nicht gespeichert">
+        <Hinweis art="fehler" titel="Die Festpreise wurden nicht gespeichert">
           <p>{speicherFehler}</p>
         </Hinweis>
       )}
       {aktivierungsFehler !== null && aktivierungsZiel === null && (
-        <Hinweis art="fehler" titel="Die Liste wurde nicht aktiviert">
+        <Hinweis art="fehler" titel="Die Liste wurde nicht eingeschaltet">
           <p>{aktivierungsFehler}</p>
         </Hinweis>
       )}
@@ -462,14 +462,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           <tbody>
             <tr role="row" className="border-b border-rand">
               <td role="cell" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
-              <td role="cell" className="py-2">Immer gültig, wenn keine Sonderliste aktiv ist</td>
+              <td role="cell" className="py-2">Immer gültig, wenn keine Festpreisliste eingeschaltet ist</td>
               <td role="cell" className="py-2">
                 <Knopf
-                  aria-label={`${STANDARDLISTE_BEZEICHNUNG}: Jetzt aktivieren bis …`}
+                  aria-label={`${STANDARDLISTE_BEZEICHNUNG}: Einschalten bis …`}
                   aria-busy={arbeitet || undefined}
                   onClick={() => oeffneAktivierung(STANDARDLISTE_ID, STANDARDLISTE_BEZEICHNUNG)}
                 >
-                  Jetzt aktivieren bis …
+                  Einschalten bis …
                 </Knopf>
               </td>
             </tr>
@@ -485,11 +485,11 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                       aktivieren bis ..." — am Bildschirm unterscheidet die
                       Zeile sie, fuer einen Screenreader nichts. */}
                   <Knopf
-                    aria-label={`${s.bezeichnung}: Jetzt aktivieren bis …`}
+                    aria-label={`${s.bezeichnung}: Einschalten bis …`}
                     aria-busy={arbeitet || undefined}
                     onClick={() => oeffneAktivierung(s.id, s.bezeichnung)}
                   >
-                    Jetzt aktivieren bis …
+                    Einschalten bis …
                   </Knopf>
                 </td>
               </tr>
@@ -500,19 +500,19 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
       {listen.phase === 'bereit' && listen.daten.length === 0 && (
         <Hinweis
-          titel="Noch keine Sonderliste angelegt"
+          titel="Noch keine Festpreise angelegt"
           aktionen={
             <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
-              Sonderliste anlegen
+              Festpreise anlegen
             </Knopf>
           }
         >
-          <p>Sonderlisten legen Sie für Feste und Aktionen an.</p>
+          <p>Festpreise legst du für Feste und Feiern an.</p>
         </Hinweis>
       )}
 
       <section aria-labelledby={verlaufGruppenId} className="flex flex-col gap-2">
-        <h3 id={verlaufGruppenId} className="text-lg font-medium">Aktivierungs-Verlauf</h3>
+        <h3 id={verlaufGruppenId} className="text-lg font-medium">Eingeschaltet</h3>
 
         {verlauf.phase === 'laedt' && <Warten text="Der Verlauf wird geladen …" />}
 
@@ -528,7 +528,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         )}
 
         {verlauf.phase === 'bereit' && verlauf.daten.length === 0 && (
-          <p className="text-text-schwach">Noch keine Aktivierung erfolgt.</p>
+          <p className="text-text-schwach">Es wurde noch nichts eingeschaltet.</p>
         )}
         {verlauf.phase === 'bereit' && verlauf.daten.length > 0 && (
           <ul className="flex flex-col gap-1">
@@ -543,7 +543,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={entwurf !== null}
-        titel="Sonderliste anlegen"
+        titel="Festpreise anlegen"
         // Solange gespeichert wird, legt der Dialog gegen Escape sein Veto
         // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
         // Element mehr, das ihn zeigt.
@@ -553,7 +553,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         {entwurf !== null && (
           <form onSubmit={(e) => void speichern(e)} className="flex flex-col gap-4">
             {speicherFehler !== null && (
-              <Hinweis art="fehler" titel="Die Sonderliste wurde nicht gespeichert"><p>{speicherFehler}</p></Hinweis>
+              <Hinweis art="fehler" titel="Die Festpreise wurden nicht gespeichert"><p>{speicherFehler}</p></Hinweis>
             )}
             <label className="flex flex-col gap-1">
               <span>Bezeichnung</span>
@@ -622,7 +622,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               // Ueberlegung wie bei der Infozeile im Aktivieren-Dialog unten
               // (Teil 4, Zeile ~616).
               <p className="text-sm text-text-schwach">
-                Diese Sonderliste hat kein Zeitfenster und keine Wiederholungsregel. Sie gilt ausschließlich, solange sie über „Jetzt aktivieren bis …“ aktiviert ist.
+                Diese Festpreisliste hat kein Zeitfenster und keine Wiederholung. Sie gilt nur, solange sie über „Einschalten bis …“ eingeschaltet ist.
               </p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -643,14 +643,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         // „…“ (deutsche Anfuehrungszeichen, beide Enden) — CLAUDE.md verlangt
         // das richtige Schlusszeichen ueberall dort, wo jemand am Bildschirm
         // liest; dieselbe Form wie in Lieferanten.tsx:459.
-        titel={aktivierungsZiel === null ? '' : `„${aktivierungsZiel.bezeichnung}“ jetzt aktivieren`}
+        titel={aktivierungsZiel === null ? '' : `„${aktivierungsZiel.bezeichnung}“ einschalten`}
         schliessbar={!aktiviert}
         onSchliessen={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}
       >
         {aktivierungsZiel !== null && (
           <div className="flex flex-col gap-4">
             {aktivierungsFehler !== null && (
-              <Hinweis art="fehler" titel="Die Liste wurde nicht aktiviert"><p>{aktivierungsFehler}</p></Hinweis>
+              <Hinweis art="fehler" titel="Die Liste wurde nicht eingeschaltet"><p>{aktivierungsFehler}</p></Hinweis>
             )}
             {aktuellAktiv !== null && (
               // Rein informativ (Teil 4): kein Vorbelegen von giltBis damit —
@@ -658,7 +658,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               // blind. Kein <Hinweis>: Es ist keine Fehlermeldung, sondern
               // ein Sachstand, wie die Zeile im Verlauf darunter.
               <p className="text-sm text-text-schwach">
-                Gerade aktiv: {bezeichnungFuerListe(aktuellAktiv.preislisteId)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
+                Gerade eingeschaltet: {bezeichnungFuerListe(aktuellAktiv.preislisteId)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
               </p>
             )}
             <label className="flex flex-col gap-1">
@@ -683,7 +683,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 disabled={giltBis === '' || aktiviert || profil === null}
                 onClick={() => void aktiviere()}
               >
-                Aktivieren
+                Einschalten
               </Knopf>
               <Knopf type="button" disabled={aktiviert} onClick={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}>
                 Abbrechen
