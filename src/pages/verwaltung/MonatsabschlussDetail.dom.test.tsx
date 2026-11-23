@@ -163,6 +163,32 @@ describe('MonatsabschlussDetail', () => {
     expect(leere).toEqual(['korrigiert, mit zweiter Person', ''])
   })
 
+  it('nennt den Verdienst im Spaltenkopf voll, in der Kartenbeschriftung kurz', async () => {
+    // Unter 48rem steht data-label als ::before vor dem Wert und schrumpft
+    // nicht. Der volle Kopf liess dort fuer den Betrag rund 64 px; ab etwa
+    // 250 Euro ragte der Wert aus der Karte (Task 12, Messung bei 390 px).
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm9',
+        berichtDaten: berichtDaten({
+          ranglisteArtikel: [
+            {
+              artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,33 l',
+              menge: 1234, umsatzCent: 185100, rohertragCent: 111060, rohertragUnvollstaendig: false,
+            },
+          ],
+        }),
+      }),
+    )
+    baue('m9')
+
+    const tabelle = await screen.findByRole('table')
+    expect(within(tabelle).getByRole('columnheader', { name: 'Verdienst (Verkauf minus Einkauf)' })).toBeDefined()
+    const labels = within(tabelle).getAllByRole('cell').map((zelle) => zelle.getAttribute('data-label'))
+    expect(labels).toContain('Verdienst')
+    expect(labels).not.toContain('Verdienst (Verkauf minus Einkauf)')
+  })
+
   it('spricht die einfachen Wörter: Stand vom statt Fassung, Erwartet, Gezählt, Unterschied, In den Tresor', async () => {
     vi.mocked(ladeMonatsabschluss).mockResolvedValue(
       abschluss({

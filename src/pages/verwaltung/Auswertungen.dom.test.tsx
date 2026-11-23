@@ -361,6 +361,25 @@ describe('Auswertungen', () => {
     expect(mengeKopf.getAttribute('aria-sort')).toBeNull()
   })
 
+  it('nennt den Verdienst im Spaltenkopf voll, in der Kartenbeschriftung kurz', async () => {
+    // Unter 48rem steht data-label als ::before vor dem Wert und schrumpft
+    // nicht. Mit dem vollen Kopf ragte „Einkaufspreis unbekannt" aus der
+    // Karte, und die Seite wurde bei 390 px 404 px breit (Task 12).
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+    await waitFor(() => screen.getByText('Cola 0,33 l'))
+
+    for (const ansicht of ['Umsatz je Preisliste', 'Rangliste je Getränk']) {
+      fireEvent.click(screen.getByRole('button', { name: ansicht }))
+      const tabelle = await screen.findByRole('table')
+      expect(within(tabelle).getByRole('columnheader', { name: 'Verdienst (Verkauf minus Einkauf)' })).toBeDefined()
+      const labels = within(tabelle).getAllByRole('cell').map((zelle) => zelle.getAttribute('data-label'))
+      expect(labels).toContain('Verdienst')
+      expect(labels).not.toContain('Verdienst (Verkauf minus Einkauf)')
+    }
+  })
+
   it('haelt die Sortierknoepfe AUSSERHALB der Tabelle — im thead waeren sie am Telefon ausgeblendet', async () => {
     // Ruling R58, der eigentliche Befund: `.kartenliste thead` traegt unter
     // 48rem `display: none`. Standen die Knoepfe darin, war am Telefon keine

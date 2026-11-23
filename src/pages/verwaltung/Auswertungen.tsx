@@ -66,8 +66,14 @@ import { useAsync } from '../../lib/useAsync'
  */
 type Spalte = 'menge' | 'umsatz' | 'rohertrag'
 
-// Spaltenkopf der Verdienstspalte (sichtbar und als data-label am Telefon).
+// Spaltenkopf der Verdienstspalte und Sortierknopf.
 const VERDIENST = 'Verdienst (Verkauf minus Einkauf)'
+// Beschriftung derselben Spalte in der Kartenansicht unter 48rem (data-label,
+// als ::before vor dem Wert, schrumpft nicht). Der volle Kopf liess dort fuer
+// den Betrag rund 64 px; ab etwa 250 Euro ragte der Wert aus der Karte, und
+// „Einkaufspreis unbekannt" machte die Seite bei 390 px 404 px breit
+// (Task 12, Entscheidung des Controllers: kurze Kartenbeschriftung).
+const VERDIENST_KARTE = 'Verdienst'
 
 const F42_FUSSNOTE =
   'Enthält auch Getränke, die ohne eigenen Festpreis zu den normalen Preisen verkauft wurden (F-42).'
@@ -522,7 +528,7 @@ function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreis
         <td role="cell" data-label="Umsatz" className="py-2">
           <Betrag cent={gesamt.umsatzCent} />
         </td>
-        <td role="cell" data-label={VERDIENST} className="py-2">
+        <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
           <Betrag cent={gesamt.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
         </td>
       </tr>
@@ -622,7 +628,7 @@ function TabelleJePreisliste({
                   <td role="cell" data-label="Umsatz" className="py-2">
                     <Betrag cent={zeile.umsatzCent} />
                   </td>
-                  <td role="cell" data-label={VERDIENST} className="py-2">
+                  <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
                     <Betrag cent={zeile.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
                   </td>
                 </tr>
@@ -638,7 +644,7 @@ function TabelleJePreisliste({
                 <td role="cell" data-label="Umsatz" className="py-2">
                   <Betrag cent={summe.umsatzCent} />
                 </td>
-                <td role="cell" data-label={VERDIENST} className="py-2">
+                <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
                   <Betrag cent={summe.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
                 </td>
               </tr>
@@ -696,7 +702,7 @@ function TabelleJeArtikel({
             <td role="cell" data-label="Umsatz" className="py-2">
               <Betrag cent={zeile.umsatzCent} />
             </td>
-            <td role="cell" data-label={VERDIENST} className="py-2">
+            <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
               <Betrag cent={zeile.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
             </td>
           </tr>

@@ -176,7 +176,9 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                   <td role="cell" data-label="Umsatz" className="py-2">
                     <Betrag cent={z.umsatzCent} />
                   </td>
-                  <td role="cell" data-label="Verdienst (Verkauf minus Einkauf)" className="py-2">
+                  {/* Kurz in der Kartenansicht, voll im Kopf: siehe VERDIENST_KARTE in
+                      Auswertungen.tsx (Task 12). */}
+                  <td role="cell" data-label="Verdienst" className="py-2">
                     <Betrag cent={z.rohertragCent} unbekannt="unbekannt" />
                   </td>
                 </tr>
