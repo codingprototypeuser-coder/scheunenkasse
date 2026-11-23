@@ -1251,7 +1251,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'veto_verkauf_satz'),
-  'Bei zzz-test-Korrektur gleich hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.',
+  'Bei zzz-test-Korrektur gleich hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.',
   'der Satz nennt den Artikel und sagt, was zu tun ist — wortgleich mit inventur_buchen');
 
 insert into tap (zeile) select is(
@@ -1298,7 +1298,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'veto_teil_satz'),
-  'Bei zzz-test-Korrektur mehr hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.',
+  'Bei zzz-test-Korrektur mehr hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.',
   'der Satz nennt nur den ueberholten Artikel, nicht den stimmigen');
 
 -- Vier ueberholte Zeilen: drei Namen nach Bezeichnung, der vierte gezaehlt.
@@ -1327,7 +1327,7 @@ $veto_viele$;
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'veto_viele_satz'),
-  'Bei zzz-test-Korrektur abweichung, zzz-test-Korrektur gleich und zzz-test-Korrektur mehr und einem weiteren Artikel hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
+  'Bei zzz-test-Korrektur abweichung, zzz-test-Korrektur gleich und zzz-test-Korrektur mehr und einem weiteren Getränk hat sich der Bestand seit dem Zählen geändert. Bitte diese Getränke erneut zählen.',
   'bei vier ueberholten Artikeln nennt der Satz drei nach Bezeichnung und zaehlt den vierten');
 
 -- Ein NEGATIVER gefuehrter Bestand ist regulaer (F-35) und muss als
@@ -1400,11 +1400,11 @@ insert into tap (zeile) select is(
 -- Migration); wer einen aendert, wird hier rot.
 insert into tap (zeile) select ok(
   (select bool_and(strpos(pg_get_functiondef(p.oid),
-            ' hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.') > 0
+            ' hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.') > 0
            and strpos(pg_get_functiondef(p.oid),
-            ' hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.') > 0
-           and strpos(pg_get_functiondef(p.oid), ' und einem weiteren Artikel') > 0
-           and strpos(pg_get_functiondef(p.oid), ' weiteren Artikeln') > 0)
+            ' hat sich der Bestand seit dem Zählen geändert. Bitte diese Getränke erneut zählen.') > 0
+           and strpos(pg_get_functiondef(p.oid), ' und einem weiteren Getränk') > 0
+           and strpos(pg_get_functiondef(p.oid), ' weiteren Getränken') > 0)
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('bestand_korrigieren', 'inventur_buchen'))
   and (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace

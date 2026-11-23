@@ -364,7 +364,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   (select wert from meldung where schluessel = 'veto_eins'),
-  'Bei zzz-test-Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diesen Artikel erneut zählen.',
+  'Bei zzz-test-Pils 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.',
   'der Satz nennt den einen Artikel und sagt, was zu tun ist');
 
 insert into tap (zeile) select is(
@@ -376,7 +376,7 @@ insert into tap (zeile) select is(
     where ab.artikel_id = '22222222-2222-4222-8222-0000000000e4'), 10,
   'und die stimmende Zeile wurde ebenfalls nicht angefasst');
 
--- Vier Abweichungen: drei Namen und "einem weiteren Artikel". Reihenfolge
+-- Vier Abweichungen: drei Namen und "einem weiteren Getränk". Reihenfolge
 -- nach bezeichnung: Cola, Pils, Radler, Saft.
 select pg_temp.rufe('veto_vier', '66666666-6666-4666-8666-000000000006',
   '[{"artikel_id":"22222222-2222-4222-8222-0000000000e1","ist_menge":1,"soll_erwartet":99},
@@ -386,10 +386,10 @@ select pg_temp.rufe('veto_vier', '66666666-6666-4666-8666-000000000006',
 
 insert into tap (zeile) select is(
   (select wert from meldung where schluessel = 'veto_vier'),
-  'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l und einem weiteren Artikel hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
-  'vier Abweichungen: drei Namen nach Bezeichnung sortiert und "einem weiteren Artikel"');
+  'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l und einem weiteren Getränk hat sich der Bestand seit dem Zählen geändert. Bitte diese Getränke erneut zählen.',
+  'vier Abweichungen: drei Namen nach Bezeichnung sortiert und "einem weiteren Getränk"');
 
--- Sechs Abweichungen: "und 3 weiteren Artikeln".
+-- Sechs Abweichungen: "und 3 weiteren Getränken".
 select pg_temp.rufe('veto_sechs', '66666666-6666-4666-8666-000000000007',
   '[{"artikel_id":"22222222-2222-4222-8222-0000000000e1","ist_menge":1,"soll_erwartet":99},
     {"artikel_id":"22222222-2222-4222-8222-0000000000e2","ist_menge":1,"soll_erwartet":99},
@@ -400,8 +400,8 @@ select pg_temp.rufe('veto_sechs', '66666666-6666-4666-8666-000000000007',
 
 insert into tap (zeile) select is(
   (select wert from meldung where schluessel = 'veto_sechs'),
-  'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l und 3 weiteren Artikeln hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
-  'sechs Abweichungen: drei Namen und "3 weiteren Artikeln"');
+  'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l und 3 weiteren Getränken hat sich der Bestand seit dem Zählen geändert. Bitte diese Getränke erneut zählen.',
+  'sechs Abweichungen: drei Namen und "3 weiteren Getränken"');
 
 -- Zwei Abweichungen: "A und B", kein Zusatz. Reihenfolge nach bezeichnung: Pils, Radler.
 select pg_temp.rufe('veto_zwei', '66666666-6666-4666-8666-000000000013',
@@ -414,7 +414,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   (select wert from meldung where schluessel = 'veto_zwei'),
-  'Bei zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
+  'Bei zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diese Getränke erneut zählen.',
   'zwei Abweichungen: "A und B", ohne "weiteren"');
 
 -- Drei Abweichungen: "A, B und C", kein Zusatz. Reihenfolge: Cola, Pils, Radler.
@@ -425,7 +425,7 @@ select pg_temp.rufe('veto_drei', '66666666-6666-4666-8666-000000000014',
 
 insert into tap (zeile) select is(
   (select wert from meldung where schluessel = 'veto_drei'),
-  'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diese Artikel erneut zählen.',
+  'Bei zzz-test-Cola 0,33 l, zzz-test-Pils 0,5 l und zzz-test-Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte diese Getränke erneut zählen.',
   'drei Abweichungen: "A, B und C", ohne "weiteren"');
 
 -- ---------------------------------------------------------------------------

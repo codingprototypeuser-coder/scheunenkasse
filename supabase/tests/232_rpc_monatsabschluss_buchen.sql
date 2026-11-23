@@ -685,25 +685,25 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
             (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
-           where h ~ 'Zwischenübergabe wurde in einem anderen Kalendermonat gebucht'),
+           where h ~ 'zwischendurch in den Tresor ging, in einem anderen Kalendermonat gebucht'),
   'ein Hinweissatz nennt die Uebergabe vom 31.08., die erst am 01.09. gebucht wurde');
 
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
             (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
-           where h ~ 'Zwischenübergabe wurde nachgetragen'),
+           where h ~ 'zwischendurch in den Tresor ging, nachgetragen; es zählt in keine Abrechnung'),
   'und einer den Nachtrag, der in keinem Kassenabschluss dieses Monats steckt');
 
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
             (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
-           where h ~ 'Wareneingang'),
-  'ein Hinweissatz nennt den Wareneingang');
+           where h ~ 'Mindestens eine Lieferung'),
+  'ein Hinweissatz nennt die Lieferung (frueher Wareneingang)');
 
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
             (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
-           where h ~ 'Kassenabschluss'),
+           where h ~ 'Mindestens eine Abrechnung überschreitet'),
   'ein Hinweissatz nennt den grenzueberschreitenden Kassenabschluss -- die Reihenfolge der union all darf hier keine Rolle spielen');
 
 -- Der Satz muss RICHTUNGSNEUTRAL sein: Beide Paare loesen ihn aus, einmal mit
@@ -713,7 +713,7 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
             (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
-           where h ~ 'Storno und der Verkauf, den er zurücknimmt, liegen in verschiedenen Kalendermonaten'),
+           where h ~ 'Rücknahme und der Verkauf, den sie zurücknimmt, liegen in verschiedenen Kalendermonaten'),
   'ein Hinweissatz nennt das Storno-Paar ohne eine Richtung zu behaupten');
 
 -- ---------------------------------------------------------------------------
@@ -975,7 +975,7 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
             (select wert from antwort where schluessel = 'umschliessend') -> 'hinweise') h
-           where h ~ 'Kassenabschluss überschreitet die Monatsgrenze'),
+           where h ~ 'Abrechnung überschreitet die Monatsgrenze. Ihr erwarteter Betrag'),
   'und es ist der (a)-Satz: ein Abschluss, der VOR dem Monat beginnt und NACH ihm endet, wird jetzt benannt statt verschwiegen');
 
 -- ---------------------------------------------------------------------------
