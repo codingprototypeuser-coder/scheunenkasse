@@ -1,0 +1,386 @@
+-- ---------------------------------------------------------------------------
+-- Festpreise beenden (Spezifikation 3.1, Entwurf 2026-11-24): die Tabelle
+-- public.preisliste_beendung und ihre Wirkung in der Preisermittlung
+-- (private.festpreise_gruende, private.aktive_preisliste,
+-- private.festpreise_ende).
+--
+-- Form wie 220_preisaufloesung_sonderlisten.sql: Zeilen direkt als postgres,
+-- alle Zeitpunkte FEST. erstellt_am von Anordnungen und Beendungen steht
+-- AUSDRUECKLICH da: now() steht in der Testtransaktion fest, und "spaeter
+-- eingeschaltet als beendet" liesse sich mit der Vorgabe nicht darstellen.
+--
+-- Beendungen lassen sich nicht wegraeumen (SK090) und sammeln sich in dieser
+-- Datei an. Jeder Fall hat deshalb eigene Listen oder einen eigenen Tag; eine
+-- fruehere Beendung soll keinen spaeteren Fall still verdecken. Alle Tage
+-- liegen im Dezember 2026 (MEZ, +01), weit weg von jeder Zeitumstellung:
+--   02.12. (Mi)  Anordnungen A und B
+--   09.12. (Mi)  Zeitfenster C
+--   11.12. (Fr)  Wiederholung D, naechster Termin 18.12. (Fr)
+--   16.12. (Mi)  Beendung von A, Zeitfenster von B
+--   23.12. (Mi)  Gleichstand erstellt_am Anordnung = Beendung
+--   30.12. (Mi)  festpreise_ende an Liste F
+-- ---------------------------------------------------------------------------
+
+begin;
+create temporary table tap (nr serial primary key, zeile text);
+insert into tap (zeile) select no_plan();
+
+-- Wie 222: Keine echte Liste aus dev darf einen Fall verdecken. Beides rollt
+-- mit der Transaktion zurueck.
+update public.preisliste set aktiv = false where not ist_standard;
+delete from public.preisliste_uebersteuerung;
+
+create temporary table kennung (name text primary key, id uuid);
+insert into kennung values
+  ('standardliste', '44444444-4444-4444-8444-000000000001'),
+  ('a',             '66666666-6666-4666-8666-000000000001'),
+  ('b',             '66666666-6666-4666-8666-000000000002'),
+  ('c',             '66666666-6666-4666-8666-000000000003'),
+  ('d',             '66666666-6666-4666-8666-000000000004'),
+  ('f',             '66666666-6666-4666-8666-000000000006');
+
+create temporary table profil (name text primary key, id uuid);
+insert into profil
+select 'anna', np.id from public.nutzer_profil np
+  join auth.users u on u.id = np.auth_user_id
+ where u.email = 'anna.tresen@example.org';
+
+-- A und F ohne eigene Zeit: Sie gelten nur ueber Anordnungen (F hat
+-- zusaetzlich ein Zeitfenster, siehe unten). B traegt ein Zeitfenster am
+-- 16.12., das den 02.12. nicht beruehrt.
+insert into public.preisliste (id, bezeichnung)
+values ((select id from kennung where name = 'a'), 'zzz-test-260-A');
+insert into public.preisliste (id, bezeichnung, gueltig_von, gueltig_bis)
+values ((select id from kennung where name = 'b'), 'zzz-test-260-B',
+        '2026-12-16 18:00+01', '2026-12-16 23:00+01');
+insert into public.preisliste (id, bezeichnung, gueltig_von, gueltig_bis)
+values ((select id from kennung where name = 'c'), 'zzz-test-260-C',
+        '2026-12-09 18:00+01', '2026-12-10 02:00+01');
+insert into public.preisliste (id, bezeichnung, wiederholungsregel)
+values ((select id from kennung where name = 'd'), 'zzz-test-260-D',
+        '{"wochentage":[5],"start":"18:00","dauer_minuten":420}');
+insert into public.preisliste (id, bezeichnung, gueltig_von, gueltig_bis)
+values ((select id from kennung where name = 'f'), 'zzz-test-260-F',
+        '2026-12-30 18:00+01', '2026-12-31 02:00+01');
+
+-- ---------------------------------------------------------------------------
+-- Form, Bedingung, Unveraenderlichkeit, Rechte
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select has_table('public', 'preisliste_beendung',
+  'public.preisliste_beendung existiert');
+
+insert into tap (zeile) select columns_are('public', 'preisliste_beendung',
+  array['id', 'preisliste_id', 'von', 'bis', 'nutzer_id', 'erstellt_am'],
+  'preisliste_beendung hat genau die sechs Spalten aus dem Entwurf');
+
+insert into tap (zeile) select col_is_pk('public', 'preisliste_beendung', 'id',
+  'id ist der Primaerschluessel');
+
+insert into tap (zeile) select is(
+  (select array_agg(a.attname::text order by a.attname::text)
+     from pg_attribute a
+    where a.attrelid = 'public.preisliste_beendung'::regclass
+      and a.attnum > 0 and not a.attisdropped and a.attnotnull),
+  array['bis', 'erstellt_am', 'id', 'nutzer_id', 'preisliste_id', 'von'],
+  'jede Spalte ist not null');
+
+insert into tap (zeile) select is(
+  (select array_agg(c.confrelid::regclass::text || ':' || c.confdeltype::text
+                    order by c.confrelid::regclass::text)
+     from pg_constraint c
+    where c.conrelid = 'public.preisliste_beendung'::regclass and c.contype = 'f'),
+  array['nutzer_profil:r', 'preisliste:r'],
+  'zwei Fremdschluessel, beide on delete restrict');
+
+insert into tap (zeile) select ok(
+  exists (select 1 from pg_index i
+           where i.indrelid = 'public.preisliste_beendung'::regclass
+             and (select array_agg(a.attname::text order by k.ord)
+                    from unnest(i.indkey) with ordinality as k(attnum, ord)
+                    join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum)
+                 = array['preisliste_id', 'von', 'bis']),
+  'Index auf (preisliste_id, von, bis), der Zugriffspfad der Preisermittlung');
+
+insert into tap (zeile) select throws_ok(
+  format($$insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id)
+           values (%L, '2026-12-01 21:00+01', '2026-12-01 21:00+01', %L)$$,
+         (select id from kennung where name = 'a'), (select id from profil where name = 'anna')),
+  '23514', null,
+  'bis = von wird abgewiesen: eine Beendung ohne Dauer waere keine');
+
+-- Eine Beendung fuer die Pruefungen unten: Liste A am 01.12., an dem sonst
+-- nichts geschieht.
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'a'),
+        '2026-12-01 21:00+01', '2026-12-01 22:00+01',
+        (select id from profil where name = 'anna'), '2026-12-01 21:00+01');
+
+insert into tap (zeile) select throws_ok(
+  $$update public.preisliste_beendung set bis = bis + interval '1 hour'
+     where von = '2026-12-01 21:00+01'$$,
+  'SK090', null,
+  'eine Beendung laesst sich nicht aendern, auch nicht vom Eigentuemer');
+
+insert into tap (zeile) select throws_ok(
+  $$delete from public.preisliste_beendung where von = '2026-12-01 21:00+01'$$,
+  'SK090', null,
+  'und nicht loeschen, sonst verschwaende sie aus dem Verlauf');
+
+insert into tap (zeile) select throws_ok(
+  'truncate public.preisliste_beendung',
+  'SK090', null,
+  'und die Tabelle nicht leeren');
+
+insert into tap (zeile) select ok(
+  (select relrowsecurity from pg_class where oid = 'public.preisliste_beendung'::regclass),
+  'RLS ist eingeschaltet');
+
+insert into tap (zeile) select is(
+  (select count(*)::integer from pg_policies
+    where schemaname = 'public' and tablename = 'preisliste_beendung'),
+  0,
+  'und es gibt keine Policy: gelesen und geschrieben wird nur ueber Funktionen');
+
+do $rechte$
+declare
+  r text;
+  pr text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    foreach pr in array array['INSERT', 'SELECT', 'UPDATE', 'DELETE'] loop
+      insert into tap (zeile) select ok(
+        not has_table_privilege(r, 'public.preisliste_beendung', pr),
+        format('%s hat kein %s-Privileg auf preisliste_beendung', r, pr));
+    end loop;
+  end loop;
+end
+$rechte$;
+
+do $funktionen$
+declare
+  f text;
+  r text;
+begin
+  foreach f in array array['private.festpreise_gruende(timestamptz)',
+                           'private.festpreise_ende(uuid,timestamptz)'] loop
+    insert into tap (zeile) select is(
+      (select p.provolatile::text from pg_proc p where p.oid = f::regprocedure),
+      's', format('%s ist stable', f));
+
+    insert into tap (zeile) select ok(
+      (select p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = f::regprocedure),
+      format('%s setzt search_path = ''''', f));
+
+    foreach r in array array['anon', 'authenticated'] loop
+      insert into tap (zeile) select ok(
+        not has_function_privilege(r, f, 'EXECUTE'),
+        format('%s darf %s NICHT ausfuehren', r, f));
+    end loop;
+  end loop;
+end
+$funktionen$;
+
+-- ---------------------------------------------------------------------------
+-- Stufe 1: Anordnung, 02.12.
+--
+-- Anordnung A 18:00 bis 23:00, beendet ab 21:00. Die Beendung ist NACH der
+-- Anordnung angelegt (erstellt_am 21:00 gegen 18:00).
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'a'), (select id from profil where name = 'anna'),
+        '2026-12-02 18:00+01', '2026-12-02 23:00+01', '2026-12-02 18:00+01');
+
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'a'),
+        '2026-12-02 21:00+01', '2026-12-02 23:00+01',
+        (select id from profil where name = 'anna'), '2026-12-02 21:00+01');
+
+-- Der Fall N-05 in der Preisermittlung: Ein Bon, der vor dem Beenden kassiert
+-- wurde, fragt mit seiner Verkaufszeit und bekommt den Festpreis.
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-02 20:59:59+01'),
+  (select id from kennung where name = 'a'),
+  'eine Sekunde vor dem Beenden gilt A noch (Beenden wirkt nur nach vorn)');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-02 21:00:00+01'),
+  (select id from kennung where name = 'standardliste'),
+  'ab dem Beenden gilt die Standardliste (von gehoert zur Beendung)');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-02 22:59:59+01'),
+  (select id from kennung where name = 'standardliste'),
+  'bis zum geplanten Ende bleibt A beendet');
+
+-- Rueckfall: eine aeltere, laenger laufende Anordnung einer ANDEREN Liste.
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'b'), (select id from profil where name = 'anna'),
+        '2026-12-02 17:00+01', '2026-12-03 01:00+01', '2026-12-02 17:00+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-02 20:00+01'),
+  (select id from kennung where name = 'a'),
+  'Gegenprobe: vor dem Beenden sticht die juengere Anordnung A die aeltere B');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-02 21:30+01'),
+  (select id from kennung where name = 'b'),
+  'nach dem Beenden von A faellt die Suche auf die aeltere, noch laufende Anordnung B zurueck');
+
+-- Versehentlich beendet, sofort wieder eingeschaltet: Die neue Anordnung ist
+-- NACH der Beendung angelegt und gilt sofort.
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'a'), (select id from profil where name = 'anna'),
+        '2026-12-02 21:10+01', '2026-12-02 22:00+01', '2026-12-02 21:10+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-02 21:30+01'),
+  (select id from kennung where name = 'a'),
+  'ein spaeteres Einschalten derselben Liste schlaegt die Beendung');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-02 22:30+01'),
+  (select id from kennung where name = 'b'),
+  'nach dem neuen Einschalten bleibt die alte Anordnung A beendet, B gilt wieder');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'a'), '2026-12-02 21:30+01'),
+  '2026-12-02 22:00+01'::timestamptz,
+  'festpreise_ende zaehlt nur die laufenden Gruende: die beendete Anordnung bis 23:00 nicht');
+
+-- ---------------------------------------------------------------------------
+-- Gleichstand: Anordnung und Beendung mit derselben erstellt_am (so entsteht
+-- es, wenn beides in einer Transaktion liegt). u.erstellt_am <= b.erstellt_am:
+-- die Beendung gewinnt. 23.12.
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'a'), (select id from profil where name = 'anna'),
+        '2026-12-23 18:00+01', '2026-12-23 23:00+01', '2026-12-23 20:00+01');
+
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'a'),
+        '2026-12-23 21:00+01', '2026-12-23 23:00+01',
+        (select id from profil where name = 'anna'), '2026-12-23 20:00+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-23 21:30+01'),
+  (select id from kennung where name = 'standardliste'),
+  'bei gleicher erstellt_am gewinnt die Beendung');
+
+-- ---------------------------------------------------------------------------
+-- Stufe 2: Zeitfenster C 09.12. 18:00 bis 10.12. 02:00, beendet ab 21:00.
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'c'),
+        '2026-12-09 21:00+01', '2026-12-10 02:00+01',
+        (select id from profil where name = 'anna'), '2026-12-09 21:00+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-09 20:00+01'),
+  (select id from kennung where name = 'c'),
+  'vor dem Beenden gilt das Zeitfenster C');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-09 21:30+01'),
+  (select id from kennung where name = 'standardliste'),
+  'nach dem Beenden gilt im Zeitfenster die Standardliste');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-10 01:30+01'),
+  (select id from kennung where name = 'standardliste'),
+  'auch nach Mitternacht bis zum Fensterende');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'c'), '2026-12-09 21:30+01'),
+  null::timestamptz,
+  'ein beendetes Zeitfenster ist kein laufender Grund mehr');
+
+-- ---------------------------------------------------------------------------
+-- Stufe 3: Wiederholung D freitags 18:00 fuer 420 Minuten, beendet am
+-- 11.12. ab 21:00 bis Samstag 01:00. Der naechste Freitag gilt wieder.
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'd'), '2026-12-11 20:00+01'),
+  '2026-12-12 01:00+01'::timestamptz,
+  'festpreise_ende einer Wiederholung ist das Ende des laufenden Durchgangs');
+
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'd'),
+        '2026-12-11 21:00+01', '2026-12-12 01:00+01',
+        (select id from profil where name = 'anna'), '2026-12-11 21:00+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-11 20:00+01'),
+  (select id from kennung where name = 'd'),
+  'vor dem Beenden gilt die Wiederholung D');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-11 22:00+01'),
+  (select id from kennung where name = 'standardliste'),
+  'Freitag 22:00 nach dem Beenden: Standardliste');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-12 00:30+01'),
+  (select id from kennung where name = 'standardliste'),
+  'Samstag 00:30, noch im beendeten Durchgang: Standardliste');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-18 19:00+01'),
+  (select id from kennung where name = 'd'),
+  'am naechsten Freitag greift die Wiederholung wieder');
+
+-- Die Fremdschluessel sind restrict: Eine Liste mit Beendung laesst sich
+-- nicht loeschen (Entwurf "Loeschen": nur leere Listen). D hat ausser der
+-- Beendung nichts, was auf sie zeigt.
+insert into tap (zeile) select throws_ok(
+  format($$delete from public.preisliste where id = %L$$, (select id from kennung where name = 'd')),
+  '23503', null,
+  'eine Liste mit Beendung laesst sich nicht loeschen');
+
+-- ---------------------------------------------------------------------------
+-- Eine Beendung von A beruehrt Liste B nicht. 16.12.: B gilt ueber ihr
+-- Zeitfenster, A ist im selben Zeitraum beendet.
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'a'),
+        '2026-12-16 18:00+01', '2026-12-16 23:00+01',
+        (select id from profil where name = 'anna'), '2026-12-16 18:00+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-16 19:00+01'),
+  (select id from kennung where name = 'b'),
+  'eine Beendung von A beruehrt die Liste B nicht');
+
+-- ---------------------------------------------------------------------------
+-- festpreise_ende: das spaeteste Ende aller laufenden Gruende einer Liste.
+-- F: Anordnung 30.12. 19:00 bis 23:00, Zeitfenster 18:00 bis 31.12. 02:00.
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'f'), (select id from profil where name = 'anna'),
+        '2026-12-30 19:00+01', '2026-12-30 23:00+01', '2026-12-30 19:00+01');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'f'), '2026-12-30 20:00+01'),
+  '2026-12-31 02:00+01'::timestamptz,
+  'festpreise_ende nimmt das spaeteste Ende: Fenster 02:00 statt Anordnung 23:00');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'f'), '2026-12-30 12:00+01'),
+  null::timestamptz,
+  'ohne laufenden Grund liefert festpreise_ende null');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'standardliste'), '2026-12-30 20:00+01'),
+  null::timestamptz,
+  'die Standardliste hat keinen Festpreis-Grund');
+
+insert into tap (zeile) select * from finish();
+select string_agg(zeile, E'\n' order by nr) as tap from tap;
+rollback;

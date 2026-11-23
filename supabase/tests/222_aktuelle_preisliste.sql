@@ -22,6 +22,14 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select ok(
   not has_function_privilege('anon', 'public.aktuelle_preisliste()', 'EXECUTE'),
   'anon darf aktuelle_preisliste NICHT ausfuehren');
+
+-- Seit Spezifikation 3.1 (Festpreise beenden) traegt die Zeile das Ende der
+-- laufenden Festpreise: private.festpreise_ende(id, now()), bei der
+-- Standardliste null. Die Kasse zeigt es als "bis ...".
+insert into tap (zeile) select is(
+  pg_get_function_result('public.aktuelle_preisliste()'::regprocedure),
+  'TABLE(id uuid, bezeichnung text, ist_standard boolean, gilt_bis timestamp with time zone)',
+  'aktuelle_preisliste liefert id, bezeichnung, ist_standard und gilt_bis');
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated', 'public.aktuelle_verkaufspreise()', 'EXECUTE'),
   'authenticated darf aktuelle_verkaufspreise ausfuehren');
@@ -155,7 +163,10 @@ insert into tap (zeile) select ok(
 update public.preisliste set aktiv = false where not ist_standard;
 delete from public.preisliste_uebersteuerung;
 
-create temporary table sicht as select null::uuid as id, null::text as bezeichnung, null::boolean as ist_standard where false;
+create temporary table sicht as
+  select null::uuid as id, null::text as bezeichnung, null::boolean as ist_standard,
+         null::timestamptz as gilt_bis
+   where false;
 grant insert, select on sicht to authenticated;
 
 do $anna$
@@ -172,6 +183,10 @@ $anna$;
 insert into tap (zeile) select is(
   (select ist_standard from sicht limit 1), true,
   'Anna sieht ausserhalb jedes Fensters die Standardliste als aktive Liste');
+
+insert into tap (zeile) select ok(
+  (select gilt_bis is null from sicht limit 1),
+  'bei der Standardliste ist gilt_bis null: sie endet nie');
 
 -- Und der positive Fall fuer aktuelle_verkaufspreise(): laeuft die satzweise
 -- Aufloesung gegen die echten Daten in dev fehlerfrei durch. Die Zeilenzahl
@@ -244,6 +259,31 @@ values (
     where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org')),
   now() - interval '1 minute', now() + interval '1 hour'
 );
+
+-- Dieselbe Uebersteuerung traegt die Zusicherung zu gilt_bis: Die Liste hat
+-- kein Zeitfenster und keine Wiederholung, ihr einziger laufender Grund ist
+-- die Anordnung. now() steht in der Transaktion fest, der Vergleich ist exakt.
+delete from sicht;
+
+do $anna_eingeschaltet$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                       'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into sicht select * from public.aktuelle_preisliste();
+  reset role;
+end
+$anna_eingeschaltet$;
+
+insert into tap (zeile) select is(
+  (select id from sicht limit 1),
+  (select id from public.preisliste where bezeichnung = 'zzz-test-Sonderpreis-222'),
+  'waehrend der Uebersteuerung ist die eingeschaltete Liste die aktive');
+insert into tap (zeile) select is(
+  (select gilt_bis from sicht limit 1),
+  now() + interval '1 hour',
+  'und gilt_bis ist das Ende der Anordnung');
 
 create temporary table sonder_preis (artikel_id uuid, preis_cent integer);
 grant insert, select on sonder_preis to authenticated;

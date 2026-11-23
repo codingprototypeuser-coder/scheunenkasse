@@ -53,7 +53,7 @@ select 'anna', np.id from public.nutzer_profil np
 -- scripts/vd-abgleich.mjs: Der Waechter liest ihn und haelt die Tabellenliste
 -- in Kapitel 3.3 der Verfahrensdokumentation dagegen. Er greift ihn ueber
 -- `insert into erwartet values ... ;` heraus und liest nur die Literale
--- DARIN. Ein dateiweiter Scan dieser Datei liefert 26 Namen statt 15: elf
+-- DARIN. Ein dateiweiter Scan dieser Datei liefert 27 Namen statt 16: elf
 -- davon sind Kennungen, Profilnamen, Rollen und Bewegungstypen.
 -- Wer die Form aendert (anderer Tabellenname, Werte ueber mehrere
 -- insert-Anweisungen verteilt), nimmt dem Waechter die Quelle. Er endet dann
@@ -63,13 +63,13 @@ insert into erwartet values
   ('bargeld_bewegung'), ('bestand_bewegung'), ('bestandskorrektur'), ('bon'),
   ('bon_position'), ('inventur'), ('inventur_position'), ('kasseneroeffnung'),
   ('kassenabschluss'), ('kassenabschluss_korrektur'), ('kassenabschluss_zaehlung'),
-  ('monatsabschluss'), ('preisliste_position'),
+  ('monatsabschluss'), ('preisliste_beendung'), ('preisliste_position'),
   ('wareneingang'), ('wareneingang_position');
 
 -- Drei Zusicherungen und nicht eine, weil es je Tabelle ZWEI Trigger sind und
 -- eine Menge aus distinct relname das nicht auseinanderhaelt: Sie ist schon
 -- erfuellt, wenn eine Tabelle IRGENDEINEN der beiden traegt. Ein fehlender
--- _kein_truncate-Trigger fiele fuer alle fuenfzehn durchs Raster — und genau
+-- _kein_truncate-Trigger fiele fuer alle sechzehn durchs Raster — und genau
 -- der ist der wichtigere, weil truncate an Zeilentriggern UND an RLS
 -- vorbeigeht. Nachgemessen: Mit absichtlich entferntem truncate-Trigger auf
 -- bestandskorrektur bleibt die erste Zusicherung gruen und nur die dritte
@@ -88,7 +88,7 @@ insert into tap (zeile) select is(
     where pn.nspname = 'private' and p.proname = 'verweigere_aenderung'
       and not t.tgisinternal),
   (select array_agg(name order by name) from erwartet),
-  'genau die fuenfzehn Buchungstabellen tragen ueberhaupt einen Unveraenderlichkeitstrigger');
+  'genau die sechzehn Buchungstabellen tragen ueberhaupt einen Unveraenderlichkeitstrigger');
 
 insert into tap (zeile) select is(
   (select array_agg(distinct rel.relname::text order by rel.relname::text)
@@ -99,7 +99,7 @@ insert into tap (zeile) select is(
     where pn.nspname = 'private' and p.proname = 'verweigere_aenderung'
       and not t.tgisinternal and (t.tgtype & 25) = 25),
   (select array_agg(name order by name) from erwartet),
-  'und alle fuenfzehn den ZEILENTRIGGER fuer update und delete — nicht nur irgendeinen');
+  'und alle sechzehn den ZEILENTRIGGER fuer update und delete — nicht nur irgendeinen');
 
 insert into tap (zeile) select is(
   (select array_agg(distinct rel.relname::text order by rel.relname::text)
@@ -110,7 +110,7 @@ insert into tap (zeile) select is(
     where pn.nspname = 'private' and p.proname = 'verweigere_aenderung'
       and not t.tgisinternal and (t.tgtype & 33) = 32),
   (select array_agg(name order by name) from erwartet),
-  'und alle fuenfzehn den ANWEISUNGSTRIGGER fuer truncate — der ohne diese Zeile fuer alle durchs Raster fiele');
+  'und alle sechzehn den ANWEISUNGSTRIGGER fuer truncate — der ohne diese Zeile fuer alle durchs Raster fiele');
 
 -- artikel_bestand ist ausdruecklich NICHT dabei: Ein Zaehler, der sich nicht
 -- aendern darf, waere keiner.
