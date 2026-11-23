@@ -90,7 +90,7 @@ insert into muster (wort, muster) values
   ('Negativ',            'Negativ'),
   ('Ist-Menge',          'Ist-Menge'),
   ('Kasten',             'Kasten(?! oder Karton)'),
-  ('Kästen',             'Kästen(?! oder Kartons)');
+  ('Kästen',             '(?<!volle )Kästen(?! oder Kartons)');
 
 -- Gegenprobe der Leseweise: Ohne gefundene Saetze waere jede Zusicherung
 -- unten gruen, auch wenn regexp_matches oder der Filter versagen.

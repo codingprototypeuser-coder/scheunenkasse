@@ -24,7 +24,8 @@
  * AUSNAHMEN: Ein Verweis "Früher: ...bis zum Punkt." darf das alte Wort
  * nennen, damit Nutzer das neue Wort wiederfinden; er wird vor der Pruefung
  * entfernt. "Kasten" ist nur als Getraenkekasten erlaubt ("Kasten oder
- * Karton", und im Zaehlsatz "3 volle Kästen zu 24"). Testdateien und database.types.ts werden nicht gemessen.
+ * Karton", und im Zaehlsatz "3 volle Kästen zu 24"). Testdateien und
+ * database.types.ts werden nicht gemessen.
  *
  * Teilwoerter zaehlen mit (gross-/kleinschreibungsgenau), damit
  * "Monatsabschluss" faellt.
