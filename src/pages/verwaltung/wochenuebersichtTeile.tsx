@@ -37,10 +37,20 @@ export function EinkaeufeKopf() {
   return <Kopf spalten={EINKAUF_SPALTEN} />
 }
 
-function Geldzeile({ text, cent, eingerueckt = false }: { text: string; cent: number; eingerueckt?: boolean }) {
+function Geldzeile({
+  text,
+  cent,
+  eingerueckt = false,
+  schwach = false,
+}: {
+  text: string
+  cent: number
+  eingerueckt?: boolean
+  schwach?: boolean
+}) {
   return (
     <div className={`flex items-baseline justify-between gap-4 border-b border-rand py-1 ${eingerueckt ? 'pl-6' : ''}`}>
-      <dt className={eingerueckt ? 'text-text-schwach' : undefined}>{text}</dt>
+      <dt className={schwach ? 'text-text-schwach' : undefined}>{text}</dt>
       <dd>
         <Betrag cent={cent} />
       </dd>
@@ -48,16 +58,22 @@ function Geldzeile({ text, cent, eingerueckt = false }: { text: string; cent: nu
   )
 }
 
-/** Die Geldzeilen: die vier Zwecke immer, „Ohne Zweck (alt)“ nur ueber 0. */
-export function Geldblock({ geld }: { geld: Wochenuebersicht['geld'] }) {
+/**
+ * Die Geldzeilen: die vier Zwecke immer, „Ohne Zweck (alt)“ nur ueber 0.
+ * `druck`: Auf dem Blatt stehen die eingerueckten Zeilen in voller
+ * Schriftfarbe, am Bildschirm schwach (so vor dem Herausziehen).
+ */
+export function Geldblock({ geld, druck = false }: { geld: Wochenuebersicht['geld']; druck?: boolean }) {
   return (
     <dl className="flex flex-col">
       <Geldzeile text="Eingelegt" cent={geld.einlageCent} />
       <Geldzeile text="Entnommen" cent={geld.entnahmeCent} />
       {ENTNAHMEZWECKE.map((zweck) => (
-        <Geldzeile key={zweck.wert} text={zweck.text} cent={geld.jeZweck[zweck.wert]} eingerueckt />
+        <Geldzeile key={zweck.wert} text={zweck.text} cent={geld.jeZweck[zweck.wert]} eingerueckt schwach={!druck} />
       ))}
-      {geld.ohneZweckCent > 0 && <Geldzeile text="Ohne Zweck (alt)" cent={geld.ohneZweckCent} eingerueckt />}
+      {geld.ohneZweckCent > 0 && (
+        <Geldzeile text="Ohne Zweck (alt)" cent={geld.ohneZweckCent} eingerueckt schwach={!druck} />
+      )}
       <Geldzeile text="Trinkgeld" cent={geld.trinkgeldCent} />
       <Geldzeile text="In den Tresor zwischendurch" cent={geld.zwischenuebergabeCent} />
     </dl>

@@ -262,6 +262,8 @@ describe('DruckWochenuebersicht', () => {
       expect(within(geld).getByText(text)).toBeDefined()
     }
     expect(within(geld).queryByText('Ohne Zweck (alt)')).toBeNull()
+    // Auf dem Blatt in voller Schriftfarbe, auch eingerueckt.
+    expect(within(geld).getByText('Feier').className).not.toContain('text-text-schwach')
 
     expect(screen.getByRole('heading', { name: 'Einkäufe (nicht Geld aus der Kasse)' })).toBeDefined()
     const einkaeufe = screen.getByRole('table', { name: 'Einkäufe' })

@@ -354,9 +354,8 @@ von oben abweichen, gilt Spezifikation 3.4.
   M6).
 - **Geldblock und Tabellenköpfe teilen Seite und Druck**
   (`src/pages/verwaltung/wochenuebersichtTeile.tsx`, Abschlussprüfung M1). Die
-  eingerückten Zweckzeilen stehen damit auch im Druck in der schwachen
-  Schriftfarbe wie am Bildschirm. Die Zeilen der Tabellen bleiben getrennt, weil
-  nur der Bildschirm `kartenliste` trägt.
+  Zeilen der Tabellen bleiben getrennt, weil nur der Bildschirm `kartenliste`
+  trägt.
 - **Nicht geändert, zur Kenntnis (eigenes Vorhaben):** Die Abrechnungsseite
   verbindet Anlass und Notiz am Bildschirm mit einem Gedankenstrich. Das fiel
   beim Bau auf und wurde nicht angefasst.

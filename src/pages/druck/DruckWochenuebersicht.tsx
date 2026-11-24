@@ -82,7 +82,7 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
 
       <section className="block-zusammen">
         <h2 className="text-lg font-medium">Geld</h2>
-        <Geldblock geld={daten.geld} />
+        <Geldblock geld={daten.geld} druck />
         <p>Das Geld zählt nach dem Tag, an dem es eingelegt oder entnommen wurde, nicht nach der Abrechnung.</p>
       </section>
 

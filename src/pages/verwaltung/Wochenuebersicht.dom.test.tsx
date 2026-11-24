@@ -300,6 +300,9 @@ describe('Wochenuebersicht: Geld', () => {
       expect(zeile.textContent).toContain('0,00')
     }
     expect(screen.queryByText('Ohne Zweck (alt)')).toBeNull()
+    // Am Bildschirm stehen die eingerueckten Zwecke schwach, die Summen nicht.
+    expect(screen.getByText('Feier').className).toContain('text-text-schwach')
+    expect(screen.getByText('Entnommen').className).not.toContain('text-text-schwach')
     for (const text of ['Eingelegt', 'Entnommen', 'Trinkgeld', 'In den Tresor zwischendurch']) {
       expect(screen.getByText(text)).toBeTruthy()
     }
