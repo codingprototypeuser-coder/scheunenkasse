@@ -31,7 +31,7 @@
 -- Zeile der Liste sperren, DANN die Uhr lesen und pruefen, ob sie gilt. Ein
 -- zweites Geraet wartet an der Sperre und sieht danach die Beendung des
 -- ersten; die Liste gilt nicht mehr, SK120. now() stuende dagegen schon vor
--- dem Warten fest (siehe Erinnerung "eine Sperre ordnet keine Zeitstempel").
+-- dem Warten fest, und eine Sperre ordnet keine Zeitstempel.
 --
 -- erstellt_am ist AUSDRUECKLICH derselbe Zeitpunkt wie von, nicht die
 -- Vorgabe now() (Beginn der Transaktion). Die Regel "ein spaeteres
@@ -202,9 +202,10 @@ grant execute on function public.festpreise_ausblenden(uuid) to authenticated;
 -- public.festpreise_beendungen(): der Verlauf, juengste zuerst.
 --
 -- Der Name kommt hier mit, weil eine PostgREST-Einbettung von nutzer_profil
--- fuer fremde Zeilen still null liefert (Erinnerung "fremde Namen ueber RPC
--- statt Einbettung"). Jede Spalte mit Alias: Die OUT-Spalten heissen wie die
--- Tabellenspalten, unqualifiziert fiele das erst zur Laufzeit auf (42702).
+-- fuer fremde Zeilen still null liefert (die Policy zeigt nur das eigene
+-- Profil, eine fehlende Einbettung ist kein Fehler). Jede Spalte mit Alias:
+-- Die OUT-Spalten heissen wie die Tabellenspalten, unqualifiziert fiele das
+-- erst zur Laufzeit auf (42702).
 -- ---------------------------------------------------------------------------
 
 create function public.festpreise_beendungen()

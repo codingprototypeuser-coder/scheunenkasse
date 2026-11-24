@@ -160,7 +160,7 @@ insert into tap (zeile) select ok(
 -- Transaktion dieser Datei jede aktive Sonderliste und jede Uebersteuerung
 -- weg — nur fuer diese eine Zusicherung, nicht am Dateianfang, damit keine
 -- fruehere Zusicherung ihre eigenen Fixtures verliert.
-update public.preisliste set aktiv = false where not ist_standard;
+update public.preisliste set aktiv = false, ausgeblendet_am = '-infinity' where not ist_standard;
 delete from public.preisliste_uebersteuerung;
 
 create temporary table sicht as
