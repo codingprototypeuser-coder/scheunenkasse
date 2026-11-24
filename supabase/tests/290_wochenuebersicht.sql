@@ -14,6 +14,13 @@
 -- (kassenabschluss_zeitraeume_ueberlappen_nicht). Der rollback am Ende stellt
 -- alles wieder her.
 --
+-- VOR DEN 2024-BONS WERDEN AUCH BONS UND GELD GELEERT, und zwar ab dem Beginn
+-- des ersten Ankers (now() - 10 Tage - 1 h) samt Positionen, Bestands-
+-- bewegungen und Gegenbons. Sonst kippte jeder echte Bon einer Handabnahme in
+-- dev den Abendtag des laufenden Zeitraums (Abschlusspruefung I1). Eine
+-- Zusicherung haelt fest, dass danach nur noch die Zeilen dieser Datei dort
+-- liegen.
+--
 -- WAS DIESE DATEI HAELT:
 --   1. Katalog: security definer, search_path = '', stable, jsonb, Rechte.
 --   2. Guard: SK002 fuer den Benutzer, SK001 fuer den gesperrten Verwalter
@@ -261,6 +268,70 @@ select 'ohne_periode',
 -- Jetzt und nicht spaeter: Sobald die 2024-Abende unten liegen, ist der
 -- juengste von ihnen der Anker, und die Bons aus dev fielen dahinter.
 select pg_temp.rufe_offene();
+
+-- DEN LAUFENDEN ZEITRAUM LEEREN (Abschlusspruefung I1). Die Funktion nimmt den
+-- juengsten Bon ab dem Anker; jeder echte Bon in dev aus den letzten zehn
+-- Tagen (Handabnahme, Vorschau) waere der juengste und verschoebe den
+-- Abendtag. Deshalb weg damit, wie oben die Abrechnungen: Trigger aus,
+-- loeschen, der rollback am Ende stellt alles wieder her.
+--
+-- HIER UND NICHT ERST VOR ABSCHNITT 9: Sobald die 2024-Bons unten liegen,
+-- wartet fuer sie die aufgeschobene Pruefung bon_vollstaendig, und ein
+-- alter table auf bon scheitert mit 55006 ("pending trigger events").
+-- Nach dem Aufruf ohne_periode, damit der die Bons aus dev noch sieht.
+--
+-- DIE GRENZE IST DER BEGINN VON ABEND 50 (now() - 10 Tage - 1 h), nicht
+-- enger als der Anker, ab dem abschluss_periode zaehlt (zeitraum_bis von 50).
+-- Reihenfolge wegen der RESTRICT-Schluessel: Bestandsbewegungen, Positionen,
+-- erst die Gegenbons (storniert_bon_id zeigt auf einen Bon der Menge), dann
+-- die uebrigen Bons, dann das Geld.
+--
+-- In einem DO-Block mit exception-Zweig: Ein kuenftiger Schluessel auf bon,
+-- den diese Liste nicht kennt, braeche sonst die ganze Datei ab (README). So
+-- steht seine Meldung in der Zusicherung unten.
+create temporary table bereinigung (code text, satz text);
+
+do $leeren$
+declare
+  v_grenze constant timestamptz := now() - interval '10 days 1 hour';
+begin
+  begin
+    alter table public.bestand_bewegung disable trigger bestand_bewegung_unveraenderlich;
+    alter table public.bon_position     disable trigger bon_position_unveraenderlich;
+    alter table public.bon              disable trigger bon_unveraenderlich;
+    alter table public.bargeld_bewegung disable trigger bargeld_bewegung_unveraenderlich;
+
+    create temporary table fremder_bon on commit drop as
+      select b.id from public.bon b where b.kassiert_am >= v_grenze
+      union
+      select g.id from public.bon g
+        join public.bon b on b.id = g.storniert_bon_id
+       where b.kassiert_am >= v_grenze;
+
+    delete from public.bestand_bewegung where bon_id in (select id from fremder_bon);
+    delete from public.bon_position     where bon_id in (select id from fremder_bon);
+    delete from public.bon
+     where id in (select id from fremder_bon) and storniert_bon_id is not null;
+    delete from public.bon where id in (select id from fremder_bon);
+    delete from public.bargeld_bewegung where gebucht_am >= v_grenze;
+
+    -- Ab hier gelten die Sperren wieder; der Rest der Datei loescht nichts.
+    alter table public.bestand_bewegung enable trigger bestand_bewegung_unveraenderlich;
+    alter table public.bon_position     enable trigger bon_position_unveraenderlich;
+    alter table public.bon              enable trigger bon_unveraenderlich;
+    alter table public.bargeld_bewegung enable trigger bargeld_bewegung_unveraenderlich;
+
+    insert into bereinigung values ('ok', null);
+  exception when others then
+    insert into bereinigung values (sqlstate, sqlerrm);
+  end;
+end
+$leeren$;
+
+insert into tap (zeile) select is(
+  (select code || coalesce(': ' || satz, '') from bereinigung),
+  'ok',
+  'der laufende Zeitraum ist von fremden Bons und fremdem Geld geleert');
 
 -- ---------------------------------------------------------------------------
 -- 3. Zeitraum
@@ -724,7 +795,9 @@ insert into tap (zeile) select is(
 --
 -- DER FALL "NICHTS NACH DEM ANKER" STEHT HINTER EINEM ZWEITEN ANKER (51,
 -- bis now()) und nicht vor dem Bon am ersten: So haengt er an keinem Bon und
--- keinem Geld, das eine Handabnahme in dev hinterlassen haben koennte.
+-- keinem Geld, das eine Handabnahme in dev hinterlassen haben koennte. Fuer
+-- die Faelle am ersten Anker hat die Bereinigung vor Abschnitt 3 den Zeitraum
+-- geleert.
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select is(
@@ -753,6 +826,16 @@ select '33333333-3333-4333-8333-000000029501',
         500, k.kassiert_am
   from (select (((now() at time zone 'Europe/Berlin')::date - 9) + time '02:00')
                  at time zone 'Europe/Berlin' as kassiert_am) k;
+
+-- Die Vorbedingung aller Faelle unten, benannt: Faellt einer von ihnen, sagt
+-- diese Zeile, ob ein fremder Bon oder fremdes Geld der Grund ist.
+insert into tap (zeile) select is(
+  (select coalesce(string_agg(right(b.id::text, 12), ',' order by b.id), '-')
+     from public.bon b where b.kassiert_am >= now() - interval '10 days 1 hour')
+  || ' / Geld ' ||
+  (select count(*) from public.bargeld_bewegung g where g.gebucht_am >= now() - interval '10 days 1 hour'),
+  '000000029501 / Geld 0',
+  'im laufenden Zeitraum liegen nur der Bon dieser Datei und kein Geld');
 
 insert into aufruf
 select 'bon_jener_tag',   t.wert,     t.wert     from tag t where t.name = 'bon'
