@@ -111,12 +111,15 @@ beschreiben Schwund bereits, als gäbe es ihn.
   Getränke absichtlich (`src/data/bestand.ts`, „KEIN FILTER AUF aktiv“), weil
   dort noch Ware liegen und zerbrechen kann. Die Funktion prüft nur die
   Existenz.
-- **Sperre** (Entscheidung des Entwurfs): in der Hausreihenfolge wie
-  `bestand_korrigieren` und `inventur_buchen` zuerst die Artikelzeile
-  (`for update`), dann bucht der Insert; der Trigger sperrt danach
-  `artikel_bestand`. So kann `artikel_loeschen` nicht zwischen Prüfung und
-  Insert laufen, und die Reihenfolge verklemmt sich mit keiner anderen
-  Buchung.
+- **Sperre** (Entscheidung des Entwurfs, beim Planen berichtigt): in der
+  Hausreihenfolge wie `bestand_korrigieren` zuerst die Artikelzeile mit
+  `for key share`, dann bucht der Insert; der Trigger sperrt danach
+  `artikel_bestand`. `for key share` und nicht `for update`: Es ist die
+  Sperre, die auch der Fremdschlüssel eines Verkaufs nimmt, hält also keinen
+  gleichzeitigen Verkauf an. Gegen `artikel_loeschen`, das die Artikelzeile
+  `for update` hält, reicht sie trotzdem (`20260904070000`): Entweder ist der
+  Bruch schon committet und das Löschen sieht ihn, oder der Bruch wartet und
+  findet das Getränk danach nicht mehr (SK122).
 - **Idempotenz** (Entscheidung des Entwurfs): Anders als die Zählung braucht
   Bruch keinen Anker vor den Datenprüfungen, weil genau eine Zeile entsteht.
   `insert … (id, …) values (p_id, …) on conflict (id) do nothing`; bei
