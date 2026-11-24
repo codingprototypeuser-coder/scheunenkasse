@@ -134,6 +134,11 @@ function kalendertag(tag: string): number | null {
   return alsKalendertag(ms) === tag ? ms : null
 }
 
+/** Ob `tag` ein lesbarer, wirklich vorhandener Kalendertag 'JJJJ-MM-TT' ist ('2026-02-31' ist keiner). */
+export function istKalendertag(tag: string): boolean {
+  return kalendertag(tag) !== null
+}
+
 function alsKalendertag(ms: number): string {
   const d = new Date(ms)
   const zweistellig = (n: number) => String(n).padStart(2, '0')

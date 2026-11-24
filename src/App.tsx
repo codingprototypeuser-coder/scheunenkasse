@@ -31,6 +31,7 @@ import { Preislisten } from './pages/verwaltung/Preislisten'
 import { Zaehlung } from './pages/verwaltung/Zaehlung'
 import { DruckInventur } from './pages/druck/DruckInventur'
 import { DruckMonatsabschluss } from './pages/druck/DruckMonatsabschluss'
+import { DruckWochenuebersicht } from './pages/druck/DruckWochenuebersicht'
 import { Zaehlliste } from './pages/druck/Zaehlliste'
 
 /**
@@ -172,6 +173,7 @@ export default function App() {
                 <Route path="/druck/zaehlliste" element={<Zaehlliste client={supabase} />} />
                 <Route path="/druck/inventur/:id" element={<DruckInventur client={supabase} />} />
                 <Route path="/druck/monatsabschluss/:id" element={<DruckMonatsabschluss client={supabase} />} />
+                <Route path="/druck/wochenuebersicht" element={<DruckWochenuebersicht client={supabase} />} />
               </Route>
             </Route>
           </Routes>

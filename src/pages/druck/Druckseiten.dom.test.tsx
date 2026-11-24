@@ -2,16 +2,20 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../../lib/supabase'
-import type { Monatsabschluss } from '../../auswertung/typen'
+import type { Monatsabschluss, Wochenuebersicht } from '../../auswertung/typen'
+import { AppError } from '../../lib/errors'
 import type { InventurBericht } from '../../inventur/typen'
 import { DruckInventur } from './DruckInventur'
 import { DruckMonatsabschluss } from './DruckMonatsabschluss'
+import { DruckWochenuebersicht } from './DruckWochenuebersicht'
 import { Zaehlliste } from './Zaehlliste'
 
 vi.mock('../../data/inventur')
 vi.mock('../../data/auswertung')
+vi.mock('../../data/wochenuebersicht')
 import { ladeInventurBericht, ladeZaehlvorlage } from '../../data/inventur'
 import { ladeMonatsabschluss } from '../../data/auswertung'
+import { ladeWochenuebersicht } from '../../data/wochenuebersicht'
 
 /**
  * WARUM DIE TITEL-ZUSICHERUNGEN MITWARTEN (`await waitFor`), die anderen nicht:
@@ -199,5 +203,108 @@ describe('DruckMonatsabschluss', () => {
     expect(within(tabelle).getByText('Anna')).toBeDefined()
     expect(screen.getByText(/Insgesamt in den Tresor/)).toBeDefined()
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
+  })
+})
+
+describe('DruckWochenuebersicht', () => {
+  const WOCHE: Wochenuebersicht = {
+    von: '2026-11-16',
+    bis: '2026-11-22',
+    abende: [
+      {
+        id: 'a1', abendtag: '2026-11-21', abgeschlossenAm: '2026-11-22T01:30:00+01:00',
+        anlassArt: 'schulung', anlassNotiz: 'neue Aushilfe', gezaehltVon: 'Anna',
+        sollCent: 41200, istCent: 41050, differenzCent: -150, uebergabeCent: 30000, korrigiert: true,
+      },
+    ],
+    abendSummen: { anzahl: 1, sollCent: 41200, istCent: 41050, differenzCent: -150, uebergabeCent: 30000 },
+    geld: {
+      einlageCent: 20000, entnahmeCent: 5000,
+      jeZweck: { feier: 1000, baumaterial: 2000, einkauf: 1500, sonstiges: 500 },
+      ohneZweckCent: 0, trinkgeldCent: 700, zwischenuebergabeCent: 10000,
+    },
+    einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 12345 }],
+    einkaeufeSummeCent: 12345,
+    laufendOffen: true,
+  }
+
+  function zeigen(suche: string) {
+    return render(
+      <MemoryRouter initialEntries={[`/druck/wochenuebersicht${suche}`]}>
+        <Routes>
+          <Route path="/druck/wochenuebersicht" element={<DruckWochenuebersicht client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('druckt Titel, Zeitraum, alle drei Blöcke und die Unterschriftszeile, ohne kartenliste', async () => {
+    vi.mocked(ladeWochenuebersicht).mockResolvedValue(WOCHE)
+    zeigen('?von=2026-11-16&bis=2026-11-22')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Wochenübersicht' })).toBeDefined()
+    expect(ladeWochenuebersicht).toHaveBeenCalledWith(CLIENT, '2026-11-16', '2026-11-22')
+    expect(screen.getByText('Zeitraum: Mo 16.11.2026 bis So 22.11.2026')).toBeDefined()
+    expect(screen.getByText(/^Erstellt am \d{2}\.\d{2}\.\d{4}$/)).toBeDefined()
+    expect(screen.getByText('Neu gerechnet bei jedem Aufruf. Spätere Korrekturen ändern diese Zahlen.')).toBeDefined()
+    expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
+
+    const abende = screen.getByRole('table', { name: 'Abrechnungen' })
+    expect(within(abende).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Abweichung', 'In den Tresor',
+    ])
+    expect(within(abende).getByText('Übung: neue Aushilfe')).toBeDefined()
+    expect(within(abende).getByText(/korrigiert/)).toBeDefined()
+    expect(screen.getByText('Die laufende Abrechnung erscheint hier, sobald sie abgerechnet ist.')).toBeDefined()
+
+    const geld = screen.getByRole('heading', { name: 'Geld' }).closest('section') as HTMLElement
+    for (const text of ['Eingelegt', 'Entnommen', 'Feier', 'Baumaterial', 'Einkauf', 'Sonstiges', 'Trinkgeld', 'In den Tresor zwischendurch']) {
+      expect(within(geld).getByText(text)).toBeDefined()
+    }
+    expect(within(geld).queryByText('Ohne Zweck (alt)')).toBeNull()
+
+    expect(screen.getByRole('heading', { name: 'Einkäufe (nicht Geld aus der Kasse)' })).toBeDefined()
+    const einkaeufe = screen.getByRole('table', { name: 'Einkäufe' })
+    expect(within(einkaeufe).getByText('Getränke Huber')).toBeDefined()
+
+    expect(screen.getByRole('link', { name: 'Zurück zur Wochenübersicht' }).getAttribute('href')).toBe('/verwaltung/wochenuebersicht')
+    expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
+    await waitFor(() => expect(document.title).toBe('Wochenübersicht'))
+  })
+
+  it('zeigt „Ohne Zweck (alt)“ nur bei einem Betrag und Leersätze ohne Zeilen', async () => {
+    vi.mocked(ladeWochenuebersicht).mockResolvedValue({
+      ...WOCHE, abende: [], abendSummen: { ...WOCHE.abendSummen, anzahl: 0 }, einkaeufe: [], einkaeufeSummeCent: 0,
+      laufendOffen: false, geld: { ...WOCHE.geld, ohneZweckCent: 250 },
+    })
+    zeigen('?von=2026-11-16&bis=2026-11-22')
+
+    expect(await screen.findByText('In diesem Zeitraum wurde nicht abgerechnet.')).toBeDefined()
+    expect(screen.getByText('In diesem Zeitraum gab es keine Einkäufe.')).toBeDefined()
+    expect(screen.getByText('Ohne Zweck (alt)')).toBeDefined()
+    expect(screen.queryByText('Die laufende Abrechnung erscheint hier, sobald sie abgerechnet ist.')).toBeNull()
+  })
+
+  it.each(['', '?von=abc&bis=2026-11-23', '?von=2026-11-16', '?von=2026-02-31&bis=2026-03-01'])(
+    'zeigt bei den Parametern „%s“ einen Satz und ruft nichts auf',
+    async (suche) => {
+      zeigen(suche)
+
+      expect(
+        await screen.findByText('Der Zeitraum fehlt oder ist unlesbar. Bitte die Wochenübersicht von der Seite „Wochenübersicht“ aus drucken.'),
+      ).toBeDefined()
+      expect(ladeWochenuebersicht).not.toHaveBeenCalled()
+      expect(screen.queryByRole('table')).toBeNull()
+    },
+  )
+
+  it('zeigt den Fehlersatz der Funktion', async () => {
+    vi.mocked(ladeWochenuebersicht).mockRejectedValue(
+      new AppError('Der Zeitraum ist ungültig. Bitte einen Anfang vor dem Ende wählen.', { klasse: 'dauerhaft' }),
+    )
+    zeigen('?von=2026-11-22&bis=2026-11-16')
+
+    expect(await screen.findByText('Der Zeitraum ist ungültig. Bitte einen Anfang vor dem Ende wählen.')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
   })
 })

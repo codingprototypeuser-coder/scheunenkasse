@@ -10,6 +10,7 @@ import {
   formatiereTagMitWochentag,
   letzteWoche,
   heuteBerlin,
+  istKalendertag,
   monatBerlin,
   monatName,
   vormonat,
@@ -205,5 +206,18 @@ describe('formatiereTagMitWochentag', () => {
 
   it('liefert bei unlesbarem Tag den Platzhalter wie die Geschwister', () => {
     expect(formatiereTagMitWochentag('21.11.2026')).toBe(formatiereDatum(null))
+  })
+})
+
+describe('istKalendertag', () => {
+  it('erkennt echte Kalendertage, auch den 29.02. im Schaltjahr', () => {
+    expect(istKalendertag('2026-11-23')).toBe(true)
+    expect(istKalendertag('2028-02-29')).toBe(true)
+  })
+
+  it('weist unlesbare und nicht vorhandene Tage ab', () => {
+    for (const wert of ['', 'abc', '23.11.2026', '2026-11-3', '2026-02-31', '2027-02-29', '2026-13-01']) {
+      expect(istKalendertag(wert)).toBe(false)
+    }
   })
 })
