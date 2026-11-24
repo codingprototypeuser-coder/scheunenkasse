@@ -181,6 +181,7 @@ describe('Hilfeseite', () => {
       'Nachzählen',
       'Inventur',
       'Umsätze',
+      'Wochenübersicht',
       'Monatsabrechnung',
       'Bons',
       'Nutzer',

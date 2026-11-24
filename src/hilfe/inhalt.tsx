@@ -414,6 +414,16 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
   {
+    begriff: 'Wochenübersicht',
+    erklaerung: (
+      <>
+        Die Abende, das Geld und die Lieferungen einer Woche oder eines frei
+        gewählten Zeitraums, unter „Berichte“ → „Wochenübersicht“. Sie wird bei
+        jedem Aufruf neu gerechnet.
+      </>
+    ),
+  },
+  {
     begriff: 'Monatsabrechnung',
     erklaerung: (
       <>
@@ -1095,6 +1105,66 @@ export const HILFE = {
           „Spät übertragen“ heisst: Der Verkaufszeitpunkt liegt mehr als 30
           Minuten vor dem Eingang beim Server. Das deutet auf eine falsch
           gestellte Geräteuhr.
+        </li>
+      </ul>
+    ),
+  },
+
+  wochenuebersicht: {
+    wozu: (
+      <p>
+        Eine Woche auf einen Blick: welche Abende abgerechnet wurden, wie viel
+        Geld ein- und ausgetragen wurde und welche Lieferungen eingegangen
+        sind. Gedacht für die Frage „Was war letzte Woche?“.
+      </p>
+    ),
+    soGehtEs: (
+      <ol>
+        <li>
+          „Letzte Woche“ ist vorbelegt (Montag bis Sonntag). „Diese Woche“ zeigt
+          die laufende Woche; über „Von“ und „Bis“ lässt sich jeder Zeitraum bis
+          zu einem Jahr wählen.
+        </li>
+        <li>
+          Unter „Abrechnungen“ steht eine Zeile je Abend, darunter die Summe.
+          Unter „Geld“ steht, was eingelegt und was entnommen wurde, mit dem
+          Zweck, dazu Trinkgeld und das Geld, das zwischendurch in den Tresor
+          ging.
+        </li>
+        <li>
+          „Drucken“ öffnet das Blatt zum Abheften; „Abrechnungen als CSV“ und
+          „Einkäufe als CSV“ laden die Tabellen herunter.
+        </li>
+        <li>„Zu den Umsätzen“ führt zu den Zahlen des Verkaufs.</li>
+      </ol>
+    ),
+    woraufAchten: (
+      <ul>
+        <li>
+          Ein Abend zählt zu dem Tag seines letzten Bons. Der Tag wechselt um 6
+          Uhr: Ein Bon um 1 Uhr nachts gehört noch zum Abend davor.
+        </li>
+        <li>
+          Das Geld zählt nach dem Tag, an dem es eingelegt oder entnommen wurde,
+          nicht nach der Abrechnung. Deshalb gehen die Summen unter „Geld“ nicht
+          mit den Abenden darüber auf: Geld kann an einem Tag ohne Abrechnung
+          bewegt werden, und eine Abrechnung kann in der nächsten Woche stehen.
+        </li>
+        <li>
+          Einkäufe stehen getrennt, nach dem Liefertag, und gehören nie zu einer
+          Geldsumme. Was bar aus der Kasse bezahlt wurde, steht schon unter
+          „Entnommen“ mit dem Zweck „Einkauf“.
+        </li>
+        <li>
+          Die Monatsabrechnung ordnet einen Abend nach dem Beginn seines
+          Zeitraums, diese Seite nach dem Tag des letzten Bons. Am ersten Abend
+          eines Monats können beide deshalb verschiedene Monate nennen. Die
+          Monatsabrechnung bleibt die genaue Abstimmung.
+        </li>
+        <li>
+          Die Seite rechnet bei jedem Aufruf neu und friert nichts ein. Wurde
+          eine Abrechnung später korrigiert, ändern sich die Zahlen, und die
+          Zeile trägt das Wort „korrigiert“.
         </li>
       </ul>
     ),

@@ -306,3 +306,38 @@ describe('HILFE und GLOSSAR zum Zweck bei Entnahmen', () => {
     expect(zweck()).toContain('Bei „Sonstiges“ ist der Kommentar Pflicht')
   })
 })
+
+/**
+ * Vorhaben 5 (Wochenuebersicht): Die Karte gibt es nur ab Verwalter (die
+ * Rollenfilterung der Hilfeseite haengt an `ab` des Menuepunkts), nennt die
+ * Bildschirmnamen und erklaert, warum Geld und Abende nicht aufgehen.
+ */
+describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('hat die Karte nur fuer Verwalter und Admin', () => {
+    const punkt = alleMenuepunkte().find((p) => p.kennung === 'wochenuebersicht')
+
+    expect(punkt?.ab).toBe('verwalter')
+    expect(Object.keys(HILFE)).toContain('wochenuebersicht')
+  })
+
+  it('nennt die Knoepfe, den Abendtag mit 6 Uhr und die Geldregel', () => {
+    const wochen = karte(HILFE.wochenuebersicht)
+
+    expect(wochen).toContain('„Letzte Woche“')
+    expect(wochen).toContain('„Diese Woche“')
+    expect(wochen).toContain('„Abrechnungen als CSV“')
+    expect(wochen).toContain('6 Uhr')
+    expect(wochen).toContain('nicht nach der Abrechnung')
+    expect(wochen).toContain('Monatsabrechnung')
+  })
+
+  it('fuehrt die Wochenuebersicht im Glossar', () => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === 'Wochenübersicht')
+
+    expect(eintrag).toBeDefined()
+    expect(textAus(eintrag?.erklaerung)).toContain('„Berichte“')
+  })
+})

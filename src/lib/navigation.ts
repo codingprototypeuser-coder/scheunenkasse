@@ -35,6 +35,7 @@ export type Punktkennung =
   | 'zaehlung'
   | 'inventur'
   | 'auswertungen'
+  | 'wochenuebersicht'
   | 'monatsabschluss'
   | 'bons'
   | 'nutzer'
@@ -109,6 +110,13 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
     text: 'Berichte',
     punkte: [
       { art: 'punkt', kennung: 'auswertungen', zu: '/verwaltung/auswertungen', text: 'Umsätze', ab: AB_VERWALTER },
+      {
+        art: 'punkt',
+        kennung: 'wochenuebersicht',
+        zu: '/verwaltung/wochenuebersicht',
+        text: 'Wochenübersicht',
+        ab: AB_VERWALTER,
+      },
       {
         art: 'punkt',
         kennung: 'monatsabschluss',

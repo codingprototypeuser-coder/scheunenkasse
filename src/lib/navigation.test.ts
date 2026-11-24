@@ -51,6 +51,24 @@ describe('sichtbareNavigation', () => {
     ])
   })
 
+  it('fuehrt in „Berichte“ die Wochenuebersicht direkt nach den Umsaetzen und verbirgt sie vor dem Benutzer', () => {
+    const berichte = (rolle: Rolle) =>
+      sichtbareNavigation(darfAls(rolle)).find((eintrag) => eintrag.art === 'gruppe' && eintrag.kennung === 'berichte')
+
+    const alsVerwalter = berichte('verwalter')
+    expect(alsVerwalter?.art === 'gruppe' && alsVerwalter.punkte.map((punkt) => punkt.kennung)).toEqual([
+      'auswertungen',
+      'wochenuebersicht',
+      'monatsabschluss',
+      'bons',
+    ])
+    expect(berichte('benutzer')).toBeUndefined()
+    const punkt = alleMenuepunkte().find((p) => p.kennung === 'wochenuebersicht')
+    expect(punkt?.zu).toBe('/verwaltung/wochenuebersicht')
+    expect(punkt?.text).toBe('Wochenübersicht')
+    expect(punkt?.ab).toBe('verwalter')
+  })
+
   it('zeigt „Nutzer" erst der Adminin, und dann vor der Hilfe', () => {
     const alsVerwalterin = alleMenuepunkte(sichtbareNavigation(darfAls('verwalter')))
     const alsAdminin = alleMenuepunkte(sichtbareNavigation(darfAls('admin')))
@@ -81,7 +99,7 @@ describe('NAVIGATION', () => {
     // zwei Elemente mit derselben id.
     expect(new Set(pfade).size).toBe(pfade.length)
     expect(new Set(kennungen).size).toBe(kennungen.length)
-    expect(punkte).toHaveLength(15)
+    expect(punkte).toHaveLength(16)
   })
 
   it('traegt an jedem Verwaltungspunkt eine ausdrueckliche Mindestrolle', () => {

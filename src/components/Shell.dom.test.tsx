@@ -102,7 +102,7 @@ function baue(
 const GRUPPEN: Record<string, string[]> = {
   'Getränke und Preise': ['Getränke', 'Gruppen', 'Lieferanten', 'Preislisten'],
   Lager: ['Einkauf', 'Nachzählen', 'Inventur'],
-  Berichte: ['Umsätze', 'Monatsabrechnung', 'Bons'],
+  Berichte: ['Umsätze', 'Wochenübersicht', 'Monatsabrechnung', 'Bons'],
 }
 
 /** Nur fuer Admins (Etappe 13): die Nutzerverwaltung (F-03), als direkter Punkt. */
@@ -211,7 +211,7 @@ describe('Navigation der Shell', () => {
     expect(screen.queryByRole('link', { name: 'Monatsabrechnung', hidden: true })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin die drei Gruppen mit ihren zehn Punkten, aber nicht „Nutzer"', () => {
+  it('zeigt einer Verwalterin die drei Gruppen mit ihren elf Punkten, aber nicht „Nutzer"', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
@@ -223,7 +223,7 @@ describe('Navigation der Shell', () => {
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
   // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
   // darueber blieben trotzdem gruen. Seit Etappe 13 kommt „Nutzer" dazu.
-  it('zeigt einer Adminin alle zehn Verwaltungspunkte und dazu „Nutzer"', () => {
+  it('zeigt einer Adminin alle elf Verwaltungspunkte und dazu „Nutzer"', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     expect(sichtbareVerwaltungspunkte()).toEqual([

@@ -14,6 +14,7 @@ import { Hilfe } from './pages/Hilfe'
 import { NichtGefunden } from './pages/NichtGefunden'
 import { Artikel } from './pages/verwaltung/Artikel'
 import { Auswertungen } from './pages/verwaltung/Auswertungen'
+import { Wochenuebersicht } from './pages/verwaltung/Wochenuebersicht'
 import { Bons } from './pages/verwaltung/Bons'
 import { Einkauf } from './pages/verwaltung/Einkauf'
 import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
@@ -135,6 +136,10 @@ export default function App() {
                   <Route
                     path="/verwaltung/auswertungen"
                     element={<Auswertungen client={supabase} />}
+                  />
+                  <Route
+                    path="/verwaltung/wochenuebersicht"
+                    element={<Wochenuebersicht client={supabase} />}
                   />
                   <Route
                     path="/verwaltung/monatsabschluss"

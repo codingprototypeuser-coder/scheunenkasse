@@ -133,7 +133,7 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
  */
 export function wochenAbendeCsv(daten: Wochenuebersicht, anlassText: (abend: WochenAbend) => string): string {
   return csvErzeugen(
-    ['Tag', 'Anlass', 'Gezählt von', 'Erwartet', 'Gezählt', 'Abweichung', 'In den Tresor', 'Korrigiert'],
+    ['Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Abweichung', 'In den Tresor', 'Korrigiert'],
     daten.abende.map((a) => [
       formatiereDatum(a.abendtag),
       anlassText(a),
