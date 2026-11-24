@@ -344,6 +344,16 @@ describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
     expect(karte(HILFE.monatsabschluss)).toContain('„Als CSV“ zu speichern')
   })
 
+  it('knuepft die Dateien an das Geraet und nennt den dritten Ersatzweg', () => {
+    const wochen = karte(HILFE.wochenuebersicht)
+    const monat = karte(HILFE.monatsabschluss)
+
+    expect(wochen).toContain('Die beiden CSV-Dateien gehen mit, wenn das Gerät Dateien teilen kann')
+    expect(monat).toContain('Die CSV-Datei geht mit, wenn das Gerät Dateien teilen kann')
+    expect(wochen).toContain('steht er zum Markieren da')
+    expect(monat).toContain('steht er zum Markieren da')
+  })
+
   it('fuehrt die Wochenuebersicht im Glossar', () => {
     const eintrag = GLOSSAR.find((e) => e.begriff === 'Wochenübersicht')
 

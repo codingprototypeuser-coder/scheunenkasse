@@ -1168,10 +1168,11 @@ export const HILFE = {
         </li>
         <li>
           „Teilen“ öffnet das Teilen-Fenster des Handys und gibt einen kurzen
-          Text ohne Namen weiter. Die beiden CSV-Dateien gehen mit, mit den
-          Namen, die darin stehen; ohne Teilen-Fenster wird der Text kopiert, und
-          die Tabellen sind über „Abrechnungen als CSV“ und „Einkäufe als CSV“
-          zu speichern.
+          Text ohne Namen weiter. Die beiden CSV-Dateien gehen mit, wenn das
+          Gerät Dateien teilen kann, mit den Namen, die darin stehen; sonst sind
+          die Tabellen über „Abrechnungen als CSV“ und „Einkäufe als CSV“ zu
+          speichern. Ohne Teilen-Fenster wird der Text kopiert; geht auch das
+          nicht, steht er zum Markieren da.
         </li>
         <li>
           Die Seite rechnet bei jedem Aufruf neu und friert nichts ein. Wurde
@@ -1215,9 +1216,10 @@ export const HILFE = {
         </li>
         <li>
           „Teilen“ öffnet das Teilen-Fenster des Handys und gibt einen kurzen
-          Text ohne Namen weiter. Die CSV-Datei geht mit, mit den Namen, die
-          darin stehen; ohne Teilen-Fenster wird der Text kopiert, und die
-          Tabelle ist über „Als CSV“ zu speichern.
+          Text ohne Namen weiter. Die CSV-Datei geht mit, wenn das Gerät Dateien
+          teilen kann, mit den Namen, die darin stehen; sonst ist die Tabelle
+          über „Als CSV“ zu speichern. Ohne Teilen-Fenster wird der Text
+          kopiert; geht auch das nicht, steht er zum Markieren da.
         </li>
         <li>
           Der Bericht benennt Vorgänge, die über eine Monatsgrenze reichen, mit
