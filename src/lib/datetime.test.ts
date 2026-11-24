@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   alsBerlinerZeitpunkt,
+  alsEingabewert,
   formatiereDatum,
   formatiereUhrzeit,
   formatiereZeitpunkt,
@@ -130,5 +131,40 @@ describe('geraetezeitJetzt', () => {
 describe('alsBerlinerZeitpunkt', () => {
   it('haengt die Zeitzone an einen zonenlosen datetime-local-Wert an', () => {
     expect(alsBerlinerZeitpunkt('2026-09-11T23:00')).toBe('2026-09-11T23:00 Europe/Berlin')
+  })
+})
+
+describe('alsEingabewert', () => {
+  it('nennt in der Winterzeit die Berliner Wanduhr (UTC+1)', () => {
+    expect(alsEingabewert('2026-01-15T17:00:00Z')).toBe('2026-01-15T18:00')
+  })
+
+  it('nennt in der Sommerzeit die Berliner Wanduhr (UTC+2)', () => {
+    expect(alsEingabewert('2026-07-12T12:00:00Z')).toBe('2026-07-12T14:00')
+  })
+
+  it('nennt kurz nach Mitternacht in Berlin schon den neuen Tag, obwohl UTC noch beim Vortag ist', () => {
+    expect(alsEingabewert('2026-07-11T22:30:00Z')).toBe('2026-07-12T00:30')
+  })
+
+  it('ist leer bei fehlendem oder unlesbarem Wert', () => {
+    expect(alsEingabewert(null)).toBe('')
+    expect(alsEingabewert('kein Zeitpunkt')).toBe('')
+  })
+
+  it('kehrt mit alsBerlinerZeitpunkt zur selben Wanduhr zurueck, auch am Umstellungstag', () => {
+    // Umstellung 29.03.2026: 02:00 wird 03:00. Je Paar: der bekannte Zeitpunkt
+    // (UTC) und die Wanduhr, die Berlin dazu zeigt.
+    const paare: [string, string][] = [
+      ['2026-03-29T00:30:00Z', '2026-03-29T01:30'],
+      ['2026-03-29T01:30:00Z', '2026-03-29T03:30'],
+      ['2026-01-15T17:00:00Z', '2026-01-15T18:00'],
+      ['2026-07-12T12:00:00Z', '2026-07-12T14:00'],
+    ]
+    for (const [zeitpunkt, wanduhr] of paare) {
+      const wert = alsEingabewert(zeitpunkt)
+      expect(wert).toBe(wanduhr)
+      expect(alsBerlinerZeitpunkt(wert)).toBe(`${wanduhr} Europe/Berlin`)
+    }
   })
 })
