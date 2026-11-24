@@ -1,15 +1,21 @@
 import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
+import { Dialog } from '../components/Dialog'
+import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Neuladensymbol } from '../components/Neuladensymbol'
 import { Warten } from '../components/Warten'
-import { ladeBestand } from '../data/bestand'
+import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
 import type { BestandZeile } from '../data/bestand'
 import { ladeBestellvorschlag } from '../data/wareneingang'
 import { artikelName } from '../lib/artikelname'
+import { formatiereZeitpunkt } from '../lib/datetime'
+import { leseGanzzahl } from '../lib/ganzzahl'
+import { neueKennung } from '../lib/kennung'
 import { useAsync } from '../lib/useAsync'
 import type { Kassenclient } from '../lib/supabase'
 
@@ -131,9 +137,139 @@ function markierung(zeile: BestandZeile): { wort: string; klasse: string } | nul
   return null
 }
 
+const BRUCH_STUECK_SATZ = 'Bitte eine ganze Zahl eingeben, zum Beispiel 2.'
+const GRUND_MINDESTLAENGE = 3
+const GRUND_HOECHSTLAENGE = 500
+
+/** Das Minuszeichen (U+2212) und nicht der Bindestrich: so liest sich "−29" am Tresen als Zahl. */
+function mitMinus(zahl: number): string {
+  return zahl < 0 ? `\u2212${-zahl}` : String(zahl)
+}
+
+/**
+ * Der Dialog "Bruch eintragen" (Spezifikation 3.2). Er wird nur eingehaengt,
+ * solange er offen ist: Jedes Oeffnen ist ein neuer Vorgang mit leeren Feldern
+ * und EINER neuen Kennung. Die Kennung entsteht beim Mounten und bleibt fuer
+ * jeden Neuversuch in diesem Dialog gleich — nach einem Netzfehler bucht der
+ * zweite Klick dadurch hoechstens einmal (Review Focus 2). Nach einem Fehler
+ * bleiben die Eingaben stehen.
+ *
+ * "Danach" ist nur eine Anzeige aus dem Bestand, den die Seite beim Oeffnen
+ * kannte. Zwischen Oeffnen und Buchen kann die Kasse verkauft haben; deshalb
+ * uebernimmt die Seite die Zahl nie, sondern laedt nach dem Buchen neu
+ * (Review Focus 1). Ein Bestand unter null ist erlaubt (Review Focus 3).
+ */
+function BruchDialog({
+  client,
+  zeile,
+  onFertig,
+  onAbbrechen,
+}: {
+  client: Kassenclient
+  zeile: BestandZeile
+  onFertig: (meldung: string) => void
+  onAbbrechen: () => void
+}) {
+  const [kennung] = useState(() => neueKennung())
+  const [stueckText, setStueckText] = useState('')
+  const [stueckFehler, setStueckFehler] = useState<string | null>(null)
+  const [grund, setGrund] = useState('')
+  const [bucht, setBucht] = useState(false)
+  const [fehler, setFehler] = useState<string | null>(null)
+
+  const name = artikelName(zeile.bezeichnung, zeile.groesse)
+  const stueck = leseGanzzahl(stueckText.trim())
+  const grundGetrimmt = grund.trim()
+  const darfBuchen =
+    stueck !== null && stueck > 0 && grundGetrimmt.length >= GRUND_MINDESTLAENGE
+
+  async function buchen(ereignis: FormEvent) {
+    ereignis.preventDefault()
+    if (bucht || stueck === null || stueck <= 0) return
+    setBucht(true)
+    setFehler(null)
+    try {
+      const antwort = await trageBruchEin(client, kennung, zeile.artikelId, stueck, grundGetrimmt)
+      onFertig(
+        antwort.bereitsGebucht
+          ? 'Dieser Bruch war schon eingetragen.'
+          : `${stueck} Stück ${name} als Bruch eingetragen.`,
+      )
+    } catch (e) {
+      // Der Satz der Datenschicht, unveraendert; die Eingaben bleiben.
+      setFehler(e instanceof Error ? e.message : 'Der Bruch konnte nicht eingetragen werden.')
+      setBucht(false)
+    }
+  }
+
+  return (
+    <Dialog offen titel={`Bruch eintragen: ${name}`} schliessbar={!bucht} onSchliessen={onAbbrechen}>
+      <form className="flex w-full max-w-sm flex-col gap-4" noValidate onSubmit={(e) => void buchen(e)}>
+        {fehler !== null && (
+          <Hinweis art="fehler" titel="Der Bruch wurde nicht eingetragen">
+            <p>{fehler}</p>
+          </Hinweis>
+        )}
+
+        <p>Gerade da: {zeile.menge} Stück</p>
+
+        <Ganzzahlfeld
+          beschriftung="Wie viele Stück?"
+          wert={stueckText}
+          fehler={stueckFehler}
+          disabled={bucht}
+          onWert={setStueckText}
+          onFehler={setStueckFehler}
+          pruefe={(t) => (t.trim() === '' || leseGanzzahl(t.trim()) !== null ? null : BRUCH_STUECK_SATZ)}
+          className="w-full"
+        />
+
+        <label className="flex flex-col gap-1">
+          <span>Was ist passiert?</span>
+          <input
+            type="text"
+            autoComplete="off"
+            maxLength={GRUND_HOECHSTLAENGE}
+            disabled={bucht}
+            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+            value={grund}
+            onChange={(e) => setGrund(e.target.value)}
+          />
+        </label>
+
+        {stueck !== null && <p aria-live="polite">Danach: {mitMinus(zeile.menge - stueck)} Stück</p>}
+
+        <div className="flex flex-wrap gap-2">
+          <Knopf type="submit" betonung="haupt" disabled={!darfBuchen || bucht}>
+            Bruch eintragen
+          </Knopf>
+          <Knopf type="button" disabled={bucht} onClick={onAbbrechen}>
+            Abbrechen
+          </Knopf>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
 export function Bestand({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeBestand(client), [client])
   const [filter, setFilter] = useState<Filter>('alle')
+
+  // Die dritte Quelle: der eingetragene Bruch. Eigenes useAsync aus demselben
+  // Grund wie der Bestellvorschlag: Ein Fehler dieser Liste nimmt die
+  // Bestandsansicht nicht mit.
+  const bruchliste = useAsync(() => ladeBruchliste(client), [client])
+  const [bruchZiel, setBruchZiel] = useState<BestandZeile | null>(null)
+  const [bruchMeldung, setBruchMeldung] = useState<string | null>(null)
+
+  function beiBruchFertig(meldung: string) {
+    setBruchMeldung(meldung)
+    setBruchZiel(null)
+    // Neu laden statt "Danach" zu uebernehmen (Review Focus 1).
+    zustand.neuLaden()
+    bruchliste.neuLaden()
+  }
 
   /**
    * DIE ZWEITE QUELLE WIRD ERST BEIM ERSTEN UMSCHALTEN ANGESTOSSEN. Bis dahin
@@ -291,6 +427,21 @@ export function Bestand({ client }: { client: Kassenclient }) {
         <h2 className="text-xl font-semibold tracking-tight">Bestand</h2>
         {!mitFilterzeile && neuLadenKnopf}
       </div>
+
+      {bruchMeldung !== null && (
+        <Hinweis titel="Bruch eingetragen" hoeflich>
+          <p>{bruchMeldung}</p>
+        </Hinweis>
+      )}
+
+      {bruchZiel !== null && (
+        <BruchDialog
+          client={client}
+          zeile={bruchZiel}
+          onFertig={beiBruchFertig}
+          onAbbrechen={() => setBruchZiel(null)}
+        />
+      )}
 
       {zustand.phase === 'laedt' && <Warten text="Der Bestand wird geladen …" />}
 
@@ -567,6 +718,9 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   <th scope="col" role="columnheader" className="py-2">
                     {'Nachbe\u00ADstellen ab (Stück)'}
                   </th>
+                  <th scope="col" role="columnheader" className="py-2">
+                    Bruch
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -604,6 +758,22 @@ export function Bestand({ client }: { client: Kassenclient }) {
                         )}
                       </td>
                       <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">{zeile.mindestbestand}</td>
+                      <td role="cell" data-label="Bruch" className="py-2">
+                        {/* Fuer jede Rolle und auch bei inaktiven Getraenken:
+                            Restware kann zerbrechen. Der Name nennt das
+                            Getraenk, damit der Knopf in einer Liste von
+                            gleichlautenden Knoepfen unterscheidbar bleibt; das
+                            sichtbare Wort steht im Namen (Label-in-Name). */}
+                        <Knopf
+                          aria-label={`${artikelName(zeile.bezeichnung, zeile.groesse)}: Bruch eintragen`}
+                          onClick={() => {
+                            setBruchMeldung(null)
+                            setBruchZiel(zeile)
+                          }}
+                        >
+                          Bruch eintragen
+                        </Knopf>
+                      </td>
                     </tr>
                   )
                 })}
@@ -612,6 +782,47 @@ export function Bestand({ client }: { client: Kassenclient }) {
           )}
 
           {zeigtNegative && <p className="text-sm text-text-schwach">{FUSSNOTE}</p>}
+
+          {filter !== 'vorschlag' && (
+            <section aria-labelledby="bruchliste-titel" className="flex flex-col gap-3">
+              <h3 id="bruchliste-titel" className="text-lg font-semibold">
+                Eingetragener Bruch
+              </h3>
+
+              {bruchliste.phase === 'laedt' && <Warten text="Der eingetragene Bruch wird geladen …" />}
+
+              {bruchliste.phase === 'fehler' && (
+                <Hinweis
+                  art="fehler"
+                  titel="Der eingetragene Bruch ließ sich nicht laden."
+                  aktionen={<Knopf onClick={bruchliste.neuLaden}>Erneut versuchen</Knopf>}
+                >
+                  <p>{bruchliste.fehler.message}</p>
+                </Hinweis>
+              )}
+
+              {bruchliste.phase === 'bereit' && bruchliste.daten.length === 0 && (
+                <p className="text-text-schwach">Noch kein Bruch eingetragen.</p>
+              )}
+
+              {bruchliste.phase === 'bereit' && bruchliste.daten.length > 0 && (
+                <ul aria-busy={bruchliste.laedtNach || undefined} className="flex flex-col">
+                  {bruchliste.daten.map((eintrag) => (
+                    <li
+                      key={eintrag.id}
+                      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-rand py-2"
+                    >
+                      <span className="text-text-schwach">{formatiereZeitpunkt(eintrag.eingetragenAm)}</span>
+                      <span>{eintrag.artikelName}</span>
+                      <span>{eintrag.stueck} Stück</span>
+                      <span>{`\u201E${eintrag.grund}\u201C`}</span>
+                      <span className="text-text-schwach">{eintrag.eingetragenVon}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
         </>
       )}
     </div>

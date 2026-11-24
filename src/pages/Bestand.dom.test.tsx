@@ -4,11 +4,12 @@ import { MemoryRouter } from 'react-router'
 import { Bestand } from './Bestand'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
-import { ladeBestand } from '../data/bestand'
-import type { BestandZeile } from '../data/bestand'
+import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
+import type { BestandZeile, Bruch } from '../data/bestand'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
 import { ladeBestellvorschlag } from '../data/wareneingang'
 import { AppError } from '../lib/errors'
+import { neueKennung } from '../lib/kennung'
 import type { Kassenclient } from '../lib/supabase'
 
 /**
@@ -37,6 +38,9 @@ vi.mock('../data/bestand')
  * steht sie hier als eigene Attrappe und nicht als Teil von '../data/bestand'.
  */
 vi.mock('../data/wareneingang')
+
+/** Die Kennung des Bruchdialogs: je Aufruf eine neue, damit "gleich" und "neu" messbar sind. */
+vi.mock('../lib/kennung')
 
 const CLIENT = {} as Kassenclient
 
@@ -118,6 +122,9 @@ beforeEach(() => {
   // jeder Fall, der auf den vierten Filter umschaltet, faellt an etwas anderem
   // als der geprueften Sache.
   vi.mocked(ladeBestellvorschlag).mockResolvedValue([])
+  vi.mocked(ladeBruchliste).mockResolvedValue([])
+  let zaehler = 0
+  vi.mocked(neueKennung).mockImplementation(() => `kennung-${++zaehler}`)
 })
 
 function sitzungMit(profil: NutzerProfil | null): Sitzung {
@@ -226,7 +233,7 @@ describe('Bestand — die beiden Markierungen', () => {
 })
 
 describe('Bestand — die Tabelle', () => {
-  it('fuehrt die vier Spalten als echte Kopfzellen', async () => {
+  it('fuehrt die fuenf Spalten als echte Kopfzellen', async () => {
     await baueMitBestand([KAFFEE])
 
     // Das weiche Trennzeichen (U+00AD) im letzten Kopf wird abgezogen: Es
@@ -239,6 +246,7 @@ describe('Bestand — die Tabelle', () => {
       'Gruppe',
       'Bestand',
       'Nachbestellen ab (Stück)',
+      'Bruch',
     ])
   })
 
@@ -264,6 +272,7 @@ describe('Bestand — die Tabelle', () => {
       'Gruppe',
       'Bestand',
       'Nachbestellen ab (Stück)',
+      'Bruch',
     ])
   })
 
@@ -283,7 +292,7 @@ describe('Bestand — die Tabelle', () => {
       .map((zelle) => zelle.textContent)
     // Die ganze Zeile auf einmal: eine Vertauschung von Bestand und
     // Mindestbestand saehe einzeln gesucht genau richtig aus.
-    expect(zellen).toEqual(['Pils 0,5 l', 'Bier', '2 Stück knapp', '5'])
+    expect(zellen).toEqual(['Pils 0,5 l', 'Bier', '2 Stück knapp', '5', 'Bruch eintragen'])
   })
 
   it('zeigt keinen Leerzustand, solange Zeilen da sind', async () => {
@@ -812,5 +821,195 @@ describe('Bestellvorschlag (F-24)', () => {
     await screen.findByRole('alert')
     fireEvent.click(screen.getByRole('button', { name: /^alle$/i }))
     expect(screen.getByRole('table')).toBeDefined()
+  })
+})
+
+
+/**
+ * BRUCH EINTRAGEN (Spezifikation 3.2). Der Knopf steht in jeder Zeile der
+ * Bestandsansicht, fuer jede Rolle; der Dialog zeigt "Danach" nur an, gebucht
+ * und angezeigt wird nach dem Neuladen (Review Focus 1).
+ */
+const BIER_HELL: BestandZeile = {
+  artikelId: 'a-bier-hell',
+  bezeichnung: 'Bier hell',
+  groesse: null,
+  kategorieName: 'Bier',
+  menge: 24,
+  mindestbestand: 0,
+  unterMindestbestand: false,
+  negativ: false,
+  aktiv: true,
+}
+
+const BIER_KNAPP: BestandZeile = { ...BIER_HELL, artikelId: 'a-bier-knapp', bezeichnung: 'Bier knapp', menge: 1 }
+
+const BRUCH: Bruch = {
+  id: 'b-1',
+  artikelId: 'a-bier-hell',
+  artikelName: 'Bier hell',
+  stueck: 2,
+  grund: 'Kasten gekippt',
+  eingetragenVon: 'Anna',
+  eingetragenAm: '2026-11-24T20:04:00Z',
+}
+
+async function oeffneBruchdialog(name = 'Bier hell') {
+  fireEvent.click(await screen.findByRole('button', { name: `${name}: Bruch eintragen` }))
+  return screen.findByRole('dialog')
+}
+
+function fuelle(dialog: HTMLElement, stueck: string, grund: string) {
+  fireEvent.change(within(dialog).getByLabelText('Wie viele Stück?'), { target: { value: stueck } })
+  fireEvent.change(within(dialog).getByLabelText('Was ist passiert?'), { target: { value: grund } })
+}
+
+describe('Bestand: Bruch eintragen', () => {
+  it('zeigt den Knopf fuer eine Tresenkraft, auch bei einem inaktiven Getraenk', async () => {
+    await baueMitBestand([BIER_HELL, { ...ALTBIER, bezeichnung: 'Bier alt', groesse: null }])
+
+    expect(screen.getByRole('button', { name: 'Bier hell: Bruch eintragen' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Bier alt: Bruch eintragen' })).toBeDefined()
+  })
+
+  it('zeigt den Knopf nicht im Bestellvorschlag', async () => {
+    await baueMitBestand([BIER_HELL], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: 'Einkaufsliste' }))
+    await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalled())
+
+    expect(screen.queryByRole('button', { name: /Bruch eintragen/ })).toBeNull()
+  })
+
+  it('zeigt den Bestand im Dialog und rechnet "Danach" mit, auch unter null', async () => {
+    await baueMitBestand([BIER_HELL, BIER_KNAPP])
+    let dialog = await oeffneBruchdialog()
+
+    expect(within(dialog).getByRole('heading', { name: 'Bruch eintragen: Bier hell' })).toBeDefined()
+    expect(within(dialog).getByText('Gerade da: 24 Stück')).toBeDefined()
+    expect((within(dialog).getByLabelText('Wie viele Stück?') as HTMLInputElement).value).toBe('')
+    expect(within(dialog).queryByText(/Danach:/)).toBeNull()
+
+    fireEvent.change(within(dialog).getByLabelText('Wie viele Stück?'), { target: { value: '2' } })
+    expect(within(dialog).getByText('Danach: 22 Stück')).toBeDefined()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    dialog = await oeffneBruchdialog('Bier knapp')
+    fireEvent.change(within(dialog).getByLabelText('Wie viele Stück?'), { target: { value: '30' } })
+    expect(within(dialog).getByText('Danach: \u221229 Stück')).toBeDefined()
+  })
+
+  it('sperrt das Buchen bei leerer oder null Stueckzahl und bei zu kurzem Grund', async () => {
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+    const buchen = within(dialog).getByRole('button', { name: 'Bruch eintragen' }) as HTMLButtonElement
+
+    expect(buchen.disabled).toBe(true)
+    fuelle(dialog, '2', 'ab')
+    expect(buchen.disabled).toBe(true)
+    fuelle(dialog, '2', '  ab  ')
+    expect(buchen.disabled).toBe(true)
+    fuelle(dialog, '0', 'abc')
+    expect(buchen.disabled).toBe(true)
+    fuelle(dialog, '2', 'abc')
+    expect(buchen.disabled).toBe(false)
+  })
+
+  it('bucht mit Kennung, Getraenk, Stueckzahl und Grund und laedt danach neu', async () => {
+    vi.mocked(trageBruchEin).mockResolvedValue({ bereitsGebucht: false, bestandDanach: 22 })
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+    fuelle(dialog, '2', 'Kasten gekippt')
+
+    const bestandAufrufe = vi.mocked(ladeBestand).mock.calls.length
+    const listeAufrufe = vi.mocked(ladeBruchliste).mock.calls.length
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+
+    expect(await screen.findByText('2 Stück Bier hell als Bruch eingetragen.')).toBeDefined()
+    expect(trageBruchEin).toHaveBeenCalledWith(CLIENT, 'kennung-1', 'a-bier-hell', 2, 'Kasten gekippt')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(vi.mocked(ladeBestand).mock.calls.length).toBe(bestandAufrufe + 1)
+      expect(vi.mocked(ladeBruchliste).mock.calls.length).toBe(listeAufrufe + 1)
+    })
+  })
+
+  it('zeigt den Satz der Datenbank, behaelt die Eingaben und schickt dieselbe Kennung noch einmal', async () => {
+    vi.mocked(trageBruchEin)
+      .mockRejectedValueOnce(
+        new AppError('Die Stückzahl ist unplausibel hoch. Bitte höchstens 999 Stück eintragen.', { klasse: 'dauerhaft', code: 'SK123' }),
+      )
+      .mockResolvedValueOnce({ bereitsGebucht: false, bestandDanach: 22 })
+    await baueMitBestand([BIER_HELL])
+    let dialog = await oeffneBruchdialog()
+    fuelle(dialog, '2', 'Kasten gekippt')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+    expect(
+      await within(dialog).findByText('Die Stückzahl ist unplausibel hoch. Bitte höchstens 999 Stück eintragen.'),
+    ).toBeDefined()
+    expect((within(dialog).getByLabelText('Wie viele Stück?') as HTMLInputElement).value).toBe('2')
+    expect((within(dialog).getByLabelText('Was ist passiert?') as HTMLInputElement).value).toBe('Kasten gekippt')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+    await waitFor(() => expect(trageBruchEin).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(trageBruchEin).mock.calls[1]?.[1]).toBe('kennung-1')
+
+    // Nach dem Erfolg ist der Vorgang vorbei: ein neues Oeffnen ist eine neue Buchung.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    dialog = await oeffneBruchdialog()
+    fuelle(dialog, '1', 'Glas gesprungen')
+    vi.mocked(trageBruchEin).mockResolvedValueOnce({ bereitsGebucht: false, bestandDanach: 21 })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+    await waitFor(() => expect(trageBruchEin).toHaveBeenCalledTimes(3))
+    expect(vi.mocked(trageBruchEin).mock.calls[2]?.[1]).toBe('kennung-2')
+  })
+
+  it('nennt es, wenn der Bruch schon eingetragen war, und laedt neu', async () => {
+    vi.mocked(trageBruchEin).mockResolvedValue({ bereitsGebucht: true, bestandDanach: null })
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+    fuelle(dialog, '2', 'Kasten gekippt')
+    const bestandAufrufe = vi.mocked(ladeBestand).mock.calls.length
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+
+    expect(await screen.findByText('Dieser Bruch war schon eingetragen.')).toBeDefined()
+    expect(screen.queryByText(/als Bruch eingetragen\./)).toBeNull()
+    await waitFor(() => expect(vi.mocked(ladeBestand).mock.calls.length).toBe(bestandAufrufe + 1))
+  })
+
+  it('zeigt den eingetragenen Bruch mit Zeit, Getraenk, Stueckzahl, Grund und Name', async () => {
+    vi.mocked(ladeBruchliste).mockResolvedValue([BRUCH])
+    await baueMitBestand([BIER_HELL])
+
+    const abschnitt = (await screen.findByRole('heading', { name: 'Eingetragener Bruch' })).closest('section') as HTMLElement
+    expect(within(abschnitt).getByText('Bier hell')).toBeDefined()
+    expect(within(abschnitt).getByText('2 Stück')).toBeDefined()
+    expect(within(abschnitt).getByText('\u201EKasten gekippt\u201C')).toBeDefined()
+    expect(within(abschnitt).getByText('Anna')).toBeDefined()
+    expect(within(abschnitt).getByText('24.11.2026, 21:04')).toBeDefined()
+  })
+
+  it('sagt es, wenn noch kein Bruch eingetragen ist', async () => {
+    await baueMitBestand([BIER_HELL])
+
+    expect(await screen.findByText('Noch kein Bruch eingetragen.')).toBeDefined()
+  })
+
+  it('zeigt bei einem Ladefehler einen Hinweis und laedt auf Wunsch neu', async () => {
+    vi.mocked(ladeBruchliste)
+      .mockRejectedValueOnce(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+      .mockResolvedValueOnce([BRUCH])
+    await baueMitBestand([BIER_HELL])
+
+    expect(await screen.findByText('Der eingetragene Bruch ließ sich nicht laden.')).toBeDefined()
+    expect(screen.queryByText('Noch kein Bruch eingetragen.')).toBeNull()
+
+    const hinweis = screen.getByText('Der eingetragene Bruch ließ sich nicht laden.').closest('section') as HTMLElement
+    fireEvent.click(within(hinweis).getByRole('button', { name: 'Erneut versuchen' }))
+
+    expect(await screen.findByText('\u201EKasten gekippt\u201C')).toBeDefined()
   })
 })
