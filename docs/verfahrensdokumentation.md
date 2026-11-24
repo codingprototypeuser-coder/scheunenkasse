@@ -642,9 +642,9 @@ Vorsichtsmaßnahme: Die Vorzeichenregel der Sollformel unterscheidet Entnahme
 von allem übrigen; ein vierter Vorgangstyp liefe an ihr vorbei und **erhöhte**
 den Sollbestand, ohne dass irgendwo ein Fehler erschiene.
 
-**Eine Übergabe verlangt weder Zweck noch Begründung**, anders als jede andere Entnahme.
-Der Grund ist derselbe, aus dem die übrigen eine verlangen: Eine gewöhnliche
-Entnahme sagt nicht, wohin das Geld ging; eine Übergabe an den Tresor sagt es
+**Eine Übergabe verlangt keinen Zweck und keine Begründung**, anders als eine Kassen-Entnahme (dort ist der Zweck Pflicht, die Begründung nur bei „Sonstiges“).
+Der Grund ist derselbe, aus dem eine Kassen-Entnahme einen Zweck verlangt: Eine
+gewöhnliche Entnahme sagt nicht, wohin das Geld ging; eine Übergabe an den Tresor sagt es
 selbst. Nicht erfasst wird eine **empfangende Person** — siehe 4.3.
 
 ### 4.2 Die Blindzählung
