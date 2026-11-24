@@ -25,6 +25,12 @@
 -- eine Uebergabe OHNE Bemerkung durchgeht (die gelockerte Kommentarpflicht) und
 -- dass ein Zeitpunkt in der Zukunft SK057 bekommt.
 --
+-- DER ZWECK (20261124140000) IST DER SIEBTE PARAMETER, mit Vorgabe null. Die
+-- Aufrufe unten nennen sechs Argumente und landen damit in derselben Fassung;
+-- nur die Kassen-Entnahmen nennen p_zweck. Die Kommentarpflicht gilt seither
+-- nur bei "sonstiges", die beiden SK088-Faelle nehmen deshalb diesen Zweck.
+-- Alles Weitere zum Zweck: 280_zweck_bei_entnahmen.sql.
+--
 -- DIESE DATEI SETZT SEITHER IHRE EIGENE PERIODE. Ohne das haenge nachtraeglich
 -- daran, was eine Handabnahme in dev zuletzt hinterlassen hat: Das Merkmal
 -- entsteht aus dem Vergleich mit private.abschluss_periode(), und ohne
@@ -36,6 +42,7 @@
 --     80 Trinkgeld 2,50 EUR ohne Kommentar   81 Einlage mit Kommentar
 --     82 Entnahme mit Begruendung            83 Entnahme ohne Begruendung
 --     84 Entnahme mit zwei Zeichen           85 Betrag null
+--        (82 bis 84 mit Zweck "sonstiges")
 --     86 Betrag negativ                      87 Betrag leer
 --     88 Typ leer                            89 Kommentar zu lang
 --     8a Berndts Versuch (gesperrt)
@@ -73,8 +80,9 @@ grant insert, select on meldung to authenticated;
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_function('public', 'bargeld_buchen',
-  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
-  'public.bargeld_buchen existiert mit der geplanten Signatur');
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
+        'entnahme_zweck'],
+  'public.bargeld_buchen existiert mit der geplanten Signatur (sieben Parameter seit dem Zweck)');
 
 -- Die alte Vier-Parameter-Fassung MUSS fort sein. Bliebe sie mitsamt ihrem
 -- grant execute stehen, saehe PostgREST zwei Kandidaten (42725), und ein alter
@@ -85,7 +93,8 @@ insert into tap (zeile) select hasnt_function('public', 'bargeld_buchen',
   'und die alte Vier-Parameter-Fassung ist fort — kein zweiter PostgREST-Kandidat');
 
 insert into tap (zeile) select is_definer('public', 'bargeld_buchen',
-  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
+        'entnahme_zweck'],
   'sie laeuft als security definer — bargeld_bewegung hat fuer authenticated kein insert');
 
 insert into tap (zeile) select ok(
@@ -95,12 +104,14 @@ insert into tap (zeile) select ok(
   'und setzt search_path = '''' — bei security definer ist das nicht optional');
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
-  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
+        'entnahme_zweck'],
   'anon', array[]::text[],
   'anon darf sie nicht aufrufen');
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
-  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone'],
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
+        'entnahme_zweck'],
   'authenticated', array['EXECUTE'],
   'authenticated darf sie aufrufen — Bargeldvorgaenge sind laut Abschnitt 3 "Benutzer: ja"');
 
@@ -181,7 +192,7 @@ begin
   begin
     v_antwort := public.bargeld_buchen(
       'dddddddd-dddd-4ddd-8ddd-000000000182'::uuid, 'entnahme', 5000,
-      'Zwischenabschoepfung in den Tresor', false, null);
+      'Zwischenabschoepfung in den Tresor', false, null, p_zweck => 'sonstiges');
     insert into ergebnis values ('entnahme', v_antwort);
   exception when others then
     insert into befund values ('entnahme', sqlstate);
@@ -274,7 +285,8 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000183'::uuid, 'entnahme', 1000, null, false, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000183'::uuid, 'entnahme', 1000, null, false, null,
+      p_zweck => 'sonstiges');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -282,7 +294,8 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000184'::uuid, 'entnahme', 1000, '  ab  ', false, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000184'::uuid, 'entnahme', 1000, '  ab  ', false, null,
+      p_zweck => 'sonstiges');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -363,7 +376,7 @@ $fehler$;
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'entnahme_ohne'), 'SK088',
-  'eine Entnahme ohne Begruendung wird mit SK088 abgewiesen (F-17)');
+  'eine Entnahme „sonstiges“ ohne Begruendung wird mit SK088 abgewiesen (F-17)');
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'entnahme_kurz'), 'SK088',

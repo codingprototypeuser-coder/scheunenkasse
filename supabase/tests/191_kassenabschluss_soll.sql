@@ -196,13 +196,16 @@ values ('88888888-8888-4888-8888-00000000019d',
         now() + interval '270 minutes', now());
 
 -- Fall 6: drei Bargeldvorgaenge.
-insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am)
+-- Die Entnahme traegt einen Zweck: Seit 20261124140000 ist er bei einer
+-- Kassen-Entnahme Pflicht (bargeld_bewegung_zweck_pflicht).
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am, zweck)
 values ('dddddddd-dddd-4ddd-8ddd-000000000191', 'einlage',   2000,
-        (select id from profil where name = 'anna'), null, now() + interval '430 minutes'),
+        (select id from profil where name = 'anna'), null, now() + interval '430 minutes', null),
        ('dddddddd-dddd-4ddd-8ddd-000000000192', 'trinkgeld',  500,
-        (select id from profil where name = 'anna'), null, now() + interval '440 minutes'),
+        (select id from profil where name = 'anna'), null, now() + interval '440 minutes', null),
        ('dddddddd-dddd-4ddd-8ddd-000000000193', 'entnahme',   300,
-        (select id from profil where name = 'anna'), 'in den Tresor', now() + interval '450 minutes');
+        (select id from profil where name = 'anna'), 'in den Tresor', now() + interval '450 minutes',
+        'sonstiges');
 
 -- Fall 7: ein gewoehnlicher Verkauf.
 insert into public.bon (id, nummer, jahr, nutzer_id, preisliste_id, summe_cent,

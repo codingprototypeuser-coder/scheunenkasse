@@ -101,13 +101,17 @@ values ('aaaaaaaa-aaaa-4aaa-8aaa-000000000193',
         (select id from profil where name = 'anna'), now() - interval '1 microsecond', 5000);
 
 -- Ein Vorgang der Kollegin (FREMDES Profil) und einer vor der Periode.
-insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am)
+-- Die Entnahme traegt einen Zweck: Seit 20261124140000 ist er bei einer
+-- Kassen-Entnahme Pflicht (bargeld_bewegung_zweck_pflicht).
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am, zweck)
 values ('dddddddd-dddd-4ddd-8ddd-000000000194', 'einlage', 2000,
-        '77777777-7777-4777-8777-000000000193', 'Wechselgeld geholt', now() - interval '1 microsecond'),
+        '77777777-7777-4777-8777-000000000193', 'Wechselgeld geholt', now() - interval '1 microsecond',
+        null),
        ('dddddddd-dddd-4ddd-8ddd-000000000195', 'trinkgeld', 350,
-        (select id from profil where name = 'anna'), null, now() - interval '1 microsecond'),
+        (select id from profil where name = 'anna'), null, now() - interval '1 microsecond', null),
        ('dddddddd-dddd-4ddd-8ddd-000000000196', 'entnahme', 900,
-        (select id from profil where name = 'anna'), 'vor der Periode', now() - interval '2 hours');
+        (select id from profil where name = 'anna'), 'vor der Periode', now() - interval '2 hours',
+        'sonstiges');
 
 -- Eine NACHGETRAGENE Tresoruebergabe: gebucht in dieser Periode, uebergeben
 -- davor. Sie gehoert in die Liste, obwohl sie den Soll dieser Periode nicht

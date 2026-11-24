@@ -329,16 +329,23 @@ insert into tap (zeile) select lives_ok(
          (select id from profil where name = 'anna')),
   'ein Trinkgeld laesst sich buchen (F-17)');
 
+-- DIE KOMMENTARPFLICHT GILT SEIT DEM ZWECK (20261124140000) NUR NOCH BEI
+-- "sonstiges". Der Fall nimmt deshalb zweck = 'sonstiges' und prueft den
+-- NAMEN der verletzten Bedingung: Ohne Zweck griffe zuerst
+-- bargeld_bewegung_zweck_pflicht, und der Fall waere aus dem falschen Grund
+-- gruen.
 insert into tap (zeile) select throws_ok(
-  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id)
-           values (gen_random_uuid(), 'entnahme', 5000, %L)$$,
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, zweck)
+           values (gen_random_uuid(), 'entnahme', 5000, %L, 'sonstiges')$$,
          (select id from profil where name = 'anna')),
-  '23514', null,
-  'eine Entnahme ohne Kommentar wird abgewiesen — Geld, das den Kasten verlaesst, wird erklaert');
+  '23514',
+  'new row for relation "bargeld_bewegung" violates check constraint "bargeld_bewegung_entnahme_begruendet"',
+  'eine Entnahme „sonstiges“ ohne Kommentar wird abgewiesen — Geld, das den Kasten verlaesst, wird erklaert');
 
 insert into tap (zeile) select lives_ok(
-  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar)
-           values (gen_random_uuid(), 'entnahme', 5000, %L, 'Wechselgeld fuer die Tombola geholt')$$,
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, zweck)
+           values (gen_random_uuid(), 'entnahme', 5000, %L, 'Wechselgeld fuer die Tombola geholt',
+                   'sonstiges')$$,
          (select id from profil where name = 'anna')),
   'mit Kommentar geht sie durch');
 
@@ -379,8 +386,8 @@ insert into tap (zeile) select throws_ok(
   'nur eine Entnahme kann in den Tresor gehen — eine Einlage mit uebergeben_am wird abgewiesen');
 
 insert into tap (zeile) select throws_ok(
-  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, nachtraeglich)
-           values (gen_random_uuid(), 'entnahme', 5000, %L, 'Wechselgeld geholt', true)$$,
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, nachtraeglich, zweck)
+           values (gen_random_uuid(), 'entnahme', 5000, %L, 'Wechselgeld geholt', true, 'sonstiges')$$,
          (select id from profil where name = 'anna')),
   '23514', null,
   'die Marke nachtraeglich haengt an einer Uebergabe — ohne uebergeben_am wird sie abgewiesen');
