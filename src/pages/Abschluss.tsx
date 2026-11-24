@@ -9,6 +9,7 @@ import { Hinweis } from '../components/Hinweis'
 import { Kalendersymbol } from '../components/Kalendersymbol'
 import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
+import { Teilenknopf } from '../components/Teilenknopf'
 import { Warten } from '../components/Warten'
 import { ladeBargeld, ladeAbschlussBargeld, bucheBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
@@ -25,6 +26,7 @@ import {
 } from '../data/kassenabschluss'
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import { ANLASS_NAME } from '../abschluss/anlass'
+import { abrechnungTeiltext } from '../abschluss/teiltext'
 import { Unterschiedsatz } from '../abschluss/Unterschiedsatz'
 import {
   bargeldbeschriftung,
@@ -1044,6 +1046,28 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <Betrag cent={ergebnis.uebergabeCent} />
             </dd>
           </dl>
+          {/* Der Anlass kommt aus dem Formular: Er steht nicht im Ergebnis, und
+              das Formular bleibt bis zum naechsten Zaehlen unveraendert (dann
+              verschwindet auch das Ergebnis). Eine schon gebuchte Abrechnung
+              wuerde mit dem Anlass des zweiten Versuchs geteilt, nicht mit dem
+              gespeicherten: dort steht der Verweis auf den Verlauf. */}
+          {ergebnis.bereitsGebucht ? (
+            <p className="text-text-schwach">Zum Teilen die Abrechnung unten im Verlauf öffnen.</p>
+          ) : (
+            <div>
+              <Teilenknopf
+                auftrag={{
+                  titel: 'Abrechnung',
+                  text: abrechnungTeiltext({
+                    ...ergebnis,
+                    anlassArt,
+                    anlassNotiz: anlassNotiz.trim() === '' ? null : anlassNotiz.trim(),
+                    korrigiert: false,
+                  }),
+                }}
+              />
+            </div>
+          )}
         </section>
       )}
 

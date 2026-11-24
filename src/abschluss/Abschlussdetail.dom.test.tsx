@@ -1,7 +1,8 @@
 import type { ComponentProps, ReactElement } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
+import { formatCent } from '../lib/money'
 import { Abschlussdetail } from './Abschlussdetail'
 import type { Abschlusszeile, Detaildaten, Korrektur, Korrekturfeld } from './typen'
 import {
@@ -158,6 +159,74 @@ function begruendungsfeld(): HTMLTextAreaElement {
   if (!(element instanceof HTMLTextAreaElement)) throw new Error('kein Feld fuer die Begruendung')
   return element
 }
+
+describe('Abschlussdetail: Teilen', () => {
+  function teilenSetzen(share: ReturnType<typeof vi.fn> | undefined) {
+    for (const name of ['share', 'canShare', 'clipboard']) {
+      Object.defineProperty(navigator, name, {
+        value: name === 'share' ? share : undefined,
+        configurable: true,
+        writable: true,
+      })
+    }
+  }
+
+  afterEach(() => teilenSetzen(undefined))
+
+  async function geteilterText(): Promise<string> {
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share)
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1))
+    const daten = share.mock.calls[0]?.[0] as { title: string; text: string }
+    expect(daten.title).toBe('Abrechnung')
+    return daten.text
+  }
+
+  it('teilt die gezählten Werte einer unkorrigierten Zeile', async () => {
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} />)
+
+    const text = await geteilterText()
+    expect(text).toContain(`In den Tresor ${formatCent(ZEILE.uebergabeCent)}`)
+    expect(text).toContain(`Erwartet ${formatCent(ZEILE.sollCent)}`)
+    expect(text).not.toContain('(korrigiert)')
+  })
+
+  it('teilt die korrigierten Werte und sagt „korrigiert“', async () => {
+    rendere(<Abschlussdetail {...vorgaben} zeile={KORRIGIERTE_ZEILE} detail={LEERES_DETAIL} />)
+
+    const text = await geteilterText()
+    expect(text.split('\n')[0]).toMatch(/ Uhr \(korrigiert\)$/)
+    expect(text).toContain(`Gezählt ${formatCent(9600)}`)
+    expect(text).toContain(`In den Tresor ${formatCent(7600)}`)
+    expect(text).not.toContain(formatCent(KORRIGIERTE_ZEILE.istCent))
+  })
+
+  it('setzt eine Übung als Klammer in die erste Zeile', async () => {
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={{ ...ZEILE, anlassArt: 'schulung', anlassNotiz: 'Neue Kasse' }}
+        detail={LEERES_DETAIL}
+      />,
+    )
+
+    expect((await geteilterText()).split('\n')[0]).toMatch(/ Uhr \(Übung: Neue Kasse\)$/)
+  })
+
+  it('nennt keinen Namen, obwohl die Ansicht Namen zeigt', async () => {
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={GEZEICHNETE_ZEILE}
+        detail={LEERES_DETAIL}
+        beteiligte={[{ id: ZEICHNER_ID, anzeigename: 'Gustav Gegenzeichner' }]}
+      />,
+    )
+
+    expect(await geteilterText()).not.toContain('Gustav')
+  })
+})
 
 describe('Abschlussdetail', () => {
   it('benennt die verletzte Uebergabeformel, statt sie zu verstecken', async () => {

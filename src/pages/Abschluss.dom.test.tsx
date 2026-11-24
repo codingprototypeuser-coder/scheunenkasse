@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Abschluss } from './Abschluss'
 import { bucheBargeld, ladeAbschlussBargeld, ladeBargeld } from '../data/bargeld'
@@ -1073,6 +1073,88 @@ describe('Ergebnis des Abschlusses', () => {
   })
 })
 
+describe('Teilen der Abrechnung', () => {
+  const ERGEBNIS_NEU = {
+    abschlussId: 'a-1',
+    bereitsGebucht: false,
+    sollCent: 4000,
+    istCent: 5000,
+    differenzCent: 1000,
+    uebergabeCent: 1000,
+    zeitraumVon: '2026-09-09T15:00:00+00:00',
+    zeitraumBis: '2026-09-09T21:00:00+00:00',
+  }
+
+  function teilenSetzen(share: ReturnType<typeof vi.fn> | undefined) {
+    for (const name of ['share', 'canShare', 'clipboard']) {
+      Object.defineProperty(navigator, name, {
+        value: name === 'share' ? share : undefined,
+        configurable: true,
+        writable: true,
+      })
+    }
+  }
+
+  afterEach(() => teilenSetzen(undefined))
+
+  async function abrechnen(vorbereiten?: () => void) {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    vorbereiten?.()
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
+    await screen.findByRole('status', { name: /Die Abrechnung ist gebucht/ })
+  }
+
+  async function geteilterText(): Promise<string> {
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share)
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1))
+    const daten = share.mock.calls[0]?.[0] as { title: string; text: string }
+    expect(daten.title).toBe('Abrechnung')
+    return daten.text
+  }
+
+  it('zeigt vor dem Buchen keinen Teilen-Knopf', async () => {
+    await baueMitPeriode()
+    expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
+  })
+
+  it('teilt nach dem Buchen den Kurztext eines echten Abends', async () => {
+    await abrechnen()
+
+    const zeilen = (await geteilterText()).split('\n')
+    expect(zeilen).toHaveLength(3)
+    expect(zeilen[0]).toMatch(/^Abrechnung vom .* Uhr$/)
+    expect(zeilen[1]).toBe(
+      'Erwartet 40,00\u00a0€ · Gezählt 50,00\u00a0€ · Es sind 10,00\u00a0€ zu viel',
+    )
+    expect(zeilen[2]).toBe('In den Tresor 10,00\u00a0€')
+  })
+
+  it('setzt die Übung als Klammer hinter die erste Zeile', async () => {
+    await abrechnen(() => {
+      fireEvent.click(screen.getByRole('radio', { name: 'Übung' }))
+      fireEvent.change(screen.getByLabelText('Bezeichnung (optional)'), {
+        target: { value: 'Neue Kasse' },
+      })
+    })
+
+    const erste = (await geteilterText()).split('\n')[0]
+    expect(erste).toMatch(/ Uhr \(Übung: Neue Kasse\)$/)
+  })
+
+  it('verweist bei einer bereits gebuchten Abrechnung auf den Verlauf und bietet keinen Knopf', async () => {
+    vi.mocked(bucheAbschluss).mockResolvedValue({ ...ERGEBNIS_NEU, bereitsGebucht: true })
+    await abrechnen()
+
+    expect(screen.getByText('Zum Teilen die Abrechnung unten im Verlauf öffnen.')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
+  })
+})
+
 describe('Anlass', () => {
   /** Wie schliesseAb(), aber mit Halt vor dem Bestaetigen. */
   async function bisZumDialog(vorbereiten?: () => void) {
@@ -1819,7 +1901,8 @@ describe('Nachlese zu Etappe 7', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
-    const ergebnis = await screen.findByRole('status')
+    // Mit Namen: Der Teilen-Knopf traegt in der Box eine eigene Live-Region.
+    const ergebnis = await screen.findByRole('status', { name: /Die Abrechnung ist gebucht/ })
     expect(text(ergebnis)).toContain('Erwartet')
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain('Die Abrechnung ist gebucht'),

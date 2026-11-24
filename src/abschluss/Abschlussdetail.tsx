@@ -8,9 +8,11 @@ import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
+import { Teilenknopf } from '../components/Teilenknopf'
 import { Warten } from '../components/Warten'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { ANLASS_NAME } from './anlass'
+import { abrechnungTeiltext } from './teiltext'
 import {
   DETAIL_ERNEUT,
   DETAIL_LADEFEHLER_TITEL,
@@ -806,7 +808,7 @@ export function Abschlussdetail({
               Ausgang ist eine Sackgasse. Wie der „Zurück"-Knopf des
               Stornodialogs bleibt er waehrend `laeuft` stehen und wacht
               selbst, statt gesperrt zu werden (Ruling R48/R86). */}
-          <div>
+          <div className="flex flex-wrap items-start gap-2">
             <Knopf
               ref={schliessenRef}
               type="button"
@@ -818,6 +820,23 @@ export function Abschlussdetail({
             >
               {DETAIL_SCHLIESSEN}
             </Knopf>
+            {/* Geteilt werden die KORRIGIERTEN Werte (die Zahl, die gilt), ohne
+                Namen, obwohl diese Ansicht welche zeigt. */}
+            <Teilenknopf
+              auftrag={{
+                titel: 'Abrechnung',
+                text: abrechnungTeiltext({
+                  zeitraumBis: zeile.zeitraumBis,
+                  sollCent: zeile.sollKorrigiertCent,
+                  istCent: zeile.istKorrigiertCent,
+                  differenzCent: zeile.differenzKorrigiertCent,
+                  uebergabeCent: zeile.uebergabeKorrigiertCent,
+                  anlassArt: zeile.anlassArt,
+                  anlassNotiz: zeile.anlassNotiz,
+                  korrigiert: zeile.korrigiert,
+                }),
+              }}
+            />
           </div>
         </div>
       </Dialog>
