@@ -15,10 +15,14 @@
 -- liegen im Dezember 2026 (MEZ, +01), weit weg von jeder Zeitumstellung:
 --   02.12. (Mi)  Anordnungen A und B
 --   07.12. (Mo)  vorausgeplante Anordnung E nach dem Beenden
+--   14.12. (Mo)  Anordnung S, ausgeblendet um 21:00
+--   15.12. (Di)  Wiederholung R dienstags, ausgeblendet um 21:00
 --   09.12. (Mi)  Zeitfenster C
 --   11.12. (Fr)  Wiederholung D, naechster Termin 18.12. (Fr)
 --   16.12. (Mi)  Beendung von A, Zeitfenster von B
 --   17.12. (Do)  Wiederholungen G und H, H beendet (naechster Termin 24.12.)
+--   21.12. (Mo)  Zeitfenster J, ausgeblendet um 21:00
+--   28.12. (Mo)  Zeitfenster N, ausgeblendet seit jeher (-infinity)
 --   23.12. (Mi)  Gleichstand erstellt_am Anordnung = Beendung
 --   30.12. (Mi)  festpreise_ende an Liste F
 -- ---------------------------------------------------------------------------
@@ -28,8 +32,9 @@ create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
 
 -- Wie 222: Keine echte Liste aus dev darf einen Fall verdecken. Beides rollt
--- mit der Transaktion zurueck.
-update public.preisliste set aktiv = false where not ist_standard;
+-- mit der Transaktion zurueck. ausgeblendet_am = -infinity (ausgeblendet seit
+-- jeher), sonst gaelten die Listen fuer jeden Zeitpunkt vor dem Lauf weiter.
+update public.preisliste set aktiv = false, ausgeblendet_am = '-infinity' where not ist_standard;
 delete from public.preisliste_uebersteuerung;
 
 create temporary table kennung (name text primary key, id uuid);
@@ -460,6 +465,57 @@ insert into tap (zeile) select is(
   private.aktive_preisliste('2026-12-24 20:00+01'),
   (select id from kennung where name = 'h'),
   'am naechsten Donnerstag gilt H wieder');
+
+-- ---------------------------------------------------------------------------
+-- Ausblenden wirkt nur nach vorn (Review Task 2, I-1), auf jeder Stufe:
+-- Eine Liste zaehlt fuer Zeitpunkte vor ausgeblendet_am weiter, danach
+-- nicht. -infinity heisst: fuer keinen Zeitpunkt (Nachtrag der vorher
+-- ausgeblendeten Listen, ausgeblendet angelegte Listen).
+-- ---------------------------------------------------------------------------
+
+insert into kennung values
+  ('s',  '66666666-6666-4666-8666-000000000009'),
+  ('r',  '66666666-6666-4666-8666-000000000010'),
+  ('j',  '66666666-6666-4666-8666-000000000011'),
+  ('n',  '66666666-6666-4666-8666-000000000012');
+
+insert into public.preisliste (id, bezeichnung, aktiv, ausgeblendet_am)
+values ((select id from kennung where name = 's'), 'zzz-test-260-S', false, '2026-12-14 21:00+01');
+
+insert into public.preisliste (id, bezeichnung, wiederholungsregel, aktiv, ausgeblendet_am)
+values ((select id from kennung where name = 'r'), 'zzz-test-260-R',
+        '{"wochentage":[2],"start":"18:00","dauer_minuten":300}', false, '2026-12-15 21:00+01');
+
+insert into public.preisliste (id, bezeichnung, gueltig_von, gueltig_bis, aktiv, ausgeblendet_am)
+values ((select id from kennung where name = 'j'), 'zzz-test-260-J',
+        '2026-12-21 18:00+01', '2026-12-21 23:00+01', false, '2026-12-21 21:00+01'),
+       ((select id from kennung where name = 'n'), 'zzz-test-260-N',
+        '2026-12-28 18:00+01', '2026-12-28 23:00+01', false, '-infinity');
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 's'), (select id from profil where name = 'anna'),
+        '2026-12-14 18:00+01', '2026-12-14 23:00+01', '2026-12-14 18:00+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste(zeitpunkt), erwartet, satz)
+  from (values
+    ('2026-12-14 20:59:59+01'::timestamptz, (select id from kennung where name = 's'),
+     'Stufe 1: eine Sekunde vor dem Ausblenden gilt die Anordnung von S noch'),
+    ('2026-12-14 21:00:00+01'::timestamptz, (select id from kennung where name = 'standardliste'),
+     'Stufe 1: ab dem Ausblenden nicht mehr (ausgeblendet_am gehoert dazu)'),
+    ('2026-12-15 20:00+01'::timestamptz, (select id from kennung where name = 'r'),
+     'Stufe 3: vor dem Ausblenden gilt der Durchgang von R'),
+    ('2026-12-15 21:30+01'::timestamptz, (select id from kennung where name = 'standardliste'),
+     'Stufe 3: danach nicht mehr'),
+    ('2026-12-22 20:00+01'::timestamptz, (select id from kennung where name = 'standardliste'),
+     'Stufe 3: auch der naechste Dienstag nicht'),
+    ('2026-12-21 20:00+01'::timestamptz, (select id from kennung where name = 'j'),
+     'Stufe 2: vor dem Ausblenden gilt das Zeitfenster J'),
+    ('2026-12-21 21:30+01'::timestamptz, (select id from kennung where name = 'standardliste'),
+     'Stufe 2: danach nicht mehr'),
+    ('2026-12-28 20:00+01'::timestamptz, (select id from kennung where name = 'standardliste'),
+     'ausgeblendet seit jeher (-infinity): N gilt auch mitten im eigenen Zeitfenster nicht')
+  ) as f(zeitpunkt, erwartet, satz);
 
 -- ---------------------------------------------------------------------------
 -- Nachtrag M1.2: aktuelle_preisliste() bei einer Anordnung auf die

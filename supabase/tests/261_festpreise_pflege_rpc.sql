@@ -29,8 +29,11 @@ create temporary table tap (nr serial primary key, zeile text);
 insert into tap (zeile) select no_plan();
 
 -- Wie 260: Keine echte Liste und keine echte Anordnung aus dev darf einen
--- Fall verdecken. Beides rollt mit der Transaktion zurueck.
-update public.preisliste set aktiv = false where not ist_standard;
+-- Fall verdecken. Beides rollt mit der Transaktion zurueck. ausgeblendet_am
+-- = -infinity: ausgeblendet seit jeher. Mit dem Vorgabewert des Triggers
+-- (jetzt) gaelten die Listen fuer jeden Zeitpunkt VOR jetzt weiter, und genau
+-- dort fragen die Bons dieser Datei.
+update public.preisliste set aktiv = false, ausgeblendet_am = '-infinity' where not ist_standard;
 delete from public.preisliste_uebersteuerung;
 
 create temporary table kennung (name text primary key, id uuid);
@@ -56,7 +59,13 @@ insert into kennung values
   -- Bons
   ('bon_liste',     '88888888-8888-4888-8888-000000261001'),
   ('bon_vorher',    '88888888-8888-4888-8888-000000261002'),
-  ('bon_nachher',   '88888888-8888-4888-8888-000000261003');
+  ('bon_nachher',   '88888888-8888-4888-8888-000000261003'),
+  ('bon_versteckt', '88888888-8888-4888-8888-000000261004'),
+  -- Fall 3b: k per festpreise_ausblenden, p per einfachem update, n
+  -- ausgeblendet angelegt (Kennung vergibt die Datenbank, wird nachgetragen)
+  ('k',             '66666666-6666-4666-8666-000000261011'),
+  ('p',             '66666666-6666-4666-8666-000000261012'),
+  ('n',             '66666666-6666-4666-8666-000000261013');
 
 create temporary table profil (name text primary key, id uuid, anzeigename text);
 insert into profil
@@ -100,7 +109,9 @@ values ((select id from kennung where name = 'e'),     'zzz-test-261-E'),
        ((select id from kennung where name = 'leer'),  'zzz-test-261-leer'),
        ((select id from kennung where name = 'pos'),   'zzz-test-261-Preis'),
        ((select id from kennung where name = 'anord'), 'zzz-test-261-Einschalten'),
-       ((select id from kennung where name = 'beend'), 'zzz-test-261-Beendung');
+       ((select id from kennung where name = 'beend'), 'zzz-test-261-Beendung'),
+       ((select id from kennung where name = 'k'),     'zzz-test-261-K'),
+       ((select id from kennung where name = 'p'),     'zzz-test-261-P');
 
 -- bonliste: ein Zeitfenster, das vor einer Viertelstunde endete. Damit
 -- entsteht ein Bon auf ihr, ohne dass sie einen Preis, eine Anordnung oder
@@ -113,7 +124,9 @@ insert into public.preisliste_position (preisliste_id, artikel_id, preis_cent, g
 values ((select id from kennung where name = 'e'),
         (select id from kennung where name = 'artikel'), 200, now() - interval '2 hours'),
        ((select id from kennung where name = 'pos'),
-        (select id from kennung where name = 'artikel'), 250, now() - interval '2 hours');
+        (select id from kennung where name = 'artikel'), 250, now() - interval '2 hours'),
+       ((select id from kennung where name = 'k'),
+        (select id from kennung where name = 'artikel'), 180, now() - interval '2 hours');
 
 -- Lange vorbei: eine Anordnung auf anord und eine Beendung auf beend, beide
 -- vor drei Tagen.
@@ -602,6 +615,12 @@ insert into tap (zeile) select ok(
   not (select aktiv from public.preisliste where id = (select id from kennung where name = 'w')),
   'die Liste ist ausgeblendet');
 
+insert into tap (zeile) select ok(
+  coalesce((select ausgeblendet_am from public.preisliste where id = (select id from kennung where name = 'w'))
+           = (select von from public.preisliste_beendung
+               where preisliste_id = (select id from kennung where name = 'w')), false),
+  'ausgeblendet_am ist derselbe Zeitpunkt wie von der Beendung');
+
 -- Einblenden ist der einfache update, als Verwalterin ueber die Policy.
 do $einblenden_w$
 declare
@@ -620,6 +639,10 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'einblenden_w'), '1',
   'Einblenden: die Verwalterin setzt aktiv wieder auf true');
 
+insert into tap (zeile) select ok(
+  (select ausgeblendet_am is null from public.preisliste where id = (select id from kennung where name = 'w')),
+  'Einblenden loescht ausgeblendet_am');
+
 insert into tap (zeile) select is(
   private.aktive_preisliste(clock_timestamp()),
   (select id from kennung where name = 'standardliste'),
@@ -637,7 +660,8 @@ insert into tap (zeile) select is(
 
 -- Aufraeumen fuer die folgenden Faelle: w liefe morgen wieder und soll in
 -- keiner spaeteren Probe mitzaehlen.
-update public.preisliste set aktiv = false where id = (select id from kennung where name = 'w');
+update public.preisliste set aktiv = false, ausgeblendet_am = '-infinity'
+ where id = (select id from kennung where name = 'w');
 
 -- ---------------------------------------------------------------------------
 -- Fall 3: Ausblenden einer Liste ohne laufenden Grund.
@@ -673,6 +697,228 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select ok(
   not (select aktiv from public.preisliste where id = (select id from kennung where name = 'o')),
   'die Liste ist ausgeblendet');
+
+insert into tap (zeile) select ok(
+  (select ausgeblendet_am >= now() and ausgeblendet_am <= clock_timestamp()
+     from public.preisliste where id = (select id from kennung where name = 'o')),
+  'ausgeblendet_am ist der Zeitpunkt des Aufrufs');
+
+insert into anker values ('o_aus',
+  (select ausgeblendet_am from public.preisliste where id = (select id from kennung where name = 'o')));
+
+-- Ein zweites Ausblenden laesst den Zeitpunkt stehen. Ein neuer liesse die
+-- Liste fuer die Zeit dazwischen rueckwirkend wieder gelten.
+do $ausblenden_o2$
+declare
+  v_liste uuid := (select id from kennung where name = 'o');
+  v_code  text;
+begin
+  set local role authenticated;
+  begin
+    perform public.festpreise_ausblenden(v_liste);
+    v_code := 'kein Fehler';
+  exception when others then
+    v_code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('ausblenden_o2', v_code);
+end
+$ausblenden_o2$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'ausblenden_o2'), 'kein Fehler',
+  'ein zweites Ausblenden derselben Liste gelingt');
+
+insert into tap (zeile) select is(
+  (select ausgeblendet_am from public.preisliste where id = (select id from kennung where name = 'o')),
+  (select zeit from anker where name = 'o_aus'),
+  'und laesst ausgeblendet_am unveraendert');
+
+-- ---------------------------------------------------------------------------
+-- Fall 3b (Review I-1): Ausblenden wirkt nur nach vorn, auch fuer den
+-- spaet uebertragenen Bon. k gilt ueber eine Anordnung seit 20 Minuten
+-- (juengster Beginn, sticht die laufende Anordnung von e, die erst ab ihrer
+-- Beendung endet). Ausgeblendet ueber festpreise_ausblenden; danach kommt ein
+-- Bon, der vor zehn Minuten kassiert wurde.
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'k'), (select id from profil where name = 'anna'),
+        now() - interval '20 minutes', now() + interval '1 hour', now() - interval '20 minutes');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste(clock_timestamp()),
+  (select id from kennung where name = 'k'),
+  'Vorbedingung: k gilt gerade');
+
+do $ausblenden_k$
+declare
+  v_liste   uuid := (select id from kennung where name = 'k');
+  v_bon     uuid := (select id from kennung where name = 'bon_versteckt');
+  v_artikel uuid := (select id from kennung where name = 'artikel');
+  v_code    text;
+begin
+  set local role authenticated;
+  begin
+    perform public.festpreise_ausblenden(v_liste);
+    v_code := 'kein Fehler';
+  exception when others then
+    v_code := sqlstate;
+  end;
+  insert into befund values ('ausblenden_k', v_code);
+
+  begin
+    insert into ergebnis values ('bon_versteckt', public.kassieren(
+      v_bon, jsonb_build_array(jsonb_build_object('artikel_id', v_artikel, 'menge', 1)),
+      now() - interval '10 minutes', v_liste, null));
+    v_code := 'kein Fehler';
+  exception when others then
+    v_code := sqlstate;
+  end;
+  insert into befund values ('bon_versteckt', v_code);
+  reset role;
+end
+$ausblenden_k$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'ausblenden_k'), 'kein Fehler',
+  'festpreise_ausblenden der geltenden Liste k gelingt');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'bon_versteckt'), 'kein Fehler',
+  'ein Bon, kassiert vor dem Ausblenden und danach uebertragen, wird angenommen (kein SK013)');
+
+insert into tap (zeile) select is(
+  (select b.preisliste_id from public.bon b where b.id = (select id from kennung where name = 'bon_versteckt')),
+  (select id from kennung where name = 'k'),
+  'und mit der ausgeblendeten Festpreisliste gebucht (Ausblenden wirkt nur nach vorn)');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'summe_cent')::integer from ergebnis where schluessel = 'bon_versteckt'),
+  180,
+  'zum Festpreis 180 statt 350');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste(clock_timestamp()),
+  (select id from kennung where name = 'standardliste'),
+  'nach dem Ausblenden gilt die Standardliste');
+
+-- Der einfache Weg des Clients (update aktiv = false, speicherePreisliste)
+-- ist ebenso nur nach vorn wirksam: Der Trigger setzt ausgeblendet_am.
+-- p gilt ueber eine Anordnung seit fuenf Minuten.
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'p'), (select id from profil where name = 'anna'),
+        now() - interval '5 minutes', now() + interval '1 hour', now() - interval '5 minutes');
+
+do $ausblenden_p$
+declare
+  v_liste  uuid := (select id from kennung where name = 'p');
+  v_zeilen integer;
+begin
+  set local role authenticated;
+  update public.preisliste set aktiv = false where id = v_liste;
+  get diagnostics v_zeilen = row_count;
+  reset role;
+  insert into befund values ('ausblenden_p', v_zeilen::text);
+end
+$ausblenden_p$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'ausblenden_p'), '1',
+  'die Verwalterin blendet p per update aus');
+
+insert into tap (zeile) select ok(
+  (select ausgeblendet_am > now() and ausgeblendet_am <= clock_timestamp()
+     from public.preisliste where id = (select id from kennung where name = 'p')),
+  'der Trigger setzt ausgeblendet_am auf den Zeitpunkt der Anweisung');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste(now()),
+  (select id from kennung where name = 'p'),
+  'vor dem Ausblenden gilt p weiter');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste(clock_timestamp()),
+  (select id from kennung where name = 'standardliste'),
+  'danach nicht mehr');
+
+do $einblenden_p$
+declare
+  v_liste  uuid := (select id from kennung where name = 'p');
+  v_zeilen integer;
+begin
+  set local role authenticated;
+  update public.preisliste set aktiv = true where id = v_liste;
+  get diagnostics v_zeilen = row_count;
+  reset role;
+  insert into befund values ('einblenden_p', v_zeilen::text);
+end
+$einblenden_p$;
+
+insert into tap (zeile) select ok(
+  (select aktiv and ausgeblendet_am is null
+     from public.preisliste where id = (select id from kennung where name = 'p')),
+  'Einblenden per update loescht ausgeblendet_am');
+
+-- Aufraeumen: p liefe sonst bis in einer Stunde und verdeckte Fall 4.
+update public.preisliste set aktiv = false, ausgeblendet_am = '-infinity'
+ where id = (select id from kennung where name = 'p');
+
+-- Ausgeblendet angelegt (speicherePreisliste schickt aktiv auch beim
+-- Anlegen): ausgeblendet seit jeher, auch wenn ihr Zeitfenster vergangen ist.
+do $anlegen_n$
+declare
+  v_code  text;
+begin
+  set local role authenticated;
+  begin
+    -- Ohne id: authenticated hat kein Spaltenrecht darauf, die Kennung
+    -- vergibt die Datenbank.
+    insert into public.preisliste (bezeichnung, gueltig_von, gueltig_bis, aktiv)
+    values ('zzz-test-261-N', now() - interval '3 hours', now() - interval '1 hour', false);
+    v_code := 'kein Fehler';
+  exception when others then
+    v_code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('anlegen_n', v_code);
+end
+$anlegen_n$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'anlegen_n'), 'kein Fehler',
+  'eine ausgeblendet angelegte Liste verletzt die Bedingung nicht');
+
+update kennung set id = (select id from public.preisliste where bezeichnung = 'zzz-test-261-N')
+ where name = 'n';
+
+insert into tap (zeile) select is(
+  (select ausgeblendet_am from public.preisliste where id = (select id from kennung where name = 'n')),
+  '-infinity'::timestamptz,
+  'sie ist ausgeblendet seit jeher');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'n'), now() - interval '2 hours'),
+  null::timestamptz,
+  'und ist auch in ihrem vergangenen Zeitfenster kein Festpreis-Grund');
+
+-- Die Bedingung: aktiv und ausgeblendet_am sagen dasselbe.
+insert into tap (zeile) select throws_ok(
+  format($$update public.preisliste set ausgeblendet_am = now() where id = %L$$,
+         (select id from kennung where name = 'leer')),
+  '23514', null,
+  'eine eingeblendete Liste mit ausgeblendet_am wird abgewiesen');
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.preisliste set ausgeblendet_am = null where id = %L$$,
+         (select id from kennung where name = 'o')),
+  '23514', null,
+  'eine ausgeblendete Liste ohne ausgeblendet_am wird abgewiesen');
+
+insert into tap (zeile) select ok(
+  not has_column_privilege('authenticated', 'public.preisliste', 'ausgeblendet_am', 'UPDATE')
+  and not has_column_privilege('authenticated', 'public.preisliste', 'ausgeblendet_am', 'INSERT'),
+  'authenticated kann ausgeblendet_am nicht selbst schreiben');
 
 -- ---------------------------------------------------------------------------
 -- Fall 4: Ausblenden einer ueberdeckten Liste. u hat eine laufende Anordnung
