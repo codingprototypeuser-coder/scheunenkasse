@@ -98,6 +98,8 @@ interface Rueckfrage {
   bezeichnung: string
   /** Gilt die Liste in diesem Augenblick? Beim Oeffnen festgehalten. */
   giltGerade: boolean
+  /** Liess sich nicht pruefen, ob die Liste gilt? Dann sagt die Rueckfrage das, statt zu schweigen. */
+  unklar?: boolean
   /** Nur fuer 'beenden': Hat die Liste eine Wiederholungsregel? */
   wiederholt?: boolean
 }
@@ -177,13 +179,10 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   // wiederverwenden laesst.
   const aktuelle = useAsync(() => ladeAktivePreisliste(client), [client])
   const beendungen = useAsync(() => ladeBeendungen(client), [client])
-  // Die drei folgenden Ladevorgaenge haben einen harmlosen Rueckfall: ohne
-  // Loeschbarkeit bietet die Zeile "Ausblenden" an, ohne aktive Liste steht
-  // kein Hinweis "Gerade gelten Festpreise" da, ohne Beendungen fehlen im
-  // Verlauf nur deren Zeilen. Die Datenbank lehnt jede Aktion ohnehin selbst ab.
+  // Nur dieser Ladevorgang hat einen harmlosen Rueckfall: ohne Loeschbarkeit
+  // bietet die Zeile "Ausblenden" an, und die Datenbank lehnt jede Aktion
+  // ohnehin selbst ab. Fehler bei aktuelle und beendungen sind sichtbar.
   useWarneBeiFehler(loeschbarLaden, 'Loeschbarkeit der Festpreislisten nicht geladen; Zeilen bieten nur "Ausblenden" an.')
-  useWarneBeiFehler(aktuelle, 'Geltende Preisliste nicht geladen; kein Hinweis "Gerade gelten Festpreise".')
-  useWarneBeiFehler(beendungen, 'Beendungen nicht geladen; der Verlauf zeigt sie nicht.')
   const loeschbar = loeschbarLaden.phase === 'bereit' ? loeschbarLaden.daten : new Set<string>()
 
   const [zeigeAusgeblendete, setZeigeAusgeblendete] = useState(false)
@@ -333,6 +332,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       id: s.id,
       bezeichnung: s.bezeichnung,
       giltGerade: aktuelle.phase === 'bereit' && aktuelle.daten.id === s.id,
+      unklar: aktuelle.phase === 'fehler',
     })
   }
 
@@ -610,6 +610,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
+      {aktuelle.phase === 'fehler' && (
+        <Hinweis art="fehler" titel="Es ließ sich nicht prüfen, ob gerade Festpreise gelten"
+          aktionen={<Knopf onClick={aktuelle.neuLaden}>Erneut versuchen</Knopf>}>
+          <p>{aktuelle.fehler.message}</p>
+        </Hinweis>
+      )}
+
       {aktuelle.phase === 'bereit' && !aktuelle.daten.istStandard && (
         <Hinweis
           titel={`Gerade gelten Festpreise: „${aktuelle.daten.bezeichnung}“ bis ${formatiereZeitpunkt(aktuelle.daten.giltBis)}`}
@@ -772,6 +779,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           </Hinweis>
         )}
 
+        {beendungen.phase === 'fehler' && (
+          <Hinweis art="fehler" titel="Der Verlauf ist unvollständig"
+            aktionen={<Knopf onClick={beendungen.neuLaden}>Erneut versuchen</Knopf>}>
+            <p>{beendungen.fehler.message}</p>
+          </Hinweis>
+        )}
+
         {verlauf.phase === 'bereit' && verlaufsliste.length === 0 && (
           <p className="text-text-schwach">Es wurde noch nichts eingeschaltet.</p>
         )}
@@ -901,6 +915,9 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           <div className="flex flex-col gap-4">
             {rueckfrage.art === 'ausblenden' && rueckfrage.giltGerade && (
               <p>Diese Festpreise gelten gerade. Ab sofort gelten die normalen Preise.</p>
+            )}
+            {rueckfrage.art === 'ausblenden' && rueckfrage.unklar === true && (
+              <p>Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.</p>
             )}
             {rueckfrage.art === 'beenden' && <p>Ab sofort gelten die normalen Preise.</p>}
             {rueckfrage.art === 'beenden' && rueckfrage.wiederholt === true && (

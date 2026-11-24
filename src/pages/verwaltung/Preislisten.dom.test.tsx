@@ -478,6 +478,36 @@ describe('Preislisten', () => {
       await waitFor(() => expect(ladeAktivePreisliste).toHaveBeenCalledTimes(2))
     })
 
+    it('zeigt einen Hinweis mit „Erneut versuchen“, wenn sich die geltende Liste nicht laden lässt', async () => {
+      vi.mocked(ladeAktivePreisliste).mockRejectedValueOnce(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+        .mockResolvedValue(LAEUFT)
+      await baue()
+      expect(await screen.findByText('Es ließ sich nicht prüfen, ob gerade Festpreise gelten')).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+      expect(await screen.findByText(/Gerade gelten Festpreise: „Sommerfest“/)).toBeDefined()
+      expect(screen.queryByText('Es ließ sich nicht prüfen, ob gerade Festpreise gelten')).toBeNull()
+    })
+
+    it('sagt beim Ausblenden, dass sich nicht prüfen ließ, ob die Festpreise gelten', async () => {
+      vi.mocked(ladeAktivePreisliste).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+      await baue()
+      await screen.findByText('Es ließ sich nicht prüfen, ob gerade Festpreise gelten')
+      fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' }))
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByText('Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.')).toBeDefined()
+      expect(dialog.queryByText(/Diese Festpreise gelten gerade/)).toBeNull()
+    })
+
+    it('zeigt einen Hinweis mit „Erneut versuchen“, wenn sich die Beendungen nicht laden lassen', async () => {
+      vi.mocked(ladeBeendungen).mockRejectedValueOnce(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+        .mockResolvedValue([])
+      await baue()
+      expect(await screen.findByText('Der Verlauf ist unvollständig')).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+      await waitFor(() => expect(screen.queryByText('Der Verlauf ist unvollständig')).toBeNull())
+      expect(ladeBeendungen).toHaveBeenCalledTimes(2)
+    })
+
     it('zeigt im Verlauf, wer wann beendet hat', async () => {
       vi.mocked(ladeUebersteuerungen).mockResolvedValue([
         { id: 'u1', preislisteId: 's1', giltAb: '2026-07-12T16:00:00Z', giltBis: '2026-07-12T21:00:00Z',
