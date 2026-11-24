@@ -294,3 +294,62 @@ Sommerfest: 12.07. 18:00 bis 23:00, beendet von Anna um 21:04
 4. `text:woerter`, `text:umlaute`, Typprüfung, Lint, Build, `vd:abgleich`.
 5. Handabnahme auf dev: eine Liste einschalten, an der Kasse verkaufen, beenden,
    wieder verkaufen; Bon-Preise prüfen.
+
+## Nachtrag beim Bau (24.11.2026)
+
+Dieser Entwurf bleibt als Geschichte stehen; verbindlich ist die
+Spezifikation 3.1 (F-43 Ergänzung 3.1, F-45 Ergänzung 3.1, F-46, Abschnitte 6,
+7, 7.1, 7.2). Gebaut wurde in den Migrationen `20261124120000` bis
+`20261124120200`. Wo der Bau vom Text oben abweicht:
+
+1. **`festpreise_beenden(p_preisliste_id)` ohne `p_erwartet_aktiv`.** Die
+   Liste selbst ist die Behauptung des Clients; ein zweiter Parameter hätte
+   dasselbe noch einmal gesagt.
+2. **`preisliste_beendung` hat RLS an und keine Policy**, kein Privileg für
+   `authenticated`. Gelesen wird ausschließlich über
+   `public.festpreise_beendungen()`, das die Namen mitliefert. Oben stand
+   „Lesen: Verwalter und Admin per RLS“.
+3. **`bis` ist das Maximum der Enden aller laufenden Gründe**
+   (`private.festpreise_ende = max(ende)`), nicht das `gilt_bis` der jüngsten
+   Anordnung.
+4. **Ein gemeinsamer Kern `private.festpreise_gruende(zeitpunkt)`** trägt die
+   drei Festpreis-Stufen einmal; `aktive_preisliste`, `festpreise_ende` und
+   `aktuelle_preisliste` (`gilt_bis`) lesen daraus. Stufen, Rang und
+   Gleichstand sind unverändert.
+5. **`erstellt_am` der Beendung ist `von`**, beides aus `clock_timestamp()`
+   nach der Sperre, nicht die Vorgabe `now()`.
+6. **Ausblenden ist zeitbewusst** (Entscheidung beim Bau). Ein nacktes
+   `aktiv = false` nahm einer laufenden Liste auch für spät übertragene Bons
+   von vorher den Festpreis, weil die Preisermittlung den heutigen Wert von
+   `aktiv` las. Neu: Spalte `preisliste.ausgeblendet_am` (null eingeblendet,
+   `-infinity` nie gültig gewesen, auch für ausgeblendet angelegte Listen),
+   Bedingung `aktiv = (ausgeblendet_am is null)`, Trigger beim Anlegen und beim
+   Wechsel von `aktiv`, Filter `(p.aktiv or p_zeitpunkt < p.ausgeblendet_am)`.
+   `festpreise_ausblenden` legt eine Beendung für **jeden** laufenden Grund an,
+   auch wenn die Liste gerade von einer anderen überdeckt ist, und fasst nur
+   eingeblendete Listen an. Oben stand „Gilt sie nicht, setzt sie nur
+   `aktiv = false`“.
+7. **Der Satz „keinen Wettlauf zwischen Beenden und Einschalten“ stimmt
+   nicht.** Ein Einschalten, dessen Transaktion beginnt, bevor ein
+   gleichzeitiges Beenden die Uhr liest, trägt das frühere `erstellt_am` und
+   wird von der Beendung gedeckt, obwohl es danach festgeschrieben wird. Das
+   Fenster ist Millisekunden breit und wird hingenommen (F-43).
+8. **Einblenden hat eine bekannte Grenze.** Es löscht `ausgeblendet_am`;
+   ein Zeitfenster oder Durchgang, der erst während der Ausblendung lief, ist
+   von keiner Beendung gedeckt und löst danach für nachgereichte Bons wieder
+   auf. Die Behauptung des Clients fängt das (SK013), nichts geht still (F-46).
+9. **Unlöschbar wird auch eine überdeckte Liste**, an der beim Ausblenden ein
+   Grund lief, nicht nur die gerade geltende.
+10. **Die Seite:** Ein Fehler der Datenbank schließt die Rückfrage und steht
+    danach im Hinweis der Seite (Entscheidung beim Bau). Datumsangaben im Verlauf
+    und das Ende im Hinweis „Gerade gelten Festpreise: …“ tragen das Jahr. Die
+    eigene Verlaufszeile einer Beendung lautet „<Liste>: beendet von <Name> am
+    <Datum> um <Uhrzeit>“, ohne „gilt wieder ab dem nächsten Termin“. Scheitert
+    das Laden der geltenden Liste oder des Beendungsverlaufs, steht ein
+    sichtbarer Hinweis mit „Erneut versuchen“ (Entscheidung beim Bau); nur die
+    Löschbarkeit fällt mit `console.warn` still auf „Ausblenden“ zurück.
+11. **Dem Bauenden überlassen, so entschieden:** Die Löschbarkeit liest
+    `public.festpreise_loeschbar()`. Gespeicherte Monatsabrechnungen halten
+    `preisliste_bezeichnung` in `bericht_daten` selbst fest
+    (`monatsabschluss_buchen`) und behalten nach einem Umbenennen den alten
+    Namen; die Live-Umsätze zeigen den neuen.

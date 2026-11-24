@@ -23,8 +23,9 @@ import type { Punktkennung } from '../lib/navigation'
  * wegdriften; eine abgeleitete Angabe kann es nicht.
  *
  * DIE HILFE BESCHREIBT NUR, WAS ES GIBT. Kein Offlinepuffer, kein Teilstorno,
- * kein Preislistenwechsel an der Kasse, keine Sonderliste zum Bearbeiten oder
- * Loeschen, kein Loeschen eines Kontos, kein CSV der Bewegungsdaten. Die
+ * kein Preislistenwechsel an der Kasse, kein Loeschen einer Festpreisliste,
+ * die nicht leer ist (seit Spezifikation 3.1 nur Ausblenden), kein Loeschen
+ * eines Kontos, kein CSV der Bewegungsdaten. Die
  * vollstaendige Liste steht im Plan dieser Etappe; was dort als "nicht
  * vorhanden" gefuehrt wird, wird hier nicht behauptet.
  */
@@ -321,6 +322,30 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Geräten und hat immer ein ausdrückliches Ende. Unter „Preislisten“ hält
         „Eingeschaltet“ jedes Einschalten fest. Früher: Aktivierung, Jetzt
         aktivieren.
+      </>
+    ),
+  },
+  {
+    begriff: 'Beenden',
+    erklaerung: (
+      <>
+        Gerade geltende Festpreise unter „Preislisten“ mit „Jetzt beenden“
+        sofort beenden. Das wirkt nur ab jetzt: Bons, die vorher kassiert
+        wurden, behalten den Festpreis. Eine Liste, die sich wiederholt, gilt
+        beim nächsten Termin wieder. „Eingeschaltet“ hält fest, wer wann beendet
+        hat. Wer danach wieder einschaltet, hat sofort wieder Festpreise.
+      </>
+    ),
+  },
+  {
+    begriff: 'Ausblenden',
+    erklaerung: (
+      <>
+        Eine Festpreisliste aus der Übersicht nehmen, ohne sie zu löschen. Ab
+        dann gilt sie nicht mehr, auch nicht in ihrem Zeitfenster oder nach
+        ihrer Wiederholung. Unter „Ausgeblendete anzeigen“ bleibt sie
+        erreichbar und kommt mit „Einblenden“ zurück. Löschen lässt sich nur
+        eine leere Liste.
       </>
     ),
   },
@@ -752,7 +777,7 @@ export const HILFE = {
         sie einen eigenen Festpreis führt.
       </p>
     ),
-    werZusatz: <>Ein Benutzer kann keine Preisliste einschalten.</>,
+    werZusatz: <>Ein Benutzer kann keine Preisliste einschalten, ändern oder beenden.</>,
     soGehtEs: (
       <ol>
         <li>
@@ -769,6 +794,26 @@ export const HILFE = {
           In der Zeile der Liste „Einschalten bis …“ wählen, „Gilt bis“ setzen
           und „Einschalten“.
         </li>
+        <li>
+          Gelten gerade Festpreise, steht oben „Gerade gelten Festpreise: …“
+          mit dem Namen und dem Ende. „Jetzt beenden“ beendet sie sofort, nach
+          einer Rückfrage.
+        </li>
+        <li>
+          „Ändern“ in der Zeile öffnet „Festpreise ändern“. Bezeichnung, Art der
+          Gültigkeit, Zeitfenster und Wiederholung lassen sich jederzeit
+          berichtigen, auch bei einer Liste, mit der schon kassiert wurde.
+        </li>
+        <li>
+          „Ausblenden“ nimmt eine Liste aus der Übersicht, nach einer Rückfrage.
+          Sie gilt danach nicht mehr. Unter „Ausgeblendete anzeigen“ steht sie
+          weiter und kommt mit „Einblenden“ zurück.
+        </li>
+        <li>
+          „Löschen“ steht statt „Ausblenden“ nur bei einer leeren Liste: kein
+          Preis eingetragen, nie damit kassiert, nie eingeschaltet und nie
+          beendet. Gelöscht wird erst nach einer Rückfrage.
+        </li>
       </ol>
     ),
     woraufAchten: (
@@ -778,12 +823,35 @@ export const HILFE = {
           Eine Festpreisliste ist kein vollständiger zweiter Katalog.
         </li>
         <li>
-          Zurück zu den normalen Preisen geht es über deren eigene Zeile
-          „Einschalten bis …“.
+          Nach „Jetzt beenden“ gelten die normalen Preise, außer eine andere
+          Festpreisliste ist zur selben Zeit an der Reihe. Eine Liste, die sich
+          wiederholt, gilt beim nächsten Termin wieder. Wer sie ganz stoppen
+          will, blendet sie aus.
         </li>
         <li>
-          Eine angelegte Festpreisliste lässt sich nachträglich weder ändern
-          noch löschen. Wer sich vertan hat, legt eine neue an.
+          Beenden und Ausblenden wirken nur ab jetzt. Ein Bon, der vorher
+          kassiert wurde, behält den Festpreis, auch wenn er erst später
+          übertragen wird.
+        </li>
+        <li>
+          Wer zu früh beendet hat, schaltet die Liste mit „Einschalten bis …“
+          wieder ein. Das gilt sofort. Eine Änderung an Name oder Zeit holt
+          beendete Festpreise dagegen nicht zurück.
+        </li>
+        <li>
+          Gilt eine Liste gerade, endet sie mit dem Ausblenden sofort. Die
+          Rückfrage sagt das vorher.
+        </li>
+        <li>
+          Sobald ein Preis eingetragen ist, lässt sich eine Liste nicht mehr
+          löschen, nur noch ausblenden. Dasselbe gilt, sobald mit ihr kassiert,
+          sie eingeschaltet oder beendet wurde. So bleibt nachvollziehbar, wozu
+          ein gebuchter Bon gehört.
+        </li>
+        <li>
+          Eine Änderung gilt für alles, was danach kassiert wird. Gebuchte Bons
+          behalten ihre Preise. Ein neuer Name erscheint auch rückwirkend unter
+          „Umsätze“; eine gespeicherte Monatsabrechnung behält den alten.
         </li>
         <li>
           Gebucht wird immer zu dem Preis, der zum Verkaufszeitpunkt galt, auch
@@ -791,7 +859,7 @@ export const HILFE = {
         </li>
         <li>
           „Eingeschaltet“ unten auf der Seite hält fest, welche Liste wann
-          eingeschaltet war.
+          eingeschaltet war und wer wann beendet hat.
         </li>
       </ul>
     ),

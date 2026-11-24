@@ -179,3 +179,56 @@ describe('HILFE in einfachen Woertern', () => {
     expect(karte(HILFE.monatsabschluss)).toContain('„Stand vom …“')
   })
 })
+
+/**
+ * Spezifikation 3.1 (Festpreise pflegen): Die Karte nennt die neuen Knoepfe
+ * mit ihrem Bildschirmnamen, und der alte Rat "legt eine neue an" ist weg,
+ * weil er seither falsch ist.
+ */
+describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
+  const karte = textAus(
+    [HILFE.preislisten.wozu, HILFE.preislisten.werZusatz, HILFE.preislisten.soGehtEs, HILFE.preislisten.woraufAchten],
+  )
+  const begriff = (name: string) => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === name)
+    if (eintrag === undefined) throw new Error(`Kein Glossareintrag "${name}"`)
+    return textAus(eintrag.erklaerung)
+  }
+
+  it.each(['„Ändern“', '„Festpreise ändern“', '„Ausblenden“', '„Einblenden“', '„Ausgeblendete anzeigen“',
+    '„Löschen“', '„Jetzt beenden“', '„Gerade gelten Festpreise: …“'])('nennt %s auf der Karte', (knopf) => {
+    expect(karte).toContain(knopf)
+  })
+
+  it('gibt den alten Rat nicht mehr, eine neue Liste anzulegen', () => {
+    expect(karte).not.toContain('legt eine neue an')
+    expect(karte).not.toContain('weder ändern')
+  })
+
+  it('sagt, dass Beenden und Ausblenden nur nach vorn wirken und Einschalten sofort gilt', () => {
+    expect(karte).toContain('Ein Bon, der vorher kassiert wurde, behält den Festpreis')
+    expect(karte).toContain('Wer zu früh beendet hat, schaltet die Liste mit „Einschalten bis …“ wieder ein')
+  })
+
+  it('sagt, wann eine Liste nur noch ausgeblendet werden kann', () => {
+    expect(karte).toContain('Sobald ein Preis eingetragen ist')
+  })
+
+  it('fuehrt „Beenden“ und „Ausblenden“ direkt nach „Einschalten“', () => {
+    const begriffe = GLOSSAR.map((eintrag) => eintrag.begriff)
+    const einschalten = begriffe.indexOf('Einschalten')
+
+    expect(einschalten).toBeGreaterThanOrEqual(0)
+    expect(begriffe.slice(einschalten + 1, einschalten + 3)).toEqual(['Beenden', 'Ausblenden'])
+  })
+
+  it('erklaert „Beenden“ mit dem Knopf und der Wirkung nur nach vorn', () => {
+    expect(begriff('Beenden')).toContain('„Jetzt beenden“')
+    expect(begriff('Beenden')).toContain('behalten den Festpreis')
+  })
+
+  it('erklaert „Ausblenden“ mit dem Weg zurueck', () => {
+    expect(begriff('Ausblenden')).toContain('„Ausgeblendete anzeigen“')
+    expect(begriff('Ausblenden')).toContain('„Einblenden“')
+  })
+})
