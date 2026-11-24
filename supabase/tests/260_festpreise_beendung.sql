@@ -479,16 +479,33 @@ values ((select id from kennung where name = 'standardliste'), (select id from p
 create temporary table sicht (id uuid, ist_standard boolean, gilt_bis timestamptz);
 grant insert, select on sicht to authenticated;
 
+-- Mit Ausnahmezweig: Wuerfe aktuelle_preisliste, braeche sonst die ganze
+-- Datei ab und keine Zusicherung kaeme zurueck.
+create temporary table befund (schluessel text primary key, wert text);
+grant insert, select on befund to authenticated;
+
 do $aktuell$
+declare
+  v_code text;
 begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
                       'role', 'authenticated')::text, true);
   set local role authenticated;
-  insert into sicht select a.id, a.ist_standard, a.gilt_bis from public.aktuelle_preisliste() a;
+  begin
+    insert into sicht select a.id, a.ist_standard, a.gilt_bis from public.aktuelle_preisliste() a;
+    v_code := 'kein Fehler';
+  exception when others then
+    v_code := sqlstate;
+  end;
   reset role;
+  insert into befund values ('aktuell', v_code);
 end
 $aktuell$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'aktuell'), 'kein Fehler',
+  'aktuelle_preisliste gelingt fuer Anna');
 
 insert into tap (zeile) select is(
   (select id from sicht),
