@@ -489,6 +489,33 @@ describe('Wochenuebersicht: Teilen', () => {
     ).toBeTruthy()
   })
 
+  it('nimmt die Meldung des Knopfs weg, sobald eine andere Woche geladen ist', async () => {
+    // useAsync behaelt die alten Daten bis zur Antwort, der Knopf bliebe also
+    // eingehaengt und mit ihm „Text kopiert“ der vorigen Woche.
+    geladen().mockImplementation((_client, von, bis) => Promise.resolve(daten({ von, bis })))
+    await bereit()
+    teilenSetzen(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+      writable: true,
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+    expect(await screen.findByText('Text kopiert. Jetzt in WhatsApp oder Mail einfügen.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Diese Woche' }))
+
+    await screen.findByRole('link', { name: 'Drucken' })
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Drucken' }).getAttribute('href')).toBe(
+        '/druck/wochenuebersicht?von=2026-11-23&bis=2026-11-29',
+      ),
+    )
+    expect(screen.queryByText('Text kopiert. Jetzt in WhatsApp oder Mail einfügen.')).toBeNull()
+    expect(screen.queryByText(/Die Tabellen bitte über/)).toBeNull()
+  })
+
   it('zeigt keinen Knopf, solange keine Daten da sind', async () => {
     geladen().mockReturnValue(new Promise(() => {}))
     zeigen()

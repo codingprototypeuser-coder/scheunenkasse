@@ -371,7 +371,11 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             <Knopf onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![1]!.name, csvDateien![1]!.inhalt))}>
               Einkäufe als CSV
             </Knopf>
+            {/* Der key haengt den Knopf je Zeitraum neu ein: useAsync behaelt
+                die alten Daten bis zur Antwort, und „Text kopiert“ der
+                vorigen Woche bliebe sonst unter der neuen stehen. */}
             <Teilenknopf
+              key={`${daten.von}|${daten.bis}`}
               auftrag={{
                 titel: 'Wochenübersicht',
                 text: wochenTeiltext(daten, ENTNAHMEZWECKE),
