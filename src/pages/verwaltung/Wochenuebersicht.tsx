@@ -120,14 +120,22 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
 
   // Der Fehlersatz eines Downloads: dateiHerunterladen wirft, und onClick
   // hat keine Fehlergrenze. Ohne dieses Fangen schwiege die Seite.
-  const [dateiFehler, setDateiFehler] = useState<string | null>(null)
+  //
+  // ER GEHOERT ZU SEINEM ZEITRAUM und geht, sobald ein anderer gilt
+  // (Abschlusspruefung M5). Der Zeitraum steht in der Adresse und aendert sich
+  // auch ohne diese Seite: der Menuepunkt "Wochenübersicht" (dieselbe Route,
+  // ohne Parameter) und die Zurueck-Taste lassen sie eingehaengt. Deshalb
+  // traegt der Fehler seinen Zeitraum mit, und die Darstellung raeumt ihn ab,
+  // wenn er nicht mehr passt (State waehrend der Darstellung angleichen, wie
+  // React es fuer abgeleiteten State vorsieht; kein Effect).
+  const [dateiFehler, setDateiFehler] = useState<(Zeitraum & { satz: string }) | null>(null)
+  if (dateiFehler !== null && !gleich(dateiFehler, { von, bis })) setDateiFehler(null)
+  const dateiFehlerSatz = dateiFehler !== null && gleich(dateiFehler, { von, bis }) ? dateiFehler.satz : null
 
-  // Jede Aenderung des Zeitraums geht hier durch, Felder wie Schnellknoepfe.
-  // Der Fehlersatz eines Downloads gehoert zum alten Zeitraum und geht mit
-  // (Abschlusspruefung M5).
+  // Jede Aenderung des Zeitraums von dieser Seite aus, Felder wie
+  // Schnellknoepfe.
   function setzeZeitraum(neu: Zeitraum) {
     setSuche({ von: neu.von, bis: neu.bis }, { replace: true })
-    setDateiFehler(null)
   }
 
   function waehle(wahl: 'letzte' | 'diese') {
@@ -139,7 +147,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
       aktion()
       setDateiFehler(null)
     } catch (fehler) {
-      setDateiFehler(fehler instanceof Error ? fehler.message : 'Unbekannter Fehler.')
+      setDateiFehler({ von, bis, satz: fehler instanceof Error ? fehler.message : 'Unbekannter Fehler.' })
     }
   }
 
@@ -322,9 +330,9 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             )}
           </section>
 
-          {dateiFehler !== null && (
+          {dateiFehlerSatz !== null && (
             <Hinweis art="fehler" titel="Die Datei konnte nicht gespeichert werden">
-              <p>{dateiFehler}</p>
+              <p>{dateiFehlerSatz}</p>
             </Hinweis>
           )}
 

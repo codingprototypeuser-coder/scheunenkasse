@@ -1,7 +1,7 @@
 // fireEvent und KEINE jest-dom-Matcher — dieselbe Begruendung wie in
 // Auswertungen.dom.test.tsx.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
+import { Link, MemoryRouter, useLocation, useNavigationType } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
@@ -406,6 +406,27 @@ describe('Wochenuebersicht: Ausgabe', () => {
     fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-11-21' } })
 
     await waitFor(() => expect(geladen()).toHaveBeenLastCalledWith(CLIENT, '2026-11-16', '2026-11-21'))
+    expect(screen.queryByText('Dieser Browser kann keine Dateien speichern.')).toBeNull()
+  })
+
+  it('nimmt ihn auch weg, wenn der Menuepunkt die Adresse ohne Zeitraum laedt', async () => {
+    // Dieselbe Route, die Seite bleibt eingehaengt: nur die Adresse aendert sich.
+    render(
+      <MemoryRouter initialEntries={['/verwaltung/wochenuebersicht?von=2026-11-02&bis=2026-11-08']}>
+        <Link to="/verwaltung/wochenuebersicht">Menüpunkt</Link>
+        <WochenuebersichtSeite client={CLIENT} />
+      </MemoryRouter>,
+    )
+    await screen.findByRole('heading', { name: /^Abrechnungen/ })
+    vi.mocked(dateiHerunterladen).mockImplementationOnce(() => {
+      throw new Error('Dieser Browser kann keine Dateien speichern.')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnungen als CSV' }))
+    expect(await screen.findByText('Dieser Browser kann keine Dateien speichern.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Menüpunkt' }))
+
+    await waitFor(() => expect(geladen()).toHaveBeenLastCalledWith(CLIENT, '2026-11-16', '2026-11-22'))
     expect(screen.queryByText('Dieser Browser kann keine Dateien speichern.')).toBeNull()
   })
 
