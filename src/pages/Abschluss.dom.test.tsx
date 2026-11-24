@@ -354,39 +354,164 @@ describe('Bargeldvorgänge', () => {
     )
   })
 
-  it('verlangt bei einer Entnahme eine Begruendung, bevor sie abgeschickt wird', async () => {
-    // Die Tabellenbedingung erzwingt sie ohnehin (SK088). Der Client fragt
-    // vorher, damit niemand fuer einen Tippfehler auf den Server warten muss —
-    // das ist Bequemlichkeit und keine Wache.
+  it('zeigt die Gruppe „Zweck“ nur bei „Geld entnommen“, mit vier Knöpfen in fester Reihenfolge', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    expect(screen.queryByRole('group', { name: 'Zweck' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
+    expect(screen.queryByRole('group', { name: 'Zweck' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    const gruppe = screen.getByRole('group', { name: 'Zweck' })
+    const knoepfe = within(gruppe).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Feier', 'Baumaterial', 'Einkauf', 'Sonstiges'])
+    // Keine Vorauswahl.
+    expect(knoepfe.map((k) => k.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false'])
+  })
+
+  it('sperrt „Buchen“ ohne Zweck und sagt es sichtbar', async () => {
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
-    expect(await screen.findByText(/Bitte angeben, wofür das Geld entnommen wurde/)).toBeDefined()
+    expect(screen.getByText('Bitte einen Zweck wählen.')).toBeDefined()
+    const buchen = screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement
+    expect(buchen.disabled).toBe(true)
+    fireEvent.click(buchen)
     expect(bucheBargeld).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
+    expect(screen.queryByText('Bitte einen Zweck wählen.')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('benennt die Begruendungspflicht der Entnahme, statt sie wegzulassen', async () => {
-    // Befund H-1 der Handabnahme vom 09.09.2026: Bis dahin stand bei einer
-    // Entnahme schlicht „Kommentar" — die Pflicht ergab sich nur daraus, dass
-    // „(freiwillig)" FEHLTE. Wer die Zeile hoert statt sie zu sehen, hat den
-    // Unterschied zweier fast gleicher Beschriftungen zu deuten und erfaehrt
-    // die Pflicht erst aus SK088, also nach dem Druck auf „Buchen".
+  it('bucht eine Entnahme mit Zweck „Feier“ ohne Kommentar', async () => {
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
-    // Einlage und Trinkgeld: ausdruecklich freiwillig.
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
+        kennung: expect.any(String),
+        typ: 'entnahme',
+        betragCent: 10000,
+        kommentar: null,
+        anTresor: false,
+        zweck: 'feier',
+        uebergebenAm: null,
+      }),
+    )
+  })
+
+  it('verlangt bei „Sonstiges“ einen Kommentar von drei Zeichen und sperrt davor', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    expect(screen.getByLabelText('Kommentar (freiwillig)')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Sonstiges' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
+
+    const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
+    expect(kommentar.getAttribute('aria-required')).toBe('true')
+    expect(
+      screen.getByText(
+        'Bitte bei „Sonstiges“ kurz angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.',
+      ),
+    ).toBeDefined()
+    expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(kommentar, { target: { value: ' ab ' } })
+    expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(kommentar, { target: { value: 'Gas' } })
+    const buchen = screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement
+    expect(buchen.disabled).toBe(false)
+    fireEvent.click(buchen)
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ zweck: 'sonstiges', kommentar: 'Gas' }),
+      ),
+    )
+  })
+
+  it('verwirft den Zweck beim Wechsel der Art und schickt ihn nicht', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ typ: 'einlage', zweck: null }),
+      ),
+    )
+  })
+
+  it('wählt nach einem Artwechsel nichts vor', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+
+    expect(screen.getByRole('button', { name: 'Feier' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText('Bitte einen Zweck wählen.')).toBeDefined()
+  })
+
+  it('schickt aus dem Tresor-Dialog nie einen Zweck', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ typ: 'entnahme', anTresor: true, zweck: null }),
+      ),
+    )
+  })
+
+  it('zeigt den Zweck in der Liste und bei alten Zeilen nichts dazu', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [
+      { ...ENTNAHME, id: 'g-5', zweck: 'feier', kommentar: 'Bier' },
+      ENTNAHME,
+    ])
+
+    expect(await screen.findByText('Geld entnommen · Feier')).toBeDefined()
+    expect(screen.getByText('Geld entnommen')).toBeDefined()
+  })
+
+  it('benennt die Pflicht des Kommentars, statt sie wegzulassen', async () => {
+    // Befund H-1 der Handabnahme vom 09.09.2026: Die Pflicht wird benannt und
+    // nicht durch das Fehlen von „(freiwillig)" angedeutet. Seit dem Zweck gilt
+    // sie nur noch bei „Sonstiges“.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     expect(screen.getByLabelText('Kommentar (freiwillig)')).toBeDefined()
 
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
-
+    fireEvent.click(screen.getByRole('button', { name: 'Sonstiges' }))
     const pflicht = screen.getByLabelText('Kommentar (Pflicht)')
-    expect(pflicht).toBeDefined()
-    // Und maschinenlesbar, nicht nur als Wort in der Beschriftung.
     expect(pflicht.getAttribute('aria-required')).toBe('true')
 
     fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
@@ -400,8 +525,9 @@ describe('Bargeldvorgänge', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
-    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), {
+    fireEvent.change(screen.getByLabelText('Kommentar (freiwillig)'), {
       target: { value: 'in den Tresor' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
@@ -413,7 +539,7 @@ describe('Bargeldvorgänge', () => {
         betragCent: 10000,
         kommentar: 'in den Tresor',
         anTresor: false,
-        zweck: null,
+        zweck: 'einkauf',
         uebergebenAm: null,
       }),
     )
@@ -1757,7 +1883,7 @@ describe('Einfache Wörter, Kassengröße und Erklärungen', () => {
     expect(within(gruppe).getByLabelText('Übung')).toBeDefined()
   })
 
-  it('erklärt „Geld eingelegt“ am Betrag und den Kommentar bei „Geld entnommen“', async () => {
+  it('erklärt „Geld eingelegt“ am Betrag', async () => {
     await baueMitPeriode()
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
 
@@ -1766,14 +1892,6 @@ describe('Einfache Wörter, Kassengröße und Erklärungen', () => {
         name: 'Betrag',
         description:
           'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Nie die Einnahmen, die rechnet die App selbst.',
-      }),
-    ).toBeDefined()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
-    expect(
-      screen.getByRole('textbox', {
-        name: 'Kommentar (Pflicht)',
-        description: 'Wofür das Geld rausging, zum Beispiel Einkauf oder Feier.',
       }),
     ).toBeDefined()
   })

@@ -29,6 +29,7 @@ import { Unterschiedsatz } from '../abschluss/Unterschiedsatz'
 import {
   bargeldbeschriftung,
   DETAIL_OEFFNEN,
+  ENTNAHMEZWECKE,
   GEGENZEICHNEN_FERTIG,
   GEGENZEICHNEN_SCHON,
   KORREKTUR_FERTIG,
@@ -44,6 +45,7 @@ import type {
   Bargeldzeile,
   Beteiligter,
   Detaildaten,
+  Entnahmezweck,
   Korrekturfeld,
   Zaehlzeile,
 } from '../abschluss/typen'
@@ -93,8 +95,22 @@ const BARGELDTYPEN: { wert: Bargeldtyp; text: string }[] = [
 ]
 
 // Spiegel von SK088; der Wortlaut folgt dem Satz der Datenbank.
-const ENTNAHME_OHNE_GRUND =
-  'Bitte angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.'
+const SONSTIGES_OHNE_GRUND =
+  'Bitte bei „Sonstiges“ kurz angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.'
+
+const ZWECK_FEHLT = 'Bitte einen Zweck wählen.'
+
+/**
+ * Warum „Buchen" im Dialog gesperrt ist, oder null. Ein gesperrter Knopf hat
+ * immer einen sichtbaren Grund daneben. Bequemlichkeit und KEINE Wache (N-13):
+ * Die Datenbank prueft Zweck (SK126, SK127) und Kommentar (SK088) selbst.
+ */
+function bargeldSperrgrund(typ: Bargeldtyp, zweck: Entnahmezweck | null, kommentar: string) {
+  if (typ !== 'entnahme') return null
+  if (zweck === null) return ZWECK_FEHLT
+  if (zweck === 'sonstiges' && kommentar.trim().length < 3) return SONSTIGES_OHNE_GRUND
+  return null
+}
 
 const BARGELD_LEER = 'Seit der letzten Abrechnung wurde noch kein Geld ein- oder ausgetragen.'
 
@@ -138,6 +154,8 @@ interface Bargeldentwurf {
   betrag: string
   betragFehler: string | null
   kommentar: string
+  /** Nur bei „Geld entnommen“ gesetzt; ein Artwechsel verwirft ihn. */
+  zweck: Entnahmezweck | null
 }
 
 /**
@@ -171,7 +189,7 @@ interface Eroeffnungsentwurf {
 }
 
 function neuerBargeldentwurf(): Bargeldentwurf {
-  return { kennung: neueKennung(), typ: 'einlage', betrag: '', betragFehler: null, kommentar: '' }
+  return { kennung: neueKennung(), typ: 'einlage', betrag: '', betragFehler: null, kommentar: '', zweck: null }
 }
 
 function neuerTresorentwurf(): Tresorentwurf {
@@ -207,7 +225,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   // Erklaerungszeilen fuer Felder, die kein Geldfeld sind (Spezifikation 3.0).
   const gezaehltHilfeId = useId()
   const anlassHilfeId = useId()
-  const kommentarHilfeId = useId()
+  const sperrgrundId = useId()
 
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
@@ -526,6 +544,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     }
   }
 
+  const sperrgrund =
+    entwurf === null ? null : bargeldSperrgrund(entwurf.typ, entwurf.zweck, entwurf.kommentar)
+  const kommentarPflicht = entwurf?.typ === 'entnahme' && entwurf.zweck === 'sonstiges'
+
   async function bargeldBuchen(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (entwurf === null) return
@@ -541,8 +563,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     // erzwingen das ohnehin. Der Client fragt vorher, damit niemand fuer einen
     // Tippfehler auf den Server warten muss — das ist Bequemlichkeit und
     // KEINE Wache (N-13).
-    if (entwurf.typ === 'entnahme' && kommentar.length < 3) {
-      setBargeldFehler(ENTNAHME_OHNE_GRUND)
+    const sperrgrund = bargeldSperrgrund(entwurf.typ, entwurf.zweck, kommentar)
+    if (sperrgrund !== null) {
+      setBargeldFehler(sperrgrund)
       return
     }
 
@@ -556,8 +579,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         kommentar: kommentar === '' ? null : kommentar,
         anTresor: false,
         uebergebenAm: null,
-        // Vorlaeufig: Der Dialog waehlt den Zweck erst mit Task 3.
-        zweck: null,
+        // Nur eine Entnahme traegt einen Zweck (sonst SK127).
+        zweck: entwurf.typ === 'entnahme' ? entwurf.zweck : null,
       })
       setSchonGebucht(
         antwort.bereitsGebucht
@@ -1494,12 +1517,35 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   betonung={entwurf.typ === art.wert ? 'haupt' : 'zweit'}
                   aria-pressed={entwurf.typ === art.wert}
                   disabled={bucht}
-                  onClick={() => setEntwurf({ ...entwurf, typ: art.wert })}
+                  onClick={() =>
+                    setEntwurf({
+                      ...entwurf,
+                      typ: art.wert,
+                      zweck: art.wert === 'entnahme' ? entwurf.zweck : null,
+                    })
+                  }
                 >
                   {art.text}
                 </Knopf>
               ))}
             </div>
+
+            {entwurf.typ === 'entnahme' && (
+              <div role="group" aria-label="Zweck" className="flex flex-wrap gap-2">
+                {ENTNAHMEZWECKE.map((zweck) => (
+                  <Knopf
+                    key={zweck.wert}
+                    type="button"
+                    betonung={entwurf.zweck === zweck.wert ? 'haupt' : 'zweit'}
+                    aria-pressed={entwurf.zweck === zweck.wert}
+                    disabled={bucht}
+                    onClick={() => setEntwurf({ ...entwurf, zweck: zweck.wert })}
+                  >
+                    {zweck.text}
+                  </Knopf>
+                ))}
+              </div>
+            )}
 
             <Geldfeld
               beschriftung="Betrag"
@@ -1515,34 +1561,37 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               onFehler={(fehler) => setEntwurf({ ...entwurf, betragFehler: fehler })}
             />
 
-            <div className="flex flex-col gap-1">
-              <label className="flex flex-col gap-1">
-                <span>
-                  {/* Die Pflicht wird BENANNT und nicht durch das Weglassen von
-                      „(freiwillig)" angedeutet. Wer die Zeile nur hoert, hoerte
-                      sonst zweimal fast dasselbe und erfuehre die Pflicht erst
-                      aus SK088, also nach dem Druck auf „Buchen". */}
-                  Kommentar{entwurf.typ === 'entnahme' ? ' (Pflicht)' : ' (freiwillig)'}
-                </span>
-                <input
-                  className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
-                  autoComplete="off"
-                  aria-required={entwurf.typ === 'entnahme'}
-                  aria-describedby={entwurf.typ === 'entnahme' ? kommentarHilfeId : undefined}
-                  disabled={bucht}
-                  value={entwurf.kommentar}
-                  onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
-                />
-              </label>
-              {entwurf.typ === 'entnahme' && (
-                <p id={kommentarHilfeId} className="text-sm text-text-schwach">
-                  Wofür das Geld rausging, zum Beispiel Einkauf oder Feier.
-                </p>
-              )}
-            </div>
+            <label className="flex flex-col gap-1">
+              <span>
+                {/* Die Pflicht wird BENANNT und nicht durch das Weglassen von
+                    „(freiwillig)" angedeutet. Pflicht ist der Kommentar nur bei
+                    „Sonstiges", denn dort ist er der einzige Hinweis, wofuer
+                    das Geld rausging. */}
+                Kommentar{kommentarPflicht ? ' (Pflicht)' : ' (freiwillig)'}
+              </span>
+              <input
+                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+                autoComplete="off"
+                aria-required={kommentarPflicht}
+                disabled={bucht}
+                value={entwurf.kommentar}
+                onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
+              />
+            </label>
+
+            {sperrgrund !== null && (
+              <p id={sperrgrundId} className="text-sm text-text-schwach">
+                {sperrgrund}
+              </p>
+            )}
 
             <div className="flex flex-wrap gap-2">
-              <Knopf type="submit" betonung="haupt" disabled={bucht}>
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                disabled={bucht || sperrgrund !== null}
+                aria-describedby={sperrgrund !== null ? sperrgrundId : undefined}
+              >
                 Buchen
               </Knopf>
               <Knopf
