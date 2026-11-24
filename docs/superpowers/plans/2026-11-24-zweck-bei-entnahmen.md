@@ -139,7 +139,8 @@ Verhalten (Texte verbindlich, siehe Global Constraints):
 
 - [ ] Gesamtlauf wie `.github/workflows/ci.yml` plus `npm run test:db`.
 - [ ] Push, Pull Request, CI grün; `gh workflow run db-tests.yml --ref feat/zweck-bei-entnahmen -f abbild=true` grün.
-- [ ] Prod-Ausflug A (ein Bash-Aufruf mit `trap` zurück auf dev): Probelauf; maschinell prüfen, dass genau `20261124140000` offen ist; vorher lesend zählen, wie viele Kassen-Entnahmen ohne Zweck es in prod gibt (sie bleiben gültig).
+- [ ] Prod-Ausflug A (ein Bash-Aufruf mit `trap` zurück auf dev): Probelauf; maschinell prüfen, dass genau `20261124140000` und `20261124140100` offen sind (die zweite ist der Idempotenz-Anker aus der Endabnahme); vorher lesend zählen, wie viele Kassen-Entnahmen ohne Zweck es in prod gibt (sie bleiben gültig).
 - [ ] Prod-Ausflug B: Push, Liste, Abbild prod, `diff` gegen dev (nur `erweiterung pgtap in extensions`).
+- [ ] **Push nach prod und Fast-Forward-Merge unmittelbar nacheinander, ausserhalb der Barzeiten.** Zwischen beiden läuft in prod die neue Funktion, aber überall noch das alte Bundle: Jede neue Kassen-Entnahme von jedem Gerät bekommt dann SK126. Erst der Deploy nach dem Merge bringt die Zweckauswahl.
 - [ ] Fast-Forward-Merge auf `main`; Live-Site: „Bitte einen Zweck wählen.“ im ausgelieferten Bundle; CI und Smoke auf `main` grün.
 - [ ] Handabnahme auf **dev**, nie in prod (Geldeinträge sind unveränderlich).

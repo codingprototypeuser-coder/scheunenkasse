@@ -231,16 +231,27 @@ von oben abweichen, gilt Spezifikation 3.3.
   wofür“) und die Abrechnungskarte („Bei ‚Geld entnommen‘ ist ein Kommentar
   Pflicht“) sagten Pflichtkommentar bei jeder Entnahme. Beide sagen jetzt
   Zweck, Kommentar nur bei „Sonstiges“ Pflicht; neuer Glossareintrag „Zweck“.
-- **Prüfreihenfolge in `bargeld_buchen`:** SK089, SK127, SK126, SK087,
-  Kommentarlänge, SK088 nur bei `sonstiges`. Die Zweckprüfungen stehen vor Betrag
-  und Kommentar, damit ein Tresor mit Zweck SK127 bekommt und nicht den Satz eines
-  anderen Fehlers.
-- **Wiederholung aus der Zeit vor der Migration (Ledgerentscheid R1).** Ein
-  Gerät, das vor der Migration eine Entnahme gebucht hat und sie danach mit
-  derselben Kennung wiederholt, bekommt SK126 statt „bereits gebucht“: Die
-  Zweckprüfung steht vor dem Einfügen, an dem die Idempotenz hängt. Das Fenster
-  ist eng (der Tag der Auslieferung), der Satz nennt den Ausweg (Seite neu
-  laden), und die Zeile existiert bereits, es geht also nichts verloren.
-  In Spezifikation 3.3 (F-17) steht der Satz dazu.
+- **Prüfreihenfolge in `bargeld_buchen`:** SK001, SK086, dann der
+  Idempotenz-Anker, dann SK089, SK127, SK126, SK087, Kommentarlänge, SK088 nur
+  bei `sonstiges`. Die Zweckprüfungen stehen vor Betrag und Kommentar, damit ein
+  Tresor mit Zweck SK127 bekommt und nicht den Satz eines anderen Fehlers.
+- **Wiederholung aus der Zeit vor der Migration (Ledgerentscheid R1,
+  korrigiert in der Endabnahme).** R1 hatte hingenommen, dass ein Gerät, das vor
+  der Migration eine Entnahme gebucht hat und sie danach mit derselben Kennung
+  wiederholt, SK126 statt „bereits gebucht“ bekommt. Der Preis war höher als
+  angenommen: Der Satz bittet um Neuladen, das Neuladen verwirft Entwurf und
+  Kennung, und wer die Entnahme danach noch einmal einträgt, bucht eine zweite,
+  unveränderliche Zeile. Das Fenster ist auch nicht eng, denn zwischen dem Push
+  nach prod und dem Netlify-Deploy ist jedes Gerät ein altes. Die
+  Folgemigration `20261124140100` setzt deshalb den Idempotenz-Anker gleich
+  hinter Guard und Kennungsprüfung (Hausfigur, Spezifikation 2.9): Gibt es die
+  Kennung schon, antwortet die Funktion mit „bereits gebucht“, vor jeder
+  anderen Prüfung. Das spätere `on conflict (id) do nothing` bleibt als Wache
+  gegen den Wettlauf. In Spezifikation 3.3 (F-17) steht der Satz dazu.
+- **Reihenfolge im Dialog: Art, Zweck, Betrag.** Die Skizze oben hat den Betrag
+  vor dem Zweck. Gebaut ist die Zweckgruppe direkt unter der Artwahl, weil sie
+  nur bei „Geld entnommen“ erscheint und dort auftauchen soll, wo umgeschaltet
+  wurde; die beiden Knopfreihen stehen beisammen, Betrag und Kommentar folgen
+  als Eingabefelder.
 - **Verfahrensdokumentation 0.1.8:** Kapitel 1.2 (Aufzeichnungen) und 2.3
   (Handgriffe am Tresen) sowie der Satz zur Tresorübergabe in 4.1.
