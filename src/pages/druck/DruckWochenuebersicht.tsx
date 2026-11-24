@@ -129,8 +129,12 @@ export function DruckWochenuebersicht({ client }: { client: Kassenclient }) {
   )
   const daten = zustand.phase === 'bereit' ? zustand.daten : null
 
+  // Zurueck zu genau diesem Zeitraum (Abschlusspruefung M2); ein unlesbarer
+  // ginge auf der Seite ohnehin in die Vorbelegung.
+  const zurueckZu = lesbar ? `/verwaltung/wochenuebersicht?von=${von}&bis=${bis}` : '/verwaltung/wochenuebersicht'
+
   return (
-    <Druckseite titel="Wochenübersicht" zurueck={{ zu: '/verwaltung/wochenuebersicht', text: 'Zurück zur Wochenübersicht' }}>
+    <Druckseite titel="Wochenübersicht" zurueck={{ zu: zurueckZu, text: 'Zurück zur Wochenübersicht' }}>
       {!lesbar && (
         <Hinweis art="fehler" titel="Der Zeitraum fehlt">
           <p>{ZEITRAUM_SATZ}</p>

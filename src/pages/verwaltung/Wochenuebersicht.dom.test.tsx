@@ -1,7 +1,7 @@
 // fireEvent und KEINE jest-dom-Matcher — dieselbe Begruendung wie in
 // Auswertungen.dom.test.tsx.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
@@ -78,13 +78,23 @@ function mitAbend(teil: Partial<WochenAbend> = {}): Wochenuebersicht {
   })
 }
 
-function zeigen() {
+// Macht die Adresse sichtbar: Pfad, Suche und die Art der letzten Navigation.
+function Ort() {
+  const ort = useLocation()
+  const art = useNavigationType()
+  return <output data-testid="ort">{`${ort.pathname}${ort.search} ${art}`}</output>
+}
+
+function zeigen(adresse = '/verwaltung/wochenuebersicht') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[adresse]}>
       <WochenuebersichtSeite client={CLIENT} />
+      <Ort />
     </MemoryRouter>,
   )
 }
+
+const ort = () => screen.getByTestId('ort').textContent
 
 const geladen = () => vi.mocked(ladeWochenuebersicht)
 
@@ -170,6 +180,49 @@ describe('Wochenuebersicht: Zeitraum', () => {
 
     await screen.findByRole('heading', { name: /^Abrechnungen/ })
     expect(geladen()).toHaveBeenCalledTimes(2)
+  })
+
+  it('schreibt den Zeitraum in die Adresse und ersetzt dabei den Verlaufseintrag', async () => {
+    await bereit()
+
+    fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-11-02' } })
+
+    await waitFor(() => expect(ort()).toBe('/verwaltung/wochenuebersicht?von=2026-11-02&bis=2026-11-22 REPLACE'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Diese Woche' }))
+
+    await waitFor(() => expect(ort()).toBe('/verwaltung/wochenuebersicht?von=2026-11-23&bis=2026-11-29 REPLACE'))
+  })
+
+  it('liest einen frei gewaehlten Zeitraum aus der Adresse, ohne gedrueckten Schnellknopf', async () => {
+    zeigen('/verwaltung/wochenuebersicht?von=2026-11-02&bis=2026-11-08')
+
+    await waitFor(() => expect(geladen()).toHaveBeenCalledWith(CLIENT, '2026-11-02', '2026-11-08'))
+    expect(geladen()).toHaveBeenCalledTimes(1)
+    expect((screen.getByLabelText('Von') as HTMLInputElement).value).toBe('2026-11-02')
+    expect((screen.getByLabelText('Bis') as HTMLInputElement).value).toBe('2026-11-08')
+    expect(screen.getByRole('button', { name: 'Letzte Woche' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Diese Woche' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('drueckt den Schnellknopf, dessen Woche in der Adresse steht', async () => {
+    zeigen('/verwaltung/wochenuebersicht?von=2026-11-23&bis=2026-11-29')
+
+    await waitFor(() => expect(geladen()).toHaveBeenCalledWith(CLIENT, '2026-11-23', '2026-11-29'))
+    expect(screen.getByRole('button', { name: 'Diese Woche' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Letzte Woche' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it.each([
+    '?von=gestern&bis=2026-11-08',
+    '?von=2026-11-02',
+    '?von=2026-02-31&bis=2026-03-01',
+  ])('nimmt bei der unlesbaren Adresse „%s“ die Vorbelegung', async (suche) => {
+    zeigen(`/verwaltung/wochenuebersicht${suche}`)
+
+    await waitFor(() => expect(geladen()).toHaveBeenCalledWith(CLIENT, '2026-11-16', '2026-11-22'))
+    expect(geladen()).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Letzte Woche' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('zeigt den Satz zum Neu-Rechnen', async () => {
@@ -340,6 +393,20 @@ describe('Wochenuebersicht: Ausgabe', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrechnungen als CSV' }))
 
     expect(await screen.findByText('Dieser Browser kann keine Dateien speichern.')).toBeTruthy()
+  })
+
+  it('nimmt den Fehlersatz der Datei weg, sobald sich der Zeitraum aendert', async () => {
+    await bereit()
+    vi.mocked(dateiHerunterladen).mockImplementationOnce(() => {
+      throw new Error('Dieser Browser kann keine Dateien speichern.')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnungen als CSV' }))
+    expect(await screen.findByText('Dieser Browser kann keine Dateien speichern.')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-11-21' } })
+
+    await waitFor(() => expect(geladen()).toHaveBeenLastCalledWith(CLIENT, '2026-11-16', '2026-11-21'))
+    expect(screen.queryByText('Dieser Browser kann keine Dateien speichern.')).toBeNull()
   })
 
   it('verlinkt Drucken mit von und bis und fuehrt zu den Umsaetzen', async () => {

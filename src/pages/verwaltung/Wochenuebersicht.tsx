@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
@@ -9,7 +9,7 @@ import { anlassMitNotiz } from '../../abschluss/anlass'
 import { wochenAbendeCsv, wochenEinkaeufeCsv } from '../../auswertung/csv'
 import { ladeWochenuebersicht } from '../../data/wochenuebersicht'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
-import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, letzteWoche } from '../../lib/datetime'
+import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, istKalendertag, letzteWoche } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from './wochenuebersichtTeile'
@@ -30,12 +30,43 @@ import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from './wochenuebersichtTe
  * erscheinen als Satz an der Stelle der Zahlen. Eine veraltete Antwort
  * verwirft useAsync selbst.
  *
+ * DER ZEITRAUM STEHT IN DER ADRESSE (?von=...&bis=..., Abschlusspruefung M2),
+ * damit "Zurück zur Wochenübersicht" auf der Druckseite und die Zurueck-Taste
+ * des Browsers ihn wiederfinden. Geschrieben wird mit replace: Jede
+ * Datumsaenderung ein eigener Verlaufseintrag, und die Zurueck-Taste liefe
+ * sie alle einzeln ab. Siehe zeitraumAusSuche fuer fehlende und unlesbare
+ * Werte.
+ *
  * Die Schnellknoepfe sind Umschalter: fester Name plus aria-pressed, nie ein
- * wechselnder Name (Hausregel, Praezedenz Bestand.tsx). Eine Handaenderung an
- * Von oder Bis loest beide.
+ * wechselnder Name (Hausregel, Praezedenz Bestand.tsx). Welcher gedrueckt ist,
+ * folgt aus dem Vergleich mit letzteWoche und dieseWoche; eine Handaenderung
+ * an Von oder Bis loest beide, solange sie keine dieser Wochen ergibt.
  */
 
 type Schnellwahl = 'letzte' | 'diese' | null
+
+interface Zeitraum {
+  von: string
+  bis: string
+}
+
+/**
+ * Der Zeitraum aus der Adresse. Fehlt einer der beiden Werte oder ist er weder
+ * leer noch ein Kalendertag, gilt fuer beide die Vorbelegung (ohne Parameter
+ * also "Letzte Woche"). Ein LEERER Wert ist dagegen lesbar: Er ist das
+ * geleerte Datumsfeld, und die Seite sagt dann, was fehlt, statt das Feld
+ * unter der Hand zurueckzusetzen.
+ */
+function zeitraumAusSuche(suche: URLSearchParams, vorgabe: Zeitraum): Zeitraum {
+  const von = suche.get('von')
+  const bis = suche.get('bis')
+  const lesbar = (wert: string | null): wert is string => wert !== null && (wert === '' || istKalendertag(wert))
+  return lesbar(von) && lesbar(bis) ? { von, bis } : vorgabe
+}
+
+function gleich(a: Zeitraum, b: Zeitraum): boolean {
+  return a.von === b.von && a.bis === b.bis
+}
 
 const LEERZEITRAUM_SATZ = 'Bitte „Von“ und „Bis“ wählen.'
 
@@ -69,11 +100,14 @@ function Datumsfeld({
 }
 
 export function Wochenuebersicht({ client }: { client: Kassenclient }) {
-  // Vorbelegt mit der letzten Woche; heuteBerlin() nur einmal beim Anlegen.
-  const [anfang] = useState(() => letzteWoche(heuteBerlin()))
-  const [von, setVon] = useState(anfang.von)
-  const [bis, setBis] = useState(anfang.bis)
-  const [schnell, setSchnell] = useState<Schnellwahl>('letzte')
+  const heute = heuteBerlin()
+  const [suche, setSuche] = useSearchParams()
+  const { von, bis } = zeitraumAusSuche(suche, letzteWoche(heute))
+  const schnell: Schnellwahl = gleich({ von, bis }, letzteWoche(heute))
+    ? 'letzte'
+    : gleich({ von, bis }, dieseWoche(heute))
+      ? 'diese'
+      : null
 
   const zeitraumLeer = von === '' || bis === ''
 
@@ -84,16 +118,21 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
 
   const daten = zustand.daten
 
-  function waehle(wahl: 'letzte' | 'diese') {
-    const zeitraum = wahl === 'letzte' ? letzteWoche(heuteBerlin()) : dieseWoche(heuteBerlin())
-    setVon(zeitraum.von)
-    setBis(zeitraum.bis)
-    setSchnell(wahl)
-  }
-
   // Der Fehlersatz eines Downloads: dateiHerunterladen wirft, und onClick
   // hat keine Fehlergrenze. Ohne dieses Fangen schwiege die Seite.
   const [dateiFehler, setDateiFehler] = useState<string | null>(null)
+
+  // Jede Aenderung des Zeitraums geht hier durch, Felder wie Schnellknoepfe.
+  // Der Fehlersatz eines Downloads gehoert zum alten Zeitraum und geht mit
+  // (Abschlusspruefung M5).
+  function setzeZeitraum(neu: Zeitraum) {
+    setSuche({ von: neu.von, bis: neu.bis }, { replace: true })
+    setDateiFehler(null)
+  }
+
+  function waehle(wahl: 'letzte' | 'diese') {
+    setzeZeitraum(wahl === 'letzte' ? letzteWoche(heute) : dieseWoche(heute))
+  }
 
   function herunterladen(aktion: () => void) {
     try {
@@ -129,18 +168,12 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
           <Datumsfeld
             beschriftung="Von"
             wert={von}
-            aufAenderung={(wert) => {
-              setVon(wert)
-              setSchnell(null)
-            }}
+            aufAenderung={(wert) => setzeZeitraum({ von: wert, bis })}
           />
           <Datumsfeld
             beschriftung="Bis"
             wert={bis}
-            aufAenderung={(wert) => {
-              setBis(wert)
-              setSchnell(null)
-            }}
+            aufAenderung={(wert) => setzeZeitraum({ von, bis: wert })}
           />
         </div>
       </div>

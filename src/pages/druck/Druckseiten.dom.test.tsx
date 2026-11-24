@@ -267,7 +267,10 @@ describe('DruckWochenuebersicht', () => {
     const einkaeufe = screen.getByRole('table', { name: 'Einkäufe' })
     expect(within(einkaeufe).getByText('Getränke Huber')).toBeDefined()
 
-    expect(screen.getByRole('link', { name: 'Zurück zur Wochenübersicht' }).getAttribute('href')).toBe('/verwaltung/wochenuebersicht')
+    // Zurueck zu genau diesem Zeitraum, nicht in die Vorbelegung (M2).
+    expect(screen.getByRole('link', { name: 'Zurück zur Wochenübersicht' }).getAttribute('href')).toBe(
+      '/verwaltung/wochenuebersicht?von=2026-11-16&bis=2026-11-22',
+    )
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
     await waitFor(() => expect(document.title).toBe('Wochenübersicht'))
   })
@@ -295,6 +298,10 @@ describe('DruckWochenuebersicht', () => {
       ).toBeDefined()
       expect(ladeWochenuebersicht).not.toHaveBeenCalled()
       expect(screen.queryByRole('table')).toBeNull()
+      // Ein unlesbarer Zeitraum reist nicht mit zurueck.
+      expect(screen.getByRole('link', { name: 'Zurück zur Wochenübersicht' }).getAttribute('href')).toBe(
+        '/verwaltung/wochenuebersicht',
+      )
     },
   )
 
