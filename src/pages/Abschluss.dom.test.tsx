@@ -85,6 +85,7 @@ const TRINKGELD: Bargeldzeile = {
   nachtraeglich: false,
   person: 'Anna',
   kommentar: null,
+  zweck: null,
 }
 
 const ENTNAHME: Bargeldzeile = {
@@ -96,6 +97,7 @@ const ENTNAHME: Bargeldzeile = {
   nachtraeglich: false,
   person: 'Bernd',
   kommentar: 'in den Tresor',
+  zweck: null,
 }
 
 beforeEach(() => {
@@ -346,6 +348,7 @@ describe('Bargeldvorgänge', () => {
         betragCent: 350,
         kommentar: null,
         anTresor: false,
+        zweck: null,
         uebergebenAm: null,
       }),
     )
@@ -410,6 +413,7 @@ describe('Bargeldvorgänge', () => {
         betragCent: 10000,
         kommentar: 'in den Tresor',
         anTresor: false,
+        zweck: null,
         uebergebenAm: null,
       }),
     )
@@ -466,6 +470,7 @@ describe('Tresorübergabe (F-57)', () => {
     nachtraeglich: false,
     person: 'Anna',
     kommentar: null,
+    zweck: null,
   }
 
   const NACHGETRAGEN: Bargeldzeile = {
@@ -477,6 +482,7 @@ describe('Tresorübergabe (F-57)', () => {
     nachtraeglich: true,
     person: 'Anna',
     kommentar: null,
+    zweck: null,
   }
 
   it('heisst in der Liste „An den Tresor" und nicht „Entnahme"', async () => {
@@ -520,6 +526,7 @@ describe('Tresorübergabe (F-57)', () => {
         betragCent: 30000,
         kommentar: null,
         anTresor: true,
+        zweck: null,
         uebergebenAm: null,
       }),
     )

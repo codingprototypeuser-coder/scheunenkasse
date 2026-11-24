@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
-import { bucheBargeld, ladeBargeld } from './bargeld'
+import { bucheBargeld, ladeAbschlussBargeld, ladeBargeld } from './bargeld'
 import { AppError } from '../lib/errors'
 
 const KENNUNG = 'bb111111-1111-4111-8111-111111111111'
@@ -47,6 +47,7 @@ describe('bucheBargeld', () => {
       betragCent: 250,
       kommentar: null,
       anTresor: false,
+      zweck: null,
       uebergebenAm: null,
     })
 
@@ -58,6 +59,7 @@ describe('bucheBargeld', () => {
       p_kommentar: null,
       p_an_tresor: false,
       p_uebergeben_am: null,
+      p_zweck: null,
     })
   })
 
@@ -87,6 +89,7 @@ describe('bucheBargeld', () => {
         betragCent: 250,
         kommentar: null,
         anTresor: false,
+        zweck: null,
         uebergebenAm: null,
       }),
     ).toEqual({ bereitsGebucht: true, uebergebenAm: null, nachtraeglich: null, warnung: null })
@@ -108,6 +111,7 @@ describe('bucheBargeld', () => {
         betragCent: 1000,
         kommentar: null,
         anTresor: false,
+        zweck: null,
         uebergebenAm: null,
       })).rejects.toThrow(satz)
   })
@@ -134,6 +138,7 @@ describe('bucheBargeld', () => {
       betragCent: 30000,
       kommentar: null,
       anTresor: true,
+      zweck: null,
       uebergebenAm: '2026-09-20T20:00',
     })
 
@@ -144,6 +149,7 @@ describe('bucheBargeld', () => {
       p_kommentar: null,
       p_an_tresor: true,
       p_uebergeben_am: '2026-09-20T20:00 Europe/Berlin',
+      p_zweck: null,
     })
   })
 
@@ -169,6 +175,7 @@ describe('bucheBargeld', () => {
       betragCent: 30000,
       kommentar: null,
       anTresor: true,
+      zweck: null,
       uebergebenAm: '',
     })
 
@@ -196,11 +203,75 @@ describe('bucheBargeld', () => {
       betragCent: 30000,
       kommentar: null,
       anTresor: true,
+      zweck: null,
       uebergebenAm: '2026-08-31T22:00',
     })
 
     expect(antwort.warnung).toBe('monat_bereits_abgeschlossen')
     expect(antwort.nachtraeglich).toBe(true)
+  })
+
+  it('schickt den gewaehlten Zweck einer Kassen-Entnahme mit', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { bewegung_id: KENNUNG, bereits_gebucht: false },
+      error: null,
+      status: 200,
+    })
+
+    await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'entnahme',
+      betragCent: 1000,
+      kommentar: null,
+      anTresor: false,
+      uebergebenAm: null,
+      zweck: 'feier',
+    })
+
+    expect((protokoll.rpcArgs as { p_zweck: unknown }).p_zweck).toBe('feier')
+  })
+
+  it('schickt bei einer Tresoruebergabe nie einen Zweck, sondern null', async () => {
+    // Review Focus 3: SK127 liesse jede Uebergabe mit Zweck scheitern.
+    const { client, protokoll } = fakeClient({
+      data: { bewegung_id: KENNUNG, bereits_gebucht: false },
+      error: null,
+      status: 200,
+    })
+
+    await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'entnahme',
+      betragCent: 30000,
+      kommentar: null,
+      anTresor: true,
+      uebergebenAm: null,
+      zweck: null,
+    })
+
+    expect(protokoll.rpcArgs).toHaveProperty('p_zweck', null)
+  })
+
+  it('reicht den SK126-Satz der Datenbank unveraendert durch', async () => {
+    const satz =
+      'Bitte angeben, wofür das Geld entnommen wurde. Fehlt die Auswahl, bitte die Seite neu laden.'
+    const { client } = fakeClient({
+      data: null,
+      error: { message: satz, code: 'SK126' },
+      status: 400,
+    })
+
+    await expect(
+      bucheBargeld(client, {
+        kennung: KENNUNG,
+        typ: 'entnahme',
+        betragCent: 1000,
+        kommentar: null,
+        anTresor: false,
+        uebergebenAm: null,
+        zweck: null,
+      }),
+    ).rejects.toThrow(satz)
   })
 
   it('wirft einen AppError und keinen rohen PostgREST-Fehler', async () => {
@@ -216,6 +287,7 @@ describe('bucheBargeld', () => {
         betragCent: 0,
         kommentar: null,
         anTresor: false,
+        zweck: null,
         uebergebenAm: null,
       })).rejects.toBeInstanceOf(AppError)
   })
@@ -245,6 +317,7 @@ describe('ladeBargeld', () => {
           nachtraeglich: false,
           person: 'Anna',
           kommentar: 'Wechselgeld geholt',
+          zweck: null,
         },
       ],
       error: null,
@@ -261,6 +334,7 @@ describe('ladeBargeld', () => {
         nachtraeglich: false,
         person: 'Anna',
         kommentar: 'Wechselgeld geholt',
+        zweck: null,
       },
     ])
   })
@@ -310,6 +384,59 @@ describe('ladeBargeld', () => {
     })
 
     expect((await ladeBargeld(client))[0]?.kommentar).toBeNull()
+  })
+
+  it('bildet den Zweck einer Entnahme ab, in der Periode und im Abschluss', async () => {
+    const roh = {
+      id: 'g-4',
+      typ: 'entnahme',
+      betrag_cent: 1500,
+      gebucht_am: '2026-09-09T17:20:00+00:00',
+      uebergeben_am: null,
+      nachtraeglich: false,
+      person: 'Anna',
+      kommentar: null,
+      zweck: 'baumaterial',
+    }
+    const a = fakeClient({ data: [roh], error: null, status: 200 })
+    expect((await ladeBargeld(a.client))[0]?.zweck).toBe('baumaterial')
+
+    const b = fakeClient({ data: [roh], error: null, status: 200 })
+    expect((await ladeAbschlussBargeld(b.client, 'x'))[0]?.zweck).toBe('baumaterial')
+  })
+
+  it('haelt einen fehlenden Zweck als null fest, auch bei alten Zeilen', async () => {
+    const { client } = fakeClient({
+      data: [
+        {
+          id: 'g-5',
+          typ: 'entnahme',
+          betrag_cent: 500,
+          gebucht_am: '2026-09-09T17:25:00+00:00',
+          uebergeben_am: null,
+          nachtraeglich: false,
+          person: 'Anna',
+          kommentar: 'alt',
+          zweck: null,
+        },
+        {
+          id: 'g-6',
+          typ: 'entnahme',
+          betrag_cent: 500,
+          gebucht_am: '2026-09-09T17:26:00+00:00',
+          uebergeben_am: null,
+          nachtraeglich: false,
+          person: 'Anna',
+          kommentar: 'ohne Schluessel',
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = await ladeBargeld(client)
+    expect(zeilen[0]?.zweck).toBeNull()
+    expect(zeilen[1]?.zweck).toBeNull()
   })
 
   it('gibt bei leerer Antwort eine leere Liste zurueck und wirft nicht', async () => {

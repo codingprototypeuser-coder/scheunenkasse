@@ -7,7 +7,7 @@
  * Betrag ausschliesslich ueber <Betrag cent={} />.
  */
 
-import type { Bargeldzeile, Korrekturfeld } from './typen'
+import type { Bargeldzeile, Entnahmezweck, Korrekturfeld } from './typen'
 
 export const DETAIL_OEFFNEN = 'Ansehen'
 export const DETAIL_TITEL = 'Abrechnung'
@@ -26,6 +26,24 @@ export const BARGELD_LEER = 'In diesem Zeitraum wurde noch kein Geld ein- oder a
 export const TRESOR_MARKE = 'übergeben am'
 
 /**
+ * Die Zwecke einer Kassen-Entnahme in der Reihenfolge der Auswahl. Der Wert
+ * ist der Enum der Datenbank, der Text steht am Bildschirm.
+ */
+export const ENTNAHMEZWECKE: readonly { wert: Entnahmezweck; text: string }[] = [
+  { wert: 'feier', text: 'Feier' },
+  { wert: 'baumaterial', text: 'Baumaterial' },
+  { wert: 'einkauf', text: 'Einkauf' },
+  { wert: 'sonstiges', text: 'Sonstiges' },
+]
+
+export function zweckText(zweck: Entnahmezweck): string {
+  const treffer = ENTNAHMEZWECKE.find((z) => z.wert === zweck)
+  // Der Typ schliesst einen unbekannten Wert aus; die Rueckfalllinie schuetzt
+  // nur vor einem neuen Enum-Wert, den dieser Stand noch nicht kennt.
+  return treffer === undefined ? zweck : treffer.text
+}
+
+/**
  * Die Beschriftung einer Zeile der Bargeldliste.
  *
  * Eine Tresoruebergabe IST entnommenes Geld, aber „Geld entnommen" waere hier
@@ -35,7 +53,10 @@ export const TRESOR_MARKE = 'übergeben am'
 export function bargeldbeschriftung(zeile: Bargeldzeile): string {
   if (zeile.uebergebenAm !== null) return 'An den Tresor'
   if (zeile.typ === 'einlage') return 'Geld eingelegt'
-  if (zeile.typ === 'entnahme') return 'Geld entnommen'
+  if (zeile.typ === 'entnahme') {
+    // Alte Entnahmen tragen keinen Zweck: ohne Mittelpunkt, wie bisher.
+    return zeile.zweck === null ? 'Geld entnommen' : `Geld entnommen \u00b7 ${zweckText(zeile.zweck)}`
+  }
   return 'Trinkgeld'
 }
 

@@ -556,6 +556,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         kommentar: kommentar === '' ? null : kommentar,
         anTresor: false,
         uebergebenAm: null,
+        // Vorlaeufig: Der Dialog waehlt den Zweck erst mit Task 3.
+        zweck: null,
       })
       setSchonGebucht(
         antwort.bereitsGebucht
@@ -604,6 +606,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         kommentar: bemerkung === '' ? null : bemerkung,
         anTresor: true,
         uebergebenAm: tresor.frueher ? tresor.uebergebenAm : null,
+        // Eine Tresoruebergabe traegt nie einen Zweck (SK127).
+        zweck: null,
       })
       setSchonGebucht(
         antwort.bereitsGebucht

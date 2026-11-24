@@ -1070,6 +1070,7 @@ describe('Abschlussdetail', () => {
               nachtraeglich: false,
               person: 'Anna',
               kommentar: null,
+              zweck: null,
             },
           ]}
         />,
@@ -1097,6 +1098,7 @@ describe('Abschlussdetail', () => {
               nachtraeglich: false,
               person: 'Bernd',
               kommentar: 'Wechselgeld geholt',
+              zweck: null,
             },
           ]}
         />,

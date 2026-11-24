@@ -27,6 +27,9 @@ export type Bargeldtyp = 'einlage' | 'entnahme' | 'trinkgeld'
  * Beginn der laufenden Periode lag — die Buchung erklaert dann, sie verrechnet
  * nicht.
  */
+/** Wofuer Geld aus der Kasse entnommen wurde (Enum public.entnahme_zweck). */
+export type Entnahmezweck = 'feier' | 'baumaterial' | 'einkauf' | 'sonstiges'
+
 export interface Bargeldzeile {
   id: string
   typ: Bargeldtyp
@@ -36,6 +39,8 @@ export interface Bargeldzeile {
   nachtraeglich: boolean
   person: string
   kommentar: string | null
+  /** Nur bei Kassen-Entnahmen seit der Einfuehrung gesetzt, sonst null. */
+  zweck: Entnahmezweck | null
 }
 
 /**
@@ -56,6 +61,8 @@ export interface Bargeldauftrag {
   kommentar: string | null
   anTresor: boolean
   uebergebenAm: string | null
+  /** Pflicht bei Kassen-Entnahmen, bei allem anderen null (SK126/SK127). */
+  zweck: Entnahmezweck | null
 }
 
 /** Was public.bargeld_buchen zurueckgibt. */

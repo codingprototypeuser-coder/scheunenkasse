@@ -139,6 +139,7 @@ export type Database = {
           nutzer_id: string
           typ: Database["public"]["Enums"]["bargeld_typ"]
           uebergeben_am: string | null
+          zweck: Database["public"]["Enums"]["entnahme_zweck"] | null
         }
         Insert: {
           betrag_cent: number
@@ -149,6 +150,7 @@ export type Database = {
           nutzer_id: string
           typ: Database["public"]["Enums"]["bargeld_typ"]
           uebergeben_am?: string | null
+          zweck?: Database["public"]["Enums"]["entnahme_zweck"] | null
         }
         Update: {
           betrag_cent?: number
@@ -159,6 +161,7 @@ export type Database = {
           nutzer_id?: string
           typ?: Database["public"]["Enums"]["bargeld_typ"]
           uebergeben_am?: string | null
+          zweck?: Database["public"]["Enums"]["entnahme_zweck"] | null
         }
         Relationships: [
           {
@@ -1313,6 +1316,7 @@ export type Database = {
           p_kommentar: string
           p_typ: Database["public"]["Enums"]["bargeld_typ"]
           p_uebergeben_am: string
+          p_zweck?: Database["public"]["Enums"]["entnahme_zweck"]
         }
         Returns: Json
       }
@@ -1506,6 +1510,7 @@ export type Database = {
         | "korrektur"
         | "inventur"
         | "schwund"
+      entnahme_zweck: "feier" | "baumaterial" | "einkauf" | "sonstiges"
       korrektur_feld: "soll_cent" | "ist_cent" | "uebergabe_cent"
       rolle: "benutzer" | "verwalter" | "admin"
       zahlart: "bargeld"
@@ -1648,6 +1653,7 @@ export const Constants = {
         "inventur",
         "schwund",
       ],
+      entnahme_zweck: ["feier", "baumaterial", "einkauf", "sonstiges"],
       korrektur_feld: ["soll_cent", "ist_cent", "uebergabe_cent"],
       rolle: ["benutzer", "verwalter", "admin"],
       zahlart: ["bargeld"],

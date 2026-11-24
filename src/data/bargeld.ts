@@ -32,7 +32,8 @@ import type {
  */
 
 /**
- * Der erzeugte Args-Typ von bargeld_buchen kennt p_kommentar nur als `string`,
+ * Der erzeugte Args-Typ von bargeld_buchen kennt p_kommentar nur als `string`
+ * (und p_zweck nur als optionalen Wert ohne null),
  * obwohl die Spalte nullbar ist und die Funktion NULL fachlich auswertet: Bei
  * einer Einlage oder einem Trinkgeld ist "kein Kommentar" der Normalfall, bei
  * einer Entnahme ist er SK088. Derselbe Mangel wie bei artikel_speichern — der
@@ -58,6 +59,8 @@ interface BargeldRohzeile {
   nachtraeglich: boolean
   person: string
   kommentar: string | null
+  // Fehlt bei Zeilen aelterer Funktionsstaende; dann gilt null.
+  zweck?: Bargeldzeile['zweck']
 }
 
 function zuBargeldzeile(zeile: BargeldRohzeile): Bargeldzeile {
@@ -70,6 +73,7 @@ function zuBargeldzeile(zeile: BargeldRohzeile): Bargeldzeile {
     nachtraeglich: zeile.nachtraeglich,
     person: zeile.person,
     kommentar: zeile.kommentar,
+    zweck: zeile.zweck ?? null,
   }
 }
 
@@ -134,17 +138,18 @@ export async function bucheBargeld(
     p_kommentar: auftrag.kommentar,
     p_an_tresor: auftrag.anTresor,
     p_uebergeben_am: uebergabezeitpunkt(auftrag.uebergebenAm),
+    p_zweck: auftrag.zweck,
   } satisfies Record<keyof BargeldBuchenArgsGeneriert, unknown>
 
   const { data, error, status } = await client.rpc(
     'bargeld_buchen',
-    // Nur noch die Nullbarkeit von p_kommentar ueberbrueckt, siehe Kommentar
+    // Nur noch die Nullbarkeit von p_kommentar und p_zweck ueberbrueckt, siehe Kommentar
     // ueber BargeldBuchenArgsGeneriert.
     argumente as unknown as BargeldBuchenArgsGeneriert,
   )
 
   if (error !== null && error !== undefined) {
-    // SK001, SK057, SK086, SK087, SK088 und SK089 formulieren bereits deutsche
+    // SK001, SK057, SK086, SK087, SK088, SK089, SK126 und SK127 formulieren bereits deutsche
     // Saetze fuer den Tresen; zuAppError reicht sie unveraendert durch
     // (Ruling R25). Uebersetzt wird hier nichts — es gibt keinen
     // PostgREST-Code, den ein Bediener ausloesen koennte und den die Funktion
