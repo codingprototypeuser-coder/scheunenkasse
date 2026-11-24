@@ -217,3 +217,30 @@ Liste der Geldeinträge
 - Summen je Zweck: Vorhaben 5.
 - Ob ein Tresorbuch später gebraucht wird, hängt davon ab, wie oft Geld doch
   über den Panzerschrank läuft (E1 sagt: direkt aus der Kasse).
+
+## Nachtrag beim Bau
+
+Gebaut nach diesem Entwurf, mit folgenden Abweichungen und Klärungen. Wo sie
+von oben abweichen, gilt Spezifikation 3.3.
+
+- **Der alte Feldhinweis ist entfallen.** Der Satz „Wofür das Geld rausging, zum
+  Beispiel Einkauf oder Feier.“ am Kommentarfeld steht nicht mehr; die
+  Zweckknöpfe ersetzen ihn. Die Hilfe und die Spezifikation nannten ihn nicht
+  und blieben deshalb ohne Anpassung an dieser Stelle.
+- **Alte Hilfesätze nachgezogen.** Das Glossar („braucht einen Kommentar,
+  wofür“) und die Abrechnungskarte („Bei ‚Geld entnommen‘ ist ein Kommentar
+  Pflicht“) sagten Pflichtkommentar bei jeder Entnahme. Beide sagen jetzt
+  Zweck, Kommentar nur bei „Sonstiges“ Pflicht; neuer Glossareintrag „Zweck“.
+- **Prüfreihenfolge in `bargeld_buchen`:** SK089, SK127, SK126, SK087,
+  Kommentarlänge, SK088 nur bei `sonstiges`. Die Zweckprüfungen stehen vor Betrag
+  und Kommentar, damit ein Tresor mit Zweck SK127 bekommt und nicht den Satz eines
+  anderen Fehlers.
+- **Wiederholung aus der Zeit vor der Migration (Ledgerentscheid R1).** Ein
+  Gerät, das vor der Migration eine Entnahme gebucht hat und sie danach mit
+  derselben Kennung wiederholt, bekommt SK126 statt „bereits gebucht“: Die
+  Zweckprüfung steht vor dem Einfügen, an dem die Idempotenz hängt. Das Fenster
+  ist eng (der Tag der Auslieferung), der Satz nennt den Ausweg (Seite neu
+  laden), und die Zeile existiert bereits, es geht also nichts verloren.
+  In Spezifikation 3.3 (F-17) steht der Satz dazu.
+- **Verfahrensdokumentation 0.1.8:** Kapitel 1.2 (Aufzeichnungen) und 2.3
+  (Handgriffe am Tresen) sowie der Satz zur Tresorübergabe in 4.1.

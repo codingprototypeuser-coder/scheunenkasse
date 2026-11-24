@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.7 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.8 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -38,6 +38,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.5 | 23.11.2026 | — (Entwurf) | Kapitel 2 und 5.4: Die Anwendung zeigt seit diesem Tag einfache Wörter statt der Fachbegriffe (Spezifikation 3.0). Kapitel 2 nennt die Bildschirmwörter neben den Fachbegriffen, mit denen dieses Dokument weiter beschreibt; Kapitel 2.3 nennt die Knöpfe so, wie sie am Bildschirm heißen; Kapitel 5.4 hält fest, dass die CSV-Köpfe mitgezogen sind. Die Standardpreisliste heißt in den Daten „Normale Preise“. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.6 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Festpreise lassen sich seit Spezifikation 3.1 vorzeitig beenden, ausblenden und, wenn die Liste leer ist, löschen. Das Beenden ist ein eigener, geschützter Protokolleintrag (`preisliste_beendung`, damit sind es sechzehn geschützte Tabellen); Beenden und Ausblenden wirken nur nach vorn; gelöscht wird nur eine Liste, auf die weder ein Preis noch ein Bon noch ein Protokolleintrag zeigt. Ein gebuchter Bon ändert sich dadurch nicht. |
 | 0.1.7 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.2: Schwund wird seit Spezifikation 3.2 als „Bruch“ über die Seite „Bestand“ gebucht, von jedem Konto, mit Name, Zeit und Grund; die Bewegung ist wie jede andere unveränderlich. Keine neue Tabelle und keine Änderung an Rechenwegen oder Sperren; der Schwund war im Datenmodell schon vorgesehen und bekommt nur einen Schreibweg. |
+| 0.1.8 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2 und 2.3: Eine Entnahme aus der Kasse trägt seit Spezifikation 3.3 einen **Zweck** (Feier, Baumaterial, Einkauf oder Sonstiges), der Pflicht ist; der Kommentar ist nur noch bei „Sonstiges“ Pflicht. Einlage, Trinkgeld und Tresorübergabe tragen keinen Zweck. Neue Spalte `bargeld_bewegung.zweck`; alte Entnahmen bleiben ohne Zweck und behalten ihren Kommentar. Keine Änderung an Rechenwegen, Sollbestand oder Sperren; die Bargeldbewegung bleibt unveränderlich. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -80,7 +81,7 @@ Differenz niemandem zurechenbar.
 | --- | --- | --- |
 | **Bon** | bei jedem Verkauf | Nummer, Zeitpunkt, Bediener, Preisliste, Positionen mit Menge und Einzelpreis, Summe |
 | **Gegenbon** | bei jedem Storno | eigene Nummer aus demselben Zähler, gespiegelte Positionen, Verweis auf den zurückgenommenen Bon, Vermerk ob Geld zurückfloss |
-| **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener; eine Entnahme zusätzlich mit Pflichtkommentar |
+| **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener; eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht), bei „Sonstiges“ mit Pflichtkommentar |
 | **Kasseneröffnung** | vor dem ersten Verkauf | Zeitpunkt vom Server, gezähltes Wechselgeld |
 | **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Gegenzeichnung |
 | **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Gebinde, Preise |
@@ -225,8 +226,13 @@ nicht seinerseits stornieren.
 **Bargeldvorgänge** sind Einlage, Entnahme und Trinkgeld; gebucht werden sie
 auf der Seite „Abrechnung“ über „Geld ein- oder austragen“ und heißen dort
 „Geld eingelegt“, „Geld entnommen“ und „Trinkgeld“. Eine **Entnahme
-verlangt einen Kommentar** — sie ist der einzige Vorgang, bei dem Geld die
-Kassette verlässt, ohne dass eine Ware dagegensteht.
+verlangt einen Zweck** (Feier, Baumaterial, Einkauf oder Sonstiges) — sie ist der
+einzige Vorgang, bei dem Geld die Kassette verlässt, ohne dass eine Ware
+dagegensteht. Einen **Kommentar** verlangt sie nur bei „Sonstiges“, mindestens
+drei Zeichen; bei den anderen Zwecken ist er freiwillig. Einlage, Trinkgeld und
+Tresorübergabe tragen keinen Zweck. Entnahmen aus der Zeit vor Spezifikation 3.3
+tragen keinen Zweck und behalten ihren Kommentar; ein Zweck wird ihnen nicht
+nachgetragen, die Bewegung ist unveränderlich.
 
 **Geld in den Tresor geben.** Wird die Kassette im laufenden Betrieb zu voll,
 lässt sich Geld jederzeit in den Tresor bringen, ohne den Abend zu beenden. Ein
@@ -636,7 +642,7 @@ Vorsichtsmaßnahme: Die Vorzeichenregel der Sollformel unterscheidet Entnahme
 von allem übrigen; ein vierter Vorgangstyp liefe an ihr vorbei und **erhöhte**
 den Sollbestand, ohne dass irgendwo ein Fehler erschiene.
 
-**Eine Übergabe verlangt keine Begründung**, anders als jede andere Entnahme.
+**Eine Übergabe verlangt weder Zweck noch Begründung**, anders als jede andere Entnahme.
 Der Grund ist derselbe, aus dem die übrigen eine verlangen: Eine gewöhnliche
 Entnahme sagt nicht, wohin das Geld ging; eine Übergabe an den Tresor sagt es
 selbst. Nicht erfasst wird eine **empfangende Person** — siehe 4.3.
