@@ -10,8 +10,23 @@ import type { Monatsabschluss, Wochenuebersicht } from './typen'
  * `import type` kennen.
  */
 
-function abrechnungen(anzahl: number): string {
-  return anzahl === 1 ? '1 Abrechnung' : `${anzahl} Abrechnungen`
+/**
+ * Die Summenzeile der Abrechnungen (Controller-Ruling zum Abschluss).
+ *
+ * Bei mehreren Abenden heisst der Unterschied „zusammen“: Ein Fehlbetrag und
+ * ein Ueberschuss gleicher Hoehe ergeben „Stimmt genau“, und ohne „davon M
+ * mit Unterschied“ laese sich das wie lauter genaue Abende. Gezaehlt wird,
+ * was gespeichert ist; keine Zeitregel.
+ */
+function abrechnungszeile(anzahl: number, mitUnterschied: number, summeCent: number): string {
+  if (anzahl === 0) return 'Keine Abrechnung'
+  if (anzahl === 1) return `1 Abrechnung · Unterschied: ${unterschiedText(summeCent)}`
+  const davon = mitUnterschied > 0 ? `, davon ${mitUnterschied} mit Unterschied` : ''
+  return `${anzahl} Abrechnungen${davon} · Unterschied zusammen: ${unterschiedText(summeCent)}`
+}
+
+function mitUnterschied(zeilen: readonly { differenzCent: number }[]): number {
+  return zeilen.filter((z) => z.differenzCent !== 0).length
 }
 
 export function wochenTeiltext(
@@ -26,7 +41,7 @@ export function wochenTeiltext(
 
   const zeilen = [
     `Wochenübersicht ${formatiereDatum(d.von)} bis ${formatiereDatum(d.bis)}`,
-    `${abrechnungen(d.abendSummen.anzahl)} · Unterschied: ${unterschiedText(d.abendSummen.differenzCent)}`,
+    abrechnungszeile(d.abendSummen.anzahl, mitUnterschied(d.abende), d.abendSummen.differenzCent),
     `In den Tresor beim Abrechnen ${formatCent(d.abendSummen.uebergabeCent)}`,
     `Eingelegt ${formatCent(d.geld.einlageCent)} · Entnommen ${formatCent(d.geld.entnahmeCent)}${klammer}`,
   ]
@@ -57,7 +72,7 @@ export function monatTeiltext(m: Monatsabschluss): string {
     // tabelle §2, wie die Kopfzeile des Berichts), nicht „Fassung N“.
     `Monatsabrechnung ${monatName(m.monat)}, Stand vom ${formatiereZeitpunkt(m.erstelltAm)}`,
     `Umsatz ${formatCent(b.umsatzGesamtCent)}`,
-    `${abrechnungen(abschluesse.length)} · Unterschied: ${unterschiedText(unterschied)}`,
+    abrechnungszeile(abschluesse.length, mitUnterschied(abschluesse), unterschied),
     `Insgesamt in den Tresor ${formatCent(b.uebergabeSummeCent)}`,
   ]
   if (einkauf !== 0) zeilen.push(`Einkäufe laut Lieferschein ${formatCent(einkauf)}`)

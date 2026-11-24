@@ -38,7 +38,8 @@ function woche(zusatz: Partial<Wochenuebersicht> = {}): Wochenuebersicht {
   return {
     von: '2026-11-17',
     bis: '2026-11-23',
-    abende: [abend()],
+    // Drei Abende wie die Summenzeile: einer mit Unterschied, zusammen −2,30 €.
+    abende: [abend({ id: 'a1', differenzCent: -230 }), abend({ id: 'a2' }), abend({ id: 'a3' })],
     abendSummen: {
       anzahl: 3,
       sollCent: 0,
@@ -66,7 +67,7 @@ describe('wochenTeiltext', () => {
     expect(wochenTeiltext(woche(), ZWECKE)).toBe(
       [
         'Wochenübersicht 17.11.2026 bis 23.11.2026',
-        `3 Abrechnungen · Unterschied: Es fehlen 2,30${NB}€`,
+        `3 Abrechnungen, davon 1 mit Unterschied · Unterschied zusammen: Es fehlen 2,30${NB}€`,
         `In den Tresor beim Abrechnen 900,00${NB}€`,
         `Eingelegt 50,00${NB}€ · Entnommen 420,00${NB}€ (Feier 320,00${NB}€, Baumaterial 80,00${NB}€, Einkauf 20,00${NB}€)`,
         `Trinkgeld 35,00${NB}€ · In den Tresor zwischendurch 200,00${NB}€`,
@@ -94,16 +95,41 @@ describe('wochenTeiltext', () => {
     expect(wochenTeiltext(leer, ZWECKE)).toBe(
       [
         'Wochenübersicht 17.11.2026 bis 23.11.2026',
-        '0 Abrechnungen · Unterschied: Stimmt genau',
+        'Keine Abrechnung',
         `In den Tresor beim Abrechnen 0,00${NB}€`,
         `Eingelegt 0,00${NB}€ · Entnommen 0,00${NB}€`,
       ].join('\n'),
     )
   })
 
-  it('schreibt „1 Abrechnung“ im Singular', () => {
-    const w = woche({ abendSummen: { ...woche().abendSummen, anzahl: 1 } })
-    expect(wochenTeiltext(w, ZWECKE).split('\n')[1]).toMatch(/^1 Abrechnung · /)
+  it('schreibt „1 Abrechnung“ im Singular, ohne „davon“ und ohne „zusammen“', () => {
+    const w = woche({
+      abende: [abend({ differenzCent: -230 })],
+      abendSummen: { ...woche().abendSummen, anzahl: 1 },
+    })
+    expect(wochenTeiltext(w, ZWECKE).split('\n')[1]).toBe(
+      `1 Abrechnung · Unterschied: Es fehlen 2,30${NB}€`,
+    )
+  })
+
+  it('nennt bei verrechneten Unterschieden, wie viele Abende einen hatten', () => {
+    const w = woche({
+      abende: [abend({ id: 'a1', differenzCent: -20 }), abend({ id: 'a2', differenzCent: 20 })],
+      abendSummen: { ...woche().abendSummen, anzahl: 2, differenzCent: 0 },
+    })
+    expect(wochenTeiltext(w, ZWECKE).split('\n')[1]).toBe(
+      '2 Abrechnungen, davon 2 mit Unterschied · Unterschied zusammen: Stimmt genau',
+    )
+  })
+
+  it('lässt „davon“ weg, wenn jeder Abend genau stimmt', () => {
+    const w = woche({
+      abende: [abend({ id: 'a1' }), abend({ id: 'a2' }), abend({ id: 'a3' })],
+      abendSummen: { ...woche().abendSummen, differenzCent: 0 },
+    })
+    expect(wochenTeiltext(w, ZWECKE).split('\n')[1]).toBe(
+      '3 Abrechnungen · Unterschied zusammen: Stimmt genau',
+    )
   })
 
   it('nennt „Ohne Zweck (alt)“ zuletzt und nur über 0', () => {
@@ -198,7 +224,7 @@ describe('monatTeiltext', () => {
       [
         'Monatsabrechnung Oktober 2026, Stand vom 01.11.2026, 09:00',
         `Umsatz 3.840,00${NB}€`,
-        `12 Abrechnungen · Unterschied: Es fehlen 4,10${NB}€`,
+        `12 Abrechnungen, davon 1 mit Unterschied · Unterschied zusammen: Es fehlen 4,10${NB}€`,
         `Insgesamt in den Tresor 2.900,00${NB}€`,
         `Einkäufe laut Lieferschein 1.210,00${NB}€`,
       ].join('\n'),
@@ -225,6 +251,37 @@ describe('monatTeiltext', () => {
   it('schreibt „1 Abrechnung“ im Singular', () => {
     const b = bericht({ kassenabschluesse: bericht().kassenabschluesse.slice(0, 1) })
     expect(monatTeiltext(monat(b))).toContain('\n1 Abrechnung · Unterschied: Stimmt genau\n')
+  })
+
+  it('schreibt „Keine Abrechnung“ ohne Unterschied, auch bei alter Form ohne Liste', () => {
+    expect(monatTeiltext(monat(bericht({ kassenabschluesse: [] }))).split('\n')[2]).toBe(
+      'Keine Abrechnung',
+    )
+    const alt = bericht({
+      kassenabschluesse: undefined as unknown as MonatsberichtDaten['kassenabschluesse'],
+    })
+    expect(monatTeiltext(monat(alt)).split('\n')[2]).toBe('Keine Abrechnung')
+  })
+
+  it('nennt bei verrechneten Unterschieden, wie viele Abende einen hatten', () => {
+    const [eine] = bericht().kassenabschluesse
+    const b = bericht({
+      kassenabschluesse: [
+        { ...eine!, differenzCent: -20 },
+        { ...eine!, differenzCent: 20 },
+        { ...eine!, differenzCent: 0 },
+      ],
+    })
+    expect(monatTeiltext(monat(b)).split('\n')[2]).toBe(
+      '3 Abrechnungen, davon 2 mit Unterschied · Unterschied zusammen: Stimmt genau',
+    )
+  })
+
+  it('lässt „davon“ weg, wenn jeder Abend genau stimmt', () => {
+    const b = bericht({ kassenabschluesse: bericht().kassenabschluesse.slice(0, 11) })
+    expect(monatTeiltext(monat(b)).split('\n')[2]).toBe(
+      '11 Abrechnungen · Unterschied zusammen: Stimmt genau',
+    )
   })
 
   it('nennt keine Person', () => {
