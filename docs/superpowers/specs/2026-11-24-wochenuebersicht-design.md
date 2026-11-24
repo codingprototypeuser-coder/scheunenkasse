@@ -335,6 +335,28 @@ von oben abweichen, gilt Spezifikation 3.4.
   aus der Adresse oder dem Feld) sowie die Kalenderhelfer `letzteWoche`,
   `dieseWoche` und `formatiereTagMitWochentag`. Die Kalenderrechnung auf
   Berliner Tagen bleibt, wie im Entwurf erlaubt, in `lib/`.
+- **Der Zeitraum steht in der Adresse** (`/verwaltung/wochenuebersicht?von=…&bis=…`,
+  Abschlussprüfung M2). So finden „Zurück zur Wochenübersicht“ auf der
+  Druckseite, der den Zeitraum mitträgt, und die Zurück-Taste des Browsers einen
+  frei gewählten Zeitraum wieder. Ohne Parameter gilt „Letzte Woche“; fehlt
+  einer der beiden oder ist er weder leer noch ein Kalendertag, gilt für beide
+  die Vorbelegung. Ein leerer Wert ist das geleerte Feld und bleibt leer. Die
+  Seite schreibt mit `replace`, damit nicht jede Datumsänderung ein eigener
+  Verlaufseintrag wird.
+- **Welcher Schnellknopf gedrückt ist, folgt aus dem Zeitraum.** Oben steht,
+  nach einer Handänderung sei keiner gedrückt. Gebaut ist der Vergleich mit
+  „Letzte Woche“ und „Diese Woche“: Ergibt die Handänderung genau eine dieser
+  Wochen, ist ihr Knopf gedrückt. Sonst ließe sich eine Adresse mit einer
+  dieser Wochen nicht von einer Schnellwahl unterscheiden.
+- **„Erneut versuchen“ nur bei Netz- und Anmeldefehlern.** Bei einem
+  dauerhaften Fehler (SK100, SK128, der Guard) hat die Datenbank entschieden,
+  ein zweiter Versuch mit demselben Zeitraum änderte nichts (Abschlussprüfung
+  M6).
+- **Geldblock und Tabellenköpfe teilen Seite und Druck**
+  (`src/pages/verwaltung/wochenuebersichtTeile.tsx`, Abschlussprüfung M1). Die
+  eingerückten Zweckzeilen stehen damit auch im Druck in der schwachen
+  Schriftfarbe wie am Bildschirm. Die Zeilen der Tabellen bleiben getrennt, weil
+  nur der Bildschirm `kartenliste` trägt.
 - **Nicht geändert, zur Kenntnis (eigenes Vorhaben):** Die Abrechnungsseite
   verbindet Anlass und Notiz am Bildschirm mit einem Gedankenstrich. Das fiel
   beim Bau auf und wurde nicht angefasst.
