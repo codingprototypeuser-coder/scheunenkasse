@@ -156,7 +156,7 @@ export async function speicherePreisliste(
     if (s.id !== undefined && error.code === 'PGRST116') {
       throw fehlerMitSatz(basis, 'Diese Festpreisliste gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.')
     }
-    if (error.code === '23505') throw fehlerMitSatz(basis, 'Diese Bezeichnung gibt es schon.')
+    if (error.code === '23505') throw fehlerMitSatz(basis, 'Diese Bezeichnung gibt es schon, auch unter den ausgeblendeten Listen.')
     if (error.code === '23514') {
       throw fehlerMitSatz(basis, 'Das Zeitfenster oder die Wiederholungsregel ist unvollständig oder fehlerhaft.')
     }

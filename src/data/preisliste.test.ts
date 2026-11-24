@@ -113,7 +113,7 @@ describe('speicherePreisliste', () => {
     await expect(
       speicherePreisliste(client, { bezeichnung: 'Doppelt', gueltigVon: null, gueltigBis: null,
         wiederholungsregel: null, aktiv: true }),
-    ).rejects.toThrow('Diese Bezeichnung gibt es schon.')
+    ).rejects.toThrow('Diese Bezeichnung gibt es schon, auch unter den ausgeblendeten Listen.')
   })
 
   it('uebersetzt 23514 in einen deutschen Satz', async () => {

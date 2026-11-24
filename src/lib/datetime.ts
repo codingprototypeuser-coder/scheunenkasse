@@ -144,6 +144,17 @@ export function alsBerlinerZeitpunkt(wert: string): string {
   return `${wert} Europe/Berlin`
 }
 
+/**
+ * Gegenstueck zu alsBerlinerZeitpunkt: ein gespeicherter Zeitpunkt als
+ * Wanduhr-Wert fuer ein datetime-local-Feld, z. B. '2026-10-01T00:30' (Berliner
+ * Zeit). Leer ('') bei fehlendem oder unlesbarem Wert.
+ */
+export function alsEingabewert(wert: Zeitpunkt): string {
+  const teile = berlinerTeile(wert)
+  if (teile === null) return ''
+  return `${teile.jahr}-${teile.monat}-${teile.tag}T${teile.stunde}:${teile.minute}`
+}
+
 /** Datum zur Anzeige, z. B. '01.10.2026'. */
 export function formatiereDatum(wert: Zeitpunkt): string {
   const teile = berlinerTeile(wert)

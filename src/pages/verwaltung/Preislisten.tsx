@@ -8,12 +8,13 @@ import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import {
-  ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speicherePreisliste,
+  blendeFestpreiseAus, blendeFestpreiseEin, ladeAktivePreisliste, ladeLoeschbarkeit, ladeSonderlisten,
+  ladeUebersteuerungen, loescheFestpreise, setzeUebersteuerung, speicherePreisliste,
 } from '../../data/preisliste'
 import type { Sonderliste, Uebersteuerung } from '../../data/preisliste'
 import type { Wiederholungsregel } from '../../preisliste/typen'
 import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
-import { formatiereZeitpunkt } from '../../lib/datetime'
+import { alsEingabewert, formatiereZeitpunkt } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -61,26 +62,40 @@ const STANDARDLISTE_BEZEICHNUNG = 'Normale Preise'
 const UNBEKANNTE_LISTE = '—'
 
 /**
- * Das Formular im Anlegen-Dialog, waehrend getippt wird. KEIN `id`-Feld: Diese
- * Maske legt ausschliesslich NEUE Sonderlisten an (Aufgabentitel "Neue
- * Sonderliste").
- *
- * DAS BEARBEITEN EINER BESTEHENDEN LISTE LIEGT NICHT AUF DER DETAILSEITE —
- * eine fruehere Fassung dieses Kommentars behauptete das faelschlich.
- * PreislisteDetail.tsx (Task 7, /verwaltung/preislisten/:id) verwaltet
- * ausschliesslich Sonderpreis-Positionen JE ARTIKEL; sie hat keinen Weg, die
- * Bezeichnung, das Zeitfenster oder die Wiederholungsregel einer Sonderliste
- * selbst zu aendern. Der Aendern-Zweig von speicherePreisliste (mit `id`) ist
- * damit eine absichtlich vorbereitete, aber noch unerreichte Faehigkeit —
- * keine Oberflaeche verdrahtet ihn: Bearbeiten/Deaktivieren/Loeschen einer
- * Sonderliste liegt ausserhalb des Umfangs dieser Etappe.
+ * Das Formular im Dialog, waehrend getippt wird. Ohne `id` legt es eine NEUE
+ * Sonderliste an, mit `id` aendert es die bestehende (Titel "Festpreise
+ * aendern"). Beim Aendern wird `art` aus der gespeicherten Liste abgeleitet:
+ * Wiederholungsregel, sonst Zeitfenster, sonst nur manuell. Ausgeblendet oder
+ * eingeblendet wird nie ueber dieses Formular, sondern ueber eigene Knoepfe.
  */
 interface Entwurf {
+  id?: string
   bezeichnung: string
   art: 'fenster' | 'regel' | 'manuell'
   gueltigVon: string
   gueltigBis: string
   wiederholungsregel: Wiederholungsregel | null
+}
+
+function entwurfAus(s: Sonderliste): Entwurf {
+  const art = s.wiederholungsregel !== null ? 'regel' : s.gueltigVon !== null && s.gueltigBis !== null ? 'fenster' : 'manuell'
+  return {
+    id: s.id,
+    bezeichnung: s.bezeichnung,
+    art,
+    gueltigVon: art === 'fenster' ? alsEingabewert(s.gueltigVon) : '',
+    gueltigBis: art === 'fenster' ? alsEingabewert(s.gueltigBis) : '',
+    wiederholungsregel: art === 'regel' ? s.wiederholungsregel : null,
+  }
+}
+
+/** Eine Rueckfrage vor dem Ausblenden oder Loeschen. */
+interface Rueckfrage {
+  art: 'ausblenden' | 'loeschen'
+  id: string
+  bezeichnung: string
+  /** Gilt die Liste in diesem Augenblick? Beim Oeffnen festgehalten. */
+  giltGerade: boolean
 }
 
 const NEUER_ENTWURF: Entwurf = {
@@ -129,6 +144,20 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   const { profil } = useSession()
   const listen = useAsync(() => ladeSonderlisten(client), [client])
   const verlauf = useAsync(() => ladeUebersteuerungen(client), [client])
+  // Welche Festpreislisten sich loeschen lassen; solange das nicht geladen
+  // ist, gilt keine als loeschbar, und die Zeile bietet "Ausblenden" an (nie
+  // einen Knopf, der dann abgelehnt wird).
+  const loeschbarLaden = useAsync(() => ladeLoeschbarkeit(client), [client])
+  // Die gerade geltende Liste: fuer die Warnung beim Ausblenden; der Stand
+  // bleibt als eigener Zustand mit neuLaden() stehen, damit er sich
+  // wiederverwenden laesst.
+  const aktuelle = useAsync(() => ladeAktivePreisliste(client), [client])
+  const loeschbar = loeschbarLaden.phase === 'bereit' ? loeschbarLaden.daten : new Set<string>()
+
+  const [zeigeAusgeblendete, setZeigeAusgeblendete] = useState(false)
+  const [rueckfrage, setRueckfrage] = useState<Rueckfrage | null>(null)
+  const [aktionLaeuft, setAktionLaeuft] = useState(false)
+  const [aktionFehler, setAktionFehler] = useState<string | null>(null)
 
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
@@ -160,7 +189,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
    * verloere ein `disabled`-Knopf im selben Zug den Fokus, den ihm der Dialog
    * beim Schliessen gerade erst zurueckgegeben hat (Ruling R14).
    */
-  const beschaeftigt = speichert || aktiviert
+  const beschaeftigt = speichert || aktiviert || aktionLaeuft
 
   /**
    * Laeuft gerade etwas, das ein zweites Formular nicht vertraegt? Ruling
@@ -257,6 +286,52 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     setEntwurf(NEUER_ENTWURF)
   }
 
+  function oeffneAendern(s: Sonderliste) {
+    if (arbeitet) return
+    setSpeicherFehler(null)
+    oeffnungRef.current += 1
+    setEntwurf(entwurfAus(s))
+  }
+
+  function frageVorAktion(art: Rueckfrage['art'], s: Sonderliste) {
+    if (arbeitet) return
+    setAktionFehler(null)
+    setRueckfrage({
+      art,
+      id: s.id,
+      bezeichnung: s.bezeichnung,
+      giltGerade: aktuelle.phase === 'bereit' && aktuelle.daten.id === s.id,
+    })
+  }
+
+  function ladeAllesNeu() {
+    listen.neuLaden()
+    loeschbarLaden.neuLaden()
+    aktuelle.neuLaden()
+    verlauf.neuLaden()
+  }
+
+  /**
+   * Ausblenden, Einblenden oder Loeschen. Die Rueckfrage schliesst auch im
+   * Fehlerfall: der Satz steht neben der Liste, die danach neu geladen wird
+   * (etwa wenn ein zweites Geraet inzwischen einen Preis eingetragen hat).
+   */
+  async function fuehreAus(art: 'ausblenden' | 'einblenden' | 'loeschen', id: string) {
+    setAktionFehler(null)
+    setAktionLaeuft(true)
+    try {
+      if (art === 'ausblenden') await blendeFestpreiseAus(client, id)
+      else if (art === 'einblenden') await blendeFestpreiseEin(client, id)
+      else await loescheFestpreise(client, id)
+    } catch (fehler) {
+      setAktionFehler(zuAppError(fehler).message)
+    } finally {
+      setRueckfrage(null)
+      setAktionLaeuft(false)
+      ladeAllesNeu()
+    }
+  }
+
   function oeffneAktivierung(id: string, bezeichnung: string) {
     // Hier traegt die Wache aus Ruling R100 die eigentliche Last:
     // `bezeichnung` ist die Zeile, die der Klick getroffen hat, und waehrend
@@ -284,6 +359,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     const oeffnung = oeffnungRef.current
     try {
       await speicherePreisliste(client, {
+        ...(entwurf.id !== undefined && { id: entwurf.id }),
         bezeichnung,
         // Leer heisst "kein Zeitfenster" und damit null — dieselbe Regel wie
         // bei einem optionalen Textfeld (vgl. `kontakt` in Lieferanten.tsx).
@@ -294,6 +370,8 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         gueltigVon: entwurf.art === 'fenster' && entwurf.gueltigVon !== '' ? entwurf.gueltigVon : null,
         gueltigBis: entwurf.art === 'fenster' && entwurf.gueltigBis !== '' ? entwurf.gueltigBis : null,
         wiederholungsregel: entwurf.art === 'regel' ? entwurf.wiederholungsregel : null,
+        // Beim Aendern sendet die Datenschicht `aktiv` nicht mit; der Wert
+        // zaehlt nur beim Anlegen.
         aktiv: true,
       })
       if (!gehoertNochZumFormular(oeffnung)) return
@@ -301,6 +379,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
       // hier von Hand nachgepflegt zu werden.
       listen.neuLaden()
+      aktuelle.neuLaden()
     } catch (fehler) {
       if (!gehoertNochZumFormular(oeffnung)) {
         // Kein stilles Scheitern (CLAUDE.md): Das Ergebnis gehoert zu einem
@@ -414,6 +493,10 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       ? null
       : aktuellAktiveUebersteuerung(verlauf.daten, aktivierungsZiel.geoeffnetUm)
 
+  const alle = listen.phase === 'bereit' ? listen.daten : []
+  const eingeblendete = alle.filter((s) => s.aktiv)
+  const ausgeblendete = alle.filter((s) => !s.aktiv)
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
@@ -434,6 +517,12 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       {aktivierungsFehler !== null && aktivierungsZiel === null && (
         <Hinweis art="fehler" titel="Die Liste wurde nicht eingeschaltet">
           <p>{aktivierungsFehler}</p>
+        </Hinweis>
+      )}
+
+      {aktionFehler !== null && (
+        <Hinweis art="fehler" titel="Die Festpreise wurden nicht geändert">
+          <p>{aktionFehler}</p>
         </Hinweis>
       )}
 
@@ -473,17 +562,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 </Knopf>
               </td>
             </tr>
-            {listen.daten.map((s) => (
+            {eingeblendete.map((s) => (
               <tr role="row" key={s.id} className="border-b border-rand">
                 <td role="cell" className="py-2">
                   <Link to={`/verwaltung/preislisten/${s.id}`}>{s.bezeichnung}</Link>
                 </td>
                 <td role="cell" className="py-2">{beschreibung(s)}</td>
-                <td role="cell" className="py-2">
-                  {/* Der Name steht im aria-label, wie in Lieferanten.tsx:
-                      sonst haette jede Zeile denselben Knopf "Jetzt
-                      aktivieren bis ..." — am Bildschirm unterscheidet die
-                      Zeile sie, fuer einen Screenreader nichts. */}
+                <td role="cell" className="py-2"><div className="flex flex-wrap gap-2">
                   <Knopf
                     aria-label={`${s.bezeichnung}: Einschalten bis …`}
                     aria-busy={arbeitet || undefined}
@@ -491,7 +576,22 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                   >
                     Einschalten bis …
                   </Knopf>
-                </td>
+                  <Knopf aria-label={`${s.bezeichnung}: Ändern`} aria-busy={arbeitet || undefined}
+                    onClick={() => oeffneAendern(s)}>
+                    Ändern
+                  </Knopf>
+                  {loeschbar.has(s.id) ? (
+                    <Knopf aria-label={`${s.bezeichnung}: Löschen`} aria-busy={arbeitet || undefined}
+                      onClick={() => frageVorAktion('loeschen', s)}>
+                      Löschen
+                    </Knopf>
+                  ) : (
+                    <Knopf aria-label={`${s.bezeichnung}: Ausblenden`} aria-busy={arbeitet || undefined}
+                      onClick={() => frageVorAktion('ausblenden', s)}>
+                      Ausblenden
+                    </Knopf>
+                  )}
+                </div></td>
               </tr>
             ))}
           </tbody>
@@ -509,6 +609,55 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         >
           <p>Festpreise werden für Feste und Feiern angelegt.</p>
         </Hinweis>
+      )}
+
+      {listen.phase === 'bereit' && eingeblendete.length === 0 && ausgeblendete.length > 0 && (
+        <p className="text-text-schwach">Zurzeit sind keine Festpreise eingeblendet.</p>
+      )}
+
+      {listen.phase === 'bereit' && ausgeblendete.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {/* Wechselnder Name und KEIN aria-pressed (Regel fuer
+              Umschaltknoepfe, Praezedenz Bestand.tsx). */}
+          <div>
+            <Knopf onClick={() => setZeigeAusgeblendete(!zeigeAusgeblendete)}>
+              {zeigeAusgeblendete ? 'Ausgeblendete verbergen' : 'Ausgeblendete anzeigen'}
+            </Knopf>
+          </div>
+          {zeigeAusgeblendete && (
+            <table role="table" aria-label="Ausgeblendete Festpreise" className="kartenliste w-full border-collapse text-left">
+              <thead>
+                <tr role="row" className="border-b border-rand">
+                  <th scope="col" role="columnheader" className="py-2">Bezeichnung</th>
+                  <th scope="col" role="columnheader" className="py-2">Gültigkeit</th>
+                  <th scope="col" role="columnheader" className="py-2">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ausgeblendete.map((s) => (
+                  <tr role="row" key={s.id} className="border-b border-rand">
+                    <td role="cell" className="py-2">
+                      <Link to={`/verwaltung/preislisten/${s.id}`}>{s.bezeichnung}</Link>
+                    </td>
+                    <td role="cell" className="py-2">{beschreibung(s)}</td>
+                    <td role="cell" className="py-2"><div className="flex flex-wrap gap-2">
+                      <Knopf aria-label={`${s.bezeichnung}: Einblenden`} aria-busy={arbeitet || undefined}
+                        onClick={() => { if (!arbeitet) void fuehreAus('einblenden', s.id) }}>
+                        Einblenden
+                      </Knopf>
+                      {loeschbar.has(s.id) && (
+                        <Knopf aria-label={`${s.bezeichnung}: Löschen`} aria-busy={arbeitet || undefined}
+                          onClick={() => frageVorAktion('loeschen', s)}>
+                          Löschen
+                        </Knopf>
+                      )}
+                    </div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       )}
 
       <section aria-labelledby={verlaufGruppenId} className="flex flex-col gap-2">
@@ -543,7 +692,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={entwurf !== null}
-        titel="Festpreise anlegen"
+        titel={entwurf?.id === undefined ? 'Festpreise anlegen' : 'Festpreise ändern'}
         // Solange gespeichert wird, legt der Dialog gegen Escape sein Veto
         // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
         // Element mehr, das ihn zeigt.
@@ -635,6 +784,41 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               </Knopf>
             </div>
           </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        offen={rueckfrage !== null}
+        titel={
+          rueckfrage === null
+            ? ''
+            : rueckfrage.art === 'ausblenden'
+              ? `„${rueckfrage.bezeichnung}“ ausblenden?`
+              : `„${rueckfrage.bezeichnung}“ löschen?`
+        }
+        schliessbar={!aktionLaeuft}
+        onSchliessen={() => setRueckfrage(null)}
+      >
+        {rueckfrage !== null && (
+          <div className="flex flex-col gap-4">
+            {rueckfrage.art === 'ausblenden' && rueckfrage.giltGerade && (
+              <p>Diese Festpreise gelten gerade. Ab sofort gelten die normalen Preise.</p>
+            )}
+            {rueckfrage.art === 'loeschen' && <p>Das lässt sich nicht rückgängig machen.</p>}
+            <div className="flex flex-wrap gap-2">
+              <Knopf
+                type="button"
+                betonung="haupt"
+                disabled={aktionLaeuft}
+                onClick={() => void fuehreAus(rueckfrage.art, rueckfrage.id)}
+              >
+                {rueckfrage.art === 'ausblenden' ? 'Ausblenden' : 'Löschen'}
+              </Knopf>
+              <Knopf type="button" disabled={aktionLaeuft} onClick={() => setRueckfrage(null)}>
+                Abbrechen
+              </Knopf>
+            </div>
+          </div>
         )}
       </Dialog>
 

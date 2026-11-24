@@ -6,7 +6,11 @@ import { SitzungKontext } from '../../auth/sitzungKontext'
 import type { Sitzung } from '../../auth/sitzungKontext'
 import { Preislisten } from './Preislisten'
 
-import { ladeSonderlisten, ladeUebersteuerungen, setzeUebersteuerung, speicherePreisliste } from '../../data/preisliste'
+import {
+  blendeFestpreiseAus, blendeFestpreiseEin, ladeAktivePreisliste, ladeLoeschbarkeit, ladeSonderlisten,
+  ladeUebersteuerungen, loescheFestpreise, setzeUebersteuerung, speicherePreisliste,
+} from '../../data/preisliste'
+import { AppError } from '../../lib/errors'
 import { geraetezeitJetzt } from '../../lib/datetime'
 
 /**
@@ -51,7 +55,24 @@ beforeEach(() => {
       wiederholungsregel: null, aktiv: true },
   ])
   vi.mocked(ladeUebersteuerungen).mockResolvedValue([])
+  vi.mocked(ladeLoeschbarkeit).mockResolvedValue(new Set())
+  vi.mocked(ladeAktivePreisliste).mockResolvedValue({
+    id: 'std', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null,
+  })
+  vi.mocked(blendeFestpreiseAus).mockResolvedValue()
+  vi.mocked(blendeFestpreiseEin).mockResolvedValue()
+  vi.mocked(loescheFestpreise).mockResolvedValue()
 })
+
+const SOMMERFEST = {
+  id: 's1', bezeichnung: 'Sommerfest', gueltigVon: '2026-08-01T00:00:00Z', gueltigBis: '2026-08-02T00:00:00Z',
+  wiederholungsregel: null, aktiv: true,
+}
+const GRILLABEND = {
+  id: 's2', bezeichnung: 'Grillabend', gueltigVon: null, gueltigBis: null,
+  wiederholungsregel: { wochentage: [5], start: '18:00', dauerMinuten: 240 }, aktiv: true,
+}
+const ALT = { ...SOMMERFEST, id: 's3', bezeichnung: 'Altfest', aktiv: false }
 
 async function baue() {
   const ergebnis = render(
@@ -273,5 +294,121 @@ describe('Preislisten', () => {
     )
     expect(await screen.findByText(/keine Festpreise angelegt/i)).toBeDefined()
     expect(screen.getByText('Festpreise werden für Feste und Feiern angelegt.')).toBeDefined()
+  })
+
+  it('zeigt an einer benutzten Liste „Ausblenden“ und an einer leeren „Löschen“', async () => {
+    vi.mocked(ladeSonderlisten).mockResolvedValue([SOMMERFEST, GRILLABEND])
+    vi.mocked(ladeLoeschbarkeit).mockResolvedValue(new Set(['s2']))
+    render(
+      <SitzungKontext.Provider value={SITZUNG}><MemoryRouter><Preislisten client={CLIENT} /></MemoryRouter></SitzungKontext.Provider>,
+    )
+    expect(await screen.findByRole('button', { name: 'Grillabend: Löschen' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Sommerfest: Löschen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Grillabend: Ausblenden' })).toBeNull()
+  })
+
+  it('ändert Bezeichnung und Zeitfenster über „Ändern“', async () => {
+    vi.mocked(speicherePreisliste).mockResolvedValue({ ...SOMMERFEST, bezeichnung: 'Sommerfest 2' })
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ändern' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('heading', { name: 'Festpreise ändern' })).toBeDefined()
+    expect((dialog.getByLabelText(/bezeichnung/i) as HTMLInputElement).value).toBe('Sommerfest')
+    expect((dialog.getByLabelText(/^von$/i) as HTMLInputElement).value).toBe('2026-08-01T02:00')
+    fireEvent.change(dialog.getByLabelText(/bezeichnung/i), { target: { value: 'Sommerfest 2' } })
+    fireEvent.change(dialog.getByLabelText(/^bis$/i), { target: { value: '2026-08-03T22:00' } })
+    fireEvent.click(dialog.getByRole('button', { name: /speichern/i }))
+
+    await waitFor(() => expect(speicherePreisliste).toHaveBeenCalledTimes(1))
+    expect(speicherePreisliste).toHaveBeenCalledWith(
+      CLIENT,
+      expect.objectContaining({
+        id: 's1', bezeichnung: 'Sommerfest 2', gueltigVon: '2026-08-01T02:00', gueltigBis: '2026-08-03T22:00',
+      }),
+    )
+  })
+
+  it('blendet nach Rückfrage aus und zeigt die Liste unter „Ausgeblendete anzeigen“', async () => {
+    await baue()
+    expect(screen.queryByRole('button', { name: /Ausgeblendete/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('heading', { name: '„Sommerfest“ ausblenden?' })).toBeDefined()
+    expect(dialog.queryByText(/gelten gerade/)).toBeNull()
+
+    vi.mocked(ladeSonderlisten).mockResolvedValue([{ ...SOMMERFEST, aktiv: false }])
+    fireEvent.click(dialog.getByRole('button', { name: 'Ausblenden' }))
+    await waitFor(() => expect(blendeFestpreiseAus).toHaveBeenCalledWith(CLIENT, 's1'))
+
+    const umschalter = await screen.findByRole('button', { name: 'Ausgeblendete anzeigen' })
+    expect(umschalter.hasAttribute('aria-pressed')).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Sommerfest: Einblenden' })).toBeNull()
+    fireEvent.click(umschalter)
+    expect(screen.getByRole('button', { name: 'Sommerfest: Einblenden' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Ausgeblendete verbergen' })).toBeDefined()
+  })
+
+  it('warnt beim Ausblenden einer gerade geltenden Liste', async () => {
+    vi.mocked(ladeAktivePreisliste).mockResolvedValue({
+      id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: '2026-08-02T00:00:00Z',
+    })
+    await baue()
+    await waitFor(() => expect(ladeAktivePreisliste).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' }))
+    expect(within(screen.getByRole('dialog')).getByText(
+      'Diese Festpreise gelten gerade. Ab sofort gelten die normalen Preise.',
+    )).toBeDefined()
+  })
+
+  it('bietet an ausgeblendeten Listen kein „Einschalten bis …“', async () => {
+    vi.mocked(ladeSonderlisten).mockResolvedValue([ALT])
+    render(
+      <SitzungKontext.Provider value={SITZUNG}><MemoryRouter><Preislisten client={CLIENT} /></MemoryRouter></SitzungKontext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Ausgeblendete anzeigen' }))
+    expect(screen.getByRole('button', { name: 'Altfest: Einblenden' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Altfest: Einschalten bis …' })).toBeNull()
+    expect(screen.getByText('Zurzeit sind keine Festpreise eingeblendet.')).toBeDefined()
+  })
+
+  it('blendet wieder ein', async () => {
+    vi.mocked(ladeSonderlisten).mockResolvedValue([ALT])
+    render(
+      <SitzungKontext.Provider value={SITZUNG}><MemoryRouter><Preislisten client={CLIENT} /></MemoryRouter></SitzungKontext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Ausgeblendete anzeigen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Altfest: Einblenden' }))
+    await waitFor(() => expect(blendeFestpreiseEin).toHaveBeenCalledWith(CLIENT, 's3'))
+    await waitFor(() => expect(ladeSonderlisten).toHaveBeenCalledTimes(2))
+  })
+
+  it('löscht eine leere Liste nach Rückfrage', async () => {
+    vi.mocked(ladeLoeschbarkeit).mockResolvedValue(new Set(['s1']))
+    await baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Sommerfest: Löschen' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('heading', { name: '„Sommerfest“ löschen?' })).toBeDefined()
+    expect(dialog.getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
+    fireEvent.click(dialog.getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(loescheFestpreise).toHaveBeenCalledWith(CLIENT, 's1'))
+    await waitFor(() => expect(ladeSonderlisten).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt den Satz und lädt neu, wenn das Löschen an einer inzwischen benutzten Liste scheitert', async () => {
+    vi.mocked(ladeLoeschbarkeit).mockResolvedValueOnce(new Set(['s1'])).mockResolvedValue(new Set())
+    vi.mocked(loescheFestpreise).mockRejectedValue(
+      new AppError('Diese Liste ist nicht leer. Sie lässt sich nur noch ausblenden.', { klasse: 'dauerhaft' }),
+    )
+    await baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Sommerfest: Löschen' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Löschen' }))
+
+    expect(await screen.findByText('Diese Liste ist nicht leer. Sie lässt sich nur noch ausblenden.')).toBeDefined()
+    await waitFor(() => expect(ladeSonderlisten).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('button', { name: 'Sommerfest: Ausblenden' })).toBeDefined()
   })
 })
