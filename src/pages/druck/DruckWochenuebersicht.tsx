@@ -3,7 +3,6 @@ import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Warten } from '../../components/Warten'
 import { anlassMitNotiz } from '../../abschluss/anlass'
-import { ENTNAHMEZWECKE } from '../../abschluss/saetze'
 import type { Wochenuebersicht } from '../../auswertung/typen'
 import { ladeWochenuebersicht } from '../../data/wochenuebersicht'
 import { Druckkopf } from '../../druck/Druckkopf'
@@ -11,6 +10,7 @@ import { Druckseite } from '../../druck/Druckseite'
 import { formatiereTagMitWochentag, istKalendertag } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
+import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from '../verwaltung/wochenuebersichtTeile'
 
 /**
  * Die Druckansicht der Wochenuebersicht (Vorhaben 5), Route
@@ -24,25 +24,14 @@ import { useAsync } from '../../lib/useAsync'
  * geht an die Datenbank; ihr SK100-Satz erscheint als Fehler.
  *
  * Plain <table> ohne .kartenliste (A4 < 48rem), <thead> je Seite wiederholt
- * print.css.
+ * print.css. Geldblock und Tabellenkoepfe teilt sie mit der Seite
+ * (wochenuebersichtTeile.tsx).
  */
 
-const TH = 'py-2'
 const TD = 'py-1'
 
 const ZEITRAUM_SATZ =
   'Der Zeitraum fehlt oder ist unlesbar. Bitte die Wochenübersicht von der Seite „Wochenübersicht“ aus drucken.'
-
-function Geldzeile({ text, cent, eingerueckt = false }: { text: string; cent: number; eingerueckt?: boolean }) {
-  return (
-    <div className={`flex items-baseline justify-between gap-4 border-b border-rand py-1 ${eingerueckt ? 'pl-6' : ''}`}>
-      <dt>{text}</dt>
-      <dd>
-        <Betrag cent={cent} />
-      </dd>
-    </div>
-  )
-}
 
 function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
   return (
@@ -60,17 +49,7 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
           <p>In diesem Zeitraum wurde nicht abgerechnet.</p>
         ) : (
           <table aria-label="Abrechnungen" className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-rand">
-                <th scope="col" className={TH}>Tag</th>
-                <th scope="col" className={TH}>Wofür?</th>
-                <th scope="col" className={TH}>Gezählt von</th>
-                <th scope="col" className={TH}>Erwartet</th>
-                <th scope="col" className={TH}>Gezählt</th>
-                <th scope="col" className={TH}>Abweichung</th>
-                <th scope="col" className={TH}>In den Tresor</th>
-              </tr>
-            </thead>
+            <AbrechnungenKopf />
             <tbody>
               {daten.abende.map((a) => (
                 <tr key={a.id} className="border-b border-rand">
@@ -103,16 +82,7 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
 
       <section className="block-zusammen">
         <h2 className="text-lg font-medium">Geld</h2>
-        <dl className="flex flex-col">
-          <Geldzeile text="Eingelegt" cent={daten.geld.einlageCent} />
-          <Geldzeile text="Entnommen" cent={daten.geld.entnahmeCent} />
-          {ENTNAHMEZWECKE.map((zweck) => (
-            <Geldzeile key={zweck.wert} text={zweck.text} cent={daten.geld.jeZweck[zweck.wert]} eingerueckt />
-          ))}
-          {daten.geld.ohneZweckCent > 0 && <Geldzeile text="Ohne Zweck (alt)" cent={daten.geld.ohneZweckCent} eingerueckt />}
-          <Geldzeile text="Trinkgeld" cent={daten.geld.trinkgeldCent} />
-          <Geldzeile text="In den Tresor zwischendurch" cent={daten.geld.zwischenuebergabeCent} />
-        </dl>
+        <Geldblock geld={daten.geld} />
         <p>Das Geld zählt nach dem Tag, an dem es eingelegt oder entnommen wurde, nicht nach der Abrechnung.</p>
       </section>
 
@@ -123,13 +93,7 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
           <p>In diesem Zeitraum gab es keine Einkäufe.</p>
         ) : (
           <table aria-label="Einkäufe" className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-rand">
-                <th scope="col" className={TH}>Liefertag</th>
-                <th scope="col" className={TH}>Lieferant</th>
-                <th scope="col" className={TH}>Summe</th>
-              </tr>
-            </thead>
+            <EinkaeufeKopf />
             <tbody>
               {daten.einkaeufe.map((e) => (
                 <tr key={e.id} className="border-b border-rand">

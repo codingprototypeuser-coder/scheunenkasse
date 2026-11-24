@@ -6,13 +6,13 @@ import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { anlassMitNotiz } from '../../abschluss/anlass'
-import { ENTNAHMEZWECKE } from '../../abschluss/saetze'
 import { wochenAbendeCsv, wochenEinkaeufeCsv } from '../../auswertung/csv'
 import { ladeWochenuebersicht } from '../../data/wochenuebersicht'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, letzteWoche } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
+import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from './wochenuebersichtTeile'
 
 /**
  * Die Wochenuebersicht (Vorhaben 5): Abende, Geld und Einkaeufe eines
@@ -65,17 +65,6 @@ function Datumsfeld({
         </span>
       </div>
     </label>
-  )
-}
-
-function Geldzeile({ text, cent, eingerueckt = false }: { text: string; cent: number; eingerueckt?: boolean }) {
-  return (
-    <div className={`flex items-baseline justify-between gap-4 border-b border-rand py-1 ${eingerueckt ? 'pl-6' : ''}`}>
-      <dt className={eingerueckt ? 'text-text-schwach' : undefined}>{text}</dt>
-      <dd>
-        <Betrag cent={cent} />
-      </dd>
-    </div>
   )
 }
 
@@ -193,31 +182,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             {daten.abende.length === 0 && !zustand.laedtNach && <p>In diesem Zeitraum wurde nicht abgerechnet.</p>}
             {daten.abende.length > 0 && (
               <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
-                <thead>
-                  <tr role="row" className="border-b border-rand">
-                    <th scope="col" role="columnheader" className="py-2">
-                      Tag
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      Wofür?
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      Gezählt von
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      Erwartet
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      Gezählt
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      Abweichung
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      In den Tresor
-                    </th>
-                  </tr>
-                </thead>
+                <AbrechnungenKopf />
                 <tbody>
                   {daten.abende.map((abend) => (
                     <tr role="row" key={abend.id} className="border-b border-rand">
@@ -278,16 +243,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             <h3 id="wo-geld" className="text-lg font-semibold">
               Geld
             </h3>
-            <dl className="flex flex-col">
-              <Geldzeile text="Eingelegt" cent={daten.geld.einlageCent} />
-              <Geldzeile text="Entnommen" cent={daten.geld.entnahmeCent} />
-              {ENTNAHMEZWECKE.map((zweck) => (
-                <Geldzeile key={zweck.wert} text={zweck.text} cent={daten.geld.jeZweck[zweck.wert]} eingerueckt />
-              ))}
-              {daten.geld.ohneZweckCent > 0 && <Geldzeile text="Ohne Zweck (alt)" cent={daten.geld.ohneZweckCent} eingerueckt />}
-              <Geldzeile text="Trinkgeld" cent={daten.geld.trinkgeldCent} />
-              <Geldzeile text="In den Tresor zwischendurch" cent={daten.geld.zwischenuebergabeCent} />
-            </dl>
+            <Geldblock geld={daten.geld} />
             <p className="text-text-schwach">
               Das Geld zählt nach dem Tag, an dem es eingelegt oder entnommen wurde, nicht nach der Abrechnung.
             </p>
@@ -301,19 +257,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             {daten.einkaeufe.length === 0 && !zustand.laedtNach && <p>In diesem Zeitraum gab es keine Einkäufe.</p>}
             {daten.einkaeufe.length > 0 && (
               <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
-                <thead>
-                  <tr role="row" className="border-b border-rand">
-                    <th scope="col" role="columnheader" className="py-2">
-                      Liefertag
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      Lieferant
-                    </th>
-                    <th scope="col" role="columnheader" className="py-2">
-                      Summe
-                    </th>
-                  </tr>
-                </thead>
+                <EinkaeufeKopf />
                 <tbody>
                   {daten.einkaeufe.map((einkauf) => (
                     <tr role="row" key={einkauf.id} className="border-b border-rand">
