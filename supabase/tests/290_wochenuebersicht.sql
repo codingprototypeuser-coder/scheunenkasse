@@ -18,16 +18,19 @@
 --   1. Katalog: security definer, search_path = '', stable, jsonb, Rechte.
 --   2. Guard: SK002 fuer den Benutzer, SK001 fuer den gesperrten Verwalter
 --      und fuer eine Anmeldung ohne Profil, beide Saetze woertlich.
---   3. Zeitraum: SK100 bei null und bei Bis vor Von, SK128 ab 367 Tagen,
---      366 Tage und ein einzelner Tag gueltig.
---   4. Der Abendtag (Wochen 26.02. bis 31.03.2024): letzter Bon vor 6:00 Uhr
+--   3. Zeitraum: SK100 bei null, bei 'infinity' und '-infinity' und bei Bis
+--      vor Von, SK128 ab 367 Tagen, 366 Tage und ein einzelner Tag gueltig.
+--   4. Der Abendtag (Wochen 26.02. bis 07.04.2024): letzter Bon vor 6:00 Uhr
 --      zaehlt zum Vortag, ohne Bon zaehlt abgeschlossen_am, zeitraum_von zaehlt
---      nicht. Reihenfolge Abendtag, dann abgeschlossen_am. Die Korrektur.
+--      nicht, ein Bon auf der Grenze gehoert zur spaeteren Abrechnung, ein
+--      Gegenbon zaehlt als Bon. Reihenfolge Abendtag, dann abgeschlossen_am.
+--      Die Korrektur.
 --   5. Geld nach dem Tag, an dem es bewegt wurde (Woche 18. bis 24.03.2024).
 --   6. Ende der Sommerzeit (Woche 21. bis 27.10.2024, Review Focus 1).
 --   7. Einkaeufe nach Liefertag, nie im Geld.
 --   8. Leerer Zeitraum: die ganze Antwort, Summen 0 und nicht null.
---   9. laufend_offen, relativ zu now().
+--   9. laufend_offen nach dem voraussichtlichen Abendtag des laufenden
+--      Zeitraums, relativ zu now(); Geld von heute zaehlt im Geld von heute.
 --  10. Verwalter und Admin bekommen eine Antwort.
 --
 -- DIE ZEITLEISTE DER ABRECHNUNGEN (alle Zeiten Berlin; ueberlappen nicht):
@@ -39,7 +42,8 @@
 --     11  Di 05.03. 10:00 bis Sa 09.03. 15:00, letzter Bon
 --         Fr 08.03. 23:00, gezaehlt von Bernd, korrigiert      -> Fr 08.03.
 --     12  Sa 09.03. 15:00 bis Mo 11.03. 3:00, letzter Bon
---         Mo 11.03. 1:30                                       -> So 10.03.
+--         Mo 11.03. 1:30; ein Bon genau auf Sa 15:00, der Grenze
+--         zu 11 (gehoerte er zu 11, waere 11 ein Samstag)      -> So 10.03.
 --     22  Mo 11.03. 3:00 bis 8:00, letzter Bon Mo 6:00         -> Mo 11.03.
 --     21  Mo 11.03. 8:00 bis 23:00, letzter Bon 21:00          -> Mo 11.03.
 --         (gleicher Abendtag wie 22, spaeter abgerechnet; die Kennung
@@ -48,11 +52,14 @@
 --         Mo 25.03. 22:00 (enthaelt die Entnahme vom Dienstag) -> Mo 25.03.
 --     30  Sa 26.10. 18:00 bis So 27.10. 4:00 (Winterzeit),
 --         letzter Bon '2024-10-27 02:30:00+01'                 -> Sa 26.10.
---     50  now() - 4 h bis now() - 3 h, der Anker fuer laufend_offen
---     51  now() - 3 h bis now(), der zweite Anker
+--     60  Fr 05.04. 18:00 bis So 07.04. 12:00 (Sommerzeit), Bon
+--         Fr 21:00, der juengste ist sein Gegenbon Sa 20:00    -> Sa 06.04.
+--     50  now() - 10 Tage - 1 h bis now() - 10 Tage, der Anker fuer
+--         laufend_offen; danach ein Bon vor neun Tagen um 2:00
+--     51  now() - 10 Tage bis now(), der zweite Anker; danach nur Geld
 --
 -- DIE UEBRIGEN KENNUNGEN:
---   33333333-3333-4333-8333-0000000290..  Bons (zwei Ziffern je Abend, s. u.)
+--   33333333-3333-4333-8333-0000000290..  Bons (Abend, dann laufende Ziffer)
 --   dddddddd-dddd-4ddd-8ddd-0000000290..  Geld
 --     01 Einlage Mo 18.03.        02 feier Di 19.03.      03 baumaterial
 --     04 einkauf                  05 sonstiges            06 alt, ohne Zweck
@@ -263,6 +270,8 @@ insert into aufruf values
   ('zeitraum_von_null',   null,         '2024-03-10'),
   ('zeitraum_bis_null',   '2024-03-04', null),
   ('zeitraum_verkehrt',   '2024-03-10', '2024-03-04'),
+  ('zeitraum_minus_unendlich', '-infinity', '2024-03-10'),
+  ('zeitraum_unendlich',  '2024-03-04', 'infinity'),
   ('zeitraum_367',        '2024-01-01', '2025-01-01'),
   ('zeitraum_366',        '2024-01-01', '2024-12-31'),
   ('zeitraum_ein_tag',    '2024-03-08', '2024-03-08');
@@ -280,6 +289,9 @@ insert into public.kassenabschluss
    soll_cent, ist_cent, wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent,
    anlass_art, anlass_notiz)
 values
+  ('88888888-8888-4888-8888-000000029060', (select id from profil where name = 'anna'),
+   '2024-04-05 18:00+02', '2024-04-07 12:00+02', '2024-04-07 12:00+02',
+   3000, 3000, 2500, 2500, 500, 'betrieb', null),
   ('88888888-8888-4888-8888-000000029030', (select id from profil where name = 'anna'),
    '2024-10-26 18:00+02', '2024-10-27 04:00+01', '2024-10-27 04:00+01',
    7000, 7000, 2000, 2000, 5000, 'betrieb', null),
@@ -332,7 +344,9 @@ select k.id::uuid,
     -- 11: Mittwoch, dann der letzte Freitag 23:00
     ('33333333-3333-4333-8333-000000029111', '2024-03-06 20:00+01'),
     ('33333333-3333-4333-8333-000000029112', '2024-03-08 23:00+01'),
-    -- 12: Sonntag, dann der letzte Montag 1:30
+    -- 12: genau auf der Grenze zu 11 (Sa 15:00), Sonntag, dann der letzte
+    -- Montag 1:30
+    ('33333333-3333-4333-8333-000000029123', '2024-03-09 15:00+01'),
     ('33333333-3333-4333-8333-000000029121', '2024-03-10 20:00+01'),
     ('33333333-3333-4333-8333-000000029122', '2024-03-11 01:30+01'),
     -- 22: der letzte Montag 6:00, genau die Grenze
@@ -347,8 +361,27 @@ select k.id::uuid,
     ('33333333-3333-4333-8333-000000029302', '2024-10-27 02:30:00+01')
   ) as k(id, kassiert_am);
 
+-- 60: ein Bon Fr 05.04. 21:00 und sein Gegenbon Sa 06.04. 20:00 (Geld zurueck).
+-- Der Gegenbon ist der juengste Bon des Zeitraums und bestimmt den Abendtag.
+insert into public.bon (id, nummer, jahr, nutzer_id, preisliste_id, summe_cent, kassiert_am)
+values ('33333333-3333-4333-8333-000000029601',
+        private.naechste_bonnummer(2024), 2024,
+        (select id from profil where name = 'anna'),
+        (select p.id from public.preisliste p order by p.id limit 1),
+        500, '2024-04-05 21:00+02');
+
+insert into public.bon (id, nummer, jahr, nutzer_id, preisliste_id, summe_cent,
+                        storniert_bon_id, bargeld_zurueck, kassiert_am)
+values ('33333333-3333-4333-8333-000000029602',
+        private.naechste_bonnummer(2024), 2024,
+        (select id from profil where name = 'anna'),
+        (select p.id from public.preisliste p order by p.id limit 1),
+        -500, '33333333-3333-4333-8333-000000029601', true, '2024-04-06 20:00+02');
+
 insert into aufruf values
   ('w0226', '2024-02-26', '2024-03-03'),
+  ('w0401', '2024-04-01', '2024-04-07'),
+  ('grenze_samstag', '2024-03-09', '2024-03-09'),
   ('w0304', '2024-03-04', '2024-03-10'),
   ('w0311', '2024-03-11', '2024-03-17'),
   ('w0318', '2024-03-18', '2024-03-24'),
@@ -448,6 +481,19 @@ insert into tap (zeile) select is(
   'Bis vor Von: SK100');
 
 insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'zeitraum_minus_unendlich'), 'SK100',
+  'Von = ''-infinity'': SK100');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'zeitraum_unendlich'), 'SK100',
+  'Bis = ''infinity'': SK100 und nicht 22008 aus der Laengenrechnung');
+
+insert into tap (zeile) select is(
+  (select wert from meldung where schluessel = 'zeitraum_unendlich'),
+  'Der Zeitraum ist ungültig. Bitte einen Anfang vor dem Ende wählen.',
+  'mit dem Satz der Berichte, woertlich');
+
+insert into tap (zeile) select is(
   (select wert from meldung where schluessel = 'zeitraum_verkehrt'),
   'Der Zeitraum ist ungültig. Bitte einen Anfang vor dem Ende wählen.',
   'mit dem Satz der Berichte, woertlich');
@@ -463,8 +509,8 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select ok(
   (select wert from befund where schluessel = 'zeitraum_366') is null
-  and (select wert #>> '{abend_summen,anzahl}' from ergebnis where schluessel = 'zeitraum_366') = '8',
-  '366 Tage (das Schaltjahr 2024) sind gueltig und tragen alle acht Abende des Jahres');
+  and (select wert #>> '{abend_summen,anzahl}' from ergebnis where schluessel = 'zeitraum_366') = '9',
+  '366 Tage (das Schaltjahr 2024) sind gueltig und tragen alle neun Abende des Jahres');
 
 insert into tap (zeile) select is(
   (select string_agg(kurz, ',' order by nr) from abend where schluessel = 'zeitraum_ein_tag'),
@@ -509,6 +555,17 @@ insert into tap (zeile) select is(
   (select z ->> 'abendtag' from abend where schluessel = 'w0304' and kurz = '12'),
   '2024-03-10',
   'letzter Bon Mo 11.03. 1:30: Abendtag So 10.03., in der Woche bis 10.03.');
+
+insert into tap (zeile) select ok(
+  (select wert -> 'abende' from ergebnis where schluessel = 'grenze_samstag') = '[]'::jsonb
+  and (select z ->> 'abendtag' from abend where schluessel = 'w0304' and kurz = '11') = '2024-03-08',
+  'ein Bon genau auf Sa 15:00 (zeitraum_bis von 11 = zeitraum_von von 12) gehoert zu 12: kein Abend am Samstag');
+
+insert into tap (zeile) select is(
+  (select string_agg(kurz || ' ' || (z ->> 'abendtag'), ',' order by nr)
+     from abend where schluessel = 'w0401'),
+  '60 2024-04-06',
+  'ein Gegenbon ist der juengste Bon des Zeitraums und bestimmt den Abendtag: Sa 06.04.');
 
 insert into tap (zeile) select is(
   (select string_agg(kurz, ',' order by nr) from abend where schluessel = 'w0311'),
@@ -654,41 +711,60 @@ insert into tap (zeile) select is(
   'leerer Zeitraum: abende und einkaeufe [], jede Summe 0, laufend_offen false');
 
 -- ---------------------------------------------------------------------------
--- 9. laufend_offen, relativ zu now().
+-- 9. laufend_offen, relativ zu now(). Der Hinweis steht in der Woche, in der
+-- der laufende Abend nach dem Abrechnen erscheinen wird: bei seinem
+-- voraussichtlichen Abendtag (juengster Bon ab Beginn, vor 6:00 zum Vortag;
+-- ohne Bon der Abendtag von jetzt).
+--
+-- DER BON LIEGT NEUN TAGE ZURUECK, um 2:00 Uhr Berliner Zeit, damit sein
+-- Abendtag sicher in einer frueheren Woche liegt (der Abend vom Samstag, der
+-- am Montag noch nicht abgerechnet ist) und die 6-Uhr-Regel ihn auf den
+-- Vortag schiebt, gleich zu welcher Uhrzeit die Datei laeuft. Die Tage stehen
+-- in der Tabelle tag.
 --
 -- DER FALL "NICHTS NACH DEM ANKER" STEHT HINTER EINEM ZWEITEN ANKER (51,
 -- bis now()) und nicht vor dem Bon am ersten: So haengt er an keinem Bon und
--- keinem Geld, das eine Handabnahme in dev in den letzten drei Stunden
--- hinterlassen haben koennte.
+-- keinem Geld, das eine Handabnahme in dev hinterlassen haben koennte.
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select is(
   (select wert -> 'laufend_offen' from ergebnis where schluessel = 'ohne_periode'), 'false'::jsonb,
   'ohne Abrechnung und Eroeffnung: laufend_offen false, trotz der Bons in dev');
 
+create temporary table tag (name text primary key, wert date);
+insert into tag values
+  ('heute',    (now() at time zone 'Europe/Berlin')::date),
+  ('bon',      (now() at time zone 'Europe/Berlin')::date - 10),
+  ('jetzt',    ((now() at time zone 'Europe/Berlin') - interval '6 hours')::date);
+
 insert into public.kassenabschluss
   (id, nutzer_id, zeitraum_von, zeitraum_bis, abgeschlossen_am,
    soll_cent, ist_cent, wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent)
 values ('88888888-8888-4888-8888-000000029050', (select id from profil where name = 'anna'),
-        now() - interval '4 hours', now() - interval '3 hours', now() - interval '3 hours',
+        now() - interval '10 days 1 hour', now() - interval '10 days', now() - interval '10 days',
         0, 0, 0, 0, 0);
 
 insert into public.bon (id, nummer, jahr, nutzer_id, preisliste_id, summe_cent, kassiert_am)
-values ('33333333-3333-4333-8333-000000029501',
-        private.naechste_bonnummer(private.bon_jahr(now() - interval '2 hours')),
-        private.bon_jahr(now() - interval '2 hours'),
+select '33333333-3333-4333-8333-000000029501',
+        private.naechste_bonnummer(private.bon_jahr(k.kassiert_am)),
+        private.bon_jahr(k.kassiert_am),
         (select id from profil where name = 'anna'),
         (select p.id from public.preisliste p order by p.id limit 1),
-        500, now() - interval '2 hours');
+        500, k.kassiert_am
+  from (select (((now() at time zone 'Europe/Berlin')::date - 9) + time '02:00')
+                 at time zone 'Europe/Berlin' as kassiert_am) k;
 
 insert into aufruf
-select 'laufend_heute',
-       (now() at time zone 'Europe/Berlin')::date - 6,
-       (now() at time zone 'Europe/Berlin')::date
+select 'bon_jener_tag',   t.wert,     t.wert     from tag t where t.name = 'bon'
 union all
-select 'laufend_gestern',
-       (now() at time zone 'Europe/Berlin')::date - 7,
-       (now() at time zone 'Europe/Berlin')::date - 1;
+select 'bon_bis_dahin',   t.wert - 6, t.wert     from tag t where t.name = 'bon'
+union all
+select 'bon_davor',       t.wert - 7, t.wert - 1 from tag t where t.name = 'bon'
+union all
+select 'bon_danach',      t.wert + 1, (select wert from tag where name = 'heute')
+  from tag t where t.name = 'bon'
+union all
+select 'bon_diese_woche', t.wert - 6, t.wert     from tag t where t.name = 'heute';
 
 select pg_temp.rufe_offene();
 
@@ -696,44 +772,75 @@ insert into public.kassenabschluss
   (id, nutzer_id, zeitraum_von, zeitraum_bis, abgeschlossen_am,
    soll_cent, ist_cent, wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent)
 values ('88888888-8888-4888-8888-000000029051', (select id from profil where name = 'anna'),
-        now() - interval '3 hours', now(), now(),
+        now() - interval '10 days', now(), now(),
         500, 500, 0, 0, 500);
 
 insert into aufruf
-select 'abgerechnet_heute',
-       (now() at time zone 'Europe/Berlin')::date - 6,
-       (now() at time zone 'Europe/Berlin')::date;
+select 'abgerechnet_jener_tag', t.wert, t.wert from tag t where t.name = 'bon'
+union all
+select 'abgerechnet_jetzt',     t.wert, t.wert from tag t where t.name = 'jetzt'
+union all
+select 'vorher_heute',          t.wert, t.wert from tag t where t.name = 'heute';
 
 select pg_temp.rufe_offene();
 
 -- Nur Geld nach dem Anker, kein Bon: zaehlt ebenso (wie anzahl_bargeld in
--- kassenabschluss_periode, auf gebucht_am).
+-- kassenabschluss_periode, auf gebucht_am), und zwar beim Abendtag von jetzt.
+-- gebucht_am = now() liegt nicht vor dem Anker now().
 insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am)
 values ('dddddddd-dddd-4ddd-8ddd-000000029050', 'einlage', 1000,
         (select id from profil where name = 'anna'), now());
 
 insert into aufruf
-select 'geld_heute',
-       (now() at time zone 'Europe/Berlin')::date - 6,
-       (now() at time zone 'Europe/Berlin')::date;
+select 'geld_jetzt',   t.wert,     t.wert     from tag t where t.name = 'jetzt'
+union all
+select 'geld_davor',   t.wert - 7, t.wert - 1 from tag t where t.name = 'jetzt'
+union all
+select 'geld_danach',  t.wert + 1, t.wert + 7 from tag t where t.name = 'jetzt'
+union all
+select 'geld_heute',   t.wert,     t.wert     from tag t where t.name = 'heute';
 
 select pg_temp.rufe_offene();
 
 insert into tap (zeile) select is(
-  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'laufend_heute'), 'true'::jsonb,
-  'Anker now() - 3 h, danach ein Bon, Bis = heute: laufend_offen true');
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'bon_jener_tag'), 'true'::jsonb,
+  'Bon im laufenden Zeitraum, Bis = sein Abendtag (2:00 Uhr, also der Vortag): laufend_offen true');
 
 insert into tap (zeile) select is(
-  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'laufend_gestern'), 'false'::jsonb,
-  'derselbe Fall mit Bis = gestern: false');
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'bon_bis_dahin'), 'true'::jsonb,
+  'eine Woche, die mit seinem Abendtag endet: true');
 
 insert into tap (zeile) select is(
-  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'abgerechnet_heute'), 'false'::jsonb,
-  'ohne Bon und Geld nach dem Anker: false');
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'bon_davor'), 'false'::jsonb,
+  'die Woche vor seinem Abendtag: false');
 
 insert into tap (zeile) select is(
-  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'geld_heute'), 'true'::jsonb,
-  'nur ein Geldeintrag nach dem Anker: true');
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'bon_danach'), 'false'::jsonb,
+  'ein Zeitraum ganz nach seinem Abendtag, bis heute: false');
+
+insert into tap (zeile) select is(
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'bon_diese_woche'), 'false'::jsonb,
+  'und die sieben Tage bis heute: false, der Hinweis gehoert in die Woche des Abends');
+
+insert into tap (zeile) select ok(
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'abgerechnet_jener_tag') = 'false'::jsonb
+  and (select wert -> 'laufend_offen' from ergebnis where schluessel = 'abgerechnet_jetzt') = 'false'::jsonb,
+  'ohne Bon und Geld nach dem Anker: false, am Abendtag des Bons wie an dem von jetzt');
+
+insert into tap (zeile) select is(
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'geld_jetzt'), 'true'::jsonb,
+  'nur ein Geldeintrag nach dem Anker: true am Abendtag von jetzt (now() minus 6 h)');
+
+insert into tap (zeile) select ok(
+  (select wert -> 'laufend_offen' from ergebnis where schluessel = 'geld_davor') = 'false'::jsonb
+  and (select wert -> 'laufend_offen' from ergebnis where schluessel = 'geld_danach') = 'false'::jsonb,
+  'und false in der Woche davor und in der Woche danach');
+
+insert into tap (zeile) select is(
+  (select (wert #>> '{geld,einlage_cent}')::bigint from ergebnis where schluessel = 'geld_heute')
+    - (select (wert #>> '{geld,einlage_cent}')::bigint from ergebnis where schluessel = 'vorher_heute'),
+  1000::bigint,
+  'Geld im laufenden Zeitraum zaehlt im Geld von heute: einlage_cent steigt um genau diese Einlage');
 
 -- ---------------------------------------------------------------------------
 -- 10. Verwalterin (oben) und Admin bekommen eine Antwort.
@@ -758,6 +865,7 @@ insert into tap (zeile) select is(
   (select count(*) from befund
     where schluessel not in ('guard_benutzer', 'guard_gesperrt', 'guard_ohne_profil',
                              'zeitraum_von_null', 'zeitraum_bis_null', 'zeitraum_verkehrt',
+                             'zeitraum_minus_unendlich', 'zeitraum_unendlich',
                              'zeitraum_367')),
   0::bigint,
   'kein anderer Aufruf ist gescheitert');

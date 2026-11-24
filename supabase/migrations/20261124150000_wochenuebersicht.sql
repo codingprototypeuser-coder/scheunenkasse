@@ -40,10 +40,17 @@
 -- Sie haengen an keinem Abend und erscheinen in keiner Geldsumme; bar
 -- bezahlt stehen sie schon unter den Entnahmen mit Zweck einkauf.
 --
--- laufend_offen sagt, dass der gewaehlte Zeitraum bis heute reicht und der
--- laufende, noch nicht abgerechnete Zeitraum schon einen Bon oder Geldeintrag
--- hat, gezaehlt wie in kassenabschluss_periode (Bon ab kassiert_am, Geld ab
--- gebucht_am). Die Seite nennt fuer ihn keinen Soll (Blindzaehlung).
+-- laufend_offen sagt, dass der laufende, noch nicht abgerechnete Zeitraum
+-- schon einen Bon oder Geldeintrag hat, gezaehlt wie in
+-- kassenabschluss_periode (Bon ab kassiert_am, Geld ab gebucht_am), UND dass
+-- sein voraussichtlicher Abendtag im gewaehlten Zeitraum liegt. Das ist
+-- dieselbe Rechnung wie fuer die abgerechneten Abende, ueber die Bons ab
+-- Beginn; ohne Bon zaehlt jetzt statt abgeschlossen_am. Der Hinweis steht so
+-- in der Woche, in der der Abend nach dem Abrechnen erscheinen wird: Wird
+-- Samstag ausgeschenkt und Montag noch nicht abgerechnet, gehoert er in
+-- "Letzte Woche" und nicht in "Diese Woche" (Entscheidung des Controllers,
+-- Fix-Runde 1). Die Seite nennt fuer den laufenden Zeitraum keinen Soll
+-- (Blindzaehlung).
 --
 -- WARUM security definer: Die Seite nennt, wer gezaehlt hat. Die Policy
 -- nutzer_profil_eigenes_lesen zeigt jedem nur die eigene Zeile; unter den
@@ -71,6 +78,8 @@ declare
   v_fenster_von     timestamptz;
   v_fenster_bis     timestamptz;
   v_periode_von     timestamptz;
+  v_letzter_bon     timestamptz;
+  v_laufend_tag     date;
   v_laufend_offen   boolean := false;
   v_abende          jsonb;
   v_abend_summen    jsonb;
@@ -91,7 +100,11 @@ begin
   end if;
 
   -- Ein einzelner Tag (p_von = p_bis) ist gueltig: Beide Tage zaehlen mit.
-  if p_von is null or p_bis is null or p_bis < p_von then
+  -- 'infinity' und '-infinity' sind keine Tage; ohne die isfinite-Pruefung
+  -- scheiterte die Laengenrechnung unten mit 22008 statt mit einem Satz.
+  if p_von is null or p_bis is null
+     or not pg_catalog.isfinite(p_von) or not pg_catalog.isfinite(p_bis)
+     or p_bis < p_von then
     raise exception 'Der Zeitraum ist ungültig. Bitte einen Anfang vor dem Ende wählen.'
       using errcode = 'SK100';
   end if;
@@ -211,16 +224,23 @@ begin
    where w.lieferdatum >= p_von
      and w.lieferdatum <= p_bis;
 
-  -- Die laufende Abrechnung. Nur gefragt, wenn der Zeitraum bis heute reicht.
-  -- abschluss_periode liefert eine LEERE MENGE ohne Abrechnung und ohne
-  -- Eroeffnung; v_periode_von bleibt dann null, und offen ist nichts.
-  if p_bis >= (pg_catalog.now() at time zone 'Europe/Berlin')::date then
-    select p.von into v_periode_von from private.abschluss_periode() p;
+  -- Die laufende Abrechnung, nach ihrem voraussichtlichen Abendtag (siehe
+  -- Kopf). abschluss_periode liefert eine LEERE MENGE ohne Abrechnung und ohne
+  -- Eroeffnung; v_periode_von bleibt dann null, und offen ist nichts. Ohne Bon,
+  -- aber mit Geld steht der Abend auf dem Abendtag von jetzt: Abgerechnet
+  -- wird er fruehestens jetzt.
+  select p.von into v_periode_von from private.abschluss_periode() p;
 
-    if v_periode_von is not null then
-      v_laufend_offen :=
-        exists (select 1 from public.bon b where b.kassiert_am >= v_periode_von)
-        or exists (select 1 from public.bargeld_bewegung g where g.gebucht_am >= v_periode_von);
+  if v_periode_von is not null then
+    select max(b.kassiert_am) into v_letzter_bon
+      from public.bon b
+     where b.kassiert_am >= v_periode_von;
+
+    if v_letzter_bon is not null
+       or exists (select 1 from public.bargeld_bewegung g where g.gebucht_am >= v_periode_von) then
+      v_laufend_tag := ((coalesce(v_letzter_bon, pg_catalog.now())
+                           at time zone 'Europe/Berlin') - interval '6 hours')::date;
+      v_laufend_offen := v_laufend_tag >= p_von and v_laufend_tag <= p_bis;
     end if;
   end if;
 
