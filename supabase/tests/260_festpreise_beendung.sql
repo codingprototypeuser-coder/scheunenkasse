@@ -14,9 +14,11 @@
 -- fruehere Beendung soll keinen spaeteren Fall still verdecken. Alle Tage
 -- liegen im Dezember 2026 (MEZ, +01), weit weg von jeder Zeitumstellung:
 --   02.12. (Mi)  Anordnungen A und B
+--   07.12. (Mo)  vorausgeplante Anordnung E nach dem Beenden
 --   09.12. (Mi)  Zeitfenster C
 --   11.12. (Fr)  Wiederholung D, naechster Termin 18.12. (Fr)
 --   16.12. (Mi)  Beendung von A, Zeitfenster von B
+--   17.12. (Do)  Wiederholungen G und H, H beendet (naechster Termin 24.12.)
 --   23.12. (Mi)  Gleichstand erstellt_am Anordnung = Beendung
 --   30.12. (Mi)  festpreise_ende an Liste F
 -- ---------------------------------------------------------------------------
@@ -380,6 +382,127 @@ insert into tap (zeile) select is(
   private.festpreise_ende((select id from kennung where name = 'standardliste'), '2026-12-30 20:00+01'),
   null::timestamptz,
   'die Standardliste hat keinen Festpreis-Grund');
+
+-- ---------------------------------------------------------------------------
+-- Nachtrag aus dem Review von Task 1 (M1.3): erstellt_am ist nicht gilt_ab.
+-- 07.12. (Mo), Liste E. Eine laufende Anordnung 18:00 bis 23:00 wird um
+-- 19:00 beendet. Eine zweite Anordnung war schon mittags VORAUSGEPLANT
+-- (erstellt_am 12:00) und beginnt erst NACH dem Beenden (gilt_ab 20:00).
+-- Sie ist nicht "spaeter eingeschaltet": Ihr erstellt_am liegt vor dem der
+-- Beendung. Wer erstellt_am mit gilt_ab verwechselte, liesse sie aufleben.
+-- ---------------------------------------------------------------------------
+
+insert into kennung values
+  ('e', '66666666-6666-4666-8666-000000000005'),
+  ('g', '66666666-6666-4666-8666-000000000007'),
+  ('h', '66666666-6666-4666-8666-000000000008');
+
+insert into public.preisliste (id, bezeichnung)
+values ((select id from kennung where name = 'e'), 'zzz-test-260-E');
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'e'), (select id from profil where name = 'anna'),
+        '2026-12-07 18:00+01', '2026-12-07 23:00+01', '2026-12-07 18:00+01'),
+       ((select id from kennung where name = 'e'), (select id from profil where name = 'anna'),
+        '2026-12-07 20:00+01', '2026-12-07 22:00+01', '2026-12-07 12:00+01');
+
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'e'),
+        '2026-12-07 19:00+01', '2026-12-07 23:00+01',
+        (select id from profil where name = 'anna'), '2026-12-07 19:00+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-07 18:30+01'),
+  (select id from kennung where name = 'e'),
+  'Gegenprobe: vor dem Beenden gilt E');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-07 21:00+01'),
+  (select id from kennung where name = 'standardliste'),
+  'eine vorausgeplante Anordnung, die nach dem Beenden beginnt, bleibt beendet: '
+  'massgeblich ist erstellt_am, nicht gilt_ab');
+
+-- ---------------------------------------------------------------------------
+-- Nachtrag M1.4: Stufe 3 ueber zwei Listen. 17.12. (Do), G und H donnerstags,
+-- G ab 18:00 fuer 300 Minuten, H ab 19:00 fuer 240 Minuten, beide bis 23:00.
+-- Es gilt H (juengerer Beginn). Beendet wird H; G darf davon nicht beruehrt
+-- werden. Donnerstags liegt keine andere Probe dieser Datei im Abend (die
+-- vom 10.12. um 01:30 liegt vor jedem Donnerstagsdurchgang).
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste (id, bezeichnung, wiederholungsregel)
+values ((select id from kennung where name = 'g'), 'zzz-test-260-G',
+        '{"wochentage":[4],"start":"18:00","dauer_minuten":300}'),
+       ((select id from kennung where name = 'h'), 'zzz-test-260-H',
+        '{"wochentage":[4],"start":"19:00","dauer_minuten":240}');
+
+insert into public.preisliste_beendung (preisliste_id, von, bis, nutzer_id, erstellt_am)
+values ((select id from kennung where name = 'h'),
+        '2026-12-17 20:30+01', '2026-12-17 23:00+01',
+        (select id from profil where name = 'anna'), '2026-12-17 20:30+01');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-17 20:00+01'),
+  (select id from kennung where name = 'h'),
+  'Gegenprobe: vor dem Beenden sticht H (juengerer Beginn) die Wiederholung G');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-17 21:00+01'),
+  (select id from kennung where name = 'g'),
+  'eine Beendung der Wiederholung H beendet die Wiederholung G nicht');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'g'), '2026-12-17 21:00+01'),
+  '2026-12-17 23:00+01'::timestamptz,
+  'G laeuft bis zu ihrem eigenen Durchgangsende');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-12-24 20:00+01'),
+  (select id from kennung where name = 'h'),
+  'am naechsten Donnerstag gilt H wieder');
+
+-- ---------------------------------------------------------------------------
+-- Nachtrag M1.2: aktuelle_preisliste() bei einer Anordnung auf die
+-- Standardliste. Der Zweig "case when ist_standard then null": Sie endet nie,
+-- auch wenn sie ueber eine Anordnung eingeschaltet ist.
+--
+-- aktuelle_preisliste fragt now(), deshalb steht dieser Fall als einziger
+-- relativ zur echten Zeit und am Ende der Datei: gilt_ab = now() sticht jede
+-- feste Anordnung oben, auch wenn die Datei im Dezember 2026 laeuft, und
+-- keine Probe oben sieht diese Anordnung.
+-- ---------------------------------------------------------------------------
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis, erstellt_am)
+values ((select id from kennung where name = 'standardliste'), (select id from profil where name = 'anna'),
+        now(), now() + interval '1 hour', now());
+
+create temporary table sicht (id uuid, ist_standard boolean, gilt_bis timestamptz);
+grant insert, select on sicht to authenticated;
+
+do $aktuell$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                      'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into sicht select a.id, a.ist_standard, a.gilt_bis from public.aktuelle_preisliste() a;
+  reset role;
+end
+$aktuell$;
+
+insert into tap (zeile) select is(
+  (select id from sicht),
+  (select id from kennung where name = 'standardliste'),
+  'aktuelle_preisliste meldet die eingeschaltete Standardliste');
+
+insert into tap (zeile) select ok(
+  (select count(*) = 1 and bool_and(gilt_bis is null) from sicht),
+  'und gilt_bis ist null: die Standardliste endet nie');
+
+insert into tap (zeile) select is(
+  private.festpreise_ende((select id from kennung where name = 'standardliste'), now()),
+  now() + interval '1 hour',
+  'Gegenprobe: festpreise_ende saehe die Anordnung, null kommt aus dem case-Zweig');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;
