@@ -266,3 +266,43 @@ describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
     expect(begriff('Ausblenden')).toContain('„Einblenden“')
   })
 })
+
+/**
+ * Spezifikation 3.3 (Zweck bei Entnahmen): Die Abrechnungskarte nennt die vier
+ * Zwecke, die Pflicht, die Kommentarregel und den Tresor ohne Zweck; das
+ * Glossar kennt den Zweck, und kein Satz sagt mehr, jede Entnahme brauche
+ * einen Kommentar.
+ */
+describe('HILFE und GLOSSAR zum Zweck bei Entnahmen', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+  const zweck = () => textAus(GLOSSAR.find((e) => e.begriff === 'Zweck')?.erklaerung)
+
+  it('nennt auf der Abrechnungskarte die vier Zwecke und die Pflicht', () => {
+    const abrechnung = karte(HILFE.abschluss)
+
+    for (const name of ['„Feier“', '„Baumaterial“', '„Einkauf“', '„Sonstiges“']) {
+      expect(abrechnung).toContain(name)
+    }
+    expect(abrechnung).toContain('„Bitte einen Zweck wählen.“')
+    expect(abrechnung).toContain('„Kommentar (Pflicht)“')
+    expect(abrechnung).toContain('„Kommentar (freiwillig)“')
+  })
+
+  it('sagt, dass der Tresor keinen Zweck braucht', () => {
+    expect(karte(HILFE.abschluss)).toContain('weder Zweck noch Kommentar')
+  })
+
+  it('sagt nicht mehr, jede Entnahme brauche einen Kommentar', () => {
+    expect(karte(HILFE.abschluss)).not.toContain('ist ein Kommentar Pflicht, mindestens drei Zeichen. „Geld in den Tresor')
+    expect(textAus(GLOSSAR.find((e) => e.begriff === 'Geld eingelegt, Geld entnommen, Trinkgeld')?.erklaerung)).not.toContain(
+      'braucht einen Kommentar',
+    )
+  })
+
+  it('fuehrt „Zweck“ im Glossar mit Einkauf fuer bar bezahlte Getraenke', () => {
+    expect(zweck()).toContain('„Einkauf“ ist für Getränke, die bar bezahlt wurden')
+    expect(zweck()).toContain('nur bei „Geld entnommen“')
+    expect(zweck()).toContain('Bei „Sonstiges“ ist der Kommentar Pflicht')
+  })
+})
