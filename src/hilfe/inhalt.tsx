@@ -293,6 +293,16 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
   {
+    begriff: 'Bruch',
+    erklaerung: (
+      <>
+        Flaschen, die kaputtgegangen sind. Sie gehen über „Bruch eintragen“ auf
+        der Seite „Bestand“ vom Bestand ab, mit Anzahl und Grund, und nicht über
+        das Nachzählen.
+      </>
+    ),
+  },
+  {
     begriff: 'Normale Preise',
     erklaerung: (
       <>
@@ -551,10 +561,27 @@ export const HILFE = {
         </li>
         <li>Die Tabelle darunter zeigt die passenden Getränke.</li>
         <li>„Neu laden“ holt den Stand frisch.</li>
+        <li>
+          Ist eine Flasche kaputtgegangen: in der Zeile des Getränks auf „Bruch
+          eintragen“ tippen, die Anzahl und kurz den Grund angeben, dann „Bruch
+          eintragen“ bestätigen.
+        </li>
       </ol>
     ),
     woraufAchten: (
       <ul>
+        <li>
+          „Bruch eintragen“ kann jedes Konto. Der Grund ist Pflicht, mindestens
+          drei Zeichen. Gebucht wird nur die Anzahl kaputter Flaschen, nicht
+          eine neue Bestandszahl; verkauft die Kasse nebenher weiter, bleibt
+          jeder Verkauf abgezogen.
+        </li>
+        <li>
+          Ein eingetragener Bruch lässt sich nicht löschen und nicht ändern. Wer
+          sich vertan hat, gleicht es über „Nachzählen“ aus. Alle Einträge stehen
+          mit Zeit, Name und Grund in der Liste „Eingetragener Bruch“ unter der
+          Tabelle, die neuesten zuerst.
+        </li>
         <li>
           Die Markierungen stehen als Wort in der Zeile: „unter null“, „knapp“,
           „inaktiv“, nicht nur als Farbe.
@@ -930,6 +957,10 @@ export const HILFE = {
     ),
     woraufAchten: (
       <ul>
+        <li>
+          Zerbrochene Flaschen gehen nicht über das Nachzählen, sondern über
+          „Bruch eintragen“ auf der Seite „Bestand“.
+        </li>
         <li>
           Gebucht wird nur der Unterschied, nicht die eingetragene Zahl. Wer
           nichts ändert, bucht nichts. Neben einer geänderten Zeile steht, was

@@ -181,6 +181,40 @@ describe('HILFE in einfachen Woertern', () => {
 })
 
 /**
+ * Spezifikation 3.2 (Bruch eintragen): Die Karten nennen den Knopf und die
+ * Liste mit ihrem Bildschirmnamen, das Nachzaehlen verweist fuer zerbrochene
+ * Flaschen auf den Bestand, und das Glossar kennt den Bruch.
+ */
+describe('HILFE und GLOSSAR zu Bruch eintragen', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('erklaert beim Bestand Knopf, Pflichtgrund, Unveraenderlichkeit und Liste', () => {
+    const bestand = karte(HILFE.bestand)
+
+    expect(bestand).toContain('„Bruch eintragen“')
+    expect(bestand).toContain('jedes Konto')
+    expect(bestand).toContain('lässt sich nicht löschen')
+    expect(bestand).toContain('„Nachzählen“')
+    expect(bestand).toContain('„Eingetragener Bruch“')
+  })
+
+  it('verweist beim Nachzaehlen fuer zerbrochene Flaschen auf den Bestand', () => {
+    const nachzaehlen = karte(HILFE.zaehlung)
+
+    expect(nachzaehlen).toContain('„Bruch eintragen“')
+    expect(nachzaehlen).toContain('„Bestand“')
+  })
+
+  it('fuehrt den Begriff „Bruch“ im Glossar', () => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === 'Bruch')
+
+    expect(eintrag).toBeDefined()
+    expect(textAus(eintrag?.erklaerung)).toContain('„Bruch eintragen“')
+  })
+})
+
+/**
  * Spezifikation 3.1 (Festpreise pflegen): Die Karte nennt die neuen Knoepfe
  * mit ihrem Bildschirmnamen, und der alte Rat "legt eine neue an" ist weg,
  * weil er seither falsch ist.
