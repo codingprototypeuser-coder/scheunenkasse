@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.6 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.7 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -37,6 +37,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.4 | 20.09.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Geld kann jederzeit in den Tresor gegeben werden, ohne den Zeitraum zu schliessen. Kapitel 4.1 hält fest, dass der Sollbestand einen Bargeldvorgang seither über den Zeitpunkt zuordnet, an dem das Geld den Kasten verließ; Kapitel 3.5 beschreibt den zweiten Zeitstempel und den Nachtrag ohne Frist; Kapitel 2.3 die Handgriffe dazu; Kapitel 4.3, warum keine empfangende Person erfasst wird. |
 | 0.1.5 | 23.11.2026 | — (Entwurf) | Kapitel 2 und 5.4: Die Anwendung zeigt seit diesem Tag einfache Wörter statt der Fachbegriffe (Spezifikation 3.0). Kapitel 2 nennt die Bildschirmwörter neben den Fachbegriffen, mit denen dieses Dokument weiter beschreibt; Kapitel 2.3 nennt die Knöpfe so, wie sie am Bildschirm heißen; Kapitel 5.4 hält fest, dass die CSV-Köpfe mitgezogen sind. Die Standardpreisliste heißt in den Daten „Normale Preise“. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.6 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Festpreise lassen sich seit Spezifikation 3.1 vorzeitig beenden, ausblenden und, wenn die Liste leer ist, löschen. Das Beenden ist ein eigener, geschützter Protokolleintrag (`preisliste_beendung`, damit sind es sechzehn geschützte Tabellen); Beenden und Ausblenden wirken nur nach vorn; gelöscht wird nur eine Liste, auf die weder ein Preis noch ein Bon noch ein Protokolleintrag zeigt. Ein gebuchter Bon ändert sich dadurch nicht. |
+| 0.1.7 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.2: Schwund wird seit Spezifikation 3.2 als „Bruch“ über die Seite „Bestand“ gebucht, von jedem Konto, mit Name, Zeit und Grund; die Bewegung ist wie jede andere unveränderlich. Keine neue Tabelle und keine Änderung an Rechenwegen oder Sperren; der Schwund war im Datenmodell schon vorgesehen und bekommt nur einen Schreibweg. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -316,6 +317,14 @@ passt zu ihrer Art:
 | Inventur | die Inventur | beides |
 | Korrektur | der Zählvorgang, mit Kommentar | beides |
 | Schwund | **kein Beleg**, dafür einzeln begründungspflichtig | senkt |
+
+**Schwund wird als Bruch gebucht.** Zerbrochene Flaschen trägt jedes Konto,
+auch der Benutzer, über die Seite „Bestand“ ein: Getränk, Stückzahl und ein
+Grund von mindestens drei Zeichen. Die Datenbank bucht eine Bewegung, die nur
+die Stückzahl abzieht, nicht eine neue Bestandszahl; sie trägt den Namen
+des Buchenden und die Zeit. Die Bewegung ist unveränderlich (Kapitel 3.3). Ein
+Fehlgriff bleibt stehen und wird über die Bestandskorrektur ausgeglichen. Die
+Liste der eingetragenen Brüche sehen alle Rollen.
 
 Derselbe Beleg kann einen Artikel nur einmal bebuchen; ein zweiter Versuch
 scheitert an der Datenbank. Bon, Positionen und Bestandsbewegungen entstehen

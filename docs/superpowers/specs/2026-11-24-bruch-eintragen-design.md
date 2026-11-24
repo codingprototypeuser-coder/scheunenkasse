@@ -234,3 +234,25 @@ Dialog „Bruch eintragen: Bier hell“
   offen; gebaut wird mit Pflichtgrund.
 - Später denkbar: Bruchsumme je Zeitraum im Inventurbericht, damit ein
   Verwalter Bruch neben der Inventurdifferenz sieht (mildert E1).
+
+## Nachtrag beim Bau (24.11.2026)
+
+Dieser Entwurf bleibt als Geschichte stehen; verbindlich ist die
+Spezifikation 3.2 (F-31 Ergänzung 3.2, Abschnitte 2, 3, 6, 7.2). Gebaut wurde
+in der Migration `20261124130000`. Wo der Bau vom Text oben abweicht:
+
+1. **Die Sperre ist `for key share`.** Der Entwurf wurde vor dem Bau im Abschnitt
+   „Sperre“ schon von `for update` auf `for key share` berichtigt; der Bau
+   folgt dieser berichtigten Fassung. Ein Bruch hält so keinen gleichzeitigen
+   Verkauf an und schützt trotzdem gegen `artikel_loeschen`.
+2. **Zugänglicher Name des Knopfes: „<Getränk>: Bruch eintragen“** statt der
+   Skizze „Bruch eintragen: <Getränk>“ (Entscheidung R1). Das Hausmuster aus
+   `Preislisten` stellt den Gegenstand voran; das sichtbare Wort „Bruch
+   eintragen“ bleibt im Namen (Label-in-Name). Der Dialog heißt weiter „Bruch
+   eintragen: <Getränk>“.
+3. **`p_grenze = null` gilt als 50** (Entscheidung R2). Der Entwurf nannte nur die
+   Klemmung auf 1 bis 200; ohne Festlegung hätte `null` die Liste leer oder
+   unbegrenzt gemacht. Die Spezifikation benennt es in F-31 Ergänzung 3.2 und
+   in Abschnitt 6.
+4. **Der Knopf sitzt in einer eigenen Tabellenspalte „Bruch“** der Bestandsansicht,
+   für jede Rolle, statt in einer bestehenden Spalte.
