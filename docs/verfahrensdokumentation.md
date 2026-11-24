@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.9 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.10 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -40,6 +40,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.7 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.2: Schwund wird seit Spezifikation 3.2 als „Bruch“ über die Seite „Bestand“ gebucht, von jedem Konto, mit Name, Zeit und Grund; die Bewegung ist wie jede andere unveränderlich. Keine neue Tabelle und keine Änderung an Rechenwegen oder Sperren; der Schwund war im Datenmodell schon vorgesehen und bekommt nur einen Schreibweg. |
 | 0.1.8 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2 und 2.3: Eine Entnahme aus der Kasse trägt seit Spezifikation 3.3 einen **Zweck** (Feier, Baumaterial, Einkauf oder Sonstiges), der Pflicht ist; der Kommentar ist nur noch bei „Sonstiges“ Pflicht. Einlage, Trinkgeld und Tresorübergabe tragen keinen Zweck. Neue Spalte `bargeld_bewegung.zweck`; alte Entnahmen bleiben ohne Zweck und behalten ihren Kommentar. Keine Änderung an Rechenwegen, Sollbestand oder Sperren; die Bargeldbewegung bleibt unveränderlich. |
 | 0.1.9 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3: Verwalter und Admin haben seit Spezifikation 3.4 unter „Berichte“ die **Wochenübersicht**: die Abrechnungen eines frei gewählten Zeitraums ganzer Tage (vorbelegt mit der letzten Woche), das Geld nach dem Tag seiner Bewegung, je Zweck der Entnahmen, und die Einkäufe nach Liefertag in einem eigenen Block. Sie ist ein reiner Lesebericht, bei jedem Aufruf neu gerechnet und nicht gespeichert; die Monatsabrechnung bleibt die Abgabe. Eine neue Lesefunktion `wochenuebersicht`, keine neue Tabelle. Keine Änderung an Rechenwegen, Sollbestand, Sperren oder unveränderlichen Tabellen; die Blindzählung bleibt, weil die Übersicht nur abgerechnete Abende rechnet. |
+| 0.1.10 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 5.4: Seit Spezifikation 3.5 kann eine Person Abrechnungen, die Wochenübersicht und die Monatsabrechnung über den Knopf „Teilen“ und das Teilen-Fenster des Geräts weitergeben (Text ohne Personennamen; bei den beiden Berichten die CSV-Dateien mit den Namen, wie gespeichert). Die Anwendung versendet nichts selbst, kennt keine Empfänger und schreibt nichts in die Datenbank. In der Wochenübersicht heißt die Spalte „Unterschied“ statt „Abweichung“. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -842,6 +843,15 @@ fünf Jahren noch finden kann.
   Seit dem 23.11.2026 tragen die Spaltenköpfe die Bildschirmwörter
   („Erwartet“, „Gezählt“, „Unterschied“, „In den Tresor“, „Verdienst (Verkauf
   minus Einkauf)“); der Unterschied bleibt eine Zahl mit Vorzeichen.
+- **Weitergabe über das Teilen-Fenster** — Abrechnungen, die Wochenübersicht und
+  die Monatsabrechnung kann eine Person über „Teilen“ an eine Nachrichten- oder
+  Mail-App des Geräts übergeben. Der Text enthält keine Personennamen; die
+  mitgegebenen CSV-Dateien sind dieselben wie beim Speichern und enthalten die
+  Namen, wie sie gespeichert sind. Die Anwendung versendet nichts selbst: Sie
+  kennt keine Empfänger, die Person wählt im Fenster des Geräts, wohin es geht,
+  und die Anwendung erfährt nicht, ob und wohin geteilt wurde. Fehlt das Fenster,
+  wird der Text kopiert oder angezeigt. Es entsteht keine Aufzeichnung in der
+  Datenbank.
 - **Ausdrucke** — Zählliste, Inventur und Monatsabschluss als druckbare Seiten.
 - **Der vollständige Datenbankabzug** — er enthält **jede Einzelaufzeichnung**,
   im Format des Datenbanksystems.

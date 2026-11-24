@@ -244,3 +244,16 @@ dasselbe Wort tragen. (Meine Entscheidung.)
 - Seiten: Knopf an den vier Stellen, Satz bei „kopiert“, Feld bei „zeigen“,
   Satz zur Tabelle, keine Meldung bei Abbruch; die Ergebnisbox zeigt den Knopf
   erst nach dem Buchen.
+
+## Nachtrag beim Bau
+
+Der Bau weicht an diesen Stellen vom freigegebenen Entwurf ab; die Spezifikation 3.5 beschreibt das Gebaute.
+
+- **Monatstext ohne „(Fassung 1)“.** Er beginnt mit „Monatsabrechnung Oktober 2026, Stand vom 01.11.2026, 09:00“, wie die Kopfzeile der Seite. Der Wächter `text:woerter` hält „Fassung“ vom Bildschirm fern, und die Begriffstabelle (§2) sagt „Stand vom“.
+- **Wochentext: „In den Tresor beim Abrechnen“ steht immer**, auch bei 0,00 €, wie im Beispiel des Entwurfs. Die Regelliste des Plans kannte die Zeile nicht.
+- **Alte Abrechnungen ohne festgehaltenen Anlass** teilen sich als „(nicht festgehalten)“ hinter der ersten Zeile, wie die Detailansicht ihn nennt.
+- **`teilen` fällt auch dann auf Text, Kopieren oder Zeigen**, wenn schon der Bau der Datei oder `canShare` scheitert, und der Knopf löst seine Sperre in jedem Fall. Ein Fund im Review der Aufgabe: Sonst blieb der Knopf für immer gesperrt.
+- **`unterschiedText(cent)` liegt in `src/lib/money.ts`**, neben `formatCent`. Die Textbauer in `src/abschluss/` und `src/auswertung/` brauchen ihn beide, und `src/auswertung/` darf `src/abschluss/` nicht zur Laufzeit importieren.
+- **Je Seite gibt es genau eine Stelle für Name und Inhalt der CSV**, die Speichern und Teilen beide lesen; beide können nicht auseinanderlaufen.
+- **Nicht geändert, zur Kenntnis:** In der Ergebnisbox liegt die Meldung des Teilen-Knopfs in einer eigenen Live-Region innerhalb der Live-Region der Box (Prüfung: gering, zur Abschlussprüfung).
+- **Spezifikation 3.5 und Verfahrensdokumentation 0.1.10** sind nachgezogen (F-73, F-66, Abschnitt 8, Kapitel 5.4).
