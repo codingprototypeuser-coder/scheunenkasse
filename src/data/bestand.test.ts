@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
-import { korrigiereBestand, ladeBestand } from './bestand'
+import { korrigiereBestand, ladeBestand, ladeBruchliste, trageBruchEin } from './bestand'
 import { AppError } from '../lib/errors'
 
 const ARTIKEL_ID = '77777777-7777-4777-8777-777777777777'
@@ -525,5 +525,133 @@ describe('korrigiereBestand', () => {
     // Fall fuer den Totbrief — 'auth' wird wiederholt (N-05).
     expect((fehler as AppError).klasse).toBe('auth')
     expect((fehler as AppError).status).toBe(401)
+  })
+})
+
+describe('trageBruchEin', () => {
+  it('ruft bruch_eintragen mit genau den vier Argumentnamen auf', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { bewegung_id: 'b1', bereits_gebucht: false, bestand_danach: 17 },
+      error: null,
+      status: 200,
+    })
+
+    await trageBruchEin(client, VORGANG_ID, ARTIKEL_ID, 2, 'Kasten gekippt')
+
+    expect(protokoll.rpcName).toBe('bruch_eintragen')
+    expect(protokoll.rpcArgs).toEqual({
+      p_id: VORGANG_ID,
+      p_artikel_id: ARTIKEL_ID,
+      p_stueck: 2,
+      p_grund: 'Kasten gekippt',
+    })
+  })
+
+  it('bildet bereits_gebucht und bestand_danach ab', async () => {
+    const { client } = fakeClient({
+      data: { bewegung_id: 'b1', bereits_gebucht: false, bestand_danach: -2 },
+      error: null,
+      status: 200,
+    })
+    await expect(trageBruchEin(client, VORGANG_ID, ARTIKEL_ID, 3, 'Kasten gekippt')).resolves.toEqual({
+      bereitsGebucht: false,
+      bestandDanach: -2,
+    })
+  })
+
+  it('reicht den Wiederholungsfall mit bestand_danach null durch', async () => {
+    const { client } = fakeClient({
+      data: { bewegung_id: 'b1', bereits_gebucht: true, bestand_danach: null },
+      error: null,
+      status: 200,
+    })
+    await expect(trageBruchEin(client, VORGANG_ID, ARTIKEL_ID, 3, 'Kasten gekippt')).resolves.toEqual({
+      bereitsGebucht: true,
+      bestandDanach: null,
+    })
+  })
+
+  it('zeigt einen SK123-Satz der Datenbank unveraendert', async () => {
+    const satz = 'Die Stückzahl muss größer als null sein.'
+    const { client } = fakeClient({
+      data: null,
+      error: { message: satz, code: 'SK123' },
+      status: 400,
+    })
+
+    const fehler = await trageBruchEin(client, VORGANG_ID, ARTIKEL_ID, 0, 'Kasten gekippt').catch(
+      (f: unknown) => f,
+    )
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(satz)
+    expect((fehler as AppError).code).toBe('SK123')
+  })
+
+  it('uebersetzt die Tabellenbedingung 23514 in den SK124-Satz', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'new row violates check constraint "bestand_bewegung_grund"', code: '23514' },
+      status: 400,
+    })
+
+    const fehler = await trageBruchEin(client, VORGANG_ID, ARTIKEL_ID, 1, 'ab').catch(
+      (f: unknown) => f,
+    )
+
+    expect((fehler as AppError).message).toBe(
+      'Bitte kurz angeben, was passiert ist, mit mindestens drei Zeichen.',
+    )
+    expect((fehler as AppError).code).toBe('23514')
+    expect((fehler as AppError).ursache).toMatch(/bestand_bewegung_grund/)
+  })
+})
+
+describe('ladeBruchliste', () => {
+  const ZEILE_BRUCH = {
+    id: 'b1',
+    artikel_id: ARTIKEL_ID,
+    artikel_name: 'Pils 0,5 l',
+    stueck: 2,
+    grund: 'Kasten gekippt',
+    eingetragen_von: 'Anna',
+    eingetragen_am: '2026-11-24T10:00:00+00:00',
+  }
+
+  it('bildet alle sieben Felder ab und reicht grenze durch', async () => {
+    const { client, protokoll } = fakeClient({ data: [ZEILE_BRUCH], error: null, status: 200 })
+
+    const liste = await ladeBruchliste(client, 20)
+
+    expect(protokoll.rpcName).toBe('bruch_liste')
+    expect(protokoll.rpcArgs).toEqual({ p_grenze: 20 })
+    expect(liste).toEqual([
+      {
+        id: 'b1',
+        artikelId: ARTIKEL_ID,
+        artikelName: 'Pils 0,5 l',
+        stueck: 2,
+        grund: 'Kasten gekippt',
+        eingetragenVon: 'Anna',
+        eingetragenAm: '2026-11-24T10:00:00+00:00',
+      },
+    ])
+  })
+
+  it('nimmt 50 als Vorgabe', async () => {
+    const { client, protokoll } = fakeClient({ data: [], error: null, status: 200 })
+    await expect(ladeBruchliste(client)).resolves.toEqual([])
+    expect(protokoll.rpcArgs).toEqual({ p_grenze: 50 })
+  })
+
+  it('wirft einen AppError bei einem Fehler', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+    const fehler = await ladeBruchliste(client).catch((f: unknown) => f)
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).klasse).toBe('auth')
   })
 })

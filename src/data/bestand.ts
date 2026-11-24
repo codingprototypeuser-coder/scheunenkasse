@@ -322,3 +322,81 @@ export async function korrigiereBestand(
   const antwort = data as unknown as BestandKorrigierenAntwort
   return { gebucht: antwort.gebucht, bereitsGebucht: antwort.bereits_gebucht }
 }
+
+/**
+ * Die Antwort von public.bruch_eintragen, hier von Hand gefuehrt (der Typ
+ * sagt nur `Json`). `bestand_danach` ist null, wenn die Kennung schon
+ * gebucht war (Wiederholung): dann hat die RPC nichts gerechnet.
+ */
+interface BruchEintragenAntwort {
+  bewegung_id: string
+  bereits_gebucht: boolean
+  bestand_danach: number | null
+}
+
+/** Eine Zeile der Bruchliste (public.bruch_liste), wie die Anwendung sie sieht. */
+export interface Bruch {
+  id: string
+  artikelId: string
+  artikelName: string
+  stueck: number
+  grund: string
+  eingetragenVon: string
+  eingetragenAm: string
+}
+
+/**
+ * Zerbrochene Flaschen als Schwund eintragen, ueber die RPC bruch_eintragen.
+ * Jede Rolle darf. Die Kennung macht den Neuversuch nach einem Netzfehler
+ * harmlos: dieselbe Kennung bucht genau einmal (bereitsGebucht = true).
+ *
+ * Die SK-Saetze (SK001, SK121 bis SK125) sind deutsche Saetze der Datenbank
+ * und kommen unveraendert durch zuAppError. Nur 23514, die Tabellenbedingung
+ * an der Bewegung, wird hier uebersetzt: Die RPC prueft den Grund zuerst
+ * selbst (SK124), dieser Zweig faengt den Fall, dass die Bedingung je vor ihr
+ * greift.
+ */
+export async function trageBruchEin(
+  client: Kassenclient,
+  kennung: string,
+  artikelId: string,
+  stueck: number,
+  grund: string,
+): Promise<{ bereitsGebucht: boolean; bestandDanach: number | null }> {
+  const { data, error, status } = await client.rpc('bruch_eintragen', {
+    p_id: kennung,
+    p_artikel_id: artikelId,
+    p_stueck: stueck,
+    p_grund: grund,
+  })
+
+  if (error !== null && error !== undefined) {
+    const basis = zuAppError(error, status)
+    if (error.code === '23514') {
+      throw fehlerMitSatz(
+        basis,
+        'Bitte kurz angeben, was passiert ist, mit mindestens drei Zeichen.',
+      )
+    }
+    throw basis
+  }
+
+  const antwort = data as unknown as BruchEintragenAntwort
+  return { bereitsGebucht: antwort.bereits_gebucht, bestandDanach: antwort.bestand_danach }
+}
+
+/** Die letzten eingetragenen Bruchfaelle, neueste zuerst (Sortierung macht die RPC). */
+export async function ladeBruchliste(client: Kassenclient, grenze = 50): Promise<Bruch[]> {
+  const { data, error, status } = await client.rpc('bruch_liste', { p_grenze: grenze })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return (data ?? []).map((zeile) => ({
+    id: zeile.id,
+    artikelId: zeile.artikel_id,
+    artikelName: zeile.artikel_name,
+    stueck: zeile.stueck,
+    grund: zeile.grund,
+    eingetragenVon: zeile.eingetragen_von,
+    eingetragenAm: zeile.eingetragen_am,
+  }))
+}

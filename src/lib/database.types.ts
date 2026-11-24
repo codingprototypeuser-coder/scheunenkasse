@@ -1330,6 +1330,27 @@ export type Database = {
         }
         Returns: Json
       }
+      bruch_eintragen: {
+        Args: {
+          p_artikel_id: string
+          p_grund: string
+          p_id: string
+          p_stueck: number
+        }
+        Returns: Json
+      }
+      bruch_liste: {
+        Args: { p_grenze?: number }
+        Returns: {
+          artikel_id: string
+          artikel_name: string
+          eingetragen_am: string
+          eingetragen_von: string
+          grund: string
+          id: string
+          stueck: number
+        }[]
+      }
       einkaufspreise: {
         Args: never
         Returns: {
