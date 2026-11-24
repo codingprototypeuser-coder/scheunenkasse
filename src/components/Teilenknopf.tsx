@@ -1,0 +1,82 @@
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { teilen, type Teilauftrag, type Teilergebnis } from '../lib/teilen'
+import { Knopf } from './Knopf'
+
+/**
+ * Der Knopf „Teilen" mit seinen Meldungen (Vorhaben 6).
+ *
+ * Der Name wechselt nie. Gesperrt ist er per `aria-disabled` (Ruling R84,
+ * Fokus bleibt), solange das Fenster des Geraets offen ist: Ein zweiter
+ * Aufruf von `share` wirft InvalidStateError und fiele sonst auf Kopieren.
+ * Die Sperre steht zusaetzlich in einer Referenz, weil zwei Klicks vor dem
+ * naechsten Render beide noch einen freien Knopf sehen.
+ *
+ * LIVE-REGION: immer im Baum; der Satz darin traegt einen `key`, der bei
+ * jedem Ergebnis hochzaehlt. Ein zweites gleiches Ergebnis haengt den Satz so
+ * neu ein, und der Screenreader sagt ihn erneut an (sonst bliebe derselbe
+ * Text unveraendert stehen und bliebe stumm).
+ */
+export function Teilenknopf({
+  auftrag,
+  tabellenhinweis,
+}: {
+  auftrag: Teilauftrag
+  tabellenhinweis?: string
+}): ReactElement {
+  const [laeuft, setLaeuft] = useState(false)
+  const [ergebnis, setErgebnis] = useState<Teilergebnis | null>(null)
+  const [durchlauf, setDurchlauf] = useState(0)
+  const sperre = useRef(false)
+  const feldRef = useRef<HTMLTextAreaElement>(null)
+
+  const zeigen = ergebnis?.art === 'zeigen'
+  useEffect(() => {
+    if (zeigen) feldRef.current?.select()
+  }, [zeigen, durchlauf])
+
+  function beiKlick() {
+    if (sperre.current) return
+    sperre.current = true
+    setLaeuft(true)
+    // Synchron aus dem Klick: kein await davor (Nutzergeste).
+    void teilen(auftrag).then((neu) => {
+      sperre.current = false
+      setLaeuft(false)
+      setErgebnis(neu)
+      setDurchlauf((n) => n + 1)
+    })
+  }
+
+  const hatteDateien = (auftrag.dateien?.length ?? 0) > 0
+  const dateienFehlen =
+    hatteDateien &&
+    ergebnis !== null &&
+    ((ergebnis.art === 'geteilt' && !ergebnis.mitDateien) ||
+      ergebnis.art === 'kopiert' ||
+      ergebnis.art === 'zeigen')
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <Knopf type="button" aria-disabled={laeuft || undefined} onClick={beiKlick}>
+          Teilen
+        </Knopf>
+      </div>
+      <div role="status" className="flex flex-col gap-2 text-sm">
+        {ergebnis?.art === 'kopiert' && <p key={durchlauf}>Text kopiert. Jetzt in WhatsApp oder Mail einfügen.</p>}
+        {zeigen && <p key={durchlauf}>Bitte den Text markieren und kopieren.</p>}
+        {dateienFehlen && tabellenhinweis !== undefined && <p key={`t${durchlauf}`}>{tabellenhinweis}</p>}
+      </div>
+      {zeigen && (
+        <textarea
+          ref={feldRef}
+          readOnly
+          aria-label="Text zum Teilen"
+          value={auftrag.text}
+          rows={Math.min(8, auftrag.text.split('\n').length + 1)}
+          className="w-full rounded-kachel border border-rand bg-flaeche p-2 text-sm text-text"
+        />
+      )}
+    </div>
+  )
+}
