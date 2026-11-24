@@ -91,6 +91,10 @@ function entwurfAus(s: Sonderliste): Entwurf {
   }
 }
 
+/** Was nach dem Beenden oder Ausblenden einer laufenden Liste gilt (wie in der Hilfe). */
+const NORMALE_PREISE_SATZ =
+  'Ab sofort gelten wieder die normalen Preise, außer eine andere Festpreisliste ist an der Reihe.'
+
 /** Eine Rueckfrage vor dem Ausblenden, Loeschen oder Beenden. */
 interface Rueckfrage {
   art: 'ausblenden' | 'loeschen' | 'beenden'
@@ -102,6 +106,8 @@ interface Rueckfrage {
   unklar?: boolean
   /** Nur fuer 'beenden': Hat die Liste eine Wiederholungsregel? */
   wiederholt?: boolean
+  /** Nur fuer 'beenden': Ende des laufenden Durchgangs; ab dann gilt die Liste wieder nach ihrem Zeitplan. */
+  giltBis?: string | null
 }
 
 /** Eine Zeile im Verlauf "Eingeschaltet", mit der Zeit, nach der sortiert wird. */
@@ -332,11 +338,11 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       id: s.id,
       bezeichnung: s.bezeichnung,
       giltGerade: aktuelle.phase === 'bereit' && aktuelle.daten.id === s.id,
-      unklar: aktuelle.phase === 'fehler',
+      unklar: aktuelle.phase !== 'bereit',
     })
   }
 
-  function frageVorBeenden(aktiv: { id: string; bezeichnung: string }) {
+  function frageVorBeenden(aktiv: { id: string; bezeichnung: string; giltBis: string | null }) {
     if (arbeitet) return
     setAktionFehler(null)
     setRueckfrage({
@@ -345,6 +351,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       bezeichnung: aktiv.bezeichnung,
       giltGerade: true,
       wiederholt: listen.daten?.find((s) => s.id === aktiv.id)?.wiederholungsregel != null,
+      giltBis: aktiv.giltBis,
     })
   }
 
@@ -424,8 +431,9 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       setEntwurf(null)
       // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck, statt
       // hier von Hand nachgepflegt zu werden.
-      listen.neuLaden()
-      aktuelle.neuLaden()
+      // Auch die Loeschbarkeit und die Beendungen: eine neue Liste ist leer
+      // und damit loeschbar, ein Aendern kann sie in den Lauf bringen.
+      ladeAllesNeu()
     } catch (fehler) {
       if (!gehoertNochZumFormular(oeffnung)) {
         // Kein stilles Scheitern (CLAUDE.md): Das Ergebnis gehoert zu einem
@@ -473,7 +481,9 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       })
       if (!gehoertNochZumZiel(oeffnung)) return
       setAktivierungsZiel(null)
-      verlauf.neuLaden()
+      // Eine neue Anordnung aendert, was gerade gilt, was benutzt ist und
+      // was ausgeblendet werden darf: alles neu, nicht nur der Verlauf.
+      ladeAllesNeu()
     } catch (fehler) {
       if (!gehoertNochZumZiel(oeffnung)) {
         console.warn(
@@ -914,14 +924,17 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         {rueckfrage !== null && (
           <div className="flex flex-col gap-4">
             {rueckfrage.art === 'ausblenden' && rueckfrage.giltGerade && (
-              <p>Diese Festpreise gelten gerade. Ab sofort gelten die normalen Preise.</p>
+              <p>Diese Festpreise gelten gerade. {NORMALE_PREISE_SATZ}</p>
             )}
             {rueckfrage.art === 'ausblenden' && rueckfrage.unklar === true && (
               <p>Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.</p>
             )}
-            {rueckfrage.art === 'beenden' && <p>Ab sofort gelten die normalen Preise.</p>}
-            {rueckfrage.art === 'beenden' && rueckfrage.wiederholt === true && (
-              <p>Beim nächsten Termin gelten die Festpreise wieder.</p>
+            {rueckfrage.art === 'beenden' && <p>{NORMALE_PREISE_SATZ}</p>}
+            {rueckfrage.art === 'beenden' && rueckfrage.wiederholt === true && rueckfrage.giltBis != null && (
+              <p>Ab {formatiereZeitpunkt(rueckfrage.giltBis)} gelten diese Festpreise wieder nach ihrem Zeitplan.</p>
+            )}
+            {rueckfrage.art === 'loeschen' && rueckfrage.giltGerade && (
+              <p>Diese Festpreise gelten gerade. {NORMALE_PREISE_SATZ}</p>
             )}
             {rueckfrage.art === 'loeschen' && <p>Das lässt sich nicht rückgängig machen.</p>}
             <div className="flex flex-wrap gap-2">

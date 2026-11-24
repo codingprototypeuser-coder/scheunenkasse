@@ -363,7 +363,7 @@ describe('Preislisten', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' }))
     expect(within(screen.getByRole('dialog')).getByText(
-      'Diese Festpreise gelten gerade. Ab sofort gelten die normalen Preise.',
+      'Diese Festpreise gelten gerade. Ab sofort gelten wieder die normalen Preise, außer eine andere Festpreisliste ist an der Reihe.',
     )).toBeDefined()
   })
 
@@ -415,6 +415,44 @@ describe('Preislisten', () => {
     expect(await screen.findByRole('button', { name: 'Sommerfest: Ausblenden' })).toBeDefined()
   })
 
+  it('zeigt nach „Einschalten bis …“ sofort den Hinweis auf die laufenden Festpreise', async () => {
+    vi.mocked(setzeUebersteuerung).mockResolvedValue({
+      id: 'u1', preislisteId: 's1', giltAb: '2026-09-11T20:00:00Z', giltBis: '2026-09-11T23:00:00Z',
+      erstelltAm: '2026-09-11T20:00:00Z',
+    })
+    vi.mocked(ladeAktivePreisliste).mockResolvedValueOnce({
+      id: 'std', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null,
+    }).mockResolvedValue({ id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: '2026-09-11T21:00:00Z' })
+    await baue()
+    expect(screen.queryByText(/Gerade gelten Festpreise/)).toBeNull()
+
+    fireEvent.click(screen.getAllByRole('button', { name: /einschalten bis/i })[0]!)
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText(/gilt bis/i), { target: { value: '2026-09-11T23:00' } })
+    fireEvent.click(dialog.getByRole('button', { name: /^einschalten$/i }))
+
+    expect(await screen.findByText(/Gerade gelten Festpreise: „Sommerfest“/)).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Jetzt beenden' })).toBeDefined()
+  })
+
+  it('bietet an einer eben angelegten, leeren Liste „Löschen“ an', async () => {
+    vi.mocked(speicherePreisliste).mockResolvedValue({
+      id: 's9', bezeichnung: 'Neu', gueltigVon: null, gueltigBis: null, wiederholungsregel: null, aktiv: true,
+    })
+    vi.mocked(ladeSonderlisten).mockResolvedValueOnce([SOMMERFEST])
+      .mockResolvedValue([SOMMERFEST, { ...SOMMERFEST, id: 's9', bezeichnung: 'Neu', gueltigVon: null, gueltigBis: null }])
+    vi.mocked(ladeLoeschbarkeit).mockResolvedValueOnce(new Set()).mockResolvedValue(new Set(['s9']))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: /neu/i }))
+    fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Neu' } })
+    fireEvent.click(screen.getByLabelText(/nur manuell/i))
+    fireEvent.click(screen.getByRole('button', { name: /speichern/i }))
+
+    expect(await screen.findByRole('button', { name: 'Neu: Löschen' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' })).toBeDefined()
+  })
+
   describe('laufende Festpreise', () => {
     const LAEUFT = { id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: '2026-08-01T21:00:00Z' }
 
@@ -440,8 +478,8 @@ describe('Preislisten', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Jetzt beenden' }))
       const dialog = within(screen.getByRole('dialog'))
       expect(dialog.getByText('„Sommerfest“ jetzt beenden?')).toBeDefined()
-      expect(dialog.getByText('Ab sofort gelten die normalen Preise.')).toBeDefined()
-      expect(dialog.queryByText('Beim nächsten Termin gelten die Festpreise wieder.')).toBeNull()
+      expect(dialog.getByText('Ab sofort gelten wieder die normalen Preise, außer eine andere Festpreisliste ist an der Reihe.')).toBeDefined()
+      expect(dialog.queryByText(/gelten diese Festpreise wieder nach ihrem Zeitplan/)).toBeNull()
       fireEvent.click(dialog.getByRole('button', { name: 'Jetzt beenden' }))
 
       await waitFor(() => expect(beendeFestpreise).toHaveBeenCalledWith(CLIENT, 's1'))
@@ -449,7 +487,7 @@ describe('Preislisten', () => {
       await waitFor(() => expect(screen.queryByText(/Gerade gelten Festpreise/)).toBeNull())
     })
 
-    it('nennt bei einer Liste mit Wiederholung den nächsten Termin in der Rückfrage', async () => {
+    it('nennt bei einer Liste mit Wiederholung das Ende des Beendens in der Rückfrage', async () => {
       vi.mocked(ladeSonderlisten).mockResolvedValue([GRILLABEND])
       vi.mocked(ladeAktivePreisliste).mockResolvedValue({ ...LAEUFT, id: 's2', bezeichnung: 'Grillabend' })
       render(
@@ -459,8 +497,8 @@ describe('Preislisten', () => {
       )
       fireEvent.click(await screen.findByRole('button', { name: 'Jetzt beenden' }))
       const dialog = within(screen.getByRole('dialog'))
-      expect(dialog.getByText('Ab sofort gelten die normalen Preise.')).toBeDefined()
-      expect(dialog.getByText('Beim nächsten Termin gelten die Festpreise wieder.')).toBeDefined()
+      expect(dialog.getByText('Ab sofort gelten wieder die normalen Preise, außer eine andere Festpreisliste ist an der Reihe.')).toBeDefined()
+      expect(dialog.getByText('Ab 01.08.2026, 23:00 gelten diese Festpreise wieder nach ihrem Zeitplan.')).toBeDefined()
     })
 
     it('zeigt den Datenbanksatz, wenn die Festpreise inzwischen nicht mehr gelten', async () => {
@@ -496,6 +534,24 @@ describe('Preislisten', () => {
       const dialog = within(screen.getByRole('dialog'))
       expect(dialog.getByText('Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.')).toBeDefined()
       expect(dialog.queryByText(/Diese Festpreise gelten gerade/)).toBeNull()
+    })
+
+    it('sagt beim Ausblenden auch während des Ladens, dass sich nicht prüfen ließ, ob die Festpreise gelten', async () => {
+      vi.mocked(ladeAktivePreisliste).mockReturnValue(new Promise(() => {}))
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' }))
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByText('Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.')).toBeDefined()
+    })
+
+    it('warnt beim Löschen einer gerade geltenden Liste', async () => {
+      vi.mocked(ladeLoeschbarkeit).mockResolvedValue(new Set(['s1']))
+      vi.mocked(ladeAktivePreisliste).mockResolvedValue(LAEUFT)
+      await baue()
+      await screen.findByText(/Gerade gelten Festpreise/)
+      fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Löschen' }))
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByText('Diese Festpreise gelten gerade. Ab sofort gelten wieder die normalen Preise, außer eine andere Festpreisliste ist an der Reihe.')).toBeDefined()
     })
 
     it('zeigt einen Hinweis mit „Erneut versuchen“, wenn sich die Beendungen nicht laden lassen', async () => {

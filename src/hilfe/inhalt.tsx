@@ -525,7 +525,8 @@ export const HILFE = {
         <li>
           Sind Festpreise eingeschaltet, steht darüber die Zeile „Festpreise
           aktiv: …“. Eingeschaltet werden sie unter „Preislisten“, nicht an der
-          Kasse.
+          Kasse. Nach „Jetzt beenden“ verschwindet die Zeile erst, wenn die
+          Kasse neu geladen wird.
         </li>
         <li>
           „Kasse neu laden“ neben dem Suchfeld holt Getränke und Preise frisch.
