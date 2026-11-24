@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
+import { Teilenknopf } from '../../components/Teilenknopf'
 import { Warten } from '../../components/Warten'
 import { anlassMitNotiz } from '../../abschluss/anlass'
+import { ENTNAHMEZWECKE } from '../../abschluss/saetze'
 import { wochenAbendeCsv, wochenEinkaeufeCsv } from '../../auswertung/csv'
+import { wochenTeiltext } from '../../auswertung/teiltext'
 import { ladeWochenuebersicht } from '../../data/wochenuebersicht'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, istKalendertag, letzteWoche } from '../../lib/datetime'
@@ -141,6 +144,25 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
   function waehle(wahl: 'letzte' | 'diese') {
     setzeZeitraum(wahl === 'letzte' ? letzteWoche(heute) : dieseWoche(heute))
   }
+
+  // Name und Inhalt der beiden CSV-Dateien stehen NUR hier: Speichern und
+  // Teilen lesen dieselbe Liste und koennen nicht auseinanderlaufen.
+  const csvDateien = useMemo(
+    () =>
+      daten === null
+        ? null
+        : [
+            {
+              name: dateiname('wochenuebersicht-abrechnungen', daten.von, daten.bis),
+              inhalt: wochenAbendeCsv(daten, (abend) => anlassMitNotiz(abend.anlassArt, abend.anlassNotiz)),
+            },
+            {
+              name: dateiname('wochenuebersicht-einkaeufe', daten.von, daten.bis),
+              inhalt: wochenEinkaeufeCsv(daten),
+            },
+          ],
+    [daten],
+  )
 
   function herunterladen(aktion: () => void) {
     try {
@@ -343,27 +365,20 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             >
               Drucken
             </Link>
-            <Knopf
-              onClick={() =>
-                herunterladen(() =>
-                  dateiHerunterladen(
-                    dateiname('wochenuebersicht-abrechnungen', daten.von, daten.bis),
-                    wochenAbendeCsv(daten, (abend) => anlassMitNotiz(abend.anlassArt, abend.anlassNotiz)),
-                  ),
-                )
-              }
-            >
+            <Knopf onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![0]!.name, csvDateien![0]!.inhalt))}>
               Abrechnungen als CSV
             </Knopf>
-            <Knopf
-              onClick={() =>
-                herunterladen(() =>
-                  dateiHerunterladen(dateiname('wochenuebersicht-einkaeufe', daten.von, daten.bis), wochenEinkaeufeCsv(daten)),
-                )
-              }
-            >
+            <Knopf onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![1]!.name, csvDateien![1]!.inhalt))}>
               Einkäufe als CSV
             </Knopf>
+            <Teilenknopf
+              auftrag={{
+                titel: 'Wochenübersicht',
+                text: wochenTeiltext(daten, ENTNAHMEZWECKE),
+                dateien: csvDateien ?? [],
+              }}
+              tabellenhinweis="Die Tabellen bitte über „Abrechnungen als CSV“ und „Einkäufe als CSV“ speichern und anhängen."
+            />
             <Link to="/verwaltung/auswertungen" className="ml-auto min-h-touch content-center underline">
               Zu den Umsätzen
             </Link>

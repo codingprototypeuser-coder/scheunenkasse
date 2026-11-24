@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { monatsabschlussCsv } from '../../auswertung/csv'
+import { monatTeiltext } from '../../auswertung/teiltext'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
+import { Teilenknopf } from '../../components/Teilenknopf'
 import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
 import { artikelName, merkmaleText } from '../../lib/artikelname'
@@ -73,13 +75,16 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
 
   const bericht = abschluss.berichtDaten
 
+  // Name und Inhalt der CSV stehen NUR hier: Speichern und Teilen lesen
+  // dieselbe Datei und koennen nicht auseinanderlaufen.
+  const csvDatei = {
+    name: dateiname('monatsabschluss', abschluss.monat, `fassung-${abschluss.version}`),
+    inhalt: monatsabschlussCsv(abschluss),
+  }
+
   function alsCsv() {
-    if (abschluss === null) return
     try {
-      dateiHerunterladen(
-        dateiname('monatsabschluss', abschluss.monat, `fassung-${abschluss.version}`),
-        monatsabschlussCsv(abschluss),
-      )
+      dateiHerunterladen(csvDatei.name, csvDatei.inhalt)
       setDateiFehler(null)
     } catch (fehler) {
       setDateiFehler(fehler instanceof Error ? fehler.message : 'Unbekannter Fehler.')
@@ -101,6 +106,10 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Knopf onClick={alsCsv}>Als CSV</Knopf>
+          <Teilenknopf
+            auftrag={{ titel: 'Monatsabrechnung', text: monatTeiltext(abschluss), dateien: [csvDatei] }}
+            tabellenhinweis="Die Tabelle bitte über „Als CSV“ speichern und anhängen."
+          />
           <Link
             to={`/druck/monatsabschluss/${abschluss.id}`}
             className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium"

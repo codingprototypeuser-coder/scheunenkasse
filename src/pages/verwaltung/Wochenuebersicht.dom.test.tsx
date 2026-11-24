@@ -2,7 +2,7 @@
 // Auswertungen.dom.test.tsx.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Link, MemoryRouter, useLocation, useNavigationType } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import type { WochenAbend, Wochenuebersicht } from '../../auswertung/typen'
@@ -442,5 +442,58 @@ describe('Wochenuebersicht: Ausgabe', () => {
       '/druck/wochenuebersicht?von=2026-11-16&bis=2026-11-22',
     )
     expect(screen.getByRole('link', { name: 'Zu den Umsätzen' }).getAttribute('href')).toBe('/verwaltung/auswertungen')
+  })
+})
+
+describe('Wochenuebersicht: Teilen', () => {
+  function teilenSetzen(share: ReturnType<typeof vi.fn> | undefined, canShare?: ReturnType<typeof vi.fn>) {
+    for (const [name, wert] of [['share', share], ['canShare', canShare], ['clipboard', undefined]] as const) {
+      Object.defineProperty(navigator, name, { value: wert, configurable: true, writable: true })
+    }
+  }
+
+  afterEach(() => teilenSetzen(undefined))
+
+  it('teilt Text und beide CSV-Dateien mit den Namen der Speicherknoepfe', async () => {
+    geladen().mockResolvedValue(mitAbend())
+    await bereit()
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share, vi.fn().mockReturnValue(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1))
+    const geteilt = share.mock.calls[0]?.[0] as { title: string; text: string; files: File[] }
+    expect(geteilt.title).toBe('Wochenübersicht')
+    expect(geteilt.text.split('\n')[0]).toBe('Wochenübersicht 16.11.2026 bis 22.11.2026')
+    expect(geteilt.files.map((f) => f.name)).toEqual([
+      'scheunenkasse-wochenuebersicht-abrechnungen-2026-11-16-2026-11-22.csv',
+      'scheunenkasse-wochenuebersicht-einkaeufe-2026-11-16-2026-11-22.csv',
+    ])
+    expect(await geteilt.files[0]?.text()).toBe('abende-csv')
+    expect(await geteilt.files[1]?.text()).toBe('einkaeufe-csv')
+    // Dieselben Namen wie beim Speichern.
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnungen als CSV' }))
+    expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[0]).toBe(geteilt.files[0]?.name)
+  })
+
+  it('nennt unter dem Knopf, welche Tabellen noch zu speichern sind', async () => {
+    await bereit()
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    expect(
+      await screen.findByText('Die Tabellen bitte über „Abrechnungen als CSV“ und „Einkäufe als CSV“ speichern und anhängen.'),
+    ).toBeTruthy()
+  })
+
+  it('zeigt keinen Knopf, solange keine Daten da sind', async () => {
+    geladen().mockReturnValue(new Promise(() => {}))
+    zeigen()
+    await screen.findByText('Die Wochenübersicht wird geladen …')
+
+    expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
   })
 })

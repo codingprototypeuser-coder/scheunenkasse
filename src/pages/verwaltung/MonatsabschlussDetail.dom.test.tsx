@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import { MonatsabschlussDetail } from './MonatsabschlussDetail'
@@ -320,5 +320,43 @@ describe('MonatsabschlussDetail', () => {
     expect(
       await screen.findByText('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.'),
     ).toBeDefined()
+  })
+})
+
+describe('MonatsabschlussDetail: Teilen', () => {
+  function teilenSetzen(share: ReturnType<typeof vi.fn> | undefined, canShare?: ReturnType<typeof vi.fn>) {
+    for (const [name, wert] of [['share', share], ['canShare', canShare], ['clipboard', undefined]] as const) {
+      Object.defineProperty(navigator, name, { value: wert, configurable: true, writable: true })
+    }
+  }
+
+  afterEach(() => teilenSetzen(undefined))
+
+  it('teilt Text und die CSV der Fassung unter dem Namen des Speicherknopfs', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1', version: 2 }))
+    baue('m1')
+    await waitFor(() => screen.getByRole('button', { name: 'Teilen' }))
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share, vi.fn().mockReturnValue(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1))
+    const geteilt = share.mock.calls[0]?.[0] as { title: string; text: string; files: File[] }
+    expect(geteilt.title).toBe('Monatsabrechnung')
+    expect(geteilt.text.split('\n')[0]).toMatch(/^Monatsabrechnung August 2026, Stand vom /)
+    expect(geteilt.files.map((f) => f.name)).toEqual(['scheunenkasse-monatsabschluss-2026-08-fassung-2.csv'])
+    expect(await geteilt.files[0]?.text()).toContain('Abschnitt;Bezeichnung;Zusatz')
+  })
+
+  it('nennt unter dem Knopf, dass die Tabelle über „Als CSV“ zu speichern ist', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1' }))
+    baue('m1')
+    await waitFor(() => screen.getByRole('button', { name: 'Teilen' }))
+    teilenSetzen(vi.fn().mockResolvedValue(undefined))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    expect(await screen.findByText('Die Tabelle bitte über „Als CSV“ speichern und anhängen.')).toBeTruthy()
   })
 })
