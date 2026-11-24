@@ -19,7 +19,14 @@ export function abrechnungTeiltext(a: {
   anlassNotiz: string | null
   korrigiert: boolean
 }): string {
-  const anlass = a.anlassArt === 'betrieb' ? '' : ` (${anlassMitNotiz(a.anlassArt, a.anlassNotiz)})`
+  // Eine alte Abrechnung ohne festgehaltenen Anlass traegt „Wofür:“ davor,
+  // wie die Detailansicht: „(nicht festgehalten)“ allein sagte nicht, was fehlt.
+  const anlass =
+    a.anlassArt === 'betrieb'
+      ? ''
+      : a.anlassArt === 'unbekannt'
+        ? ` (Wofür: ${anlassMitNotiz(a.anlassArt, a.anlassNotiz)})`
+        : ` (${anlassMitNotiz(a.anlassArt, a.anlassNotiz)})`
   const korrektur = a.korrigiert ? ' (korrigiert)' : ''
   return [
     `Abrechnung vom ${formatiereZeitpunkt(a.zeitraumBis)} Uhr${anlass}${korrektur}`,

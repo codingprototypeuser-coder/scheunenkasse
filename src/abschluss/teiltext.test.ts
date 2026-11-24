@@ -39,6 +39,11 @@ describe('abrechnungTeiltext', () => {
     expect(erste).toBe('Abrechnung vom 22.11.2026, 00:40 Uhr (Übung)')
   })
 
+  it('nennt eine alte Abrechnung ohne festgehaltenen Anlass mit „Wofür:“', () => {
+    const erste = abrechnungTeiltext({ ...basis, anlassArt: 'unbekannt' }).split('\n')[0]
+    expect(erste).toBe('Abrechnung vom 22.11.2026, 00:40 Uhr (Wofür: nicht festgehalten)')
+  })
+
   it('markiert eine korrigierte Abrechnung', () => {
     const erste = abrechnungTeiltext({ ...basis, korrigiert: true }).split('\n')[0]
     expect(erste).toBe('Abrechnung vom 22.11.2026, 00:40 Uhr (korrigiert)')
