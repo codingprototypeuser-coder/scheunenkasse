@@ -285,6 +285,22 @@ describe('Wochenuebersicht: Einkaeufe', () => {
     expect(screen.queryByText('In diesem Zeitraum gab es keine Einkäufe.')).toBeNull()
     expect(screen.getAllByText(/612,40/).length).toBeGreaterThan(0)
   })
+
+  it('beschriftet die Summenzelle nicht: unter 48rem stuende "Summe" sonst doppelt', async () => {
+    geladen().mockResolvedValue(
+      daten({
+        einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
+        einkaeufeSummeCent: 61240,
+      }),
+    )
+
+    await bereit()
+
+    const tabelle = screen.getAllByRole('table')[0] as HTMLElement
+    const fuss = tabelle.querySelector('tfoot') as HTMLElement
+    expect(within(fuss).getByText('Summe')).toBeTruthy()
+    expect(fuss.querySelectorAll('[data-label="Summe"]').length).toBe(0)
+  })
 })
 
 describe('Wochenuebersicht: Ausgabe', () => {

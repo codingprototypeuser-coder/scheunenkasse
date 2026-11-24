@@ -329,7 +329,9 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                     <td role="cell" colSpan={2} className="py-2">
                       Summe
                     </td>
-                    <td role="cell" data-label="Summe" className="py-2">
+                    {/* Ohne data-label: Die Zelle davor ist der Kartentitel
+                        "Summe", eine Beschriftung stuende ihn doppelt. */}
+                    <td role="cell" className="py-2">
                       <Betrag cent={daten.einkaeufeSummeCent} />
                     </td>
                   </tr>
