@@ -297,3 +297,47 @@ Summe                      612,40 €
 - Vitest: Kalenderhelfer (Montag der Woche, letzte Woche über den
   Jahreswechsel), Seite mit Leerzuständen, Fehlersatz, Umschalter, CSV.
 - Breitenprobe am schmalen Bild und Druckseite.
+
+## Nachtrag beim Bau
+
+Gebaut nach diesem Entwurf, mit folgenden Abweichungen und Klärungen. Wo sie
+von oben abweichen, gilt Spezifikation 3.4.
+
+- **`laufend_offen` rechnet mit dem voraussichtlichen Abendtag.** Oben steht
+  „`p_bis` ist heute oder später“. Gebaut ist: Der laufende Zeitraum hat einen
+  Bon oder Geldeintrag **und** sein voraussichtlicher Abendtag liegt im
+  gewählten Zeitraum. Voraussichtlicher Abendtag ist
+  `((jüngster Bon des laufenden Zeitraums, Berliner Zeit) - 6 Stunden)::date`,
+  ohne Bon dieselbe Rechnung mit jetzt. *Grund:* Wer am Samstag ausschenkt und
+  am Montag noch nicht abgerechnet hat, sieht den Abend später unter „Letzte
+  Woche“. Dort gehört der Satz „Die laufende Abrechnung erscheint hier, sobald
+  sie abgerechnet ist.“ hin und nicht unter „Diese Woche“.
+- **Nicht endliche Tage bekommen SK100.** `infinity` und `-infinity` scheiterten
+  in der Längenrechnung mit einem englischen Rohfehler (22008). Jetzt meldet
+  die Funktion SK100 mit seinem Satz.
+- **Spaltenkopf „Wofür?“ statt „Anlass“**, am Bildschirm, im Druck und in der
+  CSV. Der Wächter `text:woerter` hält „Anlass“ vom Bildschirm fern („Anlass“
+  ist seit 3.0 ein Hauswort mit anderem Bildschirmwort).
+- **Anlass und Notiz als „Name: Notiz“**, zum Beispiel „Übung: Neue Kasse“.
+  Die Funktion `anlassMitNotiz` steht in `src/abschluss/anlass.ts` und wird von
+  Seite, Druck und CSV benutzt. `wochenAbendeCsv(daten, anlassText)` bekommt den
+  Text vom Aufrufer, weil `src/auswertung/` `src/abschluss/` zur Laufzeit nicht
+  importieren darf.
+- **„Ohne Zweck (alt)“ nur bei Geld.** Die Zeile erscheint nur, wenn es solches
+  Geld im Zeitraum gibt (größer als null); die vier Zwecke stehen immer. Die
+  Skizze oben zeigte die Zeile immer. Die Summe der Zwecke samt altem Geld geht
+  weiter in „Entnommen“ auf.
+- **Die Überschrift „Abrechnungen“ trägt die Anzahl** in Klammern
+  („Abrechnungen (3)“), wie in der Skizze.
+- **Die Druckseite mit fehlenden oder unlesbaren Angaben in der Adresse**
+  zeigt einen Satz und ruft die Funktion nicht auf.
+- **Neue Helfer in `src/lib/datetime.ts`:** `istKalendertag` (prüft einen Tag
+  aus der Adresse oder dem Feld) sowie die Kalenderhelfer `letzteWoche`,
+  `dieseWoche` und `formatiereTagMitWochentag`. Die Kalenderrechnung auf
+  Berliner Tagen bleibt, wie im Entwurf erlaubt, in `lib/`.
+- **Nicht geändert, zur Kenntnis (eigenes Vorhaben):** Die Abrechnungsseite
+  verbindet Anlass und Notiz am Bildschirm mit einem Gedankenstrich. Das fiel
+  beim Bau auf und wurde nicht angefasst.
+- **Spezifikation 3.4 und Verfahrensdokumentation 0.1.9** sind nachgezogen
+  (F-72, Architekturabsatz, SK128, SK002-Satz, Hinweis zum ersten Abend eines
+  Monats in Abschnitt 4.7).

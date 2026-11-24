@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.8 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.9 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -39,6 +39,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.6 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Festpreise lassen sich seit Spezifikation 3.1 vorzeitig beenden, ausblenden und, wenn die Liste leer ist, löschen. Das Beenden ist ein eigener, geschützter Protokolleintrag (`preisliste_beendung`, damit sind es sechzehn geschützte Tabellen); Beenden und Ausblenden wirken nur nach vorn; gelöscht wird nur eine Liste, auf die weder ein Preis noch ein Bon noch ein Protokolleintrag zeigt. Ein gebuchter Bon ändert sich dadurch nicht. |
 | 0.1.7 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.2: Schwund wird seit Spezifikation 3.2 als „Bruch“ über die Seite „Bestand“ gebucht, von jedem Konto, mit Name, Zeit und Grund; die Bewegung ist wie jede andere unveränderlich. Keine neue Tabelle und keine Änderung an Rechenwegen oder Sperren; der Schwund war im Datenmodell schon vorgesehen und bekommt nur einen Schreibweg. |
 | 0.1.8 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2 und 2.3: Eine Entnahme aus der Kasse trägt seit Spezifikation 3.3 einen **Zweck** (Feier, Baumaterial, Einkauf oder Sonstiges), der Pflicht ist; der Kommentar ist nur noch bei „Sonstiges“ Pflicht. Einlage, Trinkgeld und Tresorübergabe tragen keinen Zweck. Neue Spalte `bargeld_bewegung.zweck`; alte Entnahmen bleiben ohne Zweck und behalten ihren Kommentar. Keine Änderung an Rechenwegen, Sollbestand oder Sperren; die Bargeldbewegung bleibt unveränderlich. |
+| 0.1.9 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3: Verwalter und Admin haben seit Spezifikation 3.4 unter „Berichte“ die **Wochenübersicht**: die Abrechnungen eines frei gewählten Zeitraums ganzer Tage (vorbelegt mit der letzten Woche), das Geld nach dem Tag seiner Bewegung, je Zweck der Entnahmen, und die Einkäufe nach Liefertag in einem eigenen Block. Sie ist ein reiner Lesebericht, bei jedem Aufruf neu gerechnet und nicht gespeichert; die Monatsabrechnung bleibt die Abgabe. Eine neue Lesefunktion `wochenuebersicht`, keine neue Tabelle. Keine Änderung an Rechenwegen, Sollbestand, Sperren oder unveränderlichen Tabellen; die Blindzählung bleibt, weil die Übersicht nur abgerechnete Abende rechnet. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -266,6 +267,23 @@ blockieren.
 Ein **nicht übertragener Bon blockiert den Abschluss auf diesem Gerät**:
 Solange der Zwischenspeicher eines Geräts Einträge hält, zählte der Abschluss
 Umsatz, der noch gar nicht gebucht ist.
+
+**Wochenübersicht** (am Bildschirm unter „Berichte“, nur Verwalter und Admin).
+Sie dient dem Nachschauen („Wie lief die letzte Woche? Wie viel ging für Feiern
+raus?“), nicht der Abgabe: Sie wird bei jedem Aufruf neu gerechnet, nichts wird
+gespeichert, und spätere Korrekturen ändern die Zahlen. Gewählt wird ein
+Zeitraum ganzer Tage, vorbelegt mit der letzten Woche (Montag bis Sonntag). Die
+Seite zeigt drei getrennte Blöcke. Die **Abrechnungen** mit erwartetem und
+gezähltem Betrag, Abweichung und dem Betrag in den Tresor; ein Abend zählt zu
+seinem Abendtag (dem Tag des jüngsten Bons, ein Bon vor 6:00 Uhr zählt zum
+Vortag), korrigierte Abrechnungen zeigen den korrigierten Stand. Das **Geld**
+nach dem Tag, an dem es eingelegt, entnommen oder in den Tresor gegeben wurde,
+mit der Summe je Zweck; es geht deshalb nicht mit den Abrechnungen derselben
+Woche auf, das genaue Abstimmen leistet die Monatsabrechnung. Die **Einkäufe**
+nach Liefertag, ausdrücklich nicht als Geld aus der Kasse, weil ein bar
+bezahlter Einkauf schon unter den Entnahmen steht. Die laufende, noch nicht
+abgerechnete Abrechnung erscheint nicht; für sie nennt die Seite keinen
+Sollbestand, die Blindzählung (Kapitel 4) bleibt unberührt.
 
 ### 2.4 Störungen
 
@@ -817,7 +835,8 @@ fünf Jahren noch finden kann.
 **Was heute ausgegeben werden kann:**
 
 - **Auswertungen als CSV** — Umsatz je Artikel und je Preisliste, Rangliste,
-  Monatsabschluss, Inventur, Gegenzeichnungsanteil, verspätete Buchungen. Das
+  Monatsabschluss, Inventur, Gegenzeichnungsanteil, verspätete Buchungen; dazu
+  die Abrechnungen und die Einkäufe der Wochenübersicht. Das
   Format ist auf deutsche Tabellenkalkulationen ausgelegt: Semikolon als
   Trenner, UTF-8 mit Kennung, Beträge als Zahl in deutscher Schreibweise.
   Seit dem 23.11.2026 tragen die Spaltenköpfe die Bildschirmwörter
