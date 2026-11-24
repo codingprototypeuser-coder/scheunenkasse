@@ -104,7 +104,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
             Zeitraum: {formatiereZeitpunkt(bericht.zeitraumVon)} bis {formatiereZeitpunkt(bericht.zeitraumBis)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           <Knopf onClick={alsCsv}>Als CSV</Knopf>
           <Teilenknopf
             auftrag={{ titel: 'Monatsabrechnung', text: monatTeiltext(abschluss), dateien: [csvDatei] }}

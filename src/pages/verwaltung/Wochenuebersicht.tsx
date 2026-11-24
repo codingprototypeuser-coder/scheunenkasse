@@ -358,7 +358,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             </Hinweis>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-start gap-2">
             <Link
               to={`/druck/wochenuebersicht?von=${daten.von}&bis=${daten.bis}`}
               className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium"

@@ -68,19 +68,32 @@ export function Teilenknopf({
       ergebnis.art === 'zeigen')
 
   return (
-    <div className="flex flex-col gap-2">
+    // KEIN `gap` AN DER WURZEL: Die leere Live-Region bekaeme sonst einen
+    // Abstand, die Komponente waere hoeher als der Knopf, und die Nachbarn in
+    // einer Knopfzeile streckten sich mit. Den Abstand traegt jede vorhandene
+    // Meldung und das Feld selbst (`mt-2`); die Knopfzeilen stehen auf
+    // `items-start`.
+    <div className="flex flex-col">
       <div>
         <Knopf type="button" aria-disabled={laeuft || undefined} onClick={beiKlick}>
           Teilen
         </Knopf>
       </div>
-      <div role="status" className="flex flex-col gap-2 text-sm">
+      <div role="status" className="text-sm">
         {ergebnis?.art === 'kopiert' && (
-          <p key={durchlauf}>Text kopiert. Jetzt in WhatsApp oder Mail einfügen.</p>
+          <p key={durchlauf} className="mt-2">
+            Text kopiert. Jetzt in WhatsApp oder Mail einfügen.
+          </p>
         )}
-        {zeigen && <p key={durchlauf}>Bitte den Text markieren und kopieren.</p>}
+        {zeigen && (
+          <p key={durchlauf} className="mt-2">
+            Bitte den Text markieren und kopieren.
+          </p>
+        )}
         {dateienFehlen && tabellenhinweis !== undefined && (
-          <p key={`t${durchlauf}`}>{tabellenhinweis}</p>
+          <p key={`t${durchlauf}`} className="mt-2">
+            {tabellenhinweis}
+          </p>
         )}
       </div>
       {zeigen && (
@@ -90,7 +103,7 @@ export function Teilenknopf({
           aria-label="Text zum Teilen"
           value={auftrag.text}
           rows={Math.min(8, auftrag.text.split('\n').length + 1)}
-          className="w-full rounded-kachel border border-rand bg-flaeche p-2 text-sm text-text"
+          className="mt-2 w-full rounded-kachel border border-rand bg-flaeche p-2 text-sm text-text"
         />
       )}
     </div>
