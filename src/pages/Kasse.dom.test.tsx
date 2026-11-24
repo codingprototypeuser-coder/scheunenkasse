@@ -66,7 +66,7 @@ const DATEN: Kassendaten = {
     ['a-cola', 100],
     ['a-altbier', 200],
   ]),
-  preisliste: { id: 'pl-standard', bezeichnung: 'Normale Preise', istStandard: true },
+  preisliste: { id: 'pl-standard', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null },
 }
 
 const OHNE_ANTWORT_SATZ =
@@ -362,7 +362,7 @@ describe('Kasse', () => {
 
   it('zeigt einen farblichen Hinweis mit Namen, solange eine Sonderliste gilt', async () => {
     vi.mocked(ladeKasse).mockImplementation(() =>
-      Promise.resolve({ ...DATEN, preisliste: { id: 's1', bezeichnung: 'Sommerfest', istStandard: false } }),
+      Promise.resolve({ ...DATEN, preisliste: { id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: null } }),
     )
     baue()
     await warteAufKacheln()
@@ -1068,7 +1068,7 @@ describe('Kasse', () => {
     vi.mocked(ladeKasse).mockImplementation(() =>
       Promise.resolve({
         ...DATEN,
-        preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false },
+        preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false, giltBis: null },
       }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
@@ -1107,7 +1107,7 @@ describe('Kasse', () => {
     vi.mocked(ladeKasse).mockImplementation(() =>
       Promise.resolve({
         ...DATEN,
-        preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false },
+        preisliste: { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false, giltBis: null },
       }),
     )
     vi.mocked(ladeKasse).mockRejectedValueOnce(
@@ -1607,7 +1607,7 @@ describe('Kasse', () => {
       Promise.resolve({
         ...DATEN,
         preise: NEUE_PREISE,
-        preisliste: { id: 'pl-neu', bezeichnung: 'Neue Preise', istStandard: false },
+        preisliste: { id: 'pl-neu', bezeichnung: 'Neue Preise', istStandard: false, giltBis: null },
       }),
     )
     await buche(1)

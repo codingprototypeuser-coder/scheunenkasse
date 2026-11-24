@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.17"
   }
   graphql_public: {
     Tables: {
@@ -873,6 +873,7 @@ export type Database = {
       preisliste: {
         Row: {
           aktiv: boolean
+          ausgeblendet_am: string | null
           bezeichnung: string
           erstellt_am: string
           geaendert_am: string
@@ -884,6 +885,7 @@ export type Database = {
         }
         Insert: {
           aktiv?: boolean
+          ausgeblendet_am?: string | null
           bezeichnung: string
           erstellt_am?: string
           geaendert_am?: string
@@ -895,6 +897,7 @@ export type Database = {
         }
         Update: {
           aktiv?: boolean
+          ausgeblendet_am?: string | null
           bezeichnung?: string
           erstellt_am?: string
           geaendert_am?: string
@@ -905,6 +908,48 @@ export type Database = {
           wiederholungsregel?: Json | null
         }
         Relationships: []
+      }
+      preisliste_beendung: {
+        Row: {
+          bis: string
+          erstellt_am: string
+          id: string
+          nutzer_id: string
+          preisliste_id: string
+          von: string
+        }
+        Insert: {
+          bis: string
+          erstellt_am?: string
+          id?: string
+          nutzer_id: string
+          preisliste_id: string
+          von: string
+        }
+        Update: {
+          bis?: string
+          erstellt_am?: string
+          id?: string
+          nutzer_id?: string
+          preisliste_id?: string
+          von?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "preisliste_beendung_nutzer_id_fkey"
+            columns: ["nutzer_id"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "preisliste_beendung_preisliste_id_fkey"
+            columns: ["preisliste_id"]
+            isOneToOne: false
+            referencedRelation: "preisliste"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       preisliste_position: {
         Row: {
@@ -1183,6 +1228,7 @@ export type Database = {
         Args: never
         Returns: {
           bezeichnung: string
+          gilt_bis: string
           id: string
           ist_standard: boolean
         }[]
@@ -1289,6 +1335,44 @@ export type Database = {
         Returns: {
           artikel_id: string
           einkaufspreis_cent: number
+        }[]
+      }
+      festpreise_ausblenden: {
+        Args: { p_preisliste_id: string }
+        Returns: undefined
+      }
+      festpreise_beenden: {
+        Args: { p_preisliste_id: string }
+        Returns: {
+          bis: string
+          erstellt_am: string
+          id: string
+          nutzer_id: string
+          preisliste_id: string
+          von: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "preisliste_beendung"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      festpreise_beendungen: {
+        Args: never
+        Returns: {
+          beendet_von: string
+          bis: string
+          id: string
+          preisliste_id: string
+          von: string
+        }[]
+      }
+      festpreise_loeschbar: {
+        Args: never
+        Returns: {
+          loeschbar: boolean
+          preisliste_id: string
         }[]
       }
       gegenzeichner_auswahl: { Args: never; Returns: Json }

@@ -35,6 +35,7 @@ interface AktivePreislisteZeile {
   id: string
   bezeichnung: string
   ist_standard: boolean
+  gilt_bis: string | null
 }
 
 /**
@@ -53,7 +54,7 @@ export async function ladeAktivePreisliste(client: Kassenclient): Promise<Aktive
   const zeile = ((data ?? []) as unknown as AktivePreislisteZeile[])[0]
   if (zeile === undefined) throw new AppError(STANDARDLISTE_FEHLT_SATZ, { klasse: 'dauerhaft' })
 
-  return { id: zeile.id, bezeichnung: zeile.bezeichnung, istStandard: zeile.ist_standard }
+  return { id: zeile.id, bezeichnung: zeile.bezeichnung, istStandard: zeile.ist_standard, giltBis: zeile.gilt_bis }
 }
 
 /** Eine Sonderliste, wie die Pflegemaske sie zeigt. */
@@ -140,12 +141,14 @@ export async function speicherePreisliste(
       start: s.wiederholungsregel.start,
       dauer_minuten: s.wiederholungsregel.dauerMinuten,
     },
-    aktiv: s.aktiv,
   }
 
+  // aktiv nur beim Anlegen: Ausblenden laeuft ausschliesslich ueber
+  // festpreise_ausblenden (schreibt auch die Beendung), Einblenden ueber
+  // blendeFestpreiseEin. Ein Bearbeiten darf den Stand nie nebenbei kippen.
   const { data, error, status } =
     s.id === undefined
-      ? await client.from('preisliste').insert(werte).select(SONDERLISTE_SPALTEN).single()
+      ? await client.from('preisliste').insert({ ...werte, aktiv: true }).select(SONDERLISTE_SPALTEN).single()
       : await client.from('preisliste').update(werte).eq('id', s.id).select(SONDERLISTE_SPALTEN).single()
 
   if (error !== null && error !== undefined) {
@@ -301,4 +304,84 @@ export async function setzeUebersteuerung(
 
   const zeile = data as unknown as UebersteuerungZeile
   return { id: zeile.id, preislisteId: zeile.preisliste_id, giltAb: zeile.gilt_ab, giltBis: zeile.gilt_bis, erstelltAm: zeile.erstellt_am }
+}
+
+const FESTPREISLISTE_FEHLT_SATZ = 'Diese Festpreisliste gibt es nicht mehr. Bitte die Seite neu laden.'
+const LISTE_NICHT_LEER_SATZ = 'Diese Liste ist nicht leer. Sie lässt sich nur noch ausblenden.'
+
+/**
+ * Festpreise jetzt beenden (nur vorwaerts, wird protokolliert). Die Saetze
+ * SK118 bis SK120 kommen aus der Datenbank und werden unveraendert gezeigt.
+ */
+export async function beendeFestpreise(client: Kassenclient, preislisteId: string): Promise<void> {
+  const { error, status } = await client.rpc('festpreise_beenden', { p_preisliste_id: preislisteId })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+}
+
+/** Festpreisliste ausblenden (setzt aktiv = false und beendet laufende Festpreise). */
+export async function blendeFestpreiseAus(client: Kassenclient, preislisteId: string): Promise<void> {
+  const { error, status } = await client.rpc('festpreise_ausblenden', { p_preisliste_id: preislisteId })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+}
+
+/** Einblenden ist ein schlichtes Update; die Zeile muss es noch geben. */
+export async function blendeFestpreiseEin(client: Kassenclient, preislisteId: string): Promise<void> {
+  const { error, status } = await client
+    .from('preisliste')
+    .update({ aktiv: true })
+    .eq('id', preislisteId)
+    .select('id')
+    .single()
+
+  if (error !== null && error !== undefined) {
+    const basis = zuAppError(error, status)
+    if (error.code === 'PGRST116') throw fehlerMitSatz(basis, FESTPREISLISTE_FEHLT_SATZ)
+    throw basis
+  }
+}
+
+/**
+ * Leere Festpreisliste loeschen. 23503: inzwischen hat jemand einen Preis
+ * eingetragen (Fremdschluessel restrict). Leeres Ergebnis: die Zeile war
+ * schon weg, die RLS laesst einen Delete ohne Treffer still durch.
+ */
+export async function loescheFestpreise(client: Kassenclient, preislisteId: string): Promise<void> {
+  const { data, error, status } = await client.from('preisliste').delete().eq('id', preislisteId).select('id')
+
+  if (error !== null && error !== undefined) {
+    const basis = zuAppError(error, status)
+    if (error.code === '23503') throw fehlerMitSatz(basis, LISTE_NICHT_LEER_SATZ)
+    throw basis
+  }
+  if ((data ?? []).length === 0) throw new AppError(FESTPREISLISTE_FEHLT_SATZ, { klasse: 'dauerhaft' })
+}
+
+/** Die ids der Festpreislisten, die sich loeschen lassen. */
+export async function ladeLoeschbarkeit(client: Kassenclient): Promise<Set<string>> {
+  const { data, error, status } = await client.rpc('festpreise_loeschbar')
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const zeilen = (data ?? []) as unknown as { preisliste_id: string; loeschbar: boolean }[]
+  return new Set(zeilen.filter((z) => z.loeschbar).map((z) => z.preisliste_id))
+}
+
+/** Ein Protokolleintrag: Festpreise wurden vorzeitig beendet. */
+export interface Beendung {
+  id: string
+  preislisteId: string
+  von: string
+  bis: string
+  beendetVon: string
+}
+
+export async function ladeBeendungen(client: Kassenclient): Promise<Beendung[]> {
+  const { data, error, status } = await client.rpc('festpreise_beendungen')
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const zeilen = (data ?? []) as unknown as {
+    id: string; preisliste_id: string; von: string; bis: string; beendet_von: string
+  }[]
+  return zeilen.map((z) => ({
+    id: z.id, preislisteId: z.preisliste_id, von: z.von, bis: z.bis, beendetVon: z.beendet_von,
+  }))
 }

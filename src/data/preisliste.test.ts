@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import {
+  beendeFestpreise,
+  blendeFestpreiseAus,
+  blendeFestpreiseEin,
   fuegePreislistePositionHinzu,
   ladeAktivePreisliste,
+  ladeBeendungen,
+  ladeLoeschbarkeit,
+  loescheFestpreise,
   ladePreislistePositionen,
   ladeSonderlisten,
   ladeUebersteuerungen,
@@ -14,7 +20,7 @@ describe('ladeAktivePreisliste', () => {
   it('ruft die RPC aktuelle_preisliste und liefert das Ergebnis in Domaenenform', async () => {
     const client = {
       rpc: vi.fn().mockResolvedValue({
-        data: [{ id: 'p1', bezeichnung: 'Normale Preise', ist_standard: true }],
+        data: [{ id: 'p1', bezeichnung: 'Normale Preise', ist_standard: true, gilt_bis: null }],
         error: null,
         status: 200,
       }),
@@ -23,7 +29,21 @@ describe('ladeAktivePreisliste', () => {
     const ergebnis = await ladeAktivePreisliste(client)
 
     expect(client.rpc).toHaveBeenCalledWith('aktuelle_preisliste')
-    expect(ergebnis).toEqual({ id: 'p1', bezeichnung: 'Normale Preise', istStandard: true })
+    expect(ergebnis).toEqual({ id: 'p1', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null })
+  })
+
+  it('liefert gilt_bis als giltBis', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({
+        data: [{ id: 's1', bezeichnung: 'Fest', ist_standard: false, gilt_bis: '2026-11-25T01:00:00+00:00' }],
+        error: null,
+        status: 200,
+      }),
+    } as unknown as Kassenclient
+
+    const ergebnis = await ladeAktivePreisliste(client)
+
+    expect(ergebnis.giltBis).toBe('2026-11-25T01:00:00+00:00')
   })
 
   it('wirft einen deutschen Satz, wenn keine Zeile zurueckkommt', async () => {
@@ -305,5 +325,161 @@ describe('ladeUebersteuerungen und ladePreislistePositionen', () => {
 
     expect(await ladeUebersteuerungen(client)).toEqual([])
     expect(await ladePreislistePositionen(client, 's1')).toEqual([])
+  })
+})
+
+const SK119_SATZ = 'Diese Festpreisliste gibt es nicht mehr. Bitte die Seite neu laden.'
+
+describe('speicherePreisliste, Bearbeiten', () => {
+  it('schickt beim Aendern kein aktiv (Ausblenden laeuft nur ueber die RPC)', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: { id: 's1', bezeichnung: 'Fest', gueltig_von: null, gueltig_bis: null,
+              wiederholungsregel: null, aktiv: false },
+      error: null,
+      status: 200,
+    })
+    const select = vi.fn(() => ({ single }))
+    const eq = vi.fn(() => ({ select }))
+    const update = vi.fn(() => ({ eq }))
+    const client = { from: vi.fn(() => ({ update })) } as unknown as Kassenclient
+
+    await speicherePreisliste(client, { id: 's1', bezeichnung: 'Fest', gueltigVon: null, gueltigBis: null,
+      wiederholungsregel: null, aktiv: true })
+
+    const werte = (update.mock.calls[0] as unknown[])[0] as Record<string, unknown>
+    expect(werte).not.toHaveProperty('aktiv')
+    expect(werte).toHaveProperty('bezeichnung', 'Fest')
+    expect(eq).toHaveBeenCalledWith('id', 's1')
+  })
+})
+
+describe('beendeFestpreise und blendeFestpreiseAus', () => {
+  it('rufen die RPCs mit p_preisliste_id', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null, status: 200 }),
+    } as unknown as Kassenclient
+
+    await beendeFestpreise(client, 'p1')
+    await blendeFestpreiseAus(client, 'p2')
+
+    expect(client.rpc).toHaveBeenNthCalledWith(1, 'festpreise_beenden', { p_preisliste_id: 'p1' })
+    expect(client.rpc).toHaveBeenNthCalledWith(2, 'festpreise_ausblenden', { p_preisliste_id: 'p2' })
+  })
+
+  it('zeigt den Satz der Datenbank unveraendert', async () => {
+    const satz = 'Diese Festpreise gelten gerade nicht mehr. Bitte die Seite neu laden.'
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { code: 'SK120', message: satz }, status: 400 }),
+    } as unknown as Kassenclient
+
+    await expect(beendeFestpreise(client, 'p1')).rejects.toThrow(satz)
+    await expect(blendeFestpreiseAus(client, 'p1')).rejects.toThrow(satz)
+  })
+})
+
+describe('blendeFestpreiseEin', () => {
+  it('setzt aktiv auf true und prueft mit single', async () => {
+    const single = vi.fn().mockResolvedValue({ data: { id: 'p1' }, error: null, status: 200 })
+    const select = vi.fn(() => ({ single }))
+    const eq = vi.fn(() => ({ select }))
+    const update = vi.fn(() => ({ eq }))
+    const client = { from: vi.fn(() => ({ update })) } as unknown as Kassenclient
+
+    await blendeFestpreiseEin(client, 'p1')
+
+    expect(client.from).toHaveBeenCalledWith('preisliste')
+    expect(update).toHaveBeenCalledWith({ aktiv: true })
+    expect(eq).toHaveBeenCalledWith('id', 'p1')
+    expect(select).toHaveBeenCalledWith('id')
+  })
+
+  it('macht aus PGRST116 den Satz SK119', async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null, error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }, status: 406,
+    })
+    const client = {
+      from: vi.fn(() => ({ update: vi.fn(() => ({ eq: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })) })),
+    } as unknown as Kassenclient
+
+    await expect(blendeFestpreiseEin(client, 'p1')).rejects.toThrow(SK119_SATZ)
+  })
+})
+
+describe('loescheFestpreise', () => {
+  function clientMit(antwort: unknown) {
+    const select = vi.fn().mockResolvedValue(antwort)
+    const eq = vi.fn(() => ({ select }))
+    const del = vi.fn(() => ({ eq }))
+    const client = { from: vi.fn(() => ({ delete: del })) } as unknown as Kassenclient
+    return { client, del, eq, select }
+  }
+
+  it('loescht ueber id und verlangt die geloeschte Zeile zurueck', async () => {
+    const { client, eq, select } = clientMit({ data: [{ id: 'p1' }], error: null, status: 200 })
+
+    await loescheFestpreise(client, 'p1')
+
+    expect(client.from).toHaveBeenCalledWith('preisliste')
+    expect(eq).toHaveBeenCalledWith('id', 'p1')
+    expect(select).toHaveBeenCalledWith('id')
+  })
+
+  it('macht aus 23503 den Satz, dass die Liste nicht leer ist', async () => {
+    const { client } = clientMit({
+      data: null, error: { code: '23503', message: 'violates foreign key constraint' }, status: 409,
+    })
+
+    await expect(loescheFestpreise(client, 'p1')).rejects.toThrow(
+      'Diese Liste ist nicht leer. Sie lässt sich nur noch ausblenden.',
+    )
+  })
+
+  it('wirft bei leerem Ergebnis den SK119-Satz', async () => {
+    const { client } = clientMit({ data: [], error: null, status: 200 })
+
+    await expect(loescheFestpreise(client, 'p1')).rejects.toThrow(SK119_SATZ)
+  })
+})
+
+describe('ladeLoeschbarkeit und ladeBeendungen', () => {
+  it('ladeLoeschbarkeit liefert nur die ids mit loeschbar = true', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({
+        data: [{ preisliste_id: 'a', loeschbar: true }, { preisliste_id: 'b', loeschbar: false }],
+        error: null,
+        status: 200,
+      }),
+    } as unknown as Kassenclient
+
+    const ergebnis = await ladeLoeschbarkeit(client)
+
+    expect(client.rpc).toHaveBeenCalledWith('festpreise_loeschbar')
+    expect([...ergebnis]).toEqual(['a'])
+  })
+
+  it('ladeBeendungen bildet snake auf camel ab', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({
+        data: [{ id: 'b1', preisliste_id: 'p1', von: '2026-11-24T20:00:00+00:00',
+                 bis: '2026-11-25T01:00:00+00:00', beendet_von: 'Anna' }],
+        error: null,
+        status: 200,
+      }),
+    } as unknown as Kassenclient
+
+    const ergebnis = await ladeBeendungen(client)
+
+    expect(client.rpc).toHaveBeenCalledWith('festpreise_beendungen')
+    expect(ergebnis).toEqual([{ id: 'b1', preislisteId: 'p1', von: '2026-11-24T20:00:00+00:00',
+      bis: '2026-11-25T01:00:00+00:00', beendetVon: 'Anna' }])
+  })
+
+  it('beide reichen RPC-Fehler weiter', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { code: 'SK002', message: 'Nur fuer Verwalter.' }, status: 403 }),
+    } as unknown as Kassenclient
+
+    await expect(ladeLoeschbarkeit(client)).rejects.toThrow('Nur fuer Verwalter.')
+    await expect(ladeBeendungen(client)).rejects.toThrow('Nur fuer Verwalter.')
   })
 })

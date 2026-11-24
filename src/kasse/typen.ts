@@ -32,6 +32,8 @@ export interface AktivePreisliste {
   id: string
   bezeichnung: string
   istStandard: boolean
+  /** Ende der laufenden Festpreise; null bei der Standardliste. */
+  giltBis: string | null
 }
 
 export interface Kassendaten {

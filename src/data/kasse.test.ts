@@ -334,6 +334,7 @@ describe('ladeKasse', () => {
       id: 'pl-standard',
       bezeichnung: 'Normale Preise',
       istStandard: true,
+      giltBis: null,
     })
     const { client, protokoll } = fakeClient({ data: [ZEILE], error: null, status: 200 })
 
@@ -341,7 +342,7 @@ describe('ladeKasse', () => {
 
     expect(ergebnis.preise).toBe(preise)
     expect(ergebnis.preisliste).toEqual({
-      id: 'pl-standard', bezeichnung: 'Normale Preise', istStandard: true,
+      id: 'pl-standard', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null,
     })
     expect(ergebnis.artikel).toHaveLength(1)
     expect(ergebnis.artikel[0]?.id).toBe('a-pils')
