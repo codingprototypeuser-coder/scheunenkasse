@@ -138,4 +138,48 @@ describe('Teilenknopf', () => {
     expect(screen.getByText(HINWEIS)).toBeTruthy()
     expect(screen.getByText(MARKIEREN)).toBeTruthy()
   })
+
+  it('kopiert, dann Abbruch: die Meldung verschwindet', async () => {
+    const abbruch = new Error('x')
+    abbruch.name = 'AbortError'
+    const share = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('weg'))
+      .mockRejectedValueOnce(abbruch)
+    navigatorSetzen({ share, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
+    render(<Teilenknopf auftrag={ohneDateien} />)
+    const knopf = screen.getByRole('button', { name: 'Teilen' })
+    await act(async () => {
+      fireEvent.click(knopf)
+    })
+    expect(screen.getByText(KOPIERT)).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(knopf)
+    })
+    expect(screen.queryByText(KOPIERT)).toBeNull()
+  })
+
+  it('nach einer unerwarteten Ablehnung ist der Knopf wieder bedienbar', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // share wirft, clipboard.writeText wirft synchron ein Nicht-Promise-Problem: teilen selbst lehnt ab
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      writable: true,
+      value: () => Promise.reject(new Error('x')),
+    })
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      get() {
+        throw new Error('Zugriff verweigert')
+      },
+    })
+    render(<Teilenknopf auftrag={ohneDateien} />)
+    const knopf = screen.getByRole('button', { name: 'Teilen' })
+    await act(async () => {
+      fireEvent.click(knopf)
+    })
+    expect(knopf.getAttribute('aria-disabled')).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Text zum Teilen' })).toBeTruthy()
+    warn.mockRestore()
+  })
 })

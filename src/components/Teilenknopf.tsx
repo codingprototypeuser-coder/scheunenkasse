@@ -39,12 +39,24 @@ export function Teilenknopf({
     sperre.current = true
     setLaeuft(true)
     // Synchron aus dem Klick: kein await davor (Nutzergeste).
-    void teilen(auftrag).then((neu) => {
-      sperre.current = false
-      setLaeuft(false)
-      setErgebnis(neu)
-      setDurchlauf((n) => n + 1)
-    })
+    let versprechen: Promise<Teilergebnis>
+    try {
+      versprechen = teilen(auftrag)
+    } catch (fehler) {
+      versprechen = Promise.reject(fehler instanceof Error ? fehler : new Error(String(fehler)))
+    }
+    void versprechen
+      .catch((fehler: unknown): Teilergebnis => {
+        // Unerwartet: der Knopf darf nie gesperrt bleiben, der Text wird gezeigt.
+        console.warn('Teilen unerwartet gescheitert, der Text wird gezeigt', fehler)
+        return { art: 'zeigen' }
+      })
+      .then((neu) => {
+        sperre.current = false
+        setLaeuft(false)
+        setErgebnis(neu)
+        setDurchlauf((n) => n + 1)
+      })
   }
 
   const hatteDateien = (auftrag.dateien?.length ?? 0) > 0
@@ -63,9 +75,13 @@ export function Teilenknopf({
         </Knopf>
       </div>
       <div role="status" className="flex flex-col gap-2 text-sm">
-        {ergebnis?.art === 'kopiert' && <p key={durchlauf}>Text kopiert. Jetzt in WhatsApp oder Mail einfügen.</p>}
+        {ergebnis?.art === 'kopiert' && (
+          <p key={durchlauf}>Text kopiert. Jetzt in WhatsApp oder Mail einfügen.</p>
+        )}
         {zeigen && <p key={durchlauf}>Bitte den Text markieren und kopieren.</p>}
-        {dateienFehlen && tabellenhinweis !== undefined && <p key={`t${durchlauf}`}>{tabellenhinweis}</p>}
+        {dateienFehlen && tabellenhinweis !== undefined && (
+          <p key={`t${durchlauf}`}>{tabellenhinweis}</p>
+        )}
       </div>
       {zeigen && (
         <textarea

@@ -90,4 +90,43 @@ describe('teilen', () => {
     void teilen(auftrag, { share, canShare: () => true })
     expect(share).toHaveBeenCalledTimes(1)
   })
+
+  it('canShare wirft: nur Text, share laeuft trotzdem', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    const canShare = () => {
+      throw new Error('kaputt')
+    }
+    const ergebnis = await teilen(auftrag, { share, canShare })
+    expect(ergebnis).toEqual({ art: 'geteilt', mitDateien: false })
+    expect(ersterAufruf(share)).not.toHaveProperty('files')
+  })
+
+  it('Dateibau wirft: nur Text, share laeuft trotzdem', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal(
+      'File',
+      class {
+        constructor() {
+          throw new Error('kein File')
+        }
+      },
+    )
+    try {
+      const ergebnis = await teilen(auftrag, { share, canShare: () => true })
+      expect(ergebnis).toEqual({ art: 'geteilt', mitDateien: false })
+      expect(ersterAufruf(share)).not.toHaveProperty('files')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('share wirft synchron NotAllowedError: faellt auf kopiert', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const share = vi.fn(() => {
+      throw fehler('NotAllowedError')
+    })
+    const ergebnis = await teilen(auftrag, { share, clipboard: { writeText } })
+    expect(ergebnis).toEqual({ art: 'kopiert' })
+    expect(writeText).toHaveBeenCalledWith(auftrag.text)
+  })
 })

@@ -62,13 +62,22 @@ export function teilen(auftrag: Teilauftrag, umgebung: Teilumgebung = ausNavigat
   const { share, canShare, clipboard } = umgebung
   if (share === undefined) return kopierenOderZeigen(auftrag.text, clipboard)
 
-  const dateien = (auftrag.dateien ?? []).map(
-    (d) => new File([d.inhalt], d.name, { type: d.typ ?? DATEITYP }),
-  )
-  const mitDateien = dateien.length > 0 && canShare?.({ files: dateien }) === true
-  const daten: ShareData = mitDateien
-    ? { title: auftrag.titel, text: auftrag.text, files: dateien }
-    : { title: auftrag.titel, text: auftrag.text }
+  // Datei-Bau und canShare koennen in alten WebViews werfen: dann nur Text.
+  // Das geschieht vor share und ohne await, die Nutzergeste bleibt erhalten.
+  let daten: ShareData = { title: auftrag.titel, text: auftrag.text }
+  let mitDateien = false
+  try {
+    const dateien = (auftrag.dateien ?? []).map(
+      (d) => new File([d.inhalt], d.name, { type: d.typ ?? DATEITYP }),
+    )
+    if (dateien.length > 0 && canShare?.({ files: dateien }) === true) {
+      daten = { title: auftrag.titel, text: auftrag.text, files: dateien }
+      mitDateien = true
+    }
+  } catch (fehler) {
+    // Folgenlos: Es geht nur der Text weiter, der Tabellenhinweis sagt den Rest.
+    console.warn('Dateien fuers Teilen nicht baubar, es geht nur der Text', fehler)
+  }
 
   // Ein synchroner Wurf von share (alte WebViews) soll wie ein abgelehntes Versprechen laufen.
   let versprechen: Promise<void>
