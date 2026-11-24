@@ -14,3 +14,15 @@ export const ANLASS_NAME: Record<Anlassart, string> = {
   schulung: 'Übung',
   unbekannt: 'nicht festgehalten',
 }
+
+/**
+ * Der Anlass mit dem Bildschirmtext der Abrechnungsseite, die Notiz mit
+ * Doppelpunkt dahinter. Eine leere Notiz zaehlt als keine. Bildschirm, Druck
+ * und CSV der Wochenuebersicht benutzen dieselbe Funktion, damit alle dasselbe
+ * sagen.
+ */
+export function anlassMitNotiz(art: Anlassart, notiz: string | null): string {
+  const name = ANLASS_NAME[art]
+  const sauber = notiz === null ? '' : notiz.trim()
+  return sauber === '' ? name : `${name}: ${sauber}`
+}

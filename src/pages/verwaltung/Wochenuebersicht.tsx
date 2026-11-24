@@ -5,10 +5,9 @@ import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
-import { ANLASS_NAME } from '../../abschluss/anlass'
+import { anlassMitNotiz } from '../../abschluss/anlass'
 import { ENTNAHMEZWECKE } from '../../abschluss/saetze'
 import { wochenAbendeCsv, wochenEinkaeufeCsv } from '../../auswertung/csv'
-import type { WochenAbend } from '../../auswertung/typen'
 import { ladeWochenuebersicht } from '../../data/wochenuebersicht'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, letzteWoche } from '../../lib/datetime'
@@ -39,17 +38,6 @@ import { useAsync } from '../../lib/useAsync'
 type Schnellwahl = 'letzte' | 'diese' | null
 
 const LEERZEITRAUM_SATZ = 'Bitte „Von“ und „Bis“ wählen.'
-
-/**
- * Der Anlass eines Abends mit dem Bildschirmtext der Abrechnungsseite, die
- * Notiz mit Doppelpunkt dahinter. Bildschirm und CSV benutzen dieselbe
- * Funktion, damit beide dasselbe sagen.
- */
-function anlassText(abend: WochenAbend): string {
-  const name = ANLASS_NAME[abend.anlassArt]
-  const notiz = abend.anlassNotiz === null ? '' : abend.anlassNotiz.trim()
-  return notiz === '' ? name : `${name}: ${notiz}`
-}
 
 function Datumsfeld({
   beschriftung,
@@ -233,7 +221,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                         {abend.korrigiert && <span className="ml-2 font-normal text-text-schwach">korrigiert</span>}
                       </td>
                       <td role="cell" data-label="Wofür?" className="py-2">
-                        {anlassText(abend)}
+                        {anlassMitNotiz(abend.anlassArt, abend.anlassNotiz)}
                       </td>
                       <td role="cell" data-label="Gezählt von" className="py-2">
                         {abend.gezaehltVon}
@@ -368,7 +356,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                 herunterladen(() =>
                   dateiHerunterladen(
                     dateiname('wochenuebersicht-abrechnungen', daten.von, daten.bis),
-                    wochenAbendeCsv(daten, anlassText),
+                    wochenAbendeCsv(daten, (abend) => anlassMitNotiz(abend.anlassArt, abend.anlassNotiz)),
                   ),
                 )
               }
