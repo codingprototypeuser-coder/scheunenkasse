@@ -712,6 +712,11 @@ export const HILFE = {
           geleert wurde; die App weist vorher darauf hin.
         </li>
         <li>
+          „Teilen“ steht nach dem Abrechnen und in jeder Abrechnung der Liste. Es
+          öffnet das Teilen-Fenster des Handys und gibt einen kurzen Text ohne
+          Namen weiter; ohne Teilen-Fenster wird der Text kopiert.
+        </li>
+        <li>
           Die Liste der früheren Abrechnungen darunter zeigt die letzten
           zwanzig; „Ansehen“ öffnet eine davon. Dort steht „Abrechnung
           bestätigen“ für die zweite Person.
@@ -1162,6 +1167,13 @@ export const HILFE = {
           Monatsabrechnung bleibt die genaue Abstimmung.
         </li>
         <li>
+          „Teilen“ öffnet das Teilen-Fenster des Handys und gibt einen kurzen
+          Text ohne Namen weiter. Die beiden CSV-Dateien gehen mit, mit den
+          Namen, die darin stehen; ohne Teilen-Fenster wird der Text kopiert, und
+          die Tabellen sind über „Abrechnungen als CSV“ und „Einkäufe als CSV“
+          zu speichern.
+        </li>
+        <li>
           Die Seite rechnet bei jedem Aufruf neu und friert nichts ein. Wurde
           eine Abrechnung später korrigiert, ändern sich die Zahlen, und die
           Zeile trägt das Wort „korrigiert“.
@@ -1200,6 +1212,12 @@ export const HILFE = {
         </li>
         <li>
           Für die Zahlen bis heute gibt es „Umsätze“, nicht diesen Bericht.
+        </li>
+        <li>
+          „Teilen“ öffnet das Teilen-Fenster des Handys und gibt einen kurzen
+          Text ohne Namen weiter. Die CSV-Datei geht mit, mit den Namen, die
+          darin stehen; ohne Teilen-Fenster wird der Text kopiert, und die
+          Tabelle ist über „Als CSV“ zu speichern.
         </li>
         <li>
           Der Bericht benennt Vorgänge, die über eine Monatsgrenze reichen, mit

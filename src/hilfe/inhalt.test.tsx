@@ -334,6 +334,16 @@ describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
     expect(wochen).toContain('Monatsabrechnung')
   })
 
+  it('erklaert das Teilen an den drei Stellen', () => {
+    expect(karte(HILFE.abschluss)).toContain('„Teilen“')
+    expect(karte(HILFE.abschluss)).toContain('Text ohne Namen')
+    expect(karte(HILFE.wochenuebersicht)).toContain('„Teilen“')
+    expect(karte(HILFE.wochenuebersicht)).toContain('mit den Namen, die darin stehen')
+    expect(karte(HILFE.wochenuebersicht)).toContain('wird der Text kopiert')
+    expect(karte(HILFE.monatsabschluss)).toContain('„Teilen“')
+    expect(karte(HILFE.monatsabschluss)).toContain('„Als CSV“ zu speichern')
+  })
+
   it('fuehrt die Wochenuebersicht im Glossar', () => {
     const eintrag = GLOSSAR.find((e) => e.begriff === 'Wochenübersicht')
 
