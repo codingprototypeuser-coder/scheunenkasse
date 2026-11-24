@@ -156,6 +156,20 @@ describe('Wochenuebersicht: Zeitraum', () => {
       await screen.findByText('Der Zeitraum ist ungültig. Bitte einen Anfang vor dem Ende wählen.'),
     ).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /^Abrechnungen/ })).toBeNull()
+    // Dauerhaft: ein zweiter Versuch mit demselben Zeitraum aendert nichts.
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+  })
+
+  it('bietet "Erneut versuchen" an, wenn die Verbindung fehlte, und laedt damit neu', async () => {
+    geladen().mockRejectedValueOnce(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+
+    zeigen()
+
+    expect(await screen.findByText('Keine Verbindung zum Server.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    await screen.findByRole('heading', { name: /^Abrechnungen/ })
+    expect(geladen()).toHaveBeenCalledTimes(2)
   })
 
   it('zeigt den Satz zum Neu-Rechnen', async () => {

@@ -162,11 +162,16 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
 
       {!zeitraumLeer && daten === null && zustand.phase !== 'fehler' && <Warten text="Die Wochenübersicht wird geladen …" />}
 
+      {/* "Erneut versuchen" nur, wo ein zweiter Versuch etwas aendern kann
+          (netz, auth). Ein dauerhafter Fehler (SK100, SK128, der Guard) hat
+          die Datenbank entschieden; der Weg ist ein anderer Zeitraum. */}
       {!zeitraumLeer && zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
           titel="Die Wochenübersicht konnte nicht geladen werden"
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={
+            zustand.fehler.klasse === 'dauerhaft' ? undefined : <Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>
+          }
         >
           <p>{zustand.fehler.message}</p>
         </Hinweis>
