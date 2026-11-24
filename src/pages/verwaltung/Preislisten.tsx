@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { useSession } from '../../auth/useSession'
@@ -8,15 +8,17 @@ import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import {
-  blendeFestpreiseAus, blendeFestpreiseEin, ladeAktivePreisliste, ladeLoeschbarkeit, ladeSonderlisten,
+  beendeFestpreise, blendeFestpreiseAus, blendeFestpreiseEin, ladeAktivePreisliste, ladeBeendungen,
+  ladeLoeschbarkeit, ladeSonderlisten,
   ladeUebersteuerungen, loescheFestpreise, setzeUebersteuerung, speicherePreisliste,
 } from '../../data/preisliste'
-import type { Sonderliste, Uebersteuerung } from '../../data/preisliste'
+import type { Beendung, Sonderliste, Uebersteuerung } from '../../data/preisliste'
 import type { Wiederholungsregel } from '../../preisliste/typen'
 import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
-import { alsEingabewert, formatiereZeitpunkt } from '../../lib/datetime'
+import { alsEingabewert, formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
+import type { Zustand } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 
 /**
@@ -89,13 +91,35 @@ function entwurfAus(s: Sonderliste): Entwurf {
   }
 }
 
-/** Eine Rueckfrage vor dem Ausblenden oder Loeschen. */
+/** Eine Rueckfrage vor dem Ausblenden, Loeschen oder Beenden. */
 interface Rueckfrage {
-  art: 'ausblenden' | 'loeschen'
+  art: 'ausblenden' | 'loeschen' | 'beenden'
   id: string
   bezeichnung: string
   /** Gilt die Liste in diesem Augenblick? Beim Oeffnen festgehalten. */
   giltGerade: boolean
+  /** Nur fuer 'beenden': Hat die Liste eine Wiederholungsregel? */
+  wiederholt?: boolean
+}
+
+/** Eine Zeile im Verlauf "Eingeschaltet", mit der Zeit, nach der sortiert wird. */
+interface Verlaufszeile {
+  schluessel: string
+  zeit: number
+  text: string
+}
+
+/**
+ * Meldet einen fehlgeschlagenen Ladevorgang, dessen Folge harmlos ist (die
+ * Seite zeigt dann eben weniger), mit `console.warn` statt gar nicht
+ * (CLAUDE.md, "Fehler"). Das Warnen ist ein Effekt und kein Aufruf im Rendern,
+ * damit ein Neuzeichnen nicht jedes Mal erneut warnt.
+ */
+function useWarneBeiFehler(zustand: Zustand<unknown>, text: string) {
+  const fehler = zustand.phase === 'fehler' ? zustand.fehler : null
+  useEffect(() => {
+    if (fehler !== null) console.warn(text, fehler)
+  }, [fehler, text])
 }
 
 const NEUER_ENTWURF: Entwurf = {
@@ -152,6 +176,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   // bleibt als eigener Zustand mit neuLaden() stehen, damit er sich
   // wiederverwenden laesst.
   const aktuelle = useAsync(() => ladeAktivePreisliste(client), [client])
+  const beendungen = useAsync(() => ladeBeendungen(client), [client])
+  // Die drei folgenden Ladevorgaenge haben einen harmlosen Rueckfall: ohne
+  // Loeschbarkeit bietet die Zeile "Ausblenden" an, ohne aktive Liste steht
+  // kein Hinweis "Gerade gelten Festpreise" da, ohne Beendungen fehlen im
+  // Verlauf nur deren Zeilen. Die Datenbank lehnt jede Aktion ohnehin selbst ab.
+  useWarneBeiFehler(loeschbarLaden, 'Loeschbarkeit der Festpreislisten nicht geladen; Zeilen bieten nur "Ausblenden" an.')
+  useWarneBeiFehler(aktuelle, 'Geltende Preisliste nicht geladen; kein Hinweis "Gerade gelten Festpreise".')
+  useWarneBeiFehler(beendungen, 'Beendungen nicht geladen; der Verlauf zeigt sie nicht.')
   const loeschbar = loeschbarLaden.phase === 'bereit' ? loeschbarLaden.daten : new Set<string>()
 
   const [zeigeAusgeblendete, setZeigeAusgeblendete] = useState(false)
@@ -304,8 +336,21 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     })
   }
 
+  function frageVorBeenden(aktiv: { id: string; bezeichnung: string }) {
+    if (arbeitet) return
+    setAktionFehler(null)
+    setRueckfrage({
+      art: 'beenden',
+      id: aktiv.id,
+      bezeichnung: aktiv.bezeichnung,
+      giltGerade: true,
+      wiederholt: listen.daten?.find((s) => s.id === aktiv.id)?.wiederholungsregel != null,
+    })
+  }
+
   function ladeAllesNeu() {
     listen.neuLaden()
+    beendungen.neuLaden()
     loeschbarLaden.neuLaden()
     aktuelle.neuLaden()
     verlauf.neuLaden()
@@ -316,12 +361,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
    * Fehlerfall: der Satz steht neben der Liste, die danach neu geladen wird
    * (etwa wenn ein zweites Geraet inzwischen einen Preis eingetragen hat).
    */
-  async function fuehreAus(art: 'ausblenden' | 'einblenden' | 'loeschen', id: string) {
+  async function fuehreAus(art: 'ausblenden' | 'einblenden' | 'loeschen' | 'beenden', id: string) {
     setAktionFehler(null)
     setAktionLaeuft(true)
     try {
       if (art === 'ausblenden') await blendeFestpreiseAus(client, id)
       else if (art === 'einblenden') await blendeFestpreiseEin(client, id)
+      else if (art === 'beenden') await beendeFestpreise(client, id)
       else await loescheFestpreise(client, id)
     } catch (fehler) {
       setAktionFehler(zuAppError(fehler).message)
@@ -493,6 +539,44 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       ? null
       : aktuellAktiveUebersteuerung(verlauf.daten, aktivierungsZiel.geoeffnetUm)
 
+  /**
+   * Der Verlauf: eine Anordnung, deren Zeitraum den Beginn einer Beendung
+   * derselben Liste einschliesst, wurde durch sie beendet und bekommt "beendet
+   * von". Jede Beendung deckt hoechstens eine Anordnung; was keine deckt
+   * (Zeitfenster, Wiederholung, Ausblenden), steht als eigene Zeile.
+   */
+  function verlaufszeilen(anordnungen: Uebersteuerung[], alleBeendungen: Beendung[]): Verlaufszeile[] {
+    const verbraucht = new Set<string>()
+    const zeilen: Verlaufszeile[] = anordnungen.map((u) => {
+      const ab = new Date(u.giltAb).getTime()
+      const bis = new Date(u.giltBis).getTime()
+      const b = alleBeendungen.find((x) => {
+        const von = new Date(x.von).getTime()
+        return !verbraucht.has(x.id) && x.preislisteId === u.preislisteId && von >= ab && von <= bis
+      })
+      let text = `${bezeichnungFuerListe(u.preislisteId)}: ${formatiereZeitpunkt(u.giltAb)} bis ${formatiereZeitpunkt(u.giltBis)}`
+      if (b !== undefined) {
+        verbraucht.add(b.id)
+        text += `, beendet von ${b.beendetVon} um ${formatiereUhrzeit(b.von)}`
+      }
+      return { schluessel: `u-${u.id}`, zeit: ab, text }
+    })
+    for (const b of alleBeendungen) {
+      if (verbraucht.has(b.id)) continue
+      zeilen.push({
+        schluessel: `b-${b.id}`,
+        zeit: new Date(b.von).getTime(),
+        text: `${bezeichnungFuerListe(b.preislisteId)}: beendet von ${b.beendetVon} am ${formatiereDatum(b.von)} um ${formatiereUhrzeit(b.von)}`,
+      })
+    }
+    return zeilen.sort((a, b) => b.zeit - a.zeit)
+  }
+
+  const verlaufsliste =
+    verlauf.phase === 'bereit'
+      ? verlaufszeilen(verlauf.daten, beendungen.phase === 'bereit' ? beendungen.daten : [])
+      : []
+
   const alle = listen.phase === 'bereit' ? listen.daten : []
   const eingeblendete = alle.filter((s) => s.aktiv)
   const ausgeblendete = alle.filter((s) => !s.aktiv)
@@ -524,6 +608,18 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         <Hinweis art="fehler" titel="Die Festpreise wurden nicht geändert">
           <p>{aktionFehler}</p>
         </Hinweis>
+      )}
+
+      {aktuelle.phase === 'bereit' && !aktuelle.daten.istStandard && (
+        <Hinweis
+          titel={`Gerade gelten Festpreise: „${aktuelle.daten.bezeichnung}“ bis ${formatiereZeitpunkt(aktuelle.daten.giltBis)}`}
+          aktionen={
+            <Knopf betonung="haupt" aria-busy={arbeitet || undefined}
+              onClick={() => frageVorBeenden(aktuelle.daten)}>
+              Jetzt beenden
+            </Knopf>
+          }
+        />
       )}
 
       {listen.phase === 'laedt' && <Warten text="Die Preislisten werden geladen …" />}
@@ -676,14 +772,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           </Hinweis>
         )}
 
-        {verlauf.phase === 'bereit' && verlauf.daten.length === 0 && (
+        {verlauf.phase === 'bereit' && verlaufsliste.length === 0 && (
           <p className="text-text-schwach">Es wurde noch nichts eingeschaltet.</p>
         )}
-        {verlauf.phase === 'bereit' && verlauf.daten.length > 0 && (
+        {verlauf.phase === 'bereit' && verlaufsliste.length > 0 && (
           <ul className="flex flex-col gap-1">
-            {verlauf.daten.map((u) => (
-              <li key={u.id} className="text-sm text-text-schwach">
-                {bezeichnungFuerListe(u.preislisteId)}: {formatiereZeitpunkt(u.giltAb)} bis {formatiereZeitpunkt(u.giltBis)}
+            {verlaufsliste.map((z) => (
+              <li key={z.schluessel} className="text-sm text-text-schwach">
+                {z.text}
               </li>
             ))}
           </ul>
@@ -794,7 +890,9 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             ? ''
             : rueckfrage.art === 'ausblenden'
               ? `„${rueckfrage.bezeichnung}“ ausblenden?`
-              : `„${rueckfrage.bezeichnung}“ löschen?`
+              : rueckfrage.art === 'beenden'
+                ? `„${rueckfrage.bezeichnung}“ jetzt beenden?`
+                : `„${rueckfrage.bezeichnung}“ löschen?`
         }
         schliessbar={!aktionLaeuft}
         onSchliessen={() => setRueckfrage(null)}
@@ -804,6 +902,10 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             {rueckfrage.art === 'ausblenden' && rueckfrage.giltGerade && (
               <p>Diese Festpreise gelten gerade. Ab sofort gelten die normalen Preise.</p>
             )}
+            {rueckfrage.art === 'beenden' && <p>Ab sofort gelten die normalen Preise.</p>}
+            {rueckfrage.art === 'beenden' && rueckfrage.wiederholt === true && (
+              <p>Beim nächsten Termin gelten die Festpreise wieder.</p>
+            )}
             {rueckfrage.art === 'loeschen' && <p>Das lässt sich nicht rückgängig machen.</p>}
             <div className="flex flex-wrap gap-2">
               <Knopf
@@ -812,7 +914,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 disabled={aktionLaeuft}
                 onClick={() => void fuehreAus(rueckfrage.art, rueckfrage.id)}
               >
-                {rueckfrage.art === 'ausblenden' ? 'Ausblenden' : 'Löschen'}
+                {rueckfrage.art === 'ausblenden' ? 'Ausblenden' : rueckfrage.art === 'beenden' ? 'Jetzt beenden' : 'Löschen'}
               </Knopf>
               <Knopf type="button" disabled={aktionLaeuft} onClick={() => setRueckfrage(null)}>
                 Abbrechen
