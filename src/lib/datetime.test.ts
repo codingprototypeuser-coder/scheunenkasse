@@ -6,6 +6,9 @@ import {
   formatiereUhrzeit,
   formatiereZeitpunkt,
   geraetezeitJetzt,
+  dieseWoche,
+  formatiereTagMitWochentag,
+  letzteWoche,
   heuteBerlin,
   monatBerlin,
   monatName,
@@ -166,5 +169,41 @@ describe('alsEingabewert', () => {
       expect(wert).toBe(wanduhr)
       expect(alsBerlinerZeitpunkt(wert)).toBe(`${wanduhr} Europe/Berlin`)
     }
+  })
+})
+
+describe('letzteWoche und dieseWoche', () => {
+  it('rechnet "Letzte Woche" ueber den Jahreswechsel (Montag 04.01.2027)', () => {
+    expect(letzteWoche('2027-01-04')).toEqual({ von: '2026-12-28', bis: '2027-01-03' })
+  })
+
+  it('rechnet "Letzte Woche" ueber das Ende der Sommerzeit (Montag 28.10.2024)', () => {
+    expect(letzteWoche('2024-10-28')).toEqual({ von: '2024-10-21', bis: '2024-10-27' })
+  })
+
+  it('nimmt den Sonntag zur Woche, die er beendet', () => {
+    expect(dieseWoche('2026-11-29')).toEqual({ von: '2026-11-23', bis: '2026-11-29' })
+    expect(letzteWoche('2026-11-29')).toEqual({ von: '2026-11-16', bis: '2026-11-22' })
+  })
+
+  it('liefert am Montag denselben Montag', () => {
+    expect(dieseWoche('2026-11-23')).toEqual({ von: '2026-11-23', bis: '2026-11-29' })
+  })
+
+  it('liefert bei unlesbarem Tag leere Grenzen statt einer erfundenen Woche', () => {
+    expect(dieseWoche('abc')).toEqual({ von: '', bis: '' })
+    expect(letzteWoche('')).toEqual({ von: '', bis: '' })
+  })
+})
+
+describe('formatiereTagMitWochentag', () => {
+  it('stellt den Wochentag kurz vor das Datum', () => {
+    expect(formatiereTagMitWochentag('2026-11-21')).toBe('Sa 21.11.2026')
+    expect(formatiereTagMitWochentag('2026-11-23')).toBe('Mo 23.11.2026')
+    expect(formatiereTagMitWochentag('2026-11-29')).toBe('So 29.11.2026')
+  })
+
+  it('liefert bei unlesbarem Tag den Platzhalter wie die Geschwister', () => {
+    expect(formatiereTagMitWochentag('21.11.2026')).toBe(formatiereDatum(null))
   })
 })

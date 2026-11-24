@@ -1500,6 +1500,10 @@ export type Database = {
         }
         Returns: Json
       }
+      wochenuebersicht: {
+        Args: { p_bis: string; p_von: string }
+        Returns: Json
+      }
     }
     Enums: {
       bargeld_typ: "einlage" | "entnahme" | "trinkgeld"

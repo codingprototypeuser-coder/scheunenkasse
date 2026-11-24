@@ -2,6 +2,8 @@
 // F-64, F-68, F-69). src/data/auswertung.ts bezieht diese Typen per
 // `import type` — ein seitlicher Import, den der Uebersetzer restlos entfernt.
 
+import type { Anlassart, Entnahmezweck } from '../abschluss/typen'
+
 /** Eine Zeile je Artikel UND Preisliste — F-60. */
 export interface AuswertungArtikelZeile {
   artikelId: string
@@ -161,4 +163,53 @@ export interface MonatsabschlussAuftrag {
   id: string
   monat: string
   begruendung?: string
+}
+
+/** Ein abgerechneter Abend in der Wochenuebersicht (korrigierte Werte, nach Abendtag). */
+export interface WochenAbend {
+  id: string
+  /** Kalendertag 'JJJJ-MM-TT' des Abends, nicht des Abrechnens. */
+  abendtag: string
+  abgeschlossenAm: string
+  anlassArt: Anlassart
+  anlassNotiz: string | null
+  gezaehltVon: string
+  sollCent: number
+  istCent: number
+  differenzCent: number
+  uebergabeCent: number
+  korrigiert: boolean
+}
+
+/** Eine Lieferung der Wochenuebersicht; nie Teil einer Geldsumme. */
+export interface WochenEinkauf {
+  id: string
+  lieferdatum: string
+  lieferant: string
+  summeCent: number
+}
+
+/** Abende, Geld und Einkaeufe eines Zeitraums, bei jedem Aufruf neu gerechnet. */
+export interface Wochenuebersicht {
+  von: string
+  bis: string
+  abende: WochenAbend[]
+  abendSummen: {
+    anzahl: number
+    sollCent: number
+    istCent: number
+    differenzCent: number
+    uebergabeCent: number
+  }
+  geld: {
+    einlageCent: number
+    entnahmeCent: number
+    jeZweck: Record<Entnahmezweck, number>
+    ohneZweckCent: number
+    trinkgeldCent: number
+    zwischenuebergabeCent: number
+  }
+  einkaeufe: WochenEinkauf[]
+  einkaeufeSummeCent: number
+  laufendOffen: boolean
 }

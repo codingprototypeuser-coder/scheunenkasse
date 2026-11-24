@@ -123,6 +123,54 @@ export function vormonat(monat: string): string {
   return `${jahr}-${String(monatsnummer - 1).padStart(2, '0')}`
 }
 
+const WOCHENTAG_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] as const
+
+/** Zerlegt 'JJJJ-MM-TT' in Tageszahl (UTC-Mitternacht) oder null bei unlesbarem Wert. */
+function kalendertag(tag: string): number | null {
+  const treffer = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tag)
+  if (treffer === null) return null
+  const ms = Date.UTC(Number(treffer[1]), Number(treffer[2]) - 1, Number(treffer[3]))
+  // Date.UTC rollt 2026-02-31 stillschweigend in den Maerz; zurueckpruefen.
+  return alsKalendertag(ms) === tag ? ms : null
+}
+
+function alsKalendertag(ms: number): string {
+  const d = new Date(ms)
+  const zweistellig = (n: number) => String(n).padStart(2, '0')
+  return `${d.getUTCFullYear()}-${zweistellig(d.getUTCMonth() + 1)}-${zweistellig(d.getUTCDate())}`
+}
+
+const TAG_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Montag bis Sonntag der Woche, in der `heute` liegt ('JJJJ-MM-TT', aus
+ * heuteBerlin()). Reine Kalenderrechnung auf Datumskomponenten in UTC: keine
+ * Ortszeit, kein Umstellungstag. Welche Abende und Buchungen in die Woche
+ * fallen, rechnet weiterhin Postgres. Leere Grenzen ('') bei unlesbarem Wert, damit Datumsfelder leer bleiben.
+ */
+export function dieseWoche(heute: string): { von: string; bis: string } {
+  const ms = kalendertag(heute)
+  if (ms === null) return { von: '', bis: '' }
+  const seitMontag = (new Date(ms).getUTCDay() + 6) % 7
+  const montag = ms - seitMontag * TAG_MS
+  return { von: alsKalendertag(montag), bis: alsKalendertag(montag + 6 * TAG_MS) }
+}
+
+/** Die Woche vor der von `heute` ('JJJJ-MM-TT'): Montag bis Sonntag. */
+export function letzteWoche(heute: string): { von: string; bis: string } {
+  const ms = kalendertag(heute)
+  if (ms === null) return { von: '', bis: '' }
+  return dieseWoche(alsKalendertag(ms - 7 * TAG_MS))
+}
+
+/** Ein Kalendertag 'JJJJ-MM-TT' zur Anzeige mit Wochentag, z. B. 'Sa 21.11.2026'. */
+export function formatiereTagMitWochentag(tag: string): string {
+  const ms = kalendertag(tag)
+  if (ms === null) return LEER
+  const [jahr, monat, t] = tag.split('-')
+  return `${WOCHENTAG_KURZ[new Date(ms).getUTCDay()]} ${t}.${monat}.${jahr}`
+}
+
 /**
  * Ein Datum/Uhrzeit-Wert aus einem <input type="datetime-local">-Feld traegt
  * keinen Zeitzonen-Offset — der Browser gibt reinen Text wie "2026-09-11T23:00".

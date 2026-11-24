@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   gegenzeichnungCsv, monatsabschlussCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv,
+  wochenAbendeCsv, wochenEinkaeufeCsv,
 } from './csv'
-import type { AuswertungArtikelGesamt, AuswertungArtikelZeile, Monatsabschluss, VerspaeteterBon } from './typen'
+import type { Wochenuebersicht, AuswertungArtikelGesamt, AuswertungArtikelZeile, Monatsabschluss, VerspaeteterBon } from './typen'
 
 const BOM = '﻿'
 
@@ -150,5 +151,56 @@ describe('monatsabschlussCsv', () => {
 
   it('haelt jede Zeile auf der Spaltenzahl des Kopfes — csvErzeugen wirft sonst', () => {
     expect(() => monatsabschlussCsv(abschluss)).not.toThrow()
+  })
+})
+
+const WOCHE: Wochenuebersicht = {
+  von: '2026-11-16', bis: '2026-11-22',
+  abende: [
+    {
+      id: 'k1', abendtag: '2026-11-20', abgeschlossenAm: '2026-11-21T00:40:00+01:00',
+      anlassArt: 'betrieb', anlassNotiz: null, gezaehltVon: 'Anna',
+      sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700, korrigiert: true,
+    },
+    {
+      id: 'k2', abendtag: '2026-11-21', abgeschlossenAm: '2026-11-22T00:10:00+01:00',
+      anlassArt: 'schulung', anlassNotiz: 'Neue Kasse', gezaehltVon: 'Ben',
+      sollCent: 1000, istCent: 1000, differenzCent: 0, uebergabeCent: 0, korrigiert: false,
+    },
+  ],
+  abendSummen: { anzahl: 2, sollCent: 6750, istCent: 6700, differenzCent: -50, uebergabeCent: 700 },
+  geld: {
+    einlageCent: 0, entnahmeCent: 0,
+    jeZweck: { feier: 0, baumaterial: 0, einkauf: 0, sonstiges: 0 },
+    ohneZweckCent: 0, trinkgeldCent: 0, zwischenuebergabeCent: 0,
+  },
+  einkaeufe: [{ id: 'w1', lieferdatum: '2026-11-18', lieferant: 'Getränke Meier', summeCent: 2000 }],
+  einkaeufeSummeCent: 2000,
+  laufendOffen: false,
+}
+
+describe('wochenAbendeCsv', () => {
+  it('schreibt Kopf und eine Zeile je Abend, Betraege als Dezimalzahl, ja/nein', () => {
+    const z = zeilen(wochenAbendeCsv(WOCHE))
+    expect(z[0]).toBe('Tag;Anlass;Gezählt von;Erwartet;Gezählt;Abweichung;In den Tresor;Korrigiert')
+    expect(z[1]).toBe('20.11.2026;Echter Abend;Anna;57,50;57,00;-0,50;7,00;ja')
+    expect(z[2]).toBe('21.11.2026;Übung: Neue Kasse;Ben;10,00;10,00;0,00;0,00;nein')
+    expect(z).toHaveLength(3)
+  })
+
+  it('schreibt ohne Abende nur die Kopfzeile', () => {
+    expect(zeilen(wochenAbendeCsv({ ...WOCHE, abende: [] }))).toHaveLength(1)
+  })
+})
+
+describe('wochenEinkaeufeCsv', () => {
+  it('schreibt Liefertag, Lieferant und Summe', () => {
+    const z = zeilen(wochenEinkaeufeCsv(WOCHE))
+    expect(z[0]).toBe('Liefertag;Lieferant;Summe')
+    expect(z[1]).toBe('18.11.2026;Getränke Meier;20,00')
+  })
+
+  it('schreibt bei leerer Einkaufsliste nur die Kopfzeile', () => {
+    expect(zeilen(wochenEinkaeufeCsv({ ...WOCHE, einkaeufe: [] }))).toEqual(['Liefertag;Lieferant;Summe'])
   })
 })
