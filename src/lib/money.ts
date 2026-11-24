@@ -128,3 +128,15 @@ export function centAlsDezimal(cent: number | null | undefined): string {
 
   return `${vorzeichen}${euro},${rest}`
 }
+
+/**
+ * Der Unterschied zwischen Zaehlung und Erwartung als Satz, wie ihn die
+ * Abrechnungsseite sagt (Unterschiedsatz.tsx): „Es fehlen 1,50 €“,
+ * „Es sind 2,00 € zu viel“, „Stimmt genau“. Der Betrag steht ohne Vorzeichen;
+ * negativ heisst: es fehlt. Fuer Texte, die gelesen und nicht gerechnet werden.
+ */
+export function unterschiedText(cent: number): string {
+  if (cent < 0) return `Es fehlen ${formatCent(-cent)}`
+  if (cent > 0) return `Es sind ${formatCent(cent)} zu viel`
+  return 'Stimmt genau'
+}

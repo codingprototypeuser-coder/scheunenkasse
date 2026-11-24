@@ -1,0 +1,246 @@
+import { describe, expect, it } from 'vitest'
+import type { Entnahmezweck } from '../abschluss/typen'
+import { monatTeiltext, wochenTeiltext } from './teiltext'
+import type {
+  MonatsberichtDaten,
+  Monatsabschluss,
+  WochenAbend,
+  Wochenuebersicht,
+} from './typen'
+
+const NB = ' '
+
+const ZWECKE: readonly { wert: Entnahmezweck; text: string }[] = [
+  { wert: 'feier', text: 'Feier' },
+  { wert: 'baumaterial', text: 'Baumaterial' },
+  { wert: 'einkauf', text: 'Einkauf' },
+  { wert: 'sonstiges', text: 'Sonstiges' },
+]
+
+function abend(zusatz: Partial<WochenAbend> = {}): WochenAbend {
+  return {
+    id: 'a1',
+    abendtag: '2026-11-20',
+    abgeschlossenAm: '2026-11-21T00:40:00Z',
+    anlassArt: 'betrieb',
+    anlassNotiz: null,
+    gezaehltVon: 'Anna Beispiel',
+    sollCent: 0,
+    istCent: 0,
+    differenzCent: 0,
+    uebergabeCent: 0,
+    korrigiert: false,
+    ...zusatz,
+  }
+}
+
+function woche(zusatz: Partial<Wochenuebersicht> = {}): Wochenuebersicht {
+  return {
+    von: '2026-11-17',
+    bis: '2026-11-23',
+    abende: [abend()],
+    abendSummen: {
+      anzahl: 3,
+      sollCent: 0,
+      istCent: 0,
+      differenzCent: -230,
+      uebergabeCent: 90000,
+    },
+    geld: {
+      einlageCent: 5000,
+      entnahmeCent: 42000,
+      jeZweck: { feier: 32000, baumaterial: 8000, einkauf: 2000, sonstiges: 0 },
+      ohneZweckCent: 0,
+      trinkgeldCent: 3500,
+      zwischenuebergabeCent: 20000,
+    },
+    einkaeufe: [],
+    einkaeufeSummeCent: 61240,
+    laufendOffen: true,
+    ...zusatz,
+  }
+}
+
+describe('wochenTeiltext', () => {
+  it('schreibt das Beispiel des Entwurfs Zeichen fuer Zeichen', () => {
+    expect(wochenTeiltext(woche(), ZWECKE)).toBe(
+      [
+        'Wochenübersicht 17.11.2026 bis 23.11.2026',
+        `3 Abrechnungen · Unterschied: Es fehlen 2,30${NB}€`,
+        `In den Tresor beim Abrechnen 900,00${NB}€`,
+        `Eingelegt 50,00${NB}€ · Entnommen 420,00${NB}€ (Feier 320,00${NB}€, Baumaterial 80,00${NB}€, Einkauf 20,00${NB}€)`,
+        `Trinkgeld 35,00${NB}€ · In den Tresor zwischendurch 200,00${NB}€`,
+        `Einkäufe laut Lieferschein 612,40${NB}€`,
+        'Die laufende Abrechnung fehlt noch.',
+      ].join('\n'),
+    )
+  })
+
+  it('besteht bei leerer Woche nur aus den Pflichtzeilen', () => {
+    const leer = woche({
+      abende: [],
+      abendSummen: { anzahl: 0, sollCent: 0, istCent: 0, differenzCent: 0, uebergabeCent: 0 },
+      geld: {
+        einlageCent: 0,
+        entnahmeCent: 0,
+        jeZweck: { feier: 0, baumaterial: 0, einkauf: 0, sonstiges: 0 },
+        ohneZweckCent: 0,
+        trinkgeldCent: 0,
+        zwischenuebergabeCent: 0,
+      },
+      einkaeufeSummeCent: 0,
+      laufendOffen: false,
+    })
+    expect(wochenTeiltext(leer, ZWECKE)).toBe(
+      [
+        'Wochenübersicht 17.11.2026 bis 23.11.2026',
+        '0 Abrechnungen · Unterschied: Stimmt genau',
+        `In den Tresor beim Abrechnen 0,00${NB}€`,
+        `Eingelegt 0,00${NB}€ · Entnommen 0,00${NB}€`,
+      ].join('\n'),
+    )
+  })
+
+  it('schreibt „1 Abrechnung“ im Singular', () => {
+    const w = woche({ abendSummen: { ...woche().abendSummen, anzahl: 1 } })
+    expect(wochenTeiltext(w, ZWECKE).split('\n')[1]).toMatch(/^1 Abrechnung · /)
+  })
+
+  it('nennt „Ohne Zweck (alt)“ zuletzt und nur über 0', () => {
+    const w = woche({ geld: { ...woche().geld, ohneZweckCent: 1000, entnahmeCent: 43000 } })
+    expect(wochenTeiltext(w, ZWECKE)).toContain(
+      `Einkauf 20,00${NB}€, Ohne Zweck (alt) 10,00${NB}€)`,
+    )
+    expect(wochenTeiltext(woche(), ZWECKE)).not.toContain('Ohne Zweck')
+  })
+
+  it('folgt der Reihenfolge der übergebenen Zwecke', () => {
+    const umgekehrt = [...ZWECKE].reverse()
+    expect(wochenTeiltext(woche(), umgekehrt)).toContain(
+      `(Einkauf 20,00${NB}€, Baumaterial 80,00${NB}€, Feier 320,00${NB}€)`,
+    )
+  })
+
+  it('lässt die letzte Zeile ohne laufende Abrechnung weg', () => {
+    const text = wochenTeiltext(woche({ laufendOffen: false }), ZWECKE)
+    expect(text).not.toContain('laufende Abrechnung')
+  })
+
+  it('lässt Trinkgeld und Zwischenübergabe bei 0 weg, je einzeln', () => {
+    const nurTrinkgeld = woche({ geld: { ...woche().geld, zwischenuebergabeCent: 0 } })
+    expect(wochenTeiltext(nurTrinkgeld, ZWECKE)).toContain(`\nTrinkgeld 35,00${NB}€\n`)
+    const nurZwischen = woche({ geld: { ...woche().geld, trinkgeldCent: 0 } })
+    expect(wochenTeiltext(nurZwischen, ZWECKE)).toContain(
+      `\nIn den Tresor zwischendurch 200,00${NB}€\n`,
+    )
+  })
+
+  it('nennt keine Person', () => {
+    expect(wochenTeiltext(woche(), ZWECKE)).not.toContain('Anna')
+  })
+})
+
+function bericht(zusatz: Partial<MonatsberichtDaten> = {}): MonatsberichtDaten {
+  const zeile = (differenzCent: number) => ({
+    kassenabschlussId: 'k',
+    zeitraumVon: '2026-10-01T00:00:00Z',
+    zeitraumBis: '2026-10-02T00:00:00Z',
+    sollCent: 0,
+    istCent: 0,
+    differenzCent,
+    uebergabeCent: 0,
+    korrigiert: false,
+    gegengezeichnet: false,
+  })
+  return {
+    schemaVersion: 2,
+    monat: '2026-10',
+    zeitraumVon: '2026-09-30T22:00:00Z',
+    zeitraumBis: '2026-10-31T23:00:00Z',
+    umsatzGesamtCent: 384000,
+    rohertragGesamtCent: null,
+    rohertragGesamtUnvollstaendig: false,
+    umsatzArtikel: [],
+    ranglisteArtikel: [],
+    wareneingaenge: [
+      { wareneingangId: 'w1', lieferantBezeichnung: 'A', lieferdatum: '2026-10-05', summeCent: 100000 },
+      { wareneingangId: 'w2', lieferantBezeichnung: 'B', lieferdatum: '2026-10-12', summeCent: 21000 },
+    ],
+    kassenabschluesse: [
+      ...Array.from({ length: 11 }, () => zeile(0)),
+      zeile(-410),
+    ],
+    uebergabeSummeCent: 290000,
+    uebergabeAbschlussCent: 290000,
+    uebergabeZwischenCent: 0,
+    zwischenuebergaben: [],
+    bestandsveraenderung: [],
+    hinweise: [],
+    ...zusatz,
+  }
+}
+
+function monat(berichtDaten: MonatsberichtDaten): Monatsabschluss {
+  return {
+    id: 'm1',
+    monat: '2026-10',
+    version: 1,
+    nutzerId: 'u1',
+    berichtDaten,
+    begruendung: null,
+    erstelltAm: '2026-11-01T08:00:00Z',
+  }
+}
+
+describe('monatTeiltext', () => {
+  it('schreibt das Beispiel des Entwurfs Zeichen fuer Zeichen', () => {
+    expect(monatTeiltext(monat(bericht()))).toBe(
+      [
+        'Monatsabrechnung Oktober 2026, Stand vom 01.11.2026, 09:00',
+        `Umsatz 3.840,00${NB}€`,
+        `12 Abrechnungen · Unterschied: Es fehlen 4,10${NB}€`,
+        `Insgesamt in den Tresor 2.900,00${NB}€`,
+        `Einkäufe laut Lieferschein 1.210,00${NB}€`,
+      ].join('\n'),
+    )
+  })
+
+  it('kommt mit einem Bericht der Fassung 1 alter Form zurecht', () => {
+    // Alte Form: keine Wareneingaenge, Zwischenuebergabe-Felder null/fehlend.
+    const alt = bericht({
+      wareneingaenge: undefined as unknown as MonatsberichtDaten['wareneingaenge'],
+      uebergabeZwischenCent: null as unknown as number,
+      zwischenuebergaben: undefined as unknown as MonatsberichtDaten['zwischenuebergaben'],
+    })
+    const text = monatTeiltext(monat(alt))
+    expect(text).not.toMatch(/null|NaN|undefined/)
+    expect(text).not.toContain('Lieferschein')
+    expect(text).toContain('Insgesamt in den Tresor')
+  })
+
+  it('lässt die Einkaufszeile bei Summe 0 weg', () => {
+    expect(monatTeiltext(monat(bericht({ wareneingaenge: [] })))).not.toContain('Lieferschein')
+  })
+
+  it('schreibt „1 Abrechnung“ im Singular', () => {
+    const b = bericht({ kassenabschluesse: bericht().kassenabschluesse.slice(0, 1) })
+    expect(monatTeiltext(monat(b))).toContain('\n1 Abrechnung · Unterschied: Stimmt genau\n')
+  })
+
+  it('nennt keine Person', () => {
+    const b = bericht({
+      zwischenuebergaben: [
+        {
+          bargeldBewegungId: 'z1',
+          uebergebenAm: '2026-10-10T10:00:00Z',
+          gebuchtAm: '2026-10-10T10:00:00Z',
+          betragCent: 5000,
+          person: 'Anna Beispiel',
+          kommentar: null,
+          nachtraeglich: false,
+        },
+      ],
+    })
+    expect(monatTeiltext(monat(b))).not.toContain('Anna')
+  })
+})

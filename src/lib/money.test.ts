@@ -6,6 +6,7 @@ import {
   MAX_CENT,
   parseEuroZuCent,
   rueckgeldCent,
+  unterschiedText,
 } from './money'
 
 describe('formatCent', () => {
@@ -147,5 +148,13 @@ describe('centAlsDezimal', () => {
     expect(centAlsDezimal(null)).toBe('')
     expect(centAlsDezimal(undefined)).toBe('')
     expect(centAlsDezimal(Number.NaN)).toBe('')
+  })
+})
+
+describe('unterschiedText', () => {
+  it('sagt den Unterschied als Satz, ohne Vorzeichen', () => {
+    expect(unterschiedText(-150)).toBe('Es fehlen 1,50\u00a0€')
+    expect(unterschiedText(200)).toBe('Es sind 2,00\u00a0€ zu viel')
+    expect(unterschiedText(0)).toBe('Stimmt genau')
   })
 })
