@@ -11,9 +11,8 @@ import type { CsvZelle } from '../lib/csv'
 import { centAlsDezimal } from '../lib/money'
 import { formatiereDatum, formatiereZeitpunkt } from '../lib/datetime'
 import { artikelName, merkmaleText } from '../lib/artikelname'
-import { ANLASS_NAME } from '../abschluss/anlass'
 import type {
-  Wochenuebersicht, AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss, VerspaeteterBon,
+  Wochenuebersicht, WochenAbend, AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss, VerspaeteterBon,
 } from './typen'
 
 // Spaltenkopf der Verdienstspalte in allen Tabellen dieser Datei.
@@ -128,14 +127,16 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
   return csvErzeugen(['Abschnitt', 'Bezeichnung', 'Zusatz', 'Menge', 'Betrag', VERDIENST, 'Merkmale'], zeilen)
 }
 
-export function wochenAbendeCsv(daten: Wochenuebersicht): string {
+/**
+ * `anlassText` kommt vom Aufrufer: Der Bildschirmtext einer Anlassart liegt in
+ * src/abschluss/, und dieses Modul darf es nicht importieren (Schichtung).
+ */
+export function wochenAbendeCsv(daten: Wochenuebersicht, anlassText: (abend: WochenAbend) => string): string {
   return csvErzeugen(
     ['Tag', 'Anlass', 'Gezählt von', 'Erwartet', 'Gezählt', 'Abweichung', 'In den Tresor', 'Korrigiert'],
     daten.abende.map((a) => [
       formatiereDatum(a.abendtag),
-      a.anlassNotiz === null || a.anlassNotiz === ''
-        ? ANLASS_NAME[a.anlassArt]
-        : `${ANLASS_NAME[a.anlassArt]}: ${a.anlassNotiz}`,
+      anlassText(a),
       a.gezaehltVon,
       betrag(a.sollCent), betrag(a.istCent), betrag(a.differenzCent), betrag(a.uebergabeCent),
       jaNein(a.korrigiert),

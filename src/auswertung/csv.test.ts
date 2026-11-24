@@ -179,17 +179,20 @@ const WOCHE: Wochenuebersicht = {
   laufendOffen: false,
 }
 
+// Stellvertreter fuer den Text, den die Seite mitgibt.
+const ANLASS = (a: { anlassArt: string; anlassNotiz: string | null }) => `${a.anlassArt}|${a.anlassNotiz ?? '-'}`
+
 describe('wochenAbendeCsv', () => {
   it('schreibt Kopf und eine Zeile je Abend, Betraege als Dezimalzahl, ja/nein', () => {
-    const z = zeilen(wochenAbendeCsv(WOCHE))
+    const z = zeilen(wochenAbendeCsv(WOCHE, ANLASS))
     expect(z[0]).toBe('Tag;Anlass;Gezählt von;Erwartet;Gezählt;Abweichung;In den Tresor;Korrigiert')
-    expect(z[1]).toBe('20.11.2026;Echter Abend;Anna;57,50;57,00;-0,50;7,00;ja')
-    expect(z[2]).toBe('21.11.2026;Übung: Neue Kasse;Ben;10,00;10,00;0,00;0,00;nein')
+    expect(z[1]).toBe('20.11.2026;betrieb|-;Anna;57,50;57,00;-0,50;7,00;ja')
+    expect(z[2]).toBe('21.11.2026;schulung|Neue Kasse;Ben;10,00;10,00;0,00;0,00;nein')
     expect(z).toHaveLength(3)
   })
 
   it('schreibt ohne Abende nur die Kopfzeile', () => {
-    expect(zeilen(wochenAbendeCsv({ ...WOCHE, abende: [] }))).toHaveLength(1)
+    expect(zeilen(wochenAbendeCsv({ ...WOCHE, abende: [] }, ANLASS))).toHaveLength(1)
   })
 })
 
