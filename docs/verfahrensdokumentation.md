@@ -323,7 +323,7 @@ auch der Benutzer, über die Seite „Bestand“ ein: Getränk, Stückzahl und e
 Grund von mindestens drei Zeichen. Die Datenbank bucht eine Bewegung, die nur
 die Stückzahl abzieht, nicht eine neue Bestandszahl; sie trägt den Namen
 des Buchenden und die Zeit. Die Bewegung ist unveränderlich (Kapitel 3.3). Ein
-Fehlgriff bleibt stehen und wird über die Bestandskorrektur ausgeglichen. Die
+Fehlgriff bleibt stehen und wird von einem Verwalter über die Bestandskorrektur (Nachzählen) ausgeglichen; wer sich vertan hat, sagt dem Verwalter Bescheid. Die
 Liste der eingetragenen Brüche sehen alle Rollen.
 
 Derselbe Beleg kann einen Artikel nur einmal bebuchen; ein zweiter Versuch

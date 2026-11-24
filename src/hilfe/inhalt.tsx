@@ -578,7 +578,7 @@ export const HILFE = {
         </li>
         <li>
           Ein eingetragener Bruch lässt sich nicht löschen und nicht ändern. Wer
-          sich vertan hat, gleicht es über „Nachzählen“ aus. Alle Einträge stehen
+          sich vertan hat, sagt einem Verwalter Bescheid; der gleicht es über „Nachzählen“ aus. Die neuesten 50 Einträge stehen
           mit Zeit, Name und Grund in der Liste „Eingetragener Bruch“ unter der
           Tabelle, die neuesten zuerst.
         </li>
