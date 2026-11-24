@@ -18,7 +18,8 @@
 --      VOR dem drop festgehalten und danach verglichen; der rollback am Ende
 --      raeumt ohnehin auf.
 --   4. bargeld_buchen: jede Rolle, SK126, SK127, SK088 mit Satz, das alte
---      Bundle mit sechs benannten Argumenten, die Idempotenz, die Signatur.
+--      Bundle mit sechs benannten Argumenten, die Idempotenz, die Signatur,
+--      und der Neuversuch ueber die Auslieferung hinweg (Anker, 6a).
 --   5. Beide Leser liefern zweck, mit Wert und mit null.
 --
 -- DIE KENNUNGEN AUF EINEN BLICK (sie stehen unten literal):
@@ -39,6 +40,9 @@
 --     altes Bundle (sechs benannte Argumente)
 --       30 Kassen-Entnahme                 31 Einlage
 --       32 Tresor
+--     Neuversuch ueber die Auslieferung (6a)
+--       33 Kassen-Entnahme, frueher gebucht  34 Einlage, frueher gebucht
+--       35 frische Kennung ohne Zweck
 --     Rollen
 --       40 Verwalterin                     41 Admin
 --
@@ -656,6 +660,114 @@ insert into tap (zeile) select is(
                  'dddddddd-dddd-4ddd-8ddd-000000002829',
                  'dddddddd-dddd-4ddd-8ddd-000000002830')), 0::bigint,
   'keiner der abgewiesenen Versuche hat eine Zeile hinterlassen');
+
+-- ---------------------------------------------------------------------------
+-- 6a. Der Neuversuch ueber die Auslieferung hinweg (Anker vor jeder Pruefung,
+-- 20261124140100). Ein Geraet mit altem App-Stand hat VOR der Migration
+-- gebucht, die Antwort verloren und wiederholt DANACH mit derselben Kennung
+-- und den sechs alten Argumenten. Die Zeile von damals wird direkt als
+-- postgres eingefuegt, mit dem Zweck, den sie in prod nicht haette; fuer den
+-- Anker zaehlt nur ihre Kennung.
+-- ---------------------------------------------------------------------------
+
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am, zweck)
+values ('dddddddd-dddd-4ddd-8ddd-000000002833', 'entnahme', 1500,
+        (select id from profil where name = 'anna'), 'Brot fuer Grillabend',
+        now() - interval '30 minutes', 'feier'),
+       ('dddddddd-dddd-4ddd-8ddd-000000002834', 'einlage', 2500,
+        (select id from profil where name = 'anna'), null,
+        now() - interval '30 minutes', null);
+
+do $neuversuch$
+declare
+  v_antwort jsonb;
+  v_code    text;
+begin
+  set local role authenticated;
+
+  -- 33: die Kassen-Entnahme, ohne p_zweck wiederholt.
+  begin
+    v_antwort := public.bargeld_buchen(
+      p_bewegung_id   => 'dddddddd-dddd-4ddd-8ddd-000000002833'::uuid,
+      p_typ           => 'entnahme',
+      p_betrag_cent   => 1500,
+      p_kommentar     => 'Brot fuer Grillabend',
+      p_an_tresor     => false,
+      p_uebergeben_am => null);
+    insert into ergebnis values ('neuversuch_entnahme', v_antwort);
+  exception when others then
+    insert into befund values ('neuversuch_entnahme', sqlstate);
+  end;
+
+  -- 34: die Einlage, ebenso.
+  begin
+    v_antwort := public.bargeld_buchen(
+      p_bewegung_id   => 'dddddddd-dddd-4ddd-8ddd-000000002834'::uuid,
+      p_typ           => 'einlage',
+      p_betrag_cent   => 2500,
+      p_kommentar     => null,
+      p_an_tresor     => false,
+      p_uebergeben_am => null);
+    insert into ergebnis values ('neuversuch_einlage', v_antwort);
+  exception when others then
+    insert into befund values ('neuversuch_einlage', sqlstate);
+  end;
+
+  -- 35: eine frische Kennung ohne Zweck. Der Anker oeffnet keine Hintertuer.
+  begin
+    perform public.bargeld_buchen(
+      p_bewegung_id   => 'dddddddd-dddd-4ddd-8ddd-000000002835'::uuid,
+      p_typ           => 'entnahme',
+      p_betrag_cent   => 1500,
+      p_kommentar     => 'Brot fuer Grillabend',
+      p_an_tresor     => false,
+      p_uebergeben_am => null);
+    v_code := 'kein Fehler';
+  exception when others then v_code := sqlstate;
+  end;
+  insert into befund values ('neuversuch_frisch', v_code);
+
+  reset role;
+end
+$neuversuch$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'neuversuch_entnahme'), null,
+  'ein Neuversuch einer frueher gebuchten Kassen-Entnahme ohne Zweck bekommt kein SK126');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'neuversuch_entnahme'), 'true',
+  'sondern bereits_gebucht — der Anker steht vor der Zweckpruefung');
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 'neuversuch_entnahme'),
+  jsonb_build_object('bewegung_id', 'dddddddd-dddd-4ddd-8ddd-000000002833',
+                     'bereits_gebucht', true, 'uebergeben_am', null,
+                     'nachtraeglich', null, 'warnung', null),
+  'in derselben Antwortform wie der Wiederholungsweg hinter dem insert');
+
+insert into tap (zeile) select ok(
+  (select count(*) = 1 and bool_and(zweck = 'feier') from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-000000002833'),
+  'und es bleibt bei einer Zeile mit ihrem Zweck');
+
+insert into tap (zeile) select is(
+  (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'neuversuch_einlage'), 'true',
+  'ein Neuversuch einer Einlage meldet ebenso bereits_gebucht');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-000000002834'), 1::bigint,
+  'und legt keine zweite Zeile an');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'neuversuch_frisch'), 'SK126',
+  'eine frische Kennung ohne Zweck bekommt weiter SK126');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-000000002835'), 0::bigint,
+  'und hinterlaesst keine Zeile');
 
 -- ---------------------------------------------------------------------------
 -- 7. Die Leser liefern zweck, mit Wert und mit null
