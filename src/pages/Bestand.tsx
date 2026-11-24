@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
@@ -191,7 +191,7 @@ function BruchDialog({
   const darfBuchen =
     stueck !== null && stueck > 0 && grundGetrimmt.length >= GRUND_MINDESTLAENGE
 
-  async function buchen(ereignis: FormEvent) {
+  async function buchen(ereignis: SubmitEvent) {
     ereignis.preventDefault()
     if (bucht || stueck === null || stueck <= 0) return
     setBucht(true)
