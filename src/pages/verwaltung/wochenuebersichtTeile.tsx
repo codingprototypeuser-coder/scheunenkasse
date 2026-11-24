@@ -12,7 +12,7 @@ import type { Wochenuebersicht } from '../../auswertung/typen'
  * Zwecke aus src/abschluss/ braucht und eine Domaene keine andere importiert.
  */
 
-const ABEND_SPALTEN = ['Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Abweichung', 'In den Tresor']
+const ABEND_SPALTEN = ['Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor']
 const EINKAUF_SPALTEN = ['Liefertag', 'Lieferant', 'Summe']
 
 function Kopf({ spalten }: { spalten: string[] }) {

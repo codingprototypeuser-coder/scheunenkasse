@@ -185,7 +185,7 @@ const ANLASS = (a: { anlassArt: string; anlassNotiz: string | null }) => `${a.an
 describe('wochenAbendeCsv', () => {
   it('schreibt Kopf und eine Zeile je Abend, Betraege als Dezimalzahl, ja/nein', () => {
     const z = zeilen(wochenAbendeCsv(WOCHE, ANLASS))
-    expect(z[0]).toBe('Tag;Wofür?;Gezählt von;Erwartet;Gezählt;Abweichung;In den Tresor;Korrigiert')
+    expect(z[0]).toBe('Tag;Wofür?;Gezählt von;Erwartet;Gezählt;Unterschied;In den Tresor;Korrigiert')
     expect(z[1]).toBe('20.11.2026;betrieb|-;Anna;57,50;57,00;-0,50;7,00;ja')
     expect(z[2]).toBe('21.11.2026;schulung|Neue Kasse;Ben;10,00;10,00;0,00;0,00;nein')
     expect(z).toHaveLength(3)

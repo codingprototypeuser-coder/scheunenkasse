@@ -246,11 +246,13 @@ describe('Wochenuebersicht: Abrechnungen', () => {
     expect(abend.textContent).toContain('412,00')
     expect(abend.textContent).toContain('300,00')
     expect(within(abend).queryByText('korrigiert')).toBeNull()
-    for (const kopf of ['Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Abweichung', 'In den Tresor']) {
+    for (const kopf of ['Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor']) {
       expect(within(tabelle).getByRole('columnheader', { name: kopf })).toBeTruthy()
     }
     const summe = zeilen.find((z) => within(z).queryByText('Summe')) as HTMLElement
     expect(summe.textContent).toContain('410,50')
+    expect(tabelle.innerHTML).not.toContain('Abweichung')
+    expect(tabelle.querySelectorAll('[data-label="Unterschied"]').length).toBe(2)
     expect(screen.getByRole('heading', { name: 'Abrechnungen (1)' })).toBeTruthy()
   })
 

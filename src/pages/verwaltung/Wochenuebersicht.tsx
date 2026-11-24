@@ -243,7 +243,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                       <td role="cell" data-label="Gezählt" className="py-2">
                         <Betrag cent={abend.istCent} />
                       </td>
-                      <td role="cell" data-label="Abweichung" className="py-2">
+                      <td role="cell" data-label="Unterschied" className="py-2">
                         <Betrag cent={abend.differenzCent} />
                       </td>
                       <td role="cell" data-label="In den Tresor" className="py-2">
@@ -265,7 +265,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                     <td role="cell" data-label="Gezählt" className="py-2">
                       <Betrag cent={daten.abendSummen.istCent} />
                     </td>
-                    <td role="cell" data-label="Abweichung" className="py-2">
+                    <td role="cell" data-label="Unterschied" className="py-2">
                       <Betrag cent={daten.abendSummen.differenzCent} />
                     </td>
                     <td role="cell" data-label="In den Tresor" className="py-2">

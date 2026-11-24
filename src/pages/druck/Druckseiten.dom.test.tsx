@@ -251,7 +251,7 @@ describe('DruckWochenuebersicht', () => {
 
     const abende = screen.getByRole('table', { name: 'Abrechnungen' })
     expect(within(abende).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      'Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Abweichung', 'In den Tresor',
+      'Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor',
     ])
     expect(within(abende).getByText('Übung: neue Aushilfe')).toBeDefined()
     expect(within(abende).getByText(/korrigiert/)).toBeDefined()
