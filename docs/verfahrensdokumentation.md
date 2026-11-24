@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.5 · Stand 23.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.6 · Stand 24.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -36,6 +36,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.3 | 18.09.2026 | — (Entwurf) | Kapitel 2: Hinweis auf die Anleitung in der Anwendung („Hilfe"), die mit Etappe 16 entstanden ist. Keine Änderung an der Systembeschreibung und keine an den Verfahren. |
 | 0.1.4 | 20.09.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Geld kann jederzeit in den Tresor gegeben werden, ohne den Zeitraum zu schliessen. Kapitel 4.1 hält fest, dass der Sollbestand einen Bargeldvorgang seither über den Zeitpunkt zuordnet, an dem das Geld den Kasten verließ; Kapitel 3.5 beschreibt den zweiten Zeitstempel und den Nachtrag ohne Frist; Kapitel 2.3 die Handgriffe dazu; Kapitel 4.3, warum keine empfangende Person erfasst wird. |
 | 0.1.5 | 23.11.2026 | — (Entwurf) | Kapitel 2 und 5.4: Die Anwendung zeigt seit diesem Tag einfache Wörter statt der Fachbegriffe (Spezifikation 3.0). Kapitel 2 nennt die Bildschirmwörter neben den Fachbegriffen, mit denen dieses Dokument weiter beschreibt; Kapitel 2.3 nennt die Knöpfe so, wie sie am Bildschirm heißen; Kapitel 5.4 hält fest, dass die CSV-Köpfe mitgezogen sind. Die Standardpreisliste heißt in den Daten „Normale Preise“. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
+| 0.1.6 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Festpreise lassen sich seit Spezifikation 3.1 vorzeitig beenden, ausblenden und, wenn die Liste leer ist, löschen. Das Beenden ist ein eigener, geschützter Protokolleintrag (`preisliste_beendung`, damit sind es sechzehn geschützte Tabellen); Beenden und Ausblenden wirken nur nach vorn; gelöscht wird nur eine Liste, auf die weder ein Preis noch ein Bon noch ein Protokolleintrag zeigt. Ein gebuchter Bon ändert sich dadurch nicht. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -406,7 +407,8 @@ macht keinen historischen Beleg unnachvollziehbar.
 Der **Preisstand selbst** (`preisliste_position`) ist dagegen gesperrt — ein
 Preis wird angehängt und nie überschrieben. Bei den Preisübersteuerungen hat die
 Anwendung **kein Änderungsrecht**, nur ein Anlagerecht; eine laufende Anordnung
-wird beendet, indem eine neue danebengesetzt wird.
+wird nie geändert. Vorzeitig beendet wird sie, indem eine neue danebengesetzt
+wird, oder seit Spezifikation 3.1 über „Jetzt beenden“ (unten).
 
 Diese eine Tabelle trägt allerdings **gar keinen** Unveränderlichkeitstrigger.
 Sie steht damit nicht nur der Verwaltungsoberfläche offen, sondern auch den
@@ -414,6 +416,38 @@ schreibenden Funktionen der Anwendung und jeder künftigen Änderung am Schema �
 also allen drei Gruppen, die dieser Abschnitt oben aufzählt. Die Anwendung
 selbst kann sie nicht ändern; sie hat auf diese Tabelle nur ein Anlagerecht.
 Siehe **L4**.
+
+**Festpreise beenden, ausblenden und löschen (seit 24.11.2026, Spezifikation
+3.1).** Verwalter und Admin können gerade geltende Festpreise vorzeitig
+beenden („Jetzt beenden“). Dabei wird nichts geändert und nichts gelöscht: Es
+entsteht ein eigener Eintrag in `preisliste_beendung` mit Liste, Beginn, Ende,
+beendender Person und Zeitpunkt. Die Tabelle steht unter den sechzehn
+geschützten oben. Die Anwendung hat auf ihr kein Schreibrecht und schreibt sie
+nur über die Datenbankfunktionen `festpreise_beenden` und
+`festpreise_ausblenden`, die die Rolle selbst prüfen; der Verlauf
+„Eingeschaltet“ zeigt, wer wann beendet hat. **Das Beenden wirkt nur nach
+vorn:** Ein Bon, der vorher kassiert und erst später übertragen wird, bekommt
+über seinen Verkaufszeitpunkt weiter den Festpreis, und ein gebuchter Bon ist
+ohnehin eingefroren. Wer danach wieder einschaltet, legt eine neue Anordnung
+an, und die gilt sofort.
+
+Eine Festpreisliste lässt sich **ausblenden**. Auch das wirkt nur nach vorn: Die
+Liste hält fest, seit wann sie ausgeblendet ist (`preisliste.ausgeblendet_am`,
+gesetzt von der Datenbank, nicht vom Gerät), und die Preisermittlung lässt sie
+nur für Zeitpunkte ab da weg. Läuft an ihr gerade ein Festpreis, entsteht
+zuerst eine Beendung wie oben. Einblenden macht sie wieder wirksam.
+
+**Gelöscht** werden kann nur eine **leere** Festpreisliste: ohne eingetragenen
+Preis, ohne Bon, ohne Einschalten und ohne Beendung. Das setzt die Datenbank
+über ihre Verweise durch, nicht die Oberfläche. Eine Liste, auf die eine
+Buchung oder ein Protokolleintrag zeigt, bleibt damit immer erhalten und lässt
+sich nur ausblenden; eingetragene Preise werden nie gelöscht. Die Liste
+„Normale Preise“ lässt sich weder beenden noch ausblenden noch löschen.
+
+Wird eine benutzte Liste **umbenannt**, zeigen die laufenden Auswertungen den
+neuen Namen auch für frühere Bons, weil ein Bon über die Kennung auf seine
+Liste zeigt. Ein gespeicherter Monatsabschluss hält den Namen selbst fest und
+behält den alten.
 
 ### 3.4 Nummernvergabe und Vollständigkeit
 
