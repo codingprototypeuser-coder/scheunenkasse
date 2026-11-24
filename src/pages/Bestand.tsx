@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
@@ -13,6 +13,7 @@ import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
 import type { BestandZeile } from '../data/bestand'
 import { ladeBestellvorschlag } from '../data/wareneingang'
 import { artikelName } from '../lib/artikelname'
+import { AppError } from '../lib/errors'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { leseGanzzahl } from '../lib/ganzzahl'
 import { neueKennung } from '../lib/kennung'
@@ -138,6 +139,7 @@ function markierung(zeile: BestandZeile): { wort: string; klasse: string } | nul
 }
 
 const BRUCH_STUECK_SATZ = 'Bitte eine ganze Zahl eingeben, zum Beispiel 2.'
+const BRUCH_STUECK_POSITIV_SATZ = 'Die Stückzahl muss größer als null sein.'
 const GRUND_MINDESTLAENGE = 3
 const GRUND_HOECHSTLAENGE = 500
 
@@ -168,14 +170,20 @@ function BruchDialog({
   client: Kassenclient
   zeile: BestandZeile
   onFertig: (meldung: string) => void
-  onAbbrechen: () => void
+  /** `neuLaden` ist wahr, wenn es einen Fehlversuch gab: Er kann trotzdem gebucht haben. */
+  onAbbrechen: (neuLaden: boolean) => void
 }) {
   const [kennung] = useState(() => neueKennung())
+  const grundHinweisId = useId()
   const [stueckText, setStueckText] = useState('')
   const [stueckFehler, setStueckFehler] = useState<string | null>(null)
   const [grund, setGrund] = useState('')
   const [bucht, setBucht] = useState(false)
-  const [fehler, setFehler] = useState<string | null>(null)
+  const [fehler, setFehler] = useState<{ titel: string; satz: string } | null>(null)
+  // Nach einem Fehlversuch kann die Buchung trotzdem angekommen sein (Antwort
+  // verloren). Wer dann abbricht, bekommt frische Daten statt einer Zahl von
+  // vor dem Versuch; ein erneutes Oeffnen waere sonst eine zweite Buchung.
+  const [versuchFehlgeschlagen, setVersuchFehlgeschlagen] = useState(false)
 
   const name = artikelName(zeile.bezeichnung, zeile.groesse)
   const stueck = leseGanzzahl(stueckText.trim())
@@ -196,18 +204,35 @@ function BruchDialog({
           : `${stueck} Stück ${name} als Bruch eingetragen.`,
       )
     } catch (e) {
-      // Der Satz der Datenschicht, unveraendert; die Eingaben bleiben.
-      setFehler(e instanceof Error ? e.message : 'Der Bruch konnte nicht eingetragen werden.')
+      // Der Satz der Datenschicht, unveraendert; die Eingaben bleiben. Nur beim
+      // Netzfehler ist offen, ob die Buchung ankam, und nur dann steht der
+      // neutrale Satz (die Kennung macht den Neuversuch zur Wiederholung).
+      if (e instanceof AppError && e.klasse === 'netz') {
+        setFehler({
+          titel: 'Unklar, ob der Bruch eingetragen wurde',
+          satz: 'Bitte noch einmal „Bruch eintragen“ tippen. Doppelt gebucht wird dabei nicht.',
+        })
+      } else {
+        setFehler({
+          titel: 'Der Bruch wurde nicht eingetragen',
+          satz: e instanceof Error ? e.message : 'Der Bruch konnte nicht eingetragen werden.',
+        })
+      }
+      setVersuchFehlgeschlagen(true)
       setBucht(false)
     }
   }
 
+  function schliessen() {
+    onAbbrechen(versuchFehlgeschlagen)
+  }
+
   return (
-    <Dialog offen titel={`Bruch eintragen: ${name}`} schliessbar={!bucht} onSchliessen={onAbbrechen}>
+    <Dialog offen titel={`Bruch eintragen: ${name}`} schliessbar={!bucht} onSchliessen={schliessen}>
       <form className="flex w-full max-w-sm flex-col gap-4" noValidate onSubmit={(e) => void buchen(e)}>
         {fehler !== null && (
-          <Hinweis art="fehler" titel="Der Bruch wurde nicht eingetragen">
-            <p>{fehler}</p>
+          <Hinweis art="fehler" titel={fehler.titel}>
+            <p>{fehler.satz}</p>
           </Hinweis>
         )}
 
@@ -220,30 +245,43 @@ function BruchDialog({
           disabled={bucht}
           onWert={setStueckText}
           onFehler={setStueckFehler}
-          pruefe={(t) => (t.trim() === '' || leseGanzzahl(t.trim()) !== null ? null : BRUCH_STUECK_SATZ)}
+          pruefe={(t) => {
+            if (t.trim() === '') return null
+            const n = leseGanzzahl(t.trim())
+            if (n === null) return BRUCH_STUECK_SATZ
+            return n > 0 ? null : BRUCH_STUECK_POSITIV_SATZ
+          }}
           className="w-full"
         />
 
-        <label className="flex flex-col gap-1">
-          <span>Was ist passiert?</span>
-          <input
-            type="text"
-            autoComplete="off"
-            maxLength={GRUND_HOECHSTLAENGE}
-            disabled={bucht}
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-            value={grund}
-            onChange={(e) => setGrund(e.target.value)}
-          />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            <span>Was ist passiert?</span>
+            <input
+              type="text"
+              autoComplete="off"
+              maxLength={GRUND_HOECHSTLAENGE}
+              disabled={bucht}
+              aria-describedby={grundHinweisId}
+              className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+              value={grund}
+              onChange={(e) => setGrund(e.target.value)}
+            />
+          </label>
+          <p id={grundHinweisId} className="text-sm text-text-schwach">
+            Mindestens drei Zeichen.
+          </p>
+        </div>
 
-        {stueck !== null && <p aria-live="polite">Danach: {mitMinus(zeile.menge - stueck)} Stück</p>}
+        {stueck !== null && stueck > 0 && <p aria-live="polite">Danach: {mitMinus(zeile.menge - stueck)} Stück</p>}
+
+        <p className="text-sm text-text-schwach">Ein eingetragener Bruch lässt sich nicht löschen.</p>
 
         <div className="flex flex-wrap gap-2">
           <Knopf type="submit" betonung="haupt" disabled={!darfBuchen || bucht}>
             Bruch eintragen
           </Knopf>
-          <Knopf type="button" disabled={bucht} onClick={onAbbrechen}>
+          <Knopf type="button" disabled={bucht} onClick={schliessen}>
             Abbrechen
           </Knopf>
         </div>
@@ -262,6 +300,14 @@ export function Bestand({ client }: { client: Kassenclient }) {
   const bruchliste = useAsync(() => ladeBruchliste(client), [client])
   const [bruchZiel, setBruchZiel] = useState<BestandZeile | null>(null)
   const [bruchMeldung, setBruchMeldung] = useState<string | null>(null)
+
+  function beiBruchAbbruch(neuLaden: boolean) {
+    setBruchZiel(null)
+    if (neuLaden) {
+      zustand.neuLaden()
+      bruchliste.neuLaden()
+    }
+  }
 
   function beiBruchFertig(meldung: string) {
     setBruchMeldung(meldung)
@@ -439,7 +485,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
           client={client}
           zeile={bruchZiel}
           onFertig={beiBruchFertig}
-          onAbbrechen={() => setBruchZiel(null)}
+          onAbbrechen={beiBruchAbbruch}
         />
       )}
 
@@ -815,7 +861,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                       <span className="text-text-schwach">{formatiereZeitpunkt(eintrag.eingetragenAm)}</span>
                       <span>{eintrag.artikelName}</span>
                       <span>{eintrag.stueck} Stück</span>
-                      <span>{`\u201E${eintrag.grund}\u201C`}</span>
+                      <span className="[overflow-wrap:anywhere]">{`\u201E${eintrag.grund}\u201C`}</span>
                       <span className="text-text-schwach">{eintrag.eingetragenVon}</span>
                     </li>
                   ))}

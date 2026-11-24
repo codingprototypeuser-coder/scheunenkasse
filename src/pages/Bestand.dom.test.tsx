@@ -966,6 +966,97 @@ describe('Bestand: Bruch eintragen', () => {
     expect(vi.mocked(trageBruchEin).mock.calls[2]?.[1]).toBe('kennung-2')
   })
 
+  it('laedt nach einem Netzfehler und Abbrechen neu und nennt das Ergebnis unklar', async () => {
+    vi.mocked(trageBruchEin).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),
+    )
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+    fuelle(dialog, '2', 'Kasten gekippt')
+    const bestandAufrufe = vi.mocked(ladeBestand).mock.calls.length
+    const listeAufrufe = vi.mocked(ladeBruchliste).mock.calls.length
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+    expect(await within(dialog).findByText('Unklar, ob der Bruch eingetragen wurde')).toBeDefined()
+    expect(
+      within(dialog).getByText('Bitte noch einmal „Bruch eintragen“ tippen. Doppelt gebucht wird dabei nicht.'),
+    ).toBeDefined()
+    expect(within(dialog).queryByText('Der Bruch wurde nicht eingetragen')).toBeNull()
+    expect(within(dialog).queryByText(/Keine Verbindung zum Server/)).toBeNull()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => {
+      expect(vi.mocked(ladeBestand).mock.calls.length).toBe(bestandAufrufe + 1)
+      expect(vi.mocked(ladeBruchliste).mock.calls.length).toBe(listeAufrufe + 1)
+    })
+  })
+
+  it('laedt beim Abbrechen ohne Fehlversuch nicht neu', async () => {
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+    const bestandAufrufe = vi.mocked(ladeBestand).mock.calls.length
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(vi.mocked(ladeBestand).mock.calls.length).toBe(bestandAufrufe)
+  })
+
+  it('behaelt bei einem abgelehnten Versuch den alten Titel', async () => {
+    vi.mocked(trageBruchEin).mockRejectedValueOnce(
+      new AppError('Die Stückzahl ist unplausibel hoch. Bitte höchstens 999 Stück eintragen.', { klasse: 'dauerhaft', code: 'SK123' }),
+    )
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+    fuelle(dialog, '2', 'Kasten gekippt')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+    expect(await within(dialog).findByText('Der Bruch wurde nicht eingetragen')).toBeDefined()
+    expect(within(dialog).queryByText('Unklar, ob der Bruch eingetragen wurde')).toBeNull()
+  })
+
+  it('erklaert, warum das Buchen gesperrt ist', async () => {
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+
+    expect(within(dialog).getByText('Mindestens drei Zeichen.')).toBeDefined()
+    const stueck = within(dialog).getByLabelText('Wie viele Stück?')
+    fireEvent.change(stueck, { target: { value: '0' } })
+    fireEvent.blur(stueck)
+    expect(within(dialog).getByText('Die Stückzahl muss größer als null sein.')).toBeDefined()
+    fireEvent.change(stueck, { target: { value: '-3' } })
+    fireEvent.blur(stueck)
+    expect(within(dialog).getByText('Die Stückzahl muss größer als null sein.')).toBeDefined()
+  })
+
+  it('zeigt "Danach" nur bei einer Stueckzahl ueber null', async () => {
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+    const stueck = within(dialog).getByLabelText('Wie viele Stück?')
+
+    fireEvent.change(stueck, { target: { value: '-3' } })
+    expect(within(dialog).queryByText(/Danach:/)).toBeNull()
+    fireEvent.change(stueck, { target: { value: '0' } })
+    expect(within(dialog).queryByText(/Danach:/)).toBeNull()
+    fireEvent.change(stueck, { target: { value: '3' } })
+    expect(within(dialog).getByText('Danach: 21 Stück')).toBeDefined()
+  })
+
+  it('sagt im Dialog, dass ein Bruch endgueltig ist', async () => {
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+
+    expect(within(dialog).getByText('Ein eingetragener Bruch lässt sich nicht löschen.')).toBeDefined()
+  })
+
+  it('bricht einen langen Grund ohne Leerzeichen um', async () => {
+    vi.mocked(ladeBruchliste).mockResolvedValue([BRUCH])
+    await baueMitBestand([BIER_HELL])
+
+    const grund = await screen.findByText('\u201EKasten gekippt\u201C')
+    expect(grund.className).toContain('[overflow-wrap:anywhere]')
+  })
+
   it('nennt es, wenn der Bruch schon eingetragen war, und laedt neu', async () => {
     vi.mocked(trageBruchEin).mockResolvedValue({ bereitsGebucht: true, bestandDanach: null })
     await baueMitBestand([BIER_HELL])
