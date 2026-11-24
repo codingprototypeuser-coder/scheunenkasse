@@ -326,11 +326,20 @@ describe('Bargeldvorgänge', () => {
     expect(drin.getByText('Bernd')).toBeDefined()
   })
 
-  it('zeigt einen fehlenden Kommentar als Gedankenstrich und nicht als Leere', async () => {
-    await baueMitPeriode(LAUFENDE_PERIODE, [TRINKGELD])
+  it('laesst einen fehlenden Kommentar weg, ohne Gedankenstrich', async () => {
+    // Seit dem Zweck ist eine Entnahme ohne Kommentar der Normalfall, und
+    // Gedankenstriche gehoeren nicht an den Bildschirm. Wie in der
+    // Detailansicht (Abschlussdetail.tsx) entfaellt die Angabe.
+    await baueMitPeriode(LAUFENDE_PERIODE, [
+      TRINKGELD,
+      { ...ENTNAHME, id: 'g-6', zweck: 'feier', kommentar: null },
+    ])
 
-    const zeile = (await screen.findByText('Trinkgeld')).closest('li')
-    expect(within(zeile as HTMLElement).getByText('—')).toBeDefined()
+    const trinkgeld = (await screen.findByText('Trinkgeld')).closest('li') as HTMLElement
+    expect(trinkgeld.textContent).not.toMatch(/[–—]/)
+    expect(within(trinkgeld).getByText('Anna')).toBeDefined()
+    const feier = screen.getByText('Geld entnommen · Feier').closest('li') as HTMLElement
+    expect(feier.textContent).not.toMatch(/[–—]/)
   })
 
   it('bucht ein Trinkgeld ohne Kommentar', async () => {
@@ -364,6 +373,12 @@ describe('Bargeldvorgänge', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
     const gruppe = screen.getByRole('group', { name: 'Zweck' })
+    // Der Name kommt von einer SICHTBAREN Ueberschrift und nicht aus einem
+    // aria-label: Hilfe und Entwurf zitieren „Zweck“ als Wort vom Bildschirm.
+    expect(gruppe.hasAttribute('aria-label')).toBe(false)
+    const titel = document.getElementById(gruppe.getAttribute('aria-labelledby') ?? '')
+    expect(titel?.textContent).toBe('Zweck')
+    expect(within(gruppe).getByText('Zweck')).toBe(titel)
     const knoepfe = within(gruppe).getAllByRole('button')
     expect(knoepfe.map((k) => k.textContent)).toEqual(['Feier', 'Baumaterial', 'Einkauf', 'Sonstiges'])
     // Keine Vorauswahl.
@@ -377,15 +392,54 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
 
-    expect(screen.getByText('Bitte einen Zweck wählen.')).toBeDefined()
-    const buchen = screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement
-    expect(buchen.disabled).toBe(true)
+    const grund = screen.getByText('Bitte einen Zweck wählen.')
+    expect(grund.getAttribute('role')).toBe('status')
+    // Ruling R84: gesperrt OHNE disabled, damit Tab den Knopf erreicht und
+    // aria-describedby den Grund vorliest.
+    const buchen = screen.getByRole('button', {
+      name: 'Buchen',
+      description: 'Bitte einen Zweck wählen.',
+    }) as HTMLButtonElement
+    expect(buchen.disabled).toBe(false)
+    expect(buchen.getAttribute('aria-disabled')).toBe('true')
+    buchen.focus()
+    expect(document.activeElement).toBe(buchen)
+    expect(
+      screen.getByRole('group', { name: 'Zweck', description: 'Bitte einen Zweck wählen.' }),
+    ).toBeDefined()
+
+    // Der Klick erreicht jetzt die zweite Wache im Absenden: Er bucht nicht,
+    // und der Grund steht weiter genau einmal da.
     fireEvent.click(buchen)
     expect(bucheBargeld).not.toHaveBeenCalled()
+    expect(screen.getAllByText('Bitte einen Zweck wählen.')).toHaveLength(1)
+    expect(screen.queryByText('Der Geldeintrag wurde nicht gebucht')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
     expect(screen.queryByText('Bitte einen Zweck wählen.')).toBeNull()
-    expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(false)
+    const frei = screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement
+    expect(frei.disabled).toBe(false)
+    expect(frei.hasAttribute('aria-disabled')).toBe(false)
+    expect(frei.hasAttribute('aria-describedby')).toBe(false)
+    expect(screen.getByRole('group', { name: 'Zweck' }).hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('sperrt „Buchen“ waehrend des Buchens mit disabled', async () => {
+    vi.mocked(bucheBargeld).mockReturnValue(new Promise(() => {}))
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      ),
+    )
+    expect(bucheBargeld).toHaveBeenCalledTimes(1)
   })
 
   it('bucht eine Entnahme mit Zweck „Feier“ ohne Kommentar', async () => {
@@ -419,21 +473,26 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sonstiges' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
 
-    const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
+    const satz =
+      'Bitte bei „Sonstiges“ kurz angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.'
+    const kommentar = screen.getByRole('textbox', { name: 'Kommentar (Pflicht)', description: satz })
     expect(kommentar.getAttribute('aria-required')).toBe('true')
-    expect(
-      screen.getByText(
-        'Bitte bei „Sonstiges“ kurz angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.',
-      ),
-    ).toBeDefined()
-    expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(satz)).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Buchen' }).getAttribute('aria-disabled')).toBe('true')
+    // Mit gewaehltem Zweck beschreibt der Satz das Kommentarfeld, nicht die Gruppe.
+    expect(screen.getByRole('group', { name: 'Zweck' }).hasAttribute('aria-describedby')).toBe(false)
 
     fireEvent.change(kommentar, { target: { value: ' ab ' } })
-    expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Buchen' }).getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+    expect(bucheBargeld).not.toHaveBeenCalled()
 
     fireEvent.change(kommentar, { target: { value: 'Gas' } })
+    // Ist der Satz fort, zeigt auch kein aria-describedby mehr ins Leere.
+    expect(kommentar.hasAttribute('aria-describedby')).toBe(false)
     const buchen = screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement
     expect(buchen.disabled).toBe(false)
+    expect(buchen.hasAttribute('aria-disabled')).toBe(false)
     fireEvent.click(buchen)
 
     await waitFor(() =>

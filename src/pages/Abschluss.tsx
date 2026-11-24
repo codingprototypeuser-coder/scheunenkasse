@@ -226,6 +226,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const gezaehltHilfeId = useId()
   const anlassHilfeId = useId()
   const sperrgrundId = useId()
+  const zweckTitelId = useId()
 
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
@@ -552,6 +553,17 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     ereignis.preventDefault()
     if (entwurf === null) return
 
+    // DIE ZWEITE WACHE, und sie ist erreichbar: „Buchen“ ist ohne Zweck nur
+    // aria-disabled (Ruling R84), ein Klick schickt also ab, und Enter im
+    // Betragsfeld ohnehin (Ruling R147). Gebucht wird nicht. Der Grund steht
+    // schon als role="status" am Knopf; ihn zusaetzlich in den Fehlerkasten
+    // zu schreiben, stuende ihn doppelt da und liesse den Kasten stehen, wenn
+    // der Grund laengst behoben ist. Dasselbe Muster wie in Bezahlen.tsx.
+    // Bequemlichkeit und KEINE Wache gegenueber dem Server (N-13): SK126,
+    // SK127, SK088 und die Tabellenbedingungen pruefen dasselbe noch einmal.
+    const sperrgrundJetzt = bargeldSperrgrund(entwurf.typ, entwurf.zweck, entwurf.kommentar)
+    if (sperrgrundJetzt !== null) return
+
     const cent = parseEuroZuCent(entwurf.betrag)
     if (cent === null) {
       setEntwurf({ ...entwurf, betragFehler: 'Bitte einen Betrag eintragen, zum Beispiel 3,50.' })
@@ -559,15 +571,6 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     }
 
     const kommentar = entwurf.kommentar.trim()
-    // Die Tabellenbedingung bargeld_bewegung_entnahme_begruendet und SK088
-    // erzwingen das ohnehin. Der Client fragt vorher, damit niemand fuer einen
-    // Tippfehler auf den Server warten muss — das ist Bequemlichkeit und
-    // KEINE Wache (N-13).
-    const sperrgrund = bargeldSperrgrund(entwurf.typ, entwurf.zweck, kommentar)
-    if (sperrgrund !== null) {
-      setBargeldFehler(sperrgrund)
-      return
-    }
 
     setBargeldFehler(null)
     setBucht(true)
@@ -980,9 +983,15 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                     <span className="text-text-schwach">nachgetragen</span>
                   )}
                   <span className="text-text-schwach">{zeile.person}</span>
-                  {/* Nie eine leere Zelle: ein fehlender Kommentar ist ein
-                      Gedankenstrich und kein Loch. */}
-                  <span className="text-text-schwach">{zeile.kommentar ?? '—'}</span>
+                  {/* Ein fehlender Kommentar entfaellt, wie in der
+                      Detailansicht (Abschlussdetail.tsx). Seit dem Zweck ist
+                      er bei einer Entnahme der Normalfall, und ein Platzhalter
+                      waere ein Gedankenstrich am Bildschirm. Die Zeile ist
+                      eine fliessende Reihe, keine Tabelle: Ohne die Angabe
+                      entsteht kein Loch. */}
+                  {zeile.kommentar !== null && (
+                    <span className="text-text-schwach">{zeile.kommentar}</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -1530,20 +1539,32 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               ))}
             </div>
 
+            {/* Eine SICHTBARE Ueberschrift, die zugleich die Gruppe benennt:
+                Hilfe und Entwurf zitieren „Zweck“ als Wort vom Bildschirm, ein
+                blosses aria-label hoerte nur der Screenreader. Fehlt die
+                Auswahl, beschreibt der Sperrgrund die Gruppe. */}
             {entwurf.typ === 'entnahme' && (
-              <div role="group" aria-label="Zweck" className="flex flex-wrap gap-2">
-                {ENTNAHMEZWECKE.map((zweck) => (
-                  <Knopf
-                    key={zweck.wert}
-                    type="button"
-                    betonung={entwurf.zweck === zweck.wert ? 'haupt' : 'zweit'}
-                    aria-pressed={entwurf.zweck === zweck.wert}
-                    disabled={bucht}
-                    onClick={() => setEntwurf({ ...entwurf, zweck: zweck.wert })}
-                  >
-                    {zweck.text}
-                  </Knopf>
-                ))}
+              <div
+                role="group"
+                aria-labelledby={zweckTitelId}
+                aria-describedby={entwurf.zweck === null ? sperrgrundId : undefined}
+                className="flex flex-col gap-1"
+              >
+                <span id={zweckTitelId}>Zweck</span>
+                <div className="flex flex-wrap gap-2">
+                  {ENTNAHMEZWECKE.map((zweck) => (
+                    <Knopf
+                      key={zweck.wert}
+                      type="button"
+                      betonung={entwurf.zweck === zweck.wert ? 'haupt' : 'zweit'}
+                      aria-pressed={entwurf.zweck === zweck.wert}
+                      disabled={bucht}
+                      onClick={() => setEntwurf({ ...entwurf, zweck: zweck.wert })}
+                    >
+                      {zweck.text}
+                    </Knopf>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -1573,23 +1594,37 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
                 autoComplete="off"
                 aria-required={kommentarPflicht}
+                // Nur solange der Satz zu „Sonstiges“ wirklich dasteht: Mit
+                // drei Zeichen verschwindet er, und ein aria-describedby auf
+                // eine fehlende Kennung zeigte ins Leere.
+                aria-describedby={kommentarPflicht && sperrgrund !== null ? sperrgrundId : undefined}
                 disabled={bucht}
                 value={entwurf.kommentar}
                 onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
               />
             </label>
 
+            {/* role="status": Der Satz erscheint und wechselt, waehrend jemand
+                waehlt und tippt, und soll dabei angesagt werden. Wie „Es fehlen“
+                in Bezahlen.tsx. */}
             {sperrgrund !== null && (
-              <p id={sperrgrundId} className="text-sm text-text-schwach">
+              <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
                 {sperrgrund}
               </p>
             )}
 
             <div className="flex flex-wrap gap-2">
+              {/* Ruling R84: Ohne Zweck gesperrt mit aria-disabled und NICHT mit
+                  disabled. So bleibt der Knopf in der Tabreihenfolge, und sein
+                  aria-describedby liest den Grund vor; mit disabled erreichte
+                  ihn die Tastatur nie. Die Wache steht deshalb auch im
+                  Absenden (bargeldBuchen). disabled bleibt nur waehrend des
+                  Buchens. */}
               <Knopf
                 type="submit"
                 betonung="haupt"
-                disabled={bucht || sperrgrund !== null}
+                disabled={bucht}
+                aria-disabled={sperrgrund !== null || undefined}
                 aria-describedby={sperrgrund !== null ? sperrgrundId : undefined}
               >
                 Buchen

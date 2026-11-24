@@ -18,6 +18,9 @@ export interface Zaehlzeile {
 /** Die Art eines Bargeldvorgangs. Die Richtung steckt im Typ (F-17). */
 export type Bargeldtyp = 'einlage' | 'entnahme' | 'trinkgeld'
 
+/** Wofuer Geld aus der Kasse entnommen wurde (Enum public.entnahme_zweck). */
+export type Entnahmezweck = 'feier' | 'baumaterial' | 'einkauf' | 'sonstiges'
+
 /**
  * Ein Bargeldvorgang, wie ihn die Liste der laufenden Periode zeigt.
  *
@@ -27,9 +30,6 @@ export type Bargeldtyp = 'einlage' | 'entnahme' | 'trinkgeld'
  * Beginn der laufenden Periode lag — die Buchung erklaert dann, sie verrechnet
  * nicht.
  */
-/** Wofuer Geld aus der Kasse entnommen wurde (Enum public.entnahme_zweck). */
-export type Entnahmezweck = 'feier' | 'baumaterial' | 'einkauf' | 'sonstiges'
-
 export interface Bargeldzeile {
   id: string
   typ: Bargeldtyp
