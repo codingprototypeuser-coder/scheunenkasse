@@ -1146,12 +1146,20 @@ describe('Teilen der Abrechnung', () => {
     expect(erste).toMatch(/ Uhr \(Übung: Neue Kasse\)$/)
   })
 
-  it('verweist bei einer bereits gebuchten Abrechnung auf den Verlauf und bietet keinen Knopf', async () => {
+  it('verweist bei einer bereits gebuchten Abrechnung auf die Liste und bietet keinen Knopf', async () => {
     vi.mocked(bucheAbschluss).mockResolvedValue({ ...ERGEBNIS_NEU, bereitsGebucht: true })
     await abrechnen()
 
-    expect(screen.getByText('Zum Teilen die Abrechnung unten im Verlauf öffnen.')).toBeDefined()
+    const satz = screen.getByText(
+      'Zum Teilen die Abrechnung unten bei den früheren Abrechnungen mit „Ansehen“ öffnen.',
+    )
     expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
+    // Die Woerter des Satzes stehen so am Bildschirm: die Ueberschrift hier,
+    // der Knopf „Ansehen“ ist DETAIL_OEFFNEN, aus dem auch der Satz liest.
+    expect(screen.getByRole('heading', { name: /früheren? Abrechnungen$/i })).toBeDefined()
+    // Hinter der Box, nicht darin.
+    const box = screen.getByRole('status', { name: /Die Abrechnung ist gebucht/ })
+    expect(box.contains(satz)).toBe(false)
   })
 })
 
@@ -1901,12 +1909,19 @@ describe('Nachlese zu Etappe 7', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
 
-    // Mit Namen: Der Teilen-Knopf traegt in der Box eine eigene Live-Region.
+    // Mit Namen: Neben der Box steht die immer eingehaengte Live-Region des
+    // Teilen-Knopfs als zweite role=status (Geschwister, nicht darin).
     const ergebnis = await screen.findByRole('status', { name: /Die Abrechnung ist gebucht/ })
     expect(text(ergebnis)).toContain('Erwartet')
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain('Die Abrechnung ist gebucht'),
     )
+    // Der Knopf und seine Live-Region liegen hinter der Box, nicht darin.
+    const knopf = screen.getByRole('button', { name: 'Teilen' })
+    expect(ergebnis.contains(knopf)).toBe(false)
+    expect(ergebnis.querySelector('[role="status"]')).toBeNull()
+    expect(ergebnis.parentElement?.contains(knopf)).toBe(true)
+    expect(document.activeElement?.tagName).toBe('H2')
   })
 
   it('laedt nach SK051 den Kopf neu, statt den veralteten stehen zu lassen', async () => {

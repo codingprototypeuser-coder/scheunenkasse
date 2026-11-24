@@ -1002,57 +1002,68 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       )}
 
       {ergebnis !== null && (
-        <section
-          role="status"
-          aria-labelledby="ergebnis-titel"
-          className="flex flex-col gap-2 rounded-kachel border border-rand p-4"
-        >
-          {/* tabIndex −1: nicht in der Tabulatorfolge, aber vom Programm
-              anspringbar. Der Fokus landet hier, weil der ausloesende Knopf
-              mit dem Dialog verschwunden ist. */}
-          <h2 id="ergebnis-titel" ref={ergebnisRef} tabIndex={-1} className="text-lg font-semibold">
-            Die Abrechnung ist gebucht
-          </h2>
-          {ergebnis.bereitsGebucht && (
-            <Hinweis titel="Schon vorhanden">
-              <p>
-                Diese Abrechnung war bereits gebucht. Der erste Versuch ist angekommen; die Zahlen
-                unten sind die gespeicherten.
-              </p>
-            </Hinweis>
-          )}
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-            <dt>Erwartet</dt>
-            <dd className="text-right">
-              <Betrag cent={ergebnis.sollCent} />
-            </dd>
-            <dt>Gezählt</dt>
-            <dd className="text-right">
-              <Betrag cent={ergebnis.istCent} />
-            </dd>
-            {/* Farblich abgesetzt: Der Unterschied ist die Zahl, wegen der
-                ueberhaupt gezaehlt wurde. Als Satz, nicht als Zahl mit
-                Vorzeichen (Spezifikation 3.0). */}
-            <dt className="font-semibold">Unterschied</dt>
-            <dd
-              className={`text-right font-semibold ${
-                ergebnis.differenzCent === 0 ? '' : 'text-gefahr'
-              }`}
-            >
-              <Unterschiedsatz cent={ergebnis.differenzCent} />
-            </dd>
-            <dt>In den Tresor</dt>
-            <dd className="text-right">
-              <Betrag cent={ergebnis.uebergabeCent} />
-            </dd>
-          </dl>
-          {/* Der Anlass kommt aus dem Formular: Er steht nicht im Ergebnis, und
+        <div className="flex flex-col gap-3">
+          <section
+            role="status"
+            aria-labelledby="ergebnis-titel"
+            className="flex flex-col gap-2 rounded-kachel border border-rand p-4"
+          >
+            {/* tabIndex −1: nicht in der Tabulatorfolge, aber vom Programm
+                anspringbar. Der Fokus landet hier, weil der ausloesende Knopf
+                mit dem Dialog verschwunden ist. */}
+            <h2 id="ergebnis-titel" ref={ergebnisRef} tabIndex={-1} className="text-lg font-semibold">
+              Die Abrechnung ist gebucht
+            </h2>
+            {ergebnis.bereitsGebucht && (
+              <Hinweis titel="Schon vorhanden">
+                <p>
+                  Diese Abrechnung war bereits gebucht. Der erste Versuch ist angekommen; die Zahlen
+                  unten sind die gespeicherten.
+                </p>
+              </Hinweis>
+            )}
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+              <dt>Erwartet</dt>
+              <dd className="text-right">
+                <Betrag cent={ergebnis.sollCent} />
+              </dd>
+              <dt>Gezählt</dt>
+              <dd className="text-right">
+                <Betrag cent={ergebnis.istCent} />
+              </dd>
+              {/* Farblich abgesetzt: Der Unterschied ist die Zahl, wegen der
+                  ueberhaupt gezaehlt wurde. Als Satz, nicht als Zahl mit
+                  Vorzeichen (Spezifikation 3.0). */}
+              <dt className="font-semibold">Unterschied</dt>
+              <dd
+                className={`text-right font-semibold ${
+                  ergebnis.differenzCent === 0 ? '' : 'text-gefahr'
+                }`}
+              >
+                <Unterschiedsatz cent={ergebnis.differenzCent} />
+              </dd>
+              <dt>In den Tresor</dt>
+              <dd className="text-right">
+                <Betrag cent={ergebnis.uebergabeCent} />
+              </dd>
+            </dl>
+          </section>
+          {/* GESCHWISTER DER BOX, NICHT DARIN: Die Box ist selbst eine
+              Live-Region, und der Knopf traegt eine eigene. Verschachtelte
+              Live-Regionen sagen Screenreader verschieden an, bis hin zur
+              ganzen Box bei jeder Meldung des Knopfs. Der Fokus bleibt auf der
+              Ueberschrift der Box.
+
+              Der Anlass kommt aus dem Formular: Er steht nicht im Ergebnis, und
               das Formular bleibt bis zum naechsten Zaehlen unveraendert (dann
               verschwindet auch das Ergebnis). Eine schon gebuchte Abrechnung
               wuerde mit dem Anlass des zweiten Versuchs geteilt, nicht mit dem
-              gespeicherten: dort steht der Verweis auf den Verlauf. */}
+              gespeicherten: Dort steht der Verweis auf die Liste der frueheren
+              Abrechnungen und ihren Knopf. */}
           {ergebnis.bereitsGebucht ? (
-            <p className="text-text-schwach">Zum Teilen die Abrechnung unten im Verlauf öffnen.</p>
+            <p className="text-text-schwach">
+              Zum Teilen die Abrechnung unten bei den früheren Abrechnungen mit „{DETAIL_OEFFNEN}“ öffnen.
+            </p>
           ) : (
             <div>
               <Teilenknopf
@@ -1068,7 +1079,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               />
             </div>
           )}
-        </section>
+        </div>
       )}
 
       {hatPeriode && zaehlkennung === null && (
