@@ -500,7 +500,7 @@ describe('Wochenuebersicht: Teilen', () => {
 
   it('nennt unter dem Knopf, welche Tabellen noch zu speichern sind', async () => {
     geladen().mockResolvedValue({
-      ...daten(),
+      ...mitAbend(),
       einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
       einkaeufeSummeCent: 61240,
     })
@@ -516,6 +516,7 @@ describe('Wochenuebersicht: Teilen', () => {
   })
 
   it('nennt ohne Einkaeufe nur die Tabelle der Abrechnungen', async () => {
+    geladen().mockResolvedValue(mitAbend())
     await bereit()
     const share = vi.fn().mockResolvedValue(undefined)
     teilenSetzen(share)
@@ -525,6 +526,55 @@ describe('Wochenuebersicht: Teilen', () => {
     expect(
       await screen.findByText('Die Tabelle bitte über „Abrechnungen als CSV“ speichern und anhängen.'),
     ).toBeTruthy()
+  })
+
+  // Spezifikation 3.8: Ohne Abrechnung haette die Abrechnungs-CSV nur die
+  // Kopfzeile. Sie geht dann ebenso wenig mit wie die leere Einkaeufe-CSV.
+  const MIT_EINKAUF = {
+    einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
+    einkaeufeSummeCent: 61240,
+  }
+
+  it('laesst die Abrechnungs-CSV weg, wenn nicht abgerechnet wurde', async () => {
+    geladen().mockResolvedValue(daten(MIT_EINKAUF))
+    await bereit()
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share, vi.fn().mockReturnValue(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1))
+    const geteilt = share.mock.calls[0]?.[0] as { files: File[] }
+    expect(geteilt.files.map((f) => f.name)).toEqual([
+      'scheunenkasse-wochenuebersicht-einkaeufe-2026-11-16-2026-11-22.csv',
+    ])
+  })
+
+  it('nennt ohne Abrechnung nur die Tabelle der Einkaeufe', async () => {
+    geladen().mockResolvedValue(daten(MIT_EINKAUF))
+    await bereit()
+    teilenSetzen(vi.fn().mockResolvedValue(undefined))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    expect(
+      await screen.findByText('Die Tabelle bitte über „Einkäufe als CSV“ speichern und anhängen.'),
+    ).toBeTruthy()
+  })
+
+  it('teilt ohne Abrechnung und ohne Einkauf nur den Text, ohne Satz zu Tabellen', async () => {
+    await bereit()
+    const share = vi.fn().mockResolvedValue(undefined)
+    const canShare = vi.fn().mockReturnValue(true)
+    teilenSetzen(share, canShare)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1))
+    const geteilt = share.mock.calls[0]?.[0] as { text: string; files?: File[] }
+    expect(geteilt.text.split('\n')[0]).toBe('Wochenübersicht 16.11.2026 bis 22.11.2026')
+    expect(geteilt.files).toBeUndefined()
+    expect(screen.queryByText(/speichern und anhängen/)).toBeNull()
   })
 
   it('nimmt die Meldung des Knopfs weg, sobald eine andere Woche geladen ist', async () => {

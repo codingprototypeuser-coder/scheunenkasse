@@ -74,6 +74,19 @@ function gleich(a: Zeitraum, b: Zeitraum): boolean {
 
 const LEERZEITRAUM_SATZ = 'Bitte „Von“ und „Bis“ wählen.'
 
+/**
+ * Der Satz unter „Teilen“, wenn das Geraet keine Dateien teilen kann. Er nennt
+ * genau die Tabellen, die mitgegangen waeren; ohne Tabelle gibt es keinen Satz.
+ */
+function tabellenhinweis(abende: boolean, einkaeufe: boolean): string | undefined {
+  if (abende && einkaeufe) {
+    return 'Die Tabellen bitte über „Abrechnungen als CSV“ und „Einkäufe als CSV“ speichern und anhängen.'
+  }
+  if (abende) return 'Die Tabelle bitte über „Abrechnungen als CSV“ speichern und anhängen.'
+  if (einkaeufe) return 'Die Tabelle bitte über „Einkäufe als CSV“ speichern und anhängen.'
+  return undefined
+}
+
 function Datumsfeld({
   beschriftung,
   wert,
@@ -376,22 +389,21 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             {/* Der key haengt den Knopf je Zeitraum neu ein: useAsync behaelt
                 die alten Daten bis zur Antwort, und „Text kopiert“ der
                 vorigen Woche bliebe sonst unter der neuen stehen. */}
-            {/* Ohne Einkaeufe geht nur die Abrechnungs-CSV mit: eine Datei
+            {/* Eine Datei geht nur mit, wenn ihre Tabelle Zeilen hat: Eine CSV
                 nur mit Kopfzeile ist im Chat Rauschen (Handabnahme
-                25.11.2026, Befund B-4). Der Satz fuer den Ersatzweg nennt
-                dann auch nur diese eine Tabelle. */}
+                25.11.2026, Befund B-4; Spezifikation 3.6 fuer die Einkaeufe,
+                3.8 fuer die Abrechnungen). Gibt es keine, geht nur der Text,
+                und der Satz fuer den Ersatzweg entfaellt mit ihnen. */}
             <Teilenknopf
               key={`${daten.von}|${daten.bis}`}
               auftrag={{
                 titel: 'Wochenübersicht',
                 text: wochenTeiltext(daten, ENTNAHMEZWECKE),
-                dateien: (csvDateien ?? []).slice(0, daten.einkaeufe.length === 0 ? 1 : 2),
+                dateien: (csvDateien ?? []).filter((_, i) =>
+                  i === 0 ? daten.abende.length > 0 : daten.einkaeufe.length > 0,
+                ),
               }}
-              tabellenhinweis={
-                daten.einkaeufe.length === 0
-                  ? 'Die Tabelle bitte über „Abrechnungen als CSV“ speichern und anhängen.'
-                  : 'Die Tabellen bitte über „Abrechnungen als CSV“ und „Einkäufe als CSV“ speichern und anhängen.'
-              }
+              tabellenhinweis={tabellenhinweis(daten.abende.length > 0, daten.einkaeufe.length > 0)}
             />
             <Link to="/verwaltung/auswertungen" className="ml-auto min-h-touch content-center underline">
               Zu den Umsätzen
