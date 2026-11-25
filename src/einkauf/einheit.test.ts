@@ -53,6 +53,7 @@ describe('zugangSatz', () => {
     [KASTEN, 24, 3, '24 Flaschen je Kasten oder Karton. In den Bestand kommen 72 Stück.'],
     [KASTEN, 24, null, '24 Flaschen je Kasten oder Karton.'],
     [KASTEN, 1, 2, 'Einzeln, ohne Kasten oder Karton. In den Bestand kommen 2 Stück.'],
+    [FLASCHE, 1, 2, 'Einzeln, ohne Kasten oder Karton. In den Bestand kommen 2 Stück.'],
     [FLASCHE, 24, 6, 'Einzeln gekauft. In den Bestand kommen 6 Stück.'],
     [FLASCHE, 24, null, 'Einzeln gekauft.'],
     [{ art: 'packung', groesse: 6 }, 24, 2, '6 Flaschen je Packung. In den Bestand kommen 12 Stück.'],

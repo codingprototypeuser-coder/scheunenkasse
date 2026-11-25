@@ -644,18 +644,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               const optionen = (['kasten', 'flasche', 'packung'] as const).filter(
                 (art) => !(art === 'kasten' && kastengroesse === 1),
               )
-              // Die Vorschau spricht von der SICHTBAREN Einheit: Bei Kastengroesse
-              // 1 steht „Flaschen“ im Radio, also heisst es „Einzeln gekauft“
-              // und nicht „ohne Kasten oder Karton“. Die Datenbank bekommt
-              // dasselbe (gebindeGroesse null = Kastengroesse 1).
+              // Die Vorschau bekommt die GESPEICHERTE Einheit: einheit.ts nennt bei
+              // Kastengroesse 1 fuer Kasten und Flasche denselben Satz.
               const vorschau =
                 gewaehlt === undefined
                   ? ''
-                  : zugangSatz(
-                      sichtbar === 'packung' ? einheit : { art: sichtbar },
-                      gewaehlt.gebindeGroesse,
-                      zeile.position.anzahlGebinde,
-                    )
+                  : zugangSatz(einheit, gewaehlt.gebindeGroesse, zeile.position.anzahlGebinde)
               return (
                 <li key={zeilenId} className="border-b border-rand pb-4">
                   {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit

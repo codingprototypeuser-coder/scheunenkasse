@@ -121,18 +121,22 @@ describe('EinkaufNeu', () => {
     expect(position.getByText('24 Flaschen je Kasten oder Karton.')).toBeDefined()
   })
 
-  it('sagt bei einem Getränk ohne Kasten „einzeln gekauft“ statt „1 Flaschen je Kasten“', async () => {
+  it('sagt bei einem Getränk ohne Kasten „einzeln, ohne Kasten oder Karton“ statt „1 Flaschen je Kasten“', async () => {
     // Review-Fund: 1 ist der Vorgabewert von p_gebinde_groesse in
     // artikel_speichern; der Plural waere dort falsch und der Satz schief. Die
-    // Maske zeigt dort „Flaschen“ als gewaehlt, und die Vorschau spricht mit.
+    // Maske zeigt dort „Flaschen“ als gewaehlt; derselbe Zustand, derselbe Satz,
+    // auch nach einem Klick auf „Flaschen“ (Spezifikation 3.10).
     await baue()
     const position = within(screen.getByRole('listitem'))
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
-    expect(position.getByText('Einzeln gekauft.')).toBeDefined()
+    expect(position.getByText('Einzeln, ohne Kasten oder Karton.')).toBeDefined()
 
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '3' } })
-    expect(position.getByText('Einzeln gekauft. In den Bestand kommen 3 Stück.')).toBeDefined()
+    expect(position.getByText('Einzeln, ohne Kasten oder Karton. In den Bestand kommen 3 Stück.')).toBeDefined()
     expect(position.queryByText(/Flaschen je/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Flaschen' }))
+    expect(position.getByText('Einzeln, ohne Kasten oder Karton. In den Bestand kommen 3 Stück.')).toBeDefined()
   })
 
   it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
@@ -440,6 +444,12 @@ describe('EinkaufNeu: Einheit je Position', () => {
     await screen.findByText(/Lieferung gespeichert:/)
     expect(radio('Kästen oder Kartons').checked).toBe(true)
     expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
+    // Das Feld ist unter „Kästen oder Kartons“ ohnehin verborgen; erst der Wechsel
+    // auf „Packung“ zeigt, ob die alte Größe zurückgekehrt ist.
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.click(radio('Packung'))
+    expect((screen.getByLabelText('Flaschen je Packung') as HTMLInputElement).value).toBe('')
+    expect(screen.getByText(/Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen\./)).toBeDefined()
   })
 })
 

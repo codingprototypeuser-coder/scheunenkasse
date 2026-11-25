@@ -66,11 +66,13 @@ export function zugangSatz(einheit: Einheit, kastengroesse: number, anzahl: numb
   const je = flaschenJeEinheit(einheit, kastengroesse)
   if (je === null || je < 1) return ''
   let kopf: string
-  if (einheit.art === 'flasche') kopf = 'Einzeln gekauft.'
-  else if (einheit.art === 'kasten' && kastengroesse === 1) {
-    // Groesse 1 ist der Vorgabewert von artikel_speichern: Einzelware ohne Kasten.
+  if (einheit.art !== 'packung' && kastengroesse === 1) {
+    // Groesse 1 ist der Vorgabewert von artikel_speichern: Einzelware ohne
+    // Kasten. Kasten und Flasche zeigen dort denselben Zustand (die Maske
+    // zeigt „Flaschen“), also auch denselben Satz (Spezifikation 3.10).
     kopf = 'Einzeln, ohne Kasten oder Karton.'
-  } else if (einheit.art === 'kasten') kopf = `${String(je)} Flaschen je Kasten oder Karton.`
+  } else if (einheit.art === 'flasche') kopf = 'Einzeln gekauft.'
+  else if (einheit.art === 'kasten') kopf = `${String(je)} Flaschen je Kasten oder Karton.`
   else if (je === 1) kopf = '1 Flasche je Packung.'
   else kopf = `${String(je)} Flaschen je Packung.`
   if (anzahl === null || anzahl <= 0) return kopf
