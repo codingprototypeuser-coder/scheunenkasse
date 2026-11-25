@@ -353,6 +353,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
     () => ladeBestandsmengen(client),
     [client],
     zustand.daten,
+    zustand.laedtNach || zustand.phase === 'laedt',
   )
   const alle =
     zustand.phase === 'bereit' ? mitLiveBestand(zustand.daten, (z) => z.artikelId, liveMengen) : []

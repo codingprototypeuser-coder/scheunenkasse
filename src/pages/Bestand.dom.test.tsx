@@ -1189,6 +1189,39 @@ describe('Bestand: live (N-03)', () => {
     expect(within(zeileVon('Pils 0,5 l')).getAllByRole('cell')[2]?.textContent).toBe('11 Stück')
   })
 
+  it('laesst „Neu laden“ einen aelteren Live-Wert ersetzen, auch bei stehendem Kanal', async () => {
+    await baueMitBestand([PILS])
+    ereignis('a-pils', 7)
+    expect(within(zeileVon('Pils 0,5 l')).getAllByRole('cell')[2]?.textContent).toBe('7 Stück')
+
+    vi.mocked(ladeBestand).mockResolvedValue([{ ...PILS, menge: 3 }])
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+
+    await waitFor(() =>
+      expect(within(zeileVon('Pils 0,5 l')).getAllByRole('cell')[2]?.textContent).toBe('3 Stück knapp'),
+    )
+  })
+
+  it('behaelt ein Ereignis, das waehrend „Neu laden“ eintrifft, gegen dessen aeltere Antwort', async () => {
+    await baueMitBestand([PILS])
+    let antworte: (zeilen: BestandZeile[]) => void = () => undefined
+    vi.mocked(ladeBestand).mockReturnValue(
+      new Promise<BestandZeile[]>((resolve) => {
+        antworte = resolve
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+
+    ereignis('a-pils', 9)
+    await act(async () => {
+      antworte([{ ...PILS, menge: 3 }])
+      await Promise.resolve()
+    })
+
+    expect(within(zeileVon('Pils 0,5 l')).getAllByRole('cell')[2]?.textContent).toBe('9 Stück')
+  })
+
   it('zeigt im offenen Bruchdialog den Live-Bestand unter „Gerade da“', async () => {
     await baueMitBestand([BIER_HELL])
     const dialog = await oeffneBruchdialog()

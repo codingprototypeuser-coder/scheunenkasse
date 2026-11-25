@@ -9,20 +9,20 @@ import { useEffect, useRef, useState } from 'react'
  * dasselbe Muster wie useAsync(() => ladeX(client), [client]). lib/ darf
  * data/ nicht importieren; die Seite fuegt beides zusammen.
  *
- * DIE REIHENFOLGE ZWEIER QUELLEN. Das Overlay hat zwei Zufluesse: Ereignisse
- * und das Nachladen beim (Wieder-)Verbinden. Ein Nachladen liest einen
- * Schnappschuss; trifft WAEHREND seines Flugs ein Ereignis ein, ist dieses
- * mindestens so frisch wie der Schnappschuss (gleicher Wert, oder eine
- * spaetere Aenderung). Deshalb zaehlt jedes Ereignis eine laufende Nummer
- * hoch, und der Schnappschuss ueberschreibt nur Getraenke, deren letztes
- * Ereignis vor seinem Start lag.
+ * DREI QUELLEN, EINE ORDNUNG. Die Zahl einer Zeile kommt aus einem Ereignis,
+ * aus dem Nachladen beim (Wieder-)Verbinden oder aus der Ladung der Seite
+ * selbst (`basis`). Ein Lesevorgang liest einen Schnappschuss; trifft WAEHREND
+ * seines Flugs ein Ereignis ein, ist dieses mindestens so frisch wie der
+ * Schnappschuss (gleicher Wert, oder eine spaetere Aenderung). Deshalb zieht
+ * jeder Vorgang eine Nummer aus EINEM Takt: jedes Ereignis, jeder Start eines
+ * Nachladens und jeder Start einer Seitenladung (`laedt` wird wahr). Die
+ * Regel ist fuer alle gleich: Was nach dem Start eines Lesevorgangs kam,
+ * ueberlebt dessen Antwort; was vorher kam, ersetzt sie.
  *
- * SOLANGE VERBUNDEN, GEWINNT DAS OVERLAY gegen die Seitendaten: Jede Aenderung
- * erzeugt ein Ereignis, das Overlay ist also nie aelter als ein Seitenlauf.
- * OHNE VERBINDUNG gilt das nicht mehr — die Kasse laedt nach jedem Bon neu, und
- * ein altes Overlay verdeckte dann frischere Zahlen. Deshalb wirft der Hook
- * sein Overlay weg, sobald sich `basis` (die Seitendaten) aendert, waehrend
- * keine Verbindung steht. Beim Wiederverbinden laedt er ohnehin neu.
+ * DAS GILT AUCH BEI STEHENDER VERBINDUNG. Ein Kanal kann tot sein, bevor er
+ * es meldet (Tablet aus dem Schlaf, die Kasse laedt beim Aufwachen neu), und
+ * dann muss „Neu laden“ die Zahl richten koennen. Ein Overlay, das jede
+ * Seitenladung schluege, machte genau das unmoeglich.
  *
  * KEIN STILLES SCHEITERN, ABER AUCH KEIN LAERM AM TRESEN. Faellt das Abo aus,
  * zeigt die Seite weiter ihre geladenen Zahlen und bleibt voll benutzbar; der
@@ -50,6 +50,7 @@ export function useLiveBestand(
   ladeMengen: () => Promise<Bestandsmengen>,
   abhaengigkeiten: unknown[],
   basis: unknown,
+  laedt: boolean,
 ): Bestandsmengen {
   const [mengen, setMengen] = useState<Bestandsmengen>(LEER)
 
@@ -63,19 +64,26 @@ export function useLiveBestand(
   ladeRef.current = ladeMengen
   /* oxlint-enable react/refs */
 
-  const verbundenRef = useRef(false)
+  // Der Takt und, je Getraenk, die Nummer des Vorgangs, der den Wert im
+  // Overlay gesetzt hat. Refs, weil Abo und Seitenladung ihn teilen.
+  const taktRef = useRef(0)
+  const zuletztRef = useRef(new Map<string, number>())
+  const ladeStartRef = useRef<number | null>(null)
+  const laedtRef = useRef(laedt)
+  /* oxlint-disable react/refs */
+  laedtRef.current = laedt
+  /* oxlint-enable react/refs */
 
   useEffect(() => {
     let aktiv = true
     let ausgefallen = false
-    let nummer = 0
-    const zuletzt = new Map<string, number>()
+    const zuletzt = zuletztRef.current
+    const takt = () => ++taktRef.current
 
     const handler: LiveBestandHandler = {
       beiMenge(artikelId, menge) {
         if (!aktiv) return
-        nummer += 1
-        zuletzt.set(artikelId, nummer)
+        zuletzt.set(artikelId, takt())
         setMengen((vorher) => {
           if (vorher.get(artikelId) === menge) return vorher
           const neu = new Map(vorher)
@@ -85,20 +93,24 @@ export function useLiveBestand(
       },
       beiVerbunden() {
         if (!aktiv) return
-        verbundenRef.current = true
         ausgefallen = false
         // Bei JEDEM Verbinden, auch dem ersten: Zwischen dem Laden der Seite
         // und dem Beitritt zum Kanal kann schon verkauft worden sein.
-        const start = nummer
+        const start = takt()
         ladeRef.current().then(
           (frisch) => {
             if (!aktiv) return
+            // Ausserhalb des Updaters entschieden: Die Nummern stehen JETZT
+            // fest, ein spaeteres Ereignis reiht seinen Updater dahinter ein.
+            const uebernehmen: Array<[string, number]> = []
+            for (const [artikelId, menge] of frisch) {
+              if ((zuletzt.get(artikelId) ?? 0) > start) continue
+              zuletzt.set(artikelId, start)
+              uebernehmen.push([artikelId, menge])
+            }
             setMengen((vorher) => {
               const neu = new Map(vorher)
-              for (const [artikelId, menge] of frisch) {
-                if ((zuletzt.get(artikelId) ?? 0) > start) continue
-                neu.set(artikelId, menge)
-              }
+              for (const [artikelId, menge] of uebernehmen) neu.set(artikelId, menge)
               return neu
             })
           },
@@ -115,7 +127,6 @@ export function useLiveBestand(
       },
       beiAusfall(grund) {
         if (!aktiv) return
-        verbundenRef.current = false
         if (ausgefallen) return
         ausgefallen = true
         // Der Kanal versucht es selbst erneut; beim Wiederverbinden laedt
@@ -140,18 +151,40 @@ export function useLiveBestand(
       // ERST die eigene Abmeldung vermerken, DANN den Kanal schliessen: Das
       // Schliessen meldet CLOSED, und das ist kein Ausfall.
       aktiv = false
-      verbundenRef.current = false
       abmelden?.()
+      zuletzt.clear()
       setMengen(LEER)
     }
     // Die Abhaengigkeiten reicht der Aufrufer herein wie bei useAsync.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, abhaengigkeiten)
 
-  // Neue Seitendaten ohne Verbindung: das Overlay ist nicht mehr sicher
-  // frischer als sie (Kopfkommentar).
+  // Eine Seitenladung beginnt: ihren Start im Takt vermerken. Der Effekt
+  // laeuft kurz NACH dem echten Start; ein Ereignis in dieser Luecke gilt
+  // dadurch als spaeter und ueberlebt — das ist nach der Regel oben harmlos,
+  // es ist mindestens so frisch wie die Antwort.
   useEffect(() => {
-    if (!verbundenRef.current) setMengen(LEER)
+    if (laedt) ladeStartRef.current = ++taktRef.current
+  }, [laedt])
+
+  // Ihre Antwort kommt an: alles, was vor ihrem Start gesetzt wurde, weicht
+  // den Seitendaten. Ohne vermerkten Start (sollte nicht vorkommen) weicht
+  // alles bis jetzt. Laeuft schon die naechste Ladung (useAsync holt einen
+  // vorgemerkten Aufruf sofort nach), beginnt deren Takt hier.
+  useEffect(() => {
+    if (basis === null || basis === undefined) return
+    const grenze = ladeStartRef.current ?? ++taktRef.current
+    ladeStartRef.current = laedtRef.current ? ++taktRef.current : null
+    const zuletzt = zuletztRef.current
+    const weg: string[] = []
+    for (const [artikelId, nummer] of zuletzt) if (nummer < grenze) weg.push(artikelId)
+    if (weg.length === 0) return
+    for (const artikelId of weg) zuletzt.delete(artikelId)
+    setMengen((vorher) => {
+      const neu = new Map(vorher)
+      for (const artikelId of weg) neu.delete(artikelId)
+      return neu
+    })
   }, [basis])
 
   return mengen

@@ -45,8 +45,9 @@ function aufbau() {
 
 function starte(a: ReturnType<typeof aufbau>, basis: unknown = 1) {
   return renderHook(
-    ({ b }) => useLiveBestand(a.abonnieren, a.ladeMengen, ['client'], b),
-    { initialProps: { b: basis } },
+    ({ b, l }: { b: unknown; l: boolean }) =>
+      useLiveBestand(a.abonnieren, a.ladeMengen, ['client'], b, l),
+    { initialProps: { b: basis, l: false } },
   )
 }
 
@@ -107,27 +108,53 @@ describe('useLiveBestand', () => {
     expect(result.current.get(WASSER)).toBe(9)
   })
 
-  it('verwirft den eigenen Stand, wenn ohne Verbindung frische Seitendaten kommen', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const a = aufbau()
-    const { result, rerender } = starte(a, 1)
-
-    act(() => a.h().beiMenge(PILS, 2))
-    act(() => a.h().beiAusfall('TIMED_OUT'))
-    rerender({ b: 2 })
-
-    expect(result.current.size).toBe(0)
-    expect(warn).toHaveBeenCalled()
-  })
-
-  it('behaelt den eigenen Stand bei neuen Seitendaten, solange verbunden', async () => {
+  it('laesst eine spaetere Seitenladung aeltere Live-Werte ersetzen, auch verbunden', async () => {
     const a = aufbau()
     const { result, rerender } = starte(a, 1)
 
     act(() => a.h().beiVerbunden())
-    await a.antworte(new Map())
+    await a.antworte(new Map([[PILS, 12]]))
+    act(() => a.h().beiMenge(WASSER, 3))
+    // Die Seite laedt neu (Neu laden, Aufwachen, nach dem Buchen) ...
+    rerender({ b: 1, l: true })
+    // ... und ihre Antwort kommt an.
+    rerender({ b: 2, l: false })
+
+    expect(result.current.get(PILS)).toBeUndefined()
+    expect(result.current.get(WASSER)).toBeUndefined()
+  })
+
+  it('behaelt ein Ereignis, das waehrend der Seitenladung eintraf', () => {
+    const a = aufbau()
+    const { result, rerender } = starte(a, 1)
+
+    act(() => a.h().beiMenge(WASSER, 9))
+    rerender({ b: 1, l: true })
     act(() => a.h().beiMenge(PILS, 2))
-    rerender({ b: 2 })
+    rerender({ b: 2, l: false })
+
+    expect(result.current.get(PILS)).toBe(2)
+    expect(result.current.get(WASSER)).toBeUndefined()
+  })
+
+  it('behaelt den Schnappschuss, wenn er nach dem Start der Seitenladung begann', async () => {
+    const a = aufbau()
+    const { result, rerender } = starte(a, 1)
+
+    rerender({ b: 1, l: true })
+    act(() => a.h().beiVerbunden())
+    await a.antworte(new Map([[PILS, 12]]))
+    rerender({ b: 2, l: false })
+
+    expect(result.current.get(PILS)).toBe(12)
+  })
+
+  it('aendert nichts, solange die Seite keine Daten hat', () => {
+    const a = aufbau()
+    const { result, rerender } = starte(a, 1)
+
+    act(() => a.h().beiMenge(PILS, 2))
+    rerender({ b: null, l: false })
 
     expect(result.current.get(PILS)).toBe(2)
   })
@@ -150,7 +177,7 @@ describe('useLiveBestand', () => {
       throw new Error('kein Kanal')
     })
     const { result, unmount } = renderHook(() =>
-      useLiveBestand(abonnieren, () => Promise.resolve(new Map()), ['client'], 1),
+      useLiveBestand(abonnieren, () => Promise.resolve(new Map()), ['client'], 1, false),
     )
 
     expect(result.current.size).toBe(0)
@@ -170,6 +197,7 @@ describe('useLiveBestand', () => {
         () => Promise.reject(new Error('Netz')),
         ['client'],
         1,
+        false,
       ),
     )
     act(() => handler?.beiMenge(PILS, 4))

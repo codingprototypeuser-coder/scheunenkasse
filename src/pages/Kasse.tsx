@@ -129,6 +129,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
     () => ladeBestandsmengen(client),
     [client],
     zustand.daten,
+    zustand.laedtNach || zustand.phase === 'laedt',
   )
   const [bon, dispatch] = useReducer(bonReducer, null)
   const [versuch, setVersuch] = useState<Versuch>({ status: 'ruhe' })
