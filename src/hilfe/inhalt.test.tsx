@@ -408,6 +408,10 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
     expect(karte(HILFE.abschluss)).toContain('keinen Tresorbestand')
   })
 
+  it('erklaert bei den Preislisten, wie eine Liste „Nur manuell“ in der Übersicht heisst', () => {
+    expect(karte(HILFE.preislisten)).toContain('„Nur beim Einschalten“')
+  })
+
   it('nennt bei der Monatsabrechnung den Weg zur PDF-Datei am Rechner', () => {
     const monat = karte(HILFE.monatsabschluss)
     expect(monat).toContain('„Als PDF speichern“')

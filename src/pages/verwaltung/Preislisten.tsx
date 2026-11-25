@@ -17,6 +17,7 @@ import {
 import type { Beendung, Sonderliste, Uebersteuerung } from '../../data/preisliste'
 import type { Wiederholungsregel } from '../../preisliste/typen'
 import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
+import { regeltext } from '../../preisliste/regeltext'
 import { alsEingabewert, formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
@@ -535,16 +536,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   }
 
   function beschreibung(s: Sonderliste): string {
-    if (s.wiederholungsregel !== null) {
-      // `start` ist bereits eine reine Uhrzeit ("18:00") und kein
-      // Zeitstempel — formatiereZeitpunkt erwartet einen Zeitpunkt und
-      // waere hier die falsche Uebersetzung.
-      return `Wiederholt: ${s.wiederholungsregel.start} Uhr, ${String(s.wiederholungsregel.dauerMinuten)} Minuten`
-    }
+    if (s.wiederholungsregel !== null) return regeltext(s.wiederholungsregel)
     if (s.gueltigVon !== null && s.gueltigBis !== null) {
       return `Zeitfenster: ${formatiereZeitpunkt(s.gueltigVon)} bis ${formatiereZeitpunkt(s.gueltigBis)}`
     }
-    return 'Kein Zeitfenster hinterlegt'
+    // Die Liste „Nur manuell": Sie gilt, solange jemand sie einschaltet. Das
+    // ist eine Art der Gueltigkeit, kein fehlender Wert.
+    return 'Nur beim Einschalten'
   }
 
   /**

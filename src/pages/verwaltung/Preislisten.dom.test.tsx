@@ -108,6 +108,25 @@ describe('Preislisten', () => {
     expect(screen.getByText(/Sommerfest/)).toBeDefined()
   })
 
+  it('schreibt in „Gültigkeit“ die Wochentage aus und nennt die manuelle Liste ohne Fehlerton', async () => {
+    // Nutzerrueckmeldung: „Wiederholt: 18:00 Uhr, 240 Minuten" nannte keinen
+    // Tag, und „Kein Zeitfenster hinterlegt" las sich wie ein Fehler.
+    vi.mocked(ladeSonderlisten).mockResolvedValue([
+      { id: 's1', bezeichnung: 'Sommerfest', gueltigVon: null, gueltigBis: null, wiederholungsregel: null, aktiv: true },
+      { id: 's2', bezeichnung: 'Grillabend', gueltigVon: null, gueltigBis: null,
+        wiederholungsregel: { wochentage: [6, 5], start: '18:00', dauerMinuten: 360 }, aktiv: true },
+    ])
+    await baue()
+
+    const gueltigkeit = (name: string) => {
+      const zeile = screen.getByRole('link', { name }).closest('tr')
+      const zelle = zeile?.querySelector('[data-label="Gültigkeit"]')
+      return zelle?.textContent
+    }
+    expect(gueltigkeit('Grillabend')).toBe('Wiederholt: Fr und Sa, ab 18:00 Uhr, 6 Stunden')
+    expect(gueltigkeit('Sommerfest')).toBe('Nur beim Einschalten')
+  })
+
   it('legt ueber den Dialog eine neue Sonderliste mit Zeitfenster an', async () => {
     vi.mocked(speicherePreisliste).mockResolvedValue({
       id: 's2', bezeichnung: 'Weihnachtsmarkt', gueltigVon: '2026-12-01T00:00:00Z',
