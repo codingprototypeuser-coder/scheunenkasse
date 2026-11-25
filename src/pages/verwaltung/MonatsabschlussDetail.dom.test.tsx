@@ -192,8 +192,9 @@ describe('MonatsabschlussDetail', () => {
       .getAllByRole('cell')
       .filter((zelle) => zelle.getAttribute('data-label') === 'Merkmale')
       .map((zelle) => zelle.textContent)
-    // Der echte Abend und die Abrechnung ohne Angabe bleiben ohne Merkmal.
-    expect(merkmale).toEqual(['Test: Kasse ausprobiert, korrigiert', 'Übung', '', ''])
+    // Der echte Abend bleibt ohne Merkmal, auch mit Bezeichnung; die Abrechnung
+    // ohne Angabe heisst wie im Verlauf (F-54) „nicht festgehalten“.
+    expect(merkmale).toEqual(['Test: Kasse ausprobiert, korrigiert', 'Übung', '', 'nicht festgehalten'])
 
     const hinweise = screen.getByRole('region', { name: 'Hinweise' })
     expect(within(hinweise).getAllByRole('listitem').map((li) => li.textContent)).toEqual([

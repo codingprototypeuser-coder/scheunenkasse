@@ -9,8 +9,10 @@ describe('anlassMerkmal', () => {
   it('gibt einem echten Abend kein Merkmal, auch nicht mit Notiz', () => {
     expect(anlassMerkmal('betrieb', 'Sommerfest')).toBe('')
   })
-  it('bleibt leer ohne Angabe und bei alten Berichten ohne Anlass', () => {
-    expect(anlassMerkmal('unbekannt', null)).toBe('')
+  it('nennt eine Abrechnung ohne Angabe wie der Verlauf „nicht festgehalten“', () => {
+    expect(anlassMerkmal('unbekannt', null)).toBe('nicht festgehalten')
+  })
+  it('bleibt leer bei alten Berichten ohne Anlass', () => {
     expect(anlassMerkmal(null, null)).toBe('')
   })
 })

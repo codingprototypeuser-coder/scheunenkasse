@@ -1,4 +1,3 @@
-import { istTestOderUebung } from '../lib/anlass'
 import type { Anlassart } from './typen'
 
 /**
@@ -29,12 +28,13 @@ export function anlassMitNotiz(art: Anlassart, notiz: string | null): string {
 }
 
 /**
- * Das Anlassmerkmal einer Abrechnung im Monatsbericht (Ergaenzung 3.10): Test
- * und Uebung mit demselben Wortlaut wie ueberall ("Test: Notiz"), sonst leer.
- * Ein echter Abend ist der Normalfall und bekommt keins, auch nicht mit
- * Notiz; ebenso eine Abrechnung ohne Angabe und ein alter Bericht ohne Anlass
- * (null).
+ * Das Anlassmerkmal einer Abrechnung im Monatsbericht (Ergaenzung 3.10), nach
+ * derselben Regel wie der Verlauf der Abrechnungsseite (F-54): Jeder Anlass
+ * ausser dem echten Abend wird genannt, mit demselben Wortlaut wie ueberall
+ * ("Test: Notiz", "nicht festgehalten"). Der echte Abend ist der Normalfall und
+ * bekommt keins, auch nicht mit Notiz; ein alter Bericht ohne Anlass (null)
+ * ebenso nicht.
  */
 export function anlassMerkmal(art: Anlassart | null, notiz: string | null): string {
-  return art !== null && istTestOderUebung(art) ? anlassMitNotiz(art, notiz) : ''
+  return art === null || art === 'betrieb' ? '' : anlassMitNotiz(art, notiz)
 }
