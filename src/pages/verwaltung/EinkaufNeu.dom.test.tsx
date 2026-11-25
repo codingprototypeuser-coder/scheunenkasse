@@ -100,6 +100,24 @@ describe('EinkaufNeu', () => {
     expect(screen.getByRole('button', { name: 'Lieferung speichern' })).toBeDefined()
   })
 
+  it('zeigt je Position die Flaschen je Kasten und, sobald eine Anzahl steht, den Zugang in Stück', async () => {
+    // Nutzerrueckmeldung: Vor dem Speichern war nicht zu sehen, wie viele
+    // Flaschen eine Position in den Bestand bringt.
+    await baue()
+    const position = within(screen.getByRole('listitem'))
+    expect(position.queryByText(/Flaschen je Kasten oder Karton/)).toBeNull()
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(position.getByText('24 Flaschen je Kasten oder Karton.')).toBeDefined()
+
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '3' } })
+    expect(position.getByText('24 Flaschen je Kasten oder Karton. In den Bestand kommen 72 Stück.')).toBeDefined()
+
+    // Eine unlesbare Anzahl nennt keinen Zugang.
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2,5' } })
+    expect(position.getByText('24 Flaschen je Kasten oder Karton.')).toBeDefined()
+  })
+
   it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
     await baue()
     fuelleEineZeile()

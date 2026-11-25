@@ -145,6 +145,19 @@ function lesePreis(text: string): number | null {
   return gelesen.ok ? gelesen.cent : null
 }
 
+/**
+ * Was eine Position in den Bestand bringt, bevor gebucht wird
+ * (Nutzerrueckmeldung vom 19.11.2026). Die Kastengroesse kommt aus den schon
+ * geladenen Getraenken; eine eigene Abfrage braucht es nicht. Die Rechnung ist
+ * dieselbe, die wareneingang_buchen fuer den Bestand fuehrt (Anzahl mal
+ * Flaschen je Kasten); massgeblich bleibt die der Datenbank.
+ */
+function zugangSatz(gebindeGroesse: number, anzahl: number | null): string {
+  const kasten = `${String(gebindeGroesse)} Flaschen je Kasten oder Karton.`
+  if (anzahl === null || anzahl <= 0) return kasten
+  return `${kasten} In den Bestand kommen ${String(anzahl * gebindeGroesse)} Stück.`
+}
+
 /** Die erste fehlende Angabe einer Zeile, oder `null` fuer „vollstaendig“. */
 function luecke(position: ErfassungsPosition): Luecke | null {
   if (position.artikelId === null) return 'artikel'
@@ -603,6 +616,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             {zeilen.map((zeile, nummer) => {
               const { zeilenId } = zeile.position
               const artikelAuswahl = auswahl(artikel, zeile.position.artikelId)
+              const gewaehlt = artikel.find((eintrag) => eintrag.id === zeile.position.artikelId)
               return (
                 <li key={zeilenId} className="border-b border-rand pb-4">
                   {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit
@@ -749,6 +763,13 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       Entfernen
                     </Knopf>
                   </div>
+                  {/* Live, damit die Stueckzahl nach dem Tippen der Anzahl
+                      auch ohne Blick auf den Bildschirm ankommt. */}
+                  {gewaehlt !== undefined && (
+                    <p aria-live="polite" className="mt-2 text-sm text-text-schwach">
+                      {zugangSatz(gewaehlt.gebindeGroesse, zeile.position.anzahlGebinde)}
+                    </p>
+                  )}
                 </li>
               )
             })}
