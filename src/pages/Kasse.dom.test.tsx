@@ -1094,7 +1094,9 @@ describe('Kasse', () => {
     await warteAufKacheln()
     // Der Bon hat schon eine Position, bevor die Liste wechselt: Nur dann
     // behaelt er seine Behauptung. Ein LEERER Bon nimmt die neue Liste
-    // (Ergaenzung 3.10 zu F-15, eigener Fall weiter unten).
+    // (Ergaenzung 3.10 zu F-15; eigener Fall in KasseFestpreise.dom.test.tsx,
+    // „gibt einem leeren Bon nach dem Einschalten die neue Liste, ohne Warnung
+    // beim Kassieren (F-15)“).
     fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
 
     // Die gerade aktive Liste wechselt, waehrend die Seite offen steht.
@@ -1127,15 +1129,22 @@ describe('Kasse', () => {
     expect(auftragNr(1).preislisteId).toBe('pl-abend')
   })
 
-  it('faellt ohne Datenstand auf die Listenkennung des gebuchten Auftrags zurueck und heilt sie mit dem naechsten Datenstand', async () => {
+  it('heilt die Platzhalter-Kennung, die der neue Bon ohne Datenstand bekommt, mit dem naechsten Datenstand', async () => {
     baue()
     await fuelleBon()
 
     // Ein gescheitertes Nachladen setzt die Phase auf 'fehler' und damit
-    // `zustand.daten` auf null (useAsync) — genau dann greift der Rueckfall.
-    // Das Nachladen, das der Erfolg selbst ausloest, gelingt wieder und bringt
-    // eine ANDERE Liste mit: Nur so unterscheidet dieser Fall den Rueckfall von
-    // einem Datenstand, der zufaellig dieselbe Kennung traegt.
+    // `zustand.daten` auf null (useAsync) — genau dann greift der Rueckfall
+    // `?? auftrag.preislisteId` (Kasse.tsx, verarbeiteAntwort). Das Nachladen,
+    // das der Erfolg selbst ausloest, gelingt wieder und bringt eine ANDERE
+    // Liste mit: Nur so zeigt der Fall, dass die Ankunft die Kennung ersetzt.
+    //
+    // DEN RUECKFALLWERT SELBST MISST DIESER FALL NICHT, und das mit Grund: Er
+    // ist ein Platzhalter. Ohne Datenstand stehen keine Kacheln, der leere Bon
+    // ist nicht kassierbar, und die naechste Ankunft gibt ihm die Kennung aus
+    // der Datenlast (leerer Bon im Ankunftseffekt). Kein Auftrag kann ihn je
+    // tragen — eine Mutation auf eine Unsinnskennung bleibt hier gruen, und
+    // das ist die Lage, kein Messfehler.
     vi.mocked(ladeKasse).mockImplementation(() =>
       Promise.resolve({
         ...DATEN,
@@ -1153,10 +1162,10 @@ describe('Kasse', () => {
     fireEvent.click(bezahlenKnopf('Buchen'))
     await screen.findByText(/Bon 17\/2026 gebucht/)
     // Im Augenblick des Erfolgs gab es keinen Datenstand: Der neue Bon entstand
-    // mit der Kennung des gebuchten Auftrags (pl-standard). Das Nachladen danach
-    // bringt die Abendliste, und weil der Bon noch leer ist, nimmt er sie
-    // (Ergaenzung 3.10 zu F-15). Ohne diese Heilung stuende hier pl-standard,
-    // und das erste Kassieren finge sich ein vermeidbares SK013.
+    // mit dem Platzhalter, der Kennung des gebuchten Auftrags. Das Nachladen
+    // danach bringt die Abendliste, und weil der Bon noch leer ist, nimmt er sie
+    // (Ergaenzung 3.10 zu F-15). Ohne diese Heilung stuende hier der
+    // Platzhalter, und das erste Kassieren finge sich ein vermeidbares SK013.
     await screen.findByText('Festpreise aktiv: Abendpreise')
 
     fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
@@ -2448,6 +2457,85 @@ describe('Kasse', () => {
     expect(imDialog.queryByText('Der Auftrag ist leer.')).toBeNull()
     // Und er kommt benutzbar zurueck, nicht bloss leer.
     expect(imDialog.getByRole('button', { name: 'Buchen' }).getAttribute('aria-disabled')).toBeNull()
+  })
+
+  // DER LEERE BON IM ANKUNFTSEFFEKT (Ergaenzung 3.10 zu F-15, Kasse.tsx um
+  // :273): Nimmt er die neue Liste, ist das ein Kennungswechsel (R150) — Marke,
+  // Warnung, Zaehler und `angewandt` fallen mit. Die vier Setzer dort stehen
+  // NICHT in kennungswechsel(), also misst sie kein anderer Fall: Gemessen am
+  // 25.11.2026, ohne die vier Zeilen blieben alle Faelle beider Kassendateien
+  // gruen. Seit diesem Fall macht JEDE der vier, einzeln entfernt, ihn rot.
+  // Zwei Ankuenfte, weil Marke und Warnung nie zugleich stehen —
+  // verarbeiteFehler raeumt die Warnung, wenn es die Marke setzt.
+  it('raeumt Marke, Warnung und Zaehlung, wenn ein leerer Bon die neue Liste nimmt (Ergaenzung 3.10)', async () => {
+    const abendliste = { id: 'pl-abend', bezeichnung: 'Abendpreise', istStandard: false, giltBis: null }
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK013)
+    baue()
+    await fuelleBon()
+
+    // Erste Ablehnung, angewandt: `angewandt` steht, der Bon traegt pl-neu.
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({
+        ...DATEN,
+        preise: NEUE_PREISE,
+        preisliste: { id: 'pl-neu', bezeichnung: 'Neue Preise', istStandard: false, giltBis: null },
+      }),
+    )
+    await buche(1)
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+
+    // Zweite Ablehnung mit angehaltener Ankunft: Zaehler 1, die Marke steht.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK013)
+    const ankunft = haengendeAnkunft()
+    await buche(2)
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(3)
+    })
+    expect(kassierenGrund()).toBe(SPERRGRUND_PREISE_SATZ)
+
+    // Den Bon leeren — Zeile fuer Zeile und NICHT ueber „Verwerfen“: Das waere
+    // selbst ein Kennungswechsel und raeumte die Marke, bevor die Ankunft kommt.
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Pils 0,5 l, entfernen' }))
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Cola 0,33 l, entfernen' }))
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
+
+    // Die Ankunft bringt eine ANDERE Liste: Der leere Bon nimmt sie.
+    await act(async () => {
+      ankunft({ ...DATEN, preise: NEUE_PREISE, preisliste: abendliste })
+    })
+    await screen.findByText('Festpreise aktiv: Abendpreise')
+
+    // Ohne die Raeumung stuende die Marke des alten Bons weiter da und
+    // sperrte „Kassieren“ mit „Die Preise werden neu geladen …“ — fuer immer,
+    // denn ihre Bonkennung kommt nicht wieder.
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    expect(kassierenGrund()).toBeNull()
+    expect(kassierenKnopf().getAttribute('aria-disabled')).toBeNull()
+    expect(satzVon(meldung())).toBe('')
+
+    // ZAEHLER UND `angewandt`: Die naechste Ablehnung ist die ERSTE des neuen
+    // Bons und traegt keinen Uhrzeit-Satz. Ohne die Raeumung zaehlte sie als
+    // Wiederholung des alten Vorgangs.
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, preise: NEUE_PREISE, preisliste: abendliste }),
+    )
+    vi.mocked(kassiereBon).mockRejectedValueOnce(SK013)
+    await buche(3)
+    await screen.findByText(PREISE_GEAENDERT_SATZ)
+    expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ])
+
+    // DIE WARNUNG: Sie steht jetzt ohne Marke. Bon leeren, die Standardliste
+    // kehrt zurueck — der leere Bon nimmt sie, und die Warnung geht mit.
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Cola 0,33 l, entfernen' }))
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve({ ...DATEN }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(screen.queryByText('Festpreise aktiv: Abendpreise')).toBeNull()
+    })
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    expect(screen.queryByText(PREISE_GEAENDERT_SATZ)).toBeNull()
+    expect(satzVon(meldung())).toBe('')
+    expect(kassierenKnopf().getAttribute('aria-disabled')).toBeNull()
   })
 })
 

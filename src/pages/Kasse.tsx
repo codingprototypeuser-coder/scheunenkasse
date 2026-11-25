@@ -432,7 +432,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // aktive Liste zwischen zwei Bons, buchte der Folgebon sonst gegen eine
     // veraltete Behauptung und finge sich ein vermeidbares SK013. Der
     // Rueckfall greift nur, wenn gerade kein Datenstand vorliegt
-    // (gescheitertes Nachladen).
+    // (gescheitertes Nachladen), und ist ein PLATZHALTER: Ohne Datenstand
+    // stehen keine Kacheln, der leere Bon ist nicht kassierbar, und die
+    // naechste Ankunft gibt ihm die Kennung aus der Datenlast (leerer Bon im
+    // Ankunftseffekt). Kein Auftrag traegt ihn je, deshalb misst ihn auch
+    // kein Fall — gemessen wird die Heilung.
     dispatch({
       typ: 'neuerBon',
       preislisteId: datenRef.current?.preisliste.id ?? auftrag.preislisteId,
