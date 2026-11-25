@@ -34,7 +34,7 @@ jobs:
 
       # --coverage ist NICHT dekorativ: ohne das Flag sammelt Vitest keine
       # Abdeckung, und der thresholds-Block in vitest.config.ts ist wirkungslos.
-      # Eine Abdeckungsregression auf money.ts oder offlineQueue.ts erreicht
+      # Eine Abdeckungsregression auf money.ts oder bonReducer.ts erreicht
       # sonst still den Merge — und das sind genau die Dateien, an denen Geld
       # haengt.
       - name: Tests

@@ -27,9 +27,11 @@ import { useEffect, useRef, useState } from 'react'
  * KEIN STILLES SCHEITERN, ABER AUCH KEIN LAERM AM TRESEN. Faellt das Abo aus,
  * zeigt die Seite weiter ihre geladenen Zahlen und bleibt voll benutzbar; der
  * Ausfall steht als console.warn da, einmal je Ausfall und nicht je
- * Wiederholungsversuch des Kanals. Eine Anzeige gibt es nicht, weil es keine
- * gibt, die sie spiegeln koennte: Der Verbindungsstatus aus N-05 ist noch
- * nicht gebaut.
+ * Wiederholungsversuch des Kanals. Dazu gibt der Hook den Zustand des Abos
+ * heraus (`abo`): 'verbindet' bis zum ersten SUBSCRIBED, 'live' solange es
+ * steht, 'unterbrochen' nach einem Ausfall oder wenn das Abo gar nicht erst
+ * angelegt werden konnte. Daraus macht src/lib/verbindungshinweis.ts den
+ * ruhigen Hinweis aus N-05; der Hook selbst zeigt nichts an.
  */
 
 export interface LiveBestandHandler {
@@ -43,6 +45,14 @@ export interface LiveBestandHandler {
 
 export type Bestandsmengen = ReadonlyMap<string, number>
 
+/** Der Zustand des Abos, fuer den Verbindungshinweis (N-05). */
+export type AboStatus = 'verbindet' | 'live' | 'unterbrochen'
+
+export interface LiveBestand {
+  mengen: Bestandsmengen
+  abo: AboStatus
+}
+
 const LEER: Bestandsmengen = new Map()
 
 export function useLiveBestand(
@@ -51,8 +61,9 @@ export function useLiveBestand(
   abhaengigkeiten: unknown[],
   basis: unknown,
   laedt: boolean,
-): Bestandsmengen {
+): LiveBestand {
   const [mengen, setMengen] = useState<Bestandsmengen>(LEER)
+  const [abo, setAbo] = useState<AboStatus>('verbindet')
 
   // Die Funktionen wechseln bei jedem Rendern ihre Identitaet (Pfeil in der
   // Seite); das Abo haengt an `abhaengigkeiten`, nicht an ihnen. Dasselbe
@@ -99,6 +110,7 @@ export function useLiveBestand(
       beiVerbunden() {
         if (!aktiv) return
         ausgefallen = false
+        setAbo('live')
         // Bei JEDEM Verbinden, auch dem ersten: Zwischen dem Laden der Seite
         // und dem Beitritt zum Kanal kann schon verkauft worden sein.
         const start = takt()
@@ -135,6 +147,9 @@ export function useLiveBestand(
       },
       beiAusfall(grund) {
         if (!aktiv) return
+        // Vor der Entprellung unten: Der Zustand ist bei jeder Meldung
+        // derselbe, nur die Konsole soll ihn einmal je Ausfall hoeren.
+        setAbo('unterbrochen')
         if (ausgefallen) return
         ausgefallen = true
         // Der Kanal versucht es selbst erneut; beim Wiederverbinden laedt
@@ -153,6 +168,11 @@ export function useLiveBestand(
       // Ohne Abo bleibt die Seite, was sie vor N-03 war: geladen und mit
       // „Neu laden“. Das ist kein Grund, den Tresen anzuhalten.
       console.warn('Live-Bestand: Abo konnte nicht angelegt werden.', fehler)
+      // Ohne Abo laufen die Zahlen nicht mit; das sagt der Hinweis (N-05).
+      // Ueber beiAusfall, das den Zustand VOR seiner Entprellung setzt: Mit
+      // `ausgefallen` schon wahr bleibt es bei der einen Warnung oben.
+      ausgefallen = true
+      handler.beiAusfall('Abo nicht angelegt')
     }
 
     return () => {
@@ -162,6 +182,8 @@ export function useLiveBestand(
       abmelden?.()
       zuletzt.clear()
       setMengen(LEER)
+      // Ein neues Abo (anderer Client) beginnt wieder beim Verbinden.
+      setAbo('verbindet')
     }
     // Die Abhaengigkeiten reicht der Aufrufer herein wie bei useAsync.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -196,5 +218,5 @@ export function useLiveBestand(
     })
   }, [basis])
 
-  return mengen
+  return { mengen, abo }
 }

@@ -282,7 +282,7 @@ describe('Einkauf', () => {
     // EIN AppError UND KEIN NACKTES Error, und das ist nachgesehen und nicht
     // Geschmack: zuAppError klassifiziert ein gewoehnliches Error ohne Code
     // als 'dauerhaft' und ERSETZT seinen Satz durch den Ersatztext dieser
-    // Klasse (src/lib/errors.ts:144-147). Der Satz des Datenmoduls kaeme dann
+    // Klasse (src/lib/errors.ts:147-150). Der Satz des Datenmoduls kaeme dann
     // nie an der Seite an. Ein fertiger AppError geht seit Ruling R25
     // unveraendert hindurch — dieselbe Form wie Bestand.dom.test.tsx:504.
     vi.mocked(ladeLieferungen).mockRejectedValue(

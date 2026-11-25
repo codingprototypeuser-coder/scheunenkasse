@@ -9,6 +9,7 @@ import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { Neuladensymbol } from '../components/Neuladensymbol'
+import { Verbindungshinweis } from '../components/Verbindungshinweis'
 import { Warten } from '../components/Warten'
 import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
 import { abonniereBestand, ladeBestandsmengen, mitLiveBestand } from '../data/bestandLive'
@@ -21,6 +22,8 @@ import { leseGanzzahl } from '../lib/ganzzahl'
 import { neueKennung } from '../lib/kennung'
 import { useAsync } from '../lib/useAsync'
 import { useLiveBestand } from '../lib/useLiveBestand'
+import { useOnline } from '../lib/useOnline'
+import { bestandVerbindungSatz, useVerbindungshinweis } from '../lib/verbindungshinweis'
 import type { Kassenclient } from '../lib/supabase'
 
 /**
@@ -356,13 +359,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
 
   // N-03: Das Overlay aus Absolutwerten ueber die geladenen Zeilen. Der
   // Bestellvorschlag bleibt beim geladenen Stand (er rechnet in Postgres).
-  const liveMengen = useLiveBestand(
+  const { mengen: liveMengen, abo } = useLiveBestand(
     (handler) => abonniereBestand(client, handler),
     () => ladeBestandsmengen(client),
     [client],
     zustand.daten,
     zustand.laedtNach || zustand.phase === 'laedt',
   )
+  // N-05: der ruhige Hinweis, wenn die Zahlen nicht mitlaufen.
+  const stoerung = useVerbindungshinweis(abo, useOnline())
   const alle =
     zustand.phase === 'bereit' ? mitLiveBestand(zustand.daten, (z) => z.artikelId, liveMengen) : []
   const gezeigt = alle.filter((zeile) => passt(zeile, filter))
@@ -532,6 +537,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
           Der Bestand wird neu geladen …
         </p>
       )}
+
+      {/* Der Verbindungshinweis (N-05) bei der Statuszeile darueber. Die
+          Region steht immer da (R148 c), ein Satz nur, wenn Zahlen dastehen;
+          `empty:-mt-6` nimmt das `gap-6` der Seite zurueck, solange sie leer
+          ist. */}
+      <Verbindungshinweis
+        satz={bestandVerbindungSatz(stoerung, zustand.phase === 'bereit')}
+        leerAusgleich="empty:-mt-6"
+      />
 
       {zustand.phase === 'fehler' && (
         <Hinweis

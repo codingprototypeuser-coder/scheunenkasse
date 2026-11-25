@@ -205,8 +205,8 @@ describe('ladeArtikel', () => {
     // DER FALL, DER DEN STATUS TRAEGT (Muster aus bestand.test.ts:330-346):
     // Ohne zweites Argument entscheidet klassifiziere() nur am Wortlaut, und
     // ein gesetzter code ('PGRST301') fuehrt dort zu 'dauerhaft'
-    // (src/lib/errors.ts:75-93). 'auth' bleibt im Offlinepuffer und wird
-    // wiederholt, 'dauerhaft' geht in den Totbrief (N-05) — und am Bildschirm
+    // (src/lib/errors.ts:78-96). 'auth' ist erneut versuchbar, 'dauerhaft'
+    // wird als endgueltig angezeigt (N-05) — und am Bildschirm
     // stuende der falsche Satz. Jede der sechs Aufrufstellen dieser Datei hat
     // deshalb ihren eigenen Fall.
     expect((fehler as AppError).klasse).toBe('auth')
@@ -277,7 +277,7 @@ describe('ladeEinkaufspreise', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
     // Positiv statt "nicht der SK002-Satz": TEXT.dauerhaft aus
-    // src/lib/errors.ts:52. Eine Zusicherung, die nur EINEN falschen Wert
+    // src/lib/errors.ts:55. Eine Zusicherung, die nur EINEN falschen Wert
     // ausschliesst, laesst unendlich viele andere zu (Muster aus
     // bestand.test.ts).
     expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
@@ -784,7 +784,7 @@ describe('speichereArtikel', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
     // Positiv und damit schaerfer als drei Gegenproben: TEXT.dauerhaft aus
-    // src/lib/errors.ts:52 ist der EINZIGE zulaessige Satz hier. Eine zu weit
+    // src/lib/errors.ts:55 ist der EINZIGE zulaessige Satz hier. Eine zu weit
     // gefasste Bedingung ("jeder Fehler wird auf 23505 abgebildet") faellt
     // damit ebenso auf wie ein vierter, neu erfundener Wortlaut.
     expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
@@ -869,7 +869,7 @@ describe('loescheArtikel', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
     // Positiv statt "nicht der SK072-Satz": TEXT.dauerhaft aus
-    // src/lib/errors.ts:52.
+    // src/lib/errors.ts:55.
     expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
   })
 

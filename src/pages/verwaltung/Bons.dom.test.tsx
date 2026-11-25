@@ -83,7 +83,7 @@ function netzfehler(): AppError {
  * postgrest-js meldet ihn als regulaere Antwort mit `status: 0` und dem
  * Wortlaut des Browsers; daraus macht src/data/bon.ts:215 einen AppError der
  * Klasse `netz`. DIE KLASSE traegt den Fall, die `ursache` steht nur fuer die
- * Fehlersuche da — die Seite darf nie ueber sie verzweigen (errors.ts:13-15).
+ * Fehlersuche da — die Seite darf nie ueber sie verzweigen (errors.ts:16-18).
  */
 function zeitgrenzenfehler(): AppError {
   return new AppError(NETZSATZ, {
@@ -97,7 +97,7 @@ function zeitgrenzenfehler(): AppError {
  * Eine gepruefte Ablehnung der Datenbank: SK-Code, deutscher Satz, Status 400.
  *
  * `klasse: 'dauerhaft'` ist kein Beiwerk, sondern genau das, was
- * klassifiziere(fehler, 400) liefert (errors.ts:78-83) — nur so nimmt jeder
+ * klassifiziere(fehler, 400) liefert (errors.ts:81-86) — nur so nimmt jeder
  * SK-Fall den Weg, den er am Server auch naehme.
  */
 function skFehler(code: string, satz: string): AppError {
@@ -111,7 +111,7 @@ const SK018_SATZ = 'Dieser Bon wurde bereits zurückgenommen. Bitte die Liste ne
 const SK019_SATZ = 'Dieser Bon lässt sich nicht zurücknehmen. Bitte die Liste neu laden.'
 const SK030_SATZ =
   'Die Uhr dieses Geräts geht vor. Bitte die Uhrzeit prüfen; die Rücknahme wurde nicht gebucht.'
-/** Der Ersatzsatz aus errors.ts:55 — was ein Code traegt, den niemand kennt. */
+/** Der Ersatzsatz aus errors.ts:58 — was ein Code traegt, den niemand kennt. */
 const ERSATZSATZ = 'Der Vorgang wurde vom Server abgelehnt.'
 
 /** Eine Bonzeile, erkennbar an ihrer NUMMER — siehe den Kopf dieser Datei. */
@@ -854,7 +854,7 @@ describe('Bons — Storno', () => {
  * ueberdauert (Entwurf „Die fuenf Wege" 2-5, „Uebergaenge").
  *
  * Verzweigt wird ueberall ueber `.code` und `.klasse`, nie ueber den
- * Anzeigesatz (errors.ts:13-15, Ruling R164). Die Saetze stehen hier trotzdem
+ * Anzeigesatz (errors.ts:16-18, Ruling R164). Die Saetze stehen hier trotzdem
  * woertlich: Sie sind das, was der Verwalter liest, und die Seite reicht sie
  * unveraendert durch (R25).
  */

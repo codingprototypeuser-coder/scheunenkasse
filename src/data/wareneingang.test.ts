@@ -213,9 +213,9 @@ describe('ladeLieferungen', () => {
    * DER STATUS IST DER TRAEGER DER KLASSIFIKATION. 57014 ist ein
    * Nicht-SK-Code, also der einzige unterscheidende Fall: MIT Status 503 greift
    * istStoerung() und die Klasse ist 'netz'; OHNE zweites Argument schaltet der
-   * gesetzte code die Wortlautpruefung ab (src/lib/errors.ts:78-95) und die
-   * Klasse fiele auf 'dauerhaft'. 'netz' wird wiederholt, 'dauerhaft' geht in
-   * den Totbrief — die Verwechslung ist N-05, nicht Kosmetik.
+   * gesetzte code die Wortlautpruefung ab (src/lib/errors.ts:81-98) und die
+   * Klasse fiele auf 'dauerhaft'. 'netz' ist erneut versuchbar, 'dauerhaft'
+   * wird als endgueltig angezeigt — die Verwechslung ist N-05, nicht Kosmetik.
    */
   it('wirft bei einem Serverfehler und reicht den Status an zuAppError weiter', async () => {
     const { client } = fakeClient({

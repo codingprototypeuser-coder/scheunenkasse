@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Bestand } from './Bestand'
@@ -1278,5 +1278,107 @@ describe('Bestand: live (N-03)', () => {
     unmount()
 
     expect(liveAbmelden).toHaveBeenCalledTimes(1)
+  })
+})
+
+/** Der Verbindungshinweis (N-05); Aufbau wie in Kasse.dom.test.tsx. */
+describe('Bestand: Verbindungshinweis (N-05)', () => {
+  const OFFLINE_SATZ = 'Kein Netz. Die Zahlen sind vom letzten Laden.'
+  const NICHT_LIVE_SATZ = 'Bestand gerade nicht live. Die Zahlen sind vom letzten Laden.'
+  const LADEN = 'Der Bestand wird geladen …'
+  const verbindung = () => screen.getByRole('status', { name: 'Verbindung' })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  async function stehtLive() {
+    await baueMitBestand([PILS])
+    await act(async () => {
+      live?.beiVerbunden()
+      await Promise.resolve()
+    })
+    vi.useFakeTimers()
+  }
+
+  async function warte(ms: number) {
+    await act(async () => {
+      vi.advanceTimersByTime(ms)
+      await Promise.resolve()
+    })
+  }
+
+  it('zeigt nach mehr als 5 s ohne Abo ruhig den Satz und nimmt ihn wieder weg', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await stehtLive()
+    act(() => live?.beiAusfall('TIMED_OUT'))
+
+    await warte(4900)
+    expect(screen.queryByText(NICHT_LIVE_SATZ)).toBeNull()
+    await warte(200)
+    expect(verbindung().textContent).toBe(NICHT_LIVE_SATZ)
+
+    await act(async () => {
+      live?.beiVerbunden()
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(NICHT_LIVE_SATZ)).toBeNull()
+  })
+
+  it('sagt ohne Netz, dass die Zahlen vom letzten Laden sind', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await stehtLive()
+    // Wie im Geraet: Mit dem Netz faellt auch der Kanal. Offline schlaegt
+    // das Abo, es steht nur EIN Satz da.
+    act(() => live?.beiAusfall('CHANNEL_ERROR'))
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => {
+      window.dispatchEvent(new Event('offline'))
+    })
+
+    await warte(5100)
+    expect(verbindung().textContent).toBe(OFFLINE_SATZ)
+    expect(screen.queryByText(NICHT_LIVE_SATZ)).toBeNull()
+
+    // Netz zurueck, Kanal noch nicht: Die Stoerung dauert an, also steht
+    // gleich der zweite Satz da, ohne neue Frist.
+    onLine.mockReturnValue(true)
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(screen.queryByText(OFFLINE_SATZ)).toBeNull()
+    expect(verbindung().textContent).toBe(NICHT_LIVE_SATZ)
+
+    await act(async () => {
+      live?.beiVerbunden()
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(NICHT_LIVE_SATZ)).toBeNull()
+  })
+
+  it('zeigt nichts, solange alles steht, und die Region steht trotzdem da', async () => {
+    await stehtLive()
+    await warte(60_000)
+    expect(screen.queryByText(OFFLINE_SATZ)).toBeNull()
+    expect(screen.queryByText(NICHT_LIVE_SATZ)).toBeNull()
+    // R148 (c): dauerhaft und leer, sonst verschluckte sie die erste Ansage.
+    expect(verbindung().childNodes).toHaveLength(0)
+  })
+
+  it('redet waehrend der ersten Ladung nicht von Zahlen, die noch keiner sieht', async () => {
+    vi.useFakeTimers()
+    vi.mocked(ladeBestand).mockReturnValue(new Promise(() => {}))
+    baue()
+    await warte(6000)
+    expect(screen.getByText(LADEN)).toBeDefined()
+    expect(verbindung().childNodes).toHaveLength(0)
+
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => {
+      window.dispatchEvent(new Event('offline'))
+    })
+    await warte(6000)
+    expect(verbindung().childNodes).toHaveLength(0)
   })
 })

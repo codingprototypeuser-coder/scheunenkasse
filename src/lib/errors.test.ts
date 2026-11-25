@@ -60,7 +60,8 @@ describe('klassifiziere', () => {
   it('erkennt das abgelaufene Anmeldetoken am Status 401', () => {
     // Der teuerste Auslassungsfehler waere, das hier als dauerhaft zu lesen:
     // Nach einer laengeren Stoerung liefe das Token ab, und jeder Bon des
-    // Abends landete im Totbrief, obwohl er beim naechsten Versuch durchginge.
+    // Abends stuende als abgelehnt da, obwohl er beim naechsten Versuch
+    // durchginge.
     expect(klassifiziere({ message: 'JWT expired', code: 'PGRST301' }, 401)).toBe('auth')
   })
 

@@ -349,7 +349,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
     // DIE KLASSE ENTSCHEIDET VOR DEM CODE: Ein Netzfehler ist kein SK-Fehler
     // und wird ueber die Klasse erkannt, nie ueber einen Wortlaut (Ruling
     // R164). AppError.klasse ist 'netz' | 'auth' | 'dauerhaft'
-    // (src/lib/errors.ts:29).
+    // (src/lib/errors.ts:32).
     if (app.klasse === 'netz' || app.code === 'SK017') {
       // bargeldZurueck kommt als Parameter und nicht aus versuchRef: Ein Ref
       // laesst sich nicht auf eine Variante verengen, und der Wert steht im

@@ -2,10 +2,10 @@
  * Den Browser um dauerhaften Speicher bitten.
  *
  * Ohne diese Bitte darf ein Browser unter Speicherdruck den Ursprung
- * aufraeumen — und dabei faellt beides weg: die gespeicherte Sitzung (F-04,
- * das Personal muesste sich mitten im Betrieb neu anmelden) und spaeter der
- * Bonpuffer aus N-05, in dem unuebertragene Bons liegen. Der zweite Verlust
- * waere Umsatz, den niemand je wiedersieht.
+ * aufraeumen — und dabei faellt die gespeicherte Sitzung weg (F-04, das
+ * Personal muesste sich mitten im Betrieb neu anmelden). Einen Bonpuffer mit
+ * unuebertragenen Bons gibt es nicht (von N-05 ist nur der
+ * Verbindungshinweis gebaut); lokal liegt kein Umsatz, der verloren ginge.
  *
  * Die Funktion meldet, WAS passiert ist, und schreibt nichts ins Protokoll.
  * Das ist Absicht: Der Aufrufer entscheidet, ob das Ergebnis eine Meldung wert

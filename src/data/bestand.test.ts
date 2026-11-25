@@ -318,7 +318,7 @@ describe('ladeBestand', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
     // Positiv statt "nicht der andere Satz": TEXT.dauerhaft aus
-    // src/lib/errors.ts:52. Eine Zusicherung, die nur EINEN falschen Wert
+    // src/lib/errors.ts:55. Eine Zusicherung, die nur EINEN falschen Wert
     // ausschliesst, laesst unendlich viele andere zu.
     expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
     // Der Status wird WEITERGEREICHT. Ohne diese Zusicherung bliebe ein
@@ -338,9 +338,9 @@ describe('ladeBestand', () => {
 
     // DER FALL, DER DEN STATUS TRAEGT (Muster aus nutzerProfil.test.ts): Ohne
     // Status entscheidet klassifiziere() nur am Wortlaut, und ein gesetzter
-    // code ('PGRST301') fuehrt dort zu 'dauerhaft' (src/lib/errors.ts:75-93).
-    // 'auth' bleibt im Offlinepuffer und wird wiederholt, 'dauerhaft' geht in
-    // den Totbrief — die Verwechslung ist N-05, nicht Kosmetik.
+    // code ('PGRST301') fuehrt dort zu 'dauerhaft' (src/lib/errors.ts:78-96).
+    // 'auth' ist erneut versuchbar, 'dauerhaft' wird als endgueltig
+    // angezeigt — die Verwechslung ist N-05, nicht Kosmetik.
     expect((fehler as AppError).klasse).toBe('auth')
     expect((fehler as AppError).status).toBe(401)
   })
@@ -500,7 +500,7 @@ describe('korrigiereBestand', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('dauerhaft')
-    // Positiv statt zweier not.toBe: TEXT.dauerhaft (src/lib/errors.ts:52) ist
+    // Positiv statt zweier not.toBe: TEXT.dauerhaft (src/lib/errors.ts:55) ist
     // der EINE richtige Wert. Damit ist zugleich ausgeschlossen, dass hier der
     // SK070-Satz oder der Kommentarsatz aus Ruling R23/R24 erscheint — eine zu
     // weit gefasste Fehlerzuordnung faellt auf, ohne dass jeder falsche Wert
@@ -522,7 +522,7 @@ describe('korrigiereBestand', () => {
 
     // M1 SYMMETRIE: was fuer ladeBestand geprueft wird, wird auch hier
     // geprueft. Eine abgelaufene Anmeldung mitten in der Zaehlung ist kein
-    // Fall fuer den Totbrief — 'auth' wird wiederholt (N-05).
+    // endgueltiger Fehler — 'auth' ist erneut versuchbar (N-05).
     expect((fehler as AppError).klasse).toBe('auth')
     expect((fehler as AppError).status).toBe(401)
   })

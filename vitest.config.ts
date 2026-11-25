@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 
 // Zwei Umgebungen nebeneinander: Der weitaus groesste Teil der Logik (Geld,
-// Zeit, CSV, Bonpuffer, Bon-Reducer) ist reines TypeScript und laeuft in 'node'.
+// Zeit, CSV, Bon-Reducer) ist reines TypeScript und laeuft in 'node'.
 // Nur die wenigen Komponententests brauchen ein DOM und markieren das per
 // Dateiendung .dom.test.tsx — so zahlt nicht jede Testdatei die jsdom-Startzeit.
 export default defineConfig({
@@ -57,14 +57,11 @@ export default defineConfig({
       // (7.3) und ist damit Logik, keine Ansicht.
       include: ['src/lib/**', 'src/kasse/bonReducer.ts', 'src/kasse/menge.ts', 'src/data/**'],
       thresholds: {
-        // Die vier Dateien, an denen Geld haengt, bekommen eigene Schwellen.
+        // Eigene Schwellen fuer die Dateien, an denen Geld haengt, und csv.ts.
         // Ohne --coverage im CI waere dieser Block wirkungslos — siehe ci.yml.
         'src/lib/money.ts': { statements: 100, branches: 95, functions: 100, lines: 100 },
         // bonReducer.ts fuehrt die Bonsumme, deshalb dieselben Schwellen wie money.ts.
         'src/kasse/bonReducer.ts': { statements: 100, branches: 95, functions: 100, lines: 100 },
-        // Bis Etappe 7 gibt es die Datei nicht — eine Schwelle auf eine fehlende Datei
-        // ist still erfuellt, der Eintrag misst bis dahin nichts.
-        'src/lib/offlineQueue.ts': { statements: 95, branches: 90, functions: 100, lines: 95 },
         'src/lib/csv.ts': { statements: 95, branches: 90, functions: 100, lines: 95 },
       },
     },

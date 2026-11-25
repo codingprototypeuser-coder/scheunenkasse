@@ -3,12 +3,15 @@
  *
  * Zwei Aufgaben, die nicht dasselbe sind:
  *
- * 1. **Klassifizieren.** N-05 verlangt drei Klassen, nicht zwei. `netz` und
- *    `auth` bleiben im Offlinepuffer und werden wiederholt, `dauerhaft` kommt
- *    in den Totbrief und wird laut angezeigt. Wuerde `auth` als `dauerhaft`
- *    behandelt, landeten bei einer laengeren Stoerung nach Ablauf des
- *    Zugriffstokens die Bons eines ganzen Abends im Totbrief, obwohl sie beim
- *    naechsten Versuch durchgingen — der teuerste denkbare Auslassungsfehler.
+ * 1. **Klassifizieren.** N-05 verlangt drei Klassen, nicht zwei. Einen
+ *    Offlinepuffer gibt es nicht (von N-05 ist nur der Verbindungshinweis
+ *    gebaut). Bei `netz` und `auth` bleibt ein Bon an der Kasse gesperrt
+ *    stehen („Keine Antwort vom Server“) und wird von Hand erneut gesendet,
+ *    mit derselben Kennung und darum ohne Doppelbuchung. `dauerhaft` wird
+ *    angezeigt, bis auf SK017 („der Bon ist da, er war nur nicht lesbar“),
+ *    der denselben Weg geht (Kasse.tsx, `verarbeiteFehler`). Als `dauerhaft`
+ *    stuende `auth` nach Ablauf des Zugriffstokens als Ablehnung da, wo der
+ *    naechste Versuch durchginge — der teuerste denkbare Auslassungsfehler.
  *
  * 2. **Einen deutschen Satz liefern.** Angezeigt wird ausschliesslich
  *    `message`; verzweigt wird ausschliesslich ueber `code`. Eine Verzweigung
@@ -25,7 +28,7 @@
  * Schichtung aus CLAUDE.md erhalten.
  */
 
-/** netz und auth bleiben im Puffer, dauerhaft geht in den Totbrief (N-05). */
+/** netz und auth: erneut versuchbar (von Hand, kein Puffer); dauerhaft: angezeigt (N-05). */
 export type Fehlerklasse = 'netz' | 'auth' | 'dauerhaft'
 
 /** Die Form, die PostgREST und supabase-js gemeinsam haben. */

@@ -31,17 +31,19 @@ const wurzel = createRoot(wurzelElement)
 
 // Einmal um dauerhaften Speicher bitten. Ohne diese Bitte darf der Browser
 // unter Speicherdruck aufraeumen — und nimmt dabei die gespeicherte Sitzung
-// (F-04) und ab Etappe 7 den Bonpuffer mit unuebertragenen Bons (N-05) mit.
+// (F-04) mit. Einen Bonpuffer gibt es nicht (von N-05 ist nur der
+// Verbindungshinweis gebaut): Ein Bon ohne Antwort bleibt gesperrt auf dem
+// Bildschirm stehen und wird von Hand erneut gesendet.
 // Absichtlich ohne await: Die Antwort kommt je nach Browser erst nach einer
 // Nutzerinteraktion, und der Start der Kasse darf nicht darauf warten.
 void speicherDauerhaftAnfragen(navigator).then((zusage) => {
-  // Kein stiller Fang: Ein nicht dauerhafter Speicher ist ab Etappe 7 ein
-  // echtes Betriebsrisiko und gehoert deshalb in die Konsole. Eine Zeile beim
+  // Kein stiller Fang: Ein nicht dauerhafter Speicher kann mitten im Betrieb
+  // die Anmeldung kosten und gehoert deshalb in die Konsole. Eine Zeile beim
   // Start, nicht mehr.
   if (zusage !== 'gewaehrt') {
     console.warn(
-      `Dauerhafter Speicher: ${zusage}. Der Browser darf gespeicherte Sitzung und ` +
-        'Bonpuffer unter Speicherdruck verwerfen.',
+      `Dauerhafter Speicher: ${zusage}. Der Browser darf die gespeicherte Sitzung ` +
+        'unter Speicherdruck verwerfen.',
     )
   }
 })

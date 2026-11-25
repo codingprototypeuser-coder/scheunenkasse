@@ -174,8 +174,8 @@ describe('ladeKategorien', () => {
     // DER FALL, DER DEN STATUS TRAEGT (Muster aus bestand.test.ts:330-346):
     // Ohne zweites Argument entscheidet klassifiziere() nur am Wortlaut, und
     // ein gesetzter code ('PGRST301') fuehrt dort zu 'dauerhaft'
-    // (src/lib/errors.ts:75-93). 'auth' bleibt im Offlinepuffer und wird
-    // wiederholt, 'dauerhaft' geht in den Totbrief — die Verwechslung ist
+    // (src/lib/errors.ts:78-96). 'auth' ist erneut versuchbar, 'dauerhaft'
+    // wird als endgueltig angezeigt — die Verwechslung ist
     // N-05, nicht Kosmetik. Am Bildschirm ist der Unterschied der Satz:
     // "Die Anmeldung ist abgelaufen" statt "vom Server abgelehnt".
     expect((fehler as AppError).klasse).toBe('auth')
@@ -256,7 +256,7 @@ describe('speichereKategorie ohne Kennung (anlegen)', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     // Positiv statt "nicht die beiden anderen Saetze": TEXT.dauerhaft aus
-    // src/lib/errors.ts:52. Eine Zusicherung, die nur zwei falsche Werte
+    // src/lib/errors.ts:55. Eine Zusicherung, die nur zwei falsche Werte
     // ausschliesst, laesst unendlich viele andere zu (Muster aus
     // bestand.test.ts).
     expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
@@ -477,7 +477,7 @@ describe('loescheKategorie', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     // Positiv statt "nicht der 23503-Satz": TEXT.dauerhaft aus
-    // src/lib/errors.ts:52.
+    // src/lib/errors.ts:55.
     expect((fehler as AppError).message).toBe('Der Vorgang wurde vom Server abgelehnt.')
     expect((fehler as AppError).klasse).toBe('dauerhaft')
   })

@@ -583,6 +583,10 @@ export const HILFE = {
           holt Getränke und Preise frisch. Das ist nötig, wenn jemand anders
           gerade etwas geändert hat.
         </li>
+        <li>
+          „Kein Netz“ oder „Bestand gerade nicht live“ heisst: Die Verbindung
+          hakt seit mehr als fünf Sekunden, und nichts wird zwischengespeichert.
+        </li>
       </ul>
     ),
   },
@@ -642,6 +646,10 @@ export const HILFE = {
           „Auffüllen auf“ oder ist es
           kleiner als „Nachbestellen ab“, steht das Getränk ohne Zahl darin:
           „Auffüllen auf fehlt“.
+        </li>
+        <li>
+          „Kein Netz“ oder „Bestand gerade nicht live“ heisst: Die Zahlen laufen
+          gerade nicht mit und sind vom letzten Laden.
         </li>
       </ul>
     ),

@@ -8,6 +8,7 @@ import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Neuladensymbol } from '../components/Neuladensymbol'
 import { Rueckfrage } from '../components/Rueckfrage'
+import { Verbindungshinweis } from '../components/Verbindungshinweis'
 import { useNavigationssperre } from '../components/navigationssperreKontext'
 import { Warten } from '../components/Warten'
 import { abonniereBestand, ladeBestandsmengen, mitLiveBestand } from '../data/bestandLive'
@@ -45,6 +46,8 @@ import { rueckgeldCent } from '../lib/money'
 import type { Kassenclient } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
 import { useLiveBestand } from '../lib/useLiveBestand'
+import { useOnline } from '../lib/useOnline'
+import { kasseVerbindungSatz, useVerbindungshinweis } from '../lib/verbindungshinweis'
 import { KasseFestpreise } from './KasseFestpreise'
 
 /**
@@ -124,13 +127,17 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // die Kacheln (siehe `angebotene` unten) und nie in `zustand.daten`: Der
   // Ankunftseffekt, die Marke und `datenRef` haengen an der Identitaet der
   // geladenen Daten, und ein Ereignis ist keine Ankunft.
-  const liveMengen = useLiveBestand(
+  const { mengen: liveMengen, abo } = useLiveBestand(
     (handler) => abonniereBestand(client, handler),
     () => ladeBestandsmengen(client),
     [client],
     zustand.daten,
     zustand.laedtNach || zustand.phase === 'laedt',
   )
+  // N-05, nur der Hinweis: Er sagt, was gerade gestoert ist, und aendert
+  // keinen Ablauf. Ein Bon ohne Antwort bleibt wie bisher gesperrt stehen und
+  // wird von Hand erneut gesendet; einen Offlinepuffer gibt es nicht.
+  const stoerung = useVerbindungshinweis(abo, useOnline())
   const [bon, dispatch] = useReducer(bonReducer, null)
   const [versuch, setVersuch] = useState<Versuch>({ status: 'ruhe' })
   const [bezahlenOffen, setBezahlenOffen] = useState(false)
@@ -986,6 +993,15 @@ export function Kasse({ client }: { client: Kassenclient }) {
               : `Festpreise aktiv: ${daten.preisliste.bezeichnung} bis ${formatiereZeitpunkt(daten.preisliste.giltBis)}`}
           </p>
         )}
+
+        {/* Der Verbindungshinweis (N-05) neben der Festpreiszeile und wie sie
+            auf ALLEN Breiten: nicht in der Titelzeile, die am Handy weicht.
+            Die Region steht immer da (R148 c); ihr Satz ueber die Zahlen nur,
+            wenn `daten` da sind, der Satz „Kein Netz“ auch ohne, denn kein
+            Netz kann auch heissen, dass die Kasse gar nicht erst geladen hat.
+            `empty:-mt-3` nimmt das `gap-3` der section zurueck, solange die
+            Region leer ist. */}
+        <Verbindungshinweis satz={kasseVerbindungSatz(stoerung, daten !== null)} leerAusgleich="empty:-mt-3" />
 
         {zustand.phase === 'laedt' && <Warten text={LADEN_SATZ} />}
 
