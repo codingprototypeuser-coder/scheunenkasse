@@ -7,6 +7,7 @@ import { Dialog } from '../components/Dialog'
 import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { Neuladensymbol } from '../components/Neuladensymbol'
 import { Warten } from '../components/Warten'
 import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
@@ -277,11 +278,13 @@ function BruchDialog({
 
         <p className="text-sm text-text-schwach">Ein eingetragener Bruch lässt sich nicht löschen.</p>
 
-        <div className="flex flex-wrap gap-2">
-          <Knopf type="submit" betonung="haupt" disabled={!darfBuchen || bucht}>
+        {/* Zwei gleiche Rasterspalten (Spezifikation 3.7); ein Formular,
+            darum bleibt der Absendeknopf vorn. */}
+        <div className="grid grid-cols-2 gap-2">
+          <Knopf type="submit" betonung="haupt" symbol="bruch" disabled={!darfBuchen || bucht}>
             Bruch eintragen
           </Knopf>
-          <Knopf type="button" disabled={bucht} onClick={schliessen}>
+          <Knopf type="button" symbol="abbrechen" disabled={bucht} onClick={schliessen}>
             Abbrechen
           </Knopf>
         </div>
@@ -519,7 +522,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
           titel="Der Bestand konnte nicht geladen werden"
           // Ein Fehlerkasten, dessen Satz etwas verlangt, bietet die Handlung
           // daneben an (Review 14).
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           {/* Der Satz des Datenmoduls unveraendert, kein eigener Wortlaut und
               kein zweites Einwickeln (Ruling R25). Und ausdruecklich KEINE
@@ -634,7 +637,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   // (Review 14). Sie erneuert NUR die Sicht; "Neu laden" in der
                   // Kopfzeile bleibt daneben stehen, weil es beide Quellen
                   // anstoesst und der Bestand ja gerade nicht gestoert ist.
-                  aktionen={<Knopf onClick={vorschlag.neuLaden}>Erneut versuchen</Knopf>}
+                  aktionen={<Knopf symbol="erneut" onClick={vorschlag.neuLaden}>Erneut versuchen</Knopf>}
                 >
                   {/* Der Satz des Datenmoduls unveraendert, kein eigener
                       Wortlaut und kein zweites Einwickeln (Ruling R25). Und
@@ -804,21 +807,30 @@ export function Bestand({ client }: { client: Kassenclient }) {
                         )}
                       </td>
                       <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">{zeile.mindestbestand}</td>
-                      <td role="cell" data-label="Bruch" className="py-2">
+                      {/* data-label „Aktionen“ und nicht „Bruch“ (Spezifikation
+                          3.7): Am Telefon stand sonst „Bruch“ als Beschriftung
+                          vor dem Knopf „Bruch eintragen“, dasselbe Wort zweimal.
+                          Der Wert bindet in index.css die volle Kartenbreite
+                          und blendet die Beschriftung aus; der Spaltenkopf am
+                          Rechner bleibt „Bruch“. */}
+                      <td role="cell" data-label="Aktionen" className="py-2">
                         {/* Fuer jede Rolle und auch bei inaktiven Getraenken:
                             Restware kann zerbrechen. Der Name nennt das
                             Getraenk, damit der Knopf in einer Liste von
                             gleichlautenden Knoepfen unterscheidbar bleibt; das
                             sichtbare Wort steht im Namen (Label-in-Name). */}
-                        <Knopf
-                          aria-label={`${artikelName(zeile.bezeichnung, zeile.groesse)}: Bruch eintragen`}
-                          onClick={() => {
-                            setBruchMeldung(null)
-                            setBruchZiel(zeile)
-                          }}
-                        >
-                          Bruch eintragen
-                        </Knopf>
+                        <Zeilenaktionen>
+                          <Knopf
+                            aria-label={`${artikelName(zeile.bezeichnung, zeile.groesse)}: Bruch eintragen`}
+                            symbol="bruch"
+                            onClick={() => {
+                              setBruchMeldung(null)
+                              setBruchZiel(zeile)
+                            }}
+                          >
+                            Bruch eintragen
+                          </Knopf>
+                        </Zeilenaktionen>
                       </td>
                     </tr>
                   )
@@ -841,7 +853,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                 <Hinweis
                   art="fehler"
                   titel="Der eingetragene Bruch ließ sich nicht laden."
-                  aktionen={<Knopf onClick={bruchliste.neuLaden}>Erneut versuchen</Knopf>}
+                  aktionen={<Knopf symbol="erneut" onClick={bruchliste.neuLaden}>Erneut versuchen</Knopf>}
                 >
                   <p>{bruchliste.fehler.message}</p>
                 </Hinweis>

@@ -211,6 +211,7 @@ export function Bezahlen({
             aktionen={
               <Knopf
                 type="button"
+                symbol="erneut"
                 aria-busy={laeuft || undefined}
                 className="min-h-touch-kasse"
                 onClick={() => {
@@ -246,7 +247,7 @@ export function Bezahlen({
           {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
               traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
               „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
-          <Knopf type="button" disabled={laeuft} className="min-h-touch-kasse" onClick={onZurueck}>
+          <Knopf type="button" symbol="zurueck" disabled={laeuft} className="min-h-touch-kasse" onClick={onZurueck}>
             Zurück
           </Knopf>
           <Knopf

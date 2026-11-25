@@ -996,20 +996,22 @@ describe('Kasse', () => {
     fireEvent.click(bezahlenKnopf('Zurück'))
     expect(hinweisKnopf('Bon erneut senden').className).toContain('min-h-touch-kasse')
     expect(hinweisKnopf('Bon verwerfen').className).toContain('min-h-touch-kasse')
+    // Spezifikation 3.7: das feste Symbol der Handlung vor dem Wort.
+    expect(hinweisKnopf('Bon erneut senden').querySelector('svg[data-symbol="erneut"]')).not.toBeNull()
+    expect(hinweisKnopf('Bon verwerfen').querySelector('svg[data-symbol="loeschen"]')).not.toBeNull()
 
     fireEvent.click(hinweisKnopf('Bon verwerfen'))
     const rueckfrage = within(screen.getByRole('dialog'))
     expect(rueckfrage.getByRole('button', { name: 'Ja, verwerfen' }).className).toContain(
       'min-h-touch-kasse',
     )
-    expect(rueckfrage.getByRole('button', { name: 'Zurück' }).className).toContain(
+    expect(rueckfrage.getByRole('button', { name: 'Abbrechen' }).className).toContain(
       'min-h-touch-kasse',
     )
     // Und gleich breit (Nutzerentscheidung vom 18.09.2026): das Paar steht in
-    // einem Raster mit zwei Spalten, wie das derselben Rueckfrage im
-    // Bonbereich (Begruendung dort).
+    // einem Raster mit zwei Spalten, in der gemeinsamen Rueckfrage.tsx.
     const paarzeile = rueckfrage.getByRole('button', { name: 'Ja, verwerfen' }).parentElement
-    expect(paarzeile).toBe(rueckfrage.getByRole('button', { name: 'Zurück' }).parentElement)
+    expect(paarzeile).toBe(rueckfrage.getByRole('button', { name: 'Abbrechen' }).parentElement)
     expect(paarzeile?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
     gutgegangen.unmount()
 
@@ -1023,6 +1025,9 @@ describe('Kasse', () => {
     expect(screen.getByRole('button', { name: 'Erneut versuchen' }).className).toContain(
       'min-h-touch-kasse',
     )
+    expect(
+      screen.getByRole('button', { name: 'Erneut versuchen' }).querySelector('svg[data-symbol="erneut"]'),
+    ).not.toBeNull()
   })
 
   it('reicht die Handler des Bon-Bereichs an den Bon durch', async () => {
@@ -1327,14 +1332,27 @@ describe('Kasse', () => {
     expect(rueckfrage.getByText(VERWERFEN_GEBUCHT_SATZ)).toBeTruthy()
     expect(rueckfrage.getByRole('heading', { name: 'Bon verwerfen?' })).toBeTruthy()
 
-    // „Zurueck“ darin laesst die Sperre stehen.
-    fireEvent.click(rueckfrage.getByRole('button', { name: 'Zurück' }))
+    // Spezifikation 3.7: „Abbrechen“ steht zuerst und bekommt im Browser den
+    // Fokus (jsdom setzt keinen, geprueft wird die Reihenfolge). Der Satz zur
+    // Endgueltigkeit stimmt: Ein verworfener Bon kommt nicht zurueck.
+    expect(rueckfrage.getAllByRole('button').map((k) => k.textContent)).toEqual([
+      'Abbrechen',
+      'Ja, verwerfen',
+    ])
+    expect(rueckfrage.getByText('Das lässt sich nicht rückgängig machen.')).toBeTruthy()
+    expect(rueckfrage.getByRole('button', { name: 'Ja, verwerfen' }).className).toContain('bg-gefahr')
+
+    // „Abbrechen“ darin laesst die Sperre stehen und schickt nichts.
+    fireEvent.click(rueckfrage.getByRole('button', { name: 'Abbrechen' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(hinweisKnopf('Bon erneut senden')).toBeTruthy()
     expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OHNE_ANTWORT_SATZ)
+    expect(kassiereBon).toHaveBeenCalledTimes(1)
 
     fireEvent.click(hinweisKnopf('Bon verwerfen'))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Ja, verwerfen' }))
+    // Verwerfen ist ein Schritt im Geraet, kein zweiter Versuch beim Server.
+    expect(kassiereBon).toHaveBeenCalledTimes(1)
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()

@@ -344,7 +344,7 @@ describe('Bons — Laden', () => {
     await screen.findByText('Die Bons konnten nicht geladen werden')
 
     expect(within(alarm()).getByText(NETZSATZ)).toBeDefined()
-    expect(knopf('Liste neu laden')).toBeDefined()
+    expect(knopf('Liste neu laden').querySelector('svg[data-symbol="erneut"]')).not.toBeNull()
     // Kein Leerzustand ueber einer Stoerung: „Noch keine Bons" waere eine
     // Behauptung ueber die Daten, wo nur das Laden gescheitert ist.
     expect(screen.queryByText('Noch keine Bons')).toBeNull()
@@ -1077,6 +1077,10 @@ describe('Bons — Storno, wenn es nicht glatt geht', () => {
   it('laesst „Zurück" aus dem ruhenden Dialog den Vorgang ohne Meldung fallen', async () => {
     await baueMitStorno()
     fireEvent.click(stornoKnopf(47))
+
+    // Spezifikation 3.7: „Zurück“ ist der erste Knopf und bekommt im Browser
+    // beim Oeffnen den Fokus (jsdom setzt keinen, geprueft wird die Reihenfolge).
+    expect(within(dialog()).getAllByRole('button')[0]?.textContent).toBe('Zurück')
 
     fireEvent.click(dialogKnopf('Zurück'))
 

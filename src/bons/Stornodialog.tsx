@@ -4,6 +4,7 @@ import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { ENDGUELTIG_SATZ } from '../components/Rueckfrage'
 import {
   ABGELEHNT_TITEL,
   BARGELD_FRAGE,
@@ -93,6 +94,30 @@ export function Stornodialog({
           </Hinweis>
         )}
 
+        {/* Eine Ruecknahme bucht einen Gegenbon; der laesst sich nicht
+            wieder entfernen (Spezifikation 3.7). Steht in jedem Zustand,
+            auch vor „Rücknahme erneut senden“. */}
+        <p>{ENDGUELTIG_SATZ}</p>
+
+        {versuch.status === 'ohneAntwort' || (laeuft && wiederholtImDialog) ? null : <p>{BARGELD_FRAGE}</p>}
+
+        {/* „ZURUECK“ STEHT ZUERST (Spezifikation 3.7): showModal() fokussiert
+            den ersten Knopf im Dialog, vorher war das „Ja, … zurückgegeben“,
+            und ein Enter direkt nach dem Tipp in der Liste nahm den Bon
+            zurueck. EIN Knoten vor der Verzweigung und nicht je Zweig: Sonst
+            baute React ihn beim Wechsel `laeuft` → `ohneAntwort` neu, und ein
+            Fokus darauf ginge verloren. */}
+        <Knopf
+          symbol="zurueck"
+          aria-busy={laeuft || undefined}
+          onClick={() => {
+            if (laeuft) return
+            beiSchliessen()
+          }}
+        >
+          {ZURUECK}
+        </Knopf>
+
         {/* RULING R154: auch waehrend `laeuft`, wenn die Wiederholung von HIER
             kam — sonst verschwindet der eben gedrueckte Knopf aus dem modalen
             Dialog und der Fokus faellt. Dieselbe Form wie
@@ -104,10 +129,14 @@ export function Stornodialog({
             der Ruhezustand dieses Zweiges — keine Bedingung ueber `versuch`
             haelt ihn darueber hinaus. Bezahlen hatte diese Haelfte nie: Sein
             „Buchen" steht unbedingt im Baum. Die Fokusfalle des Dialogs faengt
-            den Fall ab; siehe Bericht. */}
+            den Fall ab; siehe Bericht.
+
+            Die beiden Antwortknoepfe tragen KEIN Symbol: Sie sind die Antwort
+            auf die Geldfrage und stehen in keiner Zeile der Symboltabelle. */}
         {versuch.status === 'ohneAntwort' || (laeuft && wiederholtImDialog) ? (
           <Knopf
             betonung="haupt"
+            symbol="erneut"
             aria-busy={laeuft || undefined}
             onClick={() => {
               if (laeuft) return
@@ -117,46 +146,33 @@ export function Stornodialog({
             {ERNEUT_SENDEN}
           </Knopf>
         ) : (
-          <>
-            <p>{BARGELD_FRAGE}</p>
-            <div className="flex flex-wrap gap-3">
-              <Knopf
-                betonung="haupt"
-                aria-busy={laeuft || undefined}
-                onClick={() => {
-                  if (laeuft) return
-                  beiBestaetigen(true)
-                }}
-              >
-                {/* Zwei Textstuecke und <Betrag> dazwischen — ein Satz mit
-                    Geldbetrag gehoert nicht in saetze.ts (Ruling R185). */}
-                {JA_VORNE}
-                <Betrag cent={bon.summeCent} />
-                {JA_HINTEN}
-              </Knopf>
-              <Knopf
-                betonung="haupt"
-                aria-busy={laeuft || undefined}
-                onClick={() => {
-                  if (laeuft) return
-                  beiBestaetigen(false)
-                }}
-              >
-                {NEIN}
-              </Knopf>
-            </div>
-          </>
+          <div className="flex flex-wrap gap-3">
+            <Knopf
+              betonung="haupt"
+              aria-busy={laeuft || undefined}
+              onClick={() => {
+                if (laeuft) return
+                beiBestaetigen(true)
+              }}
+            >
+              {/* Zwei Textstuecke und <Betrag> dazwischen — ein Satz mit
+                  Geldbetrag gehoert nicht in saetze.ts (Ruling R185). */}
+              {JA_VORNE}
+              <Betrag cent={bon.summeCent} />
+              {JA_HINTEN}
+            </Knopf>
+            <Knopf
+              betonung="haupt"
+              aria-busy={laeuft || undefined}
+              onClick={() => {
+                if (laeuft) return
+                beiBestaetigen(false)
+              }}
+            >
+              {NEIN}
+            </Knopf>
+          </div>
         )}
-
-        <Knopf
-          aria-busy={laeuft || undefined}
-          onClick={() => {
-            if (laeuft) return
-            beiSchliessen()
-          }}
-        >
-          {ZURUECK}
-        </Knopf>
       </div>
     </Dialog>
   )

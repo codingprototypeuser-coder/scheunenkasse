@@ -267,12 +267,15 @@ describe('Bestand — die Tabelle', () => {
     // stuenden die Werte ohne ihren Namen da. jsdom rechnet kein Layout —
     // gemessen wurde am gebauten CSS in echten iframes.
     expect(screen.getByRole('table').classList.contains('kartenliste')).toBe(true)
+    // Die letzte Zelle heisst „Aktionen“ und nicht „Bruch“ (Spezifikation
+    // 3.7): Am Telefon stuende sonst „Bruch“ vor dem Knopf „Bruch eintragen“,
+    // und nur an „Aktionen“ bindet index.css die volle Kartenbreite.
     expect(screen.getAllByRole('cell').map((z) => z.getAttribute('data-label'))).toEqual([
       'Getränk',
       'Gruppe',
       'Bestand',
       'Nachbestellen ab (Stück)',
-      'Bruch',
+      'Aktionen',
     ])
   })
 
@@ -870,6 +873,27 @@ describe('Bestand: Bruch eintragen', () => {
 
     expect(screen.getByRole('button', { name: 'Bier hell: Bruch eintragen' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Bier alt: Bruch eintragen' })).toBeDefined()
+  })
+
+  it('zeigt Symbole und stellt die Knoepfe in Raster (Spezifikation 3.7)', async () => {
+    await baueMitBestand([BIER_HELL])
+
+    // Die Zeilenhandlung steht in <Zeilenaktionen>, am Telefon in voller
+    // Kartenbreite.
+    const zeilenknopf = screen.getByRole('button', { name: 'Bier hell: Bruch eintragen' })
+    expect(zeilenknopf.querySelector('svg[data-symbol="bruch"]')).not.toBeNull()
+    expect(zeilenknopf.parentElement?.className).toMatch(/(^|\s)grid(\s|$)/)
+    expect(zeilenknopf.closest('td')?.getAttribute('data-label')).toBe('Aktionen')
+
+    // Der Fuss des Formulars: zwei gleiche Spalten, der Absendeknopf vorn.
+    const dialog = await oeffneBruchdialog()
+    const eintragen = within(dialog).getByRole('button', { name: 'Bruch eintragen' })
+    const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
+    expect(eintragen.parentElement).toBe(abbrechen.parentElement)
+    expect(eintragen.parentElement?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
+    expect(eintragen.nextElementSibling).toBe(abbrechen)
+    expect(eintragen.querySelector('svg[data-symbol="bruch"]')).not.toBeNull()
+    expect(abbrechen.querySelector('svg[data-symbol="abbrechen"]')).not.toBeNull()
   })
 
   it('zeigt den Knopf nicht im Bestellvorschlag', async () => {

@@ -130,6 +130,40 @@ describe('Stornodialog', () => {
     expect(screen.getByText('Ist das Geld zurückgegeben worden?')).toBeDefined()
   })
 
+  it('stellt „Zurück“ als ersten Knopf und sagt, dass es endgueltig ist (Spezifikation 3.7)', () => {
+    // showModal() fokussiert den ersten Knopf. Stand dort „Ja, … zurückgegeben“,
+    // nahm ein Enter direkt nach dem Tipp in der Liste den Bon zurueck. jsdom
+    // setzt keinen echten Fokus; geprueft wird die Reihenfolge, an der er
+    // im Browser haengt.
+    const { beiBestaetigen, beiSchliessen } = baue()
+    const knoepfe = within(screen.getByRole('dialog')).getAllByRole('button')
+    expect(knoepfe[0]?.textContent).toBe('Zurück')
+    expect(knoepfe).toHaveLength(3)
+    expect(screen.getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
+    expect(knoepfe[0]?.querySelector('svg[data-symbol="zurueck"]')).not.toBeNull()
+
+    // „Zurück“ bucht nichts.
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }))
+    expect(beiSchliessen).toHaveBeenCalledTimes(1)
+    expect(beiBestaetigen).not.toHaveBeenCalled()
+
+    // Eine Antwort bucht genau einmal.
+    fireEvent.click(screen.getByRole('button', { name: NEIN_KNOPF_NAME }))
+    expect(beiBestaetigen).toHaveBeenCalledTimes(1)
+  })
+
+  it('haelt „Zurück“ auch ohne Antwort vorn und denselben Knoten ueber den Zustandswechsel', () => {
+    // EIN Knoten vor der Verzweigung: Baute React ihn beim Wechsel neu, ginge
+    // ein Fokus darauf verloren.
+    const { neuRendern } = baue({ versuch: { status: 'laeuft', bargeldZurueck: true } })
+    const vorher = screen.getByRole('button', { name: 'Zurück' })
+    neuRendern({ versuch: { status: 'ohneAntwort', bargeldZurueck: true, satz: 'ungenutzt' } })
+    const knoepfe = within(screen.getByRole('dialog')).getAllByRole('button')
+    expect(knoepfe[0]).toBe(vorher)
+    const erneut = screen.getByRole('button', { name: 'Rücknahme erneut senden' })
+    expect(erneut.querySelector('svg[data-symbol="erneut"]')).not.toBeNull()
+  })
+
   it('trägt am Ja-Knopf den zusammengesetzten Namen', () => {
     // UI-Fall 21 (Ruling R185) — Regex, nie Literal.
     baue()

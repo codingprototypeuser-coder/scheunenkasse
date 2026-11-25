@@ -4,10 +4,10 @@ import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Betrag } from '../components/Betrag'
-import { Dialog } from '../components/Dialog'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Neuladensymbol } from '../components/Neuladensymbol'
+import { Rueckfrage } from '../components/Rueckfrage'
 import { useNavigationssperre } from '../components/navigationssperreKontext'
 import { Warten } from '../components/Warten'
 import { kassiereBon, ladeKasse } from '../data/kasse'
@@ -695,6 +695,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
             <>
               <Knopf
                 betonung="haupt"
+                symbol="erneut"
                 aria-busy={laeuft || undefined}
                 className="min-h-touch-kasse"
                 onClick={beiErneutSenden}
@@ -702,6 +703,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
                 Bon erneut senden
               </Knopf>
               <Knopf
+                symbol="loeschen"
                 aria-disabled={laeuft || undefined}
                 className="min-h-touch-kasse"
                 onClick={beiBonVerwerfenAnfrage}
@@ -884,7 +886,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
             art="fehler"
             titel={LADEFEHLER_TITEL}
             aktionen={
-              <Knopf className="min-h-touch-kasse" onClick={neuLaden}>
+              <Knopf symbol="erneut" className="min-h-touch-kasse" onClick={neuLaden}>
                 Erneut versuchen
               </Knopf>
             }
@@ -1054,31 +1056,21 @@ export function Kasse({ client }: { client: Kassenclient }) {
       {/* Die zweite Rueckfrage des Fehlerwegs 1. Sie traegt denselben Titel wie
           die des Bon-Bereichs, aber einen anderen Satz — und beide stehen nie
           zugleich offen: der Bon-Bereich oeffnet seine nur ungesperrt, diese
-          nur in `ohneAntwort`. */}
-      <Dialog
+          nur in `ohneAntwort`. Seit Spezifikation 3.7 die gemeinsame
+          Rueckfrage: „Abbrechen“ zuerst und im Fokus. */}
+      <Rueckfrage
+        knopfKlasse="min-h-touch-kasse"
         offen={verwerfenRueckfrageOffen}
         titel={VERWERFEN_TITEL}
-        onSchliessen={() => {
+        folge={<p>{VERWERFEN_GEBUCHT_SATZ}</p>}
+        endgueltig
+        gefahr
+        bestaetigen={{ text: 'Ja, verwerfen', symbol: 'loeschen' }}
+        onBestaetigen={beiBonVerwerfenBestaetigt}
+        onAbbrechen={() => {
           setVerwerfenRueckfrageOffen(false)
         }}
-      >
-        <p>{VERWERFEN_GEBUCHT_SATZ}</p>
-        {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
-            (Begruendung am ersten Paar in Bonbereich.tsx). */}
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Knopf betonung="haupt" className="min-h-touch-kasse" onClick={beiBonVerwerfenBestaetigt}>
-            Ja, verwerfen
-          </Knopf>
-          <Knopf
-            className="min-h-touch-kasse"
-            onClick={() => {
-              setVerwerfenRueckfrageOffen(false)
-            }}
-          >
-            Zurück
-          </Knopf>
-        </div>
-      </Dialog>
+      />
     </div>
   )
 }

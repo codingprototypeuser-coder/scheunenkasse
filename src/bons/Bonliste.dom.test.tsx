@@ -228,4 +228,15 @@ describe('Bonliste', () => {
       'Bon zurücknehmen',
     )
   })
+
+  it('stellt „Bon zurücknehmen“ mit Symbol in die Zeilenaktionen (Spezifikation 3.7)', () => {
+    // Die Zeilenaktionen sind ein Raster: am Telefon jeder Knopf in voller
+    // Kartenbreite statt rechtsbuendig und verschieden breit.
+    const { container } = baue()
+    const knopf = screen.getByRole('button', { name: 'Bon zurücknehmen (Nr. 47)' })
+    expect(knopf.querySelector('svg[data-symbol="zuruecknehmen"]')).not.toBeNull()
+    const huelle = knopf.parentElement
+    expect(huelle?.className).toMatch(/(^|\s)grid(\s|$)/)
+    expect(huelle?.parentElement).toBe(container.querySelector('td[data-label="Aktionen"]'))
+  })
 })

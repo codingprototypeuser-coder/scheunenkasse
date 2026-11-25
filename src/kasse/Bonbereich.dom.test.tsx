@@ -371,7 +371,7 @@ describe('Bonbereich', () => {
     expect(within(dialog).getByText('Bon verwerfen?')).toBeDefined()
     expect(within(dialog).getByText('Bon mit 2 Positionen verwerfen?')).toBeDefined()
 
-    fireEvent.click(knopf('Zurück'))
+    fireEvent.click(knopf('Abbrechen'))
     expect(onVerwerfen).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
 
@@ -384,6 +384,40 @@ describe('Bonbereich', () => {
     neuRendern(bonMit([PILS_POS]))
     fireEvent.click(knopf('Verwerfen'))
     expect(screen.getByText('Bon mit 1 Position verwerfen?')).toBeDefined()
+  })
+
+  it('stellt in der Rueckfrage „Abbrechen“ zuerst und nennt Folge und Endgueltigkeit', () => {
+    // SPEZIFIKATION 3.7: showModal() fokussiert den ersten Knopf im Dialog.
+    // Stand dort „Ja, verwerfen“, verwarf ein Enter direkt nach dem Tipp den
+    // Bon. jsdom setzt keinen echten Fokus; geprueft wird deshalb die
+    // Reihenfolge, an der der Fokus im Browser haengt.
+    const { onVerwerfen } = baue(bonMit([PILS_POS, COLA_POS]))
+
+    fireEvent.click(knopf('Verwerfen'))
+    const dialog = screen.getByRole('dialog')
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Ja, verwerfen'])
+    expect(within(dialog).getByText('Die Positionen dieses Bons gehen verloren.')).toBeDefined()
+    expect(within(dialog).getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
+    // Rot, weil die Handlung etwas wegnimmt (betonung="gefahr").
+    expect(knopf('Ja, verwerfen').className).toContain('bg-gefahr')
+
+    fireEvent.click(knopf('Abbrechen'))
+    expect(onVerwerfen).not.toHaveBeenCalled()
+
+    fireEvent.click(knopf('Verwerfen'))
+    fireEvent.click(knopf('Ja, verwerfen'))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+  })
+
+  it('zeigt am Papierkorb der Zeile und an „Verwerfen“ das Symbol loeschen', () => {
+    // Spezifikation 3.7: ein Bild je Handlung. Der Papierkorb bleibt ein
+    // reiner Symbolknopf, sein Name steht weiter im aria-label.
+    baue(bonMit([PILS_POS]))
+    for (const name of ['Pils 0,5 l, entfernen', 'Verwerfen']) {
+      expect(knopf(name).querySelector('svg[data-symbol="loeschen"]')).not.toBeNull()
+    }
+    expect(knopf('Kassieren').querySelector('svg')).toBeNull()
   })
 
   it('sperrt bei gesperrt die Felder mit disabled und die Knoepfe mit aria-disabled', () => {
@@ -472,10 +506,11 @@ describe('Bonbereich', () => {
     }
 
     // Auch die beiden Knoepfe der Rueckfrage: „alle Schaltflaechen der Kasse“
-    // sind alle, und der Dialog steht am selben Tresen.
+    // sind alle, und der Dialog steht am selben Tresen. Die gemeinsame
+    // Rueckfrage.tsx reicht das Kassentoken ueber knopfKlasse durch.
     fireEvent.click(knopf('Verwerfen'))
     expect(knopf('Ja, verwerfen').className).toContain('min-h-touch-kasse')
-    expect(knopf('Zurück').className).toContain('min-h-touch-kasse')
+    expect(knopf('Abbrechen').className).toContain('min-h-touch-kasse')
   })
 
   it('stellt jedes Knopfpaar in ein Raster mit zwei gleichen Spalten', () => {
@@ -496,7 +531,7 @@ describe('Bonbereich', () => {
     expect(knopf('Kassieren').className).not.toContain('flex-1')
 
     fireEvent.click(knopf('Verwerfen'))
-    const rueckfrage = paar('Ja, verwerfen', 'Zurück')
+    const rueckfrage = paar('Abbrechen', 'Ja, verwerfen')
     expect(rueckfrage.className).toMatch(RASTER)
     expect(rueckfrage.className).toMatch(ZWEI_SPALTEN)
   })

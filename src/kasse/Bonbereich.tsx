@@ -1,13 +1,18 @@
 import { useId, useState } from 'react'
 import type { Ref } from 'react'
 import { Betrag } from '../components/Betrag'
-import { Dialog } from '../components/Dialog'
 import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
+import { Handlungssymbol } from '../components/Handlungssymbol'
 import { Knopf } from '../components/Knopf'
+import { Rueckfrage } from '../components/Rueckfrage'
 import { anzeigename, summeCent } from './bonReducer'
 import { leseMenge, pruefe } from './menge'
 import { LEERER_BON_SATZ, VERWERFEN_TITEL, verwerfenRueckfrageSatz } from './saetze'
 import type { Bon } from './typen'
+
+// Die Folge der Rueckfrage (Spezifikation 3.7). Hier und nicht in saetze.ts,
+// weil sie nur diese eine Rueckfrage traegt.
+const VERWERFEN_FOLGE_SATZ = 'Die Positionen dieses Bons gehen verloren.'
 
 /**
  * Der Bon-Bereich: Zeilen mit Mengenknoepfen und Ganzzahlfeld, Summe,
@@ -283,21 +288,9 @@ export function Bonbereich({
                     className="ml-auto min-h-touch-kasse touch-manipulation"
                     onClick={zeilenknopf(p.artikelId, onEntfernen)}
                   >
-                    <svg
-                      aria-hidden="true"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
+                    {/* Dasselbe Bild wie jedes „Löschen“ im Haus (Spezifikation
+                        3.7); der Name bleibt im aria-label. */}
+                    <Handlungssymbol name="loeschen" />
                   </Knopf>
                 </div>
               </li>
@@ -331,7 +324,7 @@ export function Bonbereich({
           teilen die Aussenbreite: 140/140 px am Pruefstand.
 
           Dasselbe Raster traegt jedes Knopfpaar der Kasse: die Rueckfrage
-          unten, „Zurueck“/„Buchen“ im Bezahlen-Dialog, die zweite Rueckfrage
+          unten (in Rueckfrage.tsx), „Zurueck“/„Buchen“ im Bezahlen-Dialog, die zweite Rueckfrage
           in Kasse.tsx und der Sperr-Dialog in Shell.tsx (dort erst ab sm,
           Begruendung dort). Die Betragsvorschlaege im Bezahlen-Dialog sind
           kein Paar und bleiben eine umbrechende Flexzeile. */}
@@ -339,6 +332,7 @@ export function Bonbereich({
         <Knopf
           aria-disabled={knoepfeGesperrt || undefined}
           className="min-h-touch-kasse"
+          symbol="loeschen"
           onClick={() => {
             if (knoepfeGesperrt) return
             setRueckfrageOffen(true)
@@ -361,37 +355,30 @@ export function Bonbereich({
         </Knopf>
       </div>
 
-      <Dialog
+      {/* Die gemeinsame Rueckfrage (Spezifikation 3.7): „Abbrechen“ zuerst und
+          damit im Fokus, ein Enter direkt nach dem Tipp verwirft nichts mehr.
+          Vorher hiess der Ausweg „Zurück“ und stand an zweiter Stelle. */}
+      <Rueckfrage
+        knopfKlasse="min-h-touch-kasse"
         offen={rueckfrageOffen}
         titel={VERWERFEN_TITEL}
-        onSchliessen={() => {
+        folge={
+          <>
+            <p>{verwerfenRueckfrageSatz(bon.positionen.length)}</p>
+            <p>{VERWERFEN_FOLGE_SATZ}</p>
+          </>
+        }
+        endgueltig
+        gefahr
+        bestaetigen={{ text: 'Ja, verwerfen', symbol: 'loeschen' }}
+        onBestaetigen={() => {
+          setRueckfrageOffen(false)
+          onVerwerfen()
+        }}
+        onAbbrechen={() => {
           setRueckfrageOffen(false)
         }}
-      >
-        <p>{verwerfenRueckfrageSatz(bon.positionen.length)}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {/* „Ja, verwerfen“ wie „Endgueltig loeschen“ in der Artikelmaske:
-              jeder Knopfname steht im Baum genau einmal. */}
-          <Knopf
-            betonung="haupt"
-            className="min-h-touch-kasse"
-            onClick={() => {
-              setRueckfrageOffen(false)
-              onVerwerfen()
-            }}
-          >
-            Ja, verwerfen
-          </Knopf>
-          <Knopf
-            className="min-h-touch-kasse"
-            onClick={() => {
-              setRueckfrageOffen(false)
-            }}
-          >
-            Zurück
-          </Knopf>
-        </div>
-      </Dialog>
+      />
     </section>
   )
 }

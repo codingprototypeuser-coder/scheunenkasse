@@ -295,6 +295,16 @@ describe('Bezahlen', () => {
     expect(knopf('Buchen').className).toContain('min-h-touch-kasse')
   })
 
+  it('zeigt an „Zurück“ und „Bon erneut senden“ ihr Symbol, an „Buchen“ und den Vorschlaegen keins', () => {
+    // Spezifikation 3.7: wiederkehrende Handlungen tragen ein festes Symbol,
+    // Hauptwege mit eigenem Wort und Betragsvorschlaege nicht.
+    baue({ versuch: OHNE_ANTWORT })
+    expect(knopf('Zurück').querySelector('svg[data-symbol="zurueck"]')).not.toBeNull()
+    expect(knopf('Bon erneut senden').querySelector('svg[data-symbol="erneut"]')).not.toBeNull()
+    expect(knopf('Buchen').querySelector('svg')).toBeNull()
+    expect(knopf(/10,00\s€/).querySelector('svg')).toBeNull()
+  })
+
   it('stellt „Zurueck“ und „Buchen“ in ein Raster mit zwei gleichen Spalten', () => {
     // Dasselbe Paar wie „Verwerfen“/„Kassieren“ im Bonbereich, dieselbe
     // Nutzerentscheidung vom 18.09.2026 (Begruendung dort): zwei

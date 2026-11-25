@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import {
   KEIN_TREFFER_TITEL,
@@ -106,23 +107,29 @@ export function Bonliste({
                   merkmalStorniert(zustand.gegenbon.nummer, zustand.gegenbon.bargeldZurueck)}
               </td>
               <td role="cell" data-label="Aktionen" className="py-2">
-                {/* PLURAL. src/index.css:208 und :215 binden Rechtsbuendigkeit
-                    und das Unterdruecken der Beschriftung an genau diesen Wert. */}
+                {/* PLURAL. Die Regeln `.kartenliste td[data-label='Aktionen']`
+                    in src/index.css binden volle Breite und das Unterdruecken
+                    der Beschriftung an genau diesen Wert. */}
+                {/* In <Zeilenaktionen> wie jede Zeilenhandlung (Spezifikation
+                    3.7): am Telefon in voller Kartenbreite. */}
                 {darfStornieren && zustand.art === 'offen' && (
-                  <Knopf
-                    // Der Name traegt die Bonnummer, sonst heissen fuenfzig
-                    // Knoepfe gleich (Ruling R184).
-                    aria-label={`${STORNIEREN} (Nr. ${zeile.nummer})`}
-                    // BESCHAEFTIGT, NICHT GESPERRT (R46/R84/R87). Der Fokus
-                    // muss bleiben, wo er ist.
-                    aria-busy={gesperrt || undefined}
-                    onClick={() => {
-                      if (gesperrt) return
-                      beiStorno(zeile)
-                    }}
-                  >
-                    {STORNIEREN}
-                  </Knopf>
+                  <Zeilenaktionen>
+                    <Knopf
+                      symbol="zuruecknehmen"
+                      // Der Name traegt die Bonnummer, sonst heissen fuenfzig
+                      // Knoepfe gleich (Ruling R184).
+                      aria-label={`${STORNIEREN} (Nr. ${zeile.nummer})`}
+                      // BESCHAEFTIGT, NICHT GESPERRT (R46/R84/R87). Der Fokus
+                      // muss bleiben, wo er ist.
+                      aria-busy={gesperrt || undefined}
+                      onClick={() => {
+                        if (gesperrt) return
+                        beiStorno(zeile)
+                      }}
+                    >
+                      {STORNIEREN}
+                    </Knopf>
+                  </Zeilenaktionen>
                 )}
               </td>
             </tr>

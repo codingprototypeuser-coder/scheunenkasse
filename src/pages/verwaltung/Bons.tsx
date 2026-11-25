@@ -455,6 +455,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
       <Hinweis art="fehler" dringend={false} titel={LADEFEHLER_TITEL}>
         <p>{zustand.fehler.message}</p>
         <Knopf
+          symbol="erneut"
           onClick={() => {
             zustand.neuLaden()
           }}
@@ -482,6 +483,7 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
         aktionen={
           seitenmeldung.art === 'ueberholt' ? undefined : (
             <Knopf
+              symbol="erneut"
               onClick={() => {
                 // RULING R216, hier in seinem eigenen Sinn: Die Meldung faellt
                 // bei einer HANDLUNG, und der Klick auf genau den Knopf, um
