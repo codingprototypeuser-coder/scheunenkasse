@@ -51,9 +51,10 @@ import type { Kassenclient } from '../lib/supabase'
  * ZWEI QUELLEN, ZWEI LADEZUSTAENDE (Etappe 9, F-24). Der vierte Filter
  * "Bestellvorschlag" liest eine EIGENE Quelle — v_bestellvorschlag ueber
  * ladeBestellvorschlag — mit eigenem useAsync daneben. Ausdruecklich KEIN
- * gemeinsames Promise.all mit dem Bestand: Sonst luede jede Tresenkraft eine
- * Sicht mit, die sie nie zu sehen bekommt, und ein Fehler dieser Sicht naehme
- * die ganze Bestandsansicht mit — die einzige, die eine Tresenkraft erreicht.
+ * gemeinsames Promise.all mit dem Bestand: Sonst luede jeder Seitenaufbau eine
+ * Sicht mit, die die meisten Besuche nie aufschlagen, und ein Fehler dieser
+ * Sicht naehme die ganze Bestandsansicht mit — die einzige, die eine
+ * Tresenkraft zu ihrem Lager erreicht.
  * Vorbild sind die vier getrennten Quellen von src/pages/Abschluss.tsx.
  */
 
@@ -66,19 +67,26 @@ type Filter = 'alle' | 'knapp' | 'negativ' | 'vorschlag'
 /**
  * Die Knopfgruppe ueber der Tabelle, in dieser Reihenfolge.
  *
- * `nurVerwalter` am vierten Eintrag ist BEQUEMLICHKEIT UND KEINE
- * SICHERHEITSGRENZE. Die Mengen, aus denen der Bestellvorschlag entsteht,
- * darf jeder Angemeldete ohnehin lesen — diese Seite zeigt sie eine Spalte
- * weiter selbst. Ausgeblendet ist der Knopf, weil das Nachbestellen Sache der
- * Verwaltung ist und ein vierter Filter am Tresen nur den Weg zu den drei
- * anderen verlaengert. Wer Rechte durchsetzen will, tut das in der Datenbank
- * und nie in der Oberflaeche (CLAUDE.md).
+ * ALLE VIER KNOEPFE STEHEN FUER JEDE ROLLE (Ergaenzung 3.13 zu F-24, vom
+ * Projektinhaber entschieden). Bis dahin sah die Tresenkraft die
+ * Einkaufsliste nicht, weil das Nachbestellen als Sache der Verwaltung
+ * galt. In einem kleinen Verein kaufen aber oft dieselben Leute ein, die am
+ * Tresen stehen — wer am Abend merkt, dass das Pils knapp wird, soll die
+ * Liste gleich vor sich haben und nicht erst einen Verwalter fragen.
+ *
+ * Eine Rechtefrage war das nie: v_bestellvorschlag darf jeder Angemeldete
+ * lesen (supabase/tests/211_v_bestellvorschlag.sql), und sie traegt keine
+ * Preise, nur Mengen, die diese Seite eine Spalte weiter ohnehin zeigt. Wer
+ * Rechte durchsetzen will, tut das in der Datenbank und nie in der
+ * Oberflaeche (CLAUDE.md). Die Liste selbst
+ * verweist auf keine Verwaltungsseite: "Auffüllen auf fehlt" nennt nur, was
+ * fehlt, und schickt niemanden dorthin, wo RequireRolle ihn abwiese.
  */
-const FILTER: { wert: Filter; text: string; nurVerwalter?: boolean }[] = [
+const FILTER: { wert: Filter; text: string }[] = [
   { wert: 'alle', text: 'Alle' },
   { wert: 'knapp', text: 'Knapp' },
   { wert: 'negativ', text: 'Unter null' },
-  { wert: 'vorschlag', text: 'Einkaufsliste', nurVerwalter: true },
+  { wert: 'vorschlag', text: 'Einkaufsliste' },
 ]
 
 /**
@@ -326,8 +334,8 @@ export function Bestand({ client }: { client: Kassenclient }) {
 
   /**
    * DIE ZWEITE QUELLE WIRD ERST BEIM ERSTEN UMSCHALTEN ANGESTOSSEN. Bis dahin
-   * liefert der Lader ein leeres Ergebnis, ohne die Datenbank zu fragen — eine
-   * Tresenkraft, die den Knopf gar nicht sieht, holt die Sicht also nie.
+   * liefert der Lader ein leeres Ergebnis, ohne die Datenbank zu fragen — wer
+   * nur den Bestand ansieht, holt die Sicht also nie, gleich in welcher Rolle.
    *
    * `vorschlagGefragt` bleibt wahr, sobald es einmal wahr war: Zurueck auf
    * "Alle" und wieder her soll keinen zweiten Abruf ausloesen, und die
@@ -360,13 +368,6 @@ export function Bestand({ client }: { client: Kassenclient }) {
   const gezeigt = alle.filter((zeile) => passt(zeile, filter))
   const vorschlagZeilen = vorschlag.phase === 'bereit' ? vorschlag.daten : []
 
-  // Der vierte Knopf haengt am VORHANDENEN darfVerwalten und leitet die Rolle
-  // nicht zum zweiten Mal her (Ruling R19). Warum das Ausblenden hier
-  // Bequemlichkeit und keine Grenze ist, steht am Absatz von FILTER.
-  const gezeigteFilter = FILTER.filter(
-    (eintrag) => darfVerwalten || eintrag.nurVerwalter !== true,
-  )
-
   /**
    * DER LEERSATZ DES VIERTEN FILTERS HAENGT AN ZWEI BEDINGUNGEN UND NICHT AN
    * EINER — ausgeschrieben und nicht stillschweigend von useAsync geerbt, wovor
@@ -376,7 +377,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
    * Wechselt sie, bleibt die Phase auf 'bereit' stehen und allein `laedtNach`
    * wird wahr (useAsync.ts:226) — der Startdurchlauf mit dem leeren Ergebnis
    * hat ja bereits aufgeloest, und 'laedt' tritt nach dem Umschalten nie mehr
-   * ein. Haenge der Satz allein an der Phase, laese der Verwalter waehrend des
+   * ein. Haenge der Satz allein an der Phase, laese, wer umschaltet, waehrend des
    * GANZEN Abrufs "Es ist nichts nachzubestellen.", bei langsamer Verbindung
    * sekundenlang. Das ist dieselbe Verwechslung von Warten mit "nichts da",
    * die der Fehlerkasten unten fuer die erste Quelle ausdruecklich verbietet.
@@ -590,7 +591,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
               Das eigene aria-label "Neu laden" haelt den Knopf trotzdem
               unterscheidbar von den Filtern darin. */}
           <div role="group" aria-label="Bestand filtern" className="flex flex-wrap items-center gap-2">
-            {gezeigteFilter.map((eintrag) => (
+            {FILTER.map((eintrag) => (
               <Knopf
                 key={eintrag.wert}
                 betonung={filter === eintrag.wert ? 'haupt' : 'zweit'}
@@ -616,8 +617,8 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   zusammen: 'laedt' heisst dort "nichts steht". Hier nicht —
                   beim ersten Umschalten bleibt die Phase auf 'bereit' und nur
                   `laedtNach` wird wahr (useAsync.ts:226, siehe der Absatz an
-                  `leerSatzSteht`). An die Phase gehaengt, laese der Verwalter
-                  bei seinem ALLERERSTEN Abruf "wird neu geladen" — ueber
+                  `leerSatzSteht`). An die Phase gehaengt, laese man
+                  beim ALLERERSTEN Abruf "wird neu geladen" — ueber
                   etwas, das nie geladen war. Deshalb `vorschlagZeilen.length`:
                   Sie sagt genau, ob etwas dasteht.
 
@@ -628,8 +629,8 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   Leersatz. Der 'laedt'-Arm bleibt lebendig: Er ist der Weg
                   nach "Erneut versuchen" aus einem Fehler heraus.
 
-                  Die Live-Region ist der Kern: Ohne sie hoert ein Verwalter,
-                  der "Neu laden" bei stehender Vorschlagstabelle drueckt, nur
+                  Die Live-Region ist der Kern: Ohne sie hoert, wer
+                  "Neu laden" bei stehender Vorschlagstabelle drueckt, nur
                   die Ansage zur BESTANDStabelle — zu einer Tabelle, die er
                   gerade gar nicht ansieht. role="status" und nicht "alert"
                   (Ruling R37/R40): Es ist ja nichts schiefgegangen. */}
@@ -734,8 +735,8 @@ export function Bestand({ client }: { client: Kassenclient }) {
                               Wert und nicht am Flag, damit der Uebersetzer die
                               Zahl im anderen Zweig als Zahl kennt — sonst
                               stuende dort still eine leere Zelle.
-                              Kein Farbtoken: Es ist eine Auskunft an die
-                              Verwaltung, keine Markierung am Tresen. */}
+                              Kein Farbtoken: Es ist eine Auskunft ueber die
+                              Stammdaten, keine Markierung am Tresen. */}
                           {zeile.bestellmengeGebinde === null ? (
                             <span className="text-sm text-text-schwach">Auffüllen auf fehlt</span>
                           ) : (

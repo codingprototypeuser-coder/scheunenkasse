@@ -142,6 +142,10 @@ describe('GLOSSAR in einfachen Woertern', () => {
   it('nennt bei der Rücknahme den Knopf „Bon zurücknehmen"', () => {
     expect(text('Rücknahme')).toContain('„Bon zurücknehmen“')
   })
+
+  it('stellt die Einkaufsliste jeder Rolle vor, nicht erst ab Verwalter (Ergaenzung 3.13 zu F-24)', () => {
+    expect(text('Einkaufsliste')).not.toMatch(/Verwalter/)
+  })
 })
 
 describe('HILFE in einfachen Woertern', () => {
@@ -172,6 +176,9 @@ describe('HILFE in einfachen Woertern', () => {
   it('nennt die Wege mit den neuen Menünamen', () => {
     expect(karte(HILFE.kasse)).toContain('„Getränk suchen“')
     expect(karte(HILFE.bestand)).toContain('„Einkaufsliste“')
+    // Seit Ergaenzung 3.13 (F-24) steht der vierte Filter fuer jede Rolle.
+    expect(karte(HILFE.bestand)).toContain('„Unter null“ oder „Einkaufsliste“')
+    expect(karte(HILFE.bestand)).not.toMatch(/Ab Verwalter/)
     expect(karte(HILFE.einkauf)).toContain('„Lieferung speichern“')
     expect(karte(HILFE.zaehlung)).toContain('„Nachzählen buchen“')
     expect(karte(HILFE.bons)).toContain('„Bon zurücknehmen“')

@@ -682,9 +682,17 @@ describe('Bestellvorschlag (F-24)', () => {
     expect(screen.getByRole('button', { name: /einkaufsliste/i })).toBeDefined()
   })
 
-  it('zeigt ihn der Tresenkraft NICHT', async () => {
+  it('zeigt ihn auch der Tresenkraft (Ergaenzung 3.13 zu F-24)', async () => {
+    // Im kleinen Verein kauft oft ein, wer am Tresen steht. Alle vier
+    // Filter stehen deshalb fuer jede Rolle, in derselben Reihenfolge.
     await baueMitBestand([KAFFEE], 'benutzer')
-    expect(screen.queryByRole('button', { name: /einkaufsliste/i })).toBeNull()
+    const gruppe = screen.getByRole('group', { name: 'Bestand filtern' })
+    expect(
+      within(gruppe)
+        .getAllByRole('button')
+        .filter((knopf) => knopf.hasAttribute('aria-pressed'))
+        .map((knopf) => knopf.textContent),
+    ).toEqual(['Alle', 'Knapp', 'Unter null', 'Einkaufsliste'])
   })
 
   it('laedt die Sicht ERST beim Umschalten, nicht beim Seitenaufbau', async () => {
@@ -692,6 +700,31 @@ describe('Bestellvorschlag (F-24)', () => {
     expect(ladeBestellvorschlag).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledWith(CLIENT))
+  })
+
+  it('laedt die Sicht auch fuer die Tresenkraft ERST beim Umschalten', async () => {
+    // Seit Ergaenzung 3.13 sieht die Tresenkraft den Knopf; der Seitenaufbau
+    // am Tresen darf die zweite Quelle trotzdem nicht anstossen.
+    await baueMitBestand([KAFFEE], 'benutzer')
+    expect(ladeBestellvorschlag).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
+    await waitFor(() => expect(ladeBestellvorschlag).toHaveBeenCalledWith(CLIENT))
+    expect(ladeBestellvorschlag).toHaveBeenCalledTimes(1)
+  })
+
+  it('zeigt der Tresenkraft die Liste ohne Verweis auf eine Verwaltungsseite', async () => {
+    // Eine Tresenkraft kaeme an RequireRolle nicht vorbei; ein Link aus der
+    // Liste waere eine Einladung ins Leere. Auch die Zeile ohne Zielbestand
+    // nennt nur, was fehlt.
+    vi.mocked(ladeBestellvorschlag).mockResolvedValue([{
+      artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 10,
+      mindestbestand: 50, zielbestand: 0, gebindeGroesse: 24,
+      stammdatenGepflegt: false, bestellmengeGebinde: null,
+    }])
+    await baueMitBestand([KAFFEE], 'benutzer')
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
+    expect(await screen.findByText('Auffüllen auf fehlt')).toBeDefined()
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
   })
 
   it('zeigt die Kaufmenge in Kästen oder Kartons mit den neuen Spaltenköpfen', async () => {

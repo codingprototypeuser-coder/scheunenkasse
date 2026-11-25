@@ -271,7 +271,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Einkaufsliste',
     erklaerung: (
       <>
-        Ab Verwalter im Bestand unter „Einkaufsliste“: alle knappen Getränke,
+        Im Bestand unter „Einkaufsliste“: alle knappen Getränke,
         mit „Auffüllen auf (Stück)“ und der Zahl der Kästen oder Kartons, die zu
         kaufen sind. Früher: Bestellvorschlag.
       </>
@@ -597,8 +597,8 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>
-          Oben den Filter wählen: „Alle“, „Knapp“ oder „Unter null“. Ab
-          Verwalter gibt es dazu „Einkaufsliste“.
+          Oben den Filter wählen: „Alle“, „Knapp“, „Unter null“ oder
+          „Einkaufsliste“.
         </li>
         <li>Die Tabelle darunter zeigt die passenden Getränke.</li>
         <li>
