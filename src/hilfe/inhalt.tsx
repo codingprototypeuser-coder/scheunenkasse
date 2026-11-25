@@ -584,7 +584,7 @@ export const HILFE = {
           gerade etwas geändert hat.
         </li>
         <li>
-          „Kein Netz“ oder „Bestand gerade nicht live“ heisst: Die Verbindung
+          „Kein Netz“ oder „Bestand gerade nicht live“ heißt: Die Verbindung
           hakt seit mehr als fünf Sekunden, und nichts wird zwischengespeichert.
         </li>
       </ul>
@@ -648,7 +648,7 @@ export const HILFE = {
           „Auffüllen auf fehlt“.
         </li>
         <li>
-          „Kein Netz“ oder „Bestand gerade nicht live“ heisst: Die Zahlen laufen
+          „Kein Netz“ oder „Bestand gerade nicht live“ heißt: Die Zahlen laufen
           gerade nicht mit und sind vom letzten Laden.
         </li>
       </ul>
