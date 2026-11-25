@@ -153,7 +153,12 @@ function lesePreis(text: string): number | null {
  * Flaschen je Kasten); massgeblich bleibt die der Datenbank.
  */
 function zugangSatz(gebindeGroesse: number, anzahl: number | null): string {
-  const kasten = `${String(gebindeGroesse)} Flaschen je Kasten oder Karton.`
+  // Die Groesse 1 ist der Vorgabewert von artikel_speichern: Einzelware ohne
+  // Kasten. „1 Flaschen je Kasten“ waere dort falsch und schief zugleich.
+  const kasten =
+    gebindeGroesse === 1
+      ? 'Einzeln, ohne Kasten oder Karton.'
+      : `${String(gebindeGroesse)} Flaschen je Kasten oder Karton.`
   if (anzahl === null || anzahl <= 0) return kasten
   return `${kasten} In den Bestand kommen ${String(anzahl * gebindeGroesse)} Stück.`
 }

@@ -118,6 +118,24 @@ describe('EinkaufNeu', () => {
     expect(position.getByText('24 Flaschen je Kasten oder Karton.')).toBeDefined()
   })
 
+  it('sagt bei einem Getränk ohne Kasten „einzeln“ statt „1 Flaschen je Kasten“', async () => {
+    // Review-Fund: 1 ist der Vorgabewert von p_gebinde_groesse in
+    // artikel_speichern; der Plural waere dort falsch und der Satz schief.
+    vi.mocked(ladeArtikel).mockResolvedValue([
+      { id: 'a2', bezeichnung: 'Wein', groesse: '0,75 l', kategorieId: 'k1',
+        kategorieName: 'Wein',
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true },
+    ])
+    await baue()
+    const position = within(screen.getByRole('listitem'))
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    expect(position.getByText('Einzeln, ohne Kasten oder Karton.')).toBeDefined()
+
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '3' } })
+    expect(position.getByText('Einzeln, ohne Kasten oder Karton. In den Bestand kommen 3 Stück.')).toBeDefined()
+    expect(position.queryByText(/Flaschen je/)).toBeNull()
+  })
+
   it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
     await baue()
     fuelleEineZeile()
