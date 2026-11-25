@@ -26,6 +26,13 @@ export const BARGELD_LEER = 'In diesem Zeitraum wurde noch kein Geld ein- oder a
 export const TRESOR_MARKE = 'übergeben am'
 
 /**
+ * Eine negative Uebergabe (F-51): Es blieb mehr Wechselgeld in der Kasse, als
+ * gezaehlt wurde, das Geld kam also aus dem Tresor in die Kasse. Der Betrag
+ * steht daneben weiter mit Vorzeichen; der Satz sagt, was er bedeutet.
+ */
+export const UEBERGABE_AUS_DEM_TRESOR = 'Es kam Geld aus dem Tresor in die Kasse.'
+
+/**
  * Die Zwecke einer Kassen-Entnahme in der Reihenfolge der Auswahl. Der Wert
  * ist der Enum der Datenbank, der Text steht am Bildschirm.
  */

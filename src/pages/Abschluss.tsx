@@ -38,6 +38,7 @@ import {
   KORREKTUR_FERTIG,
   KORREKTUR_SCHON,
   MERKMAL_KORRIGIERT,
+  UEBERGABE_AUS_DEM_TRESOR,
 } from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
 import type {
@@ -1044,6 +1045,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <dd className="text-right">
                 <Betrag cent={ergebnis.uebergabeCent} />
               </dd>
+              {/* Ein zweites dd zum selben dt: die Erklaerung des Vorzeichens. */}
+              {ergebnis.uebergabeCent < 0 && (
+                <dd className="col-span-2 text-sm text-text-schwach">{UEBERGABE_AUS_DEM_TRESOR}</dd>
+              )}
             </dl>
           </section>
           {/* GESCHWISTER DER BOX, NICHT DARIN: Die Box ist selbst eine
@@ -1451,6 +1456,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 <span className="text-text-schwach">
                   In den Tresor <Betrag cent={zeile.uebergabeCent} />
                 </span>
+                {zeile.uebergabeCent < 0 && (
+                  <span className="text-text-schwach">{UEBERGABE_AUS_DEM_TRESOR}</span>
+                )}
                 <span className="text-text-schwach">
                   {zeile.gegengezeichnet ? 'mit zweiter Person' : 'ohne zweite Person'}
                 </span>

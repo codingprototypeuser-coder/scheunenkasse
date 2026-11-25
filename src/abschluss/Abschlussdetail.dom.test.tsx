@@ -1248,3 +1248,46 @@ describe('Abschlussdetail: Symbole und gleich breite Füße (Spezifikation 3.7)'
     expect(screen.queryByRole('dialog', { name: GEGENZEICHNEN_FRAGE_TITEL })).toBeNull()
   })
 })
+
+describe('Abschlussdetail: Geld aus dem Tresor', () => {
+  // Eine negative Uebergabe heisst: Es blieb mehr Wechselgeld in der Kasse,
+  // als gezaehlt wurde. Das Geld kam also aus dem Tresor (Spezifikation F-51).
+  const SATZ = 'Es kam Geld aus dem Tresor in die Kasse.'
+  const NEGATIV: Abschlusszeile = {
+    ...ZEILE,
+    istCent: 1500,
+    wechselgeldRestCent: 2000,
+    uebergabeCent: -500,
+    istKorrigiertCent: 1500,
+    uebergabeKorrigiertCent: -500,
+  }
+
+  it('erklaert eine negative Uebergabe mit einem Satz', () => {
+    rendere(<Abschlussdetail {...vorgaben} zeile={NEGATIV} />)
+    expect(screen.getByText('In den Tresor').textContent).toMatch(/^In den Tresor\s-5,00\s€$/)
+    expect(screen.getByText(SATZ)).toBeDefined()
+  })
+
+  it('schweigt bei einer gewoehnlichen Uebergabe', () => {
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} />)
+    expect(screen.queryByText(SATZ)).toBeNull()
+  })
+
+  it('erklaert auch eine korrigierte Uebergabe, die negativ geworden ist', () => {
+    const korrigiert: Abschlusszeile = {
+      ...ZEILE,
+      korrigiert: true,
+      istKorrigiertCent: 1500,
+      uebergabeKorrigiertCent: -500,
+      differenzKorrigiertCent: -8500,
+    }
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={korrigiert}
+        detail={{ zaehlung: [], korrekturen: [{ ...KORREKTUR_IST, wertCent: 1500 }] }}
+      />,
+    )
+    expect(screen.getAllByText(SATZ)).toHaveLength(1)
+  })
+})
