@@ -108,6 +108,30 @@ function reiter(name: string): HTMLElement {
 }
 
 describe('Kacheln', () => {
+  // Handabnahme 25.11.2026: Am Telefon hochkant blieben dem Suchfeld neben
+  // „Festpreise“ und „Kasse neu laden“ 149 px, der Platzhalter las sich
+  // „Getränk suche“. jsdom rechnet kein Layout; geprueft wird die Zusage an
+  // den Klassen, gemessen ist sie im Browser (390, 375 und 852 px).
+  it('laesst die Suchzeile umbrechen, haelt das Suchfeld bei 11rem und die Knoepfe als Gruppe', () => {
+    baue({ aktion: <><button type="button">Festpreise</button><button type="button">Neu</button></> })
+    const feld = screen.getByRole('searchbox', { name: 'Getränk suchen' })
+    const beschriftung = feld.closest('label')
+    const zeile = beschriftung?.parentElement
+    const gruppe = screen.getByRole('button', { name: 'Festpreise' }).parentElement
+    expect(beschriftung?.className).toMatch(/(^|\s)min-w-44(\s|$)/)
+    expect(beschriftung?.className).toMatch(/(^|\s)flex-1(\s|$)/)
+    expect(zeile?.className).toMatch(/(^|\s)flex-wrap(\s|$)/)
+    expect(gruppe?.className).toMatch(/(^|\s)shrink-0(\s|$)/)
+    expect(gruppe?.parentElement).toBe(zeile)
+    expect(screen.getByRole('button', { name: 'Neu' }).parentElement).toBe(gruppe)
+  })
+
+  it('legt ohne Aktion keine leere Knopfgruppe an', () => {
+    baue()
+    const zeile = screen.getByRole('searchbox', { name: 'Getränk suchen' }).closest('label')?.parentElement
+    expect(zeile?.children).toHaveLength(1)
+  })
+
   it('zeigt Reiter nur fuer Kategorien mit Kachel, in Sortierreihenfolge', () => {
     baue()
     const alle = screen.getAllByRole('tab')

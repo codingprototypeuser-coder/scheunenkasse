@@ -177,9 +177,21 @@ export function Kacheln({
 
           Die Beschriftung steht nur noch fuer Screenreader da: Ein Suchfeld
           mit Platzhalter ist am Bildschirm selbsterklaerend, im Baum der
-          Barrierefreiheit waere es ohne Namen ein namenloses Feld. */}
-      <div className="flex items-end gap-2">
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
+          Barrierefreiheit waere es ohne Namen ein namenloses Feld.
+
+          UMBRUCH NUR, WENN ES NICHT PASST (Handabnahme 25.11.2026): Seit
+          „Festpreise“ fuer Verwalter neben dem Neuladen-Knopf steht, blieben
+          dem Suchfeld am Telefon hochkant (390 px) nur 149 px, und der
+          Platzhalter las sich „Getränk suche“. `min-w-44` (176 px) haelt ihn
+          ganz; reicht der Platz dafuer nicht, rueckt die Knopfgruppe als
+          Ganzes in eine zweite Zeile, und das Suchfeld wird voll breit. Das
+          trifft nur das Telefon hochkant mit beiden Knoepfen, wo die Hoehe
+          reicht; quer (852 px) und mit dem Neuladen-Knopf allein bleibt es
+          eine Zeile. Die Gruppe haelt zusammen (`shrink-0`), sonst stuende
+          der Neuladen-Knopf allein unten. Das Symbol ersetzt das Wort
+          „Festpreise“ dabei nicht (N-16). */}
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex min-w-44 flex-1 flex-col gap-1">
           <span className="sr-only">Getränk suchen</span>
           <input
             type="search"
@@ -190,7 +202,7 @@ export function Kacheln({
             className="min-h-touch-kasse w-full rounded-kachel border border-rand bg-flaeche px-3"
           />
         </label>
-        {aktion}
+        {aktion !== undefined && <div className="ml-auto flex shrink-0 items-end gap-2">{aktion}</div>}
       </div>
 
       {/* Wie „Der Bestand wird neu geladen …“ in Bestand.tsx (Ruling R85): der
