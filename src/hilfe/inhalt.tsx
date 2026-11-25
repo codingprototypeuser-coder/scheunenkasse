@@ -260,7 +260,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         rechnet daraus aus, wie viele Kästen oder Kartons zu kaufen sind, und
         rundet dabei auf. Ein Beispiel: Nachbestellen ab 24, Auffüllen auf 72,
         noch 10 da. Dann fehlen 62 Flaschen. Bei 24 Flaschen
-        je Kasten oder Karton sind das 2,6, und die Einkaufsliste nennt bei
+        je Kasten oder Karton reichen 2 nicht, und die Einkaufsliste nennt bei
         „Kaufen (Kästen oder Kartons)“ aufgerundet 3. Fehlt
         die Menge, steht das Getränk trotzdem auf der Liste, nur ohne Zahl bei
         „Kaufen“. Früher: Zielbestand.
