@@ -329,12 +329,20 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           Begruendung steht am aeusseren Rahmen oben. Mit dem overflow-y
           faellt dort auch das stille overflow-x mit: Ein waagerechter
           Ueberlauf verbreiterte nun die Seite, statt in main zu scrollen;
-          am Pruefstand gemessen ist keiner da (scrollWidth = innerWidth). */}
+          am Pruefstand gemessen ist keiner da (scrollWidth = innerWidth).
+
+          OHNE `breit` (Spezifikation 3.9, N-01): keine Breitengrenze mehr.
+          Bis zum 25.11.2026 stand hier `mx-auto max-w-3xl`, und jede
+          Verwaltungsseite blieb auf einem breiten Bildschirm eine 768 px
+          schmale Spalte in der Mitte. Jetzt waechst der Inhalt mit dem
+          Fenster und steht links wie die Kopfzeile darueber. Die Lesebreite
+          von Absaetzen und Bezeichnung-Wert-Listen haelt `.seiteninhalt` in
+          index.css, nicht diese Zeile. */}
       <main
         className={
           breit
             ? 'flex flex-1 flex-col md:hoch:min-h-0 md:hoch:overflow-y-auto'
-            : 'mx-auto w-full max-w-3xl flex-1 p-4'
+            : 'seiteninhalt w-full flex-1 p-4'
         }
       >
         <Outlet />

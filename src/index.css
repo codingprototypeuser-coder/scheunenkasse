@@ -398,6 +398,23 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   margin-top: 0.25rem;
 }
 
+/* LESEBREITE IM SEITENINHALT (Spezifikation 3.9, N-01). Der Inhaltsbereich der
+   Verwaltung waechst mit dem Fenster (Shell.tsx, Klasse an <main>); Tabellen
+   gewinnen dadurch Platz. Ein Absatz oder eine Bezeichnung-Wert-Liste
+   wuerde dagegen auf 1600 px zu einer Zeile, die das Auge nicht mehr
+   zurueckfindet, und bei „Eingelegt ... 0,00 €“ stuenden Bezeichnung und
+   Betrag ueber 1500 px auseinander (am 25.11.2026 in prod nachgestellt).
+   Beides endet deshalb bei 75 Zeichen; die Karten der Hilfe tragen ihren
+   Text in .fliesstext und bekommen dieselbe Grenze, an den Kindern und
+   nicht am Behaelter, dessen Trennlinie sonst mitten in der Karte endete
+   (auch ihre Listen, die keine Absaetze sind). :where haelt die
+   Spezifitaet bei null: Ein max-w-* am Element geht vor. Die Kasse traegt
+   die Klasse nicht (Shell breit). */
+.seiteninhalt :where(p, dl),
+.fliesstext > * {
+  max-inline-size: 75ch;
+}
+
 /* DIE HILFEKARTE (src/hilfe/Hilfekarte.tsx). Der Browser malt an summary sein
    eigenes Dreieck; die Karte traegt stattdessen das Pfeilsymbol des Hauses.
    Chrome und Firefox lassen das Dreieck mit list-style: none weg, Safari

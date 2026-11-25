@@ -826,7 +826,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4" aria-busy={arbeitet || undefined}>
+    <div className="flex w-full flex-col gap-6" aria-busy={arbeitet || undefined}>
       <h1 className="text-xl font-semibold">Abrechnung</h1>
 
       {periode.phase === 'laedt' && <Warten text="Der Zeitraum wird geladen …" />}

@@ -687,7 +687,7 @@ describe('Shell', () => {
 })
 
 describe('Breites Layout', () => {
-  it('nimmt dem Hauptbereich mit breit die Breitengrenze und gibt ihm min-h-0 nur ab md und genug Hoehe', () => {
+  it('gibt dem Hauptbereich keine Breitengrenze und min-h-0 nur mit breit, ab md und genug Hoehe', () => {
     // NUTZERENTSCHEIDUNG VOM 18.09.2026: Auf dem Telefon, hochkant wie
     // quer, scrollt das DOKUMENT und nicht <main> — nur dann klappt Safari
     // die Adressleiste ein, und die Kasse bekommt die volle Bildhoehe statt
@@ -705,7 +705,11 @@ describe('Breites Layout', () => {
     // Dokument — der feste Rahmen gilt nur noch ab Tablet-Breite und -Hoehe.
     expect(breitesHaupt).toMatch(/(^|\s)md:hoch:min-h-0(\s|$)/)
     expect(breitesHaupt).not.toMatch(/(^|\s)(hoch:)?min-h-0(\s|$)/)
-    expect(schmalesHaupt).toMatch(/max-w-3xl/)
+    // Spezifikation 3.9 (N-01): Auch ohne breit waechst der Inhalt mit dem
+    // Fenster; die Lesebreite haelt .seiteninhalt in index.css.
+    expect(schmalesHaupt).not.toMatch(/max-w-|mx-auto/)
+    expect(schmalesHaupt).toMatch(/(^|\s)seiteninhalt(\s|$)/)
+    expect(breitesHaupt).not.toMatch(/seiteninhalt/)
   })
 
   // T2 (Messbericht vom 10.09.2026): Die Kasse gibt ihre eigenen drei

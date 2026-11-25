@@ -45,3 +45,15 @@ describe('Schein der Aussenseite (index.css)', () => {
     expect(css).toMatch(/--animate-schein:\s*schein\s/)
   })
 })
+
+// Die Inhaltsflaeche der Verwaltung hat seit Spezifikation 3.9 keine
+// Breitengrenze mehr (Shell.tsx). Diese Regel ist der Gegenpart: Absaetze und
+// Bezeichnung-Wert-Listen behalten eine lesbare Zeilenlaenge. Wer sie beim
+// Aufraeumen streicht, macht aus jeder Hilfekarte 250 Zeichen lange Zeilen.
+describe('Lesebreite im Seiteninhalt (index.css)', () => {
+  it('begrenzt Absaetze, Bezeichnung-Wert-Listen und den Hilfetext auf 75ch', () => {
+    const regel = css.match(/\.seiteninhalt :where\(p, dl\),\s*\.fliesstext > \*\s*\{([^}]*)\}/)
+    expect(regel).not.toBeNull()
+    expect(regel?.[1]?.trim()).toBe('max-inline-size: 75ch;')
+  })
+})
