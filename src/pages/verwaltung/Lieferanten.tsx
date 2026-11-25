@@ -3,7 +3,9 @@ import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
+import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
+import { Zeilenaktionen } from '../../components/Zeilenaktionen'
 import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
 import { zuAppError } from '../../lib/errors'
@@ -231,7 +233,12 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
             ueberall — kein dauerhaftes aria-busy="false". `arbeitet` und nicht
             `beschaeftigt` seit Ruling R100: Das Nachladen zaehlt mit, sonst
             saehe ein Knopf frei aus, dessen Wache abfaengt. */}
-        <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
+        <Knopf
+          betonung="haupt"
+          symbol="neu"
+          aria-busy={arbeitet || undefined}
+          onClick={oeffneAnlegen}
+        >
           Neu
         </Knopf>
       </div>
@@ -255,6 +262,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
           // Bildschirm gar nicht gaebe.
           aktionen={
             <Knopf
+              symbol="erneut"
               onClick={() => {
                 setLoeschFehler(null)
                 zustand.neuLaden()
@@ -282,7 +290,11 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel="Die Lieferanten konnten nicht geladen werden"
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={
+            <Knopf symbol="erneut" onClick={zustand.neuLaden}>
+              Erneut versuchen
+            </Knopf>
+          }
         >
           {/* Der Satz des Servers unveraendert, kein eigener Wortlaut. Und
               ausdruecklich KEINE leere Tabelle daneben: Eine Stoerung darf
@@ -297,6 +309,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
           aktionen={
             <Knopf
               betonung="haupt"
+              symbol="neu"
               aria-busy={arbeitet || undefined}
               onClick={oeffneAnlegen}
             >
@@ -341,7 +354,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                 <td role="cell" data-label="Kontakt" className="py-2">{l.kontakt ?? '—'}</td>
                 <td role="cell" data-label="Aktiv" className="py-2">{l.aktiv ? 'Ja' : 'Nein'}</td>
                 <td role="cell" data-label="Aktionen" className="py-2">
-                  <div className="flex flex-wrap gap-2">
+                  {/* Gleich breit untereinander statt umbrechend
+                      (Spezifikation 3.7, Handabnahme 25.11.2026). */}
+                  <Zeilenaktionen>
                     {/* Der Name steht im aria-label, weil sonst jede Zeile
                         denselben Knopf "Bearbeiten" haette — am Bildschirm
                         unterscheidet die Zeile sie, fuer einen Screenreader
@@ -352,6 +367,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                         (`arbeitet`) — dann steht in der Zeile der Stand von
                         vorhin. */}
                     <Knopf
+                      symbol="bearbeiten"
                       aria-label={`${l.name} bearbeiten`}
                       aria-busy={arbeitet || undefined}
                       onClick={() => oeffneAendern(l)}
@@ -359,13 +375,14 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                       Bearbeiten
                     </Knopf>
                     <Knopf
+                      symbol="loeschen"
                       aria-label={`${l.name} löschen`}
                       aria-busy={arbeitet || undefined}
                       onClick={() => frageVorLoeschen(l)}
                     >
                       Löschen
                     </Knopf>
-                  </div>
+                  </Zeilenaktionen>
                 </td>
               </tr>
             ))}
@@ -433,13 +450,22 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
               <span>Aktiv</span>
             </label>
 
-            <div className="flex flex-wrap gap-2">
-              <Knopf type="submit" betonung="haupt" disabled={entwurf.name.trim() === '' || speichert}>
+            {/* Zwei gleiche Rasterspalten wie im Bonbereich der Kasse
+                (Spezifikation 3.7). Speichern bleibt vorn: Das ist ein
+                Formular, keine Rueckfrage. */}
+            <div className="grid grid-cols-2 gap-2">
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                symbol="speichern"
+                disabled={entwurf.name.trim() === '' || speichert}
+              >
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf
                 type="button"
+                symbol="abbrechen"
                 disabled={speichert}
                 onClick={() => {
                   setSpeicherFehler(null)
@@ -453,37 +479,27 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         )}
       </Dialog>
 
-      <Dialog
+      {/* Die gemeinsame Rueckfrage (Spezifikation 3.7), wie in
+          Kategorien.tsx: „Abbrechen“ zuerst, ein Satz zur Folge, roter Knopf. */}
+      <Rueckfrage
         offen={loeschKandidat !== null}
         titel={
           loeschKandidat === null ? '' : `Lieferant „${loeschKandidat.name}“ wirklich löschen?`
         }
+        folge={<p>Der Lieferant verschwindet aus der Liste und aus der Auswahl beim Einkauf.</p>}
+        endgueltig
+        gefahr
+        bestaetigen={{ text: 'Löschen', symbol: 'loeschen' }}
         // Ruling R30, Begruendung ausgeschrieben in Kategorien.tsx: Solange
-        // geloescht wird, legt der Dialog gegen Escape sein Veto ein — sonst
-        // schloesse ein Abbruch im Flug nur die Rueckfrage, waehrend der
-        // Aufruf weiterliefe. Fuer den Fall, dass ein Browser das Veto
-        // uebergeht, faengt der Kasten auf der Seite den Satz auf.
-        schliessbar={!loescht}
-        onSchliessen={() => setLoeschKandidat(null)}
-      >
-        {loeschKandidat !== null && (
-          <div className="flex flex-wrap gap-2">
-            <Knopf
-              type="button"
-              betonung="haupt"
-              disabled={loescht}
-              onClick={() => void loeschen()}
-            >
-              Löschen
-            </Knopf>
-            {/* Gesperrt wie "Loeschen": Ein Abbruch im Flug schloesse die
-                Rueckfrage, ohne den laufenden Aufruf aufzuhalten. */}
-            <Knopf type="button" disabled={loescht} onClick={() => setLoeschKandidat(null)}>
-              Abbrechen
-            </Knopf>
-          </div>
-        )}
-      </Dialog>
+        // geloescht wird (`laeuft`), legt der Dialog gegen Escape sein Veto
+        // ein und „Abbrechen“ ist gesperrt — sonst schloesse ein Abbruch im
+        // Flug nur die Rueckfrage, waehrend der Aufruf weiterliefe. Fuer den
+        // Fall, dass ein Browser das Veto uebergeht, faengt der Kasten auf
+        // der Seite den Satz auf.
+        laeuft={loescht}
+        onBestaetigen={() => void loeschen()}
+        onAbbrechen={() => setLoeschKandidat(null)}
+      />
     </div>
   )
 }

@@ -311,13 +311,13 @@ describe('Preislisten', () => {
     expect(screen.queryByRole('button', { name: 'Grillabend: Ausblenden' })).toBeNull()
   })
 
-  it('ändert Bezeichnung und Zeitfenster über „Ändern“', async () => {
+  it('ändert Bezeichnung und Zeitfenster über „Bearbeiten“', async () => {
     vi.mocked(speicherePreisliste).mockResolvedValue({ ...SOMMERFEST, bezeichnung: 'Sommerfest 2' })
     await baue()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ändern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest bearbeiten' }))
     const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.getByRole('heading', { name: 'Festpreise ändern' })).toBeDefined()
+    expect(dialog.getByRole('heading', { name: 'Festpreise bearbeiten' })).toBeDefined()
     expect((dialog.getByLabelText(/bezeichnung/i) as HTMLInputElement).value).toBe('Sommerfest')
     expect((dialog.getByLabelText(/^von$/i) as HTMLInputElement).value).toBe('2026-08-01T02:00')
     fireEvent.change(dialog.getByLabelText(/bezeichnung/i), { target: { value: 'Sommerfest 2' } })
@@ -601,6 +601,118 @@ describe('Preislisten', () => {
       )).toBeDefined()
       expect(screen.getByText('Sommerfest 2025: beendet von Ben am 01.06.2026 um 19:30')).toBeDefined()
       expect(screen.queryByText(/^Sommerfest: /)).toBeNull()
+    })
+  })
+
+  describe('Symbole, Zeilenaktionen und Rückfragen (Spezifikation 3.7)', () => {
+    /** Die Namen der Knoepfe im offenen Dialog, in der Reihenfolge am Bildschirm. */
+    function knoepfeImDialog(): string[] {
+      return within(screen.getByRole('dialog')).getAllByRole('button').map((k) => k.textContent)
+    }
+
+    it('heisst „Bearbeiten“ statt „Ändern“', async () => {
+      await baue()
+      const knopf = screen.getByRole('button', { name: 'Sommerfest bearbeiten' })
+      expect(knopf.textContent).toBe('Bearbeiten')
+      expect(screen.queryByRole('button', { name: /Ändern/ })).toBeNull()
+    })
+
+    it('traegt an jeder Zelle beider Tabellen eine Kartenbeschriftung und die Knoepfe in Zeilenaktionen', async () => {
+      vi.mocked(ladeSonderlisten).mockResolvedValue([SOMMERFEST, ALT])
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Ausgeblendete anzeigen' }))
+      const zellen = Array.from(document.querySelectorAll('table.kartenliste tbody td'))
+      // Standardliste, Sommerfest, Altfest: je drei Zellen.
+      expect(zellen).toHaveLength(9)
+      expect(zellen.map((z) => z.getAttribute('data-label'))).toEqual([
+        'Bezeichnung', 'Gültigkeit', 'Aktionen',
+        'Bezeichnung', 'Gültigkeit', 'Aktionen',
+        'Bezeichnung', 'Gültigkeit', 'Aktionen',
+      ])
+      for (const zelle of document.querySelectorAll('td[data-label="Aktionen"]')) {
+        // Zeilenaktionen statt der alten umbrechenden Flexzeile.
+        expect(zelle.firstElementChild?.className).toContain('grid')
+      }
+    })
+
+    it('zeigt vor jedem wiederkehrenden Knopf sein Symbol', async () => {
+      vi.mocked(ladeLoeschbarkeit).mockResolvedValue(new Set(['s2']))
+      vi.mocked(ladeSonderlisten).mockResolvedValue([SOMMERFEST, GRILLABEND])
+      await baue()
+      const symbol = (name: string) =>
+        screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-symbol')
+      expect(symbol('Neu')).toBe('neu')
+      expect(symbol('Sommerfest bearbeiten')).toBe('bearbeiten')
+      expect(symbol('Sommerfest: Einschalten bis …')).toBe('einschalten')
+      expect(symbol('Sommerfest: Ausblenden')).toBe('ausblenden')
+      expect(symbol('Grillabend: Löschen')).toBe('loeschen')
+    })
+
+    it('stellt im Formular Speichern vor Abbrechen, gleich breit', async () => {
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+      expect(knoepfeImDialog()).toEqual(['Speichern', 'Abbrechen'])
+      const fuss = within(screen.getByRole('dialog')).getByRole('button', { name: 'Speichern' }).parentElement
+      expect(fuss?.className).toContain('grid-cols-2')
+    })
+
+    it('fragt vor dem Löschen mit „Abbrechen“ zuerst, rot und endgültig', async () => {
+      vi.mocked(ladeLoeschbarkeit).mockResolvedValue(new Set(['s1']))
+      await baue()
+      fireEvent.click(await screen.findByRole('button', { name: 'Sommerfest: Löschen' }))
+      expect(knoepfeImDialog()).toEqual(['Abbrechen', 'Löschen'])
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByRole('button', { name: 'Löschen' }).className).toContain('bg-gefahr')
+      // Genau einmal: der eigene Endgueltig-Satz ist durch den der Rueckfrage ersetzt.
+      expect(dialog.getAllByText('Das lässt sich nicht rückgängig machen.')).toHaveLength(1)
+
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(loescheFestpreise).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Löschen' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Löschen' }))
+      await waitFor(() => expect(loescheFestpreise).toHaveBeenCalledTimes(1))
+    })
+
+    it('fragt vor dem Ausblenden mit „Abbrechen“ zuerst, ohne Rot und ohne Endgültig-Satz', async () => {
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' }))
+      expect(knoepfeImDialog()).toEqual(['Abbrechen', 'Ausblenden'])
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByText('Mit „Einblenden“ lässt es sich zurücknehmen.')).toBeDefined()
+      expect(dialog.queryByText('Das lässt sich nicht rückgängig machen.')).toBeNull()
+      expect(dialog.getByRole('button', { name: 'Ausblenden' }).className).not.toContain('bg-gefahr')
+
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(blendeFestpreiseAus).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Ausblenden' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Ausblenden' }))
+      await waitFor(() => expect(blendeFestpreiseAus).toHaveBeenCalledTimes(1))
+    })
+
+    it('fragt vor „Jetzt beenden“ mit „Abbrechen“ zuerst, rot und endgültig', async () => {
+      vi.mocked(ladeAktivePreisliste).mockResolvedValue({
+        id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: '2026-08-01T21:00:00Z',
+      })
+      await baue()
+      const oeffnen = await screen.findByRole('button', { name: 'Jetzt beenden' })
+      expect(oeffnen.querySelector('svg')?.getAttribute('data-symbol')).toBe('beenden')
+      fireEvent.click(oeffnen)
+      expect(knoepfeImDialog()).toEqual(['Abbrechen', 'Jetzt beenden'])
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByRole('button', { name: 'Jetzt beenden' }).className).toContain('bg-gefahr')
+      expect(dialog.getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
+
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(beendeFestpreise).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Jetzt beenden' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Jetzt beenden' }))
+      await waitFor(() => expect(beendeFestpreise).toHaveBeenCalledTimes(1))
     })
   })
 })

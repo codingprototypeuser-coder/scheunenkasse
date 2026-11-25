@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Geldfeld } from '../../components/Geldfeld'
 import { leseGeldfeld } from '../../components/geldwert'
+import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
@@ -130,8 +131,10 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       {/* Ein eigener Rueckweg (Handabnahme 25.11.2026, Befund B-3), vor der
           Ueberschrift, damit er auch bei „nicht gefunden“ steht. Bauform wie
-          der Rueckweg der Druckseiten (src/druck/Druckseite.tsx). */}
-      <Link to="/verwaltung/preislisten" className="flex min-h-touch items-center self-start underline">
+          der Rueckweg der Druckseiten (src/druck/Druckseite.tsx), mit dem
+          festen Symbol vor dem Wort (Spezifikation 3.7). */}
+      <Link to="/verwaltung/preislisten" className="inline-flex min-h-touch items-center gap-2 self-start underline">
+        <Handlungssymbol name="zurueck" />
         Zurück zu den Preislisten
       </Link>
       <h2 className="text-xl font-semibold tracking-tight">
@@ -141,7 +144,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
       {sonderlisten.phase === 'laedt' && <Warten text="Die Liste wird geladen …" />}
       {sonderlisten.phase === 'fehler' && (
         <Hinweis art="fehler" titel="Die Festpreisliste konnte nicht geladen werden"
-          aktionen={<Knopf onClick={sonderlisten.neuLaden}>Erneut versuchen</Knopf>}>
+          aktionen={<Knopf symbol="erneut" onClick={sonderlisten.neuLaden}>Erneut versuchen</Knopf>}>
           <p>{sonderlisten.fehler.message}</p>
         </Hinweis>
       )}
@@ -160,7 +163,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
           {inhalt.phase === 'laedt' && <Warten text="Die Festpreise werden geladen …" />}
           {inhalt.phase === 'fehler' && (
             <Hinweis art="fehler" titel="Die Festpreise konnten nicht geladen werden"
-              aktionen={<Knopf onClick={inhalt.neuLaden}>Erneut versuchen</Knopf>}>
+              aktionen={<Knopf symbol="erneut" onClick={inhalt.neuLaden}>Erneut versuchen</Knopf>}>
               <p>{inhalt.fehler.message}</p>
             </Hinweis>
           )}
@@ -184,8 +187,8 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
                       const gefunden = artikelNameFuer(p.artikelId)
                       return (
                         <tr role="row" key={p.artikelId} className="border-b border-rand">
-                          <td role="cell" className="py-2">{gefunden === undefined ? p.artikelId : artikelName(gefunden.bezeichnung, gefunden.groesse)}</td>
-                          <td role="cell" className="py-2"><Betrag cent={p.preisCent} /></td>
+                          <td role="cell" data-label="Getränk" className="py-2">{gefunden === undefined ? p.artikelId : artikelName(gefunden.bezeichnung, gefunden.groesse)}</td>
+                          <td role="cell" data-label="Preis" className="py-2"><Betrag cent={p.preisCent} /></td>
                         </tr>
                       )
                     })}
@@ -230,7 +233,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
                   onFehler={setPreisFehler}
                 />
                 <div>
-                  <Knopf type="button" betonung="haupt" disabled={gesperrt || sendet} onClick={() => void hinzufuegen()}>
+                  <Knopf type="button" betonung="haupt" symbol="neu" disabled={gesperrt || sendet} onClick={() => void hinzufuegen()}>
                     Hinzufügen
                   </Knopf>
                 </div>

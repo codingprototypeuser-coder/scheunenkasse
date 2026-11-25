@@ -6,6 +6,8 @@ import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
+import { Rueckfrage } from '../../components/Rueckfrage'
+import { Zeilenaktionen } from '../../components/Zeilenaktionen'
 import { Warten } from '../../components/Warten'
 import {
   beendeFestpreise, blendeFestpreiseAus, blendeFestpreiseEin, ladeAktivePreisliste, ladeBeendungen,
@@ -57,7 +59,7 @@ const STANDARDLISTE_BEZEICHNUNG = 'Normale Preise'
 /**
  * Das Formular im Dialog, waehrend getippt wird. Ohne `id` legt es eine NEUE
  * Sonderliste an, mit `id` aendert es die bestehende (Titel "Festpreise
- * aendern"). Beim Aendern wird `art` aus der gespeicherten Liste abgeleitet:
+ * bearbeiten"). Beim Bearbeiten wird `art` aus der gespeicherten Liste abgeleitet:
  * Wiederholungsregel, sonst Zeitfenster, sonst nur manuell. Ausgeblendet oder
  * eingeblendet wird nie ueber dieses Formular, sondern ueber eigene Knoepfe.
  */
@@ -86,8 +88,11 @@ function entwurfAus(s: Sonderliste): Entwurf {
 const NORMALE_PREISE_SATZ =
   'Ab sofort gelten wieder die normalen Preise, außer eine andere Festpreisliste ist an der Reihe.'
 
-/** Eine Rueckfrage vor dem Ausblenden, Loeschen oder Beenden. */
-interface Rueckfrage {
+/**
+ * Eine offene Rueckfrage vor dem Ausblenden, Loeschen oder Beenden. Eigener
+ * Name, weil `Rueckfrage` die gemeinsame Komponente ist (Spezifikation 3.7).
+ */
+interface OffeneRueckfrage {
   art: 'ausblenden' | 'loeschen' | 'beenden'
   id: string
   bezeichnung: string
@@ -183,7 +188,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   const loeschbar = loeschbarLaden.phase === 'bereit' ? loeschbarLaden.daten : new Set<string>()
 
   const [zeigeAusgeblendete, setZeigeAusgeblendete] = useState(false)
-  const [rueckfrage, setRueckfrage] = useState<Rueckfrage | null>(null)
+  const [rueckfrage, setRueckfrage] = useState<OffeneRueckfrage | null>(null)
   const [aktionLaeuft, setAktionLaeuft] = useState(false)
   const [aktionFehler, setAktionFehler] = useState<string | null>(null)
 
@@ -321,7 +326,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     setEntwurf(entwurfAus(s))
   }
 
-  function frageVorAktion(art: Rueckfrage['art'], s: Sonderliste) {
+  function frageVorAktion(art: OffeneRueckfrage['art'], s: Sonderliste) {
     if (arbeitet) return
     setAktionFehler(null)
     setRueckfrage({
@@ -598,7 +603,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">Preislisten</h2>
-        <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
+        <Knopf betonung="haupt" symbol="neu" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
           Neu
         </Knopf>
       </div>
@@ -625,7 +630,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
       {aktuelle.phase === 'fehler' && (
         <Hinweis art="fehler" titel="Es ließ sich nicht prüfen, ob gerade Festpreise gelten"
-          aktionen={<Knopf onClick={aktuelle.neuLaden}>Erneut versuchen</Knopf>}>
+          aktionen={<Knopf symbol="erneut" onClick={aktuelle.neuLaden}>Erneut versuchen</Knopf>}>
           <p>{aktuelle.fehler.message}</p>
         </Hinweis>
       )}
@@ -634,7 +639,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         <Hinweis
           titel={`Gerade gelten Festpreise: „${aktuelle.daten.bezeichnung}“ bis ${formatiereZeitpunkt(aktuelle.daten.giltBis)}`}
           aktionen={
-            <Knopf betonung="haupt" aria-busy={arbeitet || undefined}
+            <Knopf betonung="haupt" symbol="beenden" aria-busy={arbeitet || undefined}
               onClick={() => frageVorBeenden(aktuelle.daten)}>
               Jetzt beenden
             </Knopf>
@@ -650,7 +655,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
       {listen.phase === 'fehler' && (
         <Hinweis art="fehler" titel="Die Preislisten konnten nicht geladen werden"
-          aktionen={<Knopf onClick={listen.neuLaden}>Erneut versuchen</Knopf>}>
+          aktionen={<Knopf symbol="erneut" onClick={listen.neuLaden}>Erneut versuchen</Knopf>}>
           <p>{listen.fehler.message}</p>
         </Hinweis>
       )}
@@ -666,48 +671,54 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           </thead>
           <tbody>
             <tr role="row" className="border-b border-rand">
-              <td role="cell" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
-              <td role="cell" className="py-2">Immer gültig, wenn keine Festpreisliste eingeschaltet ist</td>
-              <td role="cell" className="py-2">
-                <Knopf
-                  aria-label={`${STANDARDLISTE_BEZEICHNUNG}: Einschalten bis …`}
-                  aria-busy={arbeitet || undefined}
-                  onClick={() => oeffneAktivierung(STANDARDLISTE_ID, STANDARDLISTE_BEZEICHNUNG)}
-                >
-                  Einschalten bis …
-                </Knopf>
+              <td role="cell" data-label="Bezeichnung" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
+              <td role="cell" data-label="Gültigkeit" className="py-2">Immer gültig, wenn keine Festpreisliste eingeschaltet ist</td>
+              <td role="cell" data-label="Aktionen" className="py-2">
+                <Zeilenaktionen>
+                  <Knopf
+                    symbol="einschalten"
+                    aria-label={`${STANDARDLISTE_BEZEICHNUNG}: Einschalten bis …`}
+                    aria-busy={arbeitet || undefined}
+                    onClick={() => oeffneAktivierung(STANDARDLISTE_ID, STANDARDLISTE_BEZEICHNUNG)}
+                  >
+                    Einschalten bis …
+                  </Knopf>
+                </Zeilenaktionen>
               </td>
             </tr>
             {eingeblendete.map((s) => (
               <tr role="row" key={s.id} className="border-b border-rand">
-                <td role="cell" className="py-2">
+                <td role="cell" data-label="Bezeichnung" className="py-2">
                   <Link to={`/verwaltung/preislisten/${s.id}`}>{s.bezeichnung}</Link>
                 </td>
-                <td role="cell" className="py-2">{beschreibung(s)}</td>
-                <td role="cell" className="py-2"><div className="flex flex-wrap gap-2">
+                <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
+                <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>
                   <Knopf
+                    symbol="einschalten"
                     aria-label={`${s.bezeichnung}: Einschalten bis …`}
                     aria-busy={arbeitet || undefined}
                     onClick={() => oeffneAktivierung(s.id, s.bezeichnung)}
                   >
                     Einschalten bis …
                   </Knopf>
-                  <Knopf aria-label={`${s.bezeichnung}: Ändern`} aria-busy={arbeitet || undefined}
+                  {/* „Bearbeiten“ statt „Ändern“, wie ueberall sonst
+                      (Spezifikation 3.7, Abschnitt Bezeichnung). */}
+                  <Knopf symbol="bearbeiten" aria-label={`${s.bezeichnung} bearbeiten`} aria-busy={arbeitet || undefined}
                     onClick={() => oeffneAendern(s)}>
-                    Ändern
+                    Bearbeiten
                   </Knopf>
                   {loeschbar.has(s.id) ? (
-                    <Knopf aria-label={`${s.bezeichnung}: Löschen`} aria-busy={arbeitet || undefined}
+                    <Knopf symbol="loeschen" aria-label={`${s.bezeichnung}: Löschen`} aria-busy={arbeitet || undefined}
                       onClick={() => frageVorAktion('loeschen', s)}>
                       Löschen
                     </Knopf>
                   ) : (
-                    <Knopf aria-label={`${s.bezeichnung}: Ausblenden`} aria-busy={arbeitet || undefined}
+                    <Knopf symbol="ausblenden" aria-label={`${s.bezeichnung}: Ausblenden`} aria-busy={arbeitet || undefined}
                       onClick={() => frageVorAktion('ausblenden', s)}>
                       Ausblenden
                     </Knopf>
                   )}
-                </div></td>
+                </Zeilenaktionen></td>
               </tr>
             ))}
           </tbody>
@@ -718,7 +729,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         <Hinweis
           titel="Noch keine Festpreise angelegt"
           aktionen={
-            <Knopf betonung="haupt" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
+            <Knopf betonung="haupt" symbol="neu" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
               Festpreise anlegen
             </Knopf>
           }
@@ -752,22 +763,22 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               <tbody>
                 {ausgeblendete.map((s) => (
                   <tr role="row" key={s.id} className="border-b border-rand">
-                    <td role="cell" className="py-2">
+                    <td role="cell" data-label="Bezeichnung" className="py-2">
                       <Link to={`/verwaltung/preislisten/${s.id}`}>{s.bezeichnung}</Link>
                     </td>
-                    <td role="cell" className="py-2">{beschreibung(s)}</td>
-                    <td role="cell" className="py-2"><div className="flex flex-wrap gap-2">
-                      <Knopf aria-label={`${s.bezeichnung}: Einblenden`} aria-busy={arbeitet || undefined}
+                    <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
+                    <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>
+                      <Knopf symbol="einblenden" aria-label={`${s.bezeichnung}: Einblenden`} aria-busy={arbeitet || undefined}
                         onClick={() => { if (!arbeitet) void fuehreAus('einblenden', s.id) }}>
                         Einblenden
                       </Knopf>
                       {loeschbar.has(s.id) && (
-                        <Knopf aria-label={`${s.bezeichnung}: Löschen`} aria-busy={arbeitet || undefined}
+                        <Knopf symbol="loeschen" aria-label={`${s.bezeichnung}: Löschen`} aria-busy={arbeitet || undefined}
                           onClick={() => frageVorAktion('loeschen', s)}>
                           Löschen
                         </Knopf>
                       )}
-                    </div></td>
+                    </Zeilenaktionen></td>
                   </tr>
                 ))}
               </tbody>
@@ -787,14 +798,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
         {verlauf.phase === 'fehler' && (
           <Hinweis art="fehler" titel="Der Verlauf konnte nicht geladen werden"
-            aktionen={<Knopf onClick={verlauf.neuLaden}>Erneut versuchen</Knopf>}>
+            aktionen={<Knopf symbol="erneut" onClick={verlauf.neuLaden}>Erneut versuchen</Knopf>}>
             <p>{verlauf.fehler.message}</p>
           </Hinweis>
         )}
 
         {beendungen.phase === 'fehler' && (
           <Hinweis art="fehler" titel="Der Verlauf ist unvollständig"
-            aktionen={<Knopf onClick={beendungen.neuLaden}>Erneut versuchen</Knopf>}>
+            aktionen={<Knopf symbol="erneut" onClick={beendungen.neuLaden}>Erneut versuchen</Knopf>}>
             <p>{beendungen.fehler.message}</p>
           </Hinweis>
         )}
@@ -815,7 +826,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={entwurf !== null}
-        titel={entwurf?.id === undefined ? 'Festpreise anlegen' : 'Festpreise ändern'}
+        titel={entwurf?.id === undefined ? 'Festpreise anlegen' : 'Festpreise bearbeiten'}
         // Solange gespeichert wird, legt der Dialog gegen Escape sein Veto
         // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
         // Element mehr, das ihn zeigt.
@@ -906,12 +917,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 Diese Festpreisliste hat kein Zeitfenster und keine Wiederholung. Sie gilt nur, solange sie über „Einschalten bis …“ eingeschaltet ist.
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Knopf type="submit" betonung="haupt" disabled={!entwurfVollstaendig(entwurf) || speichert}>
+            {/* Gleich breit in zwei Rasterspalten wie im Bonbereich der Kasse
+                (Spezifikation 3.7); im Formular bleibt Speichern vorn. */}
+            <div className="grid grid-cols-2 gap-2">
+              <Knopf type="submit" betonung="haupt" symbol="speichern" disabled={!entwurfVollstaendig(entwurf) || speichert}>
                 Speichern
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
-              <Knopf type="button" disabled={speichert} onClick={() => { setSpeicherFehler(null); setEntwurf(null) }}>
+              <Knopf type="button" symbol="abbrechen" disabled={speichert} onClick={() => { setSpeicherFehler(null); setEntwurf(null) }}>
                 Abbrechen
               </Knopf>
             </div>
@@ -919,7 +932,12 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         )}
       </Dialog>
 
-      <Dialog
+      {/* Die gemeinsame Rueckfrage (Spezifikation 3.7): „Abbrechen“ vorn.
+          Loeschen und Beenden sind rot und endgueltig; Ausblenden laesst
+          sich mit „Einblenden“ zuruecknehmen und bleibt beim Hauptknopf. Bei
+          einem Fehler schliesst sie trotzdem (fuehreAus), der Satz steht
+          dann ueber der neu geladenen Liste. */}
+      <Rueckfrage
         offen={rueckfrage !== null}
         titel={
           rueckfrage === null
@@ -930,41 +948,45 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 ? `„${rueckfrage.bezeichnung}“ jetzt beenden?`
                 : `„${rueckfrage.bezeichnung}“ löschen?`
         }
-        schliessbar={!aktionLaeuft}
-        onSchliessen={() => setRueckfrage(null)}
-      >
-        {rueckfrage !== null && (
-          <div className="flex flex-col gap-4">
-            {rueckfrage.art === 'ausblenden' && rueckfrage.giltGerade && (
-              <p>Diese Festpreise gelten gerade. {NORMALE_PREISE_SATZ}</p>
-            )}
-            {rueckfrage.art === 'ausblenden' && rueckfrage.unklar === true && (
-              <p>Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.</p>
-            )}
-            {rueckfrage.art === 'beenden' && <p>{NORMALE_PREISE_SATZ}</p>}
-            {rueckfrage.art === 'beenden' && rueckfrage.wiederholt === true && rueckfrage.giltBis != null && (
-              <p>Ab {formatiereZeitpunkt(rueckfrage.giltBis)} gelten diese Festpreise wieder nach ihrem Zeitplan.</p>
-            )}
-            {rueckfrage.art === 'loeschen' && rueckfrage.giltGerade && (
-              <p>Diese Festpreise gelten gerade. {NORMALE_PREISE_SATZ}</p>
-            )}
-            {rueckfrage.art === 'loeschen' && <p>Das lässt sich nicht rückgängig machen.</p>}
-            <div className="flex flex-wrap gap-2">
-              <Knopf
-                type="button"
-                betonung="haupt"
-                disabled={aktionLaeuft}
-                onClick={() => void fuehreAus(rueckfrage.art, rueckfrage.id)}
-              >
-                {rueckfrage.art === 'ausblenden' ? 'Ausblenden' : rueckfrage.art === 'beenden' ? 'Jetzt beenden' : 'Löschen'}
-              </Knopf>
-              <Knopf type="button" disabled={aktionLaeuft} onClick={() => setRueckfrage(null)}>
-                Abbrechen
-              </Knopf>
-            </div>
-          </div>
-        )}
-      </Dialog>
+        folge={
+          rueckfrage !== null && (
+            <>
+              {rueckfrage.art === 'ausblenden' && rueckfrage.giltGerade && (
+                <p>Diese Festpreise gelten gerade. {NORMALE_PREISE_SATZ}</p>
+              )}
+              {rueckfrage.art === 'ausblenden' && rueckfrage.unklar === true && (
+                <p>Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.</p>
+              )}
+              {rueckfrage.art === 'ausblenden' && <p>Mit „Einblenden“ lässt es sich zurücknehmen.</p>}
+              {rueckfrage.art === 'beenden' && <p>{NORMALE_PREISE_SATZ}</p>}
+              {rueckfrage.art === 'beenden' && rueckfrage.wiederholt === true && rueckfrage.giltBis != null && (
+                <p>Ab {formatiereZeitpunkt(rueckfrage.giltBis)} gelten diese Festpreise wieder nach ihrem Zeitplan.</p>
+              )}
+              {rueckfrage.art === 'loeschen' && rueckfrage.giltGerade && (
+                <p>Diese Festpreise gelten gerade. {NORMALE_PREISE_SATZ}</p>
+              )}
+              {/* Loeschen geht nur bei einer leeren Liste (F-46); der Satz
+                  sagt deshalb nichts von Preisen. Ohne ihn stuende ausser dem
+                  Endgueltig-Satz keine Folge da (Pruefbefund 25.11.2026). */}
+              {rueckfrage.art === 'loeschen' && <p>Die Liste verschwindet aus den Preislisten.</p>}
+            </>
+          )
+        }
+        endgueltig={rueckfrage !== null && rueckfrage.art !== 'ausblenden'}
+        gefahr={rueckfrage !== null && rueckfrage.art !== 'ausblenden'}
+        bestaetigen={
+          rueckfrage?.art === 'ausblenden'
+            ? { text: 'Ausblenden', symbol: 'ausblenden' }
+            : rueckfrage?.art === 'beenden'
+              ? { text: 'Jetzt beenden', symbol: 'beenden' }
+              : { text: 'Löschen', symbol: 'loeschen' }
+        }
+        laeuft={aktionLaeuft}
+        onBestaetigen={() => {
+          if (rueckfrage !== null) void fuehreAus(rueckfrage.art, rueckfrage.id)
+        }}
+        onAbbrechen={() => setRueckfrage(null)}
+      />
 
       <Dialog
         offen={aktivierungsZiel !== null}
@@ -1004,16 +1026,17 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 </span>
               </div>
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Knopf
                 type="button"
                 betonung="haupt"
+                symbol="einschalten"
                 disabled={giltBis === '' || aktiviert || profil === null}
                 onClick={() => void aktiviere()}
               >
                 Einschalten
               </Knopf>
-              <Knopf type="button" disabled={aktiviert} onClick={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}>
+              <Knopf type="button" symbol="abbrechen" disabled={aktiviert} onClick={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}>
                 Abbrechen
               </Knopf>
             </div>

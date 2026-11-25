@@ -80,6 +80,25 @@ describe('PreislisteDetail', () => {
     baue()
     const link = await screen.findByRole('link', { name: 'Zurück zu den Preislisten' })
     expect(link.getAttribute('href')).toBe('/verwaltung/preislisten')
+    // Spezifikation 3.7: das feste Symbol vor dem Wort, der Name bleibt das Wort.
+    expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
+  })
+
+  it('zeigt vor „Hinzufügen“ das Symbol fuer Neues', async () => {
+    baue()
+    await screen.findByLabelText(/getränk/i)
+    const knopf = screen.getByRole('button', { name: 'Hinzufügen' })
+    expect(knopf.querySelector('svg')?.getAttribute('data-symbol')).toBe('neu')
+  })
+
+  it('beschriftet die Zellen der Festpreise fuer die Kartenansicht', async () => {
+    vi.mocked(ladePreislistePositionen).mockResolvedValue([
+      { artikelId: 'a1', preisCent: 250, gueltigAb: '2026-09-11T20:00:00Z' },
+    ])
+    baue()
+    await screen.findByRole('table')
+    const zellen = Array.from(document.querySelectorAll('tbody td'))
+    expect(zellen.map((z) => z.getAttribute('data-label'))).toEqual(['Getränk', 'Preis'])
   })
 
   it('zeigt einen Leerzustand ohne Sonderpreise', async () => {

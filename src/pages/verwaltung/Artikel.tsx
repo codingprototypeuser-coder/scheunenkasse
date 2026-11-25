@@ -9,7 +9,9 @@ import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
+import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
+import { Zeilenaktionen } from '../../components/Zeilenaktionen'
 import {
   ladeArtikel,
   ladeEinkaufspreise,
@@ -590,6 +592,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     return (
       <Knopf
         type="button"
+        symbol="erneut"
         onClick={() => {
           aufraeumen()
           zustand.neuLaden()
@@ -866,6 +869,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             nicht dauerhaft aria-busy="false" im Baum steht. */}
         <Knopf
           betonung="haupt"
+          symbol="neu"
           disabled={!kannAnlegen}
           aria-busy={arbeitet || undefined}
           onClick={oeffneAnlegen}
@@ -931,7 +935,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel="Die Getränke konnten nicht geladen werden"
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={
+            <Knopf symbol="erneut" onClick={zustand.neuLaden}>
+              Erneut versuchen
+            </Knopf>
+          }
         >
           {/* Der Satz des Servers unveraendert, kein eigener Wortlaut. Und
               ausdruecklich KEINE leere Tabelle daneben: Eine Stoerung darf
@@ -946,6 +954,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
           aktionen={
             <Knopf
               betonung="haupt"
+              symbol="neu"
               disabled={!kannAnlegen}
               aria-busy={arbeitet || undefined}
               onClick={oeffneAnlegen}
@@ -1027,39 +1036,45 @@ export function Artikel({ client }: { client: Kassenclient }) {
                       Test nichts. Geloescht wird IM Formular: Loeschen ist
                       hier kein Listenhandgriff, sondern die Ausnahme fuer
                       einen Artikel, aus dem nie verkauft wurde. */}
-                  <Knopf
-                    aria-label={`${artikelName(a.bezeichnung, a.groesse)} bearbeiten`}
-                    // BESCHAEFTIGT, NICHT GESPERRT (Ruling R46). Der Schutz
-                    // aus Ruling R35 bleibt — zwei schnelle Klicks auf
-                    // verschiedene Zeilen duerfen nicht zwei Ladevorgaenge
-                    // losschicken, sonst entschiede die Reihenfolge der
-                    // Antworten, welcher Artikel im Formular landet. Er steht
-                    // nur woanders: als Wache in oeffneAendern.
-                    //
-                    // `arbeitet` und nicht bloss `oeffnet` (Ruling R63,
-                    // Befund N4): Auch waehrend eines Speicherns oder
-                    // Loeschens darf hier kein zweites Formular aufgehen,
-                    // sonst landet das spaete Ergebnis des ersten darin.
-                    //
-                    // `disabled` waere hier der Griff daneben, und zwar am
-                    // GEKLICKTEN Knopf: Sperrt der Browser ihn, nimmt er ihm
-                    // im selben Zug den Fokus (Focus-Fixup) — bevor der
-                    // Dialog beim Oeffnen `document.activeElement` liest, um
-                    // sich das ausloesende Element zu merken. Die
-                    // Fokusrueckgabe beim Schliessen (Ruling R14) landete
-                    // dann auf <body>, und wer mit der Tastatur arbeitet,
-                    // stuende nach jedem Bearbeiten wieder am Seitenanfang.
-                    // ALLE Zeilen zugleich tragen die Marke, damit die Liste
-                    // als Ganzes als beschaeftigt gemeldet wird.
-                    //
-                    // `|| undefined` statt schlicht `arbeitet`: Sonst
-                    // stuende an jeder Zeile dauerhaft aria-busy="false" —
-                    // gueltig, aber Laerm im Baum der Barrierefreiheit.
-                    aria-busy={arbeitet || undefined}
-                    onClick={() => void oeffneAendern(a)}
-                  >
-                    Bearbeiten
-                  </Knopf>
+                  {/* Zeilenaktionen auch fuer einen einzelnen Knopf: dieselbe
+                      volle Kartenbreite unter 48rem wie in den Nachbarmasken
+                      (Spezifikation 3.7). */}
+                  <Zeilenaktionen>
+                    <Knopf
+                      symbol="bearbeiten"
+                      aria-label={`${artikelName(a.bezeichnung, a.groesse)} bearbeiten`}
+                      // BESCHAEFTIGT, NICHT GESPERRT (Ruling R46). Der Schutz
+                      // aus Ruling R35 bleibt — zwei schnelle Klicks auf
+                      // verschiedene Zeilen duerfen nicht zwei Ladevorgaenge
+                      // losschicken, sonst entschiede die Reihenfolge der
+                      // Antworten, welcher Artikel im Formular landet. Er steht
+                      // nur woanders: als Wache in oeffneAendern.
+                      //
+                      // `arbeitet` und nicht bloss `oeffnet` (Ruling R63,
+                      // Befund N4): Auch waehrend eines Speicherns oder
+                      // Loeschens darf hier kein zweites Formular aufgehen,
+                      // sonst landet das spaete Ergebnis des ersten darin.
+                      //
+                      // `disabled` waere hier der Griff daneben, und zwar am
+                      // GEKLICKTEN Knopf: Sperrt der Browser ihn, nimmt er ihm
+                      // im selben Zug den Fokus (Focus-Fixup) — bevor der
+                      // Dialog beim Oeffnen `document.activeElement` liest, um
+                      // sich das ausloesende Element zu merken. Die
+                      // Fokusrueckgabe beim Schliessen (Ruling R14) landete
+                      // dann auf <body>, und wer mit der Tastatur arbeitet,
+                      // stuende nach jedem Bearbeiten wieder am Seitenanfang.
+                      // ALLE Zeilen zugleich tragen die Marke, damit die Liste
+                      // als Ganzes als beschaeftigt gemeldet wird.
+                      //
+                      // `|| undefined` statt schlicht `arbeitet`: Sonst
+                      // stuende an jeder Zeile dauerhaft aria-busy="false" —
+                      // gueltig, aber Laerm im Baum der Barrierefreiheit.
+                      aria-busy={arbeitet || undefined}
+                      onClick={() => void oeffneAendern(a)}
+                    >
+                      Bearbeiten
+                    </Knopf>
+                  </Zeilenaktionen>
                 </td>
               </tr>
             ))}
@@ -1251,10 +1266,17 @@ export function Artikel({ client }: { client: Kassenclient }) {
               onFehler={setEinstandFehler}
             />
 
-            <div className="flex flex-wrap gap-2">
+            {/* Gleich breite Rasterspalten (Spezifikation 3.7). Mit „Löschen“
+                drei Spalten ab sm, am Telefon Speichern/Abbrechen als Paar
+                und „Löschen“ darunter in voller Breite, abgesetzt vom
+                Hauptweg. Rot ist erst der Knopf in der Rueckfrage. */}
+            <div
+              className={`grid grid-cols-2 gap-2 ${entwurf.original !== null ? 'sm:grid-cols-3' : ''}`}
+            >
               <Knopf
                 type="submit"
                 betonung="haupt"
+                symbol="speichern"
                 disabled={
                   entwurf.bezeichnung.trim() === '' ||
                   beschaeftigt ||
@@ -1271,11 +1293,23 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   disabled waehrend eines Schreibvorgangs — die zweite
                   Haelfte derselben Zusage wie das Veto am Dialog unten
                   (`schliessbar`). */}
-              <Knopf type="button" disabled={beschaeftigt} onClick={formularZuruecksetzen}>
+              <Knopf
+                type="button"
+                symbol="abbrechen"
+                disabled={beschaeftigt}
+                onClick={formularZuruecksetzen}
+              >
                 Abbrechen
               </Knopf>
               {entwurf.original !== null && (
-                <Knopf type="button" disabled={beschaeftigt} onClick={frageVorLoeschen}>
+                <Knopf
+                  type="button"
+                  betonung="zweit"
+                  symbol="loeschen"
+                  disabled={beschaeftigt}
+                  onClick={frageVorLoeschen}
+                  className="col-span-2 sm:col-span-1"
+                >
                   Löschen
                 </Knopf>
               )}
@@ -1284,40 +1318,33 @@ export function Artikel({ client }: { client: Kassenclient }) {
         )}
       </Dialog>
 
-      <Dialog
+      {/* Die gemeinsame Rueckfrage (Spezifikation 3.7): „Abbrechen“ zuerst
+          und damit im Fokus, roter Knopf, dazu der Endgueltig-Satz.
+
+          „Endgültig löschen“ und nicht noch einmal „Löschen“: Der Knopf im
+          Formular darunter traegt bereits diesen Namen, und zwei
+          gleichnamige Schaltflaechen auf einem Bildschirm sind fuer einen
+          Screenreader nicht unterscheidbar.
+
+          `laeuft` ist `beschaeftigt` und nicht bloss `loescht`: So bleibt
+          das Veto gegen Escape dasselbe wie vorher (`schliessbar` hing an
+          `beschaeftigt`). Ein Speichern kann waehrend der Rueckfrage nicht
+          laufen, der Unterschied ist also nur die Treue zum alten Veto. */}
+      <Rueckfrage
         offen={loeschKandidat !== null}
         titel={
           loeschKandidat === null
             ? ''
             : `Getränk „${artikelName(loeschKandidat.bezeichnung, loeschKandidat.groesse)}“ wirklich löschen?`
         }
-        schliessbar={!beschaeftigt}
-        onSchliessen={() => setLoeschKandidat(null)}
-      >
-        {loeschKandidat !== null && (
-          <div className="flex flex-col gap-4">
-            <p>Das geht nur, solange nie daraus verkauft wurde.</p>
-            <div className="flex flex-wrap gap-2">
-              {/* "Endgueltig loeschen" und nicht noch einmal "Loeschen":
-                  Der Knopf im Formular darunter traegt bereits diesen Namen,
-                  und zwei gleichnamige Schaltflaechen auf einem Bildschirm
-                  sind fuer einen Screenreader nicht unterscheidbar. Die
-                  Beschriftung selbst steht mit Umlauten im JSX darunter. */}
-              <Knopf
-                type="button"
-                betonung="haupt"
-                disabled={loescht}
-                onClick={() => void loeschen()}
-              >
-                Endgültig löschen
-              </Knopf>
-              <Knopf type="button" disabled={loescht} onClick={() => setLoeschKandidat(null)}>
-                Abbrechen
-              </Knopf>
-            </div>
-          </div>
-        )}
-      </Dialog>
+        folge={<p>Das geht nur, solange nie daraus verkauft wurde.</p>}
+        endgueltig
+        gefahr
+        bestaetigen={{ text: 'Endgültig löschen', symbol: 'loeschen' }}
+        laeuft={beschaeftigt}
+        onBestaetigen={() => void loeschen()}
+        onAbbrechen={() => setLoeschKandidat(null)}
+      />
     </div>
   )
 }

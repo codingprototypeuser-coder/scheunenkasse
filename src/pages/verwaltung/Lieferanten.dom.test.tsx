@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Lieferanten } from './Lieferanten'
 import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
@@ -795,5 +795,55 @@ describe('Lieferanten — Sperren waehrend laufender Arbeit (Befund N4, Rulings 
 
     fireEvent.click(neu)
     expect(screen.queryByLabelText('Name')).toBeNull()
+  })
+})
+
+describe('Lieferanten — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', () => {
+  const TITEL = 'Lieferant „Getränke Huber“ wirklich löschen?'
+
+  async function oeffneRueckfrage() {
+    await baueMitListe([HUBER])
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    return screen.findByRole('dialog', { name: TITEL })
+  }
+
+  it('stellt „Abbrechen“ an die erste Stelle', async () => {
+    // showModal() fokussiert das erste fokussierbare Element; jsdom baut das
+    // nicht nach. Geprueft wird deshalb die Reihenfolge, der Browser den Fokus.
+    const dialog = await oeffneRueckfrage()
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Löschen'])
+  })
+
+  it('nennt die Folge und den Endgueltig-Satz, und nur hier ist der Knopf rot', async () => {
+    const dialog = await oeffneRueckfrage()
+    expect(
+      within(dialog).getByText('Der Lieferant verschwindet aus der Liste und aus der Auswahl beim Einkauf.'),
+    ).toBeDefined()
+    expect(within(dialog).getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
+    expect(within(dialog).getByRole('button', { name: 'Löschen' }).className).toContain(
+      'bg-gefahr',
+    )
+  })
+
+  it('ruft beim Abbrechen nichts und beim Bestaetigen genau einmal', async () => {
+    const dialog = await oeffneRueckfrage()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TITEL })).toBeNull())
+    expect(loescheLieferant).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
+    const zweiter = await screen.findByRole('dialog', { name: TITEL })
+    fireEvent.click(within(zweiter).getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
+    expect(loescheLieferant).toHaveBeenCalledTimes(1)
+  })
+
+  it('zeigt die Zeilenknoepfe mit ihrem Symbol, der Name bleibt das Wort', async () => {
+    await baueMitListe([HUBER])
+    const symbol = (name: string) =>
+      screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-symbol')
+    expect(symbol('Getränke Huber bearbeiten')).toBe('bearbeiten')
+    expect(symbol('Getränke Huber löschen')).toBe('loeschen')
   })
 })

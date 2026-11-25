@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Artikel } from './Artikel'
 import {
@@ -2328,5 +2328,64 @@ describe('Artikel — ein neues Formular kommt ohne die Fehler des alten (Fixrun
     // Ein Satz ueber „Pils", der ueber dem Formular von „Riesling" steht,
     // waere genau das Symptom aus Befund N4 — nur ohne Wettlauf.
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('Artikel — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', () => {
+  const TITEL = 'Getränk „Pils 0,5 l“ wirklich löschen?'
+
+  async function oeffneRueckfrage() {
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    return screen.findByRole('dialog', { name: TITEL })
+  }
+
+  it('stellt „Abbrechen“ an die erste Stelle', async () => {
+    // showModal() fokussiert das erste fokussierbare Element; jsdom baut das
+    // nicht nach. Geprueft wird deshalb die Reihenfolge, der Browser den Fokus.
+    const dialog = await oeffneRueckfrage()
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Endgültig löschen'])
+  })
+
+  it('nennt die Folge und den Endgueltig-Satz, und nur hier ist der Knopf rot', async () => {
+    const dialog = await oeffneRueckfrage()
+    expect(
+      within(dialog).getByText('Das geht nur, solange nie daraus verkauft wurde.'),
+    ).toBeDefined()
+    expect(within(dialog).getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
+    expect(within(dialog).getByRole('button', { name: 'Endgültig löschen' }).className).toContain(
+      'bg-gefahr',
+    )
+  })
+
+  it('ruft beim Abbrechen nichts und beim Bestaetigen genau einmal', async () => {
+    const dialog = await oeffneRueckfrage()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TITEL })).toBeNull())
+    expect(loescheArtikel).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    const zweiter = await screen.findByRole('dialog', { name: TITEL })
+    fireEvent.click(within(zweiter).getByRole('button', { name: 'Endgültig löschen' }))
+    await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
+    expect(loescheArtikel).toHaveBeenCalledTimes(1)
+  })
+
+  it('fuehrt „Löschen“ im Formular als Nebenknopf mit Symbol, nicht rot', async () => {
+    // Rot ist erst die Bestaetigung (Spezifikation 3.7): Der Knopf im
+    // Formular oeffnet nur die Rueckfrage.
+    await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
+    await oeffneBearbeiten('Pils 0,5 l')
+    const loeschen = screen.getByRole('button', { name: 'Löschen' })
+    expect(loeschen.className).not.toContain('bg-gefahr')
+    expect(loeschen.querySelector('svg')?.getAttribute('data-symbol')).toBe('loeschen')
+    expect(
+      screen
+        .getByRole('button', { name: 'Pils 0,5 l bearbeiten' })
+        .querySelector('svg')
+        ?.getAttribute('data-symbol'),
+    ).toBe('bearbeiten')
   })
 })

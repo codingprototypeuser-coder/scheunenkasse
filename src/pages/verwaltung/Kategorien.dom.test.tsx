@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Kategorien } from './Kategorien'
 import { ladeKategorien, loescheKategorie, speichereKategorie } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
@@ -1031,5 +1031,55 @@ describe('Kategorien — Sperren waehrend laufender Arbeit (Befund N4, Rulings R
 
     fireEvent.click(neu)
     expect(screen.queryByLabelText('Bezeichnung')).toBeNull()
+  })
+})
+
+describe('Kategorien — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', () => {
+  const TITEL = 'Gruppe „Bier“ wirklich löschen?'
+
+  async function oeffneRueckfrage() {
+    await baueMitListe([BIER])
+    fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
+    return screen.findByRole('dialog', { name: TITEL })
+  }
+
+  it('stellt „Abbrechen“ an die erste Stelle', async () => {
+    // showModal() fokussiert das erste fokussierbare Element; jsdom baut das
+    // nicht nach. Geprueft wird deshalb die Reihenfolge, der Browser den Fokus.
+    const dialog = await oeffneRueckfrage()
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Löschen'])
+  })
+
+  it('nennt die Folge und den Endgueltig-Satz, und nur hier ist der Knopf rot', async () => {
+    const dialog = await oeffneRueckfrage()
+    expect(
+      within(dialog).getByText('Die Gruppe verschwindet aus der Liste und aus der Auswahl bei den Getränken.'),
+    ).toBeDefined()
+    expect(within(dialog).getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
+    expect(within(dialog).getByRole('button', { name: 'Löschen' }).className).toContain(
+      'bg-gefahr',
+    )
+  })
+
+  it('ruft beim Abbrechen nichts und beim Bestaetigen genau einmal', async () => {
+    const dialog = await oeffneRueckfrage()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TITEL })).toBeNull())
+    expect(loescheKategorie).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bier löschen' }))
+    const zweiter = await screen.findByRole('dialog', { name: TITEL })
+    fireEvent.click(within(zweiter).getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(ladeKategorien).toHaveBeenCalledTimes(2))
+    expect(loescheKategorie).toHaveBeenCalledTimes(1)
+  })
+
+  it('zeigt die Zeilenknoepfe mit ihrem Symbol, der Name bleibt das Wort', async () => {
+    await baueMitListe([BIER])
+    const symbol = (name: string) =>
+      screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-symbol')
+    expect(symbol('Bier bearbeiten')).toBe('bearbeiten')
+    expect(symbol('Bier löschen')).toBe('loeschen')
   })
 })
