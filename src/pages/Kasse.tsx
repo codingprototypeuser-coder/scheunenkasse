@@ -270,12 +270,21 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // war.“, obwohl jede Position schon zum neuen Preis angetippt wurde.
     // Eine neue Bonkennung ist ein Kennungswechsel (R150): Marke, Warnung und
     // Zaehler fallen mit. Ein leerer Bon ist nie gesperrt, also nie unterwegs.
+    //
+    // DIE ENTSCHEIDUNG FAELLT IM REDUCER (`listeFuerLeerenBon`), nicht an
+    // `aktuellerBon`: Der ist der Bon des vorigen Renders. Ein Antippen, das
+    // zwischen Commit und diesem Effekt eingereiht wurde, steht in der Queue
+    // VOR dieser Aktion, und ein bedingungsloses `neuerBon` loeschte es still
+    // (gemessen am 25.11.2026, Kopf von bonReducer.ts). Die vier Setter
+    // bleiben hier: In beiden Reihenfolgen ist der Bon danach entweder neu oder
+    // bekam seine erste Position zur neuen Liste — keiner von beiden war je
+    // unterwegs, also gehoert keine Marke und keine Warnung zu ihm.
     if (aktuellerBon.positionen.length === 0 && aktuellerBon.preislisteId !== daten.preisliste.id) {
       setMarke(null)
       setWarnung(null)
       setZaehler(0)
       setAngewandt(false)
-      dispatch({ typ: 'neuerBon', preislisteId: daten.preisliste.id })
+      dispatch({ typ: 'listeFuerLeerenBon', preislisteId: daten.preisliste.id })
       return
     }
     const m = markeRef.current
@@ -294,8 +303,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // die nie unterwegs waren.
     if (m.bonId !== aktuellerBon.id) return
     if (m.art === 'neubepreisen') {
+      // Die Saetze aus dem Bon des vorigen Renders, die Aenderung im Reducer
+      // am aktuellen (Kopf von bonReducer.ts): Was im Fenster dazukam, ist
+      // von einer Kachel der neuen Liste angetippt und hat einen Preis.
       const ergebnis = neubepreisen(aktuellerBon, daten.preise, daten.preisliste.id)
-      dispatch({ typ: 'ersetzen', bon: ergebnis.bon })
+      dispatch({ typ: 'neubepreisen', bonId: m.bonId, preise: daten.preise, preislisteId: daten.preisliste.id })
       setWarnung({
         titel: PREISE_GEAENDERT_TITEL,
         saetze: [
@@ -311,7 +323,8 @@ export function Kasse({ client }: { client: Kassenclient }) {
       // 7.3) — der Verkauf hat stattgefunden. Nur ein GELOESCHTER faellt
       // heraus. Der Fehlerweg 3 kennt keinen Uhrzeit-Satz: Ein geloeschter
       // Artikel kommt nicht wieder, die Wiederholung ist keine Uhrfrage.
-      const ergebnis = abgleichen(aktuellerBon, new Set(daten.artikel.map((a) => a.id)))
+      const vorhanden = new Set(daten.artikel.map((a) => a.id))
+      const ergebnis = abgleichen(aktuellerBon, vorhanden)
       dispatch({ typ: 'ersetzen', bon: ergebnis.bon })
       setWarnung({
         titel: ARTIKEL_WEG_TITEL,
@@ -384,6 +397,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // Die vierte, der leere Bon im Ankunftseffekt, setzt dieselben vier Werte
   // dort selbst: Ein Effekt soll keine Funktion aus dem Renderrumpf lesen.
   function kennungswechsel() {
+    // Auch den Ref sofort: Ein Ankunftseffekt, der nach diesem Handler noch
+    // aus dem vorigen Render laeuft, liest die Marke ueber markeRef. Stuende
+    // sie dort noch, setzte er Warnung und `angewandt` an den neuen Bon
+    // (gemessen am 25.11.2026, KasseAnkunftsfenster.dom.test.tsx).
+    markeRef.current = null
     setMarke(null)
     setWarnung(null)
     setZaehler(0)
@@ -554,10 +572,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
   }
 
   function beiAntippen(artikel: Kassenartikel, preisCent: number) {
-    if (gesperrt || bon === null) return
+    if (gesperrt || bon === null || daten === null) return
     ruheWennAbgelehnt()
     setBestaetigung(null)
-    dispatch({ typ: 'hinzufuegen', artikel, preisCent })
+    // Die Liste kommt aus demselben Render wie der Preis der Kachel.
+    dispatch({ typ: 'hinzufuegen', artikel, preisCent, preislisteId: daten.preisliste.id })
   }
 
   function bonHandler(typ: 'erhoehen' | 'verringern' | 'entfernen') {

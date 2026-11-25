@@ -16,6 +16,22 @@ import type { Bon, Kassenartikel, Position } from './typen'
  * absolut, eine neue Kennung ergaebe einen zweiten Bon und einen doppelten
  * Bestandsabgang. Neue Kennungen gibt es nur in neuerBon und verwerfen.
  *
+ * DER LEERE BON NIMMT DIE NEUE LISTE (Ergaenzung 3.10 zu F-15), und zwar
+ * HIER, am Zustand, auf den die Aktion trifft. Zwei Wege bringen eine neue
+ * Liste an ihn heran: `listeFuerLeerenBon` aus dem Ankunftseffekt der Seite und
+ * `hinzufuegen`, das die Liste mitbringt, aus der sein Preis stammt. Ihre
+ * Reihenfolge ist nicht festgelegt — der Effekt laeuft erst nach dem Commit,
+ * der Banner und Festpreis schon zeigt, und ein Antippen kann dazwischen
+ * eingereiht werden. Entschied der Effekt am Bon des vorigen Renders und
+ * schickte ein bedingungsloses `neuerBon`, war diese Position still weg
+ * (gemessen am 25.11.2026). Beide Reihenfolgen enden jetzt beim selben Bon.
+ *
+ * Dasselbe gilt fuer die Fehlerwege 2 und 3: `neubepreisen` und `abgleichen`
+ * sind Aktionen und keine `ersetzen` mit einem im Effekt berechneten Bon. Ein
+ * `ersetzen` aus dem Bon des vorigen Renders ueberschriebe eine Aenderung, die
+ * im selben Fenster eingereiht wurde. Sie greifen nur an dem Bon, zu dem die
+ * Marke gehoert (`bonId`).
+ *
  * Ruling R138: Eine nicht anwendbare Aktion (Menge ausserhalb 1..999, Artikel
  * nicht im Bon, Bon-Aktion auf null) liefert den Zustand UNVERAENDERT — ohne
  * Ausnahme und ohne console.warn. Die Stelle mit dem Satz ist der Leser im
@@ -28,13 +44,16 @@ export const MENGE_MAX = 999
 
 export type BonAktion =
   | { typ: 'neuerBon'; preislisteId: string }
-  | { typ: 'hinzufuegen'; artikel: Kassenartikel; preisCent: number }
+  | { typ: 'listeFuerLeerenBon'; preislisteId: string }
+  | { typ: 'hinzufuegen'; artikel: Kassenartikel; preisCent: number; preislisteId: string }
   | { typ: 'erhoehen'; artikelId: string }
   | { typ: 'verringern'; artikelId: string }
   | { typ: 'mengeSetzen'; artikelId: string; menge: number }
   | { typ: 'entfernen'; artikelId: string }
   | { typ: 'verwerfen' }
   | { typ: 'ersetzen'; bon: Bon }
+  | { typ: 'neubepreisen'; bonId: string; preise: Map<string, number>; preislisteId: string }
+  | { typ: 'abgleichen'; bonId: string; artikelIds: Set<string> }
 
 export function neuerBon(preislisteId: string): Bon {
   return { id: neueKennung(), preislisteId, positionen: [] }
@@ -73,7 +92,23 @@ export function bonReducer(bon: Bon | null, aktion: BonAktion): Bon | null {
   if (bon === null) return null
 
   switch (aktion.typ) {
+    case 'neubepreisen':
+      return bon.id === aktion.bonId ? neubepreisen(bon, aktion.preise, aktion.preislisteId).bon : bon
+    case 'abgleichen':
+      return bon.id === aktion.bonId ? abgleichen(bon, aktion.artikelIds).bon : bon
+    case 'listeFuerLeerenBon':
+      // Neue Kennung wie bisher (R150), die Seite raeumt Marke und Warnung.
+      // Ein Bon mit Positionen behaelt Liste und Preise (F-11).
+      return bon.positionen.length === 0 && bon.preislisteId !== aktion.preislisteId
+        ? neuerBon(aktion.preislisteId)
+        : bon
     case 'hinzufuegen': {
+      // Das erste Antippen eines leeren Bons bringt die Liste seines Preises
+      // mit, damit Preis und Listenkennung nie auseinanderfallen. Die Kennung
+      // bleibt: Ein leerer Bon war nie unterwegs (Kopf von Kasse.tsx).
+      if (bon.positionen.length === 0 && bon.preislisteId !== aktion.preislisteId) {
+        bon = { ...bon, preislisteId: aktion.preislisteId }
+      }
       const vorhanden = position(bon, aktion.artikel.id)
       if (vorhanden !== undefined) {
         return mitMenge(bon, vorhanden.artikelId, Math.min(vorhanden.menge + 1, MENGE_MAX))

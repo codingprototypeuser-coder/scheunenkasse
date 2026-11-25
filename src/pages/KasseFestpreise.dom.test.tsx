@@ -322,6 +322,50 @@ describe('Festpreise an der Kasse', () => {
     expect(screen.queryByText(PREISE_GEAENDERT_SATZ)).toBeNull()
   })
 
+  it('verliert kein Antippen zwischen dem Commit der neuen Liste und dem Ankunftseffekt (F-15, F-11)', async () => {
+    // Die Luecke ist echt und klein: Der Commit zeigt Banner und Festpreis,
+    // der Ankunftseffekt laeuft erst danach. Ein Antippen dazwischen ging am
+    // 25.11.2026 einmal in zwoelf Laeufen von „gibt einem leeren Bon …“ still
+    // verloren. Der Beobachter tippt genau in dieser Luecke: Er feuert als
+    // Mikroaufgabe nach der DOM-Aenderung des Commits, vor jedem Effekt, der
+    // ueber den Scheduler laeuft.
+    baue()
+    await warteAufKasse()
+    await oeffneFestpreise()
+    fireEvent.change(await dialog().findByRole('combobox', { name: 'Festpreisliste' }), { target: { value: 's1' } })
+    fireEvent.change(dialog().getByLabelText('Gilt bis'), { target: { value: '2026-11-25T23:00' } })
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve(daten(SOMMERFEST, 200)))
+
+    let getippt = false
+    const beobachter = new MutationObserver(() => {
+      if (getippt || screen.queryByText(/Festpreise aktiv: Sommerfest/) === null) return
+      getippt = true
+      beobachter.disconnect()
+      fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    })
+    beobachter.observe(document.body, { childList: true, subtree: true, characterData: true })
+    fireEvent.click(dialog().getByRole('button', { name: 'Einschalten' }))
+    await screen.findByText(/Festpreise aktiv: Sommerfest/)
+    beobachter.disconnect()
+    expect(getippt).toBe(true)
+
+    // Die Position steht, zum Festpreis, und der Bon behauptet die neue Liste.
+    await waitFor(() => {
+      expect(bonbereich().getAllByText(/2,00\s€/).length).toBeGreaterThan(0)
+    })
+    vi.mocked(kassiereBon).mockImplementation(async (_c, auftrag) => ({
+      bonId: auftrag.bonId, nummer: 19, jahr: 2026, summeCent: 200, preislisteId: 's1',
+      nachtraeglich: false, bereitsGebucht: false,
+    }))
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Kassieren' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Buchen' }))
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(kassiereBon).mock.calls[0]?.[1].preislisteId).toBe('s1')
+    expect(screen.queryByText(PREISE_GEAENDERT_SATZ)).toBeNull()
+  })
+
   it('laedt beim Oeffnen neu und zeigt, was jetzt gilt', async () => {
     baue()
     await warteAufKasse()
