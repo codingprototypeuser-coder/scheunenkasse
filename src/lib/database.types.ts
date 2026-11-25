@@ -914,6 +914,7 @@ export type Database = {
       }
       preisliste_beendung: {
         Row: {
+          bezeichnung: string
           bis: string
           erstellt_am: string
           id: string
@@ -922,6 +923,7 @@ export type Database = {
           von: string
         }
         Insert: {
+          bezeichnung: string
           bis: string
           erstellt_am?: string
           id?: string
@@ -930,6 +932,7 @@ export type Database = {
           von: string
         }
         Update: {
+          bezeichnung?: string
           bis?: string
           erstellt_am?: string
           id?: string
@@ -1012,6 +1015,7 @@ export type Database = {
       }
       preisliste_uebersteuerung: {
         Row: {
+          bezeichnung: string
           erstellt_am: string
           geaendert_am: string
           gilt_ab: string
@@ -1021,6 +1025,7 @@ export type Database = {
           preisliste_id: string
         }
         Insert: {
+          bezeichnung: string
           erstellt_am?: string
           geaendert_am?: string
           gilt_ab?: string
@@ -1030,6 +1035,7 @@ export type Database = {
           preisliste_id: string
         }
         Update: {
+          bezeichnung?: string
           erstellt_am?: string
           geaendert_am?: string
           gilt_ab?: string
@@ -1369,6 +1375,7 @@ export type Database = {
       festpreise_beenden: {
         Args: { p_preisliste_id: string }
         Returns: {
+          bezeichnung: string
           bis: string
           erstellt_am: string
           id: string
@@ -1387,6 +1394,7 @@ export type Database = {
         Args: never
         Returns: {
           beendet_von: string
+          bezeichnung: string
           bis: string
           id: string
           preisliste_id: string

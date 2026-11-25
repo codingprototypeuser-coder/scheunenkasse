@@ -78,8 +78,8 @@ insert into tap (zeile) select has_table('public', 'preisliste_beendung',
   'public.preisliste_beendung existiert');
 
 insert into tap (zeile) select columns_are('public', 'preisliste_beendung',
-  array['id', 'preisliste_id', 'von', 'bis', 'nutzer_id', 'erstellt_am'],
-  'preisliste_beendung hat genau die sechs Spalten aus dem Entwurf');
+  array['id', 'preisliste_id', 'von', 'bis', 'nutzer_id', 'erstellt_am', 'bezeichnung'],
+  'preisliste_beendung hat die sechs Spalten aus dem Entwurf und den festgehaltenen Namen (20261125100000)');
 
 insert into tap (zeile) select col_is_pk('public', 'preisliste_beendung', 'id',
   'id ist der Primaerschluessel');
@@ -89,7 +89,7 @@ insert into tap (zeile) select is(
      from pg_attribute a
     where a.attrelid = 'public.preisliste_beendung'::regclass
       and a.attnum > 0 and not a.attisdropped and a.attnotnull),
-  array['bis', 'erstellt_am', 'id', 'nutzer_id', 'preisliste_id', 'von'],
+  array['bezeichnung', 'bis', 'erstellt_am', 'id', 'nutzer_id', 'preisliste_id', 'von'],
   'jede Spalte ist not null');
 
 insert into tap (zeile) select is(

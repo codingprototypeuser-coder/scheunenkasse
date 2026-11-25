@@ -201,8 +201,8 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select pg_get_function_result(p.oid) from pg_proc p
     where p.oid = to_regprocedure('public.festpreise_beendungen()')),
-  'TABLE(id uuid, preisliste_id uuid, von timestamp with time zone, bis timestamp with time zone, beendet_von text)',
-  'festpreise_beendungen liefert id, preisliste_id, von, bis und beendet_von');
+  'TABLE(id uuid, preisliste_id uuid, von timestamp with time zone, bis timestamp with time zone, beendet_von text, bezeichnung text)',
+  'festpreise_beendungen liefert id, preisliste_id, von, bis, beendet_von und den Namen beim Beenden (20261125100000)');
 
 insert into tap (zeile) select is(
   (select pg_get_function_result(p.oid) from pg_proc p
@@ -1016,7 +1016,7 @@ begin
     insert into verlauf (nr, id, preisliste_id, von, bis, beendet_von)
     select r.nr, r.id, r.preisliste_id, r.von, r.bis, r.beendet_von
       from public.festpreise_beendungen()
-           with ordinality as r(id, preisliste_id, von, bis, beendet_von, nr);
+           with ordinality as r(id, preisliste_id, von, bis, beendet_von, bezeichnung, nr);
     v_code := 'kein Fehler';
   exception when others then
     v_code := sqlstate;
