@@ -956,7 +956,9 @@ export const HILFE = {
         <li>„Lieferant“ und „Lieferdatum“ wählen.</li>
         <li>
           Je Position „Getränk“, „Anzahl Kästen oder Kartons“ und „Preis je
-          Kasten oder Karton“ eintragen und „Position hinzufügen“.
+          Kasten oder Karton“ eintragen und „Position hinzufügen“. Unter jeder
+          Position steht, wie viele Flaschen ein Kasten oder Karton hat und wie
+          viele Stück in den Bestand kommen.
         </li>
         <li>„Lieferung speichern“.</li>
       </ol>

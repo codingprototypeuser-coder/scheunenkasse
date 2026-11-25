@@ -412,6 +412,10 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
     expect(karte(HILFE.preislisten)).toContain('„Nur beim Einschalten“')
   })
 
+  it('sagt bei der Lieferung, dass jede Position ihre Stückzahl nennt', () => {
+    expect(karte(HILFE.einkauf)).toContain('wie viele Stück in den Bestand kommen')
+  })
+
   it('nennt bei der Monatsabrechnung den Weg zur PDF-Datei am Rechner', () => {
     const monat = karte(HILFE.monatsabschluss)
     expect(monat).toContain('„Als PDF speichern“')
