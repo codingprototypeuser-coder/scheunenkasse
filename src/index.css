@@ -70,12 +70,18 @@
      dafuer Kontrast gegen die helle Flaeche. */
   --color-warnung:        oklch(0.62 0.130 68);
 
-  /* Abgeleitet, und die Ableitung hat eine Bedingung: F-35 verlangt, dass
-     `gefahr` SCHAERFER wirkt als `mindestbestand` (Bestand.dom.test.tsx sichert
-     die Zuordnung zu). Deshalb roter im Farbton (28 gegen 42) und satter im
-     Chroma (0.185 gegen 0.130) — und dunkler als `primaer`, damit der
-     Loeschen-Knopf nicht wie „Kassieren" aussieht. */
-  --color-gefahr:         oklch(0.44 0.185 28);
+  /* Abgeleitet, und die Ableitung hat zwei Bedingungen. F-35: `gefahr` wirkt
+     SCHAERFER als `mindestbestand` (Bestand.dom.test.tsx sichert die Zuordnung
+     zu), also roter im Farbton (27 gegen 42) und satter (0.205 gegen 0.130).
+     Spezifikation 3.7: der rote Knopf einer Rueckfrage darf nicht wie
+     „Kassieren“ aussehen. Bis 25.11.2026 stand hier oklch(0.44 0.185 28):
+     dieselbe Helligkeit wie `primaer`, Abstand nur dE 0.049 in OKLab, am
+     Bildschirm kaum zu unterscheiden, und ausserhalb des sRGB-Raums (der
+     Browser schnitt auf 160,0,3 zu). Jetzt ein helleres Signalrot im Raum:
+     dE 0.122 zu `primaer`, Kontrast 5.38:1 mit `primaer-text` als Knopf und
+     mindestens 5.11:1 als Fehlertext auf grund/flaeche (Leinwandprobe).
+     `primaer` blieb, weil Abendlicht-Verlauf und App-Icon daran haengen. */
+  --color-gefahr:         oklch(0.54 0.205 27);
 
   /* F-15: Sonderpreisliste aktiv. Die Farbe allein darf den Hinweis NIE
      tragen — bei Farbsehschwaeche und in greller Sonne am Tresen ist sie

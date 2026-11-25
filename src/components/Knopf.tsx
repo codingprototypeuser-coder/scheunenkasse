@@ -21,14 +21,16 @@ export function Knopf({
 }: ComponentProps<'button'> & {
   /**
    * 'gefahr' fuer Handlungen, die etwas wegnehmen (Loeschen, Beenden,
-   * Verwerfen): das Token --color-gefahr, dunkler als primaer, damit der
-   * Loeschen-Knopf nicht wie „Kassieren“ aussieht (index.css). Nur in einer
+   * Verwerfen): das Token --color-gefahr, ein Signalrot, klar abgesetzt von
+   * primaer, damit der Loeschen-Knopf nicht wie „Kassieren“ aussieht
+   * (index.css, Abstand und Kontrast dort gemessen). Nur in einer
    * Rueckfrage, nie als erster Knopf einer Zeile (Spezifikation 3.7).
    */
   betonung?: 'haupt' | 'zweit' | 'gefahr'
   /**
    * Das feste Symbol der Handlung, VOR dem Wort. Es ist aria-hidden; der
-   * zugaengliche Name bleibt das Wort (Spezifikation 3.7).
+   * zugaengliche Name bleibt das Wort (Spezifikation 3.7); wo das Wort am
+   * Rechner verborgen ist (Nutzertabelle), traegt ihn ein aria-label.
    */
   symbol?: Symbolname
 }) {
