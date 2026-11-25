@@ -2503,6 +2503,53 @@ describe('Kasse: Bestand live (N-03)', () => {
     expect(ladeKasse).toHaveBeenCalledTimes(1)
   })
 
+  // Die Kasse reicht `zustand.daten` und `laedt` an den Hook. Diese beiden
+  // Faelle messen die Verdrahtung: Ohne `basis` ersetzte „Neu laden“ die
+  // Live-Zahl nie, ohne `laedt` fiele ein Ereignis waehrend der Ladung weg.
+  it('laesst „Kasse neu laden“ eine aeltere Live-Zahl ersetzen', async () => {
+    baue()
+    await warteAufKacheln()
+    const pils = () => kacheln().getByRole('button', { name: /^Pils/ })
+    ereignis('a-pils', 4)
+    expect(within(pils()).getByText('Bestand 4')).toBeDefined()
+
+    vi.mocked(ladeKasse).mockImplementation(() =>
+      Promise.resolve({ ...DATEN, artikel: [{ ...PILS, menge: 7, unterMindestbestand: true }, COLA, ALTBIER] }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+
+    await waitFor(() => {
+      expect(within(pils()).getByText('Bestand 7')).toBeDefined()
+    })
+    expect(ladeKasse).toHaveBeenCalledTimes(2)
+  })
+
+  it('behaelt ein Ereignis, das waehrend „Kasse neu laden“ eintraf', async () => {
+    baue()
+    await warteAufKacheln()
+    const pils = () => kacheln().getByRole('button', { name: /^Pils/ })
+    let antworte: (d: Kassendaten) => void = () => undefined
+    vi.mocked(ladeKasse).mockImplementation(
+      () =>
+        new Promise<Kassendaten>((resolve) => {
+          antworte = resolve
+        }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Kasse neu laden' }))
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+
+    ereignis('a-pils', 4)
+    // Die Antwort traegt den Stand von VOR dem Ereignis.
+    await act(async () => {
+      antworte({ ...DATEN })
+      await Promise.resolve()
+    })
+
+    expect(within(pils()).getByText('Bestand 4')).toBeDefined()
+  })
+
   it('meldet das Abo beim Verlassen der Kasse ab', async () => {
     const { unmount } = baue()
     await warteAufKacheln()
