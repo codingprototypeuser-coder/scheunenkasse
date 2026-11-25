@@ -1168,11 +1168,12 @@ export const HILFE = {
         </li>
         <li>
           „Teilen“ öffnet das Teilen-Fenster des Handys und gibt einen kurzen
-          Text ohne Namen weiter. Die beiden CSV-Dateien gehen mit, wenn das
-          Gerät Dateien teilen kann, mit den Namen, die darin stehen; sonst sind
-          die Tabellen über „Abrechnungen als CSV“ und „Einkäufe als CSV“ zu
-          speichern. Ohne Teilen-Fenster wird der Text kopiert; geht auch das
-          nicht, steht er zum Markieren da.
+          Text ohne Namen weiter. Die CSV-Dateien gehen mit, wenn das Gerät
+          Dateien teilen kann, mit den Namen, die darin stehen; die Einkäufe
+          nur, wenn es im Zeitraum welche gab. Sonst sind die Tabellen über
+          „Abrechnungen als CSV“ und „Einkäufe als CSV“ zu speichern. Ohne
+          Teilen-Fenster wird der Text kopiert; geht auch das nicht, steht er
+          zum Markieren da.
         </li>
         <li>
           Die Seite rechnet bei jedem Aufruf neu und friert nichts ein. Wurde

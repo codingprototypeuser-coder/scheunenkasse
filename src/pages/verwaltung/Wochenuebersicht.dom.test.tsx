@@ -455,7 +455,11 @@ describe('Wochenuebersicht: Teilen', () => {
   afterEach(() => teilenSetzen(undefined))
 
   it('teilt Text und beide CSV-Dateien mit den Namen der Speicherknoepfe', async () => {
-    geladen().mockResolvedValue(mitAbend())
+    geladen().mockResolvedValue({
+      ...mitAbend(),
+      einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
+      einkaeufeSummeCent: 61240,
+    })
     await bereit()
     const share = vi.fn().mockResolvedValue(undefined)
     teilenSetzen(share, vi.fn().mockReturnValue(true))
@@ -477,7 +481,29 @@ describe('Wochenuebersicht: Teilen', () => {
     expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[0]).toBe(geteilt.files[0]?.name)
   })
 
+  it('laesst die Einkaeufe-CSV weg, wenn es keine Einkaeufe gibt', async () => {
+    // Handabnahme 25.11.2026, Befund B-4: eine Datei nur mit Kopfzeile ist
+    // im Chat Rauschen.
+    geladen().mockResolvedValue(mitAbend())
+    await bereit()
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share, vi.fn().mockReturnValue(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1))
+    const geteilt = share.mock.calls[0]?.[0] as { files: File[] }
+    expect(geteilt.files.map((f) => f.name)).toEqual([
+      'scheunenkasse-wochenuebersicht-abrechnungen-2026-11-16-2026-11-22.csv',
+    ])
+  })
+
   it('nennt unter dem Knopf, welche Tabellen noch zu speichern sind', async () => {
+    geladen().mockResolvedValue({
+      ...daten(),
+      einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
+      einkaeufeSummeCent: 61240,
+    })
     await bereit()
     const share = vi.fn().mockResolvedValue(undefined)
     teilenSetzen(share)
@@ -486,6 +512,18 @@ describe('Wochenuebersicht: Teilen', () => {
 
     expect(
       await screen.findByText('Die Tabellen bitte über „Abrechnungen als CSV“ und „Einkäufe als CSV“ speichern und anhängen.'),
+    ).toBeTruthy()
+  })
+
+  it('nennt ohne Einkaeufe nur die Tabelle der Abrechnungen', async () => {
+    await bereit()
+    const share = vi.fn().mockResolvedValue(undefined)
+    teilenSetzen(share)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+
+    expect(
+      await screen.findByText('Die Tabelle bitte über „Abrechnungen als CSV“ speichern und anhängen.'),
     ).toBeTruthy()
   })
 

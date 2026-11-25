@@ -374,14 +374,22 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             {/* Der key haengt den Knopf je Zeitraum neu ein: useAsync behaelt
                 die alten Daten bis zur Antwort, und „Text kopiert“ der
                 vorigen Woche bliebe sonst unter der neuen stehen. */}
+            {/* Ohne Einkaeufe geht nur die Abrechnungs-CSV mit: eine Datei
+                nur mit Kopfzeile ist im Chat Rauschen (Handabnahme
+                25.11.2026, Befund B-4). Der Satz fuer den Ersatzweg nennt
+                dann auch nur diese eine Tabelle. */}
             <Teilenknopf
               key={`${daten.von}|${daten.bis}`}
               auftrag={{
                 titel: 'Wochenübersicht',
                 text: wochenTeiltext(daten, ENTNAHMEZWECKE),
-                dateien: csvDateien ?? [],
+                dateien: (csvDateien ?? []).slice(0, daten.einkaeufe.length === 0 ? 1 : 2),
               }}
-              tabellenhinweis="Die Tabellen bitte über „Abrechnungen als CSV“ und „Einkäufe als CSV“ speichern und anhängen."
+              tabellenhinweis={
+                daten.einkaeufe.length === 0
+                  ? 'Die Tabelle bitte über „Abrechnungen als CSV“ speichern und anhängen.'
+                  : 'Die Tabellen bitte über „Abrechnungen als CSV“ und „Einkäufe als CSV“ speichern und anhängen.'
+              }
             />
             <Link to="/verwaltung/auswertungen" className="ml-auto min-h-touch content-center underline">
               Zu den Umsätzen

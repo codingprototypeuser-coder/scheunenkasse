@@ -348,7 +348,9 @@ describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
     const wochen = karte(HILFE.wochenuebersicht)
     const monat = karte(HILFE.monatsabschluss)
 
-    expect(wochen).toContain('Die beiden CSV-Dateien gehen mit, wenn das Gerät Dateien teilen kann')
+    expect(wochen).toContain('Die CSV-Dateien gehen mit, wenn das Gerät Dateien teilen kann')
+    // Ohne Einkaeufe geht deren Datei nicht mit (Befund B-4, 25.11.2026).
+    expect(wochen).toContain('die Einkäufe nur, wenn es im Zeitraum welche gab')
     expect(monat).toContain('Die CSV-Datei geht mit, wenn das Gerät Dateien teilen kann')
     expect(wochen).toContain('steht er zum Markieren da')
     expect(monat).toContain('steht er zum Markieren da')
