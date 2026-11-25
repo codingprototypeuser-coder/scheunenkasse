@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.11 · Stand 25.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.12 · Stand 25.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -42,6 +42,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.9 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3: Verwalter und Admin haben seit Spezifikation 3.4 unter „Berichte“ die **Wochenübersicht**: die Abrechnungen eines frei gewählten Zeitraums ganzer Tage (vorbelegt mit der letzten Woche), das Geld nach dem Tag seiner Bewegung, je Zweck der Entnahmen, und die Einkäufe nach Liefertag in einem eigenen Block. Sie ist ein reiner Lesebericht, bei jedem Aufruf neu gerechnet und nicht gespeichert; die Monatsabrechnung bleibt die Abgabe. Eine neue Lesefunktion `wochenuebersicht`, keine neue Tabelle. Keine Änderung an Rechenwegen, Sollbestand, Sperren oder unveränderlichen Tabellen; die Blindzählung bleibt, weil die Übersicht nur abgerechnete Abende rechnet. |
 | 0.1.10 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 5.4: Seit Spezifikation 3.5 kann eine Person Abrechnungen, die Wochenübersicht und die Monatsabrechnung über den Knopf „Teilen“ und das Teilen-Fenster des Geräts weitergeben (Text ohne Namen erfasster Personen, eine freie Notiz zu Test oder Übung geht wie eingegeben mit; bei den beiden Berichten die CSV-Dateien mit den Namen, wie gespeichert). Die Anwendung versendet nichts selbst, kennt keine Empfänger und schreibt nichts in die Datenbank. In der Wochenübersicht heißt die Spalte „Unterschied“ statt „Abweichung“. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.11 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Seit Spezifikation 3.6 halten das Einschalten von Festpreisen (`preisliste_uebersteuerung`) und das Beenden (`preisliste_beendung`) den Namen fest, den die Liste in diesem Moment trägt; die Datenbank setzt ihn, das Gerät kann ihn nicht mitgeben. Der Verlauf „Eingeschaltet“ zeigt diesen Namen, auch wenn die Liste später umbenannt wird. Einträge von vor dem 25.11.2026 tragen den Namen von diesem Tag. Die Zahl der geschützten Tabellen bleibt bei sechzehn. Kapitel 5.4: Die Wochenübersicht gibt beim Teilen die Einkäufe-Datei nur mit, wenn es im Zeitraum Einkäufe gab. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
+| 0.1.12 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 5.4: Seit Spezifikation 3.8 gibt die Wochenübersicht beim Teilen auch die Abrechnungen-Datei nur mit, wenn im Zeitraum abgerechnet wurde; eine Datei nur mit Kopfzeile geht nicht mehr mit. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -853,8 +854,8 @@ fünf Jahren noch finden kann.
   Mail-App des Geräts übergeben. Der Text nennt keine in der Anwendung
   erfasste Person; eine freie Notiz zu einem Test oder einer Übung geht so mit,
   wie sie eingegeben wurde. Die mitgegebenen CSV-Dateien sind dieselben wie beim Speichern und enthalten die
-  Namen, wie sie gespeichert sind; die Einkäufe-Datei der Wochenübersicht geht
-  nur mit, wenn es im Zeitraum Einkäufe gab. Die Anwendung versendet nichts selbst: Sie
+  Namen, wie sie gespeichert sind; jede Datei der Wochenübersicht geht
+  nur mit, wenn ihre Tabelle Zeilen hat (Abrechnungen bzw. Einkäufe im Zeitraum). Die Anwendung versendet nichts selbst: Sie
   kennt keine Empfänger, die Person wählt im Fenster des Geräts, wohin es geht,
   und die Anwendung erfährt nicht, ob und wohin geteilt wurde. Fehlt das Fenster,
   wird der Text kopiert oder angezeigt. Es entsteht keine Aufzeichnung in der
