@@ -27,10 +27,10 @@ import {
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import { ANLASS_NAME, anlassMitNotiz } from '../abschluss/anlass'
 import { abrechnungTeiltext } from '../abschluss/teiltext'
+import { Bargeldliste } from '../abschluss/Bargeldliste'
 import { Unterschiedsatz } from '../abschluss/Unterschiedsatz'
 import {
   anzahlImZeitraum,
-  bargeldbeschriftung,
   DETAIL_OEFFNEN,
   ENTNAHMEZWECKE,
   GEGENZEICHNEN_FERTIG,
@@ -963,39 +963,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           )}
 
           {bargeld.phase === 'bereit' && bargeld.daten.length > 0 && (
-            <ul aria-busy={bargeld.laedtNach || undefined} className="flex flex-col">
-              {bargeld.daten.map((zeile) => (
-                <li
-                  key={zeile.id}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rand py-2"
-                >
-                  <span className="min-w-24 font-medium">{bargeldbeschriftung(zeile)}</span>
-                  <Betrag cent={zeile.betragCent} />
-                  <span className="text-text-schwach">{formatiereUhrzeit(zeile.gebuchtAm)}</span>
-                  {/* Der Uebergabezeitpunkt nur, wenn er ein anderer ist als die
-                      Buchung: Bei einer Sofortuebergabe stuende sonst zweimal
-                      dieselbe Uhrzeit. */}
-                  {zeile.uebergebenAm !== null && zeile.uebergebenAm !== zeile.gebuchtAm && (
-                    <span className="text-text-schwach">
-                      übergeben am {formatiereZeitpunkt(zeile.uebergebenAm)}
-                    </span>
-                  )}
-                  {zeile.nachtraeglich && (
-                    <span className="text-text-schwach">nachgetragen</span>
-                  )}
-                  <span className="text-text-schwach">{zeile.person}</span>
-                  {/* Ein fehlender Kommentar entfaellt, wie in der
-                      Detailansicht (Abschlussdetail.tsx). Seit dem Zweck ist
-                      er bei einer Entnahme der Normalfall, und ein Platzhalter
-                      waere ein Gedankenstrich am Bildschirm. Die Zeile ist
-                      eine fliessende Reihe, keine Tabelle: Ohne die Angabe
-                      entsteht kein Loch. */}
-                  {zeile.kommentar !== null && (
-                    <span className="text-text-schwach">{zeile.kommentar}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <Bargeldliste zeilen={bargeld.daten} laedtNach={bargeld.laedtNach} />
           )}
         </section>
       )}

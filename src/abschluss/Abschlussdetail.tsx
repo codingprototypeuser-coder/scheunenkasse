@@ -12,6 +12,7 @@ import { Teilenknopf } from '../components/Teilenknopf'
 import { Warten } from '../components/Warten'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { anlassMitNotiz } from './anlass'
+import { Bargeldliste } from './Bargeldliste'
 import { abrechnungTeiltext } from './teiltext'
 import {
   DETAIL_ERNEUT,
@@ -42,14 +43,12 @@ import {
   KORREKTUR_WERT_BESCHRIFTUNG,
   BARGELD_LEER,
   BARGELD_TITEL,
-  TRESOR_MARKE,
   UEBERGABE_NEGATIV_SATZ,
   UEBERGABE_LAEUFT_AUSEINANDER,
   ZAEHLUNG_LEER,
   ZWEITE_PERSON_BESTAETIGT,
   ZWEITE_PERSON_MITGEZAEHLT,
   ZAEHLUNG_TITEL,
-  bargeldbeschriftung,
   feldname,
 } from './saetze'
 import type {
@@ -651,26 +650,7 @@ export function Abschlussdetail({
               {bargeld.length === 0 ? (
                 <p className="text-text-schwach">{BARGELD_LEER}</p>
               ) : (
-                <ul className="flex flex-col">
-                  {bargeld.map((vorgang) => (
-                    <li
-                      key={vorgang.id}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rand py-1"
-                    >
-                      <span className="min-w-24">{bargeldbeschriftung(vorgang)}</span>
-                      <Betrag cent={vorgang.betragCent} />
-                      {vorgang.uebergebenAm !== null && (
-                        <span className="text-sm text-text-schwach">
-                          {TRESOR_MARKE} {formatiereZeitpunkt(vorgang.uebergebenAm)}
-                        </span>
-                      )}
-                      <span className="text-sm text-text-schwach">{vorgang.person}</span>
-                      {vorgang.kommentar !== null && (
-                        <span className="text-sm text-text-schwach">{vorgang.kommentar}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <Bargeldliste zeilen={bargeld} />
               )}
             </section>
           )}
