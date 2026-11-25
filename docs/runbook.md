@@ -899,18 +899,22 @@ reaktivieren, dauert etwa eine halbe Minute. Dafuer muss ein Admin **mit seinem
 2FA-Geraet vor Ort** sein — das ist der Grund, warum das in der Checkliste steht
 und nicht erst im Notfall bedacht wird.
 
-**„3 Bons warten auf Uebertragung" verschwindet nicht.**
-Nicht die Anwendung neu installieren und nicht die Browserdaten loeschen — der
-Puffer liegt im `localStorage` dieses Geraets und waere weg. Warten, bis die
-Verbindung zurueck ist. Wenn ein Bon dauerhaft scheitert, zeigt die Anwendung
-ihn als Totbrief mit Fehlertext an.
+**Ein Bon steht mit „Keine Antwort vom Server“ da.**
+Einen Puffer gibt es nicht (Spezifikation N-05, Ergänzung 3.13): Der Bon liegt
+nur im Bildschirm dieses Geräts. Die Seite nicht neu laden und nicht über den
+Zurück-Knopf des Browsers verlassen, sonst ist er weg. Warten, bis die
+Verbindung zurück ist, und „Bon erneut senden“ tippen; doppelt gebucht wird er
+dabei nie. „Bon verwerfen“ nur, wenn danach niemand dieselben Getränke neu
+eintippt: War der erste Bon angekommen, stünden sie sonst doppelt im Buch.
 
 **Realtime aktualisiert nicht, alles andere geht.**
 Live ist seit Ergänzung 3.10 (N-03) genau der Bestand: die Marken an den
 Kacheln der Kasse und die Spalte „Bestand“ auf der Seite Bestand. Das Abo
 steht in `src/data/bestandLive.ts`, der Hook in `src/lib/useLiveBestand.ts`.
-Der Tresen merkt einen Ausfall nicht; die Seite zeigt dann den zuletzt
-geladenen Stand, und „Neu laden“ hilft weiter. So eingrenzen:
+Dauert ein Ausfall länger als fünf Sekunden, steht an Kasse und Bestand
+„Bestand gerade nicht live. Die Zahlen sind vom letzten Laden.“ (ohne Netz
+„Kein Netz. …“, Ergänzung 3.13); die Seite zeigt den zuletzt geladenen Stand,
+und „Neu laden“ hilft weiter. So eingrenzen:
 
 1. Konsole des Geräts lesen. Ein Ausfall steht dort einmal als
    `Live-Bestand: Verbindung unterbrochen …` mit dem Status (`CHANNEL_ERROR`,

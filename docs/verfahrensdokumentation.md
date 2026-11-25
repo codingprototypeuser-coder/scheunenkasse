@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.13 · Stand 25.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.14 · Stand 25.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -44,6 +44,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.11 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Seit Spezifikation 3.6 halten das Einschalten von Festpreisen (`preisliste_uebersteuerung`) und das Beenden (`preisliste_beendung`) den Namen fest, den die Liste in diesem Moment trägt; die Datenbank setzt ihn, das Gerät kann ihn nicht mitgeben. Der Verlauf „Eingeschaltet“ zeigt diesen Namen, auch wenn die Liste später umbenannt wird. Einträge von vor dem 25.11.2026 tragen den Namen von diesem Tag. Die Zahl der geschützten Tabellen bleibt bei sechzehn. Kapitel 5.4: Die Wochenübersicht gibt beim Teilen die Einkäufe-Datei nur mit, wenn es im Zeitraum Einkäufe gab. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.12 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 5.4: Seit Spezifikation 3.8 gibt die Wochenübersicht beim Teilen auch die Abrechnungen-Datei nur mit, wenn im Zeitraum abgerechnet wurde; eine Datei nur mit Kopfzeile geht nicht mehr mit. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.13 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2: Seit Spezifikation 3.10 hält jeder neu erzeugte Monatsabschluss den Anlass jeder Abrechnung fest (Echter Abend, Test, Übung; `schema_version` 3); Tests und Übungen sind dort als Merkmal erkennbar und zählen unverändert mit. Gespeicherte Fassungen bleiben unverändert. Kapitel 3.3: Festpreise lassen sich auch an der Kasse einschalten und beenden, von Verwalter und Admin, über dieselben Datenbankwege wie in der Verwaltung. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren; die Bestandsanzeige läuft auf den Geräten jetzt live mit, ohne Einfluss auf gespeicherte Daten. |
+| 0.1.14 | 25.11.2026 | — (Entwurf) | **Richtigstellung der Systembeschreibung.** Kapitel 2.4 sagte bis hierher, das Gerät puffere bei einem Verbindungsabbruch kurzzeitig und sende nach. Das war nie gebaut. Ein Bon ohne Antwort bleibt gesperrt am Bildschirm und wird von Hand erneut gesendet (nie doppelt gebucht) oder nach einer Warnung verworfen (dann doppelt, wenn derselbe Verkauf neu erfasst wird und der erste Bon angekommen war). Neu ist nur eine Anzeige an Kasse und Bestandsseite, wenn eine Störung länger als fünf Sekunden dauert (Spezifikation 3.13). Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -296,8 +297,16 @@ Sollbestand, die Blindzählung (Kapitel 4) bleibt unberührt.
 
 ### 2.4 Störungen
 
-Bei Verbindungsabbruch puffert das Gerät kurzzeitig und sendet nach. Bei
-längeren Störungen gilt der Notfallplan: **gedruckte Preisliste und Strichliste
+Einen Puffer für Bons gibt es nicht. Kommt bei einem Verbindungsabbruch keine
+Antwort vom Server, bleibt der Bon gesperrt am Bildschirm. Er wird entweder von
+Hand erneut gesendet; doppelt gebucht wird er dabei nie, weil er seine Kennung
+behält. Oder er wird verworfen: Die Kasse warnt vorher, dass er möglicherweise
+schon gebucht ist und nicht noch einmal erfasst werden soll, und legt einen
+neuen Bon an. Wer dieselben Getränke danach trotzdem neu eintippt, bucht sie
+doppelt, falls der erste Bon angekommen war. Bis zu einem der beiden Ausgänge
+nimmt das Gerät keinen weiteren Bon an. Eine Störung, die
+länger als fünf Sekunden dauert, zeigen die Kasse und die Bestandsseite an.
+Bei längeren Störungen gilt der Notfallplan: **gedruckte Preisliste und Strichliste
 auf Papier**, Nacherfassung danach. Eine nacherfasste Buchung wird angenommen,
 solange sie höchstens sieben Tage zurückliegt, und als **nachträglich**
 gekennzeichnet (Kapitel 3.5). Ein bereits gebuchter Kassenabschluss bleibt
