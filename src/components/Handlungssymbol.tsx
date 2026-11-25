@@ -5,9 +5,11 @@ import type { Symbolname } from './handlungssymbolPfade'
  * Die festen Symbole fuer wiederkehrende Handlungen (Spezifikation 3.7).
  *
  * Ein Name, ein Bild: Wer „Bearbeiten“ schreibt, nimmt `bearbeiten`, und
- * zwar ueberall. Das Symbol steht VOR dem Wort und ersetzt es nie; der
+ * zwar ueberall. Das Symbol steht VOR dem Wort und ersetzt es nicht; der
  * Knopf traegt seinen Namen weiter im Text (Rueckmeldung vom 19.11.2026:
  * die Vereinsnutzer fanden vieles nicht, ein Symbol allein waere schlimmer).
+ * Einzige Ausnahme (N-16): die Nutzertabelle am Rechner, nur Symbole mit
+ * aria-label und title, weil die Tabelle sonst nicht in die Seite passt.
  *
  * Bauform wie Neuladensymbol.tsx: 20 px auf einem 24er Raster, currentColor,
  * Strichstaerke 2, runde Enden, aria-hidden. Das Symbol steuert keinen

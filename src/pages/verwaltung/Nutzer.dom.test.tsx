@@ -403,6 +403,54 @@ describe('Nutzer — Kontaktdaten', () => {
 })
 
 
+describe('Nutzer — Symbolknoepfe am Rechner', () => {
+  // Entscheidung vom 25.11.2026: Am Rechner nur das Symbol, damit die Tabelle
+  // in 768 px passt. jsdom kennt keine Breakpoints, also an den Klassen
+  // gemessen; die Breite misst die Handabnahme im Browser.
+  const FAELLE = [
+    { name: 'Bernd deaktivieren', wort: 'Deaktivieren', symbol: 'deaktivieren', aktiv: true },
+    { name: 'Bernd bearbeiten', wort: 'Bearbeiten', symbol: 'bearbeiten', aktiv: true },
+    { name: 'Passwort von Bernd zurücksetzen', wort: 'Passwort zurücksetzen', symbol: 'passwort', aktiv: true },
+    { name: 'Bernd aktivieren', wort: 'Aktivieren', symbol: 'aktivieren', aktiv: false },
+  ]
+
+  for (const fall of FAELLE) {
+    it(`zeigt „${fall.name}“ mit Symbol, Hinweis und dem Wort nur unter 48rem`, async () => {
+      vi.mocked(ladeNutzer).mockResolvedValue([ICH, { ...BERND, aktiv: fall.aktiv }])
+      await baue()
+
+      // Der zugaengliche Name bleibt genau das aria-label. Der title traegt
+      // denselben Text: so liest der Screenreader ihn nicht ein zweites Mal
+      // als Beschreibung vor (Pruefbefund 25.11.2026).
+      const knopf = screen.getByRole('button', { name: fall.name })
+      expect(knopf.getAttribute('title')).toBe(fall.name)
+      expect(knopf.querySelector(`svg[data-symbol="${fall.symbol}"]`)).not.toBeNull()
+      const wort = within(knopf).getByText(fall.wort)
+      expect(wort.tagName).toBe('SPAN')
+      expect(wort.className.split(' ')).toContain('md:hidden')
+    })
+  }
+
+  it('stellt die Knoepfe der Zeile als Quadrate nebeneinander', async () => {
+    await baue()
+
+    const raster = screen.getByRole('button', { name: 'Bernd bearbeiten' }).parentElement
+    expect(raster?.className).toContain('md:[&>*]:w-touch')
+    expect(raster?.className).toContain('md:grid-flow-col')
+  })
+
+  it('laesst lange Anmeldenamen und Adressen umbrechen', async () => {
+    await baue()
+
+    const zellen = within(screen.getByRole('row', { name: /Bernd/ })).getAllByRole('cell')
+    const anmeldename = zellen.find((z) => z.getAttribute('data-label') === 'Anmeldename')
+    const email = zellen.find((z) => z.getAttribute('data-label') === 'E-Mail')
+    expect(anmeldename?.className).toContain('[overflow-wrap:anywhere]')
+    expect(email?.className).toContain('[overflow-wrap:anywhere]')
+  })
+})
+
+
 describe('Nutzer — Passwort zuruecksetzen', () => {
   it('bietet die Ruecksetzung nur bei aktiven Konten mit Anmeldekonto an', async () => {
     const INAKTIV: NutzerZeile = { ...BERND, id: 'p-inaktiv', anzeigename: 'Carla', aktiv: false }

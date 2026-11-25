@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import { Zeilenaktionen } from './Zeilenaktionen'
 
-function raster(knoepfe: number, mitLuecke = false) {
+function raster(knoepfe: number, mitLuecke = false, nurSymbole = false) {
   const { container } = render(
-    <Zeilenaktionen>
+    <Zeilenaktionen nurSymbole={nurSymbole}>
       {Array.from({ length: knoepfe }, (_, i) => <button key={i}>Knopf {i}</button>)}
       {mitLuecke && false}
     </Zeilenaktionen>,
@@ -35,5 +35,32 @@ describe('Zeilenaktionen', () => {
     const klassen = raster(2)
     expect(klassen).toContain('[&>*]:whitespace-nowrap')
     expect(klassen).toContain('md:w-max')
+  })
+
+  describe('mit nurSymbole', () => {
+    it('stellt am Rechner auch drei Knoepfe nebeneinander', () => {
+      const klassen = raster(3, false, true)
+      expect(klassen).toContain('md:grid-flow-col')
+      expect(klassen).not.toContain('md:grid-cols-1')
+    })
+
+    it('macht jeden Knopf am Rechner zum 44er Quadrat ohne Polster', () => {
+      const klassen = raster(3, false, true)
+      expect(klassen).toContain('md:[&>*]:w-touch')
+      expect(klassen).toContain('md:[&>*]:px-0')
+      // auto-cols-max statt 1fr: Gleiche Quadrate brauchen kein Angleichen.
+      expect(klassen).toContain('md:auto-cols-max')
+    })
+
+    it('laesst das Telefon unberuehrt: eine Spalte, volle Breite', () => {
+      const klassen = raster(3, false, true)
+      expect(klassen).toMatch(/(^| )grid( |$)/)
+      expect(klassen).toMatch(/(^| )w-full( |$)/)
+      expect(klassen).not.toMatch(/(^| )(grid-flow-col|w-touch)/)
+    })
+  })
+
+  it('setzt ohne nurSymbole keine Quadrate', () => {
+    expect(raster(2)).not.toContain('w-touch')
   })
 })

@@ -44,13 +44,16 @@ export function NutzerZeile({
 
   return (
     <tr role="row" aria-label={zeile.anzeigename} className={`border-b border-rand ${gedaempft}`}>
-      <td role="cell" data-label="Anzeigename" className="py-2">{zeile.anzeigename}</td>
+      <td role="cell" data-label="Anzeigename" className="py-2 [overflow-wrap:anywhere]">{zeile.anzeigename}</td>
       {/* Ein Gedankenstrich statt einer leeren Zelle: leer laesst offen, ob
-          nichts hinterlegt ist oder etwas fehlt. */}
-      <td role="cell" data-label="Anmeldename" className="py-2">
+          nichts hinterlegt ist oder etwas fehlt.
+          overflow-wrap:anywhere und nicht break-words: nur `anywhere` senkt
+          die Mindestbreite der Spalte, und lange Anmeldenamen oder Adressen
+          hielten die Tabelle sonst ueber 768 px (gemessen am 25.11.2026). */}
+      <td role="cell" data-label="Anmeldename" className="py-2 [overflow-wrap:anywhere]">
         {zeile.kontoVorhanden ? (zeile.anmeldename ?? '—') : 'kein Anmeldekonto'}
       </td>
-      <td role="cell" data-label="E-Mail" className="py-2">{zeile.email ?? '—'}</td>
+      <td role="cell" data-label="E-Mail" className="py-2 [overflow-wrap:anywhere]">{zeile.email ?? '—'}</td>
       <td role="cell" data-label="Rolle" className="py-2">
         {ohneHandlung ? (
           ROLLEN_TITEL[zeile.rolle]
@@ -86,36 +89,48 @@ export function NutzerZeile({
         {zeile.letzteAnmeldung === null ? 'nie' : formatiereZeitpunkt(zeile.letzteAnmeldung)}
       </td>
       <td role="cell" data-label="Aktionen" className="py-2">
-        {zeile.istIch && <span className="text-text-schwach">Das eigene Konto ändert ein anderer Admin.</span>}
+        {/* Am Rechner so schmal wie die drei Symbolknoepfe: Sonst zoege der
+            Satz die Spalte in jeder Zeile auf seine volle Laenge. */}
+        {zeile.istIch && (
+          <span className="text-text-schwach md:block md:max-w-40">Das eigene Konto ändert ein anderer Admin.</span>
+        )}
         {!ohneHandlung && (
-          // Gleich breite Knoepfe, unter 48rem untereinander (Spezifikation 3.7).
-          <Zeilenaktionen>
+          // Am Rechner nur Symbole nebeneinander, unter 48rem Symbol und Wort
+          // untereinander (Entscheidung vom 25.11.2026). Das Wort ist dort
+          // `md:hidden`; den zugaenglichen Namen traegt weiter aria-label,
+          // `title` ist nur der Hinweis fuer die Maus. Ein ausgeblendetes
+          // Wort ist kein Flex-Element, also schiebt gap-2 das Symbol nicht
+          // aus der Mitte.
+          <Zeilenaktionen nurSymbole>
             {zeile.aktiv ? (
               <Knopf
                 symbol="deaktivieren"
+                title={`${zeile.anzeigename} deaktivieren`}
                 aria-label={`${zeile.anzeigename} deaktivieren`}
                 disabled={gesperrt}
                 onClick={onDeaktivieren}
               >
-                Deaktivieren
+                <span className="md:hidden">Deaktivieren</span>
               </Knopf>
             ) : (
               <Knopf
                 symbol="aktivieren"
+                title={`${zeile.anzeigename} aktivieren`}
                 aria-label={`${zeile.anzeigename} aktivieren`}
                 disabled={gesperrt}
                 onClick={onAktivieren}
               >
-                Aktivieren
+                <span className="md:hidden">Aktivieren</span>
               </Knopf>
             )}
             <Knopf
               symbol="bearbeiten"
+              title={`${zeile.anzeigename} bearbeiten`}
               aria-label={`${zeile.anzeigename} bearbeiten`}
               disabled={gesperrt}
               onClick={onBearbeiten}
             >
-              Bearbeiten
+              <span className="md:hidden">Bearbeiten</span>
             </Knopf>
             {/* Nur bei aktiven Konten: Fuer ein deaktiviertes weist SK114 ab,
                 und ein Knopf, der verlaesslich in einen Fehler laeuft, ist
@@ -123,11 +138,12 @@ export function NutzerZeile({
             {zeile.aktiv && (
               <Knopf
                 symbol="passwort"
+                title={`Passwort von ${zeile.anzeigename} zurücksetzen`}
                 aria-label={`Passwort von ${zeile.anzeigename} zurücksetzen`}
                 disabled={gesperrt}
                 onClick={onZuruecksetzen}
               >
-                Passwort zurücksetzen
+                <span className="md:hidden">Passwort zurücksetzen</span>
               </Knopf>
             )}
           </Zeilenaktionen>

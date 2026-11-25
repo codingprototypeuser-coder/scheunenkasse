@@ -26,12 +26,25 @@ import type { ReactNode } from 'react'
  *
  * Ein Raster und nicht `flex-1`: dieselbe Abwaegung wie im Bonbereich der
  * Kasse (src/kasse/Bonbereich.tsx), wo `flex-1` zwei Pixel ungleich ausfiel.
+ *
+ * `nurSymbole` (Entscheidung des Projektinhabers vom 25.11.2026): Am Rechner
+ * stehen die Knoepfe als 44er Quadrate nebeneinander, auch drei. Die
+ * Nutzertabelle war mit drei gestapelten Wortknoepfen 1177 px breit bei
+ * 768 px Platz; drei Quadrate brauchen 148 px. Das Wort blendet die
+ * aufrufende Zeile selbst aus (`md:hidden`), weil nur sie weiss, welches
+ * Kind das Wort ist. `md:px-0`, weil 2 x 16 px Polster in 44 px nur 12 px
+ * fuer ein 20er Symbol liessen. Unter 48rem bleibt alles wie oben: eine
+ * Spalte, volle Breite, Symbol und Wort.
  */
-export function Zeilenaktionen({ children }: { children: ReactNode }) {
+export function Zeilenaktionen({ children, nurSymbole = false }: { children: ReactNode; nurSymbole?: boolean }) {
   // Children.toArray laesst false/null weg: Bedingt gerenderte Knoepfe
   // („Löschen“ nur bei leerer Liste) zaehlen nur, wenn sie da sind.
   const nebeneinander = Children.toArray(children).length <= 2
-  const rechner = nebeneinander ? 'md:auto-cols-[1fr] md:grid-flow-col' : 'md:grid-cols-1'
+  const rechner = nurSymbole
+    ? 'md:auto-cols-max md:grid-flow-col md:[&>*]:w-touch md:[&>*]:px-0'
+    : nebeneinander
+      ? 'md:auto-cols-[1fr] md:grid-flow-col'
+      : 'md:grid-cols-1'
   return (
     <div className={`grid w-full gap-2 md:inline-grid md:w-max ${rechner} [&>*]:whitespace-nowrap`}>
       {children}
