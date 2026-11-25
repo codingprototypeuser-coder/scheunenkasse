@@ -31,9 +31,12 @@ export const TRESOR_MARKE = 'übergeben am'
  * der Satz sagt, was er bedeutet, und nur das, was die App weiss. Ob jemand
  * das Fehlende aus dem Tresor nachgelegt oder sich verzaehlt hat, weiss sie
  * nicht (sie fuehrt keinen Tresorbestand), deshalb kein „Es kam Geld aus dem
- * Tresor".
+ * Tresor". Sie weiss auch nicht, ob etwas in den Tresor ging: Wurden nur die
+ * Einnahmen gezaehlt, lag das Geld wohl dort (Belege KORR A4). Deshalb spricht
+ * der Satz von den eingetragenen Zahlen (Entscheidung des Projektinhabers vom
+ * 25.11.2026, Spezifikation 3.12).
  */
-export const UEBERGABE_NEGATIV_SATZ = 'In den Tresor ging nichts. So viel fehlte am Wechselgeld.'
+export const UEBERGABE_NEGATIV_SATZ = 'Nach den eingetragenen Zahlen bleibt nichts für den Tresor. So viel fehlt am Wechselgeld.'
 
 /**
  * Die Zwecke einer Kassen-Entnahme in der Reihenfolge der Auswahl. Der Wert
