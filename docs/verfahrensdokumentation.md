@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.12 · Stand 25.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.13 · Stand 25.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -43,6 +43,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.10 | 24.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 5.4: Seit Spezifikation 3.5 kann eine Person Abrechnungen, die Wochenübersicht und die Monatsabrechnung über den Knopf „Teilen“ und das Teilen-Fenster des Geräts weitergeben (Text ohne Namen erfasster Personen, eine freie Notiz zu Test oder Übung geht wie eingegeben mit; bei den beiden Berichten die CSV-Dateien mit den Namen, wie gespeichert). Die Anwendung versendet nichts selbst, kennt keine Empfänger und schreibt nichts in die Datenbank. In der Wochenübersicht heißt die Spalte „Unterschied“ statt „Abweichung“. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.11 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Seit Spezifikation 3.6 halten das Einschalten von Festpreisen (`preisliste_uebersteuerung`) und das Beenden (`preisliste_beendung`) den Namen fest, den die Liste in diesem Moment trägt; die Datenbank setzt ihn, das Gerät kann ihn nicht mitgeben. Der Verlauf „Eingeschaltet“ zeigt diesen Namen, auch wenn die Liste später umbenannt wird. Einträge von vor dem 25.11.2026 tragen den Namen von diesem Tag. Die Zahl der geschützten Tabellen bleibt bei sechzehn. Kapitel 5.4: Die Wochenübersicht gibt beim Teilen die Einkäufe-Datei nur mit, wenn es im Zeitraum Einkäufe gab. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.12 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 5.4: Seit Spezifikation 3.8 gibt die Wochenübersicht beim Teilen auch die Abrechnungen-Datei nur mit, wenn im Zeitraum abgerechnet wurde; eine Datei nur mit Kopfzeile geht nicht mehr mit. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
+| 0.1.13 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2: Seit Spezifikation 3.10 hält jeder neu erzeugte Monatsabschluss den Anlass jeder Abrechnung fest (Echter Abend, Test, Übung; `schema_version` 3); Tests und Übungen sind dort als Merkmal erkennbar und zählen unverändert mit. Gespeicherte Fassungen bleiben unverändert. Kapitel 3.3: Festpreise lassen sich auch an der Kasse einschalten und beenden, von Verwalter und Admin, über dieselben Datenbankwege wie in der Verwaltung. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren; die Bestandsanzeige läuft auf den Geräten jetzt live mit, ohne Einfluss auf gespeicherte Daten. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -201,6 +202,11 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 > hält fest, wozu er gehört — Betrieb, Probelauf oder Schulung, dazu eine
 > optionale Bezeichnung. Die Angabe entsteht beim Buchen und ist danach
 > unveränderlich wie der Abschluss selbst.
+>
+> Seit dem 25.11.2026 (Spezifikation 3.10) steht diese Angabe auch im
+> Monatsabschluss: Jede neu erzeugte Fassung führt je Abrechnung den Anlass,
+> ein Test oder eine Übung ist dort als Merkmal erkennbar und zählt in den
+> Summen weiter mit. Früher gespeicherte Fassungen bleiben, wie sie sind.
 >
 > Das ist Absicht und keine Nachlässigkeit. Sie wegzuräumen hieße, eine
 > Aufzeichnung zu löschen; sie per Sammelstorno zu neutralisieren hieße, eine
@@ -470,6 +476,11 @@ vorn:** Ein Bon, der vorher kassiert und erst später übertragen wird, bekommt
 über seinen Verkaufszeitpunkt weiter den Festpreis, und ein gebuchter Bon ist
 ohnehin eingefroren. Wer danach wieder einschaltet, legt eine neue Anordnung
 an, und die gilt sofort.
+
+Seit dem 25.11.2026 (Spezifikation 3.10) können Verwalter und Admin Festpreise
+auch direkt an der Kasse einschalten und beenden. Es ist derselbe Weg wie in
+der Verwaltung: dieselbe Anordnung, dieselbe Datenbankfunktion zum Beenden,
+dieselbe Rollenprüfung in der Datenbank.
 
 Eine Festpreisliste lässt sich **ausblenden**. Auch das wirkt nur nach vorn: Die
 Liste hält fest, seit wann sie ausgeblendet ist (`preisliste.ausgeblendet_am`,
