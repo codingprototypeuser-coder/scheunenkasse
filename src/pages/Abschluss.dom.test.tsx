@@ -930,6 +930,11 @@ describe('Zählformular', () => {
     expect(within(dialog).queryByText(/Übergabe/)).toBeNull()
   })
 
+  it('nennt im Kopf einen Bon und einen Geldeintrag in der Einzahl', async () => {
+    await baueMitPeriode({ ...LAUFENDE_PERIODE, anzahlBons: 1, anzahlBargeld: 1 })
+    expect(await screen.findByText('1 Bon und 1 Geldeintrag in diesem Zeitraum')).toBeDefined()
+  })
+
   it('zeigt in der Rueckfrage den Anlass mit Doppelpunkt statt Gedankenstrich', async () => {
     // Bildschirmtexte tragen keine Gedankenstriche; dieselbe Schreibweise wie
     // die Wochenuebersicht und der Teilen-Text (anlassMitNotiz).
@@ -1423,13 +1428,12 @@ describe('Verlauf (F-54)', () => {
     const zeile = (await screen.findByText(/08\.09\.2026/)).closest('li')
     expect(zeile).not.toBeNull()
     const inhalt = text(zeile)
-    expect(inhalt).toContain('40,00 €')
-    expect(inhalt).toContain('39,50 €')
-    // Ein Fehlbetrag von 50 Cent — mit gewoehnlichem Bindestrich, so wie
-    // Intl.NumberFormat('de-DE') ihn setzt.
     expect(inhalt).toContain('Erwartet 40,00 €')
     expect(inhalt).toContain('Gezählt 39,50 €')
-    expect(inhalt).toContain('Unterschied -0,50 €')
+    // Der Unterschied als Satz wie in der Ergebnisbox darueber, nie mit
+    // Vorzeichen (Spez. 3.0; Handabnahme 25.11.2026, Befund F-2).
+    expect(inhalt).toContain('Es fehlen 0,50 €')
+    expect(inhalt).not.toContain('-0,50')
     expect(inhalt).toContain('In den Tresor')
   })
 

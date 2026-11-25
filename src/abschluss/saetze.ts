@@ -60,6 +60,16 @@ export function bargeldbeschriftung(zeile: Bargeldzeile): string {
   return 'Trinkgeld'
 }
 
+/**
+ * Der Anzahlsatz im Kopf der Abrechnungsseite. Bei genau einem steht die
+ * Einzahl: "1 Geldeintraege" las die Handabnahme vom 25.11.2026 am Bildschirm.
+ */
+export function anzahlImZeitraum(bons: number, geldeintraege: number): string {
+  const b = bons === 1 ? '1 Bon' : `${String(bons)} Bons`
+  const g = geldeintraege === 1 ? '1 Geldeintrag' : `${String(geldeintraege)} Geldeinträge`
+  return `${b} und ${g} in diesem Zeitraum`
+}
+
 export const GEGENZEICHNUNG_TITEL = 'Zweite Person'
 export const GEGENZEICHNUNG_FEHLT = 'Diese Abrechnung ist noch von keiner zweiten Person bestätigt.'
 /**

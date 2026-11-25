@@ -58,6 +58,7 @@ import type {
   Detaildaten,
   Korrekturfeld,
 } from './typen'
+import { Unterschiedsatz } from './Unterschiedsatz'
 
 /**
  * Eine Zahlenzeile des Dialogs: Beschriftung links, Betrag rechts.
@@ -72,12 +73,18 @@ function Zahlenzeile({
   cent,
   betont = false,
   warnend = false,
+  alsSatz = false,
 }: {
   name: string
   cent: number
   betont?: boolean
   /** Faerbt eine Differenz, die nicht null ist. Farbe traegt nie allein. */
   warnend?: boolean
+  /**
+   * Der Unterschied als Satz statt als Zahl mit Vorzeichen: Der Dialog liegt
+   * auf der Abrechnungsseite, und dort gilt die Satzform (Spez. 3.6).
+   */
+  alsSatz?: boolean
 }) {
   const klassen = ['flex justify-between gap-4']
   if (betont) klassen.push('font-semibold')
@@ -85,7 +92,7 @@ function Zahlenzeile({
 
   return (
     <p className={klassen.join(' ')}>
-      {name} <Betrag cent={cent} />
+      {name} {alsSatz ? <span><Unterschiedsatz cent={cent} /></span> : <Betrag cent={cent} />}
     </p>
   )
 }
@@ -575,6 +582,7 @@ export function Abschlussdetail({
               cent={zeile.differenzCent}
               betont
               warnend={zeile.differenzCent !== 0}
+              alsSatz
             />
             <Zahlenzeile name="Bleibt als Wechselgeld in der Kasse" cent={zeile.wechselgeldRestCent} />
             <Zahlenzeile name="In den Tresor" cent={zeile.uebergabeCent} />
@@ -761,6 +769,7 @@ export function Abschlussdetail({
                     cent={zeile.differenzKorrigiertCent}
                     betont
                     warnend={zeile.differenzKorrigiertCent !== 0}
+                    alsSatz
                   />
                   <Zahlenzeile name="In den Tresor" cent={zeile.uebergabeKorrigiertCent} />
 
@@ -864,6 +873,7 @@ export function Abschlussdetail({
               cent={zeile.differenzCent}
               betont
               warnend={zeile.differenzCent !== 0}
+              alsSatz
             />
           </div>
 

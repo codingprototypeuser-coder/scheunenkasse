@@ -29,6 +29,7 @@ import { ANLASS_NAME, anlassMitNotiz } from '../abschluss/anlass'
 import { abrechnungTeiltext } from '../abschluss/teiltext'
 import { Unterschiedsatz } from '../abschluss/Unterschiedsatz'
 import {
+  anzahlImZeitraum,
   bargeldbeschriftung,
   DETAIL_OEFFNEN,
   ENTNAHMEZWECKE,
@@ -895,10 +896,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               Groessenordnung, aus dem sich der Sollbestand nicht
               zurueckrechnen laesst. Ohne sie wuesste der Zaehlende nicht, ob es
               ueberhaupt etwas zu zaehlen gibt. */}
-          <p>
-            {periode.daten.anzahlBons} Bons und {periode.daten.anzahlBargeld} Geldeinträge in
-            diesem Zeitraum
-          </p>
+          <p>{anzahlImZeitraum(periode.daten.anzahlBons, periode.daten.anzahlBargeld)}</p>
           <div className="pt-2">
             <Knopf
               className="min-h-touch-kasse"
@@ -1429,11 +1427,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   Gezählt <Betrag cent={zeile.istCent} />
                 </span>
                 {/* Die Differenz kommt fertig aus src/data/kassenabschluss.ts.
-                    Diese Datei rechnet nichts — auch keine Subtraktion. */}
+                    Diese Datei rechnet nichts — auch keine Subtraktion. Als
+                    Satz wie in der Ergebnisbox: Spez. 3.0 verlangt auf der
+                    Abrechnungsseite nie ein Vorzeichen (Befund F-2 der
+                    Handabnahme vom 25.11.2026). */}
                 <span
                   className={`font-semibold ${zeile.differenzCent === 0 ? '' : 'text-gefahr'}`}
                 >
-                  Unterschied <Betrag cent={zeile.differenzCent} />
+                  <Unterschiedsatz cent={zeile.differenzCent} />
                 </span>
                 <span className="text-text-schwach">
                   In den Tresor <Betrag cent={zeile.uebergabeCent} />

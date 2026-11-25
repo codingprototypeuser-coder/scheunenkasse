@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENTNAHMEZWECKE, bargeldbeschriftung, zweckText } from './saetze'
+import { ENTNAHMEZWECKE, anzahlImZeitraum, bargeldbeschriftung, zweckText } from './saetze'
 import type { Bargeldzeile } from './typen'
 
 function zeile(teil: Partial<Bargeldzeile>): Bargeldzeile {
@@ -50,5 +50,14 @@ describe('ENTNAHMEZWECKE', () => {
 
   it('zweckText liefert den Text zum Wert', () => {
     expect(zweckText('baumaterial')).toBe('Baumaterial')
+  })
+})
+
+describe('anzahlImZeitraum', () => {
+  it('nimmt bei genau einem die Einzahl, sonst die Mehrzahl', () => {
+    expect(anzahlImZeitraum(1, 1)).toBe('1 Bon und 1 Geldeintrag in diesem Zeitraum')
+    expect(anzahlImZeitraum(6, 1)).toBe('6 Bons und 1 Geldeintrag in diesem Zeitraum')
+    expect(anzahlImZeitraum(1, 3)).toBe('1 Bon und 3 Geldeinträge in diesem Zeitraum')
+    expect(anzahlImZeitraum(0, 0)).toBe('0 Bons und 0 Geldeinträge in diesem Zeitraum')
   })
 })

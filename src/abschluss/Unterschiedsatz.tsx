@@ -5,9 +5,11 @@ import { Betrag } from '../components/Betrag'
 /**
  * Der Unterschied zwischen Erwartet und Gezaehlt als Satz.
  *
- * Die Satzform gilt nur in der Rechnung auf der Abrechnungsseite; als
- * Spaltenkopf und im CSV bleibt „Unterschied" eine vorzeichenbehaftete Zahl
- * (Spezifikation 3.0, Spaltenkoepfe). Die Zahl kommt fertig aus der Datenbank;
+ * Die Satzform gilt auf der ganzen Abrechnungsseite, in der Rechnung, in der
+ * Liste der frueheren Abrechnungen und in deren Detailansicht (die beiden
+ * letzten seit der Handabnahme vom 25.11.2026);
+ * als Spaltenkopf in Tabellen, im Druck und im CSV bleibt „Unterschied" eine
+ * vorzeichenbehaftete Zahl (Spezifikation 3.0, Spaltenkoepfe). Die Zahl kommt fertig aus der Datenbank;
  * hier wird nur das Vorzeichen in Worte gefasst und nichts gerechnet. Der
  * Betrag steht auch im Satz ueber <Betrag> (CLAUDE.md).
  *

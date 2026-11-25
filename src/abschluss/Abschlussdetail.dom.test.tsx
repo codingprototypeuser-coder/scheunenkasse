@@ -388,7 +388,8 @@ describe('Abschlussdetail', () => {
 
     expect(screen.getByText('Erwartet').textContent).toMatch(/^Erwartet\s100,00\s€$/)
     expect(screen.getByText('Gezählt').textContent).toMatch(/^Gezählt\s95,00\s€$/)
-    expect(screen.getByText('Unterschied').textContent).toMatch(/^Unterschied\s-5,00\s€$/)
+    // Als Satz, nie mit Vorzeichen (Spez. 3.6, Befund F-2 der Handabnahme).
+    expect(screen.getByText('Unterschied').textContent).toMatch(/^Unterschied\sEs fehlen 5,00\s€$/)
     expect(screen.getByText('Bleibt als Wechselgeld in der Kasse').textContent).toMatch(
       /^Bleibt als Wechselgeld in der Kasse\s20,00\s€$/,
     )
@@ -431,7 +432,7 @@ describe('Abschlussdetail', () => {
 
     const stand = screen.getByRole('region', { name: KORREKTUR_STAND_TITEL })
     expect(within(stand).getByText('Gezählt').textContent).toMatch(/^Gezählt\s96,00\s€$/)
-    expect(within(stand).getByText('Unterschied').textContent).toMatch(/^Unterschied\s-4,00\s€$/)
+    expect(within(stand).getByText('Unterschied').textContent).toMatch(/^Unterschied\sEs fehlen 4,00\s€$/)
 
     // Daneben — ausserhalb des korrigierten Blocks — steht weiter das
     // Gezaehlte. Genau EINE solche Zeile, sonst stuende die Zahl doppelt da.
@@ -548,7 +549,7 @@ describe('Abschlussdetail', () => {
       /^Gezählt \(beim Abrechnen\)\s95,00\s€$/,
     )
     expect(frage.getByText('Unterschied (beim Abrechnen)').textContent).toMatch(
-      /^Unterschied \(beim Abrechnen\)\s-5,00\s€$/,
+      /^Unterschied \(beim Abrechnen\)\sEs fehlen 5,00\s€$/,
     )
 
     fireEvent.click(frage.getByRole('button', { name: GEGENZEICHNEN_JA }))
