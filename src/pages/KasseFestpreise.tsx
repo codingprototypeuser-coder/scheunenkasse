@@ -36,10 +36,15 @@ import { useAsync } from '../lib/useAsync'
  * SK002 in festpreise_beenden (Migration 20261124120100_festpreise_pflege_rpc.sql).
  *
  * NACH JEDER AKTION meldet der Dialog `onGeaendert`, und die Kasse laedt neu:
- * Kacheln und Hinweis zeigen danach die Preise, die jetzt gelten. Den offenen
- * Bon fasst das nicht an (F-15): Er behaelt die Preise vom Antippen, und beim
- * Kassieren lehnt der Server die alte Liste mit SK013 ab, worauf die Kasse
- * neu bepreist und nachfragt (Fehlerweg 2 in Kasse.tsx).
+ * Kacheln und Hinweis zeigen danach die Preise, die jetzt gelten. Einen Bon
+ * mit Positionen fasst das nicht an (F-15): Er behaelt die Preise vom
+ * Antippen, und beim Kassieren lehnt der Server die alte Liste mit SK013 ab,
+ * worauf die Kasse neu bepreist und nachfragt (Fehlerweg 2 in Kasse.tsx). Ein
+ * leerer Bon nimmt die neue Liste (Ankunftseffekt in Kasse.tsx).
+ *
+ * `aktuelle` KOMMT AUS DER DATENLAST DER KASSE, und die Kasse laedt beim
+ * Oeffnen dieses Dialogs neu (Knopf in Kasse.tsx). Bis die Antwort da ist,
+ * steht der vorige Stand; danach folgt der Satz oben von selbst.
  */
 export function KasseFestpreise({
   client,

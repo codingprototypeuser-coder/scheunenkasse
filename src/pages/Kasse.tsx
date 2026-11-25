@@ -250,6 +250,21 @@ export function Kasse({ client }: { client: Kassenclient }) {
       dispatch({ typ: 'neuerBon', preislisteId: daten.preisliste.id })
       return
     }
+    // EIN LEERER BON NIMMT DIE NEUE LISTE (Ergaenzung 3.10 zu F-15): Er hat
+    // keine Position, deren Preis vom Antippen zu schuetzen waere. Behielte er
+    // die alte Kennung, bekaeme das erste Kassieren nach jedem Wechsel SK013
+    // und die Warnung „Die Preise haben sich geändert, während der Bon offen
+    // war.“, obwohl jede Position schon zum neuen Preis angetippt wurde.
+    // Eine neue Bonkennung ist ein Kennungswechsel (R150): Marke, Warnung und
+    // Zaehler fallen mit. Ein leerer Bon ist nie gesperrt, also nie unterwegs.
+    if (aktuellerBon.positionen.length === 0 && aktuellerBon.preislisteId !== daten.preisliste.id) {
+      setMarke(null)
+      setWarnung(null)
+      setZaehler(0)
+      setAngewandt(false)
+      dispatch({ typ: 'neuerBon', preislisteId: daten.preisliste.id })
+      return
+    }
     const m = markeRef.current
     if (m === null) return
     // Diese Ankunft gehoert zu einem Durchlauf, der VOR der Ablehnung schon
@@ -353,6 +368,8 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // nachgehende Geraeteuhr ist eine Eigenschaft des VORGANGS. Steht in
   // verarbeiteAntwort, in beiVerwerfen und in beiBonVerwerfenBestaetigt — den
   // drei Stellen, an denen `neuerBon` oder `verwerfen` eine neue Kennung zieht.
+  // Die vierte, der leere Bon im Ankunftseffekt, setzt dieselben vier Werte
+  // dort selbst: Ein Effekt soll keine Funktion aus dem Renderrumpf lesen.
   function kennungswechsel() {
     setMarke(null)
     setWarnung(null)
@@ -799,7 +816,13 @@ export function Kasse({ client }: { client: Kassenclient }) {
       className="min-h-touch-kasse shrink-0"
       disabled={gesperrt}
       onClick={() => {
-        if (!gesperrt) setFestpreiseOffen(true)
+        if (gesperrt) return
+        setFestpreiseOffen(true)
+        // Der Dialog zeigt, was gilt, aus der Datenlast der Kasse. Die kann
+        // einen Abend alt sein: Inzwischen hat vielleicht ein anderes Geraet
+        // eingeschaltet oder ein Zeitfenster begonnen. Deshalb frisch laden,
+        // mit derselben Sperre wie der Neuladen-Knopf (R85/R127).
+        beiNeuLaden()
       }}
     >
       Festpreise

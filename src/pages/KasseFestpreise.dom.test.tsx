@@ -163,7 +163,8 @@ describe('Festpreise an der Kasse', () => {
     })
     expect(await screen.findByText('Festpreise aktiv: Sommerfest bis 25.11.2026, 23:00')).toBeTruthy()
     expect(kacheln().getByRole('button', { name: /2,00/ })).toBeTruthy()
-    expect(ladeKasse).toHaveBeenCalledTimes(2)
+    // Aufbau, Oeffnen des Dialogs, danach das Einschalten.
+    expect(ladeKasse).toHaveBeenCalledTimes(3)
   })
 
   it('laesst den Dialog bei einem Fehler offen und zeigt den Satz der Datenbank', async () => {
@@ -255,8 +256,9 @@ describe('Festpreise an der Kasse', () => {
 
     expect(await rueckfrage.findByText('Diese Festpreise gelten gerade nicht mehr. Bitte die Seite neu laden.')).toBeTruthy()
     expect(rueckfrage.getByText('Die Festpreise wurden nicht beendet')).toBeTruthy()
+    // Aufbau, Oeffnen des Dialogs, danach das gescheiterte Beenden.
     await waitFor(() => {
-      expect(ladeKasse).toHaveBeenCalledTimes(2)
+      expect(ladeKasse).toHaveBeenCalledTimes(3)
     })
   })
 
@@ -294,6 +296,80 @@ describe('Festpreise an der Kasse', () => {
       expect(bonbereich().getAllByText(/2,00\s€/).length).toBeGreaterThan(0)
     })
   })
+  it('gibt einem leeren Bon nach dem Einschalten die neue Liste, ohne Warnung beim Kassieren (F-15)', async () => {
+    baue()
+    await warteAufKasse()
+    await oeffneFestpreise()
+    fireEvent.change(await dialog().findByRole('combobox', { name: 'Festpreisliste' }), { target: { value: 's1' } })
+    fireEvent.change(dialog().getByLabelText('Gilt bis'), { target: { value: '2026-11-25T23:00' } })
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve(daten(SOMMERFEST, 200)))
+    fireEvent.click(dialog().getByRole('button', { name: 'Einschalten' }))
+    await screen.findByText(/Festpreise aktiv: Sommerfest/)
+
+    // Erst jetzt angetippt, also zum Festpreis: Der Bon behauptet die neue Liste.
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    vi.mocked(kassiereBon).mockImplementation(async (_c, auftrag) => ({
+      bonId: auftrag.bonId, nummer: 18, jahr: 2026, summeCent: 200, preislisteId: 's1',
+      nachtraeglich: false, bereitsGebucht: false,
+    }))
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Kassieren' }))
+    fireEvent.click(await dialog().findByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() => {
+      expect(kassiereBon).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(kassiereBon).mock.calls[0]?.[1].preislisteId).toBe('s1')
+    expect(screen.queryByText(PREISE_GEAENDERT_SATZ)).toBeNull()
+  })
+
+  it('laedt beim Oeffnen neu und zeigt, was jetzt gilt', async () => {
+    baue()
+    await warteAufKasse()
+    // Inzwischen hat ein anderes Geraet eingeschaltet.
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve(daten(SOMMERFEST, 200)))
+    await oeffneFestpreise()
+
+    expect(await dialog().findByText('Gerade gelten Festpreise: „Sommerfest“ bis 25.11.2026, 23:00')).toBeTruthy()
+    expect(dialog().getByRole('button', { name: 'Jetzt beenden' })).toBeTruthy()
+    expect(dialog().queryByText('Gerade gelten die normalen Preise.')).toBeNull()
+    expect(ladeKasse).toHaveBeenCalledTimes(2)
+  })
+
+  it('schliesst die Rueckfrage mit „Abbrechen“, ohne zu beenden', async () => {
+    vi.mocked(ladeKasse).mockImplementation(() => Promise.resolve(daten(SOMMERFEST, 200)))
+    vi.mocked(beendeFestpreise).mockRejectedValueOnce(
+      new AppError('Diese Festpreise gelten gerade nicht mehr. Bitte die Seite neu laden.', {
+        klasse: 'dauerhaft', code: 'SK120',
+      }),
+    )
+    baue()
+    await warteAufKasse()
+    await oeffneFestpreise()
+    fireEvent.click(await dialog().findByRole('button', { name: 'Jetzt beenden' }))
+    let rueckfrage = within(await screen.findByRole('dialog', { name: '„Sommerfest“ jetzt beenden?' }))
+    // Erst ein gescheitertes Beenden, damit ein Fehlersatz dasteht.
+    fireEvent.click(rueckfrage.getByRole('button', { name: 'Jetzt beenden' }))
+    await rueckfrage.findByText('Die Festpreise wurden nicht beendet')
+    fireEvent.click(rueckfrage.getByRole('button', { name: 'Abbrechen' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(beendeFestpreise).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/Festpreise aktiv: Sommerfest/)).toBeTruthy()
+
+    // Beim naechsten Mal steht die Rueckfrage ohne den alten Fehler da.
+    await oeffneFestpreise()
+    fireEvent.click(await dialog().findByRole('button', { name: 'Jetzt beenden' }))
+    rueckfrage = within(await screen.findByRole('dialog', { name: '„Sommerfest“ jetzt beenden?' }))
+    expect(rueckfrage.queryByText('Die Festpreise wurden nicht beendet')).toBeNull()
+    fireEvent.click(rueckfrage.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(beendeFestpreise).toHaveBeenCalledTimes(1)
+  })
+
   it('holt das Neuladen nach, wenn beim Einschalten schon eines laeuft (Ruling R127)', async () => {
     baue()
     await warteAufKasse()

@@ -1068,6 +1068,10 @@ describe('Kasse', () => {
   it('gibt dem neuen Bon die Listenkennung aus dem frischen Datenstand', async () => {
     baue()
     await warteAufKacheln()
+    // Der Bon hat schon eine Position, bevor die Liste wechselt: Nur dann
+    // behaelt er seine Behauptung. Ein LEERER Bon nimmt die neue Liste
+    // (Ergaenzung 3.10 zu F-15, eigener Fall weiter unten).
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
 
     // Die gerade aktive Liste wechselt, waehrend die Seite offen steht.
     vi.mocked(ladeKasse).mockImplementation(() =>
@@ -1083,7 +1087,6 @@ describe('Kasse', () => {
     await screen.findByText('Festpreise aktiv: Abendpreise')
 
     // Der OFFENE Bon behaelt seine eingefrorene Kennung (Fall 17) …
-    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
     await oeffneBezahlen()
     fireEvent.click(bezahlenKnopf('Buchen'))
     await screen.findByText(/Bon 17\/2026 gebucht/)
@@ -1100,7 +1103,7 @@ describe('Kasse', () => {
     expect(auftragNr(1).preislisteId).toBe('pl-abend')
   })
 
-  it('faellt ohne Datenstand auf die Listenkennung des gebuchten Auftrags zurueck', async () => {
+  it('faellt ohne Datenstand auf die Listenkennung des gebuchten Auftrags zurueck und heilt sie mit dem naechsten Datenstand', async () => {
     baue()
     await fuelleBon()
 
@@ -1125,8 +1128,11 @@ describe('Kasse', () => {
     await screen.findByRole('dialog')
     fireEvent.click(bezahlenKnopf('Buchen'))
     await screen.findByText(/Bon 17\/2026 gebucht/)
-    // Der Datenstand ist inzwischen die Abendliste — der neue Bon traegt sie
-    // trotzdem nicht, weil er im Augenblick des Erfolgs ohne Datenstand entstand.
+    // Im Augenblick des Erfolgs gab es keinen Datenstand: Der neue Bon entstand
+    // mit der Kennung des gebuchten Auftrags (pl-standard). Das Nachladen danach
+    // bringt die Abendliste, und weil der Bon noch leer ist, nimmt er sie
+    // (Ergaenzung 3.10 zu F-15). Ohne diese Heilung stuende hier pl-standard,
+    // und das erste Kassieren finge sich ein vermeidbares SK013.
     await screen.findByText('Festpreise aktiv: Abendpreise')
 
     fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
@@ -1135,7 +1141,7 @@ describe('Kasse', () => {
     await waitFor(() => {
       expect(kassiereBon).toHaveBeenCalledTimes(2)
     })
-    expect(auftragNr(1).preislisteId).toBe('pl-standard')
+    expect(auftragNr(1).preislisteId).toBe('pl-abend')
   })
 
   // FEHLERWEG 1 (Aufgabe 10, Plan-Faelle 20 bis 31). Fall 26 fehlt mit Grund:
