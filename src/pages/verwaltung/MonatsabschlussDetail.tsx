@@ -278,7 +278,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                 {bericht.kassenabschluesse.map((k) => (
                   <tr role="row" key={k.kassenabschlussId} className="border-b border-rand">
                     <td role="cell" data-label="Zeitraum" className="py-2">
-                      {formatiereZeitpunkt(k.zeitraumVon)} – {formatiereZeitpunkt(k.zeitraumBis)}
+                      {formatiereZeitpunkt(k.zeitraumVon)} bis {formatiereZeitpunkt(k.zeitraumBis)}
                     </td>
                     <td role="cell" data-label="Erwartet" className="py-2">
                       <Betrag cent={k.sollCent} />

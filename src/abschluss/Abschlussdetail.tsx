@@ -11,7 +11,7 @@ import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Teilenknopf } from '../components/Teilenknopf'
 import { Warten } from '../components/Warten'
 import { formatiereZeitpunkt } from '../lib/datetime'
-import { ANLASS_NAME } from './anlass'
+import { anlassMitNotiz } from './anlass'
 import { abrechnungTeiltext } from './teiltext'
 import {
   DETAIL_ERNEUT,
@@ -542,8 +542,7 @@ export function Abschlussdetail({
             </p>
             <p>Abgerechnet am {formatiereZeitpunkt(zeile.abgeschlossenAm)}</p>
             <p>
-              Wofür: {ANLASS_NAME[zeile.anlassArt]}
-              {zeile.anlassNotiz === null ? '' : ` — ${zeile.anlassNotiz}`}
+              Wofür: {anlassMitNotiz(zeile.anlassArt, zeile.anlassNotiz)}
             </p>
           </div>
 

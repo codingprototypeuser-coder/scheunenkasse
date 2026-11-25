@@ -32,7 +32,7 @@ export const MAX_CENT = 2_147_483_647
  * Ausgabe richtig aussieht. Immer mit \s vergleichen.
  */
 export function formatCent(cent: number | null | undefined): string {
-  if (cent === null || cent === undefined || !Number.isFinite(cent)) return '—'
+  if (cent === null || cent === undefined || !Number.isFinite(cent)) return 'unbekannt'
   return EURO.format(cent / 100)
 }
 
@@ -114,9 +114,9 @@ export function gegebenVorschlaege(summeCent: number): number[] {
  * fuer jeden Parser ausserhalb von deutschem Excel zu Text. Hier wird deshalb
  * mit Ganzzahlen gerechnet und das Komma selbst gesetzt.
  *
- * Der fehlende Wert ergibt die LEERE Zeichenkette, nicht den Gedankenstrich aus
+ * Der fehlende Wert ergibt die LEERE Zeichenkette, nicht das "unbekannt" aus
  * formatCent: In einer Zahlenspalte ist die leere Zelle die richtige Aussage,
- * ein '—' waere Text und liesse jede Summenformel scheitern.
+ * ein Wort waere Text und liesse jede Summenformel scheitern.
  */
 export function centAlsDezimal(cent: number | null | undefined): string {
   if (cent === null || cent === undefined || !Number.isFinite(cent)) return ''

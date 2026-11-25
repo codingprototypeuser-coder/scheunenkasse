@@ -341,18 +341,18 @@ describe('Artikel — Liste', () => {
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
 
-  it('zeigt „—" fuer einen fehlenden Einstands- und Verkaufspreis (Ruling R18)', async () => {
+  it('zeigt Worte fuer einen fehlenden Einstands- und Verkaufspreis (Ruling R18)', async () => {
     // Einstandspreis null heisst UNBEKANNT (F-62); ein fehlender Eintrag in
-    // der Verkaufspreis-Map heisst "kein Preisstand". Beides ist "—", und
-    // keines davon ist 0 — die 0 waere ein Preis (Freigetraenk).
+    // der Verkaufspreis-Map heisst "kein Preisstand". Keines davon ist 0, die
+    // 0 waere ein Preis (Freigetraenk). Spezifikation 3.8: Worte statt "—".
     await baueMitListe([RIESLING], new Map(), new Map([['a-riesling', null]]))
 
     expect(zeilenTexte('Riesling')).toEqual([
       'Riesling',
       '0,2 l',
       'Wein',
-      '—',
-      '—',
+      'kein Preis',
+      'unbekannt',
       '5',
       'Nein',
       'Bearbeiten',
@@ -1926,6 +1926,12 @@ describe('Artikel — Loeschen', () => {
     expect(await screen.findByText('Getränk „Pils 0,5 l“ wirklich löschen?')).toBeDefined()
     expect(screen.getByText('Das geht nur, solange nie daraus verkauft wurde.')).toBeDefined()
     expect(loescheArtikel).not.toHaveBeenCalled()
+  })
+
+  it('schreibt "keine Angabe" in die Zelle Groesse, wenn es keine gibt (Spezifikation 3.8)', async () => {
+    await baueMitListe([{ ...PILS, groesse: null }])
+
+    expect(zeilenTexte('Pils')[1]).toBe('keine Angabe')
   })
 
   it('nennt in der Rueckfrage nur die Bezeichnung, wenn es keine Groesse gibt', async () => {

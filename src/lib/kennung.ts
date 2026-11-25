@@ -91,7 +91,7 @@ export function neueKennung(): string {
     // am Tresen lesen kann.
     throw new Error(
       'Dieses Gerät stellt keine Zufallsquelle bereit. Die Kasse lässt sich hier nicht ' +
-        'betreiben — bitte einen Admin informieren.',
+        'betreiben. Bitte einen Admin informieren.',
       { cause: ursache },
     )
   }

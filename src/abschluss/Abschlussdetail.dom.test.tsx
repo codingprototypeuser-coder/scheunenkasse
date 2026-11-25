@@ -1077,7 +1077,7 @@ describe('Abschlussdetail', () => {
 
     // Beides in EINEM Satz: Die Bezeichnung allein sagte nicht, was sie
     // bezeichnet, und die Art allein verloere den Namen der Veranstaltung.
-    expect(await screen.findByText(/Wofür: Test — Sommerfest 2026/)).toBeDefined()
+    expect(await screen.findByText(/Wofür: Test: Sommerfest 2026/)).toBeDefined()
   })
 
   it('nennt den Anlass auch ohne Bezeichnung, und ohne Gedankenstrich', async () => {

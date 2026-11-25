@@ -132,6 +132,15 @@ describe('Nutzer — Liste', () => {
     expect(screen.getByRole('combobox', { name: 'Rolle von Bernd' })).toBeDefined()
   })
 
+  it('schreibt "keine Angabe" in eine leere E-Mail-Zelle, keinen Gedankenstrich (Spezifikation 3.8)', async () => {
+    await baue()
+
+    const ich = screen.getByRole('row', { name: /Daniela/ })
+    const email = within(ich).getAllByRole('cell').find((z) => z.getAttribute('data-label') === 'E-Mail')
+    expect(email?.textContent).toBe('keine Angabe')
+    expect(ich.textContent).not.toMatch(/[—–]/)
+  })
+
   it('zeigt die eigene Zeile ohne Handlungen, mit dem Satz (R2)', async () => {
     await baue()
 

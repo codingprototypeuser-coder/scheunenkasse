@@ -11,7 +11,7 @@ import { formatCent } from '../lib/money'
  */
 export function Betrag({
   cent,
-  unbekannt = '—',
+  unbekannt = 'unbekannt',
 }: {
   cent: number | null | undefined
   unbekannt?: string

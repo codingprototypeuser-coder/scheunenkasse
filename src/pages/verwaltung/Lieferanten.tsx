@@ -348,10 +348,10 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
             {zustand.daten.map((l) => (
               <tr role="row" key={l.id} className="border-b border-rand">
                 <td role="cell" data-label="Name" className="py-2">{l.name}</td>
-                {/* Ein Gedankenstrich statt einer leeren Zelle: Eine leere
+                {/* "keine Angabe" statt einer leeren Zelle: Eine leere
                     Flaeche laesst offen, ob nichts hinterlegt ist oder etwas
                     fehlt. */}
-                <td role="cell" data-label="Kontakt" className="py-2">{l.kontakt ?? '—'}</td>
+                <td role="cell" data-label="Kontakt" className="py-2">{l.kontakt ?? 'keine Angabe'}</td>
                 <td role="cell" data-label="Aktiv" className="py-2">{l.aktiv ? 'Ja' : 'Nein'}</td>
                 <td role="cell" data-label="Aktionen" className="py-2">
                   {/* Gleich breit untereinander statt umbrechend

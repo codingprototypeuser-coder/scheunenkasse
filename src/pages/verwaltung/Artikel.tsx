@@ -1015,13 +1015,13 @@ export function Artikel({ client }: { client: Kassenclient }) {
             {zustand.daten.artikel.map((a) => (
               <tr role="row" key={a.id} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">{a.bezeichnung}</td>
-                <td role="cell" data-label="Größe" className="py-2">{a.groesse ?? '—'}</td>
+                <td role="cell" data-label="Größe" className="py-2">{a.groesse ?? 'keine Angabe'}</td>
                 <td role="cell" data-label="Gruppe" className="py-2">{a.kategorieName}</td>
                 <td role="cell" data-label="Normaler Preis" className="py-2">
-                  {/* Kein Eintrag in der Map heisst "kein Preisstand" — <Betrag>
-                      macht daraus "—". Ein `?? 0` waere die falsche Aussage:
-                      die 0 ist ein Preis. */}
-                  <Betrag cent={zustand.daten.verkaufspreise.get(a.id) ?? null} />
+                  {/* Kein Eintrag in der Map heisst "kein Preisstand", und
+                      genau das steht dann da. Ein `?? 0` waere die falsche
+                      Aussage: die 0 ist ein Preis. */}
+                  <Betrag cent={zustand.daten.verkaufspreise.get(a.id) ?? null} unbekannt="kein Preis" />
                 </td>
                 <td role="cell" data-label="Einkaufspreis" className="py-2">
                   {/* null heisst hier UNBEKANNT (F-62), 0 heisst kostenlos. */}

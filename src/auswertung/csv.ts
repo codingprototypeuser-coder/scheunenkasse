@@ -92,7 +92,7 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
     zeilen.push(['Lieferungen', w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), null, betrag(w.summeCent), null, null])
   }
   for (const k of b.kassenabschluesse) {
-    const zeitraum = `${formatiereZeitpunkt(k.zeitraumVon)} – ${formatiereZeitpunkt(k.zeitraumBis)}`
+    const zeitraum = `${formatiereZeitpunkt(k.zeitraumVon)} bis ${formatiereZeitpunkt(k.zeitraumBis)}`
     const merkmale = merkmaleText(k)
     for (const [zusatz, cent] of [['Erwartet', k.sollCent], ['Gezählt', k.istCent], ['Unterschied', k.differenzCent], ['In den Tresor', k.uebergabeCent]] as const) {
       zeilen.push(['Abrechnungen', zeitraum, zusatz, null, betrag(cent), null, merkmale === '' ? null : merkmale])

@@ -21,8 +21,11 @@
 
 const BERLIN = 'Europe/Berlin'
 
-/** Ohne Wert steht ein Gedankenstrich — dieselbe Regel wie in money.ts. */
-const LEER = '—'
+/**
+ * Ohne Wert steht "unbekannt", dieselbe Regel wie in money.ts. Kein
+ * Gedankenstrich: Am Bildschirm steht keiner (Spezifikation 3.8).
+ */
+const LEER = 'unbekannt'
 
 // hourCycle: 'h23' statt hour12: false. Ohne das liefern manche ICU-Fassungen
 // fuer Mitternacht "24:00" statt "00:00".

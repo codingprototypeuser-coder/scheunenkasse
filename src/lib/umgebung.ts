@@ -66,7 +66,7 @@ export function leseUmgebung(umgebung: Umgebung): Zugangsdaten {
       `${fehlend.join(' und ')} ist nicht gesetzt. Ohne diese Angaben kann die ` +
         'Kasse keine Verbindung zur Datenbank aufbauen. Lokal in .env.local ' +
         'eintragen (Vorlage: .env.example), im Betrieb als Umgebungsvariable ' +
-        'in Netlify — dort je Kontext, damit Vorschauen nicht gegen die ' +
+        'in Netlify, dort je Kontext, damit Vorschauen nicht gegen die ' +
         'Produktivdatenbank laufen.',
     )
   }

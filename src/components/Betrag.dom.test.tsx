@@ -8,11 +8,11 @@ describe('Betrag', () => {
     expect(screen.getByText('3,50 €')).toBeDefined()
   })
 
-  it('zeigt null als Gedankenstrich, nicht als 0,00 €', () => {
+  it('zeigt null als "unbekannt", nicht als 0,00 €', () => {
     // Eine 0 waere eine Luege: unbekannt ist nicht null. Der Rohertrag haenge
     // sonst am Vollpreis (F-62).
     render(<Betrag cent={null} />)
-    expect(screen.getByText('—')).toBeDefined()
+    expect(screen.getByText('unbekannt')).toBeDefined()
   })
 
   it('nimmt fuer den unbekannten Fall einen eigenen Text an', () => {

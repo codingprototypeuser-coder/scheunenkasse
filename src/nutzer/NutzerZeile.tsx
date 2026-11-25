@@ -71,17 +71,17 @@ export function NutzerZeile({
       <td role="cell" data-label="Anzeigename" className="py-2">
         <MitUmbruchstellen text={zeile.anzeigename} />
       </td>
-      {/* Ein Gedankenstrich statt einer leeren Zelle: leer laesst offen, ob
+      {/* "keine Angabe" statt einer leeren Zelle: leer laesst offen, ob
           nichts hinterlegt ist oder etwas fehlt.
           Umbruch nur an den Stellen aus MitUmbruchstellen (oben), damit die
           Tabelle in 768 px passt, ohne Adressen mitten im Wort zu teilen. */}
       <td role="cell" data-label="Anmeldename" className="py-2">
         {zeile.kontoVorhanden
-          ? zeile.anmeldename === null ? '—' : <MitUmbruchstellen text={zeile.anmeldename} />
+          ? zeile.anmeldename === null ? 'keine Angabe' : <MitUmbruchstellen text={zeile.anmeldename} />
           : 'kein Anmeldekonto'}
       </td>
       <td role="cell" data-label="E-Mail" className="py-2">
-        {zeile.email === null ? '—' : <MitUmbruchstellen text={zeile.email} />}
+        {zeile.email === null ? 'keine Angabe' : <MitUmbruchstellen text={zeile.email} />}
       </td>
       <td role="cell" data-label="Rolle" className="py-2">
         {ohneHandlung ? (

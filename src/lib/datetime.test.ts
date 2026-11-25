@@ -62,10 +62,10 @@ describe('vormonat', () => {
     expect(vormonat('2026-10')).toBe('2026-09')
   })
 
-  it('zeigt einen Gedankenstrich bei unbrauchbarer Eingabe', () => {
-    expect(vormonat('—')).toBe('—')
-    expect(vormonat('2026-13')).toBe('—')
-    expect(vormonat('')).toBe('—')
+  it('zeigt "unbekannt" bei unbrauchbarer Eingabe', () => {
+    expect(vormonat('—')).toBe('unbekannt')
+    expect(vormonat('2026-13')).toBe('unbekannt')
+    expect(vormonat('')).toBe('unbekannt')
   })
 })
 
@@ -105,15 +105,15 @@ describe('monatName', () => {
 })
 
 describe('unbrauchbare Eingaben', () => {
-  it('zeigt einen Gedankenstrich statt eines erfundenen Datums', () => {
+  it('zeigt "unbekannt" statt eines erfundenen Datums, nie einen Gedankenstrich', () => {
     // Gleiche Regel wie in money.ts: lieber sichtbar leer als plausibel falsch.
-    expect(formatiereDatum(null)).toBe('—')
-    expect(formatiereDatum(undefined)).toBe('—')
-    expect(formatiereDatum('kein Datum')).toBe('—')
-    expect(formatiereUhrzeit(null)).toBe('—')
-    expect(formatiereZeitpunkt(null)).toBe('—')
-    expect(monatName('2026-13')).toBe('—')
-    expect(monatName('Unsinn')).toBe('—')
+    expect(formatiereDatum(null)).toBe('unbekannt')
+    expect(formatiereDatum(undefined)).toBe('unbekannt')
+    expect(formatiereDatum('kein Datum')).toBe('unbekannt')
+    expect(formatiereUhrzeit(null)).toBe('unbekannt')
+    expect(formatiereZeitpunkt(null)).toBe('unbekannt')
+    expect(monatName('2026-13')).toBe('unbekannt')
+    expect(monatName('Unsinn')).toBe('unbekannt')
   })
 })
 

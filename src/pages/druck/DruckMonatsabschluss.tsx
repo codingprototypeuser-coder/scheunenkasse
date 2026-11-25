@@ -134,7 +134,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
               <tbody>
                 {b.kassenabschluesse.map((k) => (
                   <tr key={k.kassenabschlussId} className="border-b border-rand">
-                    <td className={TD}>{formatiereZeitpunkt(k.zeitraumVon)} – {formatiereZeitpunkt(k.zeitraumBis)}</td>
+                    <td className={TD}>{formatiereZeitpunkt(k.zeitraumVon)} bis {formatiereZeitpunkt(k.zeitraumBis)}</td>
                     <td className={TD}><Betrag cent={k.sollCent} /></td><td className={TD}><Betrag cent={k.istCent} /></td>
                     <td className={TD}><Betrag cent={k.differenzCent} /></td><td className={TD}><Betrag cent={k.uebergabeCent} /></td>
                     <td className={TD}>{merkmaleText(k)}</td>

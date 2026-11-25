@@ -75,7 +75,7 @@ export function PasswortNeu() {
         <h1 className="text-2xl font-semibold tracking-tight">Passwort neu setzen</h1>
         <Hinweis art="warnung" titel="Es ist noch jemand angemeldet">
           <p>
-            Ein Passwort lässt sich nur setzen, wenn niemand angemeldet ist — sonst würde die
+            Ein Passwort lässt sich nur setzen, wenn niemand angemeldet ist, sonst würde die
             laufende Sitzung ersetzt. Bitte zuerst abmelden.
           </p>
         </Hinweis>

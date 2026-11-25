@@ -21,12 +21,12 @@ describe('formatCent', () => {
     expect(formatCent(-250)).toMatch(/^-2,50\s€$/)
   })
 
-  it('zeigt einen Gedankenstrich statt einer erfundenen Null bei fehlendem Wert', () => {
+  it('zeigt "unbekannt" statt einer erfundenen Null bei fehlendem Wert', () => {
     // artikel.einkaufspreis_cent ist null, solange nie eingekauft wurde.
     // "0,00 €" waere dort eine Behauptung, die niemand geprueft hat.
-    expect(formatCent(null)).toBe('—')
-    expect(formatCent(undefined)).toBe('—')
-    expect(formatCent(Number.NaN)).toBe('—')
+    expect(formatCent(null)).toBe('unbekannt')
+    expect(formatCent(undefined)).toBe('unbekannt')
+    expect(formatCent(Number.NaN)).toBe('unbekannt')
   })
 })
 

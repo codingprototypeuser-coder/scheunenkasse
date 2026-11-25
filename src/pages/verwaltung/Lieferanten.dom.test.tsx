@@ -67,8 +67,8 @@ describe('Lieferanten — Liste', () => {
     expect(screen.getByText('Getränke Huber')).toBeDefined()
     expect(screen.getByText('Müller Obst')).toBeDefined()
     expect(screen.getByText('huber@example.org')).toBeDefined()
-    // Ein fehlender Kontakt bekommt ein Zeichen statt einer leeren Zelle.
-    expect(screen.getByText('—')).toBeDefined()
+    // Ein fehlender Kontakt bekommt Worte statt einer leeren Zelle.
+    expect(screen.getByText('keine Angabe')).toBeDefined()
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
 })
