@@ -57,17 +57,21 @@ export function preisBeschriftung(art: Einheit['art']): string {
  * Der Vorschausatz unter der Position. Die Rechnung ist dieselbe, die die
  * Datenbank fuer den Bestand fuehrt (Anzahl mal Flaschen je Einheit);
  * massgeblich bleibt die der Datenbank. Eine Packung ohne Groesse gibt einen
- * leeren Satz: die Luecke nennt der Sperrgrund.
+ * leeren Satz: die Luecke nennt der Sperrgrund. Das gilt auch fuer eine Groesse
+ * unter 1 (also 0): Ob sie zulaessig ist, entscheidet die Datenbank, ein Satz
+ * wie „0 Flaschen je Packung“ waere aber schief. Die Groesse 1 steht im
+ * Singular („1 Flasche je Packung“).
  */
 export function zugangSatz(einheit: Einheit, kastengroesse: number, anzahl: number | null): string {
   const je = flaschenJeEinheit(einheit, kastengroesse)
-  if (je === null) return ''
+  if (je === null || je < 1) return ''
   let kopf: string
   if (einheit.art === 'flasche') kopf = 'Einzeln gekauft.'
   else if (einheit.art === 'kasten' && kastengroesse === 1) {
     // Groesse 1 ist der Vorgabewert von artikel_speichern: Einzelware ohne Kasten.
     kopf = 'Einzeln, ohne Kasten oder Karton.'
   } else if (einheit.art === 'kasten') kopf = `${String(je)} Flaschen je Kasten oder Karton.`
+  else if (je === 1) kopf = '1 Flasche je Packung.'
   else kopf = `${String(je)} Flaschen je Packung.`
   if (anzahl === null || anzahl <= 0) return kopf
   return `${kopf} In den Bestand kommen ${String(anzahl * je)} Stück.`

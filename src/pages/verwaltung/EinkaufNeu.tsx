@@ -17,7 +17,13 @@ import { ladeLieferanten } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
 import { bucheWareneingang } from '../../data/wareneingang'
 import type { BuchenAuftrag } from '../../data/wareneingang'
-import { gebindeGroesseFuer } from '../../einkauf/einheit'
+import {
+  anzahlBeschriftung,
+  gebindeGroesseFuer,
+  preisBeschriftung,
+  sichtbareEinheit,
+  zugangSatz,
+} from '../../einkauf/einheit'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
 import type { ErfassungsPosition } from '../../einkauf/typen'
 import { artikelName } from '../../lib/artikelname'
@@ -82,18 +88,27 @@ interface Zeilentext {
   anzahl: string
   preis: string
   preisFehler: string | null
+  // Die Flaschen je Packung, solange die Einheit „Packung“ gewaehlt ist. Der
+  // Rohtext bleibt auch beim Wechsel der Einheit stehen, damit er nach einem
+  // Zurueckwechseln auf „Packung“ nicht neu getippt werden muss.
+  packung: string
 }
 
-const LEERER_TEXT: Zeilentext = { anzahl: '', preis: '', preisFehler: null }
+const LEERER_TEXT: Zeilentext = { anzahl: '', preis: '', preisFehler: null, packung: '' }
 
 /**
  * Ob eine Zeile etwas traegt, das beim Entfernen verloren ginge: ein
- * gewaehltes Getraenk oder ein Zeichen in einem der beiden Zahlenfelder.
+ * gewaehltes Getraenk oder ein Zeichen in einem der Zahlenfelder.
  * Nur dann fragt die Maske vorher nach (Spezifikation 3.7); eine leere Zeile
  * geht sofort, eine Rueckfrage vor nichts waere nur ein Klick mehr.
  */
 function traegtEingaben(position: ErfassungsPosition, text: Zeilentext): boolean {
-  return position.artikelId !== null || text.anzahl !== '' || text.preis !== ''
+  return (
+    position.artikelId !== null ||
+    text.anzahl !== '' ||
+    text.preis !== '' ||
+    text.packung !== ''
+  )
 }
 
 /**
@@ -103,7 +118,7 @@ function traegtEingaben(position: ErfassungsPosition, text: Zeilentext): boolean
  * die niemand angefasst hat. Wer den Artikel waehlt, sieht danach den Satz zur
  * Anzahl; das ist die Reihenfolge, in der auch gearbeitet wird.
  */
-type Luecke = 'artikel' | 'anzahl' | 'preis'
+type Luecke = 'artikel' | 'packung' | 'anzahl' | 'preis'
 
 /**
  * Die Sperrgruende. Jeder ist ein vollstaendiger Satz und nennt die Handlung,
@@ -117,8 +132,9 @@ type Luecke = 'artikel' | 'anzahl' | 'preis'
 const SATZ_LIEFERANT = 'Bitte einen Lieferanten wählen.'
 const SATZ_DATUM = 'Bitte das Lieferdatum eintragen.'
 const SATZ_ARTIKEL = 'Bitte in jeder Position ein Getränk wählen.'
-const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl Kästen oder Kartons als ganze Zahl eintragen.'
-const SATZ_PREIS = 'Bitte in jeder Position den Preis je Kasten oder Karton eintragen.'
+const SATZ_PACKUNG = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
+const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl als ganze Zahl eintragen.'
+const SATZ_PREIS = 'Bitte in jeder Position den Preis eintragen.'
 
 /**
  * Der Satz der Navigationssperre. Er steht in der Rueckfrage der Shell
@@ -146,27 +162,19 @@ function lesePreis(text: string): number | null {
   return gelesen.ok ? gelesen.cent : null
 }
 
-/**
- * Was eine Position in den Bestand bringt, bevor gebucht wird
- * (Nutzerrueckmeldung vom 19.11.2026). Die Kastengroesse kommt aus den schon
- * geladenen Getraenken; eine eigene Abfrage braucht es nicht. Die Rechnung ist
- * dieselbe, die wareneingang_buchen fuer den Bestand fuehrt (Anzahl mal
- * Flaschen je Kasten); massgeblich bleibt die der Datenbank.
- */
-function zugangSatz(gebindeGroesse: number, anzahl: number | null): string {
-  // Die Groesse 1 ist der Vorgabewert von artikel_speichern: Einzelware ohne
-  // Kasten. „1 Flaschen je Kasten“ waere dort falsch und schief zugleich.
-  const kasten =
-    gebindeGroesse === 1
-      ? 'Einzeln, ohne Kasten oder Karton.'
-      : `${String(gebindeGroesse)} Flaschen je Kasten oder Karton.`
-  if (anzahl === null || anzahl <= 0) return kasten
-  return `${kasten} In den Bestand kommen ${String(anzahl * gebindeGroesse)} Stück.`
-}
+/** Die Namen der drei Einheiten am Radio. */
+const EINHEIT_NAME = {
+  kasten: 'Kästen oder Kartons',
+  flasche: 'Flaschen',
+  packung: 'Packung',
+} as const
 
 /** Die erste fehlende Angabe einer Zeile, oder `null` fuer „vollstaendig“. */
 function luecke(position: ErfassungsPosition): Luecke | null {
   if (position.artikelId === null) return 'artikel'
+  // Nur „kein ganzzahliger Wert lesbar“: Die Grenzen der Packungsgroesse sind
+  // Fachregeln der RPC (SK042), nicht dieser Maske.
+  if (position.einheit.art === 'packung' && position.einheit.groesse === null) return 'packung'
   if (position.anzahlGebinde === null) return 'anzahl'
   if (position.preisJeGebindeCent === null) return 'preis'
   return null
@@ -277,7 +285,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
   /*
    * DIE SPERRGRUENDE, ALLE ZUTREFFENDEN IN EINEM ABSATZ und in Leserichtung:
-   * Lieferant, Datum, dann die Positionen. Nur den ersten zu nennen liesse eine
+   * Lieferant, Datum, dann die Positionen (Getraenk, Packung, Anzahl, Preis). Nur den ersten zu nennen liesse eine
    * Verwalterin beim Oeffnen zwei Mal einen gesperrten Knopf mit wechselndem
    * Satz anklicken; und je Zeile nur die erste Luecke, damit an einer leeren
    * Zeile nicht drei Saetze stehen (siehe `Luecke`).
@@ -293,6 +301,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   if (lieferantId === '') gruende.push(SATZ_LIEFERANT)
   if (lieferdatum === '') gruende.push(SATZ_DATUM)
   if (zeilen.some((zeile) => zeile.luecke === 'artikel')) gruende.push(SATZ_ARTIKEL)
+  if (zeilen.some((zeile) => zeile.luecke === 'packung')) gruende.push(SATZ_PACKUNG)
   if (zeilen.some((zeile) => zeile.luecke === 'anzahl')) gruende.push(SATZ_ANZAHL)
   if (zeilen.some((zeile) => zeile.luecke === 'preis')) gruende.push(SATZ_PREIS)
 
@@ -624,6 +633,29 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               const { zeilenId } = zeile.position
               const artikelAuswahl = auswahl(artikel, zeile.position.artikelId)
               const gewaehlt = artikel.find((eintrag) => eintrag.id === zeile.position.artikelId)
+              const { einheit } = zeile.position
+              // Ohne gewaehltes Getraenk gibt es keine Kastengroesse und damit
+              // keine Umdeutung von „Kasten“ zu „Flaschen“: alle drei stehen da.
+              const kastengroesse = gewaehlt?.gebindeGroesse ?? null
+              const sichtbar = kastengroesse === null ? einheit.art : sichtbareEinheit(einheit, kastengroesse)
+              // Ein Getraenk ohne Kasten (Groesse 1) bietet „Kaesten oder
+              // Kartons“ nicht an: Die Auswahl stuende dort fuer dasselbe wie
+              // „Flaschen“.
+              const optionen = (['kasten', 'flasche', 'packung'] as const).filter(
+                (art) => !(art === 'kasten' && kastengroesse === 1),
+              )
+              // Die Vorschau spricht von der SICHTBAREN Einheit: Bei Kastengroesse
+              // 1 steht „Flaschen“ im Radio, also heisst es „Einzeln gekauft“
+              // und nicht „ohne Kasten oder Karton“. Die Datenbank bekommt
+              // dasselbe (gebindeGroesse null = Kastengroesse 1).
+              const vorschau =
+                gewaehlt === undefined
+                  ? ''
+                  : zugangSatz(
+                      sichtbar === 'packung' ? einheit : { art: sichtbar },
+                      gewaehlt.gebindeGroesse,
+                      zeile.position.anzahlGebinde,
+                    )
               return (
                 <li key={zeilenId} className="border-b border-rand pb-4">
                   {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit
@@ -680,8 +712,71 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       </div>
                     </label>
 
+                    {/* Die Einheit der Position. Der Gruppenname sitzt am
+                        <fieldset> und nicht an der Zeile, damit ein
+                        Screenreader die drei Radios als EINE Frage ansagt.
+                        Der Radioname ist je Zeile eindeutig, sonst waehlten
+                        zwei Zeilen dieselbe Gruppe. Die Vorschau unten ruft
+                        nur den Satz aus einheit.ts auf; hier steht keine
+                        eigene Rechnung. */}
+                    <fieldset className="flex flex-col">
+                      <legend>Einheit</legend>
+                      {optionen.map((art) => (
+                        <label key={art} className="flex min-h-touch items-center gap-2">
+                          <input
+                            type="radio"
+                            name={`einheit-${zeilenId}`}
+                            value={art}
+                            checked={sichtbar === art}
+                            disabled={laeuft}
+                            onChange={() => {
+                              verteile({
+                                art: 'einheitSetzen',
+                                zeilenId,
+                                einheit:
+                                  art === 'packung'
+                                    ? { art, groesse: leseAnzahl(zeile.text.packung) }
+                                    : { art },
+                              })
+                            }}
+                          />
+                          {EINHEIT_NAME[art]}
+                        </label>
+                      ))}
+                    </fieldset>
+
+                    {einheit.art === 'packung' && (
+                      <label className="flex flex-col gap-1">
+                        <span>Flaschen je Packung</span>
+                        <input
+                          // Ein Textfeld mit Ziffern-Tastatur aus demselben Grund
+                          // wie die Anzahl (Ruling R99): Ein Zahlenfeld machte aus
+                          // „2.“ als WERT die leere Zeichenkette.
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          aria-invalid={zeile.luecke === 'packung'}
+                          aria-describedby={zeile.luecke === 'packung' ? sperrgrundId : undefined}
+                          disabled={laeuft}
+                          className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
+                            zeile.luecke === 'packung' ? 'border-gefahr' : 'border-rand'
+                          }`}
+                          value={zeile.text.packung}
+                          onChange={(e) => {
+                            const roh = e.target.value
+                            setzeText(zeilenId, { packung: roh })
+                            verteile({
+                              art: 'einheitSetzen',
+                              zeilenId,
+                              einheit: { art: 'packung', groesse: leseAnzahl(roh) },
+                            })
+                          }}
+                        />
+                      </label>
+                    )}
+
                     <label className="flex flex-col gap-1">
-                      <span>Anzahl Kästen oder Kartons</span>
+                      <span>{anzahlBeschriftung(sichtbar)}</span>
                       <input
                         // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
                         // Zahlenfeld machte aus einer Zwischeneingabe wie „2.“ als
@@ -729,7 +824,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         eigenen Fehlersatz; der gewinnt beim Verweis, weil er
                         der genauere ist. */}
                     <Geldfeld
-                      beschriftung="Preis je Kasten oder Karton"
+                      beschriftung={preisBeschriftung(sichtbar)}
                       wert={zeile.text.preis}
                       fehler={zeile.text.preisFehler}
                       ungueltig={zeile.luecke === 'preis'}
@@ -772,9 +867,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                   </div>
                   {/* Live, damit die Stueckzahl nach dem Tippen der Anzahl
                       auch ohne Blick auf den Bildschirm ankommt. */}
-                  {gewaehlt !== undefined && (
+                  {gewaehlt !== undefined && vorschau !== '' && (
                     <p aria-live="polite" className="mt-2 text-sm text-text-schwach">
-                      {zugangSatz(gewaehlt.gebindeGroesse, zeile.position.anzahlGebinde)}
+                      {vorschau}
                     </p>
                   )}
                 </li>

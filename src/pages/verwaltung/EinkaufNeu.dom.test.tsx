@@ -39,6 +39,9 @@ beforeEach(() => {
     { id: 'a9', bezeichnung: 'Ausgelistet', groesse: null, kategorieId: 'k1',
       kategorieName: 'Bier',
       gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: false },
+    { id: 'a2', bezeichnung: 'Wasser', groesse: null, kategorieId: 'k1',
+      kategorieName: 'Wasser',
+      gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true },
   ])
   vi.mocked(bucheWareneingang).mockResolvedValue({
     wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
@@ -118,21 +121,17 @@ describe('EinkaufNeu', () => {
     expect(position.getByText('24 Flaschen je Kasten oder Karton.')).toBeDefined()
   })
 
-  it('sagt bei einem Getränk ohne Kasten „einzeln“ statt „1 Flaschen je Kasten“', async () => {
+  it('sagt bei einem Getränk ohne Kasten „einzeln gekauft“ statt „1 Flaschen je Kasten“', async () => {
     // Review-Fund: 1 ist der Vorgabewert von p_gebinde_groesse in
-    // artikel_speichern; der Plural waere dort falsch und der Satz schief.
-    vi.mocked(ladeArtikel).mockResolvedValue([
-      { id: 'a2', bezeichnung: 'Wein', groesse: '0,75 l', kategorieId: 'k1',
-        kategorieName: 'Wein',
-        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true },
-    ])
+    // artikel_speichern; der Plural waere dort falsch und der Satz schief. Die
+    // Maske zeigt dort „Flaschen“ als gewaehlt, und die Vorschau spricht mit.
     await baue()
     const position = within(screen.getByRole('listitem'))
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
-    expect(position.getByText('Einzeln, ohne Kasten oder Karton.')).toBeDefined()
+    expect(position.getByText('Einzeln gekauft.')).toBeDefined()
 
-    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '3' } })
-    expect(position.getByText('Einzeln, ohne Kasten oder Karton. In den Bestand kommen 3 Stück.')).toBeDefined()
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '3' } })
+    expect(position.getByText('Einzeln gekauft. In den Bestand kommen 3 Stück.')).toBeDefined()
     expect(position.queryByText(/Flaschen je/)).toBeNull()
   })
 
@@ -281,7 +280,7 @@ describe('EinkaufNeu', () => {
     // toHaveAccessibleDescription stammt aus jest-dom und gibt es hier nicht.
     const grundId = preis.getAttribute('aria-describedby')
     expect(grundId).not.toBeNull()
-    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Preis je Kasten oder Karton/)
+    expect(document.getElementById(grundId ?? '')?.textContent).toBe('Bitte in jeder Position den Preis eintragen.')
   })
 
   it('sperrt die Navigation, solange ein ungebuchter Lieferschein steht', async () => {
@@ -332,6 +331,115 @@ describe('EinkaufNeu', () => {
       ),
     ).toBeDefined()
     expect(screen.getByRole('link', { name: /Getränke/i })).toBeDefined()
+  })
+})
+
+describe('EinkaufNeu: Einheit je Position', () => {
+  function radio(name: string) {
+    return screen.getByRole('radio', { name }) as HTMLInputElement
+  }
+
+  it('zeigt je Position die Einheit mit „Kästen oder Kartons“ vorgewählt', async () => {
+    await baue()
+    const position = within(screen.getByRole('group', { name: 'Position 1' }))
+    const einheit = within(position.getByRole('group', { name: 'Einheit' }))
+    expect(einheit.getAllByRole('radio')).toHaveLength(3)
+    expect((einheit.getByRole('radio', { name: 'Kästen oder Kartons' }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('wechselt bei „Flaschen“ Beschriftungen und Vorschau', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '0,89' } })
+    fireEvent.click(radio('Flaschen'))
+
+    expect((screen.getByLabelText('Anzahl Flaschen') as HTMLInputElement).value).toBe('6')
+    expect(screen.getByLabelText('Preis je Flasche')).toBeDefined()
+    expect(screen.getByText('Einzeln gekauft. In den Bestand kommen 6 Stück.')).toBeDefined()
+    expect(screen.getByText(/Summe der erfassten Positionen/).textContent).toMatch(/5,34\s€/)
+  })
+
+  it('zeigt bei „Packung“ das Feld „Flaschen je Packung“ und sperrt bis zur Zahl', async () => {
+    await baue()
+    expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.click(radio('Packung'))
+    const sperrsatz = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
+    expect(screen.getByText(new RegExp(sperrsatz))).toBeDefined()
+    const feld = screen.getByLabelText('Flaschen je Packung')
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(feld.getAttribute('aria-describedby') ?? '')?.textContent).toContain(sperrsatz)
+
+    fireEvent.change(feld, { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Packungen'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Preis je Packung'), { target: { value: '4,99' } })
+    expect(screen.getByText('6 Flaschen je Packung. In den Bestand kommen 12 Stück.')).toBeDefined()
+    expect(screen.queryByText(new RegExp(sperrsatz))).toBeNull()
+  })
+
+  it.each([
+    ['Kästen oder Kartons', null, null],
+    ['Flaschen', null, 1],
+    ['Packung', '6', 6],
+  ] as const)('schickt die Packungsgröße je Einheit: %s', async (name, packung, erwartet) => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.click(radio(name))
+    if (packung !== null) fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: packung } })
+    fireEvent.change(screen.getByLabelText(/^Anzahl /), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText(/^Preis je /), { target: { value: '1,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
+        positionen: [expect.objectContaining({ gebindeGroesse: erwartet })],
+      }))
+    })
+  })
+
+  it('bietet bei einem Getränk mit 1 Flasche je Kasten nur „Flaschen“ und „Packung“', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    expect(screen.queryByRole('radio', { name: 'Kästen oder Kartons' })).toBeNull()
+    expect(radio('Flaschen').checked).toBe(true)
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '1,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
+        positionen: [expect.objectContaining({ gebindeGroesse: null })],
+      }))
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen[0]!.gebindeGroesse).toBeNull()
+  })
+
+  it('behält Anzahl und Preis beim Wechsel der Einheit', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '10,00' } })
+    fireEvent.click(radio('Packung'))
+    fireEvent.click(radio('Kästen oder Kartons'))
+    expect((screen.getByLabelText('Anzahl Kästen oder Kartons') as HTMLInputElement).value).toBe('2')
+    expect((screen.getByLabelText('Preis je Kasten oder Karton') as HTMLInputElement).value).toBe('10,00')
+    expect(screen.getByText(/Summe der erfassten Positionen/).textContent).toMatch(/20,00\s€/)
+  })
+
+  it('setzt nach dem Speichern die Einheit zurück', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.click(radio('Packung'))
+    fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Packungen'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Preis je Packung'), { target: { value: '4,99' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await screen.findByText(/Lieferung gespeichert:/)
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+    expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
   })
 })
 

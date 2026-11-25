@@ -57,6 +57,9 @@ describe('zugangSatz', () => {
     [FLASCHE, 24, null, 'Einzeln gekauft.'],
     [{ art: 'packung', groesse: 6 }, 24, 2, '6 Flaschen je Packung. In den Bestand kommen 12 Stück.'],
     [{ art: 'packung', groesse: null }, 24, 2, ''],
+    [{ art: 'packung', groesse: 1 }, 24, 2, '1 Flasche je Packung. In den Bestand kommen 2 Stück.'],
+    [{ art: 'packung', groesse: 0 }, 24, 2, ''],
+    [KASTEN, 24, 0, '24 Flaschen je Kasten oder Karton.'],
   ] as const)('%j bei Kasten %i, Anzahl %j', (einheit, kasten, anzahl, erwartet) => {
     expect(zugangSatz(einheit, kasten, anzahl)).toBe(erwartet)
   })
