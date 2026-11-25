@@ -281,8 +281,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Unter null',
     erklaerung: (
       <>
-        Ein Bestand unter null: Es wurde mehr verkauft, als die App im Bestand
-        führt. Das ist erlaubt, damit am Tresen nichts aufgehalten wird; meist
+        Ein Bestand unter null: Es wurde mehr verkauft oder als Bruch
+        eingetragen, als die App im Bestand führt. Das ist erlaubt, damit am Tresen nichts aufgehalten wird; meist
         ist eine Lieferung nicht eingetragen oder eine Inventur überfällig.
         Früher: Negativ.
       </>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Bestand } from './Bestand'
 import { SitzungKontext } from '../auth/sitzungKontext'
@@ -131,6 +131,7 @@ const LEER_SATZ_BENUTZER = 'Sobald die Verwaltung Getränke angelegt hat, steht 
 
 const FUSSNOTE =
   'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf eine nicht eingetragene Lieferung oder eine überfällige Inventur.'
+const DEFINITION = 'Unter null heißt: Es wurde mehr verkauft oder als Bruch eingetragen, als die App im Bestand führt.'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -460,6 +461,56 @@ describe('Bestand — die Fussnote zu F-35', () => {
     expect(screen.getByText(FUSSNOTE)).toBeDefined()
   })
 
+  it('erklaert unter „Unter null“ das Wort auch dann, wenn kein Getraenk unter null ist (K2)', async () => {
+    // Wer auf „Unter null“ tippt, um das Wort zu verstehen, und gerade kein
+    // Getraenk unter null hat, bekam bis 3.13 nur den Leersatz. Genau dann
+    // wird die Erklaerung gesucht (Nutzerrueckmeldung 19.11.2026, K2).
+    await baueMitBestand([KAFFEE, PILS])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
+
+    expect(screen.getByText('Kein Getränk hat einen Bestand unter null.')).toBeDefined()
+    expect(screen.getByText(DEFINITION)).toBeDefined()
+    expect(screen.getByText(FUSSNOTE)).toBeDefined()
+  })
+
+  it('laesst die Erklaerung unter „Knapp“ weg, solange keine negative Zeile zu sehen ist', async () => {
+    // Die Sonderregel gilt nur fuer „Unter null“. Unter „Knapp“ steht eine
+    // knappe, aber nicht negative Zeile (PILS), und auch der Leerfall bleibt
+    // ohne Erklaerung (Ergaenzung 3.14 zu F-35).
+    await baueMitBestand([KAFFEE, PILS])
+    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
+    expect(screen.getByRole('table')).toBeDefined()
+    expect(screen.queryByText(DEFINITION)).toBeNull()
+    expect(screen.queryByText(FUSSNOTE)).toBeNull()
+
+    cleanup()
+    await baueMitBestand([KAFFEE])
+    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
+    expect(screen.getByText('Kein Getränk ist knapp.')).toBeDefined()
+    expect(screen.queryByText(DEFINITION)).toBeNull()
+    expect(screen.queryByText(FUSSNOTE)).toBeNull()
+  })
+
+  it('zeigt die Erklaerung unter „Unter null“ mit negativen Zeilen genau einmal', async () => {
+    await baueMitBestand([KAFFEE, ROTWEIN])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
+
+    expect(screen.getAllByText(DEFINITION)).toHaveLength(1)
+    expect(screen.getAllByText(FUSSNOTE)).toHaveLength(1)
+  })
+
+  it('stellt die Definition vor den Satz aus F-35, wo immer die Fussnote steht', async () => {
+    // Der Satz aus F-35 sagt, was ein Bestand unter null NICHT ist. Was er
+    // ist, sagt erst die Definition davor.
+    await baueMitBestand([KAFFEE, ROTWEIN])
+
+    const definition = screen.getByText(DEFINITION)
+    const fussnote = screen.getByText(FUSSNOTE)
+    expect(definition.compareDocumentPosition(fussnote) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('laesst die Fussnote weg, solange keine negative Zeile zu sehen ist', async () => {
     // Sie erklaert eine Markierung, die man gerade sieht. Steht sie immer,
     // erklaert sie meistens nichts und wird ueberlesen.
@@ -467,6 +518,7 @@ describe('Bestand — die Fussnote zu F-35', () => {
 
     expect(screen.getByRole('table')).toBeDefined()
     expect(screen.queryByText(FUSSNOTE)).toBeNull()
+    expect(screen.queryByText(DEFINITION)).toBeNull()
   })
 })
 

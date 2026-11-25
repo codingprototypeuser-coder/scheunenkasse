@@ -65,6 +65,15 @@ import type { Kassenclient } from '../lib/supabase'
 const FUSSNOTE =
   'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf eine nicht eingetragene Lieferung oder eine überfällige Inventur.'
 
+/**
+ * Was „unter null“ IST (Ergaenzung 3.14 zu F-35). Der Satz aus F-35 sagt nur,
+ * was es nicht ist; die Definition steht deshalb davor, wo immer die Fussnote
+ * steht. Wortgleich mit dem Kern des Glossareintrags „Unter null“ in
+ * src/hilfe/inhalt.tsx. „oder als Bruch eingetragen“, weil seit Ergaenzung 3.2
+ * auch Bruch den Bestand unter null druecken darf, von jeder Rolle.
+ */
+const UNTER_NULL_DEFINITION = 'Unter null heißt: Es wurde mehr verkauft oder als Bruch eingetragen, als die App im Bestand führt.'
+
 type Filter = 'alle' | 'knapp' | 'negativ' | 'vorschlag'
 
 /**
@@ -424,7 +433,14 @@ export function Bestand({ client }: { client: Kassenclient }) {
   // sieht — es filtert ja nichts weg (siehe `passt`). Ohne die erste Bedingung
   // stuende die Fussnote zu einer Markierung unter einer Tabelle, die diese
   // Markierung nicht traegt.
-  const zeigtNegative = filter !== 'vorschlag' && gezeigt.some((zeile) => zeile.negativ)
+  //
+  // UNTER „Unter null“ STEHT SIE IMMER (Ergaenzung 3.14 zu F-35, K2 der
+  // Nutzerrueckmeldung): Wer diesen Filter waehlt, will meist das Wort
+  // verstehen, und ist gerade kein Getraenk unter null, stuende sonst nur der
+  // Leersatz da. Unter „Alle“ und „Knapp“ bleibt die Regel oben: nur, wenn man
+  // die Markierung gerade sieht.
+  const zeigtNegative =
+    filter === 'negativ' || (filter !== 'vorschlag' && gezeigt.some((zeile) => zeile.negativ))
 
   /**
    * Ruling R85. Ein zweiter Klick, waehrend schon nachgeladen wird, bleibt
@@ -870,7 +886,11 @@ export function Bestand({ client }: { client: Kassenclient }) {
             </table>
           )}
 
-          {zeigtNegative && <p className="text-sm text-text-schwach">{FUSSNOTE}</p>}
+          {zeigtNegative && (
+            <p className="text-sm text-text-schwach">
+              <span>{UNTER_NULL_DEFINITION}</span> <span>{FUSSNOTE}</span>
+            </p>
+          )}
 
           {filter !== 'vorschlag' && (
             <section aria-labelledby="bruchliste-titel" className="flex flex-col gap-3">
