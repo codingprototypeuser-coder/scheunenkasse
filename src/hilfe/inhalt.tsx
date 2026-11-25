@@ -257,7 +257,11 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         So viele Flaschen sollen nach dem Einkauf da sein. Die Einkaufsliste
-        rechnet daraus aus, wie viele Kästen oder Kartons zu kaufen sind. Fehlt
+        rechnet daraus aus, wie viele Kästen oder Kartons zu kaufen sind, und
+        rundet dabei auf. Ein Beispiel: Nachbestellen ab 24, Auffüllen auf 72,
+        noch 10 da. Dann fehlen 62 Flaschen. Bei 24 Flaschen
+        je Kasten oder Karton sind das 2,6, und die Einkaufsliste nennt bei
+        „Kaufen (Kästen oder Kartons)“ aufgerundet 3. Fehlt
         die Menge, steht das Getränk trotzdem auf der Liste, nur ohne Zahl bei
         „Kaufen“. Früher: Zielbestand.
       </>
@@ -535,6 +539,10 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
+          Bezahlt wird nur bar. Mit Karte zahlen geht nicht, Anschreiben auch
+          nicht.
+        </li>
+        <li>
           Kommt keine Antwort vom Server, steht der Bon mit „Keine Antwort vom
           Server“ da. Dann „Bon erneut senden“ wählen: Derselbe Bon wird nie
           doppelt gebucht. „Bon verwerfen“ nur, wenn sicher ist, dass kein Geld
@@ -695,6 +703,10 @@ export const HILFE = {
           „Kommentar (Pflicht)“, mindestens drei Zeichen. „Geld in den Tresor
           geben“ braucht weder Zweck noch Kommentar: Es sagt schon selbst, wohin
           das Geld ging.
+        </li>
+        <li>
+          Die App führt keinen Tresorbestand. Sie hält fest, was in den Tresor
+          gegeben wurde; was im Tresor liegt, zählt der Verein selbst.
         </li>
         <li>
           <strong>Vergessenes Geld im Tresor lässt sich nachtragen</strong>,
@@ -1047,6 +1059,10 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
+          <strong>Wann?</strong> Einmal im Jahr zum Jahresende, dazu nach großen
+          Festen. Der Verein entscheidet, wann gezählt wird.
+        </li>
+        <li>
           Blind gezählt: Die gedruckte Liste zeigt die erwartete Menge nicht. In
           der Erfassung am Schreibtisch steht sie („Erwartet: … Stück“), weil dort
           nur noch abgetippt wird.
@@ -1093,6 +1109,14 @@ export const HILFE = {
     ),
     woraufAchten: (
       <ul>
+        <li>
+          <strong>Welcher Bericht wofür?</strong> „Umsätze“ für die Verkäufe
+          eines frei gewählten Zeitraums; den Gesamtumsatz nennt die Zeile
+          „Gesamt“ unten in der Tabelle. „Wochenübersicht“ für Abende, Geld und
+          Lieferungen einer Woche. „Monatsabrechnung“ für den festen Bericht
+          eines Monats zum Abheften. „Bons“ für einzelne Bons und ihre
+          Rücknahme.
+        </li>
         <li>
           Der Verdienst ist unvollständig, solange ein Getränk keinen
           Einkaufspreis trägt. Die Seite sagt das.
@@ -1214,6 +1238,10 @@ export const HILFE = {
         </li>
         <li>
           Für die Zahlen bis heute gibt es „Umsätze“, nicht diesen Bericht.
+        </li>
+        <li>
+          Eine PDF-Datei entsteht über „Drucken“: Im Druckfenster des Rechners
+          „Als PDF speichern“ wählen.
         </li>
         <li>
           „Teilen“ öffnet das Teilen-Fenster des Handys und gibt einen kurzen

@@ -363,3 +363,54 @@ describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
     expect(textAus(eintrag?.erklaerung)).toContain('„Berichte“')
   })
 })
+
+/**
+ * Restfunde der Nutzerrueckmeldung vom 19.11.2026: Fragen, die die Hilfe nicht
+ * beantwortet hat. Gemessen wird je Karte, nicht irgendwo auf der Seite.
+ */
+describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('sagt an der Kasse, dass nur bar bezahlt wird', () => {
+    const kasse = karte(HILFE.kasse)
+    expect(kasse).toContain('Bezahlt wird nur bar')
+    expect(kasse).toContain('Karte')
+    expect(kasse).toContain('Anschreiben')
+  })
+
+  it('rechnet „Auffüllen auf“ an einem Beispiel vor, aufgerundet auf ganze Kästen', () => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === 'Auffüllen auf (Stück)')
+    const text = textAus(eintrag?.erklaerung)
+    // ceil((72 - 10) / 24) = 3, wie v_bestellvorschlag rechnet.
+    expect(text).toContain('Nachbestellen ab 24')
+    expect(text).toContain('Auffüllen auf 72')
+    expect(text).toContain('62 Flaschen')
+    expect(text).toContain('„Kaufen (Kästen oder Kartons)“ aufgerundet 3')
+  })
+
+  it('sagt bei der Inventur, wann gezählt wird', () => {
+    const inventur = karte(HILFE.inventur)
+    expect(inventur).toContain('Wann?')
+    expect(inventur).toContain('Jahresende')
+    expect(inventur).toContain('nach großen Festen')
+  })
+
+  it('sagt bei den Umsätzen, welcher Bericht wofür da ist und wo der Gesamtumsatz steht', () => {
+    const umsaetze = karte(HILFE.auswertungen)
+    for (const bericht of ['„Umsätze“', '„Wochenübersicht“', '„Monatsabrechnung“', '„Bons“']) {
+      expect(umsaetze).toContain(bericht)
+    }
+    expect(umsaetze).toContain('„Gesamt“')
+  })
+
+  it('sagt bei der Abrechnung, dass die App keinen Tresorbestand führt', () => {
+    expect(karte(HILFE.abschluss)).toContain('keinen Tresorbestand')
+  })
+
+  it('nennt bei der Monatsabrechnung den Weg zur PDF-Datei am Rechner', () => {
+    const monat = karte(HILFE.monatsabschluss)
+    expect(monat).toContain('„Als PDF speichern“')
+    expect(monat).not.toMatch(/iPhone|iPad/)
+  })
+})
