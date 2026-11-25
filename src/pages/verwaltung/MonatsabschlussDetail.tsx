@@ -391,7 +391,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                     {b.artikelBezeichnung}
                   </td>
                   <td role="cell" data-label="Veränderung" className="py-2">
-                    {b.mengeVeraendert}
+                    {b.mengeVeraendert} Stück
                   </td>
                 </tr>
               ))}

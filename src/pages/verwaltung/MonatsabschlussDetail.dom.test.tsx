@@ -194,6 +194,28 @@ describe('MonatsabschlussDetail', () => {
     expect(menge?.textContent).toBe('1234 Stück')
   })
 
+  it('nennt die Bestandsveränderung in Stück, auch wenn sie negativ ist', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm10',
+        berichtDaten: berichtDaten({
+          bestandsveraenderung: [
+            { artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: 24 },
+            { artikelId: 'a2', artikelBezeichnung: 'Cola', mengeVeraendert: -5 },
+          ],
+        }),
+      }),
+    )
+    baue('m10')
+
+    await screen.findByRole('heading', { name: 'Bestandsveränderung' })
+    const werte = screen
+      .getAllByRole('cell')
+      .filter((zelle) => zelle.getAttribute('data-label') === 'Veränderung')
+      .map((zelle) => zelle.textContent)
+    expect(werte).toEqual(['24 Stück', '-5 Stück'])
+  })
+
   it('spricht die einfachen Wörter: Stand vom statt Fassung, Erwartet, Gezählt, Unterschied, In den Tresor', async () => {
     vi.mocked(ladeMonatsabschluss).mockResolvedValue(
       abschluss({

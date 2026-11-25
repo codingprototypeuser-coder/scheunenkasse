@@ -189,7 +189,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
             <tbody>
               {b.bestandsveraenderung.map((v) => (
                 <tr key={v.artikelId} className="border-b border-rand">
-                  <td className={TD}>{v.artikelBezeichnung}</td><td className={TD}>{v.mengeVeraendert}</td>
+                  <td className={TD}>{v.artikelBezeichnung}</td><td className={TD}>{v.mengeVeraendert} Stück</td>
                 </tr>
               ))}
             </tbody>
