@@ -52,7 +52,7 @@ export function RequireAuth() {
                     noch mal". Ohne diesen Knopf bliebe ihr nur Abmelden und
                     neu anmelden — oder ein Neuladen, worauf am Tresen niemand
                     kommt. */}
-                <Knopf betonung="haupt" onClick={profilNeuLaden}>
+                <Knopf betonung="haupt" symbol="erneut" onClick={profilNeuLaden}>
                   Erneut versuchen
                 </Knopf>
                 <Abmeldeknopf abmelden={abmelden} />
@@ -95,7 +95,7 @@ export function RequireAuth() {
             titel="Das Profil konnte nicht geladen werden"
             aktionen={
               <>
-                <Knopf betonung="haupt" onClick={profilNeuLaden}>
+                <Knopf betonung="haupt" symbol="erneut" onClick={profilNeuLaden}>
                   Erneut versuchen
                 </Knopf>
                 <Abmeldeknopf abmelden={abmelden} />

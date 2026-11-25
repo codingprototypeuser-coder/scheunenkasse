@@ -542,6 +542,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                 // Barrierefreiheit.
                 aria-busy={zustand.laedtNach || undefined}
                 onClick={listeNeuLaden}
+                symbol="erneut"
               >
                 Liste neu laden
               </Knopf>
@@ -600,7 +601,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
           titel="Der Bestand konnte nicht geladen werden"
           // Ein Fehlerkasten, dessen Satz etwas verlangt, bietet die Handlung
           // daneben an (Review 14).
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           {/* Der Satz des Datenmoduls unveraendert (Ruling R25). Und
               ausdruecklich KEINE leere Liste daneben: Eine Stoerung darf nicht

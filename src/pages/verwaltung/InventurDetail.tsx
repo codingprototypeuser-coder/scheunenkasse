@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Hinweis } from '../../components/Hinweis'
+import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeInventurBericht } from '../../data/inventur'
@@ -36,7 +37,7 @@ export function InventurDetail({ client }: { client: Kassenclient }) {
       <Hinweis
         art="fehler"
         titel="Der Inventurbericht konnte nicht geladen werden"
-        aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
       >
         <p>{zustand.fehler.message}</p>
       </Hinweis>
@@ -71,8 +72,9 @@ export function InventurDetail({ client }: { client: Kassenclient }) {
           {bericht.bemerkung !== null && <p>Bemerkung: {bericht.bemerkung}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Knopf onClick={alsCsv}>Als CSV</Knopf>
-          <Link to={`/druck/inventur/${bericht.id}`} className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium">
+          <Knopf symbol="herunterladen" onClick={alsCsv}>Als CSV</Knopf>
+          <Link to={`/druck/inventur/${bericht.id}`} className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">
+            <Handlungssymbol name="drucken" />
             Drucken
           </Link>
         </div>

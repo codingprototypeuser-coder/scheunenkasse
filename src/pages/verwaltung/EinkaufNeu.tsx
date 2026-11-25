@@ -7,6 +7,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
+import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
 import { leseGeldfeld } from '../../components/geldwert'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
@@ -83,6 +84,16 @@ interface Zeilentext {
 }
 
 const LEERER_TEXT: Zeilentext = { anzahl: '', preis: '', preisFehler: null }
+
+/**
+ * Ob eine Zeile etwas traegt, das beim Entfernen verloren ginge: ein
+ * gewaehltes Getraenk oder ein Zeichen in einem der beiden Zahlenfelder.
+ * Nur dann fragt die Maske vorher nach (Spezifikation 3.7); eine leere Zeile
+ * geht sofort, eine Rueckfrage vor nichts waere nur ein Klick mehr.
+ */
+function traegtEingaben(position: ErfassungsPosition, text: Zeilentext): boolean {
+  return position.artikelId !== null || text.anzahl !== '' || text.preis !== ''
+}
 
 /**
  * Welche Angabe einer Zeile fehlt — die ERSTE in Leserichtung und nicht alle.
@@ -193,6 +204,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   const [meldung, setMeldung] = useState<string | null>(null)
   const [gebuchteSumme, setGebuchteSumme] = useState<number | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
+  // Die Zeile, vor deren Entfernen gerade gefragt wird; die Nummer steht im
+  // Titel („Position 2 entfernen?“) und wird beim Klick festgehalten, damit
+  // der Titel nicht springt, falls sich die Liste darunter aendert.
+  const [entfernenFrage, setEntfernenFrage] = useState<{ zeilenId: string; nummer: number } | null>(null)
 
   /**
    * DIE KENNUNG ENTSTEHT BEIM OEFFNEN UND WIRD NACH JEDEM ABGESCHLOSSENEN
@@ -304,10 +319,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Etwas erfasst heisst: In einer Zeile steht ein Artikel oder ein Zeichen in
   // einem der beiden Zahlenfelder. Lieferant und Datum allein sind kein
   // Lieferschein — das Datum ist sogar vorbelegt.
-  const etwasErfasst = zeilen.some(
-    (zeile) =>
-      zeile.position.artikelId !== null || zeile.text.anzahl !== '' || zeile.text.preis !== '',
-  )
+  const etwasErfasst = zeilen.some((zeile) => traegtEingaben(zeile.position, zeile.text))
 
   // Eine abgeleitete Marke und nicht zwei Abhaengigkeiten: Waehrend eines
   // laufenden Versuchs ist ohnehin etwas erfasst, und getrennt gefuehrt
@@ -465,7 +477,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           titel="Lieferanten und Getränke konnten nicht geladen werden"
           // Ein Fehlerkasten, dessen Satz etwas verlangt, bietet die Handlung
           // daneben an (Review 14, Vorbild Bestand.tsx und Einkauf.tsx).
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           {/* Der Satz des Datenmoduls unveraendert (Ruling R25). Und
               ausdruecklich KEIN Formular daneben: Eine Stoerung darf nicht
@@ -725,7 +737,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       // Knopf verschwindet dann, statt folgenlos zu klicken.
                       hidden={zeilen.length <= 1}
                       disabled={laeuft}
+                      symbol="loeschen"
                       onClick={() => {
+                        if (traegtEingaben(zeile.position, zeile.text)) {
+                          setEntfernenFrage({ zeilenId, nummer: nummer + 1 })
+                          return
+                        }
                         verteile({ art: 'entfernen', zeilenId })
                       }}
                     >
@@ -737,11 +754,32 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             })}
           </ul>
 
+          {/* Rueckfrage nur vor dem Entfernen einer Zeile mit Eingaben
+              (Spezifikation 3.7). Rot, weil sie etwas wegnimmt; nicht
+              „endgueltig“, weil die Angaben vom Lieferschein in der Hand
+              wieder abzutippen sind. Kein Datenaufruf: Die Zeile lebt nur in
+              dieser Maske. */}
+          <Rueckfrage
+            offen={entfernenFrage !== null}
+            titel={`Position ${String(entfernenFrage?.nummer ?? '')} entfernen?`}
+            folge={<p>Die Angaben dieser Position gehen verloren.</p>}
+            gefahr
+            bestaetigen={{ text: 'Entfernen', symbol: 'loeschen' }}
+            onBestaetigen={() => {
+              if (entfernenFrage !== null) verteile({ art: 'entfernen', zeilenId: entfernenFrage.zeilenId })
+              setEntfernenFrage(null)
+            }}
+            onAbbrechen={() => {
+              setEntfernenFrage(null)
+            }}
+          />
+
           <div className="flex flex-col gap-2">
             <div>
               <Knopf
                 type="button"
                 disabled={laeuft}
+                symbol="neu"
                 onClick={() => {
                   verteile({ art: 'hinzufuegen' })
                 }}
@@ -796,6 +834,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 aria-disabled={gesperrt || undefined}
                 aria-busy={laeuft || undefined}
                 aria-describedby={gesperrt ? sperrgrundId : undefined}
+                symbol="speichern"
                 onClick={() => void buchen()}
               >
                 Lieferung speichern

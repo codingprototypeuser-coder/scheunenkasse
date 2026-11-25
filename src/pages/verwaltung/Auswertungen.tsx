@@ -291,7 +291,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel="Die Umsätze konnten nicht geladen werden"
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           <p>{zustand.fehler.message}</p>
         </Hinweis>
@@ -330,7 +330,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
             >
               Rangliste je Getränk
             </Knopf>
-            <Knopf onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
+            <Knopf symbol="herunterladen" onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
           </div>
 
           {/* Ruling R8/Punkt 5: der Leersatz erscheint nur, wenn wirklich
@@ -367,6 +367,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
           <h3 className="text-lg font-semibold">Anteil mit zweiter Person</h3>
           <Knopf
+            symbol="herunterladen"
             onClick={() =>
               herunterladen(() => dateiHerunterladen(dateiname('gegenzeichnung', heuteBerlin()), gegenzeichnungCsv(daten.gegenzeichnung)))
             }
@@ -397,6 +398,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
           <h3 className="text-lg font-semibold">Spät übertragene Bons</h3>
           <Knopf
+            symbol="herunterladen"
             onClick={() =>
               herunterladen(() => dateiHerunterladen(dateiname('verspaetete-bons', heuteBerlin()), verspaeteteBonsCsv(daten.verspaetet)))
             }

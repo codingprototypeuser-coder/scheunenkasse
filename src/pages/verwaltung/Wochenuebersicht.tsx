@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Teilenknopf } from '../../components/Teilenknopf'
 import { Warten } from '../../components/Warten'
@@ -222,7 +223,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
           art="fehler"
           titel="Die Wochenübersicht konnte nicht geladen werden"
           aktionen={
-            zustand.fehler.klasse === 'dauerhaft' ? undefined : <Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>
+            zustand.fehler.klasse === 'dauerhaft' ? undefined : <Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>
           }
         >
           <p>{zustand.fehler.message}</p>
@@ -361,14 +362,15 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
           <div className="flex flex-wrap items-start gap-2">
             <Link
               to={`/druck/wochenuebersicht?von=${daten.von}&bis=${daten.bis}`}
-              className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium"
+              className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium"
             >
+              <Handlungssymbol name="drucken" />
               Drucken
             </Link>
-            <Knopf onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![0]!.name, csvDateien![0]!.inhalt))}>
+            <Knopf symbol="herunterladen" onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![0]!.name, csvDateien![0]!.inhalt))}>
               Abrechnungen als CSV
             </Knopf>
-            <Knopf onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![1]!.name, csvDateien![1]!.inhalt))}>
+            <Knopf symbol="herunterladen" onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![1]!.name, csvDateien![1]!.inhalt))}>
               Einkäufe als CSV
             </Knopf>
             {/* Der key haengt den Knopf je Zeitraum neu ein: useAsync behaelt

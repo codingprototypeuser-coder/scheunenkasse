@@ -1873,6 +1873,16 @@ describe('Verlauf (F-54)', () => {
     expect(knopf.getAttribute('type')).toBe('button')
   })
 
+  it('trägt am Knopf „Ansehen“ das Symbol ansehen und behält den Namen (Spezifikation 3.7)', async () => {
+    await baueMitVerlauf([MIT_FEHLBETRAG])
+
+    const zeile = (await screen.findByText(/08\.09\.2026/)).closest('li')
+    expect(zeile).not.toBeNull()
+    const knopf = within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN })
+
+    expect(symbolVon(knopf)).toBe('ansehen')
+  })
+
   it('zeigt den Ladefehler des Details im Dialog und laedt auf Wunsch erneut', async () => {
     vi.mocked(ladeAbschlussdetail).mockRejectedValueOnce(NETZ_WEG)
     await baueMitVerlauf([MIT_FEHLBETRAG])
@@ -2083,5 +2093,101 @@ describe('Einfache Wörter, Kassengröße und Erklärungen', () => {
     expect(text(ergebnis)).toContain('Es sind 10,00 € zu viel')
     expect(text(ergebnis)).toContain('Erwartet')
     expect(text(ergebnis)).toContain('In den Tresor')
+  })
+})
+
+/** Das Symbol im Knopf, gelesen am data-symbol des aria-hidden-Bildes. */
+function symbolVon(knopf: HTMLElement): string | null {
+  return knopf.querySelector('svg[aria-hidden="true"]')?.getAttribute('data-symbol') ?? null
+}
+
+/** Prueft ein Knopfpaar: dasselbe Raster mit zwei gleichen Spalten. */
+function erwartePaar(erster: HTMLElement, zweiter: HTMLElement) {
+  expect(erster.parentElement).toBe(zweiter.parentElement)
+  expect(erster.parentElement?.className).toContain('grid-cols-2')
+  expect(erster.parentElement?.children).toHaveLength(2)
+}
+
+describe('Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
+  it('Zählformular: „Abrechnen“ ohne Symbol neben „Abbrechen“ mit Symbol, gleich breit', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+
+    const abrechnen = screen.getByRole('button', { name: 'Abrechnen' })
+    const abbrechen = screen.getByRole('button', { name: 'Abbrechen' })
+    erwartePaar(abrechnen, abbrechen)
+    expect(symbolVon(abrechnen)).toBeNull()
+    expect(symbolVon(abbrechen)).toBe('abbrechen')
+  })
+
+  it('„Kasse wirklich abrechnen?“ bleibt Hauptweg: gleich breit, kein roter Knopf', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Kasse wirklich abrechnen?' })
+    const ja = within(dialog).getByRole('button', { name: 'Ja, abrechnen' })
+    const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
+    erwartePaar(ja, abbrechen)
+    expect(ja.className).toContain('bg-primaer')
+    expect(ja.className).not.toContain('bg-gefahr')
+    expect(symbolVon(ja)).toBeNull()
+    expect(symbolVon(abbrechen)).toBe('abbrechen')
+
+    // Abbrechen bucht nichts.
+    fireEvent.click(abbrechen)
+    expect(bucheAbschluss).not.toHaveBeenCalled()
+  })
+
+  it('Anfangsgeld: „Eintragen“ mit speichern zuerst, „Abbrechen“ daneben', async () => {
+    await baueMitPeriode(OHNE_PERIODE)
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Anfangsgeld eintragen' })
+    const knoepfe = within(dialog).getAllByRole('button')
+    const eintragen = within(dialog).getByRole('button', { name: 'Eintragen' })
+    const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
+    erwartePaar(eintragen, abbrechen)
+    // Formulardialog: der Absendeknopf bleibt vorn.
+    expect(knoepfe.indexOf(eintragen)).toBeLessThan(knoepfe.indexOf(abbrechen))
+    expect(symbolVon(eintragen)).toBe('speichern')
+    expect(symbolVon(abbrechen)).toBe('abbrechen')
+  })
+
+  it('Geld ein- oder austragen: „Buchen“ ohne Symbol, „Abbrechen“ mit, gleich breit', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+
+    const dialog = await screen.findByRole('dialog')
+    const buchen = within(dialog).getByRole('button', { name: 'Buchen' })
+    const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
+    erwartePaar(buchen, abbrechen)
+    expect(symbolVon(buchen)).toBeNull()
+    expect(symbolVon(abbrechen)).toBe('abbrechen')
+  })
+
+  it('Tresor: „In den Tresor geben“ ohne Symbol, „Abbrechen“ mit, gleich breit', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+
+    const dialog = await screen.findByRole('dialog')
+    const geben = within(dialog).getByRole('button', { name: 'In den Tresor geben' })
+    const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
+    erwartePaar(geben, abbrechen)
+    expect(symbolVon(geben)).toBeNull()
+    expect(symbolVon(abbrechen)).toBe('abbrechen')
+  })
+
+  it('„Erneut versuchen“ trägt das Symbol erneut', async () => {
+    vi.mocked(ladePeriode).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+      }),
+    )
+    baue()
+
+    expect(symbolVon(await screen.findByRole('button', { name: 'Erneut versuchen' }))).toBe('erneut')
   })
 })

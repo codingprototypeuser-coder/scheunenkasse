@@ -108,7 +108,7 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel="Die Zählvorlage konnte nicht geladen werden"
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           <p>{zustand.fehler.message}</p>
         </Hinweis>

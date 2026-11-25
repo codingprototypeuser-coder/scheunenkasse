@@ -30,6 +30,9 @@ describe('Inventur (Liste)', () => {
     await waitFor(() => screen.getByText('Noch keine Inventur'))
     expect(screen.getByRole('link', { name: 'Neue Inventur' }).getAttribute('href')).toBe('/verwaltung/inventur/neu')
     expect(screen.getByRole('link', { name: 'Zählliste drucken' }).getAttribute('href')).toBe('/druck/zaehlliste')
+    // Spezifikation 3.7: das Symbol vor dem Wort, ohne den Namen zu aendern.
+    expect(screen.getByRole('link', { name: 'Neue Inventur' }).querySelector('svg')?.getAttribute('data-symbol')).toBe('neu')
+    expect(screen.getByRole('link', { name: 'Zählliste drucken' }).querySelector('svg')?.getAttribute('data-symbol')).toBe('drucken')
   })
 
   it('traegt den Untertitel „Lager komplett zählen“', async () => {

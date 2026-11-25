@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { Hinweis } from '../../components/Hinweis'
+import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { ladeInventuren } from '../../data/inventur'
@@ -22,7 +23,7 @@ export function Inventur({ client }: { client: Kassenclient }) {
       <Hinweis
         art="fehler"
         titel="Die Inventuren konnten nicht geladen werden"
-        aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
       >
         <p>{zustand.fehler.message}</p>
       </Hinweis>
@@ -39,10 +40,12 @@ export function Inventur({ client }: { client: Kassenclient }) {
           <p className="text-text-schwach">Lager komplett zählen</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/druck/zaehlliste" className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium">
+          <Link to="/druck/zaehlliste" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">
+            <Handlungssymbol name="drucken" />
             Zählliste drucken
           </Link>
-          <Link to="/verwaltung/inventur/neu" className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text">
+          <Link to="/verwaltung/inventur/neu" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel bg-primaer px-4 font-medium text-primaer-text">
+            <Handlungssymbol name="neu" />
             Neue Inventur
           </Link>
         </div>

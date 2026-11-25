@@ -1181,3 +1181,43 @@ describe('Abschlussdetail', () => {
     })
   })
 })
+
+describe('Abschlussdetail: Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
+  /** Das Symbol im Knopf, gelesen am data-symbol des aria-hidden-Bildes. */
+  function symbolVon(knopf: HTMLElement): string | null {
+    return knopf.querySelector('svg[aria-hidden="true"]')?.getAttribute('data-symbol') ?? null
+  }
+
+  it('trägt an Schließen, Korrektur speichern und Erneut versuchen das feste Symbol', () => {
+    const { unmount } = rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />,
+    )
+    // Der Name bleibt das Wort; das Symbol steuert nichts bei.
+    expect(symbolVon(screen.getByRole('button', { name: DETAIL_SCHLIESSEN }))).toBe('abbrechen')
+    expect(symbolVon(screen.getByRole('button', { name: KORREKTUR_SPEICHERN }))).toBe('speichern')
+    unmount()
+
+    rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={null} ladefehler="Netz weg." />,
+    )
+    expect(symbolVon(screen.getByRole('button', { name: DETAIL_ERNEUT }))).toBe('erneut')
+  })
+
+  it('stellt die Rückfrage vor dem Bestätigen als gleich breites Paar ohne roten Knopf', () => {
+    // Ein Hauptweg: kein betonung="gefahr", kein Symbol am Ja-Knopf.
+    rendere(
+      <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfGegenzeichnen />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: GEGENZEICHNEN }))
+
+    const frage = screen.getByRole('dialog', { name: GEGENZEICHNEN_FRAGE_TITEL })
+    const ja = within(frage).getByRole('button', { name: GEGENZEICHNEN_JA })
+    const nein = within(frage).getByRole('button', { name: 'Abbrechen' })
+    expect(ja.parentElement).toBe(nein.parentElement)
+    expect(ja.parentElement?.className).toContain('grid-cols-2')
+    expect(ja.className).toContain('bg-primaer')
+    expect(ja.className).not.toContain('bg-gefahr')
+    expect(symbolVon(ja)).toBeNull()
+    expect(symbolVon(nein)).toBe('abbrechen')
+  })
+})

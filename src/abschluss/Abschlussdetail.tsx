@@ -238,7 +238,7 @@ function Korrekturformular({
             tut und nicht sagt warum, ist die schlechtere Form derselben
             Auslassung. Er sendet, die Datenbank antwortet, der Satz erscheint
             (N-13). */}
-        <Knopf type="submit" betonung="haupt" aria-busy={laeuft || undefined}>
+        <Knopf type="submit" betonung="haupt" symbol="speichern" aria-busy={laeuft || undefined}>
           {KORREKTUR_SPEICHERN}
         </Knopf>
       </div>
@@ -596,7 +596,7 @@ export function Abschlussdetail({
             <Hinweis
               art="fehler"
               titel={DETAIL_LADEFEHLER_TITEL}
-              aktionen={<Knopf onClick={beiErneutLaden}>{DETAIL_ERNEUT}</Knopf>}
+              aktionen={<Knopf symbol="erneut" onClick={beiErneutLaden}>{DETAIL_ERNEUT}</Knopf>}
             >
               <p>{ladefehler}</p>
             </Hinweis>
@@ -821,6 +821,7 @@ export function Abschlussdetail({
             <Knopf
               ref={schliessenRef}
               type="button"
+              symbol="abbrechen"
               aria-busy={laeuft || undefined}
               onClick={() => {
                 if (laeuft) return
@@ -877,7 +878,10 @@ export function Abschlussdetail({
             />
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          {/* Ein Hauptweg wie „Kasse wirklich abrechnen?“: kein roter Knopf,
+              keine <Rueckfrage>, nur gleich breit in zwei Rasterspalten
+              (Spezifikation 3.7, Begruendung in src/kasse/Bonbereich.tsx). */}
+          <div className="grid grid-cols-2 gap-2">
             <Knopf
               type="button"
               betonung="haupt"
@@ -888,6 +892,7 @@ export function Abschlussdetail({
             </Knopf>
             <Knopf
               type="button"
+              symbol="abbrechen"
               aria-busy={laeuft || undefined}
               onClick={() => {
                 if (laeuft) return

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Handlungssymbol } from '../components/Handlungssymbol'
 import { Knopf } from '../components/Knopf'
 
 /**
@@ -32,10 +33,11 @@ export function Druckseite({
   return (
     <div className="druckseite mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
       <div className="nur-bildschirm flex flex-wrap items-center gap-3">
-        <Knopf betonung="haupt" onClick={() => window.print()}>
+        <Knopf betonung="haupt" symbol="drucken" onClick={() => window.print()}>
           Drucken
         </Knopf>
-        <Link to={zurueck.zu} className="flex min-h-touch items-center px-2 underline">
+        <Link to={zurueck.zu} className="inline-flex min-h-touch items-center gap-2 px-2 underline">
+          <Handlungssymbol name="zurueck" />
           {zurueck.text}
         </Link>
         <span className="text-sm text-text-schwach">Für eine PDF-Datei im Druckdialog „Als PDF speichern“ wählen.</span>

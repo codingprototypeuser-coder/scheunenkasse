@@ -841,7 +841,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel="Der Zeitraum konnte nicht geladen werden"
-          aktionen={<Knopf onClick={periode.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={<Knopf symbol="erneut" onClick={periode.neuLaden}>Erneut versuchen</Knopf>}
         >
           <p>{periode.fehler.message}</p>
         </Hinweis>
@@ -949,7 +949,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <Hinweis
               art="fehler"
               titel="Die Geldeinträge konnten nicht geladen werden"
-              aktionen={<Knopf onClick={bargeld.neuLaden}>Erneut versuchen</Knopf>}
+              aktionen={<Knopf symbol="erneut" onClick={bargeld.neuLaden}>Erneut versuchen</Knopf>}
             >
               <p>{bargeld.fehler.message}</p>
             </Hinweis>
@@ -1186,7 +1186,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <Hinweis
               art="warnung"
               titel="Die Auswahl für die zweite Person fehlt"
-              aktionen={<Knopf onClick={zeichner.neuLaden}>Erneut versuchen</Knopf>}
+              aktionen={<Knopf symbol="erneut" onClick={zeichner.neuLaden}>Erneut versuchen</Knopf>}
             >
               <p>
                 {zeichner.fehler.message} Ohne die Auswahl lässt sich abrechnen, aber keine zweite
@@ -1262,7 +1262,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             </label>
           </fieldset>
 
-          <div className="flex flex-wrap gap-2">
+          {/* Gleich breit in zwei Rasterspalten, wie jedes Knopfpaar (Spezifikation
+              3.7, Begruendung in src/kasse/Bonbereich.tsx). Gilt fuer alle Fuesse
+              dieser Seite. */}
+          <div className="grid grid-cols-2 gap-2">
             <Knopf
               betonung="haupt"
               className="min-h-touch-kasse"
@@ -1272,6 +1275,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               Abrechnen
             </Knopf>
             <Knopf
+              symbol="abbrechen"
               className="min-h-touch-kasse"
               disabled={schliesst}
               onClick={() => {
@@ -1316,7 +1320,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <Betrag cent={restCent} />
             </dd>
           </dl>
-          <div className="flex flex-wrap gap-2">
+          {/* Ein Hauptweg und keine Rueckfrage vor dem Wegnehmen: darum nicht
+              <Rueckfrage>, kein roter Knopf und kein Symbol an „Ja, abrechnen“
+              (Spezifikation 3.7), nur der gleich breite Fuss. */}
+          <div className="grid grid-cols-2 gap-2">
             <Knopf
               betonung="haupt"
               className="min-h-touch-kasse"
@@ -1326,6 +1333,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               Ja, abrechnen
             </Knopf>
             <Knopf
+              symbol="abbrechen"
               className="min-h-touch-kasse"
               disabled={schliesst}
               onClick={() => setFrageAbschluss(false)}
@@ -1393,7 +1401,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <Hinweis
             art="fehler"
             titel="Der Verlauf konnte nicht geladen werden"
-            aktionen={<Knopf onClick={verlauf.neuLaden}>Erneut versuchen</Knopf>}
+            aktionen={<Knopf symbol="erneut" onClick={verlauf.neuLaden}>Erneut versuchen</Knopf>}
           >
             <p>{verlauf.fehler.message}</p>
           </Hinweis>
@@ -1458,7 +1466,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 )}
                 {/* Zaehlprotokoll, Korrekturen und Namen kommen erst BEIM
                     OEFFNEN und nicht fuer zwanzig Zeilen im Voraus. */}
-                <Knopf type="button" onClick={() => oeffneDetail(zeile)}>
+                <Knopf type="button" symbol="ansehen" onClick={() => oeffneDetail(zeile)}>
                   {DETAIL_OEFFNEN}
                 </Knopf>
               </li>
@@ -1507,12 +1515,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               onFehler={(fehler) => setEroeffnung({ ...eroeffnung, wechselgeldFehler: fehler })}
             />
 
-            <div className="flex flex-wrap gap-2">
-              <Knopf type="submit" betonung="haupt" disabled={eroeffnet}>
+            <div className="grid grid-cols-2 gap-2">
+              <Knopf type="submit" betonung="haupt" symbol="speichern" disabled={eroeffnet}>
                 Eintragen
               </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf
+                symbol="abbrechen"
                 type="button"
                 disabled={eroeffnet}
                 onClick={() => {
@@ -1647,7 +1656,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               </p>
             )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {/* Ruling R84: Ohne Zweck gesperrt mit aria-disabled und NICHT mit
                   disabled. So bleibt der Knopf in der Tabreihenfolge, und sein
                   aria-describedby liest den Grund vor; mit disabled erreichte
@@ -1664,6 +1673,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 Buchen
               </Knopf>
               <Knopf
+                symbol="abbrechen"
                 type="button"
                 disabled={bucht}
                 onClick={() => {
@@ -1780,11 +1790,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               </Hinweis>
             )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Knopf type="submit" betonung="haupt" disabled={bucht}>
                 In den Tresor geben
               </Knopf>
               <Knopf
+                symbol="abbrechen"
                 type="button"
                 disabled={bucht}
                 onClick={() => {

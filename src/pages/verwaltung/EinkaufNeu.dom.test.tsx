@@ -6,7 +6,7 @@
 // dergleichen, und keine Testdatei des Hauses benutzt seine Matcher. Geprueft
 // wird mit toBeDefined(), .getAttribute() und .textContent — Vorbild
 // src/pages/Bestand.dom.test.tsx:177-178, :242 und :271.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
@@ -296,5 +296,66 @@ describe('EinkaufNeu', () => {
       ),
     ).toBeDefined()
     expect(screen.getByRole('link', { name: /Getränke/i })).toBeDefined()
+  })
+})
+
+// Spezifikation 3.7: Vor dem Entfernen einer Zeile mit Eingaben fragt die
+// Maske nach, eine leere Zeile geht sofort. Echter Fokus laesst sich in jsdom
+// nicht pruefen, deshalb die Reihenfolge der Knoepfe als Stellvertreter.
+describe('EinkaufNeu: Position entfernen', () => {
+  async function zweiZeilenMitEingabeInDerZweiten() {
+    await baue()
+    fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[1]!, { target: { value: '3' } })
+  }
+
+  it('entfernt eine leere Zeile ohne Rückfrage', async () => {
+    await baue()
+    fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
+    expect(screen.getAllByLabelText(/anzahl kästen oder kartons/i)).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Position 2 entfernen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getAllByLabelText(/anzahl kästen oder kartons/i)).toHaveLength(1)
+  })
+
+  it('fragt vor dem Entfernen einer Zeile mit Eingaben, „Abbrechen“ zuerst', async () => {
+    await zweiZeilenMitEingabeInDerZweiten()
+    fireEvent.click(screen.getByRole('button', { name: 'Position 2 entfernen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Position 2 entfernen?' })
+    expect(within(dialog).getByText('Die Angaben dieser Position gehen verloren.')).toBeDefined()
+    // Nicht endgueltig: der Satz steht nicht da.
+    expect(within(dialog).queryByText('Das lässt sich nicht rückgängig machen.')).toBeNull()
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe[0]?.textContent).toBe('Abbrechen')
+    expect(knoepfe[1]?.textContent).toBe('Entfernen')
+  })
+
+  it('behält die Zeile beim Abbrechen und entfernt sie beim Bestätigen, ohne Datenaufruf', async () => {
+    await zweiZeilenMitEingabeInDerZweiten()
+    fireEvent.click(screen.getByRole('button', { name: 'Position 2 entfernen' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getAllByLabelText(/anzahl kästen oder kartons/i)).toHaveLength(2)
+    expect((screen.getAllByLabelText(/anzahl kästen oder kartons/i)[1] as HTMLInputElement).value).toBe('3')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Position 2 entfernen' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Entfernen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getAllByLabelText(/anzahl kästen oder kartons/i)).toHaveLength(1)
+    // Die Zeile lebt nur in der Maske: Weder Abbrechen noch Bestaetigen
+    // beruehrt die Datenbank.
+    expect(bucheWareneingang).not.toHaveBeenCalled()
+  })
+
+  it('entfernt genau die gefragte Zeile und nicht die erste', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[1]!, { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Position 2 entfernen' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Entfernen' }))
+    const felder = screen.getAllByLabelText(/anzahl kästen oder kartons/i)
+    expect(felder).toHaveLength(1)
+    expect((felder[0] as HTMLInputElement).value).toBe('1')
   })
 })

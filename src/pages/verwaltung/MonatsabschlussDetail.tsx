@@ -4,6 +4,7 @@ import { monatsabschlussCsv } from '../../auswertung/csv'
 import { monatTeiltext } from '../../auswertung/teiltext'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
+import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Teilenknopf } from '../../components/Teilenknopf'
 import { Warten } from '../../components/Warten'
@@ -57,7 +58,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
       <Hinweis
         art="fehler"
         titel="Die Monatsabrechnung konnte nicht geladen werden"
-        aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
       >
         <p>{zustand.fehler.message}</p>
       </Hinweis>
@@ -105,15 +106,16 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <Knopf onClick={alsCsv}>Als CSV</Knopf>
+          <Knopf symbol="herunterladen" onClick={alsCsv}>Als CSV</Knopf>
           <Teilenknopf
             auftrag={{ titel: 'Monatsabrechnung', text: monatTeiltext(abschluss), dateien: [csvDatei] }}
             tabellenhinweis="Die Tabelle bitte über „Als CSV“ speichern und anhängen."
           />
           <Link
             to={`/druck/monatsabschluss/${abschluss.id}`}
-            className="flex min-h-touch items-center rounded-kachel border border-rand px-4 font-medium"
+            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium"
           >
+            <Handlungssymbol name="drucken" />
             Drucken
           </Link>
         </div>

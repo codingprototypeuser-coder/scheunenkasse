@@ -5,6 +5,7 @@ import { Betrag } from '../../components/Betrag'
 import { Filtersymbol } from '../../components/Filtersymbol'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Warten } from '../../components/Warten'
@@ -32,7 +33,8 @@ import { useAsync } from '../../lib/useAsync'
  *
  * LESEND, ohne Aktionsspalte: F-23 zeigt Lieferscheine an, es gibt nichts zu
  * bearbeiten oder zu stornieren. Deshalb traegt die Tabelle auch kein
- * `data-label="Aktionen"` — der Vertrag mit src/index.css:208 gilt nur dort,
+ * `data-label="Aktionen"` — der Vertrag mit der Regel
+ * `.kartenliste td[data-label='Aktionen']` in src/index.css gilt nur dort,
  * wo es Handlungen in der Zeile gibt.
  */
 
@@ -192,8 +194,9 @@ export function Einkauf({ client }: { client: Kassenclient }) {
             jede Hilfstechnik und fuer jede Abfrage danach. */}
         <Link
           to={ERFASSEN_PFAD}
-          className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+          className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
         >
+          <Handlungssymbol name="neu" />
           Neu
         </Link>
       </div>
@@ -215,7 +218,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel="Die Lieferungen konnten nicht geladen werden"
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           {/* Der Satz des Datenmoduls unveraendert, kein eigener Wortlaut und
               kein zweites Einwickeln (Ruling R25). Und ausdruecklich KEINE
@@ -378,8 +381,9 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               aktionen={
                 <Link
                   to={ERFASSEN_PFAD}
-                  className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+                  className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
                 >
+                  <Handlungssymbol name="neu" />
                   Lieferung erfassen
                 </Link>
               }
