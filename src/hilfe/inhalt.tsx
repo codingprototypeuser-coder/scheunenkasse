@@ -23,7 +23,7 @@ import type { Punktkennung } from '../lib/navigation'
  * wegdriften; eine abgeleitete Angabe kann es nicht.
  *
  * DIE HILFE BESCHREIBT NUR, WAS ES GIBT. Kein Offlinepuffer, kein Teilstorno,
- * kein Preislistenwechsel an der Kasse, kein Loeschen einer Festpreisliste,
+ * kein Loeschen einer Festpreisliste,
  * die nicht leer ist (seit Spezifikation 3.1 nur Ausblenden), kein Loeschen
  * eines Kontos, kein CSV der Bewegungsdaten. Die
  * vollstaendige Liste steht im Plan dieser Etappe; was dort als "nicht
@@ -345,9 +345,9 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
       <>
         Eine Preisliste mit „Einschalten bis …“ sofort gültig machen,
         unabhängig von Zeitfenster und Wiederholungsregel. Das wirkt auf allen
-        Geräten und hat immer ein ausdrückliches Ende. Unter „Preislisten“ hält
-        „Eingeschaltet“ jedes Einschalten fest. Früher: Aktivierung, Jetzt
-        aktivieren.
+        Geräten und hat immer ein ausdrückliches Ende. An der Kasse geht das
+        über „Festpreise“. Unter „Preislisten“ hält „Eingeschaltet“ jedes
+        Einschalten fest. Früher: Aktivierung, Jetzt aktivieren.
       </>
     ),
   },
@@ -563,10 +563,19 @@ export const HILFE = {
           am Tresen einen tatsächlich stattfindenden Verkauf auf.
         </li>
         <li>
-          Sind Festpreise eingeschaltet, steht darüber die Zeile „Festpreise
-          aktiv: …“. Eingeschaltet werden sie unter „Preislisten“, nicht an der
-          Kasse. Nach „Jetzt beenden“ verschwindet die Zeile erst, wenn die
-          Kasse neu geladen wird.
+          Gelten Festpreise, steht darüber die Zeile „Festpreise aktiv: …“ mit
+          dem Ende. Verwalter und Admin haben neben dem Suchfeld den Knopf
+          „Festpreise“: Liste wählen, „Gilt bis“ setzen und „Einschalten“, oder
+          laufende Festpreise mit „Jetzt beenden“ beenden. Die Kasse zeigt die
+          neuen Preise sofort.
+        </li>
+        <li>
+          Ein offener Bon behält die Preise vom Antippen. Beim Kassieren zeigt
+          die Kasse die neuen Preise und fragt nach.
+        </li>
+        <li>
+          Schaltet jemand an einem anderen Gerät ein oder beendet, ändert sich
+          die Zeile erst, wenn diese Kasse neu lädt.
         </li>
         <li>
           „Kasse neu laden“ neben dem Suchfeld holt Getränke und Preise frisch.
@@ -849,7 +858,7 @@ export const HILFE = {
         sie einen eigenen Festpreis führt.
       </p>
     ),
-    werZusatz: <>Ein Benutzer kann keine Preisliste einschalten, ändern oder beenden.</>,
+    werZusatz: <>Ein Benutzer kann keine Preisliste einschalten, ändern oder beenden, auch nicht an der Kasse.</>,
     soGehtEs: (
       <ol>
         <li>
@@ -872,6 +881,11 @@ export const HILFE = {
           Gelten gerade Festpreise, steht oben „Gerade gelten Festpreise: …“
           mit dem Namen und dem Ende. „Jetzt beenden“ beendet sie sofort, nach
           einer Rückfrage.
+        </li>
+        <li>
+          Am Tresen geht beides schneller: „Festpreise“ in der Kasse schaltet
+          eine eingeblendete Liste ein oder beendet laufende Festpreise.
+          Angelegt und bearbeitet wird nur hier.
         </li>
         <li>
           „Bearbeiten“ in der Zeile öffnet „Festpreise bearbeiten“. Bezeichnung, Art der
