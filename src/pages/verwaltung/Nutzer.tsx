@@ -457,8 +457,15 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
           <thead>
             <tr role="row" className="border-b border-rand">
-              <th scope="col" role="columnheader" className="py-2">Anzeigename</th>
-              <th scope="col" role="columnheader" className="py-2">Anmeldename</th>
+              {/* WEICHE TRENNZEICHEN (U+00AD), Muster aus Bestand.tsx: unsichtbar,
+                  solange Platz ist, und genau EINE erlaubte Trennstelle. Die
+                  beiden langen Koepfe legten die Mindestbreite ihrer Spalten
+                  fest (111 und 118 px); mit
+                  echten Adressen brauchte die Tabelle 790 px bei 736 px Platz
+                  (gemessen am 25.11.2026).
+                  hyphens: auto trennte an jeder moeglichen Stelle. */}
+              <th scope="col" role="columnheader" className="py-2">{'Anzeige\u00ADname'}</th>
+              <th scope="col" role="columnheader" className="py-2">{'Anmelde\u00ADname'}</th>
               <th scope="col" role="columnheader" className="py-2">E-Mail</th>
               <th scope="col" role="columnheader" className="py-2">Rolle</th>
               <th scope="col" role="columnheader" className="py-2">Status</th>

@@ -33,7 +33,9 @@ import type { ReactNode } from 'react'
  * 768 px Platz; drei Quadrate brauchen 148 px. Das Wort blendet die
  * aufrufende Zeile selbst aus (`md:hidden`), weil nur sie weiss, welches
  * Kind das Wort ist. `md:px-0`, weil 2 x 16 px Polster in 44 px nur 12 px
- * fuer ein 20er Symbol liessen. Unter 48rem bleibt alles wie oben: eine
+ * fuer ein 20er Symbol liessen. `md:gap-1`: Mit echten Adressen fehlten der
+ * Tabelle danach noch 4 px (740 bei 736 px); 4 px Abstand sparen 8 px, und
+ * jedes Quadrat bleibt ein volles 44er Touchziel. Unter 48rem bleibt alles wie oben: eine
  * Spalte, volle Breite, Symbol und Wort.
  */
 export function Zeilenaktionen({ children, nurSymbole = false }: { children: ReactNode; nurSymbole?: boolean }) {
@@ -41,7 +43,7 @@ export function Zeilenaktionen({ children, nurSymbole = false }: { children: Rea
   // („Löschen“ nur bei leerer Liste) zaehlen nur, wenn sie da sind.
   const nebeneinander = Children.toArray(children).length <= 2
   const rechner = nurSymbole
-    ? 'md:auto-cols-max md:grid-flow-col md:[&>*]:w-touch md:[&>*]:px-0'
+    ? 'md:auto-cols-max md:grid-flow-col md:gap-1 md:[&>*]:w-touch md:[&>*]:px-0'
     : nebeneinander
       ? 'md:auto-cols-[1fr] md:grid-flow-col'
       : 'md:grid-cols-1'

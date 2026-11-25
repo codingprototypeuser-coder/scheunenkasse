@@ -439,14 +439,36 @@ describe('Nutzer — Symbolknoepfe am Rechner', () => {
     expect(raster?.className).toContain('md:grid-flow-col')
   })
 
-  it('laesst lange Anmeldenamen und Adressen umbrechen', async () => {
+  it('bricht Adressen nur nach „@“ und Punkten um, nicht mitten im Wort', async () => {
+    // Mit overflow-wrap:anywhere quetschte die Tabelle die E-Mail-Spalte auf
+    // 44 px, Adressen standen in Stuecken von drei Zeichen (Pruefung in prod,
+    // 25.11.2026). <wbr> nach „@“ und Punkt legt die Mindestbreite auf das
+    // laengste Stueck.
+    await baue()
+
+    const zellen = within(screen.getByRole('row', { name: /Bernd/ })).getAllByRole('cell')
+    const email = zellen.find((z) => z.getAttribute('data-label') === 'E-Mail')
+    expect(email?.className).not.toContain('[overflow-wrap:anywhere]')
+    expect(email?.textContent).toBe('bernd@example.org')
+    expect(email?.innerHTML).toBe('bernd<wbr>@<wbr>example.<wbr>org')
+  })
+
+  it('erlaubt in den langen Spaltenkoepfen genau eine Trennstelle', async () => {
+    await baue()
+
+    const koepfe = screen.getAllByRole('columnheader').map((k) => k.textContent)
+    expect(koepfe).toContain('Anzeige\u00ADname')
+    expect(koepfe).toContain('Anmelde\u00ADname')
+  })
+
+  it('setzt die Umbruchstellen auch im Anmeldenamen', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, { ...BERND, anmeldename: 'bernd.meier@example.org' }])
     await baue()
 
     const zellen = within(screen.getByRole('row', { name: /Bernd/ })).getAllByRole('cell')
     const anmeldename = zellen.find((z) => z.getAttribute('data-label') === 'Anmeldename')
-    const email = zellen.find((z) => z.getAttribute('data-label') === 'E-Mail')
-    expect(anmeldename?.className).toContain('[overflow-wrap:anywhere]')
-    expect(email?.className).toContain('[overflow-wrap:anywhere]')
+    expect(anmeldename?.className).not.toContain('[overflow-wrap:anywhere]')
+    expect(anmeldename?.innerHTML).toBe('bernd.<wbr>meier<wbr>@<wbr>example.<wbr>org')
   })
 })
 

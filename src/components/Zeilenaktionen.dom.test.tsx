@@ -52,6 +52,12 @@ describe('Zeilenaktionen', () => {
       expect(klassen).toContain('md:auto-cols-max')
     })
 
+    it('setzt die Quadrate am Rechner enger (4 px), damit die Nutzertabelle passt', () => {
+      // Mit echten Adressen fehlten 4 px (740 bei 736 px, gemessen am 25.11.2026).
+      expect(raster(3, false, true)).toContain('md:gap-1')
+      expect(raster(2)).not.toContain('md:gap-1')
+    })
+
     it('laesst das Telefon unberuehrt: eine Spalte, volle Breite', () => {
       const klassen = raster(3, false, true)
       expect(klassen).toMatch(/(^| )grid( |$)/)

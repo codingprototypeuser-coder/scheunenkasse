@@ -1,9 +1,33 @@
+import { Fragment } from 'react'
 import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { ROLLEN, ROLLEN_TITEL } from './typen'
 import type { NutzerZeile as Zeile, Rolle } from './typen'
+
+/**
+ * Ein Name, Anmeldename oder eine Adresse mit Umbruchstellen vor und nach
+ * „@“ und nach jedem Punkt (<wbr>); an Leerzeichen bricht der Browser ohnehin. Vorher stand overflow-wrap:anywhere an der Zelle; dann darf
+ * der Browser an JEDER Stelle umbrechen, und das automatische
+ * Tabellenlayout quetschte die E-Mail-Spalte in prod auf 44 px, die Adresse
+ * stand in Stuecken von drei Zeichen (25.11.2026). Mit <wbr> ist die
+ * Mindestbreite das laengste Stueck, etwa „rautenberg“ oder „icloud.“. Auch
+ * VOR dem „@“, weil „rautenberg@“ die Tabelle noch 12 px zu breit hielt.
+ */
+function MitUmbruchstellen({ text }: { text: string }) {
+  const teile = text.split(/(?<=[@.])|(?=@)/).filter((teil) => teil !== '')
+  return (
+    <>
+      {teile.map((teil, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {teil}
+        </Fragment>
+      ))}
+    </>
+  )
+}
 
 /**
  * Eine Zeile der Nutzerliste (F-03, Etappe 13).
@@ -44,16 +68,21 @@ export function NutzerZeile({
 
   return (
     <tr role="row" aria-label={zeile.anzeigename} className={`border-b border-rand ${gedaempft}`}>
-      <td role="cell" data-label="Anzeigename" className="py-2 [overflow-wrap:anywhere]">{zeile.anzeigename}</td>
+      <td role="cell" data-label="Anzeigename" className="py-2">
+        <MitUmbruchstellen text={zeile.anzeigename} />
+      </td>
       {/* Ein Gedankenstrich statt einer leeren Zelle: leer laesst offen, ob
           nichts hinterlegt ist oder etwas fehlt.
-          overflow-wrap:anywhere und nicht break-words: nur `anywhere` senkt
-          die Mindestbreite der Spalte, und lange Anmeldenamen oder Adressen
-          hielten die Tabelle sonst ueber 768 px (gemessen am 25.11.2026). */}
-      <td role="cell" data-label="Anmeldename" className="py-2 [overflow-wrap:anywhere]">
-        {zeile.kontoVorhanden ? (zeile.anmeldename ?? '—') : 'kein Anmeldekonto'}
+          Umbruch nur an den Stellen aus MitUmbruchstellen (oben), damit die
+          Tabelle in 768 px passt, ohne Adressen mitten im Wort zu teilen. */}
+      <td role="cell" data-label="Anmeldename" className="py-2">
+        {zeile.kontoVorhanden
+          ? zeile.anmeldename === null ? '—' : <MitUmbruchstellen text={zeile.anmeldename} />
+          : 'kein Anmeldekonto'}
       </td>
-      <td role="cell" data-label="E-Mail" className="py-2 [overflow-wrap:anywhere]">{zeile.email ?? '—'}</td>
+      <td role="cell" data-label="E-Mail" className="py-2">
+        {zeile.email === null ? '—' : <MitUmbruchstellen text={zeile.email} />}
+      </td>
       <td role="cell" data-label="Rolle" className="py-2">
         {ohneHandlung ? (
           ROLLEN_TITEL[zeile.rolle]
