@@ -1,6 +1,7 @@
 import type { Entnahmezweck } from '../abschluss/typen'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../lib/datetime'
 import { formatCent, unterschiedText } from '../lib/money'
+import { anlassHinweis } from './hinweise'
 import type { Monatsabschluss, Wochenuebersicht } from './typen'
 
 /**
@@ -73,8 +74,11 @@ export function monatTeiltext(m: Monatsabschluss): string {
     `Monatsabrechnung ${monatName(m.monat)}, Stand vom ${formatiereZeitpunkt(m.erstelltAm)}`,
     `Umsatz ${formatCent(b.umsatzGesamtCent)}`,
     abrechnungszeile(abschluesse.length, mitUnterschied(abschluesse), unterschied),
-    `Insgesamt in den Tresor ${formatCent(b.uebergabeSummeCent)}`,
   ]
+  // Direkt unter der Abrechnungszeile, die er erklaert (Ergaenzung 3.10).
+  const anlass = anlassHinweis(abschluesse)
+  if (anlass !== null) zeilen.push(anlass)
+  zeilen.push(`Insgesamt in den Tresor ${formatCent(b.uebergabeSummeCent)}`)
   if (einkauf !== 0) zeilen.push(`Einkäufe laut Lieferschein ${formatCent(einkauf)}`)
   return zeilen.join('\n')
 }

@@ -11,8 +11,10 @@ import type { CsvZelle } from '../lib/csv'
 import { centAlsDezimal } from '../lib/money'
 import { formatiereDatum, formatiereZeitpunkt } from '../lib/datetime'
 import { artikelName, merkmaleText } from '../lib/artikelname'
+import { berichtHinweise } from './hinweise'
 import type {
-  Wochenuebersicht, WochenAbend, AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss, VerspaeteterBon,
+  Wochenuebersicht, WochenAbend, AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss,
+  MonatsberichtKassenabschlussZeile, VerspaeteterBon,
 } from './typen'
 
 // Spaltenkopf der Verdienstspalte in allen Tabellen dieser Datei.
@@ -72,8 +74,15 @@ export function verspaeteteBonsCsv(bons: VerspaeteterBon[]): string {
  * Sache hergibt. Eine Datei je Knopf — mehrere Koepfe in einer CSV-Datei
  * kann kein Programm lesen. Gerendert wird AUSSCHLIESSLICH aus bericht_daten
  * (F-67), nie aus einer Live-Berechnung.
+ *
+ * `anlassText` kommt vom Aufrufer wie bei wochenAbendeCsv (Schichtung): das
+ * Anlassmerkmal einer Abrechnung, leer fuer keins (anlassMerkmal in
+ * src/abschluss/anlass.ts).
  */
-export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
+export function monatsabschlussCsv(
+  abschluss: Monatsabschluss,
+  anlassText: (k: MonatsberichtKassenabschlussZeile) => string,
+): string {
   const b = abschluss.berichtDaten
   const zeilen: CsvZelle[][] = []
 
@@ -93,7 +102,7 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
   }
   for (const k of b.kassenabschluesse) {
     const zeitraum = `${formatiereZeitpunkt(k.zeitraumVon)} bis ${formatiereZeitpunkt(k.zeitraumBis)}`
-    const merkmale = merkmaleText(k)
+    const merkmale = merkmaleText(k, anlassText(k))
     for (const [zusatz, cent] of [['Erwartet', k.sollCent], ['Gezählt', k.istCent], ['Unterschied', k.differenzCent], ['In den Tresor', k.uebergabeCent]] as const) {
       zeilen.push(['Abrechnungen', zeitraum, zusatz, null, betrag(cent), null, merkmale === '' ? null : merkmale])
     }
@@ -120,7 +129,7 @@ export function monatsabschlussCsv(abschluss: Monatsabschluss): string {
   for (const v of b.bestandsveraenderung) {
     zeilen.push(['Bestandsveränderung', v.artikelBezeichnung, null, v.mengeVeraendert, null, null, null])
   }
-  for (const satz of b.hinweise) {
+  for (const satz of berichtHinweise(b)) {
     zeilen.push(['Hinweise', satz, null, null, null, null, null])
   }
 

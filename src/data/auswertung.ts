@@ -8,6 +8,7 @@ import type {
   AuswertungArtikelZeile, AuswertungArtikelGesamt, Gegenzeichnungsanteil, VerspaeteterBon,
   Monatsabschluss, MonatsberichtDaten, MonatsabschlussAuftrag,
 } from '../auswertung/typen'
+import type { Anlassart } from '../abschluss/typen'
 import { alsBerlinerZeitpunkt } from '../lib/datetime'
 import { zuAppError } from '../lib/errors'
 
@@ -210,6 +211,9 @@ interface BerichtDatenRoh {
     uebergabe_cent: number
     korrigiert: boolean
     gegengezeichnet: boolean
+    /** ERST AB schema_version 3 (Ergaenzung 3.10). */
+    anlass_art?: string
+    anlass_notiz?: string | null
   }[]
   uebergabe_summe_cent: number
   /**
@@ -246,6 +250,33 @@ interface BerichtDatenRoh {
  * Entnahme in Wahrheit eine Uebergabe, bleibt sie es nur im Kommentartext —
  * nicht heilbar und nicht erkennbar. Wer Monate vergleicht, muss das wissen.
  */
+const ANLASSARTEN: readonly Anlassart[] = ['betrieb', 'probelauf', 'schulung', 'unbekannt']
+
+/**
+ * DIE ZWEITE VERSIONSWEICHE (Ergaenzung 3.10). Erst Fassung 3 traegt den
+ * Anlass je Abrechnung. Fassung 1 und 2 bleiben ohne, auch wenn ein Schluessel
+ * dabeistuende: Ihr Anlass wurde nie festgehalten, und ein Bericht zeigt nie
+ * ein Merkmal, das er beim Erzeugen nicht kannte.
+ *
+ * Ein unbekannter Wert in Fassung 3 kann es nach der Pruefbedingung
+ * kassenabschluss_anlass_art_bekannt nicht geben. Kommt er doch, wird er nicht
+ * durchgereicht (anlassMitNotiz zeigte sonst „undefined“), sondern als
+ * fehlend gelesen, und die Konsole sagt es.
+ */
+function anlassAusRoh(
+  schemaVersion: number,
+  art: string | undefined,
+  notiz: string | null | undefined,
+): { anlassArt: Anlassart | null; anlassNotiz: string | null } {
+  if (schemaVersion < 3 || art === undefined) return { anlassArt: null, anlassNotiz: null }
+  const bekannt = ANLASSARTEN.find((a) => a === art)
+  if (bekannt === undefined) {
+    console.warn(`Unbekannte Anlassart im Monatsbericht: ${art}. Sie wird als fehlend gelesen.`)
+    return { anlassArt: null, anlassNotiz: null }
+  }
+  return { anlassArt: bekannt, anlassNotiz: notiz ?? null }
+}
+
 function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
   const alt = roh.schema_version < 2
 
@@ -275,6 +306,7 @@ function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
       uebergabeCent: k.uebergabe_cent,
       korrigiert: k.korrigiert,
       gegengezeichnet: k.gegengezeichnet,
+      ...anlassAusRoh(roh.schema_version, k.anlass_art, k.anlass_notiz),
     })),
     uebergabeSummeCent: roh.uebergabe_summe_cent,
     uebergabeAbschlussCent: alt

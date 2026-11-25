@@ -73,6 +73,13 @@ export interface MonatsberichtKassenabschlussZeile {
   uebergabeCent: number
   korrigiert: boolean
   gegengezeichnet: boolean
+  /**
+   * Wozu die Abrechnung gehoerte (Ergaenzung 3.10). ERST AB schema_version 3;
+   * ein gespeicherter Bericht der Fassung 1 oder 2 kennt ihn nicht und liefert
+   * null, nie einen erfundenen Wert. Die Summen zaehlen jeden Anlass mit.
+   */
+  anlassArt: Anlassart | null
+  anlassNotiz: string | null
 }
 
 export interface MonatsberichtBestandsZeile {

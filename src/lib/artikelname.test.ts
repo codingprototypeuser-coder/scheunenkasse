@@ -19,3 +19,16 @@ describe('merkmaleText', () => {
     expect(merkmaleText({ korrigiert: false, gegengezeichnet: false })).toBe('')
   })
 })
+
+describe('merkmaleText mit Anlass', () => {
+  it('stellt den Anlass vor die übrigen Merkmale', () => {
+    expect(merkmaleText({ korrigiert: true, gegengezeichnet: false }, 'Test: Kasse ausprobiert'))
+      .toBe('Test: Kasse ausprobiert, korrigiert')
+  })
+  it('steht allein, wenn sonst nichts gesetzt ist', () => {
+    expect(merkmaleText({ korrigiert: false, gegengezeichnet: false }, 'Übung')).toBe('Übung')
+  })
+  it('lässt einen leeren Anlass weg', () => {
+    expect(merkmaleText({ korrigiert: false, gegengezeichnet: true }, '')).toBe('mit zweiter Person')
+  })
+})

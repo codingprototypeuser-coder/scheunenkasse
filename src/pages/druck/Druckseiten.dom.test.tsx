@@ -170,6 +170,39 @@ describe('DruckMonatsabschluss', () => {
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
   })
 
+  it('druckt Test und Übung als Merkmal und den Satz dazu unter Hinweise (Fassung 3)', async () => {
+    const zeile = {
+      zeitraumVon: '2026-08-15T16:00:00+00:00', zeitraumBis: '2026-08-15T22:00:00+00:00',
+      sollCent: 100, istCent: 100, differenzCent: 0, uebergabeCent: 100, korrigiert: false, gegengezeichnet: false,
+    }
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue({
+      ...ABSCHLUSS,
+      berichtDaten: {
+        ...ABSCHLUSS.berichtDaten,
+        schemaVersion: 3,
+        kassenabschluesse: [
+          { ...zeile, kassenabschlussId: 'k1', anlassArt: 'schulung', anlassNotiz: 'neue Aushilfe' },
+          { ...zeile, kassenabschlussId: 'k2', anlassArt: 'betrieb', anlassNotiz: null },
+        ],
+      },
+    })
+    render(
+      <MemoryRouter initialEntries={['/druck/monatsabschluss/m1']}>
+        <Routes>
+          <Route path="/druck/monatsabschluss/:id" element={<DruckMonatsabschluss client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const tabelle = await screen.findByRole('table', { name: 'Abrechnungen' })
+    const zeilen = within(tabelle).getAllByRole('row').map((r) => r.textContent)
+    expect(zeilen[1]).toContain('Übung: neue Aushilfe')
+    expect(zeilen[2]).not.toContain('Echter Abend')
+    expect(
+      screen.getByText('Eine Abrechnung war ein Test oder eine Übung. Sie zählt in den Summen mit.'),
+    ).toBeDefined()
+  })
+
   it('druckt die Tresorübergaben als eigenen Abschnitt, ohne kartenliste (F-57)', async () => {
     // Die Klasse klappt unter 48rem in Karten, und ein A4-Blatt ist schmaler —
     // die Druckseite traegt sie deshalb nirgends.

@@ -1,4 +1,6 @@
 import { useParams } from 'react-router'
+import { anlassMerkmal } from '../../abschluss/anlass'
+import { berichtHinweise } from '../../auswertung/hinweise'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Warten } from '../../components/Warten'
@@ -28,6 +30,7 @@ const TD = 'py-1'
 
 function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
   const b = abschluss.berichtDaten
+  const hinweise = berichtHinweise(b)
   return (
     <>
       <Druckkopf
@@ -37,10 +40,10 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
       />
       {abschluss.begruendung !== null && <p>Begründung der Neuerzeugung: {abschluss.begruendung}</p>}
 
-      {b.hinweise.length > 0 && (
+      {hinweise.length > 0 && (
         <section className="block-zusammen">
           <h2 className="text-lg font-medium">Hinweise</h2>
-          <ul>{b.hinweise.map((s) => <li key={s}>{s}</li>)}</ul>
+          <ul>{hinweise.map((s) => <li key={s}>{s}</li>)}</ul>
         </section>
       )}
 
@@ -137,7 +140,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
                     <td className={TD}>{formatiereZeitpunkt(k.zeitraumVon)} bis {formatiereZeitpunkt(k.zeitraumBis)}</td>
                     <td className={TD}><Betrag cent={k.sollCent} /></td><td className={TD}><Betrag cent={k.istCent} /></td>
                     <td className={TD}><Betrag cent={k.differenzCent} /></td><td className={TD}><Betrag cent={k.uebergabeCent} /></td>
-                    <td className={TD}>{merkmaleText(k)}</td>
+                    <td className={TD}>{merkmaleText(k, anlassMerkmal(k.anlassArt, k.anlassNotiz))}</td>
                   </tr>
                 ))}
               </tbody>

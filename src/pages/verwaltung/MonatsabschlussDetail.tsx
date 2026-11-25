@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { anlassMerkmal } from '../../abschluss/anlass'
 import { monatsabschlussCsv } from '../../auswertung/csv'
+import { berichtHinweise } from '../../auswertung/hinweise'
 import { monatTeiltext } from '../../auswertung/teiltext'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
@@ -80,8 +82,9 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   // dieselbe Datei und koennen nicht auseinanderlaufen.
   const csvDatei = {
     name: dateiname('monatsabschluss', abschluss.monat, `fassung-${abschluss.version}`),
-    inhalt: monatsabschlussCsv(abschluss),
+    inhalt: monatsabschlussCsv(abschluss, (k) => anlassMerkmal(k.anlassArt, k.anlassNotiz)),
   }
+  const hinweise = berichtHinweise(bericht)
 
   function alsCsv() {
     try {
@@ -129,11 +132,11 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
 
       {abschluss.begruendung !== null && <p>Begründung der Neuerzeugung: {abschluss.begruendung}</p>}
 
-      {bericht.hinweise.length > 0 && (
+      {hinweise.length > 0 && (
         <section aria-label="Hinweise" className="flex flex-col gap-2">
           <h3 className="text-lg font-medium">Hinweise</h3>
           <ul className="flex flex-col gap-1">
-            {bericht.hinweise.map((satz) => (
+            {hinweise.map((satz) => (
               <li key={satz}>{satz}</li>
             ))}
           </ul>
@@ -293,7 +296,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                       <Betrag cent={k.uebergabeCent} />
                     </td>
                     <td role="cell" data-label="Merkmale" className="py-2">
-                      {merkmaleText(k) === '' ? null : merkmaleText(k)}
+                      {merkmaleText(k, anlassMerkmal(k.anlassArt, k.anlassNotiz)) || null}
                     </td>
                   </tr>
                 ))}

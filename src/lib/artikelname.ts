@@ -11,9 +11,14 @@ export function artikelName(bezeichnung: string, groesse: string | null): string
   return groesse === null ? bezeichnung : `${bezeichnung} ${groesse}`
 }
 
-/** Merkmale eines Kassenabschlusses als Aufzaehlung: "korrigiert, mit zweiter Person", sonst leer. */
-export function merkmaleText(k: { korrigiert: boolean; gegengezeichnet: boolean }): string {
-  return [k.korrigiert ? 'korrigiert' : null, k.gegengezeichnet ? 'mit zweiter Person' : null]
+/**
+ * Merkmale eines Kassenabschlusses als Aufzaehlung: "korrigiert, mit zweiter
+ * Person", sonst leer. `anlass` kommt fertig vom Aufrufer ("Test: Notiz",
+ * siehe anlassMerkmal in src/abschluss/anlass.ts) und steht vorn; leer heisst
+ * kein Anlassmerkmal.
+ */
+export function merkmaleText(k: { korrigiert: boolean; gegengezeichnet: boolean }, anlass = ''): string {
+  return [anlass === '' ? null : anlass, k.korrigiert ? 'korrigiert' : null, k.gegengezeichnet ? 'mit zweiter Person' : null]
     .filter((m) => m !== null)
     .join(', ')
 }

@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { anlassMitNotiz } from './anlass'
+import { anlassMerkmal, anlassMitNotiz } from './anlass'
+
+describe('anlassMerkmal', () => {
+  it('nennt Test und Übung mit demselben Wortlaut wie anlassMitNotiz', () => {
+    expect(anlassMerkmal('probelauf', 'Kasse ausprobiert')).toBe('Test: Kasse ausprobiert')
+    expect(anlassMerkmal('schulung', null)).toBe('Übung')
+  })
+  it('gibt einem echten Abend kein Merkmal, auch nicht mit Notiz', () => {
+    expect(anlassMerkmal('betrieb', 'Sommerfest')).toBe('')
+  })
+  it('bleibt leer ohne Angabe und bei alten Berichten ohne Anlass', () => {
+    expect(anlassMerkmal('unbekannt', null)).toBe('')
+    expect(anlassMerkmal(null, null)).toBe('')
+  })
+})
 
 describe('anlassMitNotiz', () => {
   it('nennt ohne Notiz nur den Namen', () => {

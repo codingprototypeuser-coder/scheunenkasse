@@ -136,14 +136,14 @@ describe('MonatsabschlussDetail', () => {
               zeitraumVon: '2025-08-15T18:00:00+02:00',
               zeitraumBis: '2025-08-15T23:00:00+02:00',
               sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700,
-              korrigiert: true, gegengezeichnet: true,
+              korrigiert: true, gegengezeichnet: true, anlassArt: null, anlassNotiz: null,
             },
             {
               kassenabschlussId: 'k2',
               zeitraumVon: '2025-08-16T18:00:00+02:00',
               zeitraumBis: '2025-08-16T23:00:00+02:00',
               sollCent: 100, istCent: 100, differenzCent: 0, uebergabeCent: 100,
-              korrigiert: false, gegengezeichnet: false,
+              korrigiert: false, gegengezeichnet: false, anlassArt: null, anlassNotiz: null,
             },
           ],
         }),
@@ -161,6 +161,70 @@ describe('MonatsabschlussDetail', () => {
       .filter((zelle) => zelle.getAttribute('data-label') === 'Merkmale')
       .map((zelle) => zelle.textContent)
     expect(leere).toEqual(['korrigiert, mit zweiter Person', ''])
+  })
+
+  it('zeigt Test und Übung als Merkmal und nennt sie unter Hinweise (Fassung 3)', async () => {
+    const zeile = {
+      zeitraumVon: '2025-05-10T18:00:00+02:00',
+      zeitraumBis: '2025-05-10T23:00:00+02:00',
+      sollCent: 100, istCent: 100, differenzCent: 0, uebergabeCent: 100,
+      korrigiert: false, gegengezeichnet: false,
+    }
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm10',
+        berichtDaten: berichtDaten({
+          schemaVersion: 3,
+          hinweise: ['Gespeicherter Satz.'],
+          kassenabschluesse: [
+            { ...zeile, kassenabschlussId: 'k1', anlassArt: 'probelauf', anlassNotiz: 'Kasse ausprobiert', korrigiert: true },
+            { ...zeile, kassenabschlussId: 'k2', anlassArt: 'schulung', anlassNotiz: null },
+            { ...zeile, kassenabschlussId: 'k3', anlassArt: 'betrieb', anlassNotiz: 'Sommerfest' },
+            { ...zeile, kassenabschlussId: 'k4', anlassArt: 'unbekannt', anlassNotiz: null },
+          ],
+        }),
+      }),
+    )
+    baue('m10')
+
+    await screen.findByText('Test: Kasse ausprobiert, korrigiert')
+    const merkmale = within(screen.getByRole('table'))
+      .getAllByRole('cell')
+      .filter((zelle) => zelle.getAttribute('data-label') === 'Merkmale')
+      .map((zelle) => zelle.textContent)
+    // Der echte Abend und die Abrechnung ohne Angabe bleiben ohne Merkmal.
+    expect(merkmale).toEqual(['Test: Kasse ausprobiert, korrigiert', 'Übung', '', ''])
+
+    const hinweise = screen.getByRole('region', { name: 'Hinweise' })
+    expect(within(hinweise).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Gespeicherter Satz.',
+      '2 Abrechnungen waren Tests oder Übungen. Sie zählen in den Summen mit.',
+    ])
+  })
+
+  it('zeigt bei einem alten Bericht ohne Anlass kein Merkmal und kein „null“', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm11',
+        berichtDaten: berichtDaten({
+          schemaVersion: 2,
+          kassenabschluesse: [
+            {
+              kassenabschlussId: 'k1',
+              zeitraumVon: '2025-08-15T18:00:00+02:00',
+              zeitraumBis: '2025-08-15T23:00:00+02:00',
+              sollCent: 100, istCent: 100, differenzCent: 0, uebergabeCent: 100,
+              korrigiert: false, gegengezeichnet: false, anlassArt: null, anlassNotiz: null,
+            },
+          ],
+        }),
+      }),
+    )
+    baue('m11')
+
+    const tabelle = await screen.findByRole('table')
+    expect(tabelle.textContent).not.toContain('null')
+    expect(screen.queryByRole('heading', { name: 'Hinweise' })).toBeNull()
   })
 
   it('nennt den Verdienst im Spaltenkopf voll, in der Kartenbeschriftung kurz', async () => {
@@ -227,7 +291,7 @@ describe('MonatsabschlussDetail', () => {
               zeitraumVon: '2025-08-15T18:00:00+02:00',
               zeitraumBis: '2025-08-15T23:00:00+02:00',
               sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700,
-              korrigiert: false, gegengezeichnet: false,
+              korrigiert: false, gegengezeichnet: false, anlassArt: null, anlassNotiz: null,
             },
           ],
         }),

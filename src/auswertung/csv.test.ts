@@ -75,6 +75,8 @@ describe('verspaeteteBonsCsv', () => {
 })
 
 describe('monatsabschlussCsv', () => {
+  const OHNE_ANLASS = () => ''
+
   const abschluss: Monatsabschluss = {
     id: 'm1', monat: '2026-08', version: 2, nutzerId: 'n1', begruendung: 'Nachtrag', erstelltAm: '2026-09-01T08:00:00+02:00',
     berichtDaten: {
@@ -86,7 +88,7 @@ describe('monatsabschlussCsv', () => {
       wareneingaenge: [{ wareneingangId: 'w1', lieferantBezeichnung: 'Brauerei', lieferdatum: '2026-08-15', summeCent: 24000 }],
       kassenabschluesse: [{ kassenabschlussId: 'k1', zeitraumVon: '2026-08-15T16:00:00+00:00', zeitraumBis: '2026-08-15T22:00:00+00:00',
                             sollCent: 10000, istCent: 9950, differenzCent: -50, uebergabeCent: 7950,
-                            korrigiert: true, gegengezeichnet: false }],
+                            korrigiert: true, gegengezeichnet: false, anlassArt: null, anlassNotiz: null }],
       uebergabeSummeCent: 7950,
       uebergabeAbschlussCent: 7950,
       uebergabeZwischenCent: 0,
@@ -97,7 +99,7 @@ describe('monatsabschlussCsv', () => {
   }
 
   it('schreibt alle Abschnitte in eine Tabelle mit sieben Spalten', () => {
-    const z = zeilen(monatsabschlussCsv(abschluss))
+    const z = zeilen(monatsabschlussCsv(abschluss, OHNE_ANLASS))
     expect(z[0]).toBe('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Verdienst (Verkauf minus Einkauf);Merkmale')
     expect(z).toContain('Gesamt;Umsatz gesamt;;;36,00;12,00;Verdienst unvollständig')
     expect(z).toContain('Umsatz je Preisliste;Pils 0,5 l;Normale Preise;12;36,00;12,00;')
@@ -115,7 +117,7 @@ describe('monatsabschlussCsv', () => {
   it('zerlegt die Tresorübergaben in beide Teile — auch bei einem Bericht der Fassung 1', () => {
     // Fassung 1 kannte nur eine Summe. Sie steht seither auf dem
     // Abschlussanteil, weil sie zu ihrer Zeit restlos daraus bestand.
-    const z = zeilen(monatsabschlussCsv(abschluss))
+    const z = zeilen(monatsabschlussCsv(abschluss, OHNE_ANLASS))
     expect(z).toContain('Gesamt;Bei der Abrechnung in den Tresor;;;79,50;;')
     expect(z).toContain('Gesamt;Zwischendurch in den Tresor;;;0,00;;')
   })
@@ -143,14 +145,41 @@ describe('monatsabschlussCsv', () => {
       },
     }
 
-    const z = zeilen(monatsabschlussCsv(mitUebergaben))
+    const z = zeilen(monatsabschlussCsv(mitUebergaben, OHNE_ANLASS))
     expect(z).toContain('Zwischendurch in den Tresor;15.08.2026, 21:00;Anna;;300,00;;nachgetragen, Kassette war voll')
     expect(z).toContain('Gesamt;Zwischendurch in den Tresor;;;300,00;;')
     expect(z).toContain('Gesamt;Insgesamt in den Tresor;;;379,50;;')
   })
 
   it('haelt jede Zeile auf der Spaltenzahl des Kopfes — csvErzeugen wirft sonst', () => {
-    expect(() => monatsabschlussCsv(abschluss)).not.toThrow()
+    expect(() => monatsabschlussCsv(abschluss, OHNE_ANLASS)).not.toThrow()
+  })
+
+  it('stellt den Anlass vom Aufrufer vor die Merkmale und nennt Tests und Übungen unter Hinweise', () => {
+    const k = abschluss.berichtDaten.kassenabschluesse[0]!
+    const mitAnlass: Monatsabschluss = {
+      ...abschluss,
+      berichtDaten: {
+        ...abschluss.berichtDaten,
+        schemaVersion: 3,
+        kassenabschluesse: [
+          { ...k, anlassArt: 'probelauf', anlassNotiz: 'Kasse ausprobiert' },
+          { ...k, kassenabschlussId: 'k2', korrigiert: false, anlassArt: 'betrieb', anlassNotiz: null },
+        ],
+      },
+    }
+    const anlassText = (z: { anlassArt: string | null; anlassNotiz: string | null }) =>
+      z.anlassArt === 'probelauf' ? `Test: ${z.anlassNotiz}` : ''
+
+    const z = zeilen(monatsabschlussCsv(mitAnlass, anlassText))
+    expect(z).toContain(
+      'Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;Erwartet;;100,00;;Test: Kasse ausprobiert, korrigiert',
+    )
+    // Der echte Abend bekommt kein Merkmal: die Zelle bleibt leer.
+    expect(z.filter((zeile) => zeile.endsWith(';Erwartet;;100,00;;'))).toHaveLength(1)
+    expect(z).toContain(
+      'Hinweise;Eine Abrechnung war ein Test oder eine Übung. Sie zählt in den Summen mit.;;;;;',
+    )
   })
 })
 

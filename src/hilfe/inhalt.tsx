@@ -194,7 +194,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
       <>
         Wozu eine Abrechnung gehört: „Echter Abend“, „Test“ oder „Übung“, dazu
         eine freiwillige Bezeichnung. Nur bei Tests umstellen; auch Tests zählen
-        in der Monatsabrechnung mit. Die Angabe ist Teil der Buchung und danach
+        in der Monatsabrechnung mit und stehen dort unter „Merkmale“. Die Angabe ist Teil der Buchung und danach
         unveränderlich; ältere Abrechnungen tragen „nicht festgehalten“.
         Früher: Anlass (Betrieb, Probelauf, Schulung).
       </>
@@ -1257,6 +1257,12 @@ export const HILFE = {
         <li>
           Der Bericht benennt Vorgänge, die über eine Monatsgrenze reichen, mit
           einem Satz, statt sie zu glätten.
+        </li>
+        <li>
+          Tests und Übungen zählen in den Summen mit. Sie stehen bei den
+          Abrechnungen unter „Merkmale“, und ein Satz unter „Hinweise“ sagt, wie
+          viele es waren. Ein älterer Stand kennt den Anlass noch nicht; wer
+          ihn sehen will, erzeugt den Monat neu.
         </li>
       </ul>
     ),

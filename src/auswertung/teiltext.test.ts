@@ -177,6 +177,8 @@ function bericht(zusatz: Partial<MonatsberichtDaten> = {}): MonatsberichtDaten {
     uebergabeCent: 0,
     korrigiert: false,
     gegengezeichnet: false,
+    anlassArt: null,
+    anlassNotiz: null,
   })
   return {
     schemaVersion: 2,
@@ -261,6 +263,25 @@ describe('monatTeiltext', () => {
       kassenabschluesse: undefined as unknown as MonatsberichtDaten['kassenabschluesse'],
     })
     expect(monatTeiltext(monat(alt)).split('\n')[2]).toBe('Keine Abrechnung')
+  })
+
+  it('sagt direkt unter den Abrechnungen, wie viele Test oder Übung waren', () => {
+    const [eine] = bericht().kassenabschluesse
+    const b = bericht({
+      schemaVersion: 3,
+      kassenabschluesse: [
+        { ...eine!, anlassArt: 'probelauf', anlassNotiz: null },
+        { ...eine!, anlassArt: 'schulung', anlassNotiz: 'neue Aushilfe' },
+        { ...eine!, anlassArt: 'betrieb', anlassNotiz: null },
+      ],
+    })
+    expect(monatTeiltext(monat(b)).split('\n')[3]).toBe(
+      '2 Abrechnungen waren Tests oder Übungen. Sie zählen in den Summen mit.',
+    )
+  })
+
+  it('lässt den Satz weg, wenn kein Test und keine Übung dabei war', () => {
+    expect(monatTeiltext(monat(bericht()))).not.toContain('Übung')
   })
 
   it('nennt bei verrechneten Unterschieden, wie viele Abende einen hatten', () => {

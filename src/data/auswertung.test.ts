@@ -84,6 +84,8 @@ const BERICHT_DOMAENE: MonatsberichtDaten = {
     zeitraumBis: '2026-08-15T23:00:00+02:00',
     sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700,
     korrigiert: true, gegengezeichnet: false,
+    // Fassung 1 kennt keinen Anlass: null, nie ein erfundener Wert.
+    anlassArt: null, anlassNotiz: null,
   }],
   uebergabeSummeCent: 700,
   uebergabeAbschlussCent: 700,
@@ -395,6 +397,79 @@ describe('ladeMonatsabschluss', () => {
         nachtraeglich: false,
       },
     ])
+  })
+
+  it('liest bei Fassung 3 den Anlass je Abrechnung', async () => {
+    const k = BERICHT_ROH.kassenabschluesse[0]
+    const { client } = clientMitEiner({
+      data: {
+        ...ZEILE_ROH,
+        bericht_daten: {
+          ...BERICHT_ROH,
+          schema_version: 3,
+          uebergabe_abschluss_cent: 700, uebergabe_zwischen_cent: 0, zwischenuebergaben: [],
+          kassenabschluesse: [
+            { ...k, kassenabschluss_id: 'k1', anlass_art: 'probelauf', anlass_notiz: 'Kasse ausprobiert' },
+            { ...k, kassenabschluss_id: 'k2', anlass_art: 'betrieb', anlass_notiz: null },
+            { ...k, kassenabschluss_id: 'k3', anlass_art: 'unbekannt', anlass_notiz: null },
+          ],
+        },
+      },
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = (await ladeMonatsabschluss(client, 'm1'))?.berichtDaten.kassenabschluesse
+
+    expect(zeilen?.map((z) => [z.kassenabschlussId, z.anlassArt, z.anlassNotiz])).toEqual([
+      ['k1', 'probelauf', 'Kasse ausprobiert'],
+      ['k2', 'betrieb', null],
+      ['k3', 'unbekannt', null],
+    ])
+  })
+
+  it('liest bei Fassung 2 keinen Anlass, auch wenn ein Schlüssel dabeistünde', async () => {
+    // Nur Fassung 3 traegt den Anlass. Fassung 2 bleibt ohne, damit nie ein
+    // Merkmal oder ein „null“ an einer alten Abrechnung erscheint.
+    const k = BERICHT_ROH.kassenabschluesse[0]
+    const { client } = clientMitEiner({
+      data: {
+        ...ZEILE_ROH,
+        bericht_daten: {
+          ...BERICHT_ROH,
+          schema_version: 2,
+          kassenabschluesse: [{ ...k, anlass_art: 'probelauf', anlass_notiz: 'x' }],
+        },
+      },
+      error: null,
+      status: 200,
+    })
+
+    const zeile = (await ladeMonatsabschluss(client, 'm1'))?.berichtDaten.kassenabschluesse[0]
+
+    expect(zeile?.anlassArt).toBeNull()
+    expect(zeile?.anlassNotiz).toBeNull()
+  })
+
+  it('macht aus einer unbekannten Anlassart in Fassung 3 keinen Anlass', async () => {
+    const k = BERICHT_ROH.kassenabschluesse[0]
+    const { client } = clientMitEiner({
+      data: {
+        ...ZEILE_ROH,
+        bericht_daten: {
+          ...BERICHT_ROH,
+          schema_version: 3,
+          kassenabschluesse: [{ ...k, anlass_art: 'feier', anlass_notiz: 'x' }],
+        },
+      },
+      error: null,
+      status: 200,
+    })
+
+    const zeile = (await ladeMonatsabschluss(client, 'm1'))?.berichtDaten.kassenabschluesse[0]
+
+    expect(zeile?.anlassArt).toBeNull()
+    expect(zeile?.anlassNotiz).toBeNull()
   })
 })
 
