@@ -133,6 +133,15 @@ describe('Festpreise an der Kasse', () => {
     expect(dialog().getByText('Gerade gelten die normalen Preise.')).toBeTruthy()
     expect((dialog().getByLabelText('Gilt bis') as HTMLInputElement).value).toBe('')
     expect(dialog().getByRole('button', { name: 'Einschalten' }).hasAttribute('disabled')).toBe(true)
+    // 52 px wie jedes Ziel am Tresen (N-01): Wahl, Feld und beide Knoepfe.
+    for (const element of [
+      wahl,
+      dialog().getByLabelText('Gilt bis'),
+      dialog().getByRole('button', { name: 'Einschalten' }),
+      dialog().getByRole('button', { name: 'Abbrechen' }),
+    ]) {
+      expect(element.className).toContain('min-h-touch-kasse')
+    }
   })
 
   it('schaltet ein, schliesst den Dialog und zeigt sofort die neuen Preise', async () => {
