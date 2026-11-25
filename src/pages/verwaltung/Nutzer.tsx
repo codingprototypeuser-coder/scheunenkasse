@@ -4,10 +4,12 @@ import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
+import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
 import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../../auth/anmeldename'
+import { hatMindestensRolle } from '../../auth/rollen'
 import { formatiereZeitpunkt } from '../../lib/datetime'
 import { NutzerZeile } from '../../nutzer/NutzerZeile'
 import { ROLLEN, ROLLEN_TITEL } from '../../nutzer/typen'
@@ -44,6 +46,26 @@ interface Kontaktentwurf {
   email: string
 }
 
+/**
+ * Was X nach dem Herabstufen nicht mehr darf (Spezifikation 3.7, Rueckfrage
+ * „Rolle von X ändern?“). Abgeleitet aus der Rechtetabelle in Abschnitt 3 der
+ * Spezifikation und mit den Namen, die am Bildschirm stehen (Navigation):
+ * Verwalter verlieren gegenueber Admin die Nutzerverwaltung und das
+ * Korrigieren einer Abrechnung, Benutzer zusaetzlich alles ab Verwalter.
+ */
+function folgeHerabstufung(name: string, von: Rolle, nach: Rolle): string {
+  if (nach === 'verwalter') {
+    return `Als Verwalter kann ${name} keine Nutzer mehr verwalten und keine Abrechnung mehr korrigieren.`
+  }
+  // Nur, was wegfaellt: Eine Liste dessen, was bleibt, liefe Gefahr, still
+  // unvollstaendig zu werden, sobald Benutzer etwas dazubekommen.
+  const zusatz = von === 'admin' ? ' Auch die Nutzerverwaltung und das Korrigieren einer Abrechnung fallen weg.' : ''
+  return (
+    `Als Benutzer kann ${name} keine Bons mehr zurücknehmen und sieht Getränke und Preise, ` +
+    `Lager und Berichte nicht mehr.${zusatz}`
+  )
+}
+
 const LEERER_ENTWURF: NutzerEntwurf = {
   anmeldename: '',
   anzeigename: '',
@@ -62,6 +84,14 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   const [status, setStatus] = useState<string | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [deaktivierKandidat, setDeaktivierKandidat] = useState<Zeile | null>(null)
+  /** Die Zeile, deren Passwort nach der Rueckfrage zurueckgesetzt wird (Spezifikation 3.7). */
+  const [ruecksetzKandidat, setRuecksetzKandidat] = useState<Zeile | null>(null)
+  /**
+   * Ein Herabstufen, das auf die Rueckfrage wartet. Das select bleibt
+   * gesteuert an `zeile.rolle` und zeigt deshalb bis zur Bestaetigung die
+   * alte Rolle; Abbrechen braucht nichts zurueckzustellen.
+   */
+  const [herabstufung, setHerabstufung] = useState<{ zeile: Zeile; rolle: Rolle } | null>(null)
   const [entwurf, setEntwurf] = useState<Kontaktentwurf | null>(null)
   const [entwurfFehler, setEntwurfFehler] = useState<string | null>(null)
   const [ruecksetzung, setRuecksetzung] = useState<{ zeile: Zeile; code: Ruecksetzcode; neu: boolean } | null>(null)
@@ -120,8 +150,30 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     }
   }
 
+  /**
+   * Anheben speichert sofort, Herabstufen fragt erst nach (Spezifikation 3.7):
+   * Es nimmt X Rechte, und ein verrutschter Griff ins select am Telefon
+   * soll das nicht still tun. Die Ordnung kommt aus src/auth/rollen.ts, nicht
+   * aus einer zweiten Fassung hier.
+   */
   function rolleAendern(zeile: Zeile, rolle: Rolle) {
     if (arbeitetId !== null) return
+    if (!hatMindestensRolle(rolle, zeile.rolle)) {
+      setHerabstufung({ zeile, rolle })
+      return
+    }
+    speichereRolle(zeile, rolle)
+  }
+
+  function herabstufen() {
+    if (arbeitetId !== null) return
+    if (herabstufung === null) return
+    const { zeile, rolle } = herabstufung
+    setHerabstufung(null)
+    speichereRolle(zeile, rolle)
+  }
+
+  function speichereRolle(zeile: Zeile, rolle: Rolle) {
     void fuehreAus(zeile.id, () => setzeRolle(client, zeile.id, rolle), (z) => `${z.anzeigename} ist jetzt ${ROLLEN_TITEL[z.rolle]}.`)
   }
 
@@ -323,6 +375,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         <Knopf
           type="button"
           betonung="haupt"
+          symbol="neu"
           disabled={arbeitetId !== null}
           onClick={oeffneAnlegen}
         >
@@ -381,7 +434,11 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel="Die Nutzer konnten nicht geladen werden"
-          aktionen={<Knopf onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+          aktionen={
+            <Knopf symbol="erneut" onClick={zustand.neuLaden}>
+              Erneut versuchen
+            </Knopf>
+          }
         >
           <p>{zustand.fehler.message}</p>
         </Hinweis>
@@ -422,7 +479,12 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 }}
                 onAktivieren={() => aktivieren(zeile)}
                 onBearbeiten={() => oeffneBearbeiten(zeile)}
-                onZuruecksetzen={() => void zuruecksetzen(zeile)}
+                onZuruecksetzen={() => {
+                  // Erst die Rueckfrage (Spezifikation 3.7); vorher lief die
+                  // Ruecksetzung schon beim Klick.
+                  if (arbeitetId !== null) return
+                  setRuecksetzKandidat(zeile)
+                }}
               />
             ))}
           </tbody>
@@ -486,7 +548,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
               </>
             )}
             <div className="flex flex-wrap gap-2">
-              <Knopf type="button" betonung="haupt" onClick={() => setRuecksetzung(null)}>
+              <Knopf type="button" betonung="haupt" symbol="speichern" onClick={() => setRuecksetzung(null)}>
                 Fertig
               </Knopf>
             </div>
@@ -494,25 +556,70 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         )}
       </Dialog>
 
-      <Dialog
+      {/* Rueckfragen nach Spezifikation 3.7: „Abbrechen“ zuerst und mit Fokus,
+          die Folge als Satz. Alle drei schliessen beim Bestaetigen sofort und
+          melden Erfolg oder Fehler ueber die Saetze oben, wie bisher beim
+          Deaktivieren. */}
+      <Rueckfrage
         offen={deaktivierKandidat !== null}
         titel={deaktivierKandidat === null ? '' : `${deaktivierKandidat.anzeigename} deaktivieren?`}
-        onSchliessen={() => setDeaktivierKandidat(null)}
-      >
-        {deaktivierKandidat !== null && (
-          <div className="flex flex-col gap-4">
+        folge={
+          <>
             <p>Der nächste Schreibversuch wird abgewiesen.</p>
-            <div className="flex flex-wrap gap-2">
-              <Knopf type="button" betonung="haupt" disabled={arbeitetId !== null} onClick={() => void deaktivieren()}>
-                Deaktivieren
-              </Knopf>
-              <Knopf type="button" disabled={arbeitetId !== null} onClick={() => setDeaktivierKandidat(null)}>
-                Abbrechen
-              </Knopf>
-            </div>
-          </div>
-        )}
-      </Dialog>
+            <p>Mit „Aktivieren“ lässt es sich zurücknehmen.</p>
+          </>
+        }
+        gefahr
+        bestaetigen={{ text: 'Deaktivieren', symbol: 'deaktivieren' }}
+        laeuft={arbeitetId !== null}
+        onBestaetigen={() => void deaktivieren()}
+        onAbbrechen={() => setDeaktivierKandidat(null)}
+      />
+
+      {/* Nicht rot: Eine Ruecksetzung nimmt nichts weg. Die Folge beschreibt,
+          was `zuruecksetzen` wirklich tut: erst lesen, nur ohne gueltigen
+          Code (nicht eingeloest, nicht abgelaufen; public.nutzer_ruecksetzcode)
+          neu anfordern (GoTrue haelt einen Token je Konto), und jedes
+          Lesen wird mitgeschrieben (Etappe 14, F-03). */}
+      <Rueckfrage
+        offen={ruecksetzKandidat !== null}
+        titel={ruecksetzKandidat === null ? '' : `Passwort von ${ruecksetzKandidat.anzeigename} zurücksetzen?`}
+        folge={
+          ruecksetzKandidat !== null && (
+            <>
+              <p>
+                Liegt noch ein gültiger Code vor, wird genau dieser wieder angezeigt. Ein neuer
+                Code entsteht erst, wenn keiner mehr gilt.
+              </p>
+              <p>Wer den Code ansieht, wird mitgeschrieben.</p>
+            </>
+          )
+        }
+        bestaetigen={{ text: 'Zurücksetzen', symbol: 'passwort' }}
+        laeuft={arbeitetId !== null}
+        onBestaetigen={() => {
+          if (ruecksetzKandidat === null) return
+          const zeile = ruecksetzKandidat
+          setRuecksetzKandidat(null)
+          void zuruecksetzen(zeile)
+        }}
+        onAbbrechen={() => setRuecksetzKandidat(null)}
+      />
+
+      <Rueckfrage
+        offen={herabstufung !== null}
+        titel={herabstufung === null ? '' : `Rolle von ${herabstufung.zeile.anzeigename} ändern?`}
+        folge={
+          herabstufung !== null && (
+            <p>{folgeHerabstufung(herabstufung.zeile.anzeigename, herabstufung.zeile.rolle, herabstufung.rolle)}</p>
+          )
+        }
+        gefahr
+        bestaetigen={{ text: 'Herabstufen', symbol: 'speichern' }}
+        laeuft={arbeitetId !== null}
+        onBestaetigen={herabstufen}
+        onAbbrechen={() => setHerabstufung(null)}
+      />
 
       <Dialog
         offen={entwurf !== null}
@@ -551,12 +658,19 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 onChange={(e) => setEntwurf({ ...entwurf, email: e.target.value })}
               />
             </label>
-            <div className="flex flex-wrap gap-2">
-              <Knopf type="submit" betonung="haupt" disabled={entwurf.anzeigename.trim() === '' || arbeitetId !== null}>
+            {/* Gleich breit, Absenden zuerst: ein Formular, keine Rueckfrage (Spezifikation 3.7). */}
+            <div className="grid grid-cols-2 gap-2">
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                symbol="speichern"
+                disabled={entwurf.anzeigename.trim() === '' || arbeitetId !== null}
+              >
                 Speichern
               </Knopf>
               <Knopf
                 type="button"
+                symbol="abbrechen"
                 disabled={arbeitetId !== null}
                 onClick={() => {
                   setEntwurfFehler(null)
@@ -660,10 +774,11 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 Nur als Kontaktadresse. Die Anmeldung läuft darüber nicht.
               </span>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Knopf
                 type="submit"
                 betonung="haupt"
+                symbol="neu"
                 disabled={
                   anlegen.anmeldename.trim() === '' ||
                   anlegen.anzeigename.trim() === '' ||
@@ -674,6 +789,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
               </Knopf>
               <Knopf
                 type="button"
+                symbol="abbrechen"
                 disabled={arbeitetId !== null}
                 onClick={() => {
                   setAnlegenFehler(null)

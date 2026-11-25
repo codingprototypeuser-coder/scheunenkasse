@@ -1,5 +1,6 @@
 import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
+import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { ROLLEN, ROLLEN_TITEL } from './typen'
 import type { NutzerZeile as Zeile, Rolle } from './typen'
@@ -7,7 +8,8 @@ import type { NutzerZeile as Zeile, Rolle } from './typen'
 /**
  * Eine Zeile der Nutzerliste (F-03, Etappe 13).
  *
- * Vier Handlungen: Rolle (select, speichert sofort), Status (Knopf mit
+ * Vier Handlungen: Rolle (select; Anheben speichert sofort, Herabstufen
+ * fragt auf der Seite erst nach, Spezifikation 3.7), Status (Knopf mit
  * WECHSELNDEM Namen und ohne aria-pressed — Regel Umschaltknoepfe, Praezedenz
  * Bestand.tsx), Kontaktdaten und Passwort-Ruecksetzung (beide oeffnen einen
  * Dialog der Seite).
@@ -86,17 +88,33 @@ export function NutzerZeile({
       <td role="cell" data-label="Aktionen" className="py-2">
         {zeile.istIch && <span className="text-text-schwach">Das eigene Konto ändert ein anderer Admin.</span>}
         {!ohneHandlung && (
-          <div className="flex flex-wrap gap-2">
+          // Gleich breite Knoepfe, unter 48rem untereinander (Spezifikation 3.7).
+          <Zeilenaktionen>
             {zeile.aktiv ? (
-              <Knopf aria-label={`${zeile.anzeigename} deaktivieren`} disabled={gesperrt} onClick={onDeaktivieren}>
+              <Knopf
+                symbol="deaktivieren"
+                aria-label={`${zeile.anzeigename} deaktivieren`}
+                disabled={gesperrt}
+                onClick={onDeaktivieren}
+              >
                 Deaktivieren
               </Knopf>
             ) : (
-              <Knopf aria-label={`${zeile.anzeigename} aktivieren`} disabled={gesperrt} onClick={onAktivieren}>
+              <Knopf
+                symbol="aktivieren"
+                aria-label={`${zeile.anzeigename} aktivieren`}
+                disabled={gesperrt}
+                onClick={onAktivieren}
+              >
                 Aktivieren
               </Knopf>
             )}
-            <Knopf aria-label={`${zeile.anzeigename} bearbeiten`} disabled={gesperrt} onClick={onBearbeiten}>
+            <Knopf
+              symbol="bearbeiten"
+              aria-label={`${zeile.anzeigename} bearbeiten`}
+              disabled={gesperrt}
+              onClick={onBearbeiten}
+            >
               Bearbeiten
             </Knopf>
             {/* Nur bei aktiven Konten: Fuer ein deaktiviertes weist SK114 ab,
@@ -104,6 +122,7 @@ export function NutzerZeile({
                 keiner. Wer wieder hereinsoll, wird erst aktiviert. */}
             {zeile.aktiv && (
               <Knopf
+                symbol="passwort"
                 aria-label={`Passwort von ${zeile.anzeigename} zurücksetzen`}
                 disabled={gesperrt}
                 onClick={onZuruecksetzen}
@@ -111,7 +130,7 @@ export function NutzerZeile({
                 Passwort zurücksetzen
               </Knopf>
             )}
-          </div>
+          </Zeilenaktionen>
         )}
       </td>
     </tr>

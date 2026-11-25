@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Nutzer } from './Nutzer'
 import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
@@ -71,6 +71,15 @@ const CODE: Ruecksetzcode = {
 async function baue() {
   render(<Nutzer client={CLIENT} />)
   await screen.findByRole('table')
+}
+
+/**
+ * Oeffnet die Ruecksetzung einer Zeile und bestaetigt die Rueckfrage
+ * (Spezifikation 3.7); vorher lief sie schon beim Klick in der Zeile.
+ */
+function setzeZurueck(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Passwort von ${name} zurücksetzen` }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Zurücksetzen' }))
 }
 
 /** Tippt in ein Feld, so wie React es mitbekommt. */
@@ -179,16 +188,98 @@ describe('Nutzer — Rolle', () => {
   })
 })
 
+describe('Nutzer — Rolle herabstufen (Spezifikation 3.7)', () => {
+  const ANNA: NutzerZeile = { ...BERND, id: 'p-anna', anzeigename: 'Anna', anmeldename: 'anna', rolle: 'admin' }
+  const CARLA: NutzerZeile = { ...BERND, id: 'p-carla', anzeigename: 'Carla', anmeldename: 'carla', rolle: 'verwalter' }
+
+  function rolleVon(name: string) {
+    return screen.getByRole('combobox', { name: `Rolle von ${name}` }) as HTMLSelectElement
+  }
+
+  beforeEach(() => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND, ANNA, CARLA])
+  })
+
+  it('fragt vor dem Herabstufen nach, zeigt bis dahin die alte Rolle und ruft bei „Abbrechen“ nichts', async () => {
+    await baue()
+
+    fireEvent.change(rolleVon('Anna'), { target: { value: 'verwalter' } })
+
+    const dialog = screen.getByRole('dialog', { name: 'Rolle von Anna ändern?' })
+    expect(within(dialog).getByText(
+      'Als Verwalter kann Anna keine Nutzer mehr verwalten und keine Abrechnung mehr korrigieren.',
+    )).toBeDefined()
+    expect(within(dialog).queryByText('Das lässt sich nicht rückgängig machen.')).toBeNull()
+    expect(rolleVon('Anna').value).toBe('admin')
+
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Herabstufen'])
+    expect(knoepfe[1]?.className).toContain('bg-gefahr')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(setzeRolle).not.toHaveBeenCalled()
+    expect(rolleVon('Anna').value).toBe('admin')
+  })
+
+  it('stuft nach Bestaetigung genau einmal herab', async () => {
+    await baue()
+
+    fireEvent.change(rolleVon('Carla'), { target: { value: 'benutzer' } })
+    const dialog = screen.getByRole('dialog', { name: 'Rolle von Carla ändern?' })
+    expect(within(dialog).getByText(/Als Benutzer kann Carla keine Bons mehr zurücknehmen/)).toBeDefined()
+    // Von Verwalter aus fehlt der Admin-Zusatz.
+    expect(within(dialog).queryByText(/Nutzerverwaltung/)).toBeNull()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Herabstufen' }))
+
+    await waitFor(() => expect(setzeRolle).toHaveBeenCalledWith(CLIENT, 'p-carla', 'benutzer'))
+    expect(setzeRolle).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('nennt beim Herabstufen von Admin auf Benutzer auch die Nutzerverwaltung', async () => {
+    await baue()
+
+    fireEvent.change(rolleVon('Anna'), { target: { value: 'benutzer' } })
+    expect(within(screen.getByRole('dialog')).getByText(/Auch die Nutzerverwaltung und das Korrigieren einer Abrechnung fallen weg/)).toBeDefined()
+  })
+
+  it('hebt ohne Rueckfrage an', async () => {
+    await baue()
+
+    fireEvent.change(rolleVon('Carla'), { target: { value: 'admin' } })
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(setzeRolle).toHaveBeenCalledWith(CLIENT, 'p-carla', 'admin'))
+  })
+})
+
 describe('Nutzer — Status', () => {
   it('fragt vor dem Deaktivieren nach und ruft bei „Abbrechen" nichts', async () => {
     await baue()
 
     fireEvent.click(screen.getByRole('button', { name: 'Bernd deaktivieren' }))
-    expect(screen.getByRole('dialog', { name: 'Bernd deaktivieren?' })).toBeDefined()
-    expect(screen.getByText('Der nächste Schreibversuch wird abgewiesen.')).toBeDefined()
+    const dialog = screen.getByRole('dialog', { name: 'Bernd deaktivieren?' })
+    expect(within(dialog).getByText('Der nächste Schreibversuch wird abgewiesen.')).toBeDefined()
+    // Zuruecknehmbar, also ohne Endgueltig-Satz, aber mit dem Rueckweg (Spezifikation 3.7).
+    expect(within(dialog).getByText('Mit „Aktivieren“ lässt es sich zurücknehmen.')).toBeDefined()
+    expect(within(dialog).queryByText('Das lässt sich nicht rückgängig machen.')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
     expect(setzeAktiv).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stellt „Abbrechen“ zuerst und den roten Knopf dahinter (Spezifikation 3.7)', async () => {
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd deaktivieren' }))
+    // jsdom baut den Fokus von showModal() nicht nach; die Reihenfolge ist
+    // das, was ihn im Browser auf „Abbrechen“ legt.
+    const knoepfe = within(screen.getByRole('dialog')).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Deaktivieren'])
+    expect(knoepfe[1]?.className).toContain('bg-gefahr')
   })
 
   it('deaktiviert nach Bestaetigung und wechselt den Knopf auf „Aktivieren"', async () => {
@@ -198,6 +289,7 @@ describe('Nutzer — Status', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deaktivieren' }))
 
     await waitFor(() => expect(setzeAktiv).toHaveBeenCalledWith(CLIENT, 'p-bernd', false))
+    expect(setzeAktiv).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole('button', { name: 'Bernd aktivieren' })).toBeDefined()
     expect(screen.getByRole('status').textContent).toContain('Bernd ist deaktiviert.')
   })
@@ -326,12 +418,43 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
     expect(screen.queryByRole('button', { name: 'Passwort von Carla zurücksetzen' })).toBeNull()
   })
 
+  it('fragt vor dem Zuruecksetzen nach und liest bei „Abbrechen“ nichts (Spezifikation 3.7)', async () => {
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Passwort von Bernd zurücksetzen?' })
+    expect(within(dialog).getByText(/Liegt noch ein gültiger Code vor, wird genau dieser wieder angezeigt/)).toBeDefined()
+    expect(within(dialog).getByText(/Wer den Code ansieht, wird mitgeschrieben/)).toBeDefined()
+    expect(within(dialog).queryByText('Das lässt sich nicht rückgängig machen.')).toBeNull()
+
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Zurücksetzen'])
+    // Nicht rot: Eine Ruecksetzung nimmt nichts weg.
+    expect(knoepfe[1]?.className).not.toContain('bg-gefahr')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ladeRuecksetzcode).not.toHaveBeenCalled()
+    expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
+  })
+
+  it('liest nach Bestaetigung genau einmal, wenn ein gueltiger Code vorliegt', async () => {
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue(CODE)
+    await baue()
+
+    setzeZurueck('Bernd')
+
+    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
+    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: 'Passwort von Bernd zurücksetzen' })).toBeTruthy()
+  })
+
   it('fordert an, wenn kein Code vorliegt, und zeigt danach den geholten Code', async () => {
     vi.mocked(ladeRuecksetzcode)
       .mockResolvedValueOnce(KEIN_CODE)
       .mockResolvedValueOnce(CODE)
     await baue()
-    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+    setzeZurueck('Bernd')
 
     await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
     expect(fordereRuecksetzungAn).toHaveBeenCalledWith('bernd123@konto.scheunenkasse.invalid')
@@ -348,7 +471,7 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
   it('fordert NICHT erneut an, wenn schon ein gueltiger Code vorliegt', async () => {
     vi.mocked(ladeRuecksetzcode).mockResolvedValue(CODE)
     await baue()
-    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+    setzeZurueck('Bernd')
 
     await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
     expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
@@ -358,7 +481,7 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
   it('nennt den vergessenen Hook beim Namen, statt eine leere Flaeche zu zeigen', async () => {
     vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
     await baue()
-    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+    setzeZurueck('Bernd')
 
     await waitFor(() => expect(screen.getByText('Kein Rücksetzcode angekommen')).toBeTruthy())
     expect(screen.getByText(/Send-E-Mail-Hook/)).toBeTruthy()
@@ -369,7 +492,7 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
       new AppError('Für ein deaktiviertes Konto lässt sich kein Rücksetzcode erzeugen.', { klasse: 'dauerhaft' }),
     )
     await baue()
-    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+    setzeZurueck('Bernd')
 
     await waitFor(() => {
       expect(screen.getByText('Für ein deaktiviertes Konto lässt sich kein Rücksetzcode erzeugen.')).toBeTruthy()
@@ -382,7 +505,7 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
     let loese: (w: Ruecksetzcode) => void = () => {}
     vi.mocked(ladeRuecksetzcode).mockReturnValue(new Promise((r) => { loese = r }))
     await baue()
-    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+    setzeZurueck('Bernd')
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Bernd bearbeiten' }).hasAttribute('disabled')).toBe(true)
@@ -401,7 +524,7 @@ describe('Nutzer — Passwort zuruecksetzen, die Spur (R5)', () => {
       zuvorGelesenAm: '2026-09-15T21:05:00+00:00',
     })
     await baue()
-    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+    setzeZurueck('Bernd')
 
     await waitFor(() => expect(screen.getByText('Dieser Code wurde schon einmal angesehen')).toBeTruthy())
     expect(screen.getByText(/Bernd hat ihn am/)).toBeTruthy()
@@ -412,7 +535,7 @@ describe('Nutzer — Passwort zuruecksetzen, die Spur (R5)', () => {
   it('warnt NICHT beim ersten Lesen', async () => {
     vi.mocked(ladeRuecksetzcode).mockResolvedValue(CODE)
     await baue()
-    screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }).click()
+    setzeZurueck('Bernd')
 
     await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
     expect(screen.queryByText('Dieser Code wurde schon einmal angesehen')).toBeNull()
