@@ -38,7 +38,7 @@ import {
   KORREKTUR_FERTIG,
   KORREKTUR_SCHON,
   MERKMAL_KORRIGIERT,
-  UEBERGABE_AUS_DEM_TRESOR,
+  UEBERGABE_NEGATIV_SATZ,
 } from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
 import type {
@@ -1047,7 +1047,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               </dd>
               {/* Ein zweites dd zum selben dt: die Erklaerung des Vorzeichens. */}
               {ergebnis.uebergabeCent < 0 && (
-                <dd className="col-span-2 text-sm text-text-schwach">{UEBERGABE_AUS_DEM_TRESOR}</dd>
+                <dd className="col-span-2 text-sm text-text-schwach">{UEBERGABE_NEGATIV_SATZ}</dd>
               )}
             </dl>
           </section>
@@ -1457,7 +1457,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   In den Tresor <Betrag cent={zeile.uebergabeCent} />
                 </span>
                 {zeile.uebergabeCent < 0 && (
-                  <span className="text-text-schwach">{UEBERGABE_AUS_DEM_TRESOR}</span>
+                  <span className="text-text-schwach">{UEBERGABE_NEGATIV_SATZ}</span>
                 )}
                 <span className="text-text-schwach">
                   {zeile.gegengezeichnet ? 'mit zweiter Person' : 'ohne zweite Person'}

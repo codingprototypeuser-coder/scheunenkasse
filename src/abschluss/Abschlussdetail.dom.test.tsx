@@ -1249,10 +1249,10 @@ describe('Abschlussdetail: Symbole und gleich breite Füße (Spezifikation 3.7)'
   })
 })
 
-describe('Abschlussdetail: Geld aus dem Tresor', () => {
+describe('Abschlussdetail: negative Uebergabe', () => {
   // Eine negative Uebergabe heisst: Es blieb mehr Wechselgeld in der Kasse,
-  // als gezaehlt wurde. Das Geld kam also aus dem Tresor (Spezifikation F-51).
-  const SATZ = 'Es kam Geld aus dem Tresor in die Kasse.'
+  // als gezaehlt wurde; so viel fehlte am Wechselgeld (Spezifikation F-51).
+  const SATZ = 'In den Tresor ging nichts. So viel fehlte am Wechselgeld.'
   const NEGATIV: Abschlusszeile = {
     ...ZEILE,
     istCent: 1500,

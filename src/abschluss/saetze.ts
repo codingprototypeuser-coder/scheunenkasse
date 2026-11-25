@@ -26,11 +26,14 @@ export const BARGELD_LEER = 'In diesem Zeitraum wurde noch kein Geld ein- oder a
 export const TRESOR_MARKE = 'übergeben am'
 
 /**
- * Eine negative Uebergabe (F-51): Es blieb mehr Wechselgeld in der Kasse, als
- * gezaehlt wurde, das Geld kam also aus dem Tresor in die Kasse. Der Betrag
- * steht daneben weiter mit Vorzeichen; der Satz sagt, was er bedeutet.
+ * Eine negative Uebergabe (F-51): Als Wechselgeld sollte mehr in der Kasse
+ * bleiben, als gezaehlt wurde. Der Betrag steht daneben weiter mit Vorzeichen;
+ * der Satz sagt, was er bedeutet, und nur das, was die App weiss. Ob jemand
+ * das Fehlende aus dem Tresor nachgelegt oder sich verzaehlt hat, weiss sie
+ * nicht (sie fuehrt keinen Tresorbestand), deshalb kein „Es kam Geld aus dem
+ * Tresor".
  */
-export const UEBERGABE_AUS_DEM_TRESOR = 'Es kam Geld aus dem Tresor in die Kasse.'
+export const UEBERGABE_NEGATIV_SATZ = 'In den Tresor ging nichts. So viel fehlte am Wechselgeld.'
 
 /**
  * Die Zwecke einer Kassen-Entnahme in der Reihenfolge der Auswahl. Der Wert

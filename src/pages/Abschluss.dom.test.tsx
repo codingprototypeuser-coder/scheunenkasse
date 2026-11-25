@@ -1040,10 +1040,10 @@ describe('Ergebnis des Abschlusses', () => {
     expect(text(ergebnis)).toContain('40,00 €')
     expect(text(ergebnis)).toContain('50,00 €')
     expect(text(ergebnis)).toContain('10,00 €')
-    expect(text(ergebnis)).not.toContain('Es kam Geld aus dem Tresor in die Kasse.')
+    expect(text(ergebnis)).not.toContain('In den Tresor ging nichts. So viel fehlte am Wechselgeld.')
   })
 
-  it('erklaert eine negative Uebergabe: Das Geld kam aus dem Tresor', async () => {
+  it('erklaert eine negative Uebergabe: In den Tresor ging nichts', async () => {
     vi.mocked(bucheAbschluss).mockResolvedValue({
       abschlussId: 'a-1',
       bereitsGebucht: false,
@@ -1058,7 +1058,7 @@ describe('Ergebnis des Abschlusses', () => {
 
     const ergebnis = await screen.findByRole('status', { name: /Die Abrechnung ist gebucht/ })
     expect(text(ergebnis)).toContain('-10,00 €')
-    expect(text(ergebnis)).toContain('Es kam Geld aus dem Tresor in die Kasse.')
+    expect(text(ergebnis)).toContain('In den Tresor ging nichts. So viel fehlte am Wechselgeld.')
   })
 
   it('sagt es, wenn der Abschluss bereits gebucht war', async () => {
@@ -1454,14 +1454,14 @@ describe('Verlauf (F-54)', () => {
     expect(inhalt).toContain('Es fehlen 0,50 €')
     expect(inhalt).not.toContain('-0,50')
     expect(inhalt).toContain('In den Tresor')
-    expect(inhalt).not.toContain('Es kam Geld aus dem Tresor in die Kasse.')
+    expect(inhalt).not.toContain('In den Tresor ging nichts. So viel fehlte am Wechselgeld.')
   })
 
   it('erklaert in der Liste eine negative Uebergabe', async () => {
     await baueMitVerlauf([{ ...MIT_FEHLBETRAG, wechselgeldRestCent: 4450, uebergabeCent: -500, uebergabeKorrigiertCent: -500 }])
 
     const zeile = (await screen.findByText(/08\.09\.2026/)).closest('li')
-    expect(text(zeile)).toContain('Es kam Geld aus dem Tresor in die Kasse.')
+    expect(text(zeile)).toContain('In den Tresor ging nichts. So viel fehlte am Wechselgeld.')
   })
 
   it('sagt, ob gegengezeichnet wurde', async () => {

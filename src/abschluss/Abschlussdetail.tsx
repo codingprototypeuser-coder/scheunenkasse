@@ -43,7 +43,7 @@ import {
   BARGELD_LEER,
   BARGELD_TITEL,
   TRESOR_MARKE,
-  UEBERGABE_AUS_DEM_TRESOR,
+  UEBERGABE_NEGATIV_SATZ,
   UEBERGABE_LAEUFT_AUSEINANDER,
   ZAEHLUNG_LEER,
   ZWEITE_PERSON_BESTAETIGT,
@@ -587,7 +587,7 @@ export function Abschlussdetail({
             <Zahlenzeile name="Bleibt als Wechselgeld in der Kasse" cent={zeile.wechselgeldRestCent} />
             <Zahlenzeile name="In den Tresor" cent={zeile.uebergabeCent} />
             {zeile.uebergabeCent < 0 && (
-              <p className="text-sm text-text-schwach">{UEBERGABE_AUS_DEM_TRESOR}</p>
+              <p className="text-sm text-text-schwach">{UEBERGABE_NEGATIV_SATZ}</p>
             )}
           </div>
 
@@ -776,7 +776,7 @@ export function Abschlussdetail({
                   />
                   <Zahlenzeile name="In den Tresor" cent={zeile.uebergabeKorrigiertCent} />
                   {zeile.uebergabeKorrigiertCent < 0 && (
-                    <p className="text-sm text-text-schwach">{UEBERGABE_AUS_DEM_TRESOR}</p>
+                    <p className="text-sm text-text-schwach">{UEBERGABE_NEGATIV_SATZ}</p>
                   )}
 
                   {uebergabeLaeuftAuseinander && (
