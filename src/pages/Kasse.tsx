@@ -38,11 +38,12 @@ import {
   ohnePreisEntferntSatz,
 } from '../kasse/saetze'
 import type { Auftrag, Kassenantwort, Kassenartikel, Versuch } from '../kasse/typen'
-import { geraetezeitJetzt } from '../lib/datetime'
+import { formatiereZeitpunkt, geraetezeitJetzt } from '../lib/datetime'
 import { AppError, zuAppError } from '../lib/errors'
 import { rueckgeldCent } from '../lib/money'
 import type { Kassenclient } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
+import { KasseFestpreise } from './KasseFestpreise'
 
 /**
  * Die Kasse (Etappe 5, F-10 bis F-12, F-15 Basis, F-16).
@@ -126,6 +127,8 @@ export function Kasse({ client }: { client: Kassenclient }) {
   // geklickte ist — sonst faellt der Fokus auf body.
   const [wiederholtAus, setWiederholtAus] = useState<'hinweis' | 'dialog' | null>(null)
   const [verwerfenRueckfrageOffen, setVerwerfenRueckfrageOffen] = useState(false)
+  // Der Dialog „Festpreise“ (Ergaenzung 3.10), nur fuer Verwalter und Admin.
+  const [festpreiseOffen, setFestpreiseOffen] = useState(false)
   // Die Fehlerwege 2 bis 4: was nach der naechsten Ankunft geschieht, was
   // danach ueber dem Bon steht, und die Zaehlung gegen die nachgehende
   // Geraeteuhr. `angewandt` heisst: Der Effekt HAT eine Neubepreisung
@@ -776,6 +779,33 @@ export function Kasse({ client }: { client: Kassenclient }) {
    * das ergibt mit dem 20 px breiten Zeichen die 52 px, die der Tresen
    * verlangt — ohne dass eine Klasse gegen die andere anlaufen muss.
    */
+  /**
+   * „Festpreise“ (Ergaenzung 3.10, Rechtetabelle „Preisliste an der Kasse
+   * wechseln“): nur ab Verwalter. Ein Benutzer sieht ihn nicht, und die
+   * Datenbank lehnte ihn ohnehin ab (Kopf von KasseFestpreise.tsx).
+   *
+   * MIT WORT UND SYMBOL (N-16), anders als „Kasse neu laden“: Das Symbol
+   * ersetzt das Wort nie. Er steht neben dem Neuladen-Knopf in der Suchzeile,
+   * weil die Titelzeile am Handy weicht und eine eigene Zeile eine halbe
+   * Kachelreihe kostete (Kacheln.tsx, Absatz zur Suchzeile).
+   *
+   * GESPERRT, solange ein Bon gebucht wird oder ohne Antwort ist: Dann haengt
+   * eine Entscheidung am Bon, und ein Wechsel der Liste mitten darin hilft
+   * niemandem.
+   */
+  const festpreiseKnopf = darfVerwalten ? (
+    <Knopf
+      symbol="einschalten"
+      className="min-h-touch-kasse shrink-0"
+      disabled={gesperrt}
+      onClick={() => {
+        if (!gesperrt) setFestpreiseOffen(true)
+      }}
+    >
+      Festpreise
+    </Knopf>
+  ) : null
+
   const neuLadenKnopf =
     zustand.phase === 'fehler' ? null : (
       <Knopf
@@ -860,7 +890,12 @@ export function Kasse({ client }: { client: Kassenclient }) {
               eingehende className steht im erzeugten CSS dahinter. Der Entwurf
               verlangt das groessere Ziel fuer den ganzen Tresen, nicht nur fuer
               die Bausteine unter src/kasse/. */}
-          {!kachelnStehen && neuLadenKnopf}
+          {!kachelnStehen && (
+            <div className="flex items-center gap-2">
+              {festpreiseKnopf}
+              {neuLadenKnopf}
+            </div>
+          )}
         </div>
 
         {daten !== null && !daten.preisliste.istStandard && (
@@ -875,7 +910,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
           // "warnung"-Hintergrundtoken, <Hinweis> haelt Rand/Text und Flaeche
           // bewusst getrennt (Hinweis.tsx:75).
           <p role="status" className="rounded-kachel border border-warnung bg-flaeche-2 px-3 py-1 text-sm text-warnung">
-            Festpreise aktiv: {daten.preisliste.bezeichnung}
+            {/* Mit dem Ende, wenn es eines gibt (Ergaenzung 3.10): Wer an der
+                Kasse einschaltet, sieht so gleich, bis wann. */}
+            {daten.preisliste.giltBis === null
+              ? `Festpreise aktiv: ${daten.preisliste.bezeichnung}`
+              : `Festpreise aktiv: ${daten.preisliste.bezeichnung} bis ${formatiereZeitpunkt(daten.preisliste.giltBis)}`}
           </p>
         )}
 
@@ -920,7 +959,12 @@ export function Kasse({ client }: { client: Kassenclient }) {
 
         {daten !== null && angebotene.length > 0 && (
           <Kacheln
-            aktion={neuLadenKnopf}
+            aktion={
+              <>
+                {festpreiseKnopf}
+                {neuLadenKnopf}
+              </>
+            }
             artikel={angebotene}
             preise={daten.preise}
             laedtNach={zustand.laedtNach}
@@ -1052,6 +1096,21 @@ export function Kasse({ client }: { client: Kassenclient }) {
         onErneutSenden={beiErneutSenden}
         onZurueck={beiZurueck}
       />
+
+      {darfVerwalten && (
+        <KasseFestpreise
+          client={client}
+          offen={festpreiseOffen}
+          onSchliessen={() => setFestpreiseOffen(false)}
+          aktuelle={daten === null ? null : daten.preisliste}
+          profilId={profil?.id ?? null}
+          bonOffen={bon !== null && bon.positionen.length > 0}
+          // Direkt neuLaden und nicht beiNeuLaden: Laeuft gerade ein
+          // Durchlauf, wird dieser nachgeholt (Ruling R127) statt verworfen,
+          // sonst kaemen die Preise von vor dem Einschalten an.
+          onGeaendert={neuLaden}
+        />
+      )}
 
       {/* Die zweite Rueckfrage des Fehlerwegs 1. Sie traegt denselben Titel wie
           die des Bon-Bereichs, aber einen anderen Satz — und beide stehen nie
