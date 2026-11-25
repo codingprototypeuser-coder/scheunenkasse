@@ -75,6 +75,11 @@ export const VERBOTEN = Object.freeze([
   'Ist-Menge',
   'Kasten(?! oder Karton)',
   '(?<!volle )Kästen(?! oder Kartons)',
+  // Die Gueltigkeit ohne Zeitfenster heisst ueberall „Nur beim Einschalten“
+  // (ein Wort je Sache, Entscheidung des Projektinhabers 25.11.2026).
+  // \s+ statt Leerzeichen: Umbrochener JSX-Text traegt an der Stelle einen
+  // Zeilenumbruch mit Einrueckung.
+  'Nur\\s+manuell|nur\\s+manuell',
 ].map(alt))
 
 const GROSSBUCHSTABE = /[A-ZÄÖÜ]/
@@ -100,7 +105,10 @@ export function befundeImQuelltext(inhalt, dateiname) {
     if (!GROSSBUCHSTABE.test(text)) return
     // Gleich lang ersetzen, damit die Versaetze der Fundstellen stimmen.
     const bereinigt = text.replace(FRUEHER, (t) => ' '.repeat(t.length))
-    const beginn = knoten.getStart(quelle)
+    // JsxText: getStart ueberspringt fuehrende Leerzeichen und Umbrueche, die
+    // `text` aber enthaelt; der Versatz unten zaehlte sie dann doppelt. pos ist
+    // bei JsxText der Beginn von `text`.
+    const beginn = ts.isJsxText(knoten) ? knoten.pos : knoten.getStart(quelle)
     for (const { muster } of VERBOTEN) {
       const treffer = muster.exec(bereinigt)
       if (!treffer) continue

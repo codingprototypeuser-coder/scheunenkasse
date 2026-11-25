@@ -415,8 +415,9 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
     expect(karte(HILFE.abschluss)).toContain('keinen Tresorbestand')
   })
 
-  it('erklaert bei den Preislisten, wie eine Liste „Nur manuell“ in der Übersicht heisst', () => {
+  it('nennt bei den Preislisten die Liste „Nur beim Einschalten“ mit einem Wort', () => {
     expect(karte(HILFE.preislisten)).toContain('„Nur beim Einschalten“')
+    expect(karte(HILFE.preislisten)).not.toContain('Nur manuell')
   })
 
   it('sagt bei der Lieferung, dass jede Position ihre Stückzahl nennt', () => {

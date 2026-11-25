@@ -240,7 +240,7 @@ describe('Preislisten', () => {
     expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(true)
   })
 
-  it('legt ueber "Nur manuell" eine Sonderliste ohne Zeitfenster und ohne Regel an', async () => {
+  it('legt ueber „Nur beim Einschalten“ eine Sonderliste ohne Zeitfenster und ohne Regel an', async () => {
     // Die dritte, legitime Art (F-41: "optional" - weder Zeitfenster noch
     // Regel sind Pflicht): eine Sonderliste, die ausschliesslich ueber "Jetzt
     // aktivieren bis ..." (Entscheidung 3) wirksam wird. Anders als die
@@ -254,7 +254,8 @@ describe('Preislisten', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /neu/i }))
     fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Nur-manuell-Liste' } })
-    fireEvent.click(screen.getByLabelText(/nur manuell/i))
+    fireEvent.click(screen.getByRole('radio', { name: 'Nur beim Einschalten' }))
+    expect(screen.getByText('Diese Festpreisliste gilt nur, wenn du sie über „Einschalten bis …“ einschaltest.')).toBeDefined()
 
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getByRole('button', { name: /speichern/i }).hasAttribute('disabled')).toBe(false)
@@ -465,7 +466,7 @@ describe('Preislisten', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /neu/i }))
     fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Neu' } })
-    fireEvent.click(screen.getByLabelText(/nur manuell/i))
+    fireEvent.click(screen.getByRole('radio', { name: 'Nur beim Einschalten' }))
     fireEvent.click(screen.getByRole('button', { name: /speichern/i }))
 
     expect(await screen.findByRole('button', { name: 'Neu: Löschen' })).toBeDefined()

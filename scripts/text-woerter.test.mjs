@@ -90,3 +90,19 @@ test('meldet die Mehrzahl mit Umlaut', () => {
   const b = befundeImQuelltext("const a = 'Aus den Wareneingängen'\nconst b = 'Alle Bargeldvorgänge'\n", 'a.ts')
   assert.deepEqual(b.map((x) => x.wort), ['Wareneingäng', 'Bargeldvorgäng'])
 })
+
+test('meldet „Nur manuell“, erlaubt „Nur beim Einschalten“', () => {
+  const b = befundeImQuelltext("const a = <span>Nur manuell</span>\nconst b = 'Eine Liste nur manuell einschalten'\n", 'a.tsx')
+  assert.deepEqual(b.map((x) => x.wort), ['Nur manuell', 'nur manuell'])
+  assert.deepEqual(befundeImQuelltext("const a = <span>Nur beim Einschalten</span>\nconst art = 'manuell'\n", 'a.tsx'), [])
+})
+
+test('meldet „Nur manuell“ auch ueber einen Zeilenumbruch im JSX-Text', () => {
+  const b = befundeImQuelltext('const a = <p>\n  Eine Liste Nur\n  manuell gilt\n</p>\n', 'a.tsx')
+  assert.deepEqual(b.map((x) => [x.zeile, x.wort]), [[2, 'Nur\n  manuell']])
+})
+
+test('nennt bei JSX-Text mit fuehrendem Umbruch die Zeile des Wortes', () => {
+  const b = befundeImQuelltext('const a = <p>\n  Ein Artikel\n</p>\n', 'a.tsx')
+  assert.deepEqual(b.map((x) => x.zeile), [2])
+})

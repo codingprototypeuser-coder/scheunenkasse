@@ -538,13 +538,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     if (s.gueltigVon !== null && s.gueltigBis !== null) {
       return `Zeitfenster: ${formatiereZeitpunkt(s.gueltigVon)} bis ${formatiereZeitpunkt(s.gueltigBis)}`
     }
-    // Die Liste „Nur manuell": Sie gilt, solange jemand sie einschaltet. Das
+    // Die Liste „Nur beim Einschalten“: Sie gilt, solange jemand sie einschaltet. Das
     // ist eine Art der Gueltigkeit, kein fehlender Wert.
     return 'Nur beim Einschalten'
   }
 
   /**
-   * Fuer die Infozeile im Aktivieren-Dialog (Teil 4). `null`, solange der
+   * Fuer die Infozeile im Einschalten-Dialog (Teil 4). `null`, solange der
    * Dialog zu ist (kein `geoeffnetUm`) oder der Verlauf noch nicht geladen
    * hat — ein Hinweis auf Verdacht waere schlimmer als gar keiner.
    */
@@ -830,7 +830,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         onSchliessen={() => { setSpeicherFehler(null); setEntwurf(null) }}
       >
         {/* Feste Breite: Der Dialog richtet sich nach seinem Inhalt, und der
-            lange Erklaersatz bei „Nur manuell“ machte ihn beim Umschalten
+            lange Erklaersatz bei „Nur beim Einschalten“ machte ihn beim Umschalten
             fast doppelt so breit wie die Datumsfelder (Handabnahme
             25.11.2026, Befund B-2). Auf dem Telefon begrenzt max-w-full: Der
             Browser deckelt den Dialog selbst (max-width 100% - 6px - 2em),
@@ -865,7 +865,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               <label className="flex items-center gap-1">
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'manuell'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'manuell' })} />
-                <span>Nur manuell</span>
+                <span>Nur beim Einschalten</span>
               </label>
             </div>
             {entwurf.art === 'fenster' && (
@@ -907,10 +907,12 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             )}
             {entwurf.art === 'manuell' && (
               // Kein <Hinweis>: kein Fehler, sondern ein Sachstand — dieselbe
-              // Ueberlegung wie bei der Infozeile im Aktivieren-Dialog unten
-              // (Teil 4, Zeile ~616).
+              // Ueberlegung wie bei der Infozeile „Gerade eingeschaltet: …“ im
+              // Einschalten-Dialog unten. Der Satz nennt den Knopf, ueber den
+              // die Liste gilt; dass sie kein Zeitfenster hat, sagt schon die
+              // Wahl darueber.
               <p className="text-sm text-text-schwach">
-                Diese Festpreisliste hat kein Zeitfenster und keine Wiederholung. Sie gilt nur, solange sie über „Einschalten bis …“ eingeschaltet ist.
+                Diese Festpreisliste gilt nur, wenn du sie über „Einschalten bis …“ einschaltest.
               </p>
             )}
             {/* Gleich breit in zwei Rasterspalten wie im Bonbereich der Kasse

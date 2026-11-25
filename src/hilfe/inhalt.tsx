@@ -868,9 +868,9 @@ export const HILFE = {
       <ol>
         <li>
           „Neu“ öffnet „Festpreise anlegen“: „Bezeichnung“ eintragen und
-          zwischen „Zeitfenster“, „Wiederholt sich“ und „Nur manuell“ wählen.
-          Eine Liste „Nur manuell“ gilt nur, wenn sie eingeschaltet wird; in der
-          Übersicht steht bei ihr „Nur beim Einschalten“.
+          zwischen „Zeitfenster“, „Wiederholt sich“ und „Nur beim Einschalten“
+          wählen. Eine Liste „Nur beim Einschalten“ gilt nur, wenn du sie
+          einschaltest.
         </li>
         <li>„Speichern“.</li>
         <li>
