@@ -2140,6 +2140,26 @@ describe('Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
     expect(bucheAbschluss).not.toHaveBeenCalled()
   })
 
+  it('„Kasse wirklich abrechnen?“: „Abbrechen“ steht zuerst und bekommt so den Fokus', async () => {
+    // showModal() fokussiert das erste fokussierbare Element; die Attrappe in
+    // jsdom tut das nicht, darum zaehlt hier die Reihenfolge im DOM.
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Kasse wirklich abrechnen?' })
+    const knoepfe = within(dialog).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Ja, abrechnen'])
+    // Die Tresenhoehe bleibt an beiden.
+    for (const k of knoepfe) expect(k.className).toContain('min-h-touch-kasse')
+
+    const [, ja] = knoepfe
+    if (ja === undefined) throw new Error('Kein Bestätigungsknopf')
+    fireEvent.click(ja)
+    await waitFor(() => expect(bucheAbschluss).toHaveBeenCalledTimes(1))
+  })
+
   it('Anfangsgeld: „Eintragen“ mit speichern zuerst, „Abbrechen“ daneben', async () => {
     await baueMitPeriode(OHNE_PERIODE)
     fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))

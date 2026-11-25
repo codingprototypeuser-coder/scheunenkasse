@@ -1320,18 +1320,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <Betrag cent={restCent} />
             </dd>
           </dl>
-          {/* Ein Hauptweg und keine Rueckfrage vor dem Wegnehmen: darum nicht
-              <Rueckfrage>, kein roter Knopf und kein Symbol an „Ja, abrechnen“
-              (Spezifikation 3.7), nur der gleich breite Fuss. */}
+          {/* Ein Hauptweg und keine Rueckfrage vor dem Wegnehmen: darum kein
+              roter Knopf und kein Symbol an „Ja, abrechnen“ (Spezifikation
+              3.7). Nicht <Rueckfrage>, weil die ein Symbol am Bestaetigen
+              verlangt. „Abbrechen“ steht trotzdem ZUERST: showModal()
+              fokussiert das erste fokussierbare Element, und ein Enter direkt
+              nach „Abrechnen“ soll nicht buchen (Entscheidung Projektinhaber
+              25.11.2026). */}
           <div className="grid grid-cols-2 gap-2">
-            <Knopf
-              betonung="haupt"
-              className="min-h-touch-kasse"
-              disabled={schliesst}
-              onClick={() => void abschliessen()}
-            >
-              Ja, abrechnen
-            </Knopf>
             <Knopf
               symbol="abbrechen"
               className="min-h-touch-kasse"
@@ -1339,6 +1335,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               onClick={() => setFrageAbschluss(false)}
             >
               Abbrechen
+            </Knopf>
+            <Knopf
+              betonung="haupt"
+              className="min-h-touch-kasse"
+              disabled={schliesst}
+              onClick={() => void abschliessen()}
+            >
+              Ja, abrechnen
             </Knopf>
           </div>
         </div>

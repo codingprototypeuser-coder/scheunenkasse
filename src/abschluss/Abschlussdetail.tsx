@@ -879,17 +879,12 @@ export function Abschlussdetail({
           </div>
 
           {/* Ein Hauptweg wie „Kasse wirklich abrechnen?“: kein roter Knopf,
-              keine <Rueckfrage>, nur gleich breit in zwei Rasterspalten
-              (Spezifikation 3.7, Begruendung in src/kasse/Bonbereich.tsx). */}
+              keine <Rueckfrage> (die verlangt ein Symbol am Bestaetigen), nur
+              gleich breit in zwei Rasterspalten (Spezifikation 3.7).
+              „Abbrechen“ steht ZUERST: showModal() fokussiert das erste
+              fokussierbare Element, ein Enter direkt nach dem Oeffnen soll
+              nicht gegenzeichnen (Entscheidung Projektinhaber 25.11.2026). */}
           <div className="grid grid-cols-2 gap-2">
-            <Knopf
-              type="button"
-              betonung="haupt"
-              aria-busy={laeuft || undefined}
-              onClick={gegenzeichnenBestaetigen}
-            >
-              {GEGENZEICHNEN_JA}
-            </Knopf>
             <Knopf
               type="button"
               symbol="abbrechen"
@@ -900,6 +895,14 @@ export function Abschlussdetail({
               }}
             >
               {GEGENZEICHNEN_NEIN}
+            </Knopf>
+            <Knopf
+              type="button"
+              betonung="haupt"
+              aria-busy={laeuft || undefined}
+              onClick={gegenzeichnenBestaetigen}
+            >
+              {GEGENZEICHNEN_JA}
             </Knopf>
           </div>
         </div>

@@ -1220,4 +1220,31 @@ describe('Abschlussdetail: Symbole und gleich breite Füße (Spezifikation 3.7)'
     expect(symbolVon(ja)).toBeNull()
     expect(symbolVon(nein)).toBe('abbrechen')
   })
+
+  it('setzt „Abbrechen“ in der Rückfrage zuerst, damit es beim Öffnen den Fokus bekommt', () => {
+    // showModal() fokussiert das erste fokussierbare Element; die Attrappe in
+    // jsdom tut das nicht, darum zaehlt hier die Reihenfolge im DOM.
+    const beiGegenzeichnen = vi.fn()
+    rendere(
+      <Abschlussdetail
+        {...vorgaben}
+        zeile={ZEILE}
+        detail={LEERES_DETAIL}
+        darfGegenzeichnen
+        beiGegenzeichnen={beiGegenzeichnen}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: GEGENZEICHNEN }))
+
+    const frage = screen.getByRole('dialog', { name: GEGENZEICHNEN_FRAGE_TITEL })
+    const knoepfe = within(frage).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', GEGENZEICHNEN_JA])
+
+    // Abbrechen zeichnet nichts und schliesst die Rueckfrage.
+    const [abbrechen] = knoepfe
+    if (abbrechen === undefined) throw new Error('Kein Abbrechen-Knopf')
+    fireEvent.click(abbrechen)
+    expect(beiGegenzeichnen).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: GEGENZEICHNEN_FRAGE_TITEL })).toBeNull()
+  })
 })
