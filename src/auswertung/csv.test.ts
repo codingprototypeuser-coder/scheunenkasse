@@ -22,7 +22,7 @@ const PILS: AuswertungArtikelZeile = {
 describe('umsatzJePreislisteCsv', () => {
   it('schreibt Kopf und eine Zeile je Artikel und Preisliste, Betraege als Dezimalzahl', () => {
     const z = zeilen(umsatzJePreislisteCsv([PILS]))
-    expect(z[0]).toBe('Getränk;Größe;Preisliste;Menge;Umsatz;Verdienst (Verkauf minus Einkauf);Verdienst unvollständig')
+    expect(z[0]).toBe('Getränk;Größe;Preisliste;Menge (Stück);Umsatz;Verdienst (Verkauf minus Einkauf);Verdienst unvollständig')
     expect(z[1]).toBe('Pils;0,5 l;Normale Preise;12;36,00;12,00;nein')
   })
 
@@ -44,7 +44,7 @@ describe('ranglisteCsv', () => {
       menge: 12, umsatzCent: 3600, rohertragCent: -50, rohertragUnvollstaendig: false,
     }
     const z = zeilen(ranglisteCsv([gesamt]))
-    expect(z[0]).toBe('Getränk;Größe;Menge;Umsatz;Verdienst (Verkauf minus Einkauf);Verdienst unvollständig')
+    expect(z[0]).toBe('Getränk;Größe;Menge (Stück);Umsatz;Verdienst (Verkauf minus Einkauf);Verdienst unvollständig')
     expect(z[1]).toBe('Pils;0,5 l;12;36,00;-0,50;nein')
   })
 })

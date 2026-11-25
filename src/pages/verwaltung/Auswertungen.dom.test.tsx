@@ -338,6 +338,31 @@ describe('Auswertungen', () => {
     expect(mengeKopf.getAttribute('aria-sort')).toBe('descending')
   })
 
+  it('nennt jede Menge mit „Stück“, in beiden Ansichten samt Summen- und Gesamtzeile', async () => {
+    // Nutzerrueckmeldung: eine nackte Zahl liess offen, ob Flaschen oder
+    // Kaesten gemeint sind. Hauskonvention wie Bestand.tsx: Einheit in der Zelle.
+    stelleDatenBereit()
+    render(<Auswertungen client={CLIENT} />)
+    await setzeGueltigenZeitraum()
+    await waitFor(() => screen.getByText('Cola 0,33 l'))
+
+    const mengen = (tabelle: HTMLElement) =>
+      within(tabelle)
+        .getAllByRole('cell')
+        .filter((zelle) => zelle.getAttribute('data-label') === 'Menge')
+        .map((zelle) => zelle.textContent)
+
+    const jePreisliste = mengen(screen.getByRole('table'))
+    expect(jePreisliste.length).toBeGreaterThan(0)
+    for (const text of jePreisliste) expect(text).toMatch(/^\d+ Stück$/)
+    expect(jePreisliste).toContain('10 Stück')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
+    const jeGetraenk = mengen(screen.getByRole('table'))
+    expect(jeGetraenk.length).toBeGreaterThan(0)
+    for (const text of jeGetraenk) expect(text).toMatch(/^\d+ Stück$/)
+  })
+
   it('sortiert die Rangliste nach Rohertrag um; ein unbekannter Rohertrag faellt ans Ende', async () => {
     stelleDatenBereit()
     render(<Auswertungen client={CLIENT} />)
@@ -488,7 +513,7 @@ describe('Auswertungen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
     fireEvent.click(screen.getByRole('button', { name: 'Umsatz als CSV' }))
     expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[0]).toMatch(/^scheunenkasse-rangliste-je-artikel-/)
-    expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Getränk;Größe;Menge;')
+    expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Getränk;Größe;Menge (Stück);')
   })
 
   it('exportiert Gegenzeichnung und verspaetete Bons als CSV', async () => {

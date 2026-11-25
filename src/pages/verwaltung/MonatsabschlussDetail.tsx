@@ -182,7 +182,7 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
                     {artikelName(z.artikelBezeichnung, z.artikelGroesse)}
                   </td>
                   <td role="cell" data-label="Menge" className="py-2">
-                    {z.menge}
+                    {z.menge} Stück
                   </td>
                   <td role="cell" data-label="Umsatz" className="py-2">
                     <Betrag cent={z.umsatzCent} />

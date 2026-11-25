@@ -157,7 +157,9 @@ describe('DruckMonatsabschluss', () => {
     expect(within(jePreisliste).getAllByRole('row')).toHaveLength(3)
     expect(within(jePreisliste).getByRole('row', { name: /Dorffest/ }).textContent).toContain('unbekannt')
 
-    expect(screen.getByRole('table', { name: 'Rangliste je Getränk' })).toBeDefined()
+    expect(within(jePreisliste).getByRole('row', { name: /Dorffest/ }).textContent).toContain('2 Stück')
+    const rangliste = screen.getByRole('table', { name: 'Rangliste je Getränk' })
+    expect(within(rangliste).getAllByRole('cell').map((z) => z.textContent)).toContain('12 Stück')
     expect(screen.getByText('Ein Wareneingang wurde in einem anderen Monat erfasst.')).toBeDefined()
     expect(screen.getByText('Keine Lieferungen in diesem Monat')).toBeDefined()
     await waitFor(() => expect(document.title).toBe('Monatsabrechnung 2026-08, Stand vom 01.09.2026, 08:00'))

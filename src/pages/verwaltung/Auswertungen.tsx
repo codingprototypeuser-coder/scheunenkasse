@@ -525,7 +525,7 @@ function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreis
         </td>
         {mitPreislistenSpalte && <td role="cell" data-label="Preisliste" className="py-2" />}
         <td role="cell" data-label="Menge" className="py-2">
-          {gesamt.menge}
+          {gesamt.menge} Stück
         </td>
         <td role="cell" data-label="Umsatz" className="py-2">
           <Betrag cent={gesamt.umsatzCent} />
@@ -625,7 +625,7 @@ function TabelleJePreisliste({
                     {zeile.preislisteBezeichnung}
                   </td>
                   <td role="cell" data-label="Menge" className="py-2">
-                    {zeile.menge}
+                    {zeile.menge} Stück
                   </td>
                   <td role="cell" data-label="Umsatz" className="py-2">
                     <Betrag cent={zeile.umsatzCent} />
@@ -641,7 +641,7 @@ function TabelleJePreisliste({
                 </td>
                 <td role="cell" data-label="Preisliste" className="py-2" />
                 <td role="cell" data-label="Menge" className="py-2">
-                  {summe.menge}
+                  {summe.menge} Stück
                 </td>
                 <td role="cell" data-label="Umsatz" className="py-2">
                   <Betrag cent={summe.umsatzCent} />
@@ -699,7 +699,7 @@ function TabelleJeArtikel({
               {artikelName(zeile.artikelBezeichnung, zeile.artikelGroesse)}
             </td>
             <td role="cell" data-label="Menge" className="py-2">
-              {zeile.menge}
+              {zeile.menge} Stück
             </td>
             <td role="cell" data-label="Umsatz" className="py-2">
               <Betrag cent={zeile.umsatzCent} />

@@ -187,6 +187,11 @@ describe('MonatsabschlussDetail', () => {
     const labels = within(tabelle).getAllByRole('cell').map((zelle) => zelle.getAttribute('data-label'))
     expect(labels).toContain('Verdienst')
     expect(labels).not.toContain('Verdienst (Verkauf minus Einkauf)')
+    // Die Menge traegt ihre Einheit in der Zelle (Hauskonvention Bestand.tsx).
+    const menge = within(tabelle)
+      .getAllByRole('cell')
+      .find((zelle) => zelle.getAttribute('data-label') === 'Menge')
+    expect(menge?.textContent).toBe('1234 Stück')
   })
 
   it('spricht die einfachen Wörter: Stand vom statt Fassung, Erwartet, Gezählt, Unterschied, In den Tresor', async () => {

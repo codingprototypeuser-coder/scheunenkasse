@@ -28,7 +28,7 @@ function jaNein(wert: boolean): string {
 
 export function umsatzJePreislisteCsv(zeilen: AuswertungArtikelZeile[]): string {
   return csvErzeugen(
-    ['Getränk', 'Größe', 'Preisliste', 'Menge', 'Umsatz', VERDIENST, 'Verdienst unvollständig'],
+    ['Getränk', 'Größe', 'Preisliste', 'Menge (Stück)', 'Umsatz', VERDIENST, 'Verdienst unvollständig'],
     zeilen.map((z) => [
       z.artikelBezeichnung, z.artikelGroesse, z.preislisteBezeichnung, z.menge,
       betrag(z.umsatzCent), betrag(z.rohertragCent), jaNein(z.rohertragUnvollstaendig),
@@ -38,7 +38,7 @@ export function umsatzJePreislisteCsv(zeilen: AuswertungArtikelZeile[]): string 
 
 export function ranglisteCsv(zeilen: AuswertungArtikelGesamt[]): string {
   return csvErzeugen(
-    ['Getränk', 'Größe', 'Menge', 'Umsatz', VERDIENST, 'Verdienst unvollständig'],
+    ['Getränk', 'Größe', 'Menge (Stück)', 'Umsatz', VERDIENST, 'Verdienst unvollständig'],
     zeilen.map((z) => [
       z.artikelBezeichnung, z.artikelGroesse, z.menge,
       betrag(z.umsatzCent), betrag(z.rohertragCent), jaNein(z.rohertragUnvollstaendig),
