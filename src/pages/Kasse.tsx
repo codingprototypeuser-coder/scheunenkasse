@@ -325,7 +325,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
       // Artikel kommt nicht wieder, die Wiederholung ist keine Uhrfrage.
       const vorhanden = new Set(daten.artikel.map((a) => a.id))
       const ergebnis = abgleichen(aktuellerBon, vorhanden)
-      dispatch({ typ: 'ersetzen', bon: ergebnis.bon })
+      dispatch({ typ: 'abgleichen', bonId: m.bonId, artikelIds: vorhanden })
       setWarnung({
         titel: ARTIKEL_WEG_TITEL,
         saetze: [m.satz, ...ergebnis.entfernt.map((p) => artikelWegEntferntSatz(anzeigename(p)))],
