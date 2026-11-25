@@ -10,6 +10,7 @@ import { Neuladensymbol } from '../components/Neuladensymbol'
 import { Rueckfrage } from '../components/Rueckfrage'
 import { useNavigationssperre } from '../components/navigationssperreKontext'
 import { Warten } from '../components/Warten'
+import { abonniereBestand, ladeBestandsmengen, mitLiveBestand } from '../data/bestandLive'
 import { kassiereBon, ladeKasse } from '../data/kasse'
 import { Bezahlen } from '../kasse/Bezahlen'
 import { Bonbereich } from '../kasse/Bonbereich'
@@ -43,6 +44,7 @@ import { AppError, zuAppError } from '../lib/errors'
 import { rueckgeldCent } from '../lib/money'
 import type { Kassenclient } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
+import { useLiveBestand } from '../lib/useLiveBestand'
 import { KasseFestpreise } from './KasseFestpreise'
 
 /**
@@ -118,6 +120,16 @@ export function Kasse({ client }: { client: Kassenclient }) {
   const { profil } = useSession()
   const { setzeSperrsatz } = useNavigationssperre()
   const zustand = useAsync(() => ladeKasse(client), [client])
+  // N-03: Bestandsaenderungen anderer Geraete live. Das Overlay geht NUR in
+  // die Kacheln (siehe `angebotene` unten) und nie in `zustand.daten`: Der
+  // Ankunftseffekt, die Marke und `datenRef` haengen an der Identitaet der
+  // geladenen Daten, und ein Ereignis ist keine Ankunft.
+  const liveMengen = useLiveBestand(
+    (handler) => abonniereBestand(client, handler),
+    () => ladeBestandsmengen(client),
+    [client],
+    zustand.daten,
+  )
   const [bon, dispatch] = useReducer(bonReducer, null)
   const [versuch, setVersuch] = useState<Versuch>({ status: 'ruhe' })
   const [bezahlenOffen, setBezahlenOffen] = useState(false)
@@ -671,7 +683,17 @@ export function Kasse({ client }: { client: Kassenclient }) {
     return () => document.removeEventListener('visibilitychange', beiSichtbarkeit)
   }, [zustand.laedtNach, gesperrt, neuLaden])
 
-  const angebotene = daten === null ? [] : daten.artikel.filter((a) => a.angeboten)
+  // Der Live-Bestand aendert nur Zahl und Marke einer Kachel, nie das Angebot
+  // und nie den offenen Bon: Der Bon friert beim Antippen Name und Preis ein,
+  // die Menge im Lager steht darin gar nicht.
+  const angebotene =
+    daten === null
+      ? []
+      : mitLiveBestand(
+          daten.artikel.filter((a) => a.angeboten),
+          (a) => a.id,
+          liveMengen,
+        )
 
   // Die EINE Statusregion: genau einer von vier Inhalten (Entwurf, „Der
   // Bon-Bereich“), in dieser Reihenfolge — Sperrhinweis, Buchungssatz, Warnung,

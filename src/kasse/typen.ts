@@ -15,6 +15,8 @@ export interface Kassenartikel {
   kategorieName: string
   kategorieSortierung: number
   menge: number
+  /** Gefuehrt, damit der Live-Bestand (N-03) die Marken neu rechnen kann. */
+  mindestbestand: number
   /** F-32: menge < mindestbestand. */
   unterMindestbestand: boolean
   /** F-35: menge < 0. */

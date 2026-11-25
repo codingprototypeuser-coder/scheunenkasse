@@ -3,6 +3,7 @@ import type { Database } from '../lib/database.types'
 import { AppError, zuAppError } from '../lib/errors'
 import { ladeVerkaufspreise } from './artikel'
 import { ladeAktivePreisliste } from './preisliste'
+import { bestandsmarken } from './bestandLive'
 import type { Auftrag, Kassenantwort, Kassenartikel, Kassendaten } from '../kasse/typen'
 
 /**
@@ -52,8 +53,8 @@ function zuKassenartikel(zeile: KassenartikelZeile): Kassenartikel {
     kategorieName: zeile.kategorie?.bezeichnung ?? '',
     kategorieSortierung: zeile.kategorie?.sortierung ?? 0,
     menge,
-    unterMindestbestand: menge < zeile.mindestbestand,
-    negativ: menge < 0,
+    mindestbestand: zeile.mindestbestand,
+    ...bestandsmarken(menge, zeile.mindestbestand),
     // Eine fehlende Kategorie-Einbettung ist kein Angebot: fail-closed.
     angeboten: zeile.aktiv && (zeile.kategorie?.aktiv ?? false),
   }

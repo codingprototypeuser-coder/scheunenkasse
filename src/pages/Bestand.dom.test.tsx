@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Bestand } from './Bestand'
 import { SitzungKontext } from '../auth/sitzungKontext'
@@ -8,6 +8,8 @@ import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
 import type { BestandZeile, Bruch } from '../data/bestand'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
 import { ladeBestellvorschlag } from '../data/wareneingang'
+import { abonniereBestand, ladeBestandsmengen } from '../data/bestandLive'
+import type { LiveBestandHandler } from '../lib/useLiveBestand'
 import { AppError } from '../lib/errors'
 import { neueKennung } from '../lib/kennung'
 import type { Kassenclient } from '../lib/supabase'
@@ -42,7 +44,22 @@ vi.mock('../data/wareneingang')
 /** Die Kennung des Bruchdialogs: je Aufruf eine neue, damit "gleich" und "neu" messbar sind. */
 vi.mock('../lib/kennung')
 
+/**
+ * Der Live-Bestand (N-03): Abo und Nachladen sind ersetzt, das Einrechnen
+ * (mitLiveBestand, bestandsmarken) bleibt echt. Eine Fabrik und kein
+ * Automock, weil der Automock das Original erst laden muesste.
+ */
+vi.mock('../data/bestandLive', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../data/bestandLive')>()),
+  abonniereBestand: vi.fn(),
+  ladeBestandsmengen: vi.fn(),
+}))
+
 const CLIENT = {} as Kassenclient
+
+/** Der Handler, den die Seite dem Abo zuletzt uebergeben hat. */
+let live: LiveBestandHandler | null = null
+const liveAbmelden = vi.fn()
 
 /**
  * Drei Zeilen, die alle drei Faelle abdecken — und ohne die dritte waere
@@ -125,6 +142,12 @@ beforeEach(() => {
   vi.mocked(ladeBruchliste).mockResolvedValue([])
   let zaehler = 0
   vi.mocked(neueKennung).mockImplementation(() => `kennung-${++zaehler}`)
+  live = null
+  vi.mocked(abonniereBestand).mockImplementation((_client, handler) => {
+    live = handler
+    return liveAbmelden
+  })
+  vi.mocked(ladeBestandsmengen).mockResolvedValue(new Map())
 })
 
 function sitzungMit(profil: NutzerProfil | null): Sitzung {
@@ -1126,5 +1149,68 @@ describe('Bestand: Bruch eintragen', () => {
     fireEvent.click(within(hinweis).getByRole('button', { name: 'Erneut versuchen' }))
 
     expect(await screen.findByText('\u201EKasten gekippt\u201C')).toBeDefined()
+  })
+})
+
+describe('Bestand: live (N-03)', () => {
+  function ereignis(artikelId: string, menge: number) {
+    if (live === null) throw new Error('kein Abo')
+    const handler = live
+    act(() => handler.beiMenge(artikelId, menge))
+  }
+
+  it('abonniert mit dem Client der Seite', async () => {
+    await baueMitBestand([PILS])
+    expect(vi.mocked(abonniereBestand).mock.calls[0]?.[0]).toBe(CLIENT)
+  })
+
+  it('uebernimmt den Absolutwert eines Ereignisses und rechnet die Marke neu', async () => {
+    await baueMitBestand([KAFFEE, PILS])
+
+    ereignis('a-pils', 7)
+    expect(within(zeileVon('Pils 0,5 l')).getAllByRole('cell')[2]?.textContent).toBe('7 Stück')
+
+    ereignis('a-kaffee', -3)
+    expect(within(zeileVon('Kaffee')).getAllByRole('cell')[2]?.textContent).toBe('-3 Stück unter null')
+    // Kein Neuladen der Seite: das Ereignis IST der Wert.
+    expect(ladeBestand).toHaveBeenCalledTimes(1)
+  })
+
+  it('laedt beim Verbinden den Bestand nach und zeigt ihn', async () => {
+    await baueMitBestand([PILS])
+    vi.mocked(ladeBestandsmengen).mockResolvedValue(new Map([['a-pils', 11]]))
+
+    await act(async () => {
+      live?.beiVerbunden()
+      await Promise.resolve()
+    })
+
+    expect(ladeBestandsmengen).toHaveBeenCalledWith(CLIENT)
+    expect(within(zeileVon('Pils 0,5 l')).getAllByRole('cell')[2]?.textContent).toBe('11 Stück')
+  })
+
+  it('zeigt im offenen Bruchdialog den Live-Bestand unter „Gerade da“', async () => {
+    await baueMitBestand([BIER_HELL])
+    const dialog = await oeffneBruchdialog()
+
+    ereignis('a-bier-hell', 20)
+
+    expect(within(dialog).getByText('Gerade da: 20 Stück')).toBeDefined()
+  })
+
+  it('meldet das Abo beim Verlassen der Seite ab', async () => {
+    vi.mocked(ladeBestand).mockResolvedValue([PILS])
+    const { unmount } = render(
+      <SitzungKontext.Provider value={sitzungMit({ id: 'p', anzeigename: 'A', rolle: 'benutzer', aktiv: true })}>
+        <MemoryRouter>
+          <Bestand client={CLIENT} />
+        </MemoryRouter>
+      </SitzungKontext.Provider>,
+    )
+    await screen.findByRole('table')
+
+    unmount()
+
+    expect(liveAbmelden).toHaveBeenCalledTimes(1)
   })
 })

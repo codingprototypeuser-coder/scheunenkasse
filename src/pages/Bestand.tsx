@@ -11,6 +11,7 @@ import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { Neuladensymbol } from '../components/Neuladensymbol'
 import { Warten } from '../components/Warten'
 import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
+import { abonniereBestand, ladeBestandsmengen, mitLiveBestand } from '../data/bestandLive'
 import type { BestandZeile } from '../data/bestand'
 import { ladeBestellvorschlag } from '../data/wareneingang'
 import { artikelName } from '../lib/artikelname'
@@ -19,6 +20,7 @@ import { formatiereZeitpunkt } from '../lib/datetime'
 import { leseGanzzahl } from '../lib/ganzzahl'
 import { neueKennung } from '../lib/kennung'
 import { useAsync } from '../lib/useAsync'
+import { useLiveBestand } from '../lib/useLiveBestand'
 import type { Kassenclient } from '../lib/supabase'
 
 /**
@@ -33,10 +35,12 @@ import type { Kassenclient } from '../lib/supabase'
  * `import { supabase }` hier zoege diesen Wurf in jeden Test, der die Seite
  * rendert. Die Datenbank kennt allein src/data/bestand.ts.
  *
- * KEIN REALTIME. Die Ansicht laedt beim Oeffnen; der Live-Kanal ist Etappe 7.
- * Bis dahin traegt der Knopf "Neu laden" ueber neuLaden() aus useAsync die
- * Aktualisierung — ohne ihn bliebe am Tresen nur, die ganze Seite neu zu
- * laden, worauf niemand kommt.
+ * LIVE SEIT ERGAENZUNG 3.10 (N-03). Die Ansicht laedt beim Oeffnen, und
+ * danach fuehrt useLiveBestand die Spalte "Bestand" samt Marken nach, sobald
+ * ein anderes Geraet kassiert, Bruch eintraegt oder nachzaehlt. Der Knopf
+ * "Neu laden" bleibt: Er holt auch Namen, Mindestbestand, den
+ * Bestellvorschlag und die Bruchliste, die nicht live sind — und er ist der
+ * Weg, wenn das Abo ausgefallen ist.
  *
  * DIE BEIDEN MARKIERUNGEN WERDEN NICHT HIER GERECHNET. `unterMindestbestand`
  * (F-32) und `negativ` (F-35) sind Aussagen ueber den Artikel und kommen als
@@ -342,7 +346,16 @@ export function Bestand({ client }: { client: Kassenclient }) {
   const { profil } = useSession()
   const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')
 
-  const alle = zustand.phase === 'bereit' ? zustand.daten : []
+  // N-03: Das Overlay aus Absolutwerten ueber die geladenen Zeilen. Der
+  // Bestellvorschlag bleibt beim geladenen Stand (er rechnet in Postgres).
+  const liveMengen = useLiveBestand(
+    (handler) => abonniereBestand(client, handler),
+    () => ladeBestandsmengen(client),
+    [client],
+    zustand.daten,
+  )
+  const alle =
+    zustand.phase === 'bereit' ? mitLiveBestand(zustand.daten, (z) => z.artikelId, liveMengen) : []
   const gezeigt = alle.filter((zeile) => passt(zeile, filter))
   const vorschlagZeilen = vorschlag.phase === 'bereit' ? vorschlag.daten : []
 
@@ -486,7 +499,9 @@ export function Bestand({ client }: { client: Kassenclient }) {
       {bruchZiel !== null && (
         <BruchDialog
           client={client}
-          zeile={bruchZiel}
+          // Die LIVE-Zeile, nicht der Schnappschuss vom Oeffnen: „Gerade da“
+          // soll stimmen, auch wenn am Tresen inzwischen verkauft wurde.
+          zeile={alle.find((z) => z.artikelId === bruchZiel.artikelId) ?? bruchZiel}
           onFertig={beiBruchFertig}
           onAbbrechen={beiBruchAbbruch}
         />

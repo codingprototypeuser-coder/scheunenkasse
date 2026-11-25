@@ -7,6 +7,8 @@ import type { Navigationssperre } from '../components/navigationssperreKontext'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import { kassiereBon, ladeKasse } from '../data/kasse'
+import { abonniereBestand, ladeBestandsmengen } from '../data/bestandLive'
+import type { LiveBestandHandler } from '../lib/useLiveBestand'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
 import type { Kassenantwort, Kassenartikel, Kassendaten } from '../kasse/typen'
 import { AppError } from '../lib/errors'
@@ -31,7 +33,21 @@ import type { Kassenclient } from '../lib/supabase'
  */
 vi.mock('../data/kasse')
 
+/**
+ * Der Live-Bestand (N-03): Abo und Nachladen ersetzt, das Einrechnen echt.
+ * Fabrik statt Automock, siehe Bestand.dom.test.tsx.
+ */
+vi.mock('../data/bestandLive', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../data/bestandLive')>()),
+  abonniereBestand: vi.fn(),
+  ladeBestandsmengen: vi.fn(),
+}))
+
 const CLIENT = {} as Kassenclient
+
+/** Der Handler, den die Seite dem Abo zuletzt uebergeben hat. */
+let live: LiveBestandHandler | null = null
+const liveAbmelden = vi.fn()
 
 const PILS: Kassenartikel = {
   id: 'a-pils',
@@ -41,6 +57,7 @@ const PILS: Kassenartikel = {
   kategorieName: 'Bier',
   kategorieSortierung: 10,
   menge: 12,
+  mindestbestand: 10,
   unterMindestbestand: false,
   negativ: false,
   angeboten: true,
@@ -54,6 +71,7 @@ const COLA: Kassenartikel = {
   kategorieName: 'Alkoholfrei',
   kategorieSortierung: 20,
   menge: 3,
+  mindestbestand: 10,
   unterMindestbestand: true,
 }
 /** Deaktiviert: lesbar, nicht angeboten — bleibt bei einem Abgleich im Bon (Fall 41). */
@@ -320,6 +338,12 @@ function auftragNr(index: number) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  live = null
+  vi.mocked(abonniereBestand).mockImplementation((_client, handler) => {
+    live = handler
+    return liveAbmelden
+  })
+  vi.mocked(ladeBestandsmengen).mockResolvedValue(new Map())
   // FRISCHES OBJEKT JE AUFRUF, nicht mockResolvedValue(DATEN): So verhaelt es
   // sich in der Anwendung, denn ladeKasse baut je Aufruf ein neues Objekt.
   // Bis zur Umstellung der Marke auf `abDurchlauf` haftete daran mehr — der
@@ -2424,5 +2448,67 @@ describe('Kasse', () => {
     expect(imDialog.queryByText('Der Auftrag ist leer.')).toBeNull()
     // Und er kommt benutzbar zurueck, nicht bloss leer.
     expect(imDialog.getByRole('button', { name: 'Buchen' }).getAttribute('aria-disabled')).toBeNull()
+  })
+})
+
+describe('Kasse: Bestand live (N-03)', () => {
+  function ereignis(artikelId: string, menge: number) {
+    if (live === null) throw new Error('kein Abo')
+    const handler = live
+    act(() => handler.beiMenge(artikelId, menge))
+  }
+
+  it('setzt die Bestandsmarke einer Kachel aus dem Absolutwert, ohne die Kasse neu zu laden', async () => {
+    baue()
+    await warteAufKacheln()
+    const pils = () => kacheln().getByRole('button', { name: /^Pils/ })
+    expect(within(pils()).queryByText(/^Bestand/)).toBeNull()
+
+    ereignis('a-pils', 4)
+    expect(within(pils()).getByText('Bestand 4')).toBeDefined()
+
+    ereignis('a-pils', -2)
+    expect(within(pils()).getByText('Bestand −2')).toBeDefined()
+
+    // Wieder ueber der Grenze: die Marke verschwindet.
+    ereignis('a-pils', 30)
+    expect(within(pils()).queryByText(/^Bestand/)).toBeNull()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+  })
+
+  it('laesst den offenen Bon unberuehrt', async () => {
+    baue()
+    await fuelleBon()
+    const vorher = screen.getByRole('region', { name: 'Offener Bon' }).textContent
+
+    ereignis('a-pils', 1)
+    ereignis('a-cola', -5)
+
+    expect(screen.getByRole('region', { name: 'Offener Bon' }).textContent).toBe(vorher)
+    expect(within(kacheln().getByRole('button', { name: /^Cola/ })).getByText('Bestand −5')).toBeDefined()
+  })
+
+  it('laedt beim Verbinden nur den Bestand nach, nicht die ganze Kasse', async () => {
+    baue()
+    await warteAufKacheln()
+    vi.mocked(ladeBestandsmengen).mockResolvedValue(new Map([['a-pils', 2]]))
+
+    await act(async () => {
+      live?.beiVerbunden()
+      await Promise.resolve()
+    })
+
+    expect(ladeBestandsmengen).toHaveBeenCalledWith(CLIENT)
+    expect(within(kacheln().getByRole('button', { name: /^Pils/ })).getByText('Bestand 2')).toBeDefined()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+  })
+
+  it('meldet das Abo beim Verlassen der Kasse ab', async () => {
+    const { unmount } = baue()
+    await warteAufKacheln()
+
+    unmount()
+
+    expect(liveAbmelden).toHaveBeenCalledTimes(1)
   })
 })

@@ -176,6 +176,7 @@ describe('ladeKassenartikel', () => {
         kategorieName: 'Bier',
         kategorieSortierung: 10,
         menge: 12,
+        mindestbestand: 10,
         unterMindestbestand: false,
         negativ: false,
         angeboten: true,

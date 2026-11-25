@@ -1,5 +1,6 @@
 import type { Kassenclient } from '../lib/supabase'
 import { AppError, zuAppError } from '../lib/errors'
+import { bestandsmarken } from './bestandLive'
 
 /**
  * Der Bestand, wie die Bestandsansicht (Aufgabe 16) und die Zaehlmaske
@@ -119,9 +120,9 @@ function zuBestandZeile(zeile: BestandRohzeile): BestandZeile {
     // `<=`), menge = mindestbestand - 1 ist es. menge = 0 bei mindestbestand
     // = 0 ist weder das eine noch das andere; menge = -1 ist beides, solange
     // der Mindestbestand nicht negativ ist. Das ist kein Fehler, sondern folgt
-    // aus der Ordnung.
-    unterMindestbestand: menge < zeile.mindestbestand,
-    negativ: menge < 0,
+    // aus der Ordnung. Die Regel selbst steht in bestandsmarken
+    // (src/data/bestandLive.ts), damit der Live-Bestand dieselbe rechnet.
+    ...bestandsmarken(menge, zeile.mindestbestand),
     aktiv: zeile.aktiv,
   }
 }

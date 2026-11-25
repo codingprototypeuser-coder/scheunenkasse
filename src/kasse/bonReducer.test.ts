@@ -12,7 +12,7 @@ import {
 
 const PILS: Kassenartikel = {
   id: 'a-pils', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k-bier', kategorieName: 'Bier',
-  kategorieSortierung: 10, menge: 12, unterMindestbestand: false, negativ: false, angeboten: true,
+  kategorieSortierung: 10, menge: 12, mindestbestand: 10, unterMindestbestand: false, negativ: false, angeboten: true,
 }
 const COLA: Kassenartikel = { ...PILS, id: 'a-cola', bezeichnung: 'Cola', groesse: '0,33 l' }
 const LISTE = 'pl-standard'

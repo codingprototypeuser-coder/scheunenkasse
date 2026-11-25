@@ -578,8 +578,10 @@ export const HILFE = {
           die Zeile erst, wenn diese Kasse neu lädt.
         </li>
         <li>
-          „Kasse neu laden“ neben dem Suchfeld holt Getränke und Preise frisch.
-          Das ist nötig, wenn jemand anders gerade etwas geändert hat.
+          Steht an einer Kachel „Bestand 3“, zählt die Zahl von selbst mit,
+          auch wenn an einem anderen Gerät verkauft wird. „Kasse neu laden“ neben dem Suchfeld
+          holt Getränke und Preise frisch. Das ist nötig, wenn jemand anders
+          gerade etwas geändert hat.
         </li>
       </ul>
     ),
@@ -599,7 +601,10 @@ export const HILFE = {
           Verwalter gibt es dazu „Einkaufsliste“.
         </li>
         <li>Die Tabelle darunter zeigt die passenden Getränke.</li>
-        <li>„Neu laden“ holt den Stand frisch.</li>
+        <li>
+          Die Zahlen laufen von selbst mit, auch wenn an einem anderen Gerät
+          verkauft wird. „Neu laden“ holt alles frisch, auch die Einkaufsliste.
+        </li>
         <li>
           Ist eine Flasche kaputtgegangen: in der Zeile des Getränks auf „Bruch
           eintragen“ tippen, die Anzahl und kurz den Grund angeben, dann „Bruch
