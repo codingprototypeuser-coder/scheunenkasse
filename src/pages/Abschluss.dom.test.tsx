@@ -930,6 +930,23 @@ describe('Zählformular', () => {
     expect(within(dialog).queryByText(/Übergabe/)).toBeNull()
   })
 
+  it('zeigt in der Rueckfrage den Anlass mit Doppelpunkt statt Gedankenstrich', async () => {
+    // Bildschirmtexte tragen keine Gedankenstriche; dieselbe Schreibweise wie
+    // die Wochenuebersicht und der Teilen-Text (anlassMitNotiz).
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByLabelText('Test'))
+    fireEvent.change(screen.getByLabelText('Bezeichnung (optional)'), {
+      target: { value: '  Sommerfest ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Test: Sommerfest')).toBeDefined()
+    expect(within(dialog).queryByText(/—/)).toBeNull()
+  })
+
   it('schickt nur die gezaehlten Stueckelungen an die Datenbank', async () => {
     await baueMitPeriode()
     fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
@@ -1198,7 +1215,7 @@ describe('Anlass', () => {
 
     // Der Dialog liest den Anlass vor. Das ist der einzige Schutz gegen den
     // stillen Falscheintrag, denn nach dem Buchen ist er unveraenderlich.
-    expect(screen.getByText('Test — Sommerfest 2026')).toBeDefined()
+    expect(screen.getByText('Test: Sommerfest 2026')).toBeDefined()
 
     fireEvent.click(screen.getByRole('button', { name: 'Ja, abrechnen' }))
 

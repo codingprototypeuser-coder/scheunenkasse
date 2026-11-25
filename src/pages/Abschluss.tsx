@@ -25,7 +25,7 @@ import {
   ladePeriode,
 } from '../data/kassenabschluss'
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
-import { ANLASS_NAME } from '../abschluss/anlass'
+import { ANLASS_NAME, anlassMitNotiz } from '../abschluss/anlass'
 import { abrechnungTeiltext } from '../abschluss/teiltext'
 import { Unterschiedsatz } from '../abschluss/Unterschiedsatz'
 import {
@@ -1307,9 +1307,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
             <dt>Wofür?</dt>
             <dd className="text-right">
-              {anlassNotiz.trim() === ''
-                ? ANLASS_NAME[anlassArt]
-                : `${ANLASS_NAME[anlassArt]} — ${anlassNotiz.trim()}`}
+              {anlassMitNotiz(anlassArt, anlassNotiz)}
             </dd>
             <dt>Gezählt</dt>
             <dd className="text-right">
