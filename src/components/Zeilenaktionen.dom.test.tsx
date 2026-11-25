@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import { render } from '@testing-library/react'
+import { Zeilenaktionen } from './Zeilenaktionen'
+
+function raster(knoepfe: number, mitLuecke = false) {
+  const { container } = render(
+    <Zeilenaktionen>
+      {Array.from({ length: knoepfe }, (_, i) => <button key={i}>Knopf {i}</button>)}
+      {mitLuecke && false}
+    </Zeilenaktionen>,
+  )
+  return container.firstElementChild?.className ?? ''
+}
+
+describe('Zeilenaktionen', () => {
+  it('stellt am Rechner bis zu zwei Knoepfe nebeneinander, gleich breit', () => {
+    const klassen = raster(2)
+    expect(klassen).toContain('md:grid-flow-col')
+    // auto-cols-[1fr] und nicht auto-cols-fr: minmax(0,1fr) liess den Text
+    // ueber den Knopf laufen (gemessen am 25.11.2026).
+    expect(klassen).toContain('md:auto-cols-[1fr]')
+    expect(klassen).not.toContain('md:auto-cols-fr ')
+  })
+
+  it('stellt ab drei Knoepfen auch am Rechner untereinander', () => {
+    expect(raster(3)).toContain('md:grid-cols-1')
+    expect(raster(3)).not.toContain('md:grid-flow-col')
+  })
+
+  it('zaehlt einen nicht gerenderten Knopf nicht mit', () => {
+    expect(raster(2, true)).toContain('md:grid-flow-col')
+  })
+
+  it('verhindert den Umbruch im Knopf und fordert am Rechner die volle Breite ein', () => {
+    const klassen = raster(2)
+    expect(klassen).toContain('[&>*]:whitespace-nowrap')
+    expect(klassen).toContain('md:w-max')
+  })
+})

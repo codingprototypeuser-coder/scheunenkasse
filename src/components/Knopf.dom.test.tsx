@@ -58,4 +58,28 @@ describe('Knopf', () => {
 
     expect(screen.getByRole('button', { name: 'Kassieren' }).className).toContain('bg-primaer')
   })
+
+  it('setzt das Symbol vor das Wort, ohne den zugaenglichen Namen zu aendern', () => {
+    render(<Knopf symbol="bearbeiten">Bearbeiten</Knopf>)
+
+    const knopf = screen.getByRole('button', { name: 'Bearbeiten' })
+    const svg = knopf.firstElementChild
+    expect(svg?.tagName.toLowerCase()).toBe('svg')
+    expect(svg?.getAttribute('aria-hidden')).toBe('true')
+    expect(knopf.className).toContain('inline-flex')
+  })
+
+  it('laesst einen Knopf ohne Symbol in der bisherigen Bauform', () => {
+    render(<Knopf>Speichern</Knopf>)
+
+    const knopf = screen.getByRole('button', { name: 'Speichern' })
+    expect(knopf.querySelector('svg')).toBeNull()
+    expect(knopf.className).not.toContain('inline-flex')
+  })
+
+  it('faerbt die Gefahr-Betonung mit dem Token gefahr', () => {
+    render(<Knopf betonung="gefahr">Löschen</Knopf>)
+
+    expect(screen.getByRole('button', { name: 'Löschen' }).className).toContain('bg-gefahr')
+  })
 })

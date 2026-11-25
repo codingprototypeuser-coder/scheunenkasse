@@ -183,3 +183,14 @@ describe('Teilenknopf', () => {
     warn.mockRestore()
   })
 })
+
+describe('Teilenknopf: Symbol (Spezifikation 3.7)', () => {
+  it('trägt das Symbol teilen vor dem Wort und heisst weiter „Teilen“', () => {
+    render(<Teilenknopf auftrag={ohneDateien} />)
+    const knopf = screen.getByRole('button', { name: 'Teilen' })
+    const bild = knopf.querySelector('svg')
+    expect(bild?.getAttribute('data-symbol')).toBe('teilen')
+    expect(bild?.getAttribute('aria-hidden')).toBe('true')
+    expect(knopf.firstChild).toBe(bild)
+  })
+})

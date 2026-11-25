@@ -350,13 +350,14 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
     display: none;
   }
 
-  /* Die Handlungen stehen unten rechts. AN `data-label` GEBUNDEN und nicht an
-     `:last-child`: Die Bestandstabelle hat gar keine Aktionsspalte, dort ist
-     die letzte Zelle „Mindestbestand“ — die bekam so als einzige Zeile eine
-     andere Ausrichtung als ihre Nachbarn. */
+  /* Die Handlungen stehen unten, in voller Kartenbreite untereinander
+     (<Zeilenaktionen>, Spezifikation 3.7); bis 25.11.2026 rechtsbuendig und
+     verschieden breit umgebrochen. AN `data-label` GEBUNDEN und nicht an
+     `:last-child`: Nicht jede Tabelle hat eine Aktionsspalte (die
+     Lieferscheine in Einkauf.tsx etwa nicht), und dort ist die letzte Zelle
+     eine Angabe, die eine Beschriftung braucht. */
   .kartenliste td[data-label='Aktionen'] {
-    display: flex;
-    justify-content: flex-end;
+    display: block;
     padding-top: 0.25rem;
   }
 

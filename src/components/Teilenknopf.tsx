@@ -75,7 +75,7 @@ export function Teilenknopf({
     // `items-start`.
     <div className="flex flex-col">
       <div>
-        <Knopf type="button" aria-disabled={laeuft || undefined} onClick={beiKlick}>
+        <Knopf type="button" symbol="teilen" aria-disabled={laeuft || undefined} onClick={beiKlick}>
           Teilen
         </Knopf>
       </div>
