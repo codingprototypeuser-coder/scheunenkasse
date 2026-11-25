@@ -37,7 +37,9 @@ values ('22222222-2222-4222-8222-000000000901', 'zzz-test-E9-Pils', '0,5 l',
        ('22222222-2222-4222-8222-000000000902', 'zzz-test-E9-Cola', '0,33 l',
         '11111111-1111-4111-8111-000000000901', 12),
        ('22222222-2222-4222-8222-000000000903', 'zzz-test-E9-Alt', '0,5 l',
-        '11111111-1111-4111-8111-000000000901', 20);
+        '11111111-1111-4111-8111-000000000901', 20),
+       ('22222222-2222-4222-8222-000000000904', 'zzz-test-E9-Mate', '0,5 l',
+        '11111111-1111-4111-8111-000000000901', 24);
 
 update public.artikel set aktiv = false
  where id = '22222222-2222-4222-8222-000000000903';
@@ -674,6 +676,301 @@ insert into tap (zeile) select is(
                  '99999999-9999-4999-8999-000000000934',
                  '99999999-9999-4999-8999-000000000935')), 0::bigint,
   'kein gescheiterter Aufruf hinterlaesst einen halben Beleg');
+
+-- ---------------------------------------------------------------------------
+-- Die Packungsgroesse je Position (Spez 3.15, E9). Eigenes Getraenk ...904
+-- mit Kastengroesse 24, damit keine Zahl weiter oben sich bewegt. Die Faelle
+-- bauen aufeinander auf: Bestand und Einkaufspreis von ...904 wachsen von
+-- 940 bis 949, und jede Zusicherung nennt den Stand nach ihrem Beleg.
+--
+--   940  heute - 3   6 einzeln zu 89 Cent        Groesse 1
+--   941  heute - 2   2 Packungen zu 499 Cent     Groesse 6
+--   942  heute - 1   1 Kasten zu 2400 Cent       OHNE Schluessel: die
+--                                                Nutzlast der alten App
+--   943 bis 948      je ein unzulaessiger Wert, sonst gueltig
+--   949  heute - 10  1 einzeln zu 50 Cent        aelter als 940 bis 942
+--
+-- Gegen die alte Funktion, die den Schluessel nicht kennt, buchen 940 und
+-- 941 mit der Kastengroesse 24, und 943 bis 948 gehen ohne SK042 durch.
+-- ---------------------------------------------------------------------------
+
+do $packung_einzeln$
+begin
+  set local role authenticated;
+  insert into ergebnis values ('packung_einzeln', public.wareneingang_buchen(
+    '99999999-9999-4999-8999-000000000940'::uuid,
+    '33333333-3333-4333-8333-000000000901'::uuid,
+    ((now() at time zone 'Europe/Berlin')::date - 3),
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":6,"preis_je_gebinde_cent":89,"gebinde_groesse":1}]'::jsonb));
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('packung_einzeln', sqlstate || ' ' || sqlerrm);
+end;
+$packung_einzeln$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_einzeln'), null,
+  'eine Position mit gebinde_groesse 1 wird gebucht');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'summe_cent')::integer from ergebnis where schluessel = 'packung_einzeln'),
+  534, 'die Summe bleibt Anzahl mal Preis: 6 x 89 = 534');
+
+insert into tap (zeile) select is(
+  (select wp.gebinde_groesse from public.wareneingang_position wp
+    where wp.wareneingang_id = '99999999-9999-4999-8999-000000000940'), 1,
+  'die genannte Groesse 1 steht als Schnappschuss an der Position, nicht die Kastengroesse 24');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000904'), 6,
+  'der Bestand steigt um 6 x 1, nicht um 6 x 24');
+
+insert into tap (zeile) select is(
+  (select a.einkaufspreis_cent from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000904'), 89,
+  'der Einkaufspreis je Flasche ist round(89 / 1) = 89');
+
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'der Beleg ...940 besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
+do $packung_sechs$
+begin
+  set local role authenticated;
+  insert into ergebnis values ('packung_sechs', public.wareneingang_buchen(
+    '99999999-9999-4999-8999-000000000941'::uuid,
+    '33333333-3333-4333-8333-000000000901'::uuid,
+    ((now() at time zone 'Europe/Berlin')::date - 2),
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":2,"preis_je_gebinde_cent":499,"gebinde_groesse":6}]'::jsonb));
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('packung_sechs', sqlstate || ' ' || sqlerrm);
+end;
+$packung_sechs$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_sechs'), null,
+  'eine Position mit gebinde_groesse 6 wird gebucht');
+
+insert into tap (zeile) select is(
+  (select wp.gebinde_groesse from public.wareneingang_position wp
+    where wp.wareneingang_id = '99999999-9999-4999-8999-000000000941'), 6,
+  'die Packungsgroesse 6 steht an der Position');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000904'), 18,
+  'der Bestand steigt um 2 x 6 auf 18');
+
+insert into tap (zeile) select is(
+  (select a.einkaufspreis_cent from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000904'), 83,
+  'der Einkaufspreis je Flasche rechnet mit der Packungsgroesse: round(499 / 6) = 83');
+
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'der Beleg ...941 besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
+-- Die Nutzlast der alten App: kein Schluessel gebinde_groesse. Sie bucht wie
+-- vor Spez 3.15 mit der Kastengroesse des Getraenks.
+do $packung_ohne$
+begin
+  set local role authenticated;
+  insert into ergebnis values ('packung_ohne', public.wareneingang_buchen(
+    '99999999-9999-4999-8999-000000000942'::uuid,
+    '33333333-3333-4333-8333-000000000901'::uuid,
+    ((now() at time zone 'Europe/Berlin')::date - 1),
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":2400}]'::jsonb));
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('packung_ohne', sqlstate || ' ' || sqlerrm);
+end;
+$packung_ohne$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_ohne'), null,
+  'eine Position ohne gebinde_groesse wird gebucht wie bisher');
+
+insert into tap (zeile) select is(
+  (select wp.gebinde_groesse from public.wareneingang_position wp
+    where wp.wareneingang_id = '99999999-9999-4999-8999-000000000942'), 24,
+  'ohne Schluessel steht die Kastengroesse 24 des Getraenks an der Position');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000904'), 42,
+  'der Bestand steigt um 1 x 24 auf 42');
+
+insert into tap (zeile) select is(
+  (select a.einkaufspreis_cent from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000904'), 100,
+  'der Einkaufspreis je Flasche ist round(2400 / 24) = 100');
+
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'der Beleg ...942 besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
+-- Die unzulaessigen Werte, jeder einzeln und sonst gueltig: Gegen die alte
+-- Funktion buchte jeder von ihnen. Beim ersten wird zusaetzlich der Satz
+-- festgehalten.
+do $packung_fehler$
+declare code text;
+begin
+  set local role authenticated;
+
+  begin
+    perform public.wareneingang_buchen(
+      '99999999-9999-4999-8999-000000000943'::uuid,
+      '33333333-3333-4333-8333-000000000901'::uuid,
+      ((now() at time zone 'Europe/Berlin')::date - 1),
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":"6"}]'::jsonb);
+    code := 'kein Fehler';
+  exception when others then
+    code := sqlstate;
+    insert into befund values ('packung_satz', sqlstate || ' ' || sqlerrm);
+  end;
+  insert into befund values ('packung_text', code);
+
+  begin
+    perform public.wareneingang_buchen(
+      '99999999-9999-4999-8999-000000000944'::uuid,
+      '33333333-3333-4333-8333-000000000901'::uuid,
+      ((now() at time zone 'Europe/Berlin')::date - 1),
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":0}]'::jsonb);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('packung_0', code);
+
+  begin
+    perform public.wareneingang_buchen(
+      '99999999-9999-4999-8999-000000000945'::uuid,
+      '33333333-3333-4333-8333-000000000901'::uuid,
+      ((now() at time zone 'Europe/Berlin')::date - 1),
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":10000}]'::jsonb);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('packung_10000', code);
+
+  begin
+    perform public.wareneingang_buchen(
+      '99999999-9999-4999-8999-000000000946'::uuid,
+      '33333333-3333-4333-8333-000000000901'::uuid,
+      ((now() at time zone 'Europe/Berlin')::date - 1),
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":6.5}]'::jsonb);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('packung_bruch', code);
+
+  begin
+    perform public.wareneingang_buchen(
+      '99999999-9999-4999-8999-000000000947'::uuid,
+      '33333333-3333-4333-8333-000000000901'::uuid,
+      ((now() at time zone 'Europe/Berlin')::date - 1),
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":null}]'::jsonb);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('packung_json_null', code);
+
+  begin
+    perform public.wareneingang_buchen(
+      '99999999-9999-4999-8999-000000000948'::uuid,
+      '33333333-3333-4333-8333-000000000901'::uuid,
+      ((now() at time zone 'Europe/Berlin')::date - 1),
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":true}]'::jsonb);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('packung_true', code);
+
+  reset role;
+end;
+$packung_fehler$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_text'), 'SK042',
+  'gebinde_groesse als Zeichenkette "6" ergibt SK042 — der Typ zaehlt, nicht nur das Textmuster');
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_0'), 'SK042',
+  'gebinde_groesse 0 ergibt SK042 und kein 23514 aus der check-Bedingung');
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_10000'), 'SK042',
+  'gebinde_groesse 10000 ergibt SK042 — hoechstens 9999');
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_bruch'), 'SK042',
+  'gebinde_groesse 6.5 ergibt SK042 und kein englisches 22P02');
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_json_null'), 'SK042',
+  'gebinde_groesse als JSON-null ergibt SK042 — nur ein FEHLENDER Schluessel heisst Kastengroesse');
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_true'), 'SK042',
+  'gebinde_groesse true ergibt SK042');
+
+-- Ein aelterer Lieferschein mit Packungsgroesse: Der Bestand zaehlt mit, der
+-- Preis bleibt der der juengeren Lieferung 942 (F-21: gilt ab jetzt).
+do $packung_nachtrag$
+begin
+  set local role authenticated;
+  insert into ergebnis values ('packung_nachtrag', public.wareneingang_buchen(
+    '99999999-9999-4999-8999-000000000949'::uuid,
+    '33333333-3333-4333-8333-000000000901'::uuid,
+    ((now() at time zone 'Europe/Berlin')::date - 10),
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":50,"gebinde_groesse":1}]'::jsonb));
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('packung_nachtrag', sqlstate || ' ' || sqlerrm);
+end;
+$packung_nachtrag$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_nachtrag'), null,
+  'ein nachgetragener aelterer Lieferschein mit gebinde_groesse 1 wird gebucht');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000904'), 43,
+  'der Bestand steigt um 1 x 1 auf 43');
+
+insert into tap (zeile) select is(
+  (select a.einkaufspreis_cent from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000904'), 100,
+  'aber der Einkaufspreis bleibt 100 — eine spaetere Lieferung existiert (F-21)');
+
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'der Beleg ...949 besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
+
+insert into tap (zeile) select is(
+  (select count(*) from public.wareneingang
+    where id in ('99999999-9999-4999-8999-000000000943',
+                 '99999999-9999-4999-8999-000000000944',
+                 '99999999-9999-4999-8999-000000000945',
+                 '99999999-9999-4999-8999-000000000946',
+                 '99999999-9999-4999-8999-000000000947',
+                 '99999999-9999-4999-8999-000000000948')), 0::bigint,
+  'keine abgewiesene Packungsgroesse hinterlaesst einen Beleg');
+
+insert into tap (zeile) select alike(
+  (select code from befund where schluessel = 'packung_satz'),
+  'SK042 Eine Position nennt eine unzulässige Zahl Flaschen je Packung.%',
+  'die Abweisung nennt den eigenen Satz zur Packungsgroesse, nicht den allgemeinen Positionssatz');
 
 -- ---------------------------------------------------------------------------
 -- Der Schnappschuss, als Schnappschuss gemessen. Hausform: 040_einkauf.sql
