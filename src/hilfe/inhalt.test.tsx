@@ -229,7 +229,7 @@ describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
     return textAus(eintrag.erklaerung)
   }
 
-  it.each(['„Ändern“', '„Festpreise ändern“', '„Ausblenden“', '„Einblenden“', '„Ausgeblendete anzeigen“',
+  it.each(['„Bearbeiten“', '„Festpreise bearbeiten“', '„Ausblenden“', '„Einblenden“', '„Ausgeblendete anzeigen“',
     '„Löschen“', '„Jetzt beenden“', '„Gerade gelten Festpreise: …“'])('nennt %s auf der Karte', (knopf) => {
     expect(karte).toContain(knopf)
   })

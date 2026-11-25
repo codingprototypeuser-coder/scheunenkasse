@@ -860,7 +860,7 @@ export const HILFE = {
           einer Rückfrage.
         </li>
         <li>
-          „Ändern“ in der Zeile öffnet „Festpreise ändern“. Bezeichnung, Art der
+          „Bearbeiten“ in der Zeile öffnet „Festpreise bearbeiten“. Bezeichnung, Art der
           Gültigkeit, Zeitfenster und Wiederholung lassen sich jederzeit
           berichtigen, auch bei einer Liste, mit der schon kassiert wurde.
         </li>
@@ -1291,7 +1291,9 @@ export const HILFE = {
         <li>
           In der Zeile eines Kontos: „Rolle von …“ ändern, „Deaktivieren“ bzw.
           „Aktivieren“, „Bearbeiten“ für die Namen und „Passwort zurücksetzen“
-          für einen neuen Code.
+          für einen neuen Code. Vor dem Herabstufen einer Rolle, dem
+          Deaktivieren und dem Zurücksetzen kommt eine Rückfrage; „Abbrechen“
+          ist dort vorausgewählt.
         </li>
       </ol>
     ),
