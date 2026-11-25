@@ -23,6 +23,13 @@ describe('die haeufigen Faelle am Tresen', () => {
     expect(anmeldeFehler(authFehler('email_not_confirmed', 400)).message).toMatch(/bestätigt/)
   })
 
+  it('erklaert die abgeschaltete Selbstregistrierung ohne Spezifikationsnummer', () => {
+    // Nutzerrueckmeldung: "(F-02)" im Satz ist Projektsprache, kein Tresendeutsch.
+    const satz = anmeldeFehler(authFehler('signup_disabled', 422)).message
+    expect(satz).toBe('Selbstregistrierung ist abgeschaltet. Neue Konten legt ein Admin an. Bitte an einen Admin wenden.')
+    expect(satz).not.toMatch(/F-\d/)
+  })
+
   it('erklaert ein gesperrtes Konto', () => {
     expect(anmeldeFehler(authFehler('user_banned', 403)).message).toMatch(/gesperrt/)
   })

@@ -40,7 +40,7 @@ const SAETZE: Record<string, string> = {
   email_address_invalid: 'Diese E-Mail-Adresse ist nicht gültig.',
   request_timeout: 'Der Server hat nicht rechtzeitig geantwortet. Bitte es noch einmal versuchen.',
   signup_disabled:
-    'Selbstregistrierung ist abgeschaltet. Neue Konten legt ein Admin an (F-02). ' +
+    'Selbstregistrierung ist abgeschaltet. Neue Konten legt ein Admin an. ' +
     'Bitte an einen Admin wenden.',
 
   // Etappe 14, die Passwort-Ruecksetzung. GoTrue nennt einen falschen Code und
