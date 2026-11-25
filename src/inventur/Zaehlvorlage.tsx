@@ -77,7 +77,7 @@ export function Zaehlvorlage({
                 <label className="flex items-center gap-2">
                   <span className="sr-only">Gezählt (Stück) {name}</span>
                   {/* w-16 statt w-24 (Nutzerentscheidung vom 19.09.2026):
-                      Ein Soll ist eine Gebindezahl, nie ein Geldbetrag —
+                      Ein Soll ist eine Stueckzahl (Einzeleinheiten), nie ein Geldbetrag —
                       drei bis vier Ziffern reichen, und die Zeile brach bei
                       einem langen Artikelnamen ("Becks Alkoholfrei") in
                       zwei Zeilen um, weil "Stimmt" als Wortknopf keinen
