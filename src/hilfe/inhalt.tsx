@@ -1291,7 +1291,10 @@ export const HILFE = {
         <li>
           In der Zeile eines Kontos: „Rolle von …“ ändern, „Deaktivieren“ bzw.
           „Aktivieren“, „Bearbeiten“ für die Namen und „Passwort zurücksetzen“
-          für einen neuen Code. Vor dem Herabstufen einer Rolle, dem
+          für einen neuen Code. Am Rechner stehen dort nur die Symbole: Person
+          mit Kreuz (Deaktivieren), Person mit Haken (Aktivieren), Stift
+          (Bearbeiten) und Schlüssel (Passwort zurücksetzen); der Name
+          erscheint beim Darüberfahren. Vor dem Herabstufen einer Rolle, dem
           Deaktivieren und dem Zurücksetzen kommt eine Rückfrage; „Abbrechen“
           ist dort vorausgewählt.
         </li>

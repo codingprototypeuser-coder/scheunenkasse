@@ -82,3 +82,17 @@ Tests ihre Namen behalten.
 
 Kasse abrechnen und Abrechnung bestätigen bleiben Hauptwege: gleich breite
 Füße, kein roter Knopf.
+
+## Nachtrag 25.11.2026 (Entscheidungen nach PR #75)
+
+- **Farbe:** `--color-gefahr` war `oklch(0.44 0.185 28)`, gleich hell wie
+  `primaer` und nur ΔE 0,049 (OKLab) entfernt, am Bildschirm kaum zu
+  unterscheiden, dazu außerhalb von sRGB. Neu `oklch(0.54 0.205 27)`
+  (203,30,33): ΔE 0,122 zu `primaer`, Kontrast 5,38:1 als Knopf, mindestens
+  5,11:1 als Fehlertext. `primaer` bleibt, weil Abendlicht-Verlauf und
+  App-Icon (`scripts/icons.mjs`) daran hängen.
+- **Nutzertabelle:** am Rechner nur Symbole (user-x, user-check, pencil,
+  key-round), quadratisch, Name als aria-label und `title`; Anmeldename und
+  E-Mail brechen um. Auf dem Telefon Symbol und Wort.
+- **Kasse abrechnen und Abrechnung bestätigen:** „Abbrechen“ zuerst mit dem
+  Fokus, Hauptknopf bleibt.
