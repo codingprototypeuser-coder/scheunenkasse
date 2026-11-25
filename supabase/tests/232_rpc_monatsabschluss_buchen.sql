@@ -646,7 +646,7 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select is(
   ((select wert from antwort where schluessel = 'm1') ->> 'schema_version')::integer,
-  2, 'der Bericht traegt schema_version 2 -- er fuehrt seit F-57 zwei Teilsummen');
+  3, 'der Bericht traegt schema_version 3 -- seit F-57 zwei Teilsummen, seit 3.10 den Anlass je Abrechnung (310)');
 
 insert into tap (zeile) select is(
   ((select wert from antwort where schluessel = 'm1') ->> 'uebergabe_abschluss_cent')::integer,
