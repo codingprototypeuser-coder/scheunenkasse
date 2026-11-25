@@ -39,6 +39,27 @@ select 'anna', np.id from public.nutzer_profil np
   join auth.users u on u.id = np.auth_user_id
  where u.email = 'anna.tresen@example.org';
 
+-- Die Faelle unten legen Abschluesse mit FESTEN Septemberzeiten an. Ein echter
+-- Abschluss in dev, der diese Tage ueberdeckt, liesse die Ausschlussbedingung
+-- (23P01) feuern, bevor die geprueften Bedingungen dran sind: Die Handabnahme
+-- vom 25.11.2026 buchte einen Abschluss vom 09.09. bis 25.11., und Fall
+-- "ein Ist, das nicht zum Zaehlprotokoll passt" bekam 23P01 statt SK050.
+-- Deshalb raeumt die Datei die Abschluesse in ihrer Transaktion leer
+-- (Muster aus 193_rpc_bargeld_periode.sql). Die Unveraenderlichkeit weist ein
+-- delete auch dem Eigentuemer ab, also kurz aus und gleich wieder an; das
+-- rollback am Dateiende stellt Zeilen und Trigger wieder her.
+alter table public.kassenabschluss_korrektur disable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
+
+delete from public.kassenabschluss_korrektur;
+delete from public.kassenabschluss_zaehlung;
+delete from public.kassenabschluss;
+
+alter table public.kassenabschluss_korrektur enable trigger kassenabschluss_korrektur_unveraenderlich;
+alter table public.kassenabschluss_zaehlung  enable trigger kassenabschluss_zaehlung_unveraenderlich;
+alter table public.kassenabschluss           enable trigger kassenabschluss_unveraenderlich;
+
 -- ---------------------------------------------------------------------------
 -- Form
 -- ---------------------------------------------------------------------------
