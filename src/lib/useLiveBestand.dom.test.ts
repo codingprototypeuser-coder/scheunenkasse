@@ -149,6 +149,34 @@ describe('useLiveBestand', () => {
     expect(result.current.get(PILS)).toBe(12)
   })
 
+  it('verwirft einen Schnappschuss, der vor einer schon angekommenen Seitenladung begann', async () => {
+    const a = aufbau()
+    const { result, rerender } = starte(a, 1)
+
+    // Nachladen beginnt, DANACH beginnt die Seitenladung, und deren Antwort
+    // kommt ZUERST an. Der aeltere Schnappschuss darf sie nicht ueberschreiben.
+    act(() => a.h().beiVerbunden())
+    rerender({ b: 1, l: true })
+    rerender({ b: 2, l: false })
+    await a.antworte(new Map([[PILS, 12]]))
+
+    expect(result.current.get(PILS)).toBeUndefined()
+  })
+
+  it('laesst ein Ereignis nach der Seitenladung auch gegen einen alten Schnappschuss stehen', async () => {
+    const a = aufbau()
+    const { result, rerender } = starte(a, 1)
+
+    act(() => a.h().beiVerbunden())
+    rerender({ b: 1, l: true })
+    rerender({ b: 2, l: false })
+    act(() => a.h().beiMenge(PILS, 5))
+    await a.antworte(new Map([[PILS, 12], [WASSER, 4]]))
+
+    expect(result.current.get(PILS)).toBe(5)
+    expect(result.current.get(WASSER)).toBeUndefined()
+  })
+
   it('aendert nichts, solange die Seite keine Daten hat', () => {
     const a = aufbau()
     const { result, rerender } = starte(a, 1)

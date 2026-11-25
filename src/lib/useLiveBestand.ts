@@ -69,6 +69,11 @@ export function useLiveBestand(
   const taktRef = useRef(0)
   const zuletztRef = useRef(new Map<string, number>())
   const ladeStartRef = useRef<number | null>(null)
+  // Der Start der zuletzt ANGEKOMMENEN Seitenladung. Ein Nachladen, das
+  // davor begann, liest einen aelteren Schnappschuss als die Seite schon
+  // zeigt, auch wenn seine Antwort erst danach eintrifft. `zuletzt` kann das
+  // nicht sagen: Die Seitenladung hat ihre Eintraege dort geloescht.
+  const basisGrenzeRef = useRef(0)
   const laedtRef = useRef(laedt)
   /* oxlint-disable react/refs */
   laedtRef.current = laedt
@@ -100,6 +105,9 @@ export function useLiveBestand(
         ladeRef.current().then(
           (frisch) => {
             if (!aktiv) return
+            // Aelter als die Seitendaten: ganz verwerfen. Was seit dem Start
+            // per Ereignis kam, steht ohnehin schon im Overlay.
+            if (start < basisGrenzeRef.current) return
             // Ausserhalb des Updaters entschieden: Die Nummern stehen JETZT
             // fest, ein spaeteres Ereignis reiht seinen Updater dahinter ein.
             const uebernehmen: Array<[string, number]> = []
@@ -174,6 +182,7 @@ export function useLiveBestand(
   useEffect(() => {
     if (basis === null || basis === undefined) return
     const grenze = ladeStartRef.current ?? ++taktRef.current
+    if (grenze > basisGrenzeRef.current) basisGrenzeRef.current = grenze
     ladeStartRef.current = laedtRef.current ? ++taktRef.current : null
     const zuletzt = zuletztRef.current
     const weg: string[] = []
