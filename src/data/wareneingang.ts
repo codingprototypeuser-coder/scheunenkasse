@@ -80,11 +80,20 @@ interface BuchenAntwortRoh {
   positionen: number
 }
 
+/**
+ * Vertrag aus 20261125140000_lieferung_packung.sql: `gebindeGroesse` ist die
+ * Flaschenzahl je Einheit; null heisst Kastengroesse des Getraenks.
+ */
 export interface BuchenAuftrag {
   wareneingangId: string
   lieferantId: string
   lieferdatum: string
-  positionen: { artikelId: string; anzahlGebinde: number; preisJeGebindeCent: number }[]
+  positionen: {
+    artikelId: string
+    anzahlGebinde: number
+    preisJeGebindeCent: number
+    gebindeGroesse: number | null
+  }[]
 }
 
 export async function bucheWareneingang(client: Kassenclient, auftrag: BuchenAuftrag) {
@@ -99,6 +108,9 @@ export async function bucheWareneingang(client: Kassenclient, auftrag: BuchenAuf
       artikel_id: p.artikelId,
       anzahl_gebinde: p.anzahlGebinde,
       preis_je_gebinde_cent: p.preisJeGebindeCent,
+      // JSON-null lehnt die Datenbank mit SK042 ab; ein fehlender Schluessel
+      // heisst Kastengroesse des Getraenks. Darum nur setzen, wenn es eine gibt.
+      ...(p.gebindeGroesse === null ? {} : { gebinde_groesse: p.gebindeGroesse }),
     })),
   } satisfies Record<keyof BuchenArgs, unknown>
 

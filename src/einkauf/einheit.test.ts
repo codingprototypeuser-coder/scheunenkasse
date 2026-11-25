@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import {
+  anzahlBeschriftung,
+  flaschenJeEinheit,
+  gebindeGroesseFuer,
+  preisBeschriftung,
+  sichtbareEinheit,
+  zugangSatz,
+} from './einheit'
+
+const KASTEN = { art: 'kasten' } as const
+const FLASCHE = { art: 'flasche' } as const
+
+describe('gebindeGroesseFuer', () => {
+  it('liefert null fuer Kasten (Schluessel fehlt), 1 fuer Flasche, die Groesse fuer Packung', () => {
+    expect(gebindeGroesseFuer(KASTEN)).toBeNull()
+    expect(gebindeGroesseFuer(FLASCHE)).toBe(1)
+    expect(gebindeGroesseFuer({ art: 'packung', groesse: 6 })).toBe(6)
+    expect(gebindeGroesseFuer({ art: 'packung', groesse: null })).toBeNull()
+  })
+})
+
+describe('flaschenJeEinheit', () => {
+  it('rechnet je Einheit', () => {
+    expect(flaschenJeEinheit(KASTEN, 24)).toBe(24)
+    expect(flaschenJeEinheit(FLASCHE, 24)).toBe(1)
+    expect(flaschenJeEinheit({ art: 'packung', groesse: 6 }, 24)).toBe(6)
+    expect(flaschenJeEinheit({ art: 'packung', groesse: null }, 24)).toBeNull()
+  })
+})
+
+describe('sichtbareEinheit', () => {
+  it('zeigt bei Kastengroesse 1 statt Kasten die Flasche', () => {
+    expect(sichtbareEinheit(KASTEN, 1)).toBe('flasche')
+    expect(sichtbareEinheit(KASTEN, 24)).toBe('kasten')
+    expect(sichtbareEinheit({ art: 'packung', groesse: null }, 1)).toBe('packung')
+  })
+})
+
+describe('Beschriftungen', () => {
+  it('nennen je Einheit Anzahl und Preis', () => {
+    expect(anzahlBeschriftung('kasten')).toBe('Anzahl Kästen oder Kartons')
+    expect(anzahlBeschriftung('flasche')).toBe('Anzahl Flaschen')
+    expect(anzahlBeschriftung('packung')).toBe('Anzahl Packungen')
+    expect(preisBeschriftung('kasten')).toBe('Preis je Kasten oder Karton')
+    expect(preisBeschriftung('flasche')).toBe('Preis je Flasche')
+    expect(preisBeschriftung('packung')).toBe('Preis je Packung')
+  })
+})
+
+describe('zugangSatz', () => {
+  it.each([
+    [KASTEN, 24, 3, '24 Flaschen je Kasten oder Karton. In den Bestand kommen 72 Stück.'],
+    [KASTEN, 24, null, '24 Flaschen je Kasten oder Karton.'],
+    [KASTEN, 1, 2, 'Einzeln, ohne Kasten oder Karton. In den Bestand kommen 2 Stück.'],
+    [FLASCHE, 24, 6, 'Einzeln gekauft. In den Bestand kommen 6 Stück.'],
+    [FLASCHE, 24, null, 'Einzeln gekauft.'],
+    [{ art: 'packung', groesse: 6 }, 24, 2, '6 Flaschen je Packung. In den Bestand kommen 12 Stück.'],
+    [{ art: 'packung', groesse: null }, 24, 2, ''],
+  ] as const)('%j bei Kasten %i, Anzahl %j', (einheit, kasten, anzahl, erwartet) => {
+    expect(zugangSatz(einheit, kasten, anzahl)).toBe(erwartet)
+  })
+})

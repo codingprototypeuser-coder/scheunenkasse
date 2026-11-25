@@ -92,4 +92,35 @@ describe('positionenReducer', () => {
     expect(geleert.positionen[0]?.anzahlGebinde).toBeNull()
     expect(geleert.positionen[0]?.preisJeGebindeCent).toBeNull()
   })
+
+  it('beginnt jede Zeile als Kasten', () => {
+    expect(LEERE_POSITIONEN.positionen[0]?.einheit).toEqual({ art: 'kasten' })
+    const z = positionenReducer(LEERE_POSITIONEN, { art: 'hinzufuegen' })
+    expect(z.positionen[1]?.einheit).toEqual({ art: 'kasten' })
+  })
+
+  it('setzt die Einheit nur an der genannten Zeile und laesst Anzahl und Preis stehen', () => {
+    let z = positionenReducer(LEERE_POSITIONEN, { art: 'hinzufuegen' })
+    const zeilenId = z.positionen[0]!.zeilenId
+    z = positionenReducer(z, { art: 'anzahlSetzen', zeilenId, anzahl: 3 })
+    z = positionenReducer(z, { art: 'preisSetzen', zeilenId, preisCent: 1000 })
+    z = positionenReducer(z, {
+      art: 'einheitSetzen', zeilenId, einheit: { art: 'packung', groesse: 6 },
+    })
+    expect(z.positionen[0]).toMatchObject({
+      einheit: { art: 'packung', groesse: 6 }, anzahlGebinde: 3, preisJeGebindeCent: 1000,
+    })
+    expect(z.positionen[1]?.einheit).toEqual({ art: 'kasten' })
+  })
+
+  it('leert die Einheit mit: die frische Zeile ist wieder ein Kasten, mit neuer Kennung', () => {
+    const alt = LEERE_POSITIONEN.positionen[0]!.zeilenId
+    let z = positionenReducer(LEERE_POSITIONEN, {
+      art: 'einheitSetzen', zeilenId: alt, einheit: { art: 'packung', groesse: 6 },
+    })
+    z = positionenReducer(z, { art: 'leeren' })
+    expect(z.positionen).toHaveLength(1)
+    expect(z.positionen[0]?.einheit).toEqual({ art: 'kasten' })
+    expect(z.positionen[0]?.zeilenId).not.toBe(alt)
+  })
 })

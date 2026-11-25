@@ -63,7 +63,9 @@ describe('bucheWareneingang', () => {
     wareneingangId: 'w1',
     lieferantId: 'l1',
     lieferdatum: '2026-09-10',
-    positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000 }],
+    positionen: [
+      { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null },
+    ],
   }
 
   it('ruft die RPC mit snake_case — auch INNERHALB des Positions-Arrays', async () => {
@@ -79,6 +81,27 @@ describe('bucheWareneingang', () => {
       p_lieferdatum: '2026-09-10',
       p_positionen: [{ artikel_id: 'a1', anzahl_gebinde: 2, preis_je_gebinde_cent: 1000 }],
     })
+    // Kein JSON-null: die Datenbank lehnt es mit SK042 ab, der Schluessel muss fehlen.
+    const erste = (protokoll.rpcArgs!.p_positionen as object[])[0]!
+    expect('gebinde_groesse' in erste).toBe(false)
+  })
+
+  it('schickt die Packungsgroesse als Zahl, wenn sie gesetzt ist', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { wareneingang_id: 'w1', bereits_gebucht: false, summe_cent: 2000, positionen: 2 },
+      error: null,
+    })
+    await bucheWareneingang(client, {
+      ...auftrag,
+      positionen: [
+        { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: 6 },
+        { artikelId: 'a2', anzahlGebinde: 1, preisJeGebindeCent: 50, gebindeGroesse: 1 },
+      ],
+    })
+    expect(protokoll.rpcArgs?.p_positionen).toEqual([
+      { artikel_id: 'a1', anzahl_gebinde: 2, preis_je_gebinde_cent: 1000, gebinde_groesse: 6 },
+      { artikel_id: 'a2', anzahl_gebinde: 1, preis_je_gebinde_cent: 50, gebinde_groesse: 1 },
+    ])
   })
 
   it('faltet die Antwort nach camelCase', async () => {

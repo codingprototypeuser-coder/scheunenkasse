@@ -318,7 +318,7 @@ describe('EinkaufNeu', () => {
     fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
-        positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000 }],
+        positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null }],
       }))
     })
   })

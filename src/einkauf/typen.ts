@@ -62,6 +62,12 @@ export interface Bestellzeile {
   bestellmengeGebinde: number | null
 }
 
+/** Die Einheit, in der eine Position gezaehlt und bepreist wird. */
+export type Einheit =
+  | { art: 'kasten' }
+  | { art: 'flasche' }
+  | { art: 'packung'; groesse: number | null } // null = Feld leer oder keine ganze Zahl
+
 /** Eine Position in der Erfassungsmaske, noch nicht gebucht. */
 export interface ErfassungsPosition {
   /** Nur fuer den React-Schluessel; die Datenbank sieht ihn nie. */
@@ -69,6 +75,7 @@ export interface ErfassungsPosition {
   artikelId: string | null
   anzahlGebinde: number | null
   preisJeGebindeCent: number | null
+  einheit: Einheit
 }
 
 export interface PositionenZustand {
@@ -83,4 +90,5 @@ export type PositionenAktion =
   | { art: 'artikelSetzen'; zeilenId: string; artikelId: string | null }
   | { art: 'anzahlSetzen'; zeilenId: string; anzahl: number | null }
   | { art: 'preisSetzen'; zeilenId: string; preisCent: number | null }
+  | { art: 'einheitSetzen'; zeilenId: string; einheit: Einheit }
   | { art: 'leeren' }

@@ -10,7 +10,13 @@
 import type { PositionenAktion, PositionenZustand, ErfassungsPosition } from './typen'
 
 function leereZeile(nr: number): ErfassungsPosition {
-  return { zeilenId: `z${nr}`, artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null }
+  return {
+    zeilenId: `z${nr}`,
+    artikelId: null,
+    anzahlGebinde: null,
+    preisJeGebindeCent: null,
+    einheit: { art: 'kasten' },
+  }
 }
 
 export const LEERE_POSITIONEN: PositionenZustand = {
@@ -47,6 +53,9 @@ export function positionenReducer(
 
     case 'preisSetzen':
       return aendere(zustand, aktion.zeilenId, { preisJeGebindeCent: aktion.preisCent })
+
+    case 'einheitSetzen':
+      return aendere(zustand, aktion.zeilenId, { einheit: aktion.einheit })
 
     case 'leeren':
       // Mit FRISCHER Zeilenkennung: React haelt sonst den alten Feldzustand

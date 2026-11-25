@@ -17,6 +17,7 @@ import { ladeLieferanten } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
 import { bucheWareneingang } from '../../data/wareneingang'
 import type { BuchenAuftrag } from '../../data/wareneingang'
+import { gebindeGroesseFuer } from '../../einkauf/einheit'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
 import type { ErfassungsPosition } from '../../einkauf/typen'
 import { artikelName } from '../../lib/artikelname'
@@ -313,6 +314,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             artikelId: position.artikelId,
             anzahlGebinde: position.anzahlGebinde,
             preisJeGebindeCent: position.preisJeGebindeCent,
+            gebindeGroesse: gebindeGroesseFuer(position.einheit),
           },
         ],
   )
