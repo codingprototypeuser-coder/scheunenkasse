@@ -15,6 +15,8 @@ import {
   ladeUebersteuerungen, loescheFestpreise, setzeUebersteuerung, speicherePreisliste,
 } from '../../data/preisliste'
 import type { Beendung, Sonderliste, Uebersteuerung } from '../../data/preisliste'
+import { BeendenRueckfrage, NORMALE_PREISE_SATZ } from '../../preisliste/BeendenRueckfrage'
+import { Einschaltformular } from '../../preisliste/Einschaltformular'
 import type { Wiederholungsregel } from '../../preisliste/typen'
 import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
 import { regeltext } from '../../preisliste/regeltext'
@@ -84,10 +86,6 @@ function entwurfAus(s: Sonderliste): Entwurf {
     wiederholungsregel: art === 'regel' ? s.wiederholungsregel : null,
   }
 }
-
-/** Was nach dem Beenden oder Ausblenden einer laufenden Liste gilt (wie in der Hilfe). */
-const NORMALE_PREISE_SATZ =
-  'Ab sofort gelten wieder die normalen Preise, außer eine andere Festpreisliste ist an der Reihe.'
 
 /**
  * Eine offene Rueckfrage vor dem Ausblenden, Loeschen oder Beenden. Eigener
@@ -934,17 +932,16 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           Loeschen und Beenden sind rot und endgueltig; Ausblenden laesst
           sich mit „Einblenden“ zuruecknehmen und bleibt beim Hauptknopf. Bei
           einem Fehler schliesst sie trotzdem (fuehreAus), der Satz steht
-          dann ueber der neu geladenen Liste. */}
+          dann ueber der neu geladenen Liste. Das Beenden hat seit
+          Ergaenzung 3.10 eine eigene Bauform, die auch die Kasse benutzt. */}
       <Rueckfrage
-        offen={rueckfrage !== null}
+        offen={rueckfrage !== null && rueckfrage.art !== 'beenden'}
         titel={
           rueckfrage === null
             ? ''
             : rueckfrage.art === 'ausblenden'
               ? `„${rueckfrage.bezeichnung}“ ausblenden?`
-              : rueckfrage.art === 'beenden'
-                ? `„${rueckfrage.bezeichnung}“ jetzt beenden?`
-                : `„${rueckfrage.bezeichnung}“ löschen?`
+              : `„${rueckfrage.bezeichnung}“ löschen?`
         }
         folge={
           rueckfrage !== null && (
@@ -956,10 +953,6 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 <p>Ob diese Festpreise gerade gelten, ließ sich nicht prüfen.</p>
               )}
               {rueckfrage.art === 'ausblenden' && <p>Mit „Einblenden“ lässt es sich zurücknehmen.</p>}
-              {rueckfrage.art === 'beenden' && <p>{NORMALE_PREISE_SATZ}</p>}
-              {rueckfrage.art === 'beenden' && rueckfrage.wiederholt === true && rueckfrage.giltBis != null && (
-                <p>Ab {formatiereZeitpunkt(rueckfrage.giltBis)} gelten diese Festpreise wieder nach ihrem Zeitplan.</p>
-              )}
               {rueckfrage.art === 'loeschen' && rueckfrage.giltGerade && (
                 <p>Diese Festpreise gelten gerade. {NORMALE_PREISE_SATZ}</p>
               )}
@@ -975,9 +968,20 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         bestaetigen={
           rueckfrage?.art === 'ausblenden'
             ? { text: 'Ausblenden', symbol: 'ausblenden' }
-            : rueckfrage?.art === 'beenden'
-              ? { text: 'Jetzt beenden', symbol: 'beenden' }
-              : { text: 'Löschen', symbol: 'loeschen' }
+            : { text: 'Löschen', symbol: 'loeschen' }
+        }
+        laeuft={aktionLaeuft}
+        onBestaetigen={() => {
+          if (rueckfrage !== null) void fuehreAus(rueckfrage.art, rueckfrage.id)
+        }}
+        onAbbrechen={() => setRueckfrage(null)}
+      />
+
+      <BeendenRueckfrage
+        ziel={
+          rueckfrage?.art === 'beenden'
+            ? { bezeichnung: rueckfrage.bezeichnung, wiederholt: rueckfrage.wiederholt === true, giltBis: rueckfrage.giltBis ?? null }
+            : null
         }
         laeuft={aktionLaeuft}
         onBestaetigen={() => {
@@ -996,10 +1000,15 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         onSchliessen={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}
       >
         {aktivierungsZiel !== null && (
-          <div className="flex flex-col gap-4">
-            {aktivierungsFehler !== null && (
-              <Hinweis art="fehler" titel="Die Liste wurde nicht eingeschaltet"><p>{aktivierungsFehler}</p></Hinweis>
-            )}
+          <Einschaltformular
+            fehler={aktivierungsFehler}
+            giltBis={giltBis}
+            onGiltBis={setGiltBis}
+            laeuft={aktiviert}
+            bereit={profil !== null}
+            onEinschalten={() => void aktiviere()}
+            onAbbrechen={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}
+          >
             {aktuellAktiv !== null && (
               // Rein informativ (Teil 4): kein Vorbelegen von giltBis damit —
               // wer ein frueheres Ende tippt, tut es wissentlich, nicht
@@ -1009,36 +1018,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 Gerade eingeschaltet: {nameVonJetzt(aktuellAktiv.preislisteId, aktuellAktiv.bezeichnung)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
               </p>
             )}
-            <label className="flex flex-col gap-1">
-              <span>Gilt bis</span>
-              {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
-                  Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
-                  deshalb das eigene daneben. */}
-              <div className="relative">
-                <input type="datetime-local"
-                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                  value={giltBis}
-                  onChange={(e) => setGiltBis(e.target.value)} />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                  <Kalendersymbol />
-                </span>
-              </div>
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <Knopf
-                type="button"
-                betonung="haupt"
-                symbol="einschalten"
-                disabled={giltBis === '' || aktiviert || profil === null}
-                onClick={() => void aktiviere()}
-              >
-                Einschalten
-              </Knopf>
-              <Knopf type="button" symbol="abbrechen" disabled={aktiviert} onClick={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}>
-                Abbrechen
-              </Knopf>
-            </div>
-          </div>
+          </Einschaltformular>
         )}
       </Dialog>
     </div>
