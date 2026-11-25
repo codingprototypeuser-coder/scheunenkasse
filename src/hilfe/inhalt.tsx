@@ -982,10 +982,11 @@ export const HILFE = {
         <li>„Neu“ öffnet „Lieferung erfassen“.</li>
         <li>„Lieferant“ und „Lieferdatum“ wählen.</li>
         <li>
-          Je Position „Getränk“, „Anzahl Kästen oder Kartons“ und „Preis je
-          Kasten oder Karton“ eintragen und „Position hinzufügen“. Unter jeder
-          Position steht, wie viele Flaschen ein Kasten oder Karton hat und wie
-          viele Stück in den Bestand kommen.
+          Je Position „Getränk“ und die Einheit wählen: „Kästen oder Kartons“,
+          „Flaschen“ oder „Packung“ (dann „Flaschen je Packung“ eintragen).
+          Dazu Anzahl und Preis je Einheit eintragen und „Position
+          hinzufügen“. Unter jeder Position steht, wie viele Stück in den
+          Bestand kommen.
         </li>
         <li>„Lieferung speichern“.</li>
       </ol>
@@ -1004,6 +1005,12 @@ export const HILFE = {
         <li>
           Lässt sich nicht speichern, steht der Grund als Satz neben dem Knopf,
           etwa ein inaktives Getränk oder ein inaktiver Lieferant.
+        </li>
+        <li>
+          Ein Getränk steht höchstens einmal je Lieferung. Wer einen
+          Kasten oder Karton und einzelne Flaschen desselben Getränks gekauft
+          hat, trägt beides als eine „Packung“ ein: Flaschen zusammenzählen,
+          Preis zusammenzählen, Anzahl 1.
         </li>
       </ul>
     ),

@@ -45,6 +45,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.12 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 5.4: Seit Spezifikation 3.8 gibt die Wochenübersicht beim Teilen auch die Abrechnungen-Datei nur mit, wenn im Zeitraum abgerechnet wurde; eine Datei nur mit Kopfzeile geht nicht mehr mit. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.13 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2: Seit Spezifikation 3.10 hält jeder neu erzeugte Monatsabschluss den Anlass jeder Abrechnung fest (Echter Abend, Test, Übung; `schema_version` 3); Tests und Übungen sind dort als Merkmal erkennbar und zählen unverändert mit. Gespeicherte Fassungen bleiben unverändert. Kapitel 3.3: Festpreise lassen sich auch an der Kasse einschalten und beenden, von Verwalter und Admin, über dieselben Datenbankwege wie in der Verwaltung. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren; die Bestandsanzeige läuft auf den Geräten jetzt live mit, ohne Einfluss auf gespeicherte Daten. |
 | 0.1.14 | 25.11.2026 | — (Entwurf) | **Richtigstellung der Systembeschreibung.** Kapitel 2.4 sagte bis hierher, das Gerät puffere bei einem Verbindungsabbruch kurzzeitig und sende nach. Das war nie gebaut. Ein Bon ohne Antwort bleibt gesperrt am Bildschirm und wird von Hand erneut gesendet (nie doppelt gebucht) oder nach einer Warnung verworfen (dann doppelt, wenn derselbe Verkauf neu erfasst wird und der erste Bon angekommen war). Neu ist nur eine Anzeige an Kasse und Bestandsseite, wenn eine Störung länger als fünf Sekunden dauert (Spezifikation 3.13). Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
+| 0.1.15 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2 und 3.3: Eine Lieferposition hält die Zahl der Flaschen je gelieferter Einheit fest, also die Kastengröße, 1 bei einzeln gekauften Flaschen oder die Größe einer Packung (Spezifikation 3.15). Keine neue Tabelle oder Spalte, keine Änderung an Rechten oder Sperren; der Einkaufsbeleg bleibt unveränderlich. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -90,7 +91,7 @@ Differenz niemandem zurechenbar.
 | **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener; eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht), bei „Sonstiges“ mit Pflichtkommentar |
 | **Kasseneröffnung** | vor dem ersten Verkauf | Zeitpunkt vom Server, gezähltes Wechselgeld |
 | **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Gegenzeichnung |
-| **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Gebinde, Preise |
+| **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Einheit (Kasten, Flasche oder Packung), Preise |
 | **Inventur** | bei jeder Zählung | gezählte Mengen gegen Sollbestand, bewertete Differenz |
 | **Monatsabschluss** | auf Anforderung | Auswertung eines Monats, als Fassung geführt |
 
@@ -452,7 +453,7 @@ setzbar — also genau die Umgehung, die er verhindern soll.
 Preislisten und manuelle Preisübersteuerungen sind Stammdaten und änderbar. Das
 wirkt nicht rückwirkend, weil jede Buchung ihren Preis **mitschreibt**: Am Bon
 steht der Einzelpreis, der beim Kassieren galt, und am Einkaufsbeleg die
-Gebindegröße, die bei der Lieferung galt. Eine spätere Änderung am Artikel
+Zahl der Flaschen je gelieferter Einheit, die bei der Lieferung galt. Eine spätere Änderung am Artikel
 macht keinen historischen Beleg unnachvollziehbar.
 
 Der **Preisstand selbst** (`preisliste_position`) ist dagegen gesperrt — ein
