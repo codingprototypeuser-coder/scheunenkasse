@@ -236,20 +236,6 @@ interface BerichtDatenRoh {
   hinweise: string[]
 }
 
-/**
- * DIE VERSIONSWEICHE (F-57). Bis Fassung 1 kannte der Bericht genau eine
- * Uebergabesumme, und die stammte ausschliesslich aus den Kassenabschluessen.
- * Fassung 2 zerlegt sie in zwei Teile.
- *
- * FUER EINE ALTE FASSUNG IST uebergabeAbschlussCent = uebergabeSummeCent, und
- * das ist keine Notloesung, sondern die Wahrheit ueber jene Zahl: Zu ihrer
- * Zeit gab es keine Zwischenuebergabe, also bestand die Summe restlos aus dem
- * Abschlussanteil. Die Liste bleibt leer und der Zwischenanteil null.
- *
- * ALTE BERICHTE WERDEN DABEI NICHT RUECKWIRKEND RICHTIG. War eine fruehere
- * Entnahme in Wahrheit eine Uebergabe, bleibt sie es nur im Kommentartext —
- * nicht heilbar und nicht erkennbar. Wer Monate vergleicht, muss das wissen.
- */
 const ANLASSARTEN: readonly Anlassart[] = ['betrieb', 'probelauf', 'schulung', 'unbekannt']
 
 /**
@@ -277,6 +263,20 @@ function anlassAusRoh(
   return { anlassArt: bekannt, anlassNotiz: notiz ?? null }
 }
 
+/**
+ * DIE VERSIONSWEICHE (F-57). Bis Fassung 1 kannte der Bericht genau eine
+ * Uebergabesumme, und die stammte ausschliesslich aus den Kassenabschluessen.
+ * Fassung 2 zerlegt sie in zwei Teile.
+ *
+ * FUER EINE ALTE FASSUNG IST uebergabeAbschlussCent = uebergabeSummeCent, und
+ * das ist keine Notloesung, sondern die Wahrheit ueber jene Zahl: Zu ihrer
+ * Zeit gab es keine Zwischenuebergabe, also bestand die Summe restlos aus dem
+ * Abschlussanteil. Die Liste bleibt leer und der Zwischenanteil null.
+ *
+ * ALTE BERICHTE WERDEN DABEI NICHT RUECKWIRKEND RICHTIG. War eine fruehere
+ * Entnahme in Wahrheit eine Uebergabe, bleibt sie es nur im Kommentartext —
+ * nicht heilbar und nicht erkennbar. Wer Monate vergleicht, muss das wissen.
+ */
 function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
   const alt = roh.schema_version < 2
 
