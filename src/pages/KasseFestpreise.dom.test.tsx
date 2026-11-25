@@ -35,7 +35,7 @@ const CLIENT = {} as Kassenclient
 
 const PILS: Kassenartikel = {
   id: 'a-pils', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k-bier', kategorieName: 'Bier',
-  kategorieSortierung: 10, menge: 12, unterMindestbestand: false, negativ: false, angeboten: true,
+  kategorieSortierung: 10, menge: 12, mindestbestand: 6, unterMindestbestand: false, negativ: false, angeboten: true,
 }
 
 const NORMAL: AktivePreisliste = { id: 'pl-standard', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null }
