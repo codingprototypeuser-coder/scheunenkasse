@@ -327,4 +327,35 @@ describe('Festpreise an der Kasse', () => {
       expect(screen.getByRole('button', { name: 'Festpreise' }).hasAttribute('disabled')).toBe(true)
     })
   })
+  it('waehlt die Liste vor, wenn es genau eine eingeblendete gibt', async () => {
+    vi.mocked(ladeSonderlisten).mockResolvedValue([LISTEN[0] as Sonderliste, LISTEN[2] as Sonderliste])
+    baue()
+    await warteAufKasse()
+    await oeffneFestpreise()
+
+    const wahl = (await dialog().findByRole('combobox', { name: 'Festpreisliste' })) as HTMLSelectElement
+    expect(wahl.value).toBe('s1')
+    fireEvent.change(dialog().getByLabelText('Gilt bis'), { target: { value: '2026-11-25T23:00' } })
+    fireEvent.click(dialog().getByRole('button', { name: 'Einschalten' }))
+    await waitFor(() => {
+      expect(setzeUebersteuerung).toHaveBeenCalledWith(CLIENT, {
+        preislisteId: 's1', nutzerId: 'p-anna', giltBis: '2026-11-25T23:00',
+      })
+    })
+  })
+
+  it('zeigt einen Ladefehler der Listen mit „Erneut versuchen“', async () => {
+    vi.mocked(ladeSonderlisten)
+      .mockRejectedValueOnce(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+      .mockResolvedValue(LISTEN)
+    baue()
+    await warteAufKasse()
+    await oeffneFestpreise()
+
+    expect(await dialog().findByText('Die Festpreislisten konnten nicht geladen werden')).toBeTruthy()
+    expect(dialog().getByText('Keine Verbindung zum Server.')).toBeTruthy()
+    fireEvent.click(dialog().getByRole('button', { name: 'Erneut versuchen' }))
+    expect(await dialog().findByRole('combobox', { name: 'Festpreisliste' })).toBeTruthy()
+    expect(ladeSonderlisten).toHaveBeenCalledTimes(2)
+  })
 })
