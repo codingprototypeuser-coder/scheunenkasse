@@ -456,7 +456,8 @@ Deploy, nicht nach einem Neustart.
 Die Content-Security-Policy in `netlify.toml` traegt bereits beide
 Supabase-Hosts, jeweils mit `https:` **und** `wss:`. Wird je ein Projekt neu
 angelegt, muss sie mit — fehlt `wss:`, funktioniert alles ausser den
-Live-Bestandsaktualisierungen, und zwar ohne Fehlermeldung.
+Live-Bestandsaktualisierungen, und zwar ohne Meldung am Bildschirm (nur eine
+Warnung in der Konsole, siehe Abschnitt 4).
 
 Der erste Deploy zeigt die Platzhalterseite aus Etappe 1. Das ist richtig so:
 Der Durchstich beweist die Kette aus Push, Build, Auslieferung und Rauchtest,
@@ -905,9 +906,39 @@ Verbindung zurueck ist. Wenn ein Bon dauerhaft scheitert, zeigt die Anwendung
 ihn als Totbrief mit Fehlertext an.
 
 **Realtime aktualisiert nicht, alles andere geht.**
-Erst `netlify.toml` pruefen: Steht `wss://<projekt-ref>.supabase.co` in
-`connect-src`? Dann die SELECT-Policy auf `artikel_bestand` — ohne sie verwirft
-Supabase jedes Ereignis still, ganz ohne Fehlermeldung.
+Live ist seit Ergänzung 3.10 (N-03) genau der Bestand: die Marken an den
+Kacheln der Kasse und die Spalte „Bestand“ auf der Seite Bestand. Das Abo
+steht in `src/data/bestandLive.ts`, der Hook in `src/lib/useLiveBestand.ts`.
+Der Tresen merkt einen Ausfall nicht; die Seite zeigt dann den zuletzt
+geladenen Stand, und „Neu laden“ hilft weiter. So eingrenzen:
+
+1. Konsole des Geräts lesen. Ein Ausfall steht dort einmal als
+   `Live-Bestand: Verbindung unterbrochen …` mit dem Status (`CHANNEL_ERROR`,
+   `TIMED_OUT`, `CLOSED`), ein unbrauchbares Ereignis als
+   `Live-Bestand: Ereignis ohne brauchbare Zeile verworfen.` Keine Meldung
+   und trotzdem keine Änderung heißt: Der Kanal steht, aber es kommt nichts an
+   (weiter mit 3).
+2. `netlify.toml` prüfen: Steht `wss://<projekt-ref>.supabase.co` in
+   `connect-src`? Beide Projekte stehen dort, dev (`swgzdjwxedstqaednphx`) und
+   prod (`cvyvclvxoiozyskdlgxg`). Fehlt der Eintrag, blockiert der Browser die
+   WebSocket; im Netzwerk-Tab steht sie dann rot unter „WS“.
+3. Datenbank lesend prüfen. Alle vier Bedingungen sichert
+   `supabase/tests/070_bestand.sql` zu, `db:abbild` führt die Publication mit:
+
+   ```sql
+   select tablename from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'artikel_bestand';
+   select relreplident from pg_class where oid = 'public.artikel_bestand'::regclass; -- 'f'
+   select policyname from pg_policies where tablename = 'artikel_bestand';      -- artikel_bestand_lesen
+   select has_column_privilege('authenticated', 'public.artikel_bestand', 'menge', 'select');
+   ```
+
+   `has_table_privilege` sagt hier `false`, und das ist richtig: Das Leserecht
+   ist spaltenweise vergeben. **Ohne die SELECT-Policy verwirft Supabase jedes
+   Ereignis still**, ganz ohne Fehlermeldung.
+4. Nach einer Unterbrechung lädt die Seite beim Wiederverbinden einmal den
+   ganzen Bestand nach. Zeigt sie danach richtige Zahlen, aber zwischendurch
+   nicht, war die Verbindung weg, nicht das Abo kaputt.
 
 **Kassendifferenz ist unerklaerlich.**
 Zuerst die Zeile „nachtraeglich eingetroffene Bons" im Abschluss ansehen: Ein
