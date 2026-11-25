@@ -271,7 +271,7 @@ function anlassAusRoh(
   if (schemaVersion < 3 || art === undefined) return { anlassArt: null, anlassNotiz: null }
   const bekannt = ANLASSARTEN.find((a) => a === art)
   if (bekannt === undefined) {
-    console.warn(`Unbekannte Anlassart im Monatsbericht: ${art}. Sie wird als fehlend gelesen.`)
+    console.warn(`Unbekannter Wert für „Wofür?“ im Monatsbericht: ${art}. Er wird als fehlend gelesen.`)
     return { anlassArt: null, anlassNotiz: null }
   }
   return { anlassArt: bekannt, anlassNotiz: notiz ?? null }

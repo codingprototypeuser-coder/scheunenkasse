@@ -1261,8 +1261,8 @@ export const HILFE = {
         <li>
           Tests und Übungen zählen in den Summen mit. Sie stehen bei den
           Abrechnungen unter „Merkmale“, und ein Satz unter „Hinweise“ sagt, wie
-          viele es waren. Ein älterer Stand kennt den Anlass noch nicht; wer
-          ihn sehen will, erzeugt den Monat neu.
+          viele es waren. Ein älterer Stand kennt „Wofür?“ noch nicht; wer es
+          sehen will, erzeugt den Monat neu.
         </li>
       </ul>
     ),
