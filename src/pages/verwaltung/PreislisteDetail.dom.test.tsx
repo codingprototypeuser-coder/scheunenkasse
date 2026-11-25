@@ -74,6 +74,14 @@ describe('PreislisteDetail', () => {
     // es auch taete — beide haengen an DEMSELBEN Effekt.
   })
 
+  it('fuehrt mit einem Link zurueck zu den Preislisten', async () => {
+    // Handabnahme 25.11.2026, Befund B-3: Zurueck ging es nur ueber die
+    // Navigation oder den Browser.
+    baue()
+    const link = await screen.findByRole('link', { name: 'Zurück zu den Preislisten' })
+    expect(link.getAttribute('href')).toBe('/verwaltung/preislisten')
+  })
+
   it('zeigt einen Leerzustand ohne Sonderpreise', async () => {
     baue()
     expect(await screen.findByText(/noch kein festpreis/i)).toBeDefined()

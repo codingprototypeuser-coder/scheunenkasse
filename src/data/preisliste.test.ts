@@ -316,6 +316,25 @@ describe('ladePreislistePositionen', () => {
   })
 })
 
+describe('ladeUebersteuerungen', () => {
+  it('liest den beim Einschalten festgehaltenen Namen mit (B-1)', async () => {
+    const order = vi.fn().mockResolvedValue({
+      data: [{ id: 'u1', preisliste_id: 's1', bezeichnung: 'Sommerfest 2025', gilt_ab: '2026-07-12T16:00:00Z',
+               gilt_bis: '2026-07-12T21:00:00Z', erstellt_am: '2026-07-12T15:59:00Z' }],
+      error: null,
+      status: 200,
+    })
+    const select = vi.fn(() => ({ order }))
+    const client = { from: vi.fn(() => ({ select })) } as unknown as Kassenclient
+
+    expect(await ladeUebersteuerungen(client)).toStrictEqual([
+      { id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest 2025', giltAb: '2026-07-12T16:00:00Z',
+        giltBis: '2026-07-12T21:00:00Z', erstelltAm: '2026-07-12T15:59:00Z' },
+    ])
+    expect(select).toHaveBeenCalledWith('id,preisliste_id,bezeichnung,gilt_ab,gilt_bis,erstellt_am')
+  })
+})
+
 describe('ladeUebersteuerungen und ladePreislistePositionen', () => {
   it('geben leere Listen ohne Fehler zurueck', async () => {
     const order = vi.fn().mockResolvedValue({ data: [], error: null, status: 200 })
@@ -461,7 +480,7 @@ describe('ladeLoeschbarkeit und ladeBeendungen', () => {
     const client = {
       rpc: vi.fn().mockResolvedValue({
         data: [{ id: 'b1', preisliste_id: 'p1', von: '2026-11-24T20:00:00+00:00',
-                 bis: '2026-11-25T01:00:00+00:00', beendet_von: 'Anna' }],
+                 bis: '2026-11-25T01:00:00+00:00', beendet_von: 'Anna', bezeichnung: 'Sommerfest' }],
         error: null,
         status: 200,
       }),
@@ -470,8 +489,8 @@ describe('ladeLoeschbarkeit und ladeBeendungen', () => {
     const ergebnis = await ladeBeendungen(client)
 
     expect(client.rpc).toHaveBeenCalledWith('festpreise_beendungen')
-    expect(ergebnis).toEqual([{ id: 'b1', preislisteId: 'p1', von: '2026-11-24T20:00:00+00:00',
-      bis: '2026-11-25T01:00:00+00:00', beendetVon: 'Anna' }])
+    expect(ergebnis).toStrictEqual([{ id: 'b1', preislisteId: 'p1', bezeichnung: 'Sommerfest',
+      von: '2026-11-24T20:00:00+00:00', bis: '2026-11-25T01:00:00+00:00', beendetVon: 'Anna' }])
   })
 
   it('beide reichen RPC-Fehler weiter', async () => {

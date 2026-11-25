@@ -1,3 +1,4 @@
+import type { TablesInsert } from '../lib/database.types'
 import type { Kassenclient } from '../lib/supabase'
 import { AppError, zuAppError } from '../lib/errors'
 import { alsBerlinerZeitpunkt } from '../lib/datetime'
@@ -238,6 +239,8 @@ export async function fuegePreislistePositionHinzu(
 export interface Uebersteuerung {
   id: string
   preislisteId: string
+  /** Der Name der Liste beim Einschalten; setzt die Datenbank (B-1). */
+  bezeichnung: string
   giltAb: string
   giltBis: string
   erstelltAm: string
@@ -246,23 +249,31 @@ export interface Uebersteuerung {
 interface UebersteuerungZeile {
   id: string
   preisliste_id: string
+  bezeichnung: string
   gilt_ab: string
   gilt_bis: string
   erstellt_am: string
+}
+
+const UEBERSTEUERUNG_SPALTEN = 'id,preisliste_id,bezeichnung,gilt_ab,gilt_bis,erstellt_am'
+
+function zuUebersteuerung(z: UebersteuerungZeile): Uebersteuerung {
+  return {
+    id: z.id, preislisteId: z.preisliste_id, bezeichnung: z.bezeichnung,
+    giltAb: z.gilt_ab, giltBis: z.gilt_bis, erstelltAm: z.erstellt_am,
+  }
 }
 
 /** Der "Aktivierungs-Verlauf", neueste zuerst — das Protokoll aus F-43. */
 export async function ladeUebersteuerungen(client: Kassenclient): Promise<Uebersteuerung[]> {
   const { data, error, status } = await client
     .from('preisliste_uebersteuerung')
-    .select('id,preisliste_id,gilt_ab,gilt_bis,erstellt_am')
+    .select(UEBERSTEUERUNG_SPALTEN)
     .order('gilt_ab', { ascending: false })
 
   if (error !== null && error !== undefined) throw zuAppError(error, status)
 
-  return ((data ?? []) as unknown as UebersteuerungZeile[]).map((z) => ({
-    id: z.id, preislisteId: z.preisliste_id, giltAb: z.gilt_ab, giltBis: z.gilt_bis, erstelltAm: z.erstellt_am,
-  }))
+  return ((data ?? []) as unknown as UebersteuerungZeile[]).map(zuUebersteuerung)
 }
 
 /**
@@ -281,18 +292,23 @@ export async function setzeUebersteuerung(
   client: Kassenclient,
   eingabe: { preislisteId: string; nutzerId: string; giltBis: string },
 ): Promise<Uebersteuerung> {
+  // OHNE bezeichnung: Die setzt der Trigger private.preisliste_name_festhalten,
+  // und der Client hat auf die Spalte kein Schreibrecht (42501). Der erzeugte
+  // Typ kennt den Trigger nicht und verlangt sie deshalb; das `as` unten ist
+  // die einzige Stelle, die das ueberbrueckt.
+  const zeile: Omit<TablesInsert<'preisliste_uebersteuerung'>, 'bezeichnung'> = {
+    preisliste_id: eingabe.preislisteId,
+    nutzer_id: eingabe.nutzerId,
+    // alsBerlinerZeitpunkt nur fuer einen tatsaechlich gesetzten Wert — der
+    // Aktivieren-Dialog laesst den Aktivieren-Knopf ohnehin nur bei
+    // giltBis !== '' zu (Preislisten.tsx), diese Zeile schuetzt trotzdem
+    // gegen einen leeren Aufruf von anderswo.
+    gilt_bis: eingabe.giltBis === '' ? eingabe.giltBis : alsBerlinerZeitpunkt(eingabe.giltBis),
+  }
   const { data, error, status } = await client
     .from('preisliste_uebersteuerung')
-    .insert({
-      preisliste_id: eingabe.preislisteId,
-      nutzer_id: eingabe.nutzerId,
-      // alsBerlinerZeitpunkt nur fuer einen tatsaechlich gesetzten Wert — der
-      // Aktivieren-Dialog laesst den Aktivieren-Knopf ohnehin nur bei
-      // giltBis !== '' zu (Preislisten.tsx), diese Zeile schuetzt trotzdem
-      // gegen einen leeren Aufruf von anderswo.
-      gilt_bis: eingabe.giltBis === '' ? eingabe.giltBis : alsBerlinerZeitpunkt(eingabe.giltBis),
-    })
-    .select('id,preisliste_id,gilt_ab,gilt_bis,erstellt_am')
+    .insert(zeile as TablesInsert<'preisliste_uebersteuerung'>)
+    .select(UEBERSTEUERUNG_SPALTEN)
     .single()
 
   if (error !== null && error !== undefined) {
@@ -302,8 +318,7 @@ export async function setzeUebersteuerung(
     throw basis
   }
 
-  const zeile = data as unknown as UebersteuerungZeile
-  return { id: zeile.id, preislisteId: zeile.preisliste_id, giltAb: zeile.gilt_ab, giltBis: zeile.gilt_bis, erstelltAm: zeile.erstellt_am }
+  return zuUebersteuerung(data as unknown as UebersteuerungZeile)
 }
 
 const FESTPREISLISTE_FEHLT_SATZ = 'Diese Festpreisliste gibt es nicht mehr. Bitte die Seite neu laden.'
@@ -369,6 +384,8 @@ export async function ladeLoeschbarkeit(client: Kassenclient): Promise<Set<strin
 export interface Beendung {
   id: string
   preislisteId: string
+  /** Der Name der Liste beim Beenden; setzt die Datenbank (B-1). */
+  bezeichnung: string
   von: string
   bis: string
   beendetVon: string
@@ -379,9 +396,10 @@ export async function ladeBeendungen(client: Kassenclient): Promise<Beendung[]> 
   if (error !== null && error !== undefined) throw zuAppError(error, status)
 
   const zeilen = (data ?? []) as unknown as {
-    id: string; preisliste_id: string; von: string; bis: string; beendet_von: string
+    id: string; preisliste_id: string; von: string; bis: string; beendet_von: string; bezeichnung: string
   }[]
   return zeilen.map((z) => ({
-    id: z.id, preislisteId: z.preisliste_id, von: z.von, bis: z.bis, beendetVon: z.beendet_von,
+    id: z.id, preislisteId: z.preisliste_id, bezeichnung: z.bezeichnung,
+    von: z.von, bis: z.bis, beendetVon: z.beendet_von,
   }))
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Geldfeld } from '../../components/Geldfeld'
 import { leseGeldfeld } from '../../components/geldwert'
@@ -128,6 +128,12 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Ein eigener Rueckweg (Handabnahme 25.11.2026, Befund B-3), vor der
+          Ueberschrift, damit er auch bei „nicht gefunden“ steht. Bauform wie
+          der Rueckweg der Druckseiten (src/druck/Druckseite.tsx). */}
+      <Link to="/verwaltung/preislisten" className="flex min-h-touch items-center self-start underline">
+        Zurück zu den Preislisten
+      </Link>
       <h2 className="text-xl font-semibold tracking-tight">
         {sonderliste === undefined ? 'Festpreise' : `Festpreise: ${sonderliste.bezeichnung}`}
       </h2>

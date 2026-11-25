@@ -55,15 +55,6 @@ const STANDARDLISTE_ID = '44444444-4444-4444-8444-000000000001'
 const STANDARDLISTE_BEZEICHNUNG = 'Normale Preise'
 
 /**
- * Kein Treffer in listen.daten und auch nicht die Standardliste — etwa waehrend
- * listen noch laedt, oder wenn der Verlauf einen Eintrag zu einer
- * inzwischen entfernten Liste zeigt. Ein Gedankenstrich statt der rohen
- * Kennung, dieselbe Regel wie ein fehlender Kontakt in Lieferanten.tsx:341:
- * eine nackte UUID am Tresen waere fuer niemanden lesbar.
- */
-const UNBEKANNTE_LISTE = '—'
-
-/**
  * Das Formular im Dialog, waehrend getippt wird. Ohne `id` legt es eine NEUE
  * Sonderliste an, mit `id` aendert es die bestehende (Titel "Festpreise
  * aendern"). Beim Aendern wird `art` aus der gespeicherten Liste abgeleitet:
@@ -498,10 +489,22 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     }
   }
 
-  /** Die Bezeichnung zu einer Preislisten-Kennung, fuer den Verlauf unten. */
-  function bezeichnungFuerListe(preislisteId: string): string {
+  /**
+   * Der Name einer Liste im Verlauf: der beim Einschalten oder Beenden
+   * festgehaltene, nicht der von heute (Handabnahme 25.11.2026, Befund B-1).
+   * Die Standardliste heisst am Bildschirm immer „Normale Preise“.
+   */
+  function nameImVerlauf(preislisteId: string, festgehalten: string): string {
+    return preislisteId === STANDARDLISTE_ID ? STANDARDLISTE_BEZEICHNUNG : festgehalten
+  }
+
+  /**
+   * Der Name von jetzt, fuer den Sachstand „Gerade eingeschaltet“. Solange
+   * die Listen laden oder die Liste fehlt, der festgehaltene.
+   */
+  function nameVonJetzt(preislisteId: string, festgehalten: string): string {
     if (preislisteId === STANDARDLISTE_ID) return STANDARDLISTE_BEZEICHNUNG
-    return listen.daten?.find((s) => s.id === preislisteId)?.bezeichnung ?? UNBEKANNTE_LISTE
+    return listen.daten?.find((s) => s.id === preislisteId)?.bezeichnung ?? festgehalten
   }
 
   /**
@@ -564,7 +567,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         const von = new Date(x.von).getTime()
         return !verbraucht.has(x.id) && x.preislisteId === u.preislisteId && von >= ab && von <= bis
       })
-      let text = `${bezeichnungFuerListe(u.preislisteId)}: ${formatiereZeitpunkt(u.giltAb)} bis ${formatiereZeitpunkt(u.giltBis)}`
+      let text = `${nameImVerlauf(u.preislisteId, u.bezeichnung)}: ${formatiereZeitpunkt(u.giltAb)} bis ${formatiereZeitpunkt(u.giltBis)}`
       if (b !== undefined) {
         verbraucht.add(b.id)
         text += `, beendet von ${b.beendetVon} um ${formatiereUhrzeit(b.von)}`
@@ -576,7 +579,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       zeilen.push({
         schluessel: `b-${b.id}`,
         zeit: new Date(b.von).getTime(),
-        text: `${bezeichnungFuerListe(b.preislisteId)}: beendet von ${b.beendetVon} am ${formatiereDatum(b.von)} um ${formatiereUhrzeit(b.von)}`,
+        text: `${nameImVerlauf(b.preislisteId, b.bezeichnung)}: beendet von ${b.beendetVon} am ${formatiereDatum(b.von)} um ${formatiereUhrzeit(b.von)}`,
       })
     }
     return zeilen.sort((a, b) => b.zeit - a.zeit)
@@ -819,8 +822,17 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         schliessbar={!speichert}
         onSchliessen={() => { setSpeicherFehler(null); setEntwurf(null) }}
       >
+        {/* Feste Breite: Der Dialog richtet sich nach seinem Inhalt, und der
+            lange Erklaersatz bei „Nur manuell“ machte ihn beim Umschalten
+            fast doppelt so breit wie die Datumsfelder (Handabnahme
+            25.11.2026, Befund B-2). Auf dem Telefon begrenzt max-w-full: Der
+            Browser deckelt den Dialog selbst (max-width 100% - 6px - 2em),
+            und das Formular nimmt dann genau dessen Innenflaeche. */}
         {entwurf !== null && (
-          <form onSubmit={(e) => void speichern(e)} className="flex flex-col gap-4">
+          <form
+            onSubmit={(e) => void speichern(e)}
+            className="flex w-[28rem] max-w-full flex-col gap-4"
+          >
             {speicherFehler !== null && (
               <Hinweis art="fehler" titel="Die Festpreise wurden nicht gespeichert"><p>{speicherFehler}</p></Hinweis>
             )}
@@ -974,7 +986,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               // blind. Kein <Hinweis>: Es ist keine Fehlermeldung, sondern
               // ein Sachstand, wie die Zeile im Verlauf darunter.
               <p className="text-sm text-text-schwach">
-                Gerade eingeschaltet: {bezeichnungFuerListe(aktuellAktiv.preislisteId)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
+                Gerade eingeschaltet: {nameVonJetzt(aktuellAktiv.preislisteId, aktuellAktiv.bezeichnung)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
               </p>
             )}
             <label className="flex flex-col gap-1">

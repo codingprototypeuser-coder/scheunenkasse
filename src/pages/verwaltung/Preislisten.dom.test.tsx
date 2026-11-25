@@ -138,8 +138,8 @@ describe('Preislisten', () => {
 
   it('loest ueber "Jetzt aktivieren bis" eine Uebersteuerung aus', async () => {
     vi.mocked(setzeUebersteuerung).mockResolvedValue({
-      id: 'u1', preislisteId: 's1', giltAb: '2026-09-11T20:00:00Z', giltBis: '2026-09-11T23:00:00Z',
-      erstelltAm: '2026-09-11T20:00:00Z',
+      id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest', giltAb: '2026-09-11T20:00:00Z',
+      giltBis: '2026-09-11T23:00:00Z', erstelltAm: '2026-09-11T20:00:00Z',
     })
     await baue()
 
@@ -261,7 +261,7 @@ describe('Preislisten', () => {
     const jetzt = Date.now()
     vi.mocked(ladeUebersteuerungen).mockResolvedValue([
       {
-        id: 'u1', preislisteId: 's1',
+        id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest',
         giltAb: geraetezeitJetzt(new Date(jetzt - 3600_000)),
         giltBis: geraetezeitJetzt(new Date(jetzt + 3600_000)),
         erstelltAm: geraetezeitJetzt(new Date(jetzt - 3600_000)),
@@ -417,8 +417,8 @@ describe('Preislisten', () => {
 
   it('zeigt nach „Einschalten bis …“ sofort den Hinweis auf die laufenden Festpreise', async () => {
     vi.mocked(setzeUebersteuerung).mockResolvedValue({
-      id: 'u1', preislisteId: 's1', giltAb: '2026-09-11T20:00:00Z', giltBis: '2026-09-11T23:00:00Z',
-      erstelltAm: '2026-09-11T20:00:00Z',
+      id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest', giltAb: '2026-09-11T20:00:00Z',
+      giltBis: '2026-09-11T23:00:00Z', erstelltAm: '2026-09-11T20:00:00Z',
     })
     vi.mocked(ladeAktivePreisliste).mockResolvedValueOnce({
       id: 'std', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null,
@@ -566,20 +566,41 @@ describe('Preislisten', () => {
 
     it('zeigt im Verlauf, wer wann beendet hat', async () => {
       vi.mocked(ladeUebersteuerungen).mockResolvedValue([
-        { id: 'u1', preislisteId: 's1', giltAb: '2026-07-12T16:00:00Z', giltBis: '2026-07-12T21:00:00Z',
-          erstelltAm: '2026-07-12T15:59:00Z' },
+        { id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest', giltAb: '2026-07-12T16:00:00Z',
+          giltBis: '2026-07-12T21:00:00Z', erstelltAm: '2026-07-12T15:59:00Z' },
       ])
       vi.mocked(ladeBeendungen).mockResolvedValue([
         // deckt die Anordnung u1: von liegt in ihrem Zeitraum
-        { id: 'b1', preislisteId: 's1', von: '2026-07-12T19:04:00Z', bis: '2026-07-12T21:00:00Z', beendetVon: 'Anna' },
-        // keine Anordnung dazu (Wiederholung)
-        { id: 'b2', preislisteId: 's2', von: '2026-07-17T17:30:00Z', bis: '2026-07-17T20:00:00Z', beendetVon: 'Ben' },
+        { id: 'b1', preislisteId: 's1', bezeichnung: 'Sommerfest', von: '2026-07-12T19:04:00Z',
+          bis: '2026-07-12T21:00:00Z', beendetVon: 'Anna' },
+        // keine Anordnung dazu (Wiederholung), Liste inzwischen geloescht
+        { id: 'b2', preislisteId: 's9', bezeichnung: 'Weinfest', von: '2026-07-17T17:30:00Z',
+          bis: '2026-07-17T20:00:00Z', beendetVon: 'Ben' },
       ])
       await baue()
       expect(await screen.findByText(
         'Sommerfest: 12.07.2026, 18:00 bis 12.07.2026, 23:00, beendet von Anna um 21:04',
       )).toBeDefined()
-      expect(screen.getByText('—: beendet von Ben am 17.07.2026 um 19:30')).toBeDefined()
+      expect(screen.getByText('Weinfest: beendet von Ben am 17.07.2026 um 19:30')).toBeDefined()
+    })
+
+    it('zeigt im Verlauf den Namen beim Einschalten, nicht den von heute', async () => {
+      // s1 heisst heute „Sommerfest“ (LISTEN oben); eingeschaltet wurde sie
+      // als „Sommerfest 2025“ (Handabnahme 25.11.2026, Befund B-1).
+      vi.mocked(ladeUebersteuerungen).mockResolvedValue([
+        { id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest 2025', giltAb: '2026-07-12T16:00:00Z',
+          giltBis: '2026-07-12T21:00:00Z', erstelltAm: '2026-07-12T15:59:00Z' },
+      ])
+      vi.mocked(ladeBeendungen).mockResolvedValue([
+        { id: 'b3', preislisteId: 's1', bezeichnung: 'Sommerfest 2025', von: '2026-06-01T17:30:00Z',
+          bis: '2026-06-01T20:00:00Z', beendetVon: 'Ben' },
+      ])
+      await baue()
+      expect(await screen.findByText(
+        'Sommerfest 2025: 12.07.2026, 18:00 bis 12.07.2026, 23:00',
+      )).toBeDefined()
+      expect(screen.getByText('Sommerfest 2025: beendet von Ben am 01.06.2026 um 19:30')).toBeDefined()
+      expect(screen.queryByText(/^Sommerfest: /)).toBeNull()
     })
   })
 })
