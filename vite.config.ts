@@ -11,4 +11,20 @@ import tailwindcss from '@tailwindcss/vite'
 // Spezifikation ausdruecklich nicht Ziel der ersten Version.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    // rolldownOptions, nicht rollupOptions: das ist in Vite 8 veraltet und
+    // faellt bei `npm run ts:veraltet` durch (Spike-Bericht Abschnitt 8).
+    rolldownOptions: {
+      output: {
+        assetFileNames(info) {
+          // tesseract.js setzt den Dateinamen der Sprachdatei selbst zusammen ("deu.traineddata.gz").
+          // Der Hash wandert deshalb in den Ordner; /assets/* bleibt immutable (netlify.toml:37-40).
+          const name = info.names[0] ?? ''
+          return name.endsWith('.traineddata.gz')
+            ? 'assets/tessdata-[hash]/[name][extname]'
+            : 'assets/[name]-[hash][extname]'
+        },
+      },
+    },
+  },
 })

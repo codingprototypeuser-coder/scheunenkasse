@@ -4,6 +4,8 @@
 // Spike gemessen (bericht.md Abschnitt 9). Reine Funktionen oben, in node
 // getestet; `bereiteVor` unten laeuft nur im Browser.
 
+import { TexterkennungsFehler } from './texterkennung'
+
 /** Rahmen, Grenzen einschliesslich. */
 export interface Rahmen {
   x0: number
@@ -292,10 +294,7 @@ async function dekodiere(datei: Blob): Promise<Quelle> {
       },
     }
   } catch (zweiterFehler) {
-    // Task 12 ersetzt das durch TexterkennungsFehler('foto', ...)
-    throw new Error('Das Foto konnte nicht geöffnet werden.', {
-      cause: { bitmap: ersterFehler, bild: zweiterFehler },
-    })
+    throw new TexterkennungsFehler('foto', { bitmap: ersterFehler, bild: zweiterFehler })
   }
 }
 
@@ -326,11 +325,21 @@ function zeichne(
   return c
 }
 
+/**
+ * Jeder Fehler beim Oeffnen, Zeichnen oder Auslesen wird zu `foto`: auch
+ * getContext = null (erschoepfter Leinwandspeicher auf iOS), dagegen hilft
+ * ein kleineres Foto (Entscheidung 7 zu Task 12).
+ */
+function alsFotoFehler(e: unknown): TexterkennungsFehler {
+  return e instanceof TexterkennungsFehler ? e : new TexterkennungsFehler('foto', e)
+}
+
 function ganzesBild(breite: number, hoehe: number): Rahmen {
   return { x0: 0, y0: 0, x1: breite - 1, y1: hoehe - 1 }
 }
 
 export async function bereiteVor(datei: Blob): Promise<Vorbereitet> {
+  // dekodiere wirft selbst schon `foto`
   const q = await dekodiere(datei)
   const leinwaende: HTMLCanvasElement[] = []
   try {
@@ -383,6 +392,7 @@ export async function bereiteVor(datei: Blob): Promise<Vorbereitet> {
         gebeFrei(zwischen)
       },
       async bild(lauf) {
+        // Ein Programmierfehler, kein Fotofehler: bleibt ein einfacher Error
         if (frei) throw new Error('Die Vorbereitung ist bereits freigegeben.')
         const mass = zielMass(
           zwischenMass.breite,
@@ -397,6 +407,8 @@ export async function bereiteVor(datei: Blob): Promise<Vorbereitet> {
           return new Blob([alsPgm(grau, mass.breite, mass.hoehe)], {
             type: 'image/x-portable-graymap',
           })
+        } catch (e) {
+          throw alsFotoFehler(e)
         } finally {
           if (c) gebeFrei(c)
         }
@@ -405,6 +417,6 @@ export async function bereiteVor(datei: Blob): Promise<Vorbereitet> {
   } catch (e) {
     for (const c of leinwaende) gebeFrei(c)
     q.schliessen()
-    throw e
+    throw alsFotoFehler(e)
   }
 }
