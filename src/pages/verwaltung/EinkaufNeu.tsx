@@ -54,9 +54,10 @@ import { useAsync } from '../../lib/useAsync'
  *
  * WAS DIE MASKE TROTZDEM SPERRT, IST ZUORDNUNG UND KEINE FACHREGEL: SK042 ist
  * ein Sammelcode fuer sieben Ursachen und kann bei vierzig Positionen keine
- * Zeile benennen. Eine unvollstaendige Position — ohne Artikel, ohne lesbare
- * Anzahl, ohne lesbaren Preis — und ein fehlender Lieferant stehen deshalb als
- * Sperrgrund neben dem Knopf, und die schuldige Zeile traegt aria-invalid.
+ * Zeile benennen. Eine unvollstaendige Position — ohne Artikel, bei einer
+ * Packung ohne lesbare Flaschen je Packung, ohne lesbare Anzahl, ohne lesbaren
+ * Preis — und ein fehlender Lieferant stehen deshalb als Sperrgrund neben dem
+ * Knopf, und die schuldige Zeile traegt aria-invalid.
  */
 
 /**
