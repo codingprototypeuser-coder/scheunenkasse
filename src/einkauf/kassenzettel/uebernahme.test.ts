@@ -306,6 +306,7 @@ describe('uebernimm', () => {
       { zeilenId: 'z2', artikelId: 'B', anzahlGebinde: 5, preisJeGebindeCent: 50, einheit: KASTEN },
     ])
     expect(e.texte.z2?.anzahlUnter).toBe('flasche')
+    expect(e.texte.z2?.preisUnter).toBe('flasche')
     expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 1)).toBe(
       '2 Flaschen und 3 Flaschen zusammengefasst zu 5 Flaschen zu je',
     )
@@ -385,6 +386,106 @@ describe('uebernimm', () => {
 
   it('wirft bei einem Rabatt unter 0 Cent', () => {
     expect(() => uebernimm(LEER, [zeile('A', FLASCHE, 3, 99, -25)], KG)).toThrow('rabatt unter 0: A')
+  })
+
+  // Fixrunde 1, Important 1: Beide Parser lassen Vorzeichen und die 0 durch,
+  // und luecke() fragt nur nach null. Eine solche Formularzeile ginge sonst
+  // still in einem buchbaren Ergebnis auf; sie bleibt stehen, und SK042 nennt
+  // sie beim Speichern.
+
+  it('laesst eine Formularzeile mit negativem Preis aus der Gruppe: sie bleibt, der Zettelteil wird eine eigene Zeile', () => {
+    const z1 = position('z1', 'A', KASTEN, 1, -1599)
+    const text1: Zeilentext = { ...zeilentextFuer(KASTEN, 24, 1, 1599), preis: '-15,99' }
+    const formular = { positionen: [z1], texte: { z1: text1 }, naechsteZeile: 2 }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 2, 1599)], KG)
+
+    expect(e.positionen).toHaveLength(2)
+    expect(e.positionen[0]).toBe(z1)
+    expect(e.texte.z1).toBe(text1)
+    expect(e.positionen[1]).toEqual(
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: KASTEN },
+    )
+    expect(e.zusammenfassungen).toEqual([])
+    expect(e.sperren).toEqual([])
+    expect(e.uebernommenCent).toBe(3198)
+  })
+
+  it('laesst eine Formularzeile mit Anzahl -1 oder 0 aus der Gruppe', () => {
+    for (const anzahl of [-1, 0]) {
+      const z1 = position('z1', 'A', KASTEN, anzahl, 1599)
+      const formular = { positionen: [z1], texte: {}, naechsteZeile: 2 }
+      const e = uebernimm(formular, [zeile('A', KASTEN, 2, 1599)], KG)
+
+      expect(e.positionen[0]).toBe(z1)
+      expect(e.positionen[1]).toEqual(
+        { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: KASTEN },
+      )
+      expect(e.zusammenfassungen).toEqual([])
+    }
+  })
+
+  it('laesst eine Formularzeile mit Packungsgroesse 0 aus der Gruppe', () => {
+    const z1 = position('z1', 'A', packung(0), 1, 500)
+    const formular = { positionen: [z1], texte: {}, naechsteZeile: 2 }
+    const e = uebernimm(formular, [zeile('A', FLASCHE, 6, 89)], KG)
+
+    expect(e.positionen[0]).toBe(z1)
+    expect(e.positionen[1]).toEqual(
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 6, preisJeGebindeCent: 89, einheit: FLASCHE },
+    )
+    expect(e.zusammenfassungen).toEqual([])
+  })
+
+  it('fasst mit der gueltigen Formularzeile zusammen und laesst die ungueltige daneben stehen', () => {
+    const z1 = position('z1', 'A', KASTEN, 1, -1599)
+    const formular = { positionen: [z1, position('z2', 'A', KASTEN, 1, 1599)], texte: {}, naechsteZeile: 3 }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 2, 1599)], KG)
+
+    expect(e.positionen).toHaveLength(2)
+    expect(e.positionen[0]).toBe(z1)
+    expect(e.positionen[1]).toEqual(
+      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: KASTEN },
+    )
+    expect(e.zusammenfassungen[0]?.teile).toEqual([
+      { einheit: KASTEN, anzahl: 1, preisCent: 1599 }, { einheit: KASTEN, anzahl: 2, preisCent: 1599 },
+    ])
+  })
+
+  it('wirft bei einer Zettelzeile mit Anzahl unter 1: der Aufrufer sortiert sie vorher aus', () => {
+    expect(() => uebernimm(LEER, [zeile('A', KASTEN, 0, 1599)], KG)).toThrow('anzahl unter 1: A')
+    expect(() => uebernimm(LEER, [zeile('A', KASTEN, -1, 1599)], KG)).toThrow('anzahl unter 1: A')
+  })
+
+  it('wirft bei einer Zettelzeile mit Preis unter 0, laesst aber 0 Cent zu', () => {
+    expect(() => uebernimm(LEER, [zeile('A', KASTEN, 1, -1)], KG)).toThrow('preis unter 0: A')
+    expect(uebernimm(LEER, [zeile('A', KASTEN, 1, 0)], KG).positionen[0]?.preisJeGebindeCent).toBe(0)
+  })
+
+  it('wirft bei einer Zettelzeile mit Packungsgroesse unter 1', () => {
+    expect(() => uebernimm(LEER, [zeile('A', packung(0), 1, 499)], KG)).toThrow('packungsgroesse unter 1: A')
+  })
+
+  // Entscheidung 8, festgeschrieben: Die aufgefuellte Zeile steht allein, also
+  // behaelt sie ihre Kennung, auch wenn Regel 1 aus ihr eine Packung macht.
+  it('eine aufgefuellte Zeile mit einer rabattierten Zettelzeile (Anzahl > 1) behaelt ihre Kennung und traegt die Zusammenfassung', () => {
+    const formular = {
+      positionen: [position('z1', 'A', KASTEN, null, null)],
+      texte: { z1: { ...LEERER_TEXT } },
+      naechsteZeile: 2,
+    }
+    const e = uebernimm(formular, [zeile('A', FLASCHE, 3, 99, 25)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 272, einheit: packung(3) },
+    ])
+    expect(e.naechsteZeile).toBe(2)
+    expect(e.texte).toEqual({ z1: zeilentextFuer(packung(3), 24, 1, 272) })
+    expect(einzige(e.zusammenfassungen)).toEqual({
+      artikelId: 'A',
+      teile: [{ einheit: FLASCHE, anzahl: 3, preisCent: 99 }],
+      rabattCent: 25,
+      ergebnis: { einheit: packung(3), anzahl: 1, preisCent: 272 },
+    })
   })
 })
 

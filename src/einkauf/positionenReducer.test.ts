@@ -137,6 +137,8 @@ describe('positionenReducer', () => {
         { art: 'ersetzen', positionen: NEU, naechsteZeile: 8 },
       )
       expect(z).toEqual({ positionen: NEU, naechsteZeile: 8 })
+      // Dieselben Objekte: eine unveraenderte Zeile der Uebernahme bleibt die alte.
+      expect(z.positionen[0]).toBe(NEU[0])
     })
 
     it('setzt naechsteZeile nie kleiner, sonst fiele eine schon benutzte Kennung erneut zu', () => {

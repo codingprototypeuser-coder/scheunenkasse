@@ -20,9 +20,10 @@ import type { Zeilentext } from '../zeilentext'
 
 /**
  * Eine gepruefte Zettelzeile mit Getraenk. `rabattCent` ist der Zeilenrabatt
- * als Betrag ohne Vorzeichen (>= 0). Eine Packung traegt immer eine Groesse:
- * Zeilen mit leerem Packungsfeld laesst der Aufrufer weg, sie sperren dort
- * ohnehin.
+ * als Betrag ohne Vorzeichen (>= 0). Der Aufrufer liefert nur brauchbare
+ * Zeilen: Anzahl >= 1, Preis >= 0, und eine Packung traegt eine Groesse >= 1.
+ * Zeilen, die das nicht erfuellen, laesst er weg, sie sperren dort ohnehin;
+ * kommt doch eine an, wirft uebernimm (Programmierfehler, nie still).
  */
 export interface UebernahmeZeile {
   artikelId: string
@@ -40,10 +41,10 @@ export interface Teil {
 }
 
 /**
- * Was je Getraenk zusammengefasst wurde, fuer den Satz in „Kassenzettel
- * pruefen“. `teile` sind die Formularzeilen und Zettelzeilen VOR dem Rabatt,
- * in Leserichtung; `rabattCent` ist die Summe ihrer Zeilenrabatte; `ergebnis`
- * ist die Position, wie sie uebernommen wird.
+ * Was je Getraenk zusammengefasst wurde, fuer den Satz in
+ * „Kassenzettel prüfen“. `teile` sind die Formularzeilen und Zettelzeilen VOR
+ * dem Rabatt, in Leserichtung; `rabattCent` ist die Summe ihrer
+ * Zeilenrabatte; `ergebnis` ist die Position, wie sie uebernommen wird.
  */
 export interface Zusammenfassung {
   artikelId: string
@@ -66,8 +67,11 @@ export const SPERRSATZ: Readonly<Record<UebernahmeSperre, string>> = Object.free
 const SPERR_REIHENFOLGE: readonly UebernahmeSperre[] = ['flaschen', 'anzahl', 'preis', 'hoechstpreis']
 
 // Die Grenzen von wareneingang_buchen (20261125140000_lieferung_packung.sql):
-// anzahl_gebinde und gebinde_groesse '^[1-9][0-9]{0,3}$', also hoechstens
-// 9999, preis_je_gebinde_cent '^[0-9]{1,7}$', also hoechstens 9 999 999.
+// anzahl_gebinde und gebinde_groesse '^[1-9][0-9]{0,3}$', also 1 bis 9999,
+// preis_je_gebinde_cent '^[0-9]{1,7}$', also 0 bis 9 999 999.
+const KLEINSTE_ANZAHL = 1
+const KLEINSTE_PACKUNG = 1
+const KLEINSTER_PREIS_CENT = 0
 const HOECHSTE_ANZAHL = 9999
 const HOECHSTE_PACKUNG = 9999
 const HOECHSTER_PREIS_CENT = 9_999_999
@@ -97,9 +101,11 @@ interface Gruppe {
   quellen: Quelle[]
   /** Die Zettelzeilen dieses Getraenks, in Zettelreihenfolge. */
   zettel: Quelle[]
-  /** Wie viele davon schon eine unvollstaendige Formularzeile gefuellt haben (0 oder 1). */
-  verbraucht: number
-  /** Die Kennung der aufgefuellten Formularzeile; sie bleibt nur, wenn die Zeile allein steht. */
+  /**
+   * Die Kennung der aufgefuellten Formularzeile, sonst null. Gesetzt heisst
+   * zugleich: Der erste Zettelteil steckt schon in `quellen`. Die Kennung
+   * bleibt nur, wenn die Zeile allein steht.
+   */
   aufgefuellt: string | null
 }
 
@@ -115,6 +121,11 @@ type Platz = { art: 'bleibt'; position: ErfassungsPosition } | { art: 'gruppe'; 
  *    Zusammenfassen den Fehlbetrag verdecken kann.
  * 2. Formularzeilen ohne Eingaben fallen weg; alle anderen behalten Platz,
  *    Objekt und Rohtext, solange ihr Getraenk nicht auf dem Zettel steht.
+ *    Ebenso eine vollstaendige Zeile mit Werten, die wareneingang_buchen
+ *    abweist (Anzahl < 1, Preis < 0, Packungsgroesse < 1): Beide Parser lassen
+ *    Vorzeichen und die 0 durch, und im Zusammenfassen ginge der Fehler still
+ *    in einem buchbaren Ergebnis auf. So bleibt die Zeile stehen, und SK042
+ *    nennt sie beim Speichern.
  * 3. Die ERSTE unvollstaendige Formularzeile eines Getraenks vom Zettel nimmt
  *    dessen ersten Zettelteil auf; eine zweite bleibt, wie sie ist.
  * 4. Je Getraenk vom Zettel eine Gruppe aus vollstaendigen Formularzeilen und
@@ -127,8 +138,9 @@ type Platz = { art: 'bleibt'; position: ErfassungsPosition } | { art: 'gruppe'; 
  * 7. `uebernommenCent` zaehlt nur die Zettelzeilen.
  *
  * Fehlt die Kastengroesse eines Getraenks vom Zettel, ist das ein
- * Programmierfehler und wirft; ebenso eine Packung ohne Groesse und ein
- * Rabatt unter 0. Getraenke, die nur im Formular stehen, brauchen keine.
+ * Programmierfehler und wirft; ebenso eine unbrauchbare Zettelzeile (siehe
+ * `UebernahmeZeile`). Getraenke, die nur im Formular stehen, brauchen keine
+ * Kastengroesse.
  */
 export function uebernimm(
   formular: {
@@ -153,7 +165,6 @@ export function uebernimm(
         kastengroesse: kastengroesseVon(kastengroessen, zeile.artikelId),
         quellen: [],
         zettel: [],
-        verbraucht: 0,
         aufgefuellt: null,
       }
       gruppen.set(zeile.artikelId, gruppe)
@@ -180,15 +191,19 @@ export function uebernimm(
       plaetze.push({ art: 'bleibt', position })
       continue
     }
-    const teil = teilAusFormular(position)
-    if (teil !== null) {
+    if (luecke(position) === null) {
+      const teil = teilAusFormular(position)
+      if (teil === null) {
+        // Vollstaendig, aber mit Werten, die die Datenbank abweist (Regel 2).
+        plaetze.push({ art: 'bleibt', position })
+        continue
+      }
       gruppe.quellen.push({ vor: teil, nach: teil, rabattCent: 0, umgeformt: false })
       verankere(gruppe)
       continue
     }
     const erster = gruppe.zettel[0]
-    if (gruppe.verbraucht === 0 && erster !== undefined) {
-      gruppe.verbraucht = 1
+    if (gruppe.aufgefuellt === null && erster !== undefined) {
       gruppe.aufgefuellt = position.zeilenId
       gruppe.quellen.push(erster)
       verankere(gruppe)
@@ -200,7 +215,7 @@ export function uebernimm(
   // Die uebrigen Zettelteile hinter die Formularteile; Getraenke ohne Platz
   // im Formular ans Ende, in Zettelreihenfolge.
   for (const gruppe of gruppen.values()) {
-    gruppe.quellen.push(...gruppe.zettel.slice(gruppe.verbraucht))
+    gruppe.quellen.push(...gruppe.zettel.slice(gruppe.aufgefuellt === null ? 0 : 1))
     verankere(gruppe)
   }
 
@@ -268,10 +283,15 @@ function flaschenJe(einheit: Einheit, kastengroesse: number, artikelId: string):
 
 /** Regel 1: der Zeilenrabatt, verrechnet mit seiner Zeile (E10). */
 function nachRabatt(zeile: UebernahmeZeile, kastengroesse: number): Quelle {
+  // Die Zusicherungen aus `UebernahmeZeile`: Eine unbrauchbare Zeile ginge
+  // sonst im Zusammenfassen still in einem buchbaren Ergebnis auf.
   if (zeile.rabattCent < 0) throw new Error(`rabatt unter 0: ${zeile.artikelId}`)
+  if (zeile.anzahl < KLEINSTE_ANZAHL) throw new Error(`anzahl unter 1: ${zeile.artikelId}`)
+  if (zeile.preisCent < KLEINSTER_PREIS_CENT) throw new Error(`preis unter 0: ${zeile.artikelId}`)
   // Auch ohne Rabatt: Die Packungsgroesse muss feststehen, sonst laesst sich
   // die Zeile nicht zusammenfassen.
   const je = flaschenJe(zeile.einheit, kastengroesse, zeile.artikelId)
+  if (je < KLEINSTE_PACKUNG) throw new Error(`packungsgroesse unter 1: ${zeile.artikelId}`)
   const vor: Teil = { einheit: zeile.einheit, anzahl: zeile.anzahl, preisCent: zeile.preisCent }
   if (zeile.rabattCent === 0) return { vor, nach: vor, rabattCent: 0, umgeformt: false }
   if (zeile.anzahl === 1) {
@@ -289,13 +309,19 @@ function nachRabatt(zeile: UebernahmeZeile, kastengroesse: number): Quelle {
   }
 }
 
-/** Der Teil einer VOLLSTAENDIGEN Formularzeile (luecke === null), sonst null. */
+/**
+ * Der Teil einer VOLLSTAENDIGEN Formularzeile (luecke === null), oder null,
+ * wenn ein Wert unter der Untergrenze von wareneingang_buchen liegt (Regel 2).
+ * Die Obergrenzen prueft danach `pruefeGrenzen` am Ergebnis, mit Satz.
+ */
 function teilAusFormular(position: ErfassungsPosition): Teil | null {
-  if (luecke(position) !== null) return null
-  // luecke() === null sagt schon, dass beide Werte stehen; die Abfrage hier
-  // ist nur fuer den Typpruefer und keine zweite Fassung der Regel.
-  if (position.anzahlGebinde === null || position.preisJeGebindeCent === null) return null
-  return { einheit: position.einheit, anzahl: position.anzahlGebinde, preisCent: position.preisJeGebindeCent }
+  const { anzahlGebinde: anzahl, preisJeGebindeCent: preisCent, einheit } = position
+  // luecke() === null sagt schon, dass beide Werte stehen; die Abfrage auf
+  // null ist nur fuer den Typpruefer und keine zweite Fassung der Regel.
+  if (anzahl === null || preisCent === null) return null
+  if (anzahl < KLEINSTE_ANZAHL || preisCent < KLEINSTER_PREIS_CENT) return null
+  if (einheit.art === 'packung' && (einheit.groesse === null || einheit.groesse < KLEINSTE_PACKUNG)) return null
+  return { einheit, anzahl, preisCent }
 }
 
 /**
@@ -340,7 +366,7 @@ function pruefeGrenzen(ergebnis: Teil, sperren: Set<UebernahmeSperre>): void {
 }
 
 /**
- * Der Satz zu einer Zusammenfassung, wie ihn „Kassenzettel pruefen“ zeigt. Er
+ * Der Satz zu einer Zusammenfassung, wie ihn „Kassenzettel prüfen“ zeigt. Er
  * endet VOR dem Betrag: auf „für“ genau dann, wenn `ergebnis.anzahl === 1`,
  * sonst auf „zu je“.
  *
