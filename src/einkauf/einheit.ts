@@ -54,13 +54,14 @@ export function preisBeschriftung(art: Einheit['art']): string {
 }
 
 /**
- * Der Vorschausatz unter der Position. Die Rechnung ist dieselbe, die die
- * Datenbank fuer den Bestand fuehrt (Anzahl mal Flaschen je Einheit);
+ * Der Vorschausatz unter der Position: was sie in den Bestand bringt, bevor
+ * gebucht wird (Nutzerrueckmeldung vom 19.11.2026). Die Rechnung ist dieselbe,
+ * die die Datenbank fuer den Bestand fuehrt (Anzahl mal Flaschen je Einheit);
  * massgeblich bleibt die der Datenbank. Eine Packung ohne Groesse gibt einen
  * leeren Satz: die Luecke nennt der Sperrgrund. Das gilt auch fuer eine Groesse
- * unter 1 (also 0): Ob sie zulaessig ist, entscheidet die Datenbank, ein Satz
- * wie „0 Flaschen je Packung“ waere aber schief. Die Groesse 1 steht im
- * Singular („1 Flasche je Packung“).
+ * unter 1 (0 oder negativ): Ob sie zulaessig ist, entscheidet die Datenbank,
+ * ein Satz wie „0 Flaschen je Packung“ waere aber schief. Die Groesse 1 steht
+ * im Singular („1 Flasche je Packung“).
  */
 export function zugangSatz(einheit: Einheit, kastengroesse: number, anzahl: number | null): string {
   const je = flaschenJeEinheit(einheit, kastengroesse)

@@ -53,7 +53,7 @@ import { useAsync } from '../../lib/useAsync'
  * etwa eine getippte 0 als Anzahl regulaer hinaus und kommt als SK042 zurueck.
  *
  * WAS DIE MASKE TROTZDEM SPERRT, IST ZUORDNUNG UND KEINE FACHREGEL: SK042 ist
- * ein Sammelcode fuer sechs Ursachen und kann bei vierzig Positionen keine
+ * ein Sammelcode fuer sieben Ursachen und kann bei vierzig Positionen keine
  * Zeile benennen. Eine unvollstaendige Position — ohne Artikel, ohne lesbare
  * Anzahl, ohne lesbaren Preis — und ein fehlender Lieferant stehen deshalb als
  * Sperrgrund neben dem Knopf, und die schuldige Zeile traegt aria-invalid.
@@ -70,7 +70,8 @@ const NICHTS: [Lieferant[], Artikel[]] = [[], []]
 type Buchposition = BuchenAuftrag['positionen'][number]
 
 /**
- * Was in den beiden Zahlenfeldern einer Zeile WIRKLICH steht.
+ * Was in den Zahlenfeldern einer Zeile WIRKLICH steht (Anzahl, Preis und,
+ * bei einer Packung, die Flaschen je Packung).
  *
  * Zwei Ablagen und nicht eine, und das ist Absicht: Der Reducer aus Aufgabe 3
  * haelt die GEPARSTEN Werte (`anzahlGebinde: number | null`,
@@ -88,9 +89,10 @@ interface Zeilentext {
   anzahl: string
   preis: string
   preisFehler: string | null
-  // Die Flaschen je Packung, solange die Einheit „Packung“ gewaehlt ist. Der
-  // Rohtext bleibt auch beim Wechsel der Einheit stehen, damit er nach einem
-  // Zurueckwechseln auf „Packung“ nicht neu getippt werden muss.
+  // Der Rohtext des Feldes „Flaschen je Packung“. Das Feld steht nur bei der
+  // Einheit „Packung“ da, der Rohtext bleibt aber auch beim Wechsel der
+  // Einheit stehen, damit er nach einem Zurueckwechseln auf „Packung“ nicht
+  // neu getippt werden muss.
   packung: string
 }
 
@@ -285,10 +287,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
   /*
    * DIE SPERRGRUENDE, ALLE ZUTREFFENDEN IN EINEM ABSATZ und in Leserichtung:
-   * Lieferant, Datum, dann die Positionen (Getraenk, Packung, Anzahl, Preis). Nur den ersten zu nennen liesse eine
-   * Verwalterin beim Oeffnen zwei Mal einen gesperrten Knopf mit wechselndem
-   * Satz anklicken; und je Zeile nur die erste Luecke, damit an einer leeren
-   * Zeile nicht drei Saetze stehen (siehe `Luecke`).
+   * Lieferant, Datum, dann die Positionen (Getraenk, Packung, Anzahl, Preis).
+   * Nur den ersten zu nennen liesse eine Verwalterin beim Oeffnen zwei Mal
+   * einen gesperrten Knopf mit wechselndem Satz anklicken; und je Zeile nur die
+   * erste Luecke, damit an einer leeren Zeile nicht drei Saetze stehen (siehe
+   * `Luecke`).
    *
    * DIE LEERE LISTE STEHT ABSICHTLICH NICHT DARIN, weil es sie nicht gibt:
    * LEERE_POSITIONEN traegt eine Zeile, `entfernen` laesst die letzte stehen
@@ -309,14 +312,23 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
   /*
    * Die fertigen Positionen, ohne die Zeilenkennung: Sie ist ein React-Schluessel
-   * und die Datenbank sieht sie nie (src/einkauf/typen.ts). Die drei Pruefungen
-   * stehen ausgeschrieben da, damit der Uebersetzer die drei `| null` verengt —
-   * ein `as` waere hier eine Behauptung, die `gesperrt` ohnehin schon traegt.
+   * und die Datenbank sieht sie nie (src/einkauf/typen.ts). Die ersten drei
+   * Pruefungen stehen ausgeschrieben da, damit der Uebersetzer die drei `| null`
+   * verengt — ein `as` waere hier eine Behauptung, die `gesperrt` ohnehin schon
+   * traegt.
+   *
+   * DIE VIERTE IST DIE ZWEITE WACHE NEBEN `gesperrt` (Endabnahme, Minor 1): Eine
+   * Packung ohne lesbare Groesse ergaebe in gebindeGroesseFuer `null`, und
+   * `null` heisst in der Datenschicht „Kastengroesse des Getraenks“. Fiele die
+   * Sperre je weg, ginge die Packung still als Kasten hinaus. Sichtbar ist die
+   * Wache an der Summe darunter: Eine solche Zeile zaehlt dort nicht mit, wie
+   * jede andere unfertige Zeile auch.
    */
   const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position }) =>
     position.artikelId === null ||
     position.anzahlGebinde === null ||
-    position.preisJeGebindeCent === null
+    position.preisJeGebindeCent === null ||
+    (position.einheit.art === 'packung' && position.einheit.groesse === null)
       ? []
       : [
           {
@@ -346,8 +358,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   const setzeSperrsatz = sperre === null ? null : sperre.setzeSperrsatz
 
   // Etwas erfasst heisst: In einer Zeile steht ein Artikel oder ein Zeichen in
-  // einem der beiden Zahlenfelder. Lieferant und Datum allein sind kein
-  // Lieferschein — das Datum ist sogar vorbelegt.
+  // einem der Zahlenfelder (siehe traegtEingaben). Lieferant und Datum allein
+  // sind kein Lieferschein — das Datum ist sogar vorbelegt.
   const etwasErfasst = zeilen.some((zeile) => traegtEingaben(zeile.position, zeile.text))
 
   // Eine abgeleitete Marke und nicht zwei Abhaengigkeiten: Waehrend eines
@@ -638,9 +650,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               // keine Umdeutung von „Kasten“ zu „Flaschen“: alle drei stehen da.
               const kastengroesse = gewaehlt?.gebindeGroesse ?? null
               const sichtbar = kastengroesse === null ? einheit.art : sichtbareEinheit(einheit, kastengroesse)
-              // Ein Getraenk ohne Kasten (Groesse 1) bietet „Kaesten oder
-              // Kartons“ nicht an: Die Auswahl stuende dort fuer dasselbe wie
-              // „Flaschen“.
+              // Ein Getraenk ohne Kasten (Groesse 1) bietet
+              // „Kästen oder Kartons“ nicht an: Die Auswahl stuende dort fuer
+              // dasselbe wie „Flaschen“.
               const optionen = (['kasten', 'flasche', 'packung'] as const).filter(
                 (art) => !(art === 'kasten' && kastengroesse === 1),
               )
@@ -684,13 +696,42 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                           }`}
                           value={zeile.position.artikelId ?? ''}
                           onChange={(e) => {
-                            verteile({
-                              art: 'artikelSetzen',
-                              zeilenId,
-                              // '' ist die leere Wahl und heisst „kein Artikel“,
-                              // nicht „Artikel mit leerer Kennung“.
-                              artikelId: e.target.value === '' ? null : e.target.value,
-                            })
+                            // '' ist die leere Wahl und heisst „kein Artikel“,
+                            // nicht „Artikel mit leerer Kennung“.
+                            const neueId = e.target.value === '' ? null : e.target.value
+                            verteile({ art: 'artikelSetzen', zeilenId, artikelId: neueId })
+                            /*
+                             * DIE SICHTBARE EINHEIT BLEIBT STEHEN, wenn schon
+                             * Zahlen in der Zeile stehen (Endabnahme I-1). Bei
+                             * Kastengroesse 1 zeigt die Maske „Flaschen“, gespeichert
+                             * ist aber die Vorgabe `kasten`. Wer dort 6 zu 0,89
+                             * tippt und dann das Getraenk auf eines mit 24
+                             * korrigiert, haette sonst ohne eigenes Zutun
+                             * „Kästen oder Kartons“ gewaehlt: 144 statt 6
+                             * Flaschen, und round(89 / 24) = 4 Cent als
+                             * Einkaufspreis, den jeder folgende Bon einfriert.
+                             *
+                             * Nur MIT Zahlen: Eine frische Zeile, in der bloss das
+                             * falsche Getraenk angetippt und korrigiert wurde, faellt
+                             * auf die Vorgabe zurueck, sonst gingen 3 Kaesten zu
+                             * 15,99 als 3 Flaschen hinaus. Und nicht bei jedem
+                             * Wechsel AUF ein Getraenk mit Groesse 1: Die unberuehrte
+                             * Zeile schickt dort weiter `null` (Review Focus 4).
+                             *
+                             * Die leere Wahl zaehlt wie eine Groesse ueber 1: Ohne
+                             * Getraenk zeigt die Maske die gespeicherte Einheit, und
+                             * „Flaschen“ kippte sonst auf dem Umweg ueber
+                             * „bitte wählen“.
+                             */
+                            const neu = artikel.find((eintrag) => eintrag.id === neueId)
+                            if (
+                              sichtbar === 'flasche' &&
+                              einheit.art === 'kasten' &&
+                              neu?.gebindeGroesse !== 1 &&
+                              (zeile.text.anzahl !== '' || zeile.text.preis !== '')
+                            ) {
+                              verteile({ art: 'einheitSetzen', zeilenId, einheit: { art: 'flasche' } })
+                            }
                           }}
                         >
                           <option value="">bitte wählen</option>
@@ -966,8 +1007,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                   beim blossen Oeffnen der Maske vorgelesen. Das entwertete
                   genau die Meldungen, auf die es ankommt. Den Screenreader
                   erreicht der Grund trotzdem, und zwar ueber die FELDER und
-                  ueber den Knopf: Alle drei zeigen mit aria-describedby hierher
-                  und sind fokussierbar. */}
+                  ueber den Knopf: Das Feld mit der Luecke (Getraenk, Flaschen
+                  je Packung, Anzahl oder Preis) und der Knopf zeigen mit
+                  aria-describedby hierher und sind fokussierbar. */}
               {gesperrt && (
                 <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
                   {gruende.join(' ')}

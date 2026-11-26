@@ -445,11 +445,77 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(true)
     expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
     // Das Feld ist unter „Kästen oder Kartons“ ohnehin verborgen; erst der Wechsel
-    // auf „Packung“ zeigt, ob die alte Größe zurückgekehrt ist.
+    // auf „Packung“ zeigt, ob die alte Groesse zurueckgekehrt ist.
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.click(radio('Packung'))
     expect((screen.getByLabelText('Flaschen je Packung') as HTMLInputElement).value).toBe('')
     expect(screen.getByText(/Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen\./)).toBeDefined()
+  })
+
+  // Endabnahme I-1: Bei Kastengroesse 1 zeigt die Maske „Flaschen“, gespeichert
+  // ist die Vorgabe. Ohne die Wache kippte die Zeile beim Wechsel auf ein
+  // Getraenk mit 24 still auf „Kästen oder Kartons“: 144 statt 6 Flaschen.
+  it('behält „Flaschen“ beim Wechsel des Getränks, wenn schon Zahlen stehen', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '0,89' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Flaschen').checked).toBe(true)
+    expect(radio('Kästen oder Kartons').checked).toBe(false)
+    expect((screen.getByLabelText('Anzahl Flaschen') as HTMLInputElement).value).toBe('6')
+    expect(screen.getByText('Einzeln gekauft. In den Bestand kommen 6 Stück.')).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1 },
+    ])
+  })
+
+  // Die Gegenrichtung: Eine frische Zeile, in der nur das falsche Getraenk
+  // angetippt und korrigiert wurde, faellt auf die Vorgabe zurueck. Sonst
+  // gingen 3 Kaesten zu 15,99 als 3 Flaschen hinaus.
+  it('fällt ohne Zahlen beim Wechsel des Getränks auf „Kästen oder Kartons“ zurück', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    expect(radio('Flaschen').checked).toBe(true)
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+    expect(radio('Flaschen').checked).toBe(false)
+
+    fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '15,99' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null },
+    ])
+  })
+
+  // Endabnahme, Minor 1: Eine Packung ohne lesbare Groesse ist eine unfertige
+  // Zeile und zaehlt in der Summe nicht mit; erst mit der Groesse kommt sie
+  // dazu. Die Summe ist die einzige Stelle, an der die zweite Wache neben der
+  // Sperre zu sehen ist.
+  it('zählt eine Packung ohne Größe nicht in die Summe', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.click(radio('Packung'))
+    fireEvent.change(screen.getByLabelText('Anzahl Packungen'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Preis je Packung'), { target: { value: '10,00' } })
+    // Mit dem Doppelpunkt davor, sonst passte /0,00/ auch auf „20,00“.
+    expect(screen.getByText(/Summe der erfassten Positionen/).textContent).toMatch(/Positionen:\s0,00\s€/)
+
+    fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: '6' } })
+    expect(screen.getByText(/Summe der erfassten Positionen/).textContent).toMatch(/Positionen:\s20,00\s€/)
   })
 })
 
