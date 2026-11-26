@@ -248,6 +248,79 @@ describe('starteLeser: Vorflug und Abbruch vor dem Start', () => {
     expect(wasmVorflug).not.toHaveBeenCalled()
     expect(holen).not.toHaveBeenCalled()
   })
+
+  it('V2 WASM-Vorflug haengt: laden nach 30 000 ms, ohne Netz (Entscheidung 10)', async () => {
+    const holen = holenMit()
+    const { p } = starte(werkzeug({ wasmVorflug: () => new Promise(() => {}), holen }))
+    const z = zustand(p)
+    const fehler = fehlerVon(p)
+    await leere()
+    await vi.advanceTimersByTimeAsync(FRIST_START_MS - 1)
+    expect(z.wert).toBe('offen')
+    await vi.advanceTimersByTimeAsync(1)
+    const f = await fehler
+    expect(f).toMatchObject(satz('laden'))
+    expect(f.ursache).toEqual({ wo: 'vorflug', fristMs: FRIST_START_MS })
+    expect(holen).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('V3 Abbruch waehrend des Vorflugs: abgebrochen', async () => {
+    const steuerung = new AbortController()
+    const holen = holenMit()
+    const { p } = starte(werkzeug({ wasmVorflug: () => new Promise(() => {}), holen }), steuerung.signal)
+    const fehler = fehlerVon(p)
+    await leere()
+    steuerung.abort()
+    expect(await fehler).toMatchObject(satz('abgebrochen'))
+    expect(holen).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('V4 SIMD-Erkennung haengt: laden nach 30 000 ms', async () => {
+    const holen = holenMit()
+    const { p } = starte(werkzeug({ simd: () => new Promise<boolean>(() => {}), holen }))
+    const fehler = fehlerVon(p)
+    await leere()
+    await vi.advanceTimersByTimeAsync(FRIST_START_MS)
+    expect(await fehler).toMatchObject(satz('laden'))
+    expect(holen).not.toHaveBeenCalled()
+  })
+
+  it('W1 Sprach-URL endet nicht auf /deu.traineddata.gz: laden vor jedem Netz (Entscheidung 9)', async () => {
+    const holen = holenMit()
+    const wasmVorflug = vi.fn<Werkzeug['wasmVorflug']>(async () => undefined)
+    const ladeTesseract = vi.fn<Werkzeug['ladeTesseract']>()
+    const dateien = { ...DATEIEN, sprache: '/assets/tessdata-x/deu.traineddata' }
+    const { p } = starte(werkzeug({ dateien, holen, wasmVorflug, ladeTesseract }))
+    const f = await fehlerVon(p)
+    expect(f).toMatchObject(satz('laden'))
+    expect(f.ursache).toBeInstanceOf(Error)
+    expect(holen).not.toHaveBeenCalled()
+    expect(wasmVorflug).not.toHaveBeenCalled()
+    expect(ladeTesseract).not.toHaveBeenCalled()
+  })
+
+  it('W2 eingespeiste Dateien gelten ueberall: Vorabruf, corePath, workerPath, langPath', async () => {
+    const dateien = {
+      worker: '/x/worker.js',
+      kernSimd: '/x/kern-simd.js',
+      kern: '/x/kern.js',
+      sprache: '/x/tessdata-1/deu.traineddata.gz',
+    }
+    const holen = vi.fn<typeof fetch>(async (eingabe) =>
+      String(eingabe).endsWith('.gz') ? spracheAntwort() : kernAntwort(),
+    )
+    const fabrik = fabrikFuer(falscherWorker())
+    const leser = await starte(werkzeug({ dateien, holen, fabrik })).p
+    expect(holen.mock.calls.map(([url]) => String(url)).sort()).toEqual(['/x/kern-simd.js', '/x/tessdata-1/deu.traineddata.gz'])
+    expect(fabrik).toHaveBeenCalledWith(
+      'deu',
+      1,
+      expect.objectContaining({ workerPath: '/x/worker.js', corePath: '/x/kern-simd.js', langPath: '/x/tessdata-1' }),
+    )
+    await leser.beende()
+  })
 })
 
 describe('starteLeser: Vorab-Download', () => {
@@ -305,7 +378,7 @@ describe('starteLeser: Vorab-Download', () => {
     expect(f.ursache).toBeInstanceOf(TypeError)
   })
 
-  it('T7 Strom liefert ein Stueck, dann nie wieder (Review Focus 1): zeitueberschreitung nach 30 000 ms', async () => {
+  it('T7 Strom liefert ein Stueck, dann nie wieder (Review Focus 1): laden nach 30 000 ms (Netz, nicht Foto)', async () => {
     const fabrik = fabrikFuer(falscherWorker())
     const holen = holenMit({
       kern: async () => antwort([JS_KOPF], { 'content-type': 'text/javascript' }, 200, false),
@@ -317,7 +390,10 @@ describe('starteLeser: Vorab-Download', () => {
     await vi.advanceTimersByTimeAsync(FRIST_STILLSTAND_MS - 1)
     expect(z.wert).toBe('offen')
     await vi.advanceTimersByTimeAsync(1)
-    expect(await fehler).toMatchObject(satz('zeitueberschreitung'))
+    const f = await fehler
+    expect(f).toMatchObject(satz('laden'))
+    // Die Ursache nennt den Stillstand, nicht den AbortError, mit dem der Strom danach endet
+    expect(f.ursache).toEqual({ wo: 'kern', fristMs: FRIST_STILLSTAND_MS })
     expect(fabrik).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -352,13 +428,18 @@ describe('starteLeser: Vorab-Download', () => {
     await leser.beende()
   })
 
-  it('Z1 holen antwortet nie (kein Kopf): zeitueberschreitung, nicht laden, obwohl holen mit AbortError ablehnt', async () => {
+  it('Z1 holen antwortet nie (kein Kopf): laden aus dem Stillstand, nicht aus dem AbortError', async () => {
     const holen = holenMit({ sprache: nieAntwort })
     const { p } = starte(werkzeug({ holen }))
+    const z = zustand(p)
     const fehler = fehlerVon(p)
     await leere()
-    await vi.advanceTimersByTimeAsync(FRIST_STILLSTAND_MS)
-    expect(await fehler).toMatchObject(satz('zeitueberschreitung'))
+    await vi.advanceTimersByTimeAsync(FRIST_STILLSTAND_MS - 1)
+    expect(z.wert).toBe('offen')
+    await vi.advanceTimersByTimeAsync(1)
+    const f = await fehler
+    expect(f).toMatchObject(satz('laden'))
+    expect(f.ursache).toEqual({ wo: 'sprache', fristMs: FRIST_STILLSTAND_MS })
     const signal = holen.mock.calls.find(([url]) => url === DATEIEN.sprache)![1]!.signal!
     expect(signal.aborted).toBe(true)
   })
@@ -479,7 +560,7 @@ describe('starteLeser: Start des Workers', () => {
     expect(await fehler).toMatchObject(satz('laden'))
   })
 
-  it('T9 createWorker endet nie: zeitueberschreitung nach 30 000 ms, spaeter Worker wird genau einmal beendet', async () => {
+  it('T9 createWorker endet nie: laden nach 30 000 ms, spaeter Worker wird genau einmal beendet', async () => {
     let loese!: (w: TWorker) => void
     const fabrik = vi.fn<Fabrik>(
       () =>
@@ -495,7 +576,9 @@ describe('starteLeser: Start des Workers', () => {
     await vi.advanceTimersByTimeAsync(FRIST_START_MS - 1)
     expect(z.wert).toBe('offen')
     await vi.advanceTimersByTimeAsync(1)
-    expect(await fehler).toMatchObject(satz('zeitueberschreitung'))
+    const f = await fehler
+    expect(f).toMatchObject(satz('laden'))
+    expect(f.ursache).toEqual({ wo: 'start', fristMs: FRIST_START_MS })
     const w = falscherWorker()
     loese(alsWorker(w))
     await leere()
@@ -566,6 +649,20 @@ describe('starteLeser: Start des Workers', () => {
     expect(w.terminate).not.toHaveBeenCalled()
   })
 
+  it('M5 fortschritt wirft bei 100 am Ende des Starts: Worker beendet, Fehler weitergegeben (Entscheidung 12)', async () => {
+    const w = falscherWorker()
+    const kaputt = new Error('Rueckruf der Seite')
+    const p = starteLeser({
+      signal: new AbortController().signal,
+      fortschritt: (f) => {
+        if (f.schritt === 'laden' && f.prozent === 100) throw kaputt
+      },
+      werkzeug: werkzeug({ fabrik: fabrikFuer(w) }),
+    })
+    await expect(p).rejects.toBe(kaputt)
+    expect(w.terminate).toHaveBeenCalledTimes(1)
+  })
+
   it('L1 Modul ohne benannten Export: default.createWorker traegt', async () => {
     const w = falscherWorker()
     const fabrik = fabrikFuer(w)
@@ -590,12 +687,15 @@ describe('starteLeser: Start des Workers', () => {
     expect(await fehlerVon(p)).toMatchObject(satz('laden'))
   })
 
-  it('L4 import() von tesseract.js haengt: zeitueberschreitung nach 30 000 ms', async () => {
+  it('L4 import() von tesseract.js haengt: laden nach 30 000 ms', async () => {
     const { p } = starte(werkzeug({ ladeTesseract: () => new Promise(() => {}) }))
+    const z = zustand(p)
     const fehler = fehlerVon(p)
     await leere()
-    await vi.advanceTimersByTimeAsync(FRIST_START_MS)
-    expect(await fehler).toMatchObject(satz('zeitueberschreitung'))
+    await vi.advanceTimersByTimeAsync(FRIST_START_MS - 1)
+    expect(z.wert).toBe('offen')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await fehler).toMatchObject(satz('laden'))
   })
 
   it('L5 setParameters lehnt ab: laden, Worker genau einmal beendet', async () => {
@@ -664,12 +764,14 @@ describe('Ohne AbortSignal.reason (Chrome 97, Untergrenze E12)', () => {
     vi.stubGlobal('AbortController', Chrome97AbortController)
   })
 
-  it('R1 holen antwortet nie: zeitueberschreitung', async () => {
+  it('R1 holen antwortet nie: laden aus dem Stillstand', async () => {
     const { p } = starte(werkzeug({ holen: holenMit({ sprache: nieAntwort }) }))
     const fehler = fehlerVon(p)
     await leere()
     await vi.advanceTimersByTimeAsync(FRIST_STILLSTAND_MS)
-    expect(await fehler).toMatchObject(satz('zeitueberschreitung'))
+    const f = await fehler
+    expect(f).toMatchObject(satz('laden'))
+    expect(f.ursache).toEqual({ wo: 'sprache', fristMs: FRIST_STILLSTAND_MS })
   })
 
   it('R2 Abbruch waehrend des Downloads: abgebrochen', async () => {
@@ -767,6 +869,13 @@ describe('Leser', () => {
     w.recognize.mockRejectedValue(new Error('RuntimeError: Aborted()'))
     const { leser } = await bereiterLeser(w)
     expect(await fehlerVon(leser.lies(new Blob([]), 1))).toMatchObject(satz('lesen'))
+    // Danach ist der Leser tot wie nach der Lesefrist (Entscheidung 11)
+    await leere()
+    expect(w.terminate).toHaveBeenCalledTimes(1)
+    await expect(leser.lies(new Blob([]), 2)).rejects.toThrow(/^Der Leser ist bereits beendet\.$/)
+    expect(w.recognize).toHaveBeenCalledTimes(1)
+    await leser.beende()
+    expect(w.terminate).toHaveBeenCalledTimes(1)
   })
 
   it('T16b errorHandler waehrend lies, recognize endet nie: lesen ohne Zeitvorlauf', async () => {
@@ -777,6 +886,11 @@ describe('Leser', () => {
     optionen.errorHandler!('RuntimeError: Aborted()')
     expect(await fehler).toMatchObject(satz('lesen'))
     expect(vi.getTimerCount()).toBe(0)
+    await leere()
+    expect(w.terminate).toHaveBeenCalledTimes(1)
+    const zweiter = leser.lies(new Blob([]), 2)
+    await expect(zweiter).rejects.toThrow(/^Der Leser ist bereits beendet\.$/)
+    await expect(zweiter).rejects.not.toBeInstanceOf(TexterkennungsFehler)
   })
 
   it('T17 beende() zweimal: terminate einmal', async () => {

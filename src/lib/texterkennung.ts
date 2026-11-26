@@ -11,6 +11,11 @@
 // WASM-Vorflug vor dem Netz, errorHandler lehnt den laufenden Schritt ab,
 // Fristen um jeden Schritt, undefined als Grund wird zum Satz. Dazu der
 // Vorab-Download mit Antwortpruefung und Stillstandsfrist.
+//
+// Welche Frist welchen Satz bekommt (Entscheidung 8): Stillstand im Download
+// und die Startfrist liegen am Netz und werden `laden` ("Bitte die
+// Netzverbindung pruefen"). `zeitueberschreitung` mit dem Rat zum schaerferen
+// Foto bleibt allein der Lesefrist.
 
 import { simd as simdErkennen } from 'wasm-feature-detect'
 import workerUrl from 'tesseract.js/dist/worker.min.js?url'
@@ -66,28 +71,39 @@ type Fabrik = (typeof import('tesseract.js'))['createWorker']
 type TWorker = Awaited<ReturnType<Fabrik>>
 type WorkerOptionen = NonNullable<Parameters<Fabrik>[2]>
 
+export type Dateien = Readonly<{ worker: string; kernSimd: string; kern: string; sprache: string }>
+
 export interface Werkzeug {
   wasmVorflug(): Promise<unknown>
   simd(): Promise<boolean>
   holen: typeof fetch
   ladeTesseract(): Promise<{ createWorker?: Fabrik; default?: { createWorker?: Fabrik } }>
+  /** Vorgabe DATEIEN; einspeisbar, damit die Wache an der Sprach-URL pruefbar ist. */
+  dateien: Dateien
 }
 
 export const FRIST_START_MS = 30_000
 export const FRIST_LESEN_MS = 60_000
 export const FRIST_STILLSTAND_MS = 30_000
 
-export const DATEIEN: Readonly<{ worker: string; kernSimd: string; kern: string; sprache: string }> =
-  Object.freeze({ worker: workerUrl, kernSimd: kernSimdUrl, kern: kernUrl, sprache: spracheUrl })
+export const DATEIEN: Dateien = Object.freeze({
+  worker: workerUrl,
+  kernSimd: kernSimdUrl,
+  kern: kernUrl,
+  sprache: spracheUrl,
+})
+
+/** tesseract.js setzt den Namen selbst zusammen: `<langPath>/deu.traineddata.gz`. */
+const SPRACHDATEI = /\/deu\.traineddata\.gz$/
 
 // Rohgroessen aus bericht.md Abschnitt 3 (Entscheidung 3). Mit Content-Encoding
 // liefert der Strom entpackte Bytes, Content-Length zaehlt aber die
 // komprimierten; dann gilt die Rohgroesse. Ohne Kodierung gilt Content-Length,
 // und fehlt sie, ebenfalls die Rohgroesse.
-const ROHGROESSE: Readonly<Record<string, { datei: number; entpackt: number }>> = {
-  [kernSimdUrl]: { datei: 3_899_472, entpackt: 3_899_472 },
-  [kernUrl]: { datei: 3_896_484, entpackt: 3_896_484 },
-  [spracheUrl]: { datei: 1_333_102, entpackt: 2_070_514 },
+const ROHGROESSE: Readonly<Record<'kernSimd' | 'kern' | 'sprache', { datei: number; entpackt: number }>> = {
+  kernSimd: { datei: 3_899_472, entpackt: 3_899_472 },
+  kern: { datei: 3_896_484, entpackt: 3_896_484 },
+  sprache: { datei: 1_333_102, entpackt: 2_070_514 },
 }
 
 const VORGABE: Werkzeug = {
@@ -101,6 +117,7 @@ const VORGABE: Werkzeug = {
   // daraus still `laden` fuer jeden Nutzer (Entscheidung 1).
   holen: (eingabe, init) => globalThis.fetch(eingabe, init),
   ladeTesseract: () => import('tesseract.js'),
+  dateien: DATEIEN,
 }
 
 function istKodiert(kodierung: string | null): boolean {
@@ -176,12 +193,9 @@ function schritt(aussen: AbortSignal) {
         )
       })
     },
-    /** Setzt eine Frist; der Rueckgabewert raeumt sie ab. */
-    frist(ms: number, wo: string): () => void {
-      const id = setTimeout(
-        () => brich(new TexterkennungsFehler('zeitueberschreitung', { wo, fristMs: ms })),
-        ms,
-      )
+    /** Setzt eine Frist, die als `art` endet; der Rueckgabewert raeumt sie ab. */
+    frist(ms: number, wo: string, art: 'laden' | 'zeitueberschreitung'): () => void {
+      const id = setTimeout(() => brich(new TexterkennungsFehler(art, { wo, fristMs: ms })), ms)
       return () => clearTimeout(id)
     },
     /** Der Grund, aus dem der Schritt endete; sonst `art` mit `ursache`. */
@@ -212,20 +226,20 @@ async function beendeWorker(w: TWorker): Promise<void> {
  */
 async function ladeVorab(
   wz: Werkzeug,
-  kern: string,
+  kernArt: 'kernSimd' | 'kern',
   aussen: AbortSignal,
   fortschritt: (f: Fortschritt) => void,
 ): Promise<void> {
   const s = schritt(aussen)
-  const stand = new Map<string, { gelesen: number; gesamt: number }>()
+  // Vor dem ersten Kopf zaehlt die Rohgroesse beider Dateien
+  const stand = {
+    kern: { gelesen: 0, gesamt: ROHGROESSE[kernArt].datei },
+    sprache: { gelesen: 0, gesamt: ROHGROESSE.sprache.datei },
+  }
   let gemeldet = -1
   const melde = () => {
-    let gelesen = 0
-    let gesamt = 0
-    for (const d of stand.values()) {
-      gelesen += d.gelesen
-      gesamt += d.gesamt
-    }
+    const gelesen = stand.kern.gelesen + stand.sprache.gelesen
+    const gesamt = stand.kern.gesamt + stand.sprache.gesamt
     // Hoechstens 99, solange geladen wird; 100 meldet erst der bereite Leser
     const prozent = Math.min(99, Math.floor((gelesen * 100) / gesamt))
     if (prozent > gemeldet) {
@@ -234,19 +248,18 @@ async function ladeVorab(
     }
   }
 
-  // Vor dem ersten Kopf zaehlt die Rohgroesse beider Dateien
-  for (const url of [kern, DATEIEN.sprache]) {
-    stand.set(url, { gelesen: 0, gesamt: ROHGROESSE[url]!.datei })
-  }
-
-  const eine = async (datei: 'kern' | 'sprache', url: string) => {
-    const roh = ROHGROESSE[url]!
-    const d = stand.get(url)!
-    // Die Frist laeuft ab dem Aufruf: auch ein Kopf, der nie kommt, ist Stillstand
-    let raeume = s.frist(FRIST_STILLSTAND_MS, datei)
+  const eine = async (
+    datei: 'kern' | 'sprache',
+    url: string,
+    roh: { datei: number; entpackt: number },
+  ) => {
+    const d = stand[datei]
+    // Die Frist laeuft ab dem Aufruf: auch ein Kopf, der nie kommt, ist Stillstand.
+    // Stillstand liegt am Netz, nicht am Foto: `laden` (Entscheidung 8)
+    let raeume = s.frist(FRIST_STILLSTAND_MS, datei, 'laden')
     const neuesByte = () => {
       raeume()
-      raeume = s.frist(FRIST_STILLSTAND_MS, datei)
+      raeume = s.frist(FRIST_STILLSTAND_MS, datei, 'laden')
     }
     try {
       const antwort = await s.warte(wz.holen(url, { signal: s.signal }))
@@ -300,7 +313,10 @@ async function ladeVorab(
 
   try {
     melde()
-    await Promise.all([eine('kern', kern), eine('sprache', DATEIEN.sprache)])
+    await Promise.all([
+      eine('kern', wz.dateien[kernArt], ROHGROESSE[kernArt]),
+      eine('sprache', wz.dateien.sprache, ROHGROESSE.sprache),
+    ])
   } catch (fehler) {
     throw s.grund('laden', fehler)
   } finally {
@@ -328,7 +344,8 @@ async function starteWorker(
   weiche: Weiche,
 ): Promise<TWorker> {
   const s = schritt(aussen)
-  const raeume = s.frist(FRIST_START_MS, 'start')
+  // Haengt der Start, liegt es am Netz oder am Geraet, nicht am Foto: `laden` (Entscheidung 8)
+  const raeume = s.frist(FRIST_START_MS, 'start', 'laden')
   // Vor createWorker gesetzt: der errorHandler darf schon waehrend des Aufrufs feuern
   weiche.fehler = (ursache) => s.brich(new TexterkennungsFehler('laden', ursache))
   let worker: TWorker | null = null
@@ -381,43 +398,71 @@ export async function starteLeser(optionen: {
     simd: teil.simd ?? VORGABE.simd,
     holen: teil.holen ?? VORGABE.holen,
     ladeTesseract: teil.ladeTesseract ?? VORGABE.ladeTesseract,
+    dateien: teil.dateien ?? VORGABE.dateien,
   }
   const pruefeAbbruch = () => {
     if (signal.aborted) throw new TexterkennungsFehler('abgebrochen', signal.reason)
   }
 
   pruefeAbbruch()
-  try {
-    await wz.wasmVorflug()
-  } catch (fehler) {
-    throw new TexterkennungsFehler('nicht_unterstuetzt', fehler)
+  // Wache vor jedem Netz (Entscheidung 9): endete die Sprach-URL anders, pruefte
+  // der Vorabruf die echte Datei, tesseract.js holte `<langPath>/deu.traineddata.gz`,
+  // bekaeme den SPA-Rueckfall und hinge
+  if (!SPRACHDATEI.test(wz.dateien.sprache)) {
+    throw new TexterkennungsFehler(
+      'laden',
+      new Error(`Die Sprach-URL endet nicht auf /deu.traineddata.gz: ${wz.dateien.sprache}`),
+    )
   }
-  pruefeAbbruch()
+
+  // Vorflug und SIMD-Erkennung unter der Startfrist und am Abbruch (Entscheidung 10)
+  const v = schritt(signal)
+  const raeumeVorflug = v.frist(FRIST_START_MS, 'vorflug', 'laden')
   let mitSimd = false
   try {
-    mitSimd = (await wz.simd()) === true
-  } catch (fehler) {
-    console.warn('Die SIMD-Erkennung ist gescheitert; es gilt der Kern ohne SIMD.', fehler)
+    try {
+      await v.warte(wz.wasmVorflug())
+    } catch (fehler) {
+      throw v.grund('nicht_unterstuetzt', fehler)
+    }
+    try {
+      mitSimd = (await v.warte(wz.simd())) === true
+    } catch (fehler) {
+      // Frist und Abbruch tragen weiter; scheitert nur die Erkennung, gilt der Kern ohne SIMD
+      if (v.beendet()) throw v.grund('laden', fehler)
+      console.warn('Die SIMD-Erkennung ist gescheitert; es gilt der Kern ohne SIMD.', fehler)
+    }
+  } finally {
+    raeumeVorflug()
+    v.schliesse()
   }
   pruefeAbbruch()
-  const kern = mitSimd ? DATEIEN.kernSimd : DATEIEN.kern
+  const kernArt = mitSimd ? 'kernSimd' : 'kern'
+  const kern = wz.dateien[kernArt]
 
-  await ladeVorab(wz, kern, signal, fortschritt)
+  await ladeVorab(wz, kernArt, signal, fortschritt)
 
   const weiche: Weiche = { fehler: null, lauf: null }
   const worker = await starteWorker(
     wz,
     {
-      workerPath: DATEIEN.worker,
+      workerPath: wz.dateien.worker,
       // Volle Datei-URL: endet sie auf .js, laedt tesseract.js genau diese Datei (Bericht 8)
       corePath: kern,
-      langPath: DATEIEN.sprache.replace(/\/deu\.traineddata\.gz$/, ''),
+      langPath: wz.dateien.sprache.replace(SPRACHDATEI, ''),
       workerBlobURL: false,
       cacheMethod: 'none',
       gzip: true,
       errorHandler: (ursache: unknown) => {
-        if (weiche.fehler) weiche.fehler(ursache)
-        else console.warn('Die Texterkennung meldet einen Fehler außerhalb eines Schritts.', ursache)
+        if (weiche.fehler) {
+          weiche.fehler(ursache)
+          return
+        }
+        // Ausserhalb eines Schritts bleibt nur die Warnung: tesseract.js ruft
+        // errorHandler nur fuer eine abgelehnte Aufgabe (createWorker.js:210-216),
+        // und ausserhalb eines Schritts laeuft keine von uns. Ist der Worker danach
+        // kaputt, begrenzt die 60-s-Frist die naechste Lesung.
+        console.warn('Die Texterkennung meldet einen Fehler außerhalb eines Schritts.', ursache)
       },
       logger: (m) => {
         if (m.status !== 'recognizing text' || weiche.lauf === null) return
@@ -445,14 +490,20 @@ export async function starteLeser(optionen: {
     await beende()
     throw new TexterkennungsFehler('abgebrochen', signal.reason)
   }
-  fortschritt({ schritt: 'laden', prozent: 100 })
+  try {
+    fortschritt({ schritt: 'laden', prozent: 100 })
+  } catch (fehler) {
+    // Wirft der Rueckruf der Seite, bliebe der Worker ohne Besitzer liegen (Entscheidung 12)
+    await beende()
+    throw fehler
+  }
 
   const lies = async (bild: Blob, lauf: 1 | 2): Promise<string> => {
     if (signal.aborted) throw new TexterkennungsFehler('abgebrochen', signal.reason)
     if (ende) throw new Error('Der Leser ist bereits beendet.')
     if (weiche.lauf !== null) throw new Error('Es läuft bereits eine Lesung.')
     const s = schritt(signal)
-    const raeume = s.frist(FRIST_LESEN_MS, `lauf ${lauf}`)
+    const raeume = s.frist(FRIST_LESEN_MS, `lauf ${lauf}`, 'zeitueberschreitung')
     weiche.lauf = lauf
     weiche.fehler = (ursache) => s.brich(new TexterkennungsFehler('lesen', ursache))
     try {
@@ -464,8 +515,10 @@ export async function starteLeser(optionen: {
       return text
     } catch (fehler) {
       const f = s.grund('lesen', fehler)
-      // Eine haengende Lesung belegt den Worker; ein zweiter Lauf stuende hinter ihr an
-      if (f.art === 'zeitueberschreitung' || f.art === 'abgebrochen') void beende()
+      // Nach jedem Fehler ist der Leser tot (Entscheidung 11): eine haengende
+      // Lesung belegt den Worker, ein zweiter Lauf stuende hinter ihr an, und nach
+      // einem Abbruch im Kern ist sein Zustand unklar
+      void beende()
       throw f
     } finally {
       raeume()
