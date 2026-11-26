@@ -313,6 +313,18 @@ describe('leseZettel an synthetischen Zetteln', () => {
     expect(z.posten).toEqual([posten(0, 'ware', 'Cola 24x0,33', 799, { packungsvorschlag: 24 })])
   })
 
+  // Nachtrag zu F2: Eine Literangabe wird nie zur Menge, auch wenn N mal V
+  // zufaellig den Zeilenbetrag ergibt. Sonst wuerden aus „Cola 24x0,33“ 24
+  // Kaesten gemerkt, ohne Marke und mit stimmender Probe.
+  it.each([
+    ['Cola 24x0,33 7,92 A', 'Cola 24x0,33', 792, 24],
+    ['Bier 6x0,25 1,50 A', 'Bier 6x0,25', 150, 6],
+    ['Wein 12x0,75 9,00 A', 'Wein 12x0,75', 900, 12],
+  ])('F2: %j ist eine Literangabe und keine Menge, auch wenn die Rechnung aufginge', (zeile, text, cent, packung) => {
+    const z = zettel('EUR', zeile, 'Summe 99,99')
+    expect(z.posten).toEqual([posten(0, 'ware', text, cent, { packungsvorschlag: packung })])
+  })
+
   it('F2: geht die Rechnung nicht auf, bleibt der Name und die Zeile traegt betrag_im_namen', () => {
     const z = zettel('EUR', 'Bier Kasten 2 x 15,99 31,89 A', 'Summe 31,89')
     expect(z.posten).toEqual([posten(0, 'ware', 'Bier Kasten 2 x 15,99', 3189, { marken: ['betrag_im_namen'] })])

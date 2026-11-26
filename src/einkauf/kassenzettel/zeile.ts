@@ -220,19 +220,19 @@ const MENGE_IM_NAMEN = /(?<![\d,.])([1-9]\d{0,2})(?:\s*stk?\.?\s*[xX×*]?\s*|\s*
 /**
  * Endabnahme F2: eine Literangabe in Packungsform, "N x V" oder "NxV", V eine
  * der gaengigen Flaschengroessen (Komma oder Punkt). Sie ist Packung und
- * kein Preis; geht ihre Rechnung nicht auf, ist das kein Lesefehler.
+ * kein Preis: nie Menge, nie Marke.
  */
 const LITERANGABE_PACKUNG =
   /^[1-9]\d{0,2}\s*[xX×*]\s*(?:0[,.](?:375|33|35|25|75|1|2|3|4|5|7)|1[,.](?:25|0|5)|2[,.]0|1|2)[lL]?$/
 
 /**
  * Was die Mengenform am Ende des Namensteils sagt (Endabnahme F2):
+ * - 'keine': keine Form, ein blosser Betrag ohne Anzahl im Namen, oder eine
+ *   Literangabe in Packungsform, ob ihre Rechnung aufginge oder nicht.
  * - 'menge': N mal P ergibt GENAU den Zeilenbetrag; `rest` ist der Name ohne
  *   "N x P" (Q1).
- * - 'passtNicht': die Form steht da, die Rechnung geht nicht auf, und sie ist
- *   keine Literangabe in Packungsform; vielleicht ging eine Menge verloren
- *   (Q2, Marke betrag_im_namen).
- * - 'keine': sonst, auch bei einem blossen Betrag ohne Anzahl im Namen.
+ * - 'passtNicht': die Form steht da, und die Rechnung geht nicht auf;
+ *   vielleicht ging eine Menge verloren (Q2, Marke betrag_im_namen).
  * Ob der Posten Ware ist, entscheidet der Aufrufer.
  */
 export type MengeImNamen =
@@ -244,11 +244,14 @@ export function mengeImNamen(name: string, cent: number): MengeImNamen {
   const treffer = MENGE_IM_NAMEN.exec(name)
   const einzelCent = treffer === null ? null : leseZettelbetrag(treffer[2] ?? '')
   if (treffer === null || einzelCent === null) return { art: 'keine' }
+  // Die Literangabe ZUERST (Nachtrag zu F2): "24x0,33" ist eine Packung, auch
+  // wenn 24 mal 0,33 zufaellig den Zeilenbetrag ergibt. Sonst stuende die
+  // Zeile als 24 Stueck ohne Marke da, und gemerkt als Kasten waeren es 24
+  // Kaesten. Der Name bleibt, wie er ist; die Packung liest packungAusText.
+  if (LITERANGABE_PACKUNG.test(treffer[0].trim())) return { art: 'keine' }
   const anzahl = Number(treffer[1])
-  if (anzahl * einzelCent === cent) {
-    return { art: 'menge', rest: name.slice(0, treffer.index).trim(), anzahl, einzelCent }
-  }
-  return LITERANGABE_PACKUNG.test(treffer[0].trim()) ? { art: 'keine' } : { art: 'passtNicht' }
+  if (anzahl * einzelCent !== cent) return { art: 'passtNicht' }
+  return { art: 'menge', rest: name.slice(0, treffer.index).trim(), anzahl, einzelCent }
 }
 
 /** Eine Zeile mit Gewicht wie "0,966 kg x 0,99" wird nie ein Posten. */
