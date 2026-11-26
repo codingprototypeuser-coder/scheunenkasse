@@ -392,6 +392,16 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('Gespeichert wird erst mit „Lieferung speichern“')
   })
 
+  it('erklaert den Sammelknopf „Offene weglassen“ und wann gelernt wird', () => {
+    const einkauf = karte(HILFE.einkauf)
+
+    expect(einkauf).toContain('„Offene weglassen“ lässt in einem Zug alle Zeilen weg, die noch kein Getränk haben')
+    expect(einkauf).toContain('„Wieder aufnehmen“')
+    expect(einkauf).toContain('Gemerkte Zuordnungen werden geladen …')
+    // Verworfen heisst: nichts gelernt. Das war in der Handabnahme die offene Frage.
+    expect(einkauf).toContain('Gelernt wird erst beim „Übernehmen“')
+  })
+
   it('fuehrt den Begriff „Kassenzettel“ im Glossar', () => {
     const eintrag = GLOSSAR.find((e) => e.begriff === 'Kassenzettel')
 

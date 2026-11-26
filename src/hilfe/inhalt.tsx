@@ -1051,6 +1051,15 @@ export const HILFE = {
           Häkchen an einer gemerkten Zeile entfernt, lässt sie vergessen.
         </li>
         <li>
+          „Offene weglassen“ lässt in einem Zug alle Zeilen weg, die noch kein
+          Getränk haben, etwa Lebensmittel auf einem gemischten Einkauf.
+          „Wieder aufnehmen“ holt eine Zeile zurück. Mit „Merken“ sind diese
+          Zeilen beim nächsten Kassenzettel desselben Lieferanten schon
+          weggelassen. Solange daneben „Gemerkte Zuordnungen werden geladen …“
+          steht, ist der Knopf gesperrt. Gelernt wird erst beim „Übernehmen“;
+          ein verworfener Kassenzettel hinterlässt nichts.
+        </li>
+        <li>
           Das Foto bleibt auf dem Gerät und wird nicht gespeichert. Lässt sich
           ein Kassenzettel nicht lesen, bleibt die Lieferung, wie sie war, und
           lässt sich von Hand erfassen.
