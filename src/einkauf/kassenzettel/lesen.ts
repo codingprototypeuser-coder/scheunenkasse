@@ -11,7 +11,7 @@
 
 import { istKalendertag } from '../../lib/datetime'
 import type { GelesenerZettel, Lesemarke, Mengenzeile, ZettelPosten } from './typen'
-import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, RAND_VORN, zerlegeZeile } from './zeile'
+import { istKgZeile, leseMengenzeile, mengeImNamen, ohneRand, packungAusText, RAND_VORN, zerlegeZeile } from './zeile'
 
 /**
  * Regel 2: das erste Wort einer Summenzeile. Nach dem Wort kein Buchstabe,
@@ -179,15 +179,27 @@ function leseBlock(zeilen: readonly string[]): Block {
       continue
     }
 
+    // Endabnahme F2: die Mengenform am Ende des Namensteils, NUR an einem
+    // Warenposten; Pfand und Rabatt bleiben, wie sie sind. Ob der Posten Ware
+    // ist, haengt am Text und damit daran, ob er den wartenden Namen nimmt
+    // (Regel 6 unten, dieselbe Bedingung). Geht "N x P" genau auf (Q1), gilt
+    // der Restname, und auch fuer ihn muss der Posten Ware bleiben.
+    const nimmtWartenden = (name: string) =>
+      wartend !== null && !PFAND.test(name) && (teil.artikelnummer || ohneNamen(name))
+    const istWare = (name: string) =>
+      teil.cent >= 0 && !PFAND.test(nimmtWartenden(name) && wartend !== null ? ohneRand(wartend.zeile) : name)
+    const imNamen = istWare(teil.name) ? mengeImNamen(teil.name, teil.cent) : null
+    const mengeInZeile = imNamen?.art === 'menge' && istWare(imNamen.rest) ? imNamen : null
+    const name = mengeInZeile?.rest ?? teil.name
+
     // Regel 6
-    let text = teil.name
+    let text = name
     const marken: Lesemarke[] = [...teil.marken]
     const zeilenDesPostens = [i]
     // Fixrunde 1: Eine Pfandzeile traegt ihren Namen selbst und nimmt nie den
     // wartenden, auch mit Artikelnummer. Sonst wuerde aus "#12345 Pfandflasche"
     // unter einer Hinweiszeile Ware mit dem Namen des Hinweises.
-    const eigenesPfand = PFAND.test(teil.name)
-    if (wartend !== null && !eigenesPfand && (teil.artikelnummer || ohneNamen(teil.name))) {
+    if (nimmtWartenden(name) && wartend !== null) {
       text = ohneRand(wartend.zeile)
       marken.push('name_aus_vorzeile')
       zeilenDesPostens.unshift(wartend.i)
@@ -195,26 +207,34 @@ function leseBlock(zeilen: readonly string[]): Block {
     } else {
       // Im Kopf ist ein Betrag ohne Namen kein Posten ("16225 0,50"), im
       // Block schon: Dort steht er zwischen Waren.
-      if (!imBlock && ohneNamen(teil.name)) continue
+      if (!imBlock && ohneNamen(name)) continue
       // Ein Posten mit eigenem Namen beendet das Warten: Der Name gehoerte
       // zu keinem Betrag.
       verwirf()
     }
     imBlock = true
     const art: ZettelPosten['art'] = PFAND.test(text) ? 'pfand' : teil.cent < 0 ? 'rabatt' : 'ware'
+    // Q2: Die Mengenform steht da, ihre Rechnung geht nicht auf, und sie ist
+    // keine Literangabe. Vielleicht ging eine Menge verloren.
+    if (imNamen?.art === 'passtNicht') marken.push('betrag_im_namen')
     const posten: ZettelPosten = {
       nr: eintraege.filter((e) => e.art === 'posten').length,
       text: text.slice(0, 200),
       roh: '',
       art,
       betragCent: teil.cent,
-      menge: null,
+      menge: mengeInZeile === null
+        ? null
+        : { anzahl: mengeInZeile.anzahl, einzelCent: mengeInZeile.einzelCent, abgeleitet: false },
       korrektur: null,
       gehoertZu: null,
       packungsvorschlag: null,
       marken,
     }
-    eintraege.push({ art: 'posten', a: { posten, zeilen: zeilenDesPostens, betragszeile: zeile, packung: null, mengeVergeben: false } })
+    eintraege.push({
+      art: 'posten',
+      a: { posten, zeilen: zeilenDesPostens, betragszeile: zeile, packung: null, mengeVergeben: mengeInZeile !== null },
+    })
   }
   return ende(null, null)
 }

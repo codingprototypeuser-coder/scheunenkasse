@@ -208,6 +208,49 @@ export function leseMengenzeile(zeile: string): Mengenzeile | null {
   }
 }
 
+/**
+ * Endabnahme F2: die Mengenform "N [Stk|St] [x] P" am Ende des Namensteils,
+ * also direkt vor dem Zeilenbetrag. N ganzzahlig 1 bis 999, direkt davor
+ * keine Ziffer, kein Komma und kein Punkt ("0,5 15,99" ist kein 5 x 15,99);
+ * P mit genau zwei Nachkommastellen. Ohne "x" und ohne "Stk" steht Leerraum
+ * zwischen N und P, sonst laese "Bier 215,99" eine 2 vor 15,99.
+ */
+const MENGE_IM_NAMEN = /(?<![\d,.])([1-9]\d{0,2})(?:\s*stk?\.?\s*[xX×*]?\s*|\s*[xX×*]\s*|\s+)(\d{1,4}[,.]\d{2})$/i
+
+/**
+ * Endabnahme F2: eine Literangabe in Packungsform, "N x V" oder "NxV", V eine
+ * der gaengigen Flaschengroessen (Komma oder Punkt). Sie ist Packung und
+ * kein Preis; geht ihre Rechnung nicht auf, ist das kein Lesefehler.
+ */
+const LITERANGABE_PACKUNG =
+  /^[1-9]\d{0,2}\s*[xX×*]\s*(?:0[,.](?:375|33|35|25|75|1|2|3|4|5|7)|1[,.](?:25|0|5)|2[,.]0|1|2)[lL]?$/
+
+/**
+ * Was die Mengenform am Ende des Namensteils sagt (Endabnahme F2):
+ * - 'menge': N mal P ergibt GENAU den Zeilenbetrag; `rest` ist der Name ohne
+ *   "N x P" (Q1).
+ * - 'passtNicht': die Form steht da, die Rechnung geht nicht auf, und sie ist
+ *   keine Literangabe in Packungsform; vielleicht ging eine Menge verloren
+ *   (Q2, Marke betrag_im_namen).
+ * - 'keine': sonst, auch bei einem blossen Betrag ohne Anzahl im Namen.
+ * Ob der Posten Ware ist, entscheidet der Aufrufer.
+ */
+export type MengeImNamen =
+  | { art: 'menge'; rest: string; anzahl: number; einzelCent: number }
+  | { art: 'passtNicht' }
+  | { art: 'keine' }
+
+export function mengeImNamen(name: string, cent: number): MengeImNamen {
+  const treffer = MENGE_IM_NAMEN.exec(name)
+  const einzelCent = treffer === null ? null : leseZettelbetrag(treffer[2] ?? '')
+  if (treffer === null || einzelCent === null) return { art: 'keine' }
+  const anzahl = Number(treffer[1])
+  if (anzahl * einzelCent === cent) {
+    return { art: 'menge', rest: name.slice(0, treffer.index).trim(), anzahl, einzelCent }
+  }
+  return LITERANGABE_PACKUNG.test(treffer[0].trim()) ? { art: 'keine' } : { art: 'passtNicht' }
+}
+
 /** Eine Zeile mit Gewicht wie "0,966 kg x 0,99" wird nie ein Posten. */
 export function istKgZeile(zeile: string): boolean {
   return /\d+[,.]\d{3}\s*kg/i.test(zeile)

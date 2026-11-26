@@ -290,6 +290,67 @@ describe('leseZettel an synthetischen Zetteln', () => {
     expect(z.posten).toEqual([])
   })
 
+  // Endabnahme F2 (B-I1): Die Menge in der Postenzeile selbst. Ging sie
+  // verloren, stimmte die Probe, und vorbelegt war 1 Stueck zum Zeilenbetrag.
+
+  it('F2: "2 x 15,99" vor dem Zeilenbetrag ist die Menge, wenn die Rechnung genau aufgeht', () => {
+    const z = zettel('EUR', 'Bier Kasten 2 x 15,99 31,98 A', 'Summe 31,98')
+    expect(z.posten).toEqual([posten(0, 'ware', 'Bier Kasten', 3198, { menge: menge(2, 1599) })])
+  })
+
+  it('F2: die Menge ohne "x", danach die Packung aus dem Restnamen', () => {
+    const z = zettel('EUR', '4711 Pils 20x0,5 2 15,99 31,98 A', 'Summe 31,98')
+    expect(z.posten).toEqual([posten(0, 'ware', '4711 Pils 20x0,5', 3198, { menge: menge(2, 1599), packungsvorschlag: 20 })])
+  })
+
+  it('F2: Packung im Namen und Menge vor dem Betrag', () => {
+    const z = zettel('EUR', 'Wasser 6x1,5 3 x 2,49 7,47 A', 'Summe 7,47')
+    expect(z.posten).toEqual([posten(0, 'ware', 'Wasser 6x1,5', 747, { menge: menge(3, 249), packungsvorschlag: 6 })])
+  })
+
+  it('F2: eine Literangabe in Packungsform ist weder Menge noch Marke', () => {
+    const z = zettel('EUR', 'Cola 24x0,33 7,99 A', 'Summe 7,99')
+    expect(z.posten).toEqual([posten(0, 'ware', 'Cola 24x0,33', 799, { packungsvorschlag: 24 })])
+  })
+
+  it('F2: geht die Rechnung nicht auf, bleibt der Name und die Zeile traegt betrag_im_namen', () => {
+    const z = zettel('EUR', 'Bier Kasten 2 x 15,99 31,89 A', 'Summe 31,89')
+    expect(z.posten).toEqual([posten(0, 'ware', 'Bier Kasten 2 x 15,99', 3189, { marken: ['betrag_im_namen'] })])
+  })
+
+  // Entscheidung zu F2: Q1 und Q2 nur an Warenposten, Q2 nur an derselben
+  // Mengenform. Ein blosser Betrag im Namen markiert nicht.
+
+  it('F2: ein blosser Betrag im Namen ohne Anzahl markiert nicht', () => {
+    const z = zettel('EUR', 'CLUB-M.GRANAT 0,51 0,99 A', 'Summe 0,99')
+    expect(z.posten).toEqual([posten(0, 'ware', 'CLUB-M.GRANAT 0,51', 99)])
+  })
+
+  it('F2: vor N steht keine Ziffer, kein Komma, kein Punkt ("0,5 15,99" ist kein 5 x 15,99)', () => {
+    const z = zettel('EUR', 'Wasser 0,5 15,99 79,95 A', 'Summe 79,95')
+    expect(z.posten).toEqual([posten(0, 'ware', 'Wasser 0,5 15,99', 7995)])
+  })
+
+  it('F2: eine Pfandzeile bleibt, wie sie war, auch wenn die Rechnung aufginge', () => {
+    const z = zettel('EUR', 'Cola 0,99', 'Pfandkasten 5x1.50 7,50', 'Summe 8,49')
+    expect(z.posten[1]).toEqual(posten(1, 'pfand', 'Pfandkasten 5x1.50', 750, { gehoertZu: 0 }))
+  })
+
+  it('F2: Pfand und Rabatt mit nicht aufgehender Mengenform bekommen keine Marke', () => {
+    // 0,15 und 0,20 stehen nicht in der Liste der Literangaben.
+    const z = zettel('EUR', 'Cola 0,99', 'Pfandflasche 6 x 0,15 1,00', 'Rabatt 2 x 0,20 -0,30', 'Summe 1,69')
+    expect(z.posten.slice(1)).toEqual([
+      posten(1, 'pfand', 'Pfandflasche 6 x 0,15', 100, { gehoertZu: 0 }),
+      posten(2, 'rabatt', 'Rabatt 2 x 0,20', -30, { gehoertZu: 0 }),
+    ])
+  })
+
+  it('F2: eine Mengenzeile daneben geht nicht an einen Posten, der seine Menge schon traegt', () => {
+    const z = zettel('EUR', 'Bier Kasten 2 x 15,99 31,98 A', '2 x 15,99', 'Summe 31,98')
+    expect(z.posten).toEqual([posten(0, 'ware', 'Bier Kasten', 3198, { menge: menge(2, 1599) })])
+    expect(z.nichtZugeordnet).toEqual(['2 x 15,99'])
+  })
+
   it('ein leerer Text ergibt einen leeren Zettel', () => {
     expect(leseZettel('')).toEqual({
       kopf: [],
