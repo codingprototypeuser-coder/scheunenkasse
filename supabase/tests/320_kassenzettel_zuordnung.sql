@@ -26,8 +26,9 @@
 --
 -- ROLLEN. In dev ist Anna benutzer und Bernd gesperrt. Beide tragen zuerst den
 -- Guard (SK001, SK002); danach wird Anna in dieser Transaktion zur
--- Verwalterin und am Ende wieder zur Tresenkraft. Bernds Profil dient einmal
--- als "anderer Mensch, der zuletzt gemerkt hat".
+-- Verwalterin und am Ende wieder zur Tresenkraft. Bernds Profil dient zweimal
+-- als "anderer Mensch, der zuletzt gemerkt hat": vor S2 (Anna ueberschreibt)
+-- und vor L1 (die Zeile bleibt seine, L1 nennt ihn).
 --
 -- WIE GEPRUEFT WIRD (Form wie 270_bruch_eintragen.sql): throws_ok als
 -- Login-Rolle mit den Anspruechen; alles, was eine Rolle beweisen soll, in
@@ -45,6 +46,8 @@
 --     03 aktiv, nie gebucht (Kaskade)   ff existiert NICHT
 --   Lieferant  33333333-3333-4333-8333-0000003200..
 --     01 aktiv   02 inaktiv   03 aktiv, ohne Lieferungen (Kaskade)
+--     04 aktiv: zweiter Lieferant mit demselben Schluessel (S4) und die
+--        Grenze 200 beim Merken und Vergessen (Endabnahme F9)
 --
 -- Form und Rollensimulation: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
@@ -86,7 +89,8 @@ values ('22222222-2222-4222-8222-000000320001', 'zzz-test-320-Wasser',
 insert into public.lieferant (id, name, aktiv)
 values ('33333333-3333-4333-8333-000000320001', 'zzz-test-320-Lieferant-01', true),
        ('33333333-3333-4333-8333-000000320002', 'zzz-test-320-Lieferant-02', false),
-       ('33333333-3333-4333-8333-000000320003', 'zzz-test-320-Lieferant-03', true);
+       ('33333333-3333-4333-8333-000000320003', 'zzz-test-320-Lieferant-03', true),
+       ('33333333-3333-4333-8333-000000320004', 'zzz-test-320-Lieferant-04', true);
 
 -- ---------------------------------------------------------------------------
 -- Form und Rechte
@@ -595,6 +599,17 @@ begin
     insert into befund values ('s3', sqlstate || ' ' || sqlerrm);
   end;
 
+  -- Vor S4 (Endabnahme F9): derselbe Schluessel auch bei Lieferant 04. Das
+  -- Vergessen bei 01 darf ihn dort nicht treffen.
+  begin
+    v_antwort := public.kassenzettel_zuordnungen_speichern('33333333-3333-4333-8333-000000320004',
+      '[{"zetteltext":"Milchmischgetränk","artikel_id":null,"gebinde_groesse":null}]'::jsonb,
+      '[]'::jsonb);
+    insert into ergebnis values ('s4_zweiter', v_antwort);
+  exception when others then
+    insert into befund values ('s4_zweiter', sqlstate || ' ' || sqlerrm);
+  end;
+
   -- S4: vergessen, was S1 als "immer weglassen" gemerkt hat.
   begin
     v_antwort := public.kassenzettel_zuordnungen_speichern('33333333-3333-4333-8333-000000320001',
@@ -657,6 +672,21 @@ insert into tap (zeile) select is(
       and schluessel = 'milchmischgetrank'),
   0::bigint,
   'S4: die Zeile milchmischgetrank ist weg');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 's4_zweiter'), null,
+  'S4 vorher: derselbe Schluessel bei Lieferant 04 wird ohne Fehler gemerkt');
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 's4_zweiter'), '{"gemerkt":1,"vergessen":0}'::jsonb,
+  'S4 vorher: eine gemerkt');
+
+insert into tap (zeile) select is(
+  (select count(*) from public.kassenzettel_zuordnung
+    where lieferant_id = '33333333-3333-4333-8333-000000320004'
+      and schluessel = 'milchmischgetrank'),
+  1::bigint,
+  'S4: bei Lieferant 04 steht derselbe Schluessel noch -- Vergessen trifft nur den eigenen Lieferanten');
 
 insert into tap (zeile) select is(
   (select wert from ergebnis where schluessel = 's5'), '{"gemerkt":0,"vergessen":0}'::jsonb,
@@ -832,7 +862,17 @@ insert into tap (zeile) select is(
 
 -- ---------------------------------------------------------------------------
 -- Lesen, als authenticated mit Annas Anspruechen.
+--
+-- Vor L1 stammt pils05 von Bernd (Endabnahme F9): L1 muss "Gemerkt von" aus
+-- nutzer_id der Zeile lesen, nicht aus dem Aufrufer. Als Login-Rolle, wie
+-- vor S2; der Trigger setzt geaendert_am auf now(), L1 vergleicht ohnehin
+-- mit der Zeile.
 -- ---------------------------------------------------------------------------
+
+update public.kassenzettel_zuordnung
+   set nutzer_id = (select id from profil where name = 'bernd')
+ where lieferant_id = '33333333-3333-4333-8333-000000320001'
+   and schluessel = 'pils05';
 
 do $lesen$
 declare v_antwort jsonb;
@@ -908,9 +948,11 @@ insert into tap (zeile) select results_eq(
                   (2, 'mineralwasserstill', 'MINERALWASSER STILL',
                    '22222222-2222-4222-8222-000000320001'::uuid, null, %1$L),
                   (3, 'pils05', 'Pils 0,5',
-                   '22222222-2222-4222-8222-000000320001'::uuid, 24, %1$L)$$,
-         (select anzeigename from profil where name = 'anna')),
-  'L1: alle Zuordnungen des Lieferanten nach Schluessel, auch die nicht erfragten, mit Annas Anzeigenamen');
+                   '22222222-2222-4222-8222-000000320001'::uuid, 24, %2$L)$$,
+         (select anzeigename from profil where name = 'anna'),
+         (select anzeigename from profil where name = 'bernd')),
+  'L1: alle Zuordnungen des Lieferanten nach Schluessel, auch die nicht erfragten, '
+  'mit dem Anzeigenamen dessen, der zuletzt gemerkt hat (pils05 von Bernd)');
 
 insert into tap (zeile) select is(
   (select count(*) from ergebnis e, jsonb_array_elements(e.wert -> 'zuordnungen') z
@@ -1153,6 +1195,55 @@ insert into tap (zeile) select is(
     where lieferant_id = '33333333-3333-4333-8333-000000320003'),
   0::bigint,
   'K2: die Zuordnung des Lieferanten ist weg');
+
+-- ---------------------------------------------------------------------------
+-- Die Grenze 200 von unten (Endabnahme F9): genau 200 Merk- und genau 200
+-- Vergessen-Elemente gehen durch. Bei Lieferant 04, damit 01 und 03 ihre
+-- Zahlen behalten. Von oben pruefen merken_201 und vergessen_201.
+-- ---------------------------------------------------------------------------
+
+do $grenze_200_listen$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.kassenzettel_zuordnungen_speichern('33333333-3333-4333-8333-000000320004',
+      (select jsonb_agg(jsonb_build_object('zetteltext', 'Zeile ' || g,
+         'artikel_id', '22222222-2222-4222-8222-000000320001', 'gebinde_groesse', null))
+         from generate_series(1, 200) g),
+      '[]'::jsonb);
+    insert into ergebnis values ('merken_200', v_antwort);
+  exception when others then
+    insert into befund values ('merken_200', sqlstate || ' ' || sqlerrm);
+  end;
+
+  begin
+    v_antwort := public.kassenzettel_zuordnungen_speichern('33333333-3333-4333-8333-000000320004',
+      '[]'::jsonb,
+      (select jsonb_agg('Zeile ' || g) from generate_series(1, 200) g));
+    insert into ergebnis values ('vergessen_200', v_antwort);
+  exception when others then
+    insert into befund values ('vergessen_200', sqlstate || ' ' || sqlerrm);
+  end;
+  reset role;
+end
+$grenze_200_listen$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'merken_200'), null,
+  '200 Merk-Elemente gehen ohne Fehler durch');
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 'merken_200'), '{"gemerkt":200,"vergessen":0}'::jsonb,
+  'und werden alle 200 gemerkt');
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'vergessen_200'), null,
+  '200 Vergessen-Elemente gehen ohne Fehler durch');
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 'vergessen_200'), '{"gemerkt":0,"vergessen":200}'::jsonb,
+  'und vergessen alle 200');
 
 -- Anna ist wieder Tresenkraft.
 update public.nutzer_profil set rolle = 'benutzer' where id = (select id from profil where name = 'anna');
