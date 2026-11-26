@@ -300,6 +300,17 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
   {
+    begriff: 'Kassenzettel',
+    erklaerung: (
+      <>
+        Der Beleg, den ein Markt beim Einkauf mitgibt. In „Lieferung erfassen“
+        liest „Kassenzettel fotografieren“ ihn auf dem Gerät und füllt die
+        Lieferung vor; das Foto wird nicht gespeichert. Nicht zu verwechseln
+        mit dem Bon: Ein Bon ist ein Verkauf an der eigenen Kasse.
+      </>
+    ),
+  },
+  {
     begriff: 'Nachzählen',
     erklaerung: (
       <>
@@ -981,6 +992,12 @@ export const HILFE = {
           dann „Filtern“.
         </li>
         <li>„Neu“ öffnet „Lieferung erfassen“.</li>
+        <li>
+          Mit einem Kassenzettel: „Kassenzettel fotografieren“ antippen und den
+          Zettel flach und formatfüllend fotografieren. Unter „Kassenzettel
+          prüfen“ jede Zeile einem Getränk zuordnen oder weglassen, dann
+          „Übernehmen“. Gespeichert wird erst mit „Lieferung speichern“.
+        </li>
         <li>„Lieferant“ und „Lieferdatum“ wählen.</li>
         <li>
           Je Position „Getränk“ und die Einheit wählen: „Kästen oder Kartons“,
@@ -1015,6 +1032,28 @@ export const HILFE = {
           Flaschen und 3 einzelne Flaschen ergeben eine Packung mit 27 Flaschen.
           Also „Flaschen je Packung“ 27, „Anzahl Packungen“ 1 und als „Preis je
           Packung“ beide Preise zusammen.
+        </li>
+        <li>
+          Vom Kassenzettel fasst „Übernehmen“ das selbst zusammen: Steht ein
+          Getränk mehrmals darauf, wird daraus eine Position, auf den Cent
+          genau, bei verschiedenen Einheiten oder Preisen eine „Packung“.
+        </li>
+        <li>
+          Pfand und ein Rabatt auf den ganzen Kassenzettel werden nicht
+          übernommen; ein Rabatt an einer Zeile wird mit ihr verrechnet. Unter
+          den Zeilen steht, was übernommen wird, und die Probe gegen die Summe
+          auf dem Zettel. Geht sie nicht auf, die Zeilen mit dem Papier
+          vergleichen.
+        </li>
+        <li>
+          „Merken“ sorgt dafür, dass dieselbe Zeile beim nächsten Kassenzettel
+          desselben Lieferanten schon zugeordnet ist („Gemerkt von …“). Wer das
+          Häkchen an einer gemerkten Zeile entfernt, lässt sie vergessen.
+        </li>
+        <li>
+          Das Foto bleibt auf dem Gerät und wird nicht gespeichert. Lässt sich
+          ein Kassenzettel nicht lesen, bleibt die Lieferung, wie sie war, und
+          lässt sich von Hand erfassen.
         </li>
       </ul>
     ),

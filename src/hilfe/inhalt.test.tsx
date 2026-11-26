@@ -372,6 +372,36 @@ describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
 })
 
 /**
+ * Spezifikation 3.17 (Kassenzettel fotografieren, F-74): Die Einkaufskarte
+ * nennt den Knopf, den Pruefschritt und das Haekchen mit ihrem
+ * Bildschirmnamen und sagt, dass Pfand nicht uebernommen wird. Das Glossar
+ * grenzt den Kassenzettel vom Bon ab, dem eigenen Verkauf.
+ */
+describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('erklaert beim Einkauf das Fotografieren, das Pruefen und das Merken', () => {
+    const einkauf = karte(HILFE.einkauf)
+
+    expect(einkauf).toContain('„Kassenzettel fotografieren“')
+    expect(einkauf).toContain('„Kassenzettel prüfen“')
+    expect(einkauf).toContain('„Merken“')
+    expect(einkauf).toContain('Pfand')
+    // Gebucht wird nur mit dem Knopf der Lieferung, nie beim Uebernehmen.
+    expect(einkauf).toContain('Gespeichert wird erst mit „Lieferung speichern“')
+  })
+
+  it('fuehrt den Begriff „Kassenzettel“ im Glossar', () => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === 'Kassenzettel')
+
+    expect(eintrag).toBeDefined()
+    expect(textAus(eintrag?.erklaerung)).toContain('„Kassenzettel fotografieren“')
+    expect(textAus(eintrag?.erklaerung)).toContain('Bon')
+  })
+})
+
+/**
  * Restfunde der Nutzerrueckmeldung vom 19.11.2026: Fragen, die die Hilfe nicht
  * beantwortet hat. Gemessen wird je Karte, nicht irgendwo auf der Seite.
  */

@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.14 · Stand 25.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.16 · Stand 26.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -46,6 +46,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.13 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2: Seit Spezifikation 3.10 hält jeder neu erzeugte Monatsabschluss den Anlass jeder Abrechnung fest (Echter Abend, Test, Übung; `schema_version` 3); Tests und Übungen sind dort als Merkmal erkennbar und zählen unverändert mit. Gespeicherte Fassungen bleiben unverändert. Kapitel 3.3: Festpreise lassen sich auch an der Kasse einschalten und beenden, von Verwalter und Admin, über dieselben Datenbankwege wie in der Verwaltung. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren; die Bestandsanzeige läuft auf den Geräten jetzt live mit, ohne Einfluss auf gespeicherte Daten. |
 | 0.1.14 | 25.11.2026 | — (Entwurf) | **Richtigstellung der Systembeschreibung.** Kapitel 2.4 sagte bis hierher, das Gerät puffere bei einem Verbindungsabbruch kurzzeitig und sende nach. Das war nie gebaut. Ein Bon ohne Antwort bleibt gesperrt am Bildschirm und wird von Hand erneut gesendet (nie doppelt gebucht) oder nach einer Warnung verworfen (dann doppelt, wenn derselbe Verkauf neu erfasst wird und der erste Bon angekommen war). Neu ist nur eine Anzeige an Kasse und Bestandsseite, wenn eine Störung länger als fünf Sekunden dauert (Spezifikation 3.13). Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.15 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2 und 3.3: Eine Lieferposition hält die Zahl der Flaschen je gelieferter Einheit fest, also die Kastengröße, 1 bei einzeln gekauften Flaschen oder die Größe einer Packung (Spezifikation 3.15). Keine neue Tabelle oder Spalte, keine Änderung an Rechten oder Sperren; der Einkaufsbeleg bleibt unveränderlich. |
+| 0.1.16 | 26.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.2, 3.3 und 3.6: Seit Spezifikation 3.17 lässt sich eine Lieferung aus dem Foto eines Kassenzettels vorbereiten. Das Foto wird auf dem Gerät gelesen und nicht gespeichert. Gebucht wird weiter nur mit „Lieferung speichern“. Neu ist eine Tabelle gemerkter Zuordnungen, änderbare Hilfsdaten ohne Belegcharakter. Keine Änderung an Buchungen, Rechenwegen oder Sperren. Der Kopf des Dokuments nennt wieder die geltende Fassung; er stand bei 0.1.15 noch auf 0.1.14. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -296,6 +297,25 @@ bezahlter Einkauf schon unter den Entnahmen steht. Die laufende, noch nicht
 abgerechnete Abrechnung erscheint nicht; für sie nennt die Seite keinen
 Sollbestand, die Blindzählung (Kapitel 4) bleibt unberührt.
 
+**Kassenzettel fotografieren** (am Bildschirm in „Lieferung erfassen“, nur
+Verwalter und Admin). Wer im Markt eingekauft hat, kann die Lieferung aus
+einem Foto des Kassenzettels vorbereiten lassen, statt jede Zeile abzutippen.
+Das Foto wird auf dem Gerät gelesen; es verlässt das Gerät nicht und wird
+nicht gespeichert. Danach zeigt „Kassenzettel prüfen“ jede gelesene Zeile und
+die **Probe gegen die Endsumme**: die Summe, die auf dem Zettel steht, die
+Summe der gelesenen Zeilen und ihren Unterschied. Jede Zeile wird einem
+Getränk zugeordnet oder weggelassen; Pfand und ein Rabatt auf den ganzen
+Zettel werden nicht übernommen, ein Rabatt an einer Zeile wird mit ihr
+verrechnet. „Übernehmen“ füllt das Formular der Lieferung mit Lieferant,
+Lieferdatum und Positionen; steht ein Getränk mehrmals auf dem Zettel, wird
+daraus eine Position, auf den Cent genau. **Gebucht ist damit noch nichts**:
+Die Positionen bleiben änderbar, und gebucht wird wie bei jeder Lieferung erst
+mit „Lieferung speichern“. Beim Übernehmen merkt sich die Anwendung je
+Lieferant, welche Zeile zu welchem Getränk gehört (Häkchen „Merken“), damit
+der nächste Zettel desselben Lieferanten weniger Handarbeit braucht
+(Kapitel 3.3). Lässt sich ein Zettel nicht lesen, bleibt die Lieferung von
+Hand erfassbar.
+
 ### 2.4 Störungen
 
 Einen Puffer für Bons gibt es nicht. Kommt bei einem Verbindungsabbruch keine
@@ -380,6 +400,17 @@ Lieferant, Lieferdatum, Artikeln, Mengen und Preisen erfasst; die Nummer der
 Lieferantenrechnung wird nicht mitgeführt. Papierbeleg und Buchung finden über
 Lieferant und Lieferdatum zusammen.
 
+**Ein Einkaufsbeleg aus einem Kassenzettel kann kleiner sein als der
+Papierzettel** (seit Spezifikation 3.17). Pfand, Zeilen, die kein Getränk sind
+und deshalb weggelassen werden, und ein Rabatt auf den ganzen Zettel werden
+nicht übernommen. Die Anwendung nennt vor dem Übernehmen, was übernommen wird
+und was nicht („Übernommen werden …, ohne Pfand …“), hält den Unterschied aber
+nicht fest: Am Einkaufsbeleg steht nur, was als Lieferung gebucht ist. Ein
+Zettel ergibt genau eine Lieferung; steht dasselbe Getränk mehrmals darauf,
+wird es auf den Cent genau zu einer Position zusammengefasst, gerundet wird
+nicht. Das Foto wird nicht aufbewahrt. Papier und Beleg finden weiter über
+Lieferant und Lieferdatum zusammen (**L6**).
+
 Auch der Einkaufsbeleg ist nach dem Buchen unveränderlich. Eine Fehlbuchung
 wird deshalb **nicht** durch einen Gegenbeleg geheilt, sondern über die
 Bestandskorrektur für die Menge und über die Artikelpflege für den
@@ -455,6 +486,19 @@ wirkt nicht rückwirkend, weil jede Buchung ihren Preis **mitschreibt**: Am Bon
 steht der Einzelpreis, der beim Kassieren galt, und am Einkaufsbeleg die
 Zahl der Flaschen je gelieferter Einheit, die bei der Lieferung galt. Eine spätere Änderung am Artikel
 macht keinen historischen Beleg unnachvollziehbar.
+
+**Gemerkte Zuordnungen** (seit Spezifikation 3.17). Beim Übernehmen eines
+Kassenzettels merkt sich die Anwendung je Lieferant, welcher gelesene
+Zeilentext zu welchem Getränk und welcher Einheit gehört oder dass er immer
+weggelassen wird (`kassenzettel_zuordnung`). Das sind **änderbare Hilfsdaten
+wie Stammdaten**: Eine Zuordnung wird beim nächsten Merken überschrieben oder
+vergessen, und sie verschwindet mit ihrem Lieferanten oder Getränk. Sie ist
+kein Beleg und kein Teil einer Buchung. Gemerkt wird in einem eigenen Aufruf
+beim Übernehmen, nie beim Buchen, und eine Lieferung hält ihre Positionen
+selbst fest; eine spätere Änderung an einer Zuordnung berührt keinen
+gebuchten Einkaufsbeleg. Die Tabelle steht deshalb nicht auf der Liste der
+geschützten Tabellen oben, und der Abgleich `vd:abgleich` (Kapitel 3.7) bleibt
+unberührt.
 
 Der **Preisstand selbst** (`preisliste_position`) ist dagegen gesperrt — ein
 Preis wird angehängt und nie überschrieben. Bei den Preisübersteuerungen hat die
@@ -606,6 +650,20 @@ Buchungstabellen tragen für angemeldete Nutzer **kein Änderungs- und kein
 Löschrecht**; geschrieben wird durch geprüfte Funktionen. Die einzige Ausnahme
 ist das Anhängen eines Preisstands, das eine Zeilenregel erlaubt — angehängt
 wird, geändert nie (Kapitel 3.3).
+
+Seit Spezifikation 3.17 trägt auch die Tabelle der gemerkten Zuordnungen der
+Kassenzettel (`kassenzettel_zuordnung`, Kapitel 3.3) für angemeldete Nutzer
+**gar kein Recht**, weder zum Lesen noch zum Schreiben, wie schon
+`preisliste_beendung`. Gelesen
+und geschrieben wird sie nur über zwei Datenbankfunktionen, die die Rolle
+selbst prüfen (Verwalter und Admin, wie beim Buchen einer Lieferung).
+Außerdem erlaubt die **Seitensicherheitsregel** (Content-Security-Policy, die
+Regel, mit der der Browser festlegt, welchen Programmcode eine Seite ausführen
+darf) seit 3.17 das Übersetzen von WebAssembly (`'wasm-unsafe-eval'`) für die
+Texterkennung auf dem Gerät, nicht aber `eval`; Programmcode von fremden
+Adressen bleibt ausgeschlossen. An der Grenze dieses Kapitels ändert das
+nichts: Die Texterkennung liest nur, Rechte setzt weiter allein die Datenbank
+durch.
 
 **Hier endet der Schutz, und das ist die wichtigste Aussage dieses Kapitels.**
 Wer den Verwaltungszugang zur Datenbank besitzt, kann die Sperre aus Kapitel 3.3

@@ -463,6 +463,110 @@ Der erste Deploy zeigt die Platzhalterseite aus Etappe 1. Das ist richtig so:
 Der Durchstich beweist die Kette aus Push, Build, Auslieferung und Rauchtest,
 bevor fachlicher Code sie belastet.
 
+#### Texterkennung: Kopfzeilen, Größe, Upgrade
+
+Seit Spezifikation 3.17 (F-74) liest „Lieferung erfassen“ Kassenzettel auf dem
+Gerät mit tesseract.js. Alle Dateien liegen selbst gehostet unter `/assets/`
+und erben die Regel `immutable` von oben; die CSP trägt dafür in `script-src`
+das Token `'wasm-unsafe-eval'` (Begründung an der Zeile in `netlify.toml`).
+Die Dateinamen tragen Hashes. Welche es gerade sind, steht nach
+`npx vite build` in `dist/assets/` oder im Netzwerkmitschnitt:
+
+| Datei | Name im Build |
+| --- | --- |
+| Worker | `assets/worker.min-<hash>.js` |
+| Kern mit SIMD, Kern ohne | `assets/tesseract-core-simd-lstm.wasm-<hash>.js`, `assets/tesseract-core-lstm.wasm-<hash>.js` |
+| Sprachdatei | `assets/tessdata-<hash>/deu.traineddata.gz` (fester Name, weil tesseract.js ihn selbst zusammensetzt) |
+| tesseract.js selbst | der nachgeladene Chunk `assets/src-<hash>.js` |
+
+**Kopfzeilen prüfen**, nur lesend, gegen die Deploy-Vorschau (echte
+Kopfzeilen, baut gegen dev) oder gegen die Live-Site. Es ist kein Geheimnis im
+Spiel:
+
+```bash
+SITE=https://deploy-preview-<nr>--<site>.netlify.app
+curl -sI "$SITE/assets/worker.min-<hash>.js"
+curl -sI "$SITE/assets/tessdata-<hash>/deu.traineddata.gz"
+curl -sI "$SITE/assets/tessdata-gibtesnicht/deu.traineddata.gz"
+curl -sI -H 'Accept-Encoding: br' "$SITE/assets/tesseract-core-simd-lstm.wasm-<hash>.js"
+```
+
+Erwartet:
+
+- **Worker:** `content-security-policy` mit `'wasm-unsafe-eval'` und ohne
+  `'unsafe-eval'`, dazu `cache-control: public, max-age=31536000, immutable`.
+  Der Worker setzt die CSP seiner eigenen Antwort durch; deshalb steht das
+  Token im Block `/*` und nicht pfadweise.
+- **Sprachdatei:** `content-type` und `content-encoding` notieren, dazu
+  `immutable`. Die Antwortprüfung (`pruefeAntwort` in
+  `src/lib/texterkennung.ts`) trägt beide Wege: eine Datei, die der Browser
+  schon entpackt hat, und eine rohe gzip-Datei mit dem Kopf `1f 8b`.
+- **Falscher Ordner:** **200 mit `text/html`**. Das ist der SPA-Rückfall von
+  Netlify und der Grund für die Typprüfung; ohne sie hinge tesseract.js still
+  an `index.html`, statt mit einem Satz zu scheitern.
+- **Kern mit `Accept-Encoding: br`:** Kodierung und Länge notieren. Mit
+  Kodierung zählt `content-length` die komprimierten Bytes; der Fortschritt
+  rechnet dann mit den Rohgrößen aus `ROHGROESSE` in
+  `src/lib/texterkennung.ts`.
+
+**Größe.** Sie misst `npm run texterkennung:build`, nach `npx vite build` und
+in der CI direkt nach dem Build: gzip von Worker und SIMD-Kern plus die schon
+gepackte Sprachdatei, Grenze 3 500 000 Byte. Gemessen am 26.11.2026:
+2 828 232 Byte (der Spike maß 2 831 307). Derselbe Griff hält fest, dass das
+CSP-Token da ist und `'unsafe-eval'` nicht, dass `worker-src` kein `blob:`
+trägt, dass Worker, beide Kerne und die Sprachdatei mit gzip-Kopf im Build
+liegen und dass der App-Chunk und der Einstieg keine Spur von tesseract.js
+tragen (gemessen an den Kennwörtern `createScheduler` und `reinitialize`, mit
+Gegenprobe am nachgeladenen Chunk, damit der Griff nicht ins Leere misst).
+Rückgabe 0 in Ordnung, 1 Befund, 2 Vorbedingung fehlt (meist kein `dist/`).
+
+**Upgrade.** `tesseract.js` und `tesseract.js-core` wandern **nur gemeinsam
+und exakt**:
+
+```bash
+npm install --save-exact tesseract.js@<fassung> tesseract.js-core@<fassung>
+```
+
+Danach, in dieser Reihenfolge:
+
+1. `npx vite build && npm run texterkennung:build` ist grün.
+2. Die `?url`-Pfade in `src/lib/texterkennung.ts` treffen noch die Dateien der
+   Pakete, und `ROHGROESSE` dort passt zu den neuen Dateien; eine falsche
+   Rohgröße verfälscht nur die Prozentanzeige.
+3. Der Vorflug gegen die Produktions-CSP in Chromium und WebKit, die Proben V1
+   bis V7 aus Task 21, Step 2 des Plans
+   `docs/superpowers/plans/2026-11-26-kassenzettel-fotografieren.md` (Vorschau
+   außerhalb des Repositorys in `~/dev/scheunenkasse-ocr-spike/vorflug/`).
+4. Eine Lesung mit `~/dev/scheunenkasse-ocr-spike/fotos/hoffmann_rechts.jpg`
+   (das Foto kommt nie ins Repository). Erwartet: eine Zeile mit 47,96 €, zwei
+   Zeilen „Pfand, zählt nicht“ und „Kassenzettel: 60,36 € · Gelesen: 60,36 € ·
+   Stimmt genau“. Weicht der Text ab, gegen
+   `src/einkauf/kassenzettel/fixtures/hoffmann-rechts.txt` vergleichen.
+
+Ein neues Sprachpaket unter demselben Pfad
+(`@tesseract.js-data/deu/4.0.0_best_int/deu.traineddata.gz`) ändert nur den
+Ordner `tessdata-<hash>`, nicht den Code; nachzuziehen ist allein seine
+Rohgröße in `ROHGROESSE`.
+
+**Handabnahme** nach einem Upgrade und vor dem Merge einer Etappe, die die
+Texterkennung berührt, auf der Deploy-Vorschau. Gebucht wird dabei nur in dev,
+nie in prod:
+
+- Die Kopfzeilen wie oben.
+- iPhone, Safari, drei echte Kassenzettel: je Zettel die Zeit bis
+  „Kassenzettel prüfen“, die Probe und die Zahl der offenen Zeilen notieren.
+- Einen Zettel übernehmen und mit „Lieferung speichern“ buchen; danach unter
+  „Bestand“ den Zugang in Stück und unter „Getränke“ den Einkaufspreis
+  prüfen.
+- Einen zweiten Zettel desselben Markts lesen: Die Zeilen tragen
+  „Gemerkt von …“.
+- Beim zweiten Lesen in der Web-Inspektion nachsehen, ob
+  `deu.traineddata.gz` erneut geholt wird, und es notieren.
+- „Abbrechen“ während des Lesens führt zur Lieferung zurück, und die vorher
+  getippte Lieferung steht unverändert.
+- Android prüft der Verein in der Nutzerabnahme (Ergebnis 0b des Entwurfs
+  `docs/superpowers/specs/2026-11-25-kassenzettel-fotografieren-design.md`).
+
 ### 1.3 GitHub
 
 **Das Repository muss privat sein.** In oeffentlichen Repositories deaktiviert

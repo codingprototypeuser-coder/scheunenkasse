@@ -143,6 +143,19 @@ Hilfe liest keine Daten, sie hält Text. Die Rollenfilterung liegt in
 darf, kommt die Rollenfrage als Prädikat herein (`sichtbareNavigation(darf)`),
 nicht als Rollenwert.
 
+`src/einkauf/kassenzettel/` hält es wie `src/einkauf/`: Es importiert
+`components/`, `lib/` und die Geschwister in `src/einkauf/`, nie `pages/`,
+`data/` oder `auth/`. Datenbankzugriffe kommen als Rückruf der Seite herein,
+und `src/data/kassenzettel.ts` bezieht seine Typen per `import type` aus
+`src/einkauf/kassenzettel/typen.ts`.
+
+`tesseract.js` wird zur Laufzeit ausschließlich in `src/lib/texterkennung.ts`
+geladen, und nur per `import()`; Typpositionen (`typeof import('tesseract.js')`)
+sind erlaubt, weil der Übersetzer sie entfernt. Ein statischer Import zöge die
+Bibliothek in den App-Chunk. `npm run texterkennung:build` prüft am gebauten
+App-Chunk und am Einstieg, dass keine Spur davon dort landet — an zwei
+Kennwörtern aus tesseract.js, mit Gegenprobe am nachgeladenen Chunk.
+
 `src/druck/` ist die Hülle der Druckseiten und importiert nur `components/`
 und `lib/`. Die Druckseiten selbst liegen unter `src/pages/druck/`; sie
 liegen als Routen **neben** `Shell`, aber innerhalb von `RequireAuth` und
