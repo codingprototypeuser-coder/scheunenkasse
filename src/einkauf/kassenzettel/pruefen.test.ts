@@ -533,6 +533,24 @@ describe('merkAuftrag', () => {
     expect(merkAuftrag(z, ZWEIMAL_COLA, GETRAENKE, false)).toEqual({ auftrag: null, hinweise: [H_KONFLIKT] })
   })
 
+  it('gespeichert g1, eine Zeile bleibt g1, die andere wird g2: Konflikt statt g2 merken', () => {
+    const z = fuehreAus(
+      start(ZWEIMAL_COLA),
+      anwenden('l1', [gemerkt('cola', 'g1', null)], ['cola', 'cola']),
+      waehle(1, 'g2', FLASCHE),
+    )
+    expect(merkAuftrag(z, ZWEIMAL_COLA, GETRAENKE, false)).toEqual({ auftrag: null, hinweise: [H_KONFLIKT] })
+  })
+
+  it('gleicher Schluessel, einmal unveraendert mit Haekchen und einmal ohne: weder vergessen noch merken', () => {
+    const z = fuehreAus(
+      start(ZWEIMAL_COLA),
+      anwenden('l1', [gemerkt('cola', 'g1', null)], ['cola', 'cola']),
+      { art: 'merkenUmschalten', nr: 1 },
+    )
+    expect(merkAuftrag(z, ZWEIMAL_COLA, GETRAENKE, false)).toEqual({ auftrag: null, hinweise: [H_KONFLIKT] })
+  })
+
   it('beide ohne Haekchen: der Schluessel steht einmal in vergessen', () => {
     const z = fuehreAus(
       start(ZWEIMAL_COLA),
