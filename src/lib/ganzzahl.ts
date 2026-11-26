@@ -44,7 +44,7 @@
  * OHNE TRIM, und das ist Absicht (Ruling R114): Seit Ruling R99 sind alle
  * Felder der drei Masken TEXTFELDER und liefern den Rohtext samt Leerzeichen.
  * Alle drei trimmen deshalb selbst, VOR dem Aufruf, und sehen dabei selbst,
- * dass sie es tun (leseZahlenfeld in Artikel.tsx, leseSortierung in
+ * dass sie es tun (leseZahlenfeld hier in dieser Datei fuer die Artikelmaske, leseSortierung in
  * Kategorien.tsx, gelesen in Zaehlung.tsx).
  *
  * WAS DIE LEERE DANN BEDEUTET, entscheidet jede Maske fuer sich, und die drei
@@ -126,4 +126,79 @@ export function ganzzahlAbSatz(untergrenze: number): string {
  */
 export function ganzzahlBereichSatz(von: number, bis: number): string {
   return `Bitte eine ganze Zahl von ${String(von)} bis ${String(bis)} eingeben.`
+}
+
+/**
+ * Das Ergebnis eines Zahlenfeldes — drei Faelle wie beim Geldwert in
+ * src/components/geldwert.ts, nur dass der leere Fall hier keine Leerstelle
+ * ist, sondern eine Ruecklage:
+ *   - LEER   -> { ok: true, wert: ruecklage } (Ruling R31, siehe unten)
+ *   - LESBAR UND AUF ODER UEBER DER GRENZE -> { ok: true, wert }
+ *   - UNLESBAR -> { ok: false, satz: GANZZAHL_SATZ }: Seit Ruling R62 liest
+ *     leseGanzzahl streng. "1e2" und "2.5" waren fuer das fruehere
+ *     <input type="number"> gueltige Eingaben, und Number.parseInt machte
+ *     daraus stillschweigend 1 bzw. 2 — die Verwalterin sah eine Zahl im Feld
+ *     und speicherte eine andere. Seit Ruling R99 ist das Feld ein Textfeld
+ *     und reicht JEDEN Text bis hierher durch; der Fall blockiert das
+ *     Speichern mit dem Satz aus Ruling R78.
+ *   - LESBAR, ABER UNTER DER GRENZE -> { ok: false, satz: ganzzahlAbSatz(...) }
+ *     (Ruling R122). DIE UNTERGRENZE LEBT HIER, seit mit Ruling R99 `min` am
+ *     Feld und mit `noValidate` die Blase des Browsers wegfielen. Ohne sie
+ *     ginge eine getippte 0 in der Gebindegroesse an die RPC und kaeme als
+ *     23514 zurueck — im Kasten oben, ohne aria-invalid und ohne das Feld zu
+ *     nennen; genau der Ausgang, den der Absatz darunter vermeiden will.
+ *
+ * AM WERT GEPRUEFT und nicht am Zeichen — anders als in der Zaehlmaske
+ * (Ruling R88, `roh.startsWith('-')`). Dort ist JEDE negative Eingabe ein
+ * Vertipper, hier haengt es am Feld: 0 ist im Mindestbestand gueltig und in
+ * der Gebindegroesse nicht. Der Sonderfall der negativen Null geht dabei
+ * nicht verloren, weil leseGanzzahl sie gar nicht erst herausgibt (Ruling
+ * R88): "-0" kommt als 0 an, ist damit fuer die Bestaende gueltig und liegt
+ * fuer die Gebindegroesse unter 1 — beides richtig.
+ *
+ * DIE RUECKLAGE STEHT JE AUFRUFSTELLE und nicht als eine Zahl fuer alle
+ * (Ruling R31): `Number.parseInt('')` waere NaN, und NaN an die RPC zu
+ * schicken erzeugte einen Fehler, den niemand mit dem geleerten Feld in
+ * Verbindung braechte. Fuer die Bestaende ist 0 richtig und harmlos. Fuer die
+ * Gebindegroesse waere sie es nicht — artikel_gebinde_groesse_positiv weist 0
+ * mit 23514 ab, und der uebersetzte Satz ("Die Eingabe ist unzulaessig. Bitte
+ * Bezeichnung und Werte pruefen.", hier umlautfrei zitiert) nennt das Feld
+ * nicht. 1 ist dort das Minimum der Bedingung und zugleich die Vorgabe der
+ * Spalte.
+ */
+export type Zahlwert = { ok: true; wert: number } | { ok: false; satz: string }
+
+export function leseZahlenfeld(text: string, ruecklage: number, untergrenze: number): Zahlwert {
+  // GETRIMMT VOR DEM LESER (Ruling R114): Seit Ruling R99 sind die Felder
+  // Textfelder und liefern den Rohtext samt Leerzeichen — eingefuegt oder per
+  // Autofill. leseGanzzahl trimmt ausdruecklich nicht (siehe seinen
+  // Kopfkommentar); ohne diese Zeile waere " 12" ein Haussatz fuer eine
+  // Eingabe, die jeder als 12 liest.
+  const roh = text.trim()
+  // DIE RUECKLAGE GEHT AN DER GRENZE VORBEI, und das ist keine Luecke: Sie IST
+  // an jedem der drei Felder die kleinste zulaessige Zahl — 1 in der
+  // Gebindegroesse, 0 im Mindest- und im Zielbestand, also drei Felder mit
+  // zwei verschiedenen Werten —, und ein leeres Feld ist kein Vertipper,
+  // sondern eine Auslassung (Ruling R31).
+  if (roh === '') return { ok: true, wert: ruecklage }
+
+  const wert = leseGanzzahl(roh)
+  if (wert === null) return { ok: false, satz: GANZZAHL_SATZ }
+  // `<` und nicht `<=`: Die Grenze selbst ist gueltig — 1 in der
+  // Gebindegroesse, 0 in den Bestaenden.
+  if (wert < untergrenze) return { ok: false, satz: ganzzahlAbSatz(untergrenze) }
+  return { ok: true, wert }
+}
+
+/**
+ * Der Satz, den ein Zahlenfeld beim Verlassen zeigt — null heisst lesbar.
+ *
+ * DASSELBE LESEN wie beim Absenden, nur ohne die Zahl: Stuenden hier zwei
+ * Regeln, zeigte das Feld beim Verlassen einen anderen Befund als
+ * speichern() beim Klick — und die Verwalterin saehe einen freien Knopf, der
+ * nichts tut, oder einen Satz, den das Speichern nicht kennt.
+ */
+export function satzZumZahlenfeld(text: string, ruecklage: number, untergrenze: number): string | null {
+  const gelesen = leseZahlenfeld(text, ruecklage, untergrenze)
+  return gelesen.ok ? null : gelesen.satz
 }

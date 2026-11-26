@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ganzzahlBereichSatz, leseGanzzahl } from './ganzzahl'
+import {
+  GANZZAHL_SATZ,
+  ganzzahlBereichSatz,
+  leseGanzzahl,
+  leseZahlenfeld,
+  satzZumZahlenfeld,
+} from './ganzzahl'
 
 /**
  * Die Tabelle aus Ruling R62. Sie ist der ganze Vertrag dieses Lesers: Was
@@ -98,5 +104,40 @@ describe('ganzzahlBereichSatz', () => {
     // Anders als GANZZAHL_SATZ beanstandet er keine Schreibweise, sondern eine
     // richtig geschriebene Zahl ausserhalb des Bereichs — die Bonmenge 1..999.
     expect(ganzzahlBereichSatz(1, 999)).toBe('Bitte eine ganze Zahl von 1 bis 999 eingeben.')
+  })
+})
+
+describe('leseZahlenfeld', () => {
+  it('gibt bei leerem Feld die Ruecklage', () => {
+    expect(leseZahlenfeld('', 1, 1)).toEqual({ ok: true, wert: 1 })
+  })
+
+  it('trimmt vor dem Lesen', () => {
+    expect(leseZahlenfeld('  12 ', 1, 1)).toEqual({ ok: true, wert: 12 })
+  })
+
+  it('weist Exponentialschreibweise mit dem Haussatz ab', () => {
+    expect(leseZahlenfeld('1e2', 1, 1)).toEqual({ ok: false, satz: GANZZAHL_SATZ })
+  })
+
+  it('nennt bei lesbarer Zahl unter der Grenze die Grenze', () => {
+    expect(leseZahlenfeld('0', 1, 1)).toEqual({
+      ok: false,
+      satz: 'Bitte eine ganze Zahl ab 1 eingeben.',
+    })
+  })
+
+  it('laesst die Grenze selbst gelten', () => {
+    expect(leseZahlenfeld('0', 0, 0)).toEqual({ ok: true, wert: 0 })
+  })
+})
+
+describe('satzZumZahlenfeld', () => {
+  it('liefert den Satz bei unlesbarer Eingabe', () => {
+    expect(satzZumZahlenfeld('x', 0, 0)).toBe(GANZZAHL_SATZ)
+  })
+
+  it('liefert null bei gueltiger Eingabe', () => {
+    expect(satzZumZahlenfeld('3', 0, 0)).toBeNull()
   })
 })
