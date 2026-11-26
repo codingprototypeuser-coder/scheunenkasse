@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { FIXTUREN } from './fixtures'
+import { leseZettel } from './lesen'
+import { lieferantVorschlag, namensvorschlag } from './lieferant'
+import type { ZettelLieferant } from './typen'
+
+const LIEFERANTEN: ZettelLieferant[] = [
+  { id: 'l1', name: 'Getränke Hoffmann', aktiv: true },
+  { id: 'l2', name: 'Lidl', aktiv: true },
+  { id: 'l3', name: 'Edeka', aktiv: true },
+  { id: 'l4', name: 'Hoffmann alt', aktiv: false },
+]
+
+const kopfVon = (name: keyof typeof FIXTUREN) => leseZettel(FIXTUREN[name]).kopf
+
+describe('lieferantVorschlag', () => {
+  it('erkennt Hoffmann rechts, links ("HOFF MANN") und Edeka', () => {
+    expect(lieferantVorschlag(kopfVon('hoffmann-rechts'), LIEFERANTEN)).toBe('l1')
+    expect(lieferantVorschlag(kopfVon('hoffmann-links'), LIEFERANTEN)).toBe('l1')
+    expect(lieferantVorschlag(kopfVon('edeka-2018'), LIEFERANTEN)).toBe('l3')
+  })
+
+  it('liefert null, wenn nichts oder nicht eindeutig passt', () => {
+    expect(lieferantVorschlag(kopfVon('lidl-2018'), LIEFERANTEN)).toBeNull()
+    expect(lieferantVorschlag(kopfVon('aldi-2026'), LIEFERANTEN)).toBeNull()
+    const zwei: ZettelLieferant[] = [
+      { id: 'a', name: 'Hoffmann Nord', aktiv: true },
+      { id: 'b', name: 'Hoffmann Süd', aktiv: true },
+    ]
+    expect(lieferantVorschlag(['HOFFMANN'], zwei)).toBeNull()
+  })
+
+  it('zerlegt Namen an Nicht-Buchstaben', () => {
+    expect(lieferantVorschlag(['Hoffmann'], [{ id: 'x', name: 'Getränke-Hoffmann', aktiv: true }])).toBe('x')
+  })
+})
+
+describe('namensvorschlag', () => {
+  it('nimmt die erste Zeile mit fuenf Buchstaben in Folge', () => {
+    expect(namensvorschlag(kopfVon('edeka-2018'))).toBe('HDEKA')
+    expect(namensvorschlag(kopfVon('hoffmann-rechts'))).toBe('HOFFMANN')
+    expect(namensvorschlag(['', '|  Getränke Müller  |', 'Str. 1'])).toBe('Getränke Müller')
+  })
+
+  it('liefert leer ohne passende Zeile', () => {
+    expect(namensvorschlag([])).toBe('')
+    expect(namensvorschlag(['12', '--'])).toBe('')
+  })
+
+  it('kuerzt auf hoechstens 100 Zeichen', () => {
+    expect(namensvorschlag(['a'.repeat(150)])).toHaveLength(100)
+  })
+})

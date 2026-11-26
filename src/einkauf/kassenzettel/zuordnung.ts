@@ -1,0 +1,135 @@
+// Vorschlaege fuer Getraenk und Einheit je Zettelzeile (F-74, Etappe 2).
+//
+// Reine Funktionen, die nur VORSCHLAGEN. Gemerkt wird ausschliesslich ueber
+// die Server-Schluessel (private.kassenzettel_schluessel); die Vergleiche
+// hier sind Vorschlaege zur Anzeige, keine zweite Fassung davon.
+
+import type { Einheit } from '../typen'
+import { ohneRand, packungAusText } from './zeile'
+import type { GemerkteZuordnung, ZettelGetraenk, ZettelPosten } from './typen'
+
+/** Levenshtein mit Vertauschung benachbarter Zeichen (optimale Ausrichtung). */
+export function abstand(a: string, b: string): number {
+  // Zeilen der Tabelle: vorletzte, letzte und die laufende; so entfaellt jeder Indexzugriff ins Leere.
+  let vorvor: number[] = []
+  let vor: number[] = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const jetzt: number[] = [i]
+    for (let j = 1; j <= b.length; j++) {
+      const kosten = a[i - 1] === b[j - 1] ? 0 : 1
+      let wert = Math.min((vor[j] ?? 0) + 1, (jetzt[j - 1] ?? 0) + 1, (vor[j - 1] ?? 0) + kosten)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        wert = Math.min(wert, (vorvor[j - 2] ?? 0) + 1)
+      }
+      jetzt.push(wert)
+    }
+    vorvor = vor
+    vor = jetzt
+  }
+  return vor[b.length] ?? 0
+}
+
+const ZIFFERN = (s: string) => s.replace(/\D/g, '')
+const OHNE_ZIFFERN = (s: string) => s.replace(/\d/g, '')
+
+/**
+ * Die eine gemerkte Zuordnung, deren Schluessel dem gegebenen aehnlich ist.
+ * Ziffern muessen exakt gleich sein, der Buchstabenteil mindestens 6 Zeichen
+ * lang, sein Abstand hoechstens 2, und der naechste Kandidat muss eindeutig
+ * sein. Nur ein Vorschlag, nie angewendet.
+ *
+ * Das ist ein Vorschlag zur Anzeige, keine zweite Fassung von
+ * private.kassenzettel_schluessel. Gemerkt wird nur ueber Server-Schluessel.
+ */
+export function aehnlicheZuordnung(schluessel: string, zuordnungen: readonly GemerkteZuordnung[]): GemerkteZuordnung | null {
+  const buchstaben = OHNE_ZIFFERN(schluessel)
+  if (buchstaben.length < 6) return null
+  const ziffern = ZIFFERN(schluessel)
+  const kandidaten = zuordnungen
+    .filter((z) => ZIFFERN(z.schluessel) === ziffern && OHNE_ZIFFERN(z.schluessel).length >= 6)
+    .map((z) => ({ z, d: abstand(buchstaben, OHNE_ZIFFERN(z.schluessel)) }))
+    .filter((k) => k.d <= 2)
+  if (kandidaten.length === 0) return null
+  const naechster = Math.min(...kandidaten.map((k) => k.d))
+  const beste = kandidaten.filter((k) => k.d === naechster)
+  return beste.length === 1 ? (beste[0]?.z ?? null) : null
+}
+
+/** null = Kasten (Gebinde des Getraenks), 1 = Flasche, N = Packung mit N. */
+export function einheitAusGroesse(gebindeGroesse: number | null): Einheit {
+  if (gebindeGroesse === null) return { art: 'kasten' }
+  if (gebindeGroesse === 1) return { art: 'flasche' }
+  return { art: 'packung', groesse: gebindeGroesse }
+}
+
+/** Ab diesem Einzelpreis (Cent) gilt eine Zeile ohne Packungshinweis als Kasten. */
+const KASTEN_AB_CENT = 500
+
+/**
+ * Die vorgeschlagene Einheit einer Zeile ohne gemerkte Zuordnung.
+ * Mit Packungsvorschlag: gleich der Kastengroesse ist Kasten, sonst Packung.
+ * Ohne: Kastengroesse 1 ist Flasche, sonst entscheidet der Einzelpreis
+ * (Betrag durch Menge, ganzzahlig) ab 500 Cent fuer Kasten, darunter Flasche.
+ */
+export function einheitsvorgabe(posten: ZettelPosten, kastengroesse: number): Einheit {
+  if (posten.packungsvorschlag !== null) {
+    return posten.packungsvorschlag === kastengroesse
+      ? { art: 'kasten' }
+      : { art: 'packung', groesse: posten.packungsvorschlag }
+  }
+  if (kastengroesse === 1) return { art: 'flasche' }
+  const anzahl = posten.menge?.anzahl ?? 1
+  const einzelCent = Math.floor(posten.betragCent / anzahl)
+  return einzelCent >= KASTEN_AB_CENT ? { art: 'kasten' } : { art: 'flasche' }
+}
+
+const GROESSE = /(\d),(\d{1,2})[lL1I|]/
+const PACKUNG_MUSTER = [
+  /(?<!\d)[1-9]\d{0,2}er\s*(?:kasten|kiste|karton)/i,
+  /(?<![\d,.])[1-9]\d{0,2}\s*[xX×*]\s*\d[,.]\d{1,2}(?!\d)(?:[lL](?!\p{L}))?/u,
+]
+
+/**
+ * Bezeichnung, Groesse und Flaschen je Kasten aus dem Text einer Zettelzeile.
+ * OCR liest "0,5L" oft als "0,51"; GROESSE nimmt das mit. Ohne Treffer gilt
+ * das Volumen aus "N x V".
+ */
+export function vorschlagAusZetteltext(text: string): { bezeichnung: string; groesse: string | null; flaschenJeKasten: number | null } {
+  let groesse: string | null = null
+  const treffer = GROESSE.exec(text)
+  if (treffer !== null) {
+    groesse = `${treffer[1]},${treffer[2]} l`
+  } else {
+    const mal = /(?<![\d,.])[1-9]\d{0,2}\s*[xX×*]\s*(\d[,.]\d{1,2})(?!\d)/.exec(text)
+    if (mal !== null) groesse = `${mal[1].replace('.', ',')} l`
+  }
+  let rest = text
+  for (const muster of PACKUNG_MUSTER) rest = rest.replace(muster, ' ')
+  rest = rest.replace(GROESSE, ' ').replace(/\s+/g, ' ')
+  return { bezeichnung: ohneRand(rest.trim()), groesse, flaschenJeKasten: packungAusText(text) }
+}
+
+/**
+ * Bis zu `hoechstens` aktive Getraenke, deren Bezeichnungswoerter (ab drei
+ * Buchstaben) im Zetteltext stehen. Punkte = Zahl der Treffer, absteigend,
+ * bei Gleichstand nach Bezeichnung.
+ *
+ * Das ist ein Vorschlag zur Anzeige, keine zweite Fassung von
+ * private.kassenzettel_schluessel. Gemerkt wird nur ueber Server-Schluessel.
+ */
+export function getraenkVorschlaege(text: string, getraenke: readonly ZettelGetraenk[], hoechstens = 5): ZettelGetraenk[] {
+  const buchstaben = text.toLocaleLowerCase('de-DE').replace(/[^\p{L}]+/gu, '')
+  return getraenke
+    .filter((g) => g.aktiv)
+    .map((g) => ({
+      g,
+      punkte: g.bezeichnung
+        .toLocaleLowerCase('de-DE')
+        .split(/[^\p{L}]+/u)
+        .filter((wort) => wort.length >= 3 && buchstaben.includes(wort)).length,
+    }))
+    .filter((k) => k.punkte > 0)
+    .sort((a, b) => b.punkte - a.punkte || a.g.bezeichnung.localeCompare(b.g.bezeichnung, 'de'))
+    .slice(0, hoechstens)
+    .map((k) => k.g)
+}
