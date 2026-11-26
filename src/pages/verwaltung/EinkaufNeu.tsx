@@ -1,7 +1,8 @@
-import { useContext, useEffect, useId, useReducer, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useReducer, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Betrag } from '../../components/Betrag'
+import { Dateiknopf } from '../../components/Dateiknopf'
 import { Geldfeld } from '../../components/Geldfeld'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
@@ -11,9 +12,11 @@ import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
 import { leseGeldfeld } from '../../components/geldwert'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
-import { ladeArtikel } from '../../data/artikel'
+import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
-import { ladeLieferanten } from '../../data/lieferant'
+import { ladeZuordnungen, merkeZuordnungen } from '../../data/kassenzettel'
+import { ladeKategorien } from '../../data/kategorie'
+import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
 import { bucheWareneingang } from '../../data/wareneingang'
 import type { BuchenAuftrag } from '../../data/wareneingang'
@@ -25,6 +28,9 @@ import {
   sichtbareEinheit,
   zugangSatz,
 } from '../../einkauf/einheit'
+import { KassenzettelErfassung } from '../../einkauf/kassenzettel/KassenzettelErfassung'
+import type { GetraenkNeuEingabe } from '../../einkauf/kassenzettel/typen'
+import type { ZettelErgebnis } from '../../einkauf/kassenzettel/uebernahme'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
 import { LEERER_TEXT, luecke, traegtEingaben } from '../../einkauf/zeilentext'
 import type { Zeilentext } from '../../einkauf/zeilentext'
@@ -97,6 +103,29 @@ const UNGEBUCHT_SATZ =
   'Auf dieser Seite steht ein Lieferschein, der noch nicht gespeichert ist. Beim Verlassen ist er weg.'
 
 /**
+ * Der Satz der Navigationssperre, solange ein Kassenzettel gelesen oder
+ * geprueft wird (Spez 3.17, F-74). Er gewinnt gegen UNGEBUCHT_SATZ: Beim
+ * Verlassen ginge das Gelesene verloren, und das Formular darunter ist in
+ * diesem Moment gar nicht zu sehen.
+ */
+const ZETTEL_SATZ = 'Ein Kassenzettel wird gerade gelesen oder geprüft. Beim Verlassen geht das Gelesene verloren.'
+
+/**
+ * Die geladene Liste plus das in der Erfassung Angelegte, ohne Doppel nach
+ * `id`; die geladene Zeile gewinnt. Ohne Zusatz dieselbe Liste, damit die
+ * Erfassung keine neue Identitaet sieht.
+ */
+function mitZusatz<T extends { id: string }>(geladen: T[], zusatz: T[]): T[] {
+  const fehlend = zusatz.filter((eintrag) => !geladen.some((g) => g.id === eintrag.id))
+  return fehlend.length === 0 ? geladen : [...geladen, ...fehlend]
+}
+
+/** Haengt einen Eintrag an oder ersetzt den mit gleicher `id` (ein Wiederholungsversuch). */
+function ergaenzt<T extends { id: string }>(liste: T[], neu: T): T[] {
+  return [...liste.filter((eintrag) => eintrag.id !== neu.id), neu]
+}
+
+/**
  * Die Anzahl Gebinde aus dem Rohtext. `null` heisst „keine ganze Zahl“ und
  * damit „Zeile unvollstaendig“ — nicht „unzulaessig“: Ob 0 oder 12000 erlaubt
  * sind, entscheidet die RPC und nicht diese Maske.
@@ -149,7 +178,22 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     client,
   ])
 
-  const [lieferanten, artikel] = zustand.daten ?? NICHTS
+  const [geladeneLieferanten, geladeneArtikel] = zustand.daten ?? NICHTS
+
+  /*
+   * WAS DIE ERFASSUNG ANLEGT, GILT SOFORT UEBERALL (Task-18-Rulings 6 und 9):
+   * in `zeilen` (Kastengroesse), in beiden Auswahlfeldern, in der Wache beim
+   * Getraenkewechsel und in der Erfassung selbst. Ohne den Zusatz stuende ein
+   * uebernommenes neues Getraenk ohne Kastengroesse und ohne Option da, bis
+   * die Seite neu laedt.
+   */
+  const [zusatzGetraenke, setZusatzGetraenke] = useState<Artikel[]>([])
+  const [zusatzLieferanten, setZusatzLieferanten] = useState<Lieferant[]>([])
+  const artikel = useMemo(() => mitZusatz(geladeneArtikel, zusatzGetraenke), [geladeneArtikel, zusatzGetraenke])
+  const lieferanten = useMemo(
+    () => mitZusatz(geladeneLieferanten, zusatzLieferanten),
+    [geladeneLieferanten, zusatzLieferanten],
+  )
 
   const [lieferantId, setLieferantId] = useState('')
   // Vorbelegt mit heuteBerlin() und NIE mit new Date().toISOString().slice(0, 10):
@@ -169,6 +213,23 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Titel („Position 2 entfernen?“) und wird beim Klick festgehalten, damit
   // der Titel nicht springt, falls sich die Liste darunter aendert.
   const [entfernenFrage, setEntfernenFrage] = useState<{ zeilenId: string; nummer: number } | null>(null)
+
+  /*
+   * DER KASSENZETTEL, DER GERADE GELESEN ODER GEPRUEFT WIRD (Task 18). Solange
+   * er steht, ersetzt die Erfassung den Formularblock; Lieferant, Datum,
+   * Positionen und Rohtexte bleiben hier im Zustand der Seite und kommen beim
+   * Verwerfen unberuehrt zurueck.
+   *
+   * `nr` ist der `key` der Erfassung und Pflicht (Task-18-Ruling 8): Sie liest
+   * Foto und Werkzeug nur beim Einhaengen, ein neues Foto braucht also einen
+   * neuen Schluessel. Gezaehlt wird in `zettelZahl`, weil `zettel` bei der
+   * Wahl eines Fotos immer null ist (der Knopf steht nur dann da).
+   */
+  const [zettel, setZettel] = useState<{ datei: File; nr: number } | null>(null)
+  const [zettelZahl, setZettelZahl] = useState(0)
+  // Der Satz, wenn das Merken nach einer Uebernahme scheiterte. Die Lieferung
+  // ist davon nicht betroffen, deshalb eine Warnung und kein Fehler.
+  const [merkFehler, setMerkFehler] = useState<string | null>(null)
 
   /**
    * DIE KENNUNG ENTSTEHT BEIM OEFFNEN UND WIRD NACH JEDEM ABGESCHLOSSENEN
@@ -313,16 +374,108 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // wieder.
   const haeltFest = etwasErfasst || laeuft
 
+  // Ein Kassenzettel in Arbeit haelt immer fest, auch ueber einem leeren
+  // Formular: Das Gelesene lebt nur in der Erfassung.
+  const sperrsatz = zettel !== null ? ZETTEL_SATZ : haeltFest ? UNGEBUCHT_SATZ : null
+
   // Wachenform wie in Kasse.tsx und nicht Ternaerform: So ergibt ein
   // Lieferschein genau zwei Aufrufe — [Satz] beim Sperren, [null] beim
   // Entsperren oder beim Abhaengen.
   useEffect(() => {
-    if (setzeSperrsatz === null || !haeltFest) return
-    setzeSperrsatz(UNGEBUCHT_SATZ)
+    if (setzeSperrsatz === null || sperrsatz === null) return
+    setzeSperrsatz(sperrsatz)
     return () => {
       setzeSperrsatz(null)
     }
-  }, [setzeSperrsatz, haeltFest])
+  }, [setzeSperrsatz, sperrsatz])
+
+  // Der Formularstand fuer die Erfassung, gemerkt, damit ihre Uebernahme
+  // nicht bei jedem Rendern der Seite neu rechnet.
+  const formular = useMemo(
+    () => ({
+      positionen: liste.positionen,
+      texte,
+      naechsteZeile: liste.naechsteZeile,
+      lieferantId,
+      lieferdatum,
+    }),
+    [liste, texte, lieferantId, lieferdatum],
+  )
+
+  function waehleFoto(datei: File) {
+    const nr = zettelZahl + 1
+    setZettelZahl(nr)
+    setZettel({ datei, nr })
+    // Ein Merkfehler gehoert zur vorigen Uebernahme und steht nicht ueber
+    // dem naechsten Kassenzettel.
+    setMerkFehler(null)
+  }
+
+  /**
+   * „Übernehmen“ in der Erfassung: Positionen, Rohtexte, Lieferant und Datum
+   * ersetzen den Formularstand, die Erfassung haengt aus. Gebucht wird erst
+   * mit „Lieferung speichern“.
+   *
+   * GEMERKT WIRD OHNE WARTEN (Task-18-Ruling 3): Das Formular steht sofort
+   * wieder da. Ein Fehler wird zum Hinweis „Gemerkt wurde nichts“, ein
+   * Erfolg bleibt still. Kein stiller Fehlschlag: zuAppError liefert immer
+   * einen deutschen Satz, bei SK129 den der Datenbank unveraendert.
+   */
+  function uebernimmZettel(ergebnis: ZettelErgebnis) {
+    const { uebernahme, lieferantId: fuer, merken } = ergebnis
+    verteile({ art: 'ersetzen', positionen: uebernahme.positionen, naechsteZeile: uebernahme.naechsteZeile })
+    setTexte(uebernahme.texte)
+    setLieferantId(fuer)
+    setLieferdatum(ergebnis.lieferdatum)
+    setZettel(null)
+    setMerkFehler(null)
+    if (merken === null) return
+    void (async () => {
+      try {
+        await merkeZuordnungen(client, fuer, merken)
+      } catch (unbekannt) {
+        setMerkFehler(zuAppError(unbekannt).message)
+      }
+    })()
+  }
+
+  /**
+   * „Getränk neu anlegen“ aus der Erfassung. Der volle Satz wie in der
+   * Getraenkepflege (speichereArtikel, „SCHICKT IMMER DEN VOLLSTAENDIGEN
+   * SATZ“). `einkaufspreisCent: null` ist bei einem neuen Getraenk richtig:
+   * Die erste Lieferung setzt ihn (F-21). Die Kennung kommt aus dem Dialog,
+   * ein Wiederholungsversuch trifft also dasselbe Getraenk.
+   *
+   * Danach EINZELN nachgeladen, damit die Seite dieselbe Form hat wie beim
+   * Laden (Gruppenname, Bestaende). Der Zusatz steht, BEVOR das Versprechen
+   * aufloest (Ruling 6 aus Task 17). Ein Fehler geht unveraendert an den
+   * Dialog, der ihn zeigt.
+   */
+  async function legeGetraenkAn(eingabe: GetraenkNeuEingabe): Promise<Artikel> {
+    await speichereArtikel(client, {
+      id: eingabe.id,
+      bearbeitung: false,
+      bezeichnung: eingabe.bezeichnung,
+      groesse: eingabe.groesse,
+      kategorieId: eingabe.kategorieId,
+      gebindeGroesse: eingabe.gebindeGroesse,
+      einkaufspreisCent: null,
+      mindestbestand: 0,
+      zielbestand: 0,
+      aktiv: true,
+      preisCent: eingabe.preisCent,
+    })
+    const neu = await ladeEinArtikel(client, eingabe.id)
+    setZusatzGetraenke((vorher) => ergaenzt(vorher, neu))
+    return neu
+  }
+
+  /** „Lieferant neu anlegen“ aus der Erfassung; ein Fehler geht an den Dialog. */
+  async function legeLieferantAn(name: string): Promise<Lieferant> {
+    const neu = await speichereLieferant(client, { name, kontakt: null, aktiv: true })
+    setZusatzLieferanten((vorher) => ergaenzt(vorher, neu))
+    return neu
+  }
 
   function setzeText(zeilenId: string, teil: Partial<Zeilentext>) {
     setTexte((bisher) => ({
@@ -425,10 +578,41 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   const lieferantenAuswahl = auswahl(lieferanten, lieferantId)
   const keineLieferanten = lieferanten.filter((eintrag) => eintrag.aktiv).length === 0
   const keineArtikel = artikel.filter((eintrag) => eintrag.aktiv).length === 0
+  // Die Phase, in der das Formular steht (siehe den Kommentar am Formular).
+  const formularSteht = zustand.phase === 'bereit' && !keineLieferanten && !keineArtikel
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Lieferung erfassen</h2>
+      {/* Die Ueberschrift steht in jeder Phase. Knopf und Satz nur, wenn das
+          Formular steht und KEIN Kassenzettel in Arbeit ist (Task-18-Ruling
+          2): Ein zweites Foto verwuerfe sonst die Wahlen der Pruefung ohne
+          Rueckfrage. */}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold tracking-tight">Lieferung erfassen</h2>
+          {formularSteht && zettel === null && (
+            <Dateiknopf symbol="foto" accept="image/*" disabled={laeuft} onDatei={waehleFoto}>
+              Kassenzettel fotografieren
+            </Dateiknopf>
+          )}
+        </div>
+        {formularSteht && zettel === null && (
+          <p className="text-sm text-text-schwach">
+            Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto bleibt auf
+            diesem Gerät.
+          </p>
+        )}
+      </div>
+
+      {merkFehler !== null && (
+        // hoeflich: Der Satz kommt nach der Uebernahme ohne eigene Handlung
+        // an, und ein Screenreader soll ihn hoeren, ohne unterbrochen zu
+        // werden. Kein Fehler, die Lieferung ist nicht betroffen.
+        <Hinweis art="warnung" hoeflich titel="Gemerkt wurde nichts">
+          <p>{merkFehler}</p>
+          <p>Die Lieferung ist davon nicht betroffen.</p>
+        </Hinweis>
+      )}
 
       {meldung !== null && (
         /* DIE MELDUNG RENDERT IHREN BETRAG SELBST. Der Betrag steht im SELBEN
@@ -526,7 +710,29 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           Damit kann keines der Auswahlfelder je mit null Optionen dastehen; ein
           gescheiterter Ladevorgang zeigt seinen Kasten statt eines Formulars,
           das nichts anzubieten hat. */}
-      {zustand.phase === 'bereit' && !keineLieferanten && !keineArtikel && (
+      {formularSteht && zettel !== null && (
+        /* Statt des Formularblocks, solange ein Kassenzettel in Arbeit ist.
+           Die Rueckrufe stehen inline: Die Erfassung liest sie ueber eine
+           Referenz und laedt bei neuer Identitaet nichts neu (Task-18-Ruling
+           10). Verwerfen haengt sie aus, das bricht den Ablauf ab. */
+        <KassenzettelErfassung
+          key={zettel.nr}
+          datei={zettel.datei}
+          formular={formular}
+          lieferanten={lieferanten}
+          getraenke={artikel}
+          ladeZuordnungen={(fuer, zetteltexte) => ladeZuordnungen(client, fuer, zetteltexte)}
+          ladeKategorien={() => ladeKategorien(client)}
+          speichereGetraenk={legeGetraenkAn}
+          speichereLieferant={legeLieferantAn}
+          onUebernehmen={uebernimmZettel}
+          onVerwerfen={() => {
+            setZettel(null)
+          }}
+        />
+      )}
+
+      {formularSteht && zettel === null && (
         <>
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">

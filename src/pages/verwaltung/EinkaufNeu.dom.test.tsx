@@ -6,26 +6,76 @@
 // dergleichen, und keine Testdatei des Hauses benutzt seine Matcher. Geprueft
 // wird mit toBeDefined(), .getAttribute() und .textContent — Vorbild
 // src/pages/Bestand.dom.test.tsx:177-178, :242 und :271.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
 import type { Navigationssperre } from '../../components/navigationssperreKontext'
+import type { KassenzettelErfassung } from '../../einkauf/kassenzettel/KassenzettelErfassung'
+import type { GetraenkNeuEingabe, ZettelGetraenk, ZettelLieferant } from '../../einkauf/kassenzettel/typen'
+import type { Uebernahme, ZettelErgebnis } from '../../einkauf/kassenzettel/uebernahme'
+import type { ErfassungsPosition } from '../../einkauf/typen'
+import { zeilentextFuer } from '../../einkauf/zeilentext'
+import type { Zeilentext } from '../../einkauf/zeilentext'
+import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import { EinkaufNeu } from './EinkaufNeu'
 
 vi.mock('../../data/wareneingang')
 vi.mock('../../data/lieferant')
+// Automock wie bisher, ohne importOriginal (Task-18-Ruling 1): Er deckt
+// ladeEinArtikel und speichereArtikel mit ab.
 vi.mock('../../data/artikel')
+vi.mock('../../data/kassenzettel')
+vi.mock('../../data/kategorie')
+
+type ErfassungProps = Parameters<typeof KassenzettelErfassung>[0]
+
+/**
+ * Die Erfassung ist eine Attrappe: Sie legt ihre Props hier ab und bietet
+ * zwei Knoepfe. Was „Attrappe übernehmen“ uebergibt, setzt der Fall vorher
+ * in `ergebnis`. `vi.hoisted`, weil die Fabrik vor jeder Konstante dieser
+ * Datei laeuft (Hausform Bons.dom.test.tsx:52).
+ */
+const attrappe = vi.hoisted(() => ({
+  props: null as ErfassungProps | null,
+  ergebnis: null as ZettelErgebnis | null,
+}))
+
+vi.mock('../../einkauf/kassenzettel/KassenzettelErfassung', () => ({
+  KassenzettelErfassung: (props: ErfassungProps) => {
+    attrappe.props = props
+    return (
+      <div>
+        <p>Attrappe der Erfassung</p>
+        <button
+          type="button"
+          onClick={() => {
+            if (attrappe.ergebnis === null) throw new Error('Der Fall hat kein Ergebnis gesetzt.')
+            props.onUebernehmen(attrappe.ergebnis)
+          }}
+        >
+          Attrappe übernehmen
+        </button>
+        <button type="button" onClick={props.onVerwerfen}>
+          Attrappe verwerfen
+        </button>
+      </div>
+    )
+  },
+}))
 
 import { bucheWareneingang } from '../../data/wareneingang'
-import { ladeLieferanten } from '../../data/lieferant'
-import { ladeArtikel } from '../../data/artikel'
+import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
+import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
+import { merkeZuordnungen } from '../../data/kassenzettel'
 
 const CLIENT = {} as Kassenclient
 
 beforeEach(() => {
   vi.resetAllMocks()
+  attrappe.props = null
+  attrappe.ergebnis = null
   vi.mocked(ladeLieferanten).mockResolvedValue([
     { id: 'l1', name: 'Getränke Müller', kontakt: null, aktiv: true },
     { id: 'l9', name: 'Stillgelegt', kontakt: null, aktiv: false },
@@ -790,5 +840,329 @@ describe('EinkaufNeu: Position entfernen', () => {
     const felder = screen.getAllByLabelText(/anzahl kästen oder kartons/i)
     expect(felder).toHaveLength(1)
     expect((felder[0] as HTMLInputElement).value).toBe('1')
+  })
+})
+
+// Etappe 2, Kassenzettel fotografieren (Task 18): die Anbindung der Erfassung.
+// Die Erfassung selbst ist oben eine Attrappe; geprueft wird, was die Seite
+// hineingibt und was sie mit dem Ergebnis macht.
+describe('EinkaufNeu: Kassenzettel fotografieren', () => {
+  const FOTO = new File(['foto'], 'zettel.jpg', { type: 'image/jpeg' })
+  const SATZ_FOTO =
+    'Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto bleibt auf diesem Gerät.'
+  const SATZ_ZETTEL = 'Ein Kassenzettel wird gerade gelesen oder geprüft. Beim Verlassen geht das Gelesene verloren.'
+  // SK129-D wortgleich aus der Datenbank (global-constraints.md)
+  const SATZ_SK129D =
+    'Zwei Zeilen mit gleichem Text sollen verschieden gemerkt werden. Bitte beide gleich zuordnen oder bei einer das Häkchen „Merken“ entfernen.'
+
+  const MATE = {
+    id: 'n1', bezeichnung: 'Mate', groesse: null, kategorieId: 'k1', kategorieName: 'Bier',
+    gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: true,
+  }
+  const NEU = { id: 'l2', name: 'Neu', kontakt: null, aktiv: true }
+
+  beforeEach(() => {
+    // Nach vi.resetAllMocks() liefern Automocks undefined (Task-18-Ruling 3).
+    vi.mocked(merkeZuordnungen).mockResolvedValue({ gemerkt: 1, vergessen: 0 })
+    vi.mocked(speichereArtikel).mockResolvedValue({ preisAngehaengt: false })
+    vi.mocked(ladeEinArtikel).mockResolvedValue(MATE)
+    vi.mocked(speichereLieferant).mockResolvedValue(NEU)
+  })
+
+  function waehleFoto(datei: File = FOTO) {
+    fireEvent.change(screen.getByLabelText('Kassenzettel fotografieren'), { target: { files: [datei] } })
+  }
+
+  function erfassung(): ErfassungProps {
+    if (attrappe.props === null) throw new Error('Die Erfassung ist nicht eingehängt.')
+    return attrappe.props
+  }
+
+  /** Eine vollstaendige Uebernahme (Task-18-Ruling 5). */
+  function uebernahme(
+    positionen: ErfassungsPosition[],
+    texte: Record<string, Zeilentext>,
+    naechsteZeile: number,
+    uebernommenCent: number,
+  ): Uebernahme {
+    return { positionen, texte, naechsteZeile, zusammenfassungen: [], sperren: [], uebernommenCent }
+  }
+
+  const ERGEBNIS_PILS: ZettelErgebnis = {
+    uebernahme: uebernahme(
+      [{ zeilenId: 'z2', artikelId: 'a1', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: { art: 'packung', groesse: 30 } }],
+      { z2: zeilentextFuer({ art: 'packung', groesse: 30 }, 24, 1, 2133) },
+      3,
+      2133,
+    ),
+    lieferantId: 'l1',
+    lieferdatum: '2026-11-20',
+    merken: { merken: [{ zetteltext: 'Pils', artikelId: 'a1', gebindeGroesse: null }], vergessen: [] },
+  }
+
+  function feldwert(name: string | RegExp): string {
+    return (screen.getByLabelText(name) as HTMLInputElement).value
+  }
+
+  function radio(name: string) {
+    return screen.getByRole('radio', { name }) as HTMLInputElement
+  }
+
+  it('F1: bietet den Knopf mit dem Satz darunter erst, wenn das Formular steht, im Ladefehler nie', async () => {
+    let ladeFertig: (liste: Awaited<ReturnType<typeof ladeArtikel>>) => void = () => undefined
+    vi.mocked(ladeArtikel).mockReturnValue(new Promise((loese) => { ladeFertig = loese }))
+    const erster = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
+    expect(screen.getByText('Lieferanten und Getränke werden geladen …')).toBeDefined()
+    expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
+    expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+
+    await act(async () => {
+      ladeFertig([MATE])
+      await Promise.resolve()
+    })
+    await screen.findByLabelText(/lieferant/i)
+    const feld = screen.getByLabelText('Kassenzettel fotografieren') as HTMLInputElement
+    expect(feld.type).toBe('file')
+    expect(feld.accept).toBe('image/*')
+    expect(screen.getByText(SATZ_FOTO)).toBeDefined()
+    erster.unmount()
+
+    vi.mocked(ladeArtikel).mockRejectedValue(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+    render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Lieferanten und Getränke konnten nicht geladen werden')
+    expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
+    expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+    // Die Ueberschrift steht in jeder Phase.
+    expect(screen.getByRole('heading', { name: 'Lieferung erfassen' })).toBeDefined()
+  })
+
+  it('F2: ersetzt mit dem Foto das Formular durch die Erfassung und gibt ihr den Formularstand', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    waehleFoto()
+    expect(screen.getByText('Attrappe der Erfassung')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Lieferung speichern' })).toBeNull()
+    const props = erfassung()
+    expect(props.datei).toBe(FOTO)
+    expect(props.formular.lieferantId).toBe('l1')
+    expect(props.formular.positionen).toEqual([
+      { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' } },
+    ])
+    expect(props.formular.naechsteZeile).toBe(2)
+  })
+
+  it('F3: sperrt die Navigation mit dem Satz zum Kassenzettel und gibt sie beim Verwerfen frei', async () => {
+    const { sperre } = await baueMitSperre()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    waehleFoto()
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(SATZ_ZETTEL)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+    // Lieferant allein ist kein Lieferschein: danach haelt nichts mehr fest.
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
+  })
+
+  it('F4: füllt nach „Übernehmen“ das Formular und merkt die Zuordnungen, ein Erfolg bleibt still', async () => {
+    await baue()
+    waehleFoto()
+    attrappe.ergebnis = ERGEBNIS_PILS
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+    expect(screen.queryByText('Attrappe der Erfassung')).toBeNull()
+    expect((screen.getAllByLabelText(/getränk/i)[0] as HTMLSelectElement).value).toBe('a1')
+    expect(radio('Packung').checked).toBe(true)
+    expect(feldwert('Flaschen je Packung')).toBe('30')
+    expect(feldwert('Anzahl Packungen')).toBe('1')
+    expect(feldwert('Preis je Packung')).toBe('21,33')
+    expect(feldwert(/lieferant/i)).toBe('l1')
+    expect(feldwert(/lieferdatum/i)).toBe('2026-11-20')
+    expect(merkeZuordnungen).toHaveBeenCalledTimes(1)
+    expect(merkeZuordnungen).toHaveBeenCalledWith(CLIENT, 'l1', ERGEBNIS_PILS.merken)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Gemerkt wurde nichts')).toBeNull()
+    // Gebucht wird erst mit „Lieferung speichern“.
+    expect(bucheWareneingang).not.toHaveBeenCalled()
+  })
+
+  it('F5: nennt einen Merkfehler mit dem Satz der Datenbank, das Formular bleibt gefüllt', async () => {
+    vi.mocked(merkeZuordnungen).mockRejectedValue(
+      new AppError(SATZ_SK129D, { klasse: 'dauerhaft', code: 'SK129' }),
+    )
+    await baue()
+    waehleFoto()
+    attrappe.ergebnis = ERGEBNIS_PILS
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+    const titel = await screen.findByRole('heading', { name: 'Gemerkt wurde nichts' })
+    const hinweis = titel.closest('section')
+    expect(hinweis?.textContent).toContain(SATZ_SK129D)
+    expect(hinweis?.textContent).toContain('Die Lieferung ist davon nicht betroffen.')
+    expect(feldwert('Anzahl Packungen')).toBe('1')
+    expect(feldwert('Preis je Packung')).toBe('21,33')
+    expect(feldwert(/lieferant/i)).toBe('l1')
+
+    // Ein neues Foto raeumt den Hinweis ab: Er gehoert zur vorigen Uebernahme.
+    waehleFoto()
+    expect(screen.queryByText('Gemerkt wurde nichts')).toBeNull()
+  })
+
+  it('F6: lässt beim Verwerfen das Formular, wie es war', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '3' } })
+    waehleFoto()
+    expect(erfassung().formular.texte['z1']?.anzahl).toBe('3')
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+
+    expect(screen.queryByText('Attrappe der Erfassung')).toBeNull()
+    expect(feldwert(/anzahl kästen oder kartons/i)).toBe('3')
+    expect(merkeZuordnungen).not.toHaveBeenCalled()
+  })
+
+  it('F7: legt ein neues Getränk ohne Einkaufspreis an und bietet es danach an', async () => {
+    await baue()
+    waehleFoto()
+    const eingabe: GetraenkNeuEingabe = {
+      id: 'n1', bezeichnung: 'Mate', groesse: null, kategorieId: 'k1', gebindeGroesse: 20, preisCent: null,
+    }
+    let angelegt: ZettelGetraenk | null = null
+    await act(async () => {
+      angelegt = await erfassung().speichereGetraenk(eingabe)
+    })
+
+    expect(speichereArtikel).toHaveBeenCalledWith(CLIENT, {
+      id: 'n1', bearbeitung: false, bezeichnung: 'Mate', groesse: null, kategorieId: 'k1', gebindeGroesse: 20,
+      einkaufspreisCent: null, mindestbestand: 0, zielbestand: 0, aktiv: true, preisCent: null,
+    })
+    expect(ladeEinArtikel).toHaveBeenCalledWith(CLIENT, 'n1')
+    // Erst speichern, dann nachladen.
+    expect(vi.mocked(speichereArtikel).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(ladeEinArtikel).mock.invocationCallOrder[0]!,
+    )
+    expect(angelegt).toEqual(MATE)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+    expect(screen.getByRole('option', { name: 'Mate' })).toBeDefined()
+  })
+
+  it('F8: hält „Flaschen“ einer übernommenen Zeile mit Kastengröße 1 beim Wechsel des Getränks', async () => {
+    // Review Focus 3: Die Stempel der Uebernahme muessen zur sichtbaren
+    // Einheit passen, sonst kippt die Etappe-1-Wache auf „Kästen oder Kartons“.
+    await baue()
+    waehleFoto()
+    attrappe.ergebnis = {
+      uebernahme: uebernahme(
+        [{ zeilenId: 'z2', artikelId: 'a2', anzahlGebinde: 2, preisJeGebindeCent: 50, einheit: { art: 'kasten' } }],
+        { z2: zeilentextFuer({ art: 'kasten' }, 1, 2, 50) },
+        3,
+        100,
+      ),
+      lieferantId: 'l1',
+      lieferdatum: '2026-11-20',
+      merken: null,
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+    expect(radio('Flaschen').checked).toBe(true)
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Flaschen').checked).toBe(true)
+    expect(radio('Kästen oder Kartons').checked).toBe(false)
+    expect(feldwert('Anzahl Flaschen')).toBe('2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 50, gebindeGroesse: 1 },
+    ])
+    // Ohne Auftrag wird nichts gemerkt.
+    expect(merkeZuordnungen).not.toHaveBeenCalled()
+  })
+
+  it('F9: legt einen neuen Lieferanten an und bietet ihn danach an', async () => {
+    await baue()
+    waehleFoto()
+    let angelegt: ZettelLieferant | null = null
+    await act(async () => {
+      angelegt = await erfassung().speichereLieferant('Neu')
+    })
+
+    expect(speichereLieferant).toHaveBeenCalledWith(CLIENT, { name: 'Neu', kontakt: null, aktiv: true })
+    expect(angelegt).toEqual(NEU)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+    expect(screen.getByRole('option', { name: 'Neu' })).toBeDefined()
+  })
+
+  it('Ruling 2: nimmt Knopf und Satz weg, solange die Erfassung steht, die Überschrift bleibt', async () => {
+    await baue()
+    waehleFoto()
+    expect(screen.getByText('Attrappe der Erfassung')).toBeDefined()
+    expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
+    expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Lieferung erfassen' })).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+    expect(screen.getByLabelText('Kassenzettel fotografieren')).toBeDefined()
+    expect(screen.getByText(SATZ_FOTO)).toBeDefined()
+  })
+
+  it('Ruling 3: wartet mit dem Formular nicht auf das Merken', async () => {
+    vi.mocked(merkeZuordnungen).mockReturnValue(new Promise(() => undefined))
+    await baue()
+    waehleFoto()
+    attrappe.ergebnis = ERGEBNIS_PILS
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+    expect(merkeZuordnungen).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Lieferung speichern' })).toBeDefined()
+    expect(feldwert('Anzahl Packungen')).toBe('1')
+  })
+
+  it('Ruling 9: gibt der Erfassung die Listen samt dem dort Angelegten', async () => {
+    await baue()
+    waehleFoto()
+    expect(erfassung().getraenke.map((g) => g.id)).toEqual(['a1', 'a9', 'a2'])
+    expect(erfassung().lieferanten.map((l) => l.id)).toEqual(['l1', 'l9'])
+
+    await act(async () => {
+      await erfassung().speichereGetraenk({
+        id: 'n1', bezeichnung: 'Mate', groesse: null, kategorieId: 'k1', gebindeGroesse: 20, preisCent: null,
+      })
+    })
+    await act(async () => {
+      await erfassung().speichereLieferant('Neu')
+    })
+    expect(erfassung().getraenke.map((g) => g.id)).toEqual(['a1', 'a9', 'a2', 'n1'])
+    expect(erfassung().lieferanten.map((l) => l.id)).toEqual(['l1', 'l9', 'l2'])
+
+    // Ein zweites Speichern derselben Kennung (Wiederholung) doppelt nichts.
+    await act(async () => {
+      await erfassung().speichereGetraenk({
+        id: 'n1', bezeichnung: 'Mate', groesse: null, kategorieId: 'k1', gebindeGroesse: 20, preisCent: null,
+      })
+    })
+    expect(erfassung().getraenke.map((g) => g.id)).toEqual(['a1', 'a9', 'a2', 'n1'])
+  })
+
+  it('Ruling 11: lässt nach einer Übernahme ohne Zeilen eine leere Zeile mit Lieferant und Datum stehen', async () => {
+    await baue()
+    waehleFoto()
+    attrappe.ergebnis = {
+      uebernahme: uebernahme([], {}, 2, 0),
+      lieferantId: 'l1',
+      lieferdatum: '2026-11-20',
+      merken: null,
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+    expect(screen.getAllByRole('group', { name: /^Position / })).toHaveLength(1)
+    expect((screen.getAllByLabelText(/getränk/i)[0] as HTMLSelectElement).value).toBe('')
+    expect(feldwert(/anzahl kästen oder kartons/i)).toBe('')
+    expect(feldwert(/lieferant/i)).toBe('l1')
+    expect(feldwert(/lieferdatum/i)).toBe('2026-11-20')
   })
 })
