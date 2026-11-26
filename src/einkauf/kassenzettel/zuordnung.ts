@@ -101,7 +101,7 @@ export function vorschlagAusZetteltext(text: string): { bezeichnung: string; gro
     groesse = `${treffer[1]},${treffer[2]} l`
   } else {
     const mal = /(?<![\d,.])[1-9]\d{0,2}\s*[xX×*]\s*(\d[,.]\d{1,2})(?!\d)/.exec(text)
-    if (mal !== null) groesse = `${mal[1].replace('.', ',')} l`
+    if (mal !== null) groesse = `${(mal[1] ?? '').replace('.', ',')} l`
   }
   let rest = text
   for (const muster of PACKUNG_MUSTER) rest = rest.replace(muster, ' ')
