@@ -495,7 +495,7 @@ begin
   end if;
 
   -- 6. Merken. distinct on, weil zwei gleich zugeordnete Zeilen mit einem
-  --    Schluessel sonst dieselbe Zeile zweimal trafen (21000, "ON CONFLICT DO
+  --    Schluessel sonst dieselbe Zeile zweimal traefen (21000, "ON CONFLICT DO
   --    UPDATE command cannot affect row a second time"). Bei Gleichstand
   --    gewinnt die erste Zeile auf dem Zettel. row_count zaehlt angelegte und
   --    ueberschriebene Zeilen.
