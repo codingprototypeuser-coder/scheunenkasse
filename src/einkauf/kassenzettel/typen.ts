@@ -52,3 +52,6 @@ export interface GemerkteZuordnung { schluessel: string; zetteltext: string; art
 export interface ZuordnungenAntwort { schluessel: (string | null)[]; zuordnungen: GemerkteZuordnung[] }
 export interface MerkEintrag { zetteltext: string; artikelId: string | null; gebindeGroesse: number | null }
 export interface MerkAuftrag { merken: MerkEintrag[]; vergessen: string[] }
+
+/** Was der Dialog "Getraenk neu anlegen" der Seite zum Speichern uebergibt. */
+export interface GetraenkNeuEingabe { id: string; bezeichnung: string; groesse: string | null; kategorieId: string; gebindeGroesse: number; preisCent: number | null }
