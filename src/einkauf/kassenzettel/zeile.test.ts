@@ -123,6 +123,14 @@ describe('leseMengenzeile', () => {
     expect(leseMengenzeile(zeile)).toEqual(erwartet)
   })
 
+  // Endabnahme F2: "Stk" und "St" zwischen Anzahl und "x".
+  it.each([
+    ['2 Stk x 1,19', { anzahl: 2, einzelCent: 119, packung: null }],
+    ['2 St x 1,19', { anzahl: 2, einzelCent: 119, packung: null }],
+  ])('F2: liest %j', (zeile, erwartet) => {
+    expect(leseMengenzeile(zeile)).toEqual(erwartet)
+  })
+
   describe('Entscheidungen des Controllers', () => {
     // Rulings 3: Das a vor dem Preis zaehlt nur als eigenes Wort.
     it('liest "2x Fanta 1,98" nicht als Mengenzeile', () => {

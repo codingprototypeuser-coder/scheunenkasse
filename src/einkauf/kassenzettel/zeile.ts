@@ -161,8 +161,8 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   return { name: ohneRand(vorn), cent: Number(ziffern[1]), marken, artikelnummer }
 }
 
-/** Form 1: die ganze Zeile ist "N [Stk] x P". */
-const MENGE_GANZ = /^(\d{1,3})\s*(?:stk\.?\s*)?[xX×*]\s*(-?\d{1,4}[,.]\d{2}-?)$/i
+/** Form 1: die ganze Zeile ist "N [Stk|St] x P" (St seit der Endabnahme, F2). */
+const MENGE_GANZ = /^(\d{1,3})\s*(?:stk?\.?\s*)?[xX×*]\s*(-?\d{1,4}[,.]\d{2}-?)$/i
 
 /**
  * Form 2, hinterer Teil: a/@ (auch mit Akzent oder Punkten) als eigenes Wort
