@@ -2019,3 +2019,341 @@ build: { rolldownOptions: { output: { assetFileNames(info) {
 2. **Vergessen:** Das Häkchen „Merken“ an einer gemerkten Zeile zu entfernen heißt „vergessen“. Kein eigener Knopf.
 3. **Datum außerhalb des SK045-Fensters** (z. B. „16.02.13“ als 2013) wird übernommen und beim Speichern mit dem deutschen SK045-Satz abgewiesen. Eine eigene Fensterprüfung im Browser wäre eine zweite Umsetzung derselben Regel (CLAUDE.md, „Geld und Zeit“).
 4. **Statussymbol** nur bei „Erkannt“ (Haken); die übrigen Status stehen als Wort. Das Wort trägt die Aussage, das Symbol ist Beiwerk.
+
+---
+
+## Anhang: Vorflug gegen das Repo (26.11.2026)
+
+Vor der Umsetzung hat je Task-Gruppe ein Prüfer gefragt, wo ein Umsetzer scheitert, der dem Brief wörtlich folgt (sieben Prüfer, 11 Blocker, rund 50 wichtige Befunde). Die vier als „nicht verifiziert“ markierten Stellen hat der Controller selbst gemessen. Die Entscheidungen unten **schlagen den Plantext darüber**; jeder Umsetzer bekommt die seiner Task als Nachtrag zum Brief.
+
+### Gemessen: die vier „nicht verifiziert“-Stellen
+
+1. **`normalize(…, 'NFD')` (Task 1):** gegen dev in zurückgerollter Transaktion. `pg_catalog.normalize(text, text)` ist `immutable`, läuft unter `set search_path = ''` (auch als Grammatikform `normalize(x, NFD)`), dev ist UTF8. Alle elf Normalisierungsfälle samt Idempotenz liefern das Soll. Die Akzentklasse wird als ASCII-Escape `'[\u0300-\u036f]'` geschrieben. Der Rückfall `translate` entfällt.
+2. **Lucide „camera“ (Task 13):** lucide-static 0.460.0 per unpkg, zeichengleich mit dem Plan.
+3. **Chunk-Name (Task 18/19):** Probebau mit `import('tesseract.js')` unter Vite 8.2.2: Der verzögerte Chunk heißt `src-<hash>.js` (nicht `index-<hash>.js`). `createScheduler` und `reinitialize` stehen nur dort, nicht im Einstieg.
+4. **`createWorker` über `import()` (Task 12):** gebautes Bundle in Chromium und WebKit unter der Produktions-CSP mit `'wasm-unsafe-eval'`: `m.createWorker` und `m.default.createWorker` sind beide Funktionen. Ein echter Lauf `createWorker` + `setParameters` + `recognize(PGM-Blob)` liest richtig (Start rund 250 ms, Lesen rund 120 ms, keine Konsolenfehler).
+
+### Entscheidungen je Task
+
+#### Task 1 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quellen: Vorflug-Prüfer A (in dev gemessen) und Messung des Controllers (Ledger „Vorflug“), 26.11.2026.
+
+##### 0. Ablauf in zwei Phasen (eine gepushte Migration ist eingefroren)
+
+**Phase A (dieser Auftrag):** Steps 1–3 schreiben, Rot zeigen, dann VOR jedem Push alles in einer Wegwerf-Transaktion gegen dev belegen, committen, berichten. **Kein `db push`.**
+- Wegwerfdatei unter `<scratch>` (nie im Repo): `begin;` + Inhalt der Migration + Inhalt von `320_…sql` OHNE dessen erstes `begin;` und letztes `rollback;` + `rollback;`. Ausführen aus dem Repo-Wurzelordner:
+  `node --input-type=module -e "import('./scripts/db-query.mjs').then(m => { const r = m.frageAb('<datei>'); console.log(r.fehler ?? r.rows[0].tap) })"`
+  Erwartet: alle Zeilen `ok`, keine `not ok`, keine FEHLER-Zeile. Ebenso mit `250_bildschirmwoerter.sql` statt 320 (die neuen Funktionsquellen gegen die Wortliste).
+- Die drei Mutanten (Step 5) genauso: Wegwerfdatei mit Migration + mutierter `create or replace`-Fassung + 320-Rumpf; die Datei 320 muss jeweils `not ok` zeigen (Zeile wörtlich in den Bericht).
+- Commit von Migration und Testdatei (ohne `database.types.ts`). Betreff wie im Brief.
+
+**Phase B (nach dem Task-Review, eigener Auftrag):** Step 4 (Push), Step 5 (`npm run test:db` ganz), Step 6 (Typen, Abgleich), Commit `database.types.ts`.
+
+##### 1. Jede Bedingung und den Trigger benennen (Blocker)
+Unbenannte `check` heißen `kassenzettel_zuordnung_check…`, und `db:abgleich` (`scripts/db-abgleich.mjs:144` kennt nur `_pkey|_fkey|_key|_not_null|_excl`) meldet sie als offen — gemessen. Das Haus benennt jede Bedingung. Namen:
+`kassenzettel_zuordnung_schluessel_normalisiert`, `kassenzettel_zuordnung_schluessel_laenge`, `kassenzettel_zuordnung_zetteltext_laenge`, `kassenzettel_zuordnung_gebinde_groesse_bereich`, `kassenzettel_zuordnung_weglassen_ohne_groesse`; Trigger `kassenzettel_zuordnung_geaendert_am`.
+
+##### 2. Abgleich richtig aufrufen (Blocker)
+`npm run db:abbild --silent > <scratch>/abbild-dev.txt && npm run db:abgleich --silent -- <scratch>/abbild-dev.txt` (ohne Argument rc 2). Gilt für Phase B.
+
+##### 3. Mutante 1 austauschen (Blocker)
+Gemessen in dev (PG 17.6): `count(distinct (a, b))` über {(A1,null),(null,null)} = **2** — die Begründung in Review Focus 2 stimmt nicht, diese Mutante überlebt. Mutante 1 ist stattdessen „coalesce weglassen“: `count(distinct artikel_id::text || '/' || gebinde_groesse::text)` → Fall SK129-D 1 wird rot (gemessen: 0 statt 2). Der Migrationskommentar begründet die coalesce-Form so: Ohne `coalesce` wird die Verkettung bei einem `null` selbst `null`, und `count` lässt sie aus. Die falsche Begründung („zählt (null,null) nicht“) nicht übernehmen.
+
+##### 4. Typprüfung so, dass `?` die einzige Wache gegen fehlende Schlüssel ist
+`coalesce(jsonb_typeof(e -> 'artikel_id'), 'null') not in ('null', 'string')` und `coalesce(jsonb_typeof(e -> 'gebinde_groesse'), 'null') not in ('null', 'number')` (fehlend wie JSON null, Vorbild `lieferung_packung.sql:110`). Dann stirbt Mutante 3 am Fall „ohne `artikel_id`“.
+
+##### 5. Typografische Zeichen wörtlich prüfen
+`250_bildschirmwoerter.sql` prüft nur Wortmuster, keine Anführungszeichen. In 320 werden SK129-C und SK129-D mit dem GANZEN Satz verglichen (`befund = 'SK129 Eine Zeile ohne lesbaren Text lässt sich nicht merken. Bitte bei ihr das Häkchen „Merken“ entfernen.'` bzw. der D-Satz), nicht per `like`.
+
+##### 6. Rot-Erwartung (Step 2)
+Die Datei 320 bricht vor der Migration mit einer `FEHLER:`-Zeile ab (42P01 „relation … does not exist“ oder 42883), nicht mit `not ok`-Zeilen. Das ist das erwartete Rot; Zeile wörtlich in den Bericht.
+
+##### 7. plpgsql-Fallen
+- Lieferanten-Sperre: `perform 1 from public.lieferant l where l.id = p_lieferant_id and l.aktiv for key share; if not found then … SK044`. Ein `select` ohne `into` gibt 42601.
+- Getrimmt wird mit `pg_catalog.btrim(…)` (`trim` ist Grammatik, `pg_catalog.trim` gibt es nicht).
+- In CTE `m` die Kennung nach der Formprüfung gleich als `(e ->> 'artikel_id')::uuid` (das Muster ist `!~*`, Groß- und Kleinschreibung; als Text zählten `…7a`/`…7A` doppelt, und `uuid = text` gäbe 42883).
+
+##### 8. Akzentklasse in ASCII
+`'[̀-ͯ]'` statt roher kombinierender Zeichen (Postgres-ARE kennt `\uXXXX`; vom Controller gegen dev gemessen, alle 11 Fälle gleich). `pg_catalog.normalize(p_text, 'NFD')` ist immutable und läuft unter leerem search_path (gemessen). Rückfall `translate` entfällt.
+
+##### 9. Testfälle ausgeschrieben
+- Nicht genannte Liste = `'[]'::jsonb` (S1–S3, S6: `vergessen` `[]`; S4, S5: `merken` `[]`).
+- `p_vergessen` null ist SK129-B wie `p_merken` null — eigener Fall.
+- Fixture-Pflichtwerte: `kategorie.bezeichnung`, `artikel.bezeichnung`, `artikel.kategorie_id`, `lieferant.name` (eindeutige Indizes über `btrim(lower(…))`). Namen wie in 270: `zzz-test-320-Getraenke`, `zzz-test-320-Wasser`, … , `zzz-test-320-Lieferant-01/-02/-03`.
+
+##### 10. Kleinkram
+- Vorbild RLS/revoke: `20261124120000_festpreise_beendung.sql:52-58` (nicht :50-56).
+- Kommentare in Migration und Test mit ae/oe/ue (`text:umlaute` liest Kommentare in `supabase/*.sql`); Bildschirmsätze und ihre Zitate behalten Umlaute und typografische Zeichen. `npm run text:umlaute` vor dem Commit.
+
+#### Task 2 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer B, 26.11.2026.
+
+1. **Grün-Schritt mit Abdeckung** so: `npx vitest run --coverage --coverage.include=src/lib/money.ts src/lib/money.test.ts` (ohne `--coverage.include` reißen die Schwellen der ungeladenen `bonReducer.ts`/`csv.ts` auf 0 %, gemessen EXIT=1). money.ts liegt heute bei 100/97,56/100/100.
+2. **Rot-Meldung** in Vitest 4 wörtlich: `TypeError: leseZettelbetrag is not a function`.
+3. **Kommentar umlautfrei** („waere hier ein Lesefehler“); Zitate von Bildschirmsätzen bleiben. Zusätzlich `npm run text:umlaute`.
+
+#### Task 3 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer B, 26.11.2026.
+
+1. Nach dem Umzug ist in `Artikel.tsx` auch `leseGanzzahl` unbenutzt (alle Fundstellen lagen in :91-164; `noUnusedLocals`). Der Import :29 wird zu `import { leseZahlenfeld, satzZumZahlenfeld } from '../../lib/ganzzahl'` (plus was sonst noch benutzt bleibt — mit `npm run typecheck` prüfen).
+2. Der Verweis in `src/lib/ganzzahl.ts:47` auf „leseZahlenfeld in Artikel.tsx“ wird nachgezogen (die Funktion steht jetzt hier, für die Artikelmaske).
+3. Grün-Schritt zusätzlich `npm run text:umlaute`.
+
+#### Task 4 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer C (Regeln am Prototyp nachgestellt, alle 18/10/3/2/5 Tabellenfälle nachgerechnet), 26.11.2026.
+
+1. **Vorderen Rand VOR Regel 4 abstreifen:** neuer Schritt zwischen Regel 3 und 4: „vorn alles außer Buchstabe, Ziffer und `#` abstreifen (wie `ohneRand` vorn)“. Sonst wird `'| #000900 Pfandflasche …'` zu `artikelnummer: false` mit Namen `'#000900 …'`, und Hoffmann links `+000905 …` kippt in Task 5 auf `art: 'ware'`.
+2. **Regel 2 (Ziffernreparatur)** nur in Wörtern mit mindestens einer Ziffer (sonst wird ein allein stehendes Steuerkennzeichen `D`/`I` zur Ziffer); die Marke `ziffer_repariert` höchstens einmal.
+3. **Mengenzeile Form 2:** das `a`/`á`/`à`/`ä`/`@` vor dem Preis nur als eigenes Wort (`(^|\s)[áàäa@]\s`), sonst wird `'2x Fanta 1,98'` zur Mengenzeile. `V` in `packungAusText` als `\d[,.]\d{1,2}`.
+4. **`Einheit`** liegt in `src/einkauf/typen.ts:66-69` (dort `groesse: number | null`) — per `import type` aus `'../typen'`, falls `typen.ts` des Zettels ihn braucht.
+5. **Kommentare umlautfrei** (hoechstens, fuer …). Grün-Schritt zusätzlich `npm run text:umlaute`.
+
+#### Task 5 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer F (für die Folgetasks), 26.11.2026. Prüfer C (Parser) folgt.
+
+1. **Gemeinsamer Fixture-Zugang:** Neue Datei `src/einkauf/kassenzettel/fixtures/index.ts`, die die sechs Texte per `?raw` importiert und OHNE die Quellzeile 1 (`# Quelle: …`) exportiert, z. B. `export const FIXTUREN = { 'lidl-2018': ohneQuelle(lidl2018), … } as const` mit `ohneQuelle = (roh: string) => roh.slice(roh.indexOf('\n') + 1)`. Alle Tests (5, 6, 7, 9, 16, 17) lesen die Fixtures über diese Datei, nie die Rohdatei direkt — sonst landet die Quellzeile im `kopf` (Datum, Lieferantenvorschlag „Lidl“/„Hoffmann“ aus dem Dateinamen). Die Datei kommt mit in den Commit.
+
+##### Nachtrag Prüfer C (Regeln am Prototyp nachgestellt; alle sechs Fixture-Zeilen und die sechs synthetischen Fälle nachgerechnet)
+
+2. **Summenzeile ohne Blockmodus:** Ihr Betrag (in ihr oder in der reinen Betragszeile direkt danach) wird mit `zerlegeZeile(zeile, false)` gelesen. Sonst wird `SUMHE___ ER 188` zu 188 statt `null`.
+3. **Nachlauf-Beginn:** Der Nachlauf beginnt MIT der Stoppzeile (Rewe: `Geg. BAR EUR 2,00` ist selbst der gegebene Betrag). Nach einer Summenzeile beginnt er mit der Zeile danach bzw. nach der Betragszeile, falls die Summe dort stand.
+4. **Stoppwörter als ERSTES Wort** wie in Regel 2 (sonst beendet `bar` aus `SALATBAR` den Edeka-Block vor dem ersten Posten). „Posten: N“ heißt: Zeilen, die mit `Posten:` BEGINNEN, werden übergangen (Edeka „Posten: 3 Suse -5“). Kartenwörter: `kreditkarte|ec[- ]?karte|girocard|visa|mastercard|maestro|kartenzahlung` (Spike `parser.mjs:12`). Rückgeld als `r[üu]ckge[l1I]d` (Edeka liest „Rückge1d“). Neuer synthetischer Fall `['EUR', 'Cola 2,97', 'Kartenzahlung', 'EUR 2,97']` → Summe 297, Quelle `kartenbetrag`.
+5. **`nichtZugeordnet`** hält die Zeilen nach Regel 1 (Leerraum zusammengezogen), wie die Erwartung `'0,374 kg x 3,9) ELR/KE'`.
+6. **Schwärzung ergänzt** (die Werte der Tabelle bleiben, nachgerechnet):
+   - hoffmann-rechts Rohzeile 5 (`5 an Shr…`, vermutlich Inhabername) → `Person`; Rohzeile 25 (`| BelegNr …`) Ziffern → 0.
+   - `PAN …` (hoffmann-rechts): das ganze Token nach `PAN` in gleicher Länge schwärzen (auch `B`/`I`, mögliche Kartenziffern).
+   - edeka Rohzeile 31: nur die Zahlen hinter der Uhrzeit (Bediener-, Bonnummer) → 0; das Datum `16.02.13` bleibt (Erwartung `2013-02-16`).
+   - Bei Personen nur den Namen durch `Person` ersetzen, nie die ganze Zeile, nie eine Zeile löschen (`kopf[4]` von Edeka hängt daran, und `lieferantVorschlag(edeka)` → `'l3'` ebenso).
+   - Nach dem Schwärzen: `grep` der Fixtures auf jede ursprüngliche Zeichenkette der Liste muss leer sein (Zahl der Treffer wörtlich in den Bericht).
+7. **Prototyp-Pfad:** `.superpowers/sdd/2026-11-26-kassenzettel-fotografieren/sk-plan-proto/` (die Kopie aus `/tmp/sk-plan/`). Er ist Hilfe zum Nachrechnen, nicht maßgeblich; die Brief-Regeln plus diese Rulings sind es.
+8. **Kommentare umlautfrei** (Faelle, UEBER …; die Codeblöcke im Brief tragen Umlaute). Grün-Schritt zusätzlich `npm run text:umlaute` (überspringt `fixtures/`).
+9. Die ungeschwärzten Fassungen bleiben in `/tmp/sk-fixtures-roh/` oder im Scratchpad, nie im Repo; der Schwärzungsbeweis-Test wird nach dem Lauf gelöscht (`git status --short` zeigt ihn nicht).
+
+#### Task 6 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer C (alle Proben nachgerechnet), 26.11.2026.
+
+1. **`waehleLauf(aldi, aldi)`** mit zwei GETRENNTEN `leseZettel`-Aufrufen (zwei Objekte gleichen Inhalts); erwartet `toBe` das erste. Sonst prüft der Fall nichts.
+2. **`davonWare`/`davonPfand`:** Kommentar an der Schnittstelle „angenommene Korrekturen eingerechnet“ (der Test hoffmann-links mit `new Set([0])` erwartet `davonWare {5995, 5995}`).
+3. **Fixtures** über `src/einkauf/kassenzettel/fixtures/index.ts` (Task-5-Ruling 1), nie die Rohdatei mit Quellzeile.
+4. **Kommentare umlautfrei** (unabhaengiger, hoechstens). Grün-Schritt zusätzlich `npm run text:umlaute`.
+
+#### Task 7 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer C (nachgerechnet), 26.11.2026.
+
+1. **`vorschlagAusZetteltext` (Blocker):**
+   - `groesse`: erster Treffer von `(\d),(\d{1,2})[lL1I|]` (mit Rücksetzen: `0,51` → `0,5`, `0,331` → `0,33`, `0,5L` → `0,5`), geschrieben `'<d>,<dd> l'`. Ohne Treffer gilt `V` aus `N[x×X]V` (`V` = `\d[,.]\d{1,2}`, Punkt wird Komma), geschrieben `'<V> l'`.
+   - `flaschenJeKasten`: `packungAusText(text)`.
+   - `bezeichnung`: der Text ohne beide Treffer (Größen- und Packungsmuster), Leerraum zusammengezogen, dann `ohneRand`.
+   - Nachgerechnet: alle vier Fälle des Briefs stimmen damit.
+2. **Wörter für `getraenkVorschlaege`:** `bezeichnung.toLocaleLowerCase('de-DE').split(/[^\p{L}]+/u)`, Länge ≥ 3; der Zetteltext wird kleingeschrieben und auf Buchstaben reduziert. Sonst wäre „club-mate“ ein Wort und `'MIO MATE BANANE'` gäbe nur `[g1]`. `lieferantVorschlag` zerlegt die Lieferantennamen ebenso an Nicht-Buchstaben (Wörter ≥ 4), sonst trifft „Getränke-Hoffmann“ nie.
+3. **`einheitsvorgabe` ohne Menge:** Anzahl 1; Einzelpreis `Math.floor(betragCent / anzahl)`.
+4. **`Einheit`** per `import type { Einheit } from '../typen'` (`src/einkauf/typen.ts:66-69`).
+5. **Fixtures** über `src/einkauf/kassenzettel/fixtures/index.ts` (Task-5-Ruling 1). Ohne das Entfernen der Quellzeile ergäbe `lieferantVorschlag(lidl)` `'l2'` (Dateiname im Kopf).
+6. **Kommentare umlautfrei** („ueber Server-Schluessel“). Grün-Schritt zusätzlich `npm run text:umlaute`.
+
+#### Task 8 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer D (Prototyp nachgerechnet), 26.11.2026.
+
+1. **Satzende und Betrag (Blocker):** `zusammenfassungSatz` endet auf „für“ genau dann, wenn `ergebnis.anzahl === 1`, sonst auf „zu je“. Der Betrag, den die Oberfläche dahinter zeigt, ist IMMER `ergebnis.preisCent` (Preis je Einheit), nie Anzahl × Preis. Im JSDoc festhalten.
+2. **Satzbau je Einheit** (sichtbare Einheit, d. h. Kasten bei Kastengröße 1 heißt „Flasche“):
+   - kasten: „1 Kasten oder Karton“ / „n Kästen oder Kartons“
+   - flasche: „1 Flasche“ / „n Flaschen“
+   - packung: „1 Packung mit g Flaschen“ / „n Packungen mit g Flaschen“ (g = 1: „mit 1 Flasche“)
+   - Teile in ihrer Reihenfolge, mit Komma verbunden, das letzte mit „und“. Bei Rabatt folgt „mit Rabatt“ direkt nach der Teileliste: „<Teile> mit Rabatt zusammengefasst zu <Ergebnis> für|zu je“.
+   - Wortgruppen nur als ganzes Literal (`'Kasten oder Karton'`), nie zusammengesetzt (`text:woerter` liest auch Fehlertexte).
+3. **Eine Zusammenfassung je Getränk:** `teile` = Formularzeilen und Zettelteile VOR Rabatt, `rabattCent` = Summe der Zeilenrabatte des Getränks, `ergebnis` = Endstand. Gruppiert wird auf den Werten NACH Rabatt (Regel 1 zuerst, dann Regel 4). Eine Zusammenfassung entsteht, wenn mehr als ein Teil zusammenkommt oder sich Einheit oder Anzahl ändert; ein bloß gesenkter Preis bei Anzahl 1 (U3) ist keine.
+   - Neu U16: leer; `[{A, flasche, 3, 99, 25}, {A, flasche, 6, 89, 0}]` → eine Position Packung 9 × 1 zu 806, GENAU EINE Zusammenfassung, Satz `'3 Flaschen und 6 Flaschen mit Rabatt zusammengefasst zu 1 Packung mit 9 Flaschen für'`, `uebernommenCent` 806.
+   - Neu U17: leer; `[{A, flasche, 1, 99, 10}, {A, flasche, 1, 89, 0}]` → Flasche 2 × 89, Satz `'1 Flasche und 1 Flasche mit Rabatt zusammengefasst zu 2 Flaschen zu je'`.
+4. **Regel 3 gegen Regel 5:** Regel 5 gilt. Eine aufgefüllte Formularzeile behält ihre `zeilenId` nur, wenn kein weiterer Teil dazukommt (U6). Fasst sie mit weiteren Teilen zusammen, bekommt das Ergebnis eine neue Kennung wie in U5.
+   - Neu U15: `[z1: A, Anzahl und Preis null]`, `naechsteZeile` 2; `[{A, kasten, 1, 1599, 0}, {A, flasche, 6, 89, 0}]` → `[z2: Packung 30, 1 × 2133]`, `naechsteZeile` 3, `texte` ohne `z1`.
+5. **Zwei Preissperren:** `UebernahmeSperre = 'flaschen' | 'anzahl' | 'preis' | 'hoechstpreis'`. `preis` = Rabatt größer als Preis (Satz „Ein Rabatt ist größer als der Preis seiner Zeile. Bitte Rabatt und Preis prüfen.“). `hoechstpreis` = Preis über 9 999 999 Cent, Satz: „Ein Preis liegt über dem Höchstwert für eine Lieferzeile. Bitte den Preis prüfen.“ (kein `€` im Satz: CLAUDE.md). Je Sperre ein Fall.
+6. **„Vollständig“ ist `luecke(p) === null`:** `Luecke` und `luecke` (EinkaufNeu.tsx um :150 und :202-210) ziehen mit nach `src/einkauf/zeilentext.ts`; EinkaufNeu importiert sie. Keine zweite Fassung derselben Regel.
+7. **Gruppen nur für Getränke vom Zettel.** Zwei vollständige Formularzeilen desselben Getränks ohne Zettelteil bleiben unverändert. „Gleiche Einheit“ wird als `sichtbareEinheit` verglichen (Kasten bei Kastengröße 1 = Flasche).
+8. **Fehlertext von U14:** ohne Bildschirmwörter, z. B. `` `kastengroesse fehlt: ${artikelId}` ``.
+9. **Kommentare umlautfrei** („uebernommenen“, „Saetze“) — die Kommentare im Brief tragen Umlaute; `text:umlaute` liest Kommentare. Grün-Schritt zusätzlich `npm run text:umlaute`.
+10. **Zahlen und Anker:** Die Seite hat heute **40** Fälle (37 `it` + ein `it.each` mit 3), nicht 37. Der Kommentar zu `Zeilentext` beginnt bei EinkaufNeu.tsx:73 (Anker :73-126). Nach dem Umzug ist der Import von `Einheit` in EinkaufNeu.tsx:28 unbenutzt (`noUnusedLocals`): Importe anpassen.
+
+#### Task 9 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer D, 26.11.2026.
+
+1. **Lade-Hinweis nur bei Ladefehler (Blocker):** Signatur `merkAuftrag(zustand, zettel, getraenke, ladeFehler: boolean)`. Der Satz „Gemerkt wird diesmal nichts, weil die gemerkten Zuordnungen nicht geladen werden konnten.“ kommt NUR bei `ladeFehler === true` (dann `auftrag: null`). Sind die Zuordnungen ohne Fehler nicht (oder noch nicht) geladen: `{ auftrag: null, hinweise: [] }`. Test: „zuordnungen null, kein Ladefehler → hinweise []“.
+2. **Weglassen ist ein Merkmal neben dem Getränk:** `weglassen`, `offeneWeglassen` und `wiederAufnehmen` setzen `herkunft: 'hand'`. `weglassen` lässt `artikelId` stehen; `wiederAufnehmen` setzt nur `weggelassen: false` (eine Zeile mit Getränk ist danach wieder „Erkannt“, ohne Getränk „Offen“). `zeilenStatus`: zuerst `weggelassen` → 'weggelassen', dann `artikelId !== null` → 'erkannt', sonst 'offen'. `zuordnungenAnwenden` setzt `weggelassen` ausdrücklich (true und `artikelId` null bei „immer weglassen“, false beim Setzen eines Getränks) und fasst nur Wahlen mit `herkunft !== 'hand'` an. `merkAuftrag` merkt eine weggelassene Zeile immer als `{ artikelId: null, gebindeGroesse: null }`.
+3. **Packungstext folgt der Einheit:** Wo eine Aktion die Einheit auf `{ art: 'packung', groesse: N }` setzt (`getraenkWaehlen`, `zuordnungenAnwenden`, `einheitSetzen`), wird `packungText = String(N)`. Test: Zuordnung mit Größe 6 → `packungText` `'6'`.
+4. **Merkmale „aus dem Kopf“/„vom Zettel“:** `lieferantWaehlen` setzt `lieferantAusKopf: false`, `lieferdatumSetzen` setzt `datumVomZettel: false`. Dieselbe Lieferantenkennung wie bisher → derselbe Zustand (`toBe`), sonst würden die Zuordnungen verworfen.
+5. **Unvollständige erkannte Zeilen:** `uebernahmeZeilen` lässt erkannte Zeilen ohne lesbare Anzahl, ohne Preis oder mit Packung ohne Größe weg; `sperrgruende` nennt sie. Test „Anzahl 'x'“: Zeile fehlt in `uebernahmeZeilen`, Sperrgrund „Bitte in jeder erkannten Zeile die Anzahl als ganze Zahl eintragen.“ steht da.
+6. **Merken-Vergessen-Konflikt:** Gleicher Schlüssel einmal zu merken (geändert) und einmal ohne Häkchen → kein Eintrag in `merken` noch `vergessen` für diesen Schlüssel, dazu der Konflikt-Hinweis (sonst SK129-E beim Speichern). Test.
+7. **Reihenfolge der Sperrgründe** wie die Felder und wie EinkaufNeu.tsx:346-349: Lieferant, offene Zeilen, Packung, Anzahl, Preis, dann `SPERRSATZ` je Übernahmesperre (inkl. `hoechstpreis`, Task-8-Ruling 5).
+8. **Ausgeschrieben:** `lieferantVorschlag(zettel.kopf, lieferanten)` (zwei Parameter). `einheitSetzen` → `einheitVonHand: true`. `korrekturAnnehmen` → `korrekturAngenommen: true`. `leseGeldfeld` liegt in `src/components/geldwert.ts:44` (Schicht components/, erlaubt); `leseGanzzahl` trimmt nicht (deshalb `text.trim()`).
+9. **Fixtures:** `uebernahmeZeilen` mit dem synthetischen Zettel `['EUR', 'Cola 2,97', '3 x 0,99', 'Rabatt -0,25', 'Summe 2,72']`. `ohneListe` „Pfand, Rabatt auf den ganzen Kassenzettel und weggelassene Zeilen“ mit `['EUR', 'Cola 0,99', 'Pfand 0,25', 'Wasser 0,49', 'Coupon -0,50', 'Summe 1,23']`, Wasser weggelassen.
+10. **Kommentare umlautfrei.** Grün-Schritt zusätzlich `npm run text:umlaute && npm run text:woerter`.
+11. **Merkmal für die Rückfrage (Prüfer F):** `PruefZustand` bekommt `vonHandGeaendert: boolean` (Start false). Jede Aktion außer `zuordnungenAnwenden`, die einen neuen Zustand liefert, setzt es auf true. Task 16 fragt beim Verwerfen genau dann zurück. Test: nach `anzahlText` true; nach `zuordnungenAnwenden` weiter false.
+12. **Fixtures** über `src/einkauf/kassenzettel/fixtures/index.ts` (Task-5-Ruling 1), nie die Rohdatei.
+
+#### Task 10 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer E, 26.11.2026.
+
+1. **Abhängigkeit:** Die RPC-Typen kommen aus `src/lib/database.types.ts`, erzeugt in Task 1 Step 6 (`npm run types`). Vor dem Schreiben `grep -c kassenzettel src/lib/database.types.ts` — mindestens 2, sonst melden (NEEDS_CONTEXT). Nie von Hand tippen. Der erzeugte Typ von `p_lieferant_id` ist `string`.
+2. **Testclient:** Der `bauer()` in `src/data/artikel.test.ts` (:72-93) kennt kein `.single()`. Ergänze `single() { return objekt }` (oder das Äquivalent im Hausmuster). Der PGRST116-Fall prüft zusätzlich `klasse` `'dauerhaft'` und `code` `'PGRST116'` (Muster `src/data/kategorie.test.ts:380-413`).
+3. **AppError in Tests:** Der Konstruktor verlangt `einzelheiten.klasse` (`src/lib/errors.ts:112-120`); `new AppError('…')` ist TS2554. Form: `new AppError('Zwei Zeilen …', { klasse: 'dauerhaft', code: 'SK129' })` (Muster `Bezahlen.dom.test.tsx:33`).
+4. **Grün-Schritt** zusätzlich: `npm run text:umlaute && npm run text:woerter`.
+
+#### Task 11 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer B (tsc 6.0.3, node nachgerechnet) und Nachrechnung des Controllers, 26.11.2026.
+
+1. **Typen für Blob:** `alsPgm`, `zuGrau` und `kontrastStrecken` geben `Uint8Array<ArrayBuffer>` zurück (unter TS 6 ist `Uint8Array<ArrayBufferLike>` kein `BlobPart`, TS2322).
+2. **`kontrastStrecken` ganzzahlig:** `n` = Pixelzahl, Histogramm `h`. `lo` = erster Wert von unten, bei dem die kumulierte Zahl `acc` erstmals `acc * 100 >= n` erfüllt; `hi` = erster Wert von oben mit derselben Bedingung. Ausgabe `Math.round((v - lo) * 255 / (hi - lo))`, auf 0..255 geklemmt; bei `hi <= lo` eine Kopie. Ergibt auf 0..99 genau `[0]=0, [50]=129, [99]=255` (nachgerechnet; die Gleitkommaform des Spikes gäbe 130).
+3. **`zielMass` ganzzahlig:** Gilt `zielBreite² · hoehe <= MAX_PIXEL · breite`, dann `{ breite: zielBreite, hoehe: Math.floor(hoehe * zielBreite / breite) }`; sonst `f = Math.sqrt(MAX_PIXEL / (breite * hoehe))` und beide Seiten `Math.floor(x * f)`. Trifft alle drei Brief-Fälle (nachgerechnet: 700/2100, 700/2100, 547/10954).
+4. **`halbierSchritte`:** halbieren (`Math.floor`), solange `breite / 2 >= zielBreite`; Schritte mit Fläche über 6 000 000 auslassen (`<=` zählt). Trifft alle drei Fälle.
+5. **`findePapier`-Testbilder:** Textpunkte vereinzelt, z. B. `x % 5 === 0 && y % 4 === 0` (5 %), keine durchgehenden Linien (Linien zerschneiden die 4er-Nachbarschaft, die Fälle würden mit richtigem Code rot).
+6. **Kommentare umlautfrei** („einschliesslich“, „heisst“, „groesste … zusammenhaengende Flaeche … Flutfuellung … Rueckgabe … umschliessender“). Grün-Schritt zusätzlich `npm run text:umlaute`.
+
+#### Task 12 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quellen: Vorflug-Prüfer B (Playwright, tsc 6.0.3) und Messung des Controllers (Ledger „Vorflug“ 3./4.), 26.11.2026.
+
+1. **`holen` als Hülle (Blocker):** Vorgabe `holen: (eingabe, init) => globalThis.fetch(eingabe, init)`, NICHT `globalThis.fetch` direkt. Als Methode eines Objekts aufgerufen wirft `fetch` in Chromium „Illegal invocation“ und in WebKit „Can only call Window.fetch on instances of Window“ (gemessen); nach T6 würde daraus still `laden` für jeden Nutzer. Ein Satz Kommentar dazu.
+2. **Typen (sonst `typecheck` rot):** `type Fabrik = typeof import('tesseract.js')['createWorker']`; `ladeTesseract(): Promise<{ createWorker?: Fabrik; default?: { createWorker?: Fabrik } }>`; im Code `const createWorker = modul.createWorker ?? modul.default?.createWorker` und bei `undefined` → `laden`. PSM als `'6' as import('tesseract.js').PSM` (reiner Typ, die Regel „tesseract.js nur per import()“ bleibt). Gemessen im gebauten Bundle (Chromium, WebKit): `m.createWorker` und `m.default.createWorker` sind beide Funktionen; Schlüssel `default, languages, OEM, PSM, createScheduler, createWorker, setLogging, recognize, detect`.
+3. **Rohgrößen ausgeschrieben:** kernSimd 3 899 472, kern 3 896 484; Sprachdatei MIT `Content-Encoding` 2 070 514 (der Strom liefert dann entpackte Bytes), OHNE Kodierung `Content-Length` = 1 333 102.
+4. **Gemessen: ein echter Lauf trägt** — `createWorker('deu', 1, { workerPath, corePath: <volle SIMD-Datei-URL>, langPath: <Sprach-URL ohne /deu.traineddata.gz>, workerBlobURL: false, cacheMethod: 'none', gzip: true, errorHandler, logger })` + `setParameters` + `recognize(PGM-Blob, { rotateAuto: false }, { text: true })` unter der Produktions-CSP mit Token: richtiger Text, Start ~250 ms, Lesen ~120 ms, 0 Konsolenfehler. Nur ein Fehler in `load` lehnt `createWorker` ab; bei `loadLanguage`/`initialize` kommt nur `errorHandler`, und es hängt (Bericht §7 bestätigt) — deshalb T8.
+5. **Build nach Step 5:** Noch importiert keine Seite `texterkennung.ts`; der Zähler ist 0 (wie im Brief). Der verzögerte Chunk heißt später `src-<hash>.js`.
+6. **Kommentare umlautfrei** („Saetze aus den Global Constraints“). Grün-Schritt zusätzlich `npm run text:umlaute && npm run text:woerter`.
+
+#### Task 13 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer E (gemessen mit @tailwindcss/node gegen src/index.css, jsdom 28), 26.11.2026.
+
+1. **Lucide „camera“ ist verifiziert** (curl unpkg lucide-static@0.460.0, zeichengleich mit dem Brief). Die Gegenprüfung im Brief entfällt.
+2. **Label-Klassen:** Ein inline-`<label>` trägt kein `min-height` (N-01, 44 px). Das Label bekommt IMMER `inline-flex items-center justify-center gap-2 cursor-pointer` zusätzlich zur Knopf-Bauform (`min-h-touch rounded-kachel px-4 font-medium`, zweite Betonung wie `Knopf.tsx`). Präzedenz Label mit Mindesthöhe: `src/pages/verwaltung/Artikel.tsx:1215`.
+3. **Sperre sichtbar:** `disabled` sitzt am `<input>`; eine `disabled:`-Variante am Label greift nie. Am Label `has-disabled:cursor-not-allowed has-disabled:opacity-50` (Tailwind 4.3.3 erzeugt `.has-disabled\:opacity-50:has(:disabled)`, gemessen). Vgl. `Knopf.tsx:51` „ALLE DREI SPERRARTEN SEHEN GLEICH AUS“.
+4. **Fokus:** `has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primaer` STATT `focus-within:…` (sonst bleibt der Rahmen nach dem Tippen stehen; gleiche Logik wie `focus-visible:` am Knopf).
+5. **Test „value wird geleert“** kann so nicht rot werden: In jsdom ist `input.value` nach `fireEvent.change(input, { target: { files: [datei] } })` schon `""`. Stattdessen den Setter belauschen: `Object.defineProperty(input, 'value', { configurable: true, get: () => 'C:\\fakepath\\z.jpg', set: setze })` und `expect(setze).toHaveBeenCalledWith('')`; Reihenfolge (erst `onDatei`, dann Leeren) über ein gemeinsames Protokoll-Array prüfen. Gegenprobe: Reset entfernen → Fall rot (Ausgabe wörtlich im Bericht).
+6. **Grün-Schritt** zusätzlich: `npm run text:umlaute && npm run text:woerter`.
+
+#### Task 14 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer E, 26.11.2026.
+
+1. **Beide Abschnitte** („Vorschläge“ und „Alle Getränke“) als `<section aria-labelledby>` mit Überschrift, damit `getByRole('region', { name })` beide findet.
+2. **Zustand je Öffnung:** `Dialog` rendert geschlossen `null` (`src/components/Dialog.tsx`). Suchtext und übriger Zustand liegen in einer INNEREN Komponente, die als Kind von `<Dialog>` gerendert wird; so beginnt jede Öffnung mit leerer Suche. Neuer Testfall: `rerender` offen → zu → offen (mit anderem `zetteltext`) → Suchfeld leer, Vorschläge der neuen Zeile sichtbar.
+3. **Leerzustand ohne Suche** (kein aktives Getränk überhaupt): „Es gibt noch kein aktives Getränk. Mit „Neu anlegen“ lässt es sich anlegen.“ Mit Suche bleibt der Satz aus den Global Constraints.
+4. **Testbibliotheken:** kein user-event, kein jest-dom — Hausform `fireEvent`, `toBeTruthy`/`toBeNull`, Regionsabfragen wie `Kasse.dom.test.tsx:219`.
+5. **Grün-Schritt** zusätzlich: `npm run text:umlaute`.
+
+#### Task 15 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer E, 26.11.2026.
+
+1. **BLOCKER behoben — Zustand je Öffnung, nicht je Montage.** Task 17 hält die Dialoge nach dem ersten Öffnen eingehängt; `artikel_speichern` macht mit `bearbeitung: false` `on conflict (id) do update` (`20260905010000_rpc_artikel_speichern_pflichtmodus.sql:131,158`). Mit `useState(() => neueKennung())` auf Komponentenebene würde ein zweites „Neu anlegen“ das erste neue Getränk still überschreiben. Deshalb: Kennung, Feldwerte, Fehler und `speichert` liegen in einer INNEREN Formularkomponente, gerendert als Kind von `<Dialog>` (`Dialog.tsx` macht `if (!offen) return null`, die innere Komponente wird also je Öffnung neu eingehängt). Innerhalb EINER Öffnung bleibt die Kennung bei Wiederholungsklicks gleich (Brief-Fall bleibt). Neuer Fall: `rerender` offen → zu → offen mit anderem `vorschlag` → neue Feldwerte UND `onSpeichern` mit anderer `id`. Dasselbe Muster für `LieferantNeuDialog` (Vorgabe `namensvorschlag` und Fehler je Öffnung).
+2. **Escape/Abbrechen während des Speicherns:** an beiden Dialogen `schliessbar={!speichert}`, „Abbrechen“ währenddessen `disabled` (Präzedenz `Artikel.tsx:1097`, `Lieferanten.tsx:403`, Ruling R30). Fall: `cancel` bei hängendem `onSpeichern` ruft `onAbbrechen` nicht (Muster `Dialog.dom.test.tsx`).
+3. **Knopfleiste nach N-16** („Bestätigen und Abbrechen in Dialogen sind gleich breit“): Muster `Lieferanten.tsx:452-470` — `grid grid-cols-2 gap-2`, „Anlegen“ vorn mit `betonung="haupt"` und `symbol="speichern"`, „Abbrechen“ `type="button"` mit `symbol="abbrechen"`.
+4. **Bildschirmtexte, die der Brief offenlässt (wörtlich):**
+   - Titel des Hinweises bei `kategorienFehler`: „Gruppen nicht geladen“ (Satz = `kategorienFehler`).
+   - Keine aktive Gruppe: Satz „Es gibt keine aktive Gruppe. Unter „Gruppen“ lässt sich eine anlegen.“, „Anlegen“ gesperrt mit Sperrgrund „Bitte eine Gruppe wählen.“
+   - Ladesatz wie im Haus: „Die Gruppen werden geladen …“ (statt „Gruppen werden geladen …“; `Kategorien.tsx:409`).
+   - Unlesbare Flaschenzahl: Sperrgrund = Satz aus `satzZumZahlenfeld`; ungültiger Verkaufspreis: Sperrgrund = Satz aus `leseGeldfeld` bzw. `GELD_SATZ` (`src/components/geldwert.ts:28,44`).
+5. **Testfixture `getraenke` ausgeschrieben** (nicht die aus Task 14 übernehmen): g3 „Pils“ 0,5 l aktiv, g5 „Radler“ 0,5 l inaktiv. Der Fall „Mate, Größe leer, k1, 20, ohne Preis“ hat damit keinen Namensgleichen; der Inaktiv-Fall nimmt „Radler“ 0,5 l.
+6. **AppError in Tests:** `new AppError('Ein Getränk mit dieser Bezeichnung und Größe gibt es schon.', { klasse: 'dauerhaft', code: '23505' })` (Konstruktor verlangt `klasse`, `src/lib/errors.ts:112-120`; Typecheck prüft Tests mit). Der Satz kommt aus `src/data/artikel.ts:468`.
+7. **Formular-Ereignis:** `SubmitEvent<HTMLFormElement>` wie `Bezahlen.tsx:132`, nie `FormEvent` (veraltet; `ts:veraltet` in der CI).
+8. **Gruppen-`select`** mit der iOS-Hülle des Hauses: `appearance-none` plus `Pfeilsymbol`, Muster `Artikel.tsx:1135-1168`.
+9. **Grün-Schritt** zusätzlich: `npm run ts:veraltet`.
+
+#### Task 16 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer D, 26.11.2026 (Prüfer F folgt).
+
+1. **Betrag der Zusammenfassung (Blocker):** hinter dem Satz steht `<Betrag cent={z.ergebnis.preisCent} />`, NICHT Anzahl × Preis (Task-8-Ruling 1: „für“ bei Anzahl 1, sonst „zu je“). Zusätzlicher Fall „zu je“: zwei Zeilen auf g1, 2 Kästen oder Kartons zu 15,99 und 1 Kasten oder Karton zu 15,99 → `/2 Kästen oder Kartons und 1 Kasten oder Karton zusammengefasst zu 3 Kästen oder Kartons zu je 15,99\s€/`.
+2. **Häkchen „Merken“ auch bei „Weggelassen“** (bei `merkenMoeglich`), sonst lernt „Offene weglassen“ + „Übernehmen“ still „immer weglassen“ ohne Abwahl, und ein gemerktes Weglassen ließe sich nie vergessen. Fall in Task 16.
+3. **Anker in EinkaufNeu.tsx** gelten für 6a0bda6; Task 8 verschiebt Zeilen. Über Bezeichner/Text suchen (`<fieldset>` „Einheit“, Lieferantenwahl, `zustand.phase`).
+4. **Kommentare umlautfrei.**
+
+##### Nachtrag Prüfer F
+
+5. **Beträge in Sätzen prüfen:** `getByText(/… 10,54\s€ …/)` trifft nicht über das `<span>` von `Betrag` hinweg. Das Element über einen Teilsatz greifen, dann `.textContent` vergleichen (Hausform `EinkaufNeu.dom.test.tsx:364`).
+6. **Offene Festlegungen:**
+   - Rückfrage „Kassenzettel verwerfen?“ genau dann, wenn `zustand.vonHandGeaendert` (Task-9-Ruling 11); Bestätigungsknopf „Verwerfen“ (`gefahr`), Abbrechen-Knopf wie im Baustein `Rueckfrage`.
+   - `merkenMoeglich` = Zuordnungen des aktuellen Lieferanten geladen (`zustand.zuordnungen?.lieferantId === zustand.lieferantId`) UND `wahl.schluessel !== null`.
+   - `gemerktVon` = `geaendertVon` der exakt passenden gespeicherten Zuordnung, nur wenn `wahl.herkunft === 'gemerkt'`.
+   - `vorschlag` nur für offene Zeilen mit Schlüssel: `aehnlicheZuordnung(schluessel, zuordnungen)`, und nur wenn deren `artikelId` ein AKTIVES Getränk ist; Aktion `getraenkWaehlen` mit `einheitVorgabe = einheitAusGroesse(gemerkt.gebindeGroesse)`.
+   - „Kein Getränk gewählt“ ist der Text für eine Zeile ohne Getränk.
+7. **Fixtures** über `src/einkauf/kassenzettel/fixtures/index.ts` (Task-5-Ruling 1).
+
+#### Task 17 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer D, 26.11.2026 (Prüfer F folgt).
+
+1. **Einheitsvorgabe auf allen Wegen (Blocker):** `getraenkWaehlen.einheitVorgabe` ist
+   - bei `GetraenkWahl.onWaehlen(artikelId)` und nach `GetraenkNeuDialog.onAngelegt(g)`: `einheitsvorgabe(posten, getraenk.gebindeGroesse)` (Controller-Entscheidung 1);
+   - bei „Vorschlag nehmen“ (ähnliche gemerkte Zuordnung): `einheitAusGroesse(gemerkt.gebindeGroesse)`.
+   Ein Vorschlag wird nur gezeigt, wenn die ähnliche Zuordnung auf ein AKTIVES Getränk zeigt (eine ähnliche „immer weglassen“-Zuordnung ergibt keinen Vorschlag). Je Weg ein Fall (E11 deckt `onAngelegt`; neu: `onWaehlen` auf ein Getränk mit Kastengröße 24 und Zeile 2 × 0,19 → Einheit „Flaschen“; „Vorschlag nehmen“ mit gemerkter Größe 1 → „Flaschen“).
+2. **`merkAuftrag(…, ladeFehler)`** bekommt `ladeHinweis !== null` (Task-9-Ruling 1).
+3. **E10:** Die gespeicherte Zuordnung „Mineralwasser → g2“ trägt `gebindeGroesse: 1` (ausgeschrieben), sonst ergibt `einheitAusGroesse(null)` Kasten und `merken` ≠ null.
+4. **AppError in Tests:** `new AppError('Netz weg.', { klasse: 'netz' })` bzw. mit passender Klasse (Konstruktor verlangt `klasse`, `src/lib/errors.ts:112-120`).
+
+##### Nachtrag Prüfer F
+
+5. **Leerzustand mit Ausgang (Blocker):** Phase `leer` zeigt Titel und Satz UND den Knopf „Zurück zur Lieferung“ (Symbol `zurueck`, ruft `onVerwerfen`). E7 klickt ihn.
+6. **E11/E12 in einer zustandsbehafteten Testhülle (Blocker):** Mit festen Props fehlt g7 in `getraenke` (→ `uebernimm` wirft, U14) und `l7` im Lieferanten-`select`. Die Hülle hängt in `speichereGetraenk`/`speichereLieferant` das Ergebnis vor dem Auflösen an ihre `getraenke`/`lieferanten` an (wie `zusatzGetraenke` in Task 18).
+7. **Abbruch und StrictMode:** Nach JEDEM `await` im Ablauf `if (signal.aborted) return`. Der `catch` setzt bei Abbruch keinen Zustand und ruft `onVerwerfen` NICHT; `onVerwerfen` kommt nur vom Klick auf „Abbrechen“ bzw. „Zurück zur Lieferung“/„Verwerfen“. `finally` beendet den Leser (falls gestartet) und gibt `vorbereitet` frei (falls vorhanden). Die App rendert unter `<StrictMode>` (`src/main.tsx:54`), die Tests nicht — ein Fall mit `<StrictMode>`-Hülle: `bereiteVor` darf zweimal laufen, sichtbar ist am Ende genau eine Prüfung, `onVerwerfen` nie gerufen.
+8. **Lauf 2 sichtbar:** Vor `bild(2)` die Phase `{ schritt: 'lesen', lauf: 2, prozent: 0 }` setzen (E5 hält dann bei zurückgehaltenem `lies(…, 2)`).
+9. **E7 liest zweimal** (ohne Summe stimmt die Probe nicht → Lauf 2): Attrappe `mockResolvedValue`, nicht `…Once`.
+10. **`alsKasten` für „Neu anlegen“:** hat die Zeile eine Einheit von Hand (`einheitVonHand`), gilt deren sichtbare Einheit; sonst `alsKasten = posten.packungsvorschlag !== null || einzelpreisCent >= 500` mit `einzelpreisCent = Math.floor(posten.betragCent / (posten.menge?.anzahl ?? 1))` (Controller-Entscheidung 1; sonst wäre „Flaschen je Kasten oder Karton“ auch beim Milchmischgetränk für 0,49 € Pflicht). E11 löst `ladeKategorien` auf und füllt Gruppe (und Flaschen, falls verlangt) aus.
+11. **Fixtures** über `src/einkauf/kassenzettel/fixtures/index.ts` (Task-5-Ruling 1).
+
+#### Task 18 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer F, 26.11.2026.
+
+1. **`data/artikel` NICHT mit `importOriginal`:** Der vorhandene Automock (`EinkaufNeu.dom.test.tsx:19` `vi.mock('../../data/artikel')`) deckt `ladeEinArtikel` und `speichereArtikel` mit ab; ein echtes `ladeArtikel` in der Fabrik bräche `beforeEach`. Automock stehen lassen.
+2. **Dateiknopf und Satz nur bei `zettel === null`** (und in der Phase, in der das Formular steht); die Überschrift (h2, heute um :526) bleibt immer. Sonst verwirft ein zweites Foto die Hand-Wahlen ohne Rückfrage. `key={zettel.nr}` bleibt als Netz.
+3. **Merken ohne Warten:** `void (async () => { try { await merkeZuordnungen(client, …) } catch (e) { setMerkFehler(zuAppError(e).message) } })()`. Nach `vi.resetAllMocks()` liefern Automocks `undefined` — in den Tests `mockResolvedValue` für `merkeZuordnungen`, `ladeEinArtikel`, `speichereLieferant`.
+4. **Bisherige Fälle: 40** (37 `it` + `it.each` mit 3), nicht 37.
+5. **AppError in Tests** mit zwei Argumenten: `new AppError('Zwei Zeilen …', { klasse: 'dauerhaft', code: 'SK129' })`. Die F4-Nutzlast ist eine vollständige `Uebernahme`: zusätzlich `zusammenfassungen: []`, `sperren: []`, `uebernommenCent: 2133`.
+6. **Anker über den Inhalt:** Task 8 verschiebt Zeilen. Die Seite nennt die Getränkeliste `artikel` (um :247); die Vereinigung mit `zusatzGetraenke` ersetzt sie an allen Verwendungen (um :318, :686, :796).
+7. Grün-Schritt wie im Brief (enthält schon text:woerter, text:umlaute, css:touchziele).
+
+#### Task 19 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quellen: Vorflug-Prüfer G (Probebau) und Messung des Controllers (~/dev/scheunenkasse-ocr-spike/chunkprobe), 26.11.2026.
+
+1. **Gemessene Namen:** Der verzögerte tesseract.js-Chunk heißt `src-<hash>.js` (nicht `index-<hash>.js`). Daneben entsteht `rolldown-runtime-<hash>.js`. Kommentar im Skript entsprechend. `reinitialize` ist kein `module.exports`-Schlüssel, sondern eine Methode des Worker-Objekts; beide Marker überleben die Minifizierung als Eigenschaftsnamen (`createScheduler:n`, `reinitialize:ee`), 0× in App und Einstieg — Kommentar richtigstellen.
+2. **Hash-Muster** `[\w-]+` (echte Hashes enthalten `-` und `_`: `tessdata-CxCm-N_O`, `index-DSHqfB-7.js`). Fixtures mit echten Namen (`tessdata-CxCm-N_O/deu.traineddata.gz`, `worker.min-32WLk7pY.js`).
+3. **Prüfung 5 festgelegt:** „mindestens ein JS-Chunk, der weder `App-*.js` noch in `einstieg` ist, enthält `createScheduler`“. Die gesunde Grundfixture trägt immer einen `src-x.js` mit `createScheduler`; (h) und (k) FÜGEN hinzu, ersetzen nichts; (i) entfernt ihn.
+4. **Einstieg lesen:** attributunabhängig (`<script … src="…">`, `<link … rel="modulepreload" … href="…">` in beliebiger Attributfolge), `/assets/` abschneiden, HTML-Kommentare vorher entfernen (in `dist/index.html` steht ein `<link rel="manifest" href=…>` in einem Kommentar). Leerer `einstieg` oder keiner mit `.js` → Befund „Der Einstieg aus dist/index.html ist leer. Der Griff misst nicht.“; eigener Testfall.
+5. **Pfade:** `dist/` und `netlify.toml` cwd-relativ (Muster `css-touchziele.mjs:47`). Der Test startet das Skript mit `spawnSync(…, { cwd: ordner })` und legt beides in `ordner` an. rc 2 auch, wenn `netlify.toml` fehlt oder keine CSP trägt.
+6. **`cspAusToml` von Hand, zeilenweise:** den `[[headers]]`-Block mit `for = "/*"` bis zum nächsten `[[` lesen (kein TOML-Paket; die Global Constraints erlauben genau vier neue Pakete). Test mit den Nachbarblöcken `/assets/*`, `/index.html` und `[[redirects]] from = "/*"`.
+7. **Prüfung 3** läuft nur, wenn Worker, SIMD-Kern und Sprachdatei je genau einmal da sind (sonst nur der Befund aus Prüfung 2, kein NaN/TypeError).
+8. **Rauchtest:** zuerst die `page.evaluate`-Zusicherung (WebAssembly.compile → `'ok'`), danach die Kopfzeile. Gemessen: ohne Token meldet Chromium `CompileError: WebAssembly.compile(): … violates the following Content Security policy directive …`, WebKit `CompileError: Refused to create a WebAssembly object because 'unsafe-eval' or 'wasm-unsafe-eval' is not an allowed source …`.
+9. **ci.yml-Kommentar umlautfrei** („zulaesst“), wie die übrigen Kommentare dort.
+10. Gemessene Größe im Probebau: gzip(Worker) 33 676 + gzip(SIMD-Kern) 1 464 529 + Sprache 1 333 102 = **2 831 307** B.
+
+#### Task 20 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer G, 26.11.2026.
+
+1. **Kopf der Verfahrensdoku** `docs/verfahrensdokumentation.md:3` steht noch auf „**Fassung 0.1.14 · Stand 25.11.2026**“ (0.1.15 hat ihn vergessen). Auf „**Fassung 0.1.16 · Stand <Umsetzungstag>**“ ziehen.
+2. **7.2 vollständig:** außer der SK129-Zeile die beiden neuen SK002-Sätze (Lesen, Merken) in die SK002-Zeile (`spezifikation_scheunenkasse.md:388`, Präzedenz Wochenübersicht 3.4) und den neuen SK043-Satz mit „(F-74, 3.17)“ in die SK043-Zeile (`:405`).
+3. **Hilfe-Anker:** Karte `einkauf` ist `src/hilfe/inhalt.tsx:970-1021` (`woraufAchten` :995-1020). Einen exportierten Suchtext gibt es nicht; das Muster in `inhalt.test.tsx:152-153` ist `const karte = (abschnitt: Hilfeabschnitt) => […].map(textAus).join(' ')` — `karte(HILFE.einkauf)` benutzen.
+4. **VD 2.3:** der Absatz „**Kassenzettel fotografieren**“ steht nach dem Absatz zur Wochenübersicht (`:282`), vor 2.4 (`:299`), nicht vor „**Kassenabschluss**“.
+5. Spezifikation, Anker und Nummern sind sonst geprüft (F-74, SK129 frei; vd:abgleich bleibt unberührt, gemessen).
+
+#### Task 21 — Entscheidungen des Controllers (schlagen den Brief)
+
+Quelle: Vorflug-Prüfer G, 26.11.2026.
+
+1. **Step 1 Abgleich:** `npm run db:abbild --silent > <scratch>/abbild-dev.txt && npm run db:abgleich --silent -- <scratch>/abbild-dev.txt` statt `npm run db:abgleich`. Kein `npm ci` während Agenten node_modules lesen.
+2. **V4/V5:** je Probe ein frischer `browser.newContext({ storageState })` und je Vorschau-Modus ein Neustart der Vorschau; im Netzwerkmitschnitt belegen, dass die `.gz` aus dem Netz kam (`/assets/*` ist immutable, sonst misst die Probe den Cache).
+3. **V6:** die CompileError-Zeile im Wortlaut verlangen (s. Task-19-Ruling 8).
+4. **Vorflug-Ordner:** `~/dev/scheunenkasse-ocr-spike/vorflug/` existiert nicht — anlegen; die Pakete (`@playwright/test` 1.62.1, `smol-toml` 1.9.1) kommen aus dem Spike-Wurzelordner (`../node_modules`).
+5. Step 2 (Anmeldung des Inhabers), Steps 3–5 (PR, Handabnahme, prod, Merge) nur auf Wort des Inhabers.
+
