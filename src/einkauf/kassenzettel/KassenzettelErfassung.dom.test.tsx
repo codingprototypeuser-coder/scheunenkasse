@@ -178,6 +178,13 @@ const ersterAufruf = (m: Mock<(e: ZettelErgebnis) => void>): ZettelErgebnis => {
   return aufruf[0]
 }
 
+/** „Getränk wählen“ an der Zeile, dann „Neu anlegen“; der Dialog „Getränk neu anlegen“. */
+function oeffneNeuAnlegen(platz: number): HTMLElement {
+  fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Getränk wählen' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Getränk wählen' })).getByRole('button', { name: 'Neu anlegen' }))
+  return screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
+}
+
 function waehleGetraenk(platz: number, name: string) {
   fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Getränk wählen' }))
   const dialog = screen.getByRole('dialog', { name: 'Getränk wählen' })
@@ -307,15 +314,98 @@ describe('KassenzettelErfassung: Ablauf', () => {
     expect(wz.freigeben).toHaveBeenCalledTimes(1)
   })
 
-  it('scheitert der zweite Lauf, steht sein Fehler da (kein stiller Rückfall auf den ersten)', async () => {
+  it('Ruling 19: scheitert lies(…, 2) an der Frist, gilt der erste Lauf, mit Warnung', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const wz = attrappen()
+      const frist = new TexterkennungsFehler('zeitueberschreitung')
+      wz.lies.mockImplementation((_bild, lauf) =>
+        lauf === 1 ? Promise.resolve(FIXTUREN['aldi-2026']) : Promise.reject(frist))
+      zeige({ wz })
+      await pruefung()
+      expect(screen.getByText('Gelesen: EMMENTALER SCHEIBEN, 2')).toBeDefined()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(warn).toHaveBeenCalledWith(expect.any(String), frist)
+      expect(wz.lies).toHaveBeenCalledTimes(2)
+      expect(wz.beende).toHaveBeenCalledTimes(1)
+      expect(wz.freigeben).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('Ruling 19: wirft bild(2), gilt der erste Lauf, mit Warnung', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const wz = attrappen(FIXTUREN['aldi-2026'])
+      const kaputt = new Error('Leinwand zu groß')
+      wz.bild.mockImplementation((lauf) => (lauf === 1 ? Promise.resolve(new Blob(['1'])) : Promise.reject(kaputt)))
+      zeige({ wz })
+      await pruefung()
+      expect(screen.getByText('Gelesen: EMMENTALER SCHEIBEN, 2')).toBeDefined()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(warn).toHaveBeenCalledWith(expect.any(String), kaputt)
+      expect(wz.lies).toHaveBeenCalledTimes(1)
+      expect(wz.beende).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('Ruling 19: ist der erste Lauf leer und scheitert der zweite, steht der Leerzustand', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const wz = attrappen()
+      wz.lies.mockImplementation((_bild, lauf) =>
+        lauf === 1 ? Promise.resolve('nur Kopf\nohne Beträge') : Promise.reject(new TexterkennungsFehler('lesen')))
+      zeige({ wz })
+      expect(await screen.findByRole('heading', { name: 'Keine Zeilen gefunden' })).toBeDefined()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('Ruling 19: ein Abbruch im zweiten Lauf fällt nicht auf den ersten zurück', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const wz = attrappen()
+      const griff: { signal: AbortSignal | null } = { signal: null }
+      wz.starteLeser.mockImplementation(({ signal }) => {
+        griff.signal = signal
+        return Promise.resolve({ lies: wz.lies, beende: wz.beende })
+      })
+      wz.lies.mockImplementation((_bild, lauf) =>
+        lauf === 1
+          ? Promise.resolve(FIXTUREN['aldi-2026'])
+          : new Promise<string>((_, lehneAb) => {
+              griff.signal?.addEventListener('abort', () => lehneAb(new TexterkennungsFehler('abgebrochen')))
+            }))
+      const { onVerwerfen } = zeige({ wz })
+      await waitFor(() => expect(wz.lies).toHaveBeenCalledTimes(2))
+      fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(onVerwerfen).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('heading', { name: 'Kassenzettel prüfen' })).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(warn).not.toHaveBeenCalled()
+      await waitFor(() => expect(wz.freigeben).toHaveBeenCalledTimes(1))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('Ruling 20: hat nur der zweite Lauf Posten, gilt er, auch ohne stimmende Probe', async () => {
     const wz = attrappen()
     wz.lies.mockImplementation((_bild, lauf) =>
-      lauf === 1 ? Promise.resolve(FIXTUREN['aldi-2026']) : Promise.reject(new TexterkennungsFehler('zeitueberschreitung')))
+      Promise.resolve(lauf === 1 ? 'nur Kopf\nohne Beträge' : FIXTUREN['aldi-2026']))
     zeige({ wz })
-    const hinweis = await screen.findByRole('alert')
-    expect(within(hinweis).getByText(FEHLER_SATZ.zeitueberschreitung)).toBeDefined()
+    await pruefung()
+    expect(screen.getByText('Gelesen: EMMENTALER SCHEIBEN, 2')).toBeDefined()
     expect(wz.lies).toHaveBeenCalledTimes(2)
-    expect(wz.beende).toHaveBeenCalledTimes(1)
   })
 
   it('ein fremder Fehler zeigt den Satz zum Lesen und landet in der Konsole', async () => {
@@ -582,14 +672,70 @@ describe('KassenzettelErfassung: Dialoge', () => {
     expect(radio(3, 'Flaschen').checked).toBe(true)
   })
 
-  it('Ruling 1: „Vorschlag nehmen“ nimmt die gemerkte Größe (1 ergibt Flaschen)', async () => {
-    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue(antwort([gemerkt('mineralwasserstil', 'g1', 1)]))
+  it('Ruling 1, 23: „Vorschlag nehmen“ nimmt die gemerkte Größe (6 ergibt Packung mit 6)', async () => {
+    // einheitsvorgabe gaebe hier Flaschen (2 × 0,19); nur einheitAusGroesse(6) ergibt die Packung.
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue(antwort([gemerkt('mineralwasserstil', 'g1', 6)]))
     zeige({ lieferantId: 'l1', ladeZuordnungen })
     await pruefung()
     const knopf = await within(zeile(3)).findByRole('button', { name: 'Vorschlag nehmen' })
     fireEvent.click(knopf)
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect(radio(3, 'Packung').checked).toBe(true)
+    expect((within(zeile(3)).getByRole('textbox', { name: 'Flaschen je Packung' }) as HTMLInputElement).value).toBe('6')
+  })
+
+  it('Ruling 23: „Dieses Getränk nehmen“ wählt das bestehende Getränk mit der Einheit aus der Zeile', async () => {
+    const { speichereGetraenk } = zeige({ lieferantId: 'l1' })
+    await pruefung()
+    await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
+    const dialog = oeffneNeuAnlegen(3)
+    await within(dialog).findByRole('combobox', { name: 'Gruppe' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'Pils' } })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Größe' }), { target: { value: '0,5 l' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dieses Getränk nehmen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect(within(zeile(3)).getByText('Pils 0,5 l')).toBeDefined()
+    // einheitsvorgabe: 2 × 0,19 auf Kastengroesse 24 ergibt Flaschen.
     expect(radio(3, 'Flaschen').checked).toBe(true)
+    expect(speichereGetraenk).not.toHaveBeenCalled()
+  })
+
+  it('Ruling 21: stehen die Gruppen im Fehler, lädt das nächste Öffnen sie neu', async () => {
+    const ladeKategorien = vi
+      .fn<() => Promise<readonly ZettelKategorie[]>>()
+      .mockRejectedValueOnce(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+      .mockResolvedValueOnce([K1])
+    zeige({ lieferantId: 'l1', ladeKategorien })
+    await pruefung()
+    let dialog = oeffneNeuAnlegen(0)
+    expect(await within(dialog).findByText('Keine Verbindung zum Server.')).toBeDefined()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    dialog = oeffneNeuAnlegen(0)
+    expect(await within(dialog).findByRole('combobox', { name: 'Gruppe' })).toBeDefined()
+    expect(within(dialog).queryByText('Keine Verbindung zum Server.')).toBeNull()
+    expect(ladeKategorien).toHaveBeenCalledTimes(2)
+
+    // Geladene Gruppen laedt ein weiteres Oeffnen nicht noch einmal.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    dialog = oeffneNeuAnlegen(0)
+    expect(within(dialog).getByRole('combobox', { name: 'Gruppe' })).toBeDefined()
+    expect(ladeKategorien).toHaveBeenCalledTimes(2)
+  })
+
+  it('Ruling 23: ein Packungshinweis verlangt Flaschen je Kasten, auch unter 5 € je Stück', async () => {
+    // 3,99 liegt unter 5 €; nur packungsvorschlag (6 aus „6x0,33“) macht daraus einen Kasten.
+    const wz = attrappen('EUR\nMate 6x0,33 3,99 A\nSumme 3,99')
+    zeige({ wz, lieferantId: 'l1' })
+    await pruefung()
+    const dialog = oeffneNeuAnlegen(0)
+    const flaschen = within(dialog).getByRole('textbox', { name: 'Flaschen je Kasten oder Karton' }) as HTMLInputElement
+    expect(flaschen.value).toBe('6')
+    fireEvent.change(flaschen, { target: { value: '' } })
+    expect(within(dialog).getByText('Bitte die Flaschen je Kasten oder Karton eintragen.')).toBeDefined()
+    await within(dialog).findByRole('combobox', { name: 'Gruppe' })
   })
 
   it('Ruling 10: eine Zeile ab 5 € je Stück legt das Getränk als Kasten an', async () => {

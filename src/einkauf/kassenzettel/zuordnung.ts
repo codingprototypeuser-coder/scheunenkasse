@@ -62,8 +62,17 @@ export function einheitAusGroesse(gebindeGroesse: number | null): Einheit {
   return { art: 'packung', groesse: gebindeGroesse }
 }
 
-/** Ab diesem Einzelpreis (Cent) gilt eine Zeile ohne Packungshinweis als Kasten. */
-const KASTEN_AB_CENT = 500
+/**
+ * Ab diesem Einzelpreis (Cent) gilt eine Zeile ohne Packungshinweis als
+ * Kasten. Exportiert, weil „Getränk neu anlegen“ (KassenzettelErfassung,
+ * alsKasten) dieselbe Grenze zieht; eine zweite Fassung liefe auseinander.
+ */
+export const KASTEN_AB_CENT = 500
+
+/** Der Einzelpreis einer Zeile: Betrag durch Menge, ganzzahlig abgerundet; ohne Menge zaehlt 1. */
+export function einzelpreisCent(posten: ZettelPosten): number {
+  return Math.floor(posten.betragCent / (posten.menge?.anzahl ?? 1))
+}
 
 /**
  * Die vorgeschlagene Einheit einer Zeile ohne gemerkte Zuordnung.
@@ -78,9 +87,7 @@ export function einheitsvorgabe(posten: ZettelPosten, kastengroesse: number): Ei
       : { art: 'packung', groesse: posten.packungsvorschlag }
   }
   if (kastengroesse === 1) return { art: 'flasche' }
-  const anzahl = posten.menge?.anzahl ?? 1
-  const einzelCent = Math.floor(posten.betragCent / anzahl)
-  return einzelCent >= KASTEN_AB_CENT ? { art: 'kasten' } : { art: 'flasche' }
+  return einzelpreisCent(posten) >= KASTEN_AB_CENT ? { art: 'kasten' } : { art: 'flasche' }
 }
 
 const GROESSE = /(\d),(\d{1,2})[lL1I|]/

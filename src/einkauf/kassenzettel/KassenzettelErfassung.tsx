@@ -30,7 +30,7 @@ import type {
 } from './typen'
 import { uebernimm } from './uebernahme'
 import type { ZettelErgebnis } from './uebernahme'
-import { einheitsvorgabe, vorschlagAusZetteltext } from './zuordnung'
+import { einheitsvorgabe, einzelpreisCent, KASTEN_AB_CENT, vorschlagAusZetteltext } from './zuordnung'
 
 /** Die beiden Werkzeuge des Ablaufs; Tests speisen Attrappen ein. */
 type Werkzeug = { bereiteVor: typeof bereiteVor; starteLeser: typeof starteLeser }
@@ -195,12 +195,15 @@ function Fortschrittssatz({ phase }: { phase: Phase }) {
 /**
  * Erst das Foto, dann die Texterkennung: Ein unlesbares Foto kostet keinen
  * Download von 3 MB. Ein zweiter Lauf nur, wenn die Summenprobe des ersten
- * nicht aufgeht; welcher gilt, entscheidet waehleLauf.
+ * nicht aufgeht; welcher gilt, entscheidet geltenderLauf.
  *
  * Nach einem Fehler in `lies` ist der Leser tot (texterkennung.ts,
- * Entscheidung 11): Es folgt kein zweiter Lauf, sondern der Fehler. Das gilt
- * auch fuer einen Fehler IM zweiten Lauf: Der erste stuende zwar bereit, ein
- * stiller Rueckfall auf ihn verschwiege aber, dass etwas gescheitert ist.
+ * Entscheidung 11): Scheitert der ERSTE Lauf, folgt kein zweiter, sondern der
+ * Fehler. Scheitert der ZWEITE (bild(2) oder lies(…, 2), auch ein fremder
+ * Fehler), gilt der erste, wie er gelesen ist (Ruling 19): Er steht bereit,
+ * und die Pruefung zeigt seine Abweichung von der Summe ohnehin. Das ist kein
+ * stiller Rueckfall, die Ursache geht mit console.warn in die Konsole. Ein
+ * Abbruch faellt nie auf den ersten Lauf zurueck.
  */
 async function leseKassenzettel(
   datei: File,
@@ -233,11 +236,17 @@ async function leseKassenzettel(
     if (!pruefeZettel(erster, KEINE_KORREKTUR).stimmt) {
       // VOR bild(2) (Ruling 8): Das groessere Bild rechnet selbst eine Weile.
       setze({ schritt: 'lesen', lauf: 2, prozent: 0 })
-      const bild2 = await vorbereitet.bild(2)
+      let text2: string | null = null
+      try {
+        const bild2 = await vorbereitet.bild(2)
+        if (signal.aborted) return
+        text2 = await leser.lies(bild2, 2)
+      } catch (fehler) {
+        if (signal.aborted) return
+        console.warn('Der zweite Lauf ist gescheitert; es gilt der erste.', fehler)
+      }
       if (signal.aborted) return
-      const text2 = await leser.lies(bild2, 2)
-      if (signal.aborted) return
-      zettel = waehleLauf(erster, leseZettel(text2))
+      if (text2 !== null) zettel = geltenderLauf(erster, leseZettel(text2))
     }
 
     setze(zettel.posten.length === 0 ? { schritt: 'leer' } : { schritt: 'pruefen', zettel })
@@ -263,6 +272,17 @@ async function leseKassenzettel(
   }
 }
 
+/**
+ * Welcher Lauf gilt. Hat der erste keinen Posten, der zweite aber welche,
+ * gilt der zweite, auch wenn seine Probe nicht stimmt (Ruling 20): Sonst
+ * stuende „Keine Zeilen gefunden“ da, obwohl Zeilen gelesen sind. Sonst
+ * waehleLauf (proben.ts).
+ */
+function geltenderLauf(erster: GelesenerZettel, zweiter: GelesenerZettel): GelesenerZettel {
+  if (erster.posten.length === 0 && zweiter.posten.length > 0) return zweiter
+  return waehleLauf(erster, zweiter)
+}
+
 /** Die Liste der Seite plus das hier Angelegte; die Seite gewinnt bei gleicher Kennung. */
 function vereinige<T extends { id: string }>(seite: readonly T[], neu: readonly T[]): readonly T[] {
   const fehlend = neu.filter((eintrag) => !seite.some((s) => s.id === eintrag.id))
@@ -275,9 +295,6 @@ function getraenkVon(getraenke: readonly ZettelGetraenk[], artikelId: string): Z
   if (getraenk === undefined) throw new Error(`getraenk fehlt: ${artikelId}`)
   return getraenk
 }
-
-/** Ab diesem Einzelpreis gilt eine Zeile ohne Packungshinweis als Kasten, wie in einheitsvorgabe (zuordnung.ts). */
-const KASTEN_AB_CENT = 500
 
 /**
  * „Kassenzettel prüfen“ mit Zustand, Zuordnungen und Dialogen. Eingehaengt
@@ -417,8 +434,7 @@ function Pruefung({
       return sichtbareEinheit(wahl.einheit, kastengroesse) === 'kasten'
     }
     const posten = postenVon(nr)
-    const einzelCent = Math.floor(posten.betragCent / (posten.menge?.anzahl ?? 1))
-    return posten.packungsvorschlag !== null || einzelCent >= KASTEN_AB_CENT
+    return posten.packungsvorschlag !== null || einzelpreisCent(posten) >= KASTEN_AB_CENT
   }
 
   return (
@@ -513,6 +529,23 @@ function GetraenkAnlegen({
   ladeKategorien: () => Promise<readonly ZettelKategorie[]>
 }) {
   const gruppen = useAsync(ladeKategorien, [])
+  const { offen } = dialog
+  const { neuLaden } = gruppen
+
+  // Stehen die Gruppen beim Oeffnen im Fehler, laedt das Oeffnen sie neu
+  // (Ruling 21); sonst liesse sich fuer diesen Zettel kein Getraenk mehr
+  // anlegen. Nur beim Oeffnen: Ein Fehler bei offenem Dialog bleibt stehen,
+  // statt in einer Schleife neu zu laden. Den Stand liest der Effekt ueber
+  // eine Referenz wie in Dialog.tsx; als Abhaengigkeit liefe er bei jedem
+  // Fehler erneut.
+  const imFehler = useRef(false)
+  useEffect(() => {
+    imFehler.current = gruppen.phase === 'fehler'
+  })
+  useEffect(() => {
+    if (offen && imFehler.current) neuLaden()
+  }, [offen, neuLaden])
+
   return (
     <GetraenkNeuDialog
       {...dialog}

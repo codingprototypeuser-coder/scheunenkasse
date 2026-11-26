@@ -4,7 +4,9 @@ import {
   aehnlicheZuordnung,
   einheitAusGroesse,
   einheitsvorgabe,
+  einzelpreisCent,
   getraenkVorschlaege,
+  KASTEN_AB_CENT,
   vorschlagAusZetteltext,
 } from './zuordnung'
 import type { GemerkteZuordnung, ZettelGetraenk, ZettelPosten } from './typen'
@@ -65,6 +67,18 @@ describe('einheitAusGroesse', () => {
     expect(einheitAusGroesse(null)).toEqual({ art: 'kasten' })
     expect(einheitAusGroesse(1)).toEqual({ art: 'flasche' })
     expect(einheitAusGroesse(6)).toEqual({ art: 'packung', groesse: 6 })
+  })
+})
+
+describe('einzelpreisCent', () => {
+  it('teilt den Betrag ganzzahlig durch die Menge, ohne Menge durch 1', () => {
+    expect(einzelpreisCent(posten(798, 2, null))).toBe(399)
+    expect(einzelpreisCent(posten(999, 2, null))).toBe(499)
+    expect(einzelpreisCent(posten(600, null, null))).toBe(600)
+  })
+
+  it('setzt die Kastengrenze bei 500 Cent', () => {
+    expect(KASTEN_AB_CENT).toBe(500)
   })
 })
 
