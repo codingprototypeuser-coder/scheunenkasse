@@ -236,3 +236,51 @@ test('(j) der Kommandozeilenteil traegt die Rueckgabewerte 0, 1 und 2', () => {
     rmSync(ordner, { recursive: true, force: true })
   }
 })
+
+test('(j2) gesundes dist, aber netlify.toml fehlt: rc 2 mit eigenem Satz', () => {
+  const ordner = mkdtempSync(join(tmpdir(), 'texterkennung-'))
+  try {
+    baue(ordner)
+    rmSync(join(ordner, 'netlify.toml'))
+    const r = spawnSync(process.execPath, [SKRIPT], { cwd: ordner, encoding: 'utf8' })
+    assert.equal(r.status, 2)
+    assert.match(r.stderr, /netlify\.toml/)
+  } finally {
+    rmSync(ordner, { recursive: true, force: true })
+  }
+})
+
+test('(j3) gesundes dist, netlify.toml ohne CSP im Block for = "/*": rc 2 mit eigenem Satz', () => {
+  const ordner = mkdtempSync(join(tmpdir(), 'texterkennung-'))
+  try {
+    baue(ordner)
+    writeFileSync(join(ordner, 'netlify.toml'), '[[redirects]]\n  from = "/*"\n')
+    const r = spawnSync(process.execPath, [SKRIPT], { cwd: ordner, encoding: 'utf8' })
+    assert.equal(r.status, 2)
+    assert.match(r.stderr, /trägt keine Content-Security-Policy/)
+  } finally {
+    rmSync(ordner, { recursive: true, force: true })
+  }
+})
+
+test('(i2) Gegenprobe nimmt App-Chunk und Einstieg aus: ohne src-Chunk bleibt sie rot', () => {
+  let b = ohne(grund(), 'src-SuYvKHvm.js')
+  b = mit(b, 'App-CuN-mdIA.js', { inhalt: 'createScheduler' })
+  b = mit(b, 'index-DSHqfB-7.js', { inhalt: 'createScheduler' })
+  const befunde = pruefe(b)
+  assert.ok(befunde.some((s) => /App-CuN-mdIA\.js enthält createScheduler/.test(s)))
+  assert.ok(befunde.some((s) => /index-DSHqfB-7\.js enthält createScheduler/.test(s)))
+  assert.ok(befunde.some((s) => /Der Griff misst nicht/.test(s)))
+})
+
+test('(f2) zweites Byte der Sprachdatei zaehlt: 1f 00 ist ein Befund', () => {
+  const befunde = pruefe(mit(grund(), 'tessdata-CxCm-N_O/deu.traineddata.gz', { kopf: [0x1f, 0x00] }))
+  assert.equal(befunde.length, 1)
+  assert.match(befunde[0], /1f 8b/)
+})
+
+test('ein Einstieg, dessen Datei fehlt, ist ein Befund mit Namen', () => {
+  const befunde = pruefe({ ...grund(), einstieg: [...grund().einstieg, 'fehlt-abc.js'] })
+  assert.equal(befunde.length, 1)
+  assert.match(befunde[0], /Der Einstieg nennt fehlt-abc\.js, die Datei liegt nicht in dist\/assets/)
+})
