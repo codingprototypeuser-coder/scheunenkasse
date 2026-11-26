@@ -486,7 +486,7 @@ Spiel:
 ```bash
 SITE=https://deploy-preview-<nr>--<site>.netlify.app
 curl -sI "$SITE/assets/worker.min-<hash>.js"
-curl -sI "$SITE/assets/tessdata-<hash>/deu.traineddata.gz"
+curl -sI -H 'Accept-Encoding: gzip, br' "$SITE/assets/tessdata-<hash>/deu.traineddata.gz"
 curl -sI "$SITE/assets/tessdata-gibtesnicht/deu.traineddata.gz"
 curl -sI -H 'Accept-Encoding: br' "$SITE/assets/tesseract-core-simd-lstm.wasm-<hash>.js"
 ```
@@ -498,7 +498,9 @@ Erwartet:
   Der Worker setzt die CSP seiner eigenen Antwort durch; deshalb steht das
   Token im Block `/*` und nicht pfadweise.
 - **Sprachdatei:** `content-type` und `content-encoding` notieren, dazu
-  `immutable`. Die Antwortprüfung (`pruefeAntwort` in
+  `immutable`. Gefragt wird wie beim Kern mit `Accept-Encoding`, hier
+  `gzip, br` wie ein Browser: Ohne den Kopf zeigte die Probe womöglich einen
+  Weg, den kein Browser nimmt. Die Antwortprüfung (`pruefeAntwort` in
   `src/lib/texterkennung.ts`) trägt beide Wege: eine Datei, die der Browser
   schon entpackt hat, und eine rohe gzip-Datei mit dem Kopf `1f 8b`.
 - **Falscher Ordner:** **200 mit `text/html`**. Das ist der SPA-Rückfall von

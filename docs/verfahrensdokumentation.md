@@ -490,7 +490,9 @@ macht keinen historischen Beleg unnachvollziehbar.
 **Gemerkte Zuordnungen** (seit Spezifikation 3.17). Beim Übernehmen eines
 Kassenzettels merkt sich die Anwendung je Lieferant, welcher gelesene
 Zeilentext zu welchem Getränk und welcher Einheit gehört oder dass er immer
-weggelassen wird (`kassenzettel_zuordnung`). Das sind **änderbare Hilfsdaten
+weggelassen wird (`kassenzettel_zuordnung`). Jede Zuordnung hält fest, wer
+sie zuletzt gemerkt hat (`nutzer_id`); andere Verwalter sehen an der Zeile
+„Gemerkt von {name}“. Das sind **änderbare Hilfsdaten
 wie Stammdaten**: Eine Zuordnung wird beim nächsten Merken überschrieben oder
 vergessen, und sie verschwindet mit ihrem Lieferanten oder Getränk. Sie ist
 kein Beleg und kein Teil einer Buchung. Gemerkt wird in einem eigenen Aufruf
