@@ -1,0 +1,54 @@
+// Domaenentypen des Kassenzettels (F-74, Etappe 2 "Kassenzettel fotografieren").
+//
+// Eigener Unterordner von src/einkauf/: Die reinen Funktionen hier lesen den
+// erkannten Text, pruefen ihn gegen die Summe und wenden gemerkte Zuordnungen
+// an. Sie importieren components/, lib/ und die Geschwister in src/einkauf/,
+// nie pages/, data/ oder auth/; Datenbankzugriffe kommen als Rueckruf der
+// Seite herein. Alle Typen stehen in dieser Datei, damit spaetere Teile nur
+// lesen. src/data/kassenzettel.ts bezieht sie per `import type` — ein
+// seitlicher Import, den der Uebersetzer restlos entfernt.
+
+/** Warum eine Zeile als unsicher gelesen gilt. */
+export type Lesemarke = 'ziffer_repariert' | 'steuerzeichen_als_ziffer' | 'komma_eingefuegt'
+  | 'rest_ignoriert' | 'name_aus_vorzeile' | 'menge_abgeleitet' | 'menge_passt_nicht'
+
+/** Eine Zeile, zerlegt in Name und Betrag (zerlegeZeile). */
+export interface Zeilenteil { name: string; cent: number; marken: Lesemarke[]; artikelnummer: boolean }
+
+/** Eine Mengenzeile wie "2 x 0,19" (leseMengenzeile). */
+export interface Mengenzeile { anzahl: number | null; einzelCent: number; packung: number | null }
+
+export interface ZettelPosten {
+  nr: number                      // 0, 1, 2 … in Lesereihenfolge
+  text: string                    // Name ohne Rand und Artikelnummer, hoechstens 200 Zeichen
+  roh: string                     // die Rohzeilen des Postens, mit ' / ' verbunden
+  art: 'ware' | 'pfand' | 'rabatt'
+  betragCent: number              // negativ bei Rabatt
+  menge: { anzahl: number; einzelCent: number; abgeleitet: boolean } | null
+  korrektur: { betragCent: number; anzahl: number; einzelCent: number } | null
+  gehoertZu: number | null        // Pfand und Zeilenrabatt: nr des Warenpostens; null = ohne Posten bzw. Zettelrabatt
+  packungsvorschlag: number | null
+  marken: Lesemarke[]
+}
+
+export interface GelesenerZettel {
+  kopf: string[]
+  posten: ZettelPosten[]
+  nichtZugeordnet: string[]
+  summeCent: number | null
+  summeQuelle: 'summenzeile' | 'gegeben_minus_rueckgeld' | 'kartenbetrag' | null
+  davon: { wareCent: number | null; pfandCent: number | null }
+  datum: string | null            // 'JJJJ-MM-TT'
+}
+
+// Artikel, Lieferant und Kategorie aus src/data/ passen strukturell auf die
+// drei folgenden Typen. Die Seite reicht sie ohne Umbau herein; src/einkauf/
+// importiert data/ nicht.
+export interface ZettelGetraenk { id: string; bezeichnung: string; groesse: string | null; gebindeGroesse: number; aktiv: boolean }
+export interface ZettelLieferant { id: string; name: string; aktiv: boolean }
+export interface ZettelKategorie { id: string; bezeichnung: string; aktiv: boolean }
+
+export interface GemerkteZuordnung { schluessel: string; zetteltext: string; artikelId: string | null; gebindeGroesse: number | null; geaendertAm: string; geaendertVon: string }
+export interface ZuordnungenAntwort { schluessel: (string | null)[]; zuordnungen: GemerkteZuordnung[] }
+export interface MerkEintrag { zetteltext: string; artikelId: string | null; gebindeGroesse: number | null }
+export interface MerkAuftrag { merken: MerkEintrag[]; vergessen: string[] }

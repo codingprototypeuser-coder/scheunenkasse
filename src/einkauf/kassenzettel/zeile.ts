@@ -1,0 +1,187 @@
+// Eine Zeile des erkannten Kassenzettels zerlegen (F-74, Etappe 2).
+//
+// Reine Funktionen ohne Zustand: leseZettel (lesen.ts) ruft sie je Zeile auf
+// und entscheidet selbst, was aus einer Zeile wird. Die Regeln stammen aus
+// dem Spike-Parser und sind an echten Zetteln gemessen; die Nummern in den
+// Kommentaren sind die Regeln des Plans (Task 4), "Rulings" die Entscheidungen
+// des Controllers dazu.
+
+import { leseZettelbetrag } from '../../lib/money'
+import type { Lesemarke, Mengenzeile, Zeilenteil } from './typen'
+
+/** Vorn bleibt "#" stehen, weil eine Artikelnummer damit beginnen kann. */
+const RAND_VORN = /^[^\p{L}\p{N}#]+/u
+const RAND_HINTEN = /[^\p{L}\p{N}]+$/u
+
+/**
+ * Schneidet den Rand ab: vorn alles ausser Buchstabe, Ziffer und "#", hinten
+ * alles ausser Buchstabe und Ziffer. Was dazwischen steht, bleibt, wie es
+ * gelesen wurde.
+ */
+export function ohneRand(text: string): string {
+  return text.replace(RAND_VORN, '').replace(RAND_HINTEN, '')
+}
+
+/** Regel 2: ein Wort nur aus Ziffern, ziffernartigen Zeichen und ,.€- */
+const ZIFFERNARTIG = /^[-0-9OoDlI|!,.€]+$/
+
+function repariereZiffern(wort: string): string {
+  // Rulings 2: nur in Woertern mit mindestens einer Ziffer. Sonst wuerde ein
+  // allein stehendes Steuerkennzeichen D zur Null.
+  if (!/\d/.test(wort) || !ZIFFERNARTIG.test(wort)) return wort
+  return wort.replace(/[OoD]/g, '0').replace(/[lI|!]/g, '1')
+}
+
+/** Regel 3: "0, 15" wird "0,15". */
+const KOMMA_LUECKE = /(\d)([,.])\s(\d{2})(?!\d)/g
+
+/** Regel 4: Artikelnummer am Anfang. */
+const ARTIKELNUMMER = /^(?:#\d+|\d{5,})(?:\s+|$)/
+
+/**
+ * Regel 5: ein Steuerzeichen 4 oder 8, das an einem Betrag klebt ("1,198").
+ * Nur am Zeilenende, danach hoechstens Stoerzeichen: Ein Volumen mitten im
+ * Namen ("0,334" vor dem Preis) bleibt stehen.
+ */
+const ANGEKLEBT = /(\d[,.]\d{2})([48])(?=[\s*«»+xX€£|\]{}ß&!]*$)/
+
+/**
+ * Regel 6: ein Betrag mit zwei Nachkommastellen, das Vorzeichen vorn oder
+ * hinten. Davor keine Ziffer, kein Komma und kein Punkt, damit aus "12345,67"
+ * nicht "2345,67" wird; die Grenze zieht danach leseZettelbetrag.
+ */
+const BETRAG = /(?<![\d,.])-?\d{1,4}[,.]\d{2}-?(?!\d)/g
+
+/**
+ * Regel 6: Was nach dem Betrag stehen darf. Hoechstens ein Steuerkennzeichen
+ * (A bis F in beiden Schreibungen, 1 bis 3, 4, 8), darum herum nur
+ * Stoerzeichen und Leerraum. Die Gruppe 1 ist das Kennzeichen.
+ */
+const STEUER_REST = /^[\s*«»+xX€£|\]{}ß&!]*([A-Fa-f1-48])?[\s*«»+xX€£|\]{}ß&!]*$/
+
+/** Regel 7: eine Ziffernfolge mit 3 oder 4 Stellen hinter dem Betrag. */
+const REST_ZIFFERN = /^\s+\d{3,4}\s*$/
+
+/** Regel 8: 3 oder 4 Ziffern als eigenes Wort, ohne Komma. */
+const OHNE_KOMMA = /\s(\d{3,4})(?!\d)/g
+
+/**
+ * Zerlegt eine Zeile in Name und Betrag, oder null, wenn sie keinen Betrag
+ * traegt. `imBlock` sagt, ob die Zeile im Warenblock steht; nur dort wird
+ * ein Betrag ohne Komma ohne folgendes Steuerkennzeichen angenommen.
+ */
+export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null {
+  const marken: Lesemarke[] = []
+
+  // Regel 1
+  const woerter = zeile.replace(/\s+/g, ' ').trim().split(' ')
+
+  // Regel 2, die Marke hoechstens einmal (Rulings 2)
+  let repariert = false
+  for (let i = Math.max(0, woerter.length - 3); i < woerter.length; i++) {
+    const alt = woerter[i] ?? ''
+    const neu = repariereZiffern(alt)
+    if (neu !== alt) {
+      woerter[i] = neu
+      repariert = true
+    }
+  }
+  if (repariert) marken.push('ziffer_repariert')
+
+  // Regel 3, dann der vordere Rand VOR der Artikelnummer (Rulings 1): Sonst
+  // bliebe "| #000900 Pfandflasche" ohne Artikelnummer.
+  let s = woerter.join(' ').replace(KOMMA_LUECKE, '$1$2$3').replace(RAND_VORN, '')
+
+  // Regel 4
+  const nummer = ARTIKELNUMMER.exec(s)
+  const artikelnummer = nummer !== null
+  if (nummer !== null) s = s.slice(nummer[0].length)
+
+  // Regel 5
+  if (ANGEKLEBT.test(s)) {
+    s = s.replace(ANGEKLEBT, '$1 $2')
+    marken.push('steuerzeichen_als_ziffer')
+  }
+
+  // Regeln 6, 7 und 9: der letzte Betrag mit Komma
+  const letzter = [...s.matchAll(BETRAG)].at(-1)
+  if (letzter !== undefined) {
+    const cent = leseZettelbetrag(letzter[0])
+    // Zwei Vorzeichen zugleich ("-0,25-") sind ein Lesefehler, kein Betrag.
+    if (cent === null) return null
+    const rest = s.slice(letzter.index + letzter[0].length)
+    if (!STEUER_REST.test(rest)) {
+      // E14: Kein Betrag ohne Komma, wenn einer mit Komma dasteht.
+      if (!REST_ZIFFERN.test(rest)) return null
+      marken.push('rest_ignoriert')
+    }
+    return { name: ohneRand(s.slice(0, letzter.index)), cent, marken, artikelnummer }
+  }
+
+  // Regel 8: ohne Betrag mit Komma 3 oder 4 Ziffern am Ende hinter einem Wort
+  const ziffern = [...s.matchAll(OHNE_KOMMA)].at(-1)
+  if (ziffern === undefined) return null
+  const vorn = s.slice(0, ziffern.index)
+  const kennzeichen = STEUER_REST.exec(s.slice(ziffern.index + ziffern[0].length))
+  if (kennzeichen === null || !/\p{L}/u.test(vorn)) return null
+  if (!imBlock && kennzeichen[1] === undefined) return null
+  marken.push('komma_eingefuegt')
+  return { name: ohneRand(vorn), cent: Number(ziffern[1]), marken, artikelnummer }
+}
+
+/** Form 1: die ganze Zeile ist "N [Stk] x P". */
+const MENGE_GANZ = /^(\d{1,3})\s*(?:stk\.?\s*)?[xX×*]\s*(-?\d{1,4}[,.]\d{2}-?)$/i
+
+/**
+ * Form 2, hinterer Teil: a/@ (auch mit Akzent oder Punkten) als eigenes Wort
+ * vor dem Preis (Rulings 3), danach hoechstens ein Stoerzeichen. Sonst wuerde
+ * "2x Fanta 1,98" zur Mengenzeile.
+ */
+const MENGE_HINTEN = /(?:^|\s)[áàäa@]\s(-?\d{1,4}[,.]\d{2}-?)\s*[*«»+xX€£|\]{}ß&!]?$/
+
+/** Form 2, vorderer Teil: "N x" am Anfang. */
+const MENGE_VORN = /^(\d{1,3})\s*[xX×*]/
+
+/** "20er Kasten", "6er Kiste", "24er Karton". */
+const KASTEN = /(?<!\d)([1-9]\d{0,2})er\s*(?:kasten|kiste|karton)/i
+
+/**
+ * Liest eine Mengenzeile, oder null, wenn die Zeile keine ist. Die Anzahl ist
+ * null, wenn die Zeile nur ueber "NNer Kasten" als Mengenzeile erkannt wurde.
+ */
+export function leseMengenzeile(zeile: string): Mengenzeile | null {
+  const s = zeile.replace(/\s+/g, ' ').trim().replace(KOMMA_LUECKE, '$1$2$3').replace(RAND_VORN, '')
+
+  const ganz = MENGE_GANZ.exec(s)
+  if (ganz !== null) {
+    const einzelCent = leseZettelbetrag(ganz[2] ?? '')
+    return einzelCent === null ? null : { anzahl: Number(ganz[1]), einzelCent, packung: null }
+  }
+
+  const hinten = MENGE_HINTEN.exec(s)
+  if (hinten === null) return null
+  const vorn = MENGE_VORN.exec(s)
+  const kasten = KASTEN.exec(s)
+  if (vorn === null && kasten === null) return null
+  const einzelCent = leseZettelbetrag(hinten[1] ?? '')
+  if (einzelCent === null) return null
+  return {
+    anzahl: vorn === null ? null : Number(vorn[1]),
+    einzelCent,
+    packung: kasten === null ? null : Number(kasten[1]),
+  }
+}
+
+/** Eine Zeile mit Gewicht wie "0,966 kg x 0,99" wird nie ein Posten. */
+export function istKgZeile(zeile: string): boolean {
+  return /\d+[,.]\d{3}\s*kg/i.test(zeile)
+}
+
+/** "6x0,33": N mal ein Volumen mit ein oder zwei Nachkommastellen (Rulings 3). */
+const PACKUNG_MAL = /(?<![\d,.])([1-9]\d{0,2})\s*[xX×*]\s*\d[,.]\d{1,2}(?!\d)/
+
+/** Die Flaschen je Packung aus dem Text eines Postens, oder null. */
+export function packungAusText(text: string): number | null {
+  const treffer = KASTEN.exec(text) ?? PACKUNG_MAL.exec(text)
+  return treffer === null ? null : Number(treffer[1])
+}

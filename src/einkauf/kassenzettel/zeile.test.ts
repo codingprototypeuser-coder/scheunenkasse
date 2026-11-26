@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest'
+import type { Mengenzeile, Zeilenteil } from './typen'
+import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, zerlegeZeile } from './zeile'
+
+// Die Eingaben sind echte Zeilen der Spike-Fixtures (Task 4 des Plans). Wo
+// der Plan nur Name, Cent und eine Marke nennt, gelten die uebrigen Felder
+// nach den Regeln: keine Marke, keine Artikelnummer.
+const teil = (name: string, cent: number, marken: Zeilenteil['marken'] = [], artikelnummer = false): Zeilenteil => ({
+  name,
+  cent,
+  marken,
+  artikelnummer,
+})
+
+describe('zerlegeZeile', () => {
+  const faelle: Array<[string, boolean, Zeilenteil | null]> = [
+    ['Milchmischgetränk                    0,49 A', true, { name: 'Milchmischgetränk', cent: 49, marken: [], artikelnummer: false }],
+    ['Bio Haferdrink                       1,198', true, teil('Bio Haferdrink', 119, ['steuerzeichen_als_ziffer'])],
+    ['ENERGY 0,575F              0,98 € 2', true, teil('ENERGY 0,575F', 98)],
+    ['| #000900 Pfandflasche 80x0.08     6.40 1', true, teil('Pfandflasche 80x0.08', 640, [], true)],
+    ['4000905 Pfandkasten 4x1.50        6.00 1', true, teil('Pfandkasten 4x1.50', 600, [], true)],
+    ['PFAND 0, 15 EUR               0,15 A *', true, teil('PFAND 0,15 EUR', 15)],
+    ['PFAND                        0,15xB', true, teil('PFAND', 15)],
+    ['BANANEN         zT    0,96 8410', true, teil('BANANEN zT', 96, ['rest_ignoriert'])],
+    ['GURKEN                22010 7690€2 1]', true, null],
+    ['SUPPENGEMÜSE           ) 1,99€ 1', true, teil('SUPPENGEMÜSE', 199)],
+    ['9812             47.96 1', true, teil('9812', 4796, [], false)],
+    ['ZU ZAHLEN    189  24,16 €', false, teil('ZU ZAHLEN 189', 2416)],
+    ['Rabatt -0,25', true, teil('Rabatt', -25)],
+    ['Aktion 0,25-', true, teil('Aktion', -25)],
+    ['Wasser O,49 A', true, teil('Wasser', 49, ['ziffer_repariert'])],
+    ['Cola 1234', true, teil('Cola', 1234, ['komma_eingefuegt'])],
+    ['Cola 1234', false, null],
+    ['Cola 1234 A', false, teil('Cola', 1234, ['komma_eingefuegt'])],
+  ]
+
+  it.each(faelle)('zerlegt %j (imBlock %s)', (zeile, imBlock, erwartet) => {
+    expect(zerlegeZeile(zeile, imBlock)).toEqual(erwartet)
+  })
+
+  describe('Entscheidungen des Controllers', () => {
+    const entschieden: Array<[string, string, boolean, Zeilenteil | null]> = [
+      // Rulings 1: Der vordere Rand faellt vor der Artikelnummer, sonst bliebe
+      // "#000900" im Namen. Hier ohne Pfand-Wort davor, damit es nicht am
+      // Namen haengt.
+      ['vorderer Rand vor der Artikelnummer', '» #4711 Cola 0,99 A', true, teil('Cola', 99, [], true)],
+      // Rulings 2: Ein allein stehendes D ist ein Steuerkennzeichen, keine Null.
+      ['allein stehendes D bleibt Steuerkennzeichen', 'Cola 0,49 D', true, teil('Cola', 49)],
+      ['ziffer_repariert hoechstens einmal', 'Cola 2O O,49 A', true, teil('Cola 20', 49, ['ziffer_repariert'])],
+      // Namenszeile aus Hoffmann rechts: Sie traegt keinen Betrag und muss in
+      // Task 5 als Name auf die naechste Zeile warten.
+      ['Namenszeile mit Volumen ist kein Betrag', '(79 Schüuulz Bier 0,331', true, null],
+      ['Namenszeile mit Volumen ist kein Betrag', '(79 Schüuulz Bier 0,331', false, null],
+    ]
+
+    it.each(entschieden)('%s: %j (imBlock %s)', (_fall, zeile, imBlock, erwartet) => {
+      expect(zerlegeZeile(zeile, imBlock)).toEqual(erwartet)
+    })
+  })
+
+  describe('Grenzen der Regeln', () => {
+    const grenzen: Array<[string, string, boolean, Zeilenteil | null]> = [
+      // Regel 5 nur am Zeilenende: ein Volumen mitten im Namen bleibt stehen.
+      ['angeklebtes Steuerzeichen nur am Ende', 'Cola 0,334 1,19 A', true, teil('Cola 0,334', 119)],
+      // Zwei Vorzeichen zugleich liest leseZettelbetrag als Lesefehler.
+      ['zwei Vorzeichen sind kein Betrag', 'Rabatt -0,25-', true, null],
+      // Regel 8 braucht ein Wort mit Buchstaben davor.
+      ['Regel 8 ohne Wort davor', '22010 7690', true, null],
+      // Regel 8 ohne Kennzeichen und ohne Block: die Summenzeile aus Task 5.
+      ['Regel 8 ohne Kennzeichen ausserhalb des Blocks', 'SUMHE___ ER 188', false, null],
+      // Regel 8 nimmt die Steuerkennzeichen aus Regel 6, also auch Ziffern;
+      // ein Stoerzeichen allein ist keins. Der Prototyp entschied beides
+      // umgekehrt, auf den sechs Fixtures macht es keinen Unterschied.
+      ['Regel 8 mit Ziffer als Kennzeichen', 'Cola 1234 1', false, teil('Cola', 1234, ['komma_eingefuegt'])],
+      ['Regel 8 mit Stoerzeichen allein', 'Cola 1234 *', false, null],
+      // Regel 8 nennt kein Vorzeichen.
+      ['Regel 8 ohne Vorzeichen', 'Rabatt -025', true, null],
+      ['Zeile nur mit Betrag hat einen leeren Namen', '0,49 A', true, teil('', 49)],
+    ]
+
+    it.each(grenzen)('%s: %j (imBlock %s)', (_fall, zeile, imBlock, erwartet) => {
+      expect(zerlegeZeile(zeile, imBlock)).toEqual(erwartet)
+    })
+  })
+})
+
+describe('leseMengenzeile', () => {
+  const faelle: Array<[string, Mengenzeile | null]> = [
+    ['2X         3,99', { anzahl: 2, einzelCent: 399, packung: null }],
+    ['2 x 0,19', { anzahl: 2, einzelCent: 19, packung: null }],
+    ['3 Stk x 0,99', { anzahl: 3, einzelCent: 99, packung: null }],
+    ['5x 20er KASTEN á 11.99', { anzahl: 5, einzelCent: 1199, packung: 20 }],
+    ['5x 20    5   ä 11.99     ß', { anzahl: 5, einzelCent: 1199, packung: null }],
+    ['|  Aw 20er KASTEN ä 11,99', { anzahl: null, einzelCent: 1199, packung: 20 }],
+    ['#139812     Er KASTEN ä 11     50.95 {', null],
+    ['Milchmischgetränk 0,49 A', null],
+    ['0,374 kg x 3,9) ELR/KE', null],
+  ]
+
+  it.each(faelle)('liest %j', (zeile, erwartet) => {
+    expect(leseMengenzeile(zeile)).toEqual(erwartet)
+  })
+
+  describe('Entscheidungen des Controllers', () => {
+    // Rulings 3: Das a vor dem Preis zaehlt nur als eigenes Wort.
+    it('liest "2x Fanta 1,98" nicht als Mengenzeile', () => {
+      expect(leseMengenzeile('2x Fanta 1,98')).toBeNull()
+    })
+  })
+
+  // Das eine Stoerzeichen nach dem Preis stammt aus der Liste der Regel 6.
+  it('nimmt nach dem Preis kein Zeichen ausserhalb der Stoerzeichen', () => {
+    expect(leseMengenzeile('5x 20er KASTEN á 11.99 )')).toBeNull()
+  })
+})
+
+describe('ohneRand', () => {
+  const faelle: Array<[string, string]> = [
+    ['(79 Schüuulz Bier 0,331', '79 Schüuulz Bier 0,331'],
+    ['| #000900 Pfandflasche', '#000900 Pfandflasche'],
+    ['SUPPENGEMÜSE )', 'SUPPENGEMÜSE'],
+  ]
+
+  it.each(faelle)('kuerzt %j zu %j', (text, erwartet) => {
+    expect(ohneRand(text)).toBe(erwartet)
+  })
+})
+
+describe('istKgZeile', () => {
+  const faelle: Array<[string, boolean]> = [
+    ['0,966 kg x 0,99 £/49 j', true],
+    ['CLUB-M.GRANAT 0,51.', false],
+  ]
+
+  it.each(faelle)('erkennt %j als %s', (zeile, erwartet) => {
+    expect(istKgZeile(zeile)).toBe(erwartet)
+  })
+})
+
+describe('packungAusText', () => {
+  const faelle: Array<[string, number | null]> = [
+    ['20er KASTEN', 20],
+    ['Mate 6x0,33', 6],
+    ['Mate 20x0,5', 20],
+    ['LACHSFILETPORT. 4X125G', null],
+    ['Wasser', null],
+  ]
+
+  it.each(faelle)('liest aus %j die Packung %j', (text, erwartet) => {
+    expect(packungAusText(text)).toBe(erwartet)
+  })
+})
