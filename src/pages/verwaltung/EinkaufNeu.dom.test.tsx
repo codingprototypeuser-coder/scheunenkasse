@@ -529,6 +529,77 @@ describe('EinkaufNeu: Einheit je Position', () => {
     ])
   })
 
+  // Re-Review N-1: Es zaehlt, UNTER WELCHER Einheit die Zahlen getippt wurden,
+  // nicht nur, dass welche dastehen. 3 Kaesten zu 15,99, ein Abstecher auf ein
+  // Getraenk mit Kastengroesse 1 und zurueck: Ohne die Unterscheidung gingen 3
+  // Flaschen zu 15,99 hinaus statt 72. Das blosse Verlassen des Preisfeldes
+  // unter „Flaschen“ ist dabei kein Tippen: Geldfeld ruft onWert auch beim
+  // Verlassen auf, mit unveraendertem Text.
+  it('schreibt „Flaschen“ nicht fest, wenn die Zahlen unter „Kästen oder Kartons“ getippt wurden', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
+    const preis = screen.getByLabelText('Preis je Kasten oder Karton')
+    fireEvent.change(preis, { target: { value: '15,99' } })
+    fireEvent.blur(preis)
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    expect(radio('Flaschen').checked).toBe(true)
+    fireEvent.blur(screen.getByLabelText('Preis je Flasche'))
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+    expect((screen.getByLabelText('Anzahl Kästen oder Kartons') as HTMLInputElement).value).toBe('3')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null },
+    ])
+  })
+
+  // Eine ausdrueckliche Wahl ordnet die Zahlen neu ein: Wer nach 6 Flaschen
+  // „Kästen oder Kartons“ anklickt, hat damit gesagt, was die Zahlen sind. Ein
+  // Abstecher auf ein Getraenk mit Kastengroesse 1 darf das nicht kippen.
+  it('hält ein ausdrücklich gewähltes „Kästen oder Kartons“ gegen Zahlen, die unter „Flaschen“ standen', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '0,89' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Flaschen').checked).toBe(true)
+
+    fireEvent.click(radio('Kästen oder Kartons'))
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: null },
+    ])
+  })
+
+  // Getippt und wieder geloescht ist so gut wie nicht getippt: Ohne Zahlen
+  // faellt die Zeile auf die Vorgabe zurueck, auch wenn vorher etwas unter
+  // „Flaschen“ stand.
+  it('schreibt „Flaschen“ nicht fest, wenn die Zahlen wieder gelöscht sind', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+  })
+
   // Endabnahme, Minor 1: Eine Packung ohne lesbare Groesse ist eine unfertige
   // Zeile und zaehlt in der Summe nicht mit; erst mit der Groesse kommt sie
   // dazu. Die Summe ist die einzige Stelle, an der die zweite Wache neben der

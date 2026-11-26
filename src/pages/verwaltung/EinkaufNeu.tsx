@@ -25,7 +25,7 @@ import {
   zugangSatz,
 } from '../../einkauf/einheit'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
-import type { ErfassungsPosition } from '../../einkauf/typen'
+import type { Einheit, ErfassungsPosition } from '../../einkauf/typen'
 import { artikelName } from '../../lib/artikelname'
 import { heuteBerlin } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
@@ -94,9 +94,21 @@ interface Zeilentext {
   // Einheit stehen, damit er nach einem Zurueckwechseln auf „Packung“ nicht
   // neu getippt werden muss.
   packung: string
+  // Die SICHTBARE Einheit, unter der Anzahl oder Preis zuletzt getippt oder
+  // ausdruecklich eingeordnet wurden (Re-Review N-1). Nur der Getraenkewechsel
+  // liest sie: Er haelt „Flaschen“ nur dann fest, wenn die Zahlen auch unter
+  // „Flaschen“ entstanden sind. Sie lebt nur hier im Client und geht mit dem
+  // Rohtext, nach dem Speichern also mit `setTexte({})`.
+  getipptUnter: Einheit['art'] | null
 }
 
-const LEERER_TEXT: Zeilentext = { anzahl: '', preis: '', preisFehler: null, packung: '' }
+const LEERER_TEXT: Zeilentext = {
+  anzahl: '',
+  preis: '',
+  preisFehler: null,
+  packung: '',
+  getipptUnter: null,
+}
 
 /**
  * Ob eine Zeile etwas traegt, das beim Entfernen verloren ginge: ein
@@ -712,34 +724,46 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                             const neueId = e.target.value === '' ? null : e.target.value
                             verteile({ art: 'artikelSetzen', zeilenId, artikelId: neueId })
                             /*
-                             * DIE SICHTBARE EINHEIT BLEIBT STEHEN, wenn schon
-                             * Zahlen in der Zeile stehen (Endabnahme I-1). Bei
-                             * Kastengroesse 1 zeigt die Maske „Flaschen“, gespeichert
-                             * ist aber die Vorgabe `kasten`. Wer dort 6 zu 0,89
-                             * tippt und dann das Getraenk auf eines mit 24
-                             * korrigiert, haette sonst ohne eigenes Zutun
-                             * „Kästen oder Kartons“ gewaehlt: 144 statt 6
-                             * Flaschen, und round(89 / 24) = 4 Cent als
-                             * Einkaufspreis, den jeder folgende Bon einfriert.
+                             * „FLASCHEN“ BLEIBT STEHEN, wenn die Zahlen der Zeile
+                             * unter „Flaschen“ entstanden sind (Endabnahme I-1,
+                             * Re-Review N-1). Bei Kastengroesse 1 zeigt die Maske
+                             * „Flaschen“, gespeichert ist aber die Vorgabe
+                             * `kasten`. Wer dort 6 zu 0,89 tippt und dann das
+                             * Getraenk auf eines mit 24 korrigiert, haette sonst
+                             * ohne eigenes Zutun „Kästen oder Kartons“ gewaehlt:
+                             * 144 statt 6 Flaschen, und round(89 / 24) = 4 Cent
+                             * als Einkaufspreis, den jeder folgende Bon einfriert.
                              *
-                             * Nur MIT Zahlen: Eine frische Zeile, in der bloss das
-                             * falsche Getraenk angetippt und korrigiert wurde, faellt
-                             * auf die Vorgabe zurueck, sonst gingen 3 Kaesten zu
-                             * 15,99 als 3 Flaschen hinaus. Und nicht beim Wechsel
-                             * AUF ein Getraenk mit Groesse 1: Dort zeigt die
-                             * Vorgabe ohnehin „Flaschen“ und schickt 1
-                             * (Endabnahme, Minor 3); festzuschreiben ist nichts.
+                             * Die vier Bedingungen:
+                             *   - gespeichert ist `kasten`: Nur die Vorgabe kann
+                             *     kippen, eine ausdrueckliche Wahl („Flaschen“,
+                             *     „Packung“) steht ohnehin.
+                             *   - das neue Getraenk hat nicht Kastengroesse 1, und
+                             *     die leere Wahl zaehlt mit: Ohne Getraenk zeigt
+                             *     die Maske die gespeicherte Einheit, „Flaschen“
+                             *     kippte sonst auf dem Umweg ueber „bitte wählen“.
+                             *     Beim Wechsel AUF Groesse 1 zeigt die Vorgabe
+                             *     ohnehin „Flaschen“ und schickt 1 (Minor 3).
+                             *   - die Zahlen stehen unter „Flaschen“ (N-1): 3
+                             *     Kaesten zu 15,99, ein Abstecher auf ein Getraenk
+                             *     mit Groesse 1 und zurueck gingen sonst als 3
+                             *     Flaschen hinaus, zu 15,99 je Flasche.
+                             *   - es stehen ueberhaupt Zahlen da: Eine Zeile, in
+                             *     der nur das falsche Getraenk angetippt (oder
+                             *     Getipptes wieder geloescht) wurde, faellt auf
+                             *     die Vorgabe zurueck.
                              *
-                             * Die leere Wahl zaehlt wie eine Groesse ueber 1: Ohne
-                             * Getraenk zeigt die Maske die gespeicherte Einheit, und
-                             * „Flaschen“ kippte sonst auf dem Umweg ueber
-                             * „bitte wählen“.
+                             * Ob die Zeile JETZT „Flaschen“ zeigt, muss nicht eigens
+                             * gefragt werden: `getipptUnter === 'flasche'` bei
+                             * gespeichertem `kasten` entsteht nur unter einem
+                             * Getraenk mit Groesse 1, und wer von dort weggeht,
+                             * landet hier oder bleibt bei Groesse 1.
                              */
                             const neu = artikel.find((eintrag) => eintrag.id === neueId)
                             if (
-                              sichtbar === 'flasche' &&
                               einheit.art === 'kasten' &&
                               neu?.gebindeGroesse !== 1 &&
+                              zeile.text.getipptUnter === 'flasche' &&
                               (zeile.text.anzahl !== '' || zeile.text.preis !== '')
                             ) {
                               verteile({ art: 'einheitSetzen', zeilenId, einheit: { art: 'flasche' } })
@@ -785,6 +809,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                                     ? { art, groesse: leseAnzahl(zeile.text.packung) }
                                     : { art },
                               })
+                              // Eine ausdrueckliche Wahl ordnet die schon
+                              // getippten Zahlen dieser Einheit zu (Re-Review
+                              // N-1): Wer nach 6 Flaschen „Kästen oder Kartons“
+                              // anklickt, hat gesagt, was die Zahlen sind.
+                              setzeText(zeilenId, { getipptUnter: art })
                             }}
                           />
                           {EINHEIT_NAME[art]}
@@ -848,7 +877,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         value={zeile.text.anzahl}
                         onChange={(e) => {
                           const roh = e.target.value
-                          setzeText(zeilenId, { anzahl: roh })
+                          setzeText(zeilenId, { anzahl: roh, getipptUnter: sichtbar })
                           verteile({ art: 'anzahlSetzen', zeilenId, anzahl: leseAnzahl(roh) })
                         }}
                       />
@@ -878,7 +907,15 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       beschriebenVon={zeile.luecke === 'preis' ? sperrgrundId : undefined}
                       disabled={laeuft}
                       onWert={(neu) => {
-                        setzeText(zeilenId, { preis: neu })
+                        // Getippt ist nur, was den Text aendert: Geldfeld ruft
+                        // onWert auch beim Verlassen auf, und ein blosses
+                        // Hindurchtabben unter „Flaschen“ ordnete sonst
+                        // Zahlen um, die unter einer anderen Einheit entstanden
+                        // sind (Re-Review N-1).
+                        setzeText(
+                          zeilenId,
+                          neu === zeile.text.preis ? { preis: neu } : { preis: neu, getipptUnter: sichtbar },
+                        )
                         // Bei JEDEM Tastendruck geparst und nicht erst beim
                         // Verlassen: Der Knopf soll aufgehen, sobald die Eingabe
                         // stimmt, und nicht erst, wenn jemand aus dem Feld
