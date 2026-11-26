@@ -11,10 +11,7 @@
 
 import { istKalendertag } from '../../lib/datetime'
 import type { GelesenerZettel, Lesemarke, Mengenzeile, ZettelPosten } from './typen'
-import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, zerlegeZeile } from './zeile'
-
-/** Der vordere Rand wie in zeile.ts: alles ausser Buchstabe, Ziffer und "#". */
-const RAND_VORN = /^[^\p{L}\p{N}#]+/u
+import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, RAND_VORN, zerlegeZeile } from './zeile'
 
 /**
  * Regel 2: das erste Wort einer Summenzeile. Nach dem Wort kein Buchstabe,
@@ -24,8 +21,11 @@ const RAND_VORN = /^[^\p{L}\p{N}#]+/u
  */
 const SUMME = /^(?:zu\s*zahlen|gesamt\p{L}*|total|endbetrag|(?:[en]?nd)?s[uü][mhn]{1,3}e)(?!\p{L})/iu
 
-/** Regel 2: Die Zwischensumme ist weder Summe noch Posten. */
-const ZWISCHENSUMME = /^zw(?:ischen)?[-\s]*s[uü][mhn]{1,3}e/iu
+/** Regel 2: Die Zwischensumme ist weder Summe noch Posten, auch als "Zw.-Summe". */
+const ZWISCHENSUMME = /^zw(?:ischen)?[-.\s]*s[uü][mhn]{1,3}e/iu
+
+/** Rulings 4: die Kartenwoerter (Spike parser.mjs:12), fuer Stopp und Nachlauf. */
+const KARTENWOERTER = /kreditkarte|ec[- ]?karte|girocard|visa|mastercard|maestro|kartenzahlung/.source
 
 /**
  * Regel 3 mit Rulings 4: Stoppwoerter nur als ERSTES Wort, sonst beendete
@@ -35,8 +35,10 @@ const ZWISCHENSUMME = /^zw(?:ischen)?[-\s]*s[uü][mhn]{1,3}e/iu
  * gedruckt werden (Steuersatz, Nettobetrag, "MwSteuer" bei Hoffmann).
  * Rueckgeld auch mit 1 oder I statt l (Edeka liest "Rueckge1d").
  */
-const STOPP =
-  /^(?:(?:bar|gegeben|kreditkarte|ec[- ]?karte|girocard|visa|mastercard|maestro|kartenzahlung|r[üu]ckge[l1I]d|ust|kundenbeleg)(?!\p{L})|geg\.|mwst|steuer|netto|brutto)/iu
+const STOPP = new RegExp(
+  String.raw`^(?:(?:bar|gegeben|${KARTENWOERTER}|r[üu]ckge[l1I]d|ust|kundenbeleg)(?!\p{L})|geg\.|mwst|steuer|netto|brutto)`,
+  'iu',
+)
 
 /** Regel 11: Mit der ersten Steuerzeile endet der Nachlauf. */
 const STEUERZEILE = /^(?:mwst|ust(?!\p{L})|steuer|netto|brutto)/iu
@@ -46,7 +48,7 @@ const GEGEBEN = /^(?:(?:bar|gegeben)(?!\p{L})|geg\.)/iu
 const RUECKGELD = /^r[üu]ckge[l1I]d(?!\p{L})/iu
 
 /** Regel 11: ein Kartenwort irgendwo in der Zeile ("Kartenart : girocard"). */
-const KARTENWORT = /(?<!\p{L})(?:kreditkarte|ec[- ]?karte|girocard|visa|mastercard|maestro|kartenzahlung)(?!\p{L})/iu
+const KARTENWORT = new RegExp(String.raw`(?<!\p{L})(?:${KARTENWOERTER})(?!\p{L})`, 'iu')
 
 /** Rulings 4: Zeilen, die mit "Posten:" beginnen, werden uebergangen. */
 const POSTENZAHL = /^posten\s*:/iu
@@ -60,9 +62,11 @@ const ZETTELRABATT = /coupon|gutschein|bonus|%/iu
 /**
  * Regel 12: T.M.JJ oder T.M.JJJJ, Trenner . / -, je ein Leerzeichen erlaubt.
  * Als Vorausschau, damit jede Startstelle einer Zeile geprueft wird und ein
- * ungueltiger Treffer den naechsten nicht verdeckt.
+ * ungueltiger Treffer den naechsten nicht verdeckt. Fixrunde 1: Direkt vor
+ * dem Tag steht weder Ziffer noch Trenner, sonst begaenne in "8.30-12.30"
+ * hinter dem Punkt ein Datum 30-12-30.
  */
-const DATUM = /(?<!\d)(?=(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(?!\d))/g
+const DATUM = /(?<![\d./-])(?=(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(?!\d))/g
 
 /** Regel 1, zweiter Teil: gepruefte Form ohne vorderen Rand und Unterstriche. */
 function pruefform(zeile: string): string {
@@ -179,7 +183,11 @@ function leseBlock(zeilen: readonly string[]): Block {
     let text = teil.name
     const marken: Lesemarke[] = [...teil.marken]
     const zeilenDesPostens = [i]
-    if (wartend !== null && (teil.artikelnummer || ohneNamen(teil.name))) {
+    // Fixrunde 1: Eine Pfandzeile traegt ihren Namen selbst und nimmt nie den
+    // wartenden, auch mit Artikelnummer. Sonst wuerde aus "#12345 Pfandflasche"
+    // unter einer Hinweiszeile Ware mit dem Namen des Hinweises.
+    const eigenesPfand = PFAND.test(teil.name)
+    if (wartend !== null && !eigenesPfand && (teil.artikelnummer || ohneNamen(teil.name))) {
       text = ohneRand(wartend.zeile)
       marken.push('name_aus_vorzeile')
       zeilenDesPostens.unshift(wartend.i)
@@ -211,7 +219,11 @@ function leseBlock(zeilen: readonly string[]): Block {
   return ende(null, null)
 }
 
-/** Regel 8: Pfand und Rabatt an den naechsten Warenposten darueber. */
+/**
+ * Regel 8: Pfand und Rabatt an den naechsten Warenposten darueber. Fixrunde 1:
+ * nur positives Pfand. Negatives ist eine Leergutrueckgabe und gehoert zu
+ * keiner Ware.
+ */
 function haengeAn(alle: readonly Arbeitsposten[]): void {
   let letzteWare: ZettelPosten | null = null
   const mitRabatt = new Set<number>()
@@ -222,7 +234,7 @@ function haengeAn(alle: readonly Arbeitsposten[]): void {
     }
     if (letzteWare === null) continue
     if (posten.art === 'pfand') {
-      posten.gehoertZu = letzteWare.nr
+      if (posten.betragCent > 0) posten.gehoertZu = letzteWare.nr
       continue
     }
     // Das "%" steht oft hinten am Namen, und ohneRand hat es dort abgeschnitten
@@ -389,11 +401,14 @@ export function leseZettel(text: string): GelesenerZettel {
   const kopfEnde = ersteZeilen.length === 0 ? zeilen.length : Math.min(...ersteZeilen)
 
   // Regel 11: Nur ohne Summe zaehlt der Zahlungsblock, gegeben vor Karte.
+  // Fixrunde 1: gegeben minus Rueckgeld nur, wenn BEIDE Betraege lesbar sind.
+  // Ohne lesbares Rueckgeld waere "gegeben" die Summe, und die Probe stimmte
+  // mit einem Geldschein statt mit dem Kassenzettel.
   const nachlauf = leseNachlauf(zeilen, block.nachlaufAb)
   let summeCent = block.summeCent
   let summeQuelle: GelesenerZettel['summeQuelle'] = summeCent === null ? null : 'summenzeile'
-  if (summeCent === null && nachlauf.gegebenCent !== null) {
-    summeCent = nachlauf.gegebenCent - (nachlauf.rueckgeldCent ?? 0)
+  if (summeCent === null && nachlauf.gegebenCent !== null && nachlauf.rueckgeldCent !== null) {
+    summeCent = nachlauf.gegebenCent - nachlauf.rueckgeldCent
     summeQuelle = 'gegeben_minus_rueckgeld'
   } else if (summeCent === null && nachlauf.karteCent !== null) {
     summeCent = nachlauf.karteCent

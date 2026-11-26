@@ -9,8 +9,11 @@
 import { leseZettelbetrag } from '../../lib/money'
 import type { Lesemarke, Mengenzeile, Zeilenteil } from './typen'
 
-/** Vorn bleibt "#" stehen, weil eine Artikelnummer damit beginnen kann. */
-const RAND_VORN = /^[^\p{L}\p{N}#]+/u
+/**
+ * Vorn bleibt "#" stehen, weil eine Artikelnummer damit beginnen kann.
+ * lesen.ts prueft seine Zeilen auf demselben Rand.
+ */
+export const RAND_VORN = /^[^\p{L}\p{N}#]+/u
 const RAND_HINTEN = /[^\p{L}\p{N}]+$/u
 
 /**

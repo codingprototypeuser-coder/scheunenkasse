@@ -213,6 +213,62 @@ describe('leseZettel an synthetischen Zetteln', () => {
     expect(z.posten[1]).toMatchObject({ art: 'rabatt', text: 'Rabatt 10', gehoertZu: null })
   })
 
+  // Fixrunde 1 des Task-Reviews (I1 bis I5) und die bestaetigten Entscheidungen
+
+  it('I1: Oeffnungszeiten sind kein Datum', () => {
+    expect(zettel('Sa 8.30-12.30 Uhr', 'EUR', 'Cola 2,97', 'Summe 2,97', '16.02.18 14:15').datum).toBe('2018-02-16')
+    expect(zettel('Mo-Fr 9.30-12.00', '9.15-11.15', '16.02.18').datum).toBe('2018-02-16')
+  })
+
+  it('I2: Rueckgeldzeile ohne lesbaren Betrag ergibt keine Summe', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Geg. BAR EUR 20,00', 'Rückgeld EUR 17 03')
+    expect(z.summeCent).toBeNull()
+    expect(z.summeQuelle).toBeNull()
+  })
+
+  it('I2: gegeben ganz ohne Rueckgeldzeile ergibt keine Summe', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Geg. BAR EUR 2,97')
+    expect(z.summeCent).toBeNull()
+    expect(z.summeQuelle).toBeNull()
+  })
+
+  it('I3: eine Pfandzeile mit Artikelnummer nimmt nie den wartenden Namen', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Hinweis ohne Betrag', '#12345 Pfandflasche 1,00', 'Summe 3,97')
+    expect(z.posten[1]).toMatchObject({ art: 'pfand', text: 'Pfandflasche', betragCent: 100, gehoertZu: 0, marken: [] })
+    expect(z.nichtZugeordnet).toEqual(['Hinweis ohne Betrag'])
+  })
+
+  it('I4: negatives Leergut haengt an keiner Ware', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Leergut -1,50', 'Summe 1,47')
+    expect(z.posten[1]).toMatchObject({ art: 'pfand', text: 'Leergut', betragCent: -150, gehoertZu: null })
+  })
+
+  it('I5: "Zw.-Summe" ist eine Zwischensumme', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Zw.-Summe 2,97', 'Summe 2,97')
+    expect(z.posten).toHaveLength(1)
+    expect(z.summeCent).toBe(297)
+  })
+
+  it('"Barilla" und "Ustersbacher" sind Ware, kein Stoppwort', () => {
+    const z = zettel('EUR', 'Barilla Spaghetti 1,29', 'Ustersbacher Hell 0,89', 'Summe 2,18')
+    expect(z.posten.map((p) => [p.art, p.text, p.betragCent])).toEqual([
+      ['ware', 'Barilla Spaghetti', 129],
+      ['ware', 'Ustersbacher Hell', 89],
+    ])
+    expect(z.summeCent).toBe(218)
+  })
+
+  it('eine Zeile "Steuersatz" beendet den Block', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Steuersatz 19% 0,47', 'Wasser 0,49')
+    expect(z.posten.map((p) => p.text)).toEqual(['Cola'])
+  })
+
+  it('ohne Posten ist der ganze Text Kopf', () => {
+    const z = leseZettel('nur Kopf\nohne Beträge')
+    expect(z.kopf).toEqual(['nur Kopf', 'ohne Beträge'])
+    expect(z.posten).toEqual([])
+  })
+
   it('ein leerer Text ergibt einen leeren Zettel', () => {
     expect(leseZettel('')).toEqual({
       kopf: [],
