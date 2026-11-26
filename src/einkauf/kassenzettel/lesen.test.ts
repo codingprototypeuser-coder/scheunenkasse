@@ -1,0 +1,227 @@
+import { describe, expect, it } from 'vitest'
+import { FIXTUREN } from './fixtures'
+import { leseZettel } from './lesen'
+import type { ZettelPosten } from './typen'
+
+// Die Erwartungen an die Fixtures stammen aus dem Plan (Task 5): von Hand aus
+// dem OCR-Text abgeleitet und mit den Regeln nachgerechnet. Wo der Plan nur
+// einige Felder nennt, gelten die uebrigen nach den Regeln: keine Menge, keine
+// Korrektur, keine Zugehoerigkeit, kein Packungsvorschlag, keine Marke. Die
+// Rohzeilen (`roh`) prueft ein eigener Fall.
+
+type Zusatz = Partial<Pick<ZettelPosten, 'menge' | 'korrektur' | 'gehoertZu' | 'packungsvorschlag' | 'marken'>>
+
+const posten = (nr: number, art: ZettelPosten['art'], text: string, betragCent: number, zusatz: Zusatz = {}) => ({
+  nr,
+  text,
+  roh: expect.any(String) as unknown as string,
+  art,
+  betragCent,
+  menge: null,
+  korrektur: null,
+  gehoertZu: null,
+  packungsvorschlag: null,
+  marken: [],
+  ...zusatz,
+})
+
+const menge = (anzahl: number, einzelCent: number, abgeleitet = false) => ({ anzahl, einzelCent, abgeleitet })
+
+const zettel = (...zeilen: string[]) => leseZettel(zeilen.join('\n'))
+
+describe('leseZettel an den Fixtures', () => {
+  it('lidl-2018: Mengenzeilen unter ihrem Posten, Pfand mit Menge', () => {
+    const z = leseZettel(FIXTUREN['lidl-2018'])
+    expect(z.posten).toEqual([
+      posten(0, 'ware', 'Milchmischgetränk', 49),
+      posten(1, 'ware', 'Bio Haferdrink', 119, { marken: ['steuerzeichen_als_ziffer'] }),
+      posten(2, 'ware', 'Jacobs Krän. Kräftig', 798, { menge: menge(2, 399) }),
+      posten(3, 'ware', 'Mineralwasser still', 38, { menge: menge(2, 19) }),
+      posten(4, 'pfand', 'Pfand 0,25 EM', 50, { gehoertZu: 3, menge: menge(2, 25) }),
+    ])
+    expect(z.summeCent).toBe(1054)
+    expect(z.summeQuelle).toBe('summenzeile')
+    expect(z.datum).toBe('2018-02-16')
+    expect(z.nichtZugeordnet).toEqual([])
+    expect(z.kopf).toHaveLength(5)
+  })
+
+  it('edeka-2018: SALATBAR beendet den Block nicht, kg-Zeile bleibt uebrig', () => {
+    const z = leseZettel(FIXTUREN['edeka-2018'])
+    expect(z.posten).toEqual([
+      posten(0, 'ware', 'SALATBAR', 370),
+      posten(1, 'ware', 'CLUB-M.GRANAT 0,51', 89),
+      posten(2, 'pfand', 'PFAND', 15, { gehoertZu: 1 }),
+    ])
+    expect(z.summeCent).toBe(474)
+    expect(z.summeQuelle).toBe('summenzeile')
+    expect(z.datum).toBe('2013-02-16')
+    expect(z.nichtZugeordnet).toEqual(['0,374 kg x 3,9) ELR/KE'])
+    expect(z.kopf[4]).toBe('EDEKA Alte Brauere: Person e.K.')
+  })
+
+  it('rewe-2018: ohne Summenzeile kommt die Summe aus gegeben minus Rueckgeld', () => {
+    const z = leseZettel(FIXTUREN['rewe-2018'])
+    expect(z.posten).toEqual([
+      posten(0, 'ware', 'MIO MATE BANANE', 69),
+      posten(1, 'pfand', 'PFAND 0,15 EUR', 15, { gehoertZu: 0 }),
+      posten(2, 'ware', 'LOSCHER CLUBMATE', 89),
+      posten(3, 'pfand', 'PFAND 0,15 EUR', 15, { gehoertZu: 2 }),
+    ])
+    expect(z.summeCent).toBe(188)
+    expect(z.summeQuelle).toBe('gegeben_minus_rueckgeld')
+    expect(z.datum).toBe('2018-02-16')
+  })
+
+  it('aldi-2026: neun Posten, unlesbare Zeilen bleiben uebrig, kein Betrag aus 8410', () => {
+    const z = leseZettel(FIXTUREN['aldi-2026'])
+    expect(z.posten).toEqual([
+      posten(0, 'ware', 'ENERGY 0,575F', 98),
+      posten(1, 'pfand', 'PFANDWERT 0,28 N', 50, { gehoertZu: 0 }),
+      posten(2, 'ware', 'EMMENTALER SCHEIBEN, 2', 498),
+      posten(3, 'ware', 'PROTEIN WRAPS', 149),
+      posten(4, 'ware', 'LACHSFILETPORT. 4X125G', 949),
+      posten(5, 'ware', 'SUPPENGEMÜSE', 199),
+      posten(6, 'ware', 'BIO MÖHREN', 179),
+      posten(7, 'ware', 'SA X', 129),
+      posten(8, 'ware', 'BANANEN zT', 96, { marken: ['rest_ignoriert'] }),
+    ])
+    expect(z.summeCent).toBe(2416)
+    expect(z.summeQuelle).toBe('summenzeile')
+    expect(z.datum).toBe('2026-11-21')
+    expect(z.nichtZugeordnet).toHaveLength(4)
+    expect(z.nichtZugeordnet).toContain('GURKEN 22010 7690€2 1]')
+    expect(z.posten.some((p) => p.betragCent === 8410)).toBe(false)
+  })
+
+  it('hoffmann-links: Name aus der Vorzeile, Mengenzeile passt nicht und wird Korrektur', () => {
+    const z = leseZettel(FIXTUREN['hoffmann-links'])
+    expect(z.posten).toEqual([
+      posten(0, 'ware', 'AXeET Schuuulz Bier 0,331', 5095, {
+        korrektur: { betragCent: 5995, anzahl: 5, einzelCent: 1199 },
+        marken: ['name_aus_vorzeile', 'menge_passt_nicht'],
+      }),
+      posten(1, 'pfand', 'Pfandf]asche 100x0.08', 800, { gehoertZu: 0 }),
+      posten(2, 'pfand', 'Pfandkasten 5x1.50', 750, { gehoertZu: 0 }),
+    ])
+    expect(z.summeCent).toBe(7545)
+    expect(z.summeQuelle).toBe('summenzeile')
+    expect(z.davon).toEqual({ wareCent: 5995, pfandCent: 1550 })
+    expect(z.datum).toBe('2020-04-09')
+  })
+
+  it('hoffmann-rechts: Menge abgeleitet aus dem Kastenpreis, Packung 20', () => {
+    const z = leseZettel(FIXTUREN['hoffmann-rechts'])
+    expect(z.posten).toEqual([
+      posten(0, 'ware', '79 Schüuulz Bier 0,331', 4796, {
+        menge: menge(4, 1199, true),
+        packungsvorschlag: 20,
+        marken: ['name_aus_vorzeile', 'menge_abgeleitet'],
+      }),
+      posten(1, 'pfand', 'Pfandflasche 80x0.08', 640, { gehoertZu: 0 }),
+      posten(2, 'pfand', 'Pfandkasten 4x1.50', 600, { gehoertZu: 0 }),
+    ])
+    expect(z.summeCent).toBe(6036)
+    expect(z.summeQuelle).toBe('summenzeile')
+    expect(z.davon).toEqual({ wareCent: 4796, pfandCent: 1240 })
+    expect(z.datum).toBeNull()
+    expect(z.kopf).toHaveLength(10)
+    expect(z.kopf).toContain('‚HOFFMANN')
+  })
+
+  it('verbindet die Rohzeilen eines Postens in Lesereihenfolge', () => {
+    expect(leseZettel(FIXTUREN['lidl-2018']).posten[2]?.roh).toBe('Jacobs Krän. Kräftig 7,98 A / 2X 3,99')
+    expect(leseZettel(FIXTUREN['hoffmann-rechts']).posten[0]?.roh).toBe(
+      '(79 Schüuulz Bier 0,331 / | Aw 20er KASTEN ä 11,99 / 9812 47.96 1',
+    )
+  })
+})
+
+describe('leseZettel an synthetischen Zetteln', () => {
+  it('haengt die Menge an den Posten darueber und den Rabatt an die Ware', () => {
+    const z = zettel('EUR', 'Cola 2,97', '3 x 0,99', 'Rabatt -0,25', 'Summe 2,72')
+    expect(z.posten[0]).toMatchObject({ text: 'Cola', menge: menge(3, 99) })
+    expect(z.posten[1]).toMatchObject({ art: 'rabatt', betragCent: -25, gehoertZu: 0 })
+    expect(z.summeCent).toBe(272)
+  })
+
+  it('ein Coupon ist ein Zettelrabatt, auch wenn die Ware schon einen Rabatt hat', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Rabatt -0,25', 'Coupon 10% -0,27', 'Summe 2,45')
+    expect(z.posten[1]).toMatchObject({ art: 'rabatt', gehoertZu: 0 })
+    expect(z.posten[2]).toMatchObject({ art: 'rabatt', betragCent: -27, gehoertZu: null })
+  })
+
+  it('ein zweiter Rabatt auf dieselbe Ware ist ein Zettelrabatt', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Rabatt -0,25', 'Aktion -0,10', 'Summe 2,62')
+    expect(z.posten[1]).toMatchObject({ art: 'rabatt', gehoertZu: 0 })
+    expect(z.posten[2]).toMatchObject({ art: 'rabatt', text: 'Aktion', betragCent: -10, gehoertZu: null })
+  })
+
+  it('uebergeht die Zwischensumme', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Zwischensumme 2,97', 'Coupon -0,50', 'Summe 2,47')
+    expect(z.posten).toHaveLength(2)
+    expect(z.posten[0]).toMatchObject({ art: 'ware', text: 'Cola', betragCent: 297 })
+    expect(z.posten[1]).toMatchObject({ art: 'rabatt', text: 'Coupon', betragCent: -50, gehoertZu: null })
+    expect(z.summeCent).toBe(247)
+  })
+
+  it('Pfand zwischen Ware und Rabatt stoert die Zuordnung nicht', () => {
+    const z = zettel('EUR', 'Cola 0,99', 'Pfand 0,25', 'Rabatt -0,10', 'Summe 1,14')
+    expect(z.posten[1]).toMatchObject({ art: 'pfand', gehoertZu: 0 })
+    expect(z.posten[2]).toMatchObject({ art: 'rabatt', gehoertZu: 0 })
+  })
+
+  it('der eindeutige Fall bestimmt den Brauch des Zettels', () => {
+    const z = zettel('EUR', 'A 1,98', '2 x 0,99', 'B 1,98', 'C 0,50', '2 x 0,25', 'Summe 4,46')
+    expect(z.posten.map((p) => [p.text, p.menge])).toEqual([
+      ['A', menge(2, 99)],
+      ['B', null],
+      ['C', menge(2, 25)],
+    ])
+    expect(z.summeCent).toBe(446)
+  })
+
+  it('eine Summenzeile ohne lesbaren Betrag beendet den Block und ergibt keine Summe', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'SUMHE___ ER 188')
+    expect(z.posten).toHaveLength(1)
+    expect(z.summeCent).toBeNull()
+    expect(z.summeQuelle).toBeNull()
+  })
+
+  it('ueberspringt ein ungueltiges Datum und nimmt das naechste', () => {
+    expect(zettel('30.02.26 12:00', '01.03.26', 'EUR', 'Cola 2,97', 'Summe 2,97').datum).toBe('2026-03-01')
+  })
+
+  it('ohne Summenzeile gilt der Kartenbetrag', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'Kartenzahlung', 'EUR 2,97')
+    expect(z.posten).toHaveLength(1)
+    expect(z.summeCent).toBe(297)
+    expect(z.summeQuelle).toBe('kartenbetrag')
+  })
+
+  it('liest die Summe aus der reinen Betragszeile direkt nach der Summenzeile', () => {
+    const z = zettel('EUR', 'Cola 2,97', 'SUMME', '2,97', 'davon Ware 2,97')
+    expect(z.posten).toHaveLength(1)
+    expect(z.summeCent).toBe(297)
+    expect(z.summeQuelle).toBe('summenzeile')
+    expect(z.davon).toEqual({ wareCent: 297, pfandCent: null })
+  })
+
+  it('ein Prozentzeichen in der Rabattzeile macht einen Zettelrabatt', () => {
+    // ohneRand nimmt das "%" hinten vom Namen; gelesen wird deshalb die Zeile.
+    const z = zettel('EUR', 'Cola 2,97', 'Rabatt 10% -0,30', 'Summe 2,67')
+    expect(z.posten[1]).toMatchObject({ art: 'rabatt', text: 'Rabatt 10', gehoertZu: null })
+  })
+
+  it('ein leerer Text ergibt einen leeren Zettel', () => {
+    expect(leseZettel('')).toEqual({
+      kopf: [],
+      posten: [],
+      nichtZugeordnet: [],
+      summeCent: null,
+      summeQuelle: null,
+      davon: { wareCent: null, pfandCent: null },
+      datum: null,
+    })
+  })
+})

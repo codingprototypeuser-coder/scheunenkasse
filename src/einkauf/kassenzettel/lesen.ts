@@ -1,0 +1,412 @@
+// Einen ganzen Kassenzettel lesen (F-74, Etappe 2).
+//
+// Eine reine Funktion: Sie bekommt den erkannten Text und liefert Kopf,
+// Posten (Ware, Pfand, Rabatt), die Zeilen, die nichts wurden, die Summe, die
+// "davon"-Zeilen und das Datum. Was eine einzelne Zeile ist, entscheidet
+// zeile.ts; hier steht nur, wie die Zeilen zusammengehoeren. Die Nummern in
+// den Kommentaren sind die Regeln des Plans (Task 5), "Rulings" die
+// Entscheidungen des Controllers dazu. Grundsatz wie dort: lieber eine Zeile
+// nicht lesen als falsch lesen. Was nicht zuzuordnen ist, steht in
+// `nichtZugeordnet`, damit die Pruefung es zeigen kann.
+
+import { istKalendertag } from '../../lib/datetime'
+import type { GelesenerZettel, Lesemarke, Mengenzeile, ZettelPosten } from './typen'
+import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, zerlegeZeile } from './zeile'
+
+/** Der vordere Rand wie in zeile.ts: alles ausser Buchstabe, Ziffer und "#". */
+const RAND_VORN = /^[^\p{L}\p{N}#]+/u
+
+/**
+ * Regel 2: das erste Wort einer Summenzeile. Nach dem Wort kein Buchstabe,
+ * damit "Summenkarte" keine ist; nur "gesamt" darf weitergehen
+ * (Gesamtbetrag, Gesamtsumme). Das letzte Muster deckt Summe, SUME, SUHHE,
+ * SUMHE, Endsumme und das gelesene "Nndsumme".
+ */
+const SUMME = /^(?:zu\s*zahlen|gesamt\p{L}*|total|endbetrag|(?:[en]?nd)?s[uü][mhn]{1,3}e)(?!\p{L})/iu
+
+/** Regel 2: Die Zwischensumme ist weder Summe noch Posten. */
+const ZWISCHENSUMME = /^zw(?:ischen)?[-\s]*s[uü][mhn]{1,3}e/iu
+
+/**
+ * Regel 3 mit Rulings 4: Stoppwoerter nur als ERSTES Wort, sonst beendete
+ * "bar" aus "SALATBAR" den Block vor dem ersten Posten. Die meisten stehen
+ * als ganzes Wort (kein Buchstabe danach: "Barilla" und "Ustersbacher" sind
+ * Ware). Die Steuerwoerter sind Wortstaemme, weil sie zusammengesetzt
+ * gedruckt werden (Steuersatz, Nettobetrag, "MwSteuer" bei Hoffmann).
+ * Rueckgeld auch mit 1 oder I statt l (Edeka liest "Rueckge1d").
+ */
+const STOPP =
+  /^(?:(?:bar|gegeben|kreditkarte|ec[- ]?karte|girocard|visa|mastercard|maestro|kartenzahlung|r[üu]ckge[l1I]d|ust|kundenbeleg)(?!\p{L})|geg\.|mwst|steuer|netto|brutto)/iu
+
+/** Regel 11: Mit der ersten Steuerzeile endet der Nachlauf. */
+const STEUERZEILE = /^(?:mwst|ust(?!\p{L})|steuer|netto|brutto)/iu
+
+/** Regel 11: gegeben und Rueckgeld im Nachlauf, wieder als erstes Wort. */
+const GEGEBEN = /^(?:(?:bar|gegeben)(?!\p{L})|geg\.)/iu
+const RUECKGELD = /^r[üu]ckge[l1I]d(?!\p{L})/iu
+
+/** Regel 11: ein Kartenwort irgendwo in der Zeile ("Kartenart : girocard"). */
+const KARTENWORT = /(?<!\p{L})(?:kreditkarte|ec[- ]?karte|girocard|visa|mastercard|maestro|kartenzahlung)(?!\p{L})/iu
+
+/** Rulings 4: Zeilen, die mit "Posten:" beginnen, werden uebergangen. */
+const POSTENZAHL = /^posten\s*:/iu
+
+/** Regel 6: Pfand, Pfandflasche, Pfandkasten, Pfandwert, Leergut ... */
+const PFAND = /^(?:pfand|leergut|einweg|mehrweg)/iu
+
+/** Regel 8: ein Rabatt auf den ganzen Zettel. */
+const ZETTELRABATT = /coupon|gutschein|bonus|%/iu
+
+/**
+ * Regel 12: T.M.JJ oder T.M.JJJJ, Trenner . / -, je ein Leerzeichen erlaubt.
+ * Als Vorausschau, damit jede Startstelle einer Zeile geprueft wird und ein
+ * ungueltiger Treffer den naechsten nicht verdeckt.
+ */
+const DATUM = /(?<!\d)(?=(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(?!\d))/g
+
+/** Regel 1, zweiter Teil: gepruefte Form ohne vorderen Rand und Unterstriche. */
+function pruefform(zeile: string): string {
+  return zeile.replace(RAND_VORN, '').replace(/_/g, '')
+}
+
+/** Ein Posten waehrend des Lesens, mit dem, was nur hier gebraucht wird. */
+interface Arbeitsposten {
+  posten: ZettelPosten
+  zeilen: number[] // Indizes der Rohzeilen des Postens
+  betragszeile: string
+  packung: number | null // aus der zugeordneten Mengenzeile
+  mengeVergeben: boolean // traegt schon Menge, Ableitung oder Korrektur
+}
+
+type Eintrag = { art: 'posten'; a: Arbeitsposten } | { art: 'menge'; m: Mengenzeile; i: number }
+
+/** Eine Zeile ohne Betrag, die als Name des naechsten Postens wartet (Regel 5). */
+interface Wartend {
+  zeile: string
+  i: number
+  imBlock: boolean
+}
+
+interface Block {
+  eintraege: Eintrag[]
+  nichtZugeordnet: string[]
+  summeCent: number | null
+  nachlaufAb: number | null // erste Zeile des Nachlaufs, null ohne Blockende
+}
+
+/** Regel 6: weniger als zwei Buchstaben im Namen. */
+function ohneNamen(name: string): boolean {
+  return (name.match(/\p{L}/gu) ?? []).length < 2
+}
+
+/** Regel 2, dritter Punkt (Rulings 2): der Betrag einer Summenzeile, ohne Blockmodus. */
+function summeAb(zeilen: readonly string[], i: number): { cent: number | null; nachlaufAb: number } {
+  const eigen = zerlegeZeile(zeilen[i] ?? '', false)
+  if (eigen !== null) return { cent: eigen.cent, nachlaufAb: i + 1 }
+  // Die reine Betragszeile direkt danach: nichts ausser dem Betrag (und Rand).
+  const naechste = zeilen[i + 1]
+  const danach = naechste === undefined ? null : zerlegeZeile(naechste, false)
+  if (danach !== null && danach.name === '') return { cent: danach.cent, nachlaufAb: i + 2 }
+  return { cent: null, nachlaufAb: i + 1 }
+}
+
+/** Regeln 2 bis 7: liest Zeile fuer Zeile bis zum Ende des Warenblocks. */
+function leseBlock(zeilen: readonly string[]): Block {
+  const eintraege: Eintrag[] = []
+  const nichtZugeordnet: string[] = []
+  let imBlock = false
+  let wartend: Wartend | null = null
+
+  // Regel 5: Eine im Block entstandene Namenszeile, die kein Posten nahm,
+  // bleibt sichtbar; eine aus dem Kopf verfaellt still.
+  const verwirf = () => {
+    if (wartend?.imBlock === true) nichtZugeordnet.push(wartend.zeile)
+    wartend = null
+  }
+  const ende = (summeCent: number | null, nachlaufAb: number | null): Block => {
+    verwirf()
+    return { eintraege, nichtZugeordnet, summeCent, nachlaufAb }
+  }
+
+  for (const [i, zeile] of zeilen.entries()) {
+    const pruef = pruefform(zeile)
+
+    // Regel 2
+    if (ZWISCHENSUMME.test(pruef)) continue
+    if (SUMME.test(pruef)) {
+      const summe = summeAb(zeilen, i)
+      return ende(summe.cent, summe.nachlaufAb)
+    }
+
+    // Regel 3. Rulings 3: Der Nachlauf beginnt MIT der Stoppzeile, denn
+    // "Geg. BAR EUR 2,00" ist selbst der gegebene Betrag.
+    if (POSTENZAHL.test(pruef)) continue
+    if (STOPP.test(pruef)) {
+      if (imBlock) return ende(null, i)
+      continue
+    }
+    if (/^eur$/iu.test(ohneRand(pruef))) {
+      imBlock = true
+      continue
+    }
+
+    // Regel 4. Die Mengenzeile gehoert schon zu einem Posten; mit ihr
+    // beginnt der Block wie mit dem ersten Betrag (Regel 7).
+    const menge = leseMengenzeile(zeile)
+    if (menge !== null) {
+      eintraege.push({ art: 'menge', m: menge, i })
+      imBlock = true
+      continue
+    }
+    if (istKgZeile(zeile)) {
+      nichtZugeordnet.push(zeile)
+      continue
+    }
+
+    // Regel 5
+    const teil = zerlegeZeile(zeile, imBlock)
+    if (teil === null) {
+      if (/\p{L}{3,}/u.test(zeile)) {
+        verwirf()
+        wartend = { zeile, i, imBlock }
+      } else if (imBlock && /\d/.test(zeile)) {
+        nichtZugeordnet.push(zeile)
+      }
+      continue
+    }
+
+    // Regel 6
+    let text = teil.name
+    const marken: Lesemarke[] = [...teil.marken]
+    const zeilenDesPostens = [i]
+    if (wartend !== null && (teil.artikelnummer || ohneNamen(teil.name))) {
+      text = ohneRand(wartend.zeile)
+      marken.push('name_aus_vorzeile')
+      zeilenDesPostens.unshift(wartend.i)
+      wartend = null
+    } else {
+      // Im Kopf ist ein Betrag ohne Namen kein Posten ("16225 0,50"), im
+      // Block schon: Dort steht er zwischen Waren.
+      if (!imBlock && ohneNamen(teil.name)) continue
+      // Ein Posten mit eigenem Namen beendet das Warten: Der Name gehoerte
+      // zu keinem Betrag.
+      verwirf()
+    }
+    imBlock = true
+    const art: ZettelPosten['art'] = PFAND.test(text) ? 'pfand' : teil.cent < 0 ? 'rabatt' : 'ware'
+    const posten: ZettelPosten = {
+      nr: eintraege.filter((e) => e.art === 'posten').length,
+      text: text.slice(0, 200),
+      roh: '',
+      art,
+      betragCent: teil.cent,
+      menge: null,
+      korrektur: null,
+      gehoertZu: null,
+      packungsvorschlag: null,
+      marken,
+    }
+    eintraege.push({ art: 'posten', a: { posten, zeilen: zeilenDesPostens, betragszeile: zeile, packung: null, mengeVergeben: false } })
+  }
+  return ende(null, null)
+}
+
+/** Regel 8: Pfand und Rabatt an den naechsten Warenposten darueber. */
+function haengeAn(alle: readonly Arbeitsposten[]): void {
+  let letzteWare: ZettelPosten | null = null
+  const mitRabatt = new Set<number>()
+  for (const { posten, betragszeile } of alle) {
+    if (posten.art === 'ware') {
+      letzteWare = posten
+      continue
+    }
+    if (letzteWare === null) continue
+    if (posten.art === 'pfand') {
+      posten.gehoertZu = letzteWare.nr
+      continue
+    }
+    // Das "%" steht oft hinten am Namen, und ohneRand hat es dort abgeschnitten
+    // ("Rabatt 10% -0,30" heisst "Rabatt 10"). Deshalb auch die Zeile selbst.
+    const aufDenZettel = ZETTELRABATT.test(posten.text) || ZETTELRABATT.test(betragszeile)
+    if (!mitRabatt.has(letzteWare.nr) && !aufDenZettel) {
+      posten.gehoertZu = letzteWare.nr
+      mitRabatt.add(letzteWare.nr)
+    }
+  }
+}
+
+/**
+ * Regel 9. Nachbarn einer Mengenzeile sind die Posten jeder Art direkt vor
+ * und direkt nach ihr in der Lesereihenfolge, ohne eine andere Mengenzeile
+ * dazwischen, die noch keine Mengenzeile tragen (auch keine Ableitung oder
+ * Korrektur). Erst die eindeutigen Faelle; ihre Mehrheit bestimmt den Brauch
+ * des Zettels (Mengenzeile UNTER ihrem Posten wie bei Lidl oder UEBER ihm wie
+ * bei Aldi und Hoffmann), und der entscheidet die uebrigen.
+ */
+function ordneMengenZu(eintraege: readonly Eintrag[], zeilen: readonly string[], nichtZugeordnet: string[]): void {
+  const nachbarn = (k: number) => {
+    const vor = eintraege[k - 1]
+    const nach = eintraege[k + 1]
+    return {
+      oben: vor?.art === 'posten' && !vor.a.mengeVergeben ? vor.a : null,
+      unten: nach?.art === 'posten' && !nach.a.mengeVergeben ? nach.a : null,
+    }
+  }
+  const passt = (m: Mengenzeile, a: Arbeitsposten) =>
+    m.anzahl !== null && Math.abs(m.anzahl * m.einzelCent - a.posten.betragCent) <= 1
+  const vergib = (m: Mengenzeile, i: number, a: Arbeitsposten) => {
+    a.mengeVergeben = true
+    a.packung = m.packung
+    a.zeilen.push(i)
+  }
+  const setzeMenge = (m: Mengenzeile, i: number, a: Arbeitsposten, anzahl: number) => {
+    a.posten.menge = { anzahl, einzelCent: m.einzelCent, abgeleitet: false }
+    vergib(m, i, a)
+  }
+
+  let ueber = 0
+  let unter = 0
+  const offen: { m: Mengenzeile; i: number; k: number }[] = []
+  for (const [k, e] of eintraege.entries()) {
+    if (e.art !== 'menge') continue
+    const { m, i } = e
+    const { oben, unten } = nachbarn(k)
+    const po = oben !== null && passt(m, oben)
+    const pu = unten !== null && passt(m, unten)
+    if (po && !pu && oben !== null && m.anzahl !== null) {
+      setzeMenge(m, i, oben, m.anzahl)
+      unter++
+    } else if (pu && !po && unten !== null && m.anzahl !== null) {
+      setzeMenge(m, i, unten, m.anzahl)
+      ueber++
+    } else {
+      offen.push({ m, i, k })
+    }
+  }
+
+  const brauch = ueber > unter ? 'ueber' : unter > ueber ? 'unter' : null
+  for (const { m, i, k } of offen) {
+    const { oben, unten } = nachbarn(k)
+    const ziel = oben !== null && unten !== null ? (brauch === 'ueber' ? unten : oben) : (oben ?? unten)
+    if (ziel === null) {
+      nichtZugeordnet.push(zeilen[i] ?? '')
+      continue
+    }
+    const betrag = ziel.posten.betragCent
+    if (m.anzahl !== null && passt(m, ziel)) {
+      setzeMenge(m, i, ziel, m.anzahl)
+    } else if (m.anzahl === null && m.einzelCent > 0 && betrag % m.einzelCent === 0 && betrag >= m.einzelCent) {
+      // Hoffmann rechts: "20er KASTEN a 11,99" ohne Anzahl, 47,96 = 4 x 11,99
+      ziel.posten.menge = { anzahl: betrag / m.einzelCent, einzelCent: m.einzelCent, abgeleitet: true }
+      ziel.posten.marken.push('menge_abgeleitet')
+      vergib(m, i, ziel)
+    } else if (m.anzahl !== null) {
+      ziel.posten.korrektur = { betragCent: m.anzahl * m.einzelCent, anzahl: m.anzahl, einzelCent: m.einzelCent }
+      ziel.posten.marken.push('menge_passt_nicht')
+      vergib(m, i, ziel)
+    } else {
+      nichtZugeordnet.push(zeilen[i] ?? '')
+    }
+  }
+}
+
+interface Nachlauf {
+  wareCent: number | null
+  pfandCent: number | null
+  gegebenCent: number | null
+  rueckgeldCent: number | null
+  karteCent: number | null
+}
+
+/** Regel 11: hoechstens 14 Zeilen ab Blockende, bis zur ersten Steuerzeile. */
+function leseNachlauf(zeilen: readonly string[], ab: number | null): Nachlauf {
+  const n: Nachlauf = { wareCent: null, pfandCent: null, gegebenCent: null, rueckgeldCent: null, karteCent: null }
+  if (ab === null) return n
+  let kartenzeile: number | null = null
+  for (const [k, zeile] of zeilen.slice(ab, ab + 14).entries()) {
+    const pruef = pruefform(zeile)
+    if (STEUERZEILE.test(pruef)) break
+    const cent = zerlegeZeile(zeile, false)?.cent ?? null
+    if (/^davon\s+ware/iu.test(pruef)) {
+      n.wareCent ??= cent
+    } else if (/^davon\s+pfand/iu.test(pruef)) {
+      n.pfandCent ??= cent
+    } else if (RUECKGELD.test(pruef)) {
+      n.rueckgeldCent ??= cent === null ? null : Math.abs(cent)
+    } else if (GEGEBEN.test(pruef)) {
+      n.gegebenCent ??= cent
+    } else if (KARTENWORT.test(pruef)) {
+      kartenzeile = k
+      n.karteCent ??= cent
+    } else if (kartenzeile !== null && k - kartenzeile <= 4 && /^eur$/iu.test(zerlegeZeile(zeile, false)?.name ?? '')) {
+      // "EUR 24,16" unter "Kartenzahlung" (Aldi)
+      n.karteCent ??= cent
+    }
+  }
+  return n
+}
+
+/** Regel 12: das erste gueltige Datum des ganzen Zettels als 'JJJJ-MM-TT'. */
+function leseDatum(zeilen: readonly string[]): string | null {
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(DATUM)) {
+      const [, tag = '', monat = '', jahrText = ''] = treffer
+      const jahr = jahrText.length === 2 ? 2000 + Number(jahrText) : Number(jahrText)
+      if (jahr < 2000 || jahr > 2099) continue
+      const kandidat = `${jahr}-${monat.padStart(2, '0')}-${tag.padStart(2, '0')}`
+      if (istKalendertag(kandidat)) return kandidat
+    }
+  }
+  return null
+}
+
+/** Liest den erkannten Text eines Kassenzettels. */
+export function leseZettel(text: string): GelesenerZettel {
+  // Regel 1, erster Teil
+  const zeilen = text
+    .split('\n')
+    .map((z) => z.replace(/\s+/g, ' ').trim())
+    .filter((z) => z !== '')
+
+  const block = leseBlock(zeilen)
+  const { eintraege, nichtZugeordnet } = block
+  const alle = eintraege.flatMap((e) => (e.art === 'posten' ? [e.a] : []))
+  haengeAn(alle)
+  ordneMengenZu(eintraege, zeilen, nichtZugeordnet)
+
+  for (const a of alle) {
+    // Regel 10
+    if (a.posten.art === 'ware') a.posten.packungsvorschlag = a.packung ?? packungAusText(a.posten.text)
+    a.posten.roh = [...a.zeilen]
+      .sort((x, y) => x - y)
+      .map((i) => zeilen[i] ?? '')
+      .join(' / ')
+  }
+
+  // Regel 7: Kopf sind die Zeilen vor der ersten, die zu einem Posten
+  // gehoert (Name, Menge oder Betrag). Ohne solche Zeile ist alles Kopf.
+  const ersteZeilen = eintraege.map((e) => (e.art === 'menge' ? e.i : Math.min(...e.a.zeilen)))
+  const kopfEnde = ersteZeilen.length === 0 ? zeilen.length : Math.min(...ersteZeilen)
+
+  // Regel 11: Nur ohne Summe zaehlt der Zahlungsblock, gegeben vor Karte.
+  const nachlauf = leseNachlauf(zeilen, block.nachlaufAb)
+  let summeCent = block.summeCent
+  let summeQuelle: GelesenerZettel['summeQuelle'] = summeCent === null ? null : 'summenzeile'
+  if (summeCent === null && nachlauf.gegebenCent !== null) {
+    summeCent = nachlauf.gegebenCent - (nachlauf.rueckgeldCent ?? 0)
+    summeQuelle = 'gegeben_minus_rueckgeld'
+  } else if (summeCent === null && nachlauf.karteCent !== null) {
+    summeCent = nachlauf.karteCent
+    summeQuelle = 'kartenbetrag'
+  }
+
+  return {
+    kopf: zeilen.slice(0, kopfEnde),
+    posten: alle.map((a) => a.posten),
+    nichtZugeordnet,
+    summeCent,
+    summeQuelle,
+    davon: { wareCent: nachlauf.wareCent, pfandCent: nachlauf.pfandCent },
+    datum: leseDatum(zeilen),
+  }
+}
