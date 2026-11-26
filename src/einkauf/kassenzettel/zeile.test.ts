@@ -56,6 +56,13 @@ describe('zerlegeZeile', () => {
       ['frei stehendes Minus vor dem Betrag', 'Rabatt - 0,25', true, null],
       ['frei stehendes Minus vor Regel 8', 'Rabatt - 025', true, null],
       ['frei stehendes Minus am Zeilenanfang', '- 0,25', true, null],
+      // Nachtrag zu Befund 1: jeder Strich direkt vor dem Betrag, auch am
+      // Namen, doppelt oder als Halbgeviert- und Geviertstrich.
+      ['Strich am Namen vor dem Betrag', 'Rabatt- 0,25', true, null],
+      ['doppelter Strich vor dem Betrag', 'Rabatt -- 0,25', true, null],
+      ['Halbgeviertstrich vor dem Betrag', 'Rabatt – 0,25', true, null],
+      ['Geviertstrich vor Regel 8', 'Rabatt — 025', true, null],
+      ['Strich im Namen bleibt stehen', 'Coca-Cola 0,99', true, { name: 'Coca-Cola', cent: 99, marken: [], artikelnummer: false }],
       // Fixrunde 1, Befund 2: Eine Literangabe wird nicht repariert, sonst
       // wird aus "0,5l" der Betrag 0,51.
       ['Literangabe am Ende ist kein Betrag', 'Augustiner Hell 0,5l', true, null],

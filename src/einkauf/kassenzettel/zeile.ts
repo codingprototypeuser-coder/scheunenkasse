@@ -76,11 +76,15 @@ const REST_ZIFFERN = /^\s+\d{3,4}\s*$/
 const OHNE_KOMMA = /\s(\d{3,4})(?!\d)/g
 
 /**
- * Fixrunde 1: ein frei stehendes Minus am Ende des Textes vor dem Betrag.
- * Ob es zum Betrag gehoert, ist nicht lesbar; ohne diese Pruefung fiele es mit
- * dem Rand weg, und aus "Rabatt - 0,25" wuerde ein positiver Posten.
+ * Fixrunde 1: ein oder mehrere Striche (Bindestrich, Halbgeviert- oder
+ * Geviertstrich) am Ende des Textes vor dem Betrag, Leerraum dahinter egal.
+ * Ein Strich direkt vor dem Betrag ist auf Kassenzetteln ein Minus, das die
+ * Texterkennung abgerueckt oder verlesen hat. Ohne diese Pruefung fiele er mit
+ * dem Rand weg, und aus "Rabatt - 0,25" wuerde ein positiver Posten ohne
+ * Marke. Lieber nicht lesen als falsch lesen. Ein Strich IM Namen
+ * ("Coca-Cola") steht nicht am Ende und bleibt unberuehrt.
  */
-const FREIES_MINUS = /(?:^|\s)-\s?$/
+const STRICH_DAVOR = /[-–—]\s*$/
 
 /**
  * Zerlegt eine Zeile in Name und Betrag, oder null, wenn sie keinen Betrag
@@ -115,11 +119,11 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   const artikelnummer = nummer !== null
   if (nummer !== null) s = s.slice(nummer[0].length)
 
-  // Das frei stehende Minus wird auf dem Text VOR dem Abstreifen gesucht,
-  // sonst faende es "- 0,25" am Zeilenanfang nicht. Regel 5 aendert nur hinter
+  // Der Strich vor dem Betrag wird auf dem Text VOR dem Abstreifen gesucht,
+  // sonst faende er "- 0,25" am Zeilenanfang nicht. Regel 5 aendert nur hinter
   // dem Betrag, der Versatz gilt deshalb fuer jede Stelle davor.
   const versatz = gelesen.length - s.length
-  const minusDavor = (stelle: number) => FREIES_MINUS.test(gelesen.slice(0, versatz + stelle))
+  const strichDavor = (stelle: number) => STRICH_DAVOR.test(gelesen.slice(0, versatz + stelle))
 
   // Regel 5
   if (ANGEKLEBT.test(s)) {
@@ -131,9 +135,9 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   const letzter = [...s.matchAll(BETRAG)].at(-1)
   if (letzter !== undefined) {
     const cent = leseZettelbetrag(letzter[0])
-    // Zwei Vorzeichen zugleich ("-0,25-") sind ein Lesefehler, ein frei
-    // stehendes Minus davor ist nicht lesbar. Beides ist kein Betrag.
-    if (cent === null || minusDavor(letzter.index)) return null
+    // Zwei Vorzeichen zugleich ("-0,25-") sind ein Lesefehler, ein Strich
+    // davor ist nicht lesbar. Beides ist kein Betrag.
+    if (cent === null || strichDavor(letzter.index)) return null
     const rest = s.slice(letzter.index + letzter[0].length)
     if (!STEUER_REST.test(rest)) {
       // E14: Kein Betrag ohne Komma, wenn einer mit Komma dasteht.
@@ -148,7 +152,7 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   if (ziffern === undefined) return null
   const vorn = s.slice(0, ziffern.index)
   const kennzeichen = STEUER_REST.exec(s.slice(ziffern.index + ziffern[0].length))
-  if (kennzeichen === null || !/\p{L}/u.test(vorn) || minusDavor(ziffern.index)) return null
+  if (kennzeichen === null || !/\p{L}/u.test(vorn) || strichDavor(ziffern.index)) return null
   if (!imBlock && kennzeichen[1] === undefined) return null
   marken.push('komma_eingefuegt')
   return { name: ohneRand(vorn), cent: Number(ziffern[1]), marken, artikelnummer }
