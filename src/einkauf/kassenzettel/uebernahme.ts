@@ -141,8 +141,11 @@ type Platz = { art: 'bleibt'; position: ErfassungsPosition } | { art: 'gruppe'; 
  *    Vorzeichen und die 0 durch, und im Zusammenfassen ginge der Fehler still
  *    in einem buchbaren Ergebnis auf. So bleibt die Zeile stehen, und SK042
  *    nennt sie beim Speichern.
- * 3. Die ERSTE unvollstaendige Formularzeile eines Getraenks vom Zettel nimmt
- *    dessen ersten Zettelteil auf; eine zweite bleibt, wie sie ist.
+ * 3. Die ERSTE Formularzeile eines Getraenks vom Zettel, deren Zahlenfelder
+ *    (Anzahl, Preis, Packungsgroesse) alle leer sind, nimmt dessen ersten
+ *    Zettelteil auf. Jede andere unvollstaendige bleibt, wie sie ist, auch
+ *    eine halb getippte mit Getraenk und einer Zahl (Endabnahme F6); die
+ *    Zettelzeile kommt dann als eigene Zeile dazu.
  * 4. Je Getraenk vom Zettel eine Gruppe aus vollstaendigen Formularzeilen und
  *    Zettelteilen, am Platz ihres ersten Teils, sonst angehaengt in
  *    Zettelreihenfolge.
@@ -218,7 +221,8 @@ export function uebernimm(
       continue
     }
     const erster = gruppe.zettel[0]
-    if (gruppe.aufgefuellt === null && erster !== undefined) {
+    const text = formular.texte[position.zeilenId] ?? LEERER_TEXT
+    if (gruppe.aufgefuellt === null && erster !== undefined && zahlenfelderLeer(position, text)) {
       gruppe.aufgefuellt = position.zeilenId
       gruppe.quellen.push(erster)
       verankere(gruppe)
@@ -281,6 +285,22 @@ export function uebernimm(
     sperren: SPERR_REIHENFOLGE.filter((sperre) => sperren.has(sperre)),
     uebernommenCent,
   }
+}
+
+/**
+ * Regel 3: Stehen alle Zahlenfelder der Zeile leer? Gemessen am Rohtext UND an
+ * den gelesenen Werten, weil eine Zeile auch ohne Rohtext hereinkommen kann;
+ * eine Zahl an einer der beiden Stellen heisst „angefangen“.
+ */
+function zahlenfelderLeer(position: ErfassungsPosition, text: Zeilentext): boolean {
+  return (
+    text.anzahl === '' &&
+    text.preis === '' &&
+    text.packung === '' &&
+    position.anzahlGebinde === null &&
+    position.preisJeGebindeCent === null &&
+    !(position.einheit.art === 'packung' && position.einheit.groesse !== null)
+  )
 }
 
 function kastengroesseVon(kastengroessen: ReadonlyMap<string, number>, artikelId: string): number {

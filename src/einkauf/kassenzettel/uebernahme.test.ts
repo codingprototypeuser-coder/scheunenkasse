@@ -331,6 +331,40 @@ describe('uebernimm', () => {
     expect(e.naechsteZeile).toBe(3)
   })
 
+  // Endabnahme F6 (A-M1): Aufgefuellt wird nur eine Zeile, die ausser dem
+  // Getraenk nichts traegt. Eine halb getippte bleibt; sonst ueberschriebe der
+  // Zettel die „5“ Kaesten ohne Satz.
+  it('F6: eine halb getippte Zeile (Getraenk und Anzahl, kein Preis) bleibt stehen, die Zettelzeile kommt dazu', () => {
+    const z1 = position('z1', 'A', KASTEN, 5, null)
+    const text1: Zeilentext = { ...LEERER_TEXT, anzahl: '5', anzahlUnter: 'kasten' }
+    const formular = { positionen: [z1], texte: { z1: text1 }, naechsteZeile: 2 }
+    const e = uebernimm(formular, [zeile('A', FLASCHE, 2, 99)], KG)
+
+    expect(e.positionen).toEqual([
+      z1,
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 99, einheit: FLASCHE },
+    ])
+    expect(e.positionen[0]).toBe(z1)
+    expect(e.texte.z1).toBe(text1)
+    expect(e.texte.z2).toEqual(zeilentextFuer(FLASCHE, 24, 2, 99))
+    expect(e.naechsteZeile).toBe(3)
+    expect(e.zusammenfassungen).toEqual([])
+    expect(e.uebernommenCent).toBe(198)
+  })
+
+  it('F6: ebenso eine Zeile, in der nur die Flaschen je Packung stehen', () => {
+    const z1 = position('z1', 'A', packung(6), null, null)
+    const text1: Zeilentext = { ...LEERER_TEXT, packung: '6' }
+    const formular = { positionen: [z1], texte: { z1: text1 }, naechsteZeile: 2 }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+
+    expect(e.positionen).toEqual([
+      z1,
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+    ])
+    expect(e.positionen[0]).toBe(z1)
+  })
+
   it('vollstaendige und unvollstaendige Zeile desselben Getraenks: eine Gruppe am Platz der ersten, Teile in Leserichtung', () => {
     const formular = {
       positionen: [position('z1', 'A', KASTEN, 2, 1599), position('z2', 'A', KASTEN, null, null)],
