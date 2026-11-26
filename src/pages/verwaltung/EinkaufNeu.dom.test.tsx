@@ -600,6 +600,59 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(true)
   })
 
+  // Re-Review R16, P2: Es zaehlt je Feld, unter welcher Einheit die Zahl
+  // entstand, die JETZT dasteht. 3 Kaesten, ein Abstecher auf ein Getraenk mit
+  // Kastengroesse 1, dort eine 1 in den Preis getippt und wieder geloescht:
+  // Die einzige stehende Zahl wurde unter „Kästen oder Kartons“ eingetragen.
+  // Mit einem Stempel fuer die ganze Zeile gingen 3 Flaschen hinaus statt 72.
+  it('schreibt „Flaschen“ nicht fest, wenn dort nur ein Preis getippt und wieder gelöscht wurde', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    const preisFlasche = screen.getByLabelText('Preis je Flasche')
+    fireEvent.change(preisFlasche, { target: { value: '1' } })
+    fireEvent.change(preisFlasche, { target: { value: '' } })
+    fireEvent.blur(preisFlasche)
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    // Vor jedem Griff auf die Beschriftung „Preis je Kasten oder Karton“: Stuende
+    // die Zeile auf „Flaschen“, hiesse das Feld anders, und der Fall fiele am
+    // Griff statt an der Einheit.
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '15,99' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null },
+    ])
+  })
+
+  // Re-Review R16, P1: Ein geleertes Feld ist nicht unter „Flaschen“
+  // eingetragen. 3 zu 15,99 unter „Kästen oder Kartons“, ein Abstecher auf ein
+  // Getraenk mit Kastengroesse 1, dort nur die Anzahl geleert: Der Preis, der
+  // noch steht, gilt weiter je Kasten oder Karton.
+  it('schreibt „Flaschen“ nicht fest, wenn dort nur die Anzahl geleert wurde', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
+    const preis = screen.getByLabelText('Preis je Kasten oder Karton')
+    fireEvent.change(preis, { target: { value: '15,99' } })
+    fireEvent.blur(preis)
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+    expect((screen.getByLabelText('Preis je Kasten oder Karton') as HTMLInputElement).value).toBe('15,99')
+  })
+
   // Endabnahme, Minor 1: Eine Packung ohne lesbare Groesse ist eine unfertige
   // Zeile und zaehlt in der Summe nicht mit; erst mit der Groesse kommt sie
   // dazu. Die Summe ist die einzige Stelle, an der die zweite Wache neben der

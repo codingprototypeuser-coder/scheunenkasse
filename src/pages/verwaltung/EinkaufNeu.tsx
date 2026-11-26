@@ -95,12 +95,23 @@ interface Zeilentext {
   // Einheit stehen, damit er nach einem Zurueckwechseln auf „Packung“ nicht
   // neu getippt werden muss.
   packung: string
-  // Die SICHTBARE Einheit, unter der Anzahl oder Preis zuletzt getippt oder
-  // ausdruecklich eingeordnet wurden (Re-Review N-1). Nur der Getraenkewechsel
-  // liest sie: Er haelt „Flaschen“ nur dann fest, wenn die Zahlen auch unter
-  // „Flaschen“ entstanden sind. Sie lebt nur hier im Client und geht mit dem
-  // Rohtext, nach dem Speichern also mit `setTexte({})`.
-  getipptUnter: Einheit['art'] | null
+  // Je Feld die SICHTBARE Einheit, unter der die Zahl, die jetzt darin steht,
+  // zuletzt getippt oder ausdruecklich eingeordnet wurde (Re-Review N-1 und
+  // R16). Nur der Getraenkewechsel liest sie: Er haelt „Flaschen“ nur dann
+  // fest, wenn eine stehende Zahl auch unter „Flaschen“ entstanden ist.
+  //
+  // ZWEI STEMPEL UND NICHT EINER (R16): Mit einem Stempel fuer die ganze Zeile
+  // ordnete ein Tippen in das EINE Feld die Zahl im ANDEREN mit um, und ein
+  // Loeschen zaehlte wie ein Eintragen. Wer unter „Kästen oder Kartons“ 3
+  // tippt, auf einem Getraenk mit Kastengroesse 1 eine 1 in den Preis tippt und
+  // wieder loescht, haette sonst 3 Flaschen gebucht statt 72.
+  //
+  // `null` heisst „keine Zahl, die einer Einheit gehoert“: vor dem ersten
+  // Tippen und nach dem Leeren des Feldes. Die Stempel leben nur hier im
+  // Client und gehen mit dem Rohtext, nach dem Speichern also mit
+  // `setTexte({})`.
+  anzahlUnter: Einheit['art'] | null
+  preisUnter: Einheit['art'] | null
 }
 
 const LEERER_TEXT: Zeilentext = {
@@ -108,7 +119,8 @@ const LEERER_TEXT: Zeilentext = {
   preis: '',
   preisFehler: null,
   packung: '',
-  getipptUnter: null,
+  anzahlUnter: null,
+  preisUnter: null,
 }
 
 /**
@@ -725,17 +737,18 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                             const neueId = e.target.value === '' ? null : e.target.value
                             verteile({ art: 'artikelSetzen', zeilenId, artikelId: neueId })
                             /*
-                             * „FLASCHEN“ BLEIBT STEHEN, wenn die Zahlen der Zeile
-                             * unter „Flaschen“ entstanden sind (Endabnahme I-1,
-                             * Re-Review N-1). Bei Kastengroesse 1 zeigt die Maske
-                             * „Flaschen“, gespeichert ist aber die Vorgabe
-                             * `kasten`. Wer dort 6 zu 0,89 tippt und dann das
-                             * Getraenk auf eines mit 24 korrigiert, haette sonst
-                             * ohne eigenes Zutun „Kästen oder Kartons“ gewaehlt:
-                             * 144 statt 6 Flaschen, und round(89 / 24) = 4 Cent
-                             * als Einkaufspreis, den jeder folgende Bon einfriert.
+                             * „FLASCHEN“ BLEIBT STEHEN, wenn eine stehende Zahl der
+                             * Zeile unter „Flaschen“ entstanden ist (Endabnahme
+                             * I-1, Re-Review N-1 und R16). Bei Kastengroesse 1
+                             * zeigt die Maske „Flaschen“, gespeichert ist aber
+                             * die Vorgabe `kasten`. Wer dort 6 zu 0,89 tippt und
+                             * dann das Getraenk auf eines mit 24 korrigiert,
+                             * haette sonst ohne eigenes Zutun „Kästen oder
+                             * Kartons“ gewaehlt: 144 statt 6 Flaschen, und
+                             * round(89 / 24) = 4 Cent als Einkaufspreis, den
+                             * jeder folgende Bon einfriert.
                              *
-                             * Die vier Bedingungen:
+                             * Die drei Bedingungen:
                              *   - gespeichert ist `kasten`: Nur die Vorgabe kann
                              *     kippen, eine ausdrueckliche Wahl („Flaschen“,
                              *     „Packung“) steht ohnehin.
@@ -745,27 +758,45 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                              *     kippte sonst auf dem Umweg ueber „bitte wählen“.
                              *     Beim Wechsel AUF Groesse 1 zeigt die Vorgabe
                              *     ohnehin „Flaschen“ und schickt 1 (Minor 3).
-                             *   - die Zahlen stehen unter „Flaschen“ (N-1): 3
+                             *   - in mindestens EINEM Feld steht eine Zahl, und
+                             *     DIESE wurde unter „Flaschen“ eingetragen (N-1,
+                             *     R16). Je Feld gefragt, nicht je Zeile: 3
                              *     Kaesten zu 15,99, ein Abstecher auf ein Getraenk
                              *     mit Groesse 1 und zurueck gingen sonst als 3
-                             *     Flaschen hinaus, zu 15,99 je Flasche.
-                             *   - es stehen ueberhaupt Zahlen da: Eine Zeile, in
+                             *     Flaschen hinaus, zu 15,99 je Flasche, und eine
+                             *     dort getippte und wieder geloeschte 1 im Preis
+                             *     machte aus 3 Kaesten 3 Flaschen. Eine Zeile, in
                              *     der nur das falsche Getraenk angetippt (oder
                              *     Getipptes wieder geloescht) wurde, faellt auf
                              *     die Vorgabe zurueck.
                              *
+                             * Das leere Feld scheitert hier an ZWEI Stellen: Sein
+                             * Stempel ist `null` (Anzahl und Preis setzen ihn
+                             * beim Leeren zurueck), und die Wache fragt zuerst
+                             * nach dem Text. Jede der beiden haelt den Fall
+                             * allein; beide zusammen, damit ein Stempel nie von
+                             * einer Zahl spricht, die nicht mehr dasteht.
+                             *
+                             * GEWOLLT, und am Bildschirm zu sehen: Steht der Preis
+                             * unter „Kästen oder Kartons“, die Anzahl aber wurde
+                             * unter „Flaschen“ geaendert, bleibt „Flaschen“
+                             * gewaehlt. Ein Feld ist unter „Flaschen“ entstanden,
+                             * und die Zeile zeigt nach dem Wechsel, wofuer die
+                             * Zahlen jetzt gelten.
+                             *
                              * Ob die Zeile JETZT „Flaschen“ zeigt, muss nicht eigens
-                             * gefragt werden: `getipptUnter === 'flasche'` bei
+                             * gefragt werden: Ein Stempel `'flasche'` bei
                              * gespeichertem `kasten` entsteht nur unter einem
                              * Getraenk mit Groesse 1, und wer von dort weggeht,
                              * landet hier oder bleibt bei Groesse 1.
                              */
                             const neu = artikel.find((eintrag) => eintrag.id === neueId)
+                            const { text } = zeile
                             if (
                               einheit.art === 'kasten' &&
                               neu?.gebindeGroesse !== 1 &&
-                              zeile.text.getipptUnter === 'flasche' &&
-                              (zeile.text.anzahl !== '' || zeile.text.preis !== '')
+                              ((text.anzahl !== '' && text.anzahlUnter === 'flasche') ||
+                                (text.preis !== '' && text.preisUnter === 'flasche'))
                             ) {
                               verteile({ art: 'einheitSetzen', zeilenId, einheit: { art: 'flasche' } })
                             }
@@ -811,10 +842,13 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                                     : { art },
                               })
                               // Eine ausdrueckliche Wahl ordnet die schon
-                              // getippten Zahlen dieser Einheit zu (Re-Review
-                              // N-1): Wer nach 6 Flaschen „Kästen oder Kartons“
-                              // anklickt, hat gesagt, was die Zahlen sind.
-                              setzeText(zeilenId, { getipptUnter: art })
+                              // getippten Zahlen BEIDER Felder dieser Einheit zu
+                              // (Re-Review N-1): Wer nach 6 Flaschen „Kästen oder
+                              // Kartons“ anklickt, hat gesagt, was die Zahlen
+                              // sind. Ein leeres Feld bekommt den Stempel mit;
+                              // das schadet nicht, weil die Wache nach dem Text
+                              // fragt und jedes spaetere Tippen neu stempelt.
+                              setzeText(zeilenId, { anzahlUnter: art, preisUnter: art })
                             }}
                           />
                           {EINHEIT_NAME[art]}
@@ -878,7 +912,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         value={zeile.text.anzahl}
                         onChange={(e) => {
                           const roh = e.target.value
-                          setzeText(zeilenId, { anzahl: roh, getipptUnter: sichtbar })
+                          // Nur eine stehende Zahl gehoert einer Einheit: Wer
+                          // die Anzahl leert, hat nichts unter „Flaschen“
+                          // eingetragen (R16, siehe Zeilentext).
+                          setzeText(zeilenId, { anzahl: roh, anzahlUnter: roh === '' ? null : sichtbar })
                           verteile({ art: 'anzahlSetzen', zeilenId, anzahl: leseAnzahl(roh) })
                         }}
                       />
@@ -911,11 +948,15 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         // Getippt ist nur, was den Text aendert: Geldfeld ruft
                         // onWert auch beim Verlassen auf, und ein blosses
                         // Hindurchtabben unter „Flaschen“ ordnete sonst
-                        // Zahlen um, die unter einer anderen Einheit entstanden
-                        // sind (Re-Review N-1).
+                        // einen Preis um, der unter einer anderen Einheit
+                        // entstanden ist (Re-Review N-1). Und wie bei der
+                        // Anzahl gehoert nur ein stehender Preis einer Einheit:
+                        // Wer ihn leert, nimmt den Stempel mit (R16).
                         setzeText(
                           zeilenId,
-                          neu === zeile.text.preis ? { preis: neu } : { preis: neu, getipptUnter: sichtbar },
+                          neu === zeile.text.preis
+                            ? { preis: neu }
+                            : { preis: neu, preisUnter: neu === '' ? null : sichtbar },
                         )
                         // Bei JEDEM Tastendruck geparst und nicht erst beim
                         // Verlassen: Der Knopf soll aufgehen, sobald die Eingabe
