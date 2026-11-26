@@ -90,7 +90,8 @@
     # Das new Function in worker.min.js ist ein webpack-Rueckfall fuer fehlendes
     # globalThis und wird nicht erreicht (Chromium und WebKit, 0 Verstoesse).
     # Chrome kennt das Token erst ab Version 97 (E12); aeltere Versionen
-    # scheitern am Vorflug und bekommen den Satz zu nicht_unterstuetzt.
+    # scheitern erwartungsgemaess am Vorflug und bekommen den Satz zu
+    # nicht_unterstuetzt (aus Bericht 7, Fall 1 geschlossen, nicht gemessen).
     Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cvyvclvxoiozyskdlgxg.supabase.co wss://cvyvclvxoiozyskdlgxg.supabase.co https://swgzdjwxedstqaednphx.supabase.co wss://swgzdjwxedstqaednphx.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 # ---------------------------------------------------------------------------

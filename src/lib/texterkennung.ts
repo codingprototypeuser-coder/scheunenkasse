@@ -130,38 +130,23 @@ export function pruefeAntwort(
 }
 
 /**
- * Wartet auf `p`, bis `abbruch` feuert, und lehnt dann mit dessen Grund ab.
- * `p` behaelt immer einen Abnehmer: lehnt es spaeter ab, ist das keine
- * unbehandelte Ablehnung, sondern geht im schon erledigten Versprechen unter.
- */
-function warte<T>(p: PromiseLike<T>, abbruch: AbortSignal): Promise<T> {
-  return new Promise<T>((ok, nein) => {
-    const beiAbbruch = () => nein(abbruch.reason)
-    if (abbruch.aborted) beiAbbruch()
-    else abbruch.addEventListener('abort', beiAbbruch, { once: true })
-    Promise.resolve(p).then(
-      (wert) => {
-        abbruch.removeEventListener('abort', beiAbbruch)
-        ok(wert)
-      },
-      (fehler: unknown) => {
-        abbruch.removeEventListener('abort', beiAbbruch)
-        nein(fehler)
-      },
-    )
-  })
-}
-
-/**
  * Ein Schritt mit eigenem Abbruch. Der erste Grund gewinnt: Abbruch von
  * aussen (`abgebrochen`), eigene Frist (`zeitueberschreitung`), ein Fehler.
  * Daran haengt die Einordnung: Bricht die eigene Frist den Download ab,
  * lehnt holen mit AbortError ab, und das ist trotzdem kein `laden`.
+ *
+ * Den ersten Grund haelt der Schritt selbst, nicht AbortSignal.reason: das und
+ * abort(reason) gibt es erst ab Chrome 98, die Untergrenze ist Chrome 97 (E12).
+ * Dort kaeme sonst jede Frist und jeder Abbruch als undefined an (Fall R1 bis R5).
  */
 function schritt(aussen: AbortSignal) {
   const intern = new AbortController()
+  let erster: TexterkennungsFehler | null = null
   const brich = (f: TexterkennungsFehler) => {
-    if (!intern.signal.aborted) intern.abort(f)
+    if (erster) return
+    // Erst merken, dann abbrechen: die Abnehmer des Ereignisses lesen `erster`
+    erster = f
+    intern.abort(f)
   }
   const beiAbbruch = () => brich(new TexterkennungsFehler('abgebrochen', aussen.reason))
   if (aussen.aborted) beiAbbruch()
@@ -169,6 +154,28 @@ function schritt(aussen: AbortSignal) {
   return {
     signal: intern.signal,
     brich,
+    /**
+     * Wartet auf `p`, bis der Schritt abbricht, und lehnt dann mit dem ersten
+     * Grund ab. `p` behaelt immer einen Abnehmer: lehnt es spaeter ab, ist das
+     * keine unbehandelte Ablehnung, sondern geht im erledigten Versprechen unter.
+     */
+    warte<T>(p: PromiseLike<T>): Promise<T> {
+      return new Promise<T>((ok, nein) => {
+        const beiEnde = () => nein(erster)
+        if (erster) beiEnde()
+        else intern.signal.addEventListener('abort', beiEnde, { once: true })
+        Promise.resolve(p).then(
+          (wert) => {
+            intern.signal.removeEventListener('abort', beiEnde)
+            ok(wert)
+          },
+          (fehler: unknown) => {
+            intern.signal.removeEventListener('abort', beiEnde)
+            nein(fehler)
+          },
+        )
+      })
+    },
     /** Setzt eine Frist; der Rueckgabewert raeumt sie ab. */
     frist(ms: number, wo: string): () => void {
       const id = setTimeout(
@@ -179,9 +186,11 @@ function schritt(aussen: AbortSignal) {
     },
     /** Der Grund, aus dem der Schritt endete; sonst `art` mit `ursache`. */
     grund(art: Fehlerart, ursache: unknown): TexterkennungsFehler {
-      if (intern.signal.aborted) return intern.signal.reason as TexterkennungsFehler
+      if (erster) return erster
       return ursache instanceof TexterkennungsFehler ? ursache : new TexterkennungsFehler(art, ursache)
     },
+    /** Ist der Schritt schon beendet (Frist, Abbruch, Fehler)? */
+    beendet: () => erster !== null,
     schliesse: () => aussen.removeEventListener('abort', beiAbbruch),
   }
 }
@@ -240,7 +249,7 @@ async function ladeVorab(
       raeume = s.frist(FRIST_STILLSTAND_MS, datei)
     }
     try {
-      const antwort = await warte(wz.holen(url, { signal: s.signal }), s.signal)
+      const antwort = await s.warte(wz.holen(url, { signal: s.signal }))
       neuesByte()
       const kopf = {
         ok: antwort.ok,
@@ -257,7 +266,7 @@ async function ladeVorab(
       let anfang = new Uint8Array(0)
       let fertig = leser === undefined
       while (leser && !fertig && anfang.length < 2) {
-        const stueck = await warte(leser.read(), s.signal)
+        const stueck = await s.warte(leser.read())
         neuesByte()
         if (stueck.done) {
           fertig = true
@@ -274,7 +283,7 @@ async function ladeVorab(
       }
       melde()
       while (leser && !fertig) {
-        const stueck = await warte(leser.read(), s.signal)
+        const stueck = await s.warte(leser.read())
         neuesByte()
         if (stueck.done) break
         d.gelesen += stueck.value.byteLength
@@ -324,7 +333,7 @@ async function starteWorker(
   weiche.fehler = (ursache) => s.brich(new TexterkennungsFehler('laden', ursache))
   let worker: TWorker | null = null
   try {
-    const modul = await warte(wz.ladeTesseract(), s.signal)
+    const modul = await s.warte(wz.ladeTesseract())
     const createWorker = modul.createWorker ?? modul.default?.createWorker
     if (typeof createWorker !== 'function') {
       throw new TexterkennungsFehler('laden', new Error('tesseract.js ohne createWorker'))
@@ -333,22 +342,21 @@ async function starteWorker(
     const versprochen = createWorker('deu', 1, optionen)
     versprochen.then(
       (spaet) => {
-        if (s.signal.aborted) void beendeWorker(spaet)
+        if (s.beendet()) void beendeWorker(spaet)
       },
       (fehler: unknown) => {
-        // Vor dem Ende des Starts traegt warte() die Ablehnung, danach bleibt nur die Warnung
-        if (s.signal.aborted) console.warn('createWorker lehnte nach dem Ende des Starts ab.', fehler)
+        // Vor dem Ende des Starts traegt s.warte() die Ablehnung, danach bleibt nur die Warnung
+        if (s.beendet()) console.warn('createWorker lehnte nach dem Ende des Starts ab.', fehler)
       },
     )
-    worker = await warte(versprochen, s.signal)
-    await warte(
+    worker = await s.warte(versprochen)
+    await s.warte(
       worker.setParameters({
         // Nur der Typ; der Wert bleibt die Zeichenkette '6' (PSM SINGLE_BLOCK, Bericht 9)
         tessedit_pageseg_mode: '6' as import('tesseract.js').PSM,
         preserve_interword_spaces: '1',
         user_defined_dpi: '300',
       }),
-      s.signal,
     )
     return worker
   } catch (fehler) {
@@ -448,10 +456,7 @@ export async function starteLeser(optionen: {
     weiche.lauf = lauf
     weiche.fehler = (ursache) => s.brich(new TexterkennungsFehler('lesen', ursache))
     try {
-      const ergebnis = await warte(
-        worker.recognize(bild, { rotateAuto: false }, { text: true }),
-        s.signal,
-      )
+      const ergebnis = await s.warte(worker.recognize(bild, { rotateAuto: false }, { text: true }))
       const text: unknown = ergebnis.data.text
       if (typeof text !== 'string') {
         throw new TexterkennungsFehler('lesen', new Error('recognize lieferte keinen Text'))

@@ -645,6 +645,69 @@ describe('starteLeser: Start des Workers', () => {
   })
 })
 
+describe('Ohne AbortSignal.reason (Chrome 97, Untergrenze E12)', () => {
+  // abort(reason) und signal.reason gibt es erst ab Chrome 98 (MDN
+  // browser-compat-data); Chrome 97 ueberliest das Argument. Die Einordnung
+  // darf deshalb nicht am Grund des Signals haengen.
+  const EchterAbortController = globalThis.AbortController
+  class Chrome97AbortController extends EchterAbortController {
+    constructor() {
+      super()
+      Object.defineProperty(this.signal, 'reason', { get: () => undefined })
+    }
+    abort(): void {
+      super.abort()
+    }
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('AbortController', Chrome97AbortController)
+  })
+
+  it('R1 holen antwortet nie: zeitueberschreitung', async () => {
+    const { p } = starte(werkzeug({ holen: holenMit({ sprache: nieAntwort }) }))
+    const fehler = fehlerVon(p)
+    await leere()
+    await vi.advanceTimersByTimeAsync(FRIST_STILLSTAND_MS)
+    expect(await fehler).toMatchObject(satz('zeitueberschreitung'))
+  })
+
+  it('R2 Abbruch waehrend des Downloads: abgebrochen', async () => {
+    const steuerung = new AbortController()
+    const { p } = starte(werkzeug({ holen: holenMit({ kern: nieAntwort }) }), steuerung.signal)
+    const fehler = fehlerVon(p)
+    await leere()
+    steuerung.abort()
+    expect(await fehler).toMatchObject(satz('abgebrochen'))
+  })
+
+  it('R3 errorHandler beim Start: laden', async () => {
+    const fabrik = vi.fn<Fabrik>((_sprache, _oem, optionen) => {
+      optionen?.errorHandler?.('initialization failed')
+      return new Promise<TWorker>(() => {})
+    })
+    expect(await fehlerVon(starte(werkzeug({ fabrik })).p)).toMatchObject(satz('laden'))
+  })
+
+  it('R4 recognize endet nie: zeitueberschreitung', async () => {
+    const w = falscherWorker()
+    w.recognize.mockReturnValue(new Promise(() => {}))
+    const { leser } = await bereiterLeser(w)
+    const fehler = fehlerVon(leser.lies(new Blob([]), 1))
+    await vi.advanceTimersByTimeAsync(FRIST_LESEN_MS)
+    expect(await fehler).toMatchObject(satz('zeitueberschreitung'))
+  })
+
+  it('R5 errorHandler waehrend lies: lesen', async () => {
+    const w = falscherWorker()
+    w.recognize.mockReturnValue(new Promise(() => {}))
+    const { leser, optionen } = await bereiterLeser(w)
+    const fehler = fehlerVon(leser.lies(new Blob([]), 1))
+    optionen.errorHandler!('RuntimeError: Aborted()')
+    expect(await fehler).toMatchObject(satz('lesen'))
+  })
+})
+
 describe('Leser', () => {
   it('T13 lies(blob, 1): recognize mit rotateAuto false und text true, Ergebnis data.text', async () => {
     const { leser, w } = await bereiterLeser(falscherWorker('Mineralwasser 0,49 A'))
