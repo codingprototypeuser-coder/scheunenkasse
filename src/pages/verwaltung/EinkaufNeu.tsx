@@ -279,11 +279,24 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    */
   const sperrgrundId = useId()
 
-  const zeilen = liste.positionen.map((position) => ({
-    position,
-    text: texte[position.zeilenId] ?? LEERER_TEXT,
-    luecke: luecke(position),
-  }))
+  /*
+   * Je Zeile auch die Kastengroesse des gewaehlten Getraenks und die Einheit,
+   * die die Auswahl ZEIGT. Beides steht hier und nicht erst in der Darstellung,
+   * weil auch der Auftrag daran haengt: gebindeGroesseFuer folgt der
+   * sichtbaren Einheit (Endabnahme, Minor 3). Ohne gewaehltes Getraenk gibt es
+   * keine Kastengroesse und damit keine Umdeutung von „Kasten“ zu „Flaschen“.
+   */
+  const zeilen = liste.positionen.map((position) => {
+    const kastengroesse =
+      artikel.find((eintrag) => eintrag.id === position.artikelId)?.gebindeGroesse ?? null
+    return {
+      position,
+      text: texte[position.zeilenId] ?? LEERER_TEXT,
+      luecke: luecke(position),
+      kastengroesse,
+      sichtbar: sichtbareEinheit(position.einheit, kastengroesse),
+    }
+  })
 
   /*
    * DIE SPERRGRUENDE, ALLE ZUTREFFENDEN IN EINEM ABSATZ und in Leserichtung:
@@ -324,7 +337,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * Wache an der Summe darunter: Eine solche Zeile zaehlt dort nicht mit, wie
    * jede andere unfertige Zeile auch.
    */
-  const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position }) =>
+  const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position, kastengroesse }) =>
     position.artikelId === null ||
     position.anzahlGebinde === null ||
     position.preisJeGebindeCent === null ||
@@ -335,7 +348,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             artikelId: position.artikelId,
             anzahlGebinde: position.anzahlGebinde,
             preisJeGebindeCent: position.preisJeGebindeCent,
-            gebindeGroesse: gebindeGroesseFuer(position.einheit),
+            gebindeGroesse: gebindeGroesseFuer(position.einheit, kastengroesse),
           },
         ],
   )
@@ -644,12 +657,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             {zeilen.map((zeile, nummer) => {
               const { zeilenId } = zeile.position
               const artikelAuswahl = auswahl(artikel, zeile.position.artikelId)
-              const gewaehlt = artikel.find((eintrag) => eintrag.id === zeile.position.artikelId)
               const { einheit } = zeile.position
-              // Ohne gewaehltes Getraenk gibt es keine Kastengroesse und damit
-              // keine Umdeutung von „Kasten“ zu „Flaschen“: alle drei stehen da.
-              const kastengroesse = gewaehlt?.gebindeGroesse ?? null
-              const sichtbar = kastengroesse === null ? einheit.art : sichtbareEinheit(einheit, kastengroesse)
+              // Ohne gewaehltes Getraenk ist `kastengroesse` null: alle drei
+              // Einheiten stehen da, gezeigt wird die gespeicherte.
+              const { kastengroesse, sichtbar } = zeile
               // Ein Getraenk ohne Kasten (Groesse 1) bietet
               // „Kästen oder Kartons“ nicht an: Die Auswahl stuende dort fuer
               // dasselbe wie „Flaschen“.
@@ -659,9 +670,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               // Die Vorschau bekommt die GESPEICHERTE Einheit: einheit.ts nennt bei
               // Kastengroesse 1 fuer Kasten und Flasche denselben Satz.
               const vorschau =
-                gewaehlt === undefined
+                kastengroesse === null
                   ? ''
-                  : zugangSatz(einheit, gewaehlt.gebindeGroesse, zeile.position.anzahlGebinde)
+                  : zugangSatz(einheit, kastengroesse, zeile.position.anzahlGebinde)
               return (
                 <li key={zeilenId} className="border-b border-rand pb-4">
                   {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit
@@ -714,9 +725,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                              * Nur MIT Zahlen: Eine frische Zeile, in der bloss das
                              * falsche Getraenk angetippt und korrigiert wurde, faellt
                              * auf die Vorgabe zurueck, sonst gingen 3 Kaesten zu
-                             * 15,99 als 3 Flaschen hinaus. Und nicht bei jedem
-                             * Wechsel AUF ein Getraenk mit Groesse 1: Die unberuehrte
-                             * Zeile schickt dort weiter `null` (Review Focus 4).
+                             * 15,99 als 3 Flaschen hinaus. Und nicht beim Wechsel
+                             * AUF ein Getraenk mit Groesse 1: Dort zeigt die
+                             * Vorgabe ohnehin „Flaschen“ und schickt 1
+                             * (Endabnahme, Minor 3); festzuschreiben ist nichts.
                              *
                              * Die leere Wahl zaehlt wie eine Groesse ueber 1: Ohne
                              * Getraenk zeigt die Maske die gespeicherte Einheit, und
@@ -902,7 +914,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                   </div>
                   {/* Live, damit die Stueckzahl nach dem Tippen der Anzahl
                       auch ohne Blick auf den Bildschirm ankommt. */}
-                  {gewaehlt !== undefined && vorschau !== '' && (
+                  {vorschau !== '' && (
                     <p aria-live="polite" className="mt-2 text-sm text-text-schwach">
                       {vorschau}
                     </p>

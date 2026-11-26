@@ -13,10 +13,26 @@ const FLASCHE = { art: 'flasche' } as const
 
 describe('gebindeGroesseFuer', () => {
   it('liefert null fuer Kasten (Schluessel fehlt), 1 fuer Flasche, die Groesse fuer Packung', () => {
-    expect(gebindeGroesseFuer(KASTEN)).toBeNull()
-    expect(gebindeGroesseFuer(FLASCHE)).toBe(1)
-    expect(gebindeGroesseFuer({ art: 'packung', groesse: 6 })).toBe(6)
-    expect(gebindeGroesseFuer({ art: 'packung', groesse: null })).toBeNull()
+    expect(gebindeGroesseFuer(KASTEN, 24)).toBeNull()
+    expect(gebindeGroesseFuer(FLASCHE, 24)).toBe(1)
+    expect(gebindeGroesseFuer({ art: 'packung', groesse: 6 }, 24)).toBe(6)
+    expect(gebindeGroesseFuer({ art: 'packung', groesse: null }, 24)).toBeNull()
+  })
+
+  // Entscheidung des Projektinhabers vom 26.11.2026 (Endabnahme, Minor 3): Wo
+  // die Maske „Flaschen“ zeigt, geht 1 hinaus, auch in der Vorgabe eines
+  // Getraenks mit Kastengroesse 1. Sonst folgte die Buchung der Kastengroesse,
+  // die die Datenbank beim Speichern liest, und nicht dem Bildschirm.
+  it('folgt der SICHTBAREN Einheit: Kasten bei Kastengroesse 1 schickt 1', () => {
+    expect(gebindeGroesseFuer(KASTEN, 1)).toBe(1)
+    expect(gebindeGroesseFuer(FLASCHE, 1)).toBe(1)
+    expect(gebindeGroesseFuer({ art: 'packung', groesse: 6 }, 1)).toBe(6)
+    expect(gebindeGroesseFuer({ art: 'packung', groesse: null }, 1)).toBeNull()
+  })
+
+  it('nimmt ohne bekannte Kastengroesse die gespeicherte Einheit', () => {
+    expect(gebindeGroesseFuer(KASTEN, null)).toBeNull()
+    expect(gebindeGroesseFuer(FLASCHE, null)).toBe(1)
   })
 })
 
@@ -34,6 +50,11 @@ describe('sichtbareEinheit', () => {
     expect(sichtbareEinheit(KASTEN, 1)).toBe('flasche')
     expect(sichtbareEinheit(KASTEN, 24)).toBe('kasten')
     expect(sichtbareEinheit({ art: 'packung', groesse: null }, 1)).toBe('packung')
+  })
+
+  it('zeigt ohne gewaehltes Getraenk die gespeicherte Einheit', () => {
+    expect(sichtbareEinheit(KASTEN, null)).toBe('kasten')
+    expect(sichtbareEinheit(FLASCHE, null)).toBe('flasche')
   })
 })
 

@@ -2,16 +2,21 @@
 // geht, was die Maske zeigt und welcher Satz die Bestandswirkung nennt.
 import type { Einheit } from './typen'
 
-/** Der Wert fuer BuchenAuftrag: null = Kastengroesse des Getraenks (Schluessel fehlt). */
-export function gebindeGroesseFuer(einheit: Einheit): number | null {
-  switch (einheit.art) {
-    case 'kasten':
-      return null
-    case 'flasche':
-      return 1
-    case 'packung':
-      return einheit.groesse
-  }
+/**
+ * Der Wert fuer BuchenAuftrag: null = Kastengroesse des Getraenks (Schluessel
+ * fehlt), sonst die Flaschen je gelieferter Einheit.
+ *
+ * Er folgt der SICHTBAREN Einheit und nicht der gespeicherten (Entscheidung
+ * des Projektinhabers vom 26.11.2026, Endabnahme Minor 3): Wo die Maske
+ * „Flaschen“ zeigt, geht 1 hinaus, auch in der Vorgabezeile eines Getraenks
+ * mit Kastengroesse 1. Sonst buchte diese Zeile mit der Kastengroesse, die die
+ * Datenbank beim Speichern liest; aendert jemand sie zwischen Laden und
+ * Speichern, wuerden aus 6 Flaschen 6 Kaesten. Eine Regel fuer Anzeige und
+ * Buchung, deshalb ueber sichtbareEinheit.
+ */
+export function gebindeGroesseFuer(einheit: Einheit, kastengroesse: number | null): number | null {
+  if (einheit.art === 'packung') return einheit.groesse
+  return sichtbareEinheit(einheit, kastengroesse) === 'flasche' ? 1 : null
 }
 
 /** Flaschen je Einheit fuer die Vorschau; null bei Packung ohne Groesse. */
@@ -26,8 +31,12 @@ export function flaschenJeEinheit(einheit: Einheit, kastengroesse: number): numb
   }
 }
 
-/** Die Einheit, die die Auswahl zeigt: bei Kastengroesse 1 wird 'kasten' zu 'flasche'. */
-export function sichtbareEinheit(einheit: Einheit, kastengroesse: number): Einheit['art'] {
+/**
+ * Die Einheit, die die Auswahl zeigt: bei Kastengroesse 1 wird 'kasten' zu
+ * 'flasche'. Ohne gewaehltes Getraenk (`null`) gibt es keine Kastengroesse und
+ * damit keine Umdeutung: Gezeigt wird die gespeicherte Einheit.
+ */
+export function sichtbareEinheit(einheit: Einheit, kastengroesse: number | null): Einheit['art'] {
   return einheit.art === 'kasten' && kastengroesse === 1 ? 'flasche' : einheit.art
 }
 

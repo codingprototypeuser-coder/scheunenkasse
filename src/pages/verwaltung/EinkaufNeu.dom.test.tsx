@@ -403,6 +403,10 @@ describe('EinkaufNeu: Einheit je Position', () => {
     })
   })
 
+  // Seit der Entscheidung des Projektinhabers vom 26.11.2026 (Endabnahme,
+  // Minor 3) schickt die Vorgabezeile eines solchen Getraenks 1 und nicht mehr
+  // `null`: Gebucht wird, was am Bildschirm gewaehlt steht. Das loest Review
+  // Focus 4 des Plans ab.
   it('bietet bei einem Getränk mit 1 Flasche je Kasten nur „Flaschen“ und „Packung“', async () => {
     await baue()
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
@@ -413,11 +417,11 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '1,00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
     await waitFor(() => {
-      expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
-        positionen: [expect.objectContaining({ gebindeGroesse: null })],
-      }))
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
-    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen[0]!.gebindeGroesse).toBeNull()
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a2', anzahlGebinde: 1, preisJeGebindeCent: 100, gebindeGroesse: 1 },
+    ])
   })
 
   it('behält Anzahl und Preis beim Wechsel der Einheit', async () => {
