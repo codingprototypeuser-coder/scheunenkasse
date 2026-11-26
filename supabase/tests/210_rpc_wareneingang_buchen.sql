@@ -681,7 +681,7 @@ insert into tap (zeile) select is(
 -- Die Packungsgroesse je Position (Spez 3.15, E9). Eigenes Getraenk ...904
 -- mit Kastengroesse 24, damit keine Zahl weiter oben sich bewegt. Die Faelle
 -- bauen aufeinander auf: Bestand und Einkaufspreis von ...904 wachsen von
--- 940 bis 949, und jede Zusicherung nennt den Stand nach ihrem Beleg.
+-- 940 bis 950, und jede Zusicherung nennt den Stand nach ihrem Beleg.
 --
 --   940  heute - 3   6 einzeln zu 89 Cent        Groesse 1
 --   941  heute - 2   2 Packungen zu 499 Cent     Groesse 6
@@ -689,6 +689,7 @@ insert into tap (zeile) select is(
 --                                                Nutzlast der alten App
 --   943 bis 948      je ein unzulaessiger Wert, sonst gueltig
 --   949  heute - 10  1 einzeln zu 50 Cent        aelter als 940 bis 942
+--   950  heute - 1   1 Packung zu 1 Cent         Groesse 9999, die Obergrenze
 --
 -- Gegen die alte Funktion, die den Schluessel nicht kennt, buchen 940 und
 -- 941 mit der Kastengroesse 24, und 943 bis 948 gehen ohne SK042 durch.
@@ -971,6 +972,51 @@ insert into tap (zeile) select alike(
   (select code from befund where schluessel = 'packung_satz'),
   'SK042 Eine Position nennt eine unzulässige Zahl Flaschen je Packung.%',
   'die Abweisung nennt den eigenen Satz zur Packungsgroesse, nicht den allgemeinen Positionssatz');
+
+-- Die Obergrenze selbst ist zulaessig (Endabnahme, Minor 2): Ohne diesen Fall
+-- ueberlebte eine Mutante, die das Textmuster auf [0-9]{0,2} verengt. Ein
+-- Cent fuer 9999 Flaschen, damit round(1 / 9999) = 0 die erste Sperre aus
+-- F-21 ausloest und der Preis stehen bleibt. Heute - 1 wie 942 und nicht
+-- aelter: Bei einem aelteren Datum hielte die zweite Sperre (spaetere
+-- Lieferung) den Preis, und die erste bliebe ungeprueft.
+do $packung_grenze$
+begin
+  set local role authenticated;
+  insert into ergebnis values ('packung_grenze', public.wareneingang_buchen(
+    '99999999-9999-4999-8999-000000000950'::uuid,
+    '33333333-3333-4333-8333-000000000901'::uuid,
+    ((now() at time zone 'Europe/Berlin')::date - 1),
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":1,"gebinde_groesse":9999}]'::jsonb));
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('packung_grenze', sqlstate || ' ' || sqlerrm);
+end;
+$packung_grenze$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'packung_grenze'), null,
+  'eine Position mit gebinde_groesse 9999 wird gebucht — die Obergrenze gehoert dazu');
+
+insert into tap (zeile) select is(
+  (select wp.gebinde_groesse from public.wareneingang_position wp
+    where wp.wareneingang_id = '99999999-9999-4999-8999-000000000950'), 9999,
+  'die Packungsgroesse 9999 steht an der Position');
+
+insert into tap (zeile) select is(
+  (select ab.menge from public.artikel_bestand ab
+    where ab.artikel_id = '22222222-2222-4222-8222-000000000904'), 10042,
+  'der Bestand steigt um 1 x 9999 von 43 auf 10042');
+
+insert into tap (zeile) select is(
+  (select a.einkaufspreis_cent from public.artikel a
+    where a.id = '22222222-2222-4222-8222-000000000904'), 100,
+  'der Einkaufspreis bleibt 100 — round(1 / 9999) = 0 schreibt nicht fort (F-21, erste Sperre)');
+
+insert into tap (zeile) select lives_ok(
+  'set constraints all immediate',
+  'der Beleg ...950 besteht die aufgeschobene Vollstaendigkeitspruefung (SK040, SK041)');
+set constraints all deferred;
 
 -- ---------------------------------------------------------------------------
 -- Der Schnappschuss, als Schnappschuss gemessen. Hausform: 040_einkauf.sql
