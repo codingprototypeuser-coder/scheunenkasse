@@ -1,0 +1,419 @@
+import { useId, useState } from 'react'
+import { Betrag } from '../../components/Betrag'
+import { Hinweis } from '../../components/Hinweis'
+import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Knopf } from '../../components/Knopf'
+import { Pfeilsymbol } from '../../components/Pfeilsymbol'
+import { Rueckfrage } from '../../components/Rueckfrage'
+import { artikelName } from '../../lib/artikelname'
+import { unterschiedText } from '../../lib/money'
+import { pruefeZettel } from './proben'
+import type { Proben } from './proben'
+import { ohneListe, sperrgruende, zeilenStatus } from './pruefen'
+import type { PruefAktion, PruefZustand, ZeilenWahl } from './pruefen'
+import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
+import { zusammenfassungSatz } from './uebernahme'
+import type { Uebernahme } from './uebernahme'
+import { aehnlicheZuordnung, einheitAusGroesse } from './zuordnung'
+import { ZettelZeile } from './ZettelZeile'
+
+/**
+ * „Kassenzettel prüfen“ (Spez 3.17, F-74): der Schritt zwischen dem Lesen
+ * und „Übernehmen“. Die Seite haelt den Zustand (pruefReducer) und rechnet
+ * die Uebernahme (uebernimm); diese Komponente zeigt beides und schickt jede
+ * Handlung als Aktion zurueck. Gebucht und gemerkt wird hier nichts.
+ *
+ * KEINE GELESENE ZEILE GEHT UNGESEHEN HINAUS: Jede Warenzeile ist offen, bis
+ * ein Mensch ihr ein Getraenk gibt oder sie weglaesst, und offene Zeilen
+ * sperren „Übernehmen“. Eine Abweichung von der Endsumme sperrt dagegen
+ * NICHT, denn die Endsumme kann selbst falsch gelesen sein.
+ */
+export function KassenzettelPruefen({
+  zettel,
+  zustand,
+  verteile,
+  lieferanten,
+  getraenke,
+  uebernahme,
+  ladeHinweis,
+  merkHinweise,
+  zuordnungenLaden,
+  onLieferantNeu,
+  onGetraenkWaehlen,
+  onUebernehmen,
+  onVerwerfen,
+}: {
+  zettel: GelesenerZettel
+  zustand: PruefZustand
+  verteile: (a: PruefAktion) => void
+  lieferanten: readonly ZettelLieferant[]
+  getraenke: readonly ZettelGetraenk[]
+  uebernahme: Uebernahme
+  /** Der Satz des Ladefehlers der gemerkten Zuordnungen, sonst null. */
+  ladeHinweis: string | null
+  /** Die Hinweise aus merkAuftrag, vor „Übernehmen“. */
+  merkHinweise: readonly string[]
+  /**
+   * Die Zuordnungen des gewaehlten Lieferanten sind unterwegs (Ruling 10).
+   * Solange sperrt „Offene weglassen“: Die Sammelaktion ueberschriebe sonst
+   * eine gemerkte Zuordnung mit „immer weglassen“, bevor sie zu sehen war.
+   * Ein einzelnes „Weglassen“ bleibt, es ist eine bewusste Handlung.
+   */
+  zuordnungenLaden: boolean
+  onLieferantNeu: () => void
+  onGetraenkWaehlen: (nr: number) => void
+  onUebernehmen: () => void
+  onVerwerfen: () => void
+}) {
+  const kopfId = useId()
+  const datumId = useId()
+  const nichtZugeordnetId = useId()
+  const sperrgrundId = useId()
+  const [frageOffen, setFrageOffen] = useState(false)
+
+  // Nur die Zuordnungen des AKTUELLEN Lieferanten zaehlen (Review Focus 5).
+  const geladen =
+    zustand.zuordnungen !== null && zustand.zuordnungen.lieferantId === zustand.lieferantId
+      ? zustand.zuordnungen.antwort.zuordnungen
+      : null
+
+  const korrekturen = new Set(zustand.zeilen.filter((wahl) => wahl.korrekturAngenommen).map((wahl) => wahl.nr))
+  const proben = pruefeZettel(zettel, korrekturen)
+  const liste = ohneListe(zettel, zustand)
+  const gruende = sperrgruende(zustand, uebernahme)
+  const gesperrt = gruende.length > 0
+
+  const kastengroesseVon = (artikelId: string): number => {
+    const getraenk = getraenke.find((g) => g.id === artikelId)
+    // uebernimm haette ohne Kastengroesse schon geworfen; ein Programmierfehler.
+    if (getraenk === undefined) throw new Error(`kastengroesse fehlt: ${artikelId}`)
+    return getraenk.gebindeGroesse
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h2 className="text-xl font-semibold tracking-tight">Kassenzettel prüfen</h2>
+
+      {ladeHinweis !== null && (
+        // hoeflich: Der Fehler kommt nach dem Lesen und ohne eigene Handlung;
+        // vorgelesen wird er in der naechsten Pause, ohne zu unterbrechen.
+        <Hinweis art="warnung" hoeflich titel="Gemerkte Zuordnungen nicht geladen">
+          <p>{ladeHinweis}</p>
+          <p>Die Prüfung geht weiter, nur ohne gemerkte Zuordnungen.</p>
+        </Hinweis>
+      )}
+
+      {/* KEIN <form>, wie in „Lieferung erfassen“: Die Eingabetaste in einem
+          Feld schickte sonst am gesperrten Knopf vorbei ab. */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            <span>Lieferant</span>
+            {/* `appearance-none` + eigenes Pfeilsymbol wie in EinkaufNeu.tsx:
+                iOS Safari haelt sich bei select sonst an eine kleinere Hoehe. */}
+            <div className="relative">
+              <select
+                // Der Zusatz steht AUSSERHALB des label, sonst gehoerte er zum
+                // Namen des Felds; angesagt wird er ueber aria-describedby.
+                aria-describedby={zustand.lieferantAusKopf ? kopfId : undefined}
+                className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                value={zustand.lieferantId}
+                onChange={(e) => verteile({ art: 'lieferantWaehlen', lieferantId: e.target.value })}
+              >
+                {/* Die leere Wahl steht ausdruecklich da: Ein still
+                    vorgewaehlter Lieferant buchte den Beleg auf den falschen. */}
+                <option value="">bitte wählen</option>
+                {lieferantenAuswahl(lieferanten, zustand.lieferantId).map((eintrag) => (
+                  <option key={eintrag.id} value={eintrag.id}>
+                    {eintrag.name}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                <Pfeilsymbol offen={false} />
+              </span>
+            </div>
+          </label>
+          {zustand.lieferantAusKopf && (
+            <p id={kopfId} className="text-sm text-text-schwach">
+              aus dem Kopf erkannt
+            </p>
+          )}
+        </div>
+
+        <Knopf type="button" symbol="neu" onClick={onLieferantNeu}>
+          Lieferant neu anlegen
+        </Knopf>
+
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            <span>Lieferdatum</span>
+            <div className="relative">
+              <input
+                type="date"
+                aria-describedby={zustand.datumVomZettel ? datumId : undefined}
+                className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                value={zustand.lieferdatum}
+                onChange={(e) => verteile({ art: 'lieferdatumSetzen', datum: e.target.value })}
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                <Kalendersymbol />
+              </span>
+            </div>
+          </label>
+          {zustand.datumVomZettel && (
+            <p id={datumId} className="text-sm text-text-schwach">
+              vom Zettel
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Der Sammelknopf steht dauerhaft ueber der Liste (N-15), auch wenn
+          gerade keine Zeile offen ist; ein Klick tut dann nichts. */}
+      <div>
+        <Knopf type="button" disabled={zuordnungenLaden} onClick={() => verteile({ art: 'offeneWeglassen' })}>
+          Offene weglassen
+        </Knopf>
+      </div>
+
+      {/* Alle Posten in Zettelreihenfolge, auch Pfand und Rabatt: Wer mit dem
+          Papier vergleicht, sucht jede gedruckte Zeile. Kein Leerzustand:
+          Ein Zettel ohne Posten kommt hier nicht an, die Erfassung zeigt
+          dafuer „Keine Zeilen gefunden“ (Task 17). */}
+      <ul className="flex flex-col gap-4">
+        {zettel.posten.map((posten) => {
+          if (posten.art !== 'ware') {
+            const zugehoerig =
+              posten.gehoertZu === null ? null : (zettel.posten.find((p) => p.nr === posten.gehoertZu)?.text ?? null)
+            return (
+              <ZettelZeile
+                key={posten.nr}
+                posten={posten}
+                wahl={null}
+                zugehoerig={zugehoerig}
+                getraenk={null}
+                gemerktVon={null}
+                vorschlag={null}
+                merkenMoeglich={false}
+                disabled={false}
+                verteile={verteile}
+                onGetraenkWaehlen={() => onGetraenkWaehlen(posten.nr)}
+              />
+            )
+          }
+          const wahl = wahlFuer(zustand, posten.nr)
+          return (
+            <ZettelZeile
+              key={posten.nr}
+              posten={posten}
+              wahl={wahl}
+              zugehoerig={null}
+              getraenk={wahl.artikelId === null ? null : (getraenke.find((g) => g.id === wahl.artikelId) ?? null)}
+              gemerktVon={gemerktVon(wahl, geladen)}
+              vorschlag={vorschlagFuer(wahl, geladen, getraenke)}
+              // Merken geht nur mit geladenen Zuordnungen des aktuellen
+              // Lieferanten und einem Server-Schluessel (Ruling 6).
+              merkenMoeglich={geladen !== null && wahl.schluessel !== null}
+              // Die Pruefung kennt keinen laufenden Vorgang, der die Zeilen
+              // sperren muesste; auch das Laden der Zuordnungen nicht
+              // (Ruling 10, das einzelne „Weglassen“ bleibt bedienbar).
+              disabled={false}
+              verteile={verteile}
+              onGetraenkWaehlen={() => onGetraenkWaehlen(posten.nr)}
+            />
+          )
+        })}
+      </ul>
+
+      {zettel.nichtZugeordnet.length > 0 && (
+        <section aria-labelledby={nichtZugeordnetId} className="flex flex-col gap-2">
+          <h3 id={nichtZugeordnetId} className="font-semibold">
+            Nicht zugeordnete Zeilen
+          </h3>
+          <ul className="flex flex-col gap-1 text-sm text-text-schwach">
+            {zettel.nichtZugeordnet.map((text, platz) => (
+              // Die Liste aendert sich nie; der Platz ist ein stabiler Schluessel.
+              <li key={platz}>{text}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {uebernahme.zusammenfassungen.length > 0 && (
+        <div className="flex flex-col gap-1">
+          {uebernahme.zusammenfassungen.map((z) => (
+            // Der Betrag ist der Preis je Einheit des Ergebnisses, nie Anzahl
+            // mal Preis (Ruling 1): „für“ bei Anzahl 1, sonst „zu je“.
+            <p key={z.artikelId}>
+              {zusammenfassungSatz(z, kastengroesseVon(z.artikelId))} <Betrag cent={z.ergebnis.preisCent} />
+            </p>
+          ))}
+        </div>
+      )}
+
+      {merkHinweise.map((hinweis) => (
+        <p key={hinweis} className="text-sm">
+          {hinweis}
+        </p>
+      ))}
+
+      {/* Die Fussleiste bleibt beim Rollen stehen: Summe, Uebernahme und die
+          beiden Knoepfe sind bei jeder Zeile zu sehen. bg-grund, damit die
+          Zeilen darunter nicht durchscheinen. */}
+      <div className="sticky bottom-0 flex flex-col gap-2 border-t border-rand bg-grund py-3">
+        <Summen proben={proben} />
+        <p>
+          Übernommen werden <Betrag cent={uebernahme.uebernommenCent} />
+          {liste === '' ? '.' : `, ohne ${liste}.`}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Knopf
+            type="button"
+            symbol="abbrechen"
+            onClick={() => {
+              // Zurueckgefragt wird nur, wenn von Hand etwas geaendert wurde
+              // (Ruling 6, Task-9-Ruling 11); sonst geht nichts verloren.
+              if (zustand.vonHandGeaendert) setFrageOffen(true)
+              else onVerwerfen()
+            }}
+          >
+            Verwerfen
+          </Knopf>
+          <Knopf
+            type="button"
+            betonung="haupt"
+            // GESPERRT, ABER NICHT `disabled` (Ruling R84, wie „Lieferung
+            // speichern“): Der Knopf behaelt Fokus und Platz in der
+            // Tabreihenfolge; die Wache im Klick haelt ihn zu.
+            aria-disabled={gesperrt || undefined}
+            aria-describedby={gesperrt ? sperrgrundId : undefined}
+            symbol="speichern"
+            onClick={() => {
+              if (gesperrt) return
+              onUebernehmen()
+            }}
+          >
+            Übernehmen
+          </Knopf>
+          {/* role="status" und nicht "alert" (Ruling R40): Der Satz steht schon
+              im Ruhezustand da; der Knopf zeigt mit aria-describedby hierher. */}
+          {gesperrt && (
+            <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
+              {gruende.join(' ')}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <Rueckfrage
+        offen={frageOffen}
+        titel="Kassenzettel verwerfen?"
+        folge={<p>Was hier gewählt wurde, geht verloren. Die Lieferung darunter bleibt, wie sie war.</p>}
+        gefahr
+        // loeschen wie „Ja, verwerfen“ am Bon (Bonbereich.tsx); „abbrechen“
+        // traegt schon der Knopf daneben.
+        bestaetigen={{ text: 'Verwerfen', symbol: 'loeschen' }}
+        onBestaetigen={() => {
+          setFrageOffen(false)
+          onVerwerfen()
+        }}
+        onAbbrechen={() => {
+          setFrageOffen(false)
+        }}
+      />
+    </div>
+  )
+}
+
+/**
+ * Die Summensaetze der Fussleiste. Betraege nur ueber <Betrag>, der
+ * Unterschied ueber unterschiedText (CLAUDE.md: kein € ausserhalb money.ts).
+ */
+function Summen({ proben }: { proben: Proben }) {
+  const { summeCent, gelesenCent, unterschiedCent, summeQuelle, davonWare, davonPfand } = proben
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      {summeCent === null || unterschiedCent === null ? (
+        <>
+          <p>
+            Kassenzettel: nicht gelesen · Gelesen: <Betrag cent={gelesenCent} />
+          </p>
+          <p>Die Summe des Kassenzettels ließ sich nicht lesen. Bitte die Zeilen mit dem Papier vergleichen.</p>
+        </>
+      ) : (
+        <p>
+          Kassenzettel: <Betrag cent={summeCent} /> · Gelesen: <Betrag cent={gelesenCent} /> ·{' '}
+          {unterschiedText(unterschiedCent)}
+        </p>
+      )}
+      {summeQuelle === 'gegeben_minus_rueckgeld' && <p>Summe aus dem Zahlungsblock (gegeben minus Rückgeld)</p>}
+      {summeQuelle === 'kartenbetrag' && <p>Summe aus dem Zahlungsblock (Kartenbetrag)</p>}
+      {/* Nur bei stimmender Probe (Review Focus 4): Eine Zeile, die zur Summe
+          passt, belegt wenig; eine, die nicht passt, sagt schon genug. */}
+      {proben.schwach && proben.stimmt && (
+        <p>Nur eine Zeile: Die Probe gegen die Summe sagt hier wenig. Bitte den Betrag mit dem Papier vergleichen.</p>
+      )}
+      {davonWare !== null && (
+        <p>
+          Davon Ware laut Kassenzettel: <Betrag cent={davonWare.zettelCent} /> · gelesen:{' '}
+          <Betrag cent={davonWare.gelesenCent} />
+        </p>
+      )}
+      {davonPfand !== null && (
+        <p>
+          Davon Pfand laut Kassenzettel: <Betrag cent={davonPfand.zettelCent} /> · gelesen:{' '}
+          <Betrag cent={davonPfand.gelesenCent} />
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Die aktiven Lieferanten; ein gewaehlter inaktiver bleibt sichtbar (wie `auswahl` in EinkaufNeu.tsx). */
+function lieferantenAuswahl(lieferanten: readonly ZettelLieferant[], gewaehlt: string): readonly ZettelLieferant[] {
+  const aktive = lieferanten.filter((eintrag) => eintrag.aktiv)
+  if (gewaehlt === '' || aktive.some((eintrag) => eintrag.id === gewaehlt)) return aktive
+  const zusatz = lieferanten.find((eintrag) => eintrag.id === gewaehlt)
+  return zusatz === undefined ? aktive : [...aktive, zusatz]
+}
+
+function wahlFuer(zustand: PruefZustand, nr: number): ZeilenWahl {
+  const wahl = zustand.zeilen.find((w) => w.nr === nr)
+  // Zustand und Zettel gehoeren zusammen (startZustand); sonst Programmierfehler.
+  if (wahl === undefined) throw new Error(`wahl fehlt: ${String(nr)}`)
+  return wahl
+}
+
+/** Wer die angewendete Zuordnung gemerkt hat, nur bei herkunft 'gemerkt' (Ruling 6). */
+function gemerktVon(wahl: ZeilenWahl, geladen: readonly GemerkteZuordnung[] | null): string | null {
+  if (wahl.herkunft !== 'gemerkt' || wahl.schluessel === null || geladen === null) return null
+  return geladen.find((z) => z.schluessel === wahl.schluessel)?.geaendertVon ?? null
+}
+
+/**
+ * Der Vorschlag aus einer AEHNLICHEN gemerkten Zuordnung, nur fuer eine
+ * offene Zeile mit Schluessel und nur auf ein aktives Getraenk (Ruling 6).
+ * Ein aehnliches „immer weglassen“ schlaegt nichts vor. Angewendet wird er
+ * erst auf Klick: Aehnlich ist nicht gleich.
+ */
+function vorschlagFuer(
+  wahl: ZeilenWahl,
+  geladen: readonly GemerkteZuordnung[] | null,
+  getraenke: readonly ZettelGetraenk[],
+): { name: string; aktion: PruefAktion } | null {
+  if (zeilenStatus(wahl) !== 'offen' || wahl.schluessel === null || geladen === null) return null
+  const aehnlich = aehnlicheZuordnung(wahl.schluessel, geladen)
+  if (aehnlich === null || aehnlich.artikelId === null) return null
+  const getraenk = getraenke.find((g) => g.id === aehnlich.artikelId && g.aktiv)
+  if (getraenk === undefined) return null
+  return {
+    name: artikelName(getraenk.bezeichnung, getraenk.groesse),
+    aktion: {
+      art: 'getraenkWaehlen',
+      nr: wahl.nr,
+      artikelId: getraenk.id,
+      einheitVorgabe: einheitAusGroesse(aehnlich.gebindeGroesse),
+    },
+  }
+}

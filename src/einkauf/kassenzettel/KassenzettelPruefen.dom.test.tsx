@@ -1,0 +1,423 @@
+// fireEvent statt userEvent und keine DOM-Matcher, wie im ganzen Haus
+// (siehe den Kopf von EinkaufNeu.dom.test.tsx).
+//
+// Betraege stehen in einem eigenen <span> (Betrag). getByText trifft deshalb
+// nie ueber den Betrag hinweg: Der Satz wird ueber einen Teilsatz gegriffen
+// und dann am textContent verglichen, mit \s statt Leerzeichen
+// (src/lib/money.ts, formatCent; Ruling 5).
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { useReducer } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { FIXTUREN } from './fixtures'
+import { KassenzettelPruefen } from './KassenzettelPruefen'
+import { leseZettel } from './lesen'
+import { pruefReducer, startZustand, uebernahmeZeilen } from './pruefen'
+import type { PruefAktion } from './pruefen'
+import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
+import { uebernimm } from './uebernahme'
+
+const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true }
+const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Mineralwasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true }
+const G9: ZettelGetraenk = { id: 'g9', bezeichnung: 'Alte Brause', groesse: null, gebindeGroesse: 12, aktiv: false }
+const GETRAENKE: readonly ZettelGetraenk[] = [G1, G2, G9]
+const LIEFERANTEN: readonly ZettelLieferant[] = [
+  { id: 'l1', name: 'Getränke Müller', aktiv: true },
+  { id: 'l2', name: 'Hoffmann', aktiv: true },
+  { id: 'l9', name: 'Stillgelegt', aktiv: false },
+]
+const LEERES_FORMULAR = { positionen: [], texte: {}, naechsteZeile: 0 }
+const KASTENGROESSEN = new Map(GETRAENKE.map((g) => [g.id, g.gebindeGroesse]))
+
+const fixture = (name: keyof typeof FIXTUREN): GelesenerZettel => leseZettel(FIXTUREN[name])
+const zettel = (...zeilen: string[]): GelesenerZettel => leseZettel(zeilen.join('\n'))
+
+// Die Server-Schluessel der vier Warenposten von lidl-2018, in Zettelreihenfolge.
+const LIDL_SCHLUESSEL = ['milchmischgetraenk', 'biohaferdrink', 'jacobskraenkraeftig', 'mineralwasserstill']
+
+const gemerkt = (schluessel: string, artikelId: string | null, gebindeGroesse: number | null, von = 'Anna'): GemerkteZuordnung => ({
+  schluessel,
+  zetteltext: schluessel,
+  artikelId,
+  gebindeGroesse,
+  geaendertAm: '2026-11-20T18:00:00Z',
+  geaendertVon: von,
+})
+
+const anwenden = (lieferantId: string, zuordnungen: GemerkteZuordnung[], schluessel: (string | null)[] = LIDL_SCHLUESSEL): PruefAktion => ({
+  art: 'zuordnungenAnwenden',
+  lieferantId,
+  antwort: { schluessel, zuordnungen },
+  getraenke: GETRAENKE,
+})
+
+interface Optionen {
+  vorgabe?: { lieferantId: string; lieferdatum: string }
+  start?: PruefAktion[]
+  ladeHinweis?: string | null
+  merkHinweise?: readonly string[]
+  zuordnungenLaden?: boolean
+}
+
+/**
+ * Die Testhuelle: Zustand ueber startZustand und den echten Reducer, die
+ * Uebernahme bei jedem Rendern neu aus uebernimm mit leerem Formular (wie
+ * spaeter in KassenzettelErfassung).
+ */
+function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
+  const onLieferantNeu = vi.fn<() => void>()
+  const onGetraenkWaehlen = vi.fn<(nr: number) => void>()
+  const onUebernehmen = vi.fn<() => void>()
+  const onVerwerfen = vi.fn<() => void>()
+  const vorgabe = optionen.vorgabe ?? { lieferantId: '', lieferdatum: '2026-11-26' }
+  const start = optionen.start ?? []
+
+  function Huelle() {
+    const [zustand, verteile] = useReducer(pruefReducer, null, () =>
+      start.reduce(pruefReducer, startZustand(gelesen, vorgabe, LIEFERANTEN)))
+    const uebernahme = uebernimm(LEERES_FORMULAR, uebernahmeZeilen(zustand, gelesen), KASTENGROESSEN)
+    return (
+      <KassenzettelPruefen
+        zettel={gelesen}
+        zustand={zustand}
+        verteile={verteile}
+        lieferanten={LIEFERANTEN}
+        getraenke={GETRAENKE}
+        uebernahme={uebernahme}
+        ladeHinweis={optionen.ladeHinweis ?? null}
+        merkHinweise={optionen.merkHinweise ?? []}
+        zuordnungenLaden={optionen.zuordnungenLaden ?? false}
+        onLieferantNeu={onLieferantNeu}
+        onGetraenkWaehlen={onGetraenkWaehlen}
+        onUebernehmen={onUebernehmen}
+        onVerwerfen={onVerwerfen}
+      />
+    )
+  }
+
+  render(<Huelle />)
+  return { onLieferantNeu, onGetraenkWaehlen, onUebernehmen, onVerwerfen }
+}
+
+/** Die Zeilen der Postenliste (die erste Liste der Seite). */
+const zeilen = () => within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')
+const zeile = (platz: number) => zeilen()[platz]!
+const satz = (anfang: RegExp) => screen.getByText(anfang).textContent
+const uebernehmenKnopf = () => screen.getByRole('button', { name: 'Übernehmen' })
+const lieferant = () => screen.getByRole('combobox', { name: 'Lieferant' }) as HTMLSelectElement
+
+describe('KassenzettelPruefen mit lidl-2018', () => {
+  it('zeigt die Überschrift und je Posten eine Zeile, Pfand mit seinem Posten', () => {
+    zeige(fixture('lidl-2018'))
+    expect(screen.getByRole('heading', { name: 'Kassenzettel prüfen' })).toBeDefined()
+    const alle = screen.getAllByRole('listitem')
+    expect(alle).toHaveLength(5)
+    expect(within(alle[4]!).getByText('Pfand, zählt nicht')).toBeDefined()
+    expect(within(alle[4]!).getByText('gehört zu Mineralwasser still')).toBeDefined()
+    expect(within(alle[0]!).getByText('Offen')).toBeDefined()
+  })
+
+  it('nennt in der Fußleiste Summenprobe und Übernahme', () => {
+    zeige(fixture('lidl-2018'))
+    expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 10,54\s€ · Gelesen: 10,54\s€ · Stimmt genau/)
+    expect(satz(/^Übernommen werden/)).toMatch(/Übernommen werden 0,00\s€, ohne Pfand\./)
+    // Die Fussleiste bleibt beim Rollen stehen.
+    const fuss = uebernehmenKnopf().closest('.sticky')
+    expect(fuss).not.toBeNull()
+    expect(fuss?.className).toMatch(/\bbottom-0\b/)
+    expect(fuss?.textContent).toMatch(/Kassenzettel: 10,54/)
+  })
+
+  it('sperrt „Übernehmen“ ohne Lieferant und mit offenen Zeilen, mit Satz', () => {
+    const { onUebernehmen } = zeige(fixture('lidl-2018'))
+    const knopf = uebernehmenKnopf()
+    expect(knopf.getAttribute('aria-disabled')).toBe('true')
+    expect((knopf as HTMLButtonElement).disabled).toBe(false)
+    const grund = screen.getByText(
+      'Bitte einen Lieferanten wählen. Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.',
+    )
+    expect(grund.getAttribute('role')).toBe('status')
+    expect(knopf.getAttribute('aria-describedby')).toBe(grund.id)
+    fireEvent.click(knopf)
+    expect(onUebernehmen).not.toHaveBeenCalled()
+  })
+
+  it('lässt mit „Offene weglassen“ alle vier weg; mit Lieferant ist „Übernehmen“ frei', () => {
+    const { onUebernehmen } = zeige(fixture('lidl-2018'))
+    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
+    expect(satz(/^Übernommen werden/)).toMatch(/Übernommen werden 0,00\s€, ohne Pfand und weggelassene Zeilen\./)
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    const knopf = uebernehmenKnopf()
+    expect(knopf.getAttribute('aria-disabled')).toBeNull()
+    expect(knopf.getAttribute('aria-describedby')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.click(knopf)
+    expect(onUebernehmen).toHaveBeenCalledTimes(1)
+  })
+
+  it('bietet nur aktive Lieferanten mit „bitte wählen“ vorn', () => {
+    zeige(fixture('lidl-2018'))
+    expect(Array.from(lieferant().options).map((o) => o.textContent)).toEqual(['bitte wählen', 'Getränke Müller', 'Hoffmann'])
+    expect(lieferant().value).toBe('')
+    expect(screen.queryByText('aus dem Kopf erkannt')).toBeNull()
+  })
+
+  it('zeigt das Lieferdatum vom Zettel, bis es geändert wird', () => {
+    zeige(fixture('lidl-2018'))
+    const datum = screen.getByLabelText('Lieferdatum') as HTMLInputElement
+    expect(datum.type).toBe('date')
+    expect(datum.value).toBe('2018-02-16')
+    expect(screen.getByText('vom Zettel')).toBeDefined()
+    fireEvent.change(datum, { target: { value: '2018-02-17' } })
+    expect(datum.value).toBe('2018-02-17')
+    expect(screen.queryByText('vom Zettel')).toBeNull()
+  })
+
+  it('meldet „Lieferant neu anlegen“ und „Getränk wählen“ mit der nr der Zeile', () => {
+    const { onLieferantNeu, onGetraenkWaehlen } = zeige(fixture('lidl-2018'))
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferant neu anlegen' }))
+    expect(onLieferantNeu).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Getränk wählen' }))
+    expect(onGetraenkWaehlen).toHaveBeenCalledWith(2)
+  })
+
+  it('zeigt keinen Abschnitt „Nicht zugeordnete Zeilen“, wenn es keine gibt', () => {
+    zeige(fixture('lidl-2018'))
+    expect(screen.queryByRole('region', { name: 'Nicht zugeordnete Zeilen' })).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen, Summen', () => {
+  it('nennt bei aldi-2026 den Fehlbetrag und die nicht zugeordneten Zeilen', () => {
+    zeige(fixture('aldi-2026'))
+    expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 24,16\s€ · Gelesen: 23,47\s€ · Es fehlen 0,69\s€/)
+    const region = screen.getByRole('region', { name: 'Nicht zugeordnete Zeilen' })
+    expect(within(region).getAllByRole('listitem')).toHaveLength(4)
+    // Eine Summenabweichung sperrt nicht: Nach dem Weglassen und mit
+    // Lieferant ist der Knopf frei.
+    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    expect(uebernehmenKnopf().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('nimmt bei hoffmann-links den Betrag aus der Mengenzeile', () => {
+    zeige(fixture('hoffmann-links'))
+    expect(within(zeile(0)).getByText(/ergäbe/).textContent).toMatch(/5 × 11,99\s€ ergäbe 59,95\s€/)
+    expect(satz(/^Kassenzettel:/)).toMatch(/Es fehlen 9,00\s€/)
+    // Solange die Probe nicht stimmt, sagt sie etwas; „Nur eine Zeile“ erst danach.
+    expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Betrag aus der Mengenzeile nehmen' }))
+    expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 75,45\s€ · Gelesen: 75,45\s€ · Stimmt genau/)
+    expect(satz(/^Davon Ware laut Kassenzettel:/)).toMatch(/Davon Ware laut Kassenzettel: 59,95\s€ · gelesen: 59,95\s€/)
+    expect(satz(/^Davon Pfand laut Kassenzettel:/)).toMatch(/Davon Pfand laut Kassenzettel: 15,50\s€ · gelesen: 15,50\s€/)
+    expect(within(zeile(0)).queryByText(/ergäbe/)).toBeNull()
+    expect(zeile(0).textContent).toMatch(/59,95\s€/)
+  })
+
+  it('nennt bei rewe-2018 die Herkunft der Summe', () => {
+    zeige(fixture('rewe-2018'))
+    expect(screen.getByText('Summe aus dem Zahlungsblock (gegeben minus Rückgeld)')).toBeDefined()
+  })
+
+  it('nennt den Kartenbetrag als Herkunft', () => {
+    zeige({ ...fixture('lidl-2018'), summeQuelle: 'kartenbetrag' })
+    expect(screen.getByText('Summe aus dem Zahlungsblock (Kartenbetrag)')).toBeDefined()
+    expect(screen.queryByText(/gegeben minus Rückgeld/)).toBeNull()
+  })
+
+  it('sagt bei hoffmann-rechts „Nur eine Zeile“ und schlägt den Lieferanten aus dem Kopf vor', () => {
+    zeige(fixture('hoffmann-rechts'))
+    expect(screen.getByText(
+      'Nur eine Zeile: Die Probe gegen die Summe sagt hier wenig. Bitte den Betrag mit dem Papier vergleichen.',
+    )).toBeDefined()
+    expect(satz(/^Kassenzettel:/)).toMatch(/Stimmt genau/)
+    expect(lieferant().value).toBe('l2')
+    expect(screen.getByText('aus dem Kopf erkannt')).toBeDefined()
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    expect(screen.queryByText('aus dem Kopf erkannt')).toBeNull()
+  })
+
+  it('sagt ohne gelesene Summe, dass sie fehlt', () => {
+    zeige(zettel('EUR', 'Cola 0,99', 'Wasser 0,49'))
+    expect(satz(/^Kassenzettel: nicht gelesen/)).toMatch(/Kassenzettel: nicht gelesen · Gelesen: 1,48\s€/)
+    expect(screen.getByText(
+      'Die Summe des Kassenzettels ließ sich nicht lesen. Bitte die Zeilen mit dem Papier vergleichen.',
+    )).toBeDefined()
+    expect(screen.queryByText(/Stimmt genau|Es fehlen/)).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen, Hinweise', () => {
+  it('zeigt einen Ladefehler als Hinweis, die Prüfung bleibt bedienbar', () => {
+    zeige(fixture('lidl-2018'), { ladeHinweis: 'Netz weg.' })
+    const hinweis = screen.getByRole('heading', { name: 'Gemerkte Zuordnungen nicht geladen' }).closest('section')
+    expect(hinweis).not.toBeNull()
+    expect(within(hinweis!).getByText('Netz weg.')).toBeDefined()
+    expect(within(hinweis!).getByText('Die Prüfung geht weiter, nur ohne gemerkte Zuordnungen.')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
+  })
+
+  it('zeigt keinen Ladehinweis ohne Ladefehler', () => {
+    zeige(fixture('lidl-2018'))
+    expect(screen.queryByText('Gemerkte Zuordnungen nicht geladen')).toBeNull()
+  })
+
+  it('zeigt die Merkhinweise als Absätze', () => {
+    const hinweise = [
+      'Zwei Zeilen mit gleichem Text sind verschieden zugeordnet und werden deshalb nicht gemerkt.',
+    ]
+    zeige(fixture('lidl-2018'), { merkHinweise: hinweise })
+    expect(screen.getByText(hinweise[0]!).tagName).toBe('P')
+  })
+})
+
+describe('KassenzettelPruefen, Verwerfen', () => {
+  it('verwirft ohne Änderung sofort', () => {
+    const { onVerwerfen } = zeige(fixture('lidl-2018'))
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('fragt nach einer Wahl von Hand erst zurück', () => {
+    const { onVerwerfen } = zeige(fixture('lidl-2018'))
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    expect(onVerwerfen).not.toHaveBeenCalled()
+    const frage = screen.getByRole('dialog', { name: 'Kassenzettel verwerfen?' })
+    expect(within(frage).getByText(
+      'Was hier gewählt wurde, geht verloren. Die Lieferung darunter bleibt, wie sie war.',
+    )).toBeDefined()
+    // „Abbrechen“ steht zuerst (Rueckfrage), der Bestaetigungsknopf ist rot.
+    const knoepfe = within(frage).getAllByRole('button')
+    expect(knoepfe.map((k) => k.textContent)).toEqual(['Abbrechen', 'Verwerfen'])
+    expect(knoepfe[1]!.className).toMatch(/\bbg-gefahr\b/)
+    fireEvent.click(knoepfe[0]!)
+    expect(onVerwerfen).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Kassenzettel verwerfen?' })).getByRole('button', { name: 'Verwerfen' }))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+  })
+
+  it('fragt auch nach einem geänderten Lieferdatum zurück (Ruling 6)', () => {
+    const { onVerwerfen } = zeige(fixture('lidl-2018'))
+    fireEvent.change(screen.getByLabelText('Lieferdatum'), { target: { value: '2018-02-17' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    expect(onVerwerfen).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Kassenzettel verwerfen?' })).toBeDefined()
+  })
+})
+
+describe('KassenzettelPruefen, Zusammenfassung', () => {
+  it('nennt den Satz mit „für“ und dem Preis der einen Packung', () => {
+    // nr 0: 1 Kasten zu 15,99; nr 1: 6 Flaschen zu 0,89. Beide auf g1 (Kasten 24).
+    const gelesen = zettel('EUR', 'Pils 15,99', 'Pils Flasche 5,34', '6 x 0,89', 'Summe 21,33')
+    zeige(gelesen, {
+      start: [
+        { art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } },
+        { art: 'getraenkWaehlen', nr: 1, artikelId: 'g1', einheitVorgabe: { art: 'flasche' } },
+      ],
+    })
+    expect(satz(/zusammengefasst zu/)).toMatch(
+      /1 Kasten oder Karton und 6 Flaschen zusammengefasst zu 1 Packung mit 30 Flaschen für 21,33\s€/,
+    )
+  })
+
+  it('nennt den Satz mit „zu je“ und dem Preis je Einheit (Ruling 1)', () => {
+    // nr 0: 2 Kaesten zu 15,99; nr 1: 1 Kasten zu 15,99. Beide auf g1.
+    const gelesen = zettel('EUR', 'Pils 31,98', '2 x 15,99', 'Pils 15,99', 'Summe 47,97')
+    zeige(gelesen, {
+      start: [
+        { art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } },
+        { art: 'getraenkWaehlen', nr: 1, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } },
+      ],
+    })
+    expect(satz(/zusammengefasst zu/)).toMatch(
+      /2 Kästen oder Kartons und 1 Kasten oder Karton zusammengefasst zu 3 Kästen oder Kartons zu je 15,99\s€/,
+    )
+  })
+
+  it('zeigt ohne Zusammenfassung keinen Satz', () => {
+    zeige(fixture('lidl-2018'))
+    expect(screen.queryByText(/zusammengefasst zu/)).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
+  const MIT_L1 = { lieferantId: 'l1', lieferdatum: '2026-11-26' }
+
+  it('nennt bei gemerkten Zeilen, wer sie gemerkt hat, und zeigt „Merken“', () => {
+    zeige(fixture('lidl-2018'), {
+      vorgabe: MIT_L1,
+      start: [anwenden('l1', [
+        gemerkt('milchmischgetraenk', null, null, 'Anna'),
+        gemerkt('mineralwasserstill', 'g2', 1, 'Bernd'),
+      ])],
+    })
+    expect(within(zeile(0)).getByText('Weggelassen')).toBeDefined()
+    expect(within(zeile(0)).getByText('Gemerkt von Anna')).toBeDefined()
+    expect(within(zeile(0)).getByRole('checkbox', { name: 'Merken' })).toBeDefined()
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect(within(zeile(3)).getByText('Gemerkt von Bernd')).toBeDefined()
+    expect(within(zeile(3)).getByText('Mineralwasser still 1,5 l')).toBeDefined()
+    expect(within(zeile(3)).getByRole('checkbox', { name: 'Merken' })).toBeDefined()
+    // Offene Zeilen haben nichts gewaehlt und deshalb kein Haekchen.
+    expect(within(zeile(1)).queryByRole('checkbox', { name: 'Merken' })).toBeNull()
+    // Von Hand geaendert ist es nicht mehr die gemerkte Zuordnung.
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Wieder aufnehmen' }))
+    expect(within(zeile(0)).queryByText(/Gemerkt von/)).toBeNull()
+  })
+
+  it('zeigt „Merken“ nur an einer Zeile mit Schlüssel', () => {
+    zeige(fixture('lidl-2018'), {
+      vorgabe: MIT_L1,
+      start: [
+        anwenden('l1', [], ['milchmischgetraenk', null, 'jacobskraenkraeftig', 'mineralwasserstill']),
+        { art: 'offeneWeglassen' },
+      ],
+    })
+    expect(within(zeile(0)).getByRole('checkbox', { name: 'Merken' })).toBeDefined()
+    expect(within(zeile(1)).queryByRole('checkbox', { name: 'Merken' })).toBeNull()
+  })
+
+  it('zeigt kein „Merken“, solange die Zuordnungen des Lieferanten nicht geladen sind', () => {
+    zeige(fixture('lidl-2018'), { vorgabe: MIT_L1, start: [{ art: 'offeneWeglassen' }] })
+    expect(screen.queryByRole('checkbox', { name: 'Merken' })).toBeNull()
+  })
+
+  it('schlägt eine ähnliche Zuordnung auf ein aktives Getränk vor', () => {
+    zeige(fixture('lidl-2018'), {
+      vorgabe: MIT_L1,
+      start: [anwenden('l1', [gemerkt('mineralwasserstil', 'g2', 1)])],
+    })
+    expect(within(zeile(3)).getByText('Offen')).toBeDefined()
+    expect(within(zeile(3)).getByText('Vorschlag: Mineralwasser still 1,5 l (ähnlich gemerkt)')).toBeDefined()
+    fireEvent.click(within(zeile(3)).getByRole('button', { name: 'Vorschlag nehmen' }))
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect((within(zeile(3)).getByRole('radio', { name: 'Flaschen' }) as HTMLInputElement).checked).toBe(true)
+    expect(within(zeile(3)).queryByText(/^Vorschlag:/)).toBeNull()
+  })
+
+  it.each([
+    ['ein inaktives Getränk', gemerkt('mineralwasserstil', 'g9', null)],
+    ['„immer weglassen“', gemerkt('mineralwasserstil', null, null)],
+  ])('schlägt nichts vor, wenn die ähnliche Zuordnung auf %s zeigt', (_, zuordnung) => {
+    zeige(fixture('lidl-2018'), { vorgabe: MIT_L1, start: [anwenden('l1', [zuordnung])] })
+    expect(within(zeile(3)).getByText('Offen')).toBeDefined()
+    expect(screen.queryByText(/^Vorschlag:/)).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen, während die Zuordnungen laden (Ruling 10)', () => {
+  it('sperrt „Offene weglassen“, das einzelne „Weglassen“ bleibt', () => {
+    zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' }, zuordnungenLaden: true })
+    const sammel = screen.getByRole('button', { name: 'Offene weglassen' }) as HTMLButtonElement
+    expect(sammel.disabled).toBe(true)
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
+    expect(within(zeile(0)).getByText('Weggelassen')).toBeDefined()
+    expect(within(zeile(1)).getByText('Offen')).toBeDefined()
+  })
+})
