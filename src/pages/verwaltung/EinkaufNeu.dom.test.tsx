@@ -653,6 +653,55 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect((screen.getByLabelText('Preis je Kasten oder Karton') as HTMLInputElement).value).toBe('15,99')
   })
 
+  // Die Gegenprobe zu P1: Der Preis allein haelt „Flaschen“, wenn ER unter
+  // „Flaschen“ steht. 6 zu 0,89 auf einem Getraenk mit Kastengroesse 1, die
+  // Anzahl geleert, dann ein Getraenk mit 24: Die 0,89 sind ein Preis je
+  // Flasche, und als Preis je Kasten oder Karton ergaeben sie round(89 / 24) =
+  // 4 Cent als Einkaufspreis. Faellt die Preishaelfte der Wache weg oder gilt
+  // wieder ein Stempel fuer die ganze Zeile, kippt dieser Fall.
+  it('hält „Flaschen“, wenn dort nur die Anzahl geleert wurde und der Preis stehen bleibt', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '0,89' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    // Vor jedem Griff auf „Anzahl Flaschen“, aus demselben Grund wie in P2.
+    expect(radio('Flaschen').checked).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1 },
+    ])
+  })
+
+  // Der gewollte Mischfall aus F-20 (Spezifikation 3.16): Der Preis steht unter
+  // „Kästen oder Kartons“, die Anzahl wurde unter „Flaschen“ eingetragen. Ein
+  // Feld ist unter „Flaschen“ entstanden, also bleibt „Flaschen“, und die Zeile
+  // zeigt nach dem Wechsel, wofuer der Preis jetzt gilt. Faellt die
+  // Anzahlhaelfte der Wache weg, kippt dieser Fall.
+  it('hält „Flaschen“, wenn der Preis unter „Kästen oder Kartons“ und die Anzahl unter „Flaschen“ steht', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    const preis = screen.getByLabelText('Preis je Kasten oder Karton')
+    fireEvent.change(preis, { target: { value: '15,99' } })
+    fireEvent.blur(preis)
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '3' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    // Vor dem Griff auf „Preis je Flasche“, aus demselben Grund wie in P2.
+    expect(radio('Flaschen').checked).toBe(true)
+    expect((screen.getByLabelText('Preis je Flasche') as HTMLInputElement).value).toBe('15,99')
+  })
+
   // Endabnahme, Minor 1: Eine Packung ohne lesbare Groesse ist eine unfertige
   // Zeile und zaehlt in der Summe nicht mit; erst mit der Groesse kommt sie
   // dazu. Die Summe ist die einzige Stelle, an der die zweite Wache neben der
