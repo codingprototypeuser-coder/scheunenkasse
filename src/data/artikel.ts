@@ -126,6 +126,32 @@ export async function ladeArtikel(client: Kassenclient): Promise<Artikel[]> {
 }
 
 /**
+ * Ein einzelner Artikel, mit derselben Spaltenliste wie ladeArtikel (also
+ * ohne einkaufspreis_cent, siehe Kopfkommentar). `.single()` meldet die leere
+ * Menge als PGRST116: das Getraenk ist von einem zweiten Geraet geloescht
+ * worden. Dafuer steht ein Satz (fehlerMitSatz, Klasse und Code bleiben).
+ * Die Funktion fehlerMitSatz steht weiter unten; als Deklaration ist sie hier
+ * schon aufrufbar.
+ */
+export async function ladeEinArtikel(client: Kassenclient, id: string): Promise<Artikel> {
+  const { data, error, status } = await client
+    .from('artikel')
+    .select(ARTIKEL_SPALTEN)
+    .eq('id', id)
+    .single()
+
+  if (error !== null && error !== undefined) {
+    const basis = zuAppError(error, status)
+    if (error.code === 'PGRST116') {
+      throw fehlerMitSatz(basis, 'Dieses Getränk gibt es nicht mehr. Bitte die Seite neu laden.')
+    }
+    throw basis
+  }
+
+  return zuArtikel(data as unknown as ArtikelZeile)
+}
+
+/**
  * Die Zeile, wie public.einkaufspreise() sie liefert.
  *
  * `npm run types` erzeugt hierfuer `{ artikel_id: string; einkaufspreis_cent:

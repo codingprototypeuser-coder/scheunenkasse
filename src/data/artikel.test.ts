@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import {
   ladeArtikel,
+  ladeEinArtikel,
   ladeEinkaufspreise,
   ladePreishistorie,
   ladeStandardverkaufspreise,
@@ -85,6 +86,9 @@ function fakeClient(antwort: Antwort) {
         protokoll.orderAufrufe.push([spalte, optionen])
         return objekt
       },
+      single() {
+        return objekt
+      },
       then(resolve: (wert: Antwort) => unknown, reject: (grund: unknown) => unknown) {
         return Promise.resolve(antwort).then(resolve, reject)
       },
@@ -114,6 +118,64 @@ function fakeClient(antwort: Antwort) {
   // triebe TypeScript in TS2589.
   return { client: client as unknown as Kassenclient, protokoll }
 }
+
+describe('ladeEinArtikel', () => {
+  it('liest genau einen Artikel mit derselben Spaltenliste wie ladeArtikel', async () => {
+    const { client, protokoll } = fakeClient({ data: ARTIKEL_ZEILE, error: null, status: 200 })
+
+    const ergebnis = await ladeEinArtikel(client, 'g1')
+
+    expect(ergebnis).toEqual({
+      id: ARTIKEL_ID,
+      bezeichnung: 'Pils',
+      groesse: '0,5 l',
+      kategorieId: KATEGORIE_ID,
+      kategorieName: 'Bier',
+      gebindeGroesse: 20,
+      mindestbestand: 10,
+      zielbestand: 40,
+      aktiv: true,
+    })
+    expect(protokoll.tabelle).toBe('artikel')
+    expect(protokoll.selectSpalten).toBe(SPALTEN)
+    expect(protokoll.selectSpalten).not.toMatch(/einkaufspreis/)
+    expect(protokoll.eqAufrufe).toEqual([['id', 'g1']])
+  })
+
+  it('uebersetzt PGRST116 in "Dieses Getränk gibt es nicht mehr."', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: {
+        message: 'JSON object requested, multiple (or no) rows returned',
+        details: 'The result contains 0 rows',
+        code: 'PGRST116',
+      },
+      status: 406,
+    })
+
+    const fehler = await ladeEinArtikel(client, 'g1').catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Dieses Getränk gibt es nicht mehr. Bitte die Seite neu laden.',
+    )
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+    expect((fehler as AppError).code).toBe('PGRST116')
+  })
+
+  it('reicht jeden anderen Fehler als AppError durch', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'permission denied for table artikel', code: '42501' },
+      status: 403,
+    })
+
+    const fehler = await ladeEinArtikel(client, 'g1').catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).not.toMatch(/gibt es nicht mehr/)
+  })
+})
 
 describe('ladeArtikel', () => {
   it('liefert Artikel in Domaenenform und faltet die Kategorie-Einbettung zu kategorieName', async () => {
