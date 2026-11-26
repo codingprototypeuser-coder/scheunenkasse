@@ -707,6 +707,75 @@ export type Database = {
           },
         ]
       }
+      kassenzettel_zuordnung: {
+        Row: {
+          artikel_id: string | null
+          erstellt_am: string
+          geaendert_am: string
+          gebinde_groesse: number | null
+          lieferant_id: string
+          nutzer_id: string
+          schluessel: string
+          zetteltext: string
+        }
+        Insert: {
+          artikel_id?: string | null
+          erstellt_am?: string
+          geaendert_am?: string
+          gebinde_groesse?: number | null
+          lieferant_id: string
+          nutzer_id: string
+          schluessel: string
+          zetteltext: string
+        }
+        Update: {
+          artikel_id?: string | null
+          erstellt_am?: string
+          geaendert_am?: string
+          gebinde_groesse?: number | null
+          lieferant_id?: string
+          nutzer_id?: string
+          schluessel?: string
+          zetteltext?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kassenzettel_zuordnung_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "artikel"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kassenzettel_zuordnung_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "v_bestand_kontrolle"
+            referencedColumns: ["artikel_id"]
+          },
+          {
+            foreignKeyName: "kassenzettel_zuordnung_artikel_id_fkey"
+            columns: ["artikel_id"]
+            isOneToOne: false
+            referencedRelation: "v_bestellvorschlag"
+            referencedColumns: ["artikel_id"]
+          },
+          {
+            foreignKeyName: "kassenzettel_zuordnung_lieferant_id_fkey"
+            columns: ["lieferant_id"]
+            isOneToOne: false
+            referencedRelation: "lieferant"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kassenzettel_zuordnung_nutzer_id_fkey"
+            columns: ["nutzer_id"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       kategorie: {
         Row: {
           aktiv: boolean
@@ -1448,6 +1517,14 @@ export type Database = {
       kassenabschluss_periode: { Args: never; Returns: Json }
       kasseneroeffnung_buchen: {
         Args: { p_eroeffnung_id: string; p_wechselgeld_cent: number }
+        Returns: Json
+      }
+      kassenzettel_zuordnungen: {
+        Args: { p_lieferant_id: string; p_texte: Json }
+        Returns: Json
+      }
+      kassenzettel_zuordnungen_speichern: {
+        Args: { p_lieferant_id: string; p_merken: Json; p_vergessen: Json }
         Returns: Json
       }
       kassieren: {
