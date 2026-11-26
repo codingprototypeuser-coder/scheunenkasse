@@ -2357,3 +2357,56 @@ Quelle: Vorflug-Prüfer G, 26.11.2026.
 4. **Vorflug-Ordner:** `~/dev/scheunenkasse-ocr-spike/vorflug/` existiert nicht — anlegen; die Pakete (`@playwright/test` 1.62.1, `smol-toml` 1.9.1) kommen aus dem Spike-Wurzelordner (`../node_modules`).
 5. Step 2 (Anmeldung des Inhabers), Steps 3–5 (PR, Handabnahme, prod, Merge) nur auf Wort des Inhabers.
 
+
+## Anhang: Entscheidungen aus der Umsetzung (26.11.2026)
+
+Die Umsetzung (Tasks 1–20, Kopf `9f1027b`) ist an mehreren Stellen vom Plantext abgewichen, jedes Mal nach einem Review-Befund oder einer Messung, nie still. Maßgeblich für das Verhalten ist jetzt die Spezifikation 3.17 (F-74, Abschnitt 6, 7.2). Dieser Anhang hält fest, wo der Plan nicht mehr wörtlich gilt.
+
+### Datenbank (Task 1)
+
+- Alle Prüfbedingungen und Trigger tragen Namen; unbenannte wären im Abgleich nicht nachweisbar. Fall S7 deckt das Umhängen einer Zuordnung.
+- Die Akzentklasse der Schlüsselnormalisierung steht als ASCII-Escape (Postgres-ARE), nicht als rohe kombinierende Zeichen.
+- SK129-B greift auch, wenn der Schlüssel erst durch die Normalisierung länger als 200 Zeichen wird (ß wird zu ss).
+- Zwei Phasen: erst der Beleg in einer Wegwerf-Transaktion, nach dem Review der Push nach dev und die erzeugten Typen. prod erst in Task 21, vor dem Merge.
+
+### Zeile und Zettel lesen (Tasks 4, 5)
+
+- Ein frei stehender Strich vor dem Betrag (`Rabatt - 0,25`) ergibt keinen Betrag statt eines positiven. Eine Literangabe wie „0,5l“ wird nie zur Zahl repariert.
+- Öffnungszeiten sind kein Datum (Lookbehind). Stoppwörter zählen nur als erstes Wort einer Zeile.
+- Die Summe kommt aus dem Zahlungsblock nur bei gegebenem Betrag und lesbarem Rückgeld, sonst aus dem Kartenbetrag (Regel 11 wörtlich). „Zw.-Summe“ ist keine Summe.
+- Pfand behält seinen eigenen Namen. Negatives Pfand (Rückgabe) bildet keinen Posten.
+- Die Fixtures sind nach Task-5-Ruling 6 geschwärzt: nur Namen durch `Person`, Nummern durch Nullen, keine Zeile gelöscht.
+
+### Übernahme und Prüfzustand (Tasks 8, 9, 16)
+
+- `SPERRSATZ` bekommt den vierten Eintrag `hoechstpreis`: „Ein Preis liegt über dem Höchstwert für eine Lieferzeile. Bitte den Preis prüfen.“
+- Formularzeilen mit Anzahl unter 1, Preis unter 0 oder Packungsgröße unter 1 nehmen nicht am Zusammenfassen teil; SK042 nennt sie beim Speichern. Eine ungültige Zettelzeile ist ein Programmierfehler und wirft.
+- „Offene weglassen“ ist gesperrt, solange die Zuordnungen des Lieferanten laden oder keine Zeile offen ist. Per Sammelaktion weggelassene Zeilen bewertet eine später geladene Zuordnung neu (`sammelWeggelassen`); die gespeicherte Zuordnung gewinnt.
+- Die Rückfrage „Kassenzettel verwerfen?“ erscheint genau dann, wenn etwas von Hand geändert wurde.
+- „Nur eine Zeile …“ steht bei schwacher Probe mit gelesener Summe.
+
+### Bild und Texterkennung (Tasks 11, 12)
+
+- Zuschnitt nach Regel D statt „s2 zuerst, dann s1“: Die hellere Otsu-Stufe gilt nur, wenn die Fläche der ersten Stufe mehr als 70 % der Vorschau bedeckt (`VERSCHMOLZEN_AB`). An vier echten Fotos gemessen; `hoffmann_rechts` wurde nach der alten Regel bei Lichtverlauf geteilt.
+- Leinwände werden auf jedem Weg freigegeben, auch wenn das Zeichnen wirft. `bild()` nach `freigeben()` wirft einen eigenen Fehler.
+- Eine Netzstörung beim Laden (30 s ohne neues Byte, Startfrist 30 s) ergibt `laden` mit dem Netz-Satz, nicht `zeitueberschreitung`. Das ersetzt die Erwartungen von T7, T9, Z1 und L4. `zeitueberschreitung` gilt nur für die Lesefrist (60 s).
+- Endet die Adresse der Sprachdatei nicht auf `/deu.traineddata.gz`, folgt sofort `laden`; sonst hinge tesseract.js am SPA-Rückfall.
+- Nach einem Lesefehler ist der Leser tot wie nach der Frist.
+
+### Ablauf und Seite (Tasks 17, 18)
+
+- Der Leerzustand hat einen Ausgang: „Zurück zur Lieferung“.
+- Scheitert Lauf 2 (nicht durch Abbruch), gilt Lauf 1. Hat Lauf 1 keine Posten und Lauf 2 schon, gilt Lauf 2.
+- Die Einzelpreisregel (`KASTEN_AB_CENT`, `einzelpreisCent`) steht einmal in `zuordnung.ts`.
+- Öffnet man „Neu anlegen“ erneut, lädt es fehlgeschlagene Gruppen neu.
+- Die Seite hängt die Erfassung mit `key={zettel.nr}` ein und reicht die Listen samt neu angelegter Getränke und Lieferanten weiter. Das Merken trägt eine Laufnummer; eine späte Antwort überschreibt keinen neueren Zustand.
+
+### Build-Wächter (Task 19)
+
+- Der nachgeladene Chunk heißt `src-<hash>.js` (gemessen). Die Gegenprobe läuft über jeden JS-Chunk außer App und Einstieg. rc 2 auch bei fehlender oder CSP-loser `netlify.toml`.
+- Gemessen am 26.11.2026: 2 828 232 Byte gzip (Grenze 3 500 000).
+
+### Dokumentation (Task 20)
+
+- Wo Brief und Code auseinanderliefen, beschreibt die Spezifikation den Code: „Merken“ gilt je Lieferant und Zeile, alle neun Sperrgründe stehen in der Reihenfolge des Codes, „unsicher gelesen“ hängt an jeder Lesemarke.
+- Der Entwurf `docs/superpowers/specs/2026-11-25-kassenzettel-fotografieren-design.md` trägt im Abschnitt zur Dokumentation noch die alten Nummern (3.15, VD 0.1.15). Er bleibt als Entscheidungsgeschichte unverändert; gültig sind 3.17 und 0.1.16.
