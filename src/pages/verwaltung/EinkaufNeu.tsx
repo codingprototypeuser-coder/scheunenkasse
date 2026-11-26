@@ -415,6 +415,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     // dem naechsten Kassenzettel, auch nicht, wenn er erst spaeter ankommt.
     merkLauf.current += 1
     setMerkFehler(null)
+    // Endabnahme F7: ebenso Meldung und Fehler des vorigen Speicherns. Sonst
+    // stuende „Lieferung gespeichert: …“ ueber einem Formular, das der
+    // Kassenzettel gleich fuellt und das noch niemand gespeichert hat.
+    setMeldung(null)
+    setFehler(null)
   }
 
   /**
@@ -559,6 +564,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           : `Lieferung gespeichert: ${positionenText}, Summe:`,
       )
       setGebuchteSumme(antwort.summeCent)
+      // Endabnahme F7: Der Hinweis „Gemerkt wurde nichts“ gehoerte zu dieser
+      // Lieferung; mit ihr ist er abgeschlossen.
+      setMerkFehler(null)
       setVorgangId(neueKennung()) // <- die zweite Haelfte der Kennungsregel
       verteile({ art: 'leeren' })
       // Die Rohtexte gehen mit: `leeren` legt eine Zeile mit FRISCHER

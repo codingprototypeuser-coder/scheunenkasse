@@ -1114,6 +1114,41 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(screen.getByRole('option', { name: 'Neu' })).toBeDefined()
   })
 
+  // Endabnahme F7 (A, Task 18; C-M5): Saetze einer frueheren Lieferung
+  // stehen nicht ueber dem naechsten Kassenzettel.
+  it('F7a: ein neues Foto räumt „Lieferung gespeichert“ und einen Speicherfehler ab', async () => {
+    await baue()
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await screen.findByText(/Lieferung gespeichert:/)
+    waehleFoto()
+    expect(screen.queryByText(/Lieferung gespeichert:/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+    expect(screen.queryByText(/Lieferung gespeichert:/)).toBeNull()
+
+    vi.mocked(bucheWareneingang).mockRejectedValueOnce(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await screen.findByRole('heading', { name: 'Die Lieferung wurde nicht gespeichert' })
+    waehleFoto()
+    expect(screen.queryByRole('heading', { name: 'Die Lieferung wurde nicht gespeichert' })).toBeNull()
+  })
+
+  it('F7b: nach dem Speichern steht „Gemerkt wurde nichts“ nicht mehr da', async () => {
+    vi.mocked(merkeZuordnungen).mockRejectedValue(
+      new AppError(SATZ_SK129D, { klasse: 'dauerhaft', code: 'SK129' }),
+    )
+    await baue()
+    waehleFoto()
+    attrappe.ergebnis = ERGEBNIS_PILS
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+    await screen.findByRole('heading', { name: 'Gemerkt wurde nichts' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await screen.findByText(/Lieferung gespeichert:/)
+    expect(screen.queryByRole('heading', { name: 'Gemerkt wurde nichts' })).toBeNull()
+  })
+
   it('sperrt den Dateiknopf, solange die Lieferung gespeichert wird', async () => {
     let antworte: (antwort: Awaited<ReturnType<typeof bucheWareneingang>>) => void = () => undefined
     vi.mocked(bucheWareneingang).mockReturnValue(new Promise((loese) => { antworte = loese }))
