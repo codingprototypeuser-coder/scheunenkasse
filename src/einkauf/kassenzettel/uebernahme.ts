@@ -17,6 +17,7 @@ import { flaschenJeEinheit, sichtbareEinheit } from '../einheit'
 import type { Einheit, ErfassungsPosition } from '../typen'
 import { LEERER_TEXT, luecke, traegtEingaben, zeilentextFuer } from '../zeilentext'
 import type { Zeilentext } from '../zeilentext'
+import type { MerkAuftrag } from './typen'
 
 /**
  * Eine gepruefte Zettelzeile mit Getraenk. `rabattCent` ist der Zeilenrabatt
@@ -84,6 +85,20 @@ export interface Uebernahme {
   sperren: UebernahmeSperre[]
   /** Summe der Zettelzeilen nach Rabatt; Formularzeilen zaehlen nicht mit. */
   uebernommenCent: number
+}
+
+/**
+ * Was „Übernehmen“ in „Kassenzettel prüfen“ an die Seite gibt
+ * (KassenzettelErfassung): die neue Positionsliste samt Rohtexten, Lieferant
+ * und Lieferdatum aus der Pruefung und den Auftrag zum Merken. `merken` ist
+ * null, wenn nichts zu merken oder zu vergessen ist (merkAuftrag in
+ * pruefen.ts). Gebucht wird erst mit „Lieferung speichern“.
+ */
+export interface ZettelErgebnis {
+  uebernahme: Uebernahme
+  lieferantId: string
+  lieferdatum: string
+  merken: MerkAuftrag | null
 }
 
 /** Ein Teil samt Herkunft: vor und nach dem Zeilenrabatt. */

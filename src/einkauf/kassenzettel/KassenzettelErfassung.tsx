@@ -1,0 +1,523 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { bereiteVor } from '../../lib/bildvorbereitung'
+import type { Vorbereitet } from '../../lib/bildvorbereitung'
+import { zuAppError } from '../../lib/errors'
+import { FEHLER_SATZ, starteLeser, TexterkennungsFehler } from '../../lib/texterkennung'
+import type { Fehlerart, Fortschritt, Leser } from '../../lib/texterkennung'
+import { useAsync } from '../../lib/useAsync'
+import { sichtbareEinheit } from '../einheit'
+import type { ErfassungsPosition } from '../typen'
+import type { Zeilentext } from '../zeilentext'
+import { GetraenkNeuDialog } from './GetraenkNeuDialog'
+import { GetraenkWahl } from './GetraenkWahl'
+import { KassenzettelPruefen } from './KassenzettelPruefen'
+import { leseZettel } from './lesen'
+import { namensvorschlag } from './lieferant'
+import { LieferantNeuDialog } from './LieferantNeuDialog'
+import { pruefeZettel, waehleLauf } from './proben'
+import { merkAuftrag, pruefReducer, startZustand, uebernahmeZeilen } from './pruefen'
+import type { PruefAktion } from './pruefen'
+import type {
+  GelesenerZettel,
+  GetraenkNeuEingabe,
+  ZettelGetraenk,
+  ZettelKategorie,
+  ZettelLieferant,
+  ZettelPosten,
+  ZuordnungenAntwort,
+} from './typen'
+import { uebernimm } from './uebernahme'
+import type { ZettelErgebnis } from './uebernahme'
+import { einheitsvorgabe, vorschlagAusZetteltext } from './zuordnung'
+
+/** Die beiden Werkzeuge des Ablaufs; Tests speisen Attrappen ein. */
+type Werkzeug = { bereiteVor: typeof bereiteVor; starteLeser: typeof starteLeser }
+
+const VORGABE: Werkzeug = { bereiteVor, starteLeser }
+
+/** Was die Seite in „Lieferung erfassen“ gerade stehen hat; es bleibt dort. */
+interface Formular {
+  positionen: readonly ErfassungsPosition[]
+  texte: Readonly<Record<string, Zeilentext>>
+  naechsteZeile: number
+  lieferantId: string
+  lieferdatum: string
+}
+
+/** Die Rueckrufe und Listen der Seite; src/einkauf/ importiert data/ nie. */
+interface Seite {
+  formular: Formular
+  lieferanten: readonly ZettelLieferant[]
+  getraenke: readonly ZettelGetraenk[]
+  ladeZuordnungen: (lieferantId: string, texte: readonly string[]) => Promise<ZuordnungenAntwort>
+  ladeKategorien: () => Promise<readonly ZettelKategorie[]>
+  speichereGetraenk: (e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>
+  speichereLieferant: (name: string) => Promise<ZettelLieferant>
+  onUebernehmen: (e: ZettelErgebnis) => void
+  onVerwerfen: () => void
+}
+
+type Phase =
+  | { schritt: 'vorbereiten' }
+  | Fortschritt
+  | { schritt: 'fehler'; art: Fehlerart }
+  | { schritt: 'leer' }
+  | { schritt: 'pruefen'; zettel: GelesenerZettel }
+
+/** Die Phasen, in denen der Ablauf noch laeuft; danach aendert ihn nichts mehr. */
+function laeuft(phase: Phase): boolean {
+  return phase.schritt === 'vorbereiten' || phase.schritt === 'laden' || phase.schritt === 'lesen'
+}
+
+const KEINE_KORREKTUR: ReadonlySet<number> = new Set()
+
+/**
+ * Der Ablauf „Kassenzettel fotografieren“ (Spez 3.17, F-74): Foto
+ * vorbereiten, Texterkennung laden, lesen, bei nicht aufgehender Summe ein
+ * zweites Mal lesen, dann „Kassenzettel prüfen“. Die Seite ersetzt ihr
+ * Formular durch diese Komponente und haelt den Formularzustand selbst;
+ * Verwerfen und jeder Fehler lassen ihn also unberuehrt.
+ *
+ * DAS FOTO WIRD NUR GELESEN: Es geht an kein Netz und in keinen Speicher,
+ * und `finally` gibt das vorbereitete Bild frei, auf jedem Weg.
+ *
+ * KEIN SPINNER OHNE ENDE: Jeder Weg aus den Werkzeugen endet in einem
+ * TexterkennungsFehler mit Satz (texterkennung.ts, Review Focus 1); ein
+ * fremder Fehler zeigt den Satz zum Lesen und geht in die Konsole. Nur der
+ * Abbruch zeigt nichts, denn er kommt von „Abbrechen“ oder vom Aushaengen.
+ *
+ * DER ABLAUF LAEUFT EINMAL JE FOTO, im Effekt beim Einhaengen, mit eigenem
+ * AbortController. Der Aufraeumteil bricht ab; nach JEDEM await prueft der
+ * Ablauf den Abbruch und setzt danach keinen Zustand mehr. Unter StrictMode
+ * (src/main.tsx) laeuft der erste Durchlauf deshalb still aus: Er bereitet
+ * das Foto vor, sieht den Abbruch und gibt es wieder frei (Ruling 7).
+ */
+export function KassenzettelErfassung({
+  datei,
+  werkzeug,
+  ...seite
+}: Seite & { datei: File; werkzeug?: Werkzeug }) {
+  // Foto und Werkzeuge einmal beim Einhaengen festgehalten: Die Seite schreibt
+  // `werkzeug` inline, und eine neue Identitaet je Rendern startete den Ablauf
+  // sonst neu. Ein neues Foto bekommt von der Seite einen neuen `key` (Task 18).
+  const [start] = useState(() => ({ datei, wz: werkzeug ?? VORGABE }))
+  const [phase, setPhase] = useState<Phase>({ schritt: 'vorbereiten' })
+  // Fuer „Abbrechen“; geschrieben im Effekt, gelesen nur im Klick.
+  const ablaufRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    const ablauf = new AbortController()
+    ablaufRef.current = ablauf
+    // Ein spaeter Fortschritt ersetzt nie ein Ergebnis: Ist die Phase einmal
+    // Fehler, leer oder Pruefung, bleibt sie es.
+    const setze = (naechste: Phase) => setPhase((vorher) => (laeuft(vorher) ? naechste : vorher))
+    void leseKassenzettel(start.datei, start.wz, ablauf.signal, setze)
+    return () => ablauf.abort()
+  }, [start])
+
+  const { onVerwerfen } = seite
+
+  function abbrechen() {
+    ablaufRef.current?.abort()
+    onVerwerfen()
+  }
+
+  const zurueck = (
+    <Knopf type="button" symbol="zurueck" onClick={onVerwerfen}>
+      Zurück zur Lieferung
+    </Knopf>
+  )
+
+  switch (phase.schritt) {
+    case 'pruefen':
+      return <Pruefung zettel={phase.zettel} {...seite} />
+
+    case 'fehler':
+      return (
+        <Hinweis art="fehler" titel="Der Kassenzettel wurde nicht gelesen" aktionen={zurueck}>
+          <p>{FEHLER_SATZ[phase.art]}</p>
+          <p>Die Lieferung lässt sich weiter von Hand erfassen.</p>
+        </Hinweis>
+      )
+
+    case 'leer':
+      // Mit Ausgang (Ruling 5): Ein Leerzustand ohne Weg zurueck liesse nur
+      // die Navigation, und die ist waehrend des Lesens gesperrt (Task 18).
+      return (
+        <Hinweis art="warnung" hoeflich titel="Keine Zeilen gefunden" aktionen={zurueck}>
+          <p>
+            Auf dem Foto wurden keine Zeilen mit Beträgen gefunden. Bitte den Kassenzettel flach, hell und formatfüllend neu
+            fotografieren.
+          </p>
+        </Hinweis>
+      )
+
+    default:
+      return (
+        <div className="flex flex-col items-start gap-4">
+          {/* aria-busy wie in <Warten>, ohne Live-Region: Der Fortschritt
+              aendert sich in kleinen Schritten, und jede Ansage unterbraeche. */}
+          <div aria-busy="true" className="flex flex-col gap-1 text-text-schwach">
+            <Fortschrittssatz phase={phase} />
+          </div>
+          <Knopf type="button" symbol="abbrechen" onClick={abbrechen}>
+            Abbrechen
+          </Knopf>
+        </div>
+      )
+  }
+}
+
+function Fortschrittssatz({ phase }: { phase: Phase }) {
+  switch (phase.schritt) {
+    case 'laden':
+      return (
+        <>
+          <p>Die Texterkennung wird geladen. Beim ersten Mal sind das etwa 3 MB.</p>
+          <p>{`${String(phase.prozent)} %`}</p>
+        </>
+      )
+    case 'lesen':
+      return (
+        <p>
+          {phase.lauf === 1
+            ? `Der Kassenzettel wird gelesen … ${String(phase.prozent)} %`
+            : `Die Summe geht nicht auf. Der Kassenzettel wird ein zweites Mal gelesen … ${String(phase.prozent)} %`}
+        </p>
+      )
+    default:
+      return <p>Das Foto wird vorbereitet …</p>
+  }
+}
+
+/**
+ * Erst das Foto, dann die Texterkennung: Ein unlesbares Foto kostet keinen
+ * Download von 3 MB. Ein zweiter Lauf nur, wenn die Summenprobe des ersten
+ * nicht aufgeht; welcher gilt, entscheidet waehleLauf.
+ *
+ * Nach einem Fehler in `lies` ist der Leser tot (texterkennung.ts,
+ * Entscheidung 11): Es folgt kein zweiter Lauf, sondern der Fehler. Das gilt
+ * auch fuer einen Fehler IM zweiten Lauf: Der erste stuende zwar bereit, ein
+ * stiller Rueckfall auf ihn verschwiege aber, dass etwas gescheitert ist.
+ */
+async function leseKassenzettel(
+  datei: File,
+  wz: Werkzeug,
+  signal: AbortSignal,
+  setze: (phase: Phase) => void,
+): Promise<void> {
+  let vorbereitet: Vorbereitet | null = null
+  let leser: Leser | null = null
+  try {
+    vorbereitet = await wz.bereiteVor(datei)
+    if (signal.aborted) return
+    setze({ schritt: 'laden', prozent: 0 })
+    leser = await wz.starteLeser({
+      signal,
+      fortschritt: (f) => {
+        if (!signal.aborted) setze(f)
+      },
+    })
+    if (signal.aborted) return
+
+    setze({ schritt: 'lesen', lauf: 1, prozent: 0 })
+    const bild1 = await vorbereitet.bild(1)
+    if (signal.aborted) return
+    const text1 = await leser.lies(bild1, 1)
+    if (signal.aborted) return
+    const erster = leseZettel(text1)
+
+    let zettel = erster
+    if (!pruefeZettel(erster, KEINE_KORREKTUR).stimmt) {
+      // VOR bild(2) (Ruling 8): Das groessere Bild rechnet selbst eine Weile.
+      setze({ schritt: 'lesen', lauf: 2, prozent: 0 })
+      const bild2 = await vorbereitet.bild(2)
+      if (signal.aborted) return
+      const text2 = await leser.lies(bild2, 2)
+      if (signal.aborted) return
+      zettel = waehleLauf(erster, leseZettel(text2))
+    }
+
+    setze(zettel.posten.length === 0 ? { schritt: 'leer' } : { schritt: 'pruefen', zettel })
+  } catch (fehler) {
+    // Der Abbruch zeigt nichts und ruft auch onVerwerfen nicht: Das tut nur
+    // der Klick, und beim Aushaengen ist niemand mehr da (Ruling 7).
+    if (signal.aborted) return
+    if (fehler instanceof TexterkennungsFehler) {
+      setze({ schritt: 'fehler', art: fehler.art })
+    } else {
+      console.warn('Der Kassenzettel ließ sich nicht lesen.', fehler)
+      setze({ schritt: 'fehler', art: 'lesen' })
+    }
+  } finally {
+    // beende ist idempotent und lehnt nie ab (texterkennung.ts); die Wache
+    // bleibt, damit ein Fehler dort nicht still verschwindet.
+    if (leser !== null) {
+      void leser.beende().catch((fehler: unknown) => {
+        console.warn('Die Texterkennung ließ sich nicht beenden.', fehler)
+      })
+    }
+    vorbereitet?.freigeben()
+  }
+}
+
+/** Die Liste der Seite plus das hier Angelegte; die Seite gewinnt bei gleicher Kennung. */
+function vereinige<T extends { id: string }>(seite: readonly T[], neu: readonly T[]): readonly T[] {
+  const fehlend = neu.filter((eintrag) => !seite.some((s) => s.id === eintrag.id))
+  return fehlend.length === 0 ? seite : [...seite, ...fehlend]
+}
+
+function getraenkVon(getraenke: readonly ZettelGetraenk[], artikelId: string): ZettelGetraenk {
+  const getraenk = getraenke.find((g) => g.id === artikelId)
+  // Die Wahl bietet nur Getraenke aus dieser Liste an; sonst Programmierfehler.
+  if (getraenk === undefined) throw new Error(`getraenk fehlt: ${artikelId}`)
+  return getraenk
+}
+
+/** Ab diesem Einzelpreis gilt eine Zeile ohne Packungshinweis als Kasten, wie in einheitsvorgabe (zuordnung.ts). */
+const KASTEN_AB_CENT = 500
+
+/**
+ * „Kassenzettel prüfen“ mit Zustand, Zuordnungen und Dialogen. Eingehaengt
+ * erst mit dem gelesenen Zettel, damit startZustand ihn und das Formular von
+ * diesem Augenblick sieht.
+ */
+function Pruefung({
+  zettel,
+  formular,
+  lieferanten,
+  getraenke,
+  ladeZuordnungen,
+  ladeKategorien,
+  speichereGetraenk,
+  speichereLieferant,
+  onUebernehmen,
+  onVerwerfen,
+}: Seite & { zettel: GelesenerZettel }) {
+  const [zustand, verteile] = useReducer(pruefReducer, null, () =>
+    startZustand(zettel, { lieferantId: formular.lieferantId, lieferdatum: formular.lieferdatum }, lieferanten))
+
+  // Hier Angelegtes zaehlt sofort (Ruling 14, 18), auch wenn die Liste der
+  // Seite erst einen Stapel spaeter nachkommt: uebernimm und
+  // KassenzettelPruefen werfen sonst beim Rendern „kastengroesse fehlt“ bzw.
+  // „getraenk fehlt“, und die Seite stuende hinter der Fehlergrenze.
+  const [neueGetraenke, setNeueGetraenke] = useState<readonly ZettelGetraenk[]>([])
+  const [neueLieferanten, setNeueLieferanten] = useState<readonly ZettelLieferant[]>([])
+  const alleGetraenke = useMemo(() => vereinige(getraenke, neueGetraenke), [getraenke, neueGetraenke])
+  const alleLieferanten = useMemo(() => vereinige(lieferanten, neueLieferanten), [lieferanten, neueLieferanten])
+  const kastengroessen = useMemo(() => new Map(alleGetraenke.map((g) => [g.id, g.gebindeGroesse])), [alleGetraenke])
+
+  // Der Ladefehler der Zuordnungen mit dem Lieferanten, fuer den er kam. Er
+  // gilt je Lieferant und faellt beim Wechsel weg (Ruling 13, verteileAktion).
+  const [ladeFehler, setLadeFehler] = useState<{ lieferantId: string; satz: string } | null>(null)
+  const [wahlFuer, setWahlFuer] = useState<number | null>(null)
+  // Bleibt nach dem ersten Oeffnen gesetzt (offen: false), damit die
+  // Gruppenabfrage darin stehen bleibt.
+  const [anlegen, setAnlegen] = useState<{ nr: number; offen: boolean } | null>(null)
+  const [lieferantNeu, setLieferantNeu] = useState(false)
+
+  // Die Texte fuer ladeZuordnungen: die Warenposten in Zettelreihenfolge,
+  // genau die Reihenfolge von zustand.zeilen (startZustand filtert ebenso).
+  // Der Server liefert die Schluessel nach Platz zurueck (Ruling 12).
+  const warentexte = useMemo(() => zettel.posten.filter((p) => p.art === 'ware').map((p) => p.text), [zettel])
+
+  // Rueckruf und Getraenke der Seite fuer den Effekt darunter, ueber eine
+  // Referenz wie in Dialog.tsx: Die Seite schreibt ladeZuordnungen inline,
+  // und als Abhaengigkeit liefe das Laden nach jedem Rendern neu; ein neu
+  // angelegtes Getraenk loeste eine zweite Abfrage aus.
+  const rueckrufe = useRef({ ladeZuordnungen, getraenke: alleGetraenke })
+  useEffect(() => {
+    rueckrufe.current = { ladeZuordnungen, getraenke: alleGetraenke }
+  })
+
+  // Die Zuordnungen NACH dem Lesen und dem Lieferantenvorschlag, je Lieferant.
+  // Eine Antwort gilt nur fuer den Lieferanten ihres Aufrufs: `aktuell`
+  // verwirft sie nach einem Wechsel oder dem Aushaengen, und der Reducer
+  // verwirft eine fremde noch einmal (Review Focus 5).
+  const { lieferantId } = zustand
+  useEffect(() => {
+    if (lieferantId === '') return
+    let aktuell = true
+    const lade = rueckrufe.current.ladeZuordnungen
+    // Ueber new Promise: Auch ein synchroner Wurf wird zum Ladefehler mit Satz.
+    void new Promise<ZuordnungenAntwort>((loese) => {
+      loese(lade(lieferantId, warentexte))
+    }).then(
+      (antwort) => {
+        if (!aktuell) return
+        verteile({ art: 'zuordnungenAnwenden', lieferantId, antwort, getraenke: rueckrufe.current.getraenke })
+      },
+      (fehler: unknown) => {
+        if (!aktuell) return
+        setLadeFehler({ lieferantId, satz: zuAppError(fehler).message })
+      },
+    )
+    return () => {
+      aktuell = false
+    }
+  }, [lieferantId, warentexte])
+
+  // Steht ein Ladefehler, gehoert er zum aktuellen Lieferanten: Eine spaete
+  // Ablehnung eines vorigen verwirft `aktuell`, und der Wechsel raeumt ihn ab.
+  const ladeHinweis = ladeFehler === null ? null : ladeFehler.satz
+  // Ruling 15: ein Lieferant, dessen Zuordnungen weder da noch gescheitert sind.
+  const zuordnungenLaden = lieferantId !== '' && zustand.zuordnungen?.lieferantId !== lieferantId && ladeHinweis === null
+
+  /**
+   * Jede Aktion der Pruefung. Beim Wechsel zu einem ANDEREN Lieferanten faellt
+   * dessen Ladefehler weg, damit er bei der Rueckkehr nicht wieder dasteht,
+   * waehrend neu geladen wird. Nur bei einem anderen: Der gleiche Lieferant
+   * aendert nichts und laedt nicht neu, ohne Fehler stuende „Offene
+   * weglassen“ sonst fuer immer gesperrt.
+   */
+  function verteileAktion(aktion: PruefAktion) {
+    if (aktion.art === 'lieferantWaehlen') {
+      const ziel = aktion.lieferantId
+      setLadeFehler((vorher) => (vorher !== null && vorher.lieferantId !== ziel ? null : vorher))
+    }
+    verteile(aktion)
+  }
+
+  const uebernahme = useMemo(
+    () => uebernimm(formular, uebernahmeZeilen(zustand, zettel), kastengroessen),
+    [formular, zustand, zettel, kastengroessen],
+  )
+  const merk = merkAuftrag(zustand, zettel, alleGetraenke, ladeHinweis !== null)
+
+  function postenVon(nr: number): ZettelPosten {
+    const posten = zettel.posten.find((p) => p.nr === nr)
+    // Die Knoepfe stehen nur an Posten dieses Zettels; sonst Programmierfehler.
+    if (posten === undefined) throw new Error(`posten fehlt: ${String(nr)}`)
+    return posten
+  }
+
+  /** Ein Getraenk fuer die Zeile, auf allen Wegen mit der Einheit aus der Zeile (Ruling 1). */
+  function waehle(nr: number, getraenk: ZettelGetraenk) {
+    verteile({
+      art: 'getraenkWaehlen',
+      nr,
+      artikelId: getraenk.id,
+      einheitVorgabe: einheitsvorgabe(postenVon(nr), getraenk.gebindeGroesse),
+    })
+  }
+
+  /**
+   * Fragt „Getränk neu anlegen“ nach Flaschen je Kasten (Ruling 10)? Mit
+   * einer Einheit von Hand gilt deren sichtbare Einheit. Sonst wie
+   * einheitsvorgabe ohne Kastengroesse: ein Packungshinweis oder ein
+   * Einzelpreis ab 5 €. Sonst muesste man schon beim Milchmischgetraenk fuer
+   * 0,49 € eine Kastengroesse eintragen.
+   */
+  function alsKasten(nr: number): boolean {
+    const wahl = zustand.zeilen.find((w) => w.nr === nr)
+    if (wahl !== undefined && wahl.einheitVonHand) {
+      const kastengroesse = wahl.artikelId === null ? null : (kastengroessen.get(wahl.artikelId) ?? null)
+      return sichtbareEinheit(wahl.einheit, kastengroesse) === 'kasten'
+    }
+    const posten = postenVon(nr)
+    const einzelCent = Math.floor(posten.betragCent / (posten.menge?.anzahl ?? 1))
+    return posten.packungsvorschlag !== null || einzelCent >= KASTEN_AB_CENT
+  }
+
+  return (
+    <>
+      <KassenzettelPruefen
+        zettel={zettel}
+        zustand={zustand}
+        verteile={verteileAktion}
+        lieferanten={alleLieferanten}
+        getraenke={alleGetraenke}
+        uebernahme={uebernahme}
+        ladeHinweis={ladeHinweis}
+        merkHinweise={merk.hinweise}
+        zuordnungenLaden={zuordnungenLaden}
+        onLieferantNeu={() => setLieferantNeu(true)}
+        onGetraenkWaehlen={setWahlFuer}
+        onUebernehmen={() =>
+          onUebernehmen({
+            uebernahme,
+            lieferantId: zustand.lieferantId,
+            lieferdatum: zustand.lieferdatum,
+            merken: merk.auftrag,
+          })}
+        // KassenzettelPruefen fragt selbst zurueck (Task-16-Ruling 18).
+        onVerwerfen={onVerwerfen}
+      />
+
+      {wahlFuer !== null && (
+        <GetraenkWahl
+          offen
+          zetteltext={postenVon(wahlFuer).text}
+          getraenke={alleGetraenke}
+          onWaehlen={(artikelId) => {
+            waehle(wahlFuer, getraenkVon(alleGetraenke, artikelId))
+            setWahlFuer(null)
+          }}
+          onNeu={() => {
+            setWahlFuer(null)
+            setAnlegen({ nr: wahlFuer, offen: true })
+          }}
+          onAbbrechen={() => setWahlFuer(null)}
+        />
+      )}
+
+      {anlegen !== null && (
+        <GetraenkAnlegen
+          offen={anlegen.offen}
+          vorschlag={vorschlagAusZetteltext(postenVon(anlegen.nr).text)}
+          alsKasten={alsKasten(anlegen.nr)}
+          getraenke={alleGetraenke}
+          ladeKategorien={ladeKategorien}
+          onSpeichern={speichereGetraenk}
+          // Geschlossen wird nur hier und in onAbbrechen, nie waehrend des
+          // Speicherns (Ruling 17): Der Dialog sperrt dann selbst „Abbrechen“.
+          onAngelegt={(g) => {
+            setNeueGetraenke((vorher) => [...vorher, g])
+            waehle(anlegen.nr, g)
+            setAnlegen({ nr: anlegen.nr, offen: false })
+          }}
+          onNehmen={(artikelId) => {
+            waehle(anlegen.nr, getraenkVon(alleGetraenke, artikelId))
+            setAnlegen({ nr: anlegen.nr, offen: false })
+          }}
+          onAbbrechen={() => setAnlegen({ nr: anlegen.nr, offen: false })}
+        />
+      )}
+
+      <LieferantNeuDialog
+        offen={lieferantNeu}
+        namensvorschlag={namensvorschlag(zettel.kopf)}
+        onSpeichern={speichereLieferant}
+        onAngelegt={(l) => {
+          setNeueLieferanten((vorher) => [...vorher, l])
+          verteileAktion({ art: 'lieferantWaehlen', lieferantId: l.id })
+          setLieferantNeu(false)
+        }}
+        onAbbrechen={() => setLieferantNeu(false)}
+      />
+    </>
+  )
+}
+
+/**
+ * „Getränk neu anlegen“ samt Gruppen. Entsteht erst mit dem ersten Oeffnen
+ * und bleibt danach stehen: So kostet ein Zettel ohne neues Getraenk keine
+ * Abfrage, und jedes weitere Oeffnen keine zweite.
+ */
+function GetraenkAnlegen({
+  ladeKategorien,
+  ...dialog
+}: Omit<Parameters<typeof GetraenkNeuDialog>[0], 'kategorien' | 'kategorienFehler'> & {
+  ladeKategorien: () => Promise<readonly ZettelKategorie[]>
+}) {
+  const gruppen = useAsync(ladeKategorien, [])
+  return (
+    <GetraenkNeuDialog
+      {...dialog}
+      kategorien={gruppen.phase === 'bereit' ? gruppen.daten : null}
+      kategorienFehler={gruppen.phase === 'fehler' ? gruppen.fehler.message : null}
+    />
+  )
+}

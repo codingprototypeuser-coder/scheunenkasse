@@ -1,0 +1,635 @@
+// fireEvent statt userEvent und keine DOM-Matcher, wie im ganzen Haus
+// (siehe den Kopf von EinkaufNeu.dom.test.tsx).
+//
+// Die Werkzeuge (Bildvorbereitung, Texterkennung) sind Attrappen; gelesen
+// wird mit dem echten leseZettel aus den Fixtures (fixtures/index.ts, Task-5-
+// Ruling 1). Die Huelle haelt Getraenke und Lieferanten wie die Seite und
+// haengt Neues vor dem Aufloesen an (Ruling 6, wie zusatzGetraenke in Task 18).
+// Ihre Rueckrufe sind inline geschrieben: Eine neue Identitaet je Rendern darf
+// weder den Ablauf noch das Laden der Zuordnungen neu anstossen.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { StrictMode, useState } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
+import type { bereiteVor, Vorbereitet } from '../../lib/bildvorbereitung'
+import { AppError } from '../../lib/errors'
+import { FEHLER_SATZ, TexterkennungsFehler } from '../../lib/texterkennung'
+import type { Fortschritt, Leser, starteLeser } from '../../lib/texterkennung'
+import { FIXTUREN } from './fixtures'
+import { KassenzettelErfassung } from './KassenzettelErfassung'
+import type {
+  GemerkteZuordnung,
+  GetraenkNeuEingabe,
+  ZettelGetraenk,
+  ZettelKategorie,
+  ZettelLieferant,
+  ZuordnungenAntwort,
+} from './typen'
+import type { ZettelErgebnis } from './uebernahme'
+
+const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true }
+const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Wasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true }
+const G7: ZettelGetraenk = { id: 'g7', bezeichnung: 'Milchmischgetränk', groesse: null, gebindeGroesse: 1, aktiv: true }
+const GETRAENKE: readonly ZettelGetraenk[] = [G1, G2]
+const LIEFERANTEN: readonly ZettelLieferant[] = [
+  { id: 'l1', name: 'Getränke Müller', aktiv: true },
+  { id: 'l2', name: 'Hoffmann', aktiv: true },
+]
+const L7: ZettelLieferant = { id: 'l7', name: 'Heegermühlerstr. 1', aktiv: true }
+const K1: ZettelKategorie = { id: 'k1', bezeichnung: 'Milch', aktiv: true }
+
+/** Die vier Warenposten von lidl-2018 in Zettelreihenfolge, und ihre Server-Schluessel. */
+const LIDL_TEXTE = ['Milchmischgetränk', 'Bio Haferdrink', 'Jacobs Krän. Kräftig', 'Mineralwasser still']
+const LIDL_SCHLUESSEL = ['milchmischgetraenk', 'biohaferdrink', 'jacobskraenkraeftig', 'mineralwasserstill']
+
+const DATEI = new File(['foto'], 'zettel.jpg', { type: 'image/jpeg' })
+
+type LadeZuordnungen = (lieferantId: string, texte: readonly string[]) => Promise<ZuordnungenAntwort>
+
+const gemerkt = (schluessel: string, artikelId: string | null, gebindeGroesse: number | null): GemerkteZuordnung => ({
+  schluessel,
+  zetteltext: schluessel,
+  artikelId,
+  gebindeGroesse,
+  geaendertAm: '2026-11-20T18:00:00Z',
+  geaendertVon: 'Anna',
+})
+
+const antwort = (zuordnungen: GemerkteZuordnung[]): ZuordnungenAntwort => ({ schluessel: LIDL_SCHLUESSEL, zuordnungen })
+
+/** Ein Versprechen, das der Test von aussen aufloest oder ablehnt. */
+function zurueckgehalten<T>() {
+  let loese: (wert: T) => void = () => undefined
+  let lehneAb: (grund: unknown) => void = () => undefined
+  const versprechen = new Promise<T>((a, b) => {
+    loese = a
+    lehneAb = b
+  })
+  return { versprechen, loese, lehneAb }
+}
+
+interface Attrappen {
+  bereiteVor: Mock<typeof bereiteVor>
+  starteLeser: Mock<typeof starteLeser>
+  bild: Mock<Vorbereitet['bild']>
+  freigeben: Mock<() => void>
+  lies: Mock<Leser['lies']>
+  beende: Mock<Leser['beende']>
+}
+
+/** Ein Foto, das sich vorbereiten laesst, und ein Leser, der jedes Mal `text` liest. */
+function attrappen(text: string = FIXTUREN['lidl-2018']): Attrappen {
+  const bild = vi.fn<Vorbereitet['bild']>((lauf) => Promise.resolve(new Blob([`lauf ${String(lauf)}`])))
+  const freigeben = vi.fn<() => void>()
+  const lies = vi.fn<Leser['lies']>().mockResolvedValue(text)
+  const beende = vi.fn<Leser['beende']>().mockResolvedValue(undefined)
+  return {
+    bild,
+    freigeben,
+    lies,
+    beende,
+    bereiteVor: vi.fn<typeof bereiteVor>().mockResolvedValue({ bild, zuschnitt: null, freigeben }),
+    starteLeser: vi.fn<typeof starteLeser>().mockResolvedValue({ lies, beende }),
+  }
+}
+
+interface Optionen {
+  wz?: Attrappen
+  lieferantId?: string
+  ladeZuordnungen?: Mock<LadeZuordnungen>
+  ladeKategorien?: Mock<() => Promise<readonly ZettelKategorie[]>>
+  speichereGetraenk?: Mock<(e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>>
+  speichereLieferant?: Mock<(name: string) => Promise<ZettelLieferant>>
+  /** Die Huelle haengt Neues NICHT an (die Liste der Seite kommt zu spaet). */
+  ohneZusatz?: boolean
+  strikt?: boolean
+}
+
+function zeige(o: Optionen = {}) {
+  const wz = o.wz ?? attrappen()
+  const ladeZuordnungen = o.ladeZuordnungen ?? vi.fn<LadeZuordnungen>().mockResolvedValue(antwort([]))
+  const ladeKategorien = o.ladeKategorien ?? vi.fn<() => Promise<readonly ZettelKategorie[]>>().mockResolvedValue([K1])
+  const speichereGetraenk =
+    o.speichereGetraenk ?? vi.fn<(e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>>().mockResolvedValue(G7)
+  const speichereLieferant =
+    o.speichereLieferant ?? vi.fn<(name: string) => Promise<ZettelLieferant>>().mockResolvedValue(L7)
+  const onUebernehmen = vi.fn<(e: ZettelErgebnis) => void>()
+  const onVerwerfen = vi.fn<() => void>()
+  // Das Formular mit seiner einen leeren Zeile, wie LEERE_POSITIONEN.
+  const formular = {
+    positionen: [
+      { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' as const } },
+    ],
+    texte: {},
+    naechsteZeile: 2,
+    lieferantId: o.lieferantId ?? '',
+    lieferdatum: '2026-11-26',
+  }
+
+  function Huelle() {
+    const [getraenke, setGetraenke] = useState(GETRAENKE)
+    const [lieferanten, setLieferanten] = useState(LIEFERANTEN)
+    return (
+      <KassenzettelErfassung
+        datei={DATEI}
+        formular={formular}
+        lieferanten={lieferanten}
+        getraenke={getraenke}
+        ladeZuordnungen={(id, texte) => ladeZuordnungen(id, texte)}
+        ladeKategorien={() => ladeKategorien()}
+        speichereGetraenk={async (e) => {
+          const g = await speichereGetraenk(e)
+          if (!o.ohneZusatz) setGetraenke((vorher) => [...vorher, g])
+          return g
+        }}
+        speichereLieferant={async (name) => {
+          const l = await speichereLieferant(name)
+          if (!o.ohneZusatz) setLieferanten((vorher) => [...vorher, l])
+          return l
+        }}
+        onUebernehmen={onUebernehmen}
+        onVerwerfen={onVerwerfen}
+        werkzeug={{ bereiteVor: wz.bereiteVor, starteLeser: wz.starteLeser }}
+      />
+    )
+  }
+
+  render(
+    o.strikt ? (
+      <StrictMode>
+        <Huelle />
+      </StrictMode>
+    ) : (
+      <Huelle />
+    ),
+  )
+  return { wz, ladeZuordnungen, ladeKategorien, speichereGetraenk, speichereLieferant, onUebernehmen, onVerwerfen }
+}
+
+const pruefung = () => screen.findByRole('heading', { name: 'Kassenzettel prüfen' })
+/** Die Zeilen der Postenliste (die erste Liste der Pruefung): lidl-2018 hat vier Waren und ein Pfand. */
+const zeile = (platz: number) => within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')[platz]!
+const lieferant = () => screen.getByRole('combobox', { name: 'Lieferant' }) as HTMLSelectElement
+const offeneWeglassen = () => screen.getByRole('button', { name: 'Offene weglassen' }) as HTMLButtonElement
+const radio = (platz: number, name: string) => within(zeile(platz)).getByRole('radio', { name }) as HTMLInputElement
+const ersterAufruf = (m: Mock<(e: ZettelErgebnis) => void>): ZettelErgebnis => {
+  const aufruf = m.mock.calls[0]
+  if (aufruf === undefined) throw new Error('onUebernehmen nicht gerufen')
+  return aufruf[0]
+}
+
+function waehleGetraenk(platz: number, name: string) {
+  fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Getränk wählen' }))
+  const dialog = screen.getByRole('dialog', { name: 'Getränk wählen' })
+  fireEvent.click(within(dialog).getByRole('button', { name }))
+}
+
+describe('KassenzettelErfassung: Ablauf', () => {
+  it('E1: liest den Zettel, zeigt die Prüfung und lädt die Zuordnungen des Lieferanten', async () => {
+    const { wz, ladeZuordnungen } = zeige({ lieferantId: 'l1' })
+    await pruefung()
+    expect(wz.bereiteVor).toHaveBeenCalledWith(DATEI)
+    expect(wz.beende).toHaveBeenCalledTimes(1)
+    expect(wz.freigeben).toHaveBeenCalledTimes(1)
+    // Das Laden steht im Effekt der Pruefung; die Ueberschrift kann vor ihm im Dokument sein.
+    await waitFor(() => expect(ladeZuordnungen).toHaveBeenCalledWith('l1', LIDL_TEXTE))
+    await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
+    expect(ladeZuordnungen).toHaveBeenCalledTimes(1)
+  })
+
+  it('E2: zeigt das Laden mit Prozent; „Abbrechen“ bricht ab und kehrt ohne Fehler zurück', async () => {
+    const wz = attrappen()
+    const griff: { signal: AbortSignal | null } = { signal: null }
+    wz.starteLeser.mockImplementation(({ signal, fortschritt }) => {
+      griff.signal = signal
+      fortschritt({ schritt: 'laden', prozent: 40 })
+      return new Promise((_, lehneAb) => {
+        signal.addEventListener('abort', () => lehneAb(new TexterkennungsFehler('abgebrochen')))
+      })
+    })
+    const { onVerwerfen } = zeige({ wz })
+    expect(await screen.findByText('Die Texterkennung wird geladen. Beim ersten Mal sind das etwa 3 MB.')).toBeDefined()
+    expect(screen.getByText('40 %')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+    expect(griff.signal?.aborted).toBe(true)
+    await waitFor(() => expect(wz.freigeben).toHaveBeenCalledTimes(1))
+    // Der Abbruch selbst zeigt keinen Fehler, und der Ablauf ruft onVerwerfen nicht noch einmal (Ruling 7).
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+    expect(wz.lies).not.toHaveBeenCalled()
+  })
+
+  it.each(['nicht_unterstuetzt', 'laden', 'zeitueberschreitung', 'lesen'] as const)(
+    'E3: %s zeigt Titel und Satz und führt zurück zur Lieferung',
+    async (art) => {
+      const wz = attrappen()
+      wz.starteLeser.mockRejectedValue(new TexterkennungsFehler(art))
+      const { onVerwerfen } = zeige({ wz })
+      const hinweis = await screen.findByRole('alert')
+      expect(within(hinweis).getByRole('heading', { name: 'Der Kassenzettel wurde nicht gelesen' })).toBeDefined()
+      expect(within(hinweis).getByText(FEHLER_SATZ[art])).toBeDefined()
+      expect(within(hinweis).getByText('Die Lieferung lässt sich weiter von Hand erfassen.')).toBeDefined()
+      expect(onVerwerfen).not.toHaveBeenCalled()
+      fireEvent.click(within(hinweis).getByRole('button', { name: 'Zurück zur Lieferung' }))
+      expect(onVerwerfen).toHaveBeenCalledTimes(1)
+      expect(wz.freigeben).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('E4: ein unlesbares Foto kostet keinen Download', async () => {
+    const wz = attrappen()
+    wz.bereiteVor.mockRejectedValue(new TexterkennungsFehler('foto'))
+    zeige({ wz })
+    const hinweis = await screen.findByRole('alert')
+    expect(within(hinweis).getByText(FEHLER_SATZ.foto)).toBeDefined()
+    expect(wz.starteLeser).not.toHaveBeenCalled()
+  })
+
+  it('E5: geht die Summe nicht auf, liest es ein zweites Mal und nimmt den stimmenden Lauf', async () => {
+    const wz = attrappen()
+    const bild2 = zurueckgehalten<Blob>()
+    const lauf2 = zurueckgehalten<string>()
+    wz.bild.mockImplementation((lauf) => (lauf === 1 ? Promise.resolve(new Blob(['1'])) : bild2.versprechen))
+    wz.lies.mockImplementation((_bild, lauf) => (lauf === 1 ? Promise.resolve(FIXTUREN['aldi-2026']) : lauf2.versprechen))
+    zeige({ wz })
+    // Ruling 8: Die Phase steht schon, waehrend bild(2) noch rechnet.
+    expect(
+      await screen.findByText('Die Summe geht nicht auf. Der Kassenzettel wird ein zweites Mal gelesen … 0 %'),
+    ).toBeDefined()
+    expect(wz.bild).toHaveBeenLastCalledWith(2)
+    expect(wz.lies).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      bild2.loese(new Blob(['2']))
+    })
+    expect(screen.getByText(/^Die Summe geht nicht auf\./)).toBeDefined()
+    expect(wz.lies).toHaveBeenLastCalledWith(expect.any(Blob), 2)
+    await act(async () => {
+      lauf2.loese(FIXTUREN['lidl-2018'])
+    })
+    await pruefung()
+    expect(screen.getByText('Gelesen: Jacobs Krän. Kräftig')).toBeDefined()
+    expect(screen.queryByText(/EMMENTALER/)).toBeNull()
+  })
+
+  it('E6: geht die Summe auf, wird nur einmal gelesen', async () => {
+    const { wz } = zeige()
+    await pruefung()
+    expect(wz.lies).toHaveBeenCalledTimes(1)
+    expect(wz.lies).toHaveBeenCalledWith(expect.any(Blob), 1)
+    expect(wz.bild).toHaveBeenCalledTimes(1)
+  })
+
+  it('E7: ohne Zeilen mit Beträgen steht der Leerzustand mit dem Weg zurück (Ruling 5, 9)', async () => {
+    const wz = attrappen('nur Kopf\nohne Beträge')
+    const { onVerwerfen } = zeige({ wz })
+    expect(await screen.findByRole('heading', { name: 'Keine Zeilen gefunden' })).toBeDefined()
+    expect(
+      screen.getByText(
+        'Auf dem Foto wurden keine Zeilen mit Beträgen gefunden. Bitte den Kassenzettel flach, hell und formatfüllend neu fotografieren.',
+      ),
+    ).toBeDefined()
+    // Ohne Summe stimmt die Probe nicht: Es wird zweimal gelesen.
+    expect(wz.lies).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zur Lieferung' }))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+  })
+
+  it('Ruling 16: nach einem Fehler im ersten Lauf kommt kein zweiter, der Leser wird trotzdem beendet', async () => {
+    const wz = attrappen()
+    wz.lies.mockRejectedValue(new TexterkennungsFehler('zeitueberschreitung'))
+    zeige({ wz })
+    const hinweis = await screen.findByRole('alert')
+    expect(within(hinweis).getByText(FEHLER_SATZ.zeitueberschreitung)).toBeDefined()
+    expect(wz.lies).toHaveBeenCalledTimes(1)
+    expect(wz.bild).not.toHaveBeenCalledWith(2)
+    expect(wz.beende).toHaveBeenCalledTimes(1)
+    expect(wz.freigeben).toHaveBeenCalledTimes(1)
+  })
+
+  it('scheitert der zweite Lauf, steht sein Fehler da (kein stiller Rückfall auf den ersten)', async () => {
+    const wz = attrappen()
+    wz.lies.mockImplementation((_bild, lauf) =>
+      lauf === 1 ? Promise.resolve(FIXTUREN['aldi-2026']) : Promise.reject(new TexterkennungsFehler('zeitueberschreitung')))
+    zeige({ wz })
+    const hinweis = await screen.findByRole('alert')
+    expect(within(hinweis).getByText(FEHLER_SATZ.zeitueberschreitung)).toBeDefined()
+    expect(wz.lies).toHaveBeenCalledTimes(2)
+    expect(wz.beende).toHaveBeenCalledTimes(1)
+  })
+
+  it('ein fremder Fehler zeigt den Satz zum Lesen und landet in der Konsole', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const wz = attrappen()
+      const kaputt = new Error('Leinwand verloren')
+      wz.bild.mockRejectedValue(kaputt)
+      zeige({ wz })
+      const hinweis = await screen.findByRole('alert')
+      expect(within(hinweis).getByText(FEHLER_SATZ.lesen)).toBeDefined()
+      expect(warn).toHaveBeenCalledWith(expect.any(String), kaputt)
+      expect(wz.beende).toHaveBeenCalledTimes(1)
+      expect(wz.freigeben).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('Ruling 7: ein Abbruch während der Vorbereitung startet danach nichts mehr', async () => {
+    const wz = attrappen()
+    const vorbereitet = zurueckgehalten<Vorbereitet>()
+    wz.bereiteVor.mockReturnValue(vorbereitet.versprechen)
+    const { onVerwerfen } = zeige({ wz })
+    expect(await screen.findByText('Das Foto wird vorbereitet …')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    await act(async () => {
+      vorbereitet.loese({ bild: wz.bild, zuschnitt: null, freigeben: wz.freigeben })
+    })
+    expect(wz.starteLeser).not.toHaveBeenCalled()
+    expect(wz.freigeben).toHaveBeenCalledTimes(1)
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Das Foto wird vorbereitet …')).toBeDefined()
+  })
+
+  it('Ruling 7: unter StrictMode läuft der erste Durchlauf still aus', async () => {
+    const { wz, onVerwerfen } = zeige({ lieferantId: 'l1', strikt: true })
+    await pruefung()
+    expect(screen.getAllByRole('heading', { name: 'Kassenzettel prüfen' })).toHaveLength(1)
+    expect(wz.bereiteVor).toHaveBeenCalledTimes(2)
+    expect(wz.starteLeser).toHaveBeenCalledTimes(1)
+    expect(wz.lies).toHaveBeenCalledTimes(1)
+    expect(wz.freigeben).toHaveBeenCalledTimes(2)
+    expect(wz.beende).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(onVerwerfen).not.toHaveBeenCalled()
+  })
+
+  it('ein später Fortschritt ersetzt die Prüfung nicht', async () => {
+    const wz = attrappen()
+    const griff: { fortschritt: ((f: Fortschritt) => void) | null } = { fortschritt: null }
+    wz.starteLeser.mockImplementation(({ fortschritt }) => {
+      griff.fortschritt = fortschritt
+      return Promise.resolve({ lies: wz.lies, beende: wz.beende })
+    })
+    zeige({ wz })
+    await pruefung()
+    act(() => {
+      griff.fortschritt?.({ schritt: 'lesen', lauf: 1, prozent: 90 })
+    })
+    expect(screen.getByRole('heading', { name: 'Kassenzettel prüfen' })).toBeDefined()
+    expect(screen.queryByText(/90 %/)).toBeNull()
+  })
+
+  it('zeigt das Lesen mit Prozent aus dem Fortschritt', async () => {
+    const wz = attrappen()
+    const lauf1 = zurueckgehalten<string>()
+    wz.starteLeser.mockImplementation(({ fortschritt }) =>
+      Promise.resolve({
+        lies: (bild, lauf) => {
+          void wz.lies(bild, lauf)
+          fortschritt({ schritt: 'lesen', lauf: 1, prozent: 25 })
+          return lauf1.versprechen
+        },
+        beende: wz.beende,
+      }))
+    zeige({ wz })
+    expect(await screen.findByText('Der Kassenzettel wird gelesen … 25 %')).toBeDefined()
+    await act(async () => {
+      lauf1.loese(FIXTUREN['lidl-2018'])
+    })
+    await pruefung()
+  })
+})
+
+describe('KassenzettelErfassung: Zuordnungen', () => {
+  it('E8 (Review Focus 5): die verspätete Antwort des vorigen Lieferanten gilt nicht', async () => {
+    const a = zurueckgehalten<ZuordnungenAntwort>()
+    const b = zurueckgehalten<ZuordnungenAntwort>()
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockReturnValueOnce(a.versprechen).mockReturnValueOnce(b.versprechen)
+    zeige({ ladeZuordnungen })
+    await pruefung()
+    // Ohne Lieferant wird nichts geladen.
+    expect(ladeZuordnungen).not.toHaveBeenCalled()
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    fireEvent.change(lieferant(), { target: { value: 'l2' } })
+    expect(ladeZuordnungen.mock.calls).toEqual([
+      ['l1', LIDL_TEXTE],
+      ['l2', LIDL_TEXTE],
+    ])
+    await act(async () => {
+      b.loese(antwort([gemerkt('mineralwasserstill', 'g2', 1)]))
+    })
+    expect(within(zeile(3)).getByText('Wasser still 1,5 l')).toBeDefined()
+    await act(async () => {
+      a.loese(antwort([gemerkt('mineralwasserstill', 'g1', null)]))
+    })
+    expect(within(zeile(3)).getByText('Wasser still 1,5 l')).toBeDefined()
+    expect(within(zeile(3)).queryByText('Pils 0,5 l')).toBeNull()
+  })
+
+  it('E9: ein Ladefehler steht als Hinweis da, die Prüfung bleibt bedienbar und merkt nichts (Ruling 2)', async () => {
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockRejectedValue(new AppError('Netz weg.', { klasse: 'netz' }))
+    const { onUebernehmen } = zeige({ lieferantId: 'l1', ladeZuordnungen })
+    const titel = await screen.findByRole('heading', { name: 'Gemerkte Zuordnungen nicht geladen' })
+    expect(within(titel.parentElement!).getByText('Netz weg.')).toBeDefined()
+    expect(
+      screen.getByText('Gemerkt wird diesmal nichts, weil die gemerkten Zuordnungen nicht geladen werden konnten.'),
+    ).toBeDefined()
+    expect(offeneWeglassen().disabled).toBe(false)
+    fireEvent.click(offeneWeglassen())
+    for (const platz of [0, 1, 2, 3]) expect(within(zeile(platz)).getByText('Weggelassen')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(onUebernehmen).toHaveBeenCalledTimes(1)
+    expect(ersterAufruf(onUebernehmen).merken).toBeNull()
+  })
+
+  it('Ruling 13, 15: der Ladefehler gilt je Lieferant, und solange geladen wird, sperrt „Offene weglassen“', async () => {
+    const l2 = zurueckgehalten<ZuordnungenAntwort>()
+    const l1nochmal = zurueckgehalten<ZuordnungenAntwort>()
+    const ladeZuordnungen = vi
+      .fn<LadeZuordnungen>()
+      .mockRejectedValueOnce(new AppError('Netz weg.', { klasse: 'netz' }))
+      .mockReturnValueOnce(l2.versprechen)
+      .mockReturnValueOnce(l1nochmal.versprechen)
+    zeige({ lieferantId: 'l1', ladeZuordnungen })
+    await screen.findByRole('heading', { name: 'Gemerkte Zuordnungen nicht geladen' })
+
+    // Derselbe Lieferant laedt nicht neu; der Fehler bleibt, und nichts sperrt fuer immer.
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    expect(ladeZuordnungen).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { name: 'Gemerkte Zuordnungen nicht geladen' })).toBeDefined()
+    expect(offeneWeglassen().disabled).toBe(false)
+
+    fireEvent.change(lieferant(), { target: { value: 'l2' } })
+    expect(screen.queryByRole('heading', { name: 'Gemerkte Zuordnungen nicht geladen' })).toBeNull()
+    expect(offeneWeglassen().disabled).toBe(true)
+    await act(async () => {
+      l2.loese(antwort([]))
+    })
+    expect(offeneWeglassen().disabled).toBe(false)
+
+    // Zurueck zu l1: Der alte Fehler kommt nicht wieder, es wird neu geladen.
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    expect(ladeZuordnungen).toHaveBeenCalledTimes(3)
+    expect(screen.queryByRole('heading', { name: 'Gemerkte Zuordnungen nicht geladen' })).toBeNull()
+    expect(offeneWeglassen().disabled).toBe(true)
+    await act(async () => {
+      l1nochmal.loese(antwort([]))
+    })
+    expect(offeneWeglassen().disabled).toBe(false)
+  })
+
+  it('eine verspätete Ablehnung des vorigen Lieferanten zeigt keinen Hinweis', async () => {
+    const l1 = zurueckgehalten<ZuordnungenAntwort>()
+    const ladeZuordnungen = vi
+      .fn<LadeZuordnungen>()
+      .mockReturnValueOnce(l1.versprechen)
+      .mockResolvedValueOnce(antwort([]))
+    zeige({ lieferantId: 'l1', ladeZuordnungen })
+    await pruefung()
+    fireEvent.change(lieferant(), { target: { value: 'l2' } })
+    await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
+    await act(async () => {
+      l1.lehneAb(new AppError('Netz weg.', { klasse: 'netz' }))
+    })
+    expect(screen.queryByRole('heading', { name: 'Gemerkte Zuordnungen nicht geladen' })).toBeNull()
+    expect(offeneWeglassen().disabled).toBe(false)
+  })
+
+  it('E10: „Übernehmen“ gibt Lieferant, Datum, die Positionen und nichts zum Merken weiter', async () => {
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue(
+      antwort([
+        gemerkt('milchmischgetraenk', null, null),
+        gemerkt('biohaferdrink', null, null),
+        gemerkt('jacobskraenkraeftig', null, null),
+        // Ruling 3: ausgeschrieben 1, sonst ergaebe einheitAusGroesse(null) Kasten.
+        gemerkt('mineralwasserstill', 'g2', 1),
+      ]),
+    )
+    const { onUebernehmen } = zeige({ lieferantId: 'l1', ladeZuordnungen })
+    await pruefung()
+    await waitFor(() => expect(within(zeile(3)).getByText('Erkannt')).toBeDefined())
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(onUebernehmen).toHaveBeenCalledTimes(1)
+    const ergebnis = ersterAufruf(onUebernehmen)
+    expect(ergebnis.lieferantId).toBe('l1')
+    expect(ergebnis.lieferdatum).toBe('2018-02-16')
+    expect(ergebnis.uebernahme.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'g2', anzahlGebinde: 2, preisJeGebindeCent: 19, einheit: { art: 'flasche' } },
+    ])
+    expect(ergebnis.merken).toBeNull()
+  })
+})
+
+describe('KassenzettelErfassung: Dialoge', () => {
+  it('E11: legt aus „Getränk wählen“ ein neues Getränk an und wählt es für die Zeile', async () => {
+    const gespeichert = zurueckgehalten<ZettelGetraenk>()
+    const speichereGetraenk = vi.fn<(e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>>().mockReturnValue(gespeichert.versprechen)
+    const { wz, ladeKategorien, ladeZuordnungen } = zeige({ lieferantId: 'l1', speichereGetraenk })
+    await pruefung()
+    // Ein Zettel ohne neues Getraenk kostet keine Abfrage der Gruppen.
+    expect(ladeKategorien).not.toHaveBeenCalled()
+
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Getränk wählen' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Getränk wählen' })).getByRole('button', { name: 'Neu anlegen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
+    expect((within(dialog).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Milchmischgetränk')
+    // Ruling 10: 0,49 je Stueck und kein Packungshinweis, also nicht als Kasten.
+    expect((within(dialog).getByRole('textbox', { name: 'Flaschen je Kasten oder Karton' }) as HTMLInputElement).value).toBe('1')
+    fireEvent.change(await within(dialog).findByRole('combobox', { name: 'Gruppe' }), { target: { value: 'k1' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+    expect(speichereGetraenk).toHaveBeenCalledWith(
+      expect.objectContaining({ bezeichnung: 'Milchmischgetränk', kategorieId: 'k1', gebindeGroesse: 1 }),
+    )
+    // Ruling 17: Waehrend des Speicherns bleibt der Dialog offen.
+    expect(screen.getByRole('dialog', { name: 'Getränk neu anlegen' })).toBeDefined()
+    await act(async () => {
+      gespeichert.loese(G7)
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(zeile(0)).getByText('Erkannt')).toBeDefined()
+    expect(within(zeile(0)).getByText('Milchmischgetränk', { selector: 'span' })).toBeDefined()
+    expect(ladeKategorien).toHaveBeenCalledTimes(1)
+    // Die Huelle hat neu gerendert (neue Getraenkeliste, neue Rueckrufe):
+    // Weder der Ablauf noch das Laden der Zuordnungen beginnt davon neu.
+    expect(wz.bereiteVor).toHaveBeenCalledTimes(1)
+    expect(ladeZuordnungen).toHaveBeenCalledTimes(1)
+  })
+
+  it('Ruling 14: ein neues Getränk zählt, auch wenn die Liste der Seite noch fehlt', async () => {
+    const { onUebernehmen } = zeige({ lieferantId: 'l1', ohneZusatz: true })
+    await pruefung()
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Getränk wählen' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Getränk wählen' })).getByRole('button', { name: 'Neu anlegen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
+    fireEvent.change(await within(dialog).findByRole('combobox', { name: 'Gruppe' }), { target: { value: 'k1' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+    await waitFor(() => expect(within(zeile(0)).getByText('Erkannt')).toBeDefined())
+    for (const platz of [1, 2, 3]) fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(ersterAufruf(onUebernehmen).uebernahme.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'g7', anzahlGebinde: 1, preisJeGebindeCent: 49, einheit: { art: 'flasche' } },
+    ])
+  })
+
+  it('Ruling 1: „Getränk wählen“ gibt die Einheit aus der Zeile vor (2 × 0,19 auf Kastengröße 24 ergibt Flaschen)', async () => {
+    zeige({ lieferantId: 'l1' })
+    await pruefung()
+    await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
+    waehleGetraenk(3, 'Pils 0,5 l')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect(radio(3, 'Flaschen').checked).toBe(true)
+  })
+
+  it('Ruling 1: „Vorschlag nehmen“ nimmt die gemerkte Größe (1 ergibt Flaschen)', async () => {
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue(antwort([gemerkt('mineralwasserstil', 'g1', 1)]))
+    zeige({ lieferantId: 'l1', ladeZuordnungen })
+    await pruefung()
+    const knopf = await within(zeile(3)).findByRole('button', { name: 'Vorschlag nehmen' })
+    fireEvent.click(knopf)
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect(radio(3, 'Flaschen').checked).toBe(true)
+  })
+
+  it('Ruling 10: eine Zeile ab 5 € je Stück legt das Getränk als Kasten an', async () => {
+    const wz = attrappen('EUR\nSpezi 15,99\nSumme 15,99')
+    zeige({ wz, lieferantId: 'l1' })
+    await pruefung()
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Getränk wählen' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Getränk wählen' })).getByRole('button', { name: 'Neu anlegen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
+    expect((within(dialog).getByRole('textbox', { name: 'Flaschen je Kasten oder Karton' }) as HTMLInputElement).value).toBe('')
+    await within(dialog).findByRole('combobox', { name: 'Gruppe' })
+  })
+
+  it('Ruling 10: eine Einheit von Hand gilt für „Neu anlegen“', async () => {
+    zeige({ lieferantId: 'l1' })
+    await pruefung()
+    await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
+    waehleGetraenk(3, 'Pils 0,5 l')
+    fireEvent.click(radio(3, 'Kästen oder Kartons'))
+    fireEvent.click(within(zeile(3)).getByRole('button', { name: 'Getränk wählen' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Getränk wählen' })).getByRole('button', { name: 'Neu anlegen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
+    expect((within(dialog).getByRole('textbox', { name: 'Flaschen je Kasten oder Karton' }) as HTMLInputElement).value).toBe('')
+    await within(dialog).findByRole('combobox', { name: 'Gruppe' })
+  })
+
+  it('E12: legt einen Lieferanten an, wählt ihn und lädt seine Zuordnungen', async () => {
+    const { wz, ladeZuordnungen, speichereLieferant } = zeige()
+    await pruefung()
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferant neu anlegen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Lieferant neu anlegen' })
+    // namensvorschlag(zettel.kopf): die erste Kopfzeile mit fuenf Buchstaben in Folge.
+    expect((within(dialog).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Heegermühlerstr. 1')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+    await waitFor(() => expect(lieferant().value).toBe('l7'))
+    expect(speichereLieferant).toHaveBeenCalledWith('Heegermühlerstr. 1')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(ladeZuordnungen).toHaveBeenCalledWith('l7', LIDL_TEXTE))
+    await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
+    expect(ladeZuordnungen).toHaveBeenCalledTimes(1)
+    expect(wz.bereiteVor).toHaveBeenCalledTimes(1)
+  })
+})
