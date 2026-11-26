@@ -17,6 +17,8 @@ export const MIN_ANTEIL = 0.05
 export const ZIEL_BREITE_1 = 700
 export const ZIEL_BREITE_2 = 1050
 export const MAX_PIXEL = 6_000_000
+/** Deckt die Flaeche ueber s1 mehr als diesen Anteil der Vorschau, ist heller Untergrund mit dem Papier verschmolzen. */
+export const VERSCHMOLZEN_AB = 0.7
 
 /** BT.601, ganzzahlig: (r*299 + g*587 + b*114 + 500) / 1000, abgeschnitten. */
 export function zuGrau(
@@ -153,21 +155,31 @@ function groessteHelleFlaeche(
 }
 
 /**
- * Sucht das Papier: zweistufiges Otsu (die zweite Stufe trennt Papier von
- * hellem Stoff), groesste helle Flaeche. Unter MIN_ANTEIL der Flaeche: mit der
- * ersten Schwelle noch einmal; wieder darunter: null. Rand 0.
+ * Sucht das Papier mit zweistufigem Otsu und der groessten hellen Flaeche.
+ * Regel: r1 ist die groesste Flaeche ueber s1 (Papier gegen dunklen Grund).
+ * Deckt r1 mehr als VERSCHMOLZEN_AB der Vorschau, ist heller Untergrund (Stoff)
+ * mit dem Papier verschmolzen; dann gilt die groesste Flaeche ueber s2, sofern
+ * sie MIN_ANTEIL erreicht, sonst r1. Andernfalls gilt r1, sofern sie MIN_ANTEIL
+ * erreicht, sonst null. s2 darf nicht zuerst kommen: bei Lichtverlauf ueber dem
+ * Papier teilt die zweite Stufe den Zettel selbst, und der hellere Teil
+ * bestaende die 5-%-Probe (linke Zettelhaelfte mit Namen und Mengen ginge
+ * verloren). Gemessener Anteil von r1 an echten Vorschauen: IMG_2686 82 %
+ * (s2 richtig), hoffmann_links 91 % (s2), hoffmann_rechts 60 % (s1 richtig),
+ * Beispielbild 45 % (s1). Rand 0.
  */
 export function findePapier(grau: Uint8Array, breite: number, hoehe: number): Rahmen | null {
   const h = new Uint32Array(256)
   for (const v of grau) h[v]!++
   const s1 = otsu(h, 0)
   const s2 = otsu(h, s1 + 1)
-  const mindest = MIN_ANTEIL * breite * hoehe
-  for (const schwelle of [s2, s1]) {
-    const fund = groessteHelleFlaeche(grau, breite, hoehe, schwelle)
-    if (fund && fund.flaeche >= mindest) return fund.rahmen
+  const gesamt = breite * hoehe
+  const mindest = MIN_ANTEIL * gesamt
+  const r1 = groessteHelleFlaeche(grau, breite, hoehe, s1)
+  if (r1 && r1.flaeche > VERSCHMOLZEN_AB * gesamt) {
+    const r2 = groessteHelleFlaeche(grau, breite, hoehe, s2)
+    return (r2 && r2.flaeche >= mindest ? r2 : r1).rahmen
   }
-  return null
+  return r1 && r1.flaeche >= mindest ? r1.rahmen : null
 }
 
 /** Rechnet einen Rahmen (einschliesslich) in ein anderes Raster um und kappt auf max - 1. */
@@ -245,7 +257,7 @@ function neueLeinwand(breite: number, hoehe: number): HTMLCanvasElement {
 
 function kontext(c: HTMLCanvasElement, lesend: boolean): CanvasRenderingContext2D {
   const ctx = c.getContext('2d', lesend ? { willReadFrequently: true } : undefined)
-  if (!ctx) throw new Error('Keine Zeichenflaeche verfuegbar.')
+  if (!ctx) throw new Error('Keine Zeichenfläche verfügbar.')
   ctx.imageSmoothingQuality = 'high'
   return ctx
 }
@@ -275,10 +287,13 @@ async function dekodiere(datei: Blob): Promise<Quelle> {
     const img = new Image()
     img.src = url
     await img.decode()
-    return { bild: img, breite: img.naturalWidth, hoehe: img.naturalHeight, schliessen: () => {} }
+    return { bild: img, breite: img.naturalWidth, hoehe: img.naturalHeight, schliessen: () => {
+        img.src = ''
+      },
+    }
   } catch (zweiterFehler) {
     // Task 12 ersetzt das durch TexterkennungsFehler('foto', ...)
-    throw new Error('Das Foto konnte nicht geoeffnet werden.', {
+    throw new Error('Das Foto konnte nicht geöffnet werden.', {
       cause: { bitmap: ersterFehler, bild: zweiterFehler },
     })
   }
@@ -292,17 +307,22 @@ function zeichne(
   lesend = false,
 ): HTMLCanvasElement {
   const c = neueLeinwand(mass.breite, mass.hoehe)
-  kontext(c, lesend).drawImage(
-    quelle,
-    von.x0,
-    von.y0,
-    von.x1 - von.x0 + 1,
-    von.y1 - von.y0 + 1,
-    0,
-    0,
-    mass.breite,
-    mass.hoehe,
-  )
+  try {
+    kontext(c, lesend).drawImage(
+      quelle,
+      von.x0,
+      von.y0,
+      von.x1 - von.x0 + 1,
+      von.y1 - von.y0 + 1,
+      0,
+      0,
+      mass.breite,
+      mass.hoehe,
+    )
+  } catch (e) {
+    gebeFrei(c)
+    throw e
+  }
   return c
 }
 
@@ -319,8 +339,12 @@ export async function bereiteVor(datei: Blob): Promise<Vorbereitet> {
     const vb = Math.max(1, Math.round((q.breite * VORSCHAU_SEITE) / lang))
     const vh = Math.max(1, Math.round((q.hoehe * VORSCHAU_SEITE) / lang))
     const vorschau = zeichne(q.bild, ganzesBild(q.breite, q.hoehe), { breite: vb, hoehe: vh }, true)
-    const daten = kontext(vorschau, true).getImageData(0, 0, vb, vh)
-    gebeFrei(vorschau)
+    let daten: ImageData
+    try {
+      daten = kontext(vorschau, true).getImageData(0, 0, vb, vh)
+    } finally {
+      gebeFrei(vorschau)
+    }
     const papier = findePapier(zuGrau(daten.data, vb, vh), vb, vh)
     const zuschnitt = papier
       ? skaliereRahmen(papier, q.breite / vb, q.hoehe / vh, q.breite, q.hoehe)
@@ -328,46 +352,53 @@ export async function bereiteVor(datei: Blob): Promise<Vorbereitet> {
 
     // 2) Zuschnitt in Halbierungsschritten auf die Zwischenleinwand bringen;
     //    jede Leinwand bleibt unter MAX_PIXEL (Schritte darueber entfallen,
-    //    die erste Leinwand zeichnet dann direkt aus dem Foto)
+    //    die erste Leinwand zeichnet dann direkt aus dem Foto). Eine Vorstufe
+    //    wird freigegeben, sobald ihr Nachfolger gezeichnet ist (Spitzenspeicher).
     const ausschnitt = zuschnitt ?? ganzesBild(q.breite, q.hoehe)
     const cb = ausschnitt.x1 - ausschnitt.x0 + 1
     const ch = ausschnitt.y1 - ausschnitt.y0 + 1
     const zwischenBreite = Math.min(cb, ZIEL_BREITE_2)
     let von: CanvasImageSource = q.bild
     let rahmen = ausschnitt
+    let vorstufe: HTMLCanvasElement | null = null
     for (const schritt of halbierSchritte(cb, ch, zwischenBreite)) {
       const c = zeichne(von, rahmen, schritt)
       leinwaende.push(c)
+      if (vorstufe) gebeFrei(vorstufe)
+      vorstufe = c
       von = c
       rahmen = ganzesBild(schritt.breite, schritt.hoehe)
     }
     const zwischenMass = zielMass(cb, ch, zwischenBreite)
     const zwischen = zeichne(von, rahmen, zwischenMass)
-    // Alle Vorstufen und das Foto werden nicht mehr gebraucht
-    for (const c of leinwaende) gebeFrei(c)
+    if (vorstufe) gebeFrei(vorstufe)
     leinwaende.length = 0
     q.schliessen()
-    leinwaende.push(zwischen)
 
-    const freigeben = () => gebeFrei(zwischen)
+    let frei = false
     return {
       zuschnitt,
-      freigeben,
+      freigeben() {
+        frei = true
+        gebeFrei(zwischen)
+      },
       async bild(lauf) {
+        if (frei) throw new Error('Die Vorbereitung ist bereits freigegeben.')
         const mass = zielMass(
           zwischenMass.breite,
           zwischenMass.hoehe,
           lauf === 1 ? ZIEL_BREITE_1 : ZIEL_BREITE_2,
         )
-        const c = zeichne(zwischen, ganzesBild(zwischenMass.breite, zwischenMass.hoehe), mass, true)
+        let c: HTMLCanvasElement | undefined
         try {
+          c = zeichne(zwischen, ganzesBild(zwischenMass.breite, zwischenMass.hoehe), mass, true)
           const px = kontext(c, true).getImageData(0, 0, mass.breite, mass.hoehe)
           const grau = kontrastStrecken(zuGrau(px.data, mass.breite, mass.hoehe))
           return new Blob([alsPgm(grau, mass.breite, mass.hoehe)], {
             type: 'image/x-portable-graymap',
           })
         } finally {
-          gebeFrei(c)
+          if (c) gebeFrei(c)
         }
       },
     }

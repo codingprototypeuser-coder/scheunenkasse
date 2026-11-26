@@ -88,6 +88,39 @@ describe('findePapier', () => {
   })
 })
 
+describe('findePapier bei Lichtverlauf und hellem Untergrund', () => {
+  it('behaelt den ganzen Zettel, wenn das Licht ueber das Papier abfaellt', () => {
+    const b = 192
+    const h = 256
+    const g = new Uint8Array(b * h).fill(60)
+    for (let y = 10; y <= 245; y++) {
+      const hell = Math.round(245 - ((y - 10) * (245 - 180)) / (245 - 10))
+      for (let x = 60; x <= 130; x++) {
+        g[y * b + x] = x % 5 === 0 && y % 4 === 0 ? 30 : hell
+      }
+    }
+    expect(findePapier(g, b, h)).toEqual({ x0: 60, y0: 10, x1: 130, y1: 245 })
+  })
+
+  // Heller Stoff (200) mit Papier (245) bis Spalte breiteStoff - 1, rechts dunkel (20).
+  function stoffBild(breiteStoff: number): Uint8Array {
+    const g = new Uint8Array(256 * 256).fill(20)
+    for (let y = 0; y < 256; y++) for (let x = 0; x < breiteStoff; x++) g[y * 256 + x] = 200
+    for (let y = 40; y <= 200; y++) for (let x = 60; x <= 150; x++) g[y * 256 + x] = 245
+    return g
+  }
+
+  it('r1 knapp unter 70 %: die erste Schwelle gilt, der Stoff gehoert zum Rahmen', () => {
+    // 176 / 256 = 68,75 %
+    expect(findePapier(stoffBild(176), 256, 256)).toEqual({ x0: 0, y0: 0, x1: 175, y1: 255 })
+  })
+
+  it('r1 knapp ueber 70 %: die zweite Schwelle gilt, nur das Papier bleibt', () => {
+    // 182 / 256 = 71,1 %
+    expect(findePapier(stoffBild(182), 256, 256)).toEqual({ x0: 60, y0: 40, x1: 150, y1: 200 })
+  })
+})
+
 describe('skaliereRahmen', () => {
   it('rechnet einschliesslich und kappt', () => {
     expect(
