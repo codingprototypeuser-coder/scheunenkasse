@@ -55,8 +55,8 @@
 -- nullif ist ein Konstrukt der SQL-Grammatik und steht unqualifiziert
 -- (CLAUDE.md); pg_catalog.normalize ist die Funktion hinter der
 -- Grammatikform normalize(x, NFD), immutable und unter leerem search_path
--- aufrufbar (in dev gemessen). Gemessen im Spike mit NFD
--- (~/dev/scheunenkasse-ocr-spike/bericht.md, Abschnitt 6).
+-- aufrufbar (in dev gemessen). Gemessen im Spike mit NFD, siehe Ergebnis 0a
+-- in docs/superpowers/specs/2026-11-25-kassenzettel-fotografieren-design.md.
 --
 -- immutable und idempotent, f(f(x)) = f(x): Die Pruefbedingung
 -- kassenzettel_zuordnung_schluessel_normalisiert baut auf beidem.
@@ -338,6 +338,21 @@ begin
               where coalesce(pg_catalog.jsonb_typeof(e -> 'zetteltext'), 'null') <> 'string'
                  or coalesce(pg_catalog.char_length(pg_catalog.btrim(e ->> 'zetteltext')), 0)
                     not between 1 and 200) then
+    raise exception 'Was gemerkt werden soll, ist unvollständig oder unzulässig. Bitte den Kassenzettel erneut übernehmen.'
+      using errcode = 'SK129';
+  end if;
+
+  -- Der Schluessel hoechstens 200 Zeichen. Er kann laenger sein als der
+  -- getrimmte Text, weil das scharfe S zu ss wird: 101 davon ergeben 202
+  -- Zeichen, und ohne diese Pruefung schluege die Bedingung
+  -- kassenzettel_zuordnung_schluessel_laenge mit einem rohen 23514 an. Ein
+  -- null-Schluessel ergibt char_length null und faellt hier nicht auf; ihn
+  -- meldet SK129-C. Fuer p_vergessen braucht es die Grenze nicht: Dort wird
+  -- nur verglichen und geloescht, und ein zu langer Schluessel trifft keine
+  -- Zeile.
+  if exists (select 1 from pg_catalog.jsonb_array_elements(p_merken) e
+              where pg_catalog.char_length(private.kassenzettel_schluessel(
+                      pg_catalog.btrim(e ->> 'zetteltext'))) > 200) then
     raise exception 'Was gemerkt werden soll, ist unvollständig oder unzulässig. Bitte den Kassenzettel erneut übernehmen.'
       using errcode = 'SK129';
   end if;

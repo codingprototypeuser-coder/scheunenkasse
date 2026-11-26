@@ -742,6 +742,10 @@ insert into fall (name, code, lieferant, merken, vergessen, beschreibung) values
    jsonb_build_array(jsonb_build_object('zetteltext', repeat('x', 201),
      'artikel_id', '22222222-2222-4222-8222-000000320001', 'gebinde_groesse', null)), '[]',
    'zetteltext mit 201 Zeichen'),
+  ('schluessel_202', 'B', '33333333-3333-4333-8333-000000320001',
+   jsonb_build_array(jsonb_build_object('zetteltext', repeat('ß', 101),
+     'artikel_id', null, 'gebinde_groesse', null)), '[]',
+   '101 x scharfes S: der Text hat 101 Zeichen, der Schluessel 202 -- kein rohes 23514'),
   ('merken_201', 'B', '33333333-3333-4333-8333-000000320001',
    (select jsonb_agg(jsonb_build_object('zetteltext', 'Zeile ' || g,
       'artikel_id', '22222222-2222-4222-8222-000000320001', 'gebinde_groesse', null))
@@ -969,6 +973,44 @@ insert into tap (zeile) select throws_ok(
   'SK129: 201 Texte');
 
 -- ---------------------------------------------------------------------------
+-- S7: Umhaengen. Cola steht seit S6 auf Getraenk 01 und wird jetzt "immer
+-- weglassen". Das Ueberschreiben muss auch artikel_id treffen, nicht nur Text
+-- und Packungsgroesse; S2 behielt das Getraenk und bewies das nicht.
+-- ---------------------------------------------------------------------------
+
+do $s7$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.kassenzettel_zuordnungen_speichern('33333333-3333-4333-8333-000000320001',
+      '[{"zetteltext":"Cola","artikel_id":null,"gebinde_groesse":null}]'::jsonb,
+      '[]'::jsonb);
+    insert into ergebnis values ('s7', v_antwort);
+  exception when others then
+    insert into befund values ('s7', sqlstate || ' ' || sqlerrm);
+  end;
+  reset role;
+end
+$s7$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 's7'), null,
+  'S7: Umhaengen auf "immer weglassen" geht ohne Fehler');
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 's7'), '{"gemerkt":1,"vergessen":0}'::jsonb,
+  'S7: eine gemerkt');
+
+insert into tap (zeile) select results_eq(
+  $$select z.zetteltext, z.artikel_id, z.gebinde_groesse
+      from public.kassenzettel_zuordnung z
+     where z.lieferant_id = '33333333-3333-4333-8333-000000320001'
+       and z.schluessel = 'cola'$$,
+  $$values ('Cola'::text, null::uuid, null::integer)$$,
+  'S7: die Zeile cola steht danach auf (null, null) -- auch artikel_id wird ueberschrieben');
+
+-- ---------------------------------------------------------------------------
 -- Kaskade. K1: ein geloeschtes Getraenk nimmt seine Zuordnung mit. K2: ein
 -- geloeschter Lieferant ebenso, auf dem Weg von loescheLieferant.
 -- ---------------------------------------------------------------------------
@@ -1031,6 +1073,40 @@ insert into tap (zeile) select is(
   3::bigint,
   'K1: die drei anderen Zuordnungen des Lieferanten bleiben');
 
+-- Die Grenze des Schluessels: 100 x scharfes S ergeben genau 200 Zeichen und
+-- gehen durch. Auf Lieferant 03, damit L1 und K1 bei Lieferant 01 ihre Zahlen
+-- behalten; K2 nimmt die Zeile mit.
+do $grenze_200$
+declare v_antwort jsonb;
+begin
+  set local role authenticated;
+  begin
+    v_antwort := public.kassenzettel_zuordnungen_speichern('33333333-3333-4333-8333-000000320003',
+      jsonb_build_array(jsonb_build_object('zetteltext', repeat('ß', 100),
+        'artikel_id', null, 'gebinde_groesse', null)),
+      '[]'::jsonb);
+    insert into ergebnis values ('grenze_200', v_antwort);
+  exception when others then
+    insert into befund values ('grenze_200', sqlstate || ' ' || sqlerrm);
+  end;
+  reset role;
+end
+$grenze_200$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'grenze_200'), null,
+  '100 x scharfes S geht ohne Fehler durch');
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 'grenze_200'), '{"gemerkt":1,"vergessen":0}'::jsonb,
+  'und wird gemerkt');
+
+insert into tap (zeile) select is(
+  (select char_length(schluessel) from public.kassenzettel_zuordnung
+    where lieferant_id = '33333333-3333-4333-8333-000000320003'),
+  200,
+  'mit einem Schluessel von genau 200 Zeichen');
+
 do $k2_merken$
 declare v_antwort jsonb;
 begin
@@ -1050,8 +1126,8 @@ $k2_merken$;
 insert into tap (zeile) select is(
   (select count(*) from public.kassenzettel_zuordnung
     where lieferant_id = '33333333-3333-4333-8333-000000320003'),
-  1::bigint,
-  'K2: vorher steht eine Zuordnung bei Lieferant 03');
+  2::bigint,
+  'K2: vorher stehen zwei Zuordnungen bei Lieferant 03 (Cola und die Grenze 200)');
 
 do $k2_loeschen$
 declare v_zeilen integer;
