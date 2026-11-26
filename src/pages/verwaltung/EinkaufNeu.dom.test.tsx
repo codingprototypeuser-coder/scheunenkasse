@@ -1097,6 +1097,42 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(screen.getByRole('option', { name: 'Neu' })).toBeDefined()
   })
 
+  it('sperrt den Dateiknopf, solange die Lieferung gespeichert wird', async () => {
+    let antworte: (antwort: Awaited<ReturnType<typeof bucheWareneingang>>) => void = () => undefined
+    vi.mocked(bucheWareneingang).mockReturnValue(new Promise((loese) => { antworte = loese }))
+    await baue()
+    fuelleEineZeile()
+    const feld = screen.getByLabelText('Kassenzettel fotografieren') as HTMLInputElement
+    expect(feld.disabled).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    expect(screen.getByText('Die Lieferung wird gespeichert …')).toBeDefined()
+    expect(feld.disabled).toBe(true)
+
+    await act(async () => {
+      antworte({ wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1 })
+      await Promise.resolve()
+    })
+    await screen.findByText(/Lieferung gespeichert:/)
+    expect((screen.getByLabelText('Kassenzettel fotografieren') as HTMLInputElement).disabled).toBe(false)
+  })
+
+  it('bietet in den beiden Leerzuständen keinen Dateiknopf', async () => {
+    vi.mocked(ladeArtikel).mockResolvedValue([])
+    const erster = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Kein aktives Getränk')
+    expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
+    expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+    erster.unmount()
+
+    vi.mocked(ladeArtikel).mockResolvedValue([MATE])
+    vi.mocked(ladeLieferanten).mockResolvedValue([])
+    render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Kein aktiver Lieferant')
+    expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
+    expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+  })
+
   it('Ruling 2: nimmt Knopf und Satz weg, solange die Erfassung steht, die Überschrift bleibt', async () => {
     await baue()
     waehleFoto()
