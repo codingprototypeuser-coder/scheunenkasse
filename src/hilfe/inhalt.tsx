@@ -237,7 +237,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24.
-        Lieferung und Einkaufsliste rechnen damit in Kästen oder Kartons.
+        Die Einkaufsliste rechnet damit in Kästen oder Kartons, die Lieferung
+        nur bei der Einheit „Kästen oder Kartons“, der Vorgabe.
         Früher: Gebinde, Gebindegröße.
       </>
     ),
@@ -1010,7 +1011,10 @@ export const HILFE = {
           Ein Getränk steht höchstens einmal je Lieferung. Wer einen
           Kasten oder Karton und einzelne Flaschen desselben Getränks gekauft
           hat, trägt beides als eine „Packung“ ein: Flaschen zusammenzählen,
-          Preis zusammenzählen, Anzahl 1.
+          Preis zusammenzählen, Anzahl 1. Beispiel: 1 Kasten oder Karton mit 24
+          Flaschen und 3 einzelne Flaschen ergeben eine Packung mit 27 Flaschen.
+          Also „Flaschen je Packung“ 27, „Anzahl Packungen“ 1 und als „Preis je
+          Packung“ beide Preise zusammen.
         </li>
       </ul>
     ),
