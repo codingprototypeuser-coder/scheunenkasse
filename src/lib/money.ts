@@ -140,3 +140,27 @@ export function unterschiedText(cent: number): string {
   if (cent > 0) return `Es sind ${formatCent(cent)} zu viel`
   return 'Stimmt genau'
 }
+
+/**
+ * Ein Betrag, wie er auf dem Kassenzettel steht, in Cent. Streng: genau zwei
+ * Nachkommastellen mit Komma oder Punkt, hoechstens vier Vorkommastellen, ein
+ * "€" am Anfang ist erlaubt, das Vorzeichen steht vorn ODER hinten (Bons
+ * drucken Rabatte als "0,25-"). Alles andere ergibt null.
+ *
+ * Strenger als parseEuroZuCent mit Absicht: Beim Lesen eines Fotos gilt
+ * "lieber eine Zeile nicht lesen als falsch lesen". "3,456" als Tausender
+ * zu deuten waere hier ein Lesefehler, kein Tippfehler, den jemand sieht;
+ * "1.234,56" und "12,3" bleiben deshalb ungelesen.
+ */
+export function leseZettelbetrag(text: string): number | null {
+  const treffer = /^€?(-?)(\d{1,4})[,.](\d{2})(-?)$/.exec(text.trim())
+  if (treffer === null) return null
+
+  const [, vorn, euro, rest, hinten] = treffer
+  // Beide Vorzeichen zugleich sind kein Betrag, sondern ein Lesefehler.
+  if (vorn !== '' && hinten !== '') return null
+
+  const cent = Number(euro) * 100 + Number(rest)
+  // 0 - cent statt -cent: aus 0 soll nie -0 werden.
+  return vorn !== '' || hinten !== '' ? 0 - cent : cent
+}

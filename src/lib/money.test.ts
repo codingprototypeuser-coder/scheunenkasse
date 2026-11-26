@@ -3,6 +3,7 @@ import {
   centAlsDezimal,
   formatCent,
   gegebenVorschlaege,
+  leseZettelbetrag,
   MAX_CENT,
   parseEuroZuCent,
   rueckgeldCent,
@@ -156,5 +157,29 @@ describe('unterschiedText', () => {
     expect(unterschiedText(-150)).toBe('Es fehlen 1,50\u00a0€')
     expect(unterschiedText(200)).toBe('Es sind 2,00\u00a0€ zu viel')
     expect(unterschiedText(0)).toBe('Stimmt genau')
+  })
+})
+
+describe('leseZettelbetrag', () => {
+  const faelle: Array<[string, number | null]> = [
+    ['0,49', 49],
+    ['59.95', 5995],
+    ['\u20ac5.00', 500],
+    [' 0,98 ', 98],
+    ['-0,25', -25],
+    ['0,25-', -25],
+    ['-0,25-', null],
+    ['9999,99', 999999],
+    ['10000,00', null],
+    ['1.234,56', null],
+    ['12,3', null],
+    ['12,345', null],
+    ['', null],
+    ['abc', null],
+    ['0,00', 0],
+  ]
+
+  it.each(faelle)('liest %j als %j', (eingabe, erwartet) => {
+    expect(leseZettelbetrag(eingabe)).toBe(erwartet)
   })
 })
