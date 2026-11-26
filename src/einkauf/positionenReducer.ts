@@ -64,6 +64,19 @@ export function positionenReducer(
         positionen: [leereZeile(zustand.naechsteZeile)],
         naechsteZeile: zustand.naechsteZeile + 1,
       }
+
+    case 'ersetzen': {
+      // Der Zaehler laeuft nie zurueck: Eine schon vergebene Kennung kaeme
+      // sonst ein zweites Mal vor, und React hielte am wiederverwendeten
+      // Schluessel den alten Feldzustand fest (wie bei 'leeren').
+      const naechsteZeile = Math.max(zustand.naechsteZeile, aktion.naechsteZeile)
+      // Eine leere Uebernahme laesst eine frische leere Zeile stehen: Ein
+      // Formular ohne Eingabefeld ist eine leere Flaeche (wie bei 'entfernen').
+      if (aktion.positionen.length === 0) {
+        return { positionen: [leereZeile(naechsteZeile)], naechsteZeile: naechsteZeile + 1 }
+      }
+      return { positionen: [...aktion.positionen], naechsteZeile }
+    }
   }
 }
 

@@ -92,3 +92,6 @@ export type PositionenAktion =
   | { art: 'preisSetzen'; zeilenId: string; preisCent: number | null }
   | { art: 'einheitSetzen'; zeilenId: string; einheit: Einheit }
   | { art: 'leeren' }
+  // Die Uebernahme eines Kassenzettels (kassenzettel/uebernahme.ts) ersetzt
+  // die ganze Liste; naechsteZeile ist der Zaehler, den sie danach erwartet.
+  | { art: 'ersetzen'; positionen: ErfassungsPosition[]; naechsteZeile: number }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEERE_POSITIONEN, positionenReducer } from './positionenReducer'
+import type { ErfassungsPosition } from './typen'
 
 describe('positionenReducer', () => {
   it('beginnt mit einer leeren Zeile — ein Formular ohne Zeile ist eine leere Flaeche', () => {
@@ -122,5 +123,47 @@ describe('positionenReducer', () => {
     expect(z.positionen).toHaveLength(1)
     expect(z.positionen[0]?.einheit).toEqual({ art: 'kasten' })
     expect(z.positionen[0]?.zeilenId).not.toBe(alt)
+  })
+
+  describe('ersetzen (Uebernahme eines Kassenzettels)', () => {
+    const NEU: ErfassungsPosition[] = [{
+      zeilenId: 'z7', artikelId: 'a1', anzahlGebinde: 1, preisJeGebindeCent: 2133,
+      einheit: { art: 'packung', groesse: 30 },
+    }]
+
+    it('uebernimmt die Liste und setzt naechsteZeile auf das groessere von alt und neu', () => {
+      const z = positionenReducer(
+        { positionen: LEERE_POSITIONEN.positionen, naechsteZeile: 2 },
+        { art: 'ersetzen', positionen: NEU, naechsteZeile: 8 },
+      )
+      expect(z).toEqual({ positionen: NEU, naechsteZeile: 8 })
+    })
+
+    it('setzt naechsteZeile nie kleiner, sonst fiele eine schon benutzte Kennung erneut zu', () => {
+      const z = positionenReducer(
+        { positionen: LEERE_POSITIONEN.positionen, naechsteZeile: 9 },
+        { art: 'ersetzen', positionen: NEU, naechsteZeile: 8 },
+      )
+      expect(z.positionen).toEqual(NEU)
+      expect(z.naechsteZeile).toBe(9)
+    })
+
+    it('ergibt bei leerer Liste genau eine frische leere Zeile, ab dem groesseren Zaehler', () => {
+      const leereZeile = (zeilenId: string): ErfassungsPosition => ({
+        zeilenId, artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' },
+      })
+
+      const altGroesser = positionenReducer(
+        { positionen: LEERE_POSITIONEN.positionen, naechsteZeile: 5 },
+        { art: 'ersetzen', positionen: [], naechsteZeile: 3 },
+      )
+      expect(altGroesser).toEqual({ positionen: [leereZeile('z5')], naechsteZeile: 6 })
+
+      const neuGroesser = positionenReducer(
+        { positionen: LEERE_POSITIONEN.positionen, naechsteZeile: 2 },
+        { art: 'ersetzen', positionen: [], naechsteZeile: 4 },
+      )
+      expect(neuGroesser).toEqual({ positionen: [leereZeile('z4')], naechsteZeile: 5 })
+    })
   })
 })

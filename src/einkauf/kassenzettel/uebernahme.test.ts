@@ -1,0 +1,435 @@
+import { describe, expect, it } from 'vitest'
+import { LEERE_POSITIONEN } from '../positionenReducer'
+import type { Einheit, ErfassungsPosition } from '../typen'
+import { LEERER_TEXT, zeilentextFuer } from '../zeilentext'
+import type { Zeilentext } from '../zeilentext'
+import { SPERRSATZ, uebernimm, zusammenfassungSatz } from './uebernahme'
+import type { UebernahmeZeile, Zusammenfassung } from './uebernahme'
+
+// Getraenke A (Kasten 24), B (Kasten 1), C (Kasten 20).
+const KG: ReadonlyMap<string, number> = new Map([['A', 24], ['B', 1], ['C', 20]])
+
+const KASTEN = { art: 'kasten' } as const
+const FLASCHE = { art: 'flasche' } as const
+const packung = (groesse: number | null): Einheit => ({ art: 'packung', groesse })
+
+function zeile(artikelId: string, einheit: Einheit, anzahl: number, preisCent: number, rabattCent = 0): UebernahmeZeile {
+  return { artikelId, einheit, anzahl, preisCent, rabattCent }
+}
+
+function position(
+  zeilenId: string, artikelId: string | null, einheit: Einheit, anzahl: number | null, preisCent: number | null,
+): ErfassungsPosition {
+  return { zeilenId, artikelId, anzahlGebinde: anzahl, preisJeGebindeCent: preisCent, einheit }
+}
+
+/** Das leere Formular: eine leere Zeile z1, naechsteZeile 2. */
+const LEER = { positionen: LEERE_POSITIONEN.positionen, texte: {}, naechsteZeile: LEERE_POSITIONEN.naechsteZeile }
+
+function einzige(zusammenfassungen: readonly Zusammenfassung[]): Zusammenfassung {
+  expect(zusammenfassungen).toHaveLength(1)
+  return zusammenfassungen[0]!
+}
+
+describe('uebernimm', () => {
+  it('U1 (E9): Kasten und Flaschen desselben Getraenks werden centgenau eine Packung', () => {
+    const e = uebernimm(LEER, [zeile('A', KASTEN, 1, 1599), zeile('A', FLASCHE, 6, 89)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: { art: 'packung', groesse: 30 } },
+    ])
+    expect(e.naechsteZeile).toBe(3)
+    expect(e.texte).toEqual({
+      z2: { anzahl: '1', preis: '21,33', preisFehler: null, packung: '30', anzahlUnter: 'packung', preisUnter: 'packung' },
+    })
+    const z = einzige(e.zusammenfassungen)
+    expect(z).toEqual({
+      artikelId: 'A',
+      teile: [{ einheit: KASTEN, anzahl: 1, preisCent: 1599 }, { einheit: FLASCHE, anzahl: 6, preisCent: 89 }],
+      rabattCent: 0,
+      ergebnis: { einheit: packung(30), anzahl: 1, preisCent: 2133 },
+    })
+    expect(zusammenfassungSatz(z, 24)).toBe('1 Kasten oder Karton und 6 Flaschen zusammengefasst zu 1 Packung mit 30 Flaschen für')
+    expect(e.uebernommenCent).toBe(2133)
+    expect(e.sperren).toEqual([])
+  })
+
+  it('U2 (E10): ein Zeilenrabatt bei mehreren Flaschen macht eine Packung aus Anzahl mal Preis minus Rabatt', () => {
+    const e = uebernimm(LEER, [zeile('A', FLASCHE, 3, 99, 25)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 272, einheit: packung(3) },
+    ])
+    const z = einzige(e.zusammenfassungen)
+    expect(z).toEqual({
+      artikelId: 'A',
+      teile: [{ einheit: FLASCHE, anzahl: 3, preisCent: 99 }],
+      rabattCent: 25,
+      ergebnis: { einheit: packung(3), anzahl: 1, preisCent: 272 },
+    })
+    expect(zusammenfassungSatz(z, 24)).toBe('3 Flaschen mit Rabatt zusammengefasst zu 1 Packung mit 3 Flaschen für')
+    expect(e.uebernommenCent).toBe(272)
+  })
+
+  it('U3: bei Anzahl 1 bleibt die Einheit, der Preis sinkt um den Rabatt, und es gibt keine Zusammenfassung', () => {
+    const e = uebernimm(LEER, [zeile('A', FLASCHE, 1, 99, 10)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 89, einheit: FLASCHE },
+    ])
+    expect(e.zusammenfassungen).toEqual([])
+    expect(e.uebernommenCent).toBe(89)
+  })
+
+  it('U4: gleiche Einheit und gleicher Preis summieren die Anzahl, der Satz endet auf „zu je“', () => {
+    const e = uebernimm(LEER, [zeile('A', KASTEN, 2, 1599), zeile('A', KASTEN, 1, 1599)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: KASTEN },
+    ])
+    const z = einzige(e.zusammenfassungen)
+    expect(zusammenfassungSatz(z, 24)).toBe(
+      '2 Kästen oder Kartons und 1 Kasten oder Karton zusammengefasst zu 3 Kästen oder Kartons zu je',
+    )
+    // Der Betrag hinter dem Satz ist der Preis je Einheit, nie Anzahl mal Preis.
+    expect(z.ergebnis.preisCent).toBe(1599)
+    expect(e.uebernommenCent).toBe(4797)
+  })
+
+  it('U5: eine vollstaendige Formularzeile desselben Getraenks fasst mit dem Zettel zusammen, an ihrem Platz, mit neuer Kennung', () => {
+    const formular = {
+      positionen: [position('z1', 'A', KASTEN, 1, 1599)],
+      texte: { z1: zeilentextFuer(KASTEN, 24, 1, 1599) },
+      naechsteZeile: 2,
+    }
+    const e = uebernimm(formular, [zeile('A', FLASCHE, 6, 89)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: packung(30) },
+    ])
+    expect(Object.keys(e.texte)).toEqual(['z2'])
+    expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 24)).toBe(
+      '1 Kasten oder Karton und 6 Flaschen zusammengefasst zu 1 Packung mit 30 Flaschen für',
+    )
+    // Formularzeilen zaehlen nicht mit: uebernommen ist nur, was vom Zettel kommt.
+    expect(e.uebernommenCent).toBe(534)
+  })
+
+  it('U6 (Review Focus 3): der erste Zettelteil fuellt die unvollstaendige Zeile desselben Getraenks und laesst ihr die Kennung', () => {
+    const formular = {
+      positionen: [position('z1', 'A', KASTEN, null, null)],
+      texte: { z1: { ...LEERER_TEXT } },
+      naechsteZeile: 2,
+    }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+    ])
+    expect(e.texte).toEqual({ z1: zeilentextFuer(KASTEN, 24, 1, 1599) })
+    expect(e.naechsteZeile).toBe(2)
+    expect(e.zusammenfassungen).toEqual([])
+    expect(e.uebernommenCent).toBe(1599)
+  })
+
+  it('U7: eine leere Zeile faellt weg, eine fremde vollstaendige bleibt dasselbe Objekt mit demselben Rohtext', () => {
+    const z2 = position('z2', 'B', FLASCHE, 2, 50)
+    const text2: Zeilentext = zeilentextFuer(FLASCHE, 1, 2, 50)
+    const formular = { positionen: [LEERE_POSITIONEN.positionen[0]!, z2], texte: { z2: text2 }, naechsteZeile: 3 }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+
+    expect(e.positionen).toHaveLength(2)
+    expect(e.positionen[0]).toBe(z2)
+    expect(e.positionen[1]).toEqual(
+      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+    )
+    expect(e.texte.z2).toBe(text2)
+    expect(e.naechsteZeile).toBe(4)
+  })
+
+  it('U8: eine Packung ueber 9999 Flaschen sperrt mit „flaschen“', () => {
+    const e = uebernimm(LEER, [zeile('A', packung(5000), 1, 100), zeile('A', FLASCHE, 5000, 1)], KG)
+    expect(e.sperren).toEqual(['flaschen'])
+    // Unter der Sperre steht das Ergebnis trotzdem da: die Sperre ist das Signal, kein Wurf.
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 5100, einheit: packung(10000) },
+    ])
+  })
+
+  it('U8: genau 9999 Flaschen sperren nicht', () => {
+    const e = uebernimm(LEER, [zeile('A', packung(5000), 1, 100), zeile('A', FLASCHE, 4999, 1)], KG)
+    expect(e.sperren).toEqual([])
+  })
+
+  it('U9: eine Anzahl ueber 9999 sperrt mit „anzahl“ und nur damit, auch wenn es mehr als 9999 Flaschen sind', () => {
+    const e = uebernimm(LEER, [zeile('A', KASTEN, 5000, 1599), zeile('A', KASTEN, 5000, 1599)], KG)
+    expect(e.sperren).toEqual(['anzahl'])
+    expect(uebernimm(LEER, [zeile('A', KASTEN, 5000, 1599), zeile('A', KASTEN, 4999, 1599)], KG).sperren).toEqual([])
+  })
+
+  it('U10: ein Rabatt ueber dem Preis sperrt mit „preis“, ein Rabatt gleich dem Preis ergibt 0 Cent', () => {
+    expect(uebernimm(LEER, [zeile('A', FLASCHE, 1, 50, 60)], KG).sperren).toEqual(['preis'])
+
+    const gleich = uebernimm(LEER, [zeile('A', FLASCHE, 1, 50, 50)], KG)
+    expect(gleich.sperren).toEqual([])
+    expect(gleich.positionen[0]?.preisJeGebindeCent).toBe(0)
+  })
+
+  it('U10: die Rabattsperre gilt je Zeile und verschwindet nicht, wenn das Zusammenfassen wieder ins Plus fuehrt', () => {
+    const e = uebernimm(LEER, [zeile('A', FLASCHE, 1, 50, 60), zeile('A', FLASCHE, 6, 89)], KG)
+    expect(e.sperren).toEqual(['preis'])
+  })
+
+  it('Hoechstpreis: ein zusammengefasster Preis ueber 9 999 999 Cent sperrt mit „hoechstpreis“, genau 9 999 999 nicht', () => {
+    const drueber = uebernimm(LEER, [zeile('A', KASTEN, 1, 9_000_000), zeile('A', FLASCHE, 6, 200_000)], KG)
+    expect(drueber.sperren).toEqual(['hoechstpreis'])
+    expect(drueber.positionen[0]?.preisJeGebindeCent).toBe(10_200_000)
+
+    const genau = uebernimm(LEER, [zeile('A', KASTEN, 1, 9_000_000), zeile('A', FLASCHE, 1, 999_999)], KG)
+    expect(genau.sperren).toEqual([])
+  })
+
+  it('nennt jede Sperre hoechstens einmal und in fester Reihenfolge', () => {
+    const e = uebernimm(LEER, [
+      zeile('C', FLASCHE, 1, 50, 60),
+      zeile('C', FLASCHE, 1, 40, 70),
+      zeile('A', KASTEN, 5000, 1599),
+      zeile('A', KASTEN, 5000, 1599),
+    ], KG)
+    expect(e.sperren).toEqual(['anzahl', 'preis'])
+  })
+
+  it('U11 (Review Focus 3): die Stempel folgen der sichtbaren Einheit, Kasten bei Kastengroesse 1 ist Flasche', () => {
+    const e = uebernimm(LEER, [zeile('B', KASTEN, 2, 50)], KG)
+    const zeilenId = e.positionen[0]!.zeilenId
+    expect(e.texte[zeilenId]?.anzahlUnter).toBe('flasche')
+    expect(e.texte[zeilenId]?.preisUnter).toBe('flasche')
+  })
+
+  it('U12: neue Kennungen ab naechsteZeile des Formulars, die vorhandene Zeile behaelt ihre', () => {
+    const formular = {
+      positionen: [position('z1', 'B', FLASCHE, 2, 50)],
+      texte: { z1: zeilentextFuer(FLASCHE, 1, 2, 50) },
+      naechsteZeile: 5,
+    }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599), zeile('C', KASTEN, 2, 1200)], KG)
+    expect(e.positionen.map((p) => p.zeilenId)).toEqual(['z1', 'z5', 'z6'])
+    expect(e.naechsteZeile).toBe(7)
+  })
+
+  it('U13: leeres Formular und leerer Zettel ergeben eine leere Liste', () => {
+    const e = uebernimm(LEER, [], KG)
+    expect(e).toEqual({
+      positionen: [], texte: {}, naechsteZeile: 2, zusammenfassungen: [], sperren: [], uebernommenCent: 0,
+    })
+  })
+
+  it('U14: fehlt die Kastengroesse eines Getraenks vom Zettel, wirft sie', () => {
+    expect(() => uebernimm(LEER, [zeile('A', KASTEN, 1, 1599)], new Map([['B', 1]]))).toThrow('kastengroesse fehlt: A')
+  })
+
+  it('U14: eine Formularzeile, deren Getraenk nicht auf dem Zettel steht, braucht keine Kastengroesse', () => {
+    const x = position('z1', 'X', KASTEN, 1, 100)
+    const formular = { positionen: [x], texte: {}, naechsteZeile: 2 }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+    expect(e.positionen[0]).toBe(x)
+  })
+
+  it('U15: fasst die aufgefuellte Zeile mit weiteren Teilen zusammen, bekommt das Ergebnis eine neue Kennung', () => {
+    const formular = {
+      positionen: [position('z1', 'A', KASTEN, null, null)],
+      texte: { z1: { ...LEERER_TEXT } },
+      naechsteZeile: 2,
+    }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599), zeile('A', FLASCHE, 6, 89)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: packung(30) },
+    ])
+    expect(e.naechsteZeile).toBe(3)
+    expect(Object.keys(e.texte)).toEqual(['z2'])
+  })
+
+  it('U16: Rabatt und zweiter Teil ergeben EINE Zusammenfassung, gruppiert nach dem Rabatt', () => {
+    const e = uebernimm(LEER, [zeile('A', FLASCHE, 3, 99, 25), zeile('A', FLASCHE, 6, 89)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 806, einheit: packung(9) },
+    ])
+    const z = einzige(e.zusammenfassungen)
+    expect(z).toEqual({
+      artikelId: 'A',
+      teile: [{ einheit: FLASCHE, anzahl: 3, preisCent: 99 }, { einheit: FLASCHE, anzahl: 6, preisCent: 89 }],
+      rabattCent: 25,
+      ergebnis: { einheit: packung(9), anzahl: 1, preisCent: 806 },
+    })
+    expect(zusammenfassungSatz(z, 24)).toBe(
+      '3 Flaschen und 6 Flaschen mit Rabatt zusammengefasst zu 1 Packung mit 9 Flaschen für',
+    )
+    expect(e.uebernommenCent).toBe(806)
+  })
+
+  it('U17: nach dem Rabatt gleicher Preis summiert die Anzahl', () => {
+    const e = uebernimm(LEER, [zeile('A', FLASCHE, 1, 99, 10), zeile('A', FLASCHE, 1, 89)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 89, einheit: FLASCHE },
+    ])
+    expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 24)).toBe(
+      '1 Flasche und 1 Flasche mit Rabatt zusammengefasst zu 2 Flaschen zu je',
+    )
+    expect(e.uebernommenCent).toBe(178)
+  })
+
+  // Entscheidungen ueber Brief und Rulings hinaus.
+
+  it('zwei vollstaendige Formularzeilen desselben Getraenks ohne Zettelteil bleiben unveraendert', () => {
+    const z1 = position('z1', 'B', FLASCHE, 2, 50)
+    const z2 = position('z2', 'B', FLASCHE, 3, 50)
+    const formular = { positionen: [z1, z2], texte: {}, naechsteZeile: 3 }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+    expect(e.positionen[0]).toBe(z1)
+    expect(e.positionen[1]).toBe(z2)
+    expect(e.positionen[2]?.zeilenId).toBe('z3')
+    expect(e.zusammenfassungen).toEqual([])
+  })
+
+  it('vergleicht die sichtbare Einheit: Kasten bei Kastengroesse 1 und Flasche summieren die Anzahl', () => {
+    const formular = {
+      positionen: [position('z1', 'B', KASTEN, 2, 50)],
+      texte: { z1: zeilentextFuer(KASTEN, 1, 2, 50) },
+      naechsteZeile: 2,
+    }
+    const e = uebernimm(formular, [zeile('B', FLASCHE, 3, 50)], KG)
+
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z2', artikelId: 'B', anzahlGebinde: 5, preisJeGebindeCent: 50, einheit: KASTEN },
+    ])
+    expect(e.texte.z2?.anzahlUnter).toBe('flasche')
+    expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 1)).toBe(
+      '2 Flaschen und 3 Flaschen zusammengefasst zu 5 Flaschen zu je',
+    )
+  })
+
+  it('fuellt nur die ERSTE unvollstaendige Zeile eines Getraenks; eine zweite bleibt, wie sie ist', () => {
+    const z2 = position('z2', 'A', KASTEN, 3, null)
+    const text2: Zeilentext = { ...LEERER_TEXT, anzahl: '3', anzahlUnter: 'kasten' }
+    const formular = {
+      positionen: [position('z1', 'A', KASTEN, null, null), z2],
+      texte: { z1: { ...LEERER_TEXT }, z2: text2 },
+      naechsteZeile: 3,
+    }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+
+    expect(e.positionen).toHaveLength(2)
+    expect(e.positionen[0]).toEqual(
+      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+    )
+    expect(e.positionen[1]).toBe(z2)
+    expect(e.texte.z2).toBe(text2)
+    expect(e.naechsteZeile).toBe(3)
+  })
+
+  it('vollstaendige und unvollstaendige Zeile desselben Getraenks: eine Gruppe am Platz der ersten, Teile in Leserichtung', () => {
+    const formular = {
+      positionen: [position('z1', 'A', KASTEN, 2, 1599), position('z2', 'A', KASTEN, null, null)],
+      texte: {},
+      naechsteZeile: 3,
+    }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599), zeile('A', FLASCHE, 6, 89)], KG)
+
+    // 2 x 24 + 1 x 24 + 6 = 78 Flaschen, 3198 + 1599 + 534 = 5331 Cent.
+    expect(e.positionen).toEqual([
+      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 5331, einheit: packung(78) },
+    ])
+    expect(e.naechsteZeile).toBe(4)
+    expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 24)).toBe(
+      '2 Kästen oder Kartons, 1 Kasten oder Karton und 6 Flaschen zusammengefasst zu 1 Packung mit 78 Flaschen für',
+    )
+    expect(e.uebernommenCent).toBe(2133)
+  })
+
+  it('laesst eine unvollstaendige Zeile eines Getraenks, das nicht auf dem Zettel steht, und eine Zeile ohne Getraenk stehen', () => {
+    const ohneZettel = position('z1', 'C', KASTEN, null, null)
+    const ohneGetraenk = position('z2', null, KASTEN, 4, null)
+    const formular = {
+      positionen: [ohneZettel, ohneGetraenk],
+      texte: { z2: { ...LEERER_TEXT, anzahl: '4', anzahlUnter: 'kasten' as const } },
+      naechsteZeile: 3,
+    }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+    expect(e.positionen.slice(0, 2)).toEqual([ohneZettel, ohneGetraenk])
+    expect(e.positionen[0]).toBe(ohneZettel)
+    expect(e.positionen[1]).toBe(ohneGetraenk)
+  })
+
+  it('vergibt neue Kennungen von oben nach unten und haengt neue Getraenke in Zettelreihenfolge an', () => {
+    const z2 = position('z2', 'B', FLASCHE, 2, 50)
+    const formular = { positionen: [position('z1', 'A', KASTEN, 1, 1599), z2], texte: {}, naechsteZeile: 3 }
+    const e = uebernimm(formular, [
+      zeile('C', KASTEN, 1, 1200),
+      zeile('A', FLASCHE, 6, 89),
+      zeile('B', FLASCHE, 1, 50),
+      zeile('C', KASTEN, 1, 1200),
+    ], KG)
+
+    // A fasst am Platz von z1 zusammen (z3), B ebenso am Platz von z2 (z4), C kommt ans Ende (z5).
+    expect(e.positionen.map((p) => [p.zeilenId, p.artikelId])).toEqual([['z3', 'A'], ['z4', 'B'], ['z5', 'C']])
+    expect(e.positionen[2]).toMatchObject({ anzahlGebinde: 2, preisJeGebindeCent: 1200, einheit: KASTEN })
+    expect(e.naechsteZeile).toBe(6)
+  })
+
+  it('wirft bei einer Zettelzeile mit Packung ohne Groesse: der Aufrufer laesst sie vorher weg', () => {
+    expect(() => uebernimm(LEER, [zeile('A', packung(null), 1, 499)], KG)).toThrow('packungsgroesse fehlt: A')
+  })
+
+  it('wirft bei einem Rabatt unter 0 Cent', () => {
+    expect(() => uebernimm(LEER, [zeile('A', FLASCHE, 3, 99, -25)], KG)).toThrow('rabatt unter 0: A')
+  })
+})
+
+describe('zusammenfassungSatz', () => {
+  const teil = (einheit: Einheit, anzahl: number, preisCent = 100) => ({ einheit, anzahl, preisCent })
+
+  it('verbindet drei Teile mit Komma und das letzte mit „und“', () => {
+    const z: Zusammenfassung = {
+      artikelId: 'A', rabattCent: 0,
+      teile: [teil(KASTEN, 1), teil(FLASCHE, 2), teil(packung(6), 1)],
+      ergebnis: teil(packung(32), 1),
+    }
+    expect(zusammenfassungSatz(z, 24)).toBe(
+      '1 Kasten oder Karton, 2 Flaschen und 1 Packung mit 6 Flaschen zusammengefasst zu 1 Packung mit 32 Flaschen für',
+    )
+  })
+
+  it('kennt „n Packungen“ und „mit 1 Flasche“', () => {
+    const z: Zusammenfassung = {
+      artikelId: 'A', rabattCent: 0,
+      teile: [teil(packung(1), 2), teil(packung(1), 1)],
+      ergebnis: teil(packung(1), 3),
+    }
+    expect(zusammenfassungSatz(z, 24)).toBe(
+      '2 Packungen mit 1 Flasche und 1 Packung mit 1 Flasche zusammengefasst zu 3 Packungen mit 1 Flasche zu je',
+    )
+  })
+
+  it('nennt einen Kasten bei Kastengroesse 1 „Flasche“', () => {
+    const z: Zusammenfassung = {
+      artikelId: 'B', rabattCent: 10,
+      teile: [teil(KASTEN, 1), teil(FLASCHE, 2)],
+      ergebnis: teil(KASTEN, 3),
+    }
+    expect(zusammenfassungSatz(z, 1)).toBe('1 Flasche und 2 Flaschen mit Rabatt zusammengefasst zu 3 Flaschen zu je')
+  })
+})
+
+describe('SPERRSATZ', () => {
+  it('traegt je Sperre ihren Satz', () => {
+    expect(SPERRSATZ).toEqual({
+      flaschen: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte die Lieferung aufteilen.',
+      anzahl: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Stück. Bitte die Lieferung aufteilen.',
+      preis: 'Ein Rabatt ist größer als der Preis seiner Zeile. Bitte Rabatt und Preis prüfen.',
+      hoechstpreis: 'Ein Preis liegt über dem Höchstwert für eine Lieferzeile. Bitte den Preis prüfen.',
+    })
+  })
+})

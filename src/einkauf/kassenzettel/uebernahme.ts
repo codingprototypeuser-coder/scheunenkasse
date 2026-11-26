@@ -1,0 +1,384 @@
+// Die Uebernahme eines geprueften Kassenzettels in „Lieferung erfassen“
+// (Spez 3.17, F-74, E7, E9, E10). Eine reine Funktion: Aus den Zettelzeilen
+// und dem Formular entsteht die neue Positionsliste samt Rohtexten. Gebucht
+// wird hier nichts; das bleibt bei „Lieferung speichern“.
+//
+// CENTGENAU (E7): Gerundet oder gemittelt wird nie. Dasselbe Getraenk mehrfach
+// wird EINE Position, weil wareneingang_buchen ein Getraenk nur einmal je Beleg
+// annimmt. Passen Einheit und Preis zusammen, summiert sich die Anzahl; sonst
+// wird daraus eine Packung mit der Summe der Flaschen zur Summe der Cent,
+// Anzahl 1 (E9). Bestand und Betrag sind danach genau die Summe der Teile.
+//
+// DIE GRENZEN von wareneingang_buchen (SK042) stehen hier noch einmal als
+// Sperre, obwohl die Maske sonst keine Fachregel prueft: Nach dem
+// Zusammenfassen nennt SK042 keine Zettelzeile mehr, an der man etwas aendern
+// koennte. Die Sperre sagt es vorher, mit Satz.
+import { flaschenJeEinheit, sichtbareEinheit } from '../einheit'
+import type { Einheit, ErfassungsPosition } from '../typen'
+import { LEERER_TEXT, luecke, traegtEingaben, zeilentextFuer } from '../zeilentext'
+import type { Zeilentext } from '../zeilentext'
+
+/**
+ * Eine gepruefte Zettelzeile mit Getraenk. `rabattCent` ist der Zeilenrabatt
+ * als Betrag ohne Vorzeichen (>= 0). Eine Packung traegt immer eine Groesse:
+ * Zeilen mit leerem Packungsfeld laesst der Aufrufer weg, sie sperren dort
+ * ohnehin.
+ */
+export interface UebernahmeZeile {
+  artikelId: string
+  einheit: Einheit
+  anzahl: number
+  preisCent: number
+  rabattCent: number
+}
+
+/** Ein Teil einer Zusammenfassung oder ihr Ergebnis: Einheit, Anzahl, Preis je Einheit. */
+export interface Teil {
+  einheit: Einheit
+  anzahl: number
+  preisCent: number
+}
+
+/**
+ * Was je Getraenk zusammengefasst wurde, fuer den Satz in „Kassenzettel
+ * pruefen“. `teile` sind die Formularzeilen und Zettelzeilen VOR dem Rabatt,
+ * in Leserichtung; `rabattCent` ist die Summe ihrer Zeilenrabatte; `ergebnis`
+ * ist die Position, wie sie uebernommen wird.
+ */
+export interface Zusammenfassung {
+  artikelId: string
+  teile: Teil[]
+  rabattCent: number
+  ergebnis: Teil
+}
+
+export type UebernahmeSperre = 'flaschen' | 'anzahl' | 'preis' | 'hoechstpreis'
+
+/** Der Satz je Sperre, wie ihn der Sperrgrund am „Übernehmen“ zeigt. */
+export const SPERRSATZ: Readonly<Record<UebernahmeSperre, string>> = Object.freeze({
+  flaschen: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte die Lieferung aufteilen.',
+  anzahl: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Stück. Bitte die Lieferung aufteilen.',
+  preis: 'Ein Rabatt ist größer als der Preis seiner Zeile. Bitte Rabatt und Preis prüfen.',
+  hoechstpreis: 'Ein Preis liegt über dem Höchstwert für eine Lieferzeile. Bitte den Preis prüfen.',
+})
+
+/** Die Reihenfolge, in der `sperren` die Sperren nennt; jede hoechstens einmal. */
+const SPERR_REIHENFOLGE: readonly UebernahmeSperre[] = ['flaschen', 'anzahl', 'preis', 'hoechstpreis']
+
+// Die Grenzen von wareneingang_buchen (20261125140000_lieferung_packung.sql):
+// anzahl_gebinde und gebinde_groesse '^[1-9][0-9]{0,3}$', also hoechstens
+// 9999, preis_je_gebinde_cent '^[0-9]{1,7}$', also hoechstens 9 999 999.
+const HOECHSTE_ANZAHL = 9999
+const HOECHSTE_PACKUNG = 9999
+const HOECHSTER_PREIS_CENT = 9_999_999
+
+export interface Uebernahme {
+  positionen: ErfassungsPosition[]
+  texte: Record<string, Zeilentext>
+  naechsteZeile: number
+  zusammenfassungen: Zusammenfassung[]
+  sperren: UebernahmeSperre[]
+  /** Summe der Zettelzeilen nach Rabatt; Formularzeilen zaehlen nicht mit. */
+  uebernommenCent: number
+}
+
+/** Ein Teil samt Herkunft: vor und nach dem Zeilenrabatt. */
+interface Quelle {
+  vor: Teil
+  nach: Teil
+  rabattCent: number
+  /** Regel 1 hat aus der Zeile eine Packung gemacht (Einheit oder Anzahl geaendert). */
+  umgeformt: boolean
+}
+
+interface Gruppe {
+  artikelId: string
+  kastengroesse: number
+  quellen: Quelle[]
+  /** Die Zettelzeilen dieses Getraenks, in Zettelreihenfolge. */
+  zettel: Quelle[]
+  /** Wie viele davon schon eine unvollstaendige Formularzeile gefuellt haben (0 oder 1). */
+  verbraucht: number
+  /** Die Kennung der aufgefuellten Formularzeile; sie bleibt nur, wenn die Zeile allein steht. */
+  aufgefuellt: string | null
+}
+
+type Platz = { art: 'bleibt'; position: ErfassungsPosition } | { art: 'gruppe'; gruppe: Gruppe }
+
+/**
+ * Formular plus gepruefte Zettelzeilen ergeben die neue Positionsliste.
+ *
+ * Regeln (E7, E9, E10):
+ * 1. Zeilenrabatt zuerst: Bei Anzahl 1 sinkt der Preis; sonst wird die Zeile
+ *    eine Packung (Anzahl mal Flaschen je Einheit) zu Anzahl mal Preis minus
+ *    Rabatt. Unter 0 Cent sperrt `preis`, und zwar je Zeile, bevor ein
+ *    Zusammenfassen den Fehlbetrag verdecken kann.
+ * 2. Formularzeilen ohne Eingaben fallen weg; alle anderen behalten Platz,
+ *    Objekt und Rohtext, solange ihr Getraenk nicht auf dem Zettel steht.
+ * 3. Die ERSTE unvollstaendige Formularzeile eines Getraenks vom Zettel nimmt
+ *    dessen ersten Zettelteil auf; eine zweite bleibt, wie sie ist.
+ * 4. Je Getraenk vom Zettel eine Gruppe aus vollstaendigen Formularzeilen und
+ *    Zettelteilen, am Platz ihres ersten Teils, sonst angehaengt in
+ *    Zettelreihenfolge.
+ * 5. Neue und zusammengefasste Zeilen bekommen `z${n}` ab naechsteZeile, von
+ *    oben nach unten. Die aufgefuellte Zeile behaelt ihre Kennung nur, wenn
+ *    nichts dazukommt.
+ * 6. Grenzen von wareneingang_buchen als Sperre; das Ergebnis steht trotzdem da.
+ * 7. `uebernommenCent` zaehlt nur die Zettelzeilen.
+ *
+ * Fehlt die Kastengroesse eines Getraenks vom Zettel, ist das ein
+ * Programmierfehler und wirft; ebenso eine Packung ohne Groesse und ein
+ * Rabatt unter 0. Getraenke, die nur im Formular stehen, brauchen keine.
+ */
+export function uebernimm(
+  formular: {
+    positionen: readonly ErfassungsPosition[]
+    texte: Readonly<Record<string, Zeilentext>>
+    naechsteZeile: number
+  },
+  zeilen: readonly UebernahmeZeile[],
+  kastengroessen: ReadonlyMap<string, number>,
+): Uebernahme {
+  const sperren = new Set<UebernahmeSperre>()
+  let uebernommenCent = 0
+
+  // Regel 1, je Zettelzeile. Die Gruppen entstehen in Zettelreihenfolge; die
+  // Map behaelt die Reihenfolge des ersten Auftretens.
+  const gruppen = new Map<string, Gruppe>()
+  for (const zeile of zeilen) {
+    let gruppe = gruppen.get(zeile.artikelId)
+    if (gruppe === undefined) {
+      gruppe = {
+        artikelId: zeile.artikelId,
+        kastengroesse: kastengroesseVon(kastengroessen, zeile.artikelId),
+        quellen: [],
+        zettel: [],
+        verbraucht: 0,
+        aufgefuellt: null,
+      }
+      gruppen.set(zeile.artikelId, gruppe)
+    }
+    const quelle = nachRabatt(zeile, gruppe.kastengroesse)
+    if (quelle.nach.preisCent < 0) sperren.add('preis')
+    uebernommenCent += quelle.nach.anzahl * quelle.nach.preisCent
+    gruppe.zettel.push(quelle)
+  }
+
+  // Regeln 2 bis 4: das Formular in Leserichtung.
+  const plaetze: Platz[] = []
+  const verankert = new Set<Gruppe>()
+  const verankere = (gruppe: Gruppe) => {
+    if (verankert.has(gruppe)) return
+    verankert.add(gruppe)
+    plaetze.push({ art: 'gruppe', gruppe })
+  }
+
+  for (const position of formular.positionen) {
+    if (!traegtEingaben(position, formular.texte[position.zeilenId] ?? LEERER_TEXT)) continue
+    const gruppe = position.artikelId === null ? undefined : gruppen.get(position.artikelId)
+    if (gruppe === undefined) {
+      plaetze.push({ art: 'bleibt', position })
+      continue
+    }
+    const teil = teilAusFormular(position)
+    if (teil !== null) {
+      gruppe.quellen.push({ vor: teil, nach: teil, rabattCent: 0, umgeformt: false })
+      verankere(gruppe)
+      continue
+    }
+    const erster = gruppe.zettel[0]
+    if (gruppe.verbraucht === 0 && erster !== undefined) {
+      gruppe.verbraucht = 1
+      gruppe.aufgefuellt = position.zeilenId
+      gruppe.quellen.push(erster)
+      verankere(gruppe)
+      continue
+    }
+    plaetze.push({ art: 'bleibt', position })
+  }
+
+  // Die uebrigen Zettelteile hinter die Formularteile; Getraenke ohne Platz
+  // im Formular ans Ende, in Zettelreihenfolge.
+  for (const gruppe of gruppen.values()) {
+    gruppe.quellen.push(...gruppe.zettel.slice(gruppe.verbraucht))
+    verankere(gruppe)
+  }
+
+  // Regeln 5 und 6: Kennungen von oben nach unten, Rohtexte, Sperren.
+  let naechsteZeile = formular.naechsteZeile
+  const positionen: ErfassungsPosition[] = []
+  const texte: Record<string, Zeilentext> = {}
+  const zusammenfassungen: Zusammenfassung[] = []
+
+  for (const platz of plaetze) {
+    if (platz.art === 'bleibt') {
+      positionen.push(platz.position)
+      const text = formular.texte[platz.position.zeilenId]
+      if (text !== undefined) texte[platz.position.zeilenId] = text
+      continue
+    }
+    const { gruppe } = platz
+    const ergebnis = fasseZusammen(gruppe.quellen.map((q) => q.nach), gruppe.kastengroesse, gruppe.artikelId)
+    pruefeGrenzen(ergebnis, sperren)
+
+    const allein = gruppe.quellen.length === 1
+    const zeilenId = allein && gruppe.aufgefuellt !== null ? gruppe.aufgefuellt : `z${String(naechsteZeile++)}`
+    positionen.push({
+      zeilenId,
+      artikelId: gruppe.artikelId,
+      anzahlGebinde: ergebnis.anzahl,
+      preisJeGebindeCent: ergebnis.preisCent,
+      einheit: ergebnis.einheit,
+    })
+    texte[zeilenId] = zeilentextFuer(ergebnis.einheit, gruppe.kastengroesse, ergebnis.anzahl, ergebnis.preisCent)
+
+    // Ein bloss gesenkter Preis bei Anzahl 1 ist keine Zusammenfassung (U3).
+    if (!allein || gruppe.quellen.some((q) => q.umgeformt)) {
+      zusammenfassungen.push({
+        artikelId: gruppe.artikelId,
+        teile: gruppe.quellen.map((q) => q.vor),
+        rabattCent: gruppe.quellen.reduce((summe, q) => summe + q.rabattCent, 0),
+        ergebnis,
+      })
+    }
+  }
+
+  return {
+    positionen,
+    texte,
+    naechsteZeile,
+    zusammenfassungen,
+    sperren: SPERR_REIHENFOLGE.filter((sperre) => sperren.has(sperre)),
+    uebernommenCent,
+  }
+}
+
+function kastengroesseVon(kastengroessen: ReadonlyMap<string, number>, artikelId: string): number {
+  const groesse = kastengroessen.get(artikelId)
+  if (groesse === undefined) throw new Error(`kastengroesse fehlt: ${artikelId}`)
+  return groesse
+}
+
+/** Flaschen je Einheit; eine Packung ohne Groesse ist hier ein Programmierfehler. */
+function flaschenJe(einheit: Einheit, kastengroesse: number, artikelId: string): number {
+  const je = flaschenJeEinheit(einheit, kastengroesse)
+  if (je === null) throw new Error(`packungsgroesse fehlt: ${artikelId}`)
+  return je
+}
+
+/** Regel 1: der Zeilenrabatt, verrechnet mit seiner Zeile (E10). */
+function nachRabatt(zeile: UebernahmeZeile, kastengroesse: number): Quelle {
+  if (zeile.rabattCent < 0) throw new Error(`rabatt unter 0: ${zeile.artikelId}`)
+  // Auch ohne Rabatt: Die Packungsgroesse muss feststehen, sonst laesst sich
+  // die Zeile nicht zusammenfassen.
+  const je = flaschenJe(zeile.einheit, kastengroesse, zeile.artikelId)
+  const vor: Teil = { einheit: zeile.einheit, anzahl: zeile.anzahl, preisCent: zeile.preisCent }
+  if (zeile.rabattCent === 0) return { vor, nach: vor, rabattCent: 0, umgeformt: false }
+  if (zeile.anzahl === 1) {
+    return { vor, nach: { ...vor, preisCent: zeile.preisCent - zeile.rabattCent }, rabattCent: zeile.rabattCent, umgeformt: false }
+  }
+  return {
+    vor,
+    nach: {
+      einheit: { art: 'packung', groesse: zeile.anzahl * je },
+      anzahl: 1,
+      preisCent: zeile.anzahl * zeile.preisCent - zeile.rabattCent,
+    },
+    rabattCent: zeile.rabattCent,
+    umgeformt: true,
+  }
+}
+
+/** Der Teil einer VOLLSTAENDIGEN Formularzeile (luecke === null), sonst null. */
+function teilAusFormular(position: ErfassungsPosition): Teil | null {
+  if (luecke(position) !== null) return null
+  // luecke() === null sagt schon, dass beide Werte stehen; die Abfrage hier
+  // ist nur fuer den Typpruefer und keine zweite Fassung der Regel.
+  if (position.anzahlGebinde === null || position.preisJeGebindeCent === null) return null
+  return { einheit: position.einheit, anzahl: position.anzahlGebinde, preisCent: position.preisJeGebindeCent }
+}
+
+/**
+ * Regel 4 auf den Werten NACH dem Rabatt: gleiche sichtbare Einheit, gleiche
+ * Flaschen je Einheit und gleicher Preis summieren die Anzahl (die Einheit des
+ * ersten Teils bleibt); sonst eine Packung mit der Summe der Flaschen zur
+ * Summe der Cent, Anzahl 1.
+ */
+function fasseZusammen(teile: readonly Teil[], kastengroesse: number, artikelId: string): Teil {
+  const [erster] = teile
+  if (erster === undefined) throw new Error(`gruppe ohne teil: ${artikelId}`)
+  const art = sichtbareEinheit(erster.einheit, kastengroesse)
+  const je = flaschenJeEinheit(erster.einheit, kastengroesse)
+  const gleich = teile.every((teil) =>
+    sichtbareEinheit(teil.einheit, kastengroesse) === art &&
+    flaschenJeEinheit(teil.einheit, kastengroesse) === je &&
+    teil.preisCent === erster.preisCent)
+  if (gleich) {
+    return { einheit: erster.einheit, anzahl: summe(teile, (teil) => teil.anzahl), preisCent: erster.preisCent }
+  }
+  return {
+    einheit: {
+      art: 'packung',
+      groesse: summe(teile, (teil) => teil.anzahl * flaschenJe(teil.einheit, kastengroesse, artikelId)),
+    },
+    anzahl: 1,
+    preisCent: summe(teile, (teil) => teil.anzahl * teil.preisCent),
+  }
+}
+
+function summe(teile: readonly Teil[], wert: (teil: Teil) => number): number {
+  return teile.reduce((bisher, teil) => bisher + wert(teil), 0)
+}
+
+/** Regel 6: die Grenzen von wareneingang_buchen am Ergebnis einer Gruppe. */
+function pruefeGrenzen(ergebnis: Teil, sperren: Set<UebernahmeSperre>): void {
+  if (ergebnis.einheit.art === 'packung' && ergebnis.einheit.groesse !== null && ergebnis.einheit.groesse > HOECHSTE_PACKUNG) {
+    sperren.add('flaschen')
+  }
+  if (ergebnis.anzahl > HOECHSTE_ANZAHL) sperren.add('anzahl')
+  if (ergebnis.preisCent > HOECHSTER_PREIS_CENT) sperren.add('hoechstpreis')
+}
+
+/**
+ * Der Satz zu einer Zusammenfassung, wie ihn „Kassenzettel pruefen“ zeigt. Er
+ * endet VOR dem Betrag: auf „für“ genau dann, wenn `ergebnis.anzahl === 1`,
+ * sonst auf „zu je“.
+ *
+ * Der Betrag dahinter ist IMMER `<Betrag cent={z.ergebnis.preisCent} />`, der
+ * Preis je Einheit, und nie Anzahl mal Preis: „… zu 1 Packung mit 30 Flaschen
+ * für“ <Betrag> bzw. „… zu 3 Kästen oder Kartons zu je“ <Betrag>.
+ *
+ * Genannt wird die SICHTBARE Einheit (ein Kasten bei Kastengroesse 1 heisst
+ * „Flasche“). Die Wortgruppen stehen nur als ganzes Literal da, nie
+ * zusammengesetzt: text:woerter liest sie so, wie sie am Bildschirm stehen.
+ */
+export function zusammenfassungSatz(z: Zusammenfassung, kastengroesse: number): string {
+  const teile = aufzaehlung(z.teile.map((teil) => teilText(teil, kastengroesse)))
+  const rabatt = z.rabattCent > 0 ? ' mit Rabatt' : ''
+  const schluss = z.ergebnis.anzahl === 1 ? 'für' : 'zu je'
+  return `${teile}${rabatt} zusammengefasst zu ${teilText(z.ergebnis, kastengroesse)} ${schluss}`
+}
+
+function teilText(teil: Teil, kastengroesse: number): string {
+  const n = teil.anzahl
+  switch (sichtbareEinheit(teil.einheit, kastengroesse)) {
+    case 'kasten':
+      return n === 1 ? '1 Kasten oder Karton' : `${String(n)} Kästen oder Kartons`
+    case 'flasche':
+      return n === 1 ? '1 Flasche' : `${String(n)} Flaschen`
+    case 'packung': {
+      const kopf = n === 1 ? '1 Packung' : `${String(n)} Packungen`
+      const groesse = teil.einheit.art === 'packung' ? teil.einheit.groesse : null
+      // Ohne Groesse kommt hier nichts an (uebernimm wirft vorher); der Zweig
+      // haelt nur den Typ ehrlich.
+      if (groesse === null) return kopf
+      return groesse === 1 ? `${kopf} mit 1 Flasche` : `${kopf} mit ${String(groesse)} Flaschen`
+    }
+  }
+}
+
+/** „a“, „a und b“, „a, b und c“. */
+function aufzaehlung(teile: readonly string[]): string {
+  if (teile.length <= 1) return teile.join('')
+  return `${teile.slice(0, -1).join(', ')} und ${teile[teile.length - 1] ?? ''}`
+}

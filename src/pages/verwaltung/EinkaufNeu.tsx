@@ -18,6 +18,7 @@ import type { Lieferant } from '../../data/lieferant'
 import { bucheWareneingang } from '../../data/wareneingang'
 import type { BuchenAuftrag } from '../../data/wareneingang'
 import {
+  EINHEIT_NAME,
   anzahlBeschriftung,
   gebindeGroesseFuer,
   preisBeschriftung,
@@ -25,7 +26,8 @@ import {
   zugangSatz,
 } from '../../einkauf/einheit'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
-import type { Einheit, ErfassungsPosition } from '../../einkauf/typen'
+import { LEERER_TEXT, luecke, traegtEingaben } from '../../einkauf/zeilentext'
+import type { Zeilentext } from '../../einkauf/zeilentext'
 import { artikelName } from '../../lib/artikelname'
 import { heuteBerlin } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
@@ -71,85 +73,6 @@ const NICHTS: [Lieferant[], Artikel[]] = [[], []]
 type Buchposition = BuchenAuftrag['positionen'][number]
 
 /**
- * Was in den Zahlenfeldern einer Zeile WIRKLICH steht (Anzahl, Preis und,
- * bei einer Packung, die Flaschen je Packung).
- *
- * Zwei Ablagen und nicht eine, und das ist Absicht: Der Reducer aus Aufgabe 3
- * haelt die GEPARSTEN Werte (`anzahlGebinde: number | null`,
- * `preisJeGebindeCent: number | null`) — das ist der Auftrag, wie er hinausgeht.
- * Ein Eingabefeld liefert aber Zeichen, und eine unlesbare Eingabe muss STEHEN
- * BLEIBEN, statt beim Tippen zu verschwinden (dieselbe Begruendung wie am
- * Entwurf der Artikelmaske, Artikel.tsx:55-60). Der Rohtext wohnt deshalb hier,
- * je Zeile unter ihrer Zeilenkennung, und wird bei jeder Aenderung durch
- * leseGanzzahl bzw. leseGeldfeld in den Reducer gespiegelt.
- *
- * `preisFehler` gehoert dazu, weil <Geldfeld> seinen Satz nicht selbst haelt
- * (Geldfeld.tsx: `fehler` und `onFehler` sind Props).
- */
-interface Zeilentext {
-  anzahl: string
-  preis: string
-  preisFehler: string | null
-  // Der Rohtext des Feldes „Flaschen je Packung“. Das Feld steht nur bei der
-  // Einheit „Packung“ da, der Rohtext bleibt aber auch beim Wechsel der
-  // Einheit stehen, damit er nach einem Zurueckwechseln auf „Packung“ nicht
-  // neu getippt werden muss.
-  packung: string
-  // Je Feld die SICHTBARE Einheit, unter der die Zahl, die jetzt darin steht,
-  // zuletzt getippt oder ausdruecklich eingeordnet wurde (Re-Review N-1 und
-  // R16). Nur der Getraenkewechsel liest sie: Er haelt „Flaschen“ nur dann
-  // fest, wenn eine stehende Zahl auch unter „Flaschen“ entstanden ist.
-  //
-  // ZWEI STEMPEL UND NICHT EINER (R16): Mit einem Stempel fuer die ganze Zeile
-  // ordnete ein Tippen in das EINE Feld die Zahl im ANDEREN mit um, und ein
-  // Loeschen zaehlte wie ein Eintragen. Wer unter „Kästen oder Kartons“ 3
-  // tippt, auf einem Getraenk mit Kastengroesse 1 eine 1 in den Preis tippt und
-  // wieder loescht, haette sonst 3 Flaschen gebucht statt 72.
-  //
-  // `null` heisst „keine Zahl, die einer Einheit gehoert“: vor dem ersten
-  // Tippen und immer dann, wenn das Feld leer ist oder nur Leerzeichen traegt
-  // (leseAnzahl und leseGeldfeld trimmen, das ist keine Zahl). Jeder Weg, der
-  // stempelt, haelt sich daran, auch das Radio: Ein Stempel spricht nie von
-  // einer Zahl, die nicht dasteht. Die Stempel leben nur hier im Client und
-  // gehen mit dem Rohtext, nach dem Speichern also mit `setTexte({})`.
-  anzahlUnter: Einheit['art'] | null
-  preisUnter: Einheit['art'] | null
-}
-
-const LEERER_TEXT: Zeilentext = {
-  anzahl: '',
-  preis: '',
-  preisFehler: null,
-  packung: '',
-  anzahlUnter: null,
-  preisUnter: null,
-}
-
-/**
- * Ob eine Zeile etwas traegt, das beim Entfernen verloren ginge: ein
- * gewaehltes Getraenk oder ein Zeichen in einem der Zahlenfelder.
- * Nur dann fragt die Maske vorher nach (Spezifikation 3.7); eine leere Zeile
- * geht sofort, eine Rueckfrage vor nichts waere nur ein Klick mehr.
- */
-function traegtEingaben(position: ErfassungsPosition, text: Zeilentext): boolean {
-  return (
-    position.artikelId !== null ||
-    text.anzahl !== '' ||
-    text.preis !== '' ||
-    text.packung !== ''
-  )
-}
-
-/**
- * Welche Angabe einer Zeile fehlt — die ERSTE in Leserichtung und nicht alle.
- *
- * Sonst stuenden beim Oeffnen drei Saetze und drei rote Raender an einer Zeile,
- * die niemand angefasst hat. Wer den Artikel waehlt, sieht danach den Satz zur
- * Anzahl; das ist die Reihenfolge, in der auch gearbeitet wird.
- */
-type Luecke = 'artikel' | 'packung' | 'anzahl' | 'preis'
-
-/**
  * Die Sperrgruende. Jeder ist ein vollstaendiger Satz und nennt die Handlung,
  * nicht den Mangel — ein gesperrter Knopf ohne Satz waere stilles Scheitern:
  * Man sieht, dass es nicht geht, und nicht, was zu tun ist.
@@ -189,24 +112,6 @@ function leseAnzahl(text: string): number | null {
 function lesePreis(text: string): number | null {
   const gelesen = leseGeldfeld(text)
   return gelesen.ok ? gelesen.cent : null
-}
-
-/** Die Namen der drei Einheiten am Radio. */
-const EINHEIT_NAME = {
-  kasten: 'Kästen oder Kartons',
-  flasche: 'Flaschen',
-  packung: 'Packung',
-} as const
-
-/** Die erste fehlende Angabe einer Zeile, oder `null` fuer „vollstaendig“. */
-function luecke(position: ErfassungsPosition): Luecke | null {
-  if (position.artikelId === null) return 'artikel'
-  // Nur „kein ganzzahliger Wert lesbar“: Die Grenzen der Packungsgroesse sind
-  // Fachregeln der RPC (SK042), nicht dieser Maske.
-  if (position.einheit.art === 'packung' && position.einheit.groesse === null) return 'packung'
-  if (position.anzahlGebinde === null) return 'anzahl'
-  if (position.preisJeGebindeCent === null) return 'preis'
-  return null
 }
 
 /**

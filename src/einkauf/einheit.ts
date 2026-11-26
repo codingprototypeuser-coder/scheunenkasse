@@ -40,6 +40,13 @@ export function sichtbareEinheit(einheit: Einheit, kastengroesse: number | null)
   return einheit.art === 'kasten' && kastengroesse === 1 ? 'flasche' : einheit.art
 }
 
+/** Die Namen der drei Einheiten am Radio. */
+export const EINHEIT_NAME = {
+  kasten: 'Kästen oder Kartons',
+  flasche: 'Flaschen',
+  packung: 'Packung',
+} as const
+
 export function anzahlBeschriftung(art: Einheit['art']): string {
   switch (art) {
     case 'kasten':
