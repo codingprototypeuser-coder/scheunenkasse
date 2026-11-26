@@ -5,8 +5,8 @@
 // nie ueber den Betrag hinweg: Der Satz wird ueber einen Teilsatz gegriffen
 // und dann am textContent verglichen, mit \s statt Leerzeichen
 // (src/lib/money.ts, formatCent; Ruling 5).
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { useReducer } from 'react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { useEffect, useReducer } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { FIXTUREN } from './fixtures'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
@@ -56,6 +56,8 @@ interface Optionen {
   ladeHinweis?: string | null
   merkHinweise?: readonly string[]
   zuordnungenLaden?: boolean
+  /** Die Getraenke nur fuer die Komponente; uebernimm rechnet weiter mit allen. */
+  getraenke?: readonly ZettelGetraenk[]
 }
 
 /**
@@ -70,10 +72,15 @@ function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
   const onVerwerfen = vi.fn<() => void>()
   const vorgabe = optionen.vorgabe ?? { lieferantId: '', lieferdatum: '2026-11-26' }
   const start = optionen.start ?? []
+  // Der Griff auf den Reducer, fuer eine Antwort der Datenbank NACH Klicks.
+  const griff: { verteile: ((a: PruefAktion) => void) | null } = { verteile: null }
 
   function Huelle() {
     const [zustand, verteile] = useReducer(pruefReducer, null, () =>
       start.reduce(pruefReducer, startZustand(gelesen, vorgabe, LIEFERANTEN)))
+    useEffect(() => {
+      griff.verteile = verteile
+    }, [verteile])
     const uebernahme = uebernimm(LEERES_FORMULAR, uebernahmeZeilen(zustand, gelesen), KASTENGROESSEN)
     return (
       <KassenzettelPruefen
@@ -81,7 +88,7 @@ function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
         zustand={zustand}
         verteile={verteile}
         lieferanten={LIEFERANTEN}
-        getraenke={GETRAENKE}
+        getraenke={optionen.getraenke ?? GETRAENKE}
         uebernahme={uebernahme}
         ladeHinweis={optionen.ladeHinweis ?? null}
         merkHinweise={optionen.merkHinweise ?? []}
@@ -95,7 +102,13 @@ function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
   }
 
   render(<Huelle />)
-  return { onLieferantNeu, onGetraenkWaehlen, onUebernehmen, onVerwerfen }
+  const antworte = (aktion: PruefAktion) => {
+    act(() => {
+      if (griff.verteile === null) throw new Error('huelle nicht gerendert')
+      griff.verteile(aktion)
+    })
+  }
+  return { onLieferantNeu, onGetraenkWaehlen, onUebernehmen, onVerwerfen, antworte }
 }
 
 /** Die Zeilen der Postenliste (die erste Liste der Seite). */
@@ -120,6 +133,8 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     zeige(fixture('lidl-2018'))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 10,54\s€ · Gelesen: 10,54\s€ · Stimmt genau/)
     expect(satz(/^Übernommen werden/)).toMatch(/Übernommen werden 0,00\s€, ohne Pfand\./)
+    // Vier Warenzeilen, zwei mit Mengenzeile: nicht schwach (Ruling 14).
+    expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
     // Die Fussleiste bleibt beim Rollen stehen.
     const fuss = uebernehmenKnopf().closest('.sticky')
     expect(fuss).not.toBeNull()
@@ -191,6 +206,7 @@ describe('KassenzettelPruefen, Summen', () => {
   it('nennt bei aldi-2026 den Fehlbetrag und die nicht zugeordneten Zeilen', () => {
     zeige(fixture('aldi-2026'))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 24,16\s€ · Gelesen: 23,47\s€ · Es fehlen 0,69\s€/)
+    expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
     const region = screen.getByRole('region', { name: 'Nicht zugeordnete Zeilen' })
     expect(within(region).getAllByRole('listitem')).toHaveLength(4)
     // Eine Summenabweichung sperrt nicht: Nach dem Weglassen und mit
@@ -250,6 +266,15 @@ describe('KassenzettelPruefen, Summen', () => {
     zeige(zettel('EUR', 'Cola 0,99'))
     expect(screen.getByText(/^Die Summe des Kassenzettels ließ sich nicht lesen\./)).toBeDefined()
     expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen, Übernahmesatz', () => {
+  it('sagt ohne Pfand, Zettelrabatt und Weggelassene nur den Betrag (Ruling 14)', () => {
+    zeige(zettel('EUR', 'Cola 0,99', 'Summe 0,99'), {
+      start: [{ art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'flasche' } }],
+    })
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,99\s€\.$/)
   })
 })
 
@@ -414,6 +439,56 @@ describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
     zeige(fixture('lidl-2018'), { vorgabe: MIT_L1, start: [anwenden('l1', [zuordnung])] })
     expect(within(zeile(3)).getByText('Offen')).toBeDefined()
     expect(screen.queryByText(/^Vorschlag:/)).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen, Sammel-Weglassen vor der Antwort (Ruling 11)', () => {
+  it('Weg 1: ohne Lieferant weggelassen, dann l1; die Antwort macht die gemerkte Zeile „Erkannt“', () => {
+    const { antworte } = zeige(fixture('lidl-2018'))
+    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    antworte(anwenden('l1', [gemerkt('mineralwasserstill', 'g2', 1)]))
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect(within(zeile(3)).getByText('Mineralwasser still 1,5 l')).toBeDefined()
+    expect(within(zeile(3)).getByText('Gemerkt von Anna')).toBeDefined()
+    for (const platz of [0, 1, 2]) expect(within(zeile(platz)).getByText('Weggelassen')).toBeDefined()
+  })
+
+  it('Weg 2: bei l1 weggelassen, Wechsel zu l2; die Antwort von l2 wird angewendet', () => {
+    const { antworte } = zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.change(lieferant(), { target: { value: 'l2' } })
+    expect(within(zeile(3)).getByText('Weggelassen')).toBeDefined()
+    antworte(anwenden('l2', [gemerkt('mineralwasserstill', 'g2', 1)]))
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+  })
+})
+
+describe('KassenzettelPruefen, „Offene weglassen“ ohne offene Zeile (Ruling 15)', () => {
+  it('ist gesperrt, sobald keine Zeile mehr offen ist', () => {
+    zeige(fixture('lidl-2018'))
+    const sammel = screen.getByRole('button', { name: 'Offene weglassen' }) as HTMLButtonElement
+    expect(sammel.disabled).toBe(false)
+    fireEvent.click(sammel)
+    expect(sammel.disabled).toBe(true)
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Wieder aufnehmen' }))
+    expect(sammel.disabled).toBe(false)
+  })
+})
+
+describe('KassenzettelPruefen, Programmierfehler (Ruling 13)', () => {
+  it('wirft, wenn das gewählte Getränk einer Zeile fehlt', () => {
+    const still = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      expect(() =>
+        zeige(fixture('lidl-2018'), {
+          start: [{ art: 'getraenkWaehlen', nr: 3, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } }],
+          getraenke: [G2, G9],
+        }),
+      ).toThrow('getraenk fehlt: g1')
+    } finally {
+      still.mockRestore()
+    }
   })
 })
 

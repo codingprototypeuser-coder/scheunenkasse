@@ -67,6 +67,15 @@ export interface ZeilenWahl {
    * und der Reducer den Zettel nicht kennt.
    */
   korrektur: ZettelPosten['korrektur']
+  /**
+   * Weggelassen durch „Offene weglassen“ und seither nicht angefasst
+   * (Task-16-Ruling 11). Die Sammelaktion ist KEINE Wahl von Hand: Eine
+   * spaetere Antwort mit den Zuordnungen bewertet die Zeile neu, sonst
+   * ueberschriebe das Merken beim Uebernehmen eine gespeicherte Zuordnung
+   * mit „immer weglassen“, die nie zu sehen war. Wahr nur zusammen mit
+   * weggelassen, ohne Getraenk und mit herkunft null.
+   */
+  sammelWeggelassen: boolean
 }
 
 export interface PruefZustand {
@@ -132,6 +141,7 @@ function startWahl(posten: ZettelPosten): ZeilenWahl {
     merken: true,
     korrekturAngenommen: false,
     korrektur: posten.korrektur,
+    sammelWeggelassen: false,
   }
 }
 
@@ -149,6 +159,8 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
         lieferantAusKopf: false,
         zuordnungen: null,
         // Gemerkt hiess: gemerkt beim VORIGEN Lieferanten (Review Focus 5).
+        // Sammel-Zeilen bleiben weggelassen; die Antwort des neuen
+        // Lieferanten bewertet sie (Task-16-Ruling 11).
         zeilen: zustand.zeilen.map((wahl) => (wahl.herkunft === 'gemerkt' ? offen(wahl) : wahl)),
         vonHandGeaendert: true,
       }
@@ -162,19 +174,32 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
       // auf einer weggelassenen Zeile sichtbar nichts.
       return aendereZeile(zustand, aktion.nr, (wahl) =>
         mitEinheit(
-          { ...wahl, artikelId: aktion.artikelId, weggelassen: false, herkunft: 'hand' },
+          { ...wahl, artikelId: aktion.artikelId, weggelassen: false, herkunft: 'hand', sammelWeggelassen: false },
           wahl.einheitVonHand ? wahl.einheit : aktion.einheitVorgabe,
         ))
 
     case 'weglassen':
-      return aendereZeile(zustand, aktion.nr, (wahl) => ({ ...wahl, weggelassen: true, herkunft: 'hand' }))
+      return aendereZeile(zustand, aktion.nr, (wahl) => ({
+        ...wahl,
+        weggelassen: true,
+        herkunft: 'hand',
+        sammelWeggelassen: false,
+      }))
 
     case 'offeneWeglassen':
+      // Nicht 'hand' (Task-16-Ruling 11): siehe ZeilenWahl.sammelWeggelassen.
       return aendereZeilen(zustand, (wahl) =>
-        zeilenStatus(wahl) === 'offen' ? { ...wahl, weggelassen: true, herkunft: 'hand' } : wahl)
+        zeilenStatus(wahl) === 'offen'
+          ? { ...wahl, weggelassen: true, herkunft: null, sammelWeggelassen: true }
+          : wahl)
 
     case 'wiederAufnehmen':
-      return aendereZeile(zustand, aktion.nr, (wahl) => ({ ...wahl, weggelassen: false, herkunft: 'hand' }))
+      return aendereZeile(zustand, aktion.nr, (wahl) => ({
+        ...wahl,
+        weggelassen: false,
+        herkunft: 'hand',
+        sammelWeggelassen: false,
+      }))
 
     case 'einheitSetzen':
       return aendereZeile(zustand, aktion.nr, (wahl) => ({ ...mitEinheit(wahl, aktion.einheit), einheitVonHand: true }))
@@ -236,6 +261,10 @@ export function zeilenStatus(wahl: ZeilenWahl): 'offen' | 'erkannt' | 'weggelass
  * zuerst zurueck auf Offen, dann der exakte Treffer. So aendert eine zweite
  * Antwort desselben Lieferanten nichts, und was die erste gemerkt hatte, die
  * zweite aber nicht mehr kennt, wird wieder offen. `vonHandGeaendert` bleibt.
+ *
+ * Eine Sammel-Zeile („Offene weglassen“ vor der Antwort) faellt nicht auf
+ * Offen zurueck, sondern bleibt ohne anwendbaren Treffer weggelassen; mit
+ * Treffer wird sie wie jede andere gesetzt (Task-16-Ruling 11).
  */
 function wendeZuordnungenAn(
   zustand: PruefZustand,
@@ -248,21 +277,29 @@ function wendeZuordnungenAn(
     // dem Platz in `zeilen` und nicht nach nr.
     const schluessel = antwort.schluessel[platz] ?? null
     if (wahl.herkunft === 'hand') return { ...wahl, schluessel }
-    const frei: ZeilenWahl = { ...offen(wahl), schluessel }
+    const frei: ZeilenWahl = wahl.sammelWeggelassen ? { ...wahl, schluessel } : { ...offen(wahl), schluessel }
     const treffer = schluessel === null ? undefined : antwort.zuordnungen.find((z) => z.schluessel === schluessel)
     if (treffer === undefined) return frei
-    if (treffer.artikelId === null) return { ...frei, weggelassen: true, herkunft: 'gemerkt' }
+    if (treffer.artikelId === null) {
+      return { ...frei, weggelassen: true, herkunft: 'gemerkt', sammelWeggelassen: false }
+    }
     const getraenk = getraenke.find((g) => g.id === treffer.artikelId)
-    // Inaktiv oder unbekannt: Die Zeile bleibt offen.
+    // Inaktiv oder unbekannt: Die Zeile bleibt offen (eine Sammel-Zeile weggelassen).
     if (getraenk === undefined || !getraenk.aktiv) return frei
-    const gesetzt: ZeilenWahl = { ...frei, artikelId: getraenk.id, weggelassen: false, herkunft: 'gemerkt' }
+    const gesetzt: ZeilenWahl = {
+      ...frei,
+      artikelId: getraenk.id,
+      weggelassen: false,
+      herkunft: 'gemerkt',
+      sammelWeggelassen: false,
+    }
     return gesetzt.einheitVonHand ? gesetzt : mitEinheit(gesetzt, einheitAusGroesse(treffer.gebindeGroesse))
   })
   return { ...zustand, zeilen, zuordnungen: { lieferantId: aktion.lieferantId, antwort } }
 }
 
 function offen(wahl: ZeilenWahl): ZeilenWahl {
-  return { ...wahl, artikelId: null, weggelassen: false, herkunft: null }
+  return { ...wahl, artikelId: null, weggelassen: false, herkunft: null, sammelWeggelassen: false }
 }
 
 /** Die Einheit; eine Packung mit Groesse traegt sie auch in den Packungstext (Ruling 3). */

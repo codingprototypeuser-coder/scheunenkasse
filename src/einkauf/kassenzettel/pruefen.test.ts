@@ -111,6 +111,7 @@ describe('startZustand', () => {
       merken: true,
       korrekturAngenommen: false,
       korrektur: null,
+      sammelWeggelassen: false,
     })
   })
 
@@ -243,6 +244,78 @@ describe('lieferantWaehlen', () => {
   })
 })
 
+describe('Sammel-Weglassen, spaeter neu bewertet (Task-16-Ruling 11)', () => {
+  const G2_WASSER = gemerkt('mineralwasserstill', 'g2', 1)
+
+  it('Weg 1: ohne Lieferant weggelassen, dann l1 gewaehlt; die Antwort wendet das gespeicherte Getraenk an', () => {
+    const z = fuehreAus(
+      start(LIDL, ''),
+      { art: 'offeneWeglassen' },
+      { art: 'lieferantWaehlen', lieferantId: 'l1' },
+      anwenden('l1', [G2_WASSER]),
+    )
+    expect(z.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'weggelassen', 'weggelassen', 'erkannt'])
+    expect(z.zeilen[3]).toMatchObject({ artikelId: 'g2', einheit: FLASCHE, herkunft: 'gemerkt', sammelWeggelassen: false })
+    expect(z.zeilen[0]).toMatchObject({ weggelassen: true, herkunft: null, sammelWeggelassen: true })
+    // Gemerkt wird das Weglassen der drei uebrigen, die gespeicherte Zuordnung bleibt unberuehrt.
+    expect(merkAuftrag(z, LIDL, GETRAENKE, false).auftrag).toEqual({
+      merken: [
+        { zetteltext: 'Milchmischgetränk', artikelId: null, gebindeGroesse: null },
+        { zetteltext: 'Bio Haferdrink', artikelId: null, gebindeGroesse: null },
+        { zetteltext: 'Jacobs Krän. Kräftig', artikelId: null, gebindeGroesse: null },
+      ],
+      vergessen: [],
+    })
+  })
+
+  it('Weg 1: ein gespeichertes „immer weglassen“ wird zu „gemerkt“', () => {
+    const z = fuehreAus(
+      start(LIDL, ''),
+      { art: 'offeneWeglassen' },
+      { art: 'lieferantWaehlen', lieferantId: 'l1' },
+      anwenden('l1', [gemerkt('milchmischgetrank', null, null)]),
+    )
+    expect(z.zeilen[0]).toMatchObject({ weggelassen: true, artikelId: null, herkunft: 'gemerkt', sammelWeggelassen: false })
+  })
+
+  it('Weg 2: bei A weggelassen, Wechsel zu B; die Antwort von B wird angewendet', () => {
+    const gewechselt = fuehreAus(start(LIDL, 'l1'), { art: 'offeneWeglassen' }, { art: 'lieferantWaehlen', lieferantId: 'l2' })
+    // Der Wechsel laesst die Sammel-Zeilen weggelassen; bewertet werden sie von der Antwort.
+    expect(gewechselt.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'weggelassen', 'weggelassen', 'weggelassen'])
+    const z = pruefReducer(gewechselt, anwenden('l2', [G2_WASSER]))
+    expect(z.zeilen[3]).toMatchObject({ artikelId: 'g2', herkunft: 'gemerkt', sammelWeggelassen: false })
+    expect(z.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'weggelassen', 'weggelassen', 'erkannt'])
+  })
+
+  it('ohne Treffer oder mit inaktivem Getraenk bleibt die Zeile weggelassen, nicht offen', () => {
+    const z = fuehreAus(
+      start(LIDL, ''),
+      { art: 'offeneWeglassen' },
+      { art: 'lieferantWaehlen', lieferantId: 'l1' },
+      anwenden('l1', [gemerkt('mineralwasserstill', 'g9', 1)]),
+    )
+    expect(z.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'weggelassen', 'weggelassen', 'weggelassen'])
+    expect(z.zeilen[3]).toMatchObject({ sammelWeggelassen: true, herkunft: null, schluessel: 'mineralwasserstill' })
+  })
+
+  it('eine Einzelaktion macht die Zeile „von Hand“; danach wendet keine Antwort mehr an', () => {
+    const z = fuehreAus(
+      start(LIDL, ''),
+      { art: 'offeneWeglassen' },
+      { art: 'wiederAufnehmen', nr: 3 },
+      { art: 'weglassen', nr: 3 },
+      { art: 'lieferantWaehlen', lieferantId: 'l1' },
+      anwenden('l1', [G2_WASSER]),
+    )
+    expect(z.zeilen[3]).toMatchObject({ weggelassen: true, artikelId: null, herkunft: 'hand', sammelWeggelassen: false })
+    // „Weglassen“ direkt auf der Sammel-Zeile ist ebenfalls eine Wahl von Hand.
+    const weg = fuehreAus(start(LIDL, ''), { art: 'offeneWeglassen' }, { art: 'weglassen', nr: 3 })
+    expect(weg.zeilen[3]).toMatchObject({ weggelassen: true, herkunft: 'hand', sammelWeggelassen: false })
+    const gewaehlt = fuehreAus(start(LIDL, ''), { art: 'offeneWeglassen' }, waehle(3, 'g1'))
+    expect(gewaehlt.zeilen[3]).toMatchObject({ artikelId: 'g1', weggelassen: false, herkunft: 'hand', sammelWeggelassen: false })
+  })
+})
+
 describe('weitere Aktionen', () => {
   it('lieferdatumSetzen nimmt „vom Zettel“ zurueck; dasselbe Datum aendert nichts', () => {
     const zustand = start()
@@ -288,7 +361,8 @@ describe('weitere Aktionen', () => {
     const z = pruefReducer(vorher, { art: 'offeneWeglassen' })
     expect(z.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'erkannt', 'weggelassen', 'weggelassen'])
     expect(z.zeilen[1]).toBe(vorher.zeilen[1])
-    expect(z.zeilen[0]).toMatchObject({ herkunft: 'hand' })
+    expect(z.zeilen[0]).toMatchObject({ herkunft: null, sammelWeggelassen: true })
+    expect(z.vonHandGeaendert).toBe(true)
     expect(pruefReducer(z, { art: 'offeneWeglassen' })).toBe(z)
   })
 

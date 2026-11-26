@@ -55,8 +55,9 @@ export function KassenzettelPruefen({
   merkHinweise: readonly string[]
   /**
    * Die Zuordnungen des gewaehlten Lieferanten sind unterwegs (Ruling 10).
-   * Solange sperrt „Offene weglassen“: Die Sammelaktion ueberschriebe sonst
-   * eine gemerkte Zuordnung mit „immer weglassen“, bevor sie zu sehen war.
+   * Solange sperrt „Offene weglassen“. Seit Ruling 11 bewertet eine spaetere
+   * Antwort die Sammel-Zeilen ohnehin neu (pruefen.ts, sammelWeggelassen);
+   * die Sperre bleibt, damit die Zeilen nicht unter der Hand umspringen.
    * Ein einzelnes „Weglassen“ bleibt, es ist eine bewusste Handlung.
    */
   zuordnungenLaden: boolean
@@ -83,12 +84,7 @@ export function KassenzettelPruefen({
   const gruende = sperrgruende(zustand, uebernahme)
   const gesperrt = gruende.length > 0
 
-  const kastengroesseVon = (artikelId: string): number => {
-    const getraenk = getraenke.find((g) => g.id === artikelId)
-    // uebernimm haette ohne Kastengroesse schon geworfen; ein Programmierfehler.
-    if (getraenk === undefined) throw new Error(`kastengroesse fehlt: ${artikelId}`)
-    return getraenk.gebindeGroesse
-  }
+  const keineOffen = !zustand.zeilen.some((wahl) => zeilenStatus(wahl) === 'offen')
 
   return (
     <div className="flex flex-col gap-6">
@@ -169,10 +165,15 @@ export function KassenzettelPruefen({
         </div>
       </div>
 
-      {/* Der Sammelknopf steht dauerhaft ueber der Liste (N-15), auch wenn
-          gerade keine Zeile offen ist; ein Klick tut dann nichts. */}
+      {/* Der Sammelknopf steht dauerhaft ueber der Liste (N-15). Ohne offene
+          Zeile ist er gesperrt (Ruling 15): sichtbar ehrlicher als ein Klick
+          ohne Wirkung. */}
       <div>
-        <Knopf type="button" disabled={zuordnungenLaden} onClick={() => verteile({ art: 'offeneWeglassen' })}>
+        <Knopf
+          type="button"
+          disabled={zuordnungenLaden || keineOffen}
+          onClick={() => verteile({ art: 'offeneWeglassen' })}
+        >
           Offene weglassen
         </Knopf>
       </div>
@@ -209,7 +210,7 @@ export function KassenzettelPruefen({
               posten={posten}
               wahl={wahl}
               zugehoerig={null}
-              getraenk={wahl.artikelId === null ? null : (getraenke.find((g) => g.id === wahl.artikelId) ?? null)}
+              getraenk={wahl.artikelId === null ? null : getraenkVon(getraenke, wahl.artikelId)}
               gemerktVon={gemerktVon(wahl, geladen)}
               vorschlag={vorschlagFuer(wahl, geladen, getraenke)}
               // Merken geht nur mit geladenen Zuordnungen des aktuellen
@@ -246,7 +247,8 @@ export function KassenzettelPruefen({
             // Der Betrag ist der Preis je Einheit des Ergebnisses, nie Anzahl
             // mal Preis (Ruling 1): „für“ bei Anzahl 1, sonst „zu je“.
             <p key={z.artikelId}>
-              {zusammenfassungSatz(z, kastengroesseVon(z.artikelId))} <Betrag cent={z.ergebnis.preisCent} />
+              {zusammenfassungSatz(z, getraenkVon(getraenke, z.artikelId).gebindeGroesse)}{' '}
+              <Betrag cent={z.ergebnis.preisCent} />
             </p>
           ))}
         </div>
@@ -377,6 +379,19 @@ function lieferantenAuswahl(lieferanten: readonly ZettelLieferant[], gewaehlt: s
   if (gewaehlt === '' || aktive.some((eintrag) => eintrag.id === gewaehlt)) return aktive
   const zusatz = lieferanten.find((eintrag) => eintrag.id === gewaehlt)
   return zusatz === undefined ? aktive : [...aktive, zusatz]
+}
+
+/**
+ * Das Getraenk zu einer Kennung aus Zustand oder Uebernahme. Fehlt es, ist das
+ * ein Programmierfehler (Ruling 13): Die Seite reicht jedes Getraenk herein,
+ * das die Wahl ergeben kann, und uebernimm haette ohne Kastengroesse schon
+ * geworfen. Ein stiller Rueckfall zeigte „Kein Getränk gewählt“ an einer
+ * Zeile, die „Erkannt“ ist und so uebernommen wuerde.
+ */
+function getraenkVon(getraenke: readonly ZettelGetraenk[], artikelId: string): ZettelGetraenk {
+  const getraenk = getraenke.find((g) => g.id === artikelId)
+  if (getraenk === undefined) throw new Error(`getraenk fehlt: ${artikelId}`)
+  return getraenk
 }
 
 function wahlFuer(zustand: PruefZustand, nr: number): ZeilenWahl {
