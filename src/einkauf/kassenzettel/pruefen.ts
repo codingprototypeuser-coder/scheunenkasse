@@ -298,8 +298,14 @@ function wendeZuordnungenAn(
   return { ...zustand, zeilen, zuordnungen: { lieferantId: aktion.lieferantId, antwort } }
 }
 
+/**
+ * Zurueck auf Offen. „Merken“ steht danach wieder vorgewaehlt (Endabnahme
+ * F5): Ein bei Lieferant A abgewaehltes Haekchen galt der Zuordnung von A.
+ * Sonst setzte die Antwort von B die Zeile auf „Gemerkt von …“, und das
+ * Haekchen bliebe still aus, sodass das Uebernehmen sie bei B vergaesse.
+ */
 function offen(wahl: ZeilenWahl): ZeilenWahl {
-  return { ...wahl, artikelId: null, weggelassen: false, herkunft: null, sammelWeggelassen: false }
+  return { ...wahl, artikelId: null, weggelassen: false, herkunft: null, sammelWeggelassen: false, merken: true }
 }
 
 /** Die Einheit; eine Packung mit Groesse traegt sie auch in den Packungstext (Ruling 3). */

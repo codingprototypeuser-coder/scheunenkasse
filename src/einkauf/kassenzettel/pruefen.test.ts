@@ -217,6 +217,17 @@ describe('lieferantWaehlen', () => {
     expect(z.vonHandGeaendert).toBe(true)
   })
 
+  it('Endabnahme F5: ein bei A abgewaehltes „Merken“ steht nach dem Wechsel zu B wieder vorgewaehlt', () => {
+    const beiA = fuehreAus(start(), anwenden('l1', [gemerkt('mineralwasserstill', 'g2', 1)]), { art: 'merkenUmschalten', nr: 3 })
+    expect(beiA.zeilen[3]).toMatchObject({ artikelId: 'g2', herkunft: 'gemerkt', merken: false })
+    const beiB = fuehreAus(
+      beiA,
+      { art: 'lieferantWaehlen', lieferantId: 'l2' },
+      anwenden('l2', [gemerkt('mineralwasserstill', 'g2', 1)]),
+    )
+    expect(beiB.zeilen[3]).toMatchObject({ artikelId: 'g2', herkunft: 'gemerkt', merken: true })
+  })
+
   it('derselbe Lieferant gibt denselben Zustand zurueck (Ruling 4)', () => {
     const zustand = fuehreAus(start(), anwenden('l1', []))
     expect(pruefReducer(zustand, { art: 'lieferantWaehlen', lieferantId: 'l1' })).toBe(zustand)
