@@ -202,6 +202,12 @@ describe('leseZettel an synthetischen Zetteln', () => {
     ])
   })
 
+  it('liest die Summe auch mit Zusatzkennzeichen hinter dem Steuerkennzeichen ("12,34 B F")', () => {
+    const z = zettel('EUR', 'Cola 12,34 A', 'Summe 12,34 B F')
+    expect(z.summeCent).toBe(1234)
+    expect(z.summeQuelle).toBe('summenzeile')
+  })
+
   it('eine Summenzeile ohne lesbaren Betrag beendet den Block und ergibt keine Summe', () => {
     const z = zettel('EUR', 'Cola 2,97', 'SUMHE___ ER 188')
     expect(z.posten).toHaveLength(1)

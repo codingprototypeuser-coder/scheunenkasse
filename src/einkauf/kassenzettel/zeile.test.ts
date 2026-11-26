@@ -114,6 +114,43 @@ describe('zerlegeZeile', () => {
   })
 })
 
+// Variante R2Fgg (offline an 740 gespeicherten OCR-Texten gemessen): Bei
+// hellem Untergrund liest die Texterkennung Zeichenmuell rechts neben dem
+// Betrag mit, und HIT druckt "11,53 B F" mit F als Zusatzkennzeichen. Ein
+// kurzer Buchstabenrest hinter GENAU einem Kennzeichen wird geduldet; ein
+// einzelnes F ohne Marke, alles andere mit rest_ignoriert.
+describe('zerlegeZeile: Rest hinter dem Steuerkennzeichen', () => {
+  const angenommen: Array<[string, Zeilenteil]> = [
+    ['Beinscheibe mix (510) 11,53 B F', teil('Beinscheibe mix (510', 1153)],
+    ['Beinscheibe mix (510) 11,53B F', teil('Beinscheibe mix (510', 1153)],
+    ['Lachsschinken (017) 3,49 B F', teil('Lachsschinken (017', 349)],
+    ['Coca Cola 0,33L 1,29 B F', teil('Coca Cola 0,33L', 129)],
+    ['REWE Bio Bergkäse S (049) 2,39 B A', teil('REWE Bio Bergkäse S (049', 239, ['rest_ignoriert'])],
+    ['REWE Wildlachsfi (974) 4,79 B | MN', teil('REWE Wildlachsfi (974', 479, ['rest_ignoriert'])],
+    ['REWE BIO Gemüsepfan (243) 4,98 B DE', teil('REWE BIO Gemüsepfan (243', 498, ['rest_ignoriert'])],
+  ]
+
+  it.each(angenommen)('liest %j', (zeile, erwartet) => {
+    expect(zerlegeZeile(zeile, true)).toEqual(erwartet)
+  })
+
+  const abgelehnt: Array<[string, string]> = [
+    ['eine Ziffer im Rest', 'ja! Emmentaler (778) 3,49 B 8'],
+    ['Prozent und ein weiterer Betrag im Namen', 'DELETE 2 19,00% 1,24 2 Ma'],
+    ['zwei Ziffern hinter dem Betrag', 'SEEN 27 19,00% 1.24 0,24 1 3'],
+    ['ein weiterer Betrag im Namen', 'Pfand 0,25 0,50 B XY'],
+    ['nur ein Prozentzeichen im Namen', 'Steuer 19% 1,24 2 Ma'],
+    ['EUR ohne Kennzeichen', '2 x 2,49 EUR'],
+    ['EUR hinter dem Kennzeichen', 'Cola 1,99 B EUR'],
+    ['fuenf Buchstaben Rest', 'Cola 1,99 B ABCDE'],
+    ['Rest ohne Kennzeichen', 'Cola 1,99 MN'],
+  ]
+
+  it.each(abgelehnt)('liest nicht: %s, %j', (_fall, zeile) => {
+    expect(zerlegeZeile(zeile, true)).toBeNull()
+  })
+})
+
 describe('leseMengenzeile', () => {
   const faelle: Array<[string, Mengenzeile | null]> = [
     ['2X         3,99', { anzahl: 2, einzelCent: 399, packung: null }],

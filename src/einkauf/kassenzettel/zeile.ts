@@ -64,16 +64,55 @@ const ANGEKLEBT = /(\d[,.]\d{2})([48])(?=[\s*«»+xX€£|\]{}ß&!]*$)/
  */
 const BETRAG = /(?<![\d,.])-?\d{1,4}[,.]\d{2}-?(?!\d)/g
 
+/** Regel 6: die Stoerzeichen und der Leerraum um ein Steuerkennzeichen, als Quelle fuer mehrere Muster. */
+const STOERZEICHEN = String.raw`[\s*«»+xX€£|\]{}ß&!]`
+
 /**
  * Regel 6: Was nach dem Betrag stehen darf. Hoechstens ein Steuerkennzeichen
  * (A bis F in beiden Schreibungen, 1 bis 3, 4, 8), darum herum nur
  * Stoerzeichen und Leerraum. Die Gruppe 1 ist das Kennzeichen; in ihr steht
  * "1-3" fuer 1 bis 3, danach 4 und 8 einzeln.
  */
-const STEUER_REST = /^[\s*«»+xX€£|\]{}ß&!]*([A-Fa-f1-348])?[\s*«»+xX€£|\]{}ß&!]*$/
+const STEUER_REST = new RegExp(String.raw`^${STOERZEICHEN}*([A-Fa-f1-348])?${STOERZEICHEN}*$`)
+
+/**
+ * Variante R2Fgg: GENAU ein Steuerkennzeichen direkt hinter dem Betrag (nur
+ * Stoerzeichen davor), danach ein Stoerzeichen oder das Ende; Gruppe 1 ist
+ * der Rest dahinter.
+ */
+const KENNZEICHEN_MIT_REST = new RegExp(String.raw`^${STOERZEICHEN}*[A-Fa-f1-348](?=${STOERZEICHEN}|$)(.*)$`, 'u')
+const STOERZEICHEN_ALLE = new RegExp(STOERZEICHEN, 'gu')
+
+/**
+ * Variante R2Fgg: ein weiterer Betrag im Namen. Eine Literangabe wie "0,33L"
+ * zaehlt nicht: hinter ihr steht l oder L und danach kein Buchstabe.
+ */
+const WEITERER_BETRAG = /(?<![\d,.])\d{1,4}[,.]\d{2}(?!\d|\s*[lL](?!\p{L}))/u
 
 /** Regel 7: eine Ziffernfolge mit 3 oder 4 Stellen hinter dem Betrag. */
 const REST_ZIFFERN = /^\s+\d{3,4}\s*$/
+
+/**
+ * Variante R2Fgg (offline an 740 gespeicherten OCR-Texten gemessen): Bei
+ * hellem Untergrund liest die Texterkennung Zeichenmuell rechts neben dem
+ * Betrag mit ("2,39 B A", "4,79 B | MN"), und HIT druckt "11,53 B F" mit F
+ * als Zusatzkennzeichen. Geduldet wird hinter GENAU einem Kennzeichen ein
+ * Rest aus 1 bis 4 Buchstaben (Stoerzeichen zaehlen nicht mit), nicht "EUR"
+ * oder "EURO", und nur ohne "%" und ohne weiteren Betrag im Namen: Dort
+ * stuende eine Steuer- oder Mengenzeile, deren letzter Betrag nicht der
+ * Posten ist. Ziffern im Rest bleiben verboten.
+ *
+ * Gibt den Rest ohne Stoerzeichen zurueck, sonst null (die Zeile ist nicht
+ * lesbar). `name` ist der Text vor dem Betrag, noch mit Rand.
+ */
+function restHinterKennzeichen(rest: string, name: string): string | null {
+  const treffer = KENNZEICHEN_MIT_REST.exec(rest)
+  if (treffer === null) return null
+  const schwanz = (treffer[1] ?? '').replace(STOERZEICHEN_ALLE, '')
+  if (!/^\p{L}{1,4}$/u.test(schwanz) || /^euro?$/iu.test(schwanz)) return null
+  if (name.includes('%') || WEITERER_BETRAG.test(name)) return null
+  return schwanz
+}
 
 /** Regel 8: 3 oder 4 Ziffern als eigenes Wort, ohne Komma. */
 const OHNE_KOMMA = /\s(\d{3,4})(?!\d)/g
@@ -148,8 +187,14 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
     const rest = s.slice(letzter.index + letzter[0].length)
     if (!STEUER_REST.test(rest)) {
       // E14: Kein Betrag ohne Komma, wenn einer mit Komma dasteht.
-      if (!REST_ZIFFERN.test(rest)) return null
-      marken.push('rest_ignoriert')
+      if (REST_ZIFFERN.test(rest)) {
+        marken.push('rest_ignoriert')
+      } else {
+        const schwanz = restHinterKennzeichen(rest, s.slice(0, letzter.index))
+        if (schwanz === null) return null
+        // Ein einzelnes F ist das Zusatzkennzeichen von HIT, ein bekanntes Format.
+        if (schwanz !== 'F') marken.push('rest_ignoriert')
+      }
     }
     return { name: ohneRand(s.slice(0, letzter.index)), cent, marken, artikelnummer }
   }
