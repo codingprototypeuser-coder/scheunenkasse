@@ -5,7 +5,7 @@
 // nie ueber den Betrag hinweg: Der Satz wird ueber einen Teilsatz gegriffen
 // und dann am textContent verglichen, mit \s statt Leerzeichen
 // (src/lib/money.ts, formatCent; Ruling 5).
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useReducer } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { FIXTUREN } from './fixtures'
@@ -500,5 +500,18 @@ describe('KassenzettelPruefen, während die Zuordnungen laden (Ruling 10)', () =
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
     expect(within(zeile(0)).getByText('Weggelassen')).toBeDefined()
     expect(within(zeile(1)).getByText('Offen')).toBeDefined()
+  })
+
+  it('Endabnahme F8: nennt den Grund mit einem Satz neben „Offene weglassen“; ohne Laden steht er nicht da', () => {
+    zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' }, zuordnungenLaden: true })
+    const satz = screen.getByText('Gemerkte Zuordnungen werden geladen …')
+    expect(satz.getAttribute('role')).toBe('status')
+    const sammel = screen.getByRole('button', { name: 'Offene weglassen' })
+    expect(sammel.getAttribute('aria-describedby')).toBe(satz.id)
+    cleanup()
+
+    zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' } })
+    expect(screen.queryByText('Gemerkte Zuordnungen werden geladen …')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Offene weglassen' }).getAttribute('aria-describedby')).toBeNull()
   })
 })

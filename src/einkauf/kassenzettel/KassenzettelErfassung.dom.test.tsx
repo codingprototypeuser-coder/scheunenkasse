@@ -569,6 +569,20 @@ describe('KassenzettelErfassung: Zuordnungen', () => {
     expect(offeneWeglassen().disabled).toBe(false)
   })
 
+  it('Endabnahme F8: solange die Zuordnungen laden, steht der Satz dazu; mit der Antwort verschwindet er', async () => {
+    const l1 = zurueckgehalten<ZuordnungenAntwort>()
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockReturnValueOnce(l1.versprechen)
+    zeige({ lieferantId: 'l1', ladeZuordnungen })
+    await pruefung()
+    expect(screen.getByText('Gemerkte Zuordnungen werden geladen …').getAttribute('role')).toBe('status')
+    expect(offeneWeglassen().disabled).toBe(true)
+    await act(async () => {
+      l1.loese(antwort([]))
+    })
+    expect(screen.queryByText('Gemerkte Zuordnungen werden geladen …')).toBeNull()
+    expect(offeneWeglassen().disabled).toBe(false)
+  })
+
   it('eine verspätete Ablehnung des vorigen Lieferanten zeigt keinen Hinweis', async () => {
     const l1 = zurueckgehalten<ZuordnungenAntwort>()
     const ladeZuordnungen = vi

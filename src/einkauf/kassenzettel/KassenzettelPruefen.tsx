@@ -55,7 +55,8 @@ export function KassenzettelPruefen({
   merkHinweise: readonly string[]
   /**
    * Die Zuordnungen des gewaehlten Lieferanten sind unterwegs (Ruling 10).
-   * Solange sperrt „Offene weglassen“. Seit Ruling 11 bewertet eine spaetere
+   * Solange sperrt „Offene weglassen“, und ein Satz daneben nennt den Grund
+   * (Endabnahme F8). Seit Ruling 11 bewertet eine spaetere
    * Antwort die Sammel-Zeilen ohnehin neu (pruefen.ts, sammelWeggelassen);
    * die Sperre bleibt, damit die Zeilen nicht unter der Hand umspringen.
    * Ein einzelnes „Weglassen“ bleibt, es ist eine bewusste Handlung.
@@ -70,6 +71,7 @@ export function KassenzettelPruefen({
   const datumId = useId()
   const nichtZugeordnetId = useId()
   const sperrgrundId = useId()
+  const ladeSatzId = useId()
   const [frageOffen, setFrageOffen] = useState(false)
 
   // Nur die Zuordnungen des AKTUELLEN Lieferanten zaehlen (Review Focus 5).
@@ -167,15 +169,25 @@ export function KassenzettelPruefen({
 
       {/* Der Sammelknopf steht dauerhaft ueber der Liste (N-15). Ohne offene
           Zeile ist er gesperrt (Ruling 15): sichtbar ehrlicher als ein Klick
-          ohne Wirkung. */}
-      <div>
+          ohne Wirkung. Waehrend die Zuordnungen laden, sagt ein Satz daneben
+          den Grund (Endabnahme F8); sonst stuende der Knopf ohne sichtbaren
+          Grund gesperrt da, und die Zeilen sprangen spaeter auf „Gemerkt von
+          …“. role="status" wie am Sperrgrund unten: Es ist nichts
+          schiefgegangen. */}
+      <div className="flex flex-wrap items-center gap-3">
         <Knopf
           type="button"
           disabled={zuordnungenLaden || keineOffen}
+          aria-describedby={zuordnungenLaden ? ladeSatzId : undefined}
           onClick={() => verteile({ art: 'offeneWeglassen' })}
         >
           Offene weglassen
         </Knopf>
+        {zuordnungenLaden && (
+          <p id={ladeSatzId} role="status" className="text-sm text-text-schwach">
+            Gemerkte Zuordnungen werden geladen …
+          </p>
+        )}
       </div>
 
       {/* Alle Posten in Zettelreihenfolge, auch Pfand und Rabatt: Wer mit dem
