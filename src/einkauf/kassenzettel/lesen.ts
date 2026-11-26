@@ -264,8 +264,12 @@ function ordneMengenZu(eintraege: readonly Eintrag[], zeilen: readonly string[],
       unten: nach?.art === 'posten' && !nach.a.mengeVergeben ? nach.a : null,
     }
   }
+  // Endabnahme F1: genau, ohne Spielraum. Mit einem Cent Toleranz stimmte die
+  // Probe (sie rechnet mit dem Zeilenbetrag), und uebernommen wurde Anzahl
+  // mal Einzelpreis, also ein Cent daneben, ohne Satz. Eine Abweichung geht
+  // jetzt ueber die Korrektur und die Marke menge_passt_nicht.
   const passt = (m: Mengenzeile, a: Arbeitsposten) =>
-    m.anzahl !== null && Math.abs(m.anzahl * m.einzelCent - a.posten.betragCent) <= 1
+    m.anzahl !== null && m.anzahl * m.einzelCent === a.posten.betragCent
   const vergib = (m: Mengenzeile, i: number, a: Arbeitsposten) => {
     a.mengeVergeben = true
     a.packung = m.packung

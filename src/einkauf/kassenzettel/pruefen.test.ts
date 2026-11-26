@@ -674,6 +674,48 @@ describe('ohneListe', () => {
   })
 })
 
+// Endabnahme F1 (A-I1, B-M8): Eine Mengenzeile wird nur Menge, wenn ihre
+// Rechnung GENAU aufgeht. Mit einem Cent Spielraum stimmte die Probe, und
+// uebernommen wurde trotzdem ein Cent weniger, ohne Satz. Gemessen wird ueber
+// die ganze Kette, wie die Seite sie faehrt.
+describe('die Kette leseZettel, startZustand, uebernimm (Endabnahme F1)', () => {
+  /** Jede Warenzeile auf g2 als Flaschen, keine Korrektur angenommen. */
+  const uebernommenCent = (z: GelesenerZettel): number => {
+    const wahlen = z.posten.filter((p) => p.art === 'ware').map((p) => waehle(p.nr, 'g2', FLASCHE))
+    const zustand = fuehreAus(start(z), ...wahlen)
+    return uebernimm(LEERES_FORMULAR, uebernahmeZeilen(zustand, z), KASTENGROESSEN).uebernommenCent
+  }
+  const warensumme = (z: GelesenerZettel): number =>
+    z.posten.filter((p) => p.art === 'ware').reduce((summe, p) => summe + p.betragCent, 0)
+
+  it('eine Mengenzeile unter dem Posten, die um 1 Cent abweicht, wird Korrektur mit Marke', () => {
+    const z = zettel('Cola 1,5l 1,00 A', '3 x 0,33', 'Wasser 0,49 A', 'SUMME 1,49')
+    expect(z.posten[0]).toMatchObject({
+      text: 'Cola 1,5l',
+      menge: null,
+      korrektur: { betragCent: 99, anzahl: 3, einzelCent: 33 },
+      marken: ['menge_passt_nicht'],
+    })
+    expect(uebernommenCent(z)).toBe(149)
+    expect(uebernommenCent(z)).toBe(warensumme(z))
+  })
+
+  it('ebenso eine Mengenzeile ueber dem Posten', () => {
+    const z = zettel('EUR', 'Wasser 0,38 A', '3 x 0,33', 'Cola 1,00 A', 'Summe 1,38')
+    expect(z.posten.map((p) => p.menge)).toEqual([null, null])
+    expect(z.posten.some((p) => p.marken.includes('menge_passt_nicht'))).toBe(true)
+    expect(uebernommenCent(z)).toBe(138)
+    expect(uebernommenCent(z)).toBe(warensumme(z))
+  })
+
+  it('an allen sechs Fixtures ist das Uebernommene ohne angenommene Korrektur die Summe der Warenbetraege', () => {
+    for (const text of Object.values(FIXTUREN)) {
+      const z = leseZettel(text)
+      expect(uebernommenCent(z)).toBe(warensumme(z))
+    }
+  })
+})
+
 /** Fuer `?? fehlt()` an Indexzugriffen: Eine fehlende Zeile ist ein Testfehler. */
 function fehlt(): never {
   throw new Error('zeile fehlt im test')
