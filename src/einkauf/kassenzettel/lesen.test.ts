@@ -181,6 +181,27 @@ describe('leseZettel an synthetischen Zetteln', () => {
     expect(z.summeCent).toBe(446)
   })
 
+  // Endabnahme F3 (B-I2): Passt eine Mengenzeile zu beiden Nachbarn, ist die
+  // Wahl geraten oder nur vom Brauch entschieden. Die Zeile sagt es.
+
+  it('F3: der Brauch "ueber" entscheidet nach unten, die Zeile traegt menge_mehrdeutig', () => {
+    const z = zettel('EUR', '2 x 0,99', 'A 1,98', 'B 5,00', 'C 2,38', '2 x 1,19', 'D 2,38', 'Summe 11,74')
+    expect(z.posten.map((p) => [p.text, p.menge, p.marken])).toEqual([
+      ['A', menge(2, 99), []],
+      ['B', null, []],
+      ['C', null, []],
+      ['D', menge(2, 119), ['menge_mehrdeutig']],
+    ])
+  })
+
+  it('F3: ein Gleichstand ohne Brauch geht nach oben, mit menge_mehrdeutig', () => {
+    const z = zettel('EUR', 'Cola 2,38 A', '2 x 1,19', 'Fanta 2,38 A', 'Summe 4,76')
+    expect(z.posten.map((p) => [p.text, p.menge, p.marken])).toEqual([
+      ['Cola', menge(2, 119), ['menge_mehrdeutig']],
+      ['Fanta', null, []],
+    ])
+  })
+
   it('eine Summenzeile ohne lesbaren Betrag beendet den Block und ergibt keine Summe', () => {
     const z = zettel('EUR', 'Cola 2,97', 'SUMHE___ ER 188')
     expect(z.posten).toHaveLength(1)

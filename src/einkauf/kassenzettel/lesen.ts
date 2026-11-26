@@ -308,9 +308,14 @@ function ordneMengenZu(eintraege: readonly Eintrag[], zeilen: readonly string[],
       nichtZugeordnet.push(zeilen[i] ?? '')
       continue
     }
+    // Endabnahme F3: Geht die Rechnung bei BEIDEN Nachbarn auf, die jetzt
+    // noch frei sind, ist die Wahl geraten oder nur vom Brauch entschieden.
+    // Das sagt die Marke, auch wenn der Brauch richtig liegt.
+    const mehrdeutig = oben !== null && unten !== null && passt(m, oben) && passt(m, unten)
     const betrag = ziel.posten.betragCent
     if (m.anzahl !== null && passt(m, ziel)) {
       setzeMenge(m, i, ziel, m.anzahl)
+      if (mehrdeutig) ziel.posten.marken.push('menge_mehrdeutig')
     } else if (m.anzahl === null && m.einzelCent > 0 && betrag % m.einzelCent === 0 && betrag >= m.einzelCent) {
       // Hoffmann rechts: "20er KASTEN a 11,99" ohne Anzahl, 47,96 = 4 x 11,99
       ziel.posten.menge = { anzahl: betrag / m.einzelCent, einzelCent: m.einzelCent, abgeleitet: true }
