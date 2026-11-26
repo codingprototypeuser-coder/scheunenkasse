@@ -107,9 +107,11 @@ interface Zeilentext {
   // wieder loescht, haette sonst 3 Flaschen gebucht statt 72.
   //
   // `null` heisst „keine Zahl, die einer Einheit gehoert“: vor dem ersten
-  // Tippen und nach dem Leeren des Feldes. Die Stempel leben nur hier im
-  // Client und gehen mit dem Rohtext, nach dem Speichern also mit
-  // `setTexte({})`.
+  // Tippen und immer dann, wenn das Feld leer ist oder nur Leerzeichen traegt
+  // (leseAnzahl und leseGeldfeld trimmen, das ist keine Zahl). Jeder Weg, der
+  // stempelt, haelt sich daran, auch das Radio: Ein Stempel spricht nie von
+  // einer Zahl, die nicht dasteht. Die Stempel leben nur hier im Client und
+  // gehen mit dem Rohtext, nach dem Speichern also mit `setTexte({})`.
   anzahlUnter: Einheit['art'] | null
   preisUnter: Einheit['art'] | null
 }
@@ -770,12 +772,13 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                              *     Getipptes wieder geloescht) wurde, faellt auf
                              *     die Vorgabe zurueck.
                              *
-                             * Das leere Feld scheitert hier an ZWEI Stellen: Sein
-                             * Stempel ist `null` (Anzahl und Preis setzen ihn
-                             * beim Leeren zurueck), und die Wache fragt zuerst
+                             * Ein Feld ohne Zahl (leer oder nur Leerzeichen)
+                             * scheitert hier an ZWEI Stellen: Sein Stempel ist
+                             * `null`, weil kein Weg ein solches Feld stempelt
+                             * (siehe Zeilentext), und die Wache fragt zuerst
                              * nach dem Text. Jede der beiden haelt den Fall
-                             * allein; beide zusammen, damit ein Stempel nie von
-                             * einer Zahl spricht, die nicht mehr dasteht.
+                             * allein; die erste haelt den Stempel wahr, die
+                             * zweite macht die Wache unabhaengig davon.
                              *
                              * GEWOLLT, und am Bildschirm zu sehen: Steht der Preis
                              * unter „Kästen oder Kartons“, die Anzahl aber wurde
@@ -795,8 +798,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                             if (
                               einheit.art === 'kasten' &&
                               neu?.gebindeGroesse !== 1 &&
-                              ((text.anzahl !== '' && text.anzahlUnter === 'flasche') ||
-                                (text.preis !== '' && text.preisUnter === 'flasche'))
+                              ((text.anzahl.trim() !== '' && text.anzahlUnter === 'flasche') ||
+                                (text.preis.trim() !== '' && text.preisUnter === 'flasche'))
                             ) {
                               verteile({ art: 'einheitSetzen', zeilenId, einheit: { art: 'flasche' } })
                             }
@@ -845,10 +848,14 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                               // getippten Zahlen BEIDER Felder dieser Einheit zu
                               // (Re-Review N-1): Wer nach 6 Flaschen „Kästen oder
                               // Kartons“ anklickt, hat gesagt, was die Zahlen
-                              // sind. Ein leeres Feld bekommt den Stempel mit;
-                              // das schadet nicht, weil die Wache nach dem Text
-                              // fragt und jedes spaetere Tippen neu stempelt.
-                              setzeText(zeilenId, { anzahlUnter: art, preisUnter: art })
+                              // sind. Ein Feld ohne Zahl bekommt keinen Stempel
+                              // (R16, siehe Zeilentext): Die Wahl ordnet nur
+                              // zu, was dasteht, und eine spaetere Zahl stempelt
+                              // sich beim Tippen selbst.
+                              setzeText(zeilenId, {
+                                anzahlUnter: zeile.text.anzahl.trim() === '' ? null : art,
+                                preisUnter: zeile.text.preis.trim() === '' ? null : art,
+                              })
                             }}
                           />
                           {EINHEIT_NAME[art]}
@@ -913,9 +920,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         onChange={(e) => {
                           const roh = e.target.value
                           // Nur eine stehende Zahl gehoert einer Einheit: Wer
-                          // die Anzahl leert, hat nichts unter „Flaschen“
-                          // eingetragen (R16, siehe Zeilentext).
-                          setzeText(zeilenId, { anzahl: roh, anzahlUnter: roh === '' ? null : sichtbar })
+                          // die Anzahl leert oder nur Leerzeichen tippt, hat
+                          // nichts unter „Flaschen“ eingetragen (R16, siehe
+                          // Zeilentext). Getrimmt wie in leseAnzahl.
+                          setzeText(zeilenId, { anzahl: roh, anzahlUnter: roh.trim() === '' ? null : sichtbar })
                           verteile({ art: 'anzahlSetzen', zeilenId, anzahl: leseAnzahl(roh) })
                         }}
                       />
@@ -951,12 +959,13 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         // einen Preis um, der unter einer anderen Einheit
                         // entstanden ist (Re-Review N-1). Und wie bei der
                         // Anzahl gehoert nur ein stehender Preis einer Einheit:
-                        // Wer ihn leert, nimmt den Stempel mit (R16).
+                        // Wer ihn leert oder nur Leerzeichen tippt, nimmt den
+                        // Stempel mit (R16). Getrimmt wie in leseGeldfeld.
                         setzeText(
                           zeilenId,
                           neu === zeile.text.preis
                             ? { preis: neu }
-                            : { preis: neu, preisUnter: neu === '' ? null : sichtbar },
+                            : { preis: neu, preisUnter: neu.trim() === '' ? null : sichtbar },
                         )
                         // Bei JEDEM Tastendruck geparst und nicht erst beim
                         // Verlassen: Der Knopf soll aufgehen, sobald die Eingabe

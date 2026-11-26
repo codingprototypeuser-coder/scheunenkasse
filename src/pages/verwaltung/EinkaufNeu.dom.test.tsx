@@ -702,6 +702,18 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect((screen.getByLabelText('Preis je Flasche') as HTMLInputElement).value).toBe('15,99')
   })
 
+  // Nur Leerzeichen sind keine Zahl: leseAnzahl trimmt und liest daraus `null`,
+  // die Zeile ist also so leer wie ohne Eingabe. Ein Leerzeichen unter
+  // „Flaschen“ darf deshalb beim Wechsel nichts festhalten.
+  it('zählt eine Anzahl aus Leerzeichen nicht als unter „Flaschen“ eingetragen', async () => {
+    await baue()
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '   ' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Kästen oder Kartons').checked).toBe(true)
+  })
+
   // Endabnahme, Minor 1: Eine Packung ohne lesbare Groesse ist eine unfertige
   // Zeile und zaehlt in der Summe nicht mit; erst mit der Groesse kommt sie
   // dazu. Die Summe ist die einzige Stelle, an der die zweite Wache neben der
