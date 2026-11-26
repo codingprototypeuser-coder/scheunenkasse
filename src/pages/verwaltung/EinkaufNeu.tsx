@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useMemo, useReducer, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Betrag } from '../../components/Betrag'
@@ -230,6 +230,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Der Satz, wenn das Merken nach einer Uebernahme scheiterte. Die Lieferung
   // ist davon nicht betroffen, deshalb eine Warnung und kein Fehler.
   const [merkFehler, setMerkFehler] = useState<string | null>(null)
+  // Die Laufnummer des Merkens (Review, Minor 2): Jedes neue Foto und jede
+  // Uebernahme zaehlt weiter, und ein Merken setzt seinen Hinweis nur, wenn
+  // es noch das juengste ist. Ein Ref und kein Zustand, weil nur die beiden
+  // Handler und der Rueckruf des Merkens sie lesen, nie das Rendern.
+  const merkLauf = useRef(0)
 
   /**
    * DIE KENNUNG ENTSTEHT BEIM OEFFNEN UND WIRD NACH JEDEM ABGESCHLOSSENEN
@@ -407,7 +412,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     setZettelZahl(nr)
     setZettel({ datei, nr })
     // Ein Merkfehler gehoert zur vorigen Uebernahme und steht nicht ueber
-    // dem naechsten Kassenzettel.
+    // dem naechsten Kassenzettel, auch nicht, wenn er erst spaeter ankommt.
+    merkLauf.current += 1
     setMerkFehler(null)
   }
 
@@ -428,13 +434,23 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     setLieferantId(fuer)
     setLieferdatum(ergebnis.lieferdatum)
     setZettel(null)
+    merkLauf.current += 1
+    const lauf = merkLauf.current
     setMerkFehler(null)
     if (merken === null) return
     void (async () => {
       try {
         await merkeZuordnungen(client, fuer, merken)
       } catch (unbekannt) {
-        setMerkFehler(zuAppError(unbekannt).message)
+        const satz = zuAppError(unbekannt).message
+        if (lauf === merkLauf.current) {
+          setMerkFehler(satz)
+          return
+        }
+        // Ueberholt: Ein neueres Foto oder eine neuere Uebernahme steht da,
+        // und ein Hinweis darueber gehoerte zu einer anderen Lieferung. Der
+        // Satz geht deshalb in die Konsole statt still verloren.
+        console.warn('Ein älteres Merken ist gescheitert; der Hinweis entfällt, weil ein neuerer Kassenzettel dasteht.', satz)
       }
     })()
   }

@@ -962,7 +962,24 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
   })
 
+  it('F3b: lässt den Satz zum Kassenzettel vor dem Satz zum ungespeicherten Lieferschein gelten', async () => {
+    const { sperre } = await baueMitSperre()
+    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '3' } })
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(expect.stringContaining('noch nicht gespeichert'))
+
+    waehleFoto()
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(SATZ_ZETTEL)
+
+    // Nach dem Verwerfen steht der Lieferschein wieder da und haelt fest.
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(expect.stringContaining('noch nicht gespeichert'))
+  })
+
   it('F4: füllt nach „Übernehmen“ das Formular und merkt die Zuordnungen, ein Erfolg bleibt still', async () => {
+    // Das Versprechen festgehalten, damit der Fall auf genau diese Antwort
+    // wartet und nicht auf eine Zahl von Mikroschritten.
+    const gemerkt = Promise.resolve({ gemerkt: 1, vergessen: 0 })
+    vi.mocked(merkeZuordnungen).mockReturnValue(gemerkt)
     await baue()
     waehleFoto()
     attrappe.ergebnis = ERGEBNIS_PILS
@@ -980,7 +997,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(merkeZuordnungen).toHaveBeenCalledWith(CLIENT, 'l1', ERGEBNIS_PILS.merken)
 
     await act(async () => {
-      await Promise.resolve()
+      await gemerkt
     })
     expect(screen.queryByText('Gemerkt wurde nichts')).toBeNull()
     // Gebucht wird erst mit „Lieferung speichern“.
@@ -1131,6 +1148,91 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     await screen.findByText('Kein aktiver Lieferant')
     expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+  })
+
+  // Review, Important 1: `zeilen` (Kastengroesse) und die Wache beim
+  // Getraenkewechsel muessen ein in der Erfassung angelegtes Getraenk sehen,
+  // bis in den Auftrag. Bei „Kästen oder Kartons“ schickt die Seite `null`
+  // (die Kastengroesse des Getraenks), bei Kastengroesse 1 zeigt sie
+  // „Flaschen“ und schickt 1 (gebindeGroesseFuer).
+  it.each([
+    [20, null, '20 Flaschen je Kasten oder Karton. In den Bestand kommen 40 Stück.'],
+    [1, 1, 'Einzeln, ohne Kasten oder Karton. In den Bestand kommen 2 Stück.'],
+  ] as const)(
+    'bucht ein in der Erfassung angelegtes Getränk mit Kastengröße %i bis in den Auftrag',
+    async (kastengroesse, erwartet, vorschau) => {
+      vi.mocked(ladeEinArtikel).mockResolvedValue({ ...MATE, gebindeGroesse: kastengroesse })
+      await baue()
+      waehleFoto()
+      await act(async () => {
+        await erfassung().speichereGetraenk({
+          id: 'n1', bezeichnung: 'Mate', groesse: null, kategorieId: 'k1', gebindeGroesse: kastengroesse, preisCent: null,
+        })
+      })
+      attrappe.ergebnis = {
+        uebernahme: uebernahme(
+          [{ zeilenId: 'z2', artikelId: 'n1', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: { art: 'kasten' } }],
+          { z2: zeilentextFuer({ art: 'kasten' }, kastengroesse, 2, 1599) },
+          3,
+          3198,
+        ),
+        lieferantId: 'l1',
+        lieferdatum: '2026-11-20',
+        merken: null,
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+      expect((screen.getAllByLabelText(/getränk/i)[0] as HTMLSelectElement).value).toBe('n1')
+      expect(screen.getByText(vorschau)).toBeDefined()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+      await waitFor(() => {
+        expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+      })
+      expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
+        lieferantId: 'l1',
+        lieferdatum: '2026-11-20',
+        positionen: [{ artikelId: 'n1', anzahlGebinde: 2, preisJeGebindeCent: 1599, gebindeGroesse: erwartet }],
+      }))
+    },
+  )
+
+  // Review, Minor 2: Ein aelteres Merken, das erst spaet ablehnt, setzt
+  // seinen Hinweis weder ueber den naechsten Kassenzettel noch ueber dessen
+  // Uebernahme. Der Hinweis des juengsten Merkens kommt weiter an.
+  it('setzt den Hinweis eines älteren, spät abgelehnten Merkens nicht mehr', async () => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let lehneErstesAb: (grund: unknown) => void = () => undefined
+    let lehneZweitesAb: (grund: unknown) => void = () => undefined
+    vi.mocked(merkeZuordnungen)
+      .mockReturnValueOnce(new Promise((_, ab) => { lehneErstesAb = ab }))
+      .mockReturnValueOnce(new Promise((_, ab) => { lehneZweitesAb = ab }))
+    await baue()
+    waehleFoto()
+    attrappe.ergebnis = ERGEBNIS_PILS
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+    waehleFoto()
+    await act(async () => {
+      lehneErstesAb(new AppError(SATZ_SK129D, { klasse: 'dauerhaft', code: 'SK129' }))
+      await Promise.resolve()
+    })
+    expect(screen.getByText('Attrappe der Erfassung')).toBeDefined()
+    expect(screen.queryByText('Gemerkt wurde nichts')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+    expect(screen.queryByText('Gemerkt wurde nichts')).toBeNull()
+    expect(merkeZuordnungen).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      lehneZweitesAb(new AppError(SATZ_SK129D, { klasse: 'dauerhaft', code: 'SK129' }))
+      await Promise.resolve()
+    })
+    const titel = await screen.findByRole('heading', { name: 'Gemerkt wurde nichts' })
+    expect(titel.closest('section')?.textContent).toContain(SATZ_SK129D)
+    // Der verworfene Satz geht nicht still verloren, sondern in die Konsole.
+    expect(warnung).toHaveBeenCalledTimes(1)
+    warnung.mockRestore()
   })
 
   it('Ruling 2: nimmt Knopf und Satz weg, solange die Erfassung steht, die Überschrift bleibt', async () => {
