@@ -86,8 +86,12 @@ const OHNE_KOMMA = /\s(\d{3,4})(?!\d)/g
  * dem Rand weg, und aus "Rabatt - 0,25" wuerde ein positiver Posten ohne
  * Marke. Lieber nicht lesen als falsch lesen. Ein Strich IM Namen
  * ("Coca-Cola") steht nicht am Ende und bleibt unberuehrt.
+ *
+ * Endabnahme F4: auch das mathematische Minus (U+2212), der geschuetzte
+ * Bindestrich (U+2011), der Bindestrich U+2010, die Tilde und der
+ * Unterstrich, alle roh in der Zeichenklasse. Das Gleichheitszeichen nicht.
  */
-const STRICH_DAVOR = /[-–—]\s*$/
+const STRICH_DAVOR = /[-–—−‑‐~_]\s*$/
 
 /**
  * Zerlegt eine Zeile in Name und Betrag, oder null, wenn sie keinen Betrag

@@ -63,6 +63,14 @@ describe('zerlegeZeile', () => {
       ['Halbgeviertstrich vor dem Betrag', 'Rabatt – 0,25', true, null],
       ['Geviertstrich vor Regel 8', 'Rabatt — 025', true, null],
       ['Strich im Namen bleibt stehen', 'Coca-Cola 0,99', true, { name: 'Coca-Cola', cent: 99, marken: [], artikelnummer: false }],
+      // Endabnahme F4 (B-M4): weitere Verleser eines Minus, je Zeichen ein
+      // Fall. Das Gleichheitszeichen gehoert nicht dazu.
+      ['Minuszeichen U+2212 vor dem Betrag', 'Rabatt −0,25', true, null],
+      ['geschuetzter Bindestrich U+2011 vor dem Betrag', 'Rabatt ‑0,25', true, null],
+      ['Bindestrich U+2010 vor dem Betrag', 'Rabatt ‐0,25', true, null],
+      ['Tilde vor dem Betrag', 'Rabatt ~0,25', true, null],
+      ['Unterstrich vor dem Betrag', 'Rabatt _0,25', true, null],
+      ['Gleichheitszeichen vor dem Betrag bleibt lesbar', 'Rabatt =0,25', true, teil('Rabatt', 25)],
       // Fixrunde 1, Befund 2: Eine Literangabe wird nicht repariert, sonst
       // wird aus "0,5l" der Betrag 0,51.
       ['Literangabe am Ende ist kein Betrag', 'Augustiner Hell 0,5l', true, null],
