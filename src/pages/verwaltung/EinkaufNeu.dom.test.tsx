@@ -477,6 +477,30 @@ describe('EinkaufNeu: Einheit je Position', () => {
     ])
   })
 
+  // Derselbe Kipp auf dem Umweg ueber die leere Wahl: Ohne Getraenk zeigt die
+  // Maske die gespeicherte Einheit, die leere Wahl zaehlt deshalb wie eine
+  // Kastengroesse ueber 1.
+  it('behält „Flaschen“ auch auf dem Umweg über „bitte wählen“', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
+    fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '0,89' } })
+
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: '' } })
+    expect(radio('Flaschen').checked).toBe(true)
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    expect(radio('Flaschen').checked).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1 },
+    ])
+  })
+
   // Die Gegenrichtung: Eine frische Zeile, in der nur das falsche Getraenk
   // angetippt und korrigiert wurde, faellt auf die Vorgabe zurueck. Sonst
   // gingen 3 Kaesten zu 15,99 als 3 Flaschen hinaus.
