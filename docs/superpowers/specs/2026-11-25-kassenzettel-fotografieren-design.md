@@ -213,6 +213,48 @@ Abweichungen von der Planung, die in den Plan für Etappe 2 gehören:
 - **Telefonzeiten, Cache auf iOS und Netlify-Kopfzeilen** für `.gz` sind
   ungemessen. Das ist Sache von 0b.
 
+**Ergebnis 0b (26.11.2026, iPhone des Inhabers und drei echte Zettel):**
+- **Technik bestanden (iOS):** Die Datei-Eingabe ohne `capture` bietet
+  „Fotogalerie“, „Foto aufnehmen“ und „Datei auswählen“, auch unter
+  `Permissions-Policy camera=()`. iOS liefert JPEG statt HEIC, richtig
+  ausgerichtet. Vorprüfung 2 ms, Init 124 ms, Vorbereitung eines 12-MP-Fotos
+  0,1–0,2 s, Erkennung 1,6–5,1 s bei 1200 px. Zwei Läufe ohne Neuladen.
+- **Android** prüft der Verein in der Nutzerabnahme von Etappe 2 (Entscheidung
+  des Inhabers: kein Gerät verfügbar).
+- **Lesequalität (zugeschnitten, ca. 700 px Zettelbreite):**
+  - Getränke Hoffmann rechts: alle Beträge richtig, Menge aus Betrag ÷
+    Einzelpreis ableitbar.
+  - Hoffmann links: Kastenzeile 50,95 statt 59,95; per Mengenzeile (5 × 11,99)
+    und „davon Ware 59.95“ erkennbar und korrigierbar.
+  - Aldi (zerknittert, Rückseite scheint durch): 8 von 10 Beträgen richtig,
+    ein Fleck als 84,10 gelesen, eine Zeile fehlt; die Summenprobe fängt beides.
+  - Das strenge Kriterium „2 von 3 ganz richtig“ ist verfehlt, **stille
+    Fehler: null.** Der Inhaber hat am 26.11.2026 entschieden, Etappe 2 zu
+    planen.
+- **Ganzes Foto mit Hintergrund: unbrauchbar** (0 Positionen). Daraus folgt:
+  - **E13:** Der automatische Zuschnitt aufs Papier ist Pflicht. Die Probe
+    (zweistufiges Otsu auf einer 256-px-Vorschau, größte helle Fläche) findet
+    den Zettel; Randreste stören noch, also eng zuschneiden und Störzeichen am
+    Zeilenanfang im Parser abstreifen.
+  - **E14:** Parser-Regeln aus echten Zetteln:
+    - Steuerkennzeichen auch als Ziffer 1–3 (Aldi „0,98 € 2“, Hoffmann „59.95 1“).
+    - Dezimalpunkt wie Komma.
+    - Summenwörter auch „Endsumme“.
+    - Artikelnummern „#139812“ am Zeilenanfang abstreifen (auch vor
+      Pfandzeilen).
+    - Mengenzeile steht je nach Markt über (Aldi, Hoffmann „5x 20er KASTEN á
+      11.99“) oder unter dem Posten (Lidl).
+    - Bei einem Betrag mit Komma in der Zeile keinen vierstelligen Betrag ohne
+      Komma nehmen.
+  - **E15:** Zweite und dritte Probe:
+    - Menge × Einzelpreis = Zeilenbetrag; geht die Rechnung nicht auf, schlägt
+      die Prüfung den passenden Wert vor.
+    - „davon Ware“ / „davon Pfand“ (Hoffmann) gegen die gelesenen Waren- und
+      Pfandzeilen.
+- Testdaten: geschwärzter OCR-Text der vier Zettel (Aldi, Hoffmann ×2,
+  Beispielbild) als `.txt`-Fixtures; die Fotos selbst nie ins Repo (liegen in
+  `~/dev/scheunenkasse-ocr-spike/fotos/`).
+
 ## Etappe 1: Einzelne Flaschen und Packungen in „Lieferung erfassen“
 
 Eigenständig nützlich, vom Spike unabhängig. Branch `feat/lieferung-packung`.
