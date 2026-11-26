@@ -204,8 +204,8 @@ describe('KassenzettelPruefen, Summen', () => {
     zeige(fixture('hoffmann-links'))
     expect(within(zeile(0)).getByText(/ergäbe/).textContent).toMatch(/5 × 11,99\s€ ergäbe 59,95\s€/)
     expect(satz(/^Kassenzettel:/)).toMatch(/Es fehlen 9,00\s€/)
-    // Solange die Probe nicht stimmt, sagt sie etwas; „Nur eine Zeile“ erst danach.
-    expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
+    // Eine Warenzeile: Die Probe sagt wenig, ob sie stimmt oder nicht.
+    expect(screen.getByText(/^Nur eine Zeile:/)).toBeDefined()
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Betrag aus der Mengenzeile nehmen' }))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 75,45\s€ · Gelesen: 75,45\s€ · Stimmt genau/)
     expect(satz(/^Davon Ware laut Kassenzettel:/)).toMatch(/Davon Ware laut Kassenzettel: 59,95\s€ · gelesen: 59,95\s€/)
@@ -244,6 +244,12 @@ describe('KassenzettelPruefen, Summen', () => {
       'Die Summe des Kassenzettels ließ sich nicht lesen. Bitte die Zeilen mit dem Papier vergleichen.',
     )).toBeDefined()
     expect(screen.queryByText(/Stimmt genau|Es fehlen/)).toBeNull()
+  })
+
+  it('sagt ohne Summe auch bei einer Warenzeile nichts von „Nur eine Zeile“', () => {
+    zeige(zettel('EUR', 'Cola 0,99'))
+    expect(screen.getByText(/^Die Summe des Kassenzettels ließ sich nicht lesen\./)).toBeDefined()
+    expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
   })
 })
 

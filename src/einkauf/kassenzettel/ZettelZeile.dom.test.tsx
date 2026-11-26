@@ -145,7 +145,13 @@ describe('ZettelZeile', () => {
     fireEvent.blur(screen.getByLabelText('Preis je Kasten oder Karton'))
     expect(verteile).toHaveBeenCalledWith({ art: 'preisFehler', nr: 3, satz: 'Bitte einen Betrag wie 3,50 eingeben.' })
     cleanup()
-    zeige({ posten: posten(3), wahl: { ...wahl, preisFehler: 'Bitte einen Betrag wie 3,50 eingeben.' }, getraenk: G1 })
+    const mitFehler = wahlNach(
+      3,
+      waehle(3, G1, { art: 'kasten' }),
+      { art: 'preisText', nr: 3, text: '15,9x' },
+      { art: 'preisFehler', nr: 3, satz: 'Bitte einen Betrag wie 3,50 eingeben.' },
+    )
+    zeige({ posten: posten(3), wahl: mitFehler, getraenk: G1 })
     expect(screen.getByRole('alert').textContent).toBe('Bitte einen Betrag wie 3,50 eingeben.')
     // Unlesbar heisst unbekannt, nicht 0.
     expect(screen.getByRole('listitem').textContent).toMatch(/unbekannt/)

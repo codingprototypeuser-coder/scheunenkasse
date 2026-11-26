@@ -349,9 +349,10 @@ function Summen({ proben }: { proben: Proben }) {
       )}
       {summeQuelle === 'gegeben_minus_rueckgeld' && <p>Summe aus dem Zahlungsblock (gegeben minus Rückgeld)</p>}
       {summeQuelle === 'kartenbetrag' && <p>Summe aus dem Zahlungsblock (Kartenbetrag)</p>}
-      {/* Nur bei stimmender Probe (Review Focus 4): Eine Zeile, die zur Summe
-          passt, belegt wenig; eine, die nicht passt, sagt schon genug. */}
-      {proben.schwach && proben.stimmt && (
+      {/* Bei jeder Probe mit Summe, auch einer stimmenden (Review Focus 4:
+          nie nur „Stimmt genau“). Ohne Summe gibt es keine Probe, und der
+          Satz zur fehlenden Summe steht schon oben. */}
+      {proben.schwach && summeCent !== null && (
         <p>Nur eine Zeile: Die Probe gegen die Summe sagt hier wenig. Bitte den Betrag mit dem Papier vergleichen.</p>
       )}
       {davonWare !== null && (
