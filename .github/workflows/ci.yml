@@ -94,3 +94,9 @@ jobs:
       # braucht das gebaute Stylesheet, deshalb steht er hinter dem Build.
       - name: Variante hoch im gebauten CSS
         run: npm run css:telefon-quer
+
+      # Was kein Unit-Test sieht: ob die Texterkennung wirklich als eigene
+      # Dateien gebaut ist, ob die CSP sie zulaesst und ob kein Byte davon im
+      # App-Chunk steht (Anti-Ziel des Entwurfs). Braucht den Build davor.
+      - name: Texterkennung im gebauten Bundle
+        run: npm run texterkennung:build

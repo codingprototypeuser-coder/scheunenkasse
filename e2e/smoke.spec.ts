@@ -60,3 +60,22 @@ test('Deep-Link auf eine geschuetzte Seite fuehrt zur Anmeldung statt auf 404', 
   await expect(page).toHaveURL(/\/anmelden$/)
   await expect(page.getByLabel('Anmeldename')).toBeVisible()
 })
+
+// Die Texterkennung kompiliert WebAssembly. Ohne 'wasm-unsafe-eval' in der CSP
+// haengt sie still. Beides wird gemessen: das Token in der Kopfzeile UND ein
+// echtes WebAssembly.compile im Browser (zuerst, denn nur der Browser sagt, ob
+// die Kopfzeile wirklich greift). Lesend, ohne Anmeldung.
+test('Live-CSP erlaubt WebAssembly', async ({ page }) => {
+  const antwort = await page.goto('/')
+  expect(antwort?.status()).toBe(200)
+
+  const ergebnis = await page.evaluate(() =>
+    WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then(
+      () => 'ok',
+      (f: unknown) => String(f),
+    ),
+  )
+  expect(ergebnis).toBe('ok')
+
+  expect(antwort?.headers()['content-security-policy']).toMatch(/script-src[^;]*'wasm-unsafe-eval'/)
+})
