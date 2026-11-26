@@ -71,7 +71,7 @@ function Inhalt({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-text-gedaempft">Gelesen: {zetteltext}</p>
+      <p className="text-sm text-text-schwach">Gelesen: {zetteltext}</p>
       <Knopf type="button" symbol="neu" onClick={onNeu}>
         Neu anlegen
       </Knopf>
