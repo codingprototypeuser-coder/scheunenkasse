@@ -44,13 +44,24 @@ describe('zerlegeZeile', () => {
       // "#000900" im Namen. Hier ohne Pfand-Wort davor, damit es nicht am
       // Namen haengt.
       ['vorderer Rand vor der Artikelnummer', '» #4711 Cola 0,99 A', true, teil('Cola', 99, [], true)],
+      // Der Fall aus Rulings 1, Fixture-Zeile aus Hoffmann links: Ohne den
+      // Rand vorher bliebe "+000905" im Namen, und Task 5 laese "ware".
+      ['Hoffmann links mit Plus vor der Artikelnummer', '+000905 Pfandkasten 5x1.50       7,50 1', true, teil('Pfandkasten 5x1.50', 750, [], true)],
       // Rulings 2: Ein allein stehendes D ist ein Steuerkennzeichen, keine Null.
       ['allein stehendes D bleibt Steuerkennzeichen', 'Cola 0,49 D', true, teil('Cola', 49)],
       ['ziffer_repariert hoechstens einmal', 'Cola 2O O,49 A', true, teil('Cola 20', 49, ['ziffer_repariert'])],
-      // Namenszeile aus Hoffmann rechts: Sie traegt keinen Betrag und muss in
-      // Task 5 als Name auf die naechste Zeile warten.
-      ['Namenszeile mit Volumen ist kein Betrag', '(79 Schüuulz Bier 0,331', true, null],
-      ['Namenszeile mit Volumen ist kein Betrag', '(79 Schüuulz Bier 0,331', false, null],
+      // Fixrunde 1, Befund 1: Ein frei stehendes Minus vor dem Betrag ist
+      // nicht lesbar. Ohne diese Regel fiele es mit dem Rand weg, und aus
+      // einem Rabatt wuerde ein positiver Posten.
+      ['frei stehendes Minus vor dem Betrag', 'Rabatt - 0,25', true, null],
+      ['frei stehendes Minus vor Regel 8', 'Rabatt - 025', true, null],
+      ['frei stehendes Minus am Zeilenanfang', '- 0,25', true, null],
+      // Fixrunde 1, Befund 2: Eine Literangabe wird nicht repariert, sonst
+      // wird aus "0,5l" der Betrag 0,51.
+      ['Literangabe am Ende ist kein Betrag', 'Augustiner Hell 0,5l', true, null],
+      ['Literangabe am Ende ist kein Betrag', 'Gerolsteiner 1,0l', true, null],
+      ['Literangabe am Ende ist kein Betrag', 'Vodka 0,7l', false, null],
+      ['Literangabe im Namen bleibt stehen', 'Cola 0,5l 1,19 A', true, { name: 'Cola 0,5l', cent: 119, marken: [], artikelnummer: false }],
     ]
 
     it.each(entschieden)('%s: %j (imBlock %s)', (_fall, zeile, imBlock, erwartet) => {
@@ -62,6 +73,10 @@ describe('zerlegeZeile', () => {
     const grenzen: Array<[string, string, boolean, Zeilenteil | null]> = [
       // Regel 5 nur am Zeilenende: ein Volumen mitten im Namen bleibt stehen.
       ['angeklebtes Steuerzeichen nur am Ende', 'Cola 0,334 1,19 A', true, teil('Cola 0,334', 119)],
+      // Namenszeile aus Hoffmann rechts: Sie traegt keinen Betrag und muss in
+      // Task 5 als Name auf die naechste Zeile warten.
+      ['Namenszeile mit Volumen ist kein Betrag', '(79 Schüuulz Bier 0,331', true, null],
+      ['Namenszeile mit Volumen ist kein Betrag', '(79 Schüuulz Bier 0,331', false, null],
       // Zwei Vorzeichen zugleich liest leseZettelbetrag als Lesefehler.
       ['zwei Vorzeichen sind kein Betrag', 'Rabatt -0,25-', true, null],
       // Regel 8 braucht ein Wort mit Buchstaben davor.

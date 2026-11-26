@@ -25,10 +25,18 @@ export function ohneRand(text: string): string {
 /** Regel 2: ein Wort nur aus Ziffern, ziffernartigen Zeichen und ,.€- */
 const ZIFFERNARTIG = /^[-0-9OoDlI|!,.€]+$/
 
+/** Eine Literangabe wie "0,5l" oder "1,0L". */
+const LITERANGABE = /^\d[,.]\d[lL]$/
+
 function repariereZiffern(wort: string): string {
   // Rulings 2: nur in Woertern mit mindestens einer Ziffer. Sonst wuerde ein
   // allein stehendes Steuerkennzeichen D zur Null.
   if (!/\d/.test(wort) || !ZIFFERNARTIG.test(wort)) return wort
+  // Fixrunde 1: Eine Literangabe bleibt stehen, sonst wird aus "0,5l" der
+  // Betrag 0,51. Hat die Texterkennung das l schon als 1 geliefert ("0,51"),
+  // ist das aus einer Zeile allein nicht zu entscheiden; das faengt die
+  // Summenprobe.
+  if (LITERANGABE.test(wort)) return wort
   return wort.replace(/[OoD]/g, '0').replace(/[lI|!]/g, '1')
 }
 
@@ -48,22 +56,31 @@ const ANGEKLEBT = /(\d[,.]\d{2})([48])(?=[\s*«»+xX€£|\]{}ß&!]*$)/
 /**
  * Regel 6: ein Betrag mit zwei Nachkommastellen, das Vorzeichen vorn oder
  * hinten. Davor keine Ziffer, kein Komma und kein Punkt, damit aus "12345,67"
- * nicht "2345,67" wird; die Grenze zieht danach leseZettelbetrag.
+ * nicht "2345,67" wird; die Grenze von vier Stellen steht damit schon hier.
+ * leseZettelbetrag lehnt danach nur noch zwei Vorzeichen zugleich ab.
  */
 const BETRAG = /(?<![\d,.])-?\d{1,4}[,.]\d{2}-?(?!\d)/g
 
 /**
  * Regel 6: Was nach dem Betrag stehen darf. Hoechstens ein Steuerkennzeichen
  * (A bis F in beiden Schreibungen, 1 bis 3, 4, 8), darum herum nur
- * Stoerzeichen und Leerraum. Die Gruppe 1 ist das Kennzeichen.
+ * Stoerzeichen und Leerraum. Die Gruppe 1 ist das Kennzeichen; in ihr steht
+ * "1-3" fuer 1 bis 3, danach 4 und 8 einzeln.
  */
-const STEUER_REST = /^[\s*«»+xX€£|\]{}ß&!]*([A-Fa-f1-48])?[\s*«»+xX€£|\]{}ß&!]*$/
+const STEUER_REST = /^[\s*«»+xX€£|\]{}ß&!]*([A-Fa-f1-348])?[\s*«»+xX€£|\]{}ß&!]*$/
 
 /** Regel 7: eine Ziffernfolge mit 3 oder 4 Stellen hinter dem Betrag. */
 const REST_ZIFFERN = /^\s+\d{3,4}\s*$/
 
 /** Regel 8: 3 oder 4 Ziffern als eigenes Wort, ohne Komma. */
 const OHNE_KOMMA = /\s(\d{3,4})(?!\d)/g
+
+/**
+ * Fixrunde 1: ein frei stehendes Minus am Ende des Textes vor dem Betrag.
+ * Ob es zum Betrag gehoert, ist nicht lesbar; ohne diese Pruefung fiele es mit
+ * dem Rand weg, und aus "Rabatt - 0,25" wuerde ein positiver Posten.
+ */
+const FREIES_MINUS = /(?:^|\s)-\s?$/
 
 /**
  * Zerlegt eine Zeile in Name und Betrag, oder null, wenn sie keinen Betrag
@@ -90,12 +107,19 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
 
   // Regel 3, dann der vordere Rand VOR der Artikelnummer (Rulings 1): Sonst
   // bliebe "| #000900 Pfandflasche" ohne Artikelnummer.
-  let s = woerter.join(' ').replace(KOMMA_LUECKE, '$1$2$3').replace(RAND_VORN, '')
+  const gelesen = woerter.join(' ').replace(KOMMA_LUECKE, '$1$2$3')
+  let s = gelesen.replace(RAND_VORN, '')
 
   // Regel 4
   const nummer = ARTIKELNUMMER.exec(s)
   const artikelnummer = nummer !== null
   if (nummer !== null) s = s.slice(nummer[0].length)
+
+  // Das frei stehende Minus wird auf dem Text VOR dem Abstreifen gesucht,
+  // sonst faende es "- 0,25" am Zeilenanfang nicht. Regel 5 aendert nur hinter
+  // dem Betrag, der Versatz gilt deshalb fuer jede Stelle davor.
+  const versatz = gelesen.length - s.length
+  const minusDavor = (stelle: number) => FREIES_MINUS.test(gelesen.slice(0, versatz + stelle))
 
   // Regel 5
   if (ANGEKLEBT.test(s)) {
@@ -107,8 +131,9 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   const letzter = [...s.matchAll(BETRAG)].at(-1)
   if (letzter !== undefined) {
     const cent = leseZettelbetrag(letzter[0])
-    // Zwei Vorzeichen zugleich ("-0,25-") sind ein Lesefehler, kein Betrag.
-    if (cent === null) return null
+    // Zwei Vorzeichen zugleich ("-0,25-") sind ein Lesefehler, ein frei
+    // stehendes Minus davor ist nicht lesbar. Beides ist kein Betrag.
+    if (cent === null || minusDavor(letzter.index)) return null
     const rest = s.slice(letzter.index + letzter[0].length)
     if (!STEUER_REST.test(rest)) {
       // E14: Kein Betrag ohne Komma, wenn einer mit Komma dasteht.
@@ -123,7 +148,7 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   if (ziffern === undefined) return null
   const vorn = s.slice(0, ziffern.index)
   const kennzeichen = STEUER_REST.exec(s.slice(ziffern.index + ziffern[0].length))
-  if (kennzeichen === null || !/\p{L}/u.test(vorn)) return null
+  if (kennzeichen === null || !/\p{L}/u.test(vorn) || minusDavor(ziffern.index)) return null
   if (!imBlock && kennzeichen[1] === undefined) return null
   marken.push('komma_eingefuegt')
   return { name: ohneRand(vorn), cent: Number(ziffern[1]), marken, artikelnummer }
