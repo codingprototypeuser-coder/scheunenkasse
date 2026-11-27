@@ -8,7 +8,12 @@
  */
 
 import { monatName } from '../lib/datetime'
-import type { Bargeldzeile, Entnahmezweck, Korrekturfeld } from './typen'
+import type { Korrekturfeld } from './typen'
+
+// Die vier Saetze und die Bargeldbeschriftung liegen in lib/, weil die Funktion
+// `mail-versand` (Spez 3.23) dieselben Worte braucht; hier nur weitergereicht.
+export { BARGELD_TITEL, BARGELD_LEER, UEBERGABE_NEGATIV_SATZ, ENTNAHMEZWECKE, zweckText, bargeldbeschriftung } from '../lib/bargeldtext'
+export { BESTAETIGUNG_WARTET_SATZ } from '../lib/anlass'
 
 export const DETAIL_OEFFNEN = 'Ansehen'
 export const DETAIL_TITEL = 'Abrechnung'
@@ -22,57 +27,7 @@ export const MERKMAL_KORRIGIERT = 'korrigiert'
 export const ZAEHLUNG_TITEL = 'Zählprotokoll'
 export const ZAEHLUNG_LEER = 'Zu dieser Abrechnung ist kein Zählprotokoll gespeichert.'
 
-export const BARGELD_TITEL = 'Bargeld in diesem Zeitraum'
-export const BARGELD_LEER = 'In diesem Zeitraum wurde noch kein Geld ein- oder ausgetragen.'
 export const TRESOR_MARKE = 'übergeben am'
-
-/**
- * Eine negative Uebergabe (F-51): Als Wechselgeld sollte mehr in der Kasse
- * bleiben, als gezaehlt wurde. Der Betrag steht daneben weiter mit Vorzeichen;
- * der Satz sagt, was er bedeutet, und nur das, was die App weiss. Ob jemand
- * das Fehlende aus dem Tresor nachgelegt oder sich verzaehlt hat, weiss sie
- * nicht (sie fuehrt keinen Tresorbestand), deshalb kein „Es kam Geld aus dem
- * Tresor". Sie weiss auch nicht, ob etwas in den Tresor ging: Wurden nur die
- * Einnahmen gezaehlt, lag das Geld wohl dort (Belege KORR A4). Deshalb spricht
- * der Satz von den eingetragenen Zahlen (Entscheidung des Projektinhabers vom
- * 25.11.2026, Spezifikation 3.12).
- */
-export const UEBERGABE_NEGATIV_SATZ = 'Nach den eingetragenen Zahlen bleibt nichts für den Tresor. So viel fehlt am Wechselgeld.'
-
-/**
- * Die Zwecke einer Kassen-Entnahme in der Reihenfolge der Auswahl. Der Wert
- * ist der Enum der Datenbank, der Text steht am Bildschirm.
- */
-export const ENTNAHMEZWECKE: readonly { wert: Entnahmezweck; text: string }[] = [
-  { wert: 'feier', text: 'Feier' },
-  { wert: 'baumaterial', text: 'Baumaterial' },
-  { wert: 'einkauf', text: 'Einkauf' },
-  { wert: 'sonstiges', text: 'Sonstiges' },
-]
-
-export function zweckText(zweck: Entnahmezweck): string {
-  const treffer = ENTNAHMEZWECKE.find((z) => z.wert === zweck)
-  // Der Typ schliesst einen unbekannten Wert aus; die Rueckfalllinie schuetzt
-  // nur vor einem neuen Enum-Wert, den dieser Stand noch nicht kennt.
-  return treffer === undefined ? zweck : treffer.text
-}
-
-/**
- * Die Beschriftung einer Zeile der Bargeldliste.
- *
- * Eine Tresoruebergabe IST entnommenes Geld, aber „Geld entnommen" waere hier
- * die schwaechere Auskunft: Wo das Geld hinging, steht bei ihr fest, und genau
- * das unterscheidet sie von jeder anderen.
- */
-export function bargeldbeschriftung(zeile: Bargeldzeile): string {
-  if (zeile.uebergebenAm !== null) return 'An den Tresor'
-  if (zeile.typ === 'einlage') return 'Geld eingelegt'
-  if (zeile.typ === 'entnahme') {
-    // Alte Entnahmen tragen keinen Zweck: ohne Mittelpunkt, wie bisher.
-    return zeile.zweck === null ? 'Geld entnommen' : `Geld entnommen \u00b7 ${zweckText(zeile.zweck)}`
-  }
-  return 'Trinkgeld'
-}
 
 /**
  * Der Anzahlsatz im Kopf der Abrechnungsseite. Bei genau einem steht die
@@ -120,8 +75,6 @@ export const GEGENZEICHNEN_EIGENER =
  * Marke in der Liste und Ueberschrift des Abschnitts zugleich.
  */
 export const BESTAETIGUNG_WARTET = 'Wartet auf Bestätigung'
-export const BESTAETIGUNG_WARTET_SATZ =
-  'Wartet auf Bestätigung durch einen anderen Verwalter oder Admin.'
 export const WARTET_LEER = 'Keine Abrechnung wartet auf Bestätigung.'
 export const WARTET_ERKLAERUNG =
   'Die Monatsabrechnung eines Monats lässt sich erst erzeugen, wenn alle seine Abrechnungen bestätigt sind.'

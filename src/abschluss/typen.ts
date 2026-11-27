@@ -9,17 +9,18 @@
  * src/lib/money.ts, angezeigt ausschliesslich ueber <Betrag cent={} />.
  */
 
+// Bargeldtyp, Entnahmezweck und Anlassart liegen in src/lib/, weil die Funktion
+// `mail-versand` (Spez 3.23) sie mitbenutzt; hier nur weitergereicht.
+import type { Anlassart } from '../lib/anlass'
+import type { Bargeldtyp, Entnahmezweck } from '../lib/bargeldtext'
+export type { Anlassart } from '../lib/anlass'
+export type { Bargeldtyp, Entnahmezweck } from '../lib/bargeldtext'
+
 /** Eine Zeile des Zaehlprotokolls (F-51). */
 export interface Zaehlzeile {
   stueckelungCent: number
   anzahl: number
 }
-
-/** Die Art eines Bargeldvorgangs. Die Richtung steckt im Typ (F-17). */
-export type Bargeldtyp = 'einlage' | 'entnahme' | 'trinkgeld'
-
-/** Wofuer Geld aus der Kasse entnommen wurde (Enum public.entnahme_zweck). */
-export type Entnahmezweck = 'feier' | 'baumaterial' | 'einkauf' | 'sonstiges'
 
 /**
  * Ein Bargeldvorgang, wie ihn die Liste der laufenden Periode zeigt.
@@ -110,12 +111,6 @@ export interface Abschlussergebnis {
   zeitraumVon: string
   zeitraumBis: string
 }
-
-/**
- * Wozu ein Abschluss gehoert. `unbekannt` traegt nur der Altbestand — die RPC
- * weist ihn fuer neue Buchungen mit SK056 ab.
- */
-export type Anlassart = 'betrieb' | 'probelauf' | 'schulung' | 'unbekannt'
 
 /**
  * Eine Zeile des Verlaufs (F-54) — gelesen aus public.v_kassenabschluss_stand.

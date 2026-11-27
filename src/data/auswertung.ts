@@ -5,10 +5,14 @@
 import type { Kassenclient } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import type {
-  AuswertungArtikelZeile, AuswertungArtikelGesamt, Gegenzeichnungsanteil, VerspaeteterBon,
-  Monatsabschluss, MonatsberichtDaten, MonatsabschlussAuftrag,
+  Gegenzeichnungsanteil, VerspaeteterBon, Monatsabschluss, MonatsabschlussAuftrag,
 } from '../auswertung/typen'
-import type { Anlassart } from '../abschluss/typen'
+// Abbildung und Roh-Typen des Berichts liegen in src/lib/monatsbericht.ts, weil
+// die Funktion `mail-versand` (Spez 3.23) denselben Bericht liest.
+import {
+  berichtDatenAusRoh, jePreislisteAusRoh, jeArtikelAusRoh,
+} from '../lib/monatsbericht'
+import type { MonatsberichtDaten, BerichtDatenRoh, ArtikelJePreislisteRoh, ArtikelJeArtikelRoh } from '../lib/monatsbericht'
 import { alsBerlinerZeitpunkt } from '../lib/datetime'
 import { zuAppError } from '../lib/errors'
 
@@ -45,47 +49,6 @@ function zeitraumArgs(zeitraum: AuswertungZeitraum): ZeitraumArgs {
     p_bis: zeitpunktOderNull(zeitraum.bis),
   } satisfies Record<keyof ZeitraumArgs, unknown>
   return args as unknown as ZeitraumArgs
-}
-
-interface ArtikelJePreislisteRoh {
-  artikel_id: string
-  artikel_bezeichnung: string
-  artikel_groesse: string | null
-  preisliste_id: string
-  preisliste_bezeichnung: string
-  preisliste_ist_standard: boolean
-  menge: number
-  umsatz_cent: number
-  rohertrag_cent: number | null
-  rohertrag_unvollstaendig: boolean
-}
-
-interface ArtikelJeArtikelRoh {
-  artikel_id: string
-  artikel_bezeichnung: string
-  artikel_groesse: string | null
-  menge: number
-  umsatz_cent: number
-  rohertrag_cent: number | null
-  rohertrag_unvollstaendig: boolean
-}
-
-function jePreislisteAusRoh(z: ArtikelJePreislisteRoh): AuswertungArtikelZeile {
-  return {
-    artikelId: z.artikel_id, artikelBezeichnung: z.artikel_bezeichnung, artikelGroesse: z.artikel_groesse,
-    preislisteId: z.preisliste_id, preislisteBezeichnung: z.preisliste_bezeichnung,
-    preislisteIstStandard: z.preisliste_ist_standard,
-    menge: z.menge, umsatzCent: z.umsatz_cent, rohertragCent: z.rohertrag_cent,
-    rohertragUnvollstaendig: z.rohertrag_unvollstaendig,
-  }
-}
-
-function jeArtikelAusRoh(z: ArtikelJeArtikelRoh): AuswertungArtikelGesamt {
-  return {
-    artikelId: z.artikel_id, artikelBezeichnung: z.artikel_bezeichnung, artikelGroesse: z.artikel_groesse,
-    menge: z.menge, umsatzCent: z.umsatz_cent, rohertragCent: z.rohertrag_cent,
-    rohertragUnvollstaendig: z.rohertrag_unvollstaendig,
-  }
 }
 
 export async function ladeAuswertungArtikel(client: Kassenclient, zeitraum: AuswertungZeitraum) {
@@ -188,149 +151,6 @@ export async function ladeVerspaeteteBons(
     nutzerId: z.nutzer_id,
     anzeigename: z.anzeigename,
   }))
-}
-
-interface BerichtDatenRoh {
-  schema_version: number
-  monat: string
-  zeitraum_von: string
-  zeitraum_bis: string
-  umsatz_gesamt_cent: number
-  rohertrag_gesamt_cent: number | null
-  rohertrag_gesamt_unvollstaendig: boolean
-  umsatz_artikel: ArtikelJePreislisteRoh[]
-  rangliste_artikel: ArtikelJeArtikelRoh[]
-  wareneingaenge: { wareneingang_id: string; lieferant_bezeichnung: string; lieferdatum: string; summe_cent: number }[]
-  kassenabschluesse: {
-    kassenabschluss_id: string
-    zeitraum_von: string
-    zeitraum_bis: string
-    soll_cent: number
-    ist_cent: number
-    differenz_cent: number
-    uebergabe_cent: number
-    korrigiert: boolean
-    gegengezeichnet: boolean
-    /** ERST AB schema_version 3 (Ergaenzung 3.10). */
-    anlass_art?: string
-    anlass_notiz?: string | null
-  }[]
-  uebergabe_summe_cent: number
-  /**
-   * ERST AB schema_version 2 (F-57). Eine gespeicherte Fassung 1 kennt diese
-   * Schluessel nicht, und der Monatsbericht ist unveraenderlich: Sie bleibt
-   * bitgleich, wie sie ist, und muss weiter rendern.
-   */
-  uebergabe_abschluss_cent?: number
-  uebergabe_zwischen_cent?: number
-  zwischenuebergaben?: {
-    bargeld_bewegung_id: string
-    uebergeben_am: string
-    gebucht_am: string
-    betrag_cent: number
-    person: string
-    kommentar: string | null
-    nachtraeglich: boolean
-  }[]
-  bestandsveraenderung: { artikel_id: string; artikel_bezeichnung: string; menge_veraendert: number }[]
-  hinweise: string[]
-}
-
-const ANLASSARTEN: readonly Anlassart[] = ['betrieb', 'probelauf', 'schulung', 'unbekannt']
-
-/**
- * DIE ZWEITE VERSIONSWEICHE (Ergaenzung 3.10). Erst Fassung 3 traegt den
- * Anlass je Abrechnung. Fassung 1 und 2 bleiben ohne, auch wenn ein Schluessel
- * dabeistuende: Ihr Anlass wurde nie festgehalten, und ein Bericht zeigt nie
- * ein Merkmal, das er beim Erzeugen nicht kannte.
- *
- * Ein unbekannter Wert in Fassung 3 kann es nach der Pruefbedingung
- * kassenabschluss_anlass_art_bekannt nicht geben. Kommt er doch, wird er nicht
- * durchgereicht (anlassMitNotiz zeigte sonst „undefined“), sondern als
- * fehlend gelesen, und die Konsole sagt es.
- */
-function anlassAusRoh(
-  schemaVersion: number,
-  art: string | undefined,
-  notiz: string | null | undefined,
-): { anlassArt: Anlassart | null; anlassNotiz: string | null } {
-  if (schemaVersion < 3 || art === undefined) return { anlassArt: null, anlassNotiz: null }
-  const bekannt = ANLASSARTEN.find((a) => a === art)
-  if (bekannt === undefined) {
-    console.warn(`Unbekannter Wert für „Wofür?“ im Monatsbericht: ${art}. Er wird als fehlend gelesen.`)
-    return { anlassArt: null, anlassNotiz: null }
-  }
-  return { anlassArt: bekannt, anlassNotiz: notiz ?? null }
-}
-
-/**
- * DIE VERSIONSWEICHE (F-57). Bis Fassung 1 kannte der Bericht genau eine
- * Uebergabesumme, und die stammte ausschliesslich aus den Kassenabschluessen.
- * Fassung 2 zerlegt sie in zwei Teile.
- *
- * FUER EINE ALTE FASSUNG IST uebergabeAbschlussCent = uebergabeSummeCent, und
- * das ist keine Notloesung, sondern die Wahrheit ueber jene Zahl: Zu ihrer
- * Zeit gab es keine Zwischenuebergabe, also bestand die Summe restlos aus dem
- * Abschlussanteil. Die Liste bleibt leer und der Zwischenanteil null.
- *
- * ALTE BERICHTE WERDEN DABEI NICHT RUECKWIRKEND RICHTIG. War eine fruehere
- * Entnahme in Wahrheit eine Uebergabe, bleibt sie es nur im Kommentartext —
- * nicht heilbar und nicht erkennbar. Wer Monate vergleicht, muss das wissen.
- */
-function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
-  const alt = roh.schema_version < 2
-
-  return {
-    schemaVersion: roh.schema_version,
-    monat: roh.monat,
-    zeitraumVon: roh.zeitraum_von,
-    zeitraumBis: roh.zeitraum_bis,
-    umsatzGesamtCent: roh.umsatz_gesamt_cent,
-    rohertragGesamtCent: roh.rohertrag_gesamt_cent,
-    rohertragGesamtUnvollstaendig: roh.rohertrag_gesamt_unvollstaendig,
-    umsatzArtikel: roh.umsatz_artikel.map(jePreislisteAusRoh),
-    ranglisteArtikel: roh.rangliste_artikel.map(jeArtikelAusRoh),
-    wareneingaenge: roh.wareneingaenge.map((w) => ({
-      wareneingangId: w.wareneingang_id,
-      lieferantBezeichnung: w.lieferant_bezeichnung,
-      lieferdatum: w.lieferdatum,
-      summeCent: w.summe_cent,
-    })),
-    kassenabschluesse: roh.kassenabschluesse.map((k) => ({
-      kassenabschlussId: k.kassenabschluss_id,
-      zeitraumVon: k.zeitraum_von,
-      zeitraumBis: k.zeitraum_bis,
-      sollCent: k.soll_cent,
-      istCent: k.ist_cent,
-      differenzCent: k.differenz_cent,
-      uebergabeCent: k.uebergabe_cent,
-      korrigiert: k.korrigiert,
-      gegengezeichnet: k.gegengezeichnet,
-      ...anlassAusRoh(roh.schema_version, k.anlass_art, k.anlass_notiz),
-    })),
-    uebergabeSummeCent: roh.uebergabe_summe_cent,
-    uebergabeAbschlussCent: alt
-      ? roh.uebergabe_summe_cent
-      : (roh.uebergabe_abschluss_cent ?? 0),
-    uebergabeZwischenCent: alt ? 0 : (roh.uebergabe_zwischen_cent ?? 0),
-    zwischenuebergaben: alt
-      ? []
-      : (roh.zwischenuebergaben ?? []).map((u) => ({
-          bargeldBewegungId: u.bargeld_bewegung_id,
-          uebergebenAm: u.uebergeben_am,
-          gebuchtAm: u.gebucht_am,
-          betragCent: u.betrag_cent,
-          person: u.person,
-          kommentar: u.kommentar,
-          nachtraeglich: u.nachtraeglich,
-        })),
-    bestandsveraenderung: roh.bestandsveraenderung.map((b) => ({
-      artikelId: b.artikel_id,
-      artikelBezeichnung: b.artikel_bezeichnung,
-      mengeVeraendert: b.menge_veraendert,
-    })),
-    hinweise: roh.hinweise,
-  }
 }
 
 interface MonatsabschlussRoh {

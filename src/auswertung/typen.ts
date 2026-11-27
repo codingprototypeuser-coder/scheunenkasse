@@ -3,33 +3,16 @@
 // `import type` — ein seitlicher Import, den der Uebersetzer restlos entfernt.
 
 import type { Anlassart, Entnahmezweck } from '../abschluss/typen'
+import type { MonatsberichtDaten } from '../lib/monatsbericht'
 
-/** Eine Zeile je Artikel UND Preisliste — F-60. */
-export interface AuswertungArtikelZeile {
-  artikelId: string
-  artikelBezeichnung: string
-  artikelGroesse: string | null
-  preislisteId: string
-  preislisteBezeichnung: string
-  /** true, wenn die Preisliste dieser Zeile die Standardliste ist (unveraenderter Wert aus preisliste.ist_standard, fuer die Kopfzeilen-Bildung). */
-  preislisteIstStandard: boolean
-  menge: number
-  umsatzCent: number
-  /** null heisst: kein einziger Einstandspreis der Gruppe war bekannt. */
-  rohertragCent: number | null
-  rohertragUnvollstaendig: boolean
-}
-
-/** Dieselben Zahlen, ueber alle Preislisten eines Artikels verdichtet — F-61/F-62. */
-export interface AuswertungArtikelGesamt {
-  artikelId: string
-  artikelBezeichnung: string
-  artikelGroesse: string | null
-  menge: number
-  umsatzCent: number
-  rohertragCent: number | null
-  rohertragUnvollstaendig: boolean
-}
+// Diese Typen liegen in src/lib/monatsbericht.ts, weil die Funktion
+// `mail-versand` (Spez 3.23) den Bericht ebenfalls liest; hier weitergereicht,
+// damit kein Aufrufer sich aendert.
+export type {
+  AuswertungArtikelZeile, AuswertungArtikelGesamt, MonatsberichtWareneingangZeile,
+  MonatsberichtKassenabschlussZeile, MonatsberichtBestandsZeile, MonatsberichtZwischenuebergabe,
+  MonatsberichtDaten,
+} from '../lib/monatsbericht'
 
 /** F-68. */
 export interface Gegenzeichnungsanteil {
@@ -48,107 +31,6 @@ export interface VerspaeteterBon {
   nachtraeglich: boolean
   nutzerId: string
   anzeigename: string
-}
-
-export interface MonatsberichtWareneingangZeile {
-  wareneingangId: string
-  lieferantBezeichnung: string
-  lieferdatum: string
-  summeCent: number
-}
-
-export interface MonatsberichtKassenabschlussZeile {
-  kassenabschlussId: string
-  /**
-   * timestamptz-Zeichenketten, deren OFFSET von der Sitzungszone des
-   * Schreibers abhaengt (z.B. "+00:00" aus einer UTC-Sitzung) — nie als Text
-   * schneiden oder vergleichen, immer ueber formatiereZeitpunkt (parst den
-   * Zeitpunkt, nicht den Text).
-   */
-  zeitraumVon: string
-  zeitraumBis: string
-  sollCent: number
-  istCent: number
-  differenzCent: number
-  uebergabeCent: number
-  korrigiert: boolean
-  gegengezeichnet: boolean
-  /**
-   * Wozu die Abrechnung gehoerte (Ergaenzung 3.10). ERST AB schema_version 3;
-   * ein gespeicherter Bericht der Fassung 1 oder 2 kennt ihn nicht und liefert
-   * null, nie einen erfundenen Wert. Die Summen zaehlen jeden Anlass mit.
-   */
-  anlassArt: Anlassart | null
-  anlassNotiz: string | null
-}
-
-export interface MonatsberichtBestandsZeile {
-  artikelId: string
-  artikelBezeichnung: string
-  mengeVeraendert: number
-}
-
-/**
- * Eine Tresoruebergabe waehrend des Monats (F-57) — Geld, das den Kasten
- * verlassen hat, ohne dass ein Kassenabschluss dazwischenlag.
- *
- * Sie traegt BEIDE Zeitpunkte, weil sie auseinanderfallen duerfen: Gezaehlt wird
- * sie zu dem Monat, in dem sie GESCHAH (uebergebenAm), eingetragen kann sie
- * spaeter worden sein.
- */
-export interface MonatsberichtZwischenuebergabe {
-  bargeldBewegungId: string
-  uebergebenAm: string
-  gebuchtAm: string
-  betragCent: number
-  person: string
-  kommentar: string | null
-  nachtraeglich: boolean
-}
-
-/** Spiegelbild des jsonb-Schemas aus dem Entwurf, Teil 1. */
-export interface MonatsberichtDaten {
-  schemaVersion: number
-  monat: string
-  /**
-   * timestamptz-Zeichenketten, deren OFFSET von der Sitzungszone des
-   * Schreibers abhaengt — siehe Kommentar an
-   * MonatsberichtKassenabschlussZeile.zeitraumVon. Nie schneiden, nie als
-   * Text vergleichen.
-   */
-  zeitraumVon: string
-  zeitraumBis: string
-  umsatzGesamtCent: number
-  rohertragGesamtCent: number | null
-  rohertragGesamtUnvollstaendig: boolean
-  umsatzArtikel: AuswertungArtikelZeile[]
-  ranglisteArtikel: AuswertungArtikelGesamt[]
-  wareneingaenge: MonatsberichtWareneingangZeile[]
-  kassenabschluesse: MonatsberichtKassenabschlussZeile[]
-  /**
-   * Alles, was in diesem Monat in den Tresor ging: die Summe der beiden
-   * Teile darunter. Der Schluessel behaelt seinen Namen und seine Bedeutung
-   * ueber den Schemawechsel hinweg (F-64).
-   */
-  uebergabeSummeCent: number
-  /**
-   * Der Anteil, der beim Zaehlen aus dem Kasten ging — die Zahl, die F-64 bis
-   * Fassung 1 allein kannte.
-   *
-   * DIE BEIDEN TEILE SIND DISJUNKT, und das ist beweisbar: Der Abschlussanteil
-   * ist `istCent − wechselgeldRestCent`, und eine Zwischenuebergabe hat den
-   * Kasten vor dem Zaehlen verlassen, steckt also nicht in `istCent`.
-   *
-   * Fuer einen Bericht der Fassung 1 steht hier die volle Summe: Zu seiner Zeit
-   * gab es keine Zwischenuebergabe.
-   */
-  uebergabeAbschlussCent: number
-  /** Der Anteil, der zwischendurch in den Tresor ging. Fassung 1: null. */
-  uebergabeZwischenCent: number
-  /** Leer bei einem Bericht der Fassung 1. */
-  zwischenuebergaben: MonatsberichtZwischenuebergabe[]
-  bestandsveraenderung: MonatsberichtBestandsZeile[]
-  hinweise: string[]
 }
 
 export interface Monatsabschluss {
