@@ -768,6 +768,33 @@ describe('Abschlussdetail', () => {
       expect(screen.getByText(BESTAETIGUNG_WARTET_SATZ)).toBeDefined()
       expect(screen.getByText(GEGENZEICHNEN_EIGENER)).toBeDefined()
     })
+
+    it('nennt am eigenen, mitgezählten Abschluss vor der Pflicht keinen Grund', () => {
+      // Der Grund steht genau dort, wo ein „fehlt“-Satz steht. Mitgezaehlt und
+      // vor der Pflicht fehlt nichts; der Satz laese sich sonst wie eine
+      // offene Aufgabe.
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          zeile={{
+            ...ZEILE,
+            bestaetigungPflichtig: false,
+            gegengezeichnet: true,
+            gegenzeichnerId: 'p-bernd',
+            gegengezeichnetAm: ZEILE.abgeschlossenAm,
+            mitZweiterPerson: true,
+          }}
+          beteiligte={[BERND]}
+          darfGegenzeichnen={false}
+          istEigenerAbschluss
+        />,
+      )
+
+      expect(screen.getByText(/^Mitgezählt von/)).toBeDefined()
+      expect(screen.queryByText(GEGENZEICHNUNG_FEHLT)).toBeNull()
+      expect(screen.queryByText(BESTAETIGUNG_WARTET_SATZ)).toBeNull()
+      expect(screen.queryByText(GEGENZEICHNEN_EIGENER)).toBeNull()
+    })
   })
 
   it('sperrt bei laeuft die Eingabefelder, nicht die Knöpfe', () => {

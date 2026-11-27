@@ -704,10 +704,15 @@ export function Abschlussdetail({
                 Fehlt bloss die Rolle, steht hier nichts: Wer nicht zeichnen
                 darf, braucht dazu keine Erklaerung an fremden Zahlen. Ist es
                 der EIGENE Abschluss, schon — sonst laese ein Verwalter den
-                Wartesatz und faende darunter weder Knopf noch Grund. */}
-            {stand !== 'bestaetigt' && !darfGegenzeichnen && istEigenerAbschluss && (
-              <p className="text-text-schwach">{GEGENZEICHNEN_EIGENER}</p>
-            )}
+                Wartesatz und faende darunter weder Knopf noch Grund. Er steht
+                genau dort, wo darueber ein „fehlt“-Satz steht: Vor der
+                Pflicht und mitgezaehlt fehlt nichts, und der Grund laese sich
+                dort wie eine offene Aufgabe. */}
+            {!darfGegenzeichnen &&
+              istEigenerAbschluss &&
+              (stand === 'wartet' || (stand === 'ohne_pflicht' && !mitgezaehlt)) && (
+                <p className="text-text-schwach">{GEGENZEICHNEN_EIGENER}</p>
+              )}
 
             {/* DIESELBE Bedingung wie `knopfSteht` weiter oben, und deshalb
                 DIESELBE Variable: Der Fokuseffekt haengt daran, ob dieser
