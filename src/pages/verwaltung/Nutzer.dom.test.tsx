@@ -530,7 +530,11 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
 
     await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
     expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('dialog', { name: 'Passwort von Bernd zurücksetzen' })).toBeTruthy()
+    // findByRole und nicht getByRole: getByText findet den Code schon im
+    // gerenderten, aber noch geschlossenen <dialog> — showModal() laeuft erst
+    // im Effekt danach. Unter Last in der CI lag eine Abfrage genau in diesem
+    // Fenster (main 115e73a, 27.11.2026) und sah noch keinen Dialog.
+    expect(await screen.findByRole('dialog', { name: 'Passwort von Bernd zurücksetzen' })).toBeTruthy()
   })
 
   it('fordert an, wenn kein Code vorliegt, und zeigt danach den geholten Code', async () => {
@@ -669,8 +673,10 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     // Der Titel unterscheidet den frisch angelegten Fall von einer
     // gewoehnlichen Ruecksetzung, deren Titel den Namen der Zeile traegt —
     // bisher nur benannt, nie geprueft. Den genauen Wortlaut pinnt die
-    // Zusicherung darunter, hier braucht es ihn nicht.
-    expect(screen.getByRole('dialog', { name: 'Startcode für Neu am Tresen' })).toBeTruthy()
+    // Zusicherung darunter, hier braucht es ihn nicht. findByRole aus demselben
+    // Grund wie beim Ruecksetzen oben: Der Code steht schon im noch
+    // geschlossenen <dialog>, showModal() folgt erst im Effekt.
+    expect(await screen.findByRole('dialog', { name: 'Startcode für Neu am Tresen' })).toBeTruthy()
   })
 
   it('meldet "X ist angelegt.", statt den Satz vor der Anzeige zu loeschen (Fix-Runde 3)', async () => {

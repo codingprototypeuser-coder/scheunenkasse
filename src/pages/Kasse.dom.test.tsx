@@ -239,7 +239,7 @@ function baue(rolle: Rolle | null = 'benutzer', eintraege: string[] = ['/']) {
   // JSX: Der Sperrsatz-Effekt haengt an `setzeSperrsatz`, und ein frisches
   // Objekt je Rendern liesse ihn bei jedem Durchlauf neu laufen — die Folge
   // der Aufrufe waere dann Rauschen statt Nachweis.
-  const sperre: Navigationssperre = { sperrsatz: null, setzeSperrsatz: vi.fn() }
+  const sperre: Navigationssperre = { sperrsatz: null, sperrrahmen: null, setzeSperrsatz: vi.fn() }
   const ergebnis = render(
     <NavigationssperreKontext.Provider value={sperre}>
       <SitzungKontext.Provider value={sitzungMit(profil)}>

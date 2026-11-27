@@ -106,14 +106,20 @@ import { useNavigationssperre } from './navigationssperreKontext'
  * - Warum der BEREITS AKTIVE Punkt uebersprungen wird: siehe beiPunkt.
  */
 
-const KASSE_VERLASSEN_TITEL = 'Kasse verlassen?'
+/**
+ * Titel und Bleiben-Knopf der Rueckfrage, wenn die sperrende Seite keinen
+ * eigenen Rahmen gibt (navigationssperreKontext.ts, Sperrrahmen). Die Kasse
+ * gibt keinen; „Einkauf erfassen“ gibt seit 3.21 „Seite verlassen?“.
+ */
+const KASSE_RAHMEN = { titel: 'Kasse verlassen?', bleiben: 'Auf der Kasse bleiben' }
 
 /** Wohin die Rueckfrage fuehren wuerde: ein Pfad oder das Abmelden. */
 type Ziel = { art: 'pfad'; zu: string } | { art: 'abmelden' }
 
 export function Shell({ breit = false }: { breit?: boolean }) {
   const { profil, abmelden } = useSession()
-  const { sperrsatz } = useNavigationssperre()
+  const { sperrsatz, sperrrahmen } = useNavigationssperre()
+  const rahmen = sperrrahmen ?? KASSE_RAHMEN
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [ziel, setZiel] = useState<Ziel | null>(null)
@@ -425,7 +431,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           Anpassung spaeter zurueck in einen Effekt schiebt. */}
       <Dialog
         offen={ziel !== null && sperrsatz !== null}
-        titel={KASSE_VERLASSEN_TITEL}
+        titel={rahmen.titel}
         onSchliessen={() => {
           setZiel(null)
         }}
@@ -458,7 +464,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
               setZiel(null)
             }}
           >
-            Auf der Kasse bleiben
+            {rahmen.bleiben}
           </Knopf>
           <Knopf className="min-h-touch-kasse" onClick={trotzdemVerlassen}>
             Trotzdem verlassen

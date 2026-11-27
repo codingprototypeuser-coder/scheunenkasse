@@ -1030,8 +1030,8 @@ export const HILFE = {
           über einen Gegenbeleg.
         </li>
         <li>
-          Ein erfasster, aber noch nicht gespeicherter Lieferschein löst beim
-          Verlassen der Seite eine Rückfrage aus.
+          Ein erfasster, aber noch nicht gespeicherter Einkauf löst beim
+          Verlassen der Seite die Rückfrage „Seite verlassen?“ aus.
         </li>
         <li>
           Lässt sich nicht speichern, steht der Grund als Satz neben dem Knopf,

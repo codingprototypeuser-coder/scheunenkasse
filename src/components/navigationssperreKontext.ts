@@ -6,9 +6,9 @@ import { createContext, useContext } from 'react'
  * ohne Antwort ist, und seit 3.19 auch, solange der Bon Positionen traegt
  * („Der offene Bon ist noch nicht kassiert und geht dabei verloren.“). Der
  * Buchungssatz geht vor; welcher gilt, entscheidet die Kasse. Ebenso setzt
- * src/pages/verwaltung/EinkaufNeu.tsx einen Satz, solange ein Lieferschein
- * ungespeichert ist oder ein Kassenzettel gelesen wird. Die Shell reicht den
- * Satz nur durch. Gelesen wird er an jedem
+ * src/pages/verwaltung/EinkaufNeu.tsx einen Satz, solange ein Einkauf
+ * ungespeichert ist oder ein Kassenzettel gelesen oder geprueft wird. Die
+ * Shell reicht den Satz nur durch. Gelesen wird er an jedem
  * Navigationspunkt und am Abmelden. Kein Datum, kein Store — Etappe 5
  * haelt bewusst keinen Kontext fuer Daten (Entwurf, „Architektur“).
  *
@@ -30,7 +30,24 @@ import { createContext, useContext } from 'react'
  */
 export interface Navigationssperre {
   sperrsatz: string | null
-  setzeSperrsatz(satz: string | null): void
+  /** null, solange kein Satz steht oder die sperrende Seite keinen Rahmen gab. */
+  sperrrahmen: Sperrrahmen | null
+  setzeSperrsatz(satz: string | null, rahmen?: Sperrrahmen): void
+}
+
+/**
+ * Titel der Rueckfrage und Beschriftung des Knopfs, der bleiben laesst.
+ *
+ * OHNE RAHMEN GILT DER DER KASSE („Kasse verlassen?“, „Auf der Kasse
+ * bleiben“): Sie war die erste und ist die haeufigste Seite, die sperrt, und
+ * ihre Aufrufe bleiben dadurch einstellig — die Faelle, die deren Folge
+ * zaehlen (Kasse.dom.test, Fall 31), bleiben unberuehrt. Jede andere Seite
+ * gibt ihren Rahmen mit; „Einkauf erfassen“ tut es seit 3.21, weil dort keine
+ * Kasse ist.
+ */
+export interface Sperrrahmen {
+  titel: string
+  bleiben: string
 }
 
 export const NavigationssperreKontext = createContext<Navigationssperre | null>(null)

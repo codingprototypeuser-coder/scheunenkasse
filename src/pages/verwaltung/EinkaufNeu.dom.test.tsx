@@ -118,7 +118,7 @@ async function baue() {
  * src/pages/Kasse.dom.test.tsx:174-181.
  */
 async function baueMitSperre() {
-  const sperre: Navigationssperre = { sperrsatz: null, setzeSperrsatz: vi.fn() }
+  const sperre: Navigationssperre = { sperrsatz: null, sperrrahmen: null, setzeSperrsatz: vi.fn() }
   const ergebnis = render(
     <NavigationssperreKontext.Provider value={sperre}>
       <MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>
@@ -145,6 +145,13 @@ function fuelleEineZeile() {
   fireEvent.change(preis, { target: { value: '10,00' } })
   fireEvent.blur(preis)
 }
+
+/**
+ * Titel und Bleiben-Knopf der Rueckfrage auf dieser Seite. Abgeschrieben und
+ * nicht importiert, aus demselben Grund wie die Saetze: Gemessen wird, was am
+ * Bildschirm steht.
+ */
+const RAHMEN = { titel: 'Seite verlassen?', bleiben: 'Auf der Seite bleiben' }
 
 describe('EinkaufNeu', () => {
   it('nennt Titel und Knopf mit den neuen Wörtern', async () => {
@@ -337,7 +344,7 @@ describe('EinkaufNeu', () => {
     expect(document.getElementById(grundId ?? '')?.textContent).toBe('Bitte in jeder Position den Preis eintragen.')
   })
 
-  it('sperrt die Navigation, solange ein ungebuchter Lieferschein steht', async () => {
+  it('sperrt die Navigation, solange ein ungespeicherter Einkauf steht', async () => {
     const { sperre } = await baueMitSperre()
     // Beim Oeffnen steht kein Lieferschein da: Das Datum ist vorbelegt, aber
     // eine leere Zeile ist nichts, was beim Verlassen verloren gehen koennte.
@@ -348,7 +355,8 @@ describe('EinkaufNeu', () => {
     // Konstante holt, prueft nur, dass sie sich selbst gleich ist. Gemessen
     // wird die Aussage des Satzes.
     expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(
-      expect.stringContaining('noch nicht gespeichert'),
+      'Auf dieser Seite steht ein Einkauf, der noch nicht gespeichert ist. Beim Verlassen ist er weg.',
+      RAHMEN,
     )
 
     fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
@@ -955,7 +963,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     const { sperre } = await baueMitSperre()
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
     waehleFoto()
-    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(SATZ_ZETTEL)
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(SATZ_ZETTEL, RAHMEN)
 
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
     // Lieferant allein ist kein Lieferschein: danach haelt nichts mehr fest.
@@ -965,14 +973,14 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
   it('F3b: lässt den Satz zum Kassenzettel vor dem Satz zum ungespeicherten Lieferschein gelten', async () => {
     const { sperre } = await baueMitSperre()
     fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '3' } })
-    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(expect.stringContaining('noch nicht gespeichert'))
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(expect.stringContaining('noch nicht gespeichert'), RAHMEN)
 
     waehleFoto()
-    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(SATZ_ZETTEL)
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(SATZ_ZETTEL, RAHMEN)
 
     // Nach dem Verwerfen steht der Lieferschein wieder da und haelt fest.
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
-    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(expect.stringContaining('noch nicht gespeichert'))
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(expect.stringContaining('noch nicht gespeichert'), RAHMEN)
   })
 
   it('F4: füllt nach „Übernehmen“ das Formular und merkt die Zuordnungen, ein Erfolg bleibt still', async () => {

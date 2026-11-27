@@ -12,6 +12,7 @@ import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
 import { leseGeldfeld } from '../../components/geldwert'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
+import type { Sperrrahmen } from '../../components/navigationssperreKontext'
 import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
 import { ladeZuordnungen, merkeZuordnungen } from '../../data/kassenzettel'
@@ -100,7 +101,7 @@ const SATZ_PREIS = 'Bitte in jeder Position den Preis eintragen.'
  * liest, sieht die Maske im Moment gar nicht mehr.
  */
 const UNGEBUCHT_SATZ =
-  'Auf dieser Seite steht ein Lieferschein, der noch nicht gespeichert ist. Beim Verlassen ist er weg.'
+  'Auf dieser Seite steht ein Einkauf, der noch nicht gespeichert ist. Beim Verlassen ist er weg.'
 
 /**
  * Der Satz der Navigationssperre, solange ein Kassenzettel gelesen oder
@@ -109,6 +110,13 @@ const UNGEBUCHT_SATZ =
  * diesem Moment gar nicht zu sehen.
  */
 const ZETTEL_SATZ = 'Ein Kassenzettel wird gerade gelesen oder geprüft. Beim Verlassen geht das Gelesene verloren.'
+
+/**
+ * Titel und Bleiben-Knopf der Rueckfrage auf dieser Seite (Spez 3.21). Ohne
+ * eigenen Rahmen zeigte die Shell den der Kasse, „Kasse verlassen?“ und „Auf
+ * der Kasse bleiben“ — hier ist aber keine Kasse.
+ */
+const RAHMEN: Sperrrahmen = { titel: 'Seite verlassen?', bleiben: 'Auf der Seite bleiben' }
 
 /**
  * Die geladene Liste plus das in der Erfassung Angelegte, ohne Doppel nach
@@ -388,7 +396,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Entsperren oder beim Abhaengen.
   useEffect(() => {
     if (setzeSperrsatz === null || sperrsatz === null) return
-    setzeSperrsatz(sperrsatz)
+    setzeSperrsatz(sperrsatz, RAHMEN)
     return () => {
       setzeSperrsatz(null)
     }

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Shell } from './Shell'
 import { NavigationssperreKontext } from './navigationssperreKontext'
+import type { Sperrrahmen } from './navigationssperreKontext'
 import { NichtGefunden } from '../pages/NichtGefunden'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
@@ -47,6 +48,7 @@ function baue(
   pfad = '/',
   sperrsatz: string | null = null,
   breit = false,
+  sperrrahmen: Sperrrahmen | null = null,
 ) {
   const sitzung: Sitzung = {
     phase: 'bereit',
@@ -59,7 +61,7 @@ function baue(
   }
 
   const baum = (satz: string | null) => (
-    <NavigationssperreKontext.Provider value={{ sperrsatz: satz, setzeSperrsatz: vi.fn() }}>
+    <NavigationssperreKontext.Provider value={{ sperrsatz: satz, sperrrahmen, setzeSperrsatz: vi.fn() }}>
       <SitzungKontext.Provider value={sitzung}>
         <MemoryRouter initialEntries={[pfad]}>
           <Routes>
@@ -873,6 +875,24 @@ describe('Rueckfrage vor dem Verlassen der Kasse', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByText('Startseite')).toBeDefined()
+  })
+
+  it('nimmt Titel und Bleiben-Knopf aus dem Rahmen der Seite, die sperrt', () => {
+    // „Einkauf erfassen" sperrt mit eigenem Rahmen: Dort ist keine Kasse, und
+    // „Auf der Kasse bleiben" waere eine falsche Angabe.
+    baue(ANNA, '/verwaltung/einkauf/neu', SPERRSATZ, false, {
+      titel: 'Seite verlassen?',
+      bleiben: 'Auf der Seite bleiben',
+    })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Bestand' }))
+
+    expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
+    expect(screen.queryByText('Kasse verlassen?')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Auf der Seite bleiben' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Lieferschein')).toBeDefined()
   })
 
   it('traegt an den beiden Knoepfen der Rueckfrage das Kassen-Beruehrungsziel', () => {

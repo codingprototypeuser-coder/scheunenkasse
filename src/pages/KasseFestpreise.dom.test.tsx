@@ -65,7 +65,7 @@ function baue(rolle: Rolle = 'verwalter') {
     phase: 'bereit', profil, email: 'anna@example.org', profilFehler: null,
     anmelden: () => Promise.resolve(), abmelden: vi.fn(() => Promise.resolve()), profilNeuLaden: vi.fn(),
   }
-  const sperre: Navigationssperre = { sperrsatz: null, setzeSperrsatz: vi.fn() }
+  const sperre: Navigationssperre = { sperrsatz: null, sperrrahmen: null, setzeSperrsatz: vi.fn() }
   return render(
     <NavigationssperreKontext.Provider value={sperre}>
       <SitzungKontext.Provider value={sitzung}>
