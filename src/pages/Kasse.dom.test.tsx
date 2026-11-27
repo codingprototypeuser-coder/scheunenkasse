@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
+import type { NavigateFunction } from 'react-router'
+import { useEffect } from 'react'
 import { Kasse, ZEITGRENZE_MS } from './Kasse'
 import { NavigationssperreKontext } from '../components/navigationssperreKontext'
 import type { Navigationssperre } from '../components/navigationssperreKontext'
@@ -8,6 +10,7 @@ import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import { kassiereBon, ladeKasse } from '../data/kasse'
 import { abonniereBestand, ladeBestandsmengen } from '../data/bestandLive'
+import { ladeSonderlisten } from '../data/preisliste'
 import type { LiveBestandHandler } from '../lib/useLiveBestand'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
 import type { Kassenantwort, Kassenartikel, Kassendaten } from '../kasse/typen'
@@ -41,6 +44,15 @@ vi.mock('../data/bestandLive', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../data/bestandLive')>()),
   abonniereBestand: vi.fn(),
   ladeBestandsmengen: vi.fn(),
+}))
+
+/**
+ * Der Dialog „Festpreise“ laedt beim Oeffnen seine Listen: ersetzt, damit der
+ * Client `{}` nichts anfasst. Fabrik mit Original, Rest des Moduls echt.
+ */
+vi.mock('../data/preisliste', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../data/preisliste')>()),
+  ladeSonderlisten: vi.fn(),
 }))
 
 const CLIENT = {} as Kassenclient
@@ -189,7 +201,34 @@ function sitzungMit(profil: NutzerProfil | null): Sitzung {
   }
 }
 
-function baue(rolle: Rolle | null = 'benutzer') {
+/**
+ * Der Standort der MemoryRouter und ihr `navigate`, nach jedem Commit der
+ * Probe neu gesetzt (dieselbe Figur wie in Abschluss.dom.test.tsx). Im Effekt
+ * und nicht beim Rendern, weil react(immutability) das Schreiben in fremde
+ * Werte beim Rendern meldet.
+ */
+const router: { ort: string; navigate: NavigateFunction | null } = { ort: '', navigate: null }
+
+function Standort() {
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    router.ort = pathname + search
+    router.navigate = navigate
+  })
+  return null
+}
+
+/** Navigiert innerhalb der laufenden MemoryRouter; die Seite bleibt eingehaengt. */
+function gehe(ziel: string) {
+  const navigate = router.navigate
+  if (navigate === null) throw new Error('Die Probe Standort ist noch nicht gerendert.')
+  act(() => {
+    void navigate(ziel)
+  })
+}
+
+function baue(rolle: Rolle | null = 'benutzer', eintraege: string[] = ['/']) {
   const profil: NutzerProfil | null =
     rolle === null ? null : { id: 'p-anna', anzeigename: 'Anna', rolle, aktiv: true }
   // EIN Objekt fuer die ganze Lebensdauer der Seite, nicht `value={{ … }}` im
@@ -200,8 +239,9 @@ function baue(rolle: Rolle | null = 'benutzer') {
   const ergebnis = render(
     <NavigationssperreKontext.Provider value={sperre}>
       <SitzungKontext.Provider value={sitzungMit(profil)}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={eintraege}>
           <Kasse client={CLIENT} />
+          <Standort />
         </MemoryRouter>
       </SitzungKontext.Provider>
     </NavigationssperreKontext.Provider>,
@@ -339,6 +379,9 @@ function auftragNr(index: number) {
 beforeEach(() => {
   vi.resetAllMocks()
   live = null
+  router.ort = ''
+  router.navigate = null
+  vi.mocked(ladeSonderlisten).mockResolvedValue([])
   vi.mocked(abonniereBestand).mockImplementation((_client, handler) => {
     live = handler
     return liveAbmelden
@@ -2754,5 +2797,62 @@ describe('Kasse: Verbindungshinweis (N-05)', () => {
     })
     // Dieselbe Stoerung dauert an, keine neue Frist.
     expect(verbindung().textContent).toBe(OFFLINE_SATZ)
+  })
+})
+
+
+describe('Kasse: Schnellzugriff „Festpreise“ (?aktion=festpreise)', () => {
+  it('oeffnet den Dialog nach dem Laden, laedt frisch und raeumt die Adresse auf', async () => {
+    baue('verwalter', ['/?aktion=festpreise'])
+
+    expect(await screen.findByRole('dialog', { name: 'Festpreise' })).toBeTruthy()
+    // Erster Ladevorgang plus das frische Laden des Oeffners.
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+    await waitFor(() => {
+      expect(router.ort).toBe('/')
+    })
+    // Der Wunsch ist verbraucht: kein drittes Laden, kein zweites Oeffnen.
+    expect(ladeKasse).toHaveBeenCalledTimes(2)
+  })
+
+  it('oeffnet fuer einen Benutzer keinen Dialog und verwirft den Wunsch', async () => {
+    baue('benutzer', ['/?aktion=festpreise'])
+    await warteAufKacheln()
+
+    await waitFor(() => {
+      expect(router.ort).toBe('/')
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
+  })
+
+  it('oeffnet bei gesperrtem Bon keinen Dialog und verwirft den Wunsch', async () => {
+    vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
+    baue('verwalter')
+    await fuelleBon()
+    await oeffneBezahlen()
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await screen.findAllByText('Keine Antwort vom Server')
+    fireEvent.click(bezahlenKnopf('Zurück'))
+
+    gehe('/?aktion=festpreise')
+
+    await waitFor(() => {
+      expect(router.ort).toBe('/')
+    })
+    expect(screen.queryByRole('dialog', { name: 'Festpreise' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Festpreise' }).getAttribute('disabled')).not.toBeNull()
+  })
+
+  it('oeffnet den Dialog weiter ueber den Knopf', async () => {
+    baue('verwalter')
+    await warteAufKacheln()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Festpreise' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Festpreise' })).toBeTruthy()
+    expect(router.ort).toBe('/')
   })
 })

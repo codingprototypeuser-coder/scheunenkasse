@@ -43,7 +43,9 @@ import type { Auftrag, Kassenantwort, Kassenartikel, Versuch } from '../kasse/ty
 import { formatiereZeitpunkt, geraetezeitJetzt } from '../lib/datetime'
 import { AppError, zuAppError } from '../lib/errors'
 import { rueckgeldCent } from '../lib/money'
+import type { Schnellkennung } from '../lib/navigation'
 import type { Kassenclient } from '../lib/supabase'
+import { useAktion } from '../lib/useAktion'
 import { useAsync } from '../lib/useAsync'
 import { useLiveBestand } from '../lib/useLiveBestand'
 import { useOnline } from '../lib/useOnline'
@@ -118,6 +120,10 @@ interface Warnung {
   titel: string
   saetze: string[]
 }
+
+/** Die Werte von `?aktion=`, die diese Seite kennt (src/lib/navigation.ts). */
+const AKTIONEN = ['festpreise'] as const satisfies readonly Schnellkennung[]
+type Aktion = (typeof AKTIONEN)[number]
 
 export function Kasse({ client }: { client: Kassenclient }) {
   const { profil } = useSession()
@@ -677,6 +683,70 @@ export function Kasse({ client }: { client: Kassenclient }) {
   }
 
   /**
+   * Oeffnet den Dialog „Festpreise“ — fuer den Knopf und fuer den Schnellzugriff
+   * `?aktion=festpreise` derselbe Weg.
+   *
+   * Der Dialog zeigt, was gilt, aus der Datenlast der Kasse. Die kann einen
+   * Abend alt sein: Inzwischen hat vielleicht ein anderes Geraet eingeschaltet
+   * oder ein Zeitfenster begonnen. Deshalb frisch laden, mit derselben Sperre
+   * wie der Neuladen-Knopf (R85/R127).
+   */
+  function oeffneFestpreise() {
+    if (gesperrt) return
+    setFestpreiseOffen(true)
+    beiNeuLaden()
+  }
+
+  /**
+   * SCHNELLZUGRIFF aus dem Menue (`/?aktion=festpreise`). Die Seite wartet auf
+   * ihre Daten und oeffnet dann den Dialog wie der Knopf; danach verschwindet
+   * der Parameter, damit ein Neuladen oder „Zurueck“ ihn nicht ein zweites Mal
+   * oeffnet.
+   *
+   * VERWORFEN, ohne Dialog, wird der Wunsch bei fehlender Rolle, bei
+   * gesperrtem Bon (die Buchung hat Vorrang, die Shell fragt beim Wechsel auf
+   * dieselbe Seite nicht mehr nach) und bei einem Ladefehler. Die Datenbank
+   * haette ohnehin abgelehnt; die Seite sagt es nicht, sie macht nur nichts.
+   *
+   * ZWEI SCHRITTE, nicht einer: `setFestpreiseOffen` geschieht beim Rendern
+   * (der Wunsch wird beim Erscheinen von `aktion` erfasst und beim Ende des
+   * ersten Ladens aufgeloest, wie in Abschluss.tsx), das frische Laden und
+   * das Aufraeumen der Adresse im Effekt. Ein Aufruf von oeffneFestpreise()
+   * im Effekt waere ein setState im Effekt (react(set-state-in-effect)).
+   * Beides zusammen ist, was oeffneFestpreise() fuer den Knopf tut.
+   */
+  const { aktion, erledigt } = useAktion(AKTIONEN)
+  const [gesehen, setGesehen] = useState<Aktion | null>(null)
+  const [wunsch, setWunsch] = useState(false)
+  const [nachladen, setNachladen] = useState(false)
+
+  if (aktion !== gesehen) {
+    setGesehen(aktion)
+    if (aktion !== null) {
+      setWunsch(true)
+      setNachladen(false)
+    }
+  }
+  if (wunsch && zustand.phase !== 'laedt') {
+    setWunsch(false)
+    const oeffnen = zustand.phase === 'bereit' && darfVerwalten && !gesperrt
+    if (oeffnen) setFestpreiseOffen(true)
+    setNachladen(oeffnen)
+  }
+
+  useEffect(() => {
+    // Die Wache `aktion === null` ist Pflicht: `erledigt` wechselt mit jeder
+    // Adresse seine Identitaet, ohne sie liefe der Effekt endlos.
+    if (aktion === null || wunsch) return
+    // Ohne die Wache von beiNeuLaden: Die Sperre sitzt in useAsync (R127), und
+    // ein laufender Durchlauf wird dort nachgeholt. Mit `laedtNach` in der
+    // Liste riefe jeder Wechsel des Flags den Effekt erneut, und der Wunsch
+    // verbraeuchte sich nie.
+    if (nachladen) neuLaden()
+    erledigt()
+  }, [aktion, wunsch, nachladen, neuLaden, erledigt])
+
+  /**
    * WENN DER TRESEN ZURUECKKOMMT, wird nachgeladen (Entscheidung des Nutzers
    * vom 08.09.2026).
    *
@@ -868,15 +938,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
       symbol="einschalten"
       className="min-h-touch-kasse shrink-0"
       disabled={gesperrt}
-      onClick={() => {
-        if (gesperrt) return
-        setFestpreiseOffen(true)
-        // Der Dialog zeigt, was gilt, aus der Datenlast der Kasse. Die kann
-        // einen Abend alt sein: Inzwischen hat vielleicht ein anderes Geraet
-        // eingeschaltet oder ein Zeitfenster begonnen. Deshalb frisch laden,
-        // mit derselben Sperre wie der Neuladen-Knopf (R85/R127).
-        beiNeuLaden()
-      }}
+      onClick={oeffneFestpreise}
     >
       Festpreise
     </Knopf>
