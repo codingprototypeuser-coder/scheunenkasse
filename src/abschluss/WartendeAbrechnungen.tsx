@@ -47,7 +47,15 @@ export function WartendeAbrechnungen({
         {BESTAETIGUNG_WARTET}
       </h2>
 
-      {zustand.phase === 'laedt' && <Warten text="Die wartenden Abrechnungen werden geladen …" />}
+      {/* Nach jeder Bestaetigung laedt die Seite nach, und die Phase bleibt
+          dabei 'bereit' (useAsync, R61). Aus leerer Liste heraus traegt dann
+          <Warten> die Flaeche und nicht der Leersatz: Der behauptete sonst
+          „keine“, bevor die Antwort da ist. Steht schon eine Liste, bleibt sie
+          unter aria-busy stehen. Vorbild Bestand.tsx (`leerSatzSteht`). */}
+      {(zustand.phase === 'laedt' ||
+        (zustand.phase === 'bereit' && zustand.laedtNach && zustand.daten.length === 0)) && (
+        <Warten text="Die wartenden Abrechnungen werden geladen …" />
+      )}
 
       {/* Ruling R64: Der Kasten bringt die Handlung mit, die sein Satz
           verlangt. */}
@@ -65,7 +73,7 @@ export function WartendeAbrechnungen({
         </Hinweis>
       )}
 
-      {zustand.phase === 'bereit' && zustand.daten.length === 0 && (
+      {zustand.phase === 'bereit' && !zustand.laedtNach && zustand.daten.length === 0 && (
         <p className="text-text-schwach">{WARTET_LEER}</p>
       )}
 

@@ -275,6 +275,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   // Verlaufs. Unter Verwalter wird er gar nicht erst gefragt: Die Seite zeigt
   // ihn dort nicht. ANZEIGE, NICHT DURCHSETZUNG (N-13) — was ankommt,
   // entscheidet die Policy kassenabschluss_lesen.
+  //
+  // DIE ZWEITE ABHAENGIGKEIT `siehtAlle` (der Kopf von useAsync verlangt, das
+  // hier auszuschreiben): Sie wechselt, wenn sich das Profil oder die Rolle
+  // waehrend der Sitzung aendert. Dann bleibt die Phase auf
+  // 'bereit' und nur `laedtNach` wird wahr. Das ist hier richtig: Unter
+  // Verwalter rendert die Seite den Abschnitt gar nicht, und wird `siehtAlle`
+  // wahr, traegt WartendeAbrechnungen das Nachladen aus der leeren Liste mit
+  // <Warten> statt mit dem Leersatz.
   const wartende = useAsync(
     () => (siehtAlle ? ladeWartendeAbschluesse(client) : Promise.resolve([])),
     [client, siehtAlle],
@@ -833,8 +841,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    * verletzten Uebergabeformel und die Gegenzeichnung haengen alle an der
    * ZEILE. Ohne das Nachziehen erschiene nach einer Korrektur zwar die neue
    * Korrekturzeile, aber der „Korrigierte Stand" rechnete weiter mit den alten
-   * Werten, und im offenen Dialog stuende nach dem Gegenzeichnen weiter
-   * „Dieser Abschluss ist nicht gegengezeichnet."
+   * Werten, und im offenen Dialog stuende nach dem Bestaetigen weiter der
+   * Wartesatz (`BESTAETIGUNG_WARTET_SATZ`) oder vor der Pflicht
+   * `GEGENZEICHNUNG_FEHLT`, „Diese Abrechnung ist noch von keiner zweiten
+   * Person bestätigt.“
    *
    * ABGELEITET STATT NACHGEPFLEGT, und die Kopie ist der Rueckfall: Ein
    * Effekt, der die Kopie bei jeder Ankunft des Verlaufs neu setzte, waere die
@@ -952,9 +962,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Detail und Zeile zusammen. IN DIESER REIHENFOLGE: `ladeDetail` setzt den
-   * Ladefehler synchron zurueck, bevor es wartet. Liefe es zweitens, loeschte
-   * es einen Fehler des Nachziehens, der schon angekommen sein koennte.
+   * Detail und Zeile zusammen. DIE REIHENFOLGE IST GLEICHGUELTIG: Beide
+   * starten synchron, und `ladeDetail` setzt den Ladefehler zurueck, bevor es
+   * zum ersten Mal wartet. Ein Fehler des Nachziehens kommt erst nach dessen
+   * `await` an, also immer nach diesem Zuruecksetzen, gleich wer zuerst steht.
    */
   function ladeDetailUndZeile(abschlussId: string) {
     void ladeDetail(abschlussId)

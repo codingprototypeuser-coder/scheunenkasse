@@ -116,6 +116,23 @@ describe('WartendeAbrechnungen', () => {
     expect(screen.queryByRole('list')).toBeNull()
   })
 
+  it('behauptet beim Nachladen aus leerer Liste keinen Leerzustand', () => {
+    // Nach jeder Bestaetigung laedt die Seite nach. Stuende dabei der
+    // Leersatz, laese man „Keine Abrechnung wartet“, bevor die Antwort da ist;
+    // stattdessen traegt <Warten> die Flaeche (Vorbild Bestand.tsx).
+    render(
+      <WartendeAbrechnungen
+        zustand={{ phase: 'bereit', daten: [], fehler: null, laedtNach: true }}
+        beiErneutLaden={() => {}}
+        beiOeffnen={() => {}}
+      />,
+    )
+
+    expect(screen.queryByText(WARTET_LEER)).toBeNull()
+    expect(screen.getByText('Die wartenden Abrechnungen werden geladen …')).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: BESTAETIGUNG_WARTET })).toBeDefined()
+  })
+
   it('nennt Überschrift, Anzahl und Erklärung', () => {
     render(
       <WartendeAbrechnungen
