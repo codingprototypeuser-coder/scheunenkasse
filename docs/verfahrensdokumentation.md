@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.16 · Stand 26.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.17 · Stand 27.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -47,6 +47,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.14 | 25.11.2026 | — (Entwurf) | **Richtigstellung der Systembeschreibung.** Kapitel 2.4 sagte bis hierher, das Gerät puffere bei einem Verbindungsabbruch kurzzeitig und sende nach. Das war nie gebaut. Ein Bon ohne Antwort bleibt gesperrt am Bildschirm und wird von Hand erneut gesendet (nie doppelt gebucht) oder nach einer Warnung verworfen (dann doppelt, wenn derselbe Verkauf neu erfasst wird und der erste Bon angekommen war). Neu ist nur eine Anzeige an Kasse und Bestandsseite, wenn eine Störung länger als fünf Sekunden dauert (Spezifikation 3.13). Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.15 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2 und 3.3: Eine Lieferposition hält die Zahl der Flaschen je gelieferter Einheit fest, also die Kastengröße, 1 bei einzeln gekauften Flaschen oder die Größe einer Packung (Spezifikation 3.15). Keine neue Tabelle oder Spalte, keine Änderung an Rechten oder Sperren; der Einkaufsbeleg bleibt unveränderlich. |
 | 0.1.16 | 26.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.2, 3.3 und 3.6: Seit Spezifikation 3.17 lässt sich eine Lieferung aus dem Foto eines Kassenzettels vorbereiten. Das Foto wird auf dem Gerät gelesen und nicht gespeichert. Gebucht wird weiter nur mit „Lieferung speichern“. Neu ist eine Tabelle gemerkter Zuordnungen, änderbare Hilfsdaten ohne Belegcharakter. Keine Änderung an Buchungen, Rechenwegen oder Sperren. Der Kopf des Dokuments nennt wieder die geltende Fassung; er stand bei 0.1.15 noch auf 0.1.14. |
+| 0.1.17 | 27.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.3 und 4.3: Jede neue Abrechnung wartet auf die Bestätigung durch einen anderen Verwalter oder Admin (Spezifikation 3.22); die Monatsabrechnung eines Monats entsteht erst, wenn alle seine Abrechnungen bestätigt sind. Die Bestätigung ist die dritte Ausnahme der Änderungssperre, gebaut wie die erste. Abrechnen bleibt sofort und allein möglich. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -91,7 +92,7 @@ Differenz niemandem zurechenbar.
 | **Gegenbon** | bei jedem Storno | eigene Nummer aus demselben Zähler, gespiegelte Positionen, Verweis auf den zurückgenommenen Bon, Vermerk ob Geld zurückfloss |
 | **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener; eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht), bei „Sonstiges“ mit Pflichtkommentar |
 | **Kasseneröffnung** | vor dem ersten Verkauf | Zeitpunkt vom Server, gezähltes Wechselgeld |
-| **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Gegenzeichnung |
+| **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Mitzählen einer zweiten Person, Bestätigung durch einen anderen Verwalter oder Admin |
 | **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Einheit (Kasten, Flasche oder Packung), Preise |
 | **Inventur** | bei jeder Zählung | gezählte Mengen gegen Sollbestand, bewertete Differenz |
 | **Monatsabschluss** | auf Anforderung | Auswertung eines Monats, als Fassung geführt |
@@ -139,7 +140,7 @@ weiter in den Fachbegriffen; die wichtigsten Paare:
 | Bargeldvorgang (Einlage, Entnahme, Trinkgeld) | Geldeintrag („Geld eingelegt“, „Geld entnommen“, „Trinkgeld“) |
 | Sollbestand, Ist, Differenz | Erwartet, Gezählt, Unterschied |
 | Übergabebetrag | In den Tresor |
-| Gegenzeichnung | zweite Person („Mitgezählt von …“, „Bestätigt von …“) |
+| Gegenzeichnung | zweite Person („Mitgezählt von …“, „Bestätigt von …“, „Wartet auf Bestätigung“) |
 | Anlass Betrieb, Probelauf, Schulung | „Wofür?“: Echter Abend, Test, Übung |
 | Storno, Gegenbon | Rücknahme, Rücknahme-Bon |
 | Artikel, Kategorie | Getränk, Gruppe |
@@ -274,7 +275,9 @@ den Tresor“). Soll mehr Wechselgeld bleiben, als gezählt wurde, weist die Mas
 darauf hin, ohne das Buchen zu sperren. Eine Gegenzeichnung durch eine zweite
 Person („Zweite Person hat mitgezählt (freiwillig)“) ist möglich und erwünscht,
 aber nicht erzwungen — ein fehlender zweiter Mensch soll den Abschluss nicht
-blockieren.
+blockieren. Die Bestätigung durch einen anderen Verwalter oder Admin kann
+später kommen; Pflicht ist sie seit Spezifikation 3.22 erst für die
+Monatsabrechnung (Kapitel 4.3).
 
 Ein **nicht übertragener Bon blockiert den Abschluss auf diesem Gerät**:
 Solange der Zwischenspeicher eines Geräts Einträge hält, zählte der Abschluss
@@ -465,7 +468,7 @@ Es gibt **keinen Schalter, der die Sperre vorübergehend aufhebt**. Ein solcher
 Schalter wäre von jeder anderen Funktion und aus der Verwaltungsoberfläche
 setzbar — also genau die Umgehung, die er verhindern soll.
 
-**Zwei Ausnahmen, und nur zwei:**
+**Drei Ausnahmen, und nur drei:**
 
 1. **Die nachträgliche Gegenzeichnung eines Kassenabschlusses.** Erlaubt ist
    ausschließlich, Gegenzeichner und Zeitpunkt **gemeinsam und nur von leer
@@ -474,7 +477,13 @@ setzbar — also genau die Umgehung, die er verhindern soll.
    unverändert bleibt. Der Unterschied ist wesentlich: Eine später ergänzte
    Spalte ist damit automatisch mitgeschützt, statt still änderbar zu werden.
    Ein zweites Gegenzeichnen und ein Zurücknehmen sind ausgeschlossen.
-2. **Das Löschen eines Preisstands zu einem nie gebuchten Artikel.** Wird ein
+2. **Die Bestätigung eines Kassenabschlusses.** Erlaubt ist ausschließlich,
+   bestätigende Person und Zeitpunkt **gemeinsam und nur von leer aus** zu
+   setzen; alles Übrige bleibt unverändert, auch hier als Differenzvergleich.
+   Ein zweites Bestätigen und ein Zurücknehmen sind ausgeschlossen. Seit
+   Spezifikation 3.22 ist sie der Weg der nachträglichen zweiten Person;
+   die bestätigende Person ist nie die zählende.
+3. **Das Löschen eines Preisstands zu einem nie gebuchten Artikel.** Wird ein
    Artikel gelöscht, der in keinem Bon, keiner Bestandsbewegung, keinem
    Wareneingang und keiner Inventur vorkommt, darf sein Preisstand mitgehen. Die
    Bedingung fragt die Daten, nicht den Aufrufer, und sie fragt alle vier
@@ -775,10 +784,15 @@ oder nachträglich. **Niemand gegenzeichnet den eigenen Abschluss** — das ist
 eine Bedingung in der Datenbank und keine Frage der Oberfläche; eine ausgegraute
 Auswahl belegt nichts.
 
-Die Gegenzeichnung ist **nicht erzwungen**: Ein fehlender zweiter Mensch soll
-den Abschluss nicht blockieren. Stattdessen wird ausgewertet, **wie oft** sie
-tatsächlich stattfindet. So wird sichtbar, ob das Vier-Augen-Prinzip gelebt
-wird, statt dass es auf dem Papier steht.
+Das **Mitzählen** beim Abrechnen bleibt freiwillig. Die **Bestätigung** durch
+einen anderen Verwalter oder Admin ist seit Spezifikation 3.22 Pflicht für
+jede neue Abrechnung. Sie blockiert das Abrechnen nicht, ein fehlender zweiter
+Mensch hält den Abend also nicht auf, wohl aber die Monatsabrechnung. Diese
+entsteht für einen Monat erst, wenn keine seiner Abrechnungen mehr auf
+Bestätigung wartet (SK130). Die Datenbank setzt beides durch, nicht die
+Oberfläche. Abrechnungen, die gebucht wurden, bevor die Regel eingespielt
+war, sind davon ausgenommen und blockieren nichts. Weiter ausgewertet wird,
+**wie oft** eine zweite Person mitgezählt oder bestätigt hat.
 
 **Bei der Übergabe an den Tresor im laufenden Betrieb wird bewusst keine
 empfangende Person erfasst** (seit dem 20.09.2026). Der Tresor ist ein Ort, und

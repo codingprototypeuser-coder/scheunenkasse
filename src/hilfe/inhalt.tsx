@@ -215,12 +215,13 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Zweite Person',
     erklaerung: (
       <>
-        Eine zweite Person bestätigt die Abrechnung: entweder gleich beim
-        Abrechnen über „Zweite Person hat mitgezählt (freiwillig)“ oder später
-        in der Ansicht der Abrechnung mit „Abrechnung bestätigen“. Beides ist
-        freiwillig, und niemand bestätigt die eigene Abrechnung. Später
-        bestätigen dürfen nur Verwalter und Admin. Früher: Gegenzeichnung,
-        gegenzeichnen.
+        Eine zweite Person bestätigt die Abrechnung. Beim Abrechnen kann
+        jemand mit „Zweite Person hat mitgezählt (freiwillig)“ festhalten,
+        dass er mitgezählt hat; das bleibt freiwillig. Bestätigt werden muss
+        jede neue Abrechnung von einem anderen Verwalter oder Admin mit
+        „Abrechnung bestätigen“, bis dahin steht sie als „Wartet auf
+        Bestätigung“ da. Niemand bestätigt die eigene Abrechnung.
+        Früher: Gegenzeichnung, gegenzeichnen.
       </>
     ),
   },
@@ -776,13 +777,19 @@ export const HILFE = {
           Namen weiter; ohne Teilen-Fenster wird der Text kopiert.
         </li>
         <li>
-          Die Liste der früheren Abrechnungen darunter zeigt die letzten
-          zwanzig; „Ansehen“ öffnet eine davon. Dort steht „Abrechnung
-          bestätigen“ für die zweite Person.
+          Die Liste der früheren Abrechnungen zeigt die letzten zwanzig;
+          „Ansehen“ öffnet eine davon. Verwalter und Admin sehen darüber den
+          Abschnitt „Wartet auf Bestätigung“ mit allen Abrechnungen, die noch
+          bestätigt werden müssen, und bestätigen sie dort mit „Abrechnung
+          bestätigen“.
         </li>
         <li>
-          Die eigene Abrechnung bestätigt niemand selbst. Dafür braucht es eine
-          zweite Person.
+          Die eigene Abrechnung bestätigt niemand selbst. Das übernimmt ein
+          anderer Verwalter oder Admin.
+        </li>
+        <li>
+          Abrechnen geht immer sofort. Die Bestätigung kann später kommen; erst
+          die Monatsabrechnung des Monats wartet auf sie.
         </li>
         <li>
           Bricht beim Abrechnen die Verbindung ab, ist ein zweiter Versuch
@@ -1335,6 +1342,12 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>Der laufende Monat wird abgelehnt; der Monat muss vorbei sein.</li>
+        <li>
+          Warten in dem Monat noch Abrechnungen auf Bestätigung, steht das neben
+          „Neu erzeugen“, und die Monatsabrechnung entsteht erst danach.
+          Bestätigt werden sie unter „Abrechnung“, Abschnitt „Wartet auf
+          Bestätigung“.
+        </li>
         <li>
           Ein erzeugter Bericht ändert sich nie mehr. Ein neuer Stand entsteht
           daneben, der alte bleibt lesbar.
