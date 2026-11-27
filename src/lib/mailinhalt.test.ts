@@ -382,6 +382,14 @@ describe('Unlesbare Daten', () => {
     ['Geldeintrag ohne Betrag', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], betrag_cent: null }])],
     ['bericht_daten kein Objekt', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, bericht_daten: 'x' } })],
     ['bericht_daten leer', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, bericht_daten: {} } })],
+    ['bericht_daten ohne hinweise', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, bericht_daten: { ...BERICHT_V1, hinweise: undefined } } })],
+    ['bericht_daten mit Hinweis kein Text', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, bericht_daten: { ...BERICHT_V1, hinweise: [null] } } })],
+    ['Lieferung ohne Lieferant', mitDaten(MAIL_MONAT, {
+      monatsabrechnung: {
+        ...DATEN_MONAT.monatsabrechnung,
+        bericht_daten: { ...BERICHT_V1, wareneingaenge: [{ ...BERICHT_V1.wareneingaenge[0], lieferant_bezeichnung: undefined }] },
+      },
+    })],
     ['monat unlesbar', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, monat: '2026-13' } })],
     ['version 0', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, version: 0 } })],
     ['ohne monatsabrechnung', mitDaten(MAIL_MONAT, {})],

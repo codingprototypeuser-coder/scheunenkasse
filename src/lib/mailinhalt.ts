@@ -305,6 +305,15 @@ function monatsabrechnungAusRoh(wert: unknown): Monatsabrechnung {
   } catch {
     throw new MailinhaltFehler(`${s}.bericht_daten`)
   }
+  // Was das Blatt als Text unveraendert setzt, muss Text sein. Betraege und
+  // Zeitpunkte brauchen das nicht: formatCent und formatiereZeitpunkt sagen
+  // bei einem fehlenden Wert „unbekannt“.
+  if (!Array.isArray(bericht.hinweise) || !bericht.hinweise.every((h) => typeof h === 'string')) {
+    throw new MailinhaltFehler(`${s}.bericht_daten.hinweise`)
+  }
+  if (!bericht.wareneingaenge.every((w) => typeof w.lieferantBezeichnung === 'string')) {
+    throw new MailinhaltFehler(`${s}.bericht_daten.wareneingaenge`)
+  }
   return {
     monat,
     version,
