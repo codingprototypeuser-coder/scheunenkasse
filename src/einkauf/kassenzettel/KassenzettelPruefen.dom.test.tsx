@@ -318,7 +318,7 @@ describe('KassenzettelPruefen, Verwerfen', () => {
     expect(onVerwerfen).not.toHaveBeenCalled()
     const frage = screen.getByRole('dialog', { name: 'Kassenzettel verwerfen?' })
     expect(within(frage).getByText(
-      'Was hier gewählt wurde, geht verloren. Die Lieferung darunter bleibt, wie sie war.',
+      'Was hier gewählt wurde, geht verloren. Der Einkauf darunter bleibt, wie er war.',
     )).toBeDefined()
     // „Abbrechen“ steht zuerst (Rueckfrage), der Bestaetigungsknopf ist rot.
     const knoepfe = within(frage).getAllByRole('button')

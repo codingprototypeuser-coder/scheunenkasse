@@ -561,8 +561,8 @@ describe('zusammenfassungSatz', () => {
 describe('SPERRSATZ', () => {
   it('traegt je Sperre ihren Satz', () => {
     expect(SPERRSATZ).toEqual({
-      flaschen: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte die Lieferung aufteilen.',
-      anzahl: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Stück. Bitte die Lieferung aufteilen.',
+      flaschen: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte den Einkauf aufteilen.',
+      anzahl: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Stück. Bitte den Einkauf aufteilen.',
       preis: 'Ein Rabatt ist größer als der Preis seiner Zeile. Bitte Rabatt und Preis prüfen.',
       hoechstpreis: 'Ein Preis liegt über dem Höchstwert für eine Lieferzeile. Bitte den Preis prüfen.',
     })

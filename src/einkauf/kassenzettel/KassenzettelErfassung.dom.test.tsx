@@ -236,9 +236,9 @@ describe('KassenzettelErfassung: Ablauf', () => {
       const hinweis = await screen.findByRole('alert')
       expect(within(hinweis).getByRole('heading', { name: 'Der Kassenzettel wurde nicht gelesen' })).toBeDefined()
       expect(within(hinweis).getByText(FEHLER_SATZ[art])).toBeDefined()
-      expect(within(hinweis).getByText('Die Lieferung lässt sich weiter von Hand erfassen.')).toBeDefined()
+      expect(within(hinweis).getByText('Der Einkauf lässt sich weiter von Hand erfassen.')).toBeDefined()
       expect(onVerwerfen).not.toHaveBeenCalled()
-      fireEvent.click(within(hinweis).getByRole('button', { name: 'Zurück zur Lieferung' }))
+      fireEvent.click(within(hinweis).getByRole('button', { name: 'Zurück zum Einkauf' }))
       expect(onVerwerfen).toHaveBeenCalledTimes(1)
       expect(wz.freigeben).toHaveBeenCalledTimes(1)
     },
@@ -298,7 +298,7 @@ describe('KassenzettelErfassung: Ablauf', () => {
     ).toBeDefined()
     // Ohne Summe stimmt die Probe nicht: Es wird zweimal gelesen.
     expect(wz.lies).toHaveBeenCalledTimes(2)
-    fireEvent.click(screen.getByRole('button', { name: 'Zurück zur Lieferung' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Einkauf' }))
     expect(onVerwerfen).toHaveBeenCalledTimes(1)
   })
 

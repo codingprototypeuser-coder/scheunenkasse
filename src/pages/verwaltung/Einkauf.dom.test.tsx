@@ -131,7 +131,7 @@ describe('Einkauf', () => {
     expect(await screen.findByText(/noch keine Lieferung/i)).toBeDefined()
     // Das ZIEL und nicht nur die Anwesenheit (Befund K3): Ein Verweis, der
     // nirgendwohin fuehrt, sieht in einer blossen Existenzpruefung richtig aus.
-    expect(screen.getByRole('link', { name: /lieferung erfassen/i }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /einkauf erfassen/i }).getAttribute('href')).toBe(
       '/verwaltung/einkauf/neu',
     )
     expect(screen.queryByRole('table')).toBeNull()

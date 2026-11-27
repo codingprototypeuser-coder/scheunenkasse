@@ -447,7 +447,7 @@ describe('sperrgruende', () => {
   it('eine Uebernahmesperre steht mit ihrem Satz am Ende', () => {
     const z = fuehreAus(start(), { art: 'offeneWeglassen' })
     expect(sperrgruende(z, mitSperren(['flaschen']))).toEqual([SPERRSATZ.flaschen])
-    expect(SPERRSATZ.flaschen).toBe('Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte die Lieferung aufteilen.')
+    expect(SPERRSATZ.flaschen).toBe('Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte den Einkauf aufteilen.')
   })
 
   it('Reihenfolge: Lieferant, offen, Packung, Anzahl, Preis, dann die Uebernahmesperren (Ruling 7)', () => {
@@ -470,7 +470,7 @@ describe('sperrgruende', () => {
     ])
   })
 
-  it('je Zeile nur die erste Luecke, wie in „Lieferung erfassen“', () => {
+  it('je Zeile nur die erste Luecke, wie in „Einkauf erfassen“', () => {
     const z = fuehreAus(start(), { art: 'offeneWeglassen' }, waehle(2, 'g1', packung(null)), { art: 'anzahlText', nr: 2, text: 'x' })
     expect(sperrgruende(z, OHNE_SPERRE)).toEqual([S_PACKUNG])
   })

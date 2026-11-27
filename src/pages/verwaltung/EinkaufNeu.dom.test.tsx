@@ -149,8 +149,8 @@ function fuelleEineZeile() {
 describe('EinkaufNeu', () => {
   it('nennt Titel und Knopf mit den neuen Wörtern', async () => {
     await baue()
-    expect(screen.getByRole('heading', { name: 'Lieferung erfassen' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Lieferung speichern' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Einkauf erfassen' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Einkauf speichern' })).toBeDefined()
   })
 
   it('zeigt je Position die Flaschen je Kasten und, sobald eine Anzahl steht, den Zugang in Stück', async () => {
@@ -192,11 +192,11 @@ describe('EinkaufNeu', () => {
   it('zieht nach dem Buchen eine NEUE Kennung — sonst verschluckt der zweite Beleg', async () => {
     await baue()
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(1))
 
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
 
     const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
@@ -214,7 +214,7 @@ describe('EinkaufNeu', () => {
     // Tastendruck auf, und EinkaufNeu.tsx:onWert parst den Rohtext sofort
     // ueber lesePreis() in Cent — der Knopf muss also schon jetzt entsperrt
     // sein und nicht erst nach dem Verlassen des Feldes.
-    const knopf = screen.getByRole('button', { name: /lieferung speichern/i })
+    const knopf = screen.getByRole('button', { name: /einkauf speichern/i })
     expect(knopf.getAttribute('aria-disabled')).toBeNull()
 
     fireEvent.click(knopf)
@@ -226,13 +226,13 @@ describe('EinkaufNeu', () => {
     vi.mocked(bucheWareneingang).mockRejectedValueOnce(
       new Error('Bitte die Netzverbindung prüfen.'))
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     await screen.findByRole('alert')
 
     vi.mocked(bucheWareneingang).mockResolvedValue({
       wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
     })
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
 
     const erste = vi.mocked(bucheWareneingang).mock.calls[0]![1].wareneingangId
@@ -246,7 +246,7 @@ describe('EinkaufNeu', () => {
       wareneingangId: 'w1', bereitsGebucht: true, summeCent: 5600, positionen: 3,
     })
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     // Gegriffen wird ueber den TEXT, nie ueber findByRole('status'): Der
     // Sperrgrund traegt dieselbe Rolle (Entwurf:421-423), und nach dem Buchen
     // ist die Positionsliste wieder leer — beide stehen also GLEICHZEITIG da,
@@ -268,8 +268,8 @@ describe('EinkaufNeu', () => {
       wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
     })
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
-    const satz = await screen.findByText(/lieferung gespeichert:/i)
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    const satz = await screen.findByText(/einkauf gespeichert:/i)
     expect(satz.textContent).toMatch(/1 Position\b/)
     expect(satz.textContent).not.toMatch(/1 Positionen/)
   })
@@ -282,7 +282,7 @@ describe('EinkaufNeu', () => {
 
   it('nennt den Sperrgrund, statt den Knopf stumm zu sperren', async () => {
     await baue()
-    const knopf = screen.getByRole('button', { name: /lieferung speichern/i })
+    const knopf = screen.getByRole('button', { name: /einkauf speichern/i })
     expect(knopf.getAttribute('aria-disabled')).toBe('true')
     // toHaveAccessibleDescription stammt ebenfalls aus jest-dom. Der Verweis
     // wird deshalb von Hand aufgeloest, genau wie in
@@ -351,7 +351,7 @@ describe('EinkaufNeu', () => {
       expect.stringContaining('noch nicht gespeichert'),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     // Nach dem Buchen ist die Liste geleert — es gibt nichts mehr zu
     // verlieren, und eine Rueckfrage vor dem Verlassen waere ein Hindernis
     // ohne Anlass.
@@ -368,7 +368,7 @@ describe('EinkaufNeu', () => {
   it('uebergibt Cent als Ganzzahl, nicht Euro', async () => {
     await baue()
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: /lieferung speichern/i }))
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
         positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null }],
@@ -381,7 +381,7 @@ describe('EinkaufNeu', () => {
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
     expect(
       await screen.findByText(
-        'Es ist kein aktives Getränk angelegt. Eine Lieferung geht immer auf ein Getränk. Sobald eines angelegt und aktiv ist, steht es hier zur Wahl.',
+        'Es ist kein aktives Getränk angelegt. Ein Einkauf geht immer auf ein Getränk. Sobald eines angelegt und aktiv ist, steht es hier zur Wahl.',
       ),
     ).toBeDefined()
     expect(screen.getByRole('link', { name: /Getränke/i })).toBeDefined()
@@ -445,7 +445,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     if (packung !== null) fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: packung } })
     fireEvent.change(screen.getByLabelText(/^Anzahl /), { target: { value: '1' } })
     fireEvent.change(screen.getByLabelText(/^Preis je /), { target: { value: '1,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
         positionen: [expect.objectContaining({ gebindeGroesse: erwartet })],
@@ -465,7 +465,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Flaschen').checked).toBe(true)
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '1' } })
     fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '1,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -494,8 +494,8 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText('Anzahl Packungen'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Preis je Packung'), { target: { value: '4,99' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
-    await screen.findByText(/Lieferung gespeichert:/)
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await screen.findByText(/Einkauf gespeichert:/)
     expect(radio('Kästen oder Kartons').checked).toBe(true)
     expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
     // Das Feld ist unter „Kästen oder Kartons“ ohnehin verborgen; erst der Wechsel
@@ -522,7 +522,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect((screen.getByLabelText('Anzahl Flaschen') as HTMLInputElement).value).toBe('6')
     expect(screen.getByText('Einzeln gekauft. In den Bestand kommen 6 Stück.')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -546,7 +546,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     expect(radio('Flaschen').checked).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -570,7 +570,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
 
     fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '15,99' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -602,7 +602,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(true)
     expect((screen.getByLabelText('Anzahl Kästen oder Kartons') as HTMLInputElement).value).toBe('3')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -628,7 +628,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     expect(radio('Kästen oder Kartons').checked).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -674,7 +674,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(true)
 
     fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '15,99' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -722,7 +722,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
 
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -933,7 +933,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
     // Die Ueberschrift steht in jeder Phase.
-    expect(screen.getByRole('heading', { name: 'Lieferung erfassen' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Einkauf erfassen' })).toBeDefined()
   })
 
   it('F2: ersetzt mit dem Foto das Formular durch die Erfassung und gibt ihr den Formularstand', async () => {
@@ -941,7 +941,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
     waehleFoto()
     expect(screen.getByText('Attrappe der Erfassung')).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Lieferung speichern' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Einkauf speichern' })).toBeNull()
     const props = erfassung()
     expect(props.datei).toBe(FOTO)
     expect(props.formular.lieferantId).toBe('l1')
@@ -1000,7 +1000,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       await gemerkt
     })
     expect(screen.queryByText('Gemerkt wurde nichts')).toBeNull()
-    // Gebucht wird erst mit „Lieferung speichern“.
+    // Gebucht wird erst mit „Einkauf speichern“.
     expect(bucheWareneingang).not.toHaveBeenCalled()
   })
 
@@ -1016,7 +1016,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     const titel = await screen.findByRole('heading', { name: 'Gemerkt wurde nichts' })
     const hinweis = titel.closest('section')
     expect(hinweis?.textContent).toContain(SATZ_SK129D)
-    expect(hinweis?.textContent).toContain('Die Lieferung ist davon nicht betroffen.')
+    expect(hinweis?.textContent).toContain('Der Einkauf ist davon nicht betroffen.')
     expect(feldwert('Anzahl Packungen')).toBe('1')
     expect(feldwert('Preis je Packung')).toBe('21,33')
     expect(feldwert(/lieferant/i)).toBe('l1')
@@ -1088,7 +1088,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(false)
     expect(feldwert('Anzahl Flaschen')).toBe('2')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
@@ -1116,22 +1116,22 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
 
   // Endabnahme F7 (A, Task 18; C-M5): Saetze einer frueheren Lieferung
   // stehen nicht ueber dem naechsten Kassenzettel.
-  it('F7a: ein neues Foto räumt „Lieferung gespeichert“ und einen Speicherfehler ab', async () => {
+  it('F7a: ein neues Foto räumt „Einkauf gespeichert“ und einen Speicherfehler ab', async () => {
     await baue()
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
-    await screen.findByText(/Lieferung gespeichert:/)
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await screen.findByText(/Einkauf gespeichert:/)
     waehleFoto()
-    expect(screen.queryByText(/Lieferung gespeichert:/)).toBeNull()
+    expect(screen.queryByText(/Einkauf gespeichert:/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
-    expect(screen.queryByText(/Lieferung gespeichert:/)).toBeNull()
+    expect(screen.queryByText(/Einkauf gespeichert:/)).toBeNull()
 
     vi.mocked(bucheWareneingang).mockRejectedValueOnce(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
     fuelleEineZeile()
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
-    await screen.findByRole('heading', { name: 'Die Lieferung wurde nicht gespeichert' })
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await screen.findByRole('heading', { name: 'Der Einkauf wurde nicht gespeichert' })
     waehleFoto()
-    expect(screen.queryByRole('heading', { name: 'Die Lieferung wurde nicht gespeichert' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Der Einkauf wurde nicht gespeichert' })).toBeNull()
   })
 
   it('F7b: nach dem Speichern steht „Gemerkt wurde nichts“ nicht mehr da', async () => {
@@ -1144,12 +1144,12 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
     await screen.findByRole('heading', { name: 'Gemerkt wurde nichts' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
-    await screen.findByText(/Lieferung gespeichert:/)
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await screen.findByText(/Einkauf gespeichert:/)
     expect(screen.queryByRole('heading', { name: 'Gemerkt wurde nichts' })).toBeNull()
   })
 
-  it('sperrt den Dateiknopf, solange die Lieferung gespeichert wird', async () => {
+  it('sperrt den Dateiknopf, solange der Einkauf gespeichert wird', async () => {
     let antworte: (antwort: Awaited<ReturnType<typeof bucheWareneingang>>) => void = () => undefined
     vi.mocked(bucheWareneingang).mockReturnValue(new Promise((loese) => { antworte = loese }))
     await baue()
@@ -1157,15 +1157,15 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     const feld = screen.getByLabelText('Kassenzettel fotografieren') as HTMLInputElement
     expect(feld.disabled).toBe(false)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
-    expect(screen.getByText('Die Lieferung wird gespeichert …')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    expect(screen.getByText('Der Einkauf wird gespeichert …')).toBeDefined()
     expect(feld.disabled).toBe(true)
 
     await act(async () => {
       antworte({ wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1 })
       await Promise.resolve()
     })
-    await screen.findByText(/Lieferung gespeichert:/)
+    await screen.findByText(/Einkauf gespeichert:/)
     expect((screen.getByLabelText('Kassenzettel fotografieren') as HTMLInputElement).disabled).toBe(false)
   })
 
@@ -1220,7 +1220,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       expect((screen.getAllByLabelText(/getränk/i)[0] as HTMLSelectElement).value).toBe('n1')
       expect(screen.getByText(vorschau)).toBeDefined()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Lieferung speichern' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
       await waitFor(() => {
         expect(bucheWareneingang).toHaveBeenCalledTimes(1)
       })
@@ -1276,7 +1276,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(screen.getByText('Attrappe der Erfassung')).toBeDefined()
     expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Lieferung erfassen' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Einkauf erfassen' })).toBeDefined()
 
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
     expect(screen.getByLabelText('Kassenzettel fotografieren')).toBeDefined()
@@ -1291,7 +1291,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
 
     expect(merkeZuordnungen).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'Lieferung speichern' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Einkauf speichern' })).toBeDefined()
     expect(feldwert('Anzahl Packungen')).toBe('1')
   })
 

@@ -416,7 +416,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     merkLauf.current += 1
     setMerkFehler(null)
     // Endabnahme F7: ebenso Meldung und Fehler des vorigen Speicherns. Sonst
-    // stuende „Lieferung gespeichert: …“ ueber einem Formular, das der
+    // stuende „Einkauf gespeichert: …“ ueber einem Formular, das der
     // Kassenzettel gleich fuellt und das noch niemand gespeichert hat.
     setMeldung(null)
     setFehler(null)
@@ -425,7 +425,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   /**
    * „Übernehmen“ in der Erfassung: Positionen, Rohtexte, Lieferant und Datum
    * ersetzen den Formularstand, die Erfassung haengt aus. Gebucht wird erst
-   * mit „Lieferung speichern“.
+   * mit „Einkauf speichern“.
    *
    * GEMERKT WIRD OHNE WARTEN (Task-18-Ruling 3): Das Formular steht sofort
    * wieder da. Ein Fehler wird zum Hinweis „Gemerkt wurde nichts“, ein
@@ -561,7 +561,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       setMeldung(
         antwort.bereitsGebucht
           ? `Dieser Beleg war bereits gespeichert: ${positionenText}, Summe:`
-          : `Lieferung gespeichert: ${positionenText}, Summe:`,
+          : `Einkauf gespeichert: ${positionenText}, Summe:`,
       )
       setGebuchteSumme(antwort.summeCent)
       // Endabnahme F7: Der Hinweis „Gemerkt wurde nichts“ gehoerte zu dieser
@@ -613,7 +613,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           Rueckfrage. */}
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold tracking-tight">Lieferung erfassen</h2>
+          <h2 className="text-xl font-semibold tracking-tight">Einkauf erfassen</h2>
           {formularSteht && zettel === null && (
             <Dateiknopf symbol="foto" accept="image/*" disabled={laeuft} onDatei={waehleFoto}>
               Kassenzettel fotografieren
@@ -634,7 +634,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         // werden. Kein Fehler, die Lieferung ist nicht betroffen.
         <Hinweis art="warnung" hoeflich titel="Gemerkt wurde nichts">
           <p>{merkFehler}</p>
-          <p>Die Lieferung ist davon nicht betroffen.</p>
+          <p>Der Einkauf ist davon nicht betroffen.</p>
         </Hinweis>
       )}
 
@@ -655,7 +655,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       )}
 
       {fehler !== null && (
-        <Hinweis art="fehler" titel="Die Lieferung wurde nicht gespeichert">
+        <Hinweis art="fehler" titel="Der Einkauf wurde nicht gespeichert">
           {/* Der Satz bleibt stehen, bis der naechste Versuch ihn abraeumt: Die
               Positionen stehen weiter darunter, der Knopf ist wieder frei, und
               der Wiederholungsversuch ist ein Klick — unter DERSELBEN Kennung. */}
@@ -700,7 +700,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           }
         >
           <p>
-            Es ist kein aktiver Lieferant angelegt. Eine Lieferung gehört immer zu einem
+            Es ist kein aktiver Lieferant angelegt. Ein Einkauf gehört immer zu einem
             Lieferanten. Sobald einer angelegt und aktiv ist, steht er hier zur Wahl.
           </p>
         </Hinweis>
@@ -719,7 +719,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           }
         >
           <p>
-            Es ist kein aktives Getränk angelegt. Eine Lieferung geht immer auf ein Getränk.
+            Es ist kein aktives Getränk angelegt. Ein Einkauf geht immer auf ein Getränk.
             Sobald eines angelegt und aktiv ist, steht es hier zur Wahl.
           </p>
         </Hinweis>
@@ -1202,7 +1202,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               // wie ein Haenger, und der naechste Griff waere der zweite Klick.
               // role="status" und nicht "alert" — es ist nichts schiefgegangen.
               <p role="status" className="text-text-schwach">
-                Die Lieferung wird gespeichert …
+                Der Einkauf wird gespeichert …
               </p>
             )}
 
@@ -1230,7 +1230,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 symbol="speichern"
                 onClick={() => void buchen()}
               >
-                Lieferung speichern
+                Einkauf speichern
               </Knopf>
 
               {/* KEIN Hinweis-Kasten: Der Satz gehoert neben seinen Knopf und

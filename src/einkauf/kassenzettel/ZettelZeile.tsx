@@ -221,7 +221,7 @@ function Warenteil({
 
 /**
  * Einheit, Anzahl und Preis einer erkannten Zeile, Bauform wie
- * „Lieferung erfassen“ (EinkaufNeu.tsx, <fieldset> „Einheit“). Die Texte
+ * „Einkauf erfassen“ (EinkaufNeu.tsx, <fieldset> „Einheit“). Die Texte
  * gehen unveraendert an den Reducer; gelesen wird dort.
  */
 function Felder({
@@ -278,7 +278,7 @@ function Felder({
           <label className="flex flex-col gap-1">
             <span>Flaschen je Packung</span>
             <input
-              // Ein Textfeld mit Ziffern-Tastatur wie in „Lieferung erfassen“
+              // Ein Textfeld mit Ziffern-Tastatur wie in „Einkauf erfassen“
               // (Ruling R99): Ein Zahlenfeld machte aus „2.“ als WERT ''.
               type="text"
               inputMode="numeric"

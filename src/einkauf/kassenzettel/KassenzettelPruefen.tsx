@@ -101,7 +101,7 @@ export function KassenzettelPruefen({
         </Hinweis>
       )}
 
-      {/* KEIN <form>, wie in „Lieferung erfassen“: Die Eingabetaste in einem
+      {/* KEIN <form>, wie in „Einkauf erfassen“: Die Eingabetaste in einem
           Feld schickte sonst am gesperrten Knopf vorbei ab. */}
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
@@ -323,7 +323,7 @@ export function KassenzettelPruefen({
       <Rueckfrage
         offen={frageOffen}
         titel="Kassenzettel verwerfen?"
-        folge={<p>Was hier gewählt wurde, geht verloren. Die Lieferung darunter bleibt, wie sie war.</p>}
+        folge={<p>Was hier gewählt wurde, geht verloren. Der Einkauf darunter bleibt, wie er war.</p>}
         gefahr
         // loeschen wie „Ja, verwerfen“ am Bon (Bonbereich.tsx); „abbrechen“
         // traegt schon der Knopf daneben.

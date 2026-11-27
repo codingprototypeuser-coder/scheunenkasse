@@ -223,7 +223,7 @@ export const SCHNELL: readonly Schnellfeld[] = [
   { kennung: 'tresor', zu: '/abschluss?aktion=tresor', text: 'Geld in den Tresor geben' },
   { kennung: 'bruch', zu: '/bestand?aktion=bruch', text: 'Bruch eintragen' },
   { kennung: 'festpreise', zu: '/?aktion=festpreise', text: 'Festpreise', ab: AB_VERWALTER },
-  { kennung: 'lieferung', zu: '/verwaltung/einkauf/neu', text: 'Lieferung erfassen', ab: AB_VERWALTER },
+  { kennung: 'lieferung', zu: '/verwaltung/einkauf/neu', text: 'Einkauf erfassen', ab: AB_VERWALTER },
 ]
 
 /**

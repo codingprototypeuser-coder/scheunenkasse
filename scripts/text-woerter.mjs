@@ -80,6 +80,11 @@ export const VERBOTEN = Object.freeze([
   // \s+ statt Leerzeichen: Umbrochener JSX-Text traegt an der Stelle einen
   // Zeilenumbruch mit Einrueckung.
   'Nur\\s+manuell|nur\\s+manuell',
+  // Der Weg zum Eintragen heisst „Einkauf erfassen“, „Einkauf speichern“,
+  // „Einkauf gespeichert: …“ (Spezifikation 3.20, Entscheidung des
+  // Projektinhabers vom 27.11.2026). Liste, Monatsabrechnung und CSV behalten
+  // „Lieferung“; deshalb nur diese drei Wendungen, nicht das Wort.
+  'Lieferung\\s+erfassen|Lieferung\\s+speichern|Lieferung\\s+gespeichert:',
 ].map(alt))
 
 const GROSSBUCHSTABE = /[A-ZÄÖÜ]/

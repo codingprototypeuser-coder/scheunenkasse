@@ -37,7 +37,7 @@ type Werkzeug = { bereiteVor: typeof bereiteVor; starteLeser: typeof starteLeser
 
 const VORGABE: Werkzeug = { bereiteVor, starteLeser }
 
-/** Was die Seite in „Lieferung erfassen“ gerade stehen hat; es bleibt dort. */
+/** Was die Seite in „Einkauf erfassen“ gerade stehen hat; es bleibt dort. */
 interface Formular {
   positionen: readonly ErfassungsPosition[]
   texte: Readonly<Record<string, Zeilentext>>
@@ -126,7 +126,7 @@ export function KassenzettelErfassung({
 
   const zurueck = (
     <Knopf type="button" symbol="zurueck" onClick={onVerwerfen}>
-      Zurück zur Lieferung
+      Zurück zum Einkauf
     </Knopf>
   )
 
@@ -138,7 +138,7 @@ export function KassenzettelErfassung({
       return (
         <Hinweis art="fehler" titel="Der Kassenzettel wurde nicht gelesen" aktionen={zurueck}>
           <p>{FEHLER_SATZ[phase.art]}</p>
-          <p>Die Lieferung lässt sich weiter von Hand erfassen.</p>
+          <p>Der Einkauf lässt sich weiter von Hand erfassen.</p>
         </Hinweis>
       )
 

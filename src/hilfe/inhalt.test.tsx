@@ -179,7 +179,7 @@ describe('HILFE in einfachen Woertern', () => {
     // Seit Ergaenzung 3.13 (F-24) steht der vierte Filter fuer jede Rolle.
     expect(karte(HILFE.bestand)).toContain('„Unter null“ oder „Einkaufsliste“')
     expect(karte(HILFE.bestand)).not.toMatch(/Ab Verwalter/)
-    expect(karte(HILFE.einkauf)).toContain('„Lieferung speichern“')
+    expect(karte(HILFE.einkauf)).toContain('„Einkauf speichern“')
     expect(karte(HILFE.zaehlung)).toContain('„Nachzählen buchen“')
     expect(karte(HILFE.bons)).toContain('„Bon zurücknehmen“')
     expect(karte(HILFE.preislisten)).toContain('„Einschalten bis …“')
@@ -389,7 +389,7 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('„Merken“')
     expect(einkauf).toContain('Pfand')
     // Gebucht wird nur mit dem Knopf der Lieferung, nie beim Uebernehmen.
-    expect(einkauf).toContain('Gespeichert wird erst mit „Lieferung speichern“')
+    expect(einkauf).toContain('Gespeichert wird erst mit „Einkauf speichern“')
   })
 
   it('erklaert den Sammelknopf „Offene weglassen“ und wann gelernt wird', () => {

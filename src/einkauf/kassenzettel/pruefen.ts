@@ -214,7 +214,7 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
       // Das Feld steht nur bei einer Packung da. Wer dort eine Groesse tippt,
       // hat die Einheit von Hand bestimmt: Ein spaeterer Getraenkewechsel
       // ueberschreibt sie dann nicht. Ohne Packung bleibt nur der Text stehen
-      // (wie Zeilentext.packung in „Lieferung erfassen“).
+      // (wie Zeilentext.packung in „Einkauf erfassen“).
       return aendereZeile(zustand, aktion.nr, (wahl) =>
         wahl.einheit.art === 'packung'
           ? {
@@ -353,7 +353,7 @@ const KLEINSTER_PREIS_CENT = 0
 
 type Luecke = 'packung' | 'anzahl' | 'preis'
 
-/** Die Reihenfolge der Luecken, wie die Felder und wie in „Lieferung erfassen“. */
+/** Die Reihenfolge der Luecken, wie die Felder und wie in „Einkauf erfassen“. */
 const LUECKEN: readonly Luecke[] = ['packung', 'anzahl', 'preis']
 
 type Erfasst = { art: 'luecke'; luecke: Luecke } | { art: 'fertig'; anzahl: number; preisCent: number }

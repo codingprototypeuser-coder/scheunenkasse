@@ -1,7 +1,7 @@
-// Die Uebernahme eines geprueften Kassenzettels in „Lieferung erfassen“
+// Die Uebernahme eines geprueften Kassenzettels in „Einkauf erfassen“
 // (Spez 3.17, F-74, E7, E9, E10). Eine reine Funktion: Aus den Zettelzeilen
 // und dem Formular entsteht die neue Positionsliste samt Rohtexten. Gebucht
-// wird hier nichts; das bleibt bei „Lieferung speichern“.
+// wird hier nichts; das bleibt bei „Einkauf speichern“.
 //
 // CENTGENAU (E7): Gerundet oder gemittelt wird nie. Dasselbe Getraenk mehrfach
 // wird EINE Position, weil wareneingang_buchen ein Getraenk nur einmal je Beleg
@@ -58,8 +58,8 @@ export type UebernahmeSperre = 'flaschen' | 'anzahl' | 'preis' | 'hoechstpreis'
 
 /** Der Satz je Sperre, wie ihn der Sperrgrund am „Übernehmen“ zeigt. */
 export const SPERRSATZ: Readonly<Record<UebernahmeSperre, string>> = Object.freeze({
-  flaschen: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte die Lieferung aufteilen.',
-  anzahl: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Stück. Bitte die Lieferung aufteilen.',
+  flaschen: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Flaschen. Bitte den Einkauf aufteilen.',
+  anzahl: 'Zusammengefasst ergäbe ein Getränk mehr als 9999 Stück. Bitte den Einkauf aufteilen.',
   preis: 'Ein Rabatt ist größer als der Preis seiner Zeile. Bitte Rabatt und Preis prüfen.',
   hoechstpreis: 'Ein Preis liegt über dem Höchstwert für eine Lieferzeile. Bitte den Preis prüfen.',
 })
@@ -92,7 +92,7 @@ export interface Uebernahme {
  * (KassenzettelErfassung): die neue Positionsliste samt Rohtexten, Lieferant
  * und Lieferdatum aus der Pruefung und den Auftrag zum Merken. `merken` ist
  * null, wenn nichts zu merken oder zu vergessen ist (merkAuftrag in
- * pruefen.ts). Gebucht wird erst mit „Lieferung speichern“.
+ * pruefen.ts). Gebucht wird erst mit „Einkauf speichern“.
  */
 export interface ZettelErgebnis {
   uebernahme: Uebernahme

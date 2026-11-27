@@ -1,4 +1,4 @@
-// Die Rohtexte einer Zeile in „Lieferung erfassen“ und die Fragen, die an
+// Die Rohtexte einer Zeile in „Einkauf erfassen“ und die Fragen, die an
 // ihnen haengen: Traegt die Zeile etwas, und welche Angabe fehlt ihr?
 //
 // Umgezogen aus src/pages/verwaltung/EinkaufNeu.tsx (Etappe 2, Kassenzettel

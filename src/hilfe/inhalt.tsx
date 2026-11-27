@@ -83,8 +83,8 @@ export const EINSTIEG: ReactNode = (
       <strong>Schnell:</strong> Ganz oben im Menü stehen unter „Schnell“ Felder
       für die Handgriffe des Abends: „Geld eingelegt“, „Geld entnommen“, „Geld
       in den Tresor geben“ und „Bruch eintragen“ für alle, dazu „Festpreise“ und
-      „Lieferung erfassen“ für Verwalter und Admin. Ein Tipp öffnet den
-      passenden Dialog, „Lieferung erfassen“ die Seite dazu. „Bruch eintragen“
+      „Einkauf erfassen“ für Verwalter und Admin. Ein Tipp öffnet den
+      passenden Dialog, „Einkauf erfassen“ die Seite dazu. „Bruch eintragen“
       führt auf „Bestand“; dort beim Getränk „Bruch eintragen“ tippen. Ist noch
       kein Anfangsgeld eingetragen, öffnet sich nur die Abrechnung. Auf breiten
       Bildschirmen, etwa am Tablet quer, steht „Schnell“ als erster Eintrag in
@@ -314,9 +314,9 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Kassenzettel',
     erklaerung: (
       <>
-        Der Beleg, den ein Markt beim Einkauf mitgibt. In „Lieferung erfassen“
-        liest „Kassenzettel fotografieren“ ihn auf dem Gerät und füllt die
-        Lieferung vor; das Foto wird nicht gespeichert. Nicht zu verwechseln
+        Der Beleg, den ein Markt beim Einkauf mitgibt. In „Einkauf erfassen“
+        liest „Kassenzettel fotografieren“ ihn auf dem Gerät und füllt den
+        Einkauf vor; das Foto wird nicht gespeichert. Nicht zu verwechseln
         mit dem Bon: Ein Bon ist ein Verkauf an der eigenen Kasse.
       </>
     ),
@@ -994,7 +994,7 @@ export const HILFE = {
   einkauf: {
     wozu: (
       <p>
-        Lieferungen erfassen. Eine gespeicherte Lieferung erhöht den Bestand
+        Einkäufe erfassen. Ein gespeicherter Einkauf erhöht den Bestand
         und schreibt den Einkaufspreis des Getränks fort.
       </p>
     ),
@@ -1004,12 +1004,12 @@ export const HILFE = {
           Die Liste oben filtert über „Von“, „Bis“, „Lieferant“ und „Getränk“,
           dann „Filtern“.
         </li>
-        <li>„Neu“ öffnet „Lieferung erfassen“.</li>
+        <li>„Neu“ öffnet „Einkauf erfassen“.</li>
         <li>
           Mit einem Kassenzettel: „Kassenzettel fotografieren“ antippen und den
           Zettel flach und formatfüllend fotografieren. Unter „Kassenzettel
           prüfen“ jede Zeile einem Getränk zuordnen oder weglassen, dann
-          „Übernehmen“. Gespeichert wird erst mit „Lieferung speichern“.
+          „Übernehmen“. Gespeichert wird erst mit „Einkauf speichern“.
         </li>
         <li>„Lieferant“ und „Lieferdatum“ wählen.</li>
         <li>
@@ -1019,13 +1019,13 @@ export const HILFE = {
           hinzufügen“. Unter jeder Position steht, wie viele Stück in den
           Bestand kommen.
         </li>
-        <li>„Lieferung speichern“.</li>
+        <li>„Einkauf speichern“.</li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          Eine gespeicherte Lieferung ist unveränderlich. Was falsch ist, wird
+          Ein gespeicherter Einkauf ist unveränderlich. Was falsch ist, wird
           über „Nachzählen“ und die Pflege des Getränks richtiggestellt, nicht
           über einen Gegenbeleg.
         </li>
@@ -1038,7 +1038,7 @@ export const HILFE = {
           etwa ein inaktives Getränk oder ein inaktiver Lieferant.
         </li>
         <li>
-          Ein Getränk steht höchstens einmal je Lieferung. Wer einen
+          Ein Getränk steht höchstens einmal je Einkauf. Wer einen
           Kasten oder Karton und einzelne Flaschen desselben Getränks gekauft
           hat, trägt beides als eine „Packung“ ein: Flaschen zusammenzählen,
           Preis zusammenzählen, Anzahl 1. Beispiel: 1 Kasten oder Karton mit 24
@@ -1074,7 +1074,7 @@ export const HILFE = {
         </li>
         <li>
           Das Foto bleibt auf dem Gerät und wird nicht gespeichert. Lässt sich
-          ein Kassenzettel nicht lesen, bleibt die Lieferung, wie sie war, und
+          ein Kassenzettel nicht lesen, bleibt der Einkauf, wie er war, und
           lässt sich von Hand erfassen.
         </li>
       </ul>

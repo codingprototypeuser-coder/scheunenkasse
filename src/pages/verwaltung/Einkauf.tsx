@@ -384,7 +384,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                   className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
                 >
                   <Handlungssymbol name="neu" />
-                  Lieferung erfassen
+                  Einkauf erfassen
                 </Link>
               }
             >
