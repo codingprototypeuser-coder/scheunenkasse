@@ -81,6 +81,14 @@ import { useNavigationssperre } from './navigationssperreKontext'
  * steht. Das OEFFNEN einer Gruppe ist davon nicht betroffen — es wechselt
  * nichts, es gibt also nichts zu schuetzen.
  *
+ * Seit 3.19 steht ein Sperrsatz auch, solange der Bon Positionen traegt:
+ * Ein angefangener, nicht kassierter Bon lebt nur im Zustand der Kasse und
+ * ginge beim Verlassen still verloren. Die Kasse setzt dann „Der offene Bon
+ * ist noch nicht kassiert und geht dabei verloren.“; laeuft ein
+ * Buchungsversuch, gilt weiter dessen Satz. Die Shell kennt den Unterschied
+ * nicht und muss ihn nicht kennen: Sie fragt bei jedem Satz gleich zurueck
+ * und zeigt ihn woertlich.
+ *
  * - Warum ein Kontext und kein useBlocker: useBlocker verlangt einen
  *   Data-Router, und App.tsx bleibt bewusst beim BrowserRouter.
  * - Warum preventDefault genuegt: react-router prueft in seinem eigenen
@@ -88,10 +96,13 @@ import { useNavigationssperre } from './navigationssperreKontext'
  *   uebergebenen onClick davor auf. Ein Veto reicht also aus; ein
  *   nachtraegliches Zuruecknavigieren waere ein zweiter Eintrag in der
  *   Verlaufsliste.
- * - Warum das gemerkte Ziel am Sperrsatz haengt: Kommt die Antwort des
- *   Servers, WAEHREND die Rueckfrage steht, hat die Rueckfrage keinen
- *   Gegenstand mehr. Das Ziel faellt dann noch beim Rendern (Anpassung
- *   unten, Ruling R152), und damit geht der Dialog zu.
+ * - Warum das gemerkte Ziel am Sperrsatz haengt: Faellt der Sperrsatz,
+ *   WAEHREND die Rueckfrage steht (die Buchung ging durch und hat den Bon
+ *   geleert), hat die Rueckfrage keinen Gegenstand mehr. Das Ziel faellt
+ *   dann noch beim Rendern (Anpassung unten, Ruling R152), und damit geht
+ *   der Dialog zu. WECHSELT der Satz dagegen nur (seit 3.19: der Server
+ *   hat die Buchung zurueckgewiesen, der Bon steht noch), bleibt der Dialog und zeigt den
+ *   neuen Satz — Verlassen kostet jetzt wirklich den Bon.
  * - Warum der BEREITS AKTIVE Punkt uebersprungen wird: siehe beiPunkt.
  */
 
@@ -137,7 +148,9 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   )
 
   // RULING R144: Steht ein Sperrsatz, wechselt kein Punkt und meldet sich
-  // niemand ab, ohne dass die Rueckfrage bejaht wurde.
+  // niemand ab, ohne dass die Rueckfrage bejaht wurde. Seit 3.19 kann das
+  // der Satz eines Buchungsversuchs oder der eines offenen Bons sein; fuer
+  // die Regel hier ist das gleich.
   //
   // DER BEREITS AKTIVE PUNKT IST DAVON AUSGENOMMEN. Bis Etappe 5 war der Fall
   // unerreichbar, weil auf '/' eine Platzhalterseite lag, die nie eine Sperre
@@ -183,12 +196,24 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   }
 
   // RULING R152: Faellt der Sperrsatz, WAEHREND die Rueckfrage steht (die
-  // Antwort des Servers kam), verschwindet der Dialog — aber `ziel` bliebe
-  // stehen. Dialog.tsx meldet beim Schliessen durch die Elternkomponente
-  // NICHTS zurueck (seine Aufraeumfunktion haengt beide Hoerer ab, BEVOR sie
-  // close() ruft, Ruling R14), `onSchliessen` laeuft also nie. Beim naechsten
+  // Antwort des Servers kam und der Bon ist gebucht und leer), verschwindet
+  // der Dialog — aber `ziel` bliebe stehen. Dialog.tsx meldet beim
+  // Schliessen durch die Elternkomponente NICHTS zurueck (seine
+  // Aufraeumfunktion haengt beide Hoerer ab, BEVOR sie close() ruft, Ruling
+  // R14), `onSchliessen` laeuft also nie. Beim naechsten
   // Buchungsversuch setzte die Kasse den Sperrsatz erneut — und die Rueckfrage
   // spraenge ohne jeden Klick wieder auf, mitten in den naechsten Bon.
+  //
+  // SEIT 3.19 FAELLT DER SATZ NICHT IMMER, ER KANN AUCH WECHSELN. Weist der
+  // Server die Buchung zurueck (gepruefte Ablehnung, Preise geaendert,
+  // Getraenk weg), traegt der Bon weiter Positionen, und die Kasse tauscht
+  // den Buchungssatz gegen den Satz zum offenen Bon. Die Shell sieht dabei nie
+  // null: Aufraeumen (null) und neues Setzen laufen in DERSELBEN Effektrunde
+  // der Kasse, React buendelt beide, und der Provider rendert einmal mit dem
+  // neuen Satz (am 27.11.2026 an einem Wegwerftest gemessen: der Leser sah
+  // nur den neuen Satz). Die Anpassung unten greift also nicht, der Dialog
+  // bleibt offen und zeigt den neuen Satz. Das ist gewollt: Verlassen kostet
+  // jetzt wirklich den Bon, und die Frage gilt weiter.
   //
   // Angepasst BEIM RENDERN und nicht in einem Effekt: React nennt das
   // „adjusting state when props change“ und faehrt es noch vor dem Malen zu
@@ -409,10 +434,11 @@ export function Shell({ breit = false }: { breit?: boolean }) {
         {/* NUR DIESE ZWEI KNOEPFE tragen das Kassen-Beruehrungsziel, waehrend
             die Navigationspunkte und „Abmelden“ oben bei 44 px bleiben: Dieser
             Dialog erscheint ausschliesslich, weil in der KASSE ein
-            Buchungsversuch offen ist — er wird am Tablet getroffen, und er ist
-            der, der eine Doppelbuchung verhindern soll. index.css fuehrt das
-            groessere Token ausdruecklich fuer den Tresen und nicht fuer die
-            Verwalterseiten; das bleibt so. */}
+            Buchungsversuch offen ist oder (seit 3.19) ein Bon Positionen
+            traegt — er wird am Tablet getroffen, und er ist der, der eine
+            Doppelbuchung oder einen verlorenen Bon verhindern soll.
+            index.css fuehrt das groessere Token ausdruecklich fuer den Tresen
+            und nicht fuer die Verwalterseiten; das bleibt so. */}
         {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
             (Begruendung am ersten Paar in Bonbereich.tsx) — hier ERST AB sm.
             Die zwei Beschriftungen sind die laengsten der Kasse; bei 390 px

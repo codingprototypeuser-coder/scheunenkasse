@@ -2,8 +2,11 @@ import { createContext, useContext } from 'react'
 
 /**
  * Die Navigationssperre: EIN Satz, den die Kasse setzt, solange ein
- * Buchungsversuch laeuft oder ohne Antwort ist, und den die Shell an jedem
- * Navigationspunkt und am Abmelden liest. Kein Datum, kein Store — Etappe 5
+ * Buchungsversuch laeuft oder ohne Antwort ist, und seit 3.19 auch, solange
+ * der Bon Positionen traegt („Der offene Bon ist noch nicht kassiert und geht
+ * dabei verloren.“). Der Buchungssatz geht vor; welcher gilt, entscheidet die
+ * Kasse, die Shell reicht den Satz nur durch. Gelesen wird er an jedem
+ * Navigationspunkt und am Abmelden. Kein Datum, kein Store — Etappe 5
  * haelt bewusst keinen Kontext fuer Daten (Entwurf, „Architektur“).
  *
  * Warum ein Kontext und kein useBlocker: useBlocker verlangt einen
