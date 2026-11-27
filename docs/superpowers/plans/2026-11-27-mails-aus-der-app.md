@@ -964,4 +964,38 @@ Die Funktion braucht Regeln, die heute über `lib/` liegen. Sie ziehen nach unte
 
 ## Messergebnis Task 1
 
-*(Wird in Task 1, Step 6 ausgefüllt: IMPORTWEG, Ergebnis A/B, S, Schlüsselvariable, Versionen, Weg zu `verify_jwt`, Befunde von oxlint und `text:umlaute`.)*
+Gemessen am 27.11.2026 gegen dev (`swgzdjwxedstqaednphx`). Probefunktion und Config-Block sind wieder entfernt; `functions list --remote=swgzdjwxedstqaednphx` meldet `"functions":[]`.
+
+**Ergebnis: A, S = ja. IMPORTWEG = `../../../src/lib/`.** Die geteilten Module importieren untereinander mit `.ts`.
+
+**Werkzeuge:** Deno 2.9.1 (`/opt/homebrew/bin/deno`, TypeScript 6.0.3), kein Docker, Supabase CLI 3.4.0.
+
+**Gepinnte Versionen** (neueste Version mit mindestens 14 Tagen Alter am 27.11.2026):
+- `nodemailer` 10.5.0 (10.5.0 am 10.11.2026; 10.6.0 vom 15.11. und 10.6.1 vom 20.11. sind zu jung)
+- `pdf-lib` 1.17.1 (06.11.2021, letzte Version)
+- `@supabase/supabase-js` 2.112.4 (24.08.2026; die installierte Version aus `node_modules`; `package.json` fordert `^2.110.0`, 2.119.1 vom 18.11. waere zu jung)
+- Deno: 2.9.1 lokal; `config.toml` traegt `deno_version = 2`.
+
+**Bündeln (Step 4):**
+- Variante B (`hinweise.ts` mit `'../lib/anlass'` ohne Endung und `import type ... from './typen'`) scheitert beim Deploy. Wörtlich: `Failed to bundle the function (reason: Module not found "file:///tmp/user_fn_..._1/source/src/lib/anlass".  at file:///tmp/user_fn_..._1/source/src/auswertung/hinweise.ts:1:35)`. Hochgeladen wurden `hinweise.ts`, `datetime.ts`, `money.ts`; `anlass.ts` wurde nie mitgenommen, weil der Import ohne Endung nicht aufgeloest wird.
+- Variante A (nur `money.ts` und `datetime.ts` per `../../../src/lib/<name>.ts`): `Deployed Functions.` Hochgeladen: `deno.json`, `index.ts`, `src/lib/datetime.ts`, `src/lib/money.ts`. Der Deploy nimmt Dateien ausserhalb von `supabase/functions/` also mit, solange der Importpfad eine Endung traegt.
+- Folge: Module, die in Funktionen geteilt werden, brauchen `.ts`-Endungen in allen Importen (auch `import type`; `typen` ohne Endung scheitert in `deno check` ebenso). `src/auswertung/hinweise.ts` ist deshalb nicht direkt teilbar (Befund C).
+
+**`deno check` (Step 3):**
+- `deno check supabase/functions/spike-importe/index.ts` ohne `--config`: `TS2307 Import "nodemailer" not a dependency` und dasselbe fuer `pdf-lib`. Grund: Deno nimmt das `package.json` im Projektwurzelordner statt der `deno.json` der Funktion. Es muss mit `--config supabase/functions/<name>/deno.json` geprueft werden.
+- Mit `--config`: die Pakete laden; es bleibt nur `TS2307 Cannot find module '.../src/lib/anlass'` und `'.../src/auswertung/typen'` (Maybe add a '.ts' extension or run with --sloppy-imports), beide aus `hinweise.ts` (Befund C).
+
+**Wächter (Step 3):**
+- `npx oxlint supabase/functions/spike-importe`: Exit 0, keine Meldung (`Deno` und `npm:`-Importe stoeren nicht; es gab kein `console.log` in der Probe).
+- `npm run text:umlaute`: Exit 0, `Kein Umlaut im Fliesstext eines Kommentars (487 Dateien gemessen).` Das Skript durchsucht `src`, `scripts` und `supabase`, erfasst `supabase/functions` also schon.
+- `npm run text:woerter`: Exit 0.
+
+**Aufruf (Step 4, ohne `Authorization`, ohne `apikey`):**
+- `POST` ohne Header: HTTP 200. `POST` mit leerem Rumpf (`Content-Length: 0` und `--data ''`): HTTP 200, derselbe Inhalt.
+- Antwort: `{"betrag":"1,50 €","zeit":"27.11.2026, 23:10","schluessel":["SUPABASE_ANON_KEY","SUPABASE_DB_URL","SUPABASE_FUNCTION_SLUG","SUPABASE_JWKS","SUPABASE_PUBLISHABLE_KEYS","SUPABASE_SECRET_KEYS","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"pdf":890,"smtp":"function"}`
+- `betrag` traegt U+00A0 (Bytes `31 2c 35 30 c2 a0 e2 82 ac`). `zeit` ist Berliner Zeit (22:10 UTC wird 23:10).
+- **Schluesselvariable:** beide Namen sind in dev vorhanden, `SUPABASE_SECRET_KEYS` (neu) und `SUPABASE_SERVICE_ROLE_KEY` (alt); dazu `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS`. Fuer neue Funktionen gilt `SUPABASE_SECRET_KEYS` (JSON-Objekt), mit `SUPABASE_SERVICE_ROLE_KEY` als Rueckfall. Das Format von `SUPABASE_SECRET_KEYS` ist hier nicht ausgegeben und noch zu messen, wo der Wert gebraucht wird.
+- **S = ja:** `pdf` liefert 890 Bytes, kein Kodierfehler fuer `ä ö ü Ä Ö Ü ß € „x“ … U+00A0 · 1,50 €` mit `StandardFonts.Helvetica`.
+- **`verify_jwt`:** Deploy ohne `--no-verify-jwt`, nur mit `[functions.spike-importe] verify_jwt = false` in `config.toml`: 200 ohne Schluessel. Das Gateway prueft also nicht, `config.toml` allein genuegt auch mit `--use-api`. Spaetere Deploy-Befehle: `npx supabase@latest functions deploy <name> --use-api --remote=swgzdjwxedstqaednphx --yes`.
+
+**CLI-Flags (CLI 3.4.0):** Es gibt kein `--project-ref`; `functions deploy|delete|list` nehmen `--remote[=<ref|branch>]`. Im Agentenmodus verlangt der Deploy `--yes` (sonst `HostedMutationConsentRequiredError`); `functions delete` ebenso (`list` nicht). Die CLI nennt dev „production“ (`environment`), das ist nur ihr Etikett. Das Zugangstoken kommt aus `ae_localdocs/superbase-token` ueber `SUPABASE_ACCESS_TOKEN` in der Umgebung.
