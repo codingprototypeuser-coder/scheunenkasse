@@ -195,3 +195,50 @@ export function alleMenuepunkte(
 ): Menuepunkt[] {
   return eintraege.flatMap((eintrag) => (eintrag.art === 'punkt' ? [eintrag] : eintrag.punkte))
 }
+
+/**
+ * Die Schnellfelder: sechs Handgriffe, die der Abend am haeufigsten braucht
+ * und die sonst zwei Seiten tief liegen. Jedes Feld ist ein Sprungziel mit dem
+ * Suchparameter `aktion`; die Zielseite oeffnet danach ihren Dialog (useAktion).
+ */
+export type Schnellkennung =
+  | 'geld-eingelegt'
+  | 'geld-entnommen'
+  | 'tresor'
+  | 'bruch'
+  | 'festpreise'
+  | 'lieferung'
+
+export interface Schnellfeld {
+  kennung: Schnellkennung
+  zu: string
+  text: string
+  /** Mindestrolle wie bei Menuepunkt: Fehlt sie, sieht jede Person das Feld. */
+  ab?: Rolle
+}
+
+export const SCHNELL: readonly Schnellfeld[] = [
+  { kennung: 'geld-eingelegt', zu: '/abschluss?aktion=geld-eingelegt', text: 'Geld eingelegt' },
+  { kennung: 'geld-entnommen', zu: '/abschluss?aktion=geld-entnommen', text: 'Geld entnommen' },
+  { kennung: 'tresor', zu: '/abschluss?aktion=tresor', text: 'Geld in den Tresor geben' },
+  { kennung: 'bruch', zu: '/bestand?aktion=bruch', text: 'Bruch eintragen' },
+  { kennung: 'festpreise', zu: '/?aktion=festpreise', text: 'Festpreise', ab: AB_VERWALTER },
+  { kennung: 'lieferung', zu: '/verwaltung/einkauf/neu', text: 'Lieferung erfassen', ab: AB_VERWALTER },
+]
+
+/**
+ * Wie sichtbareNavigation fail-closed: Ein Feld mit `ab` erscheint nur, wenn
+ * `darf` ja sagt. Das Ergebnis ist eine neue Liste; SCHNELL bleibt unberuehrt.
+ */
+export function sichtbareSchnellfelder(darf: (ab: Rolle) => boolean): Schnellfeld[] {
+  return SCHNELL.filter((feld) => feld.ab === undefined || darf(feld.ab))
+}
+
+/**
+ * `zu` ohne Abfrage und Anker. Die Shell vergleicht nur den Pfad mit dem
+ * aktuellen Standort (Verlassen-Schutz), nie `?aktion=...`.
+ */
+export function pfadVon(zu: string): string {
+  const ende = zu.search(/[?#]/)
+  return ende === -1 ? zu : zu.slice(0, ende)
+}

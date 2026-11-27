@@ -3,7 +3,10 @@ import {
   alleMenuepunkte,
   istUnter,
   NAVIGATION,
+  pfadVon,
+  SCHNELL,
   sichtbareNavigation,
+  sichtbareSchnellfelder,
   type Rolle,
 } from './navigation'
 
@@ -193,5 +196,45 @@ describe('istUnter', () => {
     // diesen Zweig waere „Kasse" auf jeder Seite aktiv und damit jede Gruppe.
     expect(istUnter('/', '/')).toBe(true)
     expect(istUnter('/bestand', '/')).toBe(false)
+  })
+})
+
+describe('Schnellfelder', () => {
+  it('zeigt ohne Mindestrolle nur die vier Felder fuer jede Person', () => {
+    expect(sichtbareSchnellfelder(() => false).map((f) => f.kennung)).toEqual([
+      'geld-eingelegt',
+      'geld-entnommen',
+      'tresor',
+      'bruch',
+    ])
+  })
+
+  it('zeigt mit Rolle alle sechs in Tabellenreihenfolge', () => {
+    expect(sichtbareSchnellfelder(() => true).map((f) => f.kennung)).toEqual([
+      'geld-eingelegt',
+      'geld-entnommen',
+      'tresor',
+      'bruch',
+      'festpreise',
+      'lieferung',
+    ])
+  })
+
+  it('hat eindeutige Texte ohne Gedankenstrich', () => {
+    const texte = SCHNELL.map((f) => f.text)
+    expect(new Set(texte).size).toBe(texte.length)
+    for (const text of texte) expect(text).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  it('schneidet Abfrage und Anker vom Pfad', () => {
+    expect(pfadVon('/abschluss?aktion=tresor')).toBe('/abschluss')
+    expect(pfadVon('/?aktion=festpreise')).toBe('/')
+    expect(pfadVon('/hilfe#einkauf')).toBe('/hilfe')
+    expect(pfadVon('/bestand')).toBe('/bestand')
+  })
+
+  it('zielt nur auf Routen, die es im Menue gibt', () => {
+    const bekannt = [...alleMenuepunkte().map((p) => p.zu), '/verwaltung/einkauf/neu']
+    for (const feld of SCHNELL) expect(bekannt).toContain(pfadVon(feld.zu))
   })
 })
