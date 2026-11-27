@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alleMenuepunkte } from '../lib/navigation'
+import { SCHNELL, alleMenuepunkte } from '../lib/navigation'
 import { EINSTIEG, GLOSSAR, HILFE } from './inhalt'
 import type { Hilfeabschnitt } from './inhalt'
 import { textAus } from './suchtext'
@@ -407,6 +407,16 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
 
     expect(lieferung).toContain('erfasst unter „Einkauf“')
     expect(lieferung).not.toContain('„Lager“')
+  })
+
+  it('nennt in den Ersten Schritten jedes Feld von „Schnell“ beim Namen (3.19)', () => {
+    // Die Hilfe schreibt die sechs Beschriftungen von Hand. Benennt jemand ein
+    // Feld in SCHNELL um, faellt der Satz hier auf und nicht erst am Tresen.
+    const einstieg = textAus(EINSTIEG)
+
+    for (const feld of SCHNELL) {
+      expect(einstieg).toContain(`„${feld.text}“`)
+    }
   })
 
   it('zaehlt „Einkauf“ in den Erste Schritten zu dem, was ein Verwalter dazu darf (3.18)', () => {
