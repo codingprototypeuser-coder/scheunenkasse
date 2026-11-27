@@ -18,7 +18,12 @@ import type { Monatsabschluss as MonatsabschlussEintrag, MonatsberichtDaten } fr
  */
 vi.mock('../../data/auswertung')
 
-import { erzeugeMonatsabschluss, ladeMonatsabschluesse } from '../../data/auswertung'
+import {
+  erzeugeMonatsabschluss,
+  ladeMonatsabschluesse,
+  zaehleWartendeAbrechnungen,
+} from '../../data/auswertung'
+import { MONAT_WARTET_UNGEPRUEFT, monatWartetSatz } from '../../abschluss/saetze'
 
 const CLIENT = {} as Kassenclient
 
@@ -68,6 +73,8 @@ function fassung(teil: Partial<MonatsabschlussEintrag> = {}): MonatsabschlussEin
 
 beforeEach(() => {
   vi.resetAllMocks()
+  // Vorgabe: nichts wartet. Die Faelle zur Pflichtbestaetigung ueberschreiben sie.
+  vi.mocked(zaehleWartendeAbrechnungen).mockResolvedValue(0)
 })
 
 /** Ein noch nicht aufgeloestes Promise plus seine Aufloese-Funktion — Vorbild Auswertungen.dom.test.tsx. */
@@ -335,5 +342,110 @@ describe('Monatsabschluss', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
 
     await waitFor(() => screen.getByText('Diese Monatsabrechnung war bereits gebucht.'))
+  })
+})
+
+describe('Monatsabschluss: Grund bei wartenden Abrechnungen', () => {
+  it('nennt den Grund neben "Neu erzeugen", wenn Abrechnungen warten', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(zaehleWartendeAbrechnungen).mockResolvedValueOnce(2).mockResolvedValue(0)
+    baue()
+
+    const satz = await screen.findByText(monatWartetSatz(VORBELEGTER_MONAT, 2))
+    const knopf = screen.getByRole('button', { name: 'Neu erzeugen' })
+    expect(knopf.getAttribute('aria-describedby')).toBe(satz.id)
+    expect(satz.id).not.toBe('')
+    expect((knopf as HTMLButtonElement).disabled).toBe(false)
+    expect(zaehleWartendeAbrechnungen).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(knopf)
+
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenCalledTimes(2))
+    expect(erzeugeMonatsabschluss).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByText(monatWartetSatz(VORBELEGTER_MONAT, 2))).toBeNull())
+  })
+
+  it('erzeugt bei 0 ohne Grund', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(erzeugeMonatsabschluss).mockResolvedValue({
+      bereitsGebucht: false,
+      berichtDaten: berichtDaten(),
+    })
+    baue()
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenCalled())
+    await act(async () => {})
+
+    expect(screen.queryByText(/auf Bestätigung/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+
+    await waitFor(() => expect(erzeugeMonatsabschluss).toHaveBeenCalledTimes(1))
+  })
+
+  it('fragt beim Wechsel des Monats neu', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    baue()
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenCalledWith(CLIENT, VORBELEGTER_MONAT))
+
+    fireEvent.change(screen.getByLabelText('Monat'), { target: { value: '2026-01' } })
+
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenLastCalledWith(CLIENT, '2026-01'))
+  })
+
+  it('ruft bei leerem Monatsfeld nicht und behaelt die Seite', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    baue()
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenCalledTimes(1))
+
+    fireEvent.change(screen.getByLabelText('Monat'), { target: { value: '' } })
+    await act(async () => {})
+
+    expect(zaehleWartendeAbrechnungen).not.toHaveBeenCalledWith(CLIENT, '')
+    expect(screen.getByRole('heading', { name: 'Monatsabrechnung' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Neu erzeugen' })).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('sperrt nicht, wenn die Zaehlung scheitert, und sagt das', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(zaehleWartendeAbrechnungen).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),
+    )
+    vi.mocked(erzeugeMonatsabschluss).mockResolvedValue({
+      bereitsGebucht: false,
+      berichtDaten: berichtDaten(),
+    })
+    baue()
+
+    expect(await screen.findByText(MONAT_WARTET_UNGEPRUEFT)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+
+    await waitFor(() => expect(erzeugeMonatsabschluss).toHaveBeenCalledTimes(1))
+  })
+
+  it('zaehlt nach jeder Antwort neu und zeigt SK130 unveraendert', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(erzeugeMonatsabschluss).mockResolvedValueOnce({
+      bereitsGebucht: false,
+      berichtDaten: berichtDaten(),
+    })
+    baue()
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenCalledTimes(2))
+    await screen.findByText('Monatsabrechnung erzeugt.')
+
+    const sk130 =
+      'In diesem Monat wartet noch 1 Abrechnung auf Bestätigung. Ein anderer Verwalter oder Admin bestätigt sie unter „Abrechnung“, Abschnitt „Wartet auf Bestätigung“.'
+    vi.mocked(erzeugeMonatsabschluss).mockRejectedValueOnce(
+      new AppError(sk130, { klasse: 'dauerhaft', code: 'SK130', status: 400 }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+
+    const kasten = await screen.findByRole('alert')
+    expect(kasten.textContent).toContain('Die Monatsabrechnung wurde nicht gespeichert')
+    expect(kasten.textContent).toContain(sk130)
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenCalledTimes(3))
   })
 })

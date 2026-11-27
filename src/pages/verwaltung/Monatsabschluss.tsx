@@ -1,10 +1,15 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
-import { erzeugeMonatsabschluss, ladeMonatsabschluesse } from '../../data/auswertung'
+import { MONAT_WARTET_UNGEPRUEFT, monatWartetSatz } from '../../abschluss/saetze'
+import {
+  erzeugeMonatsabschluss,
+  ladeMonatsabschluesse,
+  zaehleWartendeAbrechnungen,
+} from '../../data/auswertung'
 import { formatiereZeitpunkt, monatBerlin, monatName, vormonat } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { neueKennung } from '../../lib/kennung'
@@ -39,6 +44,13 @@ import { useAsync } from '../../lib/useAsync'
  * eine Begruendung noetig ist, entscheidet monatsabschluss_buchen selbst und
  * antwortet mit einem deutschen Satz, der hier unveraendert angezeigt wird.
  *
+ * PFLICHTBESTAETIGUNG: Ein Monat laesst sich erst erzeugen, wenn alle seine
+ * Abrechnungen bestaetigt sind (SK130). Die Maske zaehlt die wartenden fuer den
+ * gewaehlten Monat (zaehleWartendeAbrechnungen) und nennt den Grund ueber dem
+ * Knopf. Sie prueft dabei KEINE Fachregel, sie kuendigt SK130 nur an: Der Knopf
+ * bleibt bedienbar, ein Klick bei bekannter Zahl > 0 zaehlt nur neu (Wache), und
+ * scheitert die Zaehlung, steht das da und die Datenbank entscheidet.
+ *
  * Der Client kommt als Prop und nicht als Import (Ruling R17): src/lib/supabase.ts
  * wirft beim Auswerten des Moduls ohne Umgebung, und diese Seite wird auch
  * ALLEIN gerendert — im Maskentest steht sie unter einem blossen MemoryRouter.
@@ -52,6 +64,15 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
   const [arbeitet, setArbeitet] = useState(false)
   const [meldung, setMeldung] = useState<string | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
+  const grundId = useId()
+
+  // Vor den fruehen returns (Hook-Reihenfolge). Die Formpruefung spart nur den
+  // aussichtslosen Ruf bei leerem Monatsfeld; entscheiden tut SK101.
+  const monatGueltig = /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(monat)
+  const wartend = useAsync(
+    () => (monatGueltig ? zaehleWartendeAbrechnungen(client, monat) : Promise.resolve(0)),
+    [client, monat],
+  )
 
   if (zustand.phase === 'laedt') return <Warten text="Monatsabrechnungen werden geladen …" />
   if (zustand.phase === 'fehler') {
@@ -69,11 +90,29 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
   const fassungen = zustand.daten
   const bestehtSchon = fassungen.some((f) => f.monat === monat)
 
+  // Bei 'laedt' und waehrend eines Nachladens steht nichts: Die Zahl gehoerte
+  // sonst zum vorigen Monat und trueg doch den Namen des gewaehlten.
+  let grund: string | null = null
+  let grundSchwach = false
+  if (wartend.phase === 'bereit' && !wartend.laedtNach && wartend.daten > 0) {
+    grund = monatWartetSatz(monat, wartend.daten)
+  } else if (wartend.phase === 'fehler') {
+    grund = MONAT_WARTET_UNGEPRUEFT
+    grundSchwach = true
+  }
+
   async function erzeugen() {
     // Wache statt `disabled` (Ruling R9/R84): Der Knopf behaelt seinen Fokus
     // und bleibt in der Tabreihenfolge; gesperrt wird ausschliesslich durch
     // diese Zeile.
     if (arbeitet) return
+    // Wache statt `disabled` auch hier: Warten Abrechnungen, steht der Grund
+    // schon da; der Klick zaehlt nur neu, damit sich eine veraltete Zahl
+    // aufloest. Die Datenbank lehnt mit SK130 ohnehin ab.
+    if (wartend.phase === 'bereit' && wartend.daten > 0) {
+      wartend.neuLaden()
+      return
+    }
 
     setArbeitet(true)
     setFehler(null)
@@ -95,6 +134,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
       setVorgangId(neueKennung())
       setBegruendung('')
       zustand.neuLaden()
+      wartend.neuLaden()
     } catch (unbekannt) {
       // Die Kennung bleibt stehen (Ruling R51): Ein Wiederholungsklick trifft
       // denselben Vorgang und legt keine zweite Fassung an.
@@ -112,7 +152,10 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
       // Nachladelauf hat `daten null` (useAsync, Ruling R61) und ersetzte die
       // ganze Seite durch den Ladefehler-Kasten — samt des Fehlersatzes, den
       // der Nutzer gerade lesen soll.
-      if (fehler.klasse !== 'netz') zustand.neuLaden()
+      if (fehler.klasse !== 'netz') {
+        zustand.neuLaden()
+        wartend.neuLaden()
+      }
     } finally {
       setArbeitet(false)
     }
@@ -225,10 +268,17 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
           </p>
         )}
 
+        {grund !== null && (
+          <p id={grundId} className={grundSchwach ? 'text-text-schwach' : undefined}>
+            {grund}
+          </p>
+        )}
+
         <div>
           <Knopf
             type="button"
             betonung="haupt"
+            aria-describedby={grund !== null ? grundId : undefined}
             aria-busy={arbeitet || undefined}
             onClick={() => void erzeugen()}
           >
