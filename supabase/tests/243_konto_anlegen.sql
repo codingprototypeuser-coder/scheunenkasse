@@ -307,13 +307,13 @@ insert into tap (zeile) select is((select wert from befund where schluessel = 'd
 insert into tap (zeile) select is((select wert from befund where schluessel = 'erfolg'),
   'kein Fehler', 'der geglueckte Fall wirft nicht');
 
--- Die Zeilenform der Antwort: dieselben neun Schluessel wie nutzer_liste.
+-- Die Zeilenform der Antwort: dieselben elf Schluessel wie nutzer_liste.
 insert into tap (zeile) select is(
   (select string_agg(s.k, ',' order by s.k collate "C")
      from ergebnis e, jsonb_object_keys(e.wert) as s(k)
     where e.schluessel = 'erfolg'),
-  'aktiv,anmeldename,anzeigename,email,id,ist_ich,konto_vorhanden,letzte_anmeldung,rolle',
-  'die Antwort traegt die neun Schluessel der Nutzerliste');
+  'aktiv,anmeldename,anzeigename,email,id,ist_ich,konto_vorhanden,letzte_anmeldung,mail_letzte,mails_empfangen,rolle',
+  'die Antwort traegt die elf Schluessel der Nutzerliste');
 
 insert into tap (zeile) select is(
   (select wert ->> 'anmeldename' from ergebnis where schluessel = 'erfolg'),

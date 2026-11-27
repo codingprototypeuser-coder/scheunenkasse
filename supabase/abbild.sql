@@ -31,6 +31,14 @@
 --   erweiterung  pgtap    — steht ausdruecklich nur in dev
 -- Das ist die ganze Liste. Alles andere ist erklaerungsbeduerftig.
 --
+-- NICHT IM ABBILD (seit 20261127120000_mails_aus_der_app.sql): die Zeitplaene
+-- in cron.job und die Schemas net und cron. Die Abfrage liest nur public und
+-- private; die beiden Erweiterungen erscheinen als erweiterung-Zeilen
+-- (pg_net in extensions, pg_cron in pg_catalog). Den einen Zeitplan
+-- mail-versand-netz prueft supabase/tests/340_mail_ausgang.sql. Eine Zeile aus
+-- cron.job hier braeche die Abfrage in jedem Projekt ohne pg_cron, auch bei
+-- einer Rueckspielung.
+--
 -- DIE TESTKONTEN TAUCHEN HIER NICHT AUF, und das ist kein Versehen: Die
 -- Abfrage liest den Systemkatalog und keine Daten. Die einzige Datenzeile ist
 -- die Aussaat der Standardpreisliste ganz unten, und deren Kennung ist ein

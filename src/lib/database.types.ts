@@ -893,6 +893,7 @@ export type Database = {
           erstellt_am: string
           geaendert_am: string
           id: string
+          mails_empfangen: boolean
           rolle: Database["public"]["Enums"]["rolle"]
         }
         Insert: {
@@ -903,6 +904,7 @@ export type Database = {
           erstellt_am?: string
           geaendert_am?: string
           id?: string
+          mails_empfangen?: boolean
           rolle?: Database["public"]["Enums"]["rolle"]
         }
         Update: {
@@ -913,6 +915,7 @@ export type Database = {
           erstellt_am?: string
           geaendert_am?: string
           id?: string
+          mails_empfangen?: boolean
           rolle?: Database["public"]["Enums"]["rolle"]
         }
         Relationships: []
@@ -1567,6 +1570,17 @@ export type Database = {
         }
         Returns: Json
       }
+      mail_abholen: { Args: { p_anzahl: number }; Returns: Json }
+      mail_quittieren: {
+        Args: { p_ergebnis: string; p_fehler: string; p_id: string }
+        Returns: Json
+      }
+      mail_stoerungen: { Args: never; Returns: number }
+      mail_testmail_senden: {
+        Args: { p_kennung: string; p_profil_id: string }
+        Returns: Json
+      }
+      mails_erneut_versuchen: { Args: never; Returns: number }
       monatsabschluss_buchen: {
         Args: {
           p_begruendung?: string
@@ -1593,6 +1607,10 @@ export type Database = {
         Returns: Json
       }
       nutzer_liste: { Args: never; Returns: Json }
+      nutzer_mails_setzen: {
+        Args: { p_an: boolean; p_profil_id: string }
+        Returns: Json
+      }
       nutzer_rolle_setzen: {
         Args: { p_profil_id: string; p_rolle: string }
         Returns: Json
