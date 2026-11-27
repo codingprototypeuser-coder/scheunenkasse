@@ -414,3 +414,21 @@ export async function erzeugeMonatsabschluss(
     bereitsGebucht: roh.bereits_gebucht,
   }
 }
+
+/**
+ * Wie viele Abrechnungen eines Monats noch auf Bestaetigung warten.
+ *
+ * Der Client uebergibt '2026-10'; die Zuordnung zum Monat rechnet Postgres
+ * (public.abrechnungen_wartend_im_monat), dieselbe wie die Sperre SK130.
+ */
+export async function zaehleWartendeAbrechnungen(
+  client: Kassenclient, monat: string,
+): Promise<number> {
+  const { data, error, status } = await client.rpc('abrechnungen_wartend_im_monat', {
+    p_monat: monat,
+  })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return data as unknown as number
+}

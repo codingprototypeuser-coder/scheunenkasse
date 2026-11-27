@@ -150,6 +150,12 @@ export interface Abschlusszeile {
   gegengezeichnet: boolean
   gegenzeichnerId: string | null
   gegengezeichnetAm: string | null
+  /** Die Abrechnung muss von einem anderen Verwalter oder Admin bestaetigt werden. */
+  bestaetigungPflichtig: boolean
+  bestaetigtVon: string | null
+  bestaetigtAm: string | null
+  /** gegengezeichnetAm !== null || bestaetigtAm !== null: „mit zweiter Person“. */
+  mitZweiterPerson: boolean
   anlassArt: Anlassart
   anlassNotiz: string | null
 }
@@ -216,7 +222,7 @@ export interface Beteiligter {
 export interface Gegenzeichnungsergebnis {
   abschlussId: string
   bereitsGezeichnet: boolean
-  gegengezeichnetAm: string
+  bestaetigtAm: string
 }
 
 /** Was public.kassenabschluss_korrigieren zurueckgibt. */

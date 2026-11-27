@@ -20,7 +20,9 @@ import type {
  * Anwendung, die public.kassenabschluss_periode, public.kassenabschluss_buchen,
  * public.gegenzeichner_auswahl, public.v_kassenabschluss_stand,
  * public.kassenabschluss_gegenzeichnen, public.kassenabschluss_korrigieren und
- * public.abschluss_beteiligte kennt.
+ * public.abschluss_beteiligte kennt. Dazu kommen zwei Lesewege auf dieselbe
+ * Sicht: alle wartenden Abrechnungen (`ladeWartendeAbschluesse`) und eine
+ * einzelne frisch (`ladeAbschlusszeile`).
  *
  * Der Client wird UEBERGEBEN und nicht importiert (siehe src/data/artikel.ts).
  * Die Domaenenform kommt per `import type` aus src/abschluss/typen.ts —
@@ -70,7 +72,7 @@ const VERLAUF_SPALTEN =
   'differenz_cent,uebergabe_cent,wechselgeld_start_cent,wechselgeld_rest_cent,' +
   'soll_korrigiert_cent,ist_korrigiert_cent,uebergabe_korrigiert_cent,' +
   'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am,' +
-  'anlass_art,anlass_notiz'
+  'anlass_art,anlass_notiz,bestaetigung_pflichtig,bestaetigt_von,bestaetigt_am'
 
 interface PeriodeRoh {
   hat_vorgaenger: boolean
@@ -113,6 +115,9 @@ interface VerlaufRohzeile {
   gegengezeichnet_am: string | null
   anlass_art: Anlassart
   anlass_notiz: string | null
+  bestaetigung_pflichtig: boolean
+  bestaetigt_von: string | null
+  bestaetigt_am: string | null
 }
 
 /** Eine Zeile, wie public.kassenabschluss_zaehlung sie liefert. */
@@ -223,20 +228,9 @@ export async function bucheAbschluss(
   }
 }
 
-/** Der Verlauf der Abschluesse, neueste zuerst (F-54), aus der Sicht. */
-export async function ladeAbschluesse(
-  client: Kassenclient,
-  grenze: number,
-): Promise<Abschlusszeile[]> {
-  const { data, error, status } = await client
-    .from('v_kassenabschluss_stand')
-    .select(VERLAUF_SPALTEN)
-    .order('zeitraum_bis', { ascending: false })
-    .limit(grenze)
-
-  if (error !== null && error !== undefined) throw zuAppError(error, status)
-
-  return ((data ?? []) as unknown as VerlaufRohzeile[]).map((zeile) => ({
+/** Die eine Abbildung der Sicht auf `Abschlusszeile`, fuer alle Lesewege. */
+function zeileAusRoh(zeile: VerlaufRohzeile): Abschlusszeile {
+  return {
     id: zeile.id,
     nutzerId: zeile.nutzer_id,
     zeitraumVon: zeile.zeitraum_von,
@@ -262,9 +256,71 @@ export async function ladeAbschluesse(
     gegengezeichnet: zeile.gegengezeichnet_am !== null,
     gegenzeichnerId: zeile.gegenzeichner_id,
     gegengezeichnetAm: zeile.gegengezeichnet_am,
+    bestaetigungPflichtig: zeile.bestaetigung_pflichtig,
+    bestaetigtVon: zeile.bestaetigt_von,
+    bestaetigtAm: zeile.bestaetigt_am,
+    // Mit zweiter Person: Mitzaehlen oder Bestaetigung, gleich welche (3.22).
+    mitZweiterPerson: zeile.gegengezeichnet_am !== null || zeile.bestaetigt_am !== null,
     anlassArt: zeile.anlass_art,
     anlassNotiz: zeile.anlass_notiz,
-  }))
+  }
+}
+
+/** Der Verlauf der Abschluesse, neueste zuerst (F-54), aus der Sicht. */
+export async function ladeAbschluesse(
+  client: Kassenclient,
+  grenze: number,
+): Promise<Abschlusszeile[]> {
+  const { data, error, status } = await client
+    .from('v_kassenabschluss_stand')
+    .select(VERLAUF_SPALTEN)
+    .order('zeitraum_bis', { ascending: false })
+    .limit(grenze)
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return ((data ?? []) as unknown as VerlaufRohzeile[]).map(zeileAusRoh)
+}
+
+/**
+ * Alle Abrechnungen, die auf Bestaetigung warten, aelteste zuerst.
+ *
+ * OHNE GRENZE: Der Abschnitt muss ALLE wartenden zeigen, sonst bliebe eine
+ * Abrechnung jenseits der neuesten 20 unerreichbar und der Monat gesperrt
+ * (Entwurf, „Erreichbarkeit“). Nur ab Verwalter sinnvoll; das entscheidet die
+ * Seite, die Policy kassenabschluss_lesen laesst ohnehin nur zu, was erlaubt ist.
+ */
+export async function ladeWartendeAbschluesse(client: Kassenclient): Promise<Abschlusszeile[]> {
+  const { data, error, status } = await client
+    .from('v_kassenabschluss_stand')
+    .select(VERLAUF_SPALTEN)
+    .eq('bestaetigung_pflichtig', true)
+    .is('bestaetigt_von', null)
+    .order('zeitraum_bis', { ascending: true })
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  return ((data ?? []) as unknown as VerlaufRohzeile[]).map(zeileAusRoh)
+}
+
+/**
+ * Eine einzelne Abrechnung frisch aus der Sicht, `null` wenn es sie nicht
+ * (mehr) gibt oder die Policy sie nicht zeigt.
+ */
+export async function ladeAbschlusszeile(
+  client: Kassenclient,
+  abschlussId: string,
+): Promise<Abschlusszeile | null> {
+  const { data, error, status } = await client
+    .from('v_kassenabschluss_stand')
+    .select(VERLAUF_SPALTEN)
+    .eq('id', abschlussId)
+    .maybeSingle()
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  if (data === null || data === undefined) return null
+
+  return zeileAusRoh(data as unknown as VerlaufRohzeile)
 }
 
 /**
@@ -357,13 +413,13 @@ export async function gegenzeichneNachtraeglich(
   const antwort = data as unknown as {
     abschluss_id: string
     bereits_gezeichnet: boolean
-    gegengezeichnet_am: string
+    bestaetigt_am: string
   }
 
   return {
     abschlussId: antwort.abschluss_id,
     bereitsGezeichnet: antwort.bereits_gezeichnet,
-    gegengezeichnetAm: antwort.gegengezeichnet_am,
+    bestaetigtAm: antwort.bestaetigt_am,
   }
 }
 

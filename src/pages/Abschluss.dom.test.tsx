@@ -142,7 +142,7 @@ beforeEach(() => {
   vi.mocked(gegenzeichneNachtraeglich).mockResolvedValue({
     abschlussId: 'a-1',
     bereitsGezeichnet: false,
-    gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+    bestaetigtAm: '2026-09-09T06:00:00+00:00',
   })
   vi.mocked(bucheKorrektur).mockResolvedValue({
     korrekturId: 'k-1',
@@ -1405,6 +1405,10 @@ describe('Verlauf (F-54)', () => {
     gegengezeichnet: false,
     gegenzeichnerId: null,
     gegengezeichnetAm: null,
+    bestaetigungPflichtig: false,
+    bestaetigtVon: null,
+    bestaetigtAm: null,
+    mitZweiterPerson: false,
     anlassArt: 'betrieb',
     anlassNotiz: null,
   }
@@ -1429,6 +1433,10 @@ describe('Verlauf (F-54)', () => {
     gegengezeichnet: true,
     gegenzeichnerId: 'p-anna',
     gegengezeichnetAm: '2026-09-07T21:30:00+00:00',
+    bestaetigungPflichtig: false,
+    bestaetigtVon: null,
+    bestaetigtAm: null,
+    mitZweiterPerson: true,
     anlassArt: 'betrieb',
     anlassNotiz: null,
   }
@@ -1439,6 +1447,10 @@ describe('Verlauf (F-54)', () => {
     gegengezeichnet: true,
     gegenzeichnerId: 'p-anna',
     gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+    bestaetigungPflichtig: false,
+    bestaetigtVon: null,
+    bestaetigtAm: null,
+    mitZweiterPerson: true,
   }
 
   const NETZ_WEG = new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
@@ -1718,7 +1730,7 @@ describe('Verlauf (F-54)', () => {
     vi.mocked(gegenzeichneNachtraeglich).mockResolvedValue({
       abschlussId: 'a-1',
       bereitsGezeichnet: true,
-      gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+      bestaetigtAm: '2026-09-09T06:00:00+00:00',
     })
     await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
     const dialog = await oeffneDetail(/08\.09\.2026/)
@@ -1923,7 +1935,7 @@ describe('Verlauf (F-54)', () => {
     einloesen({
       abschlussId: 'a-1',
       bereitsGezeichnet: false,
-      gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
+      bestaetigtAm: '2026-09-09T06:00:00+00:00',
     })
 
     const satz = await screen.findByText(GEGENZEICHNEN_FERTIG)
@@ -2310,6 +2322,10 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     gegengezeichnet: false,
     gegenzeichnerId: null,
     gegengezeichnetAm: null,
+    bestaetigungPflichtig: false,
+    bestaetigtVon: null,
+    bestaetigtAm: null,
+    mitZweiterPerson: false,
     anlassArt: 'betrieb',
     anlassNotiz: null,
   }

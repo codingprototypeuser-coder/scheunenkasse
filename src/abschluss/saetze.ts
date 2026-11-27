@@ -7,6 +7,7 @@
  * Betrag ausschliesslich ueber <Betrag cent={} />.
  */
 
+import { monatName } from '../lib/datetime'
 import type { Bargeldzeile, Entnahmezweck, Korrekturfeld } from './typen'
 
 export const DETAIL_OEFFNEN = 'Ansehen'
@@ -112,7 +113,39 @@ export const GEGENZEICHNEN_FEHLER_TITEL = 'Die Abrechnung wurde nicht bestätigt
 export const GEGENZEICHNEN_SCHON = 'Diese Abrechnung war bereits von Ihnen bestätigt.'
 export const GEGENZEICHNEN_FERTIG = 'Die Abrechnung ist jetzt bestätigt.'
 export const GEGENZEICHNEN_EIGENER =
-  'Die eigene Abrechnung bestätigt niemand selbst. Dafür braucht es eine zweite Person.'
+  'Die eigene Abrechnung bestätigt niemand selbst. Das übernimmt ein anderer Verwalter oder Admin.'
+
+/**
+ * Die Pflichtbestaetigung (Spezifikation 3.22). BESTAETIGUNG_WARTET ist
+ * Marke in der Liste und Ueberschrift des Abschnitts zugleich.
+ */
+export const BESTAETIGUNG_WARTET = 'Wartet auf Bestätigung'
+export const BESTAETIGUNG_WARTET_SATZ =
+  'Wartet auf Bestätigung durch einen anderen Verwalter oder Admin.'
+export const WARTET_LEER = 'Keine Abrechnung wartet auf Bestätigung.'
+export const WARTET_ERKLAERUNG =
+  'Die Monatsabrechnung eines Monats lässt sich erst erzeugen, wenn alle seine Abrechnungen bestätigt sind.'
+export const MONAT_WARTET_UNGEPRUEFT =
+  'Ob in diesem Monat Abrechnungen auf Bestätigung warten, ließ sich gerade nicht prüfen. „Neu erzeugen“ prüft es noch einmal.'
+
+export function wartendeAnzahlSatz(anzahl: number): string {
+  return anzahl === 1
+    ? '1 Abrechnung wartet auf Bestätigung.'
+    : `${String(anzahl)} Abrechnungen warten auf Bestätigung.`
+}
+
+/**
+ * Wie SK130 aus monatsabschluss_buchen, nur mit dem Monat auf Deutsch statt
+ * „In diesem Monat“ (Projektinhaber 27.11.2026): Postgres kennt nur englische
+ * Monatsnamen, die Oberflaeche zeigt deutsche. `monat` ist '2026-11'.
+ */
+export function monatWartetSatz(monat: string, anzahl: number): string {
+  const kopf =
+    anzahl === 1
+      ? `Im ${monatName(monat)} wartet noch 1 Abrechnung auf Bestätigung.`
+      : `Im ${monatName(monat)} warten noch ${String(anzahl)} Abrechnungen auf Bestätigung.`
+  return `${kopf} Ein anderer Verwalter oder Admin bestätigt sie unter „Abrechnung“, Abschnitt „Wartet auf Bestätigung“.`
+}
 
 export const KORREKTUR_TITEL = 'Korrekturen'
 export const KORREKTUR_LEER = 'Zu dieser Abrechnung gibt es keine Korrektur.'

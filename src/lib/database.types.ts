@@ -523,6 +523,9 @@ export type Database = {
           abgeschlossen_am: string
           anlass_art: string
           anlass_notiz: string | null
+          bestaetigt_am: string | null
+          bestaetigt_von: string | null
+          bestaetigung_pflichtig: boolean
           gegengezeichnet_am: string | null
           gegenzeichner_id: string | null
           id: string
@@ -539,6 +542,9 @@ export type Database = {
           abgeschlossen_am?: string
           anlass_art?: string
           anlass_notiz?: string | null
+          bestaetigt_am?: string | null
+          bestaetigt_von?: string | null
+          bestaetigung_pflichtig?: boolean
           gegengezeichnet_am?: string | null
           gegenzeichner_id?: string | null
           id: string
@@ -555,6 +561,9 @@ export type Database = {
           abgeschlossen_am?: string
           anlass_art?: string
           anlass_notiz?: string | null
+          bestaetigt_am?: string | null
+          bestaetigt_von?: string | null
+          bestaetigung_pflichtig?: boolean
           gegengezeichnet_am?: string | null
           gegenzeichner_id?: string | null
           id?: string
@@ -568,6 +577,13 @@ export type Database = {
           zeitraum_von?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "kassenabschluss_bestaetigt_von_fkey"
+            columns: ["bestaetigt_von"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "kassenabschluss_gegenzeichner_id_fkey"
             columns: ["gegenzeichner_id"]
@@ -1263,6 +1279,9 @@ export type Database = {
           abgeschlossen_am: string | null
           anlass_art: string | null
           anlass_notiz: string | null
+          bestaetigt_am: string | null
+          bestaetigt_von: string | null
+          bestaetigung_pflichtig: boolean | null
           differenz_cent: number | null
           differenz_korrigiert_cent: number | null
           gegengezeichnet_am: string | null
@@ -1283,6 +1302,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "kassenabschluss_bestaetigt_von_fkey"
+            columns: ["bestaetigt_von"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "kassenabschluss_gegenzeichner_id_fkey"
             columns: ["gegenzeichner_id"]
             isOneToOne: false
@@ -1300,6 +1326,10 @@ export type Database = {
       }
     }
     Functions: {
+      abrechnungen_wartend_im_monat: {
+        Args: { p_monat: string }
+        Returns: number
+      }
       abschluss_bargeld: { Args: { p_abschluss_id: string }; Returns: Json }
       abschluss_beteiligte: { Args: { p_abschluss_id: string }; Returns: Json }
       aktuelle_preisliste: {

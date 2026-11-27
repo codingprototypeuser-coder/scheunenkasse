@@ -65,6 +65,10 @@ const ZEILE: Abschlusszeile = {
   gegengezeichnet: false,
   gegenzeichnerId: null,
   gegengezeichnetAm: null,
+  bestaetigungPflichtig: false,
+  bestaetigtVon: null,
+  bestaetigtAm: null,
+  mitZweiterPerson: false,
   anlassArt: 'betrieb',
   anlassNotiz: null,
 }
@@ -83,6 +87,10 @@ const GEZEICHNETE_ZEILE: Abschlusszeile = {
   gegengezeichnet: true,
   gegenzeichnerId: ZEICHNER_ID,
   gegengezeichnetAm: '2026-09-10T21:30:00+00:00',
+  bestaetigungPflichtig: false,
+  bestaetigtVon: null,
+  bestaetigtAm: null,
+  mitZweiterPerson: true,
 }
 
 const KORREKTUR_IST: Korrektur = {

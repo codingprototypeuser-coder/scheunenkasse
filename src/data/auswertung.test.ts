@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons,
-  ladeMonatsabschluesse, ladeMonatsabschluss, erzeugeMonatsabschluss,
+  ladeMonatsabschluesse, ladeMonatsabschluss, erzeugeMonatsabschluss, zaehleWartendeAbrechnungen,
 } from './auswertung'
 import type { MonatsberichtDaten } from '../auswertung/typen'
 import type { Kassenclient } from '../lib/supabase'
@@ -495,5 +495,25 @@ describe('erzeugeMonatsabschluss', () => {
     })
     expect(ergebnis.bereitsGebucht).toBe(true)
     expect(ergebnis.berichtDaten.uebergabeSummeCent).toBe(700)
+  })
+})
+
+describe('zaehleWartendeAbrechnungen', () => {
+  it('ruft die RPC mit dem Monat und gibt die Zahl zurueck', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 2, error: null, status: 200 })
+    const client = { rpc } as unknown as Kassenclient
+
+    const anzahl = await zaehleWartendeAbrechnungen(client, '2026-10')
+
+    expect(rpc).toHaveBeenCalledWith('abrechnungen_wartend_im_monat', { p_monat: '2026-10' })
+    expect(anzahl).toBe(2)
+  })
+
+  it('reicht den Satz eines Fehlers unveraendert durch', async () => {
+    const satz = 'Für das Erzeugen einer Monatsabrechnung fehlt Ihnen die Berechtigung.'
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: satz, code: 'SK002' }, status: 403 })
+    const client = { rpc } as unknown as Kassenclient
+
+    await expect(zaehleWartendeAbrechnungen(client, '2026-10')).rejects.toThrow(satz)
   })
 })

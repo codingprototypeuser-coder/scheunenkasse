@@ -5,6 +5,8 @@ import {
   bucheKorrektur,
   gegenzeichneNachtraeglich,
   ladeAbschluesse,
+  ladeAbschlusszeile,
+  ladeWartendeAbschluesse,
   ladeAbschlussdetail,
   ladeBeteiligte,
   ladeGegenzeichner,
@@ -22,7 +24,7 @@ const VERLAUF_SPALTEN =
   'differenz_cent,uebergabe_cent,wechselgeld_start_cent,wechselgeld_rest_cent,' +
   'soll_korrigiert_cent,ist_korrigiert_cent,uebergabe_korrigiert_cent,' +
   'differenz_korrigiert_cent,korrigiert,gegenzeichner_id,gegengezeichnet_am,' +
-  'anlass_art,anlass_notiz'
+  'anlass_art,anlass_notiz,bestaetigung_pflichtig,bestaetigt_von,bestaetigt_am'
 
 interface Antwort {
   data: unknown
@@ -160,6 +162,9 @@ const STAND_ROH = {
   korrigiert: false,
   gegenzeichner_id: null,
   gegengezeichnet_am: null,
+  bestaetigung_pflichtig: false,
+  bestaetigt_von: null,
+  bestaetigt_am: null,
   // Absichtlich UNGLEICH geformte Werte, keine zwei Zeichenketten derselben
   // Gestalt: Eine Vertauschung von anlassArt und anlassNotiz in der Abbildung
   // (etwa anlassNotiz: zeile.anlass_art) faellt so auf. Waeren beide z.B. 'x',
@@ -504,9 +509,55 @@ describe('ladeAbschluesse', () => {
       gegengezeichnet: true,
       gegenzeichnerId: ZEICHNER_ID,
       gegengezeichnetAm: '2026-09-11T09:00:00+00:00',
+      bestaetigungPflichtig: false,
+      bestaetigtVon: null,
+      bestaetigtAm: null,
+      mitZweiterPerson: true,
       anlassArt: 'probelauf',
       anlassNotiz: 'Sommerfest 2026',
     })
+  })
+
+  it('bildet die drei Bestaetigungsspalten einzeln ab', async () => {
+    const { client } = fakeClient({
+      data: [{
+        ...STAND_ROH,
+        bestaetigung_pflichtig: true,
+        bestaetigt_von: ZEICHNER_ID,
+        bestaetigt_am: '2026-11-27T22:00:00+00:00',
+      }],
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = await ladeAbschluesse(client, 20)
+
+    expect(zeilen[0]?.bestaetigungPflichtig).toBe(true)
+    expect(zeilen[0]?.bestaetigtVon).toBe(ZEICHNER_ID)
+    expect(zeilen[0]?.bestaetigtAm).toBe('2026-11-27T22:00:00+00:00')
+  })
+
+  it.each([
+    [null, null, false],
+    ['2026-09-11T09:00:00+00:00', null, true],
+    [null, '2026-11-27T22:00:00+00:00', true],
+    ['2026-09-11T09:00:00+00:00', '2026-11-27T22:00:00+00:00', true],
+  ])('mitZweiterPerson bei gegengezeichnet_am %s und bestaetigt_am %s ist %s', async (gegen, best, erwartet) => {
+    const { client } = fakeClient({
+      data: [{
+        ...STAND_ROH,
+        gegenzeichner_id: gegen === null ? null : ZEICHNER_ID,
+        gegengezeichnet_am: gegen,
+        bestaetigt_von: best === null ? null : ZEICHNER_ID,
+        bestaetigt_am: best,
+      }],
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = await ladeAbschluesse(client, 20)
+
+    expect(zeilen[0]?.mitZweiterPerson).toBe(erwartet)
   })
 
   it('traegt eine leere Anlassnotiz als null, nicht als undefined oder leere Zeichenkette', async () => {
@@ -524,6 +575,134 @@ describe('ladeAbschluesse', () => {
 
     expect(zeilen[0]?.anlassArt).toBe('schulung')
     expect(zeilen[0]?.anlassNotiz).toBeNull()
+  })
+})
+
+/**
+ * Aufzeichnender Ersatz mit `eq`, `is` und `maybeSingle` fuer die zwei neuen
+ * Lesewege. `limit` ist absichtlich vorhanden, damit ein unerwuenschter Aufruf
+ * im Protokoll steht, statt am fehlenden Bauer zu scheitern.
+ */
+function fakeClientFilter(antwort: Antwort) {
+  const protokoll: {
+    tabelle?: string
+    selectSpalten?: string
+    eq: Array<[string, unknown]>
+    is: Array<[string, unknown]>
+    order: Array<[string, { ascending?: boolean } | undefined]>
+    limit: number[]
+    maybeSingle: number
+  } = { eq: [], is: [], order: [], limit: [], maybeSingle: 0 }
+
+  const objekt = {
+    eq(spalte: string, wert: unknown) {
+      protokoll.eq.push([spalte, wert])
+      return objekt
+    },
+    is(spalte: string, wert: unknown) {
+      protokoll.is.push([spalte, wert])
+      return objekt
+    },
+    order(spalte: string, optionen?: { ascending?: boolean }) {
+      protokoll.order.push([spalte, optionen])
+      return objekt
+    },
+    limit(anzahl: number) {
+      protokoll.limit.push(anzahl)
+      return objekt
+    },
+    maybeSingle() {
+      protokoll.maybeSingle += 1
+      return Promise.resolve(antwort)
+    },
+    then(resolve: (wert: Antwort) => unknown, reject: (grund: unknown) => unknown) {
+      return Promise.resolve(antwort).then(resolve, reject)
+    },
+  }
+
+  const client = {
+    from(tabelle: string) {
+      protokoll.tabelle = tabelle
+      return {
+        select(spalten: string) {
+          protokoll.selectSpalten = spalten
+          return objekt
+        },
+      }
+    },
+  }
+
+  return { client: client as unknown as Kassenclient, protokoll }
+}
+
+describe('ladeWartendeAbschluesse', () => {
+  it('liest die Sicht, nur Pflichtige ohne Bestaetigung, aelteste zuerst, ohne Grenze', async () => {
+    const { client, protokoll } = fakeClientFilter({
+      data: [{ ...STAND_ROH, bestaetigung_pflichtig: true }],
+      error: null,
+      status: 200,
+    })
+
+    const zeilen = await ladeWartendeAbschluesse(client)
+
+    expect(protokoll.tabelle).toBe('v_kassenabschluss_stand')
+    expect(protokoll.selectSpalten).toBe(VERLAUF_SPALTEN)
+    expect(protokoll.eq).toEqual([['bestaetigung_pflichtig', true]])
+    expect(protokoll.is).toEqual([['bestaetigt_von', null]])
+    expect(protokoll.order).toEqual([['zeitraum_bis', { ascending: true }]])
+    expect(protokoll.limit).toEqual([])
+    expect(zeilen).toHaveLength(1)
+    expect(zeilen[0]?.bestaetigungPflichtig).toBe(true)
+  })
+
+  it('liefert bei leerer Antwort eine leere Liste', async () => {
+    const { client } = fakeClientFilter({ data: null, error: null, status: 200 })
+
+    expect(await ladeWartendeAbschluesse(client)).toEqual([])
+  })
+
+  it('reicht einen Fehler ueber zuAppError weiter', async () => {
+    const { client } = fakeClientFilter({
+      data: null,
+      error: { message: 'Fehlersatz', code: 'SK001' },
+      status: 400,
+    })
+
+    await expect(ladeWartendeAbschluesse(client)).rejects.toBeInstanceOf(AppError)
+  })
+})
+
+describe('ladeAbschlusszeile', () => {
+  it('filtert auf die Kennung und nimmt maybeSingle', async () => {
+    const { client, protokoll } = fakeClientFilter({
+      data: { ...STAND_ROH, id: 'a-1' },
+      error: null,
+      status: 200,
+    })
+
+    const zeile = await ladeAbschlusszeile(client, 'a-1')
+
+    expect(protokoll.tabelle).toBe('v_kassenabschluss_stand')
+    expect(protokoll.selectSpalten).toBe(VERLAUF_SPALTEN)
+    expect(protokoll.eq).toEqual([['id', 'a-1']])
+    expect(protokoll.maybeSingle).toBe(1)
+    expect(zeile?.id).toBe('a-1')
+  })
+
+  it('liefert null bei leerer Antwort', async () => {
+    const { client } = fakeClientFilter({ data: null, error: null, status: 200 })
+
+    expect(await ladeAbschlusszeile(client, 'a-1')).toBeNull()
+  })
+
+  it('reicht einen Fehler ueber zuAppError weiter', async () => {
+    const { client } = fakeClientFilter({
+      data: null,
+      error: { message: 'Fehlersatz', code: 'SK001' },
+      status: 400,
+    })
+
+    await expect(ladeAbschlusszeile(client, 'a-1')).rejects.toBeInstanceOf(AppError)
   })
 })
 
@@ -652,7 +831,7 @@ describe('gegenzeichneNachtraeglich', () => {
       data: {
         abschluss_id: ABSCHLUSS_ID,
         bereits_gezeichnet: false,
-        gegengezeichnet_am: '2026-09-11T09:00:00+00:00',
+        bestaetigt_am: '2026-09-11T09:00:00+00:00',
       },
       error: null,
       status: 200,
@@ -665,8 +844,21 @@ describe('gegenzeichneNachtraeglich', () => {
     expect(ergebnis).toEqual({
       abschlussId: ABSCHLUSS_ID,
       bereitsGezeichnet: false,
-      gegengezeichnetAm: '2026-09-11T09:00:00+00:00',
+      bestaetigtAm: '2026-09-11T09:00:00+00:00',
     })
+  })
+
+  it('laesst eine Antwort ohne gegengezeichnet_am durch (alte und neue Form)', async () => {
+    const { client } = fakeClient({
+      data: { abschluss_id: ABSCHLUSS_ID, bereits_gezeichnet: true, bestaetigt_am: '2026-11-27T22:00:00+00:00' },
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await gegenzeichneNachtraeglich(client, ABSCHLUSS_ID)
+
+    expect(ergebnis.bestaetigtAm).toBe('2026-11-27T22:00:00+00:00')
+    expect('gegengezeichnetAm' in ergebnis).toBe(false)
   })
 
   it('reicht bereitsGezeichnet durch, statt daraus einen Fehler zu machen', async () => {
@@ -677,7 +869,7 @@ describe('gegenzeichneNachtraeglich', () => {
       data: {
         abschluss_id: ABSCHLUSS_ID,
         bereits_gezeichnet: true,
-        gegengezeichnet_am: '2026-09-11T09:00:00+00:00',
+        bestaetigt_am: '2026-09-11T09:00:00+00:00',
       },
       error: null,
       status: 200,
