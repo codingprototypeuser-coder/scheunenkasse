@@ -57,6 +57,7 @@ import { neueKennung } from '../lib/kennung'
 import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
 import { zuAppError } from '../lib/errors'
 import { parseEuroZuCent } from '../lib/money'
+import { useAktion } from '../lib/useAktion'
 import { useAsync } from '../lib/useAsync'
 import type { Kassenclient } from '../lib/supabase'
 
@@ -192,8 +193,33 @@ interface Eroeffnungsentwurf {
   erneut: boolean
 }
 
-function neuerBargeldentwurf(): Bargeldentwurf {
-  return { kennung: neueKennung(), typ: 'einlage', betrag: '', betragFehler: null, kommentar: '', zweck: null }
+/**
+ * Die Art ist vorwaehlbar, weil die Schnellfelder „Geld eingelegt“ und „Geld
+ * entnommen“ (3.19) den Dialog mit IHRER Art oeffnen. Der eigene Knopf der
+ * Seite bleibt bei der Vorgabe.
+ */
+function neuerBargeldentwurf(typ: 'einlage' | 'entnahme' = 'einlage'): Bargeldentwurf {
+  return { kennung: neueKennung(), typ, betrag: '', betragFehler: null, kommentar: '', zweck: null }
+}
+
+/** Die Werte von `?aktion=`, die diese Seite kennt (src/lib/navigation.ts). */
+const AKTIONEN = ['geld-eingelegt', 'geld-entnommen', 'tresor'] as const
+type Aktion = (typeof AKTIONEN)[number]
+
+/**
+ * Ein Schnellfeld, das auf seinen Dialog wartet (3.19).
+ *
+ * `abDurchlauf` ist der Stand von `periode.durchlaeufe`, NACH dem geoeffnet
+ * werden darf — dieselbe Figur wie `abDurchlauf` in src/pages/Kasse.tsx. -1
+ * heisst: der erste Ladevorgang laeuft noch, jeder beendete Durchlauf
+ * genuegt. `nachladen` haelt fest, ob der Effekt unten die Seite neu laden
+ * soll; entschieden wird es beim Erfassen, damit der Effekt nicht an der
+ * Phase haengen muss.
+ */
+interface Aktionswunsch {
+  aktion: Aktion
+  abDurchlauf: number
+  nachladen: boolean
 }
 
 function neuerTresorentwurf(): Tresorentwurf {
@@ -403,12 +429,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setEroeffnung(neuerEroeffnungsentwurf(erneut))
   }
 
-  function oeffneBargeld() {
+  function oeffneBargeld(typ?: 'einlage' | 'entnahme') {
     if (arbeitet) return
     setBargeldFehler(null)
     setTresorWarnung(null)
     setSchonGebucht(null)
-    setEntwurf(neuerBargeldentwurf())
+    setEntwurf(neuerBargeldentwurf(typ))
   }
 
   function oeffneTresor() {
@@ -417,6 +443,99 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setTresorWarnung(null)
     setSchonGebucht(null)
     setTresor(neuerTresorentwurf())
+  }
+
+  /*
+   * SCHNELLZUGRIFF AUS DEM MENUE (3.19). Ein Link wie
+   * `/abschluss?aktion=geld-entnommen` oeffnet den Dialog — aber erst, wenn
+   * die Seite steht: Zeitraum und Bargeld geladen, nichts laeuft nach, und
+   * der Zeitraum stammt aus einem Durchlauf NACH dem Klick. Wer schon auf der
+   * Seite war, sieht sonst einen Dialog ueber einem Stand, der aelter ist als
+   * sein Wunsch.
+   *
+   * DREI TEILE, nach Art der Arbeit getrennt:
+   *
+   * 1. ERFASSEN beim Rendern. Erscheint eine `aktion`, die beim vorigen
+   *    Rendern noch nicht dastand, wird der Wunsch gesetzt — ein neuer ersetzt
+   *    einen wartenden. Gemerkt wird der zuletzt gesehene Wert und nicht nur
+   *    der Wunsch: Die Adresse wird erst einen Commit spaeter sauber, und in
+   *    den Rendern dazwischen darf derselbe Wert nicht ein zweites Mal
+   *    erfasst werden.
+   *
+   * 2. NACHLADEN UND ADRESSE AUFRAEUMEN im Effekt. Beides beruehrt etwas
+   *    ausserhalb dieses Renderns: `erledigt()` die Router-Adresse (React
+   *    lehnt das Setzen fremden Zustands beim Rendern ab), `neuLaden()` die
+   *    Referenzen in useAsync, und es ist nicht idempotent — ein zweiter Ruf
+   *    merkte einen weiteren Durchlauf vor. Der Nachladeeffekt haengt deshalb
+   *    an der IDENTITAET des Wunsches und nicht an `aktion`: Er laeuft je
+   *    Wunsch genau einmal, gleich wie viele Render vergehen, bis die Adresse
+   *    sauber ist. `abDurchlauf` beim Rendern und der Ruf im Effekt danach
+   *    passen zusammen, weil `durchlaeufe` nur mit einer ANKUNFT steigt: Kommt
+   *    ein schon laufender Durchlauf dazwischen an, steht `laedtNach` danach
+   *    wieder (der Ruf startet oder merkt vor), und `arbeitet` haelt den
+   *    Wunsch zurueck.
+   *
+   * 3. OEFFNEN ODER VERWERFEN beim Rendern, ueber die eigenen Oeffner der
+   *    Seite. Als Zustandsanpassung beim Rendern und nicht im Effekt, aus
+   *    demselben Grund wie Ruling R152 in src/components/Shell.tsx: Das
+   *    Setzen in einem Effekt stiesse ein zweites Rendern an (Regel
+   *    react(set-state-in-effect)), beim Rendern faehrt React es vor dem
+   *    Malen zu Ende. Schleifenfrei, weil `wunsch` danach null IST.
+   *    Ohne Anfangsgeld oeffnet nichts: Die Seite sagt dann selbst, was
+   *    zuerst kommt. Scheitert ein Ladevorgang, faellt der Wunsch ersatzlos
+   *    weg — auch ein spaeteres, erfolgreiches „Erneut versuchen“ oeffnet
+   *    nichts mehr, weil niemand mehr darauf wartet.
+   */
+  const { aktion, erledigt } = useAktion(AKTIONEN)
+  const [gesehen, setGesehen] = useState<Aktion | null>(null)
+  const [wunsch, setWunsch] = useState<Aktionswunsch | null>(null)
+
+  if (aktion !== gesehen) {
+    setGesehen(aktion)
+    if (aktion !== null) {
+      const ersteLadung = periode.phase === 'laedt'
+      setWunsch({
+        aktion,
+        abDurchlauf: ersteLadung ? -1 : periode.durchlaeufe,
+        nachladen: !ersteLadung,
+      })
+    }
+  }
+
+  // Destrukturiert, weil useAsync bei jedem Rendern ein NEUES Objekt liefert;
+  // `neuLaden` selbst ist stabil.
+  const { neuLaden: periodeNeuLaden } = periode
+  const { neuLaden: bargeldNeuLaden } = bargeld
+
+  useEffect(() => {
+    if (wunsch === null || !wunsch.nachladen) return
+    periodeNeuLaden()
+    bargeldNeuLaden()
+  }, [wunsch, periodeNeuLaden, bargeldNeuLaden])
+
+  useEffect(() => {
+    // Die Wache ist Pflicht: `erledigt` wechselt mit jeder Adresse seine
+    // Identitaet. Ohne sie riefe der Effekt nach dem Aufraeumen erneut, die
+    // Adresse wechselte wieder, und so fort.
+    if (aktion !== null) erledigt()
+  }, [aktion, erledigt])
+
+  if (wunsch !== null) {
+    if (periode.phase === 'fehler' || bargeld.phase === 'fehler') {
+      setWunsch(null)
+    } else if (
+      periode.phase === 'bereit' &&
+      bargeld.phase === 'bereit' &&
+      !arbeitet &&
+      periode.durchlaeufe > wunsch.abDurchlauf
+    ) {
+      setWunsch(null)
+      if (hatPeriode) {
+        if (wunsch.aktion === 'geld-eingelegt') oeffneBargeld('einlage')
+        else if (wunsch.aktion === 'geld-entnommen') oeffneBargeld('entnahme')
+        else oeffneTresor()
+      }
+    }
   }
 
   async function eroeffnen(ereignis: SubmitEvent) {
@@ -918,7 +1037,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <Knopf
                 className="min-h-touch-kasse"
                 aria-busy={arbeitet || undefined}
-                onClick={oeffneBargeld}
+                onClick={() => oeffneBargeld()}
               >
                 Geld ein- oder austragen
               </Knopf>

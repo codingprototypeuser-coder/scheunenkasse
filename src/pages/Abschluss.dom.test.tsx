@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
+import type { NavigateFunction } from 'react-router'
+import { useEffect } from 'react'
 import { Abschluss } from './Abschluss'
 import { bucheBargeld, ladeAbschlussBargeld, ladeBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
@@ -52,7 +55,11 @@ import type { Kassenclient } from '../lib/supabase'
  * Rolle (Ruling R26: ein Rahmen ist keine Behauptung ueber Abhaengigkeiten,
  * die es nicht gibt, sondern genau die, die es gibt).
  *
- * KEIN MemoryRouter: Die Seite verlinkt nirgendwohin.
+ * MIT MemoryRouter seit dem Schnellzugriff (3.19): Die Seite verlinkt zwar
+ * weiterhin nirgendwohin, liest aber den Suchparameter `aktion` und entfernt
+ * ihn nach dem Lesen. Die Probe `Standort` macht beides pruefbar: wo die
+ * Seite danach steht, und eine Navigation, die die Seite NICHT neu einhaengt
+ * (der Fall „schon auf der Seite“).
  */
 vi.mock('../data/bargeld')
 vi.mock('../data/kasseneroeffnung')
@@ -168,14 +175,46 @@ function sitzungMit(profil: NutzerProfil | null): Sitzung {
   }
 }
 
-function baue(rolle: Rolle | null = 'benutzer') {
+/**
+ * Der Standort der MemoryRouter samt Abfrage, und ihr `navigate` — nach jedem
+ * Commit der Probe neu gesetzt. Ein Objekt auf Modulebene; jeder Fall rendert
+ * neu und ueberschreibt es. Im Effekt und nicht beim Rendern, weil
+ * react(immutability) das Schreiben in fremde Werte beim Rendern meldet;
+ * `act` und `waitFor` spuelen den Effekt, bevor ein Fall liest.
+ */
+const router: { ort: string; navigate: NavigateFunction | null } = { ort: '', navigate: null }
+
+function Standort() {
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    router.ort = pathname + search
+    router.navigate = navigate
+  })
+  return null
+}
+
+/** Navigiert innerhalb der laufenden MemoryRouter; die Seite bleibt eingehaengt. */
+function gehe(ziel: string | number) {
+  const navigate = router.navigate
+  if (navigate === null) throw new Error('Die Probe Standort ist noch nicht gerendert.')
+  act(() => {
+    if (typeof ziel === 'number') void navigate(ziel)
+    else void navigate(ziel)
+  })
+}
+
+function baue(rolle: Rolle | null = 'benutzer', eintraege: string[] = ['/abschluss']) {
   const profil: NutzerProfil | null =
     rolle === null ? null : { id: 'p-anna', anzeigename: 'Anna', rolle, aktiv: true }
 
   render(
-    <SitzungKontext.Provider value={sitzungMit(profil)}>
-      <Abschluss client={CLIENT} />
-    </SitzungKontext.Provider>,
+    <MemoryRouter initialEntries={eintraege}>
+      <SitzungKontext.Provider value={sitzungMit(profil)}>
+        <Abschluss client={CLIENT} />
+      </SitzungKontext.Provider>
+      <Standort />
+    </MemoryRouter>,
   )
 }
 
@@ -184,10 +223,11 @@ async function baueMitPeriode(
   periode: Periode = LAUFENDE_PERIODE,
   bargeld: Bargeldzeile[] = [],
   rolle: Rolle | null = 'benutzer',
+  eintraege: string[] = ['/abschluss'],
 ) {
   vi.mocked(ladePeriode).mockResolvedValue(periode)
   vi.mocked(ladeBargeld).mockResolvedValue(bargeld)
-  baue(rolle)
+  baue(rolle, eintraege)
   await screen.findByRole('heading', { level: 1, name: 'Abrechnung' })
   // Der Kopf steht erst, wenn der erste Ladevorgang durch ist.
   await waitFor(() => expect(ladePeriode).toHaveBeenCalled())
@@ -2239,5 +2279,218 @@ describe('Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
     baue()
 
     expect(symbolVon(await screen.findByRole('button', { name: 'Erneut versuchen' }))).toBe('erneut')
+  })
+})
+
+describe('Schnellzugriff aus dem Menü (3.19)', () => {
+  const BARGELD_TITEL = 'Geld ein- oder austragen'
+  const TRESOR_TITEL = 'Geld in den Tresor geben'
+
+  /**
+   * Ein Nachladen des Zeitraums, das erst auf Zuruf antwortet. Nur der NAECHSTE
+   * Aufruf wird zurueckgehalten (`…Once`); jeder weitere bekommt wieder die
+   * Vorgabe aus baueMitPeriode.
+   */
+  function halteNaechstenZeitraum() {
+    const halt: { loesen: (periode: Periode) => void; ablehnen: (fehler: unknown) => void } = {
+      loesen: () => {},
+      ablehnen: () => {},
+    }
+    vi.mocked(ladePeriode).mockReturnValueOnce(
+      new Promise<Periode>((loesen, ablehnen) => {
+        halt.loesen = loesen
+        halt.ablehnen = ablehnen
+      }),
+    )
+    return halt
+  }
+
+  it('oeffnet aus ?aktion=geld-entnommen den Geld-Dialog mit „Geld entnommen“ und Zweck', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', ['/abschluss?aktion=geld-entnommen'])
+
+    const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
+    const drin = within(dialog)
+    expect(drin.getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe('true')
+    expect(drin.getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed')).toBe('false')
+    expect(drin.getByRole('group', { name: 'Zweck' })).toBeDefined()
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+    // Beim ersten Ladevorgang genuegt dieser: kein zusaetzliches Nachladen.
+    expect(ladePeriode).toHaveBeenCalledTimes(1)
+    expect(ladeBargeld).toHaveBeenCalledTimes(1)
+  })
+
+  it('oeffnet aus ?aktion=geld-eingelegt den Geld-Dialog mit „Geld eingelegt“', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', ['/abschluss?aktion=geld-eingelegt'])
+
+    const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
+    expect(
+      within(dialog).getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(within(dialog).queryByRole('group', { name: 'Zweck' })).toBeNull()
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+  })
+
+  it('oeffnet aus ?aktion=tresor den Tresor-Dialog', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', ['/abschluss?aktion=tresor'])
+
+    expect(await screen.findByRole('dialog', { name: TRESOR_TITEL })).toBeDefined()
+    expect(screen.queryByRole('dialog', { name: BARGELD_TITEL })).toBeNull()
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+  })
+
+  it('oeffnet ohne Anfangsgeld nichts und zeigt nur die Seite', async () => {
+    // Ohne laufenden Zeitraum gibt es keinen Bargeldvorgang (siehe „bietet
+    // ohne Periode keinen Bargeldvorgang an“); der Link fuehrt dann nur auf
+    // die Seite, die sagt, was zuerst kommt.
+    await baueMitPeriode(OHNE_PERIODE, [], 'benutzer', ['/abschluss?aktion=tresor'])
+
+    expect(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' })).toBeDefined()
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('laedt schon auf der Seite erst neu und oeffnet nach der Antwort', async () => {
+    await baueMitPeriode()
+    expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+    expect(ladePeriode).toHaveBeenCalledTimes(1)
+    const halt = halteNaechstenZeitraum()
+
+    gehe('/abschluss?aktion=geld-entnommen')
+
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await act(async () => halt.loesen(LAUFENDE_PERIODE))
+
+    const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
+    expect(within(dialog).getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+  })
+
+  it('verwirft den Wunsch, wenn das Nachladen scheitert, auch nach einem spaeteren Erfolg', async () => {
+    await baueMitPeriode()
+    expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+    const halt = halteNaechstenZeitraum()
+
+    gehe('/abschluss?aktion=geld-entnommen')
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+
+    await act(async () =>
+      halt.ablehnen(
+        new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+          klasse: 'netz',
+          status: 0,
+        }),
+      ),
+    )
+    expect(await screen.findByText('Der Zeitraum konnte nicht geladen werden')).toBeDefined()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(3))
+    expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('wartet beim ersten Ladevorgang auch auf die Geldeinträge', async () => {
+    const halt: { loesen: (zeilen: Bargeldzeile[]) => void } = { loesen: () => {} }
+    vi.mocked(ladeBargeld).mockReturnValueOnce(
+      new Promise<Bargeldzeile[]>((loesen) => {
+        halt.loesen = loesen
+      }),
+    )
+    baue('benutzer', ['/abschluss?aktion=tresor'])
+
+    // Der Zeitraum steht, die Geldeintraege laden noch.
+    expect(await screen.findByText(/12 Bons/)).toBeDefined()
+    expect(screen.getByText('Die Geldeinträge werden geladen …')).toBeDefined()
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await act(async () => halt.loesen([]))
+
+    expect(await screen.findByRole('dialog', { name: TRESOR_TITEL })).toBeDefined()
+  })
+
+  it('verwirft den Wunsch, wenn die Geldeinträge nicht nachladen', async () => {
+    await baueMitPeriode()
+    expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+    vi.mocked(ladeBargeld).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+      }),
+    )
+
+    gehe('/abschluss?aktion=tresor')
+
+    expect(await screen.findByText('Die Geldeinträge konnten nicht geladen werden')).toBeDefined()
+    expect(ladePeriode).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(3))
+    expect(
+      await screen.findByText('Seit der letzten Abrechnung wurde noch kein Geld ein- oder ausgetragen.'),
+    ).toBeDefined()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('oeffnet bei zwei Wuenschen waehrend des Nachladens nur den letzten', async () => {
+    await baueMitPeriode()
+    expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+    const halt = halteNaechstenZeitraum()
+
+    gehe('/abschluss?aktion=geld-entnommen')
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+
+    gehe('/abschluss?aktion=tresor')
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Das zweite neuLaden traf auf den laufenden Durchlauf und wurde
+    // vorgemerkt (useAsync, Ruling R127): Nach dem Aufloesen folgt ein
+    // dritter Aufruf mit der Vorgabe. Deshalb keine genaue Anzahl.
+    await act(async () => halt.loesen(LAUFENDE_PERIODE))
+
+    expect(await screen.findByRole('dialog', { name: TRESOR_TITEL })).toBeDefined()
+    expect(screen.queryByRole('dialog', { name: BARGELD_TITEL })).toBeNull()
+  })
+
+  it('oeffnet nach dem Schliessen und „Zurück“ nicht noch einmal', async () => {
+    await baueMitPeriode()
+    expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+
+    gehe('/abschluss?aktion=geld-entnommen')
+    const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const aufrufe = vi.mocked(ladePeriode).mock.calls.length
+
+    gehe(-1)
+
+    expect(router.ort).toBe('/abschluss')
+    // Haette `erledigt` einen Eintrag angelegt statt zu ersetzen, stuende
+    // hier wieder ?aktion=geld-entnommen, und die Seite laedt neu.
+    await act(async () => {})
+    expect(vi.mocked(ladePeriode).mock.calls.length).toBe(aufrufe)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('oeffnet ueber den eigenen Knopf weiter mit „Geld eingelegt“', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: BARGELD_TITEL }))
+
+    const dialog = screen.getByRole('dialog', { name: BARGELD_TITEL })
+    expect(
+      within(dialog).getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed'),
+    ).toBe('true')
   })
 })
