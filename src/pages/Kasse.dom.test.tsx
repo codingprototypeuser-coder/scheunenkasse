@@ -2800,7 +2800,6 @@ describe('Kasse: Verbindungshinweis (N-05)', () => {
   })
 })
 
-
 describe('Kasse: Schnellzugriff „Festpreise“ (?aktion=festpreise)', () => {
   it('oeffnet den Dialog nach dem Laden, laedt frisch und raeumt die Adresse auf', async () => {
     baue('verwalter', ['/?aktion=festpreise'])
@@ -2837,13 +2836,29 @@ describe('Kasse: Schnellzugriff „Festpreise“ (?aktion=festpreise)', () => {
     await screen.findAllByText('Keine Antwort vom Server')
     fireEvent.click(bezahlenKnopf('Zurück'))
 
+    const vorher = vi.mocked(ladeKasse).mock.calls.length
     gehe('/?aktion=festpreise')
 
     await waitFor(() => {
       expect(router.ort).toBe('/')
     })
+    // Verworfen heisst auch: kein Nachladen.
+    expect(ladeKasse).toHaveBeenCalledTimes(vorher)
     expect(screen.queryByRole('dialog', { name: 'Festpreise' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Festpreise' }).getAttribute('disabled')).not.toBeNull()
+  })
+
+  it('oeffnet bei einem Ladefehler keinen Dialog und verwirft den Wunsch', async () => {
+    vi.mocked(ladeKasse).mockRejectedValue(
+      new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }),
+    )
+    baue('verwalter', ['/?aktion=festpreise'])
+
+    await waitFor(() => {
+      expect(router.ort).toBe('/')
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ladeKasse).toHaveBeenCalledTimes(1)
   })
 
   it('oeffnet den Dialog weiter ueber den Knopf', async () => {

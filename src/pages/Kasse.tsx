@@ -690,6 +690,10 @@ export function Kasse({ client }: { client: Kassenclient }) {
    * Abend alt sein: Inzwischen hat vielleicht ein anderes Geraet eingeschaltet
    * oder ein Zeitfenster begonnen. Deshalb frisch laden, mit derselben Sperre
    * wie der Neuladen-Knopf (R85/R127).
+   *
+   * Der Schnellzugriff (`?aktion=festpreise`, unten) wiederholt diese Wachen
+   * (`gesperrt`, `laedtNach`) bei seiner Entscheidung; wer sie hier aendert,
+   * aendert sie dort mit.
    */
   function oeffneFestpreise() {
     if (gesperrt) return
@@ -713,7 +717,9 @@ export function Kasse({ client }: { client: Kassenclient }) {
    * ersten Ladens aufgeloest, wie in Abschluss.tsx), das frische Laden und
    * das Aufraeumen der Adresse im Effekt. Ein Aufruf von oeffneFestpreise()
    * im Effekt waere ein setState im Effekt (react(set-state-in-effect)).
-   * Beides zusammen ist, was oeffneFestpreise() fuer den Knopf tut.
+   * Beides zusammen entspricht oeffneFestpreise(); die Wachen `gesperrt` und
+   * `laedtNach` stehen bei der Entscheidung im Render, damit der Effekt nicht
+   * an `laedtNach` haengen muss.
    */
   const { aktion, erledigt } = useAktion(AKTIONEN)
   const [gesehen, setGesehen] = useState<Aktion | null>(null)
@@ -731,17 +737,16 @@ export function Kasse({ client }: { client: Kassenclient }) {
     setWunsch(false)
     const oeffnen = zustand.phase === 'bereit' && darfVerwalten && !gesperrt
     if (oeffnen) setFestpreiseOffen(true)
-    setNachladen(oeffnen)
+    setNachladen(oeffnen && !zustand.laedtNach)
   }
 
   useEffect(() => {
     // Die Wache `aktion === null` ist Pflicht: `erledigt` wechselt mit jeder
     // Adresse seine Identitaet, ohne sie liefe der Effekt endlos.
     if (aktion === null || wunsch) return
-    // Ohne die Wache von beiNeuLaden: Die Sperre sitzt in useAsync (R127), und
-    // ein laufender Durchlauf wird dort nachgeholt. Mit `laedtNach` in der
-    // Liste riefe jeder Wechsel des Flags den Effekt erneut, und der Wunsch
-    // verbraeuchte sich nie.
+    // `laedtNach` ist schon bei der Entscheidung beachtet (`nachladen`). Als
+    // Abhaengigkeit riefe jeder Wechsel des Flags den Effekt erneut, und der
+    // Wunsch verbraeuchte sich nie.
     if (nachladen) neuLaden()
     erledigt()
   }, [aktion, wunsch, nachladen, neuLaden, erledigt])
