@@ -76,8 +76,19 @@ export const EINSTIEG: ReactNode = (
     </p>
     <p>
       <strong>Abmelden:</strong> „Abmelden“ steht auf jeder Seite oben rechts.
-      Läuft in der Kasse gerade ein Buchungsversuch, fragt die Kasse vorher
-      zurück.
+      Läuft in der Kasse gerade ein Buchungsversuch oder ist dort ein Bon
+      angefangen und noch nicht kassiert, fragt die Kasse vorher zurück.
+    </p>
+    <p>
+      <strong>Schnell:</strong> Ganz oben im Menü stehen unter „Schnell“ Felder
+      für die Handgriffe des Abends: „Geld eingelegt“, „Geld entnommen“, „Geld
+      in den Tresor geben“ und „Bruch eintragen“ für alle, dazu „Festpreise“ und
+      „Lieferung erfassen“ für Verwalter und Admin. Ein Tipp öffnet den
+      passenden Dialog, „Lieferung erfassen“ die Seite dazu. „Bruch eintragen“
+      führt auf „Bestand“; dort beim Getränk „Bruch eintragen“ tippen. Ist noch
+      kein Anfangsgeld eingetragen, öffnet sich nur die Abrechnung. Auf breiten
+      Bildschirmen, etwa am Tablet quer, steht „Schnell“ als erster Eintrag in
+      der Zeile oben und klappt auf Tipp auf.
     </p>
     <p>
       <strong>Die drei Rollen.</strong> Ein <strong>Benutzer</strong> kassiert,
@@ -561,9 +572,11 @@ export const HILFE = {
           geflossen ist.
         </li>
         <li>
-          Solange ein Buchungsversuch offen ist, fragt „Kasse verlassen?“ beim
-          Wechsel auf eine andere Seite und beim Abmelden zurück. Die Frage
-          schützt die Bonkennung, mit der eine Wiederholung gefahrlos ist.
+          Solange ein Buchungsversuch offen ist oder ein Bon angefangen und
+          noch nicht kassiert ist, fragt „Kasse verlassen?“ beim Wechsel auf
+          eine andere Seite und beim Abmelden zurück. Beim Buchungsversuch
+          schützt die Frage die Bonkennung, mit der eine Wiederholung gefahrlos
+          ist; ein offener Bon ginge beim Verlassen verloren.
         </li>
         <li>
           Eine gesperrte Kachel trägt „Kein Preis hinterlegt“: Das Getränk ist
