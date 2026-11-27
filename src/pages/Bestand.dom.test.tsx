@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router'
+import { Link, MemoryRouter, useLocation } from 'react-router'
 import { Bestand } from './Bestand'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
@@ -1476,5 +1476,35 @@ describe('Bestand: Schnellzugriff Bruch', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     expect(screen.queryByText(HINWEIS)).toBeNull()
+  })
+
+  it('stellt den Filter auf „Alle“, damit der Hinweis auf einen Knopf zeigt, den es gibt', async () => {
+    // Unter „Einkaufsliste“ steht die Bestandstabelle gar nicht da, unter
+    // „Knapp“ und „Unter null“ fehlt das Getraenk meist: Der Hinweis zeigte
+    // dann auf einen Knopf „Bruch eintragen“, den niemand findet. Die Seite
+    // bleibt beim Wechsel auf ?aktion=bruch eingehaengt, also behielte sie
+    // ohne Zuruecksetzen den gewaehlten Filter.
+    vi.mocked(ladeBestand).mockResolvedValue([BIER_HELL])
+    const profil: NutzerProfil = { id: 'p-anna', anzeigename: 'Anna', rolle: 'benutzer', aktiv: true }
+    render(
+      <SitzungKontext.Provider value={sitzungMit(profil)}>
+        <MemoryRouter initialEntries={['/bestand']}>
+          <Bestand client={CLIENT} />
+          <Link to="/bestand?aktion=bruch">Schnellfeld</Link>
+          <Standort />
+        </MemoryRouter>
+      </SitzungKontext.Provider>,
+    )
+    await screen.findByRole('table')
+    fireEvent.click(screen.getByRole('button', { name: 'Einkaufsliste' }))
+    expect(screen.getByRole('button', { name: 'Einkaufsliste', pressed: true })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Bier hell: Bruch eintragen' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Schnellfeld' }))
+
+    await waitFor(() => expect(screen.getByTestId('standort').textContent).toBe('/bestand'))
+    expect(screen.getByRole('button', { name: 'Alle', pressed: true })).toBeDefined()
+    expect(screen.getByText(HINWEIS)).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Bier hell: Bruch eintragen' })).toBeDefined()
   })
 })

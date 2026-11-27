@@ -339,12 +339,20 @@ export function Bestand({ client }: { client: Kassenclient }) {
   // raeumt sie danach im Effekt auf. Der Hinweis gilt, bis ein Bruch-Dialog
   // aufgeht. Die Seite bleibt beim Wechsel /bestand -> /bestand?aktion=bruch
   // eingehaengt, daher reagiert der Vergleich mit `gesehen` auf jede neue Aktion.
+  //
+  // Der Filter springt dabei auf „Alle“: Unter „Einkaufsliste“ steht die
+  // Bestandstabelle gar nicht da, unter „Knapp“ und „Unter null“ fehlt das
+  // Getraenk meist. Der Hinweis zeigte sonst auf einen Knopf, den es nicht
+  // gibt.
   const { aktion, erledigt } = useAktion(AKTIONEN)
   const [gesehen, setGesehen] = useState<(typeof AKTIONEN)[number] | null>(null)
   const [bruchHinweis, setBruchHinweis] = useState(false)
   if (aktion !== gesehen) {
     setGesehen(aktion)
-    if (aktion !== null) setBruchHinweis(true)
+    if (aktion !== null) {
+      setBruchHinweis(true)
+      setFilter('alle')
+    }
   }
 
   useEffect(() => {
