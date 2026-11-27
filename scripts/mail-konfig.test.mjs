@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
-  bewerte, leseListe, pruefePostfach, pruefeSchemas, pruefeSchluessel, secretsFuer, zeige,
+  api, bewerte, leseListe, pruefePostfach, pruefeSchemas, pruefeSchluessel, secretsFuer, zeige,
 } from './mail-konfig.mjs'
 
 const POSTFACH = { host: 'smtp.example.org', port: 465, benutzer: 'kasse', passwort: 'pw', absender: 'kasse@example.org' }
@@ -200,4 +200,40 @@ test('bewerte: SMTP und App-Adresse zählen nicht für den Rückgabewert', () =>
 test('bewerte: prod nennt keine Positivliste', () => {
   const b = bewerte('prod', vault(), secrets('K', 'prod'), { vaultUrl: VAULT_URL, appUrl: null })
   assert.equal(zustand(b, 'MAIL_POSITIVLISTE'), undefined)
+})
+
+// Fehlerwege der Management-API: Eine Fehlerantwort kann den Rumpf der Anfrage
+// zitieren, eine kaputte JSON-Antwort den Schluessel enthalten. fetch ist
+// ersetzt; der Token ist ein Platzhalter, es geht nichts ins Netz.
+async function apiMit(antwort, geheim) {
+  const altFetch = globalThis.fetch
+  const altToken = process.env.SUPABASE_ACCESS_TOKEN
+  globalThis.fetch = async () => antwort
+  process.env.SUPABASE_ACCESS_TOKEN = 'platzhalter'
+  try {
+    await api('ref', 'POST', '/secrets', [{ name: 'MAIL_SCHLUESSEL', value: 'GEHEIM-123' }], { geheim })
+    return null
+  } catch (fehler) {
+    return fehler.message
+  } finally {
+    globalThis.fetch = altFetch
+    if (altToken === undefined) delete process.env.SUPABASE_ACCESS_TOKEN
+    else process.env.SUPABASE_ACCESS_TOKEN = altToken
+  }
+}
+
+test('api: geheime Fehlerantwort nennt nur den Status', async () => {
+  const meldung = await apiMit(new Response('{"message":"bad value GEHEIM-123"}', { status: 400, statusText: 'Bad Request' }), true)
+  assert.match(meldung, /400/)
+  assert.equal(meldung.includes('GEHEIM-123'), false)
+})
+
+test('api: eine Antwort, die kein JSON ist, wird nicht zitiert', async () => {
+  const meldung = await apiMit(new Response('GEHEIM-123 kein json', { status: 200 }), true)
+  assert.match(meldung, /kein JSON/)
+  assert.equal(meldung.includes('GEHEIM-123'), false)
+})
+
+test('api: ohne geheim bleibt der Text der API in der Meldung', async () => {
+  assert.match(await apiMit(new Response('{"message":"Feld x"}', { status: 400, statusText: 'Bad Request' }), false), /Feld x/)
 })

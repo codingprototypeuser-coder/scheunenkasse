@@ -213,7 +213,7 @@ export function bewerte(projekt, vault, secrets, erwartet) {
  * Ein Aufruf der Management-API. Bei `geheim` steht in der Fehlermeldung nur
  * der Status: Eine Fehlerantwort kann den Rumpf der Anfrage zitieren.
  */
-async function api(ref, methode, pfad, rumpf, { geheim = false } = {}) {
+export async function api(ref, methode, pfad, rumpf, { geheim = false } = {}) {
   const antwort = await fetch(`https://api.supabase.com/v1/projects/${ref}${pfad}`, {
     method: methode,
     headers: {
