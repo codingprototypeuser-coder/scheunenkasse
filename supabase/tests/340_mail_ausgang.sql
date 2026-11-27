@@ -502,6 +502,72 @@ insert into tap (zeile) select is(
   2, 'T7: Fassung 2 erzeugt eigene Zeilen mit eigener bezug_id');
 
 -- ---------------------------------------------------------------------------
+-- T6b, T6c, Mutante: der Anstoss wirft (mail_versand_ziel wirft). Block 2
+-- jedes Triggers faengt das: Die Buchung gelingt, die Zeilen aus Block 1
+-- bleiben, und es geht keine Anfrage in die Warteschlange. T5 deckt das
+-- nicht (dort gibt das Ziel nur null zurueck), T6 auch nicht (dort laeuft
+-- Block 2 gar nicht).
+-- ---------------------------------------------------------------------------
+
+create or replace function private.mail_versand_ziel(out url text, out schluessel text)
+language plpgsql stable security definer set search_path = ''
+as $$ begin raise exception 'kaputt im Anstoss'; end $$;
+
+insert into befund values ('alle_vor_t6b', (select count(*) from net.http_request_queue)::text, null);
+
+insert into tap (zeile) select lives_ok(
+  $$insert into public.kassenabschluss
+      (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
+       wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am)
+    values ('88888888-8888-4888-8888-000000003407', '77777777-7777-4777-8777-000000000340',
+            '2024-04-12 18:00+02', '2024-04-12 23:00+02', 0, 0, 0, 0, 0, '2024-04-12 23:05+02')$$,
+  'T6b: wirft der Anstoss, gelingt die Abrechnung trotzdem');
+insert into tap (zeile) select is(
+  (select count(*)::integer from private.mail_ausgang
+    where bezug_id = '88888888-8888-4888-8888-000000003407'),
+  2, 'T6b: die eingereihten Zeilen bleiben stehen');
+
+insert into tap (zeile) select lives_ok(
+  $$insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten, begruendung)
+    values ('88888888-8888-4888-8888-000000003473', '2024-04', 3,
+            (select id from profil where name = 'anna'), '{"schema_version": 3}'::jsonb,
+            'Neu erzeugt fuer den Test.')$$,
+  'T6c: wirft der Anstoss, gelingt die Monatsabrechnung trotzdem');
+insert into tap (zeile) select is(
+  (select count(*)::integer from private.mail_ausgang
+    where bezug_id = '88888888-8888-4888-8888-000000003473'),
+  2, 'T6c: die eingereihten Zeilen bleiben stehen');
+
+insert into tap (zeile) select is(
+  (select count(*)::integer from net.http_request_queue)
+    - (select wert::integer from befund where schluessel = 'alle_vor_t6b'),
+  0, 'T6b/T6c: und es geht keine Anfrage in die Warteschlange');
+
+do $zurueck$ begin execute (select def from rumpf where name = 'ziel'); end $zurueck$;
+
+-- ---------------------------------------------------------------------------
+-- T6d, Mutante: das Einreihen wirft, beim Monatsabschluss (T6 haelt es fuer
+-- die Abrechnung fest).
+-- ---------------------------------------------------------------------------
+
+create or replace function private.mail_einreihen(p_anlass text, p_bezug uuid, p_ohne uuid)
+returns integer language plpgsql security definer set search_path = ''
+as $$ begin raise exception 'kaputt'; end $$;
+
+insert into tap (zeile) select lives_ok(
+  $$insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten, begruendung)
+    values ('88888888-8888-4888-8888-000000003474', '2024-04', 4,
+            (select id from profil where name = 'anna'), '{"schema_version": 3}'::jsonb,
+            'Neu erzeugt fuer den Test.')$$,
+  'T6d: scheitert das Einreihen, gelingt die Monatsabrechnung trotzdem');
+insert into tap (zeile) select is(
+  (select count(*)::integer from private.mail_ausgang
+    where bezug_id = '88888888-8888-4888-8888-000000003474'),
+  0, 'T6d: und es gibt keine Zeile');
+
+do $zurueck$ begin execute (select def from rumpf where name = 'einreihen'); end $zurueck$;
+
+-- ---------------------------------------------------------------------------
 -- T8: zweimal dieselben Werte: die Eindeutigkeit greift.
 -- ---------------------------------------------------------------------------
 
@@ -830,6 +896,47 @@ insert into tap (zeile) select is(
   (select private.mail_zustand(m) from private.mail_ausgang m
     where m.id = '88888888-8888-4888-8888-0000000034c6'),
   'wiederholt', 'mail_zustand: eine abgeholte, nicht quittierte Zeile ist wiederholt');
+
+-- ---------------------------------------------------------------------------
+-- A14: Eine gescheiterte Zeile ueber 7 Tage wird beim Abholen als veraltet
+-- geschlossen (Schliessregel 1 gilt fuer jede offene Zeile,
+-- 20261127120100_mail_veraltet_schliessen.sql). Eine junge gescheiterte Zeile
+-- mit gueltigem Empfaenger bleibt gescheitert.
+-- ---------------------------------------------------------------------------
+
+insert into private.mail_ausgang (id, anlass, bezug_id, empfaenger_id, adresse, angelegt_am,
+                                  versuche, letzter_versuch_am, letzter_fehler)
+values
+  ('88888888-8888-4888-8888-0000000034c8', 'test', '88888888-8888-4888-8888-0000000034d8',
+   (select id from profil where name = 'anna'), 'neu@example.org', now() - interval '8 days',
+   5, now() - interval '7 days', 'Das Postfach ist noch nicht eingerichtet.'),
+  ('88888888-8888-4888-8888-0000000034c9', 'test', '88888888-8888-4888-8888-0000000034d9',
+   (select id from profil where name = 'anna'), 'neu@example.org', now() - interval '1 day',
+   5, now() - interval '20 hours', 'Das Postfach ist noch nicht eingerichtet.');
+
+do $a14$
+begin
+  set local role service_role;
+  perform pg_temp.rufe('a14', 'public.mail_abholen(20)');
+  reset role;
+end
+$a14$;
+
+insert into tap (zeile) select ok(
+  (select m.verworfen_am is not null and m.letzter_fehler = 'Veraltet, nicht mehr verschickt'
+          and private.mail_zustand(m) = 'verworfen'
+     from private.mail_ausgang m where m.id = '88888888-8888-4888-8888-0000000034c8'),
+  'A14: eine gescheiterte Zeile von vor acht Tagen wird verworfen mit „Veraltet, nicht mehr verschickt“');
+insert into tap (zeile) select ok(
+  (select m.verworfen_am is null and m.versuche = 5 and private.mail_zustand(m) = 'gescheitert'
+     from private.mail_ausgang m where m.id = '88888888-8888-4888-8888-0000000034c9'),
+  'A14: eine junge gescheiterte Zeile mit gueltigem Empfaenger bleibt gescheitert');
+insert into tap (zeile) select ok(
+  not exists (select 1 from ergebnis r, jsonb_array_elements(r.wert) e
+               where r.schluessel = 'a14'
+                 and e ->> 'id' in ('88888888-8888-4888-8888-0000000034c8',
+                                    '88888888-8888-4888-8888-0000000034c9')),
+  'A14: keine der beiden wird geliefert');
 
 -- ---------------------------------------------------------------------------
 -- V1 bis V3: der Angleich-Trigger
