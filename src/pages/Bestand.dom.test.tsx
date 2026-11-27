@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { Bestand } from './Bestand'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
@@ -168,14 +168,21 @@ function sitzungMit(profil: NutzerProfil | null): Sitzung {
  * Profil" — den Zustand kann der Provider zwar nicht erzeugen, die Seite muss
  * ihn aber fail-closed behandeln.
  */
-function baue(rolle: Rolle | null = 'benutzer') {
+/** Probe: zeigt Pfad und Abfrage, damit der Fall die Adresse lesen kann. */
+function Standort() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="standort">{pathname + search}</output>
+}
+
+function baue(rolle: Rolle | null = 'benutzer', ort = '/bestand') {
   const profil: NutzerProfil | null =
     rolle === null ? null : { id: 'p-anna', anzeigename: 'Anna', rolle, aktiv: true }
 
   render(
     <SitzungKontext.Provider value={sitzungMit(profil)}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[ort]}>
         <Bestand client={CLIENT} />
+        <Standort />
       </MemoryRouter>
     </SitzungKontext.Provider>,
   )
@@ -1432,5 +1439,42 @@ describe('Bestand: Verbindungshinweis (N-05)', () => {
     })
     await warte(6000)
     expect(verbindung().childNodes).toHaveLength(0)
+  })
+})
+
+describe('Bestand: Schnellzugriff Bruch', () => {
+  const HINWEIS = 'Beim Getränk „Bruch eintragen“ tippen.'
+
+  async function baueMitAktion(rolle: Rolle, ort: string) {
+    vi.mocked(ladeBestand).mockResolvedValue([BIER_HELL])
+    baue(rolle, ort)
+    await screen.findByRole('table')
+  }
+
+  it.each(['benutzer', 'verwalter'] as const)(
+    'zeigt den Hinweis fuer %s und raeumt die Adresse auf',
+    async (rolle) => {
+      await baueMitAktion(rolle, '/bestand?aktion=bruch')
+
+      expect(screen.getByText(HINWEIS)).toBeDefined()
+      await waitFor(() => expect(screen.getByTestId('standort').textContent).toBe('/bestand'))
+      expect(screen.getByText(HINWEIS)).toBeDefined()
+    },
+  )
+
+  it('zeigt ohne Parameter keinen Hinweis', async () => {
+    await baueMitAktion('benutzer', '/bestand')
+    expect(screen.queryByText(HINWEIS)).toBeNull()
+  })
+
+  it('nimmt den Hinweis weg, sobald ein Bruch-Dialog aufgeht', async () => {
+    await baueMitAktion('benutzer', '/bestand?aktion=bruch')
+    expect(screen.getByText(HINWEIS)).toBeDefined()
+
+    const dialog = await oeffneBruchdialog()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    expect(screen.queryByText(HINWEIS)).toBeNull()
   })
 })

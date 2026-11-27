@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
@@ -25,6 +25,8 @@ import { useLiveBestand } from '../lib/useLiveBestand'
 import { useOnline } from '../lib/useOnline'
 import { bestandVerbindungSatz, useVerbindungshinweis } from '../lib/verbindungshinweis'
 import type { Kassenclient } from '../lib/supabase'
+import { useAktion } from '../lib/useAktion'
+import type { Schnellkennung } from '../lib/navigation'
 
 /**
  * Der Bestand aller Artikel — die EINZIGE Ansicht, die auch eine Tresenkraft
@@ -317,6 +319,9 @@ function BruchDialog({
   )
 }
 
+/** Die Werte von `?aktion=`, die diese Seite kennt (src/lib/navigation.ts). */
+const AKTIONEN = ['bruch'] as const satisfies readonly Schnellkennung[]
+
 export function Bestand({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeBestand(client), [client])
   const [filter, setFilter] = useState<Filter>('alle')
@@ -327,6 +332,27 @@ export function Bestand({ client }: { client: Kassenclient }) {
   const bruchliste = useAsync(() => ladeBruchliste(client), [client])
   const [bruchZiel, setBruchZiel] = useState<BestandZeile | null>(null)
   const [bruchMeldung, setBruchMeldung] = useState<string | null>(null)
+
+  // Schnellzugriff „Bruch eintragen“: Die Seite oeffnet keinen Dialog (welches
+  // Getraenk, weiss nur der Mensch), sie zeigt einen Hinweis. Der Wunsch wird
+  // beim Rendern festgehalten, damit er die Adresse ueberlebt, und `erledigt()`
+  // raeumt sie danach im Effekt auf. Der Hinweis gilt, bis ein Bruch-Dialog
+  // aufgeht. Die Seite bleibt beim Wechsel /bestand -> /bestand?aktion=bruch
+  // eingehaengt, daher reagiert der Vergleich mit `gesehen` auf jede neue Aktion.
+  const { aktion, erledigt } = useAktion(AKTIONEN)
+  const [gesehen, setGesehen] = useState<(typeof AKTIONEN)[number] | null>(null)
+  const [bruchHinweis, setBruchHinweis] = useState(false)
+  if (aktion !== gesehen) {
+    setGesehen(aktion)
+    if (aktion !== null) setBruchHinweis(true)
+  }
+
+  useEffect(() => {
+    // Die Wache `aktion === null` ist Pflicht: `erledigt` wechselt mit jeder
+    // Adresse seine Identitaet, ohne sie liefe der Effekt endlos.
+    if (aktion === null) return
+    erledigt()
+  }, [aktion, erledigt])
 
   function beiBruchAbbruch(neuLaden: boolean) {
     setBruchZiel(null)
@@ -516,6 +542,12 @@ export function Bestand({ client }: { client: Kassenclient }) {
       {bruchMeldung !== null && (
         <Hinweis titel="Bruch eingetragen" hoeflich>
           <p>{bruchMeldung}</p>
+        </Hinweis>
+      )}
+
+      {bruchHinweis && (
+        <Hinweis art="info" titel="Bruch eintragen">
+          <p>Beim Getränk „Bruch eintragen“ tippen.</p>
         </Hinweis>
       )}
 
@@ -872,6 +904,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                             symbol="bruch"
                             onClick={() => {
                               setBruchMeldung(null)
+                              setBruchHinweis(false)
                               setBruchZiel(zeile)
                             }}
                           >
