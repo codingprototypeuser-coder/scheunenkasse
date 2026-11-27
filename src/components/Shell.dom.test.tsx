@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Shell } from './Shell'
 import { NavigationssperreKontext } from './navigationssperreKontext'
 import { NichtGefunden } from '../pages/NichtGefunden'
@@ -35,6 +35,12 @@ const ANNA: NutzerProfil = {
  * Wortlaut nicht, sie reicht ihn durch.
  */
 const SPERRSATZ = 'Der Bon wurde abgeschickt …'
+
+/** Zeigt den Standort samt Abfrage an: Pfad und Suchparameter der MemoryRouter. */
+function Standort() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="standort">{pathname + search}</output>
+}
 
 function baue(
   profil: NutzerProfil | null,
@@ -71,6 +77,7 @@ function baue(
               <Route path="*" element={<NichtGefunden />} />
             </Route>
           </Routes>
+          <Standort />
         </MemoryRouter>
       </SitzungKontext.Provider>
     </NavigationssperreKontext.Provider>
@@ -139,7 +146,7 @@ const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand', 'Abrechnung', 'Hilfe']
 function sichtbareGruppen() {
   return screen
     .getAllByRole('button')
-    .filter((knopf) => !['Abmelden', 'Menü'].includes(knopf.textContent ?? ''))
+    .filter((knopf) => !['Abmelden', 'Menü', 'Schnell'].includes(knopf.textContent ?? ''))
 }
 
 /** Das Feld, auf das ein Aufklappknopf zeigt. */
@@ -160,7 +167,11 @@ function oeffneGruppe(name: string) {
  * Name, eine Gruppe als ihr Knopf.
  */
 function eintraegeDerLeiste() {
-  return [...screen.getByRole('navigation', { name: 'Hauptnavigation' }).children].map((eintrag) => ({
+  // Ohne den Block „Schnell“: Er ist kein Menuepunkt, sondern steht davor
+  // (eigene Faelle unten).
+  return [...screen.getByRole('navigation', { name: 'Hauptnavigation' }).children]
+    .filter((eintrag) => eintrag.querySelector(':scope > button')?.textContent !== 'Schnell')
+    .map((eintrag) => ({
     eintrag,
     knopf: eintrag.querySelector<HTMLElement>(':scope > button'),
   }))
@@ -294,7 +305,11 @@ describe('Navigation der Shell', () => {
   it('fuehrt die Kasse als ersten Punkt, vor dem Bestand', () => {
     baue({ ...ANNA, rolle: 'benutzer' })
 
-    const beschriftungen = screen.getAllByRole('link').map((punkt) => punkt.textContent)
+    // Ohne die Schnellfelder: Sie stehen vor den Punkten, sind aber keine.
+    const beschriftungen = screen
+      .getAllByRole('link')
+      .filter((punkt) => punkt.closest('ul[aria-labelledby]') === null)
+      .map((punkt) => punkt.textContent)
     expect(beschriftungen.slice(0, 2)).toEqual(['Kasse', 'Bestand'])
     expect(screen.getByRole('link', { name: 'Kasse' }).getAttribute('href')).toBe('/')
   })
@@ -968,5 +983,69 @@ describe('NichtGefunden', () => {
 
     expect(screen.getByText(/keiner Ansicht/)).toBeDefined()
     expect(screen.getByRole('link', { name: 'Zur Startseite' }).getAttribute('href')).toBe('/')
+  })
+})
+
+describe('Block „Schnell“ in der Navigation', () => {
+  function schnell() {
+    return screen.getByRole('list', { name: 'Schnell' })
+  }
+
+  // Ganze Klassennamen: `lg:flex` steckt sonst auch in `lg:flex-col`.
+  function klassen(element: HTMLElement) {
+    return element.className.split(/\s+/)
+  }
+
+  it('steht fuer einen Benutzer vor „Kasse“ mit vier Links', () => {
+    baue({ ...ANNA, rolle: 'benutzer' })
+
+    const liste = schnell()
+    const kasse = screen.getByRole('link', { name: 'Kasse' })
+
+    expect(liste.compareDocumentPosition(kasse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(liste).getAllByRole('link')).toHaveLength(4)
+  })
+
+  it('hat fuer eine Verwalterin sechs Links', () => {
+    baue(ANNA)
+
+    expect(within(schnell()).getAllByRole('link')).toHaveLength(6)
+  })
+
+  it('springt zu „Festpreise“ ohne Rueckfrage, obwohl ein Sperrsatz steht, und schliesst das Menue', () => {
+    baue(ANNA, '/', SPERRSATZ)
+    fireEvent.click(screen.getByRole('button', { name: 'Menü' }))
+
+    fireEvent.click(within(schnell()).getByRole('link', { name: 'Festpreise' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('standort').textContent).toBe('/?aktion=festpreise')
+    expect(screen.getByRole('button', { name: 'Menü' }).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('fragt bei „Geld entnommen“ zurueck und fuehrt nach „Trotzdem verlassen“ dorthin', async () => {
+    baue(ANNA, '/', SPERRSATZ)
+
+    fireEvent.click(within(schnell()).getByRole('link', { name: 'Geld entnommen' }))
+
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Kasse verlassen?')
+    expect(screen.getByTestId('standort').textContent).toBe('/')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem verlassen' }))
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('standort').textContent).toBe('/abschluss?aktion=geld-entnommen')
+    })
+  })
+
+  it('schliesst „Schnell“, sobald eine Gruppe oeffnet', () => {
+    baue(ANNA)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schnell' }))
+    expect(klassen(schnell())).toContain('lg:flex')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lager' }))
+    expect(klassen(schnell())).toContain('lg:hidden')
+    expect(klassen(schnell())).not.toContain('lg:flex')
   })
 })

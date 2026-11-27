@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
-import { istUnter, sichtbareNavigation } from '../lib/navigation'
+import { istUnter, pfadVon, sichtbareNavigation, sichtbareSchnellfelder } from '../lib/navigation'
 import type { Gruppenkennung } from '../lib/navigation'
 import { Aufklappknopf } from './Aufklappknopf'
 import { Dialog } from './Dialog'
@@ -11,6 +11,7 @@ import { Knopf } from './Knopf'
 import { Menuesymbol } from './Menuesymbol'
 import { Navigationsgruppe } from './Navigationsgruppe'
 import { Navigationspunkt } from './Navigationspunkt'
+import { Schnellzugriff } from './Schnellzugriff'
 import { useAufklapper } from './useAufklapper'
 import { useNavigationssperre } from './navigationssperreKontext'
 
@@ -107,13 +108,18 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   const [ziel, setZiel] = useState<Ziel | null>(null)
   // Akkordeon: hoechstens EINE Gruppe offen. Eine Kennung und kein Feld von
   // Flaggen — am Handy haelt das das Menue kurz, am Desktop verhindert es
-  // uebereinanderliegende Popover.
-  const [offeneGruppe, setOffeneGruppe] = useState<Gruppenkennung | null>(null)
+  // uebereinanderliegende Popover. „Schnell“ (3.19) ist Teil desselben
+  // Akkordeons: Oeffnet es, schliesst eine offene Gruppe, und umgekehrt.
+  const [offeneGruppe, setOffeneGruppe] = useState<Gruppenkennung | 'schnell' | null>(null)
 
   // Eine Liste fuer Navigation und Hilfe (F-70/F-71). Gefiltert wird je Punkt
   // nach seiner ausdruecklichen Mindestrolle; eine Gruppe ohne sichtbaren
   // Punkt faellt weg.
   const eintraege = sichtbareNavigation((ab) => hatMindestensRolle(profil?.rolle, ab))
+
+  // Der Block „Schnell“ steht vor allen Eintraegen; ohne sichtbares Feld
+  // faellt er ganz weg.
+  const schnell = sichtbareSchnellfelder((ab) => hatMindestensRolle(profil?.rolle, ab))
 
   const [menueOffen, setMenueOffen] = useState(false)
 
@@ -145,9 +151,16 @@ export function Shell({ breit = false }: { breit?: boolean }) {
   // Vergleich hier — sie erziehen zum Wegklicken.
   //
   // Genauer Vergleich mit dem Standort: Uebersprungen wird nur, was den Ort
-  // gar nicht aendern kann.
+  // gar nicht aendern kann. Verglichen wird der PFAD des Ziels ohne ?… und
+  // #… (pfadVon) mit dem Pfad des Standorts. Seit 3.19 gibt es Ziele mit
+  // Abfrage: „Festpreise“ fuehrt zu `/?aktion=festpreise`, und das ist als
+  // ganze Zeichenkette nie `/`. Ohne pfadVon ginge auf der Kasse die
+  // Rueckfrage auf, waehrend sie bucht, obwohl der Wechsel nur den
+  // Suchparameter setzt und den Bon nicht verlaesst — und das waere genau
+  // der Fehlalarm, vor dem diese Ausnahme schuetzt. Ein Ziel mit anderem
+  // Pfad (`/abschluss?aktion=…`) fragt weiter zurueck.
   function beiPunkt(ereignis: MouseEvent<HTMLAnchorElement>, zu: string) {
-    if (sperrsatz !== null && zu !== pathname) {
+    if (sperrsatz !== null && pfadVon(zu) !== pathname) {
       ereignis.preventDefault()
       setZiel({ art: 'pfad', zu })
       // MENUE UND GRUPPE BLEIBEN OFFEN. Der Dialog liegt darueber, und „Auf
@@ -308,6 +321,16 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             (breit ? 'shrink-0' : '')
           }
         >
+          {schnell.length > 0 && (
+            <Schnellzugriff
+              felder={schnell}
+              offen={offeneGruppe === 'schnell'}
+              onWechsel={(offen) => {
+                setOffeneGruppe(offen ? 'schnell' : null)
+              }}
+              beiPunkt={beiPunkt}
+            />
+          )}
           {eintraege.map((eintrag) =>
             eintrag.art === 'punkt' ? (
               <Navigationspunkt key={eintrag.kennung} punkt={eintrag} beiPunkt={beiPunkt} />
