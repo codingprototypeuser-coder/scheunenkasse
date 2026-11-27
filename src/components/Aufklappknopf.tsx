@@ -4,11 +4,11 @@ import type { ComponentProps, ReactNode } from 'react'
  * Ein Knopf, der ein Feld auf- und zuklappt (APG „Disclosure", Etappe 16).
  *
  * KEINE EIGENE DISPLAY-UTILITY. Der Aufrufer setzt sie — `inline-flex
- * md:hidden` am Menue-Knopf, `inline-flex` am Gruppenknopf. Der Grund ist
+ * lg:hidden` am Menue-Knopf, `inline-flex` am Gruppenknopf. Der Grund ist
  * nicht Geschmack: `hidden` und `inline-flex` liegen in derselben Schicht des
  * erzeugten Stylesheets, und welche gewinnt, entscheidet die Reihenfolge
  * DORT, nicht die im Klassenattribut. Ein Baustein, der hier `inline-flex`
- * mitbraechte, machte `md:hidden` beim Aufrufer unzuverlaessig.
+ * mitbraechte, machte `lg:hidden` beim Aufrufer unzuverlaessig.
  *
  * KEIN <Knopf>: Der bringt Rand und Flaeche mit, und ein Gruppenknopf soll
  * aussehen wie ein Navigationspunkt daneben, nicht wie eine Schaltflaeche.

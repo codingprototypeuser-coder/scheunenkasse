@@ -9,9 +9,11 @@ import type { Gruppenkennung, Menuegruppe } from '../lib/navigation'
  * Eine Gruppe der Hauptnavigation (F-70): ein Knopf mit konstanter
  * Beschriftung und darunter ihre Punkte.
  *
- * EIN BAUSTEIN FUER BEIDE BREITEN. Am Handy klappt die Liste eingerueckt unter
- * dem Knopf auf, ab 48rem als Popover — das entscheiden allein die
- * md:-Klassen an der <ul>. Der Zustand ist derselbe, und jeder Link steht
+ * EIN BAUSTEIN FUER BEIDE BREITEN. Im Menue (unter 64rem) klappt die Liste
+ * eingerueckt unter dem Knopf auf, ab 64rem als Popover unter der Zeile — das
+ * entscheiden allein die lg:-Klassen an der <ul>, an derselben Schwelle wie
+ * die Zeile in Shell.tsx. Ein Popover in der Spalte laege ueber den Punkten
+ * darunter. Der Zustand ist derselbe, und jeder Link steht
  * genau einmal im DOM. Zwei Baeume je Breite hiessen zwei Tabstationen je
  * Ziel und zweimal aria-current.
  *
@@ -19,7 +21,7 @@ import type { Gruppenkennung, Menuegruppe } from '../lib/navigation'
  * Zu ist auf jeder Breite zu, und Tailwinds Preflight macht das Attribut
  * unwiderruflich ([hidden] { display: none !important } in @layer base,
  * preflight.css:396) — genau richtig hier, und genau falsch am Menuefeld, das
- * ab 48rem immer sichtbar sein muss. Nebengewinn: Die Testing Library liest
+ * ab 64rem immer sichtbar sein muss. Nebengewinn: Die Testing Library liest
  * das Attribut vor jedem Stylesheet (role-helpers.js:34), die Zusicherung
  * „diese Rolle sieht Bons nicht" bleibt also ehrlich.
  *
@@ -63,8 +65,8 @@ export function Navigationsgruppe({
           onWechsel(offen ? null : gruppe.kennung)
         }}
         className={
-          // md:px-2 wie am Navigationspunkt — dieselbe Messung vom 18.09.2026.
-          'inline-flex w-full justify-between md:w-auto md:justify-start md:px-2 ' +
+          // lg:px-2 wie am Navigationspunkt — dieselbe Begruendung dort.
+          'inline-flex w-full justify-between lg:w-auto lg:justify-start lg:px-2 ' +
           // Form UND Gewicht, nicht nur Farbe: Das Geraet liegt am Tresen flach
           // auf dem Tisch.
           (aktiv ? 'border-b-2 border-primaer font-semibold text-text' : 'text-text-schwach')
@@ -78,8 +80,8 @@ export function Navigationsgruppe({
         hidden={!offen}
         className={
           'flex flex-col gap-1 pl-4 ' +
-          'md:absolute md:left-0 md:top-full md:z-10 md:mt-1 md:min-w-48 md:p-1 md:pl-1 ' +
-          'md:rounded-kachel md:border md:border-rand md:bg-flaeche'
+          'lg:absolute lg:left-0 lg:top-full lg:z-10 lg:mt-1 lg:min-w-48 lg:p-1 lg:pl-1 ' +
+          'lg:rounded-kachel lg:border lg:border-rand lg:bg-flaeche'
         }
       >
         {gruppe.punkte.map((punkt) => (

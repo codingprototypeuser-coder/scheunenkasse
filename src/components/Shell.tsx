@@ -31,18 +31,27 @@ import { useNavigationssperre } from './navigationssperreKontext'
  * steht jetzt in src/lib/navigation.ts — dort, weil die Hilfeseite (F-71) ihre
  * Abschnitte aus derselben Ordnung baut.
  *
- * ZWEI BREITEN, EIN BAUM. Unter 48rem liegt die ganze Leiste hinter dem Knopf
- * „Menü" in der Kopfzeile; ab 48rem steht sie als eine Zeile, und der Knopf
- * ist weg (md:hidden). Die einzige Weiche sind md:-Klassen — kein matchMedia,
+ * ZWEI BREITEN, EIN BAUM. Unter 64rem liegt die ganze Leiste hinter dem Knopf
+ * „Menü" in der Kopfzeile; ab 64rem steht sie als eine Zeile, und der Knopf
+ * ist weg (lg:hidden). Die einzige Weiche sind lg:-Klassen — kein matchMedia,
  * kein zweiter Baum. Ein zweiter Baum hiesse jeden Link zweimal im DOM: zwei
  * Tabstationen je Ziel, zweimal aria-current, zwei Wege durch beiPunkt.
+ *
+ * 64rem UND NICHT MEHR 48rem (Spezifikation 3.18, 27.11.2026). Die Zeile der
+ * Adminin braucht 774 px Inhalt und damit 791 px Fenster; bei 768 px brach
+ * „Getränke und Preise" schon in sich um, seit es nicht mehr „Stammdaten"
+ * heisst. Mit „Einkauf" als eigenem Punkt sind es 851 px Inhalt und 867 px
+ * Fenster: bei 768 px drei Zeilen im Knopf, „Hilfe" 15 px ueber dem Rand und
+ * waagerechtes Scrollen (gemessen in Chromium, WebKit und Firefox am gebauten
+ * CSS). NUR DIE NAVIGATION zieht um: Der feste Rahmen der Kasse haengt
+ * weiter an `md:hoch:` (unten am Rahmen und an main).
  *
  * DAS MENUEFELD SCHALTET UEBER KLASSEN, die Gruppenlisten ueber das ATTRIBUT
  * hidden. Der Unterschied ist gemessen und nicht Geschmack: Tailwinds
  * Preflight setzt [hidden] { display: none !important } in @layer base
- * (preflight.css:396), und keine Utility mit md: hebt das auf. Fuer eine
+ * (preflight.css:396), und keine Utility mit lg: hebt das auf. Fuer eine
  * Gruppe ist das richtig — zu ist auf jeder Breite zu —, fuer das Menuefeld
- * waere es toedlich: Es muss ab 48rem sichtbar sein, ohne dass jemand es
+ * waere es toedlich: Es muss ab 64rem sichtbar sein, ohne dass jemand es
  * oeffnet.
  *
  * Die Navigation traegt KEINE eigene Ueberschrift. `<nav aria-label>` benennt
@@ -214,7 +223,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
               Tabstation mehr bis zum ersten Punkt. aria-controls verbindet
               beide weiterhin, Screenreader springen also direkt.
 
-              Der Knopf und die Ueberschrift stehen in EINER Gruppe. Ab 48rem
+              Der Knopf und die Ueberschrift stehen in EINER Gruppe. Ab 64rem
               ist der Knopf display:none, und ohne die Gruppe ruecke die
               Ueberschrift dort an eine andere Stelle als darunter — ein
               Sprung genau am Haltepunkt.
@@ -241,7 +250,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
                 else setMenueOffen(true)
               }}
               aria-label="Menü"
-              className="inline-flex border border-rand bg-flaeche md:hidden"
+              className="inline-flex border border-rand bg-flaeche lg:hidden"
             >
               <span className="hidden sm:inline">Menü</span>
             </Aufklappknopf>
@@ -264,9 +273,10 @@ export function Shell({ breit = false }: { breit?: boolean }) {
         <nav
           id={feldId}
           aria-label="Hauptnavigation"
-          // Am Handy eine Spalte hinter dem Menue-Knopf, ab Tablet eine Zeile,
-          // die immer steht. Kein overflow-x-auto mehr: Es schnitte die Popover
-          // der Gruppen ab, die ab md:absolute aus dem <nav> herausragen.
+          // Unter 64rem eine Spalte hinter dem Menue-Knopf, ab 64rem eine
+          // Zeile, die immer steht. Kein overflow-x-auto mehr: Es schnitte die
+          // Popover der Gruppen ab, die ab lg:absolute aus dem <nav>
+          // herausragen.
           //
           // KEINE HOEHENGRENZE MEHR (seit dem 18.09.2026 abends): Bis dahin
           // trug das Feld mit `breit` ein max-h von 100dvh minus 4.5rem samt
@@ -278,13 +288,22 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           // md immer das Dokument, und das offene Menue ist erreichbar wie
           // jeder andere Inhalt. Die Grenze hatte keinen Grund mehr.
           //
+          // SEIT 3.18 GIBT ES DAS OFFENE MENUE AUCH IM FESTEN RAHMEN: zwischen
+          // 48 und 64rem bei genug Hoehe, also in der Kasse etwa auf 900x480.
+          // Es bleibt erreichbar, weil der Rahmen nichts abschneidet: Waechst
+          // das Menue ueber das Fenster, laeuft es aus dem Rahmen, und das
+          // Dokument scrollt. Gemessen am 27.11.2026 in Chromium, WebKit und
+          // Firefox: Adminin, Gruppe „Berichte" offen, Menue 577 px hoch,
+          // Dokument 646 px, der letzte Punkt nach dem Scrollen 5 px ueber der
+          // Unterkante.
+          //
           // `shrink-0` bleibt im breiten Fall: Im festen Rahmen verteilt sich
           // fehlender Platz auf die Kinder mit eigener Grundgroesse, und die
           // Navigationszeile darf nicht zugunsten von main zusammengedrueckt
           // werden.
           className={
             `${menueOffen ? 'flex' : 'hidden'} flex-col gap-1 border-b border-rand ` +
-            `bg-flaeche-2 px-2 py-1 md:flex md:flex-row md:items-center ` +
+            `bg-flaeche-2 px-2 py-1 lg:flex lg:flex-row lg:items-center ` +
             (breit ? 'shrink-0' : '')
           }
         >

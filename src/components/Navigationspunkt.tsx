@@ -36,13 +36,18 @@ export function Navigationspunkt({
       }}
       // aria-current setzt NavLink selbst; die Klasse macht denselben Zustand
       // sichtbar, weil Farbe allein am Tresen nicht reicht.
-      // md:px-2 (Messung vom 18.09.2026): Bei 768 px brauchte die Admin-Zeile
-      // 782,7 px bei 768 px Platz. Der schmalere Innenabstand bringt sie auf
-      // 718,6 px. Nicht md:text-sm (723,3 px) — der Innenabstand trifft die
-      // Breite, die Schriftgroesse traefe die Lesbarkeit auf jedem Bildschirm
-      // ab 768 px, auch dort, wo 1150 px frei sind.
+      // lg:px-2: der schmalere Innenabstand nur in der Zeile ab 64rem; in der
+      // Spalte des Menues darunter bleibt px-3. Messung vom 27.11.2026
+      // (Spezifikation 3.18, Adminin, „Getränke und Preise" aktiv, Chromium,
+      // WebKit und Firefox): Bei 1024 px hat die Zeile 1008 px Platz und
+      // braucht mit lg:px-2 851 px, mit px-3 923 px. Er bleibt, weil er die
+      // Reserve fuer den naechsten Punkt fast verdoppelt (157 statt 85 px).
+      // Nicht text-sm: Der Innenabstand trifft nur die Breite, die
+      // Schriftgroesse traefe die Lesbarkeit. Bis 3.17 stand er als md:px-2
+      // ab 48rem (Messung vom 18.09.2026: 718,6 statt 782,7 px bei 768 px);
+      // seit der Umbenennung in „Getränke und Preise" reichte das nicht mehr.
       className={({ isActive }) =>
-        `flex min-h-touch shrink-0 items-center rounded-kachel px-3 font-medium md:px-2 ${
+        `flex min-h-touch shrink-0 items-center rounded-kachel px-3 font-medium lg:px-2 ${
           isActive ? 'bg-primaer text-primaer-text' : 'text-text-schwach'
         }`
       }

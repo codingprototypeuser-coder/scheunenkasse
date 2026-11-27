@@ -378,20 +378,38 @@ describe('Gruppen der Navigation', () => {
     expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
   })
 
-  it('nimmt den Punkten und Gruppen ab Tablet Innenabstand', () => {
-    // Messung vom 18.09.2026: Bei 768 px brauchte die Admin-Zeile 782,7 px bei
-    // 768 px Platz und lief 14,7 px ueber — das Dokument scrollte waagerecht.
-    // Mit md:px-2 sind es 718,6 px. Nicht md:text-sm (723,3 px): Der
-    // Innenabstand trifft nur die Breite, die Schriftgroesse traefe die
-    // Lesbarkeit auf jedem Bildschirm ab 768 px.
+  it('nimmt den Punkten und Gruppen erst in der Zeile ab 64rem Innenabstand', () => {
+    // Messung vom 27.11.2026 (Spezifikation 3.18): Bei 1024 px hat die Zeile
+    // der Adminin 1008 px Platz und braucht mit lg:px-2 851 px, mit px-3
+    // 923 px. Nur in der Zeile: In der Spalte des Menues unter 64rem bleibt
+    // px-3. Nicht text-sm — der Innenabstand trifft nur die Breite, die
+    // Schriftgroesse traefe die Lesbarkeit. Bis 3.17 stand hier md:px-2
+    // (18.09.2026: 718,6 statt 782,7 px bei 768 px), was seit „Getränke und
+    // Preise" bei 768 px nicht mehr reichte.
     baue({ ...ANNA, rolle: 'admin' })
 
-    expect(screen.getByRole('link', { name: 'Kasse' }).className).toMatch(
-      /(^|\s)md:px-2(\s|$)/,
-    )
-    expect(screen.getByRole('button', { name: 'Getränke und Preise' }).className).toMatch(
-      /(^|\s)md:px-2(\s|$)/,
-    )
+    for (const element of [
+      screen.getByRole('link', { name: 'Kasse' }),
+      screen.getByRole('button', { name: 'Getränke und Preise' }),
+    ]) {
+      expect(element.className).toMatch(/(^|\s)lg:px-2(\s|$)/)
+      // Die alte Schwelle darf nicht daneben stehen bleiben: Zwischen 48 und
+      // 64rem steht die Navigation als Spalte hinter dem Menue.
+      expect(element.className).not.toMatch(/(^|\s)md:/)
+    }
+  })
+
+  it('klappt eine Gruppe erst ab 64rem als Popover auf, darunter eingerueckt im Menue', () => {
+    // Dieselbe Schwelle wie die Zeile: Ein Popover in der Spalte des offenen
+    // Menues laege ueber den Punkten darunter.
+    baue(ANNA)
+    const knopf = screen.getByRole('button', { name: 'Lager' })
+    const feld = feldVon(knopf)
+
+    expect(feld.className).toMatch(/(^|\s)lg:absolute(\s|$)/)
+    expect(feld.className).not.toMatch(/(^|\s)md:/)
+    expect(knopf.className).toMatch(/(^|\s)lg:w-auto(\s|$)/)
+    expect(knopf.className).not.toMatch(/(^|\s)md:/)
   })
 
   it('markiert die Gruppe der aktuellen Seite auch in der Form', () => {
@@ -526,15 +544,21 @@ describe('Menü am Handy', () => {
     expect(beschriftung?.className ?? '').toMatch(/(^|\s)sm:inline(\s|$)/)
   })
 
-  it('verbirgt das Feld per Klasse, solange das Menue zu ist, und zeigt es ab Tablet immer', () => {
-    // Die KLASSE und nicht das Attribut: Ab 48rem muss das Feld sichtbar sein,
+  it('verbirgt das Feld per Klasse, solange das Menue zu ist, und zeigt es ab 64rem immer', () => {
+    // Die KLASSE und nicht das Attribut: Ab 64rem muss das Feld sichtbar sein,
     // ohne dass jemand es oeffnet — mit dem Attribut waere es dort tot, weil
     // Tailwinds Preflight display:none !important setzt.
+    //
+    // 64rem und nicht mehr 48rem (Spezifikation 3.18): Mit „Einkauf" als
+    // eigenem Punkt passt die Zeile erst ab 867 px; darunter liegt sie hinter
+    // dem Menue wie am Handy.
     baue(ANNA)
 
     expect(feld().className).toMatch(ZU)
-    expect(feld().className).toMatch(/(^|\s)md:flex(\s|$)/)
-    expect(menue().className).toMatch(/(^|\s)md:hidden(\s|$)/)
+    expect(feld().className).toMatch(/(^|\s)lg:flex(\s|$)/)
+    expect(menue().className).toMatch(/(^|\s)lg:hidden(\s|$)/)
+    expect(feld().className).not.toMatch(/(^|\s)md:/)
+    expect(menue().className).not.toMatch(/(^|\s)md:/)
 
     fireEvent.click(menue())
 
