@@ -6,6 +6,7 @@ import { formatCent } from '../lib/money'
 import { Abschlussdetail } from './Abschlussdetail'
 import type { Abschlusszeile, Detaildaten, Korrektur, Korrekturfeld } from './typen'
 import {
+  BESTAETIGUNG_WARTET_SATZ,
   DETAIL_ERNEUT,
   DETAIL_LADEFEHLER_TITEL,
   DETAIL_SCHLIESSEN,
@@ -16,6 +17,7 @@ import {
   GEGENZEICHNEN_FRAGE_TITEL,
   GEGENZEICHNEN_JA,
   GEGENZEICHNEN_SCHON,
+  GEGENZEICHNUNG_FEHLT,
   IST_WIDERSPRICHT_PROTOKOLL,
   KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG,
   KORREKTUR_BEGRUENDUNG_HINWEIS,
@@ -79,7 +81,9 @@ const LEERES_DETAIL: Detaildaten = { zaehlung: [], korrekturen: [] }
 const ZEICHNER_ID = 'cc111111-1111-4111-8111-111111111111'
 
 /**
- * Eine gegengezeichnete Zeile. `gegengezeichnetAm` liegt in UTC vor; in Berlin
+ * Eine nachtraeglich bestaetigte Zeile, wie sie die Uebernahme der Migration
+ * 20261127100000 hinterlaesst: Die alte Gegenzeichnung steht weiter da und
+ * ist zugleich als Bestaetigung kopiert. Die Zeit liegt in UTC vor; in Berlin
  * ist das der 10.09.2026 um 23:30 — genau das erwarten die Faelle 11 und 12.
  */
 const GEZEICHNETE_ZEILE: Abschlusszeile = {
@@ -88,8 +92,8 @@ const GEZEICHNETE_ZEILE: Abschlusszeile = {
   gegenzeichnerId: ZEICHNER_ID,
   gegengezeichnetAm: '2026-09-10T21:30:00+00:00',
   bestaetigungPflichtig: false,
-  bestaetigtVon: null,
-  bestaetigtAm: null,
+  bestaetigtVon: ZEICHNER_ID,
+  bestaetigtAm: '2026-09-10T21:30:00+00:00',
   mitZweiterPerson: true,
 }
 
@@ -351,7 +355,7 @@ describe('Abschlussdetail', () => {
 
   it('zeigt den Knopf genau dann, wenn darfGegenzeichnen gilt', async () => {
     // Die Sichtbarkeitsregel lautet ausschliesslich
-    // `darfGegenzeichnen && !zeile.gegengezeichnet` — dieser Dialog bekommt
+    // `darfGegenzeichnen && zeile.bestaetigtAm === null` — dieser Dialog bekommt
     // gar keine Kennung der angemeldeten Person und kann deshalb nicht selbst
     // entscheiden, WER nicht zeichnen darf. Das tut die Seite, durchgesetzt
     // wird es von SK084 in der Datenbank (N-13). Hier steht nur: Einen Knopf
@@ -511,7 +515,7 @@ describe('Abschlussdetail', () => {
     expect(screen.queryByText(GEGENZEICHNEN_EIGENER)).toBeNull()
   })
 
-  it('zeigt den Knopf nicht, wenn zeile.gegengezeichnet schon wahr ist', () => {
+  it('zeigt den Knopf nicht, wenn die Abrechnung schon bestätigt ist', () => {
     // Ein zweites Zeichnen waere kein Schaden (N-04 antwortet idempotent),
     // aber ein Knopf, der nichts mehr aendert, ist eine Falschaussage.
     rendere(
@@ -612,7 +616,13 @@ describe('Abschlussdetail', () => {
     rendere(
       <Abschlussdetail
         {...vorgaben}
-        zeile={{ ...GEZEICHNETE_ZEILE, gegengezeichnetAm: GEZEICHNETE_ZEILE.abgeschlossenAm }}
+        zeile={{
+          ...GEZEICHNETE_ZEILE,
+          gegengezeichnetAm: GEZEICHNETE_ZEILE.abgeschlossenAm,
+          // Mitzaehlen ist keine Bestaetigung: Die Uebernahme laesst es aus.
+          bestaetigtVon: null,
+          bestaetigtAm: null,
+        }}
         detail={LEERES_DETAIL}
         beteiligte={[{ id: ZEICHNER_ID, anzeigename: 'Bernd Beispiel' }]}
       />,
@@ -633,6 +643,131 @@ describe('Abschlussdetail', () => {
     )
 
     expect(screen.getByText(/^Bestätigt am/).textContent).toBe('Bestätigt am 10.09.2026, 23:30')
+  })
+
+  describe('Pflichtbestätigung (Spezifikation 3.22)', () => {
+    /** Eine pflichtige, unbestaetigte Zeile ohne zweite Person. */
+    const WARTEND: Abschlusszeile = { ...ZEILE, bestaetigungPflichtig: true }
+    const BERND = { id: 'p-bernd', anzeigename: 'Bernd' }
+    const CLARA = { id: 'p-clara', anzeigename: 'Clara' }
+
+    it('zeigt an einer pflichtigen, unbestätigten Abrechnung den Wartesatz', () => {
+      rendere(<Abschlussdetail {...vorgaben} zeile={WARTEND} />)
+
+      expect(screen.getByText(BESTAETIGUNG_WARTET_SATZ)).toBeDefined()
+      expect(screen.queryByText(GEGENZEICHNUNG_FEHLT)).toBeNull()
+    })
+
+    it('zeigt bei mitgezählt und wartend beide Zeilen und den Knopf', () => {
+      // Review Focus 3: Mitzaehlen erfuellt die Pflicht nicht, die
+      // Bestaetigung bleibt moeglich (bis hierher galt SK052).
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          zeile={{
+            ...WARTEND,
+            gegengezeichnet: true,
+            gegenzeichnerId: 'p-bernd',
+            gegengezeichnetAm: WARTEND.abgeschlossenAm,
+            mitZweiterPerson: true,
+          }}
+          beteiligte={[BERND]}
+          darfGegenzeichnen
+        />,
+      )
+
+      expect(screen.getByText(/^Mitgezählt von/).textContent).toBe(
+        'Mitgezählt von Bernd am 10.09.2026, 23:00',
+      )
+      expect(screen.getByText(BESTAETIGUNG_WARTET_SATZ)).toBeDefined()
+      expect(screen.getByRole('button', { name: GEGENZEICHNEN })).toBeDefined()
+    })
+
+    it('zeigt eine Bestätigung mit Namen und ohne Knopf', () => {
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          zeile={{
+            ...WARTEND,
+            bestaetigtVon: 'p-clara',
+            bestaetigtAm: '2026-09-11T08:00:00+00:00',
+            mitZweiterPerson: true,
+          }}
+          beteiligte={[CLARA]}
+          darfGegenzeichnen
+        />,
+      )
+
+      expect(screen.getByText(/^Bestätigt von Clara am/).textContent).toBe(
+        'Bestätigt von Clara am 11.09.2026, 10:00',
+      )
+      expect(screen.queryByText(BESTAETIGUNG_WARTET_SATZ)).toBeNull()
+      expect(screen.queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+    })
+
+    it('zeigt eine übernommene Bestätigung genau einmal', () => {
+      // Die Uebernahme kopiert eine alte Gegenzeichnung nach bestaetigt_*. Die
+      // Zeile traegt dann dieselbe Person und dieselbe Zeit zweimal; am
+      // Bildschirm steht sie einmal.
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          zeile={{
+            ...ZEILE,
+            gegengezeichnet: true,
+            gegenzeichnerId: 'p-clara',
+            gegengezeichnetAm: '2026-09-11T08:00:00+00:00',
+            bestaetigtVon: 'p-clara',
+            bestaetigtAm: '2026-09-11T08:00:00+00:00',
+            mitZweiterPerson: true,
+          }}
+          beteiligte={[CLARA]}
+        />,
+      )
+
+      expect(screen.getAllByText(/^Bestätigt/)).toHaveLength(1)
+      expect(screen.queryByText(/Mitgezählt/)).toBeNull()
+    })
+
+    it('zeigt ohne Namen nur „Bestätigt am …“', () => {
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          zeile={{
+            ...WARTEND,
+            bestaetigtVon: 'p-clara',
+            bestaetigtAm: '2026-09-11T08:00:00+00:00',
+            mitZweiterPerson: true,
+          }}
+          beteiligte={[]}
+        />,
+      )
+
+      const satz = screen.getByText(/^Bestätigt am/).textContent ?? ''
+      expect(satz).toContain('Bestätigt am')
+      expect(satz).not.toContain('von')
+    })
+
+    it('zeigt vor der Pflicht keinen Wartesatz', () => {
+      rendere(<Abschlussdetail {...vorgaben} zeile={{ ...ZEILE, bestaetigungPflichtig: false }} />)
+
+      expect(screen.getByText(GEGENZEICHNUNG_FEHLT)).toBeDefined()
+      expect(screen.queryByText(BESTAETIGUNG_WARTET_SATZ)).toBeNull()
+    })
+
+    it('nennt am eigenen, wartenden Abschluss Wartesatz und Grund', () => {
+      rendere(
+        <Abschlussdetail
+          {...vorgaben}
+          zeile={WARTEND}
+          darfGegenzeichnen={false}
+          istEigenerAbschluss
+        />,
+      )
+
+      expect(screen.getByText(BESTAETIGUNG_WARTET_SATZ)).toBeDefined()
+      expect(screen.getByText(GEGENZEICHNEN_EIGENER)).toBeDefined()
+    })
   })
 
   it('sperrt bei laeuft die Eingabefelder, nicht die Knöpfe', () => {

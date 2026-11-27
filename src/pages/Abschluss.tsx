@@ -20,17 +20,22 @@ import {
   gegenzeichneNachtraeglich,
   ladeAbschluesse,
   ladeAbschlussdetail,
+  ladeAbschlusszeile,
   ladeBeteiligte,
   ladeGegenzeichner,
   ladePeriode,
+  ladeWartendeAbschluesse,
 } from '../data/kassenabschluss'
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import { ANLASS_NAME, anlassMitNotiz } from '../abschluss/anlass'
+import { bestaetigungsstand } from '../abschluss/bestaetigung'
+import { WartendeAbrechnungen } from '../abschluss/WartendeAbrechnungen'
 import { abrechnungTeiltext } from '../abschluss/teiltext'
 import { Bargeldliste } from '../abschluss/Bargeldliste'
 import { Unterschiedsatz } from '../abschluss/Unterschiedsatz'
 import {
   anzahlImZeitraum,
+  BESTAETIGUNG_WARTET,
   DETAIL_OEFFNEN,
   ENTNAHMEZWECKE,
   GEGENZEICHNEN_FERTIG,
@@ -266,6 +271,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
   const verlauf = useAsync(() => ladeAbschluesse(client, VERLAUF_GRENZE), [client])
+  // Der Abschnitt „Wartet auf Bestätigung“ (3.22), ohne die Grenze des
+  // Verlaufs. Unter Verwalter wird er gar nicht erst gefragt: Die Seite zeigt
+  // ihn dort nicht. ANZEIGE, NICHT DURCHSETZUNG (N-13) — was ankommt,
+  // entscheidet die Policy kassenabschluss_lesen.
+  const wartende = useAsync(
+    () => (siehtAlle ? ladeWartendeAbschluesse(client) : Promise.resolve([])),
+    [client, siehtAlle],
+  )
   const zeichner = useAsync(() => ladeGegenzeichner(client), [client])
 
   const [eroeffnung, setEroeffnung] = useState<Eroeffnungsentwurf | null>(null)
@@ -678,10 +691,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       setFrageAbschluss(false)
       setZaehlkennung(null)
       // Nach dem Abschluss beginnt die Periode neu: Kopf, Bargeldliste und
-      // Verlauf saegen sonst alle drei etwas Falsches.
+      // Verlauf saegen sonst alle drei etwas Falsches. Die neue Abrechnung
+      // wartet auf Bestaetigung, also auch der Abschnitt dafuer.
       periode.neuLaden()
       bargeld.neuLaden()
       verlauf.neuLaden()
+      wartende.neuLaden()
     } catch (fehler) {
       const angekommen = zuAppError(fehler)
       setFrageAbschluss(false)
@@ -694,6 +709,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         periode.neuLaden()
         bargeld.neuLaden()
         verlauf.neuLaden()
+        wartende.neuLaden()
       }
     } finally {
       setSchliesst(false)
@@ -825,6 +841,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    * zweite Wahrheit ueber denselben Wert. Ganz ohne Kopie verschwaende der
    * Dialog dagegen mitten im Vorgang, sobald ein Nachladen des Verlaufs
    * scheitert — dann hat `verlauf` keine Daten mehr.
+   *
+   * DIE KOPIE WIRD SEIT 3.22 SELBST NACHGEZOGEN (`zieheZeileNach`). Eine Zeile
+   * aus dem Abschnitt „Wartet auf Bestätigung“ muss nicht unter den letzten
+   * 20 des Verlaufs stehen; fuer sie gibt es hier keinen frischeren Stand, und
+   * ohne das Nachziehen stuende nach dem Bestaetigen weiter der Wartesatz
+   * samt Knopf im offenen Dialog (Review Focus 2).
    */
   function frischeZeile(zeile: Abschlusszeile): Abschlusszeile {
     if (verlauf.phase !== 'bereit') return zeile
@@ -909,8 +931,41 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Nach einem geglueckten Schreibvorgang: Verlauf und Detail neu laden. Die
-   * Zeile im Dialog zieht `frischeZeile` daraufhin von selbst nach.
+   * Die Zeile im Dialog frisch aus der Sicht — fuer eine Zeile, die der
+   * Verlauf nicht fuehrt (siehe `frischeZeile`).
+   *
+   * EIN FEHLER LANDET IM LADEFEHLER DES DIALOGS und nicht im Nichts: Sonst
+   * stuende nach einem geglueckten Bestaetigen weiter der Wartesatz da, ohne
+   * dass jemand erfuehre, warum. „Erneut versuchen“ dort zieht die Zeile mit
+   * nach (`ladeDetailUndZeile`). `null` heisst, die Sicht zeigt die Zeile
+   * nicht (mehr); dann bleibt die Kopie stehen, wie sie ist.
+   */
+  async function zieheZeileNach(abschlussId: string) {
+    try {
+      const neu = await ladeAbschlusszeile(client, abschlussId)
+      if (offeneDetailId.current !== abschlussId || neu === null) return
+      setDetailZeile(neu)
+    } catch (fehler) {
+      if (offeneDetailId.current !== abschlussId) return
+      setDetailLadefehler(zuAppError(fehler).message)
+    }
+  }
+
+  /**
+   * Detail und Zeile zusammen. IN DIESER REIHENFOLGE: `ladeDetail` setzt den
+   * Ladefehler synchron zurueck, bevor es wartet. Liefe es zweitens, loeschte
+   * es einen Fehler des Nachziehens, der schon angekommen sein koennte.
+   */
+  function ladeDetailUndZeile(abschlussId: string) {
+    void ladeDetail(abschlussId)
+    void zieheZeileNach(abschlussId)
+  }
+
+  /**
+   * Nach einem geglueckten Schreibvorgang: Verlauf, Abschnitt „Wartet auf
+   * Bestätigung“, Detail und die Zeile selbst neu laden. Steht die Zeile im
+   * Verlauf, zieht `frischeZeile` sie von dort nach; sonst traegt die
+   * nachgezogene Kopie den neuen Stand.
    *
    * OHNE `await`: `nachtragLaeuft` meldet den SCHREIBvorgang, und der ist
    * vorbei. Bliebe die Marke fuer das Nachladen stehen, waere der
@@ -919,7 +974,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    */
   function nachziehen(abschlussId: string) {
     verlauf.neuLaden()
-    void ladeDetail(abschlussId)
+    wartende.neuLaden()
+    ladeDetailUndZeile(abschlussId)
   }
 
   async function gegenzeichnen(zeile: Abschlusszeile) {
@@ -1518,6 +1574,15 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
+      {/* Vor dem Verlauf: Was wartet, ist die naechste Arbeit (3.22). */}
+      {siehtAlle && (
+        <WartendeAbrechnungen
+          zustand={wartende}
+          beiErneutLaden={wartende.neuLaden}
+          beiOeffnen={oeffneDetail}
+        />
+      )}
+
       <section aria-labelledby="verlauf-titel" className="flex flex-col gap-3">
         <h2 id="verlauf-titel" className="text-lg font-semibold">
           {siehtAlle ? 'Frühere Abrechnungen' : 'Ihre früheren Abrechnungen'}
@@ -1578,9 +1643,16 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 {zeile.uebergabeCent < 0 && (
                   <span className="text-text-schwach">{UEBERGABE_NEGATIV_SATZ}</span>
                 )}
+                {/* „Mit zweiter Person“ heisst Mitzaehlen ODER Bestaetigung
+                    (3.22), wie in den Berichten. */}
                 <span className="text-text-schwach">
-                  {zeile.gegengezeichnet ? 'mit zweiter Person' : 'ohne zweite Person'}
+                  {zeile.mitZweiterPerson ? 'mit zweiter Person' : 'ohne zweite Person'}
                 </span>
+                {/* Nur die wartende Zeile traegt eine Marke; vor der Pflicht
+                    und nach der Bestaetigung gibt es nichts zu markieren. */}
+                {bestaetigungsstand(zeile) === 'wartet' && (
+                  <span className="font-medium">{BESTAETIGUNG_WARTET}</span>
+                )}
                 {/* NUR DAS MERKMAL, KEINE KORRIGIERTEN ZAHLEN. Der Verlauf ist
                     F-54 — die Rechenschaft ueber je einen Zaehlvorgang — und
                     zeigt weiter, was tatsaechlich gezaehlt wurde. Dass daneben
@@ -1962,6 +2034,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
              deutschen Satz. Dieselbe Frage wie bei `siehtAlle` — „ab
              Verwalter" —, deshalb dieselbe Variable.
 
+             DER ZWEITE TEIL FRAGT `bestaetigtAm` und nicht `gegengezeichnet`
+             (3.22): Eine mitgezaehlte Abrechnung ist noch nicht bestaetigt,
+             und die RPC nimmt ihre Bestaetigung an.
+
              DER DRITTE TEIL IST DER GRUND, aus dem die Zeile ueberhaupt eine
              `nutzerId` traegt: Ein Verwalter kann allein abschliessen
              (kassenabschluss_buchen hat keine Rollenschranke) und stuende
@@ -1972,7 +2048,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
              kassenabschluss.nutzer_id; waeren es zwei verschiedene UUIDs, waere
              der Vergleich immer wahr und der Knopf immer da. */
           darfGegenzeichnen={
-            siehtAlle && !zeileImDialog.gegengezeichnet && zeileImDialog.nutzerId !== profil?.id
+            siehtAlle &&
+            zeileImDialog.bestaetigtAm === null &&
+            zeileImDialog.nutzerId !== profil?.id
           }
           /* DIESELBE FRAGE, GETRENNT GESTELLT — und deshalb kein zweiter
              Schalter: Oben ist der dritte Teil einer UND-Verkettung und geht
@@ -1989,7 +2067,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           beiKorrigieren={(feld, wertCent, begruendung) =>
             void korrigieren(zeileImDialog, korrekturKennung, feld, wertCent, begruendung)
           }
-          beiErneutLaden={() => void ladeDetail(zeileImDialog.id)}
+          beiErneutLaden={() => ladeDetailUndZeile(zeileImDialog.id)}
           beiSchliessen={schliesseDetail}
         />
       )}

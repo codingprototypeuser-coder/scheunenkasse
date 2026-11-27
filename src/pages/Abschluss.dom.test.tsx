@@ -14,9 +14,11 @@ import {
   gegenzeichneNachtraeglich,
   ladeAbschluesse,
   ladeAbschlussdetail,
+  ladeAbschlusszeile,
   ladeBeteiligte,
   ladeGegenzeichner,
   ladePeriode,
+  ladeWartendeAbschluesse,
 } from '../data/kassenabschluss'
 import type {
   Abschlusszeile,
@@ -25,6 +27,8 @@ import type {
   Periode,
 } from '../abschluss/typen'
 import {
+  BESTAETIGUNG_WARTET,
+  BESTAETIGUNG_WARTET_SATZ,
   DETAIL_ERNEUT,
   DETAIL_LADEFEHLER_TITEL,
   DETAIL_OEFFNEN,
@@ -44,6 +48,7 @@ import {
   KORREKTUR_SPEICHERN,
   KORREKTUR_WERT_BESCHRIFTUNG,
   MERKMAL_KORRIGIERT,
+  WARTET_LEER,
 } from '../abschluss/saetze'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
@@ -116,6 +121,11 @@ beforeEach(() => {
   vi.mocked(ladeBargeld).mockResolvedValue([])
   vi.mocked(ladeAbschlussBargeld).mockResolvedValue([])
   vi.mocked(ladeAbschluesse).mockResolvedValue([])
+  // Der Abschnitt „Wartet auf Bestätigung“ (3.22): leer, und das Nachziehen
+  // einer einzelnen Zeile findet nichts. Faelle, die es brauchen, setzen
+  // ihre eigene Antwort.
+  vi.mocked(ladeWartendeAbschluesse).mockResolvedValue([])
+  vi.mocked(ladeAbschlusszeile).mockResolvedValue(null)
   vi.mocked(ladeGegenzeichner).mockResolvedValue([])
   vi.mocked(bucheEroeffnung).mockResolvedValue({ bereitsGebucht: false, warnung: null })
   vi.mocked(bucheBargeld).mockResolvedValue({
@@ -1434,22 +1444,25 @@ describe('Verlauf (F-54)', () => {
     gegenzeichnerId: 'p-anna',
     gegengezeichnetAm: '2026-09-07T21:30:00+00:00',
     bestaetigungPflichtig: false,
-    bestaetigtVon: null,
-    bestaetigtAm: null,
+    // Die Uebernahme der Migration 20261127100000 hat die alte
+    // nachtraegliche Gegenzeichnung als Bestaetigung kopiert.
+    bestaetigtVon: 'p-anna',
+    bestaetigtAm: '2026-09-07T21:30:00+00:00',
     mitZweiterPerson: true,
     anlassArt: 'betrieb',
     anlassNotiz: null,
   }
 
-  /** Dieselbe Zeile, nachdem jemand sie gegengezeichnet hat. */
+  /**
+   * Dieselbe Zeile, nachdem jemand sie bestaetigt hat. Seit 3.22 schreibt
+   * kassenabschluss_gegenzeichnen nur noch bestaetigt_*; gegenzeichner_id
+   * bleibt leer.
+   */
   const NACH_GEGENZEICHNUNG: Abschlusszeile = {
     ...MIT_FEHLBETRAG,
-    gegengezeichnet: true,
-    gegenzeichnerId: 'p-anna',
-    gegengezeichnetAm: '2026-09-09T06:00:00+00:00',
     bestaetigungPflichtig: false,
-    bestaetigtVon: null,
-    bestaetigtAm: null,
+    bestaetigtVon: 'p-anna',
+    bestaetigtAm: '2026-09-09T06:00:00+00:00',
     mitZweiterPerson: true,
   }
 
@@ -1982,6 +1995,203 @@ describe('Verlauf (F-54)', () => {
   })
 })
 
+
+describe('Wartet auf Bestätigung (Spezifikation 3.22)', () => {
+  /** Eine fremde, pflichtige, unbestaetigte Abrechnung. */
+  const WARTEND: Abschlusszeile = {
+    id: 'w-1',
+    nutzerId: 'p-bernd',
+    zeitraumVon: '2026-11-20T16:00:00+00:00',
+    zeitraumBis: '2026-11-20T22:30:00+00:00',
+    abgeschlossenAm: '2026-11-20T22:30:00+00:00',
+    sollCent: 4000,
+    istCent: 3950,
+    differenzCent: -50,
+    uebergabeCent: 0,
+    wechselgeldStartCent: 4000,
+    wechselgeldRestCent: 3950,
+    sollKorrigiertCent: 4000,
+    istKorrigiertCent: 3950,
+    uebergabeKorrigiertCent: 0,
+    differenzKorrigiertCent: -50,
+    korrigiert: false,
+    gegengezeichnet: false,
+    gegenzeichnerId: null,
+    gegengezeichnetAm: null,
+    bestaetigungPflichtig: true,
+    bestaetigtVon: null,
+    bestaetigtAm: null,
+    mitZweiterPerson: false,
+    anlassArt: 'betrieb',
+    anlassNotiz: null,
+  }
+
+  const BESTAETIGT: Abschlusszeile = {
+    ...WARTEND,
+    id: 'w-2',
+    zeitraumVon: '2026-11-19T16:00:00+00:00',
+    zeitraumBis: '2026-11-19T22:30:00+00:00',
+    abgeschlossenAm: '2026-11-19T22:30:00+00:00',
+    bestaetigtVon: 'p-clara',
+    bestaetigtAm: '2026-11-20T08:00:00+00:00',
+    mitZweiterPerson: true,
+  }
+
+  const VOR_DER_PFLICHT: Abschlusszeile = {
+    ...WARTEND,
+    id: 'w-3',
+    zeitraumVon: '2026-11-18T16:00:00+00:00',
+    zeitraumBis: '2026-11-18T22:30:00+00:00',
+    abgeschlossenAm: '2026-11-18T22:30:00+00:00',
+    bestaetigungPflichtig: false,
+  }
+
+  /** Der Abschnitt „Frühere Abrechnungen“ samt seiner Liste. */
+  function verlaufAbschnitt(): HTMLElement {
+    const titel = screen.getByRole('heading', { level: 2, name: /früheren? Abrechnungen/i })
+    const abschnitt = titel.closest('section')
+    if (abschnitt === null) throw new Error('kein Abschnitt um „Frühere Abrechnungen“')
+    return abschnitt
+  }
+
+  async function wartenAbschnitt(): Promise<HTMLElement> {
+    const titel = await screen.findByRole('heading', { level: 2, name: BESTAETIGUNG_WARTET })
+    const abschnitt = titel.closest('section')
+    if (abschnitt === null) throw new Error('kein Abschnitt um „Wartet auf Bestätigung“')
+    return abschnitt
+  }
+
+  it('zeigt Verwaltern den Abschnitt vor den früheren Abrechnungen', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
+
+    const warten = await screen.findByRole('heading', { level: 2, name: BESTAETIGUNG_WARTET })
+    const frueher = await screen.findByRole('heading', { level: 2, name: 'Frühere Abrechnungen' })
+    expect(warten.compareDocumentPosition(frueher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(await screen.findByText(WARTET_LEER)).toBeDefined()
+    expect(ladeWartendeAbschluesse).toHaveBeenCalledWith(CLIENT)
+  })
+
+  it('ruft den Abschnitt für Benutzer nicht ab und zeigt ihn nicht', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer')
+    await screen.findByRole('heading', { name: 'Ihre früheren Abrechnungen' })
+
+    expect(ladeWartendeAbschluesse).not.toHaveBeenCalled()
+    expect(screen.queryByRole('heading', { name: BESTAETIGUNG_WARTET })).toBeNull()
+    expect(screen.queryByText(WARTET_LEER)).toBeNull()
+  })
+
+  it('markiert wartende Zeilen in „Frühere Abrechnungen“', async () => {
+    vi.mocked(ladeAbschluesse).mockResolvedValue([WARTEND, BESTAETIGT, VOR_DER_PFLICHT])
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
+    await screen.findByText(/20\.11\.2026/)
+
+    const marken = within(verlaufAbschnitt()).getAllByText(BESTAETIGUNG_WARTET)
+    expect(marken).toHaveLength(1)
+    expect(marken[0]?.closest('li')).toBe(screen.getByText(/20\.11\.2026/).closest('li'))
+  })
+
+  it('sagt „mit zweiter Person“ auch bei einer nur bestätigten Abrechnung', async () => {
+    vi.mocked(ladeAbschluesse).mockResolvedValue([BESTAETIGT])
+    await baueMitPeriode()
+
+    const zeile = (await screen.findByText(/19\.11\.2026/)).closest('li')
+    expect(text(zeile)).toContain('mit zweiter Person')
+    expect(text(zeile)).not.toContain('ohne zweite Person')
+  })
+
+  it('bietet „Abrechnung bestätigen“ an einer mitgezählten, unbestätigten Abrechnung an', async () => {
+    // Review Focus 3: Mitzaehlen erfuellt die Pflicht nicht.
+    vi.mocked(ladeAbschluesse).mockResolvedValue([
+      {
+        ...WARTEND,
+        gegengezeichnet: true,
+        gegenzeichnerId: 'p-clara',
+        gegengezeichnetAm: WARTEND.abgeschlossenAm,
+        mitZweiterPerson: true,
+      },
+    ])
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
+
+    const zeile = within(verlaufAbschnitt())
+      .getByText(/20\.11\.2026/)
+      .closest('li')
+    fireEvent.click(within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN }))
+    const dialog = await screen.findByRole('dialog', { name: DETAIL_TITEL })
+
+    expect(within(dialog).getByText(/^Mitgezählt/)).toBeDefined()
+    expect(within(dialog).getByText(BESTAETIGUNG_WARTET_SATZ)).toBeDefined()
+    expect(within(dialog).getByRole('button', { name: GEGENZEICHNEN })).toBeDefined()
+  })
+
+  it('bestätigt eine Abrechnung jenseits der letzten zwanzig', async () => {
+    // Review Focus 2: Die Zeile steht NICHT im Verlauf, nur im Abschnitt.
+    // Ohne das Nachziehen ueber ladeAbschlusszeile stuende im offenen Dialog
+    // weiter der Wartesatz und der Knopf.
+    vi.mocked(ladeAbschluesse).mockResolvedValue([])
+    vi.mocked(ladeWartendeAbschluesse).mockResolvedValueOnce([WARTEND])
+    vi.mocked(ladeBeteiligte).mockResolvedValue([{ id: 'p-anna', anzeigename: 'Anna' }])
+    vi.mocked(ladeAbschlusszeile).mockResolvedValue({
+      ...WARTEND,
+      bestaetigtVon: 'p-anna',
+      bestaetigtAm: '2026-11-27T09:00:00+00:00',
+      mitZweiterPerson: true,
+    })
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
+
+    const abschnitt = await wartenAbschnitt()
+    const zeile = (await within(abschnitt).findByText(/20\.11\.2026/)).closest('li')
+    fireEvent.click(within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN }))
+    const dialog = await screen.findByRole('dialog', { name: DETAIL_TITEL })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    await waitFor(() => expect(gegenzeichneNachtraeglich).toHaveBeenCalledWith(CLIENT, 'w-1'))
+    expect(await within(dialog).findByText(/^Bestätigt von Anna am/)).toBeDefined()
+    expect(within(dialog).queryByRole('button', { name: GEGENZEICHNEN })).toBeNull()
+    expect(within(dialog).queryByText(BESTAETIGUNG_WARTET_SATZ)).toBeNull()
+    expect(await within(abschnitt).findByText(WARTET_LEER)).toBeDefined()
+    expect(ladeAbschlusszeile).toHaveBeenCalledWith(CLIENT, 'w-1')
+  })
+
+  it('zeigt einen Fehler beim Nachziehen der Zeile im Dialog', async () => {
+    vi.mocked(ladeWartendeAbschluesse).mockResolvedValueOnce([WARTEND])
+    vi.mocked(ladeAbschlusszeile).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+      }),
+    )
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
+
+    const abschnitt = await wartenAbschnitt()
+    const zeile = (await within(abschnitt).findByText(/20\.11\.2026/)).closest('li')
+    fireEvent.click(within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN }))
+    const dialog = await screen.findByRole('dialog', { name: DETAIL_TITEL })
+    fireEvent.click(within(dialog).getByRole('button', { name: GEGENZEICHNEN }))
+    fireEvent.click(await screen.findByRole('button', { name: GEGENZEICHNEN_JA }))
+
+    expect(await within(dialog).findByText(DETAIL_LADEFEHLER_TITEL)).toBeDefined()
+
+    // „Erneut versuchen“ zieht auch die Zeile noch einmal nach.
+    fireEvent.click(within(dialog).getByRole('button', { name: DETAIL_ERNEUT }))
+    await waitFor(() => expect(ladeAbschlusszeile).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(within(dialog).queryByText(DETAIL_LADEFEHLER_TITEL)).toBeNull())
+  })
+
+  it('lädt den Abschnitt nach dem Abrechnen neu', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
+    await waitFor(() => expect(ladeWartendeAbschluesse).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
+
+    await waitFor(() => expect(bucheAbschluss).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(ladeWartendeAbschluesse).toHaveBeenCalledTimes(2))
+  })
+})
 
 describe('Nachlese zu Etappe 7', () => {
   it('sagt es, wenn ein Bargeldvorgang bereits gebucht war', async () => {

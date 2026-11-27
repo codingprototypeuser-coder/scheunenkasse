@@ -13,8 +13,10 @@ import { Warten } from '../components/Warten'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { anlassMitNotiz } from './anlass'
 import { Bargeldliste } from './Bargeldliste'
+import { bestaetigungsstand } from './bestaetigung'
 import { abrechnungTeiltext } from './teiltext'
 import {
+  BESTAETIGUNG_WARTET_SATZ,
   DETAIL_ERNEUT,
   DETAIL_LADEFEHLER_TITEL,
   DETAIL_LADEN,
@@ -386,17 +388,30 @@ export function Abschlussdetail({
   }
 
   const gegenzeichner = nameVon(zeile.gegenzeichnerId)
+  const bestaetiger = nameVon(zeile.bestaetigtVon)
 
   /**
-   * Beim Abrechnen gewaehlt oder nachtraeglich bestaetigt? Die Datenbank
-   * stempelt die Wahl beim Abrechnen auf den Abrechnungszeitpunkt selbst
-   * (kassenabschluss_buchen: gegengezeichnet_am = abgeschlossen_am), die
-   * nachtraegliche Bestaetigung auf die Uhr der Bestaetigung. Gleiche Zeit
-   * heisst also „mitgezaehlt". Das ist Anzeige und keine Durchsetzung (N-13).
+   * Beim Abrechnen gewaehlt? Die Datenbank stempelt die Wahl beim Abrechnen
+   * auf den Abrechnungszeitpunkt selbst (kassenabschluss_buchen:
+   * gegengezeichnet_am = abgeschlossen_am). Gleiche Zeit heisst also
+   * „mitgezaehlt". Das ist Anzeige und keine Durchsetzung (N-13).
+   *
+   * EINE ALTE NACHTRAEGLICHE GEGENZEICHNUNG (andere Zeit) ZEIGT DIESE DATEI
+   * NICHT MEHR SELBST. Die Migration 20261127100000 hat jede davon nach
+   * bestaetigt_* kopiert, und seit 3.22 schreibt kassenabschluss_gegenzeichnen
+   * nur noch dorthin. Sie erscheint deshalb genau einmal, als „Bestätigt“
+   * ueber `stand` darunter, und nicht zweimal.
    */
   const mitgezaehlt =
     zeile.gegengezeichnetAm !== null &&
     new Date(zeile.gegengezeichnetAm).getTime() === new Date(zeile.abgeschlossenAm).getTime()
+
+  /**
+   * Die Pflichtbestaetigung (3.22): bestaetigt, wartet oder ohne Pflicht.
+   * Mitzaehlen erfuellt sie nicht; eine mitgezaehlte, pflichtige Abrechnung
+   * zeigt beide Zeilen und den Knopf.
+   */
+  const stand = bestaetigungsstand(zeile)
 
   // uebergabe = ist − wechselgeldrest ist eine Bedingung auf der TABELLENZEILE
   // und sieht keine Korrekturzeile. Wer Ist korrigiert, ohne die Uebergabe
@@ -420,7 +435,7 @@ export function Abschlussdetail({
    * Der Weg, der schiefging: „Ja, gegenzeichnen" schliesst die Rueckfrage,
    * Dialog.tsx gibt den Fokus nach Ruling R14 an das ausloesende Element
    * zurueck — und das ist der Gegenzeichnen-Knopf, der im selben Augenblick
-   * wegfaellt, weil die nachgezogene Zeile jetzt `gegengezeichnet` traegt.
+   * wegfaellt, weil die nachgezogene Zeile jetzt `bestaetigtAm` traegt.
    * Gemessen wurde danach `document.activeElement === BODY` und
    * `activeElement.closest('dialog') === null`, waehrend der Detaildialog
    * offen und modal blieb: Wer mit der Tastatur oder einem Vorlesegeraet
@@ -469,7 +484,9 @@ export function Abschlussdetail({
    */
   const schliessenRef = useRef<HTMLButtonElement>(null)
   const knopfStandVorher = useRef(false)
-  const knopfSteht = darfGegenzeichnen && !zeile.gegengezeichnet
+  // An `bestaetigtAm` und nicht an `gegengezeichnet`: Eine mitgezaehlte
+  // Abrechnung ist noch nicht bestaetigt, der Knopf steht dort weiter (3.22).
+  const knopfSteht = darfGegenzeichnen && zeile.bestaetigtAm === null
   useEffect(() => {
     const vorher = knopfStandVorher.current
     knopfStandVorher.current = knopfSteht
@@ -660,23 +677,35 @@ export function Abschlussdetail({
             <h3 id={gegenzeichnungId} className="font-semibold">
               {GEGENZEICHNUNG_TITEL}
             </h3>
-            {zeile.gegengezeichnet ? (
+            {/* In dieser Reihenfolge: erst wer mitgezaehlt hat, dann die
+                Bestaetigung oder ihr Fehlen. Vor der Pflicht und ohne
+                Mitzaehlen bleibt der alte Satz; eine mitgezaehlte Abrechnung
+                vor der Pflicht braucht keinen zweiten. */}
+            {mitgezaehlt && (
               <p>
-                {mitgezaehlt ? ZWEITE_PERSON_MITGEZAEHLT : ZWEITE_PERSON_BESTAETIGT}
+                {ZWEITE_PERSON_MITGEZAEHLT}
                 {gegenzeichner !== null && <> von {gegenzeichner}</>} am{' '}
                 {formatiereZeitpunkt(zeile.gegengezeichnetAm)}
               </p>
-            ) : (
+            )}
+            {stand === 'bestaetigt' && (
+              <p>
+                {ZWEITE_PERSON_BESTAETIGT}
+                {bestaetiger !== null && <> von {bestaetiger}</>} am{' '}
+                {formatiereZeitpunkt(zeile.bestaetigtAm)}
+              </p>
+            )}
+            {stand === 'wartet' && <p className="font-medium">{BESTAETIGUNG_WARTET_SATZ}</p>}
+            {stand === 'ohne_pflicht' && !mitgezaehlt && (
               <p className="text-text-schwach">{GEGENZEICHNUNG_FEHLT}</p>
             )}
 
             {/* DER GRUND FUER DEN FEHLENDEN KNOPF, wo es einen zu nennen gibt.
                 Fehlt bloss die Rolle, steht hier nichts: Wer nicht zeichnen
                 darf, braucht dazu keine Erklaerung an fremden Zahlen. Ist es
-                der EIGENE Abschluss, schon — sonst laese ein Verwalter „ist
-                nicht gegengezeichnet" und faende darunter weder Knopf noch
-                Grund. */}
-            {!zeile.gegengezeichnet && !darfGegenzeichnen && istEigenerAbschluss && (
+                der EIGENE Abschluss, schon — sonst laese ein Verwalter den
+                Wartesatz und faende darunter weder Knopf noch Grund. */}
+            {stand !== 'bestaetigt' && !darfGegenzeichnen && istEigenerAbschluss && (
               <p className="text-text-schwach">{GEGENZEICHNEN_EIGENER}</p>
             )}
 
