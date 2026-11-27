@@ -2396,6 +2396,29 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('oeffnet trotz eines Ladefehlers, der schon vor dem Wunsch dastand', async () => {
+    // Entscheid des Koordinators: Verworfen wird nur ein Fehler aus einem
+    // Durchlauf NACH dem Wunsch. Ein schon angezeigter Fehler ist gerade der
+    // Grund, warum das Nachladen des Wunsches noch etwas bringt.
+    vi.mocked(ladePeriode).mockRejectedValueOnce(
+      new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', {
+        klasse: 'netz',
+        status: 0,
+      }),
+    )
+    baue()
+    expect(await screen.findByText('Der Zeitraum konnte nicht geladen werden')).toBeDefined()
+
+    gehe('/abschluss?aktion=geld-entnommen')
+
+    const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
+    expect(within(dialog).getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    expect(ladePeriode).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+  })
+
   it('wartet beim ersten Ladevorgang auch auf die Geldeinträge', async () => {
     const halt: { loesen: (zeilen: Bargeldzeile[]) => void } = { loesen: () => {} }
     vi.mocked(ladeBargeld).mockReturnValueOnce(

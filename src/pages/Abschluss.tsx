@@ -482,9 +482,18 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    *    react(set-state-in-effect)), beim Rendern faehrt React es vor dem
    *    Malen zu Ende. Schleifenfrei, weil `wunsch` danach null IST.
    *    Ohne Anfangsgeld oeffnet nichts: Die Seite sagt dann selbst, was
-   *    zuerst kommt. Scheitert ein Ladevorgang, faellt der Wunsch ersatzlos
-   *    weg — auch ein spaeteres, erfolgreiches „Erneut versuchen“ oeffnet
-   *    nichts mehr, weil niemand mehr darauf wartet.
+   *    zuerst kommt. Scheitert ein Ladevorgang NACH dem Wunsch, faellt der
+   *    Wunsch ersatzlos weg — auch ein spaeteres, erfolgreiches „Erneut
+   *    versuchen“ oeffnet nichts mehr, weil niemand mehr darauf wartet.
+   *
+   *    NUR EIN FEHLER NACH DEM WUNSCH VERWIRFT (Entscheid des Koordinators,
+   *    27.11.2026). Stand der Fehlerkasten schon vorher da, ist das Nachladen
+   *    des Wunsches gerade die Abhilfe: `neuLaden()` laesst die Phase bis zum
+   *    Effekt von useAsync auf 'fehler', und eine Regel, die nur auf die
+   *    Phase schaute, verwarf den Wunsch in genau diesem Fenster. Verworfen
+   *    wird deshalb erst, wenn nichts mehr nachlaedt UND der Zeitraum einen
+   *    Durchlauf nach dem Wunsch beendet hat. Fuer einen Wunsch aus dem
+   *    ersten Ladevorgang (-1) ist das jeder Fehler, wie zuvor.
    */
   const { aktion, erledigt } = useAktion(AKTIONEN)
   const [gesehen, setGesehen] = useState<Aktion | null>(null)
@@ -521,7 +530,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   }, [aktion, erledigt])
 
   if (wunsch !== null) {
-    if (periode.phase === 'fehler' || bargeld.phase === 'fehler') {
+    const fehlerNachWunsch =
+      (periode.phase === 'fehler' || bargeld.phase === 'fehler') &&
+      !periode.laedtNach &&
+      !bargeld.laedtNach &&
+      periode.durchlaeufe > wunsch.abDurchlauf
+    if (fehlerNachWunsch) {
       setWunsch(null)
     } else if (
       periode.phase === 'bereit' &&
