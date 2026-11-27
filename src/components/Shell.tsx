@@ -22,9 +22,10 @@ import { useNavigationssperre } from './navigationssperreKontext'
  * sondern als eigene Routen daneben. Eine Kopfzeile, die per print:hidden
  * verschwindet, vergisst man; eine, die gar nicht erst gerendert wird, nicht.
  *
- * DIE NAVIGATION IST GRUPPIERT (Etappe 16, F-70). Drei Punkte stehen direkt —
- * Kasse, Bestand, Abrechnung —, dann die Gruppen Getraenke und Preise, Lager und
- * Berichte, dann Nutzer (Admin) und Hilfe. Bis Etappe 15 war es eine einzige
+ * DIE NAVIGATION IST GRUPPIERT (Etappe 16, F-70). Vier Punkte stehen direkt —
+ * Kasse, Bestand, Abrechnung und ab Verwalter Einkauf (seit 3.18) —, dann die
+ * Gruppen Getraenke und Preise, Lager und Berichte, dann Nutzer (Admin) und
+ * Hilfe. Bis Etappe 15 war es eine einzige
  * waagerechte Zeile mit vierzehn Punkten, die am Handy seitlich hinausschob;
  * jede Etappe seit „Einkauf" hatte den Zuwachs mit demselben Satz hingenommen,
  * und die Kommentare an der Liste widersprachen sich zuletzt. Die Liste selbst
@@ -293,8 +294,8 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           // Es bleibt erreichbar, weil der Rahmen nichts abschneidet: Waechst
           // das Menue ueber das Fenster, laeuft es aus dem Rahmen, und das
           // Dokument scrollt. Gemessen am 27.11.2026 in Chromium, WebKit und
-          // Firefox: Adminin, Gruppe „Berichte" offen, Menue 577 px hoch,
-          // Dokument 646 px, der letzte Punkt nach dem Scrollen 5 px ueber der
+          // Firefox: Adminin, Gruppe „Berichte" offen, Menue 625 px hoch,
+          // Dokument 694 px, der letzte Punkt nach dem Scrollen 5 px ueber der
           // Unterkante.
           //
           // `shrink-0` bleibt im breiten Fall: Im festen Rahmen verteilt sich
@@ -316,7 +317,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
                 gruppe={eintrag}
                 offen={offeneGruppe === eintrag.kennung}
                 onWechsel={setOffeneGruppe}
-                // istUnter und nicht ===: /verwaltung/einkauf/neu gehoert zu
+                // istUnter und nicht ===: /verwaltung/inventur/neu gehoert zu
                 // „Lager", damit die Gruppe auf einer Unterseite markiert bleibt.
                 aktiv={eintrag.punkte.some((punkt) => istUnter(pathname, punkt.zu))}
                 beiPunkt={beiPunkt}

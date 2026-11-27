@@ -237,6 +237,11 @@ describe('Nutzer — Rolle herabstufen (Spezifikation 3.7)', () => {
     fireEvent.change(rolleVon('Carla'), { target: { value: 'benutzer' } })
     const dialog = screen.getByRole('dialog', { name: 'Rolle von Carla ändern?' })
     expect(within(dialog).getByText(/Als Benutzer kann Carla keine Bons mehr zurücknehmen/)).toBeDefined()
+    // Der Satz zaehlt auf, was wegfaellt (N-16) — seit 3.18 auch „Einkauf",
+    // das vorher in „Lager" mitgemeint war.
+    expect(
+      within(dialog).getByText(/und sieht Einkauf, Getränke und Preise, Lager und Berichte nicht mehr\./),
+    ).toBeDefined()
     // Von Verwalter aus fehlt der Admin-Zusatz.
     expect(within(dialog).queryByText(/Nutzerverwaltung/)).toBeNull()
 

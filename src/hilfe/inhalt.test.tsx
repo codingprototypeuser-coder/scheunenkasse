@@ -402,6 +402,19 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('Gelernt wird erst beim „Übernehmen“')
   })
 
+  it('nennt den Weg zur Lieferung als direkten Menuepunkt „Einkauf“ (3.18)', () => {
+    const lieferung = textAus(GLOSSAR.find((e) => e.begriff === 'Lieferung')?.erklaerung)
+
+    expect(lieferung).toContain('erfasst unter „Einkauf“')
+    expect(lieferung).not.toContain('„Lager“')
+  })
+
+  it('zaehlt „Einkauf“ in den Erste Schritten zu dem, was ein Verwalter dazu darf (3.18)', () => {
+    expect(textAus(EINSTIEG)).toContain(
+      'Verwalter darf dazu „Einkauf“, „Getränke und Preise“, „Lager“ und „Berichte“',
+    )
+  })
+
   it('fuehrt den Begriff „Kassenzettel“ im Glossar', () => {
     const eintrag = GLOSSAR.find((e) => e.begriff === 'Kassenzettel')
 

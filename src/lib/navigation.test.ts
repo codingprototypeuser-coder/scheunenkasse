@@ -51,6 +51,59 @@ describe('sichtbareNavigation', () => {
     ])
   })
 
+  it('fuehrt „Einkauf“ ab Verwalter direkt nach „Abrechnung“, vor den Gruppen (3.18)', () => {
+    // Entscheidung des Projektinhabers vom 27.11.2026: Unter „Lager“ erwartet
+    // ihn niemand, und mit „Kassenzettel fotografieren“ ist er die haeufigste
+    // Verwaltungsaufgabe. Kennung, Route und Hilfe-Anker bleiben.
+    const oben = (rolle: Rolle | null) =>
+      sichtbareNavigation(darfAls(rolle)).map((eintrag) => eintrag.kennung)
+
+    expect(oben('verwalter')).toEqual([
+      'kasse',
+      'bestand',
+      'abschluss',
+      'einkauf',
+      'stammdaten',
+      'lager',
+      'berichte',
+      'hilfe',
+    ])
+    expect(oben('admin')).toEqual([
+      'kasse',
+      'bestand',
+      'abschluss',
+      'einkauf',
+      'stammdaten',
+      'lager',
+      'berichte',
+      'nutzer',
+      'hilfe',
+    ])
+    // Fuer den Tresen aendert sich nichts.
+    expect(oben('benutzer')).toEqual(['kasse', 'bestand', 'abschluss', 'hilfe'])
+    expect(alleMenuepunkte(sichtbareNavigation(darfAls('benutzer'))).map((p) => p.kennung)).not.toContain(
+      'einkauf',
+    )
+
+    const einkauf = NAVIGATION.find((eintrag) => eintrag.kennung === 'einkauf')
+    expect(einkauf).toEqual({
+      art: 'punkt',
+      kennung: 'einkauf',
+      zu: '/verwaltung/einkauf',
+      text: 'Einkauf',
+      ab: 'verwalter',
+    })
+  })
+
+  it('fuehrt in „Lager“ nur noch Nachzaehlen und Inventur', () => {
+    const lager = NAVIGATION.find((eintrag) => eintrag.kennung === 'lager')
+
+    expect(lager?.art === 'gruppe' && lager.punkte.map((punkt) => punkt.kennung)).toEqual([
+      'zaehlung',
+      'inventur',
+    ])
+  })
+
   it('fuehrt in „Berichte“ die Wochenuebersicht direkt nach den Umsaetzen und verbirgt sie vor dem Benutzer', () => {
     const berichte = (rolle: Rolle) =>
       sichtbareNavigation(darfAls(rolle)).find((eintrag) => eintrag.art === 'gruppe' && eintrag.kennung === 'berichte')

@@ -71,7 +71,7 @@ export interface Menuegruppe {
 
 export type Navigationseintrag = Menuepunkt | Menuegruppe
 
-/** Kurzschreibweise fuer die zehn Punkte, die ab Verwalter erscheinen. */
+/** Kurzschreibweise fuer die elf Punkte, die ab Verwalter erscheinen. */
 const AB_VERWALTER = 'verwalter' as const
 
 export const NAVIGATION: readonly Navigationseintrag[] = [
@@ -83,6 +83,12 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
   // Spezifikation stellt Bargeldvorgaenge und Kassenabschluss fuer jede Rolle
   // auf ja. Wer den Abend ueber kassiert hat, zaehlt am Ende auch das Geld.
   { art: 'punkt', kennung: 'abschluss', zu: '/abschluss', text: 'Abrechnung' },
+  // „Einkauf" direkt und vor den Gruppen, nicht mehr in „Lager"
+  // (Spezifikation 3.18, Entscheidung des Projektinhabers vom 27.11.2026):
+  // Dort erwartete ihn niemand, und mit dem Fotografieren des Kassenzettels
+  // ist er die haeufigste Verwaltungsaufgabe. Kennung, Route und Sprunganker
+  // der Hilfe bleiben. Mit ihm passt die Zeile erst ab 64rem (Shell.tsx).
+  { art: 'punkt', kennung: 'einkauf', zu: '/verwaltung/einkauf', text: 'Einkauf', ab: AB_VERWALTER },
   {
     art: 'gruppe',
     kennung: 'stammdaten',
@@ -99,7 +105,6 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
     kennung: 'lager',
     text: 'Lager',
     punkte: [
-      { art: 'punkt', kennung: 'einkauf', zu: '/verwaltung/einkauf', text: 'Einkauf', ab: AB_VERWALTER },
       { art: 'punkt', kennung: 'zaehlung', zu: '/verwaltung/zaehlung', text: 'Nachzählen', ab: AB_VERWALTER },
       { art: 'punkt', kennung: 'inventur', zu: '/verwaltung/inventur', text: 'Inventur', ab: AB_VERWALTER },
     ],

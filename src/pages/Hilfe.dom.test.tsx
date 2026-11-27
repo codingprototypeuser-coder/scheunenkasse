@@ -173,11 +173,11 @@ describe('Hilfeseite', () => {
       'Kasse',
       'Bestand',
       'Abrechnung',
+      'Einkauf',
       'Getränke',
       'Gruppen',
       'Lieferanten',
       'Preislisten',
-      'Einkauf',
       'Nachzählen',
       'Inventur',
       'Umsätze',
@@ -188,6 +188,27 @@ describe('Hilfeseite', () => {
       'Architektur',
       'Begriffe',
     ])
+  })
+
+  it('stellt die Karte „Einkauf“ vor die Gruppenzeilen, nicht unter „Lager“ (3.18)', () => {
+    // Ein direkter Punkt bekommt keine Zwischenzeile: Die Karte steht vor
+    // „Getränke und Preise“, und „Lager“ fuehrt nur noch Nachzaehlen und Inventur.
+    baue('verwalter')
+    const stammdaten = screen.getByText('Getränke und Preise')
+    const lager = screen.getByText('Lager')
+
+    expect(
+      karte('einkauf').compareDocumentPosition(stammdaten) & Node.DOCUMENT_POSITION_FOLLOWING,
+      '#einkauf steht vor „Getränke und Preise“',
+    ).not.toBe(0)
+    expect(
+      karte('abschluss').compareDocumentPosition(karte('einkauf')) & Node.DOCUMENT_POSITION_FOLLOWING,
+      '#einkauf steht nach #abschluss',
+    ).not.toBe(0)
+    expect(
+      lager.compareDocumentPosition(karte('zaehlung')) & Node.DOCUMENT_POSITION_FOLLOWING,
+      '„Lager“ steht vor #zaehlung',
+    ).not.toBe(0)
   })
 
   it('fuehrt keine gesonderte Inhaltsliste; jede Karte traegt ihre Kennung als id', () => {

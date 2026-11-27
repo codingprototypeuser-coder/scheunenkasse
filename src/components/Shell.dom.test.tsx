@@ -62,8 +62,10 @@ function baue(
               <Route path="/bestand" element={<p>Bestandsseite</p>} />
             {/* Platzhalter fuer die Gruppen (Etappe 16): einer aus den
                 Stammdaten, einer als Unterseite unter „Lager" — daran misst
-                sich istUnter — und die Hilfe. */}
+                sich istUnter —, die Unterseite des direkten Punkts „Einkauf"
+                (seit 3.18 nicht mehr in „Lager") und die Hilfe. */}
             <Route path="/verwaltung/artikel" element={<p>Artikelseite</p>} />
+            <Route path="/verwaltung/inventur/neu" element={<p>Neue Inventur</p>} />
             <Route path="/verwaltung/einkauf/neu" element={<p>Lieferschein</p>} />
             <Route path="/hilfe" element={<p>Hilfeseite</p>} />
               <Route path="*" element={<NichtGefunden />} />
@@ -98,12 +100,21 @@ function baue(
  * Bis Etappe 15 war das eine flache Liste von zehn Punkten. Die Zuordnung
  * hier ist die aus F-70 und keine Geschmacksfrage: Stammdaten sind, was
  * gepflegt wird, Lager, was sich bewegt, Berichte, was gelesen wird.
+ * „Einkauf" steht seit 3.18 nicht mehr darin, sondern direkt davor.
  */
 const GRUPPEN: Record<string, string[]> = {
   'Getränke und Preise': ['Getränke', 'Gruppen', 'Lieferanten', 'Preislisten'],
-  Lager: ['Einkauf', 'Nachzählen', 'Inventur'],
+  Lager: ['Nachzählen', 'Inventur'],
   Berichte: ['Umsätze', 'Wochenübersicht', 'Monatsabrechnung', 'Bons'],
 }
+
+/**
+ * Ab Verwalter, als direkter Punkt VOR den Gruppen (Spezifikation 3.18,
+ * Entscheidung des Projektinhabers vom 27.11.2026): Unter „Lager" erwartete
+ * ihn niemand, und mit dem Fotografieren des Kassenzettels ist er die
+ * haeufigste Verwaltungsaufgabe.
+ */
+const DIREKT_VOR_GRUPPEN = ['Einkauf']
 
 /** Nur fuer Admins (Etappe 13): die Nutzerverwaltung (F-03), als direkter Punkt. */
 const ADMINPUNKTE = ['Nutzer']
@@ -144,29 +155,39 @@ function oeffneGruppe(name: string) {
   return feldVon(knopf)
 }
 
-function sichtbareVerwaltungspunkte() {
-  // ZUERST die direkten Links, solange jede Gruppe zu ist: Eine offene Gruppe
-  // laege sonst mit in dieser Liste.
-  const direkt = screen
-    .getAllByRole('link')
-    .map((punkt) => punkt.textContent ?? '')
-    .filter((name) => !ROLLENFREIE_PUNKTE.includes(name))
+/**
+ * Die Eintraege der Leiste in MENUEREIHENFOLGE: ein direkter Punkt als sein
+ * Name, eine Gruppe als ihr Knopf.
+ */
+function eintraegeDerLeiste() {
+  return [...screen.getByRole('navigation', { name: 'Hauptnavigation' }).children].map((eintrag) => ({
+    eintrag,
+    knopf: eintrag.querySelector<HTMLElement>(':scope > button'),
+  }))
+}
 
+function sichtbareVerwaltungspunkte() {
+  // In MENUEREIHENFOLGE, so wie die Eintraege im <nav> stehen. Bis 3.17 kamen
+  // erst die Punkte aller Gruppen und dann die direkten Links; das ging nur,
+  // solange kein Verwaltungspunkt vor den Gruppen stand. Seit „Einkauf" dort
+  // steht, verschwiege die alte Reihenfolge genau die Aenderung.
+  //
   // Je Gruppe oeffnen, lesen, wieder schliessen. Das Akkordeon laesst nur EINE
   // Gruppe zugleich offen — wer erst alle Knoepfe klickt und dann liest, saehe
   // nur die letzte.
-  const ausGruppen = sichtbareGruppen().flatMap((knopf) => {
+  const namen = eintraegeDerLeiste().flatMap(({ eintrag, knopf }) => {
+    if (knopf === null) return [eintrag.textContent ?? '']
     fireEvent.click(knopf)
-    const namen = within(feldVon(knopf))
+    const inGruppe = within(feldVon(knopf))
       .getAllByRole('link')
       .map((punkt) => punkt.textContent ?? '')
     fireEvent.click(knopf)
-    return namen
+    return inGruppe
   })
 
   // Alles, was DA IST, minus der rollenfreien Punkte — nicht ein Filter ueber
   // die erwartete Liste: Der saehe einen unerwarteten Link nie.
-  return [...ausGruppen, ...direkt]
+  return namen.filter((name) => !ROLLENFREIE_PUNKTE.includes(name))
 }
 
 describe('Navigation der Shell', () => {
@@ -211,13 +232,38 @@ describe('Navigation der Shell', () => {
     expect(screen.queryByRole('link', { name: 'Monatsabrechnung', hidden: true })).toBeNull()
   })
 
-  it('zeigt einer Verwalterin die drei Gruppen mit ihren elf Punkten, aber nicht „Nutzer"', () => {
+  it('zeigt einer Verwalterin „Einkauf" und die drei Gruppen mit ihren zehn Punkten, aber nicht „Nutzer"', () => {
     baue(ANNA)
 
     expect(screen.getByRole('link', { name: 'Bestand' })).toBeDefined()
     expect(sichtbareGruppen().map((knopf) => knopf.textContent)).toEqual(Object.keys(GRUPPEN))
-    expect(sichtbareVerwaltungspunkte()).toEqual(Object.values(GRUPPEN).flat())
+    expect(sichtbareVerwaltungspunkte()).toEqual([...DIREKT_VOR_GRUPPEN, ...Object.values(GRUPPEN).flat()])
     expect(screen.queryByRole('link', { name: 'Nutzer', hidden: true })).toBeNull()
+  })
+
+  it('stellt „Einkauf" direkt nach „Abrechnung" und vor die Gruppen', () => {
+    baue({ ...ANNA, rolle: 'admin' })
+
+    expect(eintraegeDerLeiste().map(({ eintrag, knopf }) => (knopf ?? eintrag).textContent)).toEqual([
+      'Kasse',
+      'Bestand',
+      'Abrechnung',
+      'Einkauf',
+      'Getränke und Preise',
+      'Lager',
+      'Berichte',
+      'Nutzer',
+      'Hilfe',
+    ])
+    // Ein direkter Punkt: sichtbar, ohne dass eine Gruppe aufgeht.
+    expect(screen.getByRole('link', { name: 'Einkauf' }).getAttribute('href')).toBe('/verwaltung/einkauf')
+  })
+
+  it('zeigt „Einkauf" der Rolle benutzer nicht', () => {
+    // Fuer den Tresen aendert sich mit 3.18 nichts.
+    baue({ ...ANNA, rolle: 'benutzer' })
+
+    expect(screen.queryByRole('link', { name: 'Einkauf', hidden: true })).toBeNull()
   })
 
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
@@ -227,6 +273,7 @@ describe('Navigation der Shell', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     expect(sichtbareVerwaltungspunkte()).toEqual([
+      ...DIREKT_VOR_GRUPPEN,
       ...Object.values(GRUPPEN).flat(),
       ...ADMINPUNKTE,
     ])
@@ -274,6 +321,9 @@ describe('Navigation der Shell', () => {
     expect(screen.getByRole('link', { name: 'Nutzer' }).getAttribute('href')).toBe(
       '/verwaltung/nutzer',
     )
+    expect(screen.getByRole('link', { name: 'Einkauf' }).getAttribute('href')).toBe(
+      '/verwaltung/einkauf',
+    )
 
     // Die Punkte der Gruppen erst nach dem Aufklappen: Vorher traegt die
     // Liste das Attribut hidden und ist ehrlich unsichtbar.
@@ -291,9 +341,6 @@ describe('Navigation der Shell', () => {
       '/verwaltung/preislisten',
     )
     oeffneGruppe('Lager')
-    expect(screen.getByRole('link', { name: 'Einkauf' }).getAttribute('href')).toBe(
-      '/verwaltung/einkauf',
-    )
     expect(screen.getByRole('link', { name: 'Nachzählen' }).getAttribute('href')).toBe(
       '/verwaltung/zaehlung',
     )
@@ -356,7 +403,7 @@ describe('Gruppen der Navigation', () => {
     oeffneGruppe('Lager')
 
     expect(screen.queryByRole('link', { name: 'Getränke' })).toBeNull()
-    expect(screen.getByRole('link', { name: 'Einkauf' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Nachzählen' })).toBeDefined()
   })
 
   it('schliesst die Gruppe mit Escape und gibt den Fokus an den Knopf zurueck', () => {
@@ -428,12 +475,26 @@ describe('Gruppen der Navigation', () => {
   })
 
   it('markiert die Gruppe auch auf einer Unterseite', () => {
-    // istUnter und nicht ===: /verwaltung/einkauf/neu gehoert zu „Lager".
-    baue(ANNA, '/verwaltung/einkauf/neu')
+    // istUnter und nicht ===: /verwaltung/inventur/neu gehoert zu „Lager".
+    // Bis 3.18 stand hier /verwaltung/einkauf/neu; „Einkauf" ist seitdem ein
+    // direkter Punkt und gehoert zu keiner Gruppe mehr.
+    baue(ANNA, '/verwaltung/inventur/neu')
 
     expect(screen.getByRole('button', { name: 'Lager' }).className).toMatch(
       /(^|\s)border-b-2(\s|$)/,
     )
+  })
+
+  it('markiert auf der Unterseite von „Einkauf" den Punkt und keine Gruppe', () => {
+    // Ein direkter Punkt markiert sich selbst: NavLink ohne `end` traegt
+    // aria-current auch auf /verwaltung/einkauf/neu. Die Gegenprobe an „Lager"
+    // faengt einen Rest der alten Zuordnung.
+    baue(ANNA, '/verwaltung/einkauf/neu')
+
+    expect(screen.getByRole('link', { name: 'Einkauf' }).getAttribute('aria-current')).toBe('page')
+    for (const knopf of sichtbareGruppen()) {
+      expect(knopf.className, knopf.textContent ?? '').not.toMatch(/(^|\s)border-b-2(\s|$)/)
+    }
   })
 
   it('oeffnet eine Gruppe ohne Rueckfrage, obwohl ein Sperrsatz steht', () => {

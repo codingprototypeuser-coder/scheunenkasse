@@ -61,7 +61,7 @@ function folgeHerabstufung(name: string, von: Rolle, nach: Rolle): string {
   // unvollstaendig zu werden, sobald Benutzer etwas dazubekommen.
   const zusatz = von === 'admin' ? ' Auch die Nutzerverwaltung und das Korrigieren einer Abrechnung fallen weg.' : ''
   return (
-    `Als Benutzer kann ${name} keine Bons mehr zurücknehmen und sieht Getränke und Preise, ` +
+    `Als Benutzer kann ${name} keine Bons mehr zurücknehmen und sieht Einkauf, Getränke und Preise, ` +
     `Lager und Berichte nicht mehr.${zusatz}`
   )
 }

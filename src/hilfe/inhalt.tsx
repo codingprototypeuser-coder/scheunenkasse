@@ -82,8 +82,8 @@ export const EINSTIEG: ReactNode = (
     <p>
       <strong>Die drei Rollen.</strong> Ein <strong>Benutzer</strong> kassiert,
       trägt Geld ein oder aus und rechnet die Kasse ab. Ein{' '}
-      <strong>Verwalter</strong> darf dazu „Getränke und Preise“, „Lager“ und
-      „Berichte“, kann Bons zurücknehmen und Abrechnungen bestätigen. Ein{' '}
+      <strong>Verwalter</strong> darf dazu „Einkauf“, „Getränke und Preise“,
+      „Lager“ und „Berichte“, kann Bons zurücknehmen und Abrechnungen bestätigen. Ein{' '}
       <strong>Admin</strong> darf dazu Konten anlegen und ändern und eine
       gebuchte Abrechnung korrigieren. Welche Rolle jemand hat, steht unter
       „Nutzer“.
@@ -293,7 +293,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Lieferung',
     erklaerung: (
       <>
-        Was ein Lieferant gebracht hat, erfasst unter „Lager“ → „Einkauf“. Eine
+        Was ein Lieferant gebracht hat, erfasst unter „Einkauf“. Eine
         gespeicherte Lieferung erhöht den Bestand und schreibt den
         Einkaufspreis fort. Früher: Wareneingang.
       </>
