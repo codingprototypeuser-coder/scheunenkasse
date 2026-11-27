@@ -4,6 +4,8 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import type { NavigateFunction } from 'react-router'
 import { useEffect } from 'react'
 import { Abschluss } from './Abschluss'
+import { Schnellzugriff } from '../components/Schnellzugriff'
+import { SCHNELL } from '../lib/navigation'
 import { bucheBargeld, ladeAbschlussBargeld, ladeBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
 import {
@@ -26,6 +28,7 @@ import {
   DETAIL_ERNEUT,
   DETAIL_LADEFEHLER_TITEL,
   DETAIL_OEFFNEN,
+  DETAIL_SCHLIESSEN,
   DETAIL_TITEL,
   GEGENZEICHNEN,
   GEGENZEICHNEN_EIGENER,
@@ -2286,6 +2289,31 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
   const BARGELD_TITEL = 'Geld ein- oder austragen'
   const TRESOR_TITEL = 'Geld in den Tresor geben'
 
+  /** Eine fruehere Abrechnung im Verlauf — nur, um ihr Detail oeffnen zu koennen. */
+  const FRUEHERE_ABRECHNUNG: Abschlusszeile = {
+    id: 'a-1',
+    nutzerId: 'p-bernd',
+    zeitraumVon: '2026-09-08T15:00:00+00:00',
+    zeitraumBis: '2026-09-08T21:00:00+00:00',
+    abgeschlossenAm: '2026-09-08T21:00:00+00:00',
+    sollCent: 4000,
+    istCent: 4000,
+    differenzCent: 0,
+    uebergabeCent: 0,
+    wechselgeldStartCent: 4000,
+    wechselgeldRestCent: 4000,
+    sollKorrigiertCent: 4000,
+    istKorrigiertCent: 4000,
+    uebergabeKorrigiertCent: 0,
+    differenzKorrigiertCent: 0,
+    korrigiert: false,
+    gegengezeichnet: false,
+    gegenzeichnerId: null,
+    gegengezeichnetAm: null,
+    anlassArt: 'betrieb',
+    anlassNotiz: null,
+  }
+
   /**
    * Ein Nachladen des Zeitraums, das erst auf Zuruf antwortet. Nur der NAECHSTE
    * Aufruf wird zurueckgehalten (`…Once`); jeder weitere bekommt wieder die
@@ -2503,6 +2531,75 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     // hier wieder ?aktion=geld-entnommen, und die Seite laedt neu.
     await act(async () => {})
     expect(vi.mocked(ladePeriode).mock.calls.length).toBe(aufrufe)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('hinterlaesst beim Feld auf derselben Seite keinen zweiten Eintrag im Verlauf', async () => {
+    // Ueber den ECHTEN Link des Schnellzugriffs und nicht ueber gehe(): Nur
+    // der Link entscheidet, ob er einen Eintrag anlegt oder ersetzt. Legte er
+    // an, stuende der Verlauf nach dem Aufraeumen auf [/vorher, /abschluss,
+    // /abschluss], und das erste „Zurück“ (Android-Systemtaste) taete
+    // sichtbar nichts.
+    vi.mocked(ladePeriode).mockResolvedValue(LAUFENDE_PERIODE)
+    vi.mocked(ladeBargeld).mockResolvedValue([])
+    const profil: NutzerProfil = { id: 'p-anna', anzeigename: 'Anna', rolle: 'benutzer', aktiv: true }
+    render(
+      <MemoryRouter initialEntries={['/vorher', '/abschluss']}>
+        <SitzungKontext.Provider value={sitzungMit(profil)}>
+          <Schnellzugriff
+            felder={SCHNELL.filter((feld) => feld.ab === undefined)}
+            offen
+            onWechsel={() => {}}
+            beiPunkt={() => {}}
+          />
+          <Abschluss client={CLIENT} />
+        </SitzungKontext.Provider>
+        <Standort />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+
+    // Als Link gesucht: Im Dialog gibt es gleich einen Knopf desselben Namens.
+    fireEvent.click(screen.getByRole('link', { name: 'Geld entnommen' }))
+    const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
+    await waitFor(() => expect(router.ort).toBe('/abschluss'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    gehe(-1)
+
+    expect(router.ort).toBe('/vorher')
+    await act(async () => {})
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('oeffnet nichts ueber einem anderen Dialog, der waehrend des Nachladens aufging', async () => {
+    // Das Feld ist getippt, die Seite laedt nach, und in dieser Zeit tippt
+    // jemand bei einer frueheren Abrechnung auf „Ansehen“. Der Geld-Dialog
+    // darf danach nicht UEBER dem Detail aufgehen; der Wunsch faellt weg.
+    vi.mocked(ladeAbschluesse).mockResolvedValue([FRUEHERE_ABRECHNUNG])
+    await baueMitPeriode()
+    const zeile = (await screen.findByText(/08\.09\.2026/)).closest('li')
+    expect(zeile).not.toBeNull()
+    const halt = halteNaechstenZeitraum()
+
+    gehe('/abschluss?aktion=geld-entnommen')
+    await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+    fireEvent.click(within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN }))
+    const detail = await screen.findByRole('dialog', { name: DETAIL_TITEL })
+
+    await act(async () => halt.loesen(LAUFENDE_PERIODE))
+
+    expect(screen.queryByRole('dialog', { name: BARGELD_TITEL })).toBeNull()
+    expect(screen.getByRole('dialog', { name: DETAIL_TITEL })).toBeDefined()
+
+    // Verworfen und nicht nur aufgeschoben: Auch nach dem Schliessen des
+    // Details geht nichts auf.
+    fireEvent.click(
+      within(detail).getAllByRole('button', { name: DETAIL_SCHLIESSEN }).at(-1) as HTMLElement,
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: DETAIL_TITEL })).toBeNull())
+    await act(async () => {})
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

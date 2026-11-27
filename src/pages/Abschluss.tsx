@@ -58,6 +58,7 @@ import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../lib/
 import { zuAppError } from '../lib/errors'
 import { parseEuroZuCent } from '../lib/money'
 import { useAktion } from '../lib/useAktion'
+import type { Schnellkennung } from '../lib/navigation'
 import { useAsync } from '../lib/useAsync'
 import type { Kassenclient } from '../lib/supabase'
 
@@ -203,7 +204,11 @@ function neuerBargeldentwurf(typ: 'einlage' | 'entnahme' = 'einlage'): Bargelden
 }
 
 /** Die Werte von `?aktion=`, die diese Seite kennt (src/lib/navigation.ts). */
-const AKTIONEN = ['geld-eingelegt', 'geld-entnommen', 'tresor'] as const
+const AKTIONEN = [
+  'geld-eingelegt',
+  'geld-entnommen',
+  'tresor',
+] as const satisfies readonly Schnellkennung[]
 type Aktion = (typeof AKTIONEN)[number]
 
 /**
@@ -494,6 +499,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    *    wird deshalb erst, wenn nichts mehr nachlaedt UND der Zeitraum einen
    *    Durchlauf nach dem Wunsch beendet hat. Fuer einen Wunsch aus dem
    *    ersten Ladevorgang (-1) ist das jeder Fehler, wie zuvor.
+   *
+   *    NIE UEBER EINEM ANDEREN DIALOG DER SEITE. Waehrend des Nachladens
+   *    bleibt die Seite bedienbar, und „Ansehen“ wartet auf nichts
+   *    (oeffneDetail kennt keine Wache `arbeitet`). Steht beim Oeffnen schon
+   *    ein Dialog offen, faellt der Wunsch ersatzlos weg, wie bei einem
+   *    Ladefehler: Wer inzwischen etwas anderes geoeffnet hat, will gerade
+   *    das, und ein zweiter Dialog darueber verdeckte es.
    */
   const { aktion, erledigt } = useAktion(AKTIONEN)
   const [gesehen, setGesehen] = useState<Aktion | null>(null)
@@ -544,7 +556,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       periode.durchlaeufe > wunsch.abDurchlauf
     ) {
       setWunsch(null)
-      if (hatPeriode) {
+      const andererDialogOffen =
+        detailZeile !== null ||
+        entwurf !== null ||
+        tresor !== null ||
+        eroeffnung !== null ||
+        frageAbschluss
+      if (hatPeriode && !andererDialogOffen) {
         if (wunsch.aktion === 'geld-eingelegt') oeffneBargeld('einlage')
         else if (wunsch.aktion === 'geld-entnommen') oeffneBargeld('entnahme')
         else oeffneTresor()

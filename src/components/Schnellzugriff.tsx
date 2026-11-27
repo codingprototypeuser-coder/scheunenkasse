@@ -1,10 +1,11 @@
 import type { MouseEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Aufklappknopf } from './Aufklappknopf'
 import { Handlungssymbol } from './Handlungssymbol'
 import type { Symbolname } from './Handlungssymbol'
 import { Pfeilsymbol } from './Pfeilsymbol'
 import { useAufklapper } from './useAufklapper'
+import { pfadVon } from '../lib/navigation'
 import type { Schnellfeld, Schnellkennung } from '../lib/navigation'
 
 /**
@@ -40,6 +41,14 @@ const SYMBOLE: Record<Schnellkennung, Symbolname> = {
  * als aktuelle Seite, sobald der Pfad passt, obwohl es ein Handgriff ist und
  * kein Ort. Kein Ueberschriftselement in der Navigation; „Schnell“ benennt
  * die Liste ueber aria-labelledby.
+ *
+ * AUF DERSELBEN SEITE ERSETZT DER LINK DEN EINTRAG (`replace`). Die Zielseite
+ * raeumt `?aktion=` danach selbst mit `replace` auf (useAktion.ts). Legte der
+ * Link einen Eintrag an, stuende der Verlauf danach auf [/abschluss,
+ * /abschluss], und das erste „Zurück“ (Android-Systemtaste) taete sichtbar
+ * nichts. Verglichen wird wie in Shell.tsx nur der Pfad ohne ?… und #…
+ * (pfadVon). Auf einer anderen Seite bleibt es beim neuen Eintrag: Dort ist
+ * „Zurück“ der Weg auf die Seite davor.
  */
 export function Schnellzugriff({
   felder,
@@ -57,6 +66,7 @@ export function Schnellzugriff({
     onWechsel(false)
   })
   const bezeichnungId = `${feldId}-bezeichnung`
+  const { pathname } = useLocation()
 
   return (
     <div className="relative" ref={bereichRef} onKeyDown={beiTaste}>
@@ -90,6 +100,7 @@ export function Schnellzugriff({
           <li key={feld.kennung} className="flex">
             <Link
               to={feld.zu}
+              replace={pfadVon(feld.zu) === pathname}
               onClick={(ereignis) => {
                 beiPunkt(ereignis, feld.zu)
               }}
