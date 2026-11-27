@@ -228,9 +228,10 @@ App zu schauen. Der passende Bericht hängt als PDF an (Projektinhaber:
   nicht zugestellt werden.“ mit Verweis auf die Benutzerverwaltung; dort steht
   der Stand je Person. Verwalter sehen keinen Fehlerhinweis (sie können
   nichts daran ändern).
-- **Testmail:** auch an die eigene Zeile erlaubt (der Admin prüft so seine
-  eigene Einrichtung; es ändert nichts am Konto), sonst nur, wenn die Person Empfänger ist (Schalter an, aktiv,
-  Verwalter oder Admin, Adresse). Je Klick eine neue Zeile mit eigenem Bezug
+- **Testmail:** nur, wenn die Person Empfänger ist (Schalter an, aktiv,
+  Verwalter oder Admin, Adresse). Anders als der Schalter auch an die eigene
+  Zeile: Der Admin prüft so seine eigene Einrichtung, am Konto ändert sich
+  nichts. Je Klick eine neue Zeile mit eigenem Bezug
   (Kennung des Klicks), damit die Eindeutigkeit greift und ein doppelter Klick
   keine zweite Mail macht; höchstens eine Testmail je Person und Minute.
 - **Gemeinsamer Code:** Betragsformat, Zeitformat und die Aufbereitung von
