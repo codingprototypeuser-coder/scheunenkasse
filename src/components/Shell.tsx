@@ -433,10 +433,13 @@ export function Shell({ breit = false }: { breit?: boolean }) {
         <p>{sperrsatz}</p>
         {/* NUR DIESE ZWEI KNOEPFE tragen das Kassen-Beruehrungsziel, waehrend
             die Navigationspunkte und „Abmelden“ oben bei 44 px bleiben: Dieser
-            Dialog erscheint ausschliesslich, weil in der KASSE ein
-            Buchungsversuch offen ist oder (seit 3.19) ein Bon Positionen
-            traegt — er wird am Tablet getroffen, und er ist der, der eine
-            Doppelbuchung oder einen verlorenen Bon verhindern soll.
+            Dialog erscheint vor allem, weil in der KASSE ein Buchungsversuch
+            offen ist oder (seit 3.19) ein Bon Positionen traegt — er wird am
+            Tablet getroffen, und er ist der, der eine Doppelbuchung oder einen
+            verlorenen Bon verhindern soll. Daneben setzt nur noch
+            src/pages/verwaltung/EinkaufNeu.tsx einen Satz (ungespeicherter
+            Lieferschein, Kassenzettel in Arbeit); die groesseren Knoepfe
+            schaden dort nicht.
             index.css fuehrt das groessere Token ausdruecklich fuer den Tresen
             und nicht fuer die Verwalterseiten; das bleibt so. */}
         {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse

@@ -694,8 +694,9 @@ export function Kasse({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Oeffnet den Dialog „Festpreise“ — fuer den Knopf und fuer den Schnellzugriff
-   * `?aktion=festpreise` derselbe Weg.
+   * Oeffnet den Dialog „Festpreise“ ueber den Knopf der Kasse. Der
+   * Schnellzugriff `?aktion=festpreise` ruft diese Funktion nicht (letzter
+   * Absatz).
    *
    * Der Dialog zeigt, was gilt, aus der Datenlast der Kasse. Die kann einen
    * Abend alt sein: Inzwischen hat vielleicht ein anderes Geraet eingeschaltet

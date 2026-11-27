@@ -139,7 +139,8 @@ const ADMINPUNKTE = ['Nutzer']
 const ROLLENFREIE_PUNKTE = ['Kasse', 'Bestand', 'Abrechnung', 'Hilfe']
 
 /**
- * Alle Gruppenknoepfe: alles, was ein Knopf IST, minus der zwei festen.
+ * Alle Gruppenknoepfe: alles, was ein Knopf IST, minus der drei festen
+ * („Abmelden“, „Menü“, „Schnell“).
  * Derselbe Vertrag wie bei den Punkten — einen unerwarteten Knopf saehe ein
  * Filter ueber die erwartete Liste nie.
  */

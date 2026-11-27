@@ -1,11 +1,14 @@
 import { createContext, useContext } from 'react'
 
 /**
- * Die Navigationssperre: EIN Satz, den die Kasse setzt, solange ein
- * Buchungsversuch laeuft oder ohne Antwort ist, und seit 3.19 auch, solange
- * der Bon Positionen traegt („Der offene Bon ist noch nicht kassiert und geht
- * dabei verloren.“). Der Buchungssatz geht vor; welcher gilt, entscheidet die
- * Kasse, die Shell reicht den Satz nur durch. Gelesen wird er an jedem
+ * Die Navigationssperre: EIN Satz, den die Seite setzt, die gerade etwas
+ * festhaelt. Die Kasse setzt ihn, solange ein Buchungsversuch laeuft oder
+ * ohne Antwort ist, und seit 3.19 auch, solange der Bon Positionen traegt
+ * („Der offene Bon ist noch nicht kassiert und geht dabei verloren.“). Der
+ * Buchungssatz geht vor; welcher gilt, entscheidet die Kasse. Ebenso setzt
+ * src/pages/verwaltung/EinkaufNeu.tsx einen Satz, solange ein Lieferschein
+ * ungespeichert ist oder ein Kassenzettel gelesen wird. Die Shell reicht den
+ * Satz nur durch. Gelesen wird er an jedem
  * Navigationspunkt und am Abmelden. Kein Datum, kein Store — Etappe 5
  * haelt bewusst keinen Kontext fuer Daten (Entwurf, „Architektur“).
  *
