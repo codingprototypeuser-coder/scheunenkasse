@@ -295,6 +295,95 @@ insert into tap (zeile) select throws_ok(
   'SK090', null,
   'geloescht wird ein Abschluss nie — der Admin korrigiert per Zusatzeintrag (F-53)');
 
+-- ---------------------------------------------------------------------------
+-- Die dritte Ausnahme: die Bestaetigung (Spez 3.22).
+--
+-- Eine eigene, noch UNBESTAETIGTE Zeile, und die Reihenfolge ist der Punkt:
+-- Die Proben, die den Differenzvergleich messen, laufen, solange
+-- bestaetigt_von noch null ist. An einer bestaetigten Zeile schluege jede
+-- schon an "nur von null aus" an und sagte ueber den Vergleich nichts.
+-- ---------------------------------------------------------------------------
+
+insert into public.nutzer_profil (id, anzeigename, rolle)
+values ('77777777-7777-4777-8777-000000000002', 'zzz-test-Dritte Kraft', 'benutzer');
+
+insert into public.kassenabschluss
+  (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
+   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-000000000003',
+        (select id from profil where name = 'anna'),
+        '2026-09-03 18:00+02', '2026-09-04 02:00+02',
+        0, 0, 0, 0, 0);
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.kassenabschluss set bestaetigt_von = %L
+            where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+         (select id from kennung where name = 'profil_fremd')),
+  'SK090', null,
+  'eine Person ohne Zeitpunkt wird abgewiesen — die Ausnahme verlangt beide Spalten');
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.kassenabschluss
+              set bestaetigt_von = %L, bestaetigt_am = now(), ist_cent = 99999
+            where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+         (select id from kennung where name = 'profil_fremd')),
+  'SK090', null,
+  'Bestaetigung zusammen mit einer Betragsaenderung wird abgewiesen — der Vergleich deckt alle uebrigen Spalten');
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.kassenabschluss
+              set bestaetigt_von = %L, bestaetigt_am = now(),
+                  gegenzeichner_id = %L, gegengezeichnet_am = now()
+            where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+         (select id from kennung where name = 'profil_fremd'),
+         (select id from kennung where name = 'profil_fremd')),
+  'SK090', null,
+  'Bestaetigung und Gegenzeichnung in einer Anweisung werden abgewiesen — jede Ausnahme laesst nur ihr eigenes Paar durch');
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.kassenabschluss
+              set bestaetigt_von = %L, bestaetigt_am = now(),
+                  bestaetigung_pflichtig = false
+            where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+         (select id from kennung where name = 'profil_fremd')),
+  'SK090', null,
+  'Bestaetigung zusammen mit dem Abschalten der Pflicht wird abgewiesen — der Stichtag ist unveraenderlich');
+
+insert into tap (zeile) select throws_ok(
+  format($$update public.kassenabschluss
+              set bestaetigt_von = %L, bestaetigt_am = now()
+            where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+         (select id from profil where name = 'anna')),
+  '23514', null,
+  'die eigene Abrechnung bestaetigt niemand — die Bedingung faengt, was die Ausnahme durchlaesst');
+
+insert into tap (zeile) select lives_ok(
+  format($$update public.kassenabschluss
+              set bestaetigt_von = %L, bestaetigt_am = now()
+            where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+         (select id from kennung where name = 'profil_fremd')),
+  'die Bestaetigung geht von null aus durch — sie ist die dritte Ausnahme (Spez 3.22)');
+
+insert into tap (zeile) select is(
+  (select bestaetigt_von from public.kassenabschluss
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'),
+  (select id from kennung where name = 'profil_fremd'),
+  'und sie steht danach wirklich da');
+
+insert into tap (zeile) select throws_ok(
+  $$update public.kassenabschluss
+       set bestaetigt_von = '77777777-7777-4777-8777-000000000002', bestaetigt_am = now()
+     where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+  'SK090', null,
+  'ein zweites Bestaetigen durch eine andere Person geht nicht — die Ausnahme gilt nur von null aus');
+
+insert into tap (zeile) select throws_ok(
+  $$update public.kassenabschluss
+       set bestaetigt_von = null, bestaetigt_am = null
+     where id = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'$$,
+  'SK090', null,
+  'und zuruecknehmen erst recht nicht');
+
 -- Auch der Monatsabschluss: F-64 will, dass die Fassung von gestern die von
 -- gestern bleibt.
 insert into public.monatsabschluss (id, monat, version, nutzer_id, bericht_daten)

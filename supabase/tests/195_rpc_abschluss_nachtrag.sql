@@ -153,27 +153,35 @@ insert into tap (zeile) select is(
 -- DIE SCHLUESSELMENGE DER ANTWORT, und zwar vollstaendig — dieselbe
 -- Zusicherung, die weiter unten fuer kassenabschluss_korrigieren steht.
 -- Einzeln gelesen wird hier nur bereits_gezeichnet; ein Tippfehler in
--- abschluss_id oder gegengezeichnet_am erreichte sonst ungehindert die
--- Datenschicht, die genau diese drei auf TypeScript-Felder abbildet. Zwei
+-- abschluss_id oder bestaetigt_am erreichte sonst ungehindert die
+-- Datenschicht, die genau diese drei auf TypeScript-Felder abbildet. Seit
+-- Spez 3.22 schreibt die Funktion bestaetigt_von/bestaetigt_am, und
+-- gegengezeichnet_am ist aus der Antwort entfallen. Zwei
 -- Geschwister in derselben Datei, dieselbe Gefahr — eine Asymmetrie zwischen
 -- ihnen ist der Anfang eines Auseinanderlaufens. Sortiert verglichen, damit
 -- die Reihenfolge im Rumpf frei bleibt.
 insert into tap (zeile) select is(
   (select array_agg(s order by s) from jsonb_object_keys(
      (select wert from ergebnis where schluessel = 'erste')) as s),
-  array['abschluss_id', 'bereits_gezeichnet', 'gegengezeichnet_am'],
+  array['abschluss_id', 'bereits_gezeichnet', 'bestaetigt_am'],
   'die Antwort traegt genau die drei zugesagten Schluessel');
+
+insert into tap (zeile) select is(
+  (select bestaetigt_von from public.kassenabschluss
+    where id = '88888888-8888-4888-8888-000000000195'),
+  (select id from profil where name = 'anna'),
+  'wer bestaetigt, ist wer ruft — es gibt keinen Parameter dafuer');
+
+insert into tap (zeile) select isnt(
+  (select bestaetigt_am from public.kassenabschluss
+    where id = '88888888-8888-4888-8888-000000000195'), null,
+  'Person und Zeitpunkt entstehen gemeinsam — die Bedingung verlangt es');
 
 insert into tap (zeile) select is(
   (select gegenzeichner_id from public.kassenabschluss
     where id = '88888888-8888-4888-8888-000000000195'),
-  (select id from profil where name = 'anna'),
-  'wer zeichnet, ist wer ruft — es gibt keinen Parameter dafuer');
-
-insert into tap (zeile) select isnt(
-  (select gegengezeichnet_am from public.kassenabschluss
-    where id = '88888888-8888-4888-8888-000000000195'), null,
-  'Gegenzeichner und Zeitpunkt entstehen gemeinsam — die Bedingung verlangt es');
+  null::uuid,
+  'das Mitzaehlen bleibt unberuehrt — gegenzeichner_id bleibt null (Spez 3.22)');
 
 -- Dieselbe Person ein zweites Mal: idempotent, kein Fehler (N-04).
 do $wieder$
@@ -194,8 +202,8 @@ insert into tap (zeile) select is(
   'true'::jsonb, 'der zweite Tipp derselben Person meldet bereits gezeichnet statt zu scheitern');
 
 insert into tap (zeile) select is(
-  (select wert -> 'gegengezeichnet_am' from ergebnis where schluessel = 'zweite'),
-  (select wert -> 'gegengezeichnet_am' from ergebnis where schluessel = 'erste'),
+  (select wert -> 'bestaetigt_am' from ergebnis where schluessel = 'zweite'),
+  (select wert -> 'bestaetigt_am' from ergebnis where schluessel = 'erste'),
   'und liefert denselben Zeitpunkt — die Unterschrift wird nicht neu gestempelt');
 
 -- ---------------------------------------------------------------------------

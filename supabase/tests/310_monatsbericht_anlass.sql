@@ -70,26 +70,28 @@ values ((select id from kennung where name = 'bon'), (select id from kennung whe
         2, 350, 100);
 
 -- Vier Abrechnungen, ueberlappungsfrei, jede uebergabe = ist - rest.
+-- bestaetigung_pflichtig = false in jeder: vor der Pflicht; die Pflicht misst 330.
 insert into public.kassenabschluss
   (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
    wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am,
-   anlass_art, anlass_notiz)
+   anlass_art, anlass_notiz, bestaetigung_pflichtig)
 values ((select id from kennung where name = 'ka_betrieb'), (select id from profil where name = 'anna'),
         '2025-05-03 18:00+02', '2025-05-03 23:00+02', 6000, 6000, 5000, 5000, 1000,
-        '2025-05-03 23:05+02', 'betrieb', null),
+        '2025-05-03 23:05+02', 'betrieb', null, false),
        ((select id from kennung where name = 'ka_test'), (select id from profil where name = 'anna'),
         '2025-05-10 18:00+02', '2025-05-10 23:00+02', 5200, 5200, 5000, 5000, 200,
-        '2025-05-10 23:05+02', 'probelauf', 'Kasse ausprobiert'),
+        '2025-05-10 23:05+02', 'probelauf', 'Kasse ausprobiert', false),
        ((select id from kennung where name = 'ka_uebung'), (select id from profil where name = 'anna'),
         '2025-05-17 18:00+02', '2025-05-17 23:00+02', 5030, 5030, 5000, 5000, 30,
-        '2025-05-17 23:05+02', 'schulung', null);
+        '2025-05-17 23:05+02', 'schulung', null, false);
 -- Ohne Anlassangabe: der Vorgabewert der Spalte, 'unbekannt'.
 insert into public.kassenabschluss
   (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
-   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am)
+   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am,
+   bestaetigung_pflichtig)
 values ((select id from kennung where name = 'ka_unbekannt'), (select id from profil where name = 'anna'),
         '2025-05-24 18:00+02', '2025-05-24 23:00+02', 5004, 5004, 5000, 5000, 4,
-        '2025-05-24 23:05+02');
+        '2025-05-24 23:05+02', false);
 
 -- Fassung 1 des Mai, gespeichert in schema_version 2 und ohne Anlass. Ihr
 -- Inhalt ist nicht der echte Bericht, nur seine Form: gemessen wird allein,

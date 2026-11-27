@@ -199,13 +199,16 @@ values ((select id from kennung where name = 'storno_g1'), (select id from kennu
         -1, 350, 100);
 
 -- ka_august: vollstaendig im August, uebergabe = ist - rest = 5700 - 5000 = 700.
+-- bestaetigung_pflichtig = false in jeder Abrechnung dieser Datei: vor der
+-- Pflicht; die Pflicht misst 330.
 insert into public.kassenabschluss
   (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
-   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am)
+   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am,
+   bestaetigung_pflichtig)
 values ((select id from kennung where name = 'ka_august'),
         (select id from profil where name = 'anna'),
         '2025-08-15 18:00+02', '2025-08-15 23:00+02',
-        5700, 5700, 5000, 5000, 700, '2025-08-15 23:05+02');
+        5700, 5700, 5000, 5000, 700, '2025-08-15 23:05+02', false);
 
 -- Eine Admin-Korrektur des Solls (F-53): der Bericht muss den KORRIGIERTEN
 -- Stand zeigen, nicht 5700. Die Korrektur wird direkt eingefuegt, wie
@@ -221,22 +224,24 @@ values ((select id from kennung where name = 'korrektur_soll'),
 -- faellt AUS dem Fenster, zeitraum_bis liegt DARIN. uebergabe = 5100 - 5000 = 100.
 insert into public.kassenabschluss
   (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
-   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am)
+   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am,
+   bestaetigung_pflichtig)
 values ((select id from kennung where name = 'ka_grenze'),
         (select id from profil where name = 'anna'),
         '2025-07-31 22:00+02', '2025-08-01 02:00+02',
-        5100, 5100, 5000, 5000, 100, '2025-08-01 02:05+02');
+        5100, 5100, 5000, 5000, 100, '2025-08-01 02:05+02', false);
 
 -- ka_umschliessend: beginnt VOR dem Maerz und endet NACH ihm -- beide Grenzen
 -- liegen ausserhalb des Fensters, und genau daran schwieg das fruehere
 -- Entweder-oder von Hinweis (a). uebergabe = 5300 - 5000 = 300.
 insert into public.kassenabschluss
   (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
-   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am)
+   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, abgeschlossen_am,
+   bestaetigung_pflichtig)
 values ((select id from kennung where name = 'ka_umschliessend'),
         (select id from profil where name = 'anna'),
         '2025-02-28 22:00+01', '2025-04-01 02:00+02',
-        5300, 5300, 5000, 5000, 300, '2025-04-01 02:05+02');
+        5300, 5300, 5000, 5000, 300, '2025-04-01 02:05+02', false);
 
 -- Ein Wareneingang mit Lieferdatum im Juli, aber erst im August erfasst
 -- (F-21 erlaubt bis zu ein Jahr rueckwirkend) -- loest den (b)-Hinweissatz aus.
