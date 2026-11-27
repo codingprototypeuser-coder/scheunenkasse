@@ -391,6 +391,38 @@ describe('Monatsabschluss: Grund bei wartenden Abrechnungen', () => {
     await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenLastCalledWith(CLIENT, '2026-01'))
   })
 
+  it('laesst nach dem Monatswechsel den Klick durch, solange die neue Zaehlung laeuft', async () => {
+    // Die Zahl des vorigen Monats ist waehrend des Nachladens versteckt. Hielte
+    // die Wache sie trotzdem fest, verschwaende der Klick lautlos: kein Grund
+    // am Bildschirm, kein Ruf, keine Meldung. So entscheidet die Datenbank.
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(erzeugeMonatsabschluss).mockResolvedValue({
+      bereitsGebucht: false,
+      berichtDaten: berichtDaten(),
+    })
+    const zweiteZaehlung = ausstehendesVersprechen<number>()
+    vi.mocked(zaehleWartendeAbrechnungen)
+      .mockResolvedValueOnce(2)
+      .mockReturnValueOnce(zweiteZaehlung.versprechen)
+    baue()
+    await screen.findByText(monatWartetSatz(VORBELEGTER_MONAT, 2))
+
+    fireEvent.change(screen.getByLabelText('Monat'), { target: { value: ANDERER_MONAT } })
+    await waitFor(() => expect(zaehleWartendeAbrechnungen).toHaveBeenLastCalledWith(CLIENT, ANDERER_MONAT))
+
+    expect(screen.queryByText(monatWartetSatz(VORBELEGTER_MONAT, 2))).toBeNull()
+    expect(screen.queryByText(/auf Bestätigung/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))
+
+    await waitFor(() => expect(erzeugeMonatsabschluss).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(erzeugeMonatsabschluss).mock.calls[0]![1].monat).toBe(ANDERER_MONAT)
+
+    await act(async () => {
+      zweiteZaehlung.aufloesen(0)
+    })
+  })
+
   it('ruft bei leerem Monatsfeld nicht und behaelt die Seite', async () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
     baue()

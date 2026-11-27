@@ -108,8 +108,11 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
     if (arbeitet) return
     // Wache statt `disabled` auch hier: Warten Abrechnungen, steht der Grund
     // schon da; der Klick zaehlt nur neu, damit sich eine veraltete Zahl
-    // aufloest. Die Datenbank lehnt mit SK130 ohnehin ab.
-    if (wartend.phase === 'bereit' && wartend.daten > 0) {
+    // aufloest. Die Datenbank lehnt mit SK130 ohnehin ab. Dieselbe Bedingung
+    // wie beim Grund oben: Waehrend des Nachladens ist die Zahl versteckt, weil
+    // sie zum vorigen Monat gehoeren kann. Hielte die Wache sie trotzdem fest,
+    // verschwaende der Klick lautlos; so entscheidet die Datenbank.
+    if (wartend.phase === 'bereit' && !wartend.laedtNach && wartend.daten > 0) {
       wartend.neuLaden()
       return
     }
