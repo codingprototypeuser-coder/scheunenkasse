@@ -1,0 +1,540 @@
+/**
+ * Der Inhalt einer Mail aus der App (Spezifikation 3.23): Betreff, Mailtext
+ * und das Inhaltsmodell des PDF-Anhangs, aus den Rohdaten einer Zeile von
+ * public.mail_abholen. Rein: keine Ein- oder Ausgabe, keine Uhr.
+ *
+ * WARUM DIE TEXTE HIER STEHEN UND NICHT IN DER FUNKTION `mail-versand`: Was
+ * jemand in einer Mail oder einem PDF liest, ist ein Bildschirmtext. Hier
+ * messen ihn `text:woerter`, `text:umlaute` und Vitest; in
+ * supabase/functions/ stuende er ausserhalb der Waechter. Die Funktion setzt
+ * nur, was dieses Modul liefert, und erfindet keinen Satz.
+ *
+ * WIEDERVERWENDET STATT ABGESCHRIEBEN (Rulings F6, F8): Die Saetze, die auch
+ * die Abrechnungsseite und die Druckseite sagen (BESTAETIGUNG_WARTET_SATZ,
+ * UEBERGABE_NEGATIV_SATZ, BARGELD_TITEL, BARGELD_LEER, die Spaltenkoepfe und
+ * Leersaetze des Monatsberichts), kommen aus den geteilten Modulen in lib/.
+ * src/abschluss/saetze.ts reicht dieselben Konstanten weiter; es gibt also
+ * nur eine Quelle, und kein Test in lib/ muss nach oben greifen.
+ *
+ * DIE ROHFORM WIRD HIER GEPRUEFT. Fehlt ein Pflichtfeld oder hat es den
+ * falschen Typ, wirft das Modul MailinhaltFehler mit dem Satz
+ * INHALT_UNLESBAR, statt eine Mail mit „unbekannt“ im Betreff zu bauen. Fehlende Zusatzfelder (anlass_art, anlass_notiz,
+ * mitgezaehlt_von) gelten als nicht vorhanden, dieselbe Haltung wie
+ * berichtDatenAusRoh.
+ *
+ * KEIN NAME IM MAILTEXT (F-73, wie der Teiltext): Der Mailtext nennt keine
+ * erfasste Person. Das PDF zeigt die Namen, wie die Detailansicht sie
+ * Verwaltern zeigt. Zeichen ausserhalb der PDF-Schrift ersetzt erst die
+ * PDF-Schicht der Funktion; hier bleiben sie, wie sie sind.
+ *
+ * GETEILTES MODUL: importiert nur andere geteilte Module, immer mit `.ts`
+ * (siehe scripts/funktion-importe.mjs).
+ */
+
+import { BESTAETIGUNG_WARTET_SATZ, anlassMerkmal, anlassMitNotiz } from './anlass.ts'
+import type { Anlassart } from './anlass.ts'
+import { merkmaleText } from './artikelname.ts'
+import { BARGELD_LEER, BARGELD_TITEL, UEBERGABE_NEGATIV_SATZ, bargeldbeschriftung } from './bargeldtext.ts'
+import type { Bargeldtyp, Entnahmezweck } from './bargeldtext.ts'
+import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt, heuteBerlin, monatName } from './datetime.ts'
+import { formatCent, unterschiedText } from './money.ts'
+import {
+  MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_LEER_ABRECHNUNGEN, MONAT_LEER_LIEFERUNGEN,
+  berichtDatenAusRoh, berichtHinweise,
+} from './monatsbericht.ts'
+import type { BerichtDatenRoh, MonatsberichtDaten } from './monatsbericht.ts'
+
+// ---------------------------------------------------------------------------
+// Die Formen
+// ---------------------------------------------------------------------------
+
+export type MailAnlass = 'abrechnung_wartet' | 'monatsabrechnung' | 'test'
+
+/** Ein Element der Antwort von public.mail_abholen. */
+export interface AbgeholteMail {
+  id: string
+  anlass: MailAnlass
+  adresse: string
+  versuch: number
+  daten: unknown
+}
+
+/** Ein Baustein des PDF-Blatts. Die PDF-Schicht kennt nur diese drei. */
+export type Teil =
+  | { art: 'paar'; name: string; wert: string }
+  | { art: 'satz'; text: string }
+  | { art: 'tabelle'; kopf: string[]; zeilen: string[][] }
+
+export interface Blatt {
+  titel: string
+  unterzeilen: string[]
+  abschnitte: { ueberschrift: string; teile: Teil[] }[]
+}
+
+export interface Mailinhalt {
+  betreff: string
+  /** Absaetze, getrennt durch eine Leerzeile. */
+  text: string
+  anhang: { dateiname: string; blatt: Blatt } | null
+}
+
+/**
+ * `daten` bei abrechnung_wartet, wie private.mail_daten es liefert. Die
+ * Betraege sind die korrigierten Werte aus v_kassenabschluss_stand.
+ */
+export interface AbrechnungRoh {
+  id: string
+  zeitraum_von: string
+  zeitraum_bis: string
+  abgeschlossen_am: string
+  anlass_art?: string | null
+  anlass_notiz?: string | null
+  soll_cent: number
+  ist_cent: number
+  differenz_cent: number
+  uebergabe_cent: number
+  wechselgeld_rest_cent: number
+  korrigiert: boolean
+  abgerechnet_von: string
+  /** Nur, wenn beim Abrechnen jemand mitgezaehlt hat. */
+  mitgezaehlt_von?: string | null
+}
+
+/** Ein Eintrag aus private.abschluss_bargeld_liste. */
+export interface GeldeintragRoh {
+  id: string
+  typ: Bargeldtyp
+  betrag_cent: number
+  gebucht_am: string
+  uebergeben_am: string | null
+  nachtraeglich: boolean
+  person: string
+  kommentar: string | null
+  zweck: Entnahmezweck | null
+}
+
+export interface AbrechnungDatenRoh {
+  abrechnung: AbrechnungRoh
+  geldeintraege: GeldeintragRoh[]
+}
+
+export interface MonatsabrechnungDatenRoh {
+  monatsabrechnung: {
+    id: string
+    /** '2026-11' */
+    monat: string
+    version: number
+    erstellt_am: string
+    begruendung: string | null
+    bericht_daten: BerichtDatenRoh
+  }
+}
+
+export interface TestDatenRoh {
+  test: { angelegt_am: string }
+}
+
+// ---------------------------------------------------------------------------
+// Feste Saetze fuer die Funktion
+// ---------------------------------------------------------------------------
+
+/** Kein SMTP-Secret gesetzt: Die Zeile bleibt offen und traegt diesen Satz. */
+export const POSTFACH_FEHLT = 'Das Postfach ist noch nicht eingerichtet.'
+/** In dev geht nur an Adressen der Positivliste (Spezifikation 3.23). */
+export const DEV_NICHT_FREIGEGEBEN = 'In dev nicht freigegeben'
+/** Die Botschaft jedes MailinhaltFehlers. */
+export const INHALT_UNLESBAR = 'Die Daten dieser Mail sind unvollständig. Sie wird nicht verschickt.'
+
+/**
+ * `daten` einer Zeile ist unlesbar. Die Botschaft ist der Satz fuer die
+ * Liste der Mails; `stelle` nennt fuer die Fehlersuche das Feld, etwa
+ * 'abrechnung.soll_cent'. Beides enthaelt nie einen Wert aus den Daten.
+ */
+export class MailinhaltFehler extends Error {
+  readonly stelle: string
+
+  constructor(stelle: string) {
+    super(INHALT_UNLESBAR)
+    this.name = 'MailinhaltFehler'
+    this.stelle = stelle
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pruefen der Rohform
+// ---------------------------------------------------------------------------
+
+type Objekt = Record<string, unknown>
+
+function istObjekt(wert: unknown): wert is Objekt {
+  return typeof wert === 'object' && wert !== null && !Array.isArray(wert)
+}
+
+function objekt(wert: unknown, stelle: string): Objekt {
+  if (!istObjekt(wert)) throw new MailinhaltFehler(stelle)
+  return wert
+}
+
+function liste(wert: unknown, stelle: string): unknown[] {
+  if (!Array.isArray(wert)) throw new MailinhaltFehler(stelle)
+  return wert
+}
+
+function zeichenkette(o: Objekt, feld: string, stelle: string): string {
+  const wert = o[feld]
+  if (typeof wert !== 'string') throw new MailinhaltFehler(`${stelle}.${feld}`)
+  return wert
+}
+
+/** Fehlt das Feld oder ist es null, gilt es als nicht vorhanden. */
+function textOderNichts(o: Objekt, feld: string, stelle: string): string | null {
+  const wert = o[feld]
+  if (wert === undefined || wert === null) return null
+  if (typeof wert !== 'string') throw new MailinhaltFehler(`${stelle}.${feld}`)
+  return wert
+}
+
+function cent(o: Objekt, feld: string, stelle: string): number {
+  const wert = o[feld]
+  if (typeof wert !== 'number' || !Number.isInteger(wert)) throw new MailinhaltFehler(`${stelle}.${feld}`)
+  return wert
+}
+
+function wahrheit(o: Objekt, feld: string, stelle: string): boolean {
+  const wert = o[feld]
+  if (typeof wert !== 'boolean') throw new MailinhaltFehler(`${stelle}.${feld}`)
+  return wert
+}
+
+/** Ein timestamptz-Text, der sich lesen laesst; sonst stuende „unbekannt“ im Betreff. */
+function zeitpunkt(o: Objekt, feld: string, stelle: string): string {
+  const wert = zeichenkette(o, feld, stelle)
+  if (Number.isNaN(new Date(wert).getTime())) throw new MailinhaltFehler(`${stelle}.${feld}`)
+  return wert
+}
+
+function zeitpunktOderNichts(o: Objekt, feld: string, stelle: string): string | null {
+  return o[feld] === null || o[feld] === undefined ? null : zeitpunkt(o, feld, stelle)
+}
+
+const ANLASSARTEN: readonly Anlassart[] = ['betrieb', 'probelauf', 'schulung', 'unbekannt']
+const BARGELDTYPEN: readonly Bargeldtyp[] = ['einlage', 'entnahme', 'trinkgeld']
+const ZWECKE: readonly Entnahmezweck[] = ['feier', 'baumaterial', 'einkauf', 'sonstiges']
+
+/**
+ * Ein unbekannter Wert gilt als nicht vorhanden, wie in berichtDatenAusRoh:
+ * Durchgereicht zeigte anlassMitNotiz „undefined“.
+ */
+function anlassart(o: Objekt): Anlassart | null {
+  return ANLASSARTEN.find((a) => a === o.anlass_art) ?? null
+}
+
+/** Die gepruefte Abrechnung: Zusatzfelder sind gelesen oder null, nie undefined. */
+type GepruefteAbrechnung = Omit<AbrechnungRoh, 'anlass_art' | 'anlass_notiz' | 'mitgezaehlt_von'> & {
+  anlass_art: Anlassart | null
+  anlass_notiz: string | null
+  mitgezaehlt_von: string | null
+}
+
+function abrechnungAusRoh(wert: unknown): { abrechnung: GepruefteAbrechnung; geldeintraege: GeldeintragRoh[] } {
+  const daten = objekt(wert, 'daten')
+  const a = objekt(daten.abrechnung, 'abrechnung')
+  const s = 'abrechnung'
+  const abrechnung: GepruefteAbrechnung = {
+    id: zeichenkette(a, 'id', s),
+    zeitraum_von: zeitpunkt(a, 'zeitraum_von', s),
+    zeitraum_bis: zeitpunkt(a, 'zeitraum_bis', s),
+    abgeschlossen_am: zeitpunkt(a, 'abgeschlossen_am', s),
+    anlass_art: anlassart(a),
+    anlass_notiz: textOderNichts(a, 'anlass_notiz', s),
+    soll_cent: cent(a, 'soll_cent', s),
+    ist_cent: cent(a, 'ist_cent', s),
+    differenz_cent: cent(a, 'differenz_cent', s),
+    uebergabe_cent: cent(a, 'uebergabe_cent', s),
+    wechselgeld_rest_cent: cent(a, 'wechselgeld_rest_cent', s),
+    korrigiert: wahrheit(a, 'korrigiert', s),
+    abgerechnet_von: zeichenkette(a, 'abgerechnet_von', s),
+    mitgezaehlt_von: textOderNichts(a, 'mitgezaehlt_von', s),
+  }
+  const geldeintraege = liste(daten.geldeintraege, 'geldeintraege').map((roh, i): GeldeintragRoh => {
+    const stelle = `geldeintraege[${String(i)}]`
+    const g = objekt(roh, stelle)
+    const typ = BARGELDTYPEN.find((t) => t === g.typ)
+    if (typ === undefined) throw new MailinhaltFehler(`${stelle}.typ`)
+    const zweck = g.zweck === null || g.zweck === undefined ? null : ZWECKE.find((z) => z === g.zweck)
+    if (zweck === undefined) throw new MailinhaltFehler(`${stelle}.zweck`)
+    return {
+      id: zeichenkette(g, 'id', stelle),
+      typ,
+      betrag_cent: cent(g, 'betrag_cent', stelle),
+      gebucht_am: zeitpunkt(g, 'gebucht_am', stelle),
+      uebergeben_am: zeitpunktOderNichts(g, 'uebergeben_am', stelle),
+      nachtraeglich: wahrheit(g, 'nachtraeglich', stelle),
+      person: zeichenkette(g, 'person', stelle),
+      kommentar: textOderNichts(g, 'kommentar', stelle),
+      zweck,
+    }
+  })
+  return { abrechnung, geldeintraege }
+}
+
+interface Monatsabrechnung {
+  monat: string
+  version: number
+  erstelltAm: string
+  begruendung: string | null
+  bericht: MonatsberichtDaten
+}
+
+function monatsabrechnungAusRoh(wert: unknown): Monatsabrechnung {
+  const daten = objekt(wert, 'daten')
+  const s = 'monatsabrechnung'
+  const m = objekt(daten.monatsabrechnung, s)
+  const monat = zeichenkette(m, 'monat', s)
+  // Der Dateiname traegt die Kennung; nur '2026-11' ist eine.
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monat)) throw new MailinhaltFehler(`${s}.monat`)
+  const version = cent(m, 'version', s)
+  if (version < 1) throw new MailinhaltFehler(`${s}.version`)
+  const roh = objekt(m.bericht_daten, `${s}.bericht_daten`)
+  // berichtDatenAusRoh prueft nicht, es bildet ab. Fehlt eine Liste, wirft
+  // es einen TypeError; hier wird daraus der Fehler dieses Moduls, damit die
+  // Funktion nur eine Art von Unlesbarkeit kennt.
+  let bericht: MonatsberichtDaten
+  try {
+    bericht = berichtDatenAusRoh(roh as unknown as BerichtDatenRoh)
+  } catch {
+    throw new MailinhaltFehler(`${s}.bericht_daten`)
+  }
+  return {
+    monat,
+    version,
+    erstelltAm: zeitpunkt(m, 'erstellt_am', s),
+    begruendung: textOderNichts(m, 'begruendung', s),
+    bericht,
+  }
+}
+
+function testAusRoh(wert: unknown): { angelegtAm: string } {
+  const daten = objekt(wert, 'daten')
+  const t = objekt(daten.test, 'test')
+  return { angelegtAm: zeitpunkt(t, 'angelegt_am', 'test') }
+}
+
+// ---------------------------------------------------------------------------
+// Die Mail
+// ---------------------------------------------------------------------------
+
+const FUSSZEILE = 'Diese Mail kommt von der Scheunenkasse. „E-Mails empfangen“ schaltet ein Admin unter „Nutzer“ ab.'
+
+/** Link und Fusszeile hinter jedem Text; ohne Adresse der App kein Link. */
+function mailtext(absaetze: string[], appUrl: string | null): string {
+  const url = appUrl === null ? '' : appUrl.trim()
+  return [...absaetze, ...(url === '' ? [] : [`Zur App: ${url}`]), FUSSZEILE].join('\n\n')
+}
+
+function paar(name: string, wert: string): Teil {
+  return { art: 'paar', name, wert }
+}
+
+function satz(text: string): Teil {
+  return { art: 'satz', text }
+}
+
+function zeitraum(von: string, bis: string): string {
+  return `${formatiereZeitpunkt(von)} bis ${formatiereZeitpunkt(bis)}`
+}
+
+function abrechnungsmail(daten: unknown, appUrl: string | null): Mailinhalt {
+  const { abrechnung: a, geldeintraege } = abrechnungAusRoh(daten)
+  const anlass = anlassMerkmal(a.anlass_art, a.anlass_notiz)
+
+  const text = mailtext([
+    'Eine Abrechnung wartet auf Bestätigung.',
+    `Abgerechnet am ${formatiereDatum(a.abgeschlossen_am)} um ${formatiereUhrzeit(a.abgeschlossen_am)}. ${unterschiedText(a.differenz_cent)}.`,
+    ...(anlass === '' ? [] : [`Wofür: ${anlass}`]),
+    'Bestätigt wird in der App unter „Abrechnung“, Abschnitt „Wartet auf Bestätigung“.',
+    'Die Abrechnung hängt als PDF an.',
+  ], appUrl)
+
+  const zahlen: Teil[] = [
+    paar('Erwartet', formatCent(a.soll_cent)),
+    paar('Gezählt', formatCent(a.ist_cent)),
+    paar('Unterschied', unterschiedText(a.differenz_cent)),
+    paar('Bleibt als Wechselgeld in der Kasse', formatCent(a.wechselgeld_rest_cent)),
+    paar('In den Tresor', formatCent(a.uebergabe_cent)),
+    ...(a.uebergabe_cent < 0 ? [satz(UEBERGABE_NEGATIV_SATZ)] : []),
+  ]
+
+  const angaben: Teil[] = [
+    ...(a.anlass_art === null ? [] : [paar('Wofür', anlassMitNotiz(a.anlass_art, a.anlass_notiz))]),
+    paar('Abgerechnet von', a.abgerechnet_von),
+    ...(a.mitgezaehlt_von === null ? [] : [paar('Mitgezählt von', a.mitgezaehlt_von)]),
+    ...(a.korrigiert ? [satz('Die Abrechnung wurde korrigiert. Die Zahlen oben zeigen den korrigierten Stand.')] : []),
+  ]
+
+  // Wie die Bargeldliste der Abrechnungsseite: Buchungszeit, dazu der
+  // Uebergabezeitpunkt, wenn er ein anderer ist, und „nachgetragen“.
+  const bargeld: Teil[] = geldeintraege.length === 0
+    ? [satz(BARGELD_LEER)]
+    : [{
+        art: 'tabelle',
+        kopf: ['Zeit', 'Was', 'Betrag', 'Wer', 'Kommentar'],
+        zeilen: geldeintraege.map((g) => [
+          [
+            formatiereZeitpunkt(g.gebucht_am),
+            ...(g.uebergeben_am !== null && g.uebergeben_am !== g.gebucht_am
+              ? [`übergeben am ${formatiereZeitpunkt(g.uebergeben_am)}`]
+              : []),
+            ...(g.nachtraeglich ? ['nachgetragen'] : []),
+          ].join(' · '),
+          bargeldbeschriftung({ typ: g.typ, uebergebenAm: g.uebergeben_am, zweck: g.zweck }),
+          formatCent(g.betrag_cent),
+          g.person,
+          g.kommentar ?? '',
+        ]),
+      }]
+
+  const titel = `Abrechnung vom ${formatiereZeitpunkt(a.abgeschlossen_am)}`
+  return {
+    betreff: `${titel} wartet auf Bestätigung`,
+    text,
+    anhang: {
+      dateiname: `Abrechnung-${heuteBerlin(new Date(a.abgeschlossen_am))}.pdf`,
+      blatt: {
+        titel,
+        unterzeilen: [`Zeitraum: ${zeitraum(a.zeitraum_von, a.zeitraum_bis)}`, BESTAETIGUNG_WARTET_SATZ],
+        abschnitte: [
+          { ueberschrift: 'Zahlen', teile: zahlen },
+          { ueberschrift: 'Angaben', teile: angaben },
+          { ueberschrift: BARGELD_TITEL, teile: bargeld },
+        ],
+      },
+    },
+  }
+}
+
+function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
+  const m = monatsabrechnungAusRoh(daten)
+  const b = m.bericht
+  const name = monatName(m.monat)
+  const stand = formatiereZeitpunkt(m.erstelltAm)
+  const neu = m.version > 1
+
+  const text = mailtext([
+    `Die Monatsabrechnung ${name} liegt vor, Stand vom ${stand}.`,
+    // Ohne Begruendung: Sie steht im PDF.
+    ...(neu ? ['Sie wurde neu erzeugt.'] : []),
+    'Die Monatsabrechnung hängt als PDF an.',
+  ], appUrl)
+
+  const begruendung = m.begruendung === null ? '' : m.begruendung.trim()
+  const hinweise = berichtHinweise(b)
+
+  const summen: Teil[] = [
+    paar('Umsatz gesamt', formatCent(b.umsatzGesamtCent)),
+    paar('Verdienst gesamt', `${formatCent(b.rohertragGesamtCent)}${b.rohertragGesamtUnvollstaendig ? ' (unvollständig)' : ''}`),
+    paar('Bei der Abrechnung in den Tresor', formatCent(b.uebergabeAbschlussCent)),
+    paar('Zwischendurch in den Tresor', formatCent(b.uebergabeZwischenCent)),
+    paar('Insgesamt in den Tresor', formatCent(b.uebergabeSummeCent)),
+  ]
+
+  const abrechnungen: Teil[] = b.kassenabschluesse.length === 0
+    ? [satz(MONAT_LEER_ABRECHNUNGEN)]
+    : [{
+        art: 'tabelle',
+        kopf: [...MONAT_KOPF_ABRECHNUNGEN],
+        zeilen: b.kassenabschluesse.map((k) => [
+          zeitraum(k.zeitraumVon, k.zeitraumBis),
+          formatCent(k.sollCent),
+          formatCent(k.istCent),
+          formatCent(k.differenzCent),
+          formatCent(k.uebergabeCent),
+          merkmaleText(k, anlassMerkmal(k.anlassArt, k.anlassNotiz)),
+        ]),
+      }]
+
+  const lieferungen: Teil[] = b.wareneingaenge.length === 0
+    ? [satz(MONAT_LEER_LIEFERUNGEN)]
+    : [{
+        art: 'tabelle',
+        kopf: [...MONAT_KOPF_LIEFERUNGEN],
+        zeilen: b.wareneingaenge.map((w) => [w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), formatCent(w.summeCent)]),
+      }]
+
+  return {
+    betreff: neu ? `Monatsabrechnung ${name} wurde neu erzeugt` : `Monatsabrechnung ${name} liegt vor`,
+    text,
+    anhang: {
+      dateiname: `Monatsabrechnung-${m.monat}${neu ? `-${String(m.version)}` : ''}.pdf`,
+      blatt: {
+        titel: `Monatsabrechnung ${name}, Stand vom ${stand}`,
+        unterzeilen: [
+          `Zeitraum: ${zeitraum(b.zeitraumVon, b.zeitraumBis)}`,
+          ...(begruendung === '' ? [] : [`Begründung der Neuerzeugung: ${begruendung}`]),
+        ],
+        abschnitte: [
+          ...(hinweise.length === 0 ? [] : [{ ueberschrift: 'Hinweise', teile: hinweise.map(satz) }]),
+          { ueberschrift: 'Summen', teile: summen },
+          { ueberschrift: 'Abrechnungen', teile: abrechnungen },
+          { ueberschrift: 'Lieferungen', teile: lieferungen },
+        ],
+      },
+    },
+  }
+}
+
+function testmail(daten: unknown, appUrl: string | null): Mailinhalt {
+  const { angelegtAm } = testAusRoh(daten)
+  return {
+    betreff: 'Testmail der Scheunenkasse',
+    text: mailtext([
+      `Die Einrichtung der Mails funktioniert. Diese Testmail wurde am ${formatiereDatum(angelegtAm)} um ${formatiereUhrzeit(angelegtAm)} angefordert.`,
+    ], appUrl),
+    anhang: null,
+  }
+}
+
+/**
+ * Betreff, Text und Anhang einer abgeholten Zeile. `appUrl` ist die Adresse
+ * der App fuer den Link (Secret der Funktion); ohne sie fehlt die Linkzeile.
+ * Wirft MailinhaltFehler, wenn `daten` nicht zur Form des Anlasses passt.
+ */
+export function mailinhalt(mail: AbgeholteMail, appUrl: string | null): Mailinhalt {
+  switch (mail.anlass) {
+    case 'abrechnung_wartet':
+      return abrechnungsmail(mail.daten, appUrl)
+    case 'monatsabrechnung':
+      return monatsmail(mail.daten, appUrl)
+    case 'test':
+      return testmail(mail.daten, appUrl)
+    default:
+      // Der Typ schliesst das aus; die Datenbank koennte einen neuen Anlass
+      // kennen, den dieser Stand noch nicht kennt.
+      throw new MailinhaltFehler('anlass')
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Versandfehler
+// ---------------------------------------------------------------------------
+
+const NICHT_ERREICHBAR: readonly string[] = ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS']
+
+/**
+ * Der Satz fuer einen gescheiterten SMTP-Versand (nodemailer setzt `code`
+ * und `responseCode`). NIE EIN TEIL DER FEHLERMELDUNG SELBST: Dort kann der
+ * Zugang zum Postfach stehen, und der Satz landet in der Liste der Mails.
+ */
+export function versandfehlerSatz(fehler: unknown): string {
+  const code = typeof fehler === 'object' && fehler !== null && 'code' in fehler && typeof fehler.code === 'string'
+    ? fehler.code
+    : null
+  const antwort = typeof fehler === 'object' && fehler !== null && 'responseCode' in fehler && typeof fehler.responseCode === 'number'
+    ? fehler.responseCode
+    : null
+
+  if (antwort === 535 || code === 'EAUTH') return 'Das Postfach hat die Anmeldung abgelehnt.'
+  if (code !== null && NICHT_ERREICHBAR.includes(code)) return 'Das Postfach ist nicht erreichbar.'
+  if (antwort !== null && antwort >= 550 && antwort <= 553) return 'Das Postfach hat die Adresse abgelehnt.'
+  return 'Der Versand ist gescheitert.'
+}
