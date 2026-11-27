@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, useLocation, useNavigate } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import type { NavigateFunction } from 'react-router'
 import { useEffect } from 'react'
 import { Kasse, ZEITGRENZE_MS } from './Kasse'
 import { NavigationssperreKontext } from '../components/navigationssperreKontext'
+import { NavigationssperreProvider } from '../components/Navigationssperre'
+import { Shell } from '../components/Shell'
 import type { Navigationssperre } from '../components/navigationssperreKontext'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
@@ -101,6 +103,8 @@ const DATEN: Kassendaten = {
 
 const OHNE_ANTWORT_SATZ =
   'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden, es wird nichts doppelt gebucht.'
+/** Der Sperrsatz, solange der Bon Positionen traegt und nicht unterwegs ist (3.19). */
+const OFFENER_BON_SATZ = 'Der offene Bon ist noch nicht kassiert und geht dabei verloren.'
 const FREMDE_KENNUNG_SATZ = 'Die Antwort des Servers gehört zu einem anderen Bon.'
 const VERWERFEN_GEBUCHT_SATZ =
   'Der Bon ist möglicherweise schon gebucht. Verwerfen heißt: nicht noch einmal erfassen.'
@@ -1552,7 +1556,7 @@ describe('Kasse', () => {
     warn.mockRestore()
   })
 
-  it('setzt die Navigationssperre genau einmal und loest sie genau einmal (Fall 31)', async () => {
+  it('setzt den Buchungssatz genau einmal und loest ihn genau einmal (Fall 31)', async () => {
     vi.mocked(kassiereBon).mockRejectedValueOnce(NETZ)
     const { sperre } = baue()
     await fuelleBon()
@@ -1566,7 +1570,13 @@ describe('Kasse', () => {
     // Der Wechsel nach `ohneAntwort` und zurueck nach `laeuft` laesst
     // `gesperrt` unveraendert, der Effekt laeuft dazwischen NICHT. Die ZAHL
     // ist Teil der Zusicherung: Sie faellt sofort, wenn jemand die Wachenform
-    // gegen die Ternaerform tauscht — dann stuende ein zweites [null] da.
+    // gegen die Ternaerform tauscht — dann stuende ein weiteres [null] da.
+    //
+    // SEIT 3.19 VIER AUFRUFE UND NICHT ZWEI: Vor dem Buchen steht der Satz des
+    // offenen Bons. Das Buchen WECHSELT den Satz — Aufraeumen des alten Laufs
+    // [null], dann der Buchungssatz —, und der Erfolg leert den Bon in
+    // demselben Rendern, in dem der Versuch zur Ruhe kommt: ein [null] und
+    // kein Umweg ueber den Satz des offenen Bons.
     //
     // IM waitFor, nicht davor (Fix-Runde 1): Das zweite [null] kommt aus dem
     // CLEANUP des Sperrsatz-Effekts, und passive Effekte plant React ueber den
@@ -1574,7 +1584,12 @@ describe('Kasse', () => {
     // wartet auf das Rendern; unter Last kann der Text da sein, waehrend das
     // Cleanup noch aussteht. Die Zusicherung selbst bleibt woertlich dieselbe.
     await waitFor(() => {
-      expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
+      expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([
+        [OFFENER_BON_SATZ],
+        [null],
+        [OHNE_ANTWORT_SATZ],
+        [null],
+      ])
     })
 
     // UND NOCH EINMAL, SYNCHRON (Fix-Runde 2): Der waitFor oben ist gegen einen
@@ -1588,7 +1603,12 @@ describe('Kasse', () => {
     await act(async () => {
       ankunft({ ...DATEN })
     })
-    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OHNE_ANTWORT_SATZ], [null]])
+    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([
+      [OFFENER_BON_SATZ],
+      [null],
+      [OHNE_ANTWORT_SATZ],
+      [null],
+    ])
   })
 
   // FIX-RUNDE 1, Befund F1. Der Fall unten fehlte der Aufgabe 10.
@@ -2869,5 +2889,192 @@ describe('Kasse: Schnellzugriff „Festpreise“ (?aktion=festpreise)', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Festpreise' })).toBeTruthy()
     expect(router.ort).toBe('/')
+  })
+})
+
+describe('Kasse: Rueckfrage beim Verlassen mit offenem Bon (3.19)', () => {
+  it('setzt bei leerem Bon keinen Sperrsatz', async () => {
+    const { sperre } = baue()
+    await warteAufKacheln()
+
+    // Nie gerufen und nicht nur nie mit einem Satz: Die Wachenform ruft bei
+    // `sperrsatz === null` gar nicht erst, auch kein [null].
+    expect(sperre.setzeSperrsatz).not.toHaveBeenCalled()
+  })
+
+  it('setzt den Satz mit der ersten Position und nimmt ihn mit der letzten zurueck', async () => {
+    const { sperre } = baue()
+    await warteAufKacheln()
+
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    await waitFor(() => {
+      expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OFFENER_BON_SATZ)
+    })
+    // Weitere Positionen aendern den Satz nicht, also ruft der Effekt nicht
+    // noch einmal.
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    fireEvent.click(kacheln().getByRole('tab', { name: 'Alkoholfrei' }))
+    fireEvent.click(kacheln().getByRole('button', { name: /^Cola/ }))
+    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OFFENER_BON_SATZ]])
+
+    // Ein offener Bon ist KEIN Grund fuer die Rueckfrage des Browsers: Die
+    // bleibt dem Buchungsversuch vorbehalten.
+    const offen = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(offen)
+    expect(offen.defaultPrevented).toBe(false)
+
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Pils 0,5 l, entfernen' }))
+    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OFFENER_BON_SATZ]])
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Cola 0,33 l, entfernen' }))
+    await waitFor(() => {
+      expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([[OFFENER_BON_SATZ], [null]])
+    })
+  })
+
+  it('wechselt beim Kassieren zum Buchungssatz und gibt nach dem Buchen frei', async () => {
+    let aufloesen: (antwort: Kassenantwort) => void = () => undefined
+    vi.mocked(kassiereBon).mockImplementation(
+      () =>
+        new Promise<Kassenantwort>((res) => {
+          aufloesen = res
+        }),
+    )
+    const { sperre } = baue()
+    await fuelleBon()
+    await oeffneBezahlen()
+    // Der offene Dialog allein bucht nichts: Der Satz des offenen Bons bleibt.
+    expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OFFENER_BON_SATZ)
+
+    fireEvent.click(bezahlenKnopf('Buchen'))
+    await waitFor(() => {
+      expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(OHNE_ANTWORT_SATZ)
+    })
+
+    await act(async () => {
+      aufloesen(antwortFuer(auftragNr(0).bonId))
+    })
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(bonbereich().getByText('Noch keine Position. Getränk antippen.')).toBeTruthy()
+
+    // Im waitFor und danach noch einmal synchron, aus demselben Grund wie in
+    // Fall 31: Das letzte [null] kommt aus einem Cleanup, und ein waitFor
+    // allein saehe einen spaeteren Aufruf nie.
+    await waitFor(() => {
+      expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([
+        [OFFENER_BON_SATZ],
+        [null],
+        [OHNE_ANTWORT_SATZ],
+        [null],
+      ])
+    })
+    await waitFor(() => {
+      expect(ladeKasse).toHaveBeenCalledTimes(2)
+    })
+    expect(vi.mocked(sperre.setzeSperrsatz).mock.calls).toEqual([
+      [OFFENER_BON_SATZ],
+      [null],
+      [OHNE_ANTWORT_SATZ],
+      [null],
+    ])
+  })
+})
+
+/**
+ * SHELL UND KASSE ZUSAMMEN, wie App.tsx sie haengt: der echte Provider
+ * innerhalb des Routers, die Kasse unter <Shell breit />, eine zweite Seite
+ * unter <Shell />. Die Rueckfrage bei offenem Bon lebt im Zusammenspiel —
+ * die Kasse setzt den Satz, die Shell liest ihn —, und eine Attrappe auf
+ * einer Seite saehe davon nur die Haelfte.
+ *
+ * Bereichsweise suchen: „Festpreise“ ist in der Kasse ein Knopf und im Block
+ * „Schnell“ ein Link, und mit offenem Dialog „Festpreise“ steht ein zweiter
+ * Dialog im Baum — deshalb jeder Dialog ueber seinen Namen.
+ */
+function baueMitShell(rolle: Rolle = 'benutzer') {
+  const profil: NutzerProfil = { id: 'p-anna', anzeigename: 'Anna', rolle, aktiv: true }
+  return render(
+    <SitzungKontext.Provider value={sitzungMit(profil)}>
+      <MemoryRouter initialEntries={['/']}>
+        <NavigationssperreProvider>
+          <Routes>
+            <Route element={<Shell breit />}>
+              <Route path="/" element={<Kasse client={CLIENT} />} />
+            </Route>
+            <Route element={<Shell />}>
+              <Route path="/bestand" element={<p>Bestandsseite</p>} />
+            </Route>
+          </Routes>
+          <Standort />
+        </NavigationssperreProvider>
+      </MemoryRouter>
+    </SitzungKontext.Provider>,
+  )
+}
+
+const navigation = () => within(screen.getByRole('navigation', { name: 'Hauptnavigation' }))
+const verlassenDialog = () => screen.queryByRole('dialog', { name: 'Kasse verlassen?' })
+
+describe('Kasse in der Shell: offener Bon (3.19)', () => {
+  it('fragt bei offenem Bon vor „Bestand“ zurueck und laesst den Bon stehen', async () => {
+    baueMitShell()
+    await warteAufKacheln()
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+
+    fireEvent.click(navigation().getByRole('link', { name: 'Bestand' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Kasse verlassen?' })
+    expect(within(dialog).getByText(OFFENER_BON_SATZ)).toBeTruthy()
+    expect(router.ort).toBe('/')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Auf der Kasse bleiben' }))
+
+    expect(verlassenDialog()).toBeNull()
+    expect(router.ort).toBe('/')
+    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+  })
+
+  it('laesst nach „Trotzdem verlassen“ keinen Satz zurueck', async () => {
+    baueMitShell()
+    await warteAufKacheln()
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+    fireEvent.click(navigation().getByRole('link', { name: 'Bestand' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Kasse verlassen?' })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Trotzdem verlassen' }))
+    await screen.findByText('Bestandsseite')
+
+    // Das Aufraeumen des Effekts beim Abhaengen: Ohne es fragte die Shell auf
+    // /bestand mit dem Satz eines Bons nach, den es nicht mehr gibt.
+    fireEvent.click(navigation().getByRole('link', { name: 'Kasse' }))
+    expect(verlassenDialog()).toBeNull()
+    await warteAufKacheln()
+    expect(router.ort).toBe('/')
+  })
+
+  it('wechselt bei leerem Bon ohne Rueckfrage', async () => {
+    baueMitShell()
+    await warteAufKacheln()
+
+    fireEvent.click(navigation().getByRole('link', { name: 'Bestand' }))
+
+    expect(verlassenDialog()).toBeNull()
+    await screen.findByText('Bestandsseite')
+  })
+
+  it('oeffnet „Festpreise“ aus „Schnell“ ohne Rueckfrage und laesst den Bon stehen (Review Focus 5)', async () => {
+    baueMitShell('verwalter')
+    await warteAufKacheln()
+    fireEvent.click(kacheln().getByRole('button', { name: /^Pils/ }))
+
+    const schnell = within(screen.getByRole('list', { name: 'Schnell' }))
+    fireEvent.click(schnell.getByRole('link', { name: 'Festpreise' }))
+
+    expect(verlassenDialog()).toBeNull()
+    expect(await screen.findByRole('dialog', { name: 'Festpreise' })).toBeTruthy()
+    expect(verlassenDialog()).toBeNull()
+    await waitFor(() => {
+      expect(router.ort).toBe('/')
+    })
+    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
   })
 })

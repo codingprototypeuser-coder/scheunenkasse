@@ -27,6 +27,7 @@ import {
   LADEFEHLER_TITEL,
   LADEN_SATZ,
   NACHTRAEGLICH_SATZ,
+  OFFENER_BON_SATZ,
   OHNE_ANTWORT_SATZ,
   OHNE_ANTWORT_TITEL,
   PREISE_GEAENDERT_SATZ,
@@ -361,32 +362,42 @@ export function Kasse({ client }: { client: Kassenclient }) {
   }, [bonId])
 
   // RULING R148 (b): die Navigationssperre, solange der Bon serverseitig
-  // gebucht sein kann; beim Abhaengen wieder frei.
+  // gebucht sein kann; beim Abhaengen wieder frei. Seit 3.19 auch, solange
+  // der Bon Positionen traegt: Wer die Kasse ueber die Navigation verlaesst,
+  // verliert ihn. Der Buchungssatz geht vor — waehrend eines Versuchs ist
+  // die Doppelbuchung die groessere Gefahr als der verlorene Bon.
   //
   // DIE AUFRAEUMUNG TRAEGT ZWEI FAELLE, und der zweite ist der Grund, warum
   // sie hier steht und nicht in der Shell: Der NavigationssperreProvider haengt
   // in App.tsx UEBER <Routes> und ueberlebt den Routenwechsel und das
   // Abmelden. Ohne sie fragte die Shell auf /bestand bei JEDEM weiteren
   // Menuepunkt — auch zurueck zur Kasse — mit einem Satz nach, der zu keinem
-  // laufenden Versuch mehr gehoert. Die Shell kann das nicht uebernehmen: Sie
-  // liest nur `sperrsatz` und weiss nicht, ob ein Versuch offen ist.
+  // Bon mehr gehoert. Die Shell kann das nicht uebernehmen: Sie liest nur
+  // `sperrsatz` und weiss nicht, ob ein Bon offen oder unterwegs ist.
   //
-  // WACHENFORM, nicht Ternaerform. `setzeSperrsatz(gesperrt ? SATZ : null)`
-  // mit derselben Aufraeumfunktion riefe bei JEDEM Wechsel zweimal mit null —
-  // erst das Cleanup des alten Laufs, dann der Rumpf des neuen; React fuehrt
-  // beide im selben Commit nacheinander aus. Produktiv folgenlos (zweimal
-  // derselbe Wert), aber jede Zusicherung ueber die Aufrufe waere dann
-  // unlesbar. So ergibt ein voller Bon genau zwei Aufrufe: [Satz] beim
-  // Sperren, [null] beim Entsperren oder beim Abhaengen.
+  // WACHENFORM, nicht Ternaerform. `setzeSperrsatz(sperrsatz)` ohne Wache
+  // mit derselben Aufraeumfunktion riefe bei jedem Wechsel nach null zweimal
+  // mit null — erst das Cleanup des alten Laufs, dann der Rumpf des neuen;
+  // React fuehrt beide im selben Commit nacheinander aus. Produktiv folgenlos
+  // (zweimal derselbe Wert), aber jede Zusicherung ueber die Aufrufe waere
+  // dann unlesbar. So ruft ein leerer Bon nie, und jeder Satz kostet genau
+  // zwei Aufrufe: [Satz] beim Setzen, [null] beim Wechsel oder Abhaengen.
+  // Ein Bon, der erst offen ist und dann gebucht wird, WECHSELT den Satz und
+  // ergibt vier: [offener Bon], [null], [Buchungssatz], [null] — der Erfolg
+  // leert den Bon im selben Rendern, in dem der Versuch zur Ruhe kommt.
+  // Weitere Positionen aendern den Satz nicht und rufen nichts.
+  const bonOffen = bon !== null && bon.positionen.length > 0
+  const sperrsatz = gesperrt ? OHNE_ANTWORT_SATZ : bonOffen ? OFFENER_BON_SATZ : null
   useEffect(() => {
-    if (!gesperrt) return
-    setzeSperrsatz(OHNE_ANTWORT_SATZ)
+    if (sperrsatz === null) return
+    setzeSperrsatz(sperrsatz)
     return () => {
       setzeSperrsatz(null)
     }
-  }, [gesperrt, setzeSperrsatz])
+  }, [sperrsatz, setzeSperrsatz])
 
-  // beforeunload fuer dieselben Zustaende: der Browser fragt nach. Was
+  // beforeunload NUR fuer den Buchungsversuch: der Browser fragt nach. Ein
+  // offener Bon beim Neuladen ist nicht Teil des Entwurfs (3.19). Was
   // trotzdem geht (Absturz, Schliessen wider die Rueckfrage, der
   // Zurueck-Knopf des Browsers), ist die benannte Restluecke des Entwurfs.
   useEffect(() => {

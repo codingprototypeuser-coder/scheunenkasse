@@ -18,6 +18,8 @@ export const SPERRGRUND_ARTIKEL_SATZ = 'Die Getränke werden neu geladen …'
 export const OHNE_ANTWORT_TITEL = 'Keine Antwort vom Server'
 export const OHNE_ANTWORT_SATZ =
   'Der Bon wurde abgeschickt, es kam aber keine Antwort. Bitte erneut senden, es wird nichts doppelt gebucht.'
+/** Der Sperrsatz, solange der Bon Positionen traegt und nicht unterwegs ist (3.19). */
+export const OFFENER_BON_SATZ = 'Der offene Bon ist noch nicht kassiert und geht dabei verloren.'
 export const FREMDE_KENNUNG_SATZ = 'Die Antwort des Servers gehört zu einem anderen Bon.'
 export const VERWERFEN_TITEL = 'Bon verwerfen?'
 export const VERWERFEN_GEBUCHT_SATZ =
