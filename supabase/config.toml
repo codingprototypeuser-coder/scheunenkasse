@@ -412,6 +412,13 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# Mailversand (Spezifikation 3.23): Die Funktion ruft keine Person auf, sondern
+# pg_net und pg_cron mit dem geteilten Schluessel im Kopf x-mail-schluessel.
+# Die JWT-Pruefung des Gateways ist deshalb aus; der Guard steht in index.ts.
+# Gemessen in Task 1: Diese Zeile allein genuegt, auch mit --use-api.
+[functions.mail-versand]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

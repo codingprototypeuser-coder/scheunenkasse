@@ -43,6 +43,25 @@ jobs:
       - name: Werkzeugtests
         run: npm run test:tools
 
+      # Die Edge Function mail-versand laeuft in Deno, nicht in Node. Vitest
+      # sammelt nur src/**, und tsc -b umfasst supabase/ nicht
+      # (tsconfig.app.json: include ["src", "e2e"]); ohne diese Schritte
+      # pruefte niemand Typen und Verhalten der Funktion. --config ist Pflicht:
+      # Ohne sie nimmt Deno das package.json der Wurzel und meldet TS2307 fuer
+      # nodemailer und pdf-lib (Messung Task 1). --frozen haelt deno.lock fest,
+      # wie npm ci das package-lock.json. Dass die Kette nur geteilte Module
+      # mit .ts zieht, prueft scripts/funktion-importe.mjs in test:tools.
+      - name: Deno einrichten
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.9.1
+
+      - name: Funktion mail-versand, Typen
+        run: deno check --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/index.ts
+
+      - name: Funktion mail-versand, Tests
+        run: deno test --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/
+
       # Typecheck und Lint als eigene Schritte im selben Job, um das eine
       # npm ci wiederzuverwenden.
       - name: Typen pruefen
