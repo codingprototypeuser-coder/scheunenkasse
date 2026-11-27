@@ -3,11 +3,16 @@
  * Supabase sperrt 25 und 587 (Doku guides/functions/limits); anfrage.ts
  * laesst ohnehin nur 465 zu.
  *
- * KURZE FRISTEN: nodemailer wartet von Haus aus 2 Minuten auf die Verbindung
- * und 10 Minuten auf einen stillen Socket. Beides liegt ueber der Laufzeit
- * einer Edge Function (150 s). Ein toter Host liesse die Zeile dann ohne
- * Quittung stehen; mit diesen Fristen scheitert sie mit „Das Postfach ist
- * nicht erreichbar.“ (versandfehlerSatz, ETIMEDOUT/ECONNECTION).
+ * KURZE FRISTEN: nodemailer wartet von Haus aus 2 Minuten auf die Verbindung,
+ * 30 s auf DNS und Begruessung und 10 Minuten auf einen stillen Socket. Das
+ * liegt ueber der Laufzeit einer Edge Function (150 s). Ein toter Host liesse
+ * die Zeilen dann ohne Quittung stehen; mit diesen Fristen scheitern sie mit
+ * „Das Postfach ist nicht erreichbar.“ (versandfehlerSatz). Die Rechnung:
+ * 5 s je Zeile, 10 Zeilen je Runde, also rund 50 s je Runde; nach zwei
+ * Runden ist die Frist von 100 s erreicht, und eine dritte beginnt nicht.
+ *
+ * Optionen und Nachricht entstehen in reinen Funktionen, damit smtp_test.ts
+ * sie ohne Server pruefen kann.
  */
 
 import { Buffer } from 'node:buffer'
@@ -15,33 +20,41 @@ import nodemailer from 'nodemailer'
 import type { Abhaengigkeiten } from './versand.ts'
 import type { Umgebung } from './anfrage.ts'
 
-const FRIST_MS = { verbindung: 8_000, begruessung: 8_000, socket: 10_000, dns: 8_000 }
+type Smtp = NonNullable<Umgebung['smtp']>
+type Mail = Parameters<Abhaengigkeiten['sende']>[0]
 
-export function smtpSender(cfg: NonNullable<Umgebung['smtp']>): Abhaengigkeiten['sende'] {
-  const transport = nodemailer.createTransport({
+export function transportOptionen(cfg: Smtp) {
+  return {
     host: cfg.host,
     port: cfg.port,
     secure: true,
     auth: { user: cfg.benutzer, pass: cfg.passwort },
-    connectionTimeout: FRIST_MS.verbindung,
-    greetingTimeout: FRIST_MS.begruessung,
-    socketTimeout: FRIST_MS.socket,
-    dnsTimeout: FRIST_MS.dns,
-  })
+    connectionTimeout: 5_000,
+    greetingTimeout: 5_000,
+    dnsTimeout: 5_000,
+    socketTimeout: 10_000,
+  }
+}
 
+export function nachricht(absender: string, mail: Mail) {
+  return {
+    from: absender,
+    to: mail.an,
+    subject: mail.betreff,
+    text: mail.text,
+    attachments: mail.anhang === null
+      ? []
+      : [{
+          filename: mail.anhang.dateiname,
+          content: Buffer.from(mail.anhang.inhalt.buffer, mail.anhang.inhalt.byteOffset, mail.anhang.inhalt.byteLength),
+          contentType: 'application/pdf',
+        }],
+  }
+}
+
+export function smtpSender(cfg: Smtp): Abhaengigkeiten['sende'] {
+  const transport = nodemailer.createTransport(transportOptionen(cfg))
   return async (mail) => {
-    await transport.sendMail({
-      from: cfg.absender,
-      to: mail.an,
-      subject: mail.betreff,
-      text: mail.text,
-      attachments: mail.anhang === null
-        ? []
-        : [{
-            filename: mail.anhang.dateiname,
-            content: Buffer.from(mail.anhang.inhalt.buffer, mail.anhang.inhalt.byteOffset, mail.anhang.inhalt.byteLength),
-            contentType: 'application/pdf',
-          }],
-    })
+    await transport.sendMail(nachricht(cfg.absender, mail))
   }
 }

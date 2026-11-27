@@ -221,6 +221,19 @@ Deno.test('ein PDF-Fehler quittiert fehler und haelt den Lauf nicht an', async (
   assert.ok(!p.konsole.join('\n').includes('pdf-geheim'))
 })
 
+Deno.test('eine Zeile, die vor jeder Pruefung wirft, wird quittiert und haelt den Lauf nicht an', async () => {
+  const umgebung: Umgebung = { ...DEV_OHNE_LISTE, positivliste: new Set(['person2@example.org']) }
+  const ohneAdresse = { ...zeile(1), adresse: null as unknown as string }
+  const { a, p } = attrappe([[ohneAdresse, zeile(2)]], { umgebung })
+  const zahl = await mitKonsole(p, () => versende(a))
+  assert.deepEqual(p.quittiert, [
+    { id: 'id-1', ergebnis: 'fehler', fehler: 'Der Versand ist gescheitert.' },
+    { id: 'id-2', ergebnis: 'versendet', fehler: null },
+  ])
+  assert.deepEqual(zahl, { versendet: 1, gescheitert: 1, verworfen: 0 })
+  assert.deepEqual(p.konsole, ['error: mail-versand: row failed id-1'])
+})
+
 Deno.test('holt höchstens drei Runden zu je 10', async () => {
   const voll = (r: number) => Array.from({ length: 10 }, (_, i) => zeile(r * 10 + i))
   const { a, p } = attrappe([voll(0), voll(1), voll(2), voll(3)])

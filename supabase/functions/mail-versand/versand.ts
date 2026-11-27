@@ -9,10 +9,11 @@
  * src/lib/mailinhalt.ts. Hier steht nur, ob eine Adresse in dev freigegeben
  * ist, und welcher feste Satz zu welchem Ausgang gehoert.
  *
- * JEDE ABGEHOLTE ZEILE WIRD QUITTIERT, auf jedem Weg. Eine Zeile, die wirft,
- * haelt die anderen nicht auf. Scheitert das Quittieren selbst, bleibt der
- * Satz „Versand begonnen, keine Rückmeldung.“ stehen, und die Zeile ist nach
- * dem ersten Abstand wieder faellig (mindestens einmal, Ruling F4).
+ * JEDE ABGEHOLTE ZEILE WIRD QUITTIERT, auf jedem Weg, auch wenn ihre
+ * Bearbeitung unerwartet wirft; eine Zeile haelt die anderen nicht auf.
+ * Scheitert das Quittieren selbst, bleibt der Satz
+ * „Versand begonnen, keine Rückmeldung.“ stehen, und die Zeile ist nach dem
+ * ersten Abstand wieder faellig (mindestens einmal, Ruling F4).
  *
  * DIE KONSOLE NENNT NUR DIE KENNUNG DER ZEILE. Adresse, Betreff, PDF und
  * Fehlertexte bleiben draussen: In einer SMTP-Fehlermeldung kann der Zugang
@@ -101,7 +102,15 @@ export async function versende(a: Abhaengigkeiten): Promise<{ versendet: number;
     const zeilen = await a.abholen(ANZAHL)
 
     for (const mail of zeilen) {
-      const ausgang = await bearbeite(a, mail)
+      let ausgang: Ausgang
+      try {
+        ausgang = await bearbeite(a, mail)
+      } catch (fehler) {
+        // Was bearbeite() nicht selbst faengt (etwa eine Zeile ohne Adresse
+        // als Text), haelt die anderen Zeilen nicht auf.
+        console.error('mail-versand: row failed', mail.id)
+        ausgang = { ergebnis: 'fehler', fehler: versandfehlerSatz(fehler) }
+      }
       if (ausgang.ergebnis === 'versendet') zahl.versendet++
       else if (ausgang.ergebnis === 'fehler') zahl.gescheitert++
       else zahl.verworfen++
