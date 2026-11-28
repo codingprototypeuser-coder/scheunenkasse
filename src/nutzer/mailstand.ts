@@ -9,6 +9,13 @@ import type { MailStand, NutzerZeile } from './typen'
 export const MAILS_SCHALTER = 'E-Mails empfangen'
 export const TESTMAIL = 'Testmail senden'
 export const TESTMAIL_UNTERWEGS = 'Die Testmail ist unterwegs und kommt in den nächsten Minuten an.'
+/**
+ * Antwort auf eine Wiederholung, deren erster Versuch die Zeile schon
+ * angelegt hatte (on conflict, `bereits_angelegt`). Kein „unterwegs“: Es
+ * wurde nichts Neues eingereiht, und die erste Zeile kann laengst versendet
+ * oder gescheitert sein; ihren Stand zeigt die Zeile.
+ */
+export const TESTMAIL_SCHON_ANGELEGT = 'Der erste Versuch hatte die Testmail schon angelegt. Eine zweite entsteht nicht.'
 export const MAILS_OHNE_ADRESSE = 'Für Mails fehlt die E-Mail-Adresse.'
 export const MAILS_NUR_VERWALTER = 'Mails nur für Verwalter und Admins.'
 export const MAILS_ADRESSE_LEER_HINWEIS =

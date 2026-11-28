@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -23,7 +23,13 @@ import { pruefeAnmeldename, zuAnmeldeadresse } from '../../auth/anmeldename'
 import { hatMindestensRolle } from '../../auth/rollen'
 import { formatiereZeitpunkt } from '../../lib/datetime'
 import { neueKennung } from '../../lib/kennung'
-import { erneutSatz, MAILS_ADRESSE_LEER_HINWEIS, stoerungSatz, TESTMAIL_UNTERWEGS } from '../../nutzer/mailstand'
+import {
+  erneutSatz,
+  MAILS_ADRESSE_LEER_HINWEIS,
+  stoerungSatz,
+  TESTMAIL_SCHON_ANGELEGT,
+  TESTMAIL_UNTERWEGS,
+} from '../../nutzer/mailstand'
 import { NutzerZeile } from '../../nutzer/NutzerZeile'
 import { ROLLEN, ROLLEN_TITEL } from '../../nutzer/typen'
 import type { NutzerEntwurf, NutzerZeile as Zeile, Rolle, Ruecksetzcode } from '../../nutzer/typen'
@@ -138,20 +144,20 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   /**
    * Eine Testmail, die nicht in den Postausgang kam. EIGENER Kasten wie beim
    * Teilerfolg oben: „Die Änderung wurde nicht gespeichert“ passte nicht, es
-   * wurde nichts geaendert. `wiederholbar` nur bei einem Netzfehler; dann ist
-   * offen, ob die Datenbank den Klick schon hat.
+   * wurde nichts geaendert.
+   *
+   * DIE OFFENE KENNUNG WOHNT IM KASTEN (Muster MonatsabschlussAuftrag.id;
+   * Fix-Runde 1 der Review). `kennung` steht nur nach einem Netzfehler: Dann
+   * ist offen, ob die Datenbank den Klick schon hat, und allein „Erneut
+   * senden“ nimmt sie wieder; trifft sie auf on conflict, entsteht keine
+   * zweite Zeile. Ein Klick in der Zeile ist dagegen immer ein neuer Auftrag
+   * mit neuer Kennung (Spezifikation 3.23, „Je Klick eine neue Zeile“). Wer
+   * den Kasten raeumt, raeumt die Kennung mit, an derselben Stelle und ohne
+   * zweiten Speicher, der sie ueberleben koennte.
    */
-  const [testmailFehler, setTestmailFehler] = useState<{ zeile: Zeile; satz: string; wiederholbar: boolean } | null>(
+  const [testmailFehler, setTestmailFehler] = useState<{ zeile: Zeile; satz: string; kennung: string | null } | null>(
     null,
   )
-  /**
-   * Die Kennung der Testmail je Profil, bis eine Antwort der Datenbank kommt
-   * (Muster MonatsabschlussAuftrag.id). Reisst nur die Verbindung, kann die
-   * Zeile trotzdem angelegt sein; eine Wiederholung mit DERSELBEN Kennung
-   * trifft dann auf on conflict statt auf die Minutenregel (SK134). Ein Ref
-   * und kein Zustand: Sie wird nie angezeigt.
-   */
-  const testmailKennungen = useRef<Record<string, string>>({})
   const anmeldenameHinweisId = useId()
   const anlegenEmailHinweisId = useId()
   const kontaktEmailHinweisId = useId()
@@ -253,14 +259,13 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * keine Zeile. Nach Erfolg wird neu geladen, damit der Stand in der Zeile
    * die neue Mail zeigt („Eine Mail wartet auf den Versand.“).
    *
-   * Die Kennung bleibt nur nach einem Netzfehler stehen. Jede Antwort der
-   * Datenbank, Erfolg wie SK133/SK134, beendet den Auftrag; der naechste Klick
-   * ist dann ein neuer.
+   * `kennung` reicht nur „Erneut senden“ herein (die offene aus dem Kasten);
+   * der Knopf in der Zeile ruft ohne und bekommt eine neue. Jede Antwort der
+   * Datenbank, Erfolg wie SK133/SK134, beendet den Auftrag.
    */
-  async function testmail(zeile: Zeile) {
+  async function testmail(zeile: Zeile, offeneKennung?: string) {
     if (arbeitetId !== null) return
-    const kennung = testmailKennungen.current[zeile.id] ?? neueKennung()
-    testmailKennungen.current[zeile.id] = kennung
+    const kennung = offeneKennung ?? neueKennung()
 
     setFehler(null)
     setStatus(null)
@@ -268,21 +273,19 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setTestmailFehler(null)
     setArbeitetId(zeile.id)
     try {
-      await sendeTestmail(client, zeile.id, kennung)
-      delete testmailKennungen.current[zeile.id]
-      // Auch bei bereitsAngelegt: Dann war der erste Klick schon angekommen,
-      // und die Mail ist genauso unterwegs.
-      setStatus(TESTMAIL_UNTERWEGS)
+      const { bereitsAngelegt } = await sendeTestmail(client, zeile.id, kennung)
+      // bereitsAngelegt kommt nur ueber „Erneut senden“: Der erste Versuch
+      // war doch angekommen, und dieser hat nichts eingereiht. „unterwegs“
+      // waere dann eine Behauptung ueber eine Zeile, die laengst versendet
+      // oder gescheitert sein kann.
+      setStatus(bereitsAngelegt ? TESTMAIL_SCHON_ANGELEGT : TESTMAIL_UNTERWEGS)
       zustand.neuLaden()
     } catch (unbekannt) {
       const fehler = zuAppError(unbekannt)
       const wiederholbar = fehler.klasse === 'netz'
-      if (!wiederholbar) {
-        delete testmailKennungen.current[zeile.id]
-        // SK106/SK133 heissen, dass die Zeile nicht mehr stimmt.
-        zustand.neuLaden()
-      }
-      setTestmailFehler({ zeile, satz: fehler.message, wiederholbar })
+      // SK106/SK133 heissen, dass die Zeile nicht mehr stimmt.
+      if (!wiederholbar) zustand.neuLaden()
+      setTestmailFehler({ zeile, satz: fehler.message, kennung: wiederholbar ? kennung : null })
     } finally {
       setArbeitetId(null)
     }
@@ -560,16 +563,18 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         <Hinweis
           art="fehler"
           titel={
-            testmailFehler.wiederholbar
+            testmailFehler.kennung !== null
               ? 'Unklar, ob die Testmail unterwegs ist'
               : 'Die Testmail wurde nicht verschickt'
           }
           aktionen={
-            testmailFehler.wiederholbar ? (
+            testmailFehler.kennung !== null ? (
               <Knopf
                 symbol="erneut"
                 disabled={arbeitetId !== null}
-                onClick={() => void testmail(testmailFehler.zeile)}
+                onClick={() => {
+                  if (testmailFehler.kennung !== null) void testmail(testmailFehler.zeile, testmailFehler.kennung)
+                }}
               >
                 Erneut senden
               </Knopf>
