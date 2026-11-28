@@ -75,10 +75,29 @@ describe('Zeilenarten Getraenkehaus', () => {
     nur(HAUS, 'betrag', zeile)
   })
 
-  it('Datum', () => {
-    for (const z of ['Datum 27 112026 1616 Beleg 50 Posten 1', 'Datum 27.11.2026 16:16', 'Datum 27 11.2026 16 16']) {
-      expect(HAUS.datum.exec(z)?.groups).toMatchObject({ tag: '27', monat: '11', jahr: '2026' })
-    }
+  it.each([
+    'Darum 27 112026 1616 Beleg 50 Posten 1',
+    '4 Datum 27 11.2026 16 16 Beleg 50 Posten (4',
+    'Dan 27.11.2026 16 16',
+    '2 Datum 27 112026 1616 Beleg 50 Posten 1',
+    'Datum 27 112026 1616 Beleg 50 Posten 1',
+    'Datum 27.11.2026 16:16',
+    'Datum 27 11.2026 16 16',
+  ])('Datum gelesen: %s', (z) => {
+    expect(HAUS.datum.exec(z)?.groups).toMatchObject({ tag: '27', monat: '11', jahr: '2026' })
+  })
+
+  it.each([
+    'Datum 27 112026',
+    'Datum 27 12026 1616',
+    'TSE-Start 27.11.2026 15:16:26',
+    'TSE-Ende 2026-11-27T 15.11.26 000Z',
+    '24224 1 Carlsberg AF 0,0% 0,5 N1',
+    '2 x 1,55 0,08 A',
+    '14662 Friesack',
+    'FS Markt ID 0MS00025 Filiale 29 Kasse 1',
+  ])('Datum nicht gelesen: %s', (z) => {
+    expect(HAUS.datum.exec(z)).toBeNull()
   })
 })
 

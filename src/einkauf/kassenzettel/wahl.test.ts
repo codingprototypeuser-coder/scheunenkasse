@@ -104,7 +104,23 @@ describe('leseZettelMitVorlagen', () => {
     const text = FIXTUREN['getraenkehaus-app-700']
     const z = leseZettelMitVorlagen(text)
     expect(z.vorlage).toBeNull()
-    expect(z).toEqual({ ...leseZettel(text), geschaeft: 'getraenkehaus-friesack' })
+    expect(z).toEqual({ ...leseZettel(text), geschaeft: 'getraenkehaus-friesack', datum: '2026-11-27' })
+  })
+
+  it('Review Focus 1: ohne Datumszeile bleibt das Geschaeft erkannt, das Datum null, nie der TSE-Tag', () => {
+    const text = [
+      'Getraenkehaus Friesack',
+      '24224 1 Carlsberg AF 0,0% 0,5 N1',
+      '2 x 1,55 0,08 A',
+      '3,10 0,16 3,26',
+      'Summe Ware 3,10',
+      'Summe Pfand 0,16',
+      'Ges.-Summe: EUR 3,26',
+      'TSE-Start 2026-11-27T 15.11.26 000Z',
+    ].join('\n')
+    const z = leseZettelMitVorlagen(text)
+    expect(z.geschaeft).toBe('getraenkehaus-friesack')
+    expect(z.datum).toBeNull()
   })
 
   it('Review Focus 5: getraenkeland-app-1050 bleibt beim heutigen Stand', () => {

@@ -151,14 +151,21 @@ function betragNach(zeilen: readonly string[], woerter: readonly string[], nie: 
   return null
 }
 
-function datumVon(vorlage: Vorlage, zeilen: readonly string[]): string | null {
-  for (const zeile of zeilen) {
+/**
+ * Das Datum steht im Datumsbereich: den Zeilen vor der ersten Summen- oder
+ * Endzeile, ohne Zeilen mit "tse" (N2-1). Die TSE-Zeilen tragen UTC oder eine
+ * Uhrzeit, die wie ein Datum aussieht; sie zaehlen nie, auch nicht im Rueckfall.
+ */
+function datumVon(vorlage: Vorlage, zeilen: readonly string[], ende: readonly string[]): string | null {
+  const grenze = zeilen.findIndex((z) => beginntMit(z, ende))
+  const bereich = zeilen.slice(0, grenze < 0 ? zeilen.length : grenze).filter((z) => !z.toLowerCase().includes('tse'))
+  for (const zeile of bereich) {
     const g = vorlage.datum.exec(zeile)?.groups
     if (g === undefined) continue
     const kandidat = `${g.jahr ?? ''}-${(g.monat ?? '').padStart(2, '0')}-${(g.tag ?? '').padStart(2, '0')}`
     if (istKalendertag(kandidat)) return kandidat
   }
-  return leseDatum(zeilen)
+  return leseDatum(bereich)
 }
 
 /** Liest den erkannten Text eines Kassenzettels mit der Vorlage seines Geschaefts. */
@@ -211,7 +218,7 @@ export function leseMitVorlage(text: string, vorlage: Vorlage): GelesenerZettel 
       wareCent: betragNach(zeilen, vorlage.davon.ware, []),
       pfandCent: betragNach(zeilen, vorlage.davon.pfand, []),
     },
-    datum: datumVon(vorlage, zeilen),
+    datum: datumVon(vorlage, zeilen, ende),
     vorlage: vorlage.kennung,
     geschaeft: vorlage.kennung,
   }

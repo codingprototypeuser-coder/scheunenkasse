@@ -254,3 +254,41 @@ describe('leseMitVorlage Getraenkeland', () => {
     expect(z.nichtZugeordnet).toEqual(['Becks Blue alkoholfrei 0,5 Flasche', 'x 1,30 0,08 19% 6,90'])
   })
 })
+
+describe('Datum an der Form (Nachtrag 2 A)', () => {
+  const zettel = (...datumszeile: string[]) =>
+    [
+      'Getraenkehaus Friesack',
+      ...datumszeile,
+      '24224 1 Carlsberg AF 0,0% 0,5 N1',
+      '2 x 1,55 0,08 A',
+      '3,10 0,16 3,26',
+      'Summe Ware 3,10',
+      'Summe Pfand 0,16',
+      'Ges.-Summe: EUR 3,26',
+      'TSE-Start 2026-11-27T 15.11.26 000Z',
+    ].join('\n')
+
+  it.each([
+    'Darum 27 112026 1616 Beleg 50 Posten 1',
+    '4 Datum 27 11.2026 16 16 Beleg 50 Posten (4',
+    'Dan 27.11.2026 16 16',
+  ])('Datumszeile %s ergibt den 27.11.', (z) => {
+    expect(leseMitVorlage(zettel(z), HAUS).datum).toBe('2026-11-27')
+  })
+
+  it('Review Focus 1: ohne Datumszeile null, nie der Tag der TSE-Zeile', () => {
+    expect(leseMitVorlage(zettel(), HAUS).datum).toBeNull()
+  })
+
+  it('Getraenkeland: ohne die Datumszeile null, mit ihr der 27.11.', () => {
+    const mit = FIXTUREN['getraenkeland-sauber']
+    const ohne = mit
+      .split('\n')
+      .filter((z) => z !== '27.11.2026 16:23:06 000-0-00-00000')
+      .join('\n')
+    expect(ohne).not.toBe(mit)
+    expect(leseMitVorlage(ohne, LAND).datum).toBeNull()
+    expect(leseMitVorlage(mit, LAND).datum).toBe('2026-11-27')
+  })
+})

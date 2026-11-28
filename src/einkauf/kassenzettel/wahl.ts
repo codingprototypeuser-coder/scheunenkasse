@@ -26,6 +26,9 @@ export function leseZettelMitVorlagen(text: string, vorlagen: readonly Vorlage[]
   const vorlage = erkenneVorlage(text, vorlagen)
   if (vorlage === null) return leseZettel(text)
   // Das erkannte Geschaeft bleibt am Ergebnis, auch wenn das allgemeine gewinnt:
-  // Der Lieferantenvorschlag haengt am Geschaeft, nicht am Leser (E-P5).
-  return { ...waehleErgebnis(leseMitVorlage(text, vorlage), leseZettel(text)), geschaeft: vorlage.kennung }
+  // Der Lieferantenvorschlag haengt am Geschaeft, nicht am Leser (E-P5). Ebenso
+  // das Datum der Vorlage, auch null (N2-2): Es steht im Datumsbereich, das
+  // allgemeine liest es aus jeder Zeile, auch aus TSE-Zeilen.
+  const mitVorlage = leseMitVorlage(text, vorlage)
+  return { ...waehleErgebnis(mitVorlage, leseZettel(text)), geschaeft: vorlage.kennung, datum: mitVorlage.datum }
 }

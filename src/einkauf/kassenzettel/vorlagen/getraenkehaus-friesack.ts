@@ -24,5 +24,5 @@ export const GETRAENKEHAUS_FRIESACK: Vorlage = {
     },
   ],
   postenEnde: ['summe ware'],
-  datum: /datum\W{0,2}(?<tag>\d{1,2})[.\s]{0,2}(?<monat>\d{2}|\d(?=[.\s]))[.\s]{0,2}(?<jahr>20\d{2})(?!\d)/iu,
+  datum: /^(?:\S{1,3}\s+)?(?:\p{L}{2,}\W{0,2}\s*)?(?<tag>\d{1,2})[.\s]{0,2}(?<monat>\d{2}|\d(?=[.\s]))[.\s]{0,2}(?<jahr>20\d{2})\s+\d{1,2}[:.\s]?\d{2}(?!\d)/iu,
 }
