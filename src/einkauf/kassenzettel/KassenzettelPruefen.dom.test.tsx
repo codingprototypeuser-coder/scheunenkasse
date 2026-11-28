@@ -135,7 +135,8 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
   it('nennt in der Fußleiste Summenprobe und Übernahme', () => {
     zeige(fixture('lidl-2018'))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 10,54\s€ · Gelesen: 10,54\s€ · Stimmt genau/)
-    expect(satz(/^Übernommen werden/)).toMatch(/Übernommen werden 0,00\s€, ohne Pfand\./)
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€ von 10,04\s€ Ware, ohne Pfand\.$/)
+    expect(screen.getByText('4 Zeilen sind noch offen.')).toBeTruthy()
     // Vier Warenzeilen, zwei mit Mengenzeile: nicht schwach (Ruling 14).
     expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
     // Die Fussleiste bleibt beim Rollen stehen.
@@ -163,7 +164,8 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     const { onUebernehmen } = zeige(fixture('lidl-2018'))
     fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
     expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
-    expect(satz(/^Übernommen werden/)).toMatch(/Übernommen werden 0,00\s€, ohne Pfand und weggelassene Zeilen\./)
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€, ohne Pfand und weggelassene Zeilen\.$/)
+    expect(screen.queryByText(/noch offen\.$/)).toBeNull()
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     const knopf = uebernehmenKnopf()
     expect(knopf.getAttribute('aria-disabled')).toBeNull()
@@ -225,10 +227,14 @@ describe('KassenzettelPruefen, Summen', () => {
     expect(satz(/^Kassenzettel:/)).toMatch(/Es fehlen 9,00\s€/)
     // Eine Warenzeile: Die Probe sagt wenig, ob sie stimmt oder nicht.
     expect(screen.getByText(/^Nur eine Zeile:/)).toBeDefined()
+    // Die Ware weicht noch ab: beide Vergleiche einzeln.
+    expect(satz(/^Davon Ware laut Kassenzettel:/)).toMatch(/· gelesen: /)
+    expect(satz(/^Davon Pfand laut Kassenzettel:/)).toMatch(/Davon Pfand laut Kassenzettel: 15,50\s€ · gelesen: 15,50\s€/)
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Betrag aus der Mengenzeile nehmen' }))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 75,45\s€ · Gelesen: 75,45\s€ · Stimmt genau/)
-    expect(satz(/^Davon Ware laut Kassenzettel:/)).toMatch(/Davon Ware laut Kassenzettel: 59,95\s€ · gelesen: 59,95\s€/)
-    expect(satz(/^Davon Pfand laut Kassenzettel:/)).toMatch(/Davon Pfand laut Kassenzettel: 15,50\s€ · gelesen: 15,50\s€/)
+    // Beide davon-Zeilen stimmen: eine kurze Zeile statt zweier (Spezifikation 3.26).
+    expect(satz(/^Davon Ware/)).toMatch(/^Davon Ware 59,95\s€ und Pfand 15,50\s€, wie gelesen\.$/)
+    expect(screen.queryByText(/laut Kassenzettel:/)).toBeNull()
     expect(within(zeile(0)).queryByText(/ergäbe/)).toBeNull()
     expect(zeile(0).textContent).toMatch(/59,95\s€/)
   })

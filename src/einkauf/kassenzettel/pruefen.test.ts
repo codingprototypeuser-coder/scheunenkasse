@@ -4,8 +4,10 @@ import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
 import {
   merkAuftrag,
+  offenSatz,
   ohneListe,
   pruefReducer,
+  restware,
   sperrgruende,
   startZustand,
   uebernahmeZeilen,
@@ -723,6 +725,39 @@ describe('ohneListe', () => {
     const nurCola = zettel('EUR', 'Cola 0,99', 'Summe 0,99')
     expect(ohneListe(nurCola, start(nurCola))).toBe('')
     expect(ohneListe(COLA_RABATT, start(COLA_RABATT))).toBe('')
+  })
+})
+
+describe('restware (Spezifikation 3.26)', () => {
+  it('lidl-2018 ganz offen: alle vier Warenzeilen, ohne Pfand', () => {
+    // Summe 10,54, davon 0,50 Pfand.
+    expect(restware(start(), LIDL)).toEqual({ cent: 1004, zeilen: 4, offen: 4 })
+  })
+
+  it('weggelassene fehlen, erkannte vollstaendige auch', () => {
+    const nurCola = zettel('EUR', 'Cola 0,99', 'Wasser 0,49', 'Summe 1,48')
+    const z = fuehreAus(start(nurCola), waehle(0, 'g1', FLASCHE), { art: 'weglassen', nr: 1 })
+    expect(restware(z, nurCola)).toEqual({ cent: 0, zeilen: 0, offen: 0 })
+  })
+
+  it('eine erkannte, aber unvollstaendige Zeile zaehlt mit, nur nicht als offen', () => {
+    const nurCola = zettel('EUR', 'Cola 0,99', 'Summe 0,99')
+    const z = fuehreAus(start(nurCola), waehle(0, 'g1', FLASCHE), { art: 'preisText', nr: 0, text: '' })
+    expect(restware(z, nurCola)).toEqual({ cent: 99, zeilen: 1, offen: 0 })
+  })
+
+  it('zieht den Zeilenrabatt ab, den Zettelrabatt nicht', () => {
+    expect(restware(start(COLA_RABATT), COLA_RABATT)).toEqual({ cent: 272, zeilen: 1, offen: 1 })
+    // Cola 0,99 und Wasser 0,49 offen; Pfand 0,25 und Coupon -0,50 bleiben draussen.
+    expect(restware(start(MIT_COUPON), MIT_COUPON)).toEqual({ cent: 148, zeilen: 2, offen: 2 })
+  })
+})
+
+describe('offenSatz', () => {
+  it('Einzahl, Mehrzahl, nichts', () => {
+    expect(offenSatz(0)).toBe('')
+    expect(offenSatz(1)).toBe('1 Zeile ist noch offen.')
+    expect(offenSatz(4)).toBe('4 Zeilen sind noch offen.')
   })
 })
 

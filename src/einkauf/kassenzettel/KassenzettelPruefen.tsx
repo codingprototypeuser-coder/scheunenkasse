@@ -11,7 +11,7 @@ import { unterschiedText } from '../../lib/money'
 import { pruefeZettel } from './proben'
 import type { Proben } from './proben'
 import { hinweisZumGeschaeft } from './lieferant'
-import { ohneListe, sperrgruende, zeilenStatus } from './pruefen'
+import { offenSatz, ohneListe, restware, sperrgruende, zeilenStatus } from './pruefen'
 import type { PruefAktion, PruefZustand, ZeilenWahl } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
 import { zusammenfassungSatz } from './uebernahme'
@@ -93,6 +93,7 @@ export function KassenzettelPruefen({
   const korrekturen = new Set(zustand.zeilen.filter((wahl) => wahl.korrekturAngenommen).map((wahl) => wahl.nr))
   const proben = pruefeZettel(zettel, korrekturen)
   const liste = ohneListe(zettel, zustand)
+  const rest = restware(zustand, zettel)
   const gruende = sperrgruende(zustand, uebernahme)
   const gesperrt = gruende.length > 0
 
@@ -300,10 +301,20 @@ export function KassenzettelPruefen({
             <Betrag cent={doppelt.summeCent} />. Ist das derselbe Kassenzettel?
           </p>
         )}
+        {/* „von … Ware“ nur, solange Ware fehlt (Spezifikation 3.26): Ohne
+            ihn las sich „Übernommen werden 0,00 €“ bei offenen Zeilen, als
+            ginge nichts hinein (Handtest des Inhabers, 28.11.2026). */}
         <p>
           Übernommen werden <Betrag cent={uebernahme.uebernommenCent} />
+          {rest.zeilen > 0 && (
+            <>
+              {' '}
+              von <Betrag cent={uebernahme.uebernommenCent + rest.cent} /> Ware
+            </>
+          )}
           {liste === '' ? '.' : `, ohne ${liste}.`}
         </p>
+        {rest.offen > 0 && <p>{offenSatz(rest.offen)}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <Knopf
             type="button"
@@ -392,19 +403,58 @@ function Summen({ proben }: { proben: Proben }) {
       {proben.schwach && summeCent !== null && (
         <p>Nur eine Zeile: Die Probe gegen die Summe sagt hier wenig. Bitte den Betrag mit dem Papier vergleichen.</p>
       )}
-      {davonWare !== null && (
-        <p>
-          Davon Ware laut Kassenzettel: <Betrag cent={davonWare.zettelCent} /> · gelesen:{' '}
-          <Betrag cent={davonWare.gelesenCent} />
-        </p>
-      )}
-      {davonPfand !== null && (
-        <p>
-          Davon Pfand laut Kassenzettel: <Betrag cent={davonPfand.zettelCent} /> · gelesen:{' '}
-          <Betrag cent={davonPfand.gelesenCent} />
-        </p>
+      {/* Stimmt jede gedruckte davon-Zeile, reicht eine Zeile (Spezifikation
+          3.26): Die Fussleiste verdeckte sonst ein Viertel des Fensters
+          (178 von 687 px, Handtest 28.11.2026). Weicht eine ab, stehen beide
+          Vergleiche wie bisher einzeln da; dann zaehlt jede Zahl. */}
+      {davonStimmtAlles(davonWare, davonPfand) ? (
+        <DavonKurz ware={davonWare} pfand={davonPfand} />
+      ) : (
+        <>
+          {davonWare !== null && (
+            <p>
+              Davon Ware laut Kassenzettel: <Betrag cent={davonWare.zettelCent} /> · gelesen:{' '}
+              <Betrag cent={davonWare.gelesenCent} />
+            </p>
+          )}
+          {davonPfand !== null && (
+            <p>
+              Davon Pfand laut Kassenzettel: <Betrag cent={davonPfand.zettelCent} /> · gelesen:{' '}
+              <Betrag cent={davonPfand.gelesenCent} />
+            </p>
+          )}
+        </>
       )}
     </div>
+  )
+}
+
+type Vergleich = Proben['davonWare']
+
+/** Mindestens eine davon-Zeile gedruckt, und jede gedruckte stimmt auf den Cent. */
+function davonStimmtAlles(ware: Vergleich, pfand: Vergleich): boolean {
+  const stimmt = (v: Vergleich) => v === null || v.zettelCent === v.gelesenCent
+  return (ware !== null || pfand !== null) && stimmt(ware) && stimmt(pfand)
+}
+
+/** „Davon Ware 3,10 € und Pfand 0,16 €, wie gelesen.“, mit nur einer der beiden entsprechend kuerzer. */
+function DavonKurz({ ware, pfand }: { ware: Vergleich; pfand: Vergleich }) {
+  return (
+    <p>
+      Davon{' '}
+      {ware !== null && (
+        <>
+          Ware <Betrag cent={ware.zettelCent} />
+        </>
+      )}
+      {ware !== null && pfand !== null && ' und '}
+      {pfand !== null && (
+        <>
+          Pfand <Betrag cent={pfand.zettelCent} />
+        </>
+      )}
+      , wie gelesen.
+    </p>
   )
 }
 

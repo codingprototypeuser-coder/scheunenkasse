@@ -427,6 +427,49 @@ export function uebernahmeZeilen(zustand: PruefZustand, zettel: GelesenerZettel)
   })
 }
 
+/**
+ * Die Ware, die noch nicht uebernommen wird (Spezifikation 3.26): jede Zeile,
+ * die nicht weggelassen ist und nicht in uebernahmeZeilen steht, also offen
+ * oder erkannt, aber unvollstaendig. Ihr Betrag ist der, den die Zeile zeigt
+ * (Anzahl mal Preis, sonst der gelesene), nach ihrem Zeilenrabatt. `offen`
+ * zaehlt davon nur die offenen Zeilen. Pfand und Zettelrabatt gehoeren nie
+ * dazu; sie bleiben im „ohne {Liste}“.
+ */
+export interface Restware {
+  cent: number
+  zeilen: number
+  offen: number
+}
+
+export function restware(zustand: PruefZustand, zettel: GelesenerZettel): Restware {
+  let cent = 0
+  let zeilen = 0
+  let offen = 0
+  for (const wahl of zustand.zeilen) {
+    if (wahl.weggelassen) continue
+    const erfasst = erfasse(wahl)
+    if (wahl.artikelId !== null && erfasst.art === 'fertig') continue
+    const betrag = erfasst.art === 'fertig' ? erfasst.anzahl * erfasst.preisCent : postenBetragVon(zettel, wahl.nr)
+    cent += betrag - zeilenrabattCent(zettel, wahl.nr)
+    zeilen += 1
+    if (wahl.artikelId === null) offen += 1
+  }
+  return { cent, zeilen, offen }
+}
+
+/** „1 Zeile ist noch offen.“ / „{n} Zeilen sind noch offen.“; '' ohne offene Zeile. */
+export function offenSatz(offen: number): string {
+  if (offen === 0) return ''
+  return offen === 1 ? '1 Zeile ist noch offen.' : `${String(offen)} Zeilen sind noch offen.`
+}
+
+function postenBetragVon(zettel: GelesenerZettel, nr: number): number {
+  const posten = zettel.posten.find((p) => p.nr === nr)
+  // Zustand und Zettel gehoeren zusammen (startZustand); sonst Programmierfehler.
+  if (posten === undefined) throw new Error(`posten fehlt: ${String(nr)}`)
+  return posten.betragCent
+}
+
 function zeilenrabattCent(zettel: GelesenerZettel, nr: number): number {
   // Math.abs je Posten statt einer negierten Summe: aus 0 wird nie -0.
   return zettel.posten
