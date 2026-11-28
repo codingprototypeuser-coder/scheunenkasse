@@ -701,7 +701,12 @@ Versandfunktion:
 - Sie ruft genau zwei Datenbankfunktionen auf, die außer ihr niemand aufrufen
   darf, auch kein Admin: eine, die die fälligen Mails mit Empfänger und Inhalt
   herausgibt, und eine, die das Ergebnis zurückmeldet. Sie liest keine Tabelle
-  und schreibt keine Buchung.
+  und schreibt keine Buchung. **Diese Grenze zieht ihr eigener Programmcode,
+  nicht ein Recht der Datenbank:** Der Dienstzugang, den der Anbieter jeder
+  solchen Funktion mitgibt, dürfte deutlich mehr, auch Buchungen schreiben.
+  Geändert wird der Programmcode nur über den Weg aus Kapitel 3.7 und ein
+  eigenes Verteilen der Funktion durch den Systembetreuer; insofern gehört sie
+  zum Verwaltungszugang, bei dem der Schutz unten endet.
 - Sie entscheidet nichts. Wer eine Mail bekommt, wann und mit welchen Zahlen,
   steht in der Datenbank; die Funktion setzt Text und PDF und verschickt. Ihre
   einzige eigene Regel gilt im Entwicklungsprojekt: Dort geht eine Mail nur an

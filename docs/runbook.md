@@ -126,10 +126,13 @@ Projektinhabers und vollständig **vor** dem Merge:
 
    Gegen prod sind Trockenlauf und Push je **ein** Bash-Aufruf mit `trap`, der
    dev zurückverknüpft. Danach in prod lesend nachmessen, dass Erweiterungen,
-   Rechte und Zeitplan stehen wie in dev:
+   Rechte und Zeitplan stehen wie in dev. **Mit ausdrücklicher Referenz**
+   (`--remote=<ref>`, ohne Verknüpfung, gemessen am 28.11.2026): Ein blankes
+   `--remote` läse nach dem `trap` wieder dev und wäre immer grün. Die Zeile
+   `Target: project …` der CLI muss das Zielprojekt nennen.
 
    ```sh
-   npx supabase@latest db query --remote --read-only -o json "select (select string_agg(e.extname || ' ' || e.extversion || ' in ' || e.extnamespace::regnamespace::text, '; ' order by e.extname) from pg_extension e where e.extname in ('pg_net','pg_cron')) as erweiterungen, (select n.nspacl::text from pg_namespace n where n.nspname = 'net') as net_acl, (select n.nspacl::text from pg_namespace n where n.nspname = 'cron') as cron_acl, has_schema_privilege('anon','cron','usage') as anon_cron, has_schema_privilege('authenticated','cron','usage') as auth_cron, (select string_agg(j.jobname || ' ' || j.schedule || ' ' || j.command, '; ') from cron.job j) as zeitplan"
+   npx supabase@latest db query --remote=<ref> --read-only -o json "select (select string_agg(e.extname || ' ' || e.extversion || ' in ' || e.extnamespace::regnamespace::text, '; ' order by e.extname) from pg_extension e where e.extname in ('pg_net','pg_cron')) as erweiterungen, (select n.nspacl::text from pg_namespace n where n.nspname = 'net') as net_acl, (select n.nspacl::text from pg_namespace n where n.nspname = 'cron') as cron_acl, has_schema_privilege('anon','cron','usage') as anon_cron, has_schema_privilege('authenticated','cron','usage') as auth_cron, (select string_agg(j.jobname || ' ' || j.schedule || ' ' || j.command, '; ') from cron.job j) as zeitplan"
    ```
 
    In dev am 28.11.2026: `pg_cron 1.6.4 in pg_catalog; pg_net 0.20.4 in
@@ -173,9 +176,12 @@ Projektinhabers und vollständig **vor** dem Merge:
    ```
 
    Erwartet ist `401 0` (in dev am 28.11.2026 so gemessen; ein `GET` ergibt
-   `405 0`). Die Antwort kommt mit leerem Rumpf aus dem eigenen Code der
-   Funktion. Steht dort ein Rumpf, hat das Gateway abgelehnt, die JWT-Prüfung
-   ist also an, und kein Anstoß aus `pg_net` oder `pg_cron` kommt durch.
+   `405 0`, und `405` kennt nur der eigene Code der Funktion). Die Antworten
+   des Gateways tragen einen JSON-Rumpf (gemessen an einer unbekannten
+   Funktion: `404` mit Rumpf); eine Ablehnung durch die JWT-Prüfung ist hier
+   nicht eigens gemessen. Steht bei `POST` ein Rumpf oder bei `GET` kein `405`,
+   ist die JWT-Prüfung vermutlich an, und kein Anstoß aus `pg_net` oder
+   `pg_cron` kommt durch.
 
 3. **Vault und Secrets setzen, dann ohne `--setzen` gegenlesen:**
 
@@ -233,12 +239,13 @@ Projektinhabers und vollständig **vor** dem Merge:
 
 **Den Stand lesen** (nur lesend; `supabase_read_only_user` umgeht RLS, gemessen
 am 28.11.2026, die Tabelle liegt in `private` und ist über die API nicht
-erreichbar):
+erreichbar). Immer mit ausdrücklicher Referenz, damit prod gelesen wird, wenn
+prod gemeint ist; die Zeile `Target: project …` nennt das Projekt:
 
 ```sh
-npx supabase@latest db query --remote --read-only -o json "select anlass, versuche, letzter_versuch_am, versendet_am, verworfen_am, letzter_fehler, angelegt_am from private.mail_ausgang order by angelegt_am desc limit 20"
-npx supabase@latest db query --remote --read-only -o json "select r.status, r.return_message, r.start_time from cron.job_run_details r join cron.job j on j.jobid = r.jobid where j.jobname = 'mail-versand-netz' order by r.start_time desc limit 3"
-npx supabase@latest db query --remote --read-only -o json "select id, status_code, timed_out, error_msg, created from net._http_response order by id desc limit 3"
+npx supabase@latest db query --remote=<ref> --read-only -o json "select anlass, versuche, letzter_versuch_am, versendet_am, verworfen_am, letzter_fehler, angelegt_am from private.mail_ausgang order by angelegt_am desc limit 20"
+npx supabase@latest db query --remote=<ref> --read-only -o json "select r.status, r.return_message, r.start_time from cron.job_run_details r join cron.job j on j.jobid = r.jobid where j.jobname = 'mail-versand-netz' order by r.start_time desc limit 3"
+npx supabase@latest db query --remote=<ref> --read-only -o json "select id, status_code, timed_out, error_msg, created from net._http_response order by id desc limit 3"
 ```
 
 Die Adresse bleibt aus der ersten Abfrage heraus; sie ist Kontaktdatum. Der
@@ -251,23 +258,29 @@ späten Einrichtung des Postfachs keine Flut alter Mails.
 **Zugestellt wird mindestens einmal.** Scheitert nach einem gelungenen Versand
 das Quittieren, oder bricht die Funktion zwischen Versand und Quittieren ab,
 steht „Versand begonnen, keine Rückmeldung.“ da, die Zeile ist nach 5 Minuten
-wieder fällig, und die Mail kommt ein zweites Mal an. Das ist der Preis dafür,
-dass keine Mail still verloren geht.
+wieder fällig, und die Mail kommt ein zweites Mal an. Ebenso, wenn das Postfach
+die Mail schon angenommen hat, seine Bestätigung aber ausbleibt (Zeitlimit oder
+abgerissene Verbindung): Dann zählt der Versuch als gescheitert und wird
+wiederholt. Das ist der Preis dafür, dass eine Mail nicht still verloren geht.
 
-**Den geteilten Schlüssel erneuern** (gemessen in dev am 28.11.2026, zweimal):
-die beiden Vault-Einträge löschen und Schritt 3 wiederholen.
+**Den geteilten Schlüssel erneuern** (gemessen in dev am 28.11.2026, dreimal,
+zuletzt genau mit diesen Befehlen): die beiden Vault-Einträge löschen und
+Schritt 3 wiederholen. Ohne Verknüpfung; Referenz und Projektname müssen
+dasselbe Projekt meinen.
 
 ```sh
 export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
-cat supabase/.temp/project-ref   # das Zielprojekt; für prod wie bei db push in einem Aufruf mit trap
-npx supabase@latest db query --linked --yes -o json "delete from vault.secrets where name in ('mail_versand_schluessel', 'mail_versand_url') returning name"
+npx supabase@latest db query --remote=<ref> --yes -o json "delete from vault.secrets where name in ('mail_versand_schluessel', 'mail_versand_url') returning name"
+node scripts/mail-konfig.mjs <dev|prod>            # MUSS jetzt mit 1 enden, beide Vault-Einträge „fehlt“
 node scripts/mail-konfig.mjs <dev|prod> --setzen
-node scripts/mail-konfig.mjs <dev|prod>
+node scripts/mail-konfig.mjs <dev|prod>            # wieder 0
 ```
 
-Nach dem Löschen meldet der Lesemodus beide Vault-Einträge als „fehlt“ und
-`MAIL_SCHLUESSEL` als „weicht ab“ (Rückgabewert 1); `--setzen` legt einen neuen
-Schlüssel an und schickt ihn als `MAIL_SCHLUESSEL` an die Funktion. In der
+Die Antwort des Löschens nennt beide Namen. Danach meldet der Lesemodus beide
+Vault-Einträge als „fehlt“ und `MAIL_SCHLUESSEL` als „weicht ab“
+(Rückgabewert 1). Endet er stattdessen mit 0, hat das Löschen ein anderes
+Projekt getroffen: nicht weitermachen. `--setzen` legt einen neuen Schlüssel an
+und schickt ihn als `MAIL_SCHLUESSEL` an die Funktion. In der
 Zwischenzeit findet ein Anstoß kein Ziel (`Mailversand: Ziel fehlt in Vault …`
 im Postgres-Log), und die Zeilen bleiben fällig; verloren geht nichts.
 **Alte Secrets löscht das Skript nie.** Es überschreibt nur, was es setzt. Ein
