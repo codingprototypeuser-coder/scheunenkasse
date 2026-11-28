@@ -379,6 +379,7 @@ describe('leseZettel an synthetischen Zetteln', () => {
       davon: { wareCent: null, pfandCent: null },
       datum: null,
       vorlage: null,
+      geschaeft: null,
     })
   })
 })

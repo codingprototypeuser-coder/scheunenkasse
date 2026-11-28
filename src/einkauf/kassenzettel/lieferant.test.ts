@@ -76,4 +76,12 @@ describe('namensvorschlagFuer', () => {
     expect(namensvorschlagFuer(leseZettelMitVorlagen(FIXTUREN['getraenkehaus-app-1050']))).toBe('Getränkehaus Friesack')
     expect(namensvorschlagFuer(leseZettelMitVorlagen(FIXTUREN['lidl-2018']))).toBe('Heegermühlerstr. 1')
   })
+
+  it('nimmt den Vorlagennamen auch, wenn das allgemeine Ergebnis gewann (I-1)', () => {
+    const text = FIXTUREN['getraenkehaus-sauber'].replace(' N1', '')
+    const z = leseZettelMitVorlagen(text)
+    expect(z.vorlage).toBeNull()
+    expect(z.geschaeft).toBe('getraenkehaus-friesack')
+    expect(namensvorschlagFuer(z)).toBe('Getränkehaus Friesack')
+  })
 })

@@ -15,6 +15,15 @@ describe('erkenneVorlage', () => {
     expect(erkenneVorlage(zeilen('Getraenkehaus Friesack', 'Hamburger Str. 10', '1,00'))?.kennung).toBe('getraenkehaus-friesack')
   })
 
+  it('E-P1: der Geschaeftsname allein genuegt nicht', () => {
+    expect(erkenneVorlage(zeilen('Getränkehaus', 'Musterweg 3', '1,00'))).toBeNull()
+    expect(erkenneVorlage(zeilen('GETRÄNKELAND', 'Musterweg 3', '1,00'))).toBeNull()
+  })
+
+  it('erkennt das Getraenkeland ueber Name plus ein weiteres Wort, ohne Nummer', () => {
+    expect(erkenneVorlage(zeilen('GETRÄNKELAND', 'Klessener Straße 36', '1,00'))?.kennung).toBe('getraenkeland-friesack')
+  })
+
   it('Review Focus 1: ein anderes Geschaeft in Friesack ergibt keine Vorlage', () => {
     expect(erkenneVorlage(zeilen('Gebr. Fürstenberg GmbH', 'Klessener Straße 35a', '14662 Friesack', 'DachZ Klammer 59,21'))).toBeNull()
     expect(erkenneVorlage(zeilen('Hamburger Str. 10', '14662 Friesack', '1,00'))).toBeNull()

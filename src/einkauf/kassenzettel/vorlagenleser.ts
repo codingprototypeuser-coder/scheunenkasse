@@ -98,7 +98,8 @@ function baue(zeilen: readonly LeseZeile[], erstesNr: number): ZettelPosten[] {
     ware?.marken ?? [],
     einzel?.marken ?? [],
     gesamt?.marken ?? [],
-    abweichung ? ['posten_passt_nicht'] : [],
+    // Ein Pfand der Mengenzeile, das auf der Betragszeile fehlt (p = 0), ist eine Abweichung im Posten.
+    abweichung || (p === 0 && P > 0) ? ['posten_passt_nicht'] : [],
   )
   const markePfand: Lesemarke[] = mit(
     pfand?.marken ?? [],
@@ -182,7 +183,10 @@ export function leseMitVorlage(text: string, vorlage: Vorlage): GelesenerZettel 
     if (erwartet !== null) {
       offen.push({ roh: zeile, gruppen: erwartet })
       if (offen.length === vorlage.posten.length) {
-        posten.push(...baue(offen, posten.length))
+        const gebaut = baue(offen, posten.length)
+        // Kein Posten baubar: die Zeilen bleiben sichtbar, nie still verworfen.
+        if (gebaut.length === 0) nichtZugeordnet.push(...offen.map((z) => z.roh))
+        else posten.push(...gebaut)
         offen = []
       }
       continue
@@ -209,5 +213,6 @@ export function leseMitVorlage(text: string, vorlage: Vorlage): GelesenerZettel 
     },
     datum: datumVon(vorlage, zeilen),
     vorlage: vorlage.kennung,
+    geschaeft: vorlage.kennung,
   }
 }

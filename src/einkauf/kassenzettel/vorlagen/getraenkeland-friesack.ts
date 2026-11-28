@@ -23,5 +23,5 @@ export const GETRAENKELAND_FRIESACK: Vorlage = {
     },
   ],
   postenEnde: ['summe:'],
-  datum: /(?<!\d)(?<tag>\d{1,2})[.\s]{0,2}(?<monat>\d{1,2})[.\s]{0,2}(?<jahr>20\d{2})\s+\d{1,2}[:.\s]?\d{2}[:.\s]?\d{2}(?!\d)/u,
+  datum: /(?<!\d)(?<tag>\d{1,2})[.\s]{0,2}(?<monat>\d{2}|\d(?=[.\s]))[.\s]{0,2}(?<jahr>20\d{2})\s+\d{1,2}[:.\s]?\d{2}[:.\s]?\d{2}(?!\d)/u,
 }

@@ -25,5 +25,7 @@ export function waehleErgebnis(mitVorlage: GelesenerZettel, allgemein: Gelesener
 export function leseZettelMitVorlagen(text: string, vorlagen: readonly Vorlage[] = VORLAGEN): GelesenerZettel {
   const vorlage = erkenneVorlage(text, vorlagen)
   if (vorlage === null) return leseZettel(text)
-  return waehleErgebnis(leseMitVorlage(text, vorlage), leseZettel(text))
+  // Das erkannte Geschaeft bleibt am Ergebnis, auch wenn das allgemeine gewinnt:
+  // Der Lieferantenvorschlag haengt am Geschaeft, nicht am Leser (E-P5).
+  return { ...waehleErgebnis(leseMitVorlage(text, vorlage), leseZettel(text)), geschaeft: vorlage.kennung }
 }

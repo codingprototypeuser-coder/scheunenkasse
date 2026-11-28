@@ -124,6 +124,7 @@ describe('stimmtStreng', () => {
     davon,
     datum: null,
     vorlage: null,
+    geschaeft: null,
   })
   const ohne = { wareCent: null, pfandCent: null }
 

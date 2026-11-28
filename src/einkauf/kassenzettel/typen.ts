@@ -40,7 +40,8 @@ export interface GelesenerZettel {
   summeQuelle: 'summenzeile' | 'gegeben_minus_rueckgeld' | 'kartenbetrag' | null
   davon: { wareCent: number | null; pfandCent: number | null }
   datum: string | null            // 'JJJJ-MM-TT'
-  vorlage: string | null          // kennung der erkannten Vorlage oder null (allgemeine Lesefunktion)
+  vorlage: string | null          // kennung der Vorlage, mit der DIESES Ergebnis gelesen wurde, sonst null (allgemeine Lesefunktion)
+  geschaeft: string | null        // kennung der erkannten Vorlage, auch wenn das allgemeine Ergebnis gewann (Lieferantenvorschlag, E-P5)
 }
 
 // Artikel, Lieferant und Kategorie aus src/data/ passen strukturell auf die

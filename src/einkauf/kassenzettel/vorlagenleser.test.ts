@@ -157,6 +157,32 @@ describe('leseMitVorlage Getraenkehaus', () => {
       ])
     })
 
+    it('3: Ware der Betragszeile falsch, Pfand je Stueck falsch: (Mengenware, gedrucktes Pfand) gewinnt', () => {
+      const z = fall('2 x 1,55 0,09', '3,40 0,16 3,26')
+      expect(z).toEqual([
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { menge: menge(2, 155), ...m(['posten_passt_nicht']) }),
+        posten(1, 'pfand', 'Pfand', 16, { gehoertZu: 0, ...m(['posten_passt_nicht', 'menge_passt_nicht']) }),
+      ])
+    })
+
+    it('4: Einzelpreis falsch, Pfand der Betragszeile falsch: (gedruckte Ware, Mengenpfand) gewinnt', () => {
+      const z = fall('2 x 1,58 0,08', '3,10 0,19 3,26')
+      expect(z).toEqual([
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, {
+          korrektur: { betragCent: 316, anzahl: 2, einzelCent: 158 },
+          ...m(['posten_passt_nicht', 'menge_passt_nicht']),
+        }),
+        posten(1, 'pfand', 'Pfand', 16, { menge: menge(2, 8), gehoertZu: 0, ...m(['posten_passt_nicht']) }),
+      ])
+    })
+
+    it('verlorenes Pfand (p = 0, Pfand je Stueck > 0) traegt eine Lesemarke', () => {
+      const z = fall(A, '3,10 0,00 3,10')
+      expect(z).toHaveLength(1)
+      expect(z[0]?.betragCent).toBe(310)
+      expect(z[0]?.marken).toEqual(['posten_passt_nicht'])
+    })
+
     it('gemessen: 310 0.16 3,40 wie B, mit komma_eingefuegt an der Ware', () => {
       expect(fall(A, '310 0.16 3,40')).toEqual([
         posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, {
@@ -173,6 +199,27 @@ describe('leseMitVorlage Getraenkehaus', () => {
     expect(z.posten).toEqual([])
     expect(z.nichtZugeordnet).toEqual(['Xx 2 x 1,55 0,08 A', '3,10 0,16 3,26'])
     expect(z.kopf).toEqual(['Getraenkehaus Friesack'])
+  })
+
+  it('Datum 27 12026 wird nicht zu Januar: ohne Trenner vor dem Jahr zwei Monatsziffern', () => {
+    expect(haus('Datum 27 12026 1616').datum).toBeNull()
+    expect(haus('Datum 27 112026 1616').datum).toBe('2026-11-27')
+    expect(haus('Datum 27 1 2026 1616').datum).toBe('2026-01-27')
+    expect(leseMitVorlage('27 12026 16 23 06', LAND).datum).toBeNull()
+    expect(leseMitVorlage('27 11.2026 16 23 06', LAND).datum).toBe('2026-11-27')
+  })
+
+  it('baut baue keinen Posten, bleiben seine Zeilen unter nichtZugeordnet', () => {
+    const nurGesamt = {
+      ...HAUS,
+      posten: [
+        { art: 'name' as const, muster: /^(?<name>[A-Za-z]{3,})$/ },
+        { art: 'betrag' as const, muster: /^(?<gesamt>\d+,\d\d)$/ },
+      ],
+    }
+    const z = leseMitVorlage(['Kopf 12', 'Cola', '3,10', 'Summe Ware 3,10'].join('\n'), nurGesamt)
+    expect(z.posten).toEqual([])
+    expect(z.nichtZugeordnet).toEqual(['Cola', '3,10'])
   })
 
   it('Datum, das kein Kalendertag ist, faellt auf den heutigen Weg zurueck', () => {

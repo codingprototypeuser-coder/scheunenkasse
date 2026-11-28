@@ -402,7 +402,13 @@ dass die Spezifikation und dieser Entwurf nachgezogen werden.
   vorgewählt wird nur bei genau einem Treffer, und mit Vorlage entfällt der
   Vorschlag aus dem Kopf. Das weicht von §4 ab. Grund: Beide Geschäfte heißen
   „… Friesack“, und der Kopf-Vorschlag wählte für den Getränkehaus-Bon den
-  Lieferanten „Getränkeland Friesack“.
+  Lieferanten „Getränkeland Friesack“. Der Hinweis unter dem Lieferanten bleibt
+  „aus dem Kopf erkannt“; es kommt kein neuer Bildschirmtext hinzu. Ruling
+  FR-I1 (Schlussprüfung): „Mit Vorlage“ heißt „mit erkannter Vorlage“, auch wenn
+  das allgemeine Ergebnis die Wahl gewinnt. Dafür trägt `GelesenerZettel` das
+  Feld `geschaeft` (Kennung der erkannten Vorlage); `vorlage` bleibt „dieses
+  Ergebnis wurde mit der Vorlage gelesen“. Vorschlag und Namensvorschlag lesen
+  `geschaeft`.
 - **E-P6 Echter Getränkeland-Text:** In keinem gespeicherten Text des
   Getränkeland-Fotos stehen Steuernummer oder zwei Wörter (Schatten, ohne
   Umlaut), die Vorlage greift dort nicht, und es bleibt der heutige Stand.

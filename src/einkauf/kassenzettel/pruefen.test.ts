@@ -146,6 +146,15 @@ describe('startZustand', () => {
       expect(z.lieferantAusKopf).toBe(false)
     })
 
+    it('erkannte Vorlage, aber allgemeines Ergebnis gewaehlt: kein Kopfvorschlag (I-1)', () => {
+      const z = start('getraenkehaus-sauber', [LAND])
+      expect(z.lieferantId).toBe('')
+      expect(z.lieferantAusKopf).toBe(false)
+      const allgemein = { ...leseZettelMitVorlagen(FIXTUREN['getraenkehaus-sauber']), vorlage: null, geschaeft: 'getraenkehaus-friesack' }
+      expect(startZustand(allgemein, { lieferantId: '', lieferdatum: '2026-11-26' }, [LAND]).lieferantId).toBe('')
+      expect(startZustand(allgemein, { lieferantId: '', lieferdatum: '2026-11-26' }, [HAUS, LAND]).lieferantId).toBe('l3')
+    })
+
     it('ohne Vorlage gilt der Kopfvorschlag wie bisher', () => {
       expect(start('lidl-2018', [{ id: 'l7', name: 'Heegermühlerstr. 1', aktiv: true }]).lieferantId).toBe('l7')
     })

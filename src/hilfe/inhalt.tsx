@@ -1072,7 +1072,7 @@ export const HILFE = {
         <li>
           Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack
           werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer;
-          gibt es den Lieferanten schon, ist er vorgewählt.
+          ist ein Lieferant mit passendem Namen angelegt, wird er vorgewählt; sonst ist „Lieferant neu anlegen“ mit dem Namen des Geschäfts vorbelegt.
         </li>
         <li>
           „Merken“ sorgt dafür, dass dieselbe Zeile beim nächsten Kassenzettel

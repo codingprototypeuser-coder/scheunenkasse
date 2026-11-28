@@ -114,7 +114,7 @@ export function startZustand(
   vorgabe: { lieferantId: string; lieferdatum: string },
   lieferanten: readonly ZettelLieferant[],
 ): PruefZustand {
-  const vorlage = zettel.vorlage === null ? null : vorlageVon(zettel.vorlage)
+  const vorlage = zettel.geschaeft === null ? null : vorlageVon(zettel.geschaeft)
   // E-P5: Mit erkannter Vorlage entfaellt der Vorschlag aus dem Kopf.
   const ausKopf =
     vorgabe.lieferantId !== ''

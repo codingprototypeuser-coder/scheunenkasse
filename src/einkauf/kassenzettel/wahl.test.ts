@@ -38,6 +38,7 @@ function bau(
     davon,
     datum: null,
     vorlage,
+    geschaeft: vorlage,
   }
 }
 
@@ -103,7 +104,7 @@ describe('leseZettelMitVorlagen', () => {
     const text = FIXTUREN['getraenkehaus-app-700']
     const z = leseZettelMitVorlagen(text)
     expect(z.vorlage).toBeNull()
-    expect(z).toEqual(leseZettel(text))
+    expect(z).toEqual({ ...leseZettel(text), geschaeft: 'getraenkehaus-friesack' })
   })
 
   it('Review Focus 5: getraenkeland-app-1050 bleibt beim heutigen Stand', () => {

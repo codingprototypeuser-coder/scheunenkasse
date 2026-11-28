@@ -56,6 +56,6 @@ export function lieferantAusVorlage(vorlagenname: string, lieferanten: readonly 
 
 /** Name fuer "Lieferant neu anlegen": vorlage.name, sonst namensvorschlag(kopf). */
 export function namensvorschlagFuer(zettel: GelesenerZettel): string {
-  const vorlage = zettel.vorlage === null ? null : vorlageVon(zettel.vorlage)
+  const vorlage = zettel.geschaeft === null ? null : vorlageVon(zettel.geschaeft)
   return vorlage === null ? namensvorschlag(zettel.kopf) : vorlage.name
 }

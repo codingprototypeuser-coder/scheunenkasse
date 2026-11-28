@@ -632,7 +632,7 @@ Die Bildvorbereitung und die Texterkennung ändert dieser Branch nicht. Deshalb 
   - F-74: am Ende ein Absatz „*Ergänzung 3.24:* …“ mit denselben Regeln in der Form der übrigen Ergänzungen.
 - [ ] **Step 2: Entwurf.** Am Ende ein Abschnitt „Im Plan entschieden (28.11.2026)“ mit E-P1 bis E-P3, E-P5 und E-P6, je ein Satz samt Grund. CLAUDE.md verlangt den Nachzug.
 - [ ] **Step 3: Hilfe** (`src/hilfe/inhalt.tsx`, Abschnitt `einkauf`, `woraufAchten`). Ein neuer Listenpunkt nach dem zur Probe, wörtlich:
-  „Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer; gibt es den Lieferanten schon, ist er vorgewählt.“
+  „Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer; ist ein Lieferant mit passendem Namen angelegt, wird er vorgewählt; sonst ist „Lieferant neu anlegen“ mit dem Namen des Geschäfts vorbelegt.“
 - [ ] **Step 4: CLAUDE.md**, Abschnitt Schichtung, direkt nach dem Absatz zu `src/einkauf/kassenzettel/`:
   „`src/einkauf/kassenzettel/vorlagen/` hält nur Daten: je Geschäft eine Vorlage ohne Funktion, dazu `index.ts` mit Liste und Nachschlagen. Es importiert nur `../typen` per `import type` und seine Geschwister; angewendet werden die Vorlagen von `erkennung.ts` und `vorlagenleser.ts` eine Ebene höher.“
 - [ ] **Step 5: Gesamtlauf**
@@ -655,6 +655,7 @@ Gemessen am 28.11.2026 in Chromium 151.0.7922.34 durch Nachparsen der gespeicher
 - Texte des Branches gleich den gespeicherten (Task 7, Step 1): 12 / 12 (Kontrolle `true` bei allen drei Fotos)
 - Invariante „ohne Vorlage tiefengleich“: 0 Verstöße bei 359 Texten (363 Texte insgesamt, entdoppelt nach Foto und Text, nur Chromium; 4 mit erkannter Vorlage, alle am Getränkehaus-Foto)
 - Neu still: 0 (über alle Fotos)
+- Gemessen nur in Chromium (363 Texte); die 711 gespeicherten Texte verteilen sich auf Chromium und WebKit.
 - Fürstenberg: in keinem der 4 Texte eine Vorlage erkannt (Review Focus 1).
 
 Bewertet wird gegen die Grundwahrheit des Fotos; „still“ heißt: Probe stimmt, aber ein Posten falsch oder fehlend. Die Hoffmann-, Lidl- und IMG-Zeilen tragen Vorlagen nie und bleiben unverändert; ihre Zählung zeigt nur, dass sich nichts verschiebt.

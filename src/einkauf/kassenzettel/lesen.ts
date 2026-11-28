@@ -457,5 +457,6 @@ export function leseZettel(text: string): GelesenerZettel {
     davon: { wareCent: nachlauf.wareCent, pfandCent: nachlauf.pfandCent },
     datum: leseDatum(zeilen),
     vorlage: null,
+    geschaeft: null,
   }
 }
