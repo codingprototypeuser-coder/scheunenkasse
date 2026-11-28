@@ -83,6 +83,27 @@ Guard — nie durch die Oberflaeche.
   sie beruehrt: `node scripts/auth-konfig.mjs prod` (Runbook 1.1). Wer nur den
   Hook schaltet, baut ein Projekt, das beim dritten Ruecksetzversuch eines
   Abends versagt.
+- **Die Edge Function `mail-versand` ist die einzige Ausnahme vom Grundsatz**
+  (Spezifikation 3.23, seit 28.11.2026; der Hook oben laeuft in der
+  Datenbank und ist keine). Sie ist Code ausserhalb der Datenbank mit einem
+  Geheimnis (SMTP-Passwort), und deshalb ist sie eng geschnitten: Sie
+  **entscheidet nichts**. Empfaenger, Anlass und Zahlen kommen allein aus
+  `public.mail_abholen`, Texte und PDF allein aus `src/lib/mailinhalt.ts`;
+  quittiert wird ueber `public.mail_quittieren`. Beide Funktionen tragen
+  `revoke all ... from public, anon, authenticated` und genau ein
+  `grant execute ... to service_role`. **Die Grenze zieht der Code der
+  Funktion:** `service_role` selbst umgeht RLS und duerfte weit mehr. Wer der Funktion eine eigene Regel
+  gibt (einen Empfaenger, einen Satz, eine Zahl), baut den Fehler, den diese
+  Ausnahme ausschliessen soll.
+- Ihre Secrets und die Vault-Eintraege setzt **nur**
+  `node scripts/mail-konfig.mjs <dev|prod> --setzen`, per `fetch` an die
+  Management-API; nie `supabase secrets set NAME=WERT` (der Wert stuende in
+  `argv`). Der geteilte Schluessel entsteht in der Datenbank und steht in
+  keinem SQL-Text. Funktion und Secrets reisen weder mit einer Migration noch
+  mit dem Merge (Runbook 1.1). Das Skript bricht mit Exit 4 ab, sobald
+  PostgREST `net` oder `cron` ausliefert: Die Rechte von `pg_net` im Schema
+  `net` sind Supabase-Vorgabe und fuer `postgres` nicht entziehbar, der
+  Schutz ist allein, dass dorthin kein Weg von aussen fuehrt.
 
 ## Geld und Zeit
 
@@ -155,6 +176,20 @@ sind erlaubt, weil der Übersetzer sie entfernt. Ein statischer Import zöge die
 Bibliothek in den App-Chunk. `npm run texterkennung:build` prüft am gebauten
 App-Chunk und am Einstieg, dass keine Spur davon dort landet — an zwei
 Kennwörtern aus tesseract.js, mit Gegenprobe am nachgeladenen Chunk.
+
+`supabase/functions/mail-versand/` importiert aus `src/` ausschliesslich die
+geteilten Module `src/lib/money.ts`, `datetime.ts`, `anlass.ts`,
+`artikelname.ts`, `bargeldtext.ts`, `monatsbericht.ts` und `mailinhalt.ts`
+(dazu `mailinhalt.fixtures.ts`, nur fuer `pdf_test.ts`). Diese importieren
+untereinander **mit Endung `.ts`**, auch `import type`: Der Deploy buendelt
+einen Import ohne Endung nicht und faellt erst dort um, nicht in Vitest oder
+tsc (gemessen am 27.11.2026). `scripts/funktion-importe.mjs` haelt Liste und
+Endungen fest und laeuft in `npm run test:tools`. Kein deutscher Satz in
+`supabase/functions/`: Jeder Text, den jemand in Mail oder PDF liest, steht in
+`src/lib/mailinhalt.ts`, wo `text:woerter`, `text:umlaute` und Vitest ihn
+messen. Geprueft wird die Funktion mit
+`deno check|test --frozen --config supabase/functions/mail-versand/deno.json`;
+ohne `--config` nimmt Deno das `package.json` der Wurzel (TS2307).
 
 `src/druck/` ist die Hülle der Druckseiten und importiert nur `components/`
 und `lib/`. Die Druckseiten selbst liegen unter `src/pages/druck/`; sie
