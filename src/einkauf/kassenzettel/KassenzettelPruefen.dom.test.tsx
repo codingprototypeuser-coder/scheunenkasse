@@ -56,6 +56,7 @@ interface Optionen {
   ladeHinweis?: string | null
   merkHinweise?: readonly string[]
   zuordnungenLaden?: boolean
+  doppelt?: { lieferdatum: string; summeCent: number } | null
   /** Die Getraenke nur fuer die Komponente; uebernimm rechnet weiter mit allen. */
   getraenke?: readonly ZettelGetraenk[]
 }
@@ -93,6 +94,7 @@ function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
         ladeHinweis={optionen.ladeHinweis ?? null}
         merkHinweise={optionen.merkHinweise ?? []}
         zuordnungenLaden={optionen.zuordnungenLaden ?? false}
+        doppelt={optionen.doppelt ?? null}
         onLieferantNeu={onLieferantNeu}
         onGetraenkWaehlen={onGetraenkWaehlen}
         onUebernehmen={onUebernehmen}
@@ -513,5 +515,32 @@ describe('KassenzettelPruefen, während die Zuordnungen laden (Ruling 10)', () =
     zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' } })
     expect(screen.queryByText('Gemerkte Zuordnungen werden geladen …')).toBeNull()
     expect(screen.getByRole('button', { name: 'Offene weglassen' }).getAttribute('aria-describedby')).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen: Warnung vor doppelter Erfassung', () => {
+  const SATZ = /^Bei diesem Lieferanten gibt es am 27\.11\.2026 schon einen Einkauf über 3,26\s€\. Ist das derselbe Kassenzettel\?$/
+
+  it('zeigt den Satz als Status in der Fußleiste, vor „Übernommen werden“, und sperrt nichts', () => {
+    const { onUebernehmen } = zeige(fixture('lidl-2018'), {
+      vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' },
+      doppelt: { lieferdatum: '2026-11-27', summeCent: 326 },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    // Der Betrag steht in eigenem Element: getByText sieht nur den Eigentext.
+    const hinweis = screen.getAllByRole('status').find((el) => SATZ.test(el.textContent))
+    if (hinweis === undefined) throw new Error('Satz fehlt')
+    expect(hinweis.tagName).toBe('P')
+    expect(hinweis.textContent).toMatch(SATZ)
+    const uebernommen = screen.getByText(/^Übernommen werden/)
+    expect(hinweis.compareDocumentPosition(uebernommen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(uebernehmenKnopf().getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(uebernehmenKnopf())
+    expect(onUebernehmen).toHaveBeenCalledTimes(1)
+  })
+
+  it('zeigt ohne doppelt keinen solchen Satz', () => {
+    zeige(fixture('lidl-2018'))
+    expect(screen.queryByText(/Ist das derselbe Kassenzettel/)).toBeNull()
   })
 })

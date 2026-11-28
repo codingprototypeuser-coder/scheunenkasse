@@ -48,6 +48,9 @@ export interface GelesenerZettel {
 // importiert data/ nicht.
 export interface ZettelGetraenk { id: string; bezeichnung: string; groesse: string | null; gebindeGroesse: number; aktiv: boolean }
 export interface ZettelLieferant { id: string; name: string; aktiv: boolean }
+// Ein schon gebuchter Einkauf des Lieferanten an einem Tag; Lieferung aus
+// src/data/wareneingang.ts passt strukturell (Warnung vor doppelter Erfassung).
+export interface ZettelEinkauf { id: string; summeCent: number }
 export interface ZettelKategorie { id: string; bezeichnung: string; aktiv: boolean }
 
 export interface GemerkteZuordnung { schluessel: string; zetteltext: string; artikelId: string | null; gebindeGroesse: number | null; geaendertAm: string; geaendertVon: string }

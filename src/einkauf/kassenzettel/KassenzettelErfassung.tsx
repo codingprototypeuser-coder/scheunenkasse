@@ -6,6 +6,7 @@ import type { Vorbereitet } from '../../lib/bildvorbereitung'
 import { zuAppError } from '../../lib/errors'
 import { FEHLER_SATZ, starteLeser, TexterkennungsFehler } from '../../lib/texterkennung'
 import type { Fehlerart, Fortschritt, Leser } from '../../lib/texterkennung'
+import { istKalendertag } from '../../lib/datetime'
 import { useAsync } from '../../lib/useAsync'
 import { sichtbareEinheit } from '../einheit'
 import type { ErfassungsPosition } from '../typen'
@@ -21,6 +22,7 @@ import type { PruefAktion } from './pruefen'
 import type {
   GelesenerZettel,
   GetraenkNeuEingabe,
+  ZettelEinkauf,
   ZettelGetraenk,
   ZettelKategorie,
   ZettelLieferant,
@@ -52,6 +54,7 @@ interface Seite {
   lieferanten: readonly ZettelLieferant[]
   getraenke: readonly ZettelGetraenk[]
   ladeZuordnungen: (lieferantId: string, texte: readonly string[]) => Promise<ZuordnungenAntwort>
+  ladeEinkaeufe: (lieferantId: string, lieferdatum: string) => Promise<readonly ZettelEinkauf[]>
   ladeKategorien: () => Promise<readonly ZettelKategorie[]>
   speichereGetraenk: (e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>
   speichereLieferant: (name: string) => Promise<ZettelLieferant>
@@ -309,6 +312,7 @@ function Pruefung({
   lieferanten,
   getraenke,
   ladeZuordnungen,
+  ladeEinkaeufe,
   ladeKategorien,
   speichereGetraenk,
   speichereLieferant,
@@ -346,9 +350,9 @@ function Pruefung({
   // Referenz wie in Dialog.tsx: Die Seite schreibt ladeZuordnungen inline,
   // und als Abhaengigkeit liefe das Laden nach jedem Rendern neu; ein neu
   // angelegtes Getraenk loeste eine zweite Abfrage aus.
-  const rueckrufe = useRef({ ladeZuordnungen, getraenke: alleGetraenke })
+  const rueckrufe = useRef({ ladeZuordnungen, ladeEinkaeufe, getraenke: alleGetraenke })
   useEffect(() => {
-    rueckrufe.current = { ladeZuordnungen, getraenke: alleGetraenke }
+    rueckrufe.current = { ladeZuordnungen, ladeEinkaeufe, getraenke: alleGetraenke }
   })
 
   // Die Zuordnungen NACH dem Lesen und dem Lieferantenvorschlag, je Lieferant.
@@ -378,6 +382,32 @@ function Pruefung({
     }
   }, [lieferantId, warentexte])
 
+  // Die Summen der Einkaeufe dieses Lieferanten an diesem Tag, fuer die weiche
+  // Warnung vor doppelter Erfassung (E-P7). Je Paar (Lieferant, Datum) und nur
+  // mit gewaehltem Lieferanten und gueltigem Kalendertag: ladeLieferungen
+  // liesse ein leeres Datum als Filter weg und lieferte alle Einkaeufe.
+  const { lieferdatum } = zustand
+  const [einkaeufe, setEinkaeufe] = useState<{ lieferantId: string; lieferdatum: string; summen: number[] } | null>(null)
+  useEffect(() => {
+    if (lieferantId === '' || !istKalendertag(lieferdatum)) return
+    let aktuell = true
+    const lade = rueckrufe.current.ladeEinkaeufe
+    void new Promise<readonly ZettelEinkauf[]>((loese) => {
+      loese(lade(lieferantId, lieferdatum))
+    }).then(
+      (antwort) => {
+        if (aktuell) setEinkaeufe({ lieferantId, lieferdatum, summen: antwort.map((e) => e.summeCent) })
+      },
+      (fehler: unknown) => {
+        if (!aktuell) return
+        console.warn('Die Einkäufe dieses Tages ließen sich nicht laden; der Hinweis auf eine doppelte Erfassung entfällt.', fehler)
+      },
+    )
+    return () => {
+      aktuell = false
+    }
+  }, [lieferantId, lieferdatum])
+
   // Steht ein Ladefehler, gehoert er zum aktuellen Lieferanten: Eine spaete
   // Ablehnung eines vorigen verwirft `aktuell`, und der Wechsel raeumt ihn ab.
   const ladeHinweis = ladeFehler === null ? null : ladeFehler.satz
@@ -403,6 +433,14 @@ function Pruefung({
     () => uebernimm(formular, uebernahmeZeilen(zustand, zettel), kastengroessen),
     [formular, zustand, zettel, kastengroessen],
   )
+  const doppelt =
+    einkaeufe !== null &&
+    einkaeufe.lieferantId === lieferantId &&
+    einkaeufe.lieferdatum === lieferdatum &&
+    uebernahme.uebernommenCent > 0 &&
+    einkaeufe.summen.includes(uebernahme.uebernommenCent)
+      ? { lieferdatum, summeCent: uebernahme.uebernommenCent }
+      : null
   const merk = merkAuftrag(zustand, zettel, alleGetraenke, ladeHinweis !== null)
 
   function postenVon(nr: number): ZettelPosten {
@@ -451,6 +489,7 @@ function Pruefung({
         ladeHinweis={ladeHinweis}
         merkHinweise={merk.hinweise}
         zuordnungenLaden={zuordnungenLaden}
+        doppelt={doppelt}
         onLieferantNeu={() => setLieferantNeu(true)}
         onGetraenkWaehlen={setWahlFuer}
         onUebernehmen={() =>

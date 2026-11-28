@@ -19,7 +19,7 @@ import { ladeZuordnungen, merkeZuordnungen } from '../../data/kassenzettel'
 import { ladeKategorien } from '../../data/kategorie'
 import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
-import { bucheWareneingang } from '../../data/wareneingang'
+import { bucheWareneingang, ladeLieferungen } from '../../data/wareneingang'
 import type { BuchenAuftrag } from '../../data/wareneingang'
 import {
   EINHEIT_NAME,
@@ -754,6 +754,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           lieferanten={lieferanten}
           getraenke={artikel}
           ladeZuordnungen={(fuer, zetteltexte) => ladeZuordnungen(client, fuer, zetteltexte)}
+          ladeEinkaeufe={(fuer, tag) => ladeLieferungen(client, { lieferantId: fuer, vonDatum: tag, bisDatum: tag })}
           ladeKategorien={() => ladeKategorien(client)}
           speichereGetraenk={legeGetraenkAn}
           speichereLieferant={legeLieferantAn}

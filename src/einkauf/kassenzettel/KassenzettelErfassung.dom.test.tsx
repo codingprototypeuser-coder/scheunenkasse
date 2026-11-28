@@ -20,6 +20,7 @@ import { KassenzettelErfassung } from './KassenzettelErfassung'
 import type {
   GemerkteZuordnung,
   GetraenkNeuEingabe,
+  ZettelEinkauf,
   ZettelGetraenk,
   ZettelKategorie,
   ZettelLieferant,
@@ -93,11 +94,14 @@ function attrappen(text: string = FIXTUREN['lidl-2018']): Attrappen {
   }
 }
 
+type LadeEinkaeufe = (lieferantId: string, lieferdatum: string) => Promise<readonly ZettelEinkauf[]>
+
 interface Optionen {
   wz?: Attrappen
   lieferantId?: string
   lieferanten?: readonly ZettelLieferant[]
   ladeZuordnungen?: Mock<LadeZuordnungen>
+  ladeEinkaeufe?: Mock<LadeEinkaeufe>
   ladeKategorien?: Mock<() => Promise<readonly ZettelKategorie[]>>
   speichereGetraenk?: Mock<(e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>>
   speichereLieferant?: Mock<(name: string) => Promise<ZettelLieferant>>
@@ -109,6 +113,7 @@ interface Optionen {
 function zeige(o: Optionen = {}) {
   const wz = o.wz ?? attrappen()
   const ladeZuordnungen = o.ladeZuordnungen ?? vi.fn<LadeZuordnungen>().mockResolvedValue(antwort([]))
+  const ladeEinkaeufe = o.ladeEinkaeufe ?? vi.fn<LadeEinkaeufe>().mockResolvedValue([])
   const ladeKategorien = o.ladeKategorien ?? vi.fn<() => Promise<readonly ZettelKategorie[]>>().mockResolvedValue([K1])
   const speichereGetraenk =
     o.speichereGetraenk ?? vi.fn<(e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>>().mockResolvedValue(G7)
@@ -137,6 +142,7 @@ function zeige(o: Optionen = {}) {
         lieferanten={lieferanten}
         getraenke={getraenke}
         ladeZuordnungen={(id, texte) => ladeZuordnungen(id, texte)}
+        ladeEinkaeufe={(id, tag) => ladeEinkaeufe(id, tag)}
         ladeKategorien={() => ladeKategorien()}
         speichereGetraenk={async (e) => {
           const g = await speichereGetraenk(e)
@@ -164,7 +170,7 @@ function zeige(o: Optionen = {}) {
       <Huelle />
     ),
   )
-  return { wz, ladeZuordnungen, ladeKategorien, speichereGetraenk, speichereLieferant, onUebernehmen, onVerwerfen }
+  return { wz, ladeZuordnungen, ladeEinkaeufe, ladeKategorien, speichereGetraenk, speichereLieferant, onUebernehmen, onVerwerfen }
 }
 
 const pruefung = () => screen.findByRole('heading', { name: 'Kassenzettel prüfen' })
@@ -839,5 +845,99 @@ describe('KassenzettelErfassung: Dialoge', () => {
     await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
     expect(ladeZuordnungen).toHaveBeenCalledTimes(1)
     expect(wz.bereiteVor).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('KassenzettelErfassung: doppelte Erfassung', () => {
+  const SATZ = /^Bei diesem Lieferanten gibt es am 16\.02\.2018 schon einen Einkauf über 0,38\s€\. Ist das derselbe Kassenzettel\?$/
+  // Der Betrag steht in eigenem Element: getByText sieht nur den Eigentext.
+  const satzDa = (el: Element | null) => el?.getAttribute('role') === 'status' && SATZ.test(el.textContent)
+  const WASSER = () =>
+    vi.fn<LadeZuordnungen>().mockResolvedValue(antwort([gemerkt('mineralwasserstill', 'g2', 1)]))
+  const bereit = async () => {
+    await pruefung()
+    await waitFor(() => expect(within(zeile(3)).getByText('Erkannt')).toBeDefined())
+  }
+
+  it('D1: eine Lieferung mit derselben Summe am selben Tag zeigt den Satz, einmal abgefragt, und sperrt nicht', async () => {
+    const ladeEinkaeufe = vi.fn<LadeEinkaeufe>().mockResolvedValue([{ id: 'w1', summeCent: 38 }])
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue(
+      antwort([
+        gemerkt('milchmischgetraenk', null, null),
+        gemerkt('biohaferdrink', null, null),
+        gemerkt('jacobskraenkraeftig', null, null),
+        gemerkt('mineralwasserstill', 'g2', 1),
+      ]),
+    )
+    const { onUebernehmen } = zeige({ lieferantId: 'l1', ladeZuordnungen, ladeEinkaeufe })
+    await bereit()
+    expect(await screen.findByText((_, el) => satzDa(el))).toBeDefined()
+    expect(ladeEinkaeufe).toHaveBeenCalledTimes(1)
+    expect(ladeEinkaeufe).toHaveBeenCalledWith('l1', '2018-02-16')
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(onUebernehmen).toHaveBeenCalledTimes(1)
+  })
+
+  it('D2: eine andere Summe zeigt keinen Satz', async () => {
+    const ladeEinkaeufe = vi.fn<LadeEinkaeufe>().mockResolvedValue([{ id: 'w1', summeCent: 39 }])
+    zeige({ lieferantId: 'l1', ladeZuordnungen: WASSER(), ladeEinkaeufe })
+    await bereit()
+    await waitFor(() => expect(ladeEinkaeufe).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText((_, el) => satzDa(el))).toBeNull()
+  })
+
+  it('D3: scheitert die Abfrage, steht kein Satz und die Konsole bekommt die Warnung', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const fehler = new AppError('Netz weg.', { klasse: 'netz' })
+    const ladeEinkaeufe = vi.fn<LadeEinkaeufe>().mockRejectedValue(fehler)
+    zeige({ lieferantId: 'l1', ladeZuordnungen: WASSER(), ladeEinkaeufe })
+    await bereit()
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(
+        'Die Einkäufe dieses Tages ließen sich nicht laden; der Hinweis auf eine doppelte Erfassung entfällt.',
+        fehler,
+      ))
+    expect(screen.queryByText(/Ist das derselbe Kassenzettel/)).toBeNull()
+    warn.mockRestore()
+  })
+
+  it('D4: ohne Lieferant wird nichts abgefragt', async () => {
+    const { ladeEinkaeufe } = zeige()
+    await pruefung()
+    expect(ladeEinkaeufe).not.toHaveBeenCalled()
+  })
+
+  it('D5: ein leeres Lieferdatum fragt nicht ab und zeigt keinen Satz (E-P7)', async () => {
+    const ladeEinkaeufe = vi.fn<LadeEinkaeufe>().mockResolvedValue([{ id: 'w1', summeCent: 38 }])
+    zeige({ lieferantId: 'l1', ladeZuordnungen: WASSER(), ladeEinkaeufe })
+    await bereit()
+    await screen.findByText((_, el) => satzDa(el))
+    fireEvent.change(screen.getByLabelText('Lieferdatum'), { target: { value: '' } })
+    expect(screen.queryByText((_, el) => satzDa(el))).toBeNull()
+    expect(ladeEinkaeufe).toHaveBeenCalledTimes(1)
+  })
+
+  it('D6: die späte Antwort für den vorigen Lieferanten zeigt keinen Satz', async () => {
+    const a = zurueckgehalten<readonly ZettelEinkauf[]>()
+    const ladeEinkaeufe = vi
+      .fn<LadeEinkaeufe>()
+      .mockReturnValueOnce(a.versprechen)
+      .mockResolvedValueOnce([])
+    zeige({ lieferantId: 'l1', ladeZuordnungen: WASSER(), ladeEinkaeufe })
+    await bereit()
+    fireEvent.change(lieferant(), { target: { value: 'l2' } })
+    await waitFor(() => expect(ladeEinkaeufe).toHaveBeenCalledTimes(2))
+    await act(async () => {
+      a.loese([{ id: 'w1', summeCent: 38 }])
+    })
+    expect(screen.queryByText((_, el) => satzDa(el))).toBeNull()
+  })
+
+  it('D7: ohne Zuordnung (Summe 0) zeigt eine Lieferung über 0 keinen Satz', async () => {
+    const ladeEinkaeufe = vi.fn<LadeEinkaeufe>().mockResolvedValue([{ id: 'w1', summeCent: 0 }])
+    zeige({ lieferantId: 'l1', ladeEinkaeufe })
+    await pruefung()
+    await waitFor(() => expect(ladeEinkaeufe).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/Ist das derselbe Kassenzettel/)).toBeNull()
   })
 })

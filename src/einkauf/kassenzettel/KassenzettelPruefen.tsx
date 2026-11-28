@@ -6,6 +6,7 @@ import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { artikelName } from '../../lib/artikelname'
+import { formatiereDatum } from '../../lib/datetime'
 import { unterschiedText } from '../../lib/money'
 import { pruefeZettel } from './proben'
 import type { Proben } from './proben'
@@ -38,6 +39,7 @@ export function KassenzettelPruefen({
   ladeHinweis,
   merkHinweise,
   zuordnungenLaden,
+  doppelt,
   onLieferantNeu,
   onGetraenkWaehlen,
   onUebernehmen,
@@ -62,6 +64,12 @@ export function KassenzettelPruefen({
    * Ein einzelnes „Weglassen“ bleibt, es ist eine bewusste Handlung.
    */
   zuordnungenLaden: boolean
+  /**
+   * Ein Einkauf dieses Lieferanten am selben Tag mit derselben Summe (E-P7),
+   * sonst null. Nur ein Hinweis: „Übernehmen“ bleibt frei. Der Satz steht nur,
+   * solange er gilt; ein stets vorhandener Status braeche die Proben darunter.
+   */
+  doppelt: { lieferdatum: string; summeCent: number } | null
   onLieferantNeu: () => void
   onGetraenkWaehlen: (nr: number) => void
   onUebernehmen: () => void
@@ -277,6 +285,12 @@ export function KassenzettelPruefen({
           Zeilen darunter nicht durchscheinen. */}
       <div className="sticky bottom-0 flex flex-col gap-2 border-t border-rand bg-grund py-3">
         <Summen proben={proben} />
+        {doppelt !== null && (
+          <p role="status" className="text-sm">
+            Bei diesem Lieferanten gibt es am {formatiereDatum(doppelt.lieferdatum)} schon einen Einkauf über{' '}
+            <Betrag cent={doppelt.summeCent} />. Ist das derselbe Kassenzettel?
+          </p>
+        )}
         <p>
           Übernommen werden <Betrag cent={uebernahme.uebernommenCent} />
           {liste === '' ? '.' : `, ohne ${liste}.`}

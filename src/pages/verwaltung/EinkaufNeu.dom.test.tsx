@@ -65,7 +65,7 @@ vi.mock('../../einkauf/kassenzettel/KassenzettelErfassung', () => ({
   },
 }))
 
-import { bucheWareneingang } from '../../data/wareneingang'
+import { bucheWareneingang, ladeLieferungen } from '../../data/wareneingang'
 import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
 import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import { merkeZuordnungen } from '../../data/kassenzettel'
@@ -957,6 +957,14 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' } },
     ])
     expect(props.formular.naechsteZeile).toBe(2)
+  })
+
+  it('F2b: fragt die Einkäufe eines Tages über ladeLieferungen mit Lieferant und Tag als Zeitraum ab', async () => {
+    await baue()
+    waehleFoto()
+    vi.mocked(ladeLieferungen).mockResolvedValue([])
+    await erfassung().ladeEinkaeufe('l1', '2026-11-27')
+    expect(ladeLieferungen).toHaveBeenCalledWith(CLIENT, { lieferantId: 'l1', vonDatum: '2026-11-27', bisDatum: '2026-11-27' })
   })
 
   it('F3: sperrt die Navigation mit dem Satz zum Kassenzettel und gibt sie beim Verwerfen frei', async () => {
