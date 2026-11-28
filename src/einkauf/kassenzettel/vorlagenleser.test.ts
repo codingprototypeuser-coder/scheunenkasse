@@ -168,6 +168,13 @@ describe('leseMitVorlage Getraenkehaus', () => {
     })
   })
 
+  it('unlesbare erste Namenszeile: Rest bleibt sichtbar, nicht im Kopf', () => {
+    const z = haus('Getraenkehaus Friesack', 'Xx 2 x 1,55 0,08 A', '3,10 0,16 3,26', 'Summe Ware 3,10', 'Ges.-Summe: EUR 3,26')
+    expect(z.posten).toEqual([])
+    expect(z.nichtZugeordnet).toEqual(['Xx 2 x 1,55 0,08 A', '3,10 0,16 3,26'])
+    expect(z.kopf).toEqual(['Getraenkehaus Friesack'])
+  })
+
   it('Datum, das kein Kalendertag ist, faellt auf den heutigen Weg zurueck', () => {
     const z: GelesenerZettel = haus('Datum 31 022026 1616', '24224 1 Carlsberg AF 0,0% 0,5 N1', '2 x 1,55 0,08 A', '3,10 0,16 3,26')
     expect(z.datum).toBeNull()

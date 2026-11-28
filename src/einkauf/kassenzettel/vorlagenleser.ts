@@ -165,7 +165,10 @@ export function leseMitVorlage(text: string, vorlage: Vorlage): GelesenerZettel 
   const zeilen = zeilenAus(text)
   const ende = [...vorlage.postenEnde, ...vorlage.summe.woerter, ...vorlage.summe.nie, ...vorlage.davon.ware, ...vorlage.davon.pfand]
 
-  const start = zeilen.findIndex((z) => passt(vorlage, 0, z) !== null)
+  // Der Block beginnt an der ersten Zeile, auf die IRGENDEINE Zeilenart passt:
+  // Ist die Namenszeile des ersten Postens unlesbar, bleiben seine Mengen- und
+  // Betragszeile sichtbar (nichtZugeordnet) und verschwinden nicht im Kopf.
+  const start = zeilen.findIndex((z) => vorlage.posten.some((_, i) => passt(vorlage, i, z) !== null))
   const blockEnde = start < 0 ? -1 : zeilen.findIndex((z, i) => i > start && beginntMit(z, ende))
   const bis = blockEnde < 0 ? zeilen.length : blockEnde
   const kopf = start < 0 ? zeilen : zeilen.slice(0, start)
