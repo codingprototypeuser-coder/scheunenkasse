@@ -1267,4 +1267,11 @@ Gemessen am 28.11.2026 durch Nachparsen derselben gespeicherten Texte (Bildvorbe
 | n_getraenkeland | `null` | `null` (gleich vorher) |
 | n_fuerstenberg | 25.11.2026 | 25.11.2026 (gleich vorher) |
 
-**Chrome des Inhabers (Controller-Schritt, Task 13 Step 3):** läuft (Controller, Playwright mit installiertem Google Chrome). Einzutragen: Version (`navigator.userAgent`), Datum, Kontrolle bei allen drei Fotos, Invariante, neu still, Datum richtig/falsch je Foto, App-Ablauf (Getränkehaus voll mit 27.11.2026).
+**Chrome des Inhabers (Controller-Schritt, Task 13 Step 3), 28.11.2026:** gemessen mit Playwright über den installierten Google Chrome (Kanal `chrome`, dieselbe Engine wie der Browser des Inhabers, `Chrome/158`), Pläne `kontrolle`, `nutzer28`, `neu` und `kern` (alle Fotos), danach `vorlagen-messung.ts --engine chrome`.
+- Kontrolle: byte-gleich bei allen Fotos.
+- 138 Texte, davon 134 ohne Vorlage: Invariante 0 Verstöße; neu still 0.
+- Fürstenberg und alle älteren Fotos: keine Vorlage.
+- Getränkehaus: Vorlage in 4 von 4 Texten; App-Ablauf voll (Summe 3,26 €, Ware 3,10 € + Pfand 0,16 €, Datum 27.11.2026).
+- Datum richtig/falsch/null vorher → nachher: Getränkehaus 1/0/3 → 3/0/1, Getränkeland 0/0/4 → 0/0/4, Fürstenberg 1/0/3 → 1/0/3. Falsche Daten: 0.
+- Getränkeland: unverändert (ein Posten 6,90 € samt Pfand, schon vorher still; bekannte Grenze).
+- Zusätzlich Ende-zu-Ende in der Vorschau (dev) im Chrome des Inhabers: Satz zum Geschäft, Datum „vom Zettel“, Menge je Zeile, „Erkannt am Kassenzettel.“ und der Hinweis auf doppelte Erfassung bestätigt; Fürstenberg nach Fix B1 ohne Vorwahl.
