@@ -67,10 +67,13 @@ async function bearbeite(a: Abhaengigkeiten, mail: AbgeholteMail): Promise<Ausga
     inhalt = mailinhalt(mail, a.umgebung.appUrl)
   } catch {
     // Nicht nur MailinhaltFehler: Auch ein roher TypeError aus unerwarteten
-    // Daten wird nicht besser, wenn man es spaeter noch einmal versucht.
-    // Deshalb verworfen mit dem Satz, der genau das sagt.
+    // Daten. Ein Fehlversuch, nicht verworfen (Ruling FR-I1): Meist ist die
+    // Funktion aelter als die Datenbank (neuer Enum-Wert, neue Form von
+    // bericht_daten). Nach fuenf Versuchen zaehlt die Zeile im Hinweis, und
+    // nach einem Redeploy holt „Erneut versuchen“ sie zurueck. Verworfen
+    // ginge sie still und endgueltig verloren.
     console.error('mail-versand: content unreadable', mail.id)
-    return { ergebnis: 'verworfen', fehler: INHALT_UNLESBAR }
+    return { ergebnis: 'fehler', fehler: INHALT_UNLESBAR }
   }
 
   let anhang: { dateiname: string; inhalt: Uint8Array } | null = null
@@ -102,6 +105,14 @@ export async function versende(a: Abhaengigkeiten): Promise<{ versendet: number;
     const zeilen = await a.abholen(ANZAHL)
 
     for (const mail of zeilen) {
+      // Ohne Kennung laesst sich nichts quittieren. Heute unerreichbar
+      // (jsonb_build_object liefert nie null); ohne diese Wache risse
+      // `mail.id` im catch unten den ganzen Lauf ab.
+      if (typeof mail !== 'object' || mail === null || typeof mail.id !== 'string') {
+        console.error('mail-versand: row without id')
+        zahl.gescheitert++
+        continue
+      }
       let ausgang: Ausgang
       try {
         ausgang = await bearbeite(a, mail)

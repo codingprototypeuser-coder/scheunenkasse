@@ -225,6 +225,15 @@ describe('Blatt der Abrechnung', () => {
     }])
   })
 
+  it('reicht einen unbekannten Entnahmezweck durch, wie die App ihn zeigt (FR-I1)', () => {
+    // Ein Enum-Wert, den dieser Stand noch nicht kennt: Die Mail bleibt
+    // lesbar, statt an einer zweiten Liste neben ENTNAHMEZWECKE zu scheitern.
+    const eintrag = { ...DATEN_ABRECHNUNG.geldeintraege[0], zweck: 'getraenke' }
+    const [tabelle] = abschnitt(blattVon(mailinhalt(abrechnungMit({}, [eintrag]), APP_URL)), BARGELD_TITEL)
+    if (tabelle?.art !== 'tabelle') throw new Error('Keine Tabelle')
+    expect(tabelle.zeilen[0]?.[1]).toBe('Geld entnommen · getraenke')
+  })
+
   it('sagt den Leersatz der Abrechnungsseite, wenn kein Bargeld bewegt wurde', () => {
     expect(abschnitt(blattVon(mailinhalt(abrechnungMit({}, []), APP_URL)), BARGELD_TITEL))
       .toEqual([{ art: 'satz', text: BARGELD_LEER }])
@@ -379,6 +388,7 @@ describe('Unlesbare Daten', () => {
     ['Zeitpunkt unlesbar', abrechnungMit({ abgeschlossen_am: 'gestern' })],
     ['ohne abgerechnet_von', abrechnungMit({ abgerechnet_von: undefined })],
     ['Geldeintrag mit unbekanntem Typ', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], typ: 'spende' }])],
+    ['Geldeintrag mit Zweck, der kein Text ist', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], zweck: 3 }])],
     ['Geldeintrag ohne Betrag', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], betrag_cent: null }])],
     ['bericht_daten kein Objekt', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, bericht_daten: 'x' } })],
     ['bericht_daten leer', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, bericht_daten: {} } })],
@@ -456,7 +466,7 @@ describe('Feste Saetze', () => {
   it('stehen woertlich fest', () => {
     expect(POSTFACH_FEHLT).toBe('Das Postfach ist noch nicht eingerichtet.')
     expect(DEV_NICHT_FREIGEGEBEN).toBe('In dev nicht freigegeben')
-    expect(INHALT_UNLESBAR).toBe('Die Daten dieser Mail sind unvollständig. Sie wird nicht verschickt.')
+    expect(INHALT_UNLESBAR).toBe('Die Daten dieser Mail passen nicht zur Versandfunktion.')
   })
 
   it('enthalten nirgends einen Gedankenstrich', () => {

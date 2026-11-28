@@ -18,9 +18,14 @@
  *
  * DIE ROHFORM WIRD HIER GEPRUEFT. Fehlt ein Pflichtfeld oder hat es den
  * falschen Typ, wirft das Modul MailinhaltFehler mit dem Satz
- * INHALT_UNLESBAR, statt eine Mail mit „unbekannt“ im Betreff zu bauen. Fehlende Zusatzfelder (anlass_art, anlass_notiz,
- * mitgezaehlt_von) gelten als nicht vorhanden, dieselbe Haltung wie
- * berichtDatenAusRoh.
+ * INHALT_UNLESBAR, statt eine Mail mit „unbekannt“ im Betreff zu bauen. Die
+ * Funktion quittiert das als Fehlversuch, nicht als verworfen (Ruling FR-I1):
+ * Meist ist die Funktion nur aelter als die Datenbank, und nach einem
+ * Redeploy holt „Erneut versuchen“ die Zeile zurueck. Fehlende Zusatzfelder
+ * (anlass_art, anlass_notiz, mitgezaehlt_von) gelten als nicht vorhanden,
+ * dieselbe Haltung wie berichtDatenAusRoh. Ein unbekannter Entnahmezweck
+ * wird durchgereicht wie in der App (zweckText); ein unbekannter Bargeldtyp
+ * nicht, weil bargeldbeschriftung ihn als „Trinkgeld“ beschriften wuerde.
  *
  * KEIN NAME IM MAILTEXT (F-73, wie der Teiltext): Der Mailtext nennt keine
  * erfasste Person. Das PDF zeigt die Namen, wie die Detailansicht sie
@@ -142,8 +147,12 @@ export interface TestDatenRoh {
 export const POSTFACH_FEHLT = 'Das Postfach ist noch nicht eingerichtet.'
 /** In dev geht nur an Adressen der Positivliste (Spezifikation 3.23). */
 export const DEV_NICHT_FREIGEGEBEN = 'In dev nicht freigegeben'
-/** Die Botschaft jedes MailinhaltFehlers. */
-export const INHALT_UNLESBAR = 'Die Daten dieser Mail sind unvollständig. Sie wird nicht verschickt.'
+/**
+ * Die Botschaft jedes MailinhaltFehlers. Die Zeile zaehlt als Fehlversuch und
+ * bleibt fuer „Erneut versuchen“ erreichbar; der Satz verspricht deshalb
+ * nicht, dass sie nie verschickt wird.
+ */
+export const INHALT_UNLESBAR = 'Die Daten dieser Mail passen nicht zur Versandfunktion.'
 
 /**
  * `daten` einer Zeile ist unlesbar. Die Botschaft ist der Satz fuer die
@@ -219,7 +228,18 @@ function zeitpunktOderNichts(o: Objekt, feld: string, stelle: string): string | 
 
 const ANLASSARTEN: readonly Anlassart[] = ['betrieb', 'probelauf', 'schulung', 'unbekannt']
 const BARGELDTYPEN: readonly Bargeldtyp[] = ['einlage', 'entnahme', 'trinkgeld']
-const ZWECKE: readonly Entnahmezweck[] = ['feier', 'baumaterial', 'einkauf', 'sonstiges']
+
+/**
+ * Der Zweck einer Entnahme: null, wenn keiner da ist; sonst der Text, wie er
+ * kommt. KEINE ZWEITE LISTE NEBEN ENTNAHMEZWECKE: Ein neuer Enum-Wert, den
+ * dieser Stand nicht kennt, macht die Mail nicht unlesbar, sondern steht als
+ * Rohwert da, wie die App ihn zeigt (zweckText faellt auf ihn zurueck). Der
+ * Typ ist an dieser einen Stelle eine Behauptung; zweckText faengt sie ab.
+ */
+function zweckOderNichts(o: Objekt, stelle: string): Entnahmezweck | null {
+  const zweck = textOderNichts(o, 'zweck', stelle)
+  return zweck === null ? null : (zweck as Entnahmezweck)
+}
 
 /**
  * Ein unbekannter Wert gilt als nicht vorhanden, wie in berichtDatenAusRoh:
@@ -261,8 +281,6 @@ function abrechnungAusRoh(wert: unknown): { abrechnung: GepruefteAbrechnung; gel
     const g = objekt(roh, stelle)
     const typ = BARGELDTYPEN.find((t) => t === g.typ)
     if (typ === undefined) throw new MailinhaltFehler(`${stelle}.typ`)
-    const zweck = g.zweck === null || g.zweck === undefined ? null : ZWECKE.find((z) => z === g.zweck)
-    if (zweck === undefined) throw new MailinhaltFehler(`${stelle}.zweck`)
     return {
       id: zeichenkette(g, 'id', stelle),
       typ,
@@ -272,7 +290,7 @@ function abrechnungAusRoh(wert: unknown): { abrechnung: GepruefteAbrechnung; gel
       nachtraeglich: wahrheit(g, 'nachtraeglich', stelle),
       person: zeichenkette(g, 'person', stelle),
       kommentar: textOderNichts(g, 'kommentar', stelle),
-      zweck,
+      zweck: zweckOderNichts(g, stelle),
     }
   })
   return { abrechnung, geldeintraege }

@@ -170,19 +170,44 @@ Deno.test('SMTP-Fehler quittiert mit versandfehlerSatz', async () => {
   assert.deepEqual(zahl, { versendet: 1, gescheitert: 1, verworfen: 0 })
 })
 
-Deno.test('unlesbare Daten verwirft', async () => {
+Deno.test('unlesbare Daten sind ein Fehlversuch, nicht verworfen (FR-I1)', async () => {
+  // Als fehler bleibt die Zeile offen: Nach fuenf Versuchen zaehlt sie im
+  // Hinweis, und nach einem Redeploy holt „Erneut versuchen“ sie zurueck.
   const kaputt = { ...MAIL_ABRECHNUNG, id: 'id-kaputt', daten: { abrechnung: {} } }
   const { a, p } = attrappe([[kaputt, MAIL_TEST]])
   const zahl = await mitKonsole(p, () => versende(a))
   assert.deepEqual(p.quittiert, [
-    { id: 'id-kaputt', ergebnis: 'verworfen', fehler: INHALT_UNLESBAR },
+    { id: 'id-kaputt', ergebnis: 'fehler', fehler: INHALT_UNLESBAR },
     { id: MAIL_TEST.id, ergebnis: 'versendet', fehler: null },
   ])
-  assert.deepEqual(zahl, { versendet: 1, gescheitert: 0, verworfen: 1 })
+  assert.deepEqual(zahl, { versendet: 1, gescheitert: 1, verworfen: 0 })
+  assert.equal(INHALT_UNLESBAR, 'Die Daten dieser Mail passen nicht zur Versandfunktion.')
   assert.ok(p.konsole.some((z) => z.startsWith('error: ') && z.includes('id-kaputt')))
 })
 
-Deno.test('ein anderer Fehler aus mailinhalt verwirft ebenso und haelt den Lauf nicht an', async () => {
+Deno.test('ein unbekannter Entnahmezweck geht hinaus, mit dem Rohwert im PDF (FR-I1)', async () => {
+  const roh = MAIL_ABRECHNUNG.daten as { abrechnung: unknown; geldeintraege: Record<string, unknown>[] }
+  const neu = {
+    ...MAIL_ABRECHNUNG,
+    id: 'id-neuer-zweck',
+    daten: { ...roh, geldeintraege: [{ ...roh.geldeintraege[0], zweck: 'getraenke' }] },
+  }
+  const { a, p } = attrappe([[neu]])
+  const zahl = await mitKonsole(p, () => versende(a))
+  assert.deepEqual(p.quittiert, [{ id: 'id-neuer-zweck', ergebnis: 'versendet', fehler: null }])
+  assert.deepEqual(zahl, { versendet: 1, gescheitert: 0, verworfen: 0 })
+  assert.ok(JSON.stringify(p.blaetter[0]).includes('Geld entnommen · getraenke'))
+})
+
+Deno.test('eine Zeile ohne Kennung haelt den Lauf nicht an', async () => {
+  const { a, p } = attrappe([[null as unknown as AbgeholteMail, MAIL_TEST]])
+  const zahl = await mitKonsole(p, () => versende(a))
+  assert.deepEqual(p.quittiert, [{ id: MAIL_TEST.id, ergebnis: 'versendet', fehler: null }])
+  assert.deepEqual(zahl, { versendet: 1, gescheitert: 1, verworfen: 0 })
+  assert.ok(p.konsole.includes('error: mail-versand: row without id'))
+})
+
+Deno.test('ein anderer Fehler aus mailinhalt ist ebenso ein Fehlversuch und haelt den Lauf nicht an', async () => {
   // Ein Getter, der einen rohen TypeError wirft: kein MailinhaltFehler.
   const kaputt = {
     ...MAIL_TEST,
@@ -194,7 +219,7 @@ Deno.test('ein anderer Fehler aus mailinhalt verwirft ebenso und haelt den Lauf 
   const { a, p } = attrappe([[kaputt, MAIL_ABRECHNUNG]])
   await mitKonsole(p, () => versende(a))
   assert.deepEqual(p.quittiert, [
-    { id: 'id-typeerror', ergebnis: 'verworfen', fehler: INHALT_UNLESBAR },
+    { id: 'id-typeerror', ergebnis: 'fehler', fehler: INHALT_UNLESBAR },
     { id: MAIL_ABRECHNUNG.id, ergebnis: 'versendet', fehler: null },
   ])
   assert.equal(p.gesendet.length, 1)

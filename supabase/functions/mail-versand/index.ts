@@ -69,7 +69,7 @@ Deno.serve((anfrage) => {
     abholen: async (anzahl) => {
       const { data, error } = await db.rpc('mail_abholen', { p_anzahl: anzahl })
       if (error || !Array.isArray(data)) throw new Error('mail_abholen')
-      // Die Form jeder Zeile prueft mailinhalt(); eine kaputte wird verworfen.
+      // Die Form jeder Zeile prueft mailinhalt(); eine kaputte ist ein Fehlversuch.
       return data as AbgeholteMail[]
     },
     quittieren: async (id, ergebnis, fehler) => {
