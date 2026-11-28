@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Mengenzeile, Zeilenteil } from './typen'
-import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, zerlegeZeile } from './zeile'
+import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, traegtBetrag, zerlegeZeile } from './zeile'
 
 // Die Eingaben sind echte Zeilen der Spike-Fixtures (Task 4 des Plans). Wo
 // der Plan nur Name, Cent und eine Marke nennt, gelten die uebrigen Felder
@@ -223,5 +223,24 @@ describe('packungAusText', () => {
 
   it.each(faelle)('liest aus %j die Packung %j', (text, erwartet) => {
     expect(packungAusText(text)).toBe(erwartet)
+  })
+})
+
+describe('traegtBetrag', () => {
+  it('erkennt einen Betrag mit Trenner', () => {
+    expect(traegtBetrag('3,10')).toBe(true)
+  })
+
+  it('liest 27 112026 1616 nicht als Betrag', () => {
+    expect(traegtBetrag('Datum 27 112026 1616')).toBe(false)
+  })
+
+  it('liest den Tag mit Punkt als Betrag 27.11', () => {
+    expect(traegtBetrag('Datum 27.11.2026')).toBe(true)
+  })
+
+  it('gibt zweimal hintereinander dasselbe Ergebnis (kein lastIndex)', () => {
+    expect(traegtBetrag('3,10')).toBe(true)
+    expect(traegtBetrag('3,10')).toBe(true)
   })
 })

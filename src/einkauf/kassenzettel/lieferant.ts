@@ -7,7 +7,7 @@ import type { ZettelLieferant } from './typen'
 const BUCHSTABEN = /[^\p{L}]+/gu
 
 /** Nur die Buchstabenfolge in Kleinschrift: "HOFF MANN" wird "hoffmann". */
-function buchstabenfolge(zeile: string): string {
+export function buchstabenfolge(zeile: string): string {
   return zeile.toLocaleLowerCase('de-DE').replace(BUCHSTABEN, '')
 }
 

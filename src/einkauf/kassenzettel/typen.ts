@@ -40,6 +40,7 @@ export interface GelesenerZettel {
   summeQuelle: 'summenzeile' | 'gegeben_minus_rueckgeld' | 'kartenbetrag' | null
   davon: { wareCent: number | null; pfandCent: number | null }
   datum: string | null            // 'JJJJ-MM-TT'
+  vorlage: string | null          // kennung der erkannten Vorlage oder null (allgemeine Lesefunktion)
 }
 
 // Artikel, Lieferant und Kategorie aus src/data/ passen strukturell auf die
@@ -56,3 +57,18 @@ export interface MerkAuftrag { merken: MerkEintrag[]; vergessen: string[] }
 
 /** Was der Dialog "Getraenk neu anlegen" der Seite zum Speichern uebergibt. */
 export interface GetraenkNeuEingabe { id: string; bezeichnung: string; groesse: string | null; kategorieId: string; gebindeGroesse: number; preisCent: number | null }
+
+/** Eine Zeilenart eines Vorlagenpostens: ein Ausdruck mit benannten Gruppen, ohne Flag g oder y. */
+export interface Zeilenart { art: 'name' | 'menge' | 'betrag'; muster: RegExp }
+
+/** Ein Geschaeft als Daten: woran man es erkennt und wie seine Postenzeilen aussehen. Keine Funktionen. */
+export interface Vorlage {
+  kennung: string                                   // ASCII, [a-z0-9-]
+  name: string
+  erkennung: { nummern: readonly string[]; woerter: readonly (readonly string[])[] }  // woerter[0] = Geschaeftsname
+  summe: { woerter: readonly string[]; nie: readonly string[] }                       // Kleinschrift, Vorrangfolge
+  davon: { ware: readonly string[]; pfand: readonly string[] }
+  posten: readonly Zeilenart[]                       // erste Zeilenart beginnt den Posten
+  postenEnde: readonly string[]
+  datum: RegExp                                      // Gruppen tag, monat, jahr
+}

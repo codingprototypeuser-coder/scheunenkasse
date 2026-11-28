@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import { erkenneVorlage } from './erkennung'
+import { FIXTUREN } from './fixtures'
+
+const zeilen = (...z: string[]) => z.join('\n')
+
+describe('erkenneVorlage', () => {
+  it('erkennt ueber die Nummer, auch als letzte Zeile hinter Betraegen', () => {
+    expect(erkenneVorlage(zeilen('Irgendwas', '1,00', '2,00', 'StNr: 4079/184/00804'))?.kennung).toBe('getraenkeland-friesack')
+    expect(erkenneVorlage(zeilen('Irgendwas', '1,00', '2,00', 'Unsere USt-ID DE203465027'))?.kennung).toBe('getraenkehaus-friesack')
+  })
+
+  it('erkennt ueber Woerter im Kopf, auch mit ae', () => {
+    expect(erkenneVorlage(zeilen('Getränkehaus Friesack', 'Hamburger Str. 10', '1,00'))?.kennung).toBe('getraenkehaus-friesack')
+    expect(erkenneVorlage(zeilen('Getraenkehaus Friesack', 'Hamburger Str. 10', '1,00'))?.kennung).toBe('getraenkehaus-friesack')
+  })
+
+  it('Review Focus 1: ein anderes Geschaeft in Friesack ergibt keine Vorlage', () => {
+    expect(erkenneVorlage(zeilen('Gebr. Fürstenberg GmbH', 'Klessener Straße 35a', '14662 Friesack', 'DachZ Klammer 59,21'))).toBeNull()
+    expect(erkenneVorlage(zeilen('Hamburger Str. 10', '14662 Friesack', '1,00'))).toBeNull()
+  })
+
+  it('der Kopf endet an der ersten Betragszeile', () => {
+    expect(erkenneVorlage(zeilen('1,00', 'Getränkehaus Friesack', 'Hamburger Str. 10'))).toBeNull()
+  })
+
+  it('der Kopf hat hoechstens 20 Zeilen', () => {
+    const fuell = Array.from({ length: 20 }, (_, i) => `Fuellzeile ${String.fromCharCode(97 + i)}`)
+    expect(erkenneVorlage(zeilen(...fuell, 'Getränkehaus Friesack', 'Hamburger Str. 10'))).toBeNull()
+  })
+
+  it('zwei passende Vorlagen ergeben keine', () => {
+    expect(erkenneVorlage(zeilen('Kopf', '1,00', 'DE203465027', 'StNr 4079/184/00804'))).toBeNull()
+  })
+
+  it.each(Object.entries(FIXTUREN))('Fixture %s erkennt keine Vorlage', (_n, text) => {
+    expect(erkenneVorlage(text)).toBeNull()
+  })
+})

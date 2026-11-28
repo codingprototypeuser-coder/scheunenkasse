@@ -388,7 +388,7 @@ function leseNachlauf(zeilen: readonly string[], ab: number | null): Nachlauf {
 }
 
 /** Regel 12: das erste gueltige Datum des ganzen Zettels als 'JJJJ-MM-TT'. */
-function leseDatum(zeilen: readonly string[]): string | null {
+export function leseDatum(zeilen: readonly string[]): string | null {
   for (const zeile of zeilen) {
     for (const treffer of zeile.matchAll(DATUM)) {
       const [, tag = '', monat = '', jahrText = ''] = treffer
@@ -401,13 +401,17 @@ function leseDatum(zeilen: readonly string[]): string | null {
   return null
 }
 
-/** Liest den erkannten Text eines Kassenzettels. */
-export function leseZettel(text: string): GelesenerZettel {
-  // Regel 1, erster Teil
-  const zeilen = text
+/** Regel 1, erster Teil: Zeilen trennen, Leerraum zusammenfassen, leere Zeilen weglassen. */
+export function zeilenAus(text: string): string[] {
+  return text
     .split('\n')
     .map((z) => z.replace(/\s+/g, ' ').trim())
     .filter((z) => z !== '')
+}
+
+/** Liest den erkannten Text eines Kassenzettels. */
+export function leseZettel(text: string): GelesenerZettel {
+  const zeilen = zeilenAus(text)
 
   const block = leseBlock(zeilen)
   const { eintraege, nichtZugeordnet } = block
@@ -452,5 +456,6 @@ export function leseZettel(text: string): GelesenerZettel {
     summeQuelle,
     davon: { wareCent: nachlauf.wareCent, pfandCent: nachlauf.pfandCent },
     datum: leseDatum(zeilen),
+    vorlage: null,
   }
 }

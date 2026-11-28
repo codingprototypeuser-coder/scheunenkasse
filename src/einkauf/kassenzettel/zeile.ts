@@ -64,6 +64,16 @@ const ANGEKLEBT = /(\d[,.]\d{2})([48])(?=[\s*«»+xX€£|\]{}ß&!]*$)/
  */
 const BETRAG = /(?<![\d,.])-?\d{1,4}[,.]\d{2}-?(?!\d)/g
 
+/**
+ * Wahr, wenn die Zeile einen Betrag nach Regel 6 traegt. Eine nicht-globale
+ * Kopie von BETRAG: BETRAG traegt g, und .test verschoebe dort lastIndex.
+ */
+const BETRAG_EINMAL = new RegExp(BETRAG.source)
+
+export function traegtBetrag(zeile: string): boolean {
+  return BETRAG_EINMAL.test(zeile)
+}
+
 /** Regel 6: die Stoerzeichen und der Leerraum um ein Steuerkennzeichen, als Quelle fuer mehrere Muster. */
 const STOERZEICHEN = String.raw`[\s*«»+xX€£|\]{}ß&!]`
 
