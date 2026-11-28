@@ -13,7 +13,7 @@ import type { ZettelLieferant } from './typen'
 import { leseZettelMitVorlagen } from './wahl'
 
 const LIEFERANTEN: ZettelLieferant[] = [
-  { id: 'l1', name: 'Getränke Hoffmann', aktiv: true },
+  { id: 'l1', name: 'Hoffmann', aktiv: true },
   { id: 'l2', name: 'Lidl', aktiv: true },
   { id: 'l3', name: 'Edeka', aktiv: true },
   { id: 'l4', name: 'Hoffmann alt', aktiv: false },
@@ -32,14 +32,35 @@ describe('lieferantVorschlag', () => {
     expect(lieferantVorschlag(kopfVon('lidl-2018'), LIEFERANTEN)).toBeNull()
     expect(lieferantVorschlag(kopfVon('aldi-2026'), LIEFERANTEN)).toBeNull()
     const zwei: ZettelLieferant[] = [
-      { id: 'a', name: 'Hoffmann Nord', aktiv: true },
-      { id: 'b', name: 'Hoffmann Süd', aktiv: true },
+      { id: 'a', name: 'Hoffmann', aktiv: true },
+      { id: 'b', name: 'Hoffmann Getränke', aktiv: true },
     ]
-    expect(lieferantVorschlag(['HOFFMANN'], zwei)).toBeNull()
+    expect(lieferantVorschlag(['HOFFMANN GETRÄNKE'], zwei)).toBeNull()
   })
 
   it('zerlegt Namen an Nicht-Buchstaben', () => {
-    expect(lieferantVorschlag(['Hoffmann'], [{ id: 'x', name: 'Getränke-Hoffmann', aktiv: true }])).toBe('x')
+    expect(lieferantVorschlag(['Getränke Hoffmann'], [{ id: 'x', name: 'Getränke-Hoffmann', aktiv: true }])).toBe('x')
+  })
+
+  describe('alle Namenswoerter muessen im Kopf stehen (B1)', () => {
+    const geschaefte: ZettelLieferant[] = [
+      { id: 'aldi', name: 'Aldi', aktiv: true },
+      { id: 'haus', name: 'Getränkehaus Friesack', aktiv: true },
+    ]
+
+    it('schlaegt bei einem fremden Geschaeft im selben Ort nichts vor', () => {
+      const kopf = ['Gebr. Fürstenberg GmbH', 'Klessener Str. 35 a', '14662 Friesack']
+      expect(lieferantVorschlag(kopf, geschaefte)).toBeNull()
+    })
+
+    it('schlaegt das Getraenkehaus vor, wenn sein ganzer Name im Kopf steht', () => {
+      const kopf = ['Getränkehaus Friesack', 'Hamburger Str 10', '14662 Friesack']
+      expect(lieferantVorschlag(kopf, geschaefte)).toBe('haus')
+    })
+
+    it('schlaegt ein Geschaeft mit einem Namenswort weiter vor', () => {
+      expect(lieferantVorschlag(['ALDI SAGT DANKE', 'Musterstr. 1'], geschaefte)).toBe('aldi')
+    })
   })
 })
 

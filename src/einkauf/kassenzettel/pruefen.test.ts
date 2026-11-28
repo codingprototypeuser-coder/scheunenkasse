@@ -116,7 +116,7 @@ describe('startZustand', () => {
     })
   })
 
-  const HOFFMANN: ZettelLieferant[] = [{ id: 'l1', name: 'Getränke Hoffmann', aktiv: true }]
+  const HOFFMANN: ZettelLieferant[] = [{ id: 'l1', name: 'Hoffmann', aktiv: true }]
 
   it('der Lieferant aus dem Formular geht dem Kopf vor', () => {
     const z = startZustand(leseZettel(FIXTUREN['hoffmann-rechts']), { lieferantId: 'l9', lieferdatum: '2026-11-26' }, HOFFMANN)
@@ -278,7 +278,7 @@ describe('lieferantWaehlen', () => {
     const kopf = startZustand(
       leseZettel(FIXTUREN['hoffmann-rechts']),
       { lieferantId: '', lieferdatum: '2026-11-26' },
-      [{ id: 'l1', name: 'Getränke Hoffmann', aktiv: true }],
+      [{ id: 'l1', name: 'Hoffmann', aktiv: true }],
     )
     expect(pruefReducer(kopf, { art: 'lieferantWaehlen', lieferantId: 'l2' }).lieferantAusKopf).toBe(false)
   })

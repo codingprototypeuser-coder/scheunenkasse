@@ -20,17 +20,22 @@ function namenswoerter(name: string): string[] {
     .filter((wort) => wort.length >= 4)
 }
 
+/** Stehen alle Namenswoerter (mindestens eines) in der Buchstabenfolge? Eine Regel fuer Kopf und Vorlagenname. */
+function alleWoerterIn(name: string, folge: string): boolean {
+  const woerter = namenswoerter(name)
+  return woerter.length > 0 && woerter.every((wort) => folge.includes(wort))
+}
+
 /**
- * Der eine aktive Lieferant, dessen Name im Kopf steht, sonst null.
+ * Der eine aktive Lieferant, dessen Name im Kopf steht, sonst null. Jedes
+ * Namenswort muss im Kopf stehen (B1): "Friesack" allein ist nur der Ort.
  *
  * Das ist ein Vorschlag zur Anzeige, keine zweite Fassung von
  * private.kassenzettel_schluessel. Gemerkt wird nur ueber Server-Schluessel.
  */
 export function lieferantVorschlag(kopf: readonly string[], lieferanten: readonly ZettelLieferant[]): string | null {
-  const zeilen = kopf.map(buchstabenfolge)
-  const treffer = lieferanten.filter(
-    (l) => l.aktiv && namenswoerter(l.name).some((wort) => zeilen.some((zeile) => zeile.includes(wort))),
-  )
+  const folge = buchstabenfolge(kopf.join(' '))
+  const treffer = lieferanten.filter((l) => l.aktiv && alleWoerterIn(l.name, folge))
   return treffer.length === 1 ? (treffer[0]?.id ?? null) : null
 }
 
@@ -47,10 +52,7 @@ export function namensvorschlag(kopf: readonly string[]): string {
  */
 export function passendeLieferanten(vorlagenname: string, lieferanten: readonly ZettelLieferant[]): ZettelLieferant[] {
   const folge = buchstabenfolge(vorlagenname)
-  return lieferanten.filter((l) => {
-    const woerter = namenswoerter(l.name)
-    return woerter.length > 0 && woerter.every((wort) => folge.includes(wort))
-  })
+  return lieferanten.filter((l) => alleWoerterIn(l.name, folge))
 }
 
 /** Der eine aktive Lieferant, der nach passendeLieferanten zum Vorlagennamen passt, sonst null. */

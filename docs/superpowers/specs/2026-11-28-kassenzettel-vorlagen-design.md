@@ -497,3 +497,9 @@ deployt (CLAUDE.md, Runbook 1.1).
 **G. Doku.** Spezifikation 3.25, Hilfe, Glossar, Verfahrensdokumentation wo
 „Lieferant“ am Bildschirm zitiert wird; der Nutzerbrief folgt nach dem
 Live-Gang.
+
+**B1 (Browsertest 28.11.2026).** Ein Zettel von „Gebr. Fürstenberg“ (Friesack)
+bekam „Getränkehaus Friesack“ vorgewählt, weil ein Namenswort („Friesack“)
+im Kopf genügte. Die Regel gilt jetzt auch für den Vorschlag aus dem Kopf:
+alle Namenswörter (ab vier Buchstaben, mindestens eines) müssen im Kopf
+stehen, wie bei `lieferantAusVorlage`.
