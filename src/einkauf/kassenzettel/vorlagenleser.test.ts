@@ -289,6 +289,18 @@ describe('Datum an der Form (Nachtrag 2 A)', () => {
     expect(leseMitVorlage(text, HAUS).datum).toBeNull()
   })
 
+  it('verlesenes "T5E" ohne lesbare Summenzeile liefert kein Datum (Spezifikation 3.26)', () => {
+    // Ohne Summenzeilen reicht der Datumsbereich bis ans Ende; nur der
+    // Ausschluss selbst haelt die TSE-Zeile mit ihrer UTC-Zeit heraus.
+    const text = zettel()
+      .split('\n')
+      .filter((z) => !/summe/i.test(z))
+      .join('\n')
+      .replace('TSE-Start 2026-11-27T 15.11.26 000Z', 'T5E-Start 27.11.2026 15:11')
+    expect(text).not.toMatch(/summe/i)
+    expect(leseMitVorlage(text, HAUS).datum).toBeNull()
+  })
+
   it('Getraenkeland: ohne die Datumszeile null, mit ihr der 27.11.', () => {
     const mit = FIXTUREN['getraenkeland-sauber']
     const ohne = mit

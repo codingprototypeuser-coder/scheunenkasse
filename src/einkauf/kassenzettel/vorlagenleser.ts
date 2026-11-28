@@ -153,12 +153,16 @@ function betragNach(zeilen: readonly string[], woerter: readonly string[], nie: 
 
 /**
  * Das Datum steht im Datumsbereich: den Zeilen vor der ersten Summen- oder
- * Endzeile, ohne Zeilen mit "tse" (N2-1). Die TSE-Zeilen tragen UTC oder eine
- * Uhrzeit, die wie ein Datum aussieht; sie zaehlen nie, auch nicht im Rueckfall.
+ * Endzeile, ohne Zeilen mit "tse" oder dem verlesenen "t5e" (N2-1,
+ * Spezifikation 3.26). Die TSE-Zeilen tragen UTC oder eine Uhrzeit, die wie ein
+ * Datum aussieht; sie zaehlen nie, auch nicht im Rueckfall. "t5e" zaehlt mit,
+ * weil ohne lesbare Summenzeile sonst nichts die Zeile aus dem Bereich hielte.
  */
+const TSE = /t[s5]e/i
+
 function datumVon(vorlage: Vorlage, zeilen: readonly string[], ende: readonly string[]): string | null {
   const grenze = zeilen.findIndex((z) => beginntMit(z, ende))
-  const bereich = zeilen.slice(0, grenze < 0 ? zeilen.length : grenze).filter((z) => !z.toLowerCase().includes('tse'))
+  const bereich = zeilen.slice(0, grenze < 0 ? zeilen.length : grenze).filter((z) => !TSE.test(z))
   for (const zeile of bereich) {
     const g = vorlage.datum.exec(zeile)?.groups
     if (g === undefined) continue

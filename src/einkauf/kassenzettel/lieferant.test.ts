@@ -146,8 +146,14 @@ describe('hinweisZumGeschaeft', () => {
     const zweites: ZettelLieferant = { id: 'l6', name: 'Getränkehaus', aktiv: true }
     expect(hinweisZumGeschaeft(GH, { lieferantId: '', lieferantAusKopf: false }, [haus, zweites])).toBe(kurz)
   })
-  it('H6: von Hand gewaehlt, kein Satz', () => {
-    expect(hinweisZumGeschaeft(GH, { lieferantId: 'l1', lieferantAusKopf: false }, [aldi, haus])).toBeNull()
+  it('H6: ein anderes Geschaeft im Feld nennt das des Kassenzettels (Spezifikation 3.26)', () => {
+    expect(hinweisZumGeschaeft(GH, { lieferantId: 'l1', lieferantAusKopf: false }, [aldi, haus])).toBe(kurz)
+  })
+  it('H6b: das passende Geschaeft von Hand gewaehlt, kein Satz', () => {
+    expect(hinweisZumGeschaeft(GH, { lieferantId: 'l3', lieferantAusKopf: false }, [aldi, haus])).toBeNull()
+    // Einwortname wie in prod: „Getränkehaus“ passt zu „Getränkehaus Friesack“.
+    const prod: ZettelLieferant = { id: 'l7', name: 'Getränkehaus', aktiv: true }
+    expect(hinweisZumGeschaeft(GH, { lieferantId: 'l7', lieferantAusKopf: false }, [aldi, prod])).toBeNull()
   })
   it('H7: unbekannte Kennung wie ohne Geschaeft', () => {
     expect(hinweisZumGeschaeft('unbekannt', { lieferantId: '', lieferantAusKopf: true }, [aldi])).toBe('aus dem Kopf erkannt')

@@ -62,9 +62,11 @@ export function lieferantAusVorlage(vorlagenname: string, lieferanten: readonly 
 }
 
 /**
- * Der Satz unter dem Feld (N2-3), sonst null. Er erklaert nur ein
- * vorgewaehltes oder ein leeres Feld; eine Wahl von Hand, aus der Vorgabe oder
- * nach "neu anlegen" bekommt keinen.
+ * Der Satz unter dem Feld (N2-3), sonst null. Er erklaert ein vorgewaehltes
+ * oder ein leeres Feld. Steht im Feld ein Geschaeft, das nicht zur Vorlage
+ * passt (von Hand, aus der Vorgabe des Formulars), nennt der kurze Satz das
+ * Geschaeft des Kassenzettels (Spezifikation 3.26): Sonst blieb das Erkannte
+ * unsichtbar, gerade wenn es vom Feld abweicht. Passt das Gewaehlte, kein Satz.
  */
 export function hinweisZumGeschaeft(
   geschaeft: string | null,
@@ -74,9 +76,12 @@ export function hinweisZumGeschaeft(
   const vorlage = geschaeft === null ? null : vorlageVon(geschaeft)
   if (vorlage === null) return wahl.lieferantAusKopf ? 'aus dem Kopf erkannt' : null
   if (wahl.lieferantAusKopf) return 'Erkannt am Kassenzettel.'
-  if (wahl.lieferantId !== '') return null
   const name = vorlage.name
-  return passendeLieferanten(name, lieferanten).length === 0
+  const passende = passendeLieferanten(name, lieferanten)
+  if (wahl.lieferantId !== '') {
+    return passende.some((l) => l.id === wahl.lieferantId) ? null : `Kassenzettel von „${name}“.`
+  }
+  return passende.length === 0
     ? `Kassenzettel von „${name}“. Dieses Geschäft gibt es noch nicht.`
     : `Kassenzettel von „${name}“.`
 }
