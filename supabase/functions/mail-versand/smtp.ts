@@ -7,9 +7,15 @@
  * 30 s auf DNS und Begruessung und 10 Minuten auf einen stillen Socket. Das
  * liegt ueber der Laufzeit einer Edge Function (150 s). Ein toter Host liesse
  * die Zeilen dann ohne Quittung stehen; mit diesen Fristen scheitern sie mit
- * „Das Postfach ist nicht erreichbar.“ (versandfehlerSatz). Die Rechnung:
- * 5 s je Zeile, 10 Zeilen je Runde, also rund 50 s je Runde; nach zwei
- * Runden ist die Frist von 100 s erreicht, und eine dritte beginnt nicht.
+ * „Das Postfach ist nicht erreichbar.“ (versandfehlerSatz). KEINE GARANTIE
+ * FUER DEN GANZEN LAUF: Eine tote Verbindung endet nach etwa 5 s, ein Server,
+ * der annimmt und dann stockt, erst nach bis zu 10 s Stille je Schritt.
+ * versand.ts prueft die Frist von 100 s nur vor jeder Runde, nicht vor jeder
+ * Zeile; eine Runde mit 10 stockenden Zeilen kann also ueber die
+ * Laufzeitgrenze von 150 s gehen. Dann bricht die Laufzeit ab, und die
+ * abgeholten Zeilen ohne Quittung tragen „Versand begonnen, keine
+ * Rückmeldung.“ und sind nach 5 Minuten wieder faellig (mindestens einmal,
+ * Ruling F4). Verloren geht dabei nichts.
  *
  * Optionen und Nachricht entstehen in reinen Funktionen, damit smtp_test.ts
  * sie ohne Server pruefen kann.

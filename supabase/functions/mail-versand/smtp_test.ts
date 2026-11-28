@@ -9,7 +9,8 @@ Deno.test('Transport: 465 mit SSL und Fristen unter der Laufzeitgrenze', () => {
     { host: o.host, port: o.port, secure: o.secure, auth: o.auth },
     { host: 'smtp.example.org', port: 465, secure: true, auth: { user: 'kasse@example.org', pass: 'pw' } },
   )
-  // Zwei Runden zu 10 toten Zeilen muessen vor der Frist von 100 s enden.
+  // Kurz genug, dass eine tote Verbindung eine Zeile nach etwa 5 s beendet
+  // (die Grenzen des ganzen Laufs: Kopf von smtp.ts).
   for (const frist of [o.connectionTimeout, o.greetingTimeout, o.dnsTimeout]) assert.ok(frist > 0 && frist <= 5_000)
   assert.ok(o.socketTimeout > 0 && o.socketTimeout <= 10_000)
 })
