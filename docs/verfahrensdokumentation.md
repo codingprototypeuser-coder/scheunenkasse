@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.17 · Stand 27.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.18 · Stand 28.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -48,6 +48,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.15 | 25.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2 und 3.3: Eine Lieferposition hält die Zahl der Flaschen je gelieferter Einheit fest, also die Kastengröße, 1 bei einzeln gekauften Flaschen oder die Größe einer Packung (Spezifikation 3.15). Keine neue Tabelle oder Spalte, keine Änderung an Rechten oder Sperren; der Einkaufsbeleg bleibt unveränderlich. |
 | 0.1.16 | 26.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.2, 3.3 und 3.6: Seit Spezifikation 3.17 lässt sich eine Lieferung aus dem Foto eines Kassenzettels vorbereiten. Das Foto wird auf dem Gerät gelesen und nicht gespeichert. Gebucht wird weiter nur mit „Lieferung speichern“. Neu ist eine Tabelle gemerkter Zuordnungen, änderbare Hilfsdaten ohne Belegcharakter. Keine Änderung an Buchungen, Rechenwegen oder Sperren. Der Kopf des Dokuments nennt wieder die geltende Fassung; er stand bei 0.1.15 noch auf 0.1.14. |
 | 0.1.17 | 27.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2 („Fachbegriff und Bildschirmwort“), 2.3, 3.3 und 4.3: Jede neue Abrechnung wartet auf die Bestätigung durch einen anderen Verwalter oder Admin (Spezifikation 3.22); die Monatsabrechnung eines Monats entsteht erst, wenn alle seine Abrechnungen bestätigt sind. Die Bestätigung ist die zweite der drei Ausnahmen der Änderungssperre (Kapitel 3.3), gebaut wie die erste. Abrechnen bleibt sofort und allein möglich. |
+| 0.1.18 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Die Anwendung verschickt seit Spezifikation 3.23 Mails an eingeschaltete Verwalter und Admins, über eine Versandfunktion bei Supabase und ein Postfach des Vereins. Die Mails tragen Kopien bestehender Berichte; sie sind keine Belege und ändern keine Buchung. Die Versandfunktion liest nur, was die Datenbank für den Versand freigibt. Sie ist die einzige Ausnahme vom Grundsatz aus Kapitel 3.1, dass es keinen vertrauenswürdigen Programmcode außerhalb der Datenbank gibt (Kapitel 3.6). Der Postausgang ist ein änderbarer Hilfsdatenbestand und keine der gesperrten Buchungstabellen aus Kapitel 3.3. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -357,11 +358,22 @@ Sicherheitsregeln und Prüfungen im Rumpf jeder schreibenden Funktion. Die
 Oberfläche kann keine Berechtigung verleihen, die die Datenbank nicht ohnehin
 gewährt.
 
+**Eine Ausnahme, seit Spezifikation 3.23.** Für Mails an Verwalter und Admins
+gibt es eine **Versandfunktion**: ein kleines Programm beim Anbieter Supabase,
+außerhalb der Datenbank. Sie ist kein Anwendungsserver des Vereins, läuft nur,
+wenn die Datenbank sie anstößt, und hält keine Daten. Die Datenbank legt fest,
+wer eine Mail bekommt und was darin steht; die Funktion setzt daraus Text und
+PDF und verschickt über ein Postfach des Vereins. Ihre Grenzen beschreibt
+Kapitel 3.6.
+
 **Der Ort der Verarbeitung:**
 
 | Was | Wo |
 | --- | --- |
 | Datenbank (führend) | Frankfurt am Main, EU |
+| Versandfunktion für Mails (seit 3.23) | beim Anbieter Supabase, im Projekt der Datenbank; wo sie ausgeführt wird, ist nicht festgehalten; keine Datenhaltung |
+| Postfach des Vereins (seit 3.23) | beim Mailanbieter des Vereinspostfachs; der Anbieter ist noch nicht gewählt. Was er von versandten Mails aufbewahrt, regelt er |
+| Postfächer der Empfänger | bei deren Mailanbietern; dorthin gehen die Mails mit dem Bericht als PDF |
 | Frontend-Auslieferung | weltweites Netz des Anbieters Netlify; keine Datenhaltung |
 | Automatische Sicherungen | bei GitHub; Speicherort nicht bekannt |
 | Abzug nach der Veranstaltung | außerhalb beider Anbieter, Ablageort nicht festgelegt (**L2**) |
@@ -676,6 +688,41 @@ Adressen bleibt ausgeschlossen. An der Grenze dieses Kapitels ändert das
 nichts: Die Texterkennung liest nur, Rechte setzt weiter allein die Datenbank
 durch.
 
+**Die Versandfunktion für Mails ist die einzige Ausnahme vom Grundsatz aus
+Kapitel 3.1** (seit Spezifikation 3.23). Sie ist das erste und einzige Stück
+Programmcode außerhalb der Datenbank, dem die Datenbank etwas anvertraut. Die
+Passwort-Rücksetzung ist keine solche Ausnahme: Den Rücksetzcode nimmt eine
+Funktion **in** der Datenbank entgegen, verschickt wird dabei nichts. Die Grenzen der
+Versandfunktion:
+
+- Sie ist für Nutzer nicht erreichbar. Sie nimmt nur Anfragen an, die einen
+  Schlüssel tragen, den die Datenbank selbst erzeugt hat und beim Anstoß
+  mitschickt.
+- Sie ruft genau zwei Datenbankfunktionen auf, die außer ihr niemand aufrufen
+  darf, auch kein Admin: eine, die die fälligen Mails mit Empfänger und Inhalt
+  herausgibt, und eine, die das Ergebnis zurückmeldet. Sie liest keine Tabelle
+  und schreibt keine Buchung.
+- Sie entscheidet nichts. Wer eine Mail bekommt, wann und mit welchen Zahlen,
+  steht in der Datenbank; die Funktion setzt Text und PDF und verschickt. Ihre
+  einzige eigene Regel gilt im Entwicklungsprojekt: Dort geht eine Mail nur an
+  freigegebene Adressen.
+- Das Passwort des Vereinspostfachs liegt nur bei der Funktion, nicht im
+  Programmcode, nicht in der Oberfläche und nicht in der Datenbank.
+
+Der **Postausgang** (`mail_ausgang`) trägt für angemeldete Nutzer **gar kein
+Recht**, weder zum Lesen noch zum Schreiben, wie `kassenzettel_zuordnung`. Ein
+Admin schaltet über geprüfte Funktionen nur den Empfang je Person ein oder aus,
+stößt eine Testmail an oder lässt gescheiterte Mails erneut versuchen.
+
+Eine Einschränkung, ehrlich benannt: Die Warteschlange, über die die Datenbank
+die Funktion anstößt (die Erweiterung `pg_net`), ist nach der Vorgabe des
+Anbieters für alle Datenbankrollen lesbar, und der Betreiber kann das nicht
+sperren. Von außen ist sie nicht erreichbar, weil die Programmierschnittstelle
+der Datenbank sie nicht freigibt; das prüft das Einrichtungsskript bei jedem
+Lauf und bricht sonst ab. Der Schlüssel, der dort für Sekundenbruchteile steht,
+löst nur das Abarbeiten der Mails aus, die die Datenbank selbst eingereiht hat.
+Er trägt keinen Inhalt und keinen Empfänger.
+
 **Hier endet der Schutz, und das ist die wichtigste Aussage dieses Kapitels.**
 Wer den Verwaltungszugang zur Datenbank besitzt, kann die Sperre aus Kapitel 3.3
 entfernen und danach jede Zeile ändern oder löschen. Das ist technisch nicht
@@ -950,11 +997,26 @@ fünf Jahren noch finden kann.
   erfasste Person; eine freie Notiz zu einem Test oder einer Übung geht so mit,
   wie sie eingegeben wurde. Die mitgegebenen CSV-Dateien sind dieselben wie beim Speichern und enthalten die
   Namen, wie sie gespeichert sind; jede Datei der Wochenübersicht geht
-  nur mit, wenn ihre Tabelle Zeilen hat (Abrechnungen bzw. Einkäufe im Zeitraum). Die Anwendung versendet nichts selbst: Sie
+  nur mit, wenn ihre Tabelle Zeilen hat (Abrechnungen bzw. Einkäufe im Zeitraum). Beim Teilen versendet die Anwendung nichts selbst: Sie
   kennt keine Empfänger, die Person wählt im Fenster des Geräts, wohin es geht,
   und die Anwendung erfährt nicht, ob und wohin geteilt wurde. Fehlt das Fenster,
   wird der Text kopiert oder angezeigt. Es entsteht keine Aufzeichnung in der
   Datenbank.
+- **Mails an Verwalter und Admins** (seit Spezifikation 3.23) — wartet eine
+  Abrechnung auf Bestätigung oder entsteht eine Monatsabrechnung, bekommen die
+  Verwalter und Admins, bei denen ein Admin „E-Mails empfangen“ eingeschaltet
+  hat, eine Mail mit dem Bericht als PDF. **Die Mails sind Mitteilungen, keine
+  Aufzeichnungen und keine Belege.** Sie tragen Kopien von Berichten, die in der
+  Datenbank ohnehin stehen: die Abrechnung im korrigierten Stand und die
+  gespeicherte Monatsabrechnung. Sie ändern keine Buchung, und keine Buchung
+  hängt an ihnen; scheitert der Versand, bleibt die Buchung bestehen. **Das
+  Archiv bleibt die Datenbank.** Der Postausgang hält je Mail fest, an wen sie
+  ging (Profil und Kontaktadresse), wann, wie oft versucht wurde und mit
+  welchem Ergebnis. Den Inhalt hält er nicht fest; er entsteht beim Versand aus
+  der Datenbank. Eine Mail kann in seltenen Fällen doppelt ankommen, wenn nach
+  dem Versand die Rückmeldung scheitert; verloren geht dabei nichts. Der
+  Mailtext nennt keine erfasste Person, das PDF zeigt die Namen, wie die
+  Empfänger sie in der Anwendung ohnehin sehen.
 - **Ausdrucke** — Zählliste, Inventur und Monatsabschluss als druckbare Seiten.
 - **Der vollständige Datenbankabzug** — er enthält **jede Einzelaufzeichnung**,
   im Format des Datenbanksystems.

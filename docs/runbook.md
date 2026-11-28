@@ -99,6 +99,184 @@ belanglos, weil er ohne Weiterleitung auskommt. Die Annahme im Kopf von
 nicht — wer je einen Link-Ablauf nachruestet (Magic Link, Bestaetigungsmail),
 setzt diese beiden Werte zuerst.
 
+#### Mails aus der App (Spez 3.23)
+
+**Was mitreist und was nicht.** Die beiden Migrationen bringen den
+Postausgang `private.mail_ausgang`, die Trigger, die Datenbankfunktionen, die
+Erweiterungen `pg_net` und `pg_cron` und den Zeitplan `mail-versand-netz`.
+**Weder mit `db push` noch mit dem Merge** reisen die Edge Function
+`mail-versand`, die Vault-Einträge `mail_versand_url` und
+`mail_versand_schluessel` und die Secrets der Funktion. Fehlen sie, bleibt jede
+Mail im Postausgang liegen; gebucht wird trotzdem, eine Buchung scheitert nie
+am Mailversand.
+
+**Reihenfolge je Projekt.** In prod nur auf ausdrückliches Wort des
+Projektinhabers und vollständig **vor** dem Merge:
+
+1. **Migrationen** wie unter „Eine Etappe nach prod bringen“:
+   `20261127120000_mails_aus_der_app.sql` und
+   `20261127120100_mail_veraltet_schliessen.sql`. Die CLI 3.x verlangt
+   `--remote` (ohne Wert das verknüpfte Projekt) und für den echten Lauf
+   `--yes`; die älteren Abschnitte dieses Runbooks zeigen noch `--linked`.
+
+   ```sh
+   npx supabase@latest db push --remote --dry-run   # genau diese beiden Dateien, nichts Älteres
+   npx supabase@latest db push --remote --yes
+   ```
+
+   Gegen prod sind Trockenlauf und Push je **ein** Bash-Aufruf mit `trap`, der
+   dev zurückverknüpft. Danach in prod lesend nachmessen, dass Erweiterungen,
+   Rechte und Zeitplan stehen wie in dev:
+
+   ```sh
+   npx supabase@latest db query --remote --read-only -o json "select (select string_agg(e.extname || ' ' || e.extversion || ' in ' || e.extnamespace::regnamespace::text, '; ' order by e.extname) from pg_extension e where e.extname in ('pg_net','pg_cron')) as erweiterungen, (select n.nspacl::text from pg_namespace n where n.nspname = 'net') as net_acl, (select n.nspacl::text from pg_namespace n where n.nspname = 'cron') as cron_acl, has_schema_privilege('anon','cron','usage') as anon_cron, has_schema_privilege('authenticated','cron','usage') as auth_cron, (select string_agg(j.jobname || ' ' || j.schedule || ' ' || j.command, '; ') from cron.job j) as zeitplan"
+   ```
+
+   In dev am 28.11.2026: `pg_cron 1.6.4 in pg_catalog; pg_net 0.20.4 in
+   extensions`, `anon_cron` und `auth_cron` `false`, `cron_acl`
+   `{supabase_admin=UC/supabase_admin,postgres=U*/supabase_admin}`, `net_acl`
+   mit `=U`, `anon=U` und `authenticated=U` (alle vergeben von
+   `supabase_admin`), Zeitplan `mail-versand-netz */10 * * * * select
+   private.mail_versand_anstossen()`. Steht in prod etwas anderes, nicht
+   weitermachen.
+
+   **Warum `net` für `anon` offen aussieht und das hingenommen ist:** Die
+   Rechte von `pg_net` im Schema `net` (dazu volle Rechte von `PUBLIC` auf
+   `net.http_request_queue` und `net._http_response`, `execute` auf
+   `net.http_post`) sind Vorgabe von Supabase, vergeben von `supabase_admin`.
+   `postgres` kann sie nicht entziehen: Ein `revoke` läuft ohne Fehler und
+   ändert nichts (gemessen in dev am 27.11.2026). Deshalb steht in der
+   Migration kein `revoke`. Der Schutz ist, dass von außen kein Weg dorthin
+   führt: PostgREST gibt nur `public` und `graphql_public` frei. Das prüft
+   `scripts/mail-konfig.mjs` bei jedem Lauf (Rückgabewert 4, siehe unten).
+
+2. **Funktion deployen.** Ohne Verknüpfung, das Ziel steht im Befehl:
+
+   ```sh
+   export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+   npx supabase@latest functions deploy mail-versand --use-api --remote=<ref> --yes
+   ```
+
+   `--use-api` bündelt bei Supabase statt in Docker, und Docker gibt es hier
+   nicht (gemessen am 27.11.2026). Ohne `--yes` bricht die CLI im Agentenmodus
+   mit `HostedMutationConsentRequiredError` ab. Die JWT-Prüfung des Gateways
+   schaltet `[functions.mail-versand] verify_jwt = false` in
+   `supabase/config.toml` ab; `--no-verify-jwt` braucht es nicht. Hochgeladen
+   werden `deno.json`, `index.ts`, `versand.ts`, `anfrage.ts`, `smtp.ts`,
+   `pdf.ts` und die sieben geteilten Module aus `src/lib/`. `deno.lock` nimmt
+   die CLI nicht mit; die Versionen stehen exakt in `deno.json`.
+
+   Gegenprobe ohne Schlüssel, die zugleich `verify_jwt` misst:
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' -X POST https://<ref>.supabase.co/functions/v1/mail-versand
+   ```
+
+   Erwartet ist `401 0` (in dev am 28.11.2026 so gemessen; ein `GET` ergibt
+   `405 0`). Die Antwort kommt mit leerem Rumpf aus dem eigenen Code der
+   Funktion. Steht dort ein Rumpf, hat das Gateway abgelehnt, die JWT-Prüfung
+   ist also an, und kein Anstoß aus `pg_net` oder `pg_cron` kommt durch.
+
+3. **Vault und Secrets setzen, dann ohne `--setzen` gegenlesen:**
+
+   ```sh
+   node scripts/mail-konfig.mjs <dev|prod> --setzen   # Wache, setzen, gegenlesen
+   node scripts/mail-konfig.mjs <dev|prod>            # nur lesen; muss mit 0 enden
+   ```
+
+   Das Skript prüft zuerst die freigegebenen Schemas von PostgREST, legt dann
+   in der Datenbank den geteilten Schlüssel an (`private.mail_vault_einrichten`,
+   64 Hex-Zeichen, nie überschrieben), setzt die Adresse der Funktion und
+   schickt die Secrets per Management-API: `MAIL_SCHLUESSEL`, `MAIL_UMGEBUNG`
+   (genau `dev` oder `prod`), in prod `MAIL_APP_URL`
+   (`https://scheunenkasse.netlify.app`), in dev `MAIL_POSITIVLISTE` aus
+   `ae_localdocs/mail-positivliste-dev.txt` (eine Adresse je Zeile) und mit
+   `ae_localdocs/mail-postfach.json` die fünf `SMTP_*`. Ausgegeben werden nur
+   Namen und je Name „gesetzt“, „fehlt“ oder „weicht ab“; verglichen wird über
+   Prüfsummen, nie über Werte. Nie `supabase secrets set NAME=WERT`: Der Wert
+   stünde in `argv`.
+
+   | Rückgabewert | Bedeutung |
+   | --- | --- |
+   | 0 | vollständig: beide Vault-Einträge, `MAIL_SCHLUESSEL` gleich dem Vault-Schlüssel, `MAIL_UMGEBUNG` genau der Projektname |
+   | 1 | unvollständig, oder gesetzt und das Gegenlesen stimmt nicht; nicht weitermachen |
+   | 2 | unbekanntes Projekt oder unbrauchbare `mail-postfach.json` (Feld fehlt, kein Text, Port nicht 465) |
+   | 3 | Fehler der Management-API, kein Netz oder kein Token |
+   | 4 | PostgREST gibt `net` oder `cron` frei; nichts gesetzt |
+
+   **Bei 4** ist der geteilte Schlüssel womöglich über die API lesbar gewesen.
+   Zuerst `net` und `cron` aus den freigegebenen Schemas nehmen (Einstellung
+   `db_schema` von PostgREST, im Dashboard bei der Data API; gelesen ist sie
+   über `GET /v1/projects/<ref>/postgrest`, der Weg zum Ändern ist nicht
+   nachgemessen), dann den Schlüssel erneuern (unten).
+
+   Ohne `mail-postfach.json` bleiben die `SMTP_*` ungesetzt, und jede Mail
+   scheitert sichtbar mit „Das Postfach ist noch nicht eingerichtet.“ Das ist
+   bis zur Einrichtung des Postfachs so gewollt; per Vorgabe ist ohnehin
+   niemand eingeschaltet.
+
+4. **Erst dann der Merge.** Er bringt nur die Oberfläche: die Spalte „Mails“
+   in der Nutzerverwaltung, den Hinweis auf „Abrechnung“ und die Hilfe.
+
+5. **Nach Einrichtung des Postfachs:** `ae_localdocs/mail-postfach.json`
+   anlegen, `{"host": "…", "port": 465, "benutzer": "…", "passwort": "…",
+   "absender": "…"}`. Nur Port **465 mit SSL**: 25 und 587 sperrt Supabase für
+   Edge Functions (Doku `guides/functions/limits`), und das Skript lehnt jeden
+   anderen Port ab. GMX und Gmail können 465, Gmail nur mit App-Passwort und
+   Zwei-Faktor-Anmeldung. Dann Schritt 3 wiederholen, in der Nutzerverwaltung
+   für die eigene Zeile „E-Mails empfangen“ von einem **anderen** Admin
+   einschalten lassen und „Testmail senden“ an der eigenen Zeile tippen. Die
+   Mail kommt in wenigen Minuten, und die Zeile zeigt „Zuletzt versendet am
+   …“. In dev geht sie nur hinaus, wenn die Adresse in
+   `ae_localdocs/mail-positivliste-dev.txt` steht, sonst endet sie als „In dev
+   nicht freigegeben“.
+
+**Den Stand lesen** (nur lesend; `supabase_read_only_user` umgeht RLS, gemessen
+am 28.11.2026, die Tabelle liegt in `private` und ist über die API nicht
+erreichbar):
+
+```sh
+npx supabase@latest db query --remote --read-only -o json "select anlass, versuche, letzter_versuch_am, versendet_am, verworfen_am, letzter_fehler, angelegt_am from private.mail_ausgang order by angelegt_am desc limit 20"
+npx supabase@latest db query --remote --read-only -o json "select r.status, r.return_message, r.start_time from cron.job_run_details r join cron.job j on j.jobid = r.jobid where j.jobname = 'mail-versand-netz' order by r.start_time desc limit 3"
+npx supabase@latest db query --remote --read-only -o json "select id, status_code, timed_out, error_msg, created from net._http_response order by id desc limit 3"
+```
+
+Die Adresse bleibt aus der ersten Abfrage heraus; sie ist Kontaktdatum. Der
+Zeitplan läuft alle zehn Minuten und stößt nur an, wenn eine Zeile fällig ist;
+`_http_response` zeigt dann `202`. Zeilen werden nicht gelöscht. **Nach 7
+Tagen verfällt eine Zeile:** Das nächste Abholen schließt sie ohne Versand mit
+„Veraltet, nicht mehr verschickt“, auch eine gescheiterte. So kommt nach einer
+späten Einrichtung des Postfachs keine Flut alter Mails.
+
+**Zugestellt wird mindestens einmal.** Scheitert nach einem gelungenen Versand
+das Quittieren, oder bricht die Funktion zwischen Versand und Quittieren ab,
+steht „Versand begonnen, keine Rückmeldung.“ da, die Zeile ist nach 5 Minuten
+wieder fällig, und die Mail kommt ein zweites Mal an. Das ist der Preis dafür,
+dass keine Mail still verloren geht.
+
+**Den geteilten Schlüssel erneuern** (gemessen in dev am 28.11.2026, zweimal):
+die beiden Vault-Einträge löschen und Schritt 3 wiederholen.
+
+```sh
+export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+cat supabase/.temp/project-ref   # das Zielprojekt; für prod wie bei db push in einem Aufruf mit trap
+npx supabase@latest db query --linked --yes -o json "delete from vault.secrets where name in ('mail_versand_schluessel', 'mail_versand_url') returning name"
+node scripts/mail-konfig.mjs <dev|prod> --setzen
+node scripts/mail-konfig.mjs <dev|prod>
+```
+
+Nach dem Löschen meldet der Lesemodus beide Vault-Einträge als „fehlt“ und
+`MAIL_SCHLUESSEL` als „weicht ab“ (Rückgabewert 1); `--setzen` legt einen neuen
+Schlüssel an und schickt ihn als `MAIL_SCHLUESSEL` an die Funktion. In der
+Zwischenzeit findet ein Anstoß kein Ziel (`Mailversand: Ziel fehlt in Vault …`
+im Postgres-Log), und die Zeilen bleiben fällig; verloren geht nichts.
+**Alte Secrets löscht das Skript nie.** Es überschreibt nur, was es setzt. Ein
+Secret, das nicht mehr gebraucht wird (`MAIL_POSITIVLISTE` nach dem Entfernen
+der Datei), bleibt stehen, bis es jemand von Hand löscht, etwa im Dashboard
+bei den Secrets der Edge Functions (dieser Weg ist nicht nachgemessen); der
+Lesemodus zeigt es weiter als „gesetzt“. Ein Wechsel des Postfachs braucht das
+nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
+
 Verknuepfen und Migrationen anwenden:
 
 ```sh
@@ -1049,6 +1227,61 @@ und „Neu laden“ hilft weiter. So eingrenzen:
 4. Nach einer Unterbrechung lädt die Seite beim Wiederverbinden einmal den
    ganzen Bestand nach. Zeigt sie danach richtige Zahlen, aber zwischendurch
    nicht, war die Verbindung weg, nicht das Abo kaputt.
+
+**Mails kommen nicht an** (Spezifikation 3.23, F-76).
+Die Buchungen sind davon nie betroffen; es geht nur um die Benachrichtigung.
+So eingrenzen:
+
+1. **Als Admin auf „Abrechnung“ schauen.** Gibt es gescheiterte Mails der
+   letzten 7 Tage, steht dort oben „N Mails konnten nicht zugestellt werden.“
+   mit dem Verweis auf „Nutzer“. Verwalter sehen diesen Hinweis nicht.
+2. **Auf „Nutzer“ den Stand je Person lesen.** Die Spalte „Mails“ nennt unter
+   dem Schalter die letzte Mail mit Grund. Die Gründe und was zu tun ist:
+   - „Das Postfach ist noch nicht eingerichtet.“: Runbook 1.1, Abschnitt
+     „Mails aus der App“, Schritt 5.
+   - „Das Postfach hat die Anmeldung abgelehnt.“: Passwort in
+     `ae_localdocs/mail-postfach.json` prüfen (bei Gmail das App-Passwort),
+     dann Schritt 3.
+   - „Das Postfach ist nicht erreichbar.“: Host und Port 465 prüfen; sonst
+     eine Störung beim Mailanbieter.
+   - „Das Postfach hat die Adresse abgelehnt.“: die Kontaktadresse der Person
+     bei „Bearbeiten“ prüfen.
+   - „Versand begonnen, keine Rückmeldung.“: Die Funktion hat abgeholt, aber
+     nicht quittiert. Nach 5 Minuten ist die Zeile wieder fällig (womöglich
+     kommt die Mail dann doppelt an, siehe „mindestens einmal“ in 1.1). Bleibt
+     es dabei, die Protokolle der Funktion `mail-versand` im Dashboard lesen;
+     sie nennen nur die Kennung der Zeile (`mail-versand: smtp failed <id>`
+     und Ähnliches), nie Adresse oder Fehlertext.
+   - „In dev nicht freigegeben“: nur in dev, die Adresse fehlt in der
+     Positivliste.
+   - „Die Daten dieser Mail sind unvollständig. Sie wird nicht verschickt.“:
+     Die Daten der Zeile passen nicht zur Form, die `src/lib/mailinhalt.ts`
+     erwartet. Die Zeile ist ohne Versand geschlossen und zählt **nicht** im
+     Hinweis auf „Abrechnung“; das ist ein Fehler im Code, kein
+     Betriebsproblem.
+   - „Veraltet, nicht mehr verschickt“, „Inzwischen bestätigt“, „Nicht mehr
+     als Empfänger eingetragen“: gewollt, nichts zu tun.
+3. **„Erneut versuchen“** oben auf „Nutzer“ macht die gescheiterten Mails der
+   letzten 7 Tage wieder fällig, nachdem die Ursache behoben ist.
+4. **Gar keine Zeile, obwohl jemand eingeschaltet ist.** Zuerst prüfen, ob die
+   Person Empfänger ist: Schalter an, Kontaktadresse, Verwalter oder Admin,
+   aktiv, Anmeldekonto. Die Mail zur Abrechnung bekommt die abrechnende Person
+   nie, und ist sonst niemand eingeschaltet, entsteht keine Zeile. Danach den
+   Stand lesend abfragen (1.1, „Den Stand lesen“). Fehlt die Zeile wirklich,
+   hat das Einreihen beim Buchen versagt: Das steht **nur** als `warning`
+   „Mailversand: …“ im Postgres-Log (Dashboard, *Logs*, Postgres, Suche nach
+   „Mailversand:“), denn die Buchung darf daran nicht scheitern.
+   „Mailversand: Ziel fehlt in Vault (…)“ heißt: Schritt 3 von 1.1 fehlt.
+   **In dev ist eine solche Zeile kein Befund:** Jeder Lauf von
+   `npm run test:db` schreibt absichtlich „Mailversand: kaputt im Anstoss“ ins
+   Log (Prüfungen T6b und T6c in `supabase/tests/340_mail_ausgang.sql`, die den
+   Ausnahmeblock des Anstoßes treffen).
+5. **Zeilen stehen lange auf „Eine Mail wartet auf den Versand.“** Dann
+   erreicht kein Anstoß die Funktion: `node scripts/mail-konfig.mjs <projekt>`
+   (Rückgabewert 0?), die Gegenprobe mit `curl` aus 1.1 (`401 0`?) und die
+   Läufe des Zeitplans und die Antworten von `pg_net` lesend abfragen (1.1,
+   „Den Stand lesen“). `_http_response` mit `401` heißt: Vault und Funktion
+   tragen verschiedene Schlüssel, also Schritt 3.
 
 **Kassendifferenz ist unerklaerlich.**
 Zuerst die Zeile „nachtraeglich eingetroffene Bons" im Abschluss ansehen: Ein

@@ -434,6 +434,35 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
   })
 })
 
+describe('HILFE zu den Mails aus der App (3.23)', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('erklaert bei „Nutzer“ den Schalter, die Testmail und wer das eigene Konto schaltet', () => {
+    // Die Beschriftungen stehen von Hand hier; sie muessen MAILS_SCHALTER und
+    // TESTMAIL in src/nutzer/mailstand.ts gleichen (hilfe/ greift nicht dorthin).
+    const nutzer = karte(HILFE.nutzer)
+
+    expect(nutzer).toContain('„E-Mails empfangen“ schickt Verwaltern und Admins eine Mail')
+    expect(nutzer).toContain('mit dem Bericht als PDF')
+    expect(nutzer).toContain('Das geht nur mit E-Mail-Adresse.')
+    expect(nutzer).toContain('Das eigene Konto schaltet ein anderer Admin.')
+    expect(nutzer).toContain('„Testmail senden“ prüft die Einrichtung, auch an der eigenen Zeile.')
+    expect(nutzer).toContain('„Erneut versuchen“')
+  })
+
+  it('verspricht keine Zustellung genau einmal', () => {
+    // Ruling F4: mindestens einmal. Doppelt nur, wenn die Rueckmeldung fehlt.
+    expect(karte(HILFE.nutzer)).toContain('In seltenen Fällen kommt eine Mail doppelt an')
+  })
+
+  it('sagt bei der Abrechnung, wo Admins von nicht zugestellten Mails erfahren', () => {
+    expect(karte(HILFE.abschluss)).toContain(
+      'Konnten Mails nicht zugestellt werden, steht das für Admins oben auf der Seite.',
+    )
+  })
+})
+
 /**
  * Restfunde der Nutzerrueckmeldung vom 19.11.2026: Fragen, die die Hilfe nicht
  * beantwortet hat. Gemessen wird je Karte, nicht irgendwo auf der Seite.

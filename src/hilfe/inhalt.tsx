@@ -795,6 +795,10 @@ export const HILFE = {
           Bricht beim Abrechnen die Verbindung ab, ist ein zweiter Versuch
           sicher: Er erzeugt keine zweite Abrechnung.
         </li>
+        <li>
+          Konnten Mails nicht zugestellt werden, steht das für Admins oben auf
+          der Seite.
+        </li>
       </ul>
     ),
   },
@@ -1472,6 +1476,21 @@ export const HILFE = {
           Ein neu angeforderter Code macht den alten ungültig. Wer einen Code
           liest, wird dabei mitgeschrieben, denn mit ihm lässt sich ein fremdes
           Konto übernehmen.
+        </li>
+        <li>
+          „E-Mails empfangen“ schickt Verwaltern und Admins eine Mail, wenn eine
+          Abrechnung auf Bestätigung wartet oder eine Monatsabrechnung vorliegt,
+          mit dem Bericht als PDF. Das geht nur mit E-Mail-Adresse. Das eigene
+          Konto schaltet ein anderer Admin.
+        </li>
+        <li>
+          „Testmail senden“ prüft die Einrichtung, auch an der eigenen Zeile.
+        </li>
+        <li>
+          Unter „Mails“ steht je Person, wie es der letzten Mail ergangen ist.
+          Konnten Mails nicht zugestellt werden, steht oben auf der Seite
+          „Erneut versuchen“. In seltenen Fällen kommt eine Mail doppelt an,
+          wenn der Versand geklappt hat, die Rückmeldung darüber aber nicht.
         </li>
       </ul>
     ),
