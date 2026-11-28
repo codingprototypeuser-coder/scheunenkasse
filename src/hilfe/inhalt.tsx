@@ -1091,7 +1091,7 @@ export const HILFE = {
         </li>
         <li>
           Hinter dem gelesenen Text einer Zeile stehen die gelesene Anzahl und
-          der Einzelpreis, wenn der Kassenzettel sie nennt.
+          der Einzelpreis. Nennt der Kassenzettel nur den Einzelpreis, wird die Anzahl aus ihm und dem Zeilenbetrag errechnet, wenn das aufgeht.
         </li>
         <li>
           „Merken“ sorgt dafür, dass dieselbe Zeile beim nächsten Kassenzettel

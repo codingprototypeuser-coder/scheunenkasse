@@ -702,8 +702,8 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(
             (select wert from antwort where schluessel = 'm1') -> 'hinweise') h
-           where h ~ 'Mindestens eine Lieferung'),
-  'ein Hinweissatz nennt die Lieferung (frueher Wareneingang)');
+           where h ~ 'Mindestens ein Einkauf wurde in einem anderen Kalendermonat erfasst, als sein Einkaufsdatum liegt'),
+  'ein Hinweissatz nennt den Einkauf (frueher Wareneingang) mit seinem Einkaufsdatum');
 
 insert into tap (zeile) select ok(
   exists (select 1 from jsonb_array_elements_text(

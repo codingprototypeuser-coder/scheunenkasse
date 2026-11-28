@@ -281,6 +281,14 @@ describe('Datum an der Form (Nachtrag 2 A)', () => {
     expect(leseMitVorlage(zettel(), HAUS).datum).toBeNull()
   })
 
+  it('Bereichsende: eine unlesbare TSE-Zeile hinter den Summen liefert kein Datum', () => {
+    // "T5E" statt "TSE": der Kleinschrift-Ausschluss greift nicht, nur das
+    // Bereichsende (erste Summenzeile) haelt die Zeile aus dem Datumsbereich.
+    const text = zettel().replace('TSE-Start', 'T5E-Start')
+    expect(text).not.toMatch(/tse/i)
+    expect(leseMitVorlage(text, HAUS).datum).toBeNull()
+  })
+
   it('Getraenkeland: ohne die Datumszeile null, mit ihr der 27.11.', () => {
     const mit = FIXTUREN['getraenkeland-sauber']
     const ohne = mit

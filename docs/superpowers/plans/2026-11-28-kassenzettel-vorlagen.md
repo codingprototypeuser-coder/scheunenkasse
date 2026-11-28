@@ -1267,4 +1267,4 @@ Gemessen am 28.11.2026 durch Nachparsen derselben gespeicherten Texte (Bildvorbe
 | n_getraenkeland | `null` | `null` (gleich vorher) |
 | n_fuerstenberg | 25.11.2026 | 25.11.2026 (gleich vorher) |
 
-**Chrome des Inhabers (Controller-Schritt, Task 13 Step 3):** offen. Einzutragen: Version (`navigator.userAgent`), Datum, Kontrolle bei allen drei Fotos, Invariante, neu still, Datum richtig/falsch je Foto, App-Ablauf (Getränkehaus voll mit 27.11.2026).
+**Chrome des Inhabers (Controller-Schritt, Task 13 Step 3):** läuft (Controller, Playwright mit installiertem Google Chrome). Einzutragen: Version (`navigator.userAgent`), Datum, Kontrolle bei allen drei Fotos, Invariante, neu still, Datum richtig/falsch je Foto, App-Ablauf (Getränkehaus voll mit 27.11.2026).

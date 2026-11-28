@@ -92,8 +92,9 @@ insert into muster (wort, muster) values
   ('Kasten',             'Kasten(?! oder Karton)'),
   ('Kästen',             '(?<!volle )Kästen(?! oder Kartons)'),
   -- Nur "Lieferant" (N2-4): Lieferdatum, Lieferschein und Lieferung fehlen
-  -- hier mit Absicht. Der Hinweissatz der Monatsabrechnung und die uebrigen
-  -- Saetze von wareneingang_buchen behalten sie.
+  -- hier mit Absicht. Die uebrigen Saetze von wareneingang_buchen behalten sie;
+  -- der Hinweissatz der Monatsabrechnung spricht seit 20261128110000 neu
+  -- (Positivprobe unten).
   ('Lieferant',          'Lieferant');
 
 -- Gegenprobe der Leseweise: Ohne gefundene Saetze waere jede Zusicherung
@@ -128,6 +129,20 @@ insert into tap (zeile) select ok(
            where funktion = 'public.wareneingang_buchen'
              and satz = 'Das Einkaufsdatum ist unplausibel. Bitte einen Tag der letzten zwölf Monate eintragen.'),
   'die Probe findet SK045 mit „Einkaufsdatum“ in wareneingang_buchen');
+
+-- Der Hinweissatz neuer Monatsabrechnungen (I1): der neue Satz steht im Rumpf,
+-- die alten Woerter nicht mehr.
+insert into tap (zeile) select ok(
+  exists (select 1 from funktionssatz
+           where funktion = 'public.monatsabschluss_buchen'
+             and satz = 'Mindestens ein Einkauf wurde in einem anderen Kalendermonat erfasst, als sein Einkaufsdatum liegt.'),
+  'die Probe findet den Hinweissatz mit „Einkaufsdatum“ in monatsabschluss_buchen');
+
+insert into tap (zeile) select ok(
+  not exists (select 1 from funktionssatz
+               where funktion = 'public.monatsabschluss_buchen'
+                 and satz ~ 'Lieferung|Lieferdatum'),
+  'kein „Lieferung“ und kein „Lieferdatum“ mehr in einem Satz von monatsabschluss_buchen');
 
 insert into tap (zeile)
 select is(
