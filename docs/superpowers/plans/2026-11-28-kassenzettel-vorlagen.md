@@ -1240,3 +1240,31 @@ Getränkeland: Stand unverändert gleich dem heutigen (ein Posten 6,90, stimmt);
 | n_getraenkehaus | Posten Ware 0,08, Summe 3,10, stimmt nicht, nicht voll | Ware 3,10 + Pfand 0,16, Summe 3,26, stimmt, voll |
 | n_getraenkeland | Ware 6,90, Summe 6,90, stimmt, nicht voll (still, hingenommen) | gleich vorher |
 | n_fuerstenberg | Ware 59,21, keine Summe gelesen, stimmt nicht | gleich vorher |
+
+### Nachtrag 2 (Task 13)
+
+Gemessen am 28.11.2026 durch Nachparsen derselben gespeicherten Texte (Bildvorbereitung und Texterkennung unverändert) mit dem Stand des Branches (Kopf 7701fdf). Datum „richtig“ heißt gleich der Grundwahrheit, „falsch“ heißt nicht `null` und ungleich der Grundwahrheit (der stille Fehler), sonst `null`. Angegeben ist richtig/falsch/`null` je Foto, vorher (`leseZettel`) und nachher (`leseZettelMitVorlagen`). Kein Rohtext, keine Namen.
+
+**Chromium 151.0.7922.34 (headless), 28.11.2026**
+
+- Texte: 363 (entdoppelt), 4 mit erkannter Vorlage, alle am Getränkehaus-Foto.
+- Invariante „ohne Vorlage tiefengleich“: 0 Verstöße bei 359 Texten.
+- Neu still: 0 (über alle Fotos). Die Zahlen der Tabelle oben sind unverändert.
+- Fürstenberg: in keinem Text eine Vorlage.
+
+| Foto | Texte | Datum vorher (richtig/falsch/null) | Datum nachher (richtig/falsch/null) |
+| --- | --- | --- | --- |
+| n_getraenkehaus (27.11.2026) | 4 | 1/0/3 | 4/0/0 |
+| n_getraenkeland (27.11.2026) | 4 | 0/0/4 | 0/0/4 |
+| n_fuerstenberg (25.11.2026) | 4 | 1/0/3 | 1/0/3 |
+
+- Datum falsch: 0 bei allen drei Fotos, vorher wie nachher. Beim Getränkehaus tragen alle 4 Texte mit erkannter Vorlage das Datum 27.11.2026.
+- Getränkeland: nachher gleich vorher, in keinem Text steht ein Datum.
+
+| App-Ablauf 700 nach 1050, Zuschnitt app | Datum vorher | Datum nachher |
+| --- | --- | --- |
+| n_getraenkehaus | `null` | 27.11.2026 (Ware 3,10 + Pfand 0,16, Summe 3,26, stimmt, voll) |
+| n_getraenkeland | `null` | `null` (gleich vorher) |
+| n_fuerstenberg | 25.11.2026 | 25.11.2026 (gleich vorher) |
+
+**Chrome des Inhabers (Controller-Schritt, Task 13 Step 3):** offen. Einzutragen: Version (`navigator.userAgent`), Datum, Kontrolle bei allen drei Fotos, Invariante, neu still, Datum richtig/falsch je Foto, App-Ablauf (Getränkehaus voll mit 27.11.2026).
