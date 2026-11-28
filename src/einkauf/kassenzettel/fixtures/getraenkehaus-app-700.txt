@@ -1,0 +1,47 @@
+# Quelle: ursache/ergebnis/nutzer28-chromium.jsonl (n_getraenkehaus, Zuschnitt app, 700 px), geschwärzt am 28.11.2026
+EN
+GETRÄNKEHAUS
+MEIN
+DIE GETRÄNKE KÖNNER
+Getränkehaus Fnesack
+Hamburger Str 00
+00000 F nesack
+Te 000000- 0000
+FS Markt ID 0MS00000  Filiale 00  Kasse 0
+k              Datum 27 11.2026 16 16 Beleg 50 Posten (1
+®             Verkäufer Frau Person
+"                 Unsere USLID: DE203465027
+Menge    Ware Pfand      Gesamt
+“             24224 1 CarlsbergAF 00% 0.5       nt
+v                   2x    1,55   0.08        a
+5                         3.10 0.16        3,0
+Summe Ware                  3,10
+Summe Pfand                 0,16
+Ges.-Summe:       EUR 3,26 |
+Gegeben                    00,00 |
+Zurück‘                    00,00
+Enthaltene MwSt
+"0A   000 % in 000 EUR     000
+0         p      N Das
+AO     Zahlungsart. Bar
+XXX-XXXXXXXXXXX 00000
+XXX-XXXXX      0000-00-000 0000.00 000X
+XXX-XXXX            0000-00-0000000 00 000X
+XXXXXXXXXXX     XXXXXXXXX
+XXXXXXXXXXXXXX   000000
+XXXXXXXX XXXX0XXXXXXXXXXX/X/«XXXXXXXXXXX
+XXXX0XXXXXXXXX00XXXXXXXXXXXXX0XXXXXX0000
+%          XXXXXXXXXXX/XXXXXXXXXXXX+XXXXXXXXXXXX0
+XX    XXXXX00XXXXXXXXX+
+XXXXX   XXXXXX             X   0X
+XX XXXXXXXXXX                 0X0X/
+XX XXXXXXXXX   0     XX
+XX XXX
+XXXX XXXXXXXXX          XX X
+'|    X        X}          X
+| X  |   !      XX
+XX
+XX
+ X       X   XXX.
+XX XX     XX X
+© XX

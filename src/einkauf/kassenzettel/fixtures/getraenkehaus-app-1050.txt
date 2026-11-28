@@ -1,0 +1,48 @@
+# Quelle: ursache/ergebnis/nutzer28-chromium.jsonl (n_getraenkehaus, Zuschnitt app, 1050 px), geschwärzt am 28.11.2026
+OA
+Ol  zZ
+DIE GETRANKE KÖNNER
+Getränkehaus Frnesack
+Hamburger Sy 00
+00000 Fnesack
+Te 0000000000
+FS Markt ID 0MS00000     Filiale 00     Kasse‘ 0
+2                     Datum 27 112026 1616 Beleg 50 Posten 1
+*                    Verkäufer. Frau Person
+nn                 Unsere US-ID' DE203465027
+M                    Menge      Ware   Pfand        Gesamt
+Si              24224 1 GCarlsbergAF 0 0% 0.5       NT
+bi                     2 x    1,55   0.08         A
+-                                           3.10 016             3,26
+Summe Ware                              3,10
+Summe Pfand                                           0,16
+Ges.-Summe:             EUR  3,26
+Gegeben                             00,00 |
+Zurück‘                           00,00
+Enthaltene MwSt
+»
+Je         Fr    ; Ja Al  000 % In   000 EUR        000
+KO        Zahlungsart Bar
+XXX-XXXXXXXXXXX 00000
+XXX-XXXXX        0000-00-000 00: 00.00 .000X
+XXX-XXXX               0000-00-00X 00.00.00 000X
+XXXXXXXXXX      XXXXXXXX
+XXXXXXXXXXXXXX    000000
+XXXXXXXX XXXX0X XXXXXXXXX/XXXXXXXXXXXXXX/
+XX0XXXXX0XXXXX00XXXXXXXXX/XXX0XXXX0X 0000
+=          X         XXXXXXXXXXX/XXXXXXXXXXXX+XXXXXXXXXXXX0
+XX       XXX XX     XXXXX0XXXXXXXXXXX+
+XXX XXX XXX   XXXXXXXXXX   X0X000XX0XX   000X
+X XXXXXXXX  !   X
+XXXXXX
+|    |  |   | XX    |     XX            XX     ;
+XXXX            0}   X
+XX      0        XX  |
+\ XXX XXXX
+"0      XX   X  XX   XX
+X           X     0. X
+XX      X XX
+X      XX                X       XX
+XXX       0) XX XX
+“0X   X   XX   XX
+X                0       X    #0

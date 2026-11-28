@@ -1,0 +1,21 @@
+# Quelle: synthetisch nach dem Foto vom 27.11.2026 (Getränkehaus Friesack), geschrieben am 28.11.2026
+GETRÄNKEHAUS
+DIE GETRÄNKE KÖNNER
+Getränkehaus Friesack
+Hamburger Str. 10
+14662 Friesack
+Tel. 000000-0000
+FS Markt ID 0MS00000 Filiale 00 Kasse 0
+Datum 27.11.2026 16:16 Beleg 00 Posten 1
+Verkäufer Frau Person
+Unsere USt-ID DE203465027
+Menge Ware Pfand Gesamt
+24224 1 Carlsberg AF 0,0% 0,5 N1
+2 x 1,55 0,08 A
+3,10 0,16 3,26
+Summe Ware 3,10
+Summe Pfand 0,16
+Ges.-Summe: EUR 3,26
+Gegeben 20,00
+Zurück 16,74
+Zahlungsart Bar

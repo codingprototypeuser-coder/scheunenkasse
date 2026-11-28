@@ -33,7 +33,24 @@ describe('erkenneVorlage', () => {
     expect(erkenneVorlage(zeilen('Kopf', '1,00', 'DE203465027', 'StNr 4079/184/00804'))).toBeNull()
   })
 
-  it.each(Object.entries(FIXTUREN))('Fixture %s erkennt keine Vorlage', (_n, text) => {
-    expect(erkenneVorlage(text)).toBeNull()
+  const bisherige = ['lidl-2018', 'edeka-2018', 'rewe-2018', 'aldi-2026', 'hoffmann-links', 'hoffmann-rechts'] as const
+
+  it.each(bisherige)('Fixture %s erkennt keine Vorlage', (name) => {
+    expect(erkenneVorlage(FIXTUREN[name])).toBeNull()
+  })
+
+  it.each(['getraenkehaus-app-700', 'getraenkehaus-app-1050', 'getraenkehaus-sauber'] as const)(
+    'Fixture %s erkennt das Getraenkehaus Friesack',
+    (name) => {
+      expect(erkenneVorlage(FIXTUREN[name])?.kennung).toBe('getraenkehaus-friesack')
+    },
+  )
+
+  it('Fixture getraenkeland-sauber erkennt das Getraenkeland Friesack', () => {
+    expect(erkenneVorlage(FIXTUREN['getraenkeland-sauber'])?.kennung).toBe('getraenkeland-friesack')
+  })
+
+  it('E-P6: im echten Getraenkeland-Text fehlen Nummer und Geschaeftsname, also greift keine Vorlage', () => {
+    expect(erkenneVorlage(FIXTUREN['getraenkeland-app-1050'])).toBeNull()
   })
 })
