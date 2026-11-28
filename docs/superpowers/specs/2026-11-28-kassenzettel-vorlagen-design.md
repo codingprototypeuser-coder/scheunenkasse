@@ -377,3 +377,40 @@ kommt verstümmelt an, „GETRANKELAND“, „GETRÄANKELAIND“); deshalb Numme
   (eigene Datei oder in `lesen.ts`).
 - Wortlaut des Hinweises zur doppelten Erfassung, nach den
   Bildschirmregeln.
+
+## Im Plan entschieden (28.11.2026)
+
+Der Plan schließt Lücken und Widersprüche des Entwurfs; CLAUDE.md verlangt,
+dass die Spezifikation und dieser Entwurf nachgezogen werden.
+
+- **E-P1 Erkennung über Wörter:** Eine Vorlage passt über Wörter nur, wenn ihr
+  erstes Wort (der Geschäftsname) und mindestens ein weiteres im Kopf stehen.
+  Grund: Mit „zwei beliebige“ greift die Getränkeland-Vorlage am Bon der
+  Gebr. Fürstenberg (Klessener Straße, Friesack), gemessen 1 Fehlgriff über
+  711 Texte, mit E-P1 keiner.
+- **E-P2 Leere Vorlage verliert:** Hat die Vorlage keinen Posten und der
+  allgemeine Leser welche, gilt der allgemeine, auch wenn keines stimmt.
+  Grund: Sonst stünde „Keine Zeilen gefunden“, wo heute Zeilen stehen.
+- **E-P3 Unvollständiger Posten:** Fehlt eine Zeilenart der Folge, gehen alle
+  Zeilen des angefangenen Postens nach `nichtZugeordnet`, ohne Teilposten und
+  ohne abgeleitete Menge. Grund: Ein erfundener Wert wäre ein stiller Fehler.
+  Dazu Ruling T3-I1: Der Kopf endet vor der ersten Zeile, die zu irgendeiner
+  Zeilenart der Vorlage passt (wie Regel 7 des allgemeinen Lesers), und ab dort
+  geht jede Zeile ohne vollständigen Posten nach `nichtZugeordnet`.
+- **E-P5 Lieferant aus der Vorlage:** Ein aktiver Lieferant passt, wenn jedes
+  seiner Namenswörter (ab vier Buchstaben) im Namen der Vorlage steht;
+  vorgewählt wird nur bei genau einem Treffer, und mit Vorlage entfällt der
+  Vorschlag aus dem Kopf. Das weicht von §4 ab. Grund: Beide Geschäfte heißen
+  „… Friesack“, und der Kopf-Vorschlag wählte für den Getränkehaus-Bon den
+  Lieferanten „Getränkeland Friesack“.
+- **E-P6 Echter Getränkeland-Text:** In keinem gespeicherten Text des
+  Getränkeland-Fotos stehen Steuernummer oder zwei Wörter (Schatten, ohne
+  Umlaut), die Vorlage greift dort nicht, und es bleibt der heutige Stand.
+  Grund: Die Vorlage prüfen der synthetische Text und der direkte Aufruf.
+  Bekannte Grenze, nicht von dieser Änderung verursacht: Der allgemeine Leser
+  nimmt dort einen Warenposten von 6,90 € samt Pfand (0,40 €) statt 6,50 € Ware
+  und 0,40 € Pfand.
+
+Messergebnis (Task 7, Plan, Abschnitt „Messergebnis“): Chromium allein 363
+Texte (711 mit WebKit), kein neuer stiller Fehler, Fürstenberg nie mit Vorlage,
+Getränkehaus voll richtig, Getränkeland-Foto unverändert.

@@ -182,6 +182,11 @@ nicht als Rollenwert.
 und `src/data/kassenzettel.ts` bezieht seine Typen per `import type` aus
 `src/einkauf/kassenzettel/typen.ts`.
 
+`src/einkauf/kassenzettel/vorlagen/` hält nur Daten: je Geschäft eine Vorlage
+ohne Funktion, dazu `index.ts` mit Liste und Nachschlagen. Es importiert nur
+`../typen` per `import type` und seine Geschwister; angewendet werden die
+Vorlagen von `erkennung.ts` und `vorlagenleser.ts` eine Ebene höher.
+
 `tesseract.js` wird zur Laufzeit ausschließlich in `src/lib/texterkennung.ts`
 geladen, und nur per `import()`; Typpositionen (`typeof import('tesseract.js')`)
 sind erlaubt, weil der Übersetzer sie entfernt. Ein statischer Import zöge die

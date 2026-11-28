@@ -1070,6 +1070,11 @@ export const HILFE = {
           vergleichen.
         </li>
         <li>
+          Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack
+          werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer;
+          gibt es den Lieferanten schon, ist er vorgewählt.
+        </li>
+        <li>
           „Merken“ sorgt dafür, dass dieselbe Zeile beim nächsten Kassenzettel
           desselben Lieferanten schon zugeordnet ist („Gemerkt von …“). Wer das
           Häkchen an einer gemerkten Zeile entfernt, lässt sie vergessen.
