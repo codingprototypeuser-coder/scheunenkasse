@@ -124,6 +124,37 @@ describe('startZustand', () => {
     expect(z.lieferantAusKopf).toBe(false)
   })
 
+  describe('mit Vorlage (E-P5)', () => {
+    const HAUS: ZettelLieferant = { id: 'l3', name: 'Getränkehaus Friesack', aktiv: true }
+    const LAND: ZettelLieferant = { id: 'l4', name: 'Getränkeland Friesack', aktiv: true }
+    const start = (fixture: keyof typeof FIXTUREN, ls: ZettelLieferant[], lieferantId = '') =>
+      startZustand(leseZettelMitVorlagen(FIXTUREN[fixture]), { lieferantId, lieferdatum: '2026-11-26' }, ls)
+
+    it('waehlt den Lieferanten der Vorlage', () => {
+      const z = start('getraenkehaus-app-1050', [HAUS, LAND])
+      expect(z.lieferantId).toBe('l3')
+      expect(z.lieferantAusKopf).toBe(true)
+    })
+
+    it.each([
+      ['getraenkehaus-sauber', [LAND]],
+      ['getraenkeland-sauber', [HAUS]],
+      ['getraenkehaus-app-1050', [{ id: 'l1', name: 'Getränke Müller', aktiv: true }]],
+    ] as const)('%s: kein Vorschlag aus dem Kopf, wenn kein Lieferant zur Vorlage passt', (fixture, ls) => {
+      const z = start(fixture, [...ls])
+      expect(z.lieferantId).toBe('')
+      expect(z.lieferantAusKopf).toBe(false)
+    })
+
+    it('ohne Vorlage gilt der Kopfvorschlag wie bisher', () => {
+      expect(start('lidl-2018', [{ id: 'l7', name: 'Heegermühlerstr. 1', aktiv: true }]).lieferantId).toBe('l7')
+    })
+
+    it('der Lieferant aus dem Formular geht der Vorlage vor', () => {
+      expect(start('getraenkehaus-app-1050', [HAUS, LAND], 'l9').lieferantId).toBe('l9')
+    })
+  })
+
   it('hoffmann-rechts: Lieferant aus dem Kopf, Datum aus dem Formular', () => {
     const z = startZustand(leseZettel(FIXTUREN['hoffmann-rechts']), { lieferantId: '', lieferdatum: '2026-11-26' }, HOFFMANN)
     expect(z.lieferantId).toBe('l1')

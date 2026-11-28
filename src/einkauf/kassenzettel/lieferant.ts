@@ -2,7 +2,8 @@
 // (F-74, Etappe 2). Reine Funktionen; sie schlagen nur vor.
 
 import { ohneRand } from './zeile'
-import type { ZettelLieferant } from './typen'
+import { vorlageVon } from './vorlagen'
+import type { GelesenerZettel, ZettelLieferant } from './typen'
 
 const BUCHSTABEN = /[^\p{L}]+/gu
 
@@ -37,4 +38,24 @@ export function lieferantVorschlag(kopf: readonly string[], lieferanten: readonl
 export function namensvorschlag(kopf: readonly string[]): string {
   const zeile = kopf.find((z) => /\p{L}{5}/u.test(z))
   return zeile === undefined ? '' : ohneRand(zeile).slice(0, 100)
+}
+
+/**
+ * Der eine aktive Lieferant, dessen Namenswoerter (ab vier Buchstaben, mindestens
+ * eines) alle im Vorlagennamen stehen (E-P5). Jedes Wort, nicht irgendeines:
+ * Beide Geschaefte heissen "... Friesack".
+ */
+export function lieferantAusVorlage(vorlagenname: string, lieferanten: readonly ZettelLieferant[]): string | null {
+  const folge = buchstabenfolge(vorlagenname)
+  const treffer = lieferanten.filter((l) => {
+    const woerter = namenswoerter(l.name)
+    return l.aktiv && woerter.length > 0 && woerter.every((wort) => folge.includes(wort))
+  })
+  return treffer.length === 1 ? (treffer[0]?.id ?? null) : null
+}
+
+/** Name fuer "Lieferant neu anlegen": vorlage.name, sonst namensvorschlag(kopf). */
+export function namensvorschlagFuer(zettel: GelesenerZettel): string {
+  const vorlage = zettel.vorlage === null ? null : vorlageVon(zettel.vorlage)
+  return vorlage === null ? namensvorschlag(zettel.kopf) : vorlage.name
 }

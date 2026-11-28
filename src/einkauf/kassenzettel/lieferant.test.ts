@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
-import { lieferantVorschlag, namensvorschlag } from './lieferant'
+import { lieferantAusVorlage, lieferantVorschlag, namensvorschlag, namensvorschlagFuer } from './lieferant'
 import type { ZettelLieferant } from './typen'
+import { leseZettelMitVorlagen } from './wahl'
 
 const LIEFERANTEN: ZettelLieferant[] = [
   { id: 'l1', name: 'Getränke Hoffmann', aktiv: true },
@@ -49,5 +50,30 @@ describe('namensvorschlag', () => {
 
   it('kuerzt auf hoechstens 100 Zeichen', () => {
     expect(namensvorschlag(['a'.repeat(150)])).toHaveLength(100)
+  })
+})
+
+describe('lieferantAusVorlage', () => {
+  const haus: ZettelLieferant = { id: 'l3', name: 'Getränkehaus Friesack', aktiv: true }
+  const land: ZettelLieferant = { id: 'l4', name: 'Getränkeland Friesack', aktiv: true }
+  const von = (ls: ZettelLieferant[]) => lieferantAusVorlage('Getränkehaus Friesack', ls)
+
+  it('waehlt den Lieferanten, dessen Woerter alle im Vorlagennamen stehen', () => {
+    expect(von([haus, land])).toBe('l3')
+    expect(von([{ id: 'x', name: 'Getränkehaus', aktiv: true }])).toBe('x')
+  })
+
+  it('liefert null ohne Treffer, ohne Wort ab vier Buchstaben, bei inaktivem oder mehrfachem Treffer', () => {
+    expect(von([land])).toBeNull()
+    expect(von([{ id: 'h', name: 'HIT', aktiv: true }])).toBeNull()
+    expect(von([{ ...haus, aktiv: false }])).toBeNull()
+    expect(von([{ id: 'a', name: 'Getränkehaus', aktiv: true }, haus])).toBeNull()
+  })
+})
+
+describe('namensvorschlagFuer', () => {
+  it('nimmt den Vorlagennamen, sonst den Vorschlag aus dem Kopf', () => {
+    expect(namensvorschlagFuer(leseZettelMitVorlagen(FIXTUREN['getraenkehaus-app-1050']))).toBe('Getränkehaus Friesack')
+    expect(namensvorschlagFuer(leseZettelMitVorlagen(FIXTUREN['lidl-2018']))).toBe('Heegermühlerstr. 1')
   })
 })

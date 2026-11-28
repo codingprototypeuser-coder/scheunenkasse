@@ -17,7 +17,7 @@ import { leseGanzzahl } from '../../lib/ganzzahl'
 import { centAlsDezimal } from '../../lib/money'
 import { gebindeGroesseFuer } from '../einheit'
 import type { Einheit } from '../typen'
-import { lieferantVorschlag } from './lieferant'
+import { lieferantAusVorlage, lieferantVorschlag } from './lieferant'
 import type {
   GelesenerZettel,
   GemerkteZuordnung,
@@ -30,6 +30,7 @@ import type {
 } from './typen'
 import { SPERRSATZ } from './uebernahme'
 import type { Uebernahme, UebernahmeZeile } from './uebernahme'
+import { vorlageVon } from './vorlagen'
 import { einheitAusGroesse } from './zuordnung'
 
 /** Die Saetze am „Übernehmen“, in der Reihenfolge, in der sie stehen. */
@@ -113,7 +114,14 @@ export function startZustand(
   vorgabe: { lieferantId: string; lieferdatum: string },
   lieferanten: readonly ZettelLieferant[],
 ): PruefZustand {
-  const ausKopf = vorgabe.lieferantId === '' ? lieferantVorschlag(zettel.kopf, lieferanten) : null
+  const vorlage = zettel.vorlage === null ? null : vorlageVon(zettel.vorlage)
+  // E-P5: Mit erkannter Vorlage entfaellt der Vorschlag aus dem Kopf.
+  const ausKopf =
+    vorgabe.lieferantId !== ''
+      ? null
+      : vorlage !== null
+        ? lieferantAusVorlage(vorlage.name, lieferanten)
+        : lieferantVorschlag(zettel.kopf, lieferanten)
   return {
     lieferantId: ausKopf ?? vorgabe.lieferantId,
     lieferantAusKopf: ausKopf !== null,

@@ -13,7 +13,7 @@ import type { Zeilentext } from '../zeilentext'
 import { GetraenkNeuDialog } from './GetraenkNeuDialog'
 import { GetraenkWahl } from './GetraenkWahl'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
-import { namensvorschlag } from './lieferant'
+import { namensvorschlagFuer } from './lieferant'
 import { LieferantNeuDialog } from './LieferantNeuDialog'
 import { pruefeZettel, waehleLauf } from './proben'
 import { merkAuftrag, pruefReducer, startZustand, uebernahmeZeilen } from './pruefen'
@@ -506,7 +506,7 @@ function Pruefung({
 
       <LieferantNeuDialog
         offen={lieferantNeu}
-        namensvorschlag={namensvorschlag(zettel.kopf)}
+        namensvorschlag={namensvorschlagFuer(zettel)}
         onSpeichern={speichereLieferant}
         onAngelegt={(l) => {
           setNeueLieferanten((vorher) => [...vorher, l])

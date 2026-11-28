@@ -96,6 +96,7 @@ function attrappen(text: string = FIXTUREN['lidl-2018']): Attrappen {
 interface Optionen {
   wz?: Attrappen
   lieferantId?: string
+  lieferanten?: readonly ZettelLieferant[]
   ladeZuordnungen?: Mock<LadeZuordnungen>
   ladeKategorien?: Mock<() => Promise<readonly ZettelKategorie[]>>
   speichereGetraenk?: Mock<(e: GetraenkNeuEingabe) => Promise<ZettelGetraenk>>
@@ -128,7 +129,7 @@ function zeige(o: Optionen = {}) {
 
   function Huelle() {
     const [getraenke, setGetraenke] = useState(GETRAENKE)
-    const [lieferanten, setLieferanten] = useState(LIEFERANTEN)
+    const [lieferanten, setLieferanten] = useState(o.lieferanten ?? LIEFERANTEN)
     return (
       <KassenzettelErfassung
         datei={DATEI}
@@ -797,6 +798,30 @@ describe('KassenzettelErfassung: Dialoge', () => {
     const dialog = screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
     expect((within(dialog).getByRole('textbox', { name: 'Flaschen je Kasten oder Karton' }) as HTMLInputElement).value).toBe('')
     await within(dialog).findByRole('combobox', { name: 'Gruppe' })
+  })
+
+  it('V3: waehlt den Lieferanten der erkannten Vorlage und sagt, woher er kommt', async () => {
+    const wz = attrappen(FIXTUREN['getraenkehaus-app-1050'])
+    zeige({
+      wz,
+      lieferanten: [
+        { id: 'l3', name: 'Getränkehaus Friesack', aktiv: true },
+        { id: 'l4', name: 'Getränkeland Friesack', aktiv: true },
+      ],
+    })
+    await pruefung()
+    expect(lieferant().value).toBe('l3')
+    expect(screen.getByText('aus dem Kopf erkannt')).toBeDefined()
+  })
+
+  it('V4: ohne passenden Lieferanten bleibt die Wahl leer, und der Name ist der der Vorlage', async () => {
+    const wz = attrappen(FIXTUREN['getraenkehaus-app-1050'])
+    zeige({ wz })
+    await pruefung()
+    expect(lieferant().value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Lieferant neu anlegen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Lieferant neu anlegen' })
+    expect((within(dialog).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Getränkehaus Friesack')
   })
 
   it('E12: legt einen Lieferanten an, wählt ihn und lädt seine Zuordnungen', async () => {
