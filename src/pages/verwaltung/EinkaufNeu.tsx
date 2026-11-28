@@ -852,10 +852,15 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       trotzdem geben — sonst hoert ein Screenreader bei zwanzig
                       Positionen sechzig gleich heissende Felder ohne
                       Zuordnung. */}
+                  {/* items-start wie in KassenzettelPruefen.tsx: Die Einheit
+                      ist drei Auswahlpunkte hoch, am unteren Rand
+                      ausgerichtet sassen „Getränk“, Anzahl und Preis tief
+                      neben ihr und weit unter der Beschriftung „Einheit“
+                      (Wunsch des Inhabers, 28.11.2026). */}
                   <div
                     role="group"
                     aria-label={`Position ${String(nummer + 1)}`}
-                    className="flex flex-wrap items-end gap-3"
+                    className="flex flex-wrap items-start gap-3"
                   >
                     <label className="flex flex-col gap-1">
                       <span>Getränk</span>
