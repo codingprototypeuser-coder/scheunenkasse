@@ -714,7 +714,7 @@ insert into satz values
   ('C',     'SK129 Eine Zeile ohne lesbaren Text lässt sich nicht merken. Bitte bei ihr das Häkchen „Merken“ entfernen.'),
   ('D',     'SK129 Zwei Zeilen mit gleichem Text sollen verschieden gemerkt werden. Bitte beide gleich zuordnen oder bei einer das Häkchen „Merken“ entfernen.'),
   ('E',     'SK129 Eine Zeile soll zugleich gemerkt und vergessen werden. Bitte den Kassenzettel erneut übernehmen.'),
-  ('SK044', 'SK044 Der Lieferant ist unbekannt oder nicht mehr aktiv. Bitte einen anderen wählen.'),
+  ('SK044', 'SK044 Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.'),
   ('SK043', 'SK043 Ein Getränk, das gemerkt werden soll, ist unbekannt oder nicht mehr aktiv. Bitte die Seite neu laden.');
 
 create temporary table fall (

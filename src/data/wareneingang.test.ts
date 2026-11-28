@@ -126,11 +126,11 @@ describe('bucheWareneingang', () => {
   it('reicht den deutschen Satz der Datenbank unveraendert durch', async () => {
     const { client } = fakeClient({
       data: null,
-      error: { code: 'SK044', message: 'Der Lieferant ist unbekannt oder nicht mehr aktiv. Bitte einen anderen wählen.' },
+      error: { code: 'SK044', message: 'Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.' },
       status: 400,
     })
     await expect(bucheWareneingang(client, auftrag)).rejects.toThrow(
-      'Der Lieferant ist unbekannt oder nicht mehr aktiv. Bitte einen anderen wählen.')
+      'Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.')
   })
 })
 

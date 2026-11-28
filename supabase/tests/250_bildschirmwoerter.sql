@@ -90,7 +90,11 @@ insert into muster (wort, muster) values
   ('Negativ',            'Negativ'),
   ('Ist-Menge',          'Ist-Menge'),
   ('Kasten',             'Kasten(?! oder Karton)'),
-  ('Kästen',             '(?<!volle )Kästen(?! oder Kartons)');
+  ('Kästen',             '(?<!volle )Kästen(?! oder Kartons)'),
+  -- Nur "Lieferant" (N2-4): Lieferdatum, Lieferschein und Lieferung fehlen
+  -- hier mit Absicht. Der Hinweissatz der Monatsabrechnung und die übrigen
+  -- Sätze von wareneingang_buchen behalten sie.
+  ('Lieferant',          'Lieferant');
 
 -- Gegenprobe der Leseweise: Ohne gefundene Saetze waere jede Zusicherung
 -- unten gruen, auch wenn regexp_matches oder der Filter versagen.
@@ -105,6 +109,25 @@ insert into tap (zeile) select ok(
            where funktion = 'public.bestand_korrigieren'
              and satz = ' hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'),
   'die Probe findet den Veto-Satz mit „Getränk“ in bestand_korrigieren');
+
+-- Die Sätze zum Geschäft (SK044) und zum Einkaufsdatum (SK045) stehen im Rumpf.
+insert into tap (zeile) select ok(
+  exists (select 1 from funktionssatz
+           where funktion = 'public.wareneingang_buchen'
+             and satz = 'Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.'),
+  'die Probe findet SK044 mit „Geschäft“ in wareneingang_buchen');
+
+insert into tap (zeile) select ok(
+  exists (select 1 from funktionssatz
+           where funktion = 'public.kassenzettel_zuordnungen_speichern'
+             and satz = 'Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.'),
+  'die Probe findet SK044 mit „Geschäft“ in kassenzettel_zuordnungen_speichern');
+
+insert into tap (zeile) select ok(
+  exists (select 1 from funktionssatz
+           where funktion = 'public.wareneingang_buchen'
+             and satz = 'Das Einkaufsdatum ist unplausibel. Bitte einen Tag der letzten zwölf Monate eintragen.'),
+  'die Probe findet SK045 mit „Einkaufsdatum“ in wareneingang_buchen');
 
 insert into tap (zeile)
 select is(
