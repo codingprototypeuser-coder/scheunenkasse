@@ -394,6 +394,13 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('Gespeichert wird erst mit „Einkauf speichern“')
   })
 
+  it('nennt beim Einkauf den Satz zum erkannten Geschaeft und die Menge je Zeile', () => {
+    const einkauf = karte(HILFE.einkauf)
+
+    expect(einkauf).toContain('Erkannt am Kassenzettel.')
+    expect(einkauf).toContain('die gelesene Anzahl und der Einzelpreis')
+  })
+
   it('erklaert den Sammelknopf „Offene weglassen“ und wann gelernt wird', () => {
     const einkauf = karte(HILFE.einkauf)
 

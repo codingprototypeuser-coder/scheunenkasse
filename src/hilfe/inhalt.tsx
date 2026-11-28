@@ -249,8 +249,9 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24.
-        Die Einkaufsliste rechnet damit in Kästen oder Kartons, der Einkauf
-        nur bei der Einheit „Kästen oder Kartons“, der Vorgabe.
+        Die Einkaufsliste rechnet damit in Kästen oder Kartons. Beim
+        Erfassen eines Einkaufs gilt die Zahl nur bei der Einheit „Kästen oder Kartons“,
+        der Vorgabe.
         Früher: Gebinde, Gebindegröße.
       </>
     ),
@@ -305,9 +306,10 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Einkauf',
     erklaerung: (
       <>
-        Was in einem Geschäft gekauft wurde, erfasst unter „Einkauf“. Ein
-        gespeicherter Einkauf erhöht den Bestand und schreibt den
-        Einkaufspreis fort. Früher: Lieferung, Wareneingang.
+        Die Getränke, die in einem Geschäft gekauft wurden, mit Datum und
+        Preisen, erfasst unter „Einkauf“ im Menü. Ein gespeicherter Einkauf
+        erhöht den Bestand und schreibt den Einkaufspreis fort.
+        Früher: Lieferung, Wareneingang.
       </>
     ),
   },
@@ -1081,8 +1083,15 @@ export const HILFE = {
         </li>
         <li>
           Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack
-          werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer;
-          ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt; sonst ist „Geschäft neu anlegen“ mit dem Namen des Geschäfts vorbelegt.
+          werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer.
+          Ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt,
+          und darunter steht „Erkannt am Kassenzettel.“; sonst steht dort der
+          Name vom Kassenzettel, und „Geschäft neu anlegen“ ist damit
+          vorbelegt.
+        </li>
+        <li>
+          Hinter dem gelesenen Text einer Zeile stehen die gelesene Anzahl und
+          der Einzelpreis, wenn der Kassenzettel sie nennt.
         </li>
         <li>
           „Merken“ sorgt dafür, dass dieselbe Zeile beim nächsten Kassenzettel

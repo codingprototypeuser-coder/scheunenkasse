@@ -503,3 +503,31 @@ bekam „Getränkehaus Friesack“ vorgewählt, weil ein Namenswort („Friesack
 im Kopf genügte. Die Regel gilt jetzt auch für den Vorschlag aus dem Kopf:
 alle Namenswörter (ab vier Buchstaben, mindestens eines) müssen im Kopf
 stehen, wie bei `lieferantAusVorlage`.
+
+### Im Plan entschieden (Nachtrag 2)
+
+- **N2-1 Datumsbereich.** Das Datum einer Vorlage wird nur in den Zeilen vor
+  der ersten Summen-, Postenende- oder davon-Zeile gelesen, ohne Zeilen mit
+  „tse“ in Kleinschrift. Grund: Bei beiden Geschäften stehen die TSE-Zeilen in
+  UTC hinter den Summen; ein Ausschluss allein über das gelesene Wort „TSE“
+  hinge wieder an der Texterkennung, der Bereich hängt an den Summenzeilen, die
+  die Vorlage ohnehin braucht.
+- **N2-2 Datum bei erkanntem Geschäft.** Ist ein Geschäft erkannt, gilt das
+  Datum aus dem Lesen mit Vorlage, auch wenn das allgemeine Ergebnis die Wahl
+  gewinnt und auch wenn es leer ist. Grund, gemessen: Am Getränkehaus-Foto
+  gewinnt das allgemeine Ergebnis ohne Datum, obwohl die Vorlage „Datum 27 11.2026
+  16 16“ liest.
+- **N2-3 Satz zum Geschäft.** Er erklärt nur ein vorgewähltes oder ein leeres
+  Feld: „Erkannt am Kassenzettel.“, „Kassenzettel von „{name}“. Dieses
+  Geschäft gibt es noch nicht.“ oder, wenn ein inaktives oder mehrere passen,
+  nur „Kassenzettel von „{name}“.“ Grund: „gibt es noch nicht“ wäre bei
+  einem inaktiven oder doppelten Geschäft falsch.
+- **N2-4 Umfang von „Lieferung“.** Am Bildschirm wird „Lieferung“ zu „Einkauf“
+  und die Ausnahmen aus 3.20 fallen weg; in der Datenbank ändern sich nur SK044
+  und SK045. Grund: Beide Sätze sind am Formular erreichbar und nennen die
+  umbenannten Felder, die übrigen Sätze und gespeicherte Hinweissätze der
+  Monatsabrechnung bleiben (F-64), und der Wächter meldet deshalb „Lieferung“
+  nicht.
+- **B1 Korrektur aus dem Browsertest.** Der Vorschlag eines Geschäfts aus dem
+  Kopf verlangt alle Namenswörter, nicht eines: Ein Zettel der Gebr. Fürstenberg
+  aus Friesack bekam sonst „Getränkehaus Friesack“ vorgewählt.

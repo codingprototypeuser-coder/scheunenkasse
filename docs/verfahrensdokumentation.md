@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.18 · Stand 28.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.19 · Stand 28.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -49,6 +49,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.16 | 26.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.2, 3.3 und 3.6: Seit Spezifikation 3.17 lässt sich eine Lieferung aus dem Foto eines Kassenzettels vorbereiten. Das Foto wird auf dem Gerät gelesen und nicht gespeichert. Gebucht wird weiter nur mit „Lieferung speichern“. Neu ist eine Tabelle gemerkter Zuordnungen, änderbare Hilfsdaten ohne Belegcharakter. Keine Änderung an Buchungen, Rechenwegen oder Sperren. Der Kopf des Dokuments nennt wieder die geltende Fassung; er stand bei 0.1.15 noch auf 0.1.14. |
 | 0.1.17 | 27.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2 („Fachbegriff und Bildschirmwort“), 2.3, 3.3 und 4.3: Jede neue Abrechnung wartet auf die Bestätigung durch einen anderen Verwalter oder Admin (Spezifikation 3.22); die Monatsabrechnung eines Monats entsteht erst, wenn alle seine Abrechnungen bestätigt sind. Die Bestätigung ist die zweite der drei Ausnahmen der Änderungssperre (Kapitel 3.3), gebaut wie die erste. Abrechnen bleibt sofort und allein möglich. |
 | 0.1.18 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Die Anwendung verschickt seit Spezifikation 3.23 Mails an eingeschaltete Verwalter und Admins, über eine Versandfunktion bei Supabase und ein Postfach des Vereins. Die Mails tragen Kopien bestehender Berichte; sie sind keine Belege und ändern keine Buchung. Die Versandfunktion liest nur, was die Datenbank für den Versand freigibt. Sie ist die einzige Ausnahme vom Grundsatz aus Kapitel 3.1, dass es keinen vertrauenswürdigen Programmcode außerhalb der Datenbank gibt (Kapitel 3.6). Der Postausgang ist ein änderbarer Hilfsdatenbestand und keine der gesperrten Buchungstabellen aus Kapitel 3.3. |
+| 0.1.19 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2 („Fachbegriff und Bildschirmwort“) und 3.3: Spezifikation 3.25 führt die Bildschirmwörter „Geschäft“, „Einkauf“ und „Einkaufsdatum“ ein; die zitierten Bildschirmwörter „Einkauf erfassen“ und „Einkauf speichern“ sind nachgezogen. Der Kassenzettel-Leser liest das Datum an der Form und nie aus den TSE-Zeilen; die Prüfseite zeigt das erkannte Geschäft und je Zeile die gelesene Menge. An Buchung, Rechten und Unveränderlichkeit ändert sich nichts. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -145,7 +146,8 @@ weiter in den Fachbegriffen; die wichtigsten Paare:
 | Anlass Betrieb, Probelauf, Schulung | „Wofür?“: Echter Abend, Test, Übung |
 | Storno, Gegenbon | Rücknahme, Rücknahme-Bon |
 | Artikel, Kategorie | Getränk, Gruppe |
-| Wareneingang | Lieferung |
+| Wareneingang | Einkauf |
+| Lieferant | Geschäft |
 | Bestandskorrektur | Nachzählen |
 | Standardpreisliste, Sonderliste | Normale Preise, Festpreise |
 | Monatsabschluss, Fassung | Monatsabrechnung, „Stand vom …“ |
@@ -301,7 +303,7 @@ bezahlter Einkauf schon unter den Entnahmen steht. Die laufende, noch nicht
 abgerechnete Abrechnung erscheint nicht; für sie nennt die Seite keinen
 Sollbestand, die Blindzählung (Kapitel 4) bleibt unberührt.
 
-**Kassenzettel fotografieren** (am Bildschirm in „Lieferung erfassen“, nur
+**Kassenzettel fotografieren** (am Bildschirm in „Einkauf erfassen“, nur
 Verwalter und Admin). Wer im Markt eingekauft hat, kann die Lieferung aus
 einem Foto des Kassenzettels vorbereiten lassen, statt jede Zeile abzutippen.
 Das Foto wird auf dem Gerät gelesen; es verlässt das Gerät nicht und wird
@@ -314,7 +316,7 @@ verrechnet. „Übernehmen“ füllt das Formular der Lieferung mit Lieferant,
 Lieferdatum und Positionen; steht ein Getränk mehrmals auf dem Zettel, wird
 daraus eine Position, auf den Cent genau. **Gebucht ist damit noch nichts**:
 Die Positionen bleiben änderbar, und gebucht wird wie bei jeder Lieferung erst
-mit „Lieferung speichern“. Beim Übernehmen merkt sich die Anwendung je
+mit „Einkauf speichern“. Beim Übernehmen merkt sich die Anwendung je
 Lieferant, welche Zeile zu welchem Getränk gehört (Häkchen „Merken“), damit
 der nächste Zettel desselben Lieferanten weniger Handarbeit braucht
 (Kapitel 3.3). Lässt sich ein Zettel nicht lesen, bleibt die Lieferung von
