@@ -77,6 +77,7 @@ export function KassenzettelPruefen({
   onVerwerfen: () => void
 }) {
   const kopfId = useId()
+  const geschaeftId = useId()
   const datumId = useId()
   const nichtZugeordnetId = useId()
   const sperrgrundId = useId()
@@ -113,14 +114,21 @@ export function KassenzettelPruefen({
 
       {/* KEIN <form>, wie in „Einkauf erfassen“: Die Eingabetaste in einem
           Feld schickte sonst am gesperrten Knopf vorbei ab. */}
-      <div className="flex flex-wrap items-end gap-3">
+      {/* items-start, nicht items-end: Unter den Feldern stehen Saetze
+          („Erkannt am Kassenzettel.“, „vom Zettel“), die nicht immer beide
+          da sind. Am unteren Rand ausgerichtet rutschte das Feld ohne Satz
+          und der Knopf um eine Satzhoehe nach unten (Handtest 28.11.2026,
+          24 px). Deshalb steht der Knopf in der Zeile der Auswahl, und die
+          Beschriftung haengt per htmlFor am Feld statt es zu umschliessen. */}
+      <div className="flex flex-wrap items-start gap-3">
         <div className="flex flex-col gap-1">
-          <label className="flex flex-col gap-1">
-            <span>Geschäft</span>
+          <label htmlFor={geschaeftId}>Geschäft</label>
+          <div className="flex flex-wrap items-center gap-3">
             {/* `appearance-none` + eigenes Pfeilsymbol wie in EinkaufNeu.tsx:
                 iOS Safari haelt sich bei select sonst an eine kleinere Hoehe. */}
             <div className="relative">
               <select
+                id={geschaeftId}
                 // Der Zusatz steht AUSSERHALB des label, sonst gehoerte er zum
                 // Namen des Felds; angesagt wird er ueber aria-describedby.
                 aria-describedby={zusatz !== null ? kopfId : undefined}
@@ -141,17 +149,16 @@ export function KassenzettelPruefen({
                 <Pfeilsymbol offen={false} />
               </span>
             </div>
-          </label>
+            <Knopf type="button" symbol="neu" onClick={onLieferantNeu}>
+              Geschäft neu anlegen
+            </Knopf>
+          </div>
           {zusatz !== null && (
             <p id={kopfId} className="text-sm text-text-schwach">
               {zusatz}
             </p>
           )}
         </div>
-
-        <Knopf type="button" symbol="neu" onClick={onLieferantNeu}>
-          Geschäft neu anlegen
-        </Knopf>
 
         <div className="flex flex-col gap-1">
           <label className="flex flex-col gap-1">
