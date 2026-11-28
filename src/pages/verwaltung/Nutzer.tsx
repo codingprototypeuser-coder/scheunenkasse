@@ -640,8 +640,13 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
+      {/* `kartenliste-lg`: Karten schon unter 64rem und nicht erst unter
+          48rem. Mit acht Spalten braucht die Tabelle mindestens 832 px, bei
+          768 px Fenster hat der Inhalt 736 px (gemessen am 28.11.2026,
+          index.css). `kartenliste` bleibt daneben stehen, fuer alles, was
+          die Kartenansicht an dieser Klasse erkennt. */}
       {zustand.phase === 'bereit' && zeilen.length > 0 && (
-        <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
+        <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste kartenliste-lg w-full border-collapse text-left">
           <thead>
             <tr role="row" className="border-b border-rand">
               {/* WEICHE TRENNZEICHEN (U+00AD), Muster aus Bestand.tsx: unsichtbar,

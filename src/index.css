@@ -373,6 +373,78 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   }
 }
 
+/* KARTEN SCHON UNTER 64rem, fuer eine Tabelle, die erst ab `lg:` passt: die
+   Nutzerverwaltung (Nutzer.tsx), seit ihre achte Spalte „Mails“ dazukam
+   (Spezifikation 3.23). Gemessen am 28.11.2026 am gebauten CSS: Die Tabelle
+   braucht mindestens 832 px; bei 768 px Fenster hat der Inhalt 736 px, die
+   Seite lief um 80 px ueber, und die Spalte „Aktionen“ lag ausserhalb des
+   Bildes. Bei 1024 px hat der Inhalt 992 px, 160 px Luft.
+
+   EINE ZUSATZKLASSE NEBEN `kartenliste` und keine neue Schwelle fuer alle:
+   Die uebrigen Tabellen passen ab 48rem und behalten ihre Tabelle am Tablet.
+   Unter 48rem greift weiter der Block oben; dieser wiederholt nur die
+   Regeln, die eine Tabelle ohne Gruppenkopf, Fusszeile und Satzzeile
+   braucht. Wer oben eine dieser Regeln aendert, zieht sie hier mit.
+
+   Die Zeile muss dazu ihre `md:`-Klassen auf `lg:` heben (NutzerZeile.tsx,
+   Zeilenaktionen mit `nurSymbole`): Sonst stuenden zwischen 48 und 64rem
+   Karten mit den schmalen Symbolknoepfen der Tabelle. */
+@media (width < 64rem) {
+  .kartenliste-lg,
+  .kartenliste-lg tbody,
+  .kartenliste-lg tr,
+  .kartenliste-lg td {
+    display: block;
+  }
+
+  .kartenliste-lg thead {
+    display: none;
+  }
+
+  .kartenliste-lg tr {
+    border: 1px solid var(--color-rand);
+    border-radius: var(--radius-kachel);
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .kartenliste-lg td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-right: 0;
+  }
+
+  .kartenliste-lg td::before {
+    content: attr(data-label);
+    color: var(--color-text-schwach);
+    flex-shrink: 0;
+  }
+
+  .kartenliste-lg td:first-child {
+    display: block;
+    font-weight: 600;
+    font-size: var(--text-bon);
+    border-bottom: 1px solid var(--color-rand);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .kartenliste-lg td:first-child::before {
+    content: none;
+  }
+
+  .kartenliste-lg td[data-label='Aktionen'] {
+    display: block;
+    padding-top: 0.25rem;
+  }
+
+  .kartenliste-lg td[data-label='Aktionen']::before {
+    content: none;
+  }
+}
+
 /* LISTENZEICHEN FUER FLIESSTEXT (Hilfeseite, Spezifikation 2.4). Tailwinds
    Preflight setzt list-style: none auf ol und ul (preflight.css:203-206,
    gemessen am 18.09.2026), und nichts im Haus stellte es wieder her: Die

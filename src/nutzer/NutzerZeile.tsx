@@ -138,13 +138,14 @@ export function NutzerZeile({
       </td>
       {/* Spalte „Mails“ (Spezifikation 3.23). Am Rechner so schmal wie der
           Satz der eigenen Zeile: Die Saetze zoegen die Spalte sonst in jeder
-          Zeile auf ihre volle Laenge, und die Tabelle ist auf 768 px
-          abgestimmt.
+          Zeile auf ihre volle Laenge. `lg:` und nicht `md:`, weil die Tabelle
+          erst ab 64rem als Tabelle steht (`kartenliste-lg`, Nutzer.tsx);
+          darunter ist die Zelle eine Kartenzeile ohne Grenze.
           Eine Checkbox und kein Umschaltknopf: Die Regel „Name XOR
           aria-pressed“ greift hier nicht, den Zustand traegt `checked`. Der
           zugaengliche Name nennt die Person, wie bei jeder Handlung der Zeile. */}
       <td role="cell" data-label="Mails" className="py-2">
-        <div className="flex flex-col items-start gap-1 md:max-w-40">
+        <div className="flex flex-col items-start gap-1 lg:max-w-40">
           {spalte === 'schalter' && (
             <label className="flex min-h-touch items-center gap-2">
               <input
@@ -179,13 +180,14 @@ export function NutzerZeile({
         {/* Am Rechner so schmal wie die drei Symbolknoepfe: Sonst zoege der
             Satz die Spalte in jeder Zeile auf seine volle Laenge. */}
         {zeile.istIch && (
-          <span className="text-text-schwach md:block md:max-w-40">Das eigene Konto ändert ein anderer Admin.</span>
+          <span className="text-text-schwach lg:block lg:max-w-40">Das eigene Konto ändert ein anderer Admin.</span>
         )}
         {!ohneHandlung && (
-          // Am Rechner nur Symbole nebeneinander, unter 48rem Symbol und Wort
-          // untereinander (Entscheidung vom 25.11.2026). Das Wort ist dort
-          // `md:hidden`; den zugaenglichen Namen traegt weiter aria-label,
-          // `title` ist nur der Hinweis fuer die Maus. Ein ausgeblendetes
+          // Am Rechner nur Symbole nebeneinander, unter 64rem (Karten, seit
+          // der Spalte „Mails“) Symbol und Wort untereinander (Entscheidung
+          // vom 25.11.2026). Das Wort ist dort `lg:hidden`; den zugaenglichen
+          // Namen traegt weiter aria-label, `title` ist nur der Hinweis fuer
+          // die Maus. Ein ausgeblendetes
           // Wort ist kein Flex-Element, also schiebt gap-2 das Symbol nicht
           // aus der Mitte.
           <Zeilenaktionen nurSymbole>
@@ -197,7 +199,7 @@ export function NutzerZeile({
                 disabled={gesperrt}
                 onClick={onDeaktivieren}
               >
-                <span className="md:hidden">Deaktivieren</span>
+                <span className="lg:hidden">Deaktivieren</span>
               </Knopf>
             ) : (
               <Knopf
@@ -207,7 +209,7 @@ export function NutzerZeile({
                 disabled={gesperrt}
                 onClick={onAktivieren}
               >
-                <span className="md:hidden">Aktivieren</span>
+                <span className="lg:hidden">Aktivieren</span>
               </Knopf>
             )}
             <Knopf
@@ -217,7 +219,7 @@ export function NutzerZeile({
               disabled={gesperrt}
               onClick={onBearbeiten}
             >
-              <span className="md:hidden">Bearbeiten</span>
+              <span className="lg:hidden">Bearbeiten</span>
             </Knopf>
             {/* Nur bei aktiven Konten: Fuer ein deaktiviertes weist SK114 ab,
                 und ein Knopf, der verlaesslich in einen Fehler laeuft, ist
@@ -230,7 +232,7 @@ export function NutzerZeile({
                 disabled={gesperrt}
                 onClick={onZuruecksetzen}
               >
-                <span className="md:hidden">Passwort zurücksetzen</span>
+                <span className="lg:hidden">Passwort zurücksetzen</span>
               </Knopf>
             )}
           </Zeilenaktionen>

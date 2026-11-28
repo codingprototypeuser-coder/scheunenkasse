@@ -447,8 +447,10 @@ describe('Nutzer — Kontaktdaten', () => {
 
 describe('Nutzer — Symbolknoepfe am Rechner', () => {
   // Entscheidung vom 25.11.2026: Am Rechner nur das Symbol, damit die Tabelle
-  // in 768 px passt. jsdom kennt keine Breakpoints, also an den Klassen
-  // gemessen; die Breite misst die Handabnahme im Browser.
+  // passt. Seit der Spalte „Mails“ beginnt der Rechner hier bei 64rem
+  // (`kartenliste-lg`, index.css); darunter Karten mit Symbol und Wort.
+  // jsdom kennt keine Breakpoints, also an den Klassen gemessen; die Breite
+  // misst die Handabnahme im Browser.
   const FAELLE = [
     { name: 'Bernd deaktivieren', wort: 'Deaktivieren', symbol: 'deaktivieren', aktiv: true },
     { name: 'Bernd bearbeiten', wort: 'Bearbeiten', symbol: 'bearbeiten', aktiv: true },
@@ -457,7 +459,7 @@ describe('Nutzer — Symbolknoepfe am Rechner', () => {
   ]
 
   for (const fall of FAELLE) {
-    it(`zeigt „${fall.name}“ mit Symbol, Hinweis und dem Wort nur unter 48rem`, async () => {
+    it(`zeigt „${fall.name}“ mit Symbol, Hinweis und dem Wort nur unter 64rem`, async () => {
       vi.mocked(ladeNutzer).mockResolvedValue([ICH, { ...BERND, aktiv: fall.aktiv }])
       await baue()
 
@@ -469,7 +471,7 @@ describe('Nutzer — Symbolknoepfe am Rechner', () => {
       expect(knopf.querySelector(`svg[data-symbol="${fall.symbol}"]`)).not.toBeNull()
       const wort = within(knopf).getByText(fall.wort)
       expect(wort.tagName).toBe('SPAN')
-      expect(wort.className.split(' ')).toContain('md:hidden')
+      expect(wort.className.split(' ')).toContain('lg:hidden')
     })
   }
 
@@ -477,8 +479,28 @@ describe('Nutzer — Symbolknoepfe am Rechner', () => {
     await baue()
 
     const raster = screen.getByRole('button', { name: 'Bernd bearbeiten' }).parentElement
-    expect(raster?.className).toContain('md:[&>*]:w-touch')
-    expect(raster?.className).toContain('md:grid-flow-col')
+    expect(raster?.className).toContain('lg:[&>*]:w-touch')
+    expect(raster?.className).toContain('lg:grid-flow-col')
+  })
+
+  it('klappt die Tabelle schon unter 64rem in Karten', async () => {
+    // Mit acht Spalten braucht die Tabelle mindestens 832 px; bei 768 px
+    // Fenster hat der Inhalt 736 px, und „Aktionen“ lag ausserhalb des
+    // Bildes (gemessen am 28.11.2026). `kartenliste-lg` ist der einzige
+    // Aufhaenger dafuer, `kartenliste` traegt weiter die Karten unter 48rem.
+    await baue()
+
+    const tabelle = screen.getByRole('table')
+    expect(tabelle.classList.contains('kartenliste-lg')).toBe(true)
+    expect(tabelle.classList.contains('kartenliste')).toBe(true)
+    // Keine md:-Klasse in den Zeilen: Zwischen 48 und 64rem ist die Zeile
+    // eine Karte, und eine md:-Klasse gaebe ihr Tabellenformen.
+    const zeilen = Array.from(tabelle.querySelectorAll('tbody tr'))
+    expect(zeilen.length).toBeGreaterThan(0)
+    for (const zeile of zeilen) {
+      const klassen = Array.from(zeile.querySelectorAll('[class]')).flatMap((e) => Array.from(e.classList))
+      expect(klassen.filter((k) => k.startsWith('md:'))).toEqual([])
+    }
   })
 
   it('bricht Adressen nur nach „@“ und Punkten um, nicht mitten im Wort', async () => {
