@@ -420,3 +420,80 @@ dass die Spezifikation und dieser Entwurf nachgezogen werden.
 Messergebnis (Task 7, Plan, Abschnitt „Messergebnis“): Chromium allein 363
 Texte (711 mit WebKit), kein neuer stiller Fehler, Fürstenberg nie mit Vorlage,
 Getränkehaus voll richtig, Getränkeland-Foto unverändert.
+
+## Nachtrag 2: Handtest des Projektinhabers (28.11.2026, PR #98)
+
+Der Projektinhaber hat die Vorschau mit den Fotos geprüft: „Es ist nicht ok.“
+Drei Befunde, alle bestätigt:
+
+1. **Datum fehlt.** In seinem Chrome 158 liest die Texterkennung beim
+   Getränkehaus „Darum 27 112026“ statt „Datum“ (gemessen mit dem
+   Messaufbau im Chrome des Inhabers; Chromium 151 las „Datum“). Die Vorlage
+   verlangte das Wort und fand kein Datum. Task 7 hatte nur in Chromium 151
+   gemessen.
+2. **„Keine Veränderung beim Einlesen.“** Gelesen wird anders (Summe 3,26
+   stimmt, Pfand 0,16 am Carlsberg, davon-Proben), aber die Prüfseite zeigt
+   die Menge bei keinem Bon, und
+3. **„Das Geschäft wurde nicht erkannt.“** Erkannt war es, aber unsichtbar:
+   In dev gibt es nur den Lieferanten „Aldi“; der Name stand nur im Dialog
+   „Lieferant neu anlegen“.
+
+Dazu: „Lieferant“ steht noch überall (die Umbenennung war Nicht-Ziel).
+
+### Entscheidungen des Projektinhabers (28.11.2026)
+
+| Entscheidung | Datum |
+| --- | --- |
+| Die Prüfseite zeigt das erkannte Geschäft und je Zeile die gelesene Menge | 28.11.2026 |
+| Die Umbenennung „Lieferant“ → „Geschäft“ kommt mit in PR #98 | 28.11.2026 |
+| Umfang der Umbenennung: nur Bildschirm und Doku, interne Namen bleiben (wie Spezifikation 3.0 bei der Begriffsumstellung) | 28.11.2026 |
+
+### Was dazukommt
+
+**A. Datum an der Form erkennen.** Die Datumsausdrücke der Vorlagen hängen
+nicht mehr am gelesenen Wort „Datum“: Beim Getränkehaus genügt eine Zeile mit
+Tag, Monat, Jahr und Uhrzeit in der Schreibweise dieser Kasse (auch ohne
+Trenner, „27 112026 1616“), am Zeilenanfang optional ein beliebiges Wort
+(„Datum“, „Darum“, „Dan“). Nie die TSE-Zeilen (UTC). Tests mit den drei
+gemessenen Lesarten. Die Messung über alle Fotos läuft zusätzlich im Chrome
+des Inhabers (Chrome 158) über den Messaufbau, nicht nur in Chromium 151.
+
+**B. Erkanntes Geschäft sichtbar.** Hat die App ein Geschäft erkannt
+(`geschaeft`), steht unter dem Feld „Geschäft“ ein Satz:
+- mit vorgewähltem Geschäft: „Erkannt am Kassenzettel.“ (ersetzt „aus dem
+  Kopf erkannt“ in diesem Fall);
+- ohne passendes Geschäft: „Kassenzettel von „Getränkehaus Friesack“. Dieses
+  Geschäft gibt es noch nicht.“, daneben bleibt „Geschäft neu anlegen“ mit
+  dem vorbelegten Namen.
+Genauer Wortlaut im Plan, nach den Bildschirmregeln.
+
+**C. Menge je Zeile sichtbar.** Hat ein Posten eine gelesene Menge
+(`menge`, nicht abgeleitet oder abgeleitet), zeigt die Zeile hinter dem
+gelesenen Text „· 2 × 1,55 €“ (Beträge über `<Betrag>`). Für alle Bons, nicht
+nur für Vorlagen. Der Name bleibt, wie gelesen; Lesefehler im Namen werden
+nicht bereinigt.
+
+**D. Umbenennung am Bildschirm.** Jedes sichtbare „Lieferant“ wird
+„Geschäft“, mit richtigem Genus („ein Geschäft wählen“, „Geschäft neu
+anlegen“, Menüpunkt „Geschäfte“). Gemessen am 28.11.2026: rund 54
+Fundstellen in 19 Dateien, dazu Hilfe, CSV-Spalte, Spaltenkopf der
+Monatsabrechnung (`src/lib/monatsbericht.ts`) und ein Fehlersatz der
+Datenbank. **Vorschlag zur Prüfung durch den Inhaber:** „Lieferdatum“ wird
+„Einkaufsdatum“, weil nichts geliefert wird; „Lieferung“ in bestehenden
+Bezeichnungen folgt, wo es am Bildschirm steht. Interne Namen bleiben
+(`lieferant`, `lieferant_id`, Routen wie `/verwaltung/lieferanten`).
+`text:woerter` hält „Lieferant“ künftig vom Bildschirm fern.
+
+**E. Fehlersatz der Datenbank.** „Der Lieferant ist unbekannt oder nicht
+mehr aktiv. Bitte einen anderen wählen.“ wird „Das Geschäft ist unbekannt
+oder nicht mehr aktiv. Bitte ein anderes wählen.“: neue Migration mit
+`create or replace` der betroffenen Funktionen, Rumpf sonst unverändert,
+pgTAP nachgezogen. In prod **vor** dem Merge, auf Wort des Inhabers.
+
+**F. Versandfunktion.** Weil `src/lib/monatsbericht.ts` ein geteiltes Modul
+von `mail-versand` ist, wird die Funktion vor dem Merge in dev und prod neu
+deployt (CLAUDE.md, Runbook 1.1).
+
+**G. Doku.** Spezifikation 3.25, Hilfe, Glossar, Verfahrensdokumentation wo
+„Lieferant“ am Bildschirm zitiert wird; der Nutzerbrief folgt nach dem
+Live-Gang.
