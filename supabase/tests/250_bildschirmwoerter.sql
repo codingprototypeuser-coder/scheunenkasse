@@ -92,8 +92,8 @@ insert into muster (wort, muster) values
   ('Kasten',             'Kasten(?! oder Karton)'),
   ('Kästen',             '(?<!volle )Kästen(?! oder Kartons)'),
   -- Nur "Lieferant" (N2-4): Lieferdatum, Lieferschein und Lieferung fehlen
-  -- hier mit Absicht. Der Hinweissatz der Monatsabrechnung und die übrigen
-  -- Sätze von wareneingang_buchen behalten sie.
+  -- hier mit Absicht. Der Hinweissatz der Monatsabrechnung und die uebrigen
+  -- Saetze von wareneingang_buchen behalten sie.
   ('Lieferant',          'Lieferant');
 
 -- Gegenprobe der Leseweise: Ohne gefundene Saetze waere jede Zusicherung
@@ -110,7 +110,7 @@ insert into tap (zeile) select ok(
              and satz = ' hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'),
   'die Probe findet den Veto-Satz mit „Getränk“ in bestand_korrigieren');
 
--- Die Sätze zum Geschäft (SK044) und zum Einkaufsdatum (SK045) stehen im Rumpf.
+-- Die Saetze zum Geschaeft (SK044) und zum Einkaufsdatum (SK045) stehen im Rumpf.
 insert into tap (zeile) select ok(
   exists (select 1 from funktionssatz
            where funktion = 'public.wareneingang_buchen'
