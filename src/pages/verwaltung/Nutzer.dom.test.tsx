@@ -1027,6 +1027,70 @@ describe('Nutzer — Mails (Spezifikation 3.23)', () => {
     expect(screen.queryByRole('button', { name: 'Erneut senden' })).toBeNull()
   })
 
+  it('nimmt nach einer Antwort der Datenbank beim naechsten Klick eine neue Kennung und laedt neu', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    vi.mocked(sendeTestmail).mockRejectedValueOnce(new AppError(
+      'Eine Testmail geht höchstens einmal in der Minute. Bitte kurz warten.',
+      { klasse: 'dauerhaft', code: 'SK134' },
+    ))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Testmail senden: Bernd' }))
+    expect(await screen.findByText('Die Testmail wurde nicht verschickt')).toBeDefined()
+    await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
+    const erste = vi.mocked(sendeTestmail).mock.calls[0]?.[2]
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Testmail senden: Bernd' }))
+    await waitFor(() => expect(sendeTestmail).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(sendeTestmail).mock.calls[1]?.[2]).not.toBe(erste)
+  })
+
+  it('nimmt den Testmail-Kasten zurueck, sobald eine andere Handlung beginnt', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    vi.mocked(sendeTestmail).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Testmail senden: Bernd' }))
+    expect(await screen.findByText('Unklar, ob die Testmail unterwegs ist')).toBeDefined()
+
+    // Ein Rollenwechsel laeuft ueber fuehreAus.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rolle von Bernd' }), { target: { value: 'admin' } })
+    await waitFor(() => expect(setzeRolle).toHaveBeenCalled())
+    expect(screen.queryByText('Unklar, ob die Testmail unterwegs ist')).toBeNull()
+  })
+
+  it('nimmt den Testmail-Kasten zurueck, sobald Kontaktdaten gespeichert werden', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    vi.mocked(sendeTestmail).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Testmail senden: Bernd' }))
+    expect(await screen.findByText('Unklar, ob die Testmail unterwegs ist')).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+    // Das Oeffnen allein ist keine Handlung und laesst den Kasten stehen.
+    expect(screen.getByText('Unklar, ob die Testmail unterwegs ist')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(setzeKontakt).toHaveBeenCalled())
+    expect(screen.queryByText('Unklar, ob die Testmail unterwegs ist')).toBeNull()
+  })
+
+  it('scheitert die Zaehlung, bleibt die Seite und warnt die Konsole', async () => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(zaehleMailStoerungen).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    try {
+      await baue()
+
+      await waitFor(() => expect(warnung).toHaveBeenCalledTimes(1))
+      expect(screen.getByRole('row', { name: /Bernd/ })).toBeDefined()
+      expect(screen.queryByText(/zugestellt werden/)).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+    } finally {
+      warnung.mockRestore()
+    }
+  })
+
   it('zeigt Störungen mit „Erneut versuchen“', async () => {
     vi.mocked(zaehleMailStoerungen).mockResolvedValueOnce(2).mockResolvedValue(0)
     vi.mocked(versucheMailsErneut).mockResolvedValue(2)
