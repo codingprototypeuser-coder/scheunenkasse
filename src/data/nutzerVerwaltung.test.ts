@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import { AppError } from '../lib/errors'
-import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from './nutzerVerwaltung'
+import {
+  ladeNutzer,
+  ladeRuecksetzcode,
+  legeNutzerAn,
+  sendeTestmail,
+  setzeAktiv,
+  setzeKontakt,
+  setzeMails,
+  setzeRolle,
+  versucheMailsErneut,
+  zaehleMailStoerungen,
+} from './nutzerVerwaltung'
 
 interface Antwort { data: unknown; error: unknown; status: number }
 
@@ -28,6 +39,8 @@ const ROH = {
   konto_vorhanden: true,
   letzte_anmeldung: '2026-09-14T18:00:00+00:00',
   ist_ich: false,
+  mails_empfangen: false,
+  mail_letzte: null,
 }
 
 const ZEILE = {
@@ -40,6 +53,8 @@ const ZEILE = {
   kontoVorhanden: true,
   letzteAnmeldung: '2026-09-14T18:00:00+00:00',
   istIch: false,
+  mailsEmpfangen: false,
+  mailLetzte: null,
 }
 
 describe('ladeNutzer', () => {
@@ -204,5 +219,115 @@ describe('legeNutzerAn', () => {
       name: 'AppError', code: 'SK002',
       message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.',
     })
+  })
+})
+
+describe('Mails in der Zeile (Spezifikation 3.23)', () => {
+  it('bildet mails_empfangen und mail_letzte ab', async () => {
+    const { client } = fakeClient({
+      data: [{
+        ...ROH,
+        mails_empfangen: true,
+        mail_letzte: { zustand: 'gescheitert', am: '2026-11-27T22:10:00+00:00', fehler: 'Das Postfach ist noch nicht eingerichtet.' },
+      }],
+      error: null,
+      status: 200,
+    })
+
+    const [zeile] = await ladeNutzer(client)
+    expect(zeile?.mailsEmpfangen).toBe(true)
+    expect(zeile?.mailLetzte).toEqual({
+      zustand: 'gescheitert', am: '2026-11-27T22:10:00+00:00', fehler: 'Das Postfach ist noch nicht eingerichtet.',
+    })
+  })
+
+  it('vertraegt eine Zeile ohne beide Schluessel (Datenbank vor der Migration)', async () => {
+    // Neue App gegen alte Datenbank: Zwischen Deploy und Migration fehlen
+    // die Schluessel ganz. Dann gilt aus und keine Mail, nicht undefined.
+    const { mails_empfangen: _m, mail_letzte: _l, ...alt } = ROH
+    const { client } = fakeClient({ data: [alt], error: null, status: 200 })
+
+    const [zeile] = await ladeNutzer(client)
+    expect(zeile?.mailsEmpfangen).toBe(false)
+    expect(zeile?.mailLetzte).toBeNull()
+    expect(zeile).toEqual(ZEILE)
+  })
+})
+
+describe('setzeMails', () => {
+  it('ruft nutzer_mails_setzen mit p_profil_id und p_an und gibt die Zeile zurueck', async () => {
+    const { client, protokoll } = fakeClient({ data: { ...ROH, mails_empfangen: true }, error: null, status: 200 })
+
+    expect((await setzeMails(client, 'p-bernd', true)).mailsEmpfangen).toBe(true)
+    expect(protokoll.rpcName).toBe('nutzer_mails_setzen')
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd', p_an: true })
+  })
+
+  const SAETZE = [
+    { code: 'SK131', message: 'Ohne E-Mail-Adresse gehen keine Mails. Bitte zuerst bei „Bearbeiten“ eine E-Mail-Adresse eintragen.' },
+    { code: 'SK132', message: 'Mails gehen nur an Verwalter und Admins.' },
+    { code: 'SK132', message: 'Ein deaktiviertes Konto bekommt keine Mails.' },
+  ]
+  for (const satz of SAETZE) {
+    it(`reicht ${satz.code} unveraendert durch: ${satz.message}`, async () => {
+      const { client } = fakeClient({ data: null, status: 400, error: satz })
+      await expect(setzeMails(client, 'p-bernd', true)).rejects.toMatchObject({
+        name: 'AppError', code: satz.code, message: satz.message,
+      })
+    })
+  }
+})
+
+describe('sendeTestmail', () => {
+  it('ruft mail_testmail_senden mit p_profil_id und p_kennung', async () => {
+    const { client, protokoll } = fakeClient({ data: { bereits_angelegt: false }, error: null, status: 200 })
+
+    expect(await sendeTestmail(client, 'p-bernd', 'k-1')).toEqual({ bereitsAngelegt: false })
+    expect(protokoll.rpcName).toBe('mail_testmail_senden')
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd', p_kennung: 'k-1' })
+  })
+
+  it('meldet einen Klick, der schon angekommen war', async () => {
+    const { client } = fakeClient({ data: { bereits_angelegt: true }, error: null, status: 200 })
+    expect(await sendeTestmail(client, 'p-bernd', 'k-1')).toEqual({ bereitsAngelegt: true })
+  })
+
+  const SAETZE = [
+    { code: 'SK133', message: 'Eine Testmail geht nur an Personen, bei denen „E-Mails empfangen“ eingeschaltet ist.' },
+    { code: 'SK134', message: 'Eine Testmail geht höchstens einmal in der Minute. Bitte kurz warten.' },
+  ]
+  for (const satz of SAETZE) {
+    it(`reicht ${satz.code} unveraendert durch`, async () => {
+      const { client } = fakeClient({ data: null, status: 400, error: satz })
+      await expect(sendeTestmail(client, 'p-bernd', 'k-1')).rejects.toMatchObject({
+        name: 'AppError', code: satz.code, message: satz.message,
+      })
+    })
+  }
+})
+
+describe('versucheMailsErneut und zaehleMailStoerungen', () => {
+  it('ruft mails_erneut_versuchen ohne Argumente und gibt die Zahl zurueck', async () => {
+    const { client, protokoll } = fakeClient({ data: 2, error: null, status: 200 })
+
+    expect(await versucheMailsErneut(client)).toBe(2)
+    expect(protokoll.rpcName).toBe('mails_erneut_versuchen')
+    expect(protokoll.rpcArgs).toBeUndefined()
+  })
+
+  it('ruft mail_stoerungen ohne Argumente und gibt die Zahl zurueck', async () => {
+    const { client, protokoll } = fakeClient({ data: 3, error: null, status: 200 })
+
+    expect(await zaehleMailStoerungen(client)).toBe(3)
+    expect(protokoll.rpcName).toBe('mail_stoerungen')
+    expect(protokoll.rpcArgs).toBeUndefined()
+  })
+
+  it('reicht SK002 durch', async () => {
+    const { client } = fakeClient({
+      data: null, status: 400,
+      error: { code: 'SK002', message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.' },
+    })
+    await expect(zaehleMailStoerungen(client)).rejects.toMatchObject({ code: 'SK002' })
   })
 })

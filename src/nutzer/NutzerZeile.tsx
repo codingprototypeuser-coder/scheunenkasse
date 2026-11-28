@@ -3,6 +3,15 @@ import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { formatiereZeitpunkt } from '../lib/datetime'
+import {
+  istEmpfaenger,
+  MAILS_NUR_VERWALTER,
+  MAILS_OHNE_ADRESSE,
+  MAILS_SCHALTER,
+  mailspalte,
+  mailStandSatz,
+  TESTMAIL,
+} from './mailstand'
 import { ROLLEN, ROLLEN_TITEL } from './typen'
 import type { NutzerZeile as Zeile, Rolle } from './typen'
 
@@ -44,6 +53,10 @@ function MitUmbruchstellen({ text }: { text: string }) {
  *
  * Jede Handlung nennt den Namen im zugaenglichen Namen, weil sonst jede
  * Zeile denselben Knopf "Deaktivieren" haette.
+ *
+ * Dazu die Spalte „Mails“ (Spezifikation 3.23): Schalter, Stand der letzten
+ * Mail und „Testmail senden“. Die Testmail steht auch an der eigenen Zeile,
+ * sobald sie Mails bekommt; den Schalter dort stellt ein anderer Admin.
  */
 export function NutzerZeile({
   zeile,
@@ -53,6 +66,8 @@ export function NutzerZeile({
   onAktivieren,
   onBearbeiten,
   onZuruecksetzen,
+  onMails,
+  onTestmail,
 }: {
   zeile: Zeile
   /** Laeuft gerade ein Aufruf — fuer irgendeine Zeile? Dann sind die Handlungen aller Zeilen gesperrt, sichtbar, statt still zu schlucken. */
@@ -62,9 +77,13 @@ export function NutzerZeile({
   onAktivieren: () => void
   onBearbeiten: () => void
   onZuruecksetzen: () => void
+  onMails: (an: boolean) => void
+  onTestmail: () => void
 }) {
   const ohneHandlung = zeile.istIch || !zeile.kontoVorhanden
   const gedaempft = !zeile.kontoVorhanden ? 'text-text-schwach' : ''
+  const spalte = mailspalte(zeile)
+  const stand = mailStandSatz(zeile.mailLetzte)
 
   return (
     <tr role="row" aria-label={zeile.anzeigename} className={`border-b border-rand ${gedaempft}`}>
@@ -116,6 +135,45 @@ export function NutzerZeile({
       <td role="cell" data-label="Status" className="py-2">{zeile.aktiv ? 'Aktiv' : 'Deaktiviert'}</td>
       <td role="cell" data-label="Letzte Anmeldung" className="py-2">
         {zeile.letzteAnmeldung === null ? 'nie' : formatiereZeitpunkt(zeile.letzteAnmeldung)}
+      </td>
+      {/* Spalte „Mails“ (Spezifikation 3.23). Am Rechner so schmal wie der
+          Satz der eigenen Zeile: Die Saetze zoegen die Spalte sonst in jeder
+          Zeile auf ihre volle Laenge, und die Tabelle ist auf 768 px
+          abgestimmt.
+          Eine Checkbox und kein Umschaltknopf: Die Regel „Name XOR
+          aria-pressed“ greift hier nicht, den Zustand traegt `checked`. Der
+          zugaengliche Name nennt die Person, wie bei jeder Handlung der Zeile. */}
+      <td role="cell" data-label="Mails" className="py-2">
+        <div className="flex flex-col items-start gap-1 md:max-w-40">
+          {spalte === 'schalter' && (
+            <label className="flex min-h-touch items-center gap-2">
+              <input
+                type="checkbox"
+                className="accent-primaer"
+                aria-label={`${MAILS_SCHALTER}: ${zeile.anzeigename}`}
+                checked={zeile.mailsEmpfangen}
+                disabled={gesperrt}
+                onChange={(e) => onMails(e.target.checked)}
+              />
+              <span>{MAILS_SCHALTER}</span>
+            </label>
+          )}
+          {spalte === 'eigene' && <span>{zeile.mailsEmpfangen ? 'an' : 'aus'}</span>}
+          {spalte === 'ohne_adresse' && <span>{MAILS_OHNE_ADRESSE}</span>}
+          {spalte === 'benutzer' && <span>{MAILS_NUR_VERWALTER}</span>}
+          {(spalte === 'deaktiviert' || spalte === 'ohne_konto') && <span>aus</span>}
+          {stand !== null && <span className="text-text-schwach">{stand}</span>}
+          {istEmpfaenger(zeile) && (
+            <Knopf
+              type="button"
+              aria-label={`${TESTMAIL}: ${zeile.anzeigename}`}
+              disabled={gesperrt}
+              onClick={onTestmail}
+            >
+              {TESTMAIL}
+            </Knopf>
+          )}
+        </div>
       </td>
       <td role="cell" data-label="Aktionen" className="py-2">
         {/* Am Rechner so schmal wie die drei Symbolknoepfe: Sonst zoege der

@@ -1,0 +1,82 @@
+// Spalte „Mails“ der Nutzerverwaltung und die Saetze rund um den Postausgang
+// (Spezifikation 3.23). Rein und ohne Datenbank: Die Grenze ziehen
+// nutzer_mails_setzen (SK107, SK131, SK132) und mail_testmail_senden (SK133,
+// SK134). Was hier steht, ist Anzeige, nicht Durchsetzung.
+
+import { formatiereZeitpunkt } from '../lib/datetime'
+import type { MailStand, NutzerZeile } from './typen'
+
+export const MAILS_SCHALTER = 'E-Mails empfangen'
+export const TESTMAIL = 'Testmail senden'
+export const TESTMAIL_UNTERWEGS = 'Die Testmail ist unterwegs und kommt in den nächsten Minuten an.'
+export const MAILS_OHNE_ADRESSE = 'Für Mails fehlt die E-Mail-Adresse.'
+export const MAILS_NUR_VERWALTER = 'Mails nur für Verwalter und Admins.'
+export const MAILS_ADRESSE_LEER_HINWEIS =
+  'Ohne E-Mail-Adresse gehen keine Mails mehr an diese Person. „E-Mails empfangen“ wird dabei ausgeschaltet.'
+export const STOERUNG_VERWEIS = 'Den Stand je Person zeigt die Seite „Nutzer“.'
+
+/**
+ * Was die Spalte „Mails“ einer Zeile zeigt.
+ *
+ * DIE REIHENFOLGE IST DIE VORRANGFOLGE: ohne Konto, eigene Zeile,
+ * deaktiviert, Benutzer, ohne Adresse, sonst der Schalter. Die eigene Zeile
+ * steht vor dem Rest, weil sie den Schalter nie bekommt (SK107, wie bei den
+ * anderen Handlungen der Zeile) und trotzdem ihren Stand zeigt.
+ */
+export type Mailspalte = 'schalter' | 'eigene' | 'ohne_adresse' | 'benutzer' | 'deaktiviert' | 'ohne_konto'
+
+export function mailspalte(z: NutzerZeile): Mailspalte {
+  if (!z.kontoVorhanden) return 'ohne_konto'
+  if (z.istIch) return 'eigene'
+  if (!z.aktiv) return 'deaktiviert'
+  if (z.rolle === 'benutzer') return 'benutzer'
+  if (z.email === null) return 'ohne_adresse'
+  return 'schalter'
+}
+
+/**
+ * Dieselbe Bedingung wie private.ist_mail_empfaenger: an, aktiv, Verwalter
+ * oder Admin, Adresse, Anmeldekonto. Die eigene Zeile zaehlt mit, eine
+ * Testmail an sich selbst ist erlaubt. `rolle !== 'benutzer'` statt
+ * hatMindestensRolle, weil src/nutzer/ nicht nach src/auth/ greift.
+ */
+export function istEmpfaenger(z: NutzerZeile): boolean {
+  return z.mailsEmpfangen && z.aktiv && z.rolle !== 'benutzer' && z.email !== null && z.kontoVorhanden
+}
+
+/** Ein Vorsatz mit dem Grund aus der Datenbank, wo es einen gibt. Der Grund bleibt, wie er dort steht. */
+function mitGrund(vorsatz: string, fehler: string | null): string {
+  return fehler === null ? `${vorsatz}.` : `${vorsatz}: ${fehler}`
+}
+
+/** Der Stand der letzten Mail an eine Person als Satz; null ohne Mail. */
+export function mailStandSatz(s: MailStand | null): string | null {
+  if (s === null) return null
+  switch (s.zustand) {
+    case 'versendet':
+      return s.am === null ? 'Zuletzt versendet.' : `Zuletzt versendet am ${formatiereZeitpunkt(s.am)}.`
+    case 'gescheitert':
+      return mitGrund('Letzte Mail nicht zugestellt', s.fehler)
+    case 'wiederholt':
+      return mitGrund('Letzte Mail noch nicht zugestellt, wird wiederholt', s.fehler)
+    case 'wartet':
+      return 'Eine Mail wartet auf den Versand.'
+    case 'verworfen':
+      return mitGrund('Letzte Mail nicht verschickt', s.fehler)
+  }
+}
+
+export function stoerungSatz(n: number): string {
+  return n === 1 ? '1 Mail konnte nicht zugestellt werden.' : `${n} Mails konnten nicht zugestellt werden.`
+}
+
+/**
+ * Die Antwort auf „Erneut versuchen“. 0 tritt ein, wenn die Zahl im Kasten
+ * schon veraltet war (ein anderer Admin war schneller, oder die Zeile ist
+ * inzwischen aelter als 7 Tage); „0 Mails werden erneut versucht“ waere dann
+ * ein Satz ohne Inhalt.
+ */
+export function erneutSatz(n: number): string {
+  if (n === 0) return 'Es ist keine gescheiterte Mail mehr offen.'
+  return n === 1 ? '1 Mail wird erneut versucht.' : `${n} Mails werden erneut versucht.`
+}

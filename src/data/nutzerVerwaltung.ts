@@ -1,7 +1,7 @@
 import type { Kassenclient } from '../lib/supabase'
 import { zuAppError } from '../lib/errors'
 import type { Rolle } from './nutzerProfil'
-import type { NutzerEntwurf, NutzerZeile, Ruecksetzcode } from '../nutzer/typen'
+import type { MailStand, NutzerEntwurf, NutzerZeile, Ruecksetzcode } from '../nutzer/typen'
 
 /**
  * Die Nutzerverwaltung (F-03, Etappe 13) — vier RPCs, je eine Handlung (R1).
@@ -23,6 +23,14 @@ interface NutzerZeileRoh {
   konto_vorhanden: boolean
   letzte_anmeldung: string | null
   ist_ich: boolean
+  /**
+   * Optional, weil eine Datenbank vor 20261127120000_mails_aus_der_app.sql
+   * beide Schluessel nicht liefert. Die neue Oberflaeche kann vor der
+   * Migration ausgeliefert sein (oder eine alte Datenbank treffen); dann
+   * gilt aus und keine Mail, statt undefined in die Zeile zu tragen.
+   */
+  mails_empfangen?: boolean
+  mail_letzte?: MailStand | null
 }
 
 function zuZeile(roh: NutzerZeileRoh): NutzerZeile {
@@ -36,6 +44,8 @@ function zuZeile(roh: NutzerZeileRoh): NutzerZeile {
     kontoVorhanden: roh.konto_vorhanden,
     letzteAnmeldung: roh.letzte_anmeldung,
     istIch: roh.ist_ich,
+    mailsEmpfangen: roh.mails_empfangen === true,
+    mailLetzte: roh.mail_letzte ?? null,
   }
 }
 
@@ -137,4 +147,47 @@ export async function ladeRuecksetzcode(client: Kassenclient, id: string): Promi
     zuvorGelesenVon: roh.zuvor_gelesen_von,
     zuvorGelesenAm: roh.zuvor_gelesen_am,
   }
+}
+
+/**
+ * Schalter „E-Mails empfangen“ (Spezifikation 3.23). Nur fuer Admins (SK002),
+ * nicht am eigenen Konto (SK107); Einschalten verlangt Adresse (SK131), Rolle
+ * Verwalter oder Admin und ein aktives Konto (SK132). Antwort: die Zeile.
+ */
+export async function setzeMails(client: Kassenclient, id: string, an: boolean): Promise<NutzerZeile> {
+  const { data, error, status } = await client.rpc('nutzer_mails_setzen', { p_profil_id: id, p_an: an })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return zuZeile(data as unknown as NutzerZeileRoh)
+}
+
+/**
+ * Legt eine Testmail in den Postausgang. `kennung` vergibt der Aufrufer
+ * (neueKennung()) und haelt sie ueber eine Wiederholung stabil: Dieselbe
+ * Kennung trifft in der Datenbank auf on conflict und ergibt
+ * `bereitsAngelegt`, statt an der Minutenregel (SK134) zu scheitern. Nur an
+ * Empfaenger (SK133), auch an die eigene Zeile.
+ */
+export async function sendeTestmail(
+  client: Kassenclient,
+  id: string,
+  kennung: string,
+): Promise<{ bereitsAngelegt: boolean }> {
+  const { data, error, status } = await client.rpc('mail_testmail_senden', { p_profil_id: id, p_kennung: kennung })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  const roh = data as unknown as { bereits_angelegt: boolean }
+  return { bereitsAngelegt: roh.bereits_angelegt }
+}
+
+/** Macht die gescheiterten Mails der letzten 7 Tage wieder faellig. Ergebnis: ihre Zahl. Nur fuer Admins. */
+export async function versucheMailsErneut(client: Kassenclient): Promise<number> {
+  const { data, error, status } = await client.rpc('mails_erneut_versuchen')
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return data as number
+}
+
+/** Wie viele Mails der letzten 7 Tage gescheitert sind. Nur fuer Admins (SK002). */
+export async function zaehleMailStoerungen(client: Kassenclient): Promise<number> {
+  const { data, error, status } = await client.rpc('mail_stoerungen')
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return data as number
 }

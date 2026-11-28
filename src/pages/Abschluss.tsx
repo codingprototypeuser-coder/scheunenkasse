@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
+import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Betrag } from '../components/Betrag'
@@ -26,6 +27,7 @@ import {
   ladePeriode,
   ladeWartendeAbschluesse,
 } from '../data/kassenabschluss'
+import { zaehleMailStoerungen } from '../data/nutzerVerwaltung'
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import { ANLASS_NAME, anlassMitNotiz } from '../abschluss/anlass'
 import { bestaetigungsstand } from '../abschluss/bestaetigung'
@@ -46,6 +48,7 @@ import {
   UEBERGABE_NEGATIV_SATZ,
 } from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
+import { STOERUNG_VERWEIS, stoerungSatz } from '../nutzer/mailstand'
 import type {
   Abschlussergebnis,
   Abschlusszeile,
@@ -288,6 +291,32 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     [client, siehtAlle],
   )
   const zeichner = useAsync(() => ladeGegenzeichner(client), [client])
+  /**
+   * Nicht zugestellte Mails (Spezifikation 3.23), nur fuer Admins: Nur sie
+   * koennen in der Nutzerverwaltung etwas daran tun, und mail_stoerungen
+   * weist alle anderen mit SK002 ab. Unter Admin wird gar nicht erst gefragt.
+   *
+   * EINE NEBENAUSKUNFT: Die Abrechnung muss ohne sie gehen. Ein Fehler wird
+   * deshalb im Lader gefangen und als console.warn festgehalten, statt als
+   * Fehlerkasten ueber der Abrechnung zu stehen; der Hinweis fehlt dann.
+   *
+   * DIE ZWEITE ABHAENGIGKEIT `istAdmin` (Kopf von useAsync, Praezedenz
+   * `wartende` oben): Wechselt die Rolle waehrend der Sitzung, bleibt die
+   * Phase 'bereit' mit der alten Zahl, bis die neue da ist. Deshalb haengt
+   * die Anzeige zusaetzlich an `istAdmin`: Wer nicht mehr Admin ist, sieht
+   * die alte Zahl keinen Augenblick lang.
+   */
+  const istAdmin = profil?.rolle === 'admin'
+  const mailStoerungen = useAsync(
+    () =>
+      istAdmin
+        ? zaehleMailStoerungen(client).catch((unbekannt: unknown) => {
+            console.warn('Die gescheiterten Mails liessen sich nicht zaehlen:', zuAppError(unbekannt))
+            return 0
+          })
+        : Promise.resolve(0),
+    [client, istAdmin],
+  )
 
   const [eroeffnung, setEroeffnung] = useState<Eroeffnungsentwurf | null>(null)
   const [eroeffnungFehler, setEroeffnungFehler] = useState<string | null>(null)
@@ -1047,6 +1076,16 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   return (
     <div className="flex w-full flex-col gap-6" aria-busy={arbeitet || undefined}>
       <h1 className="text-xl font-semibold">Abrechnung</h1>
+
+      {istAdmin && mailStoerungen.phase === 'bereit' && mailStoerungen.daten > 0 && (
+        <Hinweis art="warnung" titel={stoerungSatz(mailStoerungen.daten)}>
+          <p>
+            <Link to="/verwaltung/nutzer" className="inline-flex min-h-touch items-center underline underline-offset-2">
+              {STOERUNG_VERWEIS}
+            </Link>
+          </p>
+        </Hinweis>
+      )}
 
       {periode.phase === 'laedt' && <Warten text="Der Zeitraum wird geladen …" />}
 

@@ -20,6 +20,8 @@ import {
   ladePeriode,
   ladeWartendeAbschluesse,
 } from '../data/kassenabschluss'
+import { zaehleMailStoerungen } from '../data/nutzerVerwaltung'
+import { STOERUNG_VERWEIS, stoerungSatz } from '../nutzer/mailstand'
 import type {
   Abschlusszeile,
   Bargeldzeile,
@@ -72,6 +74,7 @@ import type { Kassenclient } from '../lib/supabase'
 vi.mock('../data/bargeld')
 vi.mock('../data/kasseneroeffnung')
 vi.mock('../data/kassenabschluss')
+vi.mock('../data/nutzerVerwaltung')
 
 const CLIENT = {} as Kassenclient
 
@@ -127,6 +130,8 @@ beforeEach(() => {
   vi.mocked(ladeWartendeAbschluesse).mockResolvedValue([])
   vi.mocked(ladeAbschlusszeile).mockResolvedValue(null)
   vi.mocked(ladeGegenzeichner).mockResolvedValue([])
+  // Der Stoerungshinweis fuer Admins (3.23): per Vorgabe keine Stoerung.
+  vi.mocked(zaehleMailStoerungen).mockResolvedValue(0)
   vi.mocked(bucheEroeffnung).mockResolvedValue({ bereitsGebucht: false, warnung: null })
   vi.mocked(bucheBargeld).mockResolvedValue({
     bereitsGebucht: false,
@@ -2838,5 +2843,50 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     expect(
       within(dialog).getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed'),
     ).toBe('true')
+  })
+})
+
+describe('Hinweis auf nicht zugestellte Mails (Spezifikation 3.23)', () => {
+  it('zeigt Admins den Hinweis mit Link', async () => {
+    vi.mocked(zaehleMailStoerungen).mockResolvedValue(1)
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
+
+    expect(await screen.findByText(stoerungSatz(1))).toBeDefined()
+    const verweis = screen.getByRole('link', { name: STOERUNG_VERWEIS })
+    expect(verweis.getAttribute('href')).toBe('/verwaltung/nutzer')
+    expect(zaehleMailStoerungen).toHaveBeenCalledWith(CLIENT)
+  })
+
+  it('zeigt Admins nichts bei 0', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
+
+    await waitFor(() => expect(zaehleMailStoerungen).toHaveBeenCalled())
+    expect(screen.queryByRole('link', { name: STOERUNG_VERWEIS })).toBeNull()
+  })
+
+  it('fragt für Verwalter nicht', async () => {
+    vi.mocked(zaehleMailStoerungen).mockResolvedValue(1)
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
+
+    expect(await screen.findByText(/12 Bons/)).toBeDefined()
+    expect(zaehleMailStoerungen).not.toHaveBeenCalled()
+    expect(screen.queryByText(stoerungSatz(1))).toBeNull()
+  })
+
+  it('scheitert die Zählung, bleibt die Seite und warnt die Konsole', async () => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(zaehleMailStoerungen).mockRejectedValue(
+      new AppError('Keine Verbindung.', { klasse: 'netz' }),
+    )
+    try {
+      await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
+
+      expect(await screen.findByText(/12 Bons/)).toBeDefined()
+      await waitFor(() => expect(warnung).toHaveBeenCalledTimes(1))
+      expect(screen.queryByRole('link', { name: STOERUNG_VERWEIS })).toBeNull()
+      expect(screen.queryByText(/zugestellt werden/)).toBeNull()
+    } finally {
+      warnung.mockRestore()
+    }
   })
 })

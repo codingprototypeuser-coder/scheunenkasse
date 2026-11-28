@@ -26,6 +26,24 @@ export interface NutzerZeile {
   letzteAnmeldung: string | null
   /** Die Zeile des Aufrufers — ohne Handlungen (R2). */
   istIch: boolean
+  /**
+   * Schalter „E-Mails empfangen“ (Spezifikation 3.23). false auch dann, wenn
+   * die Datenbank den Schluessel noch nicht liefert (vor der Migration).
+   */
+  mailsEmpfangen: boolean
+  /** Die juengste Mail an diese Person; null, wenn es noch keine gab. */
+  mailLetzte: MailStand | null
+}
+
+/**
+ * Stand einer Mail im Postausgang, wie private.mail_zustand ihn nennt.
+ * `am` ist der letzte Zeitpunkt, an dem sich an der Zeile etwas getan hat;
+ * `fehler` der Satz aus letzter_fehler.
+ */
+export interface MailStand {
+  zustand: 'wartet' | 'wiederholt' | 'gescheitert' | 'versendet' | 'verworfen'
+  am: string | null
+  fehler: string | null
 }
 
 /**

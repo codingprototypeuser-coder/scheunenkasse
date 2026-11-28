@@ -1,9 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Nutzer } from './Nutzer'
-import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import {
+  ladeNutzer,
+  ladeRuecksetzcode,
+  legeNutzerAn,
+  sendeTestmail,
+  setzeAktiv,
+  setzeKontakt,
+  setzeMails,
+  setzeRolle,
+  versucheMailsErneut,
+  zaehleMailStoerungen,
+} from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
 import type { NutzerZeile, Ruecksetzcode } from '../../nutzer/typen'
+import {
+  erneutSatz,
+  MAILS_ADRESSE_LEER_HINWEIS,
+  MAILS_NUR_VERWALTER,
+  MAILS_OHNE_ADRESSE,
+  stoerungSatz,
+  TESTMAIL_UNTERWEGS,
+} from '../../nutzer/mailstand'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -29,14 +48,17 @@ const CLIENT = {} as Kassenclient
 const ICH: NutzerZeile = {
   id: 'p-ich', anzeigename: 'Daniela', anmeldename: 'daniela@example.org', email: null,
   rolle: 'admin', aktiv: true, kontoVorhanden: true, letzteAnmeldung: '2026-09-15T10:00:00+00:00', istIch: true,
+  mailsEmpfangen: false, mailLetzte: null,
 }
 const BERND: NutzerZeile = {
   id: 'p-bernd', anzeigename: 'Bernd', anmeldename: 'bernd123', email: 'bernd@example.org',
   rolle: 'benutzer', aktiv: true, kontoVorhanden: true, letzteAnmeldung: null, istIch: false,
+  mailsEmpfangen: false, mailLetzte: null,
 }
 const EHEMALIGE: NutzerZeile = {
   id: 'p-ehem', anzeigename: 'Ehemalige', anmeldename: null, email: null,
   rolle: 'benutzer', aktiv: true, kontoVorhanden: false, letzteAnmeldung: null, istIch: false,
+  mailsEmpfangen: false, mailLetzte: null,
 }
 
 beforeEach(() => {
@@ -49,6 +71,9 @@ beforeEach(() => {
   )
   vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
   vi.mocked(fordereRuecksetzungAn).mockResolvedValue(undefined)
+  vi.mocked(zaehleMailStoerungen).mockResolvedValue(0)
+  vi.mocked(sendeTestmail).mockResolvedValue({ bereitsAngelegt: false })
+  vi.mocked(versucheMailsErneut).mockResolvedValue(0)
   // anmeldename mitgeben: Die Zusicherung unten spricht ueber genau diese
   // Adresse, und ein geerbtes 'bernd123' liesse sie wie einen Zufall aussehen.
   vi.mocked(legeNutzerAn).mockResolvedValue({
@@ -833,5 +858,221 @@ describe('Beschreibung (Wortlaut)', () => {
       'Ein neues Konto bekommt kein Passwort, sondern einen Startcode zum Vorlesen. ' +
         'Gelöscht wird nicht: Wer gebucht hat, bleibt als Beleg stehen; Deaktivieren nimmt den Zugang sofort.',
     )
+  })
+})
+
+describe('Nutzer — Mails (Spezifikation 3.23)', () => {
+  /** Bernd als Verwalter mit Adresse: Er darf Mails bekommen, der Schalter ist aus. */
+  const BERND_VERWALTER: NutzerZeile = { ...BERND, rolle: 'verwalter' }
+  /** Bernd als Empfaenger: Schalter an, die letzte Mail scheiterte. */
+  const BERND_EMPFAENGER: NutzerZeile = {
+    ...BERND_VERWALTER,
+    mailsEmpfangen: true,
+    mailLetzte: { zustand: 'gescheitert', am: '2026-11-27T22:10:00+00:00', fehler: 'Das Postfach ist noch nicht eingerichtet.' },
+  }
+
+  function mailzelle(name: RegExp) {
+    return within(screen.getByRole('row', { name })).getAllByRole('cell').find((z) => z.getAttribute('data-label') === 'Mails')
+  }
+
+  it('zeigt den Schalter als Checkbox mit Namen', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_VERWALTER])
+    vi.mocked(setzeMails).mockResolvedValue({ ...BERND_VERWALTER, mailsEmpfangen: true })
+    await baue()
+
+    const schalter = screen.getByRole('checkbox', { name: 'E-Mails empfangen: Bernd' }) as HTMLInputElement
+    expect(schalter.checked).toBe(false)
+    expect(mailzelle(/Bernd/)?.textContent).toContain('E-Mails empfangen')
+    fireEvent.click(schalter)
+
+    await waitFor(() => expect(setzeMails).toHaveBeenCalledWith(CLIENT, 'p-bernd', true))
+    // Die zurueckgegebene Zeile ersetzt die alte, ohne Neuladen.
+    await waitFor(() =>
+      expect((screen.getByRole('checkbox', { name: 'E-Mails empfangen: Bernd' }) as HTMLInputElement).checked).toBe(true),
+    )
+    expect(ladeNutzer).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toContain('Bernd bekommt jetzt Mails.')
+  })
+
+  it('zeigt SK131 als Satz und laedt neu, wenn das Einschalten abgewiesen wird', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_VERWALTER])
+    vi.mocked(setzeMails).mockRejectedValue(new AppError(
+      'Ohne E-Mail-Adresse gehen keine Mails. Bitte zuerst bei „Bearbeiten“ eine E-Mail-Adresse eintragen.',
+      { klasse: 'dauerhaft', code: 'SK131' },
+    ))
+    await baue()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'E-Mails empfangen: Bernd' }))
+
+    expect(await screen.findByText(/Ohne E-Mail-Adresse gehen keine Mails\./)).toBeDefined()
+    await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt an der eigenen Zeile keinen Schalter, aber den Stand und „Testmail senden“', async () => {
+    const ICH_EMPFAENGER: NutzerZeile = {
+      ...ICH,
+      email: 'daniela@example.org',
+      mailsEmpfangen: true,
+      mailLetzte: { zustand: 'versendet', am: '2026-11-27T22:10:00+00:00', fehler: null },
+    }
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH_EMPFAENGER, BERND])
+    await baue()
+
+    expect(screen.queryByRole('checkbox', { name: 'E-Mails empfangen: Daniela' })).toBeNull()
+    const zelle = mailzelle(/Daniela/)
+    expect(zelle?.textContent).toContain('an')
+    expect(zelle?.textContent).toContain('Zuletzt versendet am 27.11.2026, 23:10.')
+    expect(screen.getByRole('button', { name: 'Testmail senden: Daniela' })).toBeDefined()
+  })
+
+  it('zeigt an der eigenen Zeile „aus“ und keine Testmail, solange sie keine Mails bekommt', async () => {
+    await baue()
+
+    const zelle = mailzelle(/Daniela/)
+    expect(zelle?.textContent).toBe('aus')
+    expect(screen.queryByRole('button', { name: 'Testmail senden: Daniela' })).toBeNull()
+  })
+
+  it('zeigt bei fehlender Adresse den Satz statt des Schalters', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, { ...BERND_VERWALTER, email: null }])
+    await baue()
+
+    expect(screen.queryByRole('checkbox', { name: 'E-Mails empfangen: Bernd' })).toBeNull()
+    expect(mailzelle(/Bernd/)?.textContent).toBe(MAILS_OHNE_ADRESSE)
+  })
+
+  it('zeigt bei Benutzern den Satz statt des Schalters', async () => {
+    await baue()
+
+    expect(screen.queryByRole('checkbox', { name: 'E-Mails empfangen: Bernd' })).toBeNull()
+    expect(mailzelle(/Bernd/)?.textContent).toBe(MAILS_NUR_VERWALTER)
+  })
+
+  it('zeigt bei deaktivierten Konten und Profilen ohne Konto „aus“', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, { ...BERND_VERWALTER, aktiv: false }, EHEMALIGE])
+    await baue()
+
+    expect(mailzelle(/Bernd/)?.textContent).toBe('aus')
+    expect(mailzelle(/Ehemalige/)?.textContent).toBe('aus')
+  })
+
+  it('zeigt den Stand der letzten Mail unter dem Schalter', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    await baue()
+
+    expect(mailzelle(/Bernd/)?.textContent).toContain('Letzte Mail nicht zugestellt: Das Postfach ist noch nicht eingerichtet.')
+  })
+
+  it('sperrt Schalter und Testmail, solange ein Aufruf laeuft', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    vi.mocked(setzeAktiv).mockImplementation(() => new Promise(() => {}))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd deaktivieren' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Deaktivieren' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'E-Mails empfangen: Bernd' }).hasAttribute('disabled')).toBe(true),
+    )
+    expect(screen.getByRole('button', { name: 'Testmail senden: Bernd' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('Testmail behält die Kennung bei Wiederholung', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    vi.mocked(sendeTestmail)
+      .mockRejectedValueOnce(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+      .mockResolvedValue({ bereitsAngelegt: false })
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Testmail senden: Bernd' }))
+    const erneut = await screen.findByRole('button', { name: 'Erneut senden' })
+    const [, profilId, kennung] = vi.mocked(sendeTestmail).mock.calls[0] ?? []
+    expect(profilId).toBe('p-bernd')
+    expect(kennung).toBeTypeOf('string')
+
+    fireEvent.click(erneut)
+    await waitFor(() => expect(sendeTestmail).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(sendeTestmail).mock.calls[1]?.[2]).toBe(kennung)
+    expect((await screen.findByRole('status')).textContent).toContain(TESTMAIL_UNTERWEGS)
+    expect(screen.queryByRole('button', { name: 'Erneut senden' })).toBeNull()
+
+    // Ein neuer Klick ist ein neuer Auftrag, also eine neue Kennung.
+    fireEvent.click(await screen.findByRole('button', { name: 'Testmail senden: Bernd' }))
+    await waitFor(() => expect(sendeTestmail).toHaveBeenCalledTimes(3))
+    expect(vi.mocked(sendeTestmail).mock.calls[2]?.[2]).not.toBe(kennung)
+  })
+
+  it('laedt nach einer Testmail die Liste neu, damit der Stand stimmt', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Testmail senden: Bernd' }))
+
+    expect((await screen.findByRole('status')).textContent).toContain(TESTMAIL_UNTERWEGS)
+    await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt SK134 als Satz', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    vi.mocked(sendeTestmail).mockRejectedValue(new AppError(
+      'Eine Testmail geht höchstens einmal in der Minute. Bitte kurz warten.',
+      { klasse: 'dauerhaft', code: 'SK134' },
+    ))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Testmail senden: Bernd' }))
+
+    expect(await screen.findByText('Eine Testmail geht höchstens einmal in der Minute. Bitte kurz warten.')).toBeDefined()
+    // Keine Wiederholung mit derselben Kennung: Die Datenbank hat geantwortet.
+    expect(screen.queryByRole('button', { name: 'Erneut senden' })).toBeNull()
+  })
+
+  it('zeigt Störungen mit „Erneut versuchen“', async () => {
+    vi.mocked(zaehleMailStoerungen).mockResolvedValueOnce(2).mockResolvedValue(0)
+    vi.mocked(versucheMailsErneut).mockResolvedValue(2)
+    await baue()
+
+    expect(await screen.findByText(stoerungSatz(2))).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+
+    await waitFor(() => expect(versucheMailsErneut).toHaveBeenCalledWith(CLIENT))
+    // Der Satz steht im Status, nicht im Stoerungskasten: Der verschwindet
+    // nach dem Neuladen, weil die Zahl dann 0 ist.
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(erneutSatz(2)))
+    await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(zaehleMailStoerungen).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByText(stoerungSatz(2))).toBeNull())
+    expect(screen.getByRole('status').textContent).toContain(erneutSatz(2))
+  })
+
+  it('zeigt keinen Störungshinweis bei 0', async () => {
+    await baue()
+
+    await waitFor(() => expect(zaehleMailStoerungen).toHaveBeenCalled())
+    expect(screen.queryByText(/zugestellt werden/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+  })
+
+  it('Bearbeiten: Adresse leeren bei eingeschaltetem Schalter zeigt den Hinweis', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+    expect(screen.queryByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeNull()
+
+    tippe(screen.getByLabelText('E-Mail-Adresse'), '  ')
+
+    expect(await screen.findByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeDefined()
+    expect(setzeKontakt).not.toHaveBeenCalled()
+  })
+
+  it('Bearbeiten: zeigt den Hinweis nicht, wenn der Schalter aus ist', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_VERWALTER])
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+    tippe(screen.getByLabelText('E-Mail-Adresse'), '')
+
+    expect(screen.queryByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeNull()
   })
 })

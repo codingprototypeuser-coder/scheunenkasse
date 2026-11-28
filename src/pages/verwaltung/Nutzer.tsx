@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -6,11 +6,24 @@ import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
-import { ladeNutzer, ladeRuecksetzcode, legeNutzerAn, setzeAktiv, setzeKontakt, setzeRolle } from '../../data/nutzerVerwaltung'
+import {
+  ladeNutzer,
+  ladeRuecksetzcode,
+  legeNutzerAn,
+  sendeTestmail,
+  setzeAktiv,
+  setzeKontakt,
+  setzeMails,
+  setzeRolle,
+  versucheMailsErneut,
+  zaehleMailStoerungen,
+} from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../../auth/anmeldename'
 import { hatMindestensRolle } from '../../auth/rollen'
 import { formatiereZeitpunkt } from '../../lib/datetime'
+import { neueKennung } from '../../lib/kennung'
+import { erneutSatz, MAILS_ADRESSE_LEER_HINWEIS, stoerungSatz, TESTMAIL_UNTERWEGS } from '../../nutzer/mailstand'
 import { NutzerZeile } from '../../nutzer/NutzerZeile'
 import { ROLLEN, ROLLEN_TITEL } from '../../nutzer/typen'
 import type { NutzerEntwurf, NutzerZeile as Zeile, Rolle, Ruecksetzcode } from '../../nutzer/typen'
@@ -44,6 +57,8 @@ interface Kontaktentwurf {
   name: string
   anzeigename: string
   email: string
+  /** Stand des Schalters beim Oeffnen: Leeren der Adresse schaltet ihn ab, und der Dialog sagt das vorher. */
+  mailsEmpfangen: boolean
 }
 
 /**
@@ -75,6 +90,20 @@ const LEERER_ENTWURF: NutzerEntwurf = {
 
 export function Nutzer({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeNutzer(client), [client])
+  /**
+   * Die Zahl der gescheiterten Mails (Spezifikation 3.23), fuer den Kasten im
+   * Kopf. Eine Nebenauskunft: Scheitert sie, bleibt die Verwaltung bedienbar
+   * und der Kasten fehlt; console.warn haelt die Ursache fest, statt sie zu
+   * schlucken. Den Stand je Person zeigt die Liste ohnehin.
+   */
+  const stoerungen = useAsync(
+    () =>
+      zaehleMailStoerungen(client).catch((unbekannt: unknown) => {
+        console.warn('Die gescheiterten Mails liessen sich nicht zaehlen:', zuAppError(unbekannt))
+        return 0
+      }),
+    [client],
+  )
 
   const [ersatz, setErsatz] = useState<{ durchlauf: number; zeilen: Record<string, Zeile> }>({
     durchlauf: -1,
@@ -106,8 +135,26 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * `fehler`.
    */
   const [anlegenTeilerfolg, setAnlegenTeilerfolg] = useState<string | null>(null)
+  /**
+   * Eine Testmail, die nicht in den Postausgang kam. EIGENER Kasten wie beim
+   * Teilerfolg oben: „Die Änderung wurde nicht gespeichert“ passte nicht, es
+   * wurde nichts geaendert. `wiederholbar` nur bei einem Netzfehler; dann ist
+   * offen, ob die Datenbank den Klick schon hat.
+   */
+  const [testmailFehler, setTestmailFehler] = useState<{ zeile: Zeile; satz: string; wiederholbar: boolean } | null>(
+    null,
+  )
+  /**
+   * Die Kennung der Testmail je Profil, bis eine Antwort der Datenbank kommt
+   * (Muster MonatsabschlussAuftrag.id). Reisst nur die Verbindung, kann die
+   * Zeile trotzdem angelegt sein; eine Wiederholung mit DERSELBEN Kennung
+   * trifft dann auf on conflict statt auf die Minutenregel (SK134). Ein Ref
+   * und kein Zustand: Sie wird nie angezeigt.
+   */
+  const testmailKennungen = useRef<Record<string, string>>({})
   const anmeldenameHinweisId = useId()
   const anlegenEmailHinweisId = useId()
+  const kontaktEmailHinweisId = useId()
 
   const ersetzt = ersatz.durchlauf === zustand.durchlaeufe ? ersatz.zeilen : {}
   const zeilen = zustand.phase === 'bereit' ? zustand.daten.map((z) => ersetzt[z.id] ?? z) : []
@@ -135,6 +182,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setFehler(null)
     setStatus(null)
     setAnlegenTeilerfolg(null)
+    setTestmailFehler(null)
     setArbeitetId(id)
     try {
       const zeile = await aufruf()
@@ -190,6 +238,79 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     await fuehreAus(zeile.id, () => setzeAktiv(client, zeile.id, false), (z) => `${z.anzeigename} ist deaktiviert.`)
   }
 
+  /** Schalter „E-Mails empfangen“; die Grenzen ziehen SK107, SK131 und SK132 in der Datenbank. */
+  function mailsSetzen(zeile: Zeile, an: boolean) {
+    if (arbeitetId !== null) return
+    void fuehreAus(
+      zeile.id,
+      () => setzeMails(client, zeile.id, an),
+      (z) => (z.mailsEmpfangen ? `${z.anzeigename} bekommt jetzt Mails.` : `${z.anzeigename} bekommt keine Mails mehr.`),
+    )
+  }
+
+  /**
+   * Eine Testmail (Spezifikation 3.23). Kein `fuehreAus`: Die Antwort ist
+   * keine Zeile. Nach Erfolg wird neu geladen, damit der Stand in der Zeile
+   * die neue Mail zeigt („Eine Mail wartet auf den Versand.“).
+   *
+   * Die Kennung bleibt nur nach einem Netzfehler stehen. Jede Antwort der
+   * Datenbank, Erfolg wie SK133/SK134, beendet den Auftrag; der naechste Klick
+   * ist dann ein neuer.
+   */
+  async function testmail(zeile: Zeile) {
+    if (arbeitetId !== null) return
+    const kennung = testmailKennungen.current[zeile.id] ?? neueKennung()
+    testmailKennungen.current[zeile.id] = kennung
+
+    setFehler(null)
+    setStatus(null)
+    setAnlegenTeilerfolg(null)
+    setTestmailFehler(null)
+    setArbeitetId(zeile.id)
+    try {
+      await sendeTestmail(client, zeile.id, kennung)
+      delete testmailKennungen.current[zeile.id]
+      // Auch bei bereitsAngelegt: Dann war der erste Klick schon angekommen,
+      // und die Mail ist genauso unterwegs.
+      setStatus(TESTMAIL_UNTERWEGS)
+      zustand.neuLaden()
+    } catch (unbekannt) {
+      const fehler = zuAppError(unbekannt)
+      const wiederholbar = fehler.klasse === 'netz'
+      if (!wiederholbar) {
+        delete testmailKennungen.current[zeile.id]
+        // SK106/SK133 heissen, dass die Zeile nicht mehr stimmt.
+        zustand.neuLaden()
+      }
+      setTestmailFehler({ zeile, satz: fehler.message, wiederholbar })
+    } finally {
+      setArbeitetId(null)
+    }
+  }
+
+  /**
+   * „Erneut versuchen“ im Stoerungskasten. Der Satz geht in `status` und
+   * nicht in den Kasten: Nach dem Neuladen ist die Zahl 0, und der Kasten
+   * verschwindet samt allem, was darin stuende.
+   */
+  async function mailsErneut() {
+    if (arbeitetId !== null) return
+    setFehler(null)
+    setStatus(null)
+    setAnlegenTeilerfolg(null)
+    setTestmailFehler(null)
+    setArbeitetId('mails-erneut')
+    try {
+      setStatus(erneutSatz(await versucheMailsErneut(client)))
+    } catch (unbekannt) {
+      setFehler(zuAppError(unbekannt).message)
+    } finally {
+      setArbeitetId(null)
+      zustand.neuLaden()
+      stoerungen.neuLaden()
+    }
+  }
+
   /**
    * Erst LESEN, dann erst anfordern — und das ist keine Sparsamkeit.
    *
@@ -209,6 +330,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setFehler(null)
     setStatus(null)
     setAnlegenTeilerfolg(null)
+    setTestmailFehler(null)
     setArbeitetId(zeile.id)
     try {
       let code = await ladeRuecksetzcode(client, zeile.id)
@@ -251,7 +373,13 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     // dieser Zustand ist neu in dieser Etappe entstanden und wird hier mit
     // aufgeraeumt.
     setAnlegenTeilerfolg(null)
-    setEntwurf({ id: zeile.id, name: zeile.anzeigename, anzeigename: zeile.anzeigename, email: zeile.email ?? '' })
+    setEntwurf({
+      id: zeile.id,
+      name: zeile.anzeigename,
+      anzeigename: zeile.anzeigename,
+      email: zeile.email ?? '',
+      mailsEmpfangen: zeile.mailsEmpfangen,
+    })
   }
 
   function oeffneAnlegen() {
@@ -288,6 +416,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setAnlegenFehler(null)
     setFehler(null)
     setStatus(null)
+    setTestmailFehler(null)
     // 'anlegen' statt einer Zeilenkennung: Es gehoert zu keiner Zeile, und
     // gesperrt={arbeitetId !== null} sperrt trotzdem sichtbar die ganze Liste.
     setArbeitetId('anlegen')
@@ -348,6 +477,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     // haelt die Regel an derselben Stelle wie fuehreAus (Aufrufbeginn statt
     // Erfolgsfall), damit ein spaeterer Umbau des Dialogs sie nicht verliert.
     setAnlegenTeilerfolg(null)
+    setTestmailFehler(null)
     setArbeitetId(entwurf.id)
     try {
       const zeile = await setzeKontakt(client, entwurf.id, anzeigename, email === '' ? null : email)
@@ -363,6 +493,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       setArbeitetId(null)
     }
   }
+
+  /** Leeren der Adresse schaltet die Mails ab; der Dialog sagt das, bevor gespeichert wird. */
+  const adresseLeerHinweis = entwurf !== null && entwurf.mailsEmpfangen && entwurf.email.trim() === ''
 
   return (
     <div className="flex flex-col gap-6">
@@ -395,9 +528,55 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         stehen; <strong>Deaktivieren</strong> nimmt den Zugang sofort.
       </p>
 
+      {/* Im Kopf und nicht am Leerzustand (N-15): Er haengt an keiner
+          Zeile, und „Erneut versuchen“ ist ein Weg, der dauerhaft stehen
+          muss, solange es etwas zu wiederholen gibt. Ohne role, damit er
+          neben dem Statussatz nicht ein zweites Mal angesagt wird. */}
+      {stoerungen.phase === 'bereit' && stoerungen.daten > 0 && (
+        <Hinweis
+          art="warnung"
+          titel={stoerungSatz(stoerungen.daten)}
+          aktionen={
+            <Knopf symbol="erneut" disabled={arbeitetId !== null} onClick={() => void mailsErneut()}>
+              Erneut versuchen
+            </Knopf>
+          }
+        >
+          <p>Den Grund nennt die Spalte „Mails“ bei der jeweiligen Person.</p>
+        </Hinweis>
+      )}
+
       {fehler !== null && (
         <Hinweis art="fehler" titel="Die Änderung wurde nicht gespeichert">
           <p>{fehler}</p>
+        </Hinweis>
+      )}
+
+      {/* „Erneut senden“ nur nach einem Netzfehler: Dann ist offen, ob die
+          Testmail angekommen ist, und dieselbe Kennung klaert das ohne
+          Doppel. Auf eine Antwort der Datenbank hin waere derselbe Klick
+          dieselbe Abweisung. */}
+      {testmailFehler !== null && (
+        <Hinweis
+          art="fehler"
+          titel={
+            testmailFehler.wiederholbar
+              ? 'Unklar, ob die Testmail unterwegs ist'
+              : 'Die Testmail wurde nicht verschickt'
+          }
+          aktionen={
+            testmailFehler.wiederholbar ? (
+              <Knopf
+                symbol="erneut"
+                disabled={arbeitetId !== null}
+                onClick={() => void testmail(testmailFehler.zeile)}
+              >
+                Erneut senden
+              </Knopf>
+            ) : undefined
+          }
+        >
+          <p>{testmailFehler.satz}</p>
         </Hinweis>
       )}
 
@@ -470,6 +649,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
               <th scope="col" role="columnheader" className="py-2">Rolle</th>
               <th scope="col" role="columnheader" className="py-2">Status</th>
               <th scope="col" role="columnheader" className="py-2">Letzte Anmeldung</th>
+              <th scope="col" role="columnheader" className="py-2">Mails</th>
               <th scope="col" role="columnheader" className="py-2">Aktionen</th>
             </tr>
           </thead>
@@ -492,6 +672,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   if (arbeitetId !== null) return
                   setRuecksetzKandidat(zeile)
                 }}
+                onMails={(an) => mailsSetzen(zeile, an)}
+                onTestmail={() => void testmail(zeile)}
               />
             ))}
           </tbody>
@@ -653,18 +835,30 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 onChange={(e) => setEntwurf({ ...entwurf, anzeigename: e.target.value })}
               />
             </label>
-            <label className="flex flex-col gap-1">
-              <span>E-Mail-Adresse</span>
-              <input
-                type="email"
-                inputMode="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={entwurf.email}
-                onChange={(e) => setEntwurf({ ...entwurf, email: e.target.value })}
-              />
-            </label>
+            {/* Der Hinweis steht VOR dem Speichern, sobald das Feld leer ist
+                (Spezifikation 3.23): Der Trigger in der Datenbank schaltet
+                „E-Mails empfangen“ im selben Zug ab. Geschwister statt Teil
+                des <label>, aus demselben Grund wie im Anlegen-Dialog. */}
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>E-Mail-Adresse</span>
+                <input
+                  type="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  aria-describedby={adresseLeerHinweis ? kontaktEmailHinweisId : undefined}
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  value={entwurf.email}
+                  onChange={(e) => setEntwurf({ ...entwurf, email: e.target.value })}
+                />
+              </label>
+              {adresseLeerHinweis && (
+                <span id={kontaktEmailHinweisId} className="text-sm">
+                  {MAILS_ADRESSE_LEER_HINWEIS}
+                </span>
+              )}
+            </div>
             {/* Gleich breit, Absenden zuerst: ein Formular, keine Rueckfrage (Spezifikation 3.7). */}
             <div className="grid grid-cols-2 gap-2">
               <Knopf
