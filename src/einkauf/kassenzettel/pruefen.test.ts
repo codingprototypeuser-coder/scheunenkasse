@@ -15,6 +15,7 @@ import type { PruefAktion, PruefZustand } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
 import { SPERRSATZ, uebernimm } from './uebernahme'
 import type { Uebernahme, UebernahmeSperre } from './uebernahme'
+import { leseZettelMitVorlagen } from './wahl'
 
 // Die Saetze stehen hier woertlich (Global Constraints), nicht aus pruefen.ts
 // importiert: Der Test soll merken, wenn sich ein Bildschirmsatz verschiebt.
@@ -719,10 +720,11 @@ describe('die Kette leseZettel, startZustand, uebernimm (Endabnahme F1)', () => 
     expect(uebernommenCent(z)).toBe(warensumme(z))
   })
 
-  it('an allen sechs Fixtures ist das Uebernommene ohne angenommene Korrektur die Summe der Warenbetraege', () => {
+  it('an allen Fixtures ist das Uebernommene ohne angenommene Korrektur die Summe der Warenbetraege', () => {
     for (const text of Object.values(FIXTUREN)) {
-      const z = leseZettel(text)
-      expect(uebernommenCent(z)).toBe(warensumme(z))
+      for (const z of [leseZettel(text), leseZettelMitVorlagen(text)]) {
+        expect(uebernommenCent(z)).toBe(warensumme(z))
+      }
     }
   })
 })

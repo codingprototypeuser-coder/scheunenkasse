@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { unterschiedText } from '../../lib/money'
 import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
-import { pruefeZettel, waehleLauf } from './proben'
+import type { GelesenerZettel, ZettelPosten } from './typen'
+import { pruefeZettel, stimmtStreng, waehleLauf } from './proben'
 
 const keine: ReadonlySet<number> = new Set()
 const synthetisch = (...zeilen: string[]) => leseZettel(zeilen.join('\n'))
@@ -95,5 +96,51 @@ describe('waehleLauf', () => {
     const erster = aldi()
     const zweiter = aldi()
     expect(waehleLauf(erster, zweiter)).toBe(erster)
+  })
+})
+
+describe('stimmtStreng', () => {
+  const posten = (nr: number, art: 'ware' | 'pfand', betragCent: number): ZettelPosten => ({
+    nr,
+    text: art,
+    roh: art,
+    art,
+    betragCent,
+    menge: null,
+    korrektur: null,
+    gehoertZu: art === 'pfand' ? 0 : null,
+    packungsvorschlag: null,
+    marken: [],
+  })
+  const zettel = (
+    summeCent: number | null,
+    davon: { wareCent: number | null; pfandCent: number | null },
+  ): GelesenerZettel => ({
+    kopf: [],
+    posten: [posten(0, 'ware', 310), posten(1, 'pfand', 16)],
+    nichtZugeordnet: [],
+    summeCent,
+    summeQuelle: summeCent === null ? null : 'summenzeile',
+    davon,
+    datum: null,
+    vorlage: null,
+  })
+  const ohne = { wareCent: null, pfandCent: null }
+
+  it('stimmt ohne davon, wenn die Summe stimmt', () => {
+    expect(stimmtStreng(zettel(326, ohne))).toBe(true)
+  })
+
+  it('stimmt auch mit passendem davon', () => {
+    expect(stimmtStreng(zettel(326, { wareCent: 310, pfandCent: 16 }))).toBe(true)
+  })
+
+  it('stimmt nicht, wenn eine davon-Probe abweicht', () => {
+    expect(stimmtStreng(zettel(326, { wareCent: 310, pfandCent: 15 }))).toBe(false)
+  })
+
+  it('stimmt nicht, wenn die Summe nicht stimmt', () => {
+    expect(stimmtStreng(zettel(327, { wareCent: 310, pfandCent: 16 }))).toBe(false)
+    expect(stimmtStreng(zettel(null, ohne))).toBe(false)
   })
 })

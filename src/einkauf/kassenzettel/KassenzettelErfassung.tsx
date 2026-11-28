@@ -13,7 +13,6 @@ import type { Zeilentext } from '../zeilentext'
 import { GetraenkNeuDialog } from './GetraenkNeuDialog'
 import { GetraenkWahl } from './GetraenkWahl'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
-import { leseZettel } from './lesen'
 import { namensvorschlag } from './lieferant'
 import { LieferantNeuDialog } from './LieferantNeuDialog'
 import { pruefeZettel, waehleLauf } from './proben'
@@ -30,6 +29,7 @@ import type {
 } from './typen'
 import { uebernimm } from './uebernahme'
 import type { ZettelErgebnis } from './uebernahme'
+import { leseZettelMitVorlagen } from './wahl'
 import { einheitsvorgabe, einzelpreisCent, KASTEN_AB_CENT, vorschlagAusZetteltext } from './zuordnung'
 
 /** Die beiden Werkzeuge des Ablaufs; Tests speisen Attrappen ein. */
@@ -195,7 +195,9 @@ function Fortschrittssatz({ phase }: { phase: Phase }) {
 /**
  * Erst das Foto, dann die Texterkennung: Ein unlesbares Foto kostet keinen
  * Download von 3 MB. Ein zweiter Lauf nur, wenn die Summenprobe des ersten
- * nicht aufgeht; welcher gilt, entscheidet geltenderLauf.
+ * nicht aufgeht; welcher gilt, entscheidet geltenderLauf. Jeder Lauf liest
+ * mit leseZettelMitVorlagen: Erkennt der Text ein Geschaeft mit Vorlage, waehlt
+ * waehleErgebnis (wahl.ts) zwischen Vorlage und allgemeiner Lesefunktion.
  *
  * Nach einem Fehler in `lies` ist der Leser tot (texterkennung.ts,
  * Entscheidung 11): Scheitert der ERSTE Lauf, folgt kein zweiter, sondern der
@@ -230,7 +232,7 @@ async function leseKassenzettel(
     if (signal.aborted) return
     const text1 = await leser.lies(bild1, 1)
     if (signal.aborted) return
-    const erster = leseZettel(text1)
+    const erster = leseZettelMitVorlagen(text1)
 
     let zettel = erster
     if (!pruefeZettel(erster, KEINE_KORREKTUR).stimmt) {
@@ -246,7 +248,7 @@ async function leseKassenzettel(
         console.warn('Der zweite Lauf ist gescheitert; es gilt der erste.', fehler)
       }
       if (signal.aborted) return
-      if (text2 !== null) zettel = geltenderLauf(erster, leseZettel(text2))
+      if (text2 !== null) zettel = geltenderLauf(erster, leseZettelMitVorlagen(text2))
     }
 
     setze(zettel.posten.length === 0 ? { schritt: 'leer' } : { schritt: 'pruefen', zettel })

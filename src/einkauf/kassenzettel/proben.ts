@@ -51,6 +51,13 @@ export function pruefeZettel(zettel: GelesenerZettel, korrekturen: ReadonlySet<n
   }
 }
 
+/** Summenprobe stimmt und jede gedruckte davon-Probe (Ware, Pfand) ebenso. */
+export function stimmtStreng(zettel: GelesenerZettel): boolean {
+  const p = pruefeZettel(zettel, new Set())
+  const davonStimmt = (v: Vergleich | null): boolean => v === null || v.zettelCent === v.gelesenCent
+  return p.stimmt && davonStimmt(p.davonWare) && davonStimmt(p.davonPfand)
+}
+
 /** Der zweite Lauf gewinnt nur, wenn seine Probe stimmt und die des ersten nicht. */
 export function waehleLauf(erster: GelesenerZettel, zweiter: GelesenerZettel): GelesenerZettel {
   const keine: ReadonlySet<number> = new Set()

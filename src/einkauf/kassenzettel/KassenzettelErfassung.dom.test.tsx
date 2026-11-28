@@ -279,6 +279,29 @@ describe('KassenzettelErfassung: Ablauf', () => {
     expect(screen.queryByText(/EMMENTALER/)).toBeNull()
   })
 
+  it('V1: ein Getraenkehaus-Bon wird mit der Vorlage gelesen, einmal, und stimmt genau', async () => {
+    const wz = attrappen(FIXTUREN['getraenkehaus-app-1050'])
+    zeige({ wz })
+    await pruefung()
+    expect(wz.lies).toHaveBeenCalledTimes(1)
+    const zeilen = within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')
+    expect(zeilen).toHaveLength(2)
+    expect(within(zeilen[0]!).getByText(/GCarlsbergAF 0 0% 0\.5/)).toBeDefined()
+    expect(within(zeilen[1]!).getByText('Pfand, zählt nicht')).toBeDefined()
+    expect(screen.getByText(/^Kassenzettel:/).textContent).toMatch(/Kassenzettel: 3,26\s€ · Gelesen: 3,26\s€ · Stimmt genau/)
+  })
+
+  it('V2: stimmt der erste Lauf nicht, gewinnt der zweite mit der Vorlage', async () => {
+    const wz = attrappen()
+    wz.lies.mockImplementation((_bild, lauf) =>
+      Promise.resolve(lauf === 1 ? FIXTUREN['getraenkehaus-app-700'] : FIXTUREN['getraenkehaus-app-1050']),
+    )
+    zeige({ wz })
+    await pruefung()
+    expect(wz.lies).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(/^Kassenzettel:/).textContent).toMatch(/Stimmt genau/)
+  })
+
   it('E6: geht die Summe auf, wird nur einmal gelesen', async () => {
     const { wz } = zeige()
     await pruefung()
