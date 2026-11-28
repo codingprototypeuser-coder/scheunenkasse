@@ -167,6 +167,10 @@ export function NutzerZeile({
           {istEmpfaenger(zeile) && (
             <Knopf
               type="button"
+              // Einzeilig: Die Spalte „Mails“ ist schmal und brach den Knopf
+              // um. Bei 1025 px gemessen (Public Sans, 28.11.2026): Knopf
+              // 156x44 statt 115x50, Tabelle 993 px wie ihr Behaelter.
+              className="whitespace-nowrap"
               aria-label={`${TESTMAIL}: ${zeile.anzeigename}`}
               disabled={gesperrt}
               onClick={onTestmail}
