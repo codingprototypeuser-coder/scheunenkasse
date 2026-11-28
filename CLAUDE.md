@@ -203,6 +203,14 @@ messen. Geprueft wird die Funktion mit
 `deno check|test --frozen --config supabase/functions/mail-versand/deno.json`;
 ohne `--config` nimmt Deno das `package.json` der Wurzel (TS2307).
 
+**Die Funktion reist nicht mit dem Merge.** Sie bündelt die geteilten Module
+im Stand ihres Deploys. Ändert ein Merge eines dieser Module,
+`private.mail_daten` oder die Form von `bericht_daten`, wird `mail-versand`
+**vor** dem Merge in dev und prod neu deployt (Runbook 1.1, „Mails aus der
+App“, Schritt 2). Sonst scheitern ihre Mails mit „Die Daten dieser Mail passen
+nicht zur Versandfunktion.“; sie zählen als Fehlversuch und kommen nach dem
+Redeploy mit „Erneut versuchen“ zurück (Abschlussdurchsicht I-1, 28.11.2026).
+
 `src/druck/` ist die Hülle der Druckseiten und importiert nur `components/`
 und `lib/`. Die Druckseiten selbst liegen unter `src/pages/druck/`; sie
 liegen als Routen **neben** `Shell`, aber innerhalb von `RequireAuth` und
