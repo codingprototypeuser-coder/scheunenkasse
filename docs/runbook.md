@@ -101,109 +101,132 @@ setzt diese beiden Werte zuerst.
 
 #### Mails aus der App (Spez 3.23)
 
-**Was mitreist und was nicht.** Die beiden Migrationen bringen den
+**Was mitreist und was nicht.** Die drei Migrationen bringen den
 Postausgang `private.mail_ausgang`, die Trigger, die Datenbankfunktionen, die
-Erweiterungen `pg_net` und `pg_cron` und den Zeitplan `mail-versand-netz`.
-**Weder mit `db push` noch mit dem Merge** reisen die Edge Function
-`mail-versand`, die Vault-Einträge `mail_versand_url` und
+Tabelle `private.mail_lauf` (der letzte Lauf, für den Hinweis „Der Mailversand
+läuft nicht.“), die Erweiterungen `pg_net` und `pg_cron` und den Zeitplan
+`mail-versand-netz`. **Weder mit `db push` noch mit dem Merge** reisen die
+Edge Function `mail-versand`, die Vault-Einträge `mail_versand_url` und
 `mail_versand_schluessel` und die Secrets der Funktion. Fehlen sie, bleibt jede
 Mail im Postausgang liegen; gebucht wird trotzdem, eine Buchung scheitert nie
 am Mailversand.
 
+**Die Funktion neu deployen, wenn sich ihre Grundlage ändert.** Sie bündelt
+beim Deploy die geteilten Module aus `src/lib/` (`money.ts`, `datetime.ts`,
+`anlass.ts`, `artikelname.ts`, `bargeldtext.ts`, `monatsbericht.ts`,
+`mailinhalt.ts`) in dem Stand, den sie dann haben. **Ändert ein Merge eines
+dieser Module, `private.mail_daten` oder die Form von `bericht_daten`, wird
+`mail-versand` vor dem Merge in dev und prod neu deployt (Schritt 2).** Ohne
+das passt eine ältere Funktion nicht mehr zur Datenbank: Ihre Mails scheitern
+mit „Die Daten dieser Mail passen nicht zur Versandfunktion.“, nach fünf
+Versuchen zählt der Hinweis sie, und nach dem Redeploy holt „Erneut versuchen“
+sie zurück. Verloren geht dabei nichts mehr, verspätet kommen sie trotzdem.
+
 **Reihenfolge je Projekt.** In prod nur auf ausdrückliches Wort des
 Projektinhabers und vollständig **vor** dem Merge:
 
-1. **Migrationen** `20261127120000_mails_aus_der_app.sql` und
-   `20261127120100_mail_veraltet_schliessen.sql`, in zwei Ausflügen nach dem
-   Muster aus „Eine Etappe nach prod bringen“. Jeder Ausflug ist **ein**
-   Aufruf: Der `trap` feuert am Ende dieser Shell und schützt keine zweite
-   (in Claude Code ist jeder Bash-Aufruf eine neue Shell). Die Blöcke laufen
-   als `bash … <<'EOF'`, damit ein `exit` die innere Shell beendet und nicht
-   das Terminal. Probe am 28.11.2026 in dev mit der dev-Referenz an Stelle von
-   prod: Verknüpfen, Prüfung der Referenz, Trockenlauf, Liste, Zählung und
-   `trap: swgzdjwxedstqaednphx` am Ende liefen durch.
+1. **Migrationen** `20261127120000_mails_aus_der_app.sql`,
+   `20261127120100_mail_veraltet_schliessen.sql` und
+   `20261127120200_mail_versand_lauf.sql`, in zwei Ausflügen nach dem Muster
+   aus „Eine Etappe nach prod bringen“. Die beiden Blöcke und alles, was zu
+   Schritt 1 gehört, stehen direkt unter dieser Liste; die Liste geht danach
+   mit Schritt 2 weiter.
 
-   **Ausflug A, nur ansehen:**
+Jeder Ausflug ist **ein** Aufruf: Der `trap` feuert am Ende dieser Shell und
+schützt keine zweite (in Claude Code ist jeder Bash-Aufruf eine neue Shell).
+Die Blöcke laufen als `bash … <<'EOF'`, damit ein `exit` die innere Shell
+beendet und nicht das Terminal. **Sie stehen außerhalb der Liste, mit `EOF` in
+Spalte 0:** Ein eingerücktes `   EOF` schließt das Heredoc nicht. Dann laufen
+alle Zeilen, auch `db push --remote --yes`, und danach endet die innere Shell
+mit `EOF: command not found` und Rückgabewert 127; ein gelungener Push sähe
+gescheitert aus (Abschlussdurchsicht I-3, nachgestellt am 28.11.2026). Probe
+am 28.11.2026 in dev mit der dev-Referenz an Stelle von prod: Verknüpfen,
+Prüfung der Referenz, Trockenlauf, Liste, Zählung und
+`trap: swgzdjwxedstqaednphx` am Ende liefen durch.
 
-   ```sh
-   bash -euo pipefail <<'EOF'
-   export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
-   [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1            # Existenz prüfen, nie den Wert
-   trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
-   npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
-   [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
-   npx supabase@latest db push --remote --dry-run </dev/null
-   npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
-   node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100
-   EOF
-   ```
+**Ausflug A, nur ansehen:**
 
-   Weiter nur, wenn alles davon stimmt: Die Ausgabe des Trockenlaufs nennt
-   `"project_ref":"cvyvclvxoiozyskdlgxg"` und unter `migrations` genau die
-   beiden Versionen. Das Prüfskript nimmt beliebig viele erwartete Versionen und
-   meldet `ok {…"offen":["20261127120000","20261127120100"],"fern":0,"ab":0}`
-   mit Rückgabewert 0. Jede ferne Version ohne Datei und jedes
-   `local != remote` ist ein Abbruch. `migration list` gibt auch mit
-   `-o json` eine Tabelle aus; das Skript liest beide Formen (gemessen in dev:
-   83 Zeilen, dort `offen []`, weil beide schon eingespielt sind). Am Ende muss
-   `trap: swgzdjwxedstqaednphx` stehen.
+```sh
+bash -euo pipefail <<'EOF'
+export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+[ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1            # Existenz prüfen, nie den Wert
+trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
+npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
+[ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
+npx supabase@latest db push --remote --dry-run </dev/null
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100 20261127120200
+EOF
+```
 
-   **Ausflug B, einspielen:**
+Weiter nur, wenn alles davon stimmt: Die Ausgabe des Trockenlaufs nennt
+`"project_ref":"cvyvclvxoiozyskdlgxg"` und unter `migrations` genau die
+drei Versionen. Das Prüfskript nimmt beliebig viele erwartete Versionen und
+meldet `ok {…"offen":["20261127120000","20261127120100","20261127120200"],"fern":0,"ab":0}`
+mit Rückgabewert 0. Jede ferne Version ohne Datei und jedes
+`local != remote` ist ein Abbruch. `migration list` gibt auch mit
+`-o json` eine Tabelle aus; das Skript liest beide Formen (gemessen in dev am
+28.11.2026: 84 Zeilen, dort `abbruch {"zeilen":84,"offen":[],…}` mit
+Rückgabewert 1, weil alle drei schon eingespielt sind). Am Ende muss
+`trap: swgzdjwxedstqaednphx` stehen.
 
-   ```sh
-   bash -euo pipefail <<'EOF'
-   export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
-   [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1
-   trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
-   npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
-   [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
-   npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
-   node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100
-   npx supabase@latest db push --remote --yes </dev/null
-   npx supabase@latest db query --remote=cvyvclvxoiozyskdlgxg --read-only -o json "select (select count(*) from supabase_migrations.schema_migrations where version in ('20261127120000','20261127120100')) as neu, (select count(*) from private.mail_ausgang) as postausgang, (select count(*) from cron.job where jobname = 'mail-versand-netz') as zeitplan, (select count(*) from public.nutzer_profil where mails_empfangen) as eingeschaltet, (select count(*) from vault.secrets where name like 'mail_versand_%') as vault" </dev/null
-   npm run --silent db:abbild > ae_localdocs/abbild-prod.txt
-   [ "$(wc -l < ae_localdocs/abbild-prod.txt)" -gt 1000 ] || { echo "Abbild zu kurz, Token fehlt?"; exit 1; }
-   EOF
-   ```
+**Ausflug B, einspielen:**
 
-   Erwartet direkt nach dem Push: `neu 2`, `postausgang 0`, `zeitplan 1`,
-   `eingeschaltet 0`, `vault 0` (Vault kommt erst mit Schritt 3). In dev am
-   28.11.2026, wo alles schon steht: `neu 2`, `postausgang 0`, `zeitplan 1`,
-   `eingeschaltet 0`, `vault 2`. Danach, wieder auf dev, das Abbild von dev
-   ziehen und vergleichen (Abschnitt „Strukturabgleich“):
+```sh
+bash -euo pipefail <<'EOF'
+export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+[ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1
+trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
+npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
+[ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100 20261127120200
+npx supabase@latest db push --remote --yes </dev/null
+npx supabase@latest db query --remote=cvyvclvxoiozyskdlgxg --read-only -o json "select (select count(*) from supabase_migrations.schema_migrations where version in ('20261127120000','20261127120100','20261127120200')) as neu, (select count(*) from private.mail_ausgang) as postausgang, (select count(*) from cron.job where jobname = 'mail-versand-netz') as zeitplan, (select count(*) from public.nutzer_profil where mails_empfangen) as eingeschaltet, (select count(*) from vault.secrets where name like 'mail_versand_%') as vault" </dev/null
+npm run --silent db:abbild > ae_localdocs/abbild-prod.txt
+[ "$(wc -l < ae_localdocs/abbild-prod.txt)" -gt 1000 ] || { echo "Abbild zu kurz, Token fehlt?"; exit 1; }
+EOF
+```
 
-   ```sh
-   npm run --silent db:abbild > ae_localdocs/abbild-dev.txt
-   diff ae_localdocs/abbild-dev.txt ae_localdocs/abbild-prod.txt   # erwartet nur: erweiterung pgtap
-   ```
+Erwartet direkt nach dem Push: `neu 3`, `postausgang 0`, `zeitplan 1`,
+`eingeschaltet 0`, `vault 0` (Vault kommt erst mit Schritt 3). In dev am
+28.11.2026, wo alles schon steht, nachgemessen nach der dritten Migration:
+`neu 3`, `postausgang 0`, `zeitplan 1`, `eingeschaltet 0`, `vault 2`.
+Danach, wieder auf dev, das Abbild von dev ziehen und vergleichen (Abschnitt
+„Strukturabgleich“):
 
-   Dann in prod lesend nachmessen, dass Erweiterungen, Rechte und Zeitplan
-   stehen wie in dev. **Mit ausdrücklicher Referenz** (`--remote=<ref>`, ohne
-   Verknüpfung, gemessen am 28.11.2026): Ein blankes `--remote` läse nach dem
-   `trap` wieder dev und wäre immer grün. Die Zeile `Target: project …` der CLI
-   muss das Zielprojekt nennen.
+```sh
+npm run --silent db:abbild > ae_localdocs/abbild-dev.txt
+diff ae_localdocs/abbild-dev.txt ae_localdocs/abbild-prod.txt   # erwartet nur: erweiterung pgtap
+```
 
-   ```sh
-   npx supabase@latest db query --remote=<ref> --read-only -o json "select (select string_agg(e.extname || ' ' || e.extversion || ' in ' || e.extnamespace::regnamespace::text, '; ' order by e.extname) from pg_extension e where e.extname in ('pg_net','pg_cron')) as erweiterungen, (select n.nspacl::text from pg_namespace n where n.nspname = 'net') as net_acl, (select n.nspacl::text from pg_namespace n where n.nspname = 'cron') as cron_acl, has_schema_privilege('anon','cron','usage') as anon_cron, has_schema_privilege('authenticated','cron','usage') as auth_cron, (select string_agg(j.jobname || ' ' || j.schedule || ' ' || j.command, '; ') from cron.job j) as zeitplan"
-   ```
+Dann in prod lesend nachmessen, dass Erweiterungen, Rechte und Zeitplan
+stehen wie in dev. **Mit ausdrücklicher Referenz** (`--remote=<ref>`, ohne
+Verknüpfung, gemessen am 28.11.2026): Ein blankes `--remote` läse nach dem
+`trap` wieder dev und wäre immer grün. Die Zeile `Target: project …` der CLI
+muss das Zielprojekt nennen.
 
-   In dev am 28.11.2026: `pg_cron 1.6.4 in pg_catalog; pg_net 0.20.4 in
-   extensions`, `anon_cron` und `auth_cron` `false`, `cron_acl`
-   `{supabase_admin=UC/supabase_admin,postgres=U*/supabase_admin}`, `net_acl`
-   mit `=U`, `anon=U` und `authenticated=U` (alle vergeben von
-   `supabase_admin`), Zeitplan `mail-versand-netz */10 * * * * select
-   private.mail_versand_anstossen()`. Steht in prod etwas anderes, nicht
-   weitermachen.
+```sh
+npx supabase@latest db query --remote=<ref> --read-only -o json "select (select string_agg(e.extname || ' ' || e.extversion || ' in ' || e.extnamespace::regnamespace::text, '; ' order by e.extname) from pg_extension e where e.extname in ('pg_net','pg_cron')) as erweiterungen, (select n.nspacl::text from pg_namespace n where n.nspname = 'net') as net_acl, (select n.nspacl::text from pg_namespace n where n.nspname = 'cron') as cron_acl, has_schema_privilege('anon','cron','usage') as anon_cron, has_schema_privilege('authenticated','cron','usage') as auth_cron, (select string_agg(j.jobname || ' ' || j.schedule || ' ' || j.command, '; ') from cron.job j) as zeitplan"
+```
 
-   **Warum `net` für `anon` offen aussieht und das hingenommen ist:** Die
-   Rechte von `pg_net` im Schema `net` (dazu volle Rechte von `PUBLIC` auf
-   `net.http_request_queue` und `net._http_response`, `execute` auf
-   `net.http_post`) sind Vorgabe von Supabase, vergeben von `supabase_admin`.
-   `postgres` kann sie nicht entziehen: Ein `revoke` läuft ohne Fehler und
-   ändert nichts (gemessen in dev am 27.11.2026). Deshalb steht in der
-   Migration kein `revoke`. Der Schutz ist, dass von außen kein Weg dorthin
-   führt: PostgREST gibt nur `public` und `graphql_public` frei. Das prüft
-   `scripts/mail-konfig.mjs` bei jedem Lauf (Rückgabewert 4, siehe unten).
+In dev am 28.11.2026: `pg_cron 1.6.4 in pg_catalog; pg_net 0.20.4 in
+extensions`, `anon_cron` und `auth_cron` `false`, `cron_acl`
+`{supabase_admin=UC/supabase_admin,postgres=U*/supabase_admin}`, `net_acl`
+mit `=U`, `anon=U` und `authenticated=U` (alle vergeben von
+`supabase_admin`), Zeitplan `mail-versand-netz */10 * * * * select
+private.mail_versand_anstossen()`. Steht in prod etwas anderes, nicht
+weitermachen.
+
+**Warum `net` für `anon` offen aussieht und das hingenommen ist:** Die
+Rechte von `pg_net` im Schema `net` (dazu volle Rechte von `PUBLIC` auf
+`net.http_request_queue` und `net._http_response`, `execute` auf
+`net.http_post`) sind Vorgabe von Supabase, vergeben von `supabase_admin`.
+`postgres` kann sie nicht entziehen: Ein `revoke` läuft ohne Fehler und
+ändert nichts (gemessen in dev am 27.11.2026). Deshalb steht in der
+Migration kein `revoke`. Der Schutz ist, dass von außen kein Weg dorthin
+führt: PostgREST gibt nur `public` und `graphql_public` frei. Das prüft
+`scripts/mail-konfig.mjs` bei jedem Lauf (Rückgabewert 4, siehe unten).
 
 2. **Funktion deployen.** Ohne Verknüpfung, das Ziel steht im Befehl:
 
@@ -257,10 +280,10 @@ Projektinhabers und vollständig **vor** dem Merge:
    | Rückgabewert | Bedeutung |
    | --- | --- |
    | 0 | vollständig: beide Vault-Einträge, `MAIL_SCHLUESSEL` gleich dem Vault-Schlüssel, `MAIL_UMGEBUNG` genau der Projektname |
-   | 1 | unvollständig, oder gesetzt und das Gegenlesen stimmt nicht; nicht weitermachen |
+   | 1 | unvollständig, oder gesetzt und das Gegenlesen stimmt nicht, oder (nur mit `--setzen`) der Schlüssel aus Vault hat nicht die Form 64 Hex-Zeichen, dann ist nichts gesetzt; nicht weitermachen |
    | 2 | unbekanntes Projekt oder unbrauchbare `mail-postfach.json` (Feld fehlt, kein Text, Port nicht 465) |
    | 3 | Fehler der Management-API, kein Netz oder kein Token |
-   | 4 | PostgREST gibt `net` oder `cron` frei; nichts gesetzt |
+   | 4 | PostgREST gibt `net` oder `cron` frei, oder `db_schema` fehlt oder ist leer (dann ist das nicht prüfbar); nichts gesetzt |
 
    **Bei 4** ist der geteilte Schlüssel womöglich über die API lesbar gewesen.
    Zuerst `net` und `cron` aus den freigegebenen Schemas nehmen (Einstellung
@@ -1336,11 +1359,23 @@ und „Neu laden“ hilft weiter. So eingrenzen:
 Die Buchungen sind davon nie betroffen; es geht nur um die Benachrichtigung.
 So eingrenzen:
 
-1. **Als Admin auf „Abrechnung“ schauen.** Gibt es gescheiterte Mails der
-   letzten 7 Tage, steht dort oben „N Mails konnten nicht zugestellt werden.“
-   mit dem Verweis auf „Nutzer“. Verwalter sehen diesen Hinweis nicht.
+1. **Als Admin auf „Abrechnung“ schauen.** Oben stehen zwei mögliche
+   Hinweise, Verwalter sehen keinen von beiden:
+   - „N Mails konnten nicht zugestellt werden.“ mit dem Verweis auf „Nutzer“:
+     Mails der letzten 7 Tage sind nach fünf Versuchen gescheitert. Weiter
+     mit 2.
+   - „Der Mailversand läuft nicht.“ mit dem Satz „Seit über 30 Minuten wartet
+     eine Mail, ohne dass der Versand sie abholt. Das liegt an der
+     Einrichtung, nicht an den Adressen.“: Eine Zeile ist seit über 30 Minuten
+     fällig, und so lange hat `mail_abholen` keinen Lauf vermerkt
+     (`private.mail_lauf`, Migration `20261127120200`). Weiter mit 5.
 2. **Auf „Nutzer“ den Stand je Person lesen.** Die Spalte „Mails“ nennt unter
-   dem Schalter die letzte Mail mit Grund. Die Gründe und was zu tun ist:
+   dem Schalter die **letzte** Mail der Person mit Grund, als „Letzte Mail
+   nicht zugestellt: …“, „Letzte Mail noch nicht zugestellt, wird wiederholt:
+   …“ oder „Letzte Mail nicht verschickt: …“. Eine spätere, gelungene
+   Testmail verdeckt also eine gescheiterte Mail davor; gezählt wird diese
+   trotzdem, und „Erneut versuchen“ erreicht sie. Die Gründe, wörtlich aus
+   `src/lib/mailinhalt.ts` und den Migrationen, und was zu tun ist:
    - „Das Postfach ist noch nicht eingerichtet.“: Runbook 1.1, Abschnitt
      „Mails aus der App“, Schritt 5.
    - „Das Postfach hat die Anmeldung abgelehnt.“: Passwort in
@@ -1350,23 +1385,43 @@ So eingrenzen:
      eine Störung beim Mailanbieter.
    - „Das Postfach hat die Adresse abgelehnt.“: die Kontaktadresse der Person
      bei „Bearbeiten“ prüfen.
+   - „Der Versand ist gescheitert.“: ein Fehler, den die Funktion keinem der
+     Sätze oben zuordnet. Das Protokoll der Funktion sagt, wo:
+     `mail-versand: smtp failed <id>` (das Postfach hat anders geantwortet;
+     den Grund zeigt nur das Postfach selbst, etwa als Rückläufermail),
+     `mail-versand: pdf failed <id>` (das PDF ließ sich nicht bauen) oder
+     `mail-versand: row failed <id>` (die Zeile selbst war unbrauchbar). Die
+     Zeile wird wiederholt; bleibt der Satz, ist es ein Fehler im Code.
    - „Versand begonnen, keine Rückmeldung.“: Die Funktion hat abgeholt, aber
      nicht quittiert. Nach 5 Minuten ist die Zeile wieder fällig (womöglich
      kommt die Mail dann doppelt an, siehe „mindestens einmal“ in 1.1). Bleibt
      es dabei, die Protokolle der Funktion `mail-versand` im Dashboard lesen;
      sie nennen nur die Kennung der Zeile (`mail-versand: smtp failed <id>`
      und Ähnliches), nie Adresse oder Fehlertext.
+   - „Die Daten dieser Mail passen nicht zur Versandfunktion.“: Die
+     ausgelieferte Funktion ist älter als die Datenbank, meist weil ein Merge
+     ein geteiltes Modul, `private.mail_daten` oder die Form von
+     `bericht_daten` geändert hat, ohne dass `mail-versand` neu deployt wurde
+     (1.1, „Die Funktion neu deployen“). Die Zeile zählt als Fehlversuch, nach
+     fünf Versuchen im Hinweis. Abhilfe: Schritt 2 von 1.1, dann „Erneut
+     versuchen“. Bleibt der Satz danach, passt die Form wirklich nicht zu
+     `src/lib/mailinhalt.ts`; das ist ein Fehler im Code. Das Protokoll der
+     Funktion nennt `mail-versand: content unreadable <id>`.
+   - „Versand gescheitert.“: Die Funktion hat einen Fehler gemeldet, aber
+     keinen Grund mitgegeben (Ersatzsatz von `public.mail_quittieren`). Mit
+     dieser Funktion kommt das nicht vor; es deutet auf einen fremden oder
+     veralteten Aufrufer.
    - „In dev nicht freigegeben“: nur in dev, die Adresse fehlt in der
      Positivliste.
-   - „Die Daten dieser Mail sind unvollständig. Sie wird nicht verschickt.“:
-     Die Daten der Zeile passen nicht zur Form, die `src/lib/mailinhalt.ts`
-     erwartet. Die Zeile ist ohne Versand geschlossen und zählt **nicht** im
-     Hinweis auf „Abrechnung“; das ist ein Fehler im Code, kein
-     Betriebsproblem.
+   - „Ohne Versand geschlossen.“: Die Funktion hat die Zeile verworfen, ohne
+     einen Grund mitzugeben (Ersatzsatz von `public.mail_quittieren`). Mit
+     dieser Funktion kommt auch das nicht vor.
    - „Veraltet, nicht mehr verschickt“, „Inzwischen bestätigt“, „Nicht mehr
      als Empfänger eingetragen“: gewollt, nichts zu tun.
 3. **„Erneut versuchen“** oben auf „Nutzer“ macht die gescheiterten Mails der
-   letzten 7 Tage wieder fällig, nachdem die Ursache behoben ist.
+   letzten 7 Tage wieder fällig, nachdem die Ursache behoben ist. Gegen einen
+   stehenden Versand (5.) hilft der Knopf nicht: Er macht nur fällig, und
+   fällig ist dann schon alles.
 4. **Gar keine Zeile, obwohl jemand eingeschaltet ist.** Zuerst prüfen, ob die
    Person Empfänger ist: Schalter an, Kontaktadresse, Verwalter oder Admin,
    aktiv, Anmeldekonto. Die Mail zur Abrechnung bekommt die abrechnende Person
@@ -1380,12 +1435,25 @@ So eingrenzen:
    `npm run test:db` schreibt absichtlich „Mailversand: kaputt im Anstoss“ ins
    Log (Prüfungen T6b und T6c in `supabase/tests/340_mail_ausgang.sql`, die den
    Ausnahmeblock des Anstoßes treffen).
-5. **Zeilen stehen lange auf „Eine Mail wartet auf den Versand.“** Dann
-   erreicht kein Anstoß die Funktion: `node scripts/mail-konfig.mjs <projekt>`
-   (Rückgabewert 0?), die Gegenprobe mit `curl` aus 1.1 (`401 0`?) und die
-   Läufe des Zeitplans und die Antworten von `pg_net` lesend abfragen (1.1,
-   „Den Stand lesen“). `_http_response` mit `401` heißt: Vault und Funktion
-   tragen verschiedene Schlüssel, also Schritt 3.
+5. **„Der Mailversand läuft nicht.“ auf „Abrechnung“, oder Zeilen stehen
+   lange auf „Eine Mail wartet auf den Versand.“** Dann erreicht kein Anstoß
+   die Funktion, oder sie kommt nicht bis zum Abholen. Ursachen sind
+   gewöhnliche Betriebsfehler: Vault und Secret weichen nach einer Rotation
+   ab, ein Deploy ohne `supabase/config.toml` hat `verify_jwt` wieder
+   eingeschaltet, die Funktion ist gelöscht, oder `private.mail_daten` wirft.
+   Prüfen: `node scripts/mail-konfig.mjs <projekt>` (Rückgabewert 0?), die
+   Gegenprobe mit `curl` aus 1.1 (`401 0`?) und die Läufe des Zeitplans und
+   die Antworten von `pg_net` lesend abfragen (1.1, „Den Stand lesen“).
+   `_http_response` mit `401` heißt: Vault und Funktion tragen verschiedene
+   Schlüssel, also Schritt 3. `404` heißt: Die Funktion fehlt, also Schritt 2.
+   Den letzten Lauf zeigt
+   `select letzter_lauf_am from private.mail_lauf` (lesend, mit
+   ausdrücklicher Referenz). Der Hinweis verschwindet, sobald ein Lauf
+   gelingt; geholfen hat die Abhilfe, wenn `letzter_lauf_am` danach jünger
+   als 10 Minuten ist. In dev am 28.11.2026 nach dem Deploy gemessen: ein
+   Anstoß von Hand, `202`, eine Sekunde später ein neuer `letzter_lauf_am`.
+   **Ein alter `letzter_lauf_am` allein ist kein Befund:** Der Zeitplan ruft
+   die Funktion nur, wenn etwas fällig ist, und ohne Mails ruht sie tagelang.
 
 **Kassendifferenz ist unerklaerlich.**
 Zuerst die Zeile „nachtraeglich eingetroffene Bons" im Abschluss ansehen: Ein
