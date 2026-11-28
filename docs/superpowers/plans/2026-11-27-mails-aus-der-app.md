@@ -931,12 +931,13 @@ Die Funktion braucht Regeln, die heute über `lib/` liegen. Sie ziehen nach unte
 **Nur auf ausdrückliches Wort des Projektinhabers, und vor dem Merge.** Ohne dieses Wort endet die Ausführung nach Task 8. Der Controller meldet „bereit für prod“ und wartet. Reihenfolge: Migration → Funktion → Vault und Secrets → Merge.
 
 - [ ] **Step 1: Ausflug A: nur Trockenlauf** (ein Bash-Aufruf mit `trap`, Memory „Prod-Ausflug atomar halten“)
-  - Prod verknüpfen, `npx supabase@latest db push --remote --dry-run`, `migration list --linked -o json` durch `ae_localdocs/pruefe-migrationsliste.cjs <liste> 20261127120000`.
-  - Expected: genau diese eine Version offen, Abbruch bei jeder fernen Version ohne lokale Datei. Am Ende zeigt `cat supabase/.temp/project-ref` `swgzdjwxedstqaednphx`.
+  - Den Block „Ausflug A, nur ansehen“ aus `docs/runbook.md` (1.1, „Mails aus der App“, Schritt 1) wörtlich nehmen; er steht mit `EOF` in Spalte 0 (Abschlussdurchsicht I-3). Er verknüpft prod, fährt `npx supabase@latest db push --remote --dry-run` und schickt `migration list --linked` durch `ae_localdocs/pruefe-migrationsliste.cjs <liste> 20261127120000 20261127120100 20261127120200`.
+  - Expected: genau diese **drei** Versionen offen (`ok {…"offen":["20261127120000","20261127120100","20261127120200"],"fern":0,"ab":0}`), der Trockenlauf nennt dieselben drei; Abbruch bei jeder fernen Version ohne lokale Datei. Am Ende steht `trap: swgzdjwxedstqaednphx`.
 
 - [ ] **Step 2: Ausflug B: Push und Abbild**
   - Unmittelbar vorher, noch mit dev verknüpft: `npm run db:abbild > <scratchpad>/abbild-dev.txt` frisch ziehen, `wc -l`.
-  - Im selben Muster: `db push --remote --yes`, danach `npm run db:abbild > <scratchpad>/abbild-prod.txt` und `wc -l`.
+  - Den Block „Ausflug B, einspielen“ aus demselben Schritt des Runbooks wörtlich nehmen: Prüfskript mit denselben drei Versionen, `db push --remote --yes`, Zählung, danach `npm run db:abbild > ae_localdocs/abbild-prod.txt` und die Längenprüfung.
+  - Expected nach dem Push: `neu 3`, `postausgang 0`, `zeitplan 1`, `eingeschaltet 0`, `vault 0`.
   - Expected: `diff abbild-dev.txt abbild-prod.txt` steht nur auf `erweiterung pgtap`. Beide `erweiterung`-Zeilen für `pg_net` und `pg_cron` stehen in beiden Abbildern gleich (Werte aus Task 2 Step 7).
   - Lesend nachmessen: `select count(*) from cron.job where jobname = 'mail-versand-netz'` ergibt 1, `select count(*) from public.nutzer_profil where mails_empfangen` ergibt 0.
 
