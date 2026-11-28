@@ -647,6 +647,557 @@ Die Bildvorbereitung und die Texterkennung ändert dieser Branch nicht. Deshalb 
 
 ---
 
+## Nachtrag 2 (Handtest 28.11.2026)
+
+Grundlage ist der Abschnitt „Nachtrag 2: Handtest des Projektinhabers“ (A bis G) am Ende des Entwurfs, mit den Entscheidungen des Projektinhabers vom 28.11.2026; „Lieferdatum“ → „Einkaufsdatum“ ist freigegeben. Tasks 9 bis 14 setzen auf den Stand nach Task 8 auf (Kopf `e054c45`). Task 15 führt nur der Controller aus, auf Wort des Projektinhabers.
+
+### Global Constraints (Nachtrag 2)
+
+Die Global Constraints oben gelten weiter, mit diesen Änderungen:
+
+- **Überholt durch Nachtrag 2:**
+  - „Keine Migration“ (Architecture, Umfang, Spezifikation 3.24): Es kommt genau eine, `supabase/migrations/20261128100000_geschaeft_saetze.sql` (Task 12).
+  - „keine Änderung an `src/lib/` außer Lesezugriffen“: `src/lib/navigation.ts`, `src/lib/monatsbericht.ts` und `src/lib/mailinhalt.ts` bekommen neue Bildschirmwörter (Task 11).
+  - E-P5 „es kommt kein neuer Bildschirmtext hinzu“: Task 10 bringt die Sätze aus B.
+  - „kein Redeploy von `mail-versand`“: `monatsbericht.ts` und `mailinhalt.ts` sind geteilte Module der Funktion. Sie wird vor dem Merge in dev und prod neu deployt (Task 15, CLAUDE.md, Runbook 1.1 Schritt 2).
+- **Wörter am Bildschirm** (D). Gemeint sind Oberfläche, Hilfe, Druck, CSV-Köpfe, Mailtext und die Datenbanksätze aus Task 12:
+
+  | alt | neu | Genus und Formen |
+  | --- | --- | --- |
+  | Lieferant, Lieferanten | Geschäft, Geschäfte | das Geschäft, ein Geschäft, eines, es; „kein aktives Geschäft“, „desselben Geschäfts“ |
+  | Lieferdatum | Einkaufsdatum | das |
+  | Liefertag | Einkaufstag | der |
+  | Lieferung, Lieferungen | Einkauf, Einkäufe | der Einkauf, ein Einkauf, einer, er |
+  | Lieferschein | Kassenzettel | der |
+  | Lieferzeile | Zeile des Einkaufs | |
+
+  - Der Menüpunkt heißt „Geschäfte“, die Knöpfe „Geschäft anlegen“ und „Geschäft neu anlegen“.
+  - Pronomen und Artikel im selben Satz folgen dem neuen Genus, etwa „Es kann nicht gelöscht werden.“ Kein Wächter fängt sie; deshalb nennt die Tabelle in Task 11 jeden Satz ganz.
+- **Interne Namen bleiben.** Das gilt für Bezeichner, Datei- und Komponentennamen (`Lieferanten.tsx`, `LieferantNeuDialog`), Routen (`/verwaltung/lieferanten`) und `kennung: 'lieferanten'`. Ebenso für Tabellen und Spalten (`lieferant`, `lieferant_id`, `lieferdatum`), Konstanten (`MONAT_KOPF_LIEFERUNGEN`), Fehlercodes und Codekommentare.
+- **Datenbanksätze (N2-4):** Geändert werden nur SK044 (E) und SK045, in den zwei Funktionen aus Task 12. Alle übrigen Sätze der Datenbank bleiben.
+- **Wächter (N2-4):** `text:woerter` meldet künftig `Lieferant|Lieferdatum|Liefertag|Lieferschein|Lieferzeile`, nicht „Lieferung“. `250_bildschirmwoerter.sql` spiegelt davon nur `Lieferant`.
+- **dev und prod:**
+  - Migrationen gehen nur nach dev (`swgzdjwxedstqaednphx`), und `supabase/.temp/project-ref` wird vor jedem Push gelesen.
+  - prod und jeder Deploy von `mail-versand` stehen nur in Task 15.
+- **Datenbankbefehle** brauchen das Token im selben Bash-Aufruf (Memory „Env-Vars je Bash-Aufruf“): `export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"; [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1`. Der Wert wird nie ausgegeben.
+
+### Entscheidungen im Plan (Nachtrag 2)
+
+- **N2-1 Datumsbereich.** Das Datum einer Vorlage wird nur im Datumsbereich gelesen, auch der Rückfall `leseDatum`.
+  - Der Datumsbereich sind die Zeilen vor der ersten Zeile, deren Zeilenanfang ein Wort aus `postenEnde`, `summe.woerter`, `summe.nie`, `davon.ware` oder `davon.pfand` trägt.
+  - Ausgenommen sind dort Zeilen, die in Kleinschrift „tse“ enthalten.
+  - Grund: Bei beiden Geschäften stehen die TSE-Zeilen in UTC hinter den Summen. Ein Ausschluss allein über das gelesene Wort „TSE“ hinge wieder an der Texterkennung; der Bereich hängt an den Summenzeilen, die die Vorlage ohnehin braucht.
+  - Gemessen am 28.11.2026: Heute liefert eine Zeile „TSE-Start 2026-11-27T 15.11.26 000Z“ über `leseDatum` den 15.11.2026, mit und ohne „Darum“-Kopfzeile. In allen vier gespeicherten Chromium-Texten des Getränkehaus-Fotos steht die Datumszeile im Bereich, und keine TSE-Zeile.
+  - Die Getränkeland-TSE-Zeile steht vor den Summen, trägt aber laut Foto Ortszeit; der „tse“-Ausschluss nimmt sie trotzdem heraus.
+- **N2-2 Datum bei erkanntem Geschäft.** Ist ein Geschäft erkannt, gilt das Datum aus `leseMitVorlage`. Das gilt auch, wenn das allgemeine Ergebnis die Wahl gewinnt, und auch, wenn dieses Datum `null` ist.
+  - Grund, gemessen an `getraenkehaus-app-700`: Das allgemeine Ergebnis gewinnt (E-P2), und sein Datum ist `null`, obwohl die Vorlage „Datum 27 11.2026 16 16“ liest.
+- **N2-3 Satz zum Geschäft (B).** Er erklärt nur ein vorgewähltes oder ein leeres Feld:
+  - Vorgewählt aus der Vorlage: „Erkannt am Kassenzettel.“ Das ist der Wortlaut des Inhabers; „aus dem Kopf erkannt“ entfällt in diesem Fall.
+  - Leer, und kein Geschäft passt nach der Wortregel aus E-P5, aktiv oder nicht: „Kassenzettel von „{name}“. Dieses Geschäft gibt es noch nicht.“
+  - Leer, aber ein inaktives oder mehrere passen: nur „Kassenzettel von „{name}“.“ Grund: „gibt es noch nicht“ wäre dort falsch.
+  - Von Hand gewählt, aus der Vorgabe übernommen oder nach „Geschäft neu anlegen“: kein Satz.
+  - Ohne erkanntes Geschäft bleibt „aus dem Kopf erkannt“, wie es ist.
+  - Der Satz ist ein schlichtes `<p>` am Feld über `aria-describedby`, kein `role="status"`; `KassenzettelPruefen.dom.test.tsx:168` erwartet dort keinen Status.
+- **N2-4 Umfang von „Lieferung“.**
+  - Am Bildschirm wird „Lieferung“ zu „Einkauf“ (D: „folgt, wo es am Bildschirm steht“). Damit fallen die Ausnahmen aus Spezifikation 3.20 weg: Liste, Monatsabrechnung, Wochenübersicht, CSV und Glossar.
+  - In der Datenbank ändert sich, was E nennt, und dazu SK045 („Das Lieferdatum ist unplausibel. …“). Er nennt das umbenannte Feld und ist am Formular erreichbar; eine Datumsgrenze im Client gibt es nicht.
+  - Es bleiben die übrigen Sätze von `wareneingang_buchen` („Die Lieferung hat keine Kennung. …“ und andere). Sie sind über die Oberfläche nicht erreichbar, und E nennt sie nicht.
+  - Es bleibt auch der Hinweissatz der Monatsabrechnung („… als ihr Lieferdatum liegt.“): Gespeicherte Berichte behalten ihre Hinweissätze (F-64, Präzedenz 3.0), und `monatsabschluss_buchen` wird nicht angefasst.
+  - Deshalb meldet der Wächter „Lieferung“ nicht, und 250 spiegelt nur „Lieferant“.
+
+### Review Focus (Nachtrag 2)
+
+1. **Getränkehaus-Bon kurz nach Mitternacht.** Die TSE-Zeilen tragen UTC, also den Vortag, oder eine Uhrzeit, die wie ein Datum aussieht.
+   - Erwartet: Das Datum kommt aus der Kopfzeile, nie aus einer TSE-Zeile. Ohne lesbare Kopfzeile ist es `null`, nie ein falscher Tag.
+   - Test: Task 9 (TSE-Zeile hinter den Summen, mit und ohne Kopfzeile).
+2. **Das passende Geschäft ist inaktiv oder doppelt angelegt.**
+   - Erwartet: kein „Dieses Geschäft gibt es noch nicht.“
+   - Test: Task 10 (H4, H5, P3).
+3. **Das Geschäft wird über den Dialog angelegt.**
+   - Erwartet: Das neue Geschäft ist gewählt, und der Satz zum Kassenzettel verschwindet.
+   - Test: Task 10 (V5).
+4. **Eine ältere gespeicherte Monatsabrechnung in Druck und Mail.**
+   - Erwartet: neue Köpfe („Geschäft“, „Einkaufsdatum“) und die Überschrift „Einkäufe“; die Hinweissätze bleiben, wie gespeichert.
+   - Test: Task 11 (`mailinhalt.test.ts`, „Fassung 1“, mit „Einkäufe“).
+5. **Ein Satz der Datenbank erreicht den Bildschirm unverändert.**
+   - Erwartet: kein „Lieferant“ in einem Funktionsrumpf.
+   - Test: Task 12 (250 mit neuem Muster und Positivproben).
+
+### Dateien (Nachtrag 2)
+
+| Datei | Aufgabe |
+| --- | --- |
+| `src/einkauf/kassenzettel/vorlagen/getraenkehaus-friesack.ts`, `vorlagenleser.ts`, `wahl.ts` | Datum an der Form, Datumsbereich, Datum bei erkanntem Geschäft (Task 9) |
+| `src/einkauf/kassenzettel/lieferant.ts`, `KassenzettelPruefen.tsx`, `ZettelZeile.tsx` | Satz zum Geschäft, Menge je Zeile (Task 10) |
+| die Dateien der Tabelle in Task 11, `scripts/text-woerter.mjs` | Umbenennung am Bildschirm, Wächter (Task 11) |
+| `supabase/migrations/20261128100000_geschaeft_saetze.sql` (neu), `supabase/tests/250_bildschirmwoerter.sql`, `320_kassenzettel_zuordnung.sql` | Sätze der Datenbank (Task 12) |
+| `~/dev/scheunenkasse-ocr-spike/ursache/parser/vorlagen-messung.ts` (außerhalb des Repos) | Messung mit Datum (Task 13) |
+| `spezifikation_scheunenkasse.md`, der Entwurf, `src/hilfe/inhalt.tsx`, `docs/verfahrensdokumentation.md` | Nachzug 3.25 (Task 14) |
+
+---
+
+### Task 9: Datum an der Form, nie aus TSE
+
+**Files:**
+- Modify: `src/einkauf/kassenzettel/vorlagen/getraenkehaus-friesack.ts`, `vorlagen/index.test.ts`, `vorlagenleser.ts`, `vorlagenleser.test.ts`, `wahl.ts`, `wahl.test.ts`
+
+**Interfaces:**
+- Consumes: `Vorlage.datum` (Gruppen `tag`, `monat`, `jahr`), die private `datumVon` in `vorlagenleser.ts`, `leseDatum`, `waehleErgebnis`.
+- Produces:
+  - Keine neue Signatur.
+  - `leseMitVorlage(...).datum` liest nur den Datumsbereich (N2-1).
+  - `leseZettelMitVorlagen` liefert mit erkanntem Geschäft `{ ...waehleErgebnis(mitVorlage, allgemein), geschaeft: vorlage.kennung, datum: mitVorlage.datum }` (N2-2).
+  - Ohne erkanntes Geschäft bleibt es genau `leseZettel(text)`.
+
+- [ ] **Step 1: Tests schreiben**
+  - `vorlagen/index.test.ts`, „Datum“ Getränkehaus. `HAUS.datum.exec(z)?.groups` ergibt `{ tag: '27', monat: '11', jahr: '2026' }` für:
+    - `Darum 27 112026 1616 Beleg 50 Posten 1` (Chrome 158, 1050 px)
+    - `4 Datum 27 11.2026 16 16 Beleg 50 Posten (4` (Chrome 158, 700 px)
+    - `Dan 27.11.2026 16 16` (ältere Lesung)
+    - `2 Datum 27 112026 1616 Beleg 50 Posten 1` (Chromium 151)
+    - die drei bisherigen: `Datum 27 112026 1616 Beleg 50 Posten 1`, `Datum 27.11.2026 16:16`, `Datum 27 11.2026 16 16`
+  - `HAUS.datum.exec(z)` ist `null` für:
+    - `Datum 27 112026` (ohne Uhrzeit) und `Datum 27 12026 1616`
+    - `TSE-Start 27.11.2026 15:16:26` und `TSE-Ende 2026-11-27T 15.11.26 000Z`
+    - `24224 1 Carlsberg AF 0,0% 0,5 N1`, `2 x 1,55 0,08 A`, `14662 Friesack` und `FS Markt ID 0MS00025 Filiale 29 Kasse 1`
+  - Getränkeland bleibt: `27.11.2026 16:23:06 000-0-00-00000` ergibt 27/11/2026.
+  - `vorlagenleser.test.ts`, neuer Block „Datum an der Form (Nachtrag 2 A)“. `zettel(datumszeile)` ist der Getränkehaus-Text aus diesen Zeilen:
+    - `Getraenkehaus Friesack`, dann `datumszeile`, dann `24224 1 Carlsberg AF 0,0% 0,5 N1`, `2 x 1,55 0,08 A` und `3,10 0,16 3,26`;
+    - dann `Summe Ware 3,10`, `Summe Pfand 0,16`, `Ges.-Summe: EUR 3,26` und `TSE-Start 2026-11-27T 15.11.26 000Z`.
+    - Fälle:
+      - Für jede der drei Datumszeilen `Darum 27 112026 1616 Beleg 50 Posten 1`, `4 Datum 27 11.2026 16 16 Beleg 50 Posten (4` und `Dan 27.11.2026 16 16` ist `leseMitVorlage(zettel(z), HAUS).datum` `'2026-11-27'`. Heute ergibt sich `'2026-11-15'` aus der TSE-Zeile (gemessen).
+      - **Review Focus 1:** Ohne Datumszeile ist `datum` `null`; heute ist es `'2026-11-15'`.
+      - Getränkeland: `getraenkeland-sauber` ohne die Zeile `27.11.2026 16:23:06 000-0-00-00000` ergibt `datum` `null`, obwohl die TSE-Zeile darin ein Datum trägt (N2-1). Mit der Zeile bleibt es `'2026-11-27'`.
+      - Die bisherigen Datumstests (`vorlagenleser.test.ts:205-209`, „kein Kalendertag“) bleiben unverändert grün.
+  - `wahl.test.ts`:
+    - `getraenkehaus-app-700` erwartet jetzt `{ ...leseZettel(text), geschaeft: 'getraenkehaus-friesack', datum: '2026-11-27' }` (N2-2). `vorlage` bleibt `null`.
+    - **Review Focus 1:** Derselbe Text wie in `vorlagenleser.test.ts`, ohne Datumszeile, gibt über `leseZettelMitVorlagen` `geschaeft` `'getraenkehaus-friesack'` und `datum` `null`, nie `'2026-11-15'`. Erkannt wird über „getraenkehaus“ und „friesack“ in der ersten Zeile (E-P1).
+    - Die sechs alten Fixtures und `getraenkeland-app-1050` bleiben `toEqual(leseZettel(text))`.
+- [ ] **Step 2: Rot bestätigen**
+
+  Run: `npx vitest run src/einkauf/kassenzettel/vorlagen/index.test.ts src/einkauf/kassenzettel/vorlagenleser.test.ts src/einkauf/kassenzettel/wahl.test.ts`
+  Expected: FAIL. „Darum“ und „4 Datum …“ werden nicht erkannt, und die Datumsfälle liefern `'2026-11-15'`. `getraenkehaus-app-700` hat `datum` `null`.
+- [ ] **Step 3: Umsetzen**
+  - `getraenkehaus-friesack.ts`, `datum`, wörtlich:
+    `/^(?:\S{1,3}\s+)?(?:\p{L}{2,}\W{0,2}\s*)?(?<tag>\d{1,2})[.\s]{0,2}(?<monat>\d{2}|\d(?=[.\s]))[.\s]{0,2}(?<jahr>20\d{2})\s+\d{1,2}[:.\s]?\d{2}(?!\d)/iu`
+    - Das ist am Zeilenanfang höchstens ein Störstück aus bis zu drei Zeichen und ein beliebiges Wort, dann Tag, Monat, Jahr und Uhrzeit.
+    - Am 28.11.2026 im Scratchpad an allen Lesungen aus Step 1 geprüft; die Zeilen kommen aus `zeilenAus`, also ohne Rand und mit einfachem Leerraum.
+    - Die Getränkeland-Vorlage bleibt unverändert; ihr Ausdruck hing nie an einem Wort.
+  - `vorlagenleser.ts`, `datumVon(vorlage, bereich)`:
+    - Die Grenze ist der Index der ersten Zeile, deren Zeilenanfang (`anfang`) mit einem Wort aus der vorhandenen Liste `ende` beginnt, sonst `zeilen.length`.
+    - `bereich` sind die Zeilen davor ohne die mit „tse“ in Kleinschrift. Ausdruck und Rückfall `leseDatum(bereich)` lesen nur ihn (N2-1).
+  - `wahl.ts`: Mit erkanntem Geschäft trägt das Ergebnis `datum: mitVorlage.datum`; `leseMitVorlage` läuft dabei nur einmal. Der Kommentar nennt N2-2.
+- [ ] **Step 4: Grün bestätigen, dazu Gegenprobe am echten Text**
+
+  Run: `npx vitest run src/einkauf/kassenzettel && npx tsc -b --noEmit && npm run lint`
+  Expected: PASS.
+
+  Gegenprobe im Scratchpad (Skript nach dem Muster von Task 7, per `jiti` aus dem Repo, keine Ausgabe von Rohtext):
+  - Gelesen werden alle gespeicherten Texte des Fotos `n_getraenkehaus` aus `~/dev/scheunenkasse-ocr-spike/ursache/ergebnis/*.jsonl`.
+  - Expected: `leseZettelMitVorlagen(text).datum` ist bei jedem Text mit erkanntem Geschäft `'2026-11-27'`.
+  - Expected: Bei `n_getraenkeland` bleibt es `null`; in keinem gespeicherten Text steht dort ein Datum (gemessen, E-P6).
+- [ ] **Step 5: Commit**
+  ```bash
+  git add src/einkauf/kassenzettel/vorlagen/getraenkehaus-friesack.ts src/einkauf/kassenzettel/vorlagen/index.test.ts src/einkauf/kassenzettel/vorlagenleser.ts src/einkauf/kassenzettel/vorlagenleser.test.ts src/einkauf/kassenzettel/wahl.ts src/einkauf/kassenzettel/wahl.test.ts
+  git commit -m "fix(kassenzettel): read the receipt date by its shape and never from TSE lines" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  ```
+
+---
+
+### Task 10: Erkanntes Geschäft und Menge auf der Prüfseite
+
+**Files:**
+- Modify: `src/einkauf/kassenzettel/lieferant.ts`, `lieferant.test.ts`, `KassenzettelPruefen.tsx`, `KassenzettelPruefen.dom.test.tsx`, `ZettelZeile.tsx`, `ZettelZeile.dom.test.tsx`, `KassenzettelErfassung.dom.test.tsx`
+
+**Interfaces:**
+- Consumes: `vorlageVon`, `GelesenerZettel.geschaeft`, `PruefZustand.lieferantId` und `.lieferantAusKopf`, `ZettelPosten.menge` (`{ anzahl, einzelCent, abgeleitet } | null`), `<Betrag>`.
+- Produces (`lieferant.ts`):
+  ```ts
+  /** Alle Lieferanten, aktiv oder nicht, deren Namenswoerter (ab vier Buchstaben, mindestens eines) alle im Vorlagennamen stehen. */
+  export function passendeLieferanten(vorlagenname: string, lieferanten: readonly ZettelLieferant[]): ZettelLieferant[]
+  /** Der Satz unter dem Feld (N2-3), sonst null. */
+  export function hinweisZumGeschaeft(
+    geschaeft: string | null,
+    wahl: { lieferantId: string; lieferantAusKopf: boolean },
+    lieferanten: readonly ZettelLieferant[],
+  ): string | null
+  ```
+  - `lieferantAusVorlage` benutzt `passendeLieferanten` und filtert dann `aktiv`. Das Verhalten bleibt; die bisherigen Tests bleiben grün.
+- Die Sätze, wörtlich (N2-3), `{name}` ist `vorlageVon(geschaeft).name`:
+  - `'Erkannt am Kassenzettel.'`
+  - `` `Kassenzettel von „${name}“. Dieses Geschäft gibt es noch nicht.` ``
+  - `` `Kassenzettel von „${name}“.` ``
+  - `'aus dem Kopf erkannt'`, wie bisher
+- Die Menge (C), hinter dem gelesenen Text jedes Postens mit `menge !== null` (Ware und Pfand, abgeleitet oder nicht): ` · {anzahl} × <Betrag cent={einzelCent} />`.
+
+- [ ] **Step 1: Tests schreiben**
+  - `lieferant.test.ts`, `hinweisZumGeschaeft`. Bekannte Lieferanten: `haus` (l3, Getränkehaus Friesack, aktiv), `aldi` (l1, Aldi, aktiv).
+
+    | Fall | geschaeft | wahl | lieferanten | Ergebnis |
+    | --- | --- | --- | --- | --- |
+    | H1 | `null` | `{ '', true }` / `{ '', false }` | [aldi] | `'aus dem Kopf erkannt'` / `null` |
+    | H2 | `'getraenkehaus-friesack'` | `{ 'l3', true }` | [haus] | `'Erkannt am Kassenzettel.'` |
+    | H3 | ebenso | `{ '', false }` | [aldi] | `'Kassenzettel von „Getränkehaus Friesack“. Dieses Geschäft gibt es noch nicht.'` |
+    | H4 | ebenso | `{ '', false }` | [haus mit `aktiv: false`] | `'Kassenzettel von „Getränkehaus Friesack“.'` |
+    | H5 | ebenso | `{ '', false }` | [haus, { l6, Getränkehaus, aktiv }] | `'Kassenzettel von „Getränkehaus Friesack“.'` |
+    | H6 | ebenso | `{ 'l1', false }` | [aldi, haus] | `null` |
+    | H7 | `'unbekannt'` | `{ '', true }` | [aldi] | `'aus dem Kopf erkannt'` |
+
+  - `lieferant.test.ts`: `passendeLieferanten('Getränkehaus Friesack', [haus (inaktiv), aldi])` ergibt nur das inaktive `haus`.
+  - `KassenzettelPruefen.dom.test.tsx` (Helfer `zeige`, Zettel mit `geschaeft: 'getraenkehaus-friesack'`):
+    - P1: `lieferantId 'l3'`, `lieferantAusKopf true`, [haus]. `Erkannt am Kassenzettel.` steht da, und das Auswahlfeld beschreibt sich damit (`aria-describedby` zeigt auf den Satz). „aus dem Kopf erkannt“ fehlt, und `queryByRole('status')` ist `null`.
+    - P2: `lieferantId ''`, [aldi]. Es steht der H3-Satz.
+    - P3: `lieferantId ''`, [haus inaktiv]. Der Absatz lautet genau `Kassenzettel von „Getränkehaus Friesack“.`
+    - Die bisherigen Fälle zu „aus dem Kopf erkannt“ (`:179`, `:253`, `:255`) bleiben grün.
+  - `ZettelZeile.dom.test.tsx`; „Absatz“ ist der Absatz, der „Gelesen: …“ trägt:
+    - M1: Ein Warenposten mit `menge { anzahl: 2, einzelCent: 155, abgeleitet: false }` und Text „Carlsberg AF 0,0% 0,5“.
+      - `getByText('Gelesen: Carlsberg AF 0,0% 0,5')` bleibt eindeutig. Die Menge steht deshalb als Geschwister-`span` neben dem `span` mit `gelesenId`.
+      - Die Beschreibung des Felds bleibt der gelesene Text.
+      - Der Absatz hat den Text `/^Gelesen: Carlsberg AF 0,0% 0,5 · 2 × 1,55\s€$/`.
+    - M2: ein Pfandposten mit `menge(2, 8)`; der Absatz enthält `/· 2 × 0,08\s€/`.
+    - M3: `menge: null`; der Absatz enthält kein „×“.
+    - M4: `abgeleitet: true` zeigt die Menge ebenso.
+    - M5: Mit einer Lesemarke endet der Absatz auf `/· 2 × 1,55\s€ unsicher gelesen$/`.
+  - `KassenzettelErfassung.dom.test.tsx`:
+    - V1: Mit `getraenkehaus-app-1050` stehen zusätzlich `· 2 × 1,55 €` und `· 2 × 0,08 €` da.
+    - V3: Statt „aus dem Kopf erkannt“ steht `Erkannt am Kassenzettel.`
+    - V4: Zusätzlich steht der H3-Satz da.
+    - V5 (**Review Focus 3**), Grundlage wie V4. Der Knopf mit Namen `/neu anlegen$/` öffnet den Dialog, und „Speichern“ legt an.
+      - `onSpeichern` liefert `{ id: 'l9', name: 'Getränkehaus Friesack', aktiv: true }`.
+      - Danach steht das Auswahlfeld auf `l9`, und `queryByText(/^Kassenzettel von/)` ist `null`.
+    - Neue Knopfabfragen nehmen `/neu anlegen$/`, damit Task 11 sie nicht anfassen muss.
+- [ ] **Step 2: Rot bestätigen**
+
+  Run: `npx vitest run src/einkauf/kassenzettel/lieferant.test.ts src/einkauf/kassenzettel/KassenzettelPruefen.dom.test.tsx src/einkauf/kassenzettel/ZettelZeile.dom.test.tsx src/einkauf/kassenzettel/KassenzettelErfassung.dom.test.tsx`
+  Expected: FAIL. `hinweisZumGeschaeft` und `passendeLieferanten` fehlen; die Sätze und die Menge erscheinen nicht.
+- [ ] **Step 3: Umsetzen**
+  - `hinweisZumGeschaeft`, in dieser Reihenfolge:
+    1. Ohne bekanntes Geschäft (`null`, oder `vorlageVon` kennt es nicht): bei `lieferantAusKopf` der Kopfsatz, sonst `null`.
+    2. Bei `lieferantAusKopf`: „Erkannt am Kassenzettel.“
+    3. Bei gewähltem Feld (`lieferantId !== ''`): `null`.
+    4. Sonst der lange Satz, wenn `passendeLieferanten` leer ist, und der kurze, wenn nicht.
+  - `KassenzettelPruefen.tsx`: `const zusatz = hinweisZumGeschaeft(zettel.geschaeft, zustand, lieferanten)`. Das `<p id={kopfId}>` steht bei `zusatz !== null`, und `aria-describedby` folgt derselben Bedingung.
+  - `ZettelZeile.tsx`: Die Menge steht im Absatz „Gelesen: …“ zwischen dem `gelesenId`-`span` und „unsicher gelesen“.
+- [ ] **Step 4: Grün bestätigen**
+
+  Run: `npx vitest run src/einkauf && npx tsc -b --noEmit && npm run lint && npm run text:woerter && npm run text:umlaute`
+  Expected: PASS, Exit 0.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add src/einkauf/kassenzettel/lieferant.ts src/einkauf/kassenzettel/lieferant.test.ts src/einkauf/kassenzettel/KassenzettelPruefen.tsx src/einkauf/kassenzettel/KassenzettelPruefen.dom.test.tsx src/einkauf/kassenzettel/ZettelZeile.tsx src/einkauf/kassenzettel/ZettelZeile.dom.test.tsx src/einkauf/kassenzettel/KassenzettelErfassung.dom.test.tsx
+  git commit -m "feat(kassenzettel): show the recognized shop and the read quantity on the review screen" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  ```
+
+---
+
+### Task 11: „Lieferant“ wird „Geschäft“ am Bildschirm
+
+Gemessen am 28.11.2026 mit dem Parser von `text:woerter`: 86 Fundstellen in 19 Dateien für „Lieferant“, „Lieferdatum“ und „Lieferung“, dazu 8 für „Liefertag“, „Lieferschein“ und „Lieferzeile“. `src/index.css`, `src/App.tsx` und `src/einkauf/kassenzettel/lieferant.ts` tragen die Wörter nur in Kommentaren und Bezeichnern und bleiben.
+
+**Files:**
+- Modify: `scripts/text-woerter.mjs`, `scripts/text-woerter.test.mjs` und jede Datei der Tabelle unten.
+- Tests: jede Erwartung, die einen geänderten Satz zitiert. Fundort: `grep -rln "Lieferant\|Lieferdatum\|Liefertag\|Lieferschein\|Lieferzeile\|Lieferung" src --include='*.test.ts' --include='*.test.tsx'`; zitierte Sätze ändern, Bezeichner nicht. Den SK044-Satz in `src/data/wareneingang.test.ts:129-133` zieht Task 12 nach.
+
+**Interfaces:**
+- Consumes: die Sätze aus Task 10.
+- Produces: der Wortlaut der Tabelle. Task 14 zitiert ihn in Spezifikation und Hilfe.
+
+Die Tabelle, alt → neu. Stehen zwei Sätze in einer Zeile, ist das eine Zeichenkette oder ein Absatz.
+
+| Datei | alt | neu |
+| --- | --- | --- |
+| `src/lib/navigation.ts:99` | `Lieferanten` | `Geschäfte` |
+| `src/pages/verwaltung/Lieferanten.tsx:231` | `Lieferanten` (Überschrift) | `Geschäfte` |
+| `…/Lieferanten.tsx:250`, `:417` | `Der Lieferant wurde nicht gespeichert` | `Das Geschäft wurde nicht gespeichert` |
+| `…/Lieferanten.tsx:258` | `Der Lieferant wurde nicht gelöscht` | `Das Geschäft wurde nicht gelöscht` |
+| `…/Lieferanten.tsx:279` | `Die Lieferanten werden geladen …` | `Die Geschäfte werden geladen …` |
+| `…/Lieferanten.tsx:292` | `Die Lieferanten konnten nicht geladen werden` | `Die Geschäfte konnten nicht geladen werden` |
+| `…/Lieferanten.tsx:308` | `Noch kein Lieferant angelegt` | `Noch kein Geschäft angelegt` |
+| `…/Lieferanten.tsx:316`, `:395` | `Lieferant anlegen` | `Geschäft anlegen` |
+| `…/Lieferanten.tsx:395` | `Lieferant bearbeiten` | `Geschäft bearbeiten` |
+| `…/Lieferanten.tsx:320` | `Lieferanten brauchen Sie erst bei der Lieferung.` | `Geschäfte brauchen Sie erst beim Einkauf.` |
+| `…/Lieferanten.tsx:487` | `` `Lieferant „${…}“ wirklich löschen?` `` | `` `Geschäft „${…}“ wirklich löschen?` `` |
+| `…/Lieferanten.tsx:489` | `Der Lieferant verschwindet aus der Liste und aus der Auswahl beim Einkauf.` | `Das Geschäft verschwindet aus der Liste und aus der Auswahl beim Einkauf.` |
+| `src/data/lieferant.ts:126` | `Diesen Lieferanten gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.` | `Dieses Geschäft gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.` |
+| `src/data/lieferant.ts:162` | `Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.` | `Zu diesem Geschäft gehören noch Einkäufe. Es kann nicht gelöscht werden.` |
+| `src/data/lieferant.ts:169` | `Diesen Lieferanten gibt es nicht mehr. Bitte die Liste neu laden.` | `Dieses Geschäft gibt es nicht mehr. Bitte die Liste neu laden.` |
+| `src/data/wareneingang.ts:172` | `Unbekannter Lieferant` | `Unbekanntes Geschäft` |
+| `src/pages/verwaltung/EinkaufNeu.tsx:91`, `src/einkauf/kassenzettel/pruefen.ts:38` | `Bitte einen Lieferanten wählen.` | `Bitte ein Geschäft wählen.` |
+| `…/EinkaufNeu.tsx:92` | `Bitte das Lieferdatum eintragen.` | `Bitte das Einkaufsdatum eintragen.` |
+| `…/EinkaufNeu.tsx:674` | `Lieferanten und Getränke werden geladen …` | `Geschäfte und Getränke werden geladen …` |
+| `…/EinkaufNeu.tsx:679` | `Lieferanten und Getränke konnten nicht geladen werden` | `Geschäfte und Getränke konnten nicht geladen werden` |
+| `…/EinkaufNeu.tsx:700` | `Kein aktiver Lieferant` | `Kein aktives Geschäft` |
+| `…/EinkaufNeu.tsx:706` | `Zur Lieferantenpflege` | `Zu den Geschäften` |
+| `…/EinkaufNeu.tsx:711-712` | `Es ist kein aktiver Lieferant angelegt. Ein Einkauf gehört immer zu einem Lieferanten. Sobald einer angelegt und aktiv ist, steht er hier zur Wahl.` | `Es ist kein aktives Geschäft angelegt. Ein Einkauf gehört immer zu einem Geschäft. Sobald eines angelegt und aktiv ist, steht es hier zur Wahl.` |
+| `…/EinkaufNeu.tsx:772`, `src/pages/verwaltung/Einkauf.tsx:291`, `src/einkauf/kassenzettel/KassenzettelPruefen.tsx:117` | `Lieferant` (Feld) | `Geschäft` |
+| `…/EinkaufNeu.tsx:806`, `KassenzettelPruefen.tsx:156` | `Lieferdatum` (Feld) | `Einkaufsdatum` |
+| `KassenzettelPruefen.tsx:151`, `src/einkauf/kassenzettel/LieferantNeuDialog.tsx:35` | `Lieferant neu anlegen` | `Geschäft neu anlegen` |
+| `KassenzettelPruefen.tsx:290` | `Bei diesem Lieferanten gibt es am {…} schon einen Einkauf über <Betrag/>. Ist das derselbe Kassenzettel?` | `Bei diesem Geschäft gibt es am {…} schon einen Einkauf über <Betrag/>. Ist das derselbe Kassenzettel?` |
+| `LieferantNeuDialog.tsx:88` | `Der Lieferant wurde nicht angelegt` | `Das Geschäft wurde nicht angelegt` |
+| `LieferantNeuDialog.tsx:102` | `Ob je Markt ein eigener Lieferant oder ein gemeinsamer wie „Supermarkt“: beides geht.` | `Ob je Markt ein eigenes Geschäft oder ein gemeinsames wie „Supermarkt“: beides geht.` |
+| `src/einkauf/kassenzettel/uebernahme.ts:64` | `Ein Preis liegt über dem Höchstwert für eine Lieferzeile. Bitte den Preis prüfen.` | `Ein Preis liegt über dem Höchstwert für eine Zeile des Einkaufs. Bitte den Preis prüfen.` |
+| `src/pages/verwaltung/Einkauf.tsx:204` | `Die Lieferungen werden geladen …` | `Die Einkäufe werden geladen …` |
+| `…/Einkauf.tsx:213` | `Die Lieferungen werden neu geladen …` | `Die Einkäufe werden neu geladen …` |
+| `…/Einkauf.tsx:220` | `Die Lieferungen konnten nicht geladen werden` | `Die Einkäufe konnten nicht geladen werden` |
+| `…/Einkauf.tsx:392` | `Es ist noch keine Lieferung gespeichert. Sobald die erste Lieferung erfasst ist, steht sie hier.` | `Es ist noch kein Einkauf gespeichert. Sobald der erste Einkauf erfasst ist, steht er hier.` |
+| `…/Einkauf.tsx:412` | `Keine Lieferung im gewählten Zeitraum und mit der gewählten Auswahl. …` | `Kein Einkauf im gewählten Zeitraum und mit der gewählten Auswahl. …` (Rest gleich) |
+| `…/Einkauf.tsx:431`, `:451`; `src/pages/verwaltung/MonatsabschlussDetail.tsx:216`, `:229`; `src/pages/verwaltung/Wochenuebersicht.tsx:344` | `Lieferant` (Spaltenkopf, `data-label`) | `Geschäft` |
+| `…/Einkauf.tsx:434`, `:454`; `MonatsabschlussDetail.tsx:219`, `:236` | `Lieferdatum` (Spaltenkopf, `data-label`) | `Einkaufsdatum` |
+| `Wochenuebersicht.tsx:341`; `src/pages/verwaltung/wochenuebersichtTeile.tsx:16` | `Liefertag` | `Einkaufstag` |
+| `wochenuebersichtTeile.tsx:16` | `['Liefertag', 'Lieferant', 'Summe']` | `['Einkaufstag', 'Geschäft', 'Summe']` |
+| `MonatsabschlussDetail.tsx:206`; `src/pages/druck/DruckMonatsabschluss.tsx:112`, `:116` (`aria-label`); `src/lib/mailinhalt.ts:506` | `Lieferungen` (Überschrift) | `Einkäufe` |
+| `MonatsabschlussDetail.tsx:208` | `Keine Lieferungen in diesem Monat` | `Keine Einkäufe in diesem Monat` |
+| `MonatsabschlussDetail.tsx:209` | `In diesem Monat wurde keine Lieferung gespeichert.` | `In diesem Monat wurde kein Einkauf gespeichert.` |
+| `src/lib/monatsbericht.ts:370` | `MONAT_KOPF_LIEFERUNGEN = ['Lieferant', 'Lieferdatum', 'Summe']` | `['Geschäft', 'Einkaufsdatum', 'Summe']` |
+| `src/lib/monatsbericht.ts:378` | `MONAT_LEER_LIEFERUNGEN = 'Keine Lieferungen in diesem Monat'` | `'Keine Einkäufe in diesem Monat'` |
+| `src/auswertung/csv.ts:101` | `'Lieferungen'` (Abschnitt der Monats-CSV) | `'Einkäufe'` |
+| `src/auswertung/csv.ts:158` | `['Liefertag', 'Lieferant', 'Summe']` | `['Einkaufstag', 'Geschäft', 'Summe']` |
+| `src/auswertung/teiltext.ts:58`, `:82` | `Einkäufe laut Lieferschein …` | `Einkäufe laut Kassenzettel …` |
+| `src/pages/Bestand.tsx:68` | `… ein Hinweis auf eine nicht eingetragene Lieferung oder eine überfällige Inventur.` | `… ein Hinweis auf einen nicht eingetragenen Einkauf oder eine überfällige Inventur.` |
+| `src/hilfe/inhalt.tsx:251-252` | `…, die Lieferung nur bei der Einheit „Kästen oder Kartons“, der Vorgabe.` | `…, der Einkauf nur bei der Einheit „Kästen oder Kartons“, der Vorgabe.` |
+| `inhalt.tsx:299` | `meist ist eine Lieferung nicht eingetragen` | `meist ist ein Einkauf nicht eingetragen` |
+| `inhalt.tsx:305-311` (Glossar) | `begriff: 'Lieferung'`, `Was ein Lieferant gebracht hat, erfasst unter „Einkauf“. Eine gespeicherte Lieferung erhöht den Bestand und schreibt den Einkaufspreis fort. Früher: Wareneingang.` | `begriff: 'Einkauf'`, `Was in einem Geschäft gekauft wurde, erfasst unter „Einkauf“. Ein gespeicherter Einkauf erhöht den Bestand und schreibt den Einkaufspreis fort. Früher: Lieferung, Wareneingang.` |
+| `inhalt.tsx`, neuer Glossareintrag direkt danach | | `begriff: 'Geschäft'`, `Wo Getränke gekauft werden, etwa ein Getränkemarkt. Jeder Einkauf gehört zu einem Geschäft; die Liste steht unter „Getränke und Preise“ → „Geschäfte“. Früher: Lieferant.` |
+| `inhalt.tsx:448` | `Die Abende, das Geld und die Lieferungen einer Woche …` | `Die Abende, das Geld und die Einkäufe einer Woche …` |
+| `inhalt.tsx:666` | `Eine Lieferung wurde nicht eingetragen, oder …` | `Ein Einkauf wurde nicht eingetragen, oder …` |
+| `inhalt.tsx:883` | `Wer Getränke liefert. Die Liste steht beim Erfassen einer Lieferung zur Auswahl.` | `Wo Getränke gekauft werden. Die Liste steht beim Erfassen eines Einkaufs zur Auswahl.` |
+| `inhalt.tsx:894-896` | `Nur aktive Lieferanten stehen bei einer neuen Lieferung zur Wahl. Wer nicht mehr liefert, wird deaktiviert, nicht gelöscht: Alte Lieferscheine behalten ihren Namen.` | `Nur aktive Geschäfte stehen bei einem neuen Einkauf zur Wahl. Ein Geschäft, bei dem nicht mehr gekauft wird, wird deaktiviert, nicht gelöscht: Alte Einkäufe behalten seinen Namen.` |
+| `inhalt.tsx:1015` | `„Von“, „Bis“, „Lieferant“ und „Getränk“` | `„Von“, „Bis“, „Geschäft“ und „Getränk“` |
+| `inhalt.tsx:1025` | `„Lieferant“ und „Lieferdatum“ wählen.` | `„Geschäft“ und „Einkaufsdatum“ wählen.` |
+| `inhalt.tsx:1049` | `… ein inaktives Getränk oder ein inaktiver Lieferant.` | `… ein inaktives Getränk oder ein inaktives Geschäft.` |
+| `inhalt.tsx:1075` | `ist ein Lieferant mit passendem Namen angelegt, wird er vorgewählt; sonst ist „Lieferant neu anlegen“ …` | `ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt; sonst ist „Geschäft neu anlegen“ …` (Task 14 schreibt den Punkt neu) |
+| `inhalt.tsx:1079`, `:1087` | `desselben Lieferanten` | `desselben Geschäfts` |
+| `inhalt.tsx:1235` | `… Abende, Geld und Lieferungen einer Woche.` | `… Abende, Geld und Einkäufe einer Woche.` |
+| `inhalt.tsx:1265` | `… und welche Lieferungen eingegangen sind.` | `… und welche Einkäufe erfasst wurden.` |
+| `inhalt.tsx:1302` | `nach dem Liefertag` | `nach dem Einkaufstag` |
+| `inhalt.tsx:1334` | `Umsatz, Lieferungen, Abrechnungen, …` | `Umsatz, Einkäufe, Abrechnungen, …` |
+
+- [ ] **Step 1: Wächter schärfen und rot sehen**
+  - `scripts/text-woerter.mjs`, `VERBOTEN`: Ein neuer Eintrag `'Lieferant|Lieferdatum|Liefertag|Lieferschein|Lieferzeile'` steht hinter dem 3.20-Eintrag. Sein Kommentar nennt Spezifikation 3.25 und N2-4: „Lieferung“ bleibt erlaubt, weil Sätze der Datenbank und gespeicherte Hinweissätze es weiter tragen.
+  - Der Kopfkommentar (Abschnitt „WORTE, DIE ABSICHTLICH FEHLEN“) nennt „Lieferung“ mit diesem Grund.
+  - Der Kommentar am 3.20-Eintrag sagt nicht mehr, dass Liste, Monatsabrechnung und CSV „Lieferung“ behalten.
+  - `scripts/text-woerter.test.mjs`, neu „meldet Lieferant und seine Verwandten, erlaubt Lieferung“:
+    - `befundeImQuelltext("const a = 'Bitte einen Lieferanten wählen.'\nconst b = <th>Lieferdatum</th>\nconst c = 'Liefertag'\nconst d = 'laut Lieferschein'\nconst e = 'eine Lieferzeile'\n", 'a.tsx')` ergibt die Wörter `['Lieferant', 'Lieferdatum', 'Liefertag', 'Lieferschein', 'Lieferzeile']` in den Zeilen 1 bis 5.
+    - `befundeImQuelltext("const a = 'Eine Lieferung kam nachträglich dazu.'\nconst lieferantId = 'l1'\nconst s = 'lieferant(name)'\nconst f = 'Früher: Lieferant.'\n", 'a.ts')` ergibt `[]`.
+
+  Run: `npm run test:tools && npm run text:woerter`
+  Expected: `test:tools` grün; `text:woerter` endet mit Exit 1 und Befunden in den Dateien der Tabelle (Anzahl festhalten).
+- [ ] **Step 2: Sätze ändern** nach der Tabelle, Datei für Datei. Danach steht in `src/` außerhalb von Kommentaren, Bezeichnern und Tests kein Treffer mehr für „Lieferung“ in einem Bildschirmtext. Nachgemessen wird mit demselben Parser im Scratchpad, wie am 28.11.2026; nur noch `src/lib/mailinhalt.fixtures.ts:188` (eine eingegebene Begründung) bleibt.
+- [ ] **Step 3: Tests nachziehen**
+  - Alle Erwartungen, die einen alten Satz zitieren, bekommen den neuen; Bezeichner bleiben.
+  - `src/hilfe/inhalt.test.tsx`, `PAARE`: `['Lieferung', 'Wareneingang']` wird `['Einkauf', 'Wareneingang']`. Dazu kommen `['Einkauf', 'Lieferung']` und `['Geschäft', 'Lieferant']`.
+  - Der Test „nennt den Weg zur Lieferung …“ sucht `begriff === 'Einkauf'`.
+  - **Review Focus 4**, `src/lib/mailinhalt.test.ts`:
+    - Die Überschriften lauten `['Hinweise', 'Summen', 'Abrechnungen', 'Einkäufe']`.
+    - „Fassung 1“ zeigt `['Summen', 'Abrechnungen', 'Einkäufe']`.
+    - `MONAT_LEER_LIEFERUNGEN` ist `'Keine Einkäufe in diesem Monat'`.
+    - Die gespeicherte Begründung „Eine Lieferung kam nachträglich dazu.“ bleibt wörtlich.
+  - `src/auswertung/csv.test.ts`: `'Einkäufe;Brauerei;15.08.2026;;240,00;;'` und `'Einkaufstag;Geschäft;Summe'`.
+- [ ] **Step 4: Grün bestätigen**
+
+  Run: `npx tsc -b --noEmit && npm run lint && npx vitest run && npm run test:tools && npm run text:woerter && npm run text:umlaute && /opt/homebrew/bin/deno check --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/index.ts && /opt/homebrew/bin/deno test --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/`
+  Expected: alles grün, `text:woerter` meldet „Keine alten Wörter in Bildschirmtexten.“
+- [ ] **Step 5: Commit**
+  - Hinzugefügt wird mit Namen: die Dateien der Tabelle, die zwei Skripte und jede Testdatei aus Step 3 (`git diff --name-only -- '*.test.*'`). `git status --short` zeigt danach nur noch die Fotos und das PDF im Wurzelordner als unversioniert.
+  ```bash
+  git add scripts/text-woerter.mjs scripts/text-woerter.test.mjs src/lib/navigation.ts src/lib/monatsbericht.ts src/lib/mailinhalt.ts src/pages/verwaltung/Lieferanten.tsx src/pages/verwaltung/EinkaufNeu.tsx src/pages/verwaltung/Einkauf.tsx src/pages/verwaltung/MonatsabschlussDetail.tsx src/pages/verwaltung/Wochenuebersicht.tsx src/pages/verwaltung/wochenuebersichtTeile.tsx src/pages/druck/DruckMonatsabschluss.tsx src/pages/Bestand.tsx src/data/lieferant.ts src/data/wareneingang.ts src/einkauf/kassenzettel/pruefen.ts src/einkauf/kassenzettel/KassenzettelPruefen.tsx src/einkauf/kassenzettel/LieferantNeuDialog.tsx src/einkauf/kassenzettel/uebernahme.ts src/auswertung/csv.ts src/auswertung/teiltext.ts src/hilfe/inhalt.tsx
+  git add <jede Testdatei aus Step 3, mit Namen>
+  git commit -m "feat(einkauf): call the supplier a shop on screen and keep the old words out" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  ```
+  - Hinweis für Task 15: Dieser Commit ändert `src/lib/monatsbericht.ts` und `src/lib/mailinhalt.ts`, also muss `mail-versand` vor dem Merge neu deployt werden.
+
+---
+
+### Task 12: Die Sätze der Datenbank (SK044, SK045)
+
+**Files:**
+- Create: `supabase/migrations/20261128100000_geschaeft_saetze.sql`
+- Modify: `supabase/tests/250_bildschirmwoerter.sql`, `supabase/tests/320_kassenzettel_zuordnung.sql:717`, `src/data/wareneingang.test.ts:129-133`
+
+**Interfaces:**
+- Consumes:
+  - die jüngsten Fassungen `public.wareneingang_buchen(uuid, uuid, date, jsonb)` aus `20261125140000_lieferung_packung.sql:28-268` (Rechte `:270-271`);
+  - `public.kassenzettel_zuordnungen_speichern(uuid, jsonb, jsonb)` aus `20261126100000_kassenzettel_zuordnung.sql:263-551` (Rechte `:558-559`).
+  - Keine spätere Migration fasst sie an (gemessen am 28.11.2026).
+- Produces, wörtlich:
+  - SK044, in beiden Funktionen: `'Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.'`
+  - SK045, nur in `wareneingang_buchen`: `'Das Einkaufsdatum ist unplausibel. Bitte einen Tag der letzten zwölf Monate eintragen.'`
+  - Signaturen, Codes und Rechte bleiben gleich. Der Client reicht die Sätze unverändert durch.
+
+- [ ] **Step 1: Prüfungen schreiben**
+  - `320_kassenzettel_zuordnung.sql:717`: `('SK044', 'SK044 Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.')`.
+  - `250_bildschirmwoerter.sql`:
+    - Neue Musterzeile `('Lieferant', 'Lieferant')`. Ein Kommentar sagt, warum `Lieferdatum`, `Lieferschein` und `Lieferung` hier fehlen (N2-4): Der Hinweissatz der Monatsabrechnung und die übrigen Sätze von `wareneingang_buchen` behalten sie.
+    - Drei Positivproben nach dem Muster der Probe für `bestand_korrigieren`: SK044 in `public.wareneingang_buchen`, SK044 in `public.kassenzettel_zuordnungen_speichern` und SK045 in `public.wareneingang_buchen`, je mit dem Satz oben.
+  - `src/data/wareneingang.test.ts:129-133`: Der Satz im Fake wird der neue SK044-Satz.
+- [ ] **Step 2: Rot bestätigen** (dev, noch ohne Migration)
+
+  Run: `export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"; [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1; cat supabase/.temp/project-ref; npm run test:db`
+  Expected: Die Ref ist `swgzdjwxedstqaednphx`. Es FAILen der SK044-Fall in 320, „kein „Lieferant“ in einem Funktionssatz“ mit genau den zwei Funktionen und die drei Positivproben.
+- [ ] **Step 3: Migration schreiben**
+  - Kopfkommentar umlautfrei nach dem Muster von `20261125140000_lieferung_packung.sql:15-27`:
+    - Spezifikation 3.25 und Nachtrag 2 E;
+    - die zwei Quellen mit Zeilen;
+    - geändert sind ausschliesslich die zwei SK044-Zeilen und die SK045-Zeile;
+    - Signatur, Guard, `security definer`, `set search_path = ''`, Fehlercodes und revoke/grant stehen wie dort;
+    - die Signatur bleibt, damit keine Überladung als Waise zurückbleibt;
+    - Wächter sind 210, 250 und 320.
+  - Beide Rümpfe werden wörtlich kopiert. Bei `kassenzettel_zuordnungen_speichern` wird `create function` zu `create or replace function`.
+  - Dahinter steht je wörtlich `revoke all on function … from public, anon;` und `grant execute on function … to authenticated;`.
+  - Kein `comment on`: `create or replace` behält den Kommentar.
+- [ ] **Step 4: Rumpf gegenlesen**
+
+  Run: `diff <(sed -n '28,268p' supabase/migrations/20261125140000_lieferung_packung.sql) <(sed -n '<anfang>,<ende>p' supabase/migrations/20261128100000_geschaeft_saetze.sql)` und dasselbe für `20261126100000_kassenzettel_zuordnung.sql:263-551`
+  Expected: Im ersten Diff ändern sich genau die zwei Zeilen SK044 und SK045. Im zweiten ändern sich genau die erste Zeile (`create` → `create or replace`) und die SK044-Zeile.
+- [ ] **Step 5: Nach dev spielen, Abbild vorher und nachher** (ein Bash-Aufruf)
+
+  Run:
+  ```bash
+  export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"; [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1
+  [ "$(cat supabase/.temp/project-ref)" = "swgzdjwxedstqaednphx" ] || exit 1
+  npm run --silent db:abbild > <scratchpad>/abbild-dev-vorher.txt
+  npx supabase@latest db push --remote --dry-run </dev/null
+  ```
+  Expected: Der Trockenlauf nennt genau `20261128100000_geschaeft_saetze.sql`. Danach im nächsten Aufruf, mit derselben Token- und Ref-Zeile davor:
+  ```bash
+  npx supabase@latest db push --remote --yes </dev/null
+  npm run --silent db:abbild > <scratchpad>/abbild-dev-nachher.txt
+  diff <scratchpad>/abbild-dev-vorher.txt <scratchpad>/abbild-dev-nachher.txt
+  ```
+  Expected: Der Push meldet „Finished“. Der Diff ändert genau zwei Zeilen, die `rumpf=` von `public.wareneingang_buchen` und von `public.kassenzettel_zuordnungen_speichern`; Rechte- und Signaturzeilen bleiben gleich.
+- [ ] **Step 6: Grün bestätigen**
+
+  Run: `export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"; [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1; npm run test:db && npm run db:abgleich -- <scratchpad>/abbild-dev-nachher.txt && npx vitest run src/data/wareneingang.test.ts`
+  Expected: alles grün, auch 210 (SK044/SK045 über den Code) und 250.
+- [ ] **Step 7: Commit**
+  ```bash
+  git add supabase/migrations/20261128100000_geschaeft_saetze.sql supabase/tests/250_bildschirmwoerter.sql supabase/tests/320_kassenzettel_zuordnung.sql src/data/wareneingang.test.ts
+  git commit -m "feat(db): call the supplier a shop in the purchase rejection sentences" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  ```
+
+---
+
+### Task 13: Messung mit Datum, Chromium und Chrome des Inhabers
+
+Wie in Task 7 wird nachgeparst; Bildvorbereitung und Texterkennung bleiben unverändert. Tasks 10 bis 12 ändern das Lesen nicht, gemessen wird also der Stand nach Task 9.
+
+**Files:**
+- Modify (außerhalb des Repos): `~/dev/scheunenkasse-ocr-spike/ursache/parser/vorlagen-messung.ts`
+- Modify: dieser Plan, Abschnitt „Messergebnis“
+
+**Interfaces:**
+- Consumes: `leseZettel`, `leseZettelMitVorlagen`, `erkenneVorlage`, `pruefeZettel` aus dem Repo; `lade`, `bewerte`, `kaskade` aus `ursache/auswerten.mjs`.
+- Produces: `vorlagen-messung.ts --engine <name>`, Vorgabe `chromium`. Gelesen werden die Texte mit `e.engine === name`.
+
+- [ ] **Step 1: Skript erweitern**
+  - Neu ist das Argument `--engine`.
+  - Neu ist die Spalte Datum je Foto, vorher/nachher, mit der Grundwahrheit `{ n_getraenkehaus: '2026-11-27', n_getraenkeland: '2026-11-27' }` im Skript.
+    - „Datum richtig“ heißt gleich der Grundwahrheit.
+    - „Datum falsch“ heißt nicht `null` und ungleich der Grundwahrheit; das ist der stille Fehler beim Datum.
+  - Im App-Ablauf wird das Datum des gewählten Laufs ausgegeben.
+  - Invariante, Bewertung und „neu still“ bleiben wie in Task 7.
+- [ ] **Step 2: Messen (Chromium)**
+
+  Run: `cd ~/dev/scheunenkasse-ocr-spike/ursache && /Users/danielagawes/dev/Scheunenkasse/node_modules/.bin/jiti parser/vorlagen-messung.ts --engine chromium`
+  Expected:
+  - Invariante 0 Verstöße, neu still 0, Fürstenberg ohne Vorlage. Die Zahlen der Tabelle aus Task 7 sind unverändert.
+  - `n_getraenkehaus`: Datum richtig nachher 4/4 und Datum falsch 0. Im App-Ablauf steht nachher 27.11.2026.
+  - `n_getraenkeland`: Datum nachher gleich vorher (0/4, `null`; in keinem Text steht ein Datum).
+- [ ] **Step 3: Controller-Schritt, Chrome des Inhabers.** Implementer überspringen ihn und melden „Controller-Schritt offen“.
+  - `cd ~/dev/scheunenkasse-ocr-spike/ursache && ../node_modules/.bin/vite build && sh start.sh`
+  - Im Chrome des Inhabers (`claude-in-chrome`) `http://localhost:4180/` öffnen und auf `window.__bereit === true` warten. `navigator.userAgent` wird notiert.
+  - Je Schritt von `PLAENE.nutzer28` (`plaene.mjs`) wird derselbe Aufruf wie in `treiber.mjs` ausgeführt (`window.kontrolle(foto)` bzw. `window.zellen(foto, prep, zellen)`).
+  - Jede Ergebniszeile kommt als `{ engine: 'chrome158', plan: 'nutzer28', ...e }` nach `ergebnis/nutzer28-chrome158.jsonl`, außerhalb des Repos. Ausgegeben wird kein Rohtext.
+  - `sh stop.sh`, danach Step 2 mit `--engine chrome158`.
+  - Expected:
+    - Kontrolle `true` bei allen drei Fotos.
+    - `n_getraenkehaus`: Jeder Text mit erkannter Vorlage hat das Datum 27.11.2026, Datum falsch 0, und der App-Ablauf ist voll mit 27.11.2026.
+    - Invariante 0 und neu still 0.
+- [ ] **Step 4: Bei einem Verstoß anhalten** wie in Task 7, Step 4.
+- [ ] **Step 5: Eintragen.** Unter „Messergebnis“ kommt ein Unterabschnitt „Nachtrag 2 (Task 13)“, je Engine mit Version, Datum, Invariante, neu still und Datum richtig/falsch je Foto (vorher/nachher), dazu der App-Ablauf. Ohne Rohtext und ohne Namen.
+- [ ] **Step 6: Commit**
+  ```bash
+  git add docs/superpowers/plans/2026-11-28-kassenzettel-vorlagen.md
+  git commit -m "docs(plan): record the date measurement in Chromium and in the owner's Chrome" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  ```
+
+---
+
+### Task 14: Spezifikation 3.25, Entwurf, Hilfe, Verfahrensdokumentation, Gesamtlauf
+
+**Files:**
+- Modify: `spezifikation_scheunenkasse.md`, `docs/superpowers/specs/2026-11-28-kassenzettel-vorlagen-design.md`, `src/hilfe/inhalt.tsx`, `src/hilfe/inhalt.test.tsx`, `docs/verfahrensdokumentation.md`
+
+- [ ] **Step 1: Spezifikation**
+  - Kopf: `Version 3.25`, `Stand:` der Tag des Commits.
+  - Neue Zeile „Änderung 3.25:“ über 3.24, mit Verweis auf Nachtrag 2 des Entwurfs und die Entscheidungen vom 28.11.2026. Inhalt:
+    - A mit N2-1 und N2-2;
+    - B mit den drei Sätzen aus Task 10, wörtlich;
+    - C mit „· {Anzahl} × {Einzelpreis}“ für alle Bons;
+    - D mit der Wortliste der Global Constraints (Nachtrag 2) und N2-4. Das hebt die Ausnahmen aus 3.20 auf. Der Wächter `text:woerter` meldet `Lieferant|Lieferdatum|Liefertag|Lieferschein|Lieferzeile`; interne Namen und Routen bleiben;
+    - E mit Migration `20261128100000_geschaeft_saetze.sql` und beiden Sätzen, wörtlich; die Prüfungen sind 250 und 320;
+    - F, das Redeploy von `mail-versand` vor dem Merge.
+    - 3.25 überholt aus 3.24 „Keine Migration“ und „kein Redeploy von `mail-versand`“, und der Doppelhinweis heißt jetzt „Bei diesem Geschäft …“.
+  - F-74: ein Absatz „*Ergänzung 3.25:* …“ zu A bis C. F-22: ein Absatz „*Ergänzung 3.25:* Am Bildschirm heißen Lieferanten „Geschäfte“ (Menüpunkt „Geschäfte“).“
+  - Abschnitt 2, Spalte „am Bildschirm“:
+    - Die Zeile „Wareneingang“ lautet „Einkauf“, mit Knopf „Einkauf speichern“ und Feld „Einkaufsdatum“.
+    - Neue Zeile „Lieferant | Wo eingekauft wird, als einfache Stammdaten mit Name und Kontakt (F-22) | Geschäft; Menüpunkt „Geschäfte““.
+    - In der Zeile „Gebinde“ wird „in der Lieferung“ zu „im Einkauf“.
+- [ ] **Step 2: Entwurf.** Am Ende kommt „Im Plan entschieden (Nachtrag 2)“ mit N2-1 bis N2-4, je ein Satz samt Grund.
+- [ ] **Step 3: Hilfe** (`src/hilfe/inhalt.tsx`, Abschnitt `einkauf`, `woraufAchten`)
+  - Der Punkt von 3.24 wird, wörtlich: „Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer. Ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt, und darunter steht „Erkannt am Kassenzettel.“; sonst steht dort der Name vom Kassenzettel, und „Geschäft neu anlegen“ ist damit vorbelegt.“
+  - Neuer Punkt direkt danach, wörtlich: „Hinter dem gelesenen Text einer Zeile stehen die gelesene Anzahl und der Einzelpreis, wenn der Kassenzettel sie nennt.“ Kein „€“ im Hilfetext (CLAUDE.md, Geld).
+  - `inhalt.test.tsx`: Der Text von `einkauf` enthält `Erkannt am Kassenzettel.` und `die gelesene Anzahl und der Einzelpreis`.
+- [ ] **Step 4: Verfahrensdokumentation**
+  - Neue Versionszeile `0.1.19` mit Datum, Kapiteln und dem Satz, dass Spezifikation 3.25 die Bildschirmwörter „Geschäft“, „Einkauf“ und „Einkaufsdatum“ einführt.
+  - Tabelle „Fachbegriff und Bildschirmwort“: `Wareneingang | Einkauf`, neu `Lieferant | Geschäft`.
+  - In Kapitel 3 werden die zitierten Bildschirmwörter („…“) nachgezogen: „Lieferung erfassen“ → „Einkauf erfassen“, „Lieferung speichern“ → „Einkauf speichern“.
+  - Fließtext in Fachbegriffen bleibt, wie die Spezifikation es hält.
+- [ ] **Step 5: CLAUDE.md** bleibt unverändert. Nachtrag 2 ändert keine Regel, und `grep -n "Lieferant" CLAUDE.md` ergibt nichts.
+- [ ] **Step 6: Gesamtlauf**
+
+  Run: `export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"; [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1; npx tsc -b --noEmit && npm run lint && npx vitest run && npm run test:tools && npm run text:woerter && npm run text:umlaute && npm run vd:abgleich && npx vite build && npm run texterkennung:build && /opt/homebrew/bin/deno test --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/ && npm run test:db`
+  Expected: alles grün, Exit 0.
+- [ ] **Step 7: Commit**
+  ```bash
+  git add spezifikation_scheunenkasse.md docs/superpowers/specs/2026-11-28-kassenzettel-vorlagen-design.md src/hilfe/inhalt.tsx src/hilfe/inhalt.test.tsx docs/verfahrensdokumentation.md
+  git commit -m "docs(spec): record shop words, visible shop and quantity, and date by shape in 3.25" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  ```
+
+---
+
+### Task 15: prod und `mail-versand` (HALT für den Controller)
+
+**Nur auf ausdrückliches Wort des Projektinhabers, und vor dem Merge.** Implementer führen diesen Task nie aus. Ohne dieses Wort endet die Ausführung nach Task 14, und der Controller meldet „bereit für prod“.
+
+Die Reihenfolge ist: Migration in prod, dann `mail-versand` in dev und prod, dann der Merge. Der Deploy läuft vom **endgültigen** Kopf des Branches, nach Task 14 und nach jeder Nacharbeit; ein späterer Commit an einem geteilten Modul verlangt einen neuen Deploy.
+
+- [ ] **Step 1: Ausflug A, nur ansehen**
+  - Der Block „Ausflug A: nur ansehen“ aus `docs/runbook.md` („Eine Etappe nach prod bringen“) wird wörtlich übernommen, als ein Bash-Aufruf mit `EOF` in Spalte 0. `<versionen>` ist `20261128100000`.
+  - Expected:
+    - Der Trockenlauf nennt `"project_ref":"cvyvclvxoiozyskdlgxg"` und genau `20261128100000_geschaeft_saetze.sql`.
+    - Das Prüfskript meldet `ok {…"offen":["20261128100000"],"fern":0,"ab":0}`.
+    - Am Ende steht `trap: swgzdjwxedstqaednphx`.
+- [ ] **Step 2: Ausflug B, einspielen**
+  - Unmittelbar vorher, mit dev verknüpft, wird `npm run db:abbild > <scratchpad>/abbild-dev.txt` frisch gezogen (Token im selben Aufruf).
+  - Dann der Block „Ausflug B: einspielen“ aus demselben Abschnitt, wörtlich, mit derselben Version.
+  - Expected:
+    - Der Push meldet „Finished“, und am Ende steht `trap: swgzdjwxedstqaednphx`.
+    - `diff <scratchpad>/abbild-dev.txt ae_localdocs/abbild-prod.txt` zeigt nur `erweiterung pgtap`, also gleiche `rumpf=` für beide Funktionen.
+- [ ] **Step 3: `mail-versand` neu deployen, erst dev, dann prod**
+  - Vorher: `git status --short` zeigt nur die Fotos und das PDF. `git log -1 --format=%H` wird notiert, und `/opt/homebrew/bin/deno test --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/` läuft grün.
+
+  Run, je Ref (`swgzdjwxedstqaednphx`, dann `cvyvclvxoiozyskdlgxg`), ohne Verknüpfung (Runbook 1.1, Schritt 2):
+  `export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"; [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1; npx supabase@latest functions deploy mail-versand --use-api --remote=<ref> --yes && curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://<ref>.supabase.co/functions/v1/mail-versand`
+  Expected: Die CLI meldet „Deployed Functions.“ mit den sieben geteilten Modulen, danach steht `401`.
+- [ ] **Step 4: Merge und Live-Prüfung**
+  - Der Workflow „Datenbanktests“ und die CI laufen grün, dann folgt der Fast-Forward-Merge. Der Merge ist das Deployment.
+  - Live wird am App-Chunk gemessen, an „Erkannt am Kassenzettel.“ und „Geschäft neu anlegen“, nicht am Index-Chunk (Memory „Netlify-Verknüpfung“).
+  - `auth-konfig.mjs` und `mail-konfig.mjs` sind nicht nötig; weder Auth-Einstellungen noch Secrets sind berührt.
+  - Der Nutzerbrief folgt nach dem Live-Gang (G) und ist nicht Teil dieses Plans.
+
+---
+
 ## Messergebnis
 
 Gemessen am 28.11.2026 in Chromium 151.0.7922.34 durch Nachparsen der gespeicherten Texte mit dem Stand des Branches (Kopf 2e4452d). Zahlen, Beträge und Urteile; kein Rohtext, keine Namen.
