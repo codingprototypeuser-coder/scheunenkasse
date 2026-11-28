@@ -21,6 +21,22 @@ export const MAILS_NUR_VERWALTER = 'Mails nur für Verwalter und Admins.'
 export const MAILS_ADRESSE_LEER_HINWEIS =
   'Ohne E-Mail-Adresse gehen keine Mails mehr an diese Person. „E-Mails empfangen“ wird dabei ausgeschaltet.'
 export const STOERUNG_VERWEIS = 'Den Stand je Person zeigt die Seite „Nutzer“.'
+/**
+ * Der Kasten auf „Nutzer“. Die Spalte zeigt je Person nur die LETZTE Mail
+ * (mail_letzte); eine spaetere, gelungene Testmail verdeckt also eine
+ * gescheiterte. Der Satz verspricht deshalb keinen Grund je gezaehlter Mail.
+ */
+export const STOERUNG_ERNEUT_HINWEIS =
+  '„Erneut versuchen“ schickt alle gescheiterten Mails noch einmal. Die Spalte „Mails“ zeigt je Person nur die letzte.'
+/**
+ * Der Versand steht (versand_steht, 20261127120200_mail_versand_lauf.sql):
+ * Eine Mail ist seit ueber 30 Minuten faellig, und so lange hat niemand
+ * abgeholt. Kein Fehler einer Adresse, deshalb kein Verweis auf „Nutzer“ und
+ * kein „Erneut versuchen“, das hier nichts aendert.
+ */
+export const VERSAND_STEHT_TITEL = 'Der Mailversand läuft nicht.'
+export const VERSAND_STEHT_SATZ =
+  'Seit über 30 Minuten wartet eine Mail, ohne dass der Versand sie abholt. Das liegt an der Einrichtung, nicht an den Adressen.'
 
 /**
  * Was die Spalte „Mails“ einer Zeile zeigt.

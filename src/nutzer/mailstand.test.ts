@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { erneutSatz, istEmpfaenger, mailspalte, mailStandSatz, stoerungSatz } from './mailstand'
+import { STOERUNG_ERNEUT_HINWEIS, erneutSatz, istEmpfaenger, mailspalte, mailStandSatz, stoerungSatz } from './mailstand'
 import type { NutzerZeile } from './typen'
 
 /** Ein Empfaenger in jeder Hinsicht; die Faelle drehen je eine Eigenschaft. */
@@ -104,5 +104,11 @@ describe('stoerungSatz und erneutSatz', () => {
 
   it('sagt bei 0, dass nichts mehr offen ist, statt „0 Mails“', () => {
     expect(erneutSatz(0)).toBe('Es ist keine gescheiterte Mail mehr offen.')
+  })
+
+  it('verspricht im Kasten keinen Grund je Mail (M-1)', () => {
+    expect(STOERUNG_ERNEUT_HINWEIS).toBe(
+      '„Erneut versuchen“ schickt alle gescheiterten Mails noch einmal. Die Spalte „Mails“ zeigt je Person nur die letzte.',
+    )
   })
 })

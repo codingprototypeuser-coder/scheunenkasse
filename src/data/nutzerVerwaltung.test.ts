@@ -11,7 +11,7 @@ import {
   setzeMails,
   setzeRolle,
   versucheMailsErneut,
-  zaehleMailStoerungen,
+  ladeMailStoerungen,
 } from './nutzerVerwaltung'
 
 interface Antwort { data: unknown; error: unknown; status: number }
@@ -306,7 +306,7 @@ describe('sendeTestmail', () => {
   }
 })
 
-describe('versucheMailsErneut und zaehleMailStoerungen', () => {
+describe('versucheMailsErneut und ladeMailStoerungen', () => {
   it('ruft mails_erneut_versuchen ohne Argumente und gibt die Zahl zurueck', async () => {
     const { client, protokoll } = fakeClient({ data: 2, error: null, status: 200 })
 
@@ -315,12 +315,18 @@ describe('versucheMailsErneut und zaehleMailStoerungen', () => {
     expect(protokoll.rpcArgs).toBeUndefined()
   })
 
-  it('ruft mail_stoerungen ohne Argumente und gibt die Zahl zurueck', async () => {
-    const { client, protokoll } = fakeClient({ data: 3, error: null, status: 200 })
+  it('ruft mail_stoerungen ohne Argumente und uebersetzt Zahl und Signal', async () => {
+    const { client, protokoll } = fakeClient({ data: { gescheitert: 3, versand_steht: true }, error: null, status: 200 })
 
-    expect(await zaehleMailStoerungen(client)).toBe(3)
+    expect(await ladeMailStoerungen(client)).toEqual({ gescheitert: 3, versandSteht: true })
     expect(protokoll.rpcName).toBe('mail_stoerungen')
     expect(protokoll.rpcArgs).toBeUndefined()
+  })
+
+  it('vertraegt eine Datenbank vor 20261127120200, die nur die Zahl liefert', async () => {
+    const { client } = fakeClient({ data: 3, error: null, status: 200 })
+
+    expect(await ladeMailStoerungen(client)).toEqual({ gescheitert: 3, versandSteht: false })
   })
 
   it('reicht SK002 durch', async () => {
@@ -328,6 +334,6 @@ describe('versucheMailsErneut und zaehleMailStoerungen', () => {
       data: null, status: 400,
       error: { code: 'SK002', message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.' },
     })
-    await expect(zaehleMailStoerungen(client)).rejects.toMatchObject({ code: 'SK002' })
+    await expect(ladeMailStoerungen(client)).rejects.toMatchObject({ code: 'SK002' })
   })
 })

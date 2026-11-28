@@ -11,7 +11,7 @@ import {
   setzeMails,
   setzeRolle,
   versucheMailsErneut,
-  zaehleMailStoerungen,
+  ladeMailStoerungen,
 } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
 import type { NutzerZeile, Ruecksetzcode } from '../../nutzer/typen'
@@ -20,9 +20,11 @@ import {
   MAILS_ADRESSE_LEER_HINWEIS,
   MAILS_NUR_VERWALTER,
   MAILS_OHNE_ADRESSE,
+  STOERUNG_ERNEUT_HINWEIS,
   stoerungSatz,
   TESTMAIL_SCHON_ANGELEGT,
   TESTMAIL_UNTERWEGS,
+  VERSAND_STEHT_TITEL,
 } from '../../nutzer/mailstand'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
@@ -72,7 +74,7 @@ beforeEach(() => {
   )
   vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
   vi.mocked(fordereRuecksetzungAn).mockResolvedValue(undefined)
-  vi.mocked(zaehleMailStoerungen).mockResolvedValue(0)
+  vi.mocked(ladeMailStoerungen).mockResolvedValue({ gescheitert: 0, versandSteht: false })
   vi.mocked(sendeTestmail).mockResolvedValue({ bereitsAngelegt: false })
   vi.mocked(versucheMailsErneut).mockResolvedValue(0)
   // anmeldename mitgeben: Die Zusicherung unten spricht ueber genau diese
@@ -1150,7 +1152,7 @@ describe('Nutzer — Mails (Spezifikation 3.23)', () => {
 
   it('scheitert die Zaehlung, bleibt die Seite und warnt die Konsole', async () => {
     const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.mocked(zaehleMailStoerungen).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    vi.mocked(ladeMailStoerungen).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
     try {
       await baue()
 
@@ -1164,11 +1166,15 @@ describe('Nutzer — Mails (Spezifikation 3.23)', () => {
   })
 
   it('zeigt Störungen mit „Erneut versuchen“', async () => {
-    vi.mocked(zaehleMailStoerungen).mockResolvedValueOnce(2).mockResolvedValue(0)
+    vi.mocked(ladeMailStoerungen)
+      .mockResolvedValueOnce({ gescheitert: 2, versandSteht: false })
+      .mockResolvedValue({ gescheitert: 0, versandSteht: false })
     vi.mocked(versucheMailsErneut).mockResolvedValue(2)
     await baue()
 
     expect(await screen.findByText(stoerungSatz(2))).toBeDefined()
+    // M-1: Der Kasten verspricht keinen Grund je Mail; die Spalte zeigt nur die letzte.
+    expect(screen.getByText(STOERUNG_ERNEUT_HINWEIS)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
 
     await waitFor(() => expect(versucheMailsErneut).toHaveBeenCalledWith(CLIENT))
@@ -1176,15 +1182,25 @@ describe('Nutzer — Mails (Spezifikation 3.23)', () => {
     // nach dem Neuladen, weil die Zahl dann 0 ist.
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain(erneutSatz(2)))
     await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(zaehleMailStoerungen).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ladeMailStoerungen).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByText(stoerungSatz(2))).toBeNull())
     expect(screen.getByRole('status').textContent).toContain(erneutSatz(2))
+  })
+
+  it('zeigt den stehenden Versand nicht hier, nur auf „Abrechnung“', async () => {
+    vi.mocked(ladeMailStoerungen).mockResolvedValue({ gescheitert: 0, versandSteht: true })
+    await baue()
+
+    await waitFor(() => expect(ladeMailStoerungen).toHaveBeenCalled())
+    expect(screen.getByRole('row', { name: /Bernd/ })).toBeDefined()
+    expect(screen.queryByText(VERSAND_STEHT_TITEL)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
   })
 
   it('zeigt keinen Störungshinweis bei 0', async () => {
     await baue()
 
-    await waitFor(() => expect(zaehleMailStoerungen).toHaveBeenCalled())
+    await waitFor(() => expect(ladeMailStoerungen).toHaveBeenCalled())
     expect(screen.queryByText(/zugestellt werden/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
   })

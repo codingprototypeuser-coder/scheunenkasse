@@ -20,8 +20,8 @@ import {
   ladePeriode,
   ladeWartendeAbschluesse,
 } from '../data/kassenabschluss'
-import { zaehleMailStoerungen } from '../data/nutzerVerwaltung'
-import { STOERUNG_VERWEIS, stoerungSatz } from '../nutzer/mailstand'
+import { ladeMailStoerungen } from '../data/nutzerVerwaltung'
+import { STOERUNG_VERWEIS, VERSAND_STEHT_SATZ, VERSAND_STEHT_TITEL, stoerungSatz } from '../nutzer/mailstand'
 import type {
   Abschlusszeile,
   Bargeldzeile,
@@ -131,7 +131,7 @@ beforeEach(() => {
   vi.mocked(ladeAbschlusszeile).mockResolvedValue(null)
   vi.mocked(ladeGegenzeichner).mockResolvedValue([])
   // Der Stoerungshinweis fuer Admins (3.23): per Vorgabe keine Stoerung.
-  vi.mocked(zaehleMailStoerungen).mockResolvedValue(0)
+  vi.mocked(ladeMailStoerungen).mockResolvedValue({ gescheitert: 0, versandSteht: false })
   vi.mocked(bucheEroeffnung).mockResolvedValue({ bereitsGebucht: false, warnung: null })
   vi.mocked(bucheBargeld).mockResolvedValue({
     bereitsGebucht: false,
@@ -2848,34 +2848,58 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
 
 describe('Hinweis auf nicht zugestellte Mails (Spezifikation 3.23)', () => {
   it('zeigt Admins den Hinweis mit Link', async () => {
-    vi.mocked(zaehleMailStoerungen).mockResolvedValue(1)
+    vi.mocked(ladeMailStoerungen).mockResolvedValue({ gescheitert: 1, versandSteht: false })
     await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
 
     expect(await screen.findByText(stoerungSatz(1))).toBeDefined()
     const verweis = screen.getByRole('link', { name: STOERUNG_VERWEIS })
     expect(verweis.getAttribute('href')).toBe('/verwaltung/nutzer')
-    expect(zaehleMailStoerungen).toHaveBeenCalledWith(CLIENT)
+    expect(ladeMailStoerungen).toHaveBeenCalledWith(CLIENT)
+    expect(screen.queryByText(VERSAND_STEHT_TITEL)).toBeNull()
+  })
+
+  it('zeigt Admins, dass der Versand steht, ohne Verweis und ohne Zahl (FR-I2)', async () => {
+    vi.mocked(ladeMailStoerungen).mockResolvedValue({ gescheitert: 0, versandSteht: true })
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
+
+    expect(await screen.findByText(VERSAND_STEHT_TITEL)).toBeDefined()
+    expect(screen.getByText(VERSAND_STEHT_SATZ)).toBeDefined()
+    expect(VERSAND_STEHT_TITEL).toBe('Der Mailversand läuft nicht.')
+    expect(VERSAND_STEHT_SATZ).toBe(
+      'Seit über 30 Minuten wartet eine Mail, ohne dass der Versand sie abholt. Das liegt an der Einrichtung, nicht an den Adressen.',
+    )
+    expect(screen.queryByText(/zugestellt werden/)).toBeNull()
+    expect(screen.queryByRole('link', { name: STOERUNG_VERWEIS })).toBeNull()
+  })
+
+  it('zeigt beides, wenn Mails gescheitert sind und der Versand steht', async () => {
+    vi.mocked(ladeMailStoerungen).mockResolvedValue({ gescheitert: 2, versandSteht: true })
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
+
+    expect(await screen.findByText(VERSAND_STEHT_TITEL)).toBeDefined()
+    expect(screen.getByText(stoerungSatz(2))).toBeDefined()
   })
 
   it('zeigt Admins nichts bei 0', async () => {
     await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
 
-    await waitFor(() => expect(zaehleMailStoerungen).toHaveBeenCalled())
+    await waitFor(() => expect(ladeMailStoerungen).toHaveBeenCalled())
     expect(screen.queryByRole('link', { name: STOERUNG_VERWEIS })).toBeNull()
   })
 
   it('fragt für Verwalter nicht', async () => {
-    vi.mocked(zaehleMailStoerungen).mockResolvedValue(1)
+    vi.mocked(ladeMailStoerungen).mockResolvedValue({ gescheitert: 1, versandSteht: true })
     await baueMitPeriode(LAUFENDE_PERIODE, [], 'verwalter')
 
     expect(await screen.findByText(/12 Bons/)).toBeDefined()
-    expect(zaehleMailStoerungen).not.toHaveBeenCalled()
+    expect(ladeMailStoerungen).not.toHaveBeenCalled()
     expect(screen.queryByText(stoerungSatz(1))).toBeNull()
+    expect(screen.queryByText(VERSAND_STEHT_TITEL)).toBeNull()
   })
 
   it('scheitert die Zählung, bleibt die Seite und warnt die Konsole', async () => {
     const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.mocked(zaehleMailStoerungen).mockRejectedValue(
+    vi.mocked(ladeMailStoerungen).mockRejectedValue(
       new AppError('Keine Verbindung.', { klasse: 'netz' }),
     )
     try {

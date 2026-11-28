@@ -1,7 +1,7 @@
 import type { Kassenclient } from '../lib/supabase'
 import { zuAppError } from '../lib/errors'
 import type { Rolle } from './nutzerProfil'
-import type { MailStand, NutzerEntwurf, NutzerZeile, Ruecksetzcode } from '../nutzer/typen'
+import type { MailStand, MailStoerungen, NutzerEntwurf, NutzerZeile, Ruecksetzcode } from '../nutzer/typen'
 
 /**
  * Die Nutzerverwaltung (F-03, Etappe 13) — vier RPCs, je eine Handlung (R1).
@@ -185,9 +185,19 @@ export async function versucheMailsErneut(client: Kassenclient): Promise<number>
   return data as number
 }
 
-/** Wie viele Mails der letzten 7 Tage gescheitert sind. Nur fuer Admins (SK002). */
-export async function zaehleMailStoerungen(client: Kassenclient): Promise<number> {
+/** Was mail_stoerungen liefert: die Zahl und, seit 20261127120200, das Signal. */
+type MailStoerungenRoh = number | { gescheitert: number; versand_steht: boolean }
+
+/**
+ * Gescheiterte Mails der letzten 7 Tage und ob der Versand steht. Nur fuer
+ * Admins (SK002). Eine Datenbank vor 20261127120200_mail_versand_lauf.sql
+ * liefert nur die Zahl; dann gilt der Versand als laufend, wie es diese
+ * Fassung nicht messen konnte.
+ */
+export async function ladeMailStoerungen(client: Kassenclient): Promise<MailStoerungen> {
   const { data, error, status } = await client.rpc('mail_stoerungen')
   if (error !== null && error !== undefined) throw zuAppError(error, status)
-  return data as number
+  const roh = data as unknown as MailStoerungenRoh
+  if (typeof roh === 'number') return { gescheitert: roh, versandSteht: false }
+  return { gescheitert: roh.gescheitert, versandSteht: roh.versand_steht }
 }

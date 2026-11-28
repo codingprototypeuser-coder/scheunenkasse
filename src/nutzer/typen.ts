@@ -47,6 +47,17 @@ export interface MailStand {
 }
 
 /**
+ * Was public.mail_stoerungen meldet (Spezifikation 3.23): `gescheitert`
+ * Mails der letzten 7 Tage nach fuenf Versuchen; `versandSteht`, wenn eine
+ * Mail seit ueber 30 Minuten faellig ist und so lange niemand abgeholt hat
+ * (20261127120200_mail_versand_lauf.sql).
+ */
+export interface MailStoerungen {
+  gescheitert: number
+  versandSteht: boolean
+}
+
+/**
  * Die vier Felder des Anlegen-Formulars (Etappe 15, F-02).
  *
  * `anmeldename` ist die Eingabe, NICHT die fertige Adresse: Ohne @ macht die

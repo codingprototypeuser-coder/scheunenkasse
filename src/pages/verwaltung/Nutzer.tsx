@@ -16,7 +16,7 @@ import {
   setzeMails,
   setzeRolle,
   versucheMailsErneut,
-  zaehleMailStoerungen,
+  ladeMailStoerungen,
 } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../../auth/anmeldename'
@@ -26,6 +26,7 @@ import { neueKennung } from '../../lib/kennung'
 import {
   erneutSatz,
   MAILS_ADRESSE_LEER_HINWEIS,
+  STOERUNG_ERNEUT_HINWEIS,
   stoerungSatz,
   TESTMAIL_SCHON_ANGELEGT,
   TESTMAIL_UNTERWEGS,
@@ -104,10 +105,12 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    */
   const stoerungen = useAsync(
     () =>
-      zaehleMailStoerungen(client).catch((unbekannt: unknown) => {
-        console.warn('Die gescheiterten Mails liessen sich nicht zaehlen:', zuAppError(unbekannt))
-        return 0
-      }),
+      ladeMailStoerungen(client)
+        .then((s) => s.gescheitert)
+        .catch((unbekannt: unknown) => {
+          console.warn('Die gescheiterten Mails liessen sich nicht zaehlen:', zuAppError(unbekannt))
+          return 0
+        }),
     [client],
   )
 
@@ -545,7 +548,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
             </Knopf>
           }
         >
-          <p>Den Grund nennt die Spalte „Mails“ bei der jeweiligen Person.</p>
+          <p>{STOERUNG_ERNEUT_HINWEIS}</p>
         </Hinweis>
       )}
 

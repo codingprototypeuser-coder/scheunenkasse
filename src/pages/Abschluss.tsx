@@ -27,7 +27,7 @@ import {
   ladePeriode,
   ladeWartendeAbschluesse,
 } from '../data/kassenabschluss'
-import { zaehleMailStoerungen } from '../data/nutzerVerwaltung'
+import { ladeMailStoerungen } from '../data/nutzerVerwaltung'
 import { Abschlussdetail } from '../abschluss/Abschlussdetail'
 import { ANLASS_NAME, anlassMitNotiz } from '../abschluss/anlass'
 import { bestaetigungsstand } from '../abschluss/bestaetigung'
@@ -48,7 +48,8 @@ import {
   UEBERGABE_NEGATIV_SATZ,
 } from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
-import { STOERUNG_VERWEIS, stoerungSatz } from '../nutzer/mailstand'
+import { STOERUNG_VERWEIS, VERSAND_STEHT_SATZ, VERSAND_STEHT_TITEL, stoerungSatz } from '../nutzer/mailstand'
+import type { MailStoerungen } from '../nutzer/typen'
 import type {
   Abschlussergebnis,
   Abschlusszeile,
@@ -135,6 +136,9 @@ const MONAT_SCHON_BERICHTET =
 
 /** Wie viele Abschluesse der Verlauf zeigt (F-54). */
 const VERLAUF_GRENZE = 20
+
+/** Ohne Admin oder ohne Antwort: kein Hinweis. */
+const KEINE_MAILSTOERUNG: MailStoerungen = { gescheitert: 0, versandSteht: false }
 
 const ZAEHLUNG_UNLESBAR =
   'Bitte nur ganze Zahlen eintragen. Eine Zeile ist nicht lesbar.'
@@ -292,9 +296,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   )
   const zeichner = useAsync(() => ladeGegenzeichner(client), [client])
   /**
-   * Nicht zugestellte Mails (Spezifikation 3.23), nur fuer Admins: Nur sie
-   * koennen in der Nutzerverwaltung etwas daran tun, und mail_stoerungen
+   * Nicht zugestellte Mails und ein stehender Versand (Spezifikation 3.23),
+   * nur fuer Admins: Nur sie koennen etwas daran tun, und mail_stoerungen
    * weist alle anderen mit SK002 ab. Unter Admin wird gar nicht erst gefragt.
+   * Der Hinweis auf den stehenden Versand steht nur hier und nicht im Kasten
+   * auf „Nutzer“: Dort laedt „Erneut versuchen“ sofort neu, bevor die
+   * Funktion abholen konnte, und der Satz erschiene fuer Sekunden zu Unrecht.
    *
    * EINE NEBENAUSKUNFT: Die Abrechnung muss ohne sie gehen. Ein Fehler wird
    * deshalb im Lader gefangen und als console.warn festgehalten, statt als
@@ -310,11 +317,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const mailStoerungen = useAsync(
     () =>
       istAdmin
-        ? zaehleMailStoerungen(client).catch((unbekannt: unknown) => {
+        ? ladeMailStoerungen(client).catch((unbekannt: unknown) => {
             console.warn('Die gescheiterten Mails liessen sich nicht zaehlen:', zuAppError(unbekannt))
-            return 0
+            return KEINE_MAILSTOERUNG
           })
-        : Promise.resolve(0),
+        : Promise.resolve(KEINE_MAILSTOERUNG),
     [client, istAdmin],
   )
 
@@ -1077,8 +1084,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     <div className="flex w-full flex-col gap-6" aria-busy={arbeitet || undefined}>
       <h1 className="text-xl font-semibold">Abrechnung</h1>
 
-      {istAdmin && mailStoerungen.phase === 'bereit' && mailStoerungen.daten > 0 && (
-        <Hinweis art="warnung" titel={stoerungSatz(mailStoerungen.daten)}>
+      {istAdmin && mailStoerungen.phase === 'bereit' && mailStoerungen.daten.versandSteht && (
+        <Hinweis art="warnung" titel={VERSAND_STEHT_TITEL}>
+          <p>{VERSAND_STEHT_SATZ}</p>
+        </Hinweis>
+      )}
+
+      {istAdmin && mailStoerungen.phase === 'bereit' && mailStoerungen.daten.gescheitert > 0 && (
+        <Hinweis art="warnung" titel={stoerungSatz(mailStoerungen.daten.gescheitert)}>
           <p>
             <Link to="/verwaltung/nutzer" className="inline-flex min-h-touch items-center underline underline-offset-2">
               {STOERUNG_VERWEIS}
