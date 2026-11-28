@@ -1173,17 +1173,17 @@ Wie in Task 7 wird nachgeparst; Bildvorbereitung und Texterkennung bleiben unver
 Die Reihenfolge ist: Migration in prod, dann `mail-versand` in dev und prod, dann der Merge. Der Deploy läuft vom **endgültigen** Kopf des Branches, nach Task 14 und nach jeder Nacharbeit; ein späterer Commit an einem geteilten Modul verlangt einen neuen Deploy.
 
 - [ ] **Step 1: Ausflug A, nur ansehen**
-  - Der Block „Ausflug A: nur ansehen“ aus `docs/runbook.md` („Eine Etappe nach prod bringen“) wird wörtlich übernommen, als ein Bash-Aufruf mit `EOF` in Spalte 0. `<versionen>` ist `20261128100000`.
+  - Der Block „Ausflug A: nur ansehen“ aus `docs/runbook.md` („Eine Etappe nach prod bringen“) wird wörtlich übernommen, als ein Bash-Aufruf mit `EOF` in Spalte 0. `<versionen>` ist `20261128100000 20261128110000` (die zweite aus der Fixwelle nach der Abschlussdurchsicht 2).
   - Expected:
-    - Der Trockenlauf nennt `"project_ref":"cvyvclvxoiozyskdlgxg"` und genau `20261128100000_geschaeft_saetze.sql`.
-    - Das Prüfskript meldet `ok {…"offen":["20261128100000"],"fern":0,"ab":0}`.
+    - Der Trockenlauf nennt `"project_ref":"cvyvclvxoiozyskdlgxg"` und genau `20261128100000_geschaeft_saetze.sql` und `20261128110000_monatsabschluss_satz.sql`.
+    - Das Prüfskript meldet `ok {…"offen":["20261128100000","20261128110000"],"fern":0,"ab":0}`.
     - Am Ende steht `trap: swgzdjwxedstqaednphx`.
 - [ ] **Step 2: Ausflug B, einspielen**
   - Unmittelbar vorher, mit dev verknüpft, wird `npm run db:abbild > <scratchpad>/abbild-dev.txt` frisch gezogen (Token im selben Aufruf).
   - Dann der Block „Ausflug B: einspielen“ aus demselben Abschnitt, wörtlich, mit derselben Version.
   - Expected:
     - Der Push meldet „Finished“, und am Ende steht `trap: swgzdjwxedstqaednphx`.
-    - `diff <scratchpad>/abbild-dev.txt ae_localdocs/abbild-prod.txt` zeigt nur `erweiterung pgtap`, also gleiche `rumpf=` für beide Funktionen.
+    - `diff <scratchpad>/abbild-dev.txt ae_localdocs/abbild-prod.txt` zeigt nur `erweiterung pgtap`, also gleiche `rumpf=` für alle drei Funktionen.
 - [ ] **Step 3: `mail-versand` neu deployen, erst dev, dann prod**
   - Vorher: `git status --short` zeigt nur die Fotos und das PDF. `git log -1 --format=%H` wird notiert, und `/opt/homebrew/bin/deno test --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/` läuft grün.
 
