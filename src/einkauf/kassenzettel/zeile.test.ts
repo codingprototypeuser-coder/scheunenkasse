@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Mengenzeile, Zeilenteil } from './typen'
-import { istKgZeile, leseMengenzeile, ohneRand, packungAusText, traegtBetrag, zerlegeZeile } from './zeile'
+import { istKgZeile, leseBetragsfeld, leseMengenzeile, ohneRand, packungAusText, traegtBetrag, zerlegeZeile } from './zeile'
 
 // Die Eingaben sind echte Zeilen der Spike-Fixtures (Task 4 des Plans). Wo
 // der Plan nur Name, Cent und eine Marke nennt, gelten die uebrigen Felder
@@ -242,5 +242,22 @@ describe('traegtBetrag', () => {
   it('gibt zweimal hintereinander dasselbe Ergebnis (kein lastIndex)', () => {
     expect(traegtBetrag('3,10')).toBe(true)
     expect(traegtBetrag('3,10')).toBe(true)
+  })
+})
+
+describe('leseBetragsfeld', () => {
+  it.each([
+    ['1,55', 155, []],
+    ['0.08', 8, []],
+    ['6, 90', 690, []],
+    ['016', 16, ['komma_eingefuegt']],
+    ['310', 310, ['komma_eingefuegt']],
+    ['O,16', 16, ['ziffer_repariert']],
+  ])('%s', (feld, cent, marken) => {
+    expect(leseBetragsfeld(feld)).toEqual({ cent, marken })
+  })
+
+  it.each(['3,0', '5', '-0,25', '12345', 'OID'])('%s ist kein Betragsfeld', (feld) => {
+    expect(leseBetragsfeld(feld)).toBeNull()
   })
 })

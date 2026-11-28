@@ -46,6 +46,26 @@ function repariereZiffern(wort: string): string {
 /** Regel 3: "0, 15" wird "0,15". */
 const KOMMA_LUECKE = /(\d)([,.])\s(\d{2})(?!\d)/g
 
+/**
+ * Ein Betragsfeld einer Vorlagenzeile als Cent, oder null. Ziffernartige
+ * Zeichen werden repariert (Marke ziffer_repariert), eine Luecke hinter dem
+ * Trenner schliesst sich ohne Marke ("6, 90"), "0.08" ist keine Reparatur
+ * (E-P9). Drei oder vier Ziffern ohne Trenner gelten als Cent
+ * (komma_eingefuegt). Kein Vorzeichen.
+ */
+export function leseBetragsfeld(feld: string): { cent: number; marken: Lesemarke[] } | null {
+  const geschlossen = feld.trim().replace(/([,.])\s+/g, '$1')
+  if (/\s/.test(geschlossen)) return null
+  const gelesen = repariereZiffern(geschlossen)
+  const marken: Lesemarke[] = gelesen === geschlossen ? [] : ['ziffer_repariert']
+  if (/^\d{1,4}[,.]\d{2}$/.test(gelesen)) {
+    const cent = leseZettelbetrag(gelesen)
+    return cent === null ? null : { cent, marken }
+  }
+  if (/^\d{3,4}$/.test(gelesen)) return { cent: Number(gelesen), marken: [...marken, 'komma_eingefuegt'] }
+  return null
+}
+
 /** Regel 4: Artikelnummer am Anfang. */
 const ARTIKELNUMMER = /^(?:#\d+|\d{5,})(?:\s+|$)/
 

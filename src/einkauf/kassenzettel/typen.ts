@@ -11,7 +11,7 @@
 /** Warum eine Zeile als unsicher gelesen gilt. */
 export type Lesemarke = 'ziffer_repariert' | 'steuerzeichen_als_ziffer' | 'komma_eingefuegt'
   | 'rest_ignoriert' | 'name_aus_vorzeile' | 'menge_abgeleitet' | 'menge_passt_nicht' | 'menge_mehrdeutig'
-  | 'betrag_im_namen'
+  | 'betrag_im_namen' | 'posten_passt_nicht'
 
 /** Eine Zeile, zerlegt in Name und Betrag (zerlegeZeile). */
 export interface Zeilenteil { name: string; cent: number; marken: Lesemarke[]; artikelnummer: boolean }
