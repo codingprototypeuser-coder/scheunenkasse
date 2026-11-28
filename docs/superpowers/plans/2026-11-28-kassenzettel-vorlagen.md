@@ -649,22 +649,42 @@ Die Bildvorbereitung und die Texterkennung ändert dieser Branch nicht. Deshalb 
 
 ## Messergebnis
 
-Vom Implementer in Task 7 auszufüllen. Kein Rohtext, keine Namen.
+Gemessen am 28.11.2026 in Chromium 151.0.7922.34 durch Nachparsen der gespeicherten Texte mit dem Stand des Branches (Kopf 2e4452d). Zahlen, Beträge und Urteile; kein Rohtext, keine Namen.
 
-- Datum, Chromium-Version:
-- Texte des Branches gleich den gespeicherten (Task 7, Step 1): _ / 12
-- Invariante „ohne Vorlage tiefengleich“: _ Verstöße bei _ Texten
-- Neu still: _
+- Datum, Chromium-Version: 28.11.2026, Chromium 151.0.7922.34
+- Texte des Branches gleich den gespeicherten (Task 7, Step 1): 12 / 12 (Kontrolle `true` bei allen drei Fotos)
+- Invariante „ohne Vorlage tiefengleich“: 0 Verstöße bei 359 Texten (363 Texte insgesamt, entdoppelt nach Foto und Text, nur Chromium; 4 mit erkannter Vorlage, alle am Getränkehaus-Foto)
+- Neu still: 0 (über alle Fotos)
+- Fürstenberg: in keinem der 4 Texte eine Vorlage erkannt (Review Focus 1).
+
+Bewertet wird gegen die Grundwahrheit des Fotos; „still“ heißt: Probe stimmt, aber ein Posten falsch oder fehlend. Die Hoffmann-, Lidl- und IMG-Zeilen tragen Vorlagen nie und bleiben unverändert; ihre Zählung zeigt nur, dass sich nichts verschiebt.
 
 | Foto | Texte | Vorlage erkannt | stimmt vorher/nachher | voll vorher/nachher | still vorher/nachher |
 | --- | --- | --- | --- | --- | --- |
-| n_getraenkehaus | | | | | |
-| n_getraenkeland | | | | | |
-| n_fuerstenberg | | | | | |
-| (je weiteres Foto eine Zeile) | | | | | |
+| n_getraenkehaus | 4 | getraenkehaus-friesack: 4 | 0/2 | 0/2 | 0/0 |
+| n_getraenkeland | 4 | keine | 2/2 | 0/0 | 2/2 |
+| n_fuerstenberg | 4 | keine | 0/0 | 0/0 | 0/0 |
+| hoffmann_rechts | 27 | keine | 2/2 | 1/1 | 1/1 |
+| hoffmann_links | 25 | keine | 2/2 | 2/2 | 0/0 |
+| img2686 | 30 | keine | 0/0 | 0/0 | 0/0 |
+| doppel | 30 | keine | 1/1 | 1/1 | 0/0 |
+| hoffmann_rechts_exif6 | 27 | keine | 3/3 | 2/2 | 1/1 |
+| lidl2_12mp | 30 | keine | 26/26 | 26/26 | 0/0 |
+| lidl2_12mp_exif6 | 29 | keine | 25/25 | 25/25 | 0/0 |
+| hoffmann_rechts_q92 | 19 | keine | 2/2 | 0/0 | 2/2 |
+| hoffmann_links_q92 | 19 | keine | 0/0 | 0/0 | 0/0 |
+| img2686_q92 | 22 | keine | 0/0 | 0/0 | 0/0 |
+| doppel_q92 | 22 | keine | 0/0 | 0/0 | 0/0 |
+| hoffmann_rechts_exif6_q92 | 19 | keine | 1/1 | 0/0 | 1/1 |
+| lidl2_12mp_q92 | 22 | keine | 18/18 | 18/18 | 0/0 |
+| lidl2_12mp_exif6_q92 | 22 | keine | 18/18 | 18/18 | 0/0 |
+| img2688 | 4 | keine | 0/0 | 0/0 | 0/0 |
+| img2688_q92 | 4 | keine | 0/0 | 0/0 | 0/0 |
+
+Getränkeland: Stand unverändert gleich dem heutigen (ein Posten 6,90, stimmt); zählt vorher schon als still, laut Entwurf §7 hingenommen, nicht neu.
 
 | App-Ablauf 700 nach 1050, Zuschnitt app | vorher | nachher |
 | --- | --- | --- |
-| n_getraenkehaus | | |
-| n_getraenkeland | | |
-| n_fuerstenberg | | |
+| n_getraenkehaus | Posten Ware 0,08, Summe 3,10, stimmt nicht, nicht voll | Ware 3,10 + Pfand 0,16, Summe 3,26, stimmt, voll |
+| n_getraenkeland | Ware 6,90, Summe 6,90, stimmt, nicht voll (still, hingenommen) | gleich vorher |
+| n_fuerstenberg | Ware 59,21, keine Summe gelesen, stimmt nicht | gleich vorher |
