@@ -183,6 +183,20 @@ insert into tap (zeile) select has_index('private', 'mail_ausgang', 'mail_ausgan
 insert into tap (zeile) select has_index('private', 'mail_ausgang', 'mail_ausgang_empfaenger_idx',
   'der Index auf empfaenger_id besteht');
 
+-- Der letzte Lauf (20261127120200_mail_versand_lauf.sql): wie der Postausgang
+-- ohne jedes Recht fuer die Rollen der API.
+insert into tap (zeile) select has_table('private', 'mail_lauf', 'private.mail_lauf existiert');
+insert into tap (zeile) select ok(
+  (select c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'private' and c.relname = 'mail_lauf'),
+  'RLS ist auf mail_lauf eingeschaltet');
+insert into tap (zeile) select table_privs_are('private', 'mail_lauf', 'anon', array[]::text[],
+  'anon hat keine Rechte auf mail_lauf');
+insert into tap (zeile) select table_privs_are('private', 'mail_lauf', 'authenticated', array[]::text[],
+  'authenticated hat keine Rechte auf mail_lauf');
+insert into tap (zeile) select table_privs_are('private', 'mail_lauf', 'public', array[]::text[],
+  'PUBLIC hat keine Rechte auf mail_lauf');
+
 insert into tap (zeile) select is_definer('public', 'mail_abholen', array['integer'],
   'mail_abholen laeuft als security definer');
 insert into tap (zeile) select is_definer('public', 'mail_quittieren', array['uuid', 'text', 'text'],
@@ -937,6 +951,49 @@ insert into tap (zeile) select ok(
                  and e ->> 'id' in ('88888888-8888-4888-8888-0000000034c8',
                                     '88888888-8888-4888-8888-0000000034c9')),
   'A14: keine der beiden wird geliefert');
+
+-- ---------------------------------------------------------------------------
+-- L1, L2: mail_abholen vermerkt jeden Lauf in private.mail_lauf, auch ohne
+-- faellige Zeile, und haelt die Tabelle einzeilig
+-- (20261127120200_mail_versand_lauf.sql, Signal versand_steht in 341, E3).
+-- ---------------------------------------------------------------------------
+
+delete from private.mail_lauf;
+insert into tap (zeile) select is(
+  (select count(*)::integer from private.mail_ausgang m where private.mail_faellig(m, clock_timestamp())),
+  0, 'L1: Vorbedingung, nichts ist faellig');
+
+do $l1$
+begin
+  set local role service_role;
+  perform pg_temp.rufe('l1', 'public.mail_abholen(20)');
+  reset role;
+end
+$l1$;
+
+insert into tap (zeile) select is((select wert from ergebnis where schluessel = 'l1'), '[]'::jsonb,
+  'L1: der Lauf liefert nichts');
+insert into tap (zeile) select ok(
+  (select l.letzter_lauf_am > clock_timestamp() - interval '1 minute' from private.mail_lauf l),
+  'L1: und ist trotzdem vermerkt, mit der Uhr des Laufs');
+
+update private.mail_lauf set letzter_lauf_am = now() - interval '2 hours';
+
+do $l2$
+begin
+  set local role service_role;
+  perform pg_temp.rufe('l2', 'public.mail_abholen(20)');
+  reset role;
+end
+$l2$;
+
+insert into tap (zeile) select ok(
+  (select count(*) = 1 and bool_and(l.letzter_lauf_am > clock_timestamp() - interval '1 minute')
+     from private.mail_lauf l),
+  'L2: ein zweiter Lauf ueberschreibt den alten Vermerk, die Tabelle bleibt einzeilig');
+insert into tap (zeile) select throws_ok(
+  $$insert into private.mail_lauf (id, letzter_lauf_am) values (false, now())$$,
+  '23514', null, 'L2: eine zweite Zeile verhindert die Bedingung mail_lauf_einzeilig');
 
 -- ---------------------------------------------------------------------------
 -- V1 bis V3: der Angleich-Trigger

@@ -1575,7 +1575,7 @@ export type Database = {
         Args: { p_ergebnis: string; p_fehler: string; p_id: string }
         Returns: Json
       }
-      mail_stoerungen: { Args: never; Returns: number }
+      mail_stoerungen: { Args: never; Returns: Json }
       mail_testmail_senden: {
         Args: { p_kennung: string; p_profil_id: string }
         Returns: Json

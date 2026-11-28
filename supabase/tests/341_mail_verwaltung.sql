@@ -103,6 +103,12 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select is(
   (select provolatile::text from pg_proc where oid = to_regprocedure('public.mail_stoerungen()')),
   's', 'mail_stoerungen ist stable');
+insert into tap (zeile) select is(
+  pg_get_function_result(to_regprocedure('public.mail_stoerungen()')),
+  'jsonb', 'mail_stoerungen liefert ein Objekt (20261127120200)');
+insert into tap (zeile) select ok(
+  not has_function_privilege('public', to_regprocedure('public.mail_stoerungen()'), 'EXECUTE'),
+  'PUBLIC ruft mail_stoerungen nicht, auch nach drop und create');
 
 -- ---------------------------------------------------------------------------
 -- S1: einschalten ohne und mit Adresse
@@ -356,7 +362,7 @@ begin
 end
 $e1$;
 
-insert into tap (zeile) select is((select wert from ergebnis where schluessel = 'e1_stoerungen'), '1'::jsonb,
+insert into tap (zeile) select is((select wert -> 'gescheitert' from ergebnis where schluessel = 'e1_stoerungen'), '1'::jsonb,
   'E1: mail_stoerungen zaehlt nur die gescheiterte Zeile der letzten sieben Tage');
 insert into tap (zeile) select is((select wert from ergebnis where schluessel = 'e1_erneut'), '1'::jsonb,
   'E1: mails_erneut_versuchen macht genau sie wieder faellig');
@@ -368,6 +374,163 @@ insert into tap (zeile) select ok(
   (select m.versuche = 5 and m.letzter_versuch_am is not null from private.mail_ausgang m
     where m.id = '88888888-8888-4888-8888-0000000034e7'),
   'E1: die alte bleibt unveraendert');
+
+-- ---------------------------------------------------------------------------
+-- E3: versand_steht (20261127120200_mail_versand_lauf.sql). An heisst: eine
+-- Zeile ist seit ueber 30 Minuten faellig UND der letzte Lauf von
+-- mail_abholen fehlt oder ist aelter. Jeder Fall setzt den Lauf selbst; der
+-- echte Stand in dev spielt keine Rolle. Abstaende in Stunden, nicht knapp
+-- an der Grenze.
+-- ---------------------------------------------------------------------------
+
+delete from private.mail_ausgang;
+delete from private.mail_lauf;
+
+do $e3a$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_leer', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3a$;
+
+-- W: wartet seit zwei Stunden, nie abgeholt.
+insert into private.mail_ausgang (id, anlass, bezug_id, empfaenger_id, adresse, angelegt_am)
+values ('88888888-8888-4888-8888-0000000034a1', 'test', '88888888-8888-4888-8888-0000000034b1',
+        (select id from profil where name = 'anna'), 'anna.mail@example.org', now() - interval '2 hours');
+
+do $e3b$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_an', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3b$;
+
+insert into private.mail_lauf (id, letzter_lauf_am) values (true, now());
+
+do $e3c$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_lauf', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3c$;
+
+update private.mail_lauf set letzter_lauf_am = now() - interval '2 hours';
+
+do $e3d$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_alt', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3d$;
+
+-- W ist erst fuenf Minuten alt: Der Anstoss ist womoeglich noch unterwegs.
+update private.mail_ausgang set angelegt_am = now() - interval '5 minutes'
+ where id = '88888888-8888-4888-8888-0000000034a1';
+
+do $e3e$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_jung', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3e$;
+
+-- G gescheitert, R4 im Abstand von 135 Minuten: Beide sind nicht faellig, der
+-- Zeitplan stoesst ihretwegen nicht an, ein alter Lauf ist dann gesund.
+delete from private.mail_ausgang;
+insert into private.mail_ausgang (id, anlass, bezug_id, empfaenger_id, adresse, angelegt_am,
+                                  versuche, letzter_versuch_am, letzter_fehler)
+values
+  ('88888888-8888-4888-8888-0000000034a2', 'test', '88888888-8888-4888-8888-0000000034b2',
+   (select id from profil where name = 'anna'), 'anna.mail@example.org', now() - interval '1 day',
+   5, now() - interval '20 hours', 'Das Postfach ist noch nicht eingerichtet.'),
+  ('88888888-8888-4888-8888-0000000034a3', 'test', '88888888-8888-4888-8888-0000000034b3',
+   (select id from profil where name = 'anna'), 'anna.mail@example.org', now() - interval '3 hours',
+   4, now() - interval '60 minutes', 'Das Postfach ist nicht erreichbar.');
+
+do $e3f$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_ruhig', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3f$;
+
+-- R1: ein Versuch vor 60 Minuten, Abstand 5 Minuten, also seit 55 Minuten faellig.
+insert into private.mail_ausgang (id, anlass, bezug_id, empfaenger_id, adresse, angelegt_am,
+                                  versuche, letzter_versuch_am, letzter_fehler)
+values ('88888888-8888-4888-8888-0000000034a4', 'test', '88888888-8888-4888-8888-0000000034b4',
+        (select id from profil where name = 'anna'), 'anna.mail@example.org', now() - interval '3 hours',
+        1, now() - interval '60 minutes', 'Das Postfach ist nicht erreichbar.');
+
+do $e3g$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_r1', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3g$;
+
+delete from private.mail_ausgang where id = '88888888-8888-4888-8888-0000000034a4';
+
+-- Erneut versuchen setzt G auf versuche 0 zurueck, angelegt_am bleibt. Bis die
+-- Funktion abholt, steht der Versand zu Recht; danach nicht mehr, obwohl G
+-- offen bleibt. anna ist dafuer Empfaengerin, sonst schloesse das Abholen G.
+create temporary table anna_vorher as
+select np.email, np.mails_empfangen from public.nutzer_profil np where np.id = (select id from profil where name = 'anna');
+update public.nutzer_profil set email = 'anna.mail@example.org', mails_empfangen = true
+ where id = (select id from profil where name = 'anna');
+
+do $e3h$
+begin
+  set local role authenticated;
+  perform pg_temp.rufe('e3_erneut', 'public.mails_erneut_versuchen()');
+  perform pg_temp.rufe('e3_vor_abholen', 'public.mail_stoerungen()');
+  reset role;
+  set local role service_role;
+  perform public.mail_abholen(20);
+  reset role;
+  set local role authenticated;
+  perform pg_temp.rufe('e3_nach_abholen', 'public.mail_stoerungen()');
+  reset role;
+end
+$e3h$;
+
+insert into tap (zeile) select is((select wert from ergebnis where schluessel = 'e3_leer'),
+  '{"gescheitert": 0, "versand_steht": false}'::jsonb,
+  'E3: ohne offene Zeile steht nichts, auch ohne jeden Lauf');
+insert into tap (zeile) select is((select wert -> 'versand_steht' from ergebnis where schluessel = 'e3_an'), 'true'::jsonb,
+  'E3: eine Zeile wartet seit zwei Stunden, kein Lauf vermerkt: der Versand steht');
+insert into tap (zeile) select is((select wert -> 'versand_steht' from ergebnis where schluessel = 'e3_lauf'), 'false'::jsonb,
+  'E3: nach einem eben vermerkten Lauf steht er nicht');
+insert into tap (zeile) select is((select wert -> 'versand_steht' from ergebnis where schluessel = 'e3_alt'), 'true'::jsonb,
+  'E3: liegt der Lauf zwei Stunden zurueck, steht er wieder');
+insert into tap (zeile) select is((select wert -> 'versand_steht' from ergebnis where schluessel = 'e3_jung'), 'false'::jsonb,
+  'E3: eine erst fuenf Minuten alte Zeile loest nichts aus');
+insert into tap (zeile) select is((select wert from ergebnis where schluessel = 'e3_ruhig'),
+  '{"gescheitert": 1, "versand_steht": false}'::jsonb,
+  'E3: eine gescheiterte Zeile und eine im Abstand von 135 Minuten loesen nichts aus');
+insert into tap (zeile) select is((select wert -> 'versand_steht' from ergebnis where schluessel = 'e3_r1'), 'true'::jsonb,
+  'E3: eine Zeile, die seit 55 Minuten wieder faellig ist, loest es aus');
+insert into tap (zeile) select is((select wert from ergebnis where schluessel = 'e3_erneut'), '1'::jsonb,
+  'E3: erneut versucht wird genau G');
+insert into tap (zeile) select is((select wert -> 'versand_steht' from ergebnis where schluessel = 'e3_vor_abholen'), 'true'::jsonb,
+  'E3: nach „Erneut versuchen“ und vor dem Abholen steht der Versand (der Lauf ist zwei Stunden alt)');
+insert into tap (zeile) select is((select wert -> 'versand_steht' from ergebnis where schluessel = 'e3_nach_abholen'), 'false'::jsonb,
+  'E3: nach dem Abholen nicht mehr');
+insert into tap (zeile) select ok(
+  (select m.versendet_am is null and m.verworfen_am is null and m.versuche = 1
+     from private.mail_ausgang m where m.id = '88888888-8888-4888-8888-0000000034a2'),
+  'E3: obwohl G offen bleibt: abgeholt, ein Versuch, noch ohne Quittung');
+
+update public.nutzer_profil np set email = v.email, mails_empfangen = v.mails_empfangen
+  from anna_vorher v
+ where np.id = (select id from profil where name = 'anna');
+delete from private.mail_ausgang;
 
 update public.nutzer_profil set rolle = 'verwalter' where id = (select id from profil where name = 'anna');
 
