@@ -113,23 +113,75 @@ am Mailversand.
 **Reihenfolge je Projekt.** In prod nur auf ausdrückliches Wort des
 Projektinhabers und vollständig **vor** dem Merge:
 
-1. **Migrationen** wie unter „Eine Etappe nach prod bringen“:
-   `20261127120000_mails_aus_der_app.sql` und
-   `20261127120100_mail_veraltet_schliessen.sql`. Die CLI 3.x verlangt
-   `--remote` (ohne Wert das verknüpfte Projekt) und für den echten Lauf
-   `--yes`; die älteren Abschnitte dieses Runbooks zeigen noch `--linked`.
+1. **Migrationen** `20261127120000_mails_aus_der_app.sql` und
+   `20261127120100_mail_veraltet_schliessen.sql`, in zwei Ausflügen nach dem
+   Muster aus „Eine Etappe nach prod bringen“. Jeder Ausflug ist **ein**
+   Aufruf: Der `trap` feuert am Ende dieser Shell und schützt keine zweite
+   (in Claude Code ist jeder Bash-Aufruf eine neue Shell). Die Blöcke laufen
+   als `bash … <<'EOF'`, damit ein `exit` die innere Shell beendet und nicht
+   das Terminal. Probe am 28.11.2026 in dev mit der dev-Referenz an Stelle von
+   prod: Verknüpfen, Prüfung der Referenz, Trockenlauf, Liste, Zählung und
+   `trap: swgzdjwxedstqaednphx` am Ende liefen durch.
+
+   **Ausflug A, nur ansehen:**
 
    ```sh
-   npx supabase@latest db push --remote --dry-run   # genau diese beiden Dateien, nichts Älteres
-   npx supabase@latest db push --remote --yes
+   bash -euo pipefail <<'EOF'
+   export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+   [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1            # Existenz prüfen, nie den Wert
+   trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
+   npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
+   [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
+   npx supabase@latest db push --remote --dry-run </dev/null
+   npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+   node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100
+   EOF
    ```
 
-   Gegen prod sind Trockenlauf und Push je **ein** Bash-Aufruf mit `trap`, der
-   dev zurückverknüpft. Danach in prod lesend nachmessen, dass Erweiterungen,
-   Rechte und Zeitplan stehen wie in dev. **Mit ausdrücklicher Referenz**
-   (`--remote=<ref>`, ohne Verknüpfung, gemessen am 28.11.2026): Ein blankes
-   `--remote` läse nach dem `trap` wieder dev und wäre immer grün. Die Zeile
-   `Target: project …` der CLI muss das Zielprojekt nennen.
+   Weiter nur, wenn alles davon stimmt: Die Ausgabe des Trockenlaufs nennt
+   `"project_ref":"cvyvclvxoiozyskdlgxg"` und unter `migrations` genau die
+   beiden Versionen. Das Prüfskript nimmt beliebig viele erwartete Versionen und
+   meldet `ok {…"offen":["20261127120000","20261127120100"],"fern":0,"ab":0}`
+   mit Rückgabewert 0. Jede ferne Version ohne Datei und jedes
+   `local != remote` ist ein Abbruch. `migration list` gibt auch mit
+   `-o json` eine Tabelle aus; das Skript liest beide Formen (gemessen in dev:
+   83 Zeilen, dort `offen []`, weil beide schon eingespielt sind). Am Ende muss
+   `trap: swgzdjwxedstqaednphx` stehen.
+
+   **Ausflug B, einspielen:**
+
+   ```sh
+   bash -euo pipefail <<'EOF'
+   export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+   [ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1
+   trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
+   npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
+   [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
+   npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+   node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100
+   npx supabase@latest db push --remote --yes </dev/null
+   npx supabase@latest db query --remote=cvyvclvxoiozyskdlgxg --read-only -o json "select (select count(*) from supabase_migrations.schema_migrations where version in ('20261127120000','20261127120100')) as neu, (select count(*) from private.mail_ausgang) as postausgang, (select count(*) from cron.job where jobname = 'mail-versand-netz') as zeitplan, (select count(*) from public.nutzer_profil where mails_empfangen) as eingeschaltet, (select count(*) from vault.secrets where name like 'mail_versand_%') as vault" </dev/null
+   npm run --silent db:abbild > ae_localdocs/abbild-prod.txt
+   [ "$(wc -l < ae_localdocs/abbild-prod.txt)" -gt 1000 ] || { echo "Abbild zu kurz, Token fehlt?"; exit 1; }
+   EOF
+   ```
+
+   Erwartet direkt nach dem Push: `neu 2`, `postausgang 0`, `zeitplan 1`,
+   `eingeschaltet 0`, `vault 0` (Vault kommt erst mit Schritt 3). In dev am
+   28.11.2026, wo alles schon steht: `neu 2`, `postausgang 0`, `zeitplan 1`,
+   `eingeschaltet 0`, `vault 2`. Danach, wieder auf dev, das Abbild von dev
+   ziehen und vergleichen (Abschnitt „Strukturabgleich“):
+
+   ```sh
+   npm run --silent db:abbild > ae_localdocs/abbild-dev.txt
+   diff ae_localdocs/abbild-dev.txt ae_localdocs/abbild-prod.txt   # erwartet nur: erweiterung pgtap
+   ```
+
+   Dann in prod lesend nachmessen, dass Erweiterungen, Rechte und Zeitplan
+   stehen wie in dev. **Mit ausdrücklicher Referenz** (`--remote=<ref>`, ohne
+   Verknüpfung, gemessen am 28.11.2026): Ein blankes `--remote` läse nach dem
+   `trap` wieder dev und wäre immer grün. Die Zeile `Target: project …` der CLI
+   muss das Zielprojekt nennen.
 
    ```sh
    npx supabase@latest db query --remote=<ref> --read-only -o json "select (select string_agg(e.extname || ' ' || e.extversion || ' in ' || e.extnamespace::regnamespace::text, '; ' order by e.extname) from pg_extension e where e.extname in ('pg_net','pg_cron')) as erweiterungen, (select n.nspacl::text from pg_namespace n where n.nspname = 'net') as net_acl, (select n.nspacl::text from pg_namespace n where n.nspname = 'cron') as cron_acl, has_schema_privilege('anon','cron','usage') as anon_cron, has_schema_privilege('authenticated','cron','usage') as auth_cron, (select string_agg(j.jobname || ' ' || j.schedule || ' ' || j.command, '; ') from cron.job j) as zeitplan"
@@ -313,6 +365,10 @@ npx supabase db push --linked --dry-run    # erst sehen, was liefe
 npx supabase db push --linked
 ```
 
+**Stand 28.11.2026 (CLI 3.x):** `db push` heißt jetzt `--remote` statt
+`--linked` und braucht für den echten Lauf `--yes`. Die gültigen Befehle, auch
+für prod, stehen unter „Eine Etappe nach prod bringen“.
+
 Ein **Datenbankpasswort wird nicht gebraucht**: Die CLI legt sich ueber die
 Management-API eine temporaere Login-Rolle an — man sieht es an der Zeile
 `Initialising login role...`. Sie laeuft als `postgres`.
@@ -411,16 +467,51 @@ baut aus dem Repository; `supabase db push` laeuft in keinem Automatismus. Die
 Migrationen muessen deshalb **vor** dem Merge nach prod, nicht danach — sonst
 laedt eine Oberflaeche, die Tabellen erwartet, die es dort nicht gibt.
 
+**Seit CLI 3.x (Stand 28.11.2026) in zwei Ausflügen, jeder ein Aufruf mit
+`trap`.** `db push` verlangt `--remote` (ohne Wert das verknüpfte Projekt; ohne
+die Angabe zielt es auf einen lokalen Stack) und für den echten Lauf `--yes`.
+Ein `trap` schützt nur die Shell, in der er gesetzt ist; deshalb liegt jeder
+Ausflug ganz in einem `bash … <<'EOF'`. Ausflug A sieht nur an, dann wird
+gelesen; Ausflug B spielt ein. `<versionen>` sind die neuen Migrationsversionen
+der Etappe, mit Leerzeichen getrennt; das Prüfskript nimmt beliebig viele.
+
 ```sh
-export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
-npx supabase link --project-ref <prod-ref>
-npx supabase db push --linked --dry-run   # erst ansehen
-npx supabase db push --linked
-npx supabase link --project-ref <dev-ref> # zurueck auf dev, sonst laufen die
-                                          # naechsten Tests gegen prod
+# Ausflug A: nur ansehen
+bash -euo pipefail <<'EOF'
+export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+[ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1
+trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
+npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
+[ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
+npx supabase@latest db push --remote --dry-run </dev/null
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt <versionen>
+EOF
+
+# Ausflug B: einspielen, erst wenn A stimmt
+bash -euo pipefail <<'EOF'
+export SUPABASE_ACCESS_TOKEN="$(cat ae_localdocs/superbase-token)"
+[ -n "$SUPABASE_ACCESS_TOKEN" ] || exit 1
+trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/dev/null 2>&1; echo "trap: $(cat supabase/.temp/project-ref)"' EXIT
+npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
+[ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt <versionen>
+npx supabase@latest db push --remote --yes </dev/null
+npm run --silent db:abbild > ae_localdocs/abbild-prod.txt
+[ "$(wc -l < ae_localdocs/abbild-prod.txt)" -gt 1000 ] || { echo "Abbild zu kurz, Token fehlt?"; exit 1; }
+EOF
 ```
 
-Der letzte Schritt ist kein Beiwerk: `npm run test:db` legt Daten an und rollt
+Abbruch, wenn der Trockenlauf nicht `"project_ref":"cvyvclvxoiozyskdlgxg"` und
+genau die erwarteten Versionen nennt, wenn das Prüfskript nicht mit `ok` endet
+(eine ferne Version ohne Datei oder `local != remote` heißt: nicht pushen) oder
+wenn am Ende nicht `trap: swgzdjwxedstqaednphx` steht. Ein konkretes Beispiel
+mit Zählung nach dem Push steht unter „Mails aus der App“ (1.1, Schritt 1).
+`migration list` gibt auch mit `-o json` eine Tabelle aus; das Skript liest
+beide Formen.
+
+Der letzte Schritt jedes Ausflugs, der `trap`, ist kein Beiwerk: `npm run test:db` legt Daten an und rollt
 sie zurueck — gegen prod waere das ein veraendernder Test gegen Produktion, den
 CLAUDE.md ausschliesst. Nach jedem Ausflug nach prod wird die Verknuepfung
 zurueckgestellt.

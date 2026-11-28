@@ -87,14 +87,26 @@ Guard — nie durch die Oberflaeche.
   (Spezifikation 3.23, seit 28.11.2026; der Hook oben laeuft in der
   Datenbank und ist keine). Sie ist Code ausserhalb der Datenbank mit einem
   Geheimnis (SMTP-Passwort), und deshalb ist sie eng geschnitten: Sie
-  **entscheidet nichts**. Empfaenger, Anlass und Zahlen kommen allein aus
-  `public.mail_abholen`, Texte und PDF allein aus `src/lib/mailinhalt.ts`;
+  **entscheidet nichts** ausser der dev-Liste (naechster Punkt). Empfaenger,
+  Anlass und Zahlen kommen allein aus `public.mail_abholen`, Texte und PDF
+  allein aus `src/lib/mailinhalt.ts`;
   quittiert wird ueber `public.mail_quittieren`. Beide Funktionen tragen
   `revoke all ... from public, anon, authenticated` und genau ein
   `grant execute ... to service_role`. **Die Grenze zieht der Code der
-  Funktion:** `service_role` selbst umgeht RLS und duerfte weit mehr. Wer der Funktion eine eigene Regel
-  gibt (einen Empfaenger, einen Satz, eine Zahl), baut den Fehler, den diese
-  Ausnahme ausschliessen soll.
+  Funktion:** `service_role` selbst umgeht RLS und duerfte weit mehr. Wer der
+  Funktion eine eigene Regel gibt (einen Empfaenger, einen Satz, eine Zahl),
+  baut den Fehler, den diese Ausnahme ausschliessen soll.
+- **Wo ihr Guard steht:** Die JWT-Pruefung des Gateways ist aus
+  (`verify_jwt = false` unter `[functions.mail-versand]` in
+  `supabase/config.toml`; keine Person ruft sie). Den Guard traegt die Funktion
+  selbst: Sie vergleicht den Kopf `x-mail-schluessel` in konstanter Zeit mit
+  ihrem Secret `MAIL_SCHLUESSEL`, dem geteilten Schluessel aus Vault, den
+  `private.mail_versand_anstossen` mitschickt; sonst 401 mit leerem Rumpf
+  (`index.ts`). **Die einzige eigene Regel ist die Positivliste in dev**
+  (`MAIL_POSITIVLISTE`, wirksam, solange `MAIL_UMGEBUNG` nicht genau `prod`
+  ist): Sie schliesst eine Zeile ohne Versand („In dev nicht freigegeben“),
+  ist also eine Bremse, die Versand nur verhindert, nie einen Empfaenger oder
+  Text hinzufuegt (`versand.ts`, `freigegeben`).
 - Ihre Secrets und die Vault-Eintraege setzt **nur**
   `node scripts/mail-konfig.mjs <dev|prod> --setzen`, per `fetch` an die
   Management-API; nie `supabase secrets set NAME=WERT` (der Wert stuende in

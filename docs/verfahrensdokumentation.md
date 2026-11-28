@@ -711,8 +711,11 @@ Versandfunktion:
   steht in der Datenbank; die Funktion setzt Text und PDF und verschickt. Ihre
   einzige eigene Regel gilt im Entwicklungsprojekt: Dort geht eine Mail nur an
   freigegebene Adressen.
-- Das Passwort des Vereinspostfachs liegt nur bei der Funktion, nicht im
-  Programmcode, nicht in der Oberfläche und nicht in der Datenbank.
+- Das Passwort des Vereinspostfachs liegt als Geheimnis der Funktion beim
+  Anbieter und in einer lokalen Einrichtungsdatei des Systembetreuers, die nie
+  ins Repository gelangt (`ae_localdocs/mail-postfach.json`, von Git
+  ignoriert). Es steht nicht im Programmcode, nicht in der Oberfläche und nicht
+  in der Datenbank.
 
 Der **Postausgang** (`mail_ausgang`) trägt für angemeldete Nutzer **gar kein
 Recht**, weder zum Lesen noch zum Schreiben, wie `kassenzettel_zuordnung`. Ein
