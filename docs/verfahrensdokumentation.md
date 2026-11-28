@@ -1022,7 +1022,12 @@ fünf Jahren noch finden kann.
   ging (Profil und Kontaktadresse), wann, wie oft versucht wurde und mit
   welchem Ergebnis. Den Inhalt hält er nicht fest; er entsteht beim Versand aus
   der Datenbank. Eine Mail kann in seltenen Fällen doppelt ankommen, wenn nach
-  dem Versand die Rückmeldung scheitert; verloren geht dabei nichts. Der
+  dem Versand die Rückmeldung scheitert; verloren geht dabei nichts. Dazu hält
+  die Datenbank fest, wann die Versandfunktion zuletzt Mails abgeholt hat.
+  Wartet eine Mail länger als eine halbe Stunde, ohne dass abgeholt wurde,
+  sehen Admins auf der Seite „Abrechnung“ „Der Mailversand läuft nicht.“; eine
+  gescheiterte Mail zählt dort ebenso, auch wenn ihre Daten nicht zur
+  Versandfunktion passen. Der
   Mailtext nennt keine erfasste Person, das PDF zeigt die Namen, wie die
   Empfänger sie in der Anwendung ohnehin sehen.
 - **Ausdrucke** — Zählliste, Inventur und Monatsabschluss als druckbare Seiten.

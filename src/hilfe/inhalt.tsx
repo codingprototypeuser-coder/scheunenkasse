@@ -796,8 +796,8 @@ export const HILFE = {
           sicher: Er erzeugt keine zweite Abrechnung.
         </li>
         <li>
-          Konnten Mails nicht zugestellt werden, steht das für Admins oben auf
-          der Seite.
+          Konnten Mails nicht zugestellt werden oder läuft der Mailversand
+          nicht, steht das für Admins oben auf der Seite.
         </li>
       </ul>
     ),

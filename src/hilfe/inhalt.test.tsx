@@ -456,9 +456,9 @@ describe('HILFE zu den Mails aus der App (3.23)', () => {
     expect(karte(HILFE.nutzer)).toContain('In seltenen Fällen kommt eine Mail doppelt an')
   })
 
-  it('sagt bei der Abrechnung, wo Admins von nicht zugestellten Mails erfahren', () => {
+  it('sagt bei der Abrechnung, wo Admins von nicht zugestellten Mails und einem stehenden Versand erfahren', () => {
     expect(karte(HILFE.abschluss)).toContain(
-      'Konnten Mails nicht zugestellt werden, steht das für Admins oben auf der Seite.',
+      'Konnten Mails nicht zugestellt werden oder läuft der Mailversand nicht, steht das für Admins oben auf der Seite.',
     )
   })
 })
