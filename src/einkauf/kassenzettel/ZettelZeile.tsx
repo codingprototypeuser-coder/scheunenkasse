@@ -77,6 +77,12 @@ export function ZettelZeile({
 
       <p className="text-sm text-text-schwach">
         <span id={gelesenId}>Gelesen: {posten.text}</span>
+        {posten.menge !== null && (
+          <span>
+            {' '}
+            · {posten.menge.anzahl} × <Betrag cent={posten.menge.einzelCent} />
+          </span>
+        )}
         {posten.marken.length > 0 && (
           <>
             {' '}

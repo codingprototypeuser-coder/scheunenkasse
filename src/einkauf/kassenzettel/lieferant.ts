@@ -41,17 +41,42 @@ export function namensvorschlag(kopf: readonly string[]): string {
 }
 
 /**
- * Der eine aktive Lieferant, dessen Namenswoerter (ab vier Buchstaben, mindestens
- * eines) alle im Vorlagennamen stehen (E-P5). Jedes Wort, nicht irgendeines:
- * Beide Geschaefte heissen "... Friesack".
+ * Alle Lieferanten, aktiv oder nicht, deren Namenswoerter (ab vier Buchstaben,
+ * mindestens eines) alle im Vorlagennamen stehen (E-P5). Jedes Wort, nicht
+ * irgendeines: Beide Geschaefte heissen "... Friesack".
  */
-export function lieferantAusVorlage(vorlagenname: string, lieferanten: readonly ZettelLieferant[]): string | null {
+export function passendeLieferanten(vorlagenname: string, lieferanten: readonly ZettelLieferant[]): ZettelLieferant[] {
   const folge = buchstabenfolge(vorlagenname)
-  const treffer = lieferanten.filter((l) => {
+  return lieferanten.filter((l) => {
     const woerter = namenswoerter(l.name)
-    return l.aktiv && woerter.length > 0 && woerter.every((wort) => folge.includes(wort))
+    return woerter.length > 0 && woerter.every((wort) => folge.includes(wort))
   })
+}
+
+/** Der eine aktive Lieferant, der nach passendeLieferanten zum Vorlagennamen passt, sonst null. */
+export function lieferantAusVorlage(vorlagenname: string, lieferanten: readonly ZettelLieferant[]): string | null {
+  const treffer = passendeLieferanten(vorlagenname, lieferanten).filter((l) => l.aktiv)
   return treffer.length === 1 ? (treffer[0]?.id ?? null) : null
+}
+
+/**
+ * Der Satz unter dem Feld (N2-3), sonst null. Er erklaert nur ein
+ * vorgewaehltes oder ein leeres Feld; eine Wahl von Hand, aus der Vorgabe oder
+ * nach "neu anlegen" bekommt keinen.
+ */
+export function hinweisZumGeschaeft(
+  geschaeft: string | null,
+  wahl: { lieferantId: string; lieferantAusKopf: boolean },
+  lieferanten: readonly ZettelLieferant[],
+): string | null {
+  const vorlage = geschaeft === null ? null : vorlageVon(geschaeft)
+  if (vorlage === null) return wahl.lieferantAusKopf ? 'aus dem Kopf erkannt' : null
+  if (wahl.lieferantAusKopf) return 'Erkannt am Kassenzettel.'
+  if (wahl.lieferantId !== '') return null
+  const name = vorlage.name
+  return passendeLieferanten(name, lieferanten).length === 0
+    ? `Kassenzettel von „${name}“. Dieses Geschäft gibt es noch nicht.`
+    : `Kassenzettel von „${name}“.`
 }
 
 /** Name fuer "Lieferant neu anlegen": vorlage.name, sonst namensvorschlag(kopf). */

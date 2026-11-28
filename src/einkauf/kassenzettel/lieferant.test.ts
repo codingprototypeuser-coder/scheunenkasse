@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
-import { lieferantAusVorlage, lieferantVorschlag, namensvorschlag, namensvorschlagFuer } from './lieferant'
+import {
+  hinweisZumGeschaeft,
+  lieferantAusVorlage,
+  lieferantVorschlag,
+  namensvorschlag,
+  namensvorschlagFuer,
+  passendeLieferanten,
+} from './lieferant'
 import type { ZettelLieferant } from './typen'
 import { leseZettelMitVorlagen } from './wahl'
 
@@ -83,5 +90,45 @@ describe('namensvorschlagFuer', () => {
     expect(z.vorlage).toBeNull()
     expect(z.geschaeft).toBe('getraenkehaus-friesack')
     expect(namensvorschlagFuer(z)).toBe('Getränkehaus Friesack')
+  })
+})
+
+describe('passendeLieferanten', () => {
+  it('nennt aktive und inaktive Treffer, nach der Wortregel', () => {
+    const haus: ZettelLieferant = { id: 'l3', name: 'Getränkehaus Friesack', aktiv: false }
+    const aldi: ZettelLieferant = { id: 'l1', name: 'Aldi', aktiv: true }
+    expect(passendeLieferanten('Getränkehaus Friesack', [haus, aldi])).toEqual([haus])
+  })
+})
+
+describe('hinweisZumGeschaeft', () => {
+  const haus: ZettelLieferant = { id: 'l3', name: 'Getränkehaus Friesack', aktiv: true }
+  const aldi: ZettelLieferant = { id: 'l1', name: 'Aldi', aktiv: true }
+  const lang = 'Kassenzettel von „Getränkehaus Friesack“. Dieses Geschäft gibt es noch nicht.'
+  const kurz = 'Kassenzettel von „Getränkehaus Friesack“.'
+  const GH = 'getraenkehaus-friesack'
+
+  it('H1: ohne Geschaeft nur der Kopfsatz, und nur bei Kopf', () => {
+    expect(hinweisZumGeschaeft(null, { lieferantId: '', lieferantAusKopf: true }, [aldi])).toBe('aus dem Kopf erkannt')
+    expect(hinweisZumGeschaeft(null, { lieferantId: '', lieferantAusKopf: false }, [aldi])).toBeNull()
+  })
+  it('H2: aus der Vorlage vorgewaehlt', () => {
+    expect(hinweisZumGeschaeft(GH, { lieferantId: 'l3', lieferantAusKopf: true }, [haus])).toBe('Erkannt am Kassenzettel.')
+  })
+  it('H3: leer und kein Treffer', () => {
+    expect(hinweisZumGeschaeft(GH, { lieferantId: '', lieferantAusKopf: false }, [aldi])).toBe(lang)
+  })
+  it('H4: leer und das Passende ist inaktiv (Review Focus 2)', () => {
+    expect(hinweisZumGeschaeft(GH, { lieferantId: '', lieferantAusKopf: false }, [{ ...haus, aktiv: false }])).toBe(kurz)
+  })
+  it('H5: leer und mehrere passen (Review Focus 2)', () => {
+    const zweites: ZettelLieferant = { id: 'l6', name: 'Getränkehaus', aktiv: true }
+    expect(hinweisZumGeschaeft(GH, { lieferantId: '', lieferantAusKopf: false }, [haus, zweites])).toBe(kurz)
+  })
+  it('H6: von Hand gewaehlt, kein Satz', () => {
+    expect(hinweisZumGeschaeft(GH, { lieferantId: 'l1', lieferantAusKopf: false }, [aldi, haus])).toBeNull()
+  })
+  it('H7: unbekannte Kennung wie ohne Geschaeft', () => {
+    expect(hinweisZumGeschaeft('unbekannt', { lieferantId: '', lieferantAusKopf: true }, [aldi])).toBe('aus dem Kopf erkannt')
   })
 })

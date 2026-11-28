@@ -59,6 +59,7 @@ interface Optionen {
   doppelt?: { lieferdatum: string; summeCent: number } | null
   /** Die Getraenke nur fuer die Komponente; uebernimm rechnet weiter mit allen. */
   getraenke?: readonly ZettelGetraenk[]
+  lieferanten?: readonly ZettelLieferant[]
 }
 
 /**
@@ -78,7 +79,7 @@ function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
 
   function Huelle() {
     const [zustand, verteile] = useReducer(pruefReducer, null, () =>
-      start.reduce(pruefReducer, startZustand(gelesen, vorgabe, LIEFERANTEN)))
+      start.reduce(pruefReducer, startZustand(gelesen, vorgabe, optionen.lieferanten ?? LIEFERANTEN)))
     useEffect(() => {
       griff.verteile = verteile
     }, [verteile])
@@ -88,7 +89,7 @@ function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
         zettel={gelesen}
         zustand={zustand}
         verteile={verteile}
-        lieferanten={LIEFERANTEN}
+        lieferanten={optionen.lieferanten ?? LIEFERANTEN}
         getraenke={optionen.getraenke ?? GETRAENKE}
         uebernahme={uebernahme}
         ladeHinweis={optionen.ladeHinweis ?? null}
@@ -542,5 +543,30 @@ describe('KassenzettelPruefen: Warnung vor doppelter Erfassung', () => {
   it('zeigt ohne doppelt keinen solchen Satz', () => {
     zeige(fixture('lidl-2018'))
     expect(screen.queryByText(/Ist das derselbe Kassenzettel/)).toBeNull()
+  })
+})
+
+describe('KassenzettelPruefen: Satz zum erkannten Geschäft (N2-3)', () => {
+  const haus: ZettelLieferant = { id: 'l3', name: 'Getränkehaus Friesack', aktiv: true }
+  const gh = (): GelesenerZettel => ({ ...fixture('lidl-2018'), geschaeft: 'getraenkehaus-friesack' })
+
+  it('P1: vorgewählt aus der Vorlage steht „Erkannt am Kassenzettel.“ am Feld, ohne Status', () => {
+    zeige(gh(), { lieferanten: [haus] })
+    const hinweis = screen.getByText('Erkannt am Kassenzettel.')
+    expect(lieferant().getAttribute('aria-describedby')).toBe(hinweis.id)
+    expect(screen.queryByText('aus dem Kopf erkannt')).toBeNull()
+    // Der Sperrsatz der offenen Zeilen waere sonst der einzige Status.
+    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('P2: leer und ohne Treffer steht der lange Satz', () => {
+    zeige(gh(), { lieferanten: [{ id: 'l1', name: 'Aldi', aktiv: true }] })
+    expect(screen.getByText('Kassenzettel von „Getränkehaus Friesack“. Dieses Geschäft gibt es noch nicht.')).toBeDefined()
+  })
+
+  it('P3: leer und inaktiv steht nur der kurze Satz (Review Focus 2)', () => {
+    zeige(gh(), { lieferanten: [{ ...haus, aktiv: false }] })
+    expect(screen.getByText(/^Kassenzettel von/).textContent).toBe('Kassenzettel von „Getränkehaus Friesack“.')
   })
 })

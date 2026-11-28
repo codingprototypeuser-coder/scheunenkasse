@@ -295,6 +295,8 @@ describe('KassenzettelErfassung: Ablauf', () => {
     expect(zeilen).toHaveLength(2)
     expect(within(zeilen[0]!).getByText(/GCarlsbergAF 0 0% 0\.5/)).toBeDefined()
     expect(within(zeilen[1]!).getByText('Pfand, zählt nicht')).toBeDefined()
+    expect(zeilen[0]!.textContent).toMatch(/· 2 × 1,55\s€/)
+    expect(zeilen[1]!.textContent).toMatch(/· 2 × 0,08\s€/)
     expect(screen.getByText(/^Kassenzettel:/).textContent).toMatch(/Kassenzettel: 3,26\s€ · Gelesen: 3,26\s€ · Stimmt genau/)
   })
 
@@ -817,7 +819,8 @@ describe('KassenzettelErfassung: Dialoge', () => {
     })
     await pruefung()
     expect(lieferant().value).toBe('l3')
-    expect(screen.getByText('aus dem Kopf erkannt')).toBeDefined()
+    expect(screen.getByText('Erkannt am Kassenzettel.')).toBeDefined()
+    expect(screen.queryByText('aus dem Kopf erkannt')).toBeNull()
   })
 
   it('V4: ohne passenden Lieferanten bleibt die Wahl leer, und der Name ist der der Vorlage', async () => {
@@ -825,9 +828,25 @@ describe('KassenzettelErfassung: Dialoge', () => {
     zeige({ wz })
     await pruefung()
     expect(lieferant().value).toBe('')
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferant neu anlegen' }))
-    const dialog = screen.getByRole('dialog', { name: 'Lieferant neu anlegen' })
+    expect(screen.getByText('Kassenzettel von „Getränkehaus Friesack“. Dieses Geschäft gibt es noch nicht.')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /neu anlegen$/ }))
+    const dialog = screen.getByRole('dialog', { name: /neu anlegen$/ })
     expect((within(dialog).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Getränkehaus Friesack')
+  })
+
+  it('V5 (Review Focus 3): nach „neu anlegen“ ist das Geschäft gewählt, und der Satz zum Kassenzettel verschwindet', async () => {
+    const wz = attrappen(FIXTUREN['getraenkehaus-app-1050'])
+    const speichereLieferant = vi
+      .fn<(name: string) => Promise<ZettelLieferant>>()
+      .mockResolvedValue({ id: 'l9', name: 'Getränkehaus Friesack', aktiv: true })
+    zeige({ wz, speichereLieferant })
+    await pruefung()
+    fireEvent.click(screen.getByRole('button', { name: /neu anlegen$/ }))
+    const dialog = screen.getByRole('dialog', { name: /neu anlegen$/ })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+    await waitFor(() => expect(lieferant().value).toBe('l9'))
+    expect(speichereLieferant).toHaveBeenCalledWith('Getränkehaus Friesack')
+    expect(screen.queryByText(/^Kassenzettel von/)).toBeNull()
   })
 
   it('E12: legt einen Lieferanten an, wählt ihn und lädt seine Zuordnungen', async () => {

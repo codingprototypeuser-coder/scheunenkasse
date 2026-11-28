@@ -279,3 +279,41 @@ describe('ZettelZeile', () => {
     expect((screen.getByRole('checkbox', { name: 'Merken' }) as HTMLInputElement).disabled).toBe(true)
   })
 })
+
+describe('ZettelZeile: gelesene Menge', () => {
+  const menge = (anzahl: number, einzelCent: number, abgeleitet = false) => ({ anzahl, einzelCent, abgeleitet })
+  const ware = (teil: Partial<ZettelPosten>): ZettelPosten => ({
+    ...posten(0),
+    text: 'Carlsberg AF 0,0% 0,5',
+    menge: menge(2, 155),
+    marken: [],
+    ...teil,
+  })
+  const absatz = () => screen.getByText(/Gelesen: /).closest('p')!
+
+  it('M1: die Menge steht hinter dem gelesenen Text, der Text bleibt eindeutig und beschreibt das Feld', () => {
+    zeige({ posten: ware({}) })
+    expect(screen.getByText('Gelesen: Carlsberg AF 0,0% 0,5')).toBeDefined()
+    expect(absatz().textContent).toMatch(/^Gelesen: Carlsberg AF 0,0% 0,5 · 2 × 1,55\s€$/)
+  })
+
+  it('M2: auch bei Pfand', () => {
+    zeige({ posten: ware({ art: 'pfand', text: 'Pfand', menge: menge(2, 8) }) })
+    expect(absatz().textContent).toMatch(/· 2 × 0,08\s€/)
+  })
+
+  it('M3: ohne Menge kein Malzeichen', () => {
+    zeige({ posten: ware({ menge: null }) })
+    expect(absatz().textContent).not.toContain('×')
+  })
+
+  it('M4: abgeleitet zeigt sie ebenso', () => {
+    zeige({ posten: ware({ menge: menge(2, 155, true) }) })
+    expect(absatz().textContent).toMatch(/· 2 × 1,55\s€/)
+  })
+
+  it('M5: mit Lesemarke endet der Absatz auf „unsicher gelesen“', () => {
+    zeige({ posten: ware({ marken: ['komma_eingefuegt'] }) })
+    expect(absatz().textContent).toMatch(/· 2 × 1,55\s€ unsicher gelesen$/)
+  })
+})
