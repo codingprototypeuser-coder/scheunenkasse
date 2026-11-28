@@ -256,7 +256,7 @@ describe('speichereLieferant ohne Kennung (anlegen)', () => {
   it('uebersetzt PGRST116 beim ANLEGEN nicht — dort heisst es nicht "gibt es nicht mehr"', async () => {
     // Die Grenze des Zweigs beim Aendern: Beim insert kann PGRST116 nur
     // bedeuten, dass die Zeile geschrieben, aber vom .select() nicht
-    // zurueckgelesen wurde (Policy). "Diesen Lieferanten gibt es nicht mehr"
+    // zurueckgelesen wurde (Policy). "Dieses Geschäft gibt es nicht mehr"
     // waere dort die falsche Aussage — es gibt ihn gerade erst.
     const { client } = fakeClient({
       data: null,
@@ -365,7 +365,7 @@ describe('speichereLieferant mit Kennung (aendern)', () => {
     expect((fehler as AppError).ursache).toMatch(/check constraint/)
   })
 
-  it('uebersetzt PGRST116 in "Diesen Lieferanten gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden."', async () => {
+  it('uebersetzt PGRST116 in "Dieses Geschäft gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden."', async () => {
     // Wie bei kategorie: Die Zeile ist zwischen dem Oeffnen des Formulars und
     // dem Speichern verschwunden. Das UPDATE trifft null Zeilen, und das
     // angehaengte .single() meldet die leere Menge als PGRST116
@@ -391,7 +391,7 @@ describe('speichereLieferant mit Kennung (aendern)', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Diesen Lieferanten gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
+      'Dieses Geschäft gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
     )
     // fehlerMitSatz und kein blankes new AppError: Klasse, Code und Status
     // bleiben erhalten, der technische Text wandert nach ursache.
@@ -424,11 +424,11 @@ describe('loescheLieferant', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Diesen Lieferanten gibt es nicht mehr. Bitte die Liste neu laden.',
+      'Dieses Geschäft gibt es nicht mehr. Bitte die Liste neu laden.',
     )
   })
 
-  it('uebersetzt 23503 in "Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden."', async () => {
+  it('uebersetzt 23503 in "Zu diesem Geschäft gehören noch Einkäufe. Es kann nicht gelöscht werden."', async () => {
     const { client } = fakeClient({
       data: null,
       error: {
@@ -443,7 +443,7 @@ describe('loescheLieferant', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
+      'Zu diesem Geschäft gehören noch Einkäufe. Es kann nicht gelöscht werden.',
     )
     expect((fehler as AppError).ursache).toMatch(/wareneingang/)
   })

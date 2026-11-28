@@ -106,3 +106,24 @@ test('nennt bei JSX-Text mit fuehrendem Umbruch die Zeile des Wortes', () => {
   const b = befundeImQuelltext('const a = <p>\n  Ein Artikel\n</p>\n', 'a.tsx')
   assert.deepEqual(b.map((x) => x.zeile), [2])
 })
+
+test('meldet Lieferant und seine Verwandten, erlaubt Lieferung', () => {
+  const b = befundeImQuelltext(
+    "const a = 'Bitte einen Lieferanten wählen.'\nconst b = <th>Lieferdatum</th>\nconst c = 'Liefertag'\nconst d = 'laut Lieferschein'\nconst e = 'eine Lieferzeile'\n",
+    'a.tsx',
+  )
+  assert.deepEqual(b.map((x) => [x.zeile, x.wort]), [
+    [1, 'Lieferant'],
+    [2, 'Lieferdatum'],
+    [3, 'Liefertag'],
+    [4, 'Lieferschein'],
+    [5, 'Lieferzeile'],
+  ])
+  assert.deepEqual(
+    befundeImQuelltext(
+      "const a = 'Eine Lieferung kam nachträglich dazu.'\nconst lieferantId = 'l1'\nconst s = 'lieferant(name)'\nconst f = 'Früher: Lieferant.'\n",
+      'a.ts',
+    ),
+    [],
+  )
+})

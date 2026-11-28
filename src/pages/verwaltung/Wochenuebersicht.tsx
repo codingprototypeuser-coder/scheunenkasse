@@ -338,10 +338,10 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                 <tbody>
                   {daten.einkaeufe.map((einkauf) => (
                     <tr role="row" key={einkauf.id} className="border-b border-rand">
-                      <td role="cell" data-label="Liefertag" className="py-2">
+                      <td role="cell" data-label="Einkaufstag" className="py-2">
                         {formatiereTagMitWochentag(einkauf.lieferdatum)}
                       </td>
-                      <td role="cell" data-label="Lieferant" className="py-2">
+                      <td role="cell" data-label="Geschäft" className="py-2">
                         {einkauf.lieferant}
                       </td>
                       <td role="cell" data-label="Summe" className="py-2">

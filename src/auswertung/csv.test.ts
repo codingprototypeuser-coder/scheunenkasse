@@ -104,7 +104,7 @@ describe('monatsabschlussCsv', () => {
     expect(z).toContain('Gesamt;Umsatz gesamt;;;36,00;12,00;Verdienst unvollständig')
     expect(z).toContain('Umsatz je Preisliste;Pils 0,5 l;Normale Preise;12;36,00;12,00;')
     expect(z).toContain('Rangliste je Getränk;Pils 0,5 l;;12;36,00;12,00;')
-    expect(z).toContain('Lieferungen;Brauerei;15.08.2026;;240,00;;')
+    expect(z).toContain('Einkäufe;Brauerei;15.08.2026;;240,00;;')
     expect(z).toContain('Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;Erwartet;;100,00;;korrigiert')
     expect(z).toContain('Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;In den Tresor;;79,50;;korrigiert')
     expect(z).toContain('Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;Gezählt;;99,50;;korrigiert')
@@ -226,13 +226,13 @@ describe('wochenAbendeCsv', () => {
 })
 
 describe('wochenEinkaeufeCsv', () => {
-  it('schreibt Liefertag, Lieferant und Summe', () => {
+  it('schreibt Einkaufstag, Geschäft und Summe', () => {
     const z = zeilen(wochenEinkaeufeCsv(WOCHE))
-    expect(z[0]).toBe('Liefertag;Lieferant;Summe')
+    expect(z[0]).toBe('Einkaufstag;Geschäft;Summe')
     expect(z[1]).toBe('18.11.2026;Getränke Meier;20,00')
   })
 
   it('schreibt bei leerer Einkaufsliste nur die Kopfzeile', () => {
-    expect(zeilen(wochenEinkaeufeCsv({ ...WOCHE, einkaeufe: [] }))).toEqual(['Liefertag;Lieferant;Summe'])
+    expect(zeilen(wochenEinkaeufeCsv({ ...WOCHE, einkaeufe: [] }))).toEqual(['Einkaufstag;Geschäft;Summe'])
   })
 })

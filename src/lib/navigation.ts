@@ -96,7 +96,7 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
     punkte: [
       { art: 'punkt', kennung: 'artikel', zu: '/verwaltung/artikel', text: 'Getränke', ab: AB_VERWALTER },
       { art: 'punkt', kennung: 'kategorien', zu: '/verwaltung/kategorien', text: 'Gruppen', ab: AB_VERWALTER },
-      { art: 'punkt', kennung: 'lieferanten', zu: '/verwaltung/lieferanten', text: 'Lieferanten', ab: AB_VERWALTER },
+      { art: 'punkt', kennung: 'lieferanten', zu: '/verwaltung/lieferanten', text: 'Geschäfte', ab: AB_VERWALTER },
       { art: 'punkt', kennung: 'preislisten', zu: '/verwaltung/preislisten', text: 'Preislisten', ab: AB_VERWALTER },
     ],
   },

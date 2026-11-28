@@ -130,7 +130,7 @@ const LEER_SATZ_VERWALTER = 'Sobald das erste Getränk angelegt ist, steht hier 
 const LEER_SATZ_BENUTZER = 'Sobald die Verwaltung Getränke angelegt hat, steht hier ihr Bestand.'
 
 const FUSSNOTE =
-  'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf eine nicht eingetragene Lieferung oder eine überfällige Inventur.'
+  'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf einen nicht eingetragenen Einkauf oder eine überfällige Inventur.'
 const DEFINITION = 'Unter null heißt: Es wurde mehr verkauft oder als Bruch eingetragen, als die App im Bestand führt.'
 
 beforeEach(() => {

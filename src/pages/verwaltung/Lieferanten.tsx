@@ -228,7 +228,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Lieferanten</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Geschäfte</h2>
         {/* Ruling R63/R72: beschaeftigt statt gesperrt, `|| undefined` wie
             ueberall — kein dauerhaftes aria-busy="false". `arbeitet` und nicht
             `beschaeftigt` seit Ruling R100: Das Nachladen zaehlt mit, sonst
@@ -247,7 +247,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         // Der Dialog ist weg, der Satz nicht: Genau dieser Kasten macht den
         // Pfad aus Ruling R30 sichtbar, auf dem ein Browser das Veto
         // uebergangen hat, waehrend das Speichern noch lief.
-        <Hinweis art="fehler" titel="Der Lieferant wurde nicht gespeichert">
+        <Hinweis art="fehler" titel="Das Geschäft wurde nicht gespeichert">
           <p>{speicherFehler}</p>
         </Hinweis>
       )}
@@ -255,7 +255,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       {loeschFehler !== null && (
         <Hinweis
           art="fehler"
-          titel="Der Lieferant wurde nicht gelöscht"
+          titel="Das Geschäft wurde nicht gelöscht"
           // Einer der drei moeglichen Saetze lautet "Diesen Lieferanten gibt
           // es nicht mehr. Bitte die Liste neu laden." — er
           // verlangt eine Handlung, die es ohne diesen Knopf am
@@ -276,7 +276,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
-      {zustand.phase === 'laedt' && <Warten text="Die Lieferanten werden geladen …" />}
+      {zustand.phase === 'laedt' && <Warten text="Die Geschäfte werden geladen …" />}
 
       {/* Ruling R85, ausgeschrieben in src/pages/Bestand.tsx — wie in der
           Kategorienmaske. */}
@@ -289,7 +289,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Die Lieferanten konnten nicht geladen werden"
+          titel="Die Geschäfte konnten nicht geladen werden"
           aktionen={
             <Knopf symbol="erneut" onClick={zustand.neuLaden}>
               Erneut versuchen
@@ -305,7 +305,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
       {zustand.phase === 'bereit' && zustand.daten.length === 0 && (
         <Hinweis
-          titel="Noch kein Lieferant angelegt"
+          titel="Noch kein Geschäft angelegt"
           aktionen={
             <Knopf
               betonung="haupt"
@@ -313,11 +313,11 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
               aria-busy={arbeitet || undefined}
               onClick={oeffneAnlegen}
             >
-              Lieferant anlegen
+              Geschäft anlegen
             </Knopf>
           }
         >
-          <p>Lieferanten brauchen Sie erst bei der Lieferung.</p>
+          <p>Geschäfte brauchen Sie erst beim Einkauf.</p>
         </Hinweis>
       )}
 
@@ -392,7 +392,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
       <Dialog
         offen={entwurf !== null}
-        titel={entwurf?.id === undefined ? 'Lieferant anlegen' : 'Lieferant bearbeiten'}
+        titel={entwurf?.id === undefined ? 'Geschäft anlegen' : 'Geschäft bearbeiten'}
         // Solange gespeichert wird, legt der Dialog gegen Escape sein Veto
         // ein (Ruling R30) — sonst faende der Fehlersatz aus dem catch kein
         // Element mehr, das ihn zeigt. Hier NICHT selbst blockieren: Setzt
@@ -414,7 +414,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
         {entwurf !== null && (
           <form onSubmit={(ereignis) => void speichern(ereignis)} className="flex flex-col gap-4">
             {speicherFehler !== null && (
-              <Hinweis art="fehler" titel="Der Lieferant wurde nicht gespeichert">
+              <Hinweis art="fehler" titel="Das Geschäft wurde nicht gespeichert">
                 <p>{speicherFehler}</p>
               </Hinweis>
             )}
@@ -484,9 +484,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
       <Rueckfrage
         offen={loeschKandidat !== null}
         titel={
-          loeschKandidat === null ? '' : `Lieferant „${loeschKandidat.name}“ wirklich löschen?`
+          loeschKandidat === null ? '' : `Geschäft „${loeschKandidat.name}“ wirklich löschen?`
         }
-        folge={<p>Der Lieferant verschwindet aus der Liste und aus der Auswahl beim Einkauf.</p>}
+        folge={<p>Das Geschäft verschwindet aus der Liste und aus der Auswahl beim Einkauf.</p>}
         endgueltig
         gefahr
         bestaetigen={{ text: 'Löschen', symbol: 'loeschen' }}

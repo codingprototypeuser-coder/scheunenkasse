@@ -71,7 +71,7 @@ describe('wochenTeiltext', () => {
         `In den Tresor beim Abrechnen 900,00${NB}€`,
         `Eingelegt 50,00${NB}€ · Entnommen 420,00${NB}€ (Feier 320,00${NB}€, Baumaterial 80,00${NB}€, Einkauf 20,00${NB}€)`,
         `Trinkgeld 35,00${NB}€ · In den Tresor zwischendurch 200,00${NB}€`,
-        `Einkäufe laut Lieferschein 612,40${NB}€`,
+        `Einkäufe laut Kassenzettel 612,40${NB}€`,
         'Die laufende Abrechnung fehlt noch.',
       ].join('\n'),
     )
@@ -228,7 +228,7 @@ describe('monatTeiltext', () => {
         `Umsatz 3.840,00${NB}€`,
         `12 Abrechnungen, davon 1 mit Unterschied · Unterschied zusammen: Es fehlen 4,10${NB}€`,
         `Insgesamt in den Tresor 2.900,00${NB}€`,
-        `Einkäufe laut Lieferschein 1.210,00${NB}€`,
+        `Einkäufe laut Kassenzettel 1.210,00${NB}€`,
       ].join('\n'),
     )
   })
@@ -242,12 +242,12 @@ describe('monatTeiltext', () => {
     })
     const text = monatTeiltext(monat(alt))
     expect(text).not.toMatch(/null|NaN|undefined/)
-    expect(text).not.toContain('Lieferschein')
+    expect(text).not.toContain('Einkäufe laut')
     expect(text).toContain('Insgesamt in den Tresor')
   })
 
   it('lässt die Einkaufszeile bei Summe 0 weg', () => {
-    expect(monatTeiltext(monat(bericht({ wareneingaenge: [] })))).not.toContain('Lieferschein')
+    expect(monatTeiltext(monat(bericht({ wareneingaenge: [] })))).not.toContain('Einkäufe laut')
   })
 
   it('schreibt „1 Abrechnung“ im Singular', () => {

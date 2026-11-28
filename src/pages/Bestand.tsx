@@ -65,7 +65,7 @@ import type { Schnellkennung } from '../lib/navigation'
 
 /** Der Wortlaut aus F-35, unter der Tabelle. */
 const FUSSNOTE =
-  'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf eine nicht eingetragene Lieferung oder eine überfällige Inventur.'
+  'Ein Bestand unter null ist kein Fehler des Systems, sondern ein Hinweis auf einen nicht eingetragenen Einkauf oder eine überfällige Inventur.'
 
 /**
  * Was „unter null“ IST (Ergaenzung 3.14 zu F-35). Der Satz aus F-35 sagt nur,

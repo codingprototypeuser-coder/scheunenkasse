@@ -128,7 +128,7 @@ describe('Einkauf', () => {
   it('zeigt den Leerzustand "noch nichts gebucht" mit der Handlung daneben', async () => {
     vi.mocked(ladeLieferungen).mockResolvedValue([])
     baue()
-    expect(await screen.findByText(/noch keine Lieferung/i)).toBeDefined()
+    expect(await screen.findByText(/noch kein Einkauf/i)).toBeDefined()
     // Das ZIEL und nicht nur die Anwesenheit (Befund K3): Ein Verweis, der
     // nirgendwohin fuehrt, sieht in einer blossen Existenzpruefung richtig aus.
     expect(screen.getByRole('link', { name: /einkauf erfassen/i }).getAttribute('href')).toBe(
@@ -142,10 +142,10 @@ describe('Einkauf', () => {
     vi.mocked(ladeLieferungen).mockResolvedValue([])
     fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-01-01' } })
     fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
-    expect(await screen.findByText(/keine Lieferung im gewählten Zeitraum/i)).toBeDefined()
+    expect(await screen.findByText(/kein Einkauf im gewählten Zeitraum/i)).toBeDefined()
     // Der andere Satz waere hier falsch: Er behauptete, es sei ueberhaupt noch
     // nichts gebucht, und schickte den Verwalter in die Erfassungsmaske.
-    expect(screen.queryByText(/noch keine Lieferung/i)).toBeNull()
+    expect(screen.queryByText(/noch kein Einkauf/i)).toBeNull()
   })
 
   it('behaelt die Filterleiste und unterdrueckt "noch nichts gebucht" waehrend "Alle zeigen" nachlaedt (Befund B2)', async () => {
@@ -153,7 +153,7 @@ describe('Einkauf', () => {
     vi.mocked(ladeLieferungen).mockResolvedValue([])
     fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-01-01' } })
     fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
-    await screen.findByText(/keine Lieferung im gewählten Zeitraum/i)
+    await screen.findByText(/kein Einkauf im gewählten Zeitraum/i)
 
     let aufloesen: (w: unknown) => void = () => {}
     vi.mocked(ladeLieferungen).mockReturnValue(
@@ -168,7 +168,7 @@ describe('Einkauf', () => {
     // engen Filters traegt. Ohne den Fix behauptete der Satz hier, es sei
     // ueberhaupt noch nichts gebucht, und bietet die Erfassungsmaske gleich
     // daneben an — waehrend gerade nachgeladen wird.
-    expect(screen.queryByText(/noch keine Lieferung/i)).toBeNull()
+    expect(screen.queryByText(/noch kein Einkauf/i)).toBeNull()
     // Und die Filterleiste bleibt stehen, statt mit beiden Leerzustaenden
     // zugleich zu verschwinden (`lieferungen.length > 0 || gefiltert` wurden
     // beide false).
@@ -191,7 +191,7 @@ describe('Einkauf', () => {
     vi.mocked(ladeLieferungen).mockResolvedValue([])
     fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-01-01' } })
     fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
-    await screen.findByText(/keine Lieferung im gewählten Zeitraum/i)
+    await screen.findByText(/kein Einkauf im gewählten Zeitraum/i)
 
     let aufloesen: (w: unknown) => void = () => {}
     vi.mocked(ladeLieferungen).mockReturnValue(
@@ -201,11 +201,11 @@ describe('Einkauf', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
 
-    expect(screen.queryByText(/keine Lieferung im gewählten Zeitraum/i)).toBeNull()
+    expect(screen.queryByText(/kein Einkauf im gewählten Zeitraum/i)).toBeNull()
     expect(screen.getByRole('status').textContent).toMatch(/neu geladen/i)
 
     aufloesen([])
-    expect(await screen.findByText(/keine Lieferung im gewählten Zeitraum/i)).toBeDefined()
+    expect(await screen.findByText(/kein Einkauf im gewählten Zeitraum/i)).toBeDefined()
   })
 
   it('gibt die drei Filter aus F-23 weiter und beschriftet die Positionsspalte ehrlich', async () => {
@@ -222,7 +222,7 @@ describe('Einkauf', () => {
 
     fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-09-01' } })
     fireEvent.change(screen.getByLabelText(/bis/i), { target: { value: '2026-09-30' } })
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getByLabelText(/getränk/i), { target: { value: 'a1' } })
     fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
 
@@ -291,6 +291,6 @@ describe('Einkauf', () => {
     baue()
     const kasten = await screen.findByRole('alert')
     expect(kasten.textContent).toContain('Bitte die Netzverbindung prüfen.')
-    expect(screen.queryByText(/noch keine Lieferung/i)).toBeNull()
+    expect(screen.queryByText(/noch kein Einkauf/i)).toBeNull()
   })
 })

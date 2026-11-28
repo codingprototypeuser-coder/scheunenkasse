@@ -367,7 +367,7 @@ export const MONAT_KOPF_UMSATZ: readonly string[] =
   ['Getränk', 'Preisliste', 'Menge', 'Umsatz', 'Verdienst (Verkauf minus Einkauf)']
 export const MONAT_KOPF_RANGLISTE: readonly string[] =
   ['Getränk', 'Menge', 'Umsatz', 'Verdienst (Verkauf minus Einkauf)']
-export const MONAT_KOPF_LIEFERUNGEN: readonly string[] = ['Lieferant', 'Lieferdatum', 'Summe']
+export const MONAT_KOPF_LIEFERUNGEN: readonly string[] = ['Geschäft', 'Einkaufsdatum', 'Summe']
 export const MONAT_KOPF_ABRECHNUNGEN: readonly string[] =
   ['Zeitraum', 'Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor', 'Merkmale']
 export const MONAT_KOPF_ZWISCHENUEBERGABEN: readonly string[] =
@@ -375,7 +375,7 @@ export const MONAT_KOPF_ZWISCHENUEBERGABEN: readonly string[] =
 export const MONAT_KOPF_BESTAND: readonly string[] = ['Getränk', 'Veränderung']
 
 export const MONAT_LEER_VERKAUF = 'In diesem Monat wurde nichts verkauft.'
-export const MONAT_LEER_LIEFERUNGEN = 'Keine Lieferungen in diesem Monat'
+export const MONAT_LEER_LIEFERUNGEN = 'Keine Einkäufe in diesem Monat'
 export const MONAT_LEER_ABRECHNUNGEN = 'Keine Abrechnungen in diesem Monat'
 export const MONAT_LEER_ZWISCHENUEBERGABEN = 'Zwischendurch wurde kein Geld in den Tresor gegeben'
 export const MONAT_LEER_BESTAND = 'Keine Bestandsveränderung in diesem Monat'

@@ -98,7 +98,7 @@ export function monatsabschlussCsv(
                  betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Verdienst unvollständig' : null])
   }
   for (const w of b.wareneingaenge) {
-    zeilen.push(['Lieferungen', w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), null, betrag(w.summeCent), null, null])
+    zeilen.push(['Einkäufe', w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), null, betrag(w.summeCent), null, null])
   }
   for (const k of b.kassenabschluesse) {
     const zeitraum = `${formatiereZeitpunkt(k.zeitraumVon)} bis ${formatiereZeitpunkt(k.zeitraumBis)}`
@@ -155,7 +155,7 @@ export function wochenAbendeCsv(daten: Wochenuebersicht, anlassText: (abend: Woc
 
 export function wochenEinkaeufeCsv(daten: Wochenuebersicht): string {
   return csvErzeugen(
-    ['Liefertag', 'Lieferant', 'Summe'],
+    ['Einkaufstag', 'Geschäft', 'Summe'],
     daten.einkaeufe.map((e) => [formatiereDatum(e.lieferdatum), e.lieferant, betrag(e.summeCent)]),
   )
 }

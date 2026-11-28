@@ -116,7 +116,7 @@ export function KassenzettelPruefen({
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
           <label className="flex flex-col gap-1">
-            <span>Lieferant</span>
+            <span>Geschäft</span>
             {/* `appearance-none` + eigenes Pfeilsymbol wie in EinkaufNeu.tsx:
                 iOS Safari haelt sich bei select sonst an eine kleinere Hoehe. */}
             <div className="relative">
@@ -150,12 +150,12 @@ export function KassenzettelPruefen({
         </div>
 
         <Knopf type="button" symbol="neu" onClick={onLieferantNeu}>
-          Lieferant neu anlegen
+          Geschäft neu anlegen
         </Knopf>
 
         <div className="flex flex-col gap-1">
           <label className="flex flex-col gap-1">
-            <span>Lieferdatum</span>
+            <span>Einkaufsdatum</span>
             <div className="relative">
               <input
                 type="date"
@@ -289,7 +289,7 @@ export function KassenzettelPruefen({
         <Summen proben={proben} />
         {doppelt !== null && (
           <p role="status" className="text-sm">
-            Bei diesem Lieferanten gibt es am {formatiereDatum(doppelt.lieferdatum)} schon einen Einkauf über{' '}
+            Bei diesem Geschäft gibt es am {formatiereDatum(doppelt.lieferdatum)} schon einen Einkauf über{' '}
             <Betrag cent={doppelt.summeCent} />. Ist das derselbe Kassenzettel?
           </p>
         )}

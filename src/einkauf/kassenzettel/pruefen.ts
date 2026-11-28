@@ -35,7 +35,7 @@ import { einheitAusGroesse } from './zuordnung'
 
 /** Die Saetze am „Übernehmen“, in der Reihenfolge, in der sie stehen. */
 export const PRUEF_SATZ = Object.freeze({
-  lieferant: 'Bitte einen Lieferanten wählen.',
+  lieferant: 'Bitte ein Geschäft wählen.',
   offen: 'Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.',
   packung: 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.',
   anzahl: 'Bitte in jeder erkannten Zeile die Anzahl als ganze Zahl eintragen.',

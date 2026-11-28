@@ -19,7 +19,7 @@ import { leseZettelMitVorlagen } from './wahl'
 
 // Die Saetze stehen hier woertlich (Global Constraints), nicht aus pruefen.ts
 // importiert: Der Test soll merken, wenn sich ein Bildschirmsatz verschiebt.
-const S_LIEFERANT = 'Bitte einen Lieferanten wählen.'
+const S_LIEFERANT = 'Bitte ein Geschäft wählen.'
 const S_OFFEN = 'Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.'
 const S_ANZAHL = 'Bitte in jeder erkannten Zeile die Anzahl als ganze Zahl eintragen.'
 const S_PREIS = 'Bitte in jeder erkannten Zeile den Preis eintragen.'

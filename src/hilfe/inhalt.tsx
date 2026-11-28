@@ -249,7 +249,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24.
-        Die Einkaufsliste rechnet damit in Kästen oder Kartons, die Lieferung
+        Die Einkaufsliste rechnet damit in Kästen oder Kartons, der Einkauf
         nur bei der Einheit „Kästen oder Kartons“, der Vorgabe.
         Früher: Gebinde, Gebindegröße.
       </>
@@ -296,18 +296,28 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
       <>
         Ein Bestand unter null: Es wurde mehr verkauft oder als Bruch
         eingetragen, als die App im Bestand führt. Das ist erlaubt, damit am Tresen nichts aufgehalten wird; meist
-        ist eine Lieferung nicht eingetragen oder eine Inventur überfällig.
+        ist ein Einkauf nicht eingetragen oder eine Inventur überfällig.
         Früher: Negativ.
       </>
     ),
   },
   {
-    begriff: 'Lieferung',
+    begriff: 'Einkauf',
     erklaerung: (
       <>
-        Was ein Lieferant gebracht hat, erfasst unter „Einkauf“. Eine
-        gespeicherte Lieferung erhöht den Bestand und schreibt den
-        Einkaufspreis fort. Früher: Wareneingang.
+        Was in einem Geschäft gekauft wurde, erfasst unter „Einkauf“. Ein
+        gespeicherter Einkauf erhöht den Bestand und schreibt den
+        Einkaufspreis fort. Früher: Lieferung, Wareneingang.
+      </>
+    ),
+  },
+  {
+    begriff: 'Geschäft',
+    erklaerung: (
+      <>
+        Wo Getränke gekauft werden, etwa ein Getränkemarkt. Jeder Einkauf
+        gehört zu einem Geschäft; die Liste steht unter „Getränke und Preise“
+        → „Geschäfte“. Früher: Lieferant.
       </>
     ),
   },
@@ -445,7 +455,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Wochenübersicht',
     erklaerung: (
       <>
-        Die Abende, das Geld und die Lieferungen einer Woche oder eines frei
+        Die Abende, das Geld und die Einkäufe einer Woche oder eines frei
         gewählten Zeitraums, unter „Berichte“ → „Wochenübersicht“. Sie wird bei
         jedem Aufruf neu gerechnet.
       </>
@@ -662,8 +672,8 @@ export const HILFE = {
         </li>
         <li>
           „Knapp“ ist ein Getränk, dessen Bestand unter „Nachbestellen ab
-          (Stück)“ liegt. Ein Bestand unter null heisst fast immer: Eine
-          Lieferung wurde nicht eingetragen, oder eine Inventur ist überfällig.
+          (Stück)“ liegt. Ein Bestand unter null heisst fast immer: Ein
+          Einkauf wurde nicht eingetragen, oder eine Inventur ist überfällig.
         </li>
         <li>
           Die Einkaufsliste nennt je knappem Getränk „Auffüllen auf (Stück)“,
@@ -880,7 +890,7 @@ export const HILFE = {
   },
 
   lieferanten: {
-    wozu: <p>Wer Getränke liefert. Die Liste steht beim Erfassen einer Lieferung zur Auswahl.</p>,
+    wozu: <p>Wo Getränke gekauft werden. Die Liste steht beim Erfassen eines Einkaufs zur Auswahl.</p>,
     soGehtEs: (
       <ol>
         <li>„Neu“ in der Kopfzeile.</li>
@@ -891,9 +901,9 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
-          Nur aktive Lieferanten stehen bei einer neuen Lieferung zur Wahl. Wer
-          nicht mehr liefert, wird deaktiviert, nicht gelöscht: Alte
-          Lieferscheine behalten ihren Namen.
+          Nur aktive Geschäfte stehen bei einem neuen Einkauf zur Wahl. Ein
+          Geschäft, bei dem nicht mehr gekauft wird, wird deaktiviert, nicht
+          gelöscht: Alte Einkäufe behalten seinen Namen.
         </li>
       </ul>
     ),
@@ -1012,7 +1022,7 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>
-          Die Liste oben filtert über „Von“, „Bis“, „Lieferant“ und „Getränk“,
+          Die Liste oben filtert über „Von“, „Bis“, „Geschäft“ und „Getränk“,
           dann „Filtern“.
         </li>
         <li>„Neu“ öffnet „Einkauf erfassen“.</li>
@@ -1022,7 +1032,7 @@ export const HILFE = {
           prüfen“ jede Zeile einem Getränk zuordnen oder weglassen, dann
           „Übernehmen“. Gespeichert wird erst mit „Einkauf speichern“.
         </li>
-        <li>„Lieferant“ und „Lieferdatum“ wählen.</li>
+        <li>„Geschäft“ und „Einkaufsdatum“ wählen.</li>
         <li>
           Je Position „Getränk“ und die Einheit wählen: „Kästen oder Kartons“,
           „Flaschen“ oder „Packung“ (dann „Flaschen je Packung“ eintragen).
@@ -1046,7 +1056,7 @@ export const HILFE = {
         </li>
         <li>
           Lässt sich nicht speichern, steht der Grund als Satz neben dem Knopf,
-          etwa ein inaktives Getränk oder ein inaktiver Lieferant.
+          etwa ein inaktives Getränk oder ein inaktives Geschäft.
         </li>
         <li>
           Ein Getränk steht höchstens einmal je Einkauf. Wer einen
@@ -1072,18 +1082,18 @@ export const HILFE = {
         <li>
           Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack
           werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer;
-          ist ein Lieferant mit passendem Namen angelegt, wird er vorgewählt; sonst ist „Lieferant neu anlegen“ mit dem Namen des Geschäfts vorbelegt.
+          ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt; sonst ist „Geschäft neu anlegen“ mit dem Namen des Geschäfts vorbelegt.
         </li>
         <li>
           „Merken“ sorgt dafür, dass dieselbe Zeile beim nächsten Kassenzettel
-          desselben Lieferanten schon zugeordnet ist („Gemerkt von …“). Wer das
+          desselben Geschäfts schon zugeordnet ist („Gemerkt von …“). Wer das
           Häkchen an einer gemerkten Zeile entfernt, lässt sie vergessen.
         </li>
         <li>
           „Offene weglassen“ lässt in einem Zug alle Zeilen weg, die noch kein
           Getränk haben, etwa Lebensmittel auf einem gemischten Einkauf.
           „Wieder aufnehmen“ holt eine Zeile zurück. Mit „Merken“ sind diese
-          Zeilen beim nächsten Kassenzettel desselben Lieferanten schon
+          Zeilen beim nächsten Kassenzettel desselben Geschäfts schon
           weggelassen. Solange daneben „Gemerkte Zuordnungen werden geladen …“
           steht, ist der Knopf gesperrt. Gelernt wird erst beim „Übernehmen“;
           ein verworfener Kassenzettel hinterlässt nichts.
@@ -1232,7 +1242,7 @@ export const HILFE = {
           <strong>Welcher Bericht wofür?</strong> „Umsätze“ für die Verkäufe
           eines frei gewählten Zeitraums; den Gesamtumsatz nennt die Zeile
           „Gesamt“ unten in der Tabelle. „Wochenübersicht“ für Abende, Geld und
-          Lieferungen einer Woche. „Monatsabrechnung“ für den festen Bericht
+          Einkäufe einer Woche. „Monatsabrechnung“ für den festen Bericht
           eines Monats zum Abheften. „Bons“ für einzelne Bons und ihre
           Rücknahme.
         </li>
@@ -1262,8 +1272,8 @@ export const HILFE = {
     wozu: (
       <p>
         Eine Woche auf einen Blick: welche Abende abgerechnet wurden, wie viel
-        Geld ein- und ausgetragen wurde und welche Lieferungen eingegangen
-        sind. Gedacht für die Frage „Was war letzte Woche?“.
+        Geld ein- und ausgetragen wurde und welche Einkäufe erfasst
+        wurden. Gedacht für die Frage „Was war letzte Woche?“.
       </p>
     ),
     soGehtEs: (
@@ -1299,7 +1309,7 @@ export const HILFE = {
           bewegt werden, und eine Abrechnung kann in der nächsten Woche stehen.
         </li>
         <li>
-          Einkäufe stehen getrennt, nach dem Liefertag, und gehören nie zu einer
+          Einkäufe stehen getrennt, nach dem Einkaufstag, und gehören nie zu einer
           Geldsumme. Was bar aus der Kasse bezahlt wurde, steht schon unter
           „Entnommen“ mit dem Zweck „Einkauf“.
         </li>
@@ -1331,7 +1341,7 @@ export const HILFE = {
     wozu: (
       <p>
         Ein Bericht je Kalendermonat, der eingefroren wird: Umsatz,
-        Lieferungen, Abrechnungen, Geld im Tresor und die Bestandsveränderung.
+        Einkäufe, Abrechnungen, Geld im Tresor und die Bestandsveränderung.
       </p>
     ),
     soGehtEs: (

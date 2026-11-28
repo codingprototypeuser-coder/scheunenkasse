@@ -29,7 +29,7 @@ const HUBER: Lieferant = {
 }
 const MUELLER: Lieferant = { id: 'l-mueller', name: 'Müller Obst', kontakt: null, aktiv: false }
 
-const LEERZUSTAND = /Noch kein Lieferant angelegt/
+const LEERZUSTAND = /Noch kein Geschäft angelegt/
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -53,9 +53,9 @@ describe('Lieferanten — Leerzustand', () => {
   it('zeigt den Satz und den Knopf zum Anlegen, statt einer leeren Flaeche', async () => {
     baue()
 
-    expect(await screen.findByText('Lieferanten brauchen Sie erst bei der Lieferung.')).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Noch kein Lieferant angelegt' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Lieferant anlegen' })).toBeDefined()
+    expect(await screen.findByText('Geschäfte brauchen Sie erst beim Einkauf.')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Noch kein Geschäft angelegt' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Geschäft anlegen' })).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
   })
 })
@@ -101,7 +101,7 @@ describe('Lieferanten — Loeschen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
 
-    expect(await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')).toBeDefined()
+    expect(await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')).toBeDefined()
     expect(loescheLieferant).not.toHaveBeenCalled()
   })
 
@@ -109,11 +109,11 @@ describe('Lieferanten — Loeschen', () => {
     await baueMitListe([HUBER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
-    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
 
     await waitFor(() =>
-      expect(screen.queryByText('Lieferant „Getränke Huber“ wirklich löschen?')).toBeNull(),
+      expect(screen.queryByText('Geschäft „Getränke Huber“ wirklich löschen?')).toBeNull(),
     )
     expect(loescheLieferant).not.toHaveBeenCalled()
     expect(screen.getByText('Getränke Huber')).toBeDefined()
@@ -123,7 +123,7 @@ describe('Lieferanten — Loeschen', () => {
     await baueMitListe([HUBER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
-    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     await waitFor(() => expect(loescheLieferant).toHaveBeenCalledWith(CLIENT, 'l-huber'))
@@ -133,19 +133,19 @@ describe('Lieferanten — Loeschen', () => {
   it('zeigt den Satz des Datenmoduls unveraendert, wenn das Loeschen scheitert', async () => {
     vi.mocked(loescheLieferant).mockRejectedValue(
       new AppError(
-        'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
+        'Zu diesem Geschäft gehören noch Einkäufe. Es kann nicht gelöscht werden.',
         { klasse: 'dauerhaft', code: '23503' },
       ),
     )
     await baueMitListe([HUBER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
-    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     const meldung = await screen.findByRole('alert')
     expect(meldung.textContent).toMatch(
-      /Zu diesem Lieferanten gehören noch Lieferungen\. Er kann nicht gelöscht werden\./,
+      /Zu diesem Geschäft gehören noch Einkäufe\. Es kann nicht gelöscht werden\./,
     )
     expect(screen.getByText('Getränke Huber')).toBeDefined()
   })
@@ -154,7 +154,7 @@ describe('Lieferanten — Loeschen', () => {
 describe('Lieferanten — Anlegen und Aendern', () => {
   it('schickt beim Anlegen die Werte OHNE Kennung', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
@@ -187,7 +187,7 @@ describe('Lieferanten — Anlegen und Aendern', () => {
 
   it('laesst ein leeres Pflichtfeld nicht abschicken', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
 
     const speichern = screen.getByRole('button', { name: 'Speichern' })
     expect(speichern.hasAttribute('disabled')).toBe(true)
@@ -204,7 +204,7 @@ describe('Lieferanten — Anlegen und Aendern', () => {
       new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
@@ -220,7 +220,7 @@ describe('Lieferanten — Anlegen und Aendern', () => {
   // an der Bedingung lieferant_kontakt_laenge haengen.
   it('speichert einen leeren Kontakt als null', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.change(screen.getByLabelText('Kontakt'), { target: { value: '   ' } })
@@ -237,7 +237,7 @@ describe('Lieferanten — Anlegen und Aendern', () => {
 
   it('speichert einen gefuellten Kontakt ohne umgebende Leerzeichen', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.change(screen.getByLabelText('Kontakt'), {
@@ -260,7 +260,7 @@ describe('Lieferanten — Ladezustand und Wiederholen', () => {
     vi.mocked(ladeLieferanten).mockReturnValue(new Promise(() => {}))
     baue()
 
-    expect(await screen.findByText('Die Lieferanten werden geladen …')).toBeDefined()
+    expect(await screen.findByText('Die Geschäfte werden geladen …')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
   })
@@ -290,7 +290,7 @@ describe('Lieferanten — der Dialog waehrend des Speicherns', () => {
       }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
@@ -320,7 +320,7 @@ describe('Lieferanten — der Dialog waehrend des Speicherns', () => {
       new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Winzer Muster' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await screen.findByRole('alert')
@@ -352,7 +352,7 @@ describe('Lieferanten — der Dialog waehrend des Speicherns', () => {
       new AppError('Diesen Namen gibt es schon.', { klasse: 'dauerhaft', code: '23505' }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await screen.findByRole('alert')
@@ -373,7 +373,7 @@ describe('Lieferanten — der Dialog waehrend des Speicherns', () => {
       }),
     )
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
@@ -442,7 +442,7 @@ describe('Lieferanten — Anlegen aus der gefuellten Liste und der Schalter', ()
 describe('Lieferanten — was nach dem Erfolg passiert', () => {
   it('schliesst den Dialog nach erfolgreichem Anlegen', async () => {
     baue()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäft anlegen' }))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Getränke Huber' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
@@ -561,7 +561,7 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     const neu = screen.getByRole('button', { name: 'Neu' })
 
     fireEvent.click(loeschen)
-    expect(screen.queryByText('Lieferant „Getränke Huber“ wirklich löschen?')).toBeNull()
+    expect(screen.queryByText('Geschäft „Getränke Huber“ wirklich löschen?')).toBeNull()
     fireEvent.click(neu)
     expect(screen.queryByRole('dialog')).toBeNull()
 
@@ -602,7 +602,7 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
       }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
-    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
     await waitFor(() => expect(ladeLieferanten).toHaveBeenCalledTimes(2))
 
@@ -631,7 +631,7 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
     await baueMitListe([HUBER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
-    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
 
     const abbrechen = screen.getByRole('button', { name: 'Abbrechen' })
@@ -647,25 +647,25 @@ describe('Lieferanten — was nach dem Erfolg passiert', () => {
 
     ablehnen?.(
       new AppError(
-        'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
+        'Zu diesem Geschäft gehören noch Einkäufe. Es kann nicht gelöscht werden.',
         { klasse: 'dauerhaft' },
       ),
     )
 
     const meldung = await screen.findByRole('alert')
-    expect(meldung.textContent).toMatch(/Er kann nicht gelöscht werden\./)
+    expect(meldung.textContent).toMatch(/Es kann nicht gelöscht werden\./)
   })
 
   it('bietet nach einem gescheiterten Loeschen an, die Liste neu zu laden', async () => {
     vi.mocked(loescheLieferant).mockRejectedValue(
-      new AppError('Diesen Lieferanten gibt es nicht mehr. Bitte die Liste neu laden.', {
+      new AppError('Dieses Geschäft gibt es nicht mehr. Bitte die Liste neu laden.', {
         klasse: 'dauerhaft',
       }),
     )
     await baueMitListe([HUBER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
-    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
     await screen.findByRole('alert')
 
@@ -723,7 +723,7 @@ describe('Lieferanten — Sperren waehrend laufender Arbeit (Befund N4, Rulings 
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Getränke Huber')
 
     fireEvent.click(screen.getByRole('button', { name: 'Müller Obst löschen' }))
-    expect(screen.queryByText('Lieferant „Müller Obst“ wirklich löschen?')).toBeNull()
+    expect(screen.queryByText('Geschäft „Müller Obst“ wirklich löschen?')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Getränke Huber')
@@ -785,7 +785,7 @@ describe('Lieferanten — Sperren waehrend laufender Arbeit (Befund N4, Rulings 
     await baueMitListe([HUBER, MUELLER])
 
     fireEvent.click(screen.getByRole('button', { name: 'Getränke Huber löschen' }))
-    await screen.findByText('Lieferant „Getränke Huber“ wirklich löschen?')
+    await screen.findByText('Geschäft „Getränke Huber“ wirklich löschen?')
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
     await waitFor(() => expect(loescheLieferant).toHaveBeenCalled())
 
@@ -799,7 +799,7 @@ describe('Lieferanten — Sperren waehrend laufender Arbeit (Befund N4, Rulings 
 })
 
 describe('Lieferanten — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', () => {
-  const TITEL = 'Lieferant „Getränke Huber“ wirklich löschen?'
+  const TITEL = 'Geschäft „Getränke Huber“ wirklich löschen?'
 
   async function oeffneRueckfrage() {
     await baueMitListe([HUBER])
@@ -818,7 +818,7 @@ describe('Lieferanten — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', 
   it('nennt die Folge und den Endgueltig-Satz, und nur hier ist der Knopf rot', async () => {
     const dialog = await oeffneRueckfrage()
     expect(
-      within(dialog).getByText('Der Lieferant verschwindet aus der Liste und aus der Auswahl beim Einkauf.'),
+      within(dialog).getByText('Das Geschäft verschwindet aus der Liste und aus der Auswahl beim Einkauf.'),
     ).toBeDefined()
     expect(within(dialog).getByText('Das lässt sich nicht rückgängig machen.')).toBeDefined()
     expect(within(dialog).getByRole('button', { name: 'Löschen' }).className).toContain(

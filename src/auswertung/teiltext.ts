@@ -55,7 +55,7 @@ export function wochenTeiltext(
   if (zwischen.length > 0) zeilen.push(zwischen.join(' · '))
 
   if (d.einkaeufeSummeCent !== 0) {
-    zeilen.push(`Einkäufe laut Lieferschein ${formatCent(d.einkaeufeSummeCent)}`)
+    zeilen.push(`Einkäufe laut Kassenzettel ${formatCent(d.einkaeufeSummeCent)}`)
   }
   if (d.laufendOffen) zeilen.push('Die laufende Abrechnung fehlt noch.')
   return zeilen.join('\n')
@@ -79,6 +79,6 @@ export function monatTeiltext(m: Monatsabschluss): string {
   const anlass = anlassHinweis(abschluesse)
   if (anlass !== null) zeilen.push(anlass)
   zeilen.push(`Insgesamt in den Tresor ${formatCent(b.uebergabeSummeCent)}`)
-  if (einkauf !== 0) zeilen.push(`Einkäufe laut Lieferschein ${formatCent(einkauf)}`)
+  if (einkauf !== 0) zeilen.push(`Einkäufe laut Kassenzettel ${formatCent(einkauf)}`)
   return zeilen.join('\n')
 }

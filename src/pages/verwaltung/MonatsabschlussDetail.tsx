@@ -203,20 +203,20 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-lg font-medium">Lieferungen</h3>
+        <h3 className="text-lg font-medium">Einkäufe</h3>
         {bericht.wareneingaenge.length === 0 ? (
-          <Hinweis art="info" titel="Keine Lieferungen in diesem Monat">
-            <p>In diesem Monat wurde keine Lieferung gespeichert.</p>
+          <Hinweis art="info" titel="Keine Einkäufe in diesem Monat">
+            <p>In diesem Monat wurde kein Einkauf gespeichert.</p>
           </Hinweis>
         ) : (
           <table role="table" className="kartenliste w-full border-collapse text-left">
             <thead>
               <tr role="row" className="border-b border-rand">
                 <th scope="col" role="columnheader" className="py-2">
-                  Lieferant
+                  Geschäft
                 </th>
                 <th scope="col" role="columnheader" className="py-2">
-                  Lieferdatum
+                  Einkaufsdatum
                 </th>
                 <th scope="col" role="columnheader" className="py-2">
                   Summe
@@ -226,14 +226,14 @@ export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
             <tbody>
               {bericht.wareneingaenge.map((w) => (
                 <tr role="row" key={w.wareneingangId} className="border-b border-rand">
-                  <td role="cell" data-label="Lieferant" className="py-2">
+                  <td role="cell" data-label="Geschäft" className="py-2">
                     {w.lieferantBezeichnung}
                   </td>
                   {/* formatiereDatum wie in Einkauf.tsx: `lieferdatum` ist ein
                       date-Text ('2026-08-15'); roh gezeigt stuende ein
                       englisch geschriebenes Datum in einem deutschen Bericht,
                       der spaeter auch gedruckt wird (F-67). */}
-                  <td role="cell" data-label="Lieferdatum" className="py-2">
+                  <td role="cell" data-label="Einkaufsdatum" className="py-2">
                     {formatiereDatum(w.lieferdatum)}
                   </td>
                   <td role="cell" data-label="Summe" className="py-2">

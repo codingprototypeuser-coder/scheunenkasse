@@ -109,7 +109,9 @@ describe('GLOSSAR in einfachen Woertern', () => {
     ['Auffüllen auf (Stück)', 'Zielbestand'],
     ['Einkaufsliste', 'Bestellvorschlag'],
     ['Unter null', 'Negativ'],
-    ['Lieferung', 'Wareneingang'],
+    ['Einkauf', 'Wareneingang'],
+    ['Einkauf', 'Lieferung'],
+    ['Geschäft', 'Lieferant'],
     ['Nachzählen', 'Zählung'],
     ['Normale Preise', 'Standardpreise'],
     ['Festpreise', 'Sonderliste'],
@@ -402,8 +404,8 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('Gelernt wird erst beim „Übernehmen“')
   })
 
-  it('nennt den Weg zur Lieferung als direkten Menuepunkt „Einkauf“ (3.18)', () => {
-    const lieferung = textAus(GLOSSAR.find((e) => e.begriff === 'Lieferung')?.erklaerung)
+  it('nennt den Weg zum Einkauf als direkten Menuepunkt „Einkauf“ (3.18)', () => {
+    const lieferung = textAus(GLOSSAR.find((e) => e.begriff === 'Einkauf')?.erklaerung)
 
     expect(lieferung).toContain('erfasst unter „Einkauf“')
     expect(lieferung).not.toContain('„Lager“')

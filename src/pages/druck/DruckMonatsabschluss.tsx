@@ -109,11 +109,11 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Lieferungen</h2>
+        <h2 className="text-lg font-medium">Einkäufe</h2>
         {b.wareneingaenge.length === 0 ? (
           <p>{MONAT_LEER_LIEFERUNGEN}</p>
         ) : (
-          <table aria-label="Lieferungen" className="w-full border-collapse text-left">
+          <table aria-label="Einkäufe" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
               {MONAT_KOPF_LIEFERUNGEN.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
             </tr></thead>

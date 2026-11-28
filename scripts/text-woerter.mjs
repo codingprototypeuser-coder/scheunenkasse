@@ -19,7 +19,10 @@
  *
  * WORTE, DIE ABSICHTLICH FEHLEN: "Soll", "Ist" und "Zaehlung" sind zu
  * allgemein; ein Muster darauf meldete Falsches, und ein Waechter, der
- * Falsches meldet, wird abgeschaltet. Sie prueft die Durchsicht.
+ * Falsches meldet, wird abgeschaltet. Sie prueft die Durchsicht. Auch
+ * "Lieferung" fehlt: Saetze der Datenbank und gespeicherte Hinweissaetze
+ * tragen es weiter; gemeldet werden nur "Lieferung erfassen" und seine
+ * Verwandten.
  *
  * AUSNAHMEN: Ein Verweis "Früher: ...bis zum Punkt." darf das alte Wort
  * nennen, damit Nutzer das neue Wort wiederfinden; er wird vor der Pruefung
@@ -82,9 +85,15 @@ export const VERBOTEN = Object.freeze([
   'Nur\\s+manuell|nur\\s+manuell',
   // Der Weg zum Eintragen heisst „Einkauf erfassen“, „Einkauf speichern“,
   // „Einkauf gespeichert: …“ (Spezifikation 3.20, Entscheidung des
-  // Projektinhabers vom 27.11.2026). Liste, Monatsabrechnung und CSV behalten
-  // „Lieferung“; deshalb nur diese drei Wendungen, nicht das Wort.
+  // Projektinhabers vom 27.11.2026). Das Wort „Lieferung“ selbst bleibt
+  // erlaubt (siehe naechster Eintrag); deshalb nur diese drei Wendungen.
   'Lieferung\\s+erfassen|Lieferung\\s+speichern|Lieferung\\s+gespeichert:',
+  // Der Lieferant heisst am Bildschirm „Geschaeft“ (Spezifikation 3.25,
+  // Nachtrag 2 N2-4, Entscheidung des Projektinhabers 28.11.2026), und mit
+  // ihm Lieferdatum, Liefertag, Lieferschein und Lieferzeile. „Lieferung“
+  // bleibt erlaubt, weil Saetze der Datenbank und gespeicherte Hinweissaetze
+  // es weiter tragen.
+  'Lieferant|Lieferdatum|Liefertag|Lieferschein|Lieferzeile',
 ].map(alt))
 
 const GROSSBUCHSTABE = /[A-ZÄÖÜ]/

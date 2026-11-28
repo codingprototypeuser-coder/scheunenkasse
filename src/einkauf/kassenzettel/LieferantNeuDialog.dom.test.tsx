@@ -25,7 +25,7 @@ describe('LieferantNeuDialog', () => {
   it('zeigt die Vorgabe und den Satz zu Markt und Supermarkt', () => {
     zeige()
     expect(feld().value).toBe('HOFFMANN')
-    expect(screen.getByText('Ob je Markt ein eigener Lieferant oder ein gemeinsamer wie „Supermarkt“: beides geht.')).toBeTruthy()
+    expect(screen.getByText('Ob je Markt ein eigenes Geschäft oder ein gemeinsames wie „Supermarkt“: beides geht.')).toBeTruthy()
   })
 
   it('sperrt Anlegen bei leerem Namen mit Grund und ruft nichts', () => {
@@ -51,7 +51,7 @@ describe('LieferantNeuDialog', () => {
     const { onAngelegt } = zeige('HOFFMANN', onSpeichern)
     fireEvent.click(anlegen())
     expect(await screen.findByText('Diesen Namen gibt es schon.')).toBeTruthy()
-    expect(screen.getByText('Der Lieferant wurde nicht angelegt')).toBeTruthy()
+    expect(screen.getByText('Das Geschäft wurde nicht angelegt')).toBeTruthy()
     expect(onAngelegt).not.toHaveBeenCalled()
   })
 

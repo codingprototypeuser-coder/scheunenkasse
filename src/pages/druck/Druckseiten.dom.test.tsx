@@ -163,7 +163,7 @@ describe('DruckMonatsabschluss', () => {
     const bestand = screen.getByRole('table', { name: 'Bestandsveränderung' })
     expect(within(bestand).getAllByRole('cell').map((z) => z.textContent)).toContain('-5 Stück')
     expect(screen.getByText('Ein Wareneingang wurde in einem anderen Monat erfasst.')).toBeDefined()
-    expect(screen.getByText('Keine Lieferungen in diesem Monat')).toBeDefined()
+    expect(screen.getByText('Keine Einkäufe in diesem Monat')).toBeDefined()
     await waitFor(() => expect(document.title).toBe('Monatsabrechnung 2026-08, Stand vom 01.09.2026, 08:00'))
     expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
     expect(screen.getByRole('link', { name: 'Zurück zur Monatsabrechnung' }).getAttribute('href')).toBe('/verwaltung/monatsabschluss/m1')

@@ -123,7 +123,7 @@ export async function speichereLieferant(
     if (id !== undefined && error.code === 'PGRST116') {
       throw fehlerMitSatz(
         basis,
-        'Diesen Lieferanten gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
+        'Dieses Geschäft gibt es nicht mehr. Bitte den Dialog schließen und die Liste neu laden.',
       )
     }
     if (error.code === '23505') throw fehlerMitSatz(basis, 'Diesen Namen gibt es schon.')
@@ -159,14 +159,14 @@ export async function loescheLieferant(client: Kassenclient, id: string): Promis
     if (error.code === '23503') {
       throw fehlerMitSatz(
         basis,
-        'Zu diesem Lieferanten gehören noch Lieferungen. Er kann nicht gelöscht werden.',
+        'Zu diesem Geschäft gehören noch Einkäufe. Es kann nicht gelöscht werden.',
       )
     }
     throw basis
   }
 
   if (data === null || data.length === 0) {
-    throw new AppError('Diesen Lieferanten gibt es nicht mehr. Bitte die Liste neu laden.', {
+    throw new AppError('Dieses Geschäft gibt es nicht mehr. Bitte die Liste neu laden.', {
       klasse: 'dauerhaft',
       code: null,
       status,

@@ -88,8 +88,8 @@ type Buchposition = BuchenAuftrag['positionen'][number]
  * Positionen): Das sind Fachregeln der RPC, und ein Satz hier waere ihre
  * zweite Umsetzung. Die Saetze sprechen nur von VOLLSTAENDIGKEIT.
  */
-const SATZ_LIEFERANT = 'Bitte einen Lieferanten wählen.'
-const SATZ_DATUM = 'Bitte das Lieferdatum eintragen.'
+const SATZ_LIEFERANT = 'Bitte ein Geschäft wählen.'
+const SATZ_DATUM = 'Bitte das Einkaufsdatum eintragen.'
 const SATZ_ARTIKEL = 'Bitte in jeder Position ein Getränk wählen.'
 const SATZ_PACKUNG = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
 const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl als ganze Zahl eintragen.'
@@ -671,12 +671,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         </Hinweis>
       )}
 
-      {zustand.phase === 'laedt' && <Warten text="Lieferanten und Getränke werden geladen …" />}
+      {zustand.phase === 'laedt' && <Warten text="Geschäfte und Getränke werden geladen …" />}
 
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Lieferanten und Getränke konnten nicht geladen werden"
+          titel="Geschäfte und Getränke konnten nicht geladen werden"
           // Ein Fehlerkasten, dessen Satz etwas verlangt, bietet die Handlung
           // daneben an (Review 14, Vorbild Bestand.tsx und Einkauf.tsx).
           aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
@@ -697,19 +697,19 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           vollstaendige Satz steht darunter. */}
       {zustand.phase === 'bereit' && keineLieferanten && (
         <Hinweis
-          titel="Kein aktiver Lieferant"
+          titel="Kein aktives Geschäft"
           aktionen={
             <Link
               to="/verwaltung/lieferanten"
               className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
             >
-              Zur Lieferantenpflege
+              Zu den Geschäften
             </Link>
           }
         >
           <p>
-            Es ist kein aktiver Lieferant angelegt. Ein Einkauf gehört immer zu einem
-            Lieferanten. Sobald einer angelegt und aktiv ist, steht er hier zur Wahl.
+            Es ist kein aktives Geschäft angelegt. Ein Einkauf gehört immer zu einem
+            Geschäft. Sobald eines angelegt und aktiv ist, steht es hier zur Wahl.
           </p>
         </Hinweis>
       )}
@@ -769,7 +769,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         <>
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
-              <span>Lieferant</span>
+              <span>Geschäft</span>
               {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
                   sich bei select sonst an eine eigene, kleinere Hoehe als
                   `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
@@ -803,7 +803,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             </label>
 
             <label className="flex flex-col gap-1">
-              <span>Lieferdatum</span>
+              <span>Einkaufsdatum</span>
               {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
                   Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
                   deshalb das eigene daneben. */}

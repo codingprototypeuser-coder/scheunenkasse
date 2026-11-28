@@ -13,7 +13,7 @@ import type { Wochenuebersicht } from '../../auswertung/typen'
  */
 
 const ABEND_SPALTEN = ['Tag', 'Wofür?', 'Gezählt von', 'Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor']
-const EINKAUF_SPALTEN = ['Liefertag', 'Lieferant', 'Summe']
+const EINKAUF_SPALTEN = ['Einkaufstag', 'Geschäft', 'Summe']
 
 function Kopf({ spalten }: { spalten: string[] }) {
   return (

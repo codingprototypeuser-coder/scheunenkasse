@@ -32,7 +32,7 @@ export function LieferantNeuDialog({
 }) {
   const [speichert, setSpeichert] = useState(false)
   return (
-    <Dialog offen={offen} titel="Lieferant neu anlegen" schliessbar={!speichert} onSchliessen={onAbbrechen}>
+    <Dialog offen={offen} titel="Geschäft neu anlegen" schliessbar={!speichert} onSchliessen={onAbbrechen}>
       <Formular
         namensvorschlag={namensvorschlag}
         speichert={speichert}
@@ -85,7 +85,7 @@ function Formular({
   return (
     <form onSubmit={(e) => void absenden(e)} className="flex flex-col gap-4" noValidate>
       {fehler !== null && (
-        <Hinweis art="fehler" titel="Der Lieferant wurde nicht angelegt">
+        <Hinweis art="fehler" titel="Das Geschäft wurde nicht angelegt">
           <p>{fehler}</p>
         </Hinweis>
       )}
@@ -99,7 +99,7 @@ function Formular({
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      <p className="text-sm text-text-schwach">Ob je Markt ein eigener Lieferant oder ein gemeinsamer wie „Supermarkt“: beides geht.</p>
+      <p className="text-sm text-text-schwach">Ob je Markt ein eigenes Geschäft oder ein gemeinsames wie „Supermarkt“: beides geht.</p>
 
       {gesperrt && (
         <p id={grundId} role="status" className="text-sm text-text-schwach">

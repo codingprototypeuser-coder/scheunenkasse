@@ -201,7 +201,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
         </Link>
       </div>
 
-      {zustand.phase === 'laedt' && <Warten text="Die Lieferungen werden geladen …" />}
+      {zustand.phase === 'laedt' && <Warten text="Die Einkäufe werden geladen …" />}
 
       {/* RULING R85 — DIE RUECKMELDUNG BEIM NACHLADEN. Seit Ruling R61 baut
           ein Nachladevorgang die Liste nicht mehr ab; ohne diesen Satz
@@ -210,14 +210,14 @@ export function Einkauf({ client }: { client: Kassenclient }) {
           nichts schiefgegangen (Ruling R37/R40). */}
       {zustand.laedtNach && (
         <p role="status" className="text-text-schwach">
-          Die Lieferungen werden neu geladen …
+          Die Einkäufe werden neu geladen …
         </p>
       )}
 
       {zustand.phase === 'fehler' && (
         <Hinweis
           art="fehler"
-          titel="Die Lieferungen konnten nicht geladen werden"
+          titel="Die Einkäufe konnten nicht geladen werden"
           aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
         >
           {/* Der Satz des Datenmoduls unveraendert, kein eigener Wortlaut und
@@ -288,7 +288,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               </label>
 
               <label className="flex basis-full flex-col gap-1 sm:basis-auto">
-                <span>Lieferant</span>
+                <span>Geschäft</span>
                 <div className="relative">
                   <select
                     // `appearance-none`: iOS Safari haelt sich bei select
@@ -389,8 +389,8 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               }
             >
               <p>
-                Es ist noch keine Lieferung gespeichert. Sobald die erste Lieferung erfasst ist, steht
-                sie hier.
+                Es ist noch kein Einkauf gespeichert. Sobald der erste Einkauf erfasst ist, steht
+                er hier.
               </p>
             </Hinweis>
           )}
@@ -409,7 +409,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               aktionen={<Knopf onClick={alleZeigen}>Alle zeigen</Knopf>}
             >
               <p>
-                Keine Lieferung im gewählten Zeitraum und mit der gewählten Auswahl. Mit „Alle
+                Kein Einkauf im gewählten Zeitraum und mit der gewählten Auswahl. Mit „Alle
                 zeigen“ steht die vollständige Liste wieder da.
               </p>
             </Hinweis>
@@ -428,10 +428,10 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               <thead>
                 <tr role="row" className="border-b border-rand">
                   <th scope="col" role="columnheader" className="py-2">
-                    Lieferant
+                    Geschäft
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
-                    Lieferdatum
+                    Einkaufsdatum
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
                     {positionenKopf}
@@ -448,10 +448,10 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                         data-label: Unter 48rem macht `display: block` aus der
                         Tabelle eine Kartenliste (src/index.css) und nimmt ihr
                         sonst die Semantik samt der Spaltenzuordnung. */}
-                    <td role="cell" data-label="Lieferant" className="py-2">
+                    <td role="cell" data-label="Geschäft" className="py-2">
                       {zeile.lieferantName}
                     </td>
-                    <td role="cell" data-label="Lieferdatum" className="py-2">
+                    <td role="cell" data-label="Einkaufsdatum" className="py-2">
                       {formatiereDatum(zeile.lieferdatum)}
                     </td>
                     <td role="cell" data-label={positionenKopf} className="py-2">

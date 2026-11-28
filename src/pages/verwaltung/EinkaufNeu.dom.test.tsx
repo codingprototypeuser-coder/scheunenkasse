@@ -100,7 +100,7 @@ beforeEach(() => {
 
 async function baue() {
   const ergebnis = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
-  await screen.findByLabelText(/lieferant/i)
+  await screen.findByLabelText(/geschäft/i)
   return ergebnis
 }
 
@@ -124,12 +124,12 @@ async function baueMitSperre() {
       <MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>
     </NavigationssperreKontext.Provider>,
   )
-  await screen.findByLabelText(/lieferant/i)
+  await screen.findByLabelText(/geschäft/i)
   return { ...ergebnis, sperre }
 }
 
 function fuelleEineZeile() {
-  fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+  fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
   fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
   fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
 
@@ -213,7 +213,7 @@ describe('EinkaufNeu', () => {
 
   it('entsperrt den Knopf schon beim Tippen — ohne das Preisfeld zu verlassen (Befund K5)', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
     fireEvent.change(screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!, { target: { value: '10,00' } })
@@ -305,7 +305,7 @@ describe('EinkaufNeu', () => {
 
   it('markiert die unvollstaendige Zeile, nicht nur das Formular', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
@@ -322,7 +322,7 @@ describe('EinkaufNeu', () => {
 
   it('markiert auch die Zeile, der NUR der Preis fehlt', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
 
@@ -425,7 +425,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   it('zeigt bei „Packung“ das Feld „Flaschen je Packung“ und sperrt bis zur Zahl', async () => {
     await baue()
     expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.click(radio('Packung'))
     const sperrsatz = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
@@ -447,7 +447,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     ['Packung', '6', 6],
   ] as const)('schickt die Packungsgröße je Einheit: %s', async (name, packung, erwartet) => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.click(radio(name))
     if (packung !== null) fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: packung } })
@@ -467,7 +467,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   // Focus 4 des Plans ab.
   it('bietet bei einem Getränk mit 1 Flasche je Kasten nur „Flaschen“ und „Packung“', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
     expect(screen.queryByRole('radio', { name: 'Kästen oder Kartons' })).toBeNull()
     expect(radio('Flaschen').checked).toBe(true)
@@ -496,7 +496,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
 
   it('setzt nach dem Speichern die Einheit zurück', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.click(radio('Packung'))
     fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: '6' } })
@@ -519,7 +519,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   // Getraenk mit 24 still auf „Kästen oder Kartons“: 144 statt 6 Flaschen.
   it('behält „Flaschen“ beim Wechsel des Getränks, wenn schon Zahlen stehen', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '0,89' } })
@@ -544,7 +544,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   // Kastengroesse ueber 1.
   it('behält „Flaschen“ auch auf dem Umweg über „bitte wählen“', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '0,89' } })
@@ -568,7 +568,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   // gingen 3 Kaesten zu 15,99 als 3 Flaschen hinaus.
   it('fällt ohne Zahlen beim Wechsel des Getränks auf „Kästen oder Kartons“ zurück', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
     expect(radio('Flaschen').checked).toBe(true)
 
@@ -595,7 +595,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   // Verlassen auf, mit unveraendertem Text.
   it('schreibt „Flaschen“ nicht fest, wenn die Zahlen unter „Kästen oder Kartons“ getippt wurden', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
     const preis = screen.getByLabelText('Preis je Kasten oder Karton')
@@ -624,7 +624,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   // Abstecher auf ein Getraenk mit Kastengroesse 1 darf das nicht kippen.
   it('hält ein ausdrücklich gewähltes „Kästen oder Kartons“ gegen Zahlen, die unter „Flaschen“ standen', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a2' } })
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '0,89' } })
@@ -665,7 +665,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
   // Mit einem Stempel fuer die ganze Zeile gingen 3 Flaschen hinaus statt 72.
   it('schreibt „Flaschen“ nicht fest, wenn dort nur ein Preis getippt und wieder gelöscht wurde', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
 
@@ -729,7 +729,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Flaschen').checked).toBe(true)
 
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -920,7 +920,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     let ladeFertig: (liste: Awaited<ReturnType<typeof ladeArtikel>>) => void = () => undefined
     vi.mocked(ladeArtikel).mockReturnValue(new Promise((loese) => { ladeFertig = loese }))
     const erster = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
-    expect(screen.getByText('Lieferanten und Getränke werden geladen …')).toBeDefined()
+    expect(screen.getByText('Geschäfte und Getränke werden geladen …')).toBeDefined()
     expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
 
@@ -928,7 +928,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       ladeFertig([MATE])
       await Promise.resolve()
     })
-    await screen.findByLabelText(/lieferant/i)
+    await screen.findByLabelText(/geschäft/i)
     const feld = screen.getByLabelText('Kassenzettel fotografieren') as HTMLInputElement
     expect(feld.type).toBe('file')
     expect(feld.accept).toBe('image/*')
@@ -937,7 +937,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
 
     vi.mocked(ladeArtikel).mockRejectedValue(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
-    await screen.findByText('Lieferanten und Getränke konnten nicht geladen werden')
+    await screen.findByText('Geschäfte und Getränke konnten nicht geladen werden')
     expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
     // Die Ueberschrift steht in jeder Phase.
@@ -946,7 +946,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
 
   it('F2: ersetzt mit dem Foto das Formular durch die Erfassung und gibt ihr den Formularstand', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     waehleFoto()
     expect(screen.getByText('Attrappe der Erfassung')).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Einkauf speichern' })).toBeNull()
@@ -969,7 +969,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
 
   it('F3: sperrt die Navigation mit dem Satz zum Kassenzettel und gibt sie beim Verwerfen frei', async () => {
     const { sperre } = await baueMitSperre()
-    fireEvent.change(screen.getByLabelText(/lieferant/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     waehleFoto()
     expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(SATZ_ZETTEL, RAHMEN)
 
@@ -1007,8 +1007,8 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(feldwert('Flaschen je Packung')).toBe('30')
     expect(feldwert('Anzahl Packungen')).toBe('1')
     expect(feldwert('Preis je Packung')).toBe('21,33')
-    expect(feldwert(/lieferant/i)).toBe('l1')
-    expect(feldwert(/lieferdatum/i)).toBe('2026-11-20')
+    expect(feldwert(/geschäft/i)).toBe('l1')
+    expect(feldwert(/einkaufsdatum/i)).toBe('2026-11-20')
     expect(merkeZuordnungen).toHaveBeenCalledTimes(1)
     expect(merkeZuordnungen).toHaveBeenCalledWith(CLIENT, 'l1', ERGEBNIS_PILS.merken)
 
@@ -1035,7 +1035,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(hinweis?.textContent).toContain('Der Einkauf ist davon nicht betroffen.')
     expect(feldwert('Anzahl Packungen')).toBe('1')
     expect(feldwert('Preis je Packung')).toBe('21,33')
-    expect(feldwert(/lieferant/i)).toBe('l1')
+    expect(feldwert(/geschäft/i)).toBe('l1')
 
     // Ein neues Foto raeumt den Hinweis ab: Er gehoert zur vorigen Uebernahme.
     waehleFoto()
@@ -1196,7 +1196,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     vi.mocked(ladeArtikel).mockResolvedValue([MATE])
     vi.mocked(ladeLieferanten).mockResolvedValue([])
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
-    await screen.findByText('Kein aktiver Lieferant')
+    await screen.findByText('Kein aktives Geschäft')
     expect(screen.queryByLabelText('Kassenzettel fotografieren')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
   })
@@ -1351,7 +1351,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(screen.getAllByRole('group', { name: /^Position / })).toHaveLength(1)
     expect((screen.getAllByLabelText(/getränk/i)[0] as HTMLSelectElement).value).toBe('')
     expect(feldwert(/anzahl kästen oder kartons/i)).toBe('')
-    expect(feldwert(/lieferant/i)).toBe('l1')
-    expect(feldwert(/lieferdatum/i)).toBe('2026-11-20')
+    expect(feldwert(/geschäft/i)).toBe('l1')
+    expect(feldwert(/einkaufsdatum/i)).toBe('2026-11-20')
   })
 })

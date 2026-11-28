@@ -112,7 +112,7 @@ function baue(
  * „Einkauf" steht seit 3.18 nicht mehr darin, sondern direkt davor.
  */
 const GRUPPEN: Record<string, string[]> = {
-  'Getränke und Preise': ['Getränke', 'Gruppen', 'Lieferanten', 'Preislisten'],
+  'Getränke und Preise': ['Getränke', 'Gruppen', 'Geschäfte', 'Preislisten'],
   Lager: ['Nachzählen', 'Inventur'],
   Berichte: ['Umsätze', 'Wochenübersicht', 'Monatsabrechnung', 'Bons'],
 }
@@ -352,7 +352,7 @@ describe('Navigation der Shell', () => {
     expect(screen.getByRole('link', { name: 'Gruppen' }).getAttribute('href')).toBe(
       '/verwaltung/kategorien',
     )
-    expect(screen.getByRole('link', { name: 'Lieferanten' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Geschäfte' }).getAttribute('href')).toBe(
       '/verwaltung/lieferanten',
     )
     expect(screen.getByRole('link', { name: 'Preislisten' }).getAttribute('href')).toBe(

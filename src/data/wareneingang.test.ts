@@ -211,7 +211,7 @@ describe('ladeLieferungen', () => {
       error: null,
     })
     const [zeile] = await ladeLieferungen(client, {})
-    expect(zeile?.lieferantName).toBe('Unbekannter Lieferant')
+    expect(zeile?.lieferantName).toBe('Unbekanntes Geschäft')
   })
 
   it('ordnet ZWEISTUFIG — ohne Zweitschluessel keine totale Ordnung', async () => {

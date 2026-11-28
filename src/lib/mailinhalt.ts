@@ -503,7 +503,7 @@ function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
           ...(hinweise.length === 0 ? [] : [{ ueberschrift: 'Hinweise', teile: hinweise.map(satz) }]),
           { ueberschrift: 'Summen', teile: summen },
           { ueberschrift: 'Abrechnungen', teile: abrechnungen },
-          { ueberschrift: 'Lieferungen', teile: lieferungen },
+          { ueberschrift: 'Einkäufe', teile: lieferungen },
         ],
       },
     },

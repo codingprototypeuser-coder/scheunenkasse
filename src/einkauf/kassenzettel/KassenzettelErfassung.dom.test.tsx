@@ -176,7 +176,7 @@ function zeige(o: Optionen = {}) {
 const pruefung = () => screen.findByRole('heading', { name: 'Kassenzettel prüfen' })
 /** Die Zeilen der Postenliste (die erste Liste der Pruefung): lidl-2018 hat vier Waren und ein Pfand. */
 const zeile = (platz: number) => within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')[platz]!
-const lieferant = () => screen.getByRole('combobox', { name: 'Lieferant' }) as HTMLSelectElement
+const lieferant = () => screen.getByRole('combobox', { name: 'Geschäft' }) as HTMLSelectElement
 const offeneWeglassen = () => screen.getByRole('button', { name: 'Offene weglassen' }) as HTMLButtonElement
 const radio = (platz: number, name: string) => within(zeile(platz)).getByRole('radio', { name }) as HTMLInputElement
 const ersterAufruf = (m: Mock<(e: ZettelErgebnis) => void>): ZettelErgebnis => {
@@ -852,8 +852,8 @@ describe('KassenzettelErfassung: Dialoge', () => {
   it('E12: legt einen Lieferanten an, wählt ihn und lädt seine Zuordnungen', async () => {
     const { wz, ladeZuordnungen, speichereLieferant } = zeige()
     await pruefung()
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferant neu anlegen' }))
-    const dialog = screen.getByRole('dialog', { name: 'Lieferant neu anlegen' })
+    fireEvent.click(screen.getByRole('button', { name: 'Geschäft neu anlegen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Geschäft neu anlegen' })
     // namensvorschlag(zettel.kopf): die erste Kopfzeile mit fuenf Buchstaben in Folge.
     expect((within(dialog).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Heegermühlerstr. 1')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
@@ -868,7 +868,7 @@ describe('KassenzettelErfassung: Dialoge', () => {
 })
 
 describe('KassenzettelErfassung: doppelte Erfassung', () => {
-  const SATZ = /^Bei diesem Lieferanten gibt es am 16\.02\.2018 schon einen Einkauf über 0,38\s€\. Ist das derselbe Kassenzettel\?$/
+  const SATZ = /^Bei diesem Geschäft gibt es am 16\.02\.2018 schon einen Einkauf über 0,38\s€\. Ist das derselbe Kassenzettel\?$/
   // Der Betrag steht in eigenem Element: getByText sieht nur den Eigentext.
   const satzDa = (el: Element | null) => el?.getAttribute('role') === 'status' && SATZ.test(el.textContent)
   const WASSER = () =>
@@ -931,7 +931,7 @@ describe('KassenzettelErfassung: doppelte Erfassung', () => {
     zeige({ lieferantId: 'l1', ladeZuordnungen: WASSER(), ladeEinkaeufe })
     await bereit()
     await screen.findByText((_, el) => satzDa(el))
-    fireEvent.change(screen.getByLabelText('Lieferdatum'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Einkaufsdatum'), { target: { value: '' } })
     expect(screen.queryByText((_, el) => satzDa(el))).toBeNull()
     expect(ladeEinkaeufe).toHaveBeenCalledTimes(1)
   })

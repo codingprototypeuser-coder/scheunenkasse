@@ -169,7 +169,7 @@ export async function ladeLieferungen(
     // Ein fehlender Name ist kein Absturz und keine leere Zelle: der
     // Fremdschluessel haengt auf on delete restrict, es KANN ihn nicht geben —
     // ausser die Einbettung wurde weggefiltert.
-    lieferantName: z.lieferant?.name ?? 'Unbekannter Lieferant',
+    lieferantName: z.lieferant?.name ?? 'Unbekanntes Geschäft',
     lieferdatum: z.lieferdatum,
     summeCent: z.summe_cent,
     positionen: z.wareneingang_position?.length ?? 0,

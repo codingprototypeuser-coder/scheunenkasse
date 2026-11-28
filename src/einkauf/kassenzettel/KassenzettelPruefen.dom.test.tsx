@@ -119,7 +119,7 @@ const zeilen = () => within(screen.getAllByRole('list')[0]!).getAllByRole('listi
 const zeile = (platz: number) => zeilen()[platz]!
 const satz = (anfang: RegExp) => screen.getByText(anfang).textContent
 const uebernehmenKnopf = () => screen.getByRole('button', { name: 'Übernehmen' })
-const lieferant = () => screen.getByRole('combobox', { name: 'Lieferant' }) as HTMLSelectElement
+const lieferant = () => screen.getByRole('combobox', { name: 'Geschäft' }) as HTMLSelectElement
 
 describe('KassenzettelPruefen mit lidl-2018', () => {
   it('zeigt die Überschrift und je Posten eine Zeile, Pfand mit seinem Posten', () => {
@@ -151,7 +151,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     expect(knopf.getAttribute('aria-disabled')).toBe('true')
     expect((knopf as HTMLButtonElement).disabled).toBe(false)
     const grund = screen.getByText(
-      'Bitte einen Lieferanten wählen. Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.',
+      'Bitte ein Geschäft wählen. Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.',
     )
     expect(grund.getAttribute('role')).toBe('status')
     expect(knopf.getAttribute('aria-describedby')).toBe(grund.id)
@@ -182,7 +182,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
 
   it('zeigt das Lieferdatum vom Zettel, bis es geändert wird', () => {
     zeige(fixture('lidl-2018'))
-    const datum = screen.getByLabelText('Lieferdatum') as HTMLInputElement
+    const datum = screen.getByLabelText('Einkaufsdatum') as HTMLInputElement
     expect(datum.type).toBe('date')
     expect(datum.value).toBe('2018-02-16')
     expect(screen.getByText('vom Zettel')).toBeDefined()
@@ -193,7 +193,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
 
   it('meldet „Lieferant neu anlegen“ und „Getränk wählen“ mit der nr der Zeile', () => {
     const { onLieferantNeu, onGetraenkWaehlen } = zeige(fixture('lidl-2018'))
-    fireEvent.click(screen.getByRole('button', { name: 'Lieferant neu anlegen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geschäft neu anlegen' }))
     expect(onLieferantNeu).toHaveBeenCalledTimes(1)
     fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Getränk wählen' }))
     expect(onGetraenkWaehlen).toHaveBeenCalledWith(2)
@@ -338,7 +338,7 @@ describe('KassenzettelPruefen, Verwerfen', () => {
 
   it('fragt auch nach einem geänderten Lieferdatum zurück (Ruling 6)', () => {
     const { onVerwerfen } = zeige(fixture('lidl-2018'))
-    fireEvent.change(screen.getByLabelText('Lieferdatum'), { target: { value: '2018-02-17' } })
+    fireEvent.change(screen.getByLabelText('Einkaufsdatum'), { target: { value: '2018-02-17' } })
     fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
     expect(onVerwerfen).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: 'Kassenzettel verwerfen?' })).toBeDefined()
@@ -520,7 +520,7 @@ describe('KassenzettelPruefen, während die Zuordnungen laden (Ruling 10)', () =
 })
 
 describe('KassenzettelPruefen: Warnung vor doppelter Erfassung', () => {
-  const SATZ = /^Bei diesem Lieferanten gibt es am 27\.11\.2026 schon einen Einkauf über 3,26\s€\. Ist das derselbe Kassenzettel\?$/
+  const SATZ = /^Bei diesem Geschäft gibt es am 27\.11\.2026 schon einen Einkauf über 3,26\s€\. Ist das derselbe Kassenzettel\?$/
 
   it('zeigt den Satz als Status in der Fußleiste, vor „Übernommen werden“, und sperrt nichts', () => {
     const { onUebernehmen } = zeige(fixture('lidl-2018'), {

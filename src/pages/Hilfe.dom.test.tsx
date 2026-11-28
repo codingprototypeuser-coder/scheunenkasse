@@ -176,7 +176,7 @@ describe('Hilfeseite', () => {
       'Einkauf',
       'Getränke',
       'Gruppen',
-      'Lieferanten',
+      'Geschäfte',
       'Preislisten',
       'Nachzählen',
       'Inventur',

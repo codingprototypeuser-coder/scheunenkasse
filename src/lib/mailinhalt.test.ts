@@ -267,8 +267,8 @@ describe('Blatt der Monatsabrechnung', () => {
     ])
   })
 
-  it('zeigt Hinweise, Summen, Abrechnungen und Lieferungen in dieser Reihenfolge', () => {
-    expect(blatt.abschnitte.map((a) => a.ueberschrift)).toEqual(['Hinweise', 'Summen', 'Abrechnungen', 'Lieferungen'])
+  it('zeigt Hinweise, Summen, Abrechnungen und Einkäufe in dieser Reihenfolge', () => {
+    expect(blatt.abschnitte.map((a) => a.ueberschrift)).toEqual(['Hinweise', 'Summen', 'Abrechnungen', 'Einkäufe'])
     expect(abschnitt(blatt, 'Hinweise')).toEqual([
       { art: 'satz', text: 'Für 2 Getränke fehlt der Einkaufspreis.' },
       { art: 'satz', text: 'Eine Abrechnung war ein Test oder eine Übung. Sie zählt in den Summen mit.' },
@@ -296,14 +296,14 @@ describe('Blatt der Monatsabrechnung', () => {
     }])
   })
 
-  it('sagt den Leersatz der Druckseite ohne Lieferung', () => {
-    expect(abschnitt(blatt, 'Lieferungen')).toEqual([{ art: 'satz', text: MONAT_LEER_LIEFERUNGEN }])
-    expect(MONAT_LEER_LIEFERUNGEN).toBe('Keine Lieferungen in diesem Monat')
+  it('sagt den Leersatz der Druckseite ohne Einkauf', () => {
+    expect(abschnitt(blatt, 'Einkäufe')).toEqual([{ art: 'satz', text: MONAT_LEER_LIEFERUNGEN }])
+    expect(MONAT_LEER_LIEFERUNGEN).toBe('Keine Einkäufe in diesem Monat')
   })
 
-  it('liest Fassung 1: Lieferung, Verdienst unbekannt, ohne Hinweise und ohne Anlass', () => {
+  it('liest Fassung 1: Einkauf, Verdienst unbekannt, ohne Hinweise und ohne Anlass', () => {
     const alt = blattVon(mailinhalt(mitDaten(MAIL_MONAT, DATEN_MONAT_FASSUNGEN[0]), APP_URL))
-    expect(alt.abschnitte.map((a) => a.ueberschrift)).toEqual(['Summen', 'Abrechnungen', 'Lieferungen'])
+    expect(alt.abschnitte.map((a) => a.ueberschrift)).toEqual(['Summen', 'Abrechnungen', 'Einkäufe'])
     expect(paare(abschnitt(alt, 'Summen'))).toEqual([
       ['Umsatz gesamt', `456,00${NBSP}€`],
       ['Verdienst gesamt', 'unbekannt (unvollständig)'],
@@ -316,7 +316,7 @@ describe('Blatt der Monatsabrechnung', () => {
       kopf: [...MONAT_KOPF_ABRECHNUNGEN],
       zeilen: [['27.11.2026, 17:00 bis 27.11.2026, 23:05', `120,00${NBSP}€`, `118,50${NBSP}€`, `-1,50${NBSP}€`, `68,50${NBSP}€`, 'korrigiert, mit zweiter Person']],
     }])
-    expect(abschnitt(alt, 'Lieferungen')).toEqual([{
+    expect(abschnitt(alt, 'Einkäufe')).toEqual([{
       art: 'tabelle',
       kopf: [...MONAT_KOPF_LIEFERUNGEN],
       zeilen: [['Getränke Hoffmann', '03.11.2026', `189,90${NBSP}€`]],
