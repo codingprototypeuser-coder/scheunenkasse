@@ -1191,7 +1191,10 @@ export const HILFE = {
           erwartete Menge passt. „Bemerkung (freiwillig)“ ergänzen.
         </li>
         <li>„Inventur buchen“, dann „Zum Inventurbericht“.</li>
-        <li>Der Bericht bietet „Als CSV“ und „Drucken“.</li>
+        <li>
+          Der Bericht bietet „Als CSV“ und „Drucken“. Später öffnet ihn das
+          Datum in der Liste der Inventuren.
+        </li>
       </ol>
     ),
     woraufAchten: (
@@ -1205,7 +1208,11 @@ export const HILFE = {
           der Erfassung am Schreibtisch steht sie („Erwartet: … Stück“), weil dort
           nur noch abgetippt wird.
         </li>
-        <li>Eine leere Zeile heisst „nicht gezählt“ und ist keine Null.</li>
+        <li>
+          Eine leere Zeile heisst „nicht gezählt“ und ist keine Null. Wer eine
+          Menge nicht kennt, lässt die Zeile leer: Eine 0 bucht den ganzen
+          Bestand dieses Getränks aus.
+        </li>
         <li>
           Ändert sich der Bestand eines gezählten Getränks, während die
           Erfassung offen ist, lehnt der Server die ganze Buchung ab und nennt

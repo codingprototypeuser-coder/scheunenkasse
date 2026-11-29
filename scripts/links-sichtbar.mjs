@@ -14,8 +14,11 @@
  * Liste der Monatsabrechnungen und zweimal in den Preislisten.
  *
  * Was der Griff NICHT misst: ob die Klasse den Link sichtbar macht. Ein
- * `className="font-semibold"` besteht ihn. Er schliesst die Luecke, durch die
- * der Fehler kam (gar keine Gestalt), nicht jede denkbare.
+ * `className="font-semibold"` besteht ihn, ebenso `className=""` oder
+ * `className={undefined}`. Er erkennt Links am woertlichen Tagnamen; ein
+ * Alias (`import { Link as L }`) oder ein Member-Tag (`<RR.Link>`) faellt
+ * durch. Beides kam am 29.11.2026 in src/ nicht vor. Er schliesst die Luecke,
+ * durch die der Fehler kam (gar keine Gestalt), nicht jede denkbare.
  *
  * Gelesen wird mit dem TypeScript-Parser, nicht per Muster: Ein `=>` in einem
  * onClick beendete sonst das oeffnende Tag zu frueh.
