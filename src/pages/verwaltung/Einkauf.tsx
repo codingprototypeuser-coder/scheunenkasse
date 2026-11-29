@@ -32,12 +32,11 @@ import { useAsync } from '../../lib/useAsync'
  * nur aus.
  *
  * LESEND, ohne Aktionsspalte: F-23 zeigt Lieferscheine an, es gibt nichts zu
- * bearbeiten oder zu stornieren. Deshalb traegt die Tabelle auch kein
- * `data-label="Aktionen"` — der Vertrag mit der Regel
- * `.kartenliste td[data-label='Aktionen']` in src/index.css gilt nur dort,
- * wo es Handlungen in der Zeile gibt. Geoeffnet wird ein Einkauf ueber sein
- * Datum (Spezifikation 3.31, Vorbild der Datumslink in Inventur.tsx); die
- * Seite dahinter (EinkaufDetail.tsx) zeigt alles, was gespeichert ist.
+ * bearbeiten oder zu stornieren. Geoeffnet wird ein Einkauf ueber sein Datum
+ * (Spezifikation 3.31, Vorbild der Datumslink in Inventur.tsx); die Seite
+ * dahinter (EinkaufDetail.tsx) zeigt alles, was gespeichert ist. Die Liste
+ * ist auch am Telefon eine Tabelle mit einer Zeile je Einkauf
+ * (Spezifikation 3.34), keine `kartenliste`.
  */
 
 /** Wohin der Leerzustand fuehrt. Die Route legt Aufgabe 6 an (F-22). */
@@ -418,24 +417,38 @@ export function Einkauf({ client }: { client: Kassenclient }) {
           )}
 
           {lieferungen.length > 0 && (
+            /* EINE ZEILE JE EINKAUF, AUCH AM TELEFON (Spezifikation 3.34).
+               Bis 3.33 trug die Tabelle `kartenliste` und wurde unter 48rem
+               zu Karten, je Einkauf rund 150 px hoch. Mit zehn Einkaeufen war
+               die Liste so mehrere Bildschirme lang. Jetzt bleibt sie Tabelle:
+               Datum (zum Oeffnen) links, dann Geschaeft, Positionen und
+               Warenwert, Zahlen rechtsbuendig.
+
+               `text-sm` und `pr-2`: gemessen am 29.11.2026 bei 390 px Breite
+               (358 px Inhalt) passen die vier Koepfe ausgeschrieben genau in
+               eine Zeile, auch neben „1.263,96 €“; in normaler Schrift liefen
+               sie 16 px ueber. Ein langer Geschaeftsname bricht um, Datum und
+               Betrag nicht. */
             <table
               // Ruling R85: Waehrend nachgeladen wird, ist die Tabelle als
               // beschaeftigt gemeldet — sie steht ja weiter da, und ohne diese
               // Marke saehe eine Hilfstechnik nicht, dass ihr Inhalt gerade
               // ersetzt wird.
               aria-busy={zustand.laedtNach || undefined}
-              role="table"
-              className="kartenliste w-full border-collapse text-left"
+              className="w-full border-collapse text-left text-sm"
             >
               <thead>
-                <tr role="row" className="border-b border-rand">
-                  <th scope="col" role="columnheader" className="py-2">
+                <tr className="border-b border-rand">
+                  {/* „Datum“ und nicht „Einkaufsdatum“: Das lange Wort allein
+                      liess die Zeile bei 390 px um 49 px ueberlaufen. Welches
+                      Datum gemeint ist, sagt die Seite „Einkauf“ darueber. */}
+                  <th scope="col" className="py-2 pr-2">
+                    Datum
+                  </th>
+                  <th scope="col" className="py-2 pr-2">
                     Geschäft
                   </th>
-                  <th scope="col" role="columnheader" className="py-2">
-                    Einkaufsdatum
-                  </th>
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" className="py-2 pr-2 text-right">
                     {positionenKopf}
                   </th>
                   {/* „Warenwert“ und nicht „Summe“ (Spezifikation 3.32, 3.33):
@@ -444,30 +457,22 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                       „Einkaufspreis“: So heisst der Preis je Flasche am
                       Getraenk. Die Zahl ist summe_cent, Anzahl mal Preis ohne
                       Pfand, dasselbe Wort wie auf der Detailseite. */}
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" className="py-2 text-right">
                     Warenwert
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {lieferungen.map((zeile) => (
-                  <tr role="row" key={zeile.id} className="border-b border-rand">
-                    {/* Die Rollen stehen ausgeschrieben und je Zelle ein
-                        data-label: Unter 48rem macht `display: block` aus der
-                        Tabelle eine Kartenliste (src/index.css) und nimmt ihr
-                        sonst die Semantik samt der Spaltenzuordnung. */}
-                    <td role="cell" data-label="Geschäft" className="py-2">
-                      {zeile.lieferantName}
-                    </td>
-                    <td role="cell" data-label="Einkaufsdatum" className="py-2">
+                  <tr key={zeile.id} className="border-b border-rand">
+                    <td className="whitespace-nowrap py-2 pr-2">
                       <Link to={`/verwaltung/einkauf/${zeile.id}`} className="underline">
                         {formatiereDatum(zeile.lieferdatum)}
                       </Link>
                     </td>
-                    <td role="cell" data-label={positionenKopf} className="py-2">
-                      {zeile.positionen}
-                    </td>
-                    <td role="cell" data-label="Warenwert" className="py-2">
+                    <td className="py-2 pr-2">{zeile.lieferantName}</td>
+                    <td className="py-2 pr-2 text-right">{zeile.positionen}</td>
+                    <td className="whitespace-nowrap py-2 text-right">
                       {/* Nur ueber <Betrag>: kein €, kein toFixed, kein / 100
                           ausserhalb von src/lib/money.ts (CLAUDE.md). */}
                       <Betrag cent={zeile.summeCent} />

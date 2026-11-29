@@ -110,6 +110,12 @@ describe('Einkauf', () => {
     // Spezifikation 3.33: Die Spalte heisst „Warenwert“, nicht „Summe“; seit
     // 3.31 stuende „Summe“ neben Pfand und Leergut fuer den falschen Betrag.
     expect(screen.getByRole('columnheader', { name: 'Warenwert' })).toBeDefined()
+    // Spezifikation 3.34: eine Zeile je Einkauf, auch am Telefon. Das Datum
+    // steht links, und die Tabelle wird unter 48rem nicht zu Karten.
+    expect(screen.getAllByRole('columnheader').map((k) => k.textContent)).toEqual([
+      'Datum', 'Geschäft', 'Positionen', 'Warenwert',
+    ])
+    expect(screen.getByRole('table').classList.contains('kartenliste')).toBe(false)
     expect(screen.queryByRole('columnheader', { name: 'Summe' })).toBeNull()
 
     // Befund B24: Der Weg zur Erfassungsmaske steht auch dann da, wenn die
@@ -249,14 +255,9 @@ describe('Einkauf', () => {
      */
     expect(screen.getByRole('columnheader', { name: 'Positionen mit diesem Getränk' })).toBeDefined()
     expect(screen.queryByRole('columnheader', { name: 'Positionen' })).toBeNull()
-    // Und dasselbe am `data-label` der Zelle: Unter 48rem macht index.css aus
-    // der Tabelle eine Kartenliste, und DANN traegt allein dieses Attribut die
-    // Beschriftung. Ein Spaltenkopf, der wechselt, waehrend das data-label
-    // stehen bliebe, waere am Handy genau der Irrtum, den das Ruling verhindern
-    // soll — dort saehe der Verwalter weiterhin „Positionen 1“.
-    expect(
-      within(screen.getByRole('table')).getAllByRole('cell')[2]?.getAttribute('data-label'),
-    ).toBe('Positionen mit diesem Getränk')
+    // Seit Spezifikation 3.34 bleibt die Liste auch am Telefon Tabelle; der
+    // Spaltenkopf ist dort die einzige Beschriftung, es gibt kein data-label
+    // mehr, das stehen bleiben koennte.
 
     await waitFor(() => {
       expect(ladeLieferungen).toHaveBeenLastCalledWith(CLIENT, {
