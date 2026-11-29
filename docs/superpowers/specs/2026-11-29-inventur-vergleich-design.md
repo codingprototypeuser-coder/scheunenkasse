@@ -122,6 +122,13 @@ keine Bewegung, und dev hat keine Inventur. Deshalb zusätzlich:
   gezählt wurde, den Rest „Soll bei B (gerechnet) − `soll_menge` von B“.
   Ist er nicht 0, zeigt die Zeile einen Hinweis („Diese Zeile geht um n
   Stück nicht auf …“), und Ungeklärt wird für sie nicht in Euro bewertet.
+- **Welche Menge dann gilt (Entscheidung nach der Bauprüfung):** „Fehlt
+  bei B“ ist immer die Inventurbewegung von B (Gezählt − `soll_menge`),
+  also dieselbe Zahl wie im Inventurbericht von B. Der Rest steht als
+  eigene Größe „Zeitversatz“ in der Zeile, und die Bilanz lautet Anfang +
+  Bewegungen + Zeitversatz = `soll_menge` von B. Sie schließt so immer,
+  und eine bonierte Flasche wird nie als ungeklärt gezählt. Ungeklärt =
+  Nachgezählt + Zwischeninventuren + Fehlt bei B, ohne Zeitversatz.
 
 **Euro:**
 
@@ -134,6 +141,11 @@ keine Bewegung, und dev hat keine Inventur. Deshalb zusätzlich:
   vor tB, der erst nach tB eintraf, fehlt im Fenster und erscheint bei B als
   „fehlt“ (umgekehrt an tA). Die Funktion zählt solche Bons an beiden
   Rändern und nennt sie in einem Hinweissatz.
+- **Nachgetragene Einkäufe** ebenso: ein Wareneingang mit `lieferdatum`
+  bis zum Berliner Tag von tB, der erst nach tB gebucht wurde (erscheint
+  bei B als ungeklärtes Plus), und spiegelbildlich an tA. Ein Hinweissatz
+  mit Zahl; weil `lieferdatum` nur ein Tag ist, zählt „am Tag von tB“ als
+  „vor B“.
 - *Eingekauft in Euro*: aus den `wareneingang_position`-Zeilen der
   Wareneingänge im Fenster (Warenwert ohne Pfand, Spezifikation 3.33).
 - *Ungeklärt in Euro*, nur wenn das Getränk in A **und** B gezählt wurde:
@@ -162,10 +174,21 @@ liegt deshalb meist **innerhalb** des Zeitraums der nächsten Abrechnung;
 die Regel „ganz darin“ hätte den ersten Abend nach A fast immer verloren.
 
 Geld- und Warenfenster sind damit nicht deckungsgleich, und die Seite sagt
-das in einem Satz. Hinweise: (1) eine Abrechnung, die Bons vor tA (bzw.
-nach tB) enthält, also eine Inventur mitten in einem offenen Abend;
-(2) Bons im Fenster nach der letzten Abrechnung, die noch nicht abgerechnet
-sind.
+das in einem Satz. Ränder (Entscheidung nach der Bauprüfung; ein Bon
+gehört zu der Abrechnung, in deren `[zeitraum_von, zeitraum_bis)` sein
+`kassiert_am` liegt):
+
+1. *Am Anfang:* Eine aufgenommene Abrechnung, die auch Bons vor tA enthält
+   (Inventur mitten in einem offenen Abend), wird gezeigt, mitgezählt und
+   markiert („enthält Bons von vor der Inventur“).
+2. *Am Ende:* Die erste Abrechnung mit `zeitraum_bis` nach tB, die Bons vor
+   tB enthält (Inventur vor der Abrechnung des Abends), wird ebenfalls
+   gezeigt, aber **nicht** mitgezählt und markiert („reicht über die
+   Inventur hinaus, nicht in der Summe“). So fehlt sie nicht still.
+3. Bons im Fenster, die noch zu keiner Abrechnung gehören, nennt ein
+   Hinweissatz („noch nicht abgerechnet“).
+
+Probeläufe und Schulungen zählen mit, wie in `wochenuebersicht`.
 
 Ein Satz unter beiden Blöcken ordnet ein, ohne zu verrechnen, sinngemäß:
 „Fehlen Flaschen und hat die Kasse ein Plus, wurden sie vielleicht ohne Bon
