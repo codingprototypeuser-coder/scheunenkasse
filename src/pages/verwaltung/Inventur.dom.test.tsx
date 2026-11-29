@@ -35,12 +35,13 @@ describe('Inventur (Liste)', () => {
     expect(screen.getByRole('link', { name: 'Zählliste drucken' }).querySelector('svg')?.getAttribute('data-symbol')).toBe('drucken')
   })
 
-  it('traegt den Untertitel „Lager komplett zählen“', async () => {
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
     vi.mocked(ladeInventuren).mockResolvedValue([])
     baue()
 
     await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Inventur' }))
-    expect(screen.getByText('Lager komplett zählen')).toBeDefined()
+    expect(screen.getByText(/Das ganze Lager zählen/).textContent).toMatch(/Für einzelne Getränke reicht Nachzählen\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe#inventur')
   })
 
   it('listet Inventuren mit Zeitpunkt, Person, Positionen und Abweichungen und verlinkt den Bericht', async () => {

@@ -5,6 +5,7 @@ import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile, Bestandszaehlung } from '../../data/bestand'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 import { ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
 import { artikelName } from '../../lib/artikelname'
 import { zuAppError } from '../../lib/errors'
@@ -476,7 +477,10 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Nachzählen</h2>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Nachzählen</h2>
+        <Seitenzweck kennung="zaehlung" />
+      </div>
 
       {erfolg !== null && (
         // art="info", nicht "fehler": Auch "bereits gebucht" ist ein Erfolg.

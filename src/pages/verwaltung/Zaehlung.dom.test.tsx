@@ -1789,4 +1789,12 @@ describe('Zaehlung — der Buchen-Knopf sperrt, ohne den Fokus zu nehmen (Ruling
     fireEvent.click(knopf())
     expect(korrigiereBestand).toHaveBeenCalledTimes(1)
   })
+
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await baue()
+    expect(screen.getByText(/Den Bestand einzelner Getränke richtigstellen/).textContent).toMatch(
+      /Für das ganze Lager gibt es die Inventur\.$/,
+    )
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe#zaehlung')
+  })
 })

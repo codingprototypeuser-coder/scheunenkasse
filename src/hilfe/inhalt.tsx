@@ -1120,7 +1120,8 @@ export const HILFE = {
     wozu: (
       <p>
         Den Bestand einzelner Getränke richtigstellen, ohne das ganze Lager zu
-        zählen. Für das ganze Lager gibt es die Inventur.
+        zählen. Gebucht wird nur, was anders gezählt wurde, mit einem
+        Kommentar. Für das ganze Lager gibt es die Inventur.
       </p>
     ),
     soGehtEs: (
@@ -1172,7 +1173,8 @@ export const HILFE = {
     wozu: (
       <p>
         Das ganze Lager zählen und den Unterschied zwischen erwarteter und
-        gezählter Menge festhalten, mit einem Bericht, der stehen bleibt.
+        gezählter Menge festhalten, mit einem Bericht, der stehen bleibt. Für
+        einzelne Getränke reicht Nachzählen.
       </p>
     ),
     soGehtEs: (

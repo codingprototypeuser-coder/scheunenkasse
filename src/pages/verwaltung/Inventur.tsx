@@ -3,6 +3,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 import { ladeInventuren } from '../../data/inventur'
 import { formatiereZeitpunkt } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
@@ -37,7 +38,7 @@ export function Inventur({ client }: { client: Kassenclient }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Inventur</h2>
-          <p className="text-text-schwach">Lager komplett zählen</p>
+          <Seitenzweck kennung="inventur" />
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/druck/zaehlliste" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">

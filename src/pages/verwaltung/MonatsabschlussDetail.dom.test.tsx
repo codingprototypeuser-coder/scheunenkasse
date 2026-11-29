@@ -451,4 +451,18 @@ describe('MonatsabschlussDetail: Teilen', () => {
 
     expect(await screen.findByText('Die Tabelle bitte über „Als CSV“ speichern und anhängen.')).toBeTruthy()
   })
+
+  // Spezifikation 3.28: Der Rueckweg steht in JEDEM Zustand.
+  it.each([
+    ['laedt', () => vi.mocked(ladeMonatsabschluss).mockReturnValue(new Promise(() => {}))],
+    ['fehler', () => vi.mocked(ladeMonatsabschluss).mockRejectedValue(new Error('Netz weg.'))],
+    ['nicht gefunden', () => vi.mocked(ladeMonatsabschluss).mockResolvedValue(null)],
+    ['bereit', () => vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1' }))],
+  ])('fuehrt im Zustand „%s“ zurueck zur Liste der Monatsabrechnungen', async (_zustand, richte) => {
+    richte()
+    baue('m1')
+    const link = await screen.findByRole('link', { name: 'Zurück zu den Monatsabrechnungen' })
+    expect(link.getAttribute('href')).toBe('/verwaltung/monatsabschluss')
+    expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
+  })
 })

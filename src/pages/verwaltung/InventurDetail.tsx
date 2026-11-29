@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { Hinweis } from '../../components/Hinweis'
 import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
+import { Rueckweg } from '../../components/Rueckweg'
 import { Warten } from '../../components/Warten'
 import { ladeInventurBericht } from '../../data/inventur'
 import { Berichtstabelle } from '../../inventur/Berichtstabelle'
@@ -22,6 +23,17 @@ import { useAsync } from '../../lib/useAsync'
  * toISOString().slice.
  */
 export function InventurDetail({ client }: { client: Kassenclient }) {
+  // Der Rueckweg steht ausserhalb der Lade-, Fehler- und Nicht-gefunden-
+  // Weichen des Berichts, damit er in jedem Zustand da ist (Spezifikation 3.28).
+  return (
+    <div className="flex flex-col gap-6">
+      <Rueckweg zu="/verwaltung/inventur" text="Zurück zu den Inventuren" />
+      <InventurBericht client={client} />
+    </div>
+  )
+}
+
+function InventurBericht({ client }: { client: Kassenclient }) {
   const { id } = useParams<{ id: string }>()
   const zustand = useAsync(
     () => (id === undefined ? Promise.resolve(null) : ladeInventurBericht(client, id)),

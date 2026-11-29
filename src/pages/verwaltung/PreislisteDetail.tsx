@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Geldfeld } from '../../components/Geldfeld'
 import { leseGeldfeld } from '../../components/geldwert'
-import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
+import { Rueckweg } from '../../components/Rueckweg'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Warten } from '../../components/Warten'
 import { ladeArtikel } from '../../data/artikel'
@@ -130,13 +130,8 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       {/* Ein eigener Rueckweg (Handabnahme 25.11.2026, Befund B-3), vor der
-          Ueberschrift, damit er auch bei „nicht gefunden“ steht. Bauform wie
-          der Rueckweg der Druckseiten (src/druck/Druckseite.tsx), mit dem
-          festen Symbol vor dem Wort (Spezifikation 3.7). */}
-      <Link to="/verwaltung/preislisten" className="inline-flex min-h-touch items-center gap-2 self-start underline">
-        <Handlungssymbol name="zurueck" />
-        Zurück zu den Preislisten
-      </Link>
+          Ueberschrift, damit er auch bei „nicht gefunden“ steht. */}
+      <Rueckweg zu="/verwaltung/preislisten" text="Zurück zu den Preislisten" />
       <h2 className="text-xl font-semibold tracking-tight">
         {sonderliste === undefined ? 'Festpreise' : `Festpreise: ${sonderliste.bezeichnung}`}
       </h2>

@@ -79,4 +79,19 @@ describe('InventurDetail', () => {
       await screen.findByText('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.'),
     ).toBeDefined()
   })
+
+  // Spezifikation 3.28: Der Rueckweg steht in JEDEM Zustand, auch vor dem
+  // ersten Laden, bei einem Fehler und bei einer unbekannten Kennung.
+  it.each([
+    ['laedt', () => vi.mocked(ladeInventurBericht).mockReturnValue(new Promise(() => {}))],
+    ['fehler', () => vi.mocked(ladeInventurBericht).mockRejectedValue(new Error('Netz weg.'))],
+    ['nicht gefunden', () => vi.mocked(ladeInventurBericht).mockResolvedValue(null)],
+    ['bereit', () => vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)],
+  ])('fuehrt im Zustand „%s“ zurueck zur Liste der Inventuren', async (_zustand, richte) => {
+    richte()
+    baue('i1')
+    const link = await screen.findByRole('link', { name: 'Zurück zu den Inventuren' })
+    expect(link.getAttribute('href')).toBe('/verwaltung/inventur')
+    expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
+  })
 })

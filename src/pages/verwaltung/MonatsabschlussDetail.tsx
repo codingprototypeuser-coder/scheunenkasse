@@ -8,6 +8,7 @@ import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
+import { Rueckweg } from '../../components/Rueckweg'
 import { Teilenknopf } from '../../components/Teilenknopf'
 import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
@@ -45,6 +46,17 @@ import { useAsync } from '../../lib/useAsync'
  */
 
 export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
+  // Der Rueckweg steht ausserhalb der Lade-, Fehler- und Nicht-gefunden-
+  // Weichen des Berichts, damit er in jedem Zustand da ist (Spezifikation 3.28).
+  return (
+    <div className="flex flex-col gap-6">
+      <Rueckweg zu="/verwaltung/monatsabschluss" text="Zurück zu den Monatsabrechnungen" />
+      <MonatsabschlussBericht client={client} />
+    </div>
+  )
+}
+
+function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
   const { id } = useParams<{ id: string }>()
   const zustand = useAsync(
     () => (id === undefined ? Promise.resolve(null) : ladeMonatsabschluss(client, id)),
