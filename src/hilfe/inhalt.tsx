@@ -1277,8 +1277,9 @@ export const HILFE = {
         </li>
         <li>
           „Abstand“ ist „Verbrauch zum normalen Preis“ minus „Verkauft in
-          Euro“: was als Freigetränk, zu einem Festpreis oder ohne Bon
-          rausging. Welches davon, sagt die Zahl nicht.
+          Euro“. Darin steckt auch der eingetragene Bruch, den „Bruch zum
+          normalen Preis“ zeigt. Der Rest ging als Freigetränk, zu einem
+          Festpreis oder ohne Bon raus. Welches davon, sagt die Zahl nicht.
         </li>
         <li>
           „Kasse im selben Zeitraum“ steht nur daneben: Die Kassenunterschiede

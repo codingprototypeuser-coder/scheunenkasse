@@ -264,7 +264,12 @@ describe('InventurVergleich: Inhalt', () => {
     expect(wert(bereich, 'Summe der Kassenunterschiede')).toMatch(/^-1,50\s€/)
     expect(wert(bereich, 'In der Bis-Inventur nicht gezählt')).toBe('1 Getränk')
     // Der Abstand nennt seine moeglichen Ursachen, ohne eine zu behaupten.
-    expect(within(bereich).getByText(/Freigetränk, zu einem Festpreis oder ohne Bon/)).toBeDefined()
+    // Der eingetragene Bruch steckt im Abstand (Abstand = Verbrauch - Verkauft,
+    // Verbrauch enthaelt den Bruch); der Satz muss ihn nennen, sonst liest sich
+    // gebuchter Bruch als Freigetraenk oder Verkauf ohne Bon.
+    const satz = within(bereich).getByText(/Im Abstand steckt auch der eingetragene Bruch/)
+    expect(satz.textContent).toContain('„Bruch zum normalen Preis“')
+    expect(satz.textContent).toContain('als Freigetränk, zu einem Festpreis oder ohne Bon')
     expect(within(bereich).queryByText(/unvollständig/)).toBeNull()
   })
 

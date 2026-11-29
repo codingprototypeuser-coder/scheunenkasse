@@ -124,7 +124,7 @@ export interface InventurVergleichSummen {
   verkauftCent: number
   eingekauftCent: number
   verbrauchVkCent: number
-  /** Verbrauch zum normalen Preis minus verkauft, nur ueber Zeilen mit bekanntem Verbrauch. */
+  /** Verbrauch zum normalen Preis minus verkauft, nur ueber Zeilen mit bekanntem Verbrauch; enthaelt den eingetragenen Bruch. */
   abstandCent: number
   bruchEkCent: number
   bruchVkCent: number

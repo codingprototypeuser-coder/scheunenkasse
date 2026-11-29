@@ -366,3 +366,19 @@ gebauten Stand. Der Text oben bleibt, wie er beschlossen wurde.
    der Abschnitt „Nicht gezählt“ oben verlangt („ohne Euro“); der Plan hatte
    nur B genannt. Der Abstand zählt deshalb nur Getränke, die in beiden
    Inventuren gezählt wurden und einen normalen Preis haben.
+5. **Der Abstand enthält den Bruch.** Aus Verbrauch = Anfang + Eingekauft −
+   Gezählt und der geschlossenen Rechnung folgt Verbrauch = Verkauft + Bruch
+   − Ungeklärt − Zeitversatz. Der Abstand („Verbrauch zum normalen Preis −
+   Verkauft“) enthält also immer den eingetragenen Bruch zum normalen Preis;
+   der Abschnitt „Die Rechnung“ oben nennt nur Freigetränk, Sonder- oder
+   Festpreise und „gar nicht über die Kasse“. Die Rechnung bleibt, der Satz
+   zieht nach (Endabnahme, 29.11.2026): „Im Abstand steckt auch der
+   eingetragene Bruch, siehe „Bruch zum normalen Preis“ darüber. Der Rest
+   ging als Freigetränk, zu einem Festpreis oder ohne Bon raus. Welches
+   davon, sagt die Zahl nicht.“ Die Hilfe sagt dasselbe. „Festpreis“ steht
+   auch für die Sonderpreise des Entwurfs, weil das Wort „Sonderliste“ am
+   Bildschirm gesperrt ist (`text:woerter`). Ob der Abstand stattdessen um
+   den Bruch bereinigt werden soll, entscheidet der Projektinhaber; der
+   Betrag ist dafür nicht geändert worden. Abweichungen zwischen beiden
+   Summen sind möglich: „Bruch zum normalen Preis“ zählt auch Getränke, die
+   in einer der beiden Inventuren nicht gezählt wurden, der Abstand nicht.

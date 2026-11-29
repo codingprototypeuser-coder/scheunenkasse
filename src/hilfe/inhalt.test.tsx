@@ -572,6 +572,12 @@ describe('HILFE zum Inventurvergleich (3.37)', () => {
     expect(achten).toContain('Welches davon, sagt die Zahl nicht.')
   })
 
+  it('nennt den eingetragenen Bruch als Teil des Abstands', () => {
+    const achten = textAus(HILFE.inventur.woraufAchten)
+    expect(achten).toContain('Darin steckt auch der eingetragene Bruch')
+    expect(achten).toContain('„Bruch zum normalen Preis“')
+  })
+
   it('sagt, dass die Kasse nur daneben steht und keinem Getränk zugerechnet wird', () => {
     const achten = textAus(HILFE.inventur.woraufAchten)
     expect(achten).toContain('„Kasse im selben Zeitraum“')

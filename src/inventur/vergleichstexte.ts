@@ -42,9 +42,17 @@ export const KEINE_INVENTUR_SATZ = 'Noch keine Inventur. Zum Vergleichen braucht
 export const KEINE_GETRAENKE_SATZ = 'Zu diesen Inventuren gibt es keine Getränke.'
 export const KEINE_ABRECHNUNG_SATZ = 'In diesem Zeitraum wurde nicht abgerechnet.'
 
-/** Der Abstand nennt seine moeglichen Ursachen, ohne eine davon zu behaupten (Entwurf, „Euro“). */
+/**
+ * Der Abstand nennt seine moeglichen Ursachen, ohne eine davon zu behaupten (Entwurf, „Euro“).
+ * Verbrauch = Verkauft + Bruch - Ungeklaert - Zeitversatz, also steckt der
+ * eingetragene Bruch immer im Abstand; der Satz nennt ihn zuerst, damit
+ * gebuchter Bruch nicht als Freigetraenk oder Verkauf ohne Bon gelesen wird
+ * (Entwurf, Nachtrag 5). „Festpreis“ schliesst die Preise der frueheren
+ * Sonderlisten ein; das alte Wort ist am Bildschirm gesperrt.
+ */
 export const ABSTAND_SATZ =
-  'Der Abstand ist, was als Freigetränk, zu einem Festpreis oder ohne Bon rausging. Welches davon, sagt die Zahl nicht. ' +
+  'Im Abstand steckt auch der eingetragene Bruch, siehe „Bruch zum normalen Preis“ darüber. ' +
+  'Der Rest ging als Freigetränk, zu einem Festpreis oder ohne Bon raus. Welches davon, sagt die Zahl nicht. ' +
   'Er zählt nur Getränke, die in beiden Inventuren gezählt wurden und einen normalen Preis haben.'
 
 export const UNVOLLSTAENDIG_SATZ = 'Die Summen sind unvollständig: Mindestens einem Getränk fehlt ein Preis.'
