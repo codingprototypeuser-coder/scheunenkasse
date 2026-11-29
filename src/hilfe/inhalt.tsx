@@ -1125,10 +1125,13 @@ export const HILFE = {
         </li>
         <li>
           „Offene weglassen“ lässt in einem Zug alle Zeilen weg, die noch kein
-          Getränk haben, etwa Lebensmittel auf einem gemischten Einkauf.
-          „Wieder aufnehmen“ holt eine Zeile zurück. Mit „Merken“ sind diese
-          Zeilen beim nächsten Kassenzettel desselben Geschäfts schon
-          weggelassen. Solange daneben „Gemerkte Zuordnungen werden geladen …“
+          Getränk haben, etwa Lebensmittel auf einem gemischten Einkauf. Mit
+          „Merken“ sind diese Zeilen beim nächsten Kassenzettel desselben
+          Geschäfts schon weggelassen. Danach heißt der Knopf „Weggelassene
+          wieder aufnehmen“ und holt die Zeilen zurück, die er weggelassen hat,
+          soweit an ihnen seither nichts geändert wurde; „Wieder aufnehmen“ an
+          einer Zeile holt nur sie zurück. Ist keine Zeile offen und keine so
+          weggelassen, steht der Knopf nicht da. Solange daneben „Gemerkte Zuordnungen werden geladen …“
           steht, ist der Knopf gesperrt. Gelernt wird erst beim „Übernehmen“;
           ein verworfener Kassenzettel hinterlässt nichts.
         </li>

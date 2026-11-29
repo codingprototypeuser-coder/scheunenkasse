@@ -11,7 +11,7 @@ import { unterschiedText } from '../../lib/money'
 import { pruefeZettel } from './proben'
 import type { Proben } from './proben'
 import { hinweisZumGeschaeft } from './lieferant'
-import { leergutCent, offenSatz, ohneListe, restware, sperrgruende, zeilenStatus } from './pruefen'
+import { leergutCent, offenSatz, ohneListe, restware, sammelAngebot, sperrgruende, zeilenStatus } from './pruefen'
 import type { PruefAktion, PruefZustand, ZeilenWahl } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
 import { zusammenfassungSatz } from './uebernahme'
@@ -58,7 +58,7 @@ export function KassenzettelPruefen({
   merkHinweise: readonly string[]
   /**
    * Die Zuordnungen des gewaehlten Lieferanten sind unterwegs (Ruling 10).
-   * Solange sperrt „Offene weglassen“, und ein Satz daneben nennt den Grund
+   * Solange sperrt der Sammelknopf, und ein Satz daneben nennt den Grund
    * (Endabnahme F8). Seit Ruling 11 bewertet eine spaetere
    * Antwort die Sammel-Zeilen ohnehin neu (pruefen.ts, sammelWeggelassen);
    * die Sperre bleibt, damit die Zeilen nicht unter der Hand umspringen.
@@ -99,7 +99,7 @@ export function KassenzettelPruefen({
   const gesperrt = gruende.length > 0
 
   const zusatz = hinweisZumGeschaeft(zettel.geschaeft, zustand, lieferanten)
-  const keineOffen = !zustand.zeilen.some((wahl) => zeilenStatus(wahl) === 'offen')
+  const angebot = sammelAngebot(zustand)
 
   return (
     <div className="flex flex-col gap-6">
@@ -194,22 +194,32 @@ export function KassenzettelPruefen({
         </div>
       </div>
 
-      {/* Der Sammelknopf steht dauerhaft ueber der Liste (N-15). Ohne offene
-          Zeile ist er gesperrt (Ruling 15): sichtbar ehrlicher als ein Klick
-          ohne Wirkung. Waehrend die Zuordnungen laden, sagt ein Satz daneben
-          den Grund (Endabnahme F8); sonst stuende der Knopf ohne sichtbaren
-          Grund gesperrt da, und die Zeilen sprangen spaeter auf „Gemerkt von
-          …“. role="status" wie am Sperrgrund unten: Es ist nichts
+      {/* Der Sammelknopf ist ein Umschalter mit wechselndem Namen, ohne
+          aria-pressed (Praezedenz Bestand.tsx; Spez 3.39): „Offene weglassen“,
+          solange eine Zeile offen ist, danach „Weggelassene wieder aufnehmen“
+          fuer genau die Zeilen, die er weggelassen hat. Gibt es weder das eine
+          noch das andere, steht kein Knopf da; das ueberholt Ruling 15 (dort
+          stand er gesperrt). Derselbe Knopf an derselben Stelle wechselt nur
+          den Namen, der Fokus bleibt also auf ihm. Waehrend die Zuordnungen
+          laden, sperrt er, und ein Satz daneben sagt den Grund (Endabnahme
+          F8); sonst sprangen die Zeilen spaeter unter der Hand auf „Gemerkt
+          von …“. role="status" wie am Sperrgrund unten: Es ist nichts
           schiefgegangen. */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Knopf
-          type="button"
-          disabled={zuordnungenLaden || keineOffen}
-          aria-describedby={zuordnungenLaden ? ladeSatzId : undefined}
-          onClick={() => verteile({ art: 'offeneWeglassen' })}
-        >
-          Offene weglassen
-        </Knopf>
+      {/* Die Zeile bleibt in Knopfhoehe stehen, auch ohne Knopf: Sonst rueckte
+          die Liste beim Weglassen der letzten offenen Zeile um eine Knopfhoehe
+          nach oben, und ein zweites Tippen an derselben Stelle traefe am
+          Telefon eine andere Zeile (Durchsicht zu Spez 3.39). */}
+      <div className="flex min-h-touch flex-wrap items-center gap-3">
+        {angebot !== null && (
+          <Knopf
+            type="button"
+            disabled={zuordnungenLaden}
+            aria-describedby={zuordnungenLaden ? ladeSatzId : undefined}
+            onClick={() => verteile({ art: angebot === 'weglassen' ? 'offeneWeglassen' : 'weggelasseneAufnehmen' })}
+          >
+            {angebot === 'weglassen' ? 'Offene weglassen' : 'Weggelassene wieder aufnehmen'}
+          </Knopf>
+        )}
         {zuordnungenLaden && (
           <p id={ladeSatzId} role="status" className="text-sm text-text-schwach">
             Gemerkte Zuordnungen werden geladen …

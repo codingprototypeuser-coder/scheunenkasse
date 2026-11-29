@@ -476,15 +476,58 @@ describe('KassenzettelPruefen, Sammel-Weglassen vor der Antwort (Ruling 11)', ()
   })
 })
 
-describe('KassenzettelPruefen, „Offene weglassen“ ohne offene Zeile (Ruling 15)', () => {
-  it('ist gesperrt, sobald keine Zeile mehr offen ist', () => {
+describe('KassenzettelPruefen, Sammelknopf als Umschalter (Spez 3.39)', () => {
+  const sammel = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+  const status = () => [0, 1, 2, 3].map((platz) => within(zeile(platz)).getByText(/^(Offen|Erkannt|Weggelassen)$/).textContent)
+
+  it('lässt die offenen weg und holt genau sie auf einmal zurück, derselbe Knopf behält den Fokus', () => {
     zeige(fixture('lidl-2018'))
-    const sammel = screen.getByRole('button', { name: 'Offene weglassen' }) as HTMLButtonElement
-    expect(sammel.disabled).toBe(false)
-    fireEvent.click(sammel)
-    expect(sammel.disabled).toBe(true)
-    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Wieder aufnehmen' }))
-    expect(sammel.disabled).toBe(false)
+    const knopf = sammel('Offene weglassen')
+    knopf.focus()
+    fireEvent.click(knopf)
+    expect(status()).toEqual(['Weggelassen', 'Weggelassen', 'Weggelassen', 'Weggelassen'])
+    expect(sammel('Weggelassene wieder aufnehmen')).toBe(knopf)
+    expect(document.activeElement).toBe(knopf)
+    // Umschalter mit wechselndem Namen: kein aria-pressed daneben.
+    expect(knopf.getAttribute('aria-pressed')).toBeNull()
+    fireEvent.click(knopf)
+    expect(status()).toEqual(['Offen', 'Offen', 'Offen', 'Offen'])
+    expect(sammel('Offene weglassen')).toBe(knopf)
+  })
+
+  it('holt eine von Hand weggelassene Zeile nicht mit zurück', () => {
+    zeige(fixture('lidl-2018'))
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
+    fireEvent.click(sammel('Offene weglassen'))
+    fireEvent.click(sammel('Weggelassene wieder aufnehmen'))
+    expect(status()).toEqual(['Weggelassen', 'Offen', 'Offen', 'Offen'])
+  })
+
+  it('bietet „Offene weglassen“ an, sobald wieder eine Zeile offen ist, und nimmt sie dazu', () => {
+    zeige(fixture('lidl-2018'))
+    fireEvent.click(sammel('Offene weglassen'))
+    fireEvent.click(within(zeile(1)).getByRole('button', { name: 'Wieder aufnehmen' }))
+    fireEvent.click(sammel('Offene weglassen'))
+    fireEvent.click(sammel('Weggelassene wieder aufnehmen'))
+    expect(status()).toEqual(['Offen', 'Offen', 'Offen', 'Offen'])
+  })
+
+  it('steht nicht da, wenn keine Zeile offen und keine von ihm weggelassen ist', () => {
+    zeige(fixture('lidl-2018'))
+    for (const platz of [0, 1, 2, 3]) fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Weglassen' }))
+    expect(screen.queryByRole('button', { name: 'Offene weglassen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Weggelassene wieder aufnehmen' })).toBeNull()
+    fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Wieder aufnehmen' }))
+    expect(sammel('Offene weglassen').disabled).toBe(false)
+  })
+
+  it('sperrt auch den Rückweg, solange die Zuordnungen laden', () => {
+    zeige(fixture('lidl-2018'), { zuordnungenLaden: true, start: [{ art: 'offeneWeglassen' }] })
+    const knopf = sammel('Weggelassene wieder aufnehmen')
+    expect(knopf.disabled).toBe(true)
+    const satz = screen.getByText('Gemerkte Zuordnungen werden geladen …')
+    expect(satz.getAttribute('role')).toBe('status')
+    expect(knopf.getAttribute('aria-describedby')).toBe(satz.id)
   })
 })
 

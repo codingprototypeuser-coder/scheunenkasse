@@ -97,6 +97,7 @@ export type PruefAktion =
   | { art: 'getraenkWaehlen'; nr: number; artikelId: string; einheitVorgabe: Einheit }
   | { art: 'weglassen'; nr: number }
   | { art: 'offeneWeglassen' }
+  | { art: 'weggelasseneAufnehmen' }
   | { art: 'wiederAufnehmen'; nr: number }
   | { art: 'einheitSetzen'; nr: number; einheit: Einheit }
   | { art: 'anzahlText' | 'preisText' | 'packungText'; nr: number; text: string }
@@ -201,6 +202,12 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
           ? { ...wahl, weggelassen: true, herkunft: null, sammelWeggelassen: true }
           : wahl)
 
+    case 'weggelasseneAufnehmen':
+      // Der Rueckweg des Sammelknopfs (Spez 3.39): genau die Zeilen, die er
+      // weggelassen hat und die seither niemand angefasst hat, werden wieder
+      // offen. Von Hand oder gemerkt weggelassene bleiben, wie sie sind.
+      return aendereZeilen(zustand, (wahl) => (wahl.sammelWeggelassen ? offen(wahl) : wahl))
+
     case 'wiederAufnehmen':
       return aendereZeile(zustand, aktion.nr, (wahl) => ({
         ...wahl,
@@ -237,7 +244,15 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
       return aendereZeile(zustand, aktion.nr, (wahl) => ({ ...wahl, preisFehler: aktion.satz }))
 
     case 'merkenUmschalten':
-      return aendereZeile(zustand, aktion.nr, (wahl) => ({ ...wahl, merken: !wahl.merken }))
+      // Das Haekchen an einer Sammel-Zeile ist eine Entscheidung zu ihr: Sie
+      // wird damit eine Wahl von Hand (Spez 3.39). Sonst oeffnete der
+      // Rueckweg des Sammelknopfs sie wieder, offen() setzte das Haekchen
+      // still zurueck, und ein zweites „Offene weglassen“ lernte „immer
+      // weglassen“, obwohl genau das abgewaehlt war (Ruling 11).
+      return aendereZeile(zustand, aktion.nr, (wahl) =>
+        wahl.sammelWeggelassen
+          ? { ...wahl, merken: !wahl.merken, herkunft: 'hand', sammelWeggelassen: false }
+          : { ...wahl, merken: !wahl.merken })
 
     case 'korrekturAnnehmen':
       return aendereZeile(zustand, aktion.nr, (wahl) => {
@@ -252,6 +267,17 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
         }
       })
   }
+}
+
+/**
+ * Was der Sammelknopf gerade anbietet (Spez 3.39), sonst null: Gibt es eine
+ * offene Zeile, „Offene weglassen“; sonst, solange eine Zeile vom Sammelknopf
+ * weggelassen ist, deren Rueckweg; sonst steht kein Knopf da. Offene Zeilen
+ * gehen vor, weil sie „Übernehmen“ sperren.
+ */
+export function sammelAngebot(zustand: PruefZustand): 'weglassen' | 'aufnehmen' | null {
+  if (zustand.zeilen.some((wahl) => zeilenStatus(wahl) === 'offen')) return 'weglassen'
+  return zustand.zeilen.some((wahl) => wahl.sammelWeggelassen) ? 'aufnehmen' : null
 }
 
 /** Zuerst weggelassen, dann ein Getraenk, sonst offen (Ruling 2). */

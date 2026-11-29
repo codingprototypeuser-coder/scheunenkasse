@@ -10,6 +10,7 @@ import {
   pfandOhneZeile,
   pruefReducer,
   restware,
+  sammelAngebot,
   sperrgruende,
   startZustand,
   uebernahmeZeilen,
@@ -353,6 +354,41 @@ describe('Sammel-Weglassen, spaeter neu bewertet (Task-16-Ruling 11)', () => {
     )
     expect(z.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'weggelassen', 'weggelassen', 'weggelassen'])
     expect(z.zeilen[3]).toMatchObject({ sammelWeggelassen: true, herkunft: null, schluessel: 'mineralwasserstill' })
+  })
+
+  it('„Weggelassene wieder aufnehmen“ macht nur die Sammel-Zeilen offen, nicht die gemerkten (Spez 3.39)', () => {
+    const z = fuehreAus(
+      start(LIDL, ''),
+      { art: 'offeneWeglassen' },
+      { art: 'lieferantWaehlen', lieferantId: 'l1' },
+      anwenden('l1', [gemerkt('milchmischgetrank', null, null)]),
+      { art: 'weggelasseneAufnehmen' },
+    )
+    expect(z.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'offen', 'offen', 'offen'])
+    expect(z.zeilen[0]).toMatchObject({ herkunft: 'gemerkt' })
+    expect(z.zeilen.some((wahl) => wahl.sammelWeggelassen)).toBe(false)
+    expect(z.vonHandGeaendert).toBe(true)
+  })
+
+  it('„Merken“ an einer Sammel-Zeile macht sie zur Wahl von Hand; der Rückweg holt sie nicht (Spez 3.39)', () => {
+    const anfang = start(LIDL, '')
+    const nr = anfang.zeilen[0]!.nr
+    const z = fuehreAus(anfang, { art: 'offeneWeglassen' }, { art: 'merkenUmschalten', nr }, { art: 'weggelasseneAufnehmen' })
+    expect(z.zeilen.map(zeilenStatus)).toEqual(['weggelassen', 'offen', 'offen', 'offen'])
+    expect(z.zeilen[0]).toMatchObject({ merken: false, herkunft: 'hand', sammelWeggelassen: false })
+    // Ein zweites Sammel-Weglassen laesst die Abwahl stehen: gelernt wird fuer sie nichts.
+    const wieder = pruefReducer(z, { art: 'offeneWeglassen' })
+    expect(wieder.zeilen[0]).toMatchObject({ merken: false })
+  })
+
+  it('sammelAngebot: offene gehen vor, dann der Rückweg, sonst nichts (Spez 3.39)', () => {
+    const anfang = start(LIDL, '')
+    expect(sammelAngebot(anfang)).toBe('weglassen')
+    const alle = pruefReducer(anfang, { art: 'offeneWeglassen' })
+    expect(sammelAngebot(alle)).toBe('aufnehmen')
+    expect(sammelAngebot(pruefReducer(alle, { art: 'wiederAufnehmen', nr: alle.zeilen[0]!.nr }))).toBe('weglassen')
+    const vonHand = alle.zeilen.reduce((z, wahl) => pruefReducer(z, { art: 'weglassen', nr: wahl.nr }), anfang)
+    expect(sammelAngebot(vonHand)).toBeNull()
   })
 
   it('eine Einzelaktion macht die Zeile „von Hand“; danach wendet keine Antwort mehr an', () => {
