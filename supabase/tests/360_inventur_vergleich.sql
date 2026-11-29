@@ -30,10 +30,13 @@
 --   Getraenk  22222222-2222-4222-8222-0000000001a1 Pils (die Bilanz)
 --             ...a2 In A nicht gezaehlt
 --             ...a3 In B nicht gezaehlt
---             ...a4 Neu (erst zwischen A und B angelegt, Review Focus 1)
+--             ...a4 Neu (erst zwischen A und B angelegt, in keiner Inventur
+--                   gezaehlt, eingekauft und verkauft: Review Focus 1)
 --             ...a5 Deaktiviert (in A gezaehlt, danach deaktiviert, Review Focus 2)
 --             ...a6 Zeitversatz (Verkauf bei tA - 1 s, nicht im Soll von A)
 --             ...a7 Inaktiv (nie gezaehlt, ohne Bewegung -> keine Zeile)
+--             ...a8 Inaktiv mit Verkauf (nie gezaehlt, eine Bewegung im Fenster
+--                   -> Zeile; die Bewegung ist der einzige Grund dafuer)
 --   Profil    77777777-7777-4777-8777-0000000001a0 zzz-test-Vergleicherin
 --   Lieferant 33333333-3333-4333-8333-0000000001a0
 --   Eingang   99999999-9999-4999-8999-0000000001a1 (vor A), ...a2 (im Fenster)
@@ -64,8 +67,8 @@ insert into zeit select 'tB4', t - interval '1 year' from zeit where name = 'ank
 -- Gleichstand haengt sonst an einer Sommerzeitumstellung im Fenster.
 insert into zeit select 'ziel4', ((t at time zone 'Europe/Berlin') - interval '7 days') at time zone 'Europe/Berlin'
   from zeit where name = 'tB4';
-insert into zeit select 'tX', t - interval '1 day' from zeit where name = 'ziel4';
-insert into zeit select 'tY', t + interval '1 day' from zeit where name = 'ziel4';
+insert into zeit select 'tX', t - interval '24 hours' from zeit where name = 'ziel4';
+insert into zeit select 'tY', t + interval '24 hours' from zeit where name = 'ziel4';
 
 create function pg_temp.z(p text) returns timestamptz language sql stable
   as $$ select t from zeit where name = p $$;
@@ -90,7 +93,8 @@ values
   ('22222222-2222-4222-8222-0000000001a4', 'zzz-test-V-Neu',           null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
   ('22222222-2222-4222-8222-0000000001a5', 'zzz-test-V-Deaktiviert',   null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
   ('22222222-2222-4222-8222-0000000001a6', 'zzz-test-V-Zeitversatz',   null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
-  ('22222222-2222-4222-8222-0000000001a7', 'zzz-test-V-Inaktiv',       null,    '11111111-1111-4111-8111-0000000001a0', 50, false);
+  ('22222222-2222-4222-8222-0000000001a7', 'zzz-test-V-Inaktiv',       null,    '11111111-1111-4111-8111-0000000001a0', 50, false),
+  ('22222222-2222-4222-8222-0000000001a8', 'zzz-test-V-Inaktiv mit Verkauf', null, '11111111-1111-4111-8111-0000000001a0', 50, false);
 
 -- ---------------------------------------------------------------------------
 -- Inventuren. Nur Gruppe 1 traegt Positionen; die uebrigen dienen der
@@ -124,7 +128,6 @@ values
   -- B1
   ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a1', 28, 25, 34),
   ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a2',  7,  7, 50),
-  ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a4',  5,  5, 50),
   -- Zeitversatz: soll_menge von B ist der echte Stand 9, gezaehlt 8.
   ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a6',  9,  8, 50);
 
@@ -202,6 +205,8 @@ values
   ('22222222-2222-4222-8222-0000000001a1',  -5, 'verkauf', '88888888-8888-4888-8888-0000000001a3', null, null,
    '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '73 hours'),
   ('22222222-2222-4222-8222-0000000001a4',  -1, 'verkauf', '88888888-8888-4888-8888-0000000001a3', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '73 hours'),
+  ('22222222-2222-4222-8222-0000000001a8',  -1, 'verkauf', '88888888-8888-4888-8888-0000000001a3', null, null,
    '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '73 hours'),
   ('22222222-2222-4222-8222-0000000001a1',   2, 'storno', '88888888-8888-4888-8888-0000000001a4', null, null,
    '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '96 hours'),
@@ -478,9 +483,16 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a4'),
   'anfang=0, gezaehlt_a=false, eingekauft=6, verkauft=1, bruch=0, nachgezaehlt=0, '
-  'zwischeninventuren=0, soll_b=5, gezaehlt_b=true, ist_b=5, fehlt_b=0, zeitversatz=0, '
-  'ungeklaert=0, verbrauch=1',
-  'neu angelegt (Review Focus 1): Zeile vorhanden, Anfang errechnet 0');
+  'zwischeninventuren=0, soll_b=5, gezaehlt_b=false, ist_b=null, fehlt_b=null, zeitversatz=null, '
+  'ungeklaert=null, verbrauch=null',
+  'neu angelegt (Review Focus 1): in keiner Inventur gezaehlt, Zeile vorhanden, Anfang errechnet 0');
+
+insert into tap (zeile) select is(
+  pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a8'),
+  'anfang=0, gezaehlt_a=false, eingekauft=0, verkauft=1, bruch=0, nachgezaehlt=0, '
+  'zwischeninventuren=0, soll_b=-1, gezaehlt_b=false, ist_b=null, fehlt_b=null, zeitversatz=null, '
+  'ungeklaert=null, verbrauch=null',
+  'ein inaktives, nie gezaehltes Getraenk mit Bewegung im Fenster bekommt eine Zeile');
 
 insert into tap (zeile) select is(
   pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a5'),
@@ -496,8 +508,8 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   (select count(*)::integer from zeile where schluessel = 'bilanz'),
-  (select count(*)::integer from public.artikel where aktiv) + 1,
-  'Zeilen = alle aktiven Getraenke + das deaktivierte, in A gezaehlte');
+  (select count(*)::integer from public.artikel where aktiv) + 2,
+  'Zeilen = alle aktiven Getraenke + das deaktivierte, in A gezaehlte + das inaktive mit Verkauf');
 
 insert into tap (zeile) select is(
   (select z ->> 'kategorie' from zeile
@@ -508,8 +520,8 @@ insert into tap (zeile) select is(
   (select string_agg(z ->> 'bezeichnung', ',' order by ord)
      from ergebnis, pg_catalog.jsonb_array_elements(wert -> 'zeilen') with ordinality as e(z, ord)
     where schluessel = 'bilanz' and z ->> 'bezeichnung' like 'zzz-test-V-%'),
-  'zzz-test-V-Deaktiviert,zzz-test-V-Neu,zzz-test-V-Nicht in A,zzz-test-V-Nicht in B,'
-  'zzz-test-V-Pils,zzz-test-V-Zeitversatz',
+  'zzz-test-V-Deaktiviert,zzz-test-V-Inaktiv mit Verkauf,zzz-test-V-Neu,zzz-test-V-Nicht in A,'
+  'zzz-test-V-Nicht in B,zzz-test-V-Pils,zzz-test-V-Zeitversatz',
   'die Zeilen sind nach Bezeichnung sortiert, wie im Inventurbericht');
 
 -- ---------------------------------------------------------------------------
