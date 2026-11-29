@@ -151,9 +151,17 @@ export function KassenzettelPruefen({
                 <Pfeilsymbol offen={false} />
               </span>
             </div>
-            <Knopf type="button" symbol="neu" onClick={onLieferantNeu}>
-              Geschäft neu anlegen
-            </Knopf>
+            {/* Nur, solange kein erkanntes Geschaeft vorgewaehlt ist (Spez
+                3.38): Daneben stuende sonst ein Weg, den niemand braucht.
+                Wer die Wahl aendert, auch auf „bitte wählen“, bekommt den
+                Knopf sofort zurueck (pruefen.ts, lieferantWaehlen setzt
+                lieferantAusKopf auf false). Bewusste Ausnahme von N-15: Der
+                Weg fehlt nur, solange die Erkennung unbestritten steht. */}
+            {!zustand.lieferantAusKopf && (
+              <Knopf type="button" symbol="neu" onClick={onLieferantNeu}>
+                Geschäft neu anlegen
+              </Knopf>
+            )}
           </div>
           {zusatz !== null && (
             <p id={kopfId} className="text-sm text-text-schwach">

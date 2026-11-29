@@ -258,8 +258,11 @@ describe('KassenzettelPruefen, Summen', () => {
     expect(satz(/^Kassenzettel:/)).toMatch(/Stimmt genau/)
     expect(lieferant().value).toBe('l2')
     expect(screen.getByText('aus dem Kopf erkannt')).toBeDefined()
+    // Spez 3.38: Neben dem erkannten Geschaeft steht kein „neu anlegen“.
+    expect(screen.queryByRole('button', { name: 'Geschäft neu anlegen' })).toBeNull()
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     expect(screen.queryByText('aus dem Kopf erkannt')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Geschäft neu anlegen' })).toBeDefined()
   })
 
   it('sagt ohne gelesene Summe, dass sie fehlt', () => {
@@ -564,6 +567,26 @@ describe('KassenzettelPruefen: Satz zum erkannten Geschäft (N2-3)', () => {
     // Der Sperrsatz der offenen Zeilen waere sonst der einzige Status.
     fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('P4 (Spez 3.38): neben dem erkannten Geschäft fehlt „Geschäft neu anlegen“, bis die Wahl geändert wird', () => {
+    const { onLieferantNeu } = zeige(gh(), { lieferanten: [haus] })
+    expect(lieferant().value).toBe('l3')
+    expect(screen.queryByRole('button', { name: 'Geschäft neu anlegen' })).toBeNull()
+    // Auch „bitte wählen“ ist eine Aenderung: Die Erkennung ist dann bestritten.
+    fireEvent.change(lieferant(), { target: { value: '' } })
+    expect(screen.queryByText('Erkannt am Kassenzettel.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Geschäft neu anlegen' }))
+    expect(onLieferantNeu).toHaveBeenCalledTimes(1)
+    // Dasselbe Geschaeft von Hand wieder gewaehlt bleibt eine Wahl von Hand.
+    fireEvent.change(lieferant(), { target: { value: 'l3' } })
+    expect(screen.getByRole('button', { name: 'Geschäft neu anlegen' })).toBeDefined()
+  })
+
+  it('P5 (Spez 3.38): aus dem Formular vorgegeben bleibt „Geschäft neu anlegen“ stehen', () => {
+    zeige(gh(), { lieferanten: [haus], vorgabe: { lieferantId: 'l3', lieferdatum: '2026-11-26' } })
+    expect(lieferant().value).toBe('l3')
+    expect(screen.getByRole('button', { name: 'Geschäft neu anlegen' })).toBeDefined()
   })
 
   it('P2: leer und ohne Treffer steht der lange Satz', () => {

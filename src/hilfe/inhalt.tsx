@@ -1110,7 +1110,9 @@ export const HILFE = {
           Ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt,
           und darunter steht „Erkannt am Kassenzettel.“; sonst steht dort der
           Name vom Kassenzettel, und „Geschäft neu anlegen“ ist damit
-          vorbelegt.
+          vorbelegt. Hat das Lesen ein Geschäft vorgewählt, ob am Kassenzettel
+          oder aus dem Kopf erkannt, erscheint „Geschäft neu anlegen“ erst,
+          wenn die Wahl geändert wird.
         </li>
         <li>
           Hinter dem gelesenen Text einer Zeile stehen die gelesene Anzahl und
