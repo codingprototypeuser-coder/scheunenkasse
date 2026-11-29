@@ -157,7 +157,34 @@ keine Bewegung, und dev hat keine Inventur. Deshalb zusätzlich:
   - Fehlt ein Preis, ist der Betrag „unbekannt“, und die Summe trägt den
     Vermerk „unvollständig“ (wie `bewertung_unvollstaendig` heute).
 
-Summen über alle Getränke für jede Euro-Spalte.
+**Preisregel (Projektinhaber, 29.11.2026: „C, beides“):**
+
+| Betrag | Einkaufspreis (EK) | Verkaufspreis (VK) |
+|---|---|---|
+| Verkauft | – | gebuchter Bonpreis (oben) |
+| Eingekauft | Belegpreis (oben) | – |
+| Bruch | Menge × EK | Menge × Standard-VK bei tB |
+| Ungeklärt | Menge × EK | Menge × Standard-VK bei tB |
+| Verbrauch | – | Menge × Standard-VK bei tB |
+
+EK = `inventur_position.einkaufspreis_cent` von B; wurde das Getränk in B
+nicht gezählt, gibt es keinen EK-Betrag (der Bruch in EK bleibt dann
+„unbekannt“). Standard-VK = `private.preis_fuer(artikel, <Standardliste>,
+tB)`. Bruch ist gebucht, nicht gezählt, und wird deshalb auch bewertet,
+wenn das Getränk in A oder B nicht gezählt wurde (VK immer, EK nur mit
+Position in B).
+
+**Verbrauch zum VK steht direkt neben Verkauft in Euro.** Der Abstand
+(„Verbrauch zum Standardpreis − Verkauft“) zeigt, was als Freigetränk, zu
+Sonder- oder Festpreisen oder gar nicht über die Kasse ging. Er wird als
+eigene Summe in der Zusammenfassung gezeigt, mit einem Satz, der diese
+drei Ursachen nennt, ohne eine davon zu behaupten.
+
+Am Telefon sind die EK/VK-Einzelheiten je Getränk aufklappbar; die Gestalt
+bleibt dem Bauenden überlassen (Messung bei 390 px).
+
+Summen über alle Getränke für jede Euro-Spalte; fehlt in einer Zeile ein
+Preis, trägt die Summe den Vermerk „unvollständig“.
 
 ## Das Geld daneben
 
@@ -222,8 +249,9 @@ oder `?bis=<id>&spanne=woche|monat|jahr`. Ab Verwalter (wie die Inventur).
   mit Datum, Uhrzeit und Person) und die Schnellwahl Woche / Monat / Jahr
   (setzt „von“ passend zu „bis“). Vorgabe ohne Parameter: „bis“ = jüngste
   Inventur, Spanne Woche.
-- Zusammenfassung über der Tabelle: Verkauft in Euro, Ungeklärt in Euro
-  (EK und VK), Summe Kassenunterschiede, Zahl der nicht gezählten Getränke.
+- Zusammenfassung über der Tabelle: Verkauft in Euro, Verbrauch zum
+  Standardpreis und der Abstand dazu, Ungeklärt und Bruch in Euro (EK und
+  VK), Summe Kassenunterschiede, Zahl der nicht gezählten Getränke.
 - Tabelle je Getränk mit den Spalten der Rechnung. Muss bei 390 px benutzbar
   sein; die Gestalt (z. B. `kartenliste`, auf- und zuklappbare
   Einzelheiten, Auswahl der Spalten am Telefon) ist dem Bauenden
@@ -290,6 +318,17 @@ plus Kopf, dem Bauenden überlassen):
   Abrechnung, deren `zeitraum_von` vor tA liegt), Laufzeitrest ≠ 0 (Bewegung
   mit `erstellt_am < tA`, die nicht im Soll von A steckt, per Insert in der
   Testtransaktion erzeugt).
+
+## Entscheidungen des Verfassers (vom Projektinhaber beim Lesen zu prüfen)
+
+1. Spanne wählt die Inventur, die dem Zielzeitpunkt am nächsten liegt,
+   nicht die letzte davor.
+2. Vorgabe bei „Neue Inventur“: Woche.
+3. Nach dem Buchen ein Link zum Vergleich, keine Weiterleitung.
+4. Keine Druckseite, CSV ja.
+5. Kassenränder wie oben (Ende markiert, nicht in der Summe).
+6. Zeitversatz als eigene Größe.
+7. Hinweise für nachgetragene Bons und Einkäufe.
 
 ## Dem Bauenden überlassen
 
