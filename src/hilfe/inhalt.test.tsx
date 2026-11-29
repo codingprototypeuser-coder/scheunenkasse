@@ -502,6 +502,10 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
     expect(inventur).toContain('Wann?')
     expect(inventur).toContain('Jahresende')
     expect(inventur).toContain('nach großen Festen')
+    // Seit 3.37 ist auch jede Woche oder jeder Monat sinnvoll; entscheiden tut der Verein.
+    expect(inventur).toContain('jede Woche oder jeden Monat')
+    expect(inventur).toContain('Wann gezählt wird, entscheidet der Verein')
+    expect(inventur).not.toContain('Einmal im Jahr')
   })
 
   it('sagt bei den Umsätzen, welcher Bericht wofür da ist und wo der Gesamtumsatz steht', () => {
@@ -529,5 +533,53 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
     const monat = karte(HILFE.monatsabschluss)
     expect(monat).toContain('„Als PDF speichern“')
     expect(monat).not.toMatch(/iPhone|iPad/)
+  })
+})
+
+/**
+ * Inventuren vergleichen (Spezifikation 3.37, Entwurf 2026-11-29). Die
+ * Beschriftungen stehen von Hand hier; sie muessen denen in
+ * src/inventur/Vergleichstabelle.tsx, src/pages/verwaltung/InventurVergleich.tsx
+ * und den Einstiegen gleichen (hilfe/ greift nicht dorthin).
+ */
+describe('HILFE zum Inventurvergleich (3.37)', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('nennt im Ablauf die drei Wege zum Vergleich und die Schnellwahl', () => {
+    const ablauf = textAus(HILFE.inventur.soGehtEs)
+    expect(ablauf).toContain('„Inventuren vergleichen“')
+    expect(ablauf).toContain('„Mit früherer Inventur vergleichen“')
+    expect(ablauf).toContain('„Danach vergleichen mit“')
+    expect(ablauf).toContain('„Zum Vergleich“')
+    expect(ablauf).toContain('„Woche“, „Monat“ oder „Jahr“')
+    expect(ablauf).toContain('„Von Inventur“ und „Bis Inventur“')
+  })
+
+  it('unterscheidet errechnet von gezählt und rechnet Unbekanntes nicht in Euro', () => {
+    const achten = textAus(HILFE.inventur.woraufAchten)
+    expect(achten).toContain('„errechnet“')
+    expect(achten).toContain('„nicht gezählt“')
+    expect(achten).toContain('nicht in Euro')
+  })
+
+  it('erklärt den Abstand zwischen Verbrauch und Verkauft, ohne eine Ursache zu behaupten', () => {
+    const achten = textAus(HILFE.inventur.woraufAchten)
+    expect(achten).toContain('„Abstand“')
+    expect(achten).toContain('„Verbrauch zum normalen Preis“')
+    expect(achten).toContain('„Verkauft in Euro“')
+    expect(achten).toContain('Freigetränk')
+    expect(achten).toContain('Welches davon, sagt die Zahl nicht.')
+  })
+
+  it('sagt, dass die Kasse nur daneben steht und keinem Getränk zugerechnet wird', () => {
+    const achten = textAus(HILFE.inventur.woraufAchten)
+    expect(achten).toContain('„Kasse im selben Zeitraum“')
+    expect(achten).toContain('nur daneben')
+    expect(achten).toContain('keinem Getränk')
+  })
+
+  it('sagt „normaler Preis“, nie das alte Wort', () => {
+    expect(karte(HILFE.inventur)).not.toMatch(/Standardpreis|Standardliste/)
   })
 })

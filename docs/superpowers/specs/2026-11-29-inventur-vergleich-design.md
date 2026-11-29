@@ -337,3 +337,32 @@ plus Kopf, dem Bauenden überlassen):
 - Reihenfolge der Getränke (Vorschlag: wie im Inventurbericht).
 - Wortlaut der Spaltenköpfe innerhalb der Begriffstabelle der
   Spezifikation.
+
+## Nachträge beim Bauen (29.11.2026)
+
+Beim Bauen bewusst abgewichen; die Spezifikation 3.37 beschreibt den
+gebauten Stand. Der Text oben bleibt, wie er beschlossen wurde.
+
+1. **Ton unpersönlich statt du/ihr.** Die Gedächtnisnotiz „Ton für
+   Nutzertexte“ (Abgrenzung vom 23.11.2026) verbietet das Du in der App;
+   „du/ihr“ gilt nur für Dokumente an die Vereinsnutzer. Alle Sätze der Seite
+   und die beiden SK137-Sätze der Datenbank sind unpersönlich gefasst: „Zum
+   Vergleichen wird entweder eine frühere Inventur oder eine Spanne (Woche,
+   Monat oder Jahr) gebraucht, genau eines davon.“ und „Diese Spanne gibt es
+   nicht. Bitte Woche, Monat oder Jahr wählen.“ (wirksam in
+   `20261129120000_inventur_vergleich_geld.sql`).
+2. **„normaler Preis“ statt „Standardpreis“.** Das Wort ist für
+   Bildschirmtexte gesperrt (`text:woerter`). Am Bildschirm stehen
+   „Verbrauch zum normalen Preis“, „Ungeklärt zum normalen Preis“, „Bruch
+   zum normalen Preis“ und „Normaler Preis je Flasche“; gemeint ist weiter
+   der Preis der Standardliste bei tB.
+3. **Unbekannte Inventur: `null` statt eines Satzes.** Wie `inventur_bericht`
+   liefert `inventur_vergleich` für eine unbekannte „von“- oder
+   „bis“-Kennung `null`, keinen Fehler. Die Seite sagt dann „Diese Inventur
+   gibt es nicht“. SK136 und SK137 bleiben für die
+   falsche Form der Anfrage.
+4. **Verbrauch in Euro auch ohne Zählung in A leer.** `verbrauch_vk_cent`
+   ist `null`, wenn das Getränk in A **oder** B nicht gezählt wurde, wie es
+   der Abschnitt „Nicht gezählt“ oben verlangt („ohne Euro“); der Plan hatte
+   nur B genannt. Der Abstand zählt deshalb nur Getränke, die in beiden
+   Inventuren gezählt wurden und einen normalen Preis haben.

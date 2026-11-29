@@ -1221,13 +1221,24 @@ export const HILFE = {
           Der Bericht bietet „Als CSV“ und „Drucken“. Später öffnet ihn das
           Datum in der Liste der Inventuren.
         </li>
+        <li>
+          Vergleichen: „Inventuren vergleichen“ in der Liste oder „Mit früherer
+          Inventur vergleichen“ im Bericht zeigt je Getränk, was zwischen zwei
+          Inventuren eingekauft, verkauft und verbraucht wurde. „Woche“, „Monat“
+          oder „Jahr“ sucht die frühere Inventur, die am besten passt; „Von
+          Inventur“ und „Bis Inventur“ wählen zwei beliebige. Bei „Neue
+          Inventur“ legt „Danach vergleichen mit“ fest, wohin „Zum Vergleich“
+          nach dem Buchen führt.
+        </li>
       </ol>
     ),
     woraufAchten: (
       <ul>
         <li>
-          <strong>Wann?</strong> Einmal im Jahr zum Jahresende, dazu nach großen
-          Festen. Der Verein entscheidet, wann gezählt wird.
+          <strong>Wann?</strong> Wann gezählt wird, entscheidet der Verein: zum
+          Jahresende und nach großen Festen, oder auch jede Woche oder jeden
+          Monat. Der Vergleich nimmt die Inventuren, die es gibt, und zeigt oben,
+          wie weit sie wirklich auseinanderliegen.
         </li>
         <li>
           Blind gezählt: Die gedruckte Liste zeigt die erwartete Menge nicht. In
@@ -1255,6 +1266,24 @@ export const HILFE = {
           Der „Unterschied in Euro“ summiert nur Getränke mit bekanntem
           Einkaufspreis und sagt es, wenn einer fehlt. Unbekanntes wird nie als
           null verrechnet.
+        </li>
+        <li>
+          Im Vergleich ist nur gezählt, was in einer Inventur gezählt wurde.
+          Wurde ein Getränk in der früheren nicht gezählt, ist sein Anfang aus
+          den Buchungen errechnet und trägt „errechnet“; Ungeklärt und
+          Verbrauch stehen dann nur als Menge da, nicht in Euro. Wurde es in
+          der späteren nicht gezählt, bleiben Gezählt, Ungeklärt und Verbrauch
+          leer („nicht gezählt“).
+        </li>
+        <li>
+          „Abstand“ ist „Verbrauch zum normalen Preis“ minus „Verkauft in
+          Euro“: was als Freigetränk, zu einem Festpreis oder ohne Bon
+          rausging. Welches davon, sagt die Zahl nicht.
+        </li>
+        <li>
+          „Kasse im selben Zeitraum“ steht nur daneben: Die Kassenunterschiede
+          der Abrechnungen werden keinem Getränk zugerechnet, und ihr Zeitraum
+          deckt sich nicht genau mit dem der Flaschen.
         </li>
       </ul>
     ),
