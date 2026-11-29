@@ -123,7 +123,8 @@ export interface InventurVergleichSummen {
   anzahlNichtGezaehlt: number
   /**
    * Zeilen mit Bestand oder Bewegung, die nicht in A und B gezaehlt wurden:
-   * Sie fehlen in Verbrauch, Abstand und Ungeklaert in Euro (F-65).
+   * Sie fehlen in Verbrauch, Abstand und Ungeklaert in Euro, ohne Zaehlung in B
+   * auch im Bruch zum Einkaufspreis (F-65).
    */
   anzahlNichtBewertet: number
   /** Zeilen mit Zeitversatz und Ungeklaert ungleich 0: Sie fehlen nur in Ungeklaert in Euro. */

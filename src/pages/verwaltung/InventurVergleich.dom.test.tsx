@@ -281,7 +281,7 @@ describe('InventurVergleich: Inhalt', () => {
     const bereich = kopf.closest('section') as HTMLElement
 
     expect(within(bereich).getByText(
-      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 2 Getränke, die nicht in beiden Inventuren gezählt wurden.',
+      'Nicht enthalten: 2 Getränke, die nicht in beiden Inventuren gezählt wurden.',
     )).toBeDefined()
     expect(within(bereich).getByText('Nicht enthalten in Ungeklärt: 1 Getränk, dessen Zeile nicht aufgeht.')).toBeDefined()
   })

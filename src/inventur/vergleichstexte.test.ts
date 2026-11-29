@@ -136,10 +136,10 @@ describe('nichtBewertetSaetze', () => {
 
   it('nennt die Getraenke, die nicht in beiden Inventuren gezaehlt wurden, in Einzahl und Mehrzahl', () => {
     expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 2 })).toEqual([
-      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 2 Getränke, die nicht in beiden Inventuren gezählt wurden.',
+      'Nicht enthalten: 2 Getränke, die nicht in beiden Inventuren gezählt wurden.',
     ])
     expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 1 })).toEqual([
-      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 1 Getränk, das nicht in beiden Inventuren gezählt wurde.',
+      'Nicht enthalten: 1 Getränk, das nicht in beiden Inventuren gezählt wurde.',
     ])
   })
 
@@ -154,6 +154,6 @@ describe('nichtBewertetSaetze', () => {
 
   it('liefert beide Saetze, die nicht gezaehlten zuerst', () => {
     expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 2, anzahlZeitversatz: 1 })).toHaveLength(2)
-    expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 2, anzahlZeitversatz: 1 })[0]).toMatch(/^Nicht enthalten in Verbrauch/)
+    expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 2, anzahlZeitversatz: 1 })[0]).toMatch(/^Nicht enthalten: /)
   })
 })

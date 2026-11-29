@@ -60,13 +60,16 @@ export const UNVOLLSTAENDIG_SATZ = 'Die Summen sind unvollständig: Mindestens e
 /**
  * Was in den Euro-Summen fehlt, ohne dass ein Preis fehlt (F-65: nie still).
  * Zwei Gruende, zwei Saetze: Nicht in beiden Inventuren gezaehlt fehlt in
- * Verbrauch, Abstand und Ungeklaert; ein Zeitversatz nur in Ungeklaert.
+ * Verbrauch, Abstand und Ungeklaert, ohne Zaehlung in B auch im Bruch zum
+ * Einkaufspreis; der erste Satz zaehlt deshalb keine Summen auf, sonst waere
+ * er fuer eine der beiden Gruppen falsch. Ein Zeitversatz fehlt nur in
+ * Ungeklaert.
  */
 export function nichtBewertetSaetze(s: InventurVergleichSummen): string[] {
   const saetze: string[] = []
   if (s.anzahlNichtBewertet > 0) {
     saetze.push(
-      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: ' +
+      'Nicht enthalten: ' +
         (s.anzahlNichtBewertet === 1
           ? '1 Getränk, das nicht in beiden Inventuren gezählt wurde.'
           : `${s.anzahlNichtBewertet} Getränke, die nicht in beiden Inventuren gezählt wurden.`),

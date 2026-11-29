@@ -388,8 +388,10 @@ gebauten Stand. Der Text oben bleibt, wie er beschlossen wurde.
    nicht in beiden Inventuren gezählt wurden; in B gezählt zählen sie nur,
    wenn Verbrauch oder Ungeklärt ≠ 0 ist) und `anzahl_zeitversatz` (in
    beiden gezählt, Zeitversatz ≠ 0 und Ungeklärt ≠ 0: fehlt nur in den
-   Ungeklärt-Summen). Unter der Zusammenfassung steht je gesetzter Zahl ein
-   Satz: „Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 2 Getränke,
+   Ungeklärt-Summen). Die ersten fehlen in Verbrauch, Abstand und
+   Ungeklärt, ohne Zählung in B auch im Bruch zum Einkaufspreis; ihr Satz
+   zählt deshalb keine Summen auf. Unter der Zusammenfassung steht je
+   gesetzter Zahl ein Satz: „Nicht enthalten: 2 Getränke,
    die nicht in beiden Inventuren gezählt wurden.“ und „Nicht enthalten in
    Ungeklärt: 1 Getränk, dessen Zeile nicht aufgeht.“ `anzahl_nicht_gezaehlt`
    bleibt.
