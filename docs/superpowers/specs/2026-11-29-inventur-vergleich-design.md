@@ -1,0 +1,277 @@
+# Inventuren vergleichen: Woche, Monat, Jahr
+
+Stand: 29.11.2026. Beauftragt vom Projektinhaber (Issue #94, Gespräch vom
+29.11.2026). Teil 1 desselben Gesprächs (Inventurliste am Telefon) ist als
+Spezifikation 3.36 live (PR #110) und nicht Gegenstand dieses Entwurfs.
+
+## Absicht
+
+Brian (Verwalter) möchte nach einer Inventur sehen, **was in einer Woche,
+einem Monat oder einem Jahr an Getränken verbraucht wurde**, und ob das zu
+dem passt, was über die Kasse verkauft wurde und in der Kasse liegt. Der
+Projektinhaber: „Umso mehr Informationen aus den verschiedenen Inventuren
+raus gelesen werden kann, umso besser.“
+
+Wann und wie oft gezählt wird, weiß niemand. Der Projektinhaber hat
+ausdrücklich verlangt, dass es „weitestgehend flexibel“ wird.
+
+## Ziele
+
+- Zwei beliebige Inventuren vergleichen („von“ und „bis“). Je Getränk:
+  Anfang, eingekauft, verkauft, Bruch, nachgezählt, Soll, gezählt,
+  ungeklärt, Verbrauch, dazu die Euro-Beträge.
+- Woche, Monat und Jahr als Schnellwahl, die zur „bis“-Inventur die
+  passende „von“-Inventur sucht.
+- „Neue Inventur“ bietet die Wahl Woche/Monat/Jahr an und führt nach dem
+  Buchen zum passenden Vergleich (das war der ursprüngliche Wunsch).
+- Neben der Ware das Geld: die Kassenunterschiede der Abrechnungen im
+  selben Zeitraum, als Summe und je Abrechnung.
+- Alte Inventuren sind sofort vergleichbar, ohne Nacherfassung.
+
+## Nicht-Ziele (für diese Etappe)
+
+- Kein Kalenderzeitraum ohne Inventur (Vorschlag B, verworfen).
+- Kein gespeichertes Etikett Woche/Monat/Jahr an der Inventur (Weg 3,
+  verworfen: das Etikett sagt nichts, was der Abstand nicht zeigt, und
+  stimmt bei unregelmäßigem Zählen nicht).
+- Keine eingefrorene Fassung des Vergleichs (anders als die
+  Monatsabrechnung). Er wird jedes Mal frisch gerechnet; die Bausteine
+  (Bewegungen, Positionen, Bons) sind ohnehin unveränderlich.
+- Keine Druckseite. CSV ja (siehe unten). Druck folgt, wenn gewünscht.
+- Kein neuer Bewegungstyp „Eigenverbrauch“. Freigetränke laufen weiter
+  über eine 0-Preis-Liste und erscheinen im Vergleich als verkauft mit 0 €.
+- Keine Änderung an `inventur_buchen` und an den Tabellen.
+
+## Anti-Ziele (wäre ein Fehlschlag, auch wenn es technisch läuft)
+
+- Eine errechnete Zahl, die aussieht wie eine gezählte. Wo ein Getränk in
+  einer der beiden Inventuren nicht gezählt wurde, steht das sichtbar da,
+  und es wird **kein** Fehlbetrag in Euro dafür gezeigt (F-65: Unbekanntes
+  wird nie als 0 gerechnet).
+- Ein Vergleich, dessen Mengen nicht aufgehen. Die Rechnung muss je Getränk
+  geschlossen sein: Anfang + Bewegungen = Soll bei „bis“, und dieses Soll
+  muss mit dem eingefrorenen `soll_menge` von „bis“ übereinstimmen
+  (Selbstprüfung, pgTAP).
+- Ein Kassenunterschied, der einem Getränk zugeschrieben wird. Geld und Ware
+  stehen nebeneinander, nie verrechnet.
+- Zeitraumrechnung im Browser (CLAUDE.md, „Geld und Zeit“).
+
+## Ansätze (im Gespräch erwogen)
+
+1. **Wahl bei „Neue Inventur“ legt den Vergleich fest.** Einfach, aber die
+   Wahl ist danach fest; rückwirkend ein anderer Zeitraum geht nicht.
+2. **Zwei beliebige Inventuren vergleichen, Woche/Monat/Jahr als
+   Schnellwahl** — **gewählt** („Nimm Weg 2“, 29.11.2026). Flexibel
+   unabhängig davon, wann gezählt wird; rechnet frisch, keine neue Tabelle.
+3. **Wie 2, plus gespeichertes Etikett.** Verworfen, siehe Nicht-Ziele.
+
+Davor verworfen: ein Kalenderzeitraum (Woche ab Montag 0 Uhr usw.), weil
+„gezählt“ und „fehlt“ nur an Inventurzeitpunkten bekannt sind
+(Projektinhaber: „Vorschlag A“).
+
+## Die Rechnung
+
+Gegeben „von“-Inventur A (Zeitpunkt tA = `inventur.gezaehlt_am`) und
+„bis“-Inventur B (tB), tA < tB. Zeitachse ist
+**`bestand_bewegung.erstellt_am`**: Nur auf ihr geht die Bilanz exakt auf,
+weil die Inventurbewegung von A genau bei tA liegt
+(`20261124090200_woerter_lager.sql:463-468`).
+
+Je Getränk (alle Getränke, die aktiv sind oder in A oder B gezählt wurden
+oder im Fenster eine Bewegung haben):
+
+| Größe | Herkunft |
+|---|---|
+| Anfang | `ist_menge` aus A; wurde das Getränk in A nicht gezählt: Σ `menge` aller Bewegungen mit `erstellt_am <= tA`, gekennzeichnet als errechnet |
+| Eingekauft | Σ `wareneingang` mit tA < `erstellt_am` < tB |
+| Verkauft | −Σ (`verkauf` + `storno`) im selben Fenster |
+| Bruch | −Σ `schwund` im Fenster |
+| Nachgezählt | Σ `korrektur` im Fenster (mit Vorzeichen) |
+| Zwischeninventuren | Σ `inventur` im Fenster, also von Inventuren zwischen A und B (mit Vorzeichen) |
+| Soll bei B | Anfang + Eingekauft − Verkauft − Bruch + Nachgezählt + Zwischeninventuren |
+| Gezählt bei B | `ist_menge` aus B, oder „nicht gezählt“ |
+| Fehlt bei B | Gezählt − Soll (gleich der Inventurbewegung von B, sonst 0) |
+| **Ungeklärt** | Nachgezählt + Zwischeninventuren + Fehlt bei B: alles, was sich zwischen A und B ohne Bon, Einkauf oder Bruch verändert hat |
+| **Verbrauch** | Anfang + Eingekauft − Gezählt bei B |
+
+**Nicht gezählt** (F-65, Anti-Ziel oben):
+
+- *In A nicht gezählt:* Anfang = errechneter Stand (Ledger bis tA),
+  gekennzeichnet „errechnet“. Mengen werden gezeigt, Verbrauch und
+  Ungeklärt ebenfalls, aber als „errechnet“ markiert und **ohne Euro**.
+- *In B nicht gezählt:* Gezählt = „nicht gezählt“. Soll bei B wird als
+  errechneter Stand gezeigt. Fehlt bei B, Ungeklärt und Verbrauch bleiben
+  leer, ebenso die Euro-Beträge dazu. Eingekauft, Verkauft, Bruch und
+  Nachgezählt werden gezeigt (sie sind gebucht, nicht gezählt).
+
+**Selbstprüfung, gemessen und zur Laufzeit.** Am 29.11.2026 lesend in prod
+gemessen: Alle 22 Inventurpositionen haben `soll_menge` = Σ Bewegungen mit
+`erstellt_am < gezaehlt_am`, und für das Paar 15:03 → 15:13 geht die
+Rechnung für alle 12 Getränke auf, auch mit errechnetem Anfang (Becks, St.
+Hubertus). Die Probe ist schwach: Zwischen den beiden Inventuren gab es
+keine Bewegung, und dev hat keine Inventur. Deshalb zusätzlich:
+
+- pgTAP-Fall: Bilanz mit Verkauf, Storno, Einkauf, Bruch, Nachzählen und
+  einer Zwischeninventur im Fenster.
+- **Laufzeitprüfung je Zeile:** `verkauf`, `wareneingang` und `korrektur`
+  stempeln `now()` (Transaktionsbeginn), die Inventur `clock_timestamp()`
+  unter der Sperre. Ein Verkauf, dessen Transaktion vor tA begann, aber erst
+  nach der Inventur schrieb, trägt `erstellt_am < tA`, steckt aber nicht im
+  Soll von A (Gedächtnisnotiz „eine Sperre ordnet keine Zeitstempel“). Er
+  fiele aus dem Fenster. Die Funktion liefert deshalb je Zeile, in der B
+  gezählt wurde, den Rest „Soll bei B (gerechnet) − `soll_menge` von B“.
+  Ist er nicht 0, zeigt die Zeile einen Hinweis („Diese Zeile geht um n
+  Stück nicht auf …“), und Ungeklärt wird für sie nicht in Euro bewertet.
+
+**Euro:**
+
+- *Verkauft in Euro*: Σ `bon_position.menge × einzelpreis_cent` über die
+  Bons der Verkaufs- und Stornobewegungen im Fenster (Beleg `bon_id`). Das
+  ist das Geld, das die Kasse für diese Flaschen erwartet hat. Nicht ganz
+  deckungsgleich mit den Abrechnungen: Die Kasse ordnet nach `kassiert_am`
+  (Gerätezeit), dieser Vergleich nach `erstellt_am` (Eingang am Server).
+- **Verspätete Bons:** Ein Bon aus dem Offline-Puffer mit `kassiert_am`
+  vor tB, der erst nach tB eintraf, fehlt im Fenster und erscheint bei B als
+  „fehlt“ (umgekehrt an tA). Die Funktion zählt solche Bons an beiden
+  Rändern und nennt sie in einem Hinweissatz.
+- *Eingekauft in Euro*: aus den `wareneingang_position`-Zeilen der
+  Wareneingänge im Fenster (Warenwert ohne Pfand, Spezifikation 3.33).
+- *Ungeklärt in Euro*, nur wenn das Getränk in A **und** B gezählt wurde:
+  - zum Einkaufspreis: Menge × `inventur_position.einkaufspreis_cent` von B
+    (derselbe eingefrorene Preis, den der Inventurbericht heute nutzt);
+  - zum Verkaufspreis: Menge × Standardpreis zum Zeitpunkt tB über
+    `private.preis_fuer(artikel, <Standardliste>, tB)`. Das ist das Geld,
+    das gefehlt hätte, wenn die Flaschen ohne Bon verkauft wurden.
+  - Fehlt ein Preis, ist der Betrag „unbekannt“, und die Summe trägt den
+    Vermerk „unvollständig“ (wie `bewertung_unvollstaendig` heute).
+
+Summen über alle Getränke für jede Euro-Spalte.
+
+## Das Geld daneben
+
+Abrechnungen (`kassenabschluss`) mit **`zeitraum_bis` in (tA, tB]**: je
+Abrechnung der Abendtag (wie `wochenuebersicht`: jüngster Bon minus 6 h,
+Berliner Tag; ohne Bon `abgeschlossen_am`), Soll, Ist, Unterschied
+(korrigierter Stand aus `v_kassenabschluss_stand`), dazu die Summe der
+Unterschiede.
+
+Nicht nach „Zeitraum ganz in [tA, tB]“: `zeitraum_von` ist das Ende der
+vorigen Abrechnung, nicht der Beginn des Abends (Gedächtnisnotiz
+„zeitraum_von ist kein Abendbeginn“). Eine Inventur zwischen zwei Abenden
+liegt deshalb meist **innerhalb** des Zeitraums der nächsten Abrechnung;
+die Regel „ganz darin“ hätte den ersten Abend nach A fast immer verloren.
+
+Geld- und Warenfenster sind damit nicht deckungsgleich, und die Seite sagt
+das in einem Satz. Hinweise: (1) eine Abrechnung, die Bons vor tA (bzw.
+nach tB) enthält, also eine Inventur mitten in einem offenen Abend;
+(2) Bons im Fenster nach der letzten Abrechnung, die noch nicht abgerechnet
+sind.
+
+Ein Satz unter beiden Blöcken ordnet ein, ohne zu verrechnen, sinngemäß:
+„Fehlen Flaschen und hat die Kasse ein Plus, wurden sie vielleicht ohne Bon
+verkauft. Stimmt der Bestand und hat die Kasse ein Minus, fehlt Geld.“
+Wortlaut im Ton der Nutzertexte (du/ihr, kurz).
+
+## Woche, Monat, Jahr
+
+Gegeben B und eine Spanne (Woche = 7 Tage, Monat = 1 Kalendermonat, Jahr =
+1 Kalenderjahr, gerechnet in Postgres mit `at time zone 'Europe/Berlin'`):
+Zielzeitpunkt = tB − Spanne. **A ist die Inventur vor B, deren
+`gezaehlt_am` dem Zielzeitpunkt am nächsten liegt**; bei Gleichstand die
+ältere. Gibt es vor B keine Inventur, kein Vergleich, mit Satz.
+
+Begründung (meine Entscheidung): Wird unregelmäßig gezählt, trifft „die
+nächstgelegene“ eher eine Woche als „die letzte mindestens 7 Tage davor“,
+die bei Zähltagen im Abstand von 6 Tagen zwei Wochen erwischen würde. Weil
+das Ergebnis vom Wunsch abweichen kann, zeigt der Vergleich oben immer den
+tatsächlichen Zeitraum: „Vom 21.11.2026, 18:10 bis 28.11.2026, 15:13
+(7 Tage)“, und sagt es, wenn er deutlich daneben liegt (z. B. „Eine
+Inventur vor einem Monat gibt es nicht; verglichen wird mit der ältesten,
+vor 5 Tagen.“).
+
+## Oberfläche
+
+**Vergleichsseite** `/verwaltung/inventur/vergleich?bis=<id>&von=<id>`
+oder `?bis=<id>&spanne=woche|monat|jahr`. Ab Verwalter (wie die Inventur).
+
+- Kopf: Rückweg „Zurück zu den Inventuren“, Überschrift, der tatsächliche
+  Zeitraum, zwei Auswahlfelder „Von Inventur“ / „Bis Inventur“ (Einträge
+  mit Datum, Uhrzeit und Person) und die Schnellwahl Woche / Monat / Jahr
+  (setzt „von“ passend zu „bis“). Vorgabe ohne Parameter: „bis“ = jüngste
+  Inventur, Spanne Woche.
+- Zusammenfassung über der Tabelle: Verkauft in Euro, Ungeklärt in Euro
+  (EK und VK), Summe Kassenunterschiede, Zahl der nicht gezählten Getränke.
+- Tabelle je Getränk mit den Spalten der Rechnung. Muss bei 390 px benutzbar
+  sein; die Gestalt (z. B. `kartenliste`, auf- und zuklappbare
+  Einzelheiten, Auswahl der Spalten am Telefon) ist dem Bauenden
+  überlassen, mit Messung wie bei 3.34/3.36.
+- Block „Kasse im selben Zeitraum“.
+- „Als CSV“ mit allen Spalten (Muster `src/inventur/csv.ts`).
+- Leerzustände mit Satz: weniger als zwei Inventuren; „von“ nicht vor
+  „bis“.
+
+**Dauerhafte Wege (N-15):**
+
+- Inventurliste: in der Kopfzeile neben „Neue Inventur“ ein Link
+  „Inventuren vergleichen“.
+- Inventurbericht: ein Link „Mit früherer Inventur vergleichen“
+  (→ `?bis=<diese>&spanne=woche`).
+
+**„Neue Inventur“:** über dem Buchen-Knopf eine Auswahl „Danach vergleichen
+mit: einer Woche / einem Monat / einem Jahr vorher“, Vorgabe Woche. Nach dem
+Buchen nennt der bestehende Hinweis „Gebucht“ neben dem Link zum Bericht
+einen Link zum Vergleich mit der gewählten Spanne. Kein automatisches
+Weiterleiten (die Seite bleibt für die nächste Inventur stehen, wie heute).
+Die Wahl wird nicht gespeichert.
+
+## Datenbank
+
+Eine lesende Funktion `public.inventur_vergleich(p_bis uuid, p_von uuid
+default null, p_spanne text default null)`, `returns jsonb` (oder Tabelle
+plus Kopf, dem Bauenden überlassen):
+
+- Guard: mindestens `verwalter` über `private.aktuelle_rolle()` mit SK001/
+  SK002, wie `inventur_bericht`. `security definer`, `set search_path =
+  ''`, vollqualifiziert, `revoke all … from public, anon`, `grant execute …
+  to authenticated`.
+- Genau eines von `p_von` und `p_spanne`; sonst deutscher Satz mit neuem
+  SK-Code. Unbekannte Inventur, `von` nicht vor `bis`, unbekannte Spanne:
+  je ein deutscher, am Tresen verständlicher Satz.
+- Liefert Kopf (A und B mit Zeitpunkt und Person, tatsächliche Dauer,
+  Hinweissätze), Zeilen je Getränk, Summen, Kassenblock.
+- Die Liste der Inventuren für die Auswahlfelder kommt aus der bestehenden
+  `inventuren()`.
+
+## Randbedingungen
+
+- Möglichst keine Änderung an `src/lib/datetime.ts`, `money.ts` und den
+  übrigen mit `mail-versand` geteilten Modulen. Ist sie nötig, gilt die
+  Regel „vor dem Merge `mail-versand` in dev und prod neu deployen“
+  (CLAUDE.md, Runbook 1.1).
+- Migration vor dem Deploy (dev, dann prod), wie immer.
+- In prod liegen genau zwei Inventuren, 10 Minuten auseinander. Jede
+  Spanne wählt dort dieselbe „von“-Inventur und zeigt „10 Minuten“. Das ist
+  richtig und muss im Kopf ehrlich dastehen, nicht als „Woche“.
+
+## Was zu tun bleibt außerhalb des Codes
+
+- Spezifikation: neue Änderung 3.37 und eine Anforderung (F-33/F-65
+  ergänzen oder neue F-Nummer), Begriffe in die Begriffstabelle.
+- Hilfe: Abschnitt „Inventur“ um den Vergleich ergänzen.
+- `text:woerter` und `text:umlaute` grün; Bildschirmsätze ohne
+  Gedankenstriche.
+- pgTAP: Bilanz geht auf (Selbstprüfung), nicht gezählt in A bzw. B,
+  Zwischeninventur und Nachzählen im Fenster, Spanne wählt die
+  nächstgelegene, Guard (anon, Tresenkraft), fehlender Preis, verspäteter
+  Bon an tA und tB, Zuordnung der Abrechnung über `zeitraum_bis` (auch die
+  Abrechnung, deren `zeitraum_von` vor tA liegt), Laufzeitrest ≠ 0 (Bewegung
+  mit `erstellt_am < tA`, die nicht im Soll von A steckt, per Insert in der
+  Testtransaktion erzeugt).
+
+## Dem Bauenden überlassen
+
+- Rückgabeform der Funktion, Aufteilung in Hilfsfunktionen in `private`.
+- Gestalt der Tabelle am Telefon (mit Messung).
+- Reihenfolge der Getränke (Vorschlag: wie im Inventurbericht).
+- Wortlaut der Spaltenköpfe innerhalb der Begriffstabelle der
+  Spezifikation.
