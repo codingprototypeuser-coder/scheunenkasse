@@ -59,26 +59,49 @@ export function Inventur({ client }: { client: Kassenclient }) {
       )}
 
       {liste.length > 0 && (
-        <table role="table" className="kartenliste w-full border-collapse text-left">
+        /* EINE ZEILE JE INVENTUR, AUCH AM TELEFON (Spezifikation 3.36), wie
+           die Einkaeufe seit 3.34. Bis 3.35 trug die Tabelle `kartenliste`
+           und wurde unter 48rem zu Karten, je Inventur rund 190 px hoch.
+
+           Drei Spalten statt fuenf, gemessen am 29.11.2026 mit `text-sm`:
+           Schon vier Koepfe („Gezählt am“, „Person“, „Positionen“,
+           „Abweichungen“) liefen bei 390 px Breite 36 px ueber, weil das
+           Datum die Uhrzeit traegt. Positionen und Abweichungen stehen
+           deshalb in einer Spalte als „1 von 12“ (wie im Bericht: „12 von
+           12 Getränken gezählt · 1 Abweichung“), und die Bemerkung steht
+           klein unter dem Datum statt in einer eigenen Spalte. So passt die
+           Zeile bis 320 px. Ein Baum fuer alle Breiten, kein zweiter fuer
+           das Telefon (index.css, `kartenliste`: sonst stuende jeder Text
+           doppelt im DOM). */
+        <table
+          // Ruling R85, wie in Einkauf.tsx: Waehrend nachgeladen wird, ist
+          // die Tabelle als beschaeftigt gemeldet.
+          aria-busy={zustand.laedtNach || undefined}
+          className="w-full border-collapse text-left text-sm"
+        >
           <thead>
-            <tr role="row" className="border-b border-rand">
-              <th scope="col" role="columnheader" className="py-2">Gezählt am</th>
-              <th scope="col" role="columnheader" className="py-2">Person</th>
-              <th scope="col" role="columnheader" className="py-2">Positionen</th>
-              <th scope="col" role="columnheader" className="py-2">Abweichungen</th>
-              <th scope="col" role="columnheader" className="py-2">Bemerkung</th>
+            <tr className="border-b border-rand">
+              <th scope="col" className="py-2 pr-2">Gezählt am</th>
+              <th scope="col" className="py-2 pr-2">Person</th>
+              <th scope="col" className="py-2 text-right">Abweichungen</th>
             </tr>
           </thead>
           <tbody>
             {liste.map((k) => (
-              <tr role="row" key={k.id} aria-label={formatiereZeitpunkt(k.gezaehltAm)} className="border-b border-rand">
-                <td role="cell" data-label="Gezählt am" className="py-2">
-                  <Link to={`/verwaltung/inventur/${k.id}`} className="underline">{formatiereZeitpunkt(k.gezaehltAm)}</Link>
+              <tr key={k.id} className="border-b border-rand">
+                <td className="py-2 pr-2">
+                  {/* Das Datum bricht nie um, die Bemerkung darunter schon:
+                      Sie richtet sich nach der Breite des Datums und macht
+                      die Spalte nicht breiter. */}
+                  <Link to={`/verwaltung/inventur/${k.id}`} className="whitespace-nowrap underline">
+                    {formatiereZeitpunkt(k.gezaehltAm)}
+                  </Link>
+                  {k.bemerkung && <span className="block text-xs text-text-schwach">{k.bemerkung}</span>}
                 </td>
-                <td role="cell" data-label="Person" className="py-2">{k.person}</td>
-                <td role="cell" data-label="Positionen" className="py-2">{k.anzahlPositionen}</td>
-                <td role="cell" data-label="Abweichungen" className="py-2">{k.anzahlAbweichungen}</td>
-                <td role="cell" data-label="Bemerkung" className="py-2">{k.bemerkung ?? ''}</td>
+                <td className="py-2 pr-2">{k.person}</td>
+                <td className="whitespace-nowrap py-2 text-right tabular-nums">
+                  {k.anzahlAbweichungen} von {k.anzahlPositionen}
+                </td>
               </tr>
             ))}
           </tbody>

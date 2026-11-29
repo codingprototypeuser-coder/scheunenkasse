@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
@@ -44,7 +44,7 @@ describe('Inventur (Liste)', () => {
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe#inventur')
   })
 
-  it('listet Inventuren mit Zeitpunkt, Person, Positionen und Abweichungen und verlinkt den Bericht', async () => {
+  it('listet Inventuren mit Zeitpunkt, Person und „Abweichungen von Positionen“ und verlinkt den Bericht', async () => {
     vi.mocked(ladeInventuren).mockResolvedValue([
       { id: 'i1', gezaehltAm: '2026-09-15T16:00:00+00:00', person: 'anna.tresen', bemerkung: 'Sommer',
         anzahlPositionen: 38, anzahlAbweichungen: 3 },
@@ -52,10 +52,31 @@ describe('Inventur (Liste)', () => {
     baue()
 
     const zeile = await waitFor(() => screen.getByRole('row', { name: /15\.09\.2026, 18:00/ }))
-    expect(zeile.textContent).toContain('anna.tresen')
-    expect(zeile.textContent).toContain('38')
-    expect(zeile.textContent).toContain('3')
+    // Spezifikation 3.36: Bemerkung klein unter dem Datum, Positionen und
+    // Abweichungen in einer Spalte.
+    expect(within(zeile).getAllByRole('cell').map((z) => z.textContent)).toEqual([
+      '15.09.2026, 18:00Sommer', 'anna.tresen', '3 von 38',
+    ])
     expect(screen.getByRole('link', { name: '15.09.2026, 18:00' }).getAttribute('href')).toBe('/verwaltung/inventur/i1')
+  })
+
+  it('bleibt auch am Telefon eine Tabelle mit drei Koepfen (Spezifikation 3.36)', async () => {
+    vi.mocked(ladeInventuren).mockResolvedValue([
+      { id: 'i2', gezaehltAm: '2026-11-28T14:03:00+00:00', person: 'Brian', bemerkung: null,
+        anzahlPositionen: 10, anzahlAbweichungen: 1 },
+    ])
+    baue()
+
+    const tabelle = await waitFor(() => screen.getByRole('table'))
+    // `kartenliste` klappte die Tabelle unter 48rem in Karten (index.css).
+    expect(tabelle.classList.contains('kartenliste')).toBe(false)
+    expect(within(tabelle).getAllByRole('columnheader').map((k) => k.textContent)).toEqual([
+      'Gezählt am', 'Person', 'Abweichungen',
+    ])
+    // Ohne Bemerkung steht unter dem Datum nichts, auch kein leeres Element.
+    const [datumszelle] = within(tabelle).getAllByRole('cell')
+    expect(datumszelle?.textContent).toBe('28.11.2026, 15:03')
+    expect(datumszelle?.querySelector('span')).toBeNull()
   })
 
   it('zeigt einen Ladefehler mit Satz und Knopf', async () => {
