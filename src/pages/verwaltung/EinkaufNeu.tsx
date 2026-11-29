@@ -12,6 +12,7 @@ import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
 import { leseGeldfeld } from '../../components/geldwert'
 import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/navigationssperreKontext'
+import { Rueckweg } from '../../components/Rueckweg'
 import type { Sperrrahmen } from '../../components/navigationssperreKontext'
 import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
@@ -615,6 +616,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Der Rueckweg zur Liste (Spezifikation 3.30), in jeder Phase und vor
+          der Ueberschrift wie auf „Neue Inventur“. Er achtet die Sperre oben:
+          Mit ungespeichertem Einkauf oder einem Kassenzettel in Arbeit fragt
+          die Shell zurueck (GeschuetzterLink). */}
+      <Rueckweg zu="/verwaltung/einkauf" text="Zurück zum Einkauf" />
       {/* Die Ueberschrift steht in jeder Phase. Knopf und Satz nur, wenn das
           Formular steht und KEIN Kassenzettel in Arbeit ist (Task-18-Ruling
           2): Ein zweites Foto verwuerfe sonst die Wahlen der Pruefung ohne

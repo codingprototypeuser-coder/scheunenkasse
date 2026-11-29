@@ -1054,7 +1054,9 @@ export const HILFE = {
         </li>
         <li>
           Ein erfasster, aber noch nicht gespeicherter Einkauf löst beim
-          Verlassen der Seite die Rückfrage „Seite verlassen?“ aus.
+          Verlassen der Seite die Rückfrage „Seite verlassen?“ aus, über
+          „Zurück zum Einkauf“ wie über das Menü. Die Zurück-Taste des Browsers
+          und das Neuladen der Seite fragen nicht.
         </li>
         <li>
           Lässt sich nicht speichern, steht der Grund als Satz neben dem Knopf,
