@@ -72,7 +72,7 @@ async function baue() {
 }
 
 const standort = () => screen.getByTestId('standort').textContent
-const rueckweg = () => screen.getByRole('link', { name: 'Zurück zum Einkauf' })
+const rueckweg = () => screen.getByRole('link', { name: 'Zurück zu den Einkäufen' })
 const anzahlFeld = () => screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0] as HTMLInputElement
 
 function trageEtwasEin() {

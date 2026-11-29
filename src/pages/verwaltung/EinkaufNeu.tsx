@@ -620,7 +620,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           der Ueberschrift wie auf „Neue Inventur“. Er achtet die Sperre oben:
           Mit ungespeichertem Einkauf oder einem Kassenzettel in Arbeit fragt
           die Shell zurueck (GeschuetzterLink). */}
-      <Rueckweg zu="/verwaltung/einkauf" text="Zurück zum Einkauf" />
+      <Rueckweg zu="/verwaltung/einkauf" text="Zurück zu den Einkäufen" />
       {/* Die Ueberschrift steht in jeder Phase. Knopf und Satz nur, wenn das
           Formular steht und KEIN Kassenzettel in Arbeit ist (Task-18-Ruling
           2): Ein zweites Foto verwuerfe sonst die Wahlen der Pruefung ohne
