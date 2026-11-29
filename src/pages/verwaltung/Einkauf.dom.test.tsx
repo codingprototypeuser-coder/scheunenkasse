@@ -94,7 +94,7 @@ async function baueMitListe() {
 }
 
 describe('Einkauf', () => {
-  it('zeigt die Lieferungen mit Lieferant, Datum, Positionen und Summe', async () => {
+  it('zeigt die Lieferungen mit Lieferant, Datum, Positionen und Ware', async () => {
     await baueMitListe()
     // Auf die TABELLE eingeschraenkt, wie Bestand.dom.test.tsx:161-169 es tut:
     // derselbe Name steht auch im <option> des Lieferantenfilters, und ein
@@ -107,6 +107,10 @@ describe('Einkauf', () => {
     // Regulaeres Leerzeichen, obwohl Intl ein geschuetztes setzt: Die Testing
     // Library normalisiert \s vor dem Vergleich (Betrag.dom.test.tsx:8).
     expect(screen.getByText('24,00 €')).toBeDefined()
+    // Spezifikation 3.32: Die Spalte heisst „Ware“, nicht „Summe“; seit 3.31
+    // stuende „Summe“ neben Pfand und Leergut fuer den falschen Betrag.
+    expect(screen.getByRole('columnheader', { name: 'Ware' })).toBeDefined()
+    expect(screen.queryByRole('columnheader', { name: 'Summe' })).toBeNull()
 
     // Befund B24: Der Weg zur Erfassungsmaske steht auch dann da, wenn die
     // Liste VOLL ist. Er nur im Leerzustand waere ab dem ersten gebuchten

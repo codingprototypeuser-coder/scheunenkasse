@@ -438,8 +438,13 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                   <th scope="col" role="columnheader" className="py-2">
                     {positionenKopf}
                   </th>
+                  {/* „Ware“ und nicht „Summe“ (Spezifikation 3.32): Seit 3.31
+                      steht am Einkauf auch Pfand und Leergut, und „Summe“ las
+                      sich wie der bezahlte Betrag. Die Zahl ist summe_cent,
+                      Anzahl mal Preis ohne Pfand, dasselbe Wort wie auf der
+                      Detailseite. */}
                   <th scope="col" role="columnheader" className="py-2">
-                    Summe
+                    Ware
                   </th>
                 </tr>
               </thead>
@@ -461,7 +466,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                     <td role="cell" data-label={positionenKopf} className="py-2">
                       {zeile.positionen}
                     </td>
-                    <td role="cell" data-label="Summe" className="py-2">
+                    <td role="cell" data-label="Ware" className="py-2">
                       {/* Nur ueber <Betrag>: kein €, kein toFixed, kein / 100
                           ausserhalb von src/lib/money.ts (CLAUDE.md). */}
                       <Betrag cent={zeile.summeCent} />
