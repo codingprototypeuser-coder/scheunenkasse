@@ -39,10 +39,28 @@
 -- in inventur_bericht, R6). Sonst ist ein Betrag ohne Preis null, nie 0
 -- (F-65).
 --
--- SUMMEN: je Euro-Feld die Summe der bekannten Betraege; abstand_cent =
--- Summe (verbrauch_vk_cent - verkauft_cent) ueber die Zeilen, in denen beide
--- bekannt sind. unvollstaendig ist true, sobald ein Betrag, der nach den
--- Regeln oben zu bewerten waere, an einem fehlenden Preis scheitert.
+-- SUMMEN: je Euro-Feld die Summe der bekannten Betraege. abstand_cent =
+-- Summe (verbrauch_vk_cent - verkauft_cent - bruch_vk_cent) ueber dieselben
+-- Zeilen wie verbrauch_vk_cent (in A und B gezaehlt, Preis bekannt; Ruling G
+-- der Endabnahme, 29.11.2026): Der eingetragene Bruch steckt im Verbrauch und
+-- steht schon als bruch_vk_cent da, der Abstand ist also, was als
+-- Freigetraenk, zu einem Fest- oder Sonderpreis oder ohne Bon rausging.
+-- unvollstaendig ist true, sobald ein Betrag, der nach den Regeln oben zu
+-- bewerten waere, an einem wirklich fehlenden Preis scheitert: kein normaler
+-- Preis, oder kein EK in einer Position von B. Ein EK, der fehlt, weil B das
+-- Getraenk nicht gezaehlt hat, ist kein fehlender Preis; diese Zeilen zaehlt
+-- anzahl_nicht_bewertet.
+--   anzahl_nicht_bewertet  Zeilen, die nicht in A und B gezaehlt wurden und
+--                          deren Verbrauch oder Ungeklaert deshalb in keiner
+--                          Euro-Summe steht. "Etwas da" heisst: in B gezaehlt
+--                          mit Verbrauch oder Ungeklaert <> 0, sonst ein
+--                          Anfang oder eine Bewegung im Fenster <> 0. Ein
+--                          Getraenk ohne Bestand und ohne Bewegung fehlt
+--                          keiner Summe.
+--   anzahl_zeitversatz     Zeilen, in A und B gezaehlt, mit zeitversatz <> 0
+--                          und Ungeklaert <> 0: Sie fehlen nur in den
+--                          Ungeklaert-Summen, Verbrauch und Abstand enthalten
+--                          sie.
 --
 -- KASSE (private.inventur_vergleich_kasse): die Abrechnungen mit
 -- zeitraum_bis in (tA, tB], mitgezaehlt; markiert 'bons_vor_anfang', wenn ein
@@ -65,7 +83,9 @@
 --   verspaetete_bons_ende           Bons mit kassiert_am < tB, deren
 --                                   Bewegung nach tB liegt
 --   nachgetragene_einkaeufe_anfang  Wareneingaenge mit Bewegung im Fenster
---                                   und lieferdatum vor dem Berliner Tag von tA
+--                                   und lieferdatum bis zum Berliner Tag von
+--                                   tA (spiegelbildlich zum Ende: "am Tag von
+--                                   tA" zaehlt als "vor A")
 --   nachgetragene_einkaeufe_ende    Wareneingaenge mit Bewegung nach tB und
 --                                   lieferdatum bis zum Berliner Tag von tB
 --                                   (lieferdatum ist nur ein Tag; "am Tag von
@@ -307,6 +327,8 @@ begin
         'zeilen',          '[]'::jsonb,
         'summen',          pg_catalog.jsonb_build_object(
                              'anzahl_nicht_gezaehlt', 0,
+                             'anzahl_nicht_bewertet', 0,
+                             'anzahl_zeitversatz',    0,
                              'verkauft_cent',         0,
                              'eingekauft_cent',       0,
                              'verbrauch_vk_cent',     0,
@@ -345,7 +367,7 @@ begin
          join public.bestand_bewegung b on b.wareneingang_id = w.id
         where b.erstellt_am > v_ta
           and b.erstellt_am < v_tb
-          and w.lieferdatum < (v_ta at time zone 'Europe/Berlin')::date),
+          and w.lieferdatum <= (v_ta at time zone 'Europe/Berlin')::date),
     'nachgetragene_einkaeufe_ende',
       (select pg_catalog.count(distinct w.id)
          from public.wareneingang w
@@ -498,10 +520,18 @@ begin
              case when not bw.verbrauch_bewertbar then null
                   when bw.verbrauch = 0 then 0
                   else bw.verbrauch::bigint * bw.vk_cent end                   as verbrauch_vk_cent,
-             (   (bw.bruch <> 0 and (bw.ek_cent is null or bw.vk_cent is null))
+             -- Nur ein wirklich fehlender Preis: ohne Position in B gibt es
+             -- keinen EK, und das zaehlt anzahl_nicht_bewertet, nicht dieses.
+             (   (bw.bruch <> 0 and ((bw.gezaehlt_b and bw.ek_cent is null) or bw.vk_cent is null))
               or (bw.ungeklaert_bewertbar and bw.ungeklaert <> 0
                   and (bw.ek_cent is null or bw.vk_cent is null))
-              or (bw.verbrauch_bewertbar and bw.verbrauch <> 0 and bw.vk_cent is null)) as preis_fehlt
+              or (bw.verbrauch_bewertbar and bw.verbrauch <> 0 and bw.vk_cent is null)) as preis_fehlt,
+             (not bw.verbrauch_bewertbar
+              and case when bw.gezaehlt_b then bw.verbrauch <> 0 or bw.ungeklaert <> 0
+                       else bw.anfang <> 0 or bw.eingekauft <> 0 or bw.verkauft <> 0 or bw.bruch <> 0
+                            or bw.nachgezaehlt <> 0 or bw.zwischeninventuren <> 0
+                  end) as nicht_bewertet,
+             (bw.verbrauch_bewertbar and bw.zeitversatz <> 0 and bw.ungeklaert <> 0) as nur_ungeklaert_fehlt
         from bewertbar bw
     )
     select pg_catalog.jsonb_build_object(
@@ -542,11 +572,15 @@ begin
                 order by g.bezeichnung, g.groesse), '[]'::jsonb),
       'summen', pg_catalog.jsonb_build_object(
                   'anzahl_nicht_gezaehlt', pg_catalog.count(*) filter (where not g.gezaehlt_b),
+                  'anzahl_nicht_bewertet', pg_catalog.count(*) filter (where g.nicht_bewertet),
+                  'anzahl_zeitversatz',    pg_catalog.count(*) filter (where g.nur_ungeklaert_fehlt),
                   'verkauft_cent',         coalesce(pg_catalog.sum(g.verkauft_cent), 0),
                   'eingekauft_cent',       coalesce(pg_catalog.sum(g.eingekauft_cent), 0),
                   'verbrauch_vk_cent',     coalesce(pg_catalog.sum(g.verbrauch_vk_cent), 0),
-                  'abstand_cent',          coalesce(pg_catalog.sum(g.verbrauch_vk_cent - g.verkauft_cent)
-                                                      filter (where g.verbrauch_vk_cent is not null), 0),
+                  'abstand_cent',          coalesce(pg_catalog.sum(g.verbrauch_vk_cent - g.verkauft_cent
+                                                                       - g.bruch_vk_cent)
+                                                      filter (where g.verbrauch_vk_cent is not null
+                                                                and g.bruch_vk_cent is not null), 0),
                   'bruch_ek_cent',         coalesce(pg_catalog.sum(g.bruch_ek_cent), 0),
                   'bruch_vk_cent',         coalesce(pg_catalog.sum(g.bruch_vk_cent), 0),
                   'ungeklaert_ek_cent',    coalesce(pg_catalog.sum(g.ungeklaert_ek_cent), 0),

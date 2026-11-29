@@ -43,12 +43,16 @@
 --             ...aa Bruch ohne A (nicht in A, in B gezaehlt, Bruch im Fenster)
 --             ...ab Rand (nie gezaehlt; die verspaeteten Bons und die
 --                   nachgetragenen Einkaeufe an beiden Raendern)
+--             ...ac Bruch ohne B (in A gezaehlt, nicht in I1 und B1, normaler
+--                   Preis, Bruch zwischen A1 und I1: Ein fehlender EK ohne
+--                   Zaehlung in B ist kein fehlender Preis)
 --   Profil    77777777-7777-4777-8777-0000000001a0 zzz-test-Vergleicherin
 --   Lieferant 33333333-3333-4333-8333-0000000001a0
 --   Eingang   99999999-9999-4999-8999-0000000001a1 (vor A), ...a2 (im Fenster),
---             ...a3 (nachgetragen an tA), ...a4 (am Tag von tA, nicht
---             nachgetragen), ...a5 (nachgetragen an tB), ...a6 (am Tag nach
---             tB, nicht nachgetragen)
+--             ...a3 (am Tag vor tA, nachgetragen an tA), ...a4 (am Tag von
+--             tA, nach tA gebucht: zaehlt wie am Ende als nachgetragen),
+--             ...a5 (nachgetragen an tB), ...a6 (am Tag nach tB, nicht
+--             nachgetragen)
 --   Korrektur cccccccc-cccc-4ccc-8ccc-0000000001a1 (Nachzaehlen im Fenster)
 --   Bon       88888888-8888-4888-8888-0000000001a1 (vor A), ...a2, ...a3 (im
 --             Fenster), ...a4 (Gegenbon zu a2), ...a5 (der verspaetete Verkauf),
@@ -111,7 +115,8 @@ values
   ('22222222-2222-4222-8222-0000000001a8', 'zzz-test-V-Inaktiv mit Verkauf', null, '11111111-1111-4111-8111-0000000001a0', 50, false),
   ('22222222-2222-4222-8222-0000000001a9', 'zzz-test-G-Ohne Preis',    null,    '11111111-1111-4111-8111-0000000001a0', 40, true),
   ('22222222-2222-4222-8222-0000000001aa', 'zzz-test-G-Bruch ohne A',  null,    '11111111-1111-4111-8111-0000000001a0', 60, true),
-  ('22222222-2222-4222-8222-0000000001ab', 'zzz-test-G-Rand',          null,    '11111111-1111-4111-8111-0000000001a0', 50, true);
+  ('22222222-2222-4222-8222-0000000001ab', 'zzz-test-G-Rand',          null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
+  ('22222222-2222-4222-8222-0000000001ac', 'zzz-test-G-Bruch ohne B',  null,    '11111111-1111-4111-8111-0000000001a0', 70, true);
 
 -- ---------------------------------------------------------------------------
 -- Inventuren. Nur Gruppe 1 traegt Positionen; die uebrigen dienen der
@@ -151,7 +156,9 @@ values
   -- Bruch ohne A nur in B.
   ('66666666-6666-4666-8666-0000000001a1', '22222222-2222-4222-8222-0000000001a9', 10, 10, 40),
   ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a9',  8,  7, 40),
-  ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001aa',  5,  5, 60);
+  ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001aa',  5,  5, 60),
+  -- Bruch ohne B: nur in A gezaehlt.
+  ('66666666-6666-4666-8666-0000000001a1', '22222222-2222-4222-8222-0000000001ac',  4,  4, 70);
 
 -- ---------------------------------------------------------------------------
 -- Standardpreise (Teil 2). gueltig_ab steht ausdruecklich; die Vorgabe now()
@@ -169,7 +176,8 @@ select '44444444-4444-4444-8444-000000000001', p.artikel_id::uuid, p.preis_cent,
     ('22222222-2222-4222-8222-0000000001a2', 100, pg_temp.z('tA1') - interval '30 days'),
     ('22222222-2222-4222-8222-0000000001a3', 100, pg_temp.z('tA1') - interval '30 days'),
     ('22222222-2222-4222-8222-0000000001a6', 100, pg_temp.z('tA1') - interval '30 days'),
-    ('22222222-2222-4222-8222-0000000001aa', 200, pg_temp.z('tA1') - interval '30 days')
+    ('22222222-2222-4222-8222-0000000001aa', 200, pg_temp.z('tA1') - interval '30 days'),
+    ('22222222-2222-4222-8222-0000000001ac', 100, pg_temp.z('tA1') - interval '30 days')
   ) as p (artikel_id, preis_cent, ab);
 
 -- Deaktiviert NACH der Zaehlung in A: Die Zeile muss bleiben.
@@ -369,7 +377,12 @@ values
   ('22222222-2222-4222-8222-0000000001ab',   3, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a5',
    '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tB1') + interval '2 hours'),
   ('22222222-2222-4222-8222-0000000001ab',   3, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a6',
-   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tB1') + interval '3 hours');
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tB1') + interval '3 hours'),
+  -- Bruch ohne B: 4 vor A, 1 Bruch zwischen A1 und I1
+  ('22222222-2222-4222-8222-0000000001ac',   4, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a1',
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '240 hours'),
+  ('22222222-2222-4222-8222-0000000001ac',  -1, 'schwund', null, null,
+   '77777777-7777-4777-8777-0000000001a0', 'zzz-test-Bruch', pg_temp.z('tA1') + interval '100 hours');
 
 -- ---------------------------------------------------------------------------
 -- Teil 2: Abrechnungen. uebergabe_cent = ist_cent - wechselgeld_rest_cent
@@ -443,6 +456,21 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated', 'public.inventur_vergleich(uuid, uuid, text)', 'execute'),
   'authenticated darf inventur_vergleich aufrufen');
+
+-- Die Helfer in private tragen keinen Guard; ausfuehren darf sie nur der
+-- Eigentuemer (Kopf von 20261129120000).
+insert into tap (zeile) select ok(
+  not has_function_privilege('anon', 'private.inventur_vergleich_vk(uuid, timestamptz)', 'execute'),
+  'anon darf private.inventur_vergleich_vk nicht aufrufen');
+insert into tap (zeile) select ok(
+  not has_function_privilege('authenticated', 'private.inventur_vergleich_vk(uuid, timestamptz)', 'execute'),
+  'authenticated darf private.inventur_vergleich_vk nicht aufrufen');
+insert into tap (zeile) select ok(
+  not has_function_privilege('anon', 'private.inventur_vergleich_kasse(timestamptz, timestamptz)', 'execute'),
+  'anon darf private.inventur_vergleich_kasse nicht aufrufen');
+insert into tap (zeile) select ok(
+  not has_function_privilege('authenticated', 'private.inventur_vergleich_kasse(timestamptz, timestamptz)', 'execute'),
+  'authenticated darf private.inventur_vergleich_kasse nicht aufrufen');
 
 -- ---------------------------------------------------------------------------
 -- Guard: ohne Profil SK001, Anna als benutzer (Seed) SK002
@@ -600,15 +628,21 @@ insert into tap (zeile) select is(
   'Bilanz schliesst: Anfang aus A, Verkauf mit Storno, Bruch, Nachzaehlen, Zwischeninventur; '
   'die Inventurbewegungen genau bei tA und tB liegen nicht im Fenster');
 
+-- Unabhaengige Bilanz, aus den Fixtures oben abgelesen und nicht aus den
+-- Feldern der Antwort: gezaehlt in A 40, Einkauf +60, Verkauf -65 und -5,
+-- Storno +2, Bruch -2, Nachzaehlen -1, Zwischeninventur I1 -1 = 28. Die
+-- Inventurbewegungen genau bei tA und tB stehen nicht darin.
 insert into tap (zeile) select is(
-  (select (z ->> 'anfang')::integer + (z ->> 'eingekauft')::integer - (z ->> 'verkauft')::integer
-          - (z ->> 'bruch')::integer + (z ->> 'nachgezaehlt')::integer
-          + (z ->> 'zwischeninventuren')::integer + (z ->> 'zeitversatz')::integer
+  (select (z ->> 'soll_b')::integer
      from zeile where schluessel = 'bilanz' and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
-  (select soll_menge from public.inventur_position
-    where inventur_id = '66666666-6666-4666-8666-0000000001a3'
-      and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
-  'Selbstpruefung: Anfang + Bewegungen + Zeitversatz = eingefrorenes soll_menge von B');
+  40 + 60 - 65 - 5 + 2 - 2 - 1 - 1,
+  'Selbstpruefung: das Soll bei B ist der Stand aus den Fixture-Bewegungen (28)');
+
+insert into tap (zeile) select is(
+  (select (z ->> 'zeitversatz')::integer
+     from zeile where schluessel = 'bilanz' and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
+  0,
+  'Selbstpruefung: die saubere Pils-Zeile hat keinen Zeitversatz, die Bilanz schliesst ohne Rest');
 
 -- Kopf
 insert into tap (zeile) select is(
@@ -754,10 +788,11 @@ insert into tap (zeile) select is(
   'Gleichstand (je ein Tag vor und nach dem Ziel): die aeltere');
 
 insert into tap (zeile) select is(
-  (select format('%s/%s/%s/%s', wert -> 'von', wert -> 'zeilen', wert -> 'dauer_minuten',
-                 wert -> 'summen' ->> 'anzahl_nicht_gezaehlt')
+  (select format('%s/%s/%s/%s/%s/%s', wert -> 'von', wert -> 'zeilen', wert -> 'dauer_minuten',
+                 wert -> 'summen' ->> 'anzahl_nicht_gezaehlt', wert -> 'summen' ->> 'anzahl_nicht_bewertet',
+                 wert -> 'summen' ->> 'anzahl_zeitversatz')
      from ergebnis where schluessel = 'davor'),
-  'null/[]/null/0'::text,
+  'null/[]/null/0/0/0'::text,
   'keine Inventur davor: von = null, zeilen = [], kein Fehler');
 
 insert into tap (zeile) select is(
@@ -825,7 +860,7 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select (z ->> 'verbrauch_vk_cent')::integer - (z ->> 'verkauft_cent')::integer
      from zeile where schluessel = 'bilanz' and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
-  1200, 'Pils: Verbrauch zum Standardpreis - verkauft = 1200 (das Freigetraenk und der Abstand dazu)');
+  1200, 'Pils: Verbrauch zum Standardpreis - verkauft = 1200 (Freigetraenk 500, Bruch 200, Ungeklaert 500)');
 
 insert into tap (zeile) select is(
   pg_temp.euro('bilanz', '22222222-2222-4222-8222-0000000001a9'),
@@ -873,22 +908,34 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select format('verkauft_cent=%s, eingekauft_cent=%s, verbrauch_vk_cent=%s, abstand_cent=%s, '
                  'bruch_ek_cent=%s, bruch_vk_cent=%s, ungeklaert_ek_cent=%s, ungeklaert_vk_cent=%s, '
-                 'unvollstaendig=%s',
+                 'unvollstaendig=%s, anzahl_nicht_bewertet=%s, anzahl_zeitversatz=%s',
                  s -> 'verkauft_cent', s -> 'eingekauft_cent', s -> 'verbrauch_vk_cent', s -> 'abstand_cent',
                  s -> 'bruch_ek_cent', s -> 'bruch_vk_cent', s -> 'ungeklaert_ek_cent',
-                 s -> 'ungeklaert_vk_cent', s -> 'unvollstaendig')
+                 s -> 'ungeklaert_vk_cent', s -> 'unvollstaendig', s -> 'anzahl_nicht_bewertet',
+                 s -> 'anzahl_zeitversatz')
      from (select wert -> 'summen' as s from ergebnis where schluessel = 'bilanz') x),
-  'verkauft_cent=7290, eingekauft_cent=2540, verbrauch_vk_cent=7700, abstand_cent=1400, '
-  'bruch_ek_cent=128, bruch_vk_cent=400, ungeklaert_ek_cent=-210, ungeklaert_vk_cent=-500, '
-  'unvollstaendig=true',
-  'Summen ueber die bekannten Betraege; unvollstaendig, weil Ohne Preis einen VK braeuchte');
+  'verkauft_cent=7290, eingekauft_cent=2540, verbrauch_vk_cent=7700, abstand_cent=1200, '
+  'bruch_ek_cent=128, bruch_vk_cent=500, ungeklaert_ek_cent=-210, ungeklaert_vk_cent=-500, '
+  'unvollstaendig=true, anzahl_nicht_bewertet=8, anzahl_zeitversatz=1',
+  'Summen ueber die bekannten Betraege; Abstand = Pils 7500 - 6300 - 200 + Zeitversatz 200 - 0 - 0; '
+  'unvollstaendig, weil Ohne Preis einen VK braeuchte; nicht bewertet: Nicht in A, Nicht in B, Neu, '
+  'Deaktiviert, Inaktiv mit Verkauf, Bruch ohne A, Rand, Bruch ohne B; Zeitversatz: eine Zeile');
 
 insert into tap (zeile) select is(
   (select (wert -> 'summen' ->> 'abstand_cent')::integer from ergebnis where schluessel = 'bilanz'),
-  (select sum((z ->> 'verbrauch_vk_cent')::integer - (z ->> 'verkauft_cent')::integer)::integer
+  (select sum((z ->> 'verbrauch_vk_cent')::integer - (z ->> 'verkauft_cent')::integer
+              - (z ->> 'bruch_vk_cent')::integer)::integer
      from zeile where schluessel = 'bilanz'
-      and z ->> 'verbrauch_vk_cent' is not null and z ->> 'verkauft_cent' is not null),
-  'abstand_cent = Summe (Verbrauch zum VK - verkauft) ueber die Zeilen mit beiden Werten');
+      and z ->> 'verbrauch_vk_cent' is not null and z ->> 'bruch_vk_cent' is not null),
+  'abstand_cent = Summe (Verbrauch zum VK - verkauft - Bruch zum VK) ueber die Zeilen mit bekanntem Verbrauch');
+
+insert into tap (zeile) select is(
+  (select format('%s/%s', pg_temp.euro('bilanz', '22222222-2222-4222-8222-0000000001a1'),
+                 (z ->> 'verbrauch_vk_cent')::integer - (z ->> 'verkauft_cent')::integer
+                 - (z ->> 'bruch_vk_cent')::integer)
+     from zeile where schluessel = 'bilanz' and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
+  pg_temp.euro('bilanz', '22222222-2222-4222-8222-0000000001a1') || '/1000',
+  'Pils: Abstand 7500 - 6300 - 2 x 100 = 1000, der Bruch steckt nicht mehr darin');
 
 insert into tap (zeile) select is(
   (select format('%s/%s/%s', wert -> 'summen' -> 'unvollstaendig',
@@ -897,15 +944,34 @@ insert into tap (zeile) select is(
     where ergebnis.schluessel = 'zwischen' and zeile.schluessel = 'zwischen'
       and zeile.artikel_id = '22222222-2222-4222-8222-0000000001a1'),
   'false/-34/100',
-  'A1 -> I1: kein benoetigter Preis fehlt (Getraenke ohne Preis haben dort Menge 0 oder kein Ist), '
+  'A1 -> I1: kein benoetigter Preis fehlt (Getraenke ohne Preis haben dort Menge 0 oder kein Ist; '
+  'Bruch ohne B hat keinen EK, weil I1 es nicht zaehlt, und das ist kein fehlender Preis), '
   'also nicht unvollstaendig');
+
+insert into tap (zeile) select is(
+  (select format('%s/%s/%s', z -> 'bruch', z -> 'bruch_ek_cent', z -> 'bruch_vk_cent')
+     from zeile where schluessel = 'zwischen' and artikel_id = '22222222-2222-4222-8222-0000000001ac'),
+  '1/null/100',
+  'A1 -> I1, Bruch ohne B: Bruch zum normalen Preis bewertet, zum EK leer, weil nicht gezaehlt');
+
+-- dev-Getraenke haben bei A1 keinen Bestand und im Fenster keine Bewegung;
+-- sie zaehlen nicht. Von den zzz-Getraenken zaehlt I1 nur Pils, und alle
+-- uebrigen ausser Inaktiv (keine Zeile) haben Bestand oder Bewegung: Nicht
+-- in A, Nicht in B, Neu, Deaktiviert, Zeitversatz, Inaktiv mit Verkauf, Ohne
+-- Preis, Bruch ohne A, Rand, Bruch ohne B = 10.
+insert into tap (zeile) select is(
+  (select format('%s/%s', wert -> 'summen' -> 'anzahl_nicht_bewertet', wert -> 'summen' -> 'anzahl_zeitversatz')
+     from ergebnis where schluessel = 'zwischen'),
+  '10/0',
+  'A1 -> I1: nicht bewertet sind die Getraenke mit Bestand oder Bewegung, die nicht in beiden gezaehlt wurden');
 
 insert into tap (zeile) select is(
   (select format('%s/%s', b.wert, e.wert -> 'summen' -> 'unvollstaendig')
      from befund b, ergebnis e
     where b.schluessel = 'lauf_spaet' and e.schluessel = 'spaet'),
   'kein Fehler/true',
-  'I1 -> B1: der Bruch von Rand braucht EK und VK und hat keinen, also unvollstaendig');
+  'I1 -> B1: der Bruch von Rand hat keinen normalen Preis, also unvollstaendig (der fehlende EK '
+  'allein machte es nicht)');
 
 -- ---------------------------------------------------------------------------
 -- Teil 2: Kasse im selben Zeitraum
@@ -956,9 +1022,10 @@ insert into tap (zeile) select is(
                  h -> 'nachgetragene_einkaeufe_anfang', h -> 'nachgetragene_einkaeufe_ende',
                  h -> 'unabgerechnete_bons')
      from (select wert -> 'hinweise' as h from ergebnis where schluessel = 'bilanz') x),
-  '1/1/1/1/1',
-  'je ein verspaeteter Bon und ein nachgetragener Einkauf an beiden Raendern (der Einkauf am Tag '
-  'von tA und der am Tag nach tB zaehlen nicht), ein Bon in der Luecke zwischen zwei Abrechnungen');
+  '1/1/2/1/1',
+  'je ein verspaeteter Bon an beiden Raendern; an tA zwei nachgetragene Einkaeufe (am Tag davor '
+  'und am Tag von tA, nach tA gebucht: spiegelbildlich zum Ende), an tB einer (der am Tag nach '
+  'tB zaehlt nicht); ein Bon in der Luecke zwischen zwei Abrechnungen');
 
 insert into tap (zeile) select is(
   (select format('%s/%s/%s', wert -> 'kasse', wert -> 'hinweise', wert -> 'summen' -> 'unvollstaendig')
