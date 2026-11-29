@@ -215,4 +215,55 @@ describe('InventurNeu', () => {
     expect(screen.getByText('Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füllen.')).toBeDefined()
     expect(screen.queryByText('Gebucht')).toBeNull()
   })
+
+  it('bietet vor dem Buchen die Spanne des Vergleichs an, vorausgewaehlt eine Woche', async () => {
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    const gruppe = screen.getByRole('group', { name: 'Danach vergleichen mit' })
+    const radios = within(gruppe).getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((r) => r.labels?.[0]?.textContent)).toEqual([
+      'einer Woche vorher', 'einem Monat vorher', 'einem Jahr vorher',
+    ])
+    expect(radios.map((r) => r.checked)).toEqual([true, false, false])
+    // Die Wahl steht ueber dem Buchen-Knopf.
+    const knopf = screen.getByRole('button', { name: 'Inventur buchen' })
+    expect(gruppe.compareDocumentPosition(knopf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([
+    ['einer Woche vorher', 'woche'],
+    ['einem Monat vorher', 'monat'],
+    ['einem Jahr vorher', 'jahr'],
+  ])('nennt nach dem Buchen mit „%s“ neben dem Bericht den Weg zum Vergleich', async (wahl, spanne) => {
+    vi.mocked(bucheInventur).mockResolvedValue({ bereitsGebucht: false, positionen: 1, bewegungen: 1 })
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    fireEvent.click(screen.getByRole('radio', { name: wahl }))
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '46' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    const kennung = vi.mocked(bucheInventur).mock.calls[0]?.[1].id
+    expect(screen.getByRole('link', { name: 'Zum Vergleich' }).getAttribute('href')).toBe(
+      `/verwaltung/inventur/vergleich?bis=${kennung}&spanne=${spanne}`,
+    )
+    expect(screen.getByRole('link', { name: 'Zum Inventurbericht' }).getAttribute('href')).toBe(`/verwaltung/inventur/${kennung}`)
+  })
+
+  it('haelt die Spanne des gebuchten Vergleichs fest, auch wenn danach anders gewaehlt wird', async () => {
+    vi.mocked(bucheInventur).mockResolvedValue({ bereitsGebucht: false, positionen: 1, bewegungen: 1 })
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    fireEvent.click(screen.getByRole('radio', { name: 'einem Monat vorher' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'einem Jahr vorher' }))
+
+    expect(screen.getByRole('link', { name: 'Zum Vergleich' }).getAttribute('href')).toMatch(/&spanne=monat$/)
+  })
 })

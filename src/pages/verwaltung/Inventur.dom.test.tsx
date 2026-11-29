@@ -35,6 +35,22 @@ describe('Inventur (Liste)', () => {
     expect(screen.getByRole('link', { name: 'Zählliste drucken' }).querySelector('svg')?.getAttribute('data-symbol')).toBe('drucken')
   })
 
+  // N-15: Der Weg zum Vergleich steht dauerhaft in der Kopfzeile, auch
+  // im Leerzustand und mit Eintraegen.
+  it.each([
+    ['leer', [] as Awaited<ReturnType<typeof ladeInventuren>>],
+    ['mit Inventur', [{ id: 'i1', gezaehltAm: '2026-09-15T16:00:00+00:00', person: 'anna.tresen', bemerkung: null,
+      anzahlPositionen: 38, anzahlAbweichungen: 3 }]],
+  ])('fuehrt im Zustand „%s“ zum Vergleich der Inventuren', async (_zustand, liste) => {
+    vi.mocked(ladeInventuren).mockResolvedValue(liste)
+    baue()
+
+    const link = await screen.findByRole('link', { name: 'Inventuren vergleichen' })
+    expect(link.getAttribute('href')).toBe('/verwaltung/inventur/vergleich')
+    expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('ansehen')
+    expect(link.classList.contains('min-h-touch')).toBe(true)
+  })
+
   it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
     vi.mocked(ladeInventuren).mockResolvedValue([])
     baue()

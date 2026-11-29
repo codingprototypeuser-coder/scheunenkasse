@@ -55,6 +55,7 @@ async function baue() {
             <Route element={<Shell />}>
               <Route path="/verwaltung/inventur" element={<p>Liste der Inventuren</p>} />
               <Route path="/verwaltung/inventur/neu" element={<InventurNeu client={CLIENT} />} />
+              <Route path="/verwaltung/inventur/vergleich" element={<p>Der Vergleich</p>} />
               <Route path="/verwaltung/inventur/:id" element={<p>Ein Inventurbericht</p>} />
               <Route path="/bestand" element={<p>Bestandsseite</p>} />
             </Route>
@@ -183,5 +184,39 @@ describe('Neue Inventur: Rueckweg mit Rueckfrage (3.29)', () => {
 
     expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
     expect(standort()).toBe('/verwaltung/inventur/neu')
+  })
+
+  it('sperrt nicht, wenn nur die Spanne des Vergleichs gewaehlt ist', async () => {
+    await baue()
+    fireEvent.click(screen.getByRole('radio', { name: 'einem Jahr vorher' }))
+
+    fireEvent.click(rueckweg())
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByText('Liste der Inventuren')).toBeDefined()
+  })
+
+  it('bleibt nach dem Buchen stehen und fuehrt ueber „Zum Vergleich“ ohne Rueckfrage weiter, fragt aber, sobald wieder gezaehlt wird', async () => {
+    vi.mocked(bucheInventur).mockResolvedValue({ bereitsGebucht: false, positionen: 1, bewegungen: 1 })
+    await baue()
+    fireEvent.change(pilsFeld(), { target: { value: '46' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+
+    // Keine Weiterleitung: Die Seite steht fuer die naechste Inventur.
+    expect(standort()).toBe('/verwaltung/inventur/neu')
+
+    fireEvent.change(pilsFeld(), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Zum Vergleich' }))
+    expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Auf der Seite bleiben' }))
+
+    fireEvent.change(pilsFeld(), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Zum Vergleich' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByText('Der Vergleich')).toBeDefined()
   })
 })

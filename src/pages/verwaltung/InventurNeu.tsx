@@ -8,7 +8,7 @@ import { Warten } from '../../components/Warten'
 import { bucheInventur, ladeZaehlvorlage } from '../../data/inventur'
 import { Zaehlvorlage } from '../../inventur/Zaehlvorlage'
 import { zaehlungenAus } from '../../inventur/zaehlwerk'
-import type { InventurArtikel } from '../../inventur/typen'
+import type { InventurArtikel, Spanne } from '../../inventur/typen'
 import { zuAppError } from '../../lib/errors'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
@@ -49,6 +49,13 @@ const UNGEBUCHT_SATZ =
   'Auf dieser Seite stehen gezählte Mengen, die noch nicht gebucht sind. Beim Verlassen sind sie weg.'
 const BUCHT_SATZ = 'Die Inventur wird gerade gebucht. Beim Verlassen ist nicht zu sehen, ob sie angekommen ist.'
 
+/** Die Wahl „Danach vergleichen mit“, Vorgabe die Woche (Entwurf Inventurvergleich). */
+const VERGLEICHSSPANNEN: { wert: Spanne; name: string }[] = [
+  { wert: 'woche', name: 'einer Woche vorher' },
+  { wert: 'monat', name: 'einem Monat vorher' },
+  { wert: 'jahr', name: 'einem Jahr vorher' },
+]
+
 function erfolgssatz(positionen: number, bewegungen: number): string {
   const p = positionen === 1 ? '1 Position' : `${positionen} Positionen`
   const b = bewegungen === 1 ? '1 Bewegung' : `${bewegungen} Bewegungen`
@@ -75,7 +82,11 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
   const [bucht, setBucht] = useState(false)
   const [fehler, setFehler] = useState<string | null>(null)
   const [sperrgrund, setSperrgrund] = useState<string | null>(null)
-  const [erfolg, setErfolg] = useState<{ satz: string; id: string } | null>(null)
+  const [erfolg, setErfolg] = useState<{ satz: string; id: string; spanne: Spanne } | null>(null)
+  // Die Spanne des Vergleichs nach dem Buchen. Sie ist keine Eingabe im
+  // Sinne von 3.29 und setzt deshalb die Navigationssperre nicht; sie wird
+  // nirgends gespeichert.
+  const [spanne, setSpanne] = useState<Spanne>('woche')
   /** Die Soll-Werte des letzten SK061-Versuchs, je Artikel — bis die Vorlage nachgeladen ist. */
   const [sollVorVeto, setSollVorVeto] = useState<Map<string, number> | null>(null)
   const [neuZuZaehlen, setNeuZuZaehlen] = useState<ReadonlySet<string>>(new Set())
@@ -197,6 +208,9 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
       setErfolg({
         satz: antwort.bereitsGebucht ? BEREITS_GEBUCHT : erfolgssatz(antwort.positionen, antwort.bewegungen),
         id: vorgangId,
+        // Die Spanne zur Zeit des Buchens: Eine spaetere Wahl gilt der
+        // naechsten Inventur, nicht dem Link zu dieser.
+        spanne,
       })
       setVorgangId(neueKennung())
       setEingaben({})
@@ -236,6 +250,14 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
               Zum Inventurbericht
             </GeschuetzterLink>
           </p>
+          <p>
+            <GeschuetzterLink
+              zu={`/verwaltung/inventur/vergleich?bis=${encodeURIComponent(erfolg.id)}&spanne=${erfolg.spanne}`}
+              className="underline"
+            >
+              Zum Vergleich
+            </GeschuetzterLink>
+          </p>
         </Hinweis>
       )}
 
@@ -272,6 +294,23 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
           className="rounded-kachel border border-rand px-3 py-2"
         />
       </label>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="font-medium">Danach vergleichen mit</legend>
+        {VERGLEICHSSPANNEN.map(({ wert, name }) => (
+          <label key={wert} className="flex min-h-touch items-center gap-2">
+            <input
+              type="radio"
+              name="vergleichsspanne"
+              value={wert}
+              checked={spanne === wert}
+              disabled={bucht}
+              onChange={() => setSpanne(wert)}
+            />
+            {name}
+          </label>
+        ))}
+      </fieldset>
 
       <div className="flex flex-col gap-2">
         <Knopf

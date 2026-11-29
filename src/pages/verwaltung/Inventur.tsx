@@ -11,9 +11,9 @@ import { useAsync } from '../../lib/useAsync'
 
 /**
  * Liste der Inventuren (Etappe 12, F-33/F-65), Route /verwaltung/inventur.
- * Von hier gehen die beiden Wege ab: die neue Inventur (Erfassungsmaske)
- * und die gedruckte Zaehlliste (blind, R4). Der Client kommt als Prop
- * (Ruling R17).
+ * Von hier gehen die Wege ab: die neue Inventur (Erfassungsmaske), die
+ * gedruckte Zaehlliste (blind, R4) und der Vergleich zweier Inventuren.
+ * Der Client kommt als Prop (Ruling R17).
  */
 export function Inventur({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeInventuren(client), [client])
@@ -44,6 +44,13 @@ export function Inventur({ client }: { client: Kassenclient }) {
           <Link to="/druck/zaehlliste" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">
             <Handlungssymbol name="drucken" />
             Zählliste drucken
+          </Link>
+          {/* Dauerhafter Weg zum Vergleich (N-15), auch im Leerzustand.
+              Ein eigenes Symbol fuer „vergleichen“ gibt es nicht; `ansehen`
+              ist das naechste: Der Vergleich liest nur. */}
+          <Link to="/verwaltung/inventur/vergleich" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">
+            <Handlungssymbol name="ansehen" />
+            Inventuren vergleichen
           </Link>
           <Link to="/verwaltung/inventur/neu" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel bg-primaer px-4 font-medium text-primaer-text">
             <Handlungssymbol name="neu" />

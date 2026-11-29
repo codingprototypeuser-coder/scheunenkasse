@@ -89,6 +89,15 @@ function InventurBericht({ client }: { client: Kassenclient }) {
             <Handlungssymbol name="drucken" />
             Drucken
           </Link>
+          {/* Die Woche ist die Vorgabe der Vergleichsseite; dort laesst sie
+              sich umstellen. */}
+          <Link
+            to={`/verwaltung/inventur/vergleich?bis=${encodeURIComponent(bericht.id)}&spanne=woche`}
+            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium"
+          >
+            <Handlungssymbol name="ansehen" />
+            Mit früherer Inventur vergleichen
+          </Link>
         </div>
       </div>
 

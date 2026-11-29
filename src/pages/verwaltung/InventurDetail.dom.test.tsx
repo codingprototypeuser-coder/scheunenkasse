@@ -59,6 +59,15 @@ describe('InventurDetail', () => {
     expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Pils;0,5 l;Bier;ja;48;48;0;0,80;0,00')
   })
 
+  it('fuehrt zum Vergleich mit der Inventur eine Woche vorher', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    baue('i1')
+
+    const link = await screen.findByRole('link', { name: 'Mit früherer Inventur vergleichen' })
+    expect(link.getAttribute('href')).toBe('/verwaltung/inventur/vergleich?bis=i1&spanne=woche')
+    expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('ansehen')
+  })
+
   it('sagt „gibt es nicht" fuer eine unbekannte Kennung', async () => {
     vi.mocked(ladeInventurBericht).mockResolvedValue(null)
     baue('fremd')
