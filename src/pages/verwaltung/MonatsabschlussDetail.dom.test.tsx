@@ -453,14 +453,16 @@ describe('MonatsabschlussDetail: Teilen', () => {
   })
 
   // Spezifikation 3.28: Der Rueckweg steht in JEDEM Zustand.
+  // Erst den Zustand abwarten, dann den Link suchen (wie in InventurDetail).
   it.each([
-    ['laedt', () => vi.mocked(ladeMonatsabschluss).mockReturnValue(new Promise(() => {}))],
-    ['fehler', () => vi.mocked(ladeMonatsabschluss).mockRejectedValue(new Error('Netz weg.'))],
-    ['nicht gefunden', () => vi.mocked(ladeMonatsabschluss).mockResolvedValue(null)],
-    ['bereit', () => vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1' }))],
-  ])('fuehrt im Zustand „%s“ zurueck zur Liste der Monatsabrechnungen', async (_zustand, richte) => {
+    ['laedt', () => vi.mocked(ladeMonatsabschluss).mockReturnValue(new Promise(() => {})), /^Monatsabrechnung wird geladen/],
+    ['fehler', () => vi.mocked(ladeMonatsabschluss).mockRejectedValue(new Error('Netz weg.')), /^Die Monatsabrechnung konnte nicht geladen werden$/],
+    ['nicht gefunden', () => vi.mocked(ladeMonatsabschluss).mockResolvedValue(null), /^Diese Monatsabrechnung gibt es nicht$/],
+    ['bereit', () => vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1' })), /^Monatsabrechnung .*, Stand vom /],
+  ])('fuehrt im Zustand „%s“ zurueck zur Liste der Monatsabrechnungen', async (_zustand, richte, merkmal) => {
     richte()
     baue('m1')
+    await screen.findByText(merkmal)
     const link = await screen.findByRole('link', { name: 'Zurück zu den Monatsabrechnungen' })
     expect(link.getAttribute('href')).toBe('/verwaltung/monatsabschluss')
     expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')

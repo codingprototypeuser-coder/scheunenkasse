@@ -82,14 +82,17 @@ describe('InventurDetail', () => {
 
   // Spezifikation 3.28: Der Rueckweg steht in JEDEM Zustand, auch vor dem
   // ersten Laden, bei einem Fehler und bei einer unbekannten Kennung.
+  // Erst den Zustand abwarten, dann den Link suchen: Sonst faende der Test
+  // den Rueckweg schon im Ladezustand und maesse die anderen gar nicht.
   it.each([
-    ['laedt', () => vi.mocked(ladeInventurBericht).mockReturnValue(new Promise(() => {}))],
-    ['fehler', () => vi.mocked(ladeInventurBericht).mockRejectedValue(new Error('Netz weg.'))],
-    ['nicht gefunden', () => vi.mocked(ladeInventurBericht).mockResolvedValue(null)],
-    ['bereit', () => vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)],
-  ])('fuehrt im Zustand „%s“ zurueck zur Liste der Inventuren', async (_zustand, richte) => {
+    ['laedt', () => vi.mocked(ladeInventurBericht).mockReturnValue(new Promise(() => {})), 'Inventurbericht wird geladen …'],
+    ['fehler', () => vi.mocked(ladeInventurBericht).mockRejectedValue(new Error('Netz weg.')), 'Der Inventurbericht konnte nicht geladen werden'],
+    ['nicht gefunden', () => vi.mocked(ladeInventurBericht).mockResolvedValue(null), 'Diese Inventur gibt es nicht'],
+    ['bereit', () => vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT), 'Inventur vom 15.09.2026, 18:00'],
+  ])('fuehrt im Zustand „%s“ zurueck zur Liste der Inventuren', async (_zustand, richte, merkmal) => {
     richte()
     baue('i1')
+    await screen.findByText(merkmal)
     const link = await screen.findByRole('link', { name: 'Zurück zu den Inventuren' })
     expect(link.getAttribute('href')).toBe('/verwaltung/inventur')
     expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
