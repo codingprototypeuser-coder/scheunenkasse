@@ -45,7 +45,7 @@ export interface Navigationssperre {
  * ihre Aufrufe bleiben dadurch einstellig — die Faelle, die deren Folge
  * zaehlen (Kasse.dom.test, Fall 31), bleiben unberuehrt. Jede andere Seite
  * gibt ihren Rahmen mit; „Einkauf erfassen“ tut es seit 3.21, weil dort keine
- * Kasse ist.
+ * Kasse ist, „Neue Inventur“ seit 3.29 (beide SEITEN_RAHMEN).
  */
 export interface Sperrrahmen {
   titel: string

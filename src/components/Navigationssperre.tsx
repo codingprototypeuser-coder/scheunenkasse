@@ -18,8 +18,8 @@ export function NavigationssperreProvider({ children }: { children: ReactNode })
     rahmen: null,
   })
 
-  // STABIL wie vorher der Setter aus useState: Kasse und „Einkauf erfassen“
-  // haengen ihren Sperr-Effekt an diese Funktion. Eine neue Identitaet je
+  // STABIL wie vorher der Setter aus useState: Kasse, „Einkauf erfassen“ und
+  // „Neue Inventur“ haengen ihren Sperr-Effekt an diese Funktion. Eine neue Identitaet je
   // Rendern liesse ihn bei jedem Satzwechsel aufraeumen und neu setzen.
   // Der Rahmen faellt mit dem Satz, damit ein spaeterer Satz ohne Rahmen nicht
   // den Titel der vorigen Seite erbt.

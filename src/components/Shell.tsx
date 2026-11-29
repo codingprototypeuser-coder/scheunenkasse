@@ -110,7 +110,8 @@ import { GeschuetzterWegKontext } from './geschuetzterWegKontext'
 /**
  * Titel und Bleiben-Knopf der Rueckfrage, wenn die sperrende Seite keinen
  * eigenen Rahmen gibt (navigationssperreKontext.ts, Sperrrahmen). Die Kasse
- * gibt keinen; „Einkauf erfassen“ gibt seit 3.21 „Seite verlassen?“.
+ * gibt keinen; „Einkauf erfassen“ gibt seit 3.21 „Seite verlassen?“, „Neue
+ * Inventur“ seit 3.29 denselben (SEITEN_RAHMEN).
  */
 const KASSE_RAHMEN = { titel: 'Kasse verlassen?', bleiben: 'Auf der Kasse bleiben' }
 

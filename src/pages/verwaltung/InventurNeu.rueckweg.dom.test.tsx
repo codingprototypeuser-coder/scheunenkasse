@@ -152,4 +152,36 @@ describe('Neue Inventur: Rueckweg mit Rueckfrage (3.29)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(await screen.findByText('Ein Inventurbericht')).toBeDefined()
   })
+
+  it('nennt waehrend des Buchens den Buchungssatz, nicht „sind sie weg“', async () => {
+    vi.mocked(bucheInventur).mockReturnValue(new Promise(() => {}))
+    await baue()
+    fireEvent.change(pilsFeld(), { target: { value: '46' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    fireEvent.click(rueckweg())
+
+    expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
+    expect(
+      screen.getByText('Die Inventur wird gerade gebucht. Beim Verlassen ist nicht zu sehen, ob sie angekommen ist.'),
+    ).toBeDefined()
+    expect(screen.queryByText(/Beim Verlassen sind sie weg/)).toBeNull()
+  })
+
+  it('sperrt waehrend des Buchens auch ohne eingetragene Menge', async () => {
+    // Leer buchen ist moeglich (zaehlungenAus liefert []); dann traegt allein
+    // `bucht` die Sperre, bis der Server antwortet.
+    vi.mocked(bucheInventur).mockReturnValue(new Promise(() => {}))
+    await baue()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    fireEvent.click(rueckweg())
+
+    expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
+    expect(standort()).toBe('/verwaltung/inventur/neu')
+  })
 })

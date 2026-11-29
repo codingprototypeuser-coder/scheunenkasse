@@ -40,12 +40,14 @@ const SATZ_FELD = 'Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füll
 const BEREITS_GEBUCHT = 'Diese Inventur war bereits gebucht.'
 
 /**
- * Der Satz der Rueckfrage vor dem Verlassen (Spezifikation 3.29), solange
- * eine Menge oder die Bemerkung eingetragen und noch nicht gebucht ist, oder
- * solange gebucht wird.
+ * Die Saetze der Rueckfrage vor dem Verlassen (Spezifikation 3.29). Waehrend
+ * gebucht wird, gilt der zweite und geht vor: Die Buchung laeuft am Server
+ * weiter, „sind sie weg“ waere dann falsch. Wie in der Kasse, wo der
+ * Buchungssatz vor dem des offenen Bons steht.
  */
 const UNGEBUCHT_SATZ =
   'Auf dieser Seite stehen gezählte Mengen, die noch nicht gebucht sind. Beim Verlassen sind sie weg.'
+const BUCHT_SATZ = 'Die Inventur wird gerade gebucht. Beim Verlassen ist nicht zu sehen, ob sie angekommen ist.'
 
 function erfolgssatz(positionen: number, bewegungen: number): string {
   const p = positionen === 1 ? '1 Position' : `${positionen} Positionen`
@@ -92,7 +94,7 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
   const sperre = useContext(NavigationssperreKontext)
   const setzeSperrsatz = sperre === null ? null : sperre.setzeSperrsatz
   const etwasEingetragen = Object.values(eingaben).some((t) => t.trim() !== '') || bemerkung.trim() !== ''
-  const sperrsatz = etwasEingetragen || bucht ? UNGEBUCHT_SATZ : null
+  const sperrsatz = bucht ? BUCHT_SATZ : etwasEingetragen ? UNGEBUCHT_SATZ : null
   useEffect(() => {
     if (setzeSperrsatz === null || sperrsatz === null) return
     setzeSperrsatz(sperrsatz, SEITEN_RAHMEN)
