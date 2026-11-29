@@ -360,6 +360,10 @@ values
    '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '2 hours'),
   ('22222222-2222-4222-8222-0000000001ab',   2, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a4',
    '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '3 hours'),
+  -- Rand: ein Bruch nach I1, ohne EK (nicht in B) und ohne VK. Der einzige
+  -- fehlende Preis im Paar I1 -> B1 (Fall "spaet").
+  ('22222222-2222-4222-8222-0000000001ab',  -1, 'schwund', null, null,
+   '77777777-7777-4777-8777-0000000001a0', 'zzz-test-Bruch', pg_temp.z('tI1') + interval '40 hours'),
   ('22222222-2222-4222-8222-0000000001ab',  -1, 'verkauf', '88888888-8888-4888-8888-0000000001a8', null,
    '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tB1') + interval '1 hour'),
   ('22222222-2222-4222-8222-0000000001ab',   3, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a5',
@@ -514,7 +518,9 @@ begin
       ('unbekannt',   gen_random_uuid(),                            null::uuid, 'woche'),
       ('von_unbekannt', '66666666-6666-4666-8666-0000000001a3'::uuid, gen_random_uuid(), null::text),
       -- Teil 2: A1 -> I1, ein Paar, in dem kein benoetigter Preis fehlt.
-      ('zwischen',    '66666666-6666-4666-8666-0000000001a2'::uuid, '66666666-6666-4666-8666-0000000001a1'::uuid, null::text)
+      ('zwischen',    '66666666-6666-4666-8666-0000000001a2'::uuid, '66666666-6666-4666-8666-0000000001a1'::uuid, null::text),
+      -- I1 -> B1: unvollstaendig allein wegen des Bruchs von Rand.
+      ('spaet',       '66666666-6666-4666-8666-0000000001a3'::uuid, '66666666-6666-4666-8666-0000000001a2'::uuid, null::text)
     ) as f (schluessel, bis, von, spanne)
   loop
     begin
@@ -853,9 +859,10 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   pg_temp.euro('bilanz', '22222222-2222-4222-8222-0000000001ab'),
-  'verkauft_cent=150, eingekauft_cent=200, ek_cent=null, vk_cent=null, bruch_ek_cent=0, '
-  'bruch_vk_cent=0, ungeklaert_ek_cent=null, ungeklaert_vk_cent=null, verbrauch_vk_cent=null',
-  'Rand: nur was im Fenster ankam zaehlt in Euro (der Bon nach tB und die Eingaenge nach tB nicht)');
+  'verkauft_cent=150, eingekauft_cent=200, ek_cent=null, vk_cent=null, bruch_ek_cent=null, '
+  'bruch_vk_cent=null, ungeklaert_ek_cent=null, ungeklaert_vk_cent=null, verbrauch_vk_cent=null',
+  'Rand: nur was im Fenster ankam zaehlt in Euro (der Bon nach tB und die Eingaenge nach tB nicht); '
+  'ein Bruch ohne Preis ist unbekannt, nicht 0');
 
 -- ---------------------------------------------------------------------------
 -- Teil 2: Summen. dev-Getraenke haben 10 Jahre vor now() keine Bewegung und
@@ -893,9 +900,23 @@ insert into tap (zeile) select is(
   'A1 -> I1: kein benoetigter Preis fehlt (Getraenke ohne Preis haben dort Menge 0 oder kein Ist), '
   'also nicht unvollstaendig');
 
+insert into tap (zeile) select is(
+  (select format('%s/%s', b.wert, e.wert -> 'summen' -> 'unvollstaendig')
+     from befund b, ergebnis e
+    where b.schluessel = 'lauf_spaet' and e.schluessel = 'spaet'),
+  'kein Fehler/true',
+  'I1 -> B1: der Bruch von Rand braucht EK und VK und hat keinen, also unvollstaendig');
+
 -- ---------------------------------------------------------------------------
 -- Teil 2: Kasse im selben Zeitraum
 -- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  (select string_agg(right(a ->> 'id', 2), ',' order by ord)
+     from ergebnis, pg_catalog.jsonb_array_elements(wert -> 'kasse' -> 'abrechnungen') with ordinality as e(a, ord)
+    where schluessel = 'zwischen' and a ->> 'id' like 'dddddddd-%'),
+  'a1,a2',
+  'A1 -> I1: K3 ist die erste nach I1, hat aber keinen Bon vor I1 und fehlt deshalb');
 
 insert into tap (zeile) select is(
   (select string_agg(format('%s:%s:%s', right(a ->> 'id', 2), a -> 'in_summe', a -> 'markierung'), ', '
