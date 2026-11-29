@@ -1530,6 +1530,10 @@ export type Database = {
         }
         Returns: Json
       }
+      inventur_vergleich: {
+        Args: { p_bis: string; p_spanne?: string; p_von?: string }
+        Returns: Json
+      }
       inventuren: { Args: never; Returns: Json }
       kassenabschluss_buchen: {
         Args: {

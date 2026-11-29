@@ -1,0 +1,595 @@
+-- ---------------------------------------------------------------------------
+-- public.inventur_vergleich (Inventuren vergleichen, Entwurf vom 29.11.2026).
+--
+-- DIE ZUSICHERUNG, WEGEN DER ES DIESE DATEI GIBT: Die Bilanz schliesst je
+-- Getraenk. Anfang + Bewegungen im Fenster + Zeitversatz = soll_menge von B,
+-- und das mit Verkauf, Storno, Einkauf, Bruch, Nachzaehlen und einer
+-- Zwischeninventur im Fenster. Dazu die beiden Raender des Fensters: die
+-- Inventurbewegung von A liegt genau bei tA, die von B genau bei tB, und
+-- beide gehoeren NICHT ins Fenster (sonst zaehlte A doppelt und B waere
+-- zugleich Zwischeninventur und "fehlt bei B").
+--
+-- ZEITPUNKTE: alles relativ zu einem Anker zehn Jahre vor now(). Dort liegt
+-- keine echte Inventur und keine echte Bewegung (das Projekt beginnt 2026),
+-- also kann dev-Bestand weder die Spannenwahl noch "keine Inventur davor"
+-- beeinflussen. Die vier Gruppen liegen je mindestens ein Jahr auseinander,
+-- weil die Spannenwahl ueber die GANZE Tabelle inventur sucht:
+--
+--   Gruppe M (Monat, die aelteste):  M5 = Anker - 3 Jahre - 5 Tage, B3 = Anker - 3 Jahre
+--   Gruppe W (Woche):                W9 = B2 - 9 Tage, W6 = B2 - 6 Tage, B2 = Anker - 2 Jahre
+--   Gruppe G (Gleichstand):          X = Ziel - 1 Tag, Y = Ziel + 1 Tag, B4 = Anker - 1 Jahr
+--   Gruppe 1 (Bilanz):               A1 = Anker - 240 h, I1 = Anker - 120 h, B1 = Anker
+--
+-- Fixtures direkt in die Tabellen (wie 234), nicht ueber inventur_buchen;
+-- die aufgeschobenen Vollstaendigkeitstrigger feuern unter rollback nie.
+-- dev haelt echte aktive Getraenke: Zeilenzahlen nur relativ, Werte nur an
+-- den zzz-test-Getraenken.
+--
+-- Kennungen:
+--   Kategorie 11111111-1111-4111-8111-0000000001a0
+--   Getraenk  22222222-2222-4222-8222-0000000001a1 Pils (die Bilanz)
+--             ...a2 In A nicht gezaehlt
+--             ...a3 In B nicht gezaehlt
+--             ...a4 Neu (erst zwischen A und B angelegt, Review Focus 1)
+--             ...a5 Deaktiviert (in A gezaehlt, danach deaktiviert, Review Focus 2)
+--             ...a6 Zeitversatz (Verkauf bei tA - 1 s, nicht im Soll von A)
+--             ...a7 Inaktiv (nie gezaehlt, ohne Bewegung -> keine Zeile)
+--   Profil    77777777-7777-4777-8777-0000000001a0 zzz-test-Vergleicherin
+--   Lieferant 33333333-3333-4333-8333-0000000001a0
+--   Eingang   99999999-9999-4999-8999-0000000001a1 (vor A), ...a2 (im Fenster)
+--   Korrektur cccccccc-cccc-4ccc-8ccc-0000000001a1 (Nachzaehlen im Fenster)
+--   Bon       88888888-8888-4888-8888-0000000001a1 (vor A), ...a2, ...a3 (im
+--             Fenster), ...a4 (Gegenbon zu a2), ...a5 (der verspaetete Verkauf)
+--   Inventur  66666666-6666-4666-8666-0000000001a1 A1, a2 I1, a3 B1,
+--             a4 W9, a5 W6, a6 B2, a7 M5, a8 B3, a9 X, aa Y, ab B4
+-- ---------------------------------------------------------------------------
+
+begin;
+
+create temporary table tap (nr serial primary key, zeile text);
+insert into tap (zeile) select no_plan();
+
+create temporary table zeit (name text primary key, t timestamptz);
+insert into zeit values ('anker', now() - interval '10 years');
+insert into zeit select 'tA1', t - interval '240 hours' from zeit where name = 'anker';
+insert into zeit select 'tI1', t - interval '120 hours' from zeit where name = 'anker';
+insert into zeit select 'tB1', t from zeit where name = 'anker';
+insert into zeit select 'tB2', t - interval '2 years' from zeit where name = 'anker';
+insert into zeit select 'tW9', t - interval '9 days' from zeit where name = 'tB2';
+insert into zeit select 'tW6', t - interval '6 days' from zeit where name = 'tB2';
+insert into zeit select 'tB3', t - interval '3 years' from zeit where name = 'anker';
+insert into zeit select 'tM5', t - interval '5 days' from zeit where name = 'tB3';
+insert into zeit select 'tB4', t - interval '1 year' from zeit where name = 'anker';
+-- Das Ziel der Woche von B4 genau so, wie die Funktion es rechnet: Der
+-- Gleichstand haengt sonst an einer Sommerzeitumstellung im Fenster.
+insert into zeit select 'ziel4', ((t at time zone 'Europe/Berlin') - interval '7 days') at time zone 'Europe/Berlin'
+  from zeit where name = 'tB4';
+insert into zeit select 'tX', t - interval '1 day' from zeit where name = 'ziel4';
+insert into zeit select 'tY', t + interval '1 day' from zeit where name = 'ziel4';
+
+create function pg_temp.z(p text) returns timestamptz language sql stable
+  as $$ select t from zeit where name = p $$;
+
+create temporary table profil (name text primary key, id uuid);
+insert into profil
+select 'anna', np.id from public.nutzer_profil np
+  join auth.users u on u.id = np.auth_user_id
+ where u.email = 'anna.tresen@example.org';
+
+insert into public.nutzer_profil (id, anzeigename, rolle, aktiv)
+values ('77777777-7777-4777-8777-0000000001a0', 'zzz-test-Vergleicherin', 'verwalter', true);
+
+insert into public.kategorie (id, bezeichnung)
+values ('11111111-1111-4111-8111-0000000001a0', 'zzz-test-Inventur-Vergleich');
+
+insert into public.artikel (id, bezeichnung, groesse, kategorie_id, einkaufspreis_cent, aktiv)
+values
+  ('22222222-2222-4222-8222-0000000001a1', 'zzz-test-V-Pils',          '0,5 l', '11111111-1111-4111-8111-0000000001a0', 34, true),
+  ('22222222-2222-4222-8222-0000000001a2', 'zzz-test-V-Nicht in A',    null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
+  ('22222222-2222-4222-8222-0000000001a3', 'zzz-test-V-Nicht in B',    null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
+  ('22222222-2222-4222-8222-0000000001a4', 'zzz-test-V-Neu',           null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
+  ('22222222-2222-4222-8222-0000000001a5', 'zzz-test-V-Deaktiviert',   null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
+  ('22222222-2222-4222-8222-0000000001a6', 'zzz-test-V-Zeitversatz',   null,    '11111111-1111-4111-8111-0000000001a0', 50, true),
+  ('22222222-2222-4222-8222-0000000001a7', 'zzz-test-V-Inaktiv',       null,    '11111111-1111-4111-8111-0000000001a0', 50, false);
+
+-- ---------------------------------------------------------------------------
+-- Inventuren. Nur Gruppe 1 traegt Positionen; die uebrigen dienen der
+-- Spannenwahl.
+-- ---------------------------------------------------------------------------
+
+insert into public.inventur (id, nutzer_id, gezaehlt_am, bemerkung)
+values
+  ('66666666-6666-4666-8666-0000000001a1', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tA1'), 'zzz-test-A1'),
+  ('66666666-6666-4666-8666-0000000001a2', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tI1'), 'zzz-test-I1'),
+  ('66666666-6666-4666-8666-0000000001a3', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tB1'), 'zzz-test-B1'),
+  ('66666666-6666-4666-8666-0000000001a4', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tW9'), 'zzz-test-W9'),
+  ('66666666-6666-4666-8666-0000000001a5', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tW6'), 'zzz-test-W6'),
+  ('66666666-6666-4666-8666-0000000001a6', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tB2'), 'zzz-test-B2'),
+  ('66666666-6666-4666-8666-0000000001a7', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tM5'), 'zzz-test-M5'),
+  ('66666666-6666-4666-8666-0000000001a8', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tB3'), 'zzz-test-B3'),
+  ('66666666-6666-4666-8666-0000000001a9', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tX'),  'zzz-test-X'),
+  ('66666666-6666-4666-8666-0000000001aa', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tY'),  'zzz-test-Y'),
+  ('66666666-6666-4666-8666-0000000001ab', '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tB4'), 'zzz-test-B4');
+
+insert into public.inventur_position (inventur_id, artikel_id, soll_menge, ist_menge, einkaufspreis_cent)
+values
+  -- A1
+  ('66666666-6666-4666-8666-0000000001a1', '22222222-2222-4222-8222-0000000001a1', 41, 40, 34),
+  ('66666666-6666-4666-8666-0000000001a1', '22222222-2222-4222-8222-0000000001a3',  5,  5, 50),
+  ('66666666-6666-4666-8666-0000000001a1', '22222222-2222-4222-8222-0000000001a5',  4,  4, 50),
+  -- Zeitversatz: Der Verkauf bei tA - 1 s steckt NICHT im Soll von A (10 statt 9).
+  ('66666666-6666-4666-8666-0000000001a1', '22222222-2222-4222-8222-0000000001a6', 10, 10, 50),
+  -- I1: die Zwischeninventur, nur Pils
+  ('66666666-6666-4666-8666-0000000001a2', '22222222-2222-4222-8222-0000000001a1', 30, 29, 34),
+  -- B1
+  ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a1', 28, 25, 34),
+  ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a2',  7,  7, 50),
+  ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a4',  5,  5, 50),
+  -- Zeitversatz: soll_menge von B ist der echte Stand 9, gezaehlt 8.
+  ('66666666-6666-4666-8666-0000000001a3', '22222222-2222-4222-8222-0000000001a6',  9,  8, 50);
+
+-- Deaktiviert NACH der Zaehlung in A: Die Zeile muss bleiben.
+update public.artikel set aktiv = false where id = '22222222-2222-4222-8222-0000000001a5';
+
+-- ---------------------------------------------------------------------------
+-- Belege und Bewegungen. erstellt_am steht an JEDER Bewegung ausdruecklich;
+-- die Vorgabe waere now() und laege hinter allen Inventuren.
+-- ---------------------------------------------------------------------------
+
+insert into public.lieferant (id, name)
+values ('33333333-3333-4333-8333-0000000001a0', 'zzz-test-Vergleich-Lieferant');
+
+insert into public.wareneingang (id, lieferant_id, nutzer_id, lieferdatum, summe_cent)
+values
+  ('99999999-9999-4999-8999-0000000001a1', '33333333-3333-4333-8333-0000000001a0',
+   '77777777-7777-4777-8777-0000000001a0', (pg_temp.z('tA1') - interval '240 hours')::date, 0),
+  ('99999999-9999-4999-8999-0000000001a2', '33333333-3333-4333-8333-0000000001a0',
+   '77777777-7777-4777-8777-0000000001a0', (pg_temp.z('tA1') + interval '48 hours')::date, 0);
+
+insert into public.bon (id, nummer, nutzer_id, preisliste_id, summe_cent, kassiert_am,
+                        storniert_bon_id, bargeld_zurueck)
+values
+  ('88888888-8888-4888-8888-0000000001a1', 990001, '77777777-7777-4777-8777-0000000001a0',
+   '44444444-4444-4444-8444-000000000001', 0, pg_temp.z('tA1') - interval '120 hours', null, null),
+  ('88888888-8888-4888-8888-0000000001a2', 990002, '77777777-7777-4777-8777-0000000001a0',
+   '44444444-4444-4444-8444-000000000001', 0, pg_temp.z('tA1') + interval '72 hours', null, null),
+  ('88888888-8888-4888-8888-0000000001a3', 990003, '77777777-7777-4777-8777-0000000001a0',
+   '44444444-4444-4444-8444-000000000001', 0, pg_temp.z('tA1') + interval '73 hours', null, null),
+  ('88888888-8888-4888-8888-0000000001a4', 990004, '77777777-7777-4777-8777-0000000001a0',
+   '44444444-4444-4444-8444-000000000001', 0, pg_temp.z('tA1') + interval '96 hours',
+   '88888888-8888-4888-8888-0000000001a2', true),
+  ('88888888-8888-4888-8888-0000000001a5', 990005, '77777777-7777-4777-8777-0000000001a0',
+   '44444444-4444-4444-8444-000000000001', 0, pg_temp.z('tA1') - interval '1 second', null, null);
+
+insert into public.bestand_bewegung
+  (artikel_id, menge, typ, bon_id, wareneingang_id, inventur_id, nutzer_id, kommentar, erstellt_am)
+values
+  -- Vor A (Eingang a1 bei tA - 240 h, Verkauf a1 bei tA - 120 h)
+  ('22222222-2222-4222-8222-0000000001a1',  41, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a1', null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '240 hours'),
+  ('22222222-2222-4222-8222-0000000001a2',  12, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a1', null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '240 hours'),
+  ('22222222-2222-4222-8222-0000000001a3',   5, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a1', null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '240 hours'),
+  ('22222222-2222-4222-8222-0000000001a5',   4, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a1', null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '240 hours'),
+  ('22222222-2222-4222-8222-0000000001a6',  10, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a1', null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '240 hours'),
+  ('22222222-2222-4222-8222-0000000001a2',  -2, 'verkauf', '88888888-8888-4888-8888-0000000001a1', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '120 hours'),
+
+  -- Genau bei tA: die Inventurbewegung von A (Pils 41 -> 40). Gehoert in den
+  -- Anfang, nicht ins Fenster.
+  ('22222222-2222-4222-8222-0000000001a1',  -1, 'inventur', null, null, '66666666-6666-4666-8666-0000000001a1',
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1')),
+
+  -- Der verspaetete Verkauf: erstellt_am eine Sekunde vor tA, aber nicht im
+  -- Soll von A (die Transaktion begann vor der Inventur und schrieb danach).
+  ('22222222-2222-4222-8222-0000000001a6',  -1, 'verkauf', '88888888-8888-4888-8888-0000000001a5', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') - interval '1 second'),
+
+  -- Im Fenster
+  ('22222222-2222-4222-8222-0000000001a1',  60, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a2', null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '48 hours'),
+  ('22222222-2222-4222-8222-0000000001a4',   6, 'wareneingang', null, '99999999-9999-4999-8999-0000000001a2', null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '48 hours'),
+  ('22222222-2222-4222-8222-0000000001a1', -65, 'verkauf', '88888888-8888-4888-8888-0000000001a2', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '72 hours'),
+  ('22222222-2222-4222-8222-0000000001a2',  -3, 'verkauf', '88888888-8888-4888-8888-0000000001a2', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '72 hours'),
+  ('22222222-2222-4222-8222-0000000001a3',  -2, 'verkauf', '88888888-8888-4888-8888-0000000001a2', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '72 hours'),
+  ('22222222-2222-4222-8222-0000000001a1',  -5, 'verkauf', '88888888-8888-4888-8888-0000000001a3', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '73 hours'),
+  ('22222222-2222-4222-8222-0000000001a4',  -1, 'verkauf', '88888888-8888-4888-8888-0000000001a3', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '73 hours'),
+  ('22222222-2222-4222-8222-0000000001a1',   2, 'storno', '88888888-8888-4888-8888-0000000001a4', null, null,
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tA1') + interval '96 hours'),
+  ('22222222-2222-4222-8222-0000000001a1',  -2, 'schwund', null, null, null,
+   '77777777-7777-4777-8777-0000000001a0', 'zzz-test-Bruch', pg_temp.z('tA1') + interval '97 hours'),
+  -- Genau bei tI1: die Zwischeninventur (Pils 30 -> 29)
+  ('22222222-2222-4222-8222-0000000001a1',  -1, 'inventur', null, null, '66666666-6666-4666-8666-0000000001a2',
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tI1')),
+
+  -- Genau bei tB: die Inventurbewegungen von B. Sie sind "fehlt bei B",
+  -- nicht Zwischeninventur.
+  ('22222222-2222-4222-8222-0000000001a1',  -3, 'inventur', null, null, '66666666-6666-4666-8666-0000000001a3',
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tB1')),
+  ('22222222-2222-4222-8222-0000000001a6',  -1, 'inventur', null, null, '66666666-6666-4666-8666-0000000001a3',
+   '77777777-7777-4777-8777-0000000001a0', null, pg_temp.z('tB1'));
+
+-- Nachzaehlen: korrektur traegt seit 20260904020000 einen Kopfsatz.
+insert into public.bestandskorrektur (id, nutzer_id, kommentar, erstellt_am)
+values ('cccccccc-cccc-4ccc-8ccc-0000000001a1', '77777777-7777-4777-8777-0000000001a0',
+        'zzz-test-Nachgezaehlt', pg_temp.z('tI1') + interval '24 hours');
+insert into public.bestand_bewegung
+  (artikel_id, menge, typ, bestandskorrektur_id, nutzer_id, erstellt_am)
+values ('22222222-2222-4222-8222-0000000001a1', -1, 'korrektur', 'cccccccc-cccc-4ccc-8ccc-0000000001a1',
+        '77777777-7777-4777-8777-0000000001a0', pg_temp.z('tI1') + interval '24 hours');
+
+create temporary table ergebnis (schluessel text primary key, wert jsonb);
+grant insert, select on ergebnis to authenticated;
+create temporary table befund (schluessel text primary key, wert text);
+grant insert, select on befund to authenticated;
+grant select on zeit to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Form und Rechte
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select has_function('public', 'inventur_vergleich', array['uuid', 'uuid', 'text'],
+  'public.inventur_vergleich(uuid, uuid, text) existiert');
+
+insert into tap (zeile) select is_definer('public', 'inventur_vergleich', array['uuid', 'uuid', 'text'],
+  'inventur_vergleich ist security definer (sie liest Positionen und fremde Anzeigenamen)');
+
+insert into tap (zeile) select ok(
+  (select p.proconfig @> array['search_path=""'] from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'inventur_vergleich'),
+  'inventur_vergleich setzt search_path = ''''');
+
+insert into tap (zeile) select is(
+  (select p.provolatile::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'inventur_vergleich'), 's',
+  'inventur_vergleich ist stable');
+
+insert into tap (zeile) select ok(
+  not has_function_privilege('anon', 'public.inventur_vergleich(uuid, uuid, text)', 'execute'),
+  'anon darf inventur_vergleich nicht aufrufen');
+insert into tap (zeile) select ok(
+  has_function_privilege('authenticated', 'public.inventur_vergleich(uuid, uuid, text)', 'execute'),
+  'authenticated darf inventur_vergleich aufrufen');
+
+-- ---------------------------------------------------------------------------
+-- Guard: ohne Profil SK001, Anna als benutzer (Seed) SK002
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', gen_random_uuid()::text, 'role', 'authenticated')::text, true);
+
+do $ohne$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.inventur_vergleich('66666666-6666-4666-8666-0000000001a3',
+                                      '66666666-6666-4666-8666-0000000001a1', null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('ohne_profil', code);
+  reset role;
+end
+$ohne$;
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $ben$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.inventur_vergleich('66666666-6666-4666-8666-0000000001a3',
+                                      '66666666-6666-4666-8666-0000000001a1', null);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  insert into befund values ('benutzer', code);
+  reset role;
+end
+$ben$;
+
+insert into tap (zeile) select is((select wert from befund where schluessel = 'ohne_profil'), 'SK001',
+  'ohne freigeschaltetes Konto kein Vergleich (SK001)');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'benutzer'), 'SK002',
+  'ein Benutzer bekommt keinen Vergleich (SK002)');
+
+-- ---------------------------------------------------------------------------
+-- Die Verwalterin (nur in dieser Transaktion; rollback nimmt es zurueck)
+-- ---------------------------------------------------------------------------
+
+update public.nutzer_profil set rolle = 'verwalter'
+ where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org');
+
+do $verw$
+declare
+  code text;
+  fall record;
+begin
+  set local role authenticated;
+
+  -- Die Faelle, die gelingen muessen. Jeder einzeln gefangen: Ein Fehler
+  -- erscheint als Befund und nicht als Abbruch der ganzen Datei.
+  for fall in
+    select * from (values
+      ('bilanz',      '66666666-6666-4666-8666-0000000001a3'::uuid, '66666666-6666-4666-8666-0000000001a1'::uuid, null::text),
+      ('woche',       '66666666-6666-4666-8666-0000000001a6'::uuid, null::uuid, 'woche'),
+      ('jahr',        '66666666-6666-4666-8666-0000000001a6'::uuid, null::uuid, 'jahr'),
+      ('monat',       '66666666-6666-4666-8666-0000000001a8'::uuid, null::uuid, 'monat'),
+      ('gleichstand', '66666666-6666-4666-8666-0000000001ab'::uuid, null::uuid, 'woche'),
+      ('davor',       '66666666-6666-4666-8666-0000000001a7'::uuid, null::uuid, 'woche'),
+      ('unbekannt',   gen_random_uuid(),                            null::uuid, 'woche'),
+      ('von_unbekannt', '66666666-6666-4666-8666-0000000001a3'::uuid, gen_random_uuid(), null::text)
+    ) as f (schluessel, bis, von, spanne)
+  loop
+    begin
+      insert into ergebnis values (fall.schluessel,
+        coalesce(public.inventur_vergleich(fall.bis, fall.von, fall.spanne), '"war null"'::jsonb));
+      code := 'kein Fehler';
+    exception when others then code := sqlstate || ': ' || sqlerrm;
+    end;
+    insert into befund values ('lauf_' || fall.schluessel, code);
+  end loop;
+
+  -- Die Faelle, die abgewiesen werden muessen.
+  for fall in
+    select * from (values
+      ('gleich',       '66666666-6666-4666-8666-0000000001a3'::uuid, '66666666-6666-4666-8666-0000000001a3'::uuid, null::text),
+      ('von_nach_bis', '66666666-6666-4666-8666-0000000001a1'::uuid, '66666666-6666-4666-8666-0000000001a3'::uuid, null::text),
+      ('beide_null',   '66666666-6666-4666-8666-0000000001a3'::uuid, null::uuid, null::text),
+      ('beide',        '66666666-6666-4666-8666-0000000001a3'::uuid, '66666666-6666-4666-8666-0000000001a1'::uuid, 'woche'),
+      ('quartal',      '66666666-6666-4666-8666-0000000001a3'::uuid, null::uuid, 'quartal')
+    ) as f (schluessel, bis, von, spanne)
+  loop
+    begin
+      perform public.inventur_vergleich(fall.bis, fall.von, fall.spanne);
+      code := 'kein Fehler';
+    exception when others then code := sqlstate;
+    end;
+    insert into befund values ('fehler_' || fall.schluessel, code);
+  end loop;
+
+  reset role;
+end
+$verw$;
+
+-- Jede Zeile als eigene Zeile, damit die Zusicherungen lesbar bleiben.
+create temporary table zeile as
+select e.schluessel, z ->> 'artikel_id' as artikel_id, z
+  from ergebnis e, pg_catalog.jsonb_array_elements(
+         case when pg_catalog.jsonb_typeof(e.wert -> 'zeilen') = 'array' then e.wert -> 'zeilen'
+              else '[]'::jsonb end) z;
+
+create function pg_temp.mengen(p_schluessel text, p_artikel uuid) returns text language sql stable as $$
+  select format('anfang=%s, gezaehlt_a=%s, eingekauft=%s, verkauft=%s, bruch=%s, nachgezaehlt=%s, '
+                'zwischeninventuren=%s, soll_b=%s, gezaehlt_b=%s, ist_b=%s, fehlt_b=%s, zeitversatz=%s, '
+                'ungeklaert=%s, verbrauch=%s',
+                coalesce(z ->> 'anfang', 'null'), coalesce(z ->> 'gezaehlt_a', 'null'),
+                coalesce(z ->> 'eingekauft', 'null'), coalesce(z ->> 'verkauft', 'null'),
+                coalesce(z ->> 'bruch', 'null'), coalesce(z ->> 'nachgezaehlt', 'null'),
+                coalesce(z ->> 'zwischeninventuren', 'null'), coalesce(z ->> 'soll_b', 'null'),
+                coalesce(z ->> 'gezaehlt_b', 'null'), coalesce(z ->> 'ist_b', 'null'),
+                coalesce(z ->> 'fehlt_b', 'null'), coalesce(z ->> 'zeitversatz', 'null'),
+                coalesce(z ->> 'ungeklaert', 'null'), coalesce(z ->> 'verbrauch', 'null'))
+    from zeile where schluessel = p_schluessel and artikel_id = p_artikel::text
+$$;
+
+do $laeufe$
+declare s text;
+begin
+  foreach s in array array['bilanz', 'woche', 'jahr', 'monat', 'gleichstand', 'davor', 'unbekannt', 'von_unbekannt'] loop
+    insert into tap (zeile) select is(
+      (select wert from befund where schluessel = 'lauf_' || s), 'kein Fehler',
+      format('Fall %s lief ohne Fehler durch', s));
+  end loop;
+end
+$laeufe$;
+
+-- ---------------------------------------------------------------------------
+-- Bilanz schliesst
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a1'),
+  'anfang=40, gezaehlt_a=true, eingekauft=60, verkauft=68, bruch=2, nachgezaehlt=-1, '
+  'zwischeninventuren=-1, soll_b=28, gezaehlt_b=true, ist_b=25, fehlt_b=-3, zeitversatz=0, '
+  'ungeklaert=-5, verbrauch=75',
+  'Bilanz schliesst: Anfang aus A, Verkauf mit Storno, Bruch, Nachzaehlen, Zwischeninventur; '
+  'die Inventurbewegungen genau bei tA und tB liegen nicht im Fenster');
+
+insert into tap (zeile) select is(
+  (select (z ->> 'anfang')::integer + (z ->> 'eingekauft')::integer - (z ->> 'verkauft')::integer
+          - (z ->> 'bruch')::integer + (z ->> 'nachgezaehlt')::integer
+          + (z ->> 'zwischeninventuren')::integer + (z ->> 'zeitversatz')::integer
+     from zeile where schluessel = 'bilanz' and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
+  (select soll_menge from public.inventur_position
+    where inventur_id = '66666666-6666-4666-8666-0000000001a3'
+      and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
+  'Selbstpruefung: Anfang + Bewegungen + Zeitversatz = eingefrorenes soll_menge von B');
+
+-- Kopf
+insert into tap (zeile) select is(
+  (select format('%s/%s/%s/%s',
+                 wert -> 'bis' ->> 'id', wert -> 'von' ->> 'id', wert -> 'bis' ->> 'person',
+                 wert -> 'von' ->> 'person')
+     from ergebnis where schluessel = 'bilanz'),
+  '66666666-6666-4666-8666-0000000001a3/66666666-6666-4666-8666-0000000001a1/'
+  'zzz-test-Vergleicherin/zzz-test-Vergleicherin',
+  'der Kopf nennt beide Inventuren mit Anzeigenamen (mitgeliefert, nicht eingebettet)');
+
+insert into tap (zeile) select is(
+  (select (wert -> 'bis' ->> 'gezaehlt_am')::timestamptz from ergebnis where schluessel = 'bilanz'),
+  pg_temp.z('tB1'), 'bis.gezaehlt_am ist der Zeitpunkt von B');
+
+insert into tap (zeile) select is(
+  -- -> statt ->>: ein JSON-null erscheint als 'null', ein fehlender Schluessel als ''.
+  (select format('%s/%s/%s', wert -> 'spanne', wert -> 'spanne_verfehlt', wert -> 'dauer_minuten')
+     from ergebnis where schluessel = 'bilanz'),
+  'null/false/14400'::text,
+  'mit ausdruecklichem von: spanne null, spanne_verfehlt false, Dauer 240 h = 14400 Minuten');
+
+-- ---------------------------------------------------------------------------
+-- Nicht gezaehlt in A, nicht gezaehlt in B
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a2'),
+  'anfang=10, gezaehlt_a=false, eingekauft=0, verkauft=3, bruch=0, nachgezaehlt=0, '
+  'zwischeninventuren=0, soll_b=7, gezaehlt_b=true, ist_b=7, fehlt_b=0, zeitversatz=0, '
+  'ungeklaert=0, verbrauch=3',
+  'in A nicht gezaehlt: Anfang aus allen Bewegungen bis tA (12 - 2), gezaehlt_a = false, Mengen gefuellt');
+
+insert into tap (zeile) select is(
+  pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a3'),
+  'anfang=5, gezaehlt_a=true, eingekauft=0, verkauft=2, bruch=0, nachgezaehlt=0, '
+  'zwischeninventuren=0, soll_b=3, gezaehlt_b=false, ist_b=null, fehlt_b=null, zeitversatz=null, '
+  'ungeklaert=null, verbrauch=null',
+  'in B nicht gezaehlt: soll_b errechnet, ist/fehlt/zeitversatz/ungeklaert/verbrauch null, nie 0 (F-65)');
+
+insert into tap (zeile) select is(
+  (select (wert -> 'summen' ->> 'anzahl_nicht_gezaehlt')::integer from ergebnis where schluessel = 'bilanz'),
+  (select pg_catalog.jsonb_array_length(wert -> 'zeilen') from ergebnis where schluessel = 'bilanz')
+    - (select count(*)::integer from public.inventur_position
+        where inventur_id = '66666666-6666-4666-8666-0000000001a3'),
+  'anzahl_nicht_gezaehlt = Zeilen ohne Position in B (relativ, dev haelt echte Getraenke)');
+
+insert into tap (zeile) select is(
+  (select (wert -> 'summen' ->> 'anzahl_nicht_gezaehlt')::integer from ergebnis where schluessel = 'bilanz'),
+  (select count(*)::integer from zeile where schluessel = 'bilanz' and z ->> 'gezaehlt_b' = 'false'),
+  'anzahl_nicht_gezaehlt zaehlt genau die Zeilen mit gezaehlt_b = false, darunter "Nicht in B"');
+
+-- ---------------------------------------------------------------------------
+-- Welche Getraenke eine Zeile bekommen
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a4'),
+  'anfang=0, gezaehlt_a=false, eingekauft=6, verkauft=1, bruch=0, nachgezaehlt=0, '
+  'zwischeninventuren=0, soll_b=5, gezaehlt_b=true, ist_b=5, fehlt_b=0, zeitversatz=0, '
+  'ungeklaert=0, verbrauch=1',
+  'neu angelegt (Review Focus 1): Zeile vorhanden, Anfang errechnet 0');
+
+insert into tap (zeile) select is(
+  pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a5'),
+  'anfang=4, gezaehlt_a=true, eingekauft=0, verkauft=0, bruch=0, nachgezaehlt=0, '
+  'zwischeninventuren=0, soll_b=4, gezaehlt_b=false, ist_b=null, fehlt_b=null, zeitversatz=null, '
+  'ungeklaert=null, verbrauch=null',
+  'deaktiviert (Review Focus 2): in A gezaehlt, danach deaktiviert, Zeile bleibt');
+
+insert into tap (zeile) select is(
+  (select count(*)::integer from zeile
+    where schluessel = 'bilanz' and artikel_id = '22222222-2222-4222-8222-0000000001a7'), 0,
+  'ein inaktives, nie gezaehltes Getraenk ohne Bewegung im Fenster bekommt keine Zeile');
+
+insert into tap (zeile) select is(
+  (select count(*)::integer from zeile where schluessel = 'bilanz'),
+  (select count(*)::integer from public.artikel where aktiv) + 1,
+  'Zeilen = alle aktiven Getraenke + das deaktivierte, in A gezaehlte');
+
+insert into tap (zeile) select is(
+  (select z ->> 'kategorie' from zeile
+    where schluessel = 'bilanz' and artikel_id = '22222222-2222-4222-8222-0000000001a1'),
+  'zzz-test-Inventur-Vergleich', 'jede Zeile traegt den Kategorienamen');
+
+insert into tap (zeile) select is(
+  (select string_agg(z ->> 'bezeichnung', ',' order by ord)
+     from ergebnis, pg_catalog.jsonb_array_elements(wert -> 'zeilen') with ordinality as e(z, ord)
+    where schluessel = 'bilanz' and z ->> 'bezeichnung' like 'zzz-test-V-%'),
+  'zzz-test-V-Deaktiviert,zzz-test-V-Neu,zzz-test-V-Nicht in A,zzz-test-V-Nicht in B,'
+  'zzz-test-V-Pils,zzz-test-V-Zeitversatz',
+  'die Zeilen sind nach Bezeichnung sortiert, wie im Inventurbericht');
+
+-- ---------------------------------------------------------------------------
+-- Zeitversatz
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  pg_temp.mengen('bilanz', '22222222-2222-4222-8222-0000000001a6'),
+  'anfang=10, gezaehlt_a=true, eingekauft=0, verkauft=0, bruch=0, nachgezaehlt=0, '
+  'zwischeninventuren=0, soll_b=9, gezaehlt_b=true, ist_b=8, fehlt_b=-1, zeitversatz=-1, '
+  'ungeklaert=-1, verbrauch=2',
+  'Zeitversatz: der Verkauf bei tA - 1 s fehlt im Soll von A und im Fenster; zeitversatz = -1, '
+  'fehlt_b bleibt ist - soll_menge, ungeklaert ohne Zeitversatz');
+
+-- ---------------------------------------------------------------------------
+-- Spanne
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is(
+  (select format('%s/%s/%s', wert -> 'von' ->> 'id', wert ->> 'spanne', wert ->> 'spanne_verfehlt')
+     from ergebnis where schluessel = 'woche'),
+  '66666666-6666-4666-8666-0000000001a5/woche/false',
+  'Woche: unter den Inventuren bei -6 und -9 Tagen waehlt sie die naechstgelegene (-6), nicht verfehlt');
+
+insert into tap (zeile) select is(
+  (select (wert ->> 'dauer_minuten')::integer from ergebnis where schluessel = 'woche'),
+  (select (pg_catalog.floor(extract(epoch from pg_temp.z('tB2') - pg_temp.z('tW6')) / 60))::integer),
+  'dauer_minuten ist der tatsaechliche Abstand, nicht die Spanne');
+
+insert into tap (zeile) select is(
+  (select format('%s/%s', wert -> 'von' ->> 'id', wert ->> 'spanne_verfehlt')
+     from ergebnis where schluessel = 'jahr'),
+  '66666666-6666-4666-8666-0000000001a8/false',
+  'Jahr: von B2 aus die Inventur ein Jahr davor (B3)');
+
+insert into tap (zeile) select is(
+  (select format('%s/%s/%s', wert -> 'von' ->> 'id', wert ->> 'spanne', wert ->> 'spanne_verfehlt')
+     from ergebnis where schluessel = 'monat'),
+  '66666666-6666-4666-8666-0000000001a7/monat/true',
+  'Monat mit nur einer aelteren Inventur bei -5 Tagen: diese, spanne_verfehlt = true');
+
+insert into tap (zeile) select is(
+  (select wert -> 'von' ->> 'id' from ergebnis where schluessel = 'gleichstand'),
+  '66666666-6666-4666-8666-0000000001a9',
+  'Gleichstand (je ein Tag vor und nach dem Ziel): die aeltere');
+
+insert into tap (zeile) select is(
+  (select format('%s/%s/%s/%s', wert -> 'von', wert -> 'zeilen', wert -> 'dauer_minuten',
+                 wert -> 'summen' ->> 'anzahl_nicht_gezaehlt')
+     from ergebnis where schluessel = 'davor'),
+  'null/[]/null/0'::text,
+  'keine Inventur davor: von = null, zeilen = [], kein Fehler');
+
+insert into tap (zeile) select is(
+  (select wert -> 'bis' ->> 'id' from ergebnis where schluessel = 'davor'),
+  '66666666-6666-4666-8666-0000000001a7',
+  'auch ohne Vorgaengerin nennt der Kopf die bis-Inventur');
+
+-- ---------------------------------------------------------------------------
+-- Abweisungen und Unbekanntes
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select is((select wert from befund where schluessel = 'fehler_gleich'), 'SK136',
+  'von gleich bis: SK136');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'fehler_von_nach_bis'), 'SK136',
+  'von nach bis: SK136');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'fehler_beide_null'), 'SK137',
+  'weder von noch Spanne: SK137');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'fehler_beide'), 'SK137',
+  'von und Spanne zugleich: SK137');
+insert into tap (zeile) select is((select wert from befund where schluessel = 'fehler_quartal'), 'SK137',
+  'unbekannte Spanne (quartal): SK137');
+
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 'unbekannt'), '"war null"'::jsonb,
+  'eine unbekannte bis-Kennung liefert null, keinen Fehler');
+insert into tap (zeile) select is(
+  (select wert from ergebnis where schluessel = 'von_unbekannt'), '"war null"'::jsonb,
+  'eine unbekannte von-Kennung ebenso');
+
+insert into tap (zeile) select * from finish();
+select string_agg(zeile, E'\n' order by nr) as tap from tap;
+rollback;
