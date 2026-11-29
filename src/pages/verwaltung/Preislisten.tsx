@@ -685,7 +685,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             {eingeblendete.map((s) => (
               <tr role="row" key={s.id} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">
-                  <Link to={`/verwaltung/preislisten/${s.id}`}>{s.bezeichnung}</Link>
+                  <Link to={`/verwaltung/preislisten/${s.id}`} className="underline">{s.bezeichnung}</Link>
                 </td>
                 <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
                 <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>
@@ -760,7 +760,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 {ausgeblendete.map((s) => (
                   <tr role="row" key={s.id} className="border-b border-rand">
                     <td role="cell" data-label="Bezeichnung" className="py-2">
-                      <Link to={`/verwaltung/preislisten/${s.id}`}>{s.bezeichnung}</Link>
+                      <Link to={`/verwaltung/preislisten/${s.id}`} className="underline">{s.bezeichnung}</Link>
                     </td>
                     <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
                     <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>

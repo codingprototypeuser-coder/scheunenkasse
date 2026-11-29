@@ -97,6 +97,14 @@ jobs:
       - name: Alte Woerter in Bildschirmtexten
         run: npm run text:woerter
 
+      # Links ohne Gestalt (Spezifikation 3.27). Tailwinds Preflight nimmt dem
+      # Anker Unterstreichung und Farbe; ein <Link> ohne className sieht aus
+      # wie Text. Am 29.11.2026 fand so ein Verwalter den Inventurbericht
+      # nicht. jsdom rechnet kein Aussehen, also sieht kein Test es. Braucht
+      # weder Datenbank noch Build.
+      - name: Links ohne Gestalt
+        run: npm run links:sichtbar
+
       - name: Lint
         run: npx oxlint
 

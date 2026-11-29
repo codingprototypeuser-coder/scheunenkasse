@@ -72,7 +72,7 @@ export function Inventur({ client }: { client: Kassenclient }) {
             {liste.map((k) => (
               <tr role="row" key={k.id} aria-label={formatiereZeitpunkt(k.gezaehltAm)} className="border-b border-rand">
                 <td role="cell" data-label="Gezählt am" className="py-2">
-                  <Link to={`/verwaltung/inventur/${k.id}`}>{formatiereZeitpunkt(k.gezaehltAm)}</Link>
+                  <Link to={`/verwaltung/inventur/${k.id}`} className="underline">{formatiereZeitpunkt(k.gezaehltAm)}</Link>
                 </td>
                 <td role="cell" data-label="Person" className="py-2">{k.person}</td>
                 <td role="cell" data-label="Positionen" className="py-2">{k.anzahlPositionen}</td>

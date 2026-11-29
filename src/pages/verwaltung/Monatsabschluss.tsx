@@ -221,7 +221,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
                   {monatName(f.monat)}
                 </td>
                 <td role="cell" data-label="Stand" className="py-2">
-                  <Link to={`/verwaltung/monatsabschluss/${f.id}`}>Stand vom {formatiereZeitpunkt(f.erstelltAm)}</Link>
+                  <Link to={`/verwaltung/monatsabschluss/${f.id}`} className="underline">Stand vom {formatiereZeitpunkt(f.erstelltAm)}</Link>
                 </td>
                 <td role="cell" data-label="Umsatz gesamt" className="py-2">
                   <Betrag cent={f.berichtDaten.umsatzGesamtCent} />

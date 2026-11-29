@@ -187,7 +187,7 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
         <Hinweis art="info" hoeflich titel="Gebucht">
           <p>{erfolg.satz}</p>
           <p>
-            <Link to={`/verwaltung/inventur/${erfolg.id}`}>Zum Inventurbericht</Link>
+            <Link to={`/verwaltung/inventur/${erfolg.id}`} className="underline">Zum Inventurbericht</Link>
           </p>
         </Hinweis>
       )}
