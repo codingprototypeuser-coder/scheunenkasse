@@ -56,7 +56,7 @@ update public.lieferant set aktiv = false
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_function(
-  'public', 'wareneingang_buchen', array['uuid','uuid','date','jsonb'],
+  'public', 'wareneingang_buchen', array['uuid','uuid','date','jsonb','integer'],
   'public.wareneingang_buchen existiert');
 
 insert into tap (zeile) select is(
@@ -72,12 +72,12 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated',
-    'public.wareneingang_buchen(uuid,uuid,date,jsonb)', 'EXECUTE'),
+    'public.wareneingang_buchen(uuid,uuid,date,jsonb,integer)', 'EXECUTE'),
   'authenticated darf sie aufrufen');
 
 insert into tap (zeile) select ok(
   not has_function_privilege('anon',
-    'public.wareneingang_buchen(uuid,uuid,date,jsonb)', 'EXECUTE'),
+    'public.wareneingang_buchen(uuid,uuid,date,jsonb,integer)', 'EXECUTE'),
   'anon nicht — Postgres vergibt execute per Vorgabe an PUBLIC');
 
 -- N-13, verneinend und spaltengenau. has_table_privilege meldet bei den

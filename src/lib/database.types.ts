@@ -1153,6 +1153,7 @@ export type Database = {
         Row: {
           erstellt_am: string
           id: string
+          leergut_cent: number | null
           lieferant_id: string
           lieferdatum: string
           nutzer_id: string
@@ -1161,6 +1162,7 @@ export type Database = {
         Insert: {
           erstellt_am?: string
           id: string
+          leergut_cent?: number | null
           lieferant_id: string
           lieferdatum: string
           nutzer_id: string
@@ -1169,6 +1171,7 @@ export type Database = {
         Update: {
           erstellt_am?: string
           id?: string
+          leergut_cent?: number | null
           lieferant_id?: string
           lieferdatum?: string
           nutzer_id?: string
@@ -1195,27 +1198,33 @@ export type Database = {
         Row: {
           anzahl_gebinde: number
           artikel_id: string
+          artikelnummern: string[] | null
           erstellt_am: string
           gebinde_groesse: number
           id: string
+          pfand_cent: number | null
           preis_je_gebinde_cent: number
           wareneingang_id: string
         }
         Insert: {
           anzahl_gebinde: number
           artikel_id: string
+          artikelnummern?: string[] | null
           erstellt_am?: string
           gebinde_groesse: number
           id?: string
+          pfand_cent?: number | null
           preis_je_gebinde_cent: number
           wareneingang_id: string
         }
         Update: {
           anzahl_gebinde?: number
           artikel_id?: string
+          artikelnummern?: string[] | null
           erstellt_am?: string
           gebinde_groesse?: number
           id?: string
+          pfand_cent?: number | null
           preis_je_gebinde_cent?: number
           wareneingang_id?: string
         }
@@ -1463,6 +1472,7 @@ export type Database = {
           stueck: number
         }[]
       }
+      einkauf_beleg: { Args: { p_wareneingang_id: string }; Returns: Json }
       einkaufspreise: {
         Args: never
         Returns: {
@@ -1626,6 +1636,7 @@ export type Database = {
       }
       wareneingang_buchen: {
         Args: {
+          p_leergut_cent?: number
           p_lieferant_id: string
           p_lieferdatum: string
           p_positionen: Json
