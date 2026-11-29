@@ -14,7 +14,7 @@ import { useAsync } from '../../lib/useAsync'
 /**
  * Ein Einkauf mit allem, was gespeichert ist (Spezifikation 3.31, F-23),
  * Route /verwaltung/einkauf/:id. Liest ueber einkauf_beleg; die Seite rechnet
- * nur, was bezahlt wurde (Ware + Pfand - Leergut), und das nur, wenn beides
+ * nur, was bezahlt wurde (Warenwert + Pfand - Leergut), und das nur, wenn beides
  * eingetragen ist. Der Preis je Flasche kommt gerundet aus der Datenbank
  * (dieselbe Regel wie die Fortschreibung, F-21).
  *
@@ -89,7 +89,7 @@ function EinkaufBelegAnsicht({ client }: { client: Kassenclient }) {
 }
 
 /**
- * Ware, Pfand, Leergut und was bezahlt wurde. Nicht Eingetragenes steht als
+ * Warenwert, Pfand, Leergut und was bezahlt wurde (Spezifikation 3.33). Nicht Eingetragenes steht als
  * Satz da und nie als 0,00 €: Bei Einkaeufen von vor Spezifikation 3.31 gibt
  * es kein Pfand, und eine Null behauptete „kein Pfand“.
  */
@@ -98,7 +98,7 @@ function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
   const bezahltBekannt = pfandBekannt && beleg.leergutCent !== null
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-      <dt>Ware</dt>
+      <dt>Warenwert</dt>
       <dd>
         <Betrag cent={beleg.wareCent} />
       </dd>

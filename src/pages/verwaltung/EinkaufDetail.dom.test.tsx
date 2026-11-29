@@ -60,8 +60,8 @@ describe('EinkaufDetail', () => {
     expect(screen.getByText('Geschäft: Getränkehaus Friesack')).toBeDefined()
     expect(screen.getByText('Erfasst von Brian am 28.11.2026, 16:00')).toBeDefined()
 
-    const betraege = text(screen.getByText('Ware').closest('dl')!)
-    expect(betraege).toContain('Ware33,00 €')
+    const betraege = text(screen.getByText('Warenwert').closest('dl')!)
+    expect(betraege).toContain('Warenwert33,00 €')
     expect(betraege).toContain('Pfand6,60 €')
     expect(betraege).toContain('Leergut zurück3,30 €')
     // 33,00 + 6,60 - 3,30
@@ -87,7 +87,7 @@ describe('EinkaufDetail', () => {
     baue()
 
     await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
-    const betraege = text(screen.getByText('Ware').closest('dl')!)
+    const betraege = text(screen.getByText('Warenwert').closest('dl')!)
     expect(betraege).toContain('Pfandnicht eingetragen')
     expect(betraege).toContain('Leergut zurücknicht eingetragen')
     expect(betraege).toContain('Bezahltlässt sich nicht ausrechnen, weil Pfand oder Leergut nicht eingetragen ist')
@@ -99,7 +99,7 @@ describe('EinkaufDetail', () => {
     baue()
 
     await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
-    const betraege = text(screen.getByText('Ware').closest('dl')!)
+    const betraege = text(screen.getByText('Warenwert').closest('dl')!)
     expect(betraege).toContain('Pfand6,60 €, an einigen Positionen nicht eingetragen')
     expect(betraege).toContain('Bezahltlässt sich nicht ausrechnen')
   })
