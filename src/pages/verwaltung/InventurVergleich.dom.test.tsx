@@ -55,7 +55,7 @@ const VERGLEICH: InventurVergleich = {
   dauerMinuten: 9903,
   zeilen: [COLA, PILS, RADLER, WASSER],
   summen: {
-    anzahlNichtGezaehlt: 1, verkauftCent: 20000, eingekauftCent: 7200, verbrauchVkCent: 11500, abstandCent: 1500,
+    anzahlNichtGezaehlt: 1, anzahlNichtBewertet: 2, anzahlZeitversatz: 1, verkauftCent: 20000, eingekauftCent: 7200, verbrauchVkCent: 11500, abstandCent: 1500,
     bruchEkCent: 300, bruchVkCent: 1000, ungeklaertEkCent: -150, ungeklaertVkCent: -500, unvollstaendig: false,
   },
   kasse: {
@@ -264,13 +264,36 @@ describe('InventurVergleich: Inhalt', () => {
     expect(wert(bereich, 'Summe der Kassenunterschiede')).toMatch(/^-1,50\s€/)
     expect(wert(bereich, 'In der Bis-Inventur nicht gezählt')).toBe('1 Getränk')
     // Der Abstand nennt seine moeglichen Ursachen, ohne eine zu behaupten.
-    // Der eingetragene Bruch steckt im Abstand (Abstand = Verbrauch - Verkauft,
-    // Verbrauch enthaelt den Bruch); der Satz muss ihn nennen, sonst liest sich
-    // gebuchter Bruch als Freigetraenk oder Verkauf ohne Bon.
-    const satz = within(bereich).getByText(/Im Abstand steckt auch der eingetragene Bruch/)
-    expect(satz.textContent).toContain('„Bruch zum normalen Preis“')
+    // Seit Ruling G ist der eingetragene Bruch abgezogen (Abstand = Verbrauch
+    // - Verkauft - Bruch, je zum normalen Preis); der Satz sagt, dass er nicht
+    // darin steckt, und wo er steht.
+    const satz = within(bereich).getByText(/^Der Abstand ist, was als Freigetränk/)
     expect(satz.textContent).toContain('als Freigetränk, zu einem Festpreis oder ohne Bon')
+    expect(satz.textContent).toContain('Der eingetragene Bruch steht unter „Bruch zum normalen Preis“ und ist im Abstand nicht enthalten.')
+    expect(satz.textContent).toContain('Der Abstand zählt nur Getränke, die in beiden Inventuren gezählt wurden und einen normalen Preis haben.')
+    expect(satz.textContent).not.toMatch(/Er zählt/)
     expect(within(bereich).queryByText(/unvollständig/)).toBeNull()
+  })
+
+  it('sagt in der Zusammenfassung, welche Getraenke in den Summen fehlen (F-65)', async () => {
+    zeigen()
+    const kopf = await screen.findByRole('heading', { name: 'Zusammenfassung' })
+    const bereich = kopf.closest('section') as HTMLElement
+
+    expect(within(bereich).getByText(
+      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 2 Getränke, die nicht in beiden Inventuren gezählt wurden.',
+    )).toBeDefined()
+    expect(within(bereich).getByText('Nicht enthalten in Ungeklärt: 1 Getränk, dessen Zeile nicht aufgeht.')).toBeDefined()
+  })
+
+  it('sagt nichts ueber fehlende Getraenke, wenn jede Zeile in den Summen steht', async () => {
+    geladen().mockResolvedValue({
+      ...VERGLEICH, summen: { ...VERGLEICH.summen, anzahlNichtBewertet: 0, anzahlZeitversatz: 0 },
+    })
+    zeigen()
+    const kopf = await screen.findByRole('heading', { name: 'Zusammenfassung' })
+
+    expect(within(kopf.closest('section') as HTMLElement).queryByText(/^Nicht enthalten/)).toBeNull()
   })
 
   it('sagt „unvollständig“, wenn einem Getraenk ein Preis fehlt', async () => {
@@ -303,8 +326,26 @@ describe('InventurVergleich: Inhalt', () => {
     const cola = eintrag('Cola 0,33 l')
 
     expect(wert(cola, 'Anfang')).toBe('30 errechnet')
-    expect(wert(cola, 'Ungeklärt zum Einkaufspreis')).toBe('errechnet')
+    expect(wert(cola, 'Verbrauch')).toBe('23 errechnet')
     expect(wert(cola, 'Verbrauch zum normalen Preis')).toBe('errechnet')
+    // Ungeklaert haengt nicht am Anfang (Nachgezaehlt + Zwischeninventuren +
+    // Fehlt bei B): ohne Zaehlung in A ist es gezaehlt, nicht errechnet. In
+    // Euro bewertet die Datenbank es trotzdem nicht.
+    expect(wert(cola, 'Ungeklärt')).toBe('-2')
+    expect(wert(cola, 'Ungeklärt zum Einkaufspreis')).toBe('nicht bewertet')
+    expect(wert(cola, 'Ungeklärt zum normalen Preis')).toBe('nicht bewertet')
+  })
+
+  it('markiert in der Zeile nur Verbrauch als errechnet, nicht Ungeklaert', async () => {
+    zeigen()
+    await kopf()
+    const zeile = eintrag('Cola 0,33 l').querySelector('summary') as HTMLElement
+
+    expect(within(zeile).getAllByText('errechnet')).toHaveLength(1)
+    const ungeklaert = within(zeile).getByText('Ungeklärt').parentElement as HTMLElement
+    expect(within(ungeklaert).queryByText('errechnet')).toBeNull()
+    const verbrauch = within(zeile).getByText('Verbrauch').parentElement as HTMLElement
+    expect(within(verbrauch).getByText('errechnet')).toBeDefined()
   })
 
   it('zeigt bei einem Zeitversatz den Satz und bewertet Ungeklaert nicht in Euro', async () => {

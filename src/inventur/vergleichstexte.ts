@@ -8,7 +8,7 @@
 //
 // Nur Darstellung: Die Zahlen und die Dauer rechnet die Datenbank, hier wird
 // nur benannt (CLAUDE.md, „Geld und Zeit“).
-import type { InventurVergleich, Spanne } from './typen'
+import type { InventurVergleich, InventurVergleichSummen, Spanne } from './typen'
 
 function anzahl(n: number, eins: string, mehr: string): string {
   return `${n} ${n === 1 ? eins : mehr}`
@@ -44,18 +44,44 @@ export const KEINE_ABRECHNUNG_SATZ = 'In diesem Zeitraum wurde nicht abgerechnet
 
 /**
  * Der Abstand nennt seine moeglichen Ursachen, ohne eine davon zu behaupten (Entwurf, „Euro“).
- * Verbrauch = Verkauft + Bruch - Ungeklaert - Zeitversatz, also steckt der
- * eingetragene Bruch immer im Abstand; der Satz nennt ihn zuerst, damit
- * gebuchter Bruch nicht als Freigetraenk oder Verkauf ohne Bon gelesen wird
- * (Entwurf, Nachtrag 5). „Festpreis“ schliesst die Preise der frueheren
- * Sonderlisten ein; das alte Wort ist am Bildschirm gesperrt.
+ * Seit Ruling G (Entwurf, Nachtrag 5) rechnet die Datenbank den Abstand ohne
+ * den eingetragenen Bruch: Verbrauch zum normalen Preis - Verkauft in Euro -
+ * Bruch zum normalen Preis. Der Satz sagt das, damit niemand den Bruch im
+ * Abstand sucht. „Festpreis“ schliesst die Preise der frueheren Sonderlisten
+ * ein; das alte Wort ist am Bildschirm gesperrt.
  */
 export const ABSTAND_SATZ =
-  'Im Abstand steckt auch der eingetragene Bruch, siehe „Bruch zum normalen Preis“ darüber. ' +
-  'Der Rest ging als Freigetränk, zu einem Festpreis oder ohne Bon raus. Welches davon, sagt die Zahl nicht. ' +
-  'Er zählt nur Getränke, die in beiden Inventuren gezählt wurden und einen normalen Preis haben.'
+  'Der Abstand ist, was als Freigetränk, zu einem Festpreis oder ohne Bon rausging. Welches davon, sagt die Zahl nicht. ' +
+  'Der eingetragene Bruch steht unter „Bruch zum normalen Preis“ und ist im Abstand nicht enthalten. ' +
+  'Der Abstand zählt nur Getränke, die in beiden Inventuren gezählt wurden und einen normalen Preis haben.'
 
 export const UNVOLLSTAENDIG_SATZ = 'Die Summen sind unvollständig: Mindestens einem Getränk fehlt ein Preis.'
+
+/**
+ * Was in den Euro-Summen fehlt, ohne dass ein Preis fehlt (F-65: nie still).
+ * Zwei Gruende, zwei Saetze: Nicht in beiden Inventuren gezaehlt fehlt in
+ * Verbrauch, Abstand und Ungeklaert; ein Zeitversatz nur in Ungeklaert.
+ */
+export function nichtBewertetSaetze(s: InventurVergleichSummen): string[] {
+  const saetze: string[] = []
+  if (s.anzahlNichtBewertet > 0) {
+    saetze.push(
+      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: ' +
+        (s.anzahlNichtBewertet === 1
+          ? '1 Getränk, das nicht in beiden Inventuren gezählt wurde.'
+          : `${s.anzahlNichtBewertet} Getränke, die nicht in beiden Inventuren gezählt wurden.`),
+    )
+  }
+  if (s.anzahlZeitversatz > 0) {
+    saetze.push(
+      'Nicht enthalten in Ungeklärt: ' +
+        (s.anzahlZeitversatz === 1
+          ? '1 Getränk, dessen Zeile nicht aufgeht.'
+          : `${s.anzahlZeitversatz} Getränke, deren Zeilen nicht aufgehen.`),
+    )
+  }
+  return saetze
+}
 
 /** Unter beiden Bloecken: Geld und Ware stehen nebeneinander, nie verrechnet (Entwurf, „Das Geld daneben“). */
 export const EINORDNUNG_SATZ =
@@ -109,15 +135,16 @@ export function vergleichsHinweise(v: InventurVergleich): string[] {
         : `${h.verspaeteteBonsEnde} Bons wurden vor der Inventur kassiert, kamen aber erst danach an. Sie fehlen hier und erscheinen als fehlende Flaschen.`,
     )
   }
+  // „Bis zum Tag der Inventur“, an beiden Raendern: Der Einkauf traegt nur
+  // einen Tag, nicht die Uhrzeit. Ob er beim Zaehlen schon da war, weiss die
+  // Datenbank nicht.
   if (h.nachgetrageneEinkaeufeAnfang > 0) {
     saetze.push(
       h.nachgetrageneEinkaeufeAnfang === 1
-        ? '1 Einkauf wurde vor der früheren Inventur geliefert, aber erst danach eingetragen. Er zählt hier als eingekauft und erscheint deshalb als fehlende Flaschen.'
-        : `${h.nachgetrageneEinkaeufeAnfang} Einkäufe wurden vor der früheren Inventur geliefert, aber erst danach eingetragen. Sie zählen hier als eingekauft und erscheinen deshalb als fehlende Flaschen.`,
+        ? '1 Einkauf wurde bis zum Tag der früheren Inventur geliefert, aber erst danach eingetragen. Er zählt hier als eingekauft. Lag er beim Zählen schon da, erscheint er als fehlende Flaschen.'
+        : `${h.nachgetrageneEinkaeufeAnfang} Einkäufe wurden bis zum Tag der früheren Inventur geliefert, aber erst danach eingetragen. Sie zählen hier als eingekauft. Lagen sie beim Zählen schon da, erscheinen sie als fehlende Flaschen.`,
     )
   }
-  // „Bis zum Tag der Inventur“: Der Einkauf traegt nur einen Tag, nicht die
-  // Uhrzeit. Ob er beim Zaehlen schon da war, weiss die Datenbank nicht.
   if (h.nachgetrageneEinkaeufeEnde > 0) {
     saetze.push(
       h.nachgetrageneEinkaeufeEnde === 1

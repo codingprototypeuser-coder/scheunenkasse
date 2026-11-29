@@ -55,7 +55,7 @@ const VERGLEICH: InventurVergleich = {
   spanne: 'woche', spanneVerfehlt: false, dauerMinuten: 9903,
   zeilen: [GEZAEHLT, NICHT_IN_B],
   summen: {
-    anzahlNichtGezaehlt: 1, verkauftCent: 10000, eingekauftCent: 3600, verbrauchVkCent: 5750, abstandCent: 750,
+    anzahlNichtGezaehlt: 1, anzahlNichtBewertet: 1, anzahlZeitversatz: 0, verkauftCent: 10000, eingekauftCent: 3600, verbrauchVkCent: 5750, abstandCent: 750,
     bruchEkCent: 75, bruchVkCent: 250, ungeklaertEkCent: -150, ungeklaertVkCent: -500, unvollstaendig: true,
   },
   kasse: null,
@@ -63,18 +63,21 @@ const VERGLEICH: InventurVergleich = {
 }
 
 describe('inventurVergleichCsv', () => {
-  it('schreibt alle Spalten der Rechnung, Mengen mit Vorzeichen und Euro als Dezimalzahl', () => {
+  it('schreibt alle Spalten der Rechnung mit den Worten der Seite, Mengen mit Vorzeichen und Euro als Dezimalzahl', () => {
     const z = inventurVergleichCsv(VERGLEICH).slice(BOM.length).split('\r\n').filter((x) => x !== '')
+    // Kopf = Bildschirmwort (F-65, Ergaenzung 3.0): dieselben Beschriftungen wie in Vergleichstabelle.tsx.
     expect(z[0]).toBe([
       'Getränk', 'Größe', 'Gruppe', 'Anfang', 'Anfang gezählt', 'Eingekauft', 'Verkauft', 'Bruch', 'Nachgezählt',
-      'Zwischeninventuren', 'Soll', 'Gezählt', 'Fehlt', 'Zeitversatz', 'Ungeklärt', 'Verbrauch', 'Verkauft in Euro',
-      'Eingekauft in Euro', 'Bruch EK', 'Bruch VK', 'Ungeklärt EK', 'Ungeklärt VK', 'Verbrauch VK',
+      'Zwischeninventuren', 'Erwartet', 'Gezählt', 'Fehlt', 'Zeitversatz', 'Ungeklärt', 'Verbrauch', 'Verkauft in Euro',
+      'Eingekauft in Euro', 'Einkaufspreis je Flasche', 'Normaler Preis je Flasche', 'Bruch zum Einkaufspreis',
+      'Bruch zum normalen Preis', 'Ungeklärt zum Einkaufspreis', 'Ungeklärt zum normalen Preis',
+      'Verbrauch zum normalen Preis',
     ].join(';'))
-    expect(z[1]).toBe('Pils;0,5 l;Bier;30;ja;24;20;1;-1;2;34;31;-3;0;-2;23;50,00;18,00;0,75;2,50;-1,50;-5,00;57,50')
+    expect(z[1]).toBe('Pils;0,5 l;Bier;30;ja;24;20;1;-1;2;34;31;-3;0;-2;23;50,00;18,00;0,75;2,50;0,75;2,50;-1,50;-5,00;57,50')
   })
 
   it('laesst nicht gezaehlte und unbekannte Werte leer, nie 0', () => {
     const z = inventurVergleichCsv(VERGLEICH).slice(BOM.length).split('\r\n')
-    expect(z[2]).toBe('Wasser;;Alkoholfrei;30;nein;24;20;1;-1;2;34;;;;;;50,00;18,00;;;;;')
+    expect(z[2]).toBe('Wasser;;Alkoholfrei;30;nein;24;20;1;-1;2;34;;;;;;50,00;18,00;;;;;;;')
   })
 })

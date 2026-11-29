@@ -219,6 +219,8 @@ interface VergleichRoh {
   zeilen: VergleichZeileRoh[]
   summen: {
     anzahl_nicht_gezaehlt: number
+    anzahl_nicht_bewertet: number
+    anzahl_zeitversatz: number
     verkauft_cent: number
     eingekauft_cent: number
     verbrauch_vk_cent: number
@@ -326,6 +328,8 @@ export async function ladeInventurVergleich(
     zeilen: roh.zeilen.map(vergleichZeileAusRoh),
     summen: {
       anzahlNichtGezaehlt: roh.summen.anzahl_nicht_gezaehlt,
+      anzahlNichtBewertet: roh.summen.anzahl_nicht_bewertet,
+      anzahlZeitversatz: roh.summen.anzahl_zeitversatz,
       verkauftCent: roh.summen.verkauft_cent,
       eingekauftCent: roh.summen.eingekauft_cent,
       verbrauchVkCent: roh.summen.verbrauch_vk_cent,

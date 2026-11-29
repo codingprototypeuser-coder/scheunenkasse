@@ -25,17 +25,24 @@ import { zeitversatzSatz } from './vergleichstexte'
  * NICHT GEZAEHLT IST NIE 0 (F-65, Anti-Ziel des Entwurfs). Ein fehlender
  * Betrag sagt, WARUM er fehlt: „nicht gezählt“ (in der Bis-Inventur),
  * „errechnet“ (der Anfang ist kein gezaehlter Wert), „nicht bewertet“
- * (Zeitversatz) oder „unbekannt“ (kein Preis).
+ * (Zeitversatz, oder Ungeklaert ohne Zaehlung in A) oder „unbekannt“ (kein
+ * Preis).
+ *
+ * „ERRECHNET“ TRAGEN NUR ANFANG UND VERBRAUCH. Ungeklaert ist Nachgezaehlt +
+ * Zwischeninventuren + Fehlt bei B und haengt nicht am Anfang; ohne Zaehlung
+ * in A ist es so gezaehlt wie sonst. Die Datenbank bewertet es dann trotzdem
+ * nicht in Euro, daher dort „nicht bewertet“.
  */
 
 const NICHT_GEZAEHLT = 'nicht gezählt'
 const ERRECHNET = 'errechnet'
+const NICHT_BEWERTET = 'nicht bewertet'
 
 /** Warum ein Betrag zu Ungeklaert fehlt; die Reihenfolge ist die der Regeln in der Datenbank. */
 function ungeklaertOhneBetrag(z: InventurVergleichZeile): string {
   if (!z.gezaehltB) return NICHT_GEZAEHLT
-  if (!z.gezaehltA) return ERRECHNET
-  if (z.zeitversatz !== null && z.zeitversatz !== 0) return 'nicht bewertet'
+  if (!z.gezaehltA) return NICHT_BEWERTET
+  if (z.zeitversatz !== null && z.zeitversatz !== 0) return NICHT_BEWERTET
   return 'unbekannt'
 }
 
@@ -108,7 +115,7 @@ function Eintrag({ z }: { z: InventurVergleichZeile }) {
           {z.gezaehltB ? (
             <>
               <Kennzahl beschriftung="Verbrauch" wert={z.verbrauch} errechnet={!z.gezaehltA} />
-              <Kennzahl beschriftung="Ungeklärt" wert={z.ungeklaert} errechnet={!z.gezaehltA} />
+              <Kennzahl beschriftung="Ungeklärt" wert={z.ungeklaert} errechnet={false} />
             </>
           ) : (
             <span className="col-span-2 flex flex-col md:items-end">
@@ -131,7 +138,7 @@ function Eintrag({ z }: { z: InventurVergleichZeile }) {
             <Paar beschriftung="Gezählt"><Menge wert={z.istB} /></Paar>
             <Paar beschriftung="Fehlt"><Menge wert={z.fehltB} /></Paar>
             <Paar beschriftung="Zeitversatz"><Menge wert={z.zeitversatz} /></Paar>
-            <Paar beschriftung="Ungeklärt"><Menge wert={z.ungeklaert} errechnet={!z.gezaehltA} /></Paar>
+            <Paar beschriftung="Ungeklärt"><Menge wert={z.ungeklaert} /></Paar>
             <Paar beschriftung="Verbrauch"><Menge wert={z.verbrauch} errechnet={!z.gezaehltA} /></Paar>
           </dl>
           <dl className={LISTE}>

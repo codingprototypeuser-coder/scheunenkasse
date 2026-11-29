@@ -12,7 +12,7 @@ import { inventurVergleichCsv } from '../../inventur/csv'
 import type { InventurKopf, InventurVergleich as Vergleich, Spanne } from '../../inventur/typen'
 import {
   ABSTAND_SATZ, EINORDNUNG_SATZ, KEINE_GETRAENKE_SATZ, KEINE_INVENTUR_SATZ, KEINE_VORGAENGERIN_SATZ,
-  UNVOLLSTAENDIG_SATZ, formatiereDauer, vergleichsHinweise,
+  UNVOLLSTAENDIG_SATZ, formatiereDauer, nichtBewertetSaetze, vergleichsHinweise,
 } from '../../inventur/vergleichstexte'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
@@ -353,6 +353,9 @@ function Vergleichsinhalt({ vergleich, aktuell, alsCsv }: { vergleich: Vergleich
           </Zahl>
         </dl>
         <p className="text-text-schwach">{ABSTAND_SATZ}</p>
+        {nichtBewertetSaetze(summen).map((satz) => (
+          <p key={satz} className="text-text-schwach">{satz}</p>
+        ))}
         {summen.unvollstaendig && <p className="text-text-schwach">{UNVOLLSTAENDIG_SATZ}</p>}
       </section>
 

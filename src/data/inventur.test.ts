@@ -190,7 +190,7 @@ describe('ladeInventurVergleich', () => {
     spanne: 'woche', spanne_verfehlt: false, dauer_minuten: 9903,
     zeilen: [ZEILE_ROH],
     summen: {
-      anzahl_nicht_gezaehlt: 1, verkauft_cent: 5000, eingekauft_cent: 1800, verbrauch_vk_cent: 0,
+      anzahl_nicht_gezaehlt: 1, anzahl_nicht_bewertet: 2, anzahl_zeitversatz: 1, verkauft_cent: 5000, eingekauft_cent: 1800, verbrauch_vk_cent: 0,
       abstand_cent: 0, bruch_ek_cent: 0, bruch_vk_cent: 250, ungeklaert_ek_cent: 0, ungeklaert_vk_cent: 0,
       unvollstaendig: true,
     },
@@ -242,7 +242,7 @@ describe('ladeInventurVergleich', () => {
       verbrauchVkCent: null,
     })
     expect(v?.summen).toEqual({
-      anzahlNichtGezaehlt: 1, verkauftCent: 5000, eingekauftCent: 1800, verbrauchVkCent: 0,
+      anzahlNichtGezaehlt: 1, anzahlNichtBewertet: 2, anzahlZeitversatz: 1, verkauftCent: 5000, eingekauftCent: 1800, verbrauchVkCent: 0,
       abstandCent: 0, bruchEkCent: 0, bruchVkCent: 250, ungeklaertEkCent: 0, ungeklaertVkCent: 0,
       unvollstaendig: true,
     })

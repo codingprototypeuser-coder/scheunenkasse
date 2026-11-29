@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InventurVergleich, InventurVergleichHinweise } from './typen'
-import { formatiereDauer, vergleichsHinweise } from './vergleichstexte'
+import { formatiereDauer, nichtBewertetSaetze, vergleichsHinweise } from './vergleichstexte'
 
 const KEINE: InventurVergleichHinweise = {
   verspaeteteBonsAnfang: 0,
@@ -19,7 +19,7 @@ function vergleich(teil: Partial<InventurVergleich> = {}): InventurVergleich {
     dauerMinuten: 9903,
     zeilen: [],
     summen: {
-      anzahlNichtGezaehlt: 0, verkauftCent: 0, eingekauftCent: 0, verbrauchVkCent: 0, abstandCent: 0,
+      anzahlNichtGezaehlt: 0, anzahlNichtBewertet: 0, anzahlZeitversatz: 0, verkauftCent: 0, eingekauftCent: 0, verbrauchVkCent: 0, abstandCent: 0,
       bruchEkCent: 0, bruchVkCent: 0, ungeklaertEkCent: 0, ungeklaertVkCent: 0, unvollstaendig: false,
     },
     kasse: { abrechnungen: [], summeDifferenzCent: 0, anzahl: 0 },
@@ -79,10 +79,10 @@ describe('vergleichsHinweise', () => {
 
   it('nennt nachgetragene Einkaeufe an beiden Raendern', () => {
     expect(vergleichsHinweise(vergleich({ hinweise: { ...KEINE, nachgetrageneEinkaeufeAnfang: 2 } }))).toEqual([
-      '2 Einkäufe wurden vor der früheren Inventur geliefert, aber erst danach eingetragen. Sie zählen hier als eingekauft und erscheinen deshalb als fehlende Flaschen.',
+      '2 Einkäufe wurden bis zum Tag der früheren Inventur geliefert, aber erst danach eingetragen. Sie zählen hier als eingekauft. Lagen sie beim Zählen schon da, erscheinen sie als fehlende Flaschen.',
     ])
     expect(vergleichsHinweise(vergleich({ hinweise: { ...KEINE, nachgetrageneEinkaeufeAnfang: 1 } }))).toEqual([
-      '1 Einkauf wurde vor der früheren Inventur geliefert, aber erst danach eingetragen. Er zählt hier als eingekauft und erscheint deshalb als fehlende Flaschen.',
+      '1 Einkauf wurde bis zum Tag der früheren Inventur geliefert, aber erst danach eingetragen. Er zählt hier als eingekauft. Lag er beim Zählen schon da, erscheint er als fehlende Flaschen.',
     ])
     expect(vergleichsHinweise(vergleich({ hinweise: { ...KEINE, nachgetrageneEinkaeufeEnde: 2 } }))).toEqual([
       '2 Einkäufe wurden bis zum Tag der Inventur geliefert, aber erst danach eingetragen. Sie fehlen hier. Lagen sie beim Zählen schon da, erscheinen sie als Flaschen zu viel.',
@@ -124,5 +124,36 @@ describe('vergleichsHinweise', () => {
     }))
     expect(saetze).toHaveLength(6)
     expect(saetze[0]).toMatch(/^Eine Inventur vor einem Jahr/)
+  })
+})
+
+describe('nichtBewertetSaetze', () => {
+  const summen = vergleich().summen
+
+  it('sagt nichts, wenn jede Zeile in den Summen steht', () => {
+    expect(nichtBewertetSaetze(summen)).toEqual([])
+  })
+
+  it('nennt die Getraenke, die nicht in beiden Inventuren gezaehlt wurden, in Einzahl und Mehrzahl', () => {
+    expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 2 })).toEqual([
+      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 2 Getränke, die nicht in beiden Inventuren gezählt wurden.',
+    ])
+    expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 1 })).toEqual([
+      'Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 1 Getränk, das nicht in beiden Inventuren gezählt wurde.',
+    ])
+  })
+
+  it('nennt Zeilen mit Zeitversatz eigens, weil sie nur in Ungeklaert fehlen', () => {
+    expect(nichtBewertetSaetze({ ...summen, anzahlZeitversatz: 1 })).toEqual([
+      'Nicht enthalten in Ungeklärt: 1 Getränk, dessen Zeile nicht aufgeht.',
+    ])
+    expect(nichtBewertetSaetze({ ...summen, anzahlZeitversatz: 3 })).toEqual([
+      'Nicht enthalten in Ungeklärt: 3 Getränke, deren Zeilen nicht aufgehen.',
+    ])
+  })
+
+  it('liefert beide Saetze, die nicht gezaehlten zuerst', () => {
+    expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 2, anzahlZeitversatz: 1 })).toHaveLength(2)
+    expect(nichtBewertetSaetze({ ...summen, anzahlNichtBewertet: 2, anzahlZeitversatz: 1 })[0]).toMatch(/^Nicht enthalten in Verbrauch/)
   })
 })

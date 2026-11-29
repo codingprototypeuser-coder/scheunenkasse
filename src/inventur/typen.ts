@@ -121,10 +121,17 @@ export interface InventurVergleichZeile {
 export interface InventurVergleichSummen {
   /** Zeilen, die in B nicht gezaehlt wurden. */
   anzahlNichtGezaehlt: number
+  /**
+   * Zeilen mit Bestand oder Bewegung, die nicht in A und B gezaehlt wurden:
+   * Sie fehlen in Verbrauch, Abstand und Ungeklaert in Euro (F-65).
+   */
+  anzahlNichtBewertet: number
+  /** Zeilen mit Zeitversatz und Ungeklaert ungleich 0: Sie fehlen nur in Ungeklaert in Euro. */
+  anzahlZeitversatz: number
   verkauftCent: number
   eingekauftCent: number
   verbrauchVkCent: number
-  /** Verbrauch zum normalen Preis minus verkauft, nur ueber Zeilen mit bekanntem Verbrauch; enthaelt den eingetragenen Bruch. */
+  /** Verbrauch zum normalen Preis minus verkauft minus Bruch zum normalen Preis, ueber die Zeilen mit bekanntem Verbrauch (Ruling G). */
   abstandCent: number
   bruchEkCent: number
   bruchVkCent: number
