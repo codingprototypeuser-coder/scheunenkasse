@@ -22,6 +22,7 @@ import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
 import { Inventur } from './pages/verwaltung/Inventur'
 import { InventurDetail } from './pages/verwaltung/InventurDetail'
 import { InventurNeu } from './pages/verwaltung/InventurNeu'
+import { InventurVergleich } from './pages/verwaltung/InventurVergleich'
 import { Kategorien } from './pages/verwaltung/Kategorien'
 import { Lieferanten } from './pages/verwaltung/Lieferanten'
 import { Monatsabschluss } from './pages/verwaltung/Monatsabschluss'
@@ -127,6 +128,7 @@ export default function App() {
                   <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
                   <Route path="/verwaltung/inventur" element={<Inventur client={supabase} />} />
                   <Route path="/verwaltung/inventur/neu" element={<InventurNeu client={supabase} />} />
+                  <Route path="/verwaltung/inventur/vergleich" element={<InventurVergleich client={supabase} />} />
                   <Route path="/verwaltung/inventur/:id" element={<InventurDetail client={supabase} />} />
                   <Route
                     path="/verwaltung/preislisten"

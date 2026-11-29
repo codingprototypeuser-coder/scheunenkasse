@@ -69,3 +69,112 @@ export interface InventurKopf {
   anzahlPositionen: number
   anzahlAbweichungen: number
 }
+
+/** Die Spanne der Schnellwahl. Welche Inventur sie trifft, entscheidet die Datenbank. */
+export type Spanne = 'woche' | 'monat' | 'jahr'
+
+/** Eine der beiden Inventuren eines Vergleichs. */
+export interface InventurVergleichSeite {
+  id: string
+  gezaehltAm: string
+  person: string
+}
+
+/**
+ * Eine Zeile des Vergleichs (Entwurf 2026-11-29, „Die Rechnung“). Die Mengen
+ * von Anfang bis sollB sind immer bekannt (gebucht oder errechnet). Wurde das
+ * Getraenk in B nicht gezaehlt, sind istB, fehltB, zeitversatz, ungeklaert und
+ * verbrauch null, nie 0 (F-65). Ein Euro-Betrag ist null, wenn er nicht zu
+ * bewerten ist (nicht gezaehlt, Zeitversatz) oder der Preis fehlt.
+ */
+export interface InventurVergleichZeile {
+  artikelId: string
+  bezeichnung: string
+  groesse: string | null
+  kategorieName: string
+  gezaehltA: boolean
+  gezaehltB: boolean
+  anfang: number
+  eingekauft: number
+  verkauft: number
+  bruch: number
+  nachgezaehlt: number
+  zwischeninventuren: number
+  sollB: number
+  istB: number | null
+  fehltB: number | null
+  zeitversatz: number | null
+  ungeklaert: number | null
+  verbrauch: number | null
+  verkauftCent: number
+  eingekauftCent: number
+  ekCent: number | null
+  vkCent: number | null
+  bruchEkCent: number | null
+  bruchVkCent: number | null
+  ungeklaertEkCent: number | null
+  ungeklaertVkCent: number | null
+  verbrauchVkCent: number | null
+}
+
+/** Summen ueber die bekannten Betraege; `unvollstaendig` sagt, ob einer am Preis scheiterte. */
+export interface InventurVergleichSummen {
+  /** Zeilen, die in B nicht gezaehlt wurden. */
+  anzahlNichtGezaehlt: number
+  verkauftCent: number
+  eingekauftCent: number
+  verbrauchVkCent: number
+  /** Verbrauch zum normalen Preis minus verkauft, nur ueber Zeilen mit bekanntem Verbrauch. */
+  abstandCent: number
+  bruchEkCent: number
+  bruchVkCent: number
+  ungeklaertEkCent: number
+  ungeklaertVkCent: number
+  unvollstaendig: boolean
+}
+
+/** Eine Abrechnung im Zeitraum. 'ueber_ende' steht da, zaehlt aber nicht in der Summe. */
+export interface InventurVergleichAbrechnung {
+  id: string
+  /** Kalendertag 'JJJJ-MM-TT', wie in der Wochenuebersicht. */
+  abendtag: string
+  anlassArt: string
+  sollCent: number
+  istCent: number
+  differenzCent: number
+  inSumme: boolean
+  markierung: 'bons_vor_anfang' | 'ueber_ende' | null
+}
+
+export interface InventurVergleichKasse {
+  abrechnungen: InventurVergleichAbrechnung[]
+  summeDifferenzCent: number
+  /** Abrechnungen in der Summe, ohne die markierte ueber dem Ende. */
+  anzahl: number
+}
+
+/** Zahlen zu den Raendern, an denen Kasse und Lager auseinanderfallen. */
+export interface InventurVergleichHinweise {
+  verspaeteteBonsAnfang: number
+  verspaeteteBonsEnde: number
+  nachgetrageneEinkaeufeAnfang: number
+  nachgetrageneEinkaeufeEnde: number
+  unabgerechneteBons: number
+}
+
+/**
+ * Der Vergleich zweier Inventuren. `von === null` heisst: Vor B gibt es keine
+ * Inventur. Dann sind dauerMinuten, kasse und hinweise null und die Summen 0;
+ * die Seite zeigt einen Satz statt der Nullen.
+ */
+export interface InventurVergleich {
+  bis: InventurVergleichSeite
+  von: InventurVergleichSeite | null
+  spanne: Spanne | null
+  spanneVerfehlt: boolean
+  dauerMinuten: number | null
+  zeilen: InventurVergleichZeile[]
+  summen: InventurVergleichSummen
+  kasse: InventurVergleichKasse | null
+  hinweise: InventurVergleichHinweise | null
+}

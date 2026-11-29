@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { inventurBerichtCsv } from './csv'
-import type { InventurBericht } from './typen'
+import { inventurBerichtCsv, inventurVergleichCsv } from './csv'
+import type { InventurBericht, InventurVergleich, InventurVergleichZeile } from './typen'
 
 const BOM = '﻿'
 
@@ -29,5 +29,52 @@ describe('inventurBerichtCsv', () => {
   it('laesst bei einer nicht gezaehlten Zeile alle Mengen leer — nicht 0', () => {
     const z = inventurBerichtCsv(BERICHT).slice(BOM.length).split('\r\n')
     expect(z[3]).toBe('Wasser;;Alkoholfrei;nein;;;;;')
+  })
+})
+
+const GEZAEHLT: InventurVergleichZeile = {
+  artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier',
+  gezaehltA: true, gezaehltB: true,
+  anfang: 30, eingekauft: 24, verkauft: 20, bruch: 1, nachgezaehlt: -1, zwischeninventuren: 2,
+  sollB: 34, istB: 31, fehltB: -3, zeitversatz: 0, ungeklaert: -2, verbrauch: 23,
+  verkauftCent: 5000, eingekauftCent: 1800, ekCent: 75, vkCent: 250,
+  bruchEkCent: 75, bruchVkCent: 250, ungeklaertEkCent: -150, ungeklaertVkCent: -500, verbrauchVkCent: 5750,
+}
+
+const NICHT_IN_B: InventurVergleichZeile = {
+  ...GEZAEHLT, artikelId: 'a2', bezeichnung: 'Wasser', groesse: null, kategorieName: 'Alkoholfrei',
+  gezaehltA: false, gezaehltB: false,
+  istB: null, fehltB: null, zeitversatz: null, ungeklaert: null, verbrauch: null,
+  ekCent: null, vkCent: null, bruchEkCent: null, bruchVkCent: null,
+  ungeklaertEkCent: null, ungeklaertVkCent: null, verbrauchVkCent: null,
+}
+
+const VERGLEICH: InventurVergleich = {
+  bis: { id: 'b', gezaehltAm: '2026-11-28T14:13:00+00:00', person: 'Brian' },
+  von: { id: 'a', gezaehltAm: '2026-11-21T17:10:00+00:00', person: 'Anna' },
+  spanne: 'woche', spanneVerfehlt: false, dauerMinuten: 9903,
+  zeilen: [GEZAEHLT, NICHT_IN_B],
+  summen: {
+    anzahlNichtGezaehlt: 1, verkauftCent: 10000, eingekauftCent: 3600, verbrauchVkCent: 5750, abstandCent: 750,
+    bruchEkCent: 75, bruchVkCent: 250, ungeklaertEkCent: -150, ungeklaertVkCent: -500, unvollstaendig: true,
+  },
+  kasse: null,
+  hinweise: null,
+}
+
+describe('inventurVergleichCsv', () => {
+  it('schreibt alle Spalten der Rechnung, Mengen mit Vorzeichen und Euro als Dezimalzahl', () => {
+    const z = inventurVergleichCsv(VERGLEICH).slice(BOM.length).split('\r\n').filter((x) => x !== '')
+    expect(z[0]).toBe([
+      'Getränk', 'Größe', 'Gruppe', 'Anfang', 'Anfang gezählt', 'Eingekauft', 'Verkauft', 'Bruch', 'Nachgezählt',
+      'Zwischeninventuren', 'Soll', 'Gezählt', 'Fehlt', 'Zeitversatz', 'Ungeklärt', 'Verbrauch', 'Verkauft in Euro',
+      'Eingekauft in Euro', 'Bruch EK', 'Bruch VK', 'Ungeklärt EK', 'Ungeklärt VK', 'Verbrauch VK',
+    ].join(';'))
+    expect(z[1]).toBe('Pils;0,5 l;Bier;30;ja;24;20;1;-1;2;34;31;-3;0;-2;23;50,00;18,00;0,75;2,50;-1,50;-5,00;57,50')
+  })
+
+  it('laesst nicht gezaehlte und unbekannte Werte leer, nie 0', () => {
+    const z = inventurVergleichCsv(VERGLEICH).slice(BOM.length).split('\r\n')
+    expect(z[2]).toBe('Wasser;;Alkoholfrei;30;nein;24;20;1;-1;2;34;;;;;;50,00;18,00;;;;;')
   })
 })

@@ -1,12 +1,13 @@
-// Inventur (F-33, F-65): Zaehlvorlage, Buchung, Bericht und Liste.
+// Inventur (F-33, F-65): Zaehlvorlage, Buchung, Bericht, Liste und Vergleich.
 //
 // DER CLIENT WIRD UEBERGEBEN, NIE IMPORTIERT — wie jedes Modul in src/data/
 // (Ruling R17). Die einzige Stelle der Anwendung, die inventur_buchen,
-// inventur_bericht und inventuren kennt.
+// inventur_bericht, inventuren und inventur_vergleich kennt.
 import type { Kassenclient } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import type {
   InventurArtikel, InventurAuftrag, InventurBericht, InventurBerichtZeile, InventurBuchung, InventurKopf,
+  InventurVergleich, InventurVergleichAbrechnung, InventurVergleichSeite, InventurVergleichZeile, Spanne,
 } from '../inventur/typen'
 import { zuAppError } from '../lib/errors'
 import { ladeBestand } from './bestand'
@@ -160,4 +161,198 @@ export async function ladeInventuren(client: Kassenclient): Promise<InventurKopf
     anzahlPositionen: k.anzahl_positionen,
     anzahlAbweichungen: k.anzahl_abweichungen,
   }))
+}
+
+interface SeiteRoh {
+  id: string
+  gezaehlt_am: string
+  person: string
+}
+
+interface VergleichZeileRoh {
+  artikel_id: string
+  bezeichnung: string
+  groesse: string | null
+  kategorie: string
+  gezaehlt_a: boolean
+  gezaehlt_b: boolean
+  anfang: number
+  eingekauft: number
+  verkauft: number
+  bruch: number
+  nachgezaehlt: number
+  zwischeninventuren: number
+  soll_b: number
+  ist_b: number | null
+  fehlt_b: number | null
+  zeitversatz: number | null
+  ungeklaert: number | null
+  verbrauch: number | null
+  verkauft_cent: number
+  eingekauft_cent: number
+  ek_cent: number | null
+  vk_cent: number | null
+  bruch_ek_cent: number | null
+  bruch_vk_cent: number | null
+  ungeklaert_ek_cent: number | null
+  ungeklaert_vk_cent: number | null
+  verbrauch_vk_cent: number | null
+}
+
+interface AbrechnungRoh {
+  id: string
+  abendtag: string
+  anlass_art: string
+  soll_cent: number
+  ist_cent: number
+  differenz_cent: number
+  in_summe: boolean
+  markierung: 'bons_vor_anfang' | 'ueber_ende' | null
+}
+
+interface VergleichRoh {
+  bis: SeiteRoh
+  von: SeiteRoh | null
+  spanne: Spanne | null
+  spanne_verfehlt: boolean
+  dauer_minuten: number | null
+  zeilen: VergleichZeileRoh[]
+  summen: {
+    anzahl_nicht_gezaehlt: number
+    verkauft_cent: number
+    eingekauft_cent: number
+    verbrauch_vk_cent: number
+    abstand_cent: number
+    bruch_ek_cent: number
+    bruch_vk_cent: number
+    ungeklaert_ek_cent: number
+    ungeklaert_vk_cent: number
+    unvollstaendig: boolean
+  }
+  kasse: { abrechnungen: AbrechnungRoh[]; summe_differenz_cent: number; anzahl: number } | null
+  hinweise: {
+    verspaetete_bons_anfang: number
+    verspaetete_bons_ende: number
+    nachgetragene_einkaeufe_anfang: number
+    nachgetragene_einkaeufe_ende: number
+    unabgerechnete_bons: number
+  } | null
+}
+
+function seiteAusRoh(s: SeiteRoh): InventurVergleichSeite {
+  return { id: s.id, gezaehltAm: s.gezaehlt_am, person: s.person }
+}
+
+function vergleichZeileAusRoh(z: VergleichZeileRoh): InventurVergleichZeile {
+  return {
+    artikelId: z.artikel_id,
+    bezeichnung: z.bezeichnung,
+    groesse: z.groesse,
+    kategorieName: z.kategorie,
+    gezaehltA: z.gezaehlt_a,
+    gezaehltB: z.gezaehlt_b,
+    anfang: z.anfang,
+    eingekauft: z.eingekauft,
+    verkauft: z.verkauft,
+    bruch: z.bruch,
+    nachgezaehlt: z.nachgezaehlt,
+    zwischeninventuren: z.zwischeninventuren,
+    sollB: z.soll_b,
+    istB: z.ist_b,
+    fehltB: z.fehlt_b,
+    zeitversatz: z.zeitversatz,
+    ungeklaert: z.ungeklaert,
+    verbrauch: z.verbrauch,
+    verkauftCent: z.verkauft_cent,
+    eingekauftCent: z.eingekauft_cent,
+    ekCent: z.ek_cent,
+    vkCent: z.vk_cent,
+    bruchEkCent: z.bruch_ek_cent,
+    bruchVkCent: z.bruch_vk_cent,
+    ungeklaertEkCent: z.ungeklaert_ek_cent,
+    ungeklaertVkCent: z.ungeklaert_vk_cent,
+    verbrauchVkCent: z.verbrauch_vk_cent,
+  }
+}
+
+function abrechnungAusRoh(a: AbrechnungRoh): InventurVergleichAbrechnung {
+  return {
+    id: a.id,
+    abendtag: a.abendtag,
+    anlassArt: a.anlass_art,
+    sollCent: a.soll_cent,
+    istCent: a.ist_cent,
+    differenzCent: a.differenz_cent,
+    inSumme: a.in_summe,
+    markierung: a.markierung,
+  }
+}
+
+type VergleichArgs = Database['public']['Functions']['inventur_vergleich']['Args']
+
+/**
+ * Vergleicht zwei Inventuren ueber inventur_vergleich: „bis“ mit „von“ oder
+ * mit der Inventur, die eine Spanne vor „bis“ am naechsten liegt. Welche das
+ * ist, entscheidet die Datenbank (CLAUDE.md, „Geld und Zeit“); hier wird
+ * nichts gerechnet.
+ *
+ * NUR DIE GEGEBENEN SCHLUESSEL GEHEN HINAUS. Der Typ verlangt genau eines von
+ * `von` und `spanne`, aber eine von Hand geschriebene Adresse kann beide oder
+ * eine unbekannte Spanne tragen; dann reicht die Seite sie unveraendert durch,
+ * und die Datenbank antwortet mit ihrem Satz (SK137). Ein p_von: null neben
+ * p_spanne waere dagegen gleichbedeutend mit dem Fehlen und ist es hier auch.
+ *
+ * null, wenn es eine der Inventuren nicht gibt (wie ladeInventurBericht).
+ */
+export async function ladeInventurVergleich(
+  client: Kassenclient,
+  auswahl: { bis: string } & ({ von: string } | { spanne: Spanne }),
+): Promise<InventurVergleich | null> {
+  const args: VergleichArgs = { p_bis: auswahl.bis }
+  if ('von' in auswahl) args.p_von = auswahl.von
+  if ('spanne' in auswahl) args.p_spanne = auswahl.spanne
+
+  const { data, error, status } = await client.rpc('inventur_vergleich', args)
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  if (data === null || data === undefined) return null
+
+  const roh = data as unknown as VergleichRoh
+  return {
+    bis: seiteAusRoh(roh.bis),
+    von: roh.von === null ? null : seiteAusRoh(roh.von),
+    spanne: roh.spanne,
+    spanneVerfehlt: roh.spanne_verfehlt,
+    dauerMinuten: roh.dauer_minuten,
+    zeilen: roh.zeilen.map(vergleichZeileAusRoh),
+    summen: {
+      anzahlNichtGezaehlt: roh.summen.anzahl_nicht_gezaehlt,
+      verkauftCent: roh.summen.verkauft_cent,
+      eingekauftCent: roh.summen.eingekauft_cent,
+      verbrauchVkCent: roh.summen.verbrauch_vk_cent,
+      abstandCent: roh.summen.abstand_cent,
+      bruchEkCent: roh.summen.bruch_ek_cent,
+      bruchVkCent: roh.summen.bruch_vk_cent,
+      ungeklaertEkCent: roh.summen.ungeklaert_ek_cent,
+      ungeklaertVkCent: roh.summen.ungeklaert_vk_cent,
+      unvollstaendig: roh.summen.unvollstaendig,
+    },
+    kasse:
+      roh.kasse === null
+        ? null
+        : {
+            abrechnungen: roh.kasse.abrechnungen.map(abrechnungAusRoh),
+            summeDifferenzCent: roh.kasse.summe_differenz_cent,
+            anzahl: roh.kasse.anzahl,
+          },
+    hinweise:
+      roh.hinweise === null
+        ? null
+        : {
+            verspaeteteBonsAnfang: roh.hinweise.verspaetete_bons_anfang,
+            verspaeteteBonsEnde: roh.hinweise.verspaetete_bons_ende,
+            nachgetrageneEinkaeufeAnfang: roh.hinweise.nachgetragene_einkaeufe_anfang,
+            nachgetrageneEinkaeufeEnde: roh.hinweise.nachgetragene_einkaeufe_ende,
+            unabgerechneteBons: roh.hinweise.unabgerechnete_bons,
+          },
+  }
 }
