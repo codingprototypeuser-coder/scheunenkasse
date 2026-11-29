@@ -960,3 +960,20 @@ describe('KassenzettelErfassung: doppelte Erfassung', () => {
     expect(screen.queryByText(/Ist das derselbe Kassenzettel/)).toBeNull()
   })
 })
+
+describe('KassenzettelErfassung: Leergut (Spez 3.31)', () => {
+  it('gibt das Leergut vom Zettel mit „Übernehmen“ weiter', async () => {
+    const text = ['EUR', 'Mineralwasser still 0,49', 'Leergut -0,75', 'Summe -0,26'].join('\n')
+    // Die Antwort traegt die Schluessel DIESES Zettels: eine Warenzeile.
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue({
+      schluessel: ['mineralwasserstill'],
+      zuordnungen: [gemerkt('mineralwasserstill', 'g2', 1)],
+    })
+    const { onUebernehmen } = zeige({ lieferantId: 'l1', ladeZuordnungen, wz: attrappen(text) })
+    await pruefung()
+    await waitFor(() => expect(within(zeile(0)).getByText('Erkannt')).toBeDefined())
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(onUebernehmen).toHaveBeenCalledTimes(1)
+    expect(ersterAufruf(onUebernehmen).leergutCent).toBe(75)
+  })
+})

@@ -135,7 +135,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
   it('nennt in der Fußleiste Summenprobe und Übernahme', () => {
     zeige(fixture('lidl-2018'))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 10,54\s€ · Gelesen: 10,54\s€ · Stimmt genau/)
-    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€ von 10,04\s€ Ware, ohne Pfand ohne übernommenes Getränk\.$/)
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€ von 10,04\s€ Ware, ohne nicht zugeordnetes Pfand\.$/)
     expect(screen.getByText('4 Zeilen sind noch offen.')).toBeTruthy()
     // Vier Warenzeilen, zwei mit Mengenzeile: nicht schwach (Ruling 14).
     expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
@@ -164,7 +164,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     const { onUebernehmen } = zeige(fixture('lidl-2018'))
     fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
     expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
-    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€, ohne Pfand ohne übernommenes Getränk und weggelassene Zeilen\.$/)
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€, ohne nicht zugeordnetes Pfand und weggelassene Zeilen\.$/)
     expect(screen.queryByText(/noch offen\.$/)).toBeNull()
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     const knopf = uebernehmenKnopf()
@@ -574,5 +574,26 @@ describe('KassenzettelPruefen: Satz zum erkannten Geschäft (N2-3)', () => {
   it('P3: leer und inaktiv steht nur der kurze Satz (Review Focus 2)', () => {
     zeige(gh(), { lieferanten: [{ ...haus, aktiv: false }] })
     expect(screen.getByText(/^Kassenzettel von/).textContent).toBe('Kassenzettel von „Getränkehaus Friesack“.')
+  })
+})
+
+describe('KassenzettelPruefen: Pfand und Leergut im Satz unten (Spez 3.31)', () => {
+  // Wasser mit Pfand, eine Leergutrueckgabe, Cola. Nummern der Posten: Wasser 0,
+  // Pfand 1, Leergut 2, Cola 3.
+  const MIT_LEERGUT = leseZettel(['EUR', 'Wasser 0,49', 'Pfand 0,25', 'Leergut -0,75', 'Cola 1,99', 'Summe 1,98'].join('\n'))
+  const FLASCHE = { art: 'flasche' } as const
+  const waehle = (nr: number, artikelId: string): PruefAktion => ({ art: 'getraenkWaehlen', nr, artikelId, einheitVorgabe: FLASCHE })
+
+  it('nennt übernommenes Pfand und Leergut getrennt von der Ware', () => {
+    zeige(MIT_LEERGUT, { start: [waehle(0, 'g2'), waehle(3, 'g1')] })
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 2,48\s€, dazu 0,25\s€ Pfand, abzüglich 0,75\s€ Leergut\.$/)
+    expect(screen.getByText('Leergut')).toBeDefined()
+  })
+
+  it('nennt das Leergut auch, solange das Pfand noch nicht zugeordnet ist', () => {
+    zeige(MIT_LEERGUT, { start: [waehle(3, 'g1')] })
+    expect(satz(/^Übernommen werden/)).toMatch(
+      /^Übernommen werden 1,99\s€ von 2,48\s€ Ware, abzüglich 0,75\s€ Leergut, ohne nicht zugeordnetes Pfand\.$/,
+    )
   })
 })

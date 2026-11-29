@@ -50,7 +50,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.17 | 27.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2 („Fachbegriff und Bildschirmwort“), 2.3, 3.3 und 4.3: Jede neue Abrechnung wartet auf die Bestätigung durch einen anderen Verwalter oder Admin (Spezifikation 3.22); die Monatsabrechnung eines Monats entsteht erst, wenn alle seine Abrechnungen bestätigt sind. Die Bestätigung ist die zweite der drei Ausnahmen der Änderungssperre (Kapitel 3.3), gebaut wie die erste. Abrechnen bleibt sofort und allein möglich. |
 | 0.1.18 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Die Anwendung verschickt seit Spezifikation 3.23 Mails an eingeschaltete Verwalter und Admins, über eine Versandfunktion bei Supabase und ein Postfach des Vereins. Die Mails tragen Kopien bestehender Berichte; sie sind keine Belege und ändern keine Buchung. Die Versandfunktion liest nur, was die Datenbank für den Versand freigibt. Sie ist die einzige Ausnahme vom Grundsatz aus Kapitel 3.1, dass es keinen vertrauenswürdigen Programmcode außerhalb der Datenbank gibt (Kapitel 3.6). Der Postausgang ist ein änderbarer Hilfsdatenbestand und keine der gesperrten Buchungstabellen aus Kapitel 3.3. |
 | 0.1.19 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2 („Fachbegriff und Bildschirmwort“) und 2.3: Spezifikation 3.25 führt die Bildschirmwörter „Geschäft“, „Einkauf“ und „Einkaufsdatum“ ein; die zitierten Bildschirmwörter „Einkauf erfassen“ und „Einkauf speichern“ sind nachgezogen. Der Kassenzettel-Leser liest das Datum an der Form und nie aus den TSE-Zeilen; die Prüfseite zeigt das erkannte Geschäft und je Zeile die gelesene Menge. An Buchung, Rechten und Unveränderlichkeit ändert sich nichts. |
-| 0.1.20 | 29.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 3.2: Seit Spezifikation 3.31 hält der Einkaufsbeleg je Position das Pfand und die Nummer des Geschäfts vom Kassenzettel fest und für den ganzen Einkauf das zurückgegebene Leergut. Alle drei sind freiwillig; ein leeres Feld heißt „nicht eingetragen“ und wird nie als 0 geführt, ältere Belege bleiben so. Vom Kassenzettel werden Pfand und Leergut jetzt übernommen; ausgelassen wird nur Pfand ohne übernommenes Getränk. Die Warensumme des Belegs bleibt Anzahl mal Preis; was bezahlt wurde, rechnet die Beleganzeige. Ein Einkauf lässt sich aus der Liste öffnen. An Rechten und Unveränderlichkeit ändert sich nichts.
+| 0.1.20 | 29.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 3.2: Seit Spezifikation 3.31 hält der Einkaufsbeleg je Position das Pfand und die Nummer des Geschäfts vom Kassenzettel fest und für den ganzen Einkauf das zurückgegebene Leergut. Alle drei sind freiwillig; ein leeres Feld heißt „nicht eingetragen“ und wird nie als 0 geführt, ältere Belege bleiben so. Vom Kassenzettel werden Pfand und Leergut jetzt übernommen; ausgelassen wird nur nicht zugeordnetes Pfand. Die Warensumme des Belegs bleibt Anzahl mal Preis; was bezahlt wurde, rechnet die Beleganzeige. Ein Einkauf lässt sich aus der Liste öffnen. An Rechten und Unveränderlichkeit ändert sich nichts.
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -313,7 +313,7 @@ die **Probe gegen die Endsumme**: die Summe, die auf dem Zettel steht, die
 Summe der gelesenen Zeilen und ihren Unterschied. Jede Zeile wird einem
 Getränk zugeordnet oder weggelassen. Das Pfand einer Zeile, das Leergut und
 die Nummer des Geschäfts werden mit übernommen (seit Spezifikation 3.31);
-Pfand ohne übernommenes Getränk und ein Rabatt auf den ganzen Zettel werden
+nicht zugeordnetes Pfand und ein Rabatt auf den ganzen Zettel werden
 nicht übernommen, ein Rabatt an einer Zeile wird mit ihr verrechnet. „Übernehmen“ füllt das Formular der Lieferung mit Lieferant,
 Lieferdatum und Positionen; steht ein Getränk mehrmals auf dem Zettel, wird
 daraus eine Position, auf den Cent genau. **Gebucht ist damit noch nichts**:
@@ -421,7 +421,7 @@ Lieferant und Lieferdatum zusammen.
 
 **Ein Einkaufsbeleg aus einem Kassenzettel kann kleiner sein als der
 Papierzettel** (seit Spezifikation 3.17). Zeilen, die kein Getränk sind und
-deshalb weggelassen werden, Pfand ohne übernommenes Getränk und ein Rabatt auf
+deshalb weggelassen werden, nicht zugeordnetes Pfand und ein Rabatt auf
 den ganzen Zettel werden nicht übernommen; Pfand und Leergut gehen seit
 Spezifikation 3.31 mit hinein und stehen getrennt von der Warensumme am Beleg.
 Die Anwendung nennt vor dem Übernehmen, was übernommen wird und was nicht

@@ -650,8 +650,8 @@ function zetteltextVon(zettel: GelesenerZettel, nr: number): string {
 }
 
 /**
- * Was der Satz „Übernommen werden …, ohne {Liste}.“ auslaesst: „Pfand ohne
- * übernommenes Getränk“, „Rabatt auf den ganzen Kassenzettel“ und
+ * Was der Satz „Übernommen werden …, ohne {Liste}.“ auslaesst: „nicht
+ * zugeordnetes Pfand“, „Rabatt auf den ganzen Kassenzettel“ und
  * „weggelassene Zeilen“, mit Komma, das letzte mit „und“. Ohne eines davon
  * ''. Ein Zeilenrabatt zaehlt nicht: Er geht mit seiner Zeile hinein. Pfand
  * und Leergut gehen seit Spez 3.31 mit hinein; ausgelassen wird nur Pfand,
@@ -659,7 +659,7 @@ function zetteltextVon(zettel: GelesenerZettel, nr: number): string {
  */
 export function ohneListe(zettel: GelesenerZettel, zustand: PruefZustand): string {
   const teile: string[] = []
-  if (pfandOhneZeile(zustand, zettel)) teile.push('Pfand ohne übernommenes Getränk')
+  if (pfandOhneZeile(zustand, zettel)) teile.push('nicht zugeordnetes Pfand')
   if (zettel.posten.some((posten) => posten.art === 'rabatt' && posten.gehoertZu === null)) {
     teile.push('Rabatt auf den ganzen Kassenzettel')
   }

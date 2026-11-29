@@ -175,7 +175,7 @@ begin
     select 1 from jsonb_array_elements(p_positionen) e
      where coalesce(jsonb_typeof(e -> 'artikelnummern'), 'array') <> 'array')
   then
-    raise exception 'Eine Position nennt unzulässige Nummern vom Kassenzettel. Bitte den Kassenzettel erneut übernehmen.'
+    raise exception 'Eine Position nennt unzulässige Nummern vom Kassenzettel. Bitte höchstens 20 Nummern mit je höchstens 40 Zeichen eintragen.'
       using errcode = 'SK042';
   end if;
   if exists (
@@ -186,7 +186,7 @@ begin
                         where jsonb_typeof(n) <> 'string'
                            or pg_catalog.char_length(pg_catalog.btrim(n #>> '{}')) not between 1 and 40)))
   then
-    raise exception 'Eine Position nennt unzulässige Nummern vom Kassenzettel. Bitte den Kassenzettel erneut übernehmen.'
+    raise exception 'Eine Position nennt unzulässige Nummern vom Kassenzettel. Bitte höchstens 20 Nummern mit je höchstens 40 Zeichen eintragen.'
       using errcode = 'SK042';
   end if;
 

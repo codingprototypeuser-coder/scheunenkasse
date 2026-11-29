@@ -712,16 +712,16 @@ describe('merkAuftrag', () => {
 
 describe('ohneListe', () => {
   it('lidl-2018 ohne Weggelassene', () => {
-    expect(ohneListe(LIDL, start())).toBe('Pfand ohne übernommenes Getränk')
+    expect(ohneListe(LIDL, start())).toBe('nicht zugeordnetes Pfand')
   })
 
   it('mit einer Weggelassenen', () => {
-    expect(ohneListe(LIDL, fuehreAus(start(), { art: 'weglassen', nr: 1 }))).toBe('Pfand ohne übernommenes Getränk und weggelassene Zeilen')
+    expect(ohneListe(LIDL, fuehreAus(start(), { art: 'weglassen', nr: 1 }))).toBe('nicht zugeordnetes Pfand und weggelassene Zeilen')
   })
 
   it('mit Zettelrabatt und weggelassenem Wasser', () => {
     const z = fuehreAus(start(MIT_COUPON), { art: 'weglassen', nr: 2 })
-    expect(ohneListe(MIT_COUPON, z)).toBe('Pfand ohne übernommenes Getränk, Rabatt auf den ganzen Kassenzettel und weggelassene Zeilen')
+    expect(ohneListe(MIT_COUPON, z)).toBe('nicht zugeordnetes Pfand, Rabatt auf den ganzen Kassenzettel und weggelassene Zeilen')
   })
 
   it('ohne alles, auch mit Zeilenrabatt', () => {
@@ -833,7 +833,7 @@ describe('Pfand, Leergut und Nummer (Spez 3.31)', () => {
   it('nennt Pfand, das keine uebernommene Zeile findet, und sonst nicht', () => {
     const offen = start(MIT_LEERGUT)
     expect(pfandOhneZeile(offen, MIT_LEERGUT)).toBe(true)
-    expect(ohneListe(MIT_LEERGUT, offen)).toBe('Pfand ohne übernommenes Getränk')
+    expect(ohneListe(MIT_LEERGUT, offen)).toBe('nicht zugeordnetes Pfand')
 
     const erkannt = fuehreAus(offen, waehle(0, 'g2', FLASCHE), waehle(3, 'g1', FLASCHE))
     expect(pfandOhneZeile(erkannt, MIT_LEERGUT)).toBe(false)

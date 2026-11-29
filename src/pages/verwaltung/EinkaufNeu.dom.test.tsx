@@ -1119,6 +1119,25 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(merkeZuordnungen).not.toHaveBeenCalled()
   })
 
+  // Spez 3.31: Das Leergut vom Zettel geht in ein leeres Feld, sonst zum
+  // stehenden Betrag dazu; ein unlesbares Feld bleibt, und ohne Leergut auf
+  // dem Zettel bleibt ein stehender Betrag, wie er ist.
+  it.each([
+    ['leeres Feld', '', 75, '0,75'],
+    ['stehender Betrag', '1,00', 75, '1,75'],
+    ['unlesbares Feld', 'x', 75, 'x'],
+    ['kein Leergut auf dem Zettel', '1,00', 0, '1,00'],
+  ])('übernimmt das Leergut vom Zettel: %s', async (_fall, vorher, vomZettel, nachher) => {
+    vi.mocked(merkeZuordnungen).mockResolvedValue({ gemerkt: 1, vergessen: 0 })
+    await baue()
+    fireEvent.change(screen.getByLabelText('Leergut zurück (freiwillig)'), { target: { value: vorher } })
+    waehleFoto()
+    attrappe.ergebnis = { ...ERGEBNIS_PILS, leergutCent: vomZettel }
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+    expect(feldwert('Leergut zurück (freiwillig)')).toBe(nachher)
+  })
+
   it('F7: legt ein neues Getränk ohne Einkaufspreis an und bietet es danach an', async () => {
     await baue()
     waehleFoto()
