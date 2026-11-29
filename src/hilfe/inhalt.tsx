@@ -1269,17 +1269,19 @@ export const HILFE = {
         </li>
         <li>
           Im Vergleich ist nur gezählt, was in einer Inventur gezählt wurde.
-          Wurde ein Getränk in der früheren nicht gezählt, ist sein Anfang aus
-          den Buchungen errechnet und trägt „errechnet“; Ungeklärt und
-          Verbrauch stehen dann nur als Menge da, nicht in Euro. Wurde es in
-          der späteren nicht gezählt, bleiben Gezählt, Ungeklärt und Verbrauch
-          leer („nicht gezählt“).
+          Wurde ein Getränk in der früheren nicht gezählt, fehlt der gezählte
+          Anfang: Anfang und Verbrauch sind dann aus den Buchungen errechnet
+          und tragen „errechnet“. Ungeklärt und Verbrauch stehen nur als Menge
+          da, nicht in Euro.
+          Wurde es in der späteren nicht gezählt, bleiben die gezählten Spalten
+          und ihre Beträge leer („nicht gezählt“). Wie viele Getränke deshalb
+          in den Summen fehlen, steht unter der Zusammenfassung.
         </li>
         <li>
           „Abstand“ ist „Verbrauch zum normalen Preis“ minus „Verkauft in
-          Euro“. Darin steckt auch der eingetragene Bruch, den „Bruch zum
-          normalen Preis“ zeigt. Der Rest ging als Freigetränk, zu einem
-          Festpreis oder ohne Bon raus. Welches davon, sagt die Zahl nicht.
+          Euro“ minus „Bruch zum normalen Preis“: was als Freigetränk, zu
+          einem Festpreis oder ohne Bon rausging. Welches davon, sagt die Zahl
+          nicht. Den eingetragenen Bruch enthält der Abstand nicht.
         </li>
         <li>
           „Kasse im selben Zeitraum“ steht nur daneben: Die Kassenunterschiede

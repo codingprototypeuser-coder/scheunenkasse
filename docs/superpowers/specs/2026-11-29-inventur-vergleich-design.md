@@ -366,19 +366,51 @@ gebauten Stand. Der Text oben bleibt, wie er beschlossen wurde.
    der Abschnitt „Nicht gezählt“ oben verlangt („ohne Euro“); der Plan hatte
    nur B genannt. Der Abstand zählt deshalb nur Getränke, die in beiden
    Inventuren gezählt wurden und einen normalen Preis haben.
-5. **Der Abstand enthält den Bruch.** Aus Verbrauch = Anfang + Eingekauft −
-   Gezählt und der geschlossenen Rechnung folgt Verbrauch = Verkauft + Bruch
-   − Ungeklärt − Zeitversatz. Der Abstand („Verbrauch zum normalen Preis −
-   Verkauft“) enthält also immer den eingetragenen Bruch zum normalen Preis;
-   der Abschnitt „Die Rechnung“ oben nennt nur Freigetränk, Sonder- oder
-   Festpreise und „gar nicht über die Kasse“. Die Rechnung bleibt, der Satz
-   zieht nach (Endabnahme, 29.11.2026): „Im Abstand steckt auch der
-   eingetragene Bruch, siehe „Bruch zum normalen Preis“ darüber. Der Rest
-   ging als Freigetränk, zu einem Festpreis oder ohne Bon raus. Welches
-   davon, sagt die Zahl nicht.“ Die Hilfe sagt dasselbe. „Festpreis“ steht
-   auch für die Sonderpreise des Entwurfs, weil das Wort „Sonderliste“ am
-   Bildschirm gesperrt ist (`text:woerter`). Ob der Abstand stattdessen um
-   den Bruch bereinigt werden soll, entscheidet der Projektinhaber; der
-   Betrag ist dafür nicht geändert worden. Abweichungen zwischen beiden
-   Summen sind möglich: „Bruch zum normalen Preis“ zählt auch Getränke, die
-   in einer der beiden Inventuren nicht gezählt wurden, der Abstand nicht.
+5. **Der Abstand ohne den Bruch (Ruling G).** Aus Verbrauch = Anfang +
+   Eingekauft − Gezählt und der geschlossenen Rechnung folgt Verbrauch =
+   Verkauft + Bruch − Ungeklärt − Zeitversatz. „Verbrauch zum
+   Standardpreis − Verkauft“ enthielte also immer den eingetragenen Bruch,
+   den der Abschnitt „Die Rechnung“ oben nicht als Ursache nennt. Nach der
+   Endabnahme (29.11.2026) entschieden: Der Abstand ist je Getränk
+   `verbrauch_vk_cent − verkauft_cent − bruch_vk_cent`, über dieselben
+   Zeilen wie `verbrauch_vk_cent` (in A und B gezählt, normaler Preis
+   bekannt), summiert. Damit ist er, was als Freigetränk, zu einem Fest-
+   oder Sonderpreis oder ohne Bon rausging. Der Satz dazu: „Der Abstand ist,
+   was als Freigetränk, zu einem Festpreis oder ohne Bon rausging. Welches
+   davon, sagt die Zahl nicht. Der eingetragene Bruch steht unter „Bruch
+   zum normalen Preis“ und ist im Abstand nicht enthalten. Der Abstand
+   zählt nur Getränke, die in beiden Inventuren gezählt wurden und einen
+   normalen Preis haben.“ Die Hilfe sagt dasselbe. „Festpreis“ steht auch
+   für die Sonderpreise des Entwurfs, weil das Wort „Sonderliste“ am
+   Bildschirm gesperrt ist (`text:woerter`).
+6. **Die Summen sagen, was in ihnen fehlt (F-65).** `summen` trägt
+   `anzahl_nicht_bewertet` (Getränke mit Anfang oder Bewegung ≠ 0, die
+   nicht in beiden Inventuren gezählt wurden; in B gezählt zählen sie nur,
+   wenn Verbrauch oder Ungeklärt ≠ 0 ist) und `anzahl_zeitversatz` (in
+   beiden gezählt, Zeitversatz ≠ 0 und Ungeklärt ≠ 0: fehlt nur in den
+   Ungeklärt-Summen). Unter der Zusammenfassung steht je gesetzter Zahl ein
+   Satz: „Nicht enthalten in Verbrauch, Abstand und Ungeklärt: 2 Getränke,
+   die nicht in beiden Inventuren gezählt wurden.“ und „Nicht enthalten in
+   Ungeklärt: 1 Getränk, dessen Zeile nicht aufgeht.“ `anzahl_nicht_gezaehlt`
+   bleibt.
+7. **„unvollständig“ nur bei einem wirklich fehlenden Preis.** Ein
+   Einkaufspreis fehlt einem Getränk, das B nicht gezählt hat, immer; das ist
+   kein fehlender Preis, sondern fällt unter Nachtrag 6. `unvollstaendig`
+   ist deshalb nur noch wahr, wenn ein normaler Preis fehlt oder eine
+   Position von B keinen Einkaufspreis trägt.
+8. **„errechnet“ nur an Anfang und Verbrauch.** Abweichend vom Abschnitt
+   „Nicht gezählt“ oben trägt Ungeklärt ohne Zählung in A kein
+   „errechnet“: Ungeklärt = Nachgezählt + Zwischeninventuren + Fehlt bei B
+   hängt nicht vom Anfang ab. In Euro bewertet wird es dann weiter nicht;
+   der Betrag heißt „nicht bewertet“.
+9. **CSV-Kopf = Bildschirmwort.** Die Spalten des Exports heißen wie auf
+   der Seite („Erwartet“, „Bruch zum Einkaufspreis“, „Ungeklärt zum
+   normalen Preis“, „Verbrauch zum normalen Preis“ …), dazu „Einkaufspreis
+   je Flasche“ und „Normaler Preis je Flasche“ (F-65 Ergänzung 3.0, F-66).
+10. **Nachgetragene Einkäufe an tA spiegelbildlich.** Am Anfang zählt
+    jetzt wie am Ende ein Einkauf mit `lieferdatum` bis zum Berliner Tag von
+    tA, der erst nach tA gebucht wurde („am Tag von tA“ zählt als „vor
+    A“). Der Satz dazu ist entsprechend vorsichtig: „1 Einkauf wurde bis
+    zum Tag der früheren Inventur geliefert, aber erst danach eingetragen.
+    Er zählt hier als eingekauft. Lag er beim Zählen schon da, erscheint er
+    als fehlende Flaschen.“

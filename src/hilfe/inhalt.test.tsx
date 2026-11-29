@@ -572,10 +572,23 @@ describe('HILFE zum Inventurvergleich (3.37)', () => {
     expect(achten).toContain('Welches davon, sagt die Zahl nicht.')
   })
 
-  it('nennt den eingetragenen Bruch als Teil des Abstands', () => {
+  it('sagt, dass der eingetragene Bruch nicht im Abstand steckt (Ruling G)', () => {
     const achten = textAus(HILFE.inventur.woraufAchten)
-    expect(achten).toContain('Darin steckt auch der eingetragene Bruch')
-    expect(achten).toContain('„Bruch zum normalen Preis“')
+    expect(achten).not.toContain('Darin steckt auch der eingetragene Bruch')
+    expect(achten).toContain('minus „Bruch zum normalen Preis“')
+    expect(achten).toContain('als Freigetränk, zu einem Festpreis oder ohne Bon')
+  })
+
+  it('markiert ohne Zaehlung in der frueheren Inventur nur Anfang und Verbrauch als errechnet', () => {
+    const achten = textAus(HILFE.inventur.woraufAchten)
+    expect(achten).toContain('Anfang und Verbrauch sind dann aus den Buchungen errechnet')
+    expect(achten).not.toContain('Ungeklärt und Verbrauch stehen dann nur als Menge da')
+  })
+
+  it('nennt ohne Zaehlung in der spaeteren Inventur alle leeren Spalten allgemein', () => {
+    const achten = textAus(HILFE.inventur.woraufAchten)
+    expect(achten).toContain('bleiben die gezählten Spalten und ihre Beträge leer')
+    expect(achten).not.toContain('bleiben Gezählt, Ungeklärt und Verbrauch')
   })
 
   it('sagt, dass die Kasse nur daneben steht und keinem Getränk zugerechnet wird', () => {
