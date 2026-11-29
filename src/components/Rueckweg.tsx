@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { GeschuetzterLink } from './GeschuetzterLink'
 import { Handlungssymbol } from './Handlungssymbol'
 
 /**
@@ -13,12 +13,15 @@ import { Handlungssymbol } from './Handlungssymbol'
  * link mit dem festen Symbol vor dem Wort (Spezifikation 3.7), unterstrichen
  * (3.27), mit voller Tippflaeche. Zuerst entstanden in PreislisteDetail
  * (Handabnahme 25.11.2026, Befund B-3).
+ *
+ * Er achtet die Navigationssperre (3.29): Haelt die Seite ungebuchte
+ * Eingaben fest, fragt die Shell vor dem Verlassen zurueck.
  */
 export function Rueckweg({ zu, text }: { zu: string; text: string }) {
   return (
-    <Link to={zu} className="inline-flex min-h-touch items-center gap-2 self-start underline">
+    <GeschuetzterLink zu={zu} className="inline-flex min-h-touch items-center gap-2 self-start underline">
       <Handlungssymbol name="zurueck" />
       {text}
-    </Link>
+    </GeschuetzterLink>
   )
 }

@@ -1,7 +1,9 @@
-import { useEffect, useId, useState } from 'react'
-import { Link } from 'react-router'
+import { useContext, useEffect, useId, useState } from 'react'
+import { GeschuetzterLink } from '../../components/GeschuetzterLink'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
+import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/navigationssperreKontext'
+import { Rueckweg } from '../../components/Rueckweg'
 import { Warten } from '../../components/Warten'
 import { bucheInventur, ladeZaehlvorlage } from '../../data/inventur'
 import { Zaehlvorlage } from '../../inventur/Zaehlvorlage'
@@ -37,6 +39,14 @@ import { useAsync } from '../../lib/useAsync'
 const SATZ_FELD = 'Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füllen.'
 const BEREITS_GEBUCHT = 'Diese Inventur war bereits gebucht.'
 
+/**
+ * Der Satz der Rueckfrage vor dem Verlassen (Spezifikation 3.29), solange
+ * eine Menge oder die Bemerkung eingetragen und noch nicht gebucht ist, oder
+ * solange gebucht wird.
+ */
+const UNGEBUCHT_SATZ =
+  'Auf dieser Seite stehen gezählte Mengen, die noch nicht gebucht sind. Beim Verlassen sind sie weg.'
+
 function erfolgssatz(positionen: number, bewegungen: number): string {
   const p = positionen === 1 ? '1 Position' : `${positionen} Positionen`
   const b = bewegungen === 1 ? '1 Bewegung' : `${bewegungen} Bewegungen`
@@ -44,6 +54,17 @@ function erfolgssatz(positionen: number, bewegungen: number): string {
 }
 
 export function InventurNeu({ client }: { client: Kassenclient }) {
+  // Der Rueckweg steht ausserhalb der Lade- und Fehlerweichen, damit er in
+  // jedem Zustand da ist (3.28). Er achtet die Sperre unten (3.29).
+  return (
+    <div className="flex flex-col gap-6">
+      <Rueckweg zu="/verwaltung/inventur" text="Zurück zu den Inventuren" />
+      <InventurErfassung client={client} />
+    </div>
+  )
+}
+
+function InventurErfassung({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeZaehlvorlage(client), [client])
 
   const [eingaben, setEingaben] = useState<Record<string, string>>({})
@@ -59,6 +80,26 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
   const sperrgrundId = useId()
 
   const zeilen: InventurArtikel[] = zustand.phase === 'bereit' ? zustand.daten : []
+
+  // Die Navigationssperre (3.29), ueber useContext und nicht den Hook, der
+  // ohne Provider wirft: wie in EinkaufNeu.tsx, damit Tests ohne Shell die
+  // Seite weiter rendern. Gesperrt ist, solange etwas eingetragen und nicht
+  // gebucht ist, oder solange gebucht wird. Nach SK061 und einem
+  // gescheiterten Nachladen stehen die Eingaben weiter im State, die Sperre
+  // also auch; deshalb steht der Effekt VOR den fruehen Rueckgaben.
+  // Wachenform wie in EinkaufNeu.tsx: [Satz] beim Sperren, [null] beim
+  // Entsperren oder Abhaengen.
+  const sperre = useContext(NavigationssperreKontext)
+  const setzeSperrsatz = sperre === null ? null : sperre.setzeSperrsatz
+  const etwasEingetragen = Object.values(eingaben).some((t) => t.trim() !== '') || bemerkung.trim() !== ''
+  const sperrsatz = etwasEingetragen || bucht ? UNGEBUCHT_SATZ : null
+  useEffect(() => {
+    if (setzeSperrsatz === null || sperrsatz === null) return
+    setzeSperrsatz(sperrsatz, SEITEN_RAHMEN)
+    return () => {
+      setzeSperrsatz(null)
+    }
+  }, [setzeSperrsatz, sperrsatz])
 
   // Nach dem Nachladen, das SK061 angestossen hat: geaenderte Zeilen leeren
   // und markieren. Der Effekt laeuft genau einmal je Veto, weil sollVorVeto
@@ -187,7 +228,11 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
         <Hinweis art="info" hoeflich titel="Gebucht">
           <p>{erfolg.satz}</p>
           <p>
-            <Link to={`/verwaltung/inventur/${erfolg.id}`} className="underline">Zum Inventurbericht</Link>
+            {/* Geschuetzt (3.29): Wer nach dem Buchen schon weiterzaehlt,
+                verliert sonst die neuen Zahlen ohne Rueckfrage. */}
+            <GeschuetzterLink zu={`/verwaltung/inventur/${erfolg.id}`} className="underline">
+              Zum Inventurbericht
+            </GeschuetzterLink>
           </p>
         </Hinweis>
       )}

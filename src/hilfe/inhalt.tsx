@@ -1217,6 +1217,12 @@ export const HILFE = {
           Bestand dieses Getränks aus.
         </li>
         <li>
+          Wer die Erfassung mit eingetragenen Zahlen verlässt, über „Zurück zu
+          den Inventuren“ oder das Menü, wird vorher gefragt („Seite
+          verlassen?“). Die Zurück-Taste des Browsers und das Neuladen der
+          Seite fragen nicht.
+        </li>
+        <li>
           Ändert sich der Bestand eines gezählten Getränks, während die
           Erfassung offen ist, lehnt der Server die ganze Buchung ab und nennt
           die betroffenen Getränke. Die Zahlen bleiben stehen; nur die genannten

@@ -11,7 +11,7 @@ import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
 import { leseGeldfeld } from '../../components/geldwert'
-import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
+import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/navigationssperreKontext'
 import type { Sperrrahmen } from '../../components/navigationssperreKontext'
 import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
@@ -116,7 +116,7 @@ const ZETTEL_SATZ = 'Ein Kassenzettel wird gerade gelesen oder geprüft. Beim Ve
  * eigenen Rahmen zeigte die Shell den der Kasse, „Kasse verlassen?“ und „Auf
  * der Kasse bleiben“ — hier ist aber keine Kasse.
  */
-const RAHMEN: Sperrrahmen = { titel: 'Seite verlassen?', bleiben: 'Auf der Seite bleiben' }
+const RAHMEN: Sperrrahmen = SEITEN_RAHMEN
 
 /**
  * Die geladene Liste plus das in der Erfassung Angelegte, ohne Doppel nach

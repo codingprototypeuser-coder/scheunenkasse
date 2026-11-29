@@ -14,6 +14,7 @@ import { Navigationspunkt } from './Navigationspunkt'
 import { Schnellzugriff } from './Schnellzugriff'
 import { useAufklapper } from './useAufklapper'
 import { useNavigationssperre } from './navigationssperreKontext'
+import { GeschuetzterWegKontext } from './geschuetzterWegKontext'
 
 /**
  * Rahmen der angemeldeten Anwendung: Kopfzeile mit Namen und Abmelden,
@@ -419,7 +420,14 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             : 'seiteninhalt w-full flex-1 p-4'
         }
       >
-        <Outlet />
+        {/* Dieselbe Pruefung fuer Links IN der Seite (Rueckweg, Spezifikation
+            3.29): ein Dialog, nicht einer je Seite. beiPunkt ist keine stabile
+            Funktion; der Wert wechselt je Rendern der Shell, und die Links,
+            die ihn lesen, rendern dann mit. Das ist billig und haelt den Satz
+            frisch, den beiPunkt liest. */}
+        <GeschuetzterWegKontext.Provider value={beiPunkt}>
+          <Outlet />
+        </GeschuetzterWegKontext.Provider>
       </main>
 
       {/* Die Sperrsatz-Bedingung ist Guertel neben Hosentraeger. Seit die
@@ -442,10 +450,11 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             Dialog erscheint vor allem, weil in der KASSE ein Buchungsversuch
             offen ist oder (seit 3.19) ein Bon Positionen traegt — er wird am
             Tablet getroffen, und er ist der, der eine Doppelbuchung oder einen
-            verlorenen Bon verhindern soll. Daneben setzt nur noch
-            src/pages/verwaltung/EinkaufNeu.tsx einen Satz (ungespeicherter
-            Lieferschein, Kassenzettel in Arbeit); die groesseren Knoepfe
-            schaden dort nicht.
+            verlorenen Bon verhindern soll. Daneben setzen
+            src/pages/verwaltung/EinkaufNeu.tsx (ungespeicherter Lieferschein,
+            Kassenzettel in Arbeit) und seit 3.29 InventurNeu.tsx (ungebuchte
+            Zaehlmengen) einen Satz; die groesseren Knoepfe schaden dort
+            nicht.
             index.css fuehrt das groessere Token ausdruecklich fuer den Tresen
             und nicht fuer die Verwalterseiten; das bleibt so. */}
         {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
