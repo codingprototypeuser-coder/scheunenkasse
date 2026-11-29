@@ -1283,7 +1283,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
             {/* Spez 3.31: das Leergut des ganzen Einkaufs. Freiwillig: leer
                 heisst „nicht eingetragen“, 0 heisst „kein Leergut“. */}
-            <div>
+            {/* max-w-xs: Ohne Grenze zog sich das Feld ueber die ganze
+                Breite, anders als jedes andere Geldfeld der Maske. */}
+            <div className="max-w-xs">
               <Geldfeld
                 beschriftung="Leergut zurück (freiwillig)"
                 wert={leergutText}

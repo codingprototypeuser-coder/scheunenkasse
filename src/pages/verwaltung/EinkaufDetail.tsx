@@ -138,13 +138,19 @@ function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
  *
  * Rollen und data-label je Zelle wie in Einkauf.tsx: Unter 48rem macht
  * `kartenliste` aus der Tabelle Karten (src/index.css).
+ *
+ * Knapp ueber 48rem (gemessen bei 790 px, 29.11.2026) brach „Pils 0,5 l“ vor
+ * dem „l“ um und ein Betrag zwischen Zahl und Euro-Zeichen. Die Mindestbreite
+ * der Getraenkespalte und `whitespace-nowrap` an den Betraegen halten das,
+ * auch mit vier Betraegen zu 1.234,56 € und einem langen Namen, ohne dass die
+ * Tabelle ueberlaeuft.
  */
 function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
   return (
     <table role="table" className="kartenliste w-full border-collapse text-left">
       <thead>
         <tr role="row" className="border-b border-rand">
-          <th scope="col" role="columnheader" className="py-2">Getränk</th>
+          <th scope="col" role="columnheader" className="min-w-32 py-2">Getränk</th>
           <th scope="col" role="columnheader" className="py-2">Anzahl</th>
           <th scope="col" role="columnheader" className="py-2">Flaschen je Einheit</th>
           <th scope="col" role="columnheader" className="py-2">Preis je Einheit</th>
@@ -157,7 +163,7 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
       <tbody>
         {beleg.positionen.map((p) => (
           <tr role="row" key={p.artikelId} className="border-b border-rand">
-            <td role="cell" data-label="Getränk" className="py-2">
+            <td role="cell" data-label="Getränk" className="min-w-32 py-2">
               {artikelName(p.bezeichnung, p.groesse)}
             </td>
             <td role="cell" data-label="Anzahl" className="py-2">
@@ -166,16 +172,16 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
             <td role="cell" data-label="Flaschen je Einheit" className="py-2">
               {p.gebindeGroesse}
             </td>
-            <td role="cell" data-label="Preis je Einheit" className="py-2">
+            <td role="cell" data-label="Preis je Einheit" className="whitespace-nowrap py-2">
               <Betrag cent={p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Preis je Flasche" className="py-2">
+            <td role="cell" data-label="Preis je Flasche" className="whitespace-nowrap py-2">
               <Betrag cent={p.preisJeFlascheCent} />
             </td>
-            <td role="cell" data-label="Summe" className="py-2">
+            <td role="cell" data-label="Summe" className="whitespace-nowrap py-2">
               <Betrag cent={p.anzahlGebinde * p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Pfand" className="py-2">
+            <td role="cell" data-label="Pfand" className="whitespace-nowrap py-2">
               {p.pfandCent === null ? 'nicht eingetragen' : <Betrag cent={p.pfandCent} />}
             </td>
             <td role="cell" data-label="Nummer vom Kassenzettel" className="py-2">
