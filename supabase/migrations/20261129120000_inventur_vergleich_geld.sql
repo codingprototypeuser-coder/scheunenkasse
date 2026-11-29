@@ -10,6 +10,11 @@
 -- der Zeitversatz ist. Neu sind die Euro-Felder je Zeile, die Euro-Summen,
 -- der Block kasse und der Block hinweise.
 --
+-- Einzige Abweichung im uebernommenen Teil: die beiden SK137-Saetze. Die App
+-- spricht unpersoenlich, nicht in der Ich- oder Du-Form (Spezifikation 3.37);
+-- hier stehen sie deshalb neu gefasst. 20261129110000 bleibt als Geschichte,
+-- wie sie ist; wirksam ist diese Fassung.
+--
 -- EURO JE ZEILE (Preisregel des Projektinhabers, 29.11.2026: "C, beides"):
 --   verkauft_cent       Summe bon_position.menge * einzelpreis_cent ueber die
 --                       Bons der verkauf- und storno-Bewegungen im Fenster,
@@ -225,11 +230,11 @@ begin
   -- Die Form der Anfrage vor jedem Nachschlagen: Sie ist falsch, egal welche
   -- Inventuren es gibt.
   if (p_von is null) = (p_spanne is null) then
-    raise exception 'Zum Vergleichen brauche ich entweder eine frühere Inventur oder eine Spanne (Woche, Monat oder Jahr), genau eines davon.'
+    raise exception 'Zum Vergleichen wird entweder eine frühere Inventur oder eine Spanne (Woche, Monat oder Jahr) gebraucht, genau eines davon.'
       using errcode = 'SK137';
   end if;
   if p_spanne is not null and p_spanne not in ('woche', 'monat', 'jahr') then
-    raise exception 'Diese Spanne kenne ich nicht. Wähl Woche, Monat oder Jahr.'
+    raise exception 'Diese Spanne gibt es nicht. Bitte Woche, Monat oder Jahr wählen.'
       using errcode = 'SK137';
   end if;
 

@@ -789,10 +789,10 @@ insert into tap (zeile) select is(
 
 -- Die Saetze, wie der Client sie unveraendert anzeigt.
 insert into tap (zeile) select is((select wert from befund where schluessel = 'satz_beide_null'),
-  'Zum Vergleichen brauche ich entweder eine frühere Inventur oder eine Spanne (Woche, Monat oder Jahr), genau eines davon.',
+  'Zum Vergleichen wird entweder eine frühere Inventur oder eine Spanne (Woche, Monat oder Jahr) gebraucht, genau eines davon.',
   'SK137 (weder von noch Spanne) mit seinem Satz');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'satz_quartal'),
-  'Diese Spanne kenne ich nicht. Wähl Woche, Monat oder Jahr.',
+  'Diese Spanne gibt es nicht. Bitte Woche, Monat oder Jahr wählen.',
   'SK137 (unbekannte Spanne) mit seinem Satz');
 insert into tap (zeile) select is((select wert from befund where schluessel = 'satz_von_nach_bis'),
   'Die „Von“-Inventur muss vor der „Bis“-Inventur liegen.',

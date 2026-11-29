@@ -174,7 +174,7 @@ describe('InventurVergleich: Auswahl', () => {
   })
 
   it('reicht eine unbekannte Spanne aus der Adresse an die Datenbank weiter und zeigt deren Satz (SK137)', async () => {
-    const satz = 'Diese Spanne kenne ich nicht. Wähl Woche, Monat oder Jahr.'
+    const satz = 'Diese Spanne gibt es nicht. Bitte Woche, Monat oder Jahr wählen.'
     geladen().mockRejectedValue(new AppError(satz, { klasse: 'dauerhaft', code: 'SK137' }))
     zeigen('/verwaltung/inventur/vergleich?bis=b&spanne=quartal')
 
