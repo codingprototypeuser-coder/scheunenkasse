@@ -124,7 +124,7 @@ function zeige(o: Optionen = {}) {
   // Das Formular mit seiner einen leeren Zeile, wie LEERE_POSITIONEN.
   const formular = {
     positionen: [
-      { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' as const } },
+      { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' as const }, pfandCent: null },
     ],
     texte: {},
     naechsteZeile: 2,
@@ -651,7 +651,7 @@ describe('KassenzettelErfassung: Zuordnungen', () => {
     expect(ergebnis.lieferantId).toBe('l1')
     expect(ergebnis.lieferdatum).toBe('2018-02-16')
     expect(ergebnis.uebernahme.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'g2', anzahlGebinde: 2, preisJeGebindeCent: 19, einheit: { art: 'flasche' } },
+      { zeilenId: 'z2', artikelId: 'g2', anzahlGebinde: 2, preisJeGebindeCent: 19, einheit: { art: 'flasche' }, pfandCent: 50 },
     ])
     expect(ergebnis.merken).toBeNull()
   })
@@ -704,7 +704,7 @@ describe('KassenzettelErfassung: Dialoge', () => {
     for (const platz of [1, 2, 3]) fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Weglassen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
     expect(ersterAufruf(onUebernehmen).uebernahme.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'g7', anzahlGebinde: 1, preisJeGebindeCent: 49, einheit: { art: 'flasche' } },
+      { zeilenId: 'z2', artikelId: 'g7', anzahlGebinde: 1, preisJeGebindeCent: 49, einheit: { art: 'flasche' }, pfandCent: 0 },
     ])
   })
 

@@ -379,7 +379,7 @@ describe('EinkaufNeu', () => {
     fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
-        positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null }],
+        positionen: [{ artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null, pfandCent: null, artikelnummern: [] }],
       }))
     })
   })
@@ -393,6 +393,70 @@ describe('EinkaufNeu', () => {
       ),
     ).toBeDefined()
     expect(screen.getByRole('link', { name: /Getränke/i })).toBeDefined()
+  })
+})
+
+describe('EinkaufNeu: Pfand, Nummer und Leergut (Spez 3.31)', () => {
+  const pfandFeld = () => screen.getAllByLabelText('Pfand für diese Zeile (freiwillig)')[0]!
+  const nummernFeld = () => screen.getAllByLabelText('Nummer vom Kassenzettel (freiwillig)')[0]!
+  const leergutFeld = () => screen.getByLabelText('Leergut zurück (freiwillig)')
+
+  it('schickt Pfand, Nummern und Leergut mit und zeigt, was bezahlt wurde', async () => {
+    vi.mocked(bucheWareneingang).mockResolvedValue({ wareneingangId: 'w', bereitsGebucht: false, summeCent: 2000, positionen: 1 })
+    await baue()
+    fuelleEineZeile()
+    fireEvent.change(pfandFeld(), { target: { value: '6,60' } })
+    fireEvent.change(nummernFeld(), { target: { value: '24224, 24225' } })
+    fireEvent.change(leergutFeld(), { target: { value: '3,30' } })
+
+    expect(screen.getByText(/^Pfand:/).textContent).toMatch(/Pfand: 6,60\s€, Leergut: 3,30\s€, bezahlt: 23,30\s€/)
+
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    const auftrag = vi.mocked(bucheWareneingang).mock.calls[0]![1]
+    expect(auftrag.leergutCent).toBe(330)
+    expect(auftrag.positionen).toEqual([
+      { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null, pfandCent: 660, artikelnummern: ['24224', '24225'] },
+    ])
+  })
+
+  it('schickt leere Felder als „nicht eingetragen“ und eine 0 als 0', async () => {
+    vi.mocked(bucheWareneingang).mockResolvedValue({ wareneingangId: 'w', bereitsGebucht: false, summeCent: 2000, positionen: 1 })
+    await baue()
+    fuelleEineZeile()
+    fireEvent.change(leergutFeld(), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    const auftrag = vi.mocked(bucheWareneingang).mock.calls[0]![1]
+    expect(auftrag.leergutCent).toBe(0)
+    expect(auftrag.positionen[0]?.pfandCent).toBeNull()
+  })
+
+  it('sperrt mit Satz, solange ein Pfand oder das Leergut unlesbar ist', async () => {
+    await baue()
+    fuelleEineZeile()
+    fireEvent.change(pfandFeld(), { target: { value: 'drei' } })
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    expect(screen.getByText(/Bitte jedes Pfand als Betrag eintragen oder das Feld leeren\./)).toBeDefined()
+    expect(bucheWareneingang).not.toHaveBeenCalled()
+
+    fireEvent.change(pfandFeld(), { target: { value: '' } })
+    fireEvent.change(leergutFeld(), { target: { value: 'x' } })
+    expect(screen.getByText(/Bitte das Leergut als Betrag eintragen oder das Feld leeren\./)).toBeDefined()
+  })
+
+  it('leert das Leergut nach dem Speichern', async () => {
+    vi.mocked(bucheWareneingang).mockResolvedValue({ wareneingangId: 'w', bereitsGebucht: false, summeCent: 2000, positionen: 1 })
+    await baue()
+    fuelleEineZeile()
+    fireEvent.change(leergutFeld(), { target: { value: '3,30' } })
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    await screen.findByText(/Einkauf gespeichert/)
+    expect((leergutFeld() as HTMLInputElement).value).toBe('')
   })
 })
 
@@ -478,7 +542,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a2', anzahlGebinde: 1, preisJeGebindeCent: 100, gebindeGroesse: 1 },
+      { artikelId: 'a2', anzahlGebinde: 1, preisJeGebindeCent: 100, gebindeGroesse: 1, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -535,7 +599,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1 },
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -559,7 +623,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1 },
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -583,7 +647,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null },
+      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -615,7 +679,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null },
+      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -641,7 +705,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: null },
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: null, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -687,7 +751,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null },
+      { artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, gebindeGroesse: null, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -735,7 +799,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1 },
+      { artikelId: 'a1', anzahlGebinde: 6, preisJeGebindeCent: 89, gebindeGroesse: 1, pfandCent: null, artikelnummern: [] },
     ])
   })
 
@@ -893,12 +957,12 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     naechsteZeile: number,
     uebernommenCent: number,
   ): Uebernahme {
-    return { positionen, texte, naechsteZeile, zusammenfassungen: [], sperren: [], uebernommenCent }
+    return { positionen, texte, naechsteZeile, zusammenfassungen: [], sperren: [], uebernommenCent, uebernommenPfandCent: 0 }
   }
 
   const ERGEBNIS_PILS: ZettelErgebnis = {
     uebernahme: uebernahme(
-      [{ zeilenId: 'z2', artikelId: 'a1', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: { art: 'packung', groesse: 30 } }],
+      [{ zeilenId: 'z2', artikelId: 'a1', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: { art: 'packung', groesse: 30 }, pfandCent: null }],
       { z2: zeilentextFuer({ art: 'packung', groesse: 30 }, 24, 1, 2133) },
       3,
       2133,
@@ -906,6 +970,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     lieferantId: 'l1',
     lieferdatum: '2026-11-20',
     merken: { merken: [{ zetteltext: 'Pils', artikelId: 'a1', gebindeGroesse: null }], vergessen: [] },
+    leergutCent: 0,
   }
 
   function feldwert(name: string | RegExp): string {
@@ -954,7 +1019,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(props.datei).toBe(FOTO)
     expect(props.formular.lieferantId).toBe('l1')
     expect(props.formular.positionen).toEqual([
-      { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' } },
+      { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' }, pfandCent: null },
     ])
     expect(props.formular.naechsteZeile).toBe(2)
   })
@@ -1087,7 +1152,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     waehleFoto()
     attrappe.ergebnis = {
       uebernahme: uebernahme(
-        [{ zeilenId: 'z2', artikelId: 'a2', anzahlGebinde: 2, preisJeGebindeCent: 50, einheit: { art: 'kasten' } }],
+        [{ zeilenId: 'z2', artikelId: 'a2', anzahlGebinde: 2, preisJeGebindeCent: 50, einheit: { art: 'kasten' }, pfandCent: null }],
         { z2: zeilentextFuer({ art: 'kasten' }, 1, 2, 50) },
         3,
         100,
@@ -1095,6 +1160,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       lieferantId: 'l1',
       lieferdatum: '2026-11-20',
       merken: null,
+      leergutCent: 0,
     }
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
     expect(radio('Flaschen').checked).toBe(true)
@@ -1109,7 +1175,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
     })
     expect(vi.mocked(bucheWareneingang).mock.calls[0]![1].positionen).toEqual([
-      { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 50, gebindeGroesse: 1 },
+      { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 50, gebindeGroesse: 1, pfandCent: null, artikelnummern: [] },
     ])
     // Ohne Auftrag wird nichts gemerkt.
     expect(merkeZuordnungen).not.toHaveBeenCalled()
@@ -1222,7 +1288,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       })
       attrappe.ergebnis = {
         uebernahme: uebernahme(
-          [{ zeilenId: 'z2', artikelId: 'n1', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: { art: 'kasten' } }],
+          [{ zeilenId: 'z2', artikelId: 'n1', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: { art: 'kasten' }, pfandCent: null }],
           { z2: zeilentextFuer({ art: 'kasten' }, kastengroesse, 2, 1599) },
           3,
           3198,
@@ -1230,6 +1296,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
         lieferantId: 'l1',
         lieferdatum: '2026-11-20',
         merken: null,
+        leergutCent: 0,
       }
       fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
 
@@ -1243,7 +1310,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
         lieferantId: 'l1',
         lieferdatum: '2026-11-20',
-        positionen: [{ artikelId: 'n1', anzahlGebinde: 2, preisJeGebindeCent: 1599, gebindeGroesse: erwartet }],
+        positionen: [{ artikelId: 'n1', anzahlGebinde: 2, preisJeGebindeCent: 1599, gebindeGroesse: erwartet, pfandCent: null, artikelnummern: [] }],
       }))
     },
   )
@@ -1345,6 +1412,7 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
       lieferantId: 'l1',
       lieferdatum: '2026-11-20',
       merken: null,
+      leergutCent: 0,
     }
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
 

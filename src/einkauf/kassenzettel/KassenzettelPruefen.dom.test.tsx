@@ -135,7 +135,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
   it('nennt in der Fußleiste Summenprobe und Übernahme', () => {
     zeige(fixture('lidl-2018'))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 10,54\s€ · Gelesen: 10,54\s€ · Stimmt genau/)
-    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€ von 10,04\s€ Ware, ohne Pfand\.$/)
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€ von 10,04\s€ Ware, ohne Pfand ohne übernommenes Getränk\.$/)
     expect(screen.getByText('4 Zeilen sind noch offen.')).toBeTruthy()
     // Vier Warenzeilen, zwei mit Mengenzeile: nicht schwach (Ruling 14).
     expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
@@ -164,7 +164,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     const { onUebernehmen } = zeige(fixture('lidl-2018'))
     fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
     expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
-    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€, ohne Pfand und weggelassene Zeilen\.$/)
+    expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€, ohne Pfand ohne übernommenes Getränk und weggelassene Zeilen\.$/)
     expect(screen.queryByText(/noch offen\.$/)).toBeNull()
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     const knopf = uebernehmenKnopf()

@@ -6,7 +6,7 @@ import { GETRAENKEHAUS_FRIESACK as HAUS } from './vorlagen/getraenkehaus-friesac
 import { GETRAENKELAND_FRIESACK as LAND } from './vorlagen/getraenkeland-friesack'
 import { leseMitVorlage } from './vorlagenleser'
 
-type Zusatz = Partial<Pick<ZettelPosten, 'menge' | 'korrektur' | 'gehoertZu' | 'packungsvorschlag' | 'marken'>>
+type Zusatz = Partial<Pick<ZettelPosten, 'menge' | 'korrektur' | 'gehoertZu' | 'packungsvorschlag' | 'marken' | 'artikelnummer'>>
 
 const posten = (nr: number, art: ZettelPosten['art'], text: string, betragCent: number, zusatz: Zusatz = {}) => ({
   nr,
@@ -18,6 +18,7 @@ const posten = (nr: number, art: ZettelPosten['art'], text: string, betragCent: 
   korrektur: null,
   gehoertZu: null,
   packungsvorschlag: null,
+  artikelnummer: null,
   marken: [],
   ...zusatz,
 })
@@ -35,7 +36,7 @@ describe('leseMitVorlage Getraenkehaus', () => {
   it('getraenkehaus-app-1050: Ware und Pfand mit Marke an 016', () => {
     const z = leseMitVorlage(FIXTUREN['getraenkehaus-app-1050'], HAUS)
     expect(z.posten).toEqual([
-      posten(0, 'ware', 'GCarlsbergAF 0 0% 0.5', 310, { menge: menge(2, 155), packungsvorschlag: null }),
+      posten(0, 'ware', 'GCarlsbergAF 0 0% 0.5', 310, { artikelnummer: '24224', menge: menge(2, 155), packungsvorschlag: null }),
       posten(1, 'pfand', 'Pfand', 16, { menge: menge(2, 8), gehoertZu: 0, marken: ['komma_eingefuegt'] }),
     ])
     expect(z.summeCent).toBe(326)
@@ -53,7 +54,7 @@ describe('leseMitVorlage Getraenkehaus', () => {
   it('getraenkehaus-sauber: ohne Marken', () => {
     const z = leseMitVorlage(FIXTUREN['getraenkehaus-sauber'], HAUS)
     expect(z.posten).toEqual([
-      posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { menge: menge(2, 155) }),
+      posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224', menge: menge(2, 155) }),
       posten(1, 'pfand', 'Pfand', 16, { menge: menge(2, 8), gehoertZu: 0 }),
     ])
     expect(z.summeCent).toBe(326)
@@ -111,28 +112,28 @@ describe('leseMitVorlage Getraenkehaus', () => {
 
     it('A: alles stimmt', () => {
       expect(fall(A, '3,10 0,16 3,26')).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { menge: menge(2, 155) }),
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224', menge: menge(2, 155) }),
         posten(1, 'pfand', 'Pfand', 16, { menge: menge(2, 8), gehoertZu: 0 }),
       ])
     })
 
     it('B: Gesamt passt zu keinem Paar', () => {
       expect(fall(A, '3,10 0,16 3,28')).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { menge: menge(2, 155), ...m(['posten_passt_nicht']) }),
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224', menge: menge(2, 155), ...m(['posten_passt_nicht']) }),
         posten(1, 'pfand', 'Pfand', 16, { menge: menge(2, 8), gehoertZu: 0, ...m(['posten_passt_nicht']) }),
       ])
     })
 
     it('C: gedruckte Ware falsch, Mengenzeile gewinnt', () => {
       expect(fall(A, '3,40 0,16 3,26')).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { menge: menge(2, 155), ...m(['posten_passt_nicht']) }),
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224', menge: menge(2, 155), ...m(['posten_passt_nicht']) }),
         posten(1, 'pfand', 'Pfand', 16, { menge: menge(2, 8), gehoertZu: 0, ...m(['posten_passt_nicht']) }),
       ])
     })
 
     it('D: Einzelpreis der Mengenzeile weicht ab', () => {
       expect(fall('2 x 1,56 0,08', '3,10 0,16 3,26')).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, {
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224',
           korrektur: { betragCent: 312, anzahl: 2, einzelCent: 156 },
           ...m(['menge_passt_nicht']),
         }),
@@ -142,14 +143,14 @@ describe('leseMitVorlage Getraenkehaus', () => {
 
     it('E: Pfand je Stueck der Mengenzeile weicht ab', () => {
       expect(fall('2 x 1,55 0,09', '3,10 0,16 3,26')).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { menge: menge(2, 155) }),
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224', menge: menge(2, 155) }),
         posten(1, 'pfand', 'Pfand', 16, { gehoertZu: 0, ...m(['menge_passt_nicht']) }),
       ])
     })
 
     it('F: nichts passt', () => {
       expect(fall(A, '3,40 0,19 3,80')).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 340, {
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 340, { artikelnummer: '24224',
           korrektur: { betragCent: 310, anzahl: 2, einzelCent: 155 },
           ...m(['posten_passt_nicht', 'menge_passt_nicht']),
         }),
@@ -160,7 +161,7 @@ describe('leseMitVorlage Getraenkehaus', () => {
     it('3: Ware der Betragszeile falsch, Pfand je Stueck falsch: (Mengenware, gedrucktes Pfand) gewinnt', () => {
       const z = fall('2 x 1,55 0,09', '3,40 0,16 3,26')
       expect(z).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { menge: menge(2, 155), ...m(['posten_passt_nicht']) }),
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224', menge: menge(2, 155), ...m(['posten_passt_nicht']) }),
         posten(1, 'pfand', 'Pfand', 16, { gehoertZu: 0, ...m(['posten_passt_nicht', 'menge_passt_nicht']) }),
       ])
     })
@@ -168,7 +169,7 @@ describe('leseMitVorlage Getraenkehaus', () => {
     it('4: Einzelpreis falsch, Pfand der Betragszeile falsch: (gedruckte Ware, Mengenpfand) gewinnt', () => {
       const z = fall('2 x 1,58 0,08', '3,10 0,19 3,26')
       expect(z).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, {
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224',
           korrektur: { betragCent: 316, anzahl: 2, einzelCent: 158 },
           ...m(['posten_passt_nicht', 'menge_passt_nicht']),
         }),
@@ -185,7 +186,7 @@ describe('leseMitVorlage Getraenkehaus', () => {
 
     it('gemessen: 310 0.16 3,40 wie B, mit komma_eingefuegt an der Ware', () => {
       expect(fall(A, '310 0.16 3,40')).toEqual([
-        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, {
+        posten(0, 'ware', 'Carlsberg AF 0,0% 0,5', 310, { artikelnummer: '24224',
           menge: menge(2, 155),
           ...m(['komma_eingefuegt', 'posten_passt_nicht']),
         }),

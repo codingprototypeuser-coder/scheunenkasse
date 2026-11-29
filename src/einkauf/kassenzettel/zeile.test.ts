@@ -5,20 +5,23 @@ import { istKgZeile, leseBetragsfeld, leseMengenzeile, ohneRand, packungAusText,
 // Die Eingaben sind echte Zeilen der Spike-Fixtures (Task 4 des Plans). Wo
 // der Plan nur Name, Cent und eine Marke nennt, gelten die uebrigen Felder
 // nach den Regeln: keine Marke, keine Artikelnummer.
-const teil = (name: string, cent: number, marken: Zeilenteil['marken'] = [], artikelnummer = false): Zeilenteil => ({
+const teil = (
+  name: string, cent: number, marken: Zeilenteil['marken'] = [], artikelnummer = false, nummer: string | null = null,
+): Zeilenteil => ({
   name,
   cent,
   marken,
   artikelnummer,
+  nummer,
 })
 
 describe('zerlegeZeile', () => {
   const faelle: Array<[string, boolean, Zeilenteil | null]> = [
-    ['Milchmischgetränk                    0,49 A', true, { name: 'Milchmischgetränk', cent: 49, marken: [], artikelnummer: false }],
+    ['Milchmischgetränk                    0,49 A', true, { name: 'Milchmischgetränk', cent: 49, marken: [], artikelnummer: false, nummer: null }],
     ['Bio Haferdrink                       1,198', true, teil('Bio Haferdrink', 119, ['steuerzeichen_als_ziffer'])],
     ['ENERGY 0,575F              0,98 € 2', true, teil('ENERGY 0,575F', 98)],
-    ['| #000900 Pfandflasche 80x0.08     6.40 1', true, teil('Pfandflasche 80x0.08', 640, [], true)],
-    ['4000905 Pfandkasten 4x1.50        6.00 1', true, teil('Pfandkasten 4x1.50', 600, [], true)],
+    ['| #000900 Pfandflasche 80x0.08     6.40 1', true, teil('Pfandflasche 80x0.08', 640, [], true, '000900')],
+    ['4000905 Pfandkasten 4x1.50        6.00 1', true, teil('Pfandkasten 4x1.50', 600, [], true, '4000905')],
     ['PFAND 0, 15 EUR               0,15 A *', true, teil('PFAND 0,15 EUR', 15)],
     ['PFAND                        0,15xB', true, teil('PFAND', 15)],
     ['BANANEN         zT    0,96 8410', true, teil('BANANEN zT', 96, ['rest_ignoriert'])],
@@ -43,10 +46,10 @@ describe('zerlegeZeile', () => {
       // Rulings 1: Der vordere Rand faellt vor der Artikelnummer, sonst bliebe
       // "#000900" im Namen. Hier ohne Pfand-Wort davor, damit es nicht am
       // Namen haengt.
-      ['vorderer Rand vor der Artikelnummer', '» #4711 Cola 0,99 A', true, teil('Cola', 99, [], true)],
+      ['vorderer Rand vor der Artikelnummer', '» #4711 Cola 0,99 A', true, teil('Cola', 99, [], true, '4711')],
       // Der Fall aus Rulings 1, Fixture-Zeile aus Hoffmann links: Ohne den
       // Rand vorher bliebe "+000905" im Namen, und Task 5 laese "ware".
-      ['Hoffmann links mit Plus vor der Artikelnummer', '+000905 Pfandkasten 5x1.50       7,50 1', true, teil('Pfandkasten 5x1.50', 750, [], true)],
+      ['Hoffmann links mit Plus vor der Artikelnummer', '+000905 Pfandkasten 5x1.50       7,50 1', true, teil('Pfandkasten 5x1.50', 750, [], true, '000905')],
       // Rulings 2: Ein allein stehendes D ist ein Steuerkennzeichen, keine Null.
       ['allein stehendes D bleibt Steuerkennzeichen', 'Cola 0,49 D', true, teil('Cola', 49)],
       ['ziffer_repariert hoechstens einmal', 'Cola 2O O,49 A', true, teil('Cola 20', 49, ['ziffer_repariert'])],
@@ -62,7 +65,7 @@ describe('zerlegeZeile', () => {
       ['doppelter Strich vor dem Betrag', 'Rabatt -- 0,25', true, null],
       ['Halbgeviertstrich vor dem Betrag', 'Rabatt – 0,25', true, null],
       ['Geviertstrich vor Regel 8', 'Rabatt — 025', true, null],
-      ['Strich im Namen bleibt stehen', 'Coca-Cola 0,99', true, { name: 'Coca-Cola', cent: 99, marken: [], artikelnummer: false }],
+      ['Strich im Namen bleibt stehen', 'Coca-Cola 0,99', true, { name: 'Coca-Cola', cent: 99, marken: [], artikelnummer: false, nummer: null }],
       // Endabnahme F4 (B-M4): weitere Verleser eines Minus, je Zeichen ein
       // Fall. Das Gleichheitszeichen gehoert nicht dazu.
       ['Minuszeichen U+2212 vor dem Betrag', 'Rabatt −0,25', true, null],
@@ -76,7 +79,7 @@ describe('zerlegeZeile', () => {
       ['Literangabe am Ende ist kein Betrag', 'Augustiner Hell 0,5l', true, null],
       ['Literangabe am Ende ist kein Betrag', 'Gerolsteiner 1,0l', true, null],
       ['Literangabe am Ende ist kein Betrag', 'Vodka 0,7l', false, null],
-      ['Literangabe im Namen bleibt stehen', 'Cola 0,5l 1,19 A', true, { name: 'Cola 0,5l', cent: 119, marken: [], artikelnummer: false }],
+      ['Literangabe im Namen bleibt stehen', 'Cola 0,5l 1,19 A', true, { name: 'Cola 0,5l', cent: 119, marken: [], artikelnummer: false, nummer: null }],
     ]
 
     it.each(entschieden)('%s: %j (imBlock %s)', (_fall, zeile, imBlock, erwartet) => {

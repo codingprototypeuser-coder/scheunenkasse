@@ -1,6 +1,7 @@
+import type { BuchenAuftrag } from './wareneingang'
 import { describe, expect, it } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
-import { bucheWareneingang, ladeBestellvorschlag, ladeLieferungen } from './wareneingang'
+import { bucheWareneingang, ladeBestellvorschlag, ladeEinkaufBeleg, ladeLieferungen } from './wareneingang'
 import { AppError } from '../lib/errors'
 
 // Die Spaltenliste als Kopie, damit ein select('*') im Modul sofort auffaellt.
@@ -59,12 +60,13 @@ function fakeClient(antwort: { data: unknown; error: unknown; status?: number })
 }
 
 describe('bucheWareneingang', () => {
-  const auftrag = {
+  const auftrag: BuchenAuftrag = {
     wareneingangId: 'w1',
+    leergutCent: null,
     lieferantId: 'l1',
     lieferdatum: '2026-09-10',
     positionen: [
-      { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null },
+      { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null, pfandCent: null, artikelnummern: [] },
     ],
   }
 
@@ -80,6 +82,7 @@ describe('bucheWareneingang', () => {
       p_lieferant_id: 'l1',
       p_lieferdatum: '2026-09-10',
       p_positionen: [{ artikel_id: 'a1', anzahl_gebinde: 2, preis_je_gebinde_cent: 1000 }],
+      p_leergut_cent: null,
     })
     // Kein JSON-null: die Datenbank lehnt es mit SK042 ab, der Schluessel muss fehlen.
     const erste = (protokoll.rpcArgs!.p_positionen as object[])[0]!
@@ -94,13 +97,33 @@ describe('bucheWareneingang', () => {
     await bucheWareneingang(client, {
       ...auftrag,
       positionen: [
-        { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: 6 },
-        { artikelId: 'a2', anzahlGebinde: 1, preisJeGebindeCent: 50, gebindeGroesse: 1 },
+        { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: 6, pfandCent: null, artikelnummern: [] },
+        { artikelId: 'a2', anzahlGebinde: 1, preisJeGebindeCent: 50, gebindeGroesse: 1, pfandCent: null, artikelnummern: [] },
       ],
     })
     expect(protokoll.rpcArgs?.p_positionen).toEqual([
       { artikel_id: 'a1', anzahl_gebinde: 2, preis_je_gebinde_cent: 1000, gebinde_groesse: 6 },
       { artikel_id: 'a2', anzahl_gebinde: 1, preis_je_gebinde_cent: 50, gebinde_groesse: 1 },
+    ])
+  })
+
+  it('schickt Pfand, Nummern und Leergut nur, wenn sie eingetragen sind (Spez 3.31)', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { wareneingang_id: 'w1', bereits_gebucht: false, summe_cent: 2050, positionen: 2 },
+      error: null,
+    })
+    await bucheWareneingang(client, {
+      ...auftrag,
+      leergutCent: 330,
+      positionen: [
+        { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null, pfandCent: 660, artikelnummern: ['24224'] },
+        { artikelId: 'a2', anzahlGebinde: 1, preisJeGebindeCent: 50, gebindeGroesse: null, pfandCent: 0, artikelnummern: [] },
+      ],
+    })
+    expect(protokoll.rpcArgs?.p_leergut_cent).toBe(330)
+    expect(protokoll.rpcArgs?.p_positionen).toEqual([
+      { artikel_id: 'a1', anzahl_gebinde: 2, preis_je_gebinde_cent: 1000, pfand_cent: 660, artikelnummern: ['24224'] },
+      { artikel_id: 'a2', anzahl_gebinde: 1, preis_je_gebinde_cent: 50, pfand_cent: 0 },
     ])
   })
 
@@ -313,5 +336,54 @@ describe('ladeBestellvorschlag', () => {
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).klasse).toBe('netz')
     expect((fehler as AppError).status).toBe(503)
+  })
+})
+
+describe('ladeEinkaufBeleg (Spez 3.31)', () => {
+  const ID = '99999999-9999-4999-8999-000000000952'
+
+  it('ruft einkauf_beleg und faltet die Antwort nach camelCase', async () => {
+    const { client, protokoll } = fakeClient({
+      data: {
+        id: ID, lieferdatum: '2026-11-28', erfasst_am: '2026-11-28T15:00:00+00:00', geschaeft: 'Getränkehaus',
+        person: 'Brian', ware_cent: 3300, pfand_cent: 660, pfand_unvollstaendig: true, leergut_cent: null,
+        positionen: [{
+          artikel_id: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahl_gebinde: 2, gebinde_groesse: 20,
+          preis_je_gebinde_cent: 1000, preis_je_flasche_cent: 50, pfand_cent: 660, artikelnummern: null,
+        }],
+      },
+      error: null,
+    })
+    const beleg = await ladeEinkaufBeleg(client, ID)
+    expect(protokoll.rpcName).toBe('einkauf_beleg')
+    expect(protokoll.rpcArgs).toEqual({ p_wareneingang_id: ID })
+    expect(beleg).toEqual({
+      id: ID, lieferdatum: '2026-11-28', erfasstAm: '2026-11-28T15:00:00+00:00', geschaeft: 'Getränkehaus',
+      person: 'Brian', wareCent: 3300, pfandCent: 660, pfandUnvollstaendig: true, leergutCent: null,
+      positionen: [{
+        artikelId: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahlGebinde: 2, gebindeGroesse: 20,
+        preisJeGebindeCent: 1000, preisJeFlascheCent: 50, pfandCent: 660, artikelnummern: [],
+      }],
+    })
+  })
+
+  it('gibt null fuer eine unbekannte Kennung', async () => {
+    const { client } = fakeClient({ data: null, error: null })
+    await expect(ladeEinkaufBeleg(client, ID)).resolves.toBeNull()
+  })
+
+  it('schickt eine Kennung, die keine uuid ist, gar nicht erst hinaus', async () => {
+    const { client, protokoll } = fakeClient({ data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } })
+    await expect(ladeEinkaufBeleg(client, 'abc')).resolves.toBeNull()
+    expect(protokoll.rpcName).toBeUndefined()
+  })
+
+  it('reicht den Satz der Datenbank durch', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: 'SK002', message: 'Für das Einsehen von Einkäufen fehlt Ihnen die Berechtigung.' },
+      status: 400,
+    })
+    await expect(ladeEinkaufBeleg(client, ID)).rejects.toThrow('Für das Einsehen von Einkäufen fehlt Ihnen die Berechtigung.')
   })
 })

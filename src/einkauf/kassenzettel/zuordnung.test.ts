@@ -59,6 +59,7 @@ const posten = (betragCent: number, anzahl: number | null, vorschlag: number | n
   korrektur: null,
   gehoertZu: null,
   packungsvorschlag: vorschlag,
+  artikelnummer: null,
   marken: [],
 })
 

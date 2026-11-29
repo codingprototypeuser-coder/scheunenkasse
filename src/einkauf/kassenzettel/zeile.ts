@@ -67,7 +67,7 @@ export function leseBetragsfeld(feld: string): { cent: number; marken: Lesemarke
 }
 
 /** Regel 4: Artikelnummer am Anfang. */
-const ARTIKELNUMMER = /^(?:#\d+|\d{5,})(?:\s+|$)/
+const ARTIKELNUMMER = /^(?:#(\d+)|(\d{5,}))(?:\s+|$)/
 
 /**
  * Regel 5: ein Steuerzeichen 4 oder 8, das an einem Betrag klebt ("1,198").
@@ -193,6 +193,8 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   // Regel 4
   const nummer = ARTIKELNUMMER.exec(s)
   const artikelnummer = nummer !== null
+  // Die Nummer selbst ohne "#" (Spez 3.31); eine der beiden Gruppen traegt sie.
+  const nummerText = nummer === null ? null : (nummer[1] ?? nummer[2] ?? null)
   if (nummer !== null) s = s.slice(nummer[0].length)
 
   // Der Strich vor dem Betrag wird auf dem Text VOR dem Abstreifen gesucht,
@@ -226,7 +228,7 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
         if (schwanz !== 'F') marken.push('rest_ignoriert')
       }
     }
-    return { name: ohneRand(s.slice(0, letzter.index)), cent, marken, artikelnummer }
+    return { name: ohneRand(s.slice(0, letzter.index)), cent, marken, artikelnummer, nummer: nummerText }
   }
 
   // Regel 8: ohne Betrag mit Komma 3 oder 4 Ziffern am Ende hinter einem Wort
@@ -237,7 +239,7 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   if (kennzeichen === null || !/\p{L}/u.test(vorn) || strichDavor(ziffern.index)) return null
   if (!imBlock && kennzeichen[1] === undefined) return null
   marken.push('komma_eingefuegt')
-  return { name: ohneRand(vorn), cent: Number(ziffern[1]), marken, artikelnummer }
+  return { name: ohneRand(vorn), cent: Number(ziffern[1]), marken, artikelnummer, nummer: nummerText }
 }
 
 /** Form 1: die ganze Zeile ist "N [Stk|St] x P" (St seit der Endabnahme, F2). */

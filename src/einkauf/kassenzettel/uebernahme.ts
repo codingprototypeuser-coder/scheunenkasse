@@ -13,9 +13,17 @@
 // Sperre, obwohl die Maske sonst keine Fachregel prueft: Nach dem
 // Zusammenfassen nennt SK042 keine Zettelzeile mehr, an der man etwas aendern
 // koennte. Die Sperre sagt es vorher, mit Satz.
+//
+// PFAND UND NUMMERN (Spez 3.31) reisen mit: Das Pfand einer Position ist die
+// Summe des Pfands ihrer Teile, die Nummern vom Kassenzettel sind alle
+// Nummern ihrer Teile ohne Doppelte, in Leserichtung. Ein Formularteil ohne
+// eingetragenes Pfand zaehlt dabei nicht mit; null ist das Pfand nur, wenn
+// KEIN Teil eines traegt. Eine Zettelzeile traegt immer eines (0 ohne
+// Pfandzeile), ein zusammengefasstes Pfand ist also nie „nicht eingetragen“,
+// sobald der Zettel dabei ist.
 import { flaschenJeEinheit, sichtbareEinheit } from '../einheit'
 import type { Einheit, ErfassungsPosition } from '../typen'
-import { LEERER_TEXT, luecke, traegtEingaben, zeilentextFuer } from '../zeilentext'
+import { LEERER_TEXT, luecke, nummernAusText, traegtEingaben, zeilentextFuer } from '../zeilentext'
 import type { Zeilentext } from '../zeilentext'
 import type { MerkAuftrag } from './typen'
 
@@ -32,6 +40,10 @@ export interface UebernahmeZeile {
   anzahl: number
   preisCent: number
   rabattCent: number
+  /** Das Pfand der Zettelzeile in Cent, 0 ohne Pfandzeile (Spez 3.31). */
+  pfandCent: number
+  /** Die Nummer des Geschaefts vor dem Namen; null = keine gelesen. */
+  artikelnummer: string | null
 }
 
 /** Ein Teil einer Zusammenfassung oder ihr Ergebnis: Einheit, Anzahl, Preis je Einheit. */
@@ -85,6 +97,8 @@ export interface Uebernahme {
   sperren: UebernahmeSperre[]
   /** Summe der Zettelzeilen nach Rabatt; Formularzeilen zaehlen nicht mit. */
   uebernommenCent: number
+  /** Summe des Pfands der Zettelzeilen (Spez 3.31); Formularzeilen zaehlen nicht mit. */
+  uebernommenPfandCent: number
 }
 
 /**
@@ -99,6 +113,8 @@ export interface ZettelErgebnis {
   lieferantId: string
   lieferdatum: string
   merken: MerkAuftrag | null
+  /** Das Leergut vom Zettel, ohne Vorzeichen; 0 ohne Leergutzeile (Spez 3.31). */
+  leergutCent: number
 }
 
 /** Ein Teil samt Herkunft: vor und nach dem Zeilenrabatt. */
@@ -108,6 +124,10 @@ interface Quelle {
   rabattCent: number
   /** Regel 1 hat aus der Zeile eine Packung gemacht (Einheit oder Anzahl geaendert). */
   umgeformt: boolean
+  /** Pfand des Teils; null = an der Formularzeile nicht eingetragen (Spez 3.31). */
+  pfandCent: number | null
+  /** Nummern vom Kassenzettel des Teils, in Leserichtung. */
+  nummern: string[]
 }
 
 interface Gruppe {
@@ -171,6 +191,7 @@ export function uebernimm(
 ): Uebernahme {
   const sperren = new Set<UebernahmeSperre>()
   let uebernommenCent = 0
+  let uebernommenPfandCent = 0
 
   // Regel 1, je Zettelzeile. Die Gruppen entstehen in Zettelreihenfolge; die
   // Map behaelt die Reihenfolge des ersten Auftretens.
@@ -190,6 +211,7 @@ export function uebernimm(
     const quelle = nachRabatt(zeile, gruppe.kastengroesse)
     if (quelle.nach.preisCent < 0) sperren.add('preis')
     uebernommenCent += quelle.nach.anzahl * quelle.nach.preisCent
+    uebernommenPfandCent += zeile.pfandCent
     gruppe.zettel.push(quelle)
   }
 
@@ -216,7 +238,14 @@ export function uebernimm(
         plaetze.push({ art: 'bleibt', position })
         continue
       }
-      gruppe.quellen.push({ vor: teil, nach: teil, rabattCent: 0, umgeformt: false })
+      gruppe.quellen.push({
+        vor: teil,
+        nach: teil,
+        rabattCent: 0,
+        umgeformt: false,
+        pfandCent: position.pfandCent,
+        nummern: nummernAusText((formular.texte[position.zeilenId] ?? LEERER_TEXT).nummern),
+      })
       verankere(gruppe)
       continue
     }
@@ -257,14 +286,20 @@ export function uebernimm(
 
     const allein = gruppe.quellen.length === 1
     const zeilenId = allein && gruppe.aufgefuellt !== null ? gruppe.aufgefuellt : `z${String(naechsteZeile++)}`
+    const pfandCent = pfandDerTeile(gruppe.quellen)
+    const nummern = [...new Set(gruppe.quellen.flatMap((q) => q.nummern))]
     positionen.push({
       zeilenId,
       artikelId: gruppe.artikelId,
       anzahlGebinde: ergebnis.anzahl,
       preisJeGebindeCent: ergebnis.preisCent,
       einheit: ergebnis.einheit,
+      pfandCent,
     })
-    texte[zeilenId] = zeilentextFuer(ergebnis.einheit, gruppe.kastengroesse, ergebnis.anzahl, ergebnis.preisCent)
+    texte[zeilenId] = zeilentextFuer(ergebnis.einheit, gruppe.kastengroesse, ergebnis.anzahl, ergebnis.preisCent, {
+      pfandCent,
+      nummern,
+    })
 
     // Ein bloss gesenkter Preis bei Anzahl 1 ist keine Zusammenfassung (U3).
     if (!allein || gruppe.quellen.some((q) => q.umgeformt)) {
@@ -284,21 +319,33 @@ export function uebernimm(
     zusammenfassungen,
     sperren: SPERR_REIHENFOLGE.filter((sperre) => sperren.has(sperre)),
     uebernommenCent,
+    uebernommenPfandCent,
   }
+}
+
+/** Das Pfand einer Gruppe: Summe der eingetragenen Teile, null nur ohne jedes (siehe Dateikopf). */
+function pfandDerTeile(quellen: readonly Quelle[]): number | null {
+  const eingetragen = quellen.flatMap((q) => (q.pfandCent === null ? [] : [q.pfandCent]))
+  return eingetragen.length === 0 ? null : eingetragen.reduce((summe, cent) => summe + cent, 0)
 }
 
 /**
  * Regel 3: Stehen alle Zahlenfelder der Zeile leer? Gemessen am Rohtext UND an
  * den gelesenen Werten, weil eine Zeile auch ohne Rohtext hereinkommen kann;
- * eine Zahl an einer der beiden Stellen heisst „angefangen“.
+ * eine Zahl an einer der beiden Stellen heisst „angefangen“. Pfand und
+ * Nummern zaehlen mit (Spez 3.31): Die aufgefuellte Zeile nimmt nur den
+ * Zettelteil auf, ein dort getipptes Pfand ginge sonst still verloren.
  */
 function zahlenfelderLeer(position: ErfassungsPosition, text: Zeilentext): boolean {
   return (
     text.anzahl === '' &&
     text.preis === '' &&
     text.packung === '' &&
+    text.pfand === '' &&
+    text.nummern.trim() === '' &&
     position.anzahlGebinde === null &&
     position.preisJeGebindeCent === null &&
+    position.pfandCent === null &&
     !(position.einheit.art === 'packung' && position.einheit.groesse !== null)
   )
 }
@@ -328,11 +375,19 @@ function nachRabatt(zeile: UebernahmeZeile, kastengroesse: number): Quelle {
   const je = flaschenJe(zeile.einheit, kastengroesse, zeile.artikelId)
   if (je < KLEINSTE_PACKUNG) throw new Error(`packungsgroesse unter 1: ${zeile.artikelId}`)
   const vor: Teil = { einheit: zeile.einheit, anzahl: zeile.anzahl, preisCent: zeile.preisCent }
-  if (zeile.rabattCent === 0) return { vor, nach: vor, rabattCent: 0, umgeformt: false }
+  const zusatz = { pfandCent: zeile.pfandCent, nummern: zeile.artikelnummer === null ? [] : [zeile.artikelnummer] }
+  if (zeile.rabattCent === 0) return { vor, nach: vor, rabattCent: 0, umgeformt: false, ...zusatz }
   if (zeile.anzahl === 1) {
-    return { vor, nach: { ...vor, preisCent: zeile.preisCent - zeile.rabattCent }, rabattCent: zeile.rabattCent, umgeformt: false }
+    return {
+      vor,
+      nach: { ...vor, preisCent: zeile.preisCent - zeile.rabattCent },
+      rabattCent: zeile.rabattCent,
+      umgeformt: false,
+      ...zusatz,
+    }
   }
   return {
+    ...zusatz,
     vor,
     nach: {
       einheit: { art: 'packung', groesse: zeile.anzahl * je },

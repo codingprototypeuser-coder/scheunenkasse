@@ -128,7 +128,7 @@ describe('positionenReducer', () => {
   describe('ersetzen (Uebernahme eines Kassenzettels)', () => {
     const NEU: ErfassungsPosition[] = [{
       zeilenId: 'z7', artikelId: 'a1', anzahlGebinde: 1, preisJeGebindeCent: 2133,
-      einheit: { art: 'packung', groesse: 30 },
+      einheit: { art: 'packung', groesse: 30 }, pfandCent: null,
     }]
 
     it('uebernimmt die Liste und setzt naechsteZeile auf das groessere von alt und neu', () => {
@@ -152,7 +152,7 @@ describe('positionenReducer', () => {
 
     it('ergibt bei leerer Liste genau eine frische leere Zeile, ab dem groesseren Zaehler', () => {
       const leereZeile = (zeilenId: string): ErfassungsPosition => ({
-        zeilenId, artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' },
+        zeilenId, artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' }, pfandCent: null,
       })
 
       const altGroesser = positionenReducer(

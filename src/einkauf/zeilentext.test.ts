@@ -3,7 +3,7 @@ import { leseGeldfeld } from '../components/geldwert'
 import { leseGanzzahl } from '../lib/ganzzahl'
 import { LEERE_POSITIONEN } from './positionenReducer'
 import type { ErfassungsPosition } from './typen'
-import { LEERER_TEXT, luecke, traegtEingaben, zeilentextFuer } from './zeilentext'
+import { LEERER_TEXT, luecke, nummernAusText, traegtEingaben, zeilentextFuer } from './zeilentext'
 
 const LEERE_ZEILE = LEERE_POSITIONEN.positionen[0]!
 
@@ -16,6 +16,9 @@ describe('zeilentextFuer', () => {
       packung: '6',
       anzahlUnter: 'packung',
       preisUnter: 'packung',
+      pfand: '',
+      pfandFehler: null,
+      nummern: '',
     })
   })
 
@@ -27,6 +30,9 @@ describe('zeilentextFuer', () => {
       packung: '',
       anzahlUnter: 'kasten',
       preisUnter: 'kasten',
+      pfand: '',
+      pfandFehler: null,
+      nummern: '',
     })
   })
 
@@ -74,7 +80,7 @@ describe('traegtEingaben', () => {
 
 describe('luecke', () => {
   const VOLL: ErfassungsPosition = {
-    zeilenId: 'z1', artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: { art: 'kasten' },
+    zeilenId: 'z1', artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: { art: 'kasten' }, pfandCent: null,
   }
 
   it('nennt die erste fehlende Angabe in Leserichtung', () => {
@@ -87,5 +93,31 @@ describe('luecke', () => {
   it('ist null fuer eine vollstaendige Zeile', () => {
     expect(luecke(VOLL)).toBeNull()
     expect(luecke({ ...VOLL, einheit: { art: 'packung', groesse: 6 } })).toBeNull()
+  })
+})
+
+describe('Pfand und Nummern (Spez 3.31)', () => {
+  it('zerlegt die Nummern an Kommas, getrimmt, ohne Leeres und ohne Doppelte', () => {
+    expect(nummernAusText(' 24224, ,24225 ,24224 ')).toEqual(['24224', '24225'])
+    expect(nummernAusText('   ')).toEqual([])
+  })
+
+  it('zaehlt ein Pfand und eine Nummer als Eingabe', () => {
+    expect(traegtEingaben(LEERE_ZEILE, { ...LEERER_TEXT, pfand: '0' })).toBe(true)
+    expect(traegtEingaben(LEERE_ZEILE, { ...LEERER_TEXT, nummern: '1' })).toBe(true)
+    expect(traegtEingaben(LEERE_ZEILE, { ...LEERER_TEXT, nummern: '  ' })).toBe(false)
+  })
+
+  it('ein leeres Pfand ist keine Luecke', () => {
+    const voll: ErfassungsPosition = {
+      zeilenId: 'z1', artikelId: 'a1', anzahlGebinde: 1, preisJeGebindeCent: 100, einheit: { art: 'kasten' }, pfandCent: null,
+    }
+    expect(luecke(voll)).toBeNull()
+  })
+
+  it('schreibt Pfand und Nummern einer uebernommenen Zeile', () => {
+    const text = zeilentextFuer({ art: 'kasten' }, 24, 1, 1599, { pfandCent: 330, nummern: ['24224', '24225'] })
+    expect(text.pfand).toBe('3,30')
+    expect(text.nummern).toBe('24224, 24225')
   })
 })

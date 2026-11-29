@@ -57,9 +57,13 @@ function mit(marken: readonly Lesemarke[], ...mehr: readonly (readonly Lesemarke
 function baue(zeilen: readonly LeseZeile[], erstesNr: number): ZettelPosten[] {
   let anzahl = 0
   let name = ''
+  // Die Nummer des Geschaefts, wenn die Vorlage sie als Gruppe `nummer` liest
+  // (Spez 3.31); sonst keine.
+  let nummer: string | null = null
   for (const z of zeilen) {
     name = z.gruppen.name ?? name
     anzahl = z.gruppen.anzahl === undefined ? anzahl : Number(z.gruppen.anzahl)
+    nummer = z.gruppen.nummer ?? nummer
   }
   const einzel = feldVon(zeilen, 'einzel')
   const pfandJe = feldVon(zeilen, 'pfandJe')
@@ -122,6 +126,7 @@ function baue(zeilen: readonly LeseZeile[], erstesNr: number): ZettelPosten[] {
     gehoertZu: null,
     packungsvorschlag: packungAusText(text),
     marken: warePasst || M === null ? markeWare : mit(markeWare, ['menge_passt_nicht']),
+    artikelnummer: nummer,
   })
   if (p > 0) {
     const pfandPasst = p === P && pfandJe !== null
@@ -136,6 +141,7 @@ function baue(zeilen: readonly LeseZeile[], erstesNr: number): ZettelPosten[] {
       gehoertZu: erstesNr,
       packungsvorschlag: null,
       marken: pfandPasst ? markePfand : mit(markePfand, ['menge_passt_nicht']),
+      artikelnummer: null,
     })
   }
   return posten

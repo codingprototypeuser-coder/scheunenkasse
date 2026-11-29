@@ -9,7 +9,7 @@ import type { ZettelPosten } from './typen'
 // Korrektur, keine Zugehoerigkeit, kein Packungsvorschlag, keine Marke. Die
 // Rohzeilen (`roh`) prueft ein eigener Fall.
 
-type Zusatz = Partial<Pick<ZettelPosten, 'menge' | 'korrektur' | 'gehoertZu' | 'packungsvorschlag' | 'marken'>>
+type Zusatz = Partial<Pick<ZettelPosten, 'menge' | 'korrektur' | 'gehoertZu' | 'packungsvorschlag' | 'marken' | 'artikelnummer'>>
 
 const posten = (nr: number, art: ZettelPosten['art'], text: string, betragCent: number, zusatz: Zusatz = {}) => ({
   nr,
@@ -21,6 +21,7 @@ const posten = (nr: number, art: ZettelPosten['art'], text: string, betragCent: 
   korrektur: null,
   gehoertZu: null,
   packungsvorschlag: null,
+  artikelnummer: null,
   marken: [],
   ...zusatz,
 })
@@ -98,11 +99,12 @@ describe('leseZettel an den Fixtures', () => {
     const z = leseZettel(FIXTUREN['hoffmann-links'])
     expect(z.posten).toEqual([
       posten(0, 'ware', 'AXeET Schuuulz Bier 0,331', 5095, {
+        artikelnummer: '139812',
         korrektur: { betragCent: 5995, anzahl: 5, einzelCent: 1199 },
         marken: ['name_aus_vorzeile', 'menge_passt_nicht'],
       }),
-      posten(1, 'pfand', 'Pfandf]asche 100x0.08', 800, { gehoertZu: 0 }),
-      posten(2, 'pfand', 'Pfandkasten 5x1.50', 750, { gehoertZu: 0 }),
+      posten(1, 'pfand', 'Pfandf]asche 100x0.08', 800, { gehoertZu: 0, artikelnummer: '000900' }),
+      posten(2, 'pfand', 'Pfandkasten 5x1.50', 750, { gehoertZu: 0, artikelnummer: '000905' }),
     ])
     expect(z.summeCent).toBe(7545)
     expect(z.summeQuelle).toBe('summenzeile')
@@ -118,8 +120,8 @@ describe('leseZettel an den Fixtures', () => {
         packungsvorschlag: 20,
         marken: ['name_aus_vorzeile', 'menge_abgeleitet'],
       }),
-      posten(1, 'pfand', 'Pfandflasche 80x0.08', 640, { gehoertZu: 0 }),
-      posten(2, 'pfand', 'Pfandkasten 4x1.50', 600, { gehoertZu: 0 }),
+      posten(1, 'pfand', 'Pfandflasche 80x0.08', 640, { gehoertZu: 0, artikelnummer: '000900' }),
+      posten(2, 'pfand', 'Pfandkasten 4x1.50', 600, { gehoertZu: 0, artikelnummer: '4000905' }),
     ])
     expect(z.summeCent).toBe(6036)
     expect(z.summeQuelle).toBe('summenzeile')

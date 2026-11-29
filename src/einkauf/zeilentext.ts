@@ -55,6 +55,14 @@ export interface Zeilentext {
   // gehen mit dem Rohtext, nach dem Speichern also mit `setTexte({})`.
   anzahlUnter: Einheit['art'] | null
   preisUnter: Einheit['art'] | null
+  // Spez 3.31: der Rohtext des Feldes „Pfand für diese Zeile“ samt Satz des
+  // Geldfelds, wie beim Preis. Leer heisst „nicht eingetragen“.
+  pfand: string
+  pfandFehler: string | null
+  // Spez 3.31: die Nummern vom Kassenzettel, wie sie im Feld stehen, mehrere
+  // mit Komma getrennt. Erst beim Speichern werden sie zerlegt
+  // (nummernAusText); bis dahin bleibt ein halb getipptes Komma stehen.
+  nummern: string
 }
 
 export const LEERER_TEXT: Zeilentext = {
@@ -64,6 +72,9 @@ export const LEERER_TEXT: Zeilentext = {
   packung: '',
   anzahlUnter: null,
   preisUnter: null,
+  pfand: '',
+  pfandFehler: null,
+  nummern: '',
 }
 
 /**
@@ -77,8 +88,26 @@ export function traegtEingaben(position: ErfassungsPosition, text: Zeilentext): 
     position.artikelId !== null ||
     text.anzahl !== '' ||
     text.preis !== '' ||
-    text.packung !== ''
+    text.packung !== '' ||
+    text.pfand !== '' ||
+    text.nummern.trim() !== ''
   )
+}
+
+/**
+ * Die Nummern vom Kassenzettel aus ihrem Feld: an Kommas getrennt, getrimmt,
+ * ohne leere Stuecke und ohne Doppelte, in der Reihenfolge, in der sie
+ * stehen (Spez 3.31). Die Grenzen (hoechstens 20, je 1 bis 40 Zeichen)
+ * prueft die Datenbank mit Satz (SK042).
+ */
+export function nummernAusText(text: string): string[] {
+  const stuecke = text.split(',').map((s) => s.trim()).filter((s) => s !== '')
+  return [...new Set(stuecke)]
+}
+
+/** Die Gegenrichtung fuer eine uebernommene Zeile: „24224, 24225“. */
+export function nummernAlsText(nummern: readonly string[]): string {
+  return nummern.join(', ')
 }
 
 /**
@@ -115,7 +144,13 @@ export function luecke(position: ErfassungsPosition): Luecke | null {
  * leseGeldfeld auf den Cent genau zurueck; das Packungsfeld traegt nur bei
  * einer Packung die Groesse.
  */
-export function zeilentextFuer(einheit: Einheit, kastengroesse: number, anzahl: number, preisCent: number): Zeilentext {
+export function zeilentextFuer(
+  einheit: Einheit,
+  kastengroesse: number,
+  anzahl: number,
+  preisCent: number,
+  zusatz: { pfandCent: number | null; nummern: readonly string[] } = { pfandCent: null, nummern: [] },
+): Zeilentext {
   const sichtbar = sichtbareEinheit(einheit, kastengroesse)
   return {
     anzahl: String(anzahl),
@@ -124,5 +159,8 @@ export function zeilentextFuer(einheit: Einheit, kastengroesse: number, anzahl: 
     packung: einheit.art === 'packung' && einheit.groesse !== null ? String(einheit.groesse) : '',
     anzahlUnter: sichtbar,
     preisUnter: sichtbar,
+    pfand: zusatz.pfandCent === null ? '' : centAlsDezimal(zusatz.pfandCent),
+    pfandFehler: null,
+    nummern: nummernAlsText(zusatz.nummern),
   }
 }

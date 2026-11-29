@@ -109,6 +109,16 @@ describe('Einkauf erfassen: Rueckweg (3.30)', () => {
     expect(anzahlFeld().value).toBe('2')
   })
 
+  it('fragt auch, wenn nur das Leergut eingetragen ist (Spez 3.31)', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText('Leergut zurück (freiwillig)'), { target: { value: '3,30' } })
+
+    fireEvent.click(rueckweg())
+
+    expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
+    expect(standort()).toBe('/verwaltung/einkauf/neu')
+  })
+
   it('fuehrt nach „Trotzdem verlassen“ zur Liste', async () => {
     await baue()
     trageEtwasEin()

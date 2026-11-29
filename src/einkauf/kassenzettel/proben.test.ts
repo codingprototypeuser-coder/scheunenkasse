@@ -110,6 +110,7 @@ describe('stimmtStreng', () => {
     korrektur: null,
     gehoertZu: art === 'pfand' ? 0 : null,
     packungsvorschlag: null,
+    artikelnummer: null,
     marken: [],
   })
   const zettel = (

@@ -34,12 +34,13 @@ import { KassenzettelErfassung } from '../../einkauf/kassenzettel/KassenzettelEr
 import type { GetraenkNeuEingabe } from '../../einkauf/kassenzettel/typen'
 import type { ZettelErgebnis } from '../../einkauf/kassenzettel/uebernahme'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
-import { LEERER_TEXT, luecke, traegtEingaben } from '../../einkauf/zeilentext'
+import { LEERER_TEXT, luecke, nummernAusText, traegtEingaben } from '../../einkauf/zeilentext'
 import type { Zeilentext } from '../../einkauf/zeilentext'
 import { artikelName } from '../../lib/artikelname'
 import { heuteBerlin } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
+import { centAlsDezimal } from '../../lib/money'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -95,6 +96,15 @@ const SATZ_ARTIKEL = 'Bitte in jeder Position ein Getränk wählen.'
 const SATZ_PACKUNG = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
 const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl als ganze Zahl eintragen.'
 const SATZ_PREIS = 'Bitte in jeder Position den Preis eintragen.'
+// Spez 3.31: Ein Pfand oder Leergut, das sich nicht lesen laesst, ginge sonst
+// still als „nicht eingetragen“ hinaus. Ein leeres Feld ist dagegen erlaubt.
+const SATZ_PFAND = 'Bitte jedes Pfand als Betrag eintragen oder das Feld leeren.'
+const SATZ_LEERGUT = 'Bitte das Leergut als Betrag eintragen oder das Feld leeren.'
+
+/** Ein Geldfeld, in dem etwas steht, das sich nicht lesen laesst. */
+function unlesbar(text: string): boolean {
+  return text.trim() !== '' && lesePreis(text) === null
+}
 
 /**
  * Der Satz der Navigationssperre. Er steht in der Rueckfrage der Shell
@@ -213,6 +223,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
   const [liste, verteile] = useReducer(positionenReducer, LEERE_POSITIONEN)
   const [texte, setTexte] = useState<Record<string, Zeilentext>>({})
+  // Spez 3.31: das Leergut des ganzen Einkaufs, als Rohtext wie der Preis.
+  // Leer heisst „nicht eingetragen“, 0 heisst „kein Leergut“.
+  const [leergutText, setLeergutText] = useState('')
+  const [leergutFehler, setLeergutFehler] = useState<string | null>(null)
 
   const [laeuft, setLaeuft] = useState(false)
   const [meldung, setMeldung] = useState<string | null>(null)
@@ -327,6 +341,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   if (zeilen.some((zeile) => zeile.luecke === 'packung')) gruende.push(SATZ_PACKUNG)
   if (zeilen.some((zeile) => zeile.luecke === 'anzahl')) gruende.push(SATZ_ANZAHL)
   if (zeilen.some((zeile) => zeile.luecke === 'preis')) gruende.push(SATZ_PREIS)
+  if (zeilen.some((zeile) => unlesbar(zeile.text.pfand))) gruende.push(SATZ_PFAND)
+  if (unlesbar(leergutText)) gruende.push(SATZ_LEERGUT)
 
   const gesperrt = gruende.length > 0
 
@@ -344,7 +360,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * Wache an der Summe darunter: Eine solche Zeile zaehlt dort nicht mit, wie
    * jede andere unfertige Zeile auch.
    */
-  const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position, kastengroesse }) =>
+  const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position, kastengroesse, text }) =>
     position.artikelId === null ||
     position.anzahlGebinde === null ||
     position.preisJeGebindeCent === null ||
@@ -356,8 +372,16 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             anzahlGebinde: position.anzahlGebinde,
             preisJeGebindeCent: position.preisJeGebindeCent,
             gebindeGroesse: gebindeGroesseFuer(position.einheit, kastengroesse),
+            pfandCent: position.pfandCent,
+            artikelnummern: nummernAusText(text.nummern),
           },
         ],
+  )
+  const leergutCent = lesePreis(leergutText)
+  const pfandSumme = fertigePositionen.reduce((summe, position) => summe + (position.pfandCent ?? 0), 0)
+  const wareSumme = fertigePositionen.reduce(
+    (summe, position) => summe + position.anzahlGebinde * position.preisJeGebindeCent,
+    0,
   )
 
   /*
@@ -380,7 +404,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Etwas erfasst heisst: In einer Zeile steht ein Artikel oder ein Zeichen in
   // einem der Zahlenfelder (siehe traegtEingaben). Lieferant und Datum allein
   // sind kein Lieferschein — das Datum ist sogar vorbelegt.
-  const etwasErfasst = zeilen.some((zeile) => traegtEingaben(zeile.position, zeile.text))
+  const etwasErfasst =
+    zeilen.some((zeile) => traegtEingaben(zeile.position, zeile.text)) || leergutText.trim() !== ''
 
   // Eine abgeleitete Marke und nicht zwei Abhaengigkeiten: Waehrend eines
   // laufenden Versuchs ist ohnehin etwas erfasst, und getrennt gefuehrt
@@ -445,6 +470,14 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     const { uebernahme, lieferantId: fuer, merken } = ergebnis
     verteile({ art: 'ersetzen', positionen: uebernahme.positionen, naechsteZeile: uebernahme.naechsteZeile })
     setTexte(uebernahme.texte)
+    // Das Leergut vom Zettel (Spez 3.31): in ein leeres Feld, sonst zum
+    // stehenden Betrag dazu, centgenau wie die Positionen. Ein unlesbares
+    // Feld bleibt, wie es ist; sein Sperrgrund steht am Knopf.
+    setLeergutText((bisher) => {
+      if (bisher.trim() === '') return centAlsDezimal(ergebnis.leergutCent)
+      const stehend = lesePreis(bisher)
+      return stehend === null || ergebnis.leergutCent === 0 ? bisher : centAlsDezimal(stehend + ergebnis.leergutCent)
+    })
     setLieferantId(fuer)
     setLieferdatum(ergebnis.lieferdatum)
     setZettel(null)
@@ -543,6 +576,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         wareneingangId: vorgangId,
         lieferantId,
         lieferdatum,
+        leergutCent,
         positionen: fertigePositionen,
       })
 
@@ -583,6 +617,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       // Ballast — und bliebe eine alte Kennung doch einmal stehen, stuende im
       // Feld ein Preis, den niemand fuer diesen Beleg getippt hat.
       setTexte({})
+      setLeergutText('')
+      setLeergutFehler(null)
     } catch (unbekannt) {
       /*
        * Der Satz des Datenmoduls unveraendert (Ruling R25): bucheWareneingang
@@ -1134,6 +1170,41 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       }}
                     />
 
+                    {/* Spez 3.31: das Pfand der GANZEN Zeile, nicht je
+                        Kasten. Freiwillig: leer heisst „nicht eingetragen“,
+                        0 heisst „kein Pfand“. */}
+                    <Geldfeld
+                      beschriftung="Pfand für diese Zeile (freiwillig)"
+                      wert={zeile.text.pfand}
+                      fehler={zeile.text.pfandFehler}
+                      disabled={laeuft}
+                      onWert={(neu) => {
+                        setzeText(zeilenId, { pfand: neu })
+                        verteile({ art: 'pfandSetzen', zeilenId, pfandCent: lesePreis(neu) })
+                      }}
+                      onFehler={(satz) => {
+                        setzeText(zeilenId, { pfandFehler: satz })
+                      }}
+                    />
+
+                    {/* Spez 3.31: die Nummer des Geschaefts vom Kassenzettel.
+                        „Übernehmen“ traegt sie ein; hier laesst sie sich vor dem
+                        Speichern berichtigen, denn danach ist der Einkauf
+                        unveraenderlich. Mehrere mit Komma. */}
+                    <label className="flex flex-col gap-1">
+                      <span>Nummer vom Kassenzettel (freiwillig)</span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        disabled={laeuft}
+                        className="min-h-touch w-40 rounded-kachel border border-rand bg-flaeche px-3"
+                        value={zeile.text.nummern}
+                        onChange={(e) => {
+                          setzeText(zeilenId, { nummern: e.target.value })
+                        }}
+                      />
+                    </label>
+
                     <Knopf
                       type="button"
                       // Ein Name mit Nummer, sonst heissen zwanzig Knoepfe gleich.
@@ -1207,14 +1278,30 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 von src/lib/money.ts (CLAUDE.md). Die Multiplikation bleibt
                 ganzzahlig — Cent mal Gebinde. */}
             <p className="text-text-schwach">
-              Summe der erfassten Positionen:{' '}
-              <Betrag
-                cent={fertigePositionen.reduce(
-                  (summe, position) => summe + position.anzahlGebinde * position.preisJeGebindeCent,
-                  0,
-                )}
-              />
+              Summe der erfassten Positionen: <Betrag cent={wareSumme} />
             </p>
+
+            {/* Spez 3.31: das Leergut des ganzen Einkaufs. Freiwillig: leer
+                heisst „nicht eingetragen“, 0 heisst „kein Leergut“. */}
+            <div>
+              <Geldfeld
+                beschriftung="Leergut zurück (freiwillig)"
+                wert={leergutText}
+                fehler={leergutFehler}
+                disabled={laeuft}
+                onWert={setLeergutText}
+                onFehler={setLeergutFehler}
+              />
+            </div>
+
+            {/* Was bezahlt wurde, sobald Pfand oder Leergut dasteht: Ware plus
+                Pfand minus Leergut, ganzzahlig in Cent. */}
+            {(pfandSumme > 0 || (leergutCent ?? 0) > 0) && (
+              <p className="text-text-schwach">
+                Pfand: <Betrag cent={pfandSumme} />, Leergut: <Betrag cent={leergutCent ?? 0} />, bezahlt:{' '}
+                <Betrag cent={wareSumme + pfandSumme - (leergutCent ?? 0)} />
+              </p>
+            )}
 
             {laeuft && (
               // Eine Handlung ohne sichtbare Folge ist aus Nutzersicht stilles

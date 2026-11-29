@@ -13,7 +13,7 @@ export const GETRAENKEHAUS_FRIESACK: Vorlage = {
   summe: { woerter: ['ges.-summe'], nie: ['summe ware', 'summe pfand'] },
   davon: { ware: ['summe ware'], pfand: ['summe pfand'] },
   posten: [
-    { art: 'name', muster: new RegExp(String.raw`${VORN}(?:\d{4,6}\s+)?\d{1,3}\s+(?<name>\S.*?)\s+n[1tr]\s*$`, 'iu') },
+    { art: 'name', muster: new RegExp(String.raw`${VORN}(?:(?<nummer>\d{4,6})\s+)?\d{1,3}\s+(?<name>\S.*?)\s+n[1tr]\s*$`, 'iu') },
     {
       art: 'menge',
       muster: new RegExp(String.raw`${VORN}(?<anzahl>\d{1,3})\s?[x×]\s+(?<einzel>${FELD})\s+(?<pfandJe>${FELD})${HINTEN}`, 'iu'),

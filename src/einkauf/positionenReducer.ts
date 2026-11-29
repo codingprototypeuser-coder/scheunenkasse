@@ -16,6 +16,7 @@ function leereZeile(nr: number): ErfassungsPosition {
     anzahlGebinde: null,
     preisJeGebindeCent: null,
     einheit: { art: 'kasten' },
+    pfandCent: null,
   }
 }
 
@@ -53,6 +54,9 @@ export function positionenReducer(
 
     case 'preisSetzen':
       return aendere(zustand, aktion.zeilenId, { preisJeGebindeCent: aktion.preisCent })
+
+    case 'pfandSetzen':
+      return aendere(zustand, aktion.zeilenId, { pfandCent: aktion.pfandCent })
 
     case 'einheitSetzen':
       return aendere(zustand, aktion.zeilenId, { einheit: aktion.einheit })

@@ -14,7 +14,10 @@ export type Lesemarke = 'ziffer_repariert' | 'steuerzeichen_als_ziffer' | 'komma
   | 'betrag_im_namen' | 'posten_passt_nicht'
 
 /** Eine Zeile, zerlegt in Name und Betrag (zerlegeZeile). */
-export interface Zeilenteil { name: string; cent: number; marken: Lesemarke[]; artikelnummer: boolean }
+// `artikelnummer` sagt, OB vorn eine Nummer stand (sie entscheidet, ob die
+// Zeile den wartenden Namen nimmt); `nummer` ist sie selbst, ohne das "#"
+// (Spez 3.31: sie wird am Einkauf gespeichert).
+export interface Zeilenteil { name: string; cent: number; marken: Lesemarke[]; artikelnummer: boolean; nummer: string | null }
 
 /** Eine Mengenzeile wie "2 x 0,19" (leseMengenzeile). */
 export interface Mengenzeile { anzahl: number | null; einzelCent: number; packung: number | null }
@@ -30,6 +33,7 @@ export interface ZettelPosten {
   gehoertZu: number | null        // Pfand und Zeilenrabatt: nr des Warenpostens; null = ohne Posten bzw. Zettelrabatt
   packungsvorschlag: number | null
   marken: Lesemarke[]
+  artikelnummer: string | null    // die Nummer des Geschaefts vor dem Namen, ohne "#"; null = keine gelesen (Spez 3.31)
 }
 
 export interface GelesenerZettel {

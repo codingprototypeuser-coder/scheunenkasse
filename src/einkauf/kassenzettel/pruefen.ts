@@ -410,6 +410,11 @@ export function sperrgruende(zustand: PruefZustand, uebernahme: Uebernahme): str
  * Weggelassene, offene und unvollstaendige fehlen; die unvollstaendigen
  * nennt sperrgruende (Ruling 5, 13). `rabattCent` ist der Zeilenrabatt als
  * Betrag ohne Vorzeichen.
+ *
+ * Spez 3.31: `pfandCent` ist das Pfand, das der Leser dieser Zeile
+ * zugeordnet hat (zeilenpfandCent), 0 ohne Pfandzeile: Der Zettel nennt das
+ * Pfand vollstaendig, eine fehlende Zeile heisst „kein Pfand“ und nicht
+ * „nicht eingetragen“. `artikelnummer` ist die Nummer des Geschaefts.
  */
 export function uebernahmeZeilen(zustand: PruefZustand, zettel: GelesenerZettel): UebernahmeZeile[] {
   return zustand.zeilen.flatMap((wahl) => {
@@ -423,7 +428,43 @@ export function uebernahmeZeilen(zustand: PruefZustand, zettel: GelesenerZettel)
       anzahl: erfasst.anzahl,
       preisCent: erfasst.preisCent,
       rabattCent: zeilenrabattCent(zettel, wahl.nr),
+      pfandCent: zeilenpfandCent(zettel, wahl.nr),
+      artikelnummer: zettel.posten.find((posten) => posten.nr === wahl.nr)?.artikelnummer ?? null,
     }]
+  })
+}
+
+/**
+ * Das Leergut des Zettels (Spez 3.31): die Pfandzeilen mit negativem Betrag,
+ * als Betrag ohne Vorzeichen. Der Leser haengt sie an keine Ware
+ * (lesen.ts, Regel 8); sie gehoeren zum ganzen Einkauf.
+ */
+export function leergutCent(zettel: GelesenerZettel): number {
+  return zettel.posten
+    .filter((posten) => posten.art === 'pfand' && posten.betragCent < 0)
+    .reduce((summe, posten) => summe + Math.abs(posten.betragCent), 0)
+}
+
+/**
+ * Gibt es Pfand, das mit keiner uebernommenen Zeile hineingeht (Spez 3.31)?
+ * Positives Pfand ohne Warenzeile darueber, oder an einer Zeile, die
+ * weggelassen, offen oder unvollstaendig ist. Es bleibt im „ohne {Liste}“.
+ */
+export function pfandOhneZeile(zustand: PruefZustand, zettel: GelesenerZettel): boolean {
+  const uebernommen = new Set(uebernahmeZeilenNr(zustand))
+  return zettel.posten.some(
+    (posten) =>
+      posten.art === 'pfand' &&
+      posten.betragCent > 0 &&
+      (posten.gehoertZu === null || !uebernommen.has(posten.gehoertZu)),
+  )
+}
+
+/** Die nr der Zeilen, die uebernahmeZeilen liefert, mit derselben Bedingung. */
+function uebernahmeZeilenNr(zustand: PruefZustand): number[] {
+  return zustand.zeilen.flatMap((wahl) => {
+    if (wahl.weggelassen || wahl.artikelId === null) return []
+    return erfasse(wahl).art === 'luecke' ? [] : [wahl.nr]
   })
 }
 
@@ -468,6 +509,18 @@ function postenBetragVon(zettel: GelesenerZettel, nr: number): number {
   // Zustand und Zettel gehoeren zusammen (startZustand); sonst Programmierfehler.
   if (posten === undefined) throw new Error(`posten fehlt: ${String(nr)}`)
   return posten.betragCent
+}
+
+/**
+ * Das Pfand einer Warenzeile: ihre positiven Pfandzeilen (Spez 3.31). Der
+ * Betrag ist `betragCent`; eine Pfandzeile traegt nie eine Korrektur
+ * (lesen.ts und vorlagenleser.ts setzen sie auf null), die Probe „davon
+ * Pfand“ in proben.ts rechnet also mit demselben Betrag.
+ */
+function zeilenpfandCent(zettel: GelesenerZettel, nr: number): number {
+  return zettel.posten
+    .filter((posten) => posten.art === 'pfand' && posten.betragCent > 0 && posten.gehoertZu === nr)
+    .reduce((summe, posten) => summe + posten.betragCent, 0)
 }
 
 function zeilenrabattCent(zettel: GelesenerZettel, nr: number): number {
@@ -597,14 +650,16 @@ function zetteltextVon(zettel: GelesenerZettel, nr: number): string {
 }
 
 /**
- * Was der Satz „Übernommen werden …, ohne {Liste}.“ auslaesst: „Pfand“,
- * „Rabatt auf den ganzen Kassenzettel“ und „weggelassene Zeilen“, mit Komma,
- * das letzte mit „und“. Ohne eines davon ''. Ein Zeilenrabatt zaehlt nicht:
- * Er geht mit seiner Zeile hinein.
+ * Was der Satz „Übernommen werden …, ohne {Liste}.“ auslaesst: „Pfand ohne
+ * übernommenes Getränk“, „Rabatt auf den ganzen Kassenzettel“ und
+ * „weggelassene Zeilen“, mit Komma, das letzte mit „und“. Ohne eines davon
+ * ''. Ein Zeilenrabatt zaehlt nicht: Er geht mit seiner Zeile hinein. Pfand
+ * und Leergut gehen seit Spez 3.31 mit hinein; ausgelassen wird nur Pfand,
+ * das keine uebernommene Zeile findet (pfandOhneZeile).
  */
 export function ohneListe(zettel: GelesenerZettel, zustand: PruefZustand): string {
   const teile: string[] = []
-  if (zettel.posten.some((posten) => posten.art === 'pfand')) teile.push('Pfand')
+  if (pfandOhneZeile(zustand, zettel)) teile.push('Pfand ohne übernommenes Getränk')
   if (zettel.posten.some((posten) => posten.art === 'rabatt' && posten.gehoertZu === null)) {
     teile.push('Rabatt auf den ganzen Kassenzettel')
   }

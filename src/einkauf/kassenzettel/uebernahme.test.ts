@@ -14,13 +14,13 @@ const FLASCHE = { art: 'flasche' } as const
 const packung = (groesse: number | null): Einheit => ({ art: 'packung', groesse })
 
 function zeile(artikelId: string, einheit: Einheit, anzahl: number, preisCent: number, rabattCent = 0): UebernahmeZeile {
-  return { artikelId, einheit, anzahl, preisCent, rabattCent }
+  return { artikelId, einheit, anzahl, preisCent, rabattCent, pfandCent: 0, artikelnummer: null }
 }
 
 function position(
   zeilenId: string, artikelId: string | null, einheit: Einheit, anzahl: number | null, preisCent: number | null,
 ): ErfassungsPosition {
-  return { zeilenId, artikelId, anzahlGebinde: anzahl, preisJeGebindeCent: preisCent, einheit }
+  return { zeilenId, artikelId, anzahlGebinde: anzahl, preisJeGebindeCent: preisCent, einheit, pfandCent: null }
 }
 
 /** Das leere Formular: eine leere Zeile z1, naechsteZeile 2. */
@@ -36,11 +36,11 @@ describe('uebernimm', () => {
     const e = uebernimm(LEER, [zeile('A', KASTEN, 1, 1599), zeile('A', FLASCHE, 6, 89)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: { art: 'packung', groesse: 30 } },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: { art: 'packung', groesse: 30 }, pfandCent: 0 },
     ])
     expect(e.naechsteZeile).toBe(3)
     expect(e.texte).toEqual({
-      z2: { anzahl: '1', preis: '21,33', preisFehler: null, packung: '30', anzahlUnter: 'packung', preisUnter: 'packung' },
+      z2: { anzahl: '1', preis: '21,33', preisFehler: null, packung: '30', anzahlUnter: 'packung', preisUnter: 'packung', pfand: '0,00', pfandFehler: null, nummern: '' },
     })
     const z = einzige(e.zusammenfassungen)
     expect(z).toEqual({
@@ -58,7 +58,7 @@ describe('uebernimm', () => {
     const e = uebernimm(LEER, [zeile('A', FLASCHE, 3, 99, 25)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 272, einheit: packung(3) },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 272, einheit: packung(3), pfandCent: 0 },
     ])
     const z = einzige(e.zusammenfassungen)
     expect(z).toEqual({
@@ -75,7 +75,7 @@ describe('uebernimm', () => {
     const e = uebernimm(LEER, [zeile('A', FLASCHE, 1, 99, 10)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 89, einheit: FLASCHE },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 89, einheit: FLASCHE, pfandCent: 0 },
     ])
     expect(e.zusammenfassungen).toEqual([])
     expect(e.uebernommenCent).toBe(89)
@@ -85,7 +85,7 @@ describe('uebernimm', () => {
     const e = uebernimm(LEER, [zeile('A', KASTEN, 2, 1599), zeile('A', KASTEN, 1, 1599)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: KASTEN },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     ])
     const z = einzige(e.zusammenfassungen)
     expect(zusammenfassungSatz(z, 24)).toBe(
@@ -105,7 +105,7 @@ describe('uebernimm', () => {
     const e = uebernimm(formular, [zeile('A', FLASCHE, 6, 89)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: packung(30) },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: packung(30), pfandCent: 0 },
     ])
     expect(Object.keys(e.texte)).toEqual(['z2'])
     expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 24)).toBe(
@@ -124,9 +124,9 @@ describe('uebernimm', () => {
     const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     ])
-    expect(e.texte).toEqual({ z1: zeilentextFuer(KASTEN, 24, 1, 1599) })
+    expect(e.texte).toEqual({ z1: zeilentextFuer(KASTEN, 24, 1, 1599, { pfandCent: 0, nummern: [] }) })
     expect(e.naechsteZeile).toBe(2)
     expect(e.zusammenfassungen).toEqual([])
     expect(e.uebernommenCent).toBe(1599)
@@ -141,7 +141,7 @@ describe('uebernimm', () => {
     expect(e.positionen).toHaveLength(2)
     expect(e.positionen[0]).toBe(z2)
     expect(e.positionen[1]).toEqual(
-      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     )
     expect(e.texte.z2).toBe(text2)
     expect(e.naechsteZeile).toBe(4)
@@ -152,7 +152,7 @@ describe('uebernimm', () => {
     expect(e.sperren).toEqual(['flaschen'])
     // Unter der Sperre steht das Ergebnis trotzdem da: die Sperre ist das Signal, kein Wurf.
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 5100, einheit: packung(10000) },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 5100, einheit: packung(10000), pfandCent: 0 },
     ])
   })
 
@@ -221,6 +221,7 @@ describe('uebernimm', () => {
     const e = uebernimm(LEER, [], KG)
     expect(e).toEqual({
       positionen: [], texte: {}, naechsteZeile: 2, zusammenfassungen: [], sperren: [], uebernommenCent: 0,
+      uebernommenPfandCent: 0,
     })
   })
 
@@ -244,7 +245,7 @@ describe('uebernimm', () => {
     const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599), zeile('A', FLASCHE, 6, 89)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: packung(30) },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 2133, einheit: packung(30), pfandCent: 0 },
     ])
     expect(e.naechsteZeile).toBe(3)
     expect(Object.keys(e.texte)).toEqual(['z2'])
@@ -254,7 +255,7 @@ describe('uebernimm', () => {
     const e = uebernimm(LEER, [zeile('A', FLASCHE, 3, 99, 25), zeile('A', FLASCHE, 6, 89)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 806, einheit: packung(9) },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 806, einheit: packung(9), pfandCent: 0 },
     ])
     const z = einzige(e.zusammenfassungen)
     expect(z).toEqual({
@@ -273,7 +274,7 @@ describe('uebernimm', () => {
     const e = uebernimm(LEER, [zeile('A', FLASCHE, 1, 99, 10), zeile('A', FLASCHE, 1, 89)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 89, einheit: FLASCHE },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 89, einheit: FLASCHE, pfandCent: 0 },
     ])
     expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 24)).toBe(
       '1 Flasche und 1 Flasche mit Rabatt zusammengefasst zu 2 Flaschen zu je',
@@ -303,7 +304,7 @@ describe('uebernimm', () => {
     const e = uebernimm(formular, [zeile('B', FLASCHE, 3, 50)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z2', artikelId: 'B', anzahlGebinde: 5, preisJeGebindeCent: 50, einheit: KASTEN },
+      { zeilenId: 'z2', artikelId: 'B', anzahlGebinde: 5, preisJeGebindeCent: 50, einheit: KASTEN, pfandCent: 0 },
     ])
     expect(e.texte.z2?.anzahlUnter).toBe('flasche')
     expect(e.texte.z2?.preisUnter).toBe('flasche')
@@ -324,7 +325,7 @@ describe('uebernimm', () => {
 
     expect(e.positionen).toHaveLength(2)
     expect(e.positionen[0]).toEqual(
-      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     )
     expect(e.positionen[1]).toBe(z2)
     expect(e.texte.z2).toBe(text2)
@@ -342,11 +343,11 @@ describe('uebernimm', () => {
 
     expect(e.positionen).toEqual([
       z1,
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 99, einheit: FLASCHE },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 99, einheit: FLASCHE, pfandCent: 0 },
     ])
     expect(e.positionen[0]).toBe(z1)
     expect(e.texte.z1).toBe(text1)
-    expect(e.texte.z2).toEqual(zeilentextFuer(FLASCHE, 24, 2, 99))
+    expect(e.texte.z2).toEqual(zeilentextFuer(FLASCHE, 24, 2, 99, { pfandCent: 0, nummern: [] }))
     expect(e.naechsteZeile).toBe(3)
     expect(e.zusammenfassungen).toEqual([])
     expect(e.uebernommenCent).toBe(198)
@@ -360,7 +361,7 @@ describe('uebernimm', () => {
 
     expect(e.positionen).toEqual([
       z1,
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     ])
     expect(e.positionen[0]).toBe(z1)
   })
@@ -375,7 +376,7 @@ describe('uebernimm', () => {
 
     // 2 x 24 + 1 x 24 + 6 = 78 Flaschen, 3198 + 1599 + 534 = 5331 Cent.
     expect(e.positionen).toEqual([
-      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 5331, einheit: packung(78) },
+      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 5331, einheit: packung(78), pfandCent: 0 },
     ])
     expect(e.naechsteZeile).toBe(4)
     expect(zusammenfassungSatz(einzige(e.zusammenfassungen), 24)).toBe(
@@ -437,7 +438,7 @@ describe('uebernimm', () => {
     expect(e.positionen[0]).toBe(z1)
     expect(e.texte.z1).toBe(text1)
     expect(e.positionen[1]).toEqual(
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: KASTEN },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     )
     expect(e.zusammenfassungen).toEqual([])
     expect(e.sperren).toEqual([])
@@ -452,7 +453,7 @@ describe('uebernimm', () => {
 
       expect(e.positionen[0]).toBe(z1)
       expect(e.positionen[1]).toEqual(
-        { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: KASTEN },
+        { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 2, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
       )
       expect(e.zusammenfassungen).toEqual([])
     }
@@ -465,7 +466,7 @@ describe('uebernimm', () => {
 
     expect(e.positionen[0]).toBe(z1)
     expect(e.positionen[1]).toEqual(
-      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 6, preisJeGebindeCent: 89, einheit: FLASCHE },
+      { zeilenId: 'z2', artikelId: 'A', anzahlGebinde: 6, preisJeGebindeCent: 89, einheit: FLASCHE, pfandCent: 0 },
     )
     expect(e.zusammenfassungen).toEqual([])
   })
@@ -478,7 +479,7 @@ describe('uebernimm', () => {
     expect(e.positionen).toHaveLength(2)
     expect(e.positionen[0]).toBe(z1)
     expect(e.positionen[1]).toEqual(
-      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: KASTEN },
+      { zeilenId: 'z3', artikelId: 'A', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     )
     expect(e.zusammenfassungen[0]?.teile).toEqual([
       { einheit: KASTEN, anzahl: 1, preisCent: 1599 }, { einheit: KASTEN, anzahl: 2, preisCent: 1599 },
@@ -510,10 +511,10 @@ describe('uebernimm', () => {
     const e = uebernimm(formular, [zeile('A', FLASCHE, 3, 99, 25)], KG)
 
     expect(e.positionen).toEqual([
-      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 272, einheit: packung(3) },
+      { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 272, einheit: packung(3), pfandCent: 0 },
     ])
     expect(e.naechsteZeile).toBe(2)
-    expect(e.texte).toEqual({ z1: zeilentextFuer(packung(3), 24, 1, 272) })
+    expect(e.texte).toEqual({ z1: zeilentextFuer(packung(3), 24, 1, 272, { pfandCent: 0, nummern: [] }) })
     expect(einzige(e.zusammenfassungen)).toEqual({
       artikelId: 'A',
       teile: [{ einheit: FLASCHE, anzahl: 3, preisCent: 99 }],
@@ -566,5 +567,59 @@ describe('SPERRSATZ', () => {
       preis: 'Ein Rabatt ist größer als der Preis seiner Zeile. Bitte Rabatt und Preis prüfen.',
       hoechstpreis: 'Ein Preis liegt über dem Höchstwert für eine Zeile des Einkaufs. Bitte den Preis prüfen.',
     })
+  })
+})
+
+describe('uebernimm: Pfand und Nummern (Spez 3.31)', () => {
+  const mit = (z: UebernahmeZeile, pfandCent: number, artikelnummer: string | null = null): UebernahmeZeile => ({
+    ...z,
+    pfandCent,
+    artikelnummer,
+  })
+
+  it('summiert das Pfand zusammengefasster Zettelzeilen und sammelt ihre Nummern ohne Doppelte', () => {
+    const e = uebernimm(LEER, [
+      mit(zeile('A', KASTEN, 1, 1599), 330, '24224'),
+      mit(zeile('A', FLASCHE, 6, 89), 48, '24225'),
+      mit(zeile('A', FLASCHE, 1, 89), 8, '24225'),
+    ], KG)
+    expect(e.positionen[0]?.pfandCent).toBe(386)
+    expect(e.texte.z2?.pfand).toBe('3,86')
+    expect(e.texte.z2?.nummern).toBe('24224, 24225')
+    expect(e.uebernommenPfandCent).toBe(386)
+  })
+
+  it('eine Zettelzeile ohne Pfandzeile traegt 0, nicht „nicht eingetragen“', () => {
+    const e = uebernimm(LEER, [zeile('A', KASTEN, 1, 1599)], KG)
+    expect(e.positionen[0]?.pfandCent).toBe(0)
+    expect(e.texte.z2?.pfand).toBe('0,00')
+  })
+
+  it('zaehlt das Pfand einer Formularzeile mit und laesst ein nicht eingetragenes weg', () => {
+    const formular = {
+      positionen: [{ ...position('z1', 'A', KASTEN, 1, 1599), pfandCent: 330 }, position('z3', 'B', FLASCHE, 2, 50)],
+      texte: {
+        z1: { ...zeilentextFuer(KASTEN, 24, 1, 1599), pfand: '3,30', nummern: '111' },
+        z3: zeilentextFuer(FLASCHE, 1, 2, 50),
+      },
+      naechsteZeile: 4,
+    }
+    const e = uebernimm(formular, [mit(zeile('A', KASTEN, 1, 1599), 330, '222'), mit(zeile('B', FLASCHE, 1, 50), 25)], KG)
+    expect(e.positionen.map((p) => p.pfandCent)).toEqual([660, 25])
+    expect(e.texte[e.positionen[0]!.zeilenId]?.nummern).toBe('111, 222')
+    // Nur die Zettelzeilen zaehlen in die Uebernahme.
+    expect(e.uebernommenPfandCent).toBe(355)
+  })
+
+  it('fuellt eine Zeile mit getipptem Pfand nicht auf, sonst ginge es verloren', () => {
+    const formular = {
+      positionen: [{ ...position('z1', 'A', KASTEN, null, null), pfandCent: 330 }],
+      texte: { z1: { ...LEERER_TEXT, pfand: '3,30' } },
+      naechsteZeile: 2,
+    }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+    expect(e.positionen).toHaveLength(2)
+    expect(e.positionen[0]?.zeilenId).toBe('z1')
+    expect(e.positionen[0]?.pfandCent).toBe(330)
   })
 })

@@ -17,7 +17,7 @@ import { KassenzettelPruefen } from './KassenzettelPruefen'
 import { namensvorschlagFuer } from './lieferant'
 import { LieferantNeuDialog } from './LieferantNeuDialog'
 import { pruefeZettel, waehleLauf } from './proben'
-import { merkAuftrag, pruefReducer, startZustand, uebernahmeZeilen } from './pruefen'
+import { leergutCent, merkAuftrag, pruefReducer, startZustand, uebernahmeZeilen } from './pruefen'
 import type { PruefAktion } from './pruefen'
 import type {
   GelesenerZettel,
@@ -498,6 +498,7 @@ function Pruefung({
             lieferantId: zustand.lieferantId,
             lieferdatum: zustand.lieferdatum,
             merken: merk.auftrag,
+            leergutCent: leergutCent(zettel),
           })}
         // KassenzettelPruefen fragt selbst zurueck (Task-16-Ruling 18).
         onVerwerfen={onVerwerfen}

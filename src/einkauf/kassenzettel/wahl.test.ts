@@ -18,6 +18,7 @@ function posten(nr: number, art: 'ware' | 'pfand', betragCent: number): ZettelPo
     korrektur: null,
     gehoertZu: art === 'pfand' ? 0 : null,
     packungsvorschlag: null,
+    artikelnummer: null,
     marken: [],
   }
 }

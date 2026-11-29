@@ -11,7 +11,7 @@ import { unterschiedText } from '../../lib/money'
 import { pruefeZettel } from './proben'
 import type { Proben } from './proben'
 import { hinweisZumGeschaeft } from './lieferant'
-import { offenSatz, ohneListe, restware, sperrgruende, zeilenStatus } from './pruefen'
+import { leergutCent, offenSatz, ohneListe, restware, sperrgruende, zeilenStatus } from './pruefen'
 import type { PruefAktion, PruefZustand, ZeilenWahl } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
 import { zusammenfassungSatz } from './uebernahme'
@@ -94,6 +94,7 @@ export function KassenzettelPruefen({
   const proben = pruefeZettel(zettel, korrekturen)
   const liste = ohneListe(zettel, zustand)
   const rest = restware(zustand, zettel)
+  const leergut = leergutCent(zettel)
   const gruende = sperrgruende(zustand, uebernahme)
   const gesperrt = gruende.length > 0
 
@@ -310,6 +311,19 @@ export function KassenzettelPruefen({
             <>
               {' '}
               von <Betrag cent={uebernahme.uebernommenCent + rest.cent} /> Ware
+            </>
+          )}
+          {/* Spez 3.31: Pfand und Leergut gehen mit hinein und stehen
+              deshalb hier, getrennt von der Ware. Ohne beide bleibt der Satz,
+              wie er war. */}
+          {uebernahme.uebernommenPfandCent > 0 && (
+            <>
+              , dazu <Betrag cent={uebernahme.uebernommenPfandCent} /> Pfand
+            </>
+          )}
+          {leergut > 0 && (
+            <>
+              , abzüglich <Betrag cent={leergut} /> Leergut
             </>
           )}
           {liste === '' ? '.' : `, ohne ${liste}.`}

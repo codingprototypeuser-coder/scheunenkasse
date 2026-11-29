@@ -230,6 +230,9 @@ function leseBlock(zeilen: readonly string[]): Block {
       gehoertZu: null,
       packungsvorschlag: null,
       marken,
+      // Nur die Nummer der Betragszeile: Die Vorzeile, deren Namen der Posten
+      // nimmt, ist ein Hinweis und keine Ware mit eigener Nummer.
+      artikelnummer: teil.nummer,
     }
     eintraege.push({
       art: 'posten',

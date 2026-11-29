@@ -14,7 +14,7 @@
 // ein englisches 22007 statt der deutschen SK045-Ablehnung.
 import type { Kassenclient } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
-import type { Bestellzeile, Lieferung, LieferungsFilter } from '../einkauf/typen'
+import type { Bestellzeile, EinkaufBeleg, Lieferung, LieferungsFilter } from '../einkauf/typen'
 import { zuAppError } from '../lib/errors'
 
 const LIEFERUNG_SPALTEN =
@@ -83,16 +83,24 @@ interface BuchenAntwortRoh {
 /**
  * Vertrag aus 20261125140000_lieferung_packung.sql: `gebindeGroesse` ist die
  * Flaschenzahl je Einheit; null heisst Kastengroesse des Getraenks.
+ *
+ * Seit 20261129100000_einkauf_pfand_beleg.sql (Spez 3.31): `pfandCent` ist
+ * das Pfand der ganzen Position, `leergutCent` das zurueckgegebene Leergut
+ * des Einkaufs; null heisst bei beiden „nicht eingetragen“. `artikelnummern`
+ * sind die Nummern vom Kassenzettel, leer heisst „keine“.
  */
 export interface BuchenAuftrag {
   wareneingangId: string
   lieferantId: string
   lieferdatum: string
+  leergutCent: number | null
   positionen: {
     artikelId: string
     anzahlGebinde: number
     preisJeGebindeCent: number
     gebindeGroesse: number | null
+    pfandCent: number | null
+    artikelnummern: readonly string[]
   }[]
 }
 
@@ -111,7 +119,15 @@ export async function bucheWareneingang(client: Kassenclient, auftrag: BuchenAuf
       // JSON-null lehnt die Datenbank mit SK042 ab; ein fehlender Schluessel
       // heisst Kastengroesse des Getraenks. Darum nur setzen, wenn es eine gibt.
       ...(p.gebindeGroesse === null ? {} : { gebinde_groesse: p.gebindeGroesse }),
+      // Ebenso: JSON-null beim Pfand lehnt die Datenbank ab, ein fehlender
+      // Schluessel heisst „nicht eingetragen“. Eine leere Nummernliste wuerde
+      // dort ohnehin zu NULL; sie geht gar nicht erst hinaus.
+      ...(p.pfandCent === null ? {} : { pfand_cent: p.pfandCent }),
+      ...(p.artikelnummern.length === 0 ? {} : { artikelnummern: [...p.artikelnummern] }),
     })),
+    // null ist hier erlaubt und heisst „nicht eingetragen“; der Generator
+    // fuehrt den Parameter nur als optionale Zahl, weil er eine Vorgabe hat.
+    p_leergut_cent: auftrag.leergutCent,
   } satisfies Record<keyof BuchenArgs, unknown>
 
   const { data, error, status } = await client.rpc(
@@ -174,6 +190,71 @@ export async function ladeLieferungen(
     summeCent: z.summe_cent,
     positionen: z.wareneingang_position?.length ?? 0,
   }))
+}
+
+/** Die Rohform der jsonb-Antwort von einkauf_beleg, von Hand gefuehrt wie BuchenAntwortRoh. */
+interface EinkaufBelegRoh {
+  id: string
+  lieferdatum: string
+  erfasst_am: string
+  geschaeft: string
+  person: string
+  ware_cent: number
+  pfand_cent: number | null
+  pfand_unvollstaendig: boolean
+  leergut_cent: number | null
+  positionen: {
+    artikel_id: string
+    bezeichnung: string
+    groesse: string | null
+    anzahl_gebinde: number
+    gebinde_groesse: number
+    preis_je_gebinde_cent: number
+    preis_je_flasche_cent: number
+    pfand_cent: number | null
+    artikelnummern: string[] | null
+  }[]
+}
+
+/**
+ * Ein Einkauf mit allem, was gespeichert ist (Spez 3.31); null, wenn es ihn
+ * nicht gibt (wie ladeInventurBericht). Ueber die RPC und nicht ueber eine
+ * Einbettung: Der Name der Person, die erfasst hat, ist fuer andere Profile
+ * sonst still null.
+ *
+ * Eine Kennung, die keine uuid ist, geht gar nicht erst hinaus: PostgREST
+ * castete sie gegen den Parametertyp und antwortete mit einem englischen
+ * 22P02. Fuer die Seite ist sie dasselbe wie eine unbekannte Kennung.
+ */
+export async function ladeEinkaufBeleg(client: Kassenclient, id: string): Promise<EinkaufBeleg | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
+  const { data, error, status } = await client.rpc('einkauf_beleg', { p_wareneingang_id: id })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  if (data === null || data === undefined) return null
+
+  const roh = data as unknown as EinkaufBelegRoh
+  return {
+    id: roh.id,
+    lieferdatum: roh.lieferdatum,
+    erfasstAm: roh.erfasst_am,
+    geschaeft: roh.geschaeft,
+    person: roh.person,
+    wareCent: roh.ware_cent,
+    pfandCent: roh.pfand_cent,
+    pfandUnvollstaendig: roh.pfand_unvollstaendig,
+    leergutCent: roh.leergut_cent,
+    positionen: roh.positionen.map((p) => ({
+      artikelId: p.artikel_id,
+      bezeichnung: p.bezeichnung,
+      groesse: p.groesse,
+      anzahlGebinde: p.anzahl_gebinde,
+      gebindeGroesse: p.gebinde_groesse,
+      preisJeGebindeCent: p.preis_je_gebinde_cent,
+      preisJeFlascheCent: p.preis_je_flasche_cent,
+      pfandCent: p.pfand_cent,
+      artikelnummern: p.artikelnummern ?? [],
+    })),
+  }
 }
 
 export async function ladeBestellvorschlag(client: Kassenclient): Promise<Bestellzeile[]> {

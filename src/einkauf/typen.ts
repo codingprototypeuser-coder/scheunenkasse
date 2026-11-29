@@ -29,6 +29,43 @@ export interface Lieferung {
   positionen: number
 }
 
+/** Eine Position im Beleg eines Einkaufs (Spez 3.31). */
+export interface EinkaufBelegPosition {
+  artikelId: string
+  bezeichnung: string
+  groesse: string | null
+  anzahlGebinde: number
+  /** Flaschen je Einheit ZUM ZEITPUNKT DES EINKAUFS (Schnappschuss, F-21). */
+  gebindeGroesse: number
+  preisJeGebindeCent: number
+  /** Kaufmaennisch gerundet, von der Datenbank wie die Fortschreibung (F-21). */
+  preisJeFlascheCent: number
+  /** Pfand der ganzen Position; null = nicht eingetragen. */
+  pfandCent: number | null
+  /** Die Nummern vom Kassenzettel; leer = keine. */
+  artikelnummern: string[]
+}
+
+/** Ein Einkauf mit allem, was gespeichert ist (Spez 3.31, einkauf_beleg). */
+export interface EinkaufBeleg {
+  id: string
+  /** Kalendertag als '2026-09-11'. */
+  lieferdatum: string
+  /** Zeitpunkt des Speicherns. */
+  erfasstAm: string
+  geschaeft: string
+  person: string
+  /** summe_cent: Anzahl mal Preis ueber alle Positionen, ohne Pfand und Leergut. */
+  wareCent: number
+  /** Summe des eingetragenen Pfands; null, wenn an keiner Position eines steht. */
+  pfandCent: number | null
+  /** An mindestens einer Position ist kein Pfand eingetragen. */
+  pfandUnvollstaendig: boolean
+  /** null = nicht eingetragen. */
+  leergutCent: number | null
+  positionen: EinkaufBelegPosition[]
+}
+
 /** Die drei Filter aus F-23. Eine leere Angabe heisst "nicht filtern". */
 export interface LieferungsFilter {
   vonDatum?: string
@@ -76,6 +113,13 @@ export interface ErfassungsPosition {
   anzahlGebinde: number | null
   preisJeGebindeCent: number | null
   einheit: Einheit
+  /**
+   * Das Pfand der ganzen Zeile in Cent (Spez 3.31), nicht je Einheit: Die
+   * Uebernahme eines Kassenzettels fasst Zeilen centgenau zusammen, ein Pfand
+   * je Einheit verlangte dort eine Division. null heisst „nicht eingetragen“,
+   * 0 heisst „kein Pfand“; die Datenbank haelt beides auseinander.
+   */
+  pfandCent: number | null
 }
 
 export interface PositionenZustand {
@@ -90,6 +134,7 @@ export type PositionenAktion =
   | { art: 'artikelSetzen'; zeilenId: string; artikelId: string | null }
   | { art: 'anzahlSetzen'; zeilenId: string; anzahl: number | null }
   | { art: 'preisSetzen'; zeilenId: string; preisCent: number | null }
+  | { art: 'pfandSetzen'; zeilenId: string; pfandCent: number | null }
   | { art: 'einheitSetzen'; zeilenId: string; einheit: Einheit }
   | { art: 'leeren' }
   // Die Uebernahme eines Kassenzettels (kassenzettel/uebernahme.ts) ersetzt

@@ -3,9 +3,11 @@ import type { Einheit } from '../typen'
 import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
 import {
+  leergutCent,
   merkAuftrag,
   offenSatz,
   ohneListe,
+  pfandOhneZeile,
   pruefReducer,
   restware,
   sperrgruende,
@@ -83,6 +85,7 @@ const mitSperren = (sperren: UebernahmeSperre[]): Uebernahme => ({
   zusammenfassungen: [],
   sperren,
   uebernommenCent: 0,
+  uebernommenPfandCent: 0,
 })
 const OHNE_SPERRE = mitSperren([])
 
@@ -545,21 +548,21 @@ describe('sperrgruende', () => {
 describe('uebernahmeZeilen', () => {
   it('Cola mit Mengenzeile und Zeilenrabatt, auf g1 als Flaschen', () => {
     const z = fuehreAus(start(COLA_RABATT), waehle(0, 'g1', FLASCHE))
-    expect(uebernahmeZeilen(z, COLA_RABATT)).toEqual([{ artikelId: 'g1', einheit: FLASCHE, anzahl: 3, preisCent: 99, rabattCent: 25 }])
+    expect(uebernahmeZeilen(z, COLA_RABATT)).toEqual([{ artikelId: 'g1', einheit: FLASCHE, anzahl: 3, preisCent: 99, rabattCent: 25, pfandCent: 0, artikelnummer: null }])
   })
 
   it('weggelassene und offene Zeilen fehlen, eine Packung behaelt ihre Groesse', () => {
     const z = fuehreAus(start(), { art: 'weglassen', nr: 0 }, waehle(2, 'g1', packung(6)), waehle(3, 'g2', FLASCHE))
     expect(uebernahmeZeilen(z, LIDL)).toEqual([
-      { artikelId: 'g1', einheit: packung(6), anzahl: 2, preisCent: 399, rabattCent: 0 },
-      { artikelId: 'g2', einheit: FLASCHE, anzahl: 2, preisCent: 19, rabattCent: 0 },
+      { artikelId: 'g1', einheit: packung(6), anzahl: 2, preisCent: 399, rabattCent: 0, pfandCent: 0, artikelnummer: null },
+      { artikelId: 'g2', einheit: FLASCHE, anzahl: 2, preisCent: 19, rabattCent: 0, pfandCent: 50, artikelnummer: null },
     ])
   })
 
   it('eine angenommene Korrektur geht mit Anzahl und Einzelpreis hinaus', () => {
     const links = leseZettel(FIXTUREN['hoffmann-links'])
     const z = fuehreAus(start(links), waehle(0, 'g1'), { art: 'korrekturAnnehmen', nr: 0 })
-    expect(uebernahmeZeilen(z, links)).toEqual([{ artikelId: 'g1', einheit: KASTEN, anzahl: 5, preisCent: 1199, rabattCent: 0 }])
+    expect(uebernahmeZeilen(z, links)).toEqual([{ artikelId: 'g1', einheit: KASTEN, anzahl: 5, preisCent: 1199, rabattCent: 0, pfandCent: 1550, artikelnummer: '139812' }])
   })
 
   it('der Preis „-0,00“ geht als 0 hinaus, nicht als negative Null', () => {
@@ -709,16 +712,16 @@ describe('merkAuftrag', () => {
 
 describe('ohneListe', () => {
   it('lidl-2018 ohne Weggelassene', () => {
-    expect(ohneListe(LIDL, start())).toBe('Pfand')
+    expect(ohneListe(LIDL, start())).toBe('Pfand ohne übernommenes Getränk')
   })
 
   it('mit einer Weggelassenen', () => {
-    expect(ohneListe(LIDL, fuehreAus(start(), { art: 'weglassen', nr: 1 }))).toBe('Pfand und weggelassene Zeilen')
+    expect(ohneListe(LIDL, fuehreAus(start(), { art: 'weglassen', nr: 1 }))).toBe('Pfand ohne übernommenes Getränk und weggelassene Zeilen')
   })
 
   it('mit Zettelrabatt und weggelassenem Wasser', () => {
     const z = fuehreAus(start(MIT_COUPON), { art: 'weglassen', nr: 2 })
-    expect(ohneListe(MIT_COUPON, z)).toBe('Pfand, Rabatt auf den ganzen Kassenzettel und weggelassene Zeilen')
+    expect(ohneListe(MIT_COUPON, z)).toBe('Pfand ohne übernommenes Getränk, Rabatt auf den ganzen Kassenzettel und weggelassene Zeilen')
   })
 
   it('ohne alles, auch mit Zeilenrabatt', () => {
@@ -808,3 +811,36 @@ describe('die Kette leseZettel, startZustand, uebernimm (Endabnahme F1)', () => 
 function fehlt(): never {
   throw new Error('zeile fehlt im test')
 }
+
+describe('Pfand, Leergut und Nummer (Spez 3.31)', () => {
+  // Wasser mit Pfand darunter, eine Leergutrueckgabe ohne Ware, eine Ware mit
+  // Nummer vorn. Die Summe stimmt: 0,49 + 0,25 - 0,75 + 1,99 = 1,98.
+  const MIT_LEERGUT = zettel('EUR', 'Wasser 0,49', 'Pfand 0,25', 'Leergut -0,75', '4711234 Cola 1,99', 'Summe 1,98')
+
+  it('gibt einer Zeile ihr Pfand und ihre Nummer mit', () => {
+    const z = fuehreAus(start(MIT_LEERGUT), waehle(0, 'g2', FLASCHE), waehle(3, 'g1', FLASCHE))
+    expect(uebernahmeZeilen(z, MIT_LEERGUT)).toEqual([
+      { artikelId: 'g2', einheit: FLASCHE, anzahl: 1, preisCent: 49, rabattCent: 0, pfandCent: 25, artikelnummer: null },
+      { artikelId: 'g1', einheit: FLASCHE, anzahl: 1, preisCent: 199, rabattCent: 0, pfandCent: 0, artikelnummer: '4711234' },
+    ])
+  })
+
+  it('zaehlt negatives Pfand als Leergut, ohne Vorzeichen', () => {
+    expect(leergutCent(MIT_LEERGUT)).toBe(75)
+    expect(leergutCent(COLA_RABATT)).toBe(0)
+  })
+
+  it('nennt Pfand, das keine uebernommene Zeile findet, und sonst nicht', () => {
+    const offen = start(MIT_LEERGUT)
+    expect(pfandOhneZeile(offen, MIT_LEERGUT)).toBe(true)
+    expect(ohneListe(MIT_LEERGUT, offen)).toBe('Pfand ohne übernommenes Getränk')
+
+    const erkannt = fuehreAus(offen, waehle(0, 'g2', FLASCHE), waehle(3, 'g1', FLASCHE))
+    expect(pfandOhneZeile(erkannt, MIT_LEERGUT)).toBe(false)
+    // Das Leergut gehoert zum ganzen Einkauf und geht immer mit.
+    expect(ohneListe(MIT_LEERGUT, erkannt)).toBe('')
+
+    const weggelassen = fuehreAus(erkannt, { art: 'weglassen', nr: 0 })
+    expect(pfandOhneZeile(weggelassen, MIT_LEERGUT)).toBe(true)
+  })
+})
