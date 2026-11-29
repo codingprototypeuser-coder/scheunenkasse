@@ -118,6 +118,12 @@ describe('Einkauf', () => {
     )
   })
 
+  it('oeffnet einen Einkauf ueber sein Datum (Spez 3.31)', async () => {
+    await baueMitListe()
+    const link = within(screen.getByRole('table')).getByRole('link', { name: '10.09.2026' })
+    expect(link.getAttribute('href')).toBe(`/verwaltung/einkauf/${EINE_LIEFERUNG.id}`)
+  })
+
   it('laedt beim ersten Durchlauf ohne Filter', async () => {
     await baueMitListe()
     // {} und NICHT { vonDatum: '', … }: '' ist nicht undefined, und

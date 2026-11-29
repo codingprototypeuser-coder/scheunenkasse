@@ -242,9 +242,15 @@ describe('ZettelZeile', () => {
     expect(screen.queryByRole('checkbox', { name: 'Merken' })).toBeNull()
   })
 
+  it('nennt eine negative Pfandzeile „Leergut“ (Spez 3.31)', () => {
+    const { zeile } = zeige({ posten: { ...posten(4), betragCent: -75, gehoertZu: null }, zugehoerig: null })
+    expect(within(zeile).getByText('Leergut')).toBeDefined()
+    expect(within(zeile).queryByText('Pfand')).toBeNull()
+  })
+
   it('zeigt Pfand ohne Knöpfe, mit seinem Posten', () => {
     const { zeile } = zeige({ posten: posten(4), zugehoerig: 'Mineralwasser still' })
-    expect(within(zeile).getByText('Pfand, zählt nicht')).toBeDefined()
+    expect(within(zeile).getByText('Pfand')).toBeDefined()
     expect(within(zeile).getByText('gehört zu Mineralwasser still')).toBeDefined()
     expect(zeile.textContent).toMatch(/0,50\s€/)
     expect(within(zeile).queryAllByRole('button')).toHaveLength(0)

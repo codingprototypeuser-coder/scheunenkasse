@@ -17,6 +17,7 @@ import { Auswertungen } from './pages/verwaltung/Auswertungen'
 import { Wochenuebersicht } from './pages/verwaltung/Wochenuebersicht'
 import { Bons } from './pages/verwaltung/Bons'
 import { Einkauf } from './pages/verwaltung/Einkauf'
+import { EinkaufDetail } from './pages/verwaltung/EinkaufDetail'
 import { EinkaufNeu } from './pages/verwaltung/EinkaufNeu'
 import { Inventur } from './pages/verwaltung/Inventur'
 import { InventurDetail } from './pages/verwaltung/InventurDetail'
@@ -122,6 +123,7 @@ export default function App() {
                     path="/verwaltung/einkauf/neu"
                     element={<EinkaufNeu client={supabase} />}
                   />
+                  <Route path="/verwaltung/einkauf/:id" element={<EinkaufDetail client={supabase} />} />
                   <Route path="/verwaltung/zaehlung" element={<Zaehlung client={supabase} />} />
                   <Route path="/verwaltung/inventur" element={<Inventur client={supabase} />} />
                   <Route path="/verwaltung/inventur/neu" element={<InventurNeu client={supabase} />} />

@@ -35,7 +35,9 @@ import { useAsync } from '../../lib/useAsync'
  * bearbeiten oder zu stornieren. Deshalb traegt die Tabelle auch kein
  * `data-label="Aktionen"` — der Vertrag mit der Regel
  * `.kartenliste td[data-label='Aktionen']` in src/index.css gilt nur dort,
- * wo es Handlungen in der Zeile gibt.
+ * wo es Handlungen in der Zeile gibt. Geoeffnet wird ein Einkauf ueber sein
+ * Datum (Spezifikation 3.31, Vorbild der Datumslink in Inventur.tsx); die
+ * Seite dahinter (EinkaufDetail.tsx) zeigt alles, was gespeichert ist.
  */
 
 /** Wohin der Leerzustand fuehrt. Die Route legt Aufgabe 6 an (F-22). */
@@ -452,7 +454,9 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                       {zeile.lieferantName}
                     </td>
                     <td role="cell" data-label="Einkaufsdatum" className="py-2">
-                      {formatiereDatum(zeile.lieferdatum)}
+                      <Link to={`/verwaltung/einkauf/${zeile.id}`} className="underline">
+                        {formatiereDatum(zeile.lieferdatum)}
+                      </Link>
                     </td>
                     <td role="cell" data-label={positionenKopf} className="py-2">
                       {zeile.positionen}

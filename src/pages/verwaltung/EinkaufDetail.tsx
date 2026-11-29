@@ -1,0 +1,189 @@
+import { useParams } from 'react-router'
+import { Betrag } from '../../components/Betrag'
+import { Hinweis } from '../../components/Hinweis'
+import { Knopf } from '../../components/Knopf'
+import { Rueckweg } from '../../components/Rueckweg'
+import { Warten } from '../../components/Warten'
+import { ladeEinkaufBeleg } from '../../data/wareneingang'
+import type { EinkaufBeleg } from '../../einkauf/typen'
+import { artikelName } from '../../lib/artikelname'
+import { formatiereDatum, formatiereZeitpunkt } from '../../lib/datetime'
+import type { Kassenclient } from '../../lib/supabase'
+import { useAsync } from '../../lib/useAsync'
+
+/**
+ * Ein Einkauf mit allem, was gespeichert ist (Spezifikation 3.31, F-23),
+ * Route /verwaltung/einkauf/:id. Liest ueber einkauf_beleg; die Seite rechnet
+ * nur, was bezahlt wurde (Ware + Pfand - Leergut), und das nur, wenn beides
+ * eingetragen ist. Der Preis je Flasche kommt gerundet aus der Datenbank
+ * (dieselbe Regel wie die Fortschreibung, F-21).
+ *
+ * LESEND: Ein Einkauf ist nach dem Speichern unveraenderlich (Abschnitt 7).
+ *
+ * Diese Seite ist KEINE Sicherheitsgrenze; wer Einkaeufe sehen darf,
+ * entscheidet der Guard in einkauf_beleg.
+ */
+export function EinkaufDetail({ client }: { client: Kassenclient }) {
+  // Der Rueckweg steht ausserhalb der Lade-, Fehler- und Nicht-gefunden-
+  // Weichen, damit er in jedem Zustand da ist (Spezifikation 3.28).
+  return (
+    <div className="flex flex-col gap-6">
+      <Rueckweg zu="/verwaltung/einkauf" text="Zurück zu den Einkäufen" />
+      <EinkaufBelegAnsicht client={client} />
+    </div>
+  )
+}
+
+function EinkaufBelegAnsicht({ client }: { client: Kassenclient }) {
+  const { id } = useParams<{ id: string }>()
+  const zustand = useAsync(
+    () => (id === undefined ? Promise.resolve(null) : ladeEinkaufBeleg(client, id)),
+    [client, id],
+  )
+
+  if (zustand.phase === 'laedt') return <Warten text="Der Einkauf wird geladen …" />
+  if (zustand.phase === 'fehler') {
+    return (
+      <Hinweis
+        art="fehler"
+        titel="Der Einkauf konnte nicht geladen werden"
+        aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+      >
+        <p>{zustand.fehler.message}</p>
+      </Hinweis>
+    )
+  }
+
+  const beleg = zustand.daten
+  if (beleg === null) {
+    return (
+      <Hinweis art="info" titel="Diesen Einkauf gibt es nicht">
+        <p>Entweder wurde er nie gespeichert, oder die Adresse ist nicht mehr gültig.</p>
+      </Hinweis>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Einkauf vom {formatiereDatum(beleg.lieferdatum)}</h2>
+        <p>Geschäft: {beleg.geschaeft}</p>
+        <p className="text-text-schwach">
+          Erfasst von {beleg.person} am {formatiereZeitpunkt(beleg.erfasstAm)}
+        </p>
+      </div>
+
+      <Betraege beleg={beleg} />
+
+      {beleg.positionen.length === 0 ? (
+        // Erreichbar ist der Zweig nicht: Ein Einkauf ohne Position scheitert
+        // an SK040. Eine leere Flaeche waere trotzdem ein Fehler (CLAUDE.md).
+        <Hinweis art="info" titel="Keine Positionen">
+          <p>Zu diesem Einkauf ist keine Position gespeichert.</p>
+        </Hinweis>
+      ) : (
+        <Positionen beleg={beleg} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Ware, Pfand, Leergut und was bezahlt wurde. Nicht Eingetragenes steht als
+ * Satz da und nie als 0,00 €: Bei Einkaeufen von vor Spezifikation 3.31 gibt
+ * es kein Pfand, und eine Null behauptete „kein Pfand“.
+ */
+function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
+  const pfandBekannt = beleg.pfandCent !== null && !beleg.pfandUnvollstaendig
+  const bezahltBekannt = pfandBekannt && beleg.leergutCent !== null
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dt>Ware</dt>
+      <dd>
+        <Betrag cent={beleg.wareCent} />
+      </dd>
+
+      <dt>Pfand</dt>
+      <dd>
+        {beleg.pfandCent === null ? (
+          'nicht eingetragen'
+        ) : (
+          <>
+            <Betrag cent={beleg.pfandCent} />
+            {beleg.pfandUnvollstaendig && ', an einigen Positionen nicht eingetragen'}
+          </>
+        )}
+      </dd>
+
+      <dt>Leergut zurück</dt>
+      <dd>{beleg.leergutCent === null ? 'nicht eingetragen' : <Betrag cent={beleg.leergutCent} />}</dd>
+
+      <dt>Bezahlt</dt>
+      <dd>
+        {bezahltBekannt ? (
+          <Betrag cent={beleg.wareCent + (beleg.pfandCent ?? 0) - (beleg.leergutCent ?? 0)} />
+        ) : (
+          'lässt sich nicht ausrechnen, weil Pfand oder Leergut nicht eingetragen ist'
+        )}
+      </dd>
+    </dl>
+  )
+}
+
+/**
+ * Die Positionen. „Flaschen je Einheit“ ist der Schnappschuss am Beleg
+ * (F-21): Ob die Einheit ein Kasten oder eine Packung war, ist nicht
+ * gespeichert, und ein Vergleich mit der Kastengroesse von heute koennte
+ * luegen, wenn sie sich seither geaendert hat.
+ *
+ * Rollen und data-label je Zelle wie in Einkauf.tsx: Unter 48rem macht
+ * `kartenliste` aus der Tabelle Karten (src/index.css).
+ */
+function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
+  return (
+    <table role="table" className="kartenliste w-full border-collapse text-left">
+      <thead>
+        <tr role="row" className="border-b border-rand">
+          <th scope="col" role="columnheader" className="py-2">Getränk</th>
+          <th scope="col" role="columnheader" className="py-2">Anzahl</th>
+          <th scope="col" role="columnheader" className="py-2">Flaschen je Einheit</th>
+          <th scope="col" role="columnheader" className="py-2">Preis je Einheit</th>
+          <th scope="col" role="columnheader" className="py-2">Preis je Flasche</th>
+          <th scope="col" role="columnheader" className="py-2">Summe</th>
+          <th scope="col" role="columnheader" className="py-2">Pfand</th>
+          <th scope="col" role="columnheader" className="py-2">Nummer vom Kassenzettel</th>
+        </tr>
+      </thead>
+      <tbody>
+        {beleg.positionen.map((p) => (
+          <tr role="row" key={p.artikelId} className="border-b border-rand">
+            <td role="cell" data-label="Getränk" className="py-2">
+              {artikelName(p.bezeichnung, p.groesse)}
+            </td>
+            <td role="cell" data-label="Anzahl" className="py-2">
+              {p.anzahlGebinde}
+            </td>
+            <td role="cell" data-label="Flaschen je Einheit" className="py-2">
+              {p.gebindeGroesse}
+            </td>
+            <td role="cell" data-label="Preis je Einheit" className="py-2">
+              <Betrag cent={p.preisJeGebindeCent} />
+            </td>
+            <td role="cell" data-label="Preis je Flasche" className="py-2">
+              <Betrag cent={p.preisJeFlascheCent} />
+            </td>
+            <td role="cell" data-label="Summe" className="py-2">
+              <Betrag cent={p.anzahlGebinde * p.preisJeGebindeCent} />
+            </td>
+            <td role="cell" data-label="Pfand" className="py-2">
+              {p.pfandCent === null ? 'nicht eingetragen' : <Betrag cent={p.pfandCent} />}
+            </td>
+            <td role="cell" data-label="Nummer vom Kassenzettel" className="py-2">
+              {p.artikelnummern.length === 0 ? 'keine' : p.artikelnummern.join(', ')}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}

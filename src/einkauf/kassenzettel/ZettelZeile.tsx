@@ -55,7 +55,10 @@ export function ZettelZeile({
   const gelesenId = useId()
   const status = wahl === null ? null : zeilenStatus(wahl)
 
-  const pfandOderRabatt = posten.art === 'pfand' ? 'Pfand, zählt nicht' : 'Rabatt'
+  // Seit Spez 3.31 zaehlt Pfand mit: Es geht mit seiner Zeile hinein, eine
+  // negative Pfandzeile als Leergut des ganzen Einkaufs. Das alte Wort
+  // „Pfand, zählt nicht“ stimmte damit nicht mehr.
+  const pfandOderRabatt = posten.art === 'pfand' ? (posten.betragCent < 0 ? 'Leergut' : 'Pfand') : 'Rabatt'
   const wort = status === null ? pfandOderRabatt : STATUS_WORT[status]
 
   return (

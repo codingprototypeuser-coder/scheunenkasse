@@ -294,7 +294,7 @@ describe('KassenzettelErfassung: Ablauf', () => {
     const zeilen = within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')
     expect(zeilen).toHaveLength(2)
     expect(within(zeilen[0]!).getByText(/GCarlsbergAF 0 0% 0\.5/)).toBeDefined()
-    expect(within(zeilen[1]!).getByText('Pfand, zählt nicht')).toBeDefined()
+    expect(within(zeilen[1]!).getByText('Pfand')).toBeDefined()
     expect(zeilen[0]!.textContent).toMatch(/· 2 × 1,55\s€/)
     expect(zeilen[1]!.textContent).toMatch(/· 2 × 0,08\s€/)
     expect(screen.getByText(/^Kassenzettel:/).textContent).toMatch(/Kassenzettel: 3,26\s€ · Gelesen: 3,26\s€ · Stimmt genau/)

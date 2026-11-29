@@ -1027,6 +1027,12 @@ export const HILFE = {
           Die Liste oben filtert über „Von“, „Bis“, „Geschäft“ und „Getränk“,
           dann „Filtern“.
         </li>
+        <li>
+          Das Datum in der Liste öffnet einen Einkauf mit allem, was
+          gespeichert ist: Geschäft, wer ihn wann erfasst hat, jede Position
+          mit Preis je Einheit und je Flasche, Pfand und Nummer vom
+          Kassenzettel, dazu Leergut und was bezahlt wurde.
+        </li>
         <li>„Neu“ öffnet „Einkauf erfassen“.</li>
         <li>
           Mit einem Kassenzettel: „Kassenzettel fotografieren“ antippen und den
@@ -1041,6 +1047,11 @@ export const HILFE = {
           Dazu Anzahl und Preis je Einheit eintragen und „Position
           hinzufügen“. Unter jeder Position steht, wie viele Stück in den
           Bestand kommen.
+        </li>
+        <li>
+          Freiwillig je Position „Pfand für diese Zeile“ (das Pfand der ganzen
+          Zeile, nicht je Kasten oder Karton) und „Nummer vom Kassenzettel“,
+          für den ganzen Einkauf „Leergut zurück“.
         </li>
         <li>„Einkauf speichern“.</li>
       </ol>
@@ -1078,7 +1089,16 @@ export const HILFE = {
           genau, bei verschiedenen Einheiten oder Preisen eine „Packung“.
         </li>
         <li>
-          Pfand und ein Rabatt auf den ganzen Kassenzettel werden nicht
+          Ein leeres Feld bei Pfand oder Leergut heißt „nicht eingetragen“,
+          eine 0 heißt „kein Pfand“ oder „kein Leergut“. Einkäufe, die vor
+          diesen Feldern gespeichert wurden, zeigen dort „nicht eingetragen“.
+          Die Nummer vom Kassenzettel vor dem Speichern mit dem Papier
+          vergleichen; danach lässt sie sich nicht mehr ändern.
+        </li>
+        <li>
+          Vom Kassenzettel kommen das Pfand jeder Zeile, das Leergut und die
+          Nummer des Geschäfts mit. Pfand, das zu keinem übernommenen Getränk
+          gehört, und ein Rabatt auf den ganzen Kassenzettel werden nicht
           übernommen; ein Rabatt an einer Zeile wird mit ihr verrechnet. Unter
           den Zeilen steht, was übernommen wird, und die Probe gegen die Summe
           auf dem Zettel. Geht sie nicht auf, die Zeilen mit dem Papier

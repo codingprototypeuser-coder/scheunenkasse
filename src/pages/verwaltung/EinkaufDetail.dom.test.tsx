@@ -1,0 +1,129 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { EinkaufBeleg } from '../../einkauf/typen'
+import type { Kassenclient } from '../../lib/supabase'
+import { EinkaufDetail } from './EinkaufDetail'
+
+vi.mock('../../data/wareneingang')
+import { ladeEinkaufBeleg } from '../../data/wareneingang'
+
+/** Der Beleg eines Einkaufs (Spezifikation 3.31). */
+
+const CLIENT = {} as Kassenclient
+
+const BELEG: EinkaufBeleg = {
+  id: 'w1',
+  lieferdatum: '2026-11-28',
+  erfasstAm: '2026-11-28T15:00:00+00:00',
+  geschaeft: 'Getränkehaus Friesack',
+  person: 'Brian',
+  wareCent: 3300,
+  pfandCent: 660,
+  pfandUnvollstaendig: false,
+  leergutCent: 330,
+  positionen: [
+    {
+      artikelId: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahlGebinde: 2, gebindeGroesse: 20,
+      preisJeGebindeCent: 1000, preisJeFlascheCent: 50, pfandCent: 660, artikelnummern: ['24224', '24225'],
+    },
+    {
+      artikelId: 'a2', bezeichnung: 'Apfelschorle', groesse: null, anzahlGebinde: 1, gebindeGroesse: 12,
+      preisJeGebindeCent: 1300, preisJeFlascheCent: 108, pfandCent: 0, artikelnummern: [],
+    },
+  ],
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+})
+
+function baue(id = 'w1') {
+  return render(
+    <MemoryRouter initialEntries={[`/verwaltung/einkauf/${id}`]}>
+      <Routes>
+        <Route path="/verwaltung/einkauf/:id" element={<EinkaufDetail client={CLIENT} />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+const text = (element: HTMLElement) => (element.textContent ?? '').replace(/\s/g, ' ')
+
+describe('EinkaufDetail', () => {
+  it('zeigt Kopf, Betraege und jede Position mit Preis je Flasche, Pfand und Nummer', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    baue()
+
+    await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
+    expect(vi.mocked(ladeEinkaufBeleg).mock.calls[0]?.[1]).toBe('w1')
+    expect(screen.getByText('Geschäft: Getränkehaus Friesack')).toBeDefined()
+    expect(screen.getByText('Erfasst von Brian am 28.11.2026, 16:00')).toBeDefined()
+
+    const betraege = text(screen.getByText('Ware').closest('dl')!)
+    expect(betraege).toContain('Ware33,00 €')
+    expect(betraege).toContain('Pfand6,60 €')
+    expect(betraege).toContain('Leergut zurück3,30 €')
+    // 33,00 + 6,60 - 3,30
+    expect(betraege).toContain('Bezahlt36,30 €')
+
+    const radler = screen.getByRole('row', { name: /Radler 0,5 l/ })
+    const zellen = within(radler).getAllByRole('cell').map(text)
+    expect(zellen).toEqual(['Radler 0,5 l', '2', '20', '10,00 €', '0,50 €', '20,00 €', '6,60 €', '24224, 24225'])
+
+    const schorle = within(screen.getByRole('row', { name: /Apfelschorle/ })).getAllByRole('cell').map(text)
+    expect(schorle[6]).toBe('0,00 €')
+    expect(schorle[7]).toBe('keine')
+  })
+
+  it('sagt „nicht eingetragen“ statt 0,00 € und rechnet dann kein „Bezahlt“ aus', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue({
+      ...BELEG,
+      pfandCent: null,
+      pfandUnvollstaendig: true,
+      leergutCent: null,
+      positionen: BELEG.positionen.map((p) => ({ ...p, pfandCent: null })),
+    })
+    baue()
+
+    await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
+    const betraege = text(screen.getByText('Ware').closest('dl')!)
+    expect(betraege).toContain('Pfandnicht eingetragen')
+    expect(betraege).toContain('Leergut zurücknicht eingetragen')
+    expect(betraege).toContain('Bezahltlässt sich nicht ausrechnen, weil Pfand oder Leergut nicht eingetragen ist')
+    expect(betraege).not.toContain('0,00')
+  })
+
+  it('nennt ein unvollstaendiges Pfand als solches', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue({ ...BELEG, pfandCent: 660, pfandUnvollstaendig: true })
+    baue()
+
+    await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
+    const betraege = text(screen.getByText('Ware').closest('dl')!)
+    expect(betraege).toContain('Pfand6,60 €, an einigen Positionen nicht eingetragen')
+    expect(betraege).toContain('Bezahltlässt sich nicht ausrechnen')
+  })
+
+  it('sagt „gibt es nicht“ fuer eine unbekannte Kennung', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(null)
+    baue('fremd')
+    await waitFor(() => screen.getByText('Diesen Einkauf gibt es nicht'))
+  })
+
+  // Spezifikation 3.28: Der Rueckweg steht in JEDEM Zustand. Erst den Zustand
+  // abwarten, dann den Link suchen, sonst faende der Test ihn schon im
+  // Ladezustand.
+  it.each([
+    ['laedt', () => vi.mocked(ladeEinkaufBeleg).mockReturnValue(new Promise(() => {})), 'Der Einkauf wird geladen …'],
+    ['fehler', () => vi.mocked(ladeEinkaufBeleg).mockRejectedValue(new Error('Netz weg.')), 'Der Einkauf konnte nicht geladen werden'],
+    ['nicht gefunden', () => vi.mocked(ladeEinkaufBeleg).mockResolvedValue(null), 'Diesen Einkauf gibt es nicht'],
+    ['bereit', () => vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG), 'Einkauf vom 28.11.2026'],
+  ])('fuehrt im Zustand „%s“ zurueck zur Liste der Einkaeufe', async (_zustand, richte, merkmal) => {
+    richte()
+    baue()
+    await screen.findByText(merkmal)
+    const link = await screen.findByRole('link', { name: 'Zurück zu den Einkäufen' })
+    expect(link.getAttribute('href')).toBe('/verwaltung/einkauf')
+    expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
+  })
+})

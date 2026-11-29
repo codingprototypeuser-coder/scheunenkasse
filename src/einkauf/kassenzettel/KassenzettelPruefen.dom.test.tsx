@@ -127,7 +127,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     expect(screen.getByRole('heading', { name: 'Kassenzettel prüfen' })).toBeDefined()
     const alle = screen.getAllByRole('listitem')
     expect(alle).toHaveLength(5)
-    expect(within(alle[4]!).getByText('Pfand, zählt nicht')).toBeDefined()
+    expect(within(alle[4]!).getByText('Pfand')).toBeDefined()
     expect(within(alle[4]!).getByText('gehört zu Mineralwasser still')).toBeDefined()
     expect(within(alle[0]!).getByText('Offen')).toBeDefined()
   })
