@@ -591,7 +591,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
        * DESHALB KOMMEN ANZAHL UND SUMME AUS DER ANTWORT und nicht aus der
        * Eingabe: Der Satz muss sagen, was WIRKLICH in der Datenbank steht.
        *
-       * Beide Saetze enden auf „Summe:“ und tragen KEIN Euro-Zeichen: Der
+       * Beide Saetze enden auf „Warenwert:“ (Spezifikation 3.35, dasselbe
+       * Wort wie Liste und Einkaufsseite; der Betrag ist summe_cent, ohne
+       * Pfand und Leergut) und tragen KEIN Euro-Zeichen: Der
        * Betrag steht als <Betrag cent={gebuchteSumme} /> INNERHALB des
        * Meldungsabsatzes (CLAUDE.md: kein € ausserhalb src/lib/money.ts).
        *
@@ -603,8 +605,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         antwort.positionen === 1 ? '1 Position' : `${String(antwort.positionen)} Positionen`
       setMeldung(
         antwort.bereitsGebucht
-          ? `Dieser Beleg war bereits gespeichert: ${positionenText}, Summe:`
-          : `Einkauf gespeichert: ${positionenText}, Summe:`,
+          ? `Dieser Beleg war bereits gespeichert: ${positionenText}, Warenwert:`
+          : `Einkauf gespeichert: ${positionenText}, Warenwert:`,
       )
       setGebuchteSumme(antwort.summeCent)
       // Endabnahme F7: Der Hinweis „Gemerkt wurde nichts“ gehoerte zu dieser

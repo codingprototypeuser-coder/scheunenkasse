@@ -267,6 +267,9 @@ describe('EinkaufNeu', () => {
     // schluege fehl. Hausform: src/kasse/Bezahlen.dom.test.tsx:143 und der
     // Kopfkommentar von src/abschluss/Abschlussdetail.dom.test.tsx:42-43.
     expect(satz.textContent).toMatch(/56,00\s€/)
+    // Spezifikation 3.35: „Warenwert“ wie in Liste und Einkaufsseite.
+    expect(satz.textContent).toMatch(/, Warenwert: 56,00\s€/)
+    expect(satz.textContent).not.toMatch(/Summe/)
   })
 
   it('beugt die Positionszahl richtig: „1 Position“ und nicht „1 Positionen“ (Befund K1)', async () => {
@@ -277,6 +280,7 @@ describe('EinkaufNeu', () => {
     fuelleEineZeile()
     fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     const satz = await screen.findByText(/einkauf gespeichert:/i)
+    expect(satz.textContent).toMatch(/^Einkauf gespeichert: 1 Position, Warenwert: /)
     expect(satz.textContent).toMatch(/1 Position\b/)
     expect(satz.textContent).not.toMatch(/1 Positionen/)
   })
