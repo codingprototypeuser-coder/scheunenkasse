@@ -394,10 +394,14 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('Gespeichert wird erst mit „Einkauf speichern“')
   })
 
-  it('nennt beim Einkauf den Satz zum erkannten Geschaeft und die Menge je Zeile', () => {
+  it('nennt beim Einkauf die Haken (Spez 3.42), die vorbelegte Suche und die Menge je Zeile', () => {
     const einkauf = karte(HILFE.einkauf)
 
-    expect(einkauf).toContain('Erkannt am Kassenzettel.')
+    expect(einkauf).toContain('daneben steht ein grüner Haken')
+    expect(einkauf).toContain('Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel übernommen.')
+    expect(einkauf).toContain('Ein von Hand gewähltes Getränk hat keinen Haken.')
+    expect(einkauf).toContain('„Getränk wählen“ beginnt die Suche mit dem ersten Wort der Zeile')
+    expect(einkauf).not.toContain('Erkannt am Kassenzettel.')
     expect(einkauf).toContain('die gelesene Anzahl und der Einzelpreis')
   })
 
