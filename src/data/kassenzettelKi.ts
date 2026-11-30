@@ -2,6 +2,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import { KI_FEHLER, pruefeKiAntwort } from '../lib/kassenzettelki'
 import type { KiErgebnis, KiFehler } from '../lib/kassenzettelki'
 import type { Kassenclient } from '../lib/supabase'
+import type { KiStand } from '../einkauf/kassenzettel/typen'
 
 /**
  * Lesen per KI (Spez 3.41): ob der Weg offen ist, und der Aufruf der Edge
@@ -38,6 +39,38 @@ export async function kiVerfuegbar(client: Kassenclient): Promise<boolean> {
   } catch (fehler) {
     console.warn('Ob das Lesen per KI eingeschaltet ist, ließ sich nicht abfragen; gelesen wird auf dem Gerät.', fehler)
     return false
+  }
+}
+
+/**
+ * Der Stand des Tages fuer die Zeile unter der Leseanimation (Spez 3.46).
+ * Wirft nie: Bei jedem Fehler null, mit Grund in der Konsole, und die Zeile
+ * fehlt; das Lesen haengt nicht an ihr. Die Antwort wird geprueft, denn ohne
+ * das stuende „noch NaN“ am Bildschirm.
+ */
+export async function ladeKiStand(client: Kassenclient): Promise<KiStand | null> {
+  try {
+    const { data, error } = await client.rpc('kassenzettel_ki_stand')
+    if (error !== null && error !== undefined) {
+      console.warn('Der Stand des Tages für das Lesen per KI ließ sich nicht abfragen; die Zeile fehlt.', error)
+      return null
+    }
+    const zeile: unknown = Array.isArray(data) ? data[0] : null
+    if (
+      istObjekt(zeile) &&
+      typeof zeile.tag === 'string' &&
+      typeof zeile.gelesen === 'number' &&
+      Number.isSafeInteger(zeile.gelesen) &&
+      typeof zeile.verbleibend === 'number' &&
+      Number.isSafeInteger(zeile.verbleibend)
+    ) {
+      return { tag: zeile.tag, gelesen: zeile.gelesen, verbleibend: zeile.verbleibend }
+    }
+    console.warn('Der Stand des Tages für das Lesen per KI hatte eine unerwartete Form; die Zeile fehlt.', data)
+    return null
+  } catch (fehler) {
+    console.warn('Der Stand des Tages für das Lesen per KI ließ sich nicht abfragen; die Zeile fehlt.', fehler)
+    return null
   }
 }
 

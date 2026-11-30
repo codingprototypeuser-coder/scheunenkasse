@@ -17,7 +17,7 @@ import type { Sperrrahmen } from '../../components/navigationssperreKontext'
 import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
 import { ladeZuordnungen, merkeZuordnungen } from '../../data/kassenzettel'
-import { kiVerfuegbar, liesMitKi } from '../../data/kassenzettelKi'
+import { kiVerfuegbar, ladeKiStand, liesMitKi } from '../../data/kassenzettelKi'
 import { ladeKategorien } from '../../data/kategorie'
 import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
@@ -819,7 +819,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             setZettel(null)
           }}
           // Nur wenn offen; die Erfassung haelt den Stand beim Einhaengen fest.
-          ki={kiAn ? { liesMitKi: (bild, signal) => liesMitKi(client, bild, signal) } : undefined}
+          ki={
+            kiAn
+              ? { liesMitKi: (bild, signal) => liesMitKi(client, bild, signal), ladeStand: () => ladeKiStand(client) }
+              : undefined
+          }
         />
       )}
 

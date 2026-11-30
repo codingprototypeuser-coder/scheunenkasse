@@ -21,6 +21,7 @@ import { KassenzettelErfassung } from './KassenzettelErfassung'
 import type { KiWeg } from './KassenzettelErfassung'
 import type {
   GemerkteZuordnung,
+  KiStand,
   GetraenkNeuEingabe,
   ZettelEinkauf,
   ZettelGetraenk,
@@ -113,6 +114,8 @@ interface Optionen {
   /** Der Weg per KI (Spez 3.41); ohne ihn liest das Geraet selbst. */
   ki?: Mock<KiWeg['liesMitKi']>
   bereiteFuerKi?: Mock<typeof bereiteFuerKi>
+  /** Der Stand des Tages (Spez 3.46); nur mit `ki`. */
+  ladeStand?: Mock<NonNullable<KiWeg['ladeStand']>>
 }
 
 function zeige(o: Optionen = {}) {
@@ -163,7 +166,14 @@ function zeige(o: Optionen = {}) {
         onVerwerfen={onVerwerfen}
         werkzeug={{ bereiteVor: wz.bereiteVor, starteLeser: wz.starteLeser, bereiteFuerKi: o.bereiteFuerKi }}
         // Inline wie auf der Seite: Eine neue Identitaet je Rendern darf nichts neu anstossen.
-        ki={o.ki === undefined ? undefined : { liesMitKi: (bild, signal) => o.ki!(bild, signal) }}
+        ki={
+          o.ki === undefined
+            ? undefined
+            : {
+                liesMitKi: (bild, signal) => o.ki!(bild, signal),
+                ladeStand: o.ladeStand === undefined ? undefined : () => o.ladeStand!(),
+              }
+        }
       />
     )
   }
@@ -1200,6 +1210,123 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       zeige({ wz })
       expect(await screen.findByRole('heading', { name: 'Der Kassenzettel wurde nicht gelesen' })).toBeDefined()
       expect(animation()).toBeNull()
+    })
+  })
+
+  describe('Ueberdeckung und Stand des Tages (Spez 3.46)', () => {
+    const ueberdeckung = () => screen.queryByRole('dialog', { name: 'Kassenzettel lesen' })
+    const STAND: KiStand = { tag: '2026-11-30', gelesen: 3, verbleibend: 12 }
+    const SATZ_STAND = 'Heute, Mo 30.11.2026: 3 Kassenzettel per KI gelesen, noch 12 möglich.'
+    const standMit = (...staende: (KiStand | null)[]) => {
+      const m = vi.fn<NonNullable<KiWeg['ladeStand']>>()
+      for (const st of staende) m.mockResolvedValueOnce(st)
+      return m
+    }
+
+    it('U1: deckt beim Lesen per KI alles ab, mit Animation, Satz, Stand und „Abbrechen“ darin', async () => {
+      const antwortKi = zurueckgehalten<KiErgebnis>()
+      zeige({ ki: vi.fn<KiWeg['liesMitKi']>(() => antwortKi.versprechen), bereiteFuerKi: fuerKi(), ladeStand: standMit(STAND) })
+      expect(await screen.findByText(SATZ_STAND)).toBeDefined()
+      const dialog = ueberdeckung()
+      expect(dialog).not.toBeNull()
+      expect((dialog as HTMLDialogElement).open).toBe(true)
+      const innen = within(dialog!)
+      expect(innen.getByText(SATZ_KI_LIEST)).toBeDefined()
+      expect(innen.getByRole('button', { name: 'Abbrechen' })).toBeDefined()
+      expect(dialog!.querySelector('.leseanimation')).not.toBeNull()
+      act(() => antwortKi.loese({ zettel: ZETTEL }))
+      await pruefung()
+      expect(ueberdeckung()).toBeNull()
+    })
+
+    it('U2: holt den Stand, BEVOR die KI gefragt wird; der laufende Kassenzettel zählt nicht mit', async () => {
+      const reihenfolge: string[] = []
+      const standGehalten = zurueckgehalten<KiStand | null>()
+      const ladeStand = vi.fn<NonNullable<KiWeg['ladeStand']>>(() => {
+        reihenfolge.push('stand')
+        return standGehalten.versprechen
+      })
+      const ki = vi.fn<KiWeg['liesMitKi']>(() => {
+        reihenfolge.push('ki')
+        return new Promise<KiErgebnis>(() => undefined)
+      })
+      zeige({ ki, bereiteFuerKi: fuerKi(), ladeStand })
+      await waitFor(() => expect(ladeStand).toHaveBeenCalledTimes(1))
+      // Solange der Stand fehlt, wartet der Aufruf.
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(ki).not.toHaveBeenCalled()
+      act(() => standGehalten.loese(STAND))
+      expect(await screen.findByText(SATZ_STAND)).toBeDefined()
+      await waitFor(() => expect(ki).toHaveBeenCalledTimes(1))
+      expect(reihenfolge).toEqual(['stand', 'ki'])
+    })
+
+    it('U3: ist nichts mehr frei, steht „keiner mehr möglich.“', async () => {
+      zeige({
+        ki: vi.fn<KiWeg['liesMitKi']>(() => new Promise<KiErgebnis>(() => undefined)),
+        bereiteFuerKi: fuerKi(),
+        ladeStand: standMit({ tag: '2026-11-30', gelesen: 15, verbleibend: 0 }),
+      })
+      expect(await screen.findByText('Heute, Mo 30.11.2026: 15 Kassenzettel per KI gelesen, keiner mehr möglich.')).toBeDefined()
+    })
+
+    it('U4: ohne Stand (null) fehlt die Zeile, gelesen wird trotzdem', async () => {
+      const ki = kiMit({ zettel: ZETTEL })
+      zeige({ ki, bereiteFuerKi: fuerKi(), ladeStand: standMit(null) })
+      await pruefung()
+      expect(ki).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText(/Kassenzettel per KI gelesen/)).toBeNull()
+    })
+
+    it('U5: nach dem Rückfall wird der Stand neu geholt, die Überdeckung bleibt beim Lesen auf dem Gerät', async () => {
+      const w = warnung()
+      const { wz, gib } = gehalteneAttrappen()
+      const ladeStand = standMit(STAND, { tag: '2026-11-30', gelesen: 4, verbleibend: 11 })
+      zeige({ wz, ki: kiMit({ fehler: 'dienst' }), bereiteFuerKi: fuerKi(), ladeStand })
+      expect(await screen.findByText(SATZ_ANDERE)).toBeDefined()
+      expect(await screen.findByText('Heute, Mo 30.11.2026: 4 Kassenzettel per KI gelesen, noch 11 möglich.')).toBeDefined()
+      expect(ladeStand).toHaveBeenCalledTimes(2)
+      expect(within(ueberdeckung()!).getByText('10 %')).toBeDefined()
+      act(() => gib())
+      await pruefung()
+      expect(ueberdeckung()).toBeNull()
+      expect(w).toHaveBeenCalled()
+    })
+
+    it('U6: beim Lesen auf dem Gerät ohne KI deckt sie ab, aber ohne Zählzeile', async () => {
+      const { wz, gib } = gehalteneAttrappen()
+      zeige({ wz })
+      expect(await screen.findByText('10 %')).toBeDefined()
+      expect(ueberdeckung()).not.toBeNull()
+      expect(screen.queryByText(/Kassenzettel per KI gelesen/)).toBeNull()
+      act(() => gib())
+      await pruefung()
+    })
+
+    it('U7: Escape ist „Abbrechen“: der Ablauf bricht ab, kein Rückfall, die Seite bekommt Verwerfen', async () => {
+      const griff: { signal: AbortSignal | null } = { signal: null }
+      const ki = vi.fn<KiWeg['liesMitKi']>((_bild, signal) => {
+        griff.signal = signal
+        return new Promise<KiErgebnis>(() => undefined)
+      })
+      const { wz, onVerwerfen } = zeige({ ki, bereiteFuerKi: fuerKi(), ladeStand: standMit(STAND) })
+      await waitFor(() => expect(ki).toHaveBeenCalledTimes(1))
+      const ereignis = new Event('cancel', { cancelable: true })
+      act(() => {
+        ueberdeckung()!.dispatchEvent(ereignis)
+      })
+      expect(ereignis.defaultPrevented).toBe(true)
+      expect(griff.signal?.aborted).toBe(true)
+      expect(onVerwerfen).toHaveBeenCalledTimes(1)
+      expect(wz.bereiteVor).not.toHaveBeenCalled()
+    })
+
+    it('U8: Fehler, leer und mehrere Bons stehen ohne Überdeckung', async () => {
+      zeige({ ki: kiMit({ zettel: { ...ZETTEL, bonsImBild: 2 } }), bereiteFuerKi: fuerKi(), ladeStand: standMit(STAND) })
+      expect(await screen.findByText(SATZ_MEHRERE)).toBeDefined()
+      expect(ueberdeckung()).toBeNull()
     })
   })
 

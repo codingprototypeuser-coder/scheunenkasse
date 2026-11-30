@@ -1,8 +1,9 @@
 /**
  * Das Bild beim Lesen eines Kassenzettels (Spez 3.42): ein gezeichneter
- * Zettel, ueber den ein Lesestreifen laeuft.
+ * Zettel, ueber den ein Lesestreifen laeuft. Seit Spez 3.46 steht es in der
+ * Mitte der Leseueberdeckung und ist dafuer anderthalbmal so gross.
  *
- * NUR SCHMUCK: Der Satz daneben („Der Kassenzettel wird gelesen …“) traegt
+ * NUR SCHMUCK: Der Satz darunter („Der Kassenzettel wird gelesen …“) traegt
  * die Bedeutung, das Bild ist aria-hidden. Es hat keinen eigenen Zeitgeber:
  * Es steht, solange KassenzettelErfassung im Zweig des Lesens rendert, und
  * verschwindet mit ihm, auf jedem Weg (Pruefung, Fehler, leer, mehrere Bons).
@@ -13,8 +14,8 @@
  */
 export function Leseanimation() {
   return (
-    <div aria-hidden="true" className="leseanimation relative h-[5.5rem] w-16 shrink-0">
-      <svg viewBox="0 0 64 88" width="64" height="88" className="absolute inset-0" fill="none">
+    <div aria-hidden="true" className="leseanimation relative h-[8.25rem] w-24 shrink-0">
+      <svg viewBox="0 0 64 88" width="96" height="132" className="absolute inset-0" fill="none">
         {/* Zettel mit gezackter Unterkante wie abgerissenes Thermopapier. */}
         <path
           d="M6 2h52v78l-6.5 6-6.5-6-6.5 6-6.5-6-6.5 6-6.5-6-6.5 6L6 80z"

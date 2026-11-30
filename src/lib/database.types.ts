@@ -1639,6 +1639,14 @@ export type Database = {
         Returns: undefined
       }
       kassenzettel_ki_beginnen: { Args: never; Returns: string }
+      kassenzettel_ki_stand: {
+        Args: never
+        Returns: {
+          gelesen: number
+          tag: string
+          verbleibend: number
+        }[]
+      }
       kassenzettel_ki_verfuegbar: { Args: never; Returns: boolean }
       kassenzettel_zuordnungen: {
         Args: { p_lieferant_id: string; p_texte: Json }

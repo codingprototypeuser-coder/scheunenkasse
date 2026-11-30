@@ -2,7 +2,7 @@ import { createClient, FunctionsFetchError, FunctionsHttpError } from '@supabase
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KiZettel } from '../lib/kassenzettelki'
 import type { Kassenclient } from '../lib/supabase'
-import { KI_FRIST_MS, kiVerfuegbar, liesMitKi } from './kassenzettelKi'
+import { KI_FRIST_MS, kiVerfuegbar, ladeKiStand, liesMitKi } from './kassenzettelKi'
 
 // Der Aufruf geht durch den ECHTEN Client des installierten supabase-js
 // (createClient, darin FunctionsClient und fetchWithAuth); ersetzt ist nur
@@ -258,6 +258,56 @@ describe('kiVerfuegbar', () => {
     const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { client } = rpcClient(() => Promise.reject(new TypeError('Failed to fetch')))
     expect(await kiVerfuegbar(client)).toBe(false)
+    expect(warnung).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ladeKiStand (Spez 3.46)', () => {
+  function rpcClient(rpc: (name: string, args?: unknown) => Promise<unknown>) {
+    const aufrufe: { name: string; args: unknown }[] = []
+    const client = {
+      rpc(name: string, args?: unknown) {
+        aufrufe.push({ name, args })
+        return rpc(name, args)
+      },
+    }
+    return { client: client as unknown as Kassenclient, aufrufe }
+  }
+
+  it('ruft kassenzettel_ki_stand ohne Argumente und liefert die erste Zeile', async () => {
+    const { client, aufrufe } = rpcClient(() =>
+      Promise.resolve({ data: [{ tag: '2026-11-30', gelesen: 3, verbleibend: 12 }], error: null, status: 200 }),
+    )
+    expect(await ladeKiStand(client)).toEqual({ tag: '2026-11-30', gelesen: 3, verbleibend: 12 })
+    expect(aufrufe).toEqual([{ name: 'kassenzettel_ki_stand', args: undefined }])
+  })
+
+  it.each([
+    ['leere Liste', []],
+    ['null', null],
+    ['ein Objekt statt einer Liste', { tag: '2026-11-30', gelesen: 3, verbleibend: 12 }],
+    ['gelesen als Text', [{ tag: '2026-11-30', gelesen: '3', verbleibend: 12 }]],
+    ['verbleibend gebrochen', [{ tag: '2026-11-30', gelesen: 3, verbleibend: 1.5 }]],
+    ['ohne tag', [{ gelesen: 3, verbleibend: 12 }]],
+  ])('%s ergibt null und eine Warnung', async (_fall, data) => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { client } = rpcClient(() => Promise.resolve({ data, error: null, status: 200 }))
+    expect(await ladeKiStand(client)).toBeNull()
+    expect(warnung).toHaveBeenCalledTimes(1)
+  })
+
+  it('ein Fehler der RPC (etwa SK138) ergibt null und eine Warnung mit Grund', async () => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const fehler = { code: 'SK138', message: 'Das Lesen von Kassenzetteln per KI ist ausgeschaltet.' }
+    const { client } = rpcClient(() => Promise.resolve({ data: null, error: fehler, status: 400 }))
+    expect(await ladeKiStand(client)).toBeNull()
+    expect(warnung.mock.calls[0]?.[1]).toBe(fehler)
+  })
+
+  it('ein Wurf (Netz) ergibt null und eine Warnung, nie eine Ablehnung', async () => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { client } = rpcClient(() => Promise.reject(new TypeError('Failed to fetch')))
+    await expect(ladeKiStand(client)).resolves.toBeNull()
     expect(warnung).toHaveBeenCalledTimes(1)
   })
 })

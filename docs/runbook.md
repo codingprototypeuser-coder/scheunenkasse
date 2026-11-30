@@ -420,9 +420,10 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    npx supabase@latest db query --remote=<ref> --read-only -o json "select p.proname, p.prosecdef, p.proconfig::text as config, p.proacl::text as acl from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'kassenzettel_ki_%' order by 1"
    ```
 
-   Erwartet: drei Zeilen, jede mit `prosecdef` `true` und leerem
-   `search_path` in `config`; in `acl` bei `kassenzettel_ki_verfuegbar` und
-   `kassenzettel_ki_beginnen` außer dem Eigentümer nur `authenticated=X`
+   Erwartet: drei Zeilen, seit `20261201110000_kassenzettel_ki_stand.sql`
+   (Spezifikation 3.46) vier, jede mit `prosecdef` `true` und leerem
+   `search_path` in `config`; in `acl` bei `kassenzettel_ki_verfuegbar`,
+   `kassenzettel_ki_beginnen` und `kassenzettel_ki_stand` außer dem Eigentümer nur `authenticated=X`
    (kein `service_role`), bei `kassenzettel_ki_abschliessen` nur
    `service_role=X`; genau so gemessen in prod am 30.11.2026, dazu
    `db:abbild` dev gegen prod nur mit dem erwarteten Unterschied

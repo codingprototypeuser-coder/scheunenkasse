@@ -788,7 +788,10 @@ oder Admins. Ihre Grenzen:
 - Mit dem Dienstzugang ruft sie nur `kassenzettel_ki_abschliessen`, die außer
   ihr niemand aufrufen darf, auch kein Admin, und die nur das Ende eines
   Aufrufs vermerkt. Ob sie eingeschaltet ist, sagt den Geräten die dritte
-  Funktion, `kassenzettel_ki_verfuegbar`. **Auch hier zieht ihr eigener
+  Funktion, `kassenzettel_ki_verfuegbar`. Wie viele Lesungen der Person
+  heute noch gehen, zeigt eine vierte, `kassenzettel_ki_stand`, nur an
+  (Spezifikation 3.46); die Grenze zieht weiter `kassenzettel_ki_beginnen`.
+  **Auch hier zieht ihr eigener
   Programmcode die Grenze, nicht ein Recht der Datenbank:** Der Dienstzugang
   dürfte mehr. Geändert wird sie nur über den Weg aus Kapitel 3.7 und ein
   eigenes Verteilen durch den Systembetreuer.

@@ -85,3 +85,11 @@ export interface Vorlage {
   postenEnde: readonly string[]
   datum: RegExp                                      // Gruppen tag, monat, jahr
 }
+
+/**
+ * Der Stand des Tages beim Lesen per KI (Spez 3.46), wie
+ * kassenzettel_ki_stand ihn liefert: `tag` als 'JJJJ-MM-TT' in Berlin,
+ * `gelesen` heute von dieser Person, `verbleibend` das kleinere von Tages- und
+ * Monatsrest. Alle drei rechnet die Datenbank, der Browser zeigt sie nur.
+ */
+export interface KiStand { tag: string; gelesen: number; verbleibend: number }

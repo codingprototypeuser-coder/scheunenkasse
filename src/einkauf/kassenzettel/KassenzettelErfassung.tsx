@@ -7,7 +7,7 @@ import { zuAppError } from '../../lib/errors'
 import type { KiErgebnis } from '../../lib/kassenzettelki'
 import { FEHLER_SATZ, starteLeser, TexterkennungsFehler } from '../../lib/texterkennung'
 import type { Fehlerart, Fortschritt, Leser } from '../../lib/texterkennung'
-import { istKalendertag } from '../../lib/datetime'
+import { formatiereTagMitWochentag, istKalendertag } from '../../lib/datetime'
 import { useAsync } from '../../lib/useAsync'
 import { sichtbareEinheit } from '../einheit'
 import type { ErfassungsPosition } from '../typen'
@@ -16,6 +16,7 @@ import { GetraenkNeuDialog } from './GetraenkNeuDialog'
 import { GetraenkWahl } from './GetraenkWahl'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
 import { Leseanimation } from './Leseanimation'
+import { Leseueberdeckung } from './Leseueberdeckung'
 import { kiZettelAlsGelesen } from './kiergebnis'
 import { namensvorschlagFuer } from './lieferant'
 import { LieferantNeuDialog } from './LieferantNeuDialog'
@@ -25,6 +26,7 @@ import type { PruefAktion } from './pruefen'
 import type {
   GelesenerZettel,
   GetraenkNeuEingabe,
+  KiStand,
   ZettelEinkauf,
   ZettelGetraenk,
   ZettelKategorie,
@@ -53,6 +55,12 @@ const VORGABE: Required<Werkzeug> = { bereiteVor, starteLeser, bereiteFuerKi }
  */
 export interface KiWeg {
   liesMitKi: (bild: Blob, signal: AbortSignal) => Promise<KiErgebnis>
+  /**
+   * Der Stand des Tages fuer die Zeile unter der Animation (Spez 3.46). Wirft
+   * nie; null heisst: keine Zeile. Freiwillig, damit Faelle ohne Zaehlzeile
+   * ihn weglassen koennen; die Seite reicht ihn immer herein.
+   */
+  ladeStand?: () => Promise<KiStand | null>
 }
 
 /** Warum nach dem Lesen per KI doch auf dem Geraet gelesen wird. */
@@ -155,6 +163,8 @@ export function KassenzettelErfassung({
   // Die Zeile ueber dem Fortschritt nach einem Rueckfall; ausserhalb der
   // Phase, weil jeder Fortschritt der Texterkennung die Phase ersetzt.
   const [rueckfall, setRueckfall] = useState<Rueckfall | null>(null)
+  // Die Zeile unter der Animation beim Lesen per KI (Spez 3.46); null: keine.
+  const [stand, setStand] = useState<KiStand | null>(null)
   // Fuer „Abbrechen“; geschrieben im Effekt, gelesen nur im Klick.
   const ablaufRef = useRef<AbortController | null>(null)
 
@@ -167,7 +177,10 @@ export function KassenzettelErfassung({
     const melde = (grund: Rueckfall) => {
       if (!ablauf.signal.aborted) setRueckfall(grund)
     }
-    void lies(start, ablauf.signal, setze, melde)
+    const zeigeStand = (neu: KiStand | null) => {
+      if (!ablauf.signal.aborted) setStand(neu)
+    }
+    void lies(start, ablauf.signal, setze, melde, zeigeStand)
     return () => ablauf.abort()
   }, [start])
 
@@ -217,8 +230,10 @@ export function KassenzettelErfassung({
       )
 
     default:
+      // Die ganze Flaeche, solange gelesen wird (Spez 3.46), ueber alle vier
+      // Phasen dasselbe Element: Ein Phasenwechsel oeffnet nichts neu.
       return (
-        <div className="flex flex-col items-start gap-4">
+        <Leseueberdeckung onAbbrechen={abbrechen}>
           {rueckfall !== null && <p role="status">{RUECKFALL_SATZ[rueckfall]}</p>}
           {/* Nur in diesem Zweig, also nur solange gelesen wird (Spez 3.42). */}
           <Leseanimation />
@@ -227,12 +242,28 @@ export function KassenzettelErfassung({
           <div aria-busy="true" className="flex flex-col gap-1 text-text-schwach">
             <Fortschrittssatz phase={phase} />
           </div>
+          {stand !== null && <Tagesstand stand={stand} />}
           <Knopf type="button" symbol="abbrechen" onClick={abbrechen}>
             Abbrechen
           </Knopf>
-        </div>
+        </Leseueberdeckung>
       )
   }
+}
+
+/**
+ * Wie viele Kassenzettel heute schon per KI gelesen sind und wie viele noch
+ * gehen (Spez 3.46). Alle Zahlen und der Tag kommen aus der Datenbank; der
+ * laufende Kassenzettel zaehlt noch nicht mit, denn der Stand wird vor dem
+ * Aufruf geholt. Nur beim Lesen per KI: Auf dem Geraet gibt es kein Limit.
+ */
+function Tagesstand({ stand }: { stand: KiStand }) {
+  return (
+    <p className="text-sm text-text-schwach">
+      {`Heute, ${formatiereTagMitWochentag(stand.tag)}: ${String(stand.gelesen)} Kassenzettel per KI gelesen, `}
+      {stand.verbleibend === 0 ? 'keiner mehr möglich.' : `noch ${String(stand.verbleibend)} möglich.`}
+    </p>
+  )
 }
 
 function Fortschrittssatz({ phase }: { phase: Phase }) {
@@ -273,9 +304,10 @@ async function lies(
   signal: AbortSignal,
   setze: (phase: Phase) => void,
   melde: (grund: Rueckfall) => void,
+  zeigeStand: (stand: KiStand | null) => void,
 ): Promise<void> {
   if (start.ki !== undefined) {
-    const aufDemGeraet = await leseMitKi(start.datei, start.wz, start.ki, signal, setze, melde)
+    const aufDemGeraet = await leseMitKi(start.datei, start.wz, start.ki, signal, setze, melde, zeigeStand)
     if (!aufDemGeraet || signal.aborted) return
     setze({ schritt: 'vorbereiten' })
   }
@@ -302,17 +334,29 @@ async function leseMitKi(
   signal: AbortSignal,
   setze: (phase: Phase) => void,
   melde: (grund: Rueckfall) => void,
+  zeigeStand: (stand: KiStand | null) => void,
 ): Promise<boolean> {
   setze({ schritt: 'ki' })
+  // Der Stand des Tages (Spez 3.46) laeuft neben der Bildvorbereitung und ist
+  // da, BEVOR der Dienst gefragt wird: Erst dort reserviert
+  // kassenzettel_ki_beginnen. So zaehlt der laufende Kassenzettel nie mit,
+  // statt je nach Laufzeit mal mit und mal ohne. ladeStand wirft nie.
+  const standVorher = ki.ladeStand?.() ?? Promise.resolve(null)
   let bild: Blob
   try {
     bild = await wz.bereiteFuerKi(datei)
   } catch (fehler) {
     if (signal.aborted) return false
     console.warn('Das Foto ließ sich für das Lesen per KI nicht vorbereiten; es wird auf dem Gerät gelesen.', fehler)
+    // Der Dienst wurde nie gefragt: Der Stand gilt, und das Geraet liest
+    // weiter unter der Ueberdeckung.
+    zeigeStand(await standVorher)
     return true
   }
   if (signal.aborted) return false
+  const stand = await standVorher
+  if (signal.aborted) return false
+  zeigeStand(stand)
 
   try {
     const ergebnis = await ki.liesMitKi(bild, signal)
@@ -320,6 +364,7 @@ async function leseMitKi(
     if ('fehler' in ergebnis) {
       console.warn('Das Lesen per KI ist gescheitert; es wird auf dem Gerät gelesen.', ergebnis.fehler)
       melde(ergebnis.fehler === 'limit' ? 'limit' : 'andere')
+      frischeStand(ki, zeigeStand)
       return true
     }
     if (ergebnis.zettel.bonsImBild > 1) {
@@ -330,6 +375,7 @@ async function leseMitKi(
     if (zettel.posten.length === 0) {
       console.warn('Das Lesen per KI ergab keine Posten; es wird auf dem Gerät gelesen.', 'ohne_posten')
       melde('andere')
+      frischeStand(ki, zeigeStand)
       return true
     }
     setze({ schritt: 'pruefen', zettel })
@@ -339,8 +385,20 @@ async function leseMitKi(
     if (signal.aborted) return false
     console.warn('Das Lesen per KI ist gescheitert; es wird auf dem Gerät gelesen.', fehler)
     melde('andere')
+    frischeStand(ki, zeigeStand)
     return true
   }
+}
+
+/**
+ * Nach einem Rueckfall steht die Ueberdeckung weiter, und die Reservierung
+ * des gescheiterten Aufrufs zaehlt (Zaehlregel von kassenzettel_ki_beginnen):
+ * Der Stand wird neu geholt, ohne auf ihn zu warten; das Geraet liest schon.
+ * zeigeStand setzt nach dem Abbruch nichts mehr.
+ */
+function frischeStand(ki: KiWeg, zeigeStand: (stand: KiStand | null) => void): void {
+  if (ki.ladeStand === undefined) return
+  void ki.ladeStand().then(zeigeStand)
 }
 
 /**

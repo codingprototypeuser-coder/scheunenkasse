@@ -1159,7 +1159,9 @@ export const HILFE = {
           und das Foto bleibt auf dem Gerät. Welcher Weg gilt, sagt der Satz
           unter „Kassenzettel fotografieren“. Antwortet der KI-Dienst nicht
           oder ist sein Limit erreicht, liest das Gerät den Kassenzettel
-          selbst. Immer nur einen Kassenzettel fotografieren: Liest die KI,
+          selbst. Während gelesen wird, deckt die Animation die Seite ab; beim
+          Lesen per KI steht darunter, wie viele Kassenzettel heute schon per
+          KI gelesen sind und wie viele noch gehen. Immer nur einen Kassenzettel fotografieren: Liest die KI,
           wird ein Foto mit mehreren nicht gelesen; liest das Gerät, liest es
           alles auf dem Foto zusammen. Lässt sich ein Kassenzettel nicht
           lesen, bleibt der Einkauf, wie er war, und lässt sich von Hand
