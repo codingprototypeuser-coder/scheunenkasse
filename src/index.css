@@ -526,3 +526,31 @@ body {
      wie ein Bedienfehler aus, wenn die Kachelliste federt. */
   overscroll-behavior-y: none;
 }
+
+/* Die Leseanimation beim Lesen eines Kassenzettels (Spez 3.42,
+   src/einkauf/kassenzettel/Leseanimation.tsx): Ein Streifen laeuft ueber den
+   gezeichneten Zettel. Eigenes CSS statt einer Tailwind-Variante, weil
+   Tailwind unbekannte Varianten still weglaesst; leseanimation.test.ts haelt
+   beide Regeln fest. Animiert wird `top` im eigenen kleinen Kasten, nicht die
+   Seite. Unter „Bewegung reduzieren“ steht der Streifen in der Mitte still;
+   der Satz darunter sagt weiter, dass gelesen wird. */
+.lesestreifen {
+  top: 6%;
+  animation: lesestreifen 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes lesestreifen {
+  from {
+    top: 6%;
+  }
+  to {
+    top: 86%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesestreifen {
+    top: 46%;
+    animation: none;
+  }
+}

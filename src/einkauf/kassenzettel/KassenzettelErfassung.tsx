@@ -15,6 +15,7 @@ import type { Zeilentext } from '../zeilentext'
 import { GetraenkNeuDialog } from './GetraenkNeuDialog'
 import { GetraenkWahl } from './GetraenkWahl'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
+import { Leseanimation } from './Leseanimation'
 import { kiZettelAlsGelesen } from './kiergebnis'
 import { namensvorschlagFuer } from './lieferant'
 import { LieferantNeuDialog } from './LieferantNeuDialog'
@@ -219,6 +220,8 @@ export function KassenzettelErfassung({
       return (
         <div className="flex flex-col items-start gap-4">
           {rueckfall !== null && <p role="status">{RUECKFALL_SATZ[rueckfall]}</p>}
+          {/* Nur in diesem Zweig, also nur solange gelesen wird (Spez 3.42). */}
+          <Leseanimation />
           {/* aria-busy wie in <Warten>, ohne Live-Region: Der Fortschritt
               aendert sich in kleinen Schritten, und jede Ansage unterbraeche. */}
           <div aria-busy="true" className="flex flex-col gap-1 text-text-schwach">
