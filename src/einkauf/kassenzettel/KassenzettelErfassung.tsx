@@ -252,16 +252,20 @@ export function KassenzettelErfassung({
 }
 
 /**
- * Wie viele Kassenzettel heute schon per KI gelesen sind und wie viele noch
- * gehen (Spez 3.46). Alle Zahlen und der Tag kommen aus der Datenbank; der
- * laufende Kassenzettel zaehlt noch nicht mit, denn der Stand wird vor dem
- * Aufruf geholt. Nur beim Lesen per KI: Auf dem Geraet gibt es kein Limit.
+ * Wie viele Lesungen per KI heute schon waren und wie viele noch gehen
+ * (Spez 3.46). „Lesungen“, nicht „gelesene Kassenzettel“: Es zaehlt jeder
+ * Aufruf, auch ein gescheiterter (Zaehlregel von kassenzettel_ki_beginnen),
+ * und nach einem Rueckfall stuende „gelesen“ neben „hat nicht geantwortet“.
+ * Alle Zahlen und der Tag kommen aus der Datenbank; der laufende Kassenzettel
+ * zaehlt noch nicht mit, denn der Stand wird vor dem Aufruf geholt. Nur beim
+ * Lesen per KI: Auf dem Geraet gibt es kein Limit.
  */
 function Tagesstand({ stand }: { stand: KiStand }) {
+  const lesungen = stand.gelesen === 1 ? '1 Lesung' : `${String(stand.gelesen)} Lesungen`
   return (
     <p className="text-sm text-text-schwach">
-      {`Heute, ${formatiereTagMitWochentag(stand.tag)}: ${String(stand.gelesen)} Kassenzettel per KI gelesen, `}
-      {stand.verbleibend === 0 ? 'keiner mehr möglich.' : `noch ${String(stand.verbleibend)} möglich.`}
+      {`Heute, ${formatiereTagMitWochentag(stand.tag)}: ${lesungen} per KI, `}
+      {stand.verbleibend === 0 ? 'keine mehr möglich.' : `noch ${String(stand.verbleibend)} möglich.`}
     </p>
   )
 }
@@ -341,16 +345,21 @@ async function leseMitKi(
   // da, BEVOR der Dienst gefragt wird: Erst dort reserviert
   // kassenzettel_ki_beginnen. So zaehlt der laufende Kassenzettel nie mit,
   // statt je nach Laufzeit mal mit und mal ohne. ladeStand wirft nie.
-  const standVorher = ki.ladeStand?.() ?? Promise.resolve(null)
+  //
+  // MIT FRIST: Die Zeile ist Anzeige, keine Vorbedingung. Haengt die Abfrage
+  // (Funkloch ohne Verbindungsabbruch), ginge der Dienst sonst nie hinaus,
+  // und auch seine eigene Frist samt Rueckfall auf das Geraet griffe nie.
+  // Nach STAND_FRIST_MS geht es ohne Zeile weiter (Gegenpruefung 3.46).
+  const standVorher = mitFrist(ki.ladeStand?.() ?? Promise.resolve(null), STAND_FRIST_MS)
   let bild: Blob
   try {
     bild = await wz.bereiteFuerKi(datei)
   } catch (fehler) {
     if (signal.aborted) return false
     console.warn('Das Foto ließ sich für das Lesen per KI nicht vorbereiten; es wird auf dem Gerät gelesen.', fehler)
-    // Der Dienst wurde nie gefragt: Der Stand gilt, und das Geraet liest
-    // weiter unter der Ueberdeckung.
-    zeigeStand(await standVorher)
+    // Der Dienst wurde nie gefragt: Der Stand gilt, wenn er kommt; das Geraet
+    // liest sofort weiter unter der Ueberdeckung, ohne auf ihn zu warten.
+    void standVorher.then(zeigeStand)
     return true
   }
   if (signal.aborted) return false
@@ -388,6 +397,25 @@ async function leseMitKi(
     frischeStand(ki, zeigeStand)
     return true
   }
+}
+
+/**
+ * Wie lange das Lesen per KI hoechstens auf den Stand des Tages wartet
+ * (Spez 3.46). Eine Abfrage der Datenbank braucht im Normalfall unter einer
+ * Sekunde; danach geht der Kassenzettel ohne Zeile an den Dienst.
+ */
+export const STAND_FRIST_MS = 5_000
+
+/** `versprechen`, oder null, wenn es nach `ms` noch nicht da ist. Wirft nur, wenn `versprechen` wirft. */
+function mitFrist<T>(versprechen: Promise<T>, ms: number): Promise<T | null> {
+  let zeitgeber: ReturnType<typeof setTimeout> | undefined
+  const frist = new Promise<null>((aufloesen) => {
+    zeitgeber = setTimeout(() => {
+      console.warn('Der Stand des Tages für das Lesen per KI kam nicht rechtzeitig; die Zeile fehlt.')
+      aufloesen(null)
+    }, ms)
+  })
+  return Promise.race([versprechen, frist]).finally(() => clearTimeout(zeitgeber))
 }
 
 /**

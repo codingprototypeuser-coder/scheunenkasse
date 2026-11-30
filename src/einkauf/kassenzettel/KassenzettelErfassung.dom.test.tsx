@@ -17,7 +17,7 @@ import { AppError } from '../../lib/errors'
 import { FEHLER_SATZ, TexterkennungsFehler } from '../../lib/texterkennung'
 import type { Fortschritt, Leser, starteLeser } from '../../lib/texterkennung'
 import { FIXTUREN } from './fixtures'
-import { KassenzettelErfassung } from './KassenzettelErfassung'
+import { KassenzettelErfassung, STAND_FRIST_MS } from './KassenzettelErfassung'
 import type { KiWeg } from './KassenzettelErfassung'
 import type {
   GemerkteZuordnung,
@@ -1216,7 +1216,7 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
   describe('Ueberdeckung und Stand des Tages (Spez 3.46)', () => {
     const ueberdeckung = () => screen.queryByRole('dialog', { name: 'Kassenzettel lesen' })
     const STAND: KiStand = { tag: '2026-11-30', gelesen: 3, verbleibend: 12 }
-    const SATZ_STAND = 'Heute, Mo 30.11.2026: 3 Kassenzettel per KI gelesen, noch 12 möglich.'
+    const SATZ_STAND = 'Heute, Mo 30.11.2026: 3 Lesungen per KI, noch 12 möglich.'
     const standMit = (...staende: (KiStand | null)[]) => {
       const m = vi.fn<NonNullable<KiWeg['ladeStand']>>()
       for (const st of staende) m.mockResolvedValueOnce(st)
@@ -1226,14 +1226,20 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
     it('U1: deckt beim Lesen per KI alles ab, mit Animation, Satz, Stand und „Abbrechen“ darin', async () => {
       const antwortKi = zurueckgehalten<KiErgebnis>()
       zeige({ ki: vi.fn<KiWeg['liesMitKi']>(() => antwortKi.versprechen), bereiteFuerKi: fuerKi(), ladeStand: standMit(STAND) })
-      expect(await screen.findByText(SATZ_STAND)).toBeDefined()
+      expect(await screen.findByText(SATZ_KI_LIEST)).toBeDefined()
+      await waitFor(() => expect(ueberdeckung()?.textContent).toContain(SATZ_STAND))
       const dialog = ueberdeckung()
       expect(dialog).not.toBeNull()
       expect((dialog as HTMLDialogElement).open).toBe(true)
       const innen = within(dialog!)
       expect(innen.getByText(SATZ_KI_LIEST)).toBeDefined()
       expect(innen.getByRole('button', { name: 'Abbrechen' })).toBeDefined()
-      expect(dialog!.querySelector('.leseanimation')).not.toBeNull()
+      // Die Zeile steht IM Dialog und UNTER der Animation: Ausserhalb waere sie
+      // hinter der obersten Ebene unsichtbar und inert.
+      const bild = dialog!.querySelector('.leseanimation')
+      expect(bild).not.toBeNull()
+      const zeileStand = innen.getByText(SATZ_STAND)
+      expect(bild!.compareDocumentPosition(zeileStand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       act(() => antwortKi.loese({ zettel: ZETTEL }))
       await pruefung()
       expect(ueberdeckung()).toBeNull()
@@ -1263,13 +1269,19 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       expect(reihenfolge).toEqual(['stand', 'ki'])
     })
 
-    it('U3: ist nichts mehr frei, steht „keiner mehr möglich.“', async () => {
+    it.each([
+      [{ tag: '2026-11-30', gelesen: 15, verbleibend: 0 }, 'Heute, Mo 30.11.2026: 15 Lesungen per KI, keine mehr möglich.'],
+      [{ tag: '2026-11-30', gelesen: 14, verbleibend: 1 }, 'Heute, Mo 30.11.2026: 14 Lesungen per KI, noch 1 möglich.'],
+      [{ tag: '2026-11-30', gelesen: 1, verbleibend: 14 }, 'Heute, Mo 30.11.2026: 1 Lesung per KI, noch 14 möglich.'],
+      [{ tag: '2026-12-01', gelesen: 0, verbleibend: 15 }, 'Heute, Di 01.12.2026: 0 Lesungen per KI, noch 15 möglich.'],
+    ])('U3: Stand %j ergibt den Satz „%s“, im Dialog', async (stand, satz) => {
       zeige({
         ki: vi.fn<KiWeg['liesMitKi']>(() => new Promise<KiErgebnis>(() => undefined)),
         bereiteFuerKi: fuerKi(),
-        ladeStand: standMit({ tag: '2026-11-30', gelesen: 15, verbleibend: 0 }),
+        ladeStand: standMit(stand),
       })
-      expect(await screen.findByText('Heute, Mo 30.11.2026: 15 Kassenzettel per KI gelesen, keiner mehr möglich.')).toBeDefined()
+      const dialog = await screen.findByRole('dialog', { name: 'Kassenzettel lesen' })
+      expect(await within(dialog).findByText(satz)).toBeDefined()
     })
 
     it('U4: ohne Stand (null) fehlt die Zeile, gelesen wird trotzdem', async () => {
@@ -1277,16 +1289,22 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       zeige({ ki, bereiteFuerKi: fuerKi(), ladeStand: standMit(null) })
       await pruefung()
       expect(ki).toHaveBeenCalledTimes(1)
-      expect(screen.queryByText(/Kassenzettel per KI gelesen/)).toBeNull()
+      expect(screen.queryByText(/Lesungen? per KI/)).toBeNull()
     })
 
-    it('U5: nach dem Rückfall wird der Stand neu geholt, die Überdeckung bleibt beim Lesen auf dem Gerät', async () => {
+    it.each([
+      ['der Dienst meldet einen Fehler', () => kiMit({ fehler: 'dienst' })],
+      ['die KI liefert keinen Posten', () => kiMit({ zettel: { ...ZETTEL, posten: [] } })],
+      ['der Aufruf wirft', () => vi.fn<KiWeg['liesMitKi']>().mockRejectedValue(new Error('kaputt'))],
+    ])('U5: %s: der Stand wird neu geholt, die Überdeckung bleibt beim Lesen auf dem Gerät', async (_fall, macheKi) => {
       const w = warnung()
       const { wz, gib } = gehalteneAttrappen()
       const ladeStand = standMit(STAND, { tag: '2026-11-30', gelesen: 4, verbleibend: 11 })
-      zeige({ wz, ki: kiMit({ fehler: 'dienst' }), bereiteFuerKi: fuerKi(), ladeStand })
+      zeige({ wz, ki: macheKi(), bereiteFuerKi: fuerKi(), ladeStand })
       expect(await screen.findByText(SATZ_ANDERE)).toBeDefined()
-      expect(await screen.findByText('Heute, Mo 30.11.2026: 4 Kassenzettel per KI gelesen, noch 11 möglich.')).toBeDefined()
+      expect(
+        await within(ueberdeckung()!).findByText('Heute, Mo 30.11.2026: 4 Lesungen per KI, noch 11 möglich.'),
+      ).toBeDefined()
       expect(ladeStand).toHaveBeenCalledTimes(2)
       expect(within(ueberdeckung()!).getByText('10 %')).toBeDefined()
       act(() => gib())
@@ -1300,9 +1318,63 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       zeige({ wz })
       expect(await screen.findByText('10 %')).toBeDefined()
       expect(ueberdeckung()).not.toBeNull()
-      expect(screen.queryByText(/Kassenzettel per KI gelesen/)).toBeNull()
+      expect(screen.queryByText(/Lesungen? per KI/)).toBeNull()
       act(() => gib())
       await pruefung()
+    })
+
+    it('U9: scheitert das Bild für die KI, steht der Stand trotzdem, die KI wird nie gefragt, das Gerät liest', async () => {
+      warnung()
+      const { wz, gib } = gehalteneAttrappen()
+      const ki = kiMit({ zettel: ZETTEL })
+      const ladeStand = standMit(STAND)
+      zeige({ wz, ki, bereiteFuerKi: vi.fn<typeof bereiteFuerKi>().mockRejectedValue(new TexterkennungsFehler('foto')), ladeStand })
+      expect(await within((await screen.findByRole('dialog', { name: 'Kassenzettel lesen' }))).findByText(SATZ_STAND)).toBeDefined()
+      await waitFor(() => expect(wz.bereiteVor).toHaveBeenCalledWith(DATEI))
+      expect(ki).not.toHaveBeenCalled()
+      expect(ladeStand).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText(SATZ_ANDERE)).toBeNull()
+      expect(screen.queryByText(SATZ_LIMIT)).toBeNull()
+      act(() => gib())
+      await pruefung()
+      expect(ladeStand).toHaveBeenCalledTimes(1)
+    })
+
+    describe('U10: der Stand hängt (Funkloch)', () => {
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      it('nach der Frist geht der Kassenzettel ohne Zeile an die KI, mit Warnung', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        const w = warnung()
+        const ki = kiMit({ zettel: ZETTEL })
+        zeige({ ki, bereiteFuerKi: fuerKi(), ladeStand: vi.fn<NonNullable<KiWeg['ladeStand']>>(() => new Promise(() => undefined)) })
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(STAND_FRIST_MS - 100)
+        })
+        expect(ki).not.toHaveBeenCalled()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200)
+        })
+        await waitFor(() => expect(ki).toHaveBeenCalledTimes(1))
+        await pruefung()
+        expect(screen.queryByText(/Lesungen? per KI/)).toBeNull()
+        expect(w).toHaveBeenCalledWith(expect.stringContaining('nicht rechtzeitig'))
+      })
+
+      it('scheitert das Bild, liest das Gerät sofort, ohne die Frist abzuwarten', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        warnung()
+        const wz = attrappen()
+        zeige({
+          wz,
+          ki: kiMit({ zettel: ZETTEL }),
+          bereiteFuerKi: vi.fn<typeof bereiteFuerKi>().mockRejectedValue(new TexterkennungsFehler('foto')),
+          ladeStand: vi.fn<NonNullable<KiWeg['ladeStand']>>(() => new Promise(() => undefined)),
+        })
+        await waitFor(() => expect(wz.bereiteVor).toHaveBeenCalledWith(DATEI), { timeout: STAND_FRIST_MS / 5 })
+      })
     })
 
     it('U7: Escape ist „Abbrechen“: der Ablauf bricht ab, kein Rückfall, die Seite bekommt Verwerfen', async () => {
