@@ -44,9 +44,17 @@ import { spawnSync } from 'node:child_process'
  * nicht geht, und mit welchem Rueckgabewert.
  */
 export function token() {
-  if (process.env.SUPABASE_ACCESS_TOKEN) return process.env.SUPABASE_ACCESS_TOKEN
   const datei = 'ae_localdocs/superbase-token'
-  if (existsSync(datei)) return readFileSync(datei, 'utf8').trim()
+  const roh = process.env.SUPABASE_ACCESS_TOKEN || (existsSync(datei) ? readFileSync(datei, 'utf8') : null)
+  if (roh !== null) {
+    // Ein Zeilenumbruch im Inneren (eine Notiz in Zeile 2) liesse fetch beim
+    // Bauen des Kopfs mit einer Meldung werfen, die den ganzen Token zitiert.
+    const t = roh.trim()
+    if (t === '' || /\s/.test(t)) {
+      throw new Error('Der Supabase-Token ist leer oder enthält Leerraum in der Mitte. Nichts aufgerufen.')
+    }
+    return t
+  }
   throw new Error(
     'SUPABASE_ACCESS_TOKEN ist nicht gesetzt und ae_localdocs/superbase-token ' +
       'fehlt. Ohne Token kann der Läufer die Datenbank nicht erreichen.',

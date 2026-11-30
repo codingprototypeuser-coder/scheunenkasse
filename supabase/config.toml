@@ -419,6 +419,14 @@ deno_version = 2
 [functions.mail-versand]
 verify_jwt = false
 
+# Kassenzettel mit KI lesen (Spezifikation 3.41): Der Browser ruft mit dem
+# Bearer-Token der angemeldeten Person. Das Gateway prueft das JWT; Rolle,
+# Schalter und Limits prueft public.kassenzettel_ki_beginnen mit demselben
+# Token. Ausdruecklich gesetzt, obwohl true die Vorgabe ist: Ein Wechsel auf
+# false waere hier ein offener Weg zu einem bezahlten Dienst.
+[functions.kassenzettel-lesen]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

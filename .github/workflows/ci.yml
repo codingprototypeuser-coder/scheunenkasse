@@ -62,6 +62,15 @@ jobs:
       - name: Funktion mail-versand, Tests
         run: deno test --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/
 
+      # Dieselbe Regel fuer kassenzettel-lesen (Spezifikation 3.41): eigene
+      # deno.json, eigener deno.lock. Geprueft wird der ganze Ordner, nicht
+      # nur index.ts, damit auch Tests und Testdaten typgeprueft sind.
+      - name: Funktion kassenzettel-lesen, Typen
+        run: deno check --frozen --config supabase/functions/kassenzettel-lesen/deno.json supabase/functions/kassenzettel-lesen/
+
+      - name: Funktion kassenzettel-lesen, Tests
+        run: deno test --frozen --config supabase/functions/kassenzettel-lesen/deno.json supabase/functions/kassenzettel-lesen/
+
       # Typecheck und Lint als eigene Schritte im selben Job, um das eine
       # npm ci wiederzuverwenden.
       - name: Typen pruefen

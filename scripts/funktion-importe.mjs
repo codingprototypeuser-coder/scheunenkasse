@@ -1,25 +1,34 @@
 #!/usr/bin/env node
 /**
- * Prueft die Importkette der Edge Function `mail-versand`.
+ * Prueft die Importketten der Edge Functions `mail-versand` und
+ * `kassenzettel-lesen`.
  *
- * WARUM: Die Funktion teilt Betrag, Zeit und Mailtexte mit der App, indem sie
- * Module aus src/lib/ direkt importiert (Messung Task 1, Ergebnis A). Der
- * Deploy buendelt das nur, wenn JEDER relative Import der Kette auf `.ts`
- * endet; ohne Endung scheitert er erst beim Deploy ("Module not found"),
- * und weder Vitest noch tsc sehen es vorher. Und was die Funktion aus src/
- * zieht, laeuft in Deno: React, Supabase-Client oder ein Datenmodul aus
- * src/data/ haetten dort nichts zu suchen, wuerden aber still mitgezogen.
+ * WARUM: Die Funktionen teilen Code mit der App, indem sie Module aus
+ * src/lib/ direkt importieren (Messung Task 1, Ergebnis A). Der Deploy
+ * buendelt das nur, wenn JEDER relative Import der Kette auf `.ts` endet;
+ * ohne Endung scheitert er erst beim Deploy ("Module not found"), und weder
+ * Vitest noch tsc sehen es vorher. Und was eine Funktion aus src/ zieht,
+ * laeuft in Deno: React, Supabase-Client oder ein Datenmodul aus src/data/
+ * haetten dort nichts zu suchen, wuerden aber still mitgezogen.
  *
- * GEMESSEN WIRD ab supabase/functions/mail-versand/index.ts jeder relative
+ * JE FUNKTION EINE EIGENE LISTE (seit Spezifikation 3.41): Jede Funktion
+ * darf nur ihre eigenen geteilten Module ziehen und nichts aus dem Ordner
+ * einer anderen Funktion. Sonst buendelte kassenzettel-lesen still die
+ * Mailtexte oder mail-versand den Auftrag an das Modell, und die
+ * Redeploy-Regel aus CLAUDE.md (Merge aendert ein geteiltes Modul, also
+ * Funktion vorher neu deployen) traefe die andere nicht.
+ *
+ * GEMESSEN WIRD ab supabase/functions/<name>/index.ts jeder relative
  * Spezifizierer (import, import type, export ... from, import(), Typimport),
  * gelesen mit dem TypeScript-Parser wie in text-woerter.mjs. Die Testdateien
- * (*_test.ts) zaehlen nicht; index.ts erreicht sie nie.
+ * (*_test.ts) und ihre Testdaten zaehlen nicht; index.ts erreicht sie nie.
  *
  * BEFUND, wenn
  *   - ein relativer Spezifizierer nicht auf `.ts` endet,
  *   - eine erreichte Datei fehlt,
- *   - eine erreichte Datei ausserhalb von supabase/functions/ nicht in
- *     GETEILT steht,
+ *   - eine erreichte Datei im Ordner einer anderen Funktion liegt,
+ *   - eine erreichte Datei ausserhalb von supabase/functions/ nicht in der
+ *     Liste der Funktion steht,
  *   - eine erreichte Datei unter src/ einen nicht relativen Spezifizierer
  *     importiert (`react`, `@supabase/...`).
  *
@@ -31,7 +40,7 @@ import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-/** Die geteilten Module (Global Constraints, Schichtung). */
+/** Die geteilten Module von mail-versand (Global Constraints, Schichtung). */
 export const GETEILT = Object.freeze([
   'src/lib/money.ts',
   'src/lib/datetime.ts',
@@ -45,8 +54,20 @@ export const GETEILT = Object.freeze([
   'src/lib/mailinhalt.fixtures.ts',
 ])
 
-export const START = 'supabase/functions/mail-versand/index.ts'
-const FUNKTIONEN = 'supabase/functions/'
+/** Je Funktion die Module ausserhalb von supabase/functions/, die sie ziehen darf. */
+export const FUNKTIONEN = Object.freeze({
+  'mail-versand': GETEILT,
+  // Der Vertrag (Spezifikation 3.41); er importiert selbst nichts.
+  'kassenzettel-lesen': Object.freeze(['src/lib/kassenzettelki.ts']),
+})
+
+const FUNKTIONEN_ORDNER = 'supabase/functions/'
+
+/** Der Einstieg einer Funktion. */
+export const startVon = (funktion) => `${FUNKTIONEN_ORDNER}${funktion}/index.ts`
+
+/** Der Einstieg von mail-versand; so hiess die Konstante, bevor es zwei Funktionen gab. */
+export const START = startVon('mail-versand')
 
 /** Jeder Modulspezifizierer der Quelle, in Reihenfolge des Auftretens. */
 export function spezifizierer(inhalt, dateiname) {
@@ -72,14 +93,12 @@ export function spezifizierer(inhalt, dateiname) {
 const istRelativ = (s) => s.startsWith('./') || s.startsWith('../')
 const relativ = (wurzel, datei) => path.relative(wurzel, datei).split(path.sep).join('/')
 
-/**
- * Folgt der Kette ab START unter `wurzel` und liefert die Befunde als Saetze.
- * Leer heisst: Die Kette ist deploybar und zieht nur geteilte Module.
- */
-export function pruefeImporte(wurzel) {
+/** Die Befunde einer Funktion; `geteilt` ist ihre Liste aus FUNKTIONEN. */
+function pruefeFunktion(wurzel, funktion, geteilt) {
   const befunde = []
   const gesehen = new Set()
-  const offen = [path.join(wurzel, START)]
+  const eigenerOrdner = `${FUNKTIONEN_ORDNER}${funktion}/`
+  const offen = [path.join(wurzel, startVon(funktion))]
 
   while (offen.length > 0) {
     const datei = offen.shift()
@@ -91,9 +110,12 @@ export function pruefeImporte(wurzel) {
       befunde.push(`${name} gibt es nicht.`)
       continue
     }
-    const inFunktionen = name.startsWith(FUNKTIONEN)
-    if (!inFunktionen && !GETEILT.includes(name)) {
-      befunde.push(`${name} liegt außerhalb von supabase/functions/ und ist kein geteiltes Modul.`)
+    if (name.startsWith(FUNKTIONEN_ORDNER)) {
+      if (!name.startsWith(eigenerOrdner)) {
+        befunde.push(`${name} liegt im Ordner einer anderen Funktion; ${funktion} zieht nur aus ${eigenerOrdner}.`)
+      }
+    } else if (!geteilt.includes(name)) {
+      befunde.push(`${name} liegt außerhalb von supabase/functions/ und ist kein geteiltes Modul von ${funktion}.`)
     }
 
     for (const s of spezifizierer(fs.readFileSync(datei, 'utf8'), datei)) {
@@ -109,6 +131,23 @@ export function pruefeImporte(wurzel) {
       }
       offen.push(path.resolve(path.dirname(datei), s))
     }
+  }
+  return befunde
+}
+
+/**
+ * Folgt den Ketten der genannten Funktionen (Vorgabe: alle aus FUNKTIONEN)
+ * unter `wurzel` und liefert die Befunde als Saetze. Leer heisst: Jede Kette
+ * ist deploybar und zieht nur ihre eigenen geteilten Module.
+ */
+export function pruefeImporte(wurzel, funktionen = Object.keys(FUNKTIONEN)) {
+  const befunde = []
+  for (const funktion of funktionen) {
+    if (!Object.hasOwn(FUNKTIONEN, funktion)) {
+      befunde.push(`Unbekannte Funktion „${funktion}“.`)
+      continue
+    }
+    befunde.push(...pruefeFunktion(wurzel, funktion, FUNKTIONEN[funktion]))
   }
   return befunde
 }
@@ -134,5 +173,5 @@ if (istHauptmodul()) {
     for (const b of befunde) console.error(b)
     process.exit(1)
   }
-  process.stdout.write('Die Funktion mail-versand importiert nur geteilte Module, alle mit .ts.\n')
+  process.stdout.write(`Die Funktionen ${Object.keys(FUNKTIONEN).join(' und ')} importieren nur ihre geteilten Module, alle mit .ts.\n`)
 }
