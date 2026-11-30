@@ -126,6 +126,27 @@ export function vormonat(monat: string): string {
   return `${jahr}-${String(monatsnummer - 1).padStart(2, '0')}`
 }
 
+/**
+ * Derselbe Tag einen Kalendermonat frueher: '2026-12-01' -> '2026-11-01'.
+ * Gibt es den Tag im Vormonat nicht, gilt dessen letzter: '2026-03-31' ->
+ * '2026-02-28', '2028-03-31' -> '2028-02-29'. LEER bei unlesbarem Wert.
+ *
+ * Reine Rechnung auf der Kennung wie vormonat: kein Date mit Uhrzeit, keine
+ * Zone, kein Umstellungstag. Gebraucht fuer die Vorbelegung von „Von“ auf
+ * der Seite „Einkauf“ (Spez 3.49); welche Einkaeufe hineinfallen, entscheidet
+ * weiter die Abfrage.
+ */
+export function einenMonatVorher(tag: string): string {
+  if (!istKalendertag(tag)) return LEER
+  const [jahr, monat, t] = tag.split('-').map(Number) as [number, number, number]
+  const zielJahr = monat === 1 ? jahr - 1 : jahr
+  const zielMonat = monat === 1 ? 12 : monat - 1
+  // Tag 0 des Folgemonats ist der letzte des Zielmonats.
+  const letzter = new Date(Date.UTC(zielJahr, zielMonat, 0)).getUTCDate()
+  const zielTag = Math.min(t, letzter)
+  return `${String(zielJahr).padStart(4, '0')}-${String(zielMonat).padStart(2, '0')}-${String(zielTag).padStart(2, '0')}`
+}
+
 const WOCHENTAG_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] as const
 
 /** Zerlegt 'JJJJ-MM-TT' in Tageszahl (UTC-Mitternacht) oder null bei unlesbarem Wert. */

@@ -1026,8 +1026,10 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>
-          Die Liste oben filtert über „Von“, „Bis“, „Geschäft“ und „Getränk“,
-          dann „Filtern“.
+          Die Liste zeigt beim Öffnen den letzten Monat: „Bis“ ist heute,
+          „Von“ derselbe Tag einen Monat vorher. Sie filtert über „Von“,
+          „Bis“, „Geschäft“ und „Getränk“, dann „Filtern“; „Alle zeigen“
+          zeigt alle Einkäufe ohne Zeitraum.
         </li>
         <li>
           Das Datum in der Liste öffnet einen Einkauf mit allem, was

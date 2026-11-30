@@ -10,7 +10,7 @@
 // textContent (Vorbild Bestand.dom.test.tsx).
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import { Einkauf } from './Einkauf'
@@ -141,16 +141,68 @@ describe('Einkauf', () => {
     expect(link.getAttribute('href')).toBe(`/verwaltung/einkauf/${EINE_LIEFERUNG.id}`)
   })
 
-  it('laedt beim ersten Durchlauf ohne Filter', async () => {
-    await baueMitListe()
-    // {} und NICHT { vonDatum: '', … }: '' ist nicht undefined, und
-    // toHaveBeenCalledWith rechnet den Unterschied nicht weg.
-    expect(ladeLieferungen).toHaveBeenCalledWith(CLIENT, {})
+  describe('mit dem letzten Monat vorbelegt (Spez 3.49), heute 01.12.2026', () => {
+    beforeEach(() => {
+      // Nur Date: Die Zeitgeber von waitFor und findBy laufen echt weiter.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-01T10:00:00Z'))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('steht in Von und Bis und ist schon beim ersten Laden angewandt', async () => {
+      await baueMitListe()
+      expect(ladeLieferungen).toHaveBeenCalledTimes(1)
+      expect(ladeLieferungen).toHaveBeenCalledWith(CLIENT, { vonDatum: '2026-11-01', bisDatum: '2026-12-01' })
+      expect((screen.getByLabelText(/von/i) as HTMLInputElement).value).toBe('2026-11-01')
+      expect((screen.getByLabelText(/bis/i) as HTMLInputElement).value).toBe('2026-12-01')
+    })
+
+    it('rechnet in Berlin: kurz nach Mitternacht gilt schon der neue Tag', async () => {
+      // 30.11. 23:30 UTC ist in Berlin schon der 01.12. (UTC+1).
+      vi.setSystemTime(new Date('2026-11-30T23:30:00Z'))
+      await baueMitListe()
+      expect(ladeLieferungen).toHaveBeenCalledWith(CLIENT, { vonDatum: '2026-11-01', bisDatum: '2026-12-01' })
+    })
+
+    it('sagt bei leerem Monat nicht „Der Filter lässt nichts übrig“, und „Alle zeigen“ lädt ohne Zeitraum', async () => {
+      vi.mocked(ladeLieferungen).mockResolvedValue([])
+      baue()
+      expect(await screen.findByText('Im letzten Monat kein Einkauf')).toBeDefined()
+      expect(screen.queryByText('Der Filter lässt nichts übrig')).toBeNull()
+      expect(screen.queryByText(/noch kein Einkauf/i)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Alle zeigen' }))
+      await waitFor(() => expect(ladeLieferungen).toHaveBeenLastCalledWith(CLIENT, {}))
+      expect(await screen.findByText(/noch kein Einkauf/i)).toBeDefined()
+      // Ganz ohne Einkauf steht keine Filterleiste (wie vor 3.49).
+      expect(screen.queryByRole('group', { name: 'Einkauf filtern' })).toBeNull()
+    })
+
+    it('„Alle zeigen“ leert Von und Bis, solange es Einkäufe gibt', async () => {
+      vi.mocked(ladeLieferungen).mockResolvedValueOnce([]).mockResolvedValue([EINE_LIEFERUNG])
+      baue()
+      fireEvent.click(await screen.findByRole('button', { name: 'Alle zeigen' }))
+      await screen.findByRole('table')
+      expect((screen.getByLabelText(/von/i) as HTMLInputElement).value).toBe('')
+      expect((screen.getByLabelText(/bis/i) as HTMLInputElement).value).toBe('')
+    })
+
+    it('ein eigener Zeitraum ohne Treffer bleibt „Der Filter lässt nichts übrig“', async () => {
+      await baueMitListe()
+      vi.mocked(ladeLieferungen).mockResolvedValue([])
+      fireEvent.change(screen.getByLabelText(/von/i), { target: { value: '2026-11-20' } })
+      fireEvent.click(screen.getByRole('button', { name: /filtern/i }))
+      expect(await screen.findByText('Der Filter lässt nichts übrig')).toBeDefined()
+      expect(screen.queryByText('Im letzten Monat kein Einkauf')).toBeNull()
+    })
   })
 
   it('zeigt den Leerzustand "noch nichts gebucht" mit der Handlung daneben', async () => {
     vi.mocked(ladeLieferungen).mockResolvedValue([])
     baue()
+    // Seit Spez 3.49 erst nach „Alle zeigen“: Beim Oeffnen gilt der letzte Monat.
+    fireEvent.click(await screen.findByRole('button', { name: 'Alle zeigen' }))
     expect(await screen.findByText(/noch kein Einkauf/i)).toBeDefined()
     // Das ZIEL und nicht nur die Anwesenheit (Befund K3): Ein Verweis, der
     // nirgendwohin fuehrt, sieht in einer blossen Existenzpruefung richtig aus.

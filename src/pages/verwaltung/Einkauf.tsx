@@ -16,7 +16,7 @@ import type { Lieferant } from '../../data/lieferant'
 import { ladeLieferungen } from '../../data/wareneingang'
 import type { Lieferung, LieferungsFilter } from '../../einkauf/typen'
 import { artikelName } from '../../lib/artikelname'
-import { formatiereDatum } from '../../lib/datetime'
+import { einenMonatVorher, formatiereDatum, heuteBerlin, istKalendertag } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
@@ -50,6 +50,23 @@ const ERFASSEN_PFAD = '/verwaltung/einkauf/neu'
  */
 const NICHTS: [Lieferung[], Lieferant[], Artikel[]] = [[], [], []]
 
+/**
+ * Der Zeitraum, mit dem die Seite oeffnet (Spez 3.49): bis heute, von genau
+ * einem Kalendermonat vorher. Ist der heutige Tag nicht lesbar, bleibt der
+ * Filter leer wie vor 3.49, statt ein Feld mit einem unlesbaren Wert zu
+ * fuellen.
+ */
+function vorgabeZeitraum(heute: string): LieferungsFilter {
+  if (!istKalendertag(heute)) return {}
+  return { vonDatum: einenMonatVorher(heute), bisDatum: heute }
+}
+
+/** Ob genau der Vorgabezeitraum angewandt ist, ohne weitere Auswahl. */
+function istVorgabe(filter: LieferungsFilter, vorgabe: LieferungsFilter): boolean {
+  const schluessel = new Set([...Object.keys(filter), ...Object.keys(vorgabe)]) as Set<keyof LieferungsFilter>
+  return [...schluessel].every((k) => filter[k] === vorgabe[k])
+}
+
 /** Ob ueberhaupt gefiltert wird. Eine leere Angabe heisst „nicht filtern“. */
 function istGesetzt(filter: LieferungsFilter): boolean {
   return Object.values(filter).some((wert) => wert !== undefined && wert !== '')
@@ -63,8 +80,16 @@ export function Einkauf({ client }: { client: Kassenclient }) {
    * und der Spaltenkopf der Positionsspalte (unten) spraeche von einem
    * Artikelfilter, der die Zahlen darunter noch gar nicht betrifft.
    */
-  const [filter, setFilter] = useState<LieferungsFilter>({})
-  const [angewandt, setAngewandt] = useState<LieferungsFilter>({})
+  /*
+   * VORBELEGT UND ANGEWANDT (Spez 3.49): Die Seite oeffnet mit dem letzten
+   * Monat in Von und Bis, und die erste Abfrage laedt genau ihn. Ein
+   * vorbelegtes Feld, das die Liste darunter nicht betraefe, waere eine
+   * Behauptung. Einmal beim Einhaengen festgehalten: Wer ueber Mitternacht
+   * auf der Seite bleibt, behaelt seinen Zeitraum.
+   */
+  const [vorgabe] = useState<LieferungsFilter>(() => vorgabeZeitraum(heuteBerlin()))
+  const [filter, setFilter] = useState<LieferungsFilter>(vorgabe)
+  const [angewandt, setAngewandt] = useState<LieferungsFilter>(vorgabe)
 
   /*
    * ABHAENGIGKEITSLISTE [client], NICHT [client, angewandt] (Ruling R186,
@@ -400,7 +425,17 @@ export function Einkauf({ client }: { client: Kassenclient }) {
             </Hinweis>
           )}
 
-          {lieferungen.length === 0 && gefiltert && !zustand.laedtNach && (
+          {/* Nur der Vorgabezeitraum, und er ist leer (Spez 3.49): Niemand
+              hat gefiltert, also nicht „Der Filter lässt nichts übrig“. Ob
+              es ueberhaupt einen Einkauf gibt, sagt erst „Alle zeigen“; dann
+              steht, wenn keiner da ist, der Satz „noch kein Einkauf“. */}
+          {lieferungen.length === 0 && gefiltert && istVorgabe(angewandt, vorgabe) && !zustand.laedtNach && (
+            <Hinweis hoeflich titel="Im letzten Monat kein Einkauf" aktionen={<Knopf onClick={alleZeigen}>Alle zeigen</Knopf>}>
+              <p>Mit „Alle zeigen“ stehen auch ältere Einkäufe da.</p>
+            </Hinweis>
+          )}
+
+          {lieferungen.length === 0 && gefiltert && !istVorgabe(angewandt, vorgabe) && !zustand.laedtNach && (
             // `hoeflich` (Ruling R37): Der Leerzustand ist die Antwort auf
             // „Filtern“. Ohne die Ansage faende eine Verwalterin am
             // Screenreader nur heraus, dass die Tabelle verschwunden ist.

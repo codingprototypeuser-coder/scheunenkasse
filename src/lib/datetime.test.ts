@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  einenMonatVorher,
   alsBerlinerZeitpunkt,
   alsEingabewert,
   formatiereDatum,
@@ -46,6 +47,24 @@ describe('monatBerlin', () => {
 
   it('faellt am Jahreswechsel nicht ins Vorjahr', () => {
     expect(monatBerlin(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01')
+  })
+})
+
+describe('einenMonatVorher (Spez 3.49)', () => {
+  it.each([
+    ['2026-12-01', '2026-11-01'],
+    ['2026-12-15', '2026-11-15'],
+    ['2026-01-10', '2025-12-10'],
+    ['2026-03-31', '2026-02-28'],
+    ['2028-03-31', '2028-02-29'],
+    ['2026-05-31', '2026-04-30'],
+    ['2026-03-01', '2026-02-01'],
+  ])('%s ergibt %s', (tag, erwartet) => {
+    expect(einenMonatVorher(tag)).toBe(erwartet)
+  })
+
+  it.each(['', '2026-02-31', '2026-13-01', 'unbekannt'])('%j ist kein Kalendertag', (tag) => {
+    expect(einenMonatVorher(tag)).not.toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })
 
