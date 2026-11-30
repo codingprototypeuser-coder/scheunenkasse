@@ -144,8 +144,25 @@ export function getraenkVorschlaege(text: string, getraenke: readonly ZettelGetr
 }
 
 /**
+ * Grenzen in einem zusammengeschriebenen Wort (Spez 3.44): Das Lesen auf dem
+ * Geraet schreibt Woerter oft ohne Leerraum („CarlsbergAF“, „Cola0,5l“,
+ * „2xCarlsberg“). Getrennt wird zwischen Klein- und Grossbuchstabe, vor dem
+ * letzten Grossbuchstaben einer Reihe, auf die ein Kleinbuchstabe folgt
+ * („AFCarlsberg“), und zwischen Buchstabe und Ziffer. Ein Wort ohne solche
+ * Grenze („KROMBACHERPILS“) bleibt ganz; ohne Woerterbuch ist es nicht zu
+ * trennen.
+ */
+const WORTGRENZE = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u
+
+/** Die Woerter einer Zeile: an allem ausser Buchstaben und Ziffern getrennt, dann an WORTGRENZE. */
+function woerterDerZeile(text: string): string[] {
+  return text.split(/[^\p{L}\p{N}]+/u).flatMap((teil) => teil.split(WORTGRENZE))
+}
+
+/**
  * Das Wort, mit dem „Getränk wählen“ die Suche beginnt (Spez 3.42): das erste
- * Wort der gelesenen Zeile mit mindestens drei Buchstaben und ohne Ziffer,
+ * Wort der gelesenen Zeile (woerterDerZeile, also auch aus zusammengeschriebenen
+ * Woertern, Spez 3.44) mit mindestens drei Buchstaben und ohne Ziffer,
  * aber nur, wenn es eines der Getraenke trifft, die getraenkVorschlaege fuer
  * dieselbe Zeile vorschlaegt; sonst ''. Die vorbelegte Suche ersetzt in
  * GetraenkWahl die Vorschlaege, sie darf also nie einen Vorschlag verdecken,
@@ -158,7 +175,7 @@ export function getraenkVorschlaege(text: string, getraenke: readonly ZettelGetr
  * direkt eingetragen wird nur Gemerktes).
  */
 export function suchwortAusZeile(text: string, getraenke: readonly ZettelGetraenk[]): string {
-  const wort = text.split(/[^\p{L}\p{N}]+/u).find((w) => /^\p{L}{3,}$/u.test(w))
+  const wort = woerterDerZeile(text).find((w) => /^\p{L}{3,}$/u.test(w))
   if (wort === undefined) return ''
   const woerter = suchwoerter(wort)
   const trifft = getraenkVorschlaege(text, getraenke).some((g) => enthaeltAlle(artikelName(g.bezeichnung, g.groesse), woerter))
