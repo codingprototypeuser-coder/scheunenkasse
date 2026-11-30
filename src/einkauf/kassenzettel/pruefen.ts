@@ -134,6 +134,40 @@ export function startZustand(
   }
 }
 
+/** Die Anzahl, mit der eine Zeile startet: die gelesene, sonst 1. */
+function startAnzahl(posten: ZettelPosten): number {
+  return posten.menge === null ? 1 : posten.menge.anzahl
+}
+
+/** Der Preis, mit dem eine Zeile startet: der gelesene Einzelpreis, sonst der Zeilenbetrag. */
+function startPreisCent(posten: ZettelPosten): number {
+  return posten.menge === null ? posten.betragCent : posten.menge.einzelCent
+}
+
+/**
+ * Steht die Zeile so da, wie sie vom Kassenzettel kam (Spez 3.42)? Dann
+ * zeigt ZettelZeile den gruenen Haken „vom Kassenzettel übernommen“.
+ *
+ * Alles muss gelten: Das Getraenk kommt aus einer gemerkten Zuordnung (nie
+ * aus einem Namensabgleich, Entscheidung A), die Zeile ist nicht
+ * weggelassen, sie traegt keine Lesemarke (die KI war sicher, Anzahl mal
+ * Preis ergibt den Betrag), die Einheit ist nicht von Hand gewaehlt, und
+ * Anzahl und Preis stehen noch auf den Startwerten. Verglichen wird der
+ * gelesene Wert der Felder, nicht ein Merker: Einen zeilenweisen Merker fuer
+ * Anzahl und Preis gibt es nicht, und wer zurueckaendert, hat wieder den
+ * Wert vom Bon.
+ */
+export function vomZettelUebernommen(wahl: ZeilenWahl, posten: ZettelPosten): boolean {
+  if (wahl.herkunft !== 'gemerkt' || wahl.artikelId === null || wahl.weggelassen) return false
+  if (posten.marken.length > 0 || wahl.einheitVonHand) return false
+  const preis = leseGeldfeld(wahl.preisText)
+  return (
+    leseGanzzahl(wahl.anzahlText.trim()) === startAnzahl(posten) &&
+    preis.ok &&
+    preis.cent === startPreisCent(posten)
+  )
+}
+
 function startWahl(posten: ZettelPosten): ZeilenWahl {
   return {
     nr: posten.nr,
@@ -143,8 +177,8 @@ function startWahl(posten: ZettelPosten): ZeilenWahl {
     herkunft: null,
     einheit: { art: 'kasten' },
     einheitVonHand: false,
-    anzahlText: posten.menge === null ? '1' : String(posten.menge.anzahl),
-    preisText: centAlsDezimal(posten.menge === null ? posten.betragCent : posten.menge.einzelCent),
+    anzahlText: String(startAnzahl(posten)),
+    preisText: centAlsDezimal(startPreisCent(posten)),
     preisFehler: null,
     packungText: '',
     merken: true,
