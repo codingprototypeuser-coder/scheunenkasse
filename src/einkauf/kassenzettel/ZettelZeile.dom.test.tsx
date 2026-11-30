@@ -95,6 +95,29 @@ describe('ZettelZeile', () => {
     expect(within(zeile).getByText('vom Kassenzettel übernommen').classList.contains('sr-only')).toBe(true)
   })
 
+  it('Spez 3.42: gemerkt, aber unsicher gelesen oder geändert: kein Haken', () => {
+    const gemerkt: PruefAktion = {
+      art: 'zuordnungenAnwenden',
+      lieferantId: 'l1',
+      antwort: {
+        schluessel: ['milchmischgetraenk', 'biohaferdrink', 'jacobskraenkraeftig', 'mineralwasserstill'],
+        zuordnungen: [{ schluessel: 'mineralwasserstill', zetteltext: 'Mineralwasser still', artikelId: 'g2', gebindeGroesse: 1, geaendertAm: '2026-11-20T18:00:00Z', geaendertVon: 'Anna' }],
+      },
+      getraenke: [G1, G2],
+    }
+    const faelle: { name: string; p: ZettelPosten; w: ZeilenWahl }[] = [
+      { name: 'Lesemarke', p: { ...posten(3), marken: ['ki_unsicher'] }, w: wahlNach(3, gemerkt) },
+      { name: 'Anzahl geändert', p: posten(3), w: wahlNach(3, gemerkt, { art: 'anzahlText', nr: 3, text: '5' }) },
+      { name: 'Preis geändert', p: posten(3), w: wahlNach(3, gemerkt, { art: 'preisText', nr: 3, text: '0,29' }) },
+    ]
+    for (const fall of faelle) {
+      const { zeile } = zeige({ posten: fall.p, wahl: fall.w, getraenk: G2, gemerktVon: 'Anna' })
+      expect(zeile.querySelector('svg.text-erfolg'), fall.name).toBeNull()
+      expect(within(zeile).queryByText('vom Kassenzettel übernommen'), fall.name).toBeNull()
+      cleanup()
+    }
+  })
+
   it('zeigt eine offene Zeile mit Wort, gelesenem Text und Betrag', () => {
     const { zeile } = zeige({ posten: posten(3), wahl: wahlNach(3) })
     expect(within(zeile).getByText('Offen')).toBeDefined()

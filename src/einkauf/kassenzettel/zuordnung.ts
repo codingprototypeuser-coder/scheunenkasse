@@ -146,10 +146,13 @@ export function getraenkVorschlaege(text: string, getraenke: readonly ZettelGetr
 /**
  * Das Wort, mit dem „Getränk wählen“ die Suche beginnt (Spez 3.42): das erste
  * Wort der gelesenen Zeile mit mindestens drei Buchstaben und ohne Ziffer,
- * aber nur, wenn es mit derselben Suche wie die Liste (Name mit Groesse) ein
- * aktives Getraenk findet; sonst ''. Ein spaeteres Wort wird nicht probiert:
- * Bei Abkuerzungen („KROMB.PILS“) bleibt die Suche leer, und die Vorschlaege
- * nach Aehnlichkeit stehen wie bisher.
+ * aber nur, wenn es eines der Getraenke trifft, die getraenkVorschlaege fuer
+ * dieselbe Zeile vorschlaegt; sonst ''. Die vorbelegte Suche ersetzt in
+ * GetraenkWahl die Vorschlaege, sie darf also nie einen Vorschlag verdecken,
+ * den sie selbst nicht zeigt: Die Suche zaehlt Teilwoerter („BIO“ findet
+ * „Bionade“), und bei „BIO APFELSCHORLE“ staende sonst nur Bionade da statt
+ * des Vorschlags Apfelschorle (Gegenpruefung 3.42). Ein spaeteres Wort wird
+ * nicht probiert.
  *
  * Nur ein Anfangswert fuer das Suchfeld, nie eine Wahl (Entscheidung A:
  * direkt eingetragen wird nur Gemerktes).
@@ -158,6 +161,6 @@ export function suchwortAusZeile(text: string, getraenke: readonly ZettelGetraen
   const wort = text.split(/[^\p{L}\p{N}]+/u).find((w) => /^\p{L}{3,}$/u.test(w))
   if (wort === undefined) return ''
   const woerter = suchwoerter(wort)
-  const findet = getraenke.some((g) => g.aktiv && enthaeltAlle(artikelName(g.bezeichnung, g.groesse), woerter))
-  return findet ? wort : ''
+  const trifft = getraenkVorschlaege(text, getraenke).some((g) => enthaeltAlle(artikelName(g.bezeichnung, g.groesse), woerter))
+  return trifft ? wort : ''
 }
