@@ -115,6 +115,12 @@ describe('GetraenkWahl', () => {
       expect(suche().value).toBe('Carlsberg')
     })
 
+    it('trennt zusammengeschriebene Woerter vom Lesen auf dem Geraet (Spez 3.44)', () => {
+      zeige('CarlsbergAF 00% 0.5', CARLSBERG)
+      expect(suche().value).toBe('Carlsberg')
+      expect(knoepfe('Alle Getränke')).toEqual(['Carlsberg 0,5 l', 'Carlsberg alkoholfrei 0,5 l'])
+    })
+
     it('kein Treffer, leere Suche', () => {
       zeige('KROMB.PILS 0,5', CARLSBERG)
       expect(suche().value).toBe('')

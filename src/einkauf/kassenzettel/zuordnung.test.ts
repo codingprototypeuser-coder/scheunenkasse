@@ -163,6 +163,34 @@ describe('suchwortAusZeile (Spez 3.42)', () => {
     expect(suchwortAusZeile('CA Carlsberg 0,5', LISTE)).toBe('Carlsberg')
   })
 
+  describe('zusammengeschriebene Woerter (Spez 3.44)', () => {
+    const liste = [...LISTE, g('k1', 'Cola'), g('k2', 'Krombacher Pils')]
+
+    it('trennt Klein vor Gross', () => {
+      expect(suchwortAusZeile('CarlsbergAF 00% 0.5', liste)).toBe('Carlsberg')
+    })
+
+    it('trennt Grossbuchstaben vor einem Wort', () => {
+      expect(suchwortAusZeile('AFCarlsberg 0,5', liste)).toBe('Carlsberg')
+    })
+
+    it('trennt Buchstaben und Ziffern', () => {
+      expect(suchwortAusZeile('Cola0,5l', liste)).toBe('Cola')
+      expect(suchwortAusZeile('2xCarlsberg', liste)).toBe('Carlsberg')
+    })
+
+    it('laesst ein Wort ohne Grenze ganz: alles gross bleibt eins', () => {
+      // Ohne Woerterbuch nicht zu trennen; der Vorschlag im Dialog hilft dort.
+      expect(suchwortAusZeile('KROMBACHERPILS 0,5', liste)).toBe('')
+      expect(suchwortAusZeile('PILS 0,5', liste)).toBe('PILS')
+    })
+
+    it('eine falsche Trennung verdeckt nichts: Das Wort muss einen Vorschlag treffen', () => {
+      // „Mc“ ist zu kurz, „Donalds“ trifft kein Getraenk: keine Vorbelegung.
+      expect(suchwortAusZeile('McDonalds Cola', liste)).toBe('')
+    })
+  })
+
   it('verdeckt keinen Vorschlag: trifft das Wort nur ein anderes Getraenk, bleibt die Suche leer', () => {
     const liste = [g('b1', 'Bionade Holunder'), g('a1', 'Apfelschorle'), g('k1', 'Krombacher Pils')]
     // „BIO“ steckt in „Bionade“, vorgeschlagen wird aber Apfelschorle.
