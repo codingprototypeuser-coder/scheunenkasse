@@ -1136,8 +1136,9 @@ export const HILFE = {
           Einheit ändert, nimmt den Haken weg, auch wenn er sie zurückstellt.
           Ein von Hand gewähltes Getränk hat keinen Haken.
           Selbst errät die App kein Getränk am Namen: „Getränk wählen“ beginnt
-          die Suche mit dem ersten Wort der Zeile, etwa „Carlsberg“, wenn es
-          zu einem der vorgeschlagenen Getränke passt. Mit „Merken“ steht das Getränk beim nächsten
+          die Suche mit einem Wort aus der Zeile, etwa „Carlsberg“, wenn es zu
+          allen vorgeschlagenen Getränken passt; sonst stehen die Vorschläge
+          da. Mit „Merken“ steht das Getränk beim nächsten
           Kassenzettel schon da.
         </li>
         <li>
