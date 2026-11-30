@@ -15,7 +15,9 @@ const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({
 })
 const GETRAENKE = [g('g1', 'Mio Mate Banane'), g('g2', 'Club-Mate'), g('g3', 'Pils'), g('g4', 'Mate', false)]
 
-function zeige(zetteltext = 'MIO MATE BANANE', getraenke: readonly ZettelGetraenk[] = GETRAENKE) {
+// „BIO“ zuerst: Das erste Wort findet kein Getraenk, die Suche beginnt also
+// leer (Spez 3.42, suchwortAusZeile), und die Vorschlaege stehen da.
+function zeige(zetteltext = 'BIO MIO MATE BANANE', getraenke: readonly ZettelGetraenk[] = GETRAENKE) {
   const onWaehlen = vi.fn()
   const onNeu = vi.fn()
   const onAbbrechen = vi.fn()
@@ -35,7 +37,7 @@ const suche = () => screen.getByRole('searchbox', { name: 'Suchen' }) as HTMLInp
 describe('GetraenkWahl', () => {
   it('zeigt den gelesenen Text', () => {
     zeige()
-    expect(screen.getByText('Gelesen: MIO MATE BANANE')).toBeTruthy()
+    expect(screen.getByText('Gelesen: BIO MIO MATE BANANE')).toBeTruthy()
   })
 
   it('listet Vorschlaege nach Aehnlichkeit', () => {
@@ -82,8 +84,41 @@ describe('GetraenkWahl', () => {
     const { rerender, props } = zeige()
     fireEvent.change(suche(), { target: { value: 'club' } })
     rerender(<GetraenkWahl offen={false} {...props} />)
-    rerender(<GetraenkWahl offen {...props} zetteltext="PILS" />)
+    rerender(<GetraenkWahl offen {...props} zetteltext="BIO PILS" />)
     expect(suche().value).toBe('')
     expect(knoepfe('Vorschläge')).toEqual(['Pils 0,5 l'])
+  })
+
+  describe('vorbelegte Suche (Spez 3.42)', () => {
+    const CARLSBERG = [g('c1', 'Carlsberg'), g('c2', 'Carlsberg alkoholfrei'), g('p1', 'Pils')]
+
+    it('beginnt mit dem ersten Wort der Zeile und zeigt nur die Treffer', () => {
+      zeige('Carlsberg AF 0 0% 0.5', CARLSBERG)
+      expect(suche().value).toBe('Carlsberg')
+      expect(knoepfe('Alle Getränke')).toEqual(['Carlsberg 0,5 l', 'Carlsberg alkoholfrei 0,5 l'])
+      expect(screen.queryByRole('region', { name: 'Vorschläge' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Neu anlegen' })).toBeTruthy()
+    })
+
+    it('Feld leeren zeigt wieder alle und die Vorschlaege', () => {
+      zeige('Carlsberg AF 0 0% 0.5', CARLSBERG)
+      fireEvent.change(suche(), { target: { value: '' } })
+      expect(knoepfe('Alle Getränke')).toEqual(['Carlsberg 0,5 l', 'Carlsberg alkoholfrei 0,5 l', 'Pils 0,5 l'])
+      expect(knoepfe('Vorschläge')).toEqual(['Carlsberg 0,5 l', 'Carlsberg alkoholfrei 0,5 l'])
+    })
+
+    it('Wiederoeffnen beginnt wieder mit dem Wort', () => {
+      const { rerender, props } = zeige('Carlsberg AF 0 0% 0.5', CARLSBERG)
+      fireEvent.change(suche(), { target: { value: 'pils' } })
+      rerender(<GetraenkWahl offen={false} {...props} />)
+      rerender(<GetraenkWahl offen {...props} />)
+      expect(suche().value).toBe('Carlsberg')
+    })
+
+    it('kein Treffer, leere Suche', () => {
+      zeige('KROMB.PILS 0,5', CARLSBERG)
+      expect(suche().value).toBe('')
+      expect(knoepfe('Vorschläge')).toEqual(['Pils 0,5 l'])
+    })
   })
 })

@@ -7,6 +7,7 @@ import {
   einzelpreisCent,
   getraenkVorschlaege,
   KASTEN_AB_CENT,
+  suchwortAusZeile,
   vorschlagAusZetteltext,
 } from './zuordnung'
 import type { GemerkteZuordnung, ZettelGetraenk, ZettelPosten } from './typen'
@@ -124,5 +125,37 @@ describe('getraenkVorschlaege', () => {
   it('liefert hoechstens fuenf', () => {
     const sieben = Array.from({ length: 7 }, (_, i) => g(`x${i}`, `Mate Sorte${i}`))
     expect(getraenkVorschlaege('mate', sieben)).toHaveLength(5)
+  })
+})
+
+describe('suchwortAusZeile (Spez 3.42)', () => {
+  const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({
+    id, bezeichnung, groesse: '0,5 l', gebindeGroesse: 20, aktiv,
+  })
+  const LISTE = [g('c1', 'Carlsberg'), g('c2', 'Carlsberg alkoholfrei'), g('p1', 'Pils')]
+
+  it('nimmt das erste Wort mit mindestens drei Buchstaben und ohne Ziffer', () => {
+    expect(suchwortAusZeile('Carlsberg AF 0 0% 0.5', LISTE)).toBe('Carlsberg')
+    expect(suchwortAusZeile('24224 1 Carlsberg AF', LISTE)).toBe('Carlsberg')
+  })
+
+  it('probiert kein spaeteres Wort, wenn das erste nichts findet', () => {
+    expect(suchwortAusZeile('KROMB.PILS 0,5', LISTE)).toBe('')
+  })
+
+  it('kein Treffer, leere Suche', () => {
+    expect(suchwortAusZeile('0,08 Pfand', LISTE)).toBe('')
+    expect(suchwortAusZeile('AF 0,5', LISTE)).toBe('')
+    expect(suchwortAusZeile('', LISTE)).toBe('')
+    expect(suchwortAusZeile('12345 678', LISTE)).toBe('')
+  })
+
+  it('zaehlt nur aktive Getraenke', () => {
+    expect(suchwortAusZeile('Carlsberg AF', [g('c1', 'Carlsberg', false)])).toBe('')
+  })
+
+  it('findet auch ueber die Groesse im Namen nicht mehr als die Liste', () => {
+    // Gesucht wird wie in GetraenkWahl: im Namen mit Groesse, Gross und klein egal.
+    expect(suchwortAusZeile('PILS 0,5', LISTE)).toBe('PILS')
   })
 })

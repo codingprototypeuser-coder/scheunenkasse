@@ -3,7 +3,7 @@ import { Dialog } from '../../components/Dialog'
 import { Knopf } from '../../components/Knopf'
 import { artikelName } from '../../lib/artikelname'
 import { enthaeltAlle, suchwoerter } from '../../lib/suche'
-import { getraenkVorschlaege } from './zuordnung'
+import { getraenkVorschlaege, suchwortAusZeile } from './zuordnung'
 import type { ZettelGetraenk } from './typen'
 
 /**
@@ -12,8 +12,11 @@ import type { ZettelGetraenk } from './typen'
  * Leerzustand wiederholt den Weg nur, er traegt ihn nie allein.
  *
  * Suchtext und Abschnitte leben in einer inneren Komponente. `Dialog` rendert
- * geschlossen null, die Kinder werden also bei jeder Oeffnung neu eingehaengt
- * und jede Oeffnung beginnt mit leerer Suche.
+ * geschlossen null, die Kinder werden also bei jeder Oeffnung neu eingehaengt,
+ * und jede Oeffnung beginnt mit demselben Anfangswert: seit Spez 3.42 dem
+ * ersten Wort der Zeile, wenn es ein aktives Getraenk findet
+ * (suchwortAusZeile), sonst leer. Mit Suchtext stehen die Vorschlaege nicht
+ * da; die gefilterte Liste ersetzt sie.
  */
 export function GetraenkWahl({
   offen,
@@ -50,7 +53,7 @@ function Inhalt({
   onNeu: () => void
   onAbbrechen: () => void
 }) {
-  const [suche, setSuche] = useState('')
+  const [suche, setSuche] = useState(() => suchwortAusZeile(zetteltext, getraenke))
   const vorschlagId = useId()
   const alleId = useId()
 
