@@ -25,6 +25,7 @@ import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Zustand } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Pflege der Preislisten (Etappe 10, F-40 bis F-43): die Standardliste (fest,
@@ -597,11 +598,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Preislisten</h2>
-        <Knopf betonung="haupt" symbol="neu" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
-          Neu
-        </Knopf>
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-xl font-semibold tracking-tight">Preislisten</h2>
+          <Knopf betonung="haupt" symbol="neu" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
+            Neu
+          </Knopf>
+        </div>
+        <Seitenzweck kennung="preislisten" />
       </div>
 
       {speicherFehler !== null && entwurf === null && (

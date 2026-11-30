@@ -19,6 +19,7 @@ import { artikelName } from '../../lib/artikelname'
 import { formatiereDatum } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Die Lieferungsliste (Etappe 9, F-23) — gefiltert nach Zeitraum, Lieferant
@@ -174,32 +175,35 @@ export function Einkauf({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Einkauf</h2>
-        {/* DAUERHAFT und nicht nur im Leerzustand (Befund B24). Stuende der
-            Weg zur Erfassungsmaske allein im Leerzustand, waere die
-            Haupthandlung dieser Etappe ab dem ERSTEN gebuchten Wareneingang
-            nur noch ueber die Adresszeile erreichbar. Form und Beschriftung
-            wie src/pages/verwaltung/Lieferanten.tsx:228-236: ein „Neu“ neben
-            der Ueberschrift, dazu die ausfuehrliche Handlung im Leerzustand.
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-xl font-semibold tracking-tight">Einkauf</h2>
+          {/* DAUERHAFT und nicht nur im Leerzustand (Befund B24). Stuende der
+              Weg zur Erfassungsmaske allein im Leerzustand, waere die
+              Haupthandlung dieser Etappe ab dem ERSTEN gebuchten Wareneingang
+              nur noch ueber die Adresszeile erreichbar. Form und Beschriftung
+              wie src/pages/verwaltung/Lieferanten.tsx:228-236: ein „Neu“ neben
+              der Ueberschrift, dazu die ausfuehrliche Handlung im Leerzustand.
 
-            EIN <Link> UND KEIN <Knopf>: Hier wird navigiert und nicht ein
-            Dialog geoeffnet — ein Knopf nimmt dem Verweis das mittlere
-            Mausrad, das Kontextmenue und die Vorschau der Adresse. Die
-            Knopfoptik traegt die Klasse, wie am Leerzustandsverweis in
-            src/pages/Bestand.tsx.
+              EIN <Link> UND KEIN <Knopf>: Hier wird navigiert und nicht ein
+              Dialog geoeffnet — ein Knopf nimmt dem Verweis das mittlere
+              Mausrad, das Kontextmenue und die Vorschau der Adresse. Die
+              Knopfoptik traegt die Klasse, wie am Leerzustandsverweis in
+              src/pages/Bestand.tsx.
 
-            „Neu“ UND NICHT „Wareneingang erfassen“: Der Leerzustand traegt
-            den ausfuehrlichen Wortlaut. Hiesse dieser Verweis genauso, gaebe
-            es im Leerzustand zwei Verweise desselben Namens — mehrdeutig fuer
-            jede Hilfstechnik und fuer jede Abfrage danach. */}
-        <Link
-          to={ERFASSEN_PFAD}
-          className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
-        >
-          <Handlungssymbol name="neu" />
-          Neu
-        </Link>
+              „Neu“ UND NICHT „Wareneingang erfassen“: Der Leerzustand traegt
+              den ausfuehrlichen Wortlaut. Hiesse dieser Verweis genauso, gaebe
+              es im Leerzustand zwei Verweise desselben Namens — mehrdeutig fuer
+              jede Hilfstechnik und fuer jede Abfrage danach. */}
+          <Link
+            to={ERFASSEN_PFAD}
+            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
+          >
+            <Handlungssymbol name="neu" />
+            Neu
+          </Link>
+        </div>
+        <Seitenzweck kennung="einkauf" />
       </div>
 
       {zustand.phase === 'laedt' && <Warten text="Die Einkäufe werden geladen …" />}

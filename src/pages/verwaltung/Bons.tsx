@@ -40,6 +40,7 @@ import { leseGanzzahl } from '../../lib/ganzzahl'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import { neueKennung } from '../../lib/kennung'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Die Bonliste mit Storno (Etappe 6, F-14).
@@ -514,8 +515,9 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
+      <div>
         <h2 className="text-xl font-semibold tracking-tight">Bons</h2>
+        <Seitenzweck kennung="bons" />
       </div>
 
       <div className="flex items-end gap-2">

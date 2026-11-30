@@ -11,6 +11,7 @@ import type { Lieferant } from '../../data/lieferant'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Pflege der Lieferanten: Liste, Formular im Dialog, Loeschen mit Rueckfrage.
@@ -227,20 +228,23 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Geschäfte</h2>
-        {/* Ruling R63/R72: beschaeftigt statt gesperrt, `|| undefined` wie
-            ueberall — kein dauerhaftes aria-busy="false". `arbeitet` und nicht
-            `beschaeftigt` seit Ruling R100: Das Nachladen zaehlt mit, sonst
-            saehe ein Knopf frei aus, dessen Wache abfaengt. */}
-        <Knopf
-          betonung="haupt"
-          symbol="neu"
-          aria-busy={arbeitet || undefined}
-          onClick={oeffneAnlegen}
-        >
-          Neu
-        </Knopf>
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-xl font-semibold tracking-tight">Geschäfte</h2>
+          {/* Ruling R63/R72: beschaeftigt statt gesperrt, `|| undefined` wie
+              ueberall — kein dauerhaftes aria-busy="false". `arbeitet` und nicht
+              `beschaeftigt` seit Ruling R100: Das Nachladen zaehlt mit, sonst
+              saehe ein Knopf frei aus, dessen Wache abfaengt. */}
+          <Knopf
+            betonung="haupt"
+            symbol="neu"
+            aria-busy={arbeitet || undefined}
+            onClick={oeffneAnlegen}
+          >
+            Neu
+          </Knopf>
+        </div>
+        <Seitenzweck kennung="lieferanten" />
       </div>
 
       {speicherFehler !== null && entwurf === null && (

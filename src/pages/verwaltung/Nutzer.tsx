@@ -37,6 +37,7 @@ import type { NutzerEntwurf, NutzerZeile as Zeile, Rolle, Ruecksetzcode } from '
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Die Nutzerverwaltung (F-03, Etappe 13) — nur fuer Admins; die Route liegt
@@ -505,21 +506,24 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold tracking-tight">Nutzer</h2>
-        {/* DAUERHAFT, nicht nur am Leerzustand (N-15, Praezedenz
-            Preislisten.tsx). "Noch keine Nutzer" tritt nie ein, weil immer
-            mindestens der Admin dasteht, der gerade hinsieht — ein Weg, der
-            allein dort haengt, ist ab dem ersten Datensatz fort. */}
-        <Knopf
-          type="button"
-          betonung="haupt"
-          symbol="neu"
-          disabled={arbeitetId !== null}
-          onClick={oeffneAnlegen}
-        >
-          Anlegen
-        </Knopf>
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold tracking-tight">Nutzer</h2>
+          {/* DAUERHAFT, nicht nur am Leerzustand (N-15, Praezedenz
+              Preislisten.tsx). "Noch keine Nutzer" tritt nie ein, weil immer
+              mindestens der Admin dasteht, der gerade hinsieht — ein Weg, der
+              allein dort haengt, ist ab dem ersten Datensatz fort. */}
+          <Knopf
+            type="button"
+            betonung="haupt"
+            symbol="neu"
+            disabled={arbeitetId !== null}
+            onClick={oeffneAnlegen}
+          >
+            Anlegen
+          </Knopf>
+        </div>
+        <Seitenzweck kennung="nutzer" />
       </div>
 
       {/* Bis zum 17.09.2026 stand hier, Konten entstuenden im

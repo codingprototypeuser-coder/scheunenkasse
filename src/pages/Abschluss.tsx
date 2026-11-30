@@ -70,6 +70,7 @@ import { useAktion } from '../lib/useAktion'
 import type { Schnellkennung } from '../lib/navigation'
 import { useAsync } from '../lib/useAsync'
 import type { Kassenclient } from '../lib/supabase'
+import { Seitenzweck } from '../hilfe/Seitenzweck'
 
 /**
  * Der Kassenabschluss (F-17, F-50 bis F-55, Etappe 7) — die Seite, mit der
@@ -1082,7 +1083,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex w-full flex-col gap-6" aria-busy={arbeitet || undefined}>
-      <h1 className="text-xl font-semibold">Abrechnung</h1>
+      <div>
+        <h1 className="text-xl font-semibold">Abrechnung</h1>
+        <Seitenzweck kennung="abschluss" />
+      </div>
 
       {istAdmin && mailStoerungen.phase === 'bereit' && mailStoerungen.daten.versandSteht && (
         <Hinweis art="warnung" titel={VERSAND_STEHT_TITEL}>

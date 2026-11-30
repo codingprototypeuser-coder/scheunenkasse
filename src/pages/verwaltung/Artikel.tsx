@@ -31,6 +31,7 @@ import { centAlsDezimal } from '../../lib/money'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
 import { neueKennung } from '../../lib/kennung'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Pflege der Artikel: Liste, Formular im Dialog mit der Preishistorie
@@ -786,21 +787,24 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Getränke</h2>
-        {/* Ruling R72: `disabled` NUR aus strukturellen Gruenden (siehe
-            kannAnlegen), fuer die voruebergehenden Zustaende dagegen
-            aria-busy und die Wache in oeffneAnlegen. `|| undefined`, damit
-            nicht dauerhaft aria-busy="false" im Baum steht. */}
-        <Knopf
-          betonung="haupt"
-          symbol="neu"
-          disabled={!kannAnlegen}
-          aria-busy={arbeitet || undefined}
-          onClick={oeffneAnlegen}
-        >
-          Neu
-        </Knopf>
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-xl font-semibold tracking-tight">Getränke</h2>
+          {/* Ruling R72: `disabled` NUR aus strukturellen Gruenden (siehe
+              kannAnlegen), fuer die voruebergehenden Zustaende dagegen
+              aria-busy und die Wache in oeffneAnlegen. `|| undefined`, damit
+              nicht dauerhaft aria-busy="false" im Baum steht. */}
+          <Knopf
+            betonung="haupt"
+            symbol="neu"
+            disabled={!kannAnlegen}
+            aria-busy={arbeitet || undefined}
+            onClick={oeffneAnlegen}
+          >
+            Neu
+          </Knopf>
+        </div>
+        <Seitenzweck kennung="artikel" />
       </div>
 
       {oeffnenFehler !== null && (

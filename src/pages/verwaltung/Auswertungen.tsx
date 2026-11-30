@@ -12,6 +12,7 @@ import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Die Live-Auswertungen (Etappe 11, F-60/F-61/F-62/F-68/F-69) — ein
@@ -233,7 +234,10 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Umsätze</h2>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Umsätze</h2>
+        <Seitenzweck kennung="auswertungen" />
+      </div>
 
       <div role="group" aria-label="Zeitraum" className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">

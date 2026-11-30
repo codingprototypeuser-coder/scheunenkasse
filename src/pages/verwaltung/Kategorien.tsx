@@ -13,6 +13,7 @@ import { zuAppError } from '../../lib/errors'
 import { GANZZAHL_SATZ, leseGanzzahl } from '../../lib/ganzzahl'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Pflege der Kategorien: Liste, Formular im Dialog, Loeschen mit Rueckfrage.
@@ -357,20 +358,23 @@ export function Kategorien({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Gruppen</h2>
-        {/* Ruling R63/R72: beschaeftigt statt gesperrt. `|| undefined`, damit
-            nicht dauerhaft aria-busy="false" im Baum steht. `arbeitet` und
-            nicht `beschaeftigt` seit Ruling R100 — das Nachladen zaehlt mit,
-            sonst saehe ein Knopf frei aus, dessen Wache abfaengt. */}
-        <Knopf
-          betonung="haupt"
-          symbol="neu"
-          aria-busy={arbeitet || undefined}
-          onClick={oeffneAnlegen}
-        >
-          Neu
-        </Knopf>
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-xl font-semibold tracking-tight">Gruppen</h2>
+          {/* Ruling R63/R72: beschaeftigt statt gesperrt. `|| undefined`, damit
+              nicht dauerhaft aria-busy="false" im Baum steht. `arbeitet` und
+              nicht `beschaeftigt` seit Ruling R100 — das Nachladen zaehlt mit,
+              sonst saehe ein Knopf frei aus, dessen Wache abfaengt. */}
+          <Knopf
+            betonung="haupt"
+            symbol="neu"
+            aria-busy={arbeitet || undefined}
+            onClick={oeffneAnlegen}
+          >
+            Neu
+          </Knopf>
+        </div>
+        <Seitenzweck kennung="kategorien" />
       </div>
 
       {speicherFehler !== null && entwurf === null && (

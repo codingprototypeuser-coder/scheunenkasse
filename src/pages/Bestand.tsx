@@ -27,6 +27,7 @@ import { bestandVerbindungSatz, useVerbindungshinweis } from '../lib/verbindungs
 import type { Kassenclient } from '../lib/supabase'
 import { useAktion } from '../lib/useAktion'
 import type { Schnellkennung } from '../lib/navigation'
+import { Seitenzweck } from '../hilfe/Seitenzweck'
 
 /**
  * Der Bestand aller Artikel — die EINZIGE Ansicht, die auch eine Tresenkraft
@@ -542,9 +543,12 @@ export function Bestand({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">Bestand</h2>
-        {!mitFilterzeile && neuLadenKnopf}
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-xl font-semibold tracking-tight">Bestand</h2>
+          {!mitFilterzeile && neuLadenKnopf}
+        </div>
+        <Seitenzweck kennung="bestand" />
       </div>
 
       {bruchMeldung !== null && (

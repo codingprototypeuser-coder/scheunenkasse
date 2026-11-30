@@ -15,6 +15,7 @@ import { zuAppError } from '../../lib/errors'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Liste der Monatsabschluesse und das Formular "Neu erzeugen" (Etappe 11, F-64).
@@ -166,7 +167,10 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Monatsabrechnung</h2>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Monatsabrechnung</h2>
+        <Seitenzweck kennung="monatsabschluss" />
+      </div>
 
       {/* Ruling R8/Punkt 5 (Vorbild Auswertungen.tsx): DREI GETRENNTE
           &&-BLOECKE statt einer Ternary, und die laedtNach-Zeile ZUERST. Ein

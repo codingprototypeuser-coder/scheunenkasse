@@ -17,6 +17,7 @@ import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, istKalendertag, let
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from './wochenuebersichtTeile'
+import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Die Wochenuebersicht (Vorhaben 5): Abende, Geld und Einkaeufe eines
@@ -189,7 +190,10 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight">Wochenübersicht</h2>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Wochenübersicht</h2>
+        <Seitenzweck kennung="wochenuebersicht" />
+      </div>
 
       <div className="flex flex-wrap items-end gap-3">
         <div role="group" aria-label="Schnellwahl" className="flex flex-wrap gap-2">
