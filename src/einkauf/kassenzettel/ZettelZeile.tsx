@@ -13,7 +13,8 @@ import type { ZettelGetraenk, ZettelPosten } from './typen'
 
 const STATUS_WORT = {
   erkannt: 'Erkannt',
-  offen: 'Offen',
+  // „Ohne Getränk“ statt „Offen“ (Spez 3.47): sagt, was der Zeile fehlt.
+  offen: 'Ohne Getränk',
   weggelassen: 'Weggelassen',
 } as const
 
@@ -219,7 +220,7 @@ function Warenteil({
         </Knopf>
         {/* Nur bei Erkannt und Weggelassen (Ruling 2): Eine offene Zeile hat
             nichts gewaehlt, was sich merken liesse; eine weggelassene schon,
-            und ohne Haekchen lernte „Offene weglassen“ still „immer
+            und ohne Haekchen lernte der Sammelknopf still „immer
             weglassen“. */}
         {merkenMoeglich && status !== 'offen' && (
           <label className="flex min-h-touch items-center gap-2">

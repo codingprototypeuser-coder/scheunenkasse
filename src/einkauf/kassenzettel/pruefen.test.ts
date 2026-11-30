@@ -6,6 +6,8 @@ import {
   leergutCent,
   merkAuftrag,
   offenSatz,
+  SAMMEL_SATZ,
+  sammelName,
   ohneListe,
   pfandOhneZeile,
   pruefReducer,
@@ -26,7 +28,7 @@ import { leseZettelMitVorlagen } from './wahl'
 // Die Saetze stehen hier woertlich (Global Constraints), nicht aus pruefen.ts
 // importiert: Der Test soll merken, wenn sich ein Bildschirmsatz verschiebt.
 const S_LIEFERANT = 'Bitte ein Geschäft wählen.'
-const S_OFFEN = 'Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.'
+const S_OFFEN = 'Bitte jeder Zeile ohne Getränk ein Getränk zuordnen oder sie weglassen.'
 const S_ANZAHL = 'Bitte in jeder erkannten Zeile die Anzahl als ganze Zahl eintragen.'
 const S_PREIS = 'Bitte in jeder erkannten Zeile den Preis eintragen.'
 const S_PACKUNG = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
@@ -796,8 +798,8 @@ describe('restware (Spezifikation 3.26)', () => {
 describe('offenSatz', () => {
   it('Einzahl, Mehrzahl, nichts', () => {
     expect(offenSatz(0)).toBe('')
-    expect(offenSatz(1)).toBe('1 Zeile ist noch offen.')
-    expect(offenSatz(4)).toBe('4 Zeilen sind noch offen.')
+    expect(offenSatz(1)).toBe('1 Zeile hat noch kein Getränk.')
+    expect(offenSatz(4)).toBe('4 Zeilen haben noch kein Getränk.')
   })
 })
 
@@ -946,5 +948,18 @@ describe('vomZettelUebernommen (Spez 3.42)', () => {
     expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'preisText', nr: 0, text: '1,65' }), p)).toBe(false)
     expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'preisText', nr: 0, text: '1.55' }), p)).toBe(true)
     expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'anzahlText', nr: 0, text: '' }), p)).toBe(false)
+  })
+})
+
+describe('sammelName und SAMMEL_SATZ (Spez 3.47)', () => {
+  it('nennt Anzahl und was den Zeilen fehlt, in Einzahl und Mehrzahl', () => {
+    expect(sammelName('weglassen', 1)).toBe('1 Zeile ohne Getränk weglassen')
+    expect(sammelName('weglassen', 3)).toBe('3 Zeilen ohne Getränk weglassen')
+    expect(sammelName('aufnehmen', 0)).toBe('Weggelassene zurückholen')
+    expect(sammelName('aufnehmen', 2)).toBe('Weggelassene zurückholen')
+  })
+
+  it('sagt, wohin weggelassene Zeilen gehen', () => {
+    expect(SAMMEL_SATZ).toBe('Weggelassene Zeilen kommen nicht in den Einkauf, etwa Lebensmittel oder Tüten.')
   })
 })

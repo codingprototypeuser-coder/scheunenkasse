@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { FIXTUREN } from './fixtures'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
 import { leseZettel } from './lesen'
-import { pruefReducer, startZustand, uebernahmeZeilen } from './pruefen'
+import { pruefReducer, SAMMEL_SATZ, startZustand, uebernahmeZeilen } from './pruefen'
 import type { PruefAktion } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
 import { uebernimm } from './uebernahme'
@@ -118,6 +118,8 @@ function zeige(gelesen: GelesenerZettel, optionen: Optionen = {}) {
 const zeilen = () => within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')
 const zeile = (platz: number) => zeilen()[platz]!
 const satz = (anfang: RegExp) => screen.getByText(anfang).textContent
+/** Der Sammelknopf beim Weglassen, mit beliebiger Anzahl (Spez 3.47). */
+const WEGLASSEN = /^\d+ Zeilen? ohne Getränk weglassen$/
 const uebernehmenKnopf = () => screen.getByRole('button', { name: 'Übernehmen' })
 const lieferant = () => screen.getByRole('combobox', { name: 'Geschäft' }) as HTMLSelectElement
 
@@ -129,14 +131,14 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     expect(alle).toHaveLength(5)
     expect(within(alle[4]!).getByText('Pfand')).toBeDefined()
     expect(within(alle[4]!).getByText('gehört zu Mineralwasser still')).toBeDefined()
-    expect(within(alle[0]!).getByText('Offen')).toBeDefined()
+    expect(within(alle[0]!).getByText('Ohne Getränk')).toBeDefined()
   })
 
   it('nennt in der Fußleiste Summenprobe und Übernahme', () => {
     zeige(fixture('lidl-2018'))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 10,54\s€ · Gelesen: 10,54\s€ · Stimmt genau/)
     expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€ von 10,04\s€ Ware, ohne nicht zugeordnetes Pfand\.$/)
-    expect(screen.getByText('4 Zeilen sind noch offen.')).toBeTruthy()
+    expect(screen.getByText('4 Zeilen haben noch kein Getränk.')).toBeTruthy()
     // Vier Warenzeilen, zwei mit Mengenzeile: nicht schwach (Ruling 14).
     expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
     // Die Fussleiste bleibt beim Rollen stehen.
@@ -152,7 +154,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     expect(knopf.getAttribute('aria-disabled')).toBe('true')
     expect((knopf as HTMLButtonElement).disabled).toBe(false)
     const grund = screen.getByText(
-      'Bitte ein Geschäft wählen. Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.',
+      'Bitte ein Geschäft wählen. Bitte jeder Zeile ohne Getränk ein Getränk zuordnen oder sie weglassen.',
     )
     expect(grund.getAttribute('role')).toBe('status')
     expect(knopf.getAttribute('aria-describedby')).toBe(grund.id)
@@ -162,10 +164,10 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
 
   it('lässt mit „Offene weglassen“ alle vier weg; mit Lieferant ist „Übernehmen“ frei', () => {
     const { onUebernehmen } = zeige(fixture('lidl-2018'))
-    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
     expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€, ohne nicht zugeordnetes Pfand und weggelassene Zeilen\.$/)
-    expect(screen.queryByText(/noch offen\.$/)).toBeNull()
+    expect(screen.queryByText(/noch kein Getränk\.$/)).toBeNull()
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     const knopf = uebernehmenKnopf()
     expect(knopf.getAttribute('aria-disabled')).toBeNull()
@@ -216,7 +218,7 @@ describe('KassenzettelPruefen, Summen', () => {
     expect(within(region).getAllByRole('listitem')).toHaveLength(4)
     // Eine Summenabweichung sperrt nicht: Nach dem Weglassen und mit
     // Lieferant ist der Knopf frei.
-    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     expect(uebernehmenKnopf().getAttribute('aria-disabled')).toBeNull()
   })
@@ -297,7 +299,7 @@ describe('KassenzettelPruefen, Hinweise', () => {
     expect(hinweis).not.toBeNull()
     expect(within(hinweis!).getByText('Netz weg.')).toBeDefined()
     expect(within(hinweis!).getByText('Die Prüfung geht weiter, nur ohne gemerkte Zuordnungen.')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
   })
 
@@ -436,7 +438,7 @@ describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
       vorgabe: MIT_L1,
       start: [anwenden('l1', [gemerkt('mineralwasserstil', 'g2', 1)])],
     })
-    expect(within(zeile(3)).getByText('Offen')).toBeDefined()
+    expect(within(zeile(3)).getByText('Ohne Getränk')).toBeDefined()
     expect(within(zeile(3)).getByText('Vorschlag: Mineralwasser still 1,5 l (ähnlich gemerkt)')).toBeDefined()
     fireEvent.click(within(zeile(3)).getByRole('button', { name: 'Vorschlag nehmen' }))
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
@@ -449,7 +451,7 @@ describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
     ['„immer weglassen“', gemerkt('mineralwasserstil', null, null)],
   ])('schlägt nichts vor, wenn die ähnliche Zuordnung auf %s zeigt', (_, zuordnung) => {
     zeige(fixture('lidl-2018'), { vorgabe: MIT_L1, start: [anwenden('l1', [zuordnung])] })
-    expect(within(zeile(3)).getByText('Offen')).toBeDefined()
+    expect(within(zeile(3)).getByText('Ohne Getränk')).toBeDefined()
     expect(screen.queryByText(/^Vorschlag:/)).toBeNull()
   })
 })
@@ -457,7 +459,7 @@ describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
 describe('KassenzettelPruefen, Sammel-Weglassen vor der Antwort (Ruling 11)', () => {
   it('Weg 1: ohne Lieferant weggelassen, dann l1; die Antwort macht die gemerkte Zeile „Erkannt“', () => {
     const { antworte } = zeige(fixture('lidl-2018'))
-    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     antworte(anwenden('l1', [gemerkt('mineralwasserstill', 'g2', 1)]))
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
@@ -468,7 +470,7 @@ describe('KassenzettelPruefen, Sammel-Weglassen vor der Antwort (Ruling 11)', ()
 
   it('Weg 2: bei l1 weggelassen, Wechsel zu l2; die Antwort von l2 wird angewendet', () => {
     const { antworte } = zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     fireEvent.change(lieferant(), { target: { value: 'l2' } })
     expect(within(zeile(3)).getByText('Weggelassen')).toBeDefined()
     antworte(anwenden('l2', [gemerkt('mineralwasserstill', 'g2', 1)]))
@@ -477,53 +479,71 @@ describe('KassenzettelPruefen, Sammel-Weglassen vor der Antwort (Ruling 11)', ()
 })
 
 describe('KassenzettelPruefen, Sammelknopf als Umschalter (Spez 3.39)', () => {
-  const sammel = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
-  const status = () => [0, 1, 2, 3].map((platz) => within(zeile(platz)).getByText(/^(Offen|Erkannt|Weggelassen)$/).textContent)
+  const sammel = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
+  const status = () => [0, 1, 2, 3].map((platz) => within(zeile(platz)).getByText(/^(Ohne Getränk|Erkannt|Weggelassen)$/).textContent)
 
   it('lässt die offenen weg und holt genau sie auf einmal zurück, derselbe Knopf behält den Fokus', () => {
     zeige(fixture('lidl-2018'))
-    const knopf = sammel('Offene weglassen')
+    const knopf = sammel(WEGLASSEN)
     knopf.focus()
     fireEvent.click(knopf)
     expect(status()).toEqual(['Weggelassen', 'Weggelassen', 'Weggelassen', 'Weggelassen'])
-    expect(sammel('Weggelassene wieder aufnehmen')).toBe(knopf)
+    expect(sammel('Weggelassene zurückholen')).toBe(knopf)
     expect(document.activeElement).toBe(knopf)
     // Umschalter mit wechselndem Namen: kein aria-pressed daneben.
     expect(knopf.getAttribute('aria-pressed')).toBeNull()
     fireEvent.click(knopf)
-    expect(status()).toEqual(['Offen', 'Offen', 'Offen', 'Offen'])
-    expect(sammel('Offene weglassen')).toBe(knopf)
+    expect(status()).toEqual(['Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk'])
+    expect(sammel(WEGLASSEN)).toBe(knopf)
+  })
+
+  it('nennt die Anzahl im Namen, zählt mit und sagt daneben, wohin die Zeilen gehen (Spez 3.47)', () => {
+    zeige(fixture('lidl-2018'))
+    const knopf = sammel('4 Zeilen ohne Getränk weglassen')
+    const erklaerung = screen.getByText(SAMMEL_SATZ)
+    expect(knopf.getAttribute('aria-describedby')).toBe(erklaerung.id)
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
+    expect(sammel('3 Zeilen ohne Getränk weglassen')).toBe(knopf)
+    fireEvent.click(within(zeile(1)).getByRole('button', { name: 'Weglassen' }))
+    fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Weglassen' }))
+    expect(sammel('1 Zeile ohne Getränk weglassen')).toBe(knopf)
+    expect(screen.getByText('1 Zeile hat noch kein Getränk.')).toBeDefined()
+    fireEvent.click(knopf)
+    // Beim Rueckweg kein Satz: Er gilt dem Weglassen.
+    expect(sammel('Weggelassene zurückholen')).toBe(knopf)
+    expect(screen.queryByText(SAMMEL_SATZ)).toBeNull()
+    expect(knopf.getAttribute('aria-describedby')).toBeNull()
   })
 
   it('holt eine von Hand weggelassene Zeile nicht mit zurück', () => {
     zeige(fixture('lidl-2018'))
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
-    fireEvent.click(sammel('Offene weglassen'))
-    fireEvent.click(sammel('Weggelassene wieder aufnehmen'))
-    expect(status()).toEqual(['Weggelassen', 'Offen', 'Offen', 'Offen'])
+    fireEvent.click(sammel(WEGLASSEN))
+    fireEvent.click(sammel('Weggelassene zurückholen'))
+    expect(status()).toEqual(['Weggelassen', 'Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk'])
   })
 
   it('bietet „Offene weglassen“ an, sobald wieder eine Zeile offen ist, und nimmt sie dazu', () => {
     zeige(fixture('lidl-2018'))
-    fireEvent.click(sammel('Offene weglassen'))
+    fireEvent.click(sammel(WEGLASSEN))
     fireEvent.click(within(zeile(1)).getByRole('button', { name: 'Wieder aufnehmen' }))
-    fireEvent.click(sammel('Offene weglassen'))
-    fireEvent.click(sammel('Weggelassene wieder aufnehmen'))
-    expect(status()).toEqual(['Offen', 'Offen', 'Offen', 'Offen'])
+    fireEvent.click(sammel(WEGLASSEN))
+    fireEvent.click(sammel('Weggelassene zurückholen'))
+    expect(status()).toEqual(['Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk'])
   })
 
   it('steht nicht da, wenn keine Zeile offen und keine von ihm weggelassen ist', () => {
     zeige(fixture('lidl-2018'))
     for (const platz of [0, 1, 2, 3]) fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Weglassen' }))
-    expect(screen.queryByRole('button', { name: 'Offene weglassen' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Weggelassene wieder aufnehmen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: WEGLASSEN })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Weggelassene zurückholen' })).toBeNull()
     fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Wieder aufnehmen' }))
-    expect(sammel('Offene weglassen').disabled).toBe(false)
+    expect(sammel(WEGLASSEN).disabled).toBe(false)
   })
 
   it('sperrt auch den Rückweg, solange die Zuordnungen laden', () => {
     zeige(fixture('lidl-2018'), { zuordnungenLaden: true, start: [{ art: 'offeneWeglassen' }] })
-    const knopf = sammel('Weggelassene wieder aufnehmen')
+    const knopf = sammel('Weggelassene zurückholen')
     expect(knopf.disabled).toBe(true)
     const satz = screen.getByText('Gemerkte Zuordnungen werden geladen …')
     expect(satz.getAttribute('role')).toBe('status')
@@ -550,24 +570,26 @@ describe('KassenzettelPruefen, Programmierfehler (Ruling 13)', () => {
 describe('KassenzettelPruefen, während die Zuordnungen laden (Ruling 10)', () => {
   it('sperrt „Offene weglassen“, das einzelne „Weglassen“ bleibt', () => {
     zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' }, zuordnungenLaden: true })
-    const sammel = screen.getByRole('button', { name: 'Offene weglassen' }) as HTMLButtonElement
+    const sammel = screen.getByRole('button', { name: WEGLASSEN }) as HTMLButtonElement
     expect(sammel.disabled).toBe(true)
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
     expect(within(zeile(0)).getByText('Weggelassen')).toBeDefined()
-    expect(within(zeile(1)).getByText('Offen')).toBeDefined()
+    expect(within(zeile(1)).getByText('Ohne Getränk')).toBeDefined()
   })
 
-  it('Endabnahme F8: nennt den Grund mit einem Satz neben „Offene weglassen“; ohne Laden steht er nicht da', () => {
+  it('Endabnahme F8: nennt den Grund mit einem Satz neben dem Sammelknopf; ohne Laden steht er nicht da', () => {
     zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' }, zuordnungenLaden: true })
     const satz = screen.getByText('Gemerkte Zuordnungen werden geladen …')
     expect(satz.getAttribute('role')).toBe('status')
-    const sammel = screen.getByRole('button', { name: 'Offene weglassen' })
-    expect(sammel.getAttribute('aria-describedby')).toBe(satz.id)
+    const sammel = screen.getByRole('button', { name: WEGLASSEN })
+    const erklaerung = screen.getByText(SAMMEL_SATZ)
+    // Beide Saetze beschreiben den Knopf: warum gesperrt, und wohin die Zeilen gehen (Spez 3.47).
+    expect(sammel.getAttribute('aria-describedby')).toBe(`${satz.id} ${erklaerung.id}`)
     cleanup()
 
     zeige(fixture('lidl-2018'), { vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' } })
     expect(screen.queryByText('Gemerkte Zuordnungen werden geladen …')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Offene weglassen' }).getAttribute('aria-describedby')).toBeNull()
+    expect(screen.getByRole('button', { name: WEGLASSEN }).getAttribute('aria-describedby')).toBe(screen.getByText(SAMMEL_SATZ).id)
   })
 })
 
@@ -579,7 +601,7 @@ describe('KassenzettelPruefen: Warnung vor doppelter Erfassung', () => {
       vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' },
       doppelt: { lieferdatum: '2026-11-27', summeCent: 326 },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     // Der Betrag steht in eigenem Element: getByText sieht nur den Eigentext.
     const hinweis = screen.getAllByRole('status').find((el) => SATZ.test(el.textContent))
     if (hinweis === undefined) throw new Error('Satz fehlt')
@@ -608,7 +630,7 @@ describe('KassenzettelPruefen: Satz zum erkannten Geschäft (N2-3)', () => {
     expect(lieferant().getAttribute('aria-describedby')).toBe(hinweis.id)
     expect(screen.queryByText('aus dem Kopf erkannt')).toBeNull()
     // Der Sperrsatz der offenen Zeilen waere sonst der einzige Status.
-    fireEvent.click(screen.getByRole('button', { name: 'Offene weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     expect(screen.queryByRole('status')).toBeNull()
   })
 

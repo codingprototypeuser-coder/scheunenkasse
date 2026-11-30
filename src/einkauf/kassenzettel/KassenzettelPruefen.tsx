@@ -12,7 +12,7 @@ import { unterschiedText } from '../../lib/money'
 import { pruefeZettel } from './proben'
 import type { Proben } from './proben'
 import { hinweisZumGeschaeft } from './lieferant'
-import { leergutCent, offenSatz, ohneListe, restware, sammelAngebot, sperrgruende, zeilenStatus } from './pruefen'
+import { leergutCent, offenSatz, ohneListe, restware, SAMMEL_SATZ, sammelAngebot, sammelName, sperrgruende, zeilenStatus } from './pruefen'
 import type { PruefAktion, PruefZustand, ZeilenWahl } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
 import { zusammenfassungSatz } from './uebernahme'
@@ -83,6 +83,7 @@ export function KassenzettelPruefen({
   const nichtZugeordnetId = useId()
   const sperrgrundId = useId()
   const ladeSatzId = useId()
+  const sammelSatzId = useId()
   const [frageOffen, setFrageOffen] = useState(false)
 
   // Nur die Zuordnungen des AKTUELLEN Lieferanten zaehlen (Review Focus 5).
@@ -211,9 +212,12 @@ export function KassenzettelPruefen({
       </div>
 
       {/* Der Sammelknopf ist ein Umschalter mit wechselndem Namen, ohne
-          aria-pressed (Praezedenz Bestand.tsx; Spez 3.39): „Offene weglassen“,
-          solange eine Zeile offen ist, danach „Weggelassene wieder aufnehmen“
-          fuer genau die Zeilen, die er weggelassen hat. Gibt es weder das eine
+          aria-pressed (Praezedenz Bestand.tsx; Spez 3.39): „3 Zeilen ohne
+          Getränk weglassen“, solange eine Zeile offen ist, danach
+          „Weggelassene zurückholen“ fuer genau die Zeilen, die er weggelassen
+          hat (Namen seit Spez 3.47; die Anzahl wechselt mit, der Knopf bleibt
+          dasselbe Element). Daneben, solange er weglaesst, ein Satz, wohin die
+          Zeilen gehen: nicht in den Einkauf. Gibt es weder das eine
           noch das andere, steht kein Knopf da; das ueberholt Ruling 15 (dort
           stand er gesperrt). Derselbe Knopf an derselben Stelle wechselt nur
           den Namen, der Fokus bleibt also auf ihm. Waehrend die Zuordnungen
@@ -230,11 +234,20 @@ export function KassenzettelPruefen({
           <Knopf
             type="button"
             disabled={zuordnungenLaden}
-            aria-describedby={zuordnungenLaden ? ladeSatzId : undefined}
+            aria-describedby={
+              [zuordnungenLaden ? ladeSatzId : null, angebot === 'weglassen' ? sammelSatzId : null]
+                .filter((id) => id !== null)
+                .join(' ') || undefined
+            }
             onClick={() => verteile({ art: angebot === 'weglassen' ? 'offeneWeglassen' : 'weggelasseneAufnehmen' })}
           >
-            {angebot === 'weglassen' ? 'Offene weglassen' : 'Weggelassene wieder aufnehmen'}
+            {sammelName(angebot, rest.offen)}
           </Knopf>
+        )}
+        {angebot === 'weglassen' && (
+          <p id={sammelSatzId} className="text-sm text-text-schwach">
+            {SAMMEL_SATZ}
+          </p>
         )}
         {zuordnungenLaden && (
           <p id={ladeSatzId} role="status" className="text-sm text-text-schwach">

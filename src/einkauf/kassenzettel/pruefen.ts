@@ -36,7 +36,7 @@ import { einheitAusGroesse } from './zuordnung'
 /** Die Saetze am „Übernehmen“, in der Reihenfolge, in der sie stehen. */
 export const PRUEF_SATZ = Object.freeze({
   lieferant: 'Bitte ein Geschäft wählen.',
-  offen: 'Bitte jede offene Zeile einem Getränk zuordnen oder weglassen.',
+  offen: 'Bitte jeder Zeile ohne Getränk ein Getränk zuordnen oder sie weglassen.',
   packung: 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.',
   anzahl: 'Bitte in jeder erkannten Zeile die Anzahl als ganze Zahl eintragen.',
   preis: 'Bitte in jeder erkannten Zeile den Preis eintragen.',
@@ -558,11 +558,28 @@ export function restware(zustand: PruefZustand, zettel: GelesenerZettel): Restwa
   return { cent, zeilen, offen }
 }
 
-/** „1 Zeile ist noch offen.“ / „{n} Zeilen sind noch offen.“; '' ohne offene Zeile. */
+/**
+ * „1 Zeile hat noch kein Getränk.“ / „{n} Zeilen haben noch kein Getränk.“;
+ * '' ohne offene Zeile. Seit Spez 3.47 ohne das Wort „offen“: Es ist ein Wort
+ * der App, am Tresen sagt es nichts.
+ */
 export function offenSatz(offen: number): string {
   if (offen === 0) return ''
-  return offen === 1 ? '1 Zeile ist noch offen.' : `${String(offen)} Zeilen sind noch offen.`
+  return offen === 1 ? '1 Zeile hat noch kein Getränk.' : `${String(offen)} Zeilen haben noch kein Getränk.`
 }
+
+/**
+ * Der Name des Sammelknopfs (Spez 3.47): mit der Anzahl der Zeilen, die er
+ * weglaesst, und dem, was sie gemeinsam haben, statt „Offene weglassen“.
+ * Beim Rueckweg „Weggelassene zurückholen“.
+ */
+export function sammelName(angebot: 'weglassen' | 'aufnehmen', offen: number): string {
+  if (angebot === 'aufnehmen') return 'Weggelassene zurückholen'
+  return offen === 1 ? '1 Zeile ohne Getränk weglassen' : `${String(offen)} Zeilen ohne Getränk weglassen`
+}
+
+/** Der Satz neben dem Sammelknopf, solange er weglaesst (Spez 3.47). */
+export const SAMMEL_SATZ = 'Weggelassene Zeilen kommen nicht in den Einkauf, etwa Lebensmittel oder Tüten.'
 
 function postenBetragVon(zettel: GelesenerZettel, nr: number): number {
   const posten = zettel.posten.find((p) => p.nr === nr)

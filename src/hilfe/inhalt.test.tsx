@@ -406,10 +406,11 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('die gelesene Anzahl und der Einzelpreis')
   })
 
-  it('erklaert den Sammelknopf „Offene weglassen“ und wann gelernt wird', () => {
+  it('erklaert den Sammelknopf „… Zeilen ohne Getränk weglassen“ und wann gelernt wird', () => {
     const einkauf = karte(HILFE.einkauf)
 
-    expect(einkauf).toContain('„Offene weglassen“ lässt in einem Zug alle Zeilen weg, die noch kein Getränk haben')
+    expect(einkauf).toContain('„3 Zeilen ohne Getränk weglassen“ lässt sie in einem Zug weg')
+    expect(einkauf).toContain('Weggelassene Zeilen kommen nicht in den Einkauf')
     expect(einkauf).toContain('„Wieder aufnehmen“')
     expect(einkauf).toContain('Gemerkte Zuordnungen werden geladen …')
     // Verworfen heisst: nichts gelernt. Das war in der Handabnahme die offene Frage.

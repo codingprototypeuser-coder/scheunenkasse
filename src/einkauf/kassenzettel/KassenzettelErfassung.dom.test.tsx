@@ -194,7 +194,7 @@ const pruefung = () => screen.findByRole('heading', { name: 'Kassenzettel prüfe
 /** Die Zeilen der Postenliste (die erste Liste der Pruefung): lidl-2018 hat vier Waren und ein Pfand. */
 const zeile = (platz: number) => within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')[platz]!
 const lieferant = () => screen.getByRole('combobox', { name: 'Geschäft' }) as HTMLSelectElement
-const offeneWeglassen = () => screen.getByRole('button', { name: 'Offene weglassen' }) as HTMLButtonElement
+const offeneWeglassen = () => screen.getByRole('button', { name: /^\d+ Zeilen? ohne Getränk weglassen$/ }) as HTMLButtonElement
 const radio = (platz: number, name: string) => within(zeile(platz)).getByRole('radio', { name }) as HTMLInputElement
 const ersterAufruf = (m: Mock<(e: ZettelErgebnis) => void>): ZettelErgebnis => {
   const aufruf = m.mock.calls[0]

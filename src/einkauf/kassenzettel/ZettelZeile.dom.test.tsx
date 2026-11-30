@@ -120,7 +120,7 @@ describe('ZettelZeile', () => {
 
   it('zeigt eine offene Zeile mit Wort, gelesenem Text und Betrag', () => {
     const { zeile } = zeige({ posten: posten(3), wahl: wahlNach(3) })
-    expect(within(zeile).getByText('Offen')).toBeDefined()
+    expect(within(zeile).getByText('Ohne Getränk')).toBeDefined()
     expect(within(zeile).getByText('Kein Getränk gewählt')).toBeDefined()
     expect(within(zeile).getByText('Gelesen: Mineralwasser still')).toBeDefined()
     expect(zeile.textContent).toMatch(/0,38\s€/)
