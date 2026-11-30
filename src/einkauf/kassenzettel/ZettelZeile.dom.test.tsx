@@ -121,7 +121,8 @@ describe('ZettelZeile', () => {
   it('zeigt eine offene Zeile mit Wort, gelesenem Text und Betrag', () => {
     const { zeile } = zeige({ posten: posten(3), wahl: wahlNach(3) })
     expect(within(zeile).getByText('Ohne Getränk')).toBeDefined()
-    expect(within(zeile).getByText('Kein Getränk gewählt')).toBeDefined()
+    // Kein doppelter Platzhalter neben dem Wort (Spez 3.47).
+    expect(within(zeile).queryByText('Kein Getränk gewählt')).toBeNull()
     expect(within(zeile).getByText('Gelesen: Mineralwasser still')).toBeDefined()
     expect(zeile.textContent).toMatch(/0,38\s€/)
     // Ohne Getraenk kein Haken (Spez 3.42).
@@ -141,6 +142,8 @@ describe('ZettelZeile', () => {
   it('schaltet mit wechselndem Namen und ohne aria-pressed auf „Wieder aufnehmen“', () => {
     const { verteile, zeile } = zeige({ posten: posten(3), wahl: wahlNach(3, { art: 'weglassen', nr: 3 }) })
     expect(within(zeile).getByText('Weggelassen')).toBeDefined()
+    // An der weggelassenen Zeile bleibt der Platzhalter (Spez 3.47).
+    expect(within(zeile).getByText('Kein Getränk gewählt')).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Weglassen' })).toBeNull()
     const knopf = screen.getByRole('button', { name: 'Wieder aufnehmen' })
     expect(knopf.getAttribute('aria-pressed')).toBeNull()

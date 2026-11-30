@@ -72,7 +72,10 @@ export function ZettelZeile({
             „Erkannt“ ohne Haken. Der Haken ist aria-hidden, sein Sinn steht
             als nur hoerbarer Text daneben. */}
         <span className="font-semibold">{wort}</span>
-        {wahl !== null && (
+        {/* Ohne Getraenk kein Platzhalter (Spez 3.47): „Ohne Getränk“ sagt
+            schon, was „Kein Getränk gewählt“ sagte. An einer weggelassenen
+            Zeile bleibt er; dort traegt das Wort etwas anderes. */}
+        {wahl !== null && status !== 'offen' && (
           <span className="inline-flex items-center gap-1">
             <span>{getraenk === null ? 'Kein Getränk gewählt' : artikelName(getraenk.bezeichnung, getraenk.groesse)}</span>
             {vomZettelUebernommen(wahl, posten) && (
