@@ -148,36 +148,50 @@ export function getraenkVorschlaege(text: string, getraenke: readonly ZettelGetr
  * Geraet schreibt Woerter oft ohne Leerraum („CarlsbergAF“, „Cola0,5l“,
  * „2xCarlsberg“). Getrennt wird zwischen Klein- und Grossbuchstabe, vor dem
  * letzten Grossbuchstaben einer Reihe, auf die ein Kleinbuchstabe folgt
- * („AFCarlsberg“), und zwischen Buchstabe und Ziffer. Ein Wort ohne solche
- * Grenze („KROMBACHERPILS“) bleibt ganz; ohne Woerterbuch ist es nicht zu
- * trennen.
+ * („AFCarlsberg“), und zwischen Buchstabe und Ziffer. Das Eszett zaehlt dabei
+ * nicht als Kleinbuchstabe: Es kommt auch in Grossschreibung vor (WEISSBIER
+ * mit Eszett gedruckt). Ein
+ * Wort ohne solche Grenze („KROMBACHERPILS“) bleibt ganz; ohne Woerterbuch
+ * ist es nicht zu trennen.
  */
-const WORTGRENZE = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u
+const WORTGRENZE = /(?<=\p{Ll})(?<!ß)(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}(?!ß)\p{Ll})|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u
 
-/** Die Woerter einer Zeile: an allem ausser Buchstaben und Ziffern getrennt, dann an WORTGRENZE. */
-function woerterDerZeile(text: string): string[] {
-  return text.split(/[^\p{L}\p{N}]+/u).flatMap((teil) => teil.split(WORTGRENZE))
+const NUR_BUCHSTABEN = /^\p{L}{3,}$/u
+
+/**
+ * Die Kandidaten fuer das Suchwort in Zeilenfolge: je Stueck zwischen
+ * Leerraum und Satzzeichen zuerst das ganze Stueck, dann seine Teile an
+ * WORTGRENZE; nur reine Buchstaben, mindestens drei. Das ganze Wort geht vor:
+ * „ViO“ ist eine Marke, keine zwei Bruchstuecke.
+ */
+function suchwortKandidaten(text: string): string[] {
+  return text.split(/[^\p{L}\p{N}]+/u).flatMap((stueck) => {
+    const teile = stueck.split(WORTGRENZE)
+    return [stueck, ...(teile.length > 1 ? teile : [])].filter((w) => NUR_BUCHSTABEN.test(w))
+  })
 }
 
 /**
- * Das Wort, mit dem „Getränk wählen“ die Suche beginnt (Spez 3.42): das erste
- * Wort der gelesenen Zeile (woerterDerZeile, also auch aus zusammengeschriebenen
- * Woertern, Spez 3.44) mit mindestens drei Buchstaben und ohne Ziffer,
- * aber nur, wenn es eines der Getraenke trifft, die getraenkVorschlaege fuer
- * dieselbe Zeile vorschlaegt; sonst ''. Die vorbelegte Suche ersetzt in
- * GetraenkWahl die Vorschlaege, sie darf also nie einen Vorschlag verdecken,
- * den sie selbst nicht zeigt: Die Suche zaehlt Teilwoerter („BIO“ findet
- * „Bionade“), und bei „BIO APFELSCHORLE“ staende sonst nur Bionade da statt
- * des Vorschlags Apfelschorle (Gegenpruefung 3.42). Ein spaeteres Wort wird
- * nicht probiert.
+ * Das Wort, mit dem „Getränk wählen“ die Suche beginnt (Spez 3.42, 3.44):
+ * das erste Kandidatenwort der Zeile (suchwortKandidaten), das ALLE Getraenke
+ * trifft, die getraenkVorschlaege fuer dieselbe Zeile vorschlaegt; ohne
+ * Vorschlag oder ohne solches Wort ''. Die vorbelegte Suche ersetzt in
+ * GetraenkWahl die Vorschlaege, sie darf also keinen verdecken: Mit „trifft
+ * einen“ verdeckte „Paulaner“ den Vorschlag „Spezi“ und „BIO“ (Teilwort von
+ * „Bionade“) den Vorschlag „Apfelschorle“ (Gegenpruefungen 3.42 und 3.44).
+ * Weil so nichts verdeckt werden kann, darf auch ein spaeteres Wort gelten
+ * („20erKasten Pils“ ergibt „Pils“).
  *
  * Nur ein Anfangswert fuer das Suchfeld, nie eine Wahl (Entscheidung A:
  * direkt eingetragen wird nur Gemerktes).
  */
 export function suchwortAusZeile(text: string, getraenke: readonly ZettelGetraenk[]): string {
-  const wort = woerterDerZeile(text).find((w) => /^\p{L}{3,}$/u.test(w))
-  if (wort === undefined) return ''
-  const woerter = suchwoerter(wort)
-  const trifft = getraenkVorschlaege(text, getraenke).some((g) => enthaeltAlle(artikelName(g.bezeichnung, g.groesse), woerter))
-  return trifft ? wort : ''
+  const vorschlaege = getraenkVorschlaege(text, getraenke)
+  if (vorschlaege.length === 0) return ''
+  const namen = vorschlaege.map((g) => artikelName(g.bezeichnung, g.groesse))
+  const wort = suchwortKandidaten(text).find((w) => {
+    const woerter = suchwoerter(w)
+    return namen.every((name) => enthaeltAlle(name, woerter))
+  })
+  return wort ?? ''
 }

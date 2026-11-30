@@ -15,9 +15,10 @@ const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({
 })
 const GETRAENKE = [g('g1', 'Mio Mate Banane'), g('g2', 'Club-Mate'), g('g3', 'Pils'), g('g4', 'Mate', false)]
 
-// „BIO“ zuerst: Das erste Wort findet kein Getraenk, die Suche beginnt also
-// leer (Spez 3.42, suchwortAusZeile), und die Vorschlaege stehen da.
-function zeige(zetteltext = 'BIO MIO MATE BANANE', getraenke: readonly ZettelGetraenk[] = GETRAENKE) {
+// Vorgeschlagen werden Mio Mate Banane und Club-Mate; kein Wort der Zeile
+// trifft beide, die Suche beginnt also leer (Spez 3.44, suchwortAusZeile),
+// und die Vorschlaege stehen da.
+function zeige(zetteltext = 'MIO BANANE CLUB', getraenke: readonly ZettelGetraenk[] = GETRAENKE) {
   const onWaehlen = vi.fn()
   const onNeu = vi.fn()
   const onAbbrechen = vi.fn()
@@ -37,7 +38,7 @@ const suche = () => screen.getByRole('searchbox', { name: 'Suchen' }) as HTMLInp
 describe('GetraenkWahl', () => {
   it('zeigt den gelesenen Text', () => {
     zeige()
-    expect(screen.getByText('Gelesen: BIO MIO MATE BANANE')).toBeTruthy()
+    expect(screen.getByText('Gelesen: MIO BANANE CLUB')).toBeTruthy()
   })
 
   it('listet Vorschlaege nach Aehnlichkeit', () => {
@@ -84,9 +85,9 @@ describe('GetraenkWahl', () => {
     const { rerender, props } = zeige()
     fireEvent.change(suche(), { target: { value: 'club' } })
     rerender(<GetraenkWahl offen={false} {...props} />)
-    rerender(<GetraenkWahl offen {...props} zetteltext="BIO PILS" />)
+    rerender(<GetraenkWahl offen {...props} zetteltext="PILS CLUB" />)
     expect(suche().value).toBe('')
-    expect(knoepfe('Vorschläge')).toEqual(['Pils 0,5 l'])
+    expect(knoepfe('Vorschläge')).toEqual(['Club-Mate 0,5 l', 'Pils 0,5 l'])
   })
 
   describe('vorbelegte Suche (Spez 3.42)', () => {
@@ -121,10 +122,11 @@ describe('GetraenkWahl', () => {
       expect(knoepfe('Alle Getränke')).toEqual(['Carlsberg 0,5 l', 'Carlsberg alkoholfrei 0,5 l'])
     })
 
-    it('kein Treffer, leere Suche', () => {
-      zeige('KROMB.PILS 0,5', CARLSBERG)
+    it('trifft kein Wort alle Vorschlaege, bleibt die Suche leer und alle Vorschlaege stehen', () => {
+      // Vorgeschlagen werden beide Carlsberg und Pils; „Pils“ wie „Carlsberg“ verdeckten einen.
+      zeige('Pils Carlsberg', CARLSBERG)
       expect(suche().value).toBe('')
-      expect(knoepfe('Vorschläge')).toEqual(['Pils 0,5 l'])
+      expect(knoepfe('Vorschläge')).toEqual(['Carlsberg 0,5 l', 'Carlsberg alkoholfrei 0,5 l', 'Pils 0,5 l'])
     })
   })
 })

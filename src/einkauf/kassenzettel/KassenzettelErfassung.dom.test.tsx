@@ -202,7 +202,10 @@ function oeffneNeuAnlegen(platz: number): HTMLElement {
 function waehleGetraenk(platz: number, name: string) {
   fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Getränk wählen' }))
   const dialog = screen.getByRole('dialog', { name: 'Getränk wählen' })
-  fireEvent.click(within(dialog).getByRole('button', { name }))
+  // Die Suche kann vorbelegt sein (Spez 3.42, 3.44: „Mineralwasser still“
+  // beginnt mit „still“); diese Faelle waehlen bewusst ein anderes Getraenk.
+  fireEvent.change(within(dialog).getByRole('searchbox', { name: 'Suchen' }), { target: { value: '' } })
+  fireEvent.click(within(dialog).getAllByRole('button', { name })[0]!)
 }
 
 describe('KassenzettelErfassung: Ablauf', () => {

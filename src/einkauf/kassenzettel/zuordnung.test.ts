@@ -139,8 +139,8 @@ describe('suchwortAusZeile (Spez 3.42)', () => {
     expect(suchwortAusZeile('24224 1 Carlsberg AF', LISTE)).toBe('Carlsberg')
   })
 
-  it('probiert kein spaeteres Wort, wenn das erste nichts findet', () => {
-    expect(suchwortAusZeile('KROMB.PILS 0,5', LISTE)).toBe('')
+  it('probiert das naechste Wort, wenn das erste keinen Vorschlag trifft (Spez 3.44)', () => {
+    expect(suchwortAusZeile('KROMB.PILS 0,5', LISTE)).toBe('PILS')
   })
 
   it('kein Treffer, leere Suche', () => {
@@ -185,16 +185,42 @@ describe('suchwortAusZeile (Spez 3.42)', () => {
       expect(suchwortAusZeile('PILS 0,5', liste)).toBe('PILS')
     })
 
-    it('eine falsche Trennung verdeckt nichts: Das Wort muss einen Vorschlag treffen', () => {
-      // „Mc“ ist zu kurz, „Donalds“ trifft kein Getraenk: keine Vorbelegung.
-      expect(suchwortAusZeile('McDonalds Cola', liste)).toBe('')
+    it('eine falsche Trennung verdeckt nichts: weiter zum naechsten Wort', () => {
+      // „Mc“ ist zu kurz, „Donalds“ trifft keinen Vorschlag, „Cola“ trifft ihn.
+      expect(suchwortAusZeile('McDonalds Cola', liste)).toBe('Cola')
     })
+
+    it('ein Bruchstueck aus einem Wort mit Ziffer beendet die Suche nicht', () => {
+      const pils = [g('p1', 'Pils'), g('k1', 'Cola'), g('w1', 'Wasser still')]
+      expect(suchwortAusZeile('20erKasten Pils', pils)).toBe('Pils')
+      expect(suchwortAusZeile('24x0,33Dose Cola', pils)).toBe('Cola')
+      expect(suchwortAusZeile('12xFla Wasser', pils)).toBe('Wasser')
+    })
+
+    it('das ganze Wort geht vor seinen Teilen', () => {
+      expect(suchwortAusZeile('ViO 0,5 PET', [g('v1', 'ViO'), g('w1', 'Wasser')])).toBe('ViO')
+      expect(suchwortAusZeile('CoLa', [g('k1', 'Cola')])).toBe('CoLa')
+    })
+
+    it('ß setzt keine Grenze', () => {
+      const biere = [g('b1', 'Weißbier'), g('b2', 'Kellerbier'), g('b3', 'Malzbier'), g('b4', 'Berliner Weiße')]
+      expect(suchwortAusZeile('WEIßBIER 0,5', biere)).toBe('WEIßBIER')
+      expect(suchwortAusZeile('WEIßE 0,33', biere)).toBe('WEIßE')
+    })
+  })
+
+  it('verdeckt keinen Vorschlag: Das Wort muss alle Vorschlaege treffen (Spez 3.44)', () => {
+    // Vorgeschlagen werden Paulaner und Spezi; „Paulaner“ verdeckte Spezi.
+    const liste = [g('p1', 'Paulaner Hefeweißbier'), g('s1', 'Spezi'), g('k1', 'Krombacher Pils'), g('r1', 'Radler')]
+    expect(suchwortAusZeile('Paulaner Spezi 0,5', liste)).toBe('')
+    expect(suchwortAusZeile('PaulanerSpezi 0,5', liste)).toBe('')
+    expect(suchwortAusZeile('KrombacherRadler 0,5', liste)).toBe('')
   })
 
   it('verdeckt keinen Vorschlag: trifft das Wort nur ein anderes Getraenk, bleibt die Suche leer', () => {
     const liste = [g('b1', 'Bionade Holunder'), g('a1', 'Apfelschorle'), g('k1', 'Krombacher Pils')]
-    // „BIO“ steckt in „Bionade“, vorgeschlagen wird aber Apfelschorle.
-    expect(suchwortAusZeile('BIO APFELSCHORLE 0,5', liste)).toBe('')
+    // „BIO“ steckt in „Bionade“, vorgeschlagen wird aber Apfelschorle; also das naechste Wort.
+    expect(suchwortAusZeile('BIO APFELSCHORLE 0,5', liste)).toBe('APFELSCHORLE')
     expect(suchwortAusZeile('Bionade Holunder', liste)).toBe('Bionade')
   })
 })
