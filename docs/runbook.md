@@ -367,10 +367,14 @@ nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
 
 #### Kassenzettel mit KI lesen (Spez 3.41)
 
-**Stand 30.11.2026: nichts davon ist durchgespielt.** Die Schritte sind
-geschrieben, nicht gemessen; wo eine erwartete Ausgabe steht, ist sie aus dem
-Bau abgeleitet. Wer sie zum ersten Mal fährt, trägt die gemessenen Werte hier
-nach, wie bei „Mails aus der App“.
+**Stand 30.11.2026, 04:05: Schritte 1, 2 und 5 sind in dev und prod
+durchgespielt** (PR #115, main `d0d7802`), die Werte stehen bei den Schritten.
+**Offen sind Schritt 3 (Secrets), 4 (Ausgabenlimit), 6 (Einschalten) und 7
+(Probe):** Das Setzen des Secrets per `ki-konfig.mjs` hat die Rechteprüfung
+der Sitzung abgelehnt; es bleibt beim Projektinhaber. Bis dahin antwortet die
+Funktion in beiden Projekten `503 {"fehler":"nicht_eingerichtet"}`, und der
+Schalter steht auf aus. Wer Schritt 3 bis 7 zum ersten Mal fährt, trägt die
+gemessenen Werte hier nach.
 
 **Was mitreist und was nicht.** Die Migration
 `20261201100000_kassenzettel_ki.sql` bringt die Tabellen
@@ -406,8 +410,8 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    npx supabase@latest db query --remote=<ref> --read-only -o json "select (select count(*) from supabase_migrations.schema_migrations where version = '20261201100000') as neu, (select count(*) from public.kassenzettel_ki_einstellung) as einstellung, (select bool_or(aktiv) from public.kassenzettel_ki_einstellung) as aktiv, (select count(*) from public.kassenzettel_ki_nutzung) as nutzung"
    ```
 
-   Erwartet (abgeleitet): `neu 1`, `einstellung 1`, `aktiv false`,
-   `nutzung 0`. Dann die Rechte lesend nachmessen:
+   Erwartet (gemessen in prod am 30.11.2026): `neu 1`, `einstellung 1`,
+   `aktiv false`, `nutzung 0`. Dann die Rechte lesend nachmessen:
 
    ```sh
    npx supabase@latest db query --remote=<ref> --read-only -o json "select p.proname, p.prosecdef, p.proconfig::text as config, p.proacl::text as acl from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'kassenzettel_ki_%' order by 1"
@@ -417,7 +421,9 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    `search_path` in `config`; in `acl` bei `kassenzettel_ki_verfuegbar` und
    `kassenzettel_ki_beginnen` außer dem Eigentümer nur `authenticated=X`
    (kein `service_role`), bei `kassenzettel_ki_abschliessen` nur
-   `service_role=X`. Steht bei einer `anon` oder ein nacktes `=X`
+   `service_role=X`; genau so gemessen in prod am 30.11.2026, dazu
+   `db:abbild` dev gegen prod nur mit dem erwarteten Unterschied
+   `erweiterung pgtap`. Steht bei einer `anon` oder ein nacktes `=X`
    (`PUBLIC`), nicht weitermachen. Die Rechte von `service_role` auf den
    beiden Tabellen sichert `370_kassenzettel_ki.sql` zu; das Abbild zeigt
    `service_role` nicht.
