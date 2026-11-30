@@ -4,6 +4,8 @@
 // die Server-Schluessel (private.kassenzettel_schluessel); die Vergleiche
 // hier sind Vorschlaege zur Anzeige, keine zweite Fassung davon.
 
+import { artikelName } from '../../lib/artikelname'
+import { enthaeltAlle, suchwoerter } from '../../lib/suche'
 import type { Einheit } from '../typen'
 import { ohneRand, packungAusText } from './zeile'
 import type { GemerkteZuordnung, ZettelGetraenk, ZettelPosten } from './typen'
@@ -139,4 +141,23 @@ export function getraenkVorschlaege(text: string, getraenke: readonly ZettelGetr
     .sort((a, b) => b.punkte - a.punkte || a.g.bezeichnung.localeCompare(b.g.bezeichnung, 'de'))
     .slice(0, hoechstens)
     .map((k) => k.g)
+}
+
+/**
+ * Das Wort, mit dem „Getränk wählen“ die Suche beginnt (Spez 3.42): das erste
+ * Wort der gelesenen Zeile mit mindestens drei Buchstaben und ohne Ziffer,
+ * aber nur, wenn es mit derselben Suche wie die Liste (Name mit Groesse) ein
+ * aktives Getraenk findet; sonst ''. Ein spaeteres Wort wird nicht probiert:
+ * Bei Abkuerzungen („KROMB.PILS“) bleibt die Suche leer, und die Vorschlaege
+ * nach Aehnlichkeit stehen wie bisher.
+ *
+ * Nur ein Anfangswert fuer das Suchfeld, nie eine Wahl (Entscheidung A:
+ * direkt eingetragen wird nur Gemerktes).
+ */
+export function suchwortAusZeile(text: string, getraenke: readonly ZettelGetraenk[]): string {
+  const wort = text.split(/[^\p{L}\p{N}]+/u).find((w) => /^\p{L}{3,}$/u.test(w))
+  if (wort === undefined) return ''
+  const woerter = suchwoerter(wort)
+  const findet = getraenke.some((g) => g.aktiv && enthaeltAlle(artikelName(g.bezeichnung, g.groesse), woerter))
+  return findet ? wort : ''
 }
