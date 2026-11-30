@@ -27,6 +27,7 @@ vi.mock('../../data/lieferant')
 // ladeEinArtikel und speichereArtikel mit ab.
 vi.mock('../../data/artikel')
 vi.mock('../../data/kassenzettel')
+vi.mock('../../data/kassenzettelKi')
 vi.mock('../../data/kategorie')
 
 type ErfassungProps = Parameters<typeof KassenzettelErfassung>[0]
@@ -69,6 +70,7 @@ import { bucheWareneingang, ladeLieferungen } from '../../data/wareneingang'
 import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
 import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import { merkeZuordnungen } from '../../data/kassenzettel'
+import { kiVerfuegbar, liesMitKi } from '../../data/kassenzettelKi'
 
 const CLIENT = {} as Kassenclient
 
@@ -96,6 +98,8 @@ beforeEach(() => {
   vi.mocked(bucheWareneingang).mockResolvedValue({
     wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
   })
+  // Spez 3.41: Lesen per KI ist aus, solange ein Fall es nicht einschaltet.
+  vi.mocked(kiVerfuegbar).mockResolvedValue(false)
 })
 
 async function baue() {
@@ -926,6 +930,9 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
   const FOTO = new File(['foto'], 'zettel.jpg', { type: 'image/jpeg' })
   const SATZ_FOTO =
     'Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto bleibt auf diesem Gerät.'
+  // Spez 3.41, Schnittstellenblatt 4: ersetzt den zweiten Satz, wenn das Lesen per KI offen ist.
+  const SATZ_FOTO_KI =
+    'Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto wird zum Lesen an einen KI-Dienst geschickt.'
   const SATZ_ZETTEL = 'Ein Kassenzettel wird gerade gelesen oder geprüft. Beim Verlassen geht das Gelesene verloren.'
   // SK129-D wortgleich aus der Datenbank (global-constraints.md)
   const SATZ_SK129D =
@@ -1011,6 +1018,49 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
     // Die Ueberschrift steht in jeder Phase.
     expect(screen.getByRole('heading', { name: 'Einkauf erfassen' })).toBeDefined()
+  })
+
+  it('F1k: ist das Lesen per KI aus, steht der alte Satz und die Erfassung bekommt keinen Weg per KI', async () => {
+    await baue()
+    expect(kiVerfuegbar).toHaveBeenCalledWith(CLIENT)
+    expect(screen.getByText(SATZ_FOTO)).toBeDefined()
+    expect(screen.queryByText(SATZ_FOTO_KI)).toBeNull()
+    waehleFoto()
+    expect(erfassung().ki).toBeUndefined()
+  })
+
+  it('F1k: ist es an, sagt der Satz, wohin das Foto geht, und die Erfassung liest über liesMitKi', async () => {
+    vi.mocked(kiVerfuegbar).mockResolvedValue(true)
+    vi.mocked(liesMitKi).mockResolvedValue({ fehler: 'dienst' })
+    await baue()
+    expect(screen.getByText(SATZ_FOTO_KI)).toBeDefined()
+    expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+    waehleFoto()
+    const ki = erfassung().ki
+    if (ki === undefined) throw new Error('Die Erfassung hat keinen Weg per KI.')
+    const bild = new Blob(['jpeg'], { type: 'image/jpeg' })
+    const signal = new AbortController().signal
+    expect(await ki.liesMitKi(bild, signal)).toEqual({ fehler: 'dienst' })
+    expect(liesMitKi).toHaveBeenCalledWith(CLIENT, bild, signal)
+    expect(kiVerfuegbar).toHaveBeenCalledTimes(1)
+  })
+
+  it('F1k: der Satz steht erst mit dem Formular da, auch wenn die KI-Abfrage zuletzt antwortet', async () => {
+    let kiFertig: (an: boolean) => void = () => undefined
+    vi.mocked(kiVerfuegbar).mockReturnValue(new Promise((loese) => { kiFertig = loese }))
+    render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
+    // Ohne Antwort auf die KI-Frage steht das Formular noch nicht, also auch kein Satz.
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(SATZ_FOTO)).toBeNull()
+    expect(screen.queryByText(SATZ_FOTO_KI)).toBeNull()
+    await act(async () => {
+      kiFertig(true)
+      await Promise.resolve()
+    })
+    await screen.findByLabelText(/geschäft/i)
+    expect(screen.getByText(SATZ_FOTO_KI)).toBeDefined()
   })
 
   it('F2: ersetzt mit dem Foto das Formular durch die Erfassung und gibt ihr den Formularstand', async () => {

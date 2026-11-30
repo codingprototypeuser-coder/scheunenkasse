@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
-import { bereiteVor } from '../../lib/bildvorbereitung'
+import { bereiteFuerKi, bereiteVor } from '../../lib/bildvorbereitung'
 import type { Vorbereitet } from '../../lib/bildvorbereitung'
 import { zuAppError } from '../../lib/errors'
+import type { KiErgebnis } from '../../lib/kassenzettelki'
 import { FEHLER_SATZ, starteLeser, TexterkennungsFehler } from '../../lib/texterkennung'
 import type { Fehlerart, Fortschritt, Leser } from '../../lib/texterkennung'
 import { istKalendertag } from '../../lib/datetime'
@@ -14,6 +15,7 @@ import type { Zeilentext } from '../zeilentext'
 import { GetraenkNeuDialog } from './GetraenkNeuDialog'
 import { GetraenkWahl } from './GetraenkWahl'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
+import { kiZettelAlsGelesen } from './kiergebnis'
 import { namensvorschlagFuer } from './lieferant'
 import { LieferantNeuDialog } from './LieferantNeuDialog'
 import { pruefeZettel, waehleLauf } from './proben'
@@ -34,10 +36,31 @@ import type { ZettelErgebnis } from './uebernahme'
 import { leseZettelMitVorlagen } from './wahl'
 import { einheitsvorgabe, einzelpreisCent, KASTEN_AB_CENT, vorschlagAusZetteltext } from './zuordnung'
 
-/** Die beiden Werkzeuge des Ablaufs; Tests speisen Attrappen ein. */
-type Werkzeug = { bereiteVor: typeof bereiteVor; starteLeser: typeof starteLeser }
+/**
+ * Die Werkzeuge des Ablaufs; Tests speisen Attrappen ein. `bereiteFuerKi`
+ * ist freiwillig: Ohne steht die echte Funktion, und die Faelle ohne KI
+ * brauchen sie nicht.
+ */
+type Werkzeug = { bereiteVor: typeof bereiteVor; starteLeser: typeof starteLeser; bereiteFuerKi?: typeof bereiteFuerKi }
 
-const VORGABE: Werkzeug = { bereiteVor, starteLeser }
+const VORGABE: Required<Werkzeug> = { bereiteVor, starteLeser, bereiteFuerKi }
+
+/**
+ * Der Weg zum Lesen per KI (Spez 3.41), als Rueckruf der Seite: src/einkauf/
+ * importiert data/ nie. Die Seite reicht ihn nur herein, wenn
+ * kiVerfuegbar true lieferte; fehlt er, liest das Geraet selbst.
+ */
+export interface KiWeg {
+  liesMitKi: (bild: Blob, signal: AbortSignal) => Promise<KiErgebnis>
+}
+
+/** Warum nach dem Lesen per KI doch auf dem Geraet gelesen wird. */
+type Rueckfall = 'limit' | 'andere'
+
+const RUECKFALL_SATZ: Readonly<Record<Rueckfall, string>> = {
+  limit: 'Das Limit für das Lesen per KI ist erreicht. Der Kassenzettel wird auf diesem Gerät gelesen.',
+  andere: 'Der KI-Dienst hat nicht geantwortet. Der Kassenzettel wird auf diesem Gerät gelesen.',
+}
 
 /** Was die Seite in „Einkauf erfassen“ gerade stehen hat; es bleibt dort. */
 interface Formular {
@@ -63,15 +86,17 @@ interface Seite {
 }
 
 type Phase =
+  | { schritt: 'ki' }
   | { schritt: 'vorbereiten' }
   | Fortschritt
   | { schritt: 'fehler'; art: Fehlerart }
   | { schritt: 'leer' }
+  | { schritt: 'mehrereBons' }
   | { schritt: 'pruefen'; zettel: GelesenerZettel }
 
 /** Die Phasen, in denen der Ablauf noch laeuft; danach aendert ihn nichts mehr. */
 function laeuft(phase: Phase): boolean {
-  return phase.schritt === 'vorbereiten' || phase.schritt === 'laden' || phase.schritt === 'lesen'
+  return phase.schritt === 'ki' || phase.schritt === 'vorbereiten' || phase.schritt === 'laden' || phase.schritt === 'lesen'
 }
 
 const KEINE_KORREKTUR: ReadonlySet<number> = new Set()
@@ -83,8 +108,17 @@ const KEINE_KORREKTUR: ReadonlySet<number> = new Set()
  * Formular durch diese Komponente und haelt den Formularzustand selbst;
  * Verwerfen und jeder Fehler lassen ihn also unberuehrt.
  *
- * DAS FOTO WIRD NUR GELESEN: Es geht an kein Netz und in keinen Speicher,
- * und `finally` gibt das vorbereitete Bild frei, auf jedem Weg.
+ * MIT KI (Spez 3.41, Prop `ki`): Zuerst geht das ganze Foto, verkleinert und
+ * ohne Metadaten (bereiteFuerKi), an den KI-Dienst. Ob, entscheidet der
+ * Schnappschuss von `ki` beim Einhaengen, damit der Satz unter dem Knopf zur
+ * Wahl passt. Scheitert das, auf jedem Weg ausser dem Abbruch, liest das
+ * Geraet selbst, mit einer Zeile ueber dem Fortschritt und console.warn mit
+ * dem Grund (nie mit dem Bild). Mehrere Bons im Bild enden ohne Rueckfall im
+ * Hinweis, ein Foto mit einem Bon zu machen. Gebucht wird nie von selbst:
+ * Auch das Ergebnis der KI geht in die Pruefung.
+ *
+ * OHNE KI WIRD DAS FOTO NUR GELESEN: Es geht an kein Netz und in keinen
+ * Speicher, und `finally` gibt das vorbereitete Bild frei, auf jedem Weg.
  *
  * KEIN SPINNER OHNE ENDE: Jeder Weg aus den Werkzeugen endet in einem
  * TexterkennungsFehler mit Satz (texterkennung.ts, Review Focus 1); ein
@@ -100,13 +134,26 @@ const KEINE_KORREKTUR: ReadonlySet<number> = new Set()
 export function KassenzettelErfassung({
   datei,
   werkzeug,
+  ki,
   ...seite
-}: Seite & { datei: File; werkzeug?: Werkzeug }) {
-  // Foto und Werkzeuge einmal beim Einhaengen festgehalten: Die Seite schreibt
-  // `werkzeug` inline, und eine neue Identitaet je Rendern startete den Ablauf
-  // sonst neu. Ein neues Foto bekommt von der Seite einen neuen `key` (Task 18).
-  const [start] = useState(() => ({ datei, wz: werkzeug ?? VORGABE }))
-  const [phase, setPhase] = useState<Phase>({ schritt: 'vorbereiten' })
+}: Seite & { datei: File; werkzeug?: Werkzeug; ki?: KiWeg }) {
+  // Foto, Werkzeuge und der Weg per KI einmal beim Einhaengen festgehalten:
+  // Die Seite schreibt `werkzeug` und `ki` inline, und eine neue Identitaet je
+  // Rendern startete den Ablauf sonst neu. Ein neues Foto bekommt von der
+  // Seite einen neuen `key` (Task 18).
+  const [start] = useState<Start>(() => ({
+    datei,
+    wz: {
+      bereiteVor: werkzeug?.bereiteVor ?? VORGABE.bereiteVor,
+      starteLeser: werkzeug?.starteLeser ?? VORGABE.starteLeser,
+      bereiteFuerKi: werkzeug?.bereiteFuerKi ?? VORGABE.bereiteFuerKi,
+    },
+    ki,
+  }))
+  const [phase, setPhase] = useState<Phase>(() => ({ schritt: ki === undefined ? 'vorbereiten' : 'ki' }))
+  // Die Zeile ueber dem Fortschritt nach einem Rueckfall; ausserhalb der
+  // Phase, weil jeder Fortschritt der Texterkennung die Phase ersetzt.
+  const [rueckfall, setRueckfall] = useState<Rueckfall | null>(null)
   // Fuer „Abbrechen“; geschrieben im Effekt, gelesen nur im Klick.
   const ablaufRef = useRef<AbortController | null>(null)
 
@@ -116,7 +163,10 @@ export function KassenzettelErfassung({
     // Ein spaeter Fortschritt ersetzt nie ein Ergebnis: Ist die Phase einmal
     // Fehler, leer oder Pruefung, bleibt sie es.
     const setze = (naechste: Phase) => setPhase((vorher) => (laeuft(vorher) ? naechste : vorher))
-    void leseKassenzettel(start.datei, start.wz, ablauf.signal, setze)
+    const melde = (grund: Rueckfall) => {
+      if (!ablauf.signal.aborted) setRueckfall(grund)
+    }
+    void lies(start, ablauf.signal, setze, melde)
     return () => ablauf.abort()
   }, [start])
 
@@ -145,6 +195,14 @@ export function KassenzettelErfassung({
         </Hinweis>
       )
 
+    case 'mehrereBons':
+      // Kein Rueckfall: Das Geraet laese genauso beide Bons durcheinander.
+      return (
+        <Hinweis art="warnung" hoeflich titel="Mehrere Kassenzettel" aktionen={zurueck}>
+          <p>Auf dem Foto sind mehrere Kassenzettel. Bitte nur einen fotografieren.</p>
+        </Hinweis>
+      )
+
     case 'leer':
       // Mit Ausgang (Ruling 5): Ein Leerzustand ohne Weg zurueck liesse nur
       // die Navigation, und die ist waehrend des Lesens gesperrt (Task 18).
@@ -160,6 +218,7 @@ export function KassenzettelErfassung({
     default:
       return (
         <div className="flex flex-col items-start gap-4">
+          {rueckfall !== null && <p role="status">{RUECKFALL_SATZ[rueckfall]}</p>}
           {/* aria-busy wie in <Warten>, ohne Live-Region: Der Fortschritt
               aendert sich in kleinen Schritten, und jede Ansage unterbraeche. */}
           <div aria-busy="true" className="flex flex-col gap-1 text-text-schwach">
@@ -175,6 +234,9 @@ export function KassenzettelErfassung({
 
 function Fortschrittssatz({ phase }: { phase: Phase }) {
   switch (phase.schritt) {
+    case 'ki':
+      // Ohne Prozent: Der Dienst meldet keinen Fortschritt.
+      return <p>Der Kassenzettel wird gelesen …</p>
     case 'laden':
       return (
         <>
@@ -195,6 +257,89 @@ function Fortschrittssatz({ phase }: { phase: Phase }) {
   }
 }
 
+/** Was der Ablauf beim Einhaengen festhaelt. */
+interface Start {
+  datei: File
+  wz: Required<Werkzeug>
+  ki: KiWeg | undefined
+}
+
+/** Erst per KI, wenn der Weg offen ist; danach, oder ohne ihn, auf dem Geraet. */
+async function lies(
+  start: Start,
+  signal: AbortSignal,
+  setze: (phase: Phase) => void,
+  melde: (grund: Rueckfall) => void,
+): Promise<void> {
+  if (start.ki !== undefined) {
+    const aufDemGeraet = await leseMitKi(start.datei, start.wz, start.ki, signal, setze, melde)
+    if (!aufDemGeraet || signal.aborted) return
+    setze({ schritt: 'vorbereiten' })
+  }
+  await leseKassenzettel(start.datei, start.wz, signal, setze)
+}
+
+/**
+ * Das Lesen per KI. true heisst: auf dem Geraet weiterlesen (Rueckfall);
+ * false: fertig, mit Ergebnis, Hinweis oder Abbruch.
+ *
+ * NACH JEDEM await DER ABBRUCH, VOR ALLEM ZWISCHEN BILD UND AUFRUF: Unter
+ * StrictMode laeuft der erste Durchlauf still aus. Riefe er den Dienst
+ * trotzdem, zaehlte jede Lesung doppelt gegen das Limit.
+ *
+ * Scheitert schon die Vorbereitung des Bildes, wurde der Dienst nie gefragt:
+ * Rueckfall ohne Zeile (sie saehe aus, als haette er nicht geantwortet), der
+ * Grund in der Konsole. Das Geraet bereitet das Foto selbst noch einmal vor
+ * und zeigt, wenn es auch dort scheitert, den Satz zum Foto.
+ */
+async function leseMitKi(
+  datei: File,
+  wz: Required<Werkzeug>,
+  ki: KiWeg,
+  signal: AbortSignal,
+  setze: (phase: Phase) => void,
+  melde: (grund: Rueckfall) => void,
+): Promise<boolean> {
+  setze({ schritt: 'ki' })
+  let bild: Blob
+  try {
+    bild = await wz.bereiteFuerKi(datei)
+  } catch (fehler) {
+    if (signal.aborted) return false
+    console.warn('Das Foto ließ sich für das Lesen per KI nicht vorbereiten; es wird auf dem Gerät gelesen.', fehler)
+    return true
+  }
+  if (signal.aborted) return false
+
+  try {
+    const ergebnis = await ki.liesMitKi(bild, signal)
+    if (signal.aborted) return false
+    if ('fehler' in ergebnis) {
+      console.warn('Das Lesen per KI ist gescheitert; es wird auf dem Gerät gelesen.', ergebnis.fehler)
+      melde(ergebnis.fehler === 'limit' ? 'limit' : 'andere')
+      return true
+    }
+    if (ergebnis.zettel.bonsImBild > 1) {
+      setze({ schritt: 'mehrereBons' })
+      return false
+    }
+    const zettel = kiZettelAlsGelesen(ergebnis.zettel)
+    if (zettel.posten.length === 0) {
+      console.warn('Das Lesen per KI ergab keine Posten; es wird auf dem Gerät gelesen.', 'ohne_posten')
+      melde('andere')
+      return true
+    }
+    setze({ schritt: 'pruefen', zettel })
+    return false
+  } catch (fehler) {
+    // liesMitKi wirft nur beim Abbruch; ein anderer Wurf ist ein Fehler wie jeder.
+    if (signal.aborted) return false
+    console.warn('Das Lesen per KI ist gescheitert; es wird auf dem Gerät gelesen.', fehler)
+    melde('andere')
+    return true
+  }
+}
+
 /**
  * Erst das Foto, dann die Texterkennung: Ein unlesbares Foto kostet keinen
  * Download von 3 MB. Ein zweiter Lauf nur, wenn die Summenprobe des ersten
@@ -212,7 +357,7 @@ function Fortschrittssatz({ phase }: { phase: Phase }) {
  */
 async function leseKassenzettel(
   datei: File,
-  wz: Werkzeug,
+  wz: Required<Werkzeug>,
   signal: AbortSignal,
   setze: (phase: Phase) => void,
 ): Promise<void> {

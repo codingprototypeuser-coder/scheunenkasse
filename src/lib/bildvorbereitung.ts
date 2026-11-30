@@ -2,9 +2,12 @@
 // EXIF-Drehung), das Papier an seinen Kanten finden und zuschneiden, auf
 // Zielbreite bringen, in Grau umrechnen, Kontrast strecken, die Beleuchtung
 // ausgleichen, als PGM (P5) uebergeben. Die Parameter hat der
-// Spike gemessen (bericht.md Abschnitt 9). Reine Funktionen oben, in node
-// getestet; `bereiteVor` unten laeuft nur im Browser.
+// Spike gemessen (bericht.md Abschnitt 9). Dazu `bereiteFuerKi` fuer das
+// Lesen per KI (Spez 3.41): ganzes Foto als JPEG, ohne Zuschnitt. Reine
+// Funktionen oben, in node getestet; `bereiteVor` und `bereiteFuerKi` unten
+// laufen nur im Browser.
 
+import { KI_BILD } from './kassenzettelki'
 import { TexterkennungsFehler } from './texterkennung'
 
 /** Rahmen, Grenzen einschliesslich. */
@@ -452,6 +455,8 @@ export function halbierSchritte(
   zielBreite: number,
 ): { breite: number; hoehe: number }[] {
   const schritte: { breite: number; hoehe: number }[] = []
+  // Ohne positive Zielbreite endete die Schleife nie (0 / 2 >= 0).
+  if (!(zielBreite >= 1)) return schritte
   let b = breite
   let h = hoehe
   while (b / 2 >= zielBreite) {
@@ -460,6 +465,60 @@ export function halbierSchritte(
     if (b * h <= MAX_PIXEL) schritte.push({ breite: b, hoehe: h })
   }
   return schritte
+}
+
+/**
+ * Mass des Fotos fuer das Lesen per KI (Spez 3.41): das ganze Bild, die lange
+ * Kante hoechstens `lang`. Nie hochskaliert (anders als zielMass): Mehr Pixel
+ * als das Foto hat, liest kein Modell besser, sie kosten nur Tokens.
+ */
+export function kiMass(
+  breite: number,
+  hoehe: number,
+  lang: number = KI_BILD.langeKantePx,
+): { breite: number; hoehe: number } {
+  const kante = Math.max(breite, hoehe)
+  if (kante <= lang) return { breite, hoehe }
+  return {
+    breite: Math.max(1, Math.round((breite * lang) / kante)),
+    hoehe: Math.max(1, Math.round((hoehe * lang) / kante)),
+  }
+}
+
+/** Niedrigste JPEG-Guete, bis zu der bereiteFuerKi heruntergeht. */
+export const KI_GUETE_MIN = 0.5
+
+/** Die Gueten, die bereiteFuerKi nacheinander versucht: ab `start` in Zehnteln abwaerts bis KI_GUETE_MIN. */
+export function kiGueten(start: number = KI_BILD.jpegGuete): number[] {
+  const stufen: number[] = []
+  for (let zehntel = Math.round(start * 10); zehntel >= Math.round(KI_GUETE_MIN * 10); zehntel--) {
+    stufen.push(zehntel / 10)
+  }
+  return stufen
+}
+
+/**
+ * Kodiert mit sinkender Guete, bis das JPEG unter `maxBytes` liegt (die
+ * Funktion misst an den gelesenen Bytes und lehnt darueber ab). Kein Blob,
+ * ein anderer Typ als image/jpeg (ein Browser ohne JPEG-Kodierer liefert PNG)
+ * oder auch bei der niedrigsten Guete zu gross: TexterkennungsFehler('foto').
+ * Der Kodierer wird eingespeist, damit das hier ohne Leinwand pruefbar ist.
+ */
+export async function kodiereFuerKi(
+  kodiere: (guete: number) => Promise<Blob | null>,
+  gueten: readonly number[] = kiGueten(),
+  maxBytes: number = KI_BILD.maxBytes,
+): Promise<Blob> {
+  let letzteGroesse: number | null = null
+  for (const guete of gueten) {
+    const blob = await kodiere(guete)
+    if (blob === null || blob.type !== 'image/jpeg') {
+      throw new TexterkennungsFehler('foto', { guete, typ: blob?.type ?? null })
+    }
+    if (blob.size <= maxBytes) return blob
+    letzteGroesse = blob.size
+  }
+  throw new TexterkennungsFehler('foto', { zuGross: letzteGroesse, maxBytes })
 }
 
 // ---------------------------------------------------------------------------
@@ -499,7 +558,18 @@ function gebeFrei(c: HTMLCanvasElement): void {
   c.height = 0
 }
 
+/** Ein Bild ohne Flaeche (SVG mit width="0") ist kein Foto; die Rechnung danach braucht beide Kanten >= 1. */
+function mitFlaeche(q: Quelle): Quelle {
+  if (q.breite >= 1 && q.hoehe >= 1) return q
+  q.schliessen()
+  throw new TexterkennungsFehler('foto', { breite: q.breite, hoehe: q.hoehe })
+}
+
 async function dekodiere(datei: Blob): Promise<Quelle> {
+  return mitFlaeche(await dekodiereRoh(datei))
+}
+
+async function dekodiereRoh(datei: Blob): Promise<Quelle> {
   let ersterFehler: unknown
   try {
     const bm = await createImageBitmap(datei, { imageOrientation: 'from-image' })
@@ -653,5 +723,51 @@ export async function bereiteVor(datei: Blob): Promise<Vorbereitet> {
     for (const c of leinwaende) gebeFrei(c)
     q.schliessen()
     throw alsFotoFehler(e)
+  }
+}
+
+/**
+ * Das Foto fuer das Lesen per KI (Spez 3.41): mit EXIF-Drehung dekodiert wie
+ * bei bereiteVor, aber das GANZE Bild, ohne Papiersuche und Zuschnitt (die
+ * Messung der Uebergabe: ganzes Foto 36 von 36 exakt; zwei Bons nebeneinander
+ * erkennt das Modell nur, wenn es beide sieht). Lange Kante hoechstens
+ * KI_BILD.langeKantePx, in Halbierungsschritten verkleinert wie bei
+ * bereiteVor, als JPEG mit KI_BILD.jpegGuete; zu gross, dann mit sinkender
+ * Guete (kodiereFuerKi). Ueber die Leinwand neu kodiert, traegt das JPEG keine
+ * Metadaten des Fotos mehr (EXIF, Ort, Geraet).
+ *
+ * Jeder Fehler wird zu TexterkennungsFehler('foto'), wie bei bereiteVor.
+ * Jede Leinwand und die Quelle werden auf jedem Weg freigegeben.
+ */
+export async function bereiteFuerKi(datei: Blob): Promise<Blob> {
+  // dekodiere wirft selbst schon `foto`
+  const q = await dekodiere(datei)
+  const leinwaende: HTMLCanvasElement[] = []
+  try {
+    const mass = kiMass(q.breite, q.hoehe)
+    let von: CanvasImageSource = q.bild
+    let rahmen = ganzesBild(q.breite, q.hoehe)
+    // Eine Vorstufe wird freigegeben, sobald ihr Nachfolger gezeichnet ist
+    // (Spitzenspeicher, wie bei bereiteVor); gebeFrei ein zweites Mal schadet nicht.
+    let vorstufe: HTMLCanvasElement | null = null
+    for (const schritt of halbierSchritte(q.breite, q.hoehe, mass.breite)) {
+      const c = zeichne(von, rahmen, schritt)
+      leinwaende.push(c)
+      if (vorstufe) gebeFrei(vorstufe)
+      vorstufe = c
+      von = c
+      rahmen = ganzesBild(schritt.breite, schritt.hoehe)
+    }
+    const ziel = zeichne(von, rahmen, mass)
+    leinwaende.push(ziel)
+    if (vorstufe) gebeFrei(vorstufe)
+    return await kodiereFuerKi(
+      (guete) => new Promise<Blob | null>((fertig) => ziel.toBlob(fertig, 'image/jpeg', guete)),
+    )
+  } catch (e) {
+    throw alsFotoFehler(e)
+  } finally {
+    for (const c of leinwaende) gebeFrei(c)
+    q.schliessen()
   }
 }

@@ -328,9 +328,11 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Der Beleg, den ein Markt beim Einkauf mitgibt. In „Einkauf erfassen“
-        liest „Kassenzettel fotografieren“ ihn auf dem Gerät und füllt den
-        Einkauf vor; das Foto wird nicht gespeichert. Nicht zu verwechseln
-        mit dem Bon: Ein Bon ist ein Verkauf an der eigenen Kasse.
+        liest „Kassenzettel fotografieren“ ihn und füllt den Einkauf vor. Ist
+        das Lesen per KI eingeschaltet, wird das Foto zum Lesen an einen
+        KI-Dienst geschickt. Sonst liest das Gerät den Kassenzettel selbst,
+        und das Foto bleibt auf dem Gerät. Nicht zu verwechseln mit dem Bon:
+        Ein Bon ist ein Verkauf an der eigenen Kasse.
       </>
     ),
   },
@@ -1106,7 +1108,8 @@ export const HILFE = {
         </li>
         <li>
           Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack
-          werden nach dem Aufbau dieser Geschäfte gelesen und damit genauer.
+          werden beim Lesen auf dem Gerät nach dem Aufbau dieser Geschäfte
+          gelesen und damit genauer.
           Ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt,
           und darunter steht „Erkannt am Kassenzettel.“; sonst steht dort der
           Name vom Kassenzettel, und „Geschäft neu anlegen“ ist damit
@@ -1136,9 +1139,16 @@ export const HILFE = {
           ein verworfener Kassenzettel hinterlässt nichts.
         </li>
         <li>
-          Das Foto bleibt auf dem Gerät und wird nicht gespeichert. Lässt sich
-          ein Kassenzettel nicht lesen, bleibt der Einkauf, wie er war, und
-          lässt sich von Hand erfassen.
+          Ist das Lesen per KI eingeschaltet, wird das Foto zum Lesen an einen
+          KI-Dienst geschickt. Sonst liest das Gerät den Kassenzettel selbst,
+          und das Foto bleibt auf dem Gerät. Welcher Weg gilt, sagt der Satz
+          unter „Kassenzettel fotografieren“. Antwortet der KI-Dienst nicht
+          oder ist sein Limit erreicht, liest das Gerät den Kassenzettel
+          selbst. Immer nur einen Kassenzettel fotografieren: Liest die KI,
+          wird ein Foto mit mehreren nicht gelesen; liest das Gerät, liest es
+          alles auf dem Foto zusammen. Lässt sich ein Kassenzettel nicht
+          lesen, bleibt der Einkauf, wie er war, und lässt sich von Hand
+          erfassen.
         </li>
       </ul>
     ),

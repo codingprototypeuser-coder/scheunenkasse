@@ -9,14 +9,16 @@
 // weder den Ablauf noch das Laden der Zuordnungen neu anstossen.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { bereiteVor, Vorbereitet } from '../../lib/bildvorbereitung'
+import type { bereiteFuerKi, bereiteVor, Vorbereitet } from '../../lib/bildvorbereitung'
+import type { KiErgebnis, KiFehler, KiPosten, KiZettel } from '../../lib/kassenzettelki'
 import { AppError } from '../../lib/errors'
 import { FEHLER_SATZ, TexterkennungsFehler } from '../../lib/texterkennung'
 import type { Fortschritt, Leser, starteLeser } from '../../lib/texterkennung'
 import { FIXTUREN } from './fixtures'
 import { KassenzettelErfassung } from './KassenzettelErfassung'
+import type { KiWeg } from './KassenzettelErfassung'
 import type {
   GemerkteZuordnung,
   GetraenkNeuEingabe,
@@ -108,6 +110,9 @@ interface Optionen {
   /** Die Huelle haengt Neues NICHT an (die Liste der Seite kommt zu spaet). */
   ohneZusatz?: boolean
   strikt?: boolean
+  /** Der Weg per KI (Spez 3.41); ohne ihn liest das Geraet selbst. */
+  ki?: Mock<KiWeg['liesMitKi']>
+  bereiteFuerKi?: Mock<typeof bereiteFuerKi>
 }
 
 function zeige(o: Optionen = {}) {
@@ -156,7 +161,9 @@ function zeige(o: Optionen = {}) {
         }}
         onUebernehmen={onUebernehmen}
         onVerwerfen={onVerwerfen}
-        werkzeug={{ bereiteVor: wz.bereiteVor, starteLeser: wz.starteLeser }}
+        werkzeug={{ bereiteVor: wz.bereiteVor, starteLeser: wz.starteLeser, bereiteFuerKi: o.bereiteFuerKi }}
+        // Inline wie auf der Seite: Eine neue Identitaet je Rendern darf nichts neu anstossen.
+        ki={o.ki === undefined ? undefined : { liesMitKi: (bild, signal) => o.ki!(bild, signal) }}
       />
     )
   }
@@ -975,5 +982,241 @@ describe('KassenzettelErfassung: Leergut (Spez 3.31)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
     expect(onUebernehmen).toHaveBeenCalledTimes(1)
     expect(ersterAufruf(onUebernehmen).leergutCent).toBe(75)
+  })
+})
+
+// Spez 3.41: Lesen per KI. Der Dienst ist eine Attrappe (KiWeg); die
+// Umrechnung ist die echte (kiergebnis.ts), der lokale Rueckfall laeuft mit
+// den Attrappen oben und dem echten leseZettel.
+describe('KassenzettelErfassung: Lesen per KI', () => {
+  const SATZ_LIMIT = 'Das Limit für das Lesen per KI ist erreicht. Der Kassenzettel wird auf diesem Gerät gelesen.'
+  const SATZ_ANDERE = 'Der KI-Dienst hat nicht geantwortet. Der Kassenzettel wird auf diesem Gerät gelesen.'
+  const SATZ_KI_LIEST = 'Der Kassenzettel wird gelesen …'
+  const SATZ_MEHRERE = 'Auf dem Foto sind mehrere Kassenzettel. Bitte nur einen fotografieren.'
+  const KI_BILD_BLOB = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })
+
+  const posten = (teil: Partial<KiPosten> & Pick<KiPosten, 'nr' | 'text' | 'betragCent'>): KiPosten => ({
+    art: 'ware', anzahl: 1, einzelCent: teil.betragCent, einheit: 'flasche', packung: null,
+    mengeGedruckt: false, gehoertZuNr: null, sicher: true, artikelnummer: null, ...teil,
+  })
+
+  const ZETTEL: KiZettel = {
+    bonsImBild: 1,
+    gelesenerBon: 'einziger',
+    lesbarkeit: 'gut',
+    geschaeft: 'Getränkehaus Friesack',
+    anschrift: null,
+    datum: '2026-11-27',
+    summeCent: 326,
+    davon: { wareCent: 310, pfandCent: 16 },
+    zahlung: { gegebenCent: null, rueckgeldCent: null, kartenCent: null },
+    posten: [
+      posten({ nr: 1, text: 'Carlsberg AF 0,0% 0,5', betragCent: 310, anzahl: 2, einzelCent: 155, mengeGedruckt: true }),
+      posten({ nr: 2, text: 'Pfand', art: 'pfand', betragCent: 16, anzahl: 2, einzelCent: 8, mengeGedruckt: true, gehoertZuNr: 1 }),
+    ],
+    hinweise: [],
+  }
+
+  const kiMit = (ergebnis: KiErgebnis) => vi.fn<KiWeg['liesMitKi']>().mockResolvedValue(ergebnis)
+  const fuerKi = () => vi.fn<typeof bereiteFuerKi>().mockResolvedValue(KI_BILD_BLOB)
+
+  /** Ein Leser, dessen Start der Fall von aussen freigibt; bis dahin steht der Fortschritt da. */
+  function gehalteneAttrappen() {
+    const wz = attrappen()
+    const start = zurueckgehalten<Leser>()
+    wz.starteLeser.mockImplementation(({ fortschritt }) => {
+      fortschritt({ schritt: 'laden', prozent: 10 })
+      return start.versprechen
+    })
+    return { wz, gib: () => start.loese({ lies: wz.lies, beende: wz.beende }) }
+  }
+
+  let warn: ReturnType<typeof vi.spyOn> | null = null
+  const warnung = () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    return warn
+  }
+  afterEach(() => {
+    warn?.mockRestore()
+    warn = null
+  })
+
+  it('K1: liest per KI, zeigt die Prüfung und fragt die Texterkennung nie', async () => {
+    const wz = attrappen()
+    const ki = kiMit({ zettel: ZETTEL })
+    const bereite = fuerKi()
+    const { ladeZuordnungen } = zeige({ wz, ki, bereiteFuerKi: bereite, lieferantId: 'l1' })
+    await pruefung()
+    expect(bereite).toHaveBeenCalledWith(DATEI)
+    expect(ki).toHaveBeenCalledTimes(1)
+    expect(ki.mock.calls[0]?.[0]).toBe(KI_BILD_BLOB)
+    expect(ki.mock.calls[0]?.[1]).toBeInstanceOf(AbortSignal)
+    expect(wz.bereiteVor).not.toHaveBeenCalled()
+    expect(wz.starteLeser).not.toHaveBeenCalled()
+    expect(screen.getByText('Gelesen: Carlsberg AF 0,0% 0,5')).toBeDefined()
+    expect(screen.queryByText(SATZ_ANDERE)).toBeNull()
+    await waitFor(() => expect(ladeZuordnungen).toHaveBeenCalledWith('l1', ['Carlsberg AF 0,0% 0,5']))
+    // Nie automatisch gebucht: Die Pruefung wartet auf „Übernehmen“.
+    expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDefined()
+  })
+
+  it('K2: zeigt „Der Kassenzettel wird gelesen …“ ohne Prozent; „Abbrechen“ bricht ab, ohne Rückfall', async () => {
+    const wz = attrappen()
+    const griff: { signal: AbortSignal | null } = { signal: null }
+    const ki = vi.fn<KiWeg['liesMitKi']>((_bild, signal) => {
+      griff.signal = signal
+      return new Promise((_, lehneAb) => {
+        signal.addEventListener('abort', () => lehneAb(new DOMException('Aborted', 'AbortError')))
+      })
+    })
+    const w = warnung()
+    const { onVerwerfen } = zeige({ wz, ki, bereiteFuerKi: fuerKi() })
+    expect(await screen.findByText(SATZ_KI_LIEST)).toBeDefined()
+    expect(screen.queryByText(/%/)).toBeNull()
+    await waitFor(() => expect(ki).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+    expect(griff.signal?.aborted).toBe(true)
+    // Der Abbruch faellt nicht auf das Geraet zurueck und meldet nichts.
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(wz.bereiteVor).not.toHaveBeenCalled()
+    expect(screen.queryByText(SATZ_ANDERE)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(w).not.toHaveBeenCalled()
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+  })
+
+  it('K3: limit zeigt seinen Satz über dem Fortschritt, warnt mit dem Code und liest auf dem Gerät', async () => {
+    const w = warnung()
+    const { wz, gib } = gehalteneAttrappen()
+    zeige({ wz, ki: kiMit({ fehler: 'limit' }), bereiteFuerKi: fuerKi() })
+    expect(await screen.findByText(SATZ_LIMIT)).toBeDefined()
+    expect(screen.getByText('Die Texterkennung wird geladen. Beim ersten Mal sind das etwa 3 MB.')).toBeDefined()
+    expect(screen.getByRole('status').textContent).toBe(SATZ_LIMIT)
+    expect(w).toHaveBeenCalledWith(expect.any(String), 'limit')
+    expect(wz.bereiteVor).toHaveBeenCalledWith(DATEI)
+    act(() => gib())
+    await pruefung()
+    // Der Rueckfall liest wie immer, mit dem echten leseZettel (lidl-2018).
+    expect(screen.getByText('Gelesen: Milchmischgetränk')).toBeDefined()
+    expect(screen.queryByText(SATZ_LIMIT)).toBeNull()
+  })
+
+  it.each(['nicht_aktiv', 'nicht_eingerichtet', 'berechtigung', 'bild', 'dienst', 'antwort', 'zeit'] as const)(
+    'K4: %s zeigt den allgemeinen Satz und liest auf dem Gerät',
+    async (fehler: KiFehler) => {
+      const w = warnung()
+      const { wz, gib } = gehalteneAttrappen()
+      zeige({ wz, ki: kiMit({ fehler }), bereiteFuerKi: fuerKi() })
+      expect(await screen.findByText(SATZ_ANDERE)).toBeDefined()
+      expect(screen.queryByText(SATZ_LIMIT)).toBeNull()
+      expect(w).toHaveBeenCalledWith(expect.any(String), fehler)
+      act(() => gib())
+      await pruefung()
+      expect(wz.lies).toHaveBeenCalled()
+    },
+  )
+
+  it('K5: ein unerwarteter Wurf des Dienstes ist ein Fehler wie jeder, mit Rückfall', async () => {
+    const w = warnung()
+    const grund = new TypeError('kaputt')
+    const { wz, gib } = gehalteneAttrappen()
+    zeige({ wz, ki: vi.fn<KiWeg['liesMitKi']>().mockRejectedValue(grund), bereiteFuerKi: fuerKi() })
+    expect(await screen.findByText(SATZ_ANDERE)).toBeDefined()
+    expect(w).toHaveBeenCalledWith(expect.any(String), grund)
+    act(() => gib())
+    await pruefung()
+  })
+
+  it('K6: ein Zettel ohne Posten fällt mit dem allgemeinen Satz zurück', async () => {
+    const w = warnung()
+    const { wz, gib } = gehalteneAttrappen()
+    zeige({ wz, ki: kiMit({ zettel: { ...ZETTEL, posten: [] } }), bereiteFuerKi: fuerKi() })
+    expect(await screen.findByText(SATZ_ANDERE)).toBeDefined()
+    expect(w).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Keine Zeilen gefunden')).toBeNull()
+    act(() => gib())
+    await pruefung()
+  })
+
+  it('K7: zwei Bons im Bild: Hinweis mit Rückweg, kein Rückfall', async () => {
+    const wz = attrappen()
+    const { onVerwerfen } = zeige({ wz, ki: kiMit({ zettel: { ...ZETTEL, bonsImBild: 2 } }), bereiteFuerKi: fuerKi() })
+    expect(await screen.findByText(SATZ_MEHRERE)).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'Kassenzettel prüfen' })).toBeNull()
+    expect(wz.bereiteVor).not.toHaveBeenCalled()
+    expect(wz.starteLeser).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Einkauf' }))
+    expect(onVerwerfen).toHaveBeenCalledTimes(1)
+  })
+
+  it('K7b: zwei Bons gelten auch ohne Posten als zwei Bons', async () => {
+    zeige({ ki: kiMit({ zettel: { ...ZETTEL, bonsImBild: 3, posten: [] } }), bereiteFuerKi: fuerKi() })
+    expect(await screen.findByText(SATZ_MEHRERE)).toBeDefined()
+    expect(screen.queryByText(SATZ_ANDERE)).toBeNull()
+  })
+
+  it('K8: scheitert schon das Bild für die KI, fragt sie nichts und liest ohne Satz auf dem Gerät', async () => {
+    const w = warnung()
+    const fotoFehler = new TexterkennungsFehler('foto')
+    const ki = kiMit({ zettel: ZETTEL })
+    const { wz } = zeige({ ki, bereiteFuerKi: vi.fn<typeof bereiteFuerKi>().mockRejectedValue(fotoFehler) })
+    await pruefung()
+    expect(ki).not.toHaveBeenCalled()
+    expect(wz.bereiteVor).toHaveBeenCalledWith(DATEI)
+    expect(w).toHaveBeenCalledWith(expect.any(String), fotoFehler)
+    expect(screen.queryByText(SATZ_ANDERE)).toBeNull()
+  })
+
+  it('K9: ohne ki der alte Weg; das Bild für die KI entsteht gar nicht', async () => {
+    const bereite = fuerKi()
+    const { wz } = zeige({ bereiteFuerKi: bereite })
+    await pruefung()
+    expect(bereite).not.toHaveBeenCalled()
+    expect(wz.bereiteVor).toHaveBeenCalledWith(DATEI)
+    expect(screen.queryByText(SATZ_KI_LIEST)).toBeNull()
+  })
+
+  it('K10: unter StrictMode fragt der Ablauf die KI genau einmal (jede Anfrage zählt gegen das Limit)', async () => {
+    const ki = kiMit({ zettel: ZETTEL })
+    const bereite = fuerKi()
+    zeige({ ki, bereiteFuerKi: bereite, strikt: true })
+    await pruefung()
+    expect(ki).toHaveBeenCalledTimes(1)
+    expect(bereite).toHaveBeenCalledTimes(2)
+  })
+
+  it('K11: der Schnappschuss beim Einhängen gilt; ein späteres ki ändert den laufenden Ablauf nicht', async () => {
+    const ki = kiMit({ zettel: ZETTEL })
+    const bereite = fuerKi()
+    const wz = attrappen()
+    const formular = {
+      positionen: [],
+      texte: {},
+      naechsteZeile: 1,
+      lieferantId: '',
+      lieferdatum: '2026-11-26',
+    }
+    const props = {
+      datei: DATEI,
+      formular,
+      lieferanten: LIEFERANTEN,
+      getraenke: GETRAENKE,
+      ladeZuordnungen: () => Promise.resolve(antwort([])),
+      ladeEinkaeufe: () => Promise.resolve([]),
+      ladeKategorien: () => Promise.resolve([K1]),
+      speichereGetraenk: () => Promise.resolve(G7),
+      speichereLieferant: () => Promise.resolve(L7),
+      onUebernehmen: () => undefined,
+      onVerwerfen: () => undefined,
+      werkzeug: { bereiteVor: wz.bereiteVor, starteLeser: wz.starteLeser, bereiteFuerKi: bereite },
+    }
+    const { rerender } = render(<KassenzettelErfassung {...props} />)
+    rerender(<KassenzettelErfassung {...props} ki={{ liesMitKi: ki }} />)
+    await pruefung()
+    expect(ki).not.toHaveBeenCalled()
+    expect(wz.bereiteVor).toHaveBeenCalledTimes(1)
   })
 })

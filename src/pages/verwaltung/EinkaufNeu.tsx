@@ -17,6 +17,7 @@ import type { Sperrrahmen } from '../../components/navigationssperreKontext'
 import { ladeArtikel, ladeEinArtikel, speichereArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
 import { ladeZuordnungen, merkeZuordnungen } from '../../data/kassenzettel'
+import { kiVerfuegbar, liesMitKi } from '../../data/kassenzettelKi'
 import { ladeKategorien } from '../../data/kategorie'
 import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
@@ -76,7 +77,7 @@ import { useAsync } from '../../lib/useAsync'
  * Zustand haengt — und ausgeschrieben getypt, damit die Ausbreitung unten zwei
  * benannte Listen ergibt und nicht zweimal `never[]`.
  */
-const NICHTS: [Lieferant[], Artikel[]] = [[], []]
+const NICHTS: [Lieferant[], Artikel[], boolean] = [[], [], false]
 
 /** Eine Position, wie sie in den Auftrag geht — ohne die Zeilenkennung. */
 type Buchposition = BuchenAuftrag['positionen'][number]
@@ -192,12 +193,21 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    *
    * Abhaengigkeitsliste [client] wie alle anderen Aufrufer im Haus; der Client
    * wechselt waehrend einer Sitzung nicht.
+   *
+   * DAZU, OB DAS LESEN PER KI OFFEN IST (Spez 3.41), im selben Durchlauf:
+   * Der Satz unter „Kassenzettel fotografieren“ steht dann von Anfang an
+   * richtig da und springt nicht, nachdem das Formular schon steht.
+   * kiVerfuegbar lehnt nie ab (bei jedem Fehler false, mit Warnung), es haelt
+   * die Seite also nie im Fehler fest. Ob gelesen werden DARF, entscheidet
+   * die Datenbank beim Lesen selbst.
    */
-  const zustand = useAsync(() => Promise.all([ladeLieferanten(client), ladeArtikel(client)]), [
-    client,
-  ])
+  const zustand = useAsync(
+    () => Promise.all([ladeLieferanten(client), ladeArtikel(client), kiVerfuegbar(client)]),
+    [client],
+  )
 
-  const [geladeneLieferanten, geladeneArtikel] = zustand.daten ?? NICHTS
+  const [geladeneLieferanten, geladeneArtikel, kiGeladen] = zustand.daten ?? NICHTS
+  const kiAn = kiGeladen === true
 
   /*
    * WAS DIE ERFASSUNG ANLEGT, GILT SOFORT UEBERALL (Task-18-Rulings 6 und 9):
@@ -673,9 +683,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           )}
         </div>
         {formularSteht && zettel === null && (
+          // Der zweite Satz sagt, wohin das Foto geht; er folgt demselben
+          // Stand wie der Weg, den die Erfassung beim Einhaengen festhaelt.
           <p className="text-sm text-text-schwach">
-            Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto bleibt auf
-            diesem Gerät.
+            Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren.{' '}
+            {kiAn ? 'Das Foto wird zum Lesen an einen KI-Dienst geschickt.' : 'Das Foto bleibt auf diesem Gerät.'}
           </p>
         )}
       </div>
@@ -806,6 +818,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           onVerwerfen={() => {
             setZettel(null)
           }}
+          // Nur wenn offen; die Erfassung haelt den Stand beim Einhaengen fest.
+          ki={kiAn ? { liesMitKi: (bild, signal) => liesMitKi(client, bild, signal) } : undefined}
         />
       )}
 

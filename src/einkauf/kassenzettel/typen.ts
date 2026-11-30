@@ -8,10 +8,15 @@
 // lesen. src/data/kassenzettel.ts bezieht sie per `import type` — ein
 // seitlicher Import, den der Uebersetzer restlos entfernt.
 
-/** Warum eine Zeile als unsicher gelesen gilt. */
+/**
+ * Warum eine Zeile als unsicher gelesen gilt. `ki_unsicher`: Das Sprachmodell
+ * hat den Posten selbst als nicht sicher lesbar gemeldet (Spez 3.41,
+ * kiergebnis.ts); keine der anderen Marken sagt das, sie beschreiben alle
+ * eine Reparatur der Texterkennung auf dem Geraet.
+ */
 export type Lesemarke = 'ziffer_repariert' | 'steuerzeichen_als_ziffer' | 'komma_eingefuegt'
   | 'rest_ignoriert' | 'name_aus_vorzeile' | 'menge_abgeleitet' | 'menge_passt_nicht' | 'menge_mehrdeutig'
-  | 'betrag_im_namen' | 'posten_passt_nicht'
+  | 'betrag_im_namen' | 'posten_passt_nicht' | 'ki_unsicher'
 
 /** Eine Zeile, zerlegt in Name und Betrag (zerlegeZeile). */
 // `artikelnummer` sagt, OB vorn eine Nummer stand (sie entscheidet, ob die

@@ -12,7 +12,9 @@ vi.mock('../../data/wareneingang')
 vi.mock('../../data/lieferant')
 vi.mock('../../data/artikel')
 vi.mock('../../data/kassenzettel')
+vi.mock('../../data/kassenzettelKi')
 vi.mock('../../data/kategorie')
+import { kiVerfuegbar } from '../../data/kassenzettelKi'
 import { ladeLieferanten } from '../../data/lieferant'
 import { ladeArtikel } from '../../data/artikel'
 
@@ -45,6 +47,7 @@ function Standort() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(kiVerfuegbar).mockResolvedValue(false)
   vi.mocked(ladeLieferanten).mockResolvedValue([{ id: 'l1', name: 'Getränke Müller', kontakt: null, aktiv: true }])
   vi.mocked(ladeArtikel).mockResolvedValue([
     { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1', kategorieName: 'Bier',

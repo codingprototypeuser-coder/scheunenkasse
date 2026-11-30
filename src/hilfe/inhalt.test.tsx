@@ -434,6 +434,32 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     )
   })
 
+  /**
+   * Spez 3.41: Ob das Foto das Geraet verlaesst, haengt am Schalter. Die Hilfe
+   * kennt ihn nicht und muss fuer beide Zustaende wahr sein; die Saetze, die
+   * nur in einem stimmen, stehen nirgends allein.
+   */
+  it('sagt beim Einkauf und im Glossar fuer beide Zustaende, wohin das Foto geht (3.41)', () => {
+    const glossar = textAus(GLOSSAR.find((e) => e.begriff === 'Kassenzettel')?.erklaerung)
+    for (const text of [karte(HILFE.einkauf), glossar]) {
+      expect(text).toContain('Ist das Lesen per KI eingeschaltet, wird das Foto zum Lesen an einen KI-Dienst geschickt.')
+      expect(text).toContain('Sonst liest das Gerät den Kassenzettel selbst, und das Foto bleibt auf dem Gerät.')
+      // Nur mit KI falsch oder nicht belegt (Schnittstellenblatt 4).
+      expect(text).not.toContain('wird nicht gespeichert')
+      expect(text).not.toContain('liest „Kassenzettel fotografieren“ ihn auf dem Gerät')
+    }
+  })
+
+  it('nennt beim Einkauf den Rückfall auf das Gerät und die Bitte um einen Kassenzettel je Foto (3.41)', () => {
+    const einkauf = karte(HILFE.einkauf)
+    // Per KI kommt keine Nummer des Geschaefts und keine Vorlage: beides nur beim Lesen auf dem Geraet.
+    expect(einkauf).toContain('das Pfand jeder Zeile, das Leergut und die Nummer des Geschäfts mit')
+    expect(einkauf).toContain('werden beim Lesen auf dem Gerät nach dem Aufbau dieser Geschäfte')
+    expect(einkauf).toContain('Welcher Weg gilt, sagt der Satz unter „Kassenzettel fotografieren“.')
+    expect(einkauf).toContain('Antwortet der KI-Dienst nicht oder ist sein Limit erreicht, liest das Gerät den Kassenzettel selbst.')
+    expect(einkauf).toContain('Liest die KI, wird ein Foto mit mehreren nicht gelesen; liest das Gerät, liest es alles auf dem Foto zusammen.')
+  })
+
   it('fuehrt den Begriff „Kassenzettel“ im Glossar', () => {
     const eintrag = GLOSSAR.find((e) => e.begriff === 'Kassenzettel')
 

@@ -1,5 +1,7 @@
 // Texterkennung auf dem Geraet (E1): tesseract.js 7.0.0 mit selbst gehosteten
-// Dateien. Nichts verlaesst das Geraet. tesseract.js steht nur hier und nur
+// Dateien. Auf diesem Weg verlaesst nichts das Geraet; das Lesen per KI
+// (Spez 3.41, src/data/kassenzettelKi.ts) ist ein eigener Weg, dies hier sein
+// Rueckfall. tesseract.js steht nur hier und nur
 // als dynamisches import(), damit kein Byte davon im App-Chunk liegt; die
 // ?url-Importe unten liefern nur Adressen.
 //

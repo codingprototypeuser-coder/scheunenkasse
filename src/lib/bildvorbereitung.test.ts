@@ -1,16 +1,21 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   AUSGLEICH_ZIEL,
   alsPgm,
   findePapier,
   halbierSchritte,
   hintergrundAusgleichen,
+  kiGueten,
+  kiMass,
+  kodiereFuerKi,
   kontrastStrecken,
   skaliereRahmen,
   zielMass,
   zuGrau,
   type Rahmen,
 } from './bildvorbereitung'
+import { KI_BILD } from './kassenzettelki'
+import { TexterkennungsFehler } from './texterkennung'
 
 const B = 288
 const H = 512
@@ -369,10 +374,90 @@ describe('halbierSchritte', () => {
   it('braucht keinen Schritt, wenn die Haelfte schon unter dem Ziel liegt', () => {
     expect(halbierSchritte(1000, 3000, 700)).toEqual([])
   })
+  it('endet ohne positive Zielbreite (ein Bild mit Breite 0 lief vorher endlos)', () => {
+    expect(halbierSchritte(0, 100, 0)).toEqual([])
+    expect(halbierSchritte(1000, 100, 0)).toEqual([])
+    expect(halbierSchritte(1000, 100, Number.NaN)).toEqual([])
+  })
   it('laesst Schritte ueber 6 MP aus', () => {
     const s = halbierSchritte(8000, 6000, 700)
     expect(s[0]).toEqual({ breite: 2000, hoehe: 1500 })
     expect(s[1]).toEqual({ breite: 1000, hoehe: 750 })
     expect(s).toHaveLength(2)
+  })
+})
+
+describe('kiMass', () => {
+  it('bringt die lange Kante auf 1568, quer wie hoch, Seitenverhaeltnis erhalten', () => {
+    expect(KI_BILD.langeKantePx).toBe(1568)
+    expect(kiMass(4032, 3024)).toEqual({ breite: 1568, hoehe: 1176 })
+    expect(kiMass(3024, 4032)).toEqual({ breite: 1176, hoehe: 1568 })
+    expect(kiMass(4000, 1000)).toEqual({ breite: 1568, hoehe: 392 })
+  })
+  it('skaliert nie hoch: ein kleines Foto bleibt, wie es ist', () => {
+    expect(kiMass(1568, 1000)).toEqual({ breite: 1568, hoehe: 1000 })
+    expect(kiMass(800, 600)).toEqual({ breite: 800, hoehe: 600 })
+  })
+  it('haelt auch einen sehr schmalen Streifen bei mindestens 1 px', () => {
+    expect(kiMass(10000, 1)).toEqual({ breite: 1568, hoehe: 1 })
+  })
+  it('fuehrt mit halbierSchritte zu Stufen ueber dem Ziel (Handyfoto 12 MP)', () => {
+    const ziel = kiMass(4032, 3024)
+    expect(halbierSchritte(4032, 3024, ziel.breite)).toEqual([{ breite: 2016, hoehe: 1512 }])
+  })
+})
+
+describe('kiGueten', () => {
+  it('beginnt bei KI_BILD.jpegGuete und sinkt in Zehnteln bis 0,5', () => {
+    expect(KI_BILD.jpegGuete).toBe(0.9)
+    expect(kiGueten()).toEqual([0.9, 0.8, 0.7, 0.6, 0.5])
+  })
+  it('liefert die Startguete allein, wenn sie schon die niedrigste ist', () => {
+    expect(kiGueten(0.5)).toEqual([0.5])
+  })
+})
+
+describe('kodiereFuerKi', () => {
+  const jpeg = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' })
+
+  it('nimmt das erste JPEG unter der Grenze und kodiert nicht weiter', async () => {
+    const kodiere = vi.fn((guete: number) => Promise.resolve(jpeg(guete >= 0.8 ? 4000 : 3000)))
+    const blob = await kodiereFuerKi(kodiere, [0.9, 0.8, 0.7, 0.6], 3500)
+    expect(blob.size).toBe(3000)
+    expect(kodiere.mock.calls.map(([g]) => g)).toEqual([0.9, 0.8, 0.7])
+  })
+
+  it('nimmt genau die Grenze noch an', async () => {
+    const blob = await kodiereFuerKi(() => Promise.resolve(jpeg(3500)), [0.9], 3500)
+    expect(blob.size).toBe(3500)
+  })
+
+  it('arbeitet mit der Vorgabe KI_BILD: 0,9 zuerst, Grenze maxBytes', async () => {
+    const kodiere = vi.fn(() => Promise.resolve(jpeg(10)))
+    await kodiereFuerKi(kodiere)
+    expect(kodiere).toHaveBeenCalledTimes(1)
+    expect(kodiere).toHaveBeenCalledWith(0.9)
+    const zuGross = vi.fn(() => Promise.resolve(jpeg(KI_BILD.maxBytes + 1)))
+    await expect(kodiereFuerKi(zuGross)).rejects.toBeInstanceOf(TexterkennungsFehler)
+    expect(zuGross).toHaveBeenCalledTimes(5)
+  })
+
+  it('auch bei der niedrigsten Guete zu gross: foto', async () => {
+    const fehler = await kodiereFuerKi(() => Promise.resolve(jpeg(4000)), [0.9, 0.5], 3500).catch((e: unknown) => e)
+    expect(fehler).toBeInstanceOf(TexterkennungsFehler)
+    expect((fehler as TexterkennungsFehler).art).toBe('foto')
+  })
+
+  it('kein Blob (toBlob liefert null): foto, ohne weiteren Versuch', async () => {
+    const kodiere = vi.fn(() => Promise.resolve(null))
+    const fehler = await kodiereFuerKi(kodiere, [0.9, 0.8], 3500).catch((e: unknown) => e)
+    expect((fehler as TexterkennungsFehler).art).toBe('foto')
+    expect(kodiere).toHaveBeenCalledTimes(1)
+  })
+
+  it('ein anderer Typ als image/jpeg (Browser ohne JPEG-Kodierer liefert PNG): foto', async () => {
+    const png = new Blob([new Uint8Array(10)], { type: 'image/png' })
+    const fehler = await kodiereFuerKi(() => Promise.resolve(png), [0.9], 3500).catch((e: unknown) => e)
+    expect((fehler as TexterkennungsFehler).art).toBe('foto')
   })
 })
