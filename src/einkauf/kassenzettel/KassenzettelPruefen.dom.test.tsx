@@ -643,6 +643,62 @@ describe('KassenzettelPruefen: Satz zum erkannten Geschäft (N2-3)', () => {
   })
 })
 
+describe('KassenzettelPruefen: grüne Haken bei Geschäft und Datum (Spez 3.42)', () => {
+  const haus: ZettelLieferant = { id: 'l3', name: 'Getränkehaus Friesack', aktiv: true }
+  const gh = (): GelesenerZettel => ({ ...fixture('lidl-2018'), geschaeft: 'getraenkehaus-friesack' })
+  /** Der Kasten aus Beschriftung, Feld und Satz; der Haken steht darin. */
+  const kastenVon = (feld: HTMLElement) => feld.closest('.flex-col') as HTMLElement
+  const haken = (feld: HTMLElement) => kastenVon(feld).querySelector('svg.text-erfolg')
+
+  it('Haken beim erkannten Geschaeft: der Satz bleibt hoerbar und beschreibt das Feld', () => {
+    zeige(gh(), { lieferanten: [haus] })
+    expect(haken(lieferant())).not.toBeNull()
+    expect(haken(lieferant())?.getAttribute('aria-hidden')).toBe('true')
+    const satzElement = screen.getByText('Erkannt am Kassenzettel.')
+    expect(satzElement.classList.contains('sr-only')).toBe(true)
+    expect(lieferant().getAttribute('aria-describedby')).toBe(satzElement.id)
+  })
+
+  it('Haken auch bei „aus dem Kopf erkannt“', () => {
+    zeige(fixture('hoffmann-rechts'))
+    expect(lieferant().value).toBe('l2')
+    expect(haken(lieferant())).not.toBeNull()
+    expect(screen.getByText('aus dem Kopf erkannt').classList.contains('sr-only')).toBe(true)
+  })
+
+  it('Haken weg nach Änderung, auch zurück auf dasselbe Geschäft', () => {
+    zeige(gh(), { lieferanten: [haus, { id: 'l1', name: 'Aldi', aktiv: true }] })
+    fireEvent.change(lieferant(), { target: { value: 'l1' } })
+    expect(haken(lieferant())).toBeNull()
+    fireEvent.change(lieferant(), { target: { value: 'l3' } })
+    expect(haken(lieferant())).toBeNull()
+    expect(screen.getByRole('button', { name: 'Geschäft neu anlegen' })).toBeDefined()
+  })
+
+  it('Hinweise bleiben sichtbar und ohne Haken', () => {
+    zeige(gh(), { lieferanten: [{ id: 'l1', name: 'Aldi', aktiv: true }] })
+    const hinweis = screen.getByText('Kassenzettel von „Getränkehaus Friesack“. Dieses Geschäft gibt es noch nicht.')
+    expect(hinweis.classList.contains('sr-only')).toBe(false)
+    expect(haken(lieferant())).toBeNull()
+  })
+
+  it('Haken beim Datum vom Zettel, weg nach Änderung', () => {
+    zeige(fixture('lidl-2018'))
+    const datum = screen.getByLabelText('Einkaufsdatum') as HTMLInputElement
+    expect(haken(datum)).not.toBeNull()
+    const vomZettel = screen.getByText('vom Zettel')
+    expect(vomZettel.classList.contains('sr-only')).toBe(true)
+    expect(datum.getAttribute('aria-describedby')).toBe(vomZettel.id)
+    fireEvent.change(datum, { target: { value: '2018-02-17' } })
+    expect(haken(datum)).toBeNull()
+  })
+
+  it('ohne Datum vom Zettel kein Haken', () => {
+    zeige({ ...fixture('lidl-2018'), datum: null })
+    expect(haken(screen.getByLabelText('Einkaufsdatum'))).toBeNull()
+  })
+})
+
 describe('KassenzettelPruefen: Pfand und Leergut im Satz unten (Spez 3.31)', () => {
   // Wasser mit Pfand, eine Leergutrueckgabe, Cola. Nummern der Posten: Wasser 0,
   // Pfand 1, Leergut 2, Cola 3.

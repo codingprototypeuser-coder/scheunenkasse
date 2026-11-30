@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Betrag } from '../../components/Betrag'
+import { Hakensymbol } from '../../components/Hakensymbol'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
@@ -121,7 +122,9 @@ export function KassenzettelPruefen({
           da sind. Am unteren Rand ausgerichtet rutschte das Feld ohne Satz
           und der Knopf um eine Satzhoehe nach unten (Handtest 28.11.2026,
           24 px). Deshalb steht der Knopf in der Zeile der Auswahl, und die
-          Beschriftung haengt per htmlFor am Feld statt es zu umschliessen. */}
+          Beschriftung haengt per htmlFor am Feld statt es zu umschliessen.
+          Seit Spez 3.42 sind die Bestaetigungen nur noch hoerbar (Haken neben
+          dem Feld); sichtbar unter „Geschäft“ bleiben nur die Hinweise. */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor={geschaeftId}>Geschäft</label>
@@ -162,9 +165,17 @@ export function KassenzettelPruefen({
                 Geschäft neu anlegen
               </Knopf>
             )}
+            {/* Spez 3.42: Beim Lesen vorgewaehlt, also vom Kassenzettel
+                uebernommen, steht der Haken statt des Satzes. Er steht dort,
+                wo sonst der Knopf steht, und geht mit derselben Bedingung. */}
+            {zustand.lieferantAusKopf && <Hakensymbol />}
           </div>
+          {/* Die Bestaetigung („Erkannt am Kassenzettel.“, „aus dem Kopf
+              erkannt“) bleibt fuer Vorleseprogramme hoerbar; der Haken ist
+              aria-hidden. Hinweise wie „Dieses Geschäft gibt es noch nicht.“
+              bleiben sichtbar: Sie bestaetigen nichts. */}
           {zusatz !== null && (
-            <p id={kopfId} className="text-sm text-text-schwach">
+            <p id={kopfId} className={zustand.lieferantAusKopf ? 'sr-only' : 'text-sm text-text-schwach'}>
               {zusatz}
             </p>
           )}
@@ -173,21 +184,26 @@ export function KassenzettelPruefen({
         <div className="flex flex-col gap-1">
           <label className="flex flex-col gap-1">
             <span>Einkaufsdatum</span>
-            <div className="relative">
-              <input
-                type="date"
-                aria-describedby={zustand.datumVomZettel ? datumId : undefined}
-                className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                value={zustand.lieferdatum}
-                onChange={(e) => verteile({ art: 'lieferdatumSetzen', datum: e.target.value })}
-              />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                <Kalendersymbol />
-              </span>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <input
+                  type="date"
+                  aria-describedby={zustand.datumVomZettel ? datumId : undefined}
+                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  value={zustand.lieferdatum}
+                  onChange={(e) => verteile({ art: 'lieferdatumSetzen', datum: e.target.value })}
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                  <Kalendersymbol />
+                </span>
+              </div>
+              {/* Spez 3.42: das Datum vom Kassenzettel; geaendert faellt der
+                  Haken weg (lieferdatumSetzen setzt datumVomZettel zurueck). */}
+              {zustand.datumVomZettel && <Hakensymbol />}
             </div>
           </label>
           {zustand.datumVomZettel && (
-            <p id={datumId} className="text-sm text-text-schwach">
+            <p id={datumId} className="sr-only">
               vom Zettel
             </p>
           )}
