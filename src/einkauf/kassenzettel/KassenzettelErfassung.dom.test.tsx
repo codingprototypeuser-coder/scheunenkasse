@@ -1152,6 +1152,52 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
     expect(onVerwerfen).toHaveBeenCalledTimes(1)
   })
 
+  describe('Animation nur waehrend des Lesens (Spez 3.42)', () => {
+    const animation = () => document.querySelector('.leseanimation')
+
+    it('steht, solange die KI liest, ist verborgen und verschwindet mit der Pruefung', async () => {
+      const antwortKi = zurueckgehalten<KiErgebnis>()
+      zeige({ ki: vi.fn<KiWeg['liesMitKi']>(() => antwortKi.versprechen), bereiteFuerKi: fuerKi() })
+      expect(await screen.findByText(SATZ_KI_LIEST)).toBeDefined()
+      const bild = animation()
+      expect(bild).not.toBeNull()
+      expect(bild?.getAttribute('aria-hidden')).toBe('true')
+      act(() => antwortKi.loese({ zettel: ZETTEL }))
+      await pruefung()
+      expect(animation()).toBeNull()
+    })
+
+    it('steht auch beim Lesen auf dem Geraet', async () => {
+      const { wz, gib } = gehalteneAttrappen()
+      zeige({ wz })
+      expect(await screen.findByText('10 %')).toBeDefined()
+      expect(animation()).not.toBeNull()
+      act(() => gib())
+      await pruefung()
+      expect(animation()).toBeNull()
+    })
+
+    it('ist weg bei mehreren Bons', async () => {
+      zeige({ ki: kiMit({ zettel: { ...ZETTEL, bonsImBild: 2 } }), bereiteFuerKi: fuerKi() })
+      expect(await screen.findByText(SATZ_MEHRERE)).toBeDefined()
+      expect(animation()).toBeNull()
+    })
+
+    it('ist weg ohne Zeilen', async () => {
+      zeige({ wz: attrappen('nur Kopf\nohne Beträge') })
+      expect(await screen.findByRole('heading', { name: 'Keine Zeilen gefunden' })).toBeDefined()
+      expect(animation()).toBeNull()
+    })
+
+    it('ist weg nach einem Fehler beim Vorbereiten', async () => {
+      const wz = attrappen()
+      wz.bereiteVor.mockRejectedValue(new TexterkennungsFehler('foto'))
+      zeige({ wz })
+      expect(await screen.findByRole('heading', { name: 'Der Kassenzettel wurde nicht gelesen' })).toBeDefined()
+      expect(animation()).toBeNull()
+    })
+  })
+
   it('K7b: zwei Bons gelten auch ohne Posten als zwei Bons', async () => {
     zeige({ ki: kiMit({ zettel: { ...ZETTEL, bonsImBild: 3, posten: [] } }), bereiteFuerKi: fuerKi() })
     expect(await screen.findByText(SATZ_MEHRERE)).toBeDefined()
