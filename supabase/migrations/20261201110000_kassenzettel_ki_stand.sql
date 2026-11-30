@@ -15,6 +15,15 @@
 -- es nicht beachtet, verspraeche Lesungen, die beginnen mit SK140 ablehnt.
 -- Nie unter 0, auch wenn ein Limit per SQL unter den Stand gesenkt wurde.
 --
+-- MIT DEM LAUFENDEN (p_mit_laufendem, Entscheidung des Projektinhabers vom
+-- 30.11.2026: der Kassenzettel, der gerade gelesen wird, zaehlt mit). Der
+-- Browser fragt den Stand, BEVOR er den Dienst ruft; mit true zaehlt die
+-- Funktion die bevorstehende Lesung schon mit: gelesen + 1, verbleibend - 1.
+-- Aber nur, wenn verbleibend vorher ueber 0 liegt: Sonst lehnt beginnen ab,
+-- ohne eine Zeile anzulegen, und es bleibt beim Stand. Nach einem Rueckfall
+-- fragt der Browser mit false, denn dann steht die Zeile schon da. So bleibt
+-- auch diese Rechnung in der Datenbank.
+--
 -- KEINE SPERRE: Die Funktion liest nur. Ein gleichzeitiges Beginnen kann den
 -- Stand um eins ueberholen; die Zahl ist eine Anzeige, die Grenze zieht
 -- weiter allein kassenzettel_ki_beginnen.
@@ -26,7 +35,7 @@
 -- Waechter: supabase/tests/380_kassenzettel_ki_stand.sql.
 -- ---------------------------------------------------------------------------
 
-create function public.kassenzettel_ki_stand()
+create function public.kassenzettel_ki_stand(p_mit_laufendem boolean default false)
 returns table (tag date, gelesen integer, verbleibend integer)
 language plpgsql
 stable
@@ -80,16 +89,26 @@ begin
   gelesen := v_heute;
   verbleibend := greatest(0, least(v_einst.tageslimit_je_nutzer - v_heute,
                                    v_einst.monatslimit_anfragen - v_im_monat));
+
+  -- 4. Die bevorstehende Lesung, nur wenn beginnen sie annaehme (siehe Kopf).
+  --    NULL zaehlt wie false.
+  if p_mit_laufendem and verbleibend > 0 then
+    gelesen := gelesen + 1;
+    verbleibend := verbleibend - 1;
+  end if;
+
   return next;
 end;
 $$;
 
-comment on function public.kassenzettel_ki_stand() is
+comment on function public.kassenzettel_ki_stand(boolean) is
   'Der Stand des Tages fuer das Lesen per KI (Spezifikation 3.46): Kalendertag '
   'in Europe/Berlin, heute gelesene Kassenzettel der Person (Zaehlregel von '
   'kassenzettel_ki_beginnen) und wie viele noch gehen (kleineres von Tages- und '
-  'Monatsrest, nie unter 0). Guard wie beginnen (SK001, SK002), Schalter aus '
-  'SK138. Nur Anzeige: Die Grenze zieht kassenzettel_ki_beginnen.';
+  'Monatsrest, nie unter 0). Mit p_mit_laufendem zaehlt die bevorstehende '
+  'Lesung schon mit, wenn noch eine frei ist. Guard wie beginnen (SK001, '
+  'SK002), Schalter aus SK138. Nur Anzeige: Die Grenze zieht '
+  'kassenzettel_ki_beginnen.';
 
-revoke all on function public.kassenzettel_ki_stand() from public, anon, service_role;
-grant execute on function public.kassenzettel_ki_stand() to authenticated;
+revoke all on function public.kassenzettel_ki_stand(boolean) from public, anon, service_role;
+grant execute on function public.kassenzettel_ki_stand(boolean) to authenticated;

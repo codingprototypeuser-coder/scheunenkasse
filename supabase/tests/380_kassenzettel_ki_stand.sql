@@ -19,6 +19,11 @@
 --   DAS KLEINERE LIMIT. Ist der Monatsrest kleiner als der Tagesrest, zaehlt
 --   er; nie unter 0, auch wenn ein Limit unter den Stand gesenkt wurde.
 --
+--   MIT DEM LAUFENDEN. p_mit_laufendem = true zaehlt die bevorstehende Lesung
+--   mit (gelesen + 1, verbleibend - 1), aber nur, solange eine frei ist; bei
+--   verbleibend 0 bleibt der Stand, wie beginnen ohne Zeile ablehnt. NULL und
+--   der Vorgabewert zaehlen wie false.
+--
 --   DER TAG IN BERLIN. tag ist der Kalendertag von now() in Europe/Berlin,
 --   gleich in welcher Zeitzone die Sitzung steht.
 --
@@ -65,21 +70,27 @@ create temporary table befund (schluessel text primary key, code text, wert text
 grant insert, select on befund to authenticated, service_role, anon;
 
 -- Der Stand als 'tag gelesen verbleibend', als die gerade gesetzte Rolle.
-create or replace function pg_temp.stand(p_schluessel text)
+create or replace function pg_temp.stand(p_schluessel text, p_mit_laufendem boolean default null, p_vorgabe boolean default true)
 returns void language plpgsql as $f$
 declare v_wert text;
 begin
   begin
-    select s.tag::text || ' ' || s.gelesen::text || ' ' || s.verbleibend::text
-      into v_wert
-      from public.kassenzettel_ki_stand() s;
+    if p_vorgabe then
+      select s.tag::text || ' ' || s.gelesen::text || ' ' || s.verbleibend::text
+        into v_wert
+        from public.kassenzettel_ki_stand() s;
+    else
+      select s.tag::text || ' ' || s.gelesen::text || ' ' || s.verbleibend::text
+        into v_wert
+        from public.kassenzettel_ki_stand(p_mit_laufendem) s;
+    end if;
     insert into befund values (p_schluessel, 'kein Fehler', v_wert);
   exception when others then
     insert into befund values (p_schluessel, sqlstate, sqlerrm);
   end;
 end
 $f$;
-grant execute on function pg_temp.stand(text) to authenticated, service_role, anon;
+grant execute on function pg_temp.stand(text, boolean, boolean) to authenticated, service_role, anon;
 
 -- Ein Beginnen als die gerade gesetzte Rolle; Antwort 'kein Fehler' oder sqlstate.
 create or replace function pg_temp.beginne(p_schluessel text)
@@ -106,16 +117,20 @@ $f$;
 -- Form und Rechte
 -- ---------------------------------------------------------------------------
 
-insert into tap (zeile) select has_function('public', 'kassenzettel_ki_stand', array[]::text[],
-  'kassenzettel_ki_stand() existiert');
+insert into tap (zeile) select has_function('public', 'kassenzettel_ki_stand', array['boolean'],
+  'kassenzettel_ki_stand(boolean) existiert');
+insert into tap (zeile) select is(
+  (select count(*)::integer from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname = 'kassenzettel_ki_stand'),
+  1, 'genau eine Fassung, keine Ueberladung');
 
 insert into tap (zeile) select ok(
   (select p.prosecdef and p.proconfig @> array['search_path=""']
-     from pg_proc p where p.oid = 'public.kassenzettel_ki_stand()'::regprocedure),
+     from pg_proc p where p.oid = 'public.kassenzettel_ki_stand(boolean)'::regprocedure),
   'security definer mit leerem search_path');
 
 insert into tap (zeile) select is(
-  has_function_privilege(r.rolle, 'public.kassenzettel_ki_stand()', 'execute'), r.darf,
+  has_function_privilege(r.rolle, 'public.kassenzettel_ki_stand(boolean)', 'execute'), r.darf,
   r.rolle || (case when r.darf then ' ruft' else ' ruft nicht' end))
   from (values (1, 'anon', false), (2, 'authenticated', true), (3, 'service_role', false)) as r(nr, rolle, darf)
  order by r.nr;
@@ -123,7 +138,7 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select count(*)::integer
      from pg_proc p, aclexplode(p.proacl) a
-    where p.oid = 'public.kassenzettel_ki_stand()'::regprocedure
+    where p.oid = 'public.kassenzettel_ki_stand(boolean)'::regprocedure
       and a.grantee = 0 and a.privilege_type = 'EXECUTE'),
   0, 'PUBLIC hat kein execute');
 
@@ -234,6 +249,30 @@ insert into tap (zeile) select is(
   'Z1: vier eigene Zeilen ab Mitternacht zaehlen, jedes Ergebnis; die davor und fremde nicht');
 
 -- ---------------------------------------------------------------------------
+-- Mit dem Laufenden: 4 Zeilen, Tageslimit 15.
+-- ---------------------------------------------------------------------------
+
+do $m1$
+begin
+  set local role authenticated;
+  perform pg_temp.stand('m1_wahr', true, false);
+  perform pg_temp.stand('m1_falsch', false, false);
+  perform pg_temp.stand('m1_null', null, false);
+  reset role;
+end
+$m1$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'm1_wahr'), pg_temp.erwartet(5, 10),
+  'M1: mit dem Laufenden 5 gelesen, noch 10');
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'm1_falsch'), pg_temp.erwartet(4, 11),
+  'M1: ohne ihn wie der Vorgabewert');
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'm1_null'), pg_temp.erwartet(4, 11),
+  'M1: NULL zaehlt wie false');
+
+-- ---------------------------------------------------------------------------
 -- Das kleinere Limit, nie unter 0.
 -- ---------------------------------------------------------------------------
 
@@ -269,6 +308,18 @@ insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'l2'), pg_temp.erwartet(4, 0),
   'L2: ein Tageslimit unter dem Stand ergibt 0, nie eine negative Zahl');
 
+do $m2$
+begin
+  set local role authenticated;
+  perform pg_temp.stand('m2', true, false);
+  reset role;
+end
+$m2$;
+
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'm2'), pg_temp.erwartet(4, 0),
+  'M2: ist nichts frei, zaehlt der Laufende nicht mit (beginnen lehnt ohne Zeile ab)');
+
 -- ---------------------------------------------------------------------------
 -- Stand und beginnen sagen dasselbe: bei 1 genau ein Beginnen, dann 0 und SK139.
 -- ---------------------------------------------------------------------------
@@ -279,6 +330,7 @@ do $b1$
 begin
   set local role authenticated;
   perform pg_temp.stand('b1_vorher');
+  perform pg_temp.stand('b1_vorher_mit', true, false);
   perform pg_temp.beginne('b1_erstes');
   perform pg_temp.stand('b1_nachher');
   perform pg_temp.beginne('b1_zweites');
@@ -289,6 +341,10 @@ $b1$;
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'b1_vorher'), pg_temp.erwartet(4, 1),
   'B1: bei Tageslimit 5 und 4 Zeilen geht noch einer');
+insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'b1_vorher_mit'),
+  (select wert from befund where schluessel = 'b1_nachher'),
+  'B1: der Stand mit dem Laufenden vorher ist der Stand nach dem Beginnen');
 insert into tap (zeile) select is(
   (select code from befund where schluessel = 'b1_erstes'), 'kein Fehler',
   'B1: und beginnen nimmt ihn an');

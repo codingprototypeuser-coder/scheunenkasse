@@ -821,7 +821,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           // Nur wenn offen; die Erfassung haelt den Stand beim Einhaengen fest.
           ki={
             kiAn
-              ? { liesMitKi: (bild, signal) => liesMitKi(client, bild, signal), ladeStand: () => ladeKiStand(client) }
+              ? { liesMitKi: (bild, signal) => liesMitKi(client, bild, signal), ladeStand: (mitLaufendem) => ladeKiStand(client, mitLaufendem) }
               : undefined
           }
         />

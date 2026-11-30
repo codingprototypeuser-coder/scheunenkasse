@@ -1160,8 +1160,9 @@ export const HILFE = {
           unter „Kassenzettel fotografieren“. Antwortet der KI-Dienst nicht
           oder ist sein Limit erreicht, liest das Gerät den Kassenzettel
           selbst. Während gelesen wird, deckt die Animation die Seite ab; beim
-          Lesen per KI steht darunter, wie viele Lesungen per KI heute schon
-          waren und wie viele noch gehen; auch eine gescheiterte zählt mit.
+          Lesen per KI steht darunter, wie viele Lesungen per KI es heute sind,
+          die laufende eingeschlossen, und wie viele noch gehen; auch eine
+          gescheiterte zählt mit.
           Immer nur einen Kassenzettel fotografieren: Liest die KI,
           wird ein Foto mit mehreren nicht gelesen; liest das Gerät, liest es
           alles auf dem Foto zusammen. Lässt sich ein Kassenzettel nicht

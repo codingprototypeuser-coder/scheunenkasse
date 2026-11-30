@@ -1640,7 +1640,7 @@ export type Database = {
       }
       kassenzettel_ki_beginnen: { Args: never; Returns: string }
       kassenzettel_ki_stand: {
-        Args: never
+        Args: { p_mit_laufendem?: boolean }
         Returns: {
           gelesen: number
           tag: string

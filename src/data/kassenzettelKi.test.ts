@@ -274,12 +274,12 @@ describe('ladeKiStand (Spez 3.46)', () => {
     return { client: client as unknown as Kassenclient, aufrufe }
   }
 
-  it('ruft kassenzettel_ki_stand ohne Argumente und liefert die erste Zeile', async () => {
+  it.each([true, false])('ruft kassenzettel_ki_stand mit p_mit_laufendem %s und liefert die erste Zeile', async (mit) => {
     const { client, aufrufe } = rpcClient(() =>
       Promise.resolve({ data: [{ tag: '2026-11-30', gelesen: 3, verbleibend: 12 }], error: null, status: 200 }),
     )
-    expect(await ladeKiStand(client)).toEqual({ tag: '2026-11-30', gelesen: 3, verbleibend: 12 })
-    expect(aufrufe).toEqual([{ name: 'kassenzettel_ki_stand', args: undefined }])
+    expect(await ladeKiStand(client, mit)).toEqual({ tag: '2026-11-30', gelesen: 3, verbleibend: 12 })
+    expect(aufrufe).toEqual([{ name: 'kassenzettel_ki_stand', args: { p_mit_laufendem: mit } }])
   })
 
   it.each([
@@ -292,7 +292,7 @@ describe('ladeKiStand (Spez 3.46)', () => {
   ])('%s ergibt null und eine Warnung', async (_fall, data) => {
     const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { client } = rpcClient(() => Promise.resolve({ data, error: null, status: 200 }))
-    expect(await ladeKiStand(client)).toBeNull()
+    expect(await ladeKiStand(client, true)).toBeNull()
     expect(warnung).toHaveBeenCalledTimes(1)
   })
 
@@ -300,14 +300,14 @@ describe('ladeKiStand (Spez 3.46)', () => {
     const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const fehler = { code: 'SK138', message: 'Das Lesen von Kassenzetteln per KI ist ausgeschaltet.' }
     const { client } = rpcClient(() => Promise.resolve({ data: null, error: fehler, status: 400 }))
-    expect(await ladeKiStand(client)).toBeNull()
+    expect(await ladeKiStand(client, true)).toBeNull()
     expect(warnung.mock.calls[0]?.[1]).toBe(fehler)
   })
 
   it('ein Wurf (Netz) ergibt null und eine Warnung, nie eine Ablehnung', async () => {
     const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { client } = rpcClient(() => Promise.reject(new TypeError('Failed to fetch')))
-    await expect(ladeKiStand(client)).resolves.toBeNull()
+    await expect(ladeKiStand(client, true)).resolves.toBeNull()
     expect(warnung).toHaveBeenCalledTimes(1)
   })
 })

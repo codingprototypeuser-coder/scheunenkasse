@@ -44,13 +44,15 @@ export async function kiVerfuegbar(client: Kassenclient): Promise<boolean> {
 
 /**
  * Der Stand des Tages fuer die Zeile unter der Leseanimation (Spez 3.46).
+ * `mitLaufendem`: Die Lesung, die gleich beginnt, zaehlt schon mit; die
+ * Datenbank rechnet sie nur ein, wenn noch eine frei ist.
  * Wirft nie: Bei jedem Fehler null, mit Grund in der Konsole, und die Zeile
  * fehlt; das Lesen haengt nicht an ihr. Die Antwort wird geprueft, denn ohne
  * das stuende „noch NaN“ am Bildschirm.
  */
-export async function ladeKiStand(client: Kassenclient): Promise<KiStand | null> {
+export async function ladeKiStand(client: Kassenclient, mitLaufendem: boolean): Promise<KiStand | null> {
   try {
-    const { data, error } = await client.rpc('kassenzettel_ki_stand')
+    const { data, error } = await client.rpc('kassenzettel_ki_stand', { p_mit_laufendem: mitLaufendem })
     if (error !== null && error !== undefined) {
       console.warn('Der Stand des Tages für das Lesen per KI ließ sich nicht abfragen; die Zeile fehlt.', error)
       return null

@@ -57,10 +57,12 @@ export interface KiWeg {
   liesMitKi: (bild: Blob, signal: AbortSignal) => Promise<KiErgebnis>
   /**
    * Der Stand des Tages fuer die Zeile unter der Animation (Spez 3.46). Wirft
-   * nie; null heisst: keine Zeile. Freiwillig, damit Faelle ohne Zaehlzeile
-   * ihn weglassen koennen; die Seite reicht ihn immer herein.
+   * nie; null heisst: keine Zeile. `mitLaufendem`: Die gleich beginnende
+   * Lesung zaehlt schon mit (die Datenbank rechnet sie ein, nicht der
+   * Browser). Freiwillig, damit Faelle ohne Zaehlzeile ihn weglassen koennen;
+   * die Seite reicht ihn immer herein.
    */
-  ladeStand?: () => Promise<KiStand | null>
+  ladeStand?: (mitLaufendem: boolean) => Promise<KiStand | null>
 }
 
 /** Warum nach dem Lesen per KI doch auf dem Geraet gelesen wird. */
@@ -257,8 +259,8 @@ export function KassenzettelErfassung({
  * Aufruf, auch ein gescheiterter (Zaehlregel von kassenzettel_ki_beginnen),
  * und nach einem Rueckfall stuende „gelesen“ neben „hat nicht geantwortet“.
  * Alle Zahlen und der Tag kommen aus der Datenbank; der laufende Kassenzettel
- * zaehlt noch nicht mit, denn der Stand wird vor dem Aufruf geholt. Nur beim
- * Lesen per KI: Auf dem Geraet gibt es kein Limit.
+ * zaehlt mit, solange er noch frei ist. Nur beim Lesen per KI: Auf dem
+ * Geraet gibt es kein Limit.
  */
 function Tagesstand({ stand }: { stand: KiStand }) {
   const lesungen = stand.gelesen === 1 ? '1 Lesung' : `${String(stand.gelesen)} Lesungen`
@@ -343,23 +345,27 @@ async function leseMitKi(
   setze({ schritt: 'ki' })
   // Der Stand des Tages (Spez 3.46) laeuft neben der Bildvorbereitung und ist
   // da, BEVOR der Dienst gefragt wird: Erst dort reserviert
-  // kassenzettel_ki_beginnen. So zaehlt der laufende Kassenzettel nie mit,
-  // statt je nach Laufzeit mal mit und mal ohne. ladeStand wirft nie.
+  // kassenzettel_ki_beginnen. Gefragt wird mit dem Laufenden (Entscheidung
+  // des Projektinhabers: der Kassenzettel, der gerade gelesen wird, zaehlt
+  // mit); die Datenbank zaehlt ihn ein, wenn noch eine Lesung frei ist. So
+  // stimmt die Zahl immer, statt je nach Laufzeit mal mit und mal ohne der
+  // Reservierung. ladeStand wirft nie.
   //
   // MIT FRIST: Die Zeile ist Anzeige, keine Vorbedingung. Haengt die Abfrage
   // (Funkloch ohne Verbindungsabbruch), ginge der Dienst sonst nie hinaus,
   // und auch seine eigene Frist samt Rueckfall auf das Geraet griffe nie.
   // Nach STAND_FRIST_MS geht es ohne Zeile weiter (Gegenpruefung 3.46).
-  const standVorher = mitFrist(ki.ladeStand?.() ?? Promise.resolve(null), STAND_FRIST_MS)
+  const standVorher = mitFrist(ki.ladeStand?.(true) ?? Promise.resolve(null), STAND_FRIST_MS)
   let bild: Blob
   try {
     bild = await wz.bereiteFuerKi(datei)
   } catch (fehler) {
     if (signal.aborted) return false
     console.warn('Das Foto ließ sich für das Lesen per KI nicht vorbereiten; es wird auf dem Gerät gelesen.', fehler)
-    // Der Dienst wurde nie gefragt: Der Stand gilt, wenn er kommt; das Geraet
-    // liest sofort weiter unter der Ueberdeckung, ohne auf ihn zu warten.
-    void standVorher.then(zeigeStand)
+    // Der Dienst wurde nie gefragt, die mitgezaehlte Lesung findet also nicht
+    // statt: Der Stand wird ohne sie neu geholt, ohne auf ihn zu warten; das
+    // Geraet liest sofort weiter unter der Ueberdeckung.
+    frischeStand(ki, zeigeStand)
     return true
   }
   if (signal.aborted) return false
@@ -419,14 +425,17 @@ function mitFrist<T>(versprechen: Promise<T>, ms: number): Promise<T | null> {
 }
 
 /**
- * Nach einem Rueckfall steht die Ueberdeckung weiter, und die Reservierung
- * des gescheiterten Aufrufs zaehlt (Zaehlregel von kassenzettel_ki_beginnen):
- * Der Stand wird neu geholt, ohne auf ihn zu warten; das Geraet liest schon.
- * zeigeStand setzt nach dem Abbruch nichts mehr.
+ * Der Stand OHNE den Laufenden, neu geholt, ohne auf ihn zu warten; das
+ * Geraet liest schon. Zwei Anlaesse: Nach einem Rueckfall steht die
+ * Reservierung des gescheiterten Aufrufs schon als Zeile da (Zaehlregel von
+ * kassenzettel_ki_beginnen), und nach einem gescheiterten Bild findet die
+ * mitgezaehlte Lesung gar nicht statt. Auch wenn beginnen ablehnt, etwa weil
+ * ein zweites Geraet die letzte Lesung genommen hat, stimmt die Zahl danach
+ * wieder. zeigeStand setzt nach dem Abbruch nichts mehr.
  */
 function frischeStand(ki: KiWeg, zeigeStand: (stand: KiStand | null) => void): void {
   if (ki.ladeStand === undefined) return
-  void ki.ladeStand().then(zeigeStand)
+  void ki.ladeStand(false).then(zeigeStand)
 }
 
 /**

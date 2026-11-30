@@ -171,7 +171,7 @@ function zeige(o: Optionen = {}) {
             ? undefined
             : {
                 liesMitKi: (bild, signal) => o.ki!(bild, signal),
-                ladeStand: o.ladeStand === undefined ? undefined : () => o.ladeStand!(),
+                ladeStand: o.ladeStand === undefined ? undefined : (mit) => o.ladeStand!(mit),
               }
         }
       />
@@ -1245,7 +1245,7 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       expect(ueberdeckung()).toBeNull()
     })
 
-    it('U2: holt den Stand, BEVOR die KI gefragt wird; der laufende Kassenzettel zählt nicht mit', async () => {
+    it('U2: holt den Stand mit dem Laufenden, BEVOR die KI gefragt wird', async () => {
       const reihenfolge: string[] = []
       const standGehalten = zurueckgehalten<KiStand | null>()
       const ladeStand = vi.fn<NonNullable<KiWeg['ladeStand']>>(() => {
@@ -1267,6 +1267,8 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       expect(await screen.findByText(SATZ_STAND)).toBeDefined()
       await waitFor(() => expect(ki).toHaveBeenCalledTimes(1))
       expect(reihenfolge).toEqual(['stand', 'ki'])
+      // Mit dem Laufenden: Die Datenbank zaehlt die gleich beginnende Lesung ein.
+      expect(ladeStand).toHaveBeenCalledWith(true)
     })
 
     it.each([
@@ -1306,6 +1308,8 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
         await within(ueberdeckung()!).findByText('Heute, Mo 30.11.2026: 4 Lesungen per KI, noch 11 möglich.'),
       ).toBeDefined()
       expect(ladeStand).toHaveBeenCalledTimes(2)
+      // Erst mit, nach dem Rueckfall ohne den Laufenden: Dessen Zeile steht schon da.
+      expect(ladeStand.mock.calls).toEqual([[true], [false]])
       expect(within(ueberdeckung()!).getByText('10 %')).toBeDefined()
       act(() => gib())
       await pruefung()
@@ -1323,21 +1327,22 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       await pruefung()
     })
 
-    it('U9: scheitert das Bild für die KI, steht der Stand trotzdem, die KI wird nie gefragt, das Gerät liest', async () => {
+    it('U9: scheitert das Bild für die KI, steht der Stand ohne den Laufenden, die KI wird nie gefragt, das Gerät liest', async () => {
       warnung()
       const { wz, gib } = gehalteneAttrappen()
       const ki = kiMit({ zettel: ZETTEL })
-      const ladeStand = standMit(STAND)
+      // Erst mit dem Laufenden (4), dann ohne ihn (3): Die Lesung findet nicht statt.
+      const ladeStand = standMit({ tag: '2026-11-30', gelesen: 4, verbleibend: 11 }, STAND)
       zeige({ wz, ki, bereiteFuerKi: vi.fn<typeof bereiteFuerKi>().mockRejectedValue(new TexterkennungsFehler('foto')), ladeStand })
       expect(await within((await screen.findByRole('dialog', { name: 'Kassenzettel lesen' }))).findByText(SATZ_STAND)).toBeDefined()
       await waitFor(() => expect(wz.bereiteVor).toHaveBeenCalledWith(DATEI))
       expect(ki).not.toHaveBeenCalled()
-      expect(ladeStand).toHaveBeenCalledTimes(1)
+      expect(ladeStand.mock.calls).toEqual([[true], [false]])
       expect(screen.queryByText(SATZ_ANDERE)).toBeNull()
       expect(screen.queryByText(SATZ_LIMIT)).toBeNull()
       act(() => gib())
       await pruefung()
-      expect(ladeStand).toHaveBeenCalledTimes(1)
+      expect(ladeStand).toHaveBeenCalledTimes(2)
     })
 
     describe('U10: der Stand hängt (Funkloch)', () => {
