@@ -400,16 +400,17 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('daneben steht ein grüner Haken')
     expect(einkauf).toContain('Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel übernommen.')
     expect(einkauf).toContain('Ein von Hand gewähltes Getränk hat keinen Haken.')
-    expect(einkauf).toContain('„Getränk wählen“ beginnt die Suche mit einem Wort aus der Zeile')
+    expect(einkauf).toContain('beginnt „Getränk wählen“ die Suche mit einem Wort aus der Zeile')
     expect(einkauf).toContain('wenn es zu allen vorgeschlagenen Getränken passt')
     expect(einkauf).not.toContain('Erkannt am Kassenzettel.')
     expect(einkauf).toContain('die gelesene Anzahl und der Einzelpreis')
   })
 
-  it('erklaert den Sammelknopf „… Zeilen ohne Getränk weglassen“ und wann gelernt wird', () => {
+  it('erklaert den Tipp an der Zeile (3.48), den Sammelknopf und wann gelernt wird', () => {
     const einkauf = karte(HILFE.einkauf)
 
-    expect(einkauf).toContain('„3 Zeilen ohne Getränk weglassen“ lässt sie in einem Zug weg')
+    expect(einkauf).toContain('„3 nicht zugeordnete Zeilen weglassen“ sie in einem Zug weg')
+    expect(einkauf).toContain('„Carlsberg alkoholfrei 0,5 l zuordnen“')
     expect(einkauf).toContain('Weggelassene Zeilen kommen nicht in den Einkauf')
     expect(einkauf).toContain('„Wieder aufnehmen“')
     expect(einkauf).toContain('Gemerkte Zuordnungen werden geladen …')

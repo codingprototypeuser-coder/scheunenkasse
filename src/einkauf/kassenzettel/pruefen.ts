@@ -36,7 +36,7 @@ import { einheitAusGroesse } from './zuordnung'
 /** Die Saetze am „Übernehmen“, in der Reihenfolge, in der sie stehen. */
 export const PRUEF_SATZ = Object.freeze({
   lieferant: 'Bitte ein Geschäft wählen.',
-  offen: 'Bitte jeder Zeile ohne Getränk ein Getränk zuordnen oder sie weglassen.',
+  offen: 'Bitte jede nicht zugeordnete Zeile einem Getränk zuordnen oder weglassen.',
   packung: 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.',
   anzahl: 'Bitte in jeder erkannten Zeile die Anzahl als ganze Zahl eintragen.',
   preis: 'Bitte in jeder erkannten Zeile den Preis eintragen.',
@@ -304,13 +304,15 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
 }
 
 /**
- * Was der Sammelknopf gerade anbietet (Spez 3.39), sonst null: Gibt es eine
- * offene Zeile, „Offene weglassen“; sonst, solange eine Zeile vom Sammelknopf
- * weggelassen ist, deren Rueckweg; sonst steht kein Knopf da. Offene Zeilen
- * gehen vor, weil sie „Übernehmen“ sperren.
+ * Was der Sammelknopf gerade anbietet (Spez 3.39, 3.48), sonst null: Gibt es
+ * mindestens zwei offene Zeilen, das Weglassen; sonst, solange eine Zeile vom
+ * Sammelknopf weggelassen ist, deren Rueckweg; sonst steht kein Knopf da.
+ * Offene Zeilen gehen vor, weil sie „Übernehmen“ sperren.
  */
 export function sammelAngebot(zustand: PruefZustand): 'weglassen' | 'aufnehmen' | null {
-  if (zustand.zeilen.some((wahl) => zeilenStatus(wahl) === 'offen')) return 'weglassen'
+  // Erst ab zwei offenen Zeilen (Spez 3.48): Eine einzelne hat ihr eigenes
+  // „Weglassen“, und ein Sammelknopf fuer eine Zeile verwirrt nur.
+  if (zustand.zeilen.filter((wahl) => zeilenStatus(wahl) === 'offen').length >= 2) return 'weglassen'
   return zustand.zeilen.some((wahl) => wahl.sammelWeggelassen) ? 'aufnehmen' : null
 }
 
@@ -559,23 +561,27 @@ export function restware(zustand: PruefZustand, zettel: GelesenerZettel): Restwa
 }
 
 /**
- * „1 Zeile hat noch kein Getränk.“ / „{n} Zeilen haben noch kein Getränk.“;
- * '' ohne offene Zeile. Seit Spez 3.47 ohne das Wort „offen“: Es ist ein Wort
- * der App, am Tresen sagt es nichts.
+ * „1 Zeile ist noch keinem Getränk zugeordnet.“ / „{n} Zeilen sind noch
+ * keinem Getränk zugeordnet.“; '' ohne offene Zeile. Ohne das Wort „offen“
+ * (Spez 3.47: ein Wort der App) und ohne „hat kein Getränk“ (Spez 3.48: die
+ * Zeile ist ja eines, ihr fehlt die Zuordnung).
  */
 export function offenSatz(offen: number): string {
   if (offen === 0) return ''
-  return offen === 1 ? '1 Zeile hat noch kein Getränk.' : `${String(offen)} Zeilen haben noch kein Getränk.`
+  return offen === 1
+    ? '1 Zeile ist noch keinem Getränk zugeordnet.'
+    : `${String(offen)} Zeilen sind noch keinem Getränk zugeordnet.`
 }
 
 /**
- * Der Name des Sammelknopfs (Spez 3.47): mit der Anzahl der Zeilen, die er
- * weglaesst, und dem, was sie gemeinsam haben, statt „Offene weglassen“.
- * Beim Rueckweg „Weggelassene zurückholen“.
+ * Der Name des Sammelknopfs (Spez 3.47, 3.48): mit der Anzahl der Zeilen, die
+ * er weglaesst, und dem, was sie gemeinsam haben. Weggelassen wird erst ab
+ * zwei Zeilen angeboten (sammelAngebot); die Einzahl bleibt nur, damit der
+ * Name nie falsch dekliniert. Beim Rueckweg „Weggelassene zurückholen“.
  */
 export function sammelName(angebot: 'weglassen' | 'aufnehmen', offen: number): string {
   if (angebot === 'aufnehmen') return 'Weggelassene zurückholen'
-  return offen === 1 ? '1 Zeile ohne Getränk weglassen' : `${String(offen)} Zeilen ohne Getränk weglassen`
+  return offen === 1 ? '1 nicht zugeordnete Zeile weglassen' : `${String(offen)} nicht zugeordnete Zeilen weglassen`
 }
 
 /** Der Satz neben dem Sammelknopf, solange er weglaesst (Spez 3.47). */

@@ -119,7 +119,7 @@ const zeilen = () => within(screen.getAllByRole('list')[0]!).getAllByRole('listi
 const zeile = (platz: number) => zeilen()[platz]!
 const satz = (anfang: RegExp) => screen.getByText(anfang).textContent
 /** Der Sammelknopf beim Weglassen, mit beliebiger Anzahl (Spez 3.47). */
-const WEGLASSEN = /^\d+ Zeilen? ohne Getränk weglassen$/
+const WEGLASSEN = /^\d+ nicht zugeordnete Zeilen? weglassen$/
 const uebernehmenKnopf = () => screen.getByRole('button', { name: 'Übernehmen' })
 const lieferant = () => screen.getByRole('combobox', { name: 'Geschäft' }) as HTMLSelectElement
 
@@ -131,14 +131,14 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     expect(alle).toHaveLength(5)
     expect(within(alle[4]!).getByText('Pfand')).toBeDefined()
     expect(within(alle[4]!).getByText('gehört zu Mineralwasser still')).toBeDefined()
-    expect(within(alle[0]!).getByText('Ohne Getränk')).toBeDefined()
+    expect(within(alle[0]!).getByText('Nicht zugeordnet')).toBeDefined()
   })
 
   it('nennt in der Fußleiste Summenprobe und Übernahme', () => {
     zeige(fixture('lidl-2018'))
     expect(satz(/^Kassenzettel:/)).toMatch(/Kassenzettel: 10,54\s€ · Gelesen: 10,54\s€ · Stimmt genau/)
     expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€ von 10,04\s€ Ware, ohne nicht zugeordnetes Pfand\.$/)
-    expect(screen.getByText('4 Zeilen haben noch kein Getränk.')).toBeTruthy()
+    expect(screen.getByText('4 Zeilen sind noch keinem Getränk zugeordnet.')).toBeTruthy()
     // Vier Warenzeilen, zwei mit Mengenzeile: nicht schwach (Ruling 14).
     expect(screen.queryByText(/^Nur eine Zeile/)).toBeNull()
     // Die Fussleiste bleibt beim Rollen stehen.
@@ -154,7 +154,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     expect(knopf.getAttribute('aria-disabled')).toBe('true')
     expect((knopf as HTMLButtonElement).disabled).toBe(false)
     const grund = screen.getByText(
-      'Bitte ein Geschäft wählen. Bitte jeder Zeile ohne Getränk ein Getränk zuordnen oder sie weglassen.',
+      'Bitte ein Geschäft wählen. Bitte jede nicht zugeordnete Zeile einem Getränk zuordnen oder weglassen.',
     )
     expect(grund.getAttribute('role')).toBe('status')
     expect(knopf.getAttribute('aria-describedby')).toBe(grund.id)
@@ -167,7 +167,7 @@ describe('KassenzettelPruefen mit lidl-2018', () => {
     fireEvent.click(screen.getByRole('button', { name: WEGLASSEN }))
     expect(screen.getAllByText('Weggelassen')).toHaveLength(4)
     expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,00\s€, ohne nicht zugeordnetes Pfand und weggelassene Zeilen\.$/)
-    expect(screen.queryByText(/noch kein Getränk\.$/)).toBeNull()
+    expect(screen.queryByText(/noch keinem Getränk zugeordnet\.$/)).toBeNull()
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     const knopf = uebernehmenKnopf()
     expect(knopf.getAttribute('aria-disabled')).toBeNull()
@@ -438,7 +438,7 @@ describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
       vorgabe: MIT_L1,
       start: [anwenden('l1', [gemerkt('mineralwasserstil', 'g2', 1)])],
     })
-    expect(within(zeile(3)).getByText('Ohne Getränk')).toBeDefined()
+    expect(within(zeile(3)).getByText('Nicht zugeordnet')).toBeDefined()
     expect(within(zeile(3)).getByText('Vorschlag: Mineralwasser still 1,5 l (ähnlich gemerkt)')).toBeDefined()
     fireEvent.click(within(zeile(3)).getByRole('button', { name: 'Vorschlag nehmen' }))
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
@@ -446,12 +446,21 @@ describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
     expect(within(zeile(3)).queryByText(/^Vorschlag:/)).toBeNull()
   })
 
+  it('zeigt neben „ähnlich gemerkt“ keinen zweiten Vorschlag nach dem Namen (Spez 3.48)', () => {
+    zeige(fixture('lidl-2018'), {
+      vorgabe: MIT_L1,
+      start: [anwenden('l1', [gemerkt('mineralwasserstil', 'g2', 1)])],
+    })
+    expect(within(zeile(3)).queryByRole('button', { name: /zuordnen$/ })).toBeNull()
+    expect(within(zeile(3)).getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
+  })
+
   it.each([
     ['ein inaktives Getränk', gemerkt('mineralwasserstil', 'g9', null)],
     ['„immer weglassen“', gemerkt('mineralwasserstil', null, null)],
   ])('schlägt nichts vor, wenn die ähnliche Zuordnung auf %s zeigt', (_, zuordnung) => {
     zeige(fixture('lidl-2018'), { vorgabe: MIT_L1, start: [anwenden('l1', [zuordnung])] })
-    expect(within(zeile(3)).getByText('Ohne Getränk')).toBeDefined()
+    expect(within(zeile(3)).getByText('Nicht zugeordnet')).toBeDefined()
     expect(screen.queryByText(/^Vorschlag:/)).toBeNull()
   })
 })
@@ -478,9 +487,41 @@ describe('KassenzettelPruefen, Sammel-Weglassen vor der Antwort (Ruling 11)', ()
   })
 })
 
+describe('KassenzettelPruefen, ein Tipp nach dem Namen (Spez 3.48)', () => {
+  it('ordnet mit einem Tipp zu, mit derselben Einheit wie die Wahl im Dialog, und ohne Haken', () => {
+    zeige(fixture('lidl-2018'))
+    // „Mineralwasser still“ passt nur zu G2; Pils und die inaktive Brause nicht.
+    const knopf = within(zeile(3)).getByRole('button', { name: 'Mineralwasser still 1,5 l zuordnen' })
+    expect(within(zeile(3)).getByRole('button', { name: 'Anderes Getränk wählen' })).toBeDefined()
+    // Nichts ist still eingetragen (Variante A): erst der Tipp.
+    expect(within(zeile(3)).getByText('Nicht zugeordnet')).toBeDefined()
+    fireEvent.click(knopf)
+    expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
+    expect(within(zeile(3)).getByText('Mineralwasser still 1,5 l')).toBeDefined()
+    expect((within(zeile(3)).getByRole('radio', { name: 'Flaschen' }) as HTMLInputElement).checked).toBe(true)
+    // Von Hand gewaehlt: kein gruener Haken (Spez 3.42), und der Vorschlag ist weg.
+    expect(zeile(3).querySelector('svg.text-erfolg')).toBeNull()
+    expect(within(zeile(3)).queryByRole('button', { name: /zuordnen$/ })).toBeNull()
+    expect(within(zeile(3)).getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
+  })
+
+  it('bietet nichts an, wenn zwei Getränke zum Namen passen', () => {
+    const G3: ZettelGetraenk = { id: 'g3', bezeichnung: 'Mineralwasser', groesse: '0,7 l', gebindeGroesse: 12, aktiv: true }
+    zeige(fixture('lidl-2018'), { getraenke: [...GETRAENKE, G3] })
+    expect(within(zeile(3)).queryByRole('button', { name: /zuordnen$/ })).toBeNull()
+    expect(within(zeile(3)).getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
+  })
+
+  it('bietet nichts an Zeilen ohne passenden Namen', () => {
+    zeige(fixture('lidl-2018'))
+    expect(within(zeile(0)).queryByRole('button', { name: /zuordnen$/ })).toBeNull()
+    expect(within(zeile(0)).getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
+  })
+})
+
 describe('KassenzettelPruefen, Sammelknopf als Umschalter (Spez 3.39)', () => {
   const sammel = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
-  const status = () => [0, 1, 2, 3].map((platz) => within(zeile(platz)).getByText(/^(Ohne Getränk|Erkannt|Weggelassen)$/).textContent)
+  const status = () => [0, 1, 2, 3].map((platz) => within(zeile(platz)).getByText(/^(Nicht zugeordnet|Erkannt|Weggelassen)$/).textContent)
 
   it('lässt die offenen weg und holt genau sie auf einmal zurück, derselbe Knopf behält den Fokus', () => {
     zeige(fixture('lidl-2018'))
@@ -493,21 +534,19 @@ describe('KassenzettelPruefen, Sammelknopf als Umschalter (Spez 3.39)', () => {
     // Umschalter mit wechselndem Namen: kein aria-pressed daneben.
     expect(knopf.getAttribute('aria-pressed')).toBeNull()
     fireEvent.click(knopf)
-    expect(status()).toEqual(['Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk'])
+    expect(status()).toEqual(['Nicht zugeordnet', 'Nicht zugeordnet', 'Nicht zugeordnet', 'Nicht zugeordnet'])
     expect(sammel(WEGLASSEN)).toBe(knopf)
   })
 
   it('nennt die Anzahl im Namen, zählt mit und sagt daneben, wohin die Zeilen gehen (Spez 3.47)', () => {
     zeige(fixture('lidl-2018'))
-    const knopf = sammel('4 Zeilen ohne Getränk weglassen')
+    const knopf = sammel('4 nicht zugeordnete Zeilen weglassen')
     const erklaerung = screen.getByText(SAMMEL_SATZ)
     expect(knopf.getAttribute('aria-describedby')).toBe(erklaerung.id)
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
-    expect(sammel('3 Zeilen ohne Getränk weglassen')).toBe(knopf)
+    expect(sammel('3 nicht zugeordnete Zeilen weglassen')).toBe(knopf)
     fireEvent.click(within(zeile(1)).getByRole('button', { name: 'Weglassen' }))
-    fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Weglassen' }))
-    expect(sammel('1 Zeile ohne Getränk weglassen')).toBe(knopf)
-    expect(screen.getByText('1 Zeile hat noch kein Getränk.')).toBeDefined()
+    expect(sammel('2 nicht zugeordnete Zeilen weglassen')).toBe(knopf)
     fireEvent.click(knopf)
     // Beim Rueckweg kein Satz: Er gilt dem Weglassen.
     expect(sammel('Weggelassene zurückholen')).toBe(knopf)
@@ -515,21 +554,34 @@ describe('KassenzettelPruefen, Sammelknopf als Umschalter (Spez 3.39)', () => {
     expect(knopf.getAttribute('aria-describedby')).toBeNull()
   })
 
+  it('steht bei nur einer nicht zugeordneten Zeile nicht da, auch ohne Satz (Spez 3.48)', () => {
+    zeige(fixture('lidl-2018'))
+    for (const platz of [0, 1, 2]) fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Weglassen' }))
+    expect(screen.queryByRole('button', { name: WEGLASSEN })).toBeNull()
+    expect(screen.queryByText(SAMMEL_SATZ)).toBeNull()
+    expect(screen.getByText('1 Zeile ist noch keinem Getränk zugeordnet.')).toBeDefined()
+    // Die Zeile selbst laesst sich weiter einzeln weglassen.
+    expect(within(zeile(3)).getByRole('button', { name: 'Weglassen' })).toBeDefined()
+  })
+
   it('holt eine von Hand weggelassene Zeile nicht mit zurück', () => {
     zeige(fixture('lidl-2018'))
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
     fireEvent.click(sammel(WEGLASSEN))
     fireEvent.click(sammel('Weggelassene zurückholen'))
-    expect(status()).toEqual(['Weggelassen', 'Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk'])
+    expect(status()).toEqual(['Weggelassen', 'Nicht zugeordnet', 'Nicht zugeordnet', 'Nicht zugeordnet'])
   })
 
-  it('bietet „Offene weglassen“ an, sobald wieder eine Zeile offen ist, und nimmt sie dazu', () => {
+  it('bietet das Weglassen an, sobald wieder zwei Zeilen offen sind, und nimmt sie dazu', () => {
     zeige(fixture('lidl-2018'))
     fireEvent.click(sammel(WEGLASSEN))
     fireEvent.click(within(zeile(1)).getByRole('button', { name: 'Wieder aufnehmen' }))
+    // Eine offene: noch der Rueckweg (Spez 3.48).
+    expect(sammel('Weggelassene zurückholen')).toBeDefined()
+    fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Wieder aufnehmen' }))
     fireEvent.click(sammel(WEGLASSEN))
     fireEvent.click(sammel('Weggelassene zurückholen'))
-    expect(status()).toEqual(['Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk', 'Ohne Getränk'])
+    expect(status()).toEqual(['Nicht zugeordnet', 'Nicht zugeordnet', 'Nicht zugeordnet', 'Nicht zugeordnet'])
   })
 
   it('steht nicht da, wenn keine Zeile offen und keine von ihm weggelassen ist', () => {
@@ -538,6 +590,8 @@ describe('KassenzettelPruefen, Sammelknopf als Umschalter (Spez 3.39)', () => {
     expect(screen.queryByRole('button', { name: WEGLASSEN })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Weggelassene zurückholen' })).toBeNull()
     fireEvent.click(within(zeile(2)).getByRole('button', { name: 'Wieder aufnehmen' }))
+    expect(screen.queryByRole('button', { name: WEGLASSEN })).toBeNull()
+    fireEvent.click(within(zeile(1)).getByRole('button', { name: 'Wieder aufnehmen' }))
     expect(sammel(WEGLASSEN).disabled).toBe(false)
   })
 
@@ -574,7 +628,7 @@ describe('KassenzettelPruefen, während die Zuordnungen laden (Ruling 10)', () =
     expect(sammel.disabled).toBe(true)
     fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Weglassen' }))
     expect(within(zeile(0)).getByText('Weggelassen')).toBeDefined()
-    expect(within(zeile(1)).getByText('Ohne Getränk')).toBeDefined()
+    expect(within(zeile(1)).getByText('Nicht zugeordnet')).toBeDefined()
   })
 
   it('Endabnahme F8: nennt den Grund mit einem Satz neben dem Sammelknopf; ohne Laden steht er nicht da', () => {

@@ -144,6 +144,18 @@ export function getraenkVorschlaege(text: string, getraenke: readonly ZettelGetr
 }
 
 /**
+ * Das eine Getraenk, das der Name einer Zeile nahelegt (Spez 3.48), sonst
+ * null. Nur wenn getraenkVorschlaege GENAU EINES findet: Bei zweien
+ * („Carlsberg“ und „Carlsberg alkoholfrei“ zu „Carlsberg AF“) waehlt ein
+ * Mensch im Dialog. Es wird nie still eingetragen (Variante A, Spez 3.42),
+ * sondern nur als Knopf an der Zeile angeboten.
+ */
+export function einzigerNamensvorschlag(text: string, getraenke: readonly ZettelGetraenk[]): ZettelGetraenk | null {
+  const vorschlaege = getraenkVorschlaege(text, getraenke, 2)
+  return vorschlaege.length === 1 ? vorschlaege[0]! : null
+}
+
+/**
  * Grenzen in einem zusammengeschriebenen Wort (Spez 3.44): Das Lesen auf dem
  * Geraet schreibt Woerter oft ohne Leerraum („CarlsbergAF“, „Cola0,5l“,
  * „2xCarlsberg“). Getrennt wird zwischen Klein- und Grossbuchstabe, vor dem

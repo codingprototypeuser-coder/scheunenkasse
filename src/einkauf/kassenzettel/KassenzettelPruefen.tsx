@@ -14,10 +14,10 @@ import type { Proben } from './proben'
 import { hinweisZumGeschaeft } from './lieferant'
 import { leergutCent, offenSatz, ohneListe, restware, SAMMEL_SATZ, sammelAngebot, sammelName, sperrgruende, zeilenStatus } from './pruefen'
 import type { PruefAktion, PruefZustand, ZeilenWahl } from './pruefen'
-import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
+import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant, ZettelPosten } from './typen'
 import { zusammenfassungSatz } from './uebernahme'
 import type { Uebernahme } from './uebernahme'
-import { aehnlicheZuordnung, einheitAusGroesse } from './zuordnung'
+import { aehnlicheZuordnung, einheitAusGroesse, einheitsvorgabe, einzigerNamensvorschlag } from './zuordnung'
 import { ZettelZeile } from './ZettelZeile'
 
 /**
@@ -212,8 +212,9 @@ export function KassenzettelPruefen({
       </div>
 
       {/* Der Sammelknopf ist ein Umschalter mit wechselndem Namen, ohne
-          aria-pressed (Praezedenz Bestand.tsx; Spez 3.39): „3 Zeilen ohne
-          Getränk weglassen“, solange eine Zeile offen ist, danach
+          aria-pressed (Praezedenz Bestand.tsx; Spez 3.39): „3 nicht
+          zugeordnete Zeilen weglassen“, solange mindestens zwei Zeilen offen
+          sind (Spez 3.48), danach
           „Weggelassene zurückholen“ fuer genau die Zeilen, die er weggelassen
           hat (Namen seit Spez 3.47; die Anzahl wechselt mit, der Knopf bleibt
           dasselbe Element). Daneben, solange er weglaesst, ein Satz, wohin die
@@ -274,6 +275,7 @@ export function KassenzettelPruefen({
                 getraenk={null}
                 gemerktVon={null}
                 vorschlag={null}
+                namensvorschlag={null}
                 merkenMoeglich={false}
                 disabled={false}
                 verteile={verteile}
@@ -282,6 +284,7 @@ export function KassenzettelPruefen({
             )
           }
           const wahl = wahlFuer(zustand, posten.nr)
+          const aehnlich = vorschlagFuer(wahl, geladen, getraenke)
           return (
             <ZettelZeile
               key={posten.nr}
@@ -290,7 +293,8 @@ export function KassenzettelPruefen({
               zugehoerig={null}
               getraenk={wahl.artikelId === null ? null : getraenkVon(getraenke, wahl.artikelId)}
               gemerktVon={gemerktVon(wahl, geladen)}
-              vorschlag={vorschlagFuer(wahl, geladen, getraenke)}
+              vorschlag={aehnlich}
+              namensvorschlag={aehnlich === null ? namensvorschlagFuer(wahl, posten, getraenke) : null}
               // Merken geht nur mit geladenen Zuordnungen des aktuellen
               // Lieferanten und einem Server-Schluessel (Ruling 6).
               merkenMoeglich={geladen !== null && wahl.schluessel !== null}
@@ -559,6 +563,32 @@ function gemerktVon(wahl: ZeilenWahl, geladen: readonly GemerkteZuordnung[] | nu
  * Ein aehnliches „immer weglassen“ schlaegt nichts vor. Angewendet wird er
  * erst auf Klick: Aehnlich ist nicht gleich.
  */
+/**
+ * Der Ein-Tipp-Vorschlag nach dem Namen (Spez 3.48): nur an einer Zeile ohne
+ * Zuordnung und nur, wenn genau ein Getraenk passt. Die Aktion ist dieselbe,
+ * die die Wahl im Dialog schickt (waehle in KassenzettelErfassung), samt
+ * einheitsvorgabe; ein Tipp ersetzt also nur das Oeffnen des Dialogs.
+ * Ein aehnlich gemerkter Vorschlag geht vor (der Aufrufer fragt erst ihn).
+ */
+function namensvorschlagFuer(
+  wahl: ZeilenWahl,
+  posten: ZettelPosten,
+  getraenke: readonly ZettelGetraenk[],
+): { name: string; aktion: PruefAktion } | null {
+  if (zeilenStatus(wahl) !== 'offen') return null
+  const getraenk = einzigerNamensvorschlag(posten.text, getraenke)
+  if (getraenk === null) return null
+  return {
+    name: artikelName(getraenk.bezeichnung, getraenk.groesse),
+    aktion: {
+      art: 'getraenkWaehlen',
+      nr: wahl.nr,
+      artikelId: getraenk.id,
+      einheitVorgabe: einheitsvorgabe(posten, getraenk.gebindeGroesse),
+    },
+  }
+}
+
 function vorschlagFuer(
   wahl: ZeilenWahl,
   geladen: readonly GemerkteZuordnung[] | null,

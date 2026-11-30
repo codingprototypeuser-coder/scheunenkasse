@@ -1135,23 +1135,27 @@ export const HILFE = {
           Kassenzettel und die Einheit nicht von Hand geändert wurde. Wer die
           Einheit ändert, nimmt den Haken weg, auch wenn er sie zurückstellt.
           Ein von Hand gewähltes Getränk hat keinen Haken.
-          Selbst errät die App kein Getränk am Namen: „Getränk wählen“ beginnt
-          die Suche mit einem Wort aus der Zeile, etwa „Carlsberg“, wenn es zu
-          allen vorgeschlagenen Getränken passt; sonst stehen die Vorschläge
-          da. Mit „Merken“ steht das Getränk beim nächsten
-          Kassenzettel schon da.
+          Von selbst trägt die App kein Getränk nach dem Namen ein. Passt dem
+          Namen nach genau ein Getränk eurer Liste, steht es als Knopf an der
+          Zeile, etwa „Carlsberg alkoholfrei 0,5 l zuordnen“, und ein Tipp
+          ordnet es zu; „Anderes Getränk wählen“ öffnet die Auswahl. Passen
+          mehrere, beginnt „Getränk wählen“ die Suche mit einem Wort aus der
+          Zeile, etwa „Carlsberg“, wenn es zu allen vorgeschlagenen Getränken
+          passt; sonst stehen die Vorschläge da. Mit „Merken“ steht das
+          Getränk beim nächsten Kassenzettel schon da.
         </li>
         <li>
-          Zeilen, denen noch kein Getränk zugeordnet ist, tragen „Ohne
-          Getränk“. „3 Zeilen ohne Getränk weglassen“ lässt sie in einem Zug
-          weg, etwa Lebensmittel oder Tüten auf einem gemischten Einkauf.
+          Zeilen, die noch keinem Getränk eurer Liste zugeordnet sind, tragen
+          „Nicht zugeordnet“. Sind es mindestens zwei, lässt „3 nicht
+          zugeordnete Zeilen weglassen“ sie in einem Zug weg, etwa Lebensmittel
+          oder Tüten auf einem gemischten Einkauf; eine einzelne lässt
+          „Weglassen“ an der Zeile weg.
           Weggelassene Zeilen kommen nicht in den Einkauf; vom Kassenzettel
           verschwindet nichts. Mit „Merken“ sind diese Zeilen beim nächsten
           Kassenzettel desselben Geschäfts schon weggelassen. Danach heißt der
           Knopf „Weggelassene zurückholen“ und holt die Zeilen zurück, die er
           weggelassen hat, soweit an ihnen seither nichts geändert wurde;
-          „Wieder aufnehmen“ an einer Zeile holt nur sie zurück. Hat jede Zeile
-          ein Getränk und ist keine so weggelassen, steht der Knopf nicht da. Solange daneben „Gemerkte Zuordnungen werden geladen …“
+          „Wieder aufnehmen“ an einer Zeile holt nur sie zurück. Solange daneben „Gemerkte Zuordnungen werden geladen …“
           steht, ist der Knopf gesperrt. Gelernt wird erst beim „Übernehmen“;
           ein verworfener Kassenzettel hinterlässt nichts.
         </li>

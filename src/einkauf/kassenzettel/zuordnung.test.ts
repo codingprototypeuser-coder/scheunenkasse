@@ -5,6 +5,7 @@ import {
   einheitAusGroesse,
   einheitsvorgabe,
   einzelpreisCent,
+  einzigerNamensvorschlag,
   getraenkVorschlaege,
   KASTEN_AB_CENT,
   suchwortAusZeile,
@@ -125,6 +126,27 @@ describe('getraenkVorschlaege', () => {
   it('liefert hoechstens fuenf', () => {
     const sieben = Array.from({ length: 7 }, (_, i) => g(`x${i}`, `Mate Sorte${i}`))
     expect(getraenkVorschlaege('mate', sieben)).toHaveLength(5)
+  })
+})
+
+describe('einzigerNamensvorschlag (Spez 3.48)', () => {
+  const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({
+    id, bezeichnung, groesse: '0,5 l', gebindeGroesse: 20, aktiv,
+  })
+
+  it('liefert das eine Getraenk, das der Name nahelegt', () => {
+    expect(einzigerNamensvorschlag('Carlsberg AF 0.0% 0,5', [g('c2', 'Carlsberg alkoholfrei'), g('p1', 'Pils')])?.id).toBe('c2')
+    // Zusammengeschrieben (Geraetelesen) genauso: verglichen wird ohne Leerraum.
+    expect(einzigerNamensvorschlag('CarlsbergAF 00% 0.5', [g('c2', 'Carlsberg alkoholfrei'), g('p1', 'Pils')])?.id).toBe('c2')
+  })
+
+  it('schweigt bei zwei passenden Getraenken: die Wahl bleibt beim Menschen (Variante A)', () => {
+    expect(einzigerNamensvorschlag('Carlsberg AF 0.0% 0,5', [g('c1', 'Carlsberg'), g('c2', 'Carlsberg alkoholfrei')])).toBeNull()
+  })
+
+  it('schweigt ohne Treffer und zaehlt inaktive Getraenke nicht', () => {
+    expect(einzigerNamensvorschlag('Chips Paprika', [g('p1', 'Pils')])).toBeNull()
+    expect(einzigerNamensvorschlag('Carlsberg AF', [g('c1', 'Carlsberg', false), g('c2', 'Carlsberg alkoholfrei')])?.id).toBe('c2')
   })
 })
 

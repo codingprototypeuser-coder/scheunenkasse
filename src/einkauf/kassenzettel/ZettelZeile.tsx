@@ -13,8 +13,9 @@ import type { ZettelGetraenk, ZettelPosten } from './typen'
 
 const STATUS_WORT = {
   erkannt: 'Erkannt',
-  // „Ohne Getränk“ statt „Offen“ (Spez 3.47): sagt, was der Zeile fehlt.
-  offen: 'Ohne Getränk',
+  // „Nicht zugeordnet“ (Spez 3.48): Die Zeile IST ein Getraenk, ihr fehlt
+  // nur die Zuordnung zur Getraenkeliste. „Ohne Getränk“ (3.47) war falsch.
+  offen: 'Nicht zugeordnet',
   weggelassen: 'Weggelassen',
 } as const
 
@@ -34,6 +35,7 @@ export function ZettelZeile({
   getraenk,
   gemerktVon,
   vorschlag,
+  namensvorschlag,
   merkenMoeglich,
   disabled,
   verteile,
@@ -48,6 +50,8 @@ export function ZettelZeile({
   gemerktVon: string | null
   /** Aus aehnlicheZuordnung; die Aktion ist fertig gebaut. */
   vorschlag: { name: string; aktion: PruefAktion } | null
+  /** Aus einzigerNamensvorschlag (Spez 3.48); die Aktion ist fertig gebaut. */
+  namensvorschlag: { name: string; aktion: PruefAktion } | null
   merkenMoeglich: boolean
   disabled: boolean
   verteile: (a: PruefAktion) => void
@@ -72,8 +76,8 @@ export function ZettelZeile({
             „Erkannt“ ohne Haken. Der Haken ist aria-hidden, sein Sinn steht
             als nur hoerbarer Text daneben. */}
         <span className="font-semibold">{wort}</span>
-        {/* Ohne Getraenk kein Platzhalter (Spez 3.47): „Ohne Getränk“ sagt
-            schon, was „Kein Getränk gewählt“ sagte. An einer weggelassenen
+        {/* Ohne Zuordnung kein Platzhalter (Spez 3.47): „Nicht zugeordnet“
+            sagt schon, was „Kein Getränk gewählt“ sagte. An einer weggelassenen
             Zeile bleibt er; dort traegt das Wort etwas anderes. */}
         {wahl !== null && status !== 'offen' && (
           <span className="inline-flex items-center gap-1">
@@ -115,6 +119,7 @@ export function ZettelZeile({
           getraenk={getraenk}
           gemerktVon={gemerktVon}
           vorschlag={vorschlag}
+          namensvorschlag={namensvorschlag}
           merkenMoeglich={merkenMoeglich}
           disabled={disabled}
           gelesenId={gelesenId}
@@ -152,6 +157,7 @@ function Warenteil({
   getraenk,
   gemerktVon,
   vorschlag,
+  namensvorschlag,
   merkenMoeglich,
   disabled,
   gelesenId,
@@ -162,6 +168,7 @@ function Warenteil({
   getraenk: ZettelGetraenk | null
   gemerktVon: string | null
   vorschlag: { name: string; aktion: PruefAktion } | null
+  namensvorschlag: { name: string; aktion: PruefAktion } | null
   merkenMoeglich: boolean
   disabled: boolean
   gelesenId: string
@@ -206,8 +213,20 @@ function Warenteil({
       )}
 
       <div className="flex flex-wrap items-center gap-3">
+        {/* Ein Tipp statt Dialog (Spez 3.48): passt dem Namen nach genau ein
+            Getraenk, steht es hier als Knopf. Eingetragen wird es erst mit dem
+            Tipp, nie still (Variante A, Spez 3.42); der Dialog heisst dann
+            „Anderes Getränk wählen“. „zuordnen“ und nicht „übernehmen“: Das
+            ist schon der Hauptknopf unten, und der nimmt den ganzen Zettel.
+            Ohne Haupt-Betonung, damit bei vielen Zeilen nichts mit ihm
+            konkurriert. */}
+        {namensvorschlag !== null && (
+          <Knopf type="button" disabled={disabled} onClick={() => verteile(namensvorschlag.aktion)}>
+            {`${namensvorschlag.name} zuordnen`}
+          </Knopf>
+        )}
         <Knopf type="button" disabled={disabled} onClick={onGetraenkWaehlen}>
-          Getränk wählen
+          {namensvorschlag === null ? 'Getränk wählen' : 'Anderes Getränk wählen'}
         </Knopf>
         {/* EIN Umschalter mit WECHSELNDEM NAMEN und OHNE aria-pressed
             (Regel fuer Umschaltknoepfe, wie Login.tsx): Der Name nennt die

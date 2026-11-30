@@ -194,7 +194,7 @@ const pruefung = () => screen.findByRole('heading', { name: 'Kassenzettel prüfe
 /** Die Zeilen der Postenliste (die erste Liste der Pruefung): lidl-2018 hat vier Waren und ein Pfand. */
 const zeile = (platz: number) => within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')[platz]!
 const lieferant = () => screen.getByRole('combobox', { name: 'Geschäft' }) as HTMLSelectElement
-const offeneWeglassen = () => screen.getByRole('button', { name: /^\d+ Zeilen? ohne Getränk weglassen$/ }) as HTMLButtonElement
+const offeneWeglassen = () => screen.getByRole('button', { name: /^\d+ nicht zugeordnete Zeilen? weglassen$/ }) as HTMLButtonElement
 const radio = (platz: number, name: string) => within(zeile(platz)).getByRole('radio', { name }) as HTMLInputElement
 const ersterAufruf = (m: Mock<(e: ZettelErgebnis) => void>): ZettelErgebnis => {
   const aufruf = m.mock.calls[0]
@@ -202,15 +202,22 @@ const ersterAufruf = (m: Mock<(e: ZettelErgebnis) => void>): ZettelErgebnis => {
   return aufruf[0]
 }
 
+/**
+ * Der Knopf zum Dialog: „Anderes Getränk wählen“, wenn der Name genau ein
+ * Getraenk nahelegt (Spez 3.48, etwa „Mineralwasser still“ zu „Wasser still“),
+ * sonst „Getränk wählen“.
+ */
+const GETRAENK_WAEHLEN = /^(Anderes )?Getränk wählen$/
+
 /** „Getränk wählen“ an der Zeile, dann „Neu anlegen“; der Dialog „Getränk neu anlegen“. */
 function oeffneNeuAnlegen(platz: number): HTMLElement {
-  fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Getränk wählen' }))
+  fireEvent.click(within(zeile(platz)).getByRole('button', { name: GETRAENK_WAEHLEN }))
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Getränk wählen' })).getByRole('button', { name: 'Neu anlegen' }))
   return screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
 }
 
 function waehleGetraenk(platz: number, name: string) {
-  fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Getränk wählen' }))
+  fireEvent.click(within(zeile(platz)).getByRole('button', { name: GETRAENK_WAEHLEN }))
   const dialog = screen.getByRole('dialog', { name: 'Getränk wählen' })
   // Die Suche kann vorbelegt sein (Spez 3.42, 3.44: „Mineralwasser still“
   // beginnt mit „still“); diese Faelle waehlen bewusst ein anderes Getraenk.
@@ -821,7 +828,7 @@ describe('KassenzettelErfassung: Dialoge', () => {
     await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
     waehleGetraenk(3, 'Pils 0,5 l')
     fireEvent.click(radio(3, 'Kästen oder Kartons'))
-    fireEvent.click(within(zeile(3)).getByRole('button', { name: 'Getränk wählen' }))
+    fireEvent.click(within(zeile(3)).getByRole('button', { name: GETRAENK_WAEHLEN }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Getränk wählen' })).getByRole('button', { name: 'Neu anlegen' }))
     const dialog = screen.getByRole('dialog', { name: 'Getränk neu anlegen' })
     expect((within(dialog).getByRole('textbox', { name: 'Flaschen je Kasten oder Karton' }) as HTMLInputElement).value).toBe('')

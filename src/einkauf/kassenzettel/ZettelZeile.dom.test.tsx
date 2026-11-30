@@ -55,6 +55,7 @@ function zeige(teil: Partial<Props> & Pick<Props, 'posten'>) {
     getraenk: null,
     gemerktVon: null,
     vorschlag: null,
+    namensvorschlag: null,
     merkenMoeglich: false,
     disabled: false,
     verteile,
@@ -120,7 +121,7 @@ describe('ZettelZeile', () => {
 
   it('zeigt eine offene Zeile mit Wort, gelesenem Text und Betrag', () => {
     const { zeile } = zeige({ posten: posten(3), wahl: wahlNach(3) })
-    expect(within(zeile).getByText('Ohne Getränk')).toBeDefined()
+    expect(within(zeile).getByText('Nicht zugeordnet')).toBeDefined()
     // Kein doppelter Platzhalter neben dem Wort (Spez 3.47).
     expect(within(zeile).queryByText('Kein Getränk gewählt')).toBeNull()
     expect(within(zeile).getByText('Gelesen: Mineralwasser still')).toBeDefined()
@@ -137,6 +138,20 @@ describe('ZettelZeile', () => {
     expect(onGetraenkWaehlen).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Weglassen' }))
     expect(verteile).toHaveBeenCalledWith({ art: 'weglassen', nr: 3 })
+  })
+
+  it('bietet den Namensvorschlag als einen Tipp an; der Dialog heißt dann „Anderes Getränk wählen“ (Spez 3.48)', () => {
+    const aktion: PruefAktion = { art: 'getraenkWaehlen', nr: 3, artikelId: 'g2', einheitVorgabe: { art: 'flasche' } }
+    const { verteile, onGetraenkWaehlen, zeile } = zeige({
+      posten: posten(3),
+      wahl: wahlNach(3),
+      namensvorschlag: { name: 'Wasser still 1,5 l', aktion },
+    })
+    fireEvent.click(within(zeile).getByRole('button', { name: 'Wasser still 1,5 l zuordnen' }))
+    expect(verteile).toHaveBeenCalledWith(aktion)
+    expect(within(zeile).queryByRole('button', { name: 'Getränk wählen' })).toBeNull()
+    fireEvent.click(within(zeile).getByRole('button', { name: 'Anderes Getränk wählen' }))
+    expect(onGetraenkWaehlen).toHaveBeenCalledTimes(1)
   })
 
   it('schaltet mit wechselndem Namen und ohne aria-pressed auf „Wieder aufnehmen“', () => {

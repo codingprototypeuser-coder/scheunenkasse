@@ -28,7 +28,7 @@ import { leseZettelMitVorlagen } from './wahl'
 // Die Saetze stehen hier woertlich (Global Constraints), nicht aus pruefen.ts
 // importiert: Der Test soll merken, wenn sich ein Bildschirmsatz verschiebt.
 const S_LIEFERANT = 'Bitte ein Geschäft wählen.'
-const S_OFFEN = 'Bitte jeder Zeile ohne Getränk ein Getränk zuordnen oder sie weglassen.'
+const S_OFFEN = 'Bitte jede nicht zugeordnete Zeile einem Getränk zuordnen oder weglassen.'
 const S_ANZAHL = 'Bitte in jeder erkannten Zeile die Anzahl als ganze Zahl eintragen.'
 const S_PREIS = 'Bitte in jeder erkannten Zeile den Preis eintragen.'
 const S_PACKUNG = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
@@ -384,12 +384,18 @@ describe('Sammel-Weglassen, spaeter neu bewertet (Task-16-Ruling 11)', () => {
     expect(wieder.zeilen[0]).toMatchObject({ merken: false })
   })
 
-  it('sammelAngebot: offene gehen vor, dann der Rückweg, sonst nichts (Spez 3.39)', () => {
+  it('sammelAngebot: ab zwei offenen weglassen, dann der Rückweg, sonst nichts (Spez 3.39, 3.48)', () => {
     const anfang = start(LIDL, '')
     expect(sammelAngebot(anfang)).toBe('weglassen')
     const alle = pruefReducer(anfang, { art: 'offeneWeglassen' })
     expect(sammelAngebot(alle)).toBe('aufnehmen')
-    expect(sammelAngebot(pruefReducer(alle, { art: 'wiederAufnehmen', nr: alle.zeilen[0]!.nr }))).toBe('weglassen')
+    // Eine offene Zeile allein bekommt keinen Sammelknopf (Spez 3.48); der Rueckweg bleibt.
+    const eine = pruefReducer(alle, { art: 'wiederAufnehmen', nr: alle.zeilen[0]!.nr })
+    expect(sammelAngebot(eine)).toBe('aufnehmen')
+    expect(sammelAngebot(pruefReducer(eine, { art: 'wiederAufnehmen', nr: alle.zeilen[1]!.nr }))).toBe('weglassen')
+    // Ohne Sammel-Zeilen und mit nur einer offenen: gar kein Knopf.
+    const bisAufEine = anfang.zeilen.slice(1).reduce((z, wahl) => pruefReducer(z, { art: 'weglassen', nr: wahl.nr }), anfang)
+    expect(sammelAngebot(bisAufEine)).toBeNull()
     const vonHand = alle.zeilen.reduce((z, wahl) => pruefReducer(z, { art: 'weglassen', nr: wahl.nr }), anfang)
     expect(sammelAngebot(vonHand)).toBeNull()
   })
@@ -798,8 +804,8 @@ describe('restware (Spezifikation 3.26)', () => {
 describe('offenSatz', () => {
   it('Einzahl, Mehrzahl, nichts', () => {
     expect(offenSatz(0)).toBe('')
-    expect(offenSatz(1)).toBe('1 Zeile hat noch kein Getränk.')
-    expect(offenSatz(4)).toBe('4 Zeilen haben noch kein Getränk.')
+    expect(offenSatz(1)).toBe('1 Zeile ist noch keinem Getränk zugeordnet.')
+    expect(offenSatz(4)).toBe('4 Zeilen sind noch keinem Getränk zugeordnet.')
   })
 })
 
@@ -953,8 +959,8 @@ describe('vomZettelUebernommen (Spez 3.42)', () => {
 
 describe('sammelName und SAMMEL_SATZ (Spez 3.47)', () => {
   it('nennt Anzahl und was den Zeilen fehlt, in Einzahl und Mehrzahl', () => {
-    expect(sammelName('weglassen', 1)).toBe('1 Zeile ohne Getränk weglassen')
-    expect(sammelName('weglassen', 3)).toBe('3 Zeilen ohne Getränk weglassen')
+    expect(sammelName('weglassen', 1)).toBe('1 nicht zugeordnete Zeile weglassen')
+    expect(sammelName('weglassen', 3)).toBe('3 nicht zugeordnete Zeilen weglassen')
     expect(sammelName('aufnehmen', 0)).toBe('Weggelassene zurückholen')
     expect(sammelName('aufnehmen', 2)).toBe('Weggelassene zurückholen')
   })
