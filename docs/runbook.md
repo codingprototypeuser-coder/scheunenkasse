@@ -367,13 +367,14 @@ nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
 
 #### Kassenzettel mit KI lesen (Spez 3.41)
 
-**Stand 30.11.2026, 08:20: In dev sind alle Schritte außer 4 durchgespielt,
-in prod die Schritte 1, 2 und 5** (PR #115, main `d0d7802`), die Werte stehen
-bei den Schritten. In dev ist das Secret gesetzt und der Schalter nach der
-Probe wieder aus. **In prod offen sind Schritt 3 (Secret), 4
-(Ausgabenlimit) und 6 (Einschalten),** nur auf ausdrückliches Wort des
-Projektinhabers; bis dahin antwortet die Funktion dort
-`503 {"fehler":"nicht_eingerichtet"}`, und der Schalter steht auf aus.
+**Stand 30.11.2026, 08:50: In prod eingeschaltet.** Dort sind die Schritte 1
+bis 6 durchgespielt (PR #115, main `d0d7802`), jeder auf ausdrückliches Wort
+des Projektinhabers: Secret um 08:45, Ausgabenlimit 20 $ im Monat, Schalter
+an um 08:47. Die Werte stehen bei den Schritten. In dev sind die Schritte 1
+bis 3, 6 und 7 durchgespielt; dort ist das Secret gesetzt und der Schalter
+nach der Probe wieder aus. **Offen ist die erste Lesung in prod:** Sie ist
+ein echter Einkauf (keine Probe gegen Produktion, Schritt 7); danach die
+Nutzungszeile lesen (Abfrage in Schritt 7) und `ok` hier nachtragen.
 
 **Was mitreist und was nicht.** Die Migration
 `20261201100000_kassenzettel_ki.sql` bringt die Tabellen
@@ -491,18 +492,23 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    `main`.
 
 4. **Ausgabenlimit beim Anbieter.** In der Konsole von Anthropic ein
-   monatliches Ausgabenlimit für das Konto setzen, Vorschlag **2 $ im Monat**.
+   monatliches Ausgabenlimit für das Konto setzen. **Gesetzt sind 20 $ im
+   Monat** (vom Projektinhaber am 30.11.2026).
+
    Gemessen am 30.11.2026 in dev: Ein Bon mit Sonnet brauchte 5327 Eingabe-
    und 500 Ausgabe-Tokens; nach der Preisliste vom 03.11.2026 (2 $ je Million
    Eingabe-, 10 $ je Million Ausgabe-Tokens) sind das etwa 0,016 $, bei 30 Bons
-   im Monat rund 0,50 $. Die Monatsgrenze der Datenbank (200 Aufrufe) liegt bei
-   diesem Preis bei etwa 3,20 $; ein Limit von 2 $ hält also schon nach rund
-   125 Aufrufen an, früher als die Datenbank. Mit Haiku (0,10 $ und 0,50 $ je
-   Million) wäre derselbe Bon etwa 0,001 $. Das ist
-   die zweite Sperre neben den Grenzen in der Datenbank: Sie hält auch, wenn
-   der Schlüssel abhandenkommt oder die Grenzen zu hoch gesetzt sind. Konto,
-   Schlüssel und Limit legt der Projektinhaber an; der Weg in der Konsole ist
-   hier nicht nachgemessen.
+   im Monat rund 0,50 $. Mit Haiku (0,10 $ und 0,50 $ je Million) wäre derselbe
+   Bon etwa 0,001 $.
+
+   **Welche Sperre zuerst greift:** Die Monatsgrenze der Datenbank (200
+   Aufrufe) liegt bei diesem Preis bei etwa 3,20 $, das Limit von 20 $ erst bei
+   rund 1250 Aufrufen. Im Alltag stoppt also die Datenbank. Das Limit ist die
+   Notbremse für das, was die Datenbank nicht sieht: einen abhandengekommenen
+   Schlüssel, der außerhalb der Anwendung benutzt wird, oder Grenzen, die zu
+   hoch gesetzt sind. Wer die Monatsgrenze anhebt, rechnet mit dem Preis je Bon
+   nach, ob das Limit noch darüber liegt. Konto, Schlüssel und Limit legt der
+   Projektinhaber an; der Weg in der Konsole ist hier nicht nachgemessen.
 
 5. **Dann der Merge.** Er bringt die Oberfläche und den neuen Absatz der
    Hilfe. Der Schalter steht noch aus; am Bildschirm ändert sich bis Schritt 6
