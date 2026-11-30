@@ -437,10 +437,16 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://<ref>.supabase.co/functions/v1/kassenzettel-lesen
    ```
 
-   Erwartet ist die Ablehnung des Gateways, `401` (abgeleitet, nicht
-   gemessen). Kommt `400`, `403`, `503` oder `502`, hat die Anfrage die
-   Funktion erreicht, die JWT-Prüfung ist also aus: Schalter aus (unten,
-   „Rücknahme“), `config.toml` prüfen und neu deployen.
+   Erwartet ist die Ablehnung des Gateways, `401` (gemessen in dev am
+   30.11.2026, ebenso `204` für den CORS-Vorflug). Kommt bei diesem Aufruf
+   **ohne** Kopf `Authorization` `400`, `403`, `503` oder `502`, hat die
+   Anfrage die Funktion erreicht, die JWT-Prüfung ist also aus: Schalter aus
+   (unten, „Rücknahme“), `config.toml` prüfen und neu deployen. Achtung: Mit
+   dem öffentlichen Schlüssel (`sb_publishable_…`) als Bearer kommt eine
+   Anfrage auch bei eingeschalteter Prüfung bis in die Funktion (gemessen:
+   ohne Secret `503 {"fehler":"nicht_eingerichtet"}`). Das ist kein Fehler:
+   Der Guard ist `kassenzettel_ki_beginnen`, und die lehnt die Rolle `anon`
+   mit 42501 ab, bevor etwas reserviert oder gerufen wird.
 
 3. **Secrets setzen, dann ohne `--setzen` gegenlesen:**
 

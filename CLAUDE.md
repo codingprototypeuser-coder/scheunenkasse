@@ -132,7 +132,11 @@ Guard — nie durch die Oberflaeche.
   JWT-Prüfung des Gateways ist **an** (`verify_jwt = true` unter
   `[functions.kassenzettel-lesen]`), und die Funktion ruft
   `kassenzettel_ki_beginnen` mit dem Token des Aufrufers, nie mit dem
-  Dienstschlüssel. Erst deren Kennung erlaubt den Modellaufruf. Die
+  Dienstschlüssel. Erst deren Kennung erlaubt den Modellaufruf. **Das
+  Gateway ist nur Vorsortierung, der Guard ist `kassenzettel_ki_beginnen`:**
+  Gemessen am 30.11.2026 in dev kommt der öffentliche Schlüssel
+  (`sb_publishable_…`) als Bearer bis in die Funktion; erst die Datenbank
+  lehnt ihn ab (42501). Die
   Datenbankfehler bildet sie am SQLSTATE-Code ab, nie am Satz, und antwortet
   nur mit Codes aus `KiFehler`. Schalter und Grenzen setzt nur SQL nach dem
   Runbook, nie ein RPC. Protokolle nennen nie Bildbytes, Modelltext, Schlüssel
