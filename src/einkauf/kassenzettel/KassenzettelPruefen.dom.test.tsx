@@ -26,7 +26,9 @@ const LIEFERANTEN: readonly ZettelLieferant[] = [
   { id: 'l9', name: 'Stillgelegt', aktiv: false },
 ]
 const LEERES_FORMULAR = { positionen: [], texte: {}, naechsteZeile: 0 }
-const KASTENGROESSEN = new Map(GETRAENKE.map((g) => [g.id, g.gebindeGroesse]))
+/** Nur fuer den Einheitenfall der Spez 3.48; nicht in GETRAENKE, sonst bekaeme „Bio Haferdrink“ ueberall einen Vorschlag. */
+const H: ZettelGetraenk = { id: 'h1', bezeichnung: 'Haferdrink', groesse: '1 l', gebindeGroesse: 6, aktiv: true }
+const KASTENGROESSEN = new Map([...GETRAENKE, H].map((g) => [g.id, g.gebindeGroesse]))
 
 const fixture = (name: keyof typeof FIXTUREN): GelesenerZettel => leseZettel(FIXTUREN[name])
 const zettel = (...zeilen: string[]): GelesenerZettel => leseZettel(zeilen.join('\n'))
@@ -503,6 +505,13 @@ describe('KassenzettelPruefen, ein Tipp nach dem Namen (Spez 3.48)', () => {
     expect(zeile(3).querySelector('svg.text-erfolg')).toBeNull()
     expect(within(zeile(3)).queryByRole('button', { name: /zuordnen$/ })).toBeNull()
     expect(within(zeile(3)).getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
+  })
+
+  it('nimmt die Einheit aus der Zeile, nicht einfach den Kasten (einheitsvorgabe wie der Dialog)', () => {
+    // Kastengroesse 6, Einzelpreis unter 5 €, kein Packungshinweis: Flaschen.
+    zeige(fixture('lidl-2018'), { getraenke: [...GETRAENKE, H] })
+    fireEvent.click(within(zeile(1)).getByRole('button', { name: 'Haferdrink 1 l zuordnen' }))
+    expect((within(zeile(1)).getByRole('radio', { name: 'Flaschen' }) as HTMLInputElement).checked).toBe(true)
   })
 
   it('bietet nichts an, wenn zwei Getränke zum Namen passen', () => {
