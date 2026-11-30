@@ -2,6 +2,7 @@
 // Einkauf.dom.test.tsx:1-10: @testing-library/user-event und
 // @testing-library/jest-dom sind in diesem Projekt nicht installiert.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
@@ -26,6 +27,16 @@ import { ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons }
 import { dateiHerunterladen } from '../../lib/dateiausgabe'
 
 const CLIENT = {} as Kassenclient
+
+// Der Router ist noetig, weil die Seite unter der Ueberschrift auf die Hilfe
+// verlinkt (Seitenzweck).
+function zeigeSeite() {
+  return render(
+    <MemoryRouter>
+      <Auswertungen client={CLIENT} />
+    </MemoryRouter>,
+  )
+}
 
 /**
  * PILS STEHT IN ZWEI PREISLISTEN, Cola nur in einer — genau der Fall, den die
@@ -168,7 +179,7 @@ function artikelZellenTexte(tabelle: HTMLElement): (string | null)[] {
 describe('Auswertungen', () => {
   it('nennt die Seite Umsätze und die Abschnitte mit den einfachen Wörtern', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     expect(screen.getByRole('heading', { name: 'Umsätze' })).toBeDefined()
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByRole('heading', { name: 'Anteil mit zweiter Person' }))
@@ -176,8 +187,18 @@ describe('Auswertungen', () => {
     expect(screen.queryByText(/Auswertung|Gegenzeichnung|Rohertrag|Verspätete/)).toBeNull()
   })
 
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    zeigeSeite()
+
+    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Umsätze' }))
+    expect(screen.getByText(/Der aktuelle Stand: Umsatz, Rangliste/).textContent).toMatch(/für einen frei gewählten Zeitraum\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe(
+      '/hilfe?von=auswertungen#auswertungen',
+    )
+  })
+
   it('zeigt vor der Zeitraumwahl einen Hinweis statt einer leeren Flaeche und ruft nichts ab', async () => {
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     // Fix-Runde 1/Punkt 2: der Mount-Durchlauf selbst laeuft in einem
     // Mikrotask — ohne diesen Flush waere die Behauptung unten wirkungslos,
     // weil sie so oder so durchgeht, bevor der Durchlauf ueberhaupt starten
@@ -188,7 +209,7 @@ describe('Auswertungen', () => {
   })
 
   it('zeigt bei vertauschtem Zeitraum eine Warnung statt eines Ladevorgangs', async () => {
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-06T00:00' } })
     fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-05T00:00' } })
     await act(async () => {})
@@ -206,7 +227,7 @@ describe('Auswertungen', () => {
     // dem Mount-Durchlauf (leerer Zeitraum -> null) tatsaechlich einnimmt.
     // Hier werden Von und Bis EINZELN gesetzt und je einmal geflusht, damit
     // dieser Zwischenstand wirklich erreicht wird.
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     // Der Mount-Durchlauf (Zeitraum leer -> Lader liefert null) loest auf.
     await act(async () => {})
 
@@ -241,7 +262,7 @@ describe('Auswertungen', () => {
 
   it('laedt beim Zeitraumwechsel nach, ohne die stehende Tabelle wegzunehmen (Fix-Runde 1, Ruling R53)', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     // "Cola 0,33 l" und nicht "Pils 0,5 l": Pils steht in der Ansicht je
     // Preisliste zweimal (Standard- und Sommerfestgruppe), ein `findByText`
@@ -279,7 +300,7 @@ describe('Auswertungen', () => {
 
   it('laedt die Zeilen je Preisliste, gruppiert mit Summe und der F-42-Fussnote nur an der Sonderliste', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
 
     // Genau zweimal: einmal in der Standardliste, einmal in der Sonderliste.
@@ -320,7 +341,7 @@ describe('Auswertungen', () => {
 
   it('wechselt in die artikelweise Rangliste ohne Preislisten-Aufspaltung, standardmaessig nach Menge sortiert', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     // "Cola 0,33 l" steht in der Ansicht je Preisliste nur einmal (nur in der
     // Standardliste) — anders als "Pils 0,5 l", das dort zweimal steht.
@@ -342,7 +363,7 @@ describe('Auswertungen', () => {
     // Nutzerrueckmeldung: eine nackte Zahl liess offen, ob Flaschen oder
     // Kaesten gemeint sind. Hauskonvention wie Bestand.tsx: Einheit in der Zelle.
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('Cola 0,33 l'))
 
@@ -365,7 +386,7 @@ describe('Auswertungen', () => {
 
   it('sortiert die Rangliste nach Rohertrag um; ein unbekannter Rohertrag faellt ans Ende', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('Cola 0,33 l'))
     fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
@@ -395,7 +416,7 @@ describe('Auswertungen', () => {
     // nicht. Mit dem vollen Kopf ragte „Einkaufspreis unbekannt" aus der
     // Karte, und die Seite wurde bei 390 px 404 px breit (Task 12).
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('Cola 0,33 l'))
 
@@ -416,7 +437,7 @@ describe('Auswertungen', () => {
     // jsdom unsichtbar — pruefbar bleibt die LAGE im Baum, und die ist die
     // Ursache.
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('Cola 0,33 l'))
 
@@ -445,7 +466,7 @@ describe('Auswertungen', () => {
     vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
     vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
 
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     await screen.findByRole('alert')
 
@@ -469,14 +490,14 @@ describe('Auswertungen', () => {
 
   it('zeigt den Gegenzeichnungsanteil mit Prozentsatz', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText('1 von 2 Abrechnungen mit zweiter Person (50 %)'))
   })
 
   it('zeigt Bonnummer, Name, Verzugsminuten und den Nachtragshinweis bei einem verspaeteten Bon', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
 
     const eintrag = await screen.findByText(/Bon 42\/2026/)
@@ -492,7 +513,7 @@ describe('Auswertungen', () => {
     vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
     vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
 
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
 
     await waitFor(() => screen.getByText('Keine Verkäufe im gewählten Zeitraum'))
@@ -502,7 +523,7 @@ describe('Auswertungen', () => {
 
   it('exportiert die gezeigte Tabelle als CSV — je Preisliste, dann die Rangliste', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
 
     await waitFor(() => screen.getByRole('button', { name: 'Umsatz je Preisliste' }))
@@ -518,7 +539,7 @@ describe('Auswertungen', () => {
 
   it('exportiert Gegenzeichnung und verspaetete Bons als CSV', async () => {
     stelleDatenBereit()
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
 
     fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Zweite Person als CSV' })))
@@ -532,7 +553,7 @@ describe('Auswertungen', () => {
     vi.mocked(dateiHerunterladen).mockImplementation(() => {
       throw new Error('Dieser Browser kann keine Dateien speichern. Bitte einen anderen Browser verwenden.')
     })
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
 
     fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Umsatz als CSV' })))
@@ -549,7 +570,7 @@ describe('Auswertungen', () => {
     vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
     vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
 
-    render(<Auswertungen client={CLIENT} />)
+    zeigeSeite()
     await setzeGueltigenZeitraum()
 
     const kasten = await screen.findByRole('alert')

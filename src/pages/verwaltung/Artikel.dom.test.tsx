@@ -276,6 +276,17 @@ describe('Artikel — Leerzustand', () => {
   })
 })
 
+describe('Artikel — Zweck der Seite', () => {
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await baueMitListe([PILS])
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Getränke' })).toBeDefined()
+    expect(screen.getByText(/Die Getränke mit Preisen, Flaschen je Kasten oder Karton/).textContent)
+      .toMatch(/an denen „Knapp“ und die Einkaufsliste hängen\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=artikel#artikel')
+  })
+})
+
 describe('Artikel — Liste', () => {
   it('traegt weiche Trennzeichen in den langen Koepfen und ausgeschriebene Rollen', async () => {
     // BEIDES IST TRAGEND UND BEIDES UNSICHTBAR, deshalb ein eigener Fall.

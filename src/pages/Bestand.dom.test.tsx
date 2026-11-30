@@ -264,6 +264,13 @@ describe('Bestand — die beiden Markierungen', () => {
 })
 
 describe('Bestand — die Tabelle', () => {
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await baueMitBestand([KAFFEE])
+
+    expect(screen.getByText(/Zeigt für jedes Getränk den Bestand/).textContent).toMatch(/wo etwas fehlt\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=bestand#bestand')
+  })
+
   it('fuehrt die fuenf Spalten als echte Kopfzellen', async () => {
     await baueMitBestand([KAFFEE])
 
@@ -783,7 +790,12 @@ describe('Bestellvorschlag (F-24)', () => {
     await baueMitBestand([KAFFEE], 'benutzer')
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     expect(await screen.findByText('Auffüllen auf fehlt')).toBeDefined()
-    expect(screen.queryAllByRole('link')).toHaveLength(0)
+    // Der Hilfe-Link unter der Ueberschrift (Spezifikation 3.28) steht jeder
+    // Rolle offen und ist keine Verwaltungsseite; verboten bleibt jeder
+    // Verweis nach /verwaltung.
+    const ziele = screen.queryAllByRole('link').map((link) => link.getAttribute('href') ?? '')
+    expect(ziele.filter((ziel) => ziel.startsWith('/verwaltung'))).toEqual([])
+    expect(ziele).toEqual(['/hilfe?von=bestand#bestand'])
   })
 
   it('zeigt die Kaufmenge in Kästen oder Kartons mit den neuen Spaltenköpfen', async () => {

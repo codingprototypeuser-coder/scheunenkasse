@@ -230,6 +230,16 @@ describe('Wochenuebersicht: Zeitraum', () => {
 
     expect(screen.getByText('Neu gerechnet bei jedem Aufruf. Spätere Korrekturen ändern diese Zahlen.')).toBeTruthy()
   })
+
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await bereit()
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Wochenübersicht' })).toBeTruthy()
+    expect(screen.getByText(/Eine Woche auf einen Blick/).textContent).toMatch(/„Was war letzte Woche\?“\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe(
+      '/hilfe?von=wochenuebersicht#wochenuebersicht',
+    )
+  })
 })
 
 describe('Wochenuebersicht: Abrechnungen', () => {

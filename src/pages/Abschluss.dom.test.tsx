@@ -268,6 +268,15 @@ describe('Kopf der Periode', () => {
 
     expect(await screen.findByText(/09\.09\.2026, 17:00/)).toBeDefined()
   })
+
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await baueMitPeriode()
+
+    expect(text(screen.getByText(/Das Bargeld des Abends/))).toMatch(/die Kasse abrechnen\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe(
+      '/hilfe?von=abschluss#abschluss',
+    )
+  })
 })
 
 describe('Kasse wurde nie eröffnet', () => {

@@ -109,6 +109,15 @@ describe('Monatsabschluss', () => {
     expect(screen.queryByText(/Fassung/)).toBeNull()
   })
 
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    baue()
+
+    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Monatsabrechnung' }))
+    expect(screen.getByText(/Ein Bericht je Kalendermonat, der eingefroren wird/).textContent).toMatch(/die Bestandsveränderung\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=monatsabschluss#monatsabschluss')
+  })
+
   it('zeigt das Begruendungsfeld erst, wenn fuer den gewaehlten Monat bereits eine Fassung existiert', async () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([fassung({ monat: ANDERER_MONAT })])
     baue()

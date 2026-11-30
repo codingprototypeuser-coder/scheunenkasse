@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 
 import { SitzungKontext } from '../../auth/sitzungKontext'
 import type { Sitzung } from '../../auth/sitzungKontext'
@@ -21,8 +22,9 @@ import { Bons, ZEITGRENZE_MS } from './Bons'
  *
  * DER SitzungKontext.Provider IST NOETIG und keine Behauptung ueber
  * Abhaengigkeiten, die es nicht gibt (Ruling R26): Die Seite liest die Rolle
- * ueber useSession und leitet daraus `darfStornieren` ab. Ein MemoryRouter ist
- * es dagegen NICHT — weder die Seite noch die Liste rendert einen <Link>.
+ * ueber useSession und leitet daraus `darfStornieren` ab. Der MemoryRouter ist
+ * es seit Spezifikation 3.28 ebenfalls: Unter der Ueberschrift steht der
+ * Seitenzweck mit einem <Link> in die Hilfe.
  *
  * DIE ATTRAPPE VON ladeBonseite ANTWORTET AUF IHRE SEITENNUMMER. Ohne
  * unterscheidbare Zeilen je Seite messen die Faelle 38, 39 und 45 nur, dass
@@ -230,9 +232,11 @@ const suchfeld = () => screen.getByLabelText('Bonnummer')
 
 function baue() {
   render(
-    <SitzungKontext.Provider value={SITZUNG}>
-      <Bons client={CLIENT} />
-    </SitzungKontext.Provider>,
+    <MemoryRouter>
+      <SitzungKontext.Provider value={SITZUNG}>
+        <Bons client={CLIENT} />
+      </SitzungKontext.Provider>
+    </MemoryRouter>,
   )
 }
 
@@ -319,6 +323,14 @@ describe('Bons — Laden', () => {
     expect(screen.getByText('50/2026')).toBeDefined()
     expect(screen.getByText('51/2026')).toBeDefined()
     expect(screen.queryByText('Bons werden geladen …')).toBeNull()
+  })
+
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await baueMitListe()
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Bons' })).toBeDefined()
+    expect(screen.getByText('Einzelne Bons suchen, ansehen und zurücknehmen.')).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=bons#bons')
   })
 
   it('haelt beide Live-Regionen dauerhaft und benannt im Baum, auch leer', async () => {

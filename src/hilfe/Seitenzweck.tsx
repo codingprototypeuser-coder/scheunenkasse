@@ -5,6 +5,10 @@ import { HILFE, type Hilfekennung } from './inhalt'
  * Der Zweck einer Seite unter ihrer Ueberschrift (Spezifikation 3.28): der
  * „Wozu“-Block der Hilfe, dazu der Sprung in die ganze Karte.
  *
+ * Seit 3.45 auf jeder Seite mit eigener Hilfekarte ausser der Kasse (am
+ * Tresen kostet jede Zeile Platz ueber den Kacheln). Traegt die Kopfzeile
+ * einen Knopf, steht der Block unter ihr und nicht neben der Ueberschrift.
+ *
  * Der Text steht NUR in src/hilfe/inhalt.tsx. Seite und Hilfe lesen denselben
  * Knoten und koennen nicht auseinanderlaufen; text:woerter und text:umlaute
  * messen ihn dort, wo er steht.

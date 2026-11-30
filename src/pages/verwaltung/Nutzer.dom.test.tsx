@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { Nutzer } from './Nutzer'
 import {
   ladeNutzer,
@@ -97,7 +98,7 @@ const CODE: Ruecksetzcode = {
 }
 
 async function baue() {
-  render(<Nutzer client={CLIENT} />)
+  render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
   await screen.findByRole('table')
 }
 
@@ -120,7 +121,7 @@ function tippe(feld: HTMLElement, wert: string) {
 describe('Nutzer — Liste', () => {
   it('zeigt den Leerzustand mit Satz statt einer leeren Flaeche', async () => {
     vi.mocked(ladeNutzer).mockResolvedValue([])
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
 
     // Auf den Dashboard-Satz zu pruefen taugt hier NICHT mehr: Er steht seit
     // dem 17.09.2026 dauerhaft ueber der Tabelle, diese Probe faende ihn also
@@ -128,6 +129,14 @@ describe('Nutzer — Liste', () => {
     // nur der Leerzustand traegt.
     expect(await screen.findByText(/Sobald ein Konto angelegt ist/)).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await baue()
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Nutzer' })).toBeDefined()
+    expect(screen.getByText(/Konten anlegen, Rollen ändern/).textContent).toMatch(/Passwörter\s+zurücksetzen\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=nutzer#nutzer')
   })
 
   // Der Satz stand bis zum 17.09.2026 NUR am Leerzustand — und "noch keine
@@ -191,7 +200,7 @@ describe('Nutzer — Liste', () => {
     vi.mocked(ladeNutzer).mockRejectedValue(
       new AppError('Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.', { klasse: 'dauerhaft', code: 'SK002' }),
     )
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
 
     expect(await screen.findByText('Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
@@ -682,7 +691,7 @@ describe('Nutzer — Passwort zuruecksetzen, die Spur (R5)', () => {
 
 describe('Anlegen (Etappe 15, F-02)', () => {
   it('bietet den Weg dauerhaft in der Kopfzeile an, nicht nur am Leerzustand (N-15)', async () => {
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     // Die Liste ist NICHT leer — der Knopf steht trotzdem da.
@@ -690,7 +699,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   })
 
   it('nennt das Dashboard nicht mehr — der Satz waere unwahr', async () => {
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     expect(screen.queryByText(/Supabase-Dashboard/)).toBeNull()
@@ -707,7 +716,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
         gueltigBis: '2026-09-17T17:00:00+00:00', zuvorGelesenVon: null, zuvorGelesenAm: null,
       })
 
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -737,7 +746,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
         gueltigBis: '2026-09-17T17:00:00+00:00', zuvorGelesenVon: null, zuvorGelesenAm: null,
       })
 
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -754,7 +763,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   })
 
   it('weist eine unzulaessige Namensform ab, bevor sie den Server erreicht', async () => {
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -776,7 +785,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
       }),
     )
 
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -799,7 +808,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
       new AppError('Zu viele Anfragen. Bitte kurz warten.', { klasse: 'dauerhaft', code: 'over_email_send_rate_limit' }),
     )
 
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -828,7 +837,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   it('nimmt den Startcode-Hinweis zurueck, sobald eine andere Zeile eine neue Handlung beginnt', async () => {
     vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
 
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -853,7 +862,7 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   it('nimmt den Startcode-Hinweis zurueck, wenn eine Kontaktbearbeitung beginnt (Fix-Runde 4)', async () => {
     vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
 
-    render(<Nutzer client={CLIENT} />)
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))

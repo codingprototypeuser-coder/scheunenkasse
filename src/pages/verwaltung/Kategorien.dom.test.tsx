@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { Kategorien } from './Kategorien'
 import { ladeKategorien, loescheKategorie, speichereKategorie } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
@@ -15,10 +16,11 @@ import type { Kassenclient } from '../../lib/supabase'
  * Prop und importiert ihn nicht — src/lib/supabase.ts wirft beim Auswerten des
  * Moduls ohne Umgebung, und ein Import zoege diesen Wurf hierher.
  *
- * Bewusst OHNE SitzungKontext.Provider und MemoryRouter, anders als
- * Shell.dom.test.tsx: Diese Maske liest weder die Sitzung noch den Ort. Ein
- * Rahmen, den die Komponente nicht braucht, waere eine Behauptung ueber ihre
- * Abhaengigkeiten, die nicht stimmt.
+ * Bewusst OHNE SitzungKontext.Provider, anders als Shell.dom.test.tsx: Diese
+ * Maske liest die Sitzung nicht. Ein Rahmen, den die Komponente nicht braucht,
+ * waere eine Behauptung ueber ihre Abhaengigkeiten, die nicht stimmt. Den
+ * MemoryRouter braucht sie dagegen seit Spezifikation 3.28: Der Seitenzweck
+ * unter der Ueberschrift traegt einen Link in die Hilfe.
  */
 vi.mock('../../data/kategorie')
 
@@ -39,7 +41,11 @@ beforeEach(() => {
 })
 
 function baue() {
-  render(<Kategorien client={CLIENT} />)
+  render(
+    <MemoryRouter>
+      <Kategorien client={CLIENT} />
+    </MemoryRouter>,
+  )
 }
 
 /** Rendert und wartet, bis der erste Ladevorgang durch ist. */
@@ -58,6 +64,16 @@ describe('Kategorien — Leerzustand', () => {
     expect(screen.getByRole('button', { name: 'Gruppe anlegen' })).toBeDefined()
     // Keine Tabelle mit null Zeilen daneben — der Leerzustand ersetzt sie.
     expect(screen.queryByRole('table')).toBeNull()
+  })
+})
+
+describe('Kategorien — Zweck der Seite', () => {
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    baue()
+
+    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Gruppen' }))
+    expect(screen.getByText(/Die Reiter der Kasse\./).textContent).toMatch(/die Reihenfolge am Tresen\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=kategorien#kategorien')
   })
 })
 

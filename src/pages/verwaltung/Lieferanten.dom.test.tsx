@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { Lieferanten } from './Lieferanten'
 import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
@@ -11,7 +12,8 @@ import type { Kassenclient } from '../../lib/supabase'
  * src/pages/verwaltung/Kategorien.dom.test.tsx (M1 — halbe Abdeckung war in
  * drei von drei Reviews der teuerste Befund). Die Begruendungen fuer den
  * Aufbau (ersetztes Datenmodul, Client als beliebiges Objekt, kein
- * SitzungKontext und kein Router) stehen dort ausgeschrieben.
+ * SitzungKontext) stehen dort ausgeschrieben. Einen Router braucht die Seite
+ * seit Spezifikation 3.28: Seitenzweck verlinkt mit <Link> in die Hilfe.
  *
  * Zwei Faelle mehr als dort: der leere und der gefuellte Kontakt. Sie haben
  * bei den Kategorien keine Entsprechung, weil dort kein optionales Feld
@@ -39,7 +41,11 @@ beforeEach(() => {
 })
 
 function baue() {
-  render(<Lieferanten client={CLIENT} />)
+  render(
+    <MemoryRouter>
+      <Lieferanten client={CLIENT} />
+    </MemoryRouter>,
+  )
 }
 
 /** Rendert und wartet, bis der erste Ladevorgang durch ist. */
@@ -57,6 +63,14 @@ describe('Lieferanten — Leerzustand', () => {
     expect(screen.getByRole('heading', { name: 'Noch kein Geschäft angelegt' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Geschäft anlegen' })).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    baue()
+
+    await screen.findByRole('heading', { level: 2, name: 'Geschäfte' })
+    expect(screen.getByText(/Wo Getränke gekauft werden\./).textContent).toMatch(/beim Erfassen eines Einkaufs zur Auswahl\.$/)
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=lieferanten#lieferanten')
   })
 })
 

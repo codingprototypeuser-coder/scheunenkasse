@@ -310,13 +310,25 @@ describe('Preislisten', () => {
 
   it('zeigt einen Leerzustand ohne Sonderlisten', async () => {
     vi.mocked(ladeSonderlisten).mockResolvedValue([])
+    // MemoryRouter auch hier: Der Seitenzweck unter der Ueberschrift traegt
+    // einen Link in die Hilfe, also braucht die Seite auch ohne Sonderlisten
+    // einen Router.
     render(
       <SitzungKontext.Provider value={SITZUNG}>
-        <Preislisten client={CLIENT} />
+        <MemoryRouter>
+          <Preislisten client={CLIENT} />
+        </MemoryRouter>
       </SitzungKontext.Provider>,
     )
     expect(await screen.findByText(/keine Festpreise angelegt/i)).toBeDefined()
     expect(screen.getByText('Festpreise werden für Feste und Feiern angelegt.')).toBeDefined()
+  })
+
+  it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
+    await baue()
+
+    expect(screen.getByText(/Die normalen Preise und die Festpreise für Feste und Feiern\./)).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=preislisten#preislisten')
   })
 
   it('zeigt an einer benutzten Liste „Ausblenden“ und an einer leeren „Löschen“', async () => {
