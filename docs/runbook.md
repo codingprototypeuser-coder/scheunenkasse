@@ -367,14 +367,13 @@ nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
 
 #### Kassenzettel mit KI lesen (Spez 3.41)
 
-**Stand 30.11.2026, 04:05: Schritte 1, 2 und 5 sind in dev und prod
-durchgespielt** (PR #115, main `d0d7802`), die Werte stehen bei den Schritten.
-**Offen sind Schritt 3 (Secrets), 4 (Ausgabenlimit), 6 (Einschalten) und 7
-(Probe):** Das Setzen des Secrets per `ki-konfig.mjs` hat die Rechteprüfung
-der Sitzung abgelehnt; es bleibt beim Projektinhaber. Bis dahin antwortet die
-Funktion in beiden Projekten `503 {"fehler":"nicht_eingerichtet"}`, und der
-Schalter steht auf aus. Wer Schritt 3 bis 7 zum ersten Mal fährt, trägt die
-gemessenen Werte hier nach.
+**Stand 30.11.2026, 08:20: In dev sind alle Schritte außer 4 durchgespielt,
+in prod die Schritte 1, 2 und 5** (PR #115, main `d0d7802`), die Werte stehen
+bei den Schritten. In dev ist das Secret gesetzt und der Schalter nach der
+Probe wieder aus. **In prod offen sind Schritt 3 (Secret), 4
+(Ausgabenlimit) und 6 (Einschalten),** nur auf ausdrückliches Wort des
+Projektinhabers; bis dahin antwortet die Funktion dort
+`503 {"fehler":"nicht_eingerichtet"}`, und der Schalter steht auf aus.
 
 **Was mitreist und was nicht.** Die Migration
 `20261201100000_kassenzettel_ki.sql` bringt die Tabellen
@@ -472,9 +471,34 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    es nur, wenn ein anderes Modell als `claude-sonnet-5-5` gelten soll (die
    Sparoption ist `claude-haiku-5-5`).
 
+   Gemessen in dev am 30.11.2026: `--setzen` endet mit „Die Funktion hat ihren
+   Schlüssel.“ und Exit 0, das Gegenlesen zeigt `ANTHROPIC_API_KEY gesetzt`
+   und `KI_MODELL fehlt (Vorgabe claude-sonnet-5-5)`. Gegenprobe ohne Kosten:
+   Mit dem öffentlichen Schlüssel als Bearer und einem JPEG-Kopf als Rumpf
+   antwortet die Funktion danach `403 {"fehler":"berechtigung"}` statt
+   `503 nicht_eingerichtet`. Sie hat den Schlüssel also, und
+   `kassenzettel_ki_beginnen` hat die Rolle `anon` abgewiesen, bevor etwas
+   reserviert oder gerufen wurde.
+
+   **Welcher Stand der Funktion deployt ist,** lässt sich ohne Verknüpfung
+   nachmessen: `GET https://api.supabase.com/v1/projects/<ref>/functions/kassenzettel-lesen/body`
+   mit Kopf `Accept: multipart/form-data` liefert jede gebündelte Datei unter
+   ihrem Pfad (`source/src/lib/kassenzettelki.ts` und die fünf Dateien der
+   Funktion); jede lässt sich mit dem Stand auf `main` vergleichen.
+   `supabase functions download` taugt dafür nicht: Es verweigert die Datei
+   aus `src/` als Pfad außerhalb von `supabase/functions` (gemessen am
+   30.11.2026, CLI 3.x). In dev waren am 30.11.2026 alle sechs Dateien gleich
+   `main`.
+
 4. **Ausgabenlimit beim Anbieter.** In der Konsole von Anthropic ein
-   monatliches Ausgabenlimit für das Konto setzen, Vorschlag **2 $ im Monat**
-   (geschätzt etwa 1 Cent je Bon mit Sonnet, bei 30 Bons rund 0,30 $). Das ist
+   monatliches Ausgabenlimit für das Konto setzen, Vorschlag **2 $ im Monat**.
+   Gemessen am 30.11.2026 in dev: Ein Bon mit Sonnet brauchte 5327 Eingabe-
+   und 500 Ausgabe-Tokens; nach der Preisliste vom 03.11.2026 (2 $ je Million
+   Eingabe-, 10 $ je Million Ausgabe-Tokens) sind das etwa 0,016 $, bei 30 Bons
+   im Monat rund 0,50 $. Die Monatsgrenze der Datenbank (200 Aufrufe) liegt bei
+   diesem Preis bei etwa 3,20 $; ein Limit von 2 $ hält also schon nach rund
+   125 Aufrufen an, früher als die Datenbank. Mit Haiku (0,10 $ und 0,50 $ je
+   Million) wäre derselbe Bon etwa 0,001 $. Das ist
    die zweite Sperre neben den Grenzen in der Datenbank: Sie hält auch, wenn
    der Schlüssel abhandenkommt oder die Grenzen zu hoch gesetzt sind. Konto,
    Schlüssel und Limit legt der Projektinhaber an; der Weg in der Konsole ist
@@ -491,6 +515,9 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
    npx supabase@latest db query --remote=<ref> --yes -o json "update public.kassenzettel_ki_einstellung set aktiv = true returning aktiv, tageslimit_je_nutzer, monatslimit_anfragen"
    ```
+
+   Gemessen in dev am 30.11.2026: `aktiv true`, `tageslimit_je_nutzer 15`,
+   `monatslimit_anfragen 200`.
 
    Die Grenzen ändert dieselbe Zeile, etwa
    `set tageslimit_je_nutzer = 15, monatslimit_anfragen = 200`; null oder
@@ -515,6 +542,21 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    Protokoll im Dashboard lesen (es nennt Code, Status, Dauer und
    Tokenzahlen, nie Inhalte). Gegenprobe: Schalter aus, Seite neu laden, der
    Satz endet wieder auf „Das Foto bleibt auf diesem Gerät.“
+
+   **Die Prüfansicht allein beweist nichts:** Bei jedem Fehler liest die
+   Anwendung still auf dem Gerät weiter und zeigt danach ebenfalls
+   „Kassenzettel prüfen“. Beleg ist nur die Zeile mit `ok`.
+
+   Gemessen in dev am 30.11.2026, 08:18, mit dem Bon vom Getränkehaus
+   Friesack (Konto des Projektinhabers, von ihm selbst angemeldet, Seite
+   `/verwaltung/einkauf/neu` lokal gegen dev): „Der Kassenzettel wird gelesen
+   …“ ohne Prozent, nach wenigen Sekunden „Kassenzettel prüfen“ mit erkanntem
+   Geschäft, Datum 27.11.2026, einer Ware (2 × 1,55 €) mit Pfand
+   (2 × 0,08 €) daran und „Kassenzettel: 3,26 € · Gelesen: 3,26 € · Stimmt
+   genau“; verworfen, nichts gespeichert. Die Nutzungszeile:
+   `ergebnis ok`, `modell claude-sonnet-5-5`, `eingabe_tokens 5327`,
+   `ausgabe_tokens 500`, 3,8 s von `begonnen_am` bis `abgeschlossen_am`.
+   Danach Schalter aus; die Gegenprobe zeigte wieder „Das Foto bleibt …“.
 
 **Rücknahme.** Der Schalter wirkt sofort und ohne Deploy:
 
