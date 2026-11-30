@@ -367,14 +367,17 @@ nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
 
 #### Kassenzettel mit KI lesen (Spez 3.41)
 
-**Stand 30.11.2026, 08:50: In prod eingeschaltet.** Dort sind die Schritte 1
-bis 6 durchgespielt (PR #115, main `d0d7802`), jeder auf ausdrückliches Wort
-des Projektinhabers: Secret um 08:45, Ausgabenlimit 20 $ im Monat, Schalter
-an um 08:47. Die Werte stehen bei den Schritten. In dev sind die Schritte 1
-bis 3, 6 und 7 durchgespielt; dort ist das Secret gesetzt und der Schalter
-nach der Probe wieder aus. **Offen ist die erste Lesung in prod:** Sie ist
-ein echter Einkauf (keine Probe gegen Produktion, Schritt 7); danach die
-Nutzungszeile lesen (Abfrage in Schritt 7) und `ok` hier nachtragen.
+**Stand 30.11.2026, 18:30: In prod eingeschaltet und bewährt.** Dort sind
+alle Schritte durchgespielt (PR #115, main `d0d7802`), jeder auf
+ausdrückliches Wort des Projektinhabers: Secret um 08:45, Ausgabenlimit 20 $
+im Monat, Schalter an um 08:47. Die ersten echten Lesungen in prod (09:07 und
+11:17, auch von einem iPhone) stehen in der Nutzungstabelle je mit `ergebnis
+ok`, `claude-sonnet-5-5`, 5887 Eingabe- und 413 Ausgabe-Tokens und 3,8 bis
+3,9 s; laut Projektinhaber kam der Zettel richtig an. Die Werte der übrigen
+Schritte stehen bei den Schritten. In dev ist das Secret gesetzt und der
+Schalter nach der Probe wieder aus. Entschieden am selben Tag: Der Satz am
+Knopf nennt den Anbieter nicht, die Grenzen bleiben 15 und 200
+(Spezifikation, Abschnitt 9, Punkt 9).
 
 **Was mitreist und was nicht.** Die Migration
 `20261201100000_kassenzettel_ki.sql` bringt die Tabellen
