@@ -1111,9 +1111,10 @@ export const HILFE = {
           werden beim Lesen auf dem Gerät nach dem Aufbau dieser Geschäfte
           gelesen und damit genauer.
           Ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt,
-          und darunter steht „Erkannt am Kassenzettel.“; sonst steht dort der
-          Name vom Kassenzettel, und „Geschäft neu anlegen“ ist damit
-          vorbelegt. Hat das Lesen ein Geschäft vorgewählt, ob am Kassenzettel
+          und daneben steht ein grüner Haken; sonst steht darunter der Name
+          vom Kassenzettel, und „Geschäft neu anlegen“ ist damit vorbelegt.
+          Auch neben einem Datum vom Kassenzettel steht ein grüner Haken. Wer
+          Geschäft oder Datum ändert, nimmt den Haken weg. Hat das Lesen ein Geschäft vorgewählt, ob am Kassenzettel
           oder aus dem Kopf erkannt, erscheint „Geschäft neu anlegen“ erst,
           wenn die Wahl geändert wird.
         </li>
@@ -1125,6 +1126,16 @@ export const HILFE = {
           „Merken“ sorgt dafür, dass dieselbe Zeile beim nächsten Kassenzettel
           desselben Geschäfts schon zugeordnet ist („Gemerkt von …“). Wer das
           Häkchen an einer gemerkten Zeile entfernt, lässt sie vergessen.
+        </li>
+        <li>
+          Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel
+          übernommen. Er steht nur bei einem gemerkten Getränk, wenn die Zeile
+          sicher gelesen ist und Anzahl und Preis noch so stehen wie auf dem
+          Kassenzettel. Ein von Hand gewähltes Getränk hat keinen Haken.
+          Selbst errät die App kein Getränk am Namen: „Getränk wählen“ beginnt
+          die Suche mit dem ersten Wort der Zeile, etwa „Carlsberg“, wenn es
+          dazu ein Getränk gibt. Mit „Merken“ steht das Getränk beim nächsten
+          Kassenzettel schon da.
         </li>
         <li>
           „Offene weglassen“ lässt in einem Zug alle Zeilen weg, die noch kein
