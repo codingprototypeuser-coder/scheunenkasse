@@ -57,7 +57,7 @@ describe('Inventur (Liste)', () => {
 
     await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Inventur' }))
     expect(screen.getByText(/Das ganze Lager zählen/).textContent).toMatch(/Für einzelne Getränke reicht Nachzählen\.$/)
-    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe#inventur')
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=inventur#inventur')
   })
 
   it('listet Inventuren mit Zeitpunkt, Person und „Abweichungen von Positionen“ und verlinkt den Bericht', async () => {

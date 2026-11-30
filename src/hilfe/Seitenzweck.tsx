@@ -9,6 +9,12 @@ import { HILFE, type Hilfekennung } from './inhalt'
  * Knoten und koennen nicht auseinanderlaufen; text:woerter und text:umlaute
  * messen ihn dort, wo er steht.
  *
+ * DER SPRUNG NIMMT DIE HERKUNFT MIT (Spezifikation 3.43): `?von=<kennung>`
+ * laesst die Hilfe oben und an der Karte „Zurück zur Seite …“ zeigen. In der
+ * Adresse steht nur die Kennung, nie ein Pfad; die Hilfe schlaegt sie in der
+ * Navigation nach (src/pages/Hilfe.tsx). Die Kennung der Karte ist die des
+ * Menuepunkts, deshalb dient dieselbe fuer beides.
+ *
  * Anlass: Am 28.11.2026 buchte ein Verwalter innerhalb von 17 Minuten erst
  * ein Nachzaehlen und dann zwei Inventuren derselben Getraenke. Wofuer welche
  * Seite da ist, stand nur in der Hilfe.
@@ -18,7 +24,7 @@ export function Seitenzweck({ kennung }: { kennung: Hilfekennung }) {
     <div className="flex flex-col gap-1 text-text-schwach">
       {HILFE[kennung].wozu}
       <p>
-        <Link to={`/hilfe#${kennung}`} className="underline">
+        <Link to={`/hilfe?von=${kennung}#${kennung}`} className="underline">
           Mehr dazu in der Hilfe
         </Link>
       </p>

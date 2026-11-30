@@ -27,7 +27,7 @@ const ANNA: NutzerProfil = {
   aktiv: true,
 }
 
-function baue(rolle: Rolle | null) {
+function baue(rolle: Rolle | null, adresse = '/hilfe') {
   const sitzung: Sitzung = {
     phase: 'bereit',
     profil: rolle === null ? null : { ...ANNA, rolle },
@@ -40,7 +40,7 @@ function baue(rolle: Rolle | null) {
 
   return render(
     <SitzungKontext.Provider value={sitzung}>
-      <MemoryRouter initialEntries={['/hilfe']}>
+      <MemoryRouter initialEntries={[adresse]}>
         <Hilfe />
       </MemoryRouter>
     </SitzungKontext.Provider>,
@@ -500,5 +500,62 @@ describe('Erste Schritte (Umfang)', () => {
     baue('admin')
     expect(screen.getByText(/Die drei Rollen\./)).toBeDefined()
     expect(screen.queryByText(/nicht nur ausgeblendet/)).toBeNull()
+  })
+})
+
+describe('Rückweg zur Seite, von der der Sprung kam (Spezifikation 3.43)', () => {
+  const NAME = 'Zurück zur Seite „Inventur“'
+
+  it('steht über der Überschrift und als Erstes in der Karte, beide zur Inventur', () => {
+    baue('verwalter', '/hilfe?von=inventur')
+
+    const links = screen.getAllByRole('link', { name: NAME })
+    expect(links).toHaveLength(2)
+    for (const link of links) expect(link.getAttribute('href')).toBe('/verwaltung/inventur')
+
+    // Die Laenge ist oben zugesichert; das Tupel sagt es dem Typ.
+    const [oben, inKarte] = links as [HTMLElement, HTMLElement]
+    const ueberschrift = screen.getByRole('heading', { level: 1 })
+    expect(oben.compareDocumentPosition(ueberschrift) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Im Rumpf, nicht in <summary>: Ein Link in der Kopfzeile klappte die Karte zu.
+    expect(karte('inventur').contains(inKarte)).toBe(true)
+    expect(kopfzeile('inventur').contains(inKarte)).toBe(false)
+    const rumpf = karte('inventur').querySelector('summary + div')
+    expect(rumpf?.firstElementChild).toBe(inKarte)
+  })
+
+  it('steht in keiner anderen Karte', () => {
+    baue('verwalter', '/hilfe?von=inventur')
+
+    expect(karte('zaehlung').querySelector('a[href="/verwaltung/inventur"]')).toBeNull()
+    expect(within(karte('zaehlung')).queryByRole('link', { name: /^Zurück zur Seite/ })).toBeNull()
+  })
+
+  it('nennt Name und Pfad aus der Navigation, auch für Nachzählen', () => {
+    baue('verwalter', '/hilfe?von=zaehlung')
+
+    const links = screen.getAllByRole('link', { name: 'Zurück zur Seite „Nachzählen“' })
+    expect(links).toHaveLength(2)
+    const [oben, inKarte] = links as [HTMLElement, HTMLElement]
+    expect(oben.getAttribute('href')).toBe('/verwaltung/zaehlung')
+    expect(karte('zaehlung').contains(inKarte)).toBe(true)
+  })
+
+  it.each([
+    ['ohne Herkunft', '/hilfe'],
+    ['bei unbekannter Kennung', '/hilfe?von=unsinn'],
+    ['bei der Hilfe selbst', '/hilfe?von=hilfe'],
+    ['bei einem Pfad statt einer Kennung', '/hilfe?von=%2Fverwaltung%2Finventur'],
+  ])('fehlt %s', (_fall, adresse) => {
+    baue('verwalter', adresse)
+
+    expect(screen.queryByRole('link', { name: /^Zurück zur Seite/ })).toBeNull()
+  })
+
+  it('fehlt, wenn die Rolle den Punkt nicht sieht', () => {
+    baue('benutzer', '/hilfe?von=inventur')
+
+    expect(screen.queryByRole('link', { name: /^Zurück zur Seite/ })).toBeNull()
   })
 })

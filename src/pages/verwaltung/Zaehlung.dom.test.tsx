@@ -1795,6 +1795,6 @@ describe('Zaehlung — der Buchen-Knopf sperrt, ohne den Fokus zu nehmen (Ruling
     expect(screen.getByText(/Den Bestand einzelner Getränke richtigstellen/).textContent).toMatch(
       /Für das ganze Lager gibt es die Inventur\.$/,
     )
-    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe#zaehlung')
+    expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=zaehlung#zaehlung')
   })
 })

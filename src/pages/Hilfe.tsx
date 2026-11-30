@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
+import { Rueckweg } from '../components/Rueckweg'
 import { Hilfeabschnitt } from '../hilfe/Hilfeabschnitt'
 import type { Kartenzustand } from '../hilfe/Hilfeabschnitt'
 import { Hilfekarte } from '../hilfe/Hilfekarte'
@@ -61,6 +63,19 @@ function istKartenkennung(kennung: string): kennung is Kartenkennung {
  * eine, die die Rolle nicht sieht, tut nichts — Eingabe aus der Adresszeile,
  * keine Warnung noetig.
  *
+ * DER RUECKWEG (Spezifikation 3.43). Wer aus einer Seite hierher springt
+ * („Mehr dazu in der Hilfe“, src/hilfe/Seitenzweck.tsx), bringt `?von=` mit
+ * der Kennung ihres Menuepunkts mit. Die Seite sucht sie unter den Punkten,
+ * die diese Rolle sieht, und zeigt dann „Zurück zur Seite …“ zweimal: ueber
+ * der Ueberschrift wie jeder Rueckweg (3.28), und als Erstes in der Karte
+ * dieses Punkts, weil der Sprung die Karte an die obere Kante legt und der
+ * erste dort aus dem Bild ist. Pfad und Name kommen aus der Navigation, nie
+ * aus der Adresse: Ein `von` von Hand, eine fremde Kennung oder ein Punkt
+ * ueber der eigenen Rolle zeigt schlicht keinen Rueckweg, wie ein Anker, der
+ * keine Karte ist. Kein Sicherheitsthema (die Rechte setzt die Datenbank
+ * durch), aber so fuehrt der Link nie an einen Ort, den das Menue nicht
+ * anbietet.
+ *
  * Ohne Props wie NichtGefunden.tsx: Die Seite liest keine Daten, sie liest
  * Text aus dem Bundle.
  */
@@ -71,6 +86,10 @@ export function Hilfe() {
     // erklaerte das, was die Leserin gerade offen hat.
     (eintrag) => !(eintrag.art === 'punkt' && eintrag.kennung === 'hilfe'),
   )
+  const [parameter] = useSearchParams()
+  const von = parameter.get('von')
+  const herkunft = alleMenuepunkte(eintraege).find((punkt) => punkt.kennung === von)
+  const rueckweg = herkunft && <Rueckweg zu={herkunft.zu} text={`Zurück zur Seite „${herkunft.text}“`} />
   const [hand, setHand] = useState<ReadonlySet<Kartenkennung>>(() => new Set(['einstieg']))
   const [sprung, setSprung] = useState<Kartenkennung | null>(null)
   const [suche, setSuche] = useState('')
@@ -137,6 +156,7 @@ export function Hilfe() {
 
   return (
     <div className="flex flex-col gap-4">
+      {rueckweg}
       <h1 className="text-xl font-semibold">Hilfe</h1>
 
       {/* Wie das Suchfeld der Kasse (Kacheln.tsx): Beschriftung nur fuer
@@ -181,6 +201,7 @@ export function Hilfe() {
               // uebrigen Kennung einen Abschnitt gibt.
               inhalt={HILFE[eintrag.kennung as Hilfekennung]}
               darf={hatMindestensRolle}
+              rueckweg={eintrag === herkunft ? rueckweg : undefined}
               {...karte(eintrag.kennung as Hilfekennung)}
             />
           ) : (
@@ -199,6 +220,7 @@ export function Hilfe() {
                   punkt={punkt}
                   inhalt={HILFE[punkt.kennung as Hilfekennung]}
                   darf={hatMindestensRolle}
+                  rueckweg={punkt === herkunft ? rueckweg : undefined}
                   {...karte(punkt.kennung as Hilfekennung)}
                 />
               ))}

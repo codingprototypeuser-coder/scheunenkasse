@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Menuepunkt, Rolle } from '../lib/navigation'
 import { Hilfekarte } from './Hilfekarte'
 import { Rollenmarken } from './Rollenmarken'
@@ -20,16 +21,24 @@ export interface Kartenzustand {
  * als Block, wo ein `werZusatz` mehr sagt als die Mindestrolle (Abschluss,
  * Preislisten). Die Kennung des Punktes ist die id — und damit der
  * Sprunganker (/hilfe#artikel).
+ *
+ * `rueckweg` steht als Erstes im Rumpf (Spezifikation 3.43): Der Sprung legt
+ * die Karte an die obere Kante, ein Rueckweg ueber der Seitenueberschrift ist
+ * dann aus dem Bild. Im Rumpf und nicht in der Kopfzeile, weil ein Link in
+ * <summary> beim Antippen die Karte zuklappen wuerde.
  */
 export function Hilfeabschnitt({
   punkt,
   inhalt,
   darf,
+  rueckweg,
   ...karte
 }: {
   punkt: Menuepunkt
   inhalt: Abschnittsinhalt
   darf: (rolle: Rolle, ab: Rolle) => boolean
+  /** Der Weg zurueck zur Seite, von der der Sprung kam — nur an deren Karte. */
+  rueckweg?: ReactNode
 } & Kartenzustand) {
   return (
     <Hilfekarte
@@ -38,6 +47,7 @@ export function Hilfeabschnitt({
       kopf={<Rollenmarken ab={punkt.ab} darf={darf} />}
       {...karte}
     >
+      {rueckweg}
       <h3 className="font-medium">Wozu</h3>
       {inhalt.wozu}
 
