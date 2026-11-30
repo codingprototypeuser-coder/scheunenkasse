@@ -723,6 +723,68 @@ export type Database = {
           },
         ]
       }
+      kassenzettel_ki_einstellung: {
+        Row: {
+          aktiv: boolean
+          id: boolean
+          monatslimit_anfragen: number
+          tageslimit_je_nutzer: number
+        }
+        Insert: {
+          aktiv?: boolean
+          id?: boolean
+          monatslimit_anfragen?: number
+          tageslimit_je_nutzer?: number
+        }
+        Update: {
+          aktiv?: boolean
+          id?: boolean
+          monatslimit_anfragen?: number
+          tageslimit_je_nutzer?: number
+        }
+        Relationships: []
+      }
+      kassenzettel_ki_nutzung: {
+        Row: {
+          abgeschlossen_am: string | null
+          ausgabe_tokens: number | null
+          begonnen_am: string
+          eingabe_tokens: number | null
+          ergebnis: string | null
+          id: string
+          modell: string | null
+          nutzer_id: string
+        }
+        Insert: {
+          abgeschlossen_am?: string | null
+          ausgabe_tokens?: number | null
+          begonnen_am: string
+          eingabe_tokens?: number | null
+          ergebnis?: string | null
+          id?: string
+          modell?: string | null
+          nutzer_id: string
+        }
+        Update: {
+          abgeschlossen_am?: string | null
+          ausgabe_tokens?: number | null
+          begonnen_am?: string
+          eingabe_tokens?: number | null
+          ergebnis?: string | null
+          id?: string
+          modell?: string | null
+          nutzer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kassenzettel_ki_nutzung_nutzer_id_fkey"
+            columns: ["nutzer_id"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       kassenzettel_zuordnung: {
         Row: {
           artikel_id: string | null
@@ -1566,6 +1628,18 @@ export type Database = {
         Args: { p_eroeffnung_id: string; p_wechselgeld_cent: number }
         Returns: Json
       }
+      kassenzettel_ki_abschliessen: {
+        Args: {
+          p_ausgabe_tokens: number
+          p_eingabe_tokens: number
+          p_ergebnis: string
+          p_id: string
+          p_modell: string
+        }
+        Returns: undefined
+      }
+      kassenzettel_ki_beginnen: { Args: never; Returns: string }
+      kassenzettel_ki_verfuegbar: { Args: never; Returns: boolean }
       kassenzettel_zuordnungen: {
         Args: { p_lieferant_id: string; p_texte: Json }
         Returns: Json
