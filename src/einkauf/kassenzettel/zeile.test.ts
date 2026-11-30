@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Mengenzeile, Zeilenteil } from './typen'
-import { istKgZeile, leseBetragsfeld, leseMengenzeile, ohneRand, packungAusText, traegtBetrag, zerlegeZeile } from './zeile'
+import { istKgZeile, istStueckpreisZeile, leseBetragsfeld, leseMengenzeile, leseMengenzeileLueckig, ohneRand, packungAusText, traegtBetrag, zerlegeZeile } from './zeile'
 
 // Die Eingaben sind echte Zeilen der Spike-Fixtures (Task 4 des Plans). Wo
 // der Plan nur Name, Cent und eine Marke nennt, gelten die uebrigen Felder
@@ -262,5 +262,66 @@ describe('leseBetragsfeld', () => {
 
   it.each(['3,0', '5', '-0,25', '12345', 'OID'])('%s ist kein Betragsfeld', (feld) => {
     expect(leseBetragsfeld(feld)).toBeNull()
+  })
+})
+
+describe('istStueckpreisZeile', () => {
+  it.each(['50,000 St 1,18', ' 1,000 Stk 0,99', '12,500 Stück 3,45'])('%s ist eine', (z) => {
+    expect(istStueckpreisZeile(z)).toBe(true)
+  })
+
+  it.each(['50 St 1,18', '50,000 St', '50,000 St 1,18 59,21', 'Schraube 50,000 St 1,18', '2 x 1,18', '50,000 St x 1,18'])(
+    '%s ist keine',
+    (z) => {
+      expect(istStueckpreisZeile(z)).toBe(false)
+    },
+  )
+})
+
+describe('Uhrzeit ist kein Betrag', () => {
+  it('09:28.18 und 09:78. 18 tragen keinen Betrag', () => {
+    expect(traegtBetrag('Bon 09:28.18')).toBe(false)
+    expect(zerlegeZeile('Bon 09:78. 18', true)).toBeNull()
+  })
+
+  it('ein Betrag nach Wort und Doppelpunkt bleibt einer', () => {
+    expect(zerlegeZeile('Summe:6,90', true)).toMatchObject({ name: 'Summe', cent: 690 })
+  })
+})
+
+describe('Zeilenrand und verlesene Literangabe', () => {
+  it('liest einen Betrag mit Backslash oder Schraegstrich am Zeilenende', () => {
+    expect(zerlegeZeile('#123456 Mineralwasser 3,50 \\', true)?.cent).toBe(350)
+    expect(zerlegeZeile('Mineralwasser 3,50 1 /', true)?.cent).toBe(350)
+  })
+
+  it('liest einen Betrag mit Schraegstrich und Buchstaben dahinter nicht', () => {
+    expect(zerlegeZeile('Mineralwasser 3,50 /kg', true)).toBeNull()
+    expect(zerlegeZeile('Mineralwasser 3,50 \\ 12', true)).toBeNull()
+  })
+
+  it('liest eine Flaschengroesse mit verlesenem l (] | !) am Betrag nicht als Preis', () => {
+    expect(zerlegeZeile('Testbier 0,33]', true)).toBeNull()
+    expect(zerlegeZeile('Testbier 0,33|', true)).toBeNull()
+    expect(zerlegeZeile('Testbier 0,25!', true)).toBeNull()
+  })
+
+  it('behaelt 0,33 als Preis, wenn Leerraum davor steht oder ein Betrag folgt', () => {
+    expect(zerlegeZeile('Kaugummi 0,33 |', true)?.cent).toBe(33)
+    expect(zerlegeZeile('Testbier 0,33] 11,99', true)?.cent).toBe(1199)
+    expect(zerlegeZeile('Testbier 0,33] 1', true)?.cent).toBe(33)
+  })
+})
+
+describe('leseMengenzeileLueckig', () => {
+  it('liest "N x", verlorenen Text und den Einzelpreis', () => {
+    expect(leseMengenzeileLueckig('5x 20 5 3 11.99')).toEqual({ anzahl: 5, einzelCent: 1199 })
+    expect(leseMengenzeileLueckig('5x 11.99 \\')).toEqual({ anzahl: 5, einzelCent: 1199 })
+  })
+
+  it('lehnt eine Zeile mit einem Wort oder zweitem Betrag in der Mitte ab', () => {
+    expect(leseMengenzeileLueckig('2x Fanta 1,98')).toBeNull()
+    expect(leseMengenzeileLueckig('5x 1,50 3 11.99')).toBeNull()
+    expect(leseMengenzeileLueckig('Fanta 1,98')).toBeNull()
   })
 })

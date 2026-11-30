@@ -7,7 +7,7 @@
 import { istKalendertag } from '../../lib/datetime'
 import { leseDatum, zeilenAus } from './lesen'
 import type { GelesenerZettel, Lesemarke, Vorlage, ZettelPosten } from './typen'
-import { leseBetragsfeld, ohneRand, packungAusText, zerlegeZeile } from './zeile'
+import { leseBetragsfeld, ohneRand, ohneWaehrung, packungAusText, zerlegeZeile } from './zeile'
 
 type Gruppen = Record<string, string | undefined>
 
@@ -152,7 +152,7 @@ function betragNach(zeilen: readonly string[], woerter: readonly string[], nie: 
   for (const wort of woerter) {
     const zeile = zeilen.find((z) => anfang(z).startsWith(wort) && !beginntMit(z, nie))
     if (zeile === undefined) continue
-    return zerlegeZeile(zeile.replace(/\s*(?:EUR|€)\s*$/iu, ''), false)?.cent ?? null
+    return zerlegeZeile(ohneWaehrung(zeile), false)?.cent ?? null
   }
   return null
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
+import { pruefeZettel, stimmtStreng } from './proben'
 import type { ZettelPosten } from './typen'
 
 // Die Erwartungen an die Fixtures stammen aus dem Plan (Task 5): von Hand aus
@@ -210,6 +211,22 @@ describe('leseZettel an synthetischen Zetteln', () => {
     expect(z.summeQuelle).toBe('summenzeile')
   })
 
+  it('liest die Summe mit "EUR" oder "€" hinter dem Betrag (E-P8)', () => {
+    expect(zettel('EUR', 'Cola 2,97', 'Summe: 2,97 EUR').summeCent).toBe(297)
+    expect(zettel('EUR', 'Cola 2,97', 'Summe 2,97 €').summeCent).toBe(297)
+    expect(zettel('EUR', 'Cola 2,97', 'Summe: 2,97 eur').summeQuelle).toBe('summenzeile')
+  })
+
+  it('"EUR" hinter dem Betrag in der Betragszeile direkt nach der Summenzeile', () => {
+    expect(zettel('EUR', 'Cola 2,97', 'SUMME', '2,97 EUR', 'davon Ware 2,97').summeCent).toBe(297)
+  })
+
+  it('die Zeile unter einer Summenzeile mit "EUR" liefert nie die Summe', () => {
+    // Vor E-P8 galt die Folgezeile "Ware: 2,50 EUR" als Ersatz und sperrte die Summe
+    const z = zettel('EUR', 'Cola 2,97', 'Summe: 2,97 EUR', 'Ware: 2,50 EUR')
+    expect(z.summeCent).toBe(297)
+  })
+
   it('eine Summenzeile ohne lesbaren Betrag beendet den Block und ergibt keine Summe', () => {
     const z = zettel('EUR', 'Cola 2,97', 'SUMHE___ ER 188')
     expect(z.posten).toHaveLength(1)
@@ -383,5 +400,108 @@ describe('leseZettel an synthetischen Zetteln', () => {
       vorlage: null,
       geschaeft: null,
     })
+  })
+})
+
+describe('Stueckpreiszeile, wiederholte Zeilensumme und Uhrzeit', () => {
+  const block = (...mitte: string[]) => zettel('Kopf Beispielmarkt', 'Preis in EUR', '1234567890123 Schraube Zink K 59,21', ...mitte, 'Summe 59,21')
+
+  it('Menge mit drei Stellen und Einzelpreis, wiederholte Summe und 0,00-Zeile sind keine Posten', () => {
+    const z = block('50,000 St 1,18', '59,21', '0,00% 0,00')
+    expect(z.posten).toHaveLength(1)
+    expect(z.posten[0]).toMatchObject({ betragCent: 5921, korrektur: null, menge: null })
+    expect(z.summeCent).toBe(5921)
+    expect(z.nichtZugeordnet).toEqual(['50,000 St 1,18', '0,00% 0,00'])
+  })
+
+  it('die Stueckpreiszeile korrigiert nie den Zeilenbetrag (50 mal 1,18 sind nicht 59,21)', () => {
+    const z = block('50,000 St 1,18', '59,21')
+    expect(z.posten[0]?.korrektur).toBeNull()
+    expect(z.posten[0]?.marken).not.toContain('menge_passt_nicht')
+  })
+
+  it('ein anderer Betrag nach der Stueckpreiszeile bleibt ein Posten, die Probe zeigt ihn', () => {
+    const z = block('50,000 St 1,18', '59,27')
+    expect(z.posten.map((p) => p.betragCent)).toEqual([5921, 5927])
+  })
+
+  it('derselbe Betrag ohne Stueckpreiszeile davor bleibt ein Posten (doppelt gekauft)', () => {
+    const z = block('59,21')
+    expect(z.posten.map((p) => p.betragCent)).toEqual([5921, 5921])
+  })
+
+  it('derselbe Betrag mit Namen nach der Stueckpreiszeile bleibt ein Posten', () => {
+    const z = block('50,000 St 1,18', 'Schraube Zink K 59,21')
+    expect(z.posten.map((p) => p.betragCent)).toEqual([5921, 5921])
+  })
+
+  it('eine Stueckpreiszeile mit weiterem Betrag oder ohne Mengenform bleibt, wie sie war', () => {
+    expect(block('50,000 St 1,18 59,21').posten.length).toBeGreaterThan(1)
+    expect(block('50 St 1,18').posten.length).toBeGreaterThan(1)
+  })
+
+  it('eine Uhrzeit mit Punkt vor den Minuten ist kein Betrag', () => {
+    const z = zettel('Kopf Beispielmarkt', 'Bon 25.11.2026 09:28.18', 'Preis in EUR', 'Cola 2,97', 'Summe 2,97')
+    expect(z.posten.map((p) => p.betragCent)).toEqual([297])
+  })
+})
+
+// Synthetische Zettel (kein Foto, keine echten Namen) zu den Regeln fuer
+// Summenzeile mit verlorenem Anfangsbuchstaben, Papierrand und verlorener Mengenzeile.
+describe('Summenzeile mit verlorenem Anfangsbuchstaben', () => {
+  it.each(['Sndsumme', 'SNndsumme', 'zNndsumme', 'ZNdsumme', '=ndsumme', 'ndsumme', 'Endsumme'])('%s ist die Summe', (wort) => {
+    const z = zettel('Testladen', 'Brot 2,00 1', `${wort} € 2,00`)
+    expect(z.summeCent).toBe(200)
+    expect(z.posten).toHaveLength(1)
+  })
+
+  it('Handsumme, Bundsumme oder Wandsumme sind keine Summenzeile', () => {
+    for (const wort of ['Handsumme', 'Bundsumme', 'Wandsumme']) {
+      const z = zettel('Testladen', 'Brot 2,00 1', `${wort} 2,00`)
+      expect(z.summeCent).toBeNull()
+    }
+  })
+})
+
+describe('Mengenzeile mit verlorenem Text (Rechnung als Beleg)', () => {
+  const zeilen = (einzel: string, betrag: string, summe = '67,95') => [
+    'Testladen',
+    'Testbier 0,33]',
+    `5x 20 5 3 ${einzel}`,
+    `#123456 er KASTEN a 11 ${betrag} \\`,
+    '#000900 Pfandflasche 100x0.08 8.00 1',
+    `Endsumme € ${summe}`,
+    'davon Ware EUR : 59.95',
+    'davon Pfand EUR : 8.00',
+  ]
+
+  it('geht die Rechnung auf, ist die Zeile die Menge und der Zettel stimmt', () => {
+    const z = zettel(...zeilen('11.99', '59.95'))
+    expect(z.posten.map((p) => [p.art, p.betragCent])).toEqual([['ware', 5995], ['pfand', 800]])
+    expect(z.posten[0]?.menge).toEqual({ anzahl: 5, einzelCent: 1199, abgeleitet: false })
+    expect(pruefeZettel(z, new Set()).stimmt).toBe(true)
+    expect(stimmtStreng(z)).toBe(true)
+  })
+
+  it('verlesene Ziffer im Posten: keine Mengenzeile, die Probe stimmt nicht', () => {
+    const z = zettel(...zeilen('11.99', '58.95'))
+    expect(z.posten.some((p) => p.betragCent === 1199)).toBe(true)
+    expect(pruefeZettel(z, new Set()).stimmt).toBe(false)
+  })
+
+  it('verlesene Ziffer im Einzelpreis: keine Mengenzeile, die Probe stimmt nicht', () => {
+    const z = zettel(...zeilen('11.89', '59.95'))
+    expect(pruefeZettel(z, new Set()).stimmt).toBe(false)
+  })
+
+  it('ein doppelter Posten faellt an der Summe auf', () => {
+    const rest = zeilen('11.99', '59.95')
+    const z = zettel(...rest.slice(0, 4), rest[3] ?? '', ...rest.slice(4))
+    expect(pruefeZettel(z, new Set()).stimmt).toBe(false)
+  })
+
+  it('ohne Nachbarn mit passendem Betrag bleibt "N x ... P" ein Betrag, kein Verschwinden', () => {
+    const z = zettel('Testladen', 'Testbier 0,33]', '5x 20 5 3 11.99', 'Endsumme 11,99')
+    expect(z.posten.map((p) => p.betragCent)).toEqual([1199])
   })
 })

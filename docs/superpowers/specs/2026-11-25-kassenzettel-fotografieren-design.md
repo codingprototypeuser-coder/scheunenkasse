@@ -233,7 +233,8 @@ Abweichungen von der Planung, die in den Plan für Etappe 2 gehören:
     planen.
 - **Ganzes Foto mit Hintergrund: unbrauchbar** (0 Positionen). Daraus folgt:
   - **E13:** Der automatische Zuschnitt aufs Papier ist Pflicht. Die Probe
-    (zweistufiges Otsu auf einer 256-px-Vorschau, größte helle Fläche) findet
+    (zweistufiges Otsu auf einer 256-px-Vorschau, größte helle Fläche; seit
+    Änderung 3.40 der Spezifikation durch eine Kantenregel ersetzt) findet
     den Zettel; Randreste stören noch, also eng zuschneiden und Störzeichen am
     Zeilenanfang im Parser abstreifen.
   - **E14:** Parser-Regeln aus echten Zetteln:
@@ -386,8 +387,8 @@ Kassenzettel prüfen
 **Bildvorbereitung** — `src/lib/bildvorbereitung.ts`: Dekodieren mit
 `createImageBitmap(…, { imageOrientation: 'from-image' })`, Rückfall über
 eine data-URL (`img-src data:` ist erlaubt); schrittweise verkleinern auf die
-Zielbreite aus dem Spike, Canvas höchstens 6 MP (iOS); Graustufen und
-Kontrast.
+Zielbreite aus dem Spike, Canvas höchstens 6 MP (iOS); Graustufen,
+Kontrast und, seit Änderung 3.40, der Ausgleich der Beleuchtung.
 
 **Hosting** — `vite.config.ts`: `build.rolldownOptions.output.assetFileNames`
 legt die Sprachdatei mit festem Namen in einen gehashten Ordner

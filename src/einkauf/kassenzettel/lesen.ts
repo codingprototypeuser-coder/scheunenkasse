@@ -11,15 +11,18 @@
 
 import { istKalendertag } from '../../lib/datetime'
 import type { GelesenerZettel, Lesemarke, Mengenzeile, ZettelPosten } from './typen'
-import { istKgZeile, leseMengenzeile, mengeImNamen, ohneRand, packungAusText, RAND_VORN, zerlegeZeile } from './zeile'
+import { istKgZeile, istStueckpreisZeile, leseMengenzeile, leseMengenzeileLueckig, mengeImNamen, ohneRand, ohneWaehrung, packungAusText, RAND_VORN, zerlegeZeile } from './zeile'
 
 /**
  * Regel 2: das erste Wort einer Summenzeile. Nach dem Wort kein Buchstabe,
  * damit "Summenkarte" keine ist; nur "gesamt" darf weitergehen
  * (Gesamtbetrag, Gesamtsumme). Das letzte Muster deckt Summe, SUME, SUHHE,
- * SUMHE, Endsumme und das gelesene "Nndsumme".
+ * SUMHE, Endsumme und das gelesene "Nndsumme". Am linken Rand fehlt oder
+ * verlesen sich oft der erste Buchstabe von "Endsumme" ("Sndsumme",
+ * "SNndsumme", "zNndsumme"): vor "nd" stehen bis zu zwei Buchstaben, die einem
+ * E aehneln. Andere ("Handsumme") sind keine Summenzeile.
  */
-const SUMME = /^(?:zu\s*zahlen|gesamt\p{L}*|total|endbetrag|(?:[en]?nd)?s[uü][mhn]{1,3}e)(?!\p{L})/iu
+const SUMME = /^(?:zu\s*zahlen|gesamt\p{L}*|total|endbetrag|(?:[efsznbh]{0,2}nd)?s[uü][mhn]{1,3}e)(?!\p{L})/iu
 
 /** Regel 2: Die Zwischensumme ist weder Summe noch Posten, auch als "Zw.-Summe". */
 const ZWISCHENSUMME = /^zw(?:ischen)?[-.\s]*s[uü][mhn]{1,3}e/iu
@@ -105,13 +108,28 @@ function ohneNamen(name: string): boolean {
 
 /** Regel 2, dritter Punkt (Rulings 2): der Betrag einer Summenzeile, ohne Blockmodus. */
 function summeAb(zeilen: readonly string[], i: number): { cent: number | null; nachlaufAb: number } {
-  const eigen = zerlegeZeile(zeilen[i] ?? '', false)
+  // "Summe: 6,90 EUR": die Waehrung hinter dem Betrag ist kein Steuerkennzeichen (E-P8)
+  const eigen = zerlegeZeile(ohneWaehrung(zeilen[i] ?? ''), false)
   if (eigen !== null) return { cent: eigen.cent, nachlaufAb: i + 1 }
   // Die reine Betragszeile direkt danach: nichts ausser dem Betrag (und Rand).
   const naechste = zeilen[i + 1]
-  const danach = naechste === undefined ? null : zerlegeZeile(naechste, false)
+  const danach = naechste === undefined ? null : zerlegeZeile(ohneWaehrung(naechste), false)
   if (danach !== null && danach.name === '') return { cent: danach.cent, nachlaufAb: i + 2 }
   return { cent: null, nachlaufAb: i + 1 }
+}
+
+/**
+ * Regel 4, zweiter Weg: Eine Mengenzeile, deren Text die Texterkennung
+ * verloren hat ("5x 20 5 3 11.99"), gilt nur, wenn die Zeile davor oder
+ * danach genau Anzahl mal Einzelpreis als Betrag traegt (5 x 11,99 = 59,95).
+ * Ohne diese Rechnung bleibt sie, was sie war: ein Betrag ohne Namen.
+ */
+function bestaetigteLueckigeMenge(zeilen: readonly string[], i: number): Mengenzeile | null {
+  const m = leseMengenzeileLueckig(zeilen[i] ?? '')
+  if (m === null) return null
+  const nachbarn = [zeilen[i - 1], zeilen[i + 1]]
+  const stimmt = nachbarn.some((n) => n !== undefined && zerlegeZeile(n, true)?.cent === m.anzahl * m.einzelCent)
+  return stimmt ? { anzahl: m.anzahl, einzelCent: m.einzelCent, packung: null } : null
 }
 
 /** Regeln 2 bis 7: liest Zeile fuer Zeile bis zum Ende des Warenblocks. */
@@ -120,6 +138,9 @@ function leseBlock(zeilen: readonly string[]): Block {
   const nichtZugeordnet: string[] = []
   let imBlock = false
   let wartend: Wartend | null = null
+  // Index der letzten Stueckpreiszeile ("50,000 St 1,18"); die Betragszeile
+  // direkt danach kann die wiederholte Zeilensumme sein.
+  let stueckpreisAn = -2
 
   // Regel 5: Eine im Block entstandene Namenszeile, die kein Posten nahm,
   // bleibt sichtbar; eine aus dem Kopf verfaellt still.
@@ -156,7 +177,7 @@ function leseBlock(zeilen: readonly string[]): Block {
 
     // Regel 4. Die Mengenzeile gehoert schon zu einem Posten; mit ihr
     // beginnt der Block wie mit dem ersten Betrag (Regel 7).
-    const menge = leseMengenzeile(zeile)
+    const menge = leseMengenzeile(zeile) ?? bestaetigteLueckigeMenge(zeilen, i)
     if (menge !== null) {
       eintraege.push({ art: 'menge', m: menge, i })
       imBlock = true
@@ -167,8 +188,30 @@ function leseBlock(zeilen: readonly string[]): Block {
       continue
     }
 
+    // Mengen- und Einzelpreiszeile unter einem Posten: nie Posten, sichtbar.
+    if (istStueckpreisZeile(zeile)) {
+      nichtZugeordnet.push(zeile)
+      stueckpreisAn = i
+      continue
+    }
+
     // Regel 5
     const teil = zerlegeZeile(zeile, imBlock)
+    if (teil !== null && imBlock && ohneNamen(teil.name) && !teil.artikelnummer) {
+      // Eine Zeile aus nur Betrag, gleich dem letzten Posten und direkt hinter
+      // seiner Stueckpreiszeile, wiederholt dessen Zeilensumme: Sie gehoert
+      // zu ihm. Jeder andere Betrag bleibt ein Posten, die Probe zeigt ihn.
+      const letzter = eintraege.at(-1)
+      if (stueckpreisAn === i - 1 && letzter?.art === 'posten' && teil.cent === letzter.a.posten.betragCent && teil.cent > 0) {
+        letzter.a.zeilen.push(i)
+        continue
+      }
+      // Ein Betrag 0,00 ohne Namen ("0,00% 0,00") aendert keine Summe.
+      if (teil.cent === 0) {
+        nichtZugeordnet.push(zeile)
+        continue
+      }
+    }
     if (teil === null) {
       if (/\p{L}{3,}/u.test(zeile)) {
         verwirf()

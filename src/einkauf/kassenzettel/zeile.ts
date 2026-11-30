@@ -81,8 +81,11 @@ const ANGEKLEBT = /(\d[,.]\d{2})([48])(?=[\s*«»+xX€£|\]{}ß&!]*$)/
  * hinten. Davor keine Ziffer, kein Komma und kein Punkt, damit aus "12345,67"
  * nicht "2345,67" wird; die Grenze von vier Stellen steht damit schon hier.
  * leseZettelbetrag lehnt danach nur noch zwei Vorzeichen zugleich ab.
+ * Ebenso keine Ziffer mit Doppelpunkt davor: "09:28.18" ist eine Uhrzeit,
+ * und aus "78.18" darin wuerde sonst ein Posten. Ein Betrag nach einem
+ * Wort und Doppelpunkt ("Summe:6,90") bleibt lesbar.
  */
-const BETRAG = /(?<![\d,.])-?\d{1,4}[,.]\d{2}-?(?!\d)/g
+const BETRAG = /(?<![\d,.])(?<!\d:)-?\d{1,4}[,.]\d{2}-?(?!\d)/g
 
 /**
  * Wahr, wenn die Zeile einen Betrag nach Regel 6 traegt. Eine nicht-globale
@@ -94,8 +97,14 @@ export function traegtBetrag(zeile: string): boolean {
   return BETRAG_EINMAL.test(zeile)
 }
 
-/** Regel 6: die Stoerzeichen und der Leerraum um ein Steuerkennzeichen, als Quelle fuer mehrere Muster. */
-const STOERZEICHEN = String.raw`[\s*«»+xX€£|\]{}ß&!]`
+/**
+ * Regel 6: die Stoerzeichen und der Leerraum um ein Steuerkennzeichen, als
+ * Quelle fuer mehrere Muster. Backslash und Schraegstrich sind der Rand des
+ * Papiers (Knick, Schatten, Schnittkante), den die Texterkennung als Zeichen
+ * am Zeilenende liest; wie "|" und "]" tragen sie keine Bedeutung. Klammern
+ * fehlen mit Absicht: "(3)" ist eine Angabe, kein Rand.
+ */
+const STOERZEICHEN = String.raw`[\s*«»+xX€£|\]{}ß&!\\/]`
 
 /**
  * Regel 6: Was nach dem Betrag stehen darf. Hoechstens ein Steuerkennzeichen
@@ -118,6 +127,14 @@ const STOERZEICHEN_ALLE = new RegExp(STOERZEICHEN, 'gu')
  * zaehlt nicht: hinter ihr steht l oder L und danach kein Buchstabe.
  */
 const WEITERER_BETRAG = /(?<![\d,.])\d{1,4}[,.]\d{2}(?!\d|\s*[lL](?!\p{L}))/u
+
+/**
+ * Eine Flaschengroesse mit zwei Nachkommastellen, deren "l" als ] | oder !
+ * gelesen wurde, ohne Leerraum am Betrag und danach nur Stoerzeichen. Ab dem
+ * Betrag gematcht. Die Form "0,331" (l als 1) ist keine Betragsform und
+ * faellt schon an BETRAG durch.
+ */
+const LITER_VERLESEN = new RegExp(String.raw`^[01][,.](?:25|33|35|75)[\]|!]${STOERZEICHEN}*$`)
 
 /** Regel 7: eine Ziffernfolge mit 3 oder 4 Stellen hinter dem Betrag. */
 const REST_ZIFFERN = /^\s+\d{3,4}\s*$/
@@ -161,6 +178,11 @@ const OHNE_KOMMA = /\s(\d{3,4})(?!\d)/g
  * Unterstrich, alle roh in der Zeichenklasse. Das Gleichheitszeichen nicht.
  */
 const STRICH_DAVOR = /[-–—−‑‐~_]\s*$/
+
+/** Nimmt "EUR" oder "€" am Zeilenende ab ("Summe: 6,90 EUR" wird "Summe: 6,90"); E-P8. */
+export function ohneWaehrung(zeile: string): string {
+  return zeile.replace(/\s*(?:EUR|€)\s*$/iu, '')
+}
 
 /**
  * Zerlegt eine Zeile in Name und Betrag, oder null, wenn sie keinen Betrag
@@ -212,6 +234,10 @@ export function zerlegeZeile(zeile: string, imBlock: boolean): Zeilenteil | null
   // Regeln 6, 7 und 9: der letzte Betrag mit Komma
   const letzter = [...s.matchAll(BETRAG)].at(-1)
   if (letzter !== undefined) {
+    // Eine gaengige Flaschengroesse, deren "l" als ] | oder ! gelesen wurde und
+    // direkt am Betrag klebt ("Bier 0,33]"), ist ein Volumen und kein Preis.
+    // Mit Leerraum davor ("0,33 |") bleibt es ein Betrag mit Stoerzeichen.
+    if (LITER_VERLESEN.test(s.slice(letzter.index))) return null
     const cent = leseZettelbetrag(letzter[0])
     // Zwei Vorzeichen zugleich ("-0,25-") sind ein Lesefehler, ein Strich
     // davor ist nicht lesbar. Beides ist kein Betrag.
@@ -336,6 +362,19 @@ export function istKgZeile(zeile: string): boolean {
   return /\d+[,.]\d{3}\s*kg/i.test(zeile)
 }
 
+/**
+ * Eine Zeile aus nur Menge mit drei Nachkommastellen, Einheit Stueck und
+ * einem Betrag ("50,000 St 1,18"): Mengen- und Einzelpreiszeile unter einem
+ * Posten. Der Betrag ist der Einzelpreis, und der darf gerundet sein (50 mal
+ * 1,18 sind 59,00, die Zeile kostet 59,21). Sie ist deshalb nie ein Posten
+ * und nie eine Mengenzeile, die den Zeilenbetrag korrigieren duerfte.
+ */
+const STUECKPREIS_ZEILE = /^\d{1,4}[,.]\d{3}\s*(?:stk?|stck|st[üu]ck)\.?\s+\d{1,4}[,.]\d{2}\s*[*«»+xX€£|\]{}ß&!]*$/iu
+
+export function istStueckpreisZeile(zeile: string): boolean {
+  return STUECKPREIS_ZEILE.test(zeile.replace(/\s+/g, ' ').trim().replace(KOMMA_LUECKE, '$1$2$3').replace(RAND_VORN, ''))
+}
+
 /** "6x0,33": N mal ein Volumen mit ein oder zwei Nachkommastellen (Rulings 3). */
 const PACKUNG_MAL = /(?<![\d,.])([1-9]\d{0,2})\s*[xX×*]\s*\d[,.]\d{1,2}(?!\d)/
 
@@ -343,4 +382,25 @@ const PACKUNG_MAL = /(?<![\d,.])([1-9]\d{0,2})\s*[xX×*]\s*\d[,.]\d{1,2}(?!\d)/
 export function packungAusText(text: string): number | null {
   const treffer = KASTEN.exec(text) ?? PACKUNG_MAL.exec(text)
   return treffer === null ? null : Number(treffer[1])
+}
+
+/**
+ * "N x", dazwischen nichts, was ein Wort mit drei Buchstaben waere, und der
+ * Einzelpreis am Ende, danach hoechstens ein Zeichen vom Rand. Gedacht fuer
+ * die Mengenzeile "5x 20er KASTEN a 11,99", von der die Texterkennung das
+ * Wort und das "a" verloren hat ("5x 20 5 3 11.99"). Die Zeile allein ist
+ * zu unsicher, deshalb steht hier nur die Form; angenommen wird sie in
+ * lesen.ts erst, wenn ein Nachbar genau N mal P ausweist.
+ */
+const MENGE_LUECKIG = /^(\d{1,3})\s*[xX×*]\s*([^\n]*?)\s*(?<![\d,.])(\d{1,4}[,.]\d{2})\s*[*«»+xX€£|\]{}ß&!\\/]?$/
+
+export function leseMengenzeileLueckig(zeile: string): { anzahl: number; einzelCent: number } | null {
+  const s = zeile.replace(/\s+/g, ' ').trim().replace(KOMMA_LUECKE, '$1$2$3').replace(RAND_VORN, '')
+  const t = MENGE_LUECKIG.exec(s)
+  if (t === null) return null
+  const mitte = t[2] ?? ''
+  if (/\p{L}{3,}/u.test(mitte) || /\d[,.]\d{2}(?!\d)/.test(mitte)) return null
+  const einzelCent = leseZettelbetrag(t[3] ?? '')
+  const anzahl = Number(t[1])
+  return einzelCent === null || einzelCent <= 0 || anzahl < 1 ? null : { anzahl, einzelCent }
 }
