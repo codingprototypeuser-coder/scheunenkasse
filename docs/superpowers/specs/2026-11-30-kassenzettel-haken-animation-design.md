@@ -113,8 +113,11 @@ eng.
   (Beispiel „Carlsberg AF 0 0% 0.5“ → „Carlsberg“; „24224 1 Carlsberg …“ →
   „Carlsberg“).
 - Nur, wenn dieses Wort mit derselben Suchlogik wie die Liste
-  (`suchwoerter`/`enthaeltAlle`) mindestens ein aktives Getränk findet; sonst
-  beginnt die Suche leer wie heute.
+  (`suchwoerter`/`enthaeltAlle`) eines der Getränke trifft, die
+  `getraenkVorschlaege` für die Zeile vorschlägt; sonst beginnt die Suche leer
+  wie heute. (Nachgezogen nach der Gegenprüfung: Die vorbelegte Suche ersetzt
+  die Vorschläge, und weil die Suche Wortteile findet, zeigte „BIO
+  APFELSCHORLE“ sonst nur „Bionade“ statt des Vorschlags „Apfelschorle“.)
 - Das Wort ist markiert oder löschbar, „Neu anlegen“ steht weiter da (N-15).
 - Gilt für jede Zeile, gleich ob per KI oder auf dem Gerät gelesen.
 

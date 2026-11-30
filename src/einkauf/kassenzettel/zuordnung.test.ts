@@ -154,8 +154,19 @@ describe('suchwortAusZeile (Spez 3.42)', () => {
     expect(suchwortAusZeile('Carlsberg AF', [g('c1', 'Carlsberg', false)])).toBe('')
   })
 
-  it('findet auch ueber die Groesse im Namen nicht mehr als die Liste', () => {
-    // Gesucht wird wie in GetraenkWahl: im Namen mit Groesse, Gross und klein egal.
+  it('Gross und klein egal', () => {
     expect(suchwortAusZeile('PILS 0,5', LISTE)).toBe('PILS')
+  })
+
+  it('ueberspringt Woerter unter drei Buchstaben, auch wenn sie etwas faenden', () => {
+    // „CA“ steckt in „Carlsberg“; mit zwei Buchstaben waere es das Suchwort.
+    expect(suchwortAusZeile('CA Carlsberg 0,5', LISTE)).toBe('Carlsberg')
+  })
+
+  it('verdeckt keinen Vorschlag: trifft das Wort nur ein anderes Getraenk, bleibt die Suche leer', () => {
+    const liste = [g('b1', 'Bionade Holunder'), g('a1', 'Apfelschorle'), g('k1', 'Krombacher Pils')]
+    // „BIO“ steckt in „Bionade“, vorgeschlagen wird aber Apfelschorle.
+    expect(suchwortAusZeile('BIO APFELSCHORLE 0,5', liste)).toBe('')
+    expect(suchwortAusZeile('Bionade Holunder', liste)).toBe('Bionade')
   })
 })

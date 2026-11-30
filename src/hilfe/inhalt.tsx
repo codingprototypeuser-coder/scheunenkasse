@@ -1110,9 +1110,10 @@ export const HILFE = {
           Kassenzettel vom Getränkehaus Friesack und vom Getränkeland Friesack
           werden beim Lesen auf dem Gerät nach dem Aufbau dieser Geschäfte
           gelesen und damit genauer.
-          Ist ein Geschäft mit passendem Namen angelegt, wird es vorgewählt,
-          und daneben steht ein grüner Haken; sonst steht darunter der Name
-          vom Kassenzettel, und „Geschäft neu anlegen“ ist damit vorbelegt.
+          Ist noch kein Geschäft gewählt und eines mit passendem Namen
+          angelegt, wählt das Lesen es vor, und daneben steht ein grüner
+          Haken; ohne passendes Geschäft steht darunter der Name vom
+          Kassenzettel, und „Geschäft neu anlegen“ ist damit vorbelegt.
           Auch neben einem Datum vom Kassenzettel steht ein grüner Haken. Wer
           Geschäft oder Datum ändert, nimmt den Haken weg. Hat das Lesen ein Geschäft vorgewählt, ob am Kassenzettel
           oder aus dem Kopf erkannt, erscheint „Geschäft neu anlegen“ erst,
@@ -1130,11 +1131,13 @@ export const HILFE = {
         <li>
           Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel
           übernommen. Er steht nur bei einem gemerkten Getränk, wenn die Zeile
-          sicher gelesen ist und Anzahl und Preis noch so stehen wie auf dem
-          Kassenzettel. Ein von Hand gewähltes Getränk hat keinen Haken.
+          sicher gelesen ist, Anzahl und Preis noch so stehen wie auf dem
+          Kassenzettel und die Einheit nicht von Hand geändert wurde. Wer die
+          Einheit ändert, nimmt den Haken weg, auch wenn er sie zurückstellt.
+          Ein von Hand gewähltes Getränk hat keinen Haken.
           Selbst errät die App kein Getränk am Namen: „Getränk wählen“ beginnt
           die Suche mit dem ersten Wort der Zeile, etwa „Carlsberg“, wenn es
-          dazu ein Getränk gibt. Mit „Merken“ steht das Getränk beim nächsten
+          zu einem der vorgeschlagenen Getränke passt. Mit „Merken“ steht das Getränk beim nächsten
           Kassenzettel schon da.
         </li>
         <li>

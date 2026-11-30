@@ -1162,6 +1162,8 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       const bild = animation()
       expect(bild).not.toBeNull()
       expect(bild?.getAttribute('aria-hidden')).toBe('true')
+      // Die Bewegung haengt an dieser Klasse (index.css, leseanimation.test.ts).
+      expect(bild?.querySelector('.lesestreifen')).not.toBeNull()
       act(() => antwortKi.loese({ zettel: ZETTEL }))
       await pruefung()
       expect(animation()).toBeNull()
