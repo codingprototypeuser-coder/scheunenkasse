@@ -365,6 +365,170 @@ bei den Secrets der Edge Functions (dieser Weg ist nicht nachgemessen); der
 Lesemodus zeigt es weiter als „gesetzt“. Ein Wechsel des Postfachs braucht das
 nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
 
+#### Kassenzettel mit KI lesen (Spez 3.41)
+
+**Stand 30.11.2026: nichts davon ist durchgespielt.** Die Schritte sind
+geschrieben, nicht gemessen; wo eine erwartete Ausgabe steht, ist sie aus dem
+Bau abgeleitet. Wer sie zum ersten Mal fährt, trägt die gemessenen Werte hier
+nach, wie bei „Mails aus der App“.
+
+**Was mitreist und was nicht.** Die Migration
+`20261201100000_kassenzettel_ki.sql` bringt die Tabellen
+`kassenzettel_ki_einstellung` (genau eine Zeile, Schalter `aktiv` auf `false`,
+Grenzen 15 je Person und Tag und 200 im Monat) und `kassenzettel_ki_nutzung`
+sowie die Funktionen `kassenzettel_ki_verfuegbar`, `kassenzettel_ki_beginnen`
+und `kassenzettel_ki_abschliessen`. **Weder mit `db push` noch mit dem Merge**
+reisen die Edge Function `kassenzettel-lesen` und ihre Secrets
+`ANTHROPIC_API_KEY` und (optional) `KI_MODELL`. Fehlt etwas davon oder steht
+der Schalter aus, liest die Anwendung wie bisher auf dem Gerät; kaputt geht
+dabei nichts.
+
+**Die Funktion neu deployen, wenn sich ihre Grundlage ändert.** Sie bündelt
+`src/lib/kassenzettelki.ts` im Stand ihres Deploys. **Ändert ein Merge diese
+Datei, wird `kassenzettel-lesen` vor dem Merge in dev und prod neu deployt
+(Schritt 2).** Sonst prüfen Browser und Funktion gegen verschiedene Fassungen
+des Vertrags, und Lesungen scheitern am Browser oder an der Funktion; die
+Anwendung fällt dann auf das Gerät zurück („Der KI-Dienst hat nicht
+geantwortet. …“), aber jeder dieser Aufrufe zählt gegen die Grenzen und
+kostet.
+
+**Reihenfolge je Projekt.** In prod nur auf ausdrückliches Wort des
+Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
+
+1. **Migration**, vorher `npm run test:db` in dev (Abschnitt „Der Workflow
+   Datenbanktests“; die Prüfdatei ist `supabase/tests/370_kassenzettel_ki.sql`).
+   Nach prod in zwei Ausflügen wie unter „Mails aus der App“, Schritt 1,
+   mit der einen Version `20261201100000` statt der drei, im Prüfskript also
+   `node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261201100000`.
+   Statt der dortigen Zählung nach dem Push:
+
+   ```sh
+   npx supabase@latest db query --remote=<ref> --read-only -o json "select (select count(*) from supabase_migrations.schema_migrations where version = '20261201100000') as neu, (select count(*) from public.kassenzettel_ki_einstellung) as einstellung, (select bool_or(aktiv) from public.kassenzettel_ki_einstellung) as aktiv, (select count(*) from public.kassenzettel_ki_nutzung) as nutzung"
+   ```
+
+   Erwartet (abgeleitet): `neu 1`, `einstellung 1`, `aktiv false`,
+   `nutzung 0`. Dann die Rechte lesend nachmessen:
+
+   ```sh
+   npx supabase@latest db query --remote=<ref> --read-only -o json "select p.proname, p.prosecdef, p.proconfig::text as config, p.proacl::text as acl from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'kassenzettel_ki_%' order by 1"
+   ```
+
+   Erwartet: drei Zeilen, jede mit `prosecdef` `true` und leerem
+   `search_path` in `config`; in `acl` bei `kassenzettel_ki_verfuegbar` und
+   `kassenzettel_ki_beginnen` außer dem Eigentümer nur `authenticated=X`
+   (kein `service_role`), bei `kassenzettel_ki_abschliessen` nur
+   `service_role=X`. Steht bei einer `anon` oder ein nacktes `=X`
+   (`PUBLIC`), nicht weitermachen. Die Rechte von `service_role` auf den
+   beiden Tabellen sichert `370_kassenzettel_ki.sql` zu; das Abbild zeigt
+   `service_role` nicht.
+
+2. **Funktion deployen.** Ohne Verknüpfung, das Ziel steht im Befehl:
+
+   ```sh
+   export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+   npx supabase@latest functions deploy kassenzettel-lesen --use-api --remote=<ref> --yes
+   ```
+
+   Die JWT-Prüfung des Gateways bleibt **an**: `verify_jwt = true` unter
+   `[functions.kassenzettel-lesen]` in `supabase/config.toml`, nie
+   `--no-verify-jwt`. Gegenprobe ohne Anmeldung und ohne Rumpf:
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://<ref>.supabase.co/functions/v1/kassenzettel-lesen
+   ```
+
+   Erwartet ist die Ablehnung des Gateways, `401` (abgeleitet, nicht
+   gemessen). Kommt `400`, `403`, `503` oder `502`, hat die Anfrage die
+   Funktion erreicht, die JWT-Prüfung ist also aus: Schalter aus (unten,
+   „Rücknahme“), `config.toml` prüfen und neu deployen.
+
+3. **Secrets setzen, dann ohne `--setzen` gegenlesen:**
+
+   ```sh
+   test -s ae_localdocs/anthropic-key && echo vorhanden   # nie den Inhalt ansehen
+   node scripts/ki-konfig.mjs <dev|prod> --setzen
+   node scripts/ki-konfig.mjs <dev|prod>                  # nur lesen
+   ```
+
+   Die Schlüsseldatei legt der Projektinhaber selbst in seinem Terminal an
+   (etwa `pbpaste > ae_localdocs/anthropic-key`, Modus 600; von Git
+   ignoriert). **Nie** `export ANTHROPIC_API_KEY=…` in einer Sitzung mit
+   Claude: Das Kommando stünde im Gesprächsverlauf. **Nie**
+   `supabase secrets set NAME=WERT`: Der Wert stünde in `argv`. Das Skript
+   schickt die Secrets per Management-API und gibt nur Namen und Zustand aus,
+   nie Werte; seine Rückgabewerte stehen in seinem Kopf. `KI_MODELL` braucht
+   es nur, wenn ein anderes Modell als `claude-sonnet-5-5` gelten soll (die
+   Sparoption ist `claude-haiku-5-5`).
+
+4. **Ausgabenlimit beim Anbieter.** In der Konsole von Anthropic ein
+   monatliches Ausgabenlimit für das Konto setzen, Vorschlag **2 $ im Monat**
+   (geschätzt etwa 1 Cent je Bon mit Sonnet, bei 30 Bons rund 0,30 $). Das ist
+   die zweite Sperre neben den Grenzen in der Datenbank: Sie hält auch, wenn
+   der Schlüssel abhandenkommt oder die Grenzen zu hoch gesetzt sind. Konto,
+   Schlüssel und Limit legt der Projektinhaber an; der Weg in der Konsole ist
+   hier nicht nachgemessen.
+
+5. **Dann der Merge.** Er bringt die Oberfläche und den neuen Absatz der
+   Hilfe. Der Schalter steht noch aus; am Bildschirm ändert sich bis Schritt 6
+   sonst nichts.
+
+6. **Einschalten, zuerst in dev.** Nur per SQL, schreibend, mit
+   ausdrücklicher Referenz; in prod nur auf ausdrückliches Wort:
+
+   ```sh
+   export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+   npx supabase@latest db query --remote=<ref> --yes -o json "update public.kassenzettel_ki_einstellung set aktiv = true returning aktiv, tageslimit_je_nutzer, monatslimit_anfragen"
+   ```
+
+   Die Grenzen ändert dieselbe Zeile, etwa
+   `set tageslimit_je_nutzer = 15, monatslimit_anfragen = 200`; null oder
+   weniger lehnt die Tabelle ab. Ein RPC und eine Oberfläche dafür gibt es
+   absichtlich nicht.
+
+7. **Probe, nur in dev** (keine verändernden Tests gegen Produktion; dort ist
+   die erste Lesung eine echte mit einem echten Einkauf). Als Verwalter
+   „Einkauf erfassen“ neu laden: Unter dem Knopf steht „Den Kassenzettel flach
+   hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto wird
+   zum Lesen an einen KI-Dienst geschickt.“ Einen echten Kassenzettel
+   fotografieren: Es steht „Der Kassenzettel wird gelesen …“ ohne Prozent,
+   danach „Kassenzettel prüfen“; nichts übernehmen, „Verwerfen“. Dann lesend:
+
+   ```sh
+   npx supabase@latest db query --remote=<ref> --read-only -o json "select begonnen_am, abgeschlossen_am, modell, eingabe_tokens, ausgabe_tokens, ergebnis from public.kassenzettel_ki_nutzung order by begonnen_am desc limit 5"
+   ```
+
+   Erwartet eine neue Zeile mit `ergebnis` `ok`, dem Modell und
+   Tokenzahlen; der Aufruf erscheint auch in der Konsole des Anbieters.
+   Bleibt `ergebnis` leer, hat die Funktion nicht abgeschlossen: ihr
+   Protokoll im Dashboard lesen (es nennt Code, Status, Dauer und
+   Tokenzahlen, nie Inhalte). Gegenprobe: Schalter aus, Seite neu laden, der
+   Satz endet wieder auf „Das Foto bleibt auf diesem Gerät.“
+
+**Rücknahme.** Der Schalter wirkt sofort und ohne Deploy:
+
+```sh
+npx supabase@latest db query --remote=<ref> --yes -o json "update public.kassenzettel_ki_einstellung set aktiv = false returning aktiv"
+```
+
+Eine neu geladene Seite liest danach auf dem Gerät; eine schon offene, die
+per KI lesen will, bekommt `nicht_aktiv` und fällt auf das Gerät zurück.
+**Könnte der Schlüssel abhandengekommen sein,** ihn zuerst in der Konsole des
+Anbieters widerrufen (das wirkt überall), dann das Secret `ANTHROPIC_API_KEY`
+entfernen, im Dashboard bei den Secrets der Edge Functions (dieser Weg ist
+nicht nachgemessen; `scripts/ki-konfig.mjs` liest und setzt nur, es löscht
+keine Secrets). Ohne Secret antwortet die Funktion `nicht_eingerichtet`, bevor
+sie etwas reserviert.
+
+**Den Verbrauch lesen** (nur lesend, mit ausdrücklicher Referenz):
+
+```sh
+npx supabase@latest db query --remote=<ref> --read-only -o json "select ergebnis, count(*) as aufrufe, sum(eingabe_tokens) as eingabe, sum(ausgabe_tokens) as ausgabe from public.kassenzettel_ki_nutzung where begonnen_am >= date_trunc('month', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin' group by ergebnis"
+```
+
+Jede Zeile zählt gegen die Grenzen, gleich welches Ergebnis: Auch ein
+gescheiterter Aufruf hat Geld gekostet. Zeilen werden nicht gelöscht. Die
+Person steht in `nutzer_id`; die Abfrage oben lässt sie weg.
+
 Verknuepfen und Migrationen anwenden:
 
 ```sh
@@ -1454,6 +1618,32 @@ So eingrenzen:
    Anstoß von Hand, `202`, eine Sekunde später ein neuer `letzter_lauf_am`.
    **Ein alter `letzter_lauf_am` allein ist kein Befund:** Der Zeitplan ruft
    die Funktion nur, wenn etwas fällig ist, und ohne Mails ruht sie tagelang.
+
+**Ein Kassenzettel wird nicht per KI gelesen, oder über der Fortschrittsanzeige
+steht „Der KI-Dienst hat nicht geantwortet. …“ bzw. „Das Limit für das Lesen
+per KI ist erreicht. …“.** Das ist kein Ausfall: Die Anwendung liest dann auf
+dem Gerät weiter, und die Lieferung bleibt erfassbar (Spez F-74,
+Ergänzung 3.41). So eingrenzen:
+
+1. Steht unter dem Knopf „… Das Foto bleibt auf diesem Gerät.“, ist das Lesen
+   per KI für diese Seite aus: Schalter aus, Rolle unter Verwalter, oder die
+   Frage beim Laden ist gescheitert (dann steht in der Konsole ein
+   `console.warn`). Den Schalter lesend prüfen:
+   `select aktiv, tageslimit_je_nutzer, monatslimit_anfragen from public.kassenzettel_ki_einstellung`
+   (mit ausdrücklicher Referenz, wie in 1.1).
+2. Die Konsole des Geräts nennt den Fehlercode (`nicht_aktiv`,
+   `nicht_eingerichtet`, `limit`, `berechtigung`, `bild`, `dienst`,
+   `antwort`, `zeit`), nie Bildinhalt. `nicht_eingerichtet`: Schritt 3 von
+   1.1, „Kassenzettel mit KI lesen“. `limit`: den Verbrauch lesen (1.1); die
+   Grenzen gelten je Kalendertag und Kalendermonat in Berlin und zählen auch
+   gescheiterte Aufrufe. `dienst` oder `zeit` gehäuft: die Statusseite des
+   Anbieters und das Ausgabenlimit in seiner Konsole prüfen; ein erreichtes
+   Ausgabenlimit sieht hier wie `dienst` aus (abgeleitet, nicht gemessen).
+   `antwort` gehäuft: Funktion und Browser prüfen vielleicht gegen
+   verschiedene Fassungen von `src/lib/kassenzettelki.ts`, also Schritt 2 von
+   1.1.
+3. Das Protokoll der Funktion `kassenzettel-lesen` im Dashboard nennt Code,
+   Status, Dauer, Tokenzahlen und Modell, nie Bild, Text oder Schlüssel.
 
 **Kassendifferenz ist unerklaerlich.**
 Zuerst die Zeile „nachtraeglich eingetroffene Bons" im Abschluss ansehen: Ein

@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.20 · Stand 29.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.21 · Stand 30.11.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -51,6 +51,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.18 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Die Anwendung verschickt seit Spezifikation 3.23 Mails an eingeschaltete Verwalter und Admins, über eine Versandfunktion bei Supabase und ein Postfach des Vereins. Die Mails tragen Kopien bestehender Berichte; sie sind keine Belege und ändern keine Buchung. Die Versandfunktion liest nur, was die Datenbank für den Versand freigibt. Sie ist die einzige Ausnahme vom Grundsatz aus Kapitel 3.1, dass es keinen vertrauenswürdigen Programmcode außerhalb der Datenbank gibt (Kapitel 3.6). Der Postausgang ist ein änderbarer Hilfsdatenbestand und keine der gesperrten Buchungstabellen aus Kapitel 3.3. |
 | 0.1.19 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2 („Fachbegriff und Bildschirmwort“) und 2.3: Spezifikation 3.25 führt die Bildschirmwörter „Geschäft“, „Einkauf“ und „Einkaufsdatum“ ein; die zitierten Bildschirmwörter „Einkauf erfassen“ und „Einkauf speichern“ sind nachgezogen. Der Kassenzettel-Leser liest das Datum an der Form und nie aus den TSE-Zeilen; die Prüfseite zeigt das erkannte Geschäft und je Zeile die gelesene Menge. An Buchung, Rechten und Unveränderlichkeit ändert sich nichts. |
 | 0.1.20 | 29.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 3.2: Seit Spezifikation 3.31 hält der Einkaufsbeleg je Position das Pfand und die Nummer des Geschäfts vom Kassenzettel fest und für den ganzen Einkauf das zurückgegebene Leergut. Alle drei sind freiwillig; ein leeres Feld heißt „nicht eingetragen“ und wird nie als 0 geführt, ältere Belege bleiben so. Vom Kassenzettel werden Pfand und Leergut jetzt übernommen; ausgelassen wird nur nicht zugeordnetes Pfand. Die Warensumme des Belegs bleibt Anzahl mal Preis; was bezahlt wurde, rechnet die Beleganzeige. Ein Einkauf lässt sich aus der Liste öffnen. An Rechten und Unveränderlichkeit ändert sich nichts.
+| 0.1.21 | 30.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.1, 3.2, 3.3 und 3.6: Seit Spezifikation 3.41 kann ein KI-Dienst den Kassenzettel lesen, wenn der Systembetreuer das eingeschaltet hat (per Vorgabe aus). Das Foto geht dann zum Lesen an den Anbieter des Sprachmodells; die Anwendung speichert es nicht. Die Lesefunktion ist nach der Versandfunktion für Mails die zweite Ausnahme vom Grundsatz aus Kapitel 3.1; Rolle, Schalter und Grenzen prüft die Datenbank. Neu sind zwei änderbare Hilfstabellen ohne Belegcharakter (Schalter und Grenzen, ein Protokoll der Aufrufe) und drei Datenbankfunktionen. Gebucht wird weiter nur mit „Einkauf speichern“, nach derselben Prüfung und Probe wie bisher. An Buchungen, Rechenwegen und den sechzehn gesperrten Tabellen ändert sich nichts. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -308,7 +309,12 @@ Sollbestand, die Blindzählung (Kapitel 4) bleibt unberührt.
 Verwalter und Admin). Wer im Markt eingekauft hat, kann die Lieferung aus
 einem Foto des Kassenzettels vorbereiten lassen, statt jede Zeile abzutippen.
 Das Foto wird auf dem Gerät gelesen; es verlässt das Gerät nicht und wird
-nicht gespeichert. Danach zeigt „Kassenzettel prüfen“ jede gelesene Zeile und
+nicht gespeichert. Seit Spezifikation 3.41 kann stattdessen ein KI-Dienst
+lesen, wenn der Systembetreuer das eingeschaltet hat; dann steht unter dem
+Knopf „Das Foto wird zum Lesen an einen KI-Dienst geschickt.“, das Foto geht
+zum Anbieter des Sprachmodells, und die Anwendung speichert es ebenfalls
+nicht (Kapitel 3.1 und 3.6). Scheitert der Dienst, liest das Gerät selbst.
+Danach zeigt „Kassenzettel prüfen“ jede gelesene Zeile und
 die **Probe gegen die Endsumme**: die Summe, die auf dem Zettel steht, die
 Summe der gelesenen Zeilen und ihren Unterschied. Jede Zeile wird einem
 Getränk zugeordnet oder weggelassen. Das Pfand einer Zeile, das Leergut und
@@ -370,6 +376,15 @@ wer eine Mail bekommt und was darin steht; die Funktion setzt daraus Text und
 PDF und verschickt über ein Postfach des Vereins. Ihre Grenzen beschreibt
 Kapitel 3.6.
 
+**Eine zweite Ausnahme, seit Spezifikation 3.41.** Für das Lesen von
+Kassenzetteln per KI gibt es eine **Lesefunktion**, ebenfalls ein kleines
+Programm beim Anbieter Supabase. Sie nimmt das Foto vom Gerät einer
+angemeldeten Person entgegen, schickt es an ein Sprachmodell des Anbieters
+Anthropic und gibt die gelesenen Zeilen zurück. Ob die Person das darf, ob das
+Lesen per KI eingeschaltet ist und ob eine Grenze erreicht ist, entscheidet die
+Datenbank; die Funktion entscheidet nichts außer dem Aufruf selbst. Sie hält
+keine Daten und bucht nichts. Ihre Grenzen beschreibt ebenfalls Kapitel 3.6.
+
 **Der Ort der Verarbeitung:**
 
 | Was | Wo |
@@ -378,6 +393,8 @@ Kapitel 3.6.
 | Versandfunktion für Mails (seit 3.23) | beim Anbieter Supabase, im Projekt der Datenbank; wo sie ausgeführt wird, ist nicht festgehalten; keine Datenhaltung |
 | Postfach des Vereins (seit 3.23) | beim Mailanbieter des Vereinspostfachs; der Anbieter ist noch nicht gewählt. Was er von versandten Mails aufbewahrt, regelt er |
 | Postfächer der Empfänger | bei deren Mailanbietern; dorthin gehen die Mails mit dem Bericht als PDF |
+| Lesefunktion für Kassenzettel (seit 3.41) | beim Anbieter Supabase, im Projekt der Datenbank; wo sie ausgeführt wird, ist nicht festgehalten; keine Datenhaltung |
+| Sprachmodell für Kassenzettel (seit 3.41, nur wenn eingeschaltet) | beim Anbieter Anthropic; Ort der Verarbeitung und was er von den Fotos aufbewahrt, regeln seine Bedingungen, und die sind nicht nachgelesen |
 | Frontend-Auslieferung | weltweites Netz des Anbieters Netlify; keine Datenhaltung |
 | Automatische Sicherungen | bei GitHub; Speicherort nicht bekannt |
 | Abzug nach der Veranstaltung | außerhalb beider Anbieter, Ablageort nicht festgelegt (**L2**) |
@@ -429,7 +446,8 @@ Die Anwendung nennt vor dem Übernehmen, was übernommen wird und was nicht
 Unterschied aber nicht fest: Am Einkaufsbeleg steht nur, was als Lieferung gebucht ist. Ein
 Zettel ergibt genau eine Lieferung; steht dasselbe Getränk mehrmals darauf,
 wird es auf den Cent genau zu einer Position zusammengefasst, gerundet wird
-nicht. Das Foto wird nicht aufbewahrt. Papier und Beleg finden weiter über
+nicht. Das Foto wird von der Anwendung nicht aufbewahrt, auch nicht, wenn es
+per KI gelesen wurde (seit Spezifikation 3.41). Papier und Beleg finden weiter über
 Lieferant und Lieferdatum zusammen (**L6**).
 
 Auch der Einkaufsbeleg ist nach dem Buchen unveränderlich. Eine Fehlbuchung
@@ -528,6 +546,21 @@ selbst fest; eine spätere Änderung an einer Zuordnung berührt keinen
 gebuchten Einkaufsbeleg. Die Tabelle steht deshalb nicht auf der Liste der
 geschützten Tabellen oben, und der Abgleich `vd:abgleich` (Kapitel 3.7) bleibt
 unberührt.
+
+**Schalter und Protokoll des Lesens per KI** (seit Spezifikation 3.41). Zwei
+weitere Hilfstabellen gehören zum Lesen von Kassenzetteln per KI.
+`kassenzettel_ki_einstellung` hält in genau einer Zeile, ob das Lesen per KI
+eingeschaltet ist, und die beiden Grenzen (Aufrufe je Person und Tag, Aufrufe
+im Monat insgesamt); geändert wird sie nur vom Systembetreuer per
+Datenbankbefehl. `kassenzettel_ki_nutzung` hält je Aufruf des KI-Dienstes
+fest, wer ihn wann begonnen hat, wann er endete, mit welchem Modell, wie
+viele Tokens er brauchte und ob er gelang; Foto und gelesener Text stehen
+nicht darin. Die Zeile entsteht unmittelbar vor dem Aufruf und wird danach
+einmal abgeschlossen. Beide sind **kein Beleg und kein Teil einer Buchung**:
+Was gelesen wurde, wird erst über die Prüfung und „Einkauf speichern“ zu
+einem Einkaufsbeleg, wie bei einem auf dem Gerät gelesenen Zettel. Sie stehen
+deshalb nicht auf der Liste der geschützten Tabellen oben, und der Abgleich
+`vd:abgleich` bleibt unberührt.
 
 Der **Preisstand selbst** (`preisliste_position`) ist dagegen gesperrt — ein
 Preis wird angehängt und nie überschrieben. Bei den Preisübersteuerungen hat die
@@ -694,8 +727,9 @@ Adressen bleibt ausgeschlossen. An der Grenze dieses Kapitels ändert das
 nichts: Die Texterkennung liest nur, Rechte setzt weiter allein die Datenbank
 durch.
 
-**Die Versandfunktion für Mails ist die einzige Ausnahme vom Grundsatz aus
-Kapitel 3.1** (seit Spezifikation 3.23). Sie ist das erste und einzige Stück
+**Die Versandfunktion für Mails ist die erste von zwei Ausnahmen vom
+Grundsatz aus Kapitel 3.1** (seit Spezifikation 3.23; die zweite, die
+Lesefunktion für Kassenzettel, steht weiter unten). Sie war das erste Stück
 Programmcode außerhalb der Datenbank, dem die Datenbank etwas anvertraut. Die
 Passwort-Rücksetzung ist keine solche Ausnahme: Den Rücksetzcode nimmt eine
 Funktion **in** der Datenbank entgegen, verschickt wird dabei nichts. Die Grenzen der
@@ -736,6 +770,45 @@ der Datenbank sie nicht freigibt; das prüft das Einrichtungsskript bei jedem
 Lauf und bricht sonst ab. Der Schlüssel, der dort für Sekundenbruchteile steht,
 löst nur das Abarbeiten der Mails aus, die die Datenbank selbst eingereiht hat.
 Er trägt keinen Inhalt und keinen Empfänger.
+
+**Die Lesefunktion für Kassenzettel ist die zweite Ausnahme** (seit
+Spezifikation 3.41, per Vorgabe ausgeschaltet). Anders als die
+Versandfunktion wird sie von Personen aufgerufen, vom Gerät eines Verwalters
+oder Admins. Ihre Grenzen:
+
+- Sie nimmt nur Anfragen einer angemeldeten Person an; das prüft der Anbieter
+  vor der Funktion. Bevor sie das Sprachmodell aufruft, fragt sie mit der
+  Anmeldung dieser Person die Datenbankfunktion `kassenzettel_ki_beginnen`.
+  Diese prüft die Rolle (Verwalter und Admin), ob das Lesen per KI
+  eingeschaltet ist und ob die Grenze der Person für den Tag oder die Grenze
+  aller für den Monat erreicht ist, und legt erst dann die Zeile im Protokoll
+  an. Jeder Aufruf zählt, auch ein gescheiterter. Gleichzeitige Aufrufe
+  werden dabei hintereinander geprüft, sodass zwei Geräte eine Grenze nicht
+  gemeinsam überschreiten.
+- Mit dem Dienstzugang ruft sie nur `kassenzettel_ki_abschliessen`, die außer
+  ihr niemand aufrufen darf, auch kein Admin, und die nur das Ende eines
+  Aufrufs vermerkt. Ob sie eingeschaltet ist, sagt den Geräten die dritte
+  Funktion, `kassenzettel_ki_verfuegbar`. **Auch hier zieht ihr eigener
+  Programmcode die Grenze, nicht ein Recht der Datenbank:** Der Dienstzugang
+  dürfte mehr. Geändert wird sie nur über den Weg aus Kapitel 3.7 und ein
+  eigenes Verteilen durch den Systembetreuer.
+- Sie entscheidet nichts. Was sie vom Sprachmodell zurückbekommt, gilt als
+  nicht vertrauenswürdig: Die Funktion und danach das Gerät prüfen jede
+  Antwort auf Form und Wertebereich und verwerfen sie ganz, wenn etwas nicht
+  passt. Dann liest das Gerät selbst. Ob ein gelesener Zettel stimmt, zeigt
+  wie bisher die Probe gegen die Endsumme, und gebucht wird nur von Hand.
+- Der Schlüssel zum Anbieter des Sprachmodells liegt als Geheimnis der
+  Funktion beim Anbieter Supabase und in einer lokalen Datei des
+  Systembetreuers, die nie ins Repository gelangt. Er steht nicht im
+  Programmcode, nicht in der Oberfläche und nicht in der Datenbank. Das Konto
+  beim Anbieter des Sprachmodells ist ein weiteres Anbieterkonto im Sinne von
+  Kapitel 5.1; ein Ausgabenlimit dort begrenzt die Kosten zusätzlich.
+- Ihre Protokolle nennen weder Foto noch gelesenen Text noch Schlüssel.
+
+Die beiden Tabellen des Lesens per KI (Kapitel 3.3) tragen für angemeldete
+Nutzer **gar kein Recht**, wie `kassenzettel_zuordnung`; gelesen und geschrieben werden sie nur über die
+drei Funktionen. Den Schalter und die Grenzen ändert nur der
+Systembetreuer per Datenbankbefehl; einen Knopf dafür gibt es nicht.
 
 **Hier endet der Schutz, und das ist die wichtigste Aussage dieses Kapitels.**
 Wer den Verwaltungszugang zur Datenbank besitzt, kann die Sperre aus Kapitel 3.3

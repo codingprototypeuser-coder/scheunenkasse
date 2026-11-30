@@ -514,3 +514,13 @@ pfadweise, dass `'unsafe-eval'` nicht nötig ist). Alles liegt unter
 - Deploy: Migrationen nach prod vor dem Merge, Workflow „Datenbanktests“,
   Strukturabgleich, live am App-Chunk messen, Smoke „CSP erlaubt
   WebAssembly“.
+
+## Nachtrag 30.11.2026: Lesen per KI (Spezifikation 3.41)
+
+Die Zusicherung „Das Foto bleibt auf diesem Gerät.“ (Etappe 2) gilt seit 3.41
+nur noch, solange das Lesen per KI ausgeschaltet ist. Ist es eingeschaltet,
+geht das ganze Foto über die Edge Function `kassenzettel-lesen` an ein
+Sprachmodell; der Satz unter dem Knopf lautet dann „Das Foto wird zum Lesen an
+einen KI-Dienst geschickt.“ Die Texterkennung dieses Entwurfs bleibt der
+Rückfall bei jedem Fehler des Dienstes. Maßgeblich ist die Spezifikation
+(Änderung 3.41, Ergänzung 3.41 zu F-74, Abschnitt 6 „Lesen per KI“).

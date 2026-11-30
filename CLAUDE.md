@@ -83,9 +83,9 @@ Guard — nie durch die Oberflaeche.
   sie beruehrt: `node scripts/auth-konfig.mjs prod` (Runbook 1.1). Wer nur den
   Hook schaltet, baut ein Projekt, das beim dritten Ruecksetzversuch eines
   Abends versagt.
-- **Die Edge Function `mail-versand` ist die einzige Ausnahme vom Grundsatz**
-  (Spezifikation 3.23, seit 28.11.2026; der Hook oben laeuft in der
-  Datenbank und ist keine). Sie ist Code ausserhalb der Datenbank mit einem
+- **Die Edge Function `mail-versand` ist die erste von zwei Ausnahmen vom
+  Grundsatz** (Spezifikation 3.23, seit 28.11.2026; der Hook oben laeuft in der
+  Datenbank und ist keine; die zweite ist `kassenzettel-lesen`, unten). Sie ist Code ausserhalb der Datenbank mit einem
   Geheimnis (SMTP-Passwort), und deshalb ist sie eng geschnitten: Sie
   **entscheidet nichts** ausser der dev-Liste (naechster Punkt). Empfaenger,
   Anlass und Zahlen kommen allein aus `public.mail_abholen`, Texte und PDF
@@ -116,6 +116,34 @@ Guard — nie durch die Oberflaeche.
   PostgREST `net` oder `cron` ausliefert: Die Rechte von `pg_net` im Schema
   `net` sind Supabase-Vorgabe und fuer `postgres` nicht entziehbar, der
   Schutz ist allein, dass dorthin kein Weg von aussen fuehrt.
+- **Die Edge Function `kassenzettel-lesen` ist die zweite Ausnahme**
+  (Spezifikation 3.41, Lesen per KI). Sie hält ein Geheimnis
+  (`ANTHROPIC_API_KEY`) und den Dienstschlüssel und **entscheidet nichts außer
+  dem Aufruf**: Wer lesen darf, ob der Schalter an ist und ob eine Grenze
+  erreicht ist, sagt allein `public.kassenzettel_ki_beginnen`. Die Antwort des
+  Modells ist nicht vertrauenswürdig; `pruefeKiAntwort` prüft sie in der
+  Funktion und noch einmal im Browser. Mit dem Dienstschlüssel ruft sie nur
+  `public.kassenzettel_ki_abschliessen` (`revoke all ... from public, anon,
+  authenticated`, genau ein `grant execute ... to service_role`); auch hier
+  zieht die Grenze der Code der Funktion. Wer ihr eine eigene Regel gibt (eine
+  Rolle, eine Grenze, einen Satz), baut den Fehler, den diese Ausnahme
+  ausschließen soll.
+- **Wo ihr Guard steht:** Anders als `mail-versand` rufen sie Personen. Die
+  JWT-Prüfung des Gateways ist **an** (`verify_jwt = true` unter
+  `[functions.kassenzettel-lesen]`), und die Funktion ruft
+  `kassenzettel_ki_beginnen` mit dem Token des Aufrufers, nie mit dem
+  Dienstschlüssel. Erst deren Kennung erlaubt den Modellaufruf. Die
+  Datenbankfehler bildet sie am SQLSTATE-Code ab, nie am Satz, und antwortet
+  nur mit Codes aus `KiFehler`. Schalter und Grenzen setzt nur SQL nach dem
+  Runbook, nie ein RPC. Protokolle nennen nie Bildbytes, Modelltext, Schlüssel
+  oder Token.
+- Ihre Secrets (`ANTHROPIC_API_KEY`, optional `KI_MODELL`) setzt **nur**
+  `node scripts/ki-konfig.mjs <dev|prod> --setzen`, per `fetch` an die
+  Management-API; nie `supabase secrets set NAME=WERT`. Den Schlüssel liest das
+  Skript aus `ae_localdocs/anthropic-key` und gibt ihn nie aus; die Datei wird
+  sonst von niemandem geöffnet (höchstens `test -s`). Funktion und Secrets
+  reisen weder mit einer Migration noch mit dem Merge (Runbook 1.1,
+  „Kassenzettel mit KI lesen“).
 
 ## Geld und Zeit
 
@@ -215,6 +243,17 @@ im Stand ihres Deploys. Ändert ein Merge eines dieser Module,
 App“, Schritt 2). Sonst scheitern ihre Mails mit „Die Daten dieser Mail passen
 nicht zur Versandfunktion.“; sie zählen als Fehlversuch und kommen nach dem
 Redeploy mit „Erneut versuchen“ zurück (Abschlussdurchsicht I-1, 28.11.2026).
+
+`supabase/functions/kassenzettel-lesen/` importiert aus `src/`
+ausschließlich `src/lib/kassenzettelki.ts`, **mit Endung `.ts`**; die Datei
+selbst importiert nichts und trägt keinen Bildschirmsatz (ihr Auftrag geht an
+das Modell). `scripts/funktion-importe.mjs` hält auch diese Liste fest.
+Geprüft wird mit
+`deno check|test --frozen --config supabase/functions/kassenzettel-lesen/deno.json`.
+**Auch sie reist nicht mit dem Merge:** Ändert ein Merge
+`src/lib/kassenzettelki.ts`, wird `kassenzettel-lesen` **vor** dem Merge in
+dev und prod neu deployt, sonst prüfen Browser und Funktion gegen
+verschiedene Fassungen des Vertrags.
 
 `src/druck/` ist die Hülle der Druckseiten und importiert nur `components/`
 und `lib/`. Die Druckseiten selbst liegen unter `src/pages/druck/`; sie
