@@ -14,10 +14,11 @@ import {
   sperrgruende,
   startZustand,
   uebernahmeZeilen,
+  vomZettelUebernommen,
   zeilenStatus,
 } from './pruefen'
 import type { PruefAktion, PruefZustand } from './pruefen'
-import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
+import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant, ZettelPosten } from './typen'
 import { SPERRSATZ, uebernimm } from './uebernahme'
 import type { Uebernahme, UebernahmeSperre } from './uebernahme'
 import { leseZettelMitVorlagen } from './wahl'
@@ -878,5 +879,72 @@ describe('Pfand, Leergut und Nummer (Spez 3.31)', () => {
 
     const weggelassen = fuehreAus(erkannt, { art: 'weglassen', nr: 0 })
     expect(pfandOhneZeile(weggelassen, MIT_LEERGUT)).toBe(true)
+  })
+})
+
+describe('vomZettelUebernommen (Spez 3.42)', () => {
+  // Eine Ware 2 x 1,55 = 3,10, sicher gelesen; ohne Menge 1 x Betrag.
+  const ware = (teil: Partial<ZettelPosten> = {}): ZettelPosten => ({
+    nr: 0, text: 'Carlsberg AF 0 0% 0.5', roh: 'Carlsberg AF 0 0% 0.5', art: 'ware', betragCent: 310,
+    menge: { anzahl: 2, einzelCent: 155, abgeleitet: false }, korrektur: null, gehoertZu: null,
+    packungsvorschlag: null, marken: [], artikelnummer: '24224', ...teil,
+  })
+  const zettelMit = (posten: ZettelPosten): GelesenerZettel => ({
+    kopf: [], posten: [posten], nichtZugeordnet: [], summeCent: posten.betragCent, summeQuelle: 'summenzeile',
+    davon: { wareCent: null, pfandCent: null }, datum: null, vorlage: null, geschaeft: null,
+  })
+  /** Die eine Zeile, gemerkt auf g1 (Pils) wie nach der Antwort der Zuordnungen. */
+  const gemerkteZeile = (posten: ZettelPosten, ...danach: PruefAktion[]) => {
+    const z = fuehreAus(
+      start(zettelMit(posten)),
+      anwenden('l1', [gemerkt('carlsberg', 'g1', 1)], ['carlsberg']),
+      ...danach,
+    )
+    return z.zeilen[0]!
+  }
+
+  it('wahr bei gemerktem Getraenk, sicher gelesen und Werten vom Bon', () => {
+    expect(vomZettelUebernommen(gemerkteZeile(ware()), ware())).toBe(true)
+  })
+
+  it('wahr auch ohne Menge: 1 x Betrag ist der Wert vom Bon', () => {
+    const p = ware({ menge: null })
+    expect(vomZettelUebernommen(gemerkteZeile(p), p)).toBe(true)
+  })
+
+  it('falsch bei einem von Hand gewaehlten Getraenk', () => {
+    const z = fuehreAus(start(zettelMit(ware())), anwenden('l1', [], [null]), waehle(0, 'g1', { art: 'flasche' }))
+    expect(z.zeilen[0]!.herkunft).toBe('hand')
+    expect(vomZettelUebernommen(z.zeilen[0]!, ware())).toBe(false)
+  })
+
+  it('falsch ohne Getraenk und bei weggelassener Zeile', () => {
+    const offen = fuehreAus(start(zettelMit(ware())), anwenden('l1', [], [null])).zeilen[0]!
+    expect(vomZettelUebernommen(offen, ware())).toBe(false)
+    const weg = gemerkteZeile(ware(), { art: 'weglassen', nr: 0 })
+    expect(vomZettelUebernommen(weg, ware())).toBe(false)
+    const immerWeg = fuehreAus(start(zettelMit(ware())), anwenden('l1', [gemerkt('carlsberg', null, null)], ['carlsberg'])).zeilen[0]!
+    expect(vomZettelUebernommen(immerWeg, ware())).toBe(false)
+  })
+
+  it('kein Haken mit Lesemarke', () => {
+    for (const marke of ['ki_unsicher', 'menge_passt_nicht', 'posten_passt_nicht'] as const) {
+      const p = ware({ marken: [marke] })
+      expect(vomZettelUebernommen(gemerkteZeile(p), p), marke).toBe(false)
+    }
+  })
+
+  it('falsch nach einer Einheit von Hand', () => {
+    const z = gemerkteZeile(ware(), { art: 'einheitSetzen', nr: 0, einheit: { art: 'kasten' } })
+    expect(vomZettelUebernommen(z, ware())).toBe(false)
+  })
+
+  it('Haken folgt den Feldern: geaendert weg, zurueckgeaendert wieder da', () => {
+    const p = ware()
+    expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'anzahlText', nr: 0, text: '3' }), p)).toBe(false)
+    expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'anzahlText', nr: 0, text: '3' }, { art: 'anzahlText', nr: 0, text: '2' }), p)).toBe(true)
+    expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'preisText', nr: 0, text: '1,65' }), p)).toBe(false)
+    expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'preisText', nr: 0, text: '1.55' }), p)).toBe(true)
+    expect(vomZettelUebernommen(gemerkteZeile(p, { art: 'anzahlText', nr: 0, text: '' }), p)).toBe(false)
   })
 })

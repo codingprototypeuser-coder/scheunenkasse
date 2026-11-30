@@ -7,7 +7,7 @@ import { Knopf } from '../../components/Knopf'
 import { artikelName } from '../../lib/artikelname'
 import { leseGanzzahl } from '../../lib/ganzzahl'
 import { anzahlBeschriftung, EINHEIT_NAME, preisBeschriftung, sichtbareEinheit, zugangSatz } from '../einheit'
-import { zeilenStatus } from './pruefen'
+import { vomZettelUebernommen, zeilenStatus } from './pruefen'
 import type { PruefAktion, ZeilenWahl } from './pruefen'
 import type { ZettelGetraenk, ZettelPosten } from './typen'
 
@@ -64,14 +64,23 @@ export function ZettelZeile({
   return (
     <li className="flex flex-col gap-2 border-b border-rand pb-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        {/* Das Wort traegt den Status; der Haken bei „Erkannt“ ist das einzige
-            Statussymbol des Hauses und aria-hidden (Brief, N-16). */}
-        <span className="inline-flex items-center gap-1 font-semibold">
-          {status === 'erkannt' && <Hakensymbol />}
-          {wort}
-        </span>
+        {/* Das Wort traegt den Status (N-16). Den Haken gibt es seit Spez 3.42
+            nicht mehr am Wort, sondern hinter dem Getraenk, und nur, wenn die
+            Zeile so dasteht, wie sie vom Kassenzettel kam
+            (vomZettelUebernommen); ein von Hand gewaehltes Getraenk zeigt
+            „Erkannt“ ohne Haken. Der Haken ist aria-hidden, sein Sinn steht
+            als nur hoerbarer Text daneben. */}
+        <span className="font-semibold">{wort}</span>
         {wahl !== null && (
-          <span>{getraenk === null ? 'Kein Getränk gewählt' : artikelName(getraenk.bezeichnung, getraenk.groesse)}</span>
+          <span className="inline-flex items-center gap-1">
+            <span>{getraenk === null ? 'Kein Getränk gewählt' : artikelName(getraenk.bezeichnung, getraenk.groesse)}</span>
+            {vomZettelUebernommen(wahl, posten) && (
+              <>
+                <Hakensymbol />
+                <span className="sr-only">vom Kassenzettel übernommen</span>
+              </>
+            )}
+          </span>
         )}
         <span className="ml-auto">
           <Betrag cent={wahl === null ? posten.betragCent : zeilenbetrag(wahl)} />

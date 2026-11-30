@@ -72,13 +72,36 @@ function zeige(teil: Partial<Props> & Pick<Props, 'posten'>) {
 const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLInputElement
 
 describe('ZettelZeile', () => {
+  it('Spez 3.42: gemerkt und sicher gelesen steht der Haken rechts am Getränknamen, das Wort ohne Haken', () => {
+    const gemerkt: PruefAktion = {
+      art: 'zuordnungenAnwenden',
+      lieferantId: 'l1',
+      antwort: {
+        schluessel: ['milchmischgetraenk', 'biohaferdrink', 'jacobskraenkraeftig', 'mineralwasserstill'],
+        zuordnungen: [{ schluessel: 'mineralwasserstill', zetteltext: 'Mineralwasser still', artikelId: 'g2', gebindeGroesse: 1, geaendertAm: '2026-11-20T18:00:00Z', geaendertVon: 'Anna' }],
+      },
+      getraenke: [G1, G2],
+    }
+    const wahl = wahlNach(3, gemerkt)
+    expect(wahl.herkunft).toBe('gemerkt')
+    const { zeile } = zeige({ posten: posten(3), wahl, getraenk: G2, gemerktVon: 'Anna' })
+    const name = within(zeile).getByText('Mineralwasser still 1,5 l')
+    const haken = name.parentElement?.querySelector('svg.text-erfolg')
+    expect(haken).not.toBeNull()
+    expect(haken?.getAttribute('aria-hidden')).toBe('true')
+    // Der Haken steht hinter dem Namen, nicht vor dem Statuswort.
+    expect(name.compareDocumentPosition(haken!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(zeile).getByText('Erkannt').querySelector('svg')).toBeNull()
+    expect(within(zeile).getByText('vom Kassenzettel übernommen').classList.contains('sr-only')).toBe(true)
+  })
+
   it('zeigt eine offene Zeile mit Wort, gelesenem Text und Betrag', () => {
     const { zeile } = zeige({ posten: posten(3), wahl: wahlNach(3) })
     expect(within(zeile).getByText('Offen')).toBeDefined()
     expect(within(zeile).getByText('Kein Getränk gewählt')).toBeDefined()
     expect(within(zeile).getByText('Gelesen: Mineralwasser still')).toBeDefined()
     expect(zeile.textContent).toMatch(/0,38\s€/)
-    // Nur „Erkannt“ traegt den Haken (das Symbol ist aria-hidden).
+    // Ohne Getraenk kein Haken (Spez 3.42).
     expect(zeile.querySelector('svg.text-erfolg')).toBeNull()
     // Felder gibt es erst mit einem Getraenk.
     expect(screen.queryByRole('group', { name: 'Einheit' })).toBeNull()
@@ -104,14 +127,16 @@ describe('ZettelZeile', () => {
     expect(screen.getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
   })
 
-  it('zeigt „Erkannt“ mit Haken, Getränkename und Feldern', () => {
+  it('zeigt „Erkannt“ ohne Haken bei einem von Hand gewählten Getränk, Getränkename und Felder', () => {
     const { zeile } = zeige({
       posten: posten(3),
       wahl: wahlNach(3, waehle(3, G1, { art: 'flasche' })),
       getraenk: G1,
     })
     expect(within(zeile).getByText('Erkannt')).toBeDefined()
-    expect(zeile.querySelector('svg.text-erfolg')).not.toBeNull()
+    // Spez 3.42: Von Hand eingetragen hat es der Mensch, nicht der Bon.
+    expect(zeile.querySelector('svg.text-erfolg')).toBeNull()
+    expect(within(zeile).queryByText('vom Kassenzettel übernommen')).toBeNull()
     expect(within(zeile).getByText('Pils 0,5 l')).toBeDefined()
     const einheit = within(screen.getByRole('group', { name: 'Einheit' }))
     expect(einheit.getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['kasten', 'flasche', 'packung'])
