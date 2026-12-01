@@ -32,6 +32,14 @@ export interface Festpreisaenderung {
 }
 
 /**
+ * Die Grenzen aus der Formpruefung von public.festpreise_speichern
+ * (Migration 20261201150100): '^(0|[1-9][0-9]{0,6})$', also 0 bis 9 999 999.
+ * Dieselbe Obergrenze traegt uebernahme.ts fuer Einkaufspreise.
+ */
+const KLEINSTER_FESTPREIS_CENT = 0
+const HOECHSTER_FESTPREIS_CENT = 9_999_999
+
+/**
  * Die Aenderungen gegenueber dem geladenen Stand.
  *
  * VERGLICHEN WERDEN GEPARSTE CENT, NIE DER TEXT: „2“ und „2,00“ gegen 200 sind
@@ -47,6 +55,14 @@ export interface Festpreisaenderung {
  * Die Reihenfolge folgt `stand`, damit Zaehler und Auftrag stabil bleiben.
  * `unlesbar` nennt die artikelIds der Felder, die sich nicht lesen lassen;
  * solange es welche gibt, darf die Seite nicht senden.
+ *
+ * UNLESBAR HEISST AUCH: AUSSERHALB DESSEN, WAS DIE DATENBANK ANNIMMT.
+ * leseGeldfeld laesst ein Minus und alles bis MAX_CENT durch; die
+ * Formpruefung von festpreise_speichern nimmt nur 0 bis 9 999 999 ohne
+ * Vorzeichen. Ein solcher Wert scheiterte sonst als SK141 („Bitte die Seite
+ * neu laden“), Neuladen verwuerfe alle Eingaben, und derselbe Wert scheiterte
+ * wieder. Hier faellt er vor dem Senden auf, am Feld. Praezedenz fuer das
+ * Minus: Bezahlen.tsx weist `cent < 0` selbst ab.
  */
 export function aenderungenAus(
   stand: readonly FestpreisStand[],
@@ -60,7 +76,11 @@ export function aenderungenAus(
     if (text === undefined) continue
 
     const gelesen = leseGeldfeld(text)
-    if (!gelesen.ok) {
+    if (
+      !gelesen.ok ||
+      (gelesen.cent !== null &&
+        (gelesen.cent < KLEINSTER_FESTPREIS_CENT || gelesen.cent > HOECHSTER_FESTPREIS_CENT))
+    ) {
       unlesbar.push(zeile.artikelId)
       continue
     }

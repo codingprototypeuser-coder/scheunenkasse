@@ -63,6 +63,19 @@ describe('aenderungenAus', () => {
     })
   })
 
+  it('fuehrt einen negativen Betrag als unlesbar, nicht als Aenderung', () => {
+    expect(aenderungenAus([COLA], { 'a-cola': '-1' })).toEqual({ aenderungen: [], unlesbar: ['a-cola'] })
+    expect(aenderungenAus([PILS], { 'a-pils': '-0,01' })).toEqual({ aenderungen: [], unlesbar: ['a-pils'] })
+  })
+
+  it('fuehrt einen Betrag ueber 9 999 999 Cent als unlesbar, die Grenze selbst geht durch', () => {
+    expect(aenderungenAus([COLA], { 'a-cola': '100000' })).toEqual({ aenderungen: [], unlesbar: ['a-cola'] })
+    expect(aenderungenAus([COLA], { 'a-cola': '99999,99' })).toEqual({
+      aenderungen: [{ artikelId: 'a-cola', preisCent: 9_999_999, bisherCent: null }],
+      unlesbar: [],
+    })
+  })
+
   it('haelt die Reihenfolge des Stands, nicht die der Eingaben', () => {
     const ergebnis = aenderungenAus([PILS, COLA, WASSER], {
       'a-wasser': '1',
