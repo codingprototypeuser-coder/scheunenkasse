@@ -561,8 +561,12 @@ describe('speichereFestpreise', () => {
       rpc: vi.fn().mockResolvedValue({ data: { gueltig_ab: null }, error: null, status: 200 }),
     } as unknown as Kassenclient
 
-    await expect(speichereFestpreise(client, 's1', [])).rejects.toThrow(
+    const fehler = await speichereFestpreise(client, 's1', []).catch((f: unknown) => f)
+    expect((fehler as AppError).message).toBe(
       'Die Festpreise wurden gespeichert, aber die Antwort des Servers war unvollständig. Bitte die Seite neu laden.',
     )
+    // Der Code, an dem die Preisseite den Fall als gespeichert erkennt.
+    expect((fehler as AppError).code).toBe('ANTWORT_UNVOLLSTAENDIG')
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
   })
 })

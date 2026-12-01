@@ -228,6 +228,15 @@ const ANTWORT_UNVOLLSTAENDIG_SATZ =
   'Die Festpreise wurden gespeichert, aber die Antwort des Servers war unvollständig. Bitte die Seite neu laden.'
 
 /**
+ * Der Code des Fehlers oben. Ohne ihn waere der Fehler fuer die Preisseite
+ * ein beliebiger `dauerhaft` ohne SK-Code, und sie zeigte ihn unter „Die
+ * Festpreise wurden nicht gespeichert“, obwohl sie gespeichert sind. Ein
+ * eigener Code statt eines Vergleichs am Satz, Praezedenz FREMDE_KENNUNG
+ * (src/pages/Kasse.tsx).
+ */
+export const ANTWORT_UNVOLLSTAENDIG_CODE = 'ANTWORT_UNVOLLSTAENDIG'
+
+/**
  * Festpreise setzen und zuruecknehmen, alles oder nichts, ueber
  * public.festpreise_speichern (Spez 3.54).
  *
@@ -266,7 +275,7 @@ export async function speichereFestpreise(
   const antwort = (data ?? {}) as { gesetzt?: unknown; zurueckgenommen?: unknown }
   const { gesetzt, zurueckgenommen } = antwort
   if (!Number.isInteger(gesetzt) || !Number.isInteger(zurueckgenommen)) {
-    throw new AppError(ANTWORT_UNVOLLSTAENDIG_SATZ, { klasse: 'dauerhaft' })
+    throw new AppError(ANTWORT_UNVOLLSTAENDIG_SATZ, { klasse: 'dauerhaft', code: ANTWORT_UNVOLLSTAENDIG_CODE })
   }
   return { gesetzt: gesetzt as number, zurueckgenommen: zurueckgenommen as number }
 }
