@@ -81,7 +81,7 @@ export function ZettelZeile({
             Zeile bleibt er; dort traegt das Wort etwas anderes. */}
         {wahl !== null && status !== 'offen' && (
           <span className="inline-flex items-center gap-1">
-            <span>{getraenk === null ? 'Kein Getränk gewählt' : <Getraenkename bezeichnung={getraenk.bezeichnung} groesse={getraenk.groesse} />}</span>
+            {getraenk === null ? <span>Kein Getränk gewählt</span> : <Getraenkename bezeichnung={getraenk.bezeichnung} groesse={getraenk.groesse} />}
             {vomZettelUebernommen(wahl, posten) && (
               <>
                 <Hakensymbol />

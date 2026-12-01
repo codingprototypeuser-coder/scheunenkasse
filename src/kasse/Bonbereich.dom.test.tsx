@@ -146,7 +146,7 @@ describe('Bonbereich', () => {
     //
     // 3 × 2,50 € = 7,50 €. formatCent setzt vor das Eurozeichen ein schmales
     // geschuetztes Leerzeichen — deshalb \s und nie ein getipptes Leerzeichen.
-    const namensstelle = screen.getByText(getraenkename('Pils 0,5 l')).parentElement
+    const namensstelle = screen.getByText(getraenkename('Pils 0,5 l')).closest('div')
     if (namensstelle === null) throw new Error('keine Namenszeile')
     expect(within(namensstelle).getByText(/7,50\s€/)).toBeDefined()
 
