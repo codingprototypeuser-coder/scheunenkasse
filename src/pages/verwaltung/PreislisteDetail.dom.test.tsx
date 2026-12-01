@@ -361,6 +361,49 @@ describe('PreislisteDetail', () => {
     expect(feld('Pils 0,5 l').value).toBe('2,00')
   })
 
+  // Die Hinweise stehen im Fluss HINTER der Liste, nur die Leiste klebt. Am
+  // Telefon mitten in der Liste gespeichert, laege der Ausgang sonst
+  // ausserhalb des Bildes (Fix-Runde P, Befund 1). jsdom rechnet keine
+  // Geometrie; gemessen wird, dass der Kasten hereingerollt und fokussiert
+  // wird.
+  it.each([
+    ['gespeichert', 'Gespeichert', () => {
+      vi.mocked(speichereFestpreise).mockResolvedValue({ gesetzt: 1, zurueckgenommen: 0 })
+    }],
+    ['abgelehnt (SK144)', 'Die Festpreise wurden nicht gespeichert', () => {
+      vi.mocked(speichereFestpreise).mockRejectedValue(new AppError(SK144_SATZ, { klasse: 'dauerhaft', code: 'SK144' }))
+    }],
+    ['unklar (Netz)', 'Die Festpreise wurden vielleicht nicht gespeichert', () => {
+      vi.mocked(speichereFestpreise).mockRejectedValue(
+        new AppError('Keine Verbindung zum Server. Bitte die Netzverbindung prüfen.', { klasse: 'netz', status: 0 }),
+      )
+    }],
+  ] as const)('rollt den Ausgang %s ins Bild und setzt den Fokus darauf', async (_fall, titel, antwort) => {
+    const rollen = vi.fn<(optionen?: ScrollIntoViewOptions) => void>()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: rollen })
+    try {
+      antwort()
+      baue()
+      await geladen()
+      tippe('Pils 0,5 l', '2')
+      expect(rollen).not.toHaveBeenCalled()
+      await klickeSpeichern()
+
+      const ueberschrift = await screen.findByRole('heading', { name: titel })
+      const huelle = ueberschrift.closest('[tabindex="-1"]')
+      expect(huelle).not.toBeNull()
+      await waitFor(() => {
+        expect(document.activeElement).toBe(huelle)
+      })
+      expect(rollen.mock.contexts).toContain(huelle)
+      expect(rollen).toHaveBeenCalledWith({ block: 'nearest' })
+      // Der Abstand nach unten haelt den Kasten ueber der klebenden Leiste.
+      expect(huelle?.className).toContain('scroll-mb-[10rem]')
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  })
+
   it('vergisst beim Neuladen nur angetippte Felder, damit ein fremder Preis nicht still ueberschrieben wird', async () => {
     vi.mocked(speichereFestpreise)
       .mockRejectedValueOnce(new AppError(SK144_SATZ, { klasse: 'dauerhaft', code: 'SK144' }))

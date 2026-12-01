@@ -229,6 +229,7 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
   // rendert. Der Zustand `sendet` ist nur fuer Anzeige und Sperre da.
   const sendetWache = useRef(false)
   const [ergebnis, setErgebnis] = useState<Ergebnis | null>(null)
+  const ausgangRef = useRef<HTMLDivElement | null>(null)
 
   const satzId = useId()
   const sperrgrundId = useId()
@@ -294,6 +295,28 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
       console.warn(`PreislisteDetail: ${ohneGetraenk} Zeile(n) des Stands ohne Getraenk, bis zum Neuladen nicht gezeigt`)
     }
   }, [ohneGetraenk])
+
+  // DER AUSGANG DES SPEICHERNS KOMMT INS BILD. Er steht im Fluss HINTER der
+  // Liste, nur die Leiste klebt. Wer am Telefon mitten in der Liste
+  // speichert, saehe sonst weder „Gespeichert“ noch eine Ablehnung (SK144),
+  // und nach einem Netzfehler laegen „Erneut senden“ und „Neu laden“, auf die
+  // der Sperrgrund der Leiste verweist, ausserhalb des Bildes. Fuer Sehende
+  // waere das ein stilles Scheitern. Deshalb wird der Kasten hereingerollt
+  // (block 'nearest', der Abstand nach unten haelt ihn ueber der Leiste) und
+  // fokussiert wie in Abschluss.tsx und Bons.tsx (tabIndex -1). Den Fokus
+  // erst nach dem Rollen und mit preventScroll, sonst rollt focus() selbst
+  // und ohne Ruecksicht auf die Leiste. scrollIntoView?.() mit Fragezeichen
+  // wie in Hilfe.tsx: jsdom kennt es nicht.
+  //
+  // An `ergebnis` und nicht an `ergebnis.art`: Jeder Ausgang ist ein neues
+  // Objekt, auch ein zweiter Netzfehler nach „Erneut senden“.
+  useEffect(() => {
+    if (ergebnis === null) return
+    const kasten = ausgangRef.current
+    if (kasten === null) return
+    kasten.scrollIntoView?.({ block: 'nearest' })
+    kasten.focus({ preventScroll: true })
+  }, [ergebnis])
 
   const giltGerade = aktuelle.phase === 'bereit' && aktuelle.daten.id === preislisteId
   const felderGesperrt = sendet || unklar || inhalt.laedtNach || wartetAufStand
@@ -474,61 +497,68 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
       )}
 
       {/* Der Ausgang des Speicherns steht AUSSERHALB der Ladeweichen: Scheitert
-          das Neuladen nach einem Speichern, bleibt „Gespeichert“ sichtbar. */}
-      {ergebnis !== null && ergebnis.art === 'gespeichert' && (
-        <Hinweis art="info" hoeflich titel="Gespeichert">
-          <p>{ergebnis.satz}</p>
-        </Hinweis>
-      )}
-      {ergebnis !== null && ergebnis.art === 'unvollstaendig' && (
-        <Hinweis
-          art="warnung"
-          titel="Die Festpreise wurden gespeichert"
-          aktionen={
-            <Knopf symbol="erneut" disabled={inhalt.laedtNach} onClick={neuLaden}>
-              Neu laden
-            </Knopf>
-          }
-        >
-          <p>{ergebnis.satz}</p>
-        </Hinweis>
-      )}
-      {ergebnis !== null && ergebnis.art === 'unklar' && (
-        <Hinweis
-          art="fehler"
-          titel="Die Festpreise wurden vielleicht nicht gespeichert"
-          aktionen={
-            <>
-              <Knopf
-                symbol="erneut"
-                disabled={sendet}
-                onClick={() => {
-                  void senden(ergebnis.auftrag)
-                }}
-              >
-                Erneut senden
-              </Knopf>
-              <Knopf symbol="erneut" disabled={sendet || inhalt.laedtNach} onClick={neuLaden}>
-                Neu laden
-              </Knopf>
-            </>
-          }
-        >
-          <p>{ergebnis.satz}</p>
-        </Hinweis>
-      )}
-      {ergebnis !== null && ergebnis.art === 'abgelehnt' && (
-        <Hinweis
-          art="fehler"
-          titel="Die Festpreise wurden nicht gespeichert"
-          aktionen={
-            <Knopf symbol="erneut" disabled={sendet || inhalt.laedtNach} onClick={neuLaden}>
-              Neu laden
-            </Knopf>
-          }
-        >
-          <p>{ergebnis.satz}</p>
-        </Hinweis>
+          das Neuladen nach einem Speichern, bleibt „Gespeichert“ sichtbar.
+          Die Huelle gibt es nur mit Ausgang: Leer zaehlte sie im gap-6 mit
+          (vgl. Bons.tsx). scroll-mb wie an den Feldern, damit die Leiste den
+          hereingerollten Kasten nicht zudeckt. */}
+      {ergebnis !== null && (
+        <div ref={ausgangRef} tabIndex={-1} className="scroll-mb-[10rem]">
+          {ergebnis.art === 'gespeichert' && (
+            <Hinweis art="info" hoeflich titel="Gespeichert">
+              <p>{ergebnis.satz}</p>
+            </Hinweis>
+          )}
+          {ergebnis.art === 'unvollstaendig' && (
+            <Hinweis
+              art="warnung"
+              titel="Die Festpreise wurden gespeichert"
+              aktionen={
+                <Knopf symbol="erneut" disabled={inhalt.laedtNach} onClick={neuLaden}>
+                  Neu laden
+                </Knopf>
+              }
+            >
+              <p>{ergebnis.satz}</p>
+            </Hinweis>
+          )}
+          {ergebnis.art === 'unklar' && (
+            <Hinweis
+              art="fehler"
+              titel="Die Festpreise wurden vielleicht nicht gespeichert"
+              aktionen={
+                <>
+                  <Knopf
+                    symbol="erneut"
+                    disabled={sendet}
+                    onClick={() => {
+                      void senden(ergebnis.auftrag)
+                    }}
+                  >
+                    Erneut senden
+                  </Knopf>
+                  <Knopf symbol="erneut" disabled={sendet || inhalt.laedtNach} onClick={neuLaden}>
+                    Neu laden
+                  </Knopf>
+                </>
+              }
+            >
+              <p>{ergebnis.satz}</p>
+            </Hinweis>
+          )}
+          {ergebnis.art === 'abgelehnt' && (
+            <Hinweis
+              art="fehler"
+              titel="Die Festpreise wurden nicht gespeichert"
+              aktionen={
+                <Knopf symbol="erneut" disabled={sendet || inhalt.laedtNach} onClick={neuLaden}>
+                  Neu laden
+                </Knopf>
+              }
+            >
+              <p>{ergebnis.satz}</p>
+            </Hinweis>
+          )}
+        </div>
       )}
 
       {bearbeitbar && gruppen.length > 0 && (
