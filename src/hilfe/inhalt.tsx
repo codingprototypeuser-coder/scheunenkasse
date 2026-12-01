@@ -138,15 +138,18 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
   {
-    begriff: 'Geld eingelegt, Geld entnommen, Trinkgeld',
+    begriff: 'Geld eingelegt, Geld entnommen, Trinkgeld, Pauschale für eine Feier',
     erklaerung: (
       <>
-        Die drei Arten unter „Geld ein- oder austragen“. „Geld eingelegt“ ist
-        Geld, das ohne Verkauf in die Kasse kommt, zum Beispiel Wechselgeld; nie
-        die Einnahmen, die rechnet die App selbst. „Geld entnommen“ ist Geld,
-        das ohne Verkauf hinausgeht, und braucht einen „Zweck“.
-        „Trinkgeld“ ist Geld, das Gäste über den Preis hinaus gegeben haben.
-        Jeder Geldeintrag braucht einen Kommentar, mindestens drei Zeichen.
+        Die vier Arten unter „Geld ein- oder austragen“. „Geld eingelegt“ ist
+        Geld, das ohne Verkauf in die Kasse kommt, zum Beispiel Wechselgeld.
+        Verkäufe rechnet die App selbst. „Geld entnommen“ ist Geld, das ohne
+        Verkauf hinausgeht, und braucht einen „Zweck“. „Trinkgeld“ ist Geld,
+        das Gäste über den Preis hinaus gegeben haben. „Pauschale für eine
+        Feier“ ist der Betrag für eine ganze Feier, an der keine Getränke
+        gebucht werden. Dazu gehört das Datum der Feier, es darf auch später
+        sein. Jeder Geldeintrag braucht einen Kommentar, mindestens drei
+        Zeichen.
         Früher: Bargeldvorgang, Einlage, Entnahme.
       </>
     ),
@@ -158,7 +161,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Wofür Geld aus der Kasse entnommen wurde: „Feier“, „Baumaterial“,
         „Einkauf“ oder „Sonstiges“. „Einkauf“ ist für Getränke, die bar bezahlt
         wurden. Den Zweck gibt es nur bei „Geld entnommen“, nicht bei „Geld
-        eingelegt“, „Trinkgeld“ oder „Geld in den Tresor geben“. Einen
+        eingelegt“, „Trinkgeld“, „Pauschale für eine Feier“ oder „Geld in den
+        Tresor geben“. Einen
         Kommentar braucht dagegen jeder Geldeintrag, mit oder ohne Zweck.
       </>
     ),
@@ -720,9 +724,11 @@ export const HILFE = {
         </li>
         <li>
           <strong>Geld ein- oder austragen:</strong> „Geld ein- oder austragen“
-          → „Geld eingelegt“, „Geld entnommen“ oder „Trinkgeld“ wählen, den
-          „Betrag“ eintragen und im „Kommentar (Pflicht)“ kurz sagen, worum es
-          geht. Bei „Geld entnommen“ außerdem den „Zweck“ wählen, dann „Buchen“.
+          → „Geld eingelegt“, „Geld entnommen“, „Trinkgeld“ oder „Pauschale für
+          eine Feier“ wählen, den „Betrag“ eintragen und im „Kommentar
+          (Pflicht)“ kurz sagen, worum es geht. Bei „Geld entnommen“ außerdem
+          den „Zweck“ wählen, bei der Pauschale das „Datum der Feier“ prüfen,
+          dann „Buchen“.
         </li>
         <li>
           <strong>Geld in den Tresor geben:</strong> „Geld in den Tresor geben“
@@ -771,6 +777,13 @@ export const HILFE = {
           nachgelegt“ oder „Getränke für die Feier“. Fehlt er, lässt sich nicht
           buchen, die App sagt „Bitte kurz angeben, worum es geht, mit
           mindestens drei Zeichen.“
+        </li>
+        <li>
+          <strong>Trag die Pauschale ein, sobald das Geld in der Kasse
+          liegt.</strong> „Erwartet“ zählt sie ab dem Moment, in dem sie gebucht
+          ist. Trägst du sie erst nach dem Abrechnen nach, zeigt die eine
+          Abrechnung zu viel Geld und die nächste zu wenig. Das „Datum der
+          Feier“ ändert daran nichts, es steht nur dabei.
         </li>
         <li>
           Die App führt keinen Tresorbestand. Sie hält fest, was in den Tresor
@@ -1337,6 +1350,10 @@ export const HILFE = {
           „Kasse im selben Zeitraum“ steht nur daneben: Die Kassenunterschiede
           der Abrechnungen werden keinem Getränk zugerechnet, und ihr Zeitraum
           deckt sich nicht genau mit dem der Flaschen.
+        </li>
+        <li>
+          An einem Abend mit Pauschale werden keine Getränke gebucht. Die
+          nächste Inventur zeigt diesen Verbrauch deshalb als „Ungeklärt“.
         </li>
       </ul>
     ),

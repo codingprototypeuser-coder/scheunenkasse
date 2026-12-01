@@ -365,6 +365,34 @@ bei den Secrets der Edge Functions (dieser Weg ist nicht nachgemessen); der
 Lesemodus zeigt es weiter als „gesetzt“. Ein Wechsel des Postfachs braucht das
 nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
 
+**Pauschale für eine Feier (Spez 3.52): Reihenfolge für diesen Merge.** Der
+Merge ändert `bargeldtext.ts`, `mailinhalt.ts` und `monatsbericht.ts`, und die
+Datenbank liefert danach den Typ `pauschale`, das Feld `feier_am` und
+Monatsberichte der Fassung 4. Ein alter Stand von `mail-versand` wirft bei
+`typ = 'pauschale'` („Die Daten dieser Mail passen nicht zur
+Versandfunktion.“), und die Mail zählt als Fehlversuch. Deshalb, in prod nur
+auf ausdrückliches Wort des Projektinhabers:
+
+1. **`mail-versand` in dev und prod neu deployen** (Schritt 2 oben, je
+   Referenz), **aus dem Checkout des Branches `feat/pauschale`**: Der Deploy
+   bündelt `src/lib/` in dem Stand, der dort liegt, und ein Hauptordner auf
+   `main` schickte still den alten. Der neue Stand liest Fassung 1 bis 3 und Geldlisten ohne
+   `feier_am` unverändert, er passt also schon vor der Migration.
+   `kassenzettel-lesen` bleibt, wie sie ist.
+2. **`db push` nach prod** nach „Eine Etappe nach prod bringen“, mit den
+   Versionen `20261201130000` (nur der Enum-Wert) und `20261201130100`. In
+   prod liegen beide gleichzeitig an. Ob die CLI jede Datei in einer eigenen
+   Transaktion einspielt, ist **nicht gemessen**; in dev lief A allein, vor
+   B. **Rückfall:** Scheitert der gemeinsame Push mit `55P04` („unsafe use of
+   new value“), wird B beiseitegelegt (aus dem Ordner
+   `supabase/migrations/` verschoben), A allein gepusht, B zurückgelegt und
+   gepusht. Vor dem Push von A allein mit `migration list` lesen, ob A
+   schon fern steht (ob der Fehler A mit zurückrollt, ist ebenfalls nicht
+   gemessen); steht A schon da, entfällt dieser Push. Der Trockenlauf nennt
+   dann genau die Versionen, die noch fehlen.
+3. **Erst dann der Merge.** Bis zum Netlify-Deploy beschriftet ein Gerät mit
+   altem Stand eine Pauschale als „Trinkgeld“; das ist kosmetisch.
+
 #### Kassenzettel mit KI lesen (Spez 3.41)
 
 **Stand 30.11.2026, 18:30: In prod eingeschaltet und bewährt.** Dort sind

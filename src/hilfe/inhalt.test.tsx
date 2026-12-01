@@ -92,9 +92,9 @@ describe('GLOSSAR in einfachen Woertern', () => {
     ['Abrechnung', 'Kassenabschluss'],
     ['Zeitraum', 'Periode'],
     ['Anfangsgeld', 'Kasseneröffnung'],
-    ['Geld eingelegt, Geld entnommen, Trinkgeld', 'Bargeldvorgang'],
-    ['Geld eingelegt, Geld entnommen, Trinkgeld', 'Einlage'],
-    ['Geld eingelegt, Geld entnommen, Trinkgeld', 'Entnahme'],
+    ['Geld eingelegt, Geld entnommen, Trinkgeld, Pauschale für eine Feier', 'Bargeldvorgang'],
+    ['Geld eingelegt, Geld entnommen, Trinkgeld, Pauschale für eine Feier', 'Einlage'],
+    ['Geld eingelegt, Geld entnommen, Trinkgeld, Pauschale für eine Feier', 'Entnahme'],
     ['Erwartet, Gezählt, Unterschied', 'Sollbestand'],
     ['Erwartet, Gezählt, Unterschied', 'Differenz'],
     ['In den Tresor', 'Übergabebetrag'],
@@ -287,7 +287,7 @@ describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
     [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
   const zweck = () => textAus(GLOSSAR.find((e) => e.begriff === 'Zweck')?.erklaerung)
   const arten = () =>
-    textAus(GLOSSAR.find((e) => e.begriff === 'Geld eingelegt, Geld entnommen, Trinkgeld')?.erklaerung)
+    textAus(GLOSSAR.find((e) => e.begriff === 'Geld eingelegt, Geld entnommen, Trinkgeld, Pauschale für eine Feier')?.erklaerung)
 
   it('nennt auf der Abrechnungskarte die vier Zwecke und die Pflicht', () => {
     const abrechnung = karte(HILFE.abschluss)
@@ -310,7 +310,7 @@ describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
   it('verlangt den Kommentar beim Schritt „Geld ein- oder austragen“ (3.51)', () => {
     const schritt = textAus(HILFE.abschluss.soGehtEs)
 
-    expect(schritt).toMatch(/„Trinkgeld“ wählen[^.]*„Kommentar \(Pflicht\)“/)
+    expect(schritt).toMatch(/„Pauschale für eine Feier“ wählen[^.]*„Kommentar \(Pflicht\)“/)
   })
 
   it('verlangt den Kommentar auch im Tresor-Schritt, vor „Übergeben am“ (3.51)', () => {
@@ -680,5 +680,66 @@ describe('HILFE zum Inventurvergleich (3.37)', () => {
 
   it('sagt „normaler Preis“, nie das alte Wort', () => {
     expect(karte(HILFE.inventur)).not.toMatch(/Standardpreis|Standardliste/)
+  })
+})
+
+/**
+ * Spezifikation 3.52 (Pauschale fuer eine Feier): Das Glossar fuehrt vier
+ * Arten, die Abrechnungskarte sagt, wann die Pauschale gebucht werden soll,
+ * und die Inventurkarte erklaert, warum ein Abend mit Pauschale als
+ * „Ungeklärt" erscheint. Gemessen wird der Wortlaut, weil er die Zitate der
+ * Bildschirmtexte aus dem Dialog traegt.
+ */
+describe('HILFE und GLOSSAR zur Pauschale fuer eine Feier (3.52)', () => {
+  const arten = () =>
+    textAus(
+      GLOSSAR.find((e) => e.begriff === 'Geld eingelegt, Geld entnommen, Trinkgeld, Pauschale für eine Feier')
+        ?.erklaerung,
+    )
+  const zweck = () => textAus(GLOSSAR.find((e) => e.begriff === 'Zweck')?.erklaerung)
+
+  it('fuehrt die vier Arten im Glossar', () => {
+    expect(arten()).toMatch(/^Die vier Arten unter „Geld ein- oder austragen“\./)
+    expect(arten()).not.toContain('Die drei Arten')
+  })
+
+  it('erklaert „Geld eingelegt“ ohne den alten Satz zu den Einnahmen', () => {
+    expect(arten()).toContain(
+      '„Geld eingelegt“ ist Geld, das ohne Verkauf in die Kasse kommt, zum Beispiel Wechselgeld. Verkäufe rechnet die App selbst.',
+    )
+    expect(arten()).not.toContain('nie die Einnahmen')
+  })
+
+  it('erklaert die Pauschale mit dem Datum der Feier', () => {
+    expect(arten()).toContain(
+      '„Pauschale für eine Feier“ ist der Betrag für eine ganze Feier, an der keine Getränke gebucht werden. Dazu gehört das Datum der Feier, es darf auch später sein.',
+    )
+  })
+
+  it('zaehlt die Pauschale unter den Arten ohne Zweck auf', () => {
+    expect(zweck()).toMatch(/nicht bei[^.]*„Pauschale für eine Feier“/)
+  })
+
+  it('nennt die Pauschale und ihr Datum im Schritt „Geld ein- oder austragen“', () => {
+    const schritt = textAus(HILFE.abschluss.soGehtEs)
+
+    expect(schritt).toContain('„Pauschale für eine Feier“')
+    expect(schritt).toContain('„Datum der Feier“')
+  })
+
+  it('sagt, dass die Pauschale rechtzeitig gebucht werden soll', () => {
+    const achten = textAus(HILFE.abschluss.woraufAchten)
+
+    expect(achten).toContain(
+      'Trag die Pauschale ein, sobald das Geld in der Kasse liegt. „Erwartet“ zählt sie ab dem Moment, in dem sie gebucht ist. Trägst du sie erst nach dem Abrechnen nach, zeigt die eine Abrechnung zu viel Geld und die nächste zu wenig.',
+    )
+  })
+
+  it('erklaert auf der Inventurkarte den Verbrauch eines Abends mit Pauschale', () => {
+    const achten = textAus(HILFE.inventur.woraufAchten)
+
+    expect(achten).toContain(
+      'An einem Abend mit Pauschale werden keine Getränke gebucht. Die nächste Inventur zeigt diesen Verbrauch deshalb als „Ungeklärt“.',
+    )
   })
 })

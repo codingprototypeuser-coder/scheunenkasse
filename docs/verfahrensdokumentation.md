@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.23 · Stand 01.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.24 · Stand 01.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -54,6 +54,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.21 | 30.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.1, 3.2, 3.3 und 3.6: Seit Spezifikation 3.41 kann ein KI-Dienst den Kassenzettel lesen, wenn der Systembetreuer das eingeschaltet hat (per Vorgabe aus). Das Foto geht dann zum Lesen an den Anbieter des Sprachmodells; die Anwendung speichert es nicht. Die Lesefunktion ist nach der Versandfunktion für Mails die zweite Ausnahme vom Grundsatz aus Kapitel 3.1; Rolle, Schalter und Grenzen prüft die Datenbank. Neu sind zwei änderbare Hilfstabellen ohne Belegcharakter (Schalter und Grenzen, ein Protokoll der Aufrufe) und drei Datenbankfunktionen. Gebucht wird weiter nur mit „Einkauf speichern“, nach derselben Prüfung und Probe wie bisher. An Buchungen, Rechenwegen und den sechzehn gesperrten Tabellen ändert sich nichts. |
 | 0.1.22 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3: Im Dialog „Geld in den Tresor geben“ steht seit Spezifikation 3.50 statt des Umschalters „Jetzt“ / „Früher übergeben“ immer das Feld „Übergeben am“, vorbelegt mit jetzt. Bleibt es unverändert, setzt weiter die Datenbank den Zeitpunkt beim Buchen; nur ein geänderter Zeitpunkt geht vom Gerät mit, wie bisher beim Nachtrag. Die Eingabetaste springt in den Eingabemasken ins nächste Feld und schickt erst am letzten Feld eines Formulars ab, an der Kasse nicht. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.23 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 4.1: Seit Spezifikation 3.51 braucht jeder Bargeldvorgang einen Kommentar von mindestens drei Zeichen, Einlage, Trinkgeld, jede Entnahme gleich welchen Zwecks und die Übergabe an den Tresor; bis dahin war er nur bei einer Entnahme mit dem Zweck „Sonstiges“ Pflicht. Die Datenbank prüft das mit einer neuen Bedingung an der Tabelle der Bargeldvorgänge und in der Buchungsfunktion; die Oberfläche sperrt das Buchen ohne Kommentar. Die neue Bedingung gilt nur für neue Zeilen: Vorgänge ohne Kommentar aus der Zeit davor bleiben unverändert stehen und zählen wie bisher. Keine Änderung an Rechenwegen, Sollbestand oder Rechten; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und keine vorhandene Zeile wird berührt. |
+| 0.1.24 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 4.1: Seit Spezifikation 3.52 gibt es eine vierte Art von Bargeldvorgang, die **Pauschale für eine Feier**: Geld für eine ganze Feier, an der keine Getränke gebucht werden, mit Betrag, Kommentar (Pflicht) und dem Datum der Feier. Das Datum der Feier darf auch in der Zukunft liegen und ist nur eine Angabe; es bestimmt keinen Zeitraum. Die Pauschale erhöht den Sollbestand ab dem Zeitpunkt ihrer Buchung und steht in der Abrechnung, der Wochenübersicht und der Monatsabrechnung des Buchungszeitraums; die Monatsabrechnung führt sie seit ihrer Fassung 4 als eigene Summe mit Liste, ältere Fassungen bleiben bitgleich. Keine Änderung an Rechten, an der Unveränderlichkeit und an der Liste der sechzehn gesperrten Tabellen; keine vorhandene Zeile wird berührt. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -96,7 +97,7 @@ Differenz niemandem zurechenbar.
 | --- | --- | --- |
 | **Bon** | bei jedem Verkauf | Nummer, Zeitpunkt, Bediener, Preisliste, Positionen mit Menge und Einzelpreis, Summe |
 | **Gegenbon** | bei jedem Storno | eigene Nummer aus demselben Zähler, gespiegelte Positionen, Verweis auf den zurückgenommenen Bon, Vermerk ob Geld zurückfloss |
-| **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener, Kommentar (Pflicht seit Spezifikation 3.51); eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht) |
+| **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld, Pauschale für eine Feier (seit Spezifikation 3.52) | Art, Betrag, Bediener, Kommentar (Pflicht seit Spezifikation 3.51); eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht), eine Pauschale zusätzlich mit dem Datum der Feier |
 | **Kasseneröffnung** | vor dem ersten Verkauf | Zeitpunkt vom Server, gezähltes Wechselgeld |
 | **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Mitzählen einer zweiten Person, Bestätigung durch einen anderen Verwalter oder Admin |
 | **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Einheit (Kasten, Flasche oder Packung), Preise; freiwillig Pfand je Position, Nummer vom Kassenzettel und Leergut (seit Spezifikation 3.31) |
@@ -143,7 +144,7 @@ weiter in den Fachbegriffen; die wichtigsten Paare:
 | --- | --- |
 | Kassenabschluss | Abrechnung („Kasse abrechnen“) |
 | Kasseneröffnung, Anfangswechselgeld | Anfangsgeld |
-| Bargeldvorgang (Einlage, Entnahme, Trinkgeld) | Geldeintrag („Geld eingelegt“, „Geld entnommen“, „Trinkgeld“) |
+| Bargeldvorgang (Einlage, Entnahme, Trinkgeld, Pauschale) | Geldeintrag („Geld eingelegt“, „Geld entnommen“, „Trinkgeld“, „Pauschale für eine Feier“) |
 | Sollbestand, Ist, Differenz | Erwartet, Gezählt, Unterschied |
 | Übergabebetrag | In den Tresor |
 | Gegenzeichnung | zweite Person („Mitgezählt von …“, „Bestätigt von …“, „Wartet auf Bestätigung“) |
@@ -244,12 +245,14 @@ zurückgegeben worden?“) oder ob es eine reine Fehlbuchung war — diese Angab
 Sollbestand sinkt. Ein Teilstorno ist nicht vorgesehen; ein Gegenbon lässt sich
 nicht seinerseits stornieren.
 
-**Bargeldvorgänge** sind Einlage, Entnahme und Trinkgeld; gebucht werden sie
-auf der Seite „Abrechnung“ über „Geld ein- oder austragen“ und heißen dort
-„Geld eingelegt“, „Geld entnommen“ und „Trinkgeld“. Eine **Entnahme
+**Bargeldvorgänge** sind Einlage, Entnahme, Trinkgeld und seit Spezifikation
+3.52 die Pauschale für eine Feier; gebucht werden sie auf der Seite „Abrechnung“
+über „Geld ein- oder austragen“ und heißen dort „Geld eingelegt“, „Geld
+entnommen“, „Trinkgeld“ und „Pauschale für eine Feier“. Eine **Entnahme
 verlangt einen Zweck** (Feier, Baumaterial, Einkauf oder Sonstiges) — sie ist der
 einzige Vorgang, bei dem Geld die Kassette verlässt, ohne dass eine Ware
-dagegensteht. Einlage, Trinkgeld und Tresorübergabe tragen keinen Zweck.
+dagegensteht. Einlage, Trinkgeld, Pauschale und Tresorübergabe tragen keinen
+Zweck.
 Einen **Kommentar** von mindestens drei Zeichen verlangt seit Spezifikation 3.51
 **jeder** Bargeldvorgang, gleich welcher Art und welchen Zwecks, auch die
 Übergabe an den Tresor; am Bildschirm heißt das Feld „Kommentar (Pflicht)“, und
@@ -257,6 +260,15 @@ ohne ihn lässt sich nicht buchen. Bis dahin war er nur bei „Sonstiges“ Pfli
 Entnahmen aus der Zeit vor Spezifikation 3.3 tragen keinen Zweck und behalten
 ihren Kommentar, Vorgänge aus der Zeit vor 3.51 bleiben auch ohne Kommentar
 stehen; nachgetragen wird ihnen nichts, die Bewegung ist unveränderlich.
+
+Eine **Pauschale für eine Feier** ist Geld, das für eine ganze Feier in die
+Kasse kommt, an der keine Getränke gebucht werden. Sie ist keine Einlage,
+sondern eine eigene Art, und trägt neben Betrag und Kommentar das **Datum der
+Feier**. Es darf in der Vergangenheit und in der Zukunft liegen (eine im Voraus
+bezahlte Feier) und ist nur eine Angabe: Die Pauschale zählt zu dem Zeitraum, in
+dem sie gebucht wurde, nie zu dem der Feier. Weil an dem Abend keine Getränke
+gebucht werden, zeigt die nächste Inventur deren Verbrauch als „Ungeklärt“; die
+Hilfe sagt das.
 
 **Geld in den Tresor geben.** Wird die Kassette im laufenden Betrieb zu voll,
 lässt sich Geld jederzeit in den Tresor bringen, ohne den Abend zu beenden. Ein
@@ -867,8 +879,13 @@ Soll = Wechselgeld zu Periodenbeginn
      + Summe der Bons der Periode        (Gegenbons zählen negativ)
      + Korrektur für Gegenbons, deren Original außerhalb der Periode liegt
        und bei denen kein Bargeld zurückfloss
-     + Einlagen + Trinkgeld − Entnahmen
+     + Einlagen + Trinkgeld + Pauschalen − Entnahmen
 ```
+
+Eine **Pauschale für eine Feier** zählt ab ihrer Buchung (seit Spezifikation
+3.52); das Datum der Feier verschiebt sie in keinen anderen Zeitraum. Wird sie
+erst nach dem Abrechnen nachgetragen, zeigt die Abrechnung davor einen
+Überschuss und die nächste einen Fehlbetrag in gleicher Höhe.
 
 Die Korrektur in der dritten Zeile ist nicht kosmetisch. Ohne sie zeigte ein
 Abend, an dem eine ältere Fehlbuchung storniert wurde, einen Überschuss in Höhe
