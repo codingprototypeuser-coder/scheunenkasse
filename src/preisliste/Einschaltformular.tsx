@@ -22,7 +22,7 @@ import { unlesbarSatz } from '../lib/datumswert'
  * vorgeschlagenen Zeitpunkt blind zu bestaetigen.
  */
 /** Der Grund fuer den gesperrten Knopf, solange „Gilt bis“ leer ist. */
-const GILT_BIS_FEHLT = 'Bitte eintragen, bis wann die Festpreise gelten.'
+const GILT_BIS_FEHLT = 'Bitte eintragen, bis wann diese Preise gelten.'
 
 export function Einschaltformular({
   fehler,

@@ -300,7 +300,31 @@ describe('Preislisten', () => {
       id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: u.giltBis,
     })
     const dialog = await oeffneEinschalten()
-    expect(dialog.getByText(/Gerade gelten Festpreise: „Sommerfest“ bis/)).toBeTruthy()
+    expect(await dialog.findByText(/Gerade gelten Festpreise: „Sommerfest“ bis/)).toBeTruthy()
+  })
+
+  it('fragt beim Öffnen des Dialogs neu, ob Festpreise gelten (3.59)', async () => {
+    // Beim Laden der Seite galt nichts; inzwischen hat ein Zeitfenster begonnen.
+    const u = laufendeAnordnung()
+    vi.mocked(ladeAktivePreisliste)
+      .mockResolvedValueOnce({ id: 'std', bezeichnung: 'Normale Preise', istStandard: true, giltBis: null })
+      .mockResolvedValue({ id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: u.giltBis })
+    const dialog = await oeffneEinschalten()
+    expect(await dialog.findByText(/Gerade gelten Festpreise: „Sommerfest“ bis/)).toBeTruthy()
+    expect(ladeAktivePreisliste).toHaveBeenCalledTimes(2)
+  })
+
+  it('zeigt im Dialog keinen alten Stand, solange die neue Antwort aussteht (3.59)', async () => {
+    // Beim Laden der Seite galt das Sommerfest; die Frage beim Öffnen hängt.
+    const u = laufendeAnordnung()
+    vi.mocked(ladeAktivePreisliste)
+      .mockResolvedValueOnce({ id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: u.giltBis })
+      .mockReturnValue(new Promise(() => {}))
+    await baue()
+    await screen.findByText(/Gerade gelten Festpreise: „Sommerfest“/)
+    fireEvent.click(screen.getAllByRole('button', { name: /einschalten bis/i })[0]!)
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.queryByText(/Gerade gelten Festpreise/)).toBeNull()
   })
 
   it('zeigt im Einschalten-Dialog keinen Hinweis, wenn die laufende Anordnung beendet wurde (3.56)', async () => {
