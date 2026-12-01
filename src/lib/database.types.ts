@@ -1139,7 +1139,7 @@ export type Database = {
           erstellt_am: string
           gueltig_ab: string
           id: string
-          preis_cent: number
+          preis_cent: number | null
           preisliste_id: string
         }
         ComputedFields: never
@@ -1148,7 +1148,7 @@ export type Database = {
           erstellt_am?: string
           gueltig_ab?: string
           id?: string
-          preis_cent: number
+          preis_cent?: number | null
           preisliste_id: string
         }
         Update: {
@@ -1156,7 +1156,7 @@ export type Database = {
           erstellt_am?: string
           gueltig_ab?: string
           id?: string
-          preis_cent?: number
+          preis_cent?: number | null
           preisliste_id?: string
         }
         Relationships: [
@@ -1614,6 +1614,18 @@ export type Database = {
         Returns: {
           loeschbar: boolean
           preisliste_id: string
+        }[]
+      }
+      festpreise_speichern: {
+        Args: { p_preise: Json; p_preisliste_id: string }
+        Returns: Json
+      }
+      festpreise_stand: {
+        Args: { p_preisliste_id: string }
+        Returns: {
+          artikel_id: string
+          festpreis_cent: number
+          normalpreis_cent: number
         }[]
       }
       gegenzeichner_auswahl: { Args: Record<PropertyKey, never>; Returns: Json }
