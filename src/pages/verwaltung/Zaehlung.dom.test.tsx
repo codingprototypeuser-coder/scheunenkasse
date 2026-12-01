@@ -754,6 +754,12 @@ describe('Zaehlung — Erfolg', () => {
     // sie niemand fuer einen Zufall haelt.
     await zaehleUndBuche()
     await screen.findByText('1 Zeile korrigiert.')
+    // Erst wenn das Nachladen nach dem Erfolg durch ist, stehen genau diese
+    // zwei da. Seit R61 bleibt die Liste beim Nachladen stehen; der Griff nach
+    // dem Feld allein trifft also auch den alten Stand, und unter Last stand
+    // in der CI "Der Bestand wird neu geladen …" als dritter Status daneben.
+    await waitFor(() => expect(ladeBestand).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByText('Der Bestand wird neu geladen …')).toBeNull())
     await screen.findByLabelText('Pils 0,5 l')
 
     expect(screen.getAllByRole('status')).toHaveLength(2)
