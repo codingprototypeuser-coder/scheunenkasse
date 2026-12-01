@@ -501,3 +501,14 @@ Die übrigen Punkte aus den Entwürfen habe ich als Richter entschieden:
 6. **Preisseite:** `PreislisteDetail.tsx` neu, mit `FestpreisZeile.tsx`, Gruppen, Leiste, Zuständen, Navigationssperre, Fehlerwegen und dem neuen DOM-Test.
 7. **Einstiege:** in `Preislisten.tsx` den Link „Preise“ in beiden Tabellen und die Weiterleitung nach dem Anlegen, mit DOM-Tests.
 8. **Spez 3.54, Hilfe samt Test, Verfahrensdokumentation 0.1.25, Runbook-Hinweis.** Danach der volle Kanon, die Zeichenprüfung und der Gerätetest im Android-Emulator. Dann die Deploy-Reihenfolge aus Abschnitt 9.
+---
+
+## Nachtrag beim Bau
+
+**Migration B (`20261201150100_festpreise_speichern.sql`, Task 3, 01.12.2026):**
+- **Migrationsnamen:** A heißt `20261201150000_festpreise_rueckfall.sql`, B heißt `20261201150100_festpreise_speichern.sql`. Beide sortieren nach `20261201130100_pauschale.sql`; gemessen über alle Branches.
+- **SK144 nennt jedes Getränk in eigenen Anführungszeichen.** Der Satz lautet „Inzwischen wurden diese Festpreise an einem anderen Gerät geändert: „Pils 0,5 l“, „Cola“. Es wurde nichts gespeichert. Bitte die Seite neu laden.“ Der Entwurf setzte die ganze Liste in ein Paar („%“). Weil Namen mit Größe selbst ein Komma tragen („0,5 l“), wäre die Liste dann nicht zu lesen.
+- **`gueltig_ab` in der Antwort ist NULL, wenn keine Zeile angehängt wurde.** Das betrifft die Wiederholung und den leeren Auftrag.
+- **Das Zukunfts-Veto ist wie im SQL von Abschnitt 2 gebaut.** Es gilt also für jede Zeile des Auftrags, auch für eine unveränderte. Die Wiederholung nach verlorener Antwort berührt das nicht: Gab es die vordatierte Zeile schon, ist bereits der erste Aufruf mit SK144 gescheitert.
+- **Getränkesperre:** `perform … order by a.id for key share` und danach `get diagnostics … row_count`. Ein `count(*)` lässt sich nicht mit `for key share` in derselben Abfrage verbinden.
+- **Doppelte Getränke** werden am umgewandelten Wert (`::uuid`) erkannt, nicht am Text. Das UUID-Muster nimmt Groß- und Kleinschreibung. Dieselbe Kennung in zwei Schreibweisen endete sonst als 23505.
