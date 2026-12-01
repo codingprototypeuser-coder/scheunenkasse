@@ -22,7 +22,7 @@ describe('Einschaltformular', () => {
   it('nennt den Grund für den gesperrten Knopf, solange „Gilt bis“ leer ist', () => {
     render(<Huelle />)
     expect(knopf().disabled).toBe(true)
-    const grund = screen.getByText('Bitte eintragen, bis wann die Festpreise gelten.')
+    const grund = screen.getByText('Bitte eintragen, bis wann diese Preise gelten.')
     expect(feld().getAttribute('aria-describedby')).toBe(grund.id)
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -31,7 +31,7 @@ describe('Einschaltformular', () => {
     render(<Huelle />)
     fireEvent.change(feld(), { target: { value: '2026-12-01T23:00' } })
     expect(knopf().disabled).toBe(false)
-    expect(screen.queryByText('Bitte eintragen, bis wann die Festpreise gelten.')).toBeNull()
+    expect(screen.queryByText('Bitte eintragen, bis wann diese Preise gelten.')).toBeNull()
     expect(feld().getAttribute('aria-describedby')).toBeNull()
   })
 

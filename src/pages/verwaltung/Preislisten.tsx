@@ -419,6 +419,10 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     setGiltBis('')
     zielOeffnungRef.current += 1
     setAktivierungsZiel({ id, bezeichnung })
+    // Spez 3.59: Der Hinweis „Gerade gelten Festpreise“ fragt beim Oeffnen
+    // neu. Stand die Seite offen, waehrend ein Zeitfenster begann oder
+    // endete, zeigte er sonst den Stand vom Laden der Seite.
+    aktuelle.neuLaden()
   }
 
   async function speichern(ereignis: SubmitEvent) {
@@ -566,9 +570,11 @@ export function Preislisten({ client }: { client: Kassenclient }) {
    * deshalb heisst der Satz wie das Banner der Seite „Gerade gelten
    * Festpreise“ statt „Gerade eingeschaltet“. `null` bei Standardliste,
    * waehrend des Ladens und bei Fehler (das Banner zeigt den Fehler).
+   * Ebenso, solange `aktuelle` nachlaedt (Spez 3.59): Der alte Stand ist
+   * genau der, dem der Dialog nicht trauen soll.
    */
   const geltendJetzt =
-    aktivierungsZiel === null || aktuelle.phase !== 'bereit' || aktuelle.daten.istStandard
+    aktivierungsZiel === null || aktuelle.phase !== 'bereit' || aktuelle.laedtNach || aktuelle.daten.istStandard
       ? null
       : aktuelle.daten
 
