@@ -60,7 +60,10 @@ export function FestpreisZeile({
             Festpreis: <Betrag cent={festpreisCent} unbekannt="keiner" />
           </span>
         ) : (
-          <div className="w-32">
+          // Spez 3.59: Mit Fehlersatz nimmt die Spalte die ganze Zeile. In
+          // 8rem brach der Satz unter 360 px auf rund vier Zeilen um; das
+          // Feld selbst bleibt 8rem breit.
+          <div className={feld.fehler === null ? 'w-32' : 'w-full'}>
             <Geldfeld
               beschriftung="Festpreis"
               vorgelesen={name}
@@ -78,7 +81,7 @@ export function FestpreisZeile({
               // Seite deckt sonst das Feld zu, das gerade den Fokus bekommt.
               // Die Hoehe deckt Zaehler, Knopf und einen umbrechenden
               // Sperrgrund ab.
-              className="scroll-mb-[10rem]"
+              className="w-32 scroll-mb-[10rem]"
             />
           </div>
         )}
