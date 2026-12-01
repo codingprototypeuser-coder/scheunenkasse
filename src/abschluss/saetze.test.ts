@@ -27,6 +27,7 @@ function zeile(teil: Partial<Bargeldzeile>): Bargeldzeile {
     person: 'Anna',
     kommentar: null,
     zweck: null,
+    feierAm: null,
     ...teil,
   }
 }

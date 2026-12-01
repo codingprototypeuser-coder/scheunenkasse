@@ -46,6 +46,7 @@ import {
   KORREKTUR_FERTIG,
   KORREKTUR_SCHON,
   MERKMAL_KORRIGIERT,
+  PAUSCHALE_TEXT,
   UEBERGABE_NEGATIV_SATZ,
 } from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
@@ -110,12 +111,19 @@ import { Seitenzweck } from '../hilfe/Seitenzweck'
  * Der Client kommt als Prop und nicht als Import (Ruling R17).
  */
 
-/** Die drei Arten eines Bargeldvorgangs, in der Reihenfolge der Knopfgruppe. */
+/**
+ * Die vier Arten eines Bargeldvorgangs, in der Reihenfolge der Knopfgruppe.
+ * Die Pauschale fuer eine Feier (Spez 3.52) steht zuletzt: Sie ist die
+ * seltenste, und die drei vertrauten Knoepfe behalten ihren Platz.
+ */
 const BARGELDTYPEN: { wert: Bargeldtyp; text: string }[] = [
   { wert: 'einlage', text: 'Geld eingelegt' },
   { wert: 'entnahme', text: 'Geld entnommen' },
   { wert: 'trinkgeld', text: 'Trinkgeld' },
+  { wert: 'pauschale', text: PAUSCHALE_TEXT },
 ]
+
+const FEIER_FEHLT = 'Bitte eintragen, wann die Feier ist.'
 
 // Spiegel von SK088; der Wortlaut folgt dem Satz der Datenbank. Seit 3.51
 // gilt er fuer jeden Geldeintrag und fuer die Tresoruebergabe, deshalb nennt
@@ -199,6 +207,20 @@ interface Bargeldentwurf {
   kommentar: string
   /** Nur bei „Geld entnommen“ gesetzt; ein Artwechsel verwirft ihn. */
   zweck: Entnahmezweck | null
+  /**
+   * Das Datum der Feier einer Pauschale (Spez 3.52), vorbelegt beim Oeffnen
+   * mit der Geraetezeit, wie der Zeitpunkt im Tresor. `feierVorbelegt` merkt
+   * sich diesen Wert. Solange das Feld ihn zeigt (auf die Minute, auch nach
+   * Hin- und Zurueckstellen), geht `feierAm: null` an den Server, und er nimmt
+   * die Buchungszeit; ein Minutenwert vom Geraet wiche um Sekunden ab.
+   *
+   * EIN ARTWECHSEL VERWIRFT DEN WERT NICHT, gesendet wird er aber nur bei der
+   * Pauschale (bargeldBuchen). Wer zur Pauschale zurueckwechselt, findet sein
+   * Datum wieder; eine andere Art bekaeme sonst SK089.
+   */
+  feierAm: string
+  /** Der Wert, mit dem das Feld beim Oeffnen vorbelegt war (`YYYY-MM-DDTHH:MM`). */
+  feierVorbelegt: string
 }
 
 /**
@@ -244,7 +266,17 @@ interface Eroeffnungsentwurf {
  * Seite bleibt bei der Vorgabe.
  */
 function neuerBargeldentwurf(typ: 'einlage' | 'entnahme' = 'einlage'): Bargeldentwurf {
-  return { kennung: neueKennung(), typ, betrag: '', betragFehler: null, kommentar: '', zweck: null }
+  const jetzt = alsEingabewert(geraetezeitJetzt())
+  return {
+    kennung: neueKennung(),
+    typ,
+    betrag: '',
+    betragFehler: null,
+    kommentar: '',
+    zweck: null,
+    feierAm: jetzt,
+    feierVorbelegt: jetzt,
+  }
 }
 
 /** Die Werte von `?aktion=`, die diese Seite kennt (src/lib/navigation.ts). */
@@ -309,6 +341,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const tresorSperrgrundId = useId()
   const zweckTitelId = useId()
   const tresorZeitHinweisId = useId()
+  const feierHinweisId = useId()
 
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
@@ -828,6 +861,16 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       return
     }
 
+    // Ein geleertes Feld „Datum der Feier“ fragt der Client nach, wie das Feld
+    // „Übergeben am“ im Tresor. Bequemlichkeit und KEINE Wache (N-13): Ohne
+    // Datum naehme der Server die Buchungszeit, und die Bedingung
+    // bargeld_bewegung_feier_nur_pauschale prueft die Form noch einmal.
+    const istPauschale = entwurf.typ === 'pauschale'
+    if (istPauschale && entwurf.feierAm === '') {
+      setBargeldFehler(FEIER_FEHLT)
+      return
+    }
+
     // Nach der Wache oben nie leer (3.51).
     const kommentar = entwurf.kommentar.trim()
 
@@ -843,6 +886,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         uebergebenAm: null,
         // Nur eine Entnahme traegt einen Zweck (sonst SK127).
         zweck: entwurf.typ === 'entnahme' ? entwurf.zweck : null,
+        // Nur eine Pauschale traegt ein Datum der Feier (sonst SK089), und
+        // auch sie nur, wenn es geaendert wurde (Bargeldentwurf).
+        feierAm:
+          istPauschale && entwurf.feierAm.slice(0, 16) !== entwurf.feierVorbelegt
+            ? entwurf.feierAm
+            : null,
       })
       setSchonGebucht(
         antwort.bereitsGebucht
@@ -899,8 +948,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         kommentar,
         anTresor: true,
         uebergebenAm: zeitGeaendert ? tresor.uebergebenAm : null,
-        // Eine Tresoruebergabe traegt nie einen Zweck (SK127).
+        // Eine Tresoruebergabe traegt nie einen Zweck (SK127) und kein Datum
+        // der Feier (SK089).
         zweck: null,
+        feierAm: null,
       })
       setSchonGebucht(
         antwort.bereitsGebucht
@@ -1899,13 +1950,16 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   betonung={entwurf.typ === art.wert ? 'haupt' : 'zweit'}
                   aria-pressed={entwurf.typ === art.wert}
                   disabled={bucht}
-                  onClick={() =>
+                  onClick={() => {
+                    // Der Satz zum leeren Datum der Feier gilt nur fuer die
+                    // Pauschale; nach einem Artwechsel stuende er falsch da.
+                    if (bargeldFehler === FEIER_FEHLT) setBargeldFehler(null)
                     setEntwurf({
                       ...entwurf,
                       typ: art.wert,
                       zweck: art.wert === 'entnahme' ? entwurf.zweck : null,
                     })
-                  }
+                  }}
                 >
                   {art.text}
                 </Knopf>
@@ -1945,7 +1999,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               beschriftung="Betrag"
               erklaerung={
                 entwurf.typ === 'einlage'
-                  ? 'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Nie die Einnahmen, die rechnet die App selbst.'
+                  ? 'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Verkäufe rechnet die App selbst, eine Pauschale für eine Feier hat ihre eigene Art.'
                   : undefined
               }
               enterKeyHint="next"
@@ -1978,6 +2032,38 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
               />
             </label>
+
+            {/* Das Datum der Feier (Spez 3.52), nur bei der Pauschale. Hinter
+                dem Kommentar und nie zwischen Betrag und Kommentar, aus
+                demselben Grund wie „Übergeben am“ im Tresor (3.50): Android
+                springt bei „next“ womoeglich selbst weiter und landete sonst
+                im Datumswaehler. Markup wie dort. */}
+            {entwurf.typ === 'pauschale' && (
+              <div className="flex flex-col gap-1">
+                <label className="flex flex-col gap-1">
+                  <span>Datum der Feier</span>
+                  <div className="relative">
+                    <input
+                      type="datetime-local"
+                      className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                      aria-describedby={feierHinweisId}
+                      disabled={bucht}
+                      value={entwurf.feierAm}
+                      onChange={(e) => {
+                        if (bargeldFehler === FEIER_FEHLT) setBargeldFehler(null)
+                        setEntwurf({ ...entwurf, feierAm: e.target.value })
+                      }}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                      <Kalendersymbol />
+                    </span>
+                  </div>
+                </label>
+                <p id={feierHinweisId} className="text-sm text-text-schwach">
+                  Gebucht wird das Geld jetzt, die Feier darf auch später sein.
+                </p>
+              </div>
+            )}
 
             {/* role="status": Der Satz erscheint und wechselt, waehrend jemand
                 waehlt und tippt, und soll dabei angesagt werden. Wie „Es fehlen“

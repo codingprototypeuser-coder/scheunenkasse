@@ -42,6 +42,12 @@ export interface Bargeldzeile {
   kommentar: string | null
   /** Nur bei Kassen-Entnahmen seit der Einfuehrung gesetzt, sonst null. */
   zweck: Entnahmezweck | null
+  /**
+   * Das Datum der Feier, nur bei Pauschalen gesetzt (Spez 3.52), sonst null.
+   * Reine Angabe: Es zaehlt nirgends mit. Soll, Liste und Berichte rechnen
+   * die Pauschale nach gebuchtAm.
+   */
+  feierAm: string | null
 }
 
 /**
@@ -64,6 +70,12 @@ export interface Bargeldauftrag {
   uebergebenAm: string | null
   /** Pflicht bei Kassen-Entnahmen, bei allem anderen null (SK126/SK127). */
   zweck: Entnahmezweck | null
+  /**
+   * Nur bei Pauschalen (Spez 3.52), bei allem anderen null (sonst SK089).
+   * null heisst auch bei der Pauschale "jetzt": Der Server nimmt dann die
+   * Buchungszeit, wie beim unveraenderten Tresorzeitpunkt.
+   */
+  feierAm: string | null
 }
 
 /** Was public.bargeld_buchen zurueckgibt. */
@@ -71,6 +83,8 @@ export interface Bargeldergebnis {
   bereitsGebucht: boolean
   uebergebenAm: string | null
   nachtraeglich: boolean | null
+  /** Das gespeicherte Datum der Feier; null ausser bei einer frisch gebuchten Pauschale. */
+  feierAm: string | null
   warnung: Bargeldwarnung | null
 }
 

@@ -33,7 +33,7 @@ import type {
 
 /**
  * Der erzeugte Args-Typ von bargeld_buchen kennt p_kommentar nur als `string`
- * (und p_zweck nur als optionalen Wert ohne null),
+ * (und p_zweck und p_feier_am nur als optionale Werte ohne null),
  * obwohl die Spalte nullbar ist und die Funktion NULL fachlich auswertet: Seit
  * 3.51 ist ein fehlender Kommentar bei jeder Art SK088. Nullbar bleibt die
  * Spalte fuer den Altbestand (die Bedingung kommentar_pflicht ist NOT VALID),
@@ -63,6 +63,8 @@ interface BargeldRohzeile {
   kommentar: string | null
   // Fehlt bei Zeilen aelterer Funktionsstaende; dann gilt null.
   zweck?: Bargeldzeile['zweck']
+  // Seit 3.52; fehlt ebenso bei aelteren Funktionsstaenden.
+  feier_am?: string | null
 }
 
 function zuBargeldzeile(zeile: BargeldRohzeile): Bargeldzeile {
@@ -76,6 +78,7 @@ function zuBargeldzeile(zeile: BargeldRohzeile): Bargeldzeile {
     person: zeile.person,
     kommentar: zeile.kommentar,
     zweck: zeile.zweck ?? null,
+    feierAm: zeile.feier_am ?? null,
   }
 }
 
@@ -83,10 +86,12 @@ function zuBargeldzeile(zeile: BargeldRohzeile): Bargeldzeile {
  * Ein leeres <input type="datetime-local"> liefert '', und ohne diese Zeile
  * ginge daraus ' Europe/Berlin' an PostgREST. PostgREST castet das Argument
  * gegen timestamptz, BEVOR der Funktionsrumpf laeuft — heraus kaeme ein
- * englisches 22007 statt des deutschen SK057-Satzes. Dieselbe Wache wie
- * zeitpunktOderNull in src/data/auswertung.ts.
+ * englisches 22007 statt des deutschen Satzes der Funktion. Dieselbe Wache
+ * wie zeitpunktOderNull in src/data/auswertung.ts, und sie gilt fuer beide
+ * Zeitfelder des Auftrags: den Uebergabezeitpunkt (SK057) und das Datum der
+ * Feier einer Pauschale (Spez 3.52).
  */
-function uebergabezeitpunkt(wert: string | null): string | null {
+function zeitpunktOderNull(wert: string | null): string | null {
   return wert === null || wert === '' ? null : alsBerlinerZeitpunkt(wert)
 }
 
@@ -139,19 +144,21 @@ export async function bucheBargeld(
     p_betrag_cent: auftrag.betragCent,
     p_kommentar: auftrag.kommentar,
     p_an_tresor: auftrag.anTresor,
-    p_uebergeben_am: uebergabezeitpunkt(auftrag.uebergebenAm),
+    p_uebergeben_am: zeitpunktOderNull(auftrag.uebergebenAm),
     p_zweck: auftrag.zweck,
+    p_feier_am: zeitpunktOderNull(auftrag.feierAm),
   } satisfies Record<keyof BargeldBuchenArgsGeneriert, unknown>
 
   const { data, error, status } = await client.rpc(
     'bargeld_buchen',
-    // Nur noch die Nullbarkeit von p_kommentar und p_zweck ueberbrueckt, siehe Kommentar
+    // Nur noch die Nullbarkeit von p_kommentar, p_zweck und p_feier_am ueberbrueckt, siehe Kommentar
     // ueber BargeldBuchenArgsGeneriert.
     argumente as unknown as BargeldBuchenArgsGeneriert,
   )
 
   if (error !== null && error !== undefined) {
-    // SK001, SK057, SK086, SK087, SK088, SK089, SK126 und SK127 formulieren bereits deutsche
+    // SK001, SK057, SK086, SK087, SK088, SK089 (seit 3.52 auch fuer ein
+    // Datum der Feier an einer anderen Art), SK126 und SK127 formulieren bereits deutsche
     // Saetze fuer den Tresen; zuAppError reicht sie unveraendert durch
     // (Ruling R25). Uebersetzt wird hier nichts — es gibt keinen
     // PostgREST-Code, den ein Bediener ausloesen koennte und den die Funktion
@@ -163,6 +170,8 @@ export async function bucheBargeld(
     bereits_gebucht: boolean
     uebergeben_am: string | null
     nachtraeglich: boolean | null
+    // Seit 3.52; ein aelterer Funktionsstand liefert den Schluessel nicht.
+    feier_am?: string | null
     warnung: Bargeldwarnung | null
   }
 
@@ -170,6 +179,7 @@ export async function bucheBargeld(
     bereitsGebucht: antwort.bereits_gebucht,
     uebergebenAm: antwort.uebergeben_am,
     nachtraeglich: antwort.nachtraeglich,
+    feierAm: antwort.feier_am ?? null,
     warnung: antwort.warnung,
   }
 }

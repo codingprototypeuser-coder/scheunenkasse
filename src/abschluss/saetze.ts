@@ -12,7 +12,16 @@ import type { Korrekturfeld } from './typen'
 
 // Die vier Saetze und die Bargeldbeschriftung liegen in lib/, weil die Funktion
 // `mail-versand` (Spez 3.23) dieselben Worte braucht; hier nur weitergereicht.
-export { BARGELD_TITEL, BARGELD_LEER, UEBERGABE_NEGATIV_SATZ, ENTNAHMEZWECKE, zweckText, bargeldbeschriftung } from '../lib/bargeldtext'
+export {
+  BARGELD_TITEL,
+  BARGELD_LEER,
+  UEBERGABE_NEGATIV_SATZ,
+  ENTNAHMEZWECKE,
+  zweckText,
+  bargeldbeschriftung,
+  PAUSCHALE_TEXT,
+  FEIER_MARKE,
+} from '../lib/bargeldtext'
 export { BESTAETIGUNG_WARTET_SATZ } from '../lib/anlass'
 
 export const DETAIL_OEFFNEN = 'Ansehen'

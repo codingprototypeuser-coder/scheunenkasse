@@ -53,6 +53,7 @@ export type Database = {
           mindestbestand: number
           zielbestand: number
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           bezeichnung: string
@@ -95,6 +96,7 @@ export type Database = {
           geaendert_am: string
           menge: number
         }
+        ComputedFields: never
         Insert: {
           artikel_id: string
           geaendert_am?: string
@@ -132,6 +134,7 @@ export type Database = {
       bargeld_bewegung: {
         Row: {
           betrag_cent: number
+          feier_am: string | null
           gebucht_am: string
           id: string
           kommentar: string | null
@@ -141,8 +144,10 @@ export type Database = {
           uebergeben_am: string | null
           zweck: Database["public"]["Enums"]["entnahme_zweck"] | null
         }
+        ComputedFields: never
         Insert: {
           betrag_cent: number
+          feier_am?: string | null
           gebucht_am?: string
           id: string
           kommentar?: string | null
@@ -154,6 +159,7 @@ export type Database = {
         }
         Update: {
           betrag_cent?: number
+          feier_am?: string | null
           gebucht_am?: string
           id?: string
           kommentar?: string | null
@@ -187,6 +193,7 @@ export type Database = {
           typ: Database["public"]["Enums"]["bestand_typ"]
           wareneingang_id: string | null
         }
+        ComputedFields: never
         Insert: {
           artikel_id: string
           bestandskorrektur_id?: string | null
@@ -279,6 +286,7 @@ export type Database = {
           kommentar: string
           nutzer_id: string
         }
+        ComputedFields: never
         Insert: {
           erstellt_am?: string
           id: string
@@ -316,6 +324,7 @@ export type Database = {
           summe_cent: number
           zahlart: Database["public"]["Enums"]["zahlart"]
         }
+        ComputedFields: never
         Insert: {
           bargeld_zurueck?: boolean | null
           empfangen_am?: string
@@ -378,6 +387,7 @@ export type Database = {
           id: string
           menge: number
         }
+        ComputedFields: never
         Insert: {
           artikel_id: string
           bon_id: string
@@ -435,6 +445,7 @@ export type Database = {
           id: string
           nutzer_id: string
         }
+        ComputedFields: never
         Insert: {
           bemerkung?: string | null
           erstellt_am?: string
@@ -469,6 +480,7 @@ export type Database = {
           ist_menge: number
           soll_menge: number
         }
+        ComputedFields: never
         Insert: {
           artikel_id: string
           einkaufspreis_cent?: number | null
@@ -538,6 +550,7 @@ export type Database = {
           zeitraum_bis: string
           zeitraum_von: string
         }
+        ComputedFields: never
         Insert: {
           abgeschlossen_am?: string
           anlass_art?: string
@@ -610,6 +623,7 @@ export type Database = {
           nutzer_id: string
           wert_cent: number
         }
+        ComputedFields: never
         Insert: {
           begruendung: string
           erstellt_am?: string
@@ -660,6 +674,7 @@ export type Database = {
           kassenabschluss_id: string
           stueckelung_cent: number
         }
+        ComputedFields: never
         Insert: {
           anzahl: number
           erstellt_am?: string
@@ -699,6 +714,7 @@ export type Database = {
           nutzer_id: string
           wechselgeld_cent: number
         }
+        ComputedFields: never
         Insert: {
           eroeffnet_am: string
           erstellt_am?: string
@@ -730,6 +746,7 @@ export type Database = {
           monatslimit_anfragen: number
           tageslimit_je_nutzer: number
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           id?: boolean
@@ -755,6 +772,7 @@ export type Database = {
           modell: string | null
           nutzer_id: string
         }
+        ComputedFields: never
         Insert: {
           abgeschlossen_am?: string | null
           ausgabe_tokens?: number | null
@@ -796,6 +814,7 @@ export type Database = {
           schluessel: string
           zetteltext: string
         }
+        ComputedFields: never
         Insert: {
           artikel_id?: string | null
           erstellt_am?: string
@@ -863,6 +882,7 @@ export type Database = {
           id: string
           sortierung: number
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           bezeichnung: string
@@ -890,6 +910,7 @@ export type Database = {
           kontakt: string | null
           name: string
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           erstellt_am?: string
@@ -911,16 +932,17 @@ export type Database = {
       monatsabschluss: {
         Row: {
           begruendung: string | null
-          bericht_daten: Json
+          bericht_daten: NonNullable<Json>
           erstellt_am: string
           id: string
           monat: string
           nutzer_id: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           begruendung?: string | null
-          bericht_daten: Json
+          bericht_daten: NonNullable<Json>
           erstellt_am?: string
           id: string
           monat: string
@@ -929,7 +951,7 @@ export type Database = {
         }
         Update: {
           begruendung?: string | null
-          bericht_daten?: Json
+          bericht_daten?: NonNullable<Json>
           erstellt_am?: string
           id?: string
           monat?: string
@@ -958,6 +980,7 @@ export type Database = {
           mails_empfangen: boolean
           rolle: Database["public"]["Enums"]["rolle"]
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           anzeigename: string
@@ -993,6 +1016,7 @@ export type Database = {
           gueltig_bis: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           aktionstyp: string
           angefordert_am?: string
@@ -1036,6 +1060,7 @@ export type Database = {
           ist_standard: boolean
           wiederholungsregel: Json | null
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           ausgeblendet_am?: string | null
@@ -1072,6 +1097,7 @@ export type Database = {
           preisliste_id: string
           von: string
         }
+        ComputedFields: never
         Insert: {
           bezeichnung: string
           bis: string
@@ -1116,6 +1142,7 @@ export type Database = {
           preis_cent: number
           preisliste_id: string
         }
+        ComputedFields: never
         Insert: {
           artikel_id: string
           erstellt_am?: string
@@ -1174,6 +1201,7 @@ export type Database = {
           nutzer_id: string
           preisliste_id: string
         }
+        ComputedFields: never
         Insert: {
           bezeichnung: string
           erstellt_am?: string
@@ -1221,6 +1249,7 @@ export type Database = {
           nutzer_id: string
           summe_cent: number
         }
+        ComputedFields: never
         Insert: {
           erstellt_am?: string
           id: string
@@ -1268,6 +1297,7 @@ export type Database = {
           preis_je_gebinde_cent: number
           wareneingang_id: string
         }
+        ComputedFields: never
         Insert: {
           anzahl_gebinde: number
           artikel_id: string
@@ -1332,6 +1362,7 @@ export type Database = {
           groesse: string | null
           zaehler_menge: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_bestellvorschlag: {
@@ -1346,6 +1377,7 @@ export type Database = {
           stammdaten_gepflegt: boolean | null
           zielbestand: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_kassenabschluss_stand: {
@@ -1374,6 +1406,7 @@ export type Database = {
           zeitraum_bis: string | null
           zeitraum_von: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "kassenabschluss_bestaetigt_von_fkey"
@@ -1407,7 +1440,7 @@ export type Database = {
       abschluss_bargeld: { Args: { p_abschluss_id: string }; Returns: Json }
       abschluss_beteiligte: { Args: { p_abschluss_id: string }; Returns: Json }
       aktuelle_preisliste: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           bezeichnung: string
           gilt_bis: string
@@ -1416,7 +1449,7 @@ export type Database = {
         }[]
       }
       aktuelle_verkaufspreise: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           artikel_id: string
           preis_cent: number
@@ -1492,6 +1525,7 @@ export type Database = {
           p_an_tresor: boolean
           p_betrag_cent: number
           p_bewegung_id: string
+          p_feier_am?: string
           p_kommentar: string
           p_typ: Database["public"]["Enums"]["bargeld_typ"]
           p_uebergeben_am: string
@@ -1499,7 +1533,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bargeld_periode: { Args: never; Returns: Json }
+      bargeld_periode: { Args: Record<PropertyKey, never>; Returns: Json }
       bestand_korrigieren: {
         Args: { p_kommentar: string; p_vorgang_id: string; p_zaehlungen: Json }
         Returns: Json
@@ -1536,7 +1570,7 @@ export type Database = {
       }
       einkauf_beleg: { Args: { p_wareneingang_id: string }; Returns: Json }
       einkaufspreise: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           artikel_id: string
           einkaufspreis_cent: number
@@ -1565,7 +1599,7 @@ export type Database = {
         }
       }
       festpreise_beendungen: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           beendet_von: string
           bezeichnung: string
@@ -1576,13 +1610,13 @@ export type Database = {
         }[]
       }
       festpreise_loeschbar: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           loeschbar: boolean
           preisliste_id: string
         }[]
       }
-      gegenzeichner_auswahl: { Args: never; Returns: Json }
+      gegenzeichner_auswahl: { Args: Record<PropertyKey, never>; Returns: Json }
       inventur_bericht: { Args: { p_inventur_id: string }; Returns: Json }
       inventur_buchen: {
         Args: {
@@ -1596,7 +1630,7 @@ export type Database = {
         Args: { p_bis: string; p_spanne?: string; p_von?: string }
         Returns: Json
       }
-      inventuren: { Args: never; Returns: Json }
+      inventuren: { Args: Record<PropertyKey, never>; Returns: Json }
       kassenabschluss_buchen: {
         Args: {
           p_abschluss_id: string
@@ -1623,7 +1657,10 @@ export type Database = {
         }
         Returns: Json
       }
-      kassenabschluss_periode: { Args: never; Returns: Json }
+      kassenabschluss_periode: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       kasseneroeffnung_buchen: {
         Args: { p_eroeffnung_id: string; p_wechselgeld_cent: number }
         Returns: Json
@@ -1638,7 +1675,10 @@ export type Database = {
         }
         Returns: undefined
       }
-      kassenzettel_ki_beginnen: { Args: never; Returns: string }
+      kassenzettel_ki_beginnen: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       kassenzettel_ki_stand: {
         Args: { p_mit_laufendem?: boolean }
         Returns: {
@@ -1647,7 +1687,10 @@ export type Database = {
           verbleibend: number
         }[]
       }
-      kassenzettel_ki_verfuegbar: { Args: never; Returns: boolean }
+      kassenzettel_ki_verfuegbar: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       kassenzettel_zuordnungen: {
         Args: { p_lieferant_id: string; p_texte: Json }
         Returns: Json
@@ -1671,12 +1714,15 @@ export type Database = {
         Args: { p_ergebnis: string; p_fehler: string; p_id: string }
         Returns: Json
       }
-      mail_stoerungen: { Args: never; Returns: Json }
+      mail_stoerungen: { Args: Record<PropertyKey, never>; Returns: Json }
       mail_testmail_senden: {
         Args: { p_kennung: string; p_profil_id: string }
         Returns: Json
       }
-      mails_erneut_versuchen: { Args: never; Returns: number }
+      mails_erneut_versuchen: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       monatsabschluss_buchen: {
         Args: {
           p_begruendung?: string
@@ -1702,7 +1748,7 @@ export type Database = {
         Args: { p_anzeigename: string; p_email: string; p_profil_id: string }
         Returns: Json
       }
-      nutzer_liste: { Args: never; Returns: Json }
+      nutzer_liste: { Args: Record<PropertyKey, never>; Returns: Json }
       nutzer_mails_setzen: {
         Args: { p_an: boolean; p_profil_id: string }
         Returns: Json
@@ -1712,9 +1758,9 @@ export type Database = {
         Returns: Json
       }
       nutzer_ruecksetzcode: { Args: { p_profil_id: string }; Returns: Json }
-      ping: { Args: never; Returns: string }
+      ping: { Args: Record<PropertyKey, never>; Returns: string }
       standardlisten_verkaufspreise: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           artikel_id: string
           preis_cent: number
@@ -1736,7 +1782,7 @@ export type Database = {
       }
     }
     Enums: {
-      bargeld_typ: "einlage" | "entnahme" | "trinkgeld"
+      bargeld_typ: "einlage" | "entnahme" | "trinkgeld" | "pauschale"
       bestand_typ:
         | "verkauf"
         | "storno"
@@ -1878,7 +1924,7 @@ export const Constants = {
   },
   public: {
     Enums: {
-      bargeld_typ: ["einlage", "entnahme", "trinkgeld"],
+      bargeld_typ: ["einlage", "entnahme", "trinkgeld", "pauschale"],
       bestand_typ: [
         "verkauf",
         "storno",

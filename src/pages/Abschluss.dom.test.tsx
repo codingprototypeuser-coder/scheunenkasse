@@ -104,6 +104,7 @@ const TRINKGELD: Bargeldzeile = {
   person: 'Anna',
   kommentar: null,
   zweck: null,
+  feierAm: null,
 }
 
 const ENTNAHME: Bargeldzeile = {
@@ -116,6 +117,7 @@ const ENTNAHME: Bargeldzeile = {
   person: 'Bernd',
   kommentar: 'in den Tresor',
   zweck: null,
+  feierAm: null,
 }
 
 beforeEach(() => {
@@ -137,6 +139,7 @@ beforeEach(() => {
     bereitsGebucht: false,
     uebergebenAm: null,
     nachtraeglich: false,
+    feierAm: null,
     warnung: null,
   })
   vi.mocked(bucheAbschluss).mockResolvedValue({
@@ -467,6 +470,7 @@ describe('Bargeldvorgänge', () => {
           anTresor: false,
           zweck: zweckWert,
           uebergebenAm: null,
+          feierAm: null,
         }),
       )
     },
@@ -717,6 +721,7 @@ describe('Bargeldvorgänge', () => {
         anTresor: false,
         zweck: 'einkauf',
         uebergebenAm: null,
+        feierAm: null,
       }),
     )
   })
@@ -775,6 +780,7 @@ describe('Tresorübergabe (F-57)', () => {
     person: 'Anna',
     kommentar: null,
     zweck: null,
+    feierAm: null,
   }
 
   const NACHGETRAGEN: Bargeldzeile = {
@@ -787,6 +793,7 @@ describe('Tresorübergabe (F-57)', () => {
     person: 'Anna',
     kommentar: null,
     zweck: null,
+    feierAm: null,
   }
 
   it('heisst in der Liste „An den Tresor" und nicht „Entnahme"', async () => {
@@ -832,6 +839,7 @@ describe('Tresorübergabe (F-57)', () => {
         anTresor: true,
         zweck: null,
         uebergebenAm: null,
+        feierAm: null,
       }),
     )
   })
@@ -1052,6 +1060,7 @@ describe('Tresorübergabe (F-57)', () => {
       bereitsGebucht: false,
       uebergebenAm: '2026-08-31T20:00:00+00:00',
       nachtraeglich: true,
+      feierAm: null,
       warnung: 'monat_bereits_abgeschlossen',
     })
     await baueMitPeriode()
@@ -1074,6 +1083,193 @@ describe('Tresorübergabe (F-57)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     expect(screen.queryByLabelText('Übergeben am')).toBeNull()
+  })
+})
+
+describe('Pauschale für eine Feier (3.52)', () => {
+  // Nur `Date` faken, wie beim Tresor: Mit den Timern stuenden findBy und
+  // waitFor still.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 18:30 Uhr in Berlin.
+    vi.setSystemTime(new Date('2026-12-01T18:30:00+01:00'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const FEIER_SATZ = 'Gebucht wird das Geld jetzt, die Feier darf auch später sein.'
+
+  async function oeffnePauschale() {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pauschale für eine Feier' }))
+  }
+
+  function fuelle(betrag = '50', kommentar = 'Geburtstag Jana') {
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: betrag } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: kommentar } })
+  }
+
+  it('ist die vierte Art und hat keinen Zweck', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+
+    const knoepfe = within(screen.getByRole('group', { name: 'Art des Vorgangs' })).getAllByRole('button')
+    expect(knoepfe).toHaveLength(4)
+    expect(knoepfe[3]?.textContent).toBe('Pauschale für eine Feier')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    expect(screen.getByRole('group', { name: 'Zweck' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Pauschale für eine Feier' }))
+    expect(screen.queryByRole('group', { name: 'Zweck' })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Pauschale für eine Feier' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('zeigt das Datum der Feier hinter dem Kommentar, vorbelegt mit jetzt', async () => {
+    await oeffnePauschale()
+
+    const feld = screen.getByLabelText('Datum der Feier') as HTMLInputElement
+    expect(feld.getAttribute('type')).toBe('datetime-local')
+    expect(feld.value).toBe('2026-12-01T18:30')
+    const satz = screen.getByText(FEIER_SATZ)
+    expect(feld.getAttribute('aria-describedby')).toBe(satz.id)
+    const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
+    expect(kommentar.compareDocumentPosition(feld) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('zeigt das Feld bei „Geld eingelegt“ nicht', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
+
+    expect(screen.queryByLabelText('Datum der Feier')).toBeNull()
+    expect(screen.queryByText(FEIER_SATZ)).toBeNull()
+  })
+
+  it('unverändert schickt feierAm null, der Server nimmt die Buchungszeit', async () => {
+    // Review Focus 2: Ein Minutenwert vom Geraet wiche um Sekunden ab.
+    await oeffnePauschale()
+    fuelle()
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
+        kennung: expect.any(String),
+        typ: 'pauschale',
+        betragCent: 5000,
+        kommentar: 'Geburtstag Jana',
+        anTresor: false,
+        uebergebenAm: null,
+        zweck: null,
+        feierAm: null,
+      }),
+    )
+  })
+
+  it('geändert schickt den Wert', async () => {
+    await oeffnePauschale()
+    fuelle()
+    fireEvent.change(screen.getByLabelText('Datum der Feier'), { target: { value: '2026-12-06T18:00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ typ: 'pauschale', feierAm: '2026-12-06T18:00' }),
+      ),
+    )
+  })
+
+  it('geändert und zurückgestellt gilt als unverändert', async () => {
+    await oeffnePauschale()
+    fuelle()
+    const feld = screen.getByLabelText('Datum der Feier')
+    fireEvent.change(feld, { target: { value: '2026-12-06T18:00' } })
+    fireEvent.change(feld, { target: { value: '2026-12-01T18:30' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ typ: 'pauschale', feierAm: null }),
+      ),
+    )
+  })
+
+  it('geleert ist ein Fehler und bucht nicht', async () => {
+    await oeffnePauschale()
+    fuelle()
+    fireEvent.change(screen.getByLabelText('Datum der Feier'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    const kasten = await screen.findByText('Der Geldeintrag wurde nicht gebucht')
+    expect(text(kasten.closest('[role]') ?? kasten.parentElement)).toContain(
+      'Bitte eintragen, wann die Feier ist.',
+    )
+    expect(screen.getByText('Bitte eintragen, wann die Feier ist.')).toBeDefined()
+    expect(bucheBargeld).not.toHaveBeenCalled()
+  })
+
+  it('nimmt den Satz zum leeren Datum zurück, sobald das Datum oder die Art wechselt', async () => {
+    await oeffnePauschale()
+    fuelle()
+    const feld = screen.getByLabelText('Datum der Feier')
+    fireEvent.change(feld, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+    expect(await screen.findByText('Bitte eintragen, wann die Feier ist.')).toBeDefined()
+
+    fireEvent.change(feld, { target: { value: '2026-12-06T18:00' } })
+    expect(screen.queryByText('Bitte eintragen, wann die Feier ist.')).toBeNull()
+
+    fireEvent.change(feld, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+    expect(await screen.findByText('Bitte eintragen, wann die Feier ist.')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    expect(screen.queryByText('Bitte eintragen, wann die Feier ist.')).toBeNull()
+    expect(bucheBargeld).not.toHaveBeenCalled()
+  })
+
+  it('schickt nach einem Artwechsel kein Datum der Feier mit', async () => {
+    // Review Focus 3: Sonst kaeme SK089 („Ein Datum der Feier gehört nur zu
+    // einer Pauschale für eine Feier.“).
+    await oeffnePauschale()
+    fuelle()
+    fireEvent.change(screen.getByLabelText('Datum der Feier'), { target: { value: '2026-12-06T18:00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ typ: 'einlage', feierAm: null }),
+      ),
+    )
+  })
+
+  it('verlangt einen Kommentar wie jede Art (3.51)', async () => {
+    await oeffnePauschale()
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '50' } })
+
+    const buchen = screen.getByRole('button', { name: 'Buchen', description: KOMMENTAR_FEHLT })
+    expect(buchen.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(buchen)
+    expect(bucheBargeld).not.toHaveBeenCalled()
+  })
+
+  it('Enter im Betrag springt in den Kommentar', async () => {
+    await oeffnePauschale()
+    const betrag = screen.getByLabelText('Betrag')
+    const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
+    fireEvent.change(betrag, { target: { value: '50' } })
+    betrag.focus()
+
+    expect(fireEvent.keyDown(betrag, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(kommentar)
+    expect(bucheBargeld).not.toHaveBeenCalled()
   })
 })
 
@@ -2404,6 +2600,7 @@ describe('Nachlese zu Etappe 7', () => {
       bereitsGebucht: true,
       uebergebenAm: null,
       nachtraeglich: null,
+      feierAm: null,
       warnung: null,
     })
     await baueMitPeriode()
@@ -2577,7 +2774,7 @@ describe('Einfache Wörter, Kassengröße und Erklärungen', () => {
       screen.getByRole('textbox', {
         name: 'Betrag',
         description:
-          'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Nie die Einnahmen, die rechnet die App selbst.',
+          'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Verkäufe rechnet die App selbst, eine Pauschale für eine Feier hat ihre eigene Art.',
       }),
     ).toBeDefined()
   })

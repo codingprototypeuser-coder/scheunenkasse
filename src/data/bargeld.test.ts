@@ -49,6 +49,7 @@ describe('bucheBargeld', () => {
       anTresor: false,
       zweck: null,
       uebergebenAm: null,
+      feierAm: null,
     })
 
     expect(protokoll.rpcName).toBe('bargeld_buchen')
@@ -60,6 +61,7 @@ describe('bucheBargeld', () => {
       p_an_tresor: false,
       p_uebergeben_am: null,
       p_zweck: null,
+      p_feier_am: null,
     })
   })
 
@@ -91,8 +93,9 @@ describe('bucheBargeld', () => {
         anTresor: false,
         zweck: null,
         uebergebenAm: null,
+        feierAm: null,
       }),
-    ).toEqual({ bereitsGebucht: true, uebergebenAm: null, nachtraeglich: null, warnung: null })
+    ).toEqual({ bereitsGebucht: true, uebergebenAm: null, nachtraeglich: null, feierAm: null, warnung: null })
   })
 
   it('reicht den deutschen Satz der Datenbank unveraendert durch', async () => {
@@ -113,6 +116,7 @@ describe('bucheBargeld', () => {
         anTresor: false,
         zweck: null,
         uebergebenAm: null,
+        feierAm: null,
       })).rejects.toThrow(satz)
   })
 
@@ -140,6 +144,7 @@ describe('bucheBargeld', () => {
       anTresor: true,
       zweck: null,
       uebergebenAm: '2026-09-20T20:00',
+      feierAm: null,
     })
 
     expect(protokoll.rpcArgs).toEqual({
@@ -150,6 +155,7 @@ describe('bucheBargeld', () => {
       p_an_tresor: true,
       p_uebergeben_am: '2026-09-20T20:00 Europe/Berlin',
       p_zweck: null,
+      p_feier_am: null,
     })
   })
 
@@ -177,6 +183,7 @@ describe('bucheBargeld', () => {
       anTresor: true,
       zweck: null,
       uebergebenAm: '',
+      feierAm: null,
     })
 
     expect((protokoll.rpcArgs as { p_uebergeben_am: unknown }).p_uebergeben_am).toBeNull()
@@ -205,6 +212,7 @@ describe('bucheBargeld', () => {
       anTresor: true,
       zweck: null,
       uebergebenAm: '2026-08-31T22:00',
+      feierAm: null,
     })
 
     expect(antwort.warnung).toBe('monat_bereits_abgeschlossen')
@@ -225,6 +233,7 @@ describe('bucheBargeld', () => {
       kommentar: null,
       anTresor: false,
       uebergebenAm: null,
+      feierAm: null,
       zweck: 'feier',
     })
 
@@ -246,6 +255,7 @@ describe('bucheBargeld', () => {
       kommentar: null,
       anTresor: true,
       uebergebenAm: null,
+      feierAm: null,
       zweck: null,
     })
 
@@ -269,9 +279,98 @@ describe('bucheBargeld', () => {
         kommentar: null,
         anTresor: false,
         uebergebenAm: null,
+        feierAm: null,
         zweck: null,
       }),
     ).rejects.toThrow(satz)
+  })
+
+  it('schickt bei einer Pauschale ohne geaendertes Datum p_feier_am null', async () => {
+    // Spez 3.52, Review Focus 2: Unveraendert nimmt der Server die
+    // Buchungszeit. Ein Minutenwert vom Geraet wiche um Sekunden ab.
+    const { client, protokoll } = fakeClient({
+      data: { bewegung_id: KENNUNG, bereits_gebucht: false, feier_am: '2026-12-01T17:30:12+00:00' },
+      error: null,
+      status: 200,
+    })
+
+    await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'pauschale',
+      betragCent: 5000,
+      kommentar: 'Geburtstag Jana',
+      anTresor: false,
+      uebergebenAm: null,
+      zweck: null,
+      feierAm: null,
+    })
+
+    expect(protokoll.rpcArgs).toEqual({
+      p_bewegung_id: KENNUNG,
+      p_typ: 'pauschale',
+      p_betrag_cent: 5000,
+      p_kommentar: 'Geburtstag Jana',
+      p_an_tresor: false,
+      p_uebergeben_am: null,
+      p_zweck: null,
+      p_feier_am: null,
+    })
+  })
+
+  it('haengt an ein geaendertes Datum der Feier die Zone und liest es aus der Antwort', async () => {
+    // Dieselbe Wanduhrzeit-Regel wie beim Tresor: ohne Zone rechnete
+    // Postgres in UTC.
+    const { client, protokoll } = fakeClient({
+      data: {
+        bewegung_id: KENNUNG,
+        bereits_gebucht: false,
+        uebergeben_am: null,
+        nachtraeglich: false,
+        feier_am: '2026-12-06T17:00:00+00:00',
+        warnung: null,
+      },
+      error: null,
+      status: 200,
+    })
+
+    const antwort = await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'pauschale',
+      betragCent: 5000,
+      kommentar: 'Geburtstag Jana',
+      anTresor: false,
+      uebergebenAm: null,
+      zweck: null,
+      feierAm: '2026-12-06T18:00',
+    })
+
+    expect((protokoll.rpcArgs as { p_feier_am: unknown }).p_feier_am).toBe('2026-12-06T18:00 Europe/Berlin')
+    expect(antwort.feierAm).toBe('2026-12-06T17:00:00+00:00')
+  })
+
+  it('macht aus einem leeren Datum der Feier null', async () => {
+    // Dieselbe Wache wie beim Uebergabezeitpunkt: ' Europe/Berlin' ergaebe
+    // ein englisches 22007.
+    const { client, protokoll } = fakeClient({
+      data: { bewegung_id: KENNUNG, bereits_gebucht: false },
+      error: null,
+      status: 200,
+    })
+
+    const antwort = await bucheBargeld(client, {
+      kennung: KENNUNG,
+      typ: 'pauschale',
+      betragCent: 5000,
+      kommentar: 'Geburtstag Jana',
+      anTresor: false,
+      uebergebenAm: null,
+      zweck: null,
+      feierAm: '',
+    })
+
+    expect((protokoll.rpcArgs as { p_feier_am: unknown }).p_feier_am).toBeNull()
+    // Eine Antwort ohne den Schluessel ergibt null und nicht undefined.
+    expect(antwort.feierAm).toBeNull()
   })
 
   it('wirft einen AppError und keinen rohen PostgREST-Fehler', async () => {
@@ -289,6 +388,7 @@ describe('bucheBargeld', () => {
         anTresor: false,
         zweck: null,
         uebergebenAm: null,
+        feierAm: null,
       })).rejects.toBeInstanceOf(AppError)
   })
 })
@@ -331,6 +431,7 @@ describe('ladeBargeld', () => {
         betragCent: 2000,
         gebuchtAm: '2026-09-09T17:00:00+00:00',
         uebergebenAm: null,
+        feierAm: null,
         nachtraeglich: false,
         person: 'Anna',
         kommentar: 'Wechselgeld geholt',
@@ -437,6 +538,48 @@ describe('ladeBargeld', () => {
     const zeilen = await ladeBargeld(client)
     expect(zeilen[0]?.zweck).toBeNull()
     expect(zeilen[1]?.zweck).toBeNull()
+  })
+
+  it('bildet das Datum der Feier ab, in der Periode und im Abschluss', async () => {
+    const roh = {
+      id: 'g-7',
+      typ: 'pauschale',
+      betrag_cent: 5000,
+      gebucht_am: '2026-12-01T17:30:00+00:00',
+      uebergeben_am: null,
+      nachtraeglich: false,
+      person: 'Anna',
+      kommentar: 'Geburtstag Jana',
+      zweck: null,
+      feier_am: '2026-12-06T17:00:00+00:00',
+    }
+    const a = fakeClient({ data: [roh], error: null, status: 200 })
+    expect((await ladeBargeld(a.client))[0]?.feierAm).toBe('2026-12-06T17:00:00+00:00')
+
+    const b = fakeClient({ data: [roh], error: null, status: 200 })
+    expect((await ladeAbschlussBargeld(b.client, 'x'))[0]?.feierAm).toBe('2026-12-06T17:00:00+00:00')
+  })
+
+  it('haelt ein fehlendes Datum der Feier als null fest, auch ohne Schluessel', async () => {
+    // Zeilen aelterer Funktionsstaende tragen den Schluessel nicht.
+    const { client } = fakeClient({
+      data: [
+        {
+          id: 'g-8',
+          typ: 'einlage',
+          betrag_cent: 500,
+          gebucht_am: '2026-09-09T17:25:00+00:00',
+          uebergeben_am: null,
+          nachtraeglich: false,
+          person: 'Anna',
+          kommentar: 'Wechselgeld',
+        },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    expect((await ladeBargeld(client))[0]?.feierAm).toBeNull()
   })
 
   it('gibt bei leerer Antwort eine leere Liste zurueck und wirft nicht', async () => {

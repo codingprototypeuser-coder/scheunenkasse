@@ -15,6 +15,7 @@ const ENTNAHME: Bargeldzeile = {
   person: 'andy.rautenberg',
   kommentar: 'An Brian',
   zweck: 'feier',
+  feierAm: null,
 }
 
 describe('Bargeldliste', () => {
@@ -47,5 +48,29 @@ describe('Bargeldliste', () => {
     const [sofort, nachtrag] = screen.getAllByRole('listitem')
     expect(sofort?.children[1]?.textContent).toBe('19:11 · andy.rautenberg')
     expect(nachtrag?.children[1]?.textContent).toBe('19:11 · andy.rautenberg · übergeben am 24.11.2026, 20:00 · nachgetragen')
+  })
+
+  it('nennt bei einer Pauschale das Datum der Feier, bei anderen Arten nicht', () => {
+    // Spez 3.52: Das Datum ist nur eine Angabe; gezaehlt wird nach gebuchtAm.
+    render(
+      <Bargeldliste
+        zeilen={[
+          {
+            ...ENTNAHME,
+            id: 'p',
+            typ: 'pauschale',
+            zweck: null,
+            betragCent: 5000,
+            kommentar: 'Geburtstag Jana',
+            feierAm: '2026-12-06T17:00:00+00:00',
+          },
+          { ...ENTNAHME, id: 'e', typ: 'einlage', zweck: null, kommentar: 'Wechselgeld' },
+        ]}
+      />,
+    )
+    const [pauschale, einlage] = screen.getAllByRole('listitem')
+    expect(within(pauschale as HTMLElement).getByText('Pauschale für eine Feier')).toBeDefined()
+    expect(pauschale?.children[1]?.textContent).toBe('19:11 · andy.rautenberg · Feier am 06.12.2026, 18:00')
+    expect(einlage?.children[1]?.textContent).not.toContain('Feier am')
   })
 })

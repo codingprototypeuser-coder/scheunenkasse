@@ -1,6 +1,6 @@
 import { Betrag } from '../components/Betrag'
 import { formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
-import { bargeldbeschriftung, TRESOR_MARKE } from './saetze'
+import { bargeldbeschriftung, FEIER_MARKE, TRESOR_MARKE } from './saetze'
 import type { Bargeldzeile } from './typen'
 
 /**
@@ -22,6 +22,9 @@ import type { Bargeldzeile } from './typen'
  *
  * „übergeben am …“ nur, wenn der Uebergabezeitpunkt ein anderer ist als die
  * Buchung: Bei einer Sofortuebergabe stuende sonst zweimal dieselbe Uhrzeit.
+ * Bei einer Pauschale (Spez 3.52) steht dort zusaetzlich „Feier am …“, das
+ * Datum der Feier. Es ist nur eine Angabe; die Uhrzeit davor bleibt die
+ * Buchung, nach der die Pauschale zaehlt.
  * Eine fehlende Bemerkung entfaellt ganz; ein Platzhalter waere am Bildschirm
  * ein Strich. Seit 3.51 fehlt sie nur noch in alten Zeilen, die vor der
  * Kommentarpflicht gebucht wurden.
@@ -37,6 +40,7 @@ export function Bargeldliste({ zeilen, laedtNach = false }: { zeilen: Bargeldzei
         const zweiteZeile = [
           formatiereUhrzeit(zeile.gebuchtAm),
           zeile.person,
+          zeile.feierAm !== null ? `${FEIER_MARKE} ${formatiereZeitpunkt(zeile.feierAm)}` : null,
           zeile.uebergebenAm !== null && zeile.uebergebenAm !== zeile.gebuchtAm
             ? `${TRESOR_MARKE} ${formatiereZeitpunkt(zeile.uebergebenAm)}`
             : null,

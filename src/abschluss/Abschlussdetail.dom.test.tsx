@@ -1311,6 +1311,7 @@ describe('Abschlussdetail', () => {
               person: 'Anna',
               kommentar: null,
               zweck: null,
+              feierAm: null,
             },
           ]}
         />,
@@ -1340,6 +1341,7 @@ describe('Abschlussdetail', () => {
               person: 'Bernd',
               kommentar: 'Wechselgeld geholt',
               zweck: null,
+              feierAm: null,
             },
           ]}
         />,
