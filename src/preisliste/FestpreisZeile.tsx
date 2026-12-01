@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Geldfeld } from '../components/Geldfeld'
 import { Getraenkename } from '../components/Getraenkename'
@@ -45,6 +46,7 @@ export function FestpreisZeile({
   /** null: nur lesend (ausgeblendete Liste), kein Feld. */
   feld: FestpreisFeld | null
 }) {
+  const fehlerId = useId()
   return (
     // aria-label wie in Zaehlvorlage.tsx: Die Zeile heisst wie ihr Getraenk.
     <li aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
@@ -60,20 +62,23 @@ export function FestpreisZeile({
             Festpreis: <Betrag cent={festpreisCent} unbekannt="keiner" />
           </span>
         ) : (
-          // Spez 3.59: Mit Fehlersatz nimmt die Spalte die ganze Zeile. In
-          // 8rem brach der Satz unter 360 px auf rund vier Zeilen um; das
-          // Feld selbst bleibt 8rem breit.
-          <div className={feld.fehler === null ? 'w-32' : 'w-full'}>
+          <div className="w-32">
             <Geldfeld
               beschriftung="Festpreis"
               vorgelesen={name}
               wert={feld.wert}
-              fehler={feld.fehler}
+              // Spez 3.59: Den Fehlersatz zeigt die Zeile selbst, unter der
+              // ganzen Zeile (siehe unten). In der 8rem-Spalte brach er unter
+              // 360 px auf rund vier Zeilen um. Das Feld bleibt dabei an
+              // seinem Platz; eine breitere Spalte nur mit Fehler liess es
+              // beim ersten Tastendruck zurueckspringen. Rand und Verweis
+              // tragen ungueltig und beschriebenVon, wie sonst der eigene Satz.
+              fehler={null}
               onWert={feld.onWert}
               onFehler={feld.onFehler}
               disabled={feld.gesperrt}
-              ungueltig={feld.ungueltig}
-              beschriebenVon={feld.beschriebenVon}
+              ungueltig={feld.ungueltig || feld.fehler !== null}
+              beschriebenVon={feld.fehler !== null ? fehlerId : feld.beschriebenVon}
               // Den Sprung macht weiterMitEingabetaste am Container der
               // Seite; hier steht nur, was die Taste anzeigt (Spez 3.50).
               enterKeyHint="next"
@@ -81,11 +86,17 @@ export function FestpreisZeile({
               // Seite deckt sonst das Feld zu, das gerade den Fokus bekommt.
               // Die Hoehe deckt Zaehler, Knopf und einen umbrechenden
               // Sperrgrund ab.
-              className="w-32 scroll-mb-[10rem]"
+              className="scroll-mb-[10rem]"
             />
           </div>
         )}
       </div>
+      {feld !== null && feld.fehler !== null && (
+        // Wie im Geldfeld: role="alert", kein Hinweis-Kasten.
+        <p id={fehlerId} role="alert" className="text-sm text-gefahr">
+          {feld.fehler}
+        </p>
+      )}
       {feld !== null && feld.zuruecknehmen && (
         <p role="status" className="text-sm text-warnung">
           Wird zurückgenommen. Dann gilt der normale Preis.
