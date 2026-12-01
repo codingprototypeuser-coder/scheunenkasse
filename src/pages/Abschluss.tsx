@@ -5,6 +5,7 @@ import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
+import { DialogKnoepfe } from '../components/DialogKnoepfe'
 import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
@@ -1920,6 +1921,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         offen={entwurf !== null}
         titel="Geld ein- oder austragen"
         schliessbar={!bucht}
+        tastaturfest
         onSchliessen={() => {
           setBargeldFehler(null)
           setEntwurf(null)
@@ -2074,34 +2076,36 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
-              {/* Ruling R84: Ohne Zweck gesperrt mit aria-disabled und NICHT mit
-                  disabled. So bleibt der Knopf in der Tabreihenfolge, und sein
-                  aria-describedby liest den Grund vor; mit disabled erreichte
-                  ihn die Tastatur nie. Die Wache steht deshalb auch im
-                  Absenden (bargeldBuchen). disabled bleibt nur waehrend des
-                  Buchens. */}
-              <Knopf
-                type="submit"
-                betonung="haupt"
-                disabled={bucht}
-                aria-disabled={sperrgrund !== null || undefined}
-                aria-describedby={sperrgrund !== null ? sperrgrundId : undefined}
-              >
-                Buchen
-              </Knopf>
-              <Knopf
-                symbol="abbrechen"
-                type="button"
-                disabled={bucht}
-                onClick={() => {
-                  setBargeldFehler(null)
-                  setEntwurf(null)
-                }}
-              >
-                Abbrechen
-              </Knopf>
-            </div>
+            <DialogKnoepfe>
+              <div className="grid grid-cols-2 gap-2">
+                {/* Ruling R84: Ohne Zweck gesperrt mit aria-disabled und NICHT mit
+                    disabled. So bleibt der Knopf in der Tabreihenfolge, und sein
+                    aria-describedby liest den Grund vor; mit disabled erreichte
+                    ihn die Tastatur nie. Die Wache steht deshalb auch im
+                    Absenden (bargeldBuchen). disabled bleibt nur waehrend des
+                    Buchens. */}
+                <Knopf
+                  type="submit"
+                  betonung="haupt"
+                  disabled={bucht}
+                  aria-disabled={sperrgrund !== null || undefined}
+                  aria-describedby={sperrgrund !== null ? sperrgrundId : undefined}
+                >
+                  Buchen
+                </Knopf>
+                <Knopf
+                  symbol="abbrechen"
+                  type="button"
+                  disabled={bucht}
+                  onClick={() => {
+                    setBargeldFehler(null)
+                    setEntwurf(null)
+                  }}
+                >
+                  Abbrechen
+                </Knopf>
+              </div>
+            </DialogKnoepfe>
           </form>
         )}
       </Dialog>
@@ -2112,6 +2116,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         offen={tresor !== null}
         titel="Geld in den Tresor geben"
         schliessbar={!bucht}
+        tastaturfest
         onSchliessen={() => {
           setTresorFehler(null)
           setTresor(null)
@@ -2210,32 +2215,34 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
-              {/* Ruling R84: ohne Kommentar aria-disabled und NICHT disabled,
-                  damit die Tastatur den Knopf erreicht und den Grund vorliest.
-                  Die Wache steht deshalb auch in tresorBuchen. disabled bleibt
-                  nur waehrend des Buchens. */}
-              <Knopf
-                type="submit"
-                betonung="haupt"
-                disabled={bucht}
-                aria-disabled={tresorGrund !== null || undefined}
-                aria-describedby={tresorGrund !== null ? tresorSperrgrundId : undefined}
-              >
-                In den Tresor geben
-              </Knopf>
-              <Knopf
-                symbol="abbrechen"
-                type="button"
-                disabled={bucht}
-                onClick={() => {
-                  setTresorFehler(null)
-                  setTresor(null)
-                }}
-              >
-                Abbrechen
-              </Knopf>
-            </div>
+            <DialogKnoepfe>
+              <div className="grid grid-cols-2 gap-2">
+                {/* Ruling R84: ohne Kommentar aria-disabled und NICHT disabled,
+                    damit die Tastatur den Knopf erreicht und den Grund vorliest.
+                    Die Wache steht deshalb auch in tresorBuchen. disabled bleibt
+                    nur waehrend des Buchens. */}
+                <Knopf
+                  type="submit"
+                  betonung="haupt"
+                  disabled={bucht}
+                  aria-disabled={tresorGrund !== null || undefined}
+                  aria-describedby={tresorGrund !== null ? tresorSperrgrundId : undefined}
+                >
+                  In den Tresor geben
+                </Knopf>
+                <Knopf
+                  symbol="abbrechen"
+                  type="button"
+                  disabled={bucht}
+                  onClick={() => {
+                    setTresorFehler(null)
+                    setTresor(null)
+                  }}
+                >
+                  Abbrechen
+                </Knopf>
+              </div>
+            </DialogKnoepfe>
           </form>
         )}
       </Dialog>

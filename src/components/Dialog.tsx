@@ -60,10 +60,25 @@ import type { ReactNode } from 'react'
  * Escape-Pfad zusaetzlich zur (dort ohnehin greifenden) nativen Rueckgabe,
  * was folgenlos ist.
  */
+/**
+ * Ab welchem Unterschied zwischen Layouthoehe und sichtbarer Hoehe die
+ * Bildschirmtastatur als offen gilt. 150 px liegt sicher ueber dem, was eine
+ * ein- und ausfahrende Adressleiste ausmacht (rund 56 px in Chrome Android),
+ * und sicher unter jeder Tastatur (283 px im Emulator, 655 - 372).
+ */
+const TASTATUR_SCHWELLE_PX = 150
+
+/** Luft zwischen Dialog und Rand des sichtbaren Ausschnitts, oben und unten. */
+const AUSSCHNITT_ABSTAND_PX = 8
+
+/** Was `anpassen` schreibt und beim Schliessen der Tastatur wieder wegnimmt. */
+const AUSSCHNITT_EIGENSCHAFTEN = ['top', 'bottom', 'margin-top', 'margin-bottom', 'max-height']
+
 export function Dialog({
   offen,
   titel,
   schliessbar = true,
+  tastaturfest = false,
   onSchliessen,
   children,
 }: {
@@ -76,6 +91,12 @@ export function Dialog({
    * angezeigt werden soll.
    */
   schliessbar?: boolean
+  /**
+   * Ob der Dialog der Bildschirmtastatur ausweicht (Spez 3.53). Vorgabe
+   * false; nur Dialoge mit Feldern UND Knoepfen darunter brauchen es. Siehe
+   * den Effekt dazu unten und `DialogKnoepfe` fuer die klebende Knopfreihe.
+   */
+  tastaturfest?: boolean
   onSchliessen: () => void
   children?: ReactNode
 }) {
@@ -209,6 +230,111 @@ export function Dialog({
     }
   }, [offen])
 
+  // Tastaturfest (Spez 3.53). Ein EIGENER Effekt und nicht Teil des obigen:
+  // Der darf ausschliesslich an [offen] haengen (siehe dort), und ein Dialog
+  // ohne das Prop soll von alledem nichts merken, nicht einmal einen Hoerer.
+  //
+  // Gemessen im Android-Emulator am 01.12.2026 (Chrome, 360x655, Gboard):
+  // Mit offener Tastatur bleibt innerHeight 655, nur der sichtbare Ausschnitt
+  // (visualViewport) schrumpft auf 372 und wandert um 168 nach unten. Der
+  // fixe <dialog> rechnet weiter mit 655 und steht mit „Buchen“ ganz unter der
+  // Tastatur. Deshalb legt dieser Effekt den Dialog, solange die Tastatur
+  // offen ist, selbst in den Ausschnitt. iOS Safari verkleinert das Layout
+  // ebenso wenig und profitiert vom selben Weg.
+  //
+  // Der Stil geht unmittelbar an das Element und nicht ueber React-Zustand:
+  // Der Ausschnitt meldet beim Verschieben laufend 'scroll', und jedes
+  // Melden liesse sonst den ganzen Dialoginhalt neu rendern. Das Element
+  // traegt kein style-Prop, React kommt sich mit diesem Stil also nicht in
+  // die Quere.
+  useEffect(() => {
+    if (!offen || !tastaturfest) return
+    // Fehlt visualViewport (jsdom, alte Browser), bleibt alles beim Alten.
+    const ausschnitt = window.visualViewport
+    if (ausschnitt === null || ausschnitt === undefined) return
+    if (dialogRef.current === null) return
+    // Ausdruecklich typisiert, aus demselben Grund wie im Effekt oben: Die
+    // Hoerer sind hochgezogene Funktionsdeklarationen.
+    const element: HTMLDialogElement = dialogRef.current
+    const sicht: VisualViewport = ausschnitt
+    let letzteHoehe = sicht.height
+
+    function feldZeigen(feld: Element) {
+      if (
+        !(
+          feld instanceof HTMLInputElement ||
+          feld instanceof HTMLTextAreaElement ||
+          feld instanceof HTMLSelectElement
+        )
+      ) {
+        // Knoepfe nicht: Ein Tipp auf einen Umschalter soll den Dialog nicht
+        // verschieben.
+        return
+      }
+      // Die klebende Knopfreihe verdeckt den unteren Rand des Scrollbereichs.
+      // Genau dafuer gibt es scroll-padding am Scrollbehaelter: Der Browser
+      // rollt das Feld dann ueber die Leiste statt dahinter. Gemessen wird die
+      // Leiste jedes Mal neu, weil ihre Hoehe an der Schriftgroesse haengt.
+      const leiste = element.querySelector<HTMLElement>('[data-dialog-knoepfe]')
+      element.style.scrollPaddingBottom =
+        leiste === null ? '' : `${leiste.offsetHeight + AUSSCHNITT_ABSTAND_PX}px`
+      // 'nearest': Ein Feld, das schon ganz zu sehen ist, bleibt stehen.
+      feld.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+
+    function anpassen() {
+      const tastaturOffen = window.innerHeight - sicht.height > TASTATUR_SCHWELLE_PX
+      if (!tastaturOffen) {
+        for (const eigenschaft of AUSSCHNITT_EIGENSCHAFTEN) {
+          element.style.removeProperty(eigenschaft)
+        }
+        if (element.style.length === 0) element.removeAttribute('style')
+        return
+      }
+      // Gerundet und nur bei Aenderung geschrieben: offsetTop ist oft
+      // gebrochen, und jedes Schreiben stoesst ein neues Layout an.
+      const oben = `${Math.round(sicht.offsetTop) + AUSSCHNITT_ABSTAND_PX}px`
+      const hoehe = `${Math.round(sicht.height) - 2 * AUSSCHNITT_ABSTAND_PX}px`
+      if (element.style.top === oben && element.style.maxHeight === hoehe) return
+      // Browser zentrieren den modalen <dialog> ueber `inset: 0` und
+      // `margin: auto` (Befund D3, siehe die Klasse `m-auto` unten). Fuer die
+      // Senkrechte wird genau das aufgehoben: oben fest, unten frei, kein
+      // Rand. Waagerecht bleibt es beim Zentrieren.
+      element.style.top = oben
+      element.style.bottom = 'auto'
+      element.style.marginTop = '0px'
+      element.style.marginBottom = '0px'
+      element.style.maxHeight = hoehe
+    }
+
+    function beiGroesse() {
+      anpassen()
+      // Nur wenn sich die HOEHE geaendert hat (Tastatur auf, zu, anders hoch),
+      // nicht bei jedem Melden: Kein Springen, waehrend jemand tippt.
+      if (sicht.height === letzteHoehe) return
+      letzteHoehe = sicht.height
+      const fokus = document.activeElement
+      if (fokus !== null && element.contains(fokus)) feldZeigen(fokus)
+    }
+
+    function beiFokus(ereignis: FocusEvent) {
+      if (ereignis.target instanceof Element) feldZeigen(ereignis.target)
+    }
+
+    // Steht die Tastatur schon offen, wenn der Dialog aufgeht, gilt das
+    // sofort und nicht erst beim naechsten Melden.
+    anpassen()
+    sicht.addEventListener('resize', beiGroesse)
+    sicht.addEventListener('scroll', anpassen)
+    element.addEventListener('focusin', beiFokus)
+    return () => {
+      sicht.removeEventListener('resize', beiGroesse)
+      sicht.removeEventListener('scroll', anpassen)
+      element.removeEventListener('focusin', beiFokus)
+      element.removeAttribute('style')
+    }
+  }, [offen, tastaturfest])
+
   if (!offen) return null
 
   return (
@@ -219,7 +345,18 @@ export function Dialog({
       // `*` gesetzt hat (Befund D3): Browser zentrieren einen modalen
       // <dialog> ueber `inset: 0` UND `margin: auto` in ihrem eingebauten
       // Stylesheet — ohne diese Klasse steht er in der linken oberen Ecke.
-      className="m-auto rounded-kachel border border-rand bg-flaeche p-6 text-text backdrop:bg-text/40"
+      //
+      // `overflow-y-auto` nur mit `tastaturfest`: Der Dialog ist dann
+      // ausdruecklich selbst der Scrollbehaelter, an dem `DialogKnoepfe`
+      // klebt. Die Browser tun das fuer einen modalen <dialog> zwar schon
+      // von sich aus (gemessen in Chromium, Firefox und WebKit: overflow auto,
+      // max-height calc(100% - 38px)), aber die Leiste soll nicht an einer
+      // Vorgabe des eingebauten Stylesheets haengen.
+      className={
+        tastaturfest
+          ? 'm-auto overflow-y-auto rounded-kachel border border-rand bg-flaeche p-6 text-text backdrop:bg-text/40'
+          : 'm-auto rounded-kachel border border-rand bg-flaeche p-6 text-text backdrop:bg-text/40'
+      }
     >
       <h2 id={titelId} className="text-lg font-semibold">
         {titel}

@@ -658,6 +658,30 @@ describe('Bargeldvorgänge', () => {
     expect(screen.getByText('Bitte einen Zweck wählen.')).toBeDefined()
   })
 
+  it('haelt Buchen und Abbrechen im Bargeld-Dialog in der klebenden Leiste (3.53)', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+
+    const leiste = screen.getByRole('button', { name: 'Buchen' }).closest('[data-dialog-knoepfe]')
+    expect(leiste).not.toBeNull()
+    expect(leiste?.contains(screen.getByRole('button', { name: 'Abbrechen' }))).toBe(true)
+    expect(leiste?.closest('dialog')?.classList.contains('overflow-y-auto')).toBe(true)
+  })
+
+  it('haelt das Knopfpaar im Tresor-Dialog in der klebenden Leiste (3.53)', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+
+    const leiste = screen
+      .getByRole('button', { name: 'In den Tresor geben' })
+      .closest('[data-dialog-knoepfe]')
+    expect(leiste).not.toBeNull()
+    expect(leiste?.contains(screen.getByRole('button', { name: 'Abbrechen' }))).toBe(true)
+    expect(leiste?.closest('dialog')?.classList.contains('overflow-y-auto')).toBe(true)
+  })
+
   it('schickt aus dem Tresor-Dialog nie einen Zweck', async () => {
     await baueMitPeriode()
 
