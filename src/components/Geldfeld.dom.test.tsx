@@ -26,12 +26,14 @@ function Huelle({
   erklaerung,
   beschriebenVon,
   enterKeyHint,
+  vorgelesen,
 }: {
   disabled?: boolean
   className?: string
   erklaerung?: string
   beschriebenVon?: string
   enterKeyHint?: Eingabetastenhinweis
+  vorgelesen?: string
 }) {
   const [wert, setWert] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
@@ -48,6 +50,7 @@ function Huelle({
       erklaerung={erklaerung}
       beschriebenVon={beschriebenVon}
       enterKeyHint={enterKeyHint}
+      vorgelesen={vorgelesen}
     />
   )
 }
@@ -217,5 +220,23 @@ describe('Geldfeld — Text hinein, Cent hinaus', () => {
     const meldung = screen.getByRole('alert')
     expect(feld.getAttribute('aria-describedby')).toBe(meldung.getAttribute('id'))
     expect(container.querySelectorAll('p')).toHaveLength(1)
+  })
+
+  it('haengt vorgelesen an den zugaenglichen Namen, ohne die Beschriftung sichtbar zu aendern', () => {
+    // Spez 3.54: Auf der Preisseite heisst jedes Feld sichtbar „Festpreis“;
+    // vorgelesen braucht es den Namen des Getraenks dazu.
+    render(<Huelle vorgelesen="Pils 0,5 l" />)
+
+    const feld = screen.getByRole('textbox', { name: 'Gegeben Pils 0,5 l' })
+    const zusatz = screen.getByText('Pils 0,5 l')
+    expect(zusatz.classList.contains('sr-only')).toBe(true)
+    expect(feld.closest('label')?.contains(zusatz)).toBe(true)
+  })
+
+  it('ohne vorgelesen bleibt der Name die Beschriftung und nichts Verstecktes steht da', () => {
+    const { container } = render(<Huelle />)
+
+    expect(screen.getByRole('textbox', { name: 'Gegeben' })).toBeDefined()
+    expect(container.querySelectorAll('.sr-only')).toHaveLength(0)
   })
 })

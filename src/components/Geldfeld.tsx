@@ -39,6 +39,7 @@ export function Geldfeld({
   className = '',
   erklaerung,
   enterKeyHint,
+  vorgelesen,
   children,
 }: {
   beschriftung: string
@@ -104,6 +105,16 @@ export function Geldfeld({
    * nicht das Feld, sondern `weiterMitEingabetaste` am Container.
    */
   enterKeyHint?: Eingabetastenhinweis
+  /**
+   * Ein Zusatz zum zugaenglichen Namen, der nur vorgelesen wird (Spez 3.54).
+   * Auf der Preisseite steht in jeder Zeile ein Feld „Festpreis“; sichtbar
+   * reicht das, weil der Name des Getraenks daneben steht. Vorgelesen hiesse
+   * aber jedes Feld nur „Festpreis“. Mit `vorgelesen="Pils 0,5 l"` heisst es
+   * „Festpreis Pils 0,5 l“, wie die sr-only-Beschriftung in Zaehlvorlage.tsx.
+   * Die sichtbare Beschriftung bleibt unveraendert; weggelassen aendert sich
+   * am DOM nichts.
+   */
+  vorgelesen?: string
   children?: ReactNode
 }) {
   /**
@@ -143,7 +154,20 @@ export function Geldfeld({
   return (
     <div className="flex flex-col gap-1">
       <label className="flex flex-col gap-1">
-        <span>{beschriftung}</span>
+        <span>
+          {beschriftung}
+          {/* Das Leerzeichen steht als eigener Textknoten VOR dem versteckten
+              Teil und nicht in ihm: Die Namensberechnung schneidet den Text
+              eines Kindelements an den Raendern ab, aus „ Pils“ innen wurde
+              „GegebenPils“ (gemessen im Test). Sichtbar ist ein Leerzeichen
+              am Zeilenende nicht. */}
+          {vorgelesen !== undefined && (
+            <>
+              {' '}
+              <span className="sr-only">{vorgelesen}</span>
+            </>
+          )}
+        </span>
         <input
           // Kein type="number": Das Feld nimmt deutsche Schreibweise mit
           // Komma entgegen, und ein Zahlenfeld verwirft sie je nach
