@@ -276,7 +276,7 @@ Für jeden Leser gilt: **erst die jüngste Zeile nehmen, dann NULL deuten.** Ein
 - Laden: `Warten` „Die Festpreise werden geladen …“.
 - Fehler mit „Erneut versuchen“.
 - „Nicht gefunden“ wie heute (Standardliste und unbekannte id; `ladeSonderlisten` lädt nur `ist_standard=false`, laut Bericht `:102`).
-- Leerzustand (N-15): „Es gibt noch keine Getränke. Getränke werden unter „Getränke“ angelegt.“
+- Leerzustand (N-15): „Es ist gerade kein Getränk im Verkauf. Getränke werden unter „Getränke“ gepflegt.“
 - **Ausgeblendete Liste** (Vorgabe, bis der Inhaber anders entscheidet): nur lesend, Beträge als `<Betrag>`, keine Felder, keine Leiste. Hinweis: „Diese Festpreise sind ausgeblendet. Zum Ändern der Preise die Liste bitte zuerst einblenden.“
 
 **Bewusst weggelassen:** Suchfeld, Warnsatz „wird unlöschbar“, Hinweis „gilt gerade“. Sie sind nicht verlangt und können bei Bedarf folgen; den Warnsatz könnte man über das vorhandene `ladeLoeschbarkeit` bauen (✓ `data/preisliste.ts:375`).
@@ -507,7 +507,7 @@ Die übrigen Punkte aus den Entwürfen habe ich als Richter entschieden:
 
 **Migration B (`20261201150100_festpreise_speichern.sql`, Task 3, 01.12.2026):**
 - **Migrationsnamen:** A heißt `20261201150000_festpreise_rueckfall.sql`, B heißt `20261201150100_festpreise_speichern.sql`. Beide sortieren nach `20261201130100_pauschale.sql`; gemessen über alle Branches.
-- **SK144 nennt jedes Getränk in eigenen Anführungszeichen.** Der Satz lautet „Inzwischen wurden diese Festpreise an einem anderen Gerät geändert: „Pils 0,5 l“, „Cola“. Es wurde nichts gespeichert. Bitte die Seite neu laden.“ Der Entwurf setzte die ganze Liste in ein Paar („%“). Weil Namen mit Größe selbst ein Komma tragen („0,5 l“), wäre die Liste dann nicht zu lesen.
+- **SK144 nennt jedes Getränk in eigenen Anführungszeichen.** Der Satz lautet „Inzwischen wurden diese Festpreise an einem anderen Gerät geändert: „Cola“, „Pils 0,5 l“. Es wurde nichts gespeichert. Bitte die Seite neu laden.“ Der Entwurf setzte die ganze Liste in ein Paar („%“). Weil Namen mit Größe selbst ein Komma tragen („0,5 l“), wäre die Liste dann nicht zu lesen.
 - **`gueltig_ab` in der Antwort ist NULL, wenn keine Zeile angehängt wurde.** Das betrifft die Wiederholung und den leeren Auftrag.
 - **Das Zukunfts-Veto ist wie im SQL von Abschnitt 2 gebaut.** Es gilt also für jede Zeile des Auftrags, auch für eine unveränderte. Die Wiederholung nach verlorener Antwort berührt das nicht: Gab es die vordatierte Zeile schon, ist bereits der erste Aufruf mit SK144 gescheitert.
 - **Getränkesperre:** `perform … order by a.id for key share` und danach `get diagnostics … row_count`. Ein `count(*)` lässt sich nicht mit `for key share` in derselben Abfrage verbinden.
