@@ -271,43 +271,53 @@ describe('Preislisten', () => {
     )
   })
 
-  it('zeigt im Aktivieren-Dialog, welche Uebersteuerung gerade aktiv ist (Teil 4)', async () => {
-    // Entscheidung 3: "Jetzt aktivieren bis ..." existiert, damit ein
-    // Verwalter eine laufende Uebersteuerung vorzeitig beenden kann — ohne
-    // diesen Hinweis saehe er nicht, dass ein zu frueh gewaehltes "Gilt bis"
-    // die ALTE Uebersteuerung danach stillschweigend wieder aufleben liesse.
-    //
-    // Relativ zu Date.now() gebildet (geraetezeitJetzt statt eines fixen
-    // Literals oder gefaelschter Systemzeit) — dieselbe Zeitbasis, die
-    // aktuellAktiv beim Oeffnen des Dialogs selbst ansetzt.
+  // Teil 4 und Aenderung 3.56: Der Sachstand im Dialog kommt aus
+  // aktuelle_preisliste(), nicht aus dem Verlauf. Die Faelle stellen den
+  // Befund vom 01.12.2026 nach: Eine Anordnung bis 23:30 wurde um 21:04 per
+  // „Jetzt beenden“ beendet; der Verlauf traegt sie weiter mit ihrem
+  // geplanten Ende, die Datenbank meldet aber die Standardliste.
+  function laufendeAnordnung() {
     const jetzt = Date.now()
-    vi.mocked(ladeUebersteuerungen).mockResolvedValue([
-      {
-        id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest',
-        giltAb: geraetezeitJetzt(new Date(jetzt - 3600_000)),
-        giltBis: geraetezeitJetzt(new Date(jetzt + 3600_000)),
-        erstelltAm: geraetezeitJetzt(new Date(jetzt - 3600_000)),
-      },
-    ])
+    return {
+      id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest',
+      giltAb: geraetezeitJetzt(new Date(jetzt - 3600_000)),
+      giltBis: geraetezeitJetzt(new Date(jetzt + 3600_000)),
+      erstelltAm: geraetezeitJetzt(new Date(jetzt - 3600_000)),
+    }
+  }
+
+  async function oeffneEinschalten() {
     await baue()
+    fireEvent.click(screen.getAllByRole('button', { name: /einschalten bis/i })[0]!)
+    // Gescoped auf den Dialog: Das Banner der Seite traegt denselben Satz.
+    return within(screen.getByRole('dialog'))
+  }
 
-    const knoepfe = screen.getAllByRole('button', { name: /einschalten bis/i })
-    fireEvent.click(knoepfe[0]!)
-
-    // Gescoped auf den Dialog: Der Verlauf darunter zeigt "Sommerfest: ... bis
-    // ..." ebenfalls, ungescoped faende getByText also zwei Treffer.
-    const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.getByText(/Gerade eingeschaltet: Sommerfest/)).toBeTruthy()
+  it('zeigt im Einschalten-Dialog die gerade geltenden Festpreise (Teil 4)', async () => {
+    const u = laufendeAnordnung()
+    vi.mocked(ladeUebersteuerungen).mockResolvedValue([u])
+    vi.mocked(ladeAktivePreisliste).mockResolvedValue({
+      id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: u.giltBis,
+    })
+    const dialog = await oeffneEinschalten()
+    expect(dialog.getByText(/Gerade gelten Festpreise: „Sommerfest“ bis/)).toBeTruthy()
   })
 
-  it('zeigt im Aktivieren-Dialog keinen Hinweis, wenn gerade keine Uebersteuerung aktiv ist', async () => {
-    await baue()
+  it('zeigt im Einschalten-Dialog keinen Hinweis, wenn die laufende Anordnung beendet wurde (3.56)', async () => {
+    const u = laufendeAnordnung()
+    vi.mocked(ladeUebersteuerungen).mockResolvedValue([u])
+    vi.mocked(ladeBeendungen).mockResolvedValue([{
+      id: 'b1', preislisteId: 's1', bezeichnung: 'Sommerfest',
+      von: geraetezeitJetzt(new Date(Date.now() - 600_000)), bis: u.giltBis, beendetVon: 'Anna',
+    }])
+    // Beforeach: aktuelle_preisliste() meldet die Standardliste.
+    const dialog = await oeffneEinschalten()
+    expect(dialog.queryByText(/Gerade (gelten Festpreise|eingeschaltet)/)).toBeNull()
+  })
 
-    const knoepfe = screen.getAllByRole('button', { name: /einschalten bis/i })
-    fireEvent.click(knoepfe[0]!)
-
-    const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.queryByText(/Gerade eingeschaltet:/)).toBeNull()
+  it('zeigt im Einschalten-Dialog keinen Hinweis, wenn nichts eingeschaltet ist', async () => {
+    const dialog = await oeffneEinschalten()
+    expect(dialog.queryByText(/Gerade (gelten Festpreise|eingeschaltet)/)).toBeNull()
   })
 
   it('zeigt einen Leerzustand ohne Sonderlisten', async () => {

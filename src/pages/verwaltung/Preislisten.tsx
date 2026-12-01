@@ -239,17 +239,8 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
 
-  /**
-   * `geoeffnetUm` (Teil 4 der Schlussdurchsicht-Fixrunde): der Zeitanker fuer
-   * `aktuellAktiv` unten — EINMAL beim Oeffnen erhoben (`Date.now()` steht in
-   * oeffneAktivierung, einer Ereignisbehandlung, nicht beim Rendern; ein
-   * Aufruf dort waere unrein und fiele der react(refs)-Verwandten Regel
-   * gegen Seiteneffekte im Rendern zum Opfer). Der Dialog zeigt damit
-   * durchgehend denselben Stand, solange er offen bleibt, statt bei jedem
-   * Rendern einen neuen Augenblick zu erheben.
-   */
   const [aktivierungsZiel, setAktivierungsZiel] =
-    useState<{ id: string; bezeichnung: string; geoeffnetUm: number } | null>(null)
+    useState<{ id: string; bezeichnung: string } | null>(null)
   const [giltBis, setGiltBis] = useState('')
   const [aktivierungsFehler, setAktivierungsFehler] = useState<string | null>(null)
   const [aktiviert, setAktiviert] = useState(false)
@@ -279,16 +270,10 @@ export function Preislisten({ client }: { client: Kassenclient }) {
    * Der Verlauf ist ein reines Protokoll (F-43) ohne eigenen
    * Formular-Knopf, der eine seiner Zeilen in einen Dialog uebernaehme.
    *
-   * SEIT TEIL 4 DER SCHLUSSDURCHSICHT-FIXRUNDE zeigt der Aktivieren-Dialog
-   * zwar eine Information AUS `verlauf.daten` (`aktuellAktiv` unten, die
-   * gerade aktive Uebersteuerung, falls es eine gibt) — das aendert an dieser
-   * Abwaegung aber nichts: `aktuellAktiv` wird bei JEDEM Rendern frisch aus
-   * `verlauf.daten` abgeleitet und dabei nirgends in den Zustand des
-   * Formulars KOPIERT — nur der Zeitanker `geoeffnetUm` liegt in
-   * `aktivierungsZiel`, gesetzt beim Oeffnen. Ein Nachladevorgang kann also
-   * keine „eingefrorene" Zeile veralten lassen; er zeigt beim naechsten
-   * Rendern schlicht den neuesten Stand. Angesagt ist der Ladezustand
-   * trotzdem: als eigener Satz unter der Verlauf-Ueberschrift (Ruling R85).
+   * Der Sachstand im Aktivieren-Dialog (Teil 4) liest seit Aenderung 3.56
+   * nicht mehr aus `verlauf.daten`, sondern aus `aktuelle` (`geltendJetzt`
+   * unten). Angesagt ist der Ladezustand des Verlaufs als eigener Satz unter
+   * der Verlauf-Ueberschrift (Ruling R85).
    */
   const arbeitet = beschaeftigt || listen.laedtNach
 
@@ -433,7 +418,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     setAktivierungsFehler(null)
     setGiltBis('')
     zielOeffnungRef.current += 1
-    setAktivierungsZiel({ id, bezeichnung, geoeffnetUm: Date.now() })
+    setAktivierungsZiel({ id, bezeichnung })
   }
 
   async function speichern(ereignis: SubmitEvent) {
@@ -554,37 +539,6 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     return preislisteId === STANDARDLISTE_ID ? STANDARDLISTE_BEZEICHNUNG : festgehalten
   }
 
-  /**
-   * Der Name von jetzt, fuer den Sachstand „Gerade eingeschaltet“. Solange
-   * die Listen laden oder die Liste fehlt, der festgehaltene.
-   */
-  function nameVonJetzt(preislisteId: string, festgehalten: string): string {
-    if (preislisteId === STANDARDLISTE_ID) return STANDARDLISTE_BEZEICHNUNG
-    return listen.daten?.find((s) => s.id === preislisteId)?.bezeichnung ?? festgehalten
-  }
-
-  /**
-   * Welche Uebersteuerung gilt GENAU ZUM ZEITPUNKT `jetzt`? Teil 4 der
-   * Schlussdurchsicht-Fixrunde: Entscheidung 3 begruendet "Jetzt aktivieren
-   * bis ..." unter anderem damit, eine laufende Uebersteuerung vorzeitig zu
-   * beenden — ohne diesen Hinweis saehe niemand, dass ein zu frueh gewaehltes
-   * "Gilt bis" die ALTE Uebersteuerung danach stillschweigend wieder
-   * aufleben liesse.
-   *
-   * `daten` kommt bereits absteigend nach `giltAb` sortiert
-   * (ladeUebersteuerungen ordnet `order('gilt_ab', {ascending: false})`) —
-   * der ERSTE Treffer ist damit automatisch der mit dem spaetesten `giltAb`,
-   * dieselbe Rangfolge, die private.aktive_preisliste selbst zieht (`order by
-   * u.gilt_ab desc`, Migration
-   * 20260911233255_aktive_preisliste_sonderlisten.sql). Ein erneutes
-   * Sortieren hier waere eine zweite Umsetzung derselben Regel.
-   */
-  function aktuellAktiveUebersteuerung(daten: Uebersteuerung[], jetzt: number): Uebersteuerung | null {
-    return (
-      daten.find((u) => new Date(u.giltAb).getTime() <= jetzt && new Date(u.giltBis).getTime() > jetzt) ?? null
-    )
-  }
-
   function beschreibung(s: Sonderliste): string {
     if (s.wiederholungsregel !== null) return regeltext(s.wiederholungsregel)
     if (s.gueltigVon !== null && s.gueltigBis !== null) {
@@ -596,14 +550,27 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Fuer die Infozeile im Einschalten-Dialog (Teil 4). `null`, solange der
-   * Dialog zu ist (kein `geoeffnetUm`) oder der Verlauf noch nicht geladen
-   * hat — ein Hinweis auf Verdacht waere schlimmer als gar keiner.
+   * Fuer die Infozeile im Einschalten-Dialog (Teil 4): Entscheidung 3
+   * begruendet „Einschalten bis …“ unter anderem damit, laufende Festpreise
+   * vorzeitig abzuloesen. Ohne den Hinweis saehe niemand, dass ein zu frueh
+   * gewaehltes „Gilt bis“ die ALTEN Festpreise danach wieder aufleben liesse.
+   *
+   * Die Antwort kommt aus `aktuelle_preisliste()` (Aenderung 3.56), nicht aus
+   * einer eigenen Auswertung des Verlaufs. Die fruehere Fassung pruefte nur
+   * gilt_ab/gilt_bis der Anordnungen und uebersah Beendungen (Befund
+   * 01.12.2026: „Gerade eingeschaltet … bis 23:30“ nach „Jetzt beenden“ um
+   * 21:04). Die Regel samt Beendungen, Rang und ausgeblendeten Listen steht
+   * in private.festpreise_gruende; eine zweite Umsetzung hier wuerde driften.
+   * Die DB-Antwort nennt auch Zeitfenster und Wiederholung. Das ist gewollt:
+   * Auch die leben nach einem zu frueh gewaehlten Ende wieder auf, und
+   * deshalb heisst der Satz wie das Banner der Seite „Gerade gelten
+   * Festpreise“ statt „Gerade eingeschaltet“. `null` bei Standardliste,
+   * waehrend des Ladens und bei Fehler (das Banner zeigt den Fehler).
    */
-  const aktuellAktiv =
-    aktivierungsZiel === null || verlauf.phase !== 'bereit'
+  const geltendJetzt =
+    aktivierungsZiel === null || aktuelle.phase !== 'bereit' || aktuelle.daten.istStandard
       ? null
-      : aktuellAktiveUebersteuerung(verlauf.daten, aktivierungsZiel.geoeffnetUm)
+      : aktuelle.daten
 
   /**
    * Der Verlauf: eine Anordnung, deren Zeitraum den Beginn einer Beendung
@@ -968,7 +935,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             )}
             {entwurf.art === 'manuell' && (
               // Kein <Hinweis>: kein Fehler, sondern ein Sachstand — dieselbe
-              // Ueberlegung wie bei der Infozeile „Gerade eingeschaltet: …“ im
+              // Ueberlegung wie bei der Infozeile „Gerade gelten Festpreise: …“ im
               // Einschalten-Dialog unten. Der Satz nennt den Knopf, ueber den
               // die Liste gilt; dass sie kein Zeitfenster hat, sagt schon die
               // Wahl darueber.
@@ -1072,13 +1039,13 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             onEinschalten={() => void aktiviere()}
             onAbbrechen={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}
           >
-            {aktuellAktiv !== null && (
+            {geltendJetzt !== null && (
               // Rein informativ (Teil 4): kein Vorbelegen von giltBis damit —
               // wer ein frueheres Ende tippt, tut es wissentlich, nicht
               // blind. Kein <Hinweis>: Es ist keine Fehlermeldung, sondern
               // ein Sachstand, wie die Zeile im Verlauf darunter.
               <p className="text-sm text-text-schwach">
-                Gerade eingeschaltet: {nameVonJetzt(aktuellAktiv.preislisteId, aktuellAktiv.bezeichnung)} bis {formatiereZeitpunkt(aktuellAktiv.giltBis)}
+                Gerade gelten Festpreise: „{geltendJetzt.bezeichnung}“ bis {formatiereZeitpunkt(geltendJetzt.giltBis)}
               </p>
             )}
           </Einschaltformular>
