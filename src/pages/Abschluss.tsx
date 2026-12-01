@@ -117,22 +117,39 @@ const BARGELDTYPEN: { wert: Bargeldtyp; text: string }[] = [
   { wert: 'trinkgeld', text: 'Trinkgeld' },
 ]
 
-// Spiegel von SK088; der Wortlaut folgt dem Satz der Datenbank.
-const SONSTIGES_OHNE_GRUND =
-  'Bitte bei „Sonstiges“ kurz angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.'
+// Spiegel von SK088; der Wortlaut folgt dem Satz der Datenbank. Seit 3.51
+// gilt er fuer jeden Geldeintrag und fuer die Tresoruebergabe, deshalb nennt
+// er weder Art noch Zweck.
+const KOMMENTAR_FEHLT = 'Bitte kurz angeben, worum es geht, mit mindestens drei Zeichen.'
 
 const ZWECK_FEHLT = 'Bitte einen Zweck wählen.'
+
+/** Mindestens drei Zeichen nach dem Trimmen, wie die Bedingung kommentar_pflicht. */
+function kommentarFehlt(kommentar: string) {
+  return kommentar.trim().length < 3
+}
 
 /**
  * Warum „Buchen" im Dialog gesperrt ist, oder null. Ein gesperrter Knopf hat
  * immer einen sichtbaren Grund daneben. Bequemlichkeit und KEINE Wache (N-13):
  * Die Datenbank prueft Zweck (SK126, SK127) und Kommentar (SK088) selbst.
+ *
+ * Die Reihenfolge ist die der Datenbank: erst der Zweck (SK126), dann bei
+ * jeder Art der Kommentar (SK088, seit 3.51 ohne Ausnahme).
  */
 function bargeldSperrgrund(typ: Bargeldtyp, zweck: Entnahmezweck | null, kommentar: string) {
-  if (typ !== 'entnahme') return null
-  if (zweck === null) return ZWECK_FEHLT
-  if (zweck === 'sonstiges' && kommentar.trim().length < 3) return SONSTIGES_OHNE_GRUND
+  if (typ === 'entnahme' && zweck === null) return ZWECK_FEHLT
+  if (kommentarFehlt(kommentar)) return KOMMENTAR_FEHLT
   return null
+}
+
+/**
+ * Warum „In den Tresor geben" gesperrt ist, oder null (3.51). Derselbe Satz
+ * wie im Bargeld-Dialog, denn die Datenbank prueft die Uebergabe mit
+ * demselben SK088. Bequemlichkeit und KEINE Wache (N-13).
+ */
+function tresorSperrgrund(kommentar: string) {
+  return kommentarFehlt(kommentar) ? KOMMENTAR_FEHLT : null
 }
 
 const BARGELD_LEER = 'Seit der letzten Abrechnung wurde noch kein Geld ein- oder ausgetragen.'
@@ -189,9 +206,10 @@ interface Bargeldentwurf {
  * vierter Knopf im Bargeldformular.
  *
  * Der Grund ist nicht Kosmetik: Die Uebergabe hat eine andere Pflichtlage
- * (die Bemerkung ist freiwillig) und ein Feld mehr (den Zeitpunkt). Beides in
- * denselben Dialog zu fuellen hiesse, dort drei Felder je nach Typ ein- und
- * auszublenden — die Stelle, an der am Tresen jemand die falsche Art bucht.
+ * (kein Zweck) und ein Feld mehr (den Zeitpunkt). Beides in denselben Dialog
+ * zu fuellen hiesse, dort Felder je nach Typ ein- und auszublenden — die
+ * Stelle, an der am Tresen jemand die falsche Art bucht. Den Kommentar
+ * verlangen seit 3.51 beide Dialoge.
  *
  * Der Zeitpunkt steht seit 3.50 immer im Feld, vorbelegt mit der Geraetezeit
  * beim Oeffnen. `vorbelegt` merkt sich diesen Wert. Solange das Feld ihn
@@ -206,7 +224,7 @@ interface Tresorentwurf {
   kennung: string
   betrag: string
   betragFehler: string | null
-  bemerkung: string
+  kommentar: string
   uebergebenAm: string
   /** Der Wert, mit dem das Feld beim Oeffnen vorbelegt war (`YYYY-MM-DDTHH:MM`). */
   vorbelegt: string
@@ -259,7 +277,7 @@ function neuerTresorentwurf(): Tresorentwurf {
     kennung: neueKennung(),
     betrag: '',
     betragFehler: null,
-    bemerkung: '',
+    kommentar: '',
     uebergebenAm: jetzt,
     vorbelegt: jetzt,
   }
@@ -288,6 +306,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const gezaehltHilfeId = useId()
   const anlassHilfeId = useId()
   const sperrgrundId = useId()
+  const tresorSperrgrundId = useId()
   const zweckTitelId = useId()
   const tresorZeitHinweisId = useId()
 
@@ -785,7 +804,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
   const sperrgrund =
     entwurf === null ? null : bargeldSperrgrund(entwurf.typ, entwurf.zweck, entwurf.kommentar)
-  const kommentarPflicht = entwurf?.typ === 'entnahme' && entwurf.zweck === 'sonstiges'
+  const tresorGrund = tresor === null ? null : tresorSperrgrund(tresor.kommentar)
 
   async function bargeldBuchen(ereignis: SubmitEvent) {
     ereignis.preventDefault()
@@ -808,6 +827,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       return
     }
 
+    // Nach der Wache oben nie leer (3.51).
     const kommentar = entwurf.kommentar.trim()
 
     setBargeldFehler(null)
@@ -817,7 +837,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         kennung: entwurf.kennung,
         typ: entwurf.typ,
         betragCent: cent,
-        kommentar: kommentar === '' ? null : kommentar,
+        kommentar,
         anTresor: false,
         uebergebenAm: null,
         // Nur eine Entnahme traegt einen Zweck (sonst SK127).
@@ -843,6 +863,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     ereignis.preventDefault()
     if (tresor === null) return
 
+    // DIE ZWEITE WACHE, wie in bargeldBuchen (3.51): „In den Tresor geben“ ist
+    // ohne Kommentar nur aria-disabled (Ruling R84), ein Klick und Enter im
+    // letzten Feld schicken also ab. Gebucht wird nicht; der Grund steht schon
+    // als role="status" am Knopf. Bequemlichkeit und KEINE Wache gegenueber
+    // dem Server (N-13): SK088 und kommentar_pflicht pruefen dasselbe.
+    if (tresorSperrgrund(tresor.kommentar) !== null) return
+
     const cent = parseEuroZuCent(tresor.betrag)
     if (cent === null) {
       setTresor({ ...tresor, betragFehler: 'Bitte einen Betrag eintragen, zum Beispiel 300,00.' })
@@ -858,7 +885,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       return
     }
 
-    const bemerkung = tresor.bemerkung.trim()
+    // Nach der Wache oben nie leer (3.51).
+    const kommentar = tresor.kommentar.trim()
 
     setTresorFehler(null)
     setBucht(true)
@@ -867,7 +895,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         kennung: tresor.kennung,
         typ: 'entnahme',
         betragCent: cent,
-        kommentar: bemerkung === '' ? null : bemerkung,
+        kommentar,
         anTresor: true,
         uebergebenAm: zeitGeaendert ? tresor.uebergebenAm : null,
         // Eine Tresoruebergabe traegt nie einen Zweck (SK127).
@@ -1219,8 +1247,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 Geld ein- oder austragen
               </Knopf>
               {/* Ein EIGENER Weg neben dem Bargeldvorgang, weil die Uebergabe
-                  eine eigene Pflichtlage hat (die Bemerkung ist freiwillig)
-                  und einen Zeitpunkt kennt. */}
+                  eine eigene Pflichtlage hat (kein Zweck) und einen Zeitpunkt
+                  kennt. */}
               <Knopf
                 className="min-h-touch-kasse"
                 aria-busy={arbeitet || undefined}
@@ -1930,20 +1958,20 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <label className="flex flex-col gap-1">
               <span>
                 {/* Die Pflicht wird BENANNT und nicht durch das Weglassen von
-                    „(freiwillig)" angedeutet. Pflicht ist der Kommentar nur bei
-                    „Sonstiges", denn dort ist er der einzige Hinweis, wofuer
-                    das Geld rausging. */}
-                Kommentar{kommentarPflicht ? ' (Pflicht)' : ' (freiwillig)'}
+                    „(freiwillig)" angedeutet. Seit 3.51 gilt sie bei jeder
+                    Art, die Beschriftung wechselt also nicht mehr. */}
+                Kommentar (Pflicht)
               </span>
               <input
                 className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
                 autoComplete="off"
                 enterKeyHint="go"
-                aria-required={kommentarPflicht}
-                // Nur solange der Satz zu „Sonstiges“ wirklich dasteht: Mit
+                aria-required
+                // Nur solange der Satz zum Kommentar wirklich dasteht: Mit
                 // drei Zeichen verschwindet er, und ein aria-describedby auf
-                // eine fehlende Kennung zeigte ins Leere.
-                aria-describedby={kommentarPflicht && sperrgrund !== null ? sperrgrundId : undefined}
+                // eine fehlende Kennung zeigte ins Leere. Meint der Satz den
+                // Zweck, beschreibt er die Gruppe und nicht dieses Feld.
+                aria-describedby={sperrgrund === KOMMENTAR_FEHLT ? sperrgrundId : undefined}
                 disabled={bucht}
                 value={entwurf.kommentar}
                 onChange={(e) => setEntwurf({ ...entwurf, kommentar: e.target.value })}
@@ -2026,21 +2054,25 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             />
 
             <label className="flex flex-col gap-1">
-              {/* Freiwillig, anders als bei der gewoehnlichen Entnahme: Eine
-                  Entnahme sagt nicht, wohin das Geld ging, deshalb muss sie es
-                  erklaeren. Eine Uebergabe sagt es selbst. */}
-              <span>Bemerkung (freiwillig)</span>
+              {/* Pflicht seit 3.51, wie im Bargeld-Dialog und mit derselben
+                  Beschriftung (entschieden bei der Durchsicht). Bis dahin war
+                  sie hier freiwillig, weil eine Uebergabe selbst sagt, wohin
+                  das Geld ging. */}
+              <span>Kommentar (Pflicht)</span>
               <input
                 className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
                 autoComplete="off"
                 enterKeyHint="go"
+                aria-required
+                // Nur solange der Satz dasteht, wie im Bargeld-Dialog.
+                aria-describedby={tresorGrund !== null ? tresorSperrgrundId : undefined}
                 disabled={bucht}
-                value={tresor.bemerkung}
-                onChange={(e) => setTresor({ ...tresor, bemerkung: e.target.value })}
+                value={tresor.kommentar}
+                onChange={(e) => setTresor({ ...tresor, kommentar: e.target.value })}
               />
             </label>
 
-            {/* Hinter der Bemerkung und nie zwischen Betrag und Bemerkung:
+            {/* Hinter dem Kommentar und nie zwischen Betrag und Kommentar:
                 Android springt bei „next" womoeglich selbst weiter, ohne Enter
                 zu melden, und landete sonst im Datumswaehler (3.50). Der Satz
                 steht ausserhalb des label, damit er nicht in den Namen des
@@ -2083,8 +2115,26 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               </Hinweis>
             )}
 
+            {/* role="status" wie im Bargeld-Dialog: Der Satz verschwindet,
+                waehrend jemand tippt, und soll dabei angesagt werden. */}
+            {tresorGrund !== null && (
+              <p id={tresorSperrgrundId} role="status" className="text-sm text-text-schwach">
+                {tresorGrund}
+              </p>
+            )}
+
             <div className="grid grid-cols-2 gap-2">
-              <Knopf type="submit" betonung="haupt" disabled={bucht}>
+              {/* Ruling R84: ohne Kommentar aria-disabled und NICHT disabled,
+                  damit die Tastatur den Knopf erreicht und den Grund vorliest.
+                  Die Wache steht deshalb auch in tresorBuchen. disabled bleibt
+                  nur waehrend des Buchens. */}
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                disabled={bucht}
+                aria-disabled={tresorGrund !== null || undefined}
+                aria-describedby={tresorGrund !== null ? tresorSperrgrundId : undefined}
+              >
                 In den Tresor geben
               </Knopf>
               <Knopf

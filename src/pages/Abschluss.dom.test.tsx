@@ -251,6 +251,10 @@ async function baueMitPeriode(
   await waitFor(() => expect(ladePeriode).toHaveBeenCalled())
 }
 
+// Spezifikation 3.51: Der Kommentar ist bei jedem Geldeintrag und im Tresor
+// Pflicht. Der Satz spiegelt SK088 woertlich.
+const KOMMENTAR_FEHLT = 'Bitte kurz angeben, worum es geht, mit mindestens drei Zeichen.'
+
 describe('Kopf der Periode', () => {
   it('zeigt den Zeitraum und die Anzahlen, aber KEINEN Soll', async () => {
     // Blindzaehlung: Wer den Soll vor dem Zaehlen sieht, zaehlt auf ihn hin.
@@ -396,7 +400,7 @@ describe('Bargeldvorgänge', () => {
   })
 
   it('laesst einen fehlenden Kommentar weg, ohne Gedankenstrich', async () => {
-    // Seit dem Zweck ist eine Entnahme ohne Kommentar der Normalfall, und
+    // Alte Zeilen aus der Zeit vor 3.51 tragen oft keinen Kommentar, und
     // Gedankenstriche gehoeren nicht an den Bildschirm. Wie in der
     // Detailansicht (Abschlussdetail.tsx) entfaellt die Angabe.
     await baueMitPeriode(LAUFENDE_PERIODE, [
@@ -413,25 +417,88 @@ describe('Bargeldvorgänge', () => {
     expect(feier.textContent).not.toMatch(/[–—]/)
   })
 
-  it('bucht ein Trinkgeld ohne Kommentar', async () => {
+  it.each([
+    ['Geld eingelegt', null, 'einlage', null],
+    ['Trinkgeld', null, 'trinkgeld', null],
+    ['Geld entnommen', 'Feier', 'entnahme', 'feier'],
+  ] as const)(
+    'verlangt bei „%s“ einen Kommentar und bucht erst mit ihm (3.51)',
+    async (art, zweck, typ, zweckWert) => {
+      await baueMitPeriode()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+      fireEvent.click(screen.getByRole('button', { name: art }))
+      if (zweck !== null) fireEvent.click(screen.getByRole('button', { name: zweck }))
+      fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '3,50' } })
+
+      // Die Pflicht wird benannt, und den Satz traegt das Feld, solange er dasteht.
+      const kommentar = screen.getByRole('textbox', {
+        name: 'Kommentar (Pflicht)',
+        description: KOMMENTAR_FEHLT,
+      })
+      expect(kommentar.getAttribute('aria-required')).toBe('true')
+      expect(screen.getByText(KOMMENTAR_FEHLT).getAttribute('role')).toBe('status')
+      const buchen = screen.getByRole('button', {
+        name: 'Buchen',
+        description: KOMMENTAR_FEHLT,
+      }) as HTMLButtonElement
+      // Ruling R84: aria-disabled, nicht disabled.
+      expect(buchen.disabled).toBe(false)
+      expect(buchen.getAttribute('aria-disabled')).toBe('true')
+
+      // Die zweite Wache im Absenden: Auch ein Submit bucht nicht.
+      fireEvent.submit(buchen.closest('form') as HTMLFormElement)
+      expect(bucheBargeld).not.toHaveBeenCalled()
+      expect(screen.getAllByText(KOMMENTAR_FEHLT)).toHaveLength(1)
+
+      fireEvent.change(kommentar, { target: { value: 'abc' } })
+      expect(screen.queryByText(KOMMENTAR_FEHLT)).toBeNull()
+      expect(kommentar.hasAttribute('aria-describedby')).toBe(false)
+      const frei = screen.getByRole('button', { name: 'Buchen' })
+      expect(frei.hasAttribute('aria-disabled')).toBe(false)
+      fireEvent.click(frei)
+
+      await waitFor(() =>
+        expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
+          kennung: expect.any(String),
+          typ,
+          betragCent: 350,
+          kommentar: 'abc',
+          anTresor: false,
+          zweck: zweckWert,
+          uebergebenAm: null,
+        }),
+      )
+    },
+  )
+
+  it('nennt ohne Zweck und ohne Kommentar zuerst den Zweck (3.51)', async () => {
+    // Dieselbe Reihenfolge wie in der Datenbank: SK126 vor SK088.
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
-    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '3,50' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '10,00' } })
 
-    await waitFor(() =>
-      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
-        kennung: expect.any(String),
-        typ: 'trinkgeld',
-        betragCent: 350,
-        kommentar: null,
-        anTresor: false,
-        zweck: null,
-        uebergebenAm: null,
-      }),
+    expect(screen.getByRole('status').textContent).toBe('Bitte einen Zweck wählen.')
+    expect(screen.queryByText(KOMMENTAR_FEHLT)).toBeNull()
+    // Solange der Satz den Zweck meint, beschreibt er nicht das Kommentarfeld.
+    expect(screen.getByLabelText('Kommentar (Pflicht)').hasAttribute('aria-describedby')).toBe(
+      false,
     )
+  })
+
+  it('nimmt „ ok “ nicht als Kommentar, weil getrimmt gezaehlt wird (3.51)', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: ' ok ' } })
+
+    expect(screen.getByText(KOMMENTAR_FEHLT)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+    expect(bucheBargeld).not.toHaveBeenCalled()
   })
 
   it('zeigt die Gruppe „Zweck“ nur bei „Geld entnommen“, mit vier Knöpfen in fester Reihenfolge', async () => {
@@ -488,6 +555,10 @@ describe('Bargeldvorgänge', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
     expect(screen.queryByText('Bitte einen Zweck wählen.')).toBeNull()
+    // Seit 3.51 sperrt danach noch der fehlende Kommentar.
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), {
+      target: { value: 'Grillfest' },
+    })
     const frei = screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement
     expect(frei.disabled).toBe(false)
     expect(frei.hasAttribute('aria-disabled')).toBe(false)
@@ -503,6 +574,7 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'Grill' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     await waitFor(() =>
@@ -513,39 +585,15 @@ describe('Bargeldvorgänge', () => {
     expect(bucheBargeld).toHaveBeenCalledTimes(1)
   })
 
-  it('bucht eine Entnahme mit Zweck „Feier“ ohne Kommentar', async () => {
+  it('verlangt auch bei „Sonstiges“ einen Kommentar von drei Zeichen und sperrt davor', async () => {
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
-    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
-
-    await waitFor(() =>
-      expect(bucheBargeld).toHaveBeenCalledWith(CLIENT, {
-        kennung: expect.any(String),
-        typ: 'entnahme',
-        betragCent: 10000,
-        kommentar: null,
-        anTresor: false,
-        zweck: 'feier',
-        uebergebenAm: null,
-      }),
-    )
-  })
-
-  it('verlangt bei „Sonstiges“ einen Kommentar von drei Zeichen und sperrt davor', async () => {
-    await baueMitPeriode()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
-    expect(screen.getByLabelText('Kommentar (freiwillig)')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Sonstiges' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
 
-    const satz =
-      'Bitte bei „Sonstiges“ kurz angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.'
+    const satz = KOMMENTAR_FEHLT
     const kommentar = screen.getByRole('textbox', { name: 'Kommentar (Pflicht)', description: satz })
     expect(kommentar.getAttribute('aria-required')).toBe('true')
     expect(screen.getByText(satz)).toBeDefined()
@@ -582,6 +630,7 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Feier' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'Rolle' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     await waitFor(() =>
@@ -610,6 +659,7 @@ describe('Bargeldvorgänge', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
     fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
     await waitFor(() =>
@@ -630,24 +680,20 @@ describe('Bargeldvorgänge', () => {
     expect(screen.getByText('Geld entnommen')).toBeDefined()
   })
 
-  it('benennt die Pflicht des Kommentars, statt sie wegzulassen', async () => {
+  it('benennt die Pflicht des Kommentars bei jeder Art, statt sie wegzulassen', async () => {
     // Befund H-1 der Handabnahme vom 09.09.2026: Die Pflicht wird benannt und
-    // nicht durch das Fehlen von „(freiwillig)" angedeutet. Seit dem Zweck gilt
-    // sie nur noch bei „Sonstiges“.
+    // nicht durch das Fehlen von „(freiwillig)" angedeutet. Seit 3.51 gilt sie
+    // bei jeder Art, die Beschriftung wechselt also nie mehr.
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
-    expect(screen.getByLabelText('Kommentar (freiwillig)')).toBeDefined()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Sonstiges' }))
-    const pflicht = screen.getByLabelText('Kommentar (Pflicht)')
-    expect(pflicht.getAttribute('aria-required')).toBe('true')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Trinkgeld' }))
-    expect(screen.getByLabelText('Kommentar (freiwillig)').getAttribute('aria-required')).toBe(
-      'false',
-    )
+    for (const art of ['Geld eingelegt', 'Geld entnommen', 'Trinkgeld']) {
+      fireEvent.click(screen.getByRole('button', { name: art }))
+      expect(screen.getByLabelText('Kommentar (Pflicht)').getAttribute('aria-required')).toBe(
+        'true',
+      )
+      expect(screen.queryByLabelText('Kommentar (freiwillig)')).toBeNull()
+    }
   })
 
   it('bucht eine begruendete Entnahme', async () => {
@@ -657,7 +703,7 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Geld entnommen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '100,00' } })
-    fireEvent.change(screen.getByLabelText('Kommentar (freiwillig)'), {
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), {
       target: { value: 'in den Tresor' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
@@ -694,6 +740,7 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'Rolle' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(2))
@@ -709,6 +756,7 @@ describe('Bargeldvorgänge', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'Rolle' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     expect(await screen.findByText('Der Betrag muss grösser als null sein.')).toBeDefined()
@@ -772,6 +820,7 @@ describe('Tresorübergabe (F-57)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
     fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
     await waitFor(() =>
@@ -779,7 +828,7 @@ describe('Tresorübergabe (F-57)', () => {
         kennung: expect.any(String),
         typ: 'entnahme',
         betragCent: 30000,
-        kommentar: null,
+        kommentar: 'abends',
         anTresor: true,
         zweck: null,
         uebergebenAm: null,
@@ -787,17 +836,56 @@ describe('Tresorübergabe (F-57)', () => {
     )
   })
 
-  it('geht ohne Bemerkung durch — die Kommentarpflicht hat eine Ausnahme', async () => {
+  it('verlangt einen Kommentar und gibt erst mit ihm in den Tresor (3.51)', async () => {
+    // Bis 3.50 war die Bemerkung hier freiwillig. Seit 3.51 gilt die Pflicht
+    // auch fuer die Uebergabe, und der Dialog bekommt zum ersten Mal eine
+    // Wache nach dem Muster des Bargeld-Dialogs (R84).
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
-    await waitFor(() => expect(bucheBargeld).toHaveBeenCalled())
-    // KEIN Fehlerkasten: Bei einer gewoehnlichen Entnahme stuende hier der
-    // Satz aus SK088.
-    expect(screen.queryByText(/Bitte angeben, wofür das Geld entnommen wurde/)).toBeNull()
+    expect(screen.queryByLabelText('Bemerkung (freiwillig)')).toBeNull()
+    const kommentar = screen.getByRole('textbox', {
+      name: 'Kommentar (Pflicht)',
+      description: KOMMENTAR_FEHLT,
+    })
+    expect(kommentar.getAttribute('aria-required')).toBe('true')
+    expect(screen.getByText(KOMMENTAR_FEHLT).getAttribute('role')).toBe('status')
+    const geben = screen.getByRole('button', {
+      name: 'In den Tresor geben',
+      description: KOMMENTAR_FEHLT,
+    }) as HTMLButtonElement
+    expect(geben.disabled).toBe(false)
+    expect(geben.getAttribute('aria-disabled')).toBe('true')
+
+    // Die zweite Wache in tresorBuchen: Klick und Submit buchen nicht, und
+    // der Grund steht weiter genau einmal da, ohne Fehlerkasten.
+    fireEvent.click(geben)
+    fireEvent.submit(geben.closest('form') as HTMLFormElement)
+    expect(bucheBargeld).not.toHaveBeenCalled()
+    expect(screen.getAllByText(KOMMENTAR_FEHLT)).toHaveLength(1)
+    expect(screen.queryByText('Das Geld wurde nicht in den Tresor gebucht')).toBeNull()
+
+    // Zwei Zeichen nach dem Trimmen reichen nicht.
+    fireEvent.change(kommentar, { target: { value: ' ok ' } })
+    fireEvent.click(geben)
+    expect(bucheBargeld).not.toHaveBeenCalled()
+
+    fireEvent.change(kommentar, { target: { value: 'abends' } })
+    expect(screen.queryByText(KOMMENTAR_FEHLT)).toBeNull()
+    expect(kommentar.hasAttribute('aria-describedby')).toBe(false)
+    const frei = screen.getByRole('button', { name: 'In den Tresor geben' })
+    expect(frei.hasAttribute('aria-disabled')).toBe(false)
+    expect(frei.hasAttribute('aria-describedby')).toBe(false)
+    fireEvent.click(frei)
+
+    await waitFor(() =>
+      expect(bucheBargeld).toHaveBeenCalledWith(
+        CLIENT,
+        expect.objectContaining({ anTresor: true, kommentar: 'abends' }),
+      ),
+    )
   })
 
   describe('Zeitpunkt der Übergabe (3.50)', () => {
@@ -829,19 +917,19 @@ describe('Tresorübergabe (F-57)', () => {
       expect(feld.getAttribute('aria-describedby')).toBe(satz.id)
     })
 
-    it('steht hinter der Bemerkung, nie zwischen Betrag und Bemerkung', async () => {
+    it('steht hinter dem Kommentar, nie zwischen Betrag und Kommentar', async () => {
       const feld = await oeffneTresorDialog()
-      const bemerkung = screen.getByLabelText('Bemerkung (freiwillig)')
+      const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
 
       expect(
-        bemerkung.compareDocumentPosition(feld) & Node.DOCUMENT_POSITION_FOLLOWING,
+        kommentar.compareDocumentPosition(feld) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     })
 
     it('unverändert schickt null', async () => {
       await oeffneTresorDialog()
       fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
-      fireEvent.change(screen.getByLabelText('Bemerkung (freiwillig)'), {
+      fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), {
         target: { value: 'abends' },
       })
       fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
@@ -860,6 +948,7 @@ describe('Tresorübergabe (F-57)', () => {
       await oeffneTresorDialog()
       vi.setSystemTime(new Date('2026-12-01T20:30:00Z'))
       fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
       fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
       await waitFor(() =>
@@ -873,6 +962,7 @@ describe('Tresorübergabe (F-57)', () => {
     it('geändert schickt den Wert', async () => {
       const feld = await oeffneTresorDialog()
       fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
       fireEvent.change(feld, { target: { value: '2026-12-01T17:00' } })
       fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
@@ -887,6 +977,7 @@ describe('Tresorübergabe (F-57)', () => {
     it('zurückgestellt gilt als unverändert', async () => {
       const feld = await oeffneTresorDialog()
       fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
       fireEvent.change(feld, { target: { value: '2026-12-01T17:00' } })
       fireEvent.change(feld, { target: { value: '2026-12-01T19:30' } })
       fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
@@ -902,6 +993,7 @@ describe('Tresorübergabe (F-57)', () => {
     it('geleert ist ein Fehler', async () => {
       const feld = await oeffneTresorDialog()
       fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
       fireEvent.change(feld, { target: { value: '' } })
       fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
@@ -937,6 +1029,7 @@ describe('Tresorübergabe (F-57)', () => {
       // wird deshalb auf die Minute.
       const feld = await oeffneTresorDialog()
       fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
       fireEvent.change(feld, { target: { value: '2026-12-01T19:30:05' } })
       // jsdom normalisiert auf '2026-12-01T19:30:05.000'; der Fall misst nur,
       // solange die Sekunden wirklich im Feld stehen.
@@ -965,6 +1058,7 @@ describe('Tresorübergabe (F-57)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'abends' } })
     fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
     expect(
@@ -2317,6 +2411,7 @@ describe('Nachlese zu Etappe 7', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '20,00' } })
+    fireEvent.change(screen.getByLabelText('Kommentar (Pflicht)'), { target: { value: 'Rolle' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
 
     expect(await screen.findByText(/war bereits gebucht/)).toBeDefined()
@@ -3027,7 +3122,7 @@ describe('Eingabetaste (Spezifikation 3.50)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
     const betrag = screen.getByLabelText('Betrag')
-    const kommentar = screen.getByLabelText('Kommentar (freiwillig)')
+    const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
     fireEvent.change(betrag, { target: { value: '5' } })
     betrag.focus()
 
@@ -3038,20 +3133,36 @@ describe('Eingabetaste (Spezifikation 3.50)', () => {
     expect(kommentar.getAttribute('enterkeyhint')).toBe('go')
   })
 
-  it('Enter im Betrag des Tresors springt in die Bemerkung', async () => {
+  it('Enter im Betrag des Tresors springt in den Kommentar', async () => {
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
     const betrag = screen.getByLabelText('Betrag')
-    const bemerkung = screen.getByLabelText('Bemerkung (freiwillig)')
+    const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
     fireEvent.change(betrag, { target: { value: '300' } })
     betrag.focus()
 
     expect(fireEvent.keyDown(betrag, { key: 'Enter' })).toBe(false)
-    expect(document.activeElement).toBe(bemerkung)
+    expect(document.activeElement).toBe(kommentar)
     expect(bucheBargeld).not.toHaveBeenCalled()
     expect(betrag.getAttribute('enterkeyhint')).toBe('next')
-    expect(bemerkung.getAttribute('enterkeyhint')).toBe('go')
+    expect(kommentar.getAttribute('enterkeyhint')).toBe('go')
+  })
+
+  it('Enter im leeren Kommentar des Tresors bucht nicht und nennt den Grund (3.51)', async () => {
+    // Review Focus 4: Am letzten Feld schickt der Browser selbst ab, und die
+    // Wache in tresorBuchen haelt die Buchung an.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+    const kommentar = screen.getByLabelText('Kommentar (Pflicht)')
+    kommentar.focus()
+    fireEvent.keyDown(kommentar, { key: 'Enter' })
+    fireEvent.submit(kommentar.closest('form') as HTMLFormElement)
+
+    expect(bucheBargeld).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toBe(KOMMENTAR_FEHLT)
   })
 
   it('Anfangsgeld trägt go', async () => {

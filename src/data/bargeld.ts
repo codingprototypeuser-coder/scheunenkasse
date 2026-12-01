@@ -34,9 +34,10 @@ import type {
 /**
  * Der erzeugte Args-Typ von bargeld_buchen kennt p_kommentar nur als `string`
  * (und p_zweck nur als optionalen Wert ohne null),
- * obwohl die Spalte nullbar ist und die Funktion NULL fachlich auswertet: Bei
- * einer Einlage oder einem Trinkgeld ist "kein Kommentar" der Normalfall, und
- * seit dem Zweck auch bei einer Entnahme; nur bei "sonstiges" ist er SK088.
+ * obwohl die Spalte nullbar ist und die Funktion NULL fachlich auswertet: Seit
+ * 3.51 ist ein fehlender Kommentar bei jeder Art SK088. Nullbar bleibt die
+ * Spalte fuer den Altbestand (die Bedingung kommentar_pflicht ist NOT VALID),
+ * und ein altes Geraet schickt weiterhin NULL und bekommt den Satz zurueck.
  * Derselbe Mangel wie bei artikel_speichern — der Typgenerator leitet
  * Nullbarkeit aus SQL-Parameterdeklarationen nicht ab.
  *

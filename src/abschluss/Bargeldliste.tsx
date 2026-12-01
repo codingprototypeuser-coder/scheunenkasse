@@ -23,7 +23,8 @@ import type { Bargeldzeile } from './typen'
  * „übergeben am …“ nur, wenn der Uebergabezeitpunkt ein anderer ist als die
  * Buchung: Bei einer Sofortuebergabe stuende sonst zweimal dieselbe Uhrzeit.
  * Eine fehlende Bemerkung entfaellt ganz; ein Platzhalter waere am Bildschirm
- * ein Strich, und seit dem Zweck ist sie bei einer Entnahme der Normalfall.
+ * ein Strich. Seit 3.51 fehlt sie nur noch in alten Zeilen, die vor der
+ * Kommentarpflicht gebucht wurden.
  *
  * Der Betrag steht mit `shrink-0` und `tabular-nums` (aus <Betrag>) rechts,
  * damit die Betraege aller Eintraege buendig untereinander stehen. Der Vorgang
