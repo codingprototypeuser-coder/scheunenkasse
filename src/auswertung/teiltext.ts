@@ -1,6 +1,7 @@
 import type { Entnahmezweck } from '../abschluss/typen'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../lib/datetime'
 import { formatCent, unterschiedText } from '../lib/money'
+import { PAUSCHALEN_TITEL } from '../lib/bargeldtext'
 import { anlassHinweis } from './hinweise'
 import type { Monatsabschluss, Wochenuebersicht } from './typen'
 
@@ -47,7 +48,10 @@ export function wochenTeiltext(
     `Eingelegt ${formatCent(d.geld.einlageCent)} · Entnommen ${formatCent(d.geld.entnahmeCent)}${klammer}`,
   ]
 
+  // Die Pauschalen vorn (Spez 3.52): Geld in die Kasse wie das Trinkgeld,
+  // und wie dieses nur ueber 0.
   const zwischen: string[] = []
+  if (d.geld.pauschaleCent > 0) zwischen.push(`${PAUSCHALEN_TITEL} ${formatCent(d.geld.pauschaleCent)}`)
   if (d.geld.trinkgeldCent > 0) zwischen.push(`Trinkgeld ${formatCent(d.geld.trinkgeldCent)}`)
   if (d.geld.zwischenuebergabeCent > 0) {
     zwischen.push(`In den Tresor zwischendurch ${formatCent(d.geld.zwischenuebergabeCent)}`)
@@ -73,8 +77,13 @@ export function monatTeiltext(m: Monatsabschluss): string {
     // tabelle §2, wie die Kopfzeile des Berichts), nicht „Fassung N“.
     `Monatsabrechnung ${monatName(m.monat)}, Stand vom ${formatiereZeitpunkt(m.erstelltAm)}`,
     `Umsatz ${formatCent(b.umsatzGesamtCent)}`,
-    abrechnungszeile(abschluesse.length, mitUnterschied(abschluesse), unterschied),
   ]
+  // Direkt unter dem Umsatz, nur ab Fassung 4 und nur ueber 0 (Spez 3.52).
+  // Ein Bericht alter Form kann das Feld ganz auslassen; `?? null` macht aus
+  // dem fehlenden Schluessel dasselbe wie aus einer Fassung 1 bis 3.
+  const pauschalen = b.pauschaleSummeCent ?? null
+  if (pauschalen !== null && pauschalen > 0) zeilen.push(`${PAUSCHALEN_TITEL} ${formatCent(pauschalen)}`)
+  zeilen.push(abrechnungszeile(abschluesse.length, mitUnterschied(abschluesse), unterschied))
   // Direkt unter der Abrechnungszeile, die er erklaert (Ergaenzung 3.10).
   const anlass = anlassHinweis(abschluesse)
   if (anlass !== null) zeilen.push(anlass)

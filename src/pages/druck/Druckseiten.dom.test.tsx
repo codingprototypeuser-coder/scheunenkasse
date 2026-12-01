@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../../lib/supabase'
 import type { Monatsabschluss, Wochenuebersicht } from '../../auswertung/typen'
 import { AppError } from '../../lib/errors'
+import { formatCent } from '../../lib/money'
 import type { InventurBericht } from '../../inventur/typen'
 import { DruckInventur } from './DruckInventur'
 import { DruckMonatsabschluss } from './DruckMonatsabschluss'
@@ -242,6 +243,71 @@ describe('DruckMonatsabschluss', () => {
     expect(screen.getByText(/Insgesamt in den Tresor/)).toBeDefined()
     expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
   })
+
+  describe('Pauschalen für Feiern (Spez 3.52)', () => {
+    const BASIS: Monatsabschluss = ABSCHLUSS
+
+    function zeigen() {
+      return render(
+        <MemoryRouter initialEntries={['/druck/monatsabschluss/m1']}>
+          <Routes>
+            <Route path="/druck/monatsabschluss/:id" element={<DruckMonatsabschluss client={CLIENT} />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    }
+
+    it('druckt Fassung 4 mit Summe und Tabelle, ohne kartenliste', async () => {
+      vi.mocked(ladeMonatsabschluss).mockResolvedValue({
+        ...BASIS,
+        berichtDaten: {
+          ...BASIS.berichtDaten,
+          schemaVersion: 4,
+          pauschaleSummeCent: 7000,
+          pauschalen: [{
+            bargeldBewegungId: 'p-1', gebuchtAm: '2026-08-20T19:00:00+02:00', feierAm: '2026-09-05T18:00:00+02:00',
+            betragCent: 7000, person: 'Anna', kommentar: 'Geburtstag Jana',
+          }],
+        },
+      })
+      zeigen()
+
+      const tabelle = await screen.findByRole('table', { name: 'Pauschalen für Feiern' })
+      expect(tabelle.className).not.toContain('kartenliste')
+      expect(within(tabelle).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+        'Gebucht am', 'Feier am', 'Betrag', 'Person', 'Kommentar',
+      ])
+      expect(within(tabelle).getAllByRole('cell').map((z) => z.textContent)).toEqual([
+        '20.08.2026, 19:00', '05.09.2026, 18:00', formatCent(7000), 'Anna', 'Geburtstag Jana',
+      ])
+      const abschnitt = screen.getByRole('heading', { name: 'Pauschalen für Feiern' }).closest('section') as HTMLElement
+      expect(abschnitt.textContent).toContain(`Summe: ${formatCent(7000)}`)
+      expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
+    })
+
+    it('druckt bei Fassung 4 ohne Pauschale den Leersatz', async () => {
+      vi.mocked(ladeMonatsabschluss).mockResolvedValue({
+        ...BASIS,
+        berichtDaten: { ...BASIS.berichtDaten, schemaVersion: 4, pauschaleSummeCent: 0, pauschalen: [] },
+      })
+      zeigen()
+
+      expect(await screen.findByText('In diesem Monat wurde keine Pauschale für eine Feier gebucht')).toBeDefined()
+      expect(screen.queryByRole('table', { name: 'Pauschalen für Feiern' })).toBeNull()
+    })
+
+    it('kennt bei Fassung 3 keinen Abschnitt zu Pauschalen', async () => {
+      vi.mocked(ladeMonatsabschluss).mockResolvedValue({
+        ...BASIS,
+        berichtDaten: { ...BASIS.berichtDaten, schemaVersion: 3, pauschaleSummeCent: null, pauschalen: [] },
+      })
+      zeigen()
+
+      await screen.findByRole('heading', { name: 'In den Tresor' })
+      expect(screen.queryByRole('heading', { name: 'Pauschalen für Feiern' })).toBeNull()
+      expect(screen.queryByText(/Pauschale/)).toBeNull()
+    })
+  })
 })
 
 describe('DruckWochenuebersicht', () => {
@@ -260,6 +326,7 @@ describe('DruckWochenuebersicht', () => {
       einlageCent: 20000, entnahmeCent: 5000,
       jeZweck: { feier: 1000, baumaterial: 2000, einkauf: 1500, sonstiges: 500 },
       ohneZweckCent: 0, trinkgeldCent: 700, zwischenuebergabeCent: 10000,
+      pauschaleCent: 7000,
     },
     einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 12345 }],
     einkaeufeSummeCent: 12345,
@@ -300,6 +367,10 @@ describe('DruckWochenuebersicht', () => {
       expect(within(geld).getByText(text)).toBeDefined()
     }
     expect(within(geld).queryByText('Ohne Zweck (alt)')).toBeNull()
+    // Spez 3.52: die Pauschalen direkt nach „Eingelegt“, wie am Bildschirm.
+    const pauschalen = within(geld).getByText('Pauschalen für Feiern').closest('div') as HTMLElement
+    expect(pauschalen.textContent).toContain('70,00')
+    expect((within(geld).getByText('Eingelegt').closest('div') as HTMLElement).nextElementSibling).toBe(pauschalen)
     // Auf dem Blatt in voller Schriftfarbe, auch eingerueckt.
     expect(within(geld).getByText('Feier').className).not.toContain('text-text-schwach')
 

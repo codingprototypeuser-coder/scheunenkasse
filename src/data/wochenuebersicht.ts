@@ -41,6 +41,8 @@ interface WochenuebersichtRoh {
     ohne_zweck_cent: number
     trinkgeld_cent: number
     zwischenuebergabe_cent: number
+    // Seit Spez 3.52; gezaehlt nach gebucht_am, nie nach dem Datum der Feier.
+    pauschale_cent: number
   }
   einkaeufe: { id: string; lieferdatum: string; lieferant: string; summe_cent: number }[]
   einkaeufe_summe_cent: number
@@ -87,6 +89,7 @@ export async function ladeWochenuebersicht(
       ohneZweckCent: roh.geld.ohne_zweck_cent,
       trinkgeldCent: roh.geld.trinkgeld_cent,
       zwischenuebergabeCent: roh.geld.zwischenuebergabe_cent,
+      pauschaleCent: roh.geld.pauschale_cent,
     },
     einkaeufe: roh.einkaeufe.map((e) => ({
       id: e.id, lieferdatum: e.lieferdatum, lieferant: e.lieferant, summeCent: e.summe_cent,

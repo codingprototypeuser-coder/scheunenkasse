@@ -8,11 +8,13 @@ import { ladeMonatsabschluss } from '../../data/auswertung'
 import { Druckkopf } from '../../druck/Druckkopf'
 import { Druckseite } from '../../druck/Druckseite'
 import { artikelName, merkmaleText } from '../../lib/artikelname'
+import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
 import {
   MONAT_KOPF_UMSATZ, MONAT_KOPF_RANGLISTE, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_ABRECHNUNGEN,
   MONAT_KOPF_ZWISCHENUEBERGABEN, MONAT_KOPF_BESTAND, MONAT_LEER_VERKAUF, MONAT_LEER_LIEFERUNGEN,
-  MONAT_LEER_ABRECHNUNGEN, MONAT_LEER_ZWISCHENUEBERGABEN, MONAT_LEER_BESTAND,
+  MONAT_LEER_ABRECHNUNGEN, MONAT_LEER_ZWISCHENUEBERGABEN, MONAT_LEER_BESTAND, MONAT_KOPF_PAUSCHALEN,
+  MONAT_LEER_PAUSCHALEN,
 } from '../../lib/monatsbericht'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -183,6 +185,33 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
           </table>
         )}
       </section>
+
+      {/* Die Pauschalen erst ab Fassung 4 (Spez 3.52), wie am Bildschirm. */}
+      {b.pauschaleSummeCent !== null && (
+        <section>
+          <h2 className="text-lg font-medium">{PAUSCHALEN_TITEL}</h2>
+          <p><strong>Summe: <Betrag cent={b.pauschaleSummeCent} /></strong></p>
+          {b.pauschalen.length === 0 ? (
+            <p>{MONAT_LEER_PAUSCHALEN}</p>
+          ) : (
+            <table aria-label={PAUSCHALEN_TITEL} className="w-full border-collapse text-left">
+              <thead><tr className="border-b border-rand">
+                {MONAT_KOPF_PAUSCHALEN.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+              </tr></thead>
+              <tbody>
+                {b.pauschalen.map((p) => (
+                  <tr key={p.bargeldBewegungId} className="border-b border-rand">
+                    <td className={TD}>{formatiereZeitpunkt(p.gebuchtAm)}</td>
+                    <td className={TD}>{formatiereZeitpunkt(p.feierAm)}</td>
+                    <td className={TD}><Betrag cent={p.betragCent} /></td>
+                    <td className={TD}>{p.person}</td><td className={TD}>{p.kommentar}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       <section>
         <h2 className="text-lg font-medium">Bestandsveränderung</h2>

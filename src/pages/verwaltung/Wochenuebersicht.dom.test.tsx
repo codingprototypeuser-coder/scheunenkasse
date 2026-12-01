@@ -49,6 +49,7 @@ function daten(teil: Partial<Wochenuebersicht> = {}): Wochenuebersicht {
       ohneZweckCent: 0,
       trinkgeldCent: 0,
       zwischenuebergabeCent: 0,
+      pauschaleCent: 0,
     },
     einkaeufe: [],
     einkaeufeSummeCent: 0,
@@ -332,6 +333,24 @@ describe('Wochenuebersicht: Geld', () => {
 
     const zeile = screen.getByText('Ohne Zweck (alt)').closest('div') as HTMLElement
     expect(zeile.textContent).toContain('5,00')
+  })
+
+  it('zeigt "Pauschalen für Feiern" direkt nach "Eingelegt", auch mit 0,00 Euro (Spez 3.52)', async () => {
+    await bereit()
+
+    const zeile = screen.getByText('Pauschalen für Feiern').closest('div') as HTMLElement
+    expect(zeile.textContent).toContain('0,00')
+    const eingelegt = screen.getByText('Eingelegt').closest('div') as HTMLElement
+    expect(eingelegt.nextElementSibling).toBe(zeile)
+  })
+
+  it('zeigt den Betrag der Pauschalen', async () => {
+    geladen().mockResolvedValue(daten({ geld: { ...daten().geld, pauschaleCent: 7000 } }))
+
+    await bereit()
+
+    const zeile = screen.getByText('Pauschalen für Feiern').closest('div') as HTMLElement
+    expect(zeile.textContent).toContain('70,00')
   })
 
   it('haelt die Zwecke in der Reihenfolge der Auswahl', async () => {

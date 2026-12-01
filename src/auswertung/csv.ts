@@ -11,6 +11,7 @@ import type { CsvZelle } from '../lib/csv'
 import { centAlsDezimal } from '../lib/money'
 import { formatiereDatum, formatiereZeitpunkt } from '../lib/datetime'
 import { artikelName, merkmaleText } from '../lib/artikelname'
+import { FEIER_MARKE, PAUSCHALEN_TITEL } from '../lib/bargeldtext'
 import { berichtHinweise } from './hinweise'
 import type {
   Wochenuebersicht, WochenAbend, AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss,
@@ -122,6 +123,24 @@ export function monatsabschlussCsv(
       [u.nachtraeglich ? 'nachgetragen' : null, u.kommentar].filter((s) => s !== null).join(', ') ||
         null,
     ])
+  }
+  // Die Pauschalen (Spez 3.52) erst ab Fassung 4, dann aber auch mit der
+  // Summe 0: Bis Fassung 3 gab es keine, und eine Null behauptete, man habe
+  // nachgesehen. Das Datum der Feier steht bei den Merkmalen, weil die Zeile
+  // nach der Buchungszeit zaehlt.
+  if (b.pauschaleSummeCent !== null) {
+    for (const p of b.pauschalen) {
+      zeilen.push([
+        PAUSCHALEN_TITEL,
+        formatiereZeitpunkt(p.gebuchtAm),
+        p.person,
+        null,
+        betrag(p.betragCent),
+        null,
+        [`${FEIER_MARKE} ${formatiereZeitpunkt(p.feierAm)}`, p.kommentar].filter((s) => s !== null).join(', '),
+      ])
+    }
+    zeilen.push(['Gesamt', PAUSCHALEN_TITEL, null, null, betrag(b.pauschaleSummeCent), null, null])
   }
   zeilen.push(['Gesamt', 'Bei der Abrechnung in den Tresor', null, null, betrag(b.uebergabeAbschlussCent), null, null])
   zeilen.push(['Gesamt', 'Zwischendurch in den Tresor', null, null, betrag(b.uebergabeZwischenCent), null, null])

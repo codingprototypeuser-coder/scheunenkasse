@@ -13,8 +13,10 @@ import { Teilenknopf } from '../../components/Teilenknopf'
 import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
 import { artikelName, merkmaleText } from '../../lib/artikelname'
+import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
+import { MONAT_KOPF_PAUSCHALEN, MONAT_LEER_PAUSCHALEN } from '../../lib/monatsbericht'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 
@@ -380,6 +382,61 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
           </table>
         )}
       </section>
+
+      {/* Die Pauschalen fuer Feiern (Spez 3.52), erst ab Fassung 4: Bis
+          Fassung 3 gab es keine, und ein Bericht zeigt nie, was er beim
+          Erzeugen nicht kannte (pauschaleSummeCent ist dann null). Gezaehlt
+          nach der Buchungszeit; das Datum der Feier ist nur eine Angabe. */}
+      {bericht.pauschaleSummeCent !== null && (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-lg font-medium">{PAUSCHALEN_TITEL}</h3>
+          <p>
+            <strong>
+              Summe: <Betrag cent={bericht.pauschaleSummeCent} />
+            </strong>
+          </p>
+          {bericht.pauschalen.length === 0 ? (
+            <p className="text-text-schwach">{MONAT_LEER_PAUSCHALEN}</p>
+          ) : (
+            <table role="table" className="kartenliste w-full border-collapse text-left">
+              <thead>
+                <tr role="row" className="border-b border-rand">
+                  {MONAT_KOPF_PAUSCHALEN.map((k) => (
+                    <th key={k} scope="col" role="columnheader" className="py-2">
+                      {k}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {bericht.pauschalen.map((p) => {
+                  const zellen = [
+                    formatiereZeitpunkt(p.gebuchtAm),
+                    formatiereZeitpunkt(p.feierAm),
+                    <Betrag key="betrag" cent={p.betragCent} />,
+                    p.person,
+                    p.kommentar,
+                  ]
+                  return (
+                    <tr role="row" key={p.bargeldBewegungId} className="border-b border-rand">
+                      {MONAT_KOPF_PAUSCHALEN.map((k, i) => (
+                        <td
+                          key={k}
+                          role="cell"
+                          data-label={k}
+                          className={i === zellen.length - 1 ? 'py-2 text-text-schwach' : 'py-2'}
+                        >
+                          {zellen[i]}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       <section className="flex flex-col gap-2">
         <h3 className="text-lg font-medium">Bestandsveränderung</h3>

@@ -1,6 +1,7 @@
 import { Betrag } from '../../components/Betrag'
 import { ENTNAHMEZWECKE } from '../../abschluss/saetze'
 import type { Wochenuebersicht } from '../../auswertung/typen'
+import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 
 /**
  * Was Bildschirm und Druck der Wochenuebersicht wortgleich zeigen: der
@@ -60,6 +61,8 @@ function Geldzeile({
 
 /**
  * Die Geldzeilen: die vier Zwecke immer, „Ohne Zweck (alt)“ nur ueber 0.
+ * Die Pauschalen (Spez 3.52) immer, auch bei 0, direkt nach „Eingelegt“:
+ * Beides ist Geld in die Kasse ohne Verkauf, aber nicht dasselbe.
  * `druck`: Auf dem Blatt stehen die eingerueckten Zeilen in voller
  * Schriftfarbe, am Bildschirm schwach (so vor dem Herausziehen).
  */
@@ -67,6 +70,7 @@ export function Geldblock({ geld, druck = false }: { geld: Wochenuebersicht['gel
   return (
     <dl className="flex flex-col">
       <Geldzeile text="Eingelegt" cent={geld.einlageCent} />
+      <Geldzeile text={PAUSCHALEN_TITEL} cent={geld.pauschaleCent} />
       <Geldzeile text="Entnommen" cent={geld.entnahmeCent} />
       {ENTNAHMEZWECKE.map((zweck) => (
         <Geldzeile key={zweck.wert} text={zweck.text} cent={geld.jeZweck[zweck.wert]} eingerueckt schwach={!druck} />

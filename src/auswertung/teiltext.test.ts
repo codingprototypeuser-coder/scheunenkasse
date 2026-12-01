@@ -54,6 +54,7 @@ function woche(zusatz: Partial<Wochenuebersicht> = {}): Wochenuebersicht {
       ohneZweckCent: 0,
       trinkgeldCent: 3500,
       zwischenuebergabeCent: 20000,
+      pauschaleCent: 0,
     },
     einkaeufe: [],
     einkaeufeSummeCent: 61240,
@@ -88,6 +89,7 @@ describe('wochenTeiltext', () => {
         ohneZweckCent: 0,
         trinkgeldCent: 0,
         zwischenuebergabeCent: 0,
+        pauschaleCent: 0,
       },
       einkaeufeSummeCent: 0,
       laufendOffen: false,
@@ -159,6 +161,19 @@ describe('wochenTeiltext', () => {
     expect(wochenTeiltext(nurZwischen, ZWECKE)).toContain(
       `\nIn den Tresor zwischendurch 200,00${NB}€\n`,
     )
+  })
+
+  it('setzt die Pauschalen vorn in die Zeile mit Trinkgeld und Zwischenübergabe (Spez 3.52)', () => {
+    const w = woche({ geld: { ...woche().geld, pauschaleCent: 7000 } })
+    expect(wochenTeiltext(w, ZWECKE)).toContain(
+      `\nPauschalen für Feiern 70,00${NB}€ · Trinkgeld 35,00${NB}€ · In den Tresor zwischendurch 200,00${NB}€\n`,
+    )
+    const nurPauschale = woche({ geld: { ...woche().geld, pauschaleCent: 7000, trinkgeldCent: 0, zwischenuebergabeCent: 0 } })
+    expect(wochenTeiltext(nurPauschale, ZWECKE)).toContain(`\nPauschalen für Feiern 70,00${NB}€\n`)
+  })
+
+  it('lässt die Pauschalen bei 0 weg', () => {
+    expect(wochenTeiltext(woche(), ZWECKE)).not.toContain('Pauschale')
   })
 
   it('nennt keine Person', () => {
@@ -245,6 +260,23 @@ describe('monatTeiltext', () => {
     expect(text).not.toMatch(/null|NaN|undefined/)
     expect(text).not.toContain('Einkäufe laut')
     expect(text).toContain('Insgesamt in den Tresor')
+  })
+
+  it('nennt die Pauschalen bei Fassung 4 direkt unter der Umsatzzeile (Spez 3.52)', () => {
+    const b = bericht({ schemaVersion: 4, pauschaleSummeCent: 7000 })
+    const zeilen = monatTeiltext(monat(b)).split('\n')
+    expect(zeilen[1]).toBe(`Umsatz 3.840,00${NB}€`)
+    expect(zeilen[2]).toBe(`Pauschalen für Feiern 70,00${NB}€`)
+  })
+
+  it('lässt die Pauschalen bei Summe 0 und bei Fassung 3 weg', () => {
+    expect(monatTeiltext(monat(bericht({ schemaVersion: 4, pauschaleSummeCent: 0 })))).not.toContain('Pauschale')
+    expect(monatTeiltext(monat(bericht({ schemaVersion: 3, pauschaleSummeCent: null })))).not.toContain('Pauschale')
+    // Ein Bericht alter Form kann das Feld ganz auslassen.
+    const alt = bericht({ pauschaleSummeCent: undefined as unknown as number | null })
+    const text = monatTeiltext(monat(alt))
+    expect(text).not.toContain('Pauschale')
+    expect(text).not.toMatch(/null|NaN|undefined/)
   })
 
   it('lässt die Einkaufszeile bei Summe 0 weg', () => {

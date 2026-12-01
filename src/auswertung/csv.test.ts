@@ -152,6 +152,48 @@ describe('monatsabschlussCsv', () => {
     expect(z).toContain('Gesamt;Insgesamt in den Tresor;;;379,50;;')
   })
 
+  it('schreibt bei Fassung 4 jede Pauschale und ihre Summe vor den Tresor-Summen (Spez 3.52)', () => {
+    const mitPauschalen: Monatsabschluss = {
+      ...abschluss,
+      berichtDaten: {
+        ...abschluss.berichtDaten,
+        schemaVersion: 4,
+        pauschaleSummeCent: 12000,
+        pauschalen: [
+          {
+            bargeldBewegungId: 'p-1', gebuchtAm: '2026-08-20T19:00:00+02:00', feierAm: '2026-12-06T17:00:00+00:00',
+            betragCent: 7000, person: 'Anna', kommentar: 'Geburtstag Jana',
+          },
+          {
+            bargeldBewegungId: 'p-2', gebuchtAm: '2026-08-22T10:00:00+02:00', feierAm: '2026-08-22T10:00:00+02:00',
+            betragCent: 5000, person: 'Ben', kommentar: null,
+          },
+        ],
+      },
+    }
+
+    const z = zeilen(monatsabschlussCsv(mitPauschalen, OHNE_ANLASS))
+    expect(z).toContain('Pauschalen für Feiern;20.08.2026, 19:00;Anna;;70,00;;Feier am 06.12.2026, 18:00, Geburtstag Jana')
+    expect(z).toContain('Pauschalen für Feiern;22.08.2026, 10:00;Ben;;50,00;;Feier am 22.08.2026, 10:00')
+    const gesamt = z.indexOf('Gesamt;Pauschalen für Feiern;;;120,00;;')
+    expect(gesamt).toBeGreaterThan(z.indexOf('Pauschalen für Feiern;22.08.2026, 10:00;Ben;;50,00;;Feier am 22.08.2026, 10:00'))
+    expect(z[gesamt + 1]).toBe('Gesamt;Bei der Abrechnung in den Tresor;;;79,50;;')
+  })
+
+  it('schreibt bei Fassung 4 ohne Pauschale nur die Summe 0', () => {
+    const leer: Monatsabschluss = {
+      ...abschluss,
+      berichtDaten: { ...abschluss.berichtDaten, schemaVersion: 4, pauschaleSummeCent: 0, pauschalen: [] },
+    }
+    const z = zeilen(monatsabschlussCsv(leer, OHNE_ANLASS))
+    expect(z.filter((zeile) => zeile.includes('Pauschalen'))).toEqual(['Gesamt;Pauschalen für Feiern;;;0,00;;'])
+  })
+
+  it('kennt bei Fassung 3 keine Pauschalen', () => {
+    const fassung3: Monatsabschluss = { ...abschluss, berichtDaten: { ...abschluss.berichtDaten, schemaVersion: 3 } }
+    expect(monatsabschlussCsv(fassung3, OHNE_ANLASS)).not.toContain('Pauschale')
+  })
+
   it('haelt jede Zeile auf der Spaltenzahl des Kopfes — csvErzeugen wirft sonst', () => {
     expect(() => monatsabschlussCsv(abschluss, OHNE_ANLASS)).not.toThrow()
   })
@@ -202,7 +244,7 @@ const WOCHE: Wochenuebersicht = {
   geld: {
     einlageCent: 0, entnahmeCent: 0,
     jeZweck: { feier: 0, baumaterial: 0, einkauf: 0, sonstiges: 0 },
-    ohneZweckCent: 0, trinkgeldCent: 0, zwischenuebergabeCent: 0,
+    ohneZweckCent: 0, trinkgeldCent: 0, zwischenuebergabeCent: 0, pauschaleCent: 0,
   },
   einkaeufe: [{ id: 'w1', lieferdatum: '2026-11-18', lieferant: 'Getränke Meier', summeCent: 2000 }],
   einkaeufeSummeCent: 2000,

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
+import { formatCent } from '../../lib/money'
 import type { Kassenclient } from '../../lib/supabase'
 import { MonatsabschlussDetail } from './MonatsabschlussDetail'
 import type { Monatsabschluss, MonatsberichtDaten } from '../../auswertung/typen'
@@ -355,6 +356,68 @@ describe('MonatsabschlussDetail', () => {
     expect(
       await screen.findByText('In diesem Monat wurde zwischendurch kein Geld in den Tresor gegeben.'),
     ).toBeDefined()
+  })
+
+  it('zeigt bei Fassung 4 die Pauschalen mit Summe und Tabelle nach „In den Tresor“ (Spez 3.52)', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        id: 'm8',
+        berichtDaten: berichtDaten({
+          schemaVersion: 4,
+          pauschaleSummeCent: 7000,
+          pauschalen: [{
+            bargeldBewegungId: 'p-1',
+            gebuchtAm: '2026-08-20T19:00:00+02:00',
+            feierAm: '2026-09-05T18:00:00+02:00',
+            betragCent: 7000,
+            person: 'Anna',
+            kommentar: 'Geburtstag Jana',
+          }],
+        }),
+      }),
+    )
+    baue('m8')
+
+    const ueberschrift = await screen.findByRole('heading', { name: 'Pauschalen für Feiern' })
+    const abschnitt = ueberschrift.closest('section') as HTMLElement
+    expect(abschnitt.textContent).toContain(`Summe: ${formatCent(7000)}`)
+    const tabelle = within(abschnitt).getByRole('table')
+    expect(tabelle.className).toContain('kartenliste')
+    expect(within(tabelle).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Gebucht am', 'Feier am', 'Betrag', 'Person', 'Kommentar',
+    ])
+    const zellen = within(tabelle).getAllByRole('cell')
+    expect(zellen.map((z) => z.textContent)).toEqual([
+      '20.08.2026, 19:00', '05.09.2026, 18:00', formatCent(7000), 'Anna', 'Geburtstag Jana',
+    ])
+    expect(zellen.map((z) => z.getAttribute('data-label'))).toEqual([
+      'Gebucht am', 'Feier am', 'Betrag', 'Person', 'Kommentar',
+    ])
+    // Direkt nach dem Abschnitt „In den Tresor“.
+    const tresor = screen.getByRole('heading', { name: 'In den Tresor' }).closest('section') as HTMLElement
+    expect(tresor.nextElementSibling).toBe(abschnitt)
+  })
+
+  it('nennt bei Fassung 4 ohne Pauschale den Leersatz', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({ id: 'm9', berichtDaten: berichtDaten({ schemaVersion: 4, pauschaleSummeCent: 0, pauschalen: [] }) }),
+    )
+    baue('m9')
+
+    expect(await screen.findByText('In diesem Monat wurde keine Pauschale für eine Feier gebucht')).toBeDefined()
+    const abschnitt = screen.getByRole('heading', { name: 'Pauschalen für Feiern' }).closest('section') as HTMLElement
+    expect(within(abschnitt).queryByRole('table')).toBeNull()
+  })
+
+  it('kennt bei Fassung 3 keinen Abschnitt zu Pauschalen', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({ id: 'm10', berichtDaten: berichtDaten({ schemaVersion: 3 }) }),
+    )
+    baue('m10')
+
+    await screen.findByRole('heading', { name: 'In den Tresor' })
+    expect(screen.queryByRole('heading', { name: 'Pauschalen für Feiern' })).toBeNull()
+    expect(screen.queryByText(/Pauschale/)).toBeNull()
   })
 
   it('laedt nach einem Ladefehler auf Knopfdruck erneut', async () => {

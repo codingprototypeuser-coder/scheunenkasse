@@ -97,6 +97,11 @@ export interface Wochenuebersicht {
     ohneZweckCent: number
     trinkgeldCent: number
     zwischenuebergabeCent: number
+    /**
+     * Die Pauschalen fuer Feiern der Woche (Spez 3.52), gezaehlt nach ihrer
+     * Buchungszeit. Das Datum der Feier ist nur eine Angabe.
+     */
+    pauschaleCent: number
   }
   einkaeufe: WochenEinkauf[]
   einkaeufeSummeCent: number

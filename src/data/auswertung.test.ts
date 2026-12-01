@@ -335,6 +335,36 @@ describe('ladeMonatsabschluss', () => {
     expect(ergebnis).toBeNull()
   })
 
+  it('traegt bei Fassung 4 die Pauschalen bis in den Monatsabschluss (Spez 3.52)', async () => {
+    const { client } = clientMitEiner({
+      data: {
+        ...ZEILE_ROH,
+        bericht_daten: {
+          ...BERICHT_ROH,
+          schema_version: 4,
+          uebergabe_abschluss_cent: 700,
+          uebergabe_zwischen_cent: 0,
+          zwischenuebergaben: [],
+          pauschale_summe_cent: 7000,
+          pauschalen: [{
+            bargeld_bewegung_id: 'p-1', gebucht_am: '2026-08-20T19:00:00+02:00',
+            feier_am: '2026-09-05T18:00:00+02:00', betrag_cent: 7000, person: 'Anna', kommentar: 'Geburtstag Jana',
+          }],
+        },
+      },
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeMonatsabschluss(client, 'm1')
+
+    expect(ergebnis?.berichtDaten.pauschaleSummeCent).toBe(7000)
+    expect(ergebnis?.berichtDaten.pauschalen).toEqual([{
+      bargeldBewegungId: 'p-1', gebuchtAm: '2026-08-20T19:00:00+02:00',
+      feierAm: '2026-09-05T18:00:00+02:00', betragCent: 7000, person: 'Anna', kommentar: 'Geburtstag Jana',
+    }])
+  })
+
   // Die Versionsweichen (F-57, Ergaenzung 3.10) pruefen die Faelle in
   // src/lib/monatsbericht.test.ts, wo die Abbildung seit Spez 3.23 liegt; hier
   // bleibt der Leseweg, und BERICHT_ROH (schema_version 1) misst, dass eine
