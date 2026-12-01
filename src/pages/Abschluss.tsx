@@ -5,6 +5,7 @@ import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
+import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Kalendersymbol } from '../components/Kalendersymbol'
@@ -1344,7 +1345,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       )}
 
       {hatPeriode && zaehlkennung !== null && (
-        <section className="flex flex-col gap-3">
+        // Kein <form>: Enter springt hier nur von Feld zu Feld und schliesst
+        // am Ende die Tastatur. Abgerechnet wird allein ueber den Knopf
+        // (Spez 3.50).
+        <section className="flex flex-col gap-3" onKeyDown={weiterMitEingabetaste}>
           <h2 className="text-lg font-semibold">Geld zählen</h2>
 
           {zaehlFehler !== null && (
@@ -1374,6 +1378,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                     // Fuenfzehn gleichartige Felder untereinander: ohne dies
                     // schluege ein Browser Mengen aus frueheren Zaehlungen vor.
                     autoComplete="off"
+                    enterKeyHint="next"
                     aria-invalid={!zeile.lesbar}
                     disabled={schliesst}
                     className={`min-h-touch-kasse w-24 rounded-kachel border bg-flaeche px-3 text-right ${
@@ -1413,6 +1418,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <Geldfeld
             beschriftung="Bleibt als Wechselgeld in der Kasse"
             erklaerung="Der Rest kommt in den Tresor."
+            enterKeyHint="next"
             wert={rest}
             fehler={restFehler}
             disabled={schliesst}
@@ -1502,6 +1508,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <input
                 type="text"
                 maxLength={120}
+                enterKeyHint="done"
                 value={anlassNotiz}
                 onChange={(e) => setAnlassNotiz(e.target.value)}
                 className="min-h-touch rounded-kachel border border-rand px-3"
@@ -1758,6 +1765,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <form
             noValidate
             onSubmit={(ereignis) => void eroeffnen(ereignis)}
+            onKeyDown={weiterMitEingabetaste}
             className="flex flex-col gap-4"
           >
             {eroeffnungFehler !== null && (
@@ -1778,6 +1786,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             <Geldfeld
               beschriftung="Anfangsgeld (gezählt)"
+              enterKeyHint="go"
               wert={eroeffnung.wechselgeld}
               fehler={eroeffnung.wechselgeldFehler}
               disabled={eroeffnet}
@@ -1819,6 +1828,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           <form
             noValidate
             onSubmit={(ereignis) => void bargeldBuchen(ereignis)}
+            onKeyDown={weiterMitEingabetaste}
             className="flex flex-col gap-4"
           >
             {bargeldFehler !== null && (
@@ -1888,6 +1898,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   ? 'Geld rein ohne Verkauf, zum Beispiel Wechselgeld. Nie die Einnahmen, die rechnet die App selbst.'
                   : undefined
               }
+              enterKeyHint="next"
               wert={entwurf.betrag}
               fehler={entwurf.betragFehler}
               disabled={bucht}
@@ -1906,6 +1917,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <input
                 className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
                 autoComplete="off"
+                enterKeyHint="go"
                 aria-required={kommentarPflicht}
                 // Nur solange der Satz zu „Sonstiges“ wirklich dasteht: Mit
                 // drei Zeichen verschwindet er, und ein aria-describedby auf
@@ -1974,6 +1986,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             className="flex w-full max-w-sm flex-col gap-4"
             noValidate
             onSubmit={(ereignis) => void tresorBuchen(ereignis)}
+            onKeyDown={weiterMitEingabetaste}
           >
             {tresorFehler !== null && (
               <Hinweis art="fehler" titel="Das Geld wurde nicht in den Tresor gebucht">
@@ -1983,6 +1996,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             <Geldfeld
               beschriftung="Betrag"
+              enterKeyHint="next"
               wert={tresor.betrag}
               fehler={tresor.betragFehler}
               disabled={bucht}
@@ -1998,6 +2012,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <input
                 className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
                 autoComplete="off"
+                enterKeyHint="go"
                 disabled={bucht}
                 value={tresor.bemerkung}
                 onChange={(e) => setTresor({ ...tresor, bemerkung: e.target.value })}

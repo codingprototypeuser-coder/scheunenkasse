@@ -2923,3 +2923,78 @@ describe('Hinweis auf nicht zugestellte Mails (Spezifikation 3.23)', () => {
     }
   })
 })
+
+describe('Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter im Betrag springt in den Kommentar und bucht nicht', async () => {
+    // Der Befund der Testernotiz: Enter im Betrag schickte das Formular ab und
+    // landete am Sperrgrund. Jetzt geht es zuerst in den Kommentar.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Geld eingelegt' }))
+    const betrag = screen.getByLabelText('Betrag')
+    const kommentar = screen.getByLabelText('Kommentar (freiwillig)')
+    fireEvent.change(betrag, { target: { value: '5' } })
+    betrag.focus()
+
+    expect(fireEvent.keyDown(betrag, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(kommentar)
+    expect(bucheBargeld).not.toHaveBeenCalled()
+    expect(betrag.getAttribute('enterkeyhint')).toBe('next')
+    expect(kommentar.getAttribute('enterkeyhint')).toBe('go')
+  })
+
+  it('Enter im Betrag des Tresors springt in die Bemerkung', async () => {
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    const betrag = screen.getByLabelText('Betrag')
+    const bemerkung = screen.getByLabelText('Bemerkung (freiwillig)')
+    fireEvent.change(betrag, { target: { value: '300' } })
+    betrag.focus()
+
+    expect(fireEvent.keyDown(betrag, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(bemerkung)
+    expect(bucheBargeld).not.toHaveBeenCalled()
+    expect(betrag.getAttribute('enterkeyhint')).toBe('next')
+    expect(bemerkung.getAttribute('enterkeyhint')).toBe('go')
+  })
+
+  it('Anfangsgeld trägt go', async () => {
+    await baueMitPeriode(OHNE_PERIODE)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))
+    expect(screen.getByLabelText('Anfangsgeld (gezählt)').getAttribute('enterkeyhint')).toBe('go')
+  })
+
+  it('Enter in der Zählung springt weiter und rechnet nie ab', async () => {
+    // „Geld zaehlen" hat kein <form>: Enter springt von Feld zu Feld, und am
+    // letzten Feld geht nur die Tastatur zu. Abgerechnet wird allein ueber
+    // den Knopf, nie ueber die Eingabetaste.
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+
+    const erstes = await screen.findByLabelText('500,00 €')
+    const zweites = screen.getByLabelText('200,00 €')
+    fireEvent.change(erstes, { target: { value: '1' } })
+    erstes.focus()
+    expect(fireEvent.keyDown(erstes, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(zweites)
+
+    const bezeichnung = screen.getByLabelText('Bezeichnung (optional)')
+    bezeichnung.focus()
+    expect(fireEvent.keyDown(bezeichnung, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).not.toBe(bezeichnung)
+    expect(screen.queryByRole('button', { name: 'Ja, abrechnen' })).toBeNull()
+    expect(bucheAbschluss).not.toHaveBeenCalled()
+
+    const felder = screen.getAllByRole('textbox')
+    // Fuenfzehn Zaehlfelder, das Wechselgeld und zuletzt die Bezeichnung.
+    expect(felder.length).toBe(17)
+    for (const feld of felder.slice(0, 16)) {
+      expect(feld.getAttribute('enterkeyhint')).toBe('next')
+    }
+    expect(felder[16]).toBe(bezeichnung)
+    expect(bezeichnung.getAttribute('enterkeyhint')).toBe('done')
+  })
+})
