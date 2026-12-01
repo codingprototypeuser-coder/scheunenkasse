@@ -281,9 +281,9 @@ values ('88888888-8888-4888-8888-000000000190',
         (select id from public.preisliste where ist_standard),
         2000, now() + interval '2 hours', now());
 
-insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am)
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, kommentar)
 values ('dddddddd-dddd-4ddd-8ddd-000000000190', 'trinkgeld', 250,
-        (select id from profil where name = 'anna'), now() + interval '2 hours');
+        (select id from profil where name = 'anna'), now() + interval '2 hours', 'vom Stammtisch');
 
 do $zaehlen$
 declare v_antwort jsonb;

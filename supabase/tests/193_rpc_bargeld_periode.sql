@@ -107,11 +107,25 @@ insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
 values ('dddddddd-dddd-4ddd-8ddd-000000000194', 'einlage', 2000,
         '77777777-7777-4777-8777-000000000193', 'Wechselgeld geholt', now() - interval '1 microsecond',
         null),
-       ('dddddddd-dddd-4ddd-8ddd-000000000195', 'trinkgeld', 350,
-        (select id from profil where name = 'anna'), null, now() - interval '1 microsecond', null),
        ('dddddddd-dddd-4ddd-8ddd-000000000196', 'entnahme', 900,
         (select id from profil where name = 'anna'), 'vor der Periode', now() - interval '2 hours',
         'sonstiges');
+
+-- Ein Trinkgeld OHNE Kommentar: der Altbestand von vor 3.51. Seither verlangt
+-- bargeld_bewegung_kommentar_pflicht (not valid) von jeder neuen Zeile einen
+-- Kommentar; die alten bleiben stehen und muessen lesbar bleiben. Vorzustand
+-- wie in 280 nachstellen: die Bedingung fallen lassen, einfuegen, sie
+-- wortgleich und not valid wieder anlegen.
+alter table public.bargeld_bewegung drop constraint bargeld_bewegung_kommentar_pflicht;
+
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am)
+values ('dddddddd-dddd-4ddd-8ddd-000000000195', 'trinkgeld', 350,
+        (select id from profil where name = 'anna'), null, now() - interval '1 microsecond');
+
+alter table public.bargeld_bewegung
+  add constraint bargeld_bewegung_kommentar_pflicht
+    check (kommentar is not null and length(btrim(kommentar)) >= 3)
+    not valid;
 
 -- Eine NACHGETRAGENE Tresoruebergabe: gebucht in dieser Periode, uebergeben
 -- davor. Sie gehoert in die Liste, obwohl sie den Soll dieser Periode nicht
@@ -120,7 +134,7 @@ values ('dddddddd-dddd-4ddd-8ddd-000000000194', 'einlage', 2000,
 insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
                                      gebucht_am, uebergeben_am, nachtraeglich)
 values ('dddddddd-dddd-4ddd-8ddd-000000000197', 'entnahme', 4000,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Abendkasse',
         now(), now() - interval '3 hours', true);
 
 do $liste$
@@ -178,7 +192,7 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select ok(
   (select z -> 'kommentar' = 'null'::jsonb from liste
     where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-000000000195'),
-  'ein Vorgang ohne Kommentar traegt null');
+  'ein Vorgang ohne Kommentar (Altbestand vor 3.51) erscheint weiter und traegt null');
 
 -- ---------------------------------------------------------------------------
 -- Die Tresoruebergabe in der Liste (F-57)

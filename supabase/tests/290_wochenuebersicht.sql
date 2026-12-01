@@ -470,28 +470,28 @@ insert into public.bargeld_bewegung
   (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am, uebergeben_am, nachtraeglich, zweck)
 values
   ('dddddddd-dddd-4ddd-8ddd-000000029001', 'einlage', 5000,
-   (select id from profil where name = 'anna'), null, '2024-03-18 18:00+01', null, false, null),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-03-18 18:00+01', null, false, null),
   ('dddddddd-dddd-4ddd-8ddd-000000029002', 'entnahme', 32000,
-   (select id from profil where name = 'anna'), null, '2024-03-19 19:00+01', null, false, 'feier'),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-03-19 19:00+01', null, false, 'feier'),
   ('dddddddd-dddd-4ddd-8ddd-000000029003', 'entnahme', 8000,
-   (select id from profil where name = 'anna'), null, '2024-03-20 19:00+01', null, false, 'baumaterial'),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-03-20 19:00+01', null, false, 'baumaterial'),
   ('dddddddd-dddd-4ddd-8ddd-000000029004', 'entnahme', 2000,
-   (select id from profil where name = 'anna'), null, '2024-03-21 19:00+01', null, false, 'einkauf'),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-03-21 19:00+01', null, false, 'einkauf'),
   ('dddddddd-dddd-4ddd-8ddd-000000029005', 'entnahme', 1500,
    (select id from profil where name = 'anna'), 'Kerzen', '2024-03-22 19:00+01', null, false, 'sonstiges'),
   -- Zwischenuebergabe: Entnahme mit uebergeben_am, ohne Zweck.
   ('dddddddd-dddd-4ddd-8ddd-000000029007', 'entnahme', 20000,
-   (select id from profil where name = 'anna'), null, '2024-03-23 22:05+01', '2024-03-23 22:00+01', false, null),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-03-23 22:05+01', '2024-03-23 22:00+01', false, null),
   -- Nachgetragen: uebergeben So 17.03. (Vorwoche), gebucht Mo 18.03.
   ('dddddddd-dddd-4ddd-8ddd-000000029008', 'entnahme', 7000,
-   (select id from profil where name = 'anna'), null, '2024-03-18 10:00+01', '2024-03-17 23:00+01', true, null),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-03-18 10:00+01', '2024-03-17 23:00+01', true, null),
   ('dddddddd-dddd-4ddd-8ddd-000000029009', 'trinkgeld', 3500,
-   (select id from profil where name = 'anna'), null, '2024-03-24 21:00+01', null, false, null),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-03-24 21:00+01', null, false, null),
   -- 6. Ende der Sommerzeit: So 27.10. 23:30 und Mo 28.10. 0:10, Winterzeit.
   ('dddddddd-dddd-4ddd-8ddd-000000029010', 'einlage', 1111,
-   (select id from profil where name = 'anna'), null, '2024-10-27 23:30+01', null, false, null),
+   (select id from profil where name = 'anna'), 'Notiz', '2024-10-27 23:30+01', null, false, null),
   ('dddddddd-dddd-4ddd-8ddd-000000029011', 'einlage', 2222,
-   (select id from profil where name = 'anna'), null, '2024-10-28 00:10+01', null, false, null);
+   (select id from profil where name = 'anna'), 'Notiz', '2024-10-28 00:10+01', null, false, null);
 
 -- Die alte Entnahme ohne Zweck (vor 3.3). Vorzustand wie in 280 nachstellen:
 -- zweck_pflicht fallen lassen, einfuegen (mit Kommentar, den
@@ -870,9 +870,9 @@ select pg_temp.rufe_offene();
 -- Nur Geld nach dem Anker, kein Bon: zaehlt ebenso (wie anzahl_bargeld in
 -- kassenabschluss_periode, auf gebucht_am), und zwar beim Abendtag von jetzt.
 -- gebucht_am = now() liegt nicht vor dem Anker now().
-insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am)
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, kommentar)
 values ('dddddddd-dddd-4ddd-8ddd-000000029050', 'einlage', 1000,
-        (select id from profil where name = 'anna'), now());
+        (select id from profil where name = 'anna'), now(), 'Wechselgeld');
 
 insert into aufruf
 select 'geld_jetzt',   t.wert,     t.wert     from tag t where t.name = 'jetzt'

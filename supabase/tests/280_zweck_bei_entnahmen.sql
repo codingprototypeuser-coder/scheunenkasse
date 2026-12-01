@@ -9,7 +9,12 @@
 --      nullbar, authenticated darf lesen und nicht schreiben.
 --   2. Die drei Tabellenbedingungen direkt als postgres. Jede abgewiesene
 --      Zeile verletzt GENAU EINE Bedingung, damit der zugesicherte Name nicht
---      davon abhaengt, in welcher Reihenfolge Postgres sie prueft.
+--      davon abhaengt, in welcher Reihenfolge Postgres sie prueft. Seit 3.51
+--      (bargeld_bewegung_kommentar_pflicht) tragen die Zeilen deshalb einen
+--      Kommentar, wo sie an etwas anderem scheitern sollen. Ausgenommen ist
+--      04 (sonstiges ohne Kommentar): Sie verletzt seither auch die neue
+--      Bedingung, und Postgres meldet nach Namen sortiert zuerst
+--      entnahme_begruendet.
 --   3. Die alte Zeile (E6): Eine Check-Bedingung laesst sich nicht per
 --      Trigger-Schalter umgehen. Der Vorzustand wird deshalb nachgestellt:
 --      zweck_pflicht fallen lassen, eine Entnahme ohne Zweck mit Kommentar
@@ -28,7 +33,8 @@
 --     Direkt als postgres
 --       01 Kassen-Entnahme ohne Zweck      02 Einlage mit Zweck
 --       03 Tresor mit Zweck                04 sonstiges ohne Kommentar
---       05 feier ohne Kommentar (gueltig)  06 sonstiges mit Kommentar (gueltig)
+--       05 feier ohne Kommentar (seit 3.51 abgewiesen)
+--       06 sonstiges mit Kommentar (gueltig)
 --       10 alte Entnahme, laufende Periode 11 alte Entnahme, alter Zeitraum
 --       12 feier im alten Zeitraum
 --     bargeld_buchen als Anna
@@ -39,7 +45,7 @@
 --       28 ohne Zweck, Betrag 0            29 Tresor mit Zweck, Betrag null
 --     altes Bundle (sechs benannte Argumente)
 --       30 Kassen-Entnahme                 31 Einlage
---       32 Tresor
+--       32 Tresor                          36 Einlage ohne Kommentar (SK088)
 --     Neuversuch ueber die Auslieferung (6a)
 --       33 Kassen-Entnahme, frueher gebucht  34 Einlage, frueher gebucht
 --       35 frische Kennung ohne Zweck
@@ -205,7 +211,7 @@ insert into tap (zeile) select is(
 -- Gegenstueck mit null ist die alte Zeile 11 von oben.
 insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am, zweck)
 values ('dddddddd-dddd-4ddd-8ddd-000000002812', 'entnahme', 2500,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Grillabend',
         now() - interval '210 minutes', 'feier');
 
 -- Jede Zeile verletzt genau eine Bedingung. Abgefragt wird der Name ueber
@@ -230,9 +236,9 @@ begin
 
   -- 02: Einlage mit Zweck.
   begin
-    insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, zweck)
+    insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am, zweck)
     values ('dddddddd-dddd-4ddd-8ddd-000000002802', 'einlage', 1000, v_anna,
-            now() - interval '2 days', 'feier');
+            'Wechselgeld', now() - interval '2 days', 'feier');
     v_code := 'kein Fehler'; v_name := '-';
   exception when others then
     get stacked diagnostics v_code = returned_sqlstate, v_name = constraint_name;
@@ -242,10 +248,10 @@ begin
   -- 03: Tresoruebergabe mit Zweck. uebergeben_am liegt vor gebucht_am, damit
   -- bargeld_bewegung_uebergabe_vor_buchung nicht mitspricht.
   begin
-    insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am,
+    insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am,
                                          uebergeben_am, zweck)
     values ('dddddddd-dddd-4ddd-8ddd-000000002803', 'entnahme', 1000, v_anna,
-            now() - interval '2 days', now() - interval '2 days 1 hour', 'baumaterial');
+            'Abendkasse', now() - interval '2 days', now() - interval '2 days 1 hour', 'baumaterial');
     v_code := 'kein Fehler'; v_name := '-';
   exception when others then
     get stacked diagnostics v_code = returned_sqlstate, v_name = constraint_name;
@@ -253,7 +259,8 @@ begin
   insert into befund values ('direkt_tresor_zweck', v_code || ' ' || coalesce(v_name, '-'));
 
   -- 04: sonstiges ohne Kommentar. Der Zweck ist da, zweck_pflicht schweigt;
-  -- nur die Kommentarregel greift.
+  -- es greifen die alte Kommentarregel und seit 3.51 auch kommentar_pflicht.
+  -- Postgres prueft nach Namen sortiert, entnahme_begruendet kommt zuerst.
   begin
     insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, zweck)
     values ('dddddddd-dddd-4ddd-8ddd-000000002804', 'entnahme', 1000, v_anna,
@@ -264,7 +271,8 @@ begin
   end;
   insert into befund values ('direkt_sonstiges_ohne', v_code || ' ' || coalesce(v_name, '-'));
 
-  -- 05: feier ohne Kommentar. Gueltig (E4).
+  -- 05: feier ohne Kommentar. Bis 3.51 gueltig (E4), seither abgewiesen von
+  -- bargeld_bewegung_kommentar_pflicht.
   begin
     insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, zweck)
     values ('dddddddd-dddd-4ddd-8ddd-000000002805', 'entnahme', 1000, v_anna,
@@ -307,11 +315,12 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'direkt_sonstiges_ohne'),
   '23514 bargeld_bewegung_entnahme_begruendet',
-  '„sonstiges“ ohne Kommentar verletzt die Kommentarregel (E4)');
+  '„sonstiges“ ohne Kommentar verletzt die alte Kommentarregel (E4), sie wirkt weiter');
 
 insert into tap (zeile) select is(
-  (select wert from befund where schluessel = 'direkt_feier_ohne'), 'kein Fehler -',
-  '„feier“ ohne Kommentar ist gueltig — der Kommentar ist freiwillig (E4)');
+  (select wert from befund where schluessel = 'direkt_feier_ohne'),
+  '23514 bargeld_bewegung_kommentar_pflicht',
+  '„feier“ ohne Kommentar wird seit 3.51 abgewiesen: der Kommentar ist Pflicht');
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'direkt_sonstiges_mit'), 'kein Fehler -',
@@ -376,10 +385,11 @@ declare
 begin
   set local role authenticated;
 
-  -- 20: feier ohne Kommentar, zweimal mit derselben Kennung (N-04).
+  -- 20: feier mit Kommentar, zweimal mit derselben Kennung (N-04). Die
+  -- Wiederholung kommt ohne Kommentar; der Anker steht vor SK088.
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000002820'::uuid, 'entnahme', 5000, null, false, null,
+      'dddddddd-dddd-4ddd-8ddd-000000002820'::uuid, 'entnahme', 5000, 'Grillabend', false, null,
       p_zweck => 'feier');
     insert into ergebnis values ('feier', v_antwort);
   exception when others then
@@ -496,12 +506,12 @@ $anna$;
 
 insert into tap (zeile) select is(
   (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'feier'), 'false',
-  'eine Entnahme mit Zweck „feier“ und ohne Kommentar wird gebucht (benutzer)');
+  'eine Entnahme mit Zweck „feier“ und Kommentar wird gebucht (benutzer)');
 
 insert into tap (zeile) select ok(
-  (select zweck = 'feier' and kommentar is null from public.bargeld_bewegung
+  (select zweck = 'feier' and kommentar = 'Grillabend' from public.bargeld_bewegung
     where id = 'dddddddd-dddd-4ddd-8ddd-000000002820'),
-  'und die Zeile traegt zweck = feier und kommentar null');
+  'und die Zeile traegt zweck = feier und ihren Kommentar');
 
 insert into tap (zeile) select is(
   (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'feier_wiederholt'), 'true',
@@ -549,8 +559,8 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   (select wert from meldung where schluessel = 'sonstiges_kurz'),
-  'Bitte bei „Sonstiges“ kurz angeben, wofür das Geld entnommen wurde, mit mindestens drei Zeichen.',
-  'mit dem neuen Satz, wörtlich');
+  'Bitte kurz angeben, worum es geht, mit mindestens drei Zeichen.',
+  'mit dem Satz aus 3.51, wörtlich');
 
 insert into tap (zeile) select is(
   (select wert from befund where schluessel = 'sonstiges_ohne'), 'SK088',
@@ -597,7 +607,7 @@ begin
       p_bewegung_id   => 'dddddddd-dddd-4ddd-8ddd-000000002831'::uuid,
       p_typ           => 'einlage',
       p_betrag_cent   => 2000,
-      p_kommentar     => null,
+      p_kommentar     => 'Wechselgeld',
       p_an_tresor     => false,
       p_uebergeben_am => null);
     insert into ergebnis values ('alt_einlage', v_antwort);
@@ -610,13 +620,30 @@ begin
       p_bewegung_id   => 'dddddddd-dddd-4ddd-8ddd-000000002832'::uuid,
       p_typ           => 'entnahme',
       p_betrag_cent   => 3000,
-      p_kommentar     => null,
+      p_kommentar     => 'Abendkasse',
       p_an_tresor     => true,
       p_uebergeben_am => null);
     insert into ergebnis values ('alt_tresor', v_antwort);
   exception when others then
     insert into befund values ('alt_tresor', sqlstate);
   end;
+
+  -- 36: ein altes Geraet bucht ohne Kommentar (zwischen db push und Deploy).
+  -- Es bekommt SK088 mit dem Satz aus 3.51, der weder Art noch Feld nennt.
+  begin
+    perform public.bargeld_buchen(
+      p_bewegung_id   => 'dddddddd-dddd-4ddd-8ddd-000000002836'::uuid,
+      p_typ           => 'einlage',
+      p_betrag_cent   => 2000,
+      p_kommentar     => null,
+      p_an_tresor     => false,
+      p_uebergeben_am => null);
+    v_code := 'kein Fehler';
+  exception when others then
+    v_code := sqlstate;
+    insert into meldung values ('alt_ohne_kommentar', sqlerrm);
+  end;
+  insert into befund values ('alt_ohne_kommentar', v_code);
 
   reset role;
 end
@@ -645,6 +672,15 @@ insert into tap (zeile) select ok(
   'und traegt keinen Zweck');
 
 insert into tap (zeile) select is(
+  (select wert from befund where schluessel = 'alt_ohne_kommentar'), 'SK088',
+  'ein altes Geraet ohne Kommentar bekommt SK088 (seit 3.51)');
+
+insert into tap (zeile) select is(
+  (select wert from meldung where schluessel = 'alt_ohne_kommentar'),
+  'Bitte kurz angeben, worum es geht, mit mindestens drei Zeichen.',
+  'mit dem Satz aus 3.51, der auch auf dem alten Stand passt');
+
+insert into tap (zeile) select is(
   (select count(*) from public.bargeld_bewegung
     where id in ('dddddddd-dddd-4ddd-8ddd-000000002801',
                  'dddddddd-dddd-4ddd-8ddd-000000002802',
@@ -658,7 +694,8 @@ insert into tap (zeile) select is(
                  'dddddddd-dddd-4ddd-8ddd-000000002827',
                  'dddddddd-dddd-4ddd-8ddd-000000002828',
                  'dddddddd-dddd-4ddd-8ddd-000000002829',
-                 'dddddddd-dddd-4ddd-8ddd-000000002830')), 0::bigint,
+                 'dddddddd-dddd-4ddd-8ddd-000000002830',
+                 'dddddddd-dddd-4ddd-8ddd-000000002836')), 0::bigint,
   'keiner der abgewiesenen Versuche hat eine Zeile hinterlassen');
 
 -- ---------------------------------------------------------------------------
@@ -675,7 +712,7 @@ values ('dddddddd-dddd-4ddd-8ddd-000000002833', 'entnahme', 1500,
         (select id from profil where name = 'anna'), 'Brot fuer Grillabend',
         now() - interval '30 minutes', 'feier'),
        ('dddddddd-dddd-4ddd-8ddd-000000002834', 'einlage', 2500,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Wechselgeld',
         now() - interval '30 minutes', null);
 
 do $neuversuch$
@@ -699,7 +736,8 @@ begin
     insert into befund values ('neuversuch_entnahme', sqlstate);
   end;
 
-  -- 34: die Einlage, ebenso.
+  -- 34: die Einlage, ebenso, und ohne Kommentar: der Anker steht auch vor
+  -- SK088 (seit 3.51).
   begin
     v_antwort := public.bargeld_buchen(
       p_bewegung_id   => 'dddddddd-dddd-4ddd-8ddd-000000002834'::uuid,
@@ -753,7 +791,7 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select is(
   (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'neuversuch_einlage'), 'true',
-  'ein Neuversuch einer Einlage meldet ebenso bereits_gebucht');
+  'ein Neuversuch einer Einlage ohne Kommentar meldet ebenso bereits_gebucht, kein SK088');
 
 insert into tap (zeile) select is(
   (select count(*) from public.bargeld_bewegung
@@ -841,7 +879,7 @@ begin
   set local role authenticated;
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000002840'::uuid, 'entnahme', 4000, null, false, null,
+      'dddddddd-dddd-4ddd-8ddd-000000002840'::uuid, 'entnahme', 4000, 'Grillabend', false, null,
       p_zweck => 'feier');
     insert into ergebnis values ('verwalterin', v_antwort);
   exception when others then
@@ -860,7 +898,7 @@ begin
   set local role authenticated;
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000002841'::uuid, 'entnahme', 4500, null, false, null,
+      'dddddddd-dddd-4ddd-8ddd-000000002841'::uuid, 'entnahme', 4500, 'Grillabend', false, null,
       p_zweck => 'feier');
     insert into ergebnis values ('admin', v_antwort);
   exception when others then
@@ -875,18 +913,18 @@ insert into tap (zeile) select is(
   'eine Verwalterin bucht eine Entnahme mit Zweck „feier“');
 
 insert into tap (zeile) select ok(
-  (select zweck = 'feier' and kommentar is null from public.bargeld_bewegung
+  (select zweck = 'feier' and kommentar = 'Grillabend' from public.bargeld_bewegung
     where id = 'dddddddd-dddd-4ddd-8ddd-000000002840'),
-  'und die Zeile traegt zweck = feier und kommentar null');
+  'und die Zeile traegt zweck = feier und ihren Kommentar');
 
 insert into tap (zeile) select is(
   (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'admin'), 'false',
   'eine Admin bucht eine Entnahme mit Zweck „feier“');
 
 insert into tap (zeile) select ok(
-  (select zweck = 'feier' and kommentar is null from public.bargeld_bewegung
+  (select zweck = 'feier' and kommentar = 'Grillabend' from public.bargeld_bewegung
     where id = 'dddddddd-dddd-4ddd-8ddd-000000002841'),
-  'und die Zeile traegt zweck = feier und kommentar null');
+  'und die Zeile traegt zweck = feier und ihren Kommentar');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;

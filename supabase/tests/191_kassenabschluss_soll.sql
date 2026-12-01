@@ -48,10 +48,10 @@
 -- uebergeben — beides ausserhalb JEDES Fensters dieser Datei, auch unter
 -- einer falschen Lesart.
 --
--- BEIDE ZEILEN TRAGEN KEINEN KOMMENTAR, und das ist Absicht: Damit misst die
--- Datei nebenbei die gelockerte Kommentarpflicht. Faehrt jemand
--- bargeld_bewegung_entnahme_begruendet ohne die Tresor-Ausnahme zurueck,
--- scheitert schon der insert (23514) und die ganze Datei faellt.
+-- BEIDE ZEILEN TRAGEN EINEN KOMMENTAR. Bis 3.51 trugen sie keinen und
+-- massen damit nebenbei die gelockerte Kommentarpflicht; seit 3.51 verlangt
+-- bargeld_bewegung_kommentar_pflicht von jedem Geldeintrag einen Kommentar,
+-- auch von der Tresoruebergabe (390_kommentar_pflicht.sql).
 --
 -- GEMESSEN AM 09.09.2026, dass jeder der vier Faelle etwas misst. Vier
 -- Mutanten der Formel, jeder gegen alle vier Faelle gehalten:
@@ -200,9 +200,9 @@ values ('88888888-8888-4888-8888-00000000019d',
 -- Kassen-Entnahme Pflicht (bargeld_bewegung_zweck_pflicht).
 insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, gebucht_am, zweck)
 values ('dddddddd-dddd-4ddd-8ddd-000000000191', 'einlage',   2000,
-        (select id from profil where name = 'anna'), null, now() + interval '430 minutes', null),
+        (select id from profil where name = 'anna'), 'Wechselgeld', now() + interval '430 minutes', null),
        ('dddddddd-dddd-4ddd-8ddd-000000000192', 'trinkgeld',  500,
-        (select id from profil where name = 'anna'), null, now() + interval '440 minutes', null),
+        (select id from profil where name = 'anna'), 'vom Stammtisch', now() + interval '440 minutes', null),
        ('dddddddd-dddd-4ddd-8ddd-000000000193', 'entnahme',   300,
         (select id from profil where name = 'anna'), 'in den Tresor', now() + interval '450 minutes',
         'sonstiges');
@@ -227,10 +227,10 @@ values ('88888888-8888-4888-8888-00000000019e',
 insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
                                      gebucht_am, uebergeben_am, nachtraeglich)
 values ('dddddddd-dddd-4ddd-8ddd-000000000198', 'entnahme', 400,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Abendkasse',
         now() + interval '750 minutes', now() + interval '630 minutes', false),
        ('dddddddd-dddd-4ddd-8ddd-000000000199', 'entnahme', 700,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Abendkasse',
         now() + interval '690 minutes', now() + interval '570 minutes', true);
 
 -- ---------------------------------------------------------------------------

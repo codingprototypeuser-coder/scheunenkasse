@@ -922,7 +922,7 @@ begin
 
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-0000000001c1'::uuid, 'entnahme', 3000, null, true, null);
+      'dddddddd-dddd-4ddd-8ddd-0000000001c1'::uuid, 'entnahme', 3000, 'Abendkasse', true, null);
     insert into ergebnis values ('rundlauf_tresor', v_antwort);
   exception when others then
     insert into befund values ('rundlauf_tresor', sqlstate || ' ' || sqlerrm);

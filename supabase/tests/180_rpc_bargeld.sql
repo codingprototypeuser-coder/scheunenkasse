@@ -9,9 +9,9 @@
 -- durchzureichen. Genau dafuer gibt es sie — die Tabelle traegt die Regeln
 -- schon, die Funktion traegt die Saetze.
 --
--- DER KOMMENTAR WIRD GETRIMMT UND LEER ZU NULL. Ein Kommentar aus drei
--- Leerzeichen ist keine Begruendung; er faellt in derselben Bewegung weg, in
--- der die Entnahmepruefung ihn ablehnt.
+-- DER KOMMENTAR WIRD GETRIMMT. Ein Kommentar aus drei Leerzeichen ist keiner;
+-- seit 3.51 lehnt SK088 ihn bei jedem Geldeintrag ab, bevor er gespeichert
+-- wuerde. Alles Weitere zur Pflicht: 390_kommentar_pflicht.sql.
 --
 -- JEDER ROLLENGEBUNDENE AUFRUF STEHT IN EINEM DO-BLOCK MIT exception-ZWEIG,
 -- auch die Erfolgsfaelle. Kein throws_ok, kein lives_ok: Unter
@@ -22,14 +22,16 @@
 -- p_uebergeben_am. Die Faelle unten halten drei Dinge fest: dass eine
 -- Sofortuebergabe uebergeben_am = gebucht_am traegt (EIN clock_timestamp()
 -- unter der Sperre, sonst braeche bargeld_bewegung_uebergabe_vor_buchung), dass
--- eine Uebergabe OHNE Bemerkung durchgeht (die gelockerte Kommentarpflicht) und
--- dass ein Zeitpunkt in der Zukunft SK057 bekommt.
+-- eine Uebergabe ihren Kommentar traegt (bis 3.51 ging sie ohne durch, seither
+-- gilt die Kommentarpflicht auch fuer sie) und dass ein Zeitpunkt in der
+-- Zukunft SK057 bekommt.
 --
 -- DER ZWECK (20261124140000) IST DER SIEBTE PARAMETER, mit Vorgabe null. Die
 -- Aufrufe unten nennen sechs Argumente und landen damit in derselben Fassung;
--- nur die Kassen-Entnahmen nennen p_zweck. Die Kommentarpflicht gilt seither
--- nur bei "sonstiges", die beiden SK088-Faelle nehmen deshalb diesen Zweck.
--- Alles Weitere zum Zweck: 280_zweck_bei_entnahmen.sql.
+-- nur die Kassen-Entnahmen nennen p_zweck. Die Kommentarpflicht galt von 3.3
+-- bis 3.51 nur bei "sonstiges"; die beiden SK088-Faelle nehmen diesen Zweck
+-- noch heute, seit 3.51 gilt die Pflicht fuer jeden Geldeintrag. Alles
+-- Weitere zum Zweck: 280_zweck_bei_entnahmen.sql.
 --
 -- DIESE DATEI SETZT SEITHER IHRE EIGENE PERIODE. Ohne das haenge nachtraeglich
 -- daran, was eine Handabnahme in dev zuletzt hinterlassen hat: Das Merkmal
@@ -39,7 +41,8 @@
 -- DIE KENNUNGEN AUF EINEN BLICK (sie stehen unten literal in den DO-Bloecken):
 --
 --   Bargeldbewegung  dddddddd-dddd-4ddd-8ddd-0000000001..
---     80 Trinkgeld 2,50 EUR ohne Kommentar   81 Einlage mit Kommentar
+--     80 Trinkgeld 2,50 EUR mit Kommentar    81 Einlage mit Kommentar
+--        (80 wird ohne Kommentar wiederholt: der Anker steht vor SK088)
 --     82 Entnahme mit Begruendung            83 Entnahme ohne Begruendung
 --     84 Entnahme mit zwei Zeichen           85 Betrag null
 --        (82 bis 84 mit Zweck "sonstiges")
@@ -48,7 +51,7 @@
 --     8a Berndts Versuch (gesperrt)
 --
 --   Tresoruebergabe  dddddddd-dddd-4ddd-8ddd-0000000001a.
---     a0 sofort, ohne Bemerkung              a1 nachgetragen (vor der Periode)
+--     a0 sofort, mit Kommentar               a1 nachgetragen (vor der Periode)
 --     a2 Zeitpunkt in der Zukunft            a3 Tresor bei einer Einlage
 --     a4 p_an_tresor fehlt                   a5 Zeitpunkt ohne Tresor
 --
@@ -166,12 +169,14 @@ begin
   set local role authenticated;
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-000000000180'::uuid, 'trinkgeld', 250, null, false, null);
+      'dddddddd-dddd-4ddd-8ddd-000000000180'::uuid, 'trinkgeld', 250, '  vom Stammtisch ', false, null);
     insert into ergebnis values ('trinkgeld', v_antwort);
   exception when others then
     insert into befund values ('trinkgeld', sqlstate);
   end;
 
+  -- Die Wiederholung kommt OHNE Kommentar, wie von einem Geraet mit altem
+  -- Stand. Der Anker steht vor SK088 und antwortet bereits_gebucht.
   begin
     v_antwort := public.bargeld_buchen(
       'dddddddd-dddd-4ddd-8ddd-000000000180'::uuid, 'trinkgeld', 250, null, false, null);
@@ -250,14 +255,14 @@ insert into tap (zeile) select ok(
       where id = 'dddddddd-dddd-4ddd-8ddd-000000000182'),
   'gebucht_am waechst innerhalb einer Transaktion — es ist die Sperrzeit, nicht die Transaktionszeit');
 
-insert into tap (zeile) select ok(
-  (select kommentar is null from public.bargeld_bewegung
-    where id = 'dddddddd-dddd-4ddd-8ddd-000000000180'),
-  'ein Trinkgeld ohne Kommentar traegt null und keinen leeren Text');
+insert into tap (zeile) select is(
+  (select kommentar from public.bargeld_bewegung
+    where id = 'dddddddd-dddd-4ddd-8ddd-000000000180'), 'vom Stammtisch',
+  'ein Trinkgeld traegt seinen Kommentar, getrimmt');
 
 insert into tap (zeile) select is(
   (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'wiederholt'), 'true',
-  'der zweite Aufruf mit derselben Kennung meldet bereits_gebucht (N-04)');
+  'der zweite Aufruf mit derselben Kennung meldet bereits_gebucht (N-04), auch ohne Kommentar');
 
 insert into tap (zeile) select is(
   (select count(*) from public.bargeld_bewegung
@@ -433,10 +438,10 @@ declare
 begin
   set local role authenticated;
 
-  -- a0: sofort und OHNE Bemerkung. Beides zusammen ist der Kern dieser Etappe.
+  -- a0: sofort. Bis 3.51 ohne Bemerkung, seither mit Kommentar (Pflicht).
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-0000000001a0'::uuid, 'entnahme', 5000, null, true, null);
+      'dddddddd-dddd-4ddd-8ddd-0000000001a0'::uuid, 'entnahme', 5000, 'Abendkasse', true, null);
     insert into ergebnis values ('tresor_sofort', v_antwort);
   exception when others then
     insert into befund values ('tresor_sofort', sqlstate);
@@ -446,7 +451,7 @@ begin
   -- liegt drei Stunden zurueck und damit sicher davor.
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-0000000001a1'::uuid, 'entnahme', 3000, null, true,
+      'dddddddd-dddd-4ddd-8ddd-0000000001a1'::uuid, 'entnahme', 3000, 'Abendkasse', true,
       now() - interval '3 hours');
     insert into ergebnis values ('tresor_nachtrag', v_antwort);
   exception when others then
@@ -457,7 +462,7 @@ begin
   -- trotzdem — sperren waere falsch, das Geld ist wirklich gegangen.
   begin
     v_antwort := public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-0000000001a6'::uuid, 'entnahme', 1500, null, true,
+      'dddddddd-dddd-4ddd-8ddd-0000000001a6'::uuid, 'entnahme', 1500, 'Abendkasse', true,
       '2020-01-15 12:00 Europe/Berlin'::timestamptz);
     insert into ergebnis values ('tresor_alter_monat', v_antwort);
   exception when others then
@@ -466,7 +471,7 @@ begin
 
   begin
     perform public.bargeld_buchen(
-      'dddddddd-dddd-4ddd-8ddd-0000000001a2'::uuid, 'entnahme', 1000, null, true,
+      'dddddddd-dddd-4ddd-8ddd-0000000001a2'::uuid, 'entnahme', 1000, 'Abendkasse', true,
       now() + interval '1 hour');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
@@ -505,12 +510,12 @@ $tresor$;
 
 insert into tap (zeile) select is(
   (select wert ->> 'bereits_gebucht' from ergebnis where schluessel = 'tresor_sofort'), 'false',
-  'eine Tresoruebergabe OHNE Bemerkung geht durch — die Kommentarpflicht hat eine Ausnahme (F-57)');
+  'eine Tresoruebergabe mit Kommentar geht durch (F-57)');
 
 insert into tap (zeile) select ok(
-  (select kommentar is null and typ = 'entnahme' from public.bargeld_bewegung
+  (select kommentar = 'Abendkasse' and typ = 'entnahme' from public.bargeld_bewegung
     where id = 'dddddddd-dddd-4ddd-8ddd-0000000001a0'),
-  'und liegt als Entnahme ohne Kommentar in der Tabelle — kein vierter Wert in bargeld_typ');
+  'und liegt als Entnahme mit ihrem Kommentar in der Tabelle — kein vierter Wert in bargeld_typ');
 
 -- DER FALL, DER DIE EINE VARIABLE MISST. bargeld_buchen zieht clock_timestamp()
 -- seit dieser Etappe genau EINMAL und setzt beide Spalten daraus. Zwei Aufrufe

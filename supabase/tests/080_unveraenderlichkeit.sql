@@ -161,8 +161,9 @@ insert into tap (zeile) select throws_ok(
 -- Fuer den truncate-Test eine Tabelle OHNE offene aufgeschobene Ereignisse:
 -- Postgres lehnt truncate sonst schon mit 55006 ab, bevor der Trigger dran ist,
 -- und der Test bewiese nichts ueber ihn.
-insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id)
-values (gen_random_uuid(), 'trinkgeld', 500, (select id from profil where name = 'anna'));
+insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar)
+values (gen_random_uuid(), 'trinkgeld', 500, (select id from profil where name = 'anna'),
+        'vom Stammtisch');
 
 insert into tap (zeile) select throws_ok(
   'truncate public.bargeld_bewegung',

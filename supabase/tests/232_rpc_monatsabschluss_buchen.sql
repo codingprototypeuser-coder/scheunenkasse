@@ -292,16 +292,16 @@ values ((select id from kennung where name = 'artikel2'), 12, 'wareneingang',
 insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
                                      gebucht_am, uebergeben_am, nachtraeglich)
 values ('dddddddd-dddd-4ddd-8ddd-000000000232', 'entnahme', 4000,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Abendkasse',
         '2025-08-10 21:05+02', '2025-08-10 21:00+02', false),
        ('dddddddd-dddd-4ddd-8ddd-000000000233', 'entnahme', 1000,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Abendkasse',
         '2025-09-01 08:00+02', '2025-08-31 23:00+02', false),
        ('dddddddd-dddd-4ddd-8ddd-000000000234', 'entnahme', 500,
         (select id from profil where name = 'anna'), 'spaet bemerkt',
         '2025-08-25 10:00+02', '2025-08-20 19:00+02', true),
        ('dddddddd-dddd-4ddd-8ddd-000000000235', 'einlage', 9999,
-        (select id from profil where name = 'anna'), null,
+        (select id from profil where name = 'anna'), 'Wechselgeld',
         '2025-08-12 18:00+02', null, false);
 
 -- ---------------------------------------------------------------------------

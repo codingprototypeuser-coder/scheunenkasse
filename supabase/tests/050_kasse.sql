@@ -344,8 +344,8 @@ insert into tap (zeile) select throws_ok(
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select lives_ok(
-  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am)
-           values (%L, 'trinkgeld', 500, %L, '2026-09-01 22:00+02')$$,
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, kommentar)
+           values (%L, 'trinkgeld', 500, %L, '2026-09-01 22:00+02', 'vom Stammtisch')$$,
          (select id from kennung where name = 'bargeld'),
          (select id from profil where name = 'anna')),
   'ein Trinkgeld laesst sich buchen (F-17)');
@@ -354,7 +354,10 @@ insert into tap (zeile) select lives_ok(
 -- "sonstiges". Der Fall nimmt deshalb zweck = 'sonstiges' und prueft den
 -- NAMEN der verletzten Bedingung: Ohne Zweck griffe zuerst
 -- bargeld_bewegung_zweck_pflicht, und der Fall waere aus dem falschen Grund
--- gruen.
+-- gruen. Seit 3.51 verletzt dieselbe Zeile auch
+-- bargeld_bewegung_kommentar_pflicht; Postgres prueft die Bedingungen in der
+-- Reihenfolge ihrer Namen, und entnahme_begruendet kommt vor kommentar_pflicht.
+-- Der Fall haelt damit fest, dass die alte Bedingung weiter wirkt.
 insert into tap (zeile) select throws_ok(
   format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, zweck)
            values (gen_random_uuid(), 'entnahme', 5000, %L, 'sonstiges')$$,
@@ -371,19 +374,21 @@ insert into tap (zeile) select lives_ok(
   'mit Kommentar geht sie durch');
 
 insert into tap (zeile) select throws_ok(
-  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id)
-           values (gen_random_uuid(), 'einlage', 0, %L)$$,
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar)
+           values (gen_random_uuid(), 'einlage', 0, %L, 'Wechselgeld')$$,
          (select id from profil where name = 'anna')),
-  '23514', null,
+  '23514',
+  'new row for relation "bargeld_bewegung" violates check constraint "bargeld_bewegung_betrag_positiv"',
   'ein Betrag von 0 wird abgewiesen — die Richtung traegt der Typ, nicht das Vorzeichen');
 
 -- ---------------------------------------------------------------------------
 -- Die Tresoruebergabe als Spalte, nicht als Typ (F-57)
 --
 -- DIESE DREI BEDINGUNGEN SIND DIE GANZE MODELLSEITE. Eine Uebergabe IST eine
--- Entnahme; sie traegt nur einen Zeitpunkt mehr. Die Kommentarpflicht bekommt
--- dafuer eine Ausnahme: Eine gewoehnliche Entnahme sagt nicht, wohin das Geld
--- ging, deshalb muss sie es erklaeren — eine Uebergabe sagt es selbst.
+-- Entnahme; sie traegt nur einen Zeitpunkt mehr. Ihre Ausnahme von der
+-- Kommentarpflicht (F-57) ist seit 3.51 fort: bargeld_bewegung_kommentar_pflicht
+-- verlangt auch von ihr einen Kommentar. Die Faelle unten tragen deshalb einen,
+-- damit jeder an seiner eigenen Bedingung scheitert, und pruefen deren Namen.
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_column('public', 'bargeld_bewegung', 'uebergeben_am',
@@ -393,32 +398,44 @@ insert into tap (zeile) select has_column('public', 'bargeld_bewegung', 'nachtra
   'und nachtraeglich');
 
 insert into tap (zeile) select lives_ok(
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, uebergeben_am, kommentar)
+           values (gen_random_uuid(), 'entnahme', 5000, %L,
+                   '2026-09-01 22:00+02', '2026-09-01 21:00+02', 'Abendkasse')$$,
+         (select id from profil where name = 'anna')),
+  'eine Tresoruebergabe mit Kommentar geht durch');
+
+insert into tap (zeile) select throws_ok(
   format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, uebergeben_am)
            values (gen_random_uuid(), 'entnahme', 5000, %L,
                    '2026-09-01 22:00+02', '2026-09-01 21:00+02')$$,
          (select id from profil where name = 'anna')),
-  'eine Tresoruebergabe OHNE Kommentar geht durch — die Ausnahme von der Erklaerungspflicht');
+  '23514',
+  'new row for relation "bargeld_bewegung" violates check constraint "bargeld_bewegung_kommentar_pflicht"',
+  'ohne Kommentar nicht mehr: die Ausnahme aus F-57 ist seit 3.51 fort');
 
 insert into tap (zeile) select throws_ok(
-  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, uebergeben_am)
-           values (gen_random_uuid(), 'einlage', 5000, %L, '2026-09-01 21:00+02')$$,
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, uebergeben_am, kommentar)
+           values (gen_random_uuid(), 'einlage', 5000, %L, '2026-09-01 21:00+02', 'Wechselgeld')$$,
          (select id from profil where name = 'anna')),
-  '23514', null,
+  '23514',
+  'new row for relation "bargeld_bewegung" violates check constraint "bargeld_bewegung_tresor_ist_entnahme"',
   'nur eine Entnahme kann in den Tresor gehen — eine Einlage mit uebergeben_am wird abgewiesen');
 
 insert into tap (zeile) select throws_ok(
   format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar, nachtraeglich, zweck)
            values (gen_random_uuid(), 'entnahme', 5000, %L, 'Wechselgeld geholt', true, 'sonstiges')$$,
          (select id from profil where name = 'anna')),
-  '23514', null,
+  '23514',
+  'new row for relation "bargeld_bewegung" violates check constraint "bargeld_bewegung_nachtraeglich_nur_tresor"',
   'die Marke nachtraeglich haengt an einer Uebergabe — ohne uebergeben_am wird sie abgewiesen');
 
 insert into tap (zeile) select throws_ok(
-  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, uebergeben_am)
+  format($$insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, gebucht_am, uebergeben_am, kommentar)
            values (gen_random_uuid(), 'entnahme', 5000, %L,
-                   '2026-09-01 21:00+02', '2026-09-01 22:00+02')$$,
+                   '2026-09-01 21:00+02', '2026-09-01 22:00+02', 'Abendkasse')$$,
          (select id from profil where name = 'anna')),
-  '23514', null,
+  '23514',
+  'new row for relation "bargeld_bewegung" violates check constraint "bargeld_bewegung_uebergabe_vor_buchung"',
   'und sie kann nicht spaeter geschehen sein, als sie eingetragen wurde');
 
 -- ---------------------------------------------------------------------------

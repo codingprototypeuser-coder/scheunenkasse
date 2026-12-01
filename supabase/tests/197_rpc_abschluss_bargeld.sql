@@ -97,6 +97,13 @@ values ('88888888-8888-4888-8888-000000000197',
         now() - interval '4 hours', now() - interval '3 hours',
         10000, 10000, 2000, 2000, 8000);
 
+-- Zeile b traegt KEINEN Kommentar: der Altbestand von vor 3.51. Seither
+-- verlangt bargeld_bewegung_kommentar_pflicht (not valid) von jeder neuen
+-- Zeile einen; die alten bleiben stehen und muessen lesbar bleiben.
+-- Vorzustand wie in 280 nachstellen: die Bedingung fallen lassen, einfuegen,
+-- sie wortgleich und not valid wieder anlegen.
+alter table public.bargeld_bewegung drop constraint bargeld_bewegung_kommentar_pflicht;
+
 insert into public.bargeld_bewegung (id, typ, betrag_cent, nutzer_id, kommentar,
                                      gebucht_am, uebergeben_am, nachtraeglich)
 values
@@ -112,12 +119,17 @@ values
   -- c: uebergeben VOR dem Zeitraum, gebucht darin. Der Nachtrag. Er gehoert
   --    NICHT dazu; unter einer Fensterung auf gebucht_am waere er hier.
   ('dddddddd-dddd-4ddd-8ddd-0000000001b3', 'entnahme', 4000,
-   (select id from profil where name = 'anna'), null,
+   (select id from profil where name = 'anna'), 'Abendkasse',
    now() - interval '220 minutes', now() - interval '6 hours', true),
   -- d: weit ausserhalb, in beiden Lesarten.
   ('dddddddd-dddd-4ddd-8ddd-0000000001b4', 'trinkgeld', 300,
-   (select id from profil where name = 'anna'), null,
+   (select id from profil where name = 'anna'), 'vom Stammtisch',
    now() - interval '10 hours', null, false);
+
+alter table public.bargeld_bewegung
+  add constraint bargeld_bewegung_kommentar_pflicht
+    check (kommentar is not null and length(btrim(kommentar)) >= 3)
+    not valid;
 
 select set_config('request.jwt.claims',
   json_build_object('sub', (select id::text from auth.users where email = 'anna.tresen@example.org'),
@@ -181,7 +193,7 @@ insert into tap (zeile) select ok(
 insert into tap (zeile) select ok(
   (select z ->> 'kommentar' is null from liste
     where z ->> 'id' = 'dddddddd-dddd-4ddd-8ddd-0000000001b2'),
-  'eine Uebergabe ohne Bemerkung traegt null und keinen leeren Text');
+  'eine Uebergabe ohne Bemerkung (Altbestand vor 3.51) erscheint weiter und traegt null');
 
 insert into tap (zeile) select is(
   (select wert from ergebnis where schluessel = 'unbekannt'), '[]'::jsonb,
