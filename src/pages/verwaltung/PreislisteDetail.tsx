@@ -6,6 +6,7 @@ import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/naviga
 import { Rueckweg } from '../../components/Rueckweg'
 import { Warten } from '../../components/Warten'
 import { weiterMitEingabetaste } from '../../components/eingabetaste'
+import { leseGeldfeld } from '../../components/geldwert'
 import { ladeArtikel } from '../../data/artikel'
 import type { Artikel } from '../../data/artikel'
 import { ladeKategorien } from '../../data/kategorie'
@@ -376,11 +377,24 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
     inhalt.neuLaden()
   }
 
-  function eingabe(artikelId: string, text: string) {
+  function eingabe(artikelId: string, text: string, gezeigt: string) {
+    // DERSELBE BETRAG IST KEINE EINGABE. Das Geldfeld schreibt beim Verlassen
+    // zurueck („2“ wird „2,00“). Behaelt ein Feld den Fokus bis nach dem
+    // Speichern (Hilfstechnik, Doppeltipp unter TalkBack), nimmt ihm erst der
+    // Fokus auf den Ausgang den Fokus, und dieses Zurueckschreiben loeschte
+    // sonst „Gespeichert“ und hielte die alte Eingabe ueber das Neuladen
+    // hinaus (Review P, 01.12.2026). Der Text wird trotzdem uebernommen, sonst
+    // haengt das Tippen von „2,“ nach „2“; nur Ausgang und `verwerfenNach`
+    // bleiben, wie sie sind.
+    const neu = leseGeldfeld(text)
+    const bisher = leseGeldfeld(gezeigt)
+    const gleicherBetrag = neu.ok && bisher.ok && neu.cent === bisher.cent
     setEingaben((e) => {
+      if (gleicherBetrag) return { ...e, werte: { ...e.werte, [artikelId]: text } }
       const gilt = e.verwerfenNach === null || durchlaeufe <= e.verwerfenNach
       return { werte: { ...(gilt ? e.werte : KEINE_EINGABEN), [artikelId]: text }, verwerfenNach: null }
     })
+    if (gleicherBetrag) return
     // Ein Erfolgssatz beschreibt den Stand vor dieser Eingabe.
     setErgebnis((r) => (r !== null && (r.art === 'gespeichert' || r.art === 'unvollstaendig') ? null : r))
   }
@@ -451,7 +465,7 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
 
       {gefunden !== null && gruppen.length === 0 && (
         <Hinweis art="info" titel="Keine Getränke">
-          <p>Es gibt noch keine Getränke. Getränke werden unter „Getränke“ angelegt.</p>
+          <p>Es ist gerade kein Getränk im Verkauf. Getränke werden unter „Getränke“ gepflegt.</p>
         </Hinweis>
       )}
 
@@ -467,6 +481,7 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
                 {g.zeilen.map((z) => {
                   const aenderung = offen.find((a) => a.artikelId === z.artikelId)
                   const ungueltig = unlesbar.includes(z.artikelId)
+                  const gezeigt = werte[z.artikelId] ?? centAlsDezimal(z.festpreisCent)
                   return (
                     <FestpreisZeile
                       key={z.artikelId}
@@ -476,9 +491,9 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
                       feld={
                         bearbeitbar
                           ? {
-                              wert: werte[z.artikelId] ?? centAlsDezimal(z.festpreisCent),
+                              wert: gezeigt,
                               fehler: feldfehler[z.artikelId] ?? null,
-                              onWert: (text) => eingabe(z.artikelId, text),
+                              onWert: (text) => eingabe(z.artikelId, text, gezeigt),
                               onFehler: (fehler) => setFeldfehler((f) => ({ ...f, [z.artikelId]: fehler })),
                               gesperrt: felderGesperrt,
                               ungueltig,

@@ -555,6 +555,30 @@ describe('PreislisteDetail', () => {
     })
   })
 
+  it('behaelt „Gespeichert“, wenn ein Feld den Fokus bis nach dem Speichern haelt', async () => {
+    // Review P, 01.12.2026: Hilfstechniken koennen den Fokus im Feld lassen.
+    // Erst der Fokus auf den Ausgang verlaesst es, und das Zurueckschreiben
+    // („2“ wird „2,00“) darf den Ausgang nicht loeschen.
+    vi.mocked(speichereFestpreise).mockResolvedValue({ gesetzt: 1, zurueckgenommen: 0 })
+    baue()
+    await geladen()
+    vi.mocked(ladeFestpreisStand).mockResolvedValue([
+      { artikelId: 'a1', normalpreisCent: 300, festpreisCent: 200 },
+      ...STAND.slice(1),
+    ])
+    feld('Pils 0,5 l').focus()
+    fireEvent.change(feld('Pils 0,5 l'), { target: { value: '2' } })
+    await klickeSpeichern()
+
+    expect(await screen.findByText('Gespeichert: 1 Festpreis gesetzt.')).toBeDefined()
+    await waitFor(() => {
+      expect(ladeFestpreisStand).toHaveBeenCalledTimes(2)
+    })
+    expect(screen.getByText('Gespeichert: 1 Festpreis gesetzt.')).toBeDefined()
+    expect(feld('Pils 0,5 l').value).toBe('2,00')
+    expect(screen.getByText('Noch nichts geändert.')).toBeDefined()
+  })
+
   it('zeigt eine ausgeblendete Liste nur zum Ansehen', async () => {
     vi.mocked(ladeSonderlisten).mockResolvedValue([liste(false)])
     baue()
@@ -597,7 +621,7 @@ describe('PreislisteDetail', () => {
     vi.mocked(ladeFestpreisStand).mockResolvedValue([])
     baue()
     expect(
-      await screen.findByText('Es gibt noch keine Getränke. Getränke werden unter „Getränke“ angelegt.'),
+      await screen.findByText('Es ist gerade kein Getränk im Verkauf. Getränke werden unter „Getränke“ gepflegt.'),
     ).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull()
   })
