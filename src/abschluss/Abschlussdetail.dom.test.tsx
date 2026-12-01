@@ -1464,16 +1464,27 @@ describe('Abschlussdetail: negative Uebergabe', () => {
 })
 
 describe('Eingabetaste (Spezifikation 3.50)', () => {
-  it('Enter im letzten Feld wird nicht verhindert', () => {
-    // Der Betrag ist das einzige Textfeld des Formulars, also sein letztes:
-    // Der Browser schickt selbst ab, und die Wache in senden() entscheidet.
-    // Der Handler darf hier nicht dazwischengehen.
+  it('Enter im Betrag fuehrt in die Begruendung und schickt nicht ab', () => {
+    // Hinter dem Betrag kommt noch das Pflichtfeld Begruendung. Ein Enter,
+    // das hier abschickte, liefe nur auf SK053 (Branch-Review zu Spez 3.50).
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />)
+
+    const betrag = geldfeld()
+    const begruendung = document.querySelector('textarea')
+    expect(begruendung).not.toBeNull()
+    betrag.focus()
+    expect(betrag.getAttribute('enterkeyhint')).toBe('next')
+    expect(fireEvent.keyDown(betrag, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(begruendung)
+  })
+
+  it('Enter mit Zusatztaste oder waehrend einer Komposition bleibt unberuehrt', () => {
     rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />)
 
     const betrag = geldfeld()
     betrag.focus()
-    expect(betrag.getAttribute('enterkeyhint')).toBe('go')
-    expect(fireEvent.keyDown(betrag, { key: 'Enter' })).toBe(true)
+    expect(fireEvent.keyDown(betrag, { key: 'Enter', shiftKey: true })).toBe(true)
+    expect(fireEvent.keyDown(betrag, { key: 'Enter', keyCode: 229 })).toBe(true)
     expect(document.activeElement).toBe(betrag)
   })
 })

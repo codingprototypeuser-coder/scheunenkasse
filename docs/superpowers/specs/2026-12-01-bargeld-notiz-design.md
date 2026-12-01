@@ -98,8 +98,11 @@ Branches hinweg, weil parallel ein anderer Agent arbeiten kann.
 - **Wo:**
   - Mit Absenden: Dialog „Geld ein- oder austragen“ (Betrag `next`,
     Kommentar `go`), „Geld in den Tresor geben“ (Betrag `next`, Bemerkung
-    `go`), „Anfangsgeld“ (`go`), „Korrektur eintragen“ (`go`), Getränk
-    bearbeiten (`next` … `go`).
+    `go`), „Anfangsgeld“ (`go`), Getränk bearbeiten (`next` … `go`).
+  - „Korrektur eintragen“: Betrag `next`, Enter führt in die
+    Pflichtbegründung (eigener Handler in `Abschlussdetail`), abgeschickt
+    wird nur mit dem Knopf. Nachgezogen nach dem Branch-Review: Mit `go`
+    schickte Enter im Betrag ohne Begründung ab und liefe auf SK053.
   - Nur Feldsprung, ohne Absenden (`next` … `done`): „Geld zählen“ samt
     Wechselgeld und Bezeichnung (nie „Abrechnen“), Nachzählen, Zählvorlage
     der Inventur, Einkauf erfassen, Kassenzettel prüfen, Festpreis

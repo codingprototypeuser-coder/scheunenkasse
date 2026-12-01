@@ -24,6 +24,19 @@ function istTextartig(el: Element): el is HTMLInputElement {
 }
 
 /**
+ * Ein Enter, auf das die Regel ueberhaupt antwortet: keine Zusatztaste, keine
+ * abschliessende Komposition, noch nicht verhindert. Ausgelagert, damit eine
+ * Maske mit eigenem Sonderfall (Abschlussdetail, Betrag -> Begruendung)
+ * dieselben Ausnahmen achtet statt einer zweiten Fassung davon.
+ */
+export function istSchlichtesEnter(e: KeyboardEvent<HTMLElement>): boolean {
+  if (e.key !== 'Enter') return false
+  if (e.defaultPrevented) return false
+  if (e.nativeEvent.isComposing || e.keyCode === 229) return false
+  return !(e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)
+}
+
+/**
  * Die Eingabetaste springt ins naechste Textfeld (Spez 3.50).
  *
  * Wird als `onKeyDown` an den CONTAINER gehaengt, an ein <form> oder an den
@@ -57,10 +70,7 @@ function istTextartig(el: Element): el is HTMLInputElement {
  * aus einem Betragsfeld heraus kommt niemand per Tastatur weiter.
  */
 export function weiterMitEingabetaste(e: KeyboardEvent<HTMLElement>): void {
-  if (e.key !== 'Enter') return
-  if (e.defaultPrevented) return
-  if (e.nativeEvent.isComposing || e.keyCode === 229) return
-  if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
+  if (!istSchlichtesEnter(e)) return
 
   const feld = e.target
   if (!(feld instanceof Element) || !istTextartig(feld)) return

@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ReactElement, RefObject, SubmitEvent } from 'react'
+import type { KeyboardEvent, ReactElement, RefObject, SubmitEvent } from 'react'
 
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
-import { weiterMitEingabetaste } from '../components/eingabetaste'
+import { istSchlichtesEnter, weiterMitEingabetaste } from '../components/eingabetaste'
 import { Geldfeld } from '../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
 import { Hinweis } from '../components/Hinweis'
@@ -135,6 +135,29 @@ function Korrekturformular({
   const [minus, setMinus] = useState(false)
   const [begruendung, setBegruendung] = useState('')
   const begruendungHinweisId = useId()
+  const begruendungRef = useRef<HTMLTextAreaElement>(null)
+
+  // Enter im Betrag fuehrt in die Begruendung und schickt NICHT ab: Hinter
+  // dem Betrag kommt noch ein Pflichtfeld, und abgeschickt ohne Begruendung
+  // liefe die Korrektur nur auf SK053 (Branch-Review zu Spez 3.50). Die
+  // allgemeine Regel kann das nicht, sie ueberspringt mehrzeilige Felder;
+  // der Betrag ist das einzige Textfeld hier, waere also ihr letztes, und der
+  // Browser schickte implizit ab. Abgeschickt wird nur mit dem Knopf; Enter
+  // in der Begruendung macht eine neue Zeile.
+  function beiTaste(e: KeyboardEvent<HTMLFormElement>) {
+    const textfeld = begruendungRef.current
+    if (
+      istSchlichtesEnter(e) &&
+      e.target instanceof HTMLInputElement &&
+      textfeld !== null &&
+      !textfeld.disabled
+    ) {
+      e.preventDefault()
+      textfeld.focus()
+      return
+    }
+    weiterMitEingabetaste(e)
+  }
 
   function senden(ereignis: SubmitEvent) {
     ereignis.preventDefault()
@@ -159,9 +182,9 @@ function Korrekturformular({
 
   return (
     // noValidate: Die Meldungen kommen aus dem Haus und aus der Datenbank,
-    // nicht aus der Browserblase. Der Betrag ist das einzige Textfeld, Enter
-    // dort schickt also ab, und die Wache in senden() entscheidet (Spez 3.50).
-    <form noValidate onSubmit={senden} onKeyDown={weiterMitEingabetaste} className="flex flex-col gap-3">
+    // nicht aus der Browserblase. Enter im Betrag fuehrt in die Begruendung
+    // (beiTaste, Spez 3.50).
+    <form noValidate onSubmit={senden} onKeyDown={beiTaste} className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span>{KORREKTUR_FELD_BESCHRIFTUNG}</span>
         {/* KORREKTUR_FELDER ist ueber Record<Korrekturfeld, string> an den Typ
@@ -194,7 +217,7 @@ function Korrekturformular({
       <div className="flex flex-wrap items-end gap-3">
         <Geldfeld
           beschriftung={KORREKTUR_WERT_BESCHRIFTUNG}
-          enterKeyHint="go"
+          enterKeyHint="next"
           wert={betrag}
           fehler={betragFehler}
           disabled={laeuft}
@@ -225,6 +248,7 @@ function Korrekturformular({
             sonst erst aus SK053. */}
         <span>{KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG}</span>
         <textarea
+          ref={begruendungRef}
           className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
           rows={3}
           aria-required="true"
