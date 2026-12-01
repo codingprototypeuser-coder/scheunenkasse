@@ -19,6 +19,8 @@ import { WOCHENTAGE } from './typen'
  * (23514, siehe speicherePreisliste in src/data/preisliste.ts) — ein
  * doppelt gefuehrtes Limit hier waere eine zweite Umsetzung derselben Regel.
  */
+const BEGINN_UNLESBAR = '„Beginn“ ist keine vollständige Uhrzeit. Bitte Stunde und Minute eintragen.'
+
 export function Wiederholungsregelfeld({
   regel,
   onRegel,
@@ -30,7 +32,12 @@ export function Wiederholungsregelfeld({
   const [start, setStart] = useState(regel?.start ?? '')
   const [dauerText, setDauerText] = useState(regel?.dauerMinuten !== undefined ? String(regel.dauerMinuten) : '')
   const [dauerFehler, setDauerFehler] = useState<string | null>(null)
+  // Spez 3.59: Eine halbe Uhrzeit liefert value '' und feuert kein Ereignis;
+  // erst beim Verlassen steht validity.badInput (wie beim Datumsfeld, 3.55).
+  // Ohne diesen Satz blieb die Regel still unvollstaendig.
+  const [startUnlesbar, setStartUnlesbar] = useState(false)
   const gruppenId = useId()
+  const startFehlerId = useId()
 
   function melde(naechsteWochentage: number[], naechsterStart: string, naechsterDauerText: string) {
     const dauer = leseGanzzahl(naechsterDauerText.trim())
@@ -78,12 +85,21 @@ export function Wiederholungsregelfeld({
           type="time"
           className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
           value={start}
+          aria-invalid={startUnlesbar || undefined}
+          aria-describedby={startUnlesbar ? startFehlerId : undefined}
           onChange={(e) => {
             setStart(e.target.value)
+            setStartUnlesbar(e.target.validity.badInput)
             melde(wochentage, e.target.value, dauerText)
           }}
+          onBlur={(e) => setStartUnlesbar(e.target.validity.badInput)}
         />
       </label>
+      {startUnlesbar && (
+        <p id={startFehlerId} role="alert" className="text-sm text-gefahr">
+          {BEGINN_UNLESBAR}
+        </p>
+      )}
       <Ganzzahlfeld
         beschriftung="Dauer in Minuten"
         wert={dauerText}
