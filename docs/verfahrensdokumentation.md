@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.21 · Stand 30.11.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.22 · Stand 01.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -52,6 +52,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.19 | 28.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2 („Fachbegriff und Bildschirmwort“) und 2.3: Spezifikation 3.25 führt die Bildschirmwörter „Geschäft“, „Einkauf“ und „Einkaufsdatum“ ein; die zitierten Bildschirmwörter „Einkauf erfassen“ und „Einkauf speichern“ sind nachgezogen. Der Kassenzettel-Leser liest das Datum an der Form und nie aus den TSE-Zeilen; die Prüfseite zeigt das erkannte Geschäft und je Zeile die gelesene Menge. An Buchung, Rechten und Unveränderlichkeit ändert sich nichts. |
 | 0.1.20 | 29.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 3.2: Seit Spezifikation 3.31 hält der Einkaufsbeleg je Position das Pfand und die Nummer des Geschäfts vom Kassenzettel fest und für den ganzen Einkauf das zurückgegebene Leergut. Alle drei sind freiwillig; ein leeres Feld heißt „nicht eingetragen“ und wird nie als 0 geführt, ältere Belege bleiben so. Vom Kassenzettel werden Pfand und Leergut jetzt übernommen; ausgelassen wird nur nicht zugeordnetes Pfand. Die Warensumme des Belegs bleibt Anzahl mal Preis; was bezahlt wurde, rechnet die Beleganzeige. Ein Einkauf lässt sich aus der Liste öffnen. An Rechten und Unveränderlichkeit ändert sich nichts.
 | 0.1.21 | 30.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.1, 3.2, 3.3 und 3.6: Seit Spezifikation 3.41 kann ein KI-Dienst den Kassenzettel lesen, wenn der Systembetreuer das eingeschaltet hat (per Vorgabe aus). Das Foto geht dann zum Lesen an den Anbieter des Sprachmodells; die Anwendung speichert es nicht. Die Lesefunktion ist nach der Versandfunktion für Mails die zweite Ausnahme vom Grundsatz aus Kapitel 3.1; Rolle, Schalter und Grenzen prüft die Datenbank. Neu sind zwei änderbare Hilfstabellen ohne Belegcharakter (Schalter und Grenzen, ein Protokoll der Aufrufe) und drei Datenbankfunktionen. Gebucht wird weiter nur mit „Einkauf speichern“, nach derselben Prüfung und Probe wie bisher. An Buchungen, Rechenwegen und den sechzehn gesperrten Tabellen ändert sich nichts. |
+| 0.1.22 | 01.12.2026 | — (Entwurf) | Kapitel 2.3: Im Dialog „Geld in den Tresor geben“ steht seit Spezifikation 3.50 statt des Umschalters „Jetzt“ / „Früher übergeben“ immer das Feld „Übergeben am“, vorbelegt mit jetzt. Bleibt es unverändert, setzt weiter die Datenbank den Zeitpunkt beim Buchen; nur ein geänderter Zeitpunkt geht vom Gerät mit, wie bisher beim Nachtrag. Die Eingabetaste springt in den Eingabemasken ins nächste Feld und schickt erst am letzten Feld eines Formulars ab, an der Kasse nicht. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -258,13 +259,15 @@ lässt sich Geld jederzeit in den Tresor bringen, ohne den Abend zu beenden. Ein
 eigener Knopf („Geld in den Tresor geben“) neben „Geld ein- oder austragen“
 öffnet dafür einen eigenen Dialog:
 Betrag eintragen, bei Bedarf eine Bemerkung — sie ist hier **freiwillig** —,
-„Jetzt" bestätigen, fertig. Gezählt wird dabei nichts nach Stückelung; der
-Betrag genügt, weil das Geld ohnehin weggeschlossen wird. In der Liste darunter
+fertig. Das Feld „Übergeben am“ steht schon auf jetzt; bleibt es unverändert,
+setzt die Datenbank den Zeitpunkt beim Buchen (seit Spezifikation 3.50).
+Gezählt wird dabei nichts nach Stückelung; der Betrag genügt, weil das Geld
+ohnehin weggeschlossen wird. In der Liste darunter
 heißt der Vorgang **„An den Tresor"**.
 
-Eine **vergessene Übergabe lässt sich nachtragen**: Statt „Jetzt" wird „Früher
-übergeben" gewählt und der Zeitpunkt eingetragen. Liegt er vor dem Beginn des
-laufenden Zeitraums, sagt die Maske das vor dem Buchen — der bereits gebuchte
+Eine **vergessene Übergabe lässt sich nachtragen**: Bei „Übergeben am“ wird der
+richtige Zeitpunkt eingetragen. Liegt er vor dem Beginn des laufenden
+Zeitraums, sagt die Maske das vor dem Buchen — der bereits gebuchte
 Abschluss bleibt dann unverändert, und der Sollbestand des laufenden Zeitraums
 ändert sich nicht (Kapitel 4.1). Eine Frist gibt es nicht; liegt der Zeitpunkt
 in einem Monat, für den schon ein Bericht erzeugt wurde, meldet die Anwendung

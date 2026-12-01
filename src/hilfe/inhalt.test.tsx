@@ -317,6 +317,28 @@ describe('HILFE und GLOSSAR zum Zweck bei Entnahmen', () => {
 })
 
 /**
+ * Spezifikation 3.50 (Tresorzeitpunkt): Das Feld „Übergeben am" steht immer
+ * da, vorbelegt mit jetzt. Die Karte nennt das Feld statt des entfallenen
+ * Umschalters, beim Schritt und beim Nachtragen.
+ */
+describe('HILFE zum Tresorzeitpunkt', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+
+  it('nennt das Feld „Übergeben am“ statt „Jetzt“ und „Früher übergeben“', () => {
+    const abrechnung = karte(HILFE.abschluss)
+
+    expect(abrechnung).toContain('„Übergeben am“ steht schon auf jetzt')
+    expect(abrechnung).not.toContain('„Früher übergeben“')
+    expect(abrechnung).not.toContain('„Jetzt“ oder')
+  })
+
+  it('erklaert das Nachtragen ueber das Feld', () => {
+    expect(karte(HILFE.abschluss)).toContain('bei „Übergeben am“ den richtigen Zeitpunkt eintragen')
+  })
+})
+
+/**
  * Vorhaben 5 (Wochenuebersicht): Die Karte gibt es nur ab Verwalter (die
  * Rollenfilterung der Hilfeseite haengt an `ab` des Menuepunkts), nennt die
  * Bildschirmnamen und erklaert, warum Geld und Abende nicht aufgehen.

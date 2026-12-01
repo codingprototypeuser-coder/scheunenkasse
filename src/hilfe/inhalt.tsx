@@ -725,9 +725,9 @@ export const HILFE = {
         </li>
         <li>
           <strong>Geld in den Tresor geben:</strong> „Geld in den Tresor geben“
-          → den „Betrag“ eintragen, bei Bedarf eine „Bemerkung (freiwillig)“,
-          dann „Jetzt“ oder „Früher übergeben“ wählen und auf „In den Tresor
-          geben“ tippen.
+          → den „Betrag“ eintragen, bei Bedarf eine „Bemerkung (freiwillig)“.
+          „Übergeben am“ steht schon auf jetzt; nur ändern, wenn das Geld
+          früher in den Tresor kam. Dann auf „In den Tresor geben“ tippen.
         </li>
         <li>
           <strong>Kasse abrechnen:</strong> „Kasse abrechnen“ → unter „Geld
@@ -772,9 +772,11 @@ export const HILFE = {
         </li>
         <li>
           <strong>Vergessenes Geld im Tresor lässt sich nachtragen</strong>,
-          ohne Frist. Es erklärt dann nur, es verrechnet nicht: Der Fehlbetrag
-          des alten Abends bleibt stehen, und der erwartete Betrag des jetzigen
-          Zeitraums sinkt nicht. Das Formular sagt das, bevor gebucht wird.
+          ohne Frist: bei „Übergeben am“ den richtigen Zeitpunkt eintragen. Liegt
+          er vor der letzten Abrechnung, erklärt der Eintrag nur, er verrechnet
+          nicht: Der Fehlbetrag des alten Abends bleibt stehen, und der
+          erwartete Betrag des jetzigen Zeitraums sinkt nicht. Das Formular
+          sagt das, bevor gebucht wird.
         </li>
         <li>
           Eine gebuchte Abrechnung ist unveränderlich. Eine Korrektur durch
