@@ -10,19 +10,17 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- public/manifest.webmanifest LIEGT, IST ABER ABSICHTLICH NICHT
-         VERLINKT. Es ist kein vergessener Handgriff: Das Manifest setzt
-         `display: standalone` und machte die Kasse damit zu einer App ohne
-         Adressleiste und ohne die Zurueck-Geste des Browsers. Am Tresen mag
-         das richtig sein, aber es ist eine Bedienentscheidung und keine
-         Folge eines neuen Favicons. Unverlinkt holt es kein Browser ab.
-         Wer sie trifft, ergaenzt hier:
-         <link rel="manifest" href="/manifest.webmanifest" />
-         UND SIEHT DANN EINMAL IN DIE BROWSER-KONSOLE. netlify.toml setzt
-         `default-src 'self'` ohne eigenes `manifest-src`; der Rueckfall
-         deckt das Manifest ab, ist aber unverlinkt nie geprueft worden, weil
-         es niemand abholt. Ein CSP-Verstoss erzeugt keine Meldung in der
-         Anwendung — nur ein Manifest, das still nicht gilt. -->
+    <!-- VORSCHAU (Android-Test): Das Manifest ist hier verlinkt, damit Chrome
+         auf Android "Installieren" anbietet. Es setzt `display: standalone`
+         und nimmt der Kasse damit die Chrome-Leiste mit Titel und Adresse;
+         das ist eine Bedienentscheidung und steht noch nicht fest. Ob
+         Statusleiste und Systemnavigation bleiben, zeigt erst der Test.
+         Der Link wird erst nach dem Test und nach der Spezifikation auf main
+         uebernommen. netlify.toml setzt `default-src 'self'` ohne eigenes
+         `manifest-src`; der Rueckfall deckt das Manifest ab, ein Verstoss
+         erzeugt aber keine Meldung in der Anwendung, nur ein Manifest, das
+         still nicht gilt. Deshalb nach jeder Aenderung in die Konsole sehen. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
 
 
     <!-- viewport-fit=cover: Auf Geraeten mit Aussparung reicht die klebende

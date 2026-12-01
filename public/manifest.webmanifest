@@ -4,6 +4,7 @@
   "description": "Einkauf, Verkauf und Bestand für den Getränketresen",
   "lang": "de",
   "dir": "ltr",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
