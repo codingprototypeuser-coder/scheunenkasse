@@ -1,18 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
+import type { AppError } from '../lib/errors'
 import {
   beendeFestpreise,
   blendeFestpreiseAus,
   blendeFestpreiseEin,
-  fuegePreislistePositionHinzu,
   ladeAktivePreisliste,
   ladeBeendungen,
+  ladeFestpreisStand,
   ladeLoeschbarkeit,
   loescheFestpreise,
-  ladePreislistePositionen,
   ladeSonderlisten,
   ladeUebersteuerungen,
   setzeUebersteuerung,
+  speichereFestpreise,
   speicherePreisliste,
 } from './preisliste'
 
@@ -209,34 +210,6 @@ describe('speicherePreisliste', () => {
   })
 })
 
-describe('fuegePreislistePositionHinzu', () => {
-  it('uebersetzt 23503 in einen deutschen Satz', async () => {
-    const single = vi.fn().mockResolvedValue({
-      data: null, error: { code: '23503', message: 'fk violation' }, status: 409,
-    })
-    const client = {
-      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
-    } as unknown as Kassenclient
-
-    await expect(
-      fuegePreislistePositionHinzu(client, { preislisteId: 's1', artikelId: 'a1', preisCent: 500 }),
-    ).rejects.toThrow('Dieses Getränk ist unbekannt oder deaktiviert.')
-  })
-
-  it('uebersetzt 23514 in einen deutschen Satz', async () => {
-    const single = vi.fn().mockResolvedValue({
-      data: null, error: { code: '23514', message: 'check violation' }, status: 400,
-    })
-    const client = {
-      from: vi.fn(() => ({ insert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) })),
-    } as unknown as Kassenclient
-
-    await expect(
-      fuegePreislistePositionHinzu(client, { preislisteId: 's1', artikelId: 'a1', preisCent: -5 }),
-    ).rejects.toThrow('Der Preis ist unzulässig. Bitte einen Wert ab 0 eintragen.')
-  })
-})
-
 describe('setzeUebersteuerung', () => {
   it('uebersetzt 23514 in einen deutschen Satz', async () => {
     const single = vi.fn().mockResolvedValue({
@@ -287,35 +260,6 @@ describe('setzeUebersteuerung', () => {
   })
 })
 
-describe('ladePreislistePositionen', () => {
-  it('nimmt je Artikel den ERSTEN Treffer der absteigend sortierten Zeilen', async () => {
-    // Die Zeilen kommen bereits absteigend nach gueltig_ab sortiert an (das
-    // besorgt .order() in der Abfrage) — hier zwei Staende fuer a1 (400 nach
-    // 350) und ein einzelner fuer a2, um sowohl das Verwerfen des aelteren
-    // Standes als auch die korrekte Behandlung eines zweiten Artikels zu
-    // pruefen.
-    const order = vi.fn().mockResolvedValue({
-      data: [
-        { artikel_id: 'a1', preis_cent: 400, gueltig_ab: '2026-03-01T00:00:00Z' },
-        { artikel_id: 'a1', preis_cent: 350, gueltig_ab: '2026-01-01T00:00:00Z' },
-        { artikel_id: 'a2', preis_cent: 200, gueltig_ab: '2026-02-01T00:00:00Z' },
-      ],
-      error: null,
-      status: 200,
-    })
-    const client = {
-      from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(() => ({ order })) })) })),
-    } as unknown as Kassenclient
-
-    const ergebnis = await ladePreislistePositionen(client, 's1')
-
-    expect(ergebnis).toEqual([
-      { artikelId: 'a1', preisCent: 400, gueltigAb: '2026-03-01T00:00:00Z' },
-      { artikelId: 'a2', preisCent: 200, gueltigAb: '2026-02-01T00:00:00Z' },
-    ])
-  })
-})
-
 describe('ladeUebersteuerungen', () => {
   it('liest den beim Einschalten festgehaltenen Namen mit (B-1)', async () => {
     const order = vi.fn().mockResolvedValue({
@@ -335,15 +279,14 @@ describe('ladeUebersteuerungen', () => {
   })
 })
 
-describe('ladeUebersteuerungen und ladePreislistePositionen', () => {
-  it('geben leere Listen ohne Fehler zurueck', async () => {
+describe('ladeUebersteuerungen ohne Eintraege', () => {
+  it('gibt eine leere Liste ohne Fehler zurueck', async () => {
     const order = vi.fn().mockResolvedValue({ data: [], error: null, status: 200 })
     const client = {
-      from: vi.fn(() => ({ select: vi.fn(() => ({ order, eq: vi.fn(() => ({ order })) })) })),
+      from: vi.fn(() => ({ select: vi.fn(() => ({ order })) })),
     } as unknown as Kassenclient
 
     expect(await ladeUebersteuerungen(client)).toEqual([])
-    expect(await ladePreislistePositionen(client, 's1')).toEqual([])
   })
 })
 
@@ -500,5 +443,126 @@ describe('ladeLoeschbarkeit und ladeBeendungen', () => {
 
     await expect(ladeLoeschbarkeit(client)).rejects.toThrow('Nur fuer Verwalter.')
     await expect(ladeBeendungen(client)).rejects.toThrow('Nur fuer Verwalter.')
+  })
+})
+
+describe('ladeFestpreisStand', () => {
+  it('ruft festpreise_stand und bildet null auf null ab, nie auf 0', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({
+        data: [
+          { artikel_id: 'a-pils', normalpreis_cent: 250, festpreis_cent: 200 },
+          { artikel_id: 'a-cola', normalpreis_cent: 180, festpreis_cent: null },
+          { artikel_id: 'a-neu', normalpreis_cent: null, festpreis_cent: 0 },
+        ],
+        error: null,
+        status: 200,
+      }),
+    } as unknown as Kassenclient
+
+    const ergebnis = await ladeFestpreisStand(client, 's1')
+
+    expect(client.rpc).toHaveBeenCalledWith('festpreise_stand', { p_preisliste_id: 's1' })
+    expect(ergebnis).toStrictEqual([
+      { artikelId: 'a-pils', normalpreisCent: 250, festpreisCent: 200 },
+      { artikelId: 'a-cola', normalpreisCent: 180, festpreisCent: null },
+      { artikelId: 'a-neu', normalpreisCent: null, festpreisCent: 0 },
+    ])
+  })
+
+  it('liefert eine leere Liste ohne Fehler', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null, status: 200 }),
+    } as unknown as Kassenclient
+
+    expect(await ladeFestpreisStand(client, 's1')).toEqual([])
+  })
+
+  it('zeigt den Satz der Datenbank unveraendert', async () => {
+    const satz = 'Die Preise der Liste „Normale Preise“ werden bei den Getränken gepflegt, nicht hier.'
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { code: 'SK142', message: satz }, status: 400 }),
+    } as unknown as Kassenclient
+
+    await expect(ladeFestpreisStand(client, 'p-standard')).rejects.toThrow(satz)
+  })
+})
+
+describe('speichereFestpreise', () => {
+  it('schickt je Zeile alle drei Schluessel, auch wenn sie null sind', async () => {
+    const rpc = vi.fn<(name: string, args: unknown) => Promise<unknown>>().mockResolvedValue({
+      data: { gesetzt: 1, zurueckgenommen: 1, gueltig_ab: '2026-12-01T18:00:00+00:00' },
+      error: null,
+      status: 200,
+    })
+    const client = { rpc } as unknown as Kassenclient
+
+    const ergebnis = await speichereFestpreise(client, 's1', [
+      { artikelId: 'a-pils', preisCent: null, bisherCent: 200 },
+      { artikelId: 'a-cola', preisCent: 150, bisherCent: null },
+    ])
+
+    expect(ergebnis).toStrictEqual({ gesetzt: 1, zurueckgenommen: 1 })
+    expect(rpc).toHaveBeenCalledTimes(1)
+    const [name, args] = rpc.mock.calls[0] ?? []
+    expect(name).toBe('festpreise_speichern')
+    // Ueber JSON gemessen und nicht mit toEqual: toEqual uebersieht einen
+    // Schluessel mit undefined, JSON.stringify laesst ihn dagegen weg, und
+    // genau so kaeme er beim Server an (SK141).
+    expect(JSON.parse(JSON.stringify(args))).toStrictEqual({
+      p_preisliste_id: 's1',
+      p_preise: [
+        { artikel_id: 'a-pils', preis_cent: null, bisher_cent: 200 },
+        { artikel_id: 'a-cola', preis_cent: 150, bisher_cent: null },
+      ],
+    })
+  })
+
+  it('schickt keine Felder der Domaenenform mit', async () => {
+    const rpc = vi.fn<(name: string, args: unknown) => Promise<unknown>>().mockResolvedValue({
+      data: { gesetzt: 0, zurueckgenommen: 0, gueltig_ab: null },
+      error: null,
+      status: 200,
+    })
+    const client = { rpc } as unknown as Kassenclient
+
+    await speichereFestpreise(client, 's1', [{ artikelId: 'a-cola', preisCent: 0, bisherCent: null }])
+
+    const [, args] = rpc.mock.calls[0] ?? []
+    const { p_preise: preise } = args as { p_preise: Record<string, unknown>[] }
+    expect(Object.keys(preise[0] ?? {}).sort()).toEqual(['artikel_id', 'bisher_cent', 'preis_cent'])
+  })
+
+  it('zeigt den Satz der Datenbank unveraendert, etwa bei einem Konflikt', async () => {
+    const satz =
+      'Inzwischen wurden diese Festpreise an einem anderen Gerät geändert: „Pils 0,5 l“, „Cola“. ' +
+      'Es wurde nichts gespeichert. Bitte die Seite neu laden.'
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { code: 'SK144', message: satz }, status: 400 }),
+    } as unknown as Kassenclient
+
+    await expect(
+      speichereFestpreise(client, 's1', [{ artikelId: 'a-pils', preisCent: 300, bisherCent: 200 }]),
+    ).rejects.toThrow(satz)
+  })
+
+  it('reicht einen Netzfehler als Klasse netz weiter', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'Failed to fetch' }, status: 0 }),
+    } as unknown as Kassenclient
+
+    const fehler = await speichereFestpreise(client, 's1', []).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('netz')
+  })
+
+  it('meldet eine Antwort ohne Zaehler laut, statt „nichts geaendert“ zu behaupten', async () => {
+    const client = {
+      rpc: vi.fn().mockResolvedValue({ data: { gueltig_ab: null }, error: null, status: 200 }),
+    } as unknown as Kassenclient
+
+    await expect(speichereFestpreise(client, 's1', [])).rejects.toThrow(
+      'Die Festpreise wurden gespeichert, aber die Antwort des Servers war unvollständig. Bitte die Seite neu laden.',
+    )
   })
 })

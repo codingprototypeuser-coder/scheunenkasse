@@ -1,8 +1,9 @@
-import type { TablesInsert } from '../lib/database.types'
+import type { Database, TablesInsert } from '../lib/database.types'
 import type { Kassenclient } from '../lib/supabase'
 import { AppError, zuAppError } from '../lib/errors'
 import { alsBerlinerZeitpunkt } from '../lib/datetime'
 import type { AktivePreisliste } from '../kasse/typen'
+import type { Festpreisaenderung, FestpreisStand } from '../preisliste/festpreise'
 import type { Wiederholungsregel } from '../preisliste/typen'
 
 /**
@@ -12,8 +13,10 @@ import type { Wiederholungsregel } from '../preisliste/typen'
  * Der Client wird UEBERGEBEN und nicht importiert, aus demselben Grund wie
  * in jedem anderen data/-Modul (siehe src/data/lieferant.ts).
  *
- * SCHREIBEN LAEUFT DIREKT AUF DIE TABELLEN, NICHT UEBER EINE RPC — wie bei
- * lieferant/kategorie: die Migration 20260912010000_sonderlisten_pflege.sql
+ * DIE SCHREIBWEGE, JE TABELLE:
+ *
+ * public.preisliste: direkt auf die Tabelle, nicht ueber eine RPC, wie bei
+ * lieferant/kategorie. Die Migration 20260912010000_sonderlisten_pflege.sql
  * vergibt
  *
  *   grant insert (bezeichnung, gueltig_von, gueltig_bis, wiederholungsregel, aktiv),
@@ -25,8 +28,17 @@ import type { Wiederholungsregel } from '../preisliste/typen'
  * KEIN upsert: vorhandene id -> update(...).eq('id', id), keine id ->
  * insert(...) ohne id — dieselbe Form wie speichereLieferant.
  *
- * preisliste_position und preisliste_uebersteuerung bekommen NUR insert
- * (append-only, F-44 bzw. F-43).
+ * Beenden und Ausblenden laufen dagegen ueber die RPCs festpreise_beenden und
+ * festpreise_ausblenden, weil sie zugleich das Protokoll schreiben.
+ *
+ * public.preisliste_position: KEIN Schreibrecht fuer den Client mehr (seit
+ * 20261201150000_festpreise_rueckfall.sql, Spez 3.54; ein Direktinsert
+ * endet mit 42501). Festpreise schreibt allein die RPC festpreise_speichern
+ * (speichereFestpreise unten), die Normalen Preise allein artikel_speichern
+ * (src/data/artikel.ts). Beide haengen nur an (F-44); ein zurueckgenommener
+ * Festpreis ist eine angehaengte Zeile mit preis_cent NULL.
+ *
+ * public.preisliste_uebersteuerung: NUR insert (append-only, F-43).
  */
 
 export const STANDARDLISTE_FEHLT_SATZ =
@@ -167,72 +179,96 @@ export async function speicherePreisliste(
   return zuSonderliste(data as unknown as SonderlisteZeile)
 }
 
-/** Ein aktueller Sonderpreis-Stand einer Liste, fuer die Detailseite. */
-export interface PreislistePosition {
-  artikelId: string
-  preisCent: number
-  gueltigAb: string
-}
-
-interface PreislistePositionZeile {
+/**
+ * Die Zeile von public.festpreise_stand.
+ *
+ * BEIDE PREISSPALTEN SIND NULLBAR, auch wenn der erzeugte Typ `number`
+ * behauptet: Der Typgenerator leitet die Nullbarkeit von Spalten einer
+ * `returns table` nicht ab (derselbe Mangel wie bei einkaufspreise(), siehe
+ * src/data/artikel.ts). normalpreis_cent ist null, wenn die Liste „Normale
+ * Preise“ fuer das Getraenk keinen Stand hat, festpreis_cent ist null, wenn
+ * es keinen Festpreis gibt oder der juengste Eintrag ein Rueckfall-Eintrag
+ * ist. Diese Schnittstelle sagt es deshalb selbst, statt dem erzeugten Typ zu
+ * glauben; ein `?? 0` an dieser Stelle machte aus „unbekannt“ „kostenlos“.
+ */
+interface FestpreisStandZeile {
   artikel_id: string
-  preis_cent: number
-  gueltig_ab: string
+  normalpreis_cent: number | null
+  festpreis_cent: number | null
 }
 
 /**
- * Der aktuelle Preisstand je Artikel EINER Sonderliste (jeweils der
- * juengste gueltig_ab). Analog zu ladeVerkaufspreise in artikel.ts: der
- * ERSTE Treffer je Artikel gewinnt, weil absteigend sortiert wird.
+ * Der Stand der Preisseite: je Getraenk der normale Preis und der Festpreis
+ * dieser Liste. Den Stand rechnet die Datenbank (erst die juengste Zeile,
+ * dann NULL deuten), nie der Browser. Die Saetze SK001, SK002, SK119 und
+ * SK142 kommen unveraendert durch.
  */
-export async function ladePreislistePositionen(
-  client: Kassenclient,
-  preislisteId: string,
-): Promise<PreislistePosition[]> {
-  const { data, error, status } = await client
-    .from('preisliste_position')
-    .select('artikel_id,preis_cent,gueltig_ab')
-    .eq('preisliste_id', preislisteId)
-    .order('gueltig_ab', { ascending: false })
+export async function ladeFestpreisStand(client: Kassenclient, preislisteId: string): Promise<FestpreisStand[]> {
+  const { data, error, status } = await client.rpc('festpreise_stand', { p_preisliste_id: preislisteId })
 
   if (error !== null && error !== undefined) throw zuAppError(error, status)
 
-  const ergebnis: PreislistePosition[] = []
-  const gesehen = new Set<string>()
-  for (const zeile of (data ?? []) as unknown as PreislistePositionZeile[]) {
-    if (gesehen.has(zeile.artikel_id)) continue
-    gesehen.add(zeile.artikel_id)
-    ergebnis.push({ artikelId: zeile.artikel_id, preisCent: zeile.preis_cent, gueltigAb: zeile.gueltig_ab })
-  }
-  return ergebnis
+  return ((data ?? []) as unknown as FestpreisStandZeile[]).map((z) => ({
+    artikelId: z.artikel_id,
+    normalpreisCent: z.normalpreis_cent,
+    festpreisCent: z.festpreis_cent,
+  }))
 }
 
+type FestpreiseSpeichernArgs = Database['public']['Functions']['festpreise_speichern']['Args']
+
 /**
- * Eine Sonderpreis-Position anhaengen (Entscheidung 2: positionsweise, ein
- * Insert je Absenden — kein Beleg wie beim Wareneingang). Traegt auch fuer
- * einen Artikel, der in dieser Liste schon einen Preis hat: F-44 verbietet
- * das Ueberschreiben, nicht das Anhaengen (der neue Stand mit spaeterem
- * gueltig_ab gewinnt danach).
+ * Eine Zeile von p_preise. Ein `type` und kein `interface`: Nur ein
+ * Typalias passt ohne Cast auf `Json` (ein Interface hat keine implizite
+ * Indexsignatur).
  */
-export async function fuegePreislistePositionHinzu(
+type FestpreisAuftragZeile = { artikel_id: string; preis_cent: number | null; bisher_cent: number | null }
+
+const ANTWORT_UNVOLLSTAENDIG_SATZ =
+  'Die Festpreise wurden gespeichert, aber die Antwort des Servers war unvollständig. Bitte die Seite neu laden.'
+
+/**
+ * Festpreise setzen und zuruecknehmen, alles oder nichts, ueber
+ * public.festpreise_speichern (Spez 3.54).
+ *
+ * ALLE DREI SCHLUESSEL JE ZEILE, IMMER, MIT null STATT undefined:
+ * JSON.stringify liesse einen Schluessel mit undefined einfach weg, und die
+ * Datenbank lehnte den ganzen Auftrag mit SK141 ab. Deshalb wird jede Zeile
+ * Feld fuer Feld gebaut und nicht per Spread aus der Domaenenform.
+ *
+ * `satisfies FestpreiseSpeichernArgs` prueft Schluesselmenge UND Typen der
+ * Argumente gegen den erzeugten Typ; anders als bei artikel_speichern ist
+ * hier kein Cast noetig, weil p_preise als Json keine Nullbarkeit verschweigt.
+ *
+ * Fehler gehen ohne eigene Uebersetzung durch zuAppError: SK141 bis SK144,
+ * SK071 und SK119 formuliert die Datenbank selbst.
+ *
+ * Die Antwort ist ohne Fehler bereits ein gespeicherter Auftrag. Fehlen ihr
+ * die Zaehler, wird das nicht als „0 geaendert“ geschluckt, sondern laut
+ * gemeldet, mit einem Satz, der nicht behauptet, es sei nichts gespeichert.
+ */
+export async function speichereFestpreise(
   client: Kassenclient,
-  eingabe: { preislisteId: string; artikelId: string; preisCent: number },
-): Promise<PreislistePosition> {
-  const { data, error, status } = await client
-    .from('preisliste_position')
-    .insert({ preisliste_id: eingabe.preislisteId, artikel_id: eingabe.artikelId, preis_cent: eingabe.preisCent })
-    .select('artikel_id,preis_cent,gueltig_ab')
-    .single()
+  preislisteId: string,
+  aenderungen: readonly Festpreisaenderung[],
+): Promise<{ gesetzt: number; zurueckgenommen: number }> {
+  const preise: FestpreisAuftragZeile[] = aenderungen.map((a) => ({
+    artikel_id: a.artikelId,
+    preis_cent: a.preisCent,
+    bisher_cent: a.bisherCent,
+  }))
+  const args = { p_preisliste_id: preislisteId, p_preise: preise } satisfies FestpreiseSpeichernArgs
 
-  if (error !== null && error !== undefined) {
-    const basis = zuAppError(error, status)
-    if (error.code === '23503') throw fehlerMitSatz(basis, 'Dieses Getränk ist unbekannt oder deaktiviert.')
-    if (error.code === '23514') throw fehlerMitSatz(basis, 'Der Preis ist unzulässig. Bitte einen Wert ab 0 eintragen.')
-    throw basis
+  const { data, error, status } = await client.rpc('festpreise_speichern', args)
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const antwort = (data ?? {}) as { gesetzt?: unknown; zurueckgenommen?: unknown }
+  const { gesetzt, zurueckgenommen } = antwort
+  if (!Number.isInteger(gesetzt) || !Number.isInteger(zurueckgenommen)) {
+    throw new AppError(ANTWORT_UNVOLLSTAENDIG_SATZ, { klasse: 'dauerhaft' })
   }
-
-  const zeile = data as unknown as PreislistePositionZeile
-  return { artikelId: zeile.artikel_id, preisCent: zeile.preis_cent, gueltigAb: zeile.gueltig_ab }
+  return { gesetzt: gesetzt as number, zurueckgenommen: zurueckgenommen as number }
 }
 
 /** Ein Eintrag aus dem "Aktivierungs-Verlauf" (F-43, das Protokoll). */

@@ -402,6 +402,27 @@ describe('ladePreishistorie', () => {
     expect(protokoll.orderAufrufe).toEqual([['gueltig_ab', { ascending: false }]])
   })
 
+  it('wirft laut statt zu filtern, wenn ein Eintrag ohne Preis ankommt', async () => {
+    // Auf der Standardliste verbietet der Trigger NULL (SK145). Kommt es doch,
+    // darf der aeltere Preis nicht still als aktueller nach oben rutschen.
+    const { client } = fakeClient({
+      data: [
+        { preis_cent: null, gueltig_ab: '2026-12-01T18:00:00+01:00', preisliste: { ist_standard: true } },
+        { preis_cent: 300, gueltig_ab: '2026-01-01T00:00:00+01:00', preisliste: { ist_standard: true } },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const fehler = await ladePreishistorie(client, ARTIKEL_ID).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(
+      'Die Preisgeschichte dieses Getränks enthält einen Eintrag ohne Preis. Bitte an die Kassenleitung wenden.',
+    )
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
+  })
+
   it('liefert eine leere Liste ohne zu werfen, wenn kein Preisstand existiert', async () => {
     const { client } = fakeClient({ data: [], error: null, status: 200 })
 

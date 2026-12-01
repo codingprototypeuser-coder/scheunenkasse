@@ -200,12 +200,35 @@ export async function ladeEinkaufspreise(client: Kassenclient): Promise<Map<stri
  * einbettet (siehe dort) — sie wird in zuPreisstand bewusst NICHT gelesen.
  */
 interface PreisstandZeile {
-  preis_cent: number
+  /**
+   * Nullbar seit 20261201150000_festpreise_rueckfall.sql (Spez 3.54): NULL ist
+   * ein Rueckfall-Eintrag einer Festpreisliste. Auf der Standardliste, der
+   * einzigen, die ladePreishistorie liest, verbietet der Trigger
+   * preisliste_position_pruefen NULL (SK145). Siehe zuPreisstand.
+   */
+  preis_cent: number | null
   gueltig_ab: string
   preisliste: { ist_standard: boolean }
 }
 
+/**
+ * Ein NULL in der Historie der Standardliste kann es laut Trigger nicht geben.
+ * Kommt es trotzdem, wird es LAUT und nicht still behandelt.
+ *
+ * WARUM WERFEN UND NICHT HERAUSFILTERN: Die Leseregel fuer
+ * preisliste_position lautet „erst die juengste Zeile nehmen, dann NULL
+ * deuten“ (Kopfkommentar der Migration). Der Bearbeiten-Dialog in
+ * Artikel.tsx nimmt `historie[0]` als aktuellen Preis. Ein Filter liesse bei
+ * einem NULL zuoberst den aelteren Preis als aktuellen erscheinen, also genau
+ * die Wiederbelebung, vor der die Migration warnt, nur im Browser. Ein Wurf
+ * zeigt dagegen den Fehlerhinweis des Dialogs, und niemand speichert auf
+ * einer falschen Grundlage.
+ */
+const PREISSTAND_OHNE_PREIS_SATZ =
+  'Die Preisgeschichte dieses Getränks enthält einen Eintrag ohne Preis. Bitte an die Kassenleitung wenden.'
+
 function zuPreisstand(zeile: PreisstandZeile): Preisstand {
+  if (zeile.preis_cent === null) throw new AppError(PREISSTAND_OHNE_PREIS_SATZ, { klasse: 'dauerhaft' })
   return { preisCent: zeile.preis_cent, gueltigAb: zeile.gueltig_ab }
 }
 
