@@ -197,9 +197,8 @@ Punkt).
 - Tresor-Dialog: Er bekommt **zum ersten Mal eine Sperrgrund-Wache** nach
   dem Muster des Bargeld-Dialogs (R84): `aria-required`, `aria-disabled`,
   `role="status"`, und eine zweite Prüfung in `onSubmit`.
-  - **Zu entscheiden:** Heißt das Feld „Kommentar (Pflicht)“, einheitlich mit
-    dem Bargeld-Dialog, oder „Bemerkung (Pflicht)“, wie der CSV-Kopf im
-    Monatsbericht? Vorschlag: „Kommentar (Pflicht)“.
+  - Das Feld heißt „Kommentar (Pflicht)“, einheitlich mit dem Bargeld-Dialog
+    (entschieden bei der Durchsicht).
 
 ### Altgeräte-Fenster
 
@@ -267,10 +266,8 @@ Wiederholungen ab. Deshalb `push` direkt vor dem Merge.
     der Monatsbericht zählte die Pauschale ohne Typfilter als Tresorgeld.
   - Spaltenrecht: `grant select (feier_am) … to authenticated`, weil die
     Rechte spaltenweise vergeben sind.
-  - **Zu entscheiden:** Datum mit Uhrzeit, wie es die Notiz meint („Datum /
-    Uhrzeit“) und wie es zur Vorbelegung mit der Buchungszeit passt, oder nur
-    ein Datum? Vorschlag: Datum mit Uhrzeit (`datetime-local`). Das
-    blockiert die Migration, nicht diesen Entwurf.
+  - Datum mit Uhrzeit (`datetime-local`), wie es die Notiz meint („Datum /
+    Uhrzeit“); entschieden bei der Durchsicht.
 - **RPC:** `bargeld_buchen` bekommt einen 8. Parameter
   `p_feier_am timestamptz default null`.
   - Die 7er-Fassung wird mit voller Signatur gelöscht, nicht per
@@ -379,9 +376,9 @@ Wiederholungen ab. Deshalb `push` direkt vor dem Merge.
     und Wochenübersicht zeigen sie, der Kassenbestand stimmt.
 - Live wird am Inhalt des App-Chunks gemessen (Memory).
 
-## Offen für die Durchsicht
+## Entschieden bei der Durchsicht (01.12.2026)
 
-1. Pauschale: Datum mit Uhrzeit (Vorschlag) oder nur ein Datum?
-2. Tresor: „Kommentar (Pflicht)“ (Vorschlag) oder „Bemerkung (Pflicht)“?
-3. Welches Telefon hatte der Tester? Am iPhone hilft Teil 1 nur über die
-   Sichtbarkeit von „Buchen“.
+1. Pauschale: Datum mit Uhrzeit (`datetime-local`).
+2. Tresor: „Kommentar (Pflicht)“, einheitlich mit dem Bargeld-Dialog.
+3. Telefon des Testers: unbekannt. Teil 1 wird für beide Systeme gebaut und
+   am Gerät auf beiden abgenommen.
