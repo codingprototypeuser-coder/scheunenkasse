@@ -135,6 +135,7 @@ describe('DruckMonatsabschluss', () => {
                            umsatzCent: 3600, rohertragCent: null, rohertragUnvollstaendig: true }],
       wareneingaenge: [], kassenabschluesse: [], uebergabeSummeCent: 0,
       uebergabeAbschlussCent: 0, uebergabeZwischenCent: 0, zwischenuebergaben: [],
+      pauschaleSummeCent: null, pauschalen: [],
       bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: -5 }],
       hinweise: ['Ein Wareneingang wurde in einem anderen Monat erfasst.'],
     },

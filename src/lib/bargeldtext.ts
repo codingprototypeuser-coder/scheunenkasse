@@ -8,13 +8,27 @@
  * GETEILTES MODUL: importiert nur andere geteilte Module, immer mit `.ts`.
  */
 
-/** Die Art eines Bargeldvorgangs. Die Richtung steckt im Typ (F-17). */
-export type Bargeldtyp = 'einlage' | 'entnahme' | 'trinkgeld'
+/**
+ * Die Art eines Bargeldvorgangs. Die Richtung steckt im Typ (F-17): Alles
+ * ausser `entnahme` ist Geld in die Kasse. Die Pauschale fuer eine Feier
+ * (Spez 3.52) ist eine Einnahme, keine Einlage, und hat deshalb ihre eigene Art.
+ */
+export type Bargeldtyp = 'einlage' | 'entnahme' | 'trinkgeld' | 'pauschale'
 
 /** Wofuer Geld aus der Kasse entnommen wurde (Enum public.entnahme_zweck). */
 export type Entnahmezweck = 'feier' | 'baumaterial' | 'einkauf' | 'sonstiges'
 
 export const BARGELD_TITEL = 'Bargeld in diesem Zeitraum'
+
+/** Die Art in Dialog und Bargeldliste (Spez 3.52). */
+export const PAUSCHALE_TEXT = 'Pauschale für eine Feier'
+/** Die Zeile in Wochenuebersicht und Monatsbericht, Mail und PDF (Spez 3.52). */
+export const PAUSCHALEN_TITEL = 'Pauschalen für Feiern'
+/**
+ * Steht vor dem Datum der Feier, etwa „Feier am 06.12.2026, 18:00“. Das Datum
+ * ist nur eine Angabe; gezaehlt wird die Pauschale nach ihrer Buchungszeit.
+ */
+export const FEIER_MARKE = 'Feier am'
 export const BARGELD_LEER = 'In diesem Zeitraum wurde noch kein Geld ein- oder ausgetragen.'
 
 /**
@@ -66,5 +80,9 @@ export function bargeldbeschriftung(zeile: {
     // Alte Entnahmen tragen keinen Zweck: ohne Mittelpunkt, wie bisher.
     return zeile.zweck === null ? 'Geld entnommen' : `Geld entnommen \u00b7 ${zweckText(zeile.zweck)}`
   }
+  // Vor dem Rueckfall: Ein Typ, den dieser Zweig nicht kennt, wuerde sonst
+  // als „Trinkgeld“ beschriftet (deshalb wirft mailinhalt.ts bei einem
+  // unbekannten Typ, statt ihn hier durchzureichen).
+  if (zeile.typ === 'pauschale') return PAUSCHALE_TEXT
   return 'Trinkgeld'
 }

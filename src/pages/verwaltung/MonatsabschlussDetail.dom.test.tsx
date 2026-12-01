@@ -41,6 +41,7 @@ function berichtDaten(teil: Partial<MonatsberichtDaten> = {}): MonatsberichtDate
     uebergabeAbschlussCent: 700,
     uebergabeZwischenCent: 0,
     zwischenuebergaben: [],
+    pauschaleSummeCent: null, pauschalen: [],
     bestandsveraenderung: [],
     hinweise: [],
     ...teil,

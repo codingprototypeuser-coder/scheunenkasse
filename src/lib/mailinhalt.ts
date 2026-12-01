@@ -22,7 +22,7 @@
  * Funktion quittiert das als Fehlversuch, nicht als verworfen (Ruling FR-I1):
  * Meist ist die Funktion nur aelter als die Datenbank, und nach einem
  * Redeploy holt „Erneut versuchen“ die Zeile zurueck. Fehlende Zusatzfelder
- * (anlass_art, anlass_notiz, mitgezaehlt_von) gelten als nicht vorhanden,
+ * (anlass_art, anlass_notiz, mitgezaehlt_von, feier_am) gelten als nicht vorhanden,
  * dieselbe Haltung wie berichtDatenAusRoh. Ein unbekannter Entnahmezweck
  * wird durchgereicht wie in der App (zweckText); ein unbekannter Bargeldtyp
  * nicht, weil bargeldbeschriftung ihn als „Trinkgeld“ beschriften wuerde.
@@ -39,13 +39,15 @@
 import { BESTAETIGUNG_WARTET_SATZ, anlassMerkmal, anlassMitNotiz } from './anlass.ts'
 import type { Anlassart } from './anlass.ts'
 import { merkmaleText } from './artikelname.ts'
-import { BARGELD_LEER, BARGELD_TITEL, UEBERGABE_NEGATIV_SATZ, bargeldbeschriftung } from './bargeldtext.ts'
+import {
+  BARGELD_LEER, BARGELD_TITEL, FEIER_MARKE, PAUSCHALEN_TITEL, UEBERGABE_NEGATIV_SATZ, bargeldbeschriftung,
+} from './bargeldtext.ts'
 import type { Bargeldtyp, Entnahmezweck } from './bargeldtext.ts'
 import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt, heuteBerlin, monatName } from './datetime.ts'
 import { formatCent, unterschiedText } from './money.ts'
 import {
-  MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_LEER_ABRECHNUNGEN, MONAT_LEER_LIEFERUNGEN,
-  berichtDatenAusRoh, berichtHinweise,
+  MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_ABRECHNUNGEN,
+  MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN, berichtDatenAusRoh, berichtHinweise,
 } from './monatsbericht.ts'
 import type { BerichtDatenRoh, MonatsberichtDaten } from './monatsbericht.ts'
 
@@ -116,6 +118,11 @@ export interface GeldeintragRoh {
   person: string
   kommentar: string | null
   zweck: Entnahmezweck | null
+  /**
+   * Nur bei einer Pauschale (Spez 3.52), reine Angabe. Ein Datenstand vor
+   * 3.52 liefert den Schluessel nicht; er gilt dann als nicht vorhanden.
+   */
+  feier_am: string | null
 }
 
 export interface AbrechnungDatenRoh {
@@ -227,7 +234,9 @@ function zeitpunktOderNichts(o: Objekt, feld: string, stelle: string): string | 
 }
 
 const ANLASSARTEN: readonly Anlassart[] = ['betrieb', 'probelauf', 'schulung', 'unbekannt']
-const BARGELDTYPEN: readonly Bargeldtyp[] = ['einlage', 'entnahme', 'trinkgeld']
+// Eine eigene Liste, anders als beim Zweck: Ein unbekannter Typ wuerde von
+// bargeldbeschriftung als „Trinkgeld“ beschriftet. Seit 3.52 vier Werte.
+const BARGELDTYPEN: readonly Bargeldtyp[] = ['einlage', 'entnahme', 'trinkgeld', 'pauschale']
 
 /**
  * Der Zweck einer Entnahme: null, wenn keiner da ist; sonst der Text, wie er
@@ -291,6 +300,7 @@ function abrechnungAusRoh(wert: unknown): { abrechnung: GepruefteAbrechnung; gel
       person: zeichenkette(g, 'person', stelle),
       kommentar: textOderNichts(g, 'kommentar', stelle),
       zweck: zweckOderNichts(g, stelle),
+      feier_am: zeitpunktOderNichts(g, 'feier_am', stelle),
     }
   })
   return { abrechnung, geldeintraege }
@@ -331,6 +341,9 @@ function monatsabrechnungAusRoh(wert: unknown): Monatsabrechnung {
   }
   if (!bericht.wareneingaenge.every((w) => typeof w.lieferantBezeichnung === 'string')) {
     throw new MailinhaltFehler(`${s}.bericht_daten.wareneingaenge`)
+  }
+  if (!bericht.pauschalen.every((p) => typeof p.person === 'string' && (p.kommentar === null || typeof p.kommentar === 'string'))) {
+    throw new MailinhaltFehler(`${s}.bericht_daten.pauschalen`)
   }
   return {
     monat,
@@ -400,7 +413,8 @@ function abrechnungsmail(daten: unknown, appUrl: string | null): Mailinhalt {
   ]
 
   // Wie die Bargeldliste der Abrechnungsseite: Buchungszeit, dazu der
-  // Uebergabezeitpunkt, wenn er ein anderer ist, und „nachgetragen“.
+  // Uebergabezeitpunkt, wenn er ein anderer ist, „nachgetragen“ und bei einer
+  // Pauschale das Datum der Feier.
   const bargeld: Teil[] = geldeintraege.length === 0
     ? [satz(BARGELD_LEER)]
     : [{
@@ -413,6 +427,7 @@ function abrechnungsmail(daten: unknown, appUrl: string | null): Mailinhalt {
               ? [`übergeben am ${formatiereZeitpunkt(g.uebergeben_am)}`]
               : []),
             ...(g.nachtraeglich ? ['nachgetragen'] : []),
+            ...(g.feier_am !== null ? [`${FEIER_MARKE} ${formatiereZeitpunkt(g.feier_am)}`] : []),
           ].join(' · '),
           bargeldbeschriftung({ typ: g.typ, uebergebenAm: g.uebergeben_am, zweck: g.zweck }),
           formatCent(g.betrag_cent),
@@ -457,9 +472,14 @@ function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
   const begruendung = m.begruendung === null ? '' : m.begruendung.trim()
   const hinweise = berichtHinweise(b)
 
+  // Die Pauschalen erst ab Fassung 4 (null davor), dann aber auch bei 0: Der
+  // Bericht kannte sie und sagt, dass keine gebucht wurde.
+  const mitPauschale = b.pauschaleSummeCent !== null
+
   const summen: Teil[] = [
     paar('Umsatz gesamt', formatCent(b.umsatzGesamtCent)),
     paar('Verdienst gesamt', `${formatCent(b.rohertragGesamtCent)}${b.rohertragGesamtUnvollstaendig ? ' (unvollständig)' : ''}`),
+    ...(mitPauschale ? [paar(PAUSCHALEN_TITEL, formatCent(b.pauschaleSummeCent))] : []),
     paar('Bei der Abrechnung in den Tresor', formatCent(b.uebergabeAbschlussCent)),
     paar('Zwischendurch in den Tresor', formatCent(b.uebergabeZwischenCent)),
     paar('Insgesamt in den Tresor', formatCent(b.uebergabeSummeCent)),
@@ -477,6 +497,20 @@ function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
           formatCent(k.differenzCent),
           formatCent(k.uebergabeCent),
           merkmaleText(k, anlassMerkmal(k.anlassArt, k.anlassNotiz)),
+        ]),
+      }]
+
+  const pauschalen: Teil[] = b.pauschalen.length === 0
+    ? [satz(MONAT_LEER_PAUSCHALEN)]
+    : [{
+        art: 'tabelle',
+        kopf: [...MONAT_KOPF_PAUSCHALEN],
+        zeilen: b.pauschalen.map((p) => [
+          formatiereZeitpunkt(p.gebuchtAm),
+          formatiereZeitpunkt(p.feierAm),
+          formatCent(p.betragCent),
+          p.person,
+          p.kommentar ?? '',
         ]),
       }]
 
@@ -503,6 +537,7 @@ function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
           ...(hinweise.length === 0 ? [] : [{ ueberschrift: 'Hinweise', teile: hinweise.map(satz) }]),
           { ueberschrift: 'Summen', teile: summen },
           { ueberschrift: 'Abrechnungen', teile: abrechnungen },
+          ...(mitPauschale ? [{ ueberschrift: PAUSCHALEN_TITEL, teile: pauschalen }] : []),
           { ueberschrift: 'Einkäufe', teile: lieferungen },
         ],
       },

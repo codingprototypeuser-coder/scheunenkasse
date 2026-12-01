@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  MONAT_KOPF_PAUSCHALEN, MONAT_LEER_PAUSCHALEN,
   anlassHinweis, berichtDatenAusRoh, berichtHinweise, jeArtikelAusRoh, jePreislisteAusRoh,
 } from './monatsbericht.ts'
 import type { BerichtDatenRoh } from './monatsbericht.ts'
@@ -30,6 +31,15 @@ const BERICHT_ROH: BerichtDatenRoh = {
   hinweise: [],
 }
 
+const PAUSCHALE_ROH = {
+  bargeld_bewegung_id: 'g-9',
+  gebucht_am: '2026-08-20T19:00:00+02:00',
+  feier_am: '2026-09-05T18:00:00+02:00',
+  betrag_cent: 7000,
+  person: 'Anna',
+  kommentar: 'Geburtstag Jana',
+}
+
 describe('berichtDatenAusRoh, die Versionsweichen', () => {
   it('legt bei Fassung 1 die volle Summe auf den Abschlussanteil', () => {
     // Keine Notloesung, sondern die Wahrheit ueber jene Zahl: Zu ihrer Zeit gab
@@ -41,6 +51,8 @@ describe('berichtDatenAusRoh, die Versionsweichen', () => {
     expect(bericht.uebergabeZwischenCent).toBe(0)
     expect(bericht.zwischenuebergaben).toEqual([])
     expect(bericht.kassenabschluesse[0]?.anlassArt).toBeNull()
+    expect(bericht.pauschaleSummeCent).toBeNull()
+    expect(bericht.pauschalen).toEqual([])
   })
 
   it('liest bei Fassung 2 beide Teilsummen und die Liste, aber keinen Anlass', () => {
@@ -98,6 +110,59 @@ describe('berichtDatenAusRoh, die Versionsweichen', () => {
       ['k2', 'betrieb', null],
       ['k3', 'unbekannt', null],
     ])
+    expect(bericht.pauschaleSummeCent).toBeNull()
+    expect(bericht.pauschalen).toEqual([])
+  })
+
+  it('liest bei Fassung 3 keine Pauschale, auch wenn Schlüssel dabeistehen', () => {
+    // Erst Fassung 4 kennt die Pauschale (Spez 3.52). Ein Bericht zeigt nie,
+    // was er beim Erzeugen nicht kannte, also auch keine „0,00 €“.
+    const bericht = berichtDatenAusRoh({
+      ...BERICHT_ROH,
+      schema_version: 3,
+      uebergabe_abschluss_cent: 700, uebergabe_zwischen_cent: 0, zwischenuebergaben: [],
+      pauschale_summe_cent: 7000,
+      pauschalen: [PAUSCHALE_ROH],
+    })
+
+    expect(bericht.pauschaleSummeCent).toBeNull()
+    expect(bericht.pauschalen).toEqual([])
+  })
+
+  it('liest bei Fassung 4 Summe und Liste der Pauschalen', () => {
+    const bericht = berichtDatenAusRoh({
+      ...BERICHT_ROH,
+      schema_version: 4,
+      uebergabe_abschluss_cent: 700, uebergabe_zwischen_cent: 0, zwischenuebergaben: [],
+      pauschale_summe_cent: 7000,
+      pauschalen: [PAUSCHALE_ROH],
+    })
+
+    expect(bericht.pauschaleSummeCent).toBe(7000)
+    expect(bericht.pauschalen).toEqual([{
+      bargeldBewegungId: 'g-9',
+      gebuchtAm: '2026-08-20T19:00:00+02:00',
+      feierAm: '2026-09-05T18:00:00+02:00',
+      betragCent: 7000,
+      person: 'Anna',
+      kommentar: 'Geburtstag Jana',
+    }])
+    // Die Pauschale ist kein Umsatz und kein Tresorgeld.
+    expect(bericht.umsatzGesamtCent).toBe(700)
+    expect(bericht.uebergabeSummeCent).toBe(700)
+  })
+
+  it('liest eine Fassung 4 ohne Pauschale als Summe 0 und leere Liste', () => {
+    const bericht = berichtDatenAusRoh({
+      ...BERICHT_ROH,
+      schema_version: 4,
+      uebergabe_abschluss_cent: 700, uebergabe_zwischen_cent: 0, zwischenuebergaben: [],
+      pauschale_summe_cent: 0,
+      pauschalen: [],
+    })
+
+    expect(bericht.pauschaleSummeCent).toBe(0)
+    expect(bericht.pauschalen).toEqual([])
   })
 
   it('macht aus einer unbekannten Anlassart in Fassung 3 keinen Anlass und meldet es genau einmal', () => {
@@ -157,5 +222,12 @@ describe('anlassHinweis und berichtHinweise', () => {
       'Eine Abrechnung war ein Test oder eine Übung. Sie zählt in den Summen mit.',
     ])
     expect(berichtHinweise({ hinweise: ['A'], kassenabschluesse: [] })).toEqual(['A'])
+  })
+})
+
+describe('Spaltenköpfe und Leersatz der Pauschalen', () => {
+  it('stehen wörtlich fest', () => {
+    expect(MONAT_KOPF_PAUSCHALEN).toEqual(['Gebucht am', 'Feier am', 'Betrag', 'Person', 'Kommentar'])
+    expect(MONAT_LEER_PAUSCHALEN).toBe('In diesem Monat wurde keine Pauschale für eine Feier gebucht')
   })
 })

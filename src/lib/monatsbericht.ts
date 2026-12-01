@@ -98,6 +98,20 @@ export interface MonatsberichtZwischenuebergabe {
   nachtraeglich: boolean
 }
 
+/**
+ * Eine Pauschale fuer eine Feier (Spez 3.52), ab Fassung 4. Sie zaehlt im
+ * Monat ihrer Buchung (gebuchtAm); feierAm ist nur eine Angabe und darf in
+ * einem anderen Monat liegen, auch in der Zukunft.
+ */
+export interface MonatsberichtPauschale {
+  bargeldBewegungId: string
+  gebuchtAm: string
+  feierAm: string
+  betragCent: number
+  person: string
+  kommentar: string | null
+}
+
 /** Spiegelbild des jsonb-Schemas aus dem Entwurf, Teil 1. */
 export interface MonatsberichtDaten {
   schemaVersion: number
@@ -139,6 +153,15 @@ export interface MonatsberichtDaten {
   uebergabeZwischenCent: number
   /** Leer bei einem Bericht der Fassung 1. */
   zwischenuebergaben: MonatsberichtZwischenuebergabe[]
+  /**
+   * Die Summe der Pauschalen des Monats (Spez 3.52). NULL BIS FASSUNG 3, nie
+   * 0: Damals gab es keine Pauschale, und ein Bericht zeigt nie, was er beim
+   * Erzeugen nicht kannte. Wer sie zeigt, laesst die Zeile bei null weg. Sie
+   * steckt weder im Umsatz noch in den Tresorsummen.
+   */
+  pauschaleSummeCent: number | null
+  /** Aufsteigend nach gebuchtAm. Leer bis Fassung 3. */
+  pauschalen: MonatsberichtPauschale[]
   bestandsveraenderung: MonatsberichtBestandsZeile[]
   hinweise: string[]
 }
@@ -226,6 +249,16 @@ export interface BerichtDatenRoh {
     kommentar: string | null
     nachtraeglich: boolean
   }[]
+  /** ERST AB schema_version 4 (Spez 3.52). */
+  pauschale_summe_cent?: number
+  pauschalen?: {
+    bargeld_bewegung_id: string
+    gebucht_am: string
+    feier_am: string
+    betrag_cent: number
+    person: string
+    kommentar: string | null
+  }[]
   bestandsveraenderung: { artikel_id: string; artikel_bezeichnung: string; menge_veraendert: number }[]
   hinweise: string[]
 }
@@ -273,6 +306,11 @@ function anlassAusRoh(
  */
 export function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
   const alt = roh.schema_version < 2
+  // DIE DRITTE VERSIONSWEICHE (Spez 3.52). Erst Fassung 4 kennt die Pauschale.
+  // Fassung 1 bis 3 bleiben ohne, auch wenn ein Schluessel dabeistuende: Zu
+  // ihrer Zeit gab es keine Pauschale, und eine „0,00 €“ behauptete, man habe
+  // nachgesehen. Deshalb null statt 0, und jede Anzeige laesst die Zeile weg.
+  const mitPauschale = roh.schema_version >= 4
 
   return {
     schemaVersion: roh.schema_version,
@@ -318,6 +356,17 @@ export function berichtDatenAusRoh(roh: BerichtDatenRoh): MonatsberichtDaten {
           kommentar: u.kommentar,
           nachtraeglich: u.nachtraeglich,
         })),
+    pauschaleSummeCent: mitPauschale ? (roh.pauschale_summe_cent ?? 0) : null,
+    pauschalen: mitPauschale
+      ? (roh.pauschalen ?? []).map((p) => ({
+          bargeldBewegungId: p.bargeld_bewegung_id,
+          gebuchtAm: p.gebucht_am,
+          feierAm: p.feier_am,
+          betragCent: p.betrag_cent,
+          person: p.person,
+          kommentar: p.kommentar,
+        }))
+      : [],
     bestandsveraenderung: roh.bestandsveraenderung.map((b) => ({
       artikelId: b.artikel_id,
       artikelBezeichnung: b.artikel_bezeichnung,
@@ -372,10 +421,12 @@ export const MONAT_KOPF_ABRECHNUNGEN: readonly string[] =
   ['Zeitraum', 'Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor', 'Merkmale']
 export const MONAT_KOPF_ZWISCHENUEBERGABEN: readonly string[] =
   ['Übergeben am', 'Betrag', 'Person', 'Bemerkung']
+export const MONAT_KOPF_PAUSCHALEN: readonly string[] = ['Gebucht am', 'Feier am', 'Betrag', 'Person', 'Kommentar']
 export const MONAT_KOPF_BESTAND: readonly string[] = ['Getränk', 'Veränderung']
 
 export const MONAT_LEER_VERKAUF = 'In diesem Monat wurde nichts verkauft.'
 export const MONAT_LEER_LIEFERUNGEN = 'Keine Einkäufe in diesem Monat'
 export const MONAT_LEER_ABRECHNUNGEN = 'Keine Abrechnungen in diesem Monat'
 export const MONAT_LEER_ZWISCHENUEBERGABEN = 'Zwischendurch wurde kein Geld in den Tresor gegeben'
+export const MONAT_LEER_PAUSCHALEN = 'In diesem Monat wurde keine Pauschale für eine Feier gebucht'
 export const MONAT_LEER_BESTAND = 'Keine Bestandsveränderung in diesem Monat'

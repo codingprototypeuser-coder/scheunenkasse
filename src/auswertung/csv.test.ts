@@ -93,6 +93,7 @@ describe('monatsabschlussCsv', () => {
       uebergabeAbschlussCent: 7950,
       uebergabeZwischenCent: 0,
       zwischenuebergaben: [],
+      pauschaleSummeCent: null, pauschalen: [],
       bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: -12 }],
       hinweise: ['Ein Wareneingang wurde in einem anderen Monat erfasst.'],
     },

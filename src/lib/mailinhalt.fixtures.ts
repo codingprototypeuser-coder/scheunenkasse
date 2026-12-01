@@ -25,6 +25,8 @@ export const NAME_GELDEINTRAG = 'Bodo Wiltfang'
 
 export const APP_URL = 'https://kasse.example.org'
 
+export const PAUSCHALE_KOMMENTAR = 'Geburtstag Jana'
+
 /** Die Abrechnung aus dem Brief: 27.11.2026, 23:10 in Berlin, es fehlen 150 Cent. */
 export const DATEN_ABRECHNUNG = {
   abrechnung: {
@@ -56,6 +58,7 @@ export const DATEN_ABRECHNUNG = {
       person: NAME_GELDEINTRAG,
       kommentar: 'Eis für die Kühltruhe',
       zweck: 'einkauf',
+      feier_am: null,
     },
     {
       id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0102',
@@ -67,6 +70,21 @@ export const DATEN_ABRECHNUNG = {
       person: NAME_MIT_FREMDEN_ZEICHEN,
       kommentar: null,
       zweck: null,
+      feier_am: null,
+    },
+    {
+      // Eine Pauschale (Spez 3.52): heute gebucht, die Feier erst im Dezember.
+      // Das Datum der Feier ist nur eine Angabe; gezaehlt wird nach gebucht_am.
+      id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0104',
+      typ: 'pauschale',
+      betrag_cent: 7000,
+      gebucht_am: '2026-11-27T18:00:00+00:00',
+      uebergeben_am: null,
+      nachtraeglich: false,
+      person: NAME_GELDEINTRAG,
+      kommentar: PAUSCHALE_KOMMENTAR,
+      zweck: null,
+      feier_am: '2026-12-06T17:00:00+00:00',
     },
     {
       id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0103',
@@ -78,6 +96,7 @@ export const DATEN_ABRECHNUNG = {
       person: NAME_GELDEINTRAG,
       kommentar: null,
       zweck: null,
+      feier_am: null,
     },
   ],
 } satisfies AbrechnungDatenRoh
@@ -169,6 +188,26 @@ export const BERICHT_V3 = {
   hinweise: ['Für 2 Getränke fehlt der Einkaufspreis.'],
 } satisfies BerichtDatenRoh
 
+/**
+ * Fassung 4 (Spez 3.52): dazu die Pauschalen des Monats. Gebucht im November,
+ * gefeiert im Dezember; sie zaehlt im Monat der Buchung.
+ */
+export const BERICHT_V4 = {
+  ...BERICHT_V3,
+  schema_version: 4,
+  pauschale_summe_cent: 7000,
+  pauschalen: [
+    {
+      bargeld_bewegung_id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0104',
+      gebucht_am: '2026-11-27T18:00:00+00:00',
+      feier_am: '2026-12-06T17:00:00+00:00',
+      betrag_cent: 7000,
+      person: NAME_GELDEINTRAG,
+      kommentar: PAUSCHALE_KOMMENTAR,
+    },
+  ],
+} satisfies BerichtDatenRoh
+
 function monatsabrechnung(version: number, bericht: BerichtDatenRoh, begruendung: string | null): MonatsabrechnungDatenRoh {
   return {
     monatsabrechnung: {
@@ -182,15 +221,18 @@ function monatsabrechnung(version: number, bericht: BerichtDatenRoh, begruendung
   }
 }
 
-/** Erste Erzeugung, Bericht in Fassung 3. */
+/** Erste Erzeugung, Bericht in Fassung 3. Bleibt der Altfall ohne Pauschale. */
 export const DATEN_MONAT = monatsabrechnung(1, BERICHT_V3, null)
 /** Zweite Erzeugung mit Begruendung. */
 export const DATEN_MONAT_NEU = monatsabrechnung(2, BERICHT_V3, 'Eine Lieferung kam nachträglich dazu.')
-/** Die drei Fassungen von bericht_daten, je als erste Erzeugung. */
+/** Erste Erzeugung, Bericht in Fassung 4 (mit Pauschale). */
+export const DATEN_MONAT_V4 = monatsabrechnung(1, BERICHT_V4, null)
+/** Die vier Fassungen von bericht_daten, je als erste Erzeugung. */
 export const DATEN_MONAT_FASSUNGEN: readonly MonatsabrechnungDatenRoh[] = [
   monatsabrechnung(1, BERICHT_V1, null),
   monatsabrechnung(1, BERICHT_V2, null),
   monatsabrechnung(1, BERICHT_V3, null),
+  DATEN_MONAT_V4,
 ]
 
 export const MAIL_MONAT = {

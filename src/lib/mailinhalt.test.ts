@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { BESTAETIGUNG_WARTET_SATZ } from './anlass.ts'
-import { BARGELD_LEER, BARGELD_TITEL, UEBERGABE_NEGATIV_SATZ } from './bargeldtext.ts'
+import { BARGELD_LEER, BARGELD_TITEL, PAUSCHALEN_TITEL, UEBERGABE_NEGATIV_SATZ } from './bargeldtext.ts'
 import {
   DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, MailinhaltFehler, POSTFACH_FEHLT, mailinhalt, versandfehlerSatz,
 } from './mailinhalt.ts'
 import type { AbgeholteMail, Blatt, Mailinhalt, Teil } from './mailinhalt.ts'
 import {
-  APP_URL, BERICHT_V1, BERICHT_V2, DATEN_ABRECHNUNG, DATEN_MONAT, DATEN_MONAT_FASSUNGEN, DATEN_MONAT_NEU,
-  MAIL_ABRECHNUNG, MAIL_MONAT, MAIL_TEST, NAME_GELDEINTRAG, NAME_MIT_FREMDEN_ZEICHEN, NAME_MITGEZAEHLT,
+  APP_URL, BERICHT_V1, BERICHT_V2, BERICHT_V4, DATEN_ABRECHNUNG, DATEN_MONAT, DATEN_MONAT_FASSUNGEN, DATEN_MONAT_NEU,
+  DATEN_MONAT_V4, MAIL_ABRECHNUNG, MAIL_MONAT, MAIL_TEST, NAME_GELDEINTRAG, NAME_MIT_FREMDEN_ZEICHEN, NAME_MITGEZAEHLT,
+  PAUSCHALE_KOMMENTAR,
 } from './mailinhalt.fixtures.ts'
-import { MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_LEER_LIEFERUNGEN } from './monatsbericht.ts'
+import {
+  MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN,
+} from './monatsbericht.ts'
 
 // Das geschuetzte Leerzeichen vor dem Euro (Intl, siehe money.ts), hier ohne
 // Escape geschrieben, damit kein Werkzeug es unterwegs ersetzt.
@@ -220,6 +223,7 @@ describe('Blatt der Abrechnung', () => {
       zeilen: [
         ['27.11.2026, 22:00', 'Geld entnommen · Einkauf', `20,00${NBSP}€`, NAME_GELDEINTRAG, 'Eis für die Kühltruhe'],
         ['27.11.2026, 20:30 · übergeben am 27.11.2026, 20:00 · nachgetragen', 'An den Tresor', `50,00${NBSP}€`, NAME_MIT_FREMDEN_ZEICHEN, ''],
+        ['27.11.2026, 19:00 · Feier am 06.12.2026, 18:00', 'Pauschale für eine Feier', `70,00${NBSP}€`, NAME_GELDEINTRAG, PAUSCHALE_KOMMENTAR],
         ['27.11.2026, 17:30', 'Geld eingelegt', `10,00${NBSP}€`, NAME_GELDEINTRAG, ''],
       ],
     }])
@@ -232,6 +236,25 @@ describe('Blatt der Abrechnung', () => {
     const [tabelle] = abschnitt(blattVon(mailinhalt(abrechnungMit({}, [eintrag]), APP_URL)), BARGELD_TITEL)
     if (tabelle?.art !== 'tabelle') throw new Error('Keine Tabelle')
     expect(tabelle.zeilen[0]?.[1]).toBe('Geld entnommen · getraenke')
+  })
+
+  it('liest einen Geldeintrag ohne Schlüssel feier_am, den alten Datenstand (Review Focus 4)', () => {
+    // Woertlich gebaut, damit wirklich kein Schluessel feier_am dabeisteht.
+    const alt = {
+      id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0199',
+      typ: 'einlage',
+      betrag_cent: 1000,
+      gebucht_am: '2026-11-27T16:30:00+00:00',
+      uebergeben_am: null,
+      nachtraeglich: false,
+      person: NAME_GELDEINTRAG,
+      kommentar: 'Wechselgeld',
+      zweck: null,
+    }
+    expect('feier_am' in alt).toBe(false)
+    const [tabelle] = abschnitt(blattVon(mailinhalt(abrechnungMit({}, [alt]), APP_URL)), BARGELD_TITEL)
+    if (tabelle?.art !== 'tabelle') throw new Error('Keine Tabelle')
+    expect(tabelle.zeilen).toEqual([['27.11.2026, 17:30', 'Geld eingelegt', `10,00${NBSP}€`, NAME_GELDEINTRAG, 'Wechselgeld']])
   })
 
   it('sagt den Leersatz der Abrechnungsseite, wenn kein Bargeld bewegt wurde', () => {
@@ -331,15 +354,74 @@ describe('Blatt der Monatsabrechnung', () => {
       .toEqual([{ art: 'satz', text: 'Keine Abrechnungen in diesem Monat' }])
   })
 
+  it('nennt in Fassung 3 weder Summenzeile noch Abschnitt der Pauschalen', () => {
+    expect(blatt.abschnitte.map((a) => a.ueberschrift)).not.toContain(PAUSCHALEN_TITEL)
+    expect(paare(abschnitt(blatt, 'Summen')).map(([n]) => n)).not.toContain(PAUSCHALEN_TITEL)
+    expect(JSON.stringify(blatt)).not.toContain('Pauschale')
+  })
+
   it('benennt die Datei nach Monat und ab der zweiten Erzeugung nach Nummer', () => {
     expect(mailinhalt(MAIL_MONAT, APP_URL).anhang?.dateiname).toBe('Monatsabrechnung-2026-11.pdf')
     expect(mailinhalt(mitDaten(MAIL_MONAT, DATEN_MONAT_NEU), APP_URL).anhang?.dateiname).toBe('Monatsabrechnung-2026-11-2.pdf')
   })
 })
 
+describe('Blatt der Monatsabrechnung in Fassung 4 (Spez 3.52)', () => {
+  const blatt = blattVon(mailinhalt(mitDaten(MAIL_MONAT, DATEN_MONAT_V4), APP_URL))
+
+  it('nennt die Pauschalen in den Summen nach dem Verdienst', () => {
+    expect(paare(abschnitt(blatt, 'Summen'))).toEqual([
+      ['Umsatz gesamt', `456,00${NBSP}€`],
+      ['Verdienst gesamt', `210,00${NBSP}€`],
+      [PAUSCHALEN_TITEL, `70,00${NBSP}€`],
+      ['Bei der Abrechnung in den Tresor', `68,50${NBSP}€`],
+      ['Zwischendurch in den Tresor', `50,00${NBSP}€`],
+      ['Insgesamt in den Tresor', `118,50${NBSP}€`],
+    ])
+    expect(PAUSCHALEN_TITEL).toBe('Pauschalen für Feiern')
+  })
+
+  it('setzt den Abschnitt der Pauschalen zwischen Abrechnungen und Einkäufe', () => {
+    expect(blatt.abschnitte.map((a) => a.ueberschrift))
+      .toEqual(['Hinweise', 'Summen', 'Abrechnungen', PAUSCHALEN_TITEL, 'Einkäufe'])
+  })
+
+  it('listet jede Pauschale mit Buchungszeit, Feier, Betrag, Person und Kommentar', () => {
+    expect(abschnitt(blatt, PAUSCHALEN_TITEL)).toEqual([{
+      art: 'tabelle',
+      kopf: [...MONAT_KOPF_PAUSCHALEN],
+      zeilen: [['27.11.2026, 19:00', '06.12.2026, 18:00', `70,00${NBSP}€`, NAME_GELDEINTRAG, PAUSCHALE_KOMMENTAR]],
+    }])
+  })
+
+  it('setzt einen fehlenden Kommentar als leere Zelle', () => {
+    const ohne = mitDaten(MAIL_MONAT, {
+      monatsabrechnung: {
+        ...DATEN_MONAT_V4.monatsabrechnung,
+        bericht_daten: { ...BERICHT_V4, pauschalen: [{ ...BERICHT_V4.pauschalen[0], kommentar: null }] },
+      },
+    })
+    const [tabelle] = abschnitt(blattVon(mailinhalt(ohne, APP_URL)), PAUSCHALEN_TITEL)
+    if (tabelle?.art !== 'tabelle') throw new Error('Keine Tabelle')
+    expect(tabelle.zeilen[0]?.[4]).toBe('')
+  })
+
+  it('sagt den Leersatz, wenn im Monat keine Pauschale gebucht wurde', () => {
+    const leer = mitDaten(MAIL_MONAT, {
+      monatsabrechnung: {
+        ...DATEN_MONAT_V4.monatsabrechnung,
+        bericht_daten: { ...BERICHT_V4, pauschale_summe_cent: 0, pauschalen: [] },
+      },
+    })
+    const leerBlatt = blattVon(mailinhalt(leer, APP_URL))
+    expect(abschnitt(leerBlatt, PAUSCHALEN_TITEL)).toEqual([{ art: 'satz', text: MONAT_LEER_PAUSCHALEN }])
+    expect(paare(abschnitt(leerBlatt, 'Summen'))).toContainEqual([PAUSCHALEN_TITEL, `0,00${NBSP}€`])
+  })
+})
+
 describe('Review Focus 4: alte Fassungen und fehlende Werte', () => {
-  it('ergibt fuer bericht_daten der Fassungen 1, 2 und 3 kein null, NaN oder undefined', () => {
-    expect(DATEN_MONAT_FASSUNGEN.map((d) => d.monatsabrechnung.bericht_daten.schema_version)).toEqual([1, 2, 3])
+  it('ergibt fuer bericht_daten der Fassungen 1 bis 4 kein null, NaN oder undefined', () => {
+    expect(DATEN_MONAT_FASSUNGEN.map((d) => d.monatsabrechnung.bericht_daten.schema_version)).toEqual([1, 2, 3, 4])
     for (const daten of DATEN_MONAT_FASSUNGEN) {
       const inhalt = mailinhalt(mitDaten(MAIL_MONAT, daten), APP_URL)
       expect(inhalt.anhang).not.toBeNull()
@@ -388,6 +470,8 @@ describe('Unlesbare Daten', () => {
     ['Zeitpunkt unlesbar', abrechnungMit({ abgeschlossen_am: 'gestern' })],
     ['ohne abgerechnet_von', abrechnungMit({ abgerechnet_von: undefined })],
     ['Geldeintrag mit unbekanntem Typ', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], typ: 'spende' }])],
+    ['Geldeintrag mit Typ unbekannt', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], typ: 'unbekannt' }])],
+    ['Geldeintrag mit Datum der Feier, das kein Zeitpunkt ist', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], feier_am: 'Samstag' }])],
     ['Geldeintrag mit Zweck, der kein Text ist', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], zweck: 3 }])],
     ['Geldeintrag ohne Betrag', abrechnungMit({}, [{ ...DATEN_ABRECHNUNG.geldeintraege[0], betrag_cent: null }])],
     ['bericht_daten kein Objekt', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, bericht_daten: 'x' } })],
@@ -398,6 +482,18 @@ describe('Unlesbare Daten', () => {
       monatsabrechnung: {
         ...DATEN_MONAT.monatsabrechnung,
         bericht_daten: { ...BERICHT_V1, wareneingaenge: [{ ...BERICHT_V1.wareneingaenge[0], lieferant_bezeichnung: undefined }] },
+      },
+    })],
+    ['Pauschale ohne Person', mitDaten(MAIL_MONAT, {
+      monatsabrechnung: {
+        ...DATEN_MONAT_V4.monatsabrechnung,
+        bericht_daten: { ...BERICHT_V4, pauschalen: [{ ...BERICHT_V4.pauschalen[0], person: undefined }] },
+      },
+    })],
+    ['Pauschale mit Kommentar, der kein Text ist', mitDaten(MAIL_MONAT, {
+      monatsabrechnung: {
+        ...DATEN_MONAT_V4.monatsabrechnung,
+        bericht_daten: { ...BERICHT_V4, pauschalen: [{ ...BERICHT_V4.pauschalen[0], kommentar: 3 }] },
       },
     })],
     ['monat unlesbar', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, monat: '2026-13' } })],
