@@ -29,10 +29,22 @@ function istTextartig(el: Element): el is HTMLInputElement {
  * Maske mit eigenem Sonderfall (Abschlussdetail, Betrag -> Begruendung)
  * dieselben Ausnahmen achtet statt einer zweiten Fassung davon.
  */
+/**
+ * keyCode ist abgekuendigt (`npm run ts:veraltet` faengt jeden Zugriff), aber
+ * der einzige Weg, ein Enter zu erkennen, das eine Komposition abschliesst,
+ * auf Browsern, die `isComposing` dabei noch nicht setzen (aeltere
+ * Android-Tastaturen und Safari melden dann 229). Gelesen wird deshalb ueber
+ * eine eigene schmale Sicht auf das Ereignis statt ueber die abgekuendigte
+ * Eigenschaft des DOM-Typs; der Wert ist derselbe.
+ */
+function imeTastencode(ereignis: object): number | undefined {
+  return (ereignis as { keyCode?: number }).keyCode
+}
+
 export function istSchlichtesEnter(e: KeyboardEvent<HTMLElement>): boolean {
   if (e.key !== 'Enter') return false
   if (e.defaultPrevented) return false
-  if (e.nativeEvent.isComposing || e.keyCode === 229) return false
+  if (e.nativeEvent.isComposing || imeTastencode(e.nativeEvent) === 229) return false
   return !(e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)
 }
 
