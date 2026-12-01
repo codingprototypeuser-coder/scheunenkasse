@@ -21,7 +21,11 @@ dist/
 # Zugaenge gehoeren in einen Passwortspeicher. docs/runbook.md beschreibt nur,
 # WO sie liegen, nie WAS sie sind.
 ae_localdocs/
-.claude/
+.claude/*
+# Ausnahme: Skills sind Arbeitsanweisungen und Skripte ohne Zugaenge und
+# sollen fuer jede Sitzung und jeden Agenten gleich sein (Skill
+# android-emulator, 01.12.2026). Einstellungen und Worktrees bleiben lokal.
+!.claude/skills/
 
 # Testartefakte
 coverage/
