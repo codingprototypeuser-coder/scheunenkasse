@@ -381,9 +381,11 @@ auf ausdrückliches Wort des Projektinhabers:
    `kassenzettel-lesen` bleibt, wie sie ist.
 2. **`db push` nach prod** nach „Eine Etappe nach prod bringen“, mit den
    Versionen `20261201130000` (nur der Enum-Wert) und `20261201130100`. In
-   prod liegen beide gleichzeitig an. Ob die CLI jede Datei in einer eigenen
-   Transaktion einspielt, ist **nicht gemessen**; in dev lief A allein, vor
-   B. **Rückfall:** Scheitert der gemeinsame Push mit `55P04` („unsafe use of
+   prod lagen beide gleichzeitig an. **Gemessen am 01.12.2026 in prod** (CLI
+   3.4.0): Im gemeinsamen Push lief B ohne `55P04` durch, A war
+   also vorher festgeschrieben: Die CLI spielt jede Datei in einer eigenen
+   Transaktion ein. In dev lief A allein, vor B. **Rückfall,** falls eine spätere
+   CLI das ändert: Scheitert der gemeinsame Push mit `55P04` („unsafe use of
    new value“), wird B beiseitegelegt (aus dem Ordner
    `supabase/migrations/` verschoben), A allein gepusht, B zurückgelegt und
    gepusht. Vor dem Push von A allein mit `migration list` lesen, ob A
