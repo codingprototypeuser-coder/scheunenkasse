@@ -6,10 +6,20 @@
 -- Danach die Rollensimulation: 'benutzer' (Anna) darf auf keiner der drei
 -- Tabellen schreiben, 'verwalter' (Anna, fuer die Dauer eines Blocks
 -- angehoben — in dev gibt es kein eigenes Verwalter-Testkonto, siehe
--- README.md "Die Testkonten in dev") schon, mit zwei Ausnahmen, die
--- adversarial mitgeprueft werden: NIE ueber preisliste_position auf die
--- Standardliste, und in preisliste_uebersteuerung NIE mit einem fremden
--- nutzer_id.
+-- README.md "Die Testkonten in dev") auf preisliste und
+-- preisliste_uebersteuerung schon, in preisliste_uebersteuerung aber NIE mit
+-- einem fremden nutzer_id.
+--
+-- preisliste_position seit Spez 3.54 (Migration 20261201150000): Policy
+-- preisliste_position_anlegen und Insert-Spaltenrecht sind fuer
+-- authenticated entzogen. Festpreise schreibt nur noch
+-- public.festpreise_speichern, die Normalen Preise public.artikel_speichern.
+-- Die drei Direktinserts unten enden deshalb alle mit 42501, und zwar aus der
+-- RECHTESCHICHT (kein Insert-Recht), nicht mehr aus der Policy. Dieselbe
+-- Zahl 42501 hiess hier frueher "Policy lehnt ab" (Rolle benutzer,
+-- Standardliste); sie belegt jetzt nur noch das fehlende Recht. Die
+-- fachlichen Ablehnungen (SK002 fuer benutzer, SK142 fuer die Standardliste,
+-- SK143 fuer eine ausgeblendete Liste) prueft 262 an festpreise_speichern.
 -- ---------------------------------------------------------------------------
 
 begin;
@@ -38,8 +48,9 @@ insert into tap (zeile) select ok(
   'ist_standard bleibt beim Aendern ueber Spaltenrechte unschreibbar');
 
 insert into tap (zeile) select ok(
-  has_any_column_privilege('authenticated', 'public.preisliste_position', 'INSERT'),
-  'authenticated darf preisliste_position anlegen');
+  not has_any_column_privilege('authenticated', 'public.preisliste_position', 'INSERT'),
+  'authenticated darf preisliste_position NICHT direkt anlegen (Spez 3.54): Festpreise nur ueber '
+  'festpreise_speichern, Normale Preise nur ueber artikel_speichern');
 insert into tap (zeile) select ok(
   not has_any_column_privilege('authenticated', 'public.preisliste_position', 'UPDATE'),
   'preisliste_position bleibt append-only: kein UPDATE');
@@ -135,7 +146,8 @@ insert into tap (zeile) select is(
   'die Rolle benutzer darf keine Sonderliste anlegen');
 insert into tap (zeile) select is(
   (select code from sicht where wer = 'anna' and was = 'position_insert'), '42501',
-  'die Rolle benutzer darf keine Preisposition anlegen');
+  'die Rolle benutzer darf keine Preisposition anlegen (seit Spez 3.54 fehlt authenticated das '
+  'Insert-Recht ganz; die Rollenpruefung SK002 traegt festpreise_speichern, 262)');
 insert into tap (zeile) select is(
   (select code from sicht where wer = 'anna' and was = 'uebersteuerung_insert'), '42501',
   'die Rolle benutzer darf keine Uebersteuerung anlegen');
@@ -149,11 +161,11 @@ insert into tap (zeile) select is(
 -- Suite rot — siehe die Projekt-Erinnerung
 -- [[scheunenkasse-rolle-anheben-macht-pgtap-rot]]).
 --
--- Zwei adversarial gepruefte Faelle direkt mit: NIE ueber
--- preisliste_position auf die Standardliste (deren Preise bleiben Sache von
--- public.artikel_speichern), und in preisliste_uebersteuerung NIE mit einem
+-- Adversarial mitgeprueft: in preisliste_uebersteuerung NIE mit einem
 -- fremden nutzer_id (eine Anordnung im Namen einer anderen Person waere ein
--- falsches Protokoll).
+-- falsches Protokoll). Auf preisliste_position schreibt seit Spez 3.54 auch
+-- ein Verwalter nicht mehr direkt, weder auf die Standardliste noch auf eine
+-- aktive Festpreisliste (Kopf dieser Datei).
 -- ---------------------------------------------------------------------------
 
 do $verwalter$
@@ -247,10 +259,12 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select code from sicht where wer = 'verwalter' and was = 'position_standard'), '42501',
   'auch ein Verwalter darf NIE ueber preisliste_position auf die Standardliste schreiben — '
-  'deren Preise bleiben Sache von public.artikel_speichern');
+  'deren Preise bleiben Sache von public.artikel_speichern (seit Spez 3.54 aus fehlendem '
+  'Insert-Recht; SK142 an festpreise_speichern prueft 262)');
 insert into tap (zeile) select is(
-  (select code from sicht where wer = 'verwalter' and was = 'position_sonder'), 'kein Fehler',
-  'auf eine aktive Sonderliste darf ein Verwalter schreiben');
+  (select code from sicht where wer = 'verwalter' and was = 'position_sonder'), '42501',
+  'auch auf eine aktive Festpreisliste schreibt ein Verwalter seit Spez 3.54 nicht mehr direkt '
+  '(kein Insert-Recht); Festpreise setzt nur festpreise_speichern');
 insert into tap (zeile) select is(
   (select code from sicht where wer = 'verwalter' and was = 'uebersteuerung_fremd'), '42501',
   'nutzer_id muss das EIGENE Profil sein — eine Anordnung im Namen einer anderen Person wird abgewiesen');
