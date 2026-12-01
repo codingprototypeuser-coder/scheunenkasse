@@ -181,11 +181,14 @@ export function Einkauf({ client }: { client: Kassenclient }) {
     if (zustand.laedtNach) return
     setFilter({})
     setAngewandt({})
+    // Spez 3.58: leert auch eine halbe Eingabe in den Datumsfeldern samt Satz.
+    setZuruecksetzung((n) => n + 1)
     zustand.neuLaden()
   }
 
   const gefiltert = istGesetzt(angewandt)
   const [unlesbar, setUnlesbar] = useState({ von: false, bis: false })
+  const [zuruecksetzung, setZuruecksetzung] = useState(0)
   const datumSatz = unlesbar.von ? unlesbarSatz('Von', 'date') : unlesbar.bis ? unlesbarSatz('Bis', 'date') : null
   const datumSatzId = useId()
 
@@ -294,6 +297,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                   aria-describedby={unlesbar.von ? datumSatzId : undefined}
                   aria-invalid={unlesbar.von}
                   wert={filter.vonDatum ?? ''}
+                  zuruecksetzen={zuruecksetzung}
                   aufAenderung={(wert) => setzeFilter('vonDatum', wert)}
                   aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, von: u }))}
                 />
@@ -306,6 +310,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                   aria-describedby={unlesbar.bis ? datumSatzId : undefined}
                   aria-invalid={unlesbar.bis}
                   wert={filter.bisDatum ?? ''}
+                  zuruecksetzen={zuruecksetzung}
                   aufAenderung={(wert) => setzeFilter('bisDatum', wert)}
                   aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, bis: u }))}
                 />

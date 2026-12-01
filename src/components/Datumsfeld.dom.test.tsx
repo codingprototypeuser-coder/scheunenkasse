@@ -100,4 +100,66 @@ describe('Datumsfeld', () => {
     fireEvent.blur(feld())
     expect(aufUnlesbar).toHaveBeenLastCalledWith(false)
   })
+
+  /*
+   * Spezifikation 3.58: Ein Zuruecksetzen von aussen. Der React-Wert eines
+   * halb ausgefuellten Feldes ist schon '', `wert=''` aendert also nichts, und
+   * React schriebe nichts ins DOM. jsdom kennt die halbe Eingabe nicht; der
+   * Test bildet sie am Element nach: `badInput` bleibt true, bis jemand
+   * `value` schreibt.
+   */
+  function baueMitNeuzeichnen(zuruecksetzen: number, wert = '') {
+    const aufUnlesbar = vi.fn()
+    const knoten = (z: number, w: string) => (
+      <label>
+        Datum
+        <Datumsfeld art="date" wert={w} aufAenderung={vi.fn()} aufUnlesbar={aufUnlesbar} zuruecksetzen={z} />
+      </label>
+    )
+    const { rerender } = render(knoten(zuruecksetzen, wert))
+    return { aufUnlesbar, neu: (z: number, w: string) => rerender(knoten(z, w)) }
+  }
+
+  function halbeEingabe() {
+    const zustand = { halb: true, geschrieben: [] as string[] }
+    Object.defineProperty(feld(), 'validity', { get: () => ({ badInput: zustand.halb }), configurable: true })
+    Object.defineProperty(feld(), 'value', {
+      get: () => '',
+      set: (v: string) => {
+        zustand.geschrieben.push(v)
+        zustand.halb = false
+      },
+      configurable: true,
+    })
+    return zustand
+  }
+
+  it('leert beim Zurücksetzen eine halbe Eingabe und meldet sie als lesbar', () => {
+    const { aufUnlesbar, neu } = baueMitNeuzeichnen(0)
+    const zustand = halbeEingabe()
+    fireEvent.blur(feld())
+    expect(aufUnlesbar).toHaveBeenLastCalledWith(true)
+    neu(1, '')
+    expect(zustand.geschrieben).toEqual([''])
+    expect(aufUnlesbar).toHaveBeenLastCalledWith(false)
+  })
+
+  it('schreibt ohne neuen Schlüssel nichts ins Feld', () => {
+    const { neu } = baueMitNeuzeichnen(0)
+    const zustand = halbeEingabe()
+    neu(0, '')
+    expect(zustand.geschrieben).toEqual([])
+  })
+
+  it('meldet neu, wenn der Wert von außen kommt', () => {
+    const { aufUnlesbar, neu } = baueMitNeuzeichnen(0)
+    let halb = true
+    Object.defineProperty(feld(), 'validity', { get: () => ({ badInput: halb }), configurable: true })
+    fireEvent.blur(feld())
+    expect(aufUnlesbar).toHaveBeenLastCalledWith(true)
+    halb = false
+    neu(0, '2026-11-23')
+    expect(feld().value).toBe('2026-11-23')
+    expect(aufUnlesbar).toHaveBeenLastCalledWith(false)
+  })
 })
