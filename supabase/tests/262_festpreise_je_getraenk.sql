@@ -666,12 +666,14 @@ select pg_temp.ruf('B:' || w || ':' || f, w,
        unnest(array['stand', 'speichern']) with ordinality f (f, j)
  order by i, j;
 
--- Guard vor Form (Spez 3.59): Dieselben Rollen mit einem Auftrag, der die
--- Form verletzt (kein Array). Kaeme die Formpruefung zuerst, stuende hier
--- SK141, und wer nicht darf, erfuehre etwas ueber die erwartete Form.
+-- Guard vor Form (Spez 3.59): Wer angemeldet ist, aber nicht darf, bekommt
+-- einen Auftrag, der die Form verletzt (kein Array). Kaeme die Formpruefung
+-- zuerst, stuende hier SK141, und wer nicht darf, erfuehre etwas ueber die
+-- erwartete Form. anon fehlt mit Absicht: Ihm fehlt das EXECUTE-Recht, die
+-- 42501 kaeme vor jedem Rumpf und sagte nichts ueber die Reihenfolge.
 select pg_temp.ruf('B:' || w || ':form', w,
        pg_temp.speichern(pg_temp.k('liste_s'), '{"kein": "array"}'::jsonb))
-  from unnest(array['anon', 'ohne_profil', 'anna']) w;
+  from unnest(array['ohne_profil', 'anna']) w;
 
 -- Der Direktinsert einer Verwalterin auf eine aktive Festpreisliste: Seit
 -- Migration A fehlt das Recht ganz.
@@ -691,7 +693,7 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select r.code from ruf r where r.schluessel = 'B:' || x.w || ':form'), x.code,
   format('%s bekommt bei falscher Form %s und nicht SK141: der Guard steht vor der Form', x.w, x.code))
-  from (values ('anon', '42501'), ('ohne_profil', 'SK001'), ('anna', 'SK002')) x (w, code);
+  from (values ('ohne_profil', 'SK001'), ('anna', 'SK002')) x (w, code);
 
 insert into tap (zeile) select is(
   (select r.code from ruf r where r.schluessel = 'B:direktinsert'), '42501',
