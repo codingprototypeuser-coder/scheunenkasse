@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Ganzzahlfeld } from './Ganzzahlfeld'
+import type { Eingabetastenhinweis } from './eingabetaste'
 import { GANZZAHL_SATZ, leseGanzzahl } from '../lib/ganzzahl'
 
 /**
@@ -26,12 +27,14 @@ function Huelle({
   disabled,
   className,
   erklaerung,
+  enterKeyHint,
 }: {
   pruefe: (text: string) => string | null
   beschriftung?: string
   disabled?: boolean
   className?: string
   erklaerung?: string
+  enterKeyHint?: Eingabetastenhinweis
 }) {
   const [wert, setWert] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
@@ -47,6 +50,7 @@ function Huelle({
       disabled={disabled}
       className={className}
       erklaerung={erklaerung}
+      enterKeyHint={enterKeyHint}
     />
   )
 }
@@ -58,6 +62,20 @@ function beschreibung(feld: HTMLElement): string {
 }
 
 describe('Ganzzahlfeld — ein Textfeld mit Ziffern-Tastatur (Ruling R99)', () => {
+  it('ohne enterKeyHint kein Attribut', () => {
+    // Das Mengenfeld der Kasse uebergibt nichts, und sein DOM bleibt gleich
+    // (Spez 3.50).
+    render(<Huelle pruefe={() => null} />)
+
+    expect(screen.getByLabelText('Gebindegröße').hasAttribute('enterkeyhint')).toBe(false)
+  })
+
+  it('reicht enterKeyHint durch', () => {
+    render(<Huelle pruefe={() => null} enterKeyHint="next" />)
+
+    expect(screen.getByLabelText('Gebindegröße').getAttribute('enterkeyhint')).toBe('next')
+  })
+
   it('schreibt ohne das Prop nichts Fremdes in die Klassenliste', () => {
     // Die Gegenprobe zum Fall darueber, und sie hat einen konkreten Gegner:
     // Ohne die Vorbelegung `className = ''` stuende in der Liste jeder

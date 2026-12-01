@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import type { ReactNode } from 'react'
+import type { Eingabetastenhinweis } from './eingabetaste'
 
 /**
  * Ein Ganzzahlfeld als TEXTFELD mit Ziffern-Tastatur (Ruling R99).
@@ -54,6 +55,7 @@ export function Ganzzahlfeld({
   disabled,
   className = '',
   erklaerung,
+  enterKeyHint,
 }: {
   beschriftung: string
   /**
@@ -94,6 +96,13 @@ export function Ganzzahlfeld({
    * steht. Ohne das Prop aendert sich nichts.
    */
   erklaerung?: ReactNode
+  /**
+   * Was die Eingabetaste der Bildschirmtastatur anzeigt (Spez 3.50). Geht
+   * unveraendert an das <input>; weggelassen fehlt das Attribut, und das DOM
+   * bleibt, wie es war (die Kasse uebergibt nichts). Den Sprung selbst macht
+   * nicht das Feld, sondern `weiterMitEingabetaste` am Container.
+   */
+  enterKeyHint?: Eingabetastenhinweis
 }) {
   const fehlerId = useId()
   const erklaerungId = useId()
@@ -110,6 +119,7 @@ export function Ganzzahlfeld({
         <input
           type="text"
           inputMode="numeric"
+          enterKeyHint={enterKeyHint}
           // Ein Textfeld, das Zahlen aufnimmt, ist fuer einen Browser ein
           // Kandidat fuer Vorschlaege aus frueheren Formularen. Eine
           // Gebindegroesse von gestern in der Maske von heute waere ein

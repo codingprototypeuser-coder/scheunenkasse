@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { Geldfeld } from './Geldfeld'
+import type { Eingabetastenhinweis } from './eingabetaste'
 
 /**
  * Gemessen wird das VERHALTEN des Feldes, nicht sein Aussehen: dass der
@@ -24,11 +25,13 @@ function Huelle({
   className,
   erklaerung,
   beschriebenVon,
+  enterKeyHint,
 }: {
   disabled?: boolean
   className?: string
   erklaerung?: string
   beschriebenVon?: string
+  enterKeyHint?: Eingabetastenhinweis
 }) {
   const [wert, setWert] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
@@ -44,6 +47,7 @@ function Huelle({
       className={className}
       erklaerung={erklaerung}
       beschriebenVon={beschriebenVon}
+      enterKeyHint={enterKeyHint}
     />
   )
 }
@@ -55,6 +59,19 @@ function beschreibung(feld: HTMLElement): string {
 }
 
 describe('Geldfeld — Text hinein, Cent hinaus', () => {
+  it('ohne enterKeyHint kein Attribut', () => {
+    // Die Kasse uebergibt nichts, und ihr DOM bleibt gleich (Spez 3.50).
+    render(<Huelle />)
+
+    expect(screen.getByLabelText('Gegeben').hasAttribute('enterkeyhint')).toBe(false)
+  })
+
+  it('reicht enterKeyHint durch', () => {
+    render(<Huelle enterKeyHint="next" />)
+
+    expect(screen.getByLabelText('Gegeben').getAttribute('enterkeyhint')).toBe('next')
+  })
+
   it('schreibt ohne das Prop nichts Fremdes in die Klassenliste', () => {
     // Die Gegenprobe zum Fall darueber, und sie hat einen konkreten Gegner:
     // Ohne die Vorbelegung `className = ''` stuende in der Liste jeder

@@ -288,6 +288,16 @@ describe('Bonbereich', () => {
     expect(svg?.getAttribute('aria-hidden')).toBe('true')
   })
 
+  it('Kasse bleibt ohne Eingabetastenhinweis', () => {
+    // Waechter fuer Spez 3.50: Das Mengenfeld bekommt weder Hinweis noch
+    // Handler, und Enter wird dort nicht verhindert.
+    baue(bonMit([PILS_POS]))
+
+    const feld = mengenfeld('Pils 0,5 l')
+    expect(feld.hasAttribute('enterkeyhint')).toBe(false)
+    expect(fireEvent.keyDown(feld, { key: 'Enter' })).toBe(true)
+  })
+
   it('zeigt die Beschriftung des Mengenfeldes nur im Baum, nicht am Bildschirm', () => {
     // Der Name bleibt — 15 Faelle dieser Datei finden das Feld ueber
     // getByLabelText('Menge'), und das gilt weiter. Verborgen ist er, weil

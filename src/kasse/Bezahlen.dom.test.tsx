@@ -269,6 +269,15 @@ describe('Bezahlen', () => {
     expect(feld().value).toBe('')
   })
 
+  it('Kasse bleibt ohne Eingabetastenhinweis', () => {
+    // Waechter fuer Spez 3.50: Die Kasse bekommt weder Hinweis noch Handler.
+    // Enter in „Gegeben“ bleibt die implizite Uebermittlung wie bisher.
+    baue()
+
+    expect(feld().hasAttribute('enterkeyhint')).toBe(false)
+    expect(fireEvent.keyDown(feld(), { key: 'Enter' })).toBe(true)
+  })
+
   it('schickt das Formular ohne die Pruefblase des Browsers ab', () => {
     baue()
 

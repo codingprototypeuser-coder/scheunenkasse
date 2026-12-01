@@ -2,6 +2,7 @@ import { useId } from 'react'
 import type { ReactNode } from 'react'
 import { centAlsDezimal } from '../lib/money'
 import { GELD_SATZ, leseGeldfeld } from './geldwert'
+import type { Eingabetastenhinweis } from './eingabetaste'
 
 /**
  * Ein Geldfeld: Text hinein, Cent hinaus.
@@ -37,6 +38,7 @@ export function Geldfeld({
   beschriebenVon,
   className = '',
   erklaerung,
+  enterKeyHint,
   children,
 }: {
   beschriftung: string
@@ -95,6 +97,13 @@ export function Geldfeld({
    * aendert sich nichts.
    */
   erklaerung?: ReactNode
+  /**
+   * Was die Eingabetaste der Bildschirmtastatur anzeigt (Spez 3.50). Geht
+   * unveraendert an das <input>; weggelassen fehlt das Attribut, und das DOM
+   * bleibt, wie es war (die Kasse uebergibt nichts). Den Sprung selbst macht
+   * nicht das Feld, sondern `weiterMitEingabetaste` am Container.
+   */
+  enterKeyHint?: Eingabetastenhinweis
   children?: ReactNode
 }) {
   /**
@@ -140,6 +149,7 @@ export function Geldfeld({
           // Komma entgegen, und ein Zahlenfeld verwirft sie je nach
           // Gebietsschema des Browsers stillschweigend.
           inputMode="decimal"
+          enterKeyHint={enterKeyHint}
           disabled={disabled}
           // Dieselbe Auskunft fuer das Auge: aria-invalid ist unsichtbar, und
           // ohne Rand saehe eine sehende Kraft nur einen gesperrten Knopf und
