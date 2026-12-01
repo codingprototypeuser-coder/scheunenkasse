@@ -5,7 +5,7 @@ import { useSession } from '../../auth/useSession'
 import { Dialog } from '../../components/Dialog'
 import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Hinweis } from '../../components/Hinweis'
-import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Datumsfeld } from '../../components/Datumsfeld'
 import { Knopf } from '../../components/Knopf'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { Zeilenaktionen } from '../../components/Zeilenaktionen'
@@ -22,6 +22,7 @@ import type { Wiederholungsregel } from '../../preisliste/typen'
 import { Wiederholungsregelfeld } from '../../preisliste/Wiederholungsregelfeld'
 import { regeltext } from '../../preisliste/regeltext'
 import { alsEingabewert, formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../../lib/datetime'
+import { unlesbarSatz } from '../../lib/datumswert'
 import { zuAppError } from '../../lib/errors'
 import { useAsync } from '../../lib/useAsync'
 import type { Zustand } from '../../lib/useAsync'
@@ -96,6 +97,9 @@ interface Entwurf {
   gueltigVon: string
   gueltigBis: string
   wiederholungsregel: Wiederholungsregel | null
+  /** Spez 3.55: zeigt das Feld etwas, das kein lesbarer Zeitpunkt ist? */
+  vonUnlesbar?: boolean
+  bisUnlesbar?: boolean
 }
 
 function entwurfAus(s: Sonderliste): Entwurf {
@@ -182,9 +186,24 @@ const NEUER_ENTWURF: Entwurf = {
  */
 function entwurfVollstaendig(entwurf: Entwurf): boolean {
   if (entwurf.bezeichnung.trim() === '') return false
-  if (entwurf.art === 'fenster') return entwurf.gueltigVon !== '' && entwurf.gueltigBis !== ''
+  if (entwurf.art === 'fenster') return fensterGrund(entwurf) === null
   if (entwurf.art === 'regel') return entwurf.wiederholungsregel !== null
   return true
+}
+
+/**
+ * Warum ein Zeitfenster noch nicht gespeichert werden kann, als Satz unter
+ * den Feldern; null, wenn es passt (Spezifikation 3.55). Vorher stand bei
+ * einem leeren, halb ausgefuellten oder verdrehten Fenster nur ein grauer
+ * Knopf da. Der Vergleich als Zeichenkette ist erst nach der Formatpruefung
+ * richtig: Beide Werte haben dann die Form JJJJ-MM-TTTHH:MM.
+ */
+function fensterGrund(entwurf: Entwurf): string | null {
+  if (entwurf.vonUnlesbar === true) return unlesbarSatz('Von', 'datetime-local')
+  if (entwurf.bisUnlesbar === true) return unlesbarSatz('Bis', 'datetime-local')
+  if (entwurf.gueltigVon === '' || entwurf.gueltigBis === '') return 'Bitte „Von“ und „Bis“ eintragen.'
+  if (entwurf.gueltigBis <= entwurf.gueltigVon) return '„Bis“ muss nach „Von“ liegen.'
+  return null
 }
 
 export function Preislisten({ client }: { client: Kassenclient }) {
@@ -216,6 +235,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   const [aktionFehler, setAktionFehler] = useState<string | null>(null)
 
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
+  const fensterGrundId = useId()
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
 
@@ -911,31 +931,33 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               <>
                 <label className="flex flex-col gap-1">
                   <span>Von</span>
-                  {/* `appearance-none`: iOS Safari nimmt dabei das
-                      eingebaute Kalendersymbol mit (gemessen an
-                      Einkauf.tsx, 19.09.2026), deshalb das eigene daneben. */}
-                  <div className="relative">
-                    <input type="datetime-local"
-                      className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                      value={entwurf.gueltigVon}
-                      onChange={(e) => setEntwurf({ ...entwurf, gueltigVon: e.target.value })} />
-                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                      <Kalendersymbol />
-                    </span>
-                  </div>
+                  <Datumsfeld
+                    art="datetime-local"
+                    aria-describedby={fensterGrund(entwurf) === null ? undefined : fensterGrundId}
+                    aria-invalid={entwurf.vonUnlesbar === true}
+                    wert={entwurf.gueltigVon}
+                    aufAenderung={(wert) => setEntwurf((e) => e && { ...e, gueltigVon: wert })}
+                    aufUnlesbar={(u) => setEntwurf((e) => e && { ...e, vonUnlesbar: u })}
+                  />
                 </label>
                 <label className="flex flex-col gap-1">
                   <span>Bis</span>
-                  <div className="relative">
-                    <input type="datetime-local"
-                      className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                      value={entwurf.gueltigBis}
-                      onChange={(e) => setEntwurf({ ...entwurf, gueltigBis: e.target.value })} />
-                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                      <Kalendersymbol />
-                    </span>
-                  </div>
+                  <Datumsfeld
+                    art="datetime-local"
+                    aria-describedby={fensterGrund(entwurf) === null ? undefined : fensterGrundId}
+                    aria-invalid={entwurf.bisUnlesbar === true}
+                    wert={entwurf.gueltigBis}
+                    aufAenderung={(wert) => setEntwurf((e) => e && { ...e, gueltigBis: wert })}
+                    aufUnlesbar={(u) => setEntwurf((e) => e && { ...e, bisUnlesbar: u })}
+                  />
                 </label>
+                {fensterGrund(entwurf) !== null && (
+                  // Kein role="alert": Der Satz steht schon beim Oeffnen des
+                  // leeren Dialogs da und ist dann ein Grund, kein Fehler.
+                  <p id={fensterGrundId} className="text-sm text-text-schwach">
+                    {fensterGrund(entwurf)}
+                  </p>
+                )}
               </>
             )}
             {entwurf.art === 'regel' && (

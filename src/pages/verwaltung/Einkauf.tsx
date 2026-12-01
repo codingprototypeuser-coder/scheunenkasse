@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Betrag } from '../../components/Betrag'
 import { Filtersymbol } from '../../components/Filtersymbol'
 import { Hinweis } from '../../components/Hinweis'
-import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Datumsfeld } from '../../components/Datumsfeld'
 import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
@@ -16,6 +16,7 @@ import type { Lieferant } from '../../data/lieferant'
 import { ladeLieferungen } from '../../data/wareneingang'
 import type { Lieferung, LieferungsFilter } from '../../einkauf/typen'
 import { artikelName } from '../../lib/artikelname'
+import { unlesbarSatz } from '../../lib/datumswert'
 import { einenMonatVorher, formatiereDatum, heuteBerlin, istKalendertag } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -167,6 +168,10 @@ export function Einkauf({ client }: { client: Kassenclient }) {
    */
   function filtern() {
     if (zustand.laedtNach) return
+    // Spez 3.55: Ein halb ausgefuelltes Datum liefert '' und fiele sonst
+    // still aus dem Filter. Der Satz steht schon seit dem Verlassen des
+    // Feldes; gefiltert wird erst, wenn er weg ist.
+    if (datumSatz !== null) return
     setAngewandt(filter)
     zustand.neuLaden()
   }
@@ -180,6 +185,9 @@ export function Einkauf({ client }: { client: Kassenclient }) {
   }
 
   const gefiltert = istGesetzt(angewandt)
+  const [unlesbar, setUnlesbar] = useState({ von: false, bis: false })
+  const datumSatz = unlesbar.von ? unlesbarSatz('Von', 'date') : unlesbar.bis ? unlesbarSatz('Bis', 'date') : null
+  const datumSatzId = useId()
 
   /*
    * DER EHRLICHE SPALTENKOPF (siehe src/einkauf/typen.ts an `positionen`).
@@ -279,42 +287,28 @@ export function Einkauf({ client }: { client: Kassenclient }) {
             >
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Von</span>
-                <div className="relative">
-                  <input
-                    type="date"
-                    // `appearance-none`: iOS Safari ignoriert `width: 100%`
-                    // bei input[type=date], solange die native Erscheinung
-                    // steht — das Feld haelt sich dann an seine eigene
-                    // Breite statt an den ihm zugeteilten Platz, und "Bis"
-                    // ruecke zu eng heran. Nimmt das eingebaute
-                    // Kalendersymbol mit, deshalb das eigene daneben.
-                    className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                    value={filter.vonDatum ?? ''}
-                    onChange={(e) => {
-                      setzeFilter('vonDatum', e.target.value)
-                    }}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                    <Kalendersymbol />
-                  </span>
-                </div>
+                {/* Datumsfeld: `appearance-none`, weil iOS Safari sonst
+                    `width: 100%` ignoriert und „Bis“ zu eng heranrueckt. */}
+                <Datumsfeld
+                  art="date"
+                  aria-describedby={unlesbar.von ? datumSatzId : undefined}
+                  aria-invalid={unlesbar.von}
+                  wert={filter.vonDatum ?? ''}
+                  aufAenderung={(wert) => setzeFilter('vonDatum', wert)}
+                  aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, von: u }))}
+                />
               </label>
 
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Bis</span>
-                <div className="relative">
-                  <input
-                    type="date"
-                    className="min-h-touch w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                    value={filter.bisDatum ?? ''}
-                    onChange={(e) => {
-                      setzeFilter('bisDatum', e.target.value)
-                    }}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                    <Kalendersymbol />
-                  </span>
-                </div>
+                <Datumsfeld
+                  art="date"
+                  aria-describedby={unlesbar.bis ? datumSatzId : undefined}
+                  aria-invalid={unlesbar.bis}
+                  wert={filter.bisDatum ?? ''}
+                  aufAenderung={(wert) => setzeFilter('bisDatum', wert)}
+                  aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, bis: u }))}
+                />
               </label>
 
               <label className="flex basis-full flex-col gap-1 sm:basis-auto">
@@ -387,6 +381,11 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               >
                 <Filtersymbol />
               </Knopf>
+              {datumSatz !== null && (
+                <p id={datumSatzId} role="alert" className="basis-full text-sm text-gefahr">
+                  {datumSatz}
+                </p>
+              )}
             </div>
           )}
 

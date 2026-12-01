@@ -9,7 +9,7 @@ import { DialogKnoepfe } from '../components/DialogKnoepfe'
 import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
-import { Kalendersymbol } from '../components/Kalendersymbol'
+import { Datumsfeld } from '../components/Datumsfeld'
 import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Teilenknopf } from '../components/Teilenknopf'
@@ -2044,22 +2044,17 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <div className="flex flex-col gap-1">
                 <label className="flex flex-col gap-1">
                   <span>Datum der Feier</span>
-                  <div className="relative">
-                    <input
-                      type="datetime-local"
-                      className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                      aria-describedby={feierHinweisId}
-                      disabled={bucht}
-                      value={entwurf.feierAm}
-                      onChange={(e) => {
-                        if (bargeldFehler === FEIER_FEHLT) setBargeldFehler(null)
-                        setEntwurf({ ...entwurf, feierAm: e.target.value })
-                      }}
-                    />
-                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                      <Kalendersymbol />
-                    </span>
-                  </div>
+                  <Datumsfeld
+                    art="datetime-local"
+                    kasse
+                    aria-describedby={feierHinweisId}
+                    disabled={bucht}
+                    wert={entwurf.feierAm}
+                    aufAenderung={(wert) => {
+                      if (bargeldFehler === FEIER_FEHLT) setBargeldFehler(null)
+                      setEntwurf({ ...entwurf, feierAm: wert })
+                    }}
+                  />
                 </label>
                 <p id={feierHinweisId} className="text-sm text-text-schwach">
                   Gebucht wird das Geld jetzt, die Feier darf auch später sein.
@@ -2172,22 +2167,14 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">
                 <span>Übergeben am</span>
-                {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
-                    Kalendersymbol mit, deshalb das eigene daneben. Hausform aus
-                    Auswertungen.tsx. */}
-                <div className="relative">
-                  <input
-                    type="datetime-local"
-                    className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                    aria-describedby={tresorZeitHinweisId}
-                    disabled={bucht}
-                    value={tresor.uebergebenAm}
-                    onChange={(e) => setTresor({ ...tresor, uebergebenAm: e.target.value })}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                    <Kalendersymbol />
-                  </span>
-                </div>
+                <Datumsfeld
+                  art="datetime-local"
+                  kasse
+                  aria-describedby={tresorZeitHinweisId}
+                  disabled={bucht}
+                  wert={tresor.uebergebenAm}
+                  aufAenderung={(wert) => setTresor({ ...tresor, uebergebenAm: wert })}
+                />
               </label>
               <p id={tresorZeitHinweisId} className="text-sm text-text-schwach">
                 Unverändert gilt die Uhrzeit beim Buchen.

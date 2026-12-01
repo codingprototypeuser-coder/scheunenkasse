@@ -3,7 +3,7 @@ import { Betrag } from '../../components/Betrag'
 import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Hakensymbol } from '../../components/Hakensymbol'
 import { Hinweis } from '../../components/Hinweis'
-import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Datumsfeld } from '../../components/Datumsfeld'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
@@ -187,18 +187,15 @@ export function KassenzettelPruefen({
           <label className="flex flex-col gap-1">
             <span>Einkaufsdatum</span>
             <div className="flex items-center gap-3">
-              <div className="relative">
-                <input
-                  type="date"
-                  aria-describedby={zustand.datumVomZettel ? datumId : undefined}
-                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                  value={zustand.lieferdatum}
-                  onChange={(e) => verteile({ art: 'lieferdatumSetzen', datum: e.target.value })}
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                  <Kalendersymbol />
-                </span>
-              </div>
+              {/* flex-1 min-w-0: ohne sie folgte die Breite dem Browser
+                  (188/173/147 px in Chromium/Firefox/WebKit, Spez 3.55). */}
+              <Datumsfeld
+                art="date"
+                huelleKlasse="min-w-0 flex-1"
+                aria-describedby={zustand.datumVomZettel ? datumId : undefined}
+                wert={zustand.lieferdatum}
+                aufAenderung={(datum) => verteile({ art: 'lieferdatumSetzen', datum })}
+              />
               {/* Spez 3.42: das Datum vom Kassenzettel; geaendert faellt der
                   Haken weg (lieferdatumSetzen setzt datumVomZettel zurueck). */}
               {zustand.datumVomZettel && <Hakensymbol />}

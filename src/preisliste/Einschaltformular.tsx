@@ -1,7 +1,9 @@
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Hinweis } from '../components/Hinweis'
-import { Kalendersymbol } from '../components/Kalendersymbol'
+import { Datumsfeld } from '../components/Datumsfeld'
 import { Knopf } from '../components/Knopf'
+import { unlesbarSatz } from '../lib/datumswert'
 
 /**
  * Das Formular „Einschalten bis …“ (F-43): Fehlersatz, ein frei belegbarer
@@ -19,6 +21,9 @@ import { Knopf } from '../components/Knopf'
  * Wer Festpreise einschaltet, soll das Ende bewusst setzen, statt einen
  * vorgeschlagenen Zeitpunkt blind zu bestaetigen.
  */
+/** Der Grund fuer den gesperrten Knopf, solange „Gilt bis“ leer ist. */
+const GILT_BIS_FEHLT = 'Bitte eintragen, bis wann die Festpreise gelten.'
+
 export function Einschaltformular({
   fehler,
   giltBis,
@@ -52,34 +57,49 @@ export function Einschaltformular({
   /** Was ueber dem Feld steht: ein Sachstand oder die Listenwahl. */
   children?: ReactNode
 }) {
+  // Spez 3.55: Ein halb ausgefuelltes Feld liefert '' wie ein leeres. Ohne
+  // diesen Zustand stand nur ein grauer Knopf da, ohne Grund.
+  const [unlesbar, setUnlesbar] = useState(false)
+  const grundId = useId()
+  const grund = unlesbar
+    ? unlesbarSatz('Gilt bis', 'datetime-local')
+    : giltBis === ''
+      ? GILT_BIS_FEHLT
+      : null
   return (
     <div className="flex flex-col gap-4">
       {fehler !== null && (
         <Hinweis art="fehler" titel="Die Liste wurde nicht eingeschaltet"><p>{fehler}</p></Hinweis>
       )}
       {children}
-      <label className="flex flex-col gap-1">
-        <span>Gilt bis</span>
-        {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
-            Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
-            deshalb das eigene daneben. */}
-        <div className="relative">
-          <input type="datetime-local"
-            className={`min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9 ${knopfKlasse}`}
-            value={giltBis}
-            onChange={(e) => onGiltBis(e.target.value)} />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-            <Kalendersymbol />
-          </span>
-        </div>
-      </label>
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
+          <span>Gilt bis</span>
+          <Datumsfeld
+            art="datetime-local"
+            className={knopfKlasse}
+            aria-describedby={grund === null ? undefined : grundId}
+            aria-invalid={unlesbar}
+            wert={giltBis}
+            aufAenderung={onGiltBis}
+            aufUnlesbar={setUnlesbar}
+          />
+        </label>
+        {grund !== null && (
+          // Der leere Anfang ist kein Fehler (siehe Kopfkommentar), nur ein
+          // Grund fuer den gesperrten Knopf; der unlesbare Wert ist einer.
+          <p id={grundId} role={unlesbar ? 'alert' : undefined} className={`text-sm ${unlesbar ? 'text-gefahr' : 'text-text-schwach'}`}>
+            {grund}
+          </p>
+        )}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <Knopf
           type="button"
           betonung="haupt"
           symbol="einschalten"
           className={knopfKlasse}
-          disabled={giltBis === '' || laeuft || !bereit}
+          disabled={grund !== null || laeuft || !bereit}
           onClick={onEinschalten}
         >
           Einschalten

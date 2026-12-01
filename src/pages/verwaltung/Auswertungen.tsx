@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
-import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Datumsfeld } from '../../components/Datumsfeld'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
 import { gegenzeichnungCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv } from '../../auswertung/csv'
@@ -9,6 +9,7 @@ import { ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons }
 import type { AuswertungArtikelGesamt, AuswertungArtikelZeile } from '../../auswertung/typen'
 import { artikelName } from '../../lib/artikelname'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
+import { unlesbarSatz } from '../../lib/datumswert'
 import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -171,9 +172,15 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   const [sortPreisliste, setSortPreisliste] = useState<Spalte>('umsatz')
   const [sortArtikel, setSortArtikel] = useState<Spalte>('menge')
 
-  const zeitraumLeer = von === '' || bis === ''
-  const zeitraumUngueltig = !zeitraumLeer && von >= bis
-  const zeitraumGueltig = !zeitraumLeer && !zeitraumUngueltig
+  // Spez 3.55: Ein halb ausgefuelltes Feld liefert '' (badInput), ein
+  // fuenf- oder sechsstelliges Jahr einen Wert, der den Zeichenkettenvergleich
+  // unten aushebelt ("20266-…" < "2026-…"). Beides meldet das Feld; der
+  // Vergleich laeuft erst auf zwei lesbaren Werten.
+  const [unlesbar, setUnlesbar] = useState({ von: false, bis: false })
+  const zeitraumUnlesbar = unlesbar.von || unlesbar.bis
+  const zeitraumLeer = !zeitraumUnlesbar && (von === '' || bis === '')
+  const zeitraumUngueltig = !zeitraumUnlesbar && !zeitraumLeer && von >= bis
+  const zeitraumGueltig = !zeitraumUnlesbar && !zeitraumLeer && !zeitraumUngueltig
 
   const zustand = useAsync(async () => {
     if (!zeitraumGueltig) return null
@@ -240,38 +247,35 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
       </div>
 
       <div role="group" aria-label="Zeitraum" className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1">
+        {/* flex-1 min-w-0 wie im Einkauf: Ohne Breite am label war das
+            Feld in WebKit nur 203 px breit (Spez 3.55). */}
+        <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
           <span>Von</span>
-          {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
-              Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
-              deshalb das eigene daneben. */}
-          <div className="relative">
-            <input
-              type="datetime-local"
-              className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-              value={von}
-              onChange={(ereignis) => setVon(ereignis.target.value)}
-            />
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-              <Kalendersymbol />
-            </span>
-          </div>
+          <Datumsfeld
+            art="datetime-local"
+            aria-invalid={unlesbar.von}
+            wert={von}
+            aufAenderung={setVon}
+            aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, von: u }))}
+          />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
           <span>Bis</span>
-          <div className="relative">
-            <input
-              type="datetime-local"
-              className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-              value={bis}
-              onChange={(ereignis) => setBis(ereignis.target.value)}
-            />
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-              <Kalendersymbol />
-            </span>
-          </div>
+          <Datumsfeld
+            art="datetime-local"
+            aria-invalid={unlesbar.bis}
+            wert={bis}
+            aufAenderung={setBis}
+            aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, bis: u }))}
+          />
         </label>
       </div>
+
+      {zeitraumUnlesbar && (
+        <Hinweis art="warnung" titel="Der Zeitraum ist nicht lesbar">
+          <p>{unlesbar.von ? unlesbarSatz('Von', 'datetime-local') : unlesbarSatz('Bis', 'datetime-local')}</p>
+        </Hinweis>
+      )}
 
       {zeitraumLeer && (
         <Hinweis art="info" titel="Bitte einen Zeitraum wählen">

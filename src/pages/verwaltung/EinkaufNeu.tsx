@@ -6,7 +6,7 @@ import { Dateiknopf } from '../../components/Dateiknopf'
 import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Geldfeld } from '../../components/Geldfeld'
 import { Hinweis } from '../../components/Hinweis'
-import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Datumsfeld } from '../../components/Datumsfeld'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
@@ -872,23 +872,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
             <label className="flex flex-col gap-1">
               <span>Einkaufsdatum</span>
-              {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
-                  Kalendersymbol mit (gemessen an Einkauf.tsx, 19.09.2026),
-                  deshalb das eigene daneben. */}
-              <div className="relative">
-                <input
-                  type="date"
-                  disabled={laeuft}
-                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                  value={lieferdatum}
-                  onChange={(e) => {
-                    setLieferdatum(e.target.value)
-                  }}
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                  <Kalendersymbol />
-                </span>
-              </div>
+              <Datumsfeld art="date" disabled={laeuft} wert={lieferdatum} aufAenderung={setLieferdatum} />
             </label>
           </div>
 

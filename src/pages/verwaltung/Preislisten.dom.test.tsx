@@ -849,3 +849,41 @@ describe('Preislisten', () => {
     })
   })
 })
+
+describe('Preislisten: Zeitfenster prüfen (Spez 3.55)', () => {
+  it('nennt den Grund statt nur Speichern zu sperren, wenn „Bis“ nicht nach „Von“ liegt', async () => {
+    await baue()
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest bearbeiten' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const speichern = dialog.getByRole('button', { name: /speichern/i }) as HTMLButtonElement
+    expect(speichern.disabled).toBe(false)
+    expect(dialog.queryByText('„Bis“ muss nach „Von“ liegen.')).toBeNull()
+
+    fireEvent.change(dialog.getByLabelText(/^bis$/i), { target: { value: '2026-08-01T02:00' } })
+    expect(dialog.getByText('„Bis“ muss nach „Von“ liegen.')).toBeDefined()
+    expect(speichern.disabled).toBe(true)
+  })
+
+  it('nennt ein halb ausgefülltes „Von“ beim Verlassen', async () => {
+    await baue()
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest bearbeiten' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const von = dialog.getByLabelText(/^von$/i)
+    Object.defineProperty(von, 'validity', { value: { badInput: true }, configurable: true })
+    fireEvent.change(von, { target: { value: '' } })
+    fireEvent.blur(von)
+    const satz = dialog.getByText(
+      '„Von“ ist kein vollständiger Zeitpunkt. Bitte Datum mit vierstelligem Jahr und Uhrzeit eintragen.',
+    )
+    expect(von.getAttribute('aria-describedby')).toBe(satz.id)
+    expect((dialog.getByRole('button', { name: /speichern/i }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('nennt ein leeres Fenster', async () => {
+    await baue()
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest bearbeiten' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText(/^bis$/i), { target: { value: '' } })
+    expect(dialog.getByText('Bitte „Von“ und „Bis“ eintragen.')).toBeDefined()
+  })
+})

@@ -2,12 +2,16 @@
  * Das Symbol am Datumsfeld: ein Kalenderblatt.
  *
  * Bauform wie Augensymbol.tsx: 20 px auf einem 24er Raster, currentColor,
- * Strichstaerke 2, runde Enden, aria-hidden — das Feld selbst oeffnet den
- * nativen Kalender, das Symbol ist reine Ankuendigung.
+ * Strichstaerke 2, runde Enden, aria-hidden. Das Symbol selbst nimmt keinen
+ * Klick an (pointer-events-none in Datumsfeld.tsx): Der Klick geht durch auf
+ * den unsichtbaren nativen Indikator, den index.css genau darunter legt
+ * (Spezifikation 3.55). Bis dahin lag der Indikator links daneben, und ein
+ * Klick aufs Symbol oeffnete in Chromium und Firefox nichts. In Firefox
+ * blendet index.css das Symbol aus, weil dort das native sichtbar bleibt.
  *
  * EIGENGEZEICHNET UND NICHT DAS NATIVE SYMBOL: `appearance-none` an
  * input[type=date] ist noetig, damit iOS Safari `width: 100%` beachtet
- * (Einkauf.tsx) — es nimmt dabei auch das eingebaute Kalendersymbol mit, ein
+ * (Einkauf.tsx), es nimmt dabei auch das eingebaute Kalendersymbol mit, ein
  * `::-webkit-calendar-picker-indicator` bringt es nicht zurueck (gemessen am
  * Geraet, 19.09.2026). Ohne Props, aus demselben Grund wie Filtersymbol.tsx:
  * kein Umschalter, nur eine Form.

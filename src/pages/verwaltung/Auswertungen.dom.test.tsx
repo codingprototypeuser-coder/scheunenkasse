@@ -579,3 +579,30 @@ describe('Auswertungen', () => {
     expect(screen.getByLabelText('Von')).toBeDefined()
   })
 })
+
+describe('Auswertungen: unlesbare Werte (Spez 3.55)', () => {
+  it('meldet ein sechsstelliges Jahr und lädt nicht, statt den Vergleich zu umgehen', async () => {
+    stelleDatenBereit()
+    zeigeSeite()
+    // Das lange Jahr in „Von“: Als Zeichenkette ist "20266-…" groesser als
+    // "2026-…", der alte Vergleich meldete also einen verdrehten Zeitraum.
+    fireEvent.change(screen.getByLabelText('Von'), { target: { value: '20266-09-05T00:00' } })
+    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-06T00:00' } })
+    await act(async () => {})
+    expect(screen.getByText('Der Zeitraum ist nicht lesbar')).toBeDefined()
+    expect(
+      screen.getByText('„Von“ ist kein vollständiger Zeitpunkt. Bitte Datum mit vierstelligem Jahr und Uhrzeit eintragen.'),
+    ).toBeDefined()
+    expect(screen.queryByText('Der Anfang muss vor dem Ende liegen')).toBeNull()
+    expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
+  })
+
+  it('meldet ein halb ausgefülltes Feld statt „Bitte einen Zeitraum wählen“', async () => {
+    zeigeSeite()
+    const von = screen.getByLabelText('Von')
+    Object.defineProperty(von, 'validity', { value: { badInput: true }, configurable: true })
+    fireEvent.blur(von)
+    expect(screen.getByText('Der Zeitraum ist nicht lesbar')).toBeDefined()
+    expect(screen.queryByText('Bitte einen Zeitraum wählen')).toBeNull()
+  })
+})

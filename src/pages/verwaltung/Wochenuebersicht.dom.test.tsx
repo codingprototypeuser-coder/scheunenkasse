@@ -641,3 +641,27 @@ describe('Wochenuebersicht: Teilen', () => {
     expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
   })
 })
+
+describe('Wochenuebersicht: unlesbare Werte (Spez 3.55)', () => {
+  it('sagt es, wenn ein Datum aus der Adresse nicht lesbar ist, statt still auf „Letzte Woche“ zu fallen', async () => {
+    zeigen('/verwaltung/wochenuebersicht?von=202666-01-12&bis=2026-11-22')
+    await waitFor(() => expect(geladen()).toHaveBeenCalledWith(CLIENT, '2026-11-16', '2026-11-22'))
+    expect(screen.getByText('Der Zeitraum war nicht lesbar')).toBeDefined()
+    expect(screen.getByText('Ein Datum in der Adresse ist kein lesbarer Tag. Gezeigt wird deshalb „Letzte Woche“.')).toBeDefined()
+  })
+
+  it('schweigt ohne Parameter', async () => {
+    await bereit()
+    expect(screen.queryByText('Der Zeitraum war nicht lesbar')).toBeNull()
+  })
+
+  it('meldet ein halb ausgefülltes Feld beim Verlassen', async () => {
+    await bereit()
+    const von = screen.getByLabelText('Von')
+    Object.defineProperty(von, 'validity', { value: { badInput: true }, configurable: true })
+    fireEvent.blur(von)
+    const satz = await screen.findByRole('alert')
+    expect(satz.textContent).toBe('„Von“ ist kein vollständiges Datum. Bitte Tag, Monat und ein vierstelliges Jahr eintragen.')
+    expect(von.getAttribute('aria-describedby')).toBe(satz.id)
+  })
+})

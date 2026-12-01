@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
-import { Kalendersymbol } from '../../components/Kalendersymbol'
+import { Datumsfeld } from '../../components/Datumsfeld'
 import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Teilenknopf } from '../../components/Teilenknopf'
@@ -13,6 +13,7 @@ import { wochenAbendeCsv, wochenEinkaeufeCsv } from '../../auswertung/csv'
 import { wochenTeiltext } from '../../auswertung/teiltext'
 import { ladeWochenuebersicht } from '../../data/wochenuebersicht'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
+import { unlesbarSatz } from '../../lib/datumswert'
 import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, istKalendertag, letzteWoche } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -61,12 +62,18 @@ interface Zeitraum {
  * also "Letzte Woche"). Ein LEERER Wert ist dagegen lesbar: Er ist das
  * geleerte Datumsfeld, und die Seite sagt dann, was fehlt, statt das Feld
  * unter der Hand zurueckzusetzen.
+ *
+ * `verworfen` (Spez 3.55): Stand ein Wert da, der kein Kalendertag ist (etwa
+ * ein sechsstelliges Jahr aus dem Feld oder eine verstuemmelte Adresse), fiel
+ * die Seite bis dahin still auf "Letzte Woche" zurueck. Jetzt sagt sie es.
  */
-function zeitraumAusSuche(suche: URLSearchParams, vorgabe: Zeitraum): Zeitraum {
+function zeitraumAusSuche(suche: URLSearchParams, vorgabe: Zeitraum): Zeitraum & { verworfen: boolean } {
   const von = suche.get('von')
   const bis = suche.get('bis')
   const lesbar = (wert: string | null): wert is string => wert !== null && (wert === '' || istKalendertag(wert))
-  return lesbar(von) && lesbar(bis) ? { von, bis } : vorgabe
+  if (lesbar(von) && lesbar(bis)) return { von, bis, verworfen: false }
+  const unlesbar = (wert: string | null) => wert !== null && !lesbar(wert)
+  return { ...vorgabe, verworfen: unlesbar(von) || unlesbar(bis) }
 }
 
 function gleich(a: Zeitraum, b: Zeitraum): boolean {
@@ -88,31 +95,30 @@ function tabellenhinweis(abende: boolean, einkaeufe: boolean): string | undefine
   return undefined
 }
 
-function Datumsfeld({
+function Tagesfeld({
   beschriftung,
   wert,
   aufAenderung,
+  aufUnlesbar,
+  beschriebenVon,
 }: {
   beschriftung: string
   wert: string
   aufAenderung: (wert: string) => void
+  aufUnlesbar: (unlesbar: boolean) => void
+  beschriebenVon: string | undefined
 }) {
   return (
     <label className="flex flex-col gap-1">
       <span>{beschriftung}</span>
-      {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
-          Kalendersymbol mit, deshalb das eigene daneben (wie Auswertungen). */}
-      <div className="relative">
-        <input
-          type="date"
-          className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-          value={wert}
-          onChange={(ereignis) => aufAenderung(ereignis.target.value)}
-        />
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-          <Kalendersymbol />
-        </span>
-      </div>
+      <Datumsfeld
+        art="date"
+        aria-describedby={beschriebenVon}
+        aria-invalid={beschriebenVon !== undefined}
+        wert={wert}
+        aufAenderung={aufAenderung}
+        aufUnlesbar={aufUnlesbar}
+      />
     </label>
   )
 }
@@ -120,7 +126,11 @@ function Datumsfeld({
 export function Wochenuebersicht({ client }: { client: Kassenclient }) {
   const heute = heuteBerlin()
   const [suche, setSuche] = useSearchParams()
-  const { von, bis } = zeitraumAusSuche(suche, letzteWoche(heute))
+  const { von, bis, verworfen } = zeitraumAusSuche(suche, letzteWoche(heute))
+  // Ein halb ausgefuelltes Feld feuert kein change und bleibt fuer die
+  // Adresse leer; das Feld meldet es beim Verlassen (Spez 3.55).
+  const [unlesbar, setUnlesbar] = useState({ von: false, bis: false })
+  const unlesbarId = useId()
   const schnell: Schnellwahl = gleich({ von, bis }, letzteWoche(heute))
     ? 'letzte'
     : gleich({ von, bis }, dieseWoche(heute))
@@ -213,18 +223,34 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
           </Knopf>
         </div>
         <div role="group" aria-label="Zeitraum" className="flex flex-wrap items-end gap-3">
-          <Datumsfeld
+          <Tagesfeld
             beschriftung="Von"
             wert={von}
+            beschriebenVon={unlesbar.von ? unlesbarId : undefined}
             aufAenderung={(wert) => setzeZeitraum({ von: wert, bis })}
+            aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, von: u }))}
           />
-          <Datumsfeld
+          <Tagesfeld
             beschriftung="Bis"
             wert={bis}
+            beschriebenVon={unlesbar.bis ? unlesbarId : undefined}
             aufAenderung={(wert) => setzeZeitraum({ von, bis: wert })}
+            aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, bis: u }))}
           />
         </div>
       </div>
+
+      {(unlesbar.von || unlesbar.bis) && (
+        <p id={unlesbarId} role="alert" className="text-sm text-gefahr">
+          {unlesbar.von ? unlesbarSatz('Von', 'date') : unlesbarSatz('Bis', 'date')}
+        </p>
+      )}
+
+      {verworfen && (
+        <Hinweis art="warnung" titel="Der Zeitraum war nicht lesbar">
+          <p>Ein Datum in der Adresse ist kein lesbarer Tag. Gezeigt wird deshalb „Letzte Woche“.</p>
+        </Hinweis>
+      )}
 
       <p className="text-text-schwach">Neu gerechnet bei jedem Aufruf. Spätere Korrekturen ändern diese Zahlen.</p>
 

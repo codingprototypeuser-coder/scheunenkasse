@@ -228,17 +228,47 @@ td:not(:last-child) {
   padding-right: 0.5rem;
 }
 
-/* Chrome behaelt sein eigenes Kalendersymbol an input[type=date] UND
-   input[type=datetime-local] auch mit `appearance-none` (Einkauf.tsx,
-   Auswertungen.tsx, Preislisten.tsx) — anders als iOS Safari, das es dabei
-   verliert und den eigenen Ersatz (Kalendersymbol.tsx) braucht. Ohne diese
-   Regel zeigte Chrome beide nebeneinander. `opacity: 0` und nicht
-   `display: none`, damit die native Klickflaeche zum Oeffnen des Kalenders
-   erhalten bleibt — nur sichtbar ist sie nicht mehr noetig, das eigene Symbol
-   liegt sichtbar darueber. */
+/* DATUMSFELDER (components/Datumsfeld.tsx, Spezifikation 3.55). Chrome und
+   WebKit behalten ihren nativen Kalenderindikator auch mit `appearance-none`
+   als Klickflaeche; iOS Safari verliert ihn dabei und braucht das eigene
+   Symbol (Kalendersymbol.tsx, Klasse `kalender-ersatz`).
+
+   Bis 3.54 stand hier nur `opacity: 0`, mit der Behauptung, das eigene Symbol
+   liege ueber dem Indikator. Das stimmte nicht: Der Indikator sass am Ende der
+   Inhaltsbox, LINKS neben dem Symbol im pr-9-Innenabstand. Ein Klick aufs
+   Symbol traf das Polster und oeffnete in Chromium nichts. Jetzt liegt der
+   unsichtbare Indikator absolut ueber den 2,25rem rechts, also genau unter
+   dem Symbol (gemessen 01.12.2026, Klick auf die Symbolmitte: `:open` in
+   Chromium, Firefox 153 und WebKit 26.5).
+
+   Firefox zeichnet sein eigenes Symbol trotz `appearance-none` und kennt das
+   -webkit-Pseudoelement nicht; dort zeigte das Feld zwei Symbole. Sein
+   natives oeffnet selbst, deshalb faellt dort das eigene weg und mit ihm der
+   Innenabstand. Diese Regeln stehen ausserhalb jeder @layer und schlagen
+   damit `pr-9` aus den Tailwind-Utilities. */
+input[type="date"],
+input[type="datetime-local"] {
+  position: relative;
+}
 input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   opacity: 0;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2.25rem;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+@supports (-moz-appearance: none) {
+  input[type="date"],
+  input[type="datetime-local"] {
+    padding-right: 0.75rem;
+  }
+  .kalender-ersatz {
+    display: none;
+  }
 }
 
 /* KARTEN STATT TABELLE unterhalb von 48rem, der Grenze, ab der `md:` greift.

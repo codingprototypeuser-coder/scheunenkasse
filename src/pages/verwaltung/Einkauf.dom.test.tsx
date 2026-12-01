@@ -8,7 +8,7 @@
 // `toBeInTheDocument`, `toHaveAttribute` und `toHaveTextContent` gibt es hier
 // nicht. Geprueft wird wie im ganzen Haus ueber toBeDefined, getAttribute und
 // textContent (Vorbild Bestand.dom.test.tsx).
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
@@ -362,5 +362,22 @@ describe('Einkauf', () => {
     const kasten = await screen.findByRole('alert')
     expect(kasten.textContent).toContain('Bitte die Netzverbindung prüfen.')
     expect(screen.queryByText(/noch kein Einkauf/i)).toBeNull()
+  })
+})
+
+describe('Einkauf: halbes Datum im Filter (Spez 3.55)', () => {
+  it('meldet ein halb ausgefülltes Datum und filtert nicht still ohne diese Grenze', async () => {
+    await baueMitListe()
+    const aufrufe = vi.mocked(ladeLieferungen).mock.calls.length
+    const bis = screen.getByLabelText('Bis')
+    Object.defineProperty(bis, 'validity', { value: { badInput: true }, configurable: true })
+    fireEvent.change(bis, { target: { value: '' } })
+    fireEvent.blur(bis)
+    const satz = screen.getByRole('alert')
+    expect(satz.textContent).toBe('„Bis“ ist kein vollständiges Datum. Bitte Tag, Monat und ein vierstelliges Jahr eintragen.')
+    expect(bis.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Filtern' }))
+    await act(async () => {})
+    expect(vi.mocked(ladeLieferungen).mock.calls.length).toBe(aufrufe)
   })
 })
