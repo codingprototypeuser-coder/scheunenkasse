@@ -17,6 +17,12 @@ import type { Monatsabschluss as MonatsabschlussEintrag, MonatsberichtDaten } fr
  * `vi.spyOn` auf den Modul-Namensraum.
  */
 vi.mock('../../data/auswertung')
+// Spez 3.59: Ob der Browser ein Monatsfeld kennt, steuert der Test.
+vi.mock('../../lib/datumswert', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/datumswert')>()),
+  browserKenntMonatsfeld: vi.fn(),
+}))
+import { browserKenntMonatsfeld } from '../../lib/datumswert'
 
 import {
   erzeugeMonatsabschluss,
@@ -76,6 +82,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   // Vorgabe: nichts wartet. Die Faelle zur Pflichtbestaetigung ueberschreiben sie.
   vi.mocked(zaehleWartendeAbrechnungen).mockResolvedValue(0)
+  vi.mocked(browserKenntMonatsfeld).mockReturnValue(true)
 })
 
 /** Ein noch nicht aufgeloestes Promise plus seine Aufloese-Funktion — Vorbild Auswertungen.dom.test.tsx. */
@@ -445,6 +452,40 @@ describe('Monatsabschluss: Grund bei wartenden Abrechnungen', () => {
     expect(screen.getByRole('heading', { name: 'Monatsabrechnung' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Neu erzeugen' })).toBeDefined()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('nennt den Grund, wenn das Monatsfeld leer ist (3.59)', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    baue()
+    fireEvent.change(await screen.findByLabelText('Monat'), { target: { value: '' } })
+    expect(await screen.findByText('Bitte einen Monat eintragen.')).toBeDefined()
+  })
+
+  it('nennt das Format, wenn der Monat nicht lesbar ist (3.59)', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    // So kommt es in Firefox an, wo das Feld ein Textfeld ist.
+    vi.mocked(browserKenntMonatsfeld).mockReturnValue(false)
+    baue()
+    const feld = await screen.findByLabelText('Monat')
+    fireEvent.change(feld, { target: { value: '11.2026' } })
+    expect(await screen.findByText(/^„Monat“ ist kein lesbarer Monat\. Den Monat bitte als Jahr und Monat mit Bindestrich eintragen, zum Beispiel \d{4}-\d{2}\.$/)).toBeDefined()
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    expect(zaehleWartendeAbrechnungen).not.toHaveBeenCalledWith(CLIENT, '11.2026')
+  })
+
+  it('zeigt das Format dauerhaft nur, wenn der Browser kein Monatsfeld kennt (3.59)', async () => {
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(browserKenntMonatsfeld).mockReturnValue(true)
+    const { unmount } = baue()
+    await screen.findByLabelText('Monat')
+    expect(screen.queryByText(/mit Bindestrich/)).toBeNull()
+    unmount()
+
+    vi.mocked(browserKenntMonatsfeld).mockReturnValue(false)
+    baue()
+    const feld = await screen.findByLabelText('Monat')
+    const satz = screen.getByText(/^Den Monat bitte als Jahr und Monat mit Bindestrich eintragen/)
+    expect(feld.getAttribute('aria-describedby')).toBe(satz.id)
   })
 
   it('sperrt nicht, wenn die Zaehlung scheitert, und sagt das', async () => {

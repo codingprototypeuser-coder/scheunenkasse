@@ -37,3 +37,13 @@ export function unlesbarSatz(beschriftung: string, art: Datumsart): string {
     ? `„${beschriftung}“ ist kein vollständiges Datum. Bitte Tag, Monat und ein vierstelliges Jahr eintragen.`
     : `„${beschriftung}“ ist kein vollständiger Zeitpunkt. Bitte Datum mit vierstelligem Jahr und Uhrzeit eintragen.`
 }
+
+/**
+ * Kennt der Browser `type="month"`? Firefox und Desktop-Safari nicht: Dort
+ * meldet das Element `type` "text" und zeigt ein Textfeld (Spez 3.59).
+ */
+export function browserKenntMonatsfeld(): boolean {
+  const probe = document.createElement('input')
+  probe.setAttribute('type', 'month')
+  return probe.type === 'month'
+}

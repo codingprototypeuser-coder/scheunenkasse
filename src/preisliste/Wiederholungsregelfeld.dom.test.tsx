@@ -54,4 +54,20 @@ describe('Wiederholungsregelfeld', () => {
     expect(screen.getByRole('alert').textContent).toBe(GANZZAHL_SATZ)
     expect(onRegel).toHaveBeenLastCalledWith(null)
   })
+
+  it('nennt eine halbe Uhrzeit beim Verlassen und nimmt den Satz mit einer vollen zurück (3.59)', () => {
+    const onRegel = vi.fn()
+    render(<Wiederholungsregelfeld regel={null} onRegel={onRegel} />)
+    const beginn = screen.getByLabelText(/beginn/i) as HTMLInputElement
+    // jsdom kennt keine halbe Eingabe; der Browser meldet sie so (Spez 3.55).
+    const validity = { badInput: true }
+    Object.defineProperty(beginn, 'validity', { get: () => validity })
+    fireEvent.blur(beginn)
+    expect(screen.getByRole('alert').textContent).toBe('„Beginn“ ist keine vollständige Uhrzeit. Bitte Stunde und Minute eintragen.')
+    expect(beginn.getAttribute('aria-invalid')).toBe('true')
+
+    validity.badInput = false
+    fireEvent.change(beginn, { target: { value: '18:00' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })

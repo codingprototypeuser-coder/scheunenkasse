@@ -11,6 +11,7 @@ import {
   zaehleWartendeAbrechnungen,
 } from '../../data/auswertung'
 import { formatiereZeitpunkt, monatBerlin, monatName, vormonat } from '../../lib/datetime'
+import { browserKenntMonatsfeld } from '../../lib/datumswert'
 import { zuAppError } from '../../lib/errors'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
@@ -56,6 +57,15 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  * wirft beim Auswerten des Moduls ohne Umgebung, und diese Seite wird auch
  * ALLEIN gerendert — im Maskentest steht sie unter einem blossen MemoryRouter.
  */
+/** Spez 3.59: die Saetze zum Monatsfeld. `beispiel` ist eine Kennung wie '2026-11'. */
+const MONAT_FEHLT = 'Bitte einen Monat eintragen.'
+function monatFormatSatz(beispiel: string): string {
+  return `Den Monat bitte als Jahr und Monat mit Bindestrich eintragen, zum Beispiel ${beispiel}.`
+}
+function monatUnlesbarSatz(beispiel: string): string {
+  return `„Monat“ ist kein lesbarer Monat. ${monatFormatSatz(beispiel)}`
+}
+
 export function Monatsabschluss({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeMonatsabschluesse(client), [client])
 
@@ -66,6 +76,12 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
   const [meldung, setMeldung] = useState<string | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const grundId = useId()
+  const formatId = useId()
+  // Spez 3.59: Firefox und Desktop-Safari kennen kein Monatsfeld und zeigen
+  // ein Textfeld (das Element meldet dann type "text"). Dort steht das
+  // erwartete Format dauerhaft unter dem Feld. Einmal beim ersten Rendern
+  // gemessen; der Browser wechselt es nicht.
+  const [ohneMonatsauswahl] = useState(() => !browserKenntMonatsfeld())
 
   // Vor den fruehen returns (Hook-Reihenfolge). Die Formpruefung spart nur den
   // aussichtslosen Ruf bei leerem Monatsfeld; entscheiden tut SK101.
@@ -95,7 +111,11 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
   // sonst zum vorigen Monat und trueg doch den Namen des gewaehlten.
   let grund: string | null = null
   let grundSchwach = false
-  if (wartend.phase === 'bereit' && !wartend.laedtNach && wartend.daten > 0) {
+  if (!monatGueltig) {
+    // Spez 3.59: Ohne diesen Satz stand bei einem unlesbaren Monat nichts da,
+    // und erst die Datenbank lehnte ab.
+    grund = monat.trim() === '' ? MONAT_FEHLT : monatUnlesbarSatz(vormonat(monatBerlin()))
+  } else if (wartend.phase === 'bereit' && !wartend.laedtNach && wartend.daten > 0) {
     grund = monatWartetSatz(monat, wartend.daten)
   } else if (wartend.phase === 'fehler') {
     grund = MONAT_WARTET_UNGEPRUEFT
@@ -248,14 +268,23 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
         <label className="flex flex-col gap-1">
           <span>Monat</span>
           <input
-            type="month"
+            // Ohne Monatsfeld ist es ohnehin ein Textfeld; so steht es auch da
+            // (und jsdom bereinigt den Wert nicht wie bei "month").
+            type={ohneMonatsauswahl ? 'text' : 'month'}
             max={vormonat(monatBerlin())}
             disabled={arbeitet}
+            aria-describedby={ohneMonatsauswahl ? formatId : undefined}
+            aria-invalid={!monatGueltig || undefined}
             className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
             value={monat}
             onChange={(ereignis) => setMonat(ereignis.target.value)}
           />
         </label>
+        {ohneMonatsauswahl && (
+          <p id={formatId} className="text-sm text-text-schwach">
+            {monatFormatSatz(vormonat(monatBerlin()))}
+          </p>
+        )}
 
         {bestehtSchon && (
           <label className="flex flex-col gap-1">
