@@ -370,7 +370,7 @@ Merge ändert `bargeldtext.ts`, `mailinhalt.ts` und `monatsbericht.ts`, und die
 Datenbank liefert danach den Typ `pauschale`, das Feld `feier_am` und
 Monatsberichte der Fassung 4. Ein alter Stand von `mail-versand` wirft bei
 `typ = 'pauschale'` („Die Daten dieser Mail passen nicht zur
-Versandfunktion.“), und die Mail zählt als Fehlversuch. Deshalb, in prod nur
+Versandfunktion.“), und die Mail zählt als Fehlversuch. Leiser ist der zweite Fall: Ein alter Stand liest einen Monatsbericht der Fassung 4 ohne Fehler und lässt Summenzeile und Abschnitt „Pauschalen für Feiern“ einfach weg. Diese Mail zählt nicht als Fehlversuch, und „Erneut versuchen“ holt sie nicht zurück. Deshalb, in prod nur
 auf ausdrückliches Wort des Projektinhabers:
 
 1. **`mail-versand` in dev und prod neu deployen** (Schritt 2 oben, je

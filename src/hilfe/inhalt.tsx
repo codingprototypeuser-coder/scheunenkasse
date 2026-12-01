@@ -1433,8 +1433,8 @@ export const HILFE = {
         <li>
           Unter „Abrechnungen“ steht eine Zeile je Abend, darunter die Summe.
           Unter „Geld“ steht, was eingelegt und was entnommen wurde, mit dem
-          Zweck, dazu Trinkgeld und das Geld, das zwischendurch in den Tresor
-          ging.
+          Zweck, dazu Trinkgeld, die Pauschalen für Feiern und das Geld, das
+          zwischendurch in den Tresor ging.
         </li>
         <li>
           „Drucken“ öffnet das Blatt zum Abheften; „Abrechnungen als CSV“ und
