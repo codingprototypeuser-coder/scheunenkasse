@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import type { Kassenclient } from '../../lib/supabase'
 import { SitzungKontext } from '../../auth/sitzungKontext'
 import type { Sitzung } from '../../auth/sitzungKontext'
@@ -91,7 +91,9 @@ async function baue() {
   // ladeUebersteuerungen mit einem Eintrag zu 's1' fuellt, faende
   // /Sommerfest/ dann zweimal. Der Link in der Sonderlisten-Tabelle bleibt
   // eindeutig.
-  await screen.findByRole('link', { name: /Sommerfest/ })
+  // GENAUER NAME und kein Muster: Seit Spezifikation 3.54 traegt jede Zeile
+  // dazu den Link „Sommerfest: Preise“, und /Sommerfest/ traefe beide.
+  await screen.findByRole('link', { name: 'Sommerfest' })
   // UND `verlauf` fertig geladen — sonst raest ein Test, der sofort danach
   // "Jetzt aktivieren bis ..." klickt (Teil 4), gegen die noch offene
   // ladeUebersteuerungen-Promise: aktuellAktiv braucht `verlauf.phase ===
@@ -745,6 +747,105 @@ describe('Preislisten', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Jetzt beenden' }))
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Jetzt beenden' }))
       await waitFor(() => expect(beendeFestpreise).toHaveBeenCalledTimes(1))
+    })
+  })
+
+  describe('Einstiege zur Preisseite (Spezifikation 3.54)', () => {
+    /** Zeigt Pfad und `state.angelegt` der aktuellen Route, damit die Weiterleitung messbar ist. */
+    function Standort() {
+      const { pathname, state } = useLocation()
+      const angelegt = (state as { angelegt?: unknown } | null)?.angelegt === true
+      return <output data-testid="standort">{`${pathname}|${angelegt ? 'angelegt' : '-'}`}</output>
+    }
+
+    /**
+     * Mit Routes: Die Liste bleibt unter /verwaltung/preislisten stehen, die
+     * Preisseite ist ein Platzhalter. So verschwindet die Liste nach der
+     * Weiterleitung wirklich, wie in App.tsx.
+     */
+    async function baueMitRouten() {
+      render(
+        <SitzungKontext.Provider value={SITZUNG}>
+          <MemoryRouter initialEntries={['/verwaltung/preislisten']}>
+            <Routes>
+              <Route path="/verwaltung/preislisten" element={<Preislisten client={CLIENT} />} />
+              <Route path="/verwaltung/preislisten/:id" element={<p>Die Preisseite</p>} />
+            </Routes>
+            <Standort />
+          </MemoryRouter>
+        </SitzungKontext.Provider>,
+      )
+      await screen.findByRole('link', { name: 'Sommerfest' })
+      await waitFor(() => expect(screen.queryByText(/Der Verlauf wird geladen/)).toBeNull())
+    }
+
+    const standort = () => screen.getByTestId('standort').textContent
+
+    it('fuehrt aus jeder eingeblendeten und ausgeblendeten Festpreiszeile mit „Preise“ zur Preisseite', async () => {
+      vi.mocked(ladeSonderlisten).mockResolvedValue([SOMMERFEST, ALT])
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Ausgeblendete anzeigen' }))
+
+      const sommerfest = screen.getByRole('link', { name: 'Sommerfest: Preise' })
+      expect(sommerfest.getAttribute('href')).toBe('/verwaltung/preislisten/s1')
+      expect(sommerfest.textContent).toBe('Preise')
+      expect(sommerfest.querySelector('svg')?.getAttribute('data-symbol')).toBe('preise')
+
+      const altfest = within(screen.getByRole('table', { name: 'Ausgeblendete Festpreise' }))
+        .getByRole('link', { name: 'Altfest: Preise' })
+      expect(altfest.getAttribute('href')).toBe('/verwaltung/preislisten/s3')
+      expect(altfest.querySelector('svg')?.getAttribute('data-symbol')).toBe('preise')
+
+      // Erstes Kind in Zeilenaktionen, in beiden Tabellen.
+      for (const link of [sommerfest, altfest]) {
+        expect(link.parentElement?.firstElementChild).toBe(link)
+        expect(link.closest('td')?.getAttribute('data-label')).toBe('Aktionen')
+      }
+
+      // Der Link auf dem Namen bleibt.
+      expect(screen.getByRole('link', { name: 'Sommerfest' }).getAttribute('href')).toBe('/verwaltung/preislisten/s1')
+      expect(screen.getByRole('link', { name: 'Altfest' }).getAttribute('href')).toBe('/verwaltung/preislisten/s3')
+    })
+
+    it('bietet an der Zeile „Normale Preise“ keinen Link', async () => {
+      await baue()
+      const zeile = screen.getByText('Normale Preise').closest('tr')
+      expect(zeile).not.toBeNull()
+      expect(within(zeile!).queryByRole('link')).toBeNull()
+      expect(screen.getAllByRole('link', { name: /: Preise$/ })).toHaveLength(1)
+    })
+
+    it('oeffnet nach dem Anlegen die Preisseite der neuen Liste', async () => {
+      vi.mocked(speicherePreisliste).mockResolvedValue({
+        id: 'neu-77', bezeichnung: 'Erntedank', gueltigVon: null, gueltigBis: null, wiederholungsregel: null, aktiv: true,
+      })
+      await baueMitRouten()
+      expect(standort()).toBe('/verwaltung/preislisten|-')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+      fireEvent.change(screen.getByLabelText(/bezeichnung/i), { target: { value: 'Erntedank' } })
+      fireEvent.click(screen.getByRole('radio', { name: 'Nur beim Einschalten' }))
+      fireEvent.click(screen.getByRole('button', { name: /speichern/i }))
+
+      expect(await screen.findByText('Die Preisseite')).toBeDefined()
+      expect(standort()).toBe('/verwaltung/preislisten/neu-77|angelegt')
+    })
+
+    it('bleibt nach dem Bearbeiten auf den Preislisten', async () => {
+      vi.mocked(speicherePreisliste).mockResolvedValue({ ...SOMMERFEST, bezeichnung: 'Sommerfest 2' })
+      await baueMitRouten()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Sommerfest bearbeiten' }))
+      const dialog = within(screen.getByRole('dialog'))
+      fireEvent.change(dialog.getByLabelText(/bezeichnung/i), { target: { value: 'Sommerfest 2' } })
+      fireEvent.click(dialog.getByRole('button', { name: /speichern/i }))
+
+      // Erst wenn das Speichern sichtbar fertig ist (die Liste laedt neu),
+      // sagt der unveraenderte Pfad etwas.
+      await waitFor(() => expect(ladeSonderlisten).toHaveBeenCalledTimes(2))
+      expect(standort()).toBe('/verwaltung/preislisten|-')
+      expect(screen.queryByText('Die Preisseite')).toBeNull()
+      expect(screen.queryByRole('dialog')).toBeNull()
     })
   })
 })

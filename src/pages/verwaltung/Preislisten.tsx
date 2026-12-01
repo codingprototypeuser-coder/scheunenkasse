@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useSession } from '../../auth/useSession'
 import { Dialog } from '../../components/Dialog'
+import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
 import { Knopf } from '../../components/Knopf'
@@ -59,6 +60,27 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
 /** Die feste Kennung der Standardliste (Migration 20260903020000_preislisten.sql:338). */
 const STANDARDLISTE_ID = '44444444-4444-4444-8444-000000000001'
 const STANDARDLISTE_BEZEICHNUNG = 'Normale Preise'
+
+/**
+ * Der Link „Preise“ in Knopfgestalt (Spezifikation 3.54): Er fuehrt auf eine
+ * andere Seite und ist deshalb ein Link, steht aber zwischen Knoepfen und sieht
+ * aus wie ein `zweit`-Knopf mit Symbol. Die Klassen sind die von Knopf.tsx,
+ * ohne die Sperrarten: Ein Link wird nie gesperrt (Praezedenz
+ * src/pages/verwaltung/Inventur.tsx, dort ohne Flaeche und Fokusrand).
+ */
+const PREISE_LINK_KLASSEN =
+  'inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium text-text ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
+
+/** Der Weg auf die Preisseite einer Festpreisliste, fuer beide Tabellen. */
+function PreiseLink({ s }: { s: Sonderliste }) {
+  return (
+    <Link to={`/verwaltung/preislisten/${s.id}`} aria-label={`${s.bezeichnung}: Preise`} className={PREISE_LINK_KLASSEN}>
+      <Handlungssymbol name="preise" />
+      Preise
+    </Link>
+  )
+}
 
 /**
  * Das Formular im Dialog, waehrend getippt wird. Ohne `id` legt es eine NEUE
@@ -170,6 +192,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   // Bons.tsx: die Seite liest die eigene Profilkennung ueber useSession und
   // nicht aus einem Formularfeld, das ein fremder Wert treffen koennte.
   const { profil } = useSession()
+  const navigate = useNavigate()
   const listen = useAsync(() => ladeSonderlisten(client), [client])
   const verlauf = useAsync(() => ladeUebersteuerungen(client), [client])
   // Welche Festpreislisten sich loeschen lassen; solange das nicht geladen
@@ -407,7 +430,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
     // Ruling R79: der Stand der Oeffnungskennung BEIM ABSENDEN.
     const oeffnung = oeffnungRef.current
     try {
-      await speicherePreisliste(client, {
+      const gespeichert = await speicherePreisliste(client, {
         ...(entwurf.id !== undefined && { id: entwurf.id }),
         bezeichnung,
         // Leer heisst "kein Zeitfenster" und damit null — dieselbe Regel wie
@@ -430,6 +453,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       // Auch die Loeschbarkeit und die Beendungen: eine neue Liste ist leer
       // und damit loeschbar, ein Aendern kann sie in den Lauf bringen.
       ladeAllesNeu()
+      // NACH DEM ANLEGEN gleich auf die Preisseite (Spezifikation 3.54): Eine
+      // neue Liste ohne Festpreise wirkt nicht, und der Weg dorthin wurde
+      // nicht gefunden. Das Neuladen oben bleibt: Wird die Seite dabei
+      // ausgehaengt, verwirft useAsync die Antworten (`abgebrochen`); bleibt
+      // sie stehen, zeigt sie die neue Liste. Bearbeiten bleibt hier.
+      if (entwurf.id === undefined) {
+        void navigate(`/verwaltung/preislisten/${gespeichert.id}`, { state: { angelegt: true } })
+      }
     } catch (fehler) {
       if (!gehoertNochZumFormular(oeffnung)) {
         // Kein stilles Scheitern (CLAUDE.md): Das Ergebnis gehoert zu einem
@@ -693,6 +724,8 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 </td>
                 <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
                 <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>
+                  {/* Erstes Kind: der Weg zu den Festpreisen (Spezifikation 3.54). */}
+                  <PreiseLink s={s} />
                   <Knopf
                     symbol="einschalten"
                     aria-label={`${s.bezeichnung}: Einschalten bis …`}
@@ -768,6 +801,8 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                     </td>
                     <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
                     <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>
+                      {/* Auch hier: Die Preisseite zeigt eine ausgeblendete Liste nur lesend. */}
+                      <PreiseLink s={s} />
                       <Knopf symbol="einblenden" aria-label={`${s.bezeichnung}: Einblenden`} aria-busy={arbeitet || undefined}
                         onClick={() => { if (!arbeitet) void fuehreAus('einblenden', s.id) }}>
                         Einblenden
