@@ -106,7 +106,7 @@ function Kachel({
       <span className="flex flex-col">
         <span className="font-medium">{artikel.bezeichnung}</span>
         {artikel.groesse !== null && (
-          <span className="text-sm text-text-schwach">{artikel.groesse}</span>
+          <span className="whitespace-nowrap text-sm text-text-schwach">{artikel.groesse}</span>
         )}
       </span>
       <span className="flex flex-col items-end gap-1">

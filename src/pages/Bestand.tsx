@@ -16,6 +16,7 @@ import { abonniereBestand, ladeBestandsmengen, mitLiveBestand } from '../data/be
 import type { BestandZeile } from '../data/bestand'
 import { ladeBestellvorschlag } from '../data/wareneingang'
 import { artikelName } from '../lib/artikelname'
+import { Getraenkename } from '../components/Getraenkename'
 import { AppError } from '../lib/errors'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import { leseGanzzahl } from '../lib/ganzzahl'
@@ -785,7 +786,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                             Spalte ohne data-label steht am Telefon ohne ihren
                             Namen da. */}
                         <td role="cell" data-label="Getränk" className="py-2">
-                          {artikelName(zeile.bezeichnung, zeile.groesse)}
+                          <Getraenkename bezeichnung={zeile.bezeichnung} groesse={zeile.groesse} />
                         </td>
                         <td role="cell" data-label="Bestand" className="py-2">
                           {zeile.bestand} Stück
@@ -869,7 +870,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   return (
                     <tr role="row" key={zeile.artikelId} className="border-b border-rand">
                       <td role="cell" data-label="Getränk" className="py-2">
-                        {artikelName(zeile.bezeichnung, zeile.groesse)}
+                        <Getraenkename bezeichnung={zeile.bezeichnung} groesse={zeile.groesse} />
                         {/* Ruling R49: Ein stillgelegter Artikel steht sonst
                             unterschiedslos zwischen den anderen — man sieht
                             seinen Bestand, meldet ihn zur Nachbestellung und

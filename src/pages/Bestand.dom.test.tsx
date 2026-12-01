@@ -13,6 +13,7 @@ import type { LiveBestandHandler } from '../lib/useLiveBestand'
 import { AppError } from '../lib/errors'
 import { neueKennung } from '../lib/kennung'
 import type { Kassenclient } from '../lib/supabase'
+import { getraenkename } from '../test/getraenkename'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt und
@@ -922,7 +923,7 @@ describe('Bestellvorschlag (F-24)', () => {
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
-    await screen.findByText('Pils 0,5 l')
+    await screen.findByText(getraenkename('Pils 0,5 l'))
 
     // Der ZWEITE Abruf haengt — nur so bleibt der Zwischenzustand messbar.
     vi.mocked(ladeBestellvorschlag).mockReturnValue(new Promise(() => {}) as never)
@@ -941,7 +942,7 @@ describe('Bestellvorschlag (F-24)', () => {
     // Und die Tabelle steht weiter da, als beschaeftigt gemeldet (Ruling
     // R61/R85) — genau der Unterschied zum Erstabruf, bei dem nichts steht.
     expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
-    expect(screen.getByText('Pils 0,5 l')).toBeDefined()
+    expect(screen.getByText(getraenkename('Pils 0,5 l'))).toBeDefined()
   })
 
   it('laesst den Bestand stehen, wenn nur die Sicht scheitert', async () => {

@@ -8,7 +8,7 @@ import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile, Bestandszaehlung } from '../../data/bestand'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
 import { ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
-import { artikelName } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
 import { neueKennung } from '../../lib/kennung'
@@ -669,7 +669,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                   {/* Beschriftung je Zeile, sonst hat ein Screenreader
                       zwanzig namenlose Zahlenfelder. */}
                   <label className="flex flex-1 items-center justify-between gap-3">
-                    <span>{artikelName(z.zeile.bezeichnung, z.zeile.groesse)}</span>
+                    <span><Getraenkename bezeichnung={z.zeile.bezeichnung} groesse={z.zeile.groesse} /></span>
                     <input
                       // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
                       // Zahlenfeld machte aus einer Zwischeneingabe wie "2."

@@ -1,5 +1,6 @@
 import { Betrag } from '../components/Betrag'
 import { Geldfeld } from '../components/Geldfeld'
+import { Getraenkename } from '../components/Getraenkename'
 
 /**
  * Eine Zeile der Preisseite (Spez 3.54): links das Getraenk mit seinem
@@ -28,11 +29,16 @@ export interface FestpreisFeld {
 
 export function FestpreisZeile({
   name,
+  bezeichnung,
+  groesse,
   normalpreisCent,
   festpreisCent,
   feld,
 }: {
   name: string
+  /** Fuer die Anzeige: Die Groesse bricht nicht in sich um (Spez 3.57). */
+  bezeichnung: string
+  groesse: string | null
   normalpreisCent: number | null
   /** Der geladene Festpreis; angezeigt nur ohne `feld`. */
   festpreisCent: number | null
@@ -44,7 +50,7 @@ export function FestpreisZeile({
     <li aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="font-medium">{name}</span>
+          <span className="font-medium"><Getraenkename bezeichnung={bezeichnung} groesse={groesse} /></span>
           <span className="text-sm text-text-schwach">
             Normaler Preis: <Betrag cent={normalpreisCent} unbekannt="keiner hinterlegt" />
           </span>

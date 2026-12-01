@@ -4,7 +4,7 @@ import { Geldfeld } from '../../components/Geldfeld'
 import { leseGeldfeld } from '../../components/geldwert'
 import { Hakensymbol } from '../../components/Hakensymbol'
 import { Knopf } from '../../components/Knopf'
-import { artikelName } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { leseGanzzahl } from '../../lib/ganzzahl'
 import { anzahlBeschriftung, EINHEIT_NAME, preisBeschriftung, sichtbareEinheit, zugangSatz } from '../einheit'
 import { vomZettelUebernommen, zeilenStatus } from './pruefen'
@@ -81,7 +81,7 @@ export function ZettelZeile({
             Zeile bleibt er; dort traegt das Wort etwas anderes. */}
         {wahl !== null && status !== 'offen' && (
           <span className="inline-flex items-center gap-1">
-            <span>{getraenk === null ? 'Kein Getränk gewählt' : artikelName(getraenk.bezeichnung, getraenk.groesse)}</span>
+            <span>{getraenk === null ? 'Kein Getränk gewählt' : <Getraenkename bezeichnung={getraenk.bezeichnung} groesse={getraenk.groesse} />}</span>
             {vomZettelUebernommen(wahl, posten) && (
               <>
                 <Hakensymbol />

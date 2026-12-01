@@ -3,6 +3,7 @@ import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Hakensymbol } from '../components/Hakensymbol'
 import { Knopf } from '../components/Knopf'
 import { artikelName } from '../lib/artikelname'
+import { Getraenkename } from '../components/Getraenkename'
 import { istUnlesbar, zaehlwerk, zaehlwerkSatz } from './zaehlwerk'
 import type { InventurArtikel } from './typen'
 
@@ -73,7 +74,7 @@ export function Zaehlvorlage({
             <li key={z.artikelId} aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="flex-1">
-                  {name}
+                  <Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} />
                   <span className="ml-2 text-sm text-text-schwach">{z.kategorieName}</span>
                 </span>
                 <span className="text-text-schwach">Erwartet: {z.sollMenge} Stück</span>

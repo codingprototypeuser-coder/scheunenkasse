@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
-import { artikelName } from '../lib/artikelname'
+import { Getraenkename } from '../components/Getraenkename'
 import type { InventurVergleichZeile } from './typen'
 import { zeitversatzSatz } from './vergleichstexte'
 
@@ -92,7 +92,6 @@ function Paar({ beschriftung, children }: { beschriftung: string; children: Reac
 const LISTE = 'grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-3'
 
 function Eintrag({ z }: { z: InventurVergleichZeile }) {
-  const name = artikelName(z.bezeichnung, z.groesse)
   const versatz = z.zeitversatz !== null && z.zeitversatz !== 0
   return (
     <li className="border-b border-rand">
@@ -105,7 +104,7 @@ function Eintrag({ z }: { z: InventurVergleichZeile }) {
           }
         >
           <span className="col-span-3 min-w-0 md:col-span-1">
-            <span className="font-medium">{name}</span>
+            <span className="font-medium"><Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} /></span>
             <span className="block text-xs text-text-schwach">{z.kategorieName}</span>
           </span>
           <span className="col-start-4 row-start-1 transition-transform group-open:rotate-180 md:col-start-5">

@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { getraenkename } from '../../test/getraenkename'
 import type { Einheit } from '../typen'
 import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
@@ -86,7 +87,7 @@ describe('ZettelZeile', () => {
     const wahl = wahlNach(3, gemerkt)
     expect(wahl.herkunft).toBe('gemerkt')
     const { zeile } = zeige({ posten: posten(3), wahl, getraenk: G2, gemerktVon: 'Anna' })
-    const name = within(zeile).getByText('Mineralwasser still 1,5 l')
+    const name = within(zeile).getByText(getraenkename('Mineralwasser still 1,5 l'))
     const haken = name.parentElement?.querySelector('svg.text-erfolg')
     expect(haken).not.toBeNull()
     expect(haken?.getAttribute('aria-hidden')).toBe('true')
@@ -178,7 +179,7 @@ describe('ZettelZeile', () => {
     // Spez 3.42: Von Hand eingetragen hat es der Mensch, nicht der Bon.
     expect(zeile.querySelector('svg.text-erfolg')).toBeNull()
     expect(within(zeile).queryByText('vom Kassenzettel übernommen')).toBeNull()
-    expect(within(zeile).getByText('Pils 0,5 l')).toBeDefined()
+    expect(within(zeile).getByText(getraenkename('Pils 0,5 l'))).toBeDefined()
     const einheit = within(screen.getByRole('group', { name: 'Einheit' }))
     expect(einheit.getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['kasten', 'flasche', 'packung'])
     expect(radio('Flaschen').checked).toBe(true)

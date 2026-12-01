@@ -6,7 +6,7 @@ import { Rueckweg } from '../../components/Rueckweg'
 import { Warten } from '../../components/Warten'
 import { ladeEinkaufBeleg } from '../../data/wareneingang'
 import type { EinkaufBeleg } from '../../einkauf/typen'
-import { artikelName } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { formatiereDatum, formatiereZeitpunkt } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -164,7 +164,7 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
         {beleg.positionen.map((p) => (
           <tr role="row" key={p.artikelId} className="border-b border-rand">
             <td role="cell" data-label="Getränk" className="min-w-32 py-2">
-              {artikelName(p.bezeichnung, p.groesse)}
+              <Getraenkename bezeichnung={p.bezeichnung} groesse={p.groesse} />
             </td>
             <td role="cell" data-label="Anzahl" className="py-2">
               {p.anzahlGebinde}

@@ -12,7 +12,8 @@ import { Rueckweg } from '../../components/Rueckweg'
 import { Teilenknopf } from '../../components/Teilenknopf'
 import { Warten } from '../../components/Warten'
 import { ladeMonatsabschluss } from '../../data/auswertung'
-import { artikelName, merkmaleText } from '../../lib/artikelname'
+import { merkmaleText } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
@@ -196,7 +197,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
               {bericht.ranglisteArtikel.map((z) => (
                 <tr role="row" key={z.artikelId} className="border-b border-rand">
                   <td role="cell" data-label="Getränk" className="py-2">
-                    {artikelName(z.artikelBezeichnung, z.artikelGroesse)}
+                    <Getraenkename bezeichnung={z.artikelBezeichnung} groesse={z.artikelGroesse} />
                   </td>
                   <td role="cell" data-label="Menge" className="py-2">
                     {z.menge} Stück

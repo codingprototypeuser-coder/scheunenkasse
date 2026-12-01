@@ -5,6 +5,7 @@ import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import type { InventurKopf, InventurVergleich, InventurVergleichZeile } from '../../inventur/typen'
 import { InventurVergleich as InventurVergleichSeite } from './InventurVergleich'
+import { getraenkename } from '../../test/getraenkename'
 
 vi.mock('../../data/inventur')
 // Nur dateiHerunterladen ist ersetzt, dateiname bleibt echt (wie InventurDetail.dom.test.tsx).
@@ -98,7 +99,7 @@ const kopf = () => screen.findByText((_, el) => el?.tagName === 'P' && el.textCo
 
 /** Der Eintrag eines Getraenks: das Listenelement, das seinen Namen traegt. */
 function eintrag(name: string): HTMLElement {
-  const li = screen.getByText(name).closest('li')
+  const li = screen.getByText(getraenkename(name)).closest('li')
   if (li === null) throw new Error(`Kein Eintrag fuer ${name}`)
   return li
 }

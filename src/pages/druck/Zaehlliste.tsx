@@ -4,7 +4,7 @@ import { ladeZaehlvorlage } from '../../data/inventur'
 import { Druckkopf } from '../../druck/Druckkopf'
 import { Druckseite } from '../../druck/Druckseite'
 import { ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
-import { artikelName } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -56,7 +56,7 @@ export function Zaehlliste({ client }: { client: Kassenclient }) {
           <tbody>
             {zustand.daten.map((z) => (
               <tr key={z.artikelId} className="border-b border-rand">
-                <td className="py-3">{artikelName(z.bezeichnung, z.groesse)}</td>
+                <td className="py-3"><Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} /></td>
                 <td className="py-3">{z.kategorieName}</td>
                 <td className="py-3" aria-label="leer" />
               </tr>

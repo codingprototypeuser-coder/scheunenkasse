@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getraenkename } from '../test/getraenkename'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import type { NavigateFunction } from 'react-router'
@@ -508,9 +509,9 @@ describe('Kasse', () => {
     await fuelleBon()
 
     const bon = bonbereich()
-    expect(bon.getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bon.getByText(getraenkename('Pils 0,5 l'))).toBeTruthy()
     expect(bon.getByText('3 ×')).toBeTruthy()
-    expect(bon.getByText('Cola 0,33 l')).toBeTruthy()
+    expect(bon.getByText(getraenkename('Cola 0,33 l'))).toBeTruthy()
     expect(bon.getByText(/8,50\s€/)).toBeTruthy()
     expect(bon.getByRole('button', { name: 'Kassieren' }).getAttribute('aria-disabled')).toBeNull()
   })
@@ -1127,7 +1128,7 @@ describe('Kasse', () => {
     expect(bonbereich().getByText(/6,00\s€/)).toBeTruthy()
 
     fireEvent.click(bonbereich().getByRole('button', { name: 'Pils 0,5 l, entfernen' }))
-    expect(bonbereich().queryByText('Pils 0,5 l')).toBeNull()
+    expect(bonbereich().queryByText(getraenkename('Pils 0,5 l'))).toBeNull()
 
     // „Verwerfen“ steht eine Zeile neben den vier Zeilenhandlern und ist
     // derselbe Nachweis wert.
@@ -1754,8 +1755,8 @@ describe('Kasse', () => {
 
     await screen.findByText(COLA_OHNE_PREIS_SATZ)
     expect(meldungsSaetze()).toEqual([PREISE_GEAENDERT_SATZ, COLA_OHNE_PREIS_SATZ])
-    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
-    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bonbereich().queryByText(getraenkename('Cola 0,33 l'))).toBeNull()
+    expect(bonbereich().getByText(getraenkename('Pils 0,5 l'))).toBeTruthy()
     // Zeilensumme und Bonsumme — die Cola-Zeile ist heraus, es bleibt eine.
     expect(bonbereich().getAllByText(/7,50\s€/)).toHaveLength(2)
   })
@@ -2002,8 +2003,8 @@ describe('Kasse', () => {
     expect(within(meldung()).getByRole('heading', { name: ARTIKEL_WEG_TITEL })).toBeTruthy()
     // Der ERSTE Satz ist der des Servers (Ruling R150), nicht der der Preise.
     expect(meldungsSaetze()).toEqual(['Ein Artikel des Bons existiert nicht mehr.', PILS_WEG_SATZ])
-    expect(bonbereich().queryByText('Pils 0,5 l')).toBeNull()
-    expect(bonbereich().getByText('Cola 0,33 l')).toBeTruthy()
+    expect(bonbereich().queryByText(getraenkename('Pils 0,5 l'))).toBeNull()
+    expect(bonbereich().getByText(getraenkename('Cola 0,33 l'))).toBeTruthy()
     expect(kassierenGrund()).toBeNull()
   })
 
@@ -2035,7 +2036,7 @@ describe('Kasse', () => {
     })
     expect(screen.queryByText(ARTIKEL_WEG_TITEL)).toBeNull()
     expect(kassierenGrund()).toBe(SPERRGRUND_ARTIKEL_SATZ)
-    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bonbereich().getByText(getraenkename('Pils 0,5 l'))).toBeTruthy()
 
     // Der nachgeholte Durchlauf beantwortet sie: Dort fehlt Cola.
     await act(async () => {
@@ -2043,8 +2044,8 @@ describe('Kasse', () => {
     })
     await screen.findByText(COLA_WEG_SATZ)
     expect(meldungsSaetze()).toEqual(['Ein Artikel des Bons existiert nicht mehr.', COLA_WEG_SATZ])
-    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
-    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
+    expect(bonbereich().getByText(getraenkename('Pils 0,5 l'))).toBeTruthy()
+    expect(bonbereich().queryByText(getraenkename('Cola 0,33 l'))).toBeNull()
     expect(kassierenGrund()).toBeNull()
   })
 
@@ -2085,7 +2086,7 @@ describe('Kasse', () => {
     await screen.findByText(PILS_WEG_SATZ)
     expect(within(meldung()).getByRole('heading', { name: ARTIKEL_WEG_TITEL })).toBeTruthy()
     expect(meldungsSaetze()).toEqual([ARTIKEL_GELOESCHT_SATZ, PILS_WEG_SATZ])
-    expect(bonbereich().queryByText('Pils 0,5 l')).toBeNull()
+    expect(bonbereich().queryByText(getraenkename('Pils 0,5 l'))).toBeNull()
     ersterDurchgang.unmount()
 
     // 23502 ist derselbe Fall (Kopf von src/data/kasse.ts) und haette sonst
@@ -2113,10 +2114,10 @@ describe('Kasse', () => {
     await buche(1)
 
     await screen.findByText(ARTIKEL_WEG_TITEL)
-    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bonbereich().getByText(getraenkename('Pils 0,5 l'))).toBeTruthy()
     // Die Warnung nennt nur WIRKLICH fehlende Artikel.
     expect(meldungsSaetze()).toEqual(['Ein Artikel des Bons existiert nicht mehr.', COLA_WEG_SATZ])
-    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
+    expect(bonbereich().queryByText(getraenkename('Cola 0,33 l'))).toBeNull()
     expect(bonbereich().getAllByText(/7,50\s€/)).toHaveLength(2)
   })
 
@@ -2131,7 +2132,7 @@ describe('Kasse', () => {
     // Der Titel bleibt der der Preise, obwohl der Satz vom Server kommt.
     expect(within(meldung()).getByRole('heading', { name: PREISE_GEAENDERT_TITEL })).toBeTruthy()
     expect(meldungsSaetze()).toEqual([SK021_SATZ])
-    expect(bonbereich().getByText('Cola 0,33 l')).toBeTruthy()
+    expect(bonbereich().getByText(getraenkename('Cola 0,33 l'))).toBeTruthy()
 
     // Zweite Runde: dieselbe Ablehnung nach angewandter Neubepreisung — jetzt
     // greift die Grenze der nachgehenden Geraeteuhr.
@@ -2149,7 +2150,7 @@ describe('Kasse', () => {
     await buche(3)
     await screen.findByText(COLA_OHNE_PREIS_SATZ)
     expect(meldungsSaetze()).toEqual([SK021_SATZ, COLA_OHNE_PREIS_SATZ, UHRZEIT_SATZ])
-    expect(bonbereich().queryByText('Cola 0,33 l')).toBeNull()
+    expect(bonbereich().queryByText(getraenkename('Cola 0,33 l'))).toBeNull()
   })
 
   it('zeigt eine Ablehnung nach dem Close-Watcher als Alarm ueber dem Bon (Fall 43)', async () => {
@@ -3030,7 +3031,7 @@ describe('Kasse in der Shell: offener Bon (3.19)', () => {
 
     expect(verlassenDialog()).toBeNull()
     expect(router.ort).toBe('/')
-    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bonbereich().getByText(getraenkename('Pils 0,5 l'))).toBeTruthy()
   })
 
   it('laesst nach „Trotzdem verlassen“ keinen Satz zurueck', async () => {
@@ -3075,6 +3076,6 @@ describe('Kasse in der Shell: offener Bon (3.19)', () => {
     await waitFor(() => {
       expect(router.ort).toBe('/')
     })
-    expect(bonbereich().getByText('Pils 0,5 l')).toBeTruthy()
+    expect(bonbereich().getByText(getraenkename('Pils 0,5 l'))).toBeTruthy()
   })
 })

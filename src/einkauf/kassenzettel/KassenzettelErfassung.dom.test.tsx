@@ -10,6 +10,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getraenkename } from '../../test/getraenkename'
 import type { Mock } from 'vitest'
 import type { bereiteFuerKi, bereiteVor, Vorbereitet } from '../../lib/bildvorbereitung'
 import type { KiErgebnis, KiFehler, KiPosten, KiZettel } from '../../lib/kassenzettelki'
@@ -568,12 +569,12 @@ describe('KassenzettelErfassung: Zuordnungen', () => {
     await act(async () => {
       b.loese(antwort([gemerkt('mineralwasserstill', 'g2', 1)]))
     })
-    expect(within(zeile(3)).getByText('Wasser still 1,5 l')).toBeDefined()
+    expect(within(zeile(3)).getByText(getraenkename('Wasser still 1,5 l'))).toBeDefined()
     await act(async () => {
       a.loese(antwort([gemerkt('mineralwasserstill', 'g1', null)]))
     })
-    expect(within(zeile(3)).getByText('Wasser still 1,5 l')).toBeDefined()
-    expect(within(zeile(3)).queryByText('Pils 0,5 l')).toBeNull()
+    expect(within(zeile(3)).getByText(getraenkename('Wasser still 1,5 l'))).toBeDefined()
+    expect(within(zeile(3)).queryByText(getraenkename('Pils 0,5 l'))).toBeNull()
   })
 
   it('E9: ein Ladefehler steht als Hinweis da, die Prüfung bleibt bedienbar und merkt nichts (Ruling 2)', async () => {
@@ -768,7 +769,7 @@ describe('KassenzettelErfassung: Dialoge', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dieses Getränk nehmen' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
-    expect(within(zeile(3)).getByText('Pils 0,5 l')).toBeDefined()
+    expect(within(zeile(3)).getByText(getraenkename('Pils 0,5 l'))).toBeDefined()
     // einheitsvorgabe: 2 × 0,19 auf Kastengroesse 24 ergibt Flaschen.
     expect(radio(3, 'Flaschen').checked).toBe(true)
     expect(speichereGetraenk).not.toHaveBeenCalled()

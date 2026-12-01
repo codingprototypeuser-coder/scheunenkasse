@@ -102,6 +102,8 @@ async function ladeSeite(client: Kassenclient, preislisteId: string): Promise<Se
 interface Zeile {
   artikelId: string
   name: string
+  bezeichnung: string
+  groesse: string | null
   normalpreisCent: number | null
   festpreisCent: number | null
 }
@@ -143,6 +145,8 @@ function gruppenAus(
     const zeile: Zeile = {
       artikelId: s.artikelId,
       name: artikelName(a.bezeichnung, a.groesse),
+      bezeichnung: a.bezeichnung,
+      groesse: a.groesse,
       normalpreisCent: s.normalpreisCent,
       festpreisCent: s.festpreisCent,
     }
@@ -486,6 +490,8 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
                     <FestpreisZeile
                       key={z.artikelId}
                       name={z.name}
+                      bezeichnung={z.bezeichnung}
+                      groesse={z.groesse}
                       normalpreisCent={z.normalpreisCent}
                       festpreisCent={z.festpreisCent}
                       feld={

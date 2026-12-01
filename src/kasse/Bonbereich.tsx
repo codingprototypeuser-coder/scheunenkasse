@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import type { Ref } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
+import { Getraenkename } from '../components/Getraenkename'
 import { Handlungssymbol } from '../components/Handlungssymbol'
 import { Knopf } from '../components/Knopf'
 import { Rueckfrage } from '../components/Rueckfrage'
@@ -188,7 +189,7 @@ export function Bonbereich({
             return (
               <li key={p.artikelId} className="flex flex-col gap-1 border-b border-rand py-2">
                 <div className="flex justify-between gap-2">
-                  <span className="font-medium">{name}</span>
+                  <span className="font-medium"><Getraenkename bezeichnung={p.bezeichnung} groesse={p.groesse} /></span>
                   <Betrag cent={p.menge * p.einzelpreisCent} />
                 </div>
                 <div className="text-sm text-text-schwach">

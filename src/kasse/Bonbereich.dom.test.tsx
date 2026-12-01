@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { getraenkename } from '../test/getraenkename'
 import { createRef } from 'react'
 import type { ComponentProps } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
@@ -74,7 +75,7 @@ function baue(bon: Bon, extra: Partial<ComponentProps<typeof Bonbereich>> = {}) 
 }
 
 function zeile(name: string): HTMLElement {
-  const li = screen.getByText(name).closest('li')
+  const li = screen.getByText(getraenkename(name)).closest('li')
   if (li === null) throw new Error(`keine Zeile ${name}`)
   return li
 }
@@ -145,7 +146,7 @@ describe('Bonbereich', () => {
     //
     // 3 × 2,50 € = 7,50 €. formatCent setzt vor das Eurozeichen ein schmales
     // geschuetztes Leerzeichen — deshalb \s und nie ein getipptes Leerzeichen.
-    const namensstelle = screen.getByText('Pils 0,5 l').parentElement
+    const namensstelle = screen.getByText(getraenkename('Pils 0,5 l')).parentElement
     if (namensstelle === null) throw new Error('keine Namenszeile')
     expect(within(namensstelle).getByText(/7,50\s€/)).toBeDefined()
 

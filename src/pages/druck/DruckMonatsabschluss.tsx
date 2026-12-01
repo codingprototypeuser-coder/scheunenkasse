@@ -8,6 +8,7 @@ import { ladeMonatsabschluss } from '../../data/auswertung'
 import { Druckkopf } from '../../druck/Druckkopf'
 import { Druckseite } from '../../druck/Druckseite'
 import { artikelName, merkmaleText } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
 import {
@@ -78,7 +79,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
             <tbody>
               {b.umsatzArtikel.map((z) => (
                 <tr key={`${z.artikelId}-${z.preislisteId}`} aria-label={`${artikelName(z.artikelBezeichnung, z.artikelGroesse)} ${z.preislisteBezeichnung}`} className="border-b border-rand">
-                  <td className={TD}>{artikelName(z.artikelBezeichnung, z.artikelGroesse)}</td><td className={TD}>{z.preislisteBezeichnung}</td>
+                  <td className={TD}><Getraenkename bezeichnung={z.artikelBezeichnung} groesse={z.artikelGroesse} /></td><td className={TD}>{z.preislisteBezeichnung}</td>
                   <td className={TD}>{z.menge} Stück</td><td className={TD}><Betrag cent={z.umsatzCent} /></td>
                   <td className={TD}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
                 </tr>
@@ -100,7 +101,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
             <tbody>
               {b.ranglisteArtikel.map((z) => (
                 <tr key={z.artikelId} className="border-b border-rand">
-                  <td className={TD}>{artikelName(z.artikelBezeichnung, z.artikelGroesse)}</td><td className={TD}>{z.menge} Stück</td>
+                  <td className={TD}><Getraenkename bezeichnung={z.artikelBezeichnung} groesse={z.artikelGroesse} /></td><td className={TD}>{z.menge} Stück</td>
                   <td className={TD}><Betrag cent={z.umsatzCent} /></td>
                   <td className={TD}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
                 </tr>

@@ -4,6 +4,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getraenkename } from '../../test/getraenkename'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
 import { Auswertungen } from './Auswertungen'
@@ -267,7 +268,7 @@ describe('Auswertungen', () => {
     // "Cola 0,33 l" und nicht "Pils 0,5 l": Pils steht in der Ansicht je
     // Preisliste zweimal (Standard- und Sommerfestgruppe), ein `findByText`
     // (singular) faende zwei Treffer und wuerfe.
-    await screen.findByText('Cola 0,33 l')
+    await screen.findByText(getraenkename('Cola 0,33 l'))
 
     const artikelVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeAuswertungArtikel>>>()
     const gegenzeichnungVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeGegenzeichnungsanteil>>>()
@@ -281,7 +282,7 @@ describe('Auswertungen', () => {
 
     // Ruling R61 (useAsync.ts): ein Nachladevorgang baut die stehende Tabelle
     // nicht ab — sie bleibt unter aria-busy stehen, bis die Antwort da ist.
-    expect(screen.getByText('Cola 0,33 l')).toBeDefined()
+    expect(screen.getByText(getraenkename('Cola 0,33 l'))).toBeDefined()
     expect(screen.getByText('Die Umsätze werden neu geladen …')).toBeDefined()
     expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
 
@@ -304,8 +305,8 @@ describe('Auswertungen', () => {
     await setzeGueltigenZeitraum()
 
     // Genau zweimal: einmal in der Standardliste, einmal in der Sonderliste.
-    await waitFor(() => expect(screen.getAllByText('Pils 0,5 l')).toHaveLength(2))
-    expect(screen.getByText('Cola 0,33 l')).toBeDefined()
+    await waitFor(() => expect(screen.getAllByText(getraenkename('Pils 0,5 l'))).toHaveLength(2))
+    expect(screen.getByText(getraenkename('Cola 0,33 l'))).toBeDefined()
     // Dreimal: die Zeile von Cola, die Summenzeile der Standardliste (Cola
     // steckt in dieser Gruppe und macht ihre Summe unvollstaendig) und die
     // tfoot-Gesamtzeile.
@@ -345,12 +346,12 @@ describe('Auswertungen', () => {
     await setzeGueltigenZeitraum()
     // "Cola 0,33 l" steht in der Ansicht je Preisliste nur einmal (nur in der
     // Standardliste) — anders als "Pils 0,5 l", das dort zweimal steht.
-    await waitFor(() => screen.getByText('Cola 0,33 l'))
+    await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
 
     fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
 
     // In der verdichteten Ansicht steht "Pils 0,5 l" genau EINMAL, nicht je Preisliste.
-    expect(screen.getAllByText('Pils 0,5 l')).toHaveLength(1)
+    expect(screen.getAllByText(getraenkename('Pils 0,5 l'))).toHaveLength(1)
 
     const tabelle = screen.getByRole('table')
     expect(artikelZellenTexte(tabelle)).toEqual(['Pils 0,5 l', 'Cola 0,33 l', 'Aperol'])
@@ -365,7 +366,7 @@ describe('Auswertungen', () => {
     stelleDatenBereit()
     zeigeSeite()
     await setzeGueltigenZeitraum()
-    await waitFor(() => screen.getByText('Cola 0,33 l'))
+    await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
 
     const mengen = (tabelle: HTMLElement) =>
       within(tabelle)
@@ -388,7 +389,7 @@ describe('Auswertungen', () => {
     stelleDatenBereit()
     zeigeSeite()
     await setzeGueltigenZeitraum()
-    await waitFor(() => screen.getByText('Cola 0,33 l'))
+    await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
     fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
     await waitFor(() => screen.getByText('Aperol'))
 
@@ -418,7 +419,7 @@ describe('Auswertungen', () => {
     stelleDatenBereit()
     zeigeSeite()
     await setzeGueltigenZeitraum()
-    await waitFor(() => screen.getByText('Cola 0,33 l'))
+    await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
 
     for (const ansicht of ['Umsatz je Preisliste', 'Rangliste je Getränk']) {
       fireEvent.click(screen.getByRole('button', { name: ansicht }))
@@ -439,7 +440,7 @@ describe('Auswertungen', () => {
     stelleDatenBereit()
     zeigeSeite()
     await setzeGueltigenZeitraum()
-    await waitFor(() => screen.getByText('Cola 0,33 l'))
+    await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
 
     const gruppe = screen.getByRole('group', { name: 'Sortierung' })
     expect(gruppe.closest('table')).toBeNull()
@@ -484,7 +485,7 @@ describe('Auswertungen', () => {
     expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(2)
 
     artikelVersprechen.aufloesen(artikelFixture())
-    await screen.findByText('Cola 0,33 l')
+    await screen.findByText(getraenkename('Cola 0,33 l'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

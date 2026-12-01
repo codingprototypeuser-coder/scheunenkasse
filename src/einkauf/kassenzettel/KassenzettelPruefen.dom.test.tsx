@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useReducer } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { getraenkename } from '../../test/getraenkename'
 import { FIXTUREN } from './fixtures'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
 import { leseZettel } from './lesen'
@@ -409,7 +410,7 @@ describe('KassenzettelPruefen, gemerkte Zuordnungen (Ruling 6)', () => {
     expect(within(zeile(0)).getByRole('checkbox', { name: 'Merken' })).toBeDefined()
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
     expect(within(zeile(3)).getByText('Gemerkt von Bernd')).toBeDefined()
-    expect(within(zeile(3)).getByText('Mineralwasser still 1,5 l')).toBeDefined()
+    expect(within(zeile(3)).getByText(getraenkename('Mineralwasser still 1,5 l'))).toBeDefined()
     expect(within(zeile(3)).getByRole('checkbox', { name: 'Merken' })).toBeDefined()
     // Offene Zeilen haben nichts gewaehlt und deshalb kein Haekchen.
     expect(within(zeile(1)).queryByRole('checkbox', { name: 'Merken' })).toBeNull()
@@ -474,7 +475,7 @@ describe('KassenzettelPruefen, Sammel-Weglassen vor der Antwort (Ruling 11)', ()
     fireEvent.change(lieferant(), { target: { value: 'l1' } })
     antworte(anwenden('l1', [gemerkt('mineralwasserstill', 'g2', 1)]))
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
-    expect(within(zeile(3)).getByText('Mineralwasser still 1,5 l')).toBeDefined()
+    expect(within(zeile(3)).getByText(getraenkename('Mineralwasser still 1,5 l'))).toBeDefined()
     expect(within(zeile(3)).getByText('Gemerkt von Anna')).toBeDefined()
     for (const platz of [0, 1, 2]) expect(within(zeile(platz)).getByText('Weggelassen')).toBeDefined()
   })
@@ -499,7 +500,7 @@ describe('KassenzettelPruefen, ein Tipp nach dem Namen (Spez 3.48)', () => {
     expect(within(zeile(3)).getByText('Nicht zugeordnet')).toBeDefined()
     fireEvent.click(knopf)
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
-    expect(within(zeile(3)).getByText('Mineralwasser still 1,5 l')).toBeDefined()
+    expect(within(zeile(3)).getByText(getraenkename('Mineralwasser still 1,5 l'))).toBeDefined()
     expect((within(zeile(3)).getByRole('radio', { name: 'Flaschen' }) as HTMLInputElement).checked).toBe(true)
     // Von Hand gewaehlt: kein gruener Haken (Spez 3.42), und der Vorschlag ist weg.
     expect(zeile(3).querySelector('svg.text-erfolg')).toBeNull()

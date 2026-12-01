@@ -7,7 +7,7 @@ import { Warten } from '../../components/Warten'
 import { gegenzeichnungCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv } from '../../auswertung/csv'
 import { ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons } from '../../data/auswertung'
 import type { AuswertungArtikelGesamt, AuswertungArtikelZeile } from '../../auswertung/typen'
-import { artikelName } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { unlesbarSatz } from '../../lib/datumswert'
 import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
@@ -627,7 +627,7 @@ function TabelleJePreisliste({
               {gruppe.zeilen.map((zeile) => (
                 <tr role="row" key={`${zeile.artikelId}-${zeile.preislisteId}`} className="border-b border-rand">
                   <td role="cell" data-label="Getränk" className="py-2">
-                    {artikelName(zeile.artikelBezeichnung, zeile.artikelGroesse)}
+                    <Getraenkename bezeichnung={zeile.artikelBezeichnung} groesse={zeile.artikelGroesse} />
                   </td>
                   <td role="cell" data-label="Preisliste" className="py-2">
                     {zeile.preislisteBezeichnung}
@@ -704,7 +704,7 @@ function TabelleJeArtikel({
         {sortiert.map((zeile) => (
           <tr role="row" key={zeile.artikelId} className="border-b border-rand">
             <td role="cell" data-label="Getränk" className="py-2">
-              {artikelName(zeile.artikelBezeichnung, zeile.artikelGroesse)}
+              <Getraenkename bezeichnung={zeile.artikelBezeichnung} groesse={zeile.artikelGroesse} />
             </td>
             <td role="cell" data-label="Menge" className="py-2">
               {zeile.menge} Stück

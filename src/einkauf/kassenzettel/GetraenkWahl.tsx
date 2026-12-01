@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Knopf } from '../../components/Knopf'
 import { artikelName } from '../../lib/artikelname'
+import { Getraenkename } from '../../components/Getraenkename'
 import { enthaeltAlle, suchwoerter } from '../../lib/suche'
 import { getraenkVorschlaege, suchwortAusZeile } from './zuordnung'
 import type { ZettelGetraenk } from './typen'
@@ -67,7 +68,7 @@ function Inhalt({
   const wahlKnopf = (g: ZettelGetraenk) => (
     <li key={g.id}>
       <Knopf type="button" className="w-full justify-start text-left" onClick={() => onWaehlen(g.id)}>
-        {artikelName(g.bezeichnung, g.groesse)}
+        <Getraenkename bezeichnung={g.bezeichnung} groesse={g.groesse} />
       </Knopf>
     </li>
   )
