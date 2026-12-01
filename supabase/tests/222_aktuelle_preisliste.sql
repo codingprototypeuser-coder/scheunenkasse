@@ -3,6 +3,10 @@
 -- und public.standardlisten_verkaufspreise() (Etappe 10 Nachtrag,
 -- Schlussdurchsicht-Fixrunde Teil 2 — siehe deren eigene Migration
 -- 20260912040522_standardlisten_verkaufspreise.sql).
+--
+-- Den Rueckfall-Eintrag aus Spezifikation 3.54 (preis_cent NULL als juengste
+-- Zeile einer Festpreisliste) prueft fuer aktuelle_verkaufspreise
+-- 262_festpreise_je_getraenk.sql, Teile A und F; hier steht keine solche Zeile.
 -- ---------------------------------------------------------------------------
 
 begin;
