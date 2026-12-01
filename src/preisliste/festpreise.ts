@@ -56,9 +56,7 @@ export function aenderungenAus(
   const unlesbar: string[] = []
 
   for (const zeile of stand) {
-    // Ausdruecklich `string | undefined`: Ohne noUncheckedIndexedAccess
-    // behauptete der Index sonst immer einen Text.
-    const text: string | undefined = eingaben[zeile.artikelId]
+    const text = eingaben[zeile.artikelId]
     if (text === undefined) continue
 
     const gelesen = leseGeldfeld(text)

@@ -225,7 +225,7 @@ interface PreisstandZeile {
  * einer falschen Grundlage.
  */
 const PREISSTAND_OHNE_PREIS_SATZ =
-  'Die Preisgeschichte dieses Getränks enthält einen Eintrag ohne Preis. Bitte an die Kassenleitung wenden.'
+  'Einer der Preisstände dieses Getränks hat keinen Preis. Bitte an die Kassenleitung wenden.'
 
 function zuPreisstand(zeile: PreisstandZeile): Preisstand {
   if (zeile.preis_cent === null) throw new AppError(PREISSTAND_OHNE_PREIS_SATZ, { klasse: 'dauerhaft' })

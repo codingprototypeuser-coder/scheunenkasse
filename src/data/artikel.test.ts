@@ -418,7 +418,7 @@ describe('ladePreishistorie', () => {
 
     expect(fehler).toBeInstanceOf(AppError)
     expect((fehler as AppError).message).toBe(
-      'Die Preisgeschichte dieses Getränks enthält einen Eintrag ohne Preis. Bitte an die Kassenleitung wenden.',
+      'Einer der Preisstände dieses Getränks hat keinen Preis. Bitte an die Kassenleitung wenden.',
     )
     expect((fehler as AppError).klasse).toBe('dauerhaft')
   })
