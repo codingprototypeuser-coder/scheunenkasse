@@ -2406,3 +2406,35 @@ describe('Artikel — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', () =
     ).toBe('bearbeiten')
   })
 })
+
+describe('Artikel — Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter springt ins nächste Feld und trägt die Hinweise', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    const bezeichnung = screen.getByLabelText('Bezeichnung')
+    bezeichnung.focus()
+    expect(fireEvent.keyDown(bezeichnung, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(screen.getByLabelText('Größe'))
+    expect(speichereArtikel).not.toHaveBeenCalled()
+
+    // Alle Textfelder in Reihenfolge: nur das letzte schickt ab.
+    const felder = screen.getAllByRole('textbox')
+    expect(felder.map((f) => f.getAttribute('enterkeyhint'))).toEqual([
+      'next', 'next', 'next', 'next', 'next', 'next', 'go',
+    ])
+    expect(felder[6]).toBe(screen.getByLabelText('Einkaufspreis je Flasche'))
+  })
+
+  it('Enter im letzten Feld wird nicht verhindert', async () => {
+    // Im <form> schickt der Browser selbst ab; die Wache in speichern()
+    // entscheidet, nicht der Handler.
+    baue()
+    await oeffneAnlegen()
+
+    const letztes = screen.getByLabelText('Einkaufspreis je Flasche')
+    letztes.focus()
+    expect(fireEvent.keyDown(letztes, { key: 'Enter' })).toBe(true)
+    expect(document.activeElement).toBe(letztes)
+  })
+})

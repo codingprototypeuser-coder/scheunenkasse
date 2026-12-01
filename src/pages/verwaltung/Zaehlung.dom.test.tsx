@@ -1798,3 +1798,28 @@ describe('Zaehlung — der Buchen-Knopf sperrt, ohne den Fokus zu nehmen (Ruling
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=zaehlung#zaehlung')
   })
 })
+
+describe('Zaehlung — Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter springt ins nächste Feld', async () => {
+    await baue()
+
+    feld('Kaffee').focus()
+    expect(fireEvent.keyDown(feld('Kaffee'), { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(feld('Pils 0,5 l'))
+    expect(mengenfelder().map((f) => f.getAttribute('enterkeyhint'))).toEqual(['next', 'next', 'done'])
+  })
+
+  it('Enter im letzten Feld speichert nicht', async () => {
+    // Kein <form>: Am letzten Feld geht nur die Tastatur zu. Gebucht wird
+    // allein ueber den Knopf, auch wenn alles bereitstuende.
+    await baue()
+    tippe('Pils 0,5 l', '7')
+    tippe(KOMMENTAR_LABEL, KOMMENTAR)
+
+    const letztes = feld('Spezi 0,33 l')
+    letztes.focus()
+    expect(fireEvent.keyDown(letztes, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).not.toBe(letztes)
+    expect(korrigiereBestand).not.toHaveBeenCalled()
+  })
+})

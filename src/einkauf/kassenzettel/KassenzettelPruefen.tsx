@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Betrag } from '../../components/Betrag'
+import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Hakensymbol } from '../../components/Hakensymbol'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
@@ -261,7 +262,11 @@ export function KassenzettelPruefen({
           Papier vergleicht, sucht jede gedruckte Zeile. Kein Leerzustand:
           Ein Zettel ohne Posten kommt hier nicht an, die Erfassung zeigt
           dafuer „Keine Zeilen gefunden“ (Task 17). */}
-      <ul className="flex flex-col gap-4">
+      {/* Enter springt von Feld zu Feld ueber alle Zeilen und schliesst am
+          Ende nur die Tastatur; uebernommen wird allein ueber den Knopf
+          (Spez 3.50). Die Felder tragen alle `next`: Welche Zeile die
+          letzte mit Feldern ist, wechselt mit jeder Zuordnung. */}
+      <ul className="flex flex-col gap-4" onKeyDown={weiterMitEingabetaste}>
         {zettel.posten.map((posten) => {
           if (posten.art !== 'ware') {
             const zugehoerig =

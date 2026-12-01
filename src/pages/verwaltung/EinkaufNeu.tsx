@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { Betrag } from '../../components/Betrag'
 import { Dateiknopf } from '../../components/Dateiknopf'
+import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Geldfeld } from '../../components/Geldfeld'
 import { Hinweis } from '../../components/Hinweis'
 import { Kalendersymbol } from '../../components/Kalendersymbol'
@@ -828,7 +829,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       )}
 
       {formularSteht && zettel === null && (
-        <>
+        /* Enter springt von Feld zu Feld ueber alle Positionen bis zum
+           Leergut und schliesst dort nur die Tastatur; gespeichert wird
+           allein ueber den Knopf (Spez 3.50). `contents`, damit die Huelle
+           am Aufbau der Seite nichts aendert: Sie ist nur der Ort des
+           Handlers. */
+        <div className="contents" onKeyDown={weiterMitEingabetaste}>
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
               <span>Geschäft</span>
@@ -1084,6 +1090,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                           type="text"
                           inputMode="numeric"
                           autoComplete="off"
+                          enterKeyHint="next"
                           aria-invalid={zeile.luecke === 'packung'}
                           aria-describedby={zeile.luecke === 'packung' ? sperrgrundId : undefined}
                           disabled={laeuft}
@@ -1121,6 +1128,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         // schlaege ein Browser in jedem davon Mengen aus frueheren
                         // Lieferscheinen vor.
                         autoComplete="off"
+                        enterKeyHint="next"
                         aria-invalid={zeile.luecke === 'anzahl'}
                         aria-describedby={zeile.luecke === 'anzahl' ? sperrgrundId : undefined}
                         disabled={laeuft}
@@ -1158,6 +1166,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         der genauere ist. */}
                     <Geldfeld
                       beschriftung={preisBeschriftung(sichtbar)}
+                      enterKeyHint="next"
                       wert={zeile.text.preis}
                       fehler={zeile.text.preisFehler}
                       ungueltig={zeile.luecke === 'preis'}
@@ -1195,6 +1204,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         0 heisst „kein Pfand“. */}
                     <Geldfeld
                       beschriftung="Pfand für diese Zeile (freiwillig)"
+                      enterKeyHint="next"
                       wert={zeile.text.pfand}
                       fehler={zeile.text.pfandFehler}
                       disabled={laeuft}
@@ -1216,6 +1226,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       <input
                         type="text"
                         autoComplete="off"
+                        enterKeyHint="next"
                         disabled={laeuft}
                         className="min-h-touch w-40 rounded-kachel border border-rand bg-flaeche px-3"
                         value={zeile.text.nummern}
@@ -1308,6 +1319,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             <div className="max-w-xs">
               <Geldfeld
                 beschriftung="Leergut zurück (freiwillig)"
+                enterKeyHint="done"
                 wert={leergutText}
                 fehler={leergutFehler}
                 disabled={laeuft}
@@ -1381,7 +1393,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               )}
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   )

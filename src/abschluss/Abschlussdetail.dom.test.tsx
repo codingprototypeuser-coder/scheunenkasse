@@ -1462,3 +1462,18 @@ describe('Abschlussdetail: negative Uebergabe', () => {
     expect(screen.getAllByText(SATZ)).toHaveLength(1)
   })
 })
+
+describe('Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter im letzten Feld wird nicht verhindert', () => {
+    // Der Betrag ist das einzige Textfeld des Formulars, also sein letztes:
+    // Der Browser schickt selbst ab, und die Wache in senden() entscheidet.
+    // Der Handler darf hier nicht dazwischengehen.
+    rendere(<Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />)
+
+    const betrag = geldfeld()
+    betrag.focus()
+    expect(betrag.getAttribute('enterkeyhint')).toBe('go')
+    expect(fireEvent.keyDown(betrag, { key: 'Enter' })).toBe(true)
+    expect(document.activeElement).toBe(betrag)
+  })
+})

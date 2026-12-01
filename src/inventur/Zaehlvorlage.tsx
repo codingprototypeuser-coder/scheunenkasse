@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Hakensymbol } from '../components/Hakensymbol'
 import { Knopf } from '../components/Knopf'
 import { artikelName } from '../lib/artikelname'
@@ -60,8 +61,10 @@ export function Zaehlvorlage({
         {ZAEHL_ERKLAERUNG}
       </p>
 
-      <ul aria-label="Zählung" className="flex flex-col gap-2">
-        {zeilen.map((z) => {
+      {/* Enter springt von Zeile zu Zeile und schliesst am Ende nur die
+          Tastatur; gebucht wird allein ueber den Knopf der Seite (Spez 3.50). */}
+      <ul aria-label="Zählung" className="flex flex-col gap-2" onKeyDown={weiterMitEingabetaste}>
+        {zeilen.map((z, platz) => {
           const name = artikelName(z.bezeichnung, z.groesse)
           const text = eingaben[z.artikelId] ?? ''
           const unlesbar = istUnlesbar(text)
@@ -86,6 +89,7 @@ export function Zaehlvorlage({
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
+                    enterKeyHint={platz === zeilen.length - 1 ? 'done' : 'next'}
                     value={text}
                     disabled={gesperrt}
                     aria-invalid={unlesbar}

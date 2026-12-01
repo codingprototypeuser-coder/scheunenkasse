@@ -3,6 +3,7 @@ import type { ReactNode, SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Dialog } from '../../components/Dialog'
+import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Geldfeld } from '../../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
@@ -1032,8 +1033,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
           // role="alert" und ohne aria-describedby. Es gibt hier kein
           // required und kein pattern, seit R99 auch kein min und kein step
           // mehr; es geht also nichts verloren.
+          //
+          // Enter springt von Textfeld zu Textfeld und schickt erst am letzten
+          // ab, dem Einkaufspreis (Spez 3.50).
           <form
             onSubmit={(ereignis) => void speichern(ereignis)}
+            onKeyDown={weiterMitEingabetaste}
             className="flex flex-col gap-4"
             noValidate
           >
@@ -1044,6 +1049,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               <span>Bezeichnung</span>
               <input
                 className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                enterKeyHint="next"
                 value={entwurf.bezeichnung}
                 onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}
               />
@@ -1055,6 +1061,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   den Kommentar an der Spalte in 20260903010000_stammdaten.sql. */}
               <input
                 className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                enterKeyHint="next"
                 value={entwurf.groesse}
                 onChange={(e) => setEntwurf({ ...entwurf, groesse: e.target.value })}
               />
@@ -1114,6 +1121,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             <Ganzzahlfeld
               beschriftung="Flaschen je Kasten oder Karton"
               erklaerung="Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24."
+              enterKeyHint="next"
               wert={entwurf.gebindeGroesse}
               fehler={gebindeFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, gebindeGroesse: wert })}
@@ -1124,6 +1132,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             <Ganzzahlfeld
               beschriftung="Nachbestellen ab (Stück)"
               erklaerung="Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons."
+              enterKeyHint="next"
               wert={entwurf.mindestbestand}
               fehler={mindestFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, mindestbestand: wert })}
@@ -1134,6 +1143,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             <Ganzzahlfeld
               beschriftung="Auffüllen auf (Stück)"
               erklaerung="So viel soll nach dem Einkauf da sein. Die Einkaufsliste rechnet die Kästen oder Kartons aus."
+              enterKeyHint="next"
               wert={entwurf.zielbestand}
               fehler={zielFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, zielbestand: wert })}
@@ -1156,6 +1166,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
             <Geldfeld
               beschriftung="Verkaufspreis"
+              enterKeyHint="next"
               wert={entwurf.verkaufspreis}
               fehler={preisFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, verkaufspreis: wert })}
@@ -1189,6 +1200,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             <Geldfeld
               beschriftung="Einkaufspreis je Flasche"
               erklaerung="Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst."
+              enterKeyHint="go"
               wert={entwurf.einstandspreis}
               fehler={einstandFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, einstandspreis: wert })}

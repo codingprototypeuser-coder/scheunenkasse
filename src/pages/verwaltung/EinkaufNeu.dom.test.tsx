@@ -1496,3 +1496,31 @@ describe('EinkaufNeu: Kassenzettel fotografieren', () => {
     expect(feldwert(/einkaufsdatum/i)).toBe('2026-11-20')
   })
 })
+
+describe('EinkaufNeu: Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter springt ins nächste Feld', async () => {
+    await baue()
+    const anzahl = screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!
+    anzahl.focus()
+    expect(fireEvent.keyDown(anzahl, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(screen.getAllByLabelText(/preis je kasten oder karton/i)[0])
+
+    // Je Position next, das Leergut als festes Schlussfeld done.
+    expect(screen.getAllByRole('textbox').map((f) => f.getAttribute('enterkeyhint'))).toEqual([
+      'next', 'next', 'next', 'next', 'done',
+    ])
+  })
+
+  it('Enter im letzten Feld speichert nicht', async () => {
+    // Kein <form>: Auch mit vollstaendiger Zeile geht am letzten Feld nur
+    // die Tastatur zu. Gespeichert wird allein ueber den Knopf.
+    await baue()
+    fuelleEineZeile()
+
+    const leergut = screen.getByLabelText('Leergut zurück (freiwillig)')
+    leergut.focus()
+    expect(fireEvent.keyDown(leergut, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).not.toBe(leergut)
+    expect(bucheWareneingang).not.toHaveBeenCalled()
+  })
+})

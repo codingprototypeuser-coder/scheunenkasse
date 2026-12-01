@@ -227,3 +227,26 @@ describe('GetraenkNeuDialog', () => {
     expect(onAbbrechen).not.toHaveBeenCalled()
   })
 })
+
+describe('GetraenkNeuDialog: Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter springt ins nächste Feld und trägt die Hinweise', () => {
+    const { onSpeichern } = zeige()
+    name().focus()
+    expect(fireEvent.keyDown(name(), { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(groesse())
+    expect(onSpeichern).not.toHaveBeenCalled()
+
+    expect([name(), groesse(), flaschen(), preis()].map((f) => f.getAttribute('enterkeyhint'))).toEqual([
+      'next', 'next', 'next', 'go',
+    ])
+  })
+
+  it('Enter im letzten Feld wird nicht verhindert', () => {
+    // Im <form> schickt der Browser selbst ab; die Wache in absenden()
+    // entscheidet, nicht der Handler.
+    zeige()
+    preis().focus()
+    expect(fireEvent.keyDown(preis(), { key: 'Enter' })).toBe(true)
+    expect(document.activeElement).toBe(preis())
+  })
+})

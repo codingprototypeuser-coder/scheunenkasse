@@ -132,3 +132,22 @@ describe('PreislisteDetail', () => {
     expect(screen.queryByText(/noch kein festpreis/i)).toBeNull()
   })
 })
+
+describe('PreislisteDetail: Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter im letzten Feld speichert nicht', async () => {
+    // Der Preis ist das einzige Textfeld des Abschnitts, also sein letztes.
+    // Kein <form>: Enter schliesst nur die Tastatur, hinzugefuegt wird allein
+    // ueber den Knopf, auch wenn alles bereitstuende.
+    baue()
+    await screen.findByLabelText(/getränk/i)
+    fireEvent.change(screen.getByLabelText(/getränk/i), { target: { value: 'a1' } })
+    const preis = screen.getByLabelText(/preis/i)
+    fireEvent.change(preis, { target: { value: '2,50' } })
+
+    preis.focus()
+    expect(preis.getAttribute('enterkeyhint')).toBe('done')
+    expect(fireEvent.keyDown(preis, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).not.toBe(preis)
+    expect(fuegePreislistePositionHinzu).not.toHaveBeenCalled()
+  })
+})

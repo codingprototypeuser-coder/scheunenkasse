@@ -804,3 +804,38 @@ describe('KassenzettelPruefen: Pfand und Leergut im Satz unten (Spez 3.31)', () 
     )
   })
 })
+
+describe('KassenzettelPruefen: Eingabetaste (Spezifikation 3.50)', () => {
+  const MIT_L1 = { lieferantId: 'l1', lieferdatum: '2026-11-26' }
+  /** Die Textfelder der Postenliste, in DOM-Reihenfolge. */
+  const listenfelder = () => within(screen.getAllByRole('list')[0]!).getAllByRole('textbox')
+
+  it('Enter springt ins nächste Feld', () => {
+    zeige(fixture('lidl-2018'), {
+      vorgabe: MIT_L1,
+      start: [anwenden('l1', [gemerkt('mineralwasserstill', 'g2', 1)])],
+    })
+    const [anzahl, preis] = listenfelder()
+    anzahl!.focus()
+    expect(fireEvent.keyDown(anzahl!, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(preis)
+    // Die Zahl der Zeilen wechselt: jedes Feld traegt next, und am Ende
+    // verlaesst der Handler das Feld.
+    for (const feld of listenfelder()) expect(feld.getAttribute('enterkeyhint')).toBe('next')
+  })
+
+  it('Enter im letzten Feld speichert nicht', () => {
+    // Kein <form>: Auch wenn „Übernehmen“ frei waere, geht am letzten Feld
+    // nur die Tastatur zu.
+    const { onUebernehmen } = zeige(fixture('lidl-2018'), {
+      vorgabe: MIT_L1,
+      start: [anwenden('l1', [gemerkt('mineralwasserstill', 'g2', 1)])],
+    })
+    const felder = listenfelder()
+    const letztes = felder[felder.length - 1]!
+    letztes.focus()
+    expect(fireEvent.keyDown(letztes, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).not.toBe(letztes)
+    expect(onUebernehmen).not.toHaveBeenCalled()
+  })
+})

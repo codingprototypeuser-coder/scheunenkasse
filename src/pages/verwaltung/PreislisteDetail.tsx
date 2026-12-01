@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { Betrag } from '../../components/Betrag'
+import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Geldfeld } from '../../components/Geldfeld'
 import { leseGeldfeld } from '../../components/geldwert'
 import { Hinweis } from '../../components/Hinweis'
@@ -191,7 +192,9 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
                 </table>
               )}
 
-              <div className="flex flex-col gap-3 border-t border-rand pt-4">
+              {/* Kein <form>: Enter im Preis schliesst nur die Tastatur,
+                  hinzugefuegt wird allein ueber den Knopf (Spez 3.50). */}
+              <div className="flex flex-col gap-3 border-t border-rand pt-4" onKeyDown={weiterMitEingabetaste}>
                 <h3 className="text-lg font-medium">Festpreis hinzufügen</h3>
                 {absendeFehler !== null && (
                   <Hinweis art="fehler" titel="Die Position wurde nicht hinzugefügt"><p>{absendeFehler}</p></Hinweis>
@@ -220,6 +223,7 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
                 </label>
                 <Geldfeld
                   beschriftung="Preis"
+                  enterKeyHint="done"
                   wert={preisText}
                   fehler={preisFehler}
                   ungueltig={false}

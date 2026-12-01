@@ -103,3 +103,28 @@ describe('Zaehlvorlage', () => {
     expect((within(radler).getByRole('button', { name: 'Stimmt' }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
+
+describe('Zaehlvorlage: Eingabetaste (Spezifikation 3.50)', () => {
+  it('Enter springt ins nächste Feld', () => {
+    render(<Harness />)
+    const [pils, radler] = screen.getAllByRole('textbox')
+
+    pils!.focus()
+    expect(fireEvent.keyDown(pils!, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(radler)
+    expect([pils, radler].map((f) => f!.getAttribute('enterkeyhint'))).toEqual(['next', 'done'])
+  })
+
+  it('Enter im letzten Feld speichert nicht', () => {
+    // Kein <form>: Am letzten Feld geht nur die Tastatur zu. Die Maske
+    // bucht ohnehin nie selbst; hier zaehlt, dass Enter nicht verpufft,
+    // sondern das Feld verlaesst, und dass nichts eingetragen wird.
+    render(<Harness />)
+    const [pils, radler] = screen.getAllByRole('textbox')
+
+    radler!.focus()
+    expect(fireEvent.keyDown(radler!, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).not.toBe(radler)
+    expect([pils, radler].map((f) => (f as HTMLInputElement).value)).toEqual(['', ''])
+  })
+})

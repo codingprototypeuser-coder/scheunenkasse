@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
+import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
@@ -654,8 +655,11 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
             // dauerhaft aria-busy="false" im Baum steht.
             aria-busy={zustand.laedtNach || undefined}
             className="flex flex-col gap-2"
+            // Enter springt von Zeile zu Zeile und schliesst am Ende nur die
+            // Tastatur. Gebucht wird allein ueber den Knopf (Spez 3.50).
+            onKeyDown={weiterMitEingabetaste}
           >
-            {zeilen.map((z) => {
+            {zeilen.map((z, platz) => {
               const abweicht = abweichung(z) !== null
               return (
                 <li
@@ -681,6 +685,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       // schlaege ein Browser in jedem davon Mengen aus
                       // frueheren Zaehlungen vor.
                       autoComplete="off"
+                      enterKeyHint={platz === zeilen.length - 1 ? 'done' : 'next'}
                       // Ruling R33 (analog): Ohne diese beiden bliebe der
                       // gesperrte Knopf fuer eine Verwalterin am Screenreader
                       // eine Sackgasse — sie muesste jedes Feld einzeln

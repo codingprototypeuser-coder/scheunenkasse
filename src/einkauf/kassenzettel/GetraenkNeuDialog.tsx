@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
+import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Geldfeld } from '../../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
@@ -129,7 +130,9 @@ function Formular({
   }
 
   return (
-    <form onSubmit={(e) => void absenden(e)} className="flex flex-col gap-4" noValidate>
+    // Enter springt von Textfeld zu Textfeld und schickt erst am Verkaufspreis
+    // ab; dort entscheidet die Wache in absenden() (Spez 3.50).
+    <form onSubmit={(e) => void absenden(e)} onKeyDown={weiterMitEingabetaste} className="flex flex-col gap-4" noValidate>
       {fehler !== null && (
         <Hinweis art="fehler" titel="Das Getränk wurde nicht angelegt">
           <p>{fehler}</p>
@@ -140,6 +143,7 @@ function Formular({
         <span>Name</span>
         <input
           className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          enterKeyHint="next"
           value={name}
           disabled={speichert}
           onChange={(e) => setName(e.target.value)}
@@ -150,6 +154,7 @@ function Formular({
         <span>Größe</span>
         <input
           className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          enterKeyHint="next"
           value={groesse}
           disabled={speichert}
           onChange={(e) => setGroesse(e.target.value)}
@@ -192,6 +197,7 @@ function Formular({
 
       <Ganzzahlfeld
         beschriftung="Flaschen je Kasten oder Karton"
+        enterKeyHint="next"
         wert={flaschen}
         fehler={flaschenFehler}
         disabled={speichert}
@@ -202,6 +208,7 @@ function Formular({
 
       <Geldfeld
         beschriftung="Verkaufspreis"
+        enterKeyHint="go"
         wert={preis}
         fehler={preisFehler}
         disabled={speichert}

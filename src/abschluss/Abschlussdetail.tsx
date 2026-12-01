@@ -3,6 +3,7 @@ import type { ReactElement, RefObject, SubmitEvent } from 'react'
 
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
+import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Geldfeld } from '../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
 import { Hinweis } from '../components/Hinweis'
@@ -158,8 +159,9 @@ function Korrekturformular({
 
   return (
     // noValidate: Die Meldungen kommen aus dem Haus und aus der Datenbank,
-    // nicht aus der Browserblase.
-    <form noValidate onSubmit={senden} className="flex flex-col gap-3">
+    // nicht aus der Browserblase. Der Betrag ist das einzige Textfeld, Enter
+    // dort schickt also ab, und die Wache in senden() entscheidet (Spez 3.50).
+    <form noValidate onSubmit={senden} onKeyDown={weiterMitEingabetaste} className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span>{KORREKTUR_FELD_BESCHRIFTUNG}</span>
         {/* KORREKTUR_FELDER ist ueber Record<Korrekturfeld, string> an den Typ
@@ -192,6 +194,7 @@ function Korrekturformular({
       <div className="flex flex-wrap items-end gap-3">
         <Geldfeld
           beschriftung={KORREKTUR_WERT_BESCHRIFTUNG}
+          enterKeyHint="go"
           wert={betrag}
           fehler={betragFehler}
           disabled={laeuft}

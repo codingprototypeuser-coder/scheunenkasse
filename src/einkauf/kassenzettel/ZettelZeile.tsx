@@ -324,6 +324,7 @@ function Felder({
               type="text"
               inputMode="numeric"
               autoComplete="off"
+              enterKeyHint="next"
               disabled={disabled}
               className="min-h-touch w-24 rounded-kachel border border-rand bg-flaeche px-3 text-right"
               value={wahl.packungText}
@@ -338,6 +339,7 @@ function Felder({
             type="text"
             inputMode="numeric"
             autoComplete="off"
+            enterKeyHint="next"
             disabled={disabled}
             className="min-h-touch w-24 rounded-kachel border border-rand bg-flaeche px-3 text-right"
             value={wahl.anzahlText}
@@ -347,6 +349,7 @@ function Felder({
 
         <Geldfeld
           beschriftung={preisBeschriftung(sichtbar)}
+          enterKeyHint="next"
           wert={wahl.preisText}
           fehler={wahl.preisFehler}
           disabled={disabled}
