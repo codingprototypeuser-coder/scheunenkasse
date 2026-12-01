@@ -765,7 +765,7 @@ describe('Tresorübergabe (F-57)', () => {
     expect(drin.getByText('19:30 · Anna · übergeben am 08.09.2026, 21:00 · nachgetragen')).toBeDefined()
   })
 
-  it('bucht „Jetzt" ohne Zeitpunkt — der Server stempelt unter der Sperre', async () => {
+  it('bucht ohne Zeitpunkt, solange das Feld unverändert ist — der Server stempelt unter der Sperre', async () => {
     // Ein Geraetezeitstempel fuer den Normalfall waere ein Hebel auf den
     // Sollbestand.
     await baueMitPeriode()
@@ -800,61 +800,156 @@ describe('Tresorübergabe (F-57)', () => {
     expect(screen.queryByText(/Bitte angeben, wofür das Geld entnommen wurde/)).toBeNull()
   })
 
-  it('reicht bei „Früher übergeben" die Wanduhrzeit durch', async () => {
-    await baueMitPeriode()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
-    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Früher übergeben' }))
-    fireEvent.change(screen.getByLabelText('Übergeben am'), {
-      target: { value: '2026-09-09T20:00' },
+  describe('Zeitpunkt der Übergabe (3.50)', () => {
+    // Nur `Date` faken: Mit den Timern stuenden die Wartezeiten von findBy
+    // und waitFor still.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      // 19:30 Uhr in Berlin.
+      vi.setSystemTime(new Date('2026-12-01T18:30:00Z'))
     })
-    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
-    await waitFor(() =>
-      expect(bucheBargeld).toHaveBeenCalledWith(
-        CLIENT,
-        expect.objectContaining({ anTresor: true, uebergebenAm: '2026-09-09T20:00' }),
-      ),
-    )
-  })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
 
-  it('traegt den Umschalter als aria-pressed und nicht im Namen', async () => {
-    await baueMitPeriode()
+    async function oeffneTresorDialog(periode: Periode = LAUFENDE_PERIODE) {
+      await baueMitPeriode(periode)
+      fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+      return screen.getByLabelText('Übergeben am')
+    }
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
-    const jetzt = screen.getByRole('button', { name: 'Jetzt' })
-    const frueher = screen.getByRole('button', { name: 'Früher übergeben' })
+    it('Zeitfeld steht sofort da, vorbelegt mit jetzt', async () => {
+      const feld = await oeffneTresorDialog()
 
-    expect(jetzt.getAttribute('aria-pressed')).toBe('true')
-    expect(frueher.getAttribute('aria-pressed')).toBe('false')
+      expect((feld as HTMLInputElement).value).toBe('2026-12-01T19:30')
+      expect(screen.queryByRole('button', { name: 'Jetzt' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Früher übergeben' })).toBeNull()
+      const satz = screen.getByText('Unverändert gilt die Uhrzeit beim Buchen.')
+      expect(feld.getAttribute('aria-describedby')).toBe(satz.id)
+    })
 
-    fireEvent.click(frueher)
-    expect(screen.getByRole('button', { name: 'Jetzt' }).getAttribute('aria-pressed')).toBe('false')
-    expect(
-      screen.getByRole('button', { name: 'Früher übergeben' }).getAttribute('aria-pressed'),
-    ).toBe('true')
-  })
+    it('steht hinter der Bemerkung, nie zwischen Betrag und Bemerkung', async () => {
+      const feld = await oeffneTresorDialog()
+      const bemerkung = screen.getByLabelText('Bemerkung (freiwillig)')
 
-  it('warnt erst, wenn der Zeitpunkt VOR dem laufenden Zeitraum liegt', async () => {
-    // Der Kasten haengt am gewaehlten Zeitpunkt und nicht am Umschalter: Wer
-    // eine Uhrzeit von vor zehn Minuten eintraegt, traegt nichts nach.
-    await baueMitPeriode()
+      expect(
+        bemerkung.compareDocumentPosition(feld) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Früher übergeben' }))
+    it('unverändert schickt null', async () => {
+      await oeffneTresorDialog()
+      fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(screen.getByLabelText('Bemerkung (freiwillig)'), {
+        target: { value: 'abends' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
-    const feld = screen.getByLabelText('Übergeben am')
-    const titel = 'Dieser Zeitpunkt liegt vor der letzten Abrechnung'
+      await waitFor(() =>
+        expect(bucheBargeld).toHaveBeenCalledWith(
+          CLIENT,
+          expect.objectContaining({ anTresor: true, kommentar: 'abends', uebergebenAm: null }),
+        ),
+      )
+    })
 
-    // Der Zeitraum beginnt am 09.09. um 17:00 Berliner Zeit.
-    expect(screen.queryByText(titel)).toBeNull()
+    it('lange offen und unverändert schickt null', async () => {
+      // Die Vorbelegung ist dann zwei Stunden alt. Geschickt wird trotzdem
+      // nichts: Der Server stempelt beim Buchen, nicht beim Oeffnen.
+      await oeffneTresorDialog()
+      vi.setSystemTime(new Date('2026-12-01T20:30:00Z'))
+      fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
 
-    fireEvent.change(feld, { target: { value: '2026-09-09T19:00' } })
-    expect(screen.queryByText(titel)).toBeNull()
+      await waitFor(() =>
+        expect(bucheBargeld).toHaveBeenCalledWith(
+          CLIENT,
+          expect.objectContaining({ anTresor: true, uebergebenAm: null }),
+        ),
+      )
+    })
 
-    fireEvent.change(feld, { target: { value: '2026-09-08T19:00' } })
-    expect(screen.getByText(titel)).toBeDefined()
+    it('geändert schickt den Wert', async () => {
+      const feld = await oeffneTresorDialog()
+      fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(feld, { target: { value: '2026-12-01T17:00' } })
+      fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+      await waitFor(() =>
+        expect(bucheBargeld).toHaveBeenCalledWith(
+          CLIENT,
+          expect.objectContaining({ anTresor: true, uebergebenAm: '2026-12-01T17:00' }),
+        ),
+      )
+    })
+
+    it('zurückgestellt gilt als unverändert', async () => {
+      const feld = await oeffneTresorDialog()
+      fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(feld, { target: { value: '2026-12-01T17:00' } })
+      fireEvent.change(feld, { target: { value: '2026-12-01T19:30' } })
+      fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+      await waitFor(() =>
+        expect(bucheBargeld).toHaveBeenCalledWith(
+          CLIENT,
+          expect.objectContaining({ anTresor: true, uebergebenAm: null }),
+        ),
+      )
+    })
+
+    it('geleert ist ein Fehler', async () => {
+      const feld = await oeffneTresorDialog()
+      fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(feld, { target: { value: '' } })
+      fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+      expect(
+        await screen.findByText('Bitte eintragen, wann das Geld in den Tresor kam.'),
+      ).toBeDefined()
+      expect(bucheBargeld).not.toHaveBeenCalled()
+    })
+
+    it('Warnkasten nur bei geändertem Zeitpunkt vor dem Zeitraum', async () => {
+      // Der Zeitraum beginnt NACH der Vorbelegung (21:00 Berliner Zeit, die
+      // Vorbelegung ist 19:30). Unveraendert traegt trotzdem niemand etwas
+      // nach: Der Server stempelt beim Buchen. Der Abstand ist so gross
+      // gewaehlt, dass die Geraetezone des Testlaufs nichts kippt.
+      const feld = await oeffneTresorDialog({
+        ...LAUFENDE_PERIODE,
+        zeitraumVon: '2026-12-01T20:00:00+00:00',
+      })
+      const titel = 'Dieser Zeitpunkt liegt vor der letzten Abrechnung'
+
+      expect(screen.queryByText(titel)).toBeNull()
+
+      // Geaendert, aber nach dem Beginn: kein Nachtrag, kein Kasten.
+      fireEvent.change(feld, { target: { value: '2026-12-02T12:00' } })
+      expect(screen.queryByText(titel)).toBeNull()
+
+      fireEvent.change(feld, { target: { value: '2026-11-30T17:00' } })
+      expect(screen.getByText(titel)).toBeDefined()
+    })
+
+    it('Sekunden im Feld zählen nicht als Änderung', async () => {
+      // Manche Browser haengen im datetime-local-Feld Sekunden an. Verglichen
+      // wird deshalb auf die Minute.
+      const feld = await oeffneTresorDialog()
+      fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '300' } })
+      fireEvent.change(feld, { target: { value: '2026-12-01T19:30:05' } })
+      // jsdom normalisiert auf '2026-12-01T19:30:05.000'; der Fall misst nur,
+      // solange die Sekunden wirklich im Feld stehen.
+      expect((feld as HTMLInputElement).value.startsWith('2026-12-01T19:30:05')).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+      await waitFor(() =>
+        expect(bucheBargeld).toHaveBeenCalledWith(
+          CLIENT,
+          expect.objectContaining({ anTresor: true, uebergebenAm: null }),
+        ),
+      )
+    })
   })
 
   it('sagt nach dem Buchen, wenn der Monat schon berichtet ist', async () => {
@@ -884,7 +979,6 @@ describe('Tresorübergabe (F-57)', () => {
     await baueMitPeriode()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Geld ein- oder austragen' }))
-    expect(screen.queryByRole('button', { name: 'Früher übergeben' })).toBeNull()
     expect(screen.queryByLabelText('Übergeben am')).toBeNull()
   })
 })

@@ -64,7 +64,13 @@ import type {
   Zaehlzeile,
 } from '../abschluss/typen'
 import { neueKennung } from '../lib/kennung'
-import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
+import {
+  alsEingabewert,
+  formatiereDatum,
+  formatiereUhrzeit,
+  formatiereZeitpunkt,
+  geraetezeitJetzt,
+} from '../lib/datetime'
 import { zuAppError } from '../lib/errors'
 import { parseEuroZuCent } from '../lib/money'
 import { useAktion } from '../lib/useAktion'
@@ -187,17 +193,23 @@ interface Bargeldentwurf {
  * denselben Dialog zu fuellen hiesse, dort drei Felder je nach Typ ein- und
  * auszublenden — die Stelle, an der am Tresen jemand die falsche Art bucht.
  *
- * `frueher` ist der Umschalter. Bei false schickt der Client `uebergebenAm:
- * null`, und der Server nimmt seinen eigenen Zeitpunkt unter der Sperre; ein
- * Geraetezeitstempel fuer den Normalfall waere ein Hebel auf den Sollbestand.
+ * Der Zeitpunkt steht seit 3.50 immer im Feld, vorbelegt mit der Geraetezeit
+ * beim Oeffnen. `vorbelegt` merkt sich diesen Wert. Solange das Feld ihn
+ * zeigt (verglichen auf die Minute, auch nach Hin- und Zurueckstellen),
+ * schickt der Client `uebergebenAm: null`, und der Server nimmt seinen
+ * eigenen Zeitpunkt unter der Sperre (F-57). Ein Geraetezeitstempel fuer den
+ * Normalfall waere ein Hebel auf den Sollbestand, und ein mitgeschickter
+ * Minutenwert wiche um Sekunden ab, so dass die Liste bei jeder Uebergabe
+ * einen eigenen Uebergabezeitpunkt zeigte. Nur ein geaenderter Wert geht mit.
  */
 interface Tresorentwurf {
   kennung: string
   betrag: string
   betragFehler: string | null
   bemerkung: string
-  frueher: boolean
   uebergebenAm: string
+  /** Der Wert, mit dem das Feld beim Oeffnen vorbelegt war (`YYYY-MM-DDTHH:MM`). */
+  vorbelegt: string
 }
 
 interface Eroeffnungsentwurf {
@@ -242,13 +254,14 @@ interface Aktionswunsch {
 }
 
 function neuerTresorentwurf(): Tresorentwurf {
+  const jetzt = alsEingabewert(geraetezeitJetzt())
   return {
     kennung: neueKennung(),
     betrag: '',
     betragFehler: null,
     bemerkung: '',
-    frueher: false,
-    uebergebenAm: '',
+    uebergebenAm: jetzt,
+    vorbelegt: jetzt,
   }
 }
 
@@ -276,6 +289,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const anlassHilfeId = useId()
   const sperrgrundId = useId()
   const zweckTitelId = useId()
+  const tresorZeitHinweisId = useId()
 
   const periode = useAsync(() => ladePeriode(client), [client])
   const bargeld = useAsync(() => ladeBargeld(client), [client])
@@ -457,6 +471,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const hatPeriode = periode.phase === 'bereit' && periode.daten.hatVorgaenger
 
   /**
+   * Hat jemand den vorbelegten Zeitpunkt im Tresor-Dialog geaendert? Auf die
+   * Minute verglichen, weil manche Browser im datetime-local-Feld Sekunden
+   * anhaengen. Unveraendert heisst: Der Server stempelt (Tresorentwurf).
+   */
+  const zeitGeaendert = tresor !== null && tresor.uebergebenAm.slice(0, 16) !== tresor.vorbelegt
+
+  /**
    * Liegt der gewaehlte Uebergabezeitpunkt vor dem Beginn des laufenden
    * Zeitraums? Dann wird die Uebergabe nachgetragen, und der Kasten im Dialog
    * sagt es, bevor jemand bucht.
@@ -472,7 +493,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    */
   const liegtVorDerPeriode =
     tresor !== null &&
-    tresor.frueher &&
+    zeitGeaendert &&
     tresor.uebergebenAm !== '' &&
     periode.phase === 'bereit' &&
     periode.daten.zeitraumVon !== null &&
@@ -828,11 +849,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
       return
     }
 
-    // Bei „Früher übergeben" ohne Zeitpunkt fragt der Client, statt PostgREST
+    // Ein geleertes Feld „Übergeben am" fragt der Client nach, statt PostgREST
     // einen leeren Cast rechnen zu lassen — der antwortete mit einem
     // englischen 22007 statt des deutschen SK057-Satzes. Bequemlichkeit und
     // KEINE Wache (N-13): Die Datenbank prueft dasselbe noch einmal.
-    if (tresor.frueher && tresor.uebergebenAm === '') {
+    if (tresor.uebergebenAm === '') {
       setTresorFehler('Bitte eintragen, wann das Geld in den Tresor kam.')
       return
     }
@@ -848,7 +869,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         betragCent: cent,
         kommentar: bemerkung === '' ? null : bemerkung,
         anTresor: true,
-        uebergebenAm: tresor.frueher ? tresor.uebergebenAm : null,
+        uebergebenAm: zeitGeaendert ? tresor.uebergebenAm : null,
         // Eine Tresoruebergabe traegt nie einen Zweck (SK127).
         zweck: null,
       })
@@ -2019,30 +2040,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               />
             </label>
 
-            {/* Derselbe Umschalter wie oben: fester Name je Knopf plus
-                aria-pressed, nie ein wechselnder Name. */}
-            <div role="group" aria-label="Wann das Geld in den Tresor kam" className="flex flex-wrap gap-2">
-              <Knopf
-                type="button"
-                betonung={tresor.frueher ? 'zweit' : 'haupt'}
-                aria-pressed={!tresor.frueher}
-                disabled={bucht}
-                onClick={() => setTresor({ ...tresor, frueher: false })}
-              >
-                Jetzt
-              </Knopf>
-              <Knopf
-                type="button"
-                betonung={tresor.frueher ? 'haupt' : 'zweit'}
-                aria-pressed={tresor.frueher}
-                disabled={bucht}
-                onClick={() => setTresor({ ...tresor, frueher: true })}
-              >
-                Früher übergeben
-              </Knopf>
-            </div>
-
-            {tresor.frueher && (
+            {/* Hinter der Bemerkung und nie zwischen Betrag und Bemerkung:
+                Android springt bei „next" womoeglich selbst weiter, ohne Enter
+                zu melden, und landete sonst im Datumswaehler (3.50). Der Satz
+                steht ausserhalb des label, damit er nicht in den Namen des
+                Feldes rutscht; er haengt per aria-describedby daran. */}
+            <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">
                 <span>Übergeben am</span>
                 {/* `appearance-none`: iOS Safari nimmt dabei das eingebaute
@@ -2052,6 +2055,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   <input
                     type="datetime-local"
                     className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    aria-describedby={tresorZeitHinweisId}
                     disabled={bucht}
                     value={tresor.uebergebenAm}
                     onChange={(e) => setTresor({ ...tresor, uebergebenAm: e.target.value })}
@@ -2061,11 +2065,15 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   </span>
                 </div>
               </label>
-            )}
+              <p id={tresorZeitHinweisId} className="text-sm text-text-schwach">
+                Unverändert gilt die Uhrzeit beim Buchen.
+              </p>
+            </div>
 
-            {/* Der Warnkasten haengt am gewaehlten Zeitpunkt und nicht am
-                Umschalter: Wer „Frueher uebergeben" waehlt und eine Uhrzeit von
-                vor zehn Minuten eintraegt, traegt nichts nach. */}
+            {/* Der Warnkasten haengt am geaenderten Zeitpunkt und nicht an der
+                Vorbelegung: Unveraendert stempelt der Server beim Buchen, und
+                wer eine Uhrzeit von vor zehn Minuten eintraegt, traegt nichts
+                nach. */}
             {liegtVorDerPeriode && (
               <Hinweis art="warnung" titel="Dieser Zeitpunkt liegt vor der letzten Abrechnung">
                 <p>
