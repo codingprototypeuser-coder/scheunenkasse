@@ -469,8 +469,9 @@ insert into tap (zeile) select is(
 -- zurueckdatierten Inserts als postgres geprueft, die RPC ueber ihre Antwort
 -- gueltig_ab und ueber preis_fuer(..., clock_timestamp()).
 --
--- Mutanten, gemessen am 01.12.2026 per create or replace in einer
--- Rollback-Transaktion (Ergebnis im Bericht zu Task 3 und unten bei E).
+-- Mutanten, gemessen am 01.12.2026 vor dem Push: eine mutierte Kopie von
+-- Migration B statt der echten, dann diese Datei, alles in einer
+-- Rollback-Transaktion. Ergebnisse unten bei E.
 -- ===========================================================================
 
 insert into kennung values
@@ -867,6 +868,10 @@ select pg_temp.ruf('E:inaktiv', 'verwalterin',
 select pg_temp.ruf('E:gemischt', 'verwalterin',
   pg_temp.speichern(pg_temp.k('liste_s'),
     jsonb_build_array(pg_temp.e('s_b', 100, 150), pg_temp.e('s_inaktiv', null, 90))));
+-- Wie das SQL in Abschnitt 2 des Entwurfs: Das Zukunfts-Veto gilt fuer jede
+-- Zeile des Auftrags, auch fuer eine unveraenderte (Nachtrag beim Bau).
+select pg_temp.ruf('E:zukunft_unveraendert', 'verwalterin',
+  pg_temp.speichern(pg_temp.k('liste_s'), jsonb_build_array(pg_temp.e('s_zukunft', null, null))));
 
 -- Erwartung je Aufruf: Code, gesetzt, zurueckgenommen und die Zeilen, die er
 -- angehaengt hat (Differenz zum vorigen Aufruf).
@@ -885,7 +890,8 @@ insert into e_erwartet values
   (11, 'null',            'kein Fehler', 1, 0, 1),
   (12, 'null_wieder',     'kein Fehler', 0, 0, 0),
   (13, 'inaktiv',         'kein Fehler', 1, 0, 1),
-  (14, 'gemischt',        'kein Fehler', 1, 1, 2);
+  (14, 'gemischt',        'kein Fehler', 1, 1, 2),
+  (15, 'zukunft_unveraendert', 'SK144',  null, null, 0);
 
 insert into tap (zeile) select is(
   (select r.code from ruf r where r.schluessel = 'E:' || x.fall), x.code,
