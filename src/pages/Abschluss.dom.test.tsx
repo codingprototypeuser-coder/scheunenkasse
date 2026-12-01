@@ -3149,6 +3149,19 @@ describe('Eingabetaste (Spezifikation 3.50)', () => {
     expect(kommentar.getAttribute('enterkeyhint')).toBe('go')
   })
 
+  it('prueft im Tresor den Kommentar vor dem Betrag (3.51)', async () => {
+    // Die Wache steht in tresorBuchen VOR dem Betrag, wie in bargeldBuchen:
+    // Mit beiden Feldern leer steht nur der Sperrgrund da, kein Betragsfehler.
+    await baueMitPeriode()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Geld in den Tresor geben' }))
+    fireEvent.click(screen.getByRole('button', { name: 'In den Tresor geben' }))
+
+    expect(screen.queryByText(/Bitte einen Betrag eintragen/)).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(KOMMENTAR_FEHLT)
+    expect(bucheBargeld).not.toHaveBeenCalled()
+  })
+
   it('Enter im leeren Kommentar des Tresors bucht nicht und nennt den Grund (3.51)', async () => {
     // Review Focus 4: Am letzten Feld schickt der Browser selbst ab, und die
     // Wache in tresorBuchen haelt die Buchung an.
