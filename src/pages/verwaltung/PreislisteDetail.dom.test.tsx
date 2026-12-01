@@ -1,4 +1,4 @@
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
@@ -359,6 +359,71 @@ describe('PreislisteDetail', () => {
     })
     expect(screen.queryByText('Die Festpreise wurden nicht gespeichert')).toBeNull()
     expect(feld('Pils 0,5 l').value).toBe('2,00')
+  })
+
+  it('vergisst beim Neuladen nur angetippte Felder, damit ein fremder Preis nicht still ueberschrieben wird', async () => {
+    vi.mocked(speichereFestpreise)
+      .mockRejectedValueOnce(new AppError(SK144_SATZ, { klasse: 'dauerhaft', code: 'SK144' }))
+      .mockResolvedValueOnce({ gesetzt: 1, zurueckgenommen: 0 })
+    baue()
+    await geladen()
+    // Weizen nur angetippt: Das Geldfeld schreibt „2,00“ als Eingabe zurueck.
+    fireEvent.blur(feld('Weizen 0,5 l'))
+    tippe('Pils 0,5 l', '2')
+    await klickeSpeichern()
+    const kasten = await screen.findByRole('alert')
+
+    // Ein zweites Geraet hat inzwischen Weizen geaendert.
+    vi.mocked(ladeFestpreisStand).mockResolvedValue([
+      ...STAND.slice(0, 3),
+      { artikelId: 'a4', normalpreisCent: 320, festpreisCent: 180 },
+    ])
+    await act(async () => {
+      fireEvent.click(within(kasten).getByRole('button', { name: 'Neu laden' }))
+    })
+    await waitFor(() => {
+      expect(feld('Weizen 0,5 l').value).toBe('1,80')
+    })
+    expect(feld('Pils 0,5 l').value).toBe('2,00')
+    expect(screen.getByText('1 Änderung')).toBeDefined()
+
+    await klickeSpeichern()
+    expect(vi.mocked(speichereFestpreise).mock.calls[1]?.[2]).toEqual([
+      { artikelId: 'a1', preisCent: 200, bisherCent: 250 },
+    ])
+  })
+
+  it('beginnt beim Wechsel zu einer anderen Liste ohne die Eingaben der vorigen', async () => {
+    vi.mocked(ladeSonderlisten).mockResolvedValue([
+      liste(),
+      { ...liste(), id: 's2', bezeichnung: 'Winterfest' },
+    ])
+    // Derselbe Route-Eintrag bleibt eingehaengt, nur der Parameter wechselt.
+    function ZuWinterfest() {
+      const navigiere = useNavigate()
+      return (
+        <button type="button" onClick={() => navigiere('/verwaltung/preislisten/s2')}>
+          Zu Winterfest
+        </button>
+      )
+    }
+    render(
+      <MemoryRouter initialEntries={['/verwaltung/preislisten/s1']}>
+        <ZuWinterfest />
+        <Routes>
+          <Route path="/verwaltung/preislisten/:id" element={<PreislisteDetail client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await geladen()
+    tippe('Pils 0,5 l', '2')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Zu Winterfest' }))
+    })
+    expect(await screen.findByRole('heading', { name: 'Festpreise: Winterfest' })).toBeDefined()
+    await geladen()
+    expect(feld('Pils 0,5 l').value).toBe('2,50')
+    expect(screen.getByText('Noch nichts geändert.')).toBeDefined()
   })
 
   it('schickt nach einem Netzfehler mit „Erneut senden“ denselben Auftrag und sperrt bis dahin die Felder', async () => {

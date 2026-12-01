@@ -203,6 +203,14 @@ const KEINE_EINGABEN: Readonly<Record<string, string>> = {}
 export function PreislisteDetail({ client }: { client: Kassenclient }) {
   const { id } = useParams<{ id: string }>()
   const preislisteId = id ?? ''
+  // key: Wechselt die Adresse von einer Liste zur naechsten (Verlauf des
+  // Browsers), bleibt die Route eingehaengt. Ohne neuen Schluessel truegen
+  // Eingaben und Ausgang die Getraenkekennungen der vorigen Liste mit, und
+  // die sind auf jeder Liste dieselben.
+  return <Preisseite key={preislisteId} client={client} preislisteId={preislisteId} />
+}
+
+function Preisseite({ client, preislisteId }: { client: Kassenclient; preislisteId: string }) {
   const ort = useLocation()
   const angelegt = (ort.state as { angelegt?: unknown } | null)?.angelegt === true
 
@@ -327,6 +335,20 @@ export function PreislisteDetail({ client }: { client: Kassenclient }) {
   function neuLaden() {
     // Die Eingaben bleiben und werden gegen den frischen Stand verglichen:
     // Kam ein unklarer Auftrag doch an, sind sie danach keine Aenderung mehr.
+    //
+    // ABER NUR DIE AENDERUNGEN: Das Geldfeld schreibt beim Verlassen zurueck,
+    // ein nur angetipptes Feld haelt also den alten Festpreis als Eingabe.
+    // Aendert ein zweites Geraet diesen Preis, waere die Eingabe nach dem
+    // Neuladen eine Aenderung, und zwar mit dem frischen bisherCent, an dem
+    // SK144 nichts mehr findet. Ohne geladenen Stand (nach einem Ladefehler)
+    // laesst sich nicht unterscheiden; dann bleibt alles.
+    if (gefunden !== null) {
+      const behalten = new Set([...aenderungen.map((a) => a.artikelId), ...unlesbar])
+      const nurBehaltene = <T,>(eintraege: Readonly<Record<string, T>>): Record<string, T> =>
+        Object.fromEntries(Object.entries(eintraege).filter(([artikelId]) => behalten.has(artikelId)))
+      setEingaben({ werte: nurBehaltene(werte), verwerfenNach: null })
+      setFeldfehler((f) => nurBehaltene(f))
+    }
     setErgebnis(null)
     inhalt.neuLaden()
   }
