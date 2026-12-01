@@ -277,6 +277,39 @@ describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
 })
 
 /**
+ * Spezifikation 3.54 (Festpreise je Getraenk): Die Karte fuehrt ueber
+ * „Preise“ auf die Preisseite, erklaert leer und 0 und das Zuruecknehmen, und
+ * der alte Weg „Festpreis hinzufügen“ ist weg, weil es ihn nicht mehr gibt.
+ */
+describe('HILFE zu den Festpreisen je Getraenk (3.54)', () => {
+  const karte = textAus(
+    [HILFE.preislisten.wozu, HILFE.preislisten.werZusatz, HILFE.preislisten.soGehtEs, HILFE.preislisten.woraufAchten],
+  )
+
+  it('nennt den Weg ueber „Preise“ und die Seite „Festpreise: …“', () => {
+    expect(karte).toContain('„Preise“ in der Zeile der Liste öffnet „Festpreise: …“')
+    expect(karte).toContain('Danach öffnet sich gleich „Festpreise: …“')
+  })
+
+  it('erklaert leeres Feld, 0 und das eine Speichern', () => {
+    expect(karte).toContain('Ein leeres Feld heißt normaler Preis, 0 heißt kostenlos.')
+    expect(karte).toContain('Ein „Speichern“ unten übernimmt alles auf einmal.')
+  })
+
+  it('erklaert das Zuruecknehmen und die ausgeblendete Liste', () => {
+    expect(karte).toContain('Einen Festpreis nimmst du zurück, indem du sein Feld leerst und speicherst.')
+    expect(karte).toContain('gebuchte Bons behalten ihren')
+    expect(karte).toContain('Bei einer ausgeblendeten Liste zeigt „Preise“ die Festpreise nur an.')
+  })
+
+  it('nennt den alten Weg nicht mehr', () => {
+    expect(karte).not.toContain('Festpreis hinzufügen')
+    expect(karte).not.toContain('„Hinzufügen“')
+    expect(karte).not.toContain('Die Bezeichnung anklicken')
+  })
+})
+
+/**
  * Spezifikation 3.3 (Zweck bei Entnahmen) und 3.51 (Kommentarpflicht): Die
  * Abrechnungskarte nennt die vier Zwecke und die Zweckpflicht; seit 3.51
  * verlangt jeder Geldeintrag und die Tresoruebergabe einen Kommentar, und

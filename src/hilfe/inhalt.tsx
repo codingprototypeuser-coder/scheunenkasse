@@ -951,11 +951,15 @@ export const HILFE = {
           wählen. Eine Liste „Nur beim Einschalten“ gilt nur, wenn du sie
           einschaltest.
         </li>
-        <li>„Speichern“.</li>
         <li>
-          Die Bezeichnung anklicken öffnet „Festpreise: …“. Dort unter
-          „Festpreis hinzufügen“ das „Getränk“ und den „Preis“ wählen und
-          „Hinzufügen“.
+          „Speichern“. Danach öffnet sich gleich „Festpreise: …“, die Seite mit
+          den Preisen der neuen Liste.
+        </li>
+        <li>
+          „Preise“ in der Zeile der Liste öffnet „Festpreise: …“ mit allen
+          Getränken und ihrem normalen Preis daneben. Ins Feld „Festpreis“
+          kommt der Preis für die Feier. Ein leeres Feld heißt normaler Preis,
+          0 heißt kostenlos. Ein „Speichern“ unten übernimmt alles auf einmal.
         </li>
         <li>
           In der Zeile der Liste „Einschalten bis …“ wählen, „Gilt bis“ setzen
@@ -995,6 +999,16 @@ export const HILFE = {
           Eine Festpreisliste ist kein vollständiger zweiter Katalog.
         </li>
         <li>
+          Einen Festpreis nimmst du zurück, indem du sein Feld leerst und
+          speicherst. Ab dann gilt der normale Preis, gebuchte Bons behalten
+          ihren. Ein Festpreis, der dem normalen Preis gleicht, bleibt fest,
+          auch wenn sich der normale Preis später ändert.
+        </li>
+        <li>
+          Bei einer ausgeblendeten Liste zeigt „Preise“ die Festpreise nur an.
+          Zum Ändern die Liste zuerst mit „Einblenden“ zurückholen.
+        </li>
+        <li>
           Nach „Jetzt beenden“ gelten die normalen Preise, außer eine andere
           Festpreisliste ist zur selben Zeit an der Reihe. Eine Liste, die sich
           wiederholt, gilt beim nächsten Termin wieder. Wer sie ganz stoppen
@@ -1016,7 +1030,8 @@ export const HILFE = {
         </li>
         <li>
           Sobald ein Preis eingetragen ist, lässt sich eine Liste nicht mehr
-          löschen, nur noch ausblenden. Dasselbe gilt, sobald mit ihr kassiert,
+          löschen, nur noch ausblenden, auch wenn er später zurückgenommen
+          wird. Dasselbe gilt, sobald mit ihr kassiert,
           sie eingeschaltet oder beendet wurde. So bleibt nachvollziehbar, wozu
           ein gebuchter Bon gehört.
         </li>
