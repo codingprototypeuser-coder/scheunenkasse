@@ -14,6 +14,11 @@
 -- Suche ueber "ist das Ergebnis null?" statt ueber FOUND abbricht, macht aus
 -- dem Freigetraenk der Helfer einen Fehler SK021 mitten im Betrieb.
 --
+-- Seit Spezifikation 3.54 kann die juengste Zeile einer Sonderliste ein
+-- Rueckfall-Eintrag sein (preis_cent NULL: ab dann gilt wieder der
+-- Standardpreis). Diese Leseregel fuer preis_fuer prueft
+-- 262_festpreise_je_getraenk.sql, Teil F; hier steht keine solche Zeile.
+--
 -- Form: siehe README.md in diesem Ordner.
 -- ---------------------------------------------------------------------------
 
