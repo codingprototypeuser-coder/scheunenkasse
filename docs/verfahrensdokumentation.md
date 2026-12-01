@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.22 · Stand 01.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.23 · Stand 01.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -53,6 +53,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.20 | 29.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 3.2: Seit Spezifikation 3.31 hält der Einkaufsbeleg je Position das Pfand und die Nummer des Geschäfts vom Kassenzettel fest und für den ganzen Einkauf das zurückgegebene Leergut. Alle drei sind freiwillig; ein leeres Feld heißt „nicht eingetragen“ und wird nie als 0 geführt, ältere Belege bleiben so. Vom Kassenzettel werden Pfand und Leergut jetzt übernommen; ausgelassen wird nur nicht zugeordnetes Pfand. Die Warensumme des Belegs bleibt Anzahl mal Preis; was bezahlt wurde, rechnet die Beleganzeige. Ein Einkauf lässt sich aus der Liste öffnen. An Rechten und Unveränderlichkeit ändert sich nichts.
 | 0.1.21 | 30.11.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 3.1, 3.2, 3.3 und 3.6: Seit Spezifikation 3.41 kann ein KI-Dienst den Kassenzettel lesen, wenn der Systembetreuer das eingeschaltet hat (per Vorgabe aus). Das Foto geht dann zum Lesen an den Anbieter des Sprachmodells; die Anwendung speichert es nicht. Die Lesefunktion ist nach der Versandfunktion für Mails die zweite Ausnahme vom Grundsatz aus Kapitel 3.1; Rolle, Schalter und Grenzen prüft die Datenbank. Neu sind zwei änderbare Hilfstabellen ohne Belegcharakter (Schalter und Grenzen, ein Protokoll der Aufrufe) und drei Datenbankfunktionen. Gebucht wird weiter nur mit „Einkauf speichern“, nach derselben Prüfung und Probe wie bisher. An Buchungen, Rechenwegen und den sechzehn gesperrten Tabellen ändert sich nichts. |
 | 0.1.22 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3: Im Dialog „Geld in den Tresor geben“ steht seit Spezifikation 3.50 statt des Umschalters „Jetzt“ / „Früher übergeben“ immer das Feld „Übergeben am“, vorbelegt mit jetzt. Bleibt es unverändert, setzt weiter die Datenbank den Zeitpunkt beim Buchen; nur ein geänderter Zeitpunkt geht vom Gerät mit, wie bisher beim Nachtrag. Die Eingabetaste springt in den Eingabemasken ins nächste Feld und schickt erst am letzten Feld eines Formulars ab, an der Kasse nicht. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
+| 0.1.23 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 4.1: Seit Spezifikation 3.51 braucht jeder Bargeldvorgang einen Kommentar von mindestens drei Zeichen, Einlage, Trinkgeld, jede Entnahme gleich welchen Zwecks und die Übergabe an den Tresor; bis dahin war er nur bei einer Entnahme mit dem Zweck „Sonstiges“ Pflicht. Die Datenbank prüft das mit einer neuen Bedingung an der Tabelle der Bargeldvorgänge und in der Buchungsfunktion; die Oberfläche sperrt das Buchen ohne Kommentar. Die neue Bedingung gilt nur für neue Zeilen: Vorgänge ohne Kommentar aus der Zeit davor bleiben unverändert stehen und zählen wie bisher. Keine Änderung an Rechenwegen, Sollbestand oder Rechten; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und keine vorhandene Zeile wird berührt. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -95,7 +96,7 @@ Differenz niemandem zurechenbar.
 | --- | --- | --- |
 | **Bon** | bei jedem Verkauf | Nummer, Zeitpunkt, Bediener, Preisliste, Positionen mit Menge und Einzelpreis, Summe |
 | **Gegenbon** | bei jedem Storno | eigene Nummer aus demselben Zähler, gespiegelte Positionen, Verweis auf den zurückgenommenen Bon, Vermerk ob Geld zurückfloss |
-| **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener; eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht), bei „Sonstiges“ mit Pflichtkommentar |
+| **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld | Art, Betrag, Bediener, Kommentar (Pflicht seit Spezifikation 3.51); eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht) |
 | **Kasseneröffnung** | vor dem ersten Verkauf | Zeitpunkt vom Server, gezähltes Wechselgeld |
 | **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Mitzählen einer zweiten Person, Bestätigung durch einen anderen Verwalter oder Admin |
 | **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Einheit (Kasten, Flasche oder Packung), Preise; freiwillig Pfand je Position, Nummer vom Kassenzettel und Leergut (seit Spezifikation 3.31) |
@@ -248,18 +249,22 @@ auf der Seite „Abrechnung“ über „Geld ein- oder austragen“ und heißen 
 „Geld eingelegt“, „Geld entnommen“ und „Trinkgeld“. Eine **Entnahme
 verlangt einen Zweck** (Feier, Baumaterial, Einkauf oder Sonstiges) — sie ist der
 einzige Vorgang, bei dem Geld die Kassette verlässt, ohne dass eine Ware
-dagegensteht. Einen **Kommentar** verlangt sie nur bei „Sonstiges“, mindestens
-drei Zeichen; bei den anderen Zwecken ist er freiwillig. Einlage, Trinkgeld und
-Tresorübergabe tragen keinen Zweck. Entnahmen aus der Zeit vor Spezifikation 3.3
-tragen keinen Zweck und behalten ihren Kommentar; ein Zweck wird ihnen nicht
-nachgetragen, die Bewegung ist unveränderlich.
+dagegensteht. Einlage, Trinkgeld und Tresorübergabe tragen keinen Zweck.
+Einen **Kommentar** von mindestens drei Zeichen verlangt seit Spezifikation 3.51
+**jeder** Bargeldvorgang, gleich welcher Art und welchen Zwecks, auch die
+Übergabe an den Tresor; am Bildschirm heißt das Feld „Kommentar (Pflicht)“, und
+ohne ihn lässt sich nicht buchen. Bis dahin war er nur bei „Sonstiges“ Pflicht.
+Entnahmen aus der Zeit vor Spezifikation 3.3 tragen keinen Zweck und behalten
+ihren Kommentar, Vorgänge aus der Zeit vor 3.51 bleiben auch ohne Kommentar
+stehen; nachgetragen wird ihnen nichts, die Bewegung ist unveränderlich.
 
 **Geld in den Tresor geben.** Wird die Kassette im laufenden Betrieb zu voll,
 lässt sich Geld jederzeit in den Tresor bringen, ohne den Abend zu beenden. Ein
 eigener Knopf („Geld in den Tresor geben“) neben „Geld ein- oder austragen“
 öffnet dafür einen eigenen Dialog:
-Betrag eintragen, bei Bedarf eine Bemerkung — sie ist hier **freiwillig** —,
-fertig. Das Feld „Übergeben am“ steht schon auf jetzt; bleibt es unverändert,
+Betrag eintragen, einen „Kommentar (Pflicht)“ dazu, fertig (bis Spezifikation
+3.50 war die Bemerkung hier freiwillig). Das Feld „Übergeben am“ steht schon
+auf jetzt; bleibt es unverändert,
 setzt die Datenbank den Zeitpunkt beim Buchen (seit Spezifikation 3.50).
 Gezählt wird dabei nichts nach Stückelung; der Betrag genügt, weil das Geld
 ohnehin weggeschlossen wird. In der Liste darunter
@@ -897,10 +902,10 @@ Vorsichtsmaßnahme: Die Vorzeichenregel der Sollformel unterscheidet Entnahme
 von allem übrigen; ein vierter Vorgangstyp liefe an ihr vorbei und **erhöhte**
 den Sollbestand, ohne dass irgendwo ein Fehler erschiene.
 
-**Eine Übergabe verlangt keinen Zweck und keine Begründung**, anders als eine Kassen-Entnahme (dort ist der Zweck Pflicht, die Begründung nur bei „Sonstiges“).
+**Eine Übergabe verlangt keinen Zweck**, anders als eine Kassen-Entnahme, bei der der Zweck Pflicht ist.
 Der Grund ist derselbe, aus dem eine Kassen-Entnahme einen Zweck verlangt: Eine
 gewöhnliche Entnahme sagt nicht, wohin das Geld ging; eine Übergabe an den Tresor sagt es
-selbst. Nicht erfasst wird eine **empfangende Person** — siehe 4.3.
+selbst. Einen Kommentar verlangt sie seit Spezifikation 3.51 wie jeder Bargeldvorgang; bis dahin war er hier freiwillig. Nicht erfasst wird eine **empfangende Person** — siehe 4.3.
 
 ### 4.2 Die Blindzählung
 

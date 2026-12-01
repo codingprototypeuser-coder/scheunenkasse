@@ -146,6 +146,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         die Einnahmen, die rechnet die App selbst. „Geld entnommen“ ist Geld,
         das ohne Verkauf hinausgeht, und braucht einen „Zweck“.
         „Trinkgeld“ ist Geld, das Gäste über den Preis hinaus gegeben haben.
+        Jeder Geldeintrag braucht einen Kommentar, mindestens drei Zeichen.
         Früher: Bargeldvorgang, Einlage, Entnahme.
       </>
     ),
@@ -157,8 +158,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Wofür Geld aus der Kasse entnommen wurde: „Feier“, „Baumaterial“,
         „Einkauf“ oder „Sonstiges“. „Einkauf“ ist für Getränke, die bar bezahlt
         wurden. Den Zweck gibt es nur bei „Geld entnommen“, nicht bei „Geld
-        eingelegt“, „Trinkgeld“ oder „Geld in den Tresor geben“. Bei
-        „Sonstiges“ ist der Kommentar Pflicht, bei den anderen dreien freiwillig.
+        eingelegt“, „Trinkgeld“ oder „Geld in den Tresor geben“. Einen
+        Kommentar braucht dagegen jeder Geldeintrag, mit oder ohne Zweck.
       </>
     ),
   },
@@ -719,13 +720,13 @@ export const HILFE = {
         </li>
         <li>
           <strong>Geld ein- oder austragen:</strong> „Geld ein- oder austragen“
-          → „Geld eingelegt“, „Geld entnommen“ oder „Trinkgeld“ wählen und den
-          „Betrag“ eintragen. Bei „Geld entnommen“ außerdem den „Zweck“ wählen,
-          dann „Buchen“.
+          → „Geld eingelegt“, „Geld entnommen“ oder „Trinkgeld“ wählen, den
+          „Betrag“ eintragen und im „Kommentar (Pflicht)“ kurz sagen, worum es
+          geht. Bei „Geld entnommen“ außerdem den „Zweck“ wählen, dann „Buchen“.
         </li>
         <li>
           <strong>Geld in den Tresor geben:</strong> „Geld in den Tresor geben“
-          → den „Betrag“ eintragen, bei Bedarf eine „Bemerkung (freiwillig)“.
+          → den „Betrag“ eintragen und den „Kommentar (Pflicht)“ ausfüllen.
           „Übergeben am“ steht schon auf jetzt; nur ändern, wenn das Geld
           früher in den Tresor kam. Dann auf „In den Tresor geben“ tippen.
         </li>
@@ -761,10 +762,15 @@ export const HILFE = {
           Bei „Geld entnommen“ ist ein „Zweck“ Pflicht: „Feier“,
           „Baumaterial“, „Einkauf“ (bar bezahlte Getränke) oder „Sonstiges“. Ohne
           Zweck lässt sich nicht buchen, die App sagt „Bitte einen Zweck
-          wählen.“ Der „Kommentar (freiwillig)“ wird bei „Sonstiges“ zum
-          „Kommentar (Pflicht)“, mindestens drei Zeichen. „Geld in den Tresor
-          geben“ braucht weder Zweck noch Kommentar: Es sagt schon selbst, wohin
-          das Geld ging.
+          wählen.“ „Geld in den Tresor geben“ braucht keinen Zweck: Es sagt
+          schon selbst, wohin das Geld ging.
+        </li>
+        <li>
+          Der „Kommentar (Pflicht)“ gehört zu jedem Geldeintrag, auch bei „Geld
+          in den Tresor geben“: mindestens drei Zeichen, zum Beispiel „Wechselgeld
+          nachgelegt“ oder „Getränke für die Feier“. Fehlt er, lässt sich nicht
+          buchen, die App sagt „Bitte kurz angeben, worum es geht, mit
+          mindestens drei Zeichen.“
         </li>
         <li>
           Die App führt keinen Tresorbestand. Sie hält fest, was in den Tresor

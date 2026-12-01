@@ -277,15 +277,17 @@ describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
 })
 
 /**
- * Spezifikation 3.3 (Zweck bei Entnahmen): Die Abrechnungskarte nennt die vier
- * Zwecke, die Pflicht, die Kommentarregel und den Tresor ohne Zweck; das
- * Glossar kennt den Zweck, und kein Satz sagt mehr, jede Entnahme brauche
- * einen Kommentar.
+ * Spezifikation 3.3 (Zweck bei Entnahmen) und 3.51 (Kommentarpflicht): Die
+ * Abrechnungskarte nennt die vier Zwecke und die Zweckpflicht; seit 3.51
+ * verlangt jeder Geldeintrag und die Tresoruebergabe einen Kommentar, und
+ * kein Satz nennt ihn mehr freiwillig oder macht ihn von „Sonstiges" abhaengig.
  */
-describe('HILFE und GLOSSAR zum Zweck bei Entnahmen', () => {
+describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
     [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
   const zweck = () => textAus(GLOSSAR.find((e) => e.begriff === 'Zweck')?.erklaerung)
+  const arten = () =>
+    textAus(GLOSSAR.find((e) => e.begriff === 'Geld eingelegt, Geld entnommen, Trinkgeld')?.erklaerung)
 
   it('nennt auf der Abrechnungskarte die vier Zwecke und die Pflicht', () => {
     const abrechnung = karte(HILFE.abschluss)
@@ -295,24 +297,47 @@ describe('HILFE und GLOSSAR zum Zweck bei Entnahmen', () => {
     }
     expect(abrechnung).toContain('„Bitte einen Zweck wählen.“')
     expect(abrechnung).toContain('„Kommentar (Pflicht)“')
-    expect(abrechnung).toContain('„Kommentar (freiwillig)“')
   })
 
-  it('sagt, dass der Tresor keinen Zweck braucht', () => {
-    expect(karte(HILFE.abschluss)).toContain('weder Zweck noch Kommentar')
+  it('nennt den Kommentar nirgends mehr freiwillig (3.51)', () => {
+    const abrechnung = karte(HILFE.abschluss)
+
+    expect(abrechnung).not.toContain('„Kommentar (freiwillig)“')
+    expect(abrechnung).not.toContain('„Bemerkung (freiwillig)“')
+    expect(abrechnung).not.toContain('weder Zweck noch Kommentar')
   })
 
-  it('sagt nicht mehr, jede Entnahme brauche einen Kommentar', () => {
-    expect(karte(HILFE.abschluss)).not.toContain('ist ein Kommentar Pflicht, mindestens drei Zeichen. „Geld in den Tresor')
-    expect(textAus(GLOSSAR.find((e) => e.begriff === 'Geld eingelegt, Geld entnommen, Trinkgeld')?.erklaerung)).not.toContain(
-      'braucht einen Kommentar',
-    )
+  it('verlangt den Kommentar beim Schritt „Geld ein- oder austragen“ (3.51)', () => {
+    const schritt = textAus(HILFE.abschluss.soGehtEs)
+
+    expect(schritt).toMatch(/„Trinkgeld“ wählen[^.]*„Kommentar \(Pflicht\)“/)
+  })
+
+  it('verlangt den Kommentar auch im Tresor-Schritt, vor „Übergeben am“ (3.51)', () => {
+    const schritt = textAus(HILFE.abschluss.soGehtEs)
+    const tresor = schritt.slice(schritt.indexOf('Geld in den Tresor geben:'))
+
+    expect(tresor.indexOf('„Kommentar (Pflicht)“')).toBeGreaterThan(-1)
+    expect(tresor.indexOf('„Kommentar (Pflicht)“')).toBeLessThan(tresor.indexOf('„Übergeben am“'))
+  })
+
+  it('nennt die Pflicht mit dem Satz der App und ohne Ausnahme (3.51)', () => {
+    const abrechnung = karte(HILFE.abschluss)
+
+    expect(abrechnung).toContain('„Bitte kurz angeben, worum es geht, mit mindestens drei Zeichen.“')
+    expect(abrechnung).toContain('auch bei „Geld in den Tresor geben“')
+    expect(abrechnung).toContain('„Geld in den Tresor geben“ braucht keinen Zweck')
   })
 
   it('fuehrt „Zweck“ im Glossar mit Einkauf fuer bar bezahlte Getraenke', () => {
     expect(zweck()).toContain('„Einkauf“ ist für Getränke, die bar bezahlt wurden')
     expect(zweck()).toContain('nur bei „Geld entnommen“')
-    expect(zweck()).toContain('Bei „Sonstiges“ ist der Kommentar Pflicht')
+  })
+
+  it('macht den Kommentar im Glossar nicht mehr vom Zweck abhaengig (3.51)', () => {
+    expect(zweck()).not.toContain('Bei „Sonstiges“ ist der Kommentar Pflicht')
+    expect(zweck()).not.toContain('freiwillig')
+    expect(arten()).toContain('Jeder Geldeintrag braucht einen Kommentar')
   })
 })
 
