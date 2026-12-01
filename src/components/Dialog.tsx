@@ -275,15 +275,30 @@ export function Dialog({
       // Genau dafuer gibt es scroll-padding am Scrollbehaelter: Der Browser
       // rollt das Feld dann ueber die Leiste statt dahinter. Gemessen wird die
       // Leiste jedes Mal neu, weil ihre Hoehe an der Schriftgroesse haengt.
+      //
+      // Das Padding gilt nur fuer die Dauer dieses einen Aufrufs: scrollIntoView
+      // ohne `behavior: 'smooth'` rollt synchron und liest scroll-padding
+      // dabei. Danach geht es wieder weg, damit kein style-Attribut stehen
+      // bleibt, wenn die Tastatur laengst zu ist (Review 01.12.2026).
       const leiste = element.querySelector<HTMLElement>('[data-dialog-knoepfe]')
-      element.style.scrollPaddingBottom =
-        leiste === null ? '' : `${leiste.offsetHeight + AUSSCHNITT_ABSTAND_PX}px`
+      if (leiste !== null) {
+        element.style.scrollPaddingBottom = `${leiste.offsetHeight + AUSSCHNITT_ABSTAND_PX}px`
+      }
       // 'nearest': Ein Feld, das schon ganz zu sehen ist, bleibt stehen.
       feld.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (leiste !== null) {
+        element.style.removeProperty('scroll-padding-bottom')
+        if (element.style.length === 0) element.removeAttribute('style')
+      }
     }
 
     function anpassen() {
-      const tastaturOffen = window.innerHeight - sicht.height > TASTATUR_SCHWELLE_PX
+      // `height * scale` statt `height`: Beim Aufziehen mit zwei Fingern
+      // (Pinch-Zoom) schrumpft `height` ebenfalls, bei Faktor 2 auf die
+      // Haelfte, ohne dass eine Tastatur da ist (Review 01.12.2026, im
+      // Emulator 655 gegen 327). Mal dem Faktor ergibt das wieder die
+      // Bildschirmhoehe; nur die Tastatur nimmt davon wirklich etwas weg.
+      const tastaturOffen = window.innerHeight - sicht.height * sicht.scale > TASTATUR_SCHWELLE_PX
       if (!tastaturOffen) {
         for (const eigenschaft of AUSSCHNITT_EIGENSCHAFTEN) {
           element.style.removeProperty(eigenschaft)

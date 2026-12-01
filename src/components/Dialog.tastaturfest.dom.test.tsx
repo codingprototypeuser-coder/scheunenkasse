@@ -18,6 +18,7 @@ class KuenstlicherAusschnitt extends EventTarget {
   width = 360
   offsetTop = 0
   offsetLeft = 0
+  scale = 1
   hoerer = 0
 
   override addEventListener(
@@ -132,6 +133,31 @@ describe('Dialog tastaturfest', () => {
     expect(stil.marginBottom).toBe('0px')
   })
 
+  it('haelt Pinch-Zoom ohne Tastatur nicht fuer eine offene Tastatur', () => {
+    render(<Testdialog tastaturfest />)
+
+    // Gemessen im Emulator bei Faktor 2, Tastatur zu.
+    ausschnitt.scale = 2
+    ausschnitt.height = 327
+    ausschnitt.offsetTop = 250
+    ausschnitt.dispatchEvent(new Event('resize'))
+
+    expect(dialogElement().hasAttribute('style')).toBe(false)
+  })
+
+  it('erkennt die Tastatur auch bei Pinch-Zoom', () => {
+    render(<Testdialog tastaturfest />)
+
+    // Faktor 2 und Tastatur offen: 186 * 2 = 372 sichtbare Bildschirmhoehe.
+    ausschnitt.scale = 2
+    ausschnitt.height = 186
+    ausschnitt.offsetTop = 300
+    ausschnitt.dispatchEvent(new Event('resize'))
+
+    expect(dialogElement().style.top).toBe('308px')
+    expect(dialogElement().style.maxHeight).toBe('170px')
+  })
+
   it('folgt dem Ausschnitt, wenn er sich verschiebt', () => {
     render(<Testdialog tastaturfest />)
     tastaturAuf()
@@ -225,10 +251,17 @@ describe('Dialog tastaturfest', () => {
         </Dialog>,
       )
 
+      let paddingBeimRollen = ''
+      rollen.mockImplementation(() => {
+        paddingBeimRollen = dialogElement().style.scrollPaddingBottom
+      })
+
       fireEvent.focusIn(screen.getByLabelText('Betrag'))
 
-      // 88 Leiste + 8 Abstand.
-      expect(dialogElement().style.scrollPaddingBottom).toBe('96px')
+      // 88 Leiste + 8 Abstand, waehrend gerollt wird ...
+      expect(paddingBeimRollen).toBe('96px')
+      // ... und danach bleibt kein style-Attribut stehen.
+      expect(dialogElement().hasAttribute('style')).toBe(false)
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     }
