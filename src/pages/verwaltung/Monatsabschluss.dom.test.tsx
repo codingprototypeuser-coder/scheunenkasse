@@ -457,8 +457,10 @@ describe('Monatsabschluss: Grund bei wartenden Abrechnungen', () => {
   it('nennt den Grund, wenn das Monatsfeld leer ist (3.59)', async () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
     baue()
-    fireEvent.change(await screen.findByLabelText('Monat'), { target: { value: '' } })
-    expect(await screen.findByText('Bitte einen Monat eintragen.')).toBeDefined()
+    const feld = await screen.findByLabelText('Monat')
+    fireEvent.change(feld, { target: { value: '' } })
+    const satz = await screen.findByText('Bitte einen Monat eintragen.')
+    expect(feld.getAttribute('aria-describedby')).toBe(satz.id)
   })
 
   it('nennt das Format, wenn der Monat nicht lesbar ist (3.59)', async () => {
@@ -470,6 +472,12 @@ describe('Monatsabschluss: Grund bei wartenden Abrechnungen', () => {
     fireEvent.change(feld, { target: { value: '11.2026' } })
     expect(await screen.findByText(/^„Monat“ ist kein lesbarer Monat\. Den Monat bitte als Jahr und Monat mit Bindestrich eintragen, zum Beispiel \d{4}-\d{2}\.$/)).toBeDefined()
     expect(feld.getAttribute('aria-invalid')).toBe('true')
+    // Das Feld verweist auf den Formatsatz und auf den Fehlersatz.
+    const verweise = (feld.getAttribute('aria-describedby') ?? '').split(' ')
+    expect(verweise.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      expect.stringMatching(/^Den Monat bitte/),
+      expect.stringMatching(/^„Monat“ ist kein lesbarer Monat/),
+    ])
     expect(zaehleWartendeAbrechnungen).not.toHaveBeenCalledWith(CLIENT, '11.2026')
   })
 

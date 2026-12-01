@@ -257,6 +257,16 @@ describe('PreislisteDetail', () => {
     expect(feld('Helles 0,5 l').className).toContain('border-gefahr')
     // Das Feld ohne eigenen Fehlersatz zeigt auf den Sperrgrund.
     expect(feld('Helles 0,5 l').getAttribute('aria-describedby')).toContain(grund?.id ?? '-')
+    // Spez 3.59: Der eigene Satz steht unter der ganzen Zeile, nicht in der
+    // 8rem-Spalte des Feldes, und das Feld verweist auf ihn.
+    const pilsZeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
+    const satz = within(pilsZeile).getByRole('alert')
+    expect(satz.textContent).toBe('Bitte einen Betrag wie 3,50 eingeben.')
+    expect(satz.parentElement).toBe(pilsZeile)
+    expect(feld('Pils 0,5 l').getAttribute('aria-describedby')).toBe(satz.id)
+    // Der Satz verschwindet beim Tippen, wie im Geldfeld.
+    fireEvent.change(feld('Pils 0,5 l'), { target: { value: '2' } })
+    expect(within(pilsZeile).queryByRole('alert')).toBeNull()
 
     await klickeSpeichern()
     expect(speichereFestpreise).not.toHaveBeenCalled()

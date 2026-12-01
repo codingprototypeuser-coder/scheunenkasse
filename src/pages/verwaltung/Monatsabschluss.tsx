@@ -18,6 +18,15 @@ import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
+/** Spez 3.59: die Saetze zum Monatsfeld. `beispiel` ist eine Kennung wie '2026-11'. */
+const MONAT_FEHLT = 'Bitte einen Monat eintragen.'
+function monatFormatSatz(beispiel: string): string {
+  return `Den Monat bitte als Jahr und Monat mit Bindestrich eintragen, zum Beispiel ${beispiel}.`
+}
+function monatUnlesbarSatz(beispiel: string): string {
+  return `„Monat“ ist kein lesbarer Monat. ${monatFormatSatz(beispiel)}`
+}
+
 /**
  * Liste der Monatsabschluesse und das Formular "Neu erzeugen" (Etappe 11, F-64).
  *
@@ -57,15 +66,6 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  * wirft beim Auswerten des Moduls ohne Umgebung, und diese Seite wird auch
  * ALLEIN gerendert — im Maskentest steht sie unter einem blossen MemoryRouter.
  */
-/** Spez 3.59: die Saetze zum Monatsfeld. `beispiel` ist eine Kennung wie '2026-11'. */
-const MONAT_FEHLT = 'Bitte einen Monat eintragen.'
-function monatFormatSatz(beispiel: string): string {
-  return `Den Monat bitte als Jahr und Monat mit Bindestrich eintragen, zum Beispiel ${beispiel}.`
-}
-function monatUnlesbarSatz(beispiel: string): string {
-  return `„Monat“ ist kein lesbarer Monat. ${monatFormatSatz(beispiel)}`
-}
-
 export function Monatsabschluss({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeMonatsabschluesse(client), [client])
 
@@ -273,7 +273,13 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
             type={ohneMonatsauswahl ? 'text' : 'month'}
             max={vormonat(monatBerlin())}
             disabled={arbeitet}
-            aria-describedby={ohneMonatsauswahl ? formatId : undefined}
+            // Wie die Nachbarn (Geldfeld, Einschaltformular): Ist das Feld
+            // ungueltig, verweist es auch auf den Satz, der sagt, warum.
+            aria-describedby={
+              [ohneMonatsauswahl ? formatId : undefined, monatGueltig ? undefined : grundId]
+                .filter((id) => id !== undefined)
+                .join(' ') || undefined
+            }
             aria-invalid={!monatGueltig || undefined}
             className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
             value={monat}
