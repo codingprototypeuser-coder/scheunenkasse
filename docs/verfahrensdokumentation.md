@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.24 · Stand 01.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.25 · Stand 01.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -55,6 +55,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.22 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3: Im Dialog „Geld in den Tresor geben“ steht seit Spezifikation 3.50 statt des Umschalters „Jetzt“ / „Früher übergeben“ immer das Feld „Übergeben am“, vorbelegt mit jetzt. Bleibt es unverändert, setzt weiter die Datenbank den Zeitpunkt beim Buchen; nur ein geänderter Zeitpunkt geht vom Gerät mit, wie bisher beim Nachtrag. Die Eingabetaste springt in den Eingabemasken ins nächste Feld und schickt erst am letzten Feld eines Formulars ab, an der Kasse nicht. Keine Änderung an Buchungen, Rechenwegen, Rechten oder Sperren. |
 | 0.1.23 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 4.1: Seit Spezifikation 3.51 braucht jeder Bargeldvorgang einen Kommentar von mindestens drei Zeichen, Einlage, Trinkgeld, jede Entnahme gleich welchen Zwecks und die Übergabe an den Tresor; bis dahin war er nur bei einer Entnahme mit dem Zweck „Sonstiges“ Pflicht. Die Datenbank prüft das mit einer neuen Bedingung an der Tabelle der Bargeldvorgänge und in der Buchungsfunktion; die Oberfläche sperrt das Buchen ohne Kommentar. Die neue Bedingung gilt nur für neue Zeilen: Vorgänge ohne Kommentar aus der Zeit davor bleiben unverändert stehen und zählen wie bisher. Keine Änderung an Rechenwegen, Sollbestand oder Rechten; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und keine vorhandene Zeile wird berührt. |
 | 0.1.24 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 4.1: Seit Spezifikation 3.52 gibt es eine vierte Art von Bargeldvorgang, die **Pauschale für eine Feier**: Geld für eine ganze Feier, an der keine Getränke gebucht werden, mit Betrag, Kommentar (Pflicht) und dem Datum der Feier. Das Datum der Feier darf auch in der Zukunft liegen und ist nur eine Angabe; es bestimmt keinen Zeitraum. Die Pauschale erhöht den Sollbestand ab dem Zeitpunkt ihrer Buchung und steht in der Abrechnung, der Wochenübersicht und der Monatsabrechnung des Buchungszeitraums; die Monatsabrechnung führt sie seit ihrer Fassung 4 als eigene Summe mit Liste, ältere Fassungen bleiben bitgleich. Neu ist allein das Spaltenrecht `select (feier_am)` für `authenticated`, an den Rollen ändert sich nichts. Keine Änderung an der Unveränderlichkeit und an der Liste der sechzehn gesperrten Tabellen; keine vorhandene Zeile wird berührt. |
+| 0.1.25 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3 und 3.6: Seit Spezifikation 3.54 setzen Verwalter und Admin die Festpreise einer Liste auf einer eigenen Seite für alle Getränke auf einmal, und ein Festpreis lässt sich zurücknehmen. Das Zurücknehmen löscht und ändert nichts: Es hängt einen neuen Preisstand ohne Preis an (Rückfall-Eintrag, „ab jetzt gilt wieder der normale Preis“); ein vorher kassierter Bon behält den Festpreis, auch wenn er erst danach übertragen wird. Die Anwendung hat auf die Preisstände kein Anlagerecht mehr; Festpreise schreibt nur noch eine Datenbankfunktion, die Rolle, Liste und Getränke selbst prüft, die normalen Preise wie bisher die Funktion zum Speichern eines Getränks. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und keine vorhandene Zeile wird berührt. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -583,7 +584,16 @@ deshalb nicht auf der Liste der geschützten Tabellen oben, und der Abgleich
 `vd:abgleich` bleibt unberührt.
 
 Der **Preisstand selbst** (`preisliste_position`) ist dagegen gesperrt — ein
-Preis wird angehängt und nie überschrieben. Bei den Preisübersteuerungen hat die
+Preis wird angehängt und nie überschrieben. Das gilt seit Spezifikation 3.54
+auch für das Zurücknehmen eines Festpreises: Es hängt einen Preisstand **ohne
+Preis** an (Rückfall-Eintrag), der sagt, dass für dieses Getränk ab diesem
+Zeitpunkt wieder der normale Preis gilt. Ein älterer Festpreis lebt dadurch
+nicht wieder auf, und ein vorher kassierter Bon behält seinen Preis. Auf der
+Liste „Normale Preise“ weist die Datenbank einen solchen Eintrag ab; ein Preis
+von 0 bleibt ein Preis (das Freigetränk). Seit 3.54 hat die Anwendung auf die
+Preisstände auch **kein Anlagerecht** mehr: Festpreise schreibt allein die
+Datenbankfunktion `festpreise_speichern`, die normalen Preise
+`artikel_speichern`; beide prüfen die Rolle selbst. Bei den Preisübersteuerungen hat die
 Anwendung **kein Änderungsrecht**, nur ein Anlagerecht; eine laufende Anordnung
 wird nie geändert. Vorzeitig beendet wird sie, indem eine neue danebengesetzt
 wird, oder seit Spezifikation 3.1 über „Jetzt beenden“ (unten).
@@ -729,9 +739,10 @@ Funktion. Die Rolle wird bei **jedem** Aufruf aus dem Nutzerprofil gelesen und
 nicht aus dem Anmeldetoken — sonst wirkte eine Rücknahme von Rechten erst nach
 Ablauf des Tokens, bei einer Bargeldkasse bis zu einer Stunde später. Die
 Buchungstabellen tragen für angemeldete Nutzer **kein Änderungs- und kein
-Löschrecht**; geschrieben wird durch geprüfte Funktionen. Die einzige Ausnahme
-ist das Anhängen eines Preisstands, das eine Zeilenregel erlaubt — angehängt
-wird, geändert nie (Kapitel 3.3).
+Löschrecht**; geschrieben wird durch geprüfte Funktionen. Bis Spezifikation
+3.54 war das Anhängen eines Festpreises die einzige Ausnahme, erlaubt über eine
+Zeilenregel. Seither schreibt auch dort nur eine geprüfte Funktion
+(`festpreise_speichern`); angehängt wird weiter, geändert nie (Kapitel 3.3).
 
 Seit Spezifikation 3.17 trägt auch die Tabelle der gemerkten Zuordnungen der
 Kassenzettel (`kassenzettel_zuordnung`, Kapitel 3.3) für angemeldete Nutzer

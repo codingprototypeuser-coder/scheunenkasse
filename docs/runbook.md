@@ -799,6 +799,19 @@ zurueckgestellt.
 
 `pgtap` wird in prod **nicht** installiert.
 
+**Festpreise je Getränk (Spez 3.54): das Altgeräte-Fenster.** Die
+Migrationen `20261201150000` und `20261201150100` gehen wie immer **vor** dem
+Merge nach prod. Migration A entzieht `authenticated` den direkten Insert auf
+`preisliste_position`. Bis zum Merge und zum Neuladen der Seite scheitert
+deshalb „Hinzufügen“ auf der alten Detailseite „Festpreise: …“ mit 42501, und
+die Seite zeigt „Der Vorgang wurde vom Server abgelehnt.“ Das ist laut, nicht
+still, und es geht nichts verloren; Rückfall-Einträge entstehen in dieser Zeit
+nicht, weil nur die neue Seite sie schreibt. Push und Merge deshalb kurz
+hintereinander legen. Kein geteiltes Modul ändert sich, also **kein** Redeploy
+von `mail-versand` oder `kassenzettel-lesen`. Nicht während eines Fests
+deployen: `alter table … drop not null` nimmt kurz ACCESS EXCLUSIVE auf
+`preisliste_position`, und jedes Kassieren liest dort.
+
 #### Strukturabgleich — die Abnahme des Deployments
 
 „Lief durch" ist beim Push nach prod nicht genug. Nachzuweisen ist, dass die
