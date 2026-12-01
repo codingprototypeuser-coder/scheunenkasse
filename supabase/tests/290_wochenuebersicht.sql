@@ -689,6 +689,7 @@ insert into tap (zeile) select is(
   (select wert -> 'geld' from ergebnis where schluessel = 'w0318'),
   jsonb_build_object(
     'einlage_cent',           5000,
+    'pauschale_cent',         0,
     'entnahme_cent',          44734,
     'entnahme_je_zweck',      jsonb_build_object('feier', 32000, 'baumaterial', 8000,
                                                  'einkauf', 2000, 'sonstiges', 1500),
@@ -753,7 +754,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   (select wert -> 'geld' from ergebnis where schluessel = 'w0304'),
-  '{"einlage_cent": 0, "entnahme_cent": 0,
+  '{"einlage_cent": 0, "pauschale_cent": 0, "entnahme_cent": 0,
     "entnahme_je_zweck": {"feier": 0, "baumaterial": 0, "einkauf": 0, "sonstiges": 0},
     "ohne_zweck_cent": 0, "trinkgeld_cent": 0, "zwischenuebergabe_cent": 0}'::jsonb,
   'die Einkaufssumme erscheint in keiner Geldsumme');
@@ -773,7 +774,7 @@ insert into tap (zeile) select is(
   '{"zeitraum": {"von": "2024-01-01", "bis": "2024-01-07"},
     "abende": [],
     "abend_summen": {"anzahl": 0, "soll_cent": 0, "ist_cent": 0, "differenz_cent": 0, "uebergabe_cent": 0},
-    "geld": {"einlage_cent": 0, "entnahme_cent": 0,
+    "geld": {"einlage_cent": 0, "pauschale_cent": 0, "entnahme_cent": 0,
              "entnahme_je_zweck": {"feier": 0, "baumaterial": 0, "einkauf": 0, "sonstiges": 0},
              "ohne_zweck_cent": 0, "trinkgeld_cent": 0, "zwischenuebergabe_cent": 0},
     "einkaeufe": [],

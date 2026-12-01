@@ -332,8 +332,8 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select has_function('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
-  'public.bargeld_buchen existiert mit sieben Parametern');
+        'entnahme_zweck', 'timestamp with time zone'],
+  'public.bargeld_buchen existiert mit acht Parametern (seit 3.52 p_feier_am, der Zweck bleibt der siebte)');
 
 -- GELOESCHT, NICHT UEBERLADEN. Zwei Fassungen mit denselben sechs benannten
 -- Argumenten machten den Aufruf eines alten Geraets mehrdeutig (PostgREST
@@ -349,7 +349,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is_definer('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'sie laeuft als security definer');
 
 insert into tap (zeile) select ok(
@@ -360,13 +360,13 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'anon', array[]::text[],
   'anon darf sie nicht aufrufen');
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'authenticated', array['EXECUTE'],
   'authenticated darf sie aufrufen');
 
@@ -781,8 +781,8 @@ insert into tap (zeile) select is(
   (select wert from ergebnis where schluessel = 'neuversuch_entnahme'),
   jsonb_build_object('bewegung_id', 'dddddddd-dddd-4ddd-8ddd-000000002833',
                      'bereits_gebucht', true, 'uebergeben_am', null,
-                     'nachtraeglich', null, 'warnung', null),
-  'in derselben Antwortform wie der Wiederholungsweg hinter dem insert');
+                     'nachtraeglich', null, 'feier_am', null, 'warnung', null),
+  'in derselben Antwortform wie der Wiederholungsweg hinter dem insert (seit 3.52 mit feier_am)');
 
 insert into tap (zeile) select ok(
   (select count(*) = 1 and bool_and(zweck = 'feier') from public.bargeld_bewegung

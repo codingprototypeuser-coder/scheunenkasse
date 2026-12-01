@@ -84,8 +84,16 @@ grant insert, select on meldung to authenticated;
 
 insert into tap (zeile) select has_function('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
+        'entnahme_zweck', 'timestamp with time zone'],
+  'public.bargeld_buchen existiert mit der geplanten Signatur (acht Parameter seit dem Datum der Feier, 3.52)');
+
+-- Die Sieben-Parameter-Fassung aus 3.3 ist seit 3.52 ebenso fort: Bliebe sie
+-- stehen, passten die sieben benannten Argumente eines alten Bundles auf zwei
+-- Kandidaten (PGRST203 bzw. 42725).
+insert into tap (zeile) select hasnt_function('public', 'bargeld_buchen',
+  array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
         'entnahme_zweck'],
-  'public.bargeld_buchen existiert mit der geplanten Signatur (sieben Parameter seit dem Zweck)');
+  'und die Sieben-Parameter-Fassung ist fort: kein zweiter PostgREST-Kandidat');
 
 -- Die alte Vier-Parameter-Fassung MUSS fort sein. Bliebe sie mitsamt ihrem
 -- grant execute stehen, saehe PostgREST zwei Kandidaten (42725), und ein alter
@@ -97,7 +105,7 @@ insert into tap (zeile) select hasnt_function('public', 'bargeld_buchen',
 
 insert into tap (zeile) select is_definer('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'sie laeuft als security definer — bargeld_bewegung hat fuer authenticated kein insert');
 
 insert into tap (zeile) select ok(
@@ -108,13 +116,13 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'anon', array[]::text[],
   'anon darf sie nicht aufrufen');
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'authenticated', array['EXECUTE'],
   'authenticated darf sie aufrufen — Bargeldvorgaenge sind laut Abschnitt 3 "Benutzer: ja"');
 

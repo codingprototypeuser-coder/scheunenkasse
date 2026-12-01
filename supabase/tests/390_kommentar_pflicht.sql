@@ -80,13 +80,13 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'anon', array[]::text[],
   'anon darf sie weiter nicht aufrufen');
 
 insert into tap (zeile) select function_privs_are('public', 'bargeld_buchen',
   array['uuid', 'bargeld_typ', 'integer', 'text', 'boolean', 'timestamp with time zone',
-        'entnahme_zweck'],
+        'entnahme_zweck', 'timestamp with time zone'],
   'authenticated', array['EXECUTE'],
   'authenticated darf sie weiter aufrufen');
 

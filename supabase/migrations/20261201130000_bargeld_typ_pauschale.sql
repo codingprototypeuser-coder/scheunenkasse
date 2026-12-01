@@ -1,0 +1,42 @@
+-- ---------------------------------------------------------------------------
+-- Ein vierter Wert im Aufzaehlungstyp bargeld_typ: 'pauschale'
+-- (Spezifikation 3.52, F-17, F-50, F-57).
+--
+-- ANLASS. Die Testernotiz "Festpreise fuer Feiern ... Betrag Eintragung
+-- fehlt". Der Projektinhaber hat am 01.12.2026 entschieden: Eine Pauschale
+-- fuer eine Feier ist eine eigene Art im Dialog "Geld ein- oder austragen",
+-- an dem Abend werden keine Getraenke gebucht, das Geld geht in die Kasse und
+-- zaehlt ab der Buchung. Alles Uebrige (Spalte feier_am, bargeld_buchen,
+-- Leser, Monatsbericht Fassung 4) steht in 20261201130100_pauschale.sql.
+--
+-- WARUM EINE EIGENE DATEI. Postgres laesst einen neuen Enum-Wert in der
+-- Transaktion, die ihn anlegt, nicht verwenden (55P04, "unsafe use of new
+-- value"). Die Bedingung und die Funktion in der zweiten Datei nennen
+-- 'pauschale'; sie brauchen den Wert schon festgeschrieben. Deshalb steht
+-- hier nur das alter type.
+--
+-- NICHT ZURUECKNEHMBAR. Einen Enum-Wert entfernt Postgres nicht wieder (es
+-- gibt kein alter type ... drop value). Wer ihn loswerden wollte, muesste den
+-- Typ neu bauen und jede Spalte umhaengen. Das ist bewusst in Kauf genommen.
+--
+-- DAS KEHRT F-57 BEWUSST UM. Dort steht "Kein vierter Wert im
+-- Aufzaehlungstyp": private.abschluss_soll rechnet
+--   case when typ = 'entnahme' then -betrag else +betrag end,
+-- und ein neuer Wert landet still auf der Plus-Seite. Damals sollte die
+-- Tresoruebergabe den Soll senken, nicht erhoehen; sie blieb eine Entnahme mit
+-- Zeitpunkt. Bei der Pauschale ist genau das Plus gewollt: Sie ist Geld, das
+-- in die Kasse kommt. abschluss_soll braucht deshalb keine Aenderung, nur
+-- einen Kommentar, der es ausdruecklich sagt (zweite Datei).
+--
+-- KEIN MERKMAL AN DER EINLAGE. Eine Einlage mit einem Kennzeichen "Feier"
+-- haette jeden Leser einer Einlage gezwungen, die Pauschale auszunehmen, und
+-- wer es vergisst, zaehlt sie still als Einlage. Ausserdem hat der Inhaber
+-- gesagt: "Einnahme, keine Einlage".
+--
+-- WARUM if not exists. dev ist Kladde (Runbook, "Eine Migration in dev
+-- korrigieren"): Muss diese Datei nach einer Reparatur der Versionstabelle
+-- erneut laufen, steht der Wert schon da, und ein zweites add value braeche
+-- ab. In prod laeuft sie genau einmal; dort aendert if not exists nichts.
+-- ---------------------------------------------------------------------------
+
+alter type public.bargeld_typ add value if not exists 'pauschale';

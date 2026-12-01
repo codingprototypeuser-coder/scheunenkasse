@@ -80,16 +80,20 @@ insert into tap (zeile) select has_type('public', 'bargeld_typ',
   'die Aufzaehlung bargeld_typ existiert (F-17)');
 
 -- NAMENTLICH UND NICHT NUR AUF EXISTENZ. has_type allein bewiese nichts
--- darueber, ob jemand spaeter einen vierten Wert angehaengt hat — und genau das
--- war bei der Tresoruebergabe (F-57) die naheliegende und falsche Loesung:
--- private.abschluss_soll rechnet
+-- darueber, ob jemand einen Wert angehaengt hat. private.abschluss_soll
+-- rechnet
 --   case when typ = 'entnahme' then -betrag else +betrag end,
--- ein neuer Wert landete also stumm auf der Plus-Seite und ERHOEHTE den Soll.
--- Ein Enum-Wert ist zudem nicht zuruecknehmbar. Diese Zeile haelt die
--- Entscheidung fest, statt sie nur im Plan stehen zu lassen.
+-- ein neuer Wert landet also auf der Plus-Seite und ERHOEHT den Soll. Bei der
+-- Tresoruebergabe (F-57) waere das falsch gewesen; sie blieb eine Entnahme mit
+-- Zeitpunkt (Entscheidung 2.8). Seit 3.52 gibt es den vierten Wert pauschale
+-- doch, bewusst: Die Pauschale fuer eine Feier ist Geld, das in die Kasse
+-- kommt, und das Plus im Soll ist bei ihr gewollt (400_pauschale.sql). Ein
+-- Enum-Wert ist nicht zuruecknehmbar. Diese Zeile haelt die Liste fest; ein
+-- fuenfter Wert muss hier vorbei und sich dieselbe Frage nach dem Soll
+-- gefallen lassen.
 insert into tap (zeile) select enum_has_labels('public', 'bargeld_typ',
-  array['einlage', 'entnahme', 'trinkgeld'],
-  'und traegt genau drei Werte — eine Tresoruebergabe ist eine Entnahme mit Zeitpunkt, kein vierter Typ');
+  array['einlage', 'entnahme', 'trinkgeld', 'pauschale'],
+  'und traegt genau vier Werte, seit 3.52 die Pauschale; eine Tresoruebergabe bleibt eine Entnahme mit Zeitpunkt');
 insert into tap (zeile) select has_type('public', 'korrektur_feld',
   'die Aufzaehlung korrektur_feld existiert — ein Freitextfeld liesse Tippfehler zu (F-53)');
 
