@@ -3062,7 +3062,7 @@ describe('Eingabetaste (Spezifikation 3.50)', () => {
   })
 
   it('Enter in der Zählung springt weiter und rechnet nie ab', async () => {
-    // „Geld zaehlen" hat kein <form>: Enter springt von Feld zu Feld, und am
+    // „Geld zählen" hat kein <form>: Enter springt von Feld zu Feld, und am
     // letzten Feld geht nur die Tastatur zu. Abgerechnet wird allein ueber
     // den Knopf, nie ueber die Eingabetaste.
     await baueMitPeriode()
