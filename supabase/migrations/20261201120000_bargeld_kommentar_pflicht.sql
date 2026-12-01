@@ -10,9 +10,10 @@
 -- welchen Zwecks und die Tresoruebergabe.
 --
 -- DIE TABELLE: eine neue Bedingung bargeld_bewegung_kommentar_pflicht, NOT
--- VALID. bargeld_bewegung ist unveraenderlich (SK090), und in dev wie prod
--- stehen Zeilen ohne Kommentar, die nach der alten Regel richtig waren. Ein
--- validate constraint wuerde an ihnen scheitern, und aendern darf sie niemand.
+-- VALID. bargeld_bewegung ist unveraenderlich (SK090), und wo Zeilen ohne
+-- Kommentar stehen, die nach der alten Regel richtig waren (Einlage, Trinkgeld,
+-- Tresor, Entnahme mit Zweck seit 3.3), wuerde ein validate constraint an ihnen
+-- scheitern, und aendern darf sie niemand. dev hatte am 01.12.2026 keine.
 -- NOT VALID heisst: Jede NEUE Zeile wird geprueft, die alten bleiben stehen
 -- und lesbar (bargeld_periode, abschluss_bargeld). Die Bedingung wird deshalb
 -- nie bestaetigt.

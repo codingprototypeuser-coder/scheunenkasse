@@ -26,7 +26,7 @@
 --     94 Einlage "  a "                  95 Einlage "ok"
 --     96 Einlage "abc" (gebucht)         97 ohne Zweck und ohne Kommentar
 --     98 Tresor Zukunft ohne Kommentar   99 Tresor Zukunft mit Kommentar
---     9a Wiederholung von 96 ohne Kommentar
+--     9a Altgeraet mit neuer Kennung ohne Kommentar (SK088); die Wiederholung von 96 nutzt 96 selbst
 -- ---------------------------------------------------------------------------
 
 begin;

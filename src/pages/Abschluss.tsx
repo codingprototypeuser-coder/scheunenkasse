@@ -810,9 +810,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     ereignis.preventDefault()
     if (entwurf === null) return
 
-    // DIE ZWEITE WACHE, und sie ist erreichbar: „Buchen“ ist ohne Zweck nur
-    // aria-disabled (Ruling R84), ein Klick schickt also ab, und Enter im
-    // Betragsfeld ohnehin (Ruling R147). Gebucht wird nicht. Der Grund steht
+    // DIE ZWEITE WACHE, und sie ist erreichbar: „Buchen“ ist ohne Zweck oder
+    // ohne Kommentar nur aria-disabled (Ruling R84), ein Klick schickt also ab,
+    // und Enter im Kommentar ebenso (Spez 3.50: am letzten Feld des Formulars
+    // schickt der Browser ab). Gebucht wird nicht. Der Grund steht
     // schon als role="status" am Knopf; ihn zusaetzlich in den Fehlerkasten
     // zu schreiben, stuende ihn doppelt da und liesse den Kasten stehen, wenn
     // der Grund laengst behoben ist. Dasselbe Muster wie in Bezahlen.tsx.
