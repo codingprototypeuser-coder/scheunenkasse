@@ -315,7 +315,7 @@ describe('Preislisten', () => {
   })
 
   it('zeigt im Dialog keinen alten Stand, solange die neue Antwort aussteht (3.59)', async () => {
-    // Beim Laden der Seite galt das Sommerfest; die Frage beim Öffnen hängt.
+    // Beim Laden der Seite galt das Sommerfest; die Frage beim Oeffnen haengt.
     const u = laufendeAnordnung()
     vi.mocked(ladeAktivePreisliste)
       .mockResolvedValueOnce({ id: 's1', bezeichnung: 'Sommerfest', istStandard: false, giltBis: u.giltBis })
