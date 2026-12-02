@@ -54,6 +54,7 @@ Gboard statt Samsung-Tastatur (die ist etwas höher und hat eine Vorschlagsleist
 | Symptom | Ursache und Abhilfe |
 |---|---|
 | Feld hat den Fokus, aber keine Tastatur zu sehen | Emulator mit `-gpu host` gestartet. `adb emu kill`, dann `start.sh` (nimmt `swiftshader_indirect`) |
+| Statt der Tastatur nur eine schmale schwebende Leiste (⌫, ↵, Emoji, ≡) | Gboard ist im Stiftmodus, weil die Touch-Eingabe des Emulators auch als Stift zählt. `start.sh` schaltet das ab; von Hand: `adb shell settings put secure stylus_handwriting_enabled 0`, dann das Feld neu antippen |
 | `zustand` zeigt keinen Dialog, der Screenshot aber schon | mehrere Tabs; `mess.mjs` bricht dann ab. `start.sh <pfad>` erneut, es lässt genau einen Tab übrig |
 | Tastatur geht nicht auf nach `klick` oder `js(...focus())` | Fokus ohne Fingertipp öffnet keine Tastatur; `tippe` nehmen |
 | `ECONNREFUSED 127.0.0.1:9333` | Chrome gerade erst gestartet oder adb-Server neu; `start.sh` erneut (richtet die Weiterleitungen ein) |

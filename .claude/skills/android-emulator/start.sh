@@ -46,6 +46,12 @@ done
 # Die Mac-Tastatur zaehlt als Hardware-Tastatur; ohne diese Einstellung
 # blendet Android die Bildschirmtastatur gar nicht ein.
 "$ADB" shell settings put secure show_ime_with_hard_keyboard 1
+# Die Touch-Eingabe des Emulators meldet sich als TOUCHSCREEN | STYLUS
+# (dumpsys input). Gboard schaltet bei Stift auf Handschrift und zeigt statt
+# der Tastatur nur eine schwebende Leiste mit Loeschen, Eingabe, Emoji und
+# Menue. Gesehen am 02.12.2026 in der installierten App (WebappActivity),
+# nach dem Abschalten ging die volle Tastatur auf.
+"$ADB" shell settings put secure stylus_handwriting_enabled 0
 # localhost im Emulator ist ein sicherer Kontext (crypto.randomUUID usw.),
 # 10.0.2.2 waere es nicht.
 "$ADB" reverse tcp:$VITE_PORT tcp:$VITE_PORT >/dev/null || fehler "adb reverse gescheitert"
