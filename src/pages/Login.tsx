@@ -7,6 +7,7 @@ import { pruefeAnmeldename, zuAnmeldeadresse } from '../auth/anmeldename'
 import { AppError } from '../lib/errors'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { Installationshinweis } from '../components/Installationshinweis'
 import { Aussenseite } from '../components/Aussenseite'
 import { Warten } from '../components/Warten'
 import { Augensymbol } from '../components/Augensymbol'
@@ -243,6 +244,11 @@ export function Login() {
           {sendet ? 'Anmeldung läuft …' : 'Anmelden'}
         </Knopf>
       </form>
+
+      {/* Spezifikation 3.61: Wer die Kasse zum ersten Mal im Browser oeffnet,
+          landet hier, noch ohne Anmeldung. Deshalb steht das Angebot zum
+          Installieren hier und nicht in der Kasse. Leer, wenn nichts passt. */}
+      <Installationshinweis />
 
       {/* Bewusst UNTER der Maske und unaufdringlich: Der Regelfall ist die
           Anmeldung. Der Satz nennt den Weg vollstaendig, weil ein Nutzer sonst

@@ -1,0 +1,73 @@
+import { installieren, useInstallation } from '../lib/installation'
+import { installationsweg } from '../lib/installationsweg'
+import { Knopf } from './Knopf'
+
+/**
+ * Bietet an, die Kasse als App zu installieren (Spezifikation 3.61, N-17).
+ * Steht auf der Anmeldeseite und in der Hilfe unter „Erste Schritte“, nie
+ * in der Kasse selbst.
+ *
+ * Reihenfolge, der erste passende Fall gewinnt:
+ * 1. laeuft schon als App: nichts;
+ * 2. Ergebnis eines Versuchs: Erfolgs- oder Fehlersatz (abgelehnt: nichts);
+ * 3. der Browser bietet an: Knopf, auch in Samsung Internet;
+ * 4. iPhone/iPad oder Samsung Internet ohne Angebot: Satz zum richtigen Weg;
+ * 5. sonst nichts. Der Absatz „Als App auf dem Handy“ in der Hilfe ist der
+ *    Rueckfall nach N-02.
+ *
+ * DAUERHAFTE STATUSREGION (Muster Verbindungshinweis.tsx): Sie steht schon
+ * neben dem Knopf, leer. Entstuende sie erst mit dem Erfolgssatz, verschluckte
+ * der Screenreader die Ansage. role="status", nicht "alert": kein Laerm.
+ *
+ * Kennung und Beruehrungspunkte kommen als Prop herein, damit Tests echte
+ * Kennungen geben koennen; im Betrieb gelten die Werte des Browsers.
+ */
+export function Installationshinweis({
+  kennung = navigator.userAgent,
+  beruehrungspunkte = navigator.maxTouchPoints,
+}: {
+  kennung?: string
+  beruehrungspunkte?: number
+}) {
+  const { angebot, ergebnis, alsApp } = useInstallation()
+
+  if (alsApp || ergebnis === 'abgelehnt') return null
+
+  const statussatz =
+    ergebnis === 'angenommen'
+      ? 'Installiert. Die Kasse liegt jetzt auf dem Startbildschirm.'
+      : ergebnis === 'fehler'
+        ? 'Installieren hat nicht geklappt. Im Menü des Browsers geht es auch.'
+        : null
+
+  if (statussatz !== null || angebot) {
+    return (
+      <div className="flex flex-col items-start gap-2">
+        {angebot && (
+          <>
+            <Knopf type="button" onClick={() => void installieren()}>
+              Als App installieren
+            </Knopf>
+            <p className="text-sm text-text-schwach">Dann öffnet sich die Kasse ohne Adresszeile.</p>
+          </>
+        )}
+        <p role="status" aria-label="Installieren" className="text-sm text-text-schwach">
+          {statussatz}
+        </p>
+      </div>
+    )
+  }
+
+  const weg = installationsweg(kennung, beruehrungspunkte)
+  const anleitung =
+    weg === 'ios-safari'
+      ? 'Auf dem iPhone: „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“ eingeschaltet lassen.'
+      : weg === 'ios-anderer'
+        ? 'Zum Installieren die Kasse auf dem iPhone in Safari öffnen.'
+        : weg === 'samsung'
+          ? 'Zum Installieren die Kasse in Chrome öffnen.'
+          : null
+
+  if (anleitung === null) return null
+  return <p className="text-sm text-text-schwach">{anleitung}</p>
+}

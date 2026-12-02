@@ -12,6 +12,7 @@ import { SUCHTEXT } from '../hilfe/suchindex'
 import { useTrefferHervorhebung } from '../hilfe/useTrefferHervorhebung'
 import { alleMenuepunkte, sichtbareNavigation } from '../lib/navigation'
 import { enthaeltAlle, suchwoerter } from '../lib/suche'
+import { Installationshinweis } from '../components/Installationshinweis'
 
 /**
  * Die Kennungen, die eine Karte sein koennen — fuer den Sprunganker aus der
@@ -188,6 +189,9 @@ export function Hilfe() {
 
       <div ref={kartenBehaelter} className="flex flex-col gap-2">
         <Hilfekarte kennung="einstieg" titel="Erste Schritte" {...karte('einstieg')}>
+          {/* Spezifikation 3.61: das Angebot zum Installieren, wo der Browser
+              es macht; der Absatz in EINSTIEG ist der Rueckfall. */}
+          <Installationshinweis />
           {EINSTIEG}
         </Hilfekarte>
 
