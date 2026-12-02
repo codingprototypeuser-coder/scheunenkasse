@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.4](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.3...v1.3.4) (2026-12-02)
+
+### Behoben
+
+* **installation:** drop the iPhone switch nobody sees from the install hint, spec 3.70 ([d54eb33](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/d54eb33f4bcd1ed72bb0fb7e6e7e15c8a9a72390))
+
 ## [1.3.3](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.2...v1.3.3) (2026-12-02)
 
 ### Behoben
