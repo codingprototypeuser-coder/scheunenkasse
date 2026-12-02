@@ -1934,8 +1934,9 @@ eingrenzen:
    oder eingelöst“, „Bestätigung nicht mehr gültig“ oder „Konto deaktiviert“:
    gewollt; neu anfordern. `letzter_fehler` mit einem der Sätze aus dem
    vorigen Punkt: dort weiter. Eine Code-Mail wird nach 0, 3, 9, 18 und 30
-   Minuten versucht; „Erneut versuchen“ holt sie nicht zurück, weil der Code
-   ohnehin bald verfällt.
+   Minuten versucht; „Erneut versuchen“ holt keine dieser fünf Arten zurück
+   (ein Code verfällt ohnehin bald). Stattdessen neu anfordern bzw. eine neue
+   Bestätigung schicken.
 
 **Ein Kassenzettel wird nicht per KI gelesen, oder über der Fortschrittsanzeige
 steht „Der KI-Dienst hat nicht geantwortet. …“ bzw. „Das Limit für das Lesen

@@ -58,7 +58,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.25 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3 und 3.6: Seit Spezifikation 3.54 setzen Verwalter und Admin die Festpreise einer Liste auf einer eigenen Seite für alle Getränke auf einmal, und ein Festpreis lässt sich zurücknehmen. Das Zurücknehmen löscht und ändert nichts: Es hängt einen neuen Preisstand ohne Preis an (Rückfall-Eintrag, „ab jetzt gilt wieder der normale Preis“); ein vorher kassierter Bon behält den Festpreis, auch wenn er erst danach übertragen wird. Die Anwendung hat auf die Preisstände kein Anlagerecht mehr; Festpreise schreibt nur noch eine Datenbankfunktion, die Rolle, Liste und Getränke selbst prüft, die normalen Preise wie bisher die Funktion zum Speichern eines Getränks. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und keine vorhandene Zeile wird berührt. |
 | 0.1.26 | 02.12.2026 | — (Entwurf) | **Ergänzung der Systembeschreibung.** Kapitel 3.7: Seit Spezifikation 3.62 und 3.63 trägt jeder veröffentlichte Stand, der das ausgelieferte Programm verändert, eine automatisch vergebene Versionsnummer (Markierung im Quellcode, Release mit Datum und Änderungsliste, `CHANGELOG.md`), und die Anwendung zeigt sie am Ende der Anmeldeseite und der Hilfe. Damit lässt sich ab dem 02.12.2026 jedem Zeitpunkt ein Programmstand zuordnen. Die Zählung beginnt mit 1.0.0 (Stand vom 02.12.2026, `853f161`); die erste automatisch vergebene Version ist 1.1.0 vom 02.12.2026, 12:28 Uhr. Ohne Nummer bleiben nur Dokumentation, Prüfungen und Prüfabläufe. Benannt ist eine Grenze: die Minuten zwischen Eintrag und Erscheinen auf den Geräten. |
 | 0.1.27 | 02.12.2026 | — (Entwurf) | Kapitel 3.7: Seit Spezifikation 3.64 beschreibt die Anwendung unter „Was ist neu“ in der Hilfe in kurzen Sätzen, was sich für Nutzer geändert hat. Ausdrücklich als Auskunft für die Nutzer, nicht als Nachweis des Programmstands. Keine Änderung an den Verfahren. |
-| 0.1.28 | 02.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Seit Spezifikation 3.66 setzt jede Person ihr vergessenes Passwort selbst neu, mit einem Code, den die Anwendung per Mail an ihre bestätigte Kontaktadresse schickt; ein neues Benutzerkonto bekommt seinen Startcode ebenso per Mail. Damit gehen Mails auch an Benutzer, aber nur Mails zu ihrem eigenen Zugang. Die Passwort-Rücksetzung nutzt seither die Versandfunktion, und ein Code liegt bis zu seinem Ablauf auch beim Mailanbieter des Vereinspostfachs und der Empfänger. Wer einen Code erhält, entscheidet weiter allein die Datenbank. Keine Änderung an Buchungen, Rechenwegen oder Sperren. |
+| 0.1.28 | 02.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Seit Spezifikation 3.66 setzt jede Person ihr vergessenes Passwort selbst neu, mit einem Code, den die Anwendung per Mail an ihre bestätigte Kontaktadresse schickt; ein neues Benutzerkonto bekommt seinen Startcode ebenso per Mail. Damit gehen Mails auch an Benutzer, aber nur Mails zu ihrem eigenen Zugang. Die Passwort-Rücksetzung nutzt seither die Versandfunktion, und eine versandte Mail mit Code liegt beim Mailanbieter des Vereinspostfachs und der Empfänger, so lange diese Mails aufbewahren; nach Ablauf oder Einlösen ist der Code wertlos. Wer einen Code erhält, entscheidet weiter allein die Datenbank. Keine Änderung an Buchungen, Rechenwegen oder Sperren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -772,8 +772,8 @@ Funktion eine Mail mit dem Code in den Postausgang ein, und verschickt wird sie
 über dieselbe Versandfunktion, mit denselben Grenzen. Ob eine Mail entsteht,
 entscheidet die Datenbank: nur an die Kontaktadresse eines aktiven Kontos, die
 die Person selbst bestätigt hat, höchstens drei Rücksetzmails je Konto und
-Stunde; einzige Ausnahme ist der erste Startcode eines neuen Benutzerkontos,
-den ein Admin anstößt. Der Code steht nie im Postausgang; die Datenbank gibt
+Stunde; einzige Ausnahme ist der Startcode eines neuen Benutzerkontos, den
+ein Admin anstößt. Der Code steht nie im Postausgang; die Datenbank gibt
 ihn erst beim Versand heraus. Er gilt eine Stunde und einmal. **Was dabei
 außerhalb des Systems liegt, ehrlich benannt:** Eine versandte Mail liegt beim
 Mailanbieter des Vereinspostfachs und beim Anbieter des Empfängers, mit dem
@@ -1212,8 +1212,9 @@ fünf Jahren noch finden kann.
   Anmeldenamen der empfangenden Person, die übrigen nennen keine erfasste
   Person. Auch sie sind keine Aufzeichnungen. Der Postausgang hält sie fest wie
   die Mitteilungen oben, ohne Inhalt und ohne Code; sie zählen nicht im Hinweis
-  „N Mails konnten nicht zugestellt werden.“, weil ein Code nach einer Stunde
-  ohnehin verfällt.
+  „N Mails konnten nicht zugestellt werden.“: Ein Code verfällt nach einer
+  Stunde ohnehin, und die übrigen betreffen den Zugang einer einzelnen Person,
+  nicht den Betrieb der Kasse.
 - **Ausdrucke** — Zählliste, Inventur und Monatsabschluss als druckbare Seiten.
 - **Der vollständige Datenbankabzug** — er enthält **jede Einzelaufzeichnung**,
   im Format des Datenbanksystems.

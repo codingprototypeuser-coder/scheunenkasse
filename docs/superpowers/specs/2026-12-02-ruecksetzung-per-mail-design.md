@@ -377,8 +377,10 @@ Tabelle taugt dafür nicht, weil der Upsert sie stehen lässt.
     `20261202100100_ruecksetzung_hook.sql`, `mail_abholen`).
   - Wiederholen in kurzem Abstand. Gebaut: 3 Minuten mal Zahl der Versuche,
     also nach 0, 3, 9, 18 und 30 Minuten.
-  - `mail_stoerungen` und `mails_erneut_versuchen` übergehen Code-Mails; sie
-    verfallen binnen einer Stunde von selbst.
+  - `mail_stoerungen` und `mails_erneut_versuchen` übergehen alle fünf neuen
+    Arten (`private.ist_code_mail`): Ein Code verfällt binnen einer Stunde von
+    selbst, und Bestätigung und Hinweise betreffen eine einzelne Person, nicht
+    den Betrieb.
   - Die genauen Werte legt der Plan fest. Sie dürfen die Sperrfrist gegen
     Doppelversand nicht unterlaufen (Laufzeitgrenze der Funktion 150 s).
 - **`mail_daten`** liefert für Code-Mails den Code, den Anmeldenamen (nur bei
