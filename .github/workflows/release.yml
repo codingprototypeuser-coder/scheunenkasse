@@ -1,0 +1,81 @@
+name: Release
+
+# Semantische Versionierung (Spezifikation 3.62, Abschnitt 6). Bei jedem Push
+# auf main liest semantic-release die Conventional Commits seit dem letzten
+# Tag v*, entscheidet ueber Major, Minor oder Patch und schreibt dann Tag,
+# GitHub-Release, CHANGELOG.md und die Version in package.json (samt
+# package-lock.json) als Commit "chore(release): X.Y.Z" zurueck auf main.
+# Kommt nur docs/test/chore an, entsteht keine Version und kein Commit.
+#
+# Zwei Dinge sind Absicht und duerfen nicht "aufgeraeumt" werden:
+#
+# 1. Die Release-Nachricht traegt KEIN [skip ci] (.releaserc.json, message).
+#    Die Vorgabe von @semantic-release/git setzt es, und Netlify ueberspringt
+#    jeden Commit mit diesem Kuerzel. Dann baute Netlify den Release-Commit
+#    nie, und die Nummer in der App liefe dauerhaft eine Version hinterher.
+#    Eine Schleife entsteht trotzdem nicht: Ein Push mit GITHUB_TOKEN loest
+#    keine weiteren Workflows aus (GitHub-Doku "Triggering a workflow from a
+#    workflow").
+#
+# 2. Das Werkzeug hat sein eigenes Paket in .github/release/ mit eigener
+#    Lockdatei. semantic-release bringt npm mit, also Hunderte Pakete, die
+#    weder der Netlify-Build noch die CI brauchen. In package.json der Wurzel
+#    stuenden sie bei jedem npm ci mit.
+#
+# Folge fuer die Arbeit am Rechner: Nach einem Merge, der eine Version
+# ausloest, liegt auf origin/main ein Commit mehr als lokal. Vor dem naechsten
+# Fast-Forward-Merge "git pull --ff-only" auf main und den Feature-Branch
+# darauf rebasen (CLAUDE.md, Ablauf).
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Kein cancel-in-progress: Ein Release, das mitten im Push abbricht, laesst
+# womoeglich ein Tag ohne Commit zurueck. Kommen zwei Merges kurz
+# hintereinander, wartet der zweite Lauf. Der erste merkt selbst, wenn
+# origin/main ihm davongelaufen ist, und veroeffentlicht dann nichts
+# ("local branch main is behind the remote one").
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Version, Tag und Changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Tag, Release-Commit und GitHub-Release. Mehr nicht: Kommentare an
+      # Issues und PRs sind in .releaserc.json abgeschaltet.
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # Die ganze Geschichte samt Tags: Ohne sie findet semantic-release
+          # das letzte v*-Tag nicht und haelt jeden Lauf fuer die erste
+          # Version.
+          fetch-depth: 0
+
+      - name: Node einrichten
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: .github/release/package-lock.json
+
+      - name: Werkzeug installieren
+        run: npm ci --prefix .github/release --ignore-scripts
+
+      - name: Version veroeffentlichen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_AUTHOR_NAME: scheunenkasse-release
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: scheunenkasse-release
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: .github/release/node_modules/.bin/semantic-release

@@ -8,6 +8,13 @@
    Betroffen war zuvor schon docs/ — derselbe Fund, hier vorweggenommen. */
 @source not "../public/architektur";
 
+/* Dasselbe fuer das Aenderungsprotokoll: CHANGELOG.md schreibt der
+   Release-Workflow bei jeder Version selbst (Spezifikation 3.62), und jeder
+   Commit-Betreff darin ("hidden", "flex", "sticky") waere sonst ein
+   Klassenkandidat. Die Datei waechst ohne Zutun, das gebaute CSS soll es
+   nicht. */
+@source not "../CHANGELOG.md";
+
 /* Die zwei Schriften der Richtung B, SELBST AUSGELIEFERT und nicht von
    fonts.googleapis.com (Entscheidung vom 08.09.2026): Sonst meldete sich jedes
    Geraet am Tresen bei einem Dritten, und fuer einen Verein ist das eine

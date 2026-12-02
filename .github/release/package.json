@@ -1,0 +1,12 @@
+{
+  "name": "scheunenkasse-release",
+  "private": true,
+  "description": "Werkzeug fuer .github/workflows/release.yml, getrennt vom App-Paket: semantic-release zieht npm samt Hunderten Paketen nach, die weder der Build noch die CI brauchen.",
+  "type": "module",
+  "devDependencies": {
+    "@semantic-release/changelog": "7.0.0",
+    "@semantic-release/git": "11.0.1",
+    "conventional-changelog-conventionalcommits": "9.3.1",
+    "semantic-release": "25.0.9"
+  }
+}
