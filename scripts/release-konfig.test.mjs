@@ -6,8 +6,8 @@
 //   (a) Die Release-Nachricht traegt kein [skip ci] und kein [skip netlify].
 //       Netlify ueberspraenge den Release-Commit, und die Nummer in der App
 //       bliebe dauerhaft eine Version zurueck, ohne dass ein Lauf rot wird.
-//   (b) Der Release-Commit nimmt package.json, package-lock.json und
-//       CHANGELOG.md mit. Fehlt die Lockdatei, stehen zwei Versionen im Repo.
+//   (b) Der Release-Commit nimmt package.json, package-lock.json,
+//       CHANGELOG.md und src/hilfe/neuigkeiten.ts (seit 3.64) mit. Fehlt die Lockdatei, stehen zwei Versionen im Repo.
 //   (c) Nur main veroeffentlicht, und Tags heissen v<Version>. Das Basistag
 //       v1.0.0 vom 02.12.2026 traegt dieses Format.
 //   (d) Das Werkzeug ist exakt gepinnt; ein ^ liesse jede Neuinstallation
@@ -37,7 +37,7 @@ test('(a) die Release-Nachricht laesst Netlify bauen', () => {
 
 test('(b) der Release-Commit nimmt Paket, Lockdatei und Changelog mit', () => {
   const { assets } = plugin('@semantic-release/git')
-  assert.deepEqual([...assets].sort(), ['CHANGELOG.md', 'package-lock.json', 'package.json'])
+  assert.deepEqual([...assets].sort(), ['CHANGELOG.md', 'package-lock.json', 'package.json', 'src/hilfe/neuigkeiten.ts'])
   assert.equal(plugin('@semantic-release/changelog').changelogFile, 'CHANGELOG.md')
   assert.equal(plugin('@semantic-release/npm').npmPublish, false)
 })
@@ -92,4 +92,19 @@ test('(g) refactor, build, chore und style heben PATCH, docs/test/ci nicht', () 
   for (const typ of [...patch, 'feat', 'fix', 'perf', 'revert']) {
     assert.ok(sichtbar.includes(typ), `${typ} fehlt als Abschnitt in den Release-Notizen`)
   }
+})
+
+// (h) Was ist neu (Spezifikation 3.64): Das Skript schiebt die Saetze unter
+//     die neue Nummer, und zwar VOR @semantic-release/git. Liefe es danach,
+//     stuende die Aenderung in keinem Commit, und die Saetze blieben auf main
+//     unter "unveroeffentlicht" liegen.
+test('(h) die Neuigkeiten werden vor dem Release-Commit veroeffentlicht', () => {
+  const namen = konfig.plugins.map((p) => (Array.isArray(p) ? p[0] : p))
+  const exec = namen.indexOf('@semantic-release/exec')
+  assert.ok(exec !== -1, '@semantic-release/exec fehlt')
+  assert.ok(exec < namen.indexOf('@semantic-release/git'), 'exec muss vor git stehen')
+  assert.equal(
+    plugin('@semantic-release/exec').prepareCmd,
+    'node scripts/neuigkeiten.mjs veroeffentlichen ${nextRelease.version}',
+  )
 })
