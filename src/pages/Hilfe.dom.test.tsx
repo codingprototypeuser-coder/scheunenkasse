@@ -578,14 +578,17 @@ describe('Was ist neu (3.64)', () => {
     expect(screen.queryByRole('region', { name: /^Neu in Version / })).toBeNull()
   })
 
-  it('legt den Fokus nach „Gelesen“ auf das Suchfeld darunter, nicht auf <body>', async () => {
+  it('legt den Fokus nach „Gelesen“ auf die erste Karte, nicht auf <body> und nicht ins Suchfeld', async () => {
+    // Das Suchfeld steht direkt darunter, ist aber kein Ziel: Am Telefon
+    // oeffnete der Fokus darauf die Bildschirmtastatur (src/lib/fokus.ts).
     baue('benutzer')
     const knopf = screen.getByRole('button', { name: 'Gelesen' })
     knopf.focus()
 
     fireEvent.click(knopf)
 
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText('Hilfe durchsuchen')))
+    await waitFor(() => expect(document.activeElement).toBe(kopfzeile('einstieg')))
+    expect(document.activeElement).not.toBe(screen.getByPlaceholderText('Hilfe durchsuchen'))
   })
 
   it('fuehrt die Karte „Was ist neu“, und die Versionszeile springt dorthin', () => {

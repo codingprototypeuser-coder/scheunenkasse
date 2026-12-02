@@ -10,16 +10,24 @@
 const BEDIENBAR = [
   'a[href]',
   'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
+  // Nur Eingaben ohne Tastatur. Ein Textfeld als Ziel oeffnete am Telefon die
+  // Bildschirmtastatur, obwohl niemand tippen will: React fuehrt den Effekt
+  // noch in der Tipp-Geste aus, und die Wache auf <body> greift auf iOS wie
+  // Android (iOS fokussiert den getippten Knopf gar nicht). Gefunden am
+  // 02.12.2026 in der Pruefung von PR #150: In der Hilfe waere es das
+  // Suchfeld gewesen.
+  'input[type="button"]:not([disabled])',
+  'input[type="submit"]:not([disabled])',
+  'input[type="checkbox"]:not([disabled])',
+  'input[type="radio"]:not([disabled])',
   'select:not([disabled])',
-  'textarea:not([disabled])',
   'summary',
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ')
 
 /**
- * Das erste bedienbare Element nach `nach` in Dokumentreihenfolge, ausserhalb
- * von `nach` selbst und nicht in einem verborgenen Teil (`hidden`, `inert`;
+ * Das erste bedienbare Element nach `nach` in Dokumentreihenfolge, das keine
+ * Tastatur braucht (kein Textfeld, siehe BEDIENBAR), ausserhalb von `nach` selbst und nicht in einem verborgenen Teil (`hidden`, `inert`;
  * die Hilfe verbirgt Karten waehrend einer Suche mit `hidden`). Null, wenn
  * dahinter nichts mehr kommt.
  */
