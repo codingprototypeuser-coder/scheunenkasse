@@ -53,6 +53,15 @@ function abschnitte() {
   return screen.getAllByRole('heading', { level: 2 }).map((ueberschrift) => ueberschrift.textContent)
 }
 
+// Die Karte „Was ist neu“ ist durchsuchbar, und ihre Saetze schreibt jeder
+// Release um (Spezifikation 3.64), ohne dass die CI den Release-Commit sieht.
+// Suchtests, die die Hilfetexte meinen, lassen sie deshalb aus; sonst macht
+// ein Satz wie „Rücksetzcode“ unter 1.3.1 sie rot, ohne dass sich der Code
+// geaendert hat (so geschehen am 02.12.2026).
+function hilfeabschnitte() {
+  return abschnitte().filter((ueberschrift) => ueberschrift !== 'Was ist neu')
+}
+
 function abschnitt(kennung: string) {
   const bereich = document.getElementById(kennung)
   if (bereich === null) throw new Error(`Kein Abschnitt "${kennung}"`)
@@ -388,7 +397,7 @@ describe('Hilfeseite', () => {
     suche('rücksetzcode')
 
     // Verborgene Karten (Attribut hidden) fallen aus getAllByRole heraus.
-    expect(abschnitte()).toEqual(['Erste Schritte', 'Begriffe'])
+    expect(hilfeabschnitte()).toEqual(['Erste Schritte', 'Begriffe'])
     expect(karte('einstieg').open).toBe(true)
     expect(karte('begriffe').open).toBe(true)
     expect(karte('kasse').hidden).toBe(true)
@@ -406,7 +415,8 @@ describe('Hilfeseite', () => {
     baue('benutzer')
 
     suche('rücksetzcode')
-    expect(screen.getByRole('status').textContent).toBe('2 Abschnitte passen.')
+    expect(hilfeabschnitte()).toHaveLength(2)
+    expect(screen.getByRole('status').textContent).toBe(`${abschnitte().length} Abschnitte passen.`)
 
     suche('kassieren')
     expect(screen.getByRole('status').textContent).toBe('1 Abschnitt passt.')
@@ -417,7 +427,7 @@ describe('Hilfeseite', () => {
     baue('benutzer')
     suche('RÜCKSETZCODE')
 
-    expect(abschnitte()).toEqual(['Erste Schritte', 'Begriffe'])
+    expect(hilfeabschnitte()).toEqual(['Erste Schritte', 'Begriffe'])
   })
 
   it('blendet die Gruppenzeile aus, wenn keine Karte der Gruppe passt', () => {
