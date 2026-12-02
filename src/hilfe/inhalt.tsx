@@ -36,7 +36,7 @@ export type Hilfekennung = Exclude<Punktkennung, 'hilfe'>
  * Karten ohne Menuepunkt. Sie ist die id der Karte, der Sprunganker
  * (/hilfe#einstieg) und der Schluessel des Suchindex.
  */
-export type Kartenkennung = Hilfekennung | 'einstieg' | 'begriffe'
+export type Kartenkennung = Hilfekennung | 'einstieg' | 'begriffe' | 'neuigkeiten'
 
 export interface Hilfeabschnitt {
   /** Wozu der Punkt da ist — ein bis zwei Saetze. */

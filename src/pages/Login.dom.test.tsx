@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Login } from './Login'
 import { version } from '../../package.json'
+import { NEUIGKEITEN } from '../hilfe/neuigkeiten'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { AuthPhase } from '../auth/authZustand'
@@ -423,5 +424,19 @@ describe('Versionsnummer (3.62)', () => {
     baue()
 
     expect(screen.getByText(`Version ${version}`).textContent).toBe(`Version ${version}`)
+  })
+})
+
+describe('Was ist neu (3.64)', () => {
+  afterEach(() => window.localStorage.clear())
+
+  it('zeigt den Hinweis mit den Punkten selbst, denn die Hilfe ist hier nicht erreichbar', () => {
+    const neueste = NEUIGKEITEN.versionen[0]
+    baue()
+
+    const kasten = screen.getByRole('region', { name: `Neu in Version ${neueste?.version}` })
+    expect(kasten.textContent).toContain(neueste?.punkte[0] ?? '')
+    // Die Versionszeile bleibt hier Text, kein Link in die Hilfe.
+    expect(screen.queryByRole('link', { name: /^Version / })).toBeNull()
   })
 })

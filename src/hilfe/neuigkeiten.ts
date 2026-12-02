@@ -1,0 +1,53 @@
+// Was ist neu (Spezifikation 3.64): je Version die Neuerungen in Saetzen fuer
+// die Leute am Tresen, nicht die Commit-Betreffs aus CHANGELOG.md.
+//
+// WER SCHREIBT: Jede Aenderung, die die Oberflaeche aendert, traegt im selben
+// PR einen Satz unter "unveroeffentlicht" ein (CLAUDE.md, Ablauf). Die
+// Versionsnummer traegt niemand ein; sie steht beim Schreiben noch nicht fest.
+// Beim Release verschiebt `node scripts/neuigkeiten.mjs veroeffentlichen X.Y.Z`
+// (.releaserc.json, @semantic-release/exec) die Saetze unter die neue Nummer,
+// und der Release-Commit nimmt diese Datei mit.
+//
+// MASCHINENFEST: Alles ab der Zeile `export const NEUIGKEITEN` bis zum
+// Dateiende ist strenges JSON (doppelte Anfuehrungszeichen, kein Komma am
+// Ende, keine Kommentare). Das Skript liest und schreibt es ohne
+// TypeScript-Parser, und der Release-Commit laeuft durch keine CI.
+// scripts/neuigkeiten.test.mjs bricht schon im PR, wenn eine Handaenderung
+// das Format verletzt. Kommentare gehoeren deshalb nur hier nach oben.
+//
+// DIE SAETZE sind Bildschirmtext: unpersoenlich wie die ganze App (kein Du,
+// kein Ihr), typografische Anfuehrungszeichen, keine Gedankenstriche, ein
+// Punkt am Ende. src/hilfe/neuigkeiten.test.ts misst das.
+
+export interface Neuigkeitenversion {
+  /** Die Versionsnummer, wie sie auf der Anmeldeseite steht. */
+  readonly version: string
+  /** Kalendertag der Veroeffentlichung in Berlin, 'JJJJ-MM-TT'. */
+  readonly datum: string
+  readonly punkte: readonly string[]
+}
+
+export interface Neuigkeiten {
+  /** Saetze, deren Version noch nicht feststeht; der naechste Release nimmt sie mit. */
+  readonly unveroeffentlicht: readonly string[]
+  /** Die neueste Version zuerst. Versionen ohne Saetze stehen hier nicht. */
+  readonly versionen: readonly Neuigkeitenversion[]
+}
+
+export const NEUIGKEITEN: Neuigkeiten = {
+  "unveroeffentlicht": [
+    "Neue Karte „Was ist neu“ in der Hilfe.",
+    "Nach einer neuen Version zeigen Anmeldeseite und Hilfe einmal, was neu ist.",
+    "Die Karte „Architektur“ in der Hilfe ist weg."
+  ],
+  "versionen": [
+    {
+      "version": "1.1.0",
+      "datum": "2026-12-02",
+      "punkte": [
+        "Neuer Knopf „Als App installieren“ auf der Anmeldeseite und in der Hilfe.",
+        "Die Versionsnummer steht unter der Anmeldung und am Ende der Hilfe."
+      ]
+    }
+  ]
+}

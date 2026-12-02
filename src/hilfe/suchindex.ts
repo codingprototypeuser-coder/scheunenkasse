@@ -2,6 +2,7 @@ import { alleMenuepunkte } from '../lib/navigation'
 import { EINSTIEG, GLOSSAR, HILFE } from './inhalt'
 import type { Hilfeabschnitt, Kartenkennung } from './inhalt'
 import { textAus } from './suchtext'
+import { NEUIGKEITEN } from './neuigkeiten'
 
 /**
  * Der Suchtext je Karte — EINMAL beim Laden des Moduls aus dem JSX gezogen,
@@ -24,6 +25,11 @@ function baueSuchtext(): Readonly<Record<Kartenkennung, string>> {
     [
       'begriffe',
       ['Begriffe', ...GLOSSAR.map((eintrag) => `${eintrag.begriff} ${textAus(eintrag.erklaerung)}`)].join(' '),
+    ],
+    // Spezifikation 3.64: die Versionen und ihre Saetze, wie die Karte sie zeigt.
+    [
+      'neuigkeiten',
+      ['Was ist neu', ...NEUIGKEITEN.versionen.flatMap((v) => [`Version ${v.version}`, ...v.punkte])].join(' '),
     ],
   ])
 

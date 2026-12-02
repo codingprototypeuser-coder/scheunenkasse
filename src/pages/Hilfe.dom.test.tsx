@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { Hilfe } from './Hilfe'
 import { version } from '../../package.json'
+import { NEUIGKEITEN } from '../hilfe/neuigkeiten'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
@@ -110,7 +111,7 @@ describe('Hilfeseite', () => {
   it('zeigt einem Benutzer nur die Abschnitte Kasse, Bestand und Abrechnung', () => {
     baue('benutzer')
 
-    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abrechnung', 'Begriffe'])
+    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abrechnung', 'Begriffe', 'Was ist neu'])
   })
 
   it('zeigt einer Verwalterin Getränke und Preise, aber nicht „Nutzer"', () => {
@@ -140,7 +141,7 @@ describe('Hilfeseite', () => {
     // Profil ist keine ausreichende Rolle — und die Seite bricht trotzdem nicht.
     baue(null)
 
-    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abrechnung', 'Begriffe'])
+    expect(abschnitte()).toEqual(['Erste Schritte', 'Kasse', 'Bestand', 'Abrechnung', 'Begriffe', 'Was ist neu'])
   })
 
   it('laesst die Hilfe selbst aus den Abschnitten heraus', () => {
@@ -174,6 +175,7 @@ describe('Hilfeseite', () => {
       'Bons',
       'Nutzer',
       'Begriffe',
+      'Was ist neu',
     ])
   })
 
@@ -207,7 +209,7 @@ describe('Hilfeseite', () => {
     const kennungen = alleMenuepunkte()
       .map((punkt) => punkt.kennung)
       .filter((kennung) => kennung !== 'hilfe')
-    for (const kennung of ['einstieg', ...kennungen, 'begriffe']) {
+    for (const kennung of ['einstieg', ...kennungen, 'begriffe', 'neuigkeiten']) {
       expect(document.getElementById(kennung)?.tagName, `Karte "${kennung}"`).toBe('DETAILS')
     }
   })
@@ -552,5 +554,30 @@ describe('Versionsnummer (3.62)', () => {
     baue(rolle)
 
     expect(screen.getByText(`Version ${version}`).textContent).toBe(`Version ${version}`)
+  })
+})
+
+describe('Was ist neu (3.64)', () => {
+  afterEach(() => window.localStorage.clear())
+
+  // Gegen die echte Datei, deshalb nur, was vor UND nach einem Release gilt:
+  // Es gibt mindestens die Version 1.1.0 mit Saetzen.
+  const neueste = NEUIGKEITEN.versionen[0]
+
+  it('zeigt den Hinweis oben, solange das Geraet die neueste Version nicht gesehen hat', () => {
+    baue('benutzer')
+    expect(screen.getByRole('region', { name: `Neu in Version ${neueste?.version}` })).toBeDefined()
+  })
+
+  it('zeigt ihn nicht mehr, wenn das Geraet sie gesehen hat', () => {
+    window.localStorage.setItem('scheunenkasse.neuigkeiten.gesehen', neueste?.version ?? '')
+    baue('benutzer')
+    expect(screen.queryByRole('region', { name: /^Neu in Version / })).toBeNull()
+  })
+
+  it('fuehrt die Karte „Was ist neu“, und die Versionszeile springt dorthin', () => {
+    baue('verwalter')
+    expect(document.getElementById('neuigkeiten')?.tagName).toBe('DETAILS')
+    expect(screen.getByRole('link', { name: `Version ${version}` }).getAttribute('href')).toBe('#neuigkeiten')
   })
 })

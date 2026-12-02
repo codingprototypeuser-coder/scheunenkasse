@@ -12,6 +12,7 @@ import { Aussenseite } from '../components/Aussenseite'
 import { Warten } from '../components/Warten'
 import { Augensymbol } from '../components/Augensymbol'
 import { Versionsnummer } from '../components/Versionsnummer'
+import { Neuigkeitenhinweis } from '../hilfe/Neuigkeitenhinweis'
 
 /**
  * Anmeldung mit Anmeldename und Passwort (F-01).
@@ -250,6 +251,11 @@ export function Login() {
           landet hier, noch ohne Anmeldung. Deshalb steht das Angebot zum
           Installieren hier und nicht in der Kasse. Leer, wenn nichts passt. */}
       <Installationshinweis />
+
+      {/* Spezifikation 3.64: einmal nach einer neuen Version, mit den Punkten
+          selbst, denn die Hilfe ist hier noch nicht erreichbar. Leer, wenn
+          dieses Geraet die neueste Version schon gesehen hat. */}
+      <Neuigkeitenhinweis />
 
       {/* Bewusst UNTER der Maske und unaufdringlich: Der Regelfall ist die
           Anmeldung. Der Satz nennt den Weg vollstaendig, weil ein Nutzer sonst

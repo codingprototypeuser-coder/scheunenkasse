@@ -10,7 +10,7 @@ import { SUCHTEXT } from './suchindex'
  */
 describe('SUCHTEXT', () => {
   it('fuehrt jede Karte mit nicht leerem Text', () => {
-    const erwartet = ['einstieg', 'begriffe', ...Object.keys(HILFE)].sort()
+    const erwartet = ['einstieg', 'begriffe', 'neuigkeiten', ...Object.keys(HILFE)].sort()
 
     expect(Object.keys(SUCHTEXT).sort()).toEqual(erwartet)
     for (const [kennung, text] of Object.entries(SUCHTEXT)) {

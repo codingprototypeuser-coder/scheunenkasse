@@ -14,13 +14,14 @@ import { useTrefferHervorhebung } from '../hilfe/useTrefferHervorhebung'
 import { alleMenuepunkte, sichtbareNavigation } from '../lib/navigation'
 import { enthaeltAlle, suchwoerter } from '../lib/suche'
 import { Installationshinweis } from '../components/Installationshinweis'
+import { Neuigkeitenhinweis, Neuigkeitenliste } from '../hilfe/Neuigkeitenhinweis'
 
 /**
  * Die Kennungen, die eine Karte sein koennen — fuer den Sprunganker aus der
  * Adresszeile, der jede Zeichenkette tragen kann. Aus HILFE abgeleitet, nicht
  * abgeschrieben: Faellt ein Punkt weg, faellt er hier mit.
  */
-const KARTEN: ReadonlySet<string> = new Set(['einstieg', 'begriffe', ...Object.keys(HILFE)])
+const KARTEN: ReadonlySet<string> = new Set(['einstieg', 'begriffe', 'neuigkeiten', ...Object.keys(HILFE)])
 
 function istKartenkennung(kennung: string): kennung is Kartenkennung {
   return KARTEN.has(kennung)
@@ -104,6 +105,7 @@ export function Hilfe() {
     'einstieg',
     ...alleMenuepunkte(eintraege).map((punkt) => punkt.kennung as Hilfekennung),
     'begriffe',
+    'neuigkeiten',
   ]
   const treffer = sucht ? karten.filter(trifft).length : 0
   const kartenBehaelter = useRef<HTMLDivElement>(null)
@@ -157,6 +159,11 @@ export function Hilfe() {
     <div className="flex flex-col gap-4">
       {rueckweg}
       <h1 className="text-xl font-semibold">Hilfe</h1>
+
+      {/* Spezifikation 3.64: einmal nach einer neuen Version, bis dieses Geraet
+          „Gelesen“ waehlt. Ueber der Suche, damit er nicht unter den Karten
+          verschwindet. Leer, wenn nichts Neues da ist. */}
+      <Neuigkeitenhinweis />
 
       {/* Wie das Suchfeld der Kasse (Kacheln.tsx): Beschriftung nur fuer
           Screenreader, am Bildschirm sagt der Platzhalter alles. min-h-touch
@@ -242,9 +249,17 @@ export function Hilfe() {
             ))}
           </dl>
         </Hilfekarte>
+
+        {/* Spezifikation 3.64: rollenneutral wie die Begriffe, und wie sie eine
+            Karte ohne Menuepunkt. Anders als die Installation (3.60) bekommt
+            sie eine eigene Karte: Sie ist kein Handgriff einer Seite, sondern
+            eine eigene Auskunft, und die Versionszeile darunter springt hierher. */}
+        <Hilfekarte kennung="neuigkeiten" titel="Was ist neu" {...karte('neuigkeiten')}>
+          <Neuigkeitenliste />
+        </Hilfekarte>
       </div>
 
-      <Versionsnummer className="mt-6" />
+      <Versionsnummer className="mt-6" zu="#neuigkeiten" />
     </div>
   )
 }
