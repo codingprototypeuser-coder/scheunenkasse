@@ -258,14 +258,16 @@ export function Login() {
       <Neuigkeitenhinweis />
 
       {/* Bewusst UNTER der Maske und unaufdringlich: Der Regelfall ist die
-          Anmeldung. Der Satz nennt den Weg vollstaendig, weil ein Nutzer sonst
-          auf der Ruecksetzseite steht und nicht weiss, woher der Code kommt. */}
+          Anmeldung. Seit 3.66 holt sich der Nutzer den Code selbst per Mail;
+          woher er kommt, sagt die Ruecksetzseite. Der schon getippte Name
+          reist im Verlaufszustand mit, damit niemand ihn zweimal tippt. Im
+          Zustand und nicht in der Adresse: Ein Name in der URL laege in
+          Verlauf und Protokollen. */}
       <p className="text-sm text-text-schwach">
         Passwort vergessen?{' '}
-        <Link to="/passwort-neu" className="underline underline-offset-2">
-          Mit Rücksetzcode neu setzen
+        <Link to="/passwort-neu" state={{ anmeldename }} className="underline underline-offset-2">
+          Neues Passwort per Mail
         </Link>
-        . Den Code gibt ein Admin heraus.
       </p>
 
       <p className="text-sm text-text-schwach">

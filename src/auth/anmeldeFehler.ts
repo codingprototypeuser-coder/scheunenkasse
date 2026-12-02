@@ -46,9 +46,11 @@ const SAETZE: Record<string, string> = {
   // Etappe 14, die Passwort-Ruecksetzung. GoTrue nennt einen falschen Code und
   // einen abgelaufenen gleichlautend `otp_expired` — das ist richtig so und
   // wird hier nicht auseinandergezogen: Die Unterscheidung waere eine Auskunft
-  // darueber, ob der Code je gestimmt hat.
+  // darueber, ob der Code je gestimmt hat. Seit 3.66 holt sich der Nutzer den
+  // neuen Code selbst per Mail, deshalb "anfordern" und nicht mehr "anfordern
+  // lassen".
   otp_expired:
-    'Der Rücksetzcode stimmt nicht oder ist abgelaufen. Bitte einen neuen anfordern lassen.',
+    'Der Rücksetzcode stimmt nicht oder ist abgelaufen. Bitte einen neuen anfordern.',
   // Deckt beide Drosseln ab: die Sperrfrist je Adresse (smtp_max_frequency, 60
   // Sekunden) und das Stundenlimit des Projekts (rate_limit_email_sent).
   over_email_send_rate_limit:

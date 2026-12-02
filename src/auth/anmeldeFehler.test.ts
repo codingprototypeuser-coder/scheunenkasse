@@ -49,6 +49,16 @@ describe('die haeufigen Faelle am Tresen', () => {
   })
 })
 
+describe('die Ruecksetzung per Mail', () => {
+  it('bittet bei falschem oder abgelaufenem Code, selbst einen neuen anzufordern', () => {
+    // Seit 3.66 holt sich der Nutzer den Code selbst per Mail; "anfordern
+    // lassen" schickte ihn zum Admin.
+    expect(anmeldeFehler(authFehler('otp_expired', 403)).message).toBe(
+      'Der Rücksetzcode stimmt nicht oder ist abgelaufen. Bitte einen neuen anfordern.',
+    )
+  })
+})
+
 describe('Stoerungen', () => {
   it('erkennt den abgerissenen fetch an der Form, die auth-js wirklich liefert', () => {
     // Nachgelesen in @supabase/auth-js/lib/fetch.js: Kommt die Anfrage gar

@@ -1,10 +1,15 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { SubmitEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useSession } from '../auth/useSession'
 import { anmeldeFehler } from '../auth/anmeldeFehler'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../auth/anmeldename'
-import { loeseCodeEin, setzeNeuesPasswort } from '../auth/passwort'
+import {
+  bestaetigeAdresseMitCode,
+  fordereRuecksetzungAn,
+  loeseCodeEin,
+  setzeNeuesPasswort,
+} from '../auth/passwort'
 import { AppError } from '../lib/errors'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
@@ -12,11 +17,62 @@ import { Aussenseite } from '../components/Aussenseite'
 import { Augensymbol } from '../components/Augensymbol'
 import { Warten } from '../components/Warten'
 
+/** Der Ruecksetzcode von GoTrue: genau acht Ziffern (otp_length, Runbook 1.1). */
+const CODEFORM = /^\d{8}$/
+
+/** Wie lange der Knopf nach einer Anforderung ruht; GoTrue drosselt je Adresse ebenso lange (smtp_max_frequency). */
+const SPERRE_SEKUNDEN = 60
+
+const ANGEFORDERT =
+  'Ist für diesen Namen eine bestätigte Adresse hinterlegt, kommt gleich eine Mail mit Code.'
+
 /**
- * Passwort neu setzen mit einem Einmalcode (Etappe 14, F-03, Spez. 9.5).
+ * Was die Seite beim Oeffnen vorbelegt (Spezifikation 3.66).
  *
- * Der Ablauf: Ein Admin fordert unter /verwaltung/nutzer eine Ruecksetzung an
- * und liest den achtstelligen Code vor. Hier wird er eingeloest.
+ * Der Knopf in der Mail oeffnet `/passwort-neu#name=anna&code=12345678`, die
+ * Startcode-Mail `/passwort-neu#code=…` ohne Namen. Im FRAGMENT, weil es nie
+ * beim Server ankommt, also in keinem Zugriffsprotokoll von Netlify landet.
+ * Die Anmeldeseite reicht einen schon getippten Namen im Verlaufszustand
+ * weiter. Das Fragment gewinnt: Es ist der juengere, gezieltere Weg.
+ *
+ * Nur ein Code der richtigen Form wird uebernommen. Ein kaputter Link
+ * (`#code=12ab`) fuellt das Feld nicht mit Unsinn, den der Nutzer erst
+ * loeschen muesste, und stuerzt nicht ab.
+ */
+function leseVorbelegung(fragment: string, zustand: unknown): { anmeldename: string; code: string } {
+  const werte = new URLSearchParams(fragment.replace(/^#/, ''))
+  const ausZustand =
+    zustand !== null && typeof zustand === 'object' && 'anmeldename' in zustand &&
+    typeof zustand.anmeldename === 'string'
+      ? zustand.anmeldename
+      : ''
+  const ausFragment = (werte.get('name') ?? '').trim()
+  const code = (werte.get('code') ?? '').trim()
+  return {
+    anmeldename: ausFragment !== '' ? ausFragment : ausZustand,
+    code: CODEFORM.test(code) ? code : '',
+  }
+}
+
+/**
+ * Nur ein abgerissener Aufruf (kein WLAN, Server unerreichbar) bekommt einen
+ * eigenen Satz; anmeldeFehler erkennt ihn an Status 0 ohne Code. Alles
+ * andere, auch die Drossel (429), zeigt denselben Satz wie ein Erfolg:
+ * Ein eigener Satz verriete, fuer welche Namen GoTrue ueberhaupt drosselt.
+ */
+function istNetzfehler(fehler: AppError): boolean {
+  return fehler.klasse === 'netz' && fehler.code === null && (fehler.status === null || fehler.status === 0)
+}
+
+/**
+ * Passwort neu setzen mit einem Einmalcode (Etappe 14, F-03, Spez. 9.5;
+ * Selbstruecksetzung seit 3.66).
+ *
+ * Der Ablauf: Der Nutzer tippt seinen Anmeldenamen und laesst sich mit „Code
+ * per Mail schicken“ einen achtstelligen Code an seine bestaetigte Adresse
+ * schicken. Hier wird er eingeloest. Der alte Weg bleibt als Rueckfall: Ein
+ * Admin fordert unter /verwaltung/nutzer eine Ruecksetzung an und liest den
+ * Code vor.
  *
  * DIESE SEITE LIEGT AUSSERHALB VON RequireAuth — wer sein Passwort vergessen
  * hat, kommt nicht an einer Anmeldung vorbei.
@@ -29,13 +85,54 @@ import { Warten } from '../components/Warten'
 export function PasswortNeu() {
   const { phase, abmelden } = useSession()
   const navigate = useNavigate()
+  const ort = useLocation()
 
-  const [anmeldename, setAnmeldename] = useState('')
-  const [code, setCode] = useState('')
+  // Einmal beim Oeffnen gelesen, aus der ECHTEN Adresszeile: Das Fragment
+  // wird gleich darunter entfernt, und danach darf nichts es mehr suchen.
+  const [vorbelegung] = useState(() => leseVorbelegung(window.location.hash, ort.state))
+  const [anmeldename, setAnmeldename] = useState(vorbelegung.anmeldename)
+  const [code, setCode] = useState(vorbelegung.code)
   const [passwort, setPasswort] = useState('')
   const [passwortSichtbar, setPasswortSichtbar] = useState(false)
   const [sendet, setSendet] = useState(false)
   const [fehler, setFehler] = useState<AppError | null>(null)
+
+  const [schickt, setSchickt] = useState(false)
+  const [angefordert, setAngefordert] = useState(false)
+  const [sendeFehler, setSendeFehler] = useState<string | null>(null)
+  // Die Sperre haengt an einem Zeitpunkt, nicht an einem Zaehler: Ein Telefon
+  // drosselt den Takt eines Tabs im Hintergrund, und ein Zaehler liefe dann
+  // nach. `rest` ist nur die Anzeige.
+  const [sperreBis, setSperreBis] = useState<number | null>(null)
+  const [rest, setRest] = useState(0)
+  const gesperrt = sperreBis !== null
+
+  // Der Code ist ein Geheimnis und soll nicht in der Adresszeile stehen
+  // bleiben, wo ihn Verlauf, Lesezeichen und ein Blick ueber die Schulter
+  // finden. Den Verlaufszustand reichen wir unveraendert weiter (nicht
+  // `null`): Der BrowserRouter fuehrt darin seinen Schluessel und Index.
+  useEffect(() => {
+    if (window.location.hash === '') return
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search,
+    )
+  }, [])
+
+  useEffect(() => {
+    if (sperreBis === null) return
+    const takt = window.setInterval(() => {
+      const sekunden = Math.ceil((sperreBis - Date.now()) / 1000)
+      if (sekunden > 0) {
+        setRest(sekunden)
+      } else {
+        setSperreBis(null)
+        setRest(0)
+      }
+    }, 1000)
+    return () => window.clearInterval(takt)
+  }, [sperreBis])
 
   const codeId = useId()
   const passwortId = useId()
@@ -86,6 +183,44 @@ export function PasswortNeu() {
     )
   }
 
+  async function codeSchicken() {
+    // aria-disabled statt disabled (Ruling R84), damit der Fokus auf dem
+    // Knopf bleibt; der Klick muss deshalb hier abgewiesen werden.
+    if (schickt || gesperrt) return
+    setSendeFehler(null)
+    setAngefordert(false)
+
+    const satz = pruefeAnmeldename(anmeldename)
+    if (satz !== null) {
+      setSendeFehler(satz)
+      return
+    }
+
+    setSchickt(true)
+    try {
+      await fordereRuecksetzungAn(zuAnmeldeadresse(anmeldename))
+    } catch (unbekannt) {
+      const uebersetzt = unbekannt instanceof AppError ? unbekannt : anmeldeFehler(unbekannt)
+      // Wie in absenden: nur Code und Status, nie der Name.
+      if (istNetzfehler(uebersetzt)) {
+        console.warn('Code-Anforderung gescheitert:', uebersetzt.code ?? 'ohne Code', uebersetzt.status ?? 'ohne Status')
+        setSendeFehler(uebersetzt.message)
+        setSchickt(false)
+        return
+      }
+      // Die Drossel ist der erwartete Fall eines zweiten Tipps und keine
+      // Stoerung. Alles andere bleibt am Bildschirm unsichtbar (siehe
+      // istNetzfehler), soll aber in der Konsole nicht verschwinden.
+      if (uebersetzt.code !== 'over_email_send_rate_limit') {
+        console.warn('Code-Anforderung abgelehnt, angezeigt wie ein Erfolg:', uebersetzt.code ?? 'ohne Code', uebersetzt.status ?? 'ohne Status')
+      }
+    }
+    setSchickt(false)
+    setAngefordert(true)
+    setSperreBis(Date.now() + SPERRE_SEKUNDEN * 1000)
+    setRest(SPERRE_SEKUNDEN)
+  }
+
   async function absenden(ereignis: SubmitEvent<HTMLFormElement>) {
     ereignis.preventDefault()
     setFehler(null)
@@ -108,6 +243,12 @@ export function PasswortNeu() {
       await loeseCodeEin(adresse, code)
 
       try {
+        // Die Adressbestaetigung braucht die Sitzung, die loeseCodeEin eben
+        // erzeugt hat, und gehoert deshalb genau hierher. Sie wirft nie
+        // (passwort.ts); steht sie trotzdem im inneren try, dann damit ein
+        // unerwarteter Wurf die Sitzung verwirft, statt sie mit dem ALTEN
+        // Passwort stehen zu lassen.
+        await bestaetigeAdresseMitCode(code)
         await setzeNeuesPasswort(passwort)
       } catch (unbekannt) {
         // Das Passwort steht nicht, also darf die Sitzung nicht bleiben.
@@ -150,7 +291,7 @@ export function PasswortNeu() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Passwort neu setzen</h1>
         <p className="mt-1 text-text-schwach">
-          Den Rücksetzcode gibt ein Admin heraus. Er gilt eine Stunde.
+          Den Code schickt dir die App per Mail. Er gilt eine Stunde.
         </p>
       </div>
 
@@ -181,6 +322,38 @@ export function PasswortNeu() {
           <span id={hinweisId} className="text-sm text-text-schwach">
             Nutzername oder E-Mail-Adresse
           </span>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {/* type="button": Enter im Formular setzt weiter das Passwort.
+              Der Name des Knopfs zeigt waehrend der Sperre die Wartezeit
+              (Spezifikation 3.66); deshalb ohne aria-pressed. */}
+          <Knopf
+            type="button"
+            aria-disabled={gesperrt || undefined}
+            aria-busy={schickt || undefined}
+            onClick={() => void codeSchicken()}
+          >
+            {schickt
+              ? 'Wird geschickt …'
+              : gesperrt
+                ? `Neuer Code in ${rest} s`
+                : 'Code per Mail schicken'}
+          </Knopf>
+
+          {sendeFehler !== null && (
+            <Hinweis art="fehler" titel="Kein Code angefordert">
+              <p>{sendeFehler}</p>
+            </Hinweis>
+          )}
+
+          {/* Derselbe Satz fuer jeden Namen: Ob es das Konto gibt und ob
+              es eine bestaetigte Adresse hat, erfaehrt hier niemand. */}
+          {angefordert && (
+            <Hinweis art="info" hoeflich titel="Code angefordert">
+              <p>{ANGEFORDERT}</p>
+            </Hinweis>
+          )}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -242,6 +415,10 @@ export function PasswortNeu() {
           {sendet ? 'Wird gesetzt …' : 'Passwort setzen'}
         </Knopf>
       </form>
+
+      <p className="text-sm text-text-schwach">
+        Keine Mail bekommen? Schau im Spam-Ordner nach oder frag einen Admin.
+      </p>
     </Aussenseite>
   )
 }

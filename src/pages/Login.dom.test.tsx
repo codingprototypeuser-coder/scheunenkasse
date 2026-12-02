@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Login } from './Login'
 import { version } from '../../package.json'
 import { NEUIGKEITEN } from '../hilfe/neuigkeiten'
@@ -411,11 +411,38 @@ describe('Login auf der Buehne (Aussenseite)', () => {
 })
 
 describe('Passwort vergessen (Wortlaut)', () => {
-  it('nennt den Weg als zwei Saetze, ohne Gedankenstrich', () => {
+  it('nennt den Weg per Mail, ohne Gedankenstrich und ohne den Admin als Codequelle', () => {
     baue()
-    const link = screen.getByRole('link', { name: 'Mit Rücksetzcode neu setzen' })
+    const link = screen.getByRole('link', { name: 'Neues Passwort per Mail' })
     const satz = link.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()
-    expect(satz).toBe('Passwort vergessen? Mit Rücksetzcode neu setzen. Den Code gibt ein Admin heraus.')
+    expect(satz).toBe('Passwort vergessen? Neues Passwort per Mail')
+    expect(link.getAttribute('href')).toBe('/passwort-neu')
+  })
+
+  it('nimmt den schon getippten Anmeldenamen auf die Ruecksetzseite mit', async () => {
+    function Ruecksetzprobe() {
+      const zustand = useLocation().state as { anmeldename?: string } | null
+      return <p>Ruecksetzseite: {zustand?.anmeldename ?? 'ohne Namen'}</p>
+    }
+    render(
+      <SitzungKontext.Provider
+        value={{
+          phase: 'abgemeldet', profil: null, email: null, profilFehler: null,
+          anmelden: () => Promise.resolve(), abmelden: () => Promise.resolve(), profilNeuLaden: vi.fn(),
+        }}
+      >
+        <MemoryRouter initialEntries={['/anmelden']}>
+          <Routes>
+            <Route path="/anmelden" element={<Login />} />
+            <Route path="/passwort-neu" element={<Ruecksetzprobe />} />
+          </Routes>
+        </MemoryRouter>
+      </SitzungKontext.Provider>,
+    )
+    tippe(screen.getByLabelText('Anmeldename'), 'anna')
+    fireEvent.click(screen.getByRole('link', { name: 'Neues Passwort per Mail' }))
+
+    expect(await screen.findByText('Ruecksetzseite: anna')).toBeTruthy()
   })
 })
 
@@ -449,6 +476,6 @@ describe('Was ist neu (3.64)', () => {
 
     // Unter dem Kasten steht der Weg zur Ruecksetzung; der Installationsknopf
     // davor erscheint in jsdom nicht (kein Installationsangebot).
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Mit Rücksetzcode neu setzen' })))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Neues Passwort per Mail' })))
   })
 })

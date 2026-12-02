@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { useState } from 'react'
 import { PasswortNeu } from './PasswortNeu'
-import { loeseCodeEin, setzeNeuesPasswort } from '../auth/passwort'
+import {
+  bestaetigeAdresseMitCode,
+  fordereRuecksetzungAn,
+  loeseCodeEin,
+  setzeNeuesPasswort,
+} from '../auth/passwort'
+import { anmeldeFehler } from '../auth/anmeldeFehler'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { AuthPhase } from '../auth/authZustand'
@@ -18,7 +24,9 @@ import { AppError } from '../lib/errors'
  * keine, und die Datei scheiterte dort beim Laden.
  */
 vi.mock('../auth/passwort', () => ({
+  fordereRuecksetzungAn: vi.fn(),
   loeseCodeEin: vi.fn(),
+  bestaetigeAdresseMitCode: vi.fn(),
   setzeNeuesPasswort: vi.fn(),
 }))
 
@@ -29,7 +37,11 @@ function Anmeldeprobe() {
   return <p>Anmeldeseite: {zustand?.hinweis ?? 'ohne Satz'}</p>
 }
 
-function baue(phase: AuthPhase = 'abgemeldet', abmelden: Sitzung['abmelden'] = () => Promise.resolve()) {
+function baue(
+  phase: AuthPhase = 'abgemeldet',
+  abmelden: Sitzung['abmelden'] = () => Promise.resolve(),
+  eintrag: string | { pathname: string; state: unknown } = '/passwort-neu',
+) {
   const sitzung: Sitzung = {
     phase,
     profil: null,
@@ -42,7 +54,7 @@ function baue(phase: AuthPhase = 'abgemeldet', abmelden: Sitzung['abmelden'] = (
 
   render(
     <SitzungKontext.Provider value={sitzung}>
-      <MemoryRouter initialEntries={['/passwort-neu']}>
+      <MemoryRouter initialEntries={[eintrag]}>
         <Routes>
           <Route path="/passwort-neu" element={<PasswortNeu />} />
           <Route path="/anmelden" element={<Anmeldeprobe />} />
@@ -67,8 +79,16 @@ function ausfuellenUndSenden(name: string, code: string, passwort: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(fordereRuecksetzungAn).mockResolvedValue(undefined)
   vi.mocked(loeseCodeEin).mockResolvedValue(undefined)
+  vi.mocked(bestaetigeAdresseMitCode).mockResolvedValue(undefined)
   vi.mocked(setzeNeuesPasswort).mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  // Das Fragment steht in der echten Adresszeile von jsdom, nicht im
+  // MemoryRouter; ohne diese Zeile wanderte es in den naechsten Test.
+  window.history.replaceState(null, '', '/')
 })
 
 describe('PasswortNeu — Zugang', () => {
@@ -133,6 +153,19 @@ describe('PasswortNeu — der Ablauf', () => {
     expect(screen.getByText(/Das Passwort wurde geändert/)).toBeTruthy()
   })
 
+  it('bestaetigt die Adresse zwischen Einloesen und Setzen, mit der Sitzung aus dem Code', async () => {
+    baue()
+    ausfuellenUndSenden('andy', '12345678', 'ein-langes-passwort')
+
+    await waitFor(() => expect(setzeNeuesPasswort).toHaveBeenCalled())
+    expect(bestaetigeAdresseMitCode).toHaveBeenCalledWith('12345678')
+    const [einloesen] = vi.mocked(loeseCodeEin).mock.invocationCallOrder
+    const [bestaetigen] = vi.mocked(bestaetigeAdresseMitCode).mock.invocationCallOrder
+    const [setzen] = vi.mocked(setzeNeuesPasswort).mock.invocationCallOrder
+    expect(einloesen).toBeLessThan(bestaetigen ?? 0)
+    expect(bestaetigen).toBeLessThan(setzen ?? 0)
+  })
+
   it('setzt das Passwort NUR nach erfolgreichem Einloesen', async () => {
     vi.mocked(loeseCodeEin).mockRejectedValue(new AppError('Der Rücksetzcode stimmt nicht.', { klasse: 'dauerhaft' }))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -143,6 +176,7 @@ describe('PasswortNeu — der Ablauf', () => {
       expect(screen.getByText('Der Rücksetzcode stimmt nicht.')).toBeTruthy()
     })
     expect(setzeNeuesPasswort).not.toHaveBeenCalled()
+    expect(bestaetigeAdresseMitCode).not.toHaveBeenCalled()
     warn.mockRestore()
   })
 
@@ -298,5 +332,154 @@ describe('Passwort setzen (Betonung)', () => {
     // Nur die Klasse, nicht die Farbe: jsdom rechnet kein Stylesheet. Dass
     // bg-primaer der Hauptknopf ist, sagt Knopf.tsx.
     expect(screen.getByRole('button', { name: 'Passwort setzen' }).className).toContain('bg-primaer')
+  })
+})
+
+describe('PasswortNeu — vorbelegt aus dem Mail-Link und der Anmeldeseite', () => {
+  it('fuellt Name und Code aus dem Fragment und raeumt es danach aus der Adresszeile', () => {
+    window.history.replaceState(null, '', '/passwort-neu#name=anna&code=12345678')
+    baue()
+
+    expect((screen.getByLabelText('Anmeldename') as HTMLInputElement).value).toBe('anna')
+    expect((screen.getByLabelText('Rücksetzcode') as HTMLInputElement).value).toBe('12345678')
+    expect(window.location.hash).toBe('')
+    expect(window.location.href).not.toContain('#')
+    expect(window.location.pathname).toBe('/passwort-neu')
+  })
+
+  it('uebernimmt einen kaputten Code nicht und stuerzt dabei nicht ab', () => {
+    window.history.replaceState(null, '', '/passwort-neu#code=12ab')
+    baue()
+
+    expect((screen.getByLabelText('Rücksetzcode') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Anmeldename') as HTMLInputElement).value).toBe('')
+    expect(window.location.hash).toBe('')
+  })
+
+  it('kommt mit einem leeren Namen im Fragment zurecht', () => {
+    window.history.replaceState(null, '', '/passwort-neu#name=&code=87654321')
+    baue()
+
+    expect((screen.getByLabelText('Anmeldename') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Rücksetzcode') as HTMLInputElement).value).toBe('87654321')
+  })
+
+  it('nimmt den auf der Anmeldeseite getippten Namen mit', () => {
+    baue('abgemeldet', undefined, { pathname: '/passwort-neu', state: { anmeldename: 'bernd' } })
+
+    expect((screen.getByLabelText('Anmeldename') as HTMLInputElement).value).toBe('bernd')
+  })
+})
+
+describe('PasswortNeu — Code per Mail schicken', () => {
+  const SATZ = 'Ist für diesen Namen eine bestätigte Adresse hinterlegt, kommt gleich eine Mail mit Code.'
+
+  function knopf() {
+    return screen.getByRole('button', { name: /Code per Mail schicken|Neuer Code in/ })
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('ist kein Absendeknopf, damit Enter im Formular weiter das Passwort setzt', () => {
+    baue()
+    expect(screen.getByRole('button', { name: 'Code per Mail schicken' }).getAttribute('type')).toBe('button')
+  })
+
+  it('fragt mit der Kunstadresse nach einem Code und zeigt den Satz fuer jeden Namen', async () => {
+    baue()
+    tippe(screen.getByLabelText('Anmeldename'), 'Anna')
+    fireEvent.click(screen.getByRole('button', { name: 'Code per Mail schicken' }))
+
+    expect(await screen.findByText(SATZ)).toBeTruthy()
+    expect(fordereRuecksetzungAn).toHaveBeenCalledWith('anna@konto.scheunenkasse.invalid')
+    expect(loeseCodeEin).not.toHaveBeenCalled()
+  })
+
+  it('weist einen unmoeglichen Namen ab, ohne den Server zu fragen', async () => {
+    baue()
+    tippe(screen.getByLabelText('Anmeldename'), 'ab')
+    fireEvent.click(screen.getByRole('button', { name: 'Code per Mail schicken' }))
+
+    expect(await screen.findByText(/3 bis 32 Buchstaben/)).toBeTruthy()
+    expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
+    expect(screen.queryByText(SATZ)).toBeNull()
+  })
+
+  it('zeigt denselben Satz auch bei der Drossel (429), ohne Fehlerkasten', async () => {
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(
+      anmeldeFehler({ name: 'AuthApiError', message: 'rate limit', status: 429, code: 'over_email_send_rate_limit' }),
+    )
+    baue()
+    tippe(screen.getByLabelText('Anmeldename'), 'anna')
+    fireEvent.click(screen.getByRole('button', { name: 'Code per Mail schicken' }))
+
+    expect(await screen.findByText(SATZ)).toBeTruthy()
+    expect(screen.queryByText(/Zu viele Anforderungen/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(knopf().textContent).toMatch(/Neuer Code in \d+ s/)
+  })
+
+  it('nennt bei fehlendem Netz den Grund statt des Satzes und sperrt nicht', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(
+      anmeldeFehler({ name: 'AuthRetryableFetchError', message: 'Failed to fetch', status: 0 }),
+    )
+    baue()
+    tippe(screen.getByLabelText('Anmeldename'), 'anna')
+    fireEvent.click(screen.getByRole('button', { name: 'Code per Mail schicken' }))
+
+    expect(await screen.findByText(/Bitte die Netzverbindung prüfen/)).toBeTruthy()
+    expect(screen.queryByText(SATZ)).toBeNull()
+    expect(knopf().textContent).toBe('Code per Mail schicken')
+    expect(knopf().getAttribute('aria-disabled')).toBeNull()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('sperrt sich danach 60 s mit sichtbarem Countdown und gibt sich dann wieder frei', async () => {
+    vi.useFakeTimers()
+    baue()
+    tippe(screen.getByLabelText('Anmeldename'), 'anna')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Code per Mail schicken' }))
+    })
+
+    expect(screen.getByText(SATZ)).toBeTruthy()
+    expect(knopf().textContent).toBe('Neuer Code in 60 s')
+    expect(knopf().getAttribute('aria-disabled')).toBe('true')
+
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(knopf().textContent).toBe('Neuer Code in 59 s')
+
+    // Gesperrt heisst: ein zweiter Tipp fragt nicht noch einmal.
+    fireEvent.click(knopf())
+    expect(fordereRuecksetzungAn).toHaveBeenCalledTimes(1)
+
+    act(() => { vi.advanceTimersByTime(59_000) })
+    expect(knopf().textContent).toBe('Code per Mail schicken')
+    expect(knopf().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('behaelt den Fokus auf dem Knopf, statt ihn auf <body> fallen zu lassen', async () => {
+    baue()
+    tippe(screen.getByLabelText('Anmeldename'), 'anna')
+    const k = screen.getByRole('button', { name: 'Code per Mail schicken' })
+    k.focus()
+    fireEvent.click(k)
+
+    await screen.findByText(SATZ)
+    expect(knopf().hasAttribute('disabled')).toBe(false)
+    expect(document.activeElement).toBe(knopf())
+  })
+})
+
+describe('PasswortNeu — Wortlaut', () => {
+  it('sagt, woher der Code kommt, und was tun, wenn keine Mail kommt', () => {
+    baue()
+    expect(screen.getByText('Den Code schickt dir die App per Mail. Er gilt eine Stunde.')).toBeTruthy()
+    expect(screen.getByText('Keine Mail bekommen? Schau im Spam-Ordner nach oder frag einen Admin.')).toBeTruthy()
+    expect(screen.queryByText(/gibt ein Admin heraus/)).toBeNull()
   })
 })
