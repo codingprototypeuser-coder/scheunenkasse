@@ -794,7 +794,7 @@ describe('EINSTIEG zum Installieren als App', () => {
   })
 
   it('verweist auf den Knopf, wo der Browser ihn anbietet', () => {
-    expect(einstieg).toContain('Bietet der Browser es an, steht darüber der Knopf „Als App installieren“.')
+    expect(einstieg).toContain('Bietet der Browser es an, steht oben in dieser Karte der Knopf „Als App installieren“.')
   })
 
   it('sagt, woran man eine blosse Verknuepfung erkennt', () => {

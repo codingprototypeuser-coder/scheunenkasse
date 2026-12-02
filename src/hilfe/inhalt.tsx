@@ -80,8 +80,8 @@ export const EINSTIEG: ReactNode = (
       angefangen und noch nicht kassiert, fragt die Kasse vorher zurück.
     </p>
     <p>
-      <strong>Als App auf dem Handy:</strong> Bietet der Browser es an, steht
-      darüber der Knopf „Als App installieren“. Sonst geht es so: Ein älteres Symbol der
+      <strong>Als App auf dem Handy:</strong> Bietet der Browser es an, steht oben
+      in dieser Karte der Knopf „Als App installieren“. Sonst geht es so: Ein älteres Symbol der
       Scheunenkasse auf dem Startbildschirm vorher löschen. Dann auf Android
       die Scheunenkasse in Chrome öffnen, oben rechts das Menü mit den drei
       Punkten tippen, dann „Zum Startbildschirm hinzufügen“ und im nächsten
