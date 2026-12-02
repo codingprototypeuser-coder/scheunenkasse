@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { installationAbfangen } from './lib/installation'
 import { speicherDauerhaftAnfragen } from './lib/speicher'
 import { startfehlerText } from './lib/startfehler'
 import { Fehlergrenze } from './components/Fehlergrenze'
@@ -12,6 +13,11 @@ if (!wurzelElement) {
 }
 
 const wurzel = createRoot(wurzelElement)
+
+// Vor dem dynamischen Import der App (Spezifikation 3.61): Chrome kann sein
+// Installationsangebot schicken, bevor ein Baustein lauscht. Wer es dann
+// verpasst, bekommt es erst beim naechsten Laden wieder.
+installationAbfangen(window)
 
 // Der Import ist DYNAMISCH und steht deshalb im try — das ist der Kern dieser
 // Datei und kein Stilmittel.
