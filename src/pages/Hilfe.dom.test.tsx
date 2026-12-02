@@ -62,6 +62,12 @@ function hilfeabschnitte() {
   return abschnitte().filter((ueberschrift) => ueberschrift !== 'Was ist neu')
 }
 
+/** Die Statuszeile, die zu den gerade sichtbaren Karten gehoert. */
+function zaehlsatz() {
+  const anzahl = abschnitte().length
+  return anzahl === 1 ? '1 Abschnitt passt.' : `${anzahl} Abschnitte passen.`
+}
+
 function abschnitt(kennung: string) {
   const bereich = document.getElementById(kennung)
   if (bereich === null) throw new Error(`Kein Abschnitt "${kennung}"`)
@@ -416,11 +422,11 @@ describe('Hilfeseite', () => {
 
     suche('rücksetzcode')
     expect(hilfeabschnitte()).toHaveLength(2)
-    expect(screen.getByRole('status').textContent).toBe(`${abschnitte().length} Abschnitte passen.`)
+    expect(screen.getByRole('status').textContent).toBe(zaehlsatz())
 
     suche('kassieren')
-    expect(screen.getByRole('status').textContent).toBe('1 Abschnitt passt.')
-    expect(abschnitte()).toEqual(['Kasse'])
+    expect(hilfeabschnitte()).toEqual(['Kasse'])
+    expect(screen.getByRole('status').textContent).toBe(zaehlsatz())
   })
 
   it('ignoriert Gross- und Kleinschreibung', () => {
@@ -434,7 +440,7 @@ describe('Hilfeseite', () => {
     baue('verwalter')
     suche('zählliste')
 
-    expect(abschnitte()).toEqual(['Nachzählen', 'Inventur'])
+    expect(hilfeabschnitte()).toEqual(['Nachzählen', 'Inventur'])
     expect(screen.getByText('Lager').hidden).toBe(false)
     expect(screen.getByText('Getränke und Preise').hidden).toBe(true)
     expect(screen.getByText('Berichte').hidden).toBe(true)
@@ -447,7 +453,7 @@ describe('Hilfeseite', () => {
     baue('benutzer')
     suche('Mindestbestand')
 
-    expect(abschnitte()).toEqual(['Begriffe'])
+    expect(hilfeabschnitte()).toEqual(['Begriffe'])
     expect(abschnitt('begriffe').getByText('Nachbestellen ab (Stück)')).toBeDefined()
   })
 
@@ -455,7 +461,7 @@ describe('Hilfeseite', () => {
     baue('benutzer')
     suche('Storno')
 
-    expect(abschnitte()).toEqual(['Begriffe'])
+    expect(hilfeabschnitte()).toEqual(['Begriffe'])
     expect(abschnitt('begriffe').getByText('Rücknahme')).toBeDefined()
     expect(abschnitt('begriffe').getAllByText(/„Bon zurücknehmen“/).length).toBeGreaterThan(0)
   })
