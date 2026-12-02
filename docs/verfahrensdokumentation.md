@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.26 · Stand 02.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.27 · Stand 02.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -57,6 +57,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.24 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3 und 4.1: Seit Spezifikation 3.52 gibt es eine vierte Art von Bargeldvorgang, die **Pauschale für eine Feier**: Geld für eine ganze Feier, an der keine Getränke gebucht werden, mit Betrag, Kommentar (Pflicht) und dem Datum der Feier. Das Datum der Feier darf auch in der Zukunft liegen und ist nur eine Angabe; es bestimmt keinen Zeitraum. Die Pauschale erhöht den Sollbestand ab dem Zeitpunkt ihrer Buchung und steht in der Abrechnung, der Wochenübersicht und der Monatsabrechnung des Buchungszeitraums; die Monatsabrechnung führt sie seit ihrer Fassung 4 als eigene Summe mit Liste, ältere Fassungen bleiben bitgleich. Neu ist allein das Spaltenrecht `select (feier_am)` für `authenticated`, an den Rollen ändert sich nichts. Keine Änderung an der Unveränderlichkeit und an der Liste der sechzehn gesperrten Tabellen; keine vorhandene Zeile wird berührt. |
 | 0.1.25 | 01.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3 und 3.6: Seit Spezifikation 3.54 setzen Verwalter und Admin die Festpreise einer Liste auf einer eigenen Seite für alle Getränke auf einmal, und ein Festpreis lässt sich zurücknehmen. Das Zurücknehmen löscht und ändert nichts: Es hängt einen neuen Preisstand ohne Preis an (Rückfall-Eintrag, „ab jetzt gilt wieder der normale Preis“); ein vorher kassierter Bon behält den Festpreis, auch wenn er erst danach übertragen wird. Die Anwendung hat auf die Preisstände kein Anlagerecht mehr; Festpreise schreibt nur noch eine Datenbankfunktion, die Rolle, Liste und Getränke selbst prüft, die normalen Preise wie bisher die Funktion zum Speichern eines Getränks. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und keine vorhandene Zeile wird berührt. |
 | 0.1.26 | 02.12.2026 | — (Entwurf) | **Ergänzung der Systembeschreibung.** Kapitel 3.7: Seit Spezifikation 3.62 und 3.63 trägt jeder veröffentlichte Stand, der das ausgelieferte Programm verändert, eine automatisch vergebene Versionsnummer (Markierung im Quellcode, Release mit Datum und Änderungsliste, `CHANGELOG.md`), und die Anwendung zeigt sie am Ende der Anmeldeseite und der Hilfe. Damit lässt sich ab dem 02.12.2026 jedem Zeitpunkt ein Programmstand zuordnen. Die Zählung beginnt mit 1.0.0 (Stand vom 02.12.2026, `853f161`); die erste automatisch vergebene Version ist 1.1.0 vom 02.12.2026, 12:28 Uhr. Ohne Nummer bleiben nur Dokumentation, Prüfungen und Prüfabläufe. Benannt ist eine Grenze: die Minuten zwischen Eintrag und Erscheinen auf den Geräten. |
+| 0.1.27 | 02.12.2026 | — (Entwurf) | Kapitel 3.7: Seit Spezifikation 3.64 beschreibt die Anwendung unter „Was ist neu“ in der Hilfe in kurzen Sätzen, was sich für Nutzer geändert hat. Ausdrücklich als Auskunft für die Nutzer, nicht als Nachweis des Programmstands. Keine Änderung an den Verfahren. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -893,6 +894,11 @@ Liste der Änderungen unter den Releases des Repositorys, und denselben Eintrag
 in der Datei `CHANGELOG.md`. Die Anwendung zeigt ihre Nummer klein am Ende der
 Anmeldeseite und der Hilfe. Wer am Gerät steht, kann also ablesen, welcher
 Programmstand gerade läuft.
+Ändert eine Version etwas, das die Leute am Gerät sehen, beschreibt sie das
+zusätzlich in kurzen Sätzen unter „Was ist neu“ in der Hilfe (seit
+Spezifikation 3.64). Diese Sätze sind eine Auskunft für die Nutzer, kein
+Nachweis: Maßgeblich für den Programmstand bleiben Markierung, Release und
+`CHANGELOG.md`.
 Ob eine Änderung eine Nummer auslöst, liest der Lauf aus ihrer Kennzeichnung
 im Repository (Art der Änderung am Anfang der Beschreibung). Diese
 Kennzeichnung setzt, wer die Änderung vornimmt; die Hausregel lautet, im

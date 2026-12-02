@@ -1313,6 +1313,17 @@ Fehlt das Tag, hält semantic-release den nächsten Lauf für die erste Version.
 Er nimmt dann zwar 1.0.0, zieht aber alle Commits seit September in Notizen
 und Changelog.
 
+**Was ist neu (seit Spezifikation 3.64).** Vor `@semantic-release/git` läuft
+`node scripts/neuigkeiten.mjs veroeffentlichen X.Y.Z`: Es schiebt die Sätze
+unter `unveroeffentlicht` in `src/hilfe/neuigkeiten.ts` unter die neue Nummer,
+und der Release-Commit nimmt die Datei mit. Nach einem Release mit Sätzen muss
+`unveroeffentlicht` auf `main` leer sein. Steht dort noch etwas, ist der
+Schritt ausgefallen. Nichts von Hand umschreiben: Der nächste Release nimmt die
+Sätze mit, unter seiner Nummer. Eilt es, löst ein leerer Commit ihn aus:
+`git commit --allow-empty -m "chore(neuigkeiten): publish the pending entries"`,
+dann pushen (`chore` zählt seit 3.63 als Version). Von Hand unter eine
+vorhandene Nummer gesetzte Sätze wären ausgelieferter Text ohne eigene Nummer.
+
 **Nach jedem Merge am Rechner:** `git pull --ff-only` auf `main`, bevor der
 nächste Branch gemergt wird. Sonst lehnt `git push` den Fast-Forward ab, weil
 der Release-Commit fehlt.

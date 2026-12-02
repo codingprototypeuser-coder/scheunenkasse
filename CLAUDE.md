@@ -302,4 +302,14 @@ Release-Nachricht bekommt nie `[skip ci]`: Netlify übersprünge den Commit, und
 die Nummer in der App liefe hinterher (`scripts/release-konfig.test.mjs`).
 Live ist eine Version erst, wenn die Anmeldeseite sie zeigt.
 
+**Jede Änderung an der Oberfläche bekommt einen Satz unter „Was ist neu“**
+(Spezifikation 3.64; vom Inhaber am 02.12.2026 an Claude übertragen: „für
+jede Änderung am Code, die die Nutzeroberfläche ändert, erstellst du die
+Einträge“). Im selben PR, unter `unveroeffentlicht` in
+`src/hilfe/neuigkeiten.ts`: unpersönlich wie die App, kurz, ein Satz je
+Neuerung, eher Beispiel als Erklärung. Keine Versionsnummer, die setzt der
+Release. Was Nutzer nicht sehen (Datenbank, Werkzeuge, Umbau ohne Wirkung),
+bekommt keinen Satz. Der Teil ab `export const NEUIGKEITEN` ist strenges
+JSON; Kommentare nur darüber.
+
 Keine veraendernden End-to-End-Tests gegen Produktion.
