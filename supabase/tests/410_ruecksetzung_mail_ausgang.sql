@@ -448,6 +448,11 @@ update public.passwort_ruecksetzung set gueltig_bis = clock_timestamp() - interv
 -- A8: eingeloest (recovery_token leer) schliesst, auch bei passender Kennung.
 -- Erst nach Q: Der Lauf schloesse sonst auch die abgeholte Zeile A2.
 update auth.users set recovery_token = '' where id = (select auth_id from profil where name = 'anna');
+-- Seit 20261202100100 gilt "eingeloest" erst 2 Minuten nach der Anforderung
+-- (GoTrue schreibt recovery_token womoeglich nach dem Hook); 411 misst beide
+-- Seiten der Grenze.
+update public.passwort_ruecksetzung set angefordert_am = clock_timestamp() - interval '3 minutes'
+ where anforderung_id = '41000000-0000-4000-8000-0000000000a1';
 insert into private.mail_ausgang (id, anlass, bezug_id, empfaenger_id, adresse, angelegt_am)
 values ('41000000-0000-4000-8000-0000000001a8', 'startcode', '41000000-0000-4000-8000-0000000000a1',
         (select id from profil where name = 'anna'), 'anna.code410@example.org', clock_timestamp());
