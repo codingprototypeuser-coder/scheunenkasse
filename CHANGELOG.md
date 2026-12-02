@@ -2,6 +2,21 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.2.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.1.0...v1.2.0) (2026-12-02)
+
+### Neu
+
+* **hilfe:** drop the architecture card from the help ([b5d46b8](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/b5d46b81aa5e7a693c6a519116ba8af506e84355))
+* **hilfe:** show what is new per version in the help and once after an update ([6bb0a82](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/6bb0a8279699e0ed75a9f4a1b0972db2e92664c7))
+
+### Behoben
+
+* **hilfe:** reopen the what-is-new card on every click and re-show the hint for late sentences ([e7d94ac](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/e7d94acd228d027d04ad73e25c9f00f8e28e81fc))
+
+### Wartung
+
+* **architektur:** delete the architecture diagram and its build script ([509b9a8](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/509b9a8c0524cb5b2b5fcbc70f389907c50cc1eb))
+
 ## [1.1.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.0.0...v1.1.0) (2026-12-02)
 
 ### Neu

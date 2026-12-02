@@ -35,12 +35,17 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Neue Karte „Was ist neu“ in der Hilfe.",
-    "Nach einer neuen Version zeigen Anmeldeseite und Hilfe einmal, was neu ist.",
-    "Die Karte „Architektur“ in der Hilfe ist weg."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.2.0",
+      "datum": "2026-12-02",
+      "punkte": [
+        "Neue Karte „Was ist neu“ in der Hilfe.",
+        "Nach einer neuen Version zeigen Anmeldeseite und Hilfe einmal, was neu ist.",
+        "Die Karte „Architektur“ in der Hilfe ist weg."
+      ]
+    },
     {
       "version": "1.1.0",
       "datum": "2026-12-02",
