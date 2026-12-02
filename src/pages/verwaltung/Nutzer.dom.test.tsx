@@ -659,13 +659,15 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
     expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
   })
 
-  it('nennt den vergessenen Hook beim Namen, statt eine leere Flaeche zu zeigen', async () => {
+  it('nennt Stundenlimit und vergessenen Hook beim Namen, statt eine leere Flaeche zu zeigen', async () => {
     vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
     await baue()
     setzeZurueck('Bernd')
 
     await waitFor(() => expect(screen.getByText('Kein Rücksetzcode angekommen')).toBeTruthy())
-    expect(screen.getByText(/Send-E-Mail-Hook/)).toBeTruthy()
+    const satz = screen.getByText(/Send-E-Mail-Hook/)
+    expect(satz.textContent).toMatch(/Stundenlimit für Rücksetzmails erreicht/)
+    expect(satz.textContent).toMatch(/später noch einmal versuchen/)
   })
 
   it('zeigt den Satz des Servers, wenn das Lesen abgewiesen wird', async () => {

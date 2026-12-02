@@ -892,14 +892,21 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         {ruecksetzung !== null && (
           <div className="flex flex-col gap-4">
             {ruecksetzung.code.code === null ? (
-              // Der sichtbare Fehlerfall, wenn der Send-Email-Hook im Projekt
-              // nicht geschaltet ist (Runbook 1.1): GoTrue erzeugt den Code,
-              // aber niemand faengt ihn ab. Lieber dieser Satz als eine leere
+              // Zwei Ursachen fuehren hierher: Entweder hat GoTrue die
+              // Anforderung wegen des Stundenlimits fuer Ruecksetzmails
+              // (rate_limit_email_sent) abgewiesen und gar keinen Code erzeugt;
+              // seit 3.67 landet over_email_send_rate_limit im Dialog
+              // „unterwegs“ statt in einem Fehler, und „Code anzeigen“ findet
+              // dann nichts. Oder der Send-Email-Hook ist im Projekt nicht
+              // geschaltet (Runbook 1.1): GoTrue erzeugt den Code, aber
+              // niemand faengt ihn ab. Lieber dieser Satz als eine leere
               // Flaeche, an der niemand erkennt, was fehlt.
               <Hinweis art="fehler" titel="Kein Rücksetzcode angekommen">
                 <p>
-                  Die Rücksetzung wurde ausgelöst, aber es liegt kein Code vor. Bitte prüfen, ob
-                  der Send-E-Mail-Hook für dieses Projekt geschaltet ist (Runbook 1.1).
+                  Die Rücksetzung wurde ausgelöst, aber es liegt kein Code vor. Oft ist das
+                  Stundenlimit für Rücksetzmails erreicht; dann bitte später noch einmal versuchen.
+                  Sonst prüfen, ob der Send-E-Mail-Hook für dieses Projekt geschaltet ist (Runbook
+                  1.1).
                 </p>
               </Hinweis>
             ) : (
