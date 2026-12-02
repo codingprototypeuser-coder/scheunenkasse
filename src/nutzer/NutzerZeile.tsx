@@ -59,8 +59,8 @@ function MitUmbruchstellen({ text }: { text: string }) {
  * sobald sie Mails bekommt; den Schalter dort stellt ein anderer Admin.
  *
  * Seit Spezifikation 3.66 steht unter der Adresse ihr Stand, und eine
- * unbestaetigte Adresse eines Kontos mit Passwort traegt die fuenfte
- * Handlung „Bestätigung schicken“.
+ * unbestaetigte Adresse eines aktiven Kontos mit Passwort traegt zusaetzlich
+ * die Handlung „Bestätigung schicken“.
  */
 export function NutzerZeile({
   zeile,

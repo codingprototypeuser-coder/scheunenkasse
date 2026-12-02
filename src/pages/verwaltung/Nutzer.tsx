@@ -27,7 +27,6 @@ import { formatiereZeitpunkt } from '../../lib/datetime'
 import { neueKennung } from '../../lib/kennung'
 import {
   erneutSatz,
-  MAILS_ADRESSE_LEER_HINWEIS,
   STOERUNG_ERNEUT_HINWEIS,
   stoerungSatz,
   TESTMAIL_SCHON_ANGELEGT,
@@ -67,8 +66,6 @@ interface Kontaktentwurf {
   name: string
   anzeigename: string
   email: string
-  /** Stand des Schalters beim Oeffnen: Leeren der Adresse schaltet ihn ab, und der Dialog sagt das vorher. */
-  mailsEmpfangen: boolean
   /**
    * Hatte die Zeile beim Oeffnen eine Adresse? Dann ist das Feld Pflicht:
    * Eine eingetragene Adresse laesst sich aendern, aber nicht loeschen
@@ -204,7 +201,6 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   )
   const anmeldenameHinweisId = useId()
   const anlegenEmailHinweisId = useId()
-  const kontaktEmailHinweisId = useId()
 
   const ersetzt = ersatz.durchlauf === zustand.durchlaeufe ? ersatz.zeilen : {}
   const zeilen = zustand.phase === 'bereit' ? zustand.daten.map((z) => ersetzt[z.id] ?? z) : []
@@ -491,7 +487,6 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       name: zeile.anzeigename,
       anzeigename: zeile.anzeigename,
       email: zeile.email ?? '',
-      mailsEmpfangen: zeile.mailsEmpfangen,
       adresseVorher: zeile.email !== null,
     })
   }
@@ -608,15 +603,6 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       setArbeitetId(null)
     }
   }
-
-  /**
-   * Leeren der Adresse schaltet die Mails ab; der Dialog sagt das, bevor
-   * gespeichert wird. Nicht bei einer eingetragenen Adresse: Die laesst sich
-   * seit Spezifikation 3.66 nicht mehr leeren (SK147), und der Satz
-   * kuendigte eine Folge an, die nie eintritt.
-   */
-  const adresseLeerHinweis =
-    entwurf !== null && !entwurf.adresseVorher && entwurf.mailsEmpfangen && entwurf.email.trim() === ''
 
   return (
     <div className="flex flex-col gap-6">
@@ -938,10 +924,15 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       />
 
       {/* Nicht rot: Eine Ruecksetzung nimmt nichts weg. Die Folge beschreibt,
-          was `zuruecksetzen` wirklich tut: erst lesen, nur ohne gueltigen
-          Code (nicht eingeloest, nicht abgelaufen; public.nutzer_ruecksetzcode)
-          neu anfordern (GoTrue haelt einen Token je Konto), und jedes
-          Lesen wird mitgeschrieben (Etappe 14, F-03). */}
+          was `zuruecksetzen` je Weg (ruecksetzweg) wirklich tut, und jedes
+          Lesen wird mitgeschrieben (Etappe 14, F-03):
+          - `startcode`: Freigabe oeffnen, anfordern, der Code geht per Mail;
+            gelesen wird nur auf „Code anzeigen“.
+          - `mail`: erst lesen; ein gueltiger Code wird gezeigt, sonst wird
+            neu angefordert und der Code geht per Mail.
+          - `vorlesen`: erst lesen, nur ohne gueltigen Code (nicht eingeloest,
+            nicht abgelaufen; public.nutzer_ruecksetzcode) neu anfordern
+            (GoTrue haelt einen Token je Konto), dann zeigen. */}
       <Rueckfrage
         offen={ruecksetzKandidat !== null}
         titel={ruecksetzKandidat === null ? '' : `Passwort von ${ruecksetzKandidat.anzeigename} zurücksetzen?`}
@@ -1016,10 +1007,10 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 onChange={(e) => setEntwurf({ ...entwurf, anzeigename: e.target.value })}
               />
             </label>
-            {/* Der Hinweis steht VOR dem Speichern, sobald das Feld leer ist
-                (Spezifikation 3.23): Der Trigger in der Datenbank schaltet
-                „E-Mails empfangen“ im selben Zug ab. Geschwister statt Teil
-                des <label>, aus demselben Grund wie im Anlegen-Dialog. */}
+            {/* Bis 3.66 stand hier der Hinweis, dass Leeren der Adresse
+                „E-Mails empfangen“ abschaltet. Er ist weg: Eine eingetragene
+                Adresse laesst sich nicht mehr leeren (SK147), und ohne Adresse
+                ist der Schalter aus (Check nutzer_profil_mails_nur_mit_adresse). */}
             <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">
                 <span>E-Mail-Adresse</span>
@@ -1029,17 +1020,11 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   autoCapitalize="none"
                   autoCorrect="off"
                   required={entwurf.adresseVorher}
-                  aria-describedby={adresseLeerHinweis ? kontaktEmailHinweisId : undefined}
                   className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                   value={entwurf.email}
                   onChange={(e) => setEntwurf({ ...entwurf, email: e.target.value })}
                 />
               </label>
-              {adresseLeerHinweis && (
-                <span id={kontaktEmailHinweisId} className="text-sm">
-                  {MAILS_ADRESSE_LEER_HINWEIS}
-                </span>
-              )}
             </div>
             {/* Gleich breit, Absenden zuerst: ein Formular, keine Rueckfrage (Spezifikation 3.7). */}
             <div className="grid grid-cols-2 gap-2">

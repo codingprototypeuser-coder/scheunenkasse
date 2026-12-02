@@ -20,7 +20,6 @@ import { fordereRuecksetzungAn } from '../../auth/passwort'
 import type { NutzerZeile, Ruecksetzcode } from '../../nutzer/typen'
 import {
   erneutSatz,
-  MAILS_ADRESSE_LEER_HINWEIS,
   MAILS_NUR_VERWALTER,
   MAILS_OHNE_ADRESSE,
   STOERUNG_ERNEUT_HINWEIS,
@@ -1532,18 +1531,8 @@ describe('Nutzer — Mails (Spezifikation 3.23)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
     tippe(screen.getByLabelText('E-Mail-Adresse'), '  ')
 
-    expect(screen.queryByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeNull()
+    expect(screen.queryByText(/gehen keine Mails mehr/)).toBeNull()
     expect(screen.getByLabelText('E-Mail-Adresse').hasAttribute('required')).toBe(true)
     expect(setzeKontakt).not.toHaveBeenCalled()
-  })
-
-  it('Bearbeiten: zeigt den Hinweis nicht, wenn der Schalter aus ist', async () => {
-    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_VERWALTER])
-    await baue()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
-    tippe(screen.getByLabelText('E-Mail-Adresse'), '')
-
-    expect(screen.queryByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeNull()
   })
 })

@@ -18,8 +18,6 @@ export const TESTMAIL_UNTERWEGS = 'Die Testmail ist unterwegs und kommt in den n
 export const TESTMAIL_SCHON_ANGELEGT = 'Der erste Versuch hatte die Testmail schon angelegt. Eine zweite entsteht nicht.'
 export const MAILS_OHNE_ADRESSE = 'Für Mails fehlt die E-Mail-Adresse.'
 export const MAILS_NUR_VERWALTER = 'Mails nur für Verwalter und Admins.'
-export const MAILS_ADRESSE_LEER_HINWEIS =
-  'Ohne E-Mail-Adresse gehen keine Mails mehr an diese Person. „E-Mails empfangen“ wird dabei ausgeschaltet.'
 export const STOERUNG_VERWEIS = 'Den Stand je Person zeigt die Seite „Nutzer“.'
 /**
  * Der Kasten auf „Nutzer“. Die Spalte zeigt je Person nur die LETZTE Mail

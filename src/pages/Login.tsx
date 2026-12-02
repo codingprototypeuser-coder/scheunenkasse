@@ -27,7 +27,7 @@ import { Neuigkeitenhinweis } from '../hilfe/Neuigkeitenhinweis'
  * Selbstregistrierung gibt es bewusst nicht (F-02): Neue Konten legt ein Admin
  * in der Anwendung an, unter /verwaltung/nutzer (Etappe 15). Deshalb steht
  * hier auch kein "Konto anlegen" — wer keines hat, bekommt es von jemandem,
- * der schon eines hat, samt Startcode zum Vorlesen.
+ * der schon eines hat, samt Startcode (per Mail oder zum Vorlesen).
  */
 export function Login() {
   const { phase, anmelden } = useSession()
