@@ -3,9 +3,10 @@
 // Am Tresen teilen sich mehrere Leute ein Tablet, und die Neuerung ist eine
 // Auskunft ueber die Kasse, nicht ueber das Konto.
 //
-// Ohne Merker gilt nichts als gesehen. Ein Geraet, das die Kasse schon kannte,
-// als es den Merker noch nicht gab, sieht den Hinweis deshalb einmal; genau
-// so wird der Nachtrag fuer 1.1.0 ueberhaupt sichtbar.
+// Gespeichert wird "Nummer:Zahl der Saetze" (Neuigkeitenhinweis.tsx). Ohne
+// Merker gilt nichts als gesehen: Ein Geraet, das die Kasse schon kannte, als
+// es den Merker noch nicht gab, sieht den Hinweis zur neuesten Version einmal.
+// Aeltere Versionen, etwa der Nachtrag fuer 1.1.0, stehen nur in der Karte.
 //
 // Der Geraetespeicher kann fehlen oder gesperrt sein (privates Fenster,
 // strenge Einstellungen). Dann erscheint der Hinweis bei jedem Besuch wieder;

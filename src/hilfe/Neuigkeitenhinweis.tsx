@@ -16,7 +16,7 @@ function alsDatum(tag: string): string {
  * niemanden beim Kassieren stoert.
  *
  * Er zeigt die neueste Version, die Saetze hat, solange dieses Geraet sie
- * nicht mit „Gelesen“ weggeklickt hat (src/hilfe/gesehen.ts). Er traegt die
+ * (Nummer und Zahl der Saetze) nicht mit „Gelesen“ weggeklickt hat (src/hilfe/gesehen.ts). Er traegt die
  * Punkte selbst, statt auf die Hilfe zu verweisen: Auf der Anmeldeseite ist
  * die Hilfe noch nicht erreichbar.
  *
@@ -39,12 +39,17 @@ export function Neuigkeitenhinweis({
   const titelId = useId()
   const [gesehen, setGesehen] = useState(lesen)
   const neueste = neuigkeiten.versionen[0]
-  if (neueste === undefined || gesehen === neueste.version) return null
+  if (neueste === undefined) return null
+  // Nummer UND Zahl der Saetze: Vergibt ein Lauf dieselbe Nummer ein zweites
+  // Mal (Runbook 1.3), haengt das Skript neue Saetze an den vorhandenen
+  // Abschnitt. Mit der Nummer allein saehe ein Geraet, das sie schon
+  // weggeklickt hat, die nachgereichten nie.
+  const kennung = `${neueste.version}:${neueste.punkte.length}`
+  if (gesehen === kennung) return null
 
   function gelesen() {
-    if (neueste === undefined) return
-    merken(neueste.version)
-    setGesehen(neueste.version)
+    merken(kennung)
+    setGesehen(kennung)
   }
 
   return (

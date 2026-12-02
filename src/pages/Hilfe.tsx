@@ -94,7 +94,9 @@ export function Hilfe() {
   const herkunft = alleMenuepunkte(eintraege).find((punkt) => punkt.kennung === von)
   const rueckweg = herkunft && <Rueckweg zu={herkunft.zu} text={`Zurück zur Seite „${herkunft.text}“`} />
   const [hand, setHand] = useState<ReadonlySet<Kartenkennung>>(() => new Set(['einstieg']))
-  const [sprung, setSprung] = useState<Kartenkennung | null>(null)
+  // Als Objekt, nicht als Kennung: Ein zweiter Sprung auf dieselbe Karte (die
+  // Versionszeile, 3.64) ist ein neuer Wert und scrollt erneut.
+  const [sprung, setSprung] = useState<{ kennung: Kartenkennung } | null>(null)
   const [suche, setSuche] = useState('')
 
   const woerter = suchwoerter(suche)
@@ -141,18 +143,28 @@ export function Hilfe() {
       // sie gerade verbirgt.
       setSuche('')
       setHand((vorher) => (vorher.has(kennung) ? vorher : new Set(vorher).add(kennung)))
-      setSprung(kennung)
+      setSprung({ kennung })
     }
     folgeAnker()
     window.addEventListener('hashchange', folgeAnker)
     return () => window.removeEventListener('hashchange', folgeAnker)
   }, [])
 
+  // Die Versionszeile (3.64) springt innerhalb der Seite. Steht der Hash schon
+  // auf #neuigkeiten, feuert der Browser kein hashchange, und eine zugeklappte
+  // oder von der Suche verborgene Karte bliebe zu. Deshalb derselbe Sprung
+  // noch einmal per Klick.
+  function springeZuNeuigkeiten() {
+    setSuche('')
+    setHand((vorher) => (vorher.has('neuigkeiten') ? vorher : new Set(vorher).add('neuigkeiten')))
+    setSprung({ kennung: 'neuigkeiten' })
+  }
+
   // Getrennt vom Effekt darueber: Erst nach dem Commit ist die Karte offen,
   // und erst dann lohnt das Scrollen.
   useEffect(() => {
     if (sprung === null) return
-    document.getElementById(sprung)?.scrollIntoView?.()
+    document.getElementById(sprung.kennung)?.scrollIntoView?.()
   }, [sprung])
 
   return (
@@ -259,7 +271,7 @@ export function Hilfe() {
         </Hilfekarte>
       </div>
 
-      <Versionsnummer className="mt-6" zu="#neuigkeiten" />
+      <Versionsnummer className="mt-6" zu="#neuigkeiten" onClick={springeZuNeuigkeiten} />
     </div>
   )
 }

@@ -11,14 +11,23 @@ import { APP_VERSION } from '../lib/version'
  * Hilfe dort noch nicht erreichbar ist; den Weg kennt der Aufrufer, nicht
  * dieser Baustein (components/ importiert hilfe/ nicht).
  */
-export function Versionsnummer({ className = '', zu }: { className?: string; zu?: string }) {
+export function Versionsnummer({
+  className = '',
+  zu,
+  onClick,
+}: {
+  className?: string
+  zu?: string
+  /** Zusaetzlich zum Link, etwa fuer einen Sprung innerhalb der Seite. */
+  onClick?: () => void
+}) {
   const text = `Version ${APP_VERSION}`
   return (
     <p className={`text-xs text-text-schwach ${className}`.trim()}>
       {zu === undefined ? (
         text
       ) : (
-        <a href={zu} className="underline underline-offset-2">
+        <a href={zu} onClick={onClick} className="underline underline-offset-2">
           {text}
         </a>
       )}

@@ -15,7 +15,7 @@ const DATEN: Neuigkeiten = {
 
 describe('Neuigkeitenhinweis (3.64)', () => {
   it('zeigt die neueste Version mit ihren Punkten, solange das Geraet sie nicht gesehen hat', () => {
-    render(<Neuigkeitenhinweis neuigkeiten={DATEN} lesen={() => '1.1.0'} merken={vi.fn()} />)
+    render(<Neuigkeitenhinweis neuigkeiten={DATEN} lesen={() => '1.1.0:1'} merken={vi.fn()} />)
 
     const kasten = screen.getByRole('region', { name: 'Neu in Version 1.2.0' })
     expect(kasten.textContent).toContain('Neu eins.')
@@ -30,8 +30,14 @@ describe('Neuigkeitenhinweis (3.64)', () => {
   })
 
   it('bleibt weg, wenn das Geraet die neueste Version schon gesehen hat', () => {
-    const { container } = render(<Neuigkeitenhinweis neuigkeiten={DATEN} lesen={() => '1.2.0'} merken={vi.fn()} />)
+    const { container } = render(<Neuigkeitenhinweis neuigkeiten={DATEN} lesen={() => '1.2.0:2'} merken={vi.fn()} />)
     expect(container.innerHTML).toBe('')
+  })
+
+  it('erscheint wieder, wenn dieselbe Nummer nachgereichte Saetze bekommt', () => {
+    // Gesehen wurde 1.2.0 mit einem Satz; jetzt traegt 1.2.0 zwei.
+    render(<Neuigkeitenhinweis neuigkeiten={DATEN} lesen={() => '1.2.0:1'} merken={vi.fn()} />)
+    expect(screen.queryByRole('region', { name: 'Neu in Version 1.2.0' })).not.toBeNull()
   })
 
   it('merkt sich „Gelesen“ und verschwindet', () => {
@@ -40,7 +46,7 @@ describe('Neuigkeitenhinweis (3.64)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Gelesen' }))
 
-    expect(merken).toHaveBeenCalledWith('1.2.0')
+    expect(merken).toHaveBeenCalledWith('1.2.0:2')
     expect(screen.queryByRole('region', { name: 'Neu in Version 1.2.0' })).toBeNull()
   })
 

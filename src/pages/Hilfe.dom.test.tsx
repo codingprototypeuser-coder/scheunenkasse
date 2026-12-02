@@ -558,7 +558,10 @@ describe('Versionsnummer (3.62)', () => {
 })
 
 describe('Was ist neu (3.64)', () => {
-  afterEach(() => window.localStorage.clear())
+  afterEach(() => {
+    window.localStorage.clear()
+    window.location.hash = ''
+  })
 
   // Gegen die echte Datei, deshalb nur, was vor UND nach einem Release gilt:
   // Es gibt mindestens die Version 1.1.0 mit Saetzen.
@@ -570,7 +573,7 @@ describe('Was ist neu (3.64)', () => {
   })
 
   it('zeigt ihn nicht mehr, wenn das Geraet sie gesehen hat', () => {
-    window.localStorage.setItem('scheunenkasse.neuigkeiten.gesehen', neueste?.version ?? '')
+    window.localStorage.setItem('scheunenkasse.neuigkeiten.gesehen', `${neueste?.version}:${neueste?.punkte.length}`)
     baue('benutzer')
     expect(screen.queryByRole('region', { name: /^Neu in Version / })).toBeNull()
   })
@@ -579,5 +582,35 @@ describe('Was ist neu (3.64)', () => {
     baue('verwalter')
     expect(document.getElementById('neuigkeiten')?.tagName).toBe('DETAILS')
     expect(screen.getByRole('link', { name: `Version ${version}` }).getAttribute('href')).toBe('#neuigkeiten')
+  })
+
+  it('oeffnet die Karte zum Sprunganker #neuigkeiten', async () => {
+    window.location.hash = '#neuigkeiten'
+    baue('benutzer')
+    await waitFor(() => expect(karte('neuigkeiten').open).toBe(true))
+  })
+
+  it('oeffnet die Karte auch beim zweiten Klick auf die Versionszeile, nachdem sie zugeklappt wurde', async () => {
+    // Der Hash steht dann schon auf #neuigkeiten; ohne eigenen Klick-Sprung
+    // kaeme kein hashchange, und die Karte bliebe zu.
+    window.location.hash = '#neuigkeiten'
+    baue('benutzer')
+    await waitFor(() => expect(karte('neuigkeiten').open).toBe(true))
+
+    const details = karte('neuigkeiten')
+    details.open = false
+    fireEvent(details, new Event('toggle'))
+    await waitFor(() => expect(karte('neuigkeiten').open).toBe(false))
+
+    fireEvent.click(screen.getByRole('link', { name: `Version ${version}` }))
+    await waitFor(() => expect(karte('neuigkeiten').open).toBe(true))
+  })
+
+  it('zaehlt die Karte bei einer Suche mit', () => {
+    // Steht nur in einem Satz unter 1.1.0, und der bleibt in jeder Version.
+    baue('benutzer')
+    fireEvent.change(screen.getByPlaceholderText('Hilfe durchsuchen'), { target: { value: 'Versionsnummer' } })
+    expect(screen.getByRole('status').textContent).toBe('1 Abschnitt passt.')
+    expect(karte('neuigkeiten').hidden).toBe(false)
   })
 })
