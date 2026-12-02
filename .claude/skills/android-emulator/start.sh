@@ -7,7 +7,8 @@
 #
 # Letzte Zeile der Ausgabe ist immer eine von:
 #   BEREIT <url>            App offen, angemeldet
-#   ANMELDUNG NOETIG <url>  der Inhaber meldet sich im Emulatorfenster an
+#   ANMELDUNG NOETIG <url>  mess.mjs anmelden <adresse> <pfad> (dev-Testkonto),
+#                           sonst meldet sich der Inhaber im Emulatorfenster an
 #   FEHLER <grund>
 set -uo pipefail
 PFAD="${1:-/}"
@@ -88,6 +89,12 @@ for i in $(seq 1 10); do
   sleep 3
 done
 [ -n "$url" ] || fehler "Chrome-DevTools auf Port $CDP_PORT nicht erreichbar"
+# Die App lenkt erst nach dem Laden der Sitzung auf /anmelden um. Direkt nach
+# dem Oeffnen steht noch der angefragte Pfad da, und es hiess "BEREIT", obwohl
+# kurz darauf die Anmeldung kam (gemessen am 02.12.2026). Deshalb warten und
+# noch einmal lesen.
+sleep 4
+url=$(node "$HIER/mess.mjs" url 2>/dev/null || echo "$url")
 case "$url" in
   */anmelden*) echo "ANMELDUNG NOETIG $url" ;;
   *) echo "BEREIT $url" ;;

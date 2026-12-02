@@ -10,17 +10,67 @@
 //   node .claude/skills/android-emulator/mess.mjs taste weiter|zurueck  Eingabetaste der Tastatur bzw. Zurueck
 //   node .claude/skills/android-emulator/mess.mjs bild <datei.png>      Screenshot, auf 900 px verkleinert
 //   node .claude/skills/android-emulator/mess.mjs js '<ausdruck>'       wertet im Tab aus
+//   node .claude/skills/android-emulator/mess.mjs anmelden <adresse> [/pfad]   meldet ein dev-Testkonto an
+//   node .claude/skills/android-emulator/mess.mjs probe <datei.html>    zeigt eine Testseite mit dem App-CSS
 //
 // Ziele fuer tippe/klick: exakter Knopftext, Anfang einer Feldbeschriftung
 // (<label>) oder "css:<selektor>". Gesucht wird zuerst im offenen <dialog>.
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const ADB = `${process.env.HOME}/Library/Android/sdk/platform-tools/adb`
 const CDP = 'http://127.0.0.1:9333'
 const adb = (...args) => execFileSync(ADB, args, { encoding: 'utf8' })
 
-const [befehl, arg] = process.argv.slice(2)
+const [befehl, arg, arg2] = process.argv.slice(2)
+const APP = 'http://localhost:5173'
+
+// ANMELDEN OHNE PASSWORT IM BEFEHL (CLAUDE.md: nie Secrets in Shell-Kommandos
+// oder Werkzeugausgaben). Das Passwort liest dieses Skript selbst aus der
+// Tabelle in ae_localdocs/testnutzer-dev.md (Zeilen der Form: | `adresse` | `passwort` | rolle |),
+// holt die Sitzung bei GoTrue und legt sie dort ab, wo supabase-js sie sucht:
+// localStorage `sb-<projekt-ref>-auth-token` (src/lib/supabase.ts, ohne
+// eigenen storageKey). Ausgegeben werden nur Status, Adresse und Rolle,
+// nie Passwort oder Token. Nur dev: Die URL kommt aus .env.local, die gegen
+// dev zeigt, und die Tabelle fuehrt nur dev-Konten.
+function testkonto(adresse) {
+  const zeilen = readFileSync('ae_localdocs/testnutzer-dev.md', 'utf8').split('\n')
+  for (const zeile of zeilen) {
+    const zellen = zeile.split('|').map((z) => z.trim())
+    if (zellen[1] === `\`${adresse}\`` && /^`[^`]+`$/.test(zellen[2] ?? '')) {
+      return { passwort: zellen[2].slice(1, -1), rolle: zellen[3] ?? '' }
+    }
+  }
+  throw new Error(`${adresse} steht nicht mit Passwort in ae_localdocs/testnutzer-dev.md.`)
+}
+
+function umgebung() {
+  const env = Object.fromEntries(
+    readFileSync('.env.local', 'utf8')
+      .split('\n')
+      .filter((z) => z.includes('=') && !z.startsWith('#'))
+      .map((z) => [z.slice(0, z.indexOf('=')).trim(), z.slice(z.indexOf('=') + 1).trim()]),
+  )
+  const url = env.VITE_SUPABASE_URL
+  const schluessel = env.VITE_SUPABASE_PUBLISHABLE_KEY
+  if (!url || !schluessel) throw new Error('.env.local nennt VITE_SUPABASE_URL oder VITE_SUPABASE_PUBLISHABLE_KEY nicht.')
+  return { url, schluessel, ref: new URL(url).hostname.split('.')[0] }
+}
+
+// Eine Testseite fuer Layoutfragen, die keine Anmeldung brauchen: Breite eines
+// Feldes, Umbruch, Symbol. Enthaelt die Datei kein <html>, wird ihr Inhalt in
+// eine Huelle mit Viewport und dem echten App-CSS vom Vite-Server gelegt
+// (index.css?direct liefert das fertige Tailwind-CSS). So mass 3.69 das
+// Monatsfeld: 160 px vorher, 328 px nachher.
+function testseite(datei) {
+  const inhalt = readFileSync(datei, 'utf8')
+  if (/<html[\s>]/i.test(inhalt)) return inhalt
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="${APP}/src/index.css?direct"></head>
+<body class="bg-hintergrund p-4 text-text">${inhalt}</body></html>`
+}
 
 async function seite() {
   const browser = await chromium.connectOverCDP(CDP)
@@ -173,6 +223,38 @@ try {
     case 'js':
       console.log(JSON.stringify(await page.evaluate(arg), null, 1))
       break
+    case 'anmelden': {
+      if (!arg) throw new Error('Adresse fehlt: anmelden <adresse> [/pfad]')
+      const { passwort, rolle } = testkonto(arg)
+      const { url, schluessel, ref } = umgebung()
+      const antwort = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: { apikey: schluessel, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: arg, password: passwort }),
+      })
+      const sitzung = await antwort.json()
+      if (!antwort.ok) throw new Error(`Anmeldung abgelehnt: HTTP ${antwort.status} ${sitzung.error_code ?? ''}`)
+      // Erst auf den Ursprung der App, sonst landet der Eintrag im falschen localStorage.
+      await page.goto(`${APP}/anmelden`)
+      await page.evaluate(([schluesselname, wert]) => localStorage.setItem(schluesselname, wert), [
+        `sb-${ref}-auth-token`,
+        JSON.stringify(sitzung),
+      ])
+      await page.goto(`${APP}${arg2 ?? '/'}`)
+      await page.waitForTimeout(2500)
+      const pfad = new URL(page.url()).pathname
+      if (pfad === '/anmelden') throw new Error('Die App zeigt weiter die Anmeldung; die Sitzung wurde nicht angenommen.')
+      console.log(`angemeldet als ${arg} (${rolle}), jetzt auf ${pfad}`)
+      break
+    }
+    case 'probe': {
+      if (!arg) throw new Error('Datei fehlt: probe <datei.html>')
+      await page.goto('about:blank')
+      await page.setContent(testseite(arg), { waitUntil: 'load' })
+      await page.waitForTimeout(800)
+      console.log(`Testseite ${arg} geladen`)
+      break
+    }
     default:
       throw new Error(`Unbekannter Befehl: ${befehl}`)
   }

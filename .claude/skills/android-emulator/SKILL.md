@@ -17,7 +17,8 @@ Zwei Skripte nehmen die ganze Handarbeit ab. `start.sh` fährt das Gerät hoch u
 2. **Starten:** `bash .claude/skills/android-emulator/start.sh /abschluss`
    Die letzte Zeile sagt, wie es weitergeht:
    - `BEREIT <url>`: messen.
-   - `ANMELDUNG NOETIG <url>`: Den Inhaber bitten, sich im Fenster „Android Emulator – galaxy_aehnlich“ mit einem dev-Konto anzumelden, und auf sein Wort warten. **Das Passwort tippst du nie selbst** (es stünde in einem `adb`-Befehl, CLAUDE.md „Niemals Secrets in Shell-Kommandos“).
+   - `ANMELDUNG NOETIG <url>`: selbst anmelden mit `node .claude/skills/android-emulator/mess.mjs anmelden <adresse> <pfad>`. Das Skript liest das Passwort aus der Tabelle in `ae_localdocs/testnutzer-dev.md`, holt die Sitzung bei GoTrue und legt sie in den localStorage der App; ausgegeben werden nur Adresse und Rolle. `anna.tresen@example.org` ist `benutzer`. Für Verwalterseiten braucht es ein Konto mit dieser Rolle in der Tabelle; steht keins dort, den Inhaber fragen. **Ein Passwort tippst du nie per `adb`** (es stünde im Befehl, CLAUDE.md „Niemals Secrets in Shell-Kommandos“), und du gibst es nie aus.
+   - **Nur eine Layoutfrage** (Breite, Umbruch, Symbol)? Dann braucht es keine Anmeldung: `mess.mjs probe <datei.html>` zeigt eine Testseite mit dem echten App-CSS (siehe Tabelle).
    - `FEHLER <grund>`: Grund lesen; fehlt das SDK, siehe „Erst-Einrichtung“.
 3. **Messen und bedienen** mit `node .claude/skills/android-emulator/mess.mjs <befehl>`:
 
@@ -31,6 +32,8 @@ Zwei Skripte nehmen die ganze Handarbeit ab. `start.sh` fährt das Gerät hoch u
 | `goto /pfad` | Seite laden |
 | `bild <datei.png>` | Screenshot, auf 900 px verkleinert, dann mit Read ansehen |
 | `js '<ausdruck>'` | beliebiger Ausdruck im Tab |
+| `anmelden <adresse> [/pfad]` | meldet ein dev-Testkonto aus `ae_localdocs/testnutzer-dev.md` an und öffnet den Pfad |
+| `probe <datei.html>` | zeigt eine Testseite; ohne `<html>` wird der Inhalt in eine Hülle mit Viewport und `http://localhost:5173/src/index.css?direct` gelegt. Danach mit `js` messen, mit `goto` zurück in die App |
 
 Ziele für `tippe` und `klick`: exakter Knopftext, Anfang einer Feldbeschriftung (`Betrag`, `Kommentar`) oder `css:<selektor>`. Gesucht wird im offenen Dialog, sonst auf der Seite, und nur unter sichtbaren Elementen (dieselbe Beschriftung steckt oft noch im zugeklappten Menü „Schnell“).
 
@@ -40,6 +43,8 @@ Ein Dialog mit Autofokus (der Tresor-Dialog fokussiert „Betrag“) öffnet die
 5. **Aufräumen:** Dialog mit `klick "Abbrechen"` schließen. Den Emulator beenden nur auf Wunsch: `~/Library/Android/sdk/platform-tools/adb emu kill`.
 
 ## Feste Regeln
+
+- **Erst eine Testseite, dann die App:** Hängt die Frage nur am Markup und am CSS, zeigt `probe` vorher und nachher nebeneinander, ohne Konto und ohne Testdaten. Präzedenz: Spez 3.69, Chrome auf Android gab `type="month"` und `type="time"` ohne `w-full` feste 160 px.
 
 - **Nur gegen dev**, also gegen den lokalen Vite-Server. Nie die Live-Site, keine verändernden Tests gegen prod (CLAUDE.md).
 - **Nichts buchen**, außer der Auftrag verlangt es ausdrücklich. Achtung: `taste weiter` im **letzten** Feld eines Formulars schickt es ab.
