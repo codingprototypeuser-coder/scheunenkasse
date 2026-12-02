@@ -69,10 +69,13 @@ export const EINSTIEG: ReactNode = (
       an.
     </p>
     <p>
-      <strong>Passwort vergessen:</strong> „Passwort vergessen?“ führt auf die
-      Seite „Passwort neu setzen“. Den achtstelligen „Rücksetzcode“ gibt ein
-      Admin mündlich heraus; er gilt eine Stunde. Das neue Passwort hat
-      mindestens 12 Zeichen. Wird ein neuer Code angefordert, verfällt der alte.
+      <strong>Passwort vergessen:</strong> „Neues Passwort per Mail“ führt auf
+      die Seite „Passwort neu setzen“. Dort den Anmeldenamen eintragen und „Code
+      per Mail schicken“ tippen. Die Mail mit dem achtstelligen „Rücksetzcode“
+      geht an die bestätigte E-Mail-Adresse; der Code gilt eine Stunde. Das neue
+      Passwort hat mindestens 12 Zeichen. Wird ein neuer Code angefordert,
+      verfällt der alte. Kommt keine Mail, im Spam-Ordner nachsehen oder einen
+      Admin fragen.
     </p>
     <p>
       <strong>Abmelden:</strong> „Abmelden“ steht auf jeder Seite oben rechts.
@@ -528,10 +531,10 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Startcode und Rücksetzcode',
     erklaerung: (
       <>
-        Dieselbe Sache in zwei Lagen: eine achtstellige Ziffernfolge, die ein
-        Admin vorliest und die eine Stunde gilt. „Startcode“ heisst sie beim
-        neuen Konto, „Rücksetzcode“ beim vergessenen Passwort. Ein Passwort
-        setzt immer die Person selbst.
+        Dieselbe Sache in zwei Lagen: eine achtstellige Ziffernfolge, die eine
+        Stunde gilt. „Startcode“ heisst sie beim neuen Konto, „Rücksetzcode“
+        beim vergessenen Passwort. Meist kommt sie per Mail, sonst liest ein
+        Admin sie vor. Ein Passwort setzt immer die Person selbst.
       </>
     ),
   },
@@ -1596,19 +1599,23 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>
-          „Anlegen“ in der Kopfzeile: „Anmeldename“, „Anzeigename“, „Rolle“ und,
-          wenn gewünscht, „E-Mail-Adresse (freiwillig)“.
+          „Anlegen“ in der Kopfzeile: „Anmeldename“, „Anzeigename“, „Rolle“ und
+          „E-Mail-Adresse“.
         </li>
         <li>
-          „Anlegen und Code zeigen“ öffnet „Startcode für …“. Den Code vorlesen,
-          dann „Fertig“.
+          Bei der Rolle Benutzer schickt „Anlegen und Startcode schicken“ den
+          Code per Mail; den Anmeldenamen der Person selbst sagen. Bei Verwalter
+          und Admin öffnet „Anlegen und Code zeigen“ „Startcode für …“. Den
+          Code vorlesen, dann „Fertig“.
         </li>
         <li>
           In der Zeile eines Kontos: „Rolle von …“ ändern, „Deaktivieren“ bzw.
-          „Aktivieren“, „Bearbeiten“ für die Namen und „Passwort zurücksetzen“
-          für einen neuen Code. Am Rechner stehen dort nur die Symbole: Person
+          „Aktivieren“, „Bearbeiten“ für die Namen, „Passwort zurücksetzen“
+          für einen neuen Code und „Bestätigung schicken“ für eine noch nicht
+          bestätigte Adresse. Am Rechner stehen dort nur die Symbole: Person
           mit Kreuz (Deaktivieren), Person mit Haken (Aktivieren), Stift
-          (Bearbeiten) und Schlüssel (Passwort zurücksetzen); der Name
+          (Bearbeiten), Schlüssel (Passwort zurücksetzen) und Brief mit Haken
+          (Bestätigung schicken); der Name
           erscheint beim Darüberfahren. Vor dem Herabstufen einer Rolle, dem
           Deaktivieren und dem Zurücksetzen kommt eine Rückfrage; „Abbrechen“
           ist dort vorausgewählt.
@@ -1618,8 +1625,17 @@ export const HILFE = {
     woraufAchten: (
       <ul>
         <li>
-          Ein neues Konto hat kein Passwort, nur den Startcode zum Vorlesen. Er
-          gilt eine Stunde, und das Passwort setzt die Person selbst.
+          Ein neues Konto hat kein Passwort, nur den Startcode. Er gilt eine
+          Stunde, und das Passwort setzt die Person selbst. Eine höhere Rolle
+          gibt es erst nach dem ersten Passwort.
+        </li>
+        <li>
+          Ein neuer Code per Mail geht nur an eine bestätigte Adresse, außer dem
+          ersten Startcode. Bestätigt ist sie
+          nach dem Startcode aus der Mail oder nach „Bestätigung schicken“, wenn
+          die Person angemeldet auf „Bestätigen“ tippt. Sonst zeigt „Passwort
+          zurücksetzen“ den Code zum Vorlesen. Eine eingetragene Adresse lässt
+          sich ändern, aber nicht löschen.
         </li>
         <li>
           Konten werden nicht gelöscht, nur deaktiviert: Ein Name im Kassenbuch
