@@ -14,17 +14,27 @@ import { istKalendertag } from './datetime'
  */
 export type Datumsart = 'date' | 'datetime-local'
 
+/**
+ * Was der Baustein Datumsfeld annimmt: die Datumsarten und seit 3.69 der
+ * Monat. Den Satz zum unlesbaren Monat sagt die Monatsabrechnung selbst
+ * (Spez 3.59), deshalb bleibt `unlesbarSatz` bei den Datumsarten.
+ */
+export type Kalenderart = Datumsart | 'month'
+
 /** Die obere Grenze am Feld; nur ein Gurt, die Pruefung steht unten. */
-export const DATUM_MAX: Record<Datumsart, string> = {
+export const DATUM_MAX: Record<Kalenderart, string> = {
   date: '9999-12-31',
   'datetime-local': '9999-12-31T23:59',
+  month: '9999-12',
 }
 
 const ZEITPUNKT = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/
+const MONAT = /^\d{4}-(0[1-9]|1[0-2])$/
 
 /** true fuer '' (leer ist lesbar, das entscheidet die Seite) und jeden gueltigen Wert. */
-export function istLesbarerDatumswert(wert: string, art: Datumsart): boolean {
+export function istLesbarerDatumswert(wert: string, art: Kalenderart): boolean {
   if (wert === '') return true
+  if (art === 'month') return MONAT.test(wert)
   if (art === 'date') return istKalendertag(wert)
   const teile = ZEITPUNKT.exec(wert)
   if (teile === null) return false

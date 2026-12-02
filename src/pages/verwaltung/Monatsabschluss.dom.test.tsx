@@ -496,6 +496,29 @@ describe('Monatsabschluss: Grund bei wartenden Abrechnungen', () => {
     expect(feld.getAttribute('aria-describedby')).toBe(satz.id)
   })
 
+  it('gibt dem Monatsfeld die volle Breite und ein Kalendersymbol (3.69, Issue #152)', async () => {
+    // Chrome auf Android gibt type="month" ohne Breite feste 160 px; iOS
+    // Safari zeigt dort kein Symbol. Beides deckt der Baustein Datumsfeld.
+    vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
+    vi.mocked(browserKenntMonatsfeld).mockReturnValue(true)
+    const { unmount } = baue()
+    const feld = await screen.findByLabelText('Monat')
+    expect(feld.getAttribute('type')).toBe('month')
+    expect(feld.className).toContain('w-full')
+    expect(feld.className).toContain('appearance-none')
+    expect(feld.getAttribute('max')).toBe(VORBELEGTER_MONAT)
+    expect(feld.parentElement?.querySelector('.kalender-ersatz')).not.toBeNull()
+    unmount()
+
+    // Als Textfeld oeffnete das Symbol nichts; dort steht keins.
+    vi.mocked(browserKenntMonatsfeld).mockReturnValue(false)
+    baue()
+    const text = await screen.findByLabelText('Monat')
+    expect(text.getAttribute('type')).toBe('text')
+    expect(text.className).toContain('w-full')
+    expect(document.querySelector('.kalender-ersatz')).toBeNull()
+  })
+
   it('sperrt nicht, wenn die Zaehlung scheitert, und sagt das', async () => {
     vi.mocked(ladeMonatsabschluesse).mockResolvedValue([])
     vi.mocked(zaehleWartendeAbrechnungen).mockRejectedValue(

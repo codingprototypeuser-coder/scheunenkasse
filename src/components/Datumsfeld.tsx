@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react'
 import type { InputHTMLAttributes } from 'react'
 import { Kalendersymbol } from './Kalendersymbol'
 import { DATUM_MAX, istLesbarerDatumswert } from '../lib/datumswert'
-import type { Datumsart } from '../lib/datumswert'
+import type { Kalenderart } from '../lib/datumswert'
 
 /**
- * Das Datumsfeld des Hauses fuer `date` und `datetime-local` (Spezifikation
- * 3.55). Vorher stand dasselbe Markup zwoelfmal in den Seiten, und die
+ * Das Datumsfeld des Hauses fuer `date`, `datetime-local` und seit 3.69 auch
+ * `month` (Spezifikation 3.55). Vorher stand dasselbe Markup zwoelfmal in den Seiten, und die
  * Kopien liefen auseinander: In KassenzettelPruefen fehlte die Breite.
  *
  * Es buendelt, was jedes dieser Felder braucht:
@@ -35,11 +35,17 @@ import type { Datumsart } from '../lib/datumswert'
  * <label>, sonst rutscht er in den Namen des Feldes. Die Seite haengt ihn
  * per `aria-describedby` an, das wie jedes andere Attribut durchgereicht wird.
  *
- * `time` und `month` bleiben nativ und laufen NICHT hierueber: Ohne
- * `appearance-none` behalten sie ihr eigenes Symbol, und mit dem Ersatz
- * bekaemen sie denselben Fehler, den 3.55 behebt.
+ * `month` laeuft seit 3.69 hierueber (Issue #152): Chrome auf Android gibt
+ * dem nativen Monatsfeld eine feste Breite von 160 px, die das Strecken im
+ * Label aufhebt; „November 2026“ war abgeschnitten. Und iOS Safari zeigt am
+ * Monatsfeld kein Symbol. `w-full` behebt das eine, das Ersatzsymbol das
+ * andere; index.css legt auch den Monatsindikator unter das Symbol (gemessen
+ * im Android-Emulator, Chrome 124: 160 px vorher, 328 px nachher, Tipp aufs
+ * Symbol oeffnet „Monat festlegen“).
+ *
+ * `time` bleibt nativ und laeuft NICHT hierueber.
  */
-function istUnlesbar(feld: HTMLInputElement, art: Datumsart): boolean {
+function istUnlesbar(feld: HTMLInputElement, art: Kalenderart): boolean {
   return feld.validity.badInput || !istLesbarerDatumswert(feld.value, art)
 }
 
@@ -53,9 +59,12 @@ export function Datumsfeld({
   className = '',
   onBlur,
   zuruecksetzen,
+  max,
   ...rest
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'max'> & {
-  art: Datumsart
+  art: Kalenderart
+  /** Engere Grenze als der Gurt aus DATUM_MAX, etwa der Vormonat. */
+  max?: string
   wert: string
   aufAenderung: (wert: string) => void
   /** true, solange das Feld etwas zeigt, das kein lesbarer Wert ist. */
@@ -106,7 +115,7 @@ export function Datumsfeld({
         {...rest}
         ref={feldRef}
         type={art}
-        max={DATUM_MAX[art]}
+        max={max ?? DATUM_MAX[art]}
         className={`${kasse ? 'min-h-touch-kasse' : 'min-h-touch'} w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9 ${className}`}
         value={wert}
         onChange={(e) => {

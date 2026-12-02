@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
+import { Datumsfeld } from '../../components/Datumsfeld'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
@@ -90,6 +91,13 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
     () => (monatGueltig ? zaehleWartendeAbrechnungen(client, monat) : Promise.resolve(0)),
     [client, monat],
   )
+
+  // Wie die Nachbarn (Geldfeld, Einschaltformular): Ist das Feld ungueltig,
+  // verweist es auch auf den Satz, der sagt, warum.
+  const monatBeschreibung =
+    [ohneMonatsauswahl ? formatId : undefined, monatGueltig ? undefined : grundId]
+      .filter((id) => id !== undefined)
+      .join(' ') || undefined
 
   if (zustand.phase === 'laedt') return <Warten text="Monatsabrechnungen werden geladen …" />
   if (zustand.phase === 'fehler') {
@@ -267,24 +275,32 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
 
         <label className="flex flex-col gap-1">
           <span>Monat</span>
-          <input
+          {ohneMonatsauswahl ? (
             // Ohne Monatsfeld ist es ohnehin ein Textfeld; so steht es auch da
-            // (und jsdom bereinigt den Wert nicht wie bei "month").
-            type={ohneMonatsauswahl ? 'text' : 'month'}
-            max={vormonat(monatBerlin())}
-            disabled={arbeitet}
-            // Wie die Nachbarn (Geldfeld, Einschaltformular): Ist das Feld
-            // ungueltig, verweist es auch auf den Satz, der sagt, warum.
-            aria-describedby={
-              [ohneMonatsauswahl ? formatId : undefined, monatGueltig ? undefined : grundId]
-                .filter((id) => id !== undefined)
-                .join(' ') || undefined
-            }
-            aria-invalid={!monatGueltig || undefined}
-            className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-            value={monat}
-            onChange={(ereignis) => setMonat(ereignis.target.value)}
-          />
+            // (und jsdom bereinigt den Wert nicht wie bei "month"). Kein
+            // Kalendersymbol: Es oeffnete hier nichts.
+            <input
+              type="text"
+              disabled={arbeitet}
+              aria-describedby={monatBeschreibung}
+              aria-invalid={!monatGueltig || undefined}
+              className="min-h-touch w-full min-w-0 rounded-kachel border border-rand bg-flaeche px-3"
+              value={monat}
+              onChange={(ereignis) => setMonat(ereignis.target.value)}
+            />
+          ) : (
+            // Spez 3.69 (Issue #152): ueber den Baustein, damit das Feld auf
+            // Android die volle Breite hat und auf dem iPhone ein Symbol.
+            <Datumsfeld
+              art="month"
+              max={vormonat(monatBerlin())}
+              disabled={arbeitet}
+              aria-describedby={monatBeschreibung}
+              aria-invalid={!monatGueltig || undefined}
+              wert={monat}
+              aufAenderung={setMonat}
+            />
+          )}
         </label>
         {ohneMonatsauswahl && (
           <p id={formatId} className="text-sm text-text-schwach">

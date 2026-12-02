@@ -24,6 +24,15 @@ describe('istLesbarerDatumswert', () => {
     expect(istLesbarerDatumswert('2026-12-01', 'datetime-local')).toBe(false)
     expect(istLesbarerDatumswert('2026-12-01T18:30', 'date')).toBe(false)
   })
+
+  it('liest den Monat mit vierstelligem Jahr (3.69)', () => {
+    expect(istLesbarerDatumswert('', 'month')).toBe(true)
+    expect(istLesbarerDatumswert('2026-11', 'month')).toBe(true)
+    expect(istLesbarerDatumswert('2026-13', 'month')).toBe(false)
+    expect(istLesbarerDatumswert('2026-00', 'month')).toBe(false)
+    expect(istLesbarerDatumswert('202611-01', 'month')).toBe(false)
+    expect(istLesbarerDatumswert('2026-11-01', 'month')).toBe(false)
+  })
 })
 
 describe('unlesbarSatz', () => {
