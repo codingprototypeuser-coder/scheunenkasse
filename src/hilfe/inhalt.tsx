@@ -1630,8 +1630,8 @@ export const HILFE = {
           gibt es erst nach dem ersten Passwort.
         </li>
         <li>
-          Ein neuer Code per Mail geht nur an eine bestätigte Adresse, außer dem
-          ersten Startcode. Bestätigt ist sie
+          Ein Rücksetzcode per Mail geht nur an eine bestätigte Adresse, der
+          Startcode auch an eine unbestätigte. Bestätigt ist sie
           nach dem Startcode aus der Mail oder nach „Bestätigung schicken“, wenn
           die Person angemeldet auf „Bestätigen“ tippt. Sonst zeigt „Passwort
           zurücksetzen“ den Code zum Vorlesen. Eine eingetragene Adresse lässt
