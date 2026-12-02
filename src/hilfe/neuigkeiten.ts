@@ -35,11 +35,16 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Ein zu kurzes neues Passwort meldet die Seite jetzt, bevor der Code verbraucht ist.",
-    "Bei bestätigter Adresse geht der Rücksetzcode unter „Nutzer“ gleich per Mail; „Code anzeigen“ bleibt als Rückfall."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.3.1",
+      "datum": "2026-12-02",
+      "punkte": [
+        "Ein zu kurzes neues Passwort meldet die Seite jetzt, bevor der Code verbraucht ist.",
+        "Bei bestätigter Adresse geht der Rücksetzcode unter „Nutzer“ gleich per Mail; „Code anzeigen“ bleibt als Rückfall."
+      ]
+    },
     {
       "version": "1.3.0",
       "datum": "2026-12-02",

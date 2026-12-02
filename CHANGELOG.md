@@ -2,6 +2,17 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.0...v1.3.1) (2026-12-02)
+
+### Behoben
+
+* **auth:** count the new password in UTF-8 bytes like GoTrue before redeeming the code ([33ffc5c](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/33ffc5ce10c9b4b6385ef4e896ed1802f4b10de4))
+* **auth:** small follow-ups to reset by mail ([59294d0](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/59294d0afe03204209453111b32d46e8aca196d1))
+* **db:** tidy reset by mail (lock mode, deactivation, key cleanup, address case) ([0ff13e6](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/0ff13e6f8d5f0d8fd7c3ab1a01549af170d88a86))
+* **hilfe:** name the admin reset change under what is new ([51bc26a](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/51bc26adac4d67aa9c4dd98f47c3fbe5d56fc272))
+* **mail:** acknowledge a confirmation mail without MAIL_APP_URL with its own sentence ([b02fbed](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/b02fbedfb69fd73bc8dde0a5ac6c2610d34e1c27))
+* **nutzer:** name the hourly reset mail limit when no code is there ([7ca30fc](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/7ca30fc6e2e75ca66a1e95f08f7b83864ebc728b))
+
 ## [1.3.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.2.1...v1.3.0) (2026-12-02)
 
 ### Neu
