@@ -1,14 +1,8 @@
 @import "tailwindcss";
 
 /* Tailwind durchsucht ungefragt jede nicht-ignorierte Datei nach
-   Klassennamen-Kandidaten — auch public/. Das Architektur-Diagramm dort
-   (scripts/architektur-diagramm.mjs) ist eine 350 KB fremde HTML-Seite mit
-   eigenem, vollstaendigem Stylesheet; ohne diese Zeile haengt jeder
-   zufaellig klassenfoermige Treffer darin am gebauten CSS der Anwendung.
-   Betroffen war zuvor schon docs/ — derselbe Fund, hier vorweggenommen. */
-@source not "../public/architektur";
-
-/* Dasselbe fuer das Aenderungsprotokoll: CHANGELOG.md schreibt der
+   Klassennamen-Kandidaten, auch Markdown (betroffen war schon docs/). Das
+   Aenderungsprotokoll nimmt diese Zeile heraus: CHANGELOG.md schreibt der
    Release-Workflow bei jeder Version selbst (Spezifikation 3.62), und jeder
    Commit-Betreff darin ("hidden", "flex", "sticky") waere sonst ein
    Klassenkandidat. Die Datei waechst ohne Zutun, das gebaute CSS soll es
