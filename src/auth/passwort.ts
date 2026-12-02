@@ -62,7 +62,11 @@ export async function loeseCodeEin(adresse: string, code: string): Promise<void>
   if (error !== null) throw anmeldeFehler(error, AUFFANGSATZ)
 }
 
-/** Setzt das Passwort der laufenden Sitzung. Mindestlaenge 12 (Runbook 1.1) — GoTrue prueft, nicht wir. */
+/**
+ * Setzt das Passwort der laufenden Sitzung. Mindestlaenge 12 (Runbook 1.1):
+ * GoTrue prueft; /passwort-neu prueft vorher nur, damit der Code nicht
+ * verbraucht wird (3.67).
+ */
 export async function setzeNeuesPasswort(passwort: string): Promise<void> {
   const { error } = await supabase.auth.updateUser({ password: passwort })
   if (error !== null) throw anmeldeFehler(error, AUFFANGSATZ)

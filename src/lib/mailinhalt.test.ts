@@ -486,6 +486,7 @@ describe('Code-Mails (Spez 3.66)', () => {
       'Für dich wurde ein Zugang angelegt. Leg jetzt dein Passwort fest:',
       `${APP_URL}/passwort-neu#code=12345678`,
       'Dein Code: 1234 5678\nEr gilt bis 14:30 Uhr.',
+      'Deinen Anmeldenamen sagt dir der Admin, der deinen Zugang angelegt hat.',
       FUSSZEILE_CODE,
     ])
     expect(text).toContain('#code=')
@@ -495,7 +496,10 @@ describe('Code-Mails (Spez 3.66)', () => {
     const mail = mitDaten(MAIL_STARTCODE, { code: { ...DATEN_STARTCODE.code, anmeldename: ANMELDENAME } })
     const text = mailinhalt(mail, APP_URL).text
     expect(text).not.toContain(ANMELDENAME)
-    expect(text).not.toContain('Anmeldename')
+    // Der Satz zum Anmeldenamen (3.67) verweist auf den Admin; eine Zeile
+    // „Dein Anmeldename:“ mit dem Namen selbst gibt es weiterhin nicht.
+    expect(text).toContain('Deinen Anmeldenamen sagt dir der Admin, der deinen Zugang angelegt hat.')
+    expect(text).not.toContain('Dein Anmeldename:')
     expect(text).not.toContain('#name=')
   })
 
@@ -547,9 +551,16 @@ describe('Code-Mails (Spez 3.66)', () => {
     expect(absaetze(inhalt).at(-1)).toBe(FUSSZEILE_HINWEIS)
   })
 
+  it('Bestätigung ohne Adresse der App: wirft MailinhaltFehler statt einer Mail ohne Link (3.67)', () => {
+    for (const url of [null, '', '  ']) {
+      expect(() => mailinhalt(MAIL_ADRESSE_BESTAETIGEN, url)).toThrow(MailinhaltFehler)
+    }
+  })
+
   it('ohne Adresse der App: keine Zeile mit http, der Code steht trotzdem da', () => {
     for (const url of [null, '', '  ']) {
-      for (const mail of CODE_MAILS) {
+      // Die Bestaetigung ist ohne Link nichts wert und wirft (Test darueber).
+      for (const mail of CODE_MAILS.filter((m) => m !== MAIL_ADRESSE_BESTAETIGEN)) {
         const text = mailinhalt(mail, url).text
         expect(text.split('\n').some((zeile) => zeile.includes('http'))).toBe(false)
       }

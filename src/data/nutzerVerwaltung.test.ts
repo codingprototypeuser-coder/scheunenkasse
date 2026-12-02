@@ -375,7 +375,7 @@ describe('schickeStartcode', () => {
   })
 
   it('reicht SK149 unveraendert durch', async () => {
-    const satz = { code: 'SK149', message: 'Dieses Konto hat inzwischen ein Passwort. Die Liste ist neu geladen, bitte noch einmal zurücksetzen.' }
+    const satz = { code: 'SK149', message: 'Dieses Konto hat inzwischen ein Passwort. Bitte noch einmal „Passwort zurücksetzen“ wählen.' }
     const { client } = fakeClient({ data: null, status: 400, error: satz })
     await expect(schickeStartcode(client, 'p-bernd')).rejects.toMatchObject({
       name: 'AppError', code: 'SK149', message: satz.message,

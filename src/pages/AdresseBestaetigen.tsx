@@ -95,7 +95,7 @@ export function AdresseBestaetigen({ client }: { client: Kassenclient }) {
       <h1 className="text-2xl font-semibold tracking-tight">Adresse bestätigen</h1>
 
       {schluessel === '' ? (
-        <p>In diesem Link fehlt etwas. Bitte den Knopf in der Mail noch einmal antippen.</p>
+        <p>In diesem Link fehlt etwas. Bitte den Link in der Mail noch einmal öffnen.</p>
       ) : bestaetigt ? (
         <>
           <p ref={erfolgRef} tabIndex={-1} role="status" className="outline-none">

@@ -28,6 +28,16 @@ const NETZ_WORTLAUT = /Failed to fetch|Load failed|NetworkError|AbortError|Fetch
 
 const ALLGEMEIN = 'Die Anmeldung ist fehlgeschlagen. Bitte es noch einmal versuchen.'
 
+/**
+ * Die Mindestlaenge eines Passworts (Runbook 1.1, `password_min_length`).
+ * GoTrue prueft sie; /passwort-neu prueft sie zusaetzlich vorher, damit ein
+ * zu kurzes Passwort den Code nicht verbraucht (3.67).
+ */
+export const PASSWORT_MINDESTLAENGE = 12
+
+/** Derselbe Satz fuer beide Pruefungen: GoTrues `weak_password` und die Vorpruefung. */
+export const PASSWORT_ZU_KURZ = `Das Passwort ist zu kurz. Es braucht mindestens ${PASSWORT_MINDESTLAENGE} Zeichen.`
+
 const SAETZE: Record<string, string> = {
   invalid_credentials: 'E-Mail-Adresse oder Passwort stimmt nicht.',
   email_not_confirmed:
@@ -55,8 +65,17 @@ const SAETZE: Record<string, string> = {
   // Sekunden) und das Stundenlimit des Projekts (rate_limit_email_sent).
   over_email_send_rate_limit:
     'Zu viele Anforderungen in kurzer Zeit. Bitte eine Minute warten und es dann erneut versuchen.',
-  weak_password: 'Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.',
+  weak_password: PASSWORT_ZU_KURZ,
   same_password: 'Das neue Passwort ist dasselbe wie das bisherige. Bitte ein anderes wählen.',
+}
+
+/**
+ * Hat GoTrue die Anforderung eines Codes gedrosselt (429)? Dann liegt meist
+ * ein Code von eben vor, und die Mail dazu ist schon unterwegs. Verzweigt
+ * wird am Code, nie am Status: Auch andere Drosseln antworten mit 429.
+ */
+export function istSendedrossel(fehler: AppError): boolean {
+  return fehler.code === 'over_email_send_rate_limit'
 }
 
 function alsObjekt(fehler: unknown): RoherAuthFehler {

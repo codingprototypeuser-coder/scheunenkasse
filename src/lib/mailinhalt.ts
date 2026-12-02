@@ -664,6 +664,9 @@ function startcodemail(daten: unknown, appUrl: string | null): Mailinhalt {
       'Für dich wurde ein Zugang angelegt. Leg jetzt dein Passwort fest:',
       url === null ? null : `${url}/passwort-neu#code=${code}`,
       codeZeilen(code, gueltigBis),
+      // Woher der Name kommt, ohne ihn zu nennen (3.67): Wer die Mail liest,
+      // soll nicht raten muessen, und ein Fremder bekommt ihn weiterhin nicht.
+      'Deinen Anmeldenamen sagt dir der Admin, der deinen Zugang angelegt hat.',
     ], FUSSZEILE_CODE),
     anhang: null,
   }
@@ -688,11 +691,15 @@ function ruecksetzcodemail(daten: unknown, appUrl: string | null): Mailinhalt {
 function bestaetigungsmail(daten: unknown, appUrl: string | null): Mailinhalt {
   const { schluessel, gueltigBis } = bestaetigungAusRoh(daten)
   const url = appAdresse(appUrl)
+  // Anders als bei den Code-Mails gibt es hier keinen Code zum Abtippen: Ohne
+  // Link liesse sich nichts bestaetigen (3.67). Die Zeile wird deshalb zum
+  // Fehlversuch, statt eine nutzlose Mail zu verschicken.
+  if (url === null) throw new MailinhaltFehler('app_url')
   return {
     betreff: 'Bitte bestätige deine Adresse',
     text: codeMailtext([
       'Bitte bestätige, dass Mails der Scheunenkasse an diese Adresse gehen sollen. Öffne dazu den Link:',
-      url === null ? null : `${url}/adresse-bestaetigen#${schluessel}`,
+      `${url}/adresse-bestaetigen#${schluessel}`,
       `Melde dich dafür mit deinem Konto an. Der Link gilt bis zum ${formatiereDatum(gueltigBis)}.`,
     ], FUSSZEILE_CODE),
     anhang: null,
@@ -732,7 +739,8 @@ function adresseGeaendertMail(daten: unknown, appUrl: string | null): Mailinhalt
 
 /**
  * Betreff, Text und Anhang einer abgeholten Zeile. `appUrl` ist die Adresse
- * der App fuer den Link (Secret der Funktion); ohne sie fehlt die Linkzeile.
+ * der App fuer den Link (Secret der Funktion); ohne sie fehlt die Linkzeile,
+ * nur die Bestaetigungsmail wirft dann (3.67), weil sie ohne Link nichts taugt.
  * Wirft MailinhaltFehler, wenn `daten` nicht zur Form des Anlasses passt.
  */
 export function mailinhalt(mail: AbgeholteMail, appUrl: string | null): Mailinhalt {

@@ -21,6 +21,7 @@ import {
   ladeMailStoerungen,
 } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
+import { istSendedrossel } from '../../auth/anmeldeFehler'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../../auth/anmeldename'
 import { hatMindestensRolle } from '../../auth/rollen'
 import { formatiereZeitpunkt } from '../../lib/datetime'
@@ -82,8 +83,9 @@ interface Kontaktentwurf {
  *
  * - `startcode`: Konto ohne Passwort, Rolle Benutzer, mit Adresse. Erst die
  *   Freigabe (nutzer_startcode_schicken), dann anfordern; gelesen wird nicht.
- * - `mail`: Konto mit Passwort und bestaetigter Adresse. Ohne gueltigen Code
- *   geht ein neuer per Mail, ein gueltiger wird wie bisher gezeigt.
+ * - `mail`: Konto mit Passwort und bestaetigter Adresse. Es wird gleich
+ *   angefordert, und der neue Code geht per Mail; gelesen wird nur auf
+ *   „Code anzeigen“ (3.67).
  * - `vorlesen`: alles andere, der bisherige Weg (lesen, anfordern, lesen).
  */
 type Ruecksetzweg = 'startcode' | 'mail' | 'vorlesen'
@@ -180,8 +182,12 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * gespeichert" waere hier eine Luege neben einem wahren Satz. Ein EIGENER
    * Zustand mit eigener, wahrer Ueberschrift statt einer Wiederverwendung von
    * `fehler`.
+   *
+   * Seit 3.67 traegt er auch den zweiten Teilerfolg: Der Startcode aus der
+   * Zeile ist freigegeben, aber das Anfordern danach scheitert. Deshalb
+   * haelt er die Ueberschrift mit; aufgeraeumt wird er an denselben Stellen.
    */
-  const [anlegenTeilerfolg, setAnlegenTeilerfolg] = useState<string | null>(null)
+  const [teilerfolg, setTeilerfolg] = useState<{ titel: string; satz: string } | null>(null)
   /**
    * Eine Testmail, die nicht in den Postausgang kam. EIGENER Kasten wie beim
    * Teilerfolg oben: „Die Änderung wurde nicht gespeichert“ passte nicht, es
@@ -216,7 +222,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * Ein Aufruf je Zeile; Erfolg ersetzt die Zeile und setzt den Satz, Fehler
    * zeigt den Satz und laedt neu.
    *
-   * `setAnlegenTeilerfolg(null)` gehoert HIER dazu (Nachpruefung 17.09.2026,
+   * `setTeilerfolg(null)` gehoert HIER dazu (Nachpruefung 17.09.2026,
    * Fund von Fix-Runde 2): Der Startcode-Hinweis aus `anlegenSpeichern`
    * beschreibt ein bestimmtes, gerade angelegtes Konto. Rollenwechsel,
    * Aktivieren und Deaktivieren einer BELIEBIGEN Zeile laufen alle ueber
@@ -227,7 +233,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   async function fuehreAus(id: string, aufruf: () => Promise<Zeile>, satz: (z: Zeile) => string): Promise<boolean> {
     setFehler(null)
     setStatus(null)
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setTestmailFehler(null)
     setArbeitetId(id)
     try {
@@ -309,7 +315,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
     setFehler(null)
     setStatus(null)
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setTestmailFehler(null)
     setArbeitetId(zeile.id)
     try {
@@ -321,11 +327,11 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       setStatus(bereitsAngelegt ? TESTMAIL_SCHON_ANGELEGT : TESTMAIL_UNTERWEGS)
       zustand.neuLaden()
     } catch (unbekannt) {
-      const fehler = zuAppError(unbekannt)
-      const wiederholbar = fehler.klasse === 'netz'
+      const appFehler = zuAppError(unbekannt)
+      const wiederholbar = appFehler.klasse === 'netz'
       // SK106/SK133 heissen, dass die Zeile nicht mehr stimmt.
       if (!wiederholbar) zustand.neuLaden()
-      setTestmailFehler({ zeile, satz: fehler.message, kennung: wiederholbar ? kennung : null })
+      setTestmailFehler({ zeile, satz: appFehler.message, kennung: wiederholbar ? kennung : null })
     } finally {
       setArbeitetId(null)
     }
@@ -340,7 +346,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     if (arbeitetId !== null) return
     setFehler(null)
     setStatus(null)
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setTestmailFehler(null)
     setArbeitetId('mails-erneut')
     try {
@@ -355,13 +361,20 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   }
 
   /**
-   * Erst LESEN, dann erst anfordern — und das ist keine Sparsamkeit.
+   * Beim Vorlesen erst LESEN, dann erst anfordern — und das ist keine
+   * Sparsamkeit.
    *
    * GoTrue haelt genau einen Ruecksetztoken je Konto und drosselt /recover je
    * Adresse auf 60 Sekunden (smtp_max_frequency, am 15.09.2026 gemessen). Wer
    * unbesehen anfordert, entwertet also den Code, den er womoeglich gerade
    * vorgelesen hat, und laeuft beim zweiten Klick in
    * over_email_send_rate_limit. Liegt ein gueltiger Code vor, wird er gezeigt.
+   *
+   * AUSNAHME BESTAETIGTE ADRESSE (3.67): Hier wird gleich angefordert, der
+   * Code geht per Mail, und gelesen wird nur auf „Code anzeigen“. Ein von
+   * selbst gelesener Code stempelte gelesen_am, ohne dass jemand ihn
+   * vorlesen wollte. Antwortet GoTrue mit der Drossel, ist eben erst ein Code
+   * hinausgegangen, und derselbe Dialog ist die richtige Antwort.
    *
    * AUSNAHME STARTCODE (Spezifikation 3.66): Ein Konto ohne Passwort der
    * Rolle Benutzer bekommt den Code per Mail, und gelesen wird GAR NICHT,
@@ -379,7 +392,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
     setFehler(null)
     setStatus(null)
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setTestmailFehler(null)
     setArbeitetId(zeile.id)
     try {
@@ -390,19 +403,39 @@ export function Nutzer({ client }: { client: Kassenclient }) {
           aktuell = await schickeStartcode(client, zeile.id)
           uebernimm(aktuell)
         }
-        await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
+        try {
+          await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
+        } catch (unbekannt) {
+          // Beim Anlegen behandelt der catch unten den Teilerfolg (R3).
+          if (zusatz.neu === true) throw unbekannt
+          // Die Freigabe STEHT schon (3.67): „Die Änderung wurde nicht
+          // gespeichert“ waere falsch. Die Ursache (meist die Drossel von
+          // GoTrue) geht in die Konsole, der Satz nennt den Rueckweg.
+          console.warn('Anfordern nach der Startcode-Freigabe fehlgeschlagen:', zuAppError(unbekannt))
+          setTeilerfolg({
+            titel: 'Startcode freigegeben, Mail fehlt noch',
+            satz:
+              'Der Startcode ist freigegeben, aber die Anforderung ist gescheitert. ' +
+              'Bitte in einer Minute noch einmal „Passwort zurücksetzen“ wählen.',
+          })
+          return
+        }
         setUnterwegs({ zeile: aktuell, art: 'startcode' })
+        return
+      }
+      if (weg === 'mail') {
+        try {
+          await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
+        } catch (unbekannt) {
+          const appFehler = zuAppError(unbekannt)
+          if (!istSendedrossel(appFehler)) throw appFehler
+        }
+        setUnterwegs({ zeile, art: 'ruecksetzcode' })
         return
       }
       let code = await ladeRuecksetzcode(client, zeile.id)
       if (code.code === null) {
         await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
-        // Bestaetigte Adresse: Der neue Code geht per Mail und wird nicht
-        // gelesen; „Code anzeigen“ bleibt als Rueckfall.
-        if (weg === 'mail') {
-          setUnterwegs({ zeile, art: 'ruecksetzcode' })
-          return
-        }
         code = await ladeRuecksetzcode(client, zeile.id)
       }
       setRuecksetzung({ zeile, code, neu: zusatz.neu === true })
@@ -410,8 +443,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       // `teilerfolgSatz` kommt AUSSCHLIESSLICH aus anlegenSpeichern (R3): Nur
       // dort ist das Konto zu diesem Zeitpunkt schon gespeichert, und der
       // generische `fehler`-Kasten waere neben diesem Satz eine falsche
-      // Ueberschrift. Der gewoehnliche Ruecksetzungsaufruf aus der Zeile
-      // kennt keinen Teilerfolg — dort bleibt es beim `fehler`-Kasten.
+      // Ueberschrift. Aus der Zeile kennt nur der Startcode einen
+      // Teilerfolg (freigegeben, aber nicht angefordert, 3.67); den faengt
+      // der Zweig oben selbst ab. Alles andere bleibt beim `fehler`-Kasten.
       if (zusatz.teilerfolgSatz !== undefined) {
         // Die Ursache geht hier NICHT verloren (CLAUDE.md: kein catch{} ohne
         // Reaktion) — sie geht nur nicht an den Bildschirm: Ein Ratenlimit
@@ -421,16 +455,16 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         // Ursache trotzdem fest, statt sie im festen Satz verschwinden zu
         // lassen.
         console.warn('Ruecksetzung nach dem Anlegen fehlgeschlagen:', zuAppError(unbekannt))
-        setAnlegenTeilerfolg(zusatz.teilerfolgSatz)
+        setTeilerfolg({ titel: 'Konto angelegt, Startcode fehlt noch', satz: zusatz.teilerfolgSatz })
       } else {
-        const fehler = zuAppError(unbekannt)
+        const appFehler = zuAppError(unbekannt)
         // Ein SK-Fehler heisst, dass die Zeile nicht mehr stimmt: SK149 (die
         // Person hat inzwischen ein Passwort), SK150 (ein anderer Admin hat
-        // die Rolle geaendert), SK114, SK131. ruecksetzweg() entscheidet nach
-        // der geladenen Zeile; ohne Neuladen fuehrte jeder weitere Tipp auf
-        // denselben Knopf wieder in denselben Fehler.
-        if (fehler.code?.startsWith('SK') === true) zustand.neuLaden()
-        setFehler(fehler.message)
+        // die Rolle geaendert), SK114, SK131, SK157. ruecksetzweg() entscheidet
+        // nach der geladenen Zeile; ohne Neuladen fuehrte jeder weitere Tipp
+        // auf denselben Knopf wieder in denselben Fehler.
+        if (appFehler.code?.startsWith('SK') === true) zustand.neuLaden()
+        setFehler(appFehler.message)
       }
     } finally {
       setArbeitetId(null)
@@ -447,7 +481,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setUnterwegs(null)
     setFehler(null)
     setStatus(null)
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setTestmailFehler(null)
     setArbeitetId(offen.zeile.id)
     try {
@@ -488,7 +522,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     // tun — `fehler` bleibt hier bewusst unberuehrt (fruehere Ruling), aber
     // dieser Zustand ist neu in dieser Etappe entstanden und wird hier mit
     // aufgeraeumt.
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setEntwurf({
       id: zeile.id,
       name: zeile.anzeigename,
@@ -501,7 +535,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   function oeffneAnlegen() {
     if (arbeitetId !== null) return
     setAnlegenFehler(null)
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setAnlegen(LEERER_ENTWURF)
   }
 
@@ -514,7 +548,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * geladen, damit das neue Konto dort auch steht.
    *
    * DER TEILERFOLG BEKOMMT EINE EIGENE UEBERSCHRIFT (Nachpruefung
-   * 17.09.2026): `zuruecksetzen` zeigt diesen Fall ueber `anlegenTeilerfolg`
+   * 17.09.2026): `zuruecksetzen` zeigt diesen Fall ueber `teilerfolg`
    * an, NICHT ueber den generischen `fehler`-Kasten — dessen Ueberschrift
    * "Die Änderung wurde nicht gespeichert" waere hier schlicht falsch, das
    * Konto steht ja schon.
@@ -593,7 +627,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     // schon geloescht. Diese Zeile ist trotzdem keine leere Vorsicht: Sie
     // haelt die Regel an derselben Stelle wie fuehreAus (Aufrufbeginn statt
     // Erfolgsfall), damit ein spaeterer Umbau des Dialogs sie nicht verliert.
-    setAnlegenTeilerfolg(null)
+    setTeilerfolg(null)
     setTestmailFehler(null)
     setArbeitetId(entwurf.id)
     try {
@@ -705,9 +739,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
           widersprechen, sind am Tresen nicht verstaendlich. `warnung` statt
           `fehler`, weil nichts verloren ist und der naechste Schritt genannt
           ist. */}
-      {anlegenTeilerfolg !== null && (
-        <Hinweis art="warnung" hoeflich titel="Konto angelegt, Startcode fehlt noch">
-          <p>{anlegenTeilerfolg}</p>
+      {teilerfolg !== null && (
+        <Hinweis art="warnung" hoeflich titel={teilerfolg.titel}>
+          <p>{teilerfolg.satz}</p>
         </Hinweis>
       )}
 
@@ -807,7 +841,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
       {/* Spezifikation 3.66: Der Code ist per Mail unterwegs und wird nicht
           von selbst gezeigt. „Code anzeigen“ ist der Rueckfall und fuehrt in
-          den bekannten Code-Dialog darunter. */}
+          den bekannten Code-Dialog darunter. Seit 3.67 verspricht der Satz
+          keine Zustellung: Die Drossel im Hook kann still nichts einreihen. */}
       <Dialog
         offen={unterwegs !== null}
         titel={
@@ -817,17 +852,15 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       >
         {unterwegs !== null && (
           <div className="flex flex-col gap-4">
-            <p>
-              {unterwegs.art === 'startcode'
-                ? `Die App schickt den Startcode an ${unterwegs.zeile.email ?? ''}. ` +
-                  `Sag ${unterwegs.zeile.anzeigename} den Anmeldenamen „${unterwegs.zeile.anmeldename ?? ''}“.`
-                : `Die App schickt den Rücksetzcode an ${unterwegs.zeile.email ?? ''}.`}
-            </p>
-            <p className="text-text-schwach">
-              {unterwegs.art === 'startcode'
-                ? 'Kommt keine Mail an, zeigt „Code anzeigen“ den Code. Die Adresse bleibt dann unbestätigt.'
-                : 'Kommt keine Mail an, zeigt „Code anzeigen“ den Code.'}
-            </p>
+            <p>{`Die App schickt den Code an ${unterwegs.zeile.email ?? ''}. Kommt keiner an, „Code anzeigen“ wählen.`}</p>
+            {/* Die Startcode-Mail nennt den Anmeldenamen nicht (5.1 a); ihn
+                sagt der Admin. */}
+            {unterwegs.art === 'startcode' && (
+              <>
+                <p>{`Sag ${unterwegs.zeile.anzeigename} den Anmeldenamen „${unterwegs.zeile.anmeldename ?? ''}“.`}</p>
+                <p className="text-text-schwach">Mit „Code anzeigen“ bleibt die Adresse unbestätigt.</p>
+              </>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <Knopf type="button" betonung="haupt" symbol="speichern" onClick={() => setUnterwegs(null)}>
                 Fertig
@@ -935,8 +968,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
           Lesen wird mitgeschrieben (Etappe 14, F-03):
           - `startcode`: Freigabe oeffnen, anfordern, der Code geht per Mail;
             gelesen wird nur auf „Code anzeigen“.
-          - `mail`: erst lesen; ein gueltiger Code wird gezeigt, sonst wird
-            neu angefordert und der Code geht per Mail.
+          - `mail`: gleich anfordern, der Code geht per Mail; gelesen wird
+            nur auf „Code anzeigen“ (3.67).
           - `vorlesen`: erst lesen, nur ohne gueltigen Code (nicht eingeloest,
             nicht abgelaufen; public.nutzer_ruecksetzcode) neu anfordern
             (GoTrue haelt einen Token je Konto), dann zeigen. */}
@@ -953,11 +986,6 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 </p>
               ) : (
                 <p>{`Der Code geht per Mail an ${ruecksetzKandidat.email ?? ''}.`}</p>
-              )}
-              {/* Mit bestaetigter Adresse zeigt `zuruecksetzen` einen noch
-                  gueltigen Code wie bisher, statt einen neuen zu schicken. */}
-              {ruecksetzweg(ruecksetzKandidat) === 'mail' && (
-                <p>Liegt noch ein gültiger Code vor, wird stattdessen genau dieser angezeigt.</p>
               )}
               <p>Wer den Code ansieht, wird mitgeschrieben.</p>
             </>

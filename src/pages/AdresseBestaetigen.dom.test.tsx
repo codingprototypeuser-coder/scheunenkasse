@@ -216,7 +216,7 @@ describe('AdresseBestaetigen — ohne Schlüssel', () => {
     baue(fragment)
 
     expect(
-      screen.getByText('In diesem Link fehlt etwas. Bitte den Knopf in der Mail noch einmal antippen.'),
+      screen.getByText('In diesem Link fehlt etwas. Bitte den Link in der Mail noch einmal öffnen.'),
     ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Bestätigen' })).toBeNull()
     expect(bestaetigeAdresse).not.toHaveBeenCalled()

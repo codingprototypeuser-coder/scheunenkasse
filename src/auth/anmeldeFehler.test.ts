@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anmeldeFehler } from './anmeldeFehler'
+import { anmeldeFehler, istSendedrossel, PASSWORT_ZU_KURZ } from './anmeldeFehler'
 import { AppError } from '../lib/errors'
 
 /** Baut nach, was @supabase/auth-js bei einer abgelehnten Anmeldung liefert. */
@@ -56,6 +56,19 @@ describe('die Ruecksetzung per Mail', () => {
     expect(anmeldeFehler(authFehler('otp_expired', 403)).message).toBe(
       'Der Rücksetzcode stimmt nicht oder ist abgelaufen. Bitte einen neuen anfordern.',
     )
+  })
+
+  it('nennt fuer ein schwaches Passwort denselben Satz wie die Vorpruefung (3.67)', () => {
+    expect(anmeldeFehler(authFehler('weak_password', 422)).message).toBe(
+      'Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.',
+    )
+    expect(PASSWORT_ZU_KURZ).toBe('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.')
+  })
+
+  it('erkennt die Drossel beim Anfordern am Code, nicht am Status', () => {
+    expect(istSendedrossel(anmeldeFehler(authFehler('over_email_send_rate_limit', 429)))).toBe(true)
+    expect(istSendedrossel(anmeldeFehler(authFehler('over_request_rate_limit', 429)))).toBe(false)
+    expect(istSendedrossel(anmeldeFehler(authFehler('otp_expired', 403)))).toBe(false)
   })
 })
 

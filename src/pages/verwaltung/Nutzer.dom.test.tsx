@@ -796,9 +796,12 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     // DER KERN: Wer den Code liest, stempelt gelesen_am, und dann bestaetigt
     // die Einloesung die Adresse nie (Spezifikation 3.66, 5.1 a).
     expect(ladeRuecksetzcode).not.toHaveBeenCalled()
-    expect(dialog.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Die App schickt den Startcode an neu@example.org. Sag Neu am Tresen den Anmeldenamen „neu.tresen“.',
-    )
+    // U4 (3.67): Der Dialog verspricht keine sichere Zustellung, denn die
+    // Drossel im Hook kann still nichts einreihen.
+    expect(within(dialog).getByText(
+      'Die App schickt den Code an neu@example.org. Kommt keiner an, „Code anzeigen“ wählen.',
+    )).toBeDefined()
+    expect(within(dialog).getByText('Sag Neu am Tresen den Anmeldenamen „neu.tresen“.')).toBeDefined()
     expect(screen.queryByText('32569766')).toBeNull()
     expect(screen.getByText('Neu am Tresen ist angelegt.')).toBeTruthy()
   })
@@ -999,15 +1002,43 @@ describe('Nutzer — Passwort zuruecksetzen per Mail (Spezifikation 3.66)', () =
       vi.mocked(fordereRuecksetzungAn).mock.invocationCallOrder[0] ?? 0,
     )
     expect(ladeRuecksetzcode).not.toHaveBeenCalled()
-    expect(dialog.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Die App schickt den Startcode an carla@example.org. Sag Carla den Anmeldenamen „carla“.',
+    expect(within(dialog).getByText(
+      'Die App schickt den Code an carla@example.org. Kommt keiner an, „Code anzeigen“ wählen.',
+    )).toBeDefined()
+    expect(within(dialog).getByText('Sag Carla den Anmeldenamen „carla“.')).toBeDefined()
+    expect(within(dialog).getByText('Mit „Code anzeigen“ bleibt die Adresse unbestätigt.')).toBeDefined()
+  })
+
+  it('nennt einen eigenen Satz, wenn der Startcode freigegeben ist, das Anfordern aber scheitert (3.67)', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, OHNE_PASSWORT])
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(
+      new AppError('Zu viele Anforderungen in kurzer Zeit. Bitte eine Minute warten und es dann erneut versuchen.', {
+        klasse: 'dauerhaft', code: 'over_email_send_rate_limit', status: 429,
+      }),
     )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await baue()
+
+    setzeZurueck('Carla')
+
+    expect(await screen.findByText(
+      'Der Startcode ist freigegeben, aber die Anforderung ist gescheitert. ' +
+        'Bitte in einer Minute noch einmal „Passwort zurücksetzen“ wählen.',
+    )).toBeDefined()
+    // Die Freigabe IST gespeichert; die Ueberschrift des Fehlerkastens waere falsch.
+    expect(screen.queryByText('Die Änderung wurde nicht gespeichert')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Startcode ist unterwegs' })).toBeNull()
+    expect(schickeStartcode).toHaveBeenCalledTimes(1)
+    // Die Ursache geht nicht verloren, sie steht in der Konsole.
+    expect(warn).toHaveBeenCalled()
+    expect(JSON.stringify(warn.mock.calls)).toContain('over_email_send_rate_limit')
+    warn.mockRestore()
   })
 
   it('zeigt SK149 im Fehlerkasten, fordert nicht an und laedt die veraltete Zeile neu', async () => {
     // Carla hat ihr Passwort inzwischen ueber die Mail gesetzt; die Liste
     // zeigt noch den Stand ohne Passwort.
-    const SK149 = 'Dieses Konto hat inzwischen ein Passwort. Die Liste ist neu geladen, bitte noch einmal zurücksetzen.'
+    const SK149 = 'Dieses Konto hat inzwischen ein Passwort. Bitte noch einmal „Passwort zurücksetzen“ wählen.'
     vi.mocked(ladeNutzer)
       .mockResolvedValueOnce([ICH, OHNE_PASSWORT])
       .mockResolvedValue([ICH, { ...OHNE_PASSWORT, hatPasswort: true }])
@@ -1059,26 +1090,65 @@ describe('Nutzer — Passwort zuruecksetzen per Mail (Spezifikation 3.66)', () =
     fireEvent.click(within(frage).getByRole('button', { name: 'Zurücksetzen' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Code ist per Mail unterwegs' })
-    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
+    // Gelesen wird nicht von selbst (3.67): Wer liest, stempelt gelesen_am.
+    expect(ladeRuecksetzcode).not.toHaveBeenCalled()
     expect(fordereRuecksetzungAn).toHaveBeenCalledWith('dora@konto.scheunenkasse.invalid')
     expect(schickeStartcode).not.toHaveBeenCalled()
-    expect(dialog.textContent).toContain('dora@example.org')
+    expect(within(dialog).getByText(
+      'Die App schickt den Code an dora@example.org. Kommt keiner an, „Code anzeigen“ wählen.',
+    )).toBeDefined()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Code anzeigen' }))
-    await waitFor(() => expect(ladeRuecksetzcode).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1))
     // Kein Startcode, also der Titel einer gewoehnlichen Ruecksetzung.
     expect(await screen.findByRole('dialog', { name: 'Passwort von Dora zurücksetzen' })).toBeTruthy()
   })
 
-  it('zeigt bei bestaetigter Adresse einen noch gueltigen Code wie bisher, ohne neue Mail', async () => {
+  it('liest bei bestaetigter Adresse auch einen noch gueltigen Code nicht von selbst, sondern schickt einen neuen (3.67)', async () => {
     vi.mocked(ladeNutzer).mockResolvedValue([ICH, BESTAETIGT])
     vi.mocked(ladeRuecksetzcode).mockResolvedValue(CODE)
     await baue()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Passwort von Dora zurücksetzen' }))
+    const frage = screen.getByRole('dialog', { name: 'Passwort von Dora zurücksetzen?' })
+    // Die Rueckfrage bleibt, verspricht aber keinen alten Code mehr.
+    expect(within(frage).queryByText(/Liegt noch ein gültiger Code vor/)).toBeNull()
+    fireEvent.click(within(frage).getByRole('button', { name: 'Zurücksetzen' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Code ist per Mail unterwegs' })).toBeTruthy()
+    expect(fordereRuecksetzungAn).toHaveBeenCalledTimes(1)
+    expect(ladeRuecksetzcode).not.toHaveBeenCalled()
+    expect(screen.queryByText('24681357')).toBeNull()
+  })
+
+  it('oeffnet bei der Drossel (429) denselben Dialog statt eines Fehlers (3.67)', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BESTAETIGT])
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(
+      new AppError('Zu viele Anforderungen in kurzer Zeit. Bitte eine Minute warten und es dann erneut versuchen.', {
+        klasse: 'dauerhaft', code: 'over_email_send_rate_limit', status: 429,
+      }),
+    )
+    await baue()
+
     setzeZurueck('Dora')
 
-    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
-    expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('dialog', { name: 'Code ist per Mail unterwegs' })
+    expect(within(dialog).getByText(
+      'Die App schickt den Code an dora@example.org. Kommt keiner an, „Code anzeigen“ wählen.',
+    )).toBeDefined()
+    expect(screen.queryByText('Die Änderung wurde nicht gespeichert')).toBeNull()
+    expect(ladeRuecksetzcode).not.toHaveBeenCalled()
+  })
+
+  it('zeigt auf dem Mail-Weg jeden anderen Fehler beim Anfordern im Fehlerkasten', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BESTAETIGT])
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz', code: null }))
+    await baue()
+
+    setzeZurueck('Dora')
+
+    expect(await screen.findByText('Netz weg')).toBeDefined()
+    expect(screen.getByText('Die Änderung wurde nicht gespeichert')).toBeDefined()
     expect(screen.queryByRole('dialog', { name: 'Code ist per Mail unterwegs' })).toBeNull()
   })
 
@@ -1149,7 +1219,7 @@ describe('Nutzer — Stand der Adresse und Bestaetigung (Spezifikation 3.66)', (
     await baue()
 
     expect(screen.getByRole('button', { name: 'Bestätigung an Bernd schicken' })).toBeDefined()
-    // Schon bestaetigt, ohne Passwort (SK152), deaktiviert (SK114), ohne
+    // Schon bestaetigt, ohne Passwort (SK152), deaktiviert (SK156), ohne
     // Adresse (SK131): Ein Knopf, der verlaesslich in einen Fehler laeuft,
     // ist keiner. Die eigene Zeile traegt ohnehin keine Handlungen.
     for (const name of ['Dora', 'Carla', 'Emil', 'Frieda', 'Daniela']) {

@@ -35,14 +35,16 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Ein zu kurzes neues Passwort meldet die Seite jetzt, bevor der Code verbraucht ist."
+  ],
   "versionen": [
     {
       "version": "1.3.0",
       "datum": "2026-12-02",
       "punkte": [
         "Passwort vergessen? Auf der Anmeldeseite schickt die App jetzt selbst einen Code per Mail.",
-        "Neue Konten brauchen eine E-Mail-Adresse, und der Startcode kommt per Mail.",
+        "Neue Konten brauchen eine E-Mail-Adresse; Benutzer bekommen den Startcode per Mail.",
         "Unter „Nutzer“ steht, ob eine Adresse bestätigt ist, und „Bestätigung schicken“ fragt nach."
       ]
     },

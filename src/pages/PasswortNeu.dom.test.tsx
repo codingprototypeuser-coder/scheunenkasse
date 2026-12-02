@@ -121,6 +121,25 @@ describe('PasswortNeu — Eingabe', () => {
     expect(loeseCodeEin).not.toHaveBeenCalled()
   })
 
+  it('meldet ein zu kurzes Passwort, bevor der Code verbraucht ist (3.67)', async () => {
+    baue()
+    // Elf Zeichen: eines zu wenig. Mit dem Einloesen waere der Code weg, und
+    // der Nutzer muesste einen neuen anfordern, nur weil das Passwort kurz war.
+    ausfuellenUndSenden('andy', '12345678', 'elf-zeichen')
+    await waitFor(() => {
+      expect(screen.getByText('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.')).toBeTruthy()
+    })
+    expect(screen.getByText('Passwort nicht geändert')).toBeTruthy()
+    expect(loeseCodeEin).not.toHaveBeenCalled()
+    expect(setzeNeuesPasswort).not.toHaveBeenCalled()
+  })
+
+  it('laesst ein Passwort mit genau 12 Zeichen durch', async () => {
+    baue()
+    ausfuellenUndSenden('andy', '12345678', 'zwoelf-zeich')
+    await waitFor(() => expect(setzeNeuesPasswort).toHaveBeenCalledWith('zwoelf-zeich'))
+  })
+
   it('macht aus dem Nutzernamen die Kunstadresse, bevor der Code eingeloest wird', async () => {
     baue()
     ausfuellenUndSenden('Andy', '12345678', 'ein-langes-passwort')
@@ -194,7 +213,7 @@ describe('PasswortNeu — der Ablauf', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const abmelden = vi.fn(() => Promise.resolve())
     baue('abgemeldet', abmelden)
-    ausfuellenUndSenden('andy', '12345678', 'kurz')
+    ausfuellenUndSenden('andy', '12345678', 'ein-langes-passwort')
 
     await waitFor(() => {
       expect(screen.getByText(/mindestens 12 Zeichen/)).toBeTruthy()
@@ -294,7 +313,7 @@ describe('PasswortNeu — die Sitzung entsteht mitten im Absenden', () => {
       Promise.reject(new AppError('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.', { klasse: 'dauerhaft' })),
     )
 
-    ausfuellenUndSenden('andy', '12345678', 'kurz')
+    ausfuellenUndSenden('andy', '12345678', 'ein-langes-passwort')
 
     await waitFor(() => expect(screen.getByText(/mindestens 12 Zeichen/)).toBeTruthy())
     expect(screen.queryByText('Es ist noch jemand angemeldet')).toBeNull()

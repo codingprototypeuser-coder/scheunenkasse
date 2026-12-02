@@ -160,7 +160,8 @@ export async function ladeRuecksetzcode(client: Kassenclient, id: string): Promi
  *
  * Nur fuer Admins (SK002); SK131 ohne Adresse, SK149 fuer ein Konto mit
  * Passwort, SK150 fuer eine Rolle ueber Benutzer, SK114 fuer ein
- * deaktiviertes Konto. Die Regeln stehen in der Datenbank, nicht hier.
+ * deaktiviertes Konto, SK157 fuer ein Profil ohne Anmeldekonto (3.67). Die
+ * Regeln stehen in der Datenbank, nicht hier.
  */
 export async function schickeStartcode(client: Kassenclient, id: string): Promise<NutzerZeile> {
   const { data, error, status } = await client.rpc('nutzer_startcode_schicken', { p_profil_id: id })
@@ -173,7 +174,8 @@ export async function schickeStartcode(client: Kassenclient, id: string): Promis
  * (Spezifikation 3.66). Antwort: die Zeile.
  *
  * Nur fuer Admins (SK002); SK131 ohne Adresse, SK151 binnen einer Minute
- * erneut, SK152 fuer ein Konto ohne Passwort.
+ * erneut, SK152 fuer ein Konto ohne Passwort, SK156 fuer ein deaktiviertes
+ * Konto (3.67, vorher SK114).
  */
 export async function sendeBestaetigung(client: Kassenclient, id: string): Promise<NutzerZeile> {
   const { data, error, status } = await client.rpc('adresse_bestaetigung_senden', { p_profil_id: id })

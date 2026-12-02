@@ -88,7 +88,7 @@ export function NutzerZeile({
 }) {
   const ohneHandlung = zeile.istIch || !zeile.kontoVorhanden
   // Nur, wo sie gehen kann: Ohne Adresse weist SK131 ab, ohne Passwort
-  // SK152, ein deaktiviertes Konto SK114; eine bestaetigte Adresse braucht
+  // SK152, ein deaktiviertes Konto SK156 (bis 3.66 SK114); eine bestaetigte Adresse braucht
   // keine. Ein Knopf, der verlaesslich in einen Fehler laeuft, ist keiner.
   const bestaetigungMoeglich = zeile.aktiv && zeile.email !== null && !zeile.emailBestaetigt && zeile.hatPasswort
   const gedaempft = !zeile.kontoVorhanden ? 'text-text-schwach' : ''

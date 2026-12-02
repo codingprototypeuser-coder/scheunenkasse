@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useSession } from '../auth/useSession'
-import { anmeldeFehler } from '../auth/anmeldeFehler'
+import { anmeldeFehler, istSendedrossel, PASSWORT_MINDESTLAENGE, PASSWORT_ZU_KURZ } from '../auth/anmeldeFehler'
 import { pruefeAnmeldename, zuAnmeldeadresse } from '../auth/anmeldename'
 import {
   bestaetigeAdresseMitCode,
@@ -29,7 +29,7 @@ const ANGEFORDERT =
 /**
  * Was die Seite beim Oeffnen vorbelegt (Spezifikation 3.66).
  *
- * Der Knopf in der Mail oeffnet `/passwort-neu#name=anna&code=12345678`, die
+ * Der Link in der Mail oeffnet `/passwort-neu#name=anna&code=12345678`, die
  * Startcode-Mail `/passwort-neu#code=…` ohne Namen. Im FRAGMENT, weil es nie
  * beim Server ankommt, also in keinem Zugriffsprotokoll von Netlify landet.
  * Die Anmeldeseite reicht einen schon getippten Namen im Verlaufszustand
@@ -211,7 +211,7 @@ export function PasswortNeu() {
       // Die Drossel ist der erwartete Fall eines zweiten Tipps und keine
       // Stoerung. Alles andere bleibt am Bildschirm unsichtbar (siehe
       // istNetzfehler), soll aber in der Konsole nicht verschwinden.
-      if (uebersetzt.code !== 'over_email_send_rate_limit') {
+      if (!istSendedrossel(uebersetzt)) {
         console.warn('Code-Anforderung abgelehnt, angezeigt wie ein Erfolg:', uebersetzt.code ?? 'ohne Code', uebersetzt.status ?? 'ohne Status')
       }
     }
@@ -228,6 +228,16 @@ export function PasswortNeu() {
     const satz = pruefeAnmeldename(anmeldename)
     if (satz !== null) {
       setFehler(new AppError(satz, { klasse: 'dauerhaft', code: 'ANMELDENAME' }))
+      return
+    }
+
+    // VOR dem Einloesen (3.67): verifyOtp verbraucht den Code, auch wenn
+    // danach updateUser das Passwort als zu kurz ablehnt. Der Nutzer muesste
+    // dann einen neuen Code anfordern, nur weil das Passwort kurz war. GoTrue
+    // prueft trotzdem (weak_password); diese Zeile spart nur den Umweg.
+    // Ungetrimmt gezaehlt, wie GoTrue zaehlt.
+    if (passwort.length < PASSWORT_MINDESTLAENGE) {
+      setFehler(new AppError(PASSWORT_ZU_KURZ, { klasse: 'dauerhaft', code: 'weak_password' }))
       return
     }
 
@@ -405,10 +415,10 @@ export function PasswortNeu() {
               <Augensymbol durchgestrichen={passwortSichtbar} />
             </Knopf>
           </div>
-          {/* Die Zahl steht hier UND in anmeldeFehler.ts (weak_password) und
-              stammt aus Runbook 1.1. Sie vorab zu nennen erspart den Umweg
-              ueber eine Fehlermeldung; geprueft wird sie trotzdem im Server. */}
-          <span className="text-sm text-text-schwach">Mindestens 12 Zeichen</span>
+          {/* Die Zahl kommt aus anmeldeFehler.ts (PASSWORT_MINDESTLAENGE,
+              Runbook 1.1). Sie vorab zu nennen erspart den Umweg ueber eine
+              Fehlermeldung; geprueft wird sie vor dem Einloesen und im Server. */}
+          <span className="text-sm text-text-schwach">Mindestens {PASSWORT_MINDESTLAENGE} Zeichen</span>
         </div>
 
         <Knopf type="submit" betonung="haupt" disabled={sendet} className="min-h-touch-kasse">
