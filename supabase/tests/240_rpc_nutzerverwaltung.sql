@@ -10,8 +10,8 @@
 --       SK106 unbekannt/null, SK107 eigenes Profil, SK109 ohne Konto.
 --   (3) DER LETZTE ADMIN (R2, SK108): Zaehlung nur ueber aktive Admins MIT
 --       Konto. Ein kontoloser zzz-test-Admin deckt nichts.
---   (4) DIE ZEILENFORM: Liste und Schreibantwort tragen dieselben elf
---       Schluessel; anmeldename ist der Lokalteil bei Kunstdomain, sonst die
+--   (4) DIE ZEILENFORM: Liste und Schreibantwort tragen dieselben dreizehn
+--       Schluessel (3.66: dazu email_bestaetigt und hat_passwort); anmeldename ist der Lokalteil bei Kunstdomain, sonst die
 --       volle Adresse.
 --
 -- DIESE DATEI FASST ECHTE ZEILEN AN — NUR INNERHALB DER TRANSAKTION: Anna wird
@@ -195,12 +195,13 @@ $liste$;
 
 insert into tap (zeile) select is((select wert from befund where schluessel = 'liste'), 'kein Fehler', 'Anna als Admin: nutzer_liste laeuft durch');
 
--- (4) Die Zeilenform
+-- (4) Die Zeilenform. 3.66: dreizehn statt elf Schluessel, dazu
+-- email_bestaetigt und hat_passwort (20261202100000).
 insert into tap (zeile) select is(
   (select (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(wert -> 0) k)
      from ergebnis where schluessel = 'liste'),
-  array['aktiv','anmeldename','anzeigename','email','id','ist_ich','konto_vorhanden','letzte_anmeldung','mail_letzte','mails_empfangen','rolle'],
-  'jede Listenzeile traegt genau die elf Schluessel');
+  array['aktiv','anmeldename','anzeigename','email','email_bestaetigt','hat_passwort','id','ist_ich','konto_vorhanden','letzte_anmeldung','mail_letzte','mails_empfangen','rolle'],
+  'jede Listenzeile traegt genau die dreizehn Schluessel');
 
 insert into tap (zeile) select is(
   (select z ->> 'anmeldename' from ergebnis, pg_catalog.jsonb_array_elements(wert) z
@@ -309,8 +310,8 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is((select wert from befund where schluessel = 'verwalter_nochmal'), 'kein Fehler', 'derselbe Wert noch einmal ist kein Fehler (idempotent)');
 insert into tap (zeile) select is(
   (select pg_catalog.array_agg(k order by k) from ergebnis, pg_catalog.jsonb_object_keys(wert) k where schluessel = 'verwalter'),
-  array['aktiv','anmeldename','anzeigename','email','id','ist_ich','konto_vorhanden','letzte_anmeldung','mail_letzte','mails_empfangen','rolle'],
-  'die Schreibantwort hat dieselben elf Schluessel wie die Liste');
+  array['aktiv','anmeldename','anzeigename','email','email_bestaetigt','hat_passwort','id','ist_ich','konto_vorhanden','letzte_anmeldung','mail_letzte','mails_empfangen','rolle'],
+  'die Schreibantwort hat dieselben dreizehn Schluessel wie die Liste');
 insert into tap (zeile) select is((select wert ->> 'anzeigename' from ergebnis where schluessel = 'kontakt'), 'Bernd Gesperrt', 'Anzeigename getrimmt gespeichert');
 insert into tap (zeile) select is((select wert ->> 'email' from ergebnis where schluessel = 'kontakt'), 'Bernd@Example.org', 'E-Mail getrimmt, sonst unveraendert');
 insert into tap (zeile) select ok((select wert ->> 'email' is null from ergebnis where schluessel = 'kontakt_leer'), 'leere E-Mail wird null');
