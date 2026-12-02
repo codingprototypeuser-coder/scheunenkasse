@@ -578,6 +578,16 @@ describe('Was ist neu (3.64)', () => {
     expect(screen.queryByRole('region', { name: /^Neu in Version / })).toBeNull()
   })
 
+  it('legt den Fokus nach „Gelesen“ auf das Suchfeld darunter, nicht auf <body>', async () => {
+    baue('benutzer')
+    const knopf = screen.getByRole('button', { name: 'Gelesen' })
+    knopf.focus()
+
+    fireEvent.click(knopf)
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText('Hilfe durchsuchen')))
+  })
+
   it('fuehrt die Karte „Was ist neu“, und die Versionszeile springt dorthin', () => {
     baue('verwalter')
     expect(document.getElementById('neuigkeiten')?.tagName).toBe('DETAILS')

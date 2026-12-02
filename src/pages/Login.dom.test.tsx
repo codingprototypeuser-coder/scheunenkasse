@@ -439,4 +439,16 @@ describe('Was ist neu (3.64)', () => {
     // Die Versionszeile bleibt hier Text, kein Link in die Hilfe.
     expect(screen.queryByRole('link', { name: /^Version / })).toBeNull()
   })
+
+  it('gibt den Fokus nach „Gelesen“ weiter, statt ihn auf <body> fallen zu lassen', async () => {
+    baue()
+    const knopf = screen.getByRole('button', { name: 'Gelesen' })
+    knopf.focus()
+
+    fireEvent.click(knopf)
+
+    // Unter dem Kasten steht der Weg zur Ruecksetzung; der Installationsknopf
+    // davor erscheint in jsdom nicht (kein Installationsangebot).
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Mit Rücksetzcode neu setzen' })))
+  })
 })

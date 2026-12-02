@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Wer mit der Tastatur arbeitet, landet nach „Gelesen“ beim nächsten Feld statt am Seitenanfang."
+  ],
   "versionen": [
     {
       "version": "1.2.0",

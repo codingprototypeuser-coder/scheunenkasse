@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Neuigkeitenhinweis, Neuigkeitenliste } from './Neuigkeitenhinweis'
 import type { Neuigkeiten } from './neuigkeiten'
 
@@ -48,6 +48,21 @@ describe('Neuigkeitenhinweis (3.64)', () => {
 
     expect(merken).toHaveBeenCalledWith('1.2.0:2')
     expect(screen.queryByRole('region', { name: 'Neu in Version 1.2.0' })).toBeNull()
+  })
+
+  it('gibt den Fokus nach „Gelesen“ an das naechste bedienbare Element weiter, nicht an <body>', async () => {
+    render(
+      <>
+        <Neuigkeitenhinweis neuigkeiten={DATEN} lesen={() => null} merken={vi.fn()} />
+        <a href="/weiter">Weiter</a>
+      </>,
+    )
+    const knopf = screen.getByRole('button', { name: 'Gelesen' })
+    knopf.focus()
+
+    fireEvent.click(knopf)
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Weiter' })))
   })
 
   it('bleibt weg, wenn es noch keine Version mit Saetzen gibt', () => {

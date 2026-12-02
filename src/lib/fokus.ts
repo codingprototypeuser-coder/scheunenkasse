@@ -1,0 +1,34 @@
+// Wohin der Fokus geht, wenn das Element mit ihm verschwindet.
+//
+// Klickt jemand einen Knopf, der seinen eigenen Kasten ausblendet („Gelesen“
+// in src/hilfe/Neuigkeitenhinweis.tsx), faellt der Fokus sonst auf <body>
+// zurueck: Der naechste Tab beginnt wieder oben auf der Seite, und ein
+// Screenreader sagt nichts. Stattdessen geht er an das naechste bedienbare
+// Element HINTER dem Kasten, also dorthin, wo die Person mit Tab ohnehin als
+// Naechstes gelandet waere.
+
+const BEDIENBAR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'summary',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ')
+
+/**
+ * Das erste bedienbare Element nach `nach` in Dokumentreihenfolge, ausserhalb
+ * von `nach` selbst und nicht in einem verborgenen Teil (`hidden`, `inert`;
+ * die Hilfe verbirgt Karten waehrend einer Suche mit `hidden`). Null, wenn
+ * dahinter nichts mehr kommt.
+ */
+export function naechstesBedienbares(nach: Element): HTMLElement | null {
+  for (const kandidat of nach.ownerDocument.querySelectorAll<HTMLElement>(BEDIENBAR)) {
+    if (nach.contains(kandidat)) continue
+    if (!(nach.compareDocumentPosition(kandidat) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
+    if (kandidat.closest('[hidden], [inert]') !== null) continue
+    return kandidat
+  }
+  return null
+}

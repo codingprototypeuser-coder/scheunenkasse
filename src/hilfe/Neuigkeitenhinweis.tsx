@@ -1,5 +1,6 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Knopf } from '../components/Knopf'
+import { naechstesBedienbares } from '../lib/fokus'
 import { gesehenLesen, gesehenMerken } from './gesehen'
 import { NEUIGKEITEN } from './neuigkeiten'
 import type { Neuigkeiten as NeuigkeitenDaten } from './neuigkeiten'
@@ -38,6 +39,17 @@ export function Neuigkeitenhinweis({
 }) {
   const titelId = useId()
   const [gesehen, setGesehen] = useState(lesen)
+  // Nach „Gelesen“ verschwindet der Knopf mit dem Fokus. Das Ziel wird beim
+  // Klick bestimmt, solange der Kasten noch im DOM steht, und nach dem Commit
+  // fokussiert, wenn er weg ist (src/lib/fokus.ts).
+  const kasten = useRef<HTMLElement>(null)
+  const fokusZiel = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const ziel = fokusZiel.current
+    if (ziel === null) return
+    fokusZiel.current = null
+    ziel.focus()
+  }, [gesehen])
   const neueste = neuigkeiten.versionen[0]
   if (neueste === undefined) return null
   // Nummer UND Zahl der Saetze: Vergibt ein Lauf dieselbe Nummer ein zweites
@@ -48,12 +60,13 @@ export function Neuigkeitenhinweis({
   if (gesehen === kennung) return null
 
   function gelesen() {
+    fokusZiel.current = kasten.current === null ? null : naechstesBedienbares(kasten.current)
     merken(kennung)
     setGesehen(kennung)
   }
 
   return (
-    <section aria-labelledby={titelId} className="rounded-kachel border border-rand bg-flaeche-2 p-4">
+    <section ref={kasten} aria-labelledby={titelId} className="rounded-kachel border border-rand bg-flaeche-2 p-4">
       <p id={titelId} className="font-semibold">
         Neu in Version {neueste.version}
       </p>
